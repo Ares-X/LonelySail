@@ -608,5 +608,43 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "starter-sloop",
+    "version": "v1-weathered",
+    "title": "开局破帆小船",
+    "category": "vessels",
+    "status": "待审核",
+    "publish": false,
+    "issue": 445,
+    "description": "作者原小船的开局做旧候选。贯通裂帆、手缝补片、实装补板、独立换色和装卸旧桶；用当前项目加载器完成本地测试，尚未替换游戏开局船。",
+    "model": "art/studio/starter-sloop/v1-weathered/model.glb",
+    "images": [
+      {
+        "file": "art/studio/starter-sloop/v1-weathered/preview.webp",
+        "label": "整船实绘",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/starter-sloop/v1-weathered/preview-ab.webp",
+        "label": "同机位原版对照",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/starter-sloop/v1-weathered/preview-cloth-ab.webp",
+        "label": "破帆和手缝补片近景",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/starter-sloop/v1-weathered/preview-hull-ab.webp",
+        "label": "实装补板近景",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/starter-sloop/v1-weathered/preview-wind.webp",
+        "label": "双向受风局部实绘",
+        "kind": "preview"
+      }
+    ]
   }
 ]
