@@ -2,7 +2,10 @@ import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions, devilReef } from '../world/geography.js';
 import { gl } from '../render/context.js';
 import { inView, M4, TAU, add3, angWrap, clamp, cross3, lerp, mulberry32, norm3, scale3, smooth } from '../core/math.js';
-import { instanceBuffer, makeVAO, sceneProgram, setU, updateBuffer } from '../render/webgl.js';
+import { makeVAO, sceneProgram, setU } from '../render/webgl.js';
+// The reef swimmers below still draw through WebGL's setU; the floes use the WebGPU one.
+import { State, bindTexture, draw, makeMesh, setU as setUniform } from '../render/gpu.js';
+import { PR } from '../render/programs.js';
 import { CLOUD_LIGHT, NW, PREC } from '../shaders/sky.js';
 import { OCEAN_UNI } from '../shaders/ocean.js';
 import { Waves } from '../world/waves.js';
@@ -27,93 +30,12 @@ const DriftIce = {
       if(ring===1)indices.push(0,next,lo);
       if(ring<4)indices.push(lo,next,next+sides,lo,next+sides,lo+sides);
     }
-    this.mesh=makeVAO([{loc:0,size:3,data:new Float32Array(vertices)}],new Uint16Array(indices));
-    this.mesh.count=indices.length;
-    this.buffer=instanceBuffer(this.mesh.vao,1,2,this.visible);
-    this.shader=sceneProgram(PREC+OCEAN_UNI+`
-      layout(location=0) in vec3 aRim;layout(location=1) in vec4 aSlab;layout(location=2) in vec4 aBreak;
-      uniform mat4 uVP;uniform vec3 uEye;uniform vec4 uPack;
-      out vec3 vWorld,vIce;out float vLevel;flat out float vSeed;
-      void main(){
-        vec2 anchor=uPack.xy+aSlab.xy;
-        float range=65.+165.*smoothstep(.18,1.7,aSlab.z), distanceToEye=distance(anchor,uEye.xz);
-        float fade=(1.-smoothstep(.68*range,range,distanceToEye))*uPack.z;
-        if(fade<.004){gl_Position=vec4(2.,2.,2.,1.);return;}
-        float r=aSlab.z*fade, seed=aBreak.z, ring=aRim.y;
-        vec2 radial=aRim.xz;
-        float cut=.83+.13*sin(dot(radial,vec2(3.1,4.7))+seed*51.)
-                     +.13*sin(dot(radial,vec2(5.2,-2.4))+seed*19.);
-        // A fissured crown slopes down to the bevel. The blue keel continues
-        // below the waterline on a different, wider, irregular perimeter.
-        float span=ring<.5?0.:ring<1.5?.66:ring<2.5?.91:ring<3.5?1.:.86;
-        float thickness=aBreak.y*fade;
-        float height=ring<.5?.72:ring<1.5?.46:ring<2.5?.21:ring<3.5?-.11:-1.30;
-        float ridge=max(0.,1.-abs(radial.x*.73+radial.y*.46+.19)*2.8);
-        height+=ring<2.5 ? .35*(cut-.72)+ridge*aBreak.w*.45 : .18*(cut-.84);
-        vec2 local=span*cut*radial*vec2(r,aSlab.w*fade);
-        if(ring<.5)local=vec2(.15,-.09)*r;
-        float yaw=aBreak.x+.055*sin(uPack.w*.22+39.*seed), c=cos(yaw),s=sin(yaw);
-        vec2 offset=mat2(c,-s,s,c)*local;
-        // Three support points tilt the whole block as one rigid piece.
-        float reach=max(.34,r*.68);
-        vec3 water=nearWavePoint(anchor,0.);
-        float tilt=1.-smoothstep(62.,92.,distanceToEye);
-        vec3 n=vec3(0.,1.,0.);
-        if(tilt>0.){
-          vec3 across=nearWavePoint(anchor+vec2(reach,0.),0.)-water;
-          vec3 along=nearWavePoint(anchor+vec2(0.,reach),0.)-water;
-          n=normalize(mix(n,normalize(cross(along,across)),tilt));
-        }
-        vLevel=height*thickness;
-        vWorld=water+vec3(offset.x,vLevel-dot(n.xz,offset)/max(.50,n.y),offset.y);
-        vIce=vec3(local.x,vLevel,local.y);vSeed=seed;
-        gl_Position=uVP*vec4(vWorld,1.);
-      }`,PREC+`
-      in vec3 vWorld,vIce;in float vLevel;flat in float vSeed;
-      uniform vec3 uEye,uAmbient,uDirect,uSun,uMoonlight,uMoon,uFog;uniform float uPass,uFogDensity;
-      uniform sampler2D uGrain;out vec4 o;
-      void main(){
-        vec3 face=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
-        vec3 view=normalize(uEye-vWorld);face=faceforward(face,-view,face);
-        vec2 uv=(vIce.xz+.44*vIce.y)*.27+vSeed*17.;
-        float grain=texture(uGrain,uv*1.8).a, fleck=texture(uGrain,uv*3.7).g;
-        float drift=texture(uGrain,uv*.75+vec2(vSeed*4.1,grain*.15)).r;
-        // Soften flat per-triangle creases on snowy crowns while keeping crisp fractured rims.
-        vec3 baseN=normalize(mix(face,vec3(0.,1.,0.),smoothstep(.06,.22,vLevel)*smoothstep(.52,.92,face.y)*.58));
-        float bump=.042*drift+.028*grain+.016*fleck;
-        vec3 dx=dFdx(vWorld), dy=dFdy(vWorld), tx=cross(dy,baseN), ty=cross(baseN,dx);
-        float det=dot(dx,tx);
-        vec3 grad=sign(det)*(dFdx(bump)*tx+dFdy(bump)*ty)/max(.0005,abs(det));
-        vec3 N=normalize(baseN-grad/(1.+1.8*length(grad)));
-        float wetRim=1.-smoothstep(-.01,.12,vLevel);
-        float frost=smoothstep(.05,.25,vLevel)*smoothstep(.34,.84,N.y)*(.32+.62*grain)*(1.-.92*wetRim);
-        vec3 glass=mix(vec3(.018,.098,.138),vec3(.095,.255,.295),.42*vSeed+.58*grain);
-        glass*=mix(1.,.64,wetRim);
-        vec3 snow=mix(vec3(.24,.39,.48),vec3(.68,.76,.80),smoothstep(.16,.84,.48*drift+.32*grain+.20*fleck));
-        vec3 surface=mix(glass,snow,frost);
-        float ndl=max(0.,dot(N,uSun)), ndm=max(0.,dot(N,uMoon));
-        vec3 light=uAmbient*(.42+.52*max(N.y,0.))+uDirect*(.08+.84*ndl)+uMoonlight*(.09+.70*ndm);
-        float back=pow(clamp(dot(-view,uSun),0.,1.),3.);
-        float rimThin=1.-smoothstep(.03,.42,abs(vLevel-.06));
-        vec3 sss=vec3(.028,.24,.30)*(uDirect*(.24+.58*back)+uAmbient*.30)*(1.-frost*.84)*(.42+.58*rimThin);
-        float ndv=clamp(dot(N,view),0.,1.);
-        float fr=(.028+.60*pow(1.-ndv,3.6))*mix(.98,.12,frost);
-        vec3 reflDir=reflect(-view,N);
-        vec3 skyEnv=mix(uAmbient*vec3(.48,.76,.92),uFog*1.15,smoothstep(-.12,.55,reflDir.y));
-        vec3 Hs=normalize(uSun+view), Hm=normalize(uMoon+view);
-        float spec=pow(max(dot(N,Hs),0.),mix(84.,22.,frost))*mix(.65,.07,frost)*ndl;
-        float mSpec=pow(max(dot(N,Hm),0.),mix(62.,18.,frost))*mix(.42,.05,frost)*ndm;
-        vec3 col=surface*light+sss+skyEnv*fr+uDirect*spec+uMoonlight*mSpec;
-        float alpha=1.;
-        if(uPass>.5 && uPass<1.5){
-          // Only samples behind actual ocean depth reach this pass. The
-          // submerged edge loses its colour through the longer grazing path.
-          if(vLevel>.04)discard;
-          alpha=.76*exp(-max(0.,-vLevel)*1.35)*(.44+.56*max(view.y,0.));
-          col=mix(col,(uAmbient*.82+uDirect*.30)*vec3(.036,.27,.31),.74);
-        }else if(uPass>1.5 && vLevel<0.)discard;
-        o=vec4(mix(col,uFog,1.-exp(-distance(uEye,vWorld)*uFogDensity)),alpha);
-      }`,'drifting sea ice');
+    // The floe's rim is one lattice; each instance is one slab (position, radius, depth) and its break pattern.
+    // A run of 16-bit indices uploads in whole 32-bit words: the odd one is padded and left out of the count.
+    const count=indices.length;
+    if(count%2)indices.push(0);
+    this.mesh=makeMesh([{loc:0,size:3,data:new Float32Array(vertices)}],new Uint16Array(indices),[{loc:1,size:4},{loc:2,size:4}]);
+    this.mesh.count=count;
   },
   populate(gx,gz){
     this.cx=gx;this.cz=gz;this.count=0;this.near=[];
@@ -171,7 +93,7 @@ const DriftIce = {
   prepare(){
     this.drawCount=0;
     if(SeaRegions.weights[7]<.005||!this.poses)return;
-    if(!this.shader)this.init();
+    if(!this.mesh)this.init();
     const vp=Cam.vp, margin=7+2*Waves.Hs, px=Cam.pos[0]-this.ox,pz=Cam.pos[2]-this.oz;
     for(let j=0;j<8*this.count;j+=8){
       const x=this.poses[j],z=this.poses[j+1],dx=x-px,dz=z-pz,r=this.poses[j+2];
@@ -181,22 +103,19 @@ const DriftIce = {
       if(w < -margin || Math.abs(vp[0]*lx+vp[8]*lz+vp[12])>w+3*margin)continue;
       this.visible.set(this.poses.subarray(j,j+8),8*this.drawCount++);
     }
-    updateBuffer(this.buffer,this.visible,8*this.drawCount);
   },
   draw(vp,eye,mirror){
     if(!this.drawCount)return;
-    const P=this.shader;gl.useProgram(P.p);Waves.bind(P);setU(P,'uVP',vp);setU(P,'uEye',eye);
-    setU(P,'uPack',[this.ox,this.oz,SeaRegions.weights[7]*(1-.38*Weather.cur.storm),S.simT]);
-    setU(P,'uAmbient',Sky.ambTop);setU(P,'uDirect',Sky.sunCol);setU(P,'uSun',Sky.sunDir);
-    setU(P,'uMoonlight',Sky.moonCol);setU(P,'uMoon',Sky.moonDir);setU(P,'uFog',Sky.fogCol);setU(P,'uFogDensity',Weather.cur.fog);
-    gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_2D,seaFilm);gl.uniform1i(P.u.uGrain,9);gl.activeTexture(gl.TEXTURE0);
-    gl.bindVertexArray(this.mesh.vao);
+    const P=PR.driftIce;Waves.bind(P);setUniform(P,'uVP',vp);setUniform(P,'uEye',eye);
+    setUniform(P,'uPack',[this.ox,this.oz,SeaRegions.weights[7]*(1-.38*Weather.cur.storm),S.simT]);
+    setUniform(P,'uAmbient',Sky.ambTop);setUniform(P,'uDirect',Sky.sunCol);setUniform(P,'uSun',Sky.sunDir);
+    setUniform(P,'uMoonlight',Sky.moonCol);setUniform(P,'uMoon',Sky.moonDir);setUniform(P,'uFog',Sky.fogCol);setUniform(P,'uFogDensity',Weather.cur.fog);
+    bindTexture(P,'uGrain',seaFilm);
+    const floes={data:this.visible,length:8*this.drawCount};
     if(!mirror){
-      gl.depthMask(false);gl.depthFunc(gl.GREATER);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-      setU(P,'uPass',1);gl.drawElementsInstanced(gl.TRIANGLES,this.mesh.count,gl.UNSIGNED_SHORT,0,this.drawCount);
-      gl.disable(gl.BLEND);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
+      setUniform(P,'uPass',1);draw(P,this.mesh,State.submerged,0,this.mesh.count,this.drawCount,floes);
     }
-    setU(P,'uPass',mirror?2:0);gl.drawElementsInstanced(gl.TRIANGLES,this.mesh.count,gl.UNSIGNED_SHORT,0,this.drawCount);
+    setUniform(P,'uPass',mirror?2:0);draw(P,this.mesh,State.opaque,0,this.mesh.count,this.drawCount,floes);
   }
 };
 

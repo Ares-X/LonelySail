@@ -1,17 +1,12 @@
 import { Activity } from '../../voyage/activity.js';
-import { gl } from '../context.js';
 import { scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, canvasTarget, drawFS as drawFullscreen, endPass, makeTarget, resolveDepth, setU } from '../gpu.js';
 import { Sky } from '../../world/sky.js';
 import { PR } from '../programs.js';
-import { emptyVAO } from '../scene-resources.js';
 import { reflectionTex } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Cam } from '../../voyage/camera.js';
 import { ElderGaze } from './apparitions.js';
-
-// 未移植的通道还在用这两个 WebGL 版本；空壳上下文下它们什么都不做。
-function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
 // WebGL resolved with a blit at the end of the frame. A WebGPU resolve belongs to a pass, and the
 // sea's copy samples the composite texture inside the scene pass, so the resolve is a pass of its own.
@@ -58,4 +53,4 @@ function finishScene(W, resolved) {
   beginPass(canvasTarget,{label:'composite'}); drawFullscreen(P); endPass();
 }
 
-export { drawFS, finishScene, resolveScene };
+export { finishScene, resolveScene };

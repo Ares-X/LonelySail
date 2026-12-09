@@ -1,14 +1,12 @@
 import { Boat } from '../vessels/boat-state.js';
 import { SeaRegions } from '../world/geography.js';
-import { gl } from '../render/context.js';
 import { M4, TAU, add3, angWrap, clamp, lerp, scale3, smooth } from '../core/math.js';
-import { setU } from '../render/webgl.js';
+import { State, drawPoints, fullscreen, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Islands } from '../world/coastlines.js';
 import { Spray, splash } from '../vessels/sailing.js';
 import { PR } from '../render/programs.js';
-import { emptyVAO } from '../render/scene-resources.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
@@ -150,11 +148,10 @@ const Whales = {
     const P=PR.whaleBreath;
     for (const w of this.list) {
       const b=w.breath; if (!b || b===omit) continue;
-      gl.useProgram(P.p); gl.bindVertexArray(emptyVAO);
       setU(P,'uVP',Cam.vp); setU(P,'uOrigin',b.p); setU(P,'uCourse',b.course);
       setU(P,'uAge',b.age); setU(P,'uFocal',RT.h/(2*Math.tan(.5*Cam.fov))); setU(P,'uWind',Boat.tw);
       const tint=add3(scale3(Sky.ambTop,1.24),scale3(add3(Sky.sunCol,Sky.moonCol),.32));
-      setU(P,'uTint',tint); gl.drawArrays(gl.POINTS,0,144);
+      setU(P,'uTint',tint); drawPoints(P,fullscreen,State.blended,0,144);
     }
   },
   shadow() {

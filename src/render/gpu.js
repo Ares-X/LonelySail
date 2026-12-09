@@ -307,7 +307,12 @@ const State = {
   // The land: its depth first (no colour), and the relief patches, which cull the back face.
   depthOnly:renderState({depth:'less-equal', write:true, colorMask:0}),
   opaqueCulled:renderState({depth:'less-equal', write:true, cull:'back'}),
-  depthOnlyCulled:renderState({depth:'less-equal', write:true, cull:'back', colorMask:0})
+  depthOnlyCulled:renderState({depth:'less-equal', write:true, cull:'back', colorMask:0}),
+  // The reef apparition's box, like the sleeper's but writing depth.
+  blendedCullFrontWritten:renderState({depth:'less-equal', write:true, cull:'front', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
+  blendedCullBackWritten:renderState({depth:'less-equal', write:true, cull:'back', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
+  // The part of a floe below the water: only what lies behind the water's depth, blended by its alpha, nothing written.
+  submerged:renderState({depth:'greater', blend:{color:{srcFactor:'src-alpha', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'src-alpha', dstFactor:'one-minus-src-alpha'}}}),
 };
 function pipelineDescriptor(P, to, mesh, state) {
   return {

@@ -1,7 +1,6 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
-import { gl } from '../context.js';
 import { inView, M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
 import { State, bindTexture, draw, drawPoints, fullscreen, makeTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
@@ -276,9 +275,9 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) draw(P,Birds.soup.mesh,State.opaque,0,Birds.soup.count);
   setU(P,'uWet',1);
-  if (Activity.fishing !== 'off' || Schools.surfacing.length) FishingVisual.draw(P,mirrored,vp,eye);
-  if(Fish.count){Fish.draw(vp,eye,mirrored);gl.useProgram(P.p);}
-  if(ReefSwimmers.bodies.length){ReefSwimmers.draw(vp,eye,mirrored);gl.useProgram(P.p);}
+  if (Activity.fishing !== 'off' || Schools.surfacing.length) FishingVisual.draw(mirrored,vp,eye);
+  if(Fish.count)Fish.draw(vp,eye,mirrored);
+  if(ReefSwimmers.bodies.length)ReefSwimmers.draw(vp,eye,mirrored); // 未移植：礁石泅群（皮肤与尾迹两个程序）
   for (const whale of Whales.list) {
     if (whale===omit) continue;
     setU(P,'uWhaleGlow',whale.glow || 0);
@@ -296,7 +295,6 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     batch.meshes.length=0;
   }
   setU(P,'uReliefSurvey',[0,0,0,0]);
-  gl.activeTexture(gl.TEXTURE0);
   drawHarbourObjects(P,{vp,eye,lightVP,lanternPos,frameTime,mirrored,omit},lights);
   return lights;
 }
