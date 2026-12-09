@@ -3,8 +3,7 @@ import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { Fishing } from './angling.js';
-import { fishingSpecies } from './species.js';
+import { fishingBaits, fishingSpecies } from './species.js';
 import { S } from '../voyage/state.js';
 
 /* ---------- 船钓 · feeding grounds, tackle and line ---------- */
@@ -124,7 +123,7 @@ const lurePresentations={
 function fishRetrieveHint(fish,baitId) {
   const motion=lurePresentations[baitId]?.[fish.fight];
   if (!motion || !fish.food.includes(baitId)) return '';
-  const bait=Fishing.baits.find(b=>b.id===baitId).name;
+  const bait=fishingBaits.find(b=>b.id===baitId).name;
   if (motion==='swim') return bait+'连续匀收，让它追上移动的饵。';
   if (motion==='twitch') return bait+'停半拍再短收，它爱追突然蹿动的饵。';
   if (baitId==='popper' || baitId==='minnow') return bait+'收一截再停半拍，它常趁拟饵停游时下口。';
