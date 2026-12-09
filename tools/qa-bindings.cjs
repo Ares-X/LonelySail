@@ -38,7 +38,7 @@ module.exports = {
   "navigation/chart-survey.js": "ChartSurvey surveyColumns",
   "navigation/chart.js": "Chart chartPointAlongRoute courseTo markedWaters southernApproach",
   "navigation/pilotage.js": "PassagePilot SailTrial",
-  "render/context.js": "COLOR_FORMAT_NAME HAS_FLOAT canvas canvasContext colorStorageBinding device gl parallelCompile storageScale",
+  "render/context.js": "COLOR_FORMAT_NAME HAS_FLOAT canvas canvasContext colorStorageBinding device parallelCompile storageScale",
   "render/coordinator.js": "harbourRenderer render rendererInfo rendererReady",
   "render/frame.js": "wildlifeFrameTime",
   "render/gpu.js": "canTimeFrames timeNextFrame",

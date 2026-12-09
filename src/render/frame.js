@@ -40,8 +40,6 @@ function seaReflectionView(vp) {
 }
 
 let wildlifeFrameTime = -1;
-// Passes marked 未移植 still issue WebGL calls, which do nothing (see unported-gl.js): they keep
-// their CPU side — poses, streaming, light and mirror matrices — and draw nothing yet.
 function drawVoyageFrame(omit, timer) {
   if(!pipelinesReady || runtimeHalted) return false;
   resize();

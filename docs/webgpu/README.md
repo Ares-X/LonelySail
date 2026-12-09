@@ -22,7 +22,6 @@ npm run build && cp lonelysail.html docs/webgpu/checkpoint/lonelysail.html
 | `comparison.json` | 同一冻结帧 WebGL2 基线与 WebGPU 的逐像素差和整帧耗时 |
 | `src/shaders/wgsl/` | 脚本生成的 WGSL，文件头记来源、工具版本和接线补丁。不手改，改脚本后重新生成 |
 | `src/render/gpu.js` | 设备之上的程序、布局反射、uniform 暂存、管线缓存、目标与通道 |
-| `src/render/unported-gl.js` | 还没移植的通道调用的空 WebGL 对象；全部移植后删除 |
 
 ## 工具
 

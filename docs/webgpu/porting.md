@@ -24,7 +24,7 @@
   - `State`：`overlay`（不测深度）、`opaque`（测并写）、`behind`（测不写）、`additive`。需要新的状态组合就在 `gpu.js` 里用 `renderState` 加一个具名的。
   - 管线按（程序、目标格式与采样数、顶点布局、状态）缓存；`preparePipelines` 在启动时异步编译。
 - `src/render/programs.js` 的 `PR` 表：已移植的用 `wgslProgram(WGSL[id], name)`，未移植的还是 `sceneProgram(VS, FS, name)`。
-- `src/render/unported-gl.js`：一个什么都不做的 `gl`。未移植的通道照常跑 CPU 部分（位姿、流式加载、光照矩阵），它们的 `gl.*` 调用落空。**没有任何 WebGL 上下文。** 所以“忘了移植某个调用”不会报错，只会不画——靠对照发现。
+- 没有 WebGL 上下文，也没有空的 `gl` 对象：所有通道都经 `gpu.js` 绘制。
 - `src/render/frame.js` 的 `drawVoyageFrame` 是帧图。标着 `未移植` 的行就是待办。
 
 ## 2. 准备

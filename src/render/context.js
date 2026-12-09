@@ -1,5 +1,4 @@
 import { preparedGraphics } from '../startup/cover-state.js';
-import { gl } from './unported-gl.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 
 /* ---------------- WebGPU device ---------------- */
@@ -28,5 +27,5 @@ const coastAnisotropy = null, parallelCompile = null, storageScale = new Float32
 
 export {
   COLOR_FORMAT, COLOR_FORMAT_NAME, COLOR_STORAGE, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT, HAS_FLOAT, adapter, canvas, canvasContext, canvasFormat,
-  coastAnisotropy, colorStorageBinding, device, gl, parallelCompile, storageScale
+  coastAnisotropy, colorStorageBinding, device, parallelCompile, storageScale
 };
