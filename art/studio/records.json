@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "forgotten-ruins",
+    "version": "v2-ebb-colonnade",
+    "publish": false,
+    "thumbnail": "art/studio/forgotten-ruins/v2-ebb-colonnade/preview.webp"
   }
 ]

@@ -608,5 +608,53 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "forgotten-ruins",
+    "version": "v2-ebb-colonnade",
+    "title": "遗忘废墟 · 退潮柱廊",
+    "category": "structures",
+    "status": "待审核",
+    "publish": false,
+    "description": "嵌入岸岩的静态柱廊与石阶。含两档和独立锚点；非正式地标，不支持进入。",
+    "model": "art/studio/forgotten-ruins/v2-ebb-colonnade/model.glb",
+    "images": [
+      {
+        "file": "art/studio/forgotten-ruins/v2-ebb-colonnade/preview.webp",
+        "label": "独立渲染",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/forgotten-ruins/v2-ebb-colonnade/preview-ab.webp",
+        "label": "原版/新版本同机位",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/forgotten-ruins/v2-ebb-colonnade/preview-mount-ab.webp",
+        "label": "原版/新版本同一岸岩测试布景",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/forgotten-ruins/v2-ebb-colonnade/preview-fog-ab.webp",
+        "label": "海雾布景对照",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/forgotten-ruins/v2-ebb-colonnade/preview-grain-ab.webp",
+        "label": "近景柱纹对照",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/forgotten-ruins/v2-ebb-colonnade/preview-lod-ab.webp",
+        "label": "距离双档对照",
+        "kind": "preview"
+      }
+    ],
+    "lods": [
+      {
+        "level": "lod2",
+        "file": "art/studio/forgotten-ruins/v2-ebb-colonnade/lod-distance.glb"
+      }
+    ]
   }
 ]
