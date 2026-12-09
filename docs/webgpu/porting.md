@@ -7,7 +7,7 @@
 - **只迁移 API。** 不改公式、不改美术参数、不加效果。画面要和冻结基线（`release/next` 的 `5d56a38`）逐像素对得上。
 - **WGSL 只由脚本生成。** `src/shaders/wgsl/` 里的文件不手改；要改就改 `tools/webgpu/translate.cjs` 再重新生成。脚本对翻译结果做的每一处改写都叫“接线补丁”，只许动坐标约定、接口位置、内存布局这类接线，并写进文件头和 README 的补丁清单。
 - **没有 WebGL 回退。** 不为了过检查留 WebGL 路径。
-- **差异要定位，不调阈值。** 对不上就找出原因；找不出就停下来写清楚试过什么，不拿“看起来差不多”顶替。
+- **先推进里程碑，小差异记账。**（作者 2026-12-09 的决定。）一个通道接上后画面看起来对、不崩、没有设备校验错误，就提交并做下一个。小差异不当场追，在 [`known-issues.md`](known-issues.md) 记一行，全部通道完成后统一清。大问题当场停（第 4 节）。无论哪种，**公式不手改**，也不为了让数字好看去调阈值或参数。
 - **修根因。** 不加兜底、可选链、钳位来盖症状（见仓库根的 `AGENTS.md`）。
 - 提交信息用中文，写清做了什么、删了什么。分支 `migrate/webgpu`，不向 `release/next` 提 PR。
 
@@ -68,17 +68,26 @@ node tools/webgpu/inventory.cjs             # 只在 output/webgpu/glsl 不存�
 node tools/webgpu/compare.cjs --no-timing --scenes=calm,storm,<通道可见的场景> --sizes=1280x720,2560x1440
 ```
 
-带 `--no-timing` 或缩小范围时结果写在 `output/webgpu/comparison.json`，不覆盖入库的那份。合格要同时满足：
+带 `--no-timing` 或缩小范围时结果写在 `output/webgpu/comparison.json`，不覆盖入库的那份。每个通道跑一次，把数字写进提交说明。测试平台是这台 Mac 上的 Chrome。
 
-- 每个配置 `sameFrame: true`（两页的模拟状态摘要一致）。不一致先修对照条件，不看像素。
-- WebGPU 一侧没有设备校验错误，两页都没有页面错误。
-- **画布：超过 1 级（1/255）的像素为 0**，最大差 ≤ 1。
-- 半浮点中间目标（场景、辉光、倒影、雾）：最大差 < 1 级（按线性值 ×255 计）。第一批的实际水平是场景 ≤ 0.4、辉光 ≤ 0.03。
-- 8 位中间目标：最大差 ≤ 1 级。
-- 这个通道在所选场景里确实画了东西（基线一侧该程序的绘制次数 > 0，截图里看得见）。全黑对全黑不算通过。
+**能提交的条件**（全部满足）：
+
+- WebGPU 一侧没有设备校验错误，两页都没有页面错误，不崩。
+- 这个通道在所选场景里确实画了东西，截图看起来对：没有整块缺失，颜色、位置、朝向没有明显不对，不闪。全黑对全黑不算。
 - `node tools/webgpu/translate.cjs` 通过（含 uniform 数组步长检查和 naga 校验），`npx eslint src tools/webgpu` 通过，`node tools/build-game.cjs --check` 通过。
 
-不合格时的定位顺序：先看是哪个中间目标最先出现差异（`output/webgpu/compare/` 里有差异图）；再用 `--dump` 导出原始值；怀疑某个输入就用 `--eval` / `--webgpu-eval` 在两边各改一个 uniform 或换一张纹理做对分。**同一个着色器变体两次运行结果不同，问题在对照条件，不在着色器。**
+**对照数字的目标**（达不到不拦提交，但要记账）：`sameFrame: true`；画布超过 1 级（1/255）的像素为 0；半浮点中间目标最大差 < 1 级；8 位中间目标 ≤ 1 级。第一批的实际水平是画布最大 1、场景 ≤ 0.4、辉光 ≤ 0.03。没达到就在 `known-issues.md` 加一行：通道、场景与尺寸、现象、对照数字（最大差、平均差、超过 1 级的比例）。
+
+**必须当场停下定位的**：
+
+- 画面明显错：整块缺失、颜色或位置明显不对、闪烁；画布超过 1 级的像素成片出现（比如超过 1%）而不是零星边缘。
+- 崩溃、启动失败、设备校验错误。
+- 会被后面所有通道继承的底层问题：uniform 布局、坐标或绕向约定、目标格式、翻译脚本的补丁。
+- `sameFrame: false`：这是对照条件的问题，先修它，否则数字没有意义。
+
+定位顺序：先看是哪个中间目标最先出现差异（`output/webgpu/compare/` 里有差异图）；再用 `--dump` 导出原始值；怀疑某个输入就用 `--eval` / `--webgpu-eval` 在两边各改一个 uniform 或换一张纹理做对分。**同一个着色器变体两次运行结果不同，问题在对照条件，不在着色器。**
+
+计时只在机器安静时测（`uptime` 的 load average 低于 3），测不了就写“未测”，不为它等。
 
 入库的 `docs/webgpu/comparison.json` 只在一批结束、提交干净时由不带参数的 `compare.cjs` 重写。
 
@@ -134,7 +143,7 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - `drawPoints(P, points, state, first, count)`：`setU(P, 'uPointPixel', [1/目标宽, 1/目标高])` 后 `draw(P, points, state, 0, 4, count)`，`firstInstance = first`。为此 `makeTarget` 要记下目标的像素尺寸，`pipelineDescriptor` 要从网格取拓扑。
 - 通道代码里 `gl.drawArrays(gl.POINTS, first, count)` → `drawPoints(P, points, state, first, count)`。
 
-验收同第 4 节，场景选点精灵可见的（雨夜的浪花、鲸、深海）。点的覆盖范围在 4×MSAA 下应与基线逐采样一致；如果边缘差 1 级以上，先核对 `POINT_SIZE_MAX` 和中心裁剪。
+验收同第 4 节，场景选点精灵可见的（雨夜的浪花、鲸、深海）。点的位置和大小明显不对时，先核对 `POINT_SIZE_MAX` 和中心裁剪；边缘零星的差异记账。
 
 ## 8. 原来由 three 画的道具（已定）
 
@@ -148,7 +157,7 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
   - 灯光 uniform 按 three 的 `WebGLLights` 的算法算：方向光与半球光的方向变到视空间，颜色乘强度；点光位置变到视空间。场景级的自定义 uniform（`sceneWet`、`sceneFog`、`uSceneSunDir` 等）仍由 `harbour-pass.js` 现有的代码提供。
 - **`gpu.js` 的反射要先支持结构体成员**：three 的灯光是 `directionalLights[0].direction` 这样的结构体数组。反射时把成员展平成与 WebGL 相同的带点名字，`setU(P, 'directionalLights[0].direction', v)` 照常用。翻译脚本的步长检查要加上结构体元素（结构体在 uniform 里的对齐本来就是 16）。这是共用文件的改动，单独一个提交先做。
 - 道具画在第 5 节的场景通道里，与船、岛上物体同一段。
-- 验收同第 4 节，场景用 `pine-camp` 和船坞；第 4 节的门槛不放宽。若某个变体因为 three 运行时状态（阴影、环境贴图）在清单之外，停下来报告。
+- 验收同第 4 节，场景用 `pine-camp` 和船坞。若某个变体因为 three 运行时状态（阴影、环境贴图）在清单之外，停下来报告。
 
 ## 9. GPU 计时（已定）
 
@@ -156,6 +165,7 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - `gpu.js`：设备有 `timestamp-query` 时导出 `canTimeFrames = true` 和 `timeNextFrame()`。调用后，下一次 `beginCommands()` … `submitCommands()` 之间的每个通道都带 `timestampWrites`（每个通道占查询集里的两格），提交时 `resolveQuerySet` 并拷到一块回读缓冲；返回的 Promise 在 `mapAsync` 完成后给出 `{seconds, passes:[{label, seconds}]}`。通道的标签来自 `beginPass(target, {…, label})`。没被要求计时的帧不带任何查询。
 - 画质自适应用的 `seaFrameTimer`（`src/render/targets.js`）保持 `begin(now)` / `read(now)` 的形状和原来的抽样节奏：`begin` 调 `timeNextFrame()`，`read` 在结果到了之后交出一次秒数。原来包住 `render()` 的 `gl.endQuery` 删掉。
 - **没有 `timestamp-query` 时**：`canTimeFrames` 为假，`seaFrameTimer.begin` 恒返回 `false`，画质自适应走它现有的“没有 GPU 计时”的分支（只凭帧节奏；`tools/render-quality-check.cjs` 里有这条行为的测试）。不拿 CPU 时间冒充。
+- 每个通道（含 `generateMips` 的各级和 `resolveDepth` 这类工具通道）都占两格，都从 `gpu.js` 的 `beginRenderPass` 开始，所以没有通道落在帧总时间之外。分项是各通道自己的“开始到结束”，在分块渲染的 GPU（Apple）上相邻通道的顶点与片元阶段互相重叠，**分项之和会大于帧总时间**，不能当作可相加的账；帧总时间可信。
 - Chrome 默认把时间戳量化到 100 微秒。画质自适应够用；对照工具对几百帧取平均，量化误差两端对称，不为它加浏览器启动参数。
 - `compare.cjs` 的纯 GPU 口径：WebGPU 一侧每帧 `timeNextFrame()`；基线一侧用 `EXT_disjoint_timer_query_webgl2` 的 `TIME_ELAPSED` 包住整帧。两种机制不同源，结果里要写明各自的方法，并保留整帧墙钟时间作参照。
 - `drawVoyageFrame(omit, timer)` 的 `timer` 参数是性能工具传进来的分段计时器，正式版里是 `undefined`。它的迁移属于收尾批次，现在不动那些 `timer?.begin/end` 调用。
@@ -172,7 +182,7 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 
 ## 11. 什么时候停下来
 
-- 第 4 节的门槛达不到，定位了两轮还说不出原因。
+- 出现第 4 节“必须当场停下”的情况，定位了两轮还说不出原因。
 - 需要改公式、改美术参数、或在着色器里加分支才能对上。
 - 翻译脚本需要一种新的接线补丁（新的类型规则、新的内建变量）。
 - 帧图要偏离第 5 节的结构。
