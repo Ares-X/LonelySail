@@ -13,7 +13,7 @@ const {ensureUnderway}=require('./fleet-fixture.cjs');
 
 const entry=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 entry.search='?test&nostart&seed=154&graphics=safe';
-const blank={letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,relic:null,
+const blank={letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,relic:null,eastStation:null,northStation:null,northSource:null,
   migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null},
   ending:{south:null,west:null,archive:false,first:null,choice:null}};
 const action=(page,key)=>page.locator('[data-office-key="story-'+key+'"]');

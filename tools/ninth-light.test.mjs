@@ -4,10 +4,11 @@ import { AccountSchema } from '../src/storage/account-schema.js';
 import {
   ninthLightBook,coastalWork,acceptKeeperLetter,recordPineLog,comparePineLog,
   recordMailDates,leaveCampNote,storyChapter,recordMigrationSighting,readMigrationArchive,compareMigration,migrationReady,recordWhaleSighting,readRouteEvidence,compareNorthRoute,
-  iceStations,atIceStation,recordIceReading,readNorthernArchive,finishNinthLight,recordSextantCase
+  iceStations,atIceStation,recordIceReading,readNorthernArchive,finishNinthLight,recordSextantCase,recordStationPage
 } from '../src/harbour/ninth-light-book.js';
 
 import { SeaRegions } from '../src/world/geography.js';
+import { recordStations, chooseRecordStation, validStationRecord } from '../src/harbour/ninth-light-stations.js';
 const fresh=()=>AccountSchema.fresh();
 const readBack=account=>AccountSchema.readAccount(JSON.parse(JSON.stringify(account)));
 const arrivedMail={id:'old-post',route:'mirror',outcome:'ride',port:'home',bearings:2,pay:96};
@@ -342,4 +343,49 @@ test('sextant case: old save migration, early find, archive upgrade and first ro
   assert.throws(()=>readRouteEvidence(broken,'west','relic'),/旧匣/);
   broken.ninthLight.routes.west='relic';
   assert.throws(()=>readBack(broken),/旧航迹/);
+});
+
+test('record floats require regional sounded manoeuvring water, never an unchecked fallback',()=>{
+  for (const site of recordStations) {
+    assert.equal(chooseRecordStation(site,()=>false),null);
+    assert.equal(chooseRecordStation(site,(x,z,a,b)=>x===a && z===b),null);
+    const mark=chooseRecordStation(site,()=>true);
+    assert.ok(mark,site.id);
+    assert.equal(validStationRecord(site.id,{...mark,clock:'12:10'}),true);
+    assert.equal(validStationRecord(site.id,{...mark,x:mark.x+76800,clock:'12:10'}),true);
+    assert.equal(validStationRecord(site.id,{...mark,clock:'24:10'}),false);
+  }
+});
+test('early east float copies survive reload and upgrade the archive without replacing the first route',()=>{
+  const a=fresh(), east=chooseRecordStation(recordStations[0],()=>true);
+  const entry={x:east.x,z:east.z,clock:'09:04'};
+  assert.throws(()=>recordStationPage(a,'north',entry),/旧站/);
+  assert.equal(recordStationPage(a,'east',entry),true);
+  assert.equal(recordStationPage(a,'east',{...entry,clock:'10:05'}),false);
+  assert.equal(coastalWork(a),'journal');
+  assert.deepEqual(readBack(a).ninthLight.eastStation,entry);
+  afterMigration(a);
+  assert.equal(readRouteEvidence(a,'east','archive'),true);
+  compareNorthRoute(a,'east');
+  assert.equal(readRouteEvidence(a,'east','station'),true);
+  assert.equal(readRouteEvidence(a,'east','archive'),false);
+  assert.equal(readBack(a).ninthLight.routes.north,'east');
+  const old=fresh(); delete old.ninthLight.eastStation; delete old.ninthLight.northStation; delete old.ninthLight.northSource;
+  assert.equal(readBack(old).ninthLight.northSource,null);
+  const damaged=fresh(); afterMigration(damaged); damaged.ninthLight.routes.east='station';
+  assert.throws(()=>readBack(damaged),/第九盏灯/);
+});
+test('north copy upgrades a verified archive without replaying the ending or paying coins',()=>{
+  const a=fresh(); afterMigration(a); readRouteEvidence(a,'east','archive');compareNorthRoute(a,'east');
+  const site=iceStations[0], mark=chooseRecordStation(recordStations[1],()=>true);
+  recordIceReading(a,site.id,{x:mark.x,z:mark.z,clock:'08:00',wind:4,waves:1});
+  readNorthernArchive(a); assert.equal(a.ninthLight.northSource,'archive');
+  finishNinthLight(a,'private','cape','09:00');
+  const before=structuredClone(a);
+  assert.equal(recordStationPage(a,'north',{x:mark.x,z:mark.z,clock:'10:00'}),true);
+  assert.equal(readNorthernArchive(a),true);
+  assert.equal(readNorthernArchive(a),false);
+  assert.equal(readBack(a).ninthLight.northSource,'station');
+  assert.deepEqual(a.ninthLight.ending,before.ninthLight.ending);
+  assert.equal(a.coins,before.coins);
 });

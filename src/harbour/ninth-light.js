@@ -24,6 +24,7 @@ import { migrationReady, readMigrationArchive, compareMigration, readRouteEviden
   iceStations, atIceStation, iceReady, recordIceReading, readNorthernArchive, finishNinthLight } from './ninth-light-book.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { relicSite } from './ninth-light-relic.js';
+import { stationMark } from './ninth-light-stations.js';
 import { ninthLightText as words } from './ninth-light-text.js';
 
 const chapters=['靠海而生','岛上的一夜','云镜海的邮差','潮声里的星光','旧航迹的两端','风暴海峡','海图之外','世界尽头的冰川','归帆'];
@@ -113,7 +114,7 @@ const NinthLight={
   routeEvidence(side,source) {
     return Ledger.change(account=>{
       PortOffice.requirePort('cape');
-      return readRouteEvidence(account,side,source)?(side==='east'?'旧邮站登记已夹进手记。':source==='relic'?'旧匣上的船队号与救援回执对上了。':'旧救援回执已夹进手记。'):'这份纸页已经收好了。';
+      return readRouteEvidence(account,side,source)?(side==='east'?(source==='station'?'浮翠抄页已与灯岬留底对上。':'旧邮站登记已夹进手记。'):source==='relic'?'旧匣上的船队号与救援回执对上了。':'旧救援回执已夹进手记。'):'这份纸页已经收好了。';
     });
   },
   northRoute(side) {
@@ -393,7 +394,16 @@ const NinthLight={
     button(east,'east-map','标出南回海盆',()=>this.mark('lantern-gyre'));
     button(east,'atoll-map','标出浮翠环礁',()=>this.mark('verdant-atoll'));
     button(east,'journal','翻开航海图册',()=>PortOffice.visit('journal'));
-    if (routes.whale && routes.east!=='field')
+    const station=stationMark('east');
+    if (!account.ninthLight.eastStation) {
+      text(parent,words.eastStationRequest);
+      if (station) button(east,'east-station-map','标出浮翠登记浮标',()=>UI.locateOnChart(station));
+    } else {
+      text(parent,words.eastStationRead);
+      if (routes.east!=='station') button(east,'east-station','与伊莱核对浮翠抄页',()=>run(()=>this.routeEvidence('east','station')),!cape);
+      else text(parent,words.eastStationReturn);
+    }
+    if (routes.whale && !['field','station'].includes(routes.east))
       button(east,'east-field','让伊莱对照鲸群见闻与旧登记',()=>run(()=>this.routeEvidence('east','field')),!cape);
     if (!routes.east) button(east,'east-archive','查灯岬留存的旧邮站登记',()=>run(()=>this.routeEvidence('east','archive')),!cape);
     if (routes.east) text(parent,words.eastRegister);
@@ -441,6 +451,15 @@ const NinthLight={
   },
   endingOffice(parent,account,port,run) {
     const ending=account.ninthLight.ending;
+    const station=stationMark('north');
+    if (!account.ninthLight.northStation) {
+      text(parent,words.northStationRequest);
+      if (station) button(actions(parent),'north-station-map','标出冰缘记录浮标',()=>UI.locateOnChart(station));
+    } else {
+      text(parent,words.northStationRead);
+      if (account.ninthLight.northSource==='station') text(parent,words.northStationReturn);
+      else if (ending.archive) button(actions(parent),'north-station-verify','请伊莱核对现场抄页',()=>run(()=>this.northernArchive()),port?.id!=='cape');
+    }
     if (!ending.archive) {
       text(parent,words.iceIntro);
       const controls=actions(parent);
@@ -484,9 +503,17 @@ const NinthLight={
         id:'ice-reading-'+site.id,kind:'sounding',name:site.name+'实况',x:entry.x,z:entry.z,R:8,radius:25,description:entry.clock+' · 冰缘测候'
       }));
     }
+    if (account.ninthLight.northStation) {
+      const entry=account.ninthLight.northStation;
+      this.paper(parent,'north-station','冰缘记录浮标',[words.northStationRead,entry.clock+' · '+VoyageLog.coordinates(entry.x,entry.z)],'亲历 · 现场抄页');
+      button(actions(parent),'north-station-found','标记抄页水面',()=>UI.locateOnChart({
+        id:'north-station-found',kind:'sounding',name:'冰缘记录浮标',x:entry.x,z:entry.z,R:8,radius:24,description:entry.clock
+      }));
+    }
     if (ending.archive) {
-      this.paper(parent,'final-journal','观测站最后手记',words.finalJournal,'灯岬留底 · 北方观测站抄录');
-      this.paper(parent,'return-receipt','南归签收条',words.returnReceipt,'灯岬留底 · 补给船签收抄录');
+      const field=account.ninthLight.northSource==='station';
+      this.paper(parent,'final-journal','观测站最后手记',words.finalJournal,field?'冰缘浮标抄页 · 与灯岬留底核对':'灯岬留底 · 北方观测站抄录');
+      this.paper(parent,'return-receipt','南归签收条',words.returnReceipt,field?'冰缘浮标抄页 · 与灯岬回执核对':'灯岬留底 · 补给船签收抄录');
     }
     if (ending.first) this.paper(parent,'first-ending','第一次写下的归帆记录',words['finish_'+ending.first.kind],
       ending.first.clock+' · '+(ending.first.place==='bay'?'归帆湾':'灯岬港'));
@@ -503,8 +530,15 @@ const NinthLight={
         id:'route-whale',kind:'sounding',name:whale.title,x:whale.x,z:whale.z,R:8,radius:25,description:'南回海盆 · '+whale.clock
       }));
     }
+    if (account.ninthLight.eastStation) {
+      const entry=account.ninthLight.eastStation;
+      this.paper(parent,'east-station','浮翠登记浮标',[words.eastStationRead,entry.clock+' · '+VoyageLog.coordinates(entry.x,entry.z)],'亲历 · 现场抄页');
+      button(actions(parent),'east-station-found','标记抄页水面',()=>UI.locateOnChart({
+        id:'east-station-found',kind:'sounding',name:'浮翠登记浮标',x:entry.x,z:entry.z,R:8,radius:24,description:entry.clock
+      }));
+    }
     if (routes.east) this.paper(parent,'east-register','旧邮站登记',words.eastRegister,
-      routes.east==='field'?'灯岬旧档 · 附本人鲸群见闻':'灯岬旧档 · 邮站抄录');
+      routes.east==='station'?'浮翠浮标抄页 · 与灯岬留底核对':routes.east==='field'?'灯岬旧档 · 附本人鲸群见闻':'灯岬旧档 · 邮站抄录');
     if (account.ninthLight.relic) {
       const item=account.ninthLight.relic;
       this.paper(parent,'sextant-case','六分仪旧匣',[words.relicFound,item.clock+' · '+VoyageLog.coordinates(item.x,item.z)],'亲历 · 海峡南缘拾物');
