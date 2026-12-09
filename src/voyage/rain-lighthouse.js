@@ -36,12 +36,12 @@ export function rainCue({range,inPort,speed,area,roll,heading,windSeaAngle,dange
 }
 
 export const rainWords=Object.freeze({
-  arrived:'还好，你看见了灯。已抵达灯岬。可以继续试航，或选择「正式航程」。',
-  danger:'先看巨浪预警，收帆迎浪；不必急着靠港。',
+  arrived:'已抵达灯岬。',
+  danger:'留意巨浪，收帆迎浪。',
   slow:'靠近港湾了。按 S 或降帆控制减速，留意浅水和礁石。',
   berth:'慢慢驶进灯岬港的航标范围，收帆稳住船。',
   beam:'船身横摇明显。转舵，让船头斜迎来浪，避免持续横受风浪。',
-  reef:'帆面吃风较多。按 S 或使用降帆控制，看看船身能否稳下来。',
+  reef:'横摇较大，按 S 或降帆控制收帆。',
   raise:'船速较慢。适当升帆，调整航向借风，不要硬顶逆风。',
   light:'看远处的灯塔与罗盘金标。A/D 或触屏舵柄掌舵，W/S 或帆装控制升降帆。'
 });
