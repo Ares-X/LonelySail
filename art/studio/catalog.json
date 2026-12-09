@@ -608,5 +608,38 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "symmetrical-whale",
+    "version": "v2-glide-trim",
+    "title": "对称巨鲸 · 滑行配平",
+    "category": "creatures",
+    "status": "待审核",
+    "publish": false,
+    "description": "保留原蓝鲸轮廓和喉褶，尾鳍和两侧胸鳍独立调整滑行姿态。不是座头鲸游动或游戏浮力。",
+    "model": "art/studio/symmetrical-whale/v2-glide-trim/model.glb",
+    "images": [
+      {
+        "file": "art/studio/symmetrical-whale/v2-glide-trim/preview.webp",
+        "label": "独立渲染",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/symmetrical-whale/v2-glide-trim/preview-compare.webp",
+        "label": "原版与近远版本同机位",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/symmetrical-whale/v2-glide-trim/preview-trim.webp",
+        "label": "滑行和侧倾实绘",
+        "kind": "preview"
+      }
+    ],
+    "lods": [
+      {
+        "level": "lod2",
+        "file": "art/studio/symmetrical-whale/v2-glide-trim/lod-2.glb"
+      }
+    ]
   }
 ]

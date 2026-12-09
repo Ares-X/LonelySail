@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "symmetrical-whale",
+    "version": "v2-glide-trim",
+    "publish": false,
+    "thumbnail": "art/studio/symmetrical-whale/v2-glide-trim/preview.webp"
   }
 ]
