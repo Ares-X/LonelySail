@@ -40,6 +40,8 @@ for (const file of fs.readdirSync(__dirname).filter(file => file.endsWith('.cjs'
   const restricted = [...names].filter(name => file!=='light-cycle-review.cjs' || !['HAS_FLOAT','Storm'].includes(name));
   const reports = linter.verify(source,[{
     files:['**/*.cjs'],
+    // Disable comments here belong to the project lint, not to this scan.
+    linterOptions:{reportUnusedDisableDirectives:'off'},
     languageOptions:{ecmaVersion:'latest',sourceType:'commonjs'},
     plugins:{voyage:{rules:{'known-binding':knownBindings}}},
     rules:{'voyage/known-binding':'error','no-restricted-globals':['error',...restricted]}
