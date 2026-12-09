@@ -1,10 +1,8 @@
 import { HARBOURS } from '../world/geography.js';
-import { FLEET_SPECS } from '../vessels/fleet-catalog.js';
+import { FLEET_SPECS, shipRecord } from '../vessels/fleet-catalog.js';
 import { fishingBaits } from '../fishing/species.js';
 import { contractBooks } from '../harbour/contract-books.js';
-import {
-  archaeologyRoutes, fishRecord, homeBayOrnaments, shipRecord, surveyBytes, surveyRecord, voyageLogRecord
-} from './account-records.js';
+import { archaeologyRoutes, fishRecord, homeBayOrnaments, surveyBytes, surveyRecord, voyageLogRecord } from './account-records.js';
 
 const classicHullIds=['sloop','corsair','junk','catamaran','black-pearl'];
 const knownShip=id=>FLEET_SPECS.some(ship=>ship.id===id);

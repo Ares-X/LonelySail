@@ -19,15 +19,11 @@ import { RT } from './targets.js';
 import { MirrorView } from './mirror-target.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
-import { FogWater } from '../harbour/fog-water.js';
-import { CampLife } from '../camping/life.js';
 import { S } from '../voyage/state.js';
 import { boatCommon, dryWash, vesselLightVP, worksDepth, worksLightVP, worksReady, worksTexel } from './passes/vessels.js';
 import { mirrorProjectionScale } from './frame.js';
-import { Ledger } from '../storage/ledger.js';
-import { Freight } from '../harbour/freight.js';
-import { FogVoyage } from '../harbour/fog-voyage.js';
 import { harbourRenderer } from './coordinator.js';
+import { FogWater, CampLife, Ledger, Freight, FogVoyage } from '../voyage/aboard.js';
 
 // Berths, cargo and lighthouses share the vessel material. Their colour and
 // depth go straight into the voyage's opaque pass and its water reflection.

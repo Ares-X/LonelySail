@@ -7,8 +7,8 @@ import { Sky } from '../../world/sky.js';
 import { RT, renderProfiles } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
-import { CampLife } from '../../camping/life.js';
 import { drawFS, resolveSea } from './composite.js';
+import { CampLife } from '../../voyage/aboard.js';
 
 // The attachment read by the fire is the voyage's resolved opaque depth.
 // The small premultiplied volume and colour-only composite have separate FBOs.

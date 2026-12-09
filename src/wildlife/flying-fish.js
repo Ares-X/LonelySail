@@ -11,9 +11,9 @@ import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Spray } from '../vessels/sailing.js';
-import { Snd } from '../audio/soundscape.js';
 import { Cam } from '../voyage/camera.js';
 import { voyageRandom } from '../core/voyage-seed.js';
+import { Snd } from '../voyage/aboard.js';
 
 /* dynamic triangle soup drawn with the boat shader */
 class Soup {

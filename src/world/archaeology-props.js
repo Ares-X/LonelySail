@@ -5,7 +5,7 @@ import { vesselMaterial } from '../vessels/materials.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { ihash } from './weather.js';
 import { Islands } from './coastlines.js';
-import { Archaeology } from '../journal/archaeology.js';
+import { Archaeology } from '../voyage/aboard.js';
 
 /* ---------- Small fixed discoveries: carved stone, worn wood and glazed clay ---------- */
 async function loadKilnWreck() {

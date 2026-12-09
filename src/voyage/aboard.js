@@ -1,0 +1,50 @@
+/* Whoever is aboard the scene. Rendering, boat physics and wildlife read gameplay through
+   these bindings. The website observer sails with the empty stand-ins; a played voyage
+   hands the real owners to comeAboard() before it starts (startup/aboard.js). A stand-in
+   carries only what the observer reads. */
+const nothing=()=>{};
+export let
+  Anchorage={point:null,draw:nothing},
+  Cabin={active:false,shift:null,lit:true,close:nothing},
+  CampLife={sample:()=>null,roof:null,site:null},
+  CampShore={active:false},
+  DeckWalk={previousView:null,station:'helm',spyglass:false,lantern:null,close:nothing,showControls:nothing},
+  EncounterVessel={draw:nothing},
+  Fishing={phase:'off',shoals:[]},
+  FishingVisual={waterAnimal:()=>null,draw:nothing},
+  FogVoyage={live:null,companion:null,holding:false},
+  FogWater={draw:nothing},
+  Freight={cargoKg:0,lampSignal:()=>0,owner:null},
+  HomeBay={held:false},
+  Ledger={state:null},
+  MailRelay={live:null,draw:nothing},
+  Naturalist={active:false,zoom:1},
+  OffshoreMail={live:null},
+  PassagePilot={target:null},
+  SailTrial={phase:'idle',currentGate:null},
+  ShoreSalvage={draw:nothing},
+  Snd={ready:false,ctx:null},
+  TempleView={active:false},
+  UI={hidden:false,toast:nothing},
+  VoyageSurvival={phase:'aboard',flood:0,swimmer:null,shift:nothing},
+  isDeparturePreview=()=>false,
+  keyHalyard={rate:.3},
+  refreshDepartureWeather=nothing;
+// Only a played voyage reaches these.
+export let
+  Archaeology, ChartSurvey, FishMarket, FishingEcology, FishingHUD, FishingRodMotion, FishingStation,
+  HarbourContracts, Keys, PortOffice, Treasury, VoyageLog, advanceDepartureLight, clearGraphicsVoyage,
+  departureSailArea, feedingCell, feedingTurn, fishingGroundAt, frame, input, keyHelm, modalPaused,
+  readGraphicsVoyage, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate;
+
+export function comeAboard(crew) {
+  ({
+    Anchorage, Archaeology, Cabin, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
+    Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,
+    Freight, HarbourContracts, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
+    PortOffice, SailTrial, ShoreSalvage, Snd, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
+    advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
+    refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
+  }=crew);
+}
