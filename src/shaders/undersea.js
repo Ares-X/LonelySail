@@ -26,8 +26,11 @@ vec3 veilWorld(vec3 p){
 }
 `;
 const VS_VEIL = PREC + VEIL_SPACE + `
+uniform float uBake;
 out vec3 vBound;
 void main(){
+  // The sleeper samples its distance field with one triangle over the whole target.
+  if(uBake>0.){vBound=vec3(0.); gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.); return;}
   const vec2 corners[6]=vec2[6](vec2(-1,-1),vec2(1,-1),vec2(1,1),vec2(-1,-1),vec2(1,1),vec2(-1,1));
   vec2 a=corners[gl_VertexID%6];
   int f=gl_VertexID/6; vec3 p;
@@ -143,6 +146,23 @@ void main(){
 }
 `;
 const SLEEPER_MEDIUM = VEIL_AIR + `
+// Every solid part lies in this box. The raised wrist extends above the skull
+// when the pinion straightens.
+const vec3 coreMin=vec3(-1.49,-.075,-.80),coreMax=vec3(1.54,1.30,.88);
+// Each frame samples the distance field on a lattice half a cell wider than the
+// box: 72 slices of 128x64 cells, nine to a row. Alpha holds -.06 to .5.
+uniform float uBake;
+uniform sampler2D uField;
+const vec3 fieldCells=vec3(128.,64.,72.),fieldMin=coreMin-.015,fieldSpan=coreMax-coreMin+.03;
+float contactDistance(vec3 p,float t);
+float fieldSample(vec3 p){
+  vec3 cell=clamp((p-fieldMin)/fieldSpan*fieldCells-.5,vec3(0.),fieldCells-1.);
+  float slice=floor(cell.z),next=min(slice+1.,fieldCells.z-1.);
+  vec2 texel=cell.xy+.5,scale=1./(fieldCells.xy*vec2(9.,8.));
+  float near=texture(uField,(vec2(mod(slice,9.),floor(slice/9.))*fieldCells.xy+texel)*scale).a;
+  float far=texture(uField,(vec2(mod(next,9.),floor(next/9.))*fieldCells.xy+texel)*scale).a;
+  return mix(near,far,cell.z-slice)*.56-.06;
+}
 // x = opacity; y = source radiance relative to uMist; z = extinction-weighted ray distance.
 vec3 sleeperSpindrift(vec3 ro,vec3 rd,float start,float end,vec2 wind,float time,float nearReef) {
   vec2 span=veilInterval(ro,rd,vec3(-1.38,-.009,-1.02),vec3(1.46,.139,1.05));
@@ -299,17 +319,28 @@ vec2 sleeperRoll(vec3 p,float field,float time){
 }
 
 void main(){
+  if(uBake>0.){
+    vec2 tile=floor(gl_FragCoord.xy/fieldCells.xy);
+    vec3 cell=vec3(gl_FragCoord.xy-tile*fieldCells.xy,tile.x+9.*tile.y+.5);
+    o=vec4(0.,0.,0.,(contactDistance(fieldMin+cell/fieldCells*fieldSpan,uT)+.06)/.56);
+    gl_FragDepth=0.;
+    return;
+  }
   vec3 ro=uLocalEye,dir=normalize(vBound-ro);
   vec2 air=veilInterval(ro,dir,veilMin,veilMax);
   if(air.y<=air.x) discard;
-  // The raised wrist extends above the skull when the pinion straightens.
-  vec2 core=veilInterval(ro,dir,vec3(-1.49,-.075,-.80),vec3(1.54,1.30,.88));
+  vec2 core=veilInterval(ro,dir,coreMin,coreMax);
   float t=core.x;
   float footprint=clamp(t*.00039,.00083,.0025);
   bool hit=false;
-  for(int i=0;i<69;i++){
+  for(int i=0;i<96;i++){
     if(t>=core.y) break;
-    float sd=contactDistance(ro+t*dir,uT);
+    vec3 at=ro+t*dir;
+    // Between lattice samples the field can lie below their blend. Open air is
+    // crossed on the samples; the field itself is evaluated only beside a surface.
+    float sd=fieldSample(at)-.07;
+    if(sd>.012){t+=min(sd*.84,.36);continue;}
+    sd=contactDistance(at,uT);
     if(sd<footprint){hit=true;break;}
     t+=clamp(sd*.84,.002,.36);
   }

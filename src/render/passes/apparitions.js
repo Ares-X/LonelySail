@@ -157,46 +157,75 @@ const ElderGaze={
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D,this.texture || RT.sceneTex); gl.uniform1i(p.u.uRetina,3);
   }
 };
+// Places one offshore figure and loads its uniforms. Null while the weather
+// hides it or it lies outside the view.
+function bindVeil(site, vp, eye, weather) {
+  const w=Weather.cur;
+  const body=site.sleeper?SleeperPassage:site;
+  const x=Globe.dx(body.x-Waves.originX), z=body.z-Waves.originZ, scale=site.scale;
+  const dx=eye[0]-x,dz=eye[2]-z,dist=Math.hypot(dx,dz);
+  // On entering the bank the outline dissolves before a hull could reach it.
+  const fade=elderRangeFade(site,dist);
+  if (fade*weather<.005 || !inView(vp,x,z,scale*2.2,scale*1.55)) return null;
+  const co=body.cos, si=body.sin, y=-dist*dist*7.848e-8, p=site.sleeper?PR.sleeper:PR.deepOne;
+  gl.useProgram(p.p); gl.bindVertexArray(emptyVAO);
+  setU(p,'uVP',vp); setU(p,'uAnchor',[x,y,z]); setU(p,'uTurn',[co,si]); setU(p,'uScale',scale);
+  setU(p,'uLocalEye',[(co*dx-si*dz)/scale,(eye[1]-y)/scale,(si*dx+co*dz)/scale]);
+  setU(p,'uOverhead',Sky.zen); setU(p,'uMist',Sky.fogCol); setU(p,'uFogDen',w.fog); setU(p,'uRain',w.rain);
+  setU(p,'uWeather',weather); setU(p,'uFlash',Storm.flash); setU(p,'uPassFade',fade); setU(p,'uFogReach',site.sleeper?Sky.fogReach:0);
+  const age=S.simT+site.phase;
+  setU(p,'uT',age);
+  if(site.sleeper){
+    const bankX=Globe.dx(body.x-site.x)/scale, bankZ=(body.z-site.z)/scale;
+    setU(p,'uReefAir',[site.cos*bankX-site.sin*bankZ,site.sin*bankX+site.cos*bankZ,
+                       body.cos*site.cos+body.sin*site.sin,body.sin*site.cos-body.cos*site.sin]);
+    // All passes sample simulation time. Evaluate these rhythms once per draw,
+    // outside the ray marcher; neither camera motion nor the fog drives a limb.
+    const breath=age*.36-.8, turn=age*.25-2.9, stroke=age*.57-6.5;
+    setU(p,'uMantlePulse',[.8*Math.sin(breath)-.2*Math.sin(2*breath+.4),
+                           .8*Math.sin(breath-.73)-.2*Math.sin(2*breath-1.06)]);
+    setU(p,'uHeadJoint',[Math.sin(body.lookPitch),1-Math.cos(body.lookPitch),
+                         Math.sin(body.lookYaw),1-Math.cos(body.lookYaw)]);
+    setU(p,'uWingFold',[.79*Math.sin(breath-.76)+.21*Math.sin(turn-1.05),
+                        .76*Math.sin(breath-1.57)+.24*Math.sin(turn-1.6)]);
+    setU(p,'uArmStroke',[Math.sin(stroke),Math.sin(stroke-1.12),
+                         Math.sin(stroke*.78+2.18),Math.sin(stroke*.78+.93)]);
+  }
+  setU(p,'uDrift',[Math.sin(Waves.windAng-body.yaw),Math.cos(Waves.windAng-body.yaw)]);
+  return p;
+}
+function drawVeilBounds(frontFaces) {
+  gl.enable(gl.CULL_FACE); gl.cullFace(frontFaces?gl.BACK:gl.FRONT);
+  gl.drawArrays(gl.TRIANGLES,0,36);
+  gl.cullFace(gl.BACK); gl.disable(gl.CULL_FACE);
+}
+// Evaluating the sleeper's distance field is the dearest work a voyage draws.
+// A frame that shows the sleeper first samples the field on a lattice over the
+// body. Both views then cross open air on those samples.
+let sleeperField=null;
+function sampleSleeperField(vp, eye, mirrorVP, mirrorEye, weather) {
+  const p=weather>=.005 && (bindVeil(sleeperBank,vp,eye,weather) || bindVeil(sleeperBank,mirrorVP,mirrorEye,weather));
+  if (!p) return;
+  if (!sleeperField) {
+    const tex=makeTex(1152,512,false);
+    sleeperField={tex,fbo:makeFBO(tex,'雾中巨影距离场')};
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,sleeperField.fbo); gl.viewport(0,0,1152,512);
+  gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+  setU(p,'uBake',1); gl.drawArrays(gl.TRIANGLES,0,3); setU(p,'uBake',0);
+}
 function drawVeils(vp, eye, mirrored, weather) {
   if (weather < .005) return;
-  const w=Weather.cur;
   for (const site of elderBanks) {
-    const body=site.sleeper?SleeperPassage:site;
-    const x=Globe.dx(body.x-Waves.originX), z=body.z-Waves.originZ, scale=site.scale;
-    const dx=eye[0]-x,dz=eye[2]-z,dist=Math.hypot(dx,dz);
-    // On entering the bank the outline dissolves before a hull could reach it.
-    const fade=elderRangeFade(site,dist);
-    if (fade*weather<.005 || !inView(vp,x,z,scale*2.2,scale*1.55)) continue;
-    const co=body.cos, si=body.sin, y=-dist*dist*7.848e-8, p=site.sleeper?PR.sleeper:PR.deepOne;
-    gl.useProgram(p.p); gl.bindVertexArray(emptyVAO);
-    setU(p,'uVP',vp); setU(p,'uAnchor',[x,y,z]); setU(p,'uTurn',[co,si]); setU(p,'uScale',scale);
-    setU(p,'uLocalEye',[(co*dx-si*dz)/scale,(eye[1]-y)/scale,(si*dx+co*dz)/scale]);
-    setU(p,'uOverhead',Sky.zen); setU(p,'uMist',Sky.fogCol); setU(p,'uFogDen',w.fog); setU(p,'uRain',w.rain);
-    setU(p,'uWeather',weather); setU(p,'uFlash',Storm.flash); setU(p,'uPassFade',fade); setU(p,'uFogReach',site.sleeper?Sky.fogReach:0);
-    const age=S.simT+site.phase;
-    setU(p,'uT',age);
-    if(site.sleeper){
-      const bankX=Globe.dx(body.x-site.x)/scale, bankZ=(body.z-site.z)/scale;
-      setU(p,'uReefAir',[site.cos*bankX-site.sin*bankZ,site.sin*bankX+site.cos*bankZ,
-                         body.cos*site.cos+body.sin*site.sin,body.sin*site.cos-body.cos*site.sin]);
-      // All passes sample simulation time. Evaluate these rhythms once per draw,
-      // outside the ray marcher; neither camera motion nor the fog drives a limb.
-      const breath=age*.36-.8, turn=age*.25-2.9, stroke=age*.57-6.5;
-      setU(p,'uMantlePulse',[.8*Math.sin(breath)-.2*Math.sin(2*breath+.4),
-                             .8*Math.sin(breath-.73)-.2*Math.sin(2*breath-1.06)]);
-      setU(p,'uHeadJoint',[Math.sin(body.lookPitch),1-Math.cos(body.lookPitch),
-                           Math.sin(body.lookYaw),1-Math.cos(body.lookYaw)]);
-      setU(p,'uWingFold',[.79*Math.sin(breath-.76)+.21*Math.sin(turn-1.05),
-                          .76*Math.sin(breath-1.57)+.24*Math.sin(turn-1.6)]);
-      setU(p,'uArmStroke',[Math.sin(stroke),Math.sin(stroke-1.12),
-                           Math.sin(stroke*.78+2.18),Math.sin(stroke*.78+.93)]);
-    }
-    setU(p,'uDrift',[Math.sin(Waves.windAng-body.yaw),Math.cos(Waves.windAng-body.yaw)]);
+    const p=bindVeil(site,vp,eye,weather);
+    if (!p) continue;
+    if (site.sleeper) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,sleeperField.tex); gl.uniform1i(p.u.uField,0); }
     gl.enable(gl.DEPTH_TEST); gl.depthMask(!site.sleeper);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    gl.enable(gl.CULL_FACE); gl.cullFace(mirrored?gl.BACK:gl.FRONT);
-    gl.drawArrays(gl.TRIANGLES,0,36);
-    gl.cullFace(gl.BACK); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.depthMask(true);
+    drawVeilBounds(mirrored);
+    gl.disable(gl.BLEND); gl.depthMask(true);
+    // The next frame samples the field into this texture with the same program.
+    if (site.sleeper) gl.bindTexture(gl.TEXTURE_2D,null);
   }
 }
 
@@ -219,4 +248,4 @@ function drawUndersea(x, z) {
   gl.drawArrays(gl.POINTS,0,1650); gl.disable(gl.BLEND); gl.depthMask(true);
 }
 
-export { ElderGaze, drawUndersea, drawVeils, templeDaylight };
+export { ElderGaze, drawUndersea, drawVeils, sampleSleeperField, templeDaylight };

@@ -21,7 +21,7 @@ import { Fishing } from '../fishing/angling.js';
 import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
 import { collectHarbourObjects, lighthouseBeacons } from './harbour-pass.js';
-import { ElderGaze, drawUndersea, drawVeils } from './passes/apparitions.js';
+import { ElderGaze, drawUndersea, drawVeils, sampleSleeperField } from './passes/apparitions.js';
 import {
   drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, updateShowerAtlas,
   updateSkyReflection
@@ -86,10 +86,11 @@ function drawVoyageFrame(omit, timer) {
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
   timer?.begin('sceneReflection');
+  const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
+  sampleSleeperField(Cam.vp,Cam.pos,mirrorVP,mirrorEye,weatherVeil);
   beginMirror(mirrorBlurLevels(W));
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
   gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
   // Overlapping ridges and both faces of the clipped shore would each run the
   // whole land shader. Their depth goes first, as it does for the main view.
   gl.colorMask(false,false,false,false);
