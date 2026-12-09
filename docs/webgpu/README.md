@@ -4,7 +4,7 @@
 
 ## 设备验收用的离线版
 
-[`checkpoint/lonelysail.html`](checkpoint/lonelysail.html) 是本分支 `npm run build` 的单文件离线版，直接双击或拖进浏览器从 `file://` 打开。目前画的是海面、天空、船与船影、陆地、帆索、辉光和合成；水面倒影里的船和岛、雨雾、浪花飞沫、海鸟鱼群、港口与营地的道具还没移植，所以水面上没有船和岛的倒影，也没有雨。
+[`checkpoint/lonelysail.html`](checkpoint/lonelysail.html) 是本分支 `npm run build` 的单文件离线版，直接双击或拖进浏览器从 `file://` 打开。目前画的是海面、天空、船与船影、陆地、帆索、辉光和合成；水面倒影里的船和岛、雨雾、浪花飞沫、海鸟鱼群、港口与营地的道具还没移植，所以水面上没有船和岛的倒影，也没有雨。它由 `npm run build` 生成后复制过来，重新生成：
 
 ```bash
 npm run build && cp lonelysail.html docs/webgpu/checkpoint/lonelysail.html
