@@ -1,6 +1,6 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId } from '../ui/dom.js';
+import { byId, toast } from '../ui/dom.js';
 import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
 import { QS, fromRlyeh, isVoyagePreview, voyage } from '../voyage/catalog.js';
 import { DEPARTURE, sleeperBank, templeSite } from '../world/geography.js';
@@ -97,7 +97,7 @@ function setSail(manual=false) {
   byId('keeper-call').hidden=true; manualPace.sync();
   steadyDeparture(departureHeading);
   activateVoyageAudio(true);
-  UI.toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
+  toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
 }
 
 function startVoyage() {
@@ -122,7 +122,7 @@ function startVoyage() {
     try {
       if (PassagePilot.target) PassagePilot.stop();
       await Freight.deliver(cargo.id,true);
-    } catch (error) { UI.toast(error.message); }
+    } catch (error) { toast(error.message); }
     finally { this.disabled=false; }
   };
   Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init(); VoyageSurvival.init();

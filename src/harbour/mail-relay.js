@@ -3,7 +3,7 @@ import { mailRelayBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
-import { byId, officeIcon } from '../ui/dom.js';
+import { byId, officeIcon, toast } from '../ui/dom.js';
 import { gl } from '../render/context.js';
 import { M4, angWrap, clamp, lerp, bearingDeg } from '../core/math.js';
 import { setU } from '../render/webgl.js';
@@ -91,7 +91,7 @@ const MailRelay = {
     Ledger.change(d=>{
       const a=d.mailRelay.active;
       if (a?.id===j.id && a.owner===Freight.owner && a.phase===j.phase) Object.assign(a,snapshot);
-    }).catch(e=>UI.toast('邮班船位未记下 · '+e.message)).finally(()=>{this.saving=false;});
+    }).catch(e=>toast('邮班船位未记下 · '+e.message)).finally(()=>{this.saving=false;});
   },
   update(dt) {
     const j=this.live;
@@ -114,9 +114,9 @@ const MailRelay = {
     this.busy=true;
     try {
       const msg=await this.act(key);
-      if (msg) {UI.toast(msg);if (PortOffice.panel.open) PortOffice.status.textContent=msg;}
+      if (msg) {toast(msg);if (PortOffice.panel.open) PortOffice.status.textContent=msg;}
     } catch(e) {
-      UI.toast(e.message);if (PortOffice.panel.open) PortOffice.status.textContent=e.message;
+      toast(e.message);if (PortOffice.panel.open) PortOffice.status.textContent=e.message;
     } finally {this.busy=false;this.hud();PortOffice.refresh();}
   },
   async act(key) {

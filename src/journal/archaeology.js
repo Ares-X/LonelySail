@@ -2,7 +2,7 @@ import { Activity } from '../voyage/activity.js';
 import { archaeologyRoutes } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, templeSite } from '../world/geography.js';
-import { byId, setReadout } from '../ui/dom.js';
+import { byId, setReadout, toast } from '../ui/dom.js';
 import { inView, M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -74,8 +74,8 @@ const Archaeology = {
     this.prompt=byId('archaeology-prompt');
     this.action=byId('archaeology-act');
     this.action.onclick=async()=>{
-      try {UI.toast(await this.find(this.mode));}
-      catch(error){UI.toast(error.message);}
+      try {toast(await this.find(this.mode));}
+      catch(error){toast(error.message);}
       this.hud();
     };
     byId('archaeology-notes').onclick=()=>PortOffice.open('journal');

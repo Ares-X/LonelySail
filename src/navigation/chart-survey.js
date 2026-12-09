@@ -1,11 +1,11 @@
 import { surveyBytes, surveyCellSize, surveyColumns, surveyRecord, surveyRows } from '../storage/account-records.js';
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
-import { byId } from '../ui/dom.js';
+import { byId, toast } from '../ui/dom.js';
 import { clamp } from '../core/math.js';
 import { Weather } from '../world/weather.js';
 import { Islands, islandSightRange } from '../world/coastlines.js';
 import { Chart } from './chart.js';
-import { UI } from '../ui/hud.js';
+
 import { readLocal, writeLocal } from '../storage/keys.js';
 import { Ledger } from '../storage/ledger.js';
 import { underway } from '../voyage/state.js';
@@ -157,7 +157,7 @@ const ChartSurvey={
     }
     if (changed) Chart.directoryFix=null;
     if (this.pendingCells.size || this.pendingPlaces.size)
-      this.flush().catch(error=>UI.toast('海图未能保存 · '+error.message));
+      this.flush().catch(error=>toast('海图未能保存 · '+error.message));
   },
   flush() {
     if (this.writing) return this.writing.then(()=>this.flush());

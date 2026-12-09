@@ -3,7 +3,7 @@ import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
 import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
+import { byId, closeDeckTools, setReadout, toast } from '../ui/dom.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { bootRoot } from '../startup/cover-state.js';
@@ -73,9 +73,9 @@ const VoyageSurvival = {
       addEventListener('ledgerchange',()=>{
         if (Ledger.state.navigation.epoch!==this.epoch) this.restore();
       });
-    }).catch(error=>UI.toast(error.message));
+    }).catch(error=>toast(error.message));
     addEventListener('storage',event=>{
-      if (event.key===this.wreckKey && event.newValue) this.settle().catch(error=>UI.toast(error.message));
+      if (event.key===this.wreckKey && event.newValue) this.settle().catch(error=>toast(error.message));
     });
     document.addEventListener('visibilitychange',()=>{
       if (document.hidden) this.checkpoint(true);
@@ -185,7 +185,7 @@ const VoyageSurvival = {
       Object.assign(nav,{position,berth,weatherTime:position.weatherTime});
       const onboard=draft.freight.cargo;
       if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);
-    }).catch(error=>UI.toast(error.message));
+    }).catch(error=>toast(error.message));
   },
   observe(crest,dt) {
     if (!underway || !this.loaded || this.phase==='wrecked' || CampShore.active || HomeBay.held) return;
@@ -255,7 +255,7 @@ const VoyageSurvival = {
     } else if (this.phase==='aboard' && severity>=1.55 && (beam>.62 || fast>.63)) {
       this.fall(yaw);
     } else if (loss) {
-      UI.toast(this.reason+' · 船况 −'+loss+'%'+(this.flood>.15?' · 船舱进水':''));
+      toast(this.reason+' · 船况 −'+loss+'%'+(this.flood>.15?' · 船舱进水':''));
     }
   },
   damageHold(loss,severity,crestId) {
@@ -277,8 +277,8 @@ const VoyageSurvival = {
         if (cargoLost) draft.freight.cargo=null;
         else draft.freight.cargo.condition=Math.min(draft.freight.cargo.condition,condition);
       }
-    }).then(()=>{if (cargoLost && !this.pending) UI.toast('破浪冲过甲板 · 货物已经落海');})
-      .catch(error=>{if (Freight.lostCargoId===cargo?.id) Freight.lostCargoId=null; UI.toast(error.message);});
+    }).then(()=>{if (cargoLost && !this.pending) toast('破浪冲过甲板 · 货物已经落海');})
+      .catch(error=>{if (Freight.lostCargoId===cargo?.id) Freight.lostCargoId=null; toast(error.message);});
   },
   clearDeck(closePanels=false) {
     if (CampShore.active) CampShore.returnToBoat();
@@ -336,7 +336,7 @@ const VoyageSurvival = {
     const swimmer=this.swimmer;
     this.phase='aboard'; this.swimmer=null; this.swimKeys.clear();
     this.playWaterTransition(swimmer,true);
-    Cam.first=true; UI.toast('已攀回船 · 先稳住船身');
+    Cam.first=true; toast('已攀回船 · 先稳住船身');
     this.checkpoint(true,true); this.refresh();
   },
   playWaterTransition({x,z},climbing) {
@@ -404,7 +404,7 @@ const VoyageSurvival = {
     this.refresh();
     if (isVoyagePreview()) return;
     writeLocal(this.wreckKey,JSON.stringify(casualty));
-    this.settle().catch(error=>{UI.toast(error.message); this.report();});
+    this.settle().catch(error=>{toast(error.message); this.report();});
   },
   settle() {
     if (this.settling) return this.settling;
