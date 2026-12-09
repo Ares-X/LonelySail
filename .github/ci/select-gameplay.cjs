@@ -46,6 +46,8 @@ const scenarios = {
   'harbour-freight': ['src/harbour/'],
   'ninth-light': [
     'src/harbour/ninth-light.js', 'src/harbour/ninth-light-book.js', 'src/harbour/ninth-light-text.js',
+    'src/harbour/homeward-stories.js', 'src/harbour/longisles-stories.js',
+    'src/harbour/ninth-light-stations.js', 'src/harbour/ninth-light-relic.js', 'src/harbour/shore-salvage.js',
     'src/harbour/contracts.js', 'src/harbour/contract-books.js', 'src/harbour/port-office.js',
     'src/camping/life.js', 'src/camping/shore.js', 'src/storage/', 'src/styles/port.css'
   ],

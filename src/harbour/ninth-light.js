@@ -472,7 +472,7 @@ const NinthLight={
       text(page,label+' · 实航 '+Math.round(result.distance)+' 米 · 首末船位相距 '+Math.round(result.direct)+' 米','story-source');
       for (const [i,sample] of leg.samples.entries()) {
         const angle=result.angles[i];
-        text(page,sample.clock+' · '+VoyageLog.coordinates(sample.x,sample.z)+' · '+(angle===null?'风微':Math.round(sample.wind*1.944)+'节，航线'+(angle<0?'左':'右')+Math.round(Math.abs(angle))+'°来风')+' · 帆量 '+Math.round(sample.sail*100)+'%','story-source');
+        text(page,sample.clock+' · '+VoyageLog.coordinates(sample.x,sample.z)+' · '+(angle===null?'风微':Math.round(sample.wind*1.944)+'节，航线'+(angle<0?'左':'右')+Math.round(Math.abs(angle))+'°来风')+' · 船首 '+Math.round(sample.heading)+'° · 船速 '+(sample.speed*1.944).toFixed(1)+'节 · 帆量 '+Math.round(sample.sail*100)+'%','story-source');
         button(actions(page),'homeward-point-'+leg.direction+'-'+i,'标出'+label+'第'+(i+1)+'处船位',()=>UI.locateOnChart({
           id:'homeward-log-'+leg.direction+'-'+i,kind:'sounding',name:label+'见闻 '+(i+1),x:sample.x,z:sample.z,R:8,radius:25,description:sample.clock
         }));
@@ -483,8 +483,11 @@ const NinthLight={
       const last=state.active.samples.at(-1);
       if (last.ship!==Boat.ship.id || last.epoch!==VoyageSurvival.epoch)
         text(page,'这次换了船或航程已中断。前一程的记录还在，可重记这一程。');
-      button(actions(page),'homeward-restart','重新记这一程',()=>run(()=>Ledger.change(draft=>
-        abandonPassage(draft)?'这一程的草稿已收起。':'没有未完的航记。')));
+      button(actions(page),'homeward-restart','重新记这一程',()=>run(()=>Ledger.change(draft=>{
+        if (JSON.stringify(draft.ninthLight.homeward.active)!==JSON.stringify(state.active))
+          throw Error('航记已更新，请重新翻开这一页。');
+        return abandonPassage(draft)?'这一程的草稿已收起。':'没有未完的航记。';
+      })));
     }
     if (state.legs.length<2) {
       const directions=state.active?[state.active.direction]:['north','south'].filter(d=>!state.legs.some(l=>l.direction===d));

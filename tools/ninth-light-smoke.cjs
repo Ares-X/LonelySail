@@ -13,7 +13,7 @@ const {ensureUnderway}=require('./fleet-fixture.cjs');
 
 const entry=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 entry.search='?test&nostart&seed=154&graphics=safe';
-const blank={letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,relic:null,eastStation:null,northStation:null,northSource:null,longisles:{fishSecond:null,fishReport:false,oar:null,oarReturn:null},
+const blank={letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,relic:null,eastStation:null,northStation:null,northSource:null,longisles:{fishSecond:null,fishReport:false,oar:null,oarReturn:null},homeward:{site:null,legs:[],active:null,filed:false},
   migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null},
   ending:{south:null,west:null,archive:false,first:null,choice:null}};
 const action=(page,key)=>page.locator('[data-office-key="story-'+key+'"]');
@@ -295,6 +295,42 @@ async function run() {
     await choose(page,'longisles-oar-return',()=>sailQA.Ledger.state.ninthLight.longisles.oarReturn==='forward');
     assert.equal((await state(page)).coins,beforeOar.coins);
     await atPort(page,'cape');await office(page);
+    // The six positions, distance and clock are fixtures. Map target selection,
+    // seabed checks, actual buttons and Ledger persistence are production code.
+    const beforeWind=await state(page);
+    await action(page,'page-homeward-wind').tap();
+    assert.equal(await action(page,'homeward-record-north').isDisabled(),true);
+    for (const direction of ['north','south']) {
+      for (let index=0;index<3;index++) {
+        await action(page,'homeward-map-'+direction).tap();
+        await page.locator('#chart').waitFor();
+        const point=await page.evaluate(()=>{
+          const target=sailQA.Chart.target;
+          return {id:target.id,x:target.x,z:target.z,clear:sailQA.Globe.clearLeg(target.x,target.z,target.x,target.z)};
+        });
+        assert.ok(point.id.startsWith('homeward-') && point.clear);
+        await page.evaluate(p=>{
+          for (const panel of document.querySelectorAll('dialog[open]')) panel.close();
+          const boat=sailQA.Boat;
+          sailQA.Waves.originX=p.x;sailQA.Waves.originZ=p.z;
+          boat.x=boat.z=boat.u=boat.v=0;boat.area=0;boat.ground=0;
+          sailQA.Weather.setOverride(-1);sailQA.Weather.preview.amount=0;
+          sailQA.S.dist+=650;sailQA.S.wt+=60;
+        },point);
+        await office(page);
+        if (!await action(page,'homeward-record-'+direction).isVisible()) await action(page,'page-homeward-wind').tap();
+        await action(page,'homeward-record-'+direction).tap();
+        await page.waitForFunction(()=>!sailQA.PortOffice.busy);
+        const record=(await state(page)).book.homeward;
+        assert.equal(index===2?record.legs.at(-1).samples.length:record.active?.samples.length,index+1);
+      }
+    }
+    assert.equal((await state(page)).book.homeward.legs.length,2);
+    assert.equal(await action(page,'homeward-file').isDisabled(),true);
+    await atPort(page,'cape');await office(page);
+    if (!await action(page,'homeward-file').isVisible()) await action(page,'page-homeward-wind').tap();
+    await choose(page,'homeward-file',()=>sailQA.Ledger.state.ninthLight.homeward.filed);
+    assert.equal((await state(page)).coins,beforeWind.coins);
     // An already-delivered survey is a fixture for the existing commission,
     // but the story comparison and chart navigation are real UI operations.
     await page.evaluate(()=>sailQA.Ledger.change(draft=>{
