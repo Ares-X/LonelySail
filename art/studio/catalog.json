@@ -608,5 +608,38 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "one-eyed-aberration",
+    "version": "v2-gaze",
+    "title": "独眼触须异形 · 转视",
+    "category": "creatures",
+    "status": "待审核",
+    "publish": false,
+    "description": "原眼面轻微左看、右看、抬眼和低头。保留原闭合网格，不增加眨眼或独立眼球；近远两档。",
+    "model": "art/studio/one-eyed-aberration/v2-gaze/model.glb",
+    "images": [
+      {
+        "file": "art/studio/one-eyed-aberration/v2-gaze/preview.webp",
+        "label": "独立预览",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/one-eyed-aberration/v2-gaze/preview-compare.webp",
+        "label": "原版与近远两档同机位",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/one-eyed-aberration/v2-gaze/preview-gaze.webp",
+        "label": "原眼面实绘四方向",
+        "kind": "preview"
+      }
+    ],
+    "lods": [
+      {
+        "level": "lod2",
+        "file": "art/studio/one-eyed-aberration/v2-gaze/lod-2.glb"
+      }
+    ]
   }
 ]

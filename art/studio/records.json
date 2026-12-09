@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "one-eyed-aberration",
+    "version": "v2-gaze",
+    "publish": false,
+    "thumbnail": "art/studio/one-eyed-aberration/v2-gaze/preview.webp"
   }
 ]
