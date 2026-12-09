@@ -134,43 +134,52 @@ const FS_ISL_DEPTH = PREC + ISLAND_BED_CLIP + `
 out vec4 o;
 void main(){clipIslandBed();o=vec4(0.);}
 `;
-// Edge-on terrain projects to slivers, so a multisampled pixel is covered by
-// several triangles and would run the full land shader once for each of them.
-// The land is shaded once per pixel into a single-sample image whose alpha is
-// the distance to the eye. Each multisampled fragment then takes the shaded
-// pixel on its own surface: its own pixel, or the neighbour nearest in distance
-// where a ridge, the sky or the sea owns the pixel centre.
-const FS_ISL_RESOLVE = PREC + ISLAND_BED_CLIP + `
-in vec3 vW;
-uniform vec3 uCamPos; uniform sampler2D uLand;
-out vec4 o;
-void nearestLand(ivec2 p,float range,inout vec4 best,inout float error){
-  vec4 land=texelFetch(uLand,p,0);
-  float e=land.a>0. ? abs(log2(land.a)-range) : 1e9;
-  if(e<error){error=e;best=land;}
+// Edge-on terrain and distant water project to slivers, so a multisampled pixel
+// is covered by several triangles and would run a whole surface shader once for
+// each of them. Land and sea are shaded once per pixel into a single-sample
+// image whose alpha is the distance to the eye, positive on land and negative
+// on water. Each multisampled fragment then takes the shaded pixel on its own
+// surface: its own pixel, or the neighbour nearest in distance where a ridge,
+// a nearer crest, the sky or the other surface owns the pixel centre.
+const SHADED_IMAGE = `
+uniform vec3 uCamPos; uniform sampler2D uShaded;
+void nearestShaded(ivec2 p,float range,float side,inout vec4 best,inout float error){
+  vec4 shaded=texelFetch(uShaded,p,0);
+  float e=side*shaded.a>0. ? abs(log2(abs(shaded.a))-range) : 1e9;
+  if(e<error){error=e;best=shaded;}
 }
-void main(){
-  clipIslandBed();
-  float range=log2(length(uCamPos-vW));
-  ivec2 p=ivec2(gl_FragCoord.xy), last=textureSize(uLand,0)-1;
+// side is 1 on land and -1 on water. False where a spur or crest thinner than
+// a pixel reaches none of its neighbours' centres.
+bool shadedSurface(vec3 world,float side,out vec3 colour){
+  float range=log2(length(uCamPos-world));
+  ivec2 p=ivec2(gl_FragCoord.xy), last=textureSize(uShaded,0)-1;
   vec4 best=vec4(0.); float error=1e8;
-  nearestLand(p,range,best,error);
+  nearestShaded(p,range,side,best,error);
   // A matching centre is this fragment's own triangle or its smooth neighbour.
   if(error>.004){
-    nearestLand(clamp(p+ivec2(0,1),ivec2(0),last),range,best,error);
-    nearestLand(clamp(p-ivec2(0,1),ivec2(0),last),range,best,error);
-    nearestLand(clamp(p+ivec2(1,0),ivec2(0),last),range,best,error);
-    nearestLand(clamp(p-ivec2(1,0),ivec2(0),last),range,best,error);
+    nearestShaded(clamp(p+ivec2(0,1),ivec2(0),last),range,side,best,error);
+    nearestShaded(clamp(p-ivec2(0,1),ivec2(0),last),range,side,best,error);
+    nearestShaded(clamp(p+ivec2(1,0),ivec2(0),last),range,side,best,error);
+    nearestShaded(clamp(p-ivec2(1,0),ivec2(0),last),range,side,best,error);
     if(error>1e7){
-      nearestLand(clamp(p+ivec2(1,1),ivec2(0),last),range,best,error);
-      nearestLand(clamp(p+ivec2(-1,1),ivec2(0),last),range,best,error);
-      nearestLand(clamp(p+ivec2(1,-1),ivec2(0),last),range,best,error);
-      nearestLand(clamp(p-ivec2(1,1),ivec2(0),last),range,best,error);
-      // A spur thinner than a pixel that reaches none of its neighbours' centres.
-      if(error>1e7)discard;
+      nearestShaded(clamp(p+ivec2(1,1),ivec2(0),last),range,side,best,error);
+      nearestShaded(clamp(p+ivec2(-1,1),ivec2(0),last),range,side,best,error);
+      nearestShaded(clamp(p+ivec2(1,-1),ivec2(0),last),range,side,best,error);
+      nearestShaded(clamp(p-ivec2(1,1),ivec2(0),last),range,side,best,error);
     }
   }
-  o=vec4(best.rgb,1.);
+  colour=best.rgb;
+  return error<1e7;
+}
+`;
+const FS_ISL_RESOLVE = PREC + ISLAND_BED_CLIP + SHADED_IMAGE + `
+in vec3 vW;
+out vec4 o;
+void main(){
+  clipIslandBed();
+  vec3 colour;
+  if(!shadedSurface(vW,1.,colour))discard;
+  o=vec4(colour,1.);
 }
 `;
 const FS_ISL = PREC + ISLAND_BED_CLIP + GLSL_ANGWRAP + GLSL_COMMON + BOAT_SHADOW + COASTAL_STONE + SURFACE_LIGHT + GLSL_COAST_LIGHT + `
@@ -930,4 +939,4 @@ void main(){
    world: waves, weather & sky model, meshes, boat physics
    ============================================================ */
 
-export { FS_ISL, FS_ISL_DEPTH, FS_ISL_RESOLVE, VS_ISL };
+export { FS_ISL, FS_ISL_DEPTH, FS_ISL_RESOLVE, SHADED_IMAGE, VS_ISL };

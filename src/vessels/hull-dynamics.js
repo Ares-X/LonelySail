@@ -97,7 +97,9 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
     const armR=cp*(cr*col.x-sr*(middle-h.cgY));
     const closing=waterVelocity-boat.vy-armP*boat.pv-armR*boat.rv;
     const immersed=smooth(0,.54*ship.depth,depth);
-    const drag=h.dragPerArea*immersed*closing;
+    // Water moving past the hull drives it fully; a light open hull sheds
+    // little of its own roll, so it builds up in a steep beam sea.
+    const drag=h.dragPerArea*immersed*(closing+(1-ship.motion.rollDamping)*armR*boat.rv);
     const impact=.52*seaDensity*smooth(0,.12*ship.depth,depth)*
       (1-smooth(.28*ship.depth,.92*ship.depth,depth))*Math.max(0,closing)**2;
     const force=seaDensity*gravity*displaced+col.area*(drag+impact);
@@ -190,7 +192,7 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
   boat.pv+=(pitchMoment+h.pitchK*Math.sin(linePitch+trim))/(mass*h.pitchRg2+h.pitchAdded*wet)*dt;
   // Sail pressure acts at its own centre of effort. A wide twin hull has
   // greater righting leverage without increasing the force from its sails.
-  const rollDrag=seaDensity*volume*(ship.hullOffset+.5*ship.beam)**2*
+  const rollDrag=ship.motion.rollDamping*seaDensity*volume*(ship.hullOffset+.5*ship.beam)**2*
     (1.5*Math.abs(boat.rv)+1.4*sr*sr)*boat.rv;
   boat.rv+=(rollMoment-rollDrag+(h.rollK*Math.sin(lineRoll)-sailMoment)*cr)/(mass*h.rollRg2+h.rollAdded*wet)*dt;
   boat.waterShip=ship;
