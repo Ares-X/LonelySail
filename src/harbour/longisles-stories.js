@@ -36,7 +36,7 @@ export function oarMark() {
 }
 function validOar(entry) {
   return !!entry && atOarArea(entry.x,entry.z) && typeof entry.clock==='string' &&
-    /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(entry.clock);
+    /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(entry.clock);
 }
 export function validateLongisles(book,validFish) {
   const s=book.longisles;
