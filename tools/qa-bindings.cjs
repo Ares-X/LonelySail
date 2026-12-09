@@ -41,6 +41,7 @@ module.exports = {
   "render/context.js": "COLOR_FORMAT_NAME HAS_FLOAT canvas canvasContext colorStorageBinding device gl parallelCompile storageScale",
   "render/coordinator.js": "harbourRenderer render rendererInfo rendererReady",
   "render/frame.js": "wildlifeFrameTime",
+  "render/gpu.js": "canTimeFrames timeNextFrame",
   "render/harbour-pass.js": "drawHarbourPass",
   "render/passes/apparitions.js": "ElderGaze drawVeils",
   "render/passes/atmosphere.js": "drawLightning drawSpindrift updateShowerAtlas updateSkyReflection",

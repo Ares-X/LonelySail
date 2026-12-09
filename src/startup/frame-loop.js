@@ -4,7 +4,6 @@ import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
 import { haltVoyage, runtimeHalted } from './runtime-status.js';
 import { bootRoot, graphicsRecoveryMode } from './cover-state.js';
-import { gl } from '../render/context.js';
 import { byId } from '../ui/dom.js';
 import { manualPace } from '../voyage/routes.js';
 import { RenderResolution, resize, seaFrameTimer } from '../render/targets.js';
@@ -102,10 +101,8 @@ function frame(now) {
       const eco=preview || graphicsRecoveryMode || RenderResolution.eco;
       const due=!eco || now>=nextEcoFrame-1;
       if ((advancing && due) || !scenePresented || resize() || faultStreak) {
-        const timed=advancing && measure &&
-          (elapsed>RenderResolution.slowInterval() || RenderResolution.level<6) && seaFrameTimer.begin(now);
-        try { render(); }
-        finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }
+        if (advancing && measure && (elapsed>RenderResolution.slowInterval() || RenderResolution.level<6)) seaFrameTimer.begin(now);
+        render();
         // Align to the scheduled time on normal frames to avoid drifting to
         // 20–25 FPS on screens whose refresh rate is not a multiple of 30.
         nextEcoFrame=!eco ? -Infinity :

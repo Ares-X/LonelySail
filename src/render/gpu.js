@@ -50,11 +50,60 @@ let encoder = null, pass = null, target = null;
 function beginCommands() {
   encoder = device.createCommandEncoder();
   arena.used = 0; arena.epoch++;
+  if (timeRequest) { frameTiming = {labels:[], ...timeRequest}; timeRequest = null; }
 }
 function submitCommands() {
   if (arena.used) device.queue.writeBuffer(arena.buffer, 0, arena.bytes, 0, arena.used);
+  const read = frameTiming && resolveTimes(frameTiming);
   device.queue.submit([encoder.finish()]);
   encoder = null;
+  if (read) readTimes(read, frameTiming.labels).then(frameTiming.resolve, frameTiming.reject);
+  frameTiming = null;
+}
+
+/* ---------------- GPU timing ---------------- */
+// A timestamp can only be written at the boundary of a pass, so a timed frame gives every pass two slots of
+// one query set: its start and its end, each slot written once. That includes the utility passes below
+// (mip levels, depth resolve), which are passes of the frame like any other and carry their own labels; the
+// frame's GPU time is the end of its last pass minus the start of its first, so a gap between passes counts
+// and no pass can fall outside it. Timestamps are u64 nanoseconds. Chrome rounds them to 100 µs.
+const MAX_TIMED_PASSES = 128;
+const canTimeFrames = device.features.has('timestamp-query');
+const timeQueries = canTimeFrames ? {
+  set:device.createQuerySet({type:'timestamp', count:2 * MAX_TIMED_PASSES}),
+  resolved:device.createBuffer({label:'frame timestamps', size:16 * MAX_TIMED_PASSES, usage:GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC})
+} : null;
+let timeRequest = null; // {resolve, reject}: the next submission is timed
+let frameTiming = null; // the same plus the labels of the passes begun so far, while a timed submission is open
+// Resolves with {seconds, passes:[{label, seconds}]} once the timestamps of the next frame have been read back.
+function timeNextFrame() {
+  if (!canTimeFrames) throw Error('This device has no timestamp-query feature');
+  if (timeRequest) throw Error('A frame is already waiting to be timed');
+  return new Promise((resolve, reject) => { timeRequest = {resolve, reject}; });
+}
+function beginRenderPass(descriptor, label) {
+  if (frameTiming) {
+    const slot = frameTiming.labels.length * 2;
+    if (!label) throw Error('A pass of a timed frame needs a label');
+    if (slot >= 2 * MAX_TIMED_PASSES) throw Error(`A timed frame has more than ${MAX_TIMED_PASSES} passes`);
+    frameTiming.labels.push(label);
+    descriptor.timestampWrites = {querySet:timeQueries.set, beginningOfPassWriteIndex:slot, endOfPassWriteIndex:slot + 1};
+  }
+  return encoder.beginRenderPass({label, ...descriptor});
+}
+// Call before finishing the encoder: resolves the timestamps and copies them to a buffer to read after the submission.
+function resolveTimes({labels}) {
+  if (!labels.length) throw Error('A frame asked to be timed drew no passes');
+  const bytes = labels.length * 16, read = device.createBuffer({label:'frame timestamps read', size:bytes, usage:GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
+  encoder.resolveQuerySet(timeQueries.set, 0, labels.length * 2, timeQueries.resolved, 0);
+  encoder.copyBufferToBuffer(timeQueries.resolved, 0, read, 0, bytes);
+  return read;
+}
+async function readTimes(read, labels) {
+  await read.mapAsync(GPUMapMode.READ);
+  const t = new BigUint64Array(read.getMappedRange().slice(0)), seconds = (from, to) => Number(t[to] - t[from]) * 1e-9;
+  read.destroy();
+  return {seconds:seconds(0, t.length - 1), passes:labels.map((label, i) => ({label, seconds:seconds(2 * i, 2 * i + 1)}))};
 }
 
 /* ---------------- programs ---------------- */
@@ -186,13 +235,14 @@ function makeTarget({color = [], depth = null, samples = 1}) {
 const canvasTarget = {...targetFormat([canvasFormat]), views:[() => canvasContext.getCurrentTexture().createView()], depthView:null};
 // clear: colour to clear to, otherwise the attachment is loaded. depth: likewise. resolve: single-sample texture
 // that receives the multisampled colour when the pass ends.
-function beginPass(to, {clear, depth, resolve, keepColor = true} = {}) {
+// label: names the pass in GPU timings and validation messages.
+function beginPass(to, {clear, depth, resolve, keepColor = true, label} = {}) {
   target = to;
-  pass = encoder.beginRenderPass({
+  pass = beginRenderPass({
     colorAttachments:to.views.map(view => ({view:typeof view === 'function' ? view() : view, resolveTarget:resolve?.view,
       loadOp:clear ? 'clear' : 'load', clearValue:clear, storeOp:keepColor ? 'store' : 'discard'})),
     depthStencilAttachment:to.depthView ? {view:to.depthView, depthLoadOp:depth === undefined ? 'load' : 'clear', depthClearValue:depth, depthStoreOp:'store'} : undefined
-  });
+  }, label);
 }
 function endPass() { pass.end(); pass = null; target = null; }
 
@@ -300,11 +350,12 @@ function utilityPipeline(P, descriptor, key) {
   return P.pipelines.get(key);
 }
 // Call between beginCommands and submitCommands, outside a pass.
-function generateMips(texture) {
+// label names its passes in GPU timings.
+function generateMips(texture, label) {
   const pipeline = utilityPipeline(mipShader, {fragment:{module:mipShader.modules.frag, entryPoint:'main', targets:[{format:texture.format}]}}, texture.format);
   for (let level = 1; level < texture.levels; level++) {
     const from = texture.texture.createView({baseMipLevel:level - 1, mipLevelCount:1}), to = texture.texture.createView({baseMipLevel:level, mipLevelCount:1});
-    const mip = encoder.beginRenderPass({colorAttachments:[{view:to, loadOp:'clear', storeOp:'store'}]});
+    const mip = beginRenderPass({colorAttachments:[{view:to, loadOp:'clear', storeOp:'store'}]}, label);
     mip.setPipeline(pipeline);
     mip.setBindGroup(0, device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:from}, {binding:1, resource:sampler(linear)}]}));
     mip.draw(3); mip.end();
@@ -316,14 +367,14 @@ const depthShader = utility('depth resolve', `@group(0) @binding(0) var source: 
 function resolveDepth(from, to) {
   const pipeline = utilityPipeline(depthShader, {fragment:{module:depthShader.modules.frag, entryPoint:'main', targets:[]},
     depthStencil:{format:to.format, depthWriteEnabled:true, depthCompare:'always'}}, to.format);
-  const resolve = encoder.beginRenderPass({colorAttachments:[], depthStencilAttachment:{view:to.view, depthLoadOp:'clear', depthClearValue:1, depthStoreOp:'store'}});
+  const resolve = beginRenderPass({colorAttachments:[], depthStencilAttachment:{view:to.view, depthLoadOp:'clear', depthClearValue:1, depthStoreOp:'store'}}, 'depth resolve');
   resolve.setPipeline(pipeline);
   resolve.setBindGroup(0, device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:from.view}]}));
   resolve.draw(3); resolve.end();
 }
 
 export {
-  State, beginCommands, beginPass, bindBlock, bindTexture, canvasTarget, draw, drawFS, endPass, fullscreen, generateMips, linear, makeBuffer,
+  State, beginCommands, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, endPass, fullscreen, generateMips, linear, makeBuffer,
   makeMesh, makeTarget, makeTexture, preparePipelines, program, repeat, resolveDepth, sampler, setU, submitCommands, targetFormat,
-  trilinear, updateBuffer, vertexLayout, writeTexture
+  timeNextFrame, trilinear, updateBuffer, vertexLayout, writeTexture
 };

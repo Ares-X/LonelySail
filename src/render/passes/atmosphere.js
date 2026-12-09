@@ -75,8 +75,8 @@ function updateSkyReflection(timer) {
       Math.hypot(x - skyCapture.x, z - skyCapture.z) < 12) return;
   timer?.begin('skyReflection');
   common(PR.reflection);
-  beginPass(reflectionFBO); drawFullscreen(PR.reflection); endPass();
-  generateMips(reflectionTex);
+  beginPass(reflectionFBO,{label:'sky probe'}); drawFullscreen(PR.reflection); endPass();
+  generateMips(reflectionTex,'sky probe mips');
   skyCapture.sun.set(Sky.sunDir);
   Object.assign(skyCapture, {time:S.t, x, z, cloud:Weather.cur.cloud});
   timer?.end();

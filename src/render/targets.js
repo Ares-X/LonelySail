@@ -1,7 +1,7 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { COLOR_FORMAT, DEPTH_FORMAT, canvas, device, gl } from './context.js';
 import { makeFBO, makeTex } from './webgl.js';
-import { linear, makeTarget, makeTexture, trilinear } from './gpu.js';
+import { canTimeFrames, linear, makeTarget, makeTexture, timeNextFrame, trilinear } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
 const renderProfiles={
@@ -15,28 +15,26 @@ const renderProfiles={
 const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 854*480 : Infinity,
   profile:null, skipMSAA:recoveringGraphics, settleUntil:0, bl:[] };
 // Sample an occasional sea frame only while cadence is low. Never wait for
-// the GPU; limited or disjoint timers fall back to the observed frame cadence.
+// the GPU; a device without timestamp queries falls back to the observed frame cadence.
 const seaFrameTimer = {
-  ext:recoveringGraphics ? null : gl.getExtension('EXT_disjoint_timer_query_webgl2'), query:null, next:0,
-  reset() {
-    if (this.query) gl.deleteQuery(this.query);
-    this.query=null; this.next=0;
-  },
+  waiting:false, seconds:null, next:0, epoch:0,
+  // A level change makes the sample in flight stale; it is dropped when it arrives.
+  reset() { this.seconds=null; this.next=0; this.epoch++; },
   read(now) {
-    if (!this.query || now<this.next) return null;
-    this.next=now+100;
-    if (!gl.getQueryParameter(this.query,gl.QUERY_RESULT_AVAILABLE)) return null;
-    const seconds=gl.getParameter(this.ext.GPU_DISJOINT_EXT) ? 0 : gl.getQueryParameter(this.query,gl.QUERY_RESULT)*1e-9;
-    gl.deleteQuery(this.query); this.query=null;
+    if (this.seconds===null || now<this.next) return null;
+    const seconds=this.seconds;
+    this.seconds=null; this.next=now+100;
     return seconds>0 && Number.isFinite(seconds) ? seconds : null;
   },
+  // Times the next frame drawn.
   begin(now) {
-    if (!this.ext || this.query || now<this.next) return false;
-    this.next=now+500;
-    if (gl.getQuery(this.ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)) return false;
-    this.query=gl.createQuery();
-    if (!this.query) return false;
-    gl.beginQuery(this.ext.TIME_ELAPSED_EXT,this.query);
+    if (!canTimeFrames || this.waiting || this.seconds!==null || now<this.next) return false;
+    this.next=now+500; this.waiting=true;
+    const epoch=this.epoch;
+    timeNextFrame().then(frame=>{
+      this.waiting=false;
+      if (epoch===this.epoch) this.seconds=frame.seconds;
+    });
     return true;
   }
 };

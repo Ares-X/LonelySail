@@ -56,8 +56,8 @@ function bakeSurfaceTexture(material,format,label) {
   const size=graphicsRecoveryMode ? 512 : 1024;
   const texture=makeTexture({label,size:[size,size],format,mips:true,target:true,filter:{...trilinear,...repeat,maxAnisotropy:4}});
   const top={format,width:size,height:size,view:texture.texture.createView({baseMipLevel:0,mipLevelCount:1})};
-  beginPass(makeTarget({color:[top]}),{clear:[0,0,0,0]}); drawFS(material); endPass();
-  generateMips(texture);
+  beginPass(makeTarget({color:[top]}),{clear:[0,0,0,0],label:'surface bake'}); drawFS(material); endPass();
+  generateMips(texture,'surface mips');
   return texture;
 }
 let seaFilm, waveDetail;
@@ -176,7 +176,7 @@ function createStaticTargets(){
   beginCommands();
   for(let layer=0;layer<2;layer++){
     const view=shadowTex.texture.createView({dimension:'2d',baseArrayLayer:layer,arrayLayerCount:1});
-    beginPass(makeTarget({depth:{format:DEPTH_FORMAT,view,width:shadowSize,height:shadowSize}}),{depth:1}); endPass();
+    beginPass(makeTarget({depth:{format:DEPTH_FORMAT,view,width:shadowSize,height:shadowSize}}),{depth:1,label:'shadow clear'}); endPass();
   }
   submitCommands();
   const shadowFBO=[0,1].map(()=>gl.createFramebuffer()), worksFBO=shadowFBO[1];

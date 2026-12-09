@@ -98,14 +98,14 @@ function drawVoyageFrame(omit, timer) {
   // pixel, with the distance to the eye in alpha.
   const shadedImage=RT.shadedImage;
   if(shadedImage){
-    beginPass(RT.sceneFBO,{clear:[0,0,0,0],depth:1});
+    beginPass(RT.sceneFBO,{clear:[0,0,0,0],depth:1,label:'shaded image'});
     landDepth();
     // The opaque water goes first, so the bed beneath it is never shaded.
     drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
     drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade'); // 未移植
     endPass();
   }
-  beginPass(RT.ms || RT.sceneFBO,{clear:[0,0,0,1],depth:1});
+  beginPass(RT.ms || RT.sceneFBO,{clear:[0,0,0,1],depth:1,label:'scene'});
   // Copy the opaque islands before the water or the overlapping ridges behind
   // them, including multisample coverage along the shoreline.
   if(shadedImage){

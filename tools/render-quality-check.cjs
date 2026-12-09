@@ -14,8 +14,8 @@ function controller(eco=false,level=6) {
   const module={exports:{}};
   const imports={
     '../startup/cover-state.js':{graphicsRecoveryMode:false},
-    './context.js':{canvas:{clientWidth:1920,clientHeight:1080},gl:{getExtension:()=>null}},
-    '../startup/runtime-status.js':{}, './webgl.js':{}, './gpu.js':{}
+    './context.js':{canvas:{clientWidth:1920,clientHeight:1080},gl:{}},
+    '../startup/runtime-status.js':{}, './webgl.js':{}, './gpu.js':{canTimeFrames:false}
   };
   vm.runInNewContext(code,{
     module,exports:module.exports,require:name=>{

@@ -66,12 +66,51 @@ function installTimer() {
   const base = sailQA.S.t;
   // One held simulation step; presentation time advances at 60 Hz so the cached sky probe refreshes at its own rate.
   const draw = count => { for (let i = 0; i < count; i++) { sailQA.S.t = base + (++tick) / 60; sailQA.render(); } };
+  window.__draw = draw;
   window.__time = async frames => {
     draw(1); await window.__sync();
     const start = performance.now();
     draw(frames);
     await window.__sync();
     return (performance.now() - start) / frames;
+  };
+}
+// Pure GPU time per frame, in milliseconds, of a batch of held frames; null when the batch cannot be trusted.
+// Baseline: TIME_ELAPSED around each frame, read once the batch is done; a disjoint event discards it.
+function installBaselineGpuTimer() {
+  const gl = sailQA.gl, ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  window.__gpuTimerAvailable = !!ext;
+  const channel = new MessageChannel();
+  const nextTask = () => new Promise(resolve => { channel.port1.onmessage = resolve; channel.port2.postMessage(0); });
+  window.__gpuTime = async frames => {
+    window.__draw(1); await window.__sync();
+    gl.getParameter(ext.GPU_DISJOINT_EXT); // reading it clears the flag
+    const queries = [];
+    for (let i = 0; i < frames; i++) {
+      const query = gl.createQuery();
+      gl.beginQuery(ext.TIME_ELAPSED_EXT, query); window.__draw(1); gl.endQuery(ext.TIME_ELAPSED_EXT);
+      queries.push(query);
+      // One frame at a time: with frames queued behind each other, each query also spans the wait for the one before it.
+      await window.__sync();
+    }
+    while (!gl.getQueryParameter(queries.at(-1), gl.QUERY_RESULT_AVAILABLE)) await nextTask();
+    const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT), error = gl.getError();
+    if (error) throw Error('GL error ' + error + ' around the timer queries');
+    const ms = queries.reduce((sum, query) => sum + gl.getQueryParameter(query, gl.QUERY_RESULT), 0) * 1e-6 / frames;
+    for (const query of queries) gl.deleteQuery(query);
+    return disjoint ? null : {ms};
+  };
+}
+// WebGPU: every frame of the batch asks for its own timestamps. passes: milliseconds per frame of each pass label.
+function installMigrationGpuTimer() {
+  window.__gpuTimerAvailable = sailQA.canTimeFrames;
+  window.__gpuTime = async frames => {
+    window.__draw(1); await window.__sync();
+    const timed = [];
+    for (let i = 0; i < frames; i++) { timed.push(sailQA.timeNextFrame()); window.__draw(1); }
+    const results = await Promise.all(timed), passes = {};
+    for (const {passes: list} of results) for (const {label, seconds} of list) passes[label] = (passes[label] ?? 0) + seconds * 1e3 / frames;
+    return {ms:results.reduce((sum, r) => sum + r.seconds, 0) * 1e3 / frames, passes};
   };
 }
 function digest() {
@@ -243,6 +282,27 @@ function compare(a, b, imageFile) {
     maxAlphaLevels:maxAlpha, worstPixel:[worst % width, Math.floor(worst / width)], nonFinite};
 }
 const median = values => { const s = [...values].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const mean = values => values.reduce((a, b) => a + b, 0) / values.length;
+// Pure-GPU summary. A null batch (disjoint timer on the baseline) leaves its pair out. The quiet-pair rule is
+// the wall-clock one, applied to the baseline's GPU time.
+function gpuTimes(baseBatches, variantBatches, available, pairs, frames) {
+  const methods = {
+    baselineMethod:available[0] ? 'EXT_disjoint_timer_query_webgl2 TIME_ELAPSED around each frame, each frame waited for before the next starts, summed over the batch and read after it; batches with GPU_DISJOINT_EXT set are discarded' :
+      'unavailable: the baseline browser has no EXT_disjoint_timer_query_webgl2',
+    webgpuMethod:available[1] ? 'timestamp-query: end of the last pass minus start of the first, timeNextFrame() on every frame of the batch' : 'unavailable: no timestamp-query feature'
+  };
+  const out = {framesPerBatch:frames, pairs, ...methods, baselineMs:null, webgpuMs:null, ratio:null, ratioAllPairs:null, keptPairs:0, validPairs:0, passMs:null};
+  if (available[1]) out.webgpuMs = mean(variantBatches.map(b => b.ms));
+  if (!available[0] || !available[1]) return out;
+  const valid = baseBatches.map((b, i) => b && variantBatches[i] ? [b.ms, variantBatches[i].ms, variantBatches[i].passes] : null).filter(Boolean);
+  const fastest = Math.min(...valid.map(p => p[0])), kept = valid.filter(p => p[0] <= fastest * 1.06);
+  const passMs = {};
+  for (const p of kept) for (const [name, ms] of Object.entries(p[2])) passMs[name] = (passMs[name] ?? 0) + ms / kept.length;
+  Object.assign(out, {validPairs:valid.length, keptPairs:kept.length, baselineMs:median(kept.map(p => p[0])), webgpuMs:median(kept.map(p => p[1])),
+    ratio:median(kept.map(p => p[1] / p[0])), ratioAllPairs:median(valid.map(p => p[1] / p[0])), passMs,
+    baselineBatches:baseBatches.map(b => b && b.ms), webgpuBatches:variantBatches.map(b => b.ms)});
+  return out;
+}
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 
 async function open(browser, file, scene, quality, width, height, install, installArg) {
@@ -325,18 +385,29 @@ async function main() {
       if (!run.sameFrame) console.log(label, 'the two sides are NOT on the same frame');
       if (timing) {
         await gl.page.evaluate(installTimer); await gpu.page.evaluate(installTimer);
-        const base = [], variant = [];
+        await gl.page.evaluate(installBaselineGpuTimer); await gpu.page.evaluate(installMigrationGpuTimer);
+        const gpuAvailable = [await gl.page.evaluate(() => window.__gpuTimerAvailable), await gpu.page.evaluate(() => window.__gpuTimerAvailable)];
+        const base = [], variant = [], baseGpu = [], variantGpu = [];
         for (let i = 0; i < pairs; i++) {
-          // ABBA order cancels a steady drift within each two pairs.
-          for (const side of i % 4 === 0 || i % 4 === 3 ? [0, 1] : [1, 0]) (side ? variant : base).push(await (side ? gpu : gl).page.evaluate(n => window.__time(n), frames));
+          // ABBA order cancels a steady drift within each two pairs. Each side's wall-clock batch is followed by
+          // its GPU batch: the per-frame timestamp queries of the second would disturb the first.
+          for (const side of i % 4 === 0 || i % 4 === 3 ? [0, 1] : [1, 0]) {
+            const {page} = side ? gpu : gl;
+            (side ? variant : base).push(await page.evaluate(n => window.__time(n), frames));
+            if (gpuAvailable[side]) (side ? variantGpu : baseGpu).push(await page.evaluate(n => window.__gpuTime(n), frames));
+          }
           lock.touch();
         }
         // Other sessions load this GPU. Keep a pair only when its baseline batch is near the fastest seen.
         const fastest = Math.min(...base), kept = base.map((ms, i) => [ms, variant[i]]).filter(([ms]) => ms <= fastest * 1.06);
         run.timing = {framesPerBatch:frames, pairs, keptPairs:kept.length, baselineMs:median(kept.map(p => p[0])), webgpuMs:median(kept.map(p => p[1])),
           ratio:median(kept.map(p => p[1] / p[0])), ratioAllPairs:median(base.map((ms, i) => variant[i] / ms)), base, variant};
+        run.gpuTiming = gpuTimes(baseGpu, variantGpu, gpuAvailable, pairs, frames);
         run.faults = await gpu.page.evaluate(() => window.__faults);
         console.log(label.padEnd(20), `WebGL2 ${run.timing.baselineMs.toFixed(2)} ms  WebGPU ${run.timing.webgpuMs.toFixed(2)} ms  ×${run.timing.ratio.toFixed(3)}  (${kept.length}/${pairs} quiet pairs)`);
+        const g = run.gpuTiming;
+        console.log(label.padEnd(20), g.baselineMs === null ? `GPU only: WebGL2 ${g.baselineMethod}; WebGPU ${g.webgpuMs?.toFixed(2)} ms` :
+          `GPU only: WebGL2 ${g.baselineMs.toFixed(2)} ms  WebGPU ${g.webgpuMs.toFixed(2)} ms  ×${g.ratio.toFixed(3)}  (${g.keptPairs}/${pairs} quiet pairs, ${g.validPairs} valid)`);
       }
       runs.push(run);
       await gl.context.close(); await gpu.context.close();
@@ -349,6 +420,7 @@ async function main() {
     notes:['Differences are in 8-bit levels: byte targets directly, half-float targets as value × 255 (linear, before the display curve).',
       'overOneLevel is the fraction of pixels whose largest RGB difference exceeds one level; differing is the fraction with any difference.',
       'The baseline draws only portedPrograms; every other draw, Three included, is skipped before the first frame.',
+      'gpuTiming is pure GPU time per frame: the baseline sums TIME_ELAPSED queries around each frame (frames fenced one at a time, as queued frames make each query span the wait for its predecessor), WebGPU takes the end of the last pass minus the start of the first from timestamp queries. The two mechanisms differ; each run records its methods. Medians are over quiet pairs (baseline within 6% of its fastest batch); passMs is the mean over those pairs of each pass label summed over a frame, and on a tile-based GPU the passes overlap, so it does not add up to the frame total.',
       'Timing is wall time per frame for one held simulation step, each batch ended by a GPU fence or onSubmittedWorkDone. It includes the CPU side of the frame, which on the WebGPU side still runs the passes not yet ported against an inert WebGL object.'],
     runs};
   if (sceneNames.length > 1 && sizes.length > 1 && !baselineMips && !option('webgpu-eval') && !option('eval')) fs.writeFileSync(path.join(root, 'docs/webgpu/comparison.json'), JSON.stringify(report, null, 1) + '\n');

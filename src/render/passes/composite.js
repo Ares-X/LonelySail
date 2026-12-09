@@ -19,7 +19,7 @@ function resolveSea() {}
 function resolveScene(depth) {
   // Single-sample tiers already drew into the composite textures.
   if (!RT.ms) return;
-  beginPass(makeTarget({color:[RT.msC],samples:4}),{resolve:RT.sceneTex,keepColor:false}); endPass();
+  beginPass(makeTarget({color:[RT.msC],samples:4}),{resolve:RT.sceneTex,keepColor:false,label:'scene resolve'}); endPass();
   if (depth) resolveDepth(RT.msD,RT.sceneDepth);
 }
 // Call after the scene pass has ended.
@@ -34,13 +34,13 @@ function finishScene(W) {
   ElderGaze.remember();
   const B = RT.bl;
   P = PR.bright; bindTexture(P,'uTex',RT.sceneTex); setU(P, 'uTh', 1.1 / Sky.expo);
-  beginPass(B[0].f); drawFullscreen(P); endPass();
+  beginPass(B[0].f,{label:'bloom bright'}); drawFullscreen(P); endPass();
   P = PR.down;
-  for (let i = 1; i < B.length; i++) { bindTexture(P,'uTex',B[i - 1].t); beginPass(B[i].f); drawFullscreen(P); endPass(); }
+  for (let i = 1; i < B.length; i++) { bindTexture(P,'uTex',B[i - 1].t); beginPass(B[i].f,{label:'bloom down'}); drawFullscreen(P); endPass(); }
   P = PR.up;
   for (let i = B.length - 1; i > 0; i--) {
     bindTexture(P,'uTex',B[i].t); setU(P, 'uW', 0.85);
-    beginPass(B[i - 1].f); drawFullscreen(P,State.additive); endPass();
+    beginPass(B[i - 1].f,{label:'bloom up'}); drawFullscreen(P,State.additive); endPass();
   }
   P = PR.comp;
   bindTexture(P,'uScene',RT.sceneTex); bindTexture(P,'uBloom',B[0].t);
@@ -55,7 +55,7 @@ function finishScene(W) {
   }
   setU(P, 'uExpo', Sky.expo); setU(P, 'uBloomK', 0.06); setU(P, 'uSat', W.sat);
   setU(P, 'uLift', W.lift); setU(P, 'uGain', W.gain);
-  beginPass(canvasTarget); drawFullscreen(P); endPass();
+  beginPass(canvasTarget,{label:'composite'}); drawFullscreen(P); endPass();
 }
 
 export { drawFS, finishScene, resolveSea };
