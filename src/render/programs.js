@@ -3,9 +3,8 @@ import { program, sceneProgram } from './webgl.js';
 import { program as wgslProgram } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
 import {
-  FS_LIGHTNING, FS_OFFSHORE_ATLAS, FS_SKY, FS_SKY_REFLECTION, PREC, VS_FS, VS_LIGHTNING
+  FS_LIGHTNING, FS_OFFSHORE_ATLAS, PREC, VS_FS, VS_LIGHTNING
 } from '../shaders/sky.js';
-import { FS_OCEAN, FS_OCEAN_RESOLVE, VS_OCEAN } from '../shaders/ocean.js';
 import { FS_DAGON, FS_PLANKTON, FS_RLYEH, FS_UNDERSEA, VS_PLANKTON, VS_VEIL } from '../shaders/undersea.js';
 import { FS_BOAT, FS_RIGGING, VS_BOAT, VS_RIGGING } from '../shaders/vessels.js';
 import {
@@ -13,8 +12,7 @@ import {
   VS_RAIN, VS_SPINDRIFT
 } from '../shaders/weather.js';
 import {
-  FS_BRIGHT, FS_COMP, FS_DOWN, FS_GLOW, FS_MIST_UP, FS_PINE_SHADOW, FS_RETINA, FS_SEA_MIST, FS_UP,
-  VS_GLOW
+  FS_GLOW, FS_MIST_UP, FS_PINE_SHADOW, FS_RETINA, FS_SEA_MIST, VS_GLOW
 } from '../shaders/composite.js';
 import { FS_ISL, FS_ISL_DEPTH, FS_ISL_RESOLVE, VS_ISL } from '../shaders/shore.js';
 

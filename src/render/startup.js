@@ -1,4 +1,4 @@
-import { canvasFormat, COLOR_FORMAT, DEPTH_FORMAT, gl } from './context.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, gl } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import { bootWork } from '../startup/cover-state.js';
 import { State, canvasTarget, fullscreen, preparePipelines, setU, targetFormat, vertexLayout } from './gpu.js';

@@ -1,0 +1,358 @@
+'use strict';
+
+// Draws one frozen frame twice — the WebGL2 baseline with only the ported programs drawing, and
+// this branch under WebGPU — and compares the canvas and the intermediate targets value by value.
+// Then times the same frame on both, alternating batches between the two pages.
+//   node tools/webgpu/compare.cjs [--scenes=calm,storm] [--sizes=1280x720,2560x1440] [--quality=high]
+//     [--settle=90] [--pairs=16] [--frames=20] [--no-timing] [--dump] [--baseline-mips] [--webgpu-eval=JS] [--eval=JS]
+// Results: docs/webgpu/comparison.json; difference images: output/webgpu/compare/.
+const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), zlib = require('node:zlib');
+const {launchBrowser} = require('../browser.cjs');
+const scenes = require('../performance-scenes.cjs');
+const {acquireGpuLock} = require('../gpu-lock.cjs');
+const {BASELINE, baselineGame} = require('./baseline.cjs');
+const {qaGamePath} = require('../qa-build.cjs');
+const {webgpuArgs} = require('./run.cjs');
+
+const root = path.resolve(__dirname, '../..');
+const option = (name, fallback) => { const arg = process.argv.find(arg => arg.startsWith('--' + name + '=')); return arg ? arg.slice(name.length + 3) : fallback; };
+// PR entries that draw on the baseline side. Everything else, Three's programs included, is skipped,
+// which leaves each target exactly as it was cleared — what the WebGPU side has for the passes not yet ported.
+const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp'];
+
+/* ---------------- in the page ---------------- */
+function installBaseline(ported) {
+  const gl = sailQA.gl, keep = new Set(ported.map(name => sailQA.PR[name].p));
+  let current = null;
+  const useProgram = gl.useProgram;
+  gl.useProgram = function(p) { current = p; return useProgram.call(this, p); };
+  const guard = (owner, method) => { const draw = owner[method]; owner[method] = function(...args) { if (keep.has(current)) return draw.apply(this, args); }; };
+  for (const method of ['drawArrays', 'drawElements', 'drawRangeElements', 'drawArraysInstanced', 'drawElementsInstanced']) guard(gl, method);
+  const multi = gl.getExtension('WEBGL_multi_draw');
+  if (multi) for (const method of ['multiDrawElementsWEBGL', 'multiDrawArraysWEBGL']) guard(multi, method);
+  const channel = new MessageChannel();
+  const nextTask = () => new Promise(resolve => { channel.port1.onmessage = resolve; channel.port2.postMessage(0); });
+  window.__sync = async () => {
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    let status;
+    while ((status = gl.clientWaitSync(fence, 0, 0)) === gl.TIMEOUT_EXPIRED) await nextTask();
+    gl.deleteSync(fence);
+    if (status === gl.WAIT_FAILED) throw Error('GPU fence wait failed');
+  };
+}
+function installMigration() {
+  window.__faults = [];
+  sailQA.device.onuncapturederror = event => window.__faults.push(event.error.message.slice(0, 800));
+  window.__sync = () => sailQA.device.queue.onSubmittedWorkDone();
+}
+// Coast tiles, scenery and the refracted-swell fields are baked in idle slices of wall-clock time,
+// and each swell field fades in over a second of simulation from the moment its bake ends. Let
+// all of it finish before the steps that both sides must take identically.
+async function finishCoastWork() {
+  const deadline = performance.now() + 90000;
+  const pending = () => sailQA.pendingCoastalTiles.size || sailQA.pendingScenery.size || sailQA.pendingGroves.size || sailQA.ShorePropagation.jobs.length;
+  for (;;) {
+    sailQA.render();
+    if (!pending()) return;
+    if (performance.now() > deadline) throw Error('Coast work did not finish');
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+}
+// The same simulation steps and draws on both sides.
+function settle(frames) { for (let i = 0; i < frames; i++) { sailQA.step(1 / 30); sailQA.render(); } }
+function installTimer() {
+  let tick = 0;
+  const base = sailQA.S.t;
+  // One held simulation step; presentation time advances at 60 Hz so the cached sky probe refreshes at its own rate.
+  const draw = count => { for (let i = 0; i < count; i++) { sailQA.S.t = base + (++tick) / 60; sailQA.render(); } };
+  window.__time = async frames => {
+    draw(1); await window.__sync();
+    const start = performance.now();
+    draw(frames);
+    await window.__sync();
+    return (performance.now() - start) / frames;
+  };
+}
+function digest() {
+  const {S, Cam, Boat, Waves, Sky, Storm, Weather, RT, canvas} = sailQA;
+  return {t:S.t, simT:S.simT, eye:[...Cam.pos], vp:[...Cam.vp], boat:[Boat.x, Boat.z], origin:[Waves.originX, Waves.originZ], waveHs:Waves.Hs,
+    sun:[...Sky.sunDir], flash:Storm.flash, weather:{...Weather.cur}, hour:Weather.hour, target:[RT.w, RT.h], samples:RT.ms ? 4 : 1,
+    shadedImage:!!RT.shadedImage, canvas:[canvas.width, canvas.height],
+    // Work that arrives in idle time must have ended, and faded in, alike on both sides.
+    coastWork:sailQA.pendingCoastalTiles.size + sailQA.pendingScenery.size + sailQA.pendingGroves.size + sailQA.ShorePropagation.jobs.length,
+    shoreFields:[...sailQA.ShorePropagation.uniforms]};
+}
+function canvasPixels() {
+  const {canvas} = sailQA, plate = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', {willReadFrequently:true});
+  plate.drawImage(canvas, 0, 0);
+  return new Uint8Array(plate.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+}
+// Both capture functions draw the frame and leave window.__grabs[name] = {width, height, format, data},
+// rows in the order the GPU stores them, except the canvas, which is top row first.
+function captureBaseline(sizes) {
+  const gl = sailQA.gl, RT = sailQA.RT, grabs = window.__grabs = {};
+  sailQA.render();
+  const {width, height} = sailQA.canvas, bottomUp = new Uint8Array(width * height * 4), canvas = new Uint8Array(width * height * 4);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bottomUp);
+  for (let y = 0; y < height; y++) canvas.set(bottomUp.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4);
+  grabs.canvas = {width, height, format:'rgba8unorm', data:canvas};
+  // The 2D-canvas route the WebGPU side has to use must return the same bytes here.
+  const drawn = window.__canvasPixels();
+  let disagree = 0;
+  for (let i = 0; i < drawn.length; i++) if (i % 4 !== 3 && drawn[i] !== canvas[i]) disagree++;
+  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail};
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  for (const [name, size] of Object.entries(sizes)) {
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, textures[size.texture], size.level);
+    const float = size.format === 'rgba16float', data = float ? new Float32Array(size.width * size.height * 4) : new Uint8Array(size.width * size.height * 4);
+    gl.readPixels(0, 0, size.width, size.height, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, data);
+    grabs[name] = {...size, data};
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(fbo);
+  return {canvasRoutesDisagree:disagree, glError:gl.getError()};
+}
+async function captureMigration() {
+  const {device, RT} = sailQA, grabs = window.__grabs = {};
+  sailQA.render();
+  grabs.canvas = {width:sailQA.canvas.width, height:sailQA.canvas.height, format:'rgba8unorm', data:window.__canvasPixels()};
+  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail};
+  const sizes = {};
+  // Mip chains are targets too: the top level, the next one and a far one.
+  const reads = Object.entries(textures).flatMap(([name, t]) => t.levels > 1 ? [0, 1, 4].map(level => [level ? name + ' mip ' + level : name, name, level]) : [[name, name, 0]]);
+  for (const [name, key, level] of reads) {
+    const {texture, format} = textures[key], width = textures[key].width >> level, height = textures[key].height >> level;
+    const pixel = format === 'rgba16float' ? 8 : 4, stride = Math.ceil(width * pixel / 256) * 256;
+    const buffer = device.createBuffer({size:stride * height, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
+    const encoder = device.createCommandEncoder();
+    encoder.copyTextureToBuffer({texture, mipLevel:level}, {buffer, bytesPerRow:stride}, [width, height]);
+    device.queue.submit([encoder.finish()]);
+    await buffer.mapAsync(GPUMapMode.READ);
+    const mapped = buffer.getMappedRange();
+    let data;
+    if (pixel === 8) {
+      data = new Float32Array(width * height * 4);
+      for (let y = 0; y < height; y++) data.set(new Float16Array(mapped, y * stride, width * 4), y * width * 4);
+    } else {
+      data = new Uint8Array(width * height * 4);
+      for (let y = 0; y < height; y++) data.set(new Uint8Array(mapped, y * stride, width * 4), y * width * 4);
+    }
+    buffer.destroy();
+    grabs[name] = {width, height, format, data};
+    sizes[name] = {width, height, format, texture:key, level};
+  }
+  return {sizes, faults:window.__faults, pipelineMs:+document.documentElement.dataset.pipelineMs, adapter:{vendor:device.adapterInfo.vendor, architecture:device.adapterInfo.architecture}};
+}
+// --baseline-mips: every level of the three mipmapped inputs, read on the baseline side and written
+// into the WebGPU textures, to tell a difference in the mip chains from one in the shaders.
+function mipSizes() {
+  const textures = {skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail};
+  return Object.entries(textures).flatMap(([key, t]) => Array.from({length:t.levels}, (_, level) =>
+    ({name:key + ' level ' + level, texture:key, level, width:Math.max(1, t.width >> level), height:Math.max(1, t.height >> level), format:t.format})));
+}
+function readBaselineLevels(sizes) {
+  const gl = sailQA.gl, textures = {skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail}, grabs = window.__grabs = {};
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  for (const size of sizes) {
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, textures[size.texture], size.level);
+    const float = size.format === 'rgba16float', data = float ? new Float32Array(size.width * size.height * 4) : new Uint8Array(size.width * size.height * 4);
+    gl.readPixels(0, 0, size.width, size.height, gl.RGBA, float ? gl.FLOAT : gl.UNSIGNED_BYTE, data);
+    grabs[size.name] = {...size, data};
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(fbo);
+}
+async function writeMigrationLevel([size, base64]) {
+  const bytes = new Uint8Array(await (await fetch('data:application/octet-stream;base64,' + base64)).arrayBuffer());
+  const textures = {skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail};
+  const data = size.format === 'rgba16float' ? new Float16Array(new Float32Array(bytes.buffer)) : bytes;
+  sailQA.device.queue.writeTexture({texture:textures[size.texture].texture, mipLevel:size.level}, data, {bytesPerRow:data.byteLength / size.height}, [size.width, size.height]);
+}
+async function grabChunk([name, from, to]) {
+  const {data} = window.__grabs[name], bytes = new Uint8Array(data.buffer, from, Math.min(to, data.byteLength) - from);
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+    reader.readAsDataURL(new Blob([bytes]));
+  });
+}
+
+/* ---------------- in Node ---------------- */
+async function fetchGrab(page, name) {
+  const {width, height, format, bytes} = await page.evaluate(name => {
+    const g = window.__grabs[name];
+    return {width:g.width, height:g.height, format:g.format, bytes:g.data.byteLength};
+  }, name);
+  const parts = [], step = 24 << 20;
+  for (let from = 0; from < bytes; from += step) parts.push(Buffer.from(await page.evaluate(grabChunk, [name, from, from + step]), 'base64'));
+  const buffer = Buffer.concat(parts);
+  const data = format === 'rgba16float' ? new Float32Array(buffer.buffer, buffer.byteOffset, bytes / 4) : new Uint8Array(buffer.buffer, buffer.byteOffset, bytes);
+  return {width, height, format, data};
+}
+const crcTable = Array.from({length:256}, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+function png(width, height, rgb) {
+  const chunk = (type, body) => {
+    const out = Buffer.alloc(body.length + 12);
+    out.writeUInt32BE(body.length, 0); out.write(type, 4, 'ascii'); body.copy(out, 8);
+    let crc = ~0;
+    for (let i = 4; i < out.length - 4; i++) crc = crcTable[(crc ^ out[i]) & 255] ^ (crc >>> 8);
+    out.writeUInt32BE(~crc >>> 0, out.length - 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) rgb.copy(rows, y * (width * 3 + 1) + 1, y * width * 3, (y + 1) * width * 3);
+  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+// Differences are in units of one 8-bit level: byte targets directly, float targets as value × 255.
+function compare(a, b, imageFile) {
+  const {width, height, data:A} = a, B = b.data, scale = a.format === 'rgba16float' ? 255 : 1, pixels = width * height;
+  let max = 0, sum = 0, over = 0, any = 0, maxAlpha = 0, worst = 0, nonFinite = 0;
+  const image = imageFile && Buffer.alloc(pixels * 3);
+  for (let i = 0; i < pixels; i++) {
+    let d = 0;
+    for (let c = 0; c < 3; c++) {
+      const delta = Math.abs(A[i * 4 + c] - B[i * 4 + c]) * scale;
+      if (!Number.isFinite(delta)) { nonFinite++; continue; }
+      sum += delta;
+      if (delta > d) d = delta;
+    }
+    const alpha = Math.abs(A[i * 4 + 3] - B[i * 4 + 3]) * scale;
+    if (alpha > maxAlpha) maxAlpha = alpha;
+    if (d > max) { max = d; worst = i; }
+    if (d > 1) over++;
+    if (d > 0) any++;
+    if (image) {
+      // Black: identical. Blue: within one level. Yellow to red: beyond it.
+      const at = i * 3;
+      if (d > 1) { image[at] = 255; image[at + 1] = Math.max(0, 255 - (d - 1) * 24); }
+      else if (d > 0) { image[at + 2] = 90 + 165 * d; }
+    }
+  }
+  if (image) {
+    // Top row first for viewing; only the canvas already is.
+    const upright = imageFile.includes('canvas') ? image : Buffer.concat(Array.from({length:height}, (_, y) => image.subarray((height - 1 - y) * width * 3, (height - y) * width * 3)));
+    fs.writeFileSync(imageFile, png(width, height, upright));
+  }
+  return {size:[width, height], format:a.format, maxLevels:max, meanLevels:sum / (pixels * 3), overOneLevel:over / pixels, differing:any / pixels,
+    maxAlphaLevels:maxAlpha, worstPixel:[worst % width, Math.floor(worst / width)], nonFinite};
+}
+const median = values => { const s = [...values].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+
+async function open(browser, file, scene, quality, width, height, install, installArg) {
+  const context = await browser.newContext({viewport:{width, height}, deviceScaleFactor:1});
+  const page = await context.newPage(), errors = [];
+  page.on('pageerror', error => errors.push(String(error.stack || error).slice(0, 600)));
+  await page.addInitScript(scenes.seedGame, scenes.captureSeed);
+  await page.addInitScript('window.__canvasPixels = ' + canvasPixels);
+  // Counts Math.random draws, for the record. The simulation has its own seeded stream; what draws from
+  // this one is Three, four numbers for each object it names, and the WebGPU side creates no Three renderer yet.
+  await page.addInitScript(() => { const random = Math.random; window.__randomDraws = 0; Math.random = () => { window.__randomDraws++; return random(); }; });
+  const o = {width, height, dpr:1, renderScale:1, quality, file};
+  await page.goto(scenes.gameURL(o, scene, true), {timeout:120000});
+  await page.waitForFunction(() => window.sailQA?.rendererReady || document.documentElement.dataset.boot === 'error', null, {timeout:240000});
+  if (!await page.evaluate(() => !!window.sailQA?.rendererReady)) throw Error(file + ' did not start: ' + errors.join('\n'));
+  // Before the first frame, so nothing an unported pass caches is ever drawn on the baseline side.
+  await page.evaluate(install, installArg);
+  await page.evaluate(() => sailQA.render());
+  await scenes.configureScene(page, o, scene);
+  return {context, page, errors};
+}
+
+async function main() {
+  const sceneNames = option('scenes', 'calm,storm').split(','), sizes = option('sizes', '1280x720,2560x1440').split(',').map(s => s.split('x').map(Number));
+  const quality = {high:1, medium:.9, low:.7}[option('quality', 'high')], settleFrames = +option('settle', 90);
+  const pairs = +option('pairs', 16), frames = +option('frames', 20), timing = !process.argv.includes('--no-timing');
+  const baselineMips = process.argv.includes('--baseline-mips');
+  const imageDir = path.join(root, 'output/webgpu/compare');
+  fs.mkdirSync(imageDir, {recursive:true});
+  const baselineFile = baselineGame(), migrationFile = qaGamePath();
+  const lock = acquireGpuLock('webgpu-compare');
+  const browser = await launchBrowser({args:webgpuArgs()});
+  const runs = [];
+  try {
+    for (const scene of sceneNames) for (const [width, height] of sizes) {
+      lock.touch();
+      const label = `${scene}-${width}x${height}`;
+      const gl = await open(browser, baselineFile, scene, quality, width, height, installBaseline, PORTED);
+      const gpu = await open(browser, migrationFile, scene, quality, width, height, installMigration);
+      // A diagnosis aid: script run on the WebGPU page before it settles, to try a hypothesis without rebuilding.
+      if (option('webgpu-eval')) await gpu.page.evaluate(option('webgpu-eval'));
+      await gl.page.evaluate(finishCoastWork); await gpu.page.evaluate(finishCoastWork);
+      const drawsBefore = [await gl.page.evaluate(() => window.__randomDraws), await gpu.page.evaluate(() => window.__randomDraws)];
+      await gl.page.evaluate(settle, settleFrames);
+      await gpu.page.evaluate(settle, settleFrames);
+      // Sailing on brings new coast into range. Finish that too, then let its swell fields fade in on both sides.
+      for (let round = 0; round < 6; round++) {
+        const pending = async side => side.page.evaluate(() => sailQA.pendingCoastalTiles.size + sailQA.pendingScenery.size + sailQA.pendingGroves.size + sailQA.ShorePropagation.jobs.length);
+        if (!(await pending(gl) + await pending(gpu))) break;
+        await gl.page.evaluate(finishCoastWork); await gpu.page.evaluate(finishCoastWork);
+        await gl.page.evaluate(settle, 45); await gpu.page.evaluate(settle, 45);
+      }
+      const drawsAfter = [await gl.page.evaluate(() => window.__randomDraws), await gpu.page.evaluate(() => window.__randomDraws)];
+      const settleDraws = drawsAfter.map((n, i) => n - drawsBefore[i]);
+      // The other diagnosis aid: script run on both pages once they have settled, to see what a difference depends on.
+      if (option('eval')) for (const side of [gl, gpu]) await side.page.evaluate(option('eval'));
+      const stateGL = await gl.page.evaluate(digest), stateGPU = await gpu.page.evaluate(digest);
+      if (baselineMips) {
+        const levels = await gpu.page.evaluate(mipSizes);
+        await gl.page.evaluate(readBaselineLevels, levels);
+        for (const size of levels) {
+          const {data} = await fetchGrab(gl.page, size.name);
+          await gpu.page.evaluate(writeMigrationLevel, [size, Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64')]);
+        }
+      }
+      const captured = await gpu.page.evaluate(captureMigration);
+      const check = await gl.page.evaluate(captureBaseline, captured.sizes);
+      const targets = {};
+      for (const name of ['canvas', ...Object.keys(captured.sizes)]) {
+        const [baseline, migration] = [await fetchGrab(gl.page, name), await fetchGrab(gpu.page, name)];
+        targets[name] = compare(baseline, migration, path.join(imageDir, `${label}-${name}.png`));
+        // Raw values of both sides, for locating a difference.
+        if (process.argv.includes('--dump')) for (const [side, grab] of [['webgl2', baseline], ['webgpu', migration]])
+          fs.writeFileSync(path.join(imageDir, `${label}-${name}.${side}.${grab.format}`), Buffer.from(grab.data.buffer, grab.data.byteOffset, grab.data.byteLength));
+        console.log(label.padEnd(20), name.padEnd(17), `max ${targets[name].maxLevels.toFixed(3)}  mean ${targets[name].meanLevels.toFixed(5)}  >1/255 ${(100 * targets[name].overOneLevel).toFixed(4)}%  any ${(100 * targets[name].differing).toFixed(2)}%`);
+      }
+      const run = {scene, width, height, sameFrame:same(stateGL, stateGPU), state:stateGPU,
+        ...(same(stateGL, stateGPU) ? {} : {baselineState:stateGL}), randomDraws:{startup:drawsBefore, settle:settleDraws}, baselineCheck:check, faults:captured.faults,
+        pipelineMs:captured.pipelineMs, adapter:captured.adapter, targets, errors:{baseline:gl.errors, webgpu:gpu.errors}};
+      if (!run.sameFrame) console.log(label, 'the two sides are NOT on the same frame');
+      if (timing) {
+        await gl.page.evaluate(installTimer); await gpu.page.evaluate(installTimer);
+        const base = [], variant = [];
+        for (let i = 0; i < pairs; i++) {
+          // ABBA order cancels a steady drift within each two pairs.
+          for (const side of i % 4 === 0 || i % 4 === 3 ? [0, 1] : [1, 0]) (side ? variant : base).push(await (side ? gpu : gl).page.evaluate(n => window.__time(n), frames));
+          lock.touch();
+        }
+        // Other sessions load this GPU. Keep a pair only when its baseline batch is near the fastest seen.
+        const fastest = Math.min(...base), kept = base.map((ms, i) => [ms, variant[i]]).filter(([ms]) => ms <= fastest * 1.06);
+        run.timing = {framesPerBatch:frames, pairs, keptPairs:kept.length, baselineMs:median(kept.map(p => p[0])), webgpuMs:median(kept.map(p => p[1])),
+          ratio:median(kept.map(p => p[1] / p[0])), ratioAllPairs:median(base.map((ms, i) => variant[i] / ms)), base, variant};
+        run.faults = await gpu.page.evaluate(() => window.__faults);
+        console.log(label.padEnd(20), `WebGL2 ${run.timing.baselineMs.toFixed(2)} ms  WebGPU ${run.timing.webgpuMs.toFixed(2)} ms  ×${run.timing.ratio.toFixed(3)}  (${kept.length}/${pairs} quiet pairs)`);
+      }
+      runs.push(run);
+      await gl.context.close(); await gpu.context.close();
+    }
+  } finally { await browser.close(); lock.release(); }
+  const report = {schemaVersion:1, createdAt:new Date().toISOString(), baseline:BASELINE,
+    migration:require('node:child_process').execFileSync('git', ['describe', '--always', '--dirty', '--abbrev=40', '--exclude=*'], {cwd:root}).toString().trim(),
+    host:{platform:os.platform(), arch:os.arch(), cpu:os.cpus()[0]?.model, browser:browser.version()},
+    options:{quality, settleFrames, pairs, frames, portedPrograms:PORTED},
+    notes:['Differences are in 8-bit levels: byte targets directly, half-float targets as value × 255 (linear, before the display curve).',
+      'overOneLevel is the fraction of pixels whose largest RGB difference exceeds one level; differing is the fraction with any difference.',
+      'The baseline draws only portedPrograms; every other draw, Three included, is skipped before the first frame.',
+      'Timing is wall time per frame for one held simulation step, each batch ended by a GPU fence or onSubmittedWorkDone. It includes the CPU side of the frame, which on the WebGPU side still runs the passes not yet ported against an inert WebGL object.'],
+    runs};
+  if (sceneNames.length > 1 && sizes.length > 1 && !baselineMips && !option('webgpu-eval') && !option('eval')) fs.writeFileSync(path.join(root, 'docs/webgpu/comparison.json'), JSON.stringify(report, null, 1) + '\n');
+  else fs.writeFileSync(path.join(root, 'output/webgpu/comparison.json'), JSON.stringify(report, null, 1) + '\n');
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

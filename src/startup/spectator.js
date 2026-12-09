@@ -1,5 +1,5 @@
 import { clamp } from '../core/math.js';
-import { canvas, gl } from '../render/context.js';
+import { canvas } from '../render/context.js';
 import { drawVoyageFrame } from '../render/frame.js';
 import { initializeSceneResources } from '../render/scene-resources.js';
 import { startRenderer } from '../render/startup.js';

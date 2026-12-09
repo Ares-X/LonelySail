@@ -22,6 +22,13 @@ function baselineGame() {
   }
   const bundler = path.join(dir, 'tools/bundle-game.cjs'), bundle = fs.readFileSync(bundler, 'utf8');
   if (bundle.includes('minify: true')) fs.writeFileSync(bundler, bundle.replace('minify: true', 'minify: !process.env.LONELYSAIL_UNMINIFIED'));
+  // The comparison reads these two textures back on both sides.
+  const bindings = path.join(dir, 'tools/qa-bindings.cjs'), list = fs.readFileSync(bindings, 'utf8');
+  const exposed = '"render/static-targets.js": "cloudNoise coastMaterials ';
+  if (!list.includes(exposed + 'reflectionTex seaFilm ')) {
+    if (!list.includes(exposed)) throw Error('The diagnostic bindings of the baseline no longer match');
+    fs.writeFileSync(bindings, list.replace(exposed, exposed + 'reflectionTex seaFilm '));
+  }
   return require(path.join(dir, 'tools/qa-build.cjs')).qaGamePath();
 }
 // The same diagnostic build with function names intact, for attributing draws to the pass that issues them.

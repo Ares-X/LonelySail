@@ -189,7 +189,7 @@ function allocateSceneTargets(w,h,profile) {
     half.fbo=makeFBO(half.tex);
     half.depth=gl.createRenderbuffer();
   }
-  RT.sceneTex = makeTexture({label:'场景合成',size:[w,h],format:COLOR_FORMAT,target:true,copySource:true});
+  RT.sceneTex = makeTexture({label:'场景合成',size:[w,h],format:COLOR_FORMAT,target:true});
   // The composite reads depth as plain values, which a depth texture only gives unfiltered.
   RT.sceneDepth = makeTexture({label:'场景深度',size:[w,h],format:DEPTH_FORMAT,target:true,filter:{}});
   RT.sceneFBO = makeTarget({color:[RT.sceneTex],depth:RT.sceneDepth});
@@ -200,7 +200,7 @@ function allocateSceneTargets(w,h,profile) {
   RT.mistComposite = makeFBO(RT.sceneTex);
   for (let i=0;i<profile.bloomLevels;i++) {
     const bw=Math.max(2,w>>(i+profile.bloomShift)), bh=Math.max(2,h>>(i+profile.bloomShift));
-    const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,copySource:true,filter:linear});
+    const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,filter:linear});
     RT.bl.push({t,f:makeTarget({color:[t]}),w:bw,h:bh});
   }
   if (!RT.skipMSAA && profile.multisample) {

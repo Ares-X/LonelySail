@@ -200,6 +200,6 @@ function createStaticTargets(){
 
 export {
   bakeOceanTextures, cloudNoise, coastMaterials, initializeStaticTargets, pineShadowFBO, pineShadowSize,
-  pineShadowTex, reflectionFBO, reflectionH, reflectionTex, reflectionW, seaFilm, shadowFBO, shadowSize,
+  pineShadowTex, reflectionFBO, reflectionTex, seaFilm, shadowFBO, shadowSize,
   shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
 };

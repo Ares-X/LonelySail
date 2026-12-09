@@ -158,12 +158,13 @@ function sampler(descriptor) {
 const linear = {magFilter:'linear', minFilter:'linear'}, trilinear = {...linear, mipmapFilter:'linear'};
 const repeat = {addressModeU:'repeat', addressModeV:'repeat', addressModeW:'repeat'};
 // size: [width, height] or [width, height, layers|depth]. view: '2d' | '2d-array' | '3d'.
-// mips: true for a full chain. filter: sampler descriptor. target: can be drawn into.
-function makeTexture({label, size, format, view = '2d', mips = false, samples = 1, filter = linear, target = false, copySource = false}) {
+// mips: true for a full chain. filter: sampler descriptor. target: can be drawn into, and when it
+// has one sample, copied out of (the comparison and capture tools read targets back).
+function makeTexture({label, size, format, view = '2d', mips = false, samples = 1, filter = linear, target = false}) {
   const levels = mips ? Math.floor(Math.log2(Math.max(size[0], size[1]))) + 1 : 1;
   const texture = device.createTexture({label, size, format, dimension:view === '3d' ? '3d' : '2d', mipLevelCount:levels, sampleCount:samples,
     usage:GPUTextureUsage.TEXTURE_BINDING | (samples > 1 ? 0 : GPUTextureUsage.COPY_DST) | (target ? GPUTextureUsage.RENDER_ATTACHMENT : 0) |
-      (copySource ? GPUTextureUsage.COPY_SRC : 0)});
+      (target && samples === 1 ? GPUTextureUsage.COPY_SRC : 0)});
   return {texture, format, width:size[0], height:size[1], levels, view:texture.createView({dimension:view}), sampler:sampler(filter)};
 }
 function writeTexture(texture, data, [width, height, depth = 1], origin = [0, 0, 0]) {
@@ -269,12 +270,12 @@ const utility = (label, fragment) => {
     modules:{vert:device.createShaderModule({label, code:utilityVertex}), frag:device.createShaderModule({label, code:fragment})}};
   return P;
 };
-// generateMipmap: each level is the 2×2 box average of the one above it.
+// generateMipmap: each level is the 2×2 average of the one above it, taken as one bilinear sample
+// between the four texels — the filter arithmetic of the GPU, as WebGL's own mip generation used.
 const mipShader = utility('mip level', `@group(0) @binding(0) var source: texture_2d<f32>;
+@group(0) @binding(1) var bilinear: sampler;
 @fragment fn main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
-  let p = vec2<i32>(at.xy) * 2; let last = vec2<i32>(textureDimensions(source)) - 1;
-  return (textureLoad(source, p, 0) + textureLoad(source, min(p + vec2<i32>(1, 0), last), 0) +
-          textureLoad(source, min(p + vec2<i32>(0, 1), last), 0) + textureLoad(source, min(p + vec2<i32>(1, 1), last), 0)) * 0.25;
+  return textureSampleLevel(source, bilinear, at.xy * 2.0 / vec2<f32>(textureDimensions(source)), 0.0);
 }`);
 function utilityPipeline(P, descriptor, key) {
   if (!P.pipelines.has(key)) P.pipelines.set(key, device.createRenderPipeline({label:P.name, layout:'auto',
@@ -288,7 +289,7 @@ function generateMips(texture) {
     const from = texture.texture.createView({baseMipLevel:level - 1, mipLevelCount:1}), to = texture.texture.createView({baseMipLevel:level, mipLevelCount:1});
     const mip = encoder.beginRenderPass({colorAttachments:[{view:to, loadOp:'clear', storeOp:'store'}]});
     mip.setPipeline(pipeline);
-    mip.setBindGroup(0, device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:from}]}));
+    mip.setBindGroup(0, device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:from}, {binding:1, resource:sampler(linear)}]}));
     mip.draw(3); mip.end();
   }
 }
@@ -306,6 +307,6 @@ function resolveDepth(from, to) {
 
 export {
   State, beginCommands, beginPass, bindBlock, bindTexture, canvasTarget, draw, drawFS, endPass, fullscreen, generateMips, linear, makeBuffer,
-  makeMesh, makeTarget, makeTexture, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, submitCommands, targetFormat,
+  makeMesh, makeTarget, makeTexture, preparePipelines, program, repeat, resolveDepth, sampler, setU, submitCommands, targetFormat,
   trilinear, updateBuffer, vertexLayout, writeTexture
 };

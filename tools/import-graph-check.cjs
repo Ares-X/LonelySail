@@ -16,7 +16,7 @@ const layer = file => gameplayVoyage.has(file) ? 3 : layers[file.split('/')[1]] 
 
 const {metafile} = esbuild.buildSync({
   absWorkingDir: path.join(__dirname, '..'), entryPoints: ['src/game-entry.js', 'src/startup/spectator.js'],
-  bundle: true, write: false, metafile: true, outdir: 'graph', logLevel: 'silent'
+  bundle: true, write: false, metafile: true, outdir: 'graph', logLevel: 'silent', loader: {'.wgsl': 'text'}
 });
 const imports = new Map(Object.entries(metafile.inputs).map(([file, input]) =>
   [file, input.imports.map(i => i.path).filter(to => metafile.inputs[to])]));

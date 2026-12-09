@@ -54,7 +54,7 @@ module.exports = {
   "render/passes/vessels.js": "bindRigFlex drawWorksShadow worksDepth worksFit worksLightVP worksReady worksTexel",
   "render/programs.js": "PR",
   "render/scene-resources.js": "currentOceanMesh drawReliefPatches lightMesh oceanMesh vessel",
-  "render/static-targets.js": "cloudNoise coastMaterials shadowSize showerCapture showerDepth showerLight waveDetail worksFBO",
+  "render/static-targets.js": "cloudNoise coastMaterials reflectionTex seaFilm shadowSize showerCapture showerDepth showerLight waveDetail worksFBO",
   "render/targets.js": "RT RenderResolution allocateSceneTargets releaseSceneTargets renderProfiles resize seaFrameTimer",
   "render/webgl.js": "checkFBO loadUniformLocations makeFBO makeTex makeVAO program sceneProgram setU",
   "shaders/breakers.js": "BREAKER_GEOMETRY VS_BREAKER_LIP",

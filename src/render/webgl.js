@@ -1,4 +1,4 @@
-import { COLOR_FORMAT, COLOR_STORAGE, HAS_FLOAT, colorStorageBinding, gl } from './context.js';
+import { COLOR_FORMAT, COLOR_STORAGE, HAS_FLOAT, gl } from './context.js';
 import { haltVoyage } from '../startup/runtime-status.js';
 import { PREC } from '../shaders/sky.js';
 
