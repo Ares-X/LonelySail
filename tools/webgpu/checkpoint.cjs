@@ -9,7 +9,7 @@ const {launchBrowser} = require('../browser.cjs');
 const {webgpuArgs} = require('./run.cjs');
 
 const root = path.resolve(__dirname, '../..');
-const file = path.resolve(process.argv[2] || path.join(root, 'docs/webgpu/checkpoint/lonelysail.html'));
+const file = path.resolve(process.argv[2] || path.join(root, 'lonelysail.html'));
 
 async function visit(browser, label, withoutWebGPU) {
   const context = await browser.newContext({viewport:{width:1280, height:720}, deviceScaleFactor:1});

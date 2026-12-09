@@ -4,13 +4,9 @@
 
 ## 设备验收用的离线版
 
-[`checkpoint/lonelysail.html`](checkpoint/lonelysail.html) 是本分支 `npm run build` 的单文件离线版，直接双击或拖进浏览器从 `file://` 打开。基线上的全部程序（清单 57 个）都已改由 WebGPU 绘制，游戏里没有 WebGL 上下文，也没有回退。它只在 Mac 的 Chrome 上验证过；Safari 与 Windows 没有验证。与基线的差别和未查清的问题见[已知问题](known-issues.md)。重新生成：
+`npm run build` 在仓库根目录生成单文件离线版 `lonelysail.html`，直接双击或拖进浏览器从 `file://` 打开；`node tools/webgpu/checkpoint.cjs` 会在无头 Chrome 里各开一次有 WebGPU 和没有 WebGPU 的情形。基线上的全部程序（清单 57 个）都已改由 WebGPU 绘制，游戏里没有 WebGL 上下文，也没有回退。与基线的差别和未查清的问题见[已知问题](known-issues.md)。
 
-```bash
-npm run build && cp lonelysail.html docs/webgpu/checkpoint/lonelysail.html
-```
-
-如果它启动失败，先打开同目录的 [`checkpoint/shader-check.html`](checkpoint/shader-check.html)：它在浏览器里逐个编译全部 WGSL 模块、建全部程序的管线，再用一个故意写坏的模块记录这个浏览器拒绝时给出的错误对象；全选页面文字发回即可。由 `node tools/webgpu/diagnose.cjs` 生成（加 `--run` 在无头 Chrome 里跑一遍）。
+如果它启动失败，先生成并打开着色器检查页 `output/webgpu/shader-check.html`：它在浏览器里逐个编译全部 WGSL 模块、建全部程序的管线，再用一个故意写坏的模块记录这个浏览器拒绝时给出的错误对象；全选页面文字发回即可。由 `node tools/webgpu/diagnose.cjs` 生成（加 `--run` 在无头 Chrome 里跑一遍）。两个文件都是生成物，不入库。
 
 要看的：能否进入海面；海和天的颜色、云、水面上船和岛的倒影、雨雾与浪花、港口和营地的道具是否正常；没有 WebGPU 的浏览器是否给出说明而不是黑屏。
 
@@ -35,7 +31,7 @@ node tools/webgpu/translate.cjs --survey # 把清单里所有程序试译一遍�
 node tools/webgpu/run.cjs --scene=storm  # 在无头 Chrome 里跑本分支，报告校验错误并截图
 node tools/webgpu/compare.cjs            # 与基线逐像素对照并计时，写 comparison.json
 node tools/webgpu/robustness.cjs --test=loss  # 设备丢失、显存分配失败、画质档管线的专项检验（用法见文件头注释）
-node tools/webgpu/diagnose.cjs --run  # 生成 checkpoint/shader-check.html（模块与管线检查页），并在无头 Chrome 里打开、打印结果
+node tools/webgpu/diagnose.cjs --run  # 生成 output/webgpu/shader-check.html（模块与管线检查页），并在无头 Chrome 里打开、打印结果
 ```
 
 基线构建来自 `tools/webgpu/baseline.cjs` 在 `output/webgpu/baseline` 建的分离工作树。翻译需要本机有 `glslang`、`spirv-opt`、`spirv-dis`、`spirv-as` 和 `naga`。

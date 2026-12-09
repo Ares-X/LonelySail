@@ -1,6 +1,6 @@
 'use strict';
 
-// Writes docs/webgpu/checkpoint/shader-check.html: one self-contained page that takes every translated WGSL
+// Writes output/webgpu/shader-check.html: one self-contained page that takes every translated WGSL
 // module through createShaderModule and every program through createRenderPipelineAsync, and prints the
 // result as plain text to paste back. It exists for browsers that cannot be run here (Safari): a module that
 // compiles is not a pipeline that builds, and the page shows what each browser rejects with.
@@ -14,7 +14,7 @@ const {shippedPrograms} = require('../wgsl-sources.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const wgslDir = path.join(root, 'src/shaders/wgsl');
-const outFile = path.join(root, 'docs/webgpu/checkpoint/shader-check.html');
+const outFile = path.join(root, 'output/webgpu/shader-check.html');
 
 // The modules and programs as the game ships them (minified), so the page checks what a player's browser compiles.
 function readPrograms() {
@@ -129,6 +129,7 @@ document.getElementById('out').textContent = '';
 }
 
 async function main() {
+  fs.mkdirSync(path.dirname(outFile), {recursive: true});
   fs.writeFileSync(outFile, render());
   console.log(`${path.relative(root, outFile)}: ${(fs.statSync(outFile).size / 1024).toFixed(0)} KB`);
   if (!process.argv.includes('--run')) return;
