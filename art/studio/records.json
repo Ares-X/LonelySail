@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "humpback-whale",
+    "version": "v2-swim",
+    "publish": false,
+    "thumbnail": "art/studio/humpback-whale/v2-swim/preview.webp"
   }
 ]

@@ -608,5 +608,44 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "humpback-whale",
+    "version": "v2-swim",
+    "title": "座头鲸 · 双档游动 V2",
+    "category": "creatures",
+    "status": "待集成",
+    "publish": false,
+    "issue": 445,
+    "description": "按原始鲸体与色纹制作两档慢游。尾叶竖向起伏、胸鳍可调、实际游戏加载器和独立动画验证通过。未替换游戏内座头鲸。",
+    "model": "art/studio/humpback-whale/v2-swim/model.glb",
+    "images": [
+      {
+        "file": "art/studio/humpback-whale/v2-swim/preview.webp",
+        "label": "近景实绘",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/humpback-whale/v2-swim/preview-compare.webp",
+        "label": "同视角原版与两档",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/humpback-whale/v2-swim/preview-swim.webp",
+        "label": "游动四个时相",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/humpback-whale/v2-swim/preview-shadow.webp",
+        "label": "独立投影测试",
+        "kind": "preview"
+      }
+    ],
+    "lods": [
+      {
+        "level": "low",
+        "file": "art/studio/humpback-whale/v2-swim/lod-2.glb"
+      }
+    ]
   }
 ]
