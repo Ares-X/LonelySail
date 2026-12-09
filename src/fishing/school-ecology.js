@@ -2,7 +2,7 @@ import { DEPARTURE, Globe } from '../world/geography.js';
 import { mulberry32 } from '../core/math.js';
 import { feedingCell } from './grounds-and-gear.js';
 import { S } from '../voyage/state.js';
-import { voyageProgressPrefix } from '../storage/keys.js';
+import { parseJSON, readLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 
 /* Disturbed schools retain pressure in world coordinates, independently of rod or camera. */
 const FishingEcology = {
@@ -39,20 +39,17 @@ const FishingEcology = {
   load(wall=Date.now()) {
     const byId=new Map();
     if (!this.persists) return byId;
-    try {
-      const raw=localStorage.getItem(this.storageKey);
-      if (!raw || raw.length>16384) return byId;
-      const rows=JSON.parse(raw);
-      if (!Array.isArray(rows)) return byId;
-      for (const row of rows.slice(0,this.limit).reverse()) {
-        if (!Array.isArray(row)) continue;
-        const [id,pressure,written]=row;
-        if (typeof id!=='string' || !/^(?:local:-?\d{1,7}:-?\d{1,7}|roaming:-?\d{1,7}:-?\d{1,7}:\d{1,9})$/.test(id) ||
-            !(Number.isFinite(pressure) && pressure>0 && pressure<=1) ||
-            !Number.isSafeInteger(written) || written<wall-this.ttl || written>wall+60000) continue;
-        byId.set(id,{pressure,written,at:S.simT,savedPressure:pressure});
-      }
-    } catch {}
+    const raw=readLocal(this.storageKey);
+    const rows=raw && raw.length<=16384 ? parseJSON(raw) : null;
+    if (!Array.isArray(rows)) return byId;
+    for (const row of rows.slice(0,this.limit).reverse()) {
+      if (!Array.isArray(row)) continue;
+      const [id,pressure,written]=row;
+      if (typeof id!=='string' || !/^(?:local:-?\d{1,7}:-?\d{1,7}|roaming:-?\d{1,7}:-?\d{1,7}:\d{1,9})$/.test(id) ||
+          !(Number.isFinite(pressure) && pressure>0 && pressure<=1) ||
+          !Number.isSafeInteger(written) || written<wall-this.ttl || written>wall+60000) continue;
+      byId.set(id,{pressure,written,at:S.simT,savedPressure:pressure});
+    }
     return byId;
   },
   pressure(record) {
@@ -97,13 +94,11 @@ const FishingEcology = {
     }
     const rows=[...stored].sort((a,b)=>b[1].written-a[1].written).slice(0,this.limit)
       .map(([id,row])=>[id,row.pressure,row.written]);
-    try {
-      localStorage.setItem(this.storageKey,JSON.stringify(rows));
-      for (const [id,record] of this.records) {
-        record.dirty=false;
-        record.savedPressure=stored.get(id)?.pressure || 0;
-      }
-    } catch {}
+    if (!writeLocal(this.storageKey,JSON.stringify(rows))) return;
+    for (const [id,record] of this.records) {
+      record.dirty=false;
+      record.savedPressure=stored.get(id)?.pressure || 0;
+    }
   },
   checkpoint() {
     if (!this.records) return;

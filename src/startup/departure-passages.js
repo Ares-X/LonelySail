@@ -1,5 +1,5 @@
 (() => {
-  const {bootRoot,bootQuery,voyageStoragePrefix,isDepartureQueued,installDeparturePassages}=window.LoneSailCover;
+  const {bootRoot,bootQuery,voyageStoragePrefix,browserCall,isDepartureQueued,installDeparturePassages}=window.LoneSailCover;
   // The harbour uses normal game weather presets. Count each scene from its first visible frame.
   const departurePassages=[
     {hour:6.35,period:'清晨',weather:'晨间薄雾'}, {hour:13.4,period:'午后',weather:'微风'},
@@ -19,10 +19,8 @@
   function readHistory() {
     if (seeded) return {};
     for (const name of ['localStorage','sessionStorage']) {
-      try {
-        const saved=window[name].getItem(key);
-        if (saved) return JSON.parse(saved) || {};
-      } catch {}
+      const saved=browserCall(()=>JSON.parse(window[name].getItem(key)));
+      if (saved) return saved;
     }
     return history.state?.[key] || {};
   }
@@ -30,9 +28,9 @@
     if (seeded) return;
     const value={openings,shown};
     for (const name of ['localStorage','sessionStorage']) {
-      try { window[name].setItem(key,JSON.stringify(value)); return; } catch {}
+      if (browserCall(()=>{ window[name].setItem(key,JSON.stringify(value)); return true; },false)) return;
     }
-    try { history.replaceState({...history.state,[key]:value},''); } catch {}
+    browserCall(()=>history.replaceState({...history.state,[key]:value},''));
   }
   const saved=readHistory();
   let openings=Array.isArray(saved.openings) ? saved.openings.filter(i=>all.includes(i)) : [];

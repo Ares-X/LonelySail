@@ -26,7 +26,7 @@ import { FishingSound, FishingStation, fishingSplash } from './station-and-sound
 import { FishGuide, FishingHUD, FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
-import { voyageProgressPrefix } from '../storage/keys.js';
+import { localKeys, parseJSON, readLocal, voyageProgressPrefix } from '../storage/keys.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
@@ -193,14 +193,10 @@ const Fishing = {
     };
     // Older tabs can still update their voyage keys. Keep their totals readable
     // without parsing every unchanged log when the guide opens.
-    let keys=[];
-    try { keys=Object.keys(localStorage).filter(key=>key.startsWith(this.logPrefix)).sort(); } catch {}
-    for (const key of keys) {
-      try {
-        const raw=localStorage.getItem(key);
-        if (this.legacyLogs.get(key)?.raw!==raw) this.legacyLogs.set(key,{raw,log:JSON.parse(raw)});
-        include(this.legacyLogs.get(key)?.log);
-      } catch {}
+    for (const key of localKeys(this.logPrefix)) {
+      const raw=readLocal(key);
+      if (this.legacyLogs.get(key)?.raw!==raw) this.legacyLogs.set(key,{raw,log:parseJSON(raw)});
+      include(this.legacyLogs.get(key).log);
     }
     const market=Ledger.state?.fishMarket;
     include(market?.log);

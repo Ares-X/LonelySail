@@ -24,6 +24,7 @@ import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 
 import { VoyageLog } from '../journal/voyage-log.js';
+import { replaceHistory } from '../storage/keys.js';
 
 import { VoyageSurvival } from './survival.js';
 import { S, scenePresented, setUnderway, underway } from './state.js';
@@ -51,26 +52,22 @@ function voyageCheckpoint() {
 // An interrupted free sail belongs to this one browser history entry. It
 // neither claims a cargo/mission nor writes a transaction to the captain's ledger.
 function readGraphicsVoyage(saved) {
-  try {
-    const snapshot=saved ?? history.state?.loneSailPosition;
-    const b=snapshot && {waveTime:0,flood:0,epoch:0,...snapshot};
-    if (!b || ![b.x,b.z,b.heading,b.u,b.v,b.area,b.sheet,b.hour,b.distance,b.airTime,b.waveTime,b.flood].every(Number.isFinite) ||
-        b.hour<0 || b.hour>=24 || (b.hourTgt!=null && !(Number.isFinite(b.hourTgt) && b.hourTgt>=0 && b.hourTgt<24)) ||
-        b.area<0 || b.area>1 || b.sheet<.14 || b.sheet>1.45 || typeof b.autoTrim!=='boolean' ||
-        b.flood<0 || b.flood>1 || !Number.isSafeInteger(b.epoch) || b.epoch<0 ||
-        b.distance<0 || b.airTime<0 || b.waveTime<0 || !Number.isInteger(b.weather) || b.weather< -1 || b.weather>=OVR.length ||
-        !FLEET.some(ship=>ship.id===b.ship)) return null;
-    return b;
-  } catch { return null; }
+  const snapshot=saved ?? history.state?.loneSailPosition;
+  const b=snapshot && {waveTime:0,flood:0,epoch:0,...snapshot};
+  if (!b || ![b.x,b.z,b.heading,b.u,b.v,b.area,b.sheet,b.hour,b.distance,b.airTime,b.waveTime,b.flood].every(Number.isFinite) ||
+      b.hour<0 || b.hour>=24 || (b.hourTgt!=null && !(Number.isFinite(b.hourTgt) && b.hourTgt>=0 && b.hourTgt<24)) ||
+      b.area<0 || b.area>1 || b.sheet<.14 || b.sheet>1.45 || typeof b.autoTrim!=='boolean' ||
+      b.flood<0 || b.flood>1 || !Number.isSafeInteger(b.epoch) || b.epoch<0 ||
+      b.distance<0 || b.airTime<0 || b.waveTime<0 || !Number.isInteger(b.weather) || b.weather< -1 || b.weather>=OVR.length ||
+      !FLEET.some(ship=>ship.id===b.ship)) return null;
+  return b;
 }
 function clearGraphicsVoyage() {
-  try {
-    if (!history.state?.loneSailPosition && !history.state?.loneSailAnchorage) return;
-    const state={...history.state};
-    delete state.loneSailPosition;
-    delete state.loneSailAnchorage;
-    history.replaceState(state,'');
-  } catch {}
+  if (!history.state?.loneSailPosition && !history.state?.loneSailAnchorage) return;
+  const state={...history.state};
+  delete state.loneSailPosition;
+  delete state.loneSailAnchorage;
+  replaceHistory(state);
 }
 
 function saveGraphicsVoyage() {
@@ -80,10 +77,7 @@ function saveGraphicsVoyage() {
       Activity.fishing!=='off' || Activity.naturalist || Activity.trial==='sailing' || PortOffice.busy ||
       Freight.current() || FogVoyage.live || MailRelay.live || OffshoreMail.live ||
       FogVoyage.busy || MailRelay.busy || OffshoreMail.busy) return;
-  try {
-    history.replaceState({...history.state,loneSailPosition:voyageCheckpoint()},'');
-    return true;
-  } catch { return false; }
+  return replaceHistory({...history.state,loneSailPosition:voyageCheckpoint()});
 }
 function returnToVoyage(b) {
   const ship=isVoyagePreview()?FLEET.find(hull=>hull.id===b.ship):Shipyard.active();
