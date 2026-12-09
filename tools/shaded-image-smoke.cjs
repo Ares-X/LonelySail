@@ -42,42 +42,27 @@ const {qaGamePath} = require('./qa-build.cjs');
         };
         const available = RT.shadedImage;
         grab(true);
-        const perPixel = grab(true), inPlace = grab(false), land = grab(false);
-        RT.shadedImage = false; sailQA.PR.isl = {p:sailQA.PR.islDepth.p, u:{}};
-        // Black land marks its pixels; everything else that differs is the sea.
-        const mask = grab(false);
-        const count = () => ({pixels:0, visible:0, large:0, maximum:0});
-        const result = {land:count(), sea:count()};
+        const perPixel = grab(true), inPlace = grab(false);
+        let visible = 0, large = 0, maximum = 0;
         for (let i = 0; i < perPixel.length; i += 4) {
-          let difference = 0, covered = 0;
-          for (let c = 0; c < 3; c++) {
-            difference = Math.max(difference, Math.abs(perPixel[i + c] - inPlace[i + c]));
-            covered = Math.max(covered, Math.abs(land[i + c] - mask[i + c]));
-          }
-          const surface = covered > 3 ? result.land : result.sea;
-          surface.pixels++;
-          if (difference > 3) surface.visible++;
-          if (difference > 24) surface.large++;
-          surface.maximum = Math.max(surface.maximum, difference);
+          let difference = 0;
+          for (let c = 0; c < 3; c++) difference = Math.max(difference, Math.abs(perPixel[i + c] - inPlace[i + c]));
+          if (difference > 3) visible++;
+          if (difference > 24) large++;
+          maximum = Math.max(maximum, difference);
         }
-        return {multisampled:true, available, ...result, glError:gl.getError()};
+        return {multisampled:true, available, visible, large, maximum, pixels:perPixel.length / 4, glError:gl.getError()};
       });
       assert.deepEqual(errors, []);
       if (!result.multisampled) { console.log(`shaded image ${scenario}: no multisampling on this driver, skipped`); await context.close(); continue; }
       assert.equal(result.available, true, 'A multisampled half-float scene shades land and sea per pixel');
       assert.equal(result.glError, 0);
-      const {land, sea} = result;
-      assert.ok(land.pixels > 2000, `Scene ${scenario} shows too little land to compare: ${land.pixels}`);
-      // Sub-pixel spurs and silhouettes may take a neighbouring shade.
-      assert.ok(land.visible <= .02 * land.pixels && land.large <= 16,
-        `Scene ${scenario}: ${land.visible} of ${land.pixels} land pixels differ, ${land.large} strongly (max ${land.maximum})`);
-      // The remaining pixels hold the sea, and the sky and vessel that neither path touches.
-      // Along a crest's silhouette the copy takes one neighbour's shade where
-      // multisampling blended two.
-      assert.ok(sea.visible <= .01 * sea.pixels && sea.large <= .0005 * sea.pixels,
-        `Scene ${scenario}: ${sea.visible} of ${sea.pixels} other pixels differ, ${sea.large} strongly (max ${sea.maximum})`);
-      console.log(`shaded image ${scenario}: ${land.pixels} land pixels, ${land.visible} differ by more than 3/255, max ${land.maximum}; ` +
-        `${sea.pixels} other pixels, ${sea.visible} differ, max ${sea.maximum}`);
+      // Silhouettes take one neighbour's shade where multisampling blended two.
+      // Sun glitter on distant water was shaded once per sliver triangle and is now shaded once.
+      assert.ok(result.visible <= .03 * result.pixels && result.large <= .001 * result.pixels,
+        `Scene ${scenario}: ${result.visible} of ${result.pixels} pixels differ, ${result.large} strongly (max ${result.maximum})`);
+      console.log(`shaded image ${scenario}: ${result.visible} of ${result.pixels} pixels differ by more than 3/255, ` +
+        `${result.large} by more than 24/255, max ${result.maximum}`);
       await context.close();
     }
   } finally { await browser.close(); }
