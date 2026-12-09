@@ -1,7 +1,7 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
-import { byId, officeIcon } from '../ui/dom.js';
+import { byId, officeIcon, toast } from '../ui/dom.js';
 import { gl } from '../render/context.js';
 import { M4, TAU, lerp, scale3, smooth } from '../core/math.js';
 import { setU } from '../render/webgl.js';
@@ -15,7 +15,7 @@ import { HarbourScene } from '../render/harbour-scene.js';
 
 
 
-import { UI } from '../ui/hud.js';
+
 
 import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
@@ -76,8 +76,8 @@ const ShoreSalvage = {
       });
       const at=this.point(expected), x=Globe.dx(at.x-Waves.originX), z=at.z-Waves.originZ;
       this.lift={n:expected,at:S.simT,local:M4.xform(Boat.inv,[x,Waves.height(x,z),z])};
-      UI.toast(msg);
-    } catch(error) { UI.toast(error.message); }
+      toast(msg);
+    } catch(error) { toast(error.message); }
     finally {this.busy=false; this.hud();}
   },
   office(root,port) {
