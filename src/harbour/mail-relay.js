@@ -1,3 +1,4 @@
+import { harbourAt, requireHarbour } from './port.js';
 import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { mailRelayBook } from './contract-books.js';
@@ -120,13 +121,13 @@ const MailRelay = {
     } finally {this.busy=false;this.hud();PortOffice.refresh();}
   },
   async act(key) {
-    const j=this.job, port=PortOffice.atPort();
+    const j=this.job, port=harbourAt();
     if (key.startsWith('start-')) {
       const line=key.slice(6), l=this.lines[line];
       if (!l || !port) throw Error('靠港领取邮袋。');
       const id=randomId(4);
       return Ledger.change(d=>{
-        PortOffice.requirePort(port.id);
+        requireHarbour(port.id);
         if (!this.open(d) || d.offshoreMail.active) throw Error('先办妥失帆邮艇的托付，邮路才会复航。');
         const b=d.mailRelay;
         if (b.active) throw Error('已有一袋邮要递。');
@@ -154,7 +155,7 @@ const MailRelay = {
       }
       if (key==='cancel') {
         if (!port) throw Error('靠港才能把这袋邮交回柜台。');
-        PortOffice.requirePort(port.id); b.active=null;
+        requireHarbour(port.id); b.active=null;
         return '柜台收回邮袋，请下一班带走。';
       }
       if (a.owner!==Freight.owner) throw Error('先接回上次的邮袋。');
@@ -165,7 +166,7 @@ const MailRelay = {
       }
       if (key==='deliver' && a.phase==='back') {
         const [to,who,letter,reply]=this.letter(a);
-        PortOffice.requirePort(to);
+        requireHarbour(to);
         const paid=Treasury.settle(d,this.lines[a.line].pay,'交邮 · '+letter);
         b.done[a.line]=(b.done[a.line]||0)+1; b.last={who,reply,letter}; b.active=null;
         return who+'收到了'+letter+'。邮资 '+paid.gross+' 银币。';

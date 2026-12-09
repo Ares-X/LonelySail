@@ -1,15 +1,16 @@
+import { harbourAt } from './port.js';
 import { Activity } from '../voyage/activity.js';
 import { fogVoyageBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, officeIcon, toast } from '../ui/dom.js';
-import { Globe, HARBOURS } from '../world/geography.js';
+import { Globe, HARBOURS, chartLeg } from '../world/geography.js';
 import { angWrap, smooth, radiansPerDegree } from '../core/math.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Cam } from '../voyage/camera.js';
-import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
+import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
 import { FogWater } from './fog-water.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';
@@ -206,7 +207,7 @@ const FogVoyage = {
   async act(action) {
     let t=this.live;
     if (action==='follow') {
-      const last=this.book?.last, port=PortOffice.atPort();
+      const last=this.book?.last, port=harbourAt();
       if (!last || port?.id!=='cape') throw Error('她在灯岬栈桥等你。');
       const run=FogWater.fishingRuns[last.route], tie=last.tie || this.berth;
       const first=run.course[0];
@@ -217,7 +218,7 @@ const FogVoyage = {
       await Ledger.change(d=>{
         const book=d.fogVoyage;
         if (d.offshoreMail.active && !d.offshoreMail.active.rest) throw Error('先在邮栈记下船位，再来赴约。');
-        if (book.active || book.last?.route!==t.route || book.fishingNotes[t.route] || PortOffice.atPort()?.id!=='cape')
+        if (book.active || book.last?.route!==t.route || book.fishingNotes[t.route] || harbourAt()?.id!=='cape')
           throw Error('这趟约定刚改过，翻开航簿再看。');
         book.active=structuredClone(t);
       });
@@ -236,7 +237,7 @@ const FogVoyage = {
       UI.locateOnChart(run.mark); return;
     }
     if (action==='start') {
-      const port=PortOffice.atPort();
+      const port=harbourAt();
       if (!port) throw Error('先回到港口，向阿岚借岸图。');
       const crew={x:FogWater.meet.x,z:FogWater.meet.z,heading:.4,speed:0};
       t={id:randomId(),owner:Freight.owner,seq:0,stage:'out',route:null,leg:0,rest:false,
@@ -244,7 +245,7 @@ const FogVoyage = {
       this.recordBoat(t);
       await Ledger.change(d=>{
         if (d.offshoreMail.active && !d.offshoreMail.active.rest) throw Error('邮艇还有一封信等你。先记下船位、收起邮报，再来借岸图。');
-        if (d.fogVoyage.active || PortOffice.atPort()?.id!==port.id) throw Error('这本航簿已经翻开了，接上去就行。');
+        if (d.fogVoyage.active || harbourAt()?.id!==port.id) throw Error('这本航簿已经翻开了，接上去就行。');
         d.fogVoyage.active=structuredClone(t);
       });
       this.trip=t; PortOffice.panel.close(); setSail();

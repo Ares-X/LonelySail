@@ -1,10 +1,11 @@
+import { harbourAt } from './port.js';
 import { Activity } from '../voyage/activity.js';
-import { HARBOURS } from '../world/geography.js';
+import { HARBOURS, chartLeg } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, confirmAction, officeIcon, toast } from '../ui/dom.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
-import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
+import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
 import { PassagePilot } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
@@ -25,14 +26,6 @@ import { underway } from '../voyage/state.js';
 
 const PortOffice = {
   tab:'freight', busy:false,
-  requirePort(id) {
-    const port=this.atPort();
-    if (!port || port.id!==id) throw Error('回原来那座港再办。');
-    return port;
-  },
-  atPort() {
-    return HARBOURS.find(p=>chartLeg(Weather.absX(),Weather.absZ(),p.x,p.z).range<=p.radius) || null;
-  },
   init() {
     this.panel=byId('port-office');
     this.content=byId('office-content');
@@ -86,7 +79,7 @@ const PortOffice = {
     return port?.id==='home' && ledger && !ledger.cargo && !ledger.lensInstalled;
   },
   refresh() {
-    const port=this.atPort();
+    const port=harbourAt();
     byId('keeper-call').hidden=underway || !Ledger.loaded || !this.keeperWaiting(port);
     if (!this.panel?.open || !Ledger.state) return;
     this.readLetter=!!(this.readLetter && this.tab==='freight' && this.keeperWaiting(port));

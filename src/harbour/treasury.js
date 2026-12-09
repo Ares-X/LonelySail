@@ -1,5 +1,6 @@
+import { requireHarbour } from './port.js';
 import { Ledger } from '../storage/ledger.js';
-import { PortOffice } from './port-office.js';
+
 
 // A trading period closes on delivery of a freight or restaurant contract.
 const Treasury = {
@@ -75,7 +76,7 @@ const Treasury = {
   },
   subscribe(portId,id) {
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       if (draft.finance.share) throw Error('已有合伙份额，结清后再认购。');
       const share=this.shares.find(s=>s.id===id);
       if (!share) throw Error('没有这档份额。');
@@ -86,7 +87,7 @@ const Treasury = {
   },
   redeem(portId,ticket,expectedPayout,expectedDividend) {
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       const pos=this.position(draft);
       if (!pos || pos.ticket!==ticket || pos.payout!==expectedPayout || (!pos.mature && pos.dividend!==expectedDividend))
         throw Error('合伙账目刚变过，重看一次结算。');
@@ -97,7 +98,7 @@ const Treasury = {
   },
   borrow(portId,principal) {
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       const book=draft.finance, terms=this.terms(draft);
       if (book.debt) throw Error('先还清这笔船贷，再开新借据。');
       if (principal!==40 && principal!==terms.limit) throw Error('能借的数刚变了，重看借据。');
@@ -109,7 +110,7 @@ const Treasury = {
   },
   repay(portId,amount,loanId=Ledger.state.finance.loanId,debt=Ledger.state.finance.debt) {
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       const book=draft.finance;
       if (!book.debt || book.loanId!==loanId || book.debt!==debt) throw Error('欠账刚变过，重看这张借据。');
       if (!Number.isSafeInteger(amount) || amount<=0 || amount>book.debt) throw Error('还的钱比欠账还多。');

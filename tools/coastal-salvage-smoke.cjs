@@ -71,7 +71,7 @@ async function main() {
           held=next;
         }
         let n=0,turning=true; const dest=sailQA.HARBOURS.find(p=>p.id==='home');
-        for (;n<2800 && sailQA.PortOffice.atPort()!==dest;n++){
+        for (;n<2800 && sailQA.harbourAt()!==dest;n++){
           const fix=sailQA.Chart.pilotage();
           if (Math.abs(sailQA.angWrap(sailQA.Boat.heading))<.35) turning=false;
           const bearing=turning?0:fix.aim ?? sailQA.courseTo(dest).bearing;
@@ -80,7 +80,7 @@ async function main() {
           for(let j=0;j<4;j++){sailQA.step(1/30);grounded ||=sailQA.Boat.ground>0;}
         }
         steer(''); sailQA.render();
-        return {port:sailQA.PortOffice.atPort()?.id,seconds:n*4/30,grounded,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),
+        return {port:sailQA.harbourAt()?.id,seconds:n*4/30,grounded,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),
           cargo:sailQA.Ledger.state.freight.cargo?.id};
       });
       assert.equal(home.port,'home',JSON.stringify(home)); assert.ok(!home.grounded);
@@ -92,7 +92,7 @@ async function main() {
     const other=await recover(true);
     await page.reload();
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.VoyageSurvival.loaded);
-    const restored=await page.evaluate(()=>({port:sailQA.PortOffice.atPort()?.id,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),
+    const restored=await page.evaluate(()=>({port:sailQA.harbourAt()?.id,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),
       salvage:sailQA.Ledger.state.salvage.aboard,cargo:sailQA.Ledger.state.freight.cargo}));
     assert.equal(restored.port,'home','Reload keeps the home berth reached under sail');
     assert.ok(Math.hypot(restored.x-other.home.x,restored.z-other.home.z)<1,'Reload restores the last metre sailed');

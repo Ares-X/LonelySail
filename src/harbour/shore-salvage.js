@@ -1,3 +1,4 @@
+import { requireHarbour } from './port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
@@ -93,7 +94,7 @@ const ShoreSalvage = {
       '物件还在船上。'+owner.name+'的'+item.who+'正在等。两港的船具铺也收。'):
       (s.tipped?this.clue(n)+' 从船侧贴近，按住卸风，再伸钩。':item.voice);
     if (port && !s.aboard && !s.tipped) action('listen','听听落水的地方',()=>Ledger.change(d=>{
-      PortOffice.requirePort(port.id);
+      requireHarbour(port.id);
       if (d.salvage.landed!==n || d.salvage.aboard || d.salvage.tipped) throw Error('岸上的口信已经更新。');
       d.salvage.tipped=true; return '已记住找寻的水面。';
     }));
@@ -104,7 +105,7 @@ const ShoreSalvage = {
     const keepsake=this.finds[0];
     if (port?.id===keepsake.owner && n>0 && !s.returned[port.id]?.includes(keepsake.kind)) {
       action('redeem','赎回网浮，交还禾婆婆 · '+keepsake.price+' 银币',()=>Ledger.change(d=>{
-        PortOffice.requirePort(keepsake.owner);
+        requireHarbour(keepsake.owner);
         const rack=d.salvage.returned[keepsake.owner] ??= [];
         if (!d.salvage.landed || rack.includes(keepsake.kind)) throw Error('网浮已经交还。');
         if (d.coins<keepsake.price) throw Error('赎回网浮还差 '+(keepsake.price-d.coins)+' 银币。');
@@ -119,7 +120,7 @@ const ShoreSalvage = {
   },
   land(n,portId,giveBack) {
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       const s=draft.salvage, item=this.find(n);
       if (!s.aboard || s.landed!==n) throw Error('这件失物已经交割。');
       if (giveBack && portId!==item.owner) throw Error('失主还在另一座港口等。');

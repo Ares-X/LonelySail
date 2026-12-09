@@ -32,14 +32,14 @@ async function main() {
         if (next) window.dispatchEvent(new KeyboardEvent('keydown',{code:'Key'+next,key:next.toLowerCase()}));
         held=next; changes++;
       }
-      for (let n=0;n<1800 && sailQA.PortOffice.atPort()!==dest;n++) {
+      for (let n=0;n<1800 && sailQA.harbourAt()!==dest;n++) {
         const fix=sailQA.Chart.pilotage(), bearing=fix.aim ?? sailQA.courseTo(dest).bearing;
         const error=sailQA.angWrap(-bearing*Math.PI/180-sailQA.Boat.heading)-1.8*sailQA.Boat.yawRate;
         steer(Math.abs(error)<.04 ? '' : error>0?'A':'D');
         for (let j=0;j<5;j++) {sailQA.step(1/30); grounded ||= sailQA.Boat.ground>0;}
       }
       steer(''); sailQA.warm(.2); sailQA.render();
-      return {berth:sailQA.PortOffice.atPort()?.id,changes,grounded,condition:sailQA.Freight.current().condition,
+      return {berth:sailQA.harbourAt()?.id,changes,grounded,condition:sailQA.Freight.current().condition,
         pilot:!!sailQA.PassagePilot.target,seconds:Math.round(sailQA.Freight.current().elapsed)};
     });
     assert.equal(leg.berth,'cape',JSON.stringify(leg));

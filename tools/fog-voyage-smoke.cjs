@@ -151,7 +151,7 @@ async function run(browser,route) {
     }
     const home=await sailUntil(page,'escort');
     assert.deepEqual(home.fixes,[0,1,2,3,4]);
-    const arrival=await page.evaluate(()=>({mist:sailQA.FogVoyage.mist(),player:sailQA.PortOffice.atPort()?.id,
+    const arrival=await page.evaluate(()=>({mist:sailQA.FogVoyage.mist(),player:sailQA.harbourAt()?.id,
       crew:Math.round(sailQA.chartLeg(sailQA.FogVoyage.berth.x,sailQA.FogVoyage.berth.z,sailQA.FogVoyage.live.crew.x,sailQA.FogVoyage.live.crew.z).range)}));
     assert.equal(arrival.player,'cape'); assert.ok(arrival.crew<=40 && arrival.mist>.6);
     await snap('雾中靠港');

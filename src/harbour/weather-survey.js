@@ -1,3 +1,4 @@
+import { requireHarbour } from './port.js';
 import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -31,7 +32,7 @@ const WeatherSurvey = {
   accept() {
     const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
     return Ledger.change(draft=>{
-      PortOffice.requirePort(this.portId);
+      requireHarbour(this.portId);
       const book=draft.weatherSurvey;
       if (book.active || book.receipt) throw Error('这份委托已有记录。');
       book.active={id:this.id+'/'+nonce,owner:Freight.owner,phase:'survey',reading:null};
@@ -78,7 +79,7 @@ const WeatherSurvey = {
   },
   deliver() {
     return this.changeActive((book,job,draft)=>{
-      PortOffice.requirePort(this.portId);
+      requireHarbour(this.portId);
       if (job.phase!=='return') throw Error('先在测候区记下一份实况。');
       const {gross,net}=Treasury.settle(draft,this.pay,'外海测候 · '+this.site(job.reading.site).name);
       book.receipt={id:job.id,port:this.portId,reading:job.reading,gross,net};

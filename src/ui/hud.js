@@ -1,3 +1,4 @@
+import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
@@ -440,7 +441,7 @@ const UI = {
   },
   markShip(resetIdentity=false) {
     const list=byId('fleet-list'), seaStrip=byId('fleet-seamanship');
-    const preview=isVoyagePreview(), account=Ledger.state, port=PortOffice.atPort();
+    const preview=isVoyagePreview(), account=Ledger.state, port=harbourAt();
     const runFleetAction=async fn=>{
       if (this.fleetBusy) return;
       this.fleetBusy=true; this.markShip();
@@ -600,7 +601,7 @@ const UI = {
     dye.dataset.saved=fit.dye;
     const busy=!Ledger.loaded || isVoyagePreview() || !VoyageSurvival.canAct || Object.hasOwn(form.dataset,'saving');
     name.readOnly=busy;
-    dye.disabled=busy || !PortOffice.atPort() || colors.length<2;
+    dye.disabled=busy || !harbourAt() || colors.length<2;
     form.querySelector('button').disabled=busy ||
       (name.value===name.dataset.saved && (dye.disabled || dye.value===dye.dataset.saved));
   },
@@ -672,7 +673,7 @@ const UI = {
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
-    const water = PortOffice.atPort()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
+    const water = harbourAt()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
     setReadout(byId('deck-location'), water);
     setReadout(byId('deck-vessel'), Shipyard.displayName(Boat.ship));
     const clockNote=S.clockSlowed ? ' · 航行时钟已减速' : '';

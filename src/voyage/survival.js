@@ -1,3 +1,4 @@
+import { harbourAt } from '../harbour/port.js';
 import { UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
@@ -556,7 +557,7 @@ const VoyageSurvival = {
   },
   refresh() {
     if (this.phase==='aboard' && underway && this.danger<=0) {
-      const port=PortOffice.atPort();
+      const port=harbourAt();
       if (port && Math.hypot(Boat.u,Boat.v)<1.1) this.berth=port.id;
     }
     const a=this.lookout, notice=byId('voyage-danger');
