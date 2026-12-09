@@ -49,3 +49,12 @@ test('the same hull model gives a heavy ship a steadier ride than the small boat
   assert.ok(small.roll>2*big.roll,JSON.stringify({small,big}));
   assert.ok(smallHead.pitch>4*bigHead.pitch,JSON.stringify({smallHead,bigHead}));
 });
+
+test('a light open hull rolls past the wave slope in a steep beam sea, not in a long swell',async()=>{
+  const slope=H=>Math.atan(Math.PI*H/12)*180/Math.PI;
+  const steep=await seaTrial('sloop',{H:1.2,lambda:12,rel:90}), swell=await seaTrial('sloop',{H:1.2,lambda:35,rel:90});
+  const junk=await seaTrial('junk',{H:1.2,lambda:12,rel:90});
+  assert.ok(steep.roll>1.4*slope(1.2),JSON.stringify({steep,slope:slope(1.2)}));
+  assert.ok(swell.roll<8,JSON.stringify(swell));
+  assert.ok(steep.roll>junk.roll+8,JSON.stringify({steep,junk}));
+});

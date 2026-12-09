@@ -6,7 +6,7 @@ import { measureCanvas } from './sail-plan.js';
 
 export const junkSpecification = { id: 'junk', name: '丹霞', handling: '横浪稳航', type: '中式硬帆船', note: '旧赭主帆补过几幅布，灰麻前帆张在竹骨上。宽木壳遇到横浪，摇得缓。',
     grade: 2, price: 240, directPrice: 340, capacityKg: 520, seaworthiness: 1.5,
-    motion: {heave: 3.00, pitch: 3.35, roll: 3.75, damping: .94},
+    motion: {heave: 3.00, pitch: 3.35, roll: 3.75, damping: .94, rollDamping: 1},
     length: 9.4, beam: 3, loadDraft: 0, sternTaper: .3, depth: 1.2, hullOffset: 0, inertia: 1.28, drive: 1.06, hullSpeed: 2.9, helm: .86, heel: .67 };
 
 export const junkShelter = {stern:-4.40,bow:-1.64,wick:[-.76,1.47,-2.73],doorway:[0,1.94,-4.44],eye:[.08,1.57,-3.70],
