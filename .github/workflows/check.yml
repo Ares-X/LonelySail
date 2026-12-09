@@ -28,8 +28,8 @@ jobs:
         env:
           SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          if [[ "$GITHUB_HEAD_REF" != "release/next" || "$SOURCE_REPO" != "$GITHUB_REPOSITORY" ]]; then
-            echo '::error::日常 PR 请以 release/next 为目标。正式发布请从本仓库的 release/next 向 main 提交大版本发布 PR。'
+          if [[ "$GITHUB_HEAD_REF" != release/* || "$SOURCE_REPO" != "$GITHUB_REPOSITORY" ]]; then
+            echo '::error::日常 PR 请以 release/next 为目标。正式发布请从本仓库的 release/<日期> 分支向 main 提交发布 PR。'
             exit 1
           fi
 
@@ -48,8 +48,18 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 2 # The PR merge commit and both parents.
+          fetch-depth: 0 # The merge commit, both parents and release/next.
           persist-credentials: false
+      # A release is a commit that staging has already seen, frozen on its own branch
+      # so release/next can keep moving.
+      - name: Verify the candidate came through staging
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$HEAD_SHA" origin/release/next; then
+            echo "::error::$HEAD_SHA 不在 release/next 上。从 release/next 的提交切出发布分支。"
+            exit 1
+          fi
       - name: Verify localized release documentation
         env:
           PRODUCTION_BASE: ${{ github.event.pull_request.base.sha }}

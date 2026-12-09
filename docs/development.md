@@ -56,8 +56,9 @@ while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-carg
 GitHub 在目标为 `release/next` 的 PR 和合入结果上只运行 `npm run check`，发布 PR 另在无 GPU 的 Linux 上启动网页版和离线版（`Clean Linux entry`）。完整浏览器矩阵在本机的真 GPU 上跑，约一两分钟：
 
 ```sh
-git checkout <候选提交>
+git switch -c release/<日期> <候选提交>   # 候选提交须在 release/next 上
 npm run release:verify <候选提交>
+git push -u origin release/<日期>         # 再向 main 提发布 PR
 ```
 
 它占用 `/tmp/lonelysail-gpu-quiet`，按 `.github/ci/select-gameplay.cjs` 的完整清单 4 并行运行，并把结果写成该提交的 `Release matrix (local)` 状态；必过的 `Release from staging` 核对这个状态。先写状态再把发布 PR 转为待审；顺序反了就在状态写入后重跑该检查。不带提交号只运行、不记录。帧时间仍通过本机 GPU 性能评估。
