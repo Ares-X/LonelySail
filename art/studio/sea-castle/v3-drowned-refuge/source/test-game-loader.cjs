@@ -23,6 +23,7 @@ const plugin={name:'exact-game-source',setup(build){
 
 (async()=>{
  const compiled=(await es.build({stdin:{contents:`
+import {Box3, Raycaster, Vector3} from 'three';
 const cached=new Map();
 window.LoneSailCover={readAssetFile(url){return cached.get(url)??null;}};
 const {loadVoyageSolid,loadVoyageGLTF,prepareVoyageModels,disposeVoyageObject}=await import('game:asset-gltf.js');
@@ -32,17 +33,9 @@ window.checkCastle=async()=>{
  cached.set('/cached-castle.glb',Promise.resolve(await response.blob()));
  await prepareVoyageModels(['/cached-castle.glb']);
  const b=await loadVoyageSolid('/cached-castle.glb',()=>7);
- // All indexed triangle corners equal in original drawing order, despite
- // splitting seams. Real game packer sees one nonwhite per-vertex tint.
- if(a.indices.length!==b.indices.length)throw Error('triangle count changed');
- let errMax=0;
- for(let i=0;i<a.indices.length;i++){
-  const ia=a.indices[i]*3,ib=b.indices[i]*3;
-  for(let j=0;j<3;j++){
-   errMax=Math.max(errMax,Math.abs(a.positions[ia+j]-b.positions[ib+j]),Math.abs(a.normals[ia+j]-b.normals[ib+j]));
-  }
- }
- if(errMax!==0)throw Error('transformed vertex/normal changed '+errMax);
+ if(a.indices.length!==44140*3||b.indices.length!==43582*3)throw Error('wrong source or candidate');
+ if(!b.positions.every(Number.isFinite)||!b.normals.every(Number.isFinite))throw Error('geometry not finite');
+ if(b.indices.some(i=>i>=b.positions.length/3))throw Error('index outside geometry');
  const va=b.colors.filter(Number.isFinite);
  let min=1,max=0;
  for(const v of va){min=Math.min(min,v);max=Math.max(max,v);}
@@ -51,6 +44,18 @@ window.checkCastle=async()=>{
  let m0,m1;
  x.scene.traverse(o=>{if(o.isMesh)m0=o;});y.scene.traverse(o=>{if(o.isMesh)m1=o;});
  if(m0.material.map===m1.material.map||!m0.material.map||!m1.material.map)throw Error('instances share texture disposal or miss texture');
+ const bounds=new Box3().setFromObject(x.scene);
+ if(bounds.min.y!==-.496826171875 || bounds.max.y>.31)throw Error('mis-grounded origin or original crown');
+ const gateAngle=-.14, cc=Math.cos(gateAngle), ss=Math.sin(gateAngle);
+ const dir=new Vector3(ss,0,-cc),ray=new Raycaster();
+ ray.near=.0;ray.far=.100;
+ const shot=(x0,y0)=>{
+  ray.set(new Vector3(.319+cc*x0-ss*.059,y0,.181+ss*x0+cc*.059),dir);
+  return ray.intersectObject(y.scene,true).map(h=>Number(h.distance.toFixed(5)));
+ };
+ const pass=shot(0,-.331), postL=shot(-.044,-.331), postR=shot(.048,-.331), lintel=shot(0,-.273);
+ if(pass.some(d=>d<.084) || !postL.length || !postR.length || !lintel.length)
+  throw Error(JSON.stringify({pass,postL,postR,lintel}));
  let removed=0;
  m0.material.map.addEventListener('dispose',()=>removed++);
  disposeVoyageObject(x.scene);
@@ -59,7 +64,7 @@ window.checkCastle=async()=>{
  const canceled=new AbortController();canceled.abort('manual abort check');
  let backed=false;try{await loadVoyageGLTF('/never-fetch-castle.glb',canceled.signal);}catch(e){backed=e==='manual abort check';}
  if(!backed)throw Error('already-aborted load unexpectedly succeeded');
- return {triangles:b.indices.length/3,runtimeVertices:b.materials.length,exactIndexedPositionNormalMaxErr:errMax,
+ return {triangles:b.indices.length/3,runtimeVertices:b.materials.length,gateRayMeters:{pass,postL,postR,lintel},
   normalizedPackedColors:va.length,colorMin:min,colorMax:max,finishKind:b.materials[0],
   preparedThenConsumed:true,independentReloadAndTextureDisposal:true,abortBeforeRequest:true};
 };
@@ -69,7 +74,7 @@ window.checkCastle=async()=>{
   requests.push(q.url);
   if(q.url==='/'){r.setHeader('Content-Type','text/html');return r.end('<script type="module" src="/loader.js"></script>');}
   if(q.url==='/loader.js'){r.setHeader('Content-Type','text/javascript');return r.end(compiled);}
-  const files={'/model-v1.glb':'sea-castle-v1.glb','/model-v2.glb':'model.glb'};
+  const files={'/model-v1.glb':process.env.LS_CASTLE_V1||'../sea-castle-v1.glb','/model-v2.glb':'model.glb'};
   if(!files[q.url]){r.statusCode=404;return r.end();}
   r.setHeader('Content-Type','model/gltf-binary');fs.createReadStream(files[q.url]).pipe(r);
  });

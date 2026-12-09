@@ -611,35 +611,40 @@
   },
   {
     "id": "sea-castle",
-    "version": "v2-coastal-ashlar",
-    "title": "海堡 · 海蚀灰石",
+    "version": "v3-drowned-refuge",
+    "title": "海堡 · 沉潮遗所",
     "category": "structures",
     "status": "待审核",
     "publish": false,
-    "description": "原海堡的海蚀灰石、潮湿岩基与深色塔顶版本。44140 三角面，保留原尺寸和轮廓；独立预览与装载验收通过，未接入游戏。",
-    "model": "art/studio/sea-castle/v2-coastal-ashlar/model.glb",
+    "issue": 445,
+    "description": "断塔、冷灰绿潮蚀片岩及半淹石门。中远景静态遗迹候选，真实装载与雾海独立预览通过，未接入游戏。",
+    "model": "art/studio/sea-castle/v3-drowned-refuge/model.glb",
     "images": [
       {
-        "file": "art/studio/sea-castle/v2-coastal-ashlar/preview-harbor.webp",
-        "label": "港湾侧 · 实际渲染",
+        "file": "art/studio/sea-castle/v3-drowned-refuge/preview-tide.webp",
+        "label": "雾海实际预览",
         "kind": "preview"
       },
       {
-        "file": "art/studio/sea-castle/v2-coastal-ashlar/preview-ab.webp",
-        "label": "同机位原版对照",
+        "file": "art/studio/sea-castle/v3-drowned-refuge/preview-ab-tide.webp",
+        "label": "同机位雾海对照",
         "kind": "preview"
       },
       {
-        "file": "art/studio/sea-castle/v2-coastal-ashlar/preview-rear.webp",
-        "label": "背面 · 实际渲染",
+        "file": "art/studio/sea-castle/v3-drowned-refuge/preview-ab-harbor.webp",
+        "label": "同机位中性光对照",
         "kind": "preview"
       },
       {
-        "file": "art/studio/sea-castle/v2-coastal-ashlar/preview-dusk.webp",
-        "label": "黄昏 · 实际渲染",
+        "file": "art/studio/sea-castle/v3-drowned-refuge/preview-harbor.webp",
+        "label": "原色与结构",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/sea-castle/v3-drowned-refuge/preview-rear.webp",
+        "label": "背面预览",
         "kind": "preview"
       }
-    ],
-    "issue": 445
+    ]
   }
 ]

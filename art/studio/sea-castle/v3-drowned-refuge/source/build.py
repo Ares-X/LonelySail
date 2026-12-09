@@ -7,6 +7,7 @@ from pathlib import Path
 import struct
 import numpy as np
 from PIL import Image
+from drowned_geometry import fracture_geometry, tidal_gate
 
 SOURCE = "58fa76f71cb5e2a8144052337659b0762d13a8276f8dbdcb506ea8c57da25b23"
 
@@ -75,20 +76,23 @@ def masonry_png():
     py,px=np.mgrid[:H,:W]
     # Staggered ashlar laid in irregular courses. Use the real tangent chart
     # widths, so courses remain horizontal and not image-projected.
-    row=np.minimum(34,(py*35)//H)
-    row_start=np.floor(row*H/35)
-    row_y=(py-row_start)/(H/35)
-    levels=rng.uniform(.928,.998,(35,32))
-    width_by_row=rng.uniform(19.8,24.,35)
-    uu=(px+np.where(row%2==0,8.7,0.)+rng.uniform(-2.9,2.9,35)[row])/width_by_row[row]
+    row=np.clip(np.int32((py+3.1*np.sin(px*.032)+2.2*np.sin(px*.013+py*.075))*24/H),0,23)
+    row_start=np.floor(row*H/24)
+    row_y=(py+3.1*np.sin(px*.032)+2.2*np.sin(px*.013+py*.075)-row_start)/(H/24)
+    levels=rng.uniform(.892,.998,(24,24))
+    width_by_row=rng.uniform(31.,46.,24)
+    uu=(px+np.where(row%2==0,13.7,0.)+rng.uniform(-9.1,9.1,24)[row])/width_by_row[row]
     col=np.floor(uu).astype(int)
     fx=uu-col
-    assert col.min()>=-1 and col.max()<31
+    assert col.min()>=-1 and col.max()<23
     inside=(smooth(.008,.106,row_y)*smooth(.008,.106,1-row_y)
            *smooth(.006,.077,fx)*smooth(.006,.077,1-fx))
     facet=(1-np.exp(-((.12-row_y)/.07)**2))*.022
     pores=rng.normal(0,.008,(H,W))+np.sin(2.6*px+6*py)*.008
-    gray=np.clip(.76+inside*(levels[row,col+1]-.76-facet+pores),.71,1.)
+    gray=np.clip(.817+inside*(levels[row,col+1]-.817-facet+pores),.75,1.)
+    stain=(np.clip(np.sin(px*.071+1.3*np.sin(py*.009))+.56*np.sin(px*.149+py*.018)-.87,0,1))*.062
+    breakdown=(np.clip(np.sin(px*.108+py*.047)+np.cos(py*.142-px*.083)-1.17,0,1))*.060
+    gray=np.clip(gray-stain+breakdown,.71,1.)
     gray[-6:,:]=1.
     result=io.BytesIO()
     Image.fromarray(np.uint8(np.rint(gray*255)),mode='L').save(result,format='PNG',optimize=True)
@@ -108,6 +112,10 @@ def main():
     normal=values(j,bin_data,surface['attributes']['NORMAL'],'<f4',3)
     tri=values(j,bin_data,surface['indices'],'<u2',1).reshape(-1,3)
     assert len(pos)==22849 and len(tri)==44140
+    src_vertices,src_triangles=len(pos),len(tri)
+    source_bounds=[pos.min(axis=0).tolist(),pos.max(axis=0).tolist()]
+    pos,normal,tri,cap_ids,fracture=fracture_geometry(pos,normal,tri)
+    pos,normal,tri,gate_ids,gate=tidal_gate(pos,normal,tri,cap_ids)
     x,y,z=pos.T; nx,ny,nz=normal.T
     ids,fids=welded_islands(pos,tri)
     counts=np.bincount(fids)
@@ -124,14 +132,15 @@ def main():
     meander=noise(pos,(11.,3.7,11.),8541)
     # Lower plinth: saturated only very slightly where wet; fracture streaks are
     # world-space so they continue across the native decoded normal seams.
+    rocks[list(gate_ids)]=False
     fract=noise(pos,(7.,93.,7.),2144)
     damp=(1-smooth(-.465,-.335,y + .045*soft))*(.70+.30*smooth(-.15,.65,ny))
     ledge=smooth(.40,.91,ny)*smooth(-.34,-.185,y)*smooth(.04,.29,large+.65*soft)
-    rock_gray=.315 + .17*large+.11*soft+.055*detail+.062*fract
-    rock_gray+=.042*smooth(.25,.91,ny)-.079*damp
-    rock_rgb=rock_gray[:,None]*np.array([.94,1.01,1.07])
+    rock_gray=.260+.196*large+.098*soft+.052*detail+.108*fract
+    rock_gray+=.042*smooth(.25,.91,ny)-.115*damp
+    rock_rgb=rock_gray[:,None]*np.array([.91,1.025,1.045])
     rock_rgb+=damp[:,None]*np.array([-.018,-.004,.009])
-    rock_rgb=mix(rock_rgb,np.array([.372,.398,.302]),.72*ledge)
+    rock_rgb=mix(rock_rgb,np.array([.31,.355,.276]),.67*ledge)
 
     # Stone facades: warm but subdued granite, intermittent course marks with
     # broken vertical runoff. Dense ornamental geometry keeps natural lighting.
@@ -141,9 +150,12 @@ def main():
     drips=smooth(.115,.35,meander+.42*wash)*wall*(.35+.65*(1-smooth(-.06,.4,y)))
     course=(y+ .0014*soft)*56
     mortar=(1-smooth(.019,.101,np.minimum(np.mod(course,1),1-np.mod(course,1))))*wall
-    worn=.08*large+.075*soft+.032*detail+.028*n_facing-.100*drips-.016*mortar
-    stone=np.array([.484,.474,.442])+worn[:,None]*np.array([1.04,1,.94])
-    stone-=((1-smooth(-.29,-.13,y))*.050)[:,None]*np.array([1.06,1,.92])
+    tide_stain=smooth(-.275,-.10,y+.035*large)
+    crust=smooth(.105,.26,soft+.53*large+.38*detail)*(0.35+.65*wall)
+    cleavage=noise(pos,(37.,88.,13.),1382)
+    worn=.117*large+.081*soft+.043*detail+.044*n_facing-.163*drips-.017*mortar+.098*crust+.031*cleavage
+    stone=np.array([.387,.423,.395])+worn[:,None]*np.array([1.04,1,.94])
+    stone-=((1-tide_stain)*.068)[:,None]*np.array([1.06,1,.92])
 
     # Roof regions from geometric envelopes, not color guesses. Only exterior
     # sloping surfaces get the charcoal slate; keep vertical shafts granite.
@@ -153,7 +165,7 @@ def main():
         rr=np.hypot(x-cx,z-cz)
         con=(1-smooth(r*.77,r,rr))*smooth(a,b,y)
         roofs=np.maximum(roofs,con)
-    roof(.100,.025,.065,.306,.324)  # highest tower
+    roof(.126,.007,.082,.286,.317)  # highest tower
     roof(-.202,-.051,.047,-.044,-.030)
     roof(-.024,.215,.051,.057,.076)
     roof(.036,-.116,.048,.047,.065)
@@ -161,9 +173,15 @@ def main():
     roof(.124,.005,.060,.163,.187)
     roof(-.071,.050,.091,.128,.177)
     roofs *= ~rocks
-    slate=(.255+.067*large+.058*soft+.027*detail+.032*smooth(.15,.82,ny))[:,None]*np.array([.89,1.03,1.13])
+    slate=(.201+.086*large+.069*soft+.031*detail+.034*smooth(.15,.82,ny))[:,None]*np.array([.80,1.03,1.045])
     color=mix(stone,slate,.98*roofs)
     color=np.where(rocks[:,None],rock_rgb,color)
+    cap=np.array(sorted(cap_ids),dtype=int)
+    gate_id=np.array(sorted(gate_ids),dtype=int)
+    color[cap]=np.array([.362,.385,.364])+(.084*soft[cap]+.081*cleavage[cap])[:,None]
+    gate_wet=(1-smooth(-.40,-.30,y[gate_id]))
+    gate_chip=smooth(.10,.30,soft[gate_id]+.47*cleavage[gate_id]+.36*detail[gate_id])
+    color[gate_id]=np.array([.252,.291,.270])+(.203*soft[gate_id]+.088*cleavage[gate_id]+.056*n_facing[gate_id]+.080*gate_chip-.087*gate_wet)[:,None]
     # Store RGBA normalized uint8 in LINEAR space (vertex colors are not sRGB).
     color=np.clip(color,.06,.57)
     linear=np.where(color<=.04045,color/12.92,((color+.055)/1.055)**2.4)
@@ -174,7 +192,8 @@ def main():
     fn=np.cross(pos[tri[:,1]]-pos[tri[:,0]],pos[tri[:,2]]-pos[tri[:,0]])
     lenfn=np.linalg.norm(fn,axis=1)
     fn/=np.maximum(lenfn,1.e-12)[:,None]
-    wall=(~rocks[tri].any(axis=1)) & (roofs[tri].mean(axis=1)<.24) & (abs(fn[:,1])<.46)
+    rock_or_cut=rocks.copy();rock_or_cut[cap]=True;rock_or_cut[gate_id]=True
+    wall=(~rock_or_cut[tri].any(axis=1)) & (roofs[tri].mean(axis=1)<.24) & (abs(fn[:,1])<.46)
     chart=np.where(wall,np.where(abs(fn[:,0])>abs(fn[:,2]),2,1),0)
     keys=tri.astype(np.int64)*3+chart[:,None]
     flat_keys, remap=np.unique(keys.ravel(),return_inverse=True)
@@ -213,11 +232,11 @@ def main():
     }
     surface['indices']=attr(remap.astype('<u2'),'SCALAR',5123,len(remap),34963)
     img_index=append(masonry_png())
-    j['images']=[dict(name='Salt-weathered ashlar detail',bufferView=img_index,mimeType='image/png')]
+    j['images']=[dict(name='Drowned dark slab patina',bufferView=img_index,mimeType='image/png')]
     j['samplers']=[dict(magFilter=9729,minFilter=9987,wrapS=33071,wrapT=33071)]
     j['textures']=[dict(sampler=0,source=0)]
     material=j['materials'][0]
-    material['name']='Salt-weathered ashlar, slate, and volcanic toe'
+    material['name']='Drowned slate, cold salt and tide-worn rock'
     material['pbrMetallicRoughness']={'baseColorTexture':{'index':0},'baseColorFactor':[1,1,1,1],
                                      'roughnessFactor':.91,'metallicFactor':0}
     j['buffers'][0]['byteLength']=len(padded_data)
@@ -230,12 +249,13 @@ def main():
     args.out.write_bytes(output)
     print(json.dumps({
         'source_sha256':SOURCE,'sha256':hashlib.sha256(output).hexdigest(),
-        'source_vertices':len(pos),'vertices':len(orig),'triangles':len(tri),'rock_vertices':int(rocks.sum()),
+        'source_vertices':src_vertices,'source_triangles':src_triangles,'vertices':len(orig),'triangles':len(tri),'rock_vertices':int(rocks.sum()),
         'thresh_slate_vertices':int((roofs>.5).sum()),
         'matte_roughness':.91,'draw_primitives':1,
         'source_bytes':len(raw),'bytes':len(output),'v2_color_format':'normalized uint8 RGBA linear',
-        'expanded_corner_positions_normals_exact_in_source_order':True,
+        'indexed_output_preserves_built_corners':True,
+        'real_geometry_edits':dict(fracture=fracture,tideGate=gate),
         'textured_wall_triangles':int(wall.sum()),'texture_edge':512,
-        'source_bounds':[pos.min(axis=0).tolist(),pos.max(axis=0).tolist()],
+        'source_bounds':source_bounds, 'target_bounds':[pos.min(axis=0).tolist(),pos.max(axis=0).tolist()],
     },indent=2))
 if __name__=='__main__':main()
