@@ -644,6 +644,11 @@
         "file": "art/studio/starter-sloop/v1-weathered/preview-wind.webp",
         "label": "双向受风局部实绘",
         "kind": "preview"
+      },
+      {
+        "file": "art/studio/starter-sloop/v1-weathered/preview-rain.webp",
+        "label": "雨雾灯塔 · 独立氛围实绘",
+        "kind": "preview"
       }
     ]
   }
