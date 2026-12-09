@@ -2,7 +2,7 @@ import { Activity } from '../voyage/activity.js';
 import { albumRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, closeDeckTools, confirmAction, officeIcon } from '../ui/dom.js';
+import { byId, closeDeckTools, confirmAction, officeIcon, toast } from '../ui/dom.js';
 import { canvas } from '../render/context.js';
 import { SeaRegions } from '../world/geography.js';
 import { M4, bearingDeg, compassPoint } from '../core/math.js';
@@ -69,7 +69,7 @@ const Naturalist = {
     }
   },
   open() {
-    if (Fishing.phase!=='off') { UI.toast('先收竿，再举起望远镜。'); return; }
+    if (Fishing.phase!=='off') { toast('先收竿，再举起望远镜。'); return; }
     Cabin.close();
     this.opener=byId('port-office').open ? byId('port-open') : document.activeElement;
     byId('port-office')?.close();
@@ -230,7 +230,7 @@ const Naturalist = {
         try { await Ledger.change((d,store)=>{
           d.journal.photos=d.journal.photos.filter(photo=>photo.id!==entry.id); store.delete('photo:'+entry.id);
         }); }
-        catch(error) { UI.toast(error.message); }
+        catch(error) { toast(error.message); }
       };
       const postcard=action('post','明信片',()=>{
         VoyageJournal.photo=entry;

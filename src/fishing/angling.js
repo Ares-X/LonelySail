@@ -1,3 +1,4 @@
+import { toast } from '../ui/dom.js';
 import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -10,7 +11,7 @@ import { Islands } from '../world/coastlines.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { VoyageLog } from '../journal/voyage-log.js';
-import { UI } from '../ui/hud.js';
+
 import { fishingBaits, fishingSpecies } from './species.js';
 import {
   FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingWeight, fishBehaviour, fishBehaviourNotes,
@@ -458,7 +459,7 @@ const Fishing = {
         FishingVisual.release(fish);
         if (fish.voyageReceipt) {
           const release=VoyageLog.fishEvent(fish.voyageReceipt,'放流'+fish.species.name);
-          Ledger.change(draft=>VoyageLog.merge(draft.logbook,release)).catch(error=>UI.toast('放流日志未保存 · '+error.message));
+          Ledger.change(draft=>VoyageLog.merge(draft.logbook,release)).catch(error=>toast('放流日志未保存 · '+error.message));
         }
       }
       this.reset();
@@ -1151,7 +1152,7 @@ const Fishing = {
     FishMarket.recordCatch(key,fish,note,kept).then(()=>{
       this.pendingNotes.delete(key); this.readLog();
       if (kept && this.catchFish===fish && this.phase==='landed') this.message='鱼已收入鱼舱。回港可卖给鱼贩或交给饭馆。';
-    }).catch(error=>UI.toast('鱼获未能保存 · '+error.message));
+    }).catch(error=>toast('鱼获未能保存 · '+error.message));
   },
   updateBottom(dt) {
     const wind=Weather.cur.wind, swell=Weather.cur.swell, mass=this.sinkerGrams;

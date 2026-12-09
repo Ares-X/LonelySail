@@ -1,7 +1,7 @@
 import { Activity } from '../voyage/activity.js';
 import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, confirmAction, officeIcon } from '../ui/dom.js';
+import { byId, confirmAction, officeIcon, toast } from '../ui/dom.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
@@ -246,7 +246,7 @@ const PortOffice = {
           await Freight.start('glass');
           if (!this.panel.open || this.tab!=='freight') return;
           this.panel.close(); setSail();
-          UI.toast('引航灯装船了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
+          toast('引航灯装船了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
         })));
         root.append(card);
         other=counter('急信、自购玻璃与泊位'); berths=other;

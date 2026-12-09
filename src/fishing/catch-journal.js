@@ -1,6 +1,6 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, closeDeckTools } from '../ui/dom.js';
+import { byId, closeDeckTools, toast } from '../ui/dom.js';
 import { Globe } from '../world/geography.js';
 import { angWrap, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -344,7 +344,7 @@ const FishGuide = {
       Number.isFinite(note.depth) && note.depth>=0 ? '咬钩水深 '+note.depth.toFixed(1)+' 米' : '咬钩水深未记'].filter(Boolean);
     ctx.fillStyle=muted; ctx.font='25px '+sans; ctx.fillText(conditions.join('　·　'),68,730,1064);
     card.toBlob(blob=>{
-      if (!blob) {UI.toast('鱼获纪念卡未能生成。'); return;}
+      if (!blob) {toast('鱼获纪念卡未能生成。'); return;}
       const href=URL.createObjectURL(blob), link=document.createElement('a');
       link.href=href; link.download='lonelysail-'+fish.id+'-'+seed+'.png';
       document.body.append(link); link.click(); link.remove();

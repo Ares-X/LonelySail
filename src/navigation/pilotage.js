@@ -1,7 +1,7 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
-import { byId, setReadout } from '../ui/dom.js';
+import { byId, setReadout, toast } from '../ui/dom.js';
 import { TAU, angWrap, clamp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
@@ -183,9 +183,9 @@ const PassagePilot = {
     return available;
   },
   start(p=Chart.pilotage()) {
-    if (HomeBay.held) {UI.toast('先解开归帆湾的缆绳');return;}
-    if (Anchorage.point) { UI.toast('先起锚，再循标远航'); return; }
-    if (VoyageSurvival.forcedPace) { UI.toast('眼下有巨浪 · 请掌舵'); return; }
+    if (HomeBay.held) {toast('先解开归帆湾的缆绳');return;}
+    if (Anchorage.point) { toast('先起锚，再循标远航'); return; }
+    if (VoyageSurvival.forcedPace) { toast('眼下有巨浪 · 请掌舵'); return; }
     if (this.target) {
       if (this.target===Chart.target) return;
       // The escort advances its chart mark while this same watch is at the helm.
@@ -198,10 +198,10 @@ const PassagePilot = {
       return;
     }
     if(!Chart.target || !this.sync(p)){
-      UI.toast(p.mode==='arrived'?'已经到航标附近了':p.mode==='calm'?'风太轻，等风起来再走':'眼下找不到安全航线');
+      toast(p.mode==='arrived'?'已经到航标附近了':p.mode==='calm'?'风太轻，等风起来再走':'眼下找不到安全航线');
       return;
     }
-    if(Fishing.phase!=='off' || TempleView.active) {UI.toast('先回水面航行');return;}
+    if(Fishing.phase!=='off' || TempleView.active) {toast('先回水面航行');return;}
     SailTrial.stop();
     // The harbour pilot casts off facing the marked fairway. This also permits
     // a return departure when the inbound vessel stopped facing the pier.
@@ -227,13 +227,13 @@ const PassagePilot = {
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
     Boat.autoTrim=true; Cam.enterPassage();
     UI.leaveChart(); setSail(); this.sync();
-    UI.toast(this.waiting?'海面无风，守航等下一阵风':'循标前往'+this.target.name+' · 手舵可随时接管');
+    toast(this.waiting?'海面无风，守航等下一阵风':'循标前往'+this.target.name+' · 手舵可随时接管');
   },
   stop(reason) {
     if(!this.target) return;
     this.rateSeconds=this.rateAdvance=0; this.measuredRate=null;
     this.target=null; this.waiting=false; this.effectiveRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
-    this.sync(); if (reason) UI.toast(reason);
+    this.sync(); if (reason) toast(reason);
   },
   steer(dt) {
     // The helmsman trims the tiller on the departure reach. Manual helm input
@@ -270,7 +270,7 @@ const PassagePilot = {
         return;
       }
       if(!this.entered && p.nav?.inside) {
-        this.entered=true; UI.toast('进'+this.target.name+'了，接着往近处靠');
+        this.entered=true; toast('进'+this.target.name+'了，接着往近处靠');
       }
       if(p.mode==='calm') {
         this.towWatch=null;

@@ -1,6 +1,6 @@
 import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, confirmAction, setReadout } from '../ui/dom.js';
+import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { gl } from '../render/context.js';
 import { M4, TAU, angWrap, clamp, lerp, smooth } from '../core/math.js';
@@ -22,7 +22,7 @@ import { HomeBay } from './home-bay.js';
 import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 
-import { UI } from '../ui/hud.js';
+
 import { fishingBedAt, fishingBedNames } from '../fishing/grounds-and-gear.js';
 
 import { VoyageSurvival } from './survival.js';
@@ -102,18 +102,18 @@ const Anchorage = {
     return true;
   },
   drop() {
-    if (HomeBay.held) { UI.toast('先解开归帆湾的缆绳'); return; }
+    if (HomeBay.held) { toast('先解开归帆湾的缆绳'); return; }
     if (!VoyageSurvival.canAct || VoyageSurvival.forcedPace) return;
     if (!underway || this.point || modalPaused(PassagePilot.target) || Activity.fishing!=='off' || Activity.naturalist || Activity.temple) return;
     if (Activity.trial==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
-      UI.toast('先结束正在进行的试航或外海任务'); return;
+      toast('先结束正在进行的试航或外海任务'); return;
     }
-    if (Boat.area>.08 || Math.hypot(Boat.u,Boat.v)>.72) { UI.toast('先收帆，等船慢下来再抛锚'); return; }
+    if (Boat.area>.08 || Math.hypot(Boat.u,Boat.v)>.72) { toast('先收帆，等船慢下来再抛锚'); return; }
     const fx=Math.sin(Boat.heading), fz=Math.cos(Boat.heading);
     const point={x:Globe.xNear(Weather.absX()+fx*this.bow,DEPARTURE.x),z:Weather.absZ()+fz*this.bow};
     const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
-    if (typeof survey==='string') { UI.toast(survey); return; }
-    if (this.exposed(survey)) { UI.toast('这里风浪太大，找一处背风湾'); return; }
+    if (typeof survey==='string') { toast(survey); return; }
+    if (this.exposed(survey)) { toast('这里风浪太大，找一处背风湾'); return; }
     PassagePilot.stop(); PassagePilot.departureHeading=null;
     resetInput();
     this.point=survey;
@@ -122,7 +122,7 @@ const Anchorage = {
     this.play(false);
     this.sync();
     this.save();
-    UI.toast('锚已下水，可以留在湾里休息或钓鱼');
+    toast('锚已下水，可以留在湾里休息或钓鱼');
   },
   raise(quiet=false) {
     if (!this.point) return;
@@ -132,7 +132,7 @@ const Anchorage = {
     if (!quiet) {
       resetInput();
       this.play(true);
-      UI.toast('已起锚，可以升帆');
+      toast('已起锚，可以升帆');
     }
     this.sync();
     this.save();
@@ -140,7 +140,7 @@ const Anchorage = {
   async rest() {
     const point=this.point;
     if (!point || !VoyageSurvival.canAct || modalPaused(PassagePilot.target)) return;
-    if (this.exposed(point)) { UI.toast('风浪太大，眼下不宜休息'); return; }
+    if (this.exposed(point)) { toast('风浪太大，眼下不宜休息'); return; }
     if (!await confirmAction('休息至清晨','留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
     const dawn=6.1;
@@ -154,7 +154,7 @@ const Anchorage = {
     Storm.pending=null; Storm.strike=null; Storm.flash=0; Storm.light[3]=0;
     showerCapture.ready=false; skyCapture.time=-Infinity;
     this.save();
-    UI.toast('清晨已到 · 船仍在锚位');
+    toast('清晨已到 · 船仍在锚位');
   },
   // Damped restraint in earth coordinates. Keep normal heave and wave forces,
   // and swing slowly toward the wind without bypassing keel or quay contact.

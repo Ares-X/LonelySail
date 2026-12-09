@@ -6,7 +6,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const esbuild = require('esbuild');
 
-const limits = {largestCycle: 43, filesInCycles: 73, upwardEdges: 77};
+const limits = {largestCycle: 43, filesInCycles: 73, upwardEdges: 71};
 // Lower layers should not reach back up; directories not listed sit in layer 3.
 const layers = {core: 0, world: 1, vessels: 1, shaders: 1, render: 2, voyage: 2, ui: 4, startup: 4};
 const layer = file => layers[file.split('/')[1]] ?? 3;
