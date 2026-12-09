@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { bootRoot, graphicsRecoveryKey, graphicsRecoveryMode, savePendingDeparture, showError } from './cover-state.js';
 import { canvas, gl } from '../render/context.js';
 import { RT, RenderResolution } from '../render/targets.js';
@@ -37,7 +38,7 @@ async function restartGraphics() {
 let pendingVoyageWrites;
 function checkpointVoyageWrites() {
   if (!Ledger.loaded) return;
-  const saveAtSea=scenePresented && (VoyageSurvival.phase==='overboard' || Freight.current() ||
+  const saveAtSea=scenePresented && (Activity.survival==='overboard' || Freight.current() ||
     HarbourContracts.sailing);
   Freight.checkpoint(); HarbourContracts.checkpoint();
   // Ledger.change waits for ready before opening its write. This read is queued

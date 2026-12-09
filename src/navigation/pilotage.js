@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { byId, setReadout } from '../ui/dom.js';
@@ -27,7 +28,8 @@ import { setSail } from '../voyage/aboard.js';
 
 // The trial is laid in surveyed water around the boat; its marks stay put as wind shifts.
 const SailTrial = {
-  phase:'idle', gates:[], index:0, splits:[], elapsed:0, previous:null, missed:false, range:0, bearing:0, vmg:0,
+  get phase() { return Activity.trial; }, set phase(value) { Activity.trial=value; },
+  gates:[], index:0, splits:[], elapsed:0, previous:null, missed:false, range:0, bearing:0, vmg:0,
   get currentGate() { return this.phase==='sailing' ? this.gates[this.index] : null; },
   lay(x,z,ship,wx,wz) {
     const upX=-wx, upZ=-wz, crossX=wz, crossZ=-wx;

@@ -1,3 +1,4 @@
+import { Activity } from '../../voyage/activity.js';
 import { HAS_FLOAT, gl, setStorageRange } from '../context.js';
 import { clamp, scale3, smooth } from '../../core/math.js';
 import { setU } from '../webgl.js';
@@ -9,7 +10,7 @@ import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { ElderGaze } from './apparitions.js';
-import { TempleView } from '../../voyage/aboard.js';
+
 
 function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
 
@@ -30,7 +31,7 @@ function finishScene(W,sceneResolved=false) {
   const sun=Sky.sunDir;
   const cloudBreaks=smooth(.15,.54,W.cloud)*(1-smooth(.68,.97,W.cloud));
   const humidAir=.18+.60*cloudBreaks+.72*W.skyFog;
-  const air=!TempleView.active && sun[1]>.018
+  const air=!Activity.temple && sun[1]>.018
       ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
   if (!sceneResolved) {
     resolveSea(gl.COLOR_BUFFER_BIT|(air>0?gl.DEPTH_BUFFER_BIT:0));

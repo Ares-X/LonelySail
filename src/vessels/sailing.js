@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { gl } from '../render/context.js';
 import { M4, TAU, clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
 import { makeVAO, setU } from '../render/webgl.js';
@@ -240,7 +241,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   boat.heel=Math.abs(heel); boat.drive=Fz;
   const trimDelta=boat.sheet-boat.ideal;
   boat.trimErr=boat.area<.02||aws<.35?0:trimDelta<-.22?-1:trimDelta>.20&&boat.alpha<.19?1:0;
-  const towing=Fishing.phase==='fight' && Fishing.fightClass!=='small';
+  const towing=Activity.fishing==='fight' && Fishing.fightClass!=='small';
   let lineSide=0, lineFore=0, lineYaw=0, lineRoll=0, linePitch=0, lineDown=0;
   if (towing) {
     const grip=FishingStation.grip;
@@ -315,7 +316,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   if (harbourCircuit) {
     boat.u=1.65; boat.v=0; boat.yawRate=-boat.u/16;
   }
-  const moored=(!underway && !harbourCircuit && !observer) || HomeBay.held || (!anchored && !towing && (Fishing.phase!=='off' || FogVoyage.holding));
+  const moored=(!underway && !harbourCircuit && !observer) || HomeBay.held || (!anchored && !towing && (Activity.fishing!=='off' || FogVoyage.holding));
   if (anchored) Anchorage.restrain(boat,dt,f[0],f[1]);
   if (moored) { boat.u = 0; boat.v = 0; boat.yawRate = 0; }
   // Preserve earth-frame momentum through the turn. The keel then arrests

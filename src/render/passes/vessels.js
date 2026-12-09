@@ -1,3 +1,4 @@
+import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { gl } from '../context.js';
 import { M4, TAU, add3, cross3, dot3, norm3, scale3 } from '../../core/math.js';
@@ -136,7 +137,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.packed);
   gl.bindVertexArray(parts.hull.vao);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
-  const emptySeat=state===Boat && VoyageSurvival.phase!=='aboard';
+  const emptySeat=state===Boat && Activity.survival!=='aboard';
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
   if (span) {
@@ -148,7 +149,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   if(state.ship.id==='junk') CabinFittings.draw(P,state);
   const cargo=state===Boat && Ledger.state?.freight.cargo;
-  if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && VoyageSurvival.phase!=='wrecked') {
+  if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && Activity.survival!=='wrecked') {
     const parcel=deckParcel(cargo.kind==='mail' || cargo.kind==='survey'?'mail':cargo.origin==='home'?'lens':'float');
     setU(P,'uModel',M4.mul(model,M4.trs(parts.cargoBed,0,0,0)));
     gl.bindVertexArray(parcel.vao); gl.drawArrays(gl.TRIANGLES,0,parcel.count);

@@ -1,3 +1,4 @@
+import { Activity } from './activity.js';
 import { clamp, smooth } from '../core/math.js';
 import { SailTrial } from '../navigation/pilotage.js';
 import { RenderResolution } from '../render/targets.js';
@@ -10,7 +11,8 @@ import { Cam } from './camera.js';
 import { S } from './state.js';
 
 const TempleView = {
-  active: false, visited: false, near: false, yaw: .16, distance: 29,
+  get active() { return Activity.temple; }, set active(value) { Activity.temple=value; },
+  visited: false, near: false, yaw: .16, distance: 29,
   update() {
     const distance = Math.hypot(Globe.dx(Weather.absX()-templeSite.x), Weather.absZ()-templeSite.z);
     const near = distance <= (this.active ? 105 : 80);

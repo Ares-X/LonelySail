@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { byId } from '../ui/dom.js';
@@ -6,7 +7,7 @@ import { QS, fromRlyeh, voyage } from '../voyage/catalog.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
 import { manualPace } from '../voyage/routes.js';
-import { TempleView } from '../voyage/temple-view.js';
+
 import { PassagePilot } from '../navigation/pilotage.js';
 import { UI } from '../ui/hud.js';
 import { EncounterVessel } from './encounter-vessel.js';
@@ -64,7 +65,7 @@ const EncounterWatch = {
       deckStatus.textContent=message;
     };
     const eligible=()=>underway && !runtimeHalted && !fromRlyeh && voyage?.site!=='temple' &&
-      !TempleView.active && !CampShore.active && !PassagePilot.target && !manualPace.fast;
+      !Activity.temple && !CampShore.active && !PassagePilot.target && !manualPace.fast;
     const network=new EncounterNetwork({
       endpoint,
       getPose:()=>eligible() && !document.hidden && !suspended ?
