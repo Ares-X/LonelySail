@@ -44,7 +44,7 @@ async function toPort(page,id) {
     if (await page.evaluate(target=>{
       for (let i=0;i<300;i++) {
         sailQA.step(1/30,0);
-        if (sailQA.PortOffice.atPort()?.id===target) return true;
+        if (sailQA.harbourAt()?.id===target) return true;
       }
       return false;
     },id)) return;
@@ -265,7 +265,7 @@ async function warningAndCasualty(page,other,balance) {
 
   await boot(page);
   if (await page.locator('#wreck-return').isVisible()) await page.locator('#wreck-return').click();
-  await page.waitForFunction(()=>sailQA.Boat.ship.id==='sloop' && sailQA.PortOffice.atPort()?.id==='home');
+  await page.waitForFunction(()=>sailQA.Boat.ship.id==='sloop' && sailQA.harbourAt()?.id==='home');
   const record=await page.evaluate(()=>({active:sailQA.Boat.ship.id,junk:!!sailQA.Ledger.state.fleet.owned.junk,
     coins:sailQA.Ledger.state.coins,cargo:sailQA.Ledger.state.freight.cargo,completed:sailQA.Ledger.state.freight.completed,
     wrecks:sailQA.Ledger.state.navigation.wrecks.length}));
@@ -373,7 +373,7 @@ async function swimAndClimb(context,touch) {
     });
     assert.equal(await page.locator('#wreck-title').innerText(),'溺亡');
     await page.locator('#wreck-return').click();
-    await page.waitForFunction(()=>sailQA.VoyageSurvival.phase==='aboard' && !sailQA.underway && sailQA.PortOffice.atPort()?.id==='home');
+    await page.waitForFunction(()=>sailQA.VoyageSurvival.phase==='aboard' && !sailQA.underway && sailQA.harbourAt()?.id==='home');
   }
   await page.close();
 }
@@ -462,7 +462,7 @@ async function main() {
     for (const tab of [page,other]) tab.on('pageerror',error=>errors.push(error.message));
     await boot(page);
     await boot(other);
-    assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Boat.ship.id,sailQA.PortOffice.atPort()?.id]),[120,'sloop','home']);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Boat.ship.id,sailQA.harbourAt()?.id]),[120,'sloop','home']);
     const balance=await earnAndBuy(page);
     await warningAndCasualty(page,other,balance);
     await practiceIsolation(browser);

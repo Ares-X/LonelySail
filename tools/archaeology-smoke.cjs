@@ -148,10 +148,10 @@ async function shot(page,id){
     await alternate.locator('#chart-coasts').click();
     await alternate.locator('#places .place').filter({hasText:'灯岬港'}).click();
     await pilot(alternate);
-    for(let i=0;i<20 && !await alternate.evaluate(()=>sailQA.PortOffice.atPort()?.id==='cape');i++){
-      await alternate.evaluate(()=>{for(let n=0;n<300 && sailQA.PortOffice.atPort()?.id!=='cape';n++) sailQA.step(.075,0);});
+    for(let i=0;i<20 && !await alternate.evaluate(()=>sailQA.harbourAt()?.id==='cape');i++){
+      await alternate.evaluate(()=>{for(let n=0;n<300 && sailQA.harbourAt()?.id!=='cape';n++) sailQA.step(.075,0);});
     }
-    assert.equal(await alternate.evaluate(()=>sailQA.PortOffice.atPort()?.id),'cape');
+    assert.equal(await alternate.evaluate(()=>sailQA.harbourAt()?.id),'cape');
     await openLog(alternate);
     await alternate.locator('[data-office-key="archaeology-lookup"]').click();
     await alternate.waitForFunction(()=>sailQA.Ledger.state.archaeology.finds[1]?.id==='archive');

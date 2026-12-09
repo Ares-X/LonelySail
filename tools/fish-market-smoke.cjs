@@ -204,12 +204,12 @@ async function checkSeasonalBuyer(browser) {
       const initial=sailQA.S.dist, rates=new Set();
       sailQA.Weather.jumpHour((sailQA.Weather.hour+12)%24);
       let ground=false;
-      for(let i=0;i<15000 && sailQA.PortOffice.atPort()?.id!=='cape' && sailQA.PassagePilot.target;i++) {
+      for(let i=0;i<15000 && sailQA.harbourAt()?.id!=='cape' && sailQA.PassagePilot.target;i++) {
         rates.add(sailQA.PassagePilot.effectiveRate);
         sailQA.advanceFrame(.05);
         ground ||= sailQA.Boat.ground>0;
       }
-      return {port:sailQA.PortOffice.atPort()?.id,metres:sailQA.S.dist-initial,ground,
+      return {port:sailQA.harbourAt()?.id,metres:sailQA.S.dist-initial,ground,
         rates:[...rates],period:sailQA.FishMarket.season(sailQA.Ledger.state).index};
     });
     assert.ok(voyage.port==='cape' && voyage.metres>1000 && !voyage.ground,JSON.stringify(voyage));

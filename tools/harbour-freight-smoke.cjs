@@ -43,7 +43,7 @@ async function sail(page,destination) {
       try {
         for (let i=0;i<100 && !arrived;i++) {
           sailQA.advanceFrame(intervals[i%intervals.length]);
-          arrived=sailQA.PortOffice.atPort()?.id===id;
+          arrived=sailQA.harbourAt()?.id===id;
         }
       } finally { sailQA.updateBoat=update; }
       if (Math.abs((sailQA.S.simT-clock)-(cargo.elapsed-elapsed))>1e-6)

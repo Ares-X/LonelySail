@@ -1,3 +1,4 @@
+import { harbourAt, requireHarbour } from './port.js';
 import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { offshoreMailBook } from './contract-books.js';
@@ -5,14 +6,14 @@ import { randomId } from '../core/voyage-random.js';
 import { Waves } from '../world/waves.js';
 import { Islands } from '../world/coastlines.js';
 import { Boat } from '../vessels/boat-state.js';
-import { Globe, HARBOURS } from '../world/geography.js';
+import { Globe, HARBOURS, chartLeg } from '../world/geography.js';
 import { byId, officeIcon, toast } from '../ui/dom.js';
 import { TAU, clamp, radiansPerDegree, compassPoint } from '../core/math.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Snd } from '../audio/soundscape.js';
 import { Cam } from '../voyage/camera.js';
-import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
+import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
@@ -112,14 +113,14 @@ const OffshoreMail = {
     if (now>=this.saveAt) {this.saveAt=now+6000; this.checkpoint();}
   },
   async start(route) {
-    const story=this.stories[route], port=PortOffice.atPort();
+    const story=this.stories[route], port=harbourAt();
     if (!story || !port) throw Error('先到邮栈听这封来信。');
     const seed=crypto.getRandomValues(new Uint32Array(1))[0];
     const t={id:randomId(),owner:Freight.owner,route,stage:'search',line:'long',hull:MailboatWater.spawn(route,seed),
       bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:{...voyagePosition(),flood:VoyageSurvival.flood}};
     await Ledger.change(d=>{
       Shipyard.requireVoyage(d);
-      PortOffice.requirePort(port.id);
+      requireHarbour(port.id);
       if (story.grade && Boat.ship.grade<story.grade) throw Error('风口换班需要 III 级远洋船。');
       const book=d.offshoreMail;
       if (book.active || book.log[route] || (route==='squall' && !book.log.mirror)) throw Error('邮栈班簿刚改过，再看一眼。');
@@ -148,14 +149,14 @@ const OffshoreMail = {
     return '接回航程。';
   },
   async land(t) {
-    const story=this.stories[t.route], port=PortOffice.atPort();
+    const story=this.stories[t.route], port=harbourAt();
     if (!port || !this.fix(t).canLand) throw Error('靠到泊区再交接。拖艇时两条船都要进港。');
     const outcome=t.stage==='tow'?'tow':'ride';
     const receipt={id:t.id,route:t.route,outcome,port:port.id,bearings:t.bearings.length,pay:story.pay};
     const payment=await Ledger.change(d=>{
       const b=d.offshoreMail;
       if (b.active?.id!==t.id || b.active.owner!==Freight.owner || b.log[t.route]) throw Error('邮局已收过这封信。');
-      PortOffice.requirePort(port.id);
+      requireHarbour(port.id);
       const paid=Treasury.settle(d,story.pay,'外海邮资 · '+story.title);
       receipt.withheld=paid.withheld;
       b.log[t.route]=receipt; b.last=receipt; b.active=null;

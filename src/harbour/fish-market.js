@@ -1,3 +1,4 @@
+import { harbourAt, requireHarbour } from './port.js';
 import { fishRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { HARBOURS } from '../world/geography.js';
@@ -154,7 +155,7 @@ const FishMarket = {
     const bait=Fishing.baits.find(b=>b.id===id && b.method==='float');
     const rod=Fishing.rods.find(r=>r.id===id && r.price);
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       const price=bait?.packPrice ?? rod.price, market=draft.fishMarket;
       if (rod && market.rods.includes(id)) throw new Error('此竿已在钓具箱中。');
       Treasury.post(draft,-price,'购入'+(bait || rod).name);
@@ -170,7 +171,7 @@ const FishMarket = {
   },
   sell(id,lot,offer,portId,seasonOffer) {
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       const market=draft.fishMarket, current=market.hold[id], grade=this.grade(id);
       if (this.reservation(market)?.id===id) throw Error('这批鱼要交给饭馆，退单后才能整批卖出。');
       if (!current || current.count!==lot.count || current.value!==lot.value || this.bid(draft,portId,grade,current)!==offer)
@@ -195,7 +196,7 @@ const FishMarket = {
   },
   accept(recipe,portId,offer) {
     return Ledger.change(draft=>{
-      const port=PortOffice.requirePort(portId), market=draft.fishMarket;
+      const port=requireHarbour(portId), market=draft.fishMarket;
       if (market.order) throw new Error('已有一份饭馆委托待交。');
       const terms=this.terms(draft,portId,recipe);
       if (terms.bonus!==offer.bonus || terms.rate!==offer.rate) throw Error('菜单报价已更新，请重新接单。');
@@ -221,7 +222,7 @@ const FishMarket = {
     return Ledger.change(draft=>{
       const market=draft.fishMarket, order=market.order;
       if (!order || order.ticket!==ticket) throw new Error('这份饭馆委托已结束。');
-      PortOffice.requirePort(order.port);
+      requireHarbour(order.port);
       if (deliver) {
         const recipe=this.menu.find(entry=>entry.id===order.recipe);
         const item=this.ingredients(recipe,market.hold);
@@ -242,7 +243,7 @@ const FishMarket = {
     });
   },
   render(root,desk) {
-    const {fishMarket:market,coins}=Ledger.state, port=PortOffice.atPort(), portId=port?.id;
+    const {fishMarket:market,coins}=Ledger.state, port=harbourAt(), portId=port?.id;
     const el=(tag,text='',cls='')=>{
       const node=document.createElement(tag); node.textContent=text;
       if (cls) node.className=cls;

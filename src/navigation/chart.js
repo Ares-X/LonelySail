@@ -1,9 +1,10 @@
+import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe, HARBOURS, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
+import { DEPARTURE, Globe, HARBOURS, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearingDeg, compassPoint } from '../core/math.js';
@@ -20,7 +21,7 @@ import { fishingGrounds } from '../fishing/grounds-and-gear.js';
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
-import { PortOffice } from '../harbour/port-office.js';
+
 import { FogVoyage } from '../harbour/fog-voyage.js';
 import { setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from '../harbour/contracts.js';
@@ -150,10 +151,6 @@ function seaRim(I) {
     chartedRims.set(I,outline);
   }
   return chartedRims.get(I);
-}
-function chartLeg(x,z,toX,toZ) {
-  const dx=Globe.dx(toX-x), dz=toZ-z;
-  return {x:x+dx,z:toZ,range:Math.hypot(dx,dz),bearing:bearingDeg(Math.atan2(-dx,dz))};
 }
 function chartPointAlongRoute(x,z,points,distance) {
   for (const point of points) {
@@ -858,7 +855,7 @@ const Chart = {
   updateRoute(p = this.pilotage()) {
     this.lastPilot=p;
     const el = byId('route'), I = this.target;
-    const cargo=Ledger.loaded && Freight.current(), berth=cargo && PortOffice.atPort();
+    const cargo=Ledger.loaded && Freight.current(), berth=cargo && harbourAt();
     const sailing=Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing';
     const unload=byId('quay-deliver'), reply=byId('quay-reply');
     const arrived=sailing && cargo && berth?.id===cargo.destination && Freight.nextMark(cargo)===berth;
@@ -1468,4 +1465,4 @@ const Chart = {
   }
 };
 
-export { Chart, bearingText, chartLeg, courseTo, distanceText, noGoAngle, passageRoom };
+export { Chart, bearingText, courseTo, distanceText, noGoAngle, passageRoom };

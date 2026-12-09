@@ -70,7 +70,7 @@ const {launchBrowser} = require('./browser.cjs');
         travelled+=Math.hypot(sailQA.Globe.dx(sailQA.Weather.absX()-x),sailQA.Weather.absZ()-z);
         grounded ||= sailQA.Boat.ground>0;
       }
-      return {initial,travelled,grounded,berth:sailQA.PortOffice.atPort()?.id,canLand:sailQA.OffshoreMail.fix().canLand};
+      return {initial,travelled,grounded,berth:sailQA.harbourAt()?.id,canLand:sailQA.OffshoreMail.fix().canLand};
     });
     assert.ok(result.initial>2000 && result.initial<2100);
     assert.ok(result.canLand && result.berth==='cape' && !result.grounded && result.travelled<6500,JSON.stringify(result));

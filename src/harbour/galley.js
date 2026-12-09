@@ -1,3 +1,4 @@
+import { harbourAt, requireHarbour } from './port.js';
 import { byId } from '../ui/dom.js';
 import { TAU, clamp, mulberry32 } from '../core/math.js';
 import { Snd } from '../audio/soundscape.js';
@@ -85,7 +86,7 @@ const Galley = {
     }
   },
   open(port) {
-    if (!port || !PortOffice.panel.open || PortOffice.atPort()?.id!==port.id || byId('galley').open) return;
+    if (!port || !PortOffice.panel.open || harbourAt()?.id!==port.id || byId('galley').open) return;
     this.port=port; byId('galley-place').textContent=port.name+' · 饭馆后厨';
     byId('galley').showModal(); this.prepare();
   },
@@ -220,7 +221,7 @@ const Galley = {
     if (!r.practice) {
       try {
         const gift=await Ledger.change(draft=>{
-          PortOffice.requirePort(portId);
+          requireHarbour(portId);
           const market=draft.fishMarket;
           if (r.sister && !this.sisterAt(portId,draft)) throw Error('小禾已经吃过这桌饭了。这尾鱼还在船上。');
           this.takePortion(market,id,r.kg);

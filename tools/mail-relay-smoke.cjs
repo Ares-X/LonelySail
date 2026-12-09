@@ -31,7 +31,7 @@ async function main(){
     const waiting=await context.newPage();
     waiting.on('pageerror',e=>errors.push(e.message));
     await waiting.goto(url);await ready(waiting);
-    assert.equal(await waiting.evaluate(()=>sailQA.PortOffice.atPort()?.id),'home');
+    assert.equal(await waiting.evaluate(()=>sailQA.harbourAt()?.id),'home');
     assert.equal(await btn('start-sound').count(),0,'旧存档还没有修好的邮路');
     await p.evaluate(()=>sailQA.Ledger.change(d=>{d.offshoreMail={active:null,last:null,log:{mirror:{id:'first',route:'mirror',outcome:'ride',port:'home',bearings:2,pay:42},squall:{id:'second',route:'squall',outcome:'tow',port:'cape',bearings:2,pay:95}}};}));
     const deep=await p.evaluate(()=>Object.keys(sailQA.MailRelay.lines).map(line=>{
@@ -132,8 +132,8 @@ async function main(){
     assert.ok(await p.evaluate(()=>sailQA.PassagePilot.sail>.8),'引水回收件港时应重新升帆');
     const ret=await p.evaluate(()=>{
       let grounded=false;
-      for(let i=0;i<18000&&sailQA.PortOffice.atPort()?.id!=='cape';i++){sailQA.step(.12);grounded ||=sailQA.Boat.ground>0;if(!sailQA.PassagePilot.target)break;}
-      sailQA.MailRelay.hud();return {port:sailQA.PortOffice.atPort()?.id,grounded,nav:sailQA.Chart.pilotage().mode,x:sailQA.Weather.absX()-sailQA.DEPARTURE.x,z:sailQA.Weather.absZ()-sailQA.DEPARTURE.z};
+      for(let i=0;i<18000&&sailQA.harbourAt()?.id!=='cape';i++){sailQA.step(.12);grounded ||=sailQA.Boat.ground>0;if(!sailQA.PassagePilot.target)break;}
+      sailQA.MailRelay.hud();return {port:sailQA.harbourAt()?.id,grounded,nav:sailQA.Chart.pilotage().mode,x:sailQA.Weather.absX()-sailQA.DEPARTURE.x,z:sailQA.Weather.absZ()-sailQA.DEPARTURE.z};
     });
     assert.equal(ret.port,'cape',JSON.stringify(ret));assert.ok(!ret.grounded);
     await office();
@@ -143,7 +143,7 @@ async function main(){
     // The old captain's open counter cannot settle that same id even at the correct berth.
     const peer=await context.newPage();peer.on('pageerror',e=>errors.push(e.message));await peer.goto(url);
     await ready(peer);
-    assert.ok(await peer.evaluate(()=>sailQA.PortOffice.atPort()?.id==='cape' && sailQA.courseTo(sailQA.MailRelay.job).range<=40));
+    assert.ok(await peer.evaluate(()=>sailQA.harbourAt()?.id==='cape' && sailQA.courseTo(sailQA.MailRelay.job).range<=40));
     await office(peer);
     await peer.locator('[data-relay=resume]:visible').click();await peer.waitForFunction(()=>!!sailQA.MailRelay.live);
     assert.ok(await p.evaluate(async()=>{try{await sailQA.MailRelay.act('deliver');return false;}catch{return true;}}));

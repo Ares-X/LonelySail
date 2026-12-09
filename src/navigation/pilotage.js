@@ -1,13 +1,14 @@
+import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { Globe } from '../world/geography.js';
+import { Globe, chartLeg } from '../world/geography.js';
 import { byId, setReadout, toast } from '../ui/dom.js';
 import { TAU, angWrap, clamp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, chartLeg, courseTo, passageRoom } from './chart.js';
+import { Chart, courseTo, passageRoom } from './chart.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { input, keyHelm } from '../input/helm.js';
@@ -18,7 +19,7 @@ import { voyageChartPanel } from '../ui/voyage-pause.js';
 import { trialBuoys } from '../render/passes/surface-objects.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
-import { PortOffice } from '../harbour/port-office.js';
+
 import { Anchorage } from '../voyage/anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
@@ -168,7 +169,7 @@ const PassagePilot = {
     // Use the same soundings as the chart; near a shore the helm goes back to the player.
     const mark=Chart.target;
     const wait=p.mode==='calm' && mark && typeof OffshoreMail!=='undefined' && OffshoreMail.live && OffshoreMail.mark===mark &&
-      !Boat.ground && !PortOffice.atPort() && Islands.nearestShore(Boat.x,Boat.z).d>170 &&
+      !Boat.ground && !harbourAt() && Islands.nearestShore(Boat.x,Boat.z).d>170 &&
       Globe.clearLeg(Weather.absX(),Weather.absZ(),Weather.absX(),Weather.absZ());
     const available=p.mode==='direct' || p.mode==='tack' || !!wait;
     this.button.toggleAttribute('disabled', !this.target && (!available || !!Anchorage.point || HomeBay.held));
@@ -203,7 +204,7 @@ const PassagePilot = {
     SailTrial.stop();
     // The harbour pilot casts off facing the marked fairway. This also permits
     // a return departure when the inbound vessel stopped facing the pier.
-    const berth=PortOffice.atPort();
+    const berth=harbourAt();
     const castOffFromNet=Chart.target.kind==='sounding' && FogVoyage.live?.stage==='escort' &&
       FogVoyage.live.leg===0 && FogVoyage.range(FogWater.meet)<59 && !FogVoyage.live.castOff;
     if ((berth && (Chart.target.kind==='harbour' || Chart.target.kind==='sounding') && berth!==Chart.target) || castOffFromNet) {

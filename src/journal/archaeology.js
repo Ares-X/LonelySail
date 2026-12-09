@@ -1,3 +1,4 @@
+import { harbourAt } from '../harbour/port.js';
 import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { archaeologyRoutes } from '../storage/account-records.js';
@@ -114,7 +115,7 @@ const Archaeology = {
     if(this.busy) throw Error('正在写入这页手记。');
     const stage=this.progress();
     const eligible=()=>{
-      if(id==='archive') return stage===1 && PortOffice.atPort()?.id==='cape';
+      if(id==='archive') return stage===1 && harbourAt()?.id==='cape';
       return !document.querySelector('dialog[open]') && this.condition(stage)?.action===id;
     };
     if(!id || !this.routes[stage]?.includes(id) || !eligible()) throw Error('线索够不着了。回到标记的水面再看看。');

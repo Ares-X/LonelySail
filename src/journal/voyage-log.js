@@ -1,3 +1,4 @@
+import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { voyageLogRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
@@ -13,7 +14,7 @@ import { skyReading } from '../world/sky.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, resumeVoyage, scenePresented, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
-import { PortOffice } from '../harbour/port-office.js';
+
 
 /* One local history entry per continuous sail. IndexedDB writes are batched. */
 const VoyageLog = {
@@ -37,7 +38,7 @@ const VoyageLog = {
       resumed.started>0 && resumed.started<=8640000000000000;
     this.id=restored ? resumed.id : randomId();
     this.started=restored ? resumed.started : Date.now();
-    this.port=this.portCandidate=PortOffice.atPort();
+    this.port=this.portCandidate=harbourAt();
     this.weather=skyReading(Weather.cur)[1];
     this.leg=Math.floor(S.dist/600);
     if (restored) this.savedDistance=Math.floor(S.dist);
@@ -55,7 +56,7 @@ const VoyageLog = {
     if (!underway || !scenePresented || !VoyageSurvival.loaded || Activity.survival==='wrecked' || document.hidden || S.simT<this.nextSample || Ledger.restarting || runtimeHalted) return;
     this.begin();
     this.nextSample=S.simT+2;
-    const port=PortOffice.atPort();
+    const port=harbourAt();
     if (port!==this.portCandidate) {
       this.portCandidate=port;
       this.portSince=S.simT;

@@ -1,14 +1,15 @@
+import { harbourAt } from './port.js';
 import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, HARBOURS, sleeperBank } from '../world/geography.js';
+import { DEPARTURE, HARBOURS, sleeperBank, chartLeg } from '../world/geography.js';
 import { byId, confirmAction, toast } from '../ui/dom.js';
 import { clamp, lerp, smooth } from '../core/math.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { SeaRisk, Weather } from '../world/weather.js';
 import { Snd } from '../audio/soundscape.js';
-import { Chart, chartLeg, courseTo } from '../navigation/chart.js';
+import { Chart, courseTo } from '../navigation/chart.js';
 
 
 
@@ -110,7 +111,7 @@ const Freight = {
   start(kind,order) {
     return Ledger.change(draft=>{
       Shipyard.requireVoyage(draft);
-      const from=PortOffice.atPort();
+      const from=harbourAt();
       if (!from || draft.freight.cargo) throw Error('先卸下眼下的货，再在港里接单。');
       const to=HARBOURS.find(p=>p!==from);
       const cargo={id:randomId(),
@@ -248,7 +249,7 @@ const Freight = {
       Shipyard.requireVoyage(d);
       const saved=d.freight.cargo, live=this.current();
       if (saved?.id!==id || saved.owner!==this.owner || live?.id!==id ||
-          PortOffice.atPort()?.id!==saved.destination) throw Error('把货送到收货港再交。');
+          harbourAt()?.id!==saved.destination) throw Error('把货送到收货港再交。');
       const route=this.routes[saved.kind];
       if (route && (!this.hasStation(saved) || Boat.ship.grade<route.grade)) throw Error('先用合适的船完成海上这一站。');
       const trade=saved.kind==='trade' && this.proceeds(saved.terms,live.condition);
@@ -404,7 +405,7 @@ function renderPartnership(details,account,port,wasOpen) {
 
 function renderTreasury(root,shareOpen) {
   const account=Ledger.state, {finance,coins}=account, {debt,turn}=finance;
-  const port=PortOffice.atPort(), terms=Treasury.terms(account);
+  const port=harbourAt(), terms=Treasury.terms(account);
   root.append(byId('treasury-page').content.cloneNode(true));
   const field=selector=>root.querySelector(selector);
   const number=value=>value.toLocaleString('zh-CN');

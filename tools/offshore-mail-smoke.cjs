@@ -146,7 +146,7 @@ async function move(page,leg) {
       sailQA.step(.001); sailQA.UI.t=0; sailQA.UI.update(.12,sailQA.Weather.cur); sailQA.Mailwatch.update();
       const f=sailQA.OffshoreMail.fix();
       return {reached,shorten,resumePilot,ground,n,pilot:!!sailQA.PassagePilot.target,stage:sailQA.OffshoreMail.live?.stage,range:Math.round(f.range),home:Math.round(f.homeRange),
-        speed:Math.hypot(sailQA.Boat.u,sailQA.Boat.v).toFixed(1),area:sailQA.Boat.area.toFixed(2),leg:sailQA.Chart.pilotage().mode,chart:sailQA.Chart.target?.name,port:sailQA.PortOffice.atPort()?.id};
+        speed:Math.hypot(sailQA.Boat.u,sailQA.Boat.v).toFixed(1),area:sailQA.Boat.area.toFixed(2),leg:sailQA.Chart.pilotage().mode,chart:sailQA.Chart.target?.name,port:sailQA.harbourAt()?.id};
     },leg);
     total+=last.n*.05;
     assert.ok(!last.ground,'Grounded on '+leg.kind+' '+JSON.stringify(last));
