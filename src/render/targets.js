@@ -1,4 +1,5 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
+import { haltVoyage } from '../startup/runtime-status.js';
 import { COLOR_FORMAT, DEPTH_FORMAT, canvas, device } from './context.js';
 import { canTimeFrames, linear, makeTarget, makeTexture, timeNextFrame, trilinear } from './gpu.js';
 
@@ -11,8 +12,24 @@ const renderProfiles={
   low:{sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
     multisample:false,bloomLevels:5,bloomShift:2,aerosol:20,drops:38,rain:.5}
 };
+// The pipelines of each tier's frame differ in whether the scene target is multisampled. startRenderer
+// compiles the tier of the first allocation and sets `compile` for the other; a run-time change of tier waits
+// for its pipelines, so no frame compiles one at its first draw.
+const tierPipelines = {
+  compile:null, done:new Map(), ready:new Set(),
+  begin(multisampled, compiled) {
+    this.done.set(multisampled, compiled);
+    compiled.then(() => this.ready.add(multisampled), () => {});
+  },
+  prepare(multisampled) {
+    if (!this.done.has(multisampled)) this.begin(multisampled, this.compile(multisampled));
+    return this.done.get(multisampled);
+  }
+};
 const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 854*480 : Infinity,
-  profile:null, skipMSAA:recoveringGraphics, settleUntil:0, bl:[] };
+  profile:null, skipMSAA:recoveringGraphics, settleUntil:0, bl:[],
+  // The scene targets were allocated and the device has not yet said whether it had the memory: nothing draws into them.
+  confirming:false, allocationFailures:0 };
 // Sample an occasional sea frame only while cadence is low. Never wait for
 // the GPU; a device without timestamp queries falls back to the observed frame cadence.
 const seaFrameTimer = {
@@ -215,9 +232,31 @@ function allocateSceneTargets(w,h,profile) {
   RT.shadedImage=!!RT.ms;
   RT.w=w; RT.h=h; RT.profile=profile;
 }
-// 未移植：显存不足时降分辨率重试。WebGL 靠帧缓冲状态同步判断，WebGPU 要用 out-of-memory 错误作用域异步判断。
+// The device reports a failed allocation to an error scope, and only asynchronously. Until it has answered, the
+// targets are not drawn into (drawVoyageFrame waits on RT.confirming). The baseline retried at once, up to three times,
+// with a lower pixel cap and no multisampling; this does the same one answer at a time.
+function haltTier(error) {
+  haltVoyage('海面未能启动。请刷新页面重试。',error);
+  console.error(error);
+}
+function confirmSceneTargets(w,h) {
+  RT.confirming=true;
+  device.popErrorScope().then(error=>{
+    if (!error) { RT.confirming=false; RT.allocationFailures=0; return; }
+    releaseSceneTargets();
+    if (++RT.allocationFailures>=3 || w*h<=320*180) {
+      haltVoyage('无法分配航行画面。可缩小窗口后重新加载。',error.message);
+      return;
+    }
+    RT.skipMSAA=true;
+    RT.pixelLimit=Math.min(1280*720,w*h/2);
+    console.warn('降低场景分辨率以重试显存分配',error.message);
+    // The retry is single-sample: its pipelines first, and nothing draws meanwhile.
+    tierPipelines.prepare(false).then(()=>{ RT.confirming=false; resize(); },haltTier);
+  });
+}
 function resize() {
-  if (RT.w && performance.now()<RT.settleUntil) return false;
+  if (RT.confirming || RT.w && performance.now()<RT.settleUntil) return false;
   RT.supportedSamples=RT.skipMSAA ? 0 : 4;
   const limit=device.limits.maxTextureDimension2D;
   const width=Math.max(1,RenderResolution.width), height=Math.max(1,RenderResolution.height);
@@ -226,9 +265,18 @@ function resize() {
   const w=Math.max(16,Math.floor(width*scale)), h=Math.max(16,Math.floor(height*scale));
   const profile=RenderResolution.profile();
   if (w===RT.w && h===RT.h && profile===RT.profile) return false;
+  // The old targets keep drawing until the new tier's pipelines are compiled. The first allocation is of the tier
+  // startRenderer compiles, and nothing draws before it is done.
+  const multisampled=!RT.skipMSAA && profile.multisample;
+  if (RT.w && !tierPipelines.ready.has(multisampled)) {
+    tierPipelines.prepare(multisampled).catch(haltTier);
+    return false;
+  }
   releaseSceneTargets();
+  device.pushErrorScope('out-of-memory');
   allocateSceneTargets(w,h,profile);
+  confirmSceneTargets(w,h);
   return true;
 }
 
-export { RT, RenderResolution, renderProfiles, resize, seaFrameTimer };
+export { RT, RenderResolution, renderProfiles, resize, seaFrameTimer, tierPipelines };

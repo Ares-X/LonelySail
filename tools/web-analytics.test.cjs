@@ -84,14 +84,12 @@ test('performance and stability events carry only coarse classes', () => {
   page.root.underway = true;
   page.notify();
   for (let frame = 0; frame < 300; frame++) { page.clock.now += 40; page.window.recordLonelySailTime(0.25, 4); }
-  page.handlers.webglcontextlost();
-  page.handlers.webglcontextrestored();
+  page.handlers.gpudevicelost();
   const sent = Object.fromEntries(page.events().map(([, name, data]) => [name, data]));
   assert.equal(sent.game_ready.gpu_vendor, 'intel');
   assert.equal(sent.game_ready.safe_mode, true);
   assert.deepEqual([sent.frame_rate.fps_bucket, sent.frame_rate.quality_level], ['20-30', 4]);
-  assert.equal(sent.webgl_context_lost.count, 1);
-  assert.equal(sent.webgl_context_restored.count, 1);
+  assert.equal(sent.gpu_device_lost.count, 1);
   const allowed = new Set(['page_location', 'page_referrer', 'page_title', 'send_to', 'gpu_vendor', 'safe_mode',
     'fps_bucket', 'quality_level', 'count', 'stage', 'threshold_seconds']);
   for (const [, , data] of page.events()) {
