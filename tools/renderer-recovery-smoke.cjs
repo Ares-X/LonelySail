@@ -147,7 +147,7 @@ async function contextRestore(page) {
   assert.deepEqual(await page.evaluate(()=>[sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,sailQA.gl.getError()]),[true,saved.coins,0]);
   await page.keyboard.press('h');
   await page.locator('#help[open]').waitFor();
-  await page.getByText('声音与画质',{exact:true}).click();
+  await page.locator('#help-tabs button',{hasText:'设置'}).click();
   await Promise.all([page.waitForEvent('load'),page.locator('#graphics-normal').click()]);
   await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.bootRoot.dataset.boot==='ready');
   assert.deepEqual(await page.evaluate(()=>[sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,sailQA.gl.getError()]),[false,saved.coins,0]);
