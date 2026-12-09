@@ -12,7 +12,7 @@ import { CALM_WIND, Weather, vnJ } from '../world/weather.js';
 import { collisionPiers, harbourWorks, homeBayPier } from '../world/landmarks.js';
 import { DeckWash } from '../vessels/deck-wash.js';
 import { RigStrain } from '../vessels/rig-strain.js';
-import { seaDensity } from '../vessels/sailing.js';
+import { seaDensity } from '../vessels/hull-dynamics.js';
 import { VOYAGE_FOLEY_CUES, VOYAGE_FOLEY_MP3 } from './voyage-foley.js';
 import { CAMP_AND_DECK_FOLEY_CUES, CAMP_AND_DECK_FOLEY_MP3 } from './camp-and-deck-foley.js';
 import { CampAudio } from './camp-ambience.js';

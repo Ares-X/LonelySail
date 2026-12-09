@@ -7,7 +7,8 @@ import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { Spray, initializeWaterplanes } from '../vessels/sailing.js';
+import { Spray } from '../vessels/sailing.js';
+import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
@@ -105,7 +106,7 @@ function startVoyage() {
   const modelsReady=prepareVoyageModels(getModelFiles().filter(url=>!isOnDemandModel(url)));
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
-  initializeWaterplanes();
+  initializeWaterplanes(FLEET);
   initializeSceneResources();
   initializeStaticTargets();
   watchGraphicsRecovery();

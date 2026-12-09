@@ -11,7 +11,7 @@ import { CabinFittings } from '../../vessels/cabin-fitout.js';
 import { Shipyard, drawRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
 import { DeckWash } from '../../vessels/deck-wash.js';
 import { RigStrain } from '../../vessels/rig-strain.js';
-import { waterplanes } from '../../vessels/sailing.js';
+import { waterplanes } from '../../vessels/hull-dynamics.js';
 import { PR } from '../programs.js';
 import { vessel } from '../scene-resources.js';
 import { shadowFBO, shadowSize, worksFBO } from '../static-targets.js';

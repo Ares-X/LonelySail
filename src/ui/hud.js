@@ -11,7 +11,7 @@ import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { CALM_WIND, OVR, Weather } from '../world/weather.js';
 import { DeckWash } from '../vessels/deck-wash.js';
-import { keelDraft, waterplanes } from '../vessels/sailing.js';
+import { keelDraft, waterplanes } from '../vessels/hull-dynamics.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { Snd } from '../audio/soundscape.js';
 import { manualPace } from '../voyage/routes.js';
