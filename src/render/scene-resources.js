@@ -16,9 +16,9 @@ import {
   buildLighthouse, buildReefRemains, buildStoneArch, buildWhale, harbourWorks
 } from '../world/landmarks.js';
 import { ReefSwimmers } from '../wildlife/ice-and-reef.js';
-import { recoveredVoyage } from '../voyage/routes.js';
 import { HarbourScene } from './harbour-scene.js';
 import { RT } from './targets.js';
+import { recoveredVoyage } from '../voyage/state.js';
 
 let emptyVAO, vessel, islHi, islLo, islHorizon, mainlandCoast, whaleMesh, lightMesh;
 let sceneResourcesReady=false;

@@ -16,21 +16,13 @@ import { Islands, islHeightJ } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
 import { DeckWash } from './deck-wash.js';
 import { RigStrain } from './rig-strain.js';
-import { Snd } from '../audio/soundscape.js';
 import { PR } from '../render/programs.js';
 import { emptyVAO, vessel } from '../render/scene-resources.js';
 import { Cam } from '../voyage/camera.js';
-import { HomeBay } from '../voyage/home-bay.js';
 import { Boat } from './boat-state.js';
-import { keyHalyard } from '../input/helm.js';
-import { Fishing } from '../fishing/angling.js';
-import { FishingStation } from '../fishing/station-and-sound.js';
-import { VoyageSurvival } from '../voyage/survival.js';
 import { S, underway } from '../voyage/state.js';
-import { Freight } from '../harbour/freight.js';
-import { Anchorage } from '../voyage/anchorage.js';
-import { FogVoyage } from '../harbour/fog-voyage.js';
 import { voyageRandom } from '../core/voyage-seed.js';
+import { Snd, Fishing, Freight, FogVoyage, Anchorage, VoyageSurvival, HomeBay, keyHalyard, FishingStation } from '../voyage/aboard.js';
 
 /* ---------------- Boat: sail aerodynamics + hull hydrodynamics ---------------- */
 function rigAirState(sails, ship, mastPlan) {

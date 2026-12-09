@@ -11,7 +11,7 @@ import { emptyVAO } from '../scene-resources.js';
 import { RT } from '../targets.js';
 import { Cam } from '../../voyage/camera.js';
 import { S } from '../../voyage/state.js';
-import { CampShore } from '../../camping/shore.js';
+import { CampShore } from '../../voyage/aboard.js';
 
 /* ---------- Breaking wave surface sheets ---------- */
 const breakerLips = {

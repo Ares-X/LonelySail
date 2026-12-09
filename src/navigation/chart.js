@@ -2,7 +2,7 @@ import { CompassTape } from '../ui/compass-tape.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe, HARBOURS, SeaRegions, homeBayBerth } from '../world/geography.js';
+import { DEPARTURE, Globe, HARBOURS, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearingDeg, compassPoint } from '../core/math.js';
@@ -219,12 +219,6 @@ function harbourFairway(x,z,port,wind) {
 // An offshore skipper can make southing here before turning across the wind for either quay.
 const southernApproach={kind:'sounding',id:'south-roadstead',name:'南侧转舷处',x:DEPARTURE.x-1080,z:DEPARTURE.z-330,
   R:8,radius:45,description:'灯岬北侧水浅。南面的开阔水域留得出转舷余地。到这里再看风向，从海域笔记改标收件港。'};
-// A submerged chart mark has no shoreline or collision surface.
-const templeSite = {
-  kind: 'temple', id: 'sunken-temple', name: '沉没神殿',
-  description: '月门岩南侧的旧神殿已埋入泥沙，海床只留一道斜裂。潜望时看向断层深处，大雨过境时，裂口的微光有时会被截断。',
-  x: DEPARTURE.x + 298, z: DEPARTURE.z + 375, R: 65,
-};
 // A north-up survey in metres. Sampling the grounding surface also captures
 // intertidal cuts inside the nominal outline, including Moon Gate's channel.
 const beachPigment=[215,186,133];
@@ -1473,4 +1467,4 @@ const Chart = {
   }
 };
 
-export { Chart, bearingText, chartLeg, courseTo, distanceText, noGoAngle, passageRoom, templeSite };
+export { Chart, bearingText, chartLeg, courseTo, distanceText, noGoAngle, passageRoom };

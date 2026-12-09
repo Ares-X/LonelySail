@@ -10,9 +10,8 @@ import { Waves } from '../world/waves.js';
 import { NATURAL_PREVIEW, OVR, WMap, Weather } from '../world/weather.js';
 import { Cam } from './camera.js';
 import { voyage, voyages } from './catalog.js';
-import { rebaseVoyage } from './position.js';
 import { advanceSeaState } from './sea-state.js';
-import { advanceVoyageHull, advanceVoyageSea, updateVoyageLantern, updateVoyageWaterEffects } from './simulation.js';
+import { advanceVoyageHull, advanceVoyageSea, updateVoyageLantern, updateVoyageWaterEffects, rebaseVoyage } from './simulation.js';
 import { S } from './state.js';
 
 // The site calls the same fleet, chart, sailing dynamics and follow camera as a voyage.

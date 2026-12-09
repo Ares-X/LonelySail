@@ -1,4 +1,3 @@
-import { isDeparturePreview } from '../startup/departure-preview.js';
 import { Boat } from '../vessels/boat-state.js';
 import { fromRlyeh, voyage } from './catalog.js';
 import { Globe, sleeperBank } from '../world/geography.js';
@@ -8,20 +7,8 @@ import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT } from '../render/targets.js';
-import { DeckWalk } from './deck-walk.js';
-import { Cabin } from './cabin.js';
-import { TempleView } from './temple-view.js';
-import { PassagePilot } from '../navigation/pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
-import { FishingStation } from '../fishing/station-and-sound.js';
-import { VoyageSurvival } from './survival.js';
-import { MailRelay } from '../harbour/mail-relay.js';
-import { CampShore } from '../camping/shore.js';
-import { OffshoreMail } from '../harbour/offshore-mail.js';
-import { FogVoyage } from '../harbour/fog-voyage.js';
 import { underway } from './state.js';
+import { UI, TempleView, Fishing, FogVoyage, Cabin, CampShore, MailRelay, OffshoreMail, VoyageSurvival, FishingStation, Naturalist, isDeparturePreview, DeckWalk, PassagePilot } from './aboard.js';
 
 /* ---------- camera ---------- */
 const Cam = {

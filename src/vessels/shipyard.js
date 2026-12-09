@@ -1,4 +1,3 @@
-import { shipRecord } from '../storage/account-records.js';
 import { Boat } from './boat-state.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
@@ -12,23 +11,9 @@ import { Weather } from '../world/weather.js';
 import { RigStrain } from './rig-strain.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
-import { HomeBay } from '../voyage/home-bay.js';
-import { ChartSurvey } from '../navigation/chart-survey.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { SailTrial } from '../navigation/pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
-import { FishMarket } from '../harbour/fish-market.js';
-import { VoyageSurvival } from '../voyage/survival.js';
-import { Treasury } from '../harbour/treasury.js';
-import { Ledger } from '../storage/ledger.js';
-import { Freight } from '../harbour/freight.js';
-import { PortOffice } from '../harbour/port-office.js';
-import { readGraphicsVoyage } from '../voyage/position.js';
-import { Anchorage } from '../voyage/anchorage.js';
-import { CampShore } from '../camping/shore.js';
 import { rigSpanBuffer } from './geometry.js';
+import { shipRecord } from './fleet-catalog.js';
+import { UI, TempleView, Fishing, Ledger, Freight, CampShore, SailTrial, Anchorage, VoyageSurvival, HomeBay, ChartSurvey, Naturalist, FishMarket, Treasury, PortOffice, readGraphicsVoyage } from '../voyage/aboard.js';
 
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],

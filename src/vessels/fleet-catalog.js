@@ -20,3 +20,15 @@ export const FLEET_SPECS = [
     length: 26, beam: 6.5, depth: 2.7, loadDraft: .21, sternTaper: .40, waistRise: .51, hullOffset: 0, rigHeight: 24.15, followQuarter: .62,
     inertia: 2.65, drive: 3.2, hullSpeed: 4.95, helm: 1.02, heel: .54, squareRig: true }
 ];
+
+export const shipRecord={
+  insuranceTerm:4, nameLimit:24,
+  cleanName(value) {
+    if (typeof value!=='string') return '';
+    // Strip control and bidi formatting characters, retaining joiners for
+    // scripts and emoji. Render names as text and isolate their direction.
+    return value.normalize('NFC')
+      .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu,'')
+      .replace(/\s+/gu,' ').trim();
+  }
+};

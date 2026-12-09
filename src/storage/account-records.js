@@ -3,18 +3,6 @@ import { fishingSpecies } from '../fishing/species.js';
 
 // Stored-record rules that the account schema enforces and the owning feature
 // also applies while playing. Nothing here touches the page or the scene.
-export const shipRecord={
-  insuranceTerm:4, nameLimit:24,
-  cleanName(value) {
-    if (typeof value!=='string') return '';
-    // Strip control and bidi formatting characters, retaining joiners for
-    // scripts and emoji. Render names as text and isolate their direction.
-    return value.normalize('NFC')
-      .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu,'')
-      .replace(/\s+/gu,' ').trim();
-  }
-};
-
 export const fishRecord={
   packSize:6,
   baseValue:{common:4,uncommon:9,rare:18},
