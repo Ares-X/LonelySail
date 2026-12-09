@@ -35,5 +35,35 @@
     "version": "reference-01",
     "publish": true,
     "issue": 271
+  },
+  {
+    "id": "cthulhu",
+    "version": "v2-1-fog",
+    "title": "克苏鲁 V2.1 · 雾海样例",
+    "category": "creatures",
+    "status": "待审核",
+    "publish": false,
+    "description": "由作者自有参考图经 Tripo 生成，后续加工为三档同拓扑形变模型。独立雾海样机；未接入游戏。三档均为 10,767 三角面，仅改变纹理和形变成本。近景/退场实绘为 Chromium 软件 WebGL2，另有实际软件 WebGPU 模型测试；未测真机帧率。",
+    "images": [
+      {
+        "file": "art/studio/cthulhu/v2-1-fog/preview-fog-stages.jpg",
+        "label": "雾海出场 · 独立浏览器实绘",
+        "kind": "preview"
+      }
+    ],
+    "model": "art/studio/cthulhu/v2-1-fog/model.glb",
+    "lods": [
+      {
+        "level": "high",
+        "file": "art/studio/cthulhu/v2-1-fog/lod-0.glb"
+      },
+      {
+        "level": "low",
+        "file": "art/studio/cthulhu/v2-1-fog/lod-2.glb"
+      }
+    ],
+    "author": "Ares-X（原创参考图与 Tripo 生成）；V2.1 控制器与样例场景由项目协作开发",
+    "source": "https://studio.tripo3d.ai/",
+    "license": "原作者授权提交本公开仓库；不在此重新授予第三方许可。"
   }
 ]
