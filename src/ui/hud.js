@@ -299,7 +299,7 @@ const UI = {
           const preview=isVoyagePreview(), purchase=!Ledger.state.fleet.owned[ship.id];
           if (!preview) await Shipyard.board(ship,purchase);
           this.board(ship);
-          try { localStorage.setItem(voyageProgressPrefix()+'ship',ship.id); } catch {}
+          writeLocal(voyageProgressPrefix()+'ship',ship.id);
           byId('fleet').close();
           this.toast(Shipyard.displayName(ship)+' · '+(preview?'试航':purchase?'已购并换乘':'已换乘'));
         } catch(error) {

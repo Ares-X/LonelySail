@@ -18,6 +18,11 @@ export const fishRecord={
 export const voyageLogRecord={
   voyageLimit:24, eventLimit:36, noteLimit:320,
   validId(id) { return typeof id==='string' && /^(?:\d{1,10}-){2}\d{1,10}$/.test(id); },
+  // A voyage carried on a fish slip or wreck receipt, which store no note.
+  validVoyage(voyage) {
+    try { this.validate({voyages:[{...voyage,note:''}]}); return true; }
+    catch { return false; }
+  },
   validate(book) {
     const text=(value,limit)=>typeof value==='string' && value.length<=limit;
     const stamp=value=>Number.isSafeInteger(value) && value>0 && value<=8640000000000000;
@@ -56,7 +61,7 @@ export const albumRecord={
       }
       let jpeg='';
       if (typeof photo.image==='string' && photo.image.startsWith(prefix)) {
-        try { jpeg=atob(photo.image.slice(prefix.length)); } catch {}
+        try { jpeg=atob(photo.image.slice(prefix.length)); } catch { /* Not base64: the JPEG check below rejects it. */ }
       }
       if (!jpeg.startsWith('\xff\xd8\xff') || !jpeg.endsWith('\xff\xd9')) throw Error('备份的图册原图不是完整的 JPEG。');
     }

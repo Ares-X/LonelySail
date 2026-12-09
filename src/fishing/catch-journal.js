@@ -202,16 +202,14 @@ const FishGuide = {
     else removeLocal(this.targetKey);
   },
   readTarget() {
-    try {
-      const [id,ground,weight]=(localStorage.getItem(this.targetKey)||'').split('@');
-      this.target=Fishing.species.find(f=>f.id===id) || null;
-      this.targetGround=this.target?.grounds[ground]>0 ? ground : '';
-      this.targetWeight=Number.isFinite(+weight) && +weight>0 ? +weight : 0;
-      if (this.target && weight===undefined) {
-        Fishing.readLog();
-        this.track(this.target,this.targetGround);
-      }
-    } catch {}
+    const [id,ground,weight]=readLocal(this.targetKey,'').split('@');
+    this.target=Fishing.species.find(f=>f.id===id) || null;
+    this.targetGround=this.target?.grounds[ground]>0 ? ground : '';
+    this.targetWeight=Number.isFinite(+weight) && +weight>0 ? +weight : 0;
+    if (this.target && weight===undefined) {
+      Fishing.readLog();
+      this.track(this.target,this.targetGround);
+    }
   },
   get goalMet() { return this.bestFor(this.target,this.targetGround)>this.targetWeight; },
   meetsGoal(fish) {
