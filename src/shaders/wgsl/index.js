@@ -61,6 +61,14 @@ import whaleExhalationVert from './whale-exhalation.vert.wgsl';
 import whaleExhalationFrag from './whale-exhalation.frag.wgsl';
 import waterColumnFrag from './water-column.frag.wgsl';
 import reefApparitionFrag from './reef-apparition.frag.wgsl';
+import lanternJellyfishVert from './lantern-jellyfish.vert.wgsl';
+import lanternJellyfishFrag from './lantern-jellyfish.frag.wgsl';
+import nightSwimmersVert from './night-swimmers.vert.wgsl';
+import nightSwimmersFrag from './night-swimmers.frag.wgsl';
+import reefSwimmersVert from './reef-swimmers.vert.wgsl';
+import reefSwimmersFrag from './reef-swimmers.frag.wgsl';
+import reefSwimmerWakesVert from './reef-swimmer-wakes.vert.wgsl';
+import reefSwimmerWakesFrag from './reef-swimmer-wakes.frag.wgsl';
 
 export const WGSL = {
   "sea-surface-film": {vert:seaSurfaceFilmVert, frag:seaSurfaceFilmFrag},
@@ -103,5 +111,9 @@ export const WGSL = {
   "marine-snow": {vert:marineSnowVert, frag:marineSnowFrag},
   "whale-exhalation": {vert:whaleExhalationVert, frag:whaleExhalationFrag},
   "water-column": {vert:seaSurfaceFilmVert, frag:waterColumnFrag},
-  "reef-apparition": {vert:sleeperInFogVert, frag:reefApparitionFrag}
+  "reef-apparition": {vert:sleeperInFogVert, frag:reefApparitionFrag},
+  "lantern-jellyfish": {vert:lanternJellyfishVert, frag:lanternJellyfishFrag},
+  "night-swimmers": {vert:nightSwimmersVert, frag:nightSwimmersFrag},
+  "reef-swimmers": {vert:reefSwimmersVert, frag:reefSwimmersFrag},
+  "reef-swimmer-wakes": {vert:reefSwimmerWakesVert, frag:reefSwimmerWakesFrag}
 };

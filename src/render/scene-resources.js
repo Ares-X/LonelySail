@@ -1,5 +1,4 @@
 import { Boat } from '../vessels/boat-state.js';
-import { gl } from './context.js';
 import { voyage } from '../voyage/catalog.js';
 import { inView, TAU } from '../core/math.js';
 import { draw, makeMesh, setU } from './gpu.js';
@@ -20,7 +19,7 @@ import { HarbourScene } from './harbour-scene.js';
 import { RT } from './targets.js';
 import { recoveredVoyage } from '../voyage/state.js';
 
-let emptyVAO, vessel, islHi, islLo, islHorizon, mainlandCoast, whaleMesh, lightMesh;
+let vessel, islHi, islLo, islHorizon, mainlandCoast, whaleMesh, lightMesh;
 let sceneResourcesReady=false;
 const oceanMeshes = new Map();
 function currentOceanMesh() {
@@ -166,8 +165,6 @@ function buildScenery() {
 
 function initializeSceneResources() {
   if (sceneResourcesReady) return;
-  gl.flush();
-  emptyVAO=gl.createVertexArray();
   if (voyage || recoveredVoyage) {
     Boat.ship=FLEET.find(ship=>ship.id===(recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
   }
@@ -181,6 +178,6 @@ function initializeSceneResources() {
 }
 
 export {
-  drawReliefPatches, emptyVAO, initializeSceneResources, islHi, islHorizon, islLo, lightMesh,
+  drawReliefPatches, initializeSceneResources, islHi, islHorizon, islLo, lightMesh,
   mainlandCoast, oceanMesh, selectVesselMesh, vessel, vesselMeshes, whaleMesh
 };

@@ -10,6 +10,9 @@ const {createHash} = require('node:crypto');
 const root = path.resolve(__dirname, '../..');
 const {BASELINE} = require('./baseline.cjs');
 const glslDir = path.join(root, 'output/webgpu/glsl'), work = path.join(root, 'output/webgpu/spirv');
+// Programs the full inventory never built are exported in a forced state by inventory-forced.cjs and kept in the repository.
+const extraDir = path.join(__dirname, 'extra-glsl');
+const glslFile = (id, stage) => { const extra = path.join(extraDir, id + '.' + stage); return fs.existsSync(extra) ? extra : path.join(glslDir, id + '.' + stage); };
 
 // Programs wired into the WebGPU frame so far. `present` marks the one that draws to the canvas:
 // its fragment stage reads gl_FragCoord, and the named texture has the canvas's size.
@@ -21,7 +24,8 @@ const ported = {
   'low-sea-mist':{}, 'pine-mist-sunlight':{}, 'sea-mist-depth-resolve':{}, 'camp-fire-composite':{}, 'camp-flame-and-smoke':{},
   'breaking-wave-lips':{}, 'released-crest-droplets':{points:true}, 'windblown-sea-spray':{points:true}, 'sleeper-in-fog':{},
   'drifting-sea-ice':{}, 'fishing-tackle':{}, 'flying-fish':{}, 'flying-fish-surface-rings':{},
-  'marine-snow':{points:true}, 'whale-exhalation':{points:true}, 'water-column':{}, 'reef-apparition':{}
+  'marine-snow':{points:true}, 'whale-exhalation':{points:true}, 'water-column':{}, 'reef-apparition':{},
+  'lantern-jellyfish':{}, 'night-swimmers':{}, 'reef-swimmers':{}, 'reef-swimmer-wakes':{}
 };
 
 const run = (tool, args) => execFileSync(tool, args, {stdio:['ignore', 'pipe', 'pipe'], maxBuffer:256 << 20}).toString();
@@ -87,7 +91,7 @@ function translate(id, {present, points} = {}) {
   fs.mkdirSync(work, {recursive:true});
   const base = stage => path.join(work, id + '.' + stage), patches = {vert:[], frag:[]}, out = {};
   for (const stage of ['vert', 'frag']) {
-    const source = fs.readFileSync(path.join(glslDir, id + '.' + stage), 'utf8');
+    const source = fs.readFileSync(glslFile(id, stage), 'utf8');
     fs.writeFileSync(base(stage), points ? pointSprite(id, stage, source) : source);
     if (points) patches[stage].push(stage === 'vert' ? 'point sprite: six corners of an instanced quad (gl_PointSize, gl_VertexID rewritten, main wrapped)' : 'point sprite: gl_PointCoord read from the corner varying');
     // -R gathers loose uniforms into gl_DefaultUniformBlock. GLSL ES 3.00 is accepted once the version is overridden.
@@ -207,7 +211,7 @@ function checkUniformArrays(label, code) {
 
 const sha = text => createHash('sha256').update(text).digest('hex').slice(0, 12);
 function header(id, name, stage, t, patches) {
-  return `// Machine-translated, unedited. Source: WebGL2 baseline ${BASELINE.slice(0, 7)}, program "${name}" (${stage}, GLSL sha256 ${sha(fs.readFileSync(path.join(glslDir, id + '.' + stage)))}).\n` +
+  return `// Machine-translated, unedited. Source: WebGL2 baseline ${BASELINE.slice(0, 7)}, program "${name}" (${stage}, GLSL sha256 ${sha(fs.readFileSync(glslFile(id, stage)))}).\n` +
     `// glslang ${t.glslang} → spirv-opt ${t['spirv-tools']} --split-combined-image-sampler → naga ${t.naga} --compact, by tools/webgpu/translate.cjs.\n` +
     `// Patches made by the script: ${patches.join('; ')}.\n` +
     '// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.\n';
@@ -215,6 +219,9 @@ function header(id, name, stage, t, patches) {
 
 function main() {
   const inventory = JSON.parse(fs.readFileSync(path.join(glslDir, 'inventory.json'), 'utf8')), t = tools();
+  // The forced-state programs are in the tracked manifest, whether or not the output copy has them.
+  for (const p of JSON.parse(fs.readFileSync(path.join(root, 'docs/webgpu/shader-inventory.json'), 'utf8')).programs)
+    if (fs.existsSync(path.join(extraDir, p.id + '.vert')) && !inventory.programs.some(q => q.id === p.id)) inventory.programs.push(p);
   if (process.argv.includes('--survey')) {
     const dir = path.join(root, 'output/webgpu/wgsl'), report = {};
     fs.mkdirSync(dir, {recursive:true});

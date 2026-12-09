@@ -222,3 +222,6 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **没有颜色清除的通道**（神殿的水下视图）：`frame.js` 开 `beginPass(RT.ms || RT.sceneFBO, {clear, depth:1})`，水柱用 `State.opaque`（全屏三角形，深度 1）、海底雪用 `State.additiveTested`，通道函数 `drawUndersea` 自己不开关通道。该视图没有倒影，`compare.cjs` 读回时跳过没建过的纹理。
 - **基线里按需建的程序**（浮冰、垂钓具、飞鱼）：基线的诊断绑定没有暴露它们，`compare.cjs` 给每个页面装了 `__programHook`，`installBaseline` 的 `lazy` 表按链接时的程序名（`window.__programs.get('fishing tackle')`）找。
 - **飞鱼、鲸喷气、鱼竿的触发**：`run.cjs` 与 `compare.cjs` 的 `--eval` 里 `sailQA.Fish.spawn(1)` 后 `sailQA.step(1/30)` 五十次，鱼在空中；`for(const w of sailQA.Whales.list) sailQA.Whales.startBreath(w,1.2)`（场景 15）；钓鱼用场景 `fishing`；神殿用场景 19。场景 `flying-fish`（航区名）已加进 `performance-scenes.cjs`。
+- **完整清单没见过的程序**（水母、星潮夜泳群、礁石泅群的皮肤与尾迹）：`tools/webgpu/inventory-forced.cjs` 在强制状态（场景 `lantern-gyre`、`star-tide`、`devil-reef`，船钟 23:00）下从基线导出最终 GLSL，写进 `tools/webgpu/extra-glsl/`（入库，`translate.cjs` 先读它再读 `output/webgpu/glsl`）并并入 `shader-inventory.json`。以后再发现这类程序，在它的 `cases` 里加一行。
+- **预备通道放在 `update`**（星潮航迹图 `StarTide.update`）：帧开头 `beginCommands` 之后、任何通道之外，自己 `beginPass` 私有目标、`endPass`，再 `generateMips`。目标颜色只含第 0 级（`createView({mipLevelCount:1})`）。
+- **每帧只改一部分的实例缓冲**（水母）：不再保留脏区上传，每次绘制把 `0…n` 的实例整段当 `streamed` 交进去。

@@ -66,7 +66,7 @@ function drawVoyageFrame(omit, timer) {
     wildlifeFrameTime = S.simT;
   }
   WMap.update();
-  StarTide.update(W); // 未移植
+  StarTide.update(W);
   const weatherVeil=elderWeather(W);
   timer?.begin('showerAtlas');
   updateShowerAtlas();
@@ -116,7 +116,6 @@ function drawVoyageFrame(omit, timer) {
     landDepth();
     drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
   }
-  // 未移植：灯笼水母。
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);

@@ -19,7 +19,8 @@ const option = (name, fallback) => { const arg = process.argv.find(arg => arg.st
 // PR entries that draw on the baseline side. Everything else, Three's programs included, is skipped,
 // which leaves each target exactly as it was cleared — what the WebGPU side has for the passes not yet ported.
 const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts', 'shower', 'rain', 'bowSheets', 'overBow', 'glow', 'lightning', 'retina', 'mist', 'mistUp', 'pineShadow', 'campFlame', 'campFire', 'breakerLips', 'breakerSpray', 'spindrift', 'sleeper',
-  'driftIce', 'tackle', 'flyingFish', 'flyingRings', 'plankton', 'whaleBreath', 'undersea', 'deepOne'];
+  'driftIce', 'tackle', 'flyingFish', 'flyingRings', 'plankton', 'whaleBreath', 'undersea', 'deepOne',
+  'jellies', 'nightSwimmers', 'reefSkin', 'reefWake'];
 
 /* ---------------- in the page ---------------- */
 function installBaseline(ported) {
@@ -28,7 +29,9 @@ function installBaseline(ported) {
     breakerLips:() => sailQA.breakerLips.program, breakerSpray:() => sailQA.breakerLips.spray,
     // Made inside their modules, which the baseline's diagnostic bindings do not all expose: found by the name they were linked under.
     driftIce:() => ({p:window.__programs.get('drifting sea ice')}), tackle:() => ({p:window.__programs.get('fishing tackle')}),
-    flyingFish:() => ({p:window.__programs.get('flying fish')}), flyingRings:() => ({p:window.__programs.get('flying fish surface rings')})};
+    flyingFish:() => ({p:window.__programs.get('flying fish')}), flyingRings:() => ({p:window.__programs.get('flying fish surface rings')}),
+    jellies:() => ({p:window.__programs.get('lantern jellyfish')}), nightSwimmers:() => ({p:window.__programs.get('night swimmers')}),
+    reefSkin:() => ({p:window.__programs.get('reef swimmers')}), reefWake:() => ({p:window.__programs.get('reef swimmer wakes')})};
   const gl = sailQA.gl, keep = new Set(ported.filter(name => !(name in lazy)).map(name => sailQA.PR[name].p));
   const keeping = p => keep.has(p) || ported.some(name => name in lazy && p === lazy[name]()?.p);
   let current = null;
