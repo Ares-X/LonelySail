@@ -21,7 +21,7 @@ import { FishingHUD, FishingLead } from '../fishing/catch-journal.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { PortOffice } from '../harbour/port-office.js';
 import { CampShore } from '../camping/shore.js';
-import { setSail } from '../startup/voyage.js';
+import { setSail } from '../voyage/aboard.js';
 
 /* ---------- input ---------- */
 const Keys = {};

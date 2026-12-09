@@ -8,9 +8,16 @@ import { HULL, fleetHalfBeam } from '../vessels/hull-geometry.js';
 import { hullWaterlineAt } from '../vessels/geometry.js';
 import { OVR, Weather } from './weather.js';
 import { RT } from '../render/targets.js';
-import { Snd, lightningStrokes } from '../audio/soundscape.js';
 import { Cam } from '../voyage/camera.js';
 import { voyageRandom } from '../core/voyage-seed.js';
+import { Snd } from '../voyage/aboard.js';
+
+// Times and relative strengths of the return strokes, shared by the flash and the sound.
+function lightningStrokes(kind) {
+  if (kind === 'double') return [[0, .84], [.40+.33*voyageRandom(), 1]];
+  if (kind === 'peel') return [[0, .88], [.23+.10*voyageRandom(), .56], [.61+.23*voyageRandom(), 1]];
+  return [[0, 1]];
+}
 
 /* ---------- small systems ---------- */
 const Trail = {
@@ -222,4 +229,4 @@ const Storm = {
   }
 };
 
-export { Storm, Trail };
+export { Storm, Trail, lightningStrokes };

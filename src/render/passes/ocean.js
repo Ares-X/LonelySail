@@ -1,5 +1,5 @@
 import { Boat } from '../../vessels/boat-state.js';
-import { Globe, SeaRegions, distantSeaBounds, inkSeaMark, nearSeaBounds } from '../../world/geography.js';
+import { Globe, SeaRegions, distantSeaBounds, inkSeaMark, nearSeaBounds, templeSite } from '../../world/geography.js';
 import { gl } from '../context.js';
 import { clamp, lerp, scale3, smooth } from '../../core/math.js';
 import { setU } from '../webgl.js';
@@ -15,14 +15,12 @@ import { oceanMesh, vessel } from '../scene-resources.js';
 import { seaFilm, shoreSurvey, waveDetail } from '../static-targets.js';
 import { Trail } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
-import { templeSite } from '../../navigation/chart.js';
-import { Fishing } from '../../fishing/angling.js';
-import { FishingVisual } from '../../fishing/tackle-renderer.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { templeDaylight } from './apparitions.js';
 import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { MirrorView } from '../mirror-target.js';
+import { Fishing, FishingVisual } from '../../voyage/aboard.js';
 
 function seaRoughness(W) { return 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind); }
 function daySeaLight(W) {

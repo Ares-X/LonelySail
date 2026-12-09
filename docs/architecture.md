@@ -27,6 +27,8 @@
 
 读取船位、速度、航向或帆态时，直接从 [boat-state.js](../src/vessels/boat-state.js) 引入 `Boat`。每个物理子步由模拟器调用 [updateBoat](../src/vessels/sailing.js)，将船体、操舵输入和海况一起传入。航行、界面和音效从 [state.js](../src/voyage/state.js) 读取同一航行时钟，菜单与自动航线共用[暂停判断](../src/ui/voyage-pause.js)。船体状态、海区坐标和邮艇拖缆都可在 Node 中直接载入和测试。
 
+绘制、船体物理和生物读取玩法状态（钓鱼、营地、港务、声音等）时，从 [voyage/aboard.js](../src/voyage/aboard.js) 引入。官网观景页保留其中的空替身，只打包海面场景；游戏启动前由 [startup/aboard.js](../src/startup/aboard.js) 换成真实对象。新增这类读取时两处一起登记，替身只写观景页会读到的字段。`tools/observer-budget.test.cjs` 拒绝玩法模块进入观景包。
+
 ## 两种构建
 
 在仓库根目录运行 `npm ci`、`npm run build`。esbuild 从 [游戏入口](../src/game-entry.js) 解析玩法与 Three 场景的静态依赖，同一份运行代码生成网页和单文件。网页按内容哈希加载程序和素材，离线版将所需字节内嵌。网页可用 `python3 -m http.server 8000 --directory dist` 试玩，本地离线版可直接双击根目录的 `lonelysail.html`。
@@ -41,7 +43,7 @@
 
 首屏和接舵后都由 `src/render/frame.js` 的 `drawVoyageFrame` 在同一张画布绘制。网页和离线版共用船模、海浪、云雨和闪电实现。清晨薄雾、午后微风、晴朗黄昏、小雨夜航、风暴、雷暴和暴雨每约 11 秒自动轮换，一轮内七种海况各出现一次。普通入口记住上次开场，再次打开从另一种海况开始。首屏只在 `src/startup/departure-passages.js` 指定时刻和游戏天气预设，点击启航即停止换景。提前点击启航会解锁声音并登记一次接舵请求，待启动文件载入、模型解析、海岸纹理及首个游戏画面就绪后执行；录音解码并行进行。海图和图鉴从已准备的资源中取图，离线版使用内嵌数据。
 
-航线入口继续使用 `?scene=13` 等参数，`?test` 供测试显式推进时间。`src/startup/voyage.js` 负责启航与恢复。`src/startup/frame-loop.js` 的 `frame` 先推进模拟，再通过 `src/render/coordinator.js` 绘制。物理更新在 `src/voyage/simulation.js`，风浪演化在 `sea-state.js`，浮动原点与船位恢复共用 `position.js`。两种交付共用这些代码，也沿用原有的 IndexedDB 库名和设置键。正式航程使用同一船长账本，读档时补齐船队记录；只有手册明确开启的试航（`?practice`）隔离进度。第 3 版备份包含船队与海难记录。
+航线入口继续使用 `?scene=13` 等参数，`?test` 供测试显式推进时间。`src/startup/voyage.js` 负责启航与恢复。`src/startup/frame-loop.js` 的 `frame` 先推进模拟，再通过 `src/render/coordinator.js` 绘制。物理更新在 `src/voyage/simulation.js`，风浪演化在 `sea-state.js`，浮动原点随模拟步移动，船位恢复在 `position.js`。两种交付共用这些代码，也沿用原有的 IndexedDB 库名和设置键。正式航程使用同一船长账本，读档时补齐船队记录；只有手册明确开启的试航（`?practice`）隔离进度。第 3 版备份包含船队与海难记录。
 
 航行循环用浏览器提供的单调帧时间。前台出现长帧时，最多处理半秒墙上时间，手动 3× 最多用其中 0.25 秒推进航行。每帧最多推进 1.2 秒模拟时间，船体每步最多 20 毫秒。每批模拟结束后检查 7 毫秒的处理预算，剩余时间舍弃。连续两次帧间隔在 40–500 毫秒之间，且上一次游戏帧结束到本帧时间戳之间超过 16 毫秒时，可再用超出部分的四分之一，最多追加 9 毫秒。航行、测铅与任务按实际模拟时间推进，手舵和帆索按本帧处理的现实时间更新。页面隐藏、浏览器暂停和模态面板会停住模拟，恢复时从新的帧时间起算。
 

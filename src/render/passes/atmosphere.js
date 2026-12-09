@@ -20,11 +20,10 @@ import {
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
-import { Cabin } from '../../voyage/cabin.js';
-import { CampLife } from '../../camping/life.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { drawFS, resolveSea } from './composite.js';
+import { CampLife, Cabin } from '../../voyage/aboard.js';
 
 let pineShadowSun=[0,0,0];
 // Render the sky radiance field independently of display resolution or camera rotation.

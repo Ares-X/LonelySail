@@ -8,8 +8,8 @@ import { junkShelter } from './junk-geometry.js';
 import { pearlFinish } from '../shaders/vessels.js';
 import { vesselMaterial } from './materials.js';
 import { MeshBuilder } from './geometry.js';
-import { Cabin } from '../voyage/cabin.js';
 import { S } from '../voyage/state.js';
+import { Cabin } from '../voyage/aboard.js';
 
 function buildCabinLampFallback() {
   const hull=new MeshBuilder(), brass=[.40,.24,.082], end=[.125,.067,.040];

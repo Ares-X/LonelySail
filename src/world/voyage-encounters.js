@@ -7,12 +7,8 @@ import { Weather, ihash } from './weather.js';
 import { Islands } from './coastlines.js';
 import { Whales } from '../wildlife/whales.js';
 import { DriftLantern } from './drift-lantern.js';
-import { Snd } from '../audio/soundscape.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { SailTrial } from '../navigation/pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { UI } from '../ui/hud.js';
 import { S, underway } from '../voyage/state.js';
+import { UI, Snd, TempleView, SailTrial, Naturalist } from '../voyage/aboard.js';
 
 /* Encounters use the voyage clock, independently of renderer cadence. */
 const VoyageEncounters = {

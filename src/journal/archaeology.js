@@ -1,6 +1,6 @@
 import { archaeologyRoutes } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe } from '../world/geography.js';
+import { DEPARTURE, Globe, templeSite } from '../world/geography.js';
 import { byId, setReadout } from '../ui/dom.js';
 import { inView, M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -9,9 +9,10 @@ import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { buildArchaeologyProp, loadKilnWreck } from '../world/archaeology-props.js';
 import { Snd } from '../audio/soundscape.js';
+import { unfoldPaper } from '../audio/voyage-audio.js';
 import { worldPropCollectors } from '../render/harbour-scene.js';
 import { Cam } from '../voyage/camera.js';
-import { Chart, templeSite } from '../navigation/chart.js';
+import { Chart } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { shipClock } from '../input/helm.js';
@@ -133,7 +134,7 @@ const Archaeology = {
         const out=Snd.fxPan(pan,.08);
         const cue=Snd.playFoley('bottleLift',Snd.ctx.currentTime,1,.61/(1+(distance/18)**1.35),out);
         cue.onended=()=>out.disconnect();
-      } else Snd.unfoldPaper(false,'letter');
+      } else unfoldPaper(false,'letter');
       return (stage===3?'发现回潮窑':'已记下'+this.chapters[stage].title)+' · 可在港务手记重读';
     }finally{this.busy=false;this.hud();}
   },

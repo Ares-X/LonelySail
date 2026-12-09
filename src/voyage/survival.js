@@ -35,7 +35,7 @@ import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
-import { S, setUnderway, underway } from './state.js';
+import { S, resumeVoyage, setUnderway, underway } from './state.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
 import { PortOffice } from '../harbour/port-office.js';
@@ -44,7 +44,6 @@ import {
 } from './position.js';
 import { Anchorage } from './anchorage.js';
 import { CampShore } from '../camping/shore.js';
-import { resumeVoyage } from '../startup/voyage.js';
 
 // Irreversible loss is first recorded as a small receipt. If the page closes
 // before IndexedDB commits, the next tab can finish the same transaction.

@@ -23,7 +23,7 @@ import { Anchorage } from '../voyage/anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 import { resetVoyageClock } from '../startup/frame-loop.js';
-import { setSail } from '../startup/voyage.js';
+import { setSail } from '../voyage/aboard.js';
 
 // The trial is laid in surveyed water around the boat; its marks stay put as wind shifts.
 const SailTrial = {

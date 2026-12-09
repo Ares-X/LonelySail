@@ -1,9 +1,8 @@
 import { TAU, lerp, mix3, mulberry32, norm3, smooth } from '../core/math.js';
 import { Sky } from './sky.js';
 import { Weather } from './weather.js';
-import { TempleView } from '../voyage/temple-view.js';
 import { S, underway } from '../voyage/state.js';
-import { voyageRate } from '../startup/frame-loop.js';
+import { TempleView, voyageRate } from '../voyage/aboard.js';
 
 /* ---------- meteors ---------- */
 const NightMeteors = {

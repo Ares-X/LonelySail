@@ -1,25 +1,19 @@
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import {
-  bootRoot, bootStatus, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
+  bootRoot, bootStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
 } from '../startup/cover-state.js';
 import { COLOR_FORMAT_NAME, gl } from './context.js';
 import { byId } from '../ui/dom.js';
 import { QS } from '../voyage/catalog.js';
 import { createHarbourRenderer } from './scene/index.js';
-import { recoveredVoyage } from '../voyage/routes.js';
 import { resize } from './targets.js';
-import { UI } from '../ui/hud.js';
 import { harbourRendererOptions } from './harbour-pass.js';
 import { showDockModels } from './passes/dock-preview.js';
 import { startGameWebGL } from './startup.js';
 import { drawVoyageFrame } from './frame.js';
-import { clearGraphicsVoyage } from '../voyage/position.js';
-import { frame, resetVoyageClock, stopAnimationLoop } from '../startup/frame-loop.js';
-import { refreshDepartureWeather } from '../startup/departure-preview.js';
-import { setSail } from '../startup/voyage.js';
-import { Snd } from '../audio/soundscape.js';
 import { coastMaterials } from './static-targets.js';
-import { presentFirstFrame, scenePresented } from '../voyage/state.js';
+import { presentFirstFrame, scenePresented, recoveredVoyage } from '../voyage/state.js';
+import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail, Snd } from '../voyage/aboard.js';
 
 let harbourRenderer;
 let rendererReady=false, rendererInfo=null;
@@ -27,6 +21,7 @@ let departureResourcesReady=false;
 
 function finishVoyageStartup() {
   if (!scenePresented || !departureResourcesReady || runtimeHalted || bootRoot.dataset.boot!=='loading') return;
+  window.recordLonelySailDevice?.(gl,graphicsRecoveryMode);
   bootRoot.dataset.boot='ready';
   resetVoyageClock();
   if (recoveredVoyage) {

@@ -195,8 +195,16 @@ const moonGateSight = {angle:.49, u:14, v:-40};
 
 const pineLandingWater={x:-275107.4,z:53682.6};
 
+// A submerged chart mark has no shoreline or collision surface.
+const templeSite = {
+  kind: 'temple', id: 'sunken-temple', name: '沉没神殿',
+  description: '月门岩南侧的旧神殿已埋入泥沙，海床只留一道斜裂。潜望时看向断层深处，大雨过境时，裂口的微光有时会被截断。',
+  x: DEPARTURE.x + 298, z: DEPARTURE.z + 375, R: 65,
+};
+
 export {
-  DEPARTURE, Globe, HARBOURS, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
-  devilReef, distantSeaBounds, distantSeaWeights, elderBanks, homeBayBerth, homeBayShore, inkSeaMark,
-  moonGateIsland, moonGateSight, nearSeaBounds, nearSeaWeights, pineIsland, pineLandingWater, sleeperBank, tabletSite, turtleHabitat
+  DEPARTURE, Globe, HARBOURS, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand,
+  coastalBedrock, devilReef, distantSeaBounds, distantSeaWeights, elderBanks, homeBayBerth,
+  homeBayShore, inkSeaMark, moonGateIsland, moonGateSight, nearSeaBounds, nearSeaWeights,
+  pineIsland, pineLandingWater, sleeperBank, tabletSite, turtleHabitat, templeSite
 };

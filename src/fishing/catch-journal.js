@@ -4,7 +4,7 @@ import { Globe } from '../world/geography.js';
 import { angWrap, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
-import { Snd } from '../audio/soundscape.js';
+import { unfoldPaper } from '../audio/voyage-audio.js';
 import { Chart } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
 import { UI } from '../ui/hud.js';
@@ -735,7 +735,7 @@ const FishingHUD = {
     else FishGuide.open();
     this.updateConditions();
     if (tackle) FishingSound.play('kit');
-    else Snd.unfoldPaper(false,'folio');
+    else unfoldPaper(false,'folio');
   },
   fillKit() {
     const select = (id, list, selected) => {

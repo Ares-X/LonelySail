@@ -9,7 +9,7 @@ import { cancelSailingButtons } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
-import { activateVoyageAudio } from '../startup/voyage.js';
+import { activateVoyageAudio } from '../audio/voyage-audio.js';
 import { DeckFoley } from '../audio/deck-detail.js';
 
 /* ---------- deck stations ---------- */

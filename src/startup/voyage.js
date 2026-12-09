@@ -1,9 +1,8 @@
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
-import { runtimeHalted } from './runtime-status.js';
 import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
 import { QS, fromRlyeh, isVoyagePreview, voyage } from '../voyage/catalog.js';
-import { DEPARTURE, sleeperBank } from '../world/geography.js';
+import { DEPARTURE, sleeperBank, templeSite } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
@@ -14,7 +13,8 @@ import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { DriftLantern } from '../world/drift-lantern.js';
 import { Snd } from '../audio/soundscape.js';
-import { manualPace, recoveredVoyage, restoreVoyageEntry } from '../voyage/routes.js';
+import { activateVoyageAudio, resumeVoyageAudio, syncVoyageAudio } from '../audio/voyage-audio.js';
+import { manualPace, restoreVoyageEntry } from '../voyage/routes.js';
 import { initializeSceneResources } from '../render/scene-resources.js';
 import { initializeStaticTargets } from '../render/static-targets.js';
 import { resize } from '../render/targets.js';
@@ -22,7 +22,7 @@ import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, templeSite } from '../navigation/chart.js';
+import { Chart } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { installHelmInput, resetInput } from '../input/helm.js';
@@ -36,7 +36,7 @@ import { Galley } from '../harbour/galley.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { S, scenePresented, setUnderway, underway } from '../voyage/state.js';
+import { S, scenePresented, setUnderway, underway, recoveredVoyage, resumeVoyage, setResumeVoyage } from '../voyage/state.js';
 import { step } from '../voyage/simulation.js';
 import { openVoyageLedger } from './ledger.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
@@ -56,44 +56,9 @@ import { prepareVoyageModels } from '../render/scene/asset-gltf.js';
 import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
 import { advanceSeaState } from '../voyage/sea-state.js';
 
-let resumeVoyage, harbourReach;
+let harbourReach;
 
 function warm(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
-
-function resumeVoyageAudio() {
-  const ctx = Snd.ctx;
-  if (!runtimeHalted && ctx && !document.hidden && ctx.state !== 'running' && ctx.state !== 'closed') {
-    ctx.resume().catch(e => console.warn('audio resume', e));
-  }
-}
-
-function syncVoyageAudio() {
-  bootRoot.toggleAttribute('data-underway',underway);
-  if (underway) {
-    const hud=byId('hud');
-    if (!hud.classList.contains('underway')) {
-      hud.classList.add('underway');
-      byId('sail-orders').prepend(byId('launch'));
-    }
-    const launch=byId('launch');
-    launch.hidden = Snd.ctx?.state === 'running';
-    if (!launch.hidden) { launch.textContent='开启声音'; launch.title='开启航行声音'; }
-  }
-  Storm.resumeThunder();
-}
-
-function activateVoyageAudio(castOff=false) {
-  if (runtimeHalted) return;
-  try {
-    if (!Snd.ready) {
-      Snd.init();
-      Snd.ctx.addEventListener('statechange', syncVoyageAudio);
-    }
-    resumeVoyageAudio(); UI.applyVol();
-    if (castOff) Snd.castOff();
-  } catch (e) { console.warn('audio',e); }
-  syncVoyageAudio();
-}
 
 function voyageGesture() {
   if (bootRoot.dataset.boot!=='ready') return;
@@ -168,7 +133,7 @@ function startVoyage() {
     !voyage && !fromRlyeh && EncounterInvite.read(location.hash);
   const companionDeparture=companionInvite && EncounterInvite.departureNear(companionInvite);
   const savedAnchorage=companionDeparture ? null : Anchorage.read();
-  resumeVoyage=companionDeparture ? null : savedAnchorage?.position || recoveredVoyage;
+  setResumeVoyage(companionDeparture ? null : savedAnchorage?.position || recoveredVoyage);
   if (companionDeparture) {
     setUnderway(false);
     bootRoot.removeAttribute('data-direct-voyage');
@@ -292,4 +257,4 @@ function startVoyage() {
   startVoyageRenderer(modelsReady);
 }
 
-export { activateVoyageAudio, syncVoyageAudio, resumeVoyage, setSail, startVoyage };
+export { setSail, startVoyage };

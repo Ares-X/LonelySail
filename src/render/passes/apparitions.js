@@ -12,9 +12,9 @@ import { emptyVAO } from '../scene-resources.js';
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
-import { TempleView } from '../../voyage/temple-view.js';
 import { S, underway } from '../../voyage/state.js';
 import { drawFS } from './composite.js';
+import { TempleView } from '../../voyage/aboard.js';
 
 function elderRangeFade(site,dist) {
   // A nearby ship can meet the eye from outside the immersed body.

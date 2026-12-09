@@ -23,7 +23,7 @@ import { Ledger } from '../storage/ledger.js';
 import { Freight } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { voyagePosition } from '../voyage/position.js';
-import { setSail } from '../startup/voyage.js';
+import { setSail } from '../voyage/aboard.js';
 
 const FogVoyage = {
   ...fogVoyageBook,

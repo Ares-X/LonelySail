@@ -11,6 +11,7 @@ const args = process.argv.slice(2);
 const changedOnly = args.includes('--changed');
 const filters = args.filter(arg => !arg.startsWith('--'));
 const root = path.join(__dirname, '..');
+const deadline = Date.now() + 10 * 60 * 1000;
 
 // Committed, uncommitted and new files since this branch left release/next.
 function changedFiles() {
@@ -18,17 +19,6 @@ function changedFiles() {
   const base = git('merge-base', 'origin/release/next', 'HEAD').trim();
   return (git('diff', '--name-only', '--no-renames', '-z', base) +
     git('ls-files', '--others', '--exclude-standard', '-z')).split('\0').filter(Boolean);
-}
-
-// Another session creates this directory while it times the GPU; after 30 minutes it is stale.
-function waitForQuietGpu() {
-  const marker = '/tmp/lonelysail-gpu-quiet';
-  let told = false;
-  while (Date.now() - (fs.statSync(marker, {throwIfNoEntry:false})?.mtimeMs ?? 0) < 30 * 60 * 1000) {
-    if (!told) console.log('有人正在做 GPU 计时，等它结束再启动浏览器。');
-    told = true;
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15000);
-  }
 }
 
 let runs;
@@ -73,10 +63,12 @@ if (!Number.isSafeInteger(timeout) || timeout <= 0) {
 
 const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lonely-sail-smoke-'));
 let failures = 0;
+// The browser runs hold the GPU lock for at most ten minutes in all.
+const gpu = changedOnly ? require('./gpu-lock.cjs').acquireGpuLock('smoke:changed ' + path.basename(root)) : null;
 if (changedOnly) execFileSync(process.execPath, [path.join(__dirname, 'build-game.cjs')], {cwd:root, stdio:'inherit'});
 console.log(`运行 ${runs.length} 项本地检查。`);
 for (const {name, group} of runs) {
-  if (changedOnly) waitForQuietGpu();
+  if (gpu) gpu.touch();
   const args = [path.join(__dirname, name)];
   if (reviews.has(name)) args.push('--check');
   const log = path.join(logDir, name + '.log');
@@ -86,7 +78,7 @@ for (const {name, group} of runs) {
   let result;
   try {
     // spawnSync waits for exit even after its timeout. A child may ignore SIGTERM.
-    result = spawnSync(process.execPath, args, { timeout, killSignal:'SIGKILL', stdio: ['ignore', fd, fd],
+    result = spawnSync(process.execPath, args, { timeout: gpu ? Math.max(1000, Math.min(timeout, deadline - Date.now())) : timeout, killSignal:'SIGKILL', stdio: ['ignore', fd, fd],
       env: group ? {...process.env, SMOKE_GROUP:group} : process.env });
   } finally {
     fs.closeSync(fd);

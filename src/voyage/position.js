@@ -4,7 +4,6 @@ import { finishDeparturePreview, isDeparturePreview } from '../startup/departure
 import { Boat } from '../vessels/boat-state.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { Globe } from '../world/geography.js';
-import { M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
@@ -34,26 +33,10 @@ import { PortOffice } from '../harbour/port-office.js';
 import { Anchorage } from './anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { syncVoyageAudio } from '../startup/voyage.js';
+import { syncVoyageAudio } from '../audio/voyage-audio.js';
 
 // Shift every local-space consumer by the same number of metres. The landing
 // and any queued hull sound may outlive the physics substep that created them.
-function rebaseVoyage(landing) {
-  const outside = Math.abs(Boat.x) > 512 || Math.abs(Boat.z) > 512;
-  if (!outside) return;
-  const dx = Math.round(Boat.x / 256) * 256, dz = Math.round(Boat.z / 256) * 256;
-  Boat.x -= dx; Boat.z -= dz;
-  Boat.bowHit.x -= dx; Boat.bowHit.z -= dz;
-  Boat.entryPoint.x -= dx; Boat.entryPoint.z -= dz;
-  if (landing) { landing.x -= dx; landing.z -= dz; }
-  if (S.pendingHullSound) { S.pendingHullSound.x -= dx; S.pendingHullSound.z -= dz; }
-  Boat.model[12] = Boat.x; Boat.model[14] = Boat.z; Boat.inv = M4.inv(Boat.model);
-  Cam.pos[0] -= dx; Cam.pos[2] -= dz; Cam.tgt[0] -= dx; Cam.tgt[2] -= dz;
-  Waves.originX += dx; Waves.originZ += dz;
-  [Trail, Spray, Fish, Schools, Birds, Whales, VoyageSurvival].forEach(o => o.shift(dx, dz));
-  Waves.update(S.simT);
-}
-
 // A logged ship position uses absolute chart coordinates, including across a world-origin shift.
 function voyagePosition() {
   return {x:Weather.absX(),z:Weather.absZ(),heading:Boat.heading,area:Boat.area,ship:Boat.ship.id,
@@ -128,6 +111,6 @@ function returnToVoyage(b) {
 }
 
 export {
-  clearGraphicsVoyage, readGraphicsVoyage, rebaseVoyage, returnToVoyage, saveGraphicsVoyage,
-  voyageCheckpoint, voyagePosition
+  clearGraphicsVoyage, readGraphicsVoyage, returnToVoyage, saveGraphicsVoyage, voyageCheckpoint,
+  voyagePosition
 };

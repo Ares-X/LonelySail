@@ -32,7 +32,7 @@ npm ci
 npm run build:wiki       # 独立静态官网写入 dist-wiki/
 npm run build            # 生成网页 dist/，与可下载的离线版，并在根目录生成本地试玩文件
 npm run check            # 从源码重新生成交付文件，检查脚本并运行单元测试
-npm test                 # 顺序运行全部冒烟与航线检查（耗时长，优先交给 CI）
+npm test                 # 顺序运行全部冒烟与航线检查（耗时长）
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```
 
@@ -43,7 +43,7 @@ npm run smoke:changed              # 先构建，再跑最多三个脚本
 npm run smoke:changed -- --list    # 只看会跑哪些
 ```
 
-它比较当前工作树与分出 `release/next` 时的提交，用 CI 的选择规则（`.github/ci/select-gameplay.cjs`）挑脚本。全量或矩阵回归在 GitHub Actions 上跑（`gh workflow run check.yml --ref 分支名`），以免干扰同机的 GPU 计时。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留），`smoke:changed` 会等它消失；手动启动其他浏览器脚本时，在同一条命令里先等：
+它比较当前工作树与分出 `release/next` 时的提交，用 CI 的选择规则（`.github/ci/select-gameplay.cjs`）挑脚本。需要全量时用 `npm run release:verify`。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留），`smoke:changed` 与 `release:verify` 自己取这把锁（目录内 `owner.json` 记录标签、pid、时间），持锁进程已退出或 20 分钟无更新即视为残留并自动清除，`smoke:changed` 总计最多占 10 分钟；手动启动其他浏览器脚本时，在同一条命令里先等：
 
 ```sh
 while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-cargo
@@ -53,13 +53,21 @@ while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-carg
 
 构建后可以断网，双击根目录的 `lonelysail.html` 试玩。该文件和 `dist/` 都是本地生成物。Pages 将相同的离线 HTML 随网页一起发布，在[预生产下载](https://lonelysail-staging.pages.dev/download/lonelysail.html)或[正式下载](https://lonelysail.app/download/lonelysail.html)取得对应版本。通过 GitHub 查看 README 时，离线版链接指向正式下载。
 
-目标为 `release/next` 的 PR 只运行 `npm run check`。合入后，CI 按上一次通过以来改动的模块选择无头玩法检查（`.github/ci/select-gameplay.cjs`）；`release/next → main` 的待审发布 PR 和手动运行覆盖全部代表场景。CI 检查交互和游戏状态，帧时间仍通过本机 GPU 性能评估。
+GitHub 在目标为 `release/next` 的 PR 和合入结果上只运行 `npm run check`，发布 PR 另在无 GPU 的 Linux 上启动网页版和离线版（`Clean Linux entry`）。完整浏览器矩阵在本机的真 GPU 上跑，约一两分钟：
+
+```sh
+git switch -c release/<日期> <候选提交>   # 候选提交须在 release/next 上
+npm run release:verify <候选提交>
+git push -u origin release/<日期>         # 再向 main 提发布 PR
+```
+
+它占用 `/tmp/lonelysail-gpu-quiet`，按 `.github/ci/select-gameplay.cjs` 的完整清单 4 并行运行，并把结果写成该提交的 `Release matrix (local)` 状态；必过的 `Release from staging` 核对这个状态。先写状态再把发布 PR 转为待审；顺序反了就在状态写入后重跑该检查。不带提交号只运行、不记录。帧时间仍通过本机 GPU 性能评估。
 
 `npm run check` 里的 ESLint 另有三条项目规则（`eslint.config.js`）：模块导入时不访问 `document`/`window`/`localStorage`；`src` 里随机数走 `voyageRandom` 或独立随机流；冒烟脚本不写 `waitForTimeout` 和 200 毫秒以上的固定等待。确有例外时在该行上方写明原因。
 
 官网观景包有体积和模块预算（`tools/observer-budget.test.cjs`）：玩法目录里的文件数只减不增。清掉一部分后随手下调数字。
 
-CI 用 CPU 绘制 WebGL，首帧可能卡住几十秒，`.github/ci/chromium.cjs` 因此把默认等待放宽到 90 秒；新增等待沿用默认值，不要写更短的超时。单个玩法任务超过 12 分钟会被终止，接近时拆成 `SMOKE_GROUP`。
+`Clean Linux entry` 用 CPU 绘制 WebGL，首帧可能卡住几十秒，`.github/ci/chromium.cjs` 因此把默认等待放宽到 90 秒；`web-entry` 里新增等待沿用默认值，不要写更短的超时。
 
 需要单独调用工具时，先运行 `npm run build` 并设置 Playwright 的包路径，再运行对应命令。
 

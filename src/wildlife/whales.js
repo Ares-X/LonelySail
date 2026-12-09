@@ -7,12 +7,12 @@ import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Islands } from '../world/coastlines.js';
 import { Spray, splash } from '../vessels/sailing.js';
-import { Snd } from '../audio/soundscape.js';
 import { PR } from '../render/programs.js';
 import { emptyVAO } from '../render/scene-resources.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
+import { Snd } from '../voyage/aboard.js';
 
 /* ---------------- whales ---------------- */
 const whaleSongRandom=sideRandom(0x5768616c);

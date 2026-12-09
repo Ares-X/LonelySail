@@ -12,7 +12,7 @@ import { UI } from '../ui/hud.js';
 import { EncounterVessel } from './encounter-vessel.js';
 import { CampShore } from '../camping/shore.js';
 import { EncounterNetwork } from './encounter-network.js';
-import { setSail } from '../startup/voyage.js';
+import { setSail } from '../voyage/aboard.js';
 import { EncounterInvite } from './encounter-invite.js';
 import { underway } from '../voyage/state.js';
 

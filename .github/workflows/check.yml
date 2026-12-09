@@ -3,9 +3,9 @@ name: Source checks
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+  # Two merged PRs can break each other, so the source check also runs on the result.
   push:
     branches: [release/next]
-    paths: ['src/**', 'assets/**', 'backend/**', 'website/**', 'tools/**', 'package*.json', '.github/ci/**', '.github/workflows/check.yml']
   workflow_dispatch:
 
 permissions:
@@ -13,29 +13,53 @@ permissions:
 
 concurrency:
   group: source-checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  # A merge burst must not keep restarting the release/next regression. Let the
-  # running one finish; GitHub replaces the pending one with the newest push.
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  cancel-in-progress: true
 
 jobs:
   release-source:
     name: Release from staging
     if: github.base_ref == 'main' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: read
     steps:
       - name: Verify release branch
         env:
           SOURCE_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          if [[ "$GITHUB_HEAD_REF" != "release/next" || "$SOURCE_REPO" != "$GITHUB_REPOSITORY" ]]; then
-            echo '::error::日常 PR 请以 release/next 为目标。正式发布请从本仓库的 release/next 向 main 提交大版本发布 PR。'
+          if [[ "$GITHUB_HEAD_REF" != release/* || "$SOURCE_REPO" != "$GITHUB_REPOSITORY" ]]; then
+            echo '::error::日常 PR 请以 release/next 为目标。正式发布请从本仓库的 release/<日期> 分支向 main 提交发布 PR。'
+            exit 1
+          fi
+
+      # `npm run release:verify <sha>` runs the browser matrix on a real GPU and records it.
+      - name: Require the local release matrix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses" \
+            --jq '[.[] | select(.context == "Release matrix (local)")][0].state // "missing"')
+          if [[ "$state" != success ]]; then
+            echo "::error::$HEAD_SHA 的本机发布矩阵状态是 $state。运行 npm run release:verify $HEAD_SHA，通过后重跑本检查。"
             exit 1
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 2 # The PR merge commit and both parents.
+          fetch-depth: 0 # The merge commit, both parents and release/next.
           persist-credentials: false
+      # A release is a commit that staging has already seen, frozen on its own branch
+      # so release/next can keep moving.
+      - name: Verify the candidate came through staging
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "$HEAD_SHA" origin/release/next; then
+            echo "::error::$HEAD_SHA 不在 release/next 上。从 release/next 的提交切出发布分支。"
+            exit 1
+          fi
       - name: Verify localized release documentation
         env:
           PRODUCTION_BASE: ${{ github.event.pull_request.base.sha }}
@@ -44,7 +68,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.event_name == 'pull_request' && (github.base_ref != 'main' || !github.event.pull_request.draft)
+    if: github.event_name != 'pull_request' || github.base_ref != 'main' || !github.event.pull_request.draft
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -62,47 +86,12 @@ jobs:
             exit 1
           fi
 
-  scenarios:
-    if: github.event_name != 'pull_request' || (github.base_ref == 'main' && !github.event.pull_request.draft)
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      gameplay: ${{ steps.suite.outputs.gameplay }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 2
-      - name: Select gameplay checks
-        id: suite
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # Compare with the last push that passed, so changes whose run failed
-          # or was replaced while pending are still covered.
-          base=''
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/check.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
-          fi
-          if [[ -n "$base" ]]; then
-            git cat-file -e "$base^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$base"
-            checks=$(git diff --name-only --no-renames -z "$base" "$GITHUB_SHA" | node .github/ci/select-gameplay.cjs)
-          else
-            checks=$(node .github/ci/select-gameplay.cjs main </dev/null)
-          fi
-          if [[ "$checks" != '{"include":[]}' ]]; then echo "gameplay=$checks" >> "$GITHUB_OUTPUT"; fi
-
-  gameplay:
-    needs: scenarios
-    if: needs.scenarios.outputs.gameplay != ''
+  # The web and downloaded editions must start on a clean Linux machine with no GPU.
+  entry:
+    name: Clean Linux entry
+    if: github.event_name == 'workflow_dispatch' || (github.base_ref == 'main' && !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.scenarios.outputs.gameplay) }}
-    name: Gameplay (${{ matrix.label }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -111,12 +100,9 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run build
-      # Run the one script directly: its progress reaches the log with timestamps.
-      - name: Run headless gameplay
+      - name: Start the web and offline editions
         env:
-          SMOKE: ${{ matrix.check }}
-          SMOKE_GROUP: ${{ matrix.group }}
           PLAYWRIGHT_PATH: ${{ github.workspace }}/.github/ci/chromium.cjs
         run: |
           google-chrome --version
-          for name in $SMOKE; do SMOKE="$name" node "tools/$name-smoke.cjs"; done
+          for group in departure offline; do SMOKE_GROUP=$group node tools/web-entry-smoke.cjs; done

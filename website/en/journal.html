@@ -3,6 +3,12 @@
   <p>The marks on a fish, the glow of an island campfire, the moment you press Set sail. Here are the stories behind those details in LonelySail.</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="bucketed-stats">
+    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Performance and counts</p>
+    <h2 id="bucketed-stats">Buckets, not models</h2>
+    <p>Surveyed coast terrain used one draw per tile; equal-sized tiles now merge into one instanced draw, taking nearshore frames from about 970 draws to about 250. On an M3 the whole frame is only about 5% faster, so the gain is mostly for GPUs where each draw costs more. The website viewer also dropped every gameplay module, 26% smaller. The counts reuse the existing analytics service and add only bucketed fields: GPU maker family, frame-rate range, loss counts and the failed startup stage. Builds without an analytics ID, including the offline edition, send nothing. The same batch fixed a smoke test whose terrain comparison could never fail.</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/395">Anonymous counts</a> · <a href="https://github.com/Ares-X/LonelySail/pull/371">Instanced coast</a> · <a href="https://github.com/Ares-X/LonelySail/pull/392">Viewer bundle</a></p>
+  </section>
   <section aria-labelledby="lost-helm">
     <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Recovery and randomness</p>
     <h2 id="lost-helm">The helm input lost after a restart</h2>
