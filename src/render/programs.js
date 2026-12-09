@@ -1,9 +1,5 @@
-import { FS_BREATH, VS_BREATH } from '../shaders/whale-breath.js';
-import { sceneProgram } from './webgl.js';
 import { program as wgslProgram } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
-import { FS_DAGON, FS_PLANKTON, FS_UNDERSEA, VS_PLANKTON, VS_VEIL } from '../shaders/undersea.js';
-import { VS_FS } from '../shaders/sky.js';
 
 const PR = {
   sky: wgslProgram(WGSL.sky, 'sky'), ocean: wgslProgram(WGSL.ocean, 'ocean'), boat: wgslProgram(WGSL.boat, 'boat'),
@@ -13,12 +9,16 @@ const PR = {
   breakerLips: wgslProgram(WGSL['breaking-wave-lips'], 'breaking wave lips'),
   breakerSpray: wgslProgram(WGSL['released-crest-droplets'], 'released crest droplets'),
   rigging: wgslProgram(WGSL['filtered-rigging'], 'filtered rigging'),
-  whaleBreath: sceneProgram(VS_BREATH, FS_BREATH, 'whale exhalation'),
+  whaleBreath: wgslProgram(WGSL['whale-exhalation'], 'whale exhalation'),
   sleeper: wgslProgram(WGSL['sleeper-in-fog'], 'sleeper in fog'),
   retina: wgslProgram(WGSL['retinal-adaptation'], 'retinal adaptation'),
-  deepOne: sceneProgram(VS_VEIL, FS_DAGON, 'reef apparition'),
-  undersea: sceneProgram(VS_FS, FS_UNDERSEA, 'water column'),
-  plankton: sceneProgram(VS_PLANKTON, FS_PLANKTON, 'marine snow'),
+  deepOne: wgslProgram(WGSL['reef-apparition'], 'reef apparition'),
+  undersea: wgslProgram(WGSL['water-column'], 'water column'),
+  plankton: wgslProgram(WGSL['marine-snow'], 'marine snow'),
+  driftIce: wgslProgram(WGSL['drifting-sea-ice'], 'drifting sea ice'),
+  tackle: wgslProgram(WGSL['fishing-tackle'], 'fishing tackle'),
+  flyingFish: wgslProgram(WGSL['flying-fish'], 'flying fish'),
+  flyingRings: wgslProgram(WGSL['flying-fish-surface-rings'], 'flying fish surface rings'),
   shadow: wgslProgram(WGSL['vessel-shadow'], 'vessel shadow'),
   islDepth: wgslProgram(WGSL['island-depth'], 'island depth'),
   islResolve: wgslProgram(WGSL['island-resolve'], 'island resolve'),
