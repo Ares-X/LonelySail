@@ -608,5 +608,38 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "sea-castle",
+    "version": "v2-coastal-ashlar",
+    "title": "海堡 · 海蚀灰石",
+    "category": "structures",
+    "status": "待审核",
+    "publish": false,
+    "description": "原海堡的海蚀灰石、潮湿岩基与深色塔顶版本。44140 三角面，保留原尺寸和轮廓；独立预览与装载验收通过，未接入游戏。",
+    "model": "art/studio/sea-castle/v2-coastal-ashlar/model.glb",
+    "images": [
+      {
+        "file": "art/studio/sea-castle/v2-coastal-ashlar/preview-harbor.webp",
+        "label": "港湾侧 · 实际渲染",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/sea-castle/v2-coastal-ashlar/preview-ab.webp",
+        "label": "同机位原版对照",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/sea-castle/v2-coastal-ashlar/preview-rear.webp",
+        "label": "背面 · 实际渲染",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/sea-castle/v2-coastal-ashlar/preview-dusk.webp",
+        "label": "黄昏 · 实际渲染",
+        "kind": "preview"
+      }
+    ],
+    "issue": 445
   }
 ]

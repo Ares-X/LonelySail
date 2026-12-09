@@ -1,0 +1,22 @@
+{
+  "commit": "b270e3a6c52b9add60f51040ef9847a43adde294",
+  "stats": {
+    "triangles": 44140,
+    "runtimeVertices": 30595,
+    "exactIndexedPositionNormalMaxErr": 0,
+    "normalizedPackedColors": 91785,
+    "colorMin": 0.011764705882352941,
+    "colorMax": 0.28627450980392155,
+    "finishKind": 7,
+    "preparedThenConsumed": true,
+    "independentReloadAndTextureDisposal": true,
+    "abortBeforeRequest": true
+  },
+  "requests": [
+    "/",
+    "/loader.js",
+    "/model-v1.glb",
+    "/model-v2.glb"
+  ],
+  "pageErrors": []
+}

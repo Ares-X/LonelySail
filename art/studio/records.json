@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "sea-castle",
+    "version": "v2-coastal-ashlar",
+    "publish": false,
+    "thumbnail": "art/studio/sea-castle/v2-coastal-ashlar/preview-harbor.webp"
   }
 ]
