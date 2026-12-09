@@ -608,5 +608,47 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "wooden-pier",
+    "version": "v2-tideweather",
+    "title": "潮蚀木栈桥",
+    "category": "structures",
+    "status": "待审核",
+    "publish": false,
+    "description": "端架镂空、双悬链绳栏和闭合悬灯吊环的旧木栈桥。8354 面、1 个图元，实际装载与通行净空验证通过；未接入地图。",
+    "model": "art/studio/wooden-pier/v2-tideweather/model.glb",
+    "images": [
+      {
+        "file": "art/studio/wooden-pier/v2-tideweather/preview-structure.webp",
+        "label": "端架、双绳栏与木面",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/wooden-pier/v2-tideweather/preview-ab.webp",
+        "label": "同尺度原版对照",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/wooden-pier/v2-tideweather/preview-tide-ab.webp",
+        "label": "潮面同机位试装",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/wooden-pier/v2-tideweather/preview-walk.webp",
+        "label": "甲板磨耗及悬挂方式",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/wooden-pier/v2-tideweather/preview-hanger.webp",
+        "label": "闭合灯环细节",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/wooden-pier/v2-tideweather/preview-far.webp",
+        "label": "远视点",
+        "kind": "preview"
+      }
+    ]
   }
 ]

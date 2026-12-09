@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "wooden-pier",
+    "version": "v2-tideweather",
+    "publish": false,
+    "thumbnail": "art/studio/wooden-pier/v2-tideweather/preview-structure.webp"
   }
 ]
