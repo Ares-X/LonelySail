@@ -93,6 +93,45 @@ async function choose(page,key,predicate) {
   await page.waitForFunction(()=>!sailQA.PortOffice.busy,null,{polling:50});
 }
 
+// Coordinates and low sea state are fixtures; the hook and persistence are real.
+async function readFloat(page,id) {
+  const field=id+'Station', before=await state(page);
+  await action(page,id+'-station-map').tap();
+  await page.locator('#chart').waitFor();
+  const mark=await page.evaluate(()=>{
+    const p=sailQA.Chart.target;
+    return {id:p.id,x:p.x,z:p.z,clear:[[0,0],[24,0],[-24,0],[0,24],[0,-24]].every(([a,b])=>
+      sailQA.Globe.clearLeg(p.x,p.z,p.x+a,p.z+b))};
+  });
+  assert.equal(mark.id,'record-'+id);
+  assert.equal(mark.clear,true);
+  async function approach(side,rough=false,click=false) {
+    await page.evaluate(async({mark,id,side,rough,click})=>{
+      for(const panel of document.querySelectorAll('dialog[open]')) panel.close();
+      const boat=sailQA.Boat;
+      sailQA.Waves.originX=mark.x;sailQA.Waves.originZ=mark.z;
+      boat.heading=0;boat.x=Math.max(2,boat.ship.beam*.5);boat.z=0;
+      boat.area=0;boat.u=boat.v=0;boat.ground=0;
+      sailQA.Waves.Hs=rough?3:1.2;
+      sailQA.ShoreSalvage.hud();
+      if (click) document.querySelector('#shore-watch [data-hook="starboard"]').click();
+      else await sailQA.ShoreSalvage.hookStation(id,side);
+    },{mark,id,side,rough,click});
+  }
+  await approach('port');
+  assert.equal((await state(page)).book[field],null,'wrong side must not copy a page');
+  await approach('starboard',true);
+  assert.equal((await state(page)).book[field],null,'rough sea must not copy a page');
+  await approach('starboard',false,true);
+  await page.waitForFunction(field=>!!sailQA.Ledger.state.ninthLight[field] && !sailQA.ShoreSalvage.busy,field);
+  const after=await state(page);
+  assert.equal(after.coins,before.coins);
+  assert.equal(after.book[field].x,mark.x);assert.equal(after.book[field].z,mark.z);
+  // The float remains on the water after copying; later visitors can find it.
+  assert.equal(await page.evaluate(()=>!!sailQA.ShoreSalvage.nearbyStation()),true);
+  return after.book[field];
+}
+
 async function capture(page,name) {
   if (!shots) return;
   await fs.mkdir(shots,{recursive:true});
@@ -287,9 +326,11 @@ async function run() {
     });
     await choose(page,'ice-read-south',()=>!!sailQA.Ledger.state.ninthLight.ending.south);
     assert.equal((await state(page)).book.ending.archive,false);
+    await readFloat(page,'north');
     await atPort(page);
     await office(page);
     await choose(page,'north-archive',()=>sailQA.Ledger.state.ninthLight.ending.archive);
+    assert.equal((await state(page)).book.northSource,'station');
     await choose(page,'finish-private',()=>sailQA.Ledger.state.ninthLight.ending.choice?.kind==='private');
     await choose(page,'finish-warning',()=>sailQA.Ledger.state.ninthLight.ending.choice?.kind==='warning');
     assert.equal((await state(page)).book.ending.first.kind,'private');
@@ -343,6 +384,10 @@ async function run() {
     }));
     await action(page,'remaining-routes').tap();
     await choose(page,'east-field',()=>sailQA.Ledger.state.ninthLight.routes.east==='field');
+    await readFloat(page,'east');
+    await atPort(page);await office(page);
+    if (!await action(page,'east-station').isVisible()) await action(page,'remaining-routes').tap();
+    await choose(page,'east-station',()=>sailQA.Ledger.state.ninthLight.routes.east==='station');
     assert.equal((await state(page)).book.routes.west,null,'West route is optional');
     assert.equal((await state(page)).book.routes.north,'east');
     await action(page,'whale-mark').tap();
