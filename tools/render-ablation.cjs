@@ -85,8 +85,11 @@ function installSwitches() {
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
     // The status of a sync object only changes between tasks.
-    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await nextTask();
+    let status;
+    while ((status = gl.clientWaitSync(fence, 0, 0)) === gl.TIMEOUT_EXPIRED) await nextTask();
     gl.deleteSync(fence);
+    // A lost context fails the wait at once, which would read as a very fast frame.
+    if (status === gl.WAIT_FAILED) throw Error('GPU fence wait failed: the frame was not timed');
   };
   state.apply = config => {
     const RT = sailQA.RT;
@@ -188,6 +191,7 @@ async function main() {
       {name:'sea without surface shading', plainOcean:true});
     for (const program of programs) configs.push({name:'no ' + program, skipPrograms:[program]});
     const selected = o.only ? configs.filter(c => o.only.split(',').some(part => c.name.includes(part))) : configs;
+    if (!selected.length) throw Error('--only=' + o.only + ' matches none of: ' + configs.map(c => c.name).join(', '));
 
     const rows = [], baseline = [];
     for (const {name, realloc, ...config} of selected) {
