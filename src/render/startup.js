@@ -20,7 +20,7 @@ function finishStartupPrograms() {
     gl.uniform1i(program.u.uIslandReliefMap, 14);
     gl.uniform1i(program.u.uLastReliefMap, 15);
   }
-  bindWindPatches(PR.ocean);
+  bindWindPatches([PR.ocean, PR.oceanResolve]);
   // Water parcels use the same dispersion as boat physics at both foam ages.
   const foamLag=new Float32Array(NW*4);
   for(let i=0;i<NW;i++){

@@ -74,9 +74,11 @@ function installSwitches() {
   }
   // Same vertex work, depth and coverage as the real sea, with no surface shading.
   state.ocean = sailQA.PR.ocean;
-  state.plainOcean = sailQA.program(sailQA.VS_OCEAN, sailQA.PREC + 'out vec4 o;void main(){o=vec4(.02,.05,.07,1.);}', 'ablation sea');
+  state.plainOcean = sailQA.program(sailQA.VS_OCEAN, sailQA.PREC +
+    'in vec3 vWorld;uniform vec3 uCamPos;uniform float uSeaImage;out vec4 o;' +
+    'void main(){o=vec4(.02,.05,.07,uSeaImage>0. ? -length(uCamPos-vWorld) : 1.);}', 'ablation sea');
   state.density = sailQA.RenderResolution.density;
-  state.landImage = !!sailQA.RT.landImage;
+  state.shadedImage = !!sailQA.RT.shadedImage;
   // Chrome treats finish() as a flush, and a Metal read waits only for the command
   // buffers it depends on. A fence completes after every pass queued before it.
   const channel = new MessageChannel();
@@ -104,10 +106,10 @@ function installSwitches() {
       sailQA.RenderResolution.density = () => density * scale;
       sailQA.releaseSceneTargets();
       sailQA.resize();
-      state.landImage = RT.landImage;
+      state.shadedImage = RT.shadedImage;
     }
-    // Without its single-sample image the land is shaded inside the multisampled pass.
-    RT.landImage = state.landImage && !config.landInScene;
+    // Without the single-sample image, land and sea are shaded inside the multisampled pass.
+    RT.shadedImage = state.shadedImage && !config.shadeInScene;
     return {size:[RT.w, RT.h], samples:RT.ms ? RT.supportedSamples : 0};
   };
   // The world stays on one simulation step. Presentation time still advances
@@ -186,7 +188,7 @@ async function main() {
     if (targets.includes('mirror')) configs.push({name:'no mirror scene', skipTargets:['mirror']});
     for (const key of Object.keys(census)) if (key.endsWith('@mirror')) configs.push({name:'no ' + key, skipPrograms:[key]});
     // Reallocating the scene targets is slow, so these alternate in longer batches.
-    if (await page.evaluate(() => !!sailQA.RT.landImage)) configs.push({name:'land shaded per MSAA fragment', landInScene:true});
+    if (await page.evaluate(() => !!sailQA.RT.shadedImage)) configs.push({name:'land and sea shaded per MSAA fragment', shadeInScene:true});
     configs.push({name:'no MSAA', noMSAA:true, realloc:true}, {name:'half resolution', scale:.5, realloc:true},
       {name:'sea without surface shading', plainOcean:true});
     for (const program of programs) configs.push({name:'no ' + program, skipPrograms:[program]});
