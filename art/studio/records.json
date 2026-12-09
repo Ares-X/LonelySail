@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "spiked-tentacle-monster",
+    "version": "v2-crest",
+    "publish": false,
+    "thumbnail": "art/studio/spiked-tentacle-monster/v2-crest/preview.webp"
   }
 ]

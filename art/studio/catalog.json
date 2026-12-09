@@ -608,5 +608,38 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "spiked-tentacle-monster",
+    "version": "v2-crest",
+    "title": "尖刺触须海怪 · 竖棘",
+    "category": "creatures",
+    "status": "待审核",
+    "publish": false,
+    "description": "可抬起头部上方的刺钩，主体保持原位；近远两档。不是克苏鲁或巨型乌贼，也非全身绑定。",
+    "model": "art/studio/spiked-tentacle-monster/v2-crest/model.glb",
+    "images": [
+      {
+        "file": "art/studio/spiked-tentacle-monster/v2-crest/preview.webp",
+        "label": "独立预览",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/spiked-tentacle-monster/v2-crest/preview-compare.webp",
+        "label": "原版与近远两档同机位",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/spiked-tentacle-monster/v2-crest/preview-crest.webp",
+        "label": "刺钩起伏实绘",
+        "kind": "preview"
+      }
+    ],
+    "lods": [
+      {
+        "level": "lod2",
+        "file": "art/studio/spiked-tentacle-monster/v2-crest/lod-2.glb"
+      }
+    ]
   }
 ]
