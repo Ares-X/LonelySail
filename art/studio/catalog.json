@@ -608,5 +608,32 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "copper-lantern",
+    "version": "v2-bail-mount",
+    "title": "铜船灯 · 固定挂架",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "保留原八角灯体和铜锈；附独立可拆的挂架源码，不是可点亮油灯替换。",
+    "model": "art/studio/copper-lantern/v2-bail-mount/model.glb",
+    "images": [
+      {
+        "file": "art/studio/copper-lantern/v2-bail-mount/preview.webp",
+        "label": "独立渲染",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/copper-lantern/v2-bail-mount/preview-compare.webp",
+        "label": "原版同机位",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/copper-lantern/v2-bail-mount/preview-mount.webp",
+        "label": "独立固定架和原提环",
+        "kind": "preview"
+      }
+    ]
   }
 ]

@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "copper-lantern",
+    "version": "v2-bail-mount",
+    "publish": false,
+    "thumbnail": "art/studio/copper-lantern/v2-bail-mount/preview.webp"
   }
 ]
