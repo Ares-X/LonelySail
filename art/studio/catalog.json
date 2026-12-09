@@ -608,5 +608,38 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "tentacle-statue",
+    "version": "v2-salt-edge",
+    "title": "触须石碑 · 盐雾",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "保留原有刻纹、苔藓和石座，只在基座和外侧雨痕增加受海雾侵蚀的旧化层；近远两档。",
+    "model": "art/studio/tentacle-statue/v2-salt-edge/model.glb",
+    "images": [
+      {
+        "file": "art/studio/tentacle-statue/v2-salt-edge/preview.webp",
+        "label": "独立渲染",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/tentacle-statue/v2-salt-edge/preview-compare.webp",
+        "label": "原版和近远档同机位",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/tentacle-statue/v2-salt-edge/preview-finish.webp",
+        "label": "同网格材质前后实绘",
+        "kind": "preview"
+      }
+    ],
+    "lods": [
+      {
+        "level": "lod2",
+        "file": "art/studio/tentacle-statue/v2-salt-edge/lod-2.glb"
+      }
+    ]
   }
 ]

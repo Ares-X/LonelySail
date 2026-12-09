@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "tentacle-statue",
+    "version": "v2-salt-edge",
+    "publish": false,
+    "thumbnail": "art/studio/tentacle-statue/v2-salt-edge/preview.webp"
   }
 ]
