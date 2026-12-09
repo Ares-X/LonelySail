@@ -55,6 +55,8 @@ while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-carg
 
 目标为 `release/next` 的 PR 只运行 `npm run check`。合入后，CI 按上一次通过以来改动的模块选择无头玩法检查（`.github/ci/select-gameplay.cjs`）；`release/next → main` 的待审发布 PR 和手动运行覆盖全部代表场景。CI 检查交互和游戏状态，帧时间仍通过本机 GPU 性能评估。
 
+`npm run check` 里的 ESLint 另有三条项目规则（`eslint.config.js`）：模块导入时不访问 `document`/`window`/`localStorage`；`src` 里随机数走 `voyageRandom` 或独立随机流；冒烟脚本不写 `waitForTimeout` 和 200 毫秒以上的固定等待。确有例外时在该行上方写明原因。
+
 CI 用 CPU 绘制 WebGL，首帧可能卡住几十秒，`.github/ci/chromium.cjs` 因此把默认等待放宽到 90 秒；新增等待沿用默认值，不要写更短的超时。单个玩法任务超过 12 分钟会被终止，接近时拆成 `SMOKE_GROUP`。
 
 需要单独调用工具时，先运行 `npm run build` 并设置 Playwright 的包路径，再运行对应命令。

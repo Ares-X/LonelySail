@@ -117,6 +117,7 @@ async function contextRestore(page) {
   assert.ok(await page.evaluate(()=>!history.state?.loneSailPosition),'freight uses its own checkpoint');
   const time = await page.evaluate(() => sailQA.S.simT);
   await page.locator('#c').dispatchEvent('pointerdown');
+  // eslint-disable-next-line no-restricted-syntax -- time must pass to show the voyage stays paused
   await page.waitForTimeout(250);
   assert.deepEqual(await page.evaluate(() => [sailQA.S.simT, sailQA.gl.isContextLost(), sailQA.Snd.ctx.state]), [time,true,'suspended']);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => loss.restoreContext())]);
@@ -139,6 +140,7 @@ async function contextRestore(page) {
   await page.locator('#err button').waitFor();
   await page.evaluate(() => loss.restoreContext());
   await page.waitForFunction(()=>!sailQA.gl.isContextLost());
+  // eslint-disable-next-line no-restricted-syntax -- time must pass to show no second reload follows
   await page.waitForTimeout(350);
   assert.equal(await page.evaluate(()=>window.secondDocument===performance.timeOrigin),true);
   assert.match(await page.locator('#err').textContent(),/再次/);

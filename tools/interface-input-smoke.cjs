@@ -133,6 +133,7 @@ async function main() {
     await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:195,y:320,id:1}]});
     try {
       // Chrome checks the DOM-side interaction only. Native Safari callouts need a device.
+      // eslint-disable-next-line no-restricted-syntax -- hold the touch past the long-press threshold
       await page.waitForTimeout(750);
       assert.notEqual(await page.evaluate(()=>getSelection()?.isCollapsed),false);
     } finally {
