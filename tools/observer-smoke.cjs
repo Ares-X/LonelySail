@@ -8,7 +8,6 @@ const path = require('node:path');
 const {launchBrowser} = require('./browser.cjs');
 const {websiteFiles} = require('./build-website.cjs');
 const {observerPrograms} = require('./game-runtime.cjs');
-const {acquireGpuLock} = require('./gpu-lock.cjs');
 const {passages} = require('./website-passages.cjs');
 const {webgpuArgs} = require('./webgpu/run.cjs');
 
@@ -42,7 +41,6 @@ async function main() {
     response.end(body);
   });
   await new Promise(resolve => server.listen(0, resolve));
-  const lock = acquireGpuLock('observer-smoke');
   const browser = await launchBrowser({args:webgpuArgs()});
   try {
     const page = await (await browser.newContext({viewport:{width:1280, height:720}})).newPage(), problems = [];
@@ -79,7 +77,6 @@ async function main() {
     console.log(`Drew ${shown} observer scenes with ${drawn.length} shader programs.`);
   } finally {
     await browser.close();
-    lock.release();
     server.close();
   }
 }
