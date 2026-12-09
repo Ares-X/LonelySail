@@ -3,6 +3,12 @@
   <p>魚の背に走る縞、島の焚き火、初めて出航ボタンを押す瞬間。『孤帆』の小さな風景ができるまでを綴ります。</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="hull-in-node">
+    <p class="article-meta"><time datetime="2026-12-10">2026年12月10日</time> · 物理と保存</p>
+    <h2 id="hull-in-node">画面から離れた場所で船体を測れるように</h2>
+    <p>船体の流体計算を描画コードから切り出し、画面を使わないモジュールにしました。固定の規則波でNodeから向かい波・斜め波・横波の横揺れと縦揺れを測り、数値を固定できます。切り出しの際、船体が水面すれすれのときに変数の影で例外が出る不具合も直しました。その後シラサギの横揺れ減衰を下げると、横波では波の傾きを超えて揺れる一方、嵐では船全体が波面から離れなくなり、波越えのスモークテストが失敗しました。これは本物の退行で、減衰を0.4から0.55に上げて戻しました。別件として、海面はマルチサンプルでも1回だけ描くようにし、単一サンプルのターゲットで描いたあと、マルチサンプルのパスで被覆率を決めます。さらにエラーを握りつぶしていた空のcatch 26か所を保存の境界にまとめ、lintの例外一覧を空にしました。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/402">船体の流体計算</a> · <a href="https://github.com/Ares-X/LonelySail/pull/417">波越えと再着水</a> · <a href="https://github.com/Ares-X/LonelySail/pull/409">海面を1回だけ描く</a> · <a href="https://github.com/Ares-X/LonelySail/pull/428">保存の境界</a></p>
+  </section>
   <section aria-labelledby="bucketed-stats">
     <p class="article-meta"><time datetime="2026-12-09">2026年12月9日</time> · 性能と集計</p>
     <h2 id="bucketed-stats">型番ではなく区分だけ</h2>
