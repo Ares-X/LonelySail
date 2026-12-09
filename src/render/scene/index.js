@@ -8,7 +8,7 @@ import {
 import {PREC} from '../../shaders/sky.js';
 import {campScene} from './camp.js';
 import {harbourCargoScene} from './harbour-cargo.js';
-import {createVoyageSkyRig} from './scene-material.js';
+import {createVoyageSkyRig,updateVoyageSky} from './scene-material.js';
 import {seaTurtleScene} from './sea-turtle.js';
 export {disposeVoyageObject,loadVoyageGLTF,loadVoyageSolid} from './asset-gltf.js';
 
@@ -45,7 +45,7 @@ function opaquePassState(gl, framebuffer, width, height, mirrored) {
 
 // The colour pass and the sun shadow share the scene and its instances. The shadow
 // swaps in a depth-only fragment and takes the fitted light from the game.
-export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader, depthFragmentShader, meshes, initializeProgram, initializeDepthProgram, cargoShadows}) {
+export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader, depthFragmentShader, meshes, initializeProgram, initializeDepthProgram, cargoShadows, skyProbe}) {
   if (gl.canvas !== canvas) throw Error('The harbour must share the voyage canvas and WebGL2 context');
   // Creating a renderer initializes placeholder textures on the active texture
   // unit. Capture those startup bindings once, before the first voyage frame.
@@ -275,6 +275,7 @@ export function createHarbourRenderer({canvas, gl, vertexShader, fragmentShader,
       const hasTurtle=turtle.prepare(turtleFrame,mirrored);
       const texturedProps=hasCamp||hasCargo||hasTurtle;
       if (!objects.length && !texturedProps) return false;
+      if (texturedProps) updateVoyageSky(...skyProbe());
       if (hasCamp) skyRig.update(campFrame.sky,campFrame.sample.weather.flash);
       else if (hasCargo) skyRig.update(cargoFrame.sky,cargoFrame.flash);
       else if (hasTurtle) skyRig.update(turtleFrame.sky,turtleFrame.flash);
