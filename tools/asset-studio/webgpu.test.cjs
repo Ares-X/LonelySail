@@ -101,7 +101,10 @@ test('real WebGPU gallery thumbnail, model inspection, comparison, LOD and snaps
   await page.locator('#overview-button').click();
   await page.locator('#search').fill('coiled-rope');
   await page.locator('#gallery-grid .gallery-card').scrollIntoViewIfNeeded();
-  await page.locator('#gallery-grid img[data-generated=true]').waitFor({state:'visible'});
+  await page.locator('#gallery-grid img[data-generated=true]').waitFor({state:'visible'}).catch(async error=>{
+    console.error('Gallery thumbnail status:',await page.locator('#thumb-progress').textContent());
+    throw error;
+  });
   const thumbnail=await page.locator('#gallery-grid img[data-generated=true]').evaluate(async img=>{
     await img.decode();
     const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
