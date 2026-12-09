@@ -3,6 +3,12 @@
   <p>一条鱼的斑纹、一座岛的火光，还有点下「启航」的那一刻。这些细节是怎么做进《孤帆》的？</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="bucketed-stats">
+    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 性能与统计</p>
+    <h2 id="bucketed-stats">只记分档，不记型号</h2>
+    <p>测绘海岸的地形格网原来每块一次绘制，现在同尺寸的合成一次实例化绘制，近岸每帧约 970 次降到约 250 次；M3 上整帧只快约 5%，收益主要留给绘制开销更大的显卡。官网观景包同时移出全部玩法模块，体积减少 26%。统计沿用现有的分析服务，只增加分档字段：显卡厂商大类、帧率区间、中断次数和启动失败阶段；没有统计标识的构建（含离线版）不发送。同一批里还修好了一个让坐标格网比较永远通过的冒烟测试。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/395">匿名统计</a> · <a href="https://github.com/Ares-X/LonelySail/pull/371">实例化海岸</a> · <a href="https://github.com/Ares-X/LonelySail/pull/392">观景包瘦身</a></p>
+  </section>
   <section aria-labelledby="lost-helm">
     <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 恢复与随机数</p>
     <h2 id="lost-helm">重启后丢掉的那一下舵</h2>
