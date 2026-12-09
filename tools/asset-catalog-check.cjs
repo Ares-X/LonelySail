@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,6 +12,16 @@ const catalog = require('../assets/catalog.json');
 // external image or buffer can work over HTTP while silently breaking file://.
 const online = renderBuild(true);
 const [[, offline]] = renderBuild(false);
+// Every shipped model is catalogued with enough provenance to redistribute it.
+const shipped = execFileSync('git', ['ls-files', '*.glb'], {cwd: path.join(__dirname, '../assets'), encoding: 'utf8'}).split('\n').filter(Boolean);
+assert.deepEqual(shipped.sort(), catalog.map(asset => asset.file).sort(), 'Each GLB under assets/ needs one entry in assets/catalog.json');
+for (const asset of catalog) {
+  for (const field of ['usage', 'source', 'author', 'license', 'licenseURL', 'changes']) {
+    assert.ok(asset[field], `${asset.id}: record ${field} (docs/asset-library.md)`);
+  }
+  assert.doesNotMatch(asset.license, /NC|ND/, `${asset.id}: non-commercial or no-derivatives licences cannot ship`);
+  assert.equal(asset.attributionRequired, /^CC-BY/.test(asset.license), `${asset.id}: CC BY assets must be credited`);
+}
 for (const asset of catalog) {
   const bytes = fs.readFileSync(path.join(__dirname, '../assets', asset.file));
   const hash = createHash('sha256').update(bytes).digest('hex');
