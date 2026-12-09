@@ -1,7 +1,7 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { bootRoot } from '../startup/cover-state.js';
-import { byId } from '../ui/dom.js';
+import { byId, toast } from '../ui/dom.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { QS, fromRlyeh, voyage } from '../voyage/catalog.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
@@ -86,7 +86,7 @@ const EncounterWatch = {
       onInviteRejected:reason=>{
         const state=['revoked','expired','full'].includes(reason) ? reason : 'unavailable';
         disable(state);
-        if (!byId('chart').open) UI.toast(messages[state]);
+        if (!byId('chart').open) toast(messages[state]);
       }
     });
     this.network=network;
@@ -188,7 +188,7 @@ const EncounterWatch = {
       if (revoke.disabled || room?.host && revokeRoom()) return;
       const state=room?.host ? 'left' : 'idle';
       disable(state);
-      if (state==='left') UI.toast(messages.left);
+      if (state==='left') toast(messages.left);
     });
     document.addEventListener('visibilitychange',sync);
     addEventListener('online',sync);

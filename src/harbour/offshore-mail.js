@@ -5,7 +5,7 @@ import { Waves } from '../world/waves.js';
 import { Islands } from '../world/coastlines.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, HARBOURS } from '../world/geography.js';
-import { byId, officeIcon } from '../ui/dom.js';
+import { byId, officeIcon, toast } from '../ui/dom.js';
 import { TAU, clamp, radiansPerDegree, compassPoint } from '../core/math.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
@@ -93,7 +93,7 @@ const OffshoreMail = {
     const t=this.live;
     if (!t || this.busy || this.writing) return;
     this.writing=true;
-    this.save(t).catch(e=>UI.toast(e.message)).finally(()=>{this.writing=false;});
+    this.save(t).catch(e=>toast(e.message)).finally(()=>{this.writing=false;});
   },
   update(dt) {
     const t=this.live;
@@ -105,7 +105,7 @@ const OffshoreMail = {
     if (t.stage==='tow' && result.parted) {
       t.stage='aboard'; t.lastSeen={x:t.hull.x,z:t.hull.z}; this.strain=0;
       if (PassagePilot.target) PassagePilot.stop();
-      UI.toast('拖缆滑脱，接回船舵。人和信袋在船上，还来得及回头挂缆。');
+      toast('拖缆滑脱，接回船舵。人和信袋在船上，还来得及回头挂缆。');
       this.saveAt=0;
     }
     const now=performance.now();
@@ -165,7 +165,7 @@ const OffshoreMail = {
     VoyageSurvival.berth=port.id;
     this.trip=null; this.strain=0; this.clearMark();
     const reply=story[outcome]+' 邮资 '+payment.gross+' 银币'+(payment.withheld?'，扣还船贷 '+payment.withheld+'，实收 '+payment.net:'已入账')+'。';
-    UI.toast(story.person+'和信袋已到港 · 实收 '+payment.net+' 银币'); return reply;
+    toast(story.person+'和信袋已到港 · 实收 '+payment.net+' 银币'); return reply;
   },
   clearMark() {
     if (!this.mark || Chart.target!==this.mark) return;
@@ -236,7 +236,7 @@ const OffshoreMail = {
       await this.save(next);
       this.trip=next;
       if (key==='pause' || ((key==='sound' || key==='board') && this.mark?.id===MailboatWater.site(next.route).id)) this.clearMark();
-      if (typeof reply==='string' && !PortOffice.panel.open) UI.toast(reply);
+      if (typeof reply==='string' && !PortOffice.panel.open) toast(reply);
       return reply;
     } finally {
       this.busy=false;

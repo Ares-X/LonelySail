@@ -1,6 +1,6 @@
 import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, closeDeckTools } from '../ui/dom.js';
+import { byId, closeDeckTools, toast } from '../ui/dom.js';
 import { M4, add3, clamp, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { junkShelter } from '../vessels/junk-geometry.js';
 import { CabinFittings } from '../vessels/cabin-fitout.js';
@@ -12,7 +12,7 @@ import { writeLocal } from '../storage/keys.js';
 
 import { shipClock } from '../input/helm.js';
 
-import { UI } from '../ui/hud.js';
+
 
 import { voyageProgressPrefix } from '../storage/keys.js';
 import { activateVoyageAudio, unfoldPaper } from '../audio/voyage-audio.js';
@@ -50,7 +50,7 @@ const Cabin = {
         return;
       }
       this.note.close();
-      UI.toast('已收起航海手记');
+      toast('已收起航海手记');
     };
     byId('cabin-log-close').onclick=()=>this.note.close();
     this.sync();

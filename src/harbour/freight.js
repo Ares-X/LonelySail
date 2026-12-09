@@ -2,7 +2,7 @@ import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, HARBOURS, sleeperBank } from '../world/geography.js';
-import { byId, confirmAction } from '../ui/dom.js';
+import { byId, confirmAction, toast } from '../ui/dom.js';
 import { clamp, lerp, smooth } from '../core/math.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
@@ -11,7 +11,7 @@ import { Snd } from '../audio/soundscape.js';
 import { Chart, chartLeg, courseTo } from '../navigation/chart.js';
 
 
-import { UI } from '../ui/hud.js';
+
 import { fishingBedAt } from '../fishing/grounds-and-gear.js';
 
 import { FishMarket } from './fish-market.js';
@@ -227,7 +227,7 @@ const Freight = {
     Ledger.change(d=>{
       const c=d.freight.cargo;
       if (c?.id===id && c.owner===this.owner) Object.assign(c,{x,z,elapsed,condition});
-    }).catch(err=>UI.toast('货运进度保存失败 · '+err.message)).finally(()=>{this.saving=false;});
+    }).catch(err=>toast('货运进度保存失败 · '+err.message)).finally(()=>{this.saving=false;});
   },
   resume(id) {
     return Ledger.change(d=>{
