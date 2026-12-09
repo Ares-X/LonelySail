@@ -1,0 +1,82 @@
+name: Publish Asset Studio
+on:
+  pull_request:
+    paths:
+      - 'art/studio/**'
+      - 'assets/**'
+      - 'tools/asset-studio/**'
+      - 'tools/build-assets.cjs'
+      - 'src/render/scene/gltf-resource.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/cloudflare-assets.yml'
+  push:
+    branches: [release/next]
+    paths:
+      - 'art/studio/**'
+      - 'assets/**'
+      - 'tools/asset-studio/**'
+      - 'tools/build-assets.cjs'
+      - 'src/render/scene/gltf-resource.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/cloudflare-assets.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lonelysail-assets-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check:assets
+      - run: node --test tools/asset-studio/browser.test.cjs
+      - name: Exercise actual WebGPU rendering (software adapter, not a performance test)
+        run: node --test tools/asset-studio/webgpu.test.cjs
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/release/next'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: cloudflare-staging
+      deployment: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build:assets
+      - name: Publish Asset Studio
+        id: pages
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4.171.0'
+          command: pages deploy dist-assets --project-name=lonelysail-assets --branch=release/next --commit-hash=${{ github.sha }}
+      - name: Verify published site
+        env:
+          DEPLOYMENT_URL: ${{ steps.pages.outputs.deployment-url }}
+        run: |
+          [[ "$DEPLOYMENT_URL" == https://*.lonelysail-assets.pages.dev ]]
+          curl -fsSL --retry 4 --retry-all-errors "$DEPLOYMENT_URL/" | cmp dist-assets/index.html -
+          curl -fsSL --retry 4 --retry-all-errors "$DEPLOYMENT_URL/manifest.json" | cmp dist-assets/manifest.json -
+          for file in dist-assets/static/*.js dist-assets/media/*; do
+            curl -fsSL --retry 4 --retry-all-errors "$DEPLOYMENT_URL/${file#dist-assets/}" | cmp "$file" -
+          done

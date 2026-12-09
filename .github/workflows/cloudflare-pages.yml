@@ -3,7 +3,7 @@ name: Deploy Cloudflare Pages
 on:
   push:
     branches: [release/next, main]
-    paths-ignore: ['AGENTS.md', '.github/ci/**', '.github/workflows/check.yml']
+    paths-ignore: ['AGENTS.md', '.github/ci/**', '.github/workflows/check.yml', 'art/studio/**', 'tools/asset-studio/**', 'tools/build-assets.cjs', '.github/workflows/cloudflare-assets.yml']
   workflow_dispatch:
 
 permissions:
