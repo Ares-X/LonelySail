@@ -1,0 +1,31 @@
+[
+  {
+    "id": "black-pearl",
+    "title": "黑珍珠号",
+    "category": "vessels",
+    "status": "建模中",
+    "description": "现有游戏内程序化船只；新一代英雄资产待交付。下列是现有游戏画面，不是新模型或 AI 建模参考图。",
+    "images": [
+      {
+        "file": "assets/discover/pearl-dusk.webp",
+        "label": "当前游戏 · 黄昏"
+      },
+      {
+        "file": "assets/discover/pearl-lagoon.webp",
+        "label": "当前游戏 · 泻湖"
+      },
+      {
+        "file": "assets/discover/pearl-polar.webp",
+        "label": "当前游戏 · 极地"
+      },
+      {
+        "file": "assets/discover/pearl-squall.webp",
+        "label": "当前游戏 · 骤雨"
+      },
+      {
+        "file": "assets/discover/pearl-tempest.webp",
+        "label": "当前游戏 · 风暴"
+      }
+    ]
+  }
+]
