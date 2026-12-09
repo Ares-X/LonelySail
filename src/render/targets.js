@@ -1,5 +1,5 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
-import { COLOR_FORMAT, DEPTH_FORMAT, canvas, device, gl } from './context.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, canvas, device } from './context.js';
 import { makeFBO, makeTex } from './webgl.js';
 import { canTimeFrames, linear, makeTarget, makeTexture, timeNextFrame, trilinear } from './gpu.js';
 
@@ -156,17 +156,21 @@ new ResizeObserver(([entry]) => {
   RenderResolution.height = entry.contentRect.height;
 }).observe(canvas);
 
-// 未移植：倒影的深度与半幅目标、海雾目标仍是空壳，等对应通道移植时改成 WebGPU 目标。
+// 未移植：海雾目标仍是空壳，等对应通道移植时改成 WebGPU 目标。
 function releaseSceneTargets() {
-  for (const key of ['sceneTex','sceneDepth','mirrorTex','msC','msD']) {
+  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD']) {
     RT[key]?.texture.destroy();
     RT[key]=null;
   }
+  if (RT.mirrorHalf) { RT.mirrorHalf.tex.texture.destroy(); RT.mirrorHalf.depth.texture.destroy(); }
   for (const b of RT.bl) b.t.texture.destroy();
-  for (const key of ['sceneFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorDepth','mirrorHalf']) RT[key]=null;
+  for (const key of ['sceneFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf']) RT[key]=null;
   RT.bl=[];
   RT.w=RT.h=0;
 }
+// The mirrored scene is drawn into level 0; the water samples the whole chain once its mips are made.
+const mirrorColor=(label,w,h)=>makeTexture({label,size:[w,h],format:COLOR_FORMAT,mips:true,target:true,filter:trilinear});
+const mirrorTarget=(color,depth)=>makeTarget({color:[{format:color.format,view:color.texture.createView({baseMipLevel:0,mipLevelCount:1})}],depth});
 function allocateSceneTargets(w,h,profile) {
   // Shrink first when rotating the display. A wide width paired briefly with
   // the previous portrait height would otherwise create an oversized canvas.
@@ -175,17 +179,18 @@ function allocateSceneTargets(w,h,profile) {
   if (h!==canvas.height) canvas.height=h;
   const mirrorScale = Math.min(profile.mirrorScale, 768 / Math.max(w, h));
   RT.mirrorW = Math.max(2, Math.round(w * mirrorScale)); RT.mirrorH = Math.max(2, Math.round(h * mirrorScale));
-  // 未移植：倒影场景还没有通道往里画，这张图保持全零（等于只清屏）。
-  RT.mirrorTex = makeTexture({label:'水面倒影',size:[RT.mirrorW,RT.mirrorH],format:COLOR_FORMAT,mips:true,target:true,filter:trilinear});
-  RT.mirrorFBO = makeFBO(RT.mirrorTex);
-  RT.mirrorDepth = gl.createRenderbuffer();
+  // Sixteen bits cannot separate land beyond a few hundred metres: every distant
+  // ridge then passes the depth test and runs the whole land shader.
+  RT.mirrorTex = mirrorColor('水面倒影',RT.mirrorW,RT.mirrorH);
+  RT.mirrorDepth = makeTexture({label:'水面倒影深度',size:[RT.mirrorW,RT.mirrorH],format:DEPTH_FORMAT,target:true});
+  RT.mirrorFBO = mirrorTarget(RT.mirrorTex,RT.mirrorDepth);
   // Rough or unlit water blurs the mirror by a whole mip level or more;
   // the mirrored scene is then drawn at half size.
   const halfW=RT.mirrorW>>1, halfH=RT.mirrorH>>1;
   if (Math.min(halfW,halfH)>=48) {
-    const half=RT.mirrorHalf={w:halfW,h:halfH,tex:makeTex(halfW,halfH,true)};
-    half.fbo=makeFBO(half.tex);
-    half.depth=gl.createRenderbuffer();
+    const half=RT.mirrorHalf={w:halfW,h:halfH,tex:mirrorColor('半幅水面倒影',halfW,halfH)};
+    half.depth=makeTexture({label:'半幅水面倒影深度',size:[halfW,halfH],format:DEPTH_FORMAT,target:true});
+    half.fbo=mirrorTarget(half.tex,half.depth);
   }
   RT.sceneTex = makeTexture({label:'场景合成',size:[w,h],format:COLOR_FORMAT,target:true});
   // The composite reads depth as plain values, which a depth texture only gives unfiltered.

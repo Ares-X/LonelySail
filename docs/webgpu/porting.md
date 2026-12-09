@@ -96,7 +96,7 @@ node tools/webgpu/compare.cjs --no-timing --scenes=calm,storm,<通道可见的�
 WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附件；多重采样的解析发生在通道结束时。按顺序：
 
 1. **预备通道**（各自独立、单采样、画完即用）：雨幕图集、天空倒影探针（已移植）、船影（`shadowTex`，只有深度）、港口物体影（`worksFBO`，只有深度）、松林日影。只有深度的目标用 `makeTarget({depth})`，对应程序的片元阶段是空函数，照常翻译，管线的颜色目标为空数组。
-2. **倒影通道**：颜色是 `RT.mirrorTex` 的第 0 级，深度从渲染缓冲改成一张 `depth24plus` 纹理。通道内顺序与现在相同（陆地深度、陆地、浮冰、闪电、幻象）。通道结束后 `generateMips(RT.mirrorTex)`。
+2. **倒影通道**（已做）：颜色是倒影纹理的第 0 级（`makeTarget` 收 `{format, view}`，视图只含第 0 级，整条 mip 链的视图不能当附件），深度是一张 `depth24plus` 纹理。通道内顺序与现在相同（陆地深度、陆地、船与岛上物体、浮冰、闪电、幻象，后三项未移植时落在空 `gl` 上）。通道结束后 `generateMips`。倒影有两种尺寸（`RT.mirrorTex` 和半幅的 `RT.mirrorHalf.tex`），两张图的目标、深度和 mip 都要建；海面采样的是这一帧画过的那张（`MirrorView.tex`），不是固定的 `RT.mirrorTex`。倒影里不剔除背面（清单上没有 `cull`），所以浮雕面片用平的状态。
 3. **着色图通道**（仅 4×MSAA 档，`RT.sceneFBO`，单采样）：陆地深度 → 海面 → 陆地着色。已有。
 4. **场景通道**（`RT.ms`，没有多重采样时是 `RT.sceneFBO`）：陆地与海面的覆盖率拷贝 → 浮冰、水母、船、岛上物体（含原来由 three 画的道具，第 8 节）→ 天空 → 闪电、幻象、帆索、碎浪。
 5. **海雾与营火（需要时）**：它们要读已解析的场景深度，所以在这里**结束场景通道**，`resolveScene(true)` 解析颜色和深度，然后：雾图通道（`RT.mistFBO`，低分辨率）→ 合到 `RT.sceneTex` 的通道（只有颜色，`mistComposite`）。
@@ -117,7 +117,7 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **半浮点数据上传**要自己转成 `Float16Array`。
 - **采样器名不在 `P.u` 里。** 判断着色器变体用某个 uniform 成员。
 - **`gl_VertexID` / `gl_InstanceID`** 在 WebGPU 里包含 `first` / `firstInstance`，与 WebGL 一致，不用补偿。
-- **mip 链**一律用 `generateMips`（一次双线性采样，与 WebGL 在 Metal 上逐位一致）。不要自己写四点平均。
+- **mip 链**一律用 `generateMips`（一次双线性采样，与 WebGL 在 Metal 上逐位一致）。不要自己写四点平均。采样点取本级自己的归一化坐标：边长为奇数时下一级向下取整，基线把上一级整个拉伸到本级（不是 2×2 平均，最后一行会被丢掉）；2 的幂尺寸两种写法结果相同，所以天空探针等原有纹理看不出来，倒影图（640×360 这类尺寸）会在第一个奇数边长之后的各级出现大面积差异。
 - **对照前要等岸线空闲任务做完**（工具已做）。岸波折射场在空闲时间片里烘焙、按模拟时间淡入，两页进度不同会在海天线下出一条假差异带。新通道如果也依赖 `requestIdleCallback` 或墙钟时间的工作，要把它加进 `compare.cjs` 的 `finishCoastWork` 等待条件。
 - **`Math.random`**：three 建对象时会用它起 UUID，两边消耗次数不同；模拟用自己的种子流。新代码不要让画面依赖 `Math.random`。
 - **诊断构建是压缩的**，要看调用栈用 `LONELYSAIL_UNMINIFIED=1`。
@@ -127,7 +127,6 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **被已移植程序采样、但归别的模块管的纹理**（海岸材质数组、浮雕瓦片）要跟着换成 WebGPU 纹理。
 - **WebGL 的常量顶点属性**（没开数组的属性槽）：`makeMesh` 的属性写 `{loc, size, constant:[…]}`。同一个程序配不同的属性组合就是不同的顶点布局，各要一条预编译管线。
 - **`polygonOffset`** 是 `renderState` 的 `bias:{constant, slope}`；阴影图的投射者用 `State.caster`。
-- **倒影通道没移植前**，共用的绘制函数在倒影路径上拿到的是 `webgl.js` 的空程序，`draw` 对没有布局的程序直接返回。对照工具的基线一侧相应地跳过画进倒影帧缓冲的全部绘制。移植倒影时两处一起去掉。
 - **uniform 暂存区**（`gpu.js` 的 `arena`）一帧 1 MB，每次绘制前改过 uniform 的程序占一份它的 uniform 块。绘制次数多的通道要量一下峰值（`arena.used`），接近上限就加大。
 - **一次提交里每次绘制数据不同的实例缓冲**（陆地的浮雕瓦片）：`queue.writeBuffer` 在整个提交的命令之前生效，同一缓冲写多次只剩最后一次。网格用 `makeMesh(属性, 索引, 实例属性)`，绘制时 `draw(…, instances, {data, length})`，数据进 `gpu.js` 的实例暂存区，与 uniform 暂存区同理。多个网格共用一份索引用 `makeIndex`。
 - **只要深度、不要颜色**的程序但目标带颜色（陆地深度）：`State.depthOnly`（颜色写掩码 0），按基线清单里的 `mask 0000` 选。

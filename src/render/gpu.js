@@ -309,8 +309,6 @@ function preparePipelines(uses, progress) {
 // streamed: {data, length}, the first `length` elements of a typed array, for a mesh made with instance attributes
 // (makeMesh's third argument); it is read by this draw only.
 function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1, streamed = null) {
-  // The mirror's boat is the empty program of webgl.js: it has no layout and nothing to draw, until the mirror is ported.
-  if (!P.layout) return;
   const key = pipelineKey(target, mesh, state);
   let pipeline = P.pipelines.get(key);
   if (!pipeline) P.pipelines.set(key, pipeline = device.createRenderPipeline(pipelineDescriptor(P, target, mesh, state)));
@@ -389,10 +387,12 @@ const utility = (label, fragment) => {
 };
 // generateMipmap: each level is the 2×2 average of the one above it, taken as one bilinear sample
 // between the four texels — the filter arithmetic of the GPU, as WebGL's own mip generation used.
+// The sample sits at the level's own normalised coordinate, so a source of odd size (the level halves
+// rounding down) is stretched over the whole level, as it is there; for even sizes this is the 2×2 average.
 const mipShader = utility('mip level', `@group(0) @binding(0) var source: texture_2d<f32>;
 @group(0) @binding(1) var bilinear: sampler;
 @fragment fn main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
-  return textureSampleLevel(source, bilinear, at.xy * 2.0 / vec2<f32>(textureDimensions(source)), 0.0);
+  return textureSampleLevel(source, bilinear, at.xy / vec2<f32>(max(textureDimensions(source) / 2u, vec2<u32>(1u))), 0.0);
 }`);
 function utilityPipeline(P, descriptor, key) {
   if (!P.pipelines.has(key)) P.pipelines.set(key, device.createRenderPipeline({label:P.name, layout:'auto',

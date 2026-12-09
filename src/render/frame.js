@@ -77,7 +77,7 @@ function drawVoyageFrame(omit, timer) {
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
-  // 未移植：整个倒影场景（陆地和船在这里拿到空程序）。
+  // 倒影场景：陆地和船已移植；浮冰、闪电、幻象未移植。
   timer?.begin('sceneReflection');
   beginMirror(mirrorBlurLevels(W));
   const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
@@ -115,7 +115,7 @@ function drawVoyageFrame(omit, timer) {
     landDepth();
     drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
   }
-  // 未移植：浮冰、灯笼水母。陆地、船和岛上物体已移植，倒影里的陆地和船未移植。
+  // 未移植：浮冰、灯笼水母。陆地、船和岛上物体已移植。
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);

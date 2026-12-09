@@ -26,7 +26,10 @@ function startupPipelines() {
   const land=[{loc:0,size:2}], surveyed=[...land,{loc:1,size:4}], ice=[...surveyed,{loc:2,size:2},{loc:3,size:4}];
   const lattice=vertexLayout(islandAttributes(land,true),reliefInstances);
   const terrain=[...[land,surveyed,ice].map(attributes=>[vertexLayout(islandAttributes(attributes)),State.opaque,State.depthOnly]),[lattice,State.opaqueCulled,State.depthOnlyCulled]];
+  // The mirror has no culling, so its relief lattice draws with the flat states; its single-sample target is the same format as the shaded image's.
   return [
+    [PR.isl,scene,lattice,State.opaque], [PR.islDepth,scene,lattice,State.depthOnly],
+    ...vessels.map(mesh=>[PR.boat,scene,mesh,State.opaque]),
     ...terrain.flatMap(([mesh,shade,depth])=>[[PR.isl,scene,mesh,shade],[PR.islDepth,scene,mesh,depth],[PR.islResolve,sceneSamples,mesh,shade]]),
     [PR.ocean,scene,sea,State.opaque], [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind],
     [PR.reflection,image,fullscreen,State.overlay], [PR.bright,image,fullscreen,State.overlay], [PR.down,image,fullscreen,State.overlay],

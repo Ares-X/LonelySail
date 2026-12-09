@@ -2,7 +2,8 @@ import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, SeaRegions, distantSeaBounds, inkSeaMark, nearSeaBounds, templeSite } from '../../world/geography.js';
 import { clamp, lerp, scale3, smooth } from '../../core/math.js';
-import { State, bindTexture, setU } from '../gpu.js';
+import { COLOR_FORMAT } from '../context.js';
+import { State, bindTexture, makeTexture, setU } from '../gpu.js';
 import { bowHead } from '../../shaders/ocean.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -27,6 +28,7 @@ function seaRoughness(W) { return 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 
 function daySeaLight(W) {
   return smooth(-.025,.17,Sky.sunDir[1])*(1-smooth(.18,.57,W.storm))*(1-smooth(.32,.83,W.fogA));
 }
+const noSwimmers=makeTexture({label:'无星潮航迹',size:[1,1],format:COLOR_FORMAT});
 // Mip levels by which the water blurs every sample of the mirrored scene.
 function mirrorBlurLevels(W) { return lerp(1+6*seaRoughness(W), .18+.6*smooth(.55,6.9,W.wind), daySeaLight(W)); }
 
@@ -49,8 +51,8 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   const templeVis = 1-smooth(150,230,Math.hypot(Cam.pos[0]-templeX,Cam.pos[2]-templeZ));
   timer?.begin('ocean');
   const P = PR.ocean; common(P);
-  // 未移植：星潮航迹图还没有通道往里画；存在时按全零的倒影图处理（等于只清屏）。
-  bindTexture(P,'uSwimmerMap',StarTide.tex ? RT.mirrorTex : seaFilm);
+  // 未移植：星潮航迹图还没有通道往里画；存在时按全零的图处理（等于只清屏）。
+  bindTexture(P,'uSwimmerMap',StarTide.tex ? noSwimmers : seaFilm);
   setU(P,'uSwimmerArea',[StarTide.cx-Waves.originX,StarTide.cz-Waves.originZ,1/StarTide.span,StarTide.visible]);
   SeaRegions.relativeBounds(Waves.originX,Waves.originZ);
   setU(P,'uInkBasin',[Globe.dx(inkSeaMark.x-Waves.originX),inkSeaMark.z-Waves.originZ,
@@ -60,8 +62,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P,'uSeaShape',SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
   bindTexture(P,'uSeaFilm',seaFilm); bindTexture(P,'uWaveDetail',waveDetail);
   bindTexture(P,'uBoatShadow',shadowTex);
-  // 未移植：倒影场景。镜像图保持全零。
-  bindTexture(P,'uSceneReflection',RT.mirrorTex); setU(P,'uReflectionVP',mirrorVP);
+  bindTexture(P,'uSceneReflection',MirrorView.tex); setU(P,'uReflectionVP',mirrorVP);
   setU(P,'uTrenchDay',templeDaylight()); setU(P,'uElderWeather',weatherVeil);
   setU(P, 'uTempleVis', templeVis); setU(P, 'uTempleXZ', [templeX,templeZ]);
   setU(P, 'uLightVP', lightVP); setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);

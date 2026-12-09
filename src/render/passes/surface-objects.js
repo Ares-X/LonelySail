@@ -3,7 +3,6 @@ import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
 import { gl } from '../context.js';
 import { inView, M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
-import { sceneProgram } from '../webgl.js';
 import { State, bindTexture, draw, makeTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -114,7 +113,7 @@ const trialBuoys = {
   }
 };
 
-const sceneryBatches=[], mirrorBoat=sceneProgram(), mirrorLand=sceneProgram(), noRelief=makeTexture({label:'无地形',size:[1,1],format:'rg8unorm'});
+const sceneryBatches=[], noRelief=makeTexture({label:'无地形',size:[1,1],format:'rg8unorm'});
 let campGroundActive=false;
 function bindCampGround(P) {
   const sample=CampLife.sample();
@@ -141,8 +140,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   let batchCount=0;
   const depthOnly=terrain==='depth' || terrain==='resolve', landOnly=depthOnly || terrain==='shade';
   const drawLand=terrain!=='objects';
-  // 未移植：倒影场景里的陆地用空程序，什么也不画。
-  let P = mirrored ? mirrorLand : terrain==='depth' ? PR.islDepth : terrain==='resolve' ? PR.islResolve : PR.isl;
+  let P = terrain==='depth' ? PR.islDepth : terrain==='resolve' ? PR.islResolve : PR.isl;
   // The land's depth pass writes no colour. Relief patches cull their back faces in the main view; the mirror sees both sides.
   const flat=terrain==='depth' ? State.depthOnly : State.opaque;
   const sloped=mirrored ? flat : terrain==='depth' ? State.depthOnlyCulled : State.opaqueCulled;
@@ -234,8 +232,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   if(landOnly)return;
   lights.push(...lighthouseBeacons(eye,vp));
-  // 未移植：倒影场景里的船用空程序，什么也不画。
-  P=mirrored ? mirrorBoat : PR.boat; boatCommon(P,W,lanternPos);
+  P=PR.boat; boatCommon(P,W,lanternPos);
   bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
   setU(P,'uBreakerReach',breakerReach);
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);

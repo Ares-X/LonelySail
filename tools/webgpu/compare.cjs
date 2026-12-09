@@ -23,14 +23,12 @@ const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 
 /* ---------------- in the page ---------------- */
 function installBaseline(ported) {
   const gl = sailQA.gl, keep = new Set(ported.map(name => sailQA.PR[name].p));
-  let current = null, framebuffer = null;
-  const useProgram = gl.useProgram, bindFramebuffer = gl.bindFramebuffer;
+  let current = null;
+  const useProgram = gl.useProgram;
   gl.useProgram = function(p) { current = p; return useProgram.call(this, p); };
-  gl.bindFramebuffer = function(target, f) { framebuffer = f; return bindFramebuffer.call(this, target, f); };
-  // The reflected scene is not ported: the migration leaves its target cleared, so the baseline must too.
   const guard = (owner, method) => {
     const draw = owner[method];
-    owner[method] = function(...args) { if (keep.has(current) && !(framebuffer && framebuffer === sailQA.MirrorView.fbo)) return draw.apply(this, args); };
+    owner[method] = function(...args) { if (keep.has(current)) return draw.apply(this, args); };
   };
   for (const method of ['drawArrays', 'drawElements', 'drawRangeElements', 'drawArraysInstanced', 'drawElementsInstanced']) guard(gl, method);
   const multi = gl.getExtension('WEBGL_multi_draw');
@@ -109,7 +107,7 @@ function digest() {
   const {S, Cam, Boat, Waves, Sky, Storm, Weather, RT, canvas} = sailQA;
   return {t:S.t, simT:S.simT, eye:[...Cam.pos], vp:[...Cam.vp], boat:[Boat.x, Boat.z], origin:[Waves.originX, Waves.originZ], waveHs:Waves.Hs,
     sun:[...Sky.sunDir], flash:Storm.flash, weather:{...Weather.cur}, hour:Weather.hour, target:[RT.w, RT.h], samples:RT.ms ? 4 : 1,
-    shadedImage:!!RT.shadedImage, canvas:[canvas.width, canvas.height],
+    shadedImage:!!RT.shadedImage, mirror:[sailQA.MirrorView.level, sailQA.MirrorView.w, sailQA.MirrorView.h], canvas:[canvas.width, canvas.height],
     // Work that arrives in idle time must have ended, and faded in, alike on both sides.
     coastWork:sailQA.pendingCoastalTiles.size + sailQA.pendingScenery.size + sailQA.pendingGroves.size + sailQA.ShorePropagation.jobs.length,
     shoreFields:[...sailQA.ShorePropagation.uniforms]};
@@ -133,7 +131,8 @@ function captureBaseline(sizes) {
   const drawn = window.__canvasPixels();
   let disagree = 0;
   for (let i = 0; i < drawn.length; i++) if (i % 4 !== 3 && drawn[i] !== canvas[i]) disagree++;
-  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail};
+  // The mirror is whichever of its two sizes the frame drew into.
+  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail, mirror:sailQA.MirrorView.tex};
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   for (const [name, size] of Object.entries(sizes)) {
@@ -150,7 +149,8 @@ async function captureMigration() {
   const {device, RT} = sailQA, grabs = window.__grabs = {};
   sailQA.render();
   grabs.canvas = {width:sailQA.canvas.width, height:sailQA.canvas.height, format:'rgba8unorm', data:window.__canvasPixels()};
-  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail};
+  // The mirror is whichever of its two sizes the frame drew into.
+  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail, mirror:sailQA.MirrorView.tex};
   const sizes = {};
   // Mip chains are targets too: the top level, the next one and a far one.
   const reads = Object.entries(textures).flatMap(([name, t]) => t.levels > 1 ? [0, 1, 4].map(level => [level ? name + ' mip ' + level : name, name, level]) : [[name, name, 0]]);
