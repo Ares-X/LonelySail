@@ -82,11 +82,24 @@ function installSwitches() {
   const channel = new MessageChannel();
   const nextTask = () => new Promise(resolve => { channel.port1.onmessage = resolve; channel.port2.postMessage(0); });
   state.sync = async () => {
+    if (gl.isContextLost()) throw Error('GPU context lost during ablation');
     const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
-    // The status of a sync object only changes between tasks.
-    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await nextTask();
-    gl.deleteSync(fence);
+    if (!fence) throw Error('Could not create GPU fence for ablation');
+    const deadline = performance.now() + 30000;
+    try {
+      gl.flush();
+      // The status of a sync object only changes between tasks.
+      for (;;) {
+        if (gl.isContextLost()) throw Error('GPU context lost during ablation');
+        const status = gl.clientWaitSync(fence, 0, 0);
+        if (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED) return;
+        if (status !== gl.TIMEOUT_EXPIRED) throw Error('GPU fence wait failed during ablation: ' + status);
+        if (performance.now() >= deadline) throw Error('GPU fence did not complete within 30s during ablation');
+        await nextTask();
+      }
+    } finally {
+      gl.deleteSync(fence);
+    }
   };
   state.apply = config => {
     const RT = sailQA.RT;
@@ -188,6 +201,8 @@ async function main() {
       {name:'sea without surface shading', plainOcean:true});
     for (const program of programs) configs.push({name:'no ' + program, skipPrograms:[program]});
     const selected = o.only ? configs.filter(c => o.only.split(',').some(part => c.name.includes(part))) : configs;
+    if (!selected.length) throw Error('No ablation configuration matches --only=' + o.only +
+      '; available: ' + configs.map(c => c.name).join(', '));
 
     const rows = [], baseline = [];
     for (const {name, realloc, ...config} of selected) {
