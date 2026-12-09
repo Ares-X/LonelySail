@@ -57,6 +57,22 @@ test('real WebGPU gallery thumbnail, model inspection, comparison, LOD and snaps
     a.lods=[{level:'lod-test',...b.model}];
     await route.fulfill({response,json:manifest});
   });
+  await page.goto('http://127.0.0.1:4174/');
+  await page.locator('#gallery-grid .gallery-card').first().waitFor({state:'visible'});
+  await page.locator('#search').fill('coiled-rope');
+  await page.locator('#gallery-grid .gallery-card').scrollIntoViewIfNeeded();
+  await page.locator('#gallery-grid img[data-generated=true]').waitFor({state:'visible'});
+  const thumbnail=await page.locator('#gallery-grid img[data-generated=true]').evaluate(async img=>{
+    await img.decode();
+    const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+    const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);const data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    const unique=new Set();
+    for(let i=0;i<data.length;i+=16)unique.add((data[i]>>3)*1024+(data[i+1]>>3)*32+(data[i+2]>>3));
+    return {width:canvas.width,height:canvas.height,colors:unique.size};
+  });
+  console.log('Rendered GLB thumbnail:',thumbnail);
+  assert.equal(thumbnail.width,320);assert.equal(thumbnail.height,200);assert.ok(thumbnail.colors>10);
+
   await page.goto('http://127.0.0.1:4174/?asset=coiled-rope');
   const adapter=await page.evaluate(async()=>{const a=await navigator.gpu?.requestAdapter();return a?{description:a.info?.description||'available'}:null;});
   assert.ok(adapter,'Actual WebGPU adapter required in CI');
@@ -98,24 +114,6 @@ test('real WebGPU gallery thumbnail, model inspection, comparison, LOD and snaps
   assert.ok(await page.locator('#clips option').count()>0);
   await page.locator('#play').click();
   assert.equal(await page.locator('#play').getAttribute('aria-pressed'),'true');
-  await page.locator('#overview-button').click();
-  await page.locator('#search').fill('coiled-rope');
-  await page.locator('#gallery-grid .gallery-card').scrollIntoViewIfNeeded();
-  await page.locator('#gallery-grid img[data-generated=true]').waitFor({state:'visible'}).catch(async error=>{
-    console.error('Gallery thumbnail status:',await page.locator('#thumb-progress').textContent());
-    throw error;
-  });
-  const thumbnail=await page.locator('#gallery-grid img[data-generated=true]').evaluate(async img=>{
-    await img.decode();
-    const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
-    const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);const data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-    const unique=new Set();
-    for(let i=0;i<data.length;i+=16)unique.add((data[i]>>3)*1024+(data[i+1]>>3)*32+(data[i+2]>>3));
-    return {width:canvas.width,height:canvas.height,colors:unique.size};
-  });
-  console.log('Rendered GLB thumbnail:',thumbnail);
-  assert.equal(thumbnail.width,320);assert.equal(thumbnail.height,200);assert.ok(thumbnail.colors>10);
-
   // This published candidate requires EXT_meshopt_compression.
   await page.goto('http://127.0.0.1:4174/?asset=gothic-church--v1');
   await page.waitForFunction(()=>document.querySelector('#hero').naturalWidth>0);
