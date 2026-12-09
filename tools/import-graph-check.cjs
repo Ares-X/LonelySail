@@ -6,10 +6,13 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const esbuild = require('esbuild');
 
-const limits = {largestCycle: 43, filesInCycles: 73, upwardEdges: 71};
+const limits = {largestCycle: 40, filesInCycles: 70, upwardEdges: 7};
 // Lower layers should not reach back up; directories not listed sit in layer 3.
 const layers = {core: 0, world: 1, vessels: 1, shaders: 1, render: 2, voyage: 2, ui: 4, startup: 4};
-const layer = file => layers[file.split('/')[1]] ?? 3;
+// These files in voyage/ are gameplay, not simulation: they sit with the other game systems.
+const gameplayVoyage = new Set(['anchorage', 'cabin', 'deck-walk', 'home-bay', 'position', 'routes', 'survival', 'temple-view']
+  .map(name => 'src/voyage/' + name + '.js'));
+const layer = file => gameplayVoyage.has(file) ? 3 : layers[file.split('/')[1]] ?? 3;
 
 const {metafile} = esbuild.buildSync({
   absWorkingDir: path.join(__dirname, '..'), entryPoints: ['src/game-entry.js', 'src/startup/spectator.js'],

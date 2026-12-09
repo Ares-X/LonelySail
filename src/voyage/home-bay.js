@@ -1,3 +1,4 @@
+import { UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { homeBayOrnaments } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -17,7 +18,6 @@ import { worldPropCollectors } from '../render/harbour-scene.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
-import { UI } from '../ui/hud.js';
 
 import { S, underway } from './state.js';
 import { unlitSecondLamp, unlitWorldProp } from '../render/harbour-pass.js';

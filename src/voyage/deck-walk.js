@@ -1,3 +1,4 @@
+import { UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { byId, closeDeckTools } from '../ui/dom.js';
 import { lerp } from '../core/math.js';
@@ -8,7 +9,6 @@ import { Cabin } from './cabin.js';
 
 import { cancelSailingButtons } from '../input/helm.js';
 
-import { UI } from '../ui/hud.js';
 
 import { activateVoyageAudio } from '../audio/voyage-audio.js';
 import { DeckFoley } from '../audio/deck-detail.js';

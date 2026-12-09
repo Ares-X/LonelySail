@@ -1,7 +1,7 @@
+import { UI } from '../voyage/aboard.js';
 import { distanceText } from '../navigation/chart.js';
 import { Naturalist } from './naturalist.js';
 import { VoyageLog } from './voyage-log.js';
-import { UI } from '../ui/hud.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
 

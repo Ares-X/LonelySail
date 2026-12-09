@@ -14,7 +14,6 @@ import { FogWater } from './fog-water.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';
 
-import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -24,7 +23,7 @@ import { Ledger } from '../storage/ledger.js';
 import { Freight } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { voyagePosition } from '../voyage/position.js';
-import { setSail } from '../voyage/aboard.js';
+import { setSail, UI } from '../voyage/aboard.js';
 
 const FogVoyage = {
   ...fogVoyageBook,

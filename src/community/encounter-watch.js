@@ -9,11 +9,10 @@ import { Weather } from '../world/weather.js';
 import { manualPace } from '../voyage/routes.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';
-import { UI } from '../ui/hud.js';
 import { EncounterVessel } from './encounter-vessel.js';
 import { CampShore } from '../camping/shore.js';
 import { EncounterNetwork } from './encounter-network.js';
-import { setSail } from '../voyage/aboard.js';
+import { setSail, UI } from '../voyage/aboard.js';
 import { EncounterInvite } from './encounter-invite.js';
 import { underway } from '../voyage/state.js';
 

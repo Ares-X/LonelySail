@@ -15,14 +15,13 @@ import { Cabin } from '../voyage/cabin.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
-import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingSound, FishingStation, toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD, FishingLead } from '../fishing/catch-journal.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { PortOffice } from '../harbour/port-office.js';
 import { CampShore } from '../camping/shore.js';
-import { setSail } from '../voyage/aboard.js';
+import { setSail, UI } from '../voyage/aboard.js';
 
 /* ---------- input ---------- */
 const Keys = {};

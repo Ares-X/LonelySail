@@ -1,6 +1,6 @@
 import { DEPARTURE, Globe, devilReef, pineIsland, sleeperBank, tabletSite } from './geography.js';
 import { TAU, add3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
-import { Weather, elderWeather } from './weather.js';
+import { CALM_WIND, Weather, elderWeather } from './weather.js';
 import { S } from '../voyage/state.js';
 
 /* ---------------- Sky model (CPU) ---------------- */
@@ -196,4 +196,21 @@ const Sky = {
   }
 };
 
-export { Sky };
+/* One-line sky reading for the log and the HUD. */
+function skyReading(W, sunY=Sky.sunDir[1]) {
+  if (W.lightning > .46) return ['storm','雷暴'];
+  if (W.wind > 21) return ['tempest','风暴'];
+  if (W.rain > .90) return ['downpour','暴雨'];
+  if (W.rain > .62) return ['heavyRain','大雨'];
+  if (W.rain > .25) return ['rain','中雨'];
+  if (W.rain > .05) return ['drizzle','小雨'];
+  if (W.fogA > .42) return ['fog','有雾'];
+  if (W.wind >= 13.9) return ['gale','大风'];
+  if (W.wind < CALM_WIND) return ['calm','无风'];
+  if (W.wind < 3.4) return ['breeze','微风'];
+  if (W.cloud > .77) return ['overcast','阴天'];
+  if (W.cloud > .47) return ['cloud','多云'];
+  return sunY < -.05 ? ['night','晴夜'] : ['clear','晴朗'];
+}
+
+export { Sky, skyReading };

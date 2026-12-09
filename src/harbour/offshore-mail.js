@@ -1,3 +1,4 @@
+import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { offshoreMailBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
@@ -16,7 +17,6 @@ import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigat
 import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 
-import { UI } from '../ui/hud.js';
 
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Treasury } from './treasury.js';

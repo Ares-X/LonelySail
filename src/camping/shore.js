@@ -1,3 +1,4 @@
+import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
@@ -15,7 +16,6 @@ import { Cabin } from '../voyage/cabin.js';
 import { PassagePilot } from '../navigation/pilotage.js';
 import { Keys, resetInput } from '../input/helm.js';
 
-import { UI } from '../ui/hud.js';
 
 import { CampLife } from './life.js';
 import { advanceShoreGait, bindShoreButtonTouches, SHORE_WALK_SPEED } from './controls.js';

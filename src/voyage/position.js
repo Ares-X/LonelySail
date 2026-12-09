@@ -1,3 +1,4 @@
+import { UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { byId } from '../ui/dom.js';
@@ -23,7 +24,6 @@ import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 
 import { VoyageLog } from '../journal/voyage-log.js';
-import { UI } from '../ui/hud.js';
 
 import { VoyageSurvival } from './survival.js';
 import { S, scenePresented, setUnderway, underway } from './state.js';
