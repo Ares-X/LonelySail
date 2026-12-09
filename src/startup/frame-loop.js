@@ -71,7 +71,7 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   if (simulated>0) Sky.updateLighting();
   presentVoyage(presentDt,elapsed);
   if (underway && !Anchorage.point && !CampShore.active && Activity.survival==='aboard') {
-    window.recordLonelySailTime?.(advanced);
+    window.recordLonelySailTime?.(advanced,RenderResolution.level);
   }
 }
 function frame(now) {

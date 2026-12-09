@@ -10,7 +10,7 @@ const maxBytes = 1800000;
 const scenery = new Set(['core', 'render', 'shaders', 'vessels', 'wildlife', 'world']);
 // The few files outside those directories that the scene is made of.
 const stage = new Set(['startup/cover-state', 'startup/runtime-status', 'startup/spectator', 'storage/keys', 'ui/dom',
-  'voyage/aboard', 'voyage/camera', 'voyage/catalog', 'voyage/observer-scene', 'voyage/sea-state', 'voyage/simulation',
+  'voyage/aboard', 'voyage/activity', 'voyage/camera', 'voyage/catalog', 'voyage/observer-scene', 'voyage/sea-state', 'voyage/simulation',
   'voyage/state'].map(name => 'src/' + name + '.js'));
 
 test('the website observer stays within budget and carries no gameplay', () => {
