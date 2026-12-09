@@ -1,3 +1,4 @@
+import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
@@ -9,10 +10,11 @@ import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { UI } from '../ui/hud.js';
+import { fishingBaits, fishingSpecies } from './species.js';
 import {
   FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingWeight, fishBehaviour, fishBehaviourNotes,
   fishingBedAt, fishingBottomWeight, fishingConditions, fishingGroundAt, fishingGrounds,
-  fishingLayerWeight, fishingPeriods, fishingSpecies, fishingWeathers, lurePresentations,
+  fishingLayerWeight, fishingPeriods, fishingWeathers, lurePresentations,
   pickFeedingFish, schoolProfile
 } from './grounds-and-gear.js';
 import { FishingEcology } from './school-ecology.js';
@@ -50,7 +52,7 @@ const Fishing = {
   castFraction:1, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
   target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'',
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
-  logPrefix:voyageProgressPrefix()+'fishing-log.', voyageLog:{}, pendingNotes:new Map(), legacyLogs:new Map(), logId:crypto.getRandomValues(new Uint32Array(4)).join('-'),
+  logPrefix:voyageProgressPrefix()+'fishing-log.', voyageLog:{}, pendingNotes:new Map(), legacyLogs:new Map(), logId:randomId(4),
   rods:[
     {id:'shore',name:'竹节矶竿',note:'竿梢柔韧，卸力顺手，最远抛 15 米。',length:2.7,color:'#9b7549',range:15,flex:1.18,reel:1.65},
     {id:'spinning',name:'海风纺车竿',note:'竿身轻快，收线较快，最远抛 18 米。',length:2.35,color:'#416d72',range:18,flex:.98,reel:2.15},
@@ -58,20 +60,8 @@ const Fishing = {
     {id:'surf',name:'海燕远投竿',note:'长竿适合远投，最远 22 米，回收路亚更快。',price:68,length:3.1,color:'#496862',range:22,flex:1.13,reel:2.42},
     {id:'deep',name:'深汐绞盘竿',note:'厚竿腰扛得住大鱼猛冲，最远抛 15 米。',price:94,length:2.05,color:'#805340',range:15,flex:1.52,reel:1.85}
   ],
-  baits:[
-    {id:'shrimp',method:'float',packPrice:5,name:'南极虾',note:'随漂悬游或贴底候口，竹荚鱼和鲷都爱吃。'},
-    {id:'worm',method:'float',packPrice:6,name:'沙蚕',note:'虫体在钩下舒展，适合礁边鲷类和小群鱼。'},
-    {id:'sardine',method:'float',packPrice:8,name:'沙丁鱼片',note:'油脂气味重，花鲈、石斑和外海大鱼都买账。'},
-    {id:'clam',method:'float',packPrice:9,name:'蛤肉',note:'取带裙边的一小块蛤肉穿钩，等礁底和沙底觅食的鱼咬住。'},
-    {id:'squid',method:'float',packPrice:11,name:'鱿鱼条',note:'细长鱿鱼肉垂在钩下，流一走末端便晃动，夜里守大鱼好用。'},
-    {id:'live-scad',method:'float',entryImpact:1,packPrice:18,name:'活竹荚鱼',note:'挂整尾活鱼守在受围的饵鱼群外侧。铜轮船竿适合承受大鱼的长冲。'},
-    {id:'minnow',method:'lure',swimDepth:.20,restDepth:.012,restSpeed:.12,name:'浅潜米诺',note:'持续收线会左右摆泳，停顿时缓缓上浮。'},
-    {id:'spoon',method:'lure',windage:.50,swimDepth:.075,restDepth:2.5,restSpeed:.20,name:'锤纹亮片',note:'收线闪光，短停后飘落，青花鲭常在此时追咬。'},
-    {id:'popper',method:'lure',windage:1.25,name:'波爬',note:'凹口在水面撞出水花。短收、停一拍再轻抽，引表层掠食鱼追咬。'},
-    {id:'feather',method:'lure',entryImpact:.50,windage:1.15,swimDepth:.20,restDepth:4,restSpeed:.30,name:'羽毛钩',note:'铅头带着羽束下沉。短收让它上挑，松线飘落时，留心竿尖。'},
-    {id:'jig',method:'lure',entryImpact:1,windage:.32,swimDepth:.13,restDepth:6,restSpeed:.43,name:'沉水铁板',note:'短收后松手沉降，能诱出石斑与深处的鲷。'}
-  ],
-  get species() {return fishingSpecies;},
+  baits:fishingBaits,
+  species:fishingSpecies,
   reelGear:1, lureDrive:0, jerkAge:1, pursuit:null, hookAttitude:null,
   get retrievePace() { return [.62,1,1.48][this.reelGear]; },
   get winding() { return this.held ? this.lureDrive : 0; },

@@ -33,9 +33,12 @@
 .market-season-row .market-actions{flex-direction:column;align-items:stretch;flex-shrink:0}
 #office-content .market-active-order button:last-child{color:#784938;background:transparent;border-color:#a88d71}
 #office-content .market-served{margin:0 0 8px;color:#665337;font:14px/1.5 var(--serif)}
-.market-details{margin:6px 0;border-bottom:1px solid var(--ledger-rule)}
-.market-details summary{padding:8px 0;color:#4d634e;cursor:pointer;font:600 13px/1.5 var(--sans)}
-@media(pointer:coarse){.market-details summary{min-height:44px;align-content:center}}
+.market-rules summary{padding:8px 0;color:#4d634e;cursor:pointer;font:600 13px/1.5 var(--sans)}
+@media(pointer:coarse){.market-rules summary{min-height:44px;align-content:center}}
+#office-content .market-season{padding:10px 12px;border:1px solid #c9ab76;border-left:3px solid var(--ledger-brass);border-radius:3px;background:#f8edd2}
+.market-quotes{margin-top:10px}
+.market-quotes td.market-best{color:#1f5546;font-weight:700}
+.market-quotes td[data-season]::before{content:attr(data-season);margin-right:6px;padding:1px 5px;border-radius:2px;color:#fff6df;background:var(--ledger-brass);font:600 10px/1.4 var(--sans);vertical-align:1px}
 .market-quotes{border-collapse:collapse;width:100%;font:13px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 .market-quotes :is(td,th){padding:6px 8px;text-align:right;border-bottom:1px solid var(--ledger-rule)}
 .market-quotes th:first-child{text-align:left}.market-quotes thead{color:#52614f;background:#dedfc9}
@@ -114,3 +117,34 @@
 @media(max-width:470px){
   .treasury-loan{padding:10px}.treasury-cash div{padding-left:10px}.treasury-log table{font-size:12px}
 }
+/* Per-ship hull insurance & 30% total-value salvage ledger cards. */
+.yard-policy-card,.treasury-insurance{margin:12px 0;padding:12px 15px;border:1px solid #bfb18f;border-radius:4px;background:#fbf6e8}
+.yard-policy-card header,.treasury-insurance header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px}
+.yard-policy-card header strong{font:650 16px/1.35 var(--serif);color:#253e38}
+#office-content .yard-valuation{margin:6px 0 4px;font:600 13px/1.5 var(--sans);color:#3b493f;font-variant-numeric:tabular-nums}
+.yard-policy-card small{display:block;font:12px/1.5 var(--sans);color:var(--ledger-muted)}
+.yard-policy-card footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:9px;padding-top:8px;border-top:1px dashed #c9bc9d}
+.policy-free{font:600 12px/1.3 var(--sans);color:#346052;padding:2px 7px;border-radius:3px;background:#e2ece6;border:1px solid #9db6a8}
+.policy-pips{gap:3px}
+#office-content .treasury-insurance h3{margin:0}
+.treasury-ncd{font:600 12px/1.35 var(--sans);color:#6f5222}
+#office-content .treasury-ins-note{margin:6px 0 8px;font:12px/1.5 var(--sans);color:var(--ledger-muted)}
+.treasury-policies{display:grid;gap:8px}
+.treasury-policy-row{padding-top:8px;border-top:1px dashed #c4b799}
+.treasury-policy-copy{min-width:0;display:grid;gap:3px}
+.treasury-policy-copy strong{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font:650 15px/1.35 var(--serif);color:#263940}
+.treasury-salvage,.yard-salvage{display:grid;gap:8px;margin-bottom:10px}
+.salvage-card{padding:11px 13px;border:1px solid #b57b61;border-left:4px solid #8f3e26;border-radius:4px;background:#fdf1e9;color:#2f2a26}
+.salvage-card header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.salvage-card header strong{font:650 16px/1.35 var(--serif);color:#752e1c}
+.salvage-fee{font:650 12px/1.3 var(--sans);color:#7b311e;background:#f5d7ca;padding:2px 7px;border-radius:3px;font-variant-numeric:tabular-nums}
+.salvage-card p{margin:5px 0 3px;font:13px/1.45 var(--sans);font-variant-numeric:tabular-nums}
+.salvage-card small{display:block;font:12px/1.45 var(--sans);color:#655147}
+.salvage-card footer{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.salvage-card button{min-height:38px;padding:6px 11px;border-radius:4px;font:600 12px/1.25 var(--sans);border:1px solid #752e1c;background:#7c3623;color:#fff4e2}
+.salvage-card button:hover:not(:disabled){background:#632919}
+.salvage-card button.office-secondary{background:#fff8ef;color:#2a4842;border-color:#7c938a}
+.salvage-card button.office-secondary:hover:not(:disabled){background:#e7eee8}
+.salvage-card button.office-cancel{background:transparent;color:#7a4332;border-color:#c29d8b}
+.salvage-card button:disabled{opacity:.55;cursor:default}
+@media(pointer:coarse){.salvage-card button{min-height:44px}}

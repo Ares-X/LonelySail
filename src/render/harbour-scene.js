@@ -29,7 +29,9 @@ const HarbourScene = {
 function visibleHarbourPort(object,eye,vp,stamp) {
   const {port,work,model}=object;
   const x=Globe.dx(port.x-Waves.originX)+work.x, z=port.z-Waves.originZ+work.z;
-  if (Math.hypot(x-eye[0],z-eye[2])>1200 || !inView(vp,x,z,work.gangway+11,13)) return false;
+  // The sun shadow collects works without a view volume: a pier behind the
+  // camera still shades the water ahead of it.
+  if (Math.hypot(x-eye[0],z-eye[2])>1200 || vp && !inView(vp,x,z,work.gangway+11,13)) return false;
   if (stamp!==object.stamp || x!==object.x || z!==object.z) {
     harbourModel(x,z,port.id==='home',model);
     for (const [i,local] of work.lamps.entries()) M4.xform(model,local,object.lamps[i]);

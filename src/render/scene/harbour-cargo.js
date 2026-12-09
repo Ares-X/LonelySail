@@ -1,9 +1,9 @@
 import {
-  Box3,BufferGeometry,DirectionalLight,DoubleSide,Float32BufferAttribute,Group,HemisphereLight,
+  Box3,BufferGeometry,DoubleSide,ExternalTexture,Float32BufferAttribute,Group,
   Mesh,PointLight,ShaderMaterial,Vector3
 } from 'three';
 import {disposeVoyageObject,loadVoyageGLTF} from './asset-gltf.js';
-import {shadeVoyageObject} from './scene-material.js';
+import {TEXTURED_PROP_RENDER_ORDER,shadeVoyageObject} from './scene-material.js';
 
 const supplies=[
   {name:'交接木箱',url:'assets/harbour/delivery-crate.glb',x:-1.43,z:3.25,yaw:.16},
@@ -61,16 +61,18 @@ function cargoContactMesh(specs,deck,uniforms) {
   return mesh;
 }
 
-function buildCargo(scene,deck) {
+function buildCargo(scene,deck,shadows) {
   const controller=new AbortController(), {signal}=controller;
   const group=new Group(), models=new Group();
   group.name='起航港货具';
-  group.renderOrder=models.renderOrder=10000;
+  group.renderOrder=models.renderOrder=TEXTURED_PROP_RENDER_ORDER;
   models.matrixAutoUpdate=false;
-  const fill=new HemisphereLight(0,0,Math.PI), sun=new DirectionalLight(0,Math.PI), moon=new DirectionalLight(0,Math.PI);
   const lantern=new PointLight(0,0,11,2);
   const uniforms={sceneStorage:{value:1},sceneWet:{value:0},sceneFog:{value:0},sceneFogColor:{value:new Vector3()}};
-  group.add(models,fill,sun,moon,lantern);
+  // The sun and moon beams come from the voyage's own two shadow layers.
+  if (shadows) Object.assign(uniforms,{uBoatShadow:{value:null},uLightVP:{value:null},uWorksLightVP:{value:null},
+    uWorksReady:{value:0},uWorksTexel:{value:0},uWorksDepth:{value:0},uSceneSunDir:{value:new Vector3()},uSceneMoonDir:{value:new Vector3()}});
+  group.add(models,lantern);
   scene.add(group);
   const contactSpecs=[];
   let state='loading', contact;
@@ -84,15 +86,15 @@ function buildCargo(scene,deck) {
     object.traverse(node=>{
       // The borrowed berth geometry binds its uniforms before Three changes
       // programs. Complete those draws before entering textured materials.
-      if(node.isGroup||node.isMesh) node.renderOrder=10000;
+      if(node.isGroup||node.isMesh) node.renderOrder=TEXTURED_PROP_RENDER_ORDER;
       if(!node.isMesh) return;
       for(const material of Array.isArray(node.material)?node.material:[node.material]) {
-        material.onBeforeCompile=shader=>shadeVoyageObject(shader,uniforms);
-        material.customProgramCacheKey=()=> 'harbour-cargo';
+        material.onBeforeCompile=shader=>shadeVoyageObject(shader,uniforms,!!shadows);
+        material.customProgramCacheKey=()=> 'harbour-cargo'+(shadows?'-shadow':'');
       }
     });
     slot.name=spec.name;
-    slot.renderOrder=10000;
+    slot.renderOrder=TEXTURED_PROP_RENDER_ORDER;
     slot.position.set(spec.x,deck+(spec.footprint ? .002 : .012),spec.z);slot.rotation.y=spec.yaw;
     slot.add(object);models.add(slot);
     if(spec.footprint) contactSpecs.push(spec);
@@ -108,27 +110,38 @@ function buildCargo(scene,deck) {
   });
   return {
     group,models,get assetState(){return state;},
-    update({berth,sky,weather,flash,storageScale}) {
+    update({berth,sky,weather,storageScale}) {
       models.matrix.fromArray(berth.model);models.matrixWorldNeedsUpdate=true;
       if(contact) {contact.matrix.copy(models.matrix);contact.matrixWorldNeedsUpdate=true;}
-      fill.color.fromArray(sky.ambTop).addScalar(flash*.44);
-      fill.groundColor.fromArray(sky.ambBot);
-      sun.color.fromArray(sky.sunCol);sun.position.fromArray(sky.sunDir);
-      moon.color.fromArray(sky.moonCol);moon.position.fromArray(sky.moonDir);
       lantern.color.fromArray(berth.light.colour);lantern.position.fromArray(berth.light.lamp);
       lantern.intensity=berth.light.intensity*4.2;
       uniforms.sceneStorage.value=storageScale;
       uniforms.sceneWet.value=weather.rain*.65;
       uniforms.sceneFog.value=weather.fog;
       uniforms.sceneFogColor.value.fromArray(sky.fogCol);
+      if (shadows) {
+        const fit=shadows();
+        if (fit.shadow) {
+          // The voyage owns the depth array; Three only binds it to its own sampler.
+          uniforms.uBoatShadow.value ??= new ExternalTexture(fit.shadow);
+          uniforms.uLightVP.value=fit.vessel; uniforms.uWorksLightVP.value=fit.works;
+          uniforms.uWorksReady.value=fit.ready; uniforms.uWorksTexel.value=fit.texel; uniforms.uWorksDepth.value=fit.depth;
+          uniforms.uSceneSunDir.value.fromArray(sky.sunDir); uniforms.uSceneMoonDir.value.fromArray(sky.moonDir);
+        }
+      }
     },
+    // The models on the berth cast in the works' shadow layer. The contact patch
+    // stays out while they do: it is a decal on the deck they stand on.
+    // How many models stand in the works' shadow layer; a change asks for a fresh cast.
+    get casting() {return group.visible ? models.children.length : 0;},
+    setCast(on) {if (contact) contact.visible=!on;},
     dispose() {
       controller.abort();group.removeFromParent();disposeVoyageObject(group);group.clear();
     }
   };
 }
 
-export function harbourCargoScene(scene,renderer) {
+export function harbourCargoScene(scene,renderer,shadows) {
   let cargo=null;
   function release() {
     if(!cargo) return;
@@ -137,6 +150,8 @@ export function harbourCargoScene(scene,renderer) {
   return {
     get assetState(){return cargo?.assetState??'idle';},
     get models(){return cargo?.models??null;},
+    get casting() {return cargo?.casting ?? 0;},
+    setCast(on) {cargo?.setCast(on);},
     release,
     prepare(frame) {
       if(!frame) {release();return false;}
@@ -144,7 +159,7 @@ export function harbourCargoScene(scene,renderer) {
         if(cargo) cargo.group.visible=false;
         return false;
       }
-      cargo??=buildCargo(scene,frame.berth.work.deck);
+      cargo??=buildCargo(scene,frame.berth.work.deck,shadows);
       cargo.group.visible=cargo.models.children.length>0;
       if(cargo.group.visible) cargo.update(frame);
       return cargo.group.visible;

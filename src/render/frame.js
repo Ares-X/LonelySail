@@ -15,17 +15,20 @@ import { cloudNoise, reflectionTex, shadowTex, showerDepth, showerLight } from '
 import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
-import { TempleView, templeSite } from '../navigation/chart.js';
+import { templeSite } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { Fishing } from '../fishing/angling.js';
 import { S } from '../voyage/state.js';
-import { drawFilteredRigging, drawVesselShadow } from './passes/vessels.js';
+import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
+import { collectHarbourObjects, lighthouseBeacons } from './harbour-pass.js';
 import { ElderGaze, drawUndersea, drawVeils, elderWeather } from './passes/apparitions.js';
 import {
   drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, updateShowerAtlas,
   updateSkyReflection
 } from './passes/atmosphere.js';
 import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objects.js';
-import { drawOceanSurface, oceanGridCenter } from './passes/ocean.js';
+import { drawOceanSurface, mirrorBlurLevels, oceanGridCenter } from './passes/ocean.js';
+import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
 import { finishScene, sceneStorageRange } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
@@ -73,40 +76,66 @@ function drawVoyageFrame(omit, timer) {
   gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerDepth);
   gl.activeTexture(gl.TEXTURE0);
   updateSkyReflection(timer);
+  const coastFrameTime=performance.now();
   const lightVP = drawVesselShadow(timer);
+  const works=collectHarbourObjects(Cam.pos,null,coastFrameTime,lighthouseBeacons(Cam.pos,null));
+  drawWorksShadow(timer, works);
   gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex);
-  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, shadowTex);
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
   timer?.begin('sceneReflection');
-  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.mirrorFBO); gl.viewport(0,0,RT.mirrorW,RT.mirrorH);
+  beginMirror(mirrorBlurLevels(W));
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
   gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
-  const coastFrameTime=performance.now();
+  // Overlapping ridges and both faces of the clipped shore would each run the
+  // whole land shader. Their depth goes first, as it does for the main view.
+  gl.colorMask(false,false,false,false);
+  drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true, undefined, 'depth');
+  gl.colorMask(true,true,true,true);
   drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
   DriftIce.prepare();
   DriftIce.draw(mirrorVP,mirrorEye,true);
-  drawLightning(mirrorVP,mirrorEye,RT.mirrorW,RT.mirrorH,true);
+  drawLightning(mirrorVP,mirrorEye,MirrorView.w,MirrorView.h,true);
   drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,RT.mirrorTex); gl.generateMipmap(gl.TEXTURE_2D);
+  finishMirror();
   timer?.end();
   gl.activeTexture(gl.TEXTURE0);
+  gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
+  // Every land draw of this frame uses the same survey fade, geomorph and clip plane.
+  const landDepth=()=>{
+    gl.colorMask(false,false,false,false);
+    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'depth');
+    gl.colorMask(true,true,true,true);
+  };
+  // Multisampling resolves into the composite target only after the scene is
+  // drawn. Until then it holds the land, shaded once per pixel, with the
+  // distance to the eye in alpha.
+  const landImage=RT.landImage;
+  if(landImage){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,RT.sceneFBO); gl.viewport(0,0,RT.w,RT.h);
+    gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    landDepth();
+    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade');
+  }
   gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms || RT.sceneFBO); gl.viewport(0, 0, RT.w, RT.h);
-  gl.disable(gl.BLEND); gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   // Resolve the opaque island depths before shading water or the overlapping
   // ridges behind them, including multisample coverage along the shoreline.
-  // Use the same survey fade, geomorph and clip plane in both draws.
-  gl.colorMask(false,false,false,false);
-  drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,true);
-  gl.colorMask(true,true,true,true);
+  if(landImage){
+    // Binding a coast survey leaves its own unit active.
+    gl.activeTexture(gl.TEXTURE0);
+    const unit=gl.getParameter(gl.TEXTURE_BINDING_2D);
+    gl.bindTexture(gl.TEXTURE_2D,RT.sceneTex);
+    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'resolve');
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,unit);
+  }else landDepth();
   drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer);
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
-  const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit);
+  const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, landImage ? 'objects' : undefined);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
   drawVoyageSky(timer);
   drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);

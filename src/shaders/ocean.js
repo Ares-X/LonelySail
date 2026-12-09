@@ -720,6 +720,7 @@ float causticLight(vec2 sunFoot,vec2 wind,vec2 dx,vec2 dy){
 uniform vec3 uDaySea; // daylight in fair seas, wind chop, overcast
 uniform vec2 uWindDir,uWindTravel,uGaleSea; // developed wind sea, local storm
 uniform highp sampler2D uSceneReflection; uniform mat4 uReflectionVP;
+uniform vec2 uMirrorBlur; // mip levels of blur on every mirror sample; 1 when the mirror is the half-size target
 uniform vec2 uTempleXZ; uniform float uTempleVis,uTrenchDay,uElderWeather;
 out vec4 o;
 uniform float uCoaming; uniform vec4 uBridgeDeck;
@@ -1603,14 +1604,15 @@ void main(){
   float inView=smoothstep(0.,.045,min(border.x,border.y))*step(.001,rc.w);
   // A pixel covers both lit water and land at a broken shoreline. Include
   // the optical width of unresolved wind facets when filtering its coverage.
-  vec2 mirrorSize=vec2(textureSize(uSceneReflection,0));
+  // Blur is measured in texels of the full-size mirror, whichever target was drawn.
+  vec2 mirrorSize=vec2(textureSize(uSceneReflection,0))*exp2(uMirrorBlur.y);
   vec2 coastDx=dFdx(coastUV)*mirrorSize, coastDy=dFdy(coastUV)*mirrorSize;
   float shoreSpread=.24*sqrt(opticalVariance);
   float shoreRadius=shoreSpread*mirrorSize.y/max(.27,rc.w);
   float projected=max(length(coastDx),length(coastDy));
   float coastLod=log2(max(1.,sqrt(shoreRadius*shoreRadius+projected*projected)));
-  coastLod+=mix(1.+6.*uRough,.18+.60*uDaySea.y,uDaySea.x);
-  vec4 reflectedScene=textureLod(uSceneReflection,coastUV,coastLod);
+  coastLod+=uMirrorBlur.x;
+  vec4 reflectedScene=textureLod(uSceneReflection,coastUV,max(0.,coastLod-uMirrorBlur.y));
   // A close reflection originates at this displaced water parcel. Reproject
   // the point on the neighboring plank or deck into the actual mirrored boat.
   if(wallGap<1.4*uHullSize.y || nearBridge){
@@ -1630,7 +1632,7 @@ void main(){
       vec4 clip=uReflectionVP*vec4(vWorld+R*hit,1.);
       vec2 uv=.5+.5*clip.xy/max(.001,clip.w), edge=min(uv,1.-uv);
       float valid=smoothstep(0.,.045,min(edge.x,edge.y))*step(.001,clip.w);
-      vec4 local=textureLod(uSceneReflection,uv,min(3.2,coastLod));
+      vec4 local=textureLod(uSceneReflection,uv,max(0.,min(3.2,coastLod)-uMirrorBlur.y));
       reflectedScene=mix(reflectedScene,local,valid*local.a*(1.-smoothstep(1.6,2.6,hit/uHullSize.y)));
     }
   }
@@ -1696,6 +1698,7 @@ void main(){
   }
   vec2 skyDirect=direct;
   if(nearVessel) direct*=vesselLightAt(vWorld,L,uMoonDir);
+  direct*=worksLightAt(vWorld,vec3(0.,1.,0.),L,uMoonDir);
   vec3 sunlight=uSunCol*direct.x, moonlight=uMoonCol*direct.y;
   vec3 amb=uAmbTop*(1.-.88*blockedSky);
   vec3 body=uWaterCol*(amb*.74+sunlight*max(dot(N,L),0.)*.29+moonlight*.15)*(1.-.6*uMirror);

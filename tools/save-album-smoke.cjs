@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const file=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function voyage(context) {
@@ -31,8 +31,7 @@ async function readAlbum(page) {
 }
 
 async function main() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const source=await browser.newContext({viewport:{width:1024,height:640}}), page=await voyage(source);
     await openAlbum(page);

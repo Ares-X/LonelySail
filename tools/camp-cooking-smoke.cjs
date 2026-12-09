@@ -5,7 +5,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 game.search='scene=01&test';
 
@@ -56,8 +56,7 @@ async function accounting(page) {
   });
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,offline:true});
     const page=await context.newPage();
@@ -104,7 +103,16 @@ async function accounting(page) {
     // Legacy stock can lack kg. On a single serving the rounded lot value and
     // inferred kilograms must both decrease using FishMarket.take.
     await page.evaluate(async()=>{
-      await sailQA.Ledger.change(({fishMarket:m})=>{delete m.hold.sardine.kg;});
+      // Write the old record itself; the weight is filled when an account is read.
+      await new Promise((resolve,reject)=>{
+        const tx=sailQA.Ledger.db.transaction('accounts','readwrite'), store=tx.objectStore('accounts');
+        store.get('captain').onsuccess=e=>{
+          const account=e.target.result; delete account.fishMarket.hold.sardine.kg; account.revision++;
+          store.put(account,'captain');
+        };
+        tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
+      });
+      await sailQA.Ledger.reload();
       grillFixture.advance(0);
     });
     const before=await accounting(page);

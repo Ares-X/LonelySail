@@ -5,7 +5,7 @@ const {ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test';
 const action=(page,key)=>page.locator('[data-office-key="weather-survey-'+key+'"]');
 
@@ -25,8 +25,7 @@ async function stationFixture(page,id,period=0) {
 }
 
 async function report() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
   await context.route(/^https?:/,request=>request.abort());
   const page=await context.newPage(), errors=[];
@@ -132,9 +131,9 @@ async function report() {
       const backup=await sailQA.SaveArchive.snapshot();
       return sailQA.SaveArchive.parse(JSON.stringify(backup)).account;
     });
-    assert.equal(settlement.coins,legacy.coins+150);
+    assert.equal(settlement.coins,legacy.coins+260);
     assert.deepEqual(settlement.freight,legacy.freight);
-    assert.deepEqual(settlement.weatherSurvey.receipt,{id,port:'cape',reading:recorded,gross:150,net:150});
+    assert.deepEqual(settlement.weatherSurvey.receipt,{id,port:'cape',reading:recorded,gross:260,net:260});
     await assert.rejects(contender.evaluate(()=>sailQA.WeatherSurvey.deliver()),/没有待办/);
     await page.waitForFunction(id=>sailQA.Ledger.state.weatherSurvey.receipt?.id===id,id);
     // Restoring a backup from this same tab must also release its old ownership.

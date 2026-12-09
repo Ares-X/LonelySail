@@ -5,12 +5,11 @@ const {ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const page=await browser.newPage({viewport:{width:800,height:550}});
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
@@ -22,7 +21,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
       await Promise.all([sailQA.Chart.paper,sailQA.Chart.worldPlate].map(image=>image.decode()));
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       sailQA.UI.update(.5,sailQA.Weather.cur);
-      const fields=['places','course-read','clock-read','rose','hour-hand','min-hand','helm-axis','manual-pace',
+      const fields=['places','course-read','clock-read','weather-read','compass-scale','course-mark','wind-mark','helm-axis','manual-pace',
         'speed-read','rig-read','trim-read','trim-mode','wind-reading','heading-reading','status',
         'passage-start','passage-rate','passage-helm','pilot-note','chart-nearest','trial-card','route'];
       const observer=new MutationObserver(()=>{});

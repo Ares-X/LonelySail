@@ -1,3 +1,5 @@
+import { voyageLogRecord } from '../storage/account-records.js';
+import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
@@ -17,31 +19,9 @@ import { resumeVoyage } from '../startup/voyage.js';
 
 /* One local history entry per continuous sail. IndexedDB writes are batched. */
 const VoyageLog = {
-  voyageLimit:24, eventLimit:36, noteLimit:320,
+  ...voyageLogRecord,
   id:null, pending:[], nextSample:0, lastWrite:-Infinity, savedDistance:0,
   port:null, portCandidate:null, portSince:0, weather:null, weatherCandidate:null, weatherSince:0, leg:0,
-  fresh() { return {voyages:[]}; },
-  validId(id) { return typeof id==='string' && /^(?:\d{1,10}-){2}\d{1,10}$/.test(id); },
-  validate(book) {
-    const text=(value,limit)=>typeof value==='string' && value.length<=limit;
-    const stamp=value=>Number.isSafeInteger(value) && value>0 && value<=8640000000000000;
-    const ids=new Set();
-    if (book.voyages.length>this.voyageLimit) throw Error('航程日志数量超出上限。');
-    for (const v of book.voyages) {
-      if (!this.validId(v?.id) || ids.has(v.id) || !stamp(v.started) || !text(v.note,this.noteLimit) ||
-          !text(v.ship,48) || !Number.isSafeInteger(v.distance) || v.distance<0 ||
-          !Array.isArray(v.events) || v.events.length>this.eventLimit) throw Error('航程日志格式无效。');
-      ids.add(v.id);
-      const keys=new Set();
-      for (const e of v.events) {
-        if (!text(e?.id,112) || keys.has(e.id) || !text(e.label,80) || !text(e.water,48) ||
-            !text(e.clock,5) || !Number.isSafeInteger(e.x) || !Number.isSafeInteger(e.z) ||
-            Math.abs(e.x-DEPARTURE.x)>Globe.width/2+1 || Math.abs(e.z-DEPARTURE.z)>Globe.pole+128)
-          throw Error('航程日志事件格式无效。');
-        keys.add(e.id);
-      }
-    }
-  },
   position() {
     const x=Weather.absX(), z=Weather.absZ();
     return {x:Math.round(Globe.xNear(x,DEPARTURE.x)),z:Math.round(clamp(z,DEPARTURE.z-Globe.pole,DEPARTURE.z+Globe.pole)),
@@ -57,7 +37,7 @@ const VoyageLog = {
     this.mayResume=false;
     const restored=resumed && this.validId(resumed.id) && Number.isSafeInteger(resumed.started) &&
       resumed.started>0 && resumed.started<=8640000000000000;
-    this.id=restored ? resumed.id : crypto.getRandomValues(new Uint32Array(3)).join('-');
+    this.id=restored ? resumed.id : randomId();
     this.started=restored ? resumed.started : Date.now();
     this.port=this.portCandidate=PortOffice.atPort();
     this.weather=skyReading(Weather.cur)[1];

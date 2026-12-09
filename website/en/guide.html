@@ -24,6 +24,14 @@
       <dd>This passage starts at night off the northern ice. Follow the glacier’s edge, look up at the aurora, then turn back toward the water to see its reflection.</dd>
     </dl>
   </section>
+  <section aria-labelledby="heavy-weather">
+    <h2 id="heavy-weather">Heavy weather, going overboard, and wrecks</h2>
+    <ol>
+      <li><strong>Watch the wave bearing and countdown.</strong> When the orange wave warning appears, shorten sail with <kbd>S</kbd> or the on-screen sail controls. Turn the bow toward the wave so it does not hit you broadside.</li>
+      <li><strong>Swim back to the hull.</strong> Use <kbd>W</kbd>, <kbd>A</kbd>, <kbd>S</kbd>, <kbd>D</kbd>, the arrow keys, or the on-screen swim controls. Get alongside before the countdown runs out. When “Climb aboard” (攀回船) is available, select it or press <kbd>Space</kbd>.</li>
+      <li><strong>Start again from port after a wreck.</strong> Select “Return to port” (返回港口) in the casualty report. Cargo and fish in the hold are lost. An insured boat can be salvaged for 30% of its total value with upgrades intact, or given up for 10%; an uninsured one is gone for good, upgrades included. If the free Egret sinks, the boatyard provides a new one without your old upgrades.</li>
+    </ol>
+  </section>
   <section aria-labelledby="fishing">
     <h2 id="fishing">Fishing from the boat</h2>
     <p>Try a float on your first cast. Press <kbd>F</kbd> to furl the sail and prepare the rod. Open Tackle (钓具) and select the float (浮漂). Aim with the left and right arrow keys, adjust distance with up and down, and tap Space to cast. Wait through the first little dips. Strike when the float goes down and stays down.</p>
@@ -39,6 +47,15 @@
     <p>At the home harbor or Beacon Cape, open Harbor Office → Freight (港务 → 货运). Check the destination and cargo before accepting a job. You can carry one consignment at a time. Express letters have deadlines. Glass and pilot lamps need careful handling. A heavy load puts the hull deeper in the water, so give shoals a wide berth. Enter the destination marker to hand over the cargo at the harbor office.</p>
     <p>Visit the fish market (鱼市) to compare prices at the two ports, or keep a fish for a restaurant order. Take your freight earnings to the shipwright (船匠) for upgrades to the rudder, rig, and hull frames.</p>
     <p>While in port, press <kbd>B</kbd> or open Ship’s gear → Boatyard (航具 → 船坞) to buy a boat or switch to one you own. Open a boat’s card to compare payload, draft, handling in waves, and rudder response. Look at Danxia (丹霞) for fragile cargo, Duxing (渡星) for crosswind passages, and Yeya (夜鸦) for bulk freight.</p>
+    <p>Insure boats you buy at the boatyard, shipwright or bank. A policy covers four completed jobs, so remember to renew it. Boats have two prices: preferential once you reach a navigation, fishing or natural-history goal, otherwise the direct price.</p>
+  </section>
+  <section aria-labelledby="weather-survey">
+    <h2 id="weather-survey">Offshore weather survey</h2>
+    <ol>
+      <li><strong>Pick up the log at Beacon Cape (灯岬港).</strong> Open Harbor Office → Offshore Weather Survey (港务 → 外海测候) and select “Collect survey log” (领取测候簿). Mark either the channel station (风口测候区) or the southern station (海峡南缘测候区) on the chart. Take the southern route if the channel is rough.</li>
+      <li><strong>Record the conditions inside the zone.</strong> Stay aboard, stop fishing or other activities, and find water at least 4 m deep. Shorten sail to around 5 knots or less, then reopen the survey tab and select “Record conditions” (记录实况). If you used a weather preview, wait for natural weather to return.</li>
+      <li><strong>Deliver the log back at Beacon Cape.</strong> You only need one reading. Once in port, select “Hand in survey log” (交回测候簿) on the same tab.</li>
+    </ol>
   </section>
   <section aria-labelledby="journal">
     <h2 id="journal">Spyglass, logbook, and postcards</h2>
@@ -73,6 +90,14 @@
     <p>Your voyage is saved in the current browser. Before changing devices or moving between the live game, playtest site, and offline file, open the original game. Choose Sailing handbook → Save backup → Export save (航海手册 → 存档备份 → 导出存档) and keep the JSON file. In the destination game, return to the same menu and choose Import save (导入存档).</p>
     <p>Before going offline, use the download link below to save <code>lonelysail.html</code> to your device, then open it in a browser that supports WebGL 2. If graphics keep cutting out, try the low-memory launch link. In the game, open Sailing handbook → Sound and graphics (航海手册 → 声音与画质) to change the graphics settings.</p>
     <p><a href="{{GAME}}download/lonelysail.html">Download the offline edition</a> · <a href="{{GAME}}?graphics=safe">Launch in low-memory mode</a></p>
+  </section>
+  <section aria-labelledby="graphics-troubleshooting">
+    <h2 id="graphics-troubleshooting">What if the game freezes or loses its picture in Chrome?</h2>
+    <p>Note where it stopped: preparing the voyage, after sailing began, or after clicking Low-memory mode. Keep your usual hardware acceleration setting for the first reproduction.</p>
+    <ol>
+      <li>In another Chrome tab, type <code>chrome://gpu</code> in the address bar. Capture Graphics Feature Status and note the GPU and driver version. If Chrome still responds afterward, capture the same details again.</li>
+      <li>Optional: open the console with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> (<kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>J</kbd> on Mac), enable Preserve Log in its settings, then reproduce the issue and capture the error. Screenshots are enough. Don’t post the full browser report or a private invitation link. <a href="https://developer.chrome.com/docs/devtools/console/reference">Chrome’s console settings</a></li>
+    </ol>
   </section>
   <section aria-labelledby="questions">
     <h2 id="questions">Common questions</h2>

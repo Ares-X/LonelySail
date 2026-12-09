@@ -12,7 +12,7 @@ const {execFileSync} = require('node:child_process');
 const {offlineRevision} = require('./offline-revision.cjs');
 const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 const root = path.resolve(__dirname, '..');
 const atlas = path.join(root, 'output', '奇幻海域');
@@ -383,8 +383,7 @@ async function main() {
   const stage=await fs.mkdtemp(path.join(capture?path.dirname(atlas):os.tmpdir(),'.atlas-check-'));
   let browser;
   try{
-    browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
-      args:process.platform==='darwin'?['--enable-webgl','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=metal']:[]});
+    browser=await launchBrowser({args:process.platform==='darwin'?['--enable-webgl','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=metal']:[]});
     const shots=await browser.newContext({viewport,deviceScaleFactor:1});
     await shots.addInitScript(()=>{let n=9848;Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);});
     const errors=[];

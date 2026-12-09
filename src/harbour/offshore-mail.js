@@ -1,3 +1,5 @@
+import { offshoreMailBook } from './contract-books.js';
+import { randomId } from '../core/voyage-random.js';
 import { Waves } from '../world/waves.js';
 import { Islands } from '../world/coastlines.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -9,9 +11,8 @@ import { Weather } from '../world/weather.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from '../voyage/routes.js';
 import { Cam } from '../voyage/camera.js';
-import {
-  Chart, TempleView, bearingText, chartLeg, compassPoint, courseTo, distanceText
-} from '../navigation/chart.js';
+import { Chart, bearingText, chartLeg, compassPoint, courseTo, distanceText } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
@@ -21,7 +22,7 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
 import { MailRelay } from './mail-relay.js';
-import { Freight } from './freight.js';
+import { Freight, renderWaveDifficulty } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { voyagePosition } from '../voyage/position.js';
 import { activateVoyageAudio } from '../startup/voyage.js';
@@ -30,7 +31,7 @@ import { MailboatWater } from '../vessels/mailboat.js';
 const mailboatDepthAt=(x,z)=>Islands.chartDepth(x,z);
 
 const OffshoreMail = {
-  section:'offshoreMail',
+  ...offshoreMailBook,
   station:{tab:'mail',group:'quay',label:'海上邮栈',short:'邮栈',icon:'post'},
   quayNotice() {
     return {key:'open-post',action:'去邮栈',detail:this.book.active ? '寻船簿还夹在邮栈。' :
@@ -40,20 +41,19 @@ const OffshoreMail = {
   changeApproach(previous,next) { if (this.live && this.mark===previous) this.mark=next; },
   trip:null, busy:false, writing:false, saveAt:0, strain:0,
   stories:{
-    mirror:{title:'一袋迟到的信',person:'阿穗',pay:44,
+    mirror:{title:'一袋迟到的信',person:'阿穗',pay:96,
       lead:'「阿穗说好早饭前来拿信。云镜海口只听见两声铃，没看见她那块蓝篷。」',
-      brief:'去云镜海口应铃。找到蓝篷后，把人和信袋带回任一港。邮资 44 银币。',
+      brief:'去云镜海口应铃。找到蓝篷后，把人和信袋带回任一港。邮资 96 银币。',
       boarded:'阿穗把油布信袋递过来，跟着跨上你的船。「信是干的。我的小艇……你看这阵风，咱们拖得动吗？」',
       ride:'阿穗赶上了过路的船工，把联络的铃号教给他们。下一趟寻船，有人会先替你听一耳朵。',
       tow:'阿穗把艇系在邮栈，解下用过的麻缆。船匠在里面编进一截能吃劲的软索，留给你下次拖船。'},
-    squall:{title:'风口换班',person:'小满',pay:120,grade:3,
+    squall:{title:'风口换班',person:'小满',pay:380,grade:3,
       lead:'风口上的报潮员小满托船带话：「半截桅还挂着灯，我守完这班。来接我，把这几天的涌向带给两港。」',
-      brief:'往风暴海峡东口找报潮艇。小满带着测候簿，等你鸣号。两港合付 120 银币。',
+      brief:'往风暴海峡东口找报潮艇。小满带着测候簿，等你鸣号。两港合付 380 银币。',
       boarded:'小满把记满涌向的簿子塞进信袋。「站了三夜，今天换我坐船。空艇要是拖不稳，就让它在这里候风。」',
       ride:'小满把涌向一页页贴在栈桥。过路船认得了背风水道，挂起邮旗，接走了头一袋信。',
       tow:'小满把测候艇交还船匠。修好的艇接了下一班，外海邮路重新开始换袋。'}
   },
-  fresh() { return {active:null,log:{},last:null}; },
   get book() {return Ledger.state?.offshoreMail;},
   get live() {
     const a=this.book?.active;
@@ -114,7 +114,7 @@ const OffshoreMail = {
     const story=this.stories[route], port=PortOffice.atPort();
     if (!story || !port) throw Error('先到邮栈听这封来信。');
     const seed=crypto.getRandomValues(new Uint32Array(1))[0];
-    const t={id:crypto.getRandomValues(new Uint32Array(3)).join('-'),owner:Freight.owner,route,stage:'search',line:'long',hull:MailboatWater.spawn(route,seed),
+    const t={id:randomId(),owner:Freight.owner,route,stage:'search',line:'long',hull:MailboatWater.spawn(route,seed),
       bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:{...voyagePosition(),flood:VoyageSurvival.flood}};
     await Ledger.change(d=>{
       Shipyard.requireVoyage(d);
@@ -288,6 +288,12 @@ const OffshoreMail = {
       }
     }
     card.prepend(title);
+    const activeRoute=active?.route || (book.log.mirror?'squall':'mirror');
+    if (active || !book.log.squall) {
+      title.after(renderWaveDifficulty(activeRoute==='squall'
+        ? {level:4, tags:['涌浪 巨浪','能见 听铃','续航 远洋','船级 III+']}
+        : {level:2, tags:['涌浪 长涌','能见 听铃','货约 载人/拖艇']}));
+    }
     if (!active || active.stage==='search') card.append(byId('mail-identity').content.cloneNode(true));
     card.append(words,actions);
     if (active) root.prepend(card); else root.append(card);

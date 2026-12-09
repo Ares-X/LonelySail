@@ -14,7 +14,7 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const os=require('node:os');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright-core');
+const {defaultBrowserArgs, launchBrowser} = require('./browser.cjs');
 
 function configure(kind){
   sailQA.RenderResolution.automatic=false;sailQA.RenderResolution.eco=false;sailQA.RT.quality=1;sailQA.resize();
@@ -269,8 +269,7 @@ async function main(){
   }
   assert.notEqual(hashes.main,hashes.candidate,'A/B requires two different builds');
   const output=path.resolve(opts.output);await fs.mkdir(output,{recursive:true});
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal','--enable-webgl-draft-extensions']:['--enable-webgl-draft-extensions']});
+  const browser=await launchBrowser({args:[...defaultBrowserArgs(),'--enable-webgl-draft-extensions']});
   const rounds=opts.quick?1:3,spec={frames:opts.quick?64:600,warmSeconds:opts.quick?2:30},runs=[];
   const report={site:opts.site,hashes,spec,rounds,browser:browser.version(),runs,startedAt:new Date().toISOString(),
     host:{platform:os.platform(),kernel:os.release(),cpu:os.cpus()[0]?.model,temperatureSampled:false},

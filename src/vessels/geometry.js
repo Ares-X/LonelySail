@@ -3,6 +3,7 @@ import { TAU, scale3 } from '../core/math.js';
 import { makeVAO } from '../render/webgl.js';
 import { pearlHemp, wheelWood } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
+import { solveHullWaterline } from './waterline.js';
 import { rigSpanBuffer } from './shipyard.js';
 import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
@@ -17,6 +18,14 @@ function uploadVesselGeometry(geometry) {
   const m = makeVAO(attributes);
   m.count = geometry.p.length / 3;
   m.solidCount = solidCount;
+  // A sphere round the rest pose, in the mesh's own metres, lets the sun
+  // shadow fit the harbour works and vessels that stand beside each other.
+  let lo=[Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity];
+  for(let i=0;i<geometry.p.length;i+=3) for(let a=0;a<3;a++){
+    if(geometry.p[i+a]<lo[a]) lo[a]=geometry.p[i+a];
+    if(geometry.p[i+a]>hi[a]) hi[a]=geometry.p[i+a];
+  }
+  m.bounds=lo[0]<=hi[0] ? {c:lo.map((v,a)=>(v+hi[a])*.5),r:.5*Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2]),h:hi[1]-lo[1]} : {c:[0,0,0],r:0,h:0};
   if (geometry.stays) {
     const spans = geometry.stays.flatMap(([a,b,r0,r1,,color,mat]) => {
       const fiber=mat===pearlCordMaterial ? scale3(pearlHemp,color[0]) : color;
@@ -46,10 +55,7 @@ class MeshBuilder extends MeshGeometry {
 // Intersect a vertical line in the tilted hull frame with the travelling sea.
 // The previous local height can seed a second sample near a heeled shoulder.
 function hullWaterlineAt(m,x,z,guessY=0,materialXZ) {
-  const baseX=m[12]+m[0]*x+m[8]*z, baseZ=m[14]+m[2]*x+m[10]*z;
-  const waterY=Waves.height(baseX+m[4]*guessY,baseZ+m[6]*guessY,materialXZ);
-  const localY=(waterY-m[13]-m[1]*x-m[9]*z)/m[5];
-  return {x:baseX+m[4]*localY,z:baseZ+m[6]*localY,waterY,localY};
+  return solveHullWaterline(m,x,z,guessY,(wx,wz,parcel)=>Waves.height(wx,wz,parcel),materialXZ);
 }
 function buildShipsWheel(oak, brass) {
   const wheel = new MeshBuilder();

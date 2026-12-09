@@ -1,3 +1,5 @@
+import { fishRecord } from '../storage/account-records.js';
+import { randomId } from '../core/voyage-random.js';
 import { HARBOURS } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
 import { courseTo, distanceText } from '../navigation/chart.js';
@@ -12,27 +14,16 @@ import { PortOffice } from './port-office.js';
 
 /* The hold tracks retained fish separately from the lifetime angling journal. */
 const FishMarket = {
-  packSize:6, selectedBait:'shrimp', selectedRod:'surf', showQuotes:false,
+  ...fishRecord,
+  selectedBait:'shrimp', selectedRod:'surf',
   menu:[
     {id:'soup',name:'今日鲜鱼汤',quantity:1,bonus:12,request:'给刚靠岸的船工煮锅热汤，捎一尾小鱼就成。'},
     {id:'grill',name:'盐烤竹荚鱼',species:'scad',quantity:2,bonus:32,request:'客人要一人一尾的盐烤，正差两尾竹荚鱼。'},
     {id:'stew',name:'味噌青花鲭',species:'mackerel',quantity:2,bonus:40,request:'味噌汤底备好了，等两尾青花鲭切段入锅。'},
   ],
-  fresh() {
-    const bait=Object.fromEntries(Fishing.baits.filter(b=>b.method==='float').map(b=>[b.id,this.packSize]));
-    return {bait,rods:[],hold:{},order:null};
-  },
   receiptPrefix:voyageProgressPrefix()+'pending-fish.',
-  baseValue:{common:4,uncommon:9,rare:18},
-  lotKg(id,lot) {
-    if (Number.isFinite(lot.kg) && lot.kg>=0) return lot.kg;
-    // Old holds and delivery slips kept only the value rounded at four coins per kg.
-    const species=Fishing.species.find(f=>f.id===id);
-    // A fish that rounded to zero extra coins still weighed up to 0.125 kg.
-    return species ? Math.max(.0625*lot.count,(lot.value-this.baseValue[species.rarity]*lot.count)/4) : 0;
-  },
   holdKg(market) {
-    return Object.entries(market.hold).reduce((kg,[id,lot])=>kg+this.lotKg(id,lot),0);
+    return Object.values(market.hold).reduce((kg,lot)=>kg+lot.kg,0);
   },
   recordCatch(key,fish,note,kept) {
     const species=fish.species.id, kg=fish.weight, value=this.baseValue[fish.species.rarity]+Math.round(4*kg);
@@ -54,7 +45,7 @@ const FishMarket = {
     if (slip.note) Fishing.addSpecimen(market.log ||= {},slip.species,slip.note);
     if (slip.kept===false || (slip.cargoLoss ?? 0)!==navigation.cargoLoss || navigation.casualty) return;
     const {species,value}=slip, lot=market.hold[species] ||= {count:0,value:0,kg:0};
-    lot.kg=this.lotKg(species,lot)+this.lotKg(species,{count:1,value,kg:slip.kg});
+    lot.kg+=this.lotKg(species,{count:1,value,kg:slip.kg});
     lot.count++; lot.value+=value;
   },
   async restore() {
@@ -192,6 +183,7 @@ const FishMarket = {
           throw Error('航季收购已变动，请重看报价。');
         bonus=quote.bonus;
         market.lastSeasonSale=quote.period;
+        market.seasonSales=(market.seasonSales || 0)+1;
       }
       const count=Math.min(this.stockCap,this.supply(draft,portId,grade)+current.count);
       const ports=market.stock ||= {}, stock=ports[portId] ||= {};
@@ -208,7 +200,7 @@ const FishMarket = {
       const terms=this.terms(draft,portId,recipe);
       if (terms.bonus!==offer.bonus || terms.rate!==offer.rate) throw Error('菜单报价已更新，请重新接单。');
       market.order={recipe:recipe.id,port:port.id,place:port.name,terms,
-        ticket:crypto.getRandomValues(new Uint32Array(3)).join('-')};
+        ticket:randomId()};
     });
   },
   ingredients(recipe,hold) {
@@ -221,7 +213,7 @@ const FishMarket = {
   },
   take(market,id,quantity,value) {
     const lot=market.hold[id];
-    lot.kg=this.lotKg(id,lot)*(lot.count-quantity)/lot.count;
+    lot.kg*=(lot.count-quantity)/lot.count;
     lot.count-=quantity; lot.value-=value;
     if (!lot.count) delete market.hold[id];
   },
@@ -241,6 +233,7 @@ const FishMarket = {
         const dish=recipe.id==='soup'?(fish?.name ?? this.unlisted.name)+'鲜汤':recipe.name;
         const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆 · '+dish);
         (market.lastDish ||= {})[order.port]=dish;
+        market.ordersCompleted=(market.ordersCompleted || 0)+1;
         market.order=null;
         return dish+'端上桌了。掌勺付了 '+receipt.gross+' 银币'+
           (receipt.withheld?'，其中 '+receipt.withheld+' 还了船贷，实收 '+receipt.net:'')+'。';
@@ -338,17 +331,6 @@ const FishMarket = {
         promise.append(el('span',order.place+'饭馆在等 '+reserved.quantity+' 尾'+fishName(reserved.id)+'。'),go);
         hold.append(promise);
       }
-      const quotes=el('table','','market-quotes');
-      quotes.setAttribute('aria-label','两港鱼贩下一尾的报价，占鱼获基价的百分比');
-      const header=quotes.createTHead().insertRow();
-      for (const label of ['鱼贩收购价',...Object.values(this.grades).map(g=>g.name)]) {
-        const th=el('th',label); th.scope='col'; header.append(th);
-      }
-      const body=quotes.createTBody();
-      for (const harbour of HARBOURS) {
-        const tr=body.insertRow(), th=el('th',harbour.name+(harbour===port?' · 本港':'')); th.scope='row'; tr.append(th);
-        for (const grade of Object.keys(this.grades)) tr.insertCell().textContent=this.rate(Ledger.state,harbour.id,grade)+'%';
-      }
       if (!Object.keys(market.hold).length) hold.append(el('p','舱里还没有鱼。用抄网带上船的小鱼可以交给饭馆，也能卖给鱼贩。'));
       for (const [id,lot] of Object.entries(market.hold)) {
         const grade=this.grade(id);
@@ -371,24 +353,34 @@ const FishMarket = {
           ()=>this.sell(id,lot,offer,portId),promised || !port,'market-sell-'+id);
         if (actions!==line) regular.className='office-secondary';
       }
-      const details=el('details','','market-details');
-      details.open=this.showQuotes;
-      details.ontoggle=()=>{if (details.isConnected) this.showQuotes=details.open;};
-      const summary=el('summary','两港行情与饭馆约价'); summary.dataset.officeKey='market-quotes';
-      details.append(summary);
+      const quotes=el('table','','market-quotes');
+      quotes.setAttribute('aria-label','两港鱼贩下一尾的报价，占鱼获基价的百分比');
+      const header=quotes.createTHead().insertRow();
+      for (const label of ['鱼贩收购价',...Object.values(this.grades).map(g=>g.name)]) {
+        const th=el('th',label); th.scope='col'; header.append(th);
+      }
+      const body=quotes.createTBody();
+      for (const harbour of HARBOURS) {
+        const tr=body.insertRow(), th=el('th',harbour.name+(harbour===port?' · 本港':'')); th.scope='row'; tr.append(th);
+        for (const grade of Object.keys(this.grades)) {
+          const rate=this.rate(Ledger.state,harbour.id,grade), cell=tr.insertCell();
+          cell.textContent=rate+'%';
+          if (HARBOURS.every(h=>h===harbour || this.rate(Ledger.state,h.id,grade)<rate)) cell.className='market-best';
+          if (!usedSeason && harbour===buyer && grade===season.grade) cell.dataset.season=season.name;
+        }
+      }
+      const board=group('两港行情','route','board');
       const demandNote=usedSeason?'本季加价已用。':demand>0?'还收 '+demand+' 尾。':'收购港这类鱼暂时收满。';
-      const marketWindow=row(details,season.name+' · '+buyer.name+'收'+this.grades[season.grade].name,
+      const marketWindow=row(board,season.name+' · '+buyer.name+'收'+this.grades[season.grade].name,
         season.reason+demandNote+'再交 '+season.left+' 笔货运、邮班或饭馆委托后换季。');
+      marketWindow.classList.add('market-season');
       if (!usedSeason && demand>0 && buyer!==port) {
         const nav=courseTo(buyer);
         marketWindow.querySelector('.port-copy').append(el('small','收购港直线距离 '+distanceText(nav.range,2)));
         const mark=el('button','标出收购港','office-secondary');
         mark.id='market-season-route'; mark.type='button'; mark.onclick=()=>PortOffice.mark(buyer); marketWindow.append(mark);
       }
-      details.append(el('p','航季加价只用于未预留的一批鱼。按鱼贩剩余收量给这部分鱼加 '+Math.round(100*this.seasonBonusRate)+
-        '% 基价，最多加 '+this.seasonBonusCap+' 银币。靠港按当时报价结算。','market-explain'),quotes,
-        el('p','起航港偏收外海鱼，灯岬港偏收近岸鱼。鱼价看重量和稀有度。同类鱼每卖一尾，报价降 '+this.discount+
-        ' 个百分点，存到 '+this.stockCap+' 尾就不再降。整批按均价结算，合计取整。每交一笔委托，鱼贩消化 '+this.recovery+' 尾存货。','market-explain'));
+      board.append(quotes);
       const quoteNotes=[];
       for (const recipe of this.menu) {
         const order=market.order;
@@ -396,8 +388,14 @@ const FishMarket = {
         const terms=order?this.contract(order,recipe):port && this.terms(Ledger.state,portId,recipe);
         if (terms) quoteNotes.push(recipe.name+' · '+(order?'签约鱼价 ':'鱼价 ')+terms.rate+'% · 赏金 '+terms.bonus+' 银币');
       }
-      if (quoteNotes.length) details.append(el('p',quoteNotes.join('。')+'。接单时锁价。','market-explain'));
-      hold.append(details);
+      if (quoteNotes.length) board.append(el('p','饭馆约价：'+quoteNotes.join('。')+'。接单时锁价。','market-explain'));
+      const rules=el('details','','market-rules'), summary=el('summary','收购规则');
+      summary.dataset.officeKey='market-rules';
+      rules.append(summary,el('p','航季加价只用于未预留的一批鱼。按鱼贩剩余收量给这部分鱼加 '+Math.round(100*this.seasonBonusRate)+
+        '% 基价，最多加 '+this.seasonBonusCap+' 银币。靠港按当时报价结算。','market-explain'),
+        el('p','起航港偏收外海鱼，灯岬港偏收近岸鱼。鱼价看重量和稀有度。同类鱼每卖一尾，报价降 '+this.discount+
+        ' 个百分点，存到 '+this.stockCap+' 尾就不再降。整批按均价结算，合计取整。每交一笔委托，鱼贩消化 '+this.recovery+' 尾存货。','market-explain'));
+      board.append(rules);
       return;
     }
     const shop=group('码头钓具铺','store','shop');

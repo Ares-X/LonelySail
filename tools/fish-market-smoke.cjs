@@ -4,7 +4,7 @@ const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const {cast,findBite,land}=require('./fishing-smoke.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
@@ -36,7 +36,7 @@ async function holdAccount(tab) {
 // Quote, accept and handover still go through the visible controls and IndexedDB.
 async function checkPrices(browser) {
   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
-  await page.goto(game.href+'?test');
+  await page.goto(game.href+'?test&seed=154');
   await market(page);
   await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
     fishMarket.hold={sardine:{count:6,value:60},scad:{count:2,value:20},
@@ -51,8 +51,6 @@ async function checkPrices(browser) {
   await page.locator('#market-sell-sardine').click();
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.hold.sardine);
   const homeRates=page.locator('.market-quotes tbody tr').first().locator('td');
-  assert.equal(await page.locator('.market-details').evaluate(el=>el.open),false,'行情默认收起');
-  await page.locator('.market-details summary').click();
   assert.deepEqual(await homeRates.allTextContents(),['70%','130%'],'本港仅已卸货鱼类降价');
   assert.deepEqual(await page.locator('.market-quotes tbody tr').last().locator('td').allTextContents(),['130%','100%']);
   await staleSale.evaluate(b=>b.click());
@@ -80,8 +78,7 @@ async function checkPrices(browser) {
   await page.reload(); await market(page);
   assert.match(await page.locator('.market-active-order').innerText(),/取 2 尾竹荚鱼，共 36 银币/);
   await market(page,'fishhold');
-  await page.locator('.market-details summary').click();
-  assert.match(await page.locator('.market-details').innerText(),/签约鱼价 70% · 赏金 22 银币/);
+  assert.match(await page.locator('.market-board').innerText(),/签约鱼价 70% · 赏金 22 银币/);
   const before=await page.evaluate(()=>sailQA.Ledger.state.coins);
   assert.match(await page.locator('.market-promise').innerText(),/起航港饭馆在等 2 尾竹荚鱼/);
   await page.locator('[data-office-key=meal-promise]').click();
@@ -99,8 +96,7 @@ async function checkPrices(browser) {
   await page.reload(); await market(page);
   assert.match(await page.locator('.market-active-order').innerText(),/取 2 尾青花鲭，共 60 银币/);
   await market(page,'fishhold');
-  await page.locator('.market-details summary').click();
-  assert.match(await page.locator('.market-details').innerText(),/签约鱼价 100% · 赏金 40 银币/);
+  assert.match(await page.locator('.market-board').innerText(),/签约鱼价 100% · 赏金 40 银币/);
   await market(page);
   await page.locator('#market-deliver').click();
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.order);
@@ -114,14 +110,17 @@ async function checkPrices(browser) {
     return [market.hold.sardine,sailQA.FishMarket.holdKg(market),localStorage.getItem(key)];
   });
   assert.deepEqual(oldHold,[{count:3,value:19,kg:1.75},1.75,null],'旧鱼舱和旧小票按原计价推算重量');
-  assert.equal(await page.evaluate(()=>sailQA.FishMarket.holdKg({hold:{sardine:{count:4,value:16}}})),.25,'旧小鱼即使按底价计价也有重量');
+  assert.equal(await page.evaluate(()=>{
+    const old=sailQA.AccountSchema.fresh(); old.fishMarket.hold={sardine:{count:4,value:16}};
+    return sailQA.FishMarket.holdKg(sailQA.AccountSchema.readAccount(old).fishMarket);
+  }),.25,'旧小鱼即使按底价计价也有重量');
   await page.close();
 }
 
 // Load through IndexedDB, including an account written before harbour subsections existed.
 async function checkLegacyAccount(browser) {
   const page=await browser.newPage();
-  await page.goto(game.href+'?test');
+  await page.goto(game.href+'?test&seed=154');
   const replaceAccount=async value=>{
     await page.evaluate(value=>new Promise((resolve,reject)=>{
       const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
@@ -168,7 +167,10 @@ async function checkSeasonalBuyer(browser) {
   const context=await browser.newContext({viewport:{width:320,height:660},hasTouch:true});
   const page=await context.newPage(), peer=await context.newPage();
   try {
-    await page.goto(game.href+'?test');
+    // The openings are live harbour passages that keep rotating in real time; the seasonal
+    // voyage prescribes its own weather, so hold the carousel on the seeded noon breeze.
+    await page.goto(game.href+'?test&seed=154');
+    await page.evaluate(()=>window.LoneSailCover.stopDeparturePassages());
     await page.evaluate(()=>sailQA.Ledger.change(({fishMarket,finance})=>{
       // A save from before seasonal quotes with three receipts and a full buyer.
       finance.turn=3;
@@ -176,10 +178,9 @@ async function checkSeasonalBuyer(browser) {
       fishMarket.stock={home:{offshore:{turn:3,count:8}}};
     }));
     await market(page,'fishhold');
-    await page.locator('.market-details summary').click();
-    assert.match(await page.locator('.market-details').innerText(),/春汛 · 起航港收近岸鱼/);
+    assert.match(await page.locator('.market-board').innerText(),/春汛 · 起航港收近岸鱼/);
     await page.evaluate(()=>sailQA.Ledger.change(draft=>sailQA.Treasury.settle(draft,1,'商期测试交割')));
-    assert.match(await page.locator('.market-details').innerText(),/夏汛 · 灯岬港收外海鱼/);
+    assert.match(await page.locator('.market-board').innerText(),/夏汛 · 灯岬港收外海鱼/);
     assert.match(await page.locator('.market-hold').innerText(),/起航港 34 银币 ／ 灯岬港 33 银币/);
     assert.match(await page.locator('.market-hold').innerText(),/灯岬港航季价 45 银币（加 12）/);
     assert.equal(await page.locator('#market-season-sell-mackerel').count(),0,'只能在收购港接受航季价');
@@ -224,7 +225,7 @@ async function checkSeasonalBuyer(browser) {
     if (process.env.SEASONAL_MARKET_SCREENSHOT) await page.screenshot({path:process.env.SEASONAL_MARKET_SCREENSHOT});
 
     // A peer listing a different lot must not use the same season's allowance.
-    await peer.goto(game.href+'?test');
+    await peer.goto(game.href+'?test&seed=154');
     await peer.evaluate(async()=>{
       await sailQA.Ledger.ready;
       const port=sailQA.HARBOURS[1]; sailQA.Waves.originX=port.x; sailQA.Waves.originZ=port.z; sailQA.Boat.x=sailQA.Boat.z=0;
@@ -257,21 +258,19 @@ async function checkSeasonalBuyer(browser) {
     });
     assert.deepEqual(exported,[1,1,state.coins]);
     await page.reload(); await market(page,'fishhold');
-    await page.locator('.market-details summary').click();
-    assert.match(await page.locator('.market-details').innerText(),/本季加价已用/);
+    assert.match(await page.locator('.market-board').innerText(),/本季加价已用/);
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),state.coins);
     console.log(`航季收购: ${voyage.metres.toFixed(1)} 米靠泊，普通价 34 / 33，灯岬港季价 45。并发仅收一次，备份保留期限。`);
   } finally {await context.close();}
 }
 
 async function main() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const context=await browser.newContext({viewport:{width:950,height:700}});
     const page=await context.newPage(), errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(game.href+'?test');
+    await page.goto(game.href+'?test&seed=154');
     await page.evaluate(()=>localStorage.setItem('lone-sail.fishing-log.legacy-test',
       JSON.stringify({scad:{count:38,bestLength:.40,bestWeight:.74}})));
     await market(page);
@@ -301,7 +300,7 @@ async function main() {
     await page.locator('#fish-kit-done').click();
     const other=await context.newPage();
     other.on('pageerror',e=>errors.push(e.message));
-    await other.goto(game.href+'?test');
+    await other.goto(game.href+'?test&seed=154');
     await holdAccount(other);
     const startBait=await page.evaluate(()=>sailQA.Ledger.state.fishMarket.bait[sailQA.Fishing.baitId]);
     await page.locator('#fish-action').click();
@@ -410,7 +409,7 @@ async function main() {
     await market(page,'tackle');
     assert.ok(await page.locator('#market-buy-selectedBait').isDisabled(),'海上不能购买饵料');
     const phone=await browser.newPage({viewport:{width:320,height:568},hasTouch:true});
-    await phone.goto(game.href+'?test');
+    await phone.goto(game.href+'?test&seed=154');
     await market(phone,'tackle');
     const layout=await phone.locator('#port-office').evaluate(panel=>{
       const content=panel.querySelector('#office-content');

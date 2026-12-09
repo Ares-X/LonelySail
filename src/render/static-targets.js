@@ -1,5 +1,5 @@
-import { imageReady } from '../startup/cover-state.js';
-import { COLOR_FORMAT, COLOR_FORMAT_NAME, HAS_FLOAT, gl } from './context.js';
+import { graphicsRecoveryMode, imageFile, imageReady } from '../startup/cover-state.js';
+import { COLOR_FORMAT, COLOR_FORMAT_NAME, HAS_FLOAT, coastAnisotropy, gl } from './context.js';
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { checkFBO, makeFBO, makeTex, program } from './webgl.js';
 import { PREC, SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH, VS_FS } from '../shaders/sky.js';
@@ -167,9 +167,11 @@ void main(){
   o=${HAS_FLOAT ? 'vec4(sMed,sCap)' : 'clamp(vec4(.5)+vec4(sMed,sCap)*.5,0.,1.)'};
 }`, 'ocean spectral detail');
 function bakeSurfaceTexture(material,format,label) {
-  const size=1024, tex=gl.createTexture();
+  // Recovery keeps the same periodic spectra at a lower sampling density.
+  // This cuts startup fragment work without changing simulation or normal quality.
+  const size=graphicsRecoveryMode ? 512 : 1024, tex=gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D,tex);
-  gl.texStorage2D(gl.TEXTURE_2D,11,format,size,size);
+  gl.texStorage2D(gl.TEXTURE_2D,Math.log2(size)+1,format,size,size);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   const filter=gl.getExtension('EXT_texture_filter_anisotropic');
@@ -192,28 +194,33 @@ function bakeOceanTextures(){
 function loadCoastMaterials(){
   const images=Array.from(document.querySelectorAll('#coast-materials img'));
   const surface={texture:gl.createTexture(),ready:false};
-  function upload(){
-    if (images.length!==6 || !images.every(im=>im.naturalWidth===512 && im.naturalHeight===512))
-      throw Error('海岸材质的尺寸或图层数不正确');
-    const previous=gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY,surface.texture);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,gl.RGBA8,512,512,images.length);
-    images.forEach((im,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,512,512,1,gl.RGBA,gl.UNSIGNED_BYTE,im));
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-    const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
-    if(aniso)gl.texParameterf(gl.TEXTURE_2D_ARRAY,aniso.TEXTURE_MAX_ANISOTROPY_EXT,
-      Math.min(4,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY,previous);
-    surface.ready=true;
+  // An ImageBitmap hands its decoded pixels to the driver directly. Uploading the
+  // <img> instead makes the driver fetch the picture from the image cache and wait
+  // for that readback, which holds a software or integrated GPU for many seconds.
+  async function bitmap(im){
+    await (imageReady(im) || im.decode());
+    const file=imageFile?.(im);
+    return createImageBitmap(file ? await file : await (await fetch(im.src)).blob());
   }
-  if (images.every(im=>im.complete && im.naturalWidth)) {
-    upload(); surface.prepared=Promise.resolve();
-  } else {
-    surface.prepared=Promise.all(images.map(im=>imageReady(im) || im.decode())).then(upload);
-    surface.prepared.catch(()=>{});
+  function upload(bitmaps){
+    try {
+      if (bitmaps.length!==6 || !bitmaps.every(bitmap=>bitmap.width===512 && bitmap.height===512))
+        throw Error('海岸材质的尺寸或图层数不正确');
+      const previous=gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY,surface.texture);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,gl.RGBA8,512,512,bitmaps.length);
+      bitmaps.forEach((bitmap,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,512,512,1,gl.RGBA,gl.UNSIGNED_BYTE,bitmap));
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      // The limit was read when the context was created, before any work was queued.
+      if(coastAnisotropy)gl.texParameterf(gl.TEXTURE_2D_ARRAY,coastAnisotropy.pname,coastAnisotropy.level);
+      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY,previous);
+      surface.ready=true;
+    } finally { for (const bitmap of bitmaps) bitmap.close(); }
   }
+  surface.prepared=Promise.all(images.map(bitmap)).then(upload);
+  surface.prepared.catch(()=>{});
   return surface;
 }
 // Bake the same bed used by the rock meshes and keel soundings. A two-pass
@@ -274,11 +281,13 @@ const showerCapture={time:-Infinity,presentedAt:-Infinity,x:0,z:0,y:0,sun:[0,0,0
 const reflectionW = 512, reflectionH = 128;
 
 
+// One depth array holds two sun shadows: layer 0 follows the vessel, layer 1 the
+// harbour works and lighthouses near the camera.
 const shadowSize=512, pineShadowSize=192;
-let cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
+let cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
   reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO;
 function initializeStaticTargets(){
-  ({cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
+  ({cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
   reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO}=createStaticTargets());
 }
 
@@ -293,18 +302,21 @@ function createStaticTargets(){
   const shoreSurvey=bakeShoreSurvey();
 
   const shadowTex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, shadowTex);
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, shadowSize, shadowSize);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-  const shadowFBO = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
-  gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
-  checkFBO('日影 DEPTH_COMPONENT24');
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, shadowTex);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT24, shadowSize, shadowSize, 2);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+  const shadowFBO = [0,1].map(layer=>{
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, shadowTex, 0, layer);
+    gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+    checkFBO('日影 DEPTH_COMPONENT24 · ' + layer);
+    return fbo;
+  }), worksFBO = shadowFBO[1];
   // A sailor can turn through 360 degrees between atmospheric updates. The two
   // panoramic maps stay in world bearings. The sky, distant land and water
   // sample the same light across the longitude seam.
@@ -335,12 +347,12 @@ function createStaticTargets(){
   const pineShadowTex=makeTex(pineShadowSize,pineShadowSize,false);
   const pineShadowFBO=makeFBO(pineShadowTex,'树影 RGBA8');
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,showerLight,showerDepth,showerFBO,
+  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO:shadowFBO[0],worksFBO,showerLight,showerDepth,showerFBO,
     reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO};
 }
 
 export {
   bakeOceanTextures, cloudNoise, coastMaterials, initializeStaticTargets, pineShadowFBO, pineShadowSize,
   pineShadowTex, reflectionFBO, reflectionH, reflectionTex, reflectionW, seaFilm, shadowFBO, shadowSize,
-  shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail
+  shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
 };

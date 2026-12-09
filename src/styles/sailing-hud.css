@@ -1,0 +1,182 @@
+/* Sailing HUD: text over the sea, no framed panels. A soft scrim at the top and
+   bottom edges carries legibility over bright water, snow and lightning. */
+:root{
+  --hud-ink:#f6efdf;--hud-dim:#d3dbd4;--hud-brass:#ebc98f;--hud-wind:#97d8c9;--hud-alert:#ffad86;
+  --hud-edge:clamp(14px,2.4vw,40px);
+  --hud-top:max(16px,env(safe-area-inset-top));
+  --hud-foot:max(18px,env(safe-area-inset-bottom));
+  --hud-left:max(var(--hud-edge),env(safe-area-inset-left));
+  --hud-right:max(var(--hud-edge),env(safe-area-inset-right));
+  --hud-shadow:0 1px 2px #05141acc,0 0 14px #05141a99;
+  --hud-line:#f6efdf3d;
+  --hud-glass:#08191f59;
+}
+#hud.underway::before{content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(180deg,#06151b8c 0,#06151b38 8%,transparent 17%),linear-gradient(0deg,#06151b94 0,#06151b38 10%,transparent 22%)}
+#masthead,#compass,#actions,#instruments,#sail-trim{position:absolute;color:var(--hud-ink);text-shadow:var(--hud-shadow)}
+
+/* Where: water, vessel, ship's clock, sky. */
+#masthead{top:var(--hud-top);left:var(--hud-left);display:grid;gap:3px;max-width:34vw}
+#deck-location{font:600 21px/1.15 var(--serif);letter-spacing:.07em}
+#deck-log{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--hud-dim);font:500 12px/1.3 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:.04em}
+#deck-log .sep{padding:0 .5em;opacity:.7}
+
+/* Heading tape. Ticks are a static gradient; the scale moves under a fixed lubber line. */
+#compass{top:var(--hud-top);left:50%;transform:translateX(-50%);width:clamp(210px,30vw,380px);display:grid;justify-items:center;gap:2px;pointer-events:none}
+#compass-tape{position:relative;width:100%;height:30px;overflow:hidden;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+#compass-scale{position:absolute;left:50%;top:0;height:100%;will-change:transform;
+  background:linear-gradient(90deg,#f6efdfd9 1px,transparent 1px) 0 0/45px 11px repeat-x,linear-gradient(90deg,#f6efdf73 1px,transparent 1px) 0 0/15px 6px repeat-x}
+#compass-scale span{position:absolute;top:13px;transform:translateX(-50%);color:var(--hud-dim);font:500 10px/1 var(--sans);letter-spacing:.06em;white-space:nowrap}
+#compass-scale span.cardinal{color:var(--hud-ink);font-size:12px;font-weight:600}
+#compass-tape::after{content:"";position:absolute;left:50%;top:0;width:2px;height:15px;margin-left:-1px;background:var(--hud-brass);box-shadow:0 0 6px #05141a}
+.compass-mark{position:absolute;left:50%;top:0;width:10px;height:7px;margin-left:-5px;clip-path:polygon(0 0,100% 0,50% 100%)}
+.compass-mark[hidden]{display:none}
+.compass-mark.edge{opacity:.55}
+#course-mark{background:var(--hud-brass);height:9px}
+#wind-mark{background:var(--hud-wind)}
+#wave-mark{background:var(--hud-alert);width:14px;height:10px;margin-left:-7px}
+#course-read{font:600 14px/1.2 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:.08em}
+
+/* Ship's tools as a quiet text row. */
+#actions{top:calc(var(--hud-top) - 12px);right:var(--hud-right);display:flex;align-items:center}
+#actions .hud-button{position:relative;min-height:44px;min-width:44px;gap:6px;padding:0 11px;border:0;border-radius:4px;background:transparent;box-shadow:none;color:inherit;white-space:nowrap;font:500 13px var(--sans);letter-spacing:.06em}
+#actions .hud-button:not([hidden])~.hud-button::before{content:"";position:absolute;left:-1px;top:50%;width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.45}
+#actions .icon{display:none}
+#actions .shortcut{padding:0;border:0;color:var(--hud-dim);font:10px var(--mono);opacity:.75}
+#actions .hud-button:is(:hover,:focus-visible){color:var(--hud-brass);background:transparent}
+#actions .hud-button[aria-pressed=true],#deck-tools-toggle[aria-expanded=true]{color:var(--hud-brass);text-decoration:underline;text-underline-offset:7px;text-decoration-thickness:1px}
+
+#deck-tools{display:none;position:fixed;inset:calc(var(--hud-top) + 40px) var(--hud-right) auto auto;width:210px;max-height:calc(100dvh - 90px);overflow:auto;margin:0;padding:6px;
+  color:var(--hud-ink);background:#0b1f26ee;border:1px solid var(--hud-line);border-radius:8px;box-shadow:0 18px 40px #03101566;pointer-events:auto}
+#deck-tools:popover-open{display:grid}
+#deck-tools.menu-open{display:grid;z-index:4}
+#deck-tools .hud-button{justify-content:flex-start;gap:12px;min-height:44px;padding:0 12px;border:0;border-radius:4px;background:transparent;box-shadow:none;color:inherit;text-align:left;font:500 14px var(--sans)}
+#deck-tools .hud-button:is(:hover,:focus-visible){background:#f6efdf14;color:#fff}
+#deck-tools .hud-button[hidden]{display:none}
+#deck-tools .icon{width:18px;height:18px;color:var(--hud-dim)}
+#deck-tools .shortcut{margin-left:auto;padding:0;border:0;color:var(--hud-dim);font:11px var(--mono)}
+
+/* Speed and sea state, bottom left. */
+#instruments{left:var(--hud-left);bottom:var(--hud-foot);display:grid;justify-items:start;gap:3px}
+#speed-read{display:flex;align-items:baseline;gap:6px;font:300 44px/1 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
+#speed-read small{font:500 15px var(--serif);color:var(--hud-dim);letter-spacing:.1em}
+#manual-pace{pointer-events:auto;align-self:center;min-height:28px;padding:0 8px;border:1px solid var(--hud-line);border-radius:3px;background:transparent;color:inherit;font:500 11px var(--sans);text-shadow:inherit}
+#manual-pace[aria-pressed=true]{color:var(--hud-brass);border-color:currentColor}
+#status{max-width:min(46ch,46vw);color:var(--hud-dim);font:500 12px/1.45 var(--sans);font-variant-numeric:tabular-nums}
+#voyage-waterline:not([hidden]){margin-top:3px;color:var(--hud-alert);font:600 12px/1.4 var(--sans);font-variant-numeric:tabular-nums}
+
+/* Sail state, bottom right; the plan gauge sits beside the words. */
+#sail-trim{right:var(--hud-right);bottom:var(--hud-foot);display:grid;grid-template-columns:auto 60px;grid-template-areas:"trim gauge" "helm gauge" "rig rig" "hands hands";
+  align-items:center;justify-items:end;column-gap:12px;row-gap:2px;text-align:right}
+#gauge{grid-area:gauge;width:60px;height:59px}
+#trim-read{grid-area:trim;align-self:end;color:var(--hud-brass);font:600 14px/1.3 var(--sans)}
+#helm-read{grid-area:helm;align-self:start;color:var(--hud-dim);font:500 12px/1.4 var(--sans);font-variant-numeric:tabular-nums}
+#rig-controls{grid-area:rig}
+#rig-read{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:6px;color:var(--hud-dim);font:11px/1.4 var(--sans)}
+#trim-mode{pointer-events:auto;min-height:32px;padding:0;border:0;background:transparent;color:inherit;text-shadow:inherit;font:500 12px var(--sans);text-decoration:underline dotted;text-underline-offset:4px}
+#sail-hands{grid-area:hands;display:flex;justify-content:flex-end;gap:6px;margin-top:8px}
+:is(#rig-toggle,#spill-wind,#sheet-controls button){pointer-events:auto;min-height:32px;padding:0 10px;border:1px solid var(--hud-line);border-radius:3px;background:var(--hud-glass);color:inherit;text-shadow:inherit;font:500 12px var(--sans)}
+:is(#rig-toggle,#spill-wind,#sheet-controls button):is(:hover,:focus-visible){border-color:var(--hud-brass)}
+#rig-toggle span{display:inline-block;transition:transform .2s}
+#rig-toggle[aria-expanded=true] span{transform:rotate(180deg)}
+#spill-wind{touch-action:none;-webkit-user-select:none;user-select:none}
+#spill-wind .shortcut{padding:0;border:0;color:var(--hud-dim);font:10px var(--mono)}
+#spill-wind[aria-pressed=true]{background:var(--hud-brass);border-color:transparent;color:#13262c;text-shadow:none}
+#sheet-controls,#helm{display:none}
+@media(hover:hover) and (pointer:fine){
+  #sail-trim::after{content:"U 观景";grid-column:1/-1;margin-top:6px;color:var(--hud-dim);font:10px var(--mono);letter-spacing:.08em;opacity:.75}
+}
+
+/* Quiet after a few seconds without input: secondary readouts recede, urgent ones stay. */
+#actions,#deck-log,#helm-read,#sail-hands,#sail-trim::after{transition:opacity .6s}
+#hud.settled :is(#actions,#deck-log,#helm-read,#sail-hands):not(:hover,:focus-within){opacity:.5}
+
+/* Transient notes and the urgent band below the compass. */
+#sail-orders{position:absolute;top:calc(var(--hud-top) + 58px);left:var(--hud-left);max-width:calc(100vw - 32px);display:grid;justify-items:start;gap:8px}
+#toast{position:fixed;left:50%;top:19%;transform:translateX(-50%);max-width:min(80vw,560px);padding:10px 30px;color:var(--hud-ink);text-align:center;text-shadow:var(--hud-shadow);
+  font:500 14px/1.5 var(--sans);letter-spacing:.04em;background:radial-gradient(closest-side,#06151b8c,#06151b00);opacity:0;transition:opacity .4s}
+#voyage-danger{position:fixed;z-index:3;top:calc(var(--hud-top) + 62px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);padding:7px 14px;
+  border-left:3px solid var(--hud-alert);border-radius:2px;background:#2d140fd9;color:#ffe1cc;font:600 13px/1.4 var(--sans);letter-spacing:.04em;text-align:center;pointer-events:none}
+body:has(>#voyage-danger:not([hidden])) #sail-orders{top:calc(var(--hud-top) + 104px)}
+body:has(>#voyage-danger:not([hidden])) #toast{position:static;transform:none;justify-self:start}
+
+/* Task cards share one quiet surface; the left rule says what kind of note it is.
+   Order inside #sail-orders: active work first, navigation next, passing notes last. */
+.hud-card{box-sizing:border-box;max-width:min(300px,calc(100vw - 32px));padding:9px 12px 9px 13px;color:var(--hud-ink);
+  background:linear-gradient(90deg,#08191fdb,#08191fa8);border:0;border-left:2px solid var(--hud-brass);border-radius:2px;box-shadow:none;text-shadow:none;font:13px/1.45 var(--sans)}
+:is(#fog-watch,#mail-watch,#relay-watch,#shore-watch,#archaeology-watch){width:min(290px,calc(100vw - 32px))}
+:is(#route,#quay-reply){border-left-color:var(--hud-wind)}
+:is(#anchor-watch,#shore-approach,#archaeology-watch,#encounter-watch){border-left-color:var(--hud-line)}
+#route,#quay-reply,#archaeology-watch,#encounter-watch{order:1}
+#toast{order:2}
+
+/* View mode (U): everything but urgent warnings fades; a faint control brings it back. */
+#hud.hud-hidden~#deck-show-hud{display:inline-flex;position:fixed;top:var(--hud-top);right:var(--hud-right);min-height:44px;padding:0 14px;border:1px solid var(--hud-line);border-radius:22px;
+  background:var(--hud-glass);box-shadow:none;color:var(--hud-ink);font:500 12px var(--sans);opacity:.6}
+#hud.hud-hidden~#deck-show-hud:is(:hover,:focus-visible){opacity:1}
+
+/* Touch helm: a slim track under the left thumb. */
+@media(pointer:coarse){
+  #helm{display:flex;align-items:stretch;position:absolute;left:var(--hud-left);bottom:var(--hud-foot);width:clamp(176px,50vw,232px);height:48px;
+    pointer-events:auto;touch-action:none;-webkit-touch-callout:none;border:1px solid var(--hud-line);border-radius:24px;background:var(--hud-glass);color:var(--hud-ink)}
+  #helm button{width:46px;flex:none;border:0;border-radius:24px;background:transparent;color:inherit;font-size:13px;touch-action:none}
+  #helm button:active{background:#f6efdf1f}
+  #helm-axis{position:relative;flex:1;touch-action:none;cursor:ew-resize}
+  #helm-axis:focus-visible{outline:2px solid var(--hud-brass);outline-offset:-3px}
+  #helm-rail{position:absolute;inset:50% 6px auto;height:2px;transform:translateY(-50%);border-radius:1px;background:linear-gradient(90deg,#f6efdf26,#f6efdf8c 50%,#f6efdf26);pointer-events:none}
+  #helm-rail::before{content:"";position:absolute;left:50%;top:-6px;height:14px;border-left:1px solid var(--hud-brass)}
+  #helm-rail::after{content:"";position:absolute;left:var(--grip,50%);top:50%;width:16px;height:24px;transform:translate(-50%,-50%);border-radius:8px;background:var(--hud-ink);box-shadow:0 1px 4px #05141a99}
+  #helm-axis:active #helm-rail::after{background:var(--hud-brass)}
+  #instruments{bottom:calc(var(--hud-foot) + 60px)}
+  :is(#rig-toggle,#spill-wind,#manual-pace,#trim-mode,#sheet-controls button){min-height:44px;min-width:44px}
+  #spill-wind .shortcut{display:none}
+  #sheet-controls{display:grid;grid-template-columns:repeat(2,minmax(44px,1fr));gap:4px;margin-top:6px}
+  #sheet-controls button{touch-action:none}
+  #sail-trim:has(#trim-mode[aria-pressed=true]) #sheet-controls :is([data-steer=KeyQ],[data-steer=KeyE]){display:none}
+  #actions .hud-button{padding:0 9px}
+  #actions .shortcut{display:none}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:450px){
+  #sail-trim #sheet-controls{grid-template-columns:repeat(4,minmax(44px,1fr))}
+  #sail-trim:has(#trim-mode[aria-pressed=true]) #sheet-controls{grid-template-columns:1fr 1fr}
+}
+
+/* Short landscape screens: shrink the numerals and keep the top row on one line. */
+@media(max-height:500px) and (min-width:561px){
+  :root{--hud-top:max(10px,env(safe-area-inset-top));--hud-foot:max(10px,env(safe-area-inset-bottom))}
+  #deck-location{font-size:17px}
+  #compass{width:clamp(180px,28vw,300px)}
+  #speed-read{font-size:32px}
+  #sail-orders{top:calc(var(--hud-top) + 50px);gap:3px}
+  #voyage-danger{top:calc(var(--hud-top) + 54px)}
+  #sail-trim{grid-template-columns:auto 46px}#gauge{width:46px;height:45px}
+}
+
+/* Narrow portrait: the compass drops to a second row under the masthead and tools. */
+@media(max-width:620px){
+  :root{--hud-edge:12px;--hud-top:max(12px,env(safe-area-inset-top))}
+  #masthead{max-width:44vw}
+  #deck-location{font-size:17px}
+  #deck-log{font-size:11px}
+  #compass{top:calc(var(--hud-top) + 50px);width:min(72vw,280px)}
+  #actions{top:calc(var(--hud-top) - 10px)}
+  #actions .hud-button{flex-direction:column;justify-content:center;gap:1px;padding:2px 6px;font:500 11px/1.1 var(--sans)}
+  #actions .hud-button:not([hidden])~.hud-button::before{display:none}
+  #actions .icon{display:block;width:18px;height:18px}
+  #sail-orders{top:calc(var(--hud-top) + 112px)}
+  #voyage-danger{top:calc(var(--hud-top) + 104px)}
+  body:has(>#voyage-danger:not([hidden])) #sail-orders{top:calc(var(--hud-top) + 148px)}
+  #deck-tools{inset:calc(var(--hud-top) + 46px) var(--hud-right) auto auto}
+  #speed-read{font-size:32px}
+  #status{max-width:52vw;font-size:11px}
+  #sail-trim{grid-template-columns:auto 44px;column-gap:8px;max-width:46vw}
+  #gauge{width:44px;height:43px}
+  #trim-read{font-size:12px}
+  #helm-read{font-size:11px}
+  #sail-hands{flex-wrap:wrap}
+  #toast{top:28%}
+}
+@media(max-width:450px){
+  #actions #temple-look:not([hidden]){position:absolute;right:0;top:calc(100% + 5px);flex-direction:row;gap:6px}
+}

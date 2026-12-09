@@ -6,14 +6,17 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
+
+// Below one half the fish first runs to the side these trials steer against.
+const FIGHT_DRAW=.3;
 
 async function trial(page,id,play) {
   await page.goto(game.href+'?test&scene=flying-fish');
   await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
-  return page.evaluate(({id,play})=>{
+  return page.evaluate(({id,play,draw})=>{
     const f=sailQA.Fishing, dt=1/30;
     Math.random=sailQA.mulberry32(27);
     sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
@@ -38,6 +41,9 @@ async function trial(page,id,play) {
     f.distance=Math.hypot(f.target.x-origin.x,f.target.z-origin.z);
     const bed=sailQA.Islands.chartDepth(f.target.x,f.target.z);
     f.floatDepth=id==='grouper'?Math.min(-bed-.2,2):.7;
+    // Every draw during the fight returns the same value, so the outcome does not
+    // depend on how many numbers birds, weather or any other system takes first.
+    Math.random=()=>draw;
     f.transition('bite',''); f.setHook();
     const cover=f.cover?{...f.cover}:null, start={...f.target};
     const key=(code,value,down)=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',
@@ -89,18 +95,19 @@ async function trial(page,id,play) {
       note:f.voyageLog[id]?.heaviest?.response,book:f.records[id]?.heaviest?.response,elapsed,peakHold,peakWear,peakSide,slackFrames,
       cues:[...cues],bed,cover:cover && Math.hypot(cover.x-start.x,cover.z-start.z),
       webgl:document.querySelector('#c').getContext('webgl2').getError()};
-  },{id,play});
+  },{id,play,draw:FIGHT_DRAW});
 }
 
 async function trophyFight(page,id) {
   await page.goto(game.href+'?test&scene=flying-fish');
   await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
-  return page.evaluate(id=>{
+  return page.evaluate(({id,draw})=>{
     const f=sailQA.Fishing, dt=1/30, species=f.species.find(s=>s.id===id);
     Math.random=sailQA.mulberry32(81);
     sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
     sailQA.Waves.setSea(sailQA.Weather.cur.wind,sailQA.Weather.cur.swell,sailQA.Weather.cur.chop,sailQA.Weather.cur.ripple);
+    Math.random=()=>draw;
     sailQA.warm(1.5);
     // Isolate the fish's run on the same hull, using specimens of equal mass.
     const weight=88;
@@ -138,12 +145,11 @@ async function trophyFight(page,id) {
     key(false);
     return {id,air,deepest,circleSweep,steep,roll,travel,payout,firstBreach,entry,looseFrames,
       phase:f.phase,zero:!(f.linePull || f.towLoad || f.windRate || f.payoutRate)};
-  },id);
+  },{id,draw:FIGHT_DRAW});
 }
 
 async function main(){
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const page=await browser.newPage({viewport:{width:920,height:620}}),errors=[];
     page.on('pageerror',error=>errors.push(error.message));

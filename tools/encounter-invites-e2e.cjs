@@ -2,7 +2,7 @@
 'use strict';
 const {instrumentEncounterSite}=require('./encounter-browser-fixture.cjs');
 const assert = require('node:assert/strict');
-const {chromium, devices} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {devices, launchBrowser} = require('./browser.cjs');
 
 const site = process.env.LONELYSAIL_ENCOUNTER_URL;
 const forceRelay = process.env.LONELYSAIL_ENCOUNTER_TEST_TURN==='1';
@@ -108,14 +108,13 @@ async function waitForInvitePrompt(page) {
 let stage = 'browser startup';
 (async()=>{
   const instrument = instrumentEncounterSite(site);
-  const launch = {headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin' ? ['--use-angle=metal'] : []};
-  const desktop = await chromium.launch(launch);
+  const desktop = await launchBrowser();
   let mobile, thirdBrowser, code;
   try {
-    mobile = await chromium.launch(launch);
-    const host = await desktop.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'});
-    const guest = await mobile.newPage({...devices['Pixel 7'],reducedMotion:'reduce'});
+    mobile = await launchBrowser();
+    // A cached release bundle would bypass the diagnostic route on same-context reload.
+    const host = await desktop.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce',serviceWorkers:'block'});
+    const guest = await mobile.newPage({...devices['Pixel 7'],reducedMotion:'reduce',serviceWorkers:'block'});
     await Promise.all([host,guest].map(instrument));
     const hostTraffic = observe(host,()=>code), guestTraffic = observe(guest,()=>code);
     if (forceRelay) await Promise.all([host,guest].map(page=>page.addInitScript(()=>{
@@ -188,8 +187,8 @@ let stage = 'browser startup';
     }
 
     stage = 'third captain rejected';
-    thirdBrowser = await chromium.launch(launch);
-    const third = await thirdBrowser.newPage({viewport:{width:1024,height:768},reducedMotion:'reduce'});
+    thirdBrowser = await launchBrowser();
+    const third = await thirdBrowser.newPage({viewport:{width:1024,height:768},reducedMotion:'reduce',serviceWorkers:'block'});
     await instrument(third);
     const thirdTraffic = observe(third,()=>code);
     await boot(third,invite);
@@ -212,6 +211,19 @@ let stage = 'browser startup';
     assert.ok(guestTraffic.sockets>guestSockets && guestTraffic.frames.filter(frame=>frame.event==='framesent' &&
       frame.type==='join' && frame.sameRoom).length>=2,'The guest must rejoin the same room on a fresh signaling socket.');
     assert.equal(thirdTraffic.sockets,refusedSockets,'A rejected captain must wait for explicit action.');
+
+    stage = 'host reopens own invitation';
+    // A navigation in the original browser context keeps the same anonymous
+    // captain key. The room admits this captain as host, not as a guest.
+    await boot(host,invite);
+    await waitForInvitePrompt(host);
+    await host.locator('#encounter-invite-join').click();
+    await host.waitForFunction(()=>sailQA.underway);
+    await openEncounters(host);
+    await link.waitFor({state:'visible'});
+    assert.equal(await link.inputValue(),href,'The host must recover the original meeting link.');
+    await Promise.all([status(host,'connected'),status(guest,'connected')]);
+    assert.deepEqual(hostTraffic.errors,[]);
 
     stage = 'revoke and revisit';
     await openEncounters(host);
@@ -236,7 +248,7 @@ let stage = 'browser startup';
     assert.ok(frames.some(frame=>frame.event==='framesent' && frame.description==='answer'));
     assert.deepEqual(traces.flatMap(trace=>trace.errors),[]);
     console.log(JSON.stringify({direct:paths,signalFrames:frames.length,
-      flows:['create','copy','consent','spawn','position','heading','sail','full','reconnect','revoke','expired']}));
+      flows:['create','copy','consent','spawn','position','heading','sail','full','reconnect','host-rejoin','revoke','expired']}));
   } finally {
     await Promise.all([desktop.close(),mobile?.close(),thirdBrowser?.close()]);
   }

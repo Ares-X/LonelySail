@@ -1,3 +1,4 @@
+import { archaeologyRoutes } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { byId, setReadout } from '../ui/dom.js';
@@ -11,7 +12,8 @@ import { Snd } from '../audio/soundscape.js';
 import { underway } from '../voyage/routes.js';
 import { worldPropCollectors } from '../render/harbour-scene.js';
 import { Cam } from '../voyage/camera.js';
-import { Chart, TempleView, templeSite } from '../navigation/chart.js';
+import { Chart, templeSite } from '../navigation/chart.js';
+import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { shipClock } from '../input/helm.js';
 import { Naturalist } from './naturalist.js';
@@ -56,13 +58,7 @@ const Archaeology = {
     ['surface','风浪间看见石梁上的半圆。和断桅旁的瓷印对上，原来沉没神殿的廊道是回潮窑的旧卸货道。完整的印记留在手记，瓷片仍在原处。'],
     ['below','潜望镜沿断层照见半圆窑印。它与窑船的瓷印接成整圆，所谓神殿的廊道正是回潮窑的旧卸货道。描下印记，瓷片仍在原处。']
   ],
-  routes:[['bottle'],['tower','archive'],['wreck'],['surface','below']],
-  fresh(){return {finds:[]};},
-  validate(record) {
-    if(record.finds.length>this.routes.length || record.finds.some((entry,i)=>
-      !entry || !this.routes[i].includes(entry.id) || typeof entry.clock!=='string' || !/^\d\d:\d\d$/.test(entry.clock)))
-      throw Error('寻访手记格式无效。');
-  },
+  routes:archaeologyRoutes,
   progress(){return Ledger.state?.archaeology?.finds.length??0;},
   mark(stage=this.progress()){return stage===3?templeSite:this.sites[stage];},
   range(place,x=Weather.absX(),z=Weather.absZ()){return Math.hypot(Globe.dx(place.x-x),place.z-z);},

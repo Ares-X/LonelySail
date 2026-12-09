@@ -1,3 +1,4 @@
+import { homeBayOrnaments } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, homeBayBerth, homeBayShore } from '../world/geography.js';
 import { byId, setReadout } from '../ui/dom.js';
@@ -13,7 +14,7 @@ import { seaDensity, waterplanes } from '../vessels/sailing.js';
 import { Snd } from '../audio/soundscape.js';
 import { underway } from './routes.js';
 import { worldPropCollectors } from '../render/harbour-scene.js';
-import { TempleView } from '../navigation/chart.js';
+import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { UI } from '../ui/hud.js';
@@ -24,15 +25,8 @@ import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
 import { Anchorage } from './anchorage.js';
 
-const homeBayOrnaments=['none','pennant','shell'];
 const HomeBay={
   tiedShip:null, writing:false, bellWatch:-1,
-  fresh() { return {owned:false,lit:false,ornament:'none'}; },
-  validate(state) {
-    if (typeof state.owned!=='boolean' || typeof state.lit!=='boolean' ||
-        !homeBayOrnaments.includes(state.ornament) || (!state.owned && (state.lit || state.ornament!=='none')))
-      throw Error('归帆湾存档无效。');
-  },
   get state() { return Ledger.state?.homeBay; },
   get range() { return Math.hypot(Globe.dx(homeBayBerth.x-Weather.absX()),homeBayBerth.z-Weather.absZ()); },
   get held() { return this.tiedShip===Boat.ship && this.range<21; },

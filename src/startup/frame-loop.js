@@ -2,7 +2,7 @@ import { Sky } from '../world/sky.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
 import { haltVoyage, runtimeHalted } from './runtime-status.js';
-import { bootRoot } from './cover-state.js';
+import { bootRoot, graphicsRecoveryMode } from './cover-state.js';
 import { gl } from '../render/context.js';
 import { byId } from '../ui/dom.js';
 import { manualPace, underway } from '../voyage/routes.js';
@@ -29,9 +29,9 @@ function resetVoyageClock() {
 }
 function observeVoyagePauses() {
   const observer=new MutationObserver(records=>{
-    if (records.some(({target})=>target!==voyageChartPanel || !PassagePilot.target)) resetVoyageClock();
+    if (records.some(({target})=>target!==voyageChartPanel() || !PassagePilot.target)) resetVoyageClock();
   });
-  for (const panel of [...voyagePausePanels,voyageChartPanel]) {
+  for (const panel of [...voyagePausePanels(),voyageChartPanel()]) {
     observer.observe(panel,{attributeFilter:['open']});
   }
 }
@@ -84,9 +84,10 @@ function frame(now) {
   try {
     if (!document.hidden) {
       const preview=isDeparturePreview();
+      // A recovery tab keeps a fixed low GPU budget; the simulation keeps its clock.
+      const measure=RenderResolution.automatic && !graphicsRecoveryMode;
       const advancing=!paused && (preview || bootRoot.dataset.boot==='ready');
       if (advancing) {
-        const measure=RenderResolution.automatic;
         const simStart=measure ? performance.now() : 0;
         if (elapsed>0) {
           const pilot=PassagePilot.target, before=S.simT;
@@ -97,10 +98,10 @@ function frame(now) {
       }
       // A saved voyage can present its first frame while its assets are arriving.
       // Only the harbour preview moves before the player can take the helm.
-      const eco=preview || RenderResolution.eco;
+      const eco=preview || graphicsRecoveryMode || RenderResolution.eco;
       const due=!eco || now>=nextEcoFrame-1;
       if ((advancing && due) || !scenePresented || resize() || faultStreak) {
-        const timed=advancing && RenderResolution.automatic &&
+        const timed=advancing && measure &&
           (elapsed>RenderResolution.slowInterval() || RenderResolution.level<6) && seaFrameTimer.begin(now);
         try { render(); }
         finally { if (timed) gl.endQuery(seaFrameTimer.ext.TIME_ELAPSED_EXT); }

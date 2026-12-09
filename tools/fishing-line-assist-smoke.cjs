@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 
 const entry=process.argv[2] || qaGamePath();
 const game=/^(https?|file):/.test(entry)?new URL(entry):pathToFileURL(path.resolve(entry));
@@ -119,7 +119,6 @@ async function run(browser,touch) {
   } finally {await page.close();}
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {await run(browser,false); await run(browser,true);} finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

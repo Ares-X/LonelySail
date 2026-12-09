@@ -70,16 +70,16 @@ function addShoreOilBurner(mesh,x,y,z,radius,wickMaterial=3){
 }
 
 function buildLighthouse() {
-  const B = new MeshBuilder();
+  const B = new MeshBuilder(), {towerPaint, forgedIron}=vesselMaterial;
   const limewash=[.76,.70,.57], ochre=[.49,.14,.075];
   for (let i = 0; i < 6; i++) {
     const y0=i*3, y1=y0+3;
-    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i===3||i===4?ochre:scale3(limewash,.90+.019*i),7);
+    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i===3||i===4?ochre:scale3(limewash,.90+.019*i),towerPaint);
   }
-  B.cyl([0, 18, 0], [0, 18.4, 0], 2.2, 2.2, 14, [0.08, 0.08, 0.08], 2);
+  B.cyl([0, 18, 0], [0, 18.4, 0], 2.2, 2.2, 14, [0.08, 0.08, 0.08], forgedIron);
   const iron = [0.047, 0.061, 0.061];
-  B.cyl([0,18.40,0],[0,18.71,0],1.28,1.19,16,iron,2,true);
-  B.cyl([0,18.70,0],[0,18.94,0],.30,.34,10,iron,2,true);
+  B.cyl([0,18.40,0],[0,18.71,0],1.28,1.19,16,iron,forgedIron,true);
+  B.cyl([0,18.70,0],[0,18.94,0],.30,.34,10,iron,forgedIron,true);
   addShoreOilBurner(B,0,lighthouseLensY,0,.36);
   // A brass backplate reflects the oil flame through the seaward opening.
   B.cyl([0,19.39,-.47],[0,19.39,-.34],.48,.56,14,[.38,.25,.116],pearlFinish.bronze,true);
@@ -88,23 +88,23 @@ function buildLighthouse() {
     const y=3.1+3.6*i, a=.47+i*1.79, rad=2.3-.14*y/3+.012;
     const wall=(side,height)=>[(rad-.0467*height)*Math.cos(a)+side*Math.sin(a),y+height,
       (rad-.0467*height)*Math.sin(a)-side*Math.cos(a)];
-    B.quad(wall(-.24,0),wall(.24,0),wall(.24,.71),wall(-.24,.71),iron,7);
+    B.quad(wall(-.24,0),wall(.24,0),wall(.24,.71),wall(-.24,.71),iron,forgedIron);
   }
   for (let i = 0; i < 8; i++) {
     const phi = i / 8 * TAU, x = 1.28 * Math.cos(phi), z = 1.28 * Math.sin(phi);
-    B.cyl([x,18.3,z], [x,20.5,z], 0.095, 0.095, 4, iron, 2);
+    B.cyl([x,18.3,z], [x,20.5,z], 0.095, 0.095, 4, iron, forgedIron);
     const rail=[2.04*Math.cos(phi),19.03,2.04*Math.sin(phi)];
-    B.cyl([rail[0],18.33,rail[2]],rail,.046,.046,5,iron,2);
-    B.cyl(rail,[2.04*Math.cos(phi+TAU/8),19.03,2.04*Math.sin(phi+TAU/8)],.053,.053,5,iron,2);
+    B.cyl([rail[0],18.33,rail[2]],rail,.046,.046,5,iron,forgedIron);
+    B.cyl(rail,[2.04*Math.cos(phi+TAU/8),19.03,2.04*Math.sin(phi+TAU/8)],.053,.053,5,iron,forgedIron);
   }
-  B.cyl([0, 20.4, 0], [0, 21.8, 0], 1.45, 0.15, 12, [0.08, 0.08, 0.08], 2);
-  B.cyl([0, 21.7, 0], [0, 22.7, 0], .09, .035, 6, iron, 2);
+  B.cyl([0, 20.4, 0], [0, 21.8, 0], 1.45, 0.15, 12, [0.08, 0.08, 0.08], forgedIron);
+  B.cyl([0, 21.7, 0], [0, 22.7, 0], .09, .035, 6, iron, forgedIron);
   B.box(-3, -1, -3, 3, 0.2, 3, [0.40, 0.35, 0.28], coastMaterial.quayStone);
-  B.box(1.5, 0, -1.4, 5.5, 3.2, 1.4, limewash, 7);
+  B.box(1.5, 0, -1.4, 5.5, 3.2, 1.4, limewash, towerPaint);
   const roof = [0.27,0.09,0.067];
-  B.quad([1.2,3.15,-1.7], [1.2,4.35,0], [5.8,4.35,0], [5.8,3.15,-1.7], roof, 7);
-  B.quad([5.8,3.15,1.7], [5.8,4.35,0], [1.2,4.35,0], [1.2,3.15,1.7], roof, 7);
-  B.tri([5.55,3.2,-1.4], [5.55,4.22,0], [5.55,3.2,1.4], [0.72,0.67,0.57], 7);
+  B.quad([1.2,3.15,-1.7], [1.2,4.35,0], [5.8,4.35,0], [5.8,3.15,-1.7], roof, towerPaint);
+  B.quad([5.8,3.15,1.7], [5.8,4.35,0], [1.2,4.35,0], [1.2,3.15,1.7], roof, towerPaint);
+  B.tri([5.55,3.2,-1.4], [5.55,4.22,0], [5.55,3.2,1.4], [0.72,0.67,0.57], towerPaint);
   return B.build();
 }
 
@@ -198,7 +198,7 @@ function buildHarbourWorks(id) {
     const crateWood=id==='home'?[.29,.227,.164]:worn;
     for(let i=0;i<5;i++){
       const bx=x-size+2*size*i/5;
-      B.box(bx,y,z-half,bx+2*size/5-.012,y+h,z+half,scale3(crateWood,id==='home'?.76+.043*i:.72+.051*i),timber);
+      B.box(bx,y,z-half,bx+2*size/5-.012,y+h,z+half,scale3(crateWood,id==='home'?.76+.043*i:.72+.051*i),vesselMaterial.uprightBoard);
     }
     for(const side of [-1,1]){
       const px=x+side*size;
@@ -244,7 +244,8 @@ function buildHarbourWorks(id) {
       for(const side of [-1,1]){
         for(const [low,high,k0,k1,col] of boards){
           const a=[side*r0*k0,low,z0], b=[side*r1*k0,low,z1], c=[side*r1*k1,high,z1], d=[side*r0*k1,high,z0];
-          if(side>0) B.quad(a,d,c,b,col,timber); else B.quad(a,b,c,d,col,timber);
+          if(side>0) B.quad(a,d,c,b,col,col===wood?timber:vesselMaterial.paintedPlank);
+          else B.quad(a,b,c,d,col,col===wood?timber:vesselMaterial.paintedPlank);
         }
         // A projecting rubbing strake and a rounded rail throw a narrow shadow.
         for(const [y,radius,pigment] of [[.76,.038,[.138,.115,.086]],[deck,.064,[.180,.157,.124]]]){
@@ -294,7 +295,7 @@ function buildHarbourWorks(id) {
         }
         B.grid(surface,shade,shoreCanvas,side<0);
         B.grid(surface,shade,shoreCanvas,side>0);
-        B.cord(surface[0].map(([x,y,z])=>[x,y+.009,z]),.010,.46,5);
+        B.cord(surface[0].map(([x,y,z])=>[x,y+.009,z]),.010,.36,5);
       }
       for(const z of posts) {
         const tip=cloth(1,(z+5.3)/6.24);
@@ -1016,12 +1017,22 @@ function buildCoastalPines(I) {
       }
     }
   }
+  // Dwarf pine and heather grow in low mounds between the stands. Each mound
+  // rises on its own feet: a taller centre spray ringed by upright sprays, so
+  // it keeps its volume and shades itself when seen from the clearing.
   for(let patch=0;patch<100;patch++){
     const a=r()*TAU, radius=I.R*(.30+.65*r())*islShapeJ(I,a), x=radius*Math.cos(a),z=radius*Math.sin(a);
     const size=.82+1.8*r();
     for(let j=0;j<7;j++){
       const xx=x+size*(r()-.5)*4.9, zz=z+size*(r()-.5)*3.4, y=islHeightJ(I,xx,zz);
-      if(y>2.75) spray(xx,y-.055*size,zz,size*(.71+.48*r()),size*(.30+.18*r()),r()*TAU);
+      if(y<=2.75) continue;
+      const tall=size*(.24+.14*r()), ring=2+Math.floor(3*r()), turn=r()*TAU;
+      spray(xx,y+.72*tall,zz,.95*tall,.85*tall,turn);
+      for(let k=0;k<ring;k++){
+        const b=turn+k*TAU/ring+.4*(r()-.5), reach=tall*(.55+.25*r()), h=tall*(.55+.2*r());
+        const sx=xx+reach*Math.cos(b), sz=zz+reach*Math.sin(b);
+        spray(sx,islHeightJ(I,sx,sz)+.75*h,sz,1.05*h,.8*h,b+Math.PI/2);
+      }
     }
   }
   // Jointed rock shelves emerge from the same surveyed slope under every

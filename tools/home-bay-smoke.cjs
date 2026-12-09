@@ -5,13 +5,12 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
   '?test&scene=glass-lagoon';
 
 (async()=>{
-  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const page=await browser.newPage({viewport:{width:880,height:580},offline:true});
     const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error);});
@@ -110,7 +109,7 @@ const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
     await page.evaluate(()=>sailQA.Ledger.ready);
     assert.deepEqual(await page.evaluate(()=>sailQA.HomeBay.state),data.account.homeBay);
     await page.evaluate(async data=>{
-      await sailQA.Ledger.change(account=>{account.homeBay=sailQA.HomeBay.fresh();});
+      await sailQA.Ledger.change(account=>{account.homeBay=sailQA.AccountSchema.fresh().homeBay;});
       await sailQA.SaveArchive.apply(data,false);
     },data);
     assert.deepEqual(await page.evaluate(()=>sailQA.HomeBay.state),data.account.homeBay);

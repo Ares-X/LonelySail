@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {renderBuild}=require('./build-game.cjs');
 
 const origin='http://127.0.0.1:46128';
@@ -40,7 +40,6 @@ async function capture(page,touch) {
   await page.locator('#nature-zoom')[touch?'tap':'click']();
   await page.locator('#nature-zoom')[touch?'tap':'click']();
   const state=await page.evaluate(()=>{
-    const texture=sailQA.harbourRenderer.scene.getObjectByName('绿海龟');
     const samples=[];
     for(let i=0;i<24;i++){
       const angle=i*Math.PI/12;
@@ -51,8 +50,10 @@ async function capture(page,touch) {
     const masked=sailQA.harbourRenderer.turtle.drawCount-before;
     sailQA.render();
     const shown=sailQA.harbourRenderer.turtle.drawCount-before;
+    const hemiLights=sailQA.harbourRenderer.scene.children.filter(node=>node.isHemisphereLight);
     return {subject:sailQA.Naturalist.subject()?.title,range:sailQA.SeaTurtle.animal.boatRange,masked,shown,
-      finiteLight:texture.children.find(node=>node.isHemisphereLight).color.toArray().every(Number.isFinite),
+      hemiCount:hemiLights.length,
+      finiteLight:hemiLights.length===1 && hemiLights[0].visible && hemiLights[0].color.toArray().every(Number.isFinite),
       gl:sailQA.gl.getError(),bed:[Math.min(...samples),Math.max(...samples)]};
   });
   assert.equal(state.subject,'绿海龟换气');
@@ -82,9 +83,8 @@ async function capture(page,touch) {
 }
 
 async function main() {
-  const files=renderBuild(true,{diagnostics:true}),launch={channel:process.env.CHROME_CHANNEL||'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]};
-  const browser=await chromium.launch(launch);
+  const files=renderBuild(true,{diagnostics:true});
+  const browser=await launchBrowser();
   try {
     const desktop=await browser.newPage({viewport:{width:1280,height:720}}),errors=[];
     desktop.on('pageerror',error=>errors.push(error.message));

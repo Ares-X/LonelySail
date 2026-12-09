@@ -8,3 +8,7 @@ export function createVoyageRandom(query) {
   }
   return () => Math.random();
 }
+
+export function randomId(words = 3) {
+  return crypto.getRandomValues(new Uint32Array(words)).join('-');
+}

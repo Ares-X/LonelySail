@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 const {writeFileSync}=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser} = require('./browser.cjs');
 
 async function probe({kind,save}){
   const island=sailQA.Islands.active.find(I=>I.kind===kind);
@@ -23,7 +23,7 @@ async function probe({kind,save}){
   function frame(capture){
     passes=[];
     sailQA.render();
-    if(passes.length!==3 || !passes.every(p=>p.level===passes[0].level && p.mesh===passes[0].mesh && p.amount===passes[0].amount))
+    if(passes.length<3 || !passes.every(p=>p.level===passes[0].level && p.mesh===passes[0].mesh && p.amount===passes[0].amount))
       throw Error('Mirror/depth/main disagree at '+time+' ('+passes.length+' passes)');
     if(capture){
       const bytes=new Uint8Array(sailQA.canvas.width*sailQA.canvas.height*4);
@@ -122,7 +122,7 @@ async function probe({kind,save}){
   }finally{sailQA.polarSceneryView=choose;}
 }
 (async()=>{
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try{
     for(const [scene,kind] of [['glacier-approach','twin-ridge-glacier'],['north-ice-approach','north-ice-7'],['south-ice-approach','south-ice-8']]){
       const page=await browser.newPage({viewport:{width:720,height:405}});
