@@ -71,7 +71,7 @@ function drawVoyageFrame(omit, timer) {
   timer?.end();
   updateSkyReflection(timer);
   const coastFrameTime=performance.now();
-  const lightVP = drawVesselShadow(timer); // 未移植
+  const lightVP = drawVesselShadow(timer);
   const works=collectHarbourObjects(Cam.pos,null,coastFrameTime,lighthouseBeacons(Cam.pos,null));
   drawWorksShadow(timer, works); // 未移植
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
@@ -115,7 +115,7 @@ function drawVoyageFrame(omit, timer) {
     landDepth();
     drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
   }
-  // 未移植：浮冰、灯笼水母、船与岛上物体。
+  // 未移植：浮冰、灯笼水母、岛上物体（船和船上的东西已移植；陆地、倒影里的船未移植）。
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);

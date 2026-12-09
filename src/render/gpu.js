@@ -247,12 +247,15 @@ function beginPass(to, {clear, depth, resolve, keepColor = true, label} = {}) {
 function endPass() { pass.end(); pass = null; target = null; }
 
 // depth: comparison, or null to ignore depth. write: store the fragment's depth. blend: GPUBlendState.
-function renderState({depth = null, write = false, blend, cull = 'none'} = {}) {
-  return Object.freeze({depth, write, blend, cull, key:JSON.stringify([depth, write, blend, cull])});
+// bias: {constant, slope}, WebGL's polygonOffset(slope, constant).
+function renderState({depth = null, write = false, blend, cull = 'none', bias = {constant:0, slope:0}} = {}) {
+  return Object.freeze({depth, write, blend, cull, bias, key:JSON.stringify([depth, write, blend, cull, bias])});
 }
 const State = {
   overlay:renderState(), opaque:renderState({depth:'less-equal', write:true}), behind:renderState({depth:'less-equal'}),
-  additive:renderState({blend:{color:{srcFactor:'one', dstFactor:'one'}, alpha:{srcFactor:'one', dstFactor:'one'}}})
+  additive:renderState({blend:{color:{srcFactor:'one', dstFactor:'one'}, alpha:{srcFactor:'one', dstFactor:'one'}}}),
+  // Casters into a shadow map: polygonOffset(1.5, 2).
+  caster:renderState({depth:'less-equal', write:true, bias:{constant:2, slope:1.5}})
 };
 function pipelineDescriptor(P, to, mesh, state) {
   return {
@@ -261,7 +264,8 @@ function pipelineDescriptor(P, to, mesh, state) {
     fragment:{module:P.modules.frag, entryPoint:'main', targets:to.colorFormats.map(format => ({format, blend:state.blend}))},
     // The translated vertex stages negate clip Y for every target but the canvas, which mirrors the winding.
     primitive:{topology:'triangle-list', frontFace:P.present ? 'ccw' : 'cw', cullMode:state.cull},
-    depthStencil:to.depthFormat ? {format:to.depthFormat, depthWriteEnabled:state.write, depthCompare:state.depth ?? 'always'} : undefined,
+    depthStencil:to.depthFormat ? {format:to.depthFormat, depthWriteEnabled:state.write, depthCompare:state.depth ?? 'always',
+      depthBias:state.bias.constant, depthBiasSlopeScale:state.bias.slope} : undefined,
     multisample:{count:to.samples}
   };
 }
@@ -291,6 +295,8 @@ function preparePipelines(uses, progress) {
   }));
 }
 function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1) {
+  // The mirror's boat is the empty program of webgl.js: it has no layout and nothing to draw, until the mirror is ported.
+  if (!P.layout) return;
   const key = pipelineKey(target, mesh, state);
   let pipeline = P.pipelines.get(key);
   if (!pipeline) P.pipelines.set(key, pipeline = device.createRenderPipeline(pipelineDescriptor(P, target, mesh, state)));
@@ -316,12 +322,19 @@ function updateBuffer(buffer, data, length = data.length, first = 0, at = first)
   device.queue.writeBuffer(buffer, at * data.BYTES_PER_ELEMENT, data, first, length);
 }
 // One float buffer per attribute {loc, size, data}, and an optional 16- or 32-bit index list.
+// {loc, size, constant:[…]} is WebGL's constant attribute: every vertex reads the same values from one shared buffer.
 function vertexLayout(attributes) {
-  const layouts = attributes.map(a => ({arrayStride:4 * a.size, attributes:[{shaderLocation:a.loc, offset:0, format:a.size === 1 ? 'float32' : 'float32x' + a.size}]}));
+  const layouts = attributes.map(a => ({arrayStride:a.constant ? 0 : 4 * a.size, attributes:[{shaderLocation:a.loc, offset:0, format:a.size === 1 ? 'float32' : 'float32x' + a.size}]}));
   return {layouts, key:JSON.stringify(layouts)};
 }
+const constants = new Map();
+function constantBuffer(values) {
+  const key = values.join();
+  if (!constants.has(key)) constants.set(key, makeBuffer(new Float32Array(values), GPUBufferUsage.VERTEX));
+  return constants.get(key);
+}
 function makeMesh(attributes, index) {
-  return {...vertexLayout(attributes), buffers:attributes.map(a => makeBuffer(a.data, GPUBufferUsage.VERTEX)),
+  return {...vertexLayout(attributes), buffers:attributes.map(a => a.constant ? constantBuffer(a.constant) : makeBuffer(a.data, GPUBufferUsage.VERTEX)),
     index:index ? makeBuffer(index, GPUBufferUsage.INDEX) : null, indexFormat:index instanceof Uint16Array ? 'uint16' : 'uint32', count:index ? index.length : 0};
 }
 // The full-screen triangle takes its corners from the vertex index.
@@ -353,8 +366,9 @@ function utilityPipeline(P, descriptor, key) {
 // label names its passes in GPU timings.
 function generateMips(texture, label) {
   const pipeline = utilityPipeline(mipShader, {fragment:{module:mipShader.modules.frag, entryPoint:'main', targets:[{format:texture.format}]}}, texture.format);
-  for (let level = 1; level < texture.levels; level++) {
-    const from = texture.texture.createView({baseMipLevel:level - 1, mipLevelCount:1}), to = texture.texture.createView({baseMipLevel:level, mipLevelCount:1});
+  for (let level = 1; level < texture.levels; level++) for (let layer = 0; layer < texture.texture.depthOrArrayLayers; layer++) {
+    const slice = baseMipLevel => texture.texture.createView({dimension:'2d', baseMipLevel, mipLevelCount:1, baseArrayLayer:layer, arrayLayerCount:1});
+    const from = slice(level - 1), to = slice(level);
     const mip = beginRenderPass({colorAttachments:[{view:to, loadOp:'clear', storeOp:'store'}]}, label);
     mip.setPipeline(pipeline);
     mip.setBindGroup(0, device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:from}, {binding:1, resource:sampler(linear)}]}));

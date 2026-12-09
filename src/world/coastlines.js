@@ -5,7 +5,8 @@ import {
 } from './geography.js';
 import { gl } from '../render/context.js';
 import { inView, TAU, add3, angWrap, clamp, cross3, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
-import { makeVAO, setU } from '../render/webgl.js';
+import { makeVAO } from '../render/webgl.js';
+import { bindTexture, linear, makeTexture, setU, writeTexture } from '../render/gpu.js';
 import { sleeperEye, sleeperNeck, sleeperSight } from '../shaders/undersea.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from './waves.js';
@@ -174,10 +175,8 @@ function coastalSurvey(I,visual=true){
 function releaseDistantSurveys(x,z,reach){
   for(const [key,s] of coastalSurveys){
     if(Math.hypot(Globe.dx(s.I.x-x),s.I.z-z)<reach+s.I.R*1.65)continue;
-    for(const tile of s.tiles)if(tile){
-      pendingCoastalTiles.delete(tile);
-      if(tile.texture)gl.deleteTexture(tile.texture);
-    }
+    // Their textures go with the last reference: the GPU may still be reading one in this frame's commands.
+    for(const tile of s.tiles)if(tile)pendingCoastalTiles.delete(tile);
     coastalSurveys.delete(key);
   }
 }
@@ -398,15 +397,8 @@ function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
     if(tile.row<tile.n){setU(P,'uReliefSurvey',[0,0,0,0]);return false;}
   }
   if(!tile.texture){
-    gl.activeTexture(gl.TEXTURE14);
-    tile.texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tile.texture);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,tile.n,tile.n,0,gl.RG,gl.UNSIGNED_BYTE,tile.bytes);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);tile.bytes=null;
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    tile.texture=makeTexture({label:'岸线地形',size:[tile.n,tile.n],format:'rg8unorm',filter:{...linear}});
+    writeTexture(tile.texture,tile.bytes,[tile.n,tile.n]);tile.bytes=null;
   }
   // A second tile can finish during the first fade on a fast approach.
   if(s.previous!==s.active && frameTime-s.changed<380)tile=s.active;
@@ -414,8 +406,7 @@ function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
     s.previous=s.active || tile; s.active=tile; s.changed=frameTime;
   }
   const blend=s.previous===tile?1:smooth(0,380,frameTime-s.changed);
-  gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,s.previous.texture);
-  gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,tile.texture);
+  bindTexture(P,'uLastReliefMap',s.previous.texture); bindTexture(P,'uIslandReliefMap',tile.texture);
   const spacing=s.span/s.cells*lerp(s.previous.step,tile.step,blend);
   setU(P,'uReliefSurvey',[tile.uv,spacing,s.floor,s.range]);
   setU(P,'uReliefBlend',[s.previous.uv,blend]);
@@ -1368,7 +1359,8 @@ function releaseDistantScenery(x,z){
     if(Math.hypot(Globe.dx(entry.x-x),entry.z-z)<entry.keepRange)continue;
     pendingScenery.delete(entry);
     const m=entry.mesh;
-    if(m){
+    // Buffers of a native mesh go with the last reference to it; the GPU may still be reading them.
+    if(m?.bufs){
       gl.deleteVertexArray(m.vao);
       for(const buffer of Object.values(m.bufs))gl.deleteBuffer(buffer);
       if(m.topology){

@@ -3,9 +3,8 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { byId, officeIcon, toast } from '../ui/dom.js';
-import { gl } from '../render/context.js';
 import { M4, TAU, lerp, scale3, smooth } from '../core/math.js';
-import { setU } from '../render/webgl.js';
+import { State, draw, setU } from '../render/gpu.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import { Waves } from '../world/waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
@@ -218,7 +217,7 @@ const ShoreSalvage = {
   },
   paint(P,kind,model) {
     const mesh=this.mesh(kind);
-    setU(P,'uModel',model); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    setU(P,'uModel',model); draw(P,mesh,State.opaque);
   },
   draw(P) {
     const s=Ledger.state?.salvage;

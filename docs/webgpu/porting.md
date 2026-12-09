@@ -68,7 +68,7 @@ node tools/webgpu/inventory.cjs             # 只在 output/webgpu/glsl 不存�
 node tools/webgpu/compare.cjs --no-timing --scenes=calm,storm,<通道可见的场景> --sizes=1280x720,2560x1440
 ```
 
-带 `--no-timing` 或缩小范围时结果写在 `output/webgpu/comparison.json`，不覆盖入库的那份。每个通道跑一次，把数字写进提交说明。测试平台是这台 Mac 上的 Chrome。
+结果总是写在 `output/webgpu/comparison.json`；只有不带任何场景、尺寸、诊断参数的完整运行才同时重写入库的 `docs/webgpu/comparison.json`。每个通道跑一次，把数字写进提交说明。测试平台是这台 Mac 上的 Chrome。
 
 **能提交的条件**（全部满足）：
 
@@ -122,6 +122,14 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **`Math.random`**：three 建对象时会用它起 UUID，两边消耗次数不同；模拟用自己的种子流。新代码不要让画面依赖 `Math.random`。
 - **诊断构建是压缩的**，要看调用栈用 `LONELYSAIL_UNMINIFIED=1`。
 - three 的 GLSL 里有函数名与 GLSL ES 3.10 内建重名（`average`），glslang 会拒；第 8 节。
+- **`setU` 要从 `gpu.js` 导入。** `webgl.js` 也导出一个同名的，它对着空 `gl` 调用，什么都不做也不报错。移植一个程序时，所有给它设 uniform 的文件都要换导入。
+- **一个程序不等于一个通道。** `PR.boat` 画的不只是玩家的船：鲸、岛上的树石、锚地、邮船、遭遇船、船舱陈设都用它，这些调用点和它们共用的网格构建（`MeshBuilder.build()`）要在同一次提交里一起换成 WebGPU 网格。动手前先 `grep` 这个 `PR` 键的全部使用处。
+- **被已移植程序采样、但归别的模块管的纹理**（海岸材质数组、浮雕瓦片）要跟着换成 WebGPU 纹理。
+- **WebGL 的常量顶点属性**（没开数组的属性槽）：`makeMesh` 的属性写 `{loc, size, constant:[…]}`。同一个程序配不同的属性组合就是不同的顶点布局，各要一条预编译管线。
+- **`polygonOffset`** 是 `renderState` 的 `bias:{constant, slope}`；阴影图的投射者用 `State.caster`。
+- **倒影通道没移植前**，共用的绘制函数在倒影路径上拿到的是 `webgl.js` 的空程序，`draw` 对没有布局的程序直接返回。对照工具的基线一侧相应地跳过画进倒影帧缓冲的全部绘制。移植倒影时两处一起去掉。
+- **uniform 暂存区**（`gpu.js` 的 `arena`）一帧 1 MB，每次绘制前改过 uniform 的程序占一份它的 uniform 块。绘制次数多的通道要量一下峰值（`arena.used`），接近上限就加大。
+- **`depth24plus` 读不回来**，阴影图这类只有深度的目标只能从采样它的画面间接核对。
 
 ## 7. 点精灵改成实例化四边形（已定）
 

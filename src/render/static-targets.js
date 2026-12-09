@@ -1,5 +1,5 @@
 import { graphicsRecoveryMode, imageFile, imageReady } from '../startup/cover-state.js';
-import { COLOR_FORMAT, DEPTH_FORMAT, coastAnisotropy, gl } from './context.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, device, gl } from './context.js';
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { makeFBO, makeTex } from './webgl.js';
 import {
@@ -71,7 +71,9 @@ function bakeOceanTextures(){
 // The coast uses the same six mipmapped scans in the web and offline builds.
 function loadCoastMaterials(){
   const images=Array.from(document.querySelectorAll('#coast-materials img'));
-  const surface={texture:gl.createTexture(),ready:false};
+  // Six 512×512 layers with a full mip chain; the layers upload when their images have decoded.
+  const surface={texture:makeTexture({label:'海岸材质',size:[512,512,6],format:'rgba8unorm',view:'2d-array',mips:true,target:true,
+    filter:{...trilinear,...repeat,maxAnisotropy:4}}),ready:false};
   // An ImageBitmap hands its decoded pixels to the driver directly. Uploading the
   // <img> instead makes the driver fetch the picture from the image cache and wait
   // for that readback, which holds a software or integrated GPU for many seconds.
@@ -84,16 +86,9 @@ function loadCoastMaterials(){
     try {
       if (bitmaps.length!==6 || !bitmaps.every(bitmap=>bitmap.width===512 && bitmap.height===512))
         throw Error('海岸材质的尺寸或图层数不正确');
-      const previous=gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY,surface.texture);
-      gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,gl.RGBA8,512,512,bitmaps.length);
-      bitmaps.forEach((bitmap,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,512,512,1,gl.RGBA,gl.UNSIGNED_BYTE,bitmap));
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      // The limit was read when the context was created, before any work was queued.
-      if(coastAnisotropy)gl.texParameterf(gl.TEXTURE_2D_ARRAY,coastAnisotropy.pname,coastAnisotropy.level);
-      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY,previous);
+      bitmaps.forEach((bitmap,layer)=>device.queue.copyExternalImageToTexture({source:bitmap},
+        {texture:surface.texture.texture,origin:[0,0,layer]},[512,512]));
+      beginCommands(); generateMips(surface.texture,'coast mips'); submitCommands();
       surface.ready=true;
     } finally { for (const bitmap of bitmaps) bitmap.close(); }
   }
@@ -170,16 +165,16 @@ function createStaticTargets(){
   const coastMaterials=loadCoastMaterials();
   const shoreSurvey=bakeShoreSurvey();
 
-  // 未移植：船影和港口日影还没有通道往里画。两层都清成最远，等于没有遮挡。
+  // Layer 0 is the vessel's shadow, drawn every frame the light is up. 未移植：港口日影（layer 1）还没有通道往里画，
+  // 它保持清成最远，等于没有遮挡。
   const shadowTex=makeTexture({label:'日影',size:[shadowSize,shadowSize,2],format:DEPTH_FORMAT,view:'2d-array',target:true,
     filter:{...linear,compare:'less-equal'}});
+  const shadowLayers=[0,1].map(layer=>makeTarget({depth:{format:DEPTH_FORMAT,
+    view:shadowTex.texture.createView({dimension:'2d',baseArrayLayer:layer,arrayLayerCount:1})}}));
   beginCommands();
-  for(let layer=0;layer<2;layer++){
-    const view=shadowTex.texture.createView({dimension:'2d',baseArrayLayer:layer,arrayLayerCount:1});
-    beginPass(makeTarget({depth:{format:DEPTH_FORMAT,view,width:shadowSize,height:shadowSize}}),{depth:1,label:'shadow clear'}); endPass();
-  }
+  for(const layer of shadowLayers){ beginPass(layer,{depth:1,label:'shadow clear'}); endPass(); }
   submitCommands();
-  const shadowFBO=[0,1].map(()=>gl.createFramebuffer()), worksFBO=shadowFBO[1];
+  const shadowFBO=shadowLayers[0], worksFBO=gl.createFramebuffer();
   // A sailor can turn through 360 degrees between atmospheric updates. The two
   // panoramic maps stay in world bearings. The sky, distant land and water
   // sample the same light across the longitude seam.
@@ -194,7 +189,7 @@ function createStaticTargets(){
   const reflectionFBO=makeTarget({color:[top]});
   const pineShadowTex=makeTex(pineShadowSize,pineShadowSize,false);
   const pineShadowFBO=makeFBO(pineShadowTex,'树影 RGBA8');
-  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO:shadowFBO[0],worksFBO,showerLight,showerDepth,showerFBO,
+  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
     reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO};
 }
 

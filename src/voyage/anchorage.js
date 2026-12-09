@@ -2,9 +2,8 @@ import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
-import { gl } from '../render/context.js';
 import { M4, TAU, angWrap, clamp, lerp, smooth } from '../core/math.js';
-import { setU } from '../render/webgl.js';
+import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
@@ -260,10 +259,10 @@ const Anchorage = {
     const model=M4.trs(start,Math.atan2(dx,dz),-Math.atan2(rise,span),0);
     const length=Math.hypot(rise,span);
     for (let i=8;i<=10;i++) model[i]*=length;
-    setU(P,'uModel',model); gl.bindVertexArray(this.chain.vao); gl.drawArrays(gl.TRIANGLES,0,this.chain.count);
+    setU(P,'uModel',model); draw(P,this.chain,State.opaque);
     if (elapsed<1.3) {
       setU(P,'uModel',M4.trs(end,Boat.heading,0,0));
-      gl.bindVertexArray(this.iron.vao); gl.drawArrays(gl.TRIANGLES,0,this.iron.count);
+      draw(P,this.iron,State.opaque);
     }
   }
 };

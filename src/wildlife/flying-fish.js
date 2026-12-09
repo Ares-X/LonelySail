@@ -3,6 +3,8 @@ import { gl } from '../render/context.js';
 import { SeaRegions } from '../world/geography.js';
 import { TAU, lerp, mulberry32, norm3, smooth } from '../core/math.js';
 import { instanceBuffer, makeVAO, sceneProgram, setU, updateBuffer } from '../render/webgl.js';
+import { updateBuffer as updateMeshBuffer } from '../render/gpu.js';
+import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { PREC } from '../shaders/sky.js';
 import { OCEAN_UNI } from '../shaders/ocean.js';
 import { Waves } from '../world/waves.js';
@@ -19,8 +21,8 @@ import { Snd } from '../voyage/aboard.js';
 class Soup {
   constructor(maxTris, mat) {
     const n = maxTris * 3; this.P = new Float32Array(n * 3); this.N = new Float32Array(n * 3); this.C = new Float32Array(n * 3); this.k = 0; this.count = 0;
-    this.mesh = makeVAO([{ loc: 0, size: 3, data: this.P, usage: gl.DYNAMIC_DRAW }, { loc: 1, size: 3, data: this.N, usage: gl.DYNAMIC_DRAW },
-    { loc: 2, size: 3, data: this.C, usage: gl.DYNAMIC_DRAW }, { loc: 3, size: 1, data: new Float32Array(n).fill(mat) }]);
+    this.mesh = vesselMesh([{ loc: 0, size: 3, data: this.P }, { loc: 1, size: 3, data: this.N },
+    { loc: 2, size: 3, data: this.C }, { loc: 3, size: 1, data: new Float32Array(n).fill(mat) }]);
   }
   begin() { this.k = 0; }
   tri(a, b, c, col, normals) {
@@ -44,8 +46,8 @@ class Soup {
   }
   end() {
     this.count = this.k; if (!this.k) return;
-    updateBuffer(this.mesh.bufs[0], this.P, this.k * 3); updateBuffer(this.mesh.bufs[1], this.N, this.k * 3);
-    updateBuffer(this.mesh.bufs[2], this.C, this.k * 3);
+    updateMeshBuffer(this.mesh.buffers[0], this.P, this.k * 3); updateMeshBuffer(this.mesh.buffers[1], this.N, this.k * 3);
+    updateMeshBuffer(this.mesh.buffers[2], this.C, this.k * 3);
   }
 }
 

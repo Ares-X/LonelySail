@@ -3,7 +3,8 @@ import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
 import { gl } from '../context.js';
 import { inView, M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
-import { setU } from '../webgl.js';
+import { sceneProgram } from '../webgl.js';
+import { State, bindTexture, draw, makeTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
@@ -23,7 +24,7 @@ import { PR } from '../programs.js';
 import {
   drawReliefPatches, emptyVAO, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
 } from '../scene-resources.js';
-import { coastMaterials } from '../static-targets.js';
+import { coastMaterials, reflectionTex, shadowTex } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { MirrorView } from '../mirror-target.js';
 import { Cam } from '../../voyage/camera.js';
@@ -107,13 +108,13 @@ const trialBuoys = {
       setU(P,'uT',vesselAnimationTime(S.t+i*.37));
       setU(P,'uModel',this.models[i]);
       setU(P,'uLanternPos',M4.xform(this.models[i],[0,2.18,0]));
-      gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES,0,m.count);
+      draw(P,m,State.opaque);
     }
     setU(P,'uT',vesselAnimationTime(S.t)); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
   }
 };
 
-const sceneryBatches=[];
+const sceneryBatches=[], mirrorBoat=sceneProgram(), noRelief=makeTexture({label:'无地形',size:[1,1],format:'rg8unorm'});
 let campGroundActive=false;
 function bindCampGround(P) {
   const sample=CampLife.sample();
@@ -232,11 +233,14 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   if(landOnly)return;
   lights.push(...lighthouseBeacons(eye,vp));
-  P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
-  gl.uniform1i(P.u.uCoastSurface,6);gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
+  // 未移植：倒影场景里的船用空程序，什么也不画。
+  P=mirrored ? mirrorBoat : PR.boat; boatCommon(P,W,lanternPos);
+  bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
   setU(P,'uBreakerReach',breakerReach);
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
-  gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
+  bindTexture(P,'uBoatShadow',shadowTex); bindTexture(P,'uSkyReflection',reflectionTex); setU(P,'uLightVP',lightVP);
+  // Read only where a coast has a survey, which binds its own tiles.
+  bindTexture(P,'uIslandReliefMap',noRelief); bindTexture(P,'uLastReliefMap',noRelief);
   const shelter=Boat.ship.id==='junk';
   if(shelter) {
     const wick=M4.xform(Boat.model,CabinFittings.wick);
@@ -272,7 +276,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   ShoreSalvage.draw(P);
   EncounterVessel.draw(P,vp,eye,frameTime,mirrored);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
-  if (Birds.soup.count && omit!==Birds) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
+  if (Birds.soup.count && omit!==Birds) draw(P,Birds.soup.mesh,State.opaque,0,Birds.soup.count);
   setU(P,'uWet',1);
   if (Activity.fishing !== 'off' || Schools.surfacing.length) FishingVisual.draw(P,mirrored,vp,eye);
   if(Fish.count){Fish.draw(vp,eye,mirrored);gl.useProgram(P.p);}
@@ -281,7 +285,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     if (whale===omit) continue;
     setU(P,'uWhaleGlow',whale.glow || 0);
     setU(P,'uModel',whale.model); setU(P,'uBend',whale.bend); setU(P,'uFluke',whale.fluke);
-    gl.bindVertexArray(whaleMesh.vao); gl.drawArrays(gl.TRIANGLES,0,whaleMesh.count);
+    draw(P,whaleMesh,State.opaque);
   }
   setU(P,'uBend',0); setU(P,'uFluke',0); setU(P,'uWet',W.rain*.65);
   for(let i=0;i<batchCount;i++){
@@ -289,7 +293,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     bindCoastalSurvey(P,batch.island,batch.surveyLevel,frameTime);
     setU(P,'uModel',batch.model);
     for(const mesh of batch.meshes){
-      gl.bindVertexArray(mesh.vao);gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+      draw(P,mesh,State.opaque);
     }
     batch.meshes.length=0;
   }

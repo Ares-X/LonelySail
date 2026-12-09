@@ -5,7 +5,9 @@ import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
 import { gl } from '../render/context.js';
 import { clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
-import { makeVAO, setU, updateBuffer } from '../render/webgl.js';
+import { updateBuffer } from '../render/webgl.js';
+import { State, draw, setU, updateBuffer as updateMeshBuffer } from '../render/gpu.js';
+import { vesselMesh } from './vessel-mesh.js';
 import { CLAW_OPENING, pearlHemp, pearlSheetTone } from '../shaders/vessels.js';
 import { pearlCordMaterial } from './materials.js';
 import { FLEET } from './junk-and-catamaran.js';
@@ -579,8 +581,11 @@ function createRunningRig(parts, ship) {
       indices.push(a, b, b + RIG_SIDES, a, b + RIG_SIDES, a + RIG_SIDES);
     }
   }
-  const mesh = makeVAO([{loc: 0, size: 3, data: positions, usage: gl.DYNAMIC_DRAW},
-    {loc: 1, size: 3, data: normals, usage: gl.DYNAMIC_DRAW}], new Uint16Array(indices));
+  // Every rope of a ship has one fibre colour and material.
+  const pearl = ship.id === 'black-pearl';
+  const mesh = vesselMesh([{loc: 0, size: 3, data: positions}, {loc: 1, size: 3, data: normals},
+    {loc: 2, size: 3, constant: pearl ? [-1, 0, pearlSheetTone] : [.24, .17, .102]},
+    {loc: 3, size: 1, constant: [pearl ? pearlCordMaterial : 2]}], new Uint16Array(indices));
   const spans = new Float32Array(count * RIG_SPANS * 12);
   const fiber=ship.id==='black-pearl' ? scale3(pearlHemp,pearlSheetTone) : [.24,.17,.102];
   for (let i=0;i<spans.length;i+=12) spans.set(fiber,i+8);
@@ -680,9 +685,10 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
     }
   }
   updateBuffer(rig.strokes.buffer,rig.spans);
-  updateBuffer(rig.mesh.bufs[0],rig.positions); updateBuffer(rig.mesh.bufs[1],rig.normals);
+  updateMeshBuffer(rig.mesh.buffers[0],rig.positions); updateMeshBuffer(rig.mesh.buffers[1],rig.normals);
 }
-function drawRunningRig(P, parts, state, filtered) {
+// render: the render state of the pass, as for gpu.js draw.
+function drawRunningRig(P, parts, state, filtered, render = State.opaque) {
   const rig = parts.runningRig || (parts.runningRig = createRunningRig(parts,state.ship));
   // Cache the gravity and air deflection seen by the ropes in the hull's moving frame.
   const windFactor=.004*Math.min(18,state.aws);
@@ -700,13 +706,7 @@ function drawRunningRig(P, parts, state, filtered) {
   }
   if (filtered) return;
   setU(P, 'uModel', state.model);
-  gl.bindVertexArray(rig.mesh.vao);
-  if(state.ship.id==='black-pearl'){
-    gl.vertexAttrib3f(2,-1,0,pearlSheetTone); gl.vertexAttrib1f(3,pearlCordMaterial);
-  } else {
-    gl.vertexAttrib3f(2,.24,.17,.102); gl.vertexAttrib1f(3,2);
-  }
-  gl.drawElements(gl.TRIANGLES, rig.count, gl.UNSIGNED_SHORT, 0);
+  draw(P, rig.mesh, render);
 }
 
 export { Shipyard, drawRunningRig, gaffHeadShift, sailArea };

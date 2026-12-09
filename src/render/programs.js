@@ -3,10 +3,10 @@ import { program, sceneProgram } from './webgl.js';
 import { program as wgslProgram } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
 import {
-  FS_LIGHTNING, FS_OFFSHORE_ATLAS, PREC, VS_FS, VS_LIGHTNING
+  FS_LIGHTNING, FS_OFFSHORE_ATLAS, VS_FS, VS_LIGHTNING
 } from '../shaders/sky.js';
 import { FS_DAGON, FS_PLANKTON, FS_RLYEH, FS_UNDERSEA, VS_PLANKTON, VS_VEIL } from '../shaders/undersea.js';
-import { FS_BOAT, FS_RIGGING, VS_BOAT, VS_RIGGING } from '../shaders/vessels.js';
+import { FS_RIGGING, VS_RIGGING } from '../shaders/vessels.js';
 import {
   FS_BOW_SHEET, FS_BOW_SPRAY, FS_PTS, FS_RAIN, FS_SPINDRIFT, VS_BOW_SHEET, VS_BOW_SPRAY, VS_PTS,
   VS_RAIN, VS_SPINDRIFT
@@ -17,7 +17,7 @@ import {
 import { FS_ISL, FS_ISL_DEPTH, FS_ISL_RESOLVE, VS_ISL } from '../shaders/shore.js';
 
 const PR = {
-  sky: wgslProgram(WGSL.sky, 'sky'), ocean: wgslProgram(WGSL.ocean, 'ocean'), boat: sceneProgram(VS_BOAT, FS_BOAT, 'boat'),
+  sky: wgslProgram(WGSL.sky, 'sky'), ocean: wgslProgram(WGSL.ocean, 'ocean'), boat: wgslProgram(WGSL.boat, 'boat'),
   reflection: wgslProgram(WGSL['sky-reflection'], 'sky reflection'),
   lightning: sceneProgram(VS_LIGHTNING, FS_LIGHTNING, 'lightning channel'),
   spindrift: sceneProgram(VS_SPINDRIFT, FS_SPINDRIFT, 'windblown sea spray'),
@@ -28,7 +28,7 @@ const PR = {
   deepOne: sceneProgram(VS_VEIL, FS_DAGON, 'reef apparition'),
   undersea: sceneProgram(VS_FS, FS_UNDERSEA, 'water column'),
   plankton: sceneProgram(VS_PLANKTON, FS_PLANKTON, 'marine snow'),
-  shadow: program(VS_BOAT, PREC + 'void main(){}', 'vessel shadow'),
+  shadow: wgslProgram(WGSL['vessel-shadow'], 'vessel shadow'),
   islDepth: program(VS_ISL, FS_ISL_DEPTH, 'island depth'),
   islResolve: program(VS_ISL, FS_ISL_RESOLVE, 'island resolve'),
   oceanResolve: wgslProgram(WGSL['ocean-resolve'], 'ocean resolve'),

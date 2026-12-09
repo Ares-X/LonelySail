@@ -18,15 +18,20 @@ const root = path.resolve(__dirname, '../..');
 const option = (name, fallback) => { const arg = process.argv.find(arg => arg.startsWith('--' + name + '=')); return arg ? arg.slice(name.length + 3) : fallback; };
 // PR entries that draw on the baseline side. Everything else, Three's programs included, is skipped,
 // which leaves each target exactly as it was cleared — what the WebGPU side has for the passes not yet ported.
-const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp'];
+const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat'];
 
 /* ---------------- in the page ---------------- */
 function installBaseline(ported) {
   const gl = sailQA.gl, keep = new Set(ported.map(name => sailQA.PR[name].p));
-  let current = null;
-  const useProgram = gl.useProgram;
+  let current = null, framebuffer = null;
+  const useProgram = gl.useProgram, bindFramebuffer = gl.bindFramebuffer;
   gl.useProgram = function(p) { current = p; return useProgram.call(this, p); };
-  const guard = (owner, method) => { const draw = owner[method]; owner[method] = function(...args) { if (keep.has(current)) return draw.apply(this, args); }; };
+  gl.bindFramebuffer = function(target, f) { framebuffer = f; return bindFramebuffer.call(this, target, f); };
+  // The reflected scene is not ported: the migration leaves its target cleared, so the baseline must too.
+  const guard = (owner, method) => {
+    const draw = owner[method];
+    owner[method] = function(...args) { if (keep.has(current) && !(framebuffer && framebuffer === sailQA.MirrorView.fbo)) return draw.apply(this, args); };
+  };
   for (const method of ['drawArrays', 'drawElements', 'drawRangeElements', 'drawArraysInstanced', 'drawElementsInstanced']) guard(gl, method);
   const multi = gl.getExtension('WEBGL_multi_draw');
   if (multi) for (const method of ['multiDrawElementsWEBGL', 'multiDrawArraysWEBGL']) guard(multi, method);
@@ -423,7 +428,8 @@ async function main() {
       'gpuTiming is pure GPU time per frame: the baseline sums TIME_ELAPSED queries around each frame (frames fenced one at a time, as queued frames make each query span the wait for its predecessor), WebGPU takes the end of the last pass minus the start of the first from timestamp queries. The two mechanisms differ; each run records its methods. Medians are over quiet pairs (baseline within 6% of its fastest batch); passMs is the mean over those pairs of each pass label summed over a frame, and on a tile-based GPU the passes overlap, so it does not add up to the frame total.',
       'Timing is wall time per frame for one held simulation step, each batch ended by a GPU fence or onSubmittedWorkDone. It includes the CPU side of the frame, which on the WebGPU side still runs the passes not yet ported against an inert WebGL object.'],
     runs};
-  if (sceneNames.length > 1 && sizes.length > 1 && !baselineMips && !option('webgpu-eval') && !option('eval')) fs.writeFileSync(path.join(root, 'docs/webgpu/comparison.json'), JSON.stringify(report, null, 1) + '\n');
+  // The committed record is the full run only: default scenes and sizes, with timing, no diagnosis aids.
+  if (process.argv.slice(2).every(arg => arg.startsWith('--pairs=') || arg.startsWith('--frames='))) fs.writeFileSync(path.join(root, 'docs/webgpu/comparison.json'), JSON.stringify(report, null, 1) + '\n');
   else fs.writeFileSync(path.join(root, 'output/webgpu/comparison.json'), JSON.stringify(report, null, 1) + '\n');
 }
 
