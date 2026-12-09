@@ -32,7 +32,10 @@ async function main() {
         toast.style.opacity='1';
         return {top:toast.getBoundingClientRect().top, height:innerHeight};
       });
-      assert.ok(Math.abs(normal.top-normal.height*.14)<1, 'Ordinary feedback retains its original position');
+      // sailing-hud.css: 19% below the top, 28% once the compass drops to a second row.
+      const normalFraction=width<=620?.28:.19;
+      assert.ok(Math.abs(normal.top-normal.height*normalFraction)<1,
+        JSON.stringify({width,height,normal,normalFraction}));
       const incoming=await page.evaluate(text=>{
         const alert=document.querySelector('#voyage-danger');
         const toast=document.querySelector('#toast');
@@ -41,7 +44,7 @@ async function main() {
         const a=alert.getBoundingClientRect(), t=toast.getBoundingClientRect();
         return {warningTop:a.top,warningBottom:a.bottom, toastTop:t.top, warningLeft:a.left,warningRight:a.right,
           width:innerWidth,height:innerHeight,pointerEvents:getComputedStyle(alert).pointerEvents,
-          hit:document.elementFromPoint(a.left+a.width/2,a.top+a.height/2)?.closest('#voyage-danger')!==null};
+          hit:!!document.elementFromPoint(a.left+a.width/2,a.top+a.height/2)?.closest('#voyage-danger')};
       },warning);
       const label=width+'x'+height+': '+JSON.stringify(incoming);
       console.log(label);
@@ -65,8 +68,9 @@ async function main() {
         return {warningBottom:w.bottom,routeTop:r.top,routeBottom:r.bottom,missionTop:m.top,
           missionBottom:m.bottom,toastTop:t.top,toastBottom:t.bottom,viewportBottom:innerHeight};
       });
-      assert.ok(orders.routeTop-orders.warningBottom>=6 && orders.missionTop>=orders.routeBottom &&
-        orders.toastTop>=orders.missionBottom && orders.toastBottom<=orders.viewportBottom,JSON.stringify({width,height,...orders}));
+      // Active work, then navigation, then the passing note (#340).
+      assert.ok(orders.missionTop-orders.warningBottom>=6 && orders.routeTop>=orders.missionBottom &&
+        orders.toastTop>=orders.routeBottom && orders.toastBottom<=orders.viewportBottom,JSON.stringify({width,height,...orders}));
       await page.evaluate(()=>{
         const hud=document.querySelector('#hud');
         hud.classList.add('hud-hidden');
