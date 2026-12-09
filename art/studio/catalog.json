@@ -608,5 +608,48 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "dagon",
+    "version": "v2-tideworn-idol",
+    "title": "达贡石像 · 潮蚀玄武岩",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "祭坛静态石像。保留卷尾、背鳍、肩纹与眼眶，以玄武岩、盐蚀及潮藻替代原蓝色生物材质；无骨骼，不接入既有剧情。",
+    "model": "art/studio/dagon/v2-tideworn-idol/model.glb",
+    "images": [
+      {
+        "file": "art/studio/dagon/v2-tideworn-idol/preview.webp",
+        "kind": "preview",
+        "label": "海雾 · 实渲"
+      },
+      {
+        "file": "art/studio/dagon/v2-tideworn-idol/preview-ab.webp",
+        "kind": "preview",
+        "label": "原版与石像 · 同相机"
+      },
+      {
+        "file": "art/studio/dagon/v2-tideworn-idol/preview-fog-ab.webp",
+        "kind": "preview",
+        "label": "原版与石像 · 同相机海雾"
+      },
+      {
+        "file": "art/studio/dagon/v2-tideworn-idol/preview-cheek.webp",
+        "kind": "preview",
+        "label": "眼下石纹 · 实渲裁切"
+      },
+      {
+        "file": "art/studio/dagon/v2-tideworn-idol/preview-lod-ab.webp",
+        "kind": "preview",
+        "label": "近 / 远模型 · 同相机"
+      }
+    ],
+    "lods": [
+      {
+        "level": "low",
+        "file": "art/studio/dagon/v2-tideworn-idol/lod-distance.glb"
+      }
+    ]
   }
 ]

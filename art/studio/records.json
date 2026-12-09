@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "dagon",
+    "version": "v2-tideworn-idol",
+    "publish": false,
+    "thumbnail": "art/studio/dagon/v2-tideworn-idol/preview.webp"
   }
 ]
