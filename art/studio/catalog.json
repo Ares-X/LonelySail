@@ -651,5 +651,33 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "starter-sloop",
+    "version": "v2-canvas-repairs",
+    "title": "开局破帆小船 · 补布随风修复",
+    "category": "vessels",
+    "status": "待审核",
+    "publish": false,
+    "issue": 445,
+    "description": "沿用 v1 破帆和旧木外观。只修补布及针脚的双向受风形态，原主帆、破口、毛边和船体不变；不替换游戏开局船。",
+    "model": "art/studio/starter-sloop/v2-canvas-repairs/model.glb",
+    "images": [
+      {
+        "file": "art/studio/starter-sloop/v2-canvas-repairs/preview.webp",
+        "label": "整船实绘",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/starter-sloop/v2-canvas-repairs/preview-compare.webp",
+        "label": "原版与修复版同机位近景",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/starter-sloop/v2-canvas-repairs/preview-wind.webp",
+        "label": "双向风压与破口实绘",
+        "kind": "preview"
+      }
+    ]
   }
 ]

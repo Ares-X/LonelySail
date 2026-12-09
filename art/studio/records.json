@@ -196,5 +196,11 @@
     "version": "v1-weathered",
     "publish": false,
     "thumbnail": "art/studio/starter-sloop/v1-weathered/preview.webp"
+  },
+  {
+    "assetId": "starter-sloop",
+    "version": "v2-canvas-repairs",
+    "publish": false,
+    "thumbnail": "art/studio/starter-sloop/v2-canvas-repairs/preview.webp"
   }
 ]
