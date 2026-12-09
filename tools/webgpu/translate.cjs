@@ -9,12 +9,12 @@ const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const root = path.resolve(__dirname, '../..');
 const {BASELINE} = require('./baseline.cjs');
-const glslDir = path.join(root, 'output/webgpu/glsl'), extraDir = path.join(root, 'output/webgpu/glsl-extra'), work = path.join(root, 'output/webgpu/spirv');
+const glslDir = path.join(root, 'output/webgpu/glsl'), work = path.join(root, 'output/webgpu/spirv');
 // Programs exported in a forced state by tools/webgpu/inventory-forced.cjs are kept in the repository.
 const trackedDir = path.join(__dirname, 'extra-glsl');
 
-// Programs the inventory never drew are exported in a forced state by export-forced.cjs into extraDir (glslDir is shared and is not written to).
-const sourceDir = id => [trackedDir, extraDir].find(dir => fs.existsSync(path.join(dir, id + '.frag'))) ?? glslDir;
+// Programs the inventory never drew are exported in a forced state (export-forced.cjs, inventory-forced.cjs) into trackedDir, which is in the repository.
+const sourceDir = id => fs.existsSync(path.join(trackedDir, id + '.frag')) ? trackedDir : glslDir;
 // Programs wired into the WebGPU frame so far. `present` marks the one that draws to the canvas:
 // its fragment stage reads gl_FragCoord, and the named texture has the canvas's size.
 // `points` marks a point-sprite program (see pointSprite).
@@ -255,7 +255,7 @@ function header(id, name, stage, t, patches) {
 
 function main() {
   const inventory = JSON.parse(fs.readFileSync(path.join(glslDir, 'inventory.json'), 'utf8')), t = tools();
-  if (fs.existsSync(path.join(extraDir, 'inventory.json'))) inventory.programs.push(...JSON.parse(fs.readFileSync(path.join(extraDir, 'inventory.json'), 'utf8')).programs);
+  inventory.programs.push(...JSON.parse(fs.readFileSync(path.join(trackedDir, 'inventory.json'), 'utf8')).programs);
   // The forced-state programs are in the tracked manifest, whether or not the output copy has them.
   for (const p of JSON.parse(fs.readFileSync(path.join(root, 'docs/webgpu/shader-inventory.json'), 'utf8')).programs)
     if (fs.existsSync(path.join(trackedDir, p.id + '.vert')) && !inventory.programs.some(q => q.id === p.id)) inventory.programs.push(p);
