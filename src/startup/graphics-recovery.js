@@ -11,6 +11,7 @@ import { saveGraphicsVoyage } from '../voyage/position.js';
 import { rendererReady } from '../render/coordinator.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 import { scenePresented } from '../voyage/state.js';
+import { replaceHistory, writeSession } from '../storage/keys.js';
 
 let graphicsRetryURL, graphicsRestarting=false;
 async function restartGraphics() {
@@ -19,10 +20,10 @@ async function restartGraphics() {
   const reload=()=>{
     const url=new URL(graphicsRetryURL || location.href);
     url.searchParams.set('graphics','safe');
-    if (url.href!==location.href) {
-      // Keep the current history entry and its pending departure/position.
-      try { history.replaceState(history.state,'',url); }
-      catch { if (graphicsRetryURL) { location.replace(url.href); return; } }
+    // Keep the current history entry and its pending departure/position.
+    if (url.href!==location.href && !replaceHistory(history.state,url) && graphicsRetryURL) {
+      location.replace(url.href);
+      return;
     }
     location.reload();
   };
@@ -68,12 +69,11 @@ const renderer=String(gl.getParameter(gl.RENDERER));
 canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault();
   // Remember the first failure before any reload, including a manual browser refresh.
-  try { sessionStorage.setItem(graphicsRecoveryKey,'1'); }
-  catch {
+  if (!writeSession(graphicsRecoveryKey,'1')) {
     const url=new URL(location.href);
     url.searchParams.set('graphics','safe');
     graphicsRetryURL=url.href;
-    try { history.replaceState(history.state,'',url); } catch {}
+    replaceHistory(history.state,url);
   }
   savePendingDeparture();
   const savedPosition=rendererReady && saveGraphicsVoyage();

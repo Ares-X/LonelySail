@@ -63,12 +63,6 @@ git push -u origin release/<日期>         # 再向 main 提发布 PR
 
 它占用 `/tmp/lonelysail-gpu-quiet`，按 `.github/ci/select-gameplay.cjs` 的完整清单 4 并行运行，并把结果写成该提交的 `Release matrix (local)` 状态；必过的 `Release from staging` 核对这个状态。先写状态再把发布 PR 转为待审；顺序反了就在状态写入后重跑该检查。不带提交号只运行、不记录。帧时间仍通过本机 GPU 性能评估。
 
-`npm run check` 里的 ESLint 另有三条项目规则（`eslint.config.js`）：模块导入时不访问 `document`/`window`/`localStorage`；`src` 里随机数走 `voyageRandom` 或独立随机流；冒烟脚本不写 `waitForTimeout` 和 200 毫秒以上的固定等待。确有例外时在该行上方写明原因。
-
-官网观景包有体积和模块预算（`tools/observer-budget.test.cjs`）：玩法目录里的文件数只减不增。清掉一部分后随手下调数字。
-
-`Clean Linux entry` 用 CPU 绘制 WebGL，首帧可能卡住几十秒，`.github/ci/chromium.cjs` 因此把默认等待放宽到 90 秒；`web-entry` 里新增等待沿用默认值，不要写更短的超时。
-
 需要单独调用工具时，先运行 `npm run build` 并设置 Playwright 的包路径，再运行对应命令。
 
 ```sh

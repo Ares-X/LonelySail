@@ -6,7 +6,13 @@ const bootQuery=new URLSearchParams(location.search);
 const voyageStoragePrefix='lone-sail.';
 const graphicsRecoveryKey=voyageStoragePrefix+'graphics-recovery';
 let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
-try { graphicsRecoveryMode ||= sessionStorage.getItem(graphicsRecoveryKey)==='1'; } catch {}
+// This page script runs before any module, so it cannot use src/storage/keys.js. Storage,
+// history and audio can all throw here: private windows, file:// pages, blocked autoplay.
+function browserCall(action,fallback=null) {
+  try { return action(); }
+  catch { return fallback; }
+}
+graphicsRecoveryMode ||= browserCall(()=>sessionStorage.getItem(graphicsRecoveryKey))==='1';
 // A real context loss can arrive between the launch click and the first
 // presented frame. At that point there is no free-sailing position to save.
 // Reuse the real game canvas. A recovered GPU process can briefly refuse a
@@ -44,29 +50,27 @@ function startGraphics(start) {
 
 const departureRecoveryKey='lone-sail.pending-departure';
 let queuedDeparture=graphicsRecoveryMode && history.state?.loneSailDeparture===true;
-try { queuedDeparture ||= graphicsRecoveryMode && sessionStorage.getItem(departureRecoveryKey)===location.href; } catch {}
+queuedDeparture ||= graphicsRecoveryMode && browserCall(()=>sessionStorage.getItem(departureRecoveryKey))===location.href;
 bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' ||
   bootQuery.has('nostart') || queuedDeparture || !!(graphicsRecoveryMode && history.state?.loneSailPosition));
 let earlyVoyageAudio=null;
 
 function savePendingDeparture() {
   if (!queuedDeparture) return;
-  try { history.replaceState({...history.state,loneSailDeparture:true},''); }
-  catch { try { sessionStorage.setItem(departureRecoveryKey,location.href); } catch {} }
+  const kept=browserCall(()=>{ history.replaceState({...history.state,loneSailDeparture:true},''); return true; },false);
+  if (!kept) browserCall(()=>sessionStorage.setItem(departureRecoveryKey,location.href));
 }
 
 function consumeRecoveredDeparture() {
   queuedDeparture=false;
-  try {
-    if (history.state?.loneSailDeparture) {
-      const state={...history.state};
-      delete state.loneSailDeparture;
-      history.replaceState(state,'');
-    }
-  } catch {}
-  try {
-    if (sessionStorage.getItem(departureRecoveryKey)===location.href) sessionStorage.removeItem(departureRecoveryKey);
-  } catch {}
+  if (history.state?.loneSailDeparture) {
+    const state={...history.state};
+    delete state.loneSailDeparture;
+    browserCall(()=>history.replaceState(state,''));
+  }
+  if (browserCall(()=>sessionStorage.getItem(departureRecoveryKey))===location.href) {
+    browserCall(()=>sessionStorage.removeItem(departureRecoveryKey));
+  }
 }
 function bootStatus(text,completed,total) {
   const label=document.getElementById('boot-status'), bar=document.getElementById('boot-progress');
@@ -105,10 +109,8 @@ function requestDeparture() {
   bootRoot.setAttribute('data-departing','');
   if (!bootPhases.size) bootStatus('启航后将接管船舵，正在载入航行程序');
   // Unlock audio in the original gesture, even if the game arrives seconds later.
-  try {
-    earlyVoyageAudio=new (window.AudioContext || window.webkitAudioContext)();
-    earlyVoyageAudio.resume().catch(()=>{});
-  } catch {}
+  earlyVoyageAudio=browserCall(()=>new (window.AudioContext || window.webkitAudioContext)());
+  earlyVoyageAudio?.resume().catch(()=>{});
 }
 function queueEarlyDeparture(event) {
   if (event.target.closest?.('#launch')) requestDeparture();
@@ -174,7 +176,7 @@ return Object.freeze({
   readAssetFile:url=>voyageAssets.readFile(url),
   imageReady:image=>voyageAssets.imageReady(image),
   imageFile:image=>voyageAssets.imageFile(image),
-  bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode,
+  bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode, browserCall,
   startGraphics, preparedVoyageContext:()=>voyageGL,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
