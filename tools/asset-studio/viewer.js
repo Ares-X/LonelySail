@@ -1,11 +1,11 @@
-import { WebGPURenderer, Scene, PerspectiveCamera, Color, HemisphereLight, DirectionalLight, Box3, Vector3, AnimationMixer, Clock, GridHelper } from 'three/webgpu';
+import { WebGPURenderer, Scene, PerspectiveCamera, Color, HemisphereLight, DirectionalLight, Box3, Vector3, AnimationMixer, GridHelper } from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { parseGLTF, disposeVoyageObject } from '../../src/render/scene/gltf-resource.js';
 
 export async function createViewer(host,url,signal,onStats){
   if(!navigator.gpu)throw Error('此浏览器不支持 WebGPU；仍可查看参考图。');
   const renderer=new WebGPURenderer({antialias:true,alpha:false});
-  let asset,controls,observer,mixer,grid,action,disposed=false;
+  let asset,controls,observer,mixer,grid,action,disposed=false,initialized=false;
   const scene=new Scene();
   const camera=new PerspectiveCamera(40,1,0.01,1000);
   const sky=new HemisphereLight(0xc8e4ff,0x423b2d,1.8);
@@ -14,14 +14,15 @@ export async function createViewer(host,url,signal,onStats){
   key.position.set(4,8,5);rim.position.set(-5,2,-3);scene.add(sky,key,rim);
   function dispose(){
     if(disposed)return;disposed=true;
-    renderer.setAnimationLoop(null);observer?.disconnect();controls?.dispose();
+    if(initialized)renderer.setAnimationLoop(null);
+    observer?.disconnect();controls?.dispose();
     if(mixer){mixer.stopAllAction();mixer.uncacheRoot(asset.scene);}
     if(asset){scene.remove(asset.scene);disposeVoyageObject(asset.scene);}
     if(grid){grid.geometry.dispose();grid.material.dispose();}
     renderer.dispose();renderer.domElement.remove();
   }
   try{
-    await renderer.init();
+    await renderer.init();initialized=true;
     if(!renderer.backend.isWebGPUBackend)throw Error('WebGPU 初始化失败；不使用 WebGL 回退。');
     if(signal.aborted)throw signal.reason;
     const response=await fetch(url,{signal});

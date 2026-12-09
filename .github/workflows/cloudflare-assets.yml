@@ -41,6 +41,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run check:assets
+      - run: node --test tools/asset-studio/browser.test.cjs
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/release/next'
     needs: check
