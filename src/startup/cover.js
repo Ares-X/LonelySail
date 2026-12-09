@@ -28,10 +28,10 @@ function startGraphics(start) {
   bootRoot.setAttribute('data-entry-scheduled','');
   bootRoot.setAttribute('data-graphics-pending','');
   bootStatus('正在连接显卡');
-  const unavailable=(reason,detail)=>{
+  const unavailable=(reason,cause)=>{
     bootRoot.removeAttribute('data-graphics-pending');
     showError('孤帆需要 WebGPU 来绘制海面，这台设备或浏览器暂时不能提供。'+reason+
-      '请换用新版 Chrome、Edge 或 Safari，并在浏览器设置里打开硬件加速。已保存的航簿不受影响。',detail);
+      '请换用新版 Chrome、Edge 或 Safari，并在浏览器设置里打开硬件加速。已保存的航簿不受影响。',cause);
   };
   openVoyageGraphics().then(graphics=>{
     if (bootRoot.dataset.boot!=='loading') return;
@@ -40,7 +40,7 @@ function startGraphics(start) {
     voyageGraphics=graphics;
     // An exception while the game script loads must reach the startup error handler, not this promise.
     setTimeout(start);
-  },error=>unavailable('',error.stack || String(error)));
+  },error=>unavailable('',error));
 }
 
 const departureRecoveryKey='lone-sail.pending-departure';
@@ -117,9 +117,18 @@ document.addEventListener('click',event=>{
   if (event.target.closest?.('#boot-reload') &&
       bootRoot.matches('html[data-boot="loading"]:is([data-direct-voyage],[data-departing])')) location.reload();
 });
+// The text of a failure's cause for the details block: a caught value or a report already in words.
+// A stack alone is not enough — JavaScriptCore's lists frames without the message, and an error the
+// browser raised itself may carry none — so the cause's own text comes first and the stack follows
+// unless it already contains it (V8's does).
+function causeText(cause) {
+  const head=String(cause), stack=cause.stack ?? '';
+  return stack.includes(head) ? stack : head+(stack ? '\n'+stack : '');
+}
 // A failure the voyage cannot continue from: say what happened in plain words, keep the
 // stack for a bug report, and offer the reload. Whatever the harbour ledger saved stays saved.
-function showError(message, stack, retry) {
+// cause: the caught error, or a report in words, for the details block.
+function showError(message, cause, retry) {
   const pending=[...bootPhases].find(([,phase])=>phase.completed<phase.total);
   bootRoot.dataset.failStage=pending ? pending[0] : bootRoot.hasAttribute('data-scene-presented') ? 'departure' : 'scene';
   bootRoot.dataset.boot='error';
@@ -130,9 +139,9 @@ function showError(message, stack, retry) {
   const box = document.getElementById('err');
   if(!box) return;
   box.replaceChildren(message);
-  if (stack) {
+  if (cause) {
     const details = document.createElement('details'), summary = document.createElement('summary'), code = document.createElement('pre');
-    summary.textContent = '技术细节'; code.textContent = String(stack).slice(0, 4000);
+    summary.textContent = '技术细节'; code.textContent = causeText(cause).slice(0, 4000);
     details.append(summary, code); box.append(details);
   }
   const reload = document.createElement('button');
@@ -142,7 +151,7 @@ function showError(message, stack, retry) {
 }
 function startupError(event) {
   if(bootRoot.dataset.boot==='loading' && event.error && document.getElementById('err')){
-    showError('海面未能启动，请重新加载。',event.error.stack || event.message);
+    showError('海面未能启动，请重新加载。',event.error);
   }
 }
 window.addEventListener('error',startupError);

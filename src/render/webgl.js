@@ -72,7 +72,7 @@ function checkFBO(label, recoverable=false) {
   if (status === gl.FRAMEBUFFER_COMPLETE || gl.isContextLost()) return true;
   const error = new Error(label + ' · framebuffer status 0x' + status.toString(16));
   if (recoverable) { console.warn(error.message); return false; }
-  haltVoyage('无法创建「' + label + '」画面。请刷新页面或更新显卡驱动。', error.stack);
+  haltVoyage('无法创建「' + label + '」画面。请刷新页面或更新显卡驱动。', error);
   throw error;
 }
 function makeFBO(tex, label) {

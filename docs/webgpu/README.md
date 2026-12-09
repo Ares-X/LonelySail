@@ -10,6 +10,8 @@
 npm run build && cp lonelysail.html docs/webgpu/checkpoint/lonelysail.html
 ```
 
+如果它启动失败，先打开同目录的 [`checkpoint/shader-check.html`](checkpoint/shader-check.html)：它在浏览器里逐个编译全部 WGSL 模块、建全部程序的管线，再用一个故意写坏的模块记录这个浏览器拒绝时给出的错误对象；全选页面文字发回即可。由 `node tools/webgpu/diagnose.cjs` 生成（加 `--run` 在无头 Chrome 里跑一遍）。
+
 要看的：能否进入海面；海和天的颜色、云、海面倒影、太阳或月亮的辉光是否正常；没有 WebGPU 的浏览器是否给出说明而不是黑屏。
 
 ## 文件
@@ -30,6 +32,7 @@ node tools/webgpu/translate.cjs          # 重新生成 src/shaders/wgsl
 node tools/webgpu/translate.cjs --survey # 把清单里所有程序试译一遍，结果在 output/webgpu/wgsl/report.json
 node tools/webgpu/run.cjs --scene=storm  # 在无头 Chrome 里跑本分支，报告校验错误并截图
 node tools/webgpu/compare.cjs            # 与基线逐像素对照并计时，写 comparison.json
+node tools/webgpu/diagnose.cjs --run  # 生成 checkpoint/shader-check.html（模块与管线检查页），并在无头 Chrome 里打开、打印结果
 ```
 
 基线构建来自 `tools/webgpu/baseline.cjs` 在 `output/webgpu/baseline` 建的分离工作树。翻译需要本机有 `glslang`、`spirv-opt`、`spirv-dis`、`spirv-as` 和 `naga`。

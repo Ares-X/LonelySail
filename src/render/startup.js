@@ -55,7 +55,7 @@ function startRenderer(onReady) {
     bootWork('renderer','正在绘制海面',uses.length+1,uses.length+2);
     onReady();
   }).catch(error=>{
-    haltVoyage('海面未能启动。请刷新页面重试。',error.stack || String(error));
+    haltVoyage('海面未能启动。请刷新页面重试。',error);
     console.error(error);
   });
 }

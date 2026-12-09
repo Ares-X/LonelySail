@@ -55,7 +55,7 @@ export function startSpectator(passages) {
         // to the display refresh: 25 fps at 75 Hz, 27.5 fps at 165 Hz.
         due=(now-due>=1000/30 ? now : due)+1000/30;
       }
-    } catch(error) { haltVoyage('观景画面未能绘制。',error.stack || String(error)); }
+    } catch(error) { haltVoyage('观景画面未能绘制。',error); }
     schedule();
   }
   async function prepare() {
@@ -75,7 +75,7 @@ export function startSpectator(passages) {
         bootRoot.dataset.boot='ready';
         schedule();
       });
-    } catch(error) { haltVoyage('观景资源载入失败。',error.stack || String(error)); }
+    } catch(error) { haltVoyage('观景资源载入失败。',error); }
   }
   function syncMotion() {
     if (!moving || document.hidden) {

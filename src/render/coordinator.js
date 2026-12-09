@@ -58,7 +58,7 @@ function startVoyageRenderer(modelsReady) {
     departureResourcesReady=true;
     finishVoyageStartup();
   }).catch(error=>{
-    if (!runtimeHalted) haltVoyage('航行资源未能载入。请检查网络后刷新页面。', error.stack || String(error));
+    if (!runtimeHalted) haltVoyage('航行资源未能载入。请检查网络后刷新页面。', error);
   });
   startRenderer(() => {
     if (byId('fleet').open) showDockModels();

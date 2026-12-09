@@ -66,7 +66,7 @@ const textureKinds = {
 // wgsl: {vert, frag}. Vertex resources sit in bind group 0, fragment resources in group 1.
 // unfilterable: samplers that read a depth texture without comparing.
 function program(wgsl, name, {unfilterable = [], present = false} = {}) {
-  const P = {name, present, u:{}, groups:[], modules:{}, pipelines:new Map()};
+  const P = {name, present, wgsl, u:{}, groups:[], modules:{}, pipelines:new Map()};
   for (const stage of ['vert', 'frag']) {
     const visibility = stage === 'vert' ? GPUShaderStage.VERTEX : GPUShaderStage.FRAGMENT, entries = [];
     const group = {slots:{}, blocks:{}, block:null, resources:[], bound:null};
@@ -216,12 +216,27 @@ function pipelineDescriptor(P, to, mesh, state) {
   };
 }
 const pipelineKey = (to, mesh, state) => to.key + '|' + mesh.key + '|' + state.key;
+// A module with WGSL errors does not throw when created; its pipeline is what gets rejected, and the
+// rejection can carry an empty message. The reasons are in the modules' compilation messages.
+async function pipelineFailure(P, key, error) {
+  const lines = [`${P.name}: pipeline ${key} was rejected`, `${error.name} reason=${error.reason} message=${error.message}`];
+  for (const stage of ['vert', 'frag']) {
+    const source = P.wgsl[stage].split('\n');
+    for (const m of (await P.modules[stage].getCompilationInfo()).messages.filter(m => m.type === 'error').slice(0, 6)) {
+      lines.push(`${P.name}.${stage} ${m.lineNum}:${m.linePos} ${m.message}`, '    ' + source[m.lineNum - 1]);
+    }
+  }
+  return Error(lines.join('\n'));
+}
 // Compile ahead of the first frame, off the main thread. uses: [program, target, mesh, state].
 function preparePipelines(uses, progress) {
   let done = 0;
   return Promise.all(uses.map(async ([P, to, mesh, state]) => {
     const key = pipelineKey(to, mesh, state);
-    if (!P.pipelines.has(key)) P.pipelines.set(key, await device.createRenderPipelineAsync(pipelineDescriptor(P, to, mesh, state)));
+    if (!P.pipelines.has(key)) {
+      try { P.pipelines.set(key, await device.createRenderPipelineAsync(pipelineDescriptor(P, to, mesh, state))); }
+      catch (error) { throw await pipelineFailure(P, key, error); }
+    }
     progress?.(++done, uses.length);
   }));
 }
