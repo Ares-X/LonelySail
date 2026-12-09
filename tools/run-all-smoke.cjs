@@ -3,18 +3,57 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 
 // These two review tools also exercise the game without producing a gallery.
 const reviews = new Set(['capture-scene-review.cjs', 'light-cycle-review.cjs']);
-const filters = process.argv.slice(2);
-const tools = fs.readdirSync(__dirname)
-  .filter(name => name !== 'run-all-smoke.cjs' && (/-(smoke|check)\.cjs$/.test(name) || reviews.has(name)))
-  .filter(name => !filters.length || filters.some(word => name.includes(word)))
-  .sort();
-if (!tools.length) {
-  console.error('没有匹配的检查。');
-  process.exit(2);
+const args = process.argv.slice(2);
+const changedOnly = args.includes('--changed');
+const filters = args.filter(arg => !arg.startsWith('--'));
+const root = path.join(__dirname, '..');
+
+// Committed, uncommitted and new files since this branch left release/next.
+function changedFiles() {
+  const git = (...command) => execFileSync('git', command, {cwd:root, encoding:'utf8'});
+  const base = git('merge-base', 'origin/release/next', 'HEAD').trim();
+  return (git('diff', '--name-only', '--no-renames', '-z', base) +
+    git('ls-files', '--others', '--exclude-standard', '-z')).split('\0').filter(Boolean);
+}
+
+// Another session creates this directory while it times the GPU; after 30 minutes it is stale.
+function waitForQuietGpu() {
+  const marker = '/tmp/lonelysail-gpu-quiet';
+  let told = false;
+  while (Date.now() - (fs.statSync(marker, {throwIfNoEntry:false})?.mtimeMs ?? 0) < 30 * 60 * 1000) {
+    if (!told) console.log('有人正在做 GPU 计时，等它结束再启动浏览器。');
+    told = true;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15000);
+  }
+}
+
+let runs;
+if (changedOnly) {
+  const {run, skipped} = require('./smoke-selection.cjs').pickSmokes(changedFiles());
+  runs = run.map(({name, group}) => ({name:name + '-smoke.cjs', group}))
+    .filter(({name}) => fs.existsSync(path.join(__dirname, name)));
+  if (skipped.length) console.log(`其余留给合入后的 CI：${skipped.join('、')}`);
+  if (!runs.length) {
+    console.log('这些改动没有对应的浏览器冒烟。');
+    process.exit(0);
+  }
+  if (args.includes('--list')) {
+    for (const {name, group} of runs) console.log(group ? `${name}（${group}）` : name);
+    process.exit(0);
+  }
+} else {
+  runs = fs.readdirSync(__dirname)
+    .filter(name => name !== 'run-all-smoke.cjs' && (/-(smoke|check)\.cjs$/.test(name) || reviews.has(name)))
+    .filter(name => !filters.length || filters.some(word => name.includes(word)))
+    .sort().map(name => ({name}));
+  if (!runs.length) {
+    console.error('没有匹配的检查。');
+    process.exit(2);
+  }
 }
 
 if (!process.env.PLAYWRIGHT_PATH) {
@@ -34,18 +73,21 @@ if (!Number.isSafeInteger(timeout) || timeout <= 0) {
 
 const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lonely-sail-smoke-'));
 let failures = 0;
-console.log(`运行 ${tools.length} 项本地检查。`);
-for (const name of tools) {
+if (changedOnly) execFileSync(process.execPath, [path.join(__dirname, 'build-game.cjs')], {cwd:root, stdio:'inherit'});
+console.log(`运行 ${runs.length} 项本地检查。`);
+for (const {name, group} of runs) {
+  if (changedOnly) waitForQuietGpu();
   const args = [path.join(__dirname, name)];
   if (reviews.has(name)) args.push('--check');
   const log = path.join(logDir, name + '.log');
   const fd = fs.openSync(log, 'w');
   const started = Date.now();
-  process.stdout.write(name.padEnd(38));
+  process.stdout.write((group ? `${name} ${group}` : name).padEnd(38));
   let result;
   try {
     // spawnSync waits for exit even after its timeout. A child may ignore SIGTERM.
-    result = spawnSync(process.execPath, args, { timeout, killSignal:'SIGKILL', stdio: ['ignore', fd, fd] });
+    result = spawnSync(process.execPath, args, { timeout, killSignal:'SIGKILL', stdio: ['ignore', fd, fd],
+      env: group ? {...process.env, SMOKE_GROUP:group} : process.env });
   } finally {
     fs.closeSync(fd);
   }
@@ -62,5 +104,5 @@ for (const name of tools) {
 }
 
 if (failures === 0) fs.rmdirSync(logDir);
-console.log(`通过 ${tools.length - failures} 项，失败 ${failures} 项。`);
+console.log(`通过 ${runs.length - failures} 项，失败 ${failures} 项。`);
 process.exitCode = failures ? 1 : 0;
