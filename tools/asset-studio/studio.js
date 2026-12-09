@@ -85,10 +85,11 @@ function autoThumbnails(entries){
       if(!controller.signal.aborted)e['thumb-progress'].textContent='WebGPU 缩略图不可用：'+error.message;
     });
   }
-  thumbObserver=new IntersectionObserver(records=>{
+  thumbObserver=new IntersectionObserver((records,observer)=>{
+    if(controller.signal.aborted)return;
     for(const record of records)if(record.isIntersecting){
       const item=byElement.get(record.target);
-      if(item){queued.set(item.id,item);thumbObserver?.unobserve(record.target);}
+      if(item){queued.set(item.id,item);observer.unobserve(record.target);}
     }
     clearTimeout(thumbTimer);thumbTimer=setTimeout(flush,100);
   },{rootMargin:'120px'});

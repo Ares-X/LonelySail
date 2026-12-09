@@ -71,7 +71,7 @@
     "title": "触手古神",
     "category": "creatures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。10767 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/eldritch-monster/v1/model.glb",
     "images": [
@@ -88,7 +88,7 @@
     "title": "海怪",
     "category": "creatures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。1000044 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/kraken/v1/model.glb",
     "images": [
@@ -105,7 +105,7 @@
     "title": "三帆船",
     "category": "vessels",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。931450 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/three-mast-ship/v1/model.glb",
     "images": [
@@ -122,7 +122,7 @@
     "title": "二帆船",
     "category": "vessels",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。1000312 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/two-mast-ship/v1/model.glb",
     "images": [
@@ -139,7 +139,7 @@
     "title": "克苏鲁",
     "category": "creatures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。764252 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/cthulhu/v1/model.glb",
     "images": [
@@ -156,7 +156,7 @@
     "title": "古老祭坛",
     "category": "structures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。965038 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/ancient-altar/v1/model.glb",
     "images": [
@@ -173,7 +173,7 @@
     "title": "哥特教堂",
     "category": "structures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。9887 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/gothic-church/v1/model.glb",
     "images": [
@@ -190,7 +190,7 @@
     "title": "头骨",
     "category": "props",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。1001262 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/skull/v1/model.glb",
     "images": [
@@ -207,7 +207,7 @@
     "title": "对称巨鲸",
     "category": "creatures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。112170 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/symmetrical-whale/v1/model.glb",
     "images": [
@@ -224,7 +224,7 @@
     "title": "小克苏鲁雕像",
     "category": "props",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。1465596 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/cthulhu-statue/v1/model.glb",
     "images": [
@@ -241,7 +241,7 @@
     "title": "尖刺触须海怪",
     "category": "creatures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。804218 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/spiked-tentacle-monster/v1/model.glb",
     "images": [
@@ -258,7 +258,7 @@
     "title": "深海鱼",
     "category": "creatures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。1955296 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/deep-sea-fish/v1/model.glb",
     "images": [
@@ -275,7 +275,7 @@
     "title": "木栈桥",
     "category": "structures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。1980032 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/wooden-pier/v1/model.glb",
     "images": [
@@ -292,7 +292,7 @@
     "title": "海盗船",
     "category": "vessels",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。1000034 三角面，最长边约 1 米，无骨骼。 没有贴图。",
     "model": "art/studio/pirate-ship/v1/model.glb",
     "images": [
@@ -309,7 +309,7 @@
     "title": "煤油灯",
     "category": "props",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。11316 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/oil-lantern/v1/model.glb",
     "images": [
@@ -326,7 +326,7 @@
     "title": "独眼触须异形",
     "category": "creatures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。11986 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/one-eyed-aberration/v1/model.glb",
     "images": [
@@ -343,7 +343,7 @@
     "title": "石庙废墟",
     "category": "structures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。939048 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/stone-temple-ruins/v1/model.glb",
     "images": [
@@ -360,7 +360,7 @@
     "title": "石木码头",
     "category": "structures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。257642 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/stone-wood-dock/v1/model.glb",
     "images": [
@@ -377,7 +377,7 @@
     "title": "石碑",
     "category": "structures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。1000098 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/stone-monolith/v1/model.glb",
     "images": [
@@ -394,7 +394,7 @@
     "title": "破灯塔",
     "category": "structures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。935100 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/ruined-lighthouse/v1/model.glb",
     "images": [
@@ -411,7 +411,7 @@
     "title": "祭祀雕像",
     "category": "props",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。959062 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/ritual-statue/v1/model.glb",
     "images": [
@@ -428,7 +428,7 @@
     "title": "答贡",
     "category": "creatures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。1000030 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/dagon/v1/model.glb",
     "images": [
@@ -445,7 +445,7 @@
     "title": "答贡雕像",
     "category": "props",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。10736 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/dagon-statue/v1/model.glb",
     "images": [
@@ -462,7 +462,7 @@
     "title": "罗盘",
     "category": "props",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。79978 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/compass/v1/model.glb",
     "images": [
@@ -479,7 +479,7 @@
     "title": "藤壶",
     "category": "props",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。989908 三角面，最长边约 1 米，无骨骼。 没有贴图。",
     "model": "art/studio/barnacles/v1/model.glb",
     "images": [
@@ -496,7 +496,7 @@
     "title": "触须石像",
     "category": "props",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。37219 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/tentacle-statue/v1/model.glb",
     "images": [
@@ -513,7 +513,7 @@
     "title": "遗忘废墟",
     "category": "structures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。1851812 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/forgotten-ruins/v1/model.glb",
     "images": [
@@ -530,7 +530,7 @@
     "title": "铜船灯",
     "category": "props",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。10340 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/copper-lantern/v1/model.glb",
     "images": [
