@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "compass",
+    "version": "v2-weathered-bearing",
+    "publish": false,
+    "thumbnail": "art/studio/compass/v2-weathered-bearing/preview.webp"
   }
 ]

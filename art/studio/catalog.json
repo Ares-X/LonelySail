@@ -608,5 +608,47 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "compass",
+    "version": "v2-weathered-bearing",
+    "title": "风蚀铜罗盘 · 独立指针",
+    "status": "待审核",
+    "category": "props",
+    "publish": false,
+    "description": "实体舱内航具，旧铜盒、氧化盖、清晰读数和有实际轴心的独立针。接受外部盘面读数，不替代 HUD 或导航。",
+    "model": "art/studio/compass/v2-weathered-bearing/model.glb",
+    "images": [
+      {
+        "file": "art/studio/compass/v2-weathered-bearing/preview.webp",
+        "label": "舱台灯色 · 实渲",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/compass/v2-weathered-bearing/preview-ab.webp",
+        "label": "翻盖与针 · 同相机",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/compass/v2-weathered-bearing/preview-top-ab.webp",
+        "label": "针与刻度 · 同相机",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/compass/v2-weathered-bearing/preview-cabin-ab.webp",
+        "label": "舱内台面 · 同相机",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/compass/v2-weathered-bearing/preview-headings.webp",
+        "label": "0、90、180、270° · 分别实渲",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/compass/v2-weathered-bearing/preview-rear.webp",
+        "label": "背盖凸台 · 实渲",
+        "kind": "preview"
+      }
+    ]
   }
 ]
