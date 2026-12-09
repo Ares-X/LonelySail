@@ -36,7 +36,14 @@ npm test                 # 顺序运行全部冒烟与航线检查（耗时长�
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```
 
-本机只跑和改动直接相关的少数浏览器脚本，全量或矩阵回归在 GitHub Actions 上跑（`gh workflow run check.yml --ref 分支名`），以免干扰同机的 GPU 计时。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留）。启动浏览器测试时，在同一条命令里先等它消失：
+合入前在本机只跑和改动相关的冒烟：
+
+```sh
+npm run smoke:changed              # 先构建，再跑最多三个脚本
+npm run smoke:changed -- --list    # 只看会跑哪些
+```
+
+它比较当前工作树与分出 `release/next` 时的提交，用 CI 的选择规则（`.github/ci/select-gameplay.cjs`）挑脚本。全量或矩阵回归在 GitHub Actions 上跑（`gh workflow run check.yml --ref 分支名`），以免干扰同机的 GPU 计时。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留），`smoke:changed` 会等它消失；手动启动其他浏览器脚本时，在同一条命令里先等：
 
 ```sh
 while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-cargo

@@ -144,15 +144,44 @@ async function main() {
       assert.ok(await page.evaluate(()=>[155,235].every(x=>document.elementFromPoint(x,320).id==='c')));
       await send('touchStart',points(40)); await send('touchMove',points(60)); await send('touchEnd',[]);
     };
+    // CDP accepts a named ended contact: the other finger stays down.
+    const pinchThenDrag=async(keep,fishing=false)=>{
+      const send=(type,touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+      const points=[{x:135,y:320,id:1},{x:255,y:320,id:2}];
+      const remaining=points[keep], released=points[1-keep];
+      const read=()=>page.evaluate(fishing=>fishing?sailQA.FishingStation.aim:sailQA.Cam.yawOff,fishing);
+      const before=await read();
+      const dx=fishing && before>.9 ? -30 : 30;
+      try {
+        await send('touchStart',[{x:155,y:320,id:1},{x:235,y:320,id:2}]);
+        await send('touchMove',points);
+        await page.waitForFunction(()=>sailQA.drag?.second &&
+          Math.abs(Math.abs(sailQA.drag.x-sailQA.drag.second.x)-120)<1);
+        await send('touchEnd',[released]);
+        await page.waitForFunction(x=>sailQA.drag && !sailQA.drag.second &&
+          Math.abs(sailQA.drag.x-x)<1,remaining.x);
+        assert.equal(await read(),before,'lifting a finger must not rotate or aim');
+        await send('touchMove',[{...remaining,x:remaining.x+dx}]);
+        await page.waitForFunction(x=>sailQA.drag && Math.abs(sailQA.drag.x-x)<1,remaining.x+dx);
+        const after=await read();
+        if (fishing) assert.ok(Math.abs(after-Math.max(-1.08,Math.min(1.08,before+dx*.004)))<.005);
+        else assert.ok(Math.abs(Math.abs(after-before)-.15)<.005);
+      } finally {
+        await send('touchCancel',[]);
+      }
+      await page.waitForFunction(()=>sailQA.drag===null);
+    };
     const start=await page.evaluate(()=>[sailQA.Cam.dist,sailQA.Cam.yawOff]);
     await pinch();
     const end=await page.evaluate(()=>[sailQA.Cam.dist,sailQA.Cam.yawOff]);
     assert.ok(Math.abs(end[0]-start[0]*2/3)<.01);assert.equal(end[1],start[1]);
+    for(const keep of [0,1]) await pinchThenDrag(keep);
     await page.keyboard.press('f');
     const aim=await page.evaluate(()=>sailQA.FishingStation.aim);
     await pinch();
     assert.equal(await page.evaluate(()=>sailQA.FishingStation.aim),aim);
     assert.ok(await page.evaluate(()=>sailQA.FishingStation.lensScale>1.4));
+    for(const keep of [0,1]) await pinchThenDrag(keep,true);
     await openManualVoyage(page,'&scene=19');
     await menu.tap();
     await page.waitForFunction(()=>sailQA.byId('deck-tools-toggle').getAttribute('aria-expanded')==='true');
