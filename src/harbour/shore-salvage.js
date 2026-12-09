@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { byId, officeIcon } from '../ui/dom.js';
@@ -11,11 +12,11 @@ import { Weather } from '../world/weather.js';
 import { addShorePennant } from '../world/landmarks.js';
 import { vessel } from '../render/scene-resources.js';
 import { HarbourScene } from '../render/harbour-scene.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { SailTrial } from '../navigation/pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
+
+
+
 import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
@@ -58,7 +59,7 @@ const ShoreSalvage = {
     const alongside=Math.abs(fore)<=Math.max(4.2,Boat.ship.length*.4) && Math.abs(across)<=Boat.ship.beam*.5+5 && Math.abs(across)>=Boat.ship.beam*.25;
     return {range:Math.hypot(dx,dz),side:across<0?'port':'starboard',fore,alongside,slow:Math.hypot(Boat.u,Boat.v)<=1.85};
   },
-  freeDeck() { return underway && Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing' && (!FogVoyage.live || FogVoyage.live.rest); },
+  freeDeck() { return underway && Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing' && (!FogVoyage.live || FogVoyage.live.rest); },
   async hook(side) {
     const expected=Ledger.state.salvage.landed;
     if (this.busy) return;

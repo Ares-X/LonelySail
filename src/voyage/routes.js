@@ -1,10 +1,11 @@
+import { Activity } from './activity.js';
 import { bootRoot, graphicsRecoveryMode } from '../startup/cover-state.js';
 import { QS, fromRlyeh, voyage } from './catalog.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
-import { TempleView } from './temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { Fishing } from '../fishing/angling.js';
+
+import { PassagePilot } from '../navigation/pilotage.js';
+
+
 import { VoyageSurvival } from './survival.js';
 import { readGraphicsVoyage } from './position.js';
 import { Anchorage } from './anchorage.js';
@@ -21,8 +22,8 @@ const manualPace = {
   // Catch-up checks this on every step. The live collection also sees new panels.
   dialogs: document.getElementsByTagName('dialog'),
   available() {
-    const sailing=underway && !Anchorage.point && !VoyageSurvival.forcedPace && !PassagePilot.target && SailTrial.phase!=='sailing' && Fishing.phase==='off' &&
-      !Naturalist.active && !TempleView.active;
+    const sailing=underway && !Anchorage.point && !VoyageSurvival.forcedPace && !PassagePilot.target && Activity.trial!=='sailing' && Activity.fishing==='off' &&
+      !Activity.naturalist && !Activity.temple;
     if (!sailing) return false;
     for (const panel of this.dialogs) if (panel.open) return false;
     return true;

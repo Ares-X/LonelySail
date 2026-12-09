@@ -1,3 +1,4 @@
+import { Activity } from './activity.js';
 import { homeBayOrnaments } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, homeBayBerth, homeBayShore } from '../world/geography.js';
@@ -13,11 +14,11 @@ import { addShoreOilBurner, addShorePennant, harbourContact, homeBayPier } from 
 import { seaDensity, waterplanes } from '../vessels/sailing.js';
 import { Snd } from '../audio/soundscape.js';
 import { worldPropCollectors } from '../render/harbour-scene.js';
-import { TempleView } from './temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+
+import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { S, underway } from './state.js';
 import { unlitSecondLamp, unlitWorldProp } from '../render/harbour-pass.js';
 import { Ledger } from '../storage/ledger.js';
@@ -32,7 +33,7 @@ const HomeBay={
   get anchored() { return !!Anchorage.point && this.range<21; },
   canTie() {
     if (this.range>=18 || !underway || this.anchored || Boat.ground>0 ||
-        Fishing.phase!=='off' || TempleView.active || SailTrial.phase==='sailing' ||
+        Activity.fishing!=='off' || Activity.temple || Activity.trial==='sailing' ||
         Weather.cur.storm>.63 || Waves.Hs>2.3 || Boat.area>.10 || Math.hypot(Boat.u,Boat.v)>.72) return false;
     // Keep even loaded and twin-hulled boats off the shallows and fender.
     const sections=waterplanes.get(Boat.ship);

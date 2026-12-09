@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
 import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
@@ -24,14 +25,14 @@ import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { PassagePilot } from '../navigation/pilotage.js';
 import { installHelmInput, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { UI } from '../ui/hud.js';
 import { FishingEcology } from '../fishing/school-ecology.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { Galley } from '../harbour/galley.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -68,7 +69,7 @@ function voyageGesture() {
 
 // The helmsman holds the heading the voyage opens on until the player steers.
 function steadyDeparture(heading=Boat.heading) {
-  if (!PassagePilot.target && SailTrial.phase!=='sailing') {
+  if (!PassagePilot.target && Activity.trial!=='sailing') {
     PassagePilot.departureHeading=heading;
     PassagePilot.turningOut=Math.abs(angWrap(heading-Boat.heading))>.12;
   }
@@ -77,7 +78,7 @@ function setSail(manual=false) {
   if (!scenePresented && bootRoot.hasAttribute('data-manual-frames')) render();
   if (bootRoot.dataset.boot!=='ready') { requestDeparture(); return; }
   if(manual) Cabin.close();
-  if (VoyageSurvival.phase!=='aboard') return;
+  if (Activity.survival!=='aboard') return;
   if (underway) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio();
     return;
@@ -114,8 +115,8 @@ function startVoyage() {
   PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); openVoyageLedger();
   byId('quay-deliver').onclick=async function() {
     const cargo=Freight.current();
-    if (this.disabled || !cargo || document.querySelector('dialog[open]') || Fishing.phase!=='off' ||
-        Naturalist.active || TempleView.active || SailTrial.phase==='sailing') return;
+    if (this.disabled || !cargo || document.querySelector('dialog[open]') || Activity.fishing!=='off' ||
+        Activity.naturalist || Activity.temple || Activity.trial==='sailing') return;
     this.disabled=true;
     try {
       if (PassagePilot.target) PassagePilot.stop();

@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { mailRelayBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -11,11 +12,11 @@ import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
 import { Cam } from '../voyage/camera.js';
 import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
+
+import { PassagePilot } from '../navigation/pilotage.js';
+
 import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
@@ -79,7 +80,7 @@ const MailRelay = {
     return {boat,range:Math.hypot(dx,dz),side,alongside,same,matched,ready:alongside&&same&&matched};
   },
   canWork() {
-    return underway && Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing' &&
+    return underway && Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing' &&
       (!FogVoyage.live || FogVoyage.live.rest);
   },
   checkpoint() {

@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, HARBOURS, sleeperBank } from '../world/geography.js';
@@ -8,11 +9,11 @@ import { Shipyard } from '../vessels/shipyard.js';
 import { SeaRisk, Weather } from '../world/weather.js';
 import { Snd } from '../audio/soundscape.js';
 import { Chart, chartLeg, courseTo } from '../navigation/chart.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { Naturalist } from '../journal/naturalist.js';
+
+
 import { UI } from '../ui/hud.js';
 import { fishingBedAt } from '../fishing/grounds-and-gear.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { FishMarket } from './fish-market.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, underway } from '../voyage/state.js';
@@ -208,7 +209,7 @@ const Freight = {
       if (impacts && !c.rattling && c.condition<previous && S.simT>=(c.nextClink || 0)) {
         c.clinkHint=landing?'船底拍进浪里，玻璃箱跟着一震':slam>1.15?'箱里叮地一碰，船头正在拍浪':'玻璃碰着箱边了，试着收一点帆';
         c.clinkUntil=S.simT+4; c.nextClink=S.simT+14;
-        if (Fishing.phase==='off' && !Naturalist.active && !TempleView.active) {
+        if (Activity.fishing==='off' && !Activity.naturalist && !Activity.temple) {
           Snd.glassTap(c.origin==='home',clamp(Math.max(heel,slam/3),0,1));
         }
       }

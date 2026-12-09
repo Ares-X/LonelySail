@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { fogVoyageBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -10,9 +11,9 @@ import { Weather } from '../world/weather.js';
 import { Cam } from '../voyage/camera.js';
 import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
 import { FogWater } from './fog-water.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
+
+import { PassagePilot } from '../navigation/pilotage.js';
+
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
@@ -386,7 +387,7 @@ const FogVoyage = {
     const card=this.card;
     if (!card) return;
     const t=this.live, last=this.book?.last;
-    const free=Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
+    const free=Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing';
     const atCape=last && this.range(this.berth)<=this.berth.radius;
     const invited=atCape && !this.book?.fishingNotes?.[last.route];
     const note=this.book?.fishingNotes?.[last?.route];

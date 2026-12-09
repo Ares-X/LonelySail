@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { weatherSurveyBook } from './contract-books.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
@@ -6,11 +7,11 @@ import { Waves } from '../world/waves.js';
 import { CALM_WIND, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { SailTrial } from '../navigation/pilotage.js';
+
+
 import { shipClock } from '../input/helm.js';
 import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
@@ -55,7 +56,7 @@ const WeatherSurvey = {
   },
   observationBlock(site) {
     if (!site || !this.inZone(site,Weather.absX(),Weather.absZ())) return '先驶入选定的测候区。';
-    if (!underway || Fishing.phase!=='off' || TempleView.active || CampShore.active || SailTrial.phase==='sailing')
+    if (!underway || Activity.fishing!=='off' || Activity.temple || CampShore.active || Activity.trial==='sailing')
       return '回到船上，结束其他操作后再记录。';
     if (Weather.ovr!==-1 || Weather.preview.amount>.02) return '等自然天气恢复后再记录。';
     if (Boat.ground || Islands.chartDepth(Weather.absX(),Weather.absZ()) > -this.minDepth) return '驶到水深至少 4 米的位置。';

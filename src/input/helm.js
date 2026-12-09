@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { bootRoot, requestDeparture } from '../startup/cover-state.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, deckToolsOpen } from '../ui/dom.js';
@@ -212,7 +213,7 @@ function resetInput() {
   drag = null;
   FishingHUD.release();
   if (Fishing.held) Fishing.actionUp();
-  if (Fishing.phase==='fight' || Fishing.phase==='sound') FishingSound.stopSpool();
+  if (Activity.fishing==='fight' || Activity.fishing==='sound') FishingSound.stopSpool();
 }
 function onHelmKeyDown(e) {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
@@ -237,7 +238,7 @@ function onHelmKeyDown(e) {
   if (e.target.isContentEditable || e.target.closest?.('select, textarea, input:not([type=range]):not([type=button]):not([type=checkbox])')) return;
   if (byId('fish-book').open || byId('galley').open) return;
   if (PortOffice.panel.open && byId('chart').open && k !== 'g') return;
-  if (Fishing.phase !== 'off') {
+  if (Activity.fishing !== 'off') {
     if (document.querySelector('dialog[open]')) return;
     if (['fish-range','fish-drag'].includes(e.target.id) && e.code.startsWith('Arrow')) return;
     if (k === 'f' || k === 'Escape') {
@@ -248,21 +249,21 @@ function onHelmKeyDown(e) {
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
       const direction = e.code === 'ArrowLeft' ? -1 : 1;
       if (FishingStation.heavyFight) Fishing.dragIndex = clamp(Fishing.dragIndex + direction, 0, 2);
-      else if (Fishing.phase==='retrieve') Fishing.reelGear=clamp(Fishing.reelGear+direction,0,2);
+      else if (Activity.fishing==='retrieve') Fishing.reelGear=clamp(Fishing.reelGear+direction,0,2);
       else FishingStation.adjustAim(direction * Math.PI / 24);
-    } else if (Fishing.phase==='fight' && (e.code==='KeyA' || e.code==='KeyD')) {
+    } else if (Activity.fishing==='fight' && (e.code==='KeyA' || e.code==='KeyD')) {
       FishingHUD.sideKey(e.code,true);
-    } else if (e.code==='KeyN' && Fishing.phase==='fight') {
+    } else if (e.code==='KeyN' && Activity.fishing==='fight') {
       if (!e.repeat) Fishing.tryLand();
-    } else if (k==='p' && Fishing.phase==='ready') {
+    } else if (k==='p' && Activity.fishing==='ready') {
       if (!e.repeat) FishingLead.start();
     } else if (k === 'c') {
       if (!e.repeat) FishingStation.toggleView();
     } else if (k==='j' && Fishing.canTwitch) {
       if (!e.repeat) Fishing.twitch();
     } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
-      if (Fishing.phase === 'ready') Fishing.setRange(Fishing.castRange + (e.code === 'ArrowUp' ? 1 : -1));
-      else if (Fishing.phase==='fight') Fishing.liftTarget=e.code==='ArrowUp'?1:0;
+      if (Activity.fishing === 'ready') Fishing.setRange(Fishing.castRange + (e.code === 'ArrowUp' ? 1 : -1));
+      else if (Activity.fishing==='fight') Fishing.liftTarget=e.code==='ArrowUp'?1:0;
     } else return;
     e.preventDefault(); FishingHUD.update(0); return;
   }
@@ -290,8 +291,8 @@ function onHelmKeyDown(e) {
   }
   pressSailingKey(e.code);
   if (e.repeat) return;
-  if (k === 'p') { if (Naturalist.active) Naturalist.capture(); else Naturalist.open(); }
-  if (k === 'Escape' && Naturalist.active) Naturalist.close();
+  if (k === 'p') { if (Activity.naturalist) Naturalist.capture(); else Naturalist.open(); }
+  if (k === 'Escape' && Activity.naturalist) Naturalist.close();
   if (UI.previewHotkeys && (isVoyagePreview() || QS.has('test'))) {
     if (k >= '1' && k <= '4') UI.previewWeather(+k - 1);
     if (k === 'y') UI.previewWeather(4);
@@ -303,13 +304,13 @@ function onHelmKeyDown(e) {
     if (k === '9') { Birds.spawnAlbatross(); Birds.spawnV(); UI.toast('海鸟飞来'); }
   }
   if (k === 'r') UI.toggleTrim();
-  if (k === 'v' || ((k === 'c' || k === 'Escape') && TempleView.active)) { TempleView.toggle(); return; }
+  if (k === 'v' || ((k === 'c' || k === 'Escape') && Activity.temple)) { TempleView.toggle(); return; }
   if (k === 'c') Cam.selectView(Cam.encounter ? 0 : (Cam.mode+1)%3);
   if ((isVoyagePreview() || QS.has('test')) && k === 't') { Weather.paused = !Weather.paused; UI.toast(Weather.paused ? '时间暂停' : '时间流动'); }
   if ((isVoyagePreview() || QS.has('test')) && k === 'BracketRight') { Weather.timeFlow = Math.min(Weather.timeFlow * 2, 32 / 60); Weather.paused = false; UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(2)); }
   if ((isVoyagePreview() || QS.has('test')) && k === 'BracketLeft') { Weather.timeFlow = Math.max(Weather.timeFlow / 2, 1 / 60 / 16); UI.toast('时间流速 ×' + +(Weather.timeFlow * 60).toFixed(3)); }
   if (k === 'm') UI.toggleMusic();
-  if (k === 'l' || (k === 'Escape' && DeckWalk.previousView && !Naturalist.active && !TempleView.active)) {
+  if (k === 'l' || (k === 'Escape' && DeckWalk.previousView && !Activity.naturalist && !Activity.temple)) {
     DeckWalk.toggle();
     e.preventDefault(); return;
   }
@@ -320,7 +321,7 @@ function onHelmKeyUp(e) {
   if (VoyageSurvival.keyboard(e,false)) return;
   releaseSailingKey(e.code);
   if (FishingHUD.sideKeys.has(e.code)) FishingHUD.sideKey(e.code,false);
-  if (e.code === 'Space' && Fishing.phase !== 'off' && !document.querySelector('dialog[open]')) {
+  if (e.code === 'Space' && Activity.fishing !== 'off' && !document.querySelector('dialog[open]')) {
     if (FishingHUD.pointer === null) Fishing.actionUp(true);
     FishingHUD.update(0);
   }
@@ -336,7 +337,7 @@ function onHelmPointerDown(e) {
     return;
   }
   if (Cam.glanceUntil) {Cam.glanceUntil=0; Cam.first=true;}
-  drag={id:e.pointerId,touch:e.pointerType==='touch',x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,phase:Fishing.phase,
+  drag={id:e.pointerId,touch:e.pointerType==='touch',x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,phase:Activity.fishing,
     lift:Fishing.liftTarget,side:Fishing.sideTarget,flicked:false};
   canvas.setPointerCapture(e.pointerId);
 }
@@ -353,27 +354,27 @@ function onHelmPointerMove(e) {
   }
   if (e.pointerId!==drag.id) return;
   const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
-  if (drag.phase!==Fishing.phase) {
-    if (Fishing.phase==='fight' && ['retrieve','wait','bite'].includes(drag.phase)) {
+  if (drag.phase!==Activity.fishing) {
+    if (Activity.fishing==='fight' && ['retrieve','wait','bite'].includes(drag.phase)) {
       // Start fight control at the last hand position and the rod's actual strike pose.
       drag.startX=drag.x; drag.startY=drag.y; drag.lift=Fishing.liftTarget; drag.side=Fishing.sideTarget;
-    } else if (Fishing.phase==='bite' && (drag.phase==='wait' || drag.phase==='retrieve')) {
+    } else if (Activity.fishing==='bite' && (drag.phase==='wait' || drag.phase==='retrieve')) {
       if (drag.phase==='wait') drag.startY=drag.y;
     } else return;
-    drag.phase=Fishing.phase;
+    drag.phase=Activity.fishing;
   }
   drag.x=e.clientX; drag.y=e.clientY;
   if (CampShore.active) { CampShore.look(dx,dy); return; }
-  if (Fishing.phase !== 'off') {
+  if (Activity.fishing !== 'off') {
     const pull=drag.startY-e.clientY;
-    if (Fishing.phase==='ready') FishingStation.adjustAim(dx*.004);
-    else if (Fishing.phase==='fight') {
+    if (Activity.fishing==='ready') FishingStation.adjustAim(dx*.004);
+    else if (Activity.fishing==='fight') {
       Fishing.liftTarget=clamp(drag.lift+pull/clamp(canvas.clientHeight*.22,72,150),0,1);
       Fishing.sideTarget=clamp(drag.side+(e.clientX-drag.startX)/clamp(canvas.clientWidth*.18,65,140),-1,1);
     }
-    else if (Fishing.phase==='bite' || Fishing.canTwitch) {
+    else if (Activity.fishing==='bite' || Fishing.canTwitch) {
       if (!drag.flicked && pull>24) {
-        if (Fishing.phase==='bite') Fishing.setHook();
+        if (Activity.fishing==='bite') Fishing.setHook();
         else Fishing.twitch();
         drag.flicked=true;
       }
@@ -387,7 +388,7 @@ function onHelmPointerMove(e) {
     return;
   }
   if (Cabin.active) { Cabin.adjust(dx,dy); return; }
-  if (TempleView.active) {
+  if (Activity.temple) {
     TempleView.yaw = clamp(TempleView.yaw-dx*.004,-1.05,1.05);
     TempleView.zoom(dy*.067);
     return;
@@ -401,13 +402,13 @@ function onHelmPointerLost(e) {
   if (!remaining || !canvas.hasPointerCapture(remaining.id)) { drag=null; return; }
   // A pinch ends at the surviving finger, not at the original stroke origin.
   const {id,x,y}=remaining;
-  drag={id,touch:true,x,y,startX:x,startY:y,phase:Fishing.phase,
+  drag={id,touch:true,x,y,startX:x,startY:y,phase:Activity.fishing,
     lift:Fishing.liftTarget,side:Fishing.sideTarget,flicked:false};
 }
 function zoomCamera(ratio) {
   if(Cabin.active || CampShore.active)return;
-  if (TempleView.active) TempleView.zoom(TempleView.distance*(ratio-1));
-  else if (Fishing.phase!=='off') FishingStation.lensScale=clamp(FishingStation.lensScale/ratio,.7,2.5);
+  if (Activity.temple) TempleView.zoom(TempleView.distance*(ratio-1));
+  else if (Activity.fishing!=='off') FishingStation.lensScale=clamp(FishingStation.lensScale/ratio,.7,2.5);
   else if (!Cam.encounter && Cam.mode!==0) Cam.lensScale=clamp(Cam.lensScale/ratio,.7,2.5);
   else Cam.dist=clamp(Cam.dist*ratio,7,90);
 }

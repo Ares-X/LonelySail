@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
@@ -12,10 +13,10 @@ import { harbourContact } from '../world/landmarks.js';
 import { Snd } from '../audio/soundscape.js';
 import { ChartSurvey } from './chart-survey.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
+
 import { UI, skyReading } from '../ui/hud.js';
 import { fishingGrounds } from '../fishing/grounds-and-gear.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
@@ -858,7 +859,7 @@ const Chart = {
     this.lastPilot=p;
     const el = byId('route'), I = this.target;
     const cargo=Ledger.loaded && Freight.current(), berth=cargo && PortOffice.atPort();
-    const sailing=Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
+    const sailing=Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing';
     const unload=byId('quay-deliver'), reply=byId('quay-reply');
     const arrived=sailing && cargo && berth?.id===cargo.destination && Freight.nextMark(cargo)===berth;
     unload.toggleAttribute('hidden', !arrived);
@@ -868,7 +869,7 @@ const Chart = {
       setReadout(unload.firstElementChild, label);
     }
     reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);
-    el.toggleAttribute('hidden', (!I && !arrived) || !reply.hidden || SailTrial.phase==='sailing');
+    el.toggleAttribute('hidden', (!I && !arrived) || !reply.hidden || Activity.trial==='sailing');
     CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);
     const compassAim = SailTrial.currentGate ? SailTrial.bearing : p.aim;
     CompassTape.mark('course-mark', compassAim === null ? null : compassAim - p.heading);

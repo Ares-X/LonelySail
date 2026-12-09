@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from './boat-state.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
@@ -13,7 +14,7 @@ import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { rigSpanBuffer } from './geometry.js';
 import { shipRecord } from './fleet-catalog.js';
-import { UI, TempleView, Fishing, Ledger, Freight, CampShore, SailTrial, Anchorage, VoyageSurvival, HomeBay, ChartSurvey, Naturalist, FishMarket, Treasury, PortOffice, readGraphicsVoyage } from '../voyage/aboard.js';
+import { UI, Fishing, Ledger, Freight, CampShore, Anchorage, VoyageSurvival, HomeBay, ChartSurvey, FishMarket, Treasury, PortOffice, readGraphicsVoyage } from '../voyage/aboard.js';
 
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
@@ -216,7 +217,7 @@ const Shipyard = {
       throw Error('船位刚在另一处更新，请重新打开航簿。');
     if ((other && !other.rest) || account.freight.cargo || account.mailRelay.active ||
         Anchorage.point || HomeBay.held || CampShore.active ||
-        Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
+        Activity.fishing!=='off' || Activity.naturalist || Activity.temple || Activity.trial==='sailing')
       throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
     const b=trip.boat, ship=FLEET.find(hull=>hull.id===b?.ship);
     if (!ship || !account.fleet.owned[ship.id]) throw Error('这趟航程的原船不在船队里。');

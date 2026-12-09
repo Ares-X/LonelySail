@@ -1,14 +1,15 @@
+import { Activity } from './activity.js';
 import { byId, closeDeckTools } from '../ui/dom.js';
 import { lerp } from '../core/math.js';
 import { Snd } from '../audio/soundscape.js';
 import { vessel } from '../render/scene-resources.js';
 import { Cam } from './camera.js';
 import { Cabin } from './cabin.js';
-import { TempleView } from './temple-view.js';
+
 import { cancelSailingButtons } from '../input/helm.js';
-import { Naturalist } from '../journal/naturalist.js';
+
 import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { activateVoyageAudio } from '../audio/voyage-audio.js';
 import { DeckFoley } from '../audio/deck-detail.js';
 
@@ -37,7 +38,7 @@ const DeckWalk = {
     this.sync();
   },
   toggle() {
-    if(Fishing.phase!=='off' || TempleView.active || Naturalist.active) return;
+    if(Activity.fishing!=='off' || Activity.temple || Activity.naturalist) return;
     if(this.previousView){this.close();return;}
     Cabin.close();
     const {mode,encounter,dist,yawOff,pitch,idle,lensScale,frameX,frameY,minFrameAspect,vistaRange,vistaEye,deckEye}=Cam;
