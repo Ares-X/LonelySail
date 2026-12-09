@@ -26,11 +26,14 @@ async function openVoyage(browser, {scene, quality, width, height, game = qaGame
 }
 
 // Coast tiles, scenery and the refracted-swell fields are baked in idle slices of wall-clock time,
-// and each swell field fades in over a second of simulation from the moment its bake ends. Let
-// all of it finish before the steps that both sides must take identically.
+// and each swell field fades in over a second of simulation from the moment its bake ends. The polar and
+// glacier shelf meshes also morph between detail levels at a rate set by the wall-clock time between frames
+// (polarSceneryView), so a held frame is only reproducible once every such view has reached its goal level.
+// Let all of it finish before the steps that both sides must take identically; leaves window.__coastPending.
 async function finishCoastWork() {
   const deadline = performance.now() + 90000;
-  const pending = () => sailQA.pendingCoastalTiles.size || sailQA.pendingScenery.size || sailQA.pendingGroves.size || sailQA.ShorePropagation.jobs.length;
+  const pending = window.__coastPending = () => sailQA.pendingCoastalTiles.size + sailQA.pendingScenery.size + sailQA.pendingGroves.size + sailQA.ShorePropagation.jobs.length +
+    [...sailQA.nearbyScenery.values()].filter(entry => entry.view && entry.view.level !== entry.view.goal).length;
   for (;;) {
     sailQA.render();
     if (!pending()) return;
@@ -63,7 +66,7 @@ async function main() {
         await sailQA.device.queue.onSubmittedWorkDone();
         return faults.slice(0, 6);
       }, frames);
-      const pending = () => page.evaluate(() => sailQA.pendingCoastalTiles.size + sailQA.pendingScenery.size + sailQA.pendingGroves.size + sailQA.ShorePropagation.jobs.length);
+      const pending = () => page.evaluate(() => window.__coastPending());
       if (option('eval')) await page.evaluate(option('eval'));
       await page.evaluate(finishCoastWork);
       state.frames = await settle(60);

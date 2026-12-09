@@ -122,7 +122,7 @@ function digest() {
     sun:[...Sky.sunDir], flash:Storm.flash, weather:{...Weather.cur}, hour:Weather.hour, target:[RT.w, RT.h], samples:RT.ms ? 4 : 1,
     shadedImage:!!RT.shadedImage, mirror:[sailQA.MirrorView.level, sailQA.MirrorView.w, sailQA.MirrorView.h], canvas:[canvas.width, canvas.height],
     // Work that arrives in idle time must have ended, and faded in, alike on both sides.
-    coastWork:sailQA.pendingCoastalTiles.size + sailQA.pendingScenery.size + sailQA.pendingGroves.size + sailQA.ShorePropagation.jobs.length,
+    coastWork:window.__coastPending(),
     shoreFields:[...sailQA.ShorePropagation.uniforms]};
 }
 function canvasPixels() {
@@ -366,7 +366,7 @@ async function main() {
       await gpu.page.evaluate(settle, settleFrames);
       // Sailing on brings new coast into range. Finish that too, then let its swell fields fade in on both sides.
       for (let round = 0; round < 6; round++) {
-        const pending = async side => side.page.evaluate(() => sailQA.pendingCoastalTiles.size + sailQA.pendingScenery.size + sailQA.pendingGroves.size + sailQA.ShorePropagation.jobs.length);
+        const pending = async side => side.page.evaluate(() => window.__coastPending());
         if (!(await pending(gl) + await pending(gpu))) break;
         await gl.page.evaluate(finishCoastWork); await gpu.page.evaluate(finishCoastWork);
         await gl.page.evaluate(settle, 45); await gpu.page.evaluate(settle, 45);
