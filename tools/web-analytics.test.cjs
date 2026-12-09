@@ -24,7 +24,7 @@ function run(href, providers = {measurementId, cloudflareToken}, extraDataset = 
     observe() {}
     disconnect() { listener = null; }
   }
-  const window = {}, scripts = [];
+  const window = {}, scripts = [], handlers = {}, clock = {now: 0};
   const document = {
     title: 'LonelySail',
     referrer: 'https://example.com/source?personal=private',
@@ -32,11 +32,12 @@ function run(href, providers = {measurementId, cloudflareToken}, extraDataset = 
     head: {append: element => scripts.push(element)},
     documentElement: root,
     createElement: () => ({dataset: {}}),
+    addEventListener: (type, handler) => { handlers[type] = handler; },
   };
-  vm.runInNewContext(script, {URL, location: {href}, document, window, MutationObserver});
+  vm.runInNewContext(script, {URL, location: {href}, document, window, MutationObserver, performance: {now: () => clock.now}});
   const calls = () => Array.from(window.dataLayer || [], args => Array.from(args));
   const events = () => calls().filter(([command]) => command === 'event');
-  return {root, window, scripts, calls, events, notify: () => listener?.()};
+  return {root, window, scripts, handlers, clock, calls, events, notify: () => listener?.()};
 }
 
 test('game and localized landing pages use canonical locations and keep only approved campaign fields', () => {
@@ -74,6 +75,39 @@ test('ready, entering a voyage, and elapsed sailing milestones emit once', () =>
   assert.deepEqual(page.events().map(([, name]) => name),
     ['page_view', 'game_ready', 'voyage_start', 'play_milestone', 'play_milestone', 'play_milestone']);
   assert.deepEqual(page.events().slice(3).map(([, , data]) => data.threshold_seconds), [60, 300, 600]);
+});
+
+test('performance and stability events carry only coarse classes', () => {
+  const page = run('https://lonelysail.app/');
+  const gl = {RENDERER: 1, getExtension: () => ({UNMASKED_RENDERER_WEBGL: 2}),
+    getParameter: id => id === 2 ? 'ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E92) Direct3D11)' : 'masked'};
+  page.window.recordLonelySailDevice(gl, true);
+  page.root.dataset.boot = 'ready';
+  page.root.underway = true;
+  page.notify();
+  for (let frame = 0; frame < 300; frame++) { page.clock.now += 40; page.window.recordLonelySailTime(0.25, 4); }
+  page.handlers.webglcontextlost();
+  page.handlers.webglcontextrestored();
+  const sent = Object.fromEntries(page.events().map(([, name, data]) => [name, data]));
+  assert.equal(sent.game_ready.gpu_vendor, 'intel');
+  assert.equal(sent.game_ready.safe_mode, true);
+  assert.deepEqual([sent.frame_rate.fps_bucket, sent.frame_rate.quality_level], ['20-30', 4]);
+  assert.equal(sent.webgl_context_lost.count, 1);
+  assert.equal(sent.webgl_context_restored.count, 1);
+  const allowed = new Set(['page_location', 'page_referrer', 'page_title', 'send_to', 'gpu_vendor', 'safe_mode',
+    'fps_bucket', 'quality_level', 'count', 'stage', 'threshold_seconds']);
+  for (const [, , data] of page.events()) {
+    for (const [key, value] of Object.entries(data)) {
+      assert.ok(allowed.has(key), key);
+      if (key === 'gpu_vendor') assert.ok(['apple', 'intel', 'amd', 'nvidia', 'qualcomm', 'arm', 'other'].includes(value));
+    }
+  }
+  const failing = run('https://lonelysail.app/');
+  failing.root.dataset.boot = 'error';
+  failing.root.dataset.failStage = 'renderer';
+  failing.notify();
+  assert.equal(failing.events().at(-1)[1], 'boot_failed');
+  assert.equal(failing.events().at(-1)[2].stage, 'renderer');
 });
 
 test('analytics does not run on preview, offline, QA, private invitations, or unrelated paths', () => {

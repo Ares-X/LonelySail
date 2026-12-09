@@ -123,6 +123,8 @@ document.addEventListener('click',event=>{
 // A failure the voyage cannot continue from: say what happened in plain words, keep the
 // stack for a bug report, and offer the reload. Whatever the harbour ledger saved stays saved.
 function showError(message, stack, retry) {
+  const pending=[...bootPhases].find(([,phase])=>phase.completed<phase.total);
+  bootRoot.dataset.failStage=pending ? pending[0] : bootRoot.hasAttribute('data-scene-presented') ? 'departure' : 'scene';
   bootRoot.dataset.boot='error';
   bootRoot.removeAttribute('data-departing');
   bootStatus('航行已暂停');

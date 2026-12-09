@@ -1,6 +1,6 @@
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import {
-  bootRoot, bootStatus, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
+  bootRoot, bootStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
 } from '../startup/cover-state.js';
 import { COLOR_FORMAT_NAME, gl } from './context.js';
 import { byId } from '../ui/dom.js';
@@ -21,6 +21,7 @@ let departureResourcesReady=false;
 
 function finishVoyageStartup() {
   if (!scenePresented || !departureResourcesReady || runtimeHalted || bootRoot.dataset.boot!=='loading') return;
+  window.recordLonelySailDevice?.(gl,graphicsRecoveryMode);
   bootRoot.dataset.boot='ready';
   resetVoyageClock();
   if (recoveredVoyage) {
