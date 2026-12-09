@@ -608,5 +608,47 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "stone-wood-dock",
+    "version": "v2-brine-pile-landing",
+    "title": "石木码头 · 盐潮登陆台",
+    "category": "structures",
+    "status": "待审核",
+    "publish": false,
+    "description": "真实石脚的 L 形旧木登陆台。复原灰色占位木板材质，保留原支撑和窄缝；不是可行走碰撞体。",
+    "model": "art/studio/stone-wood-dock/v2-brine-pile-landing/model.glb",
+    "images": [
+      {
+        "file": "art/studio/stone-wood-dock/v2-brine-pile-landing/preview.webp",
+        "label": "独立渲染",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/stone-wood-dock/v2-brine-pile-landing/preview-ab.webp",
+        "label": "原版/新版本同机位",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/stone-wood-dock/v2-brine-pile-landing/preview-top-ab.webp",
+        "label": "原灰甲板对照",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/stone-wood-dock/v2-brine-pile-landing/preview-fog-ab.webp",
+        "label": "同一临时退潮岸岩布景",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/stone-wood-dock/v2-brine-pile-landing/preview-entry-ab.webp",
+        "label": "同一临时接岸座",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/stone-wood-dock/v2-brine-pile-landing/preview-seam-ab.webp",
+        "label": "细缝同机位近景",
+        "kind": "preview"
+      }
+    ]
   }
 ]

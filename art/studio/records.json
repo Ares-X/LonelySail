@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "stone-wood-dock",
+    "version": "v2-brine-pile-landing",
+    "publish": false,
+    "thumbnail": "art/studio/stone-wood-dock/v2-brine-pile-landing/preview.webp"
   }
 ]
