@@ -608,5 +608,53 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "ancient-altar",
+    "version": "v2-tidal-cliff-shrine",
+    "title": "潮砾崖龛 · 古老祭坛外景",
+    "category": "structures",
+    "status": "待审核",
+    "publish": false,
+    "description": "贴崖石砌、台阶和拱室保留，原裁盒外坡实做层理与潮蚀。静态遗迹外景，不开放行走或替代现有叙事地点。",
+    "model": "art/studio/ancient-altar/v2-tidal-cliff-shrine/model.glb",
+    "images": [
+      {
+        "file": "art/studio/ancient-altar/v2-tidal-cliff-shrine/preview.webp",
+        "label": "局部海雾 · 实渲",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/ancient-altar/v2-tidal-cliff-shrine/preview-ab.webp",
+        "label": "原版与崖龛 · 同相机",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/ancient-altar/v2-tidal-cliff-shrine/preview-rear-ab.webp",
+        "label": "原裁盒后侧与重建层理 · 同相机",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/ancient-altar/v2-tidal-cliff-shrine/preview-fog-ab.webp",
+        "label": "原版与候选 · 同相机海雾",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/ancient-altar/v2-tidal-cliff-shrine/preview-detail.webp",
+        "label": "拱廊台阶 · 实渲",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/ancient-altar/v2-tidal-cliff-shrine/preview-lod-ab.webp",
+        "label": "近远档 · 同相机",
+        "kind": "preview"
+      }
+    ],
+    "lods": [
+      {
+        "level": "low",
+        "file": "art/studio/ancient-altar/v2-tidal-cliff-shrine/lod-distance.glb"
+      }
+    ]
   }
 ]

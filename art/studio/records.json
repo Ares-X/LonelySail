@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "ancient-altar",
+    "version": "v2-tidal-cliff-shrine",
+    "publish": false,
+    "thumbnail": "art/studio/ancient-altar/v2-tidal-cliff-shrine/preview.webp"
   }
 ]
