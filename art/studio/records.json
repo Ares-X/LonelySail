@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "stone-temple-ruins",
+    "version": "v2-low-tide-votive",
+    "publish": false,
+    "thumbnail": "art/studio/stone-temple-ruins/v2-low-tide-votive/preview.webp"
   }
 ]
