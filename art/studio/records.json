@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "ruined-lighthouse",
+    "version": "v2-dormant-coast-tower",
+    "publish": false,
+    "thumbnail": "art/studio/ruined-lighthouse/v2-dormant-coast-tower/preview.webp"
   }
 ]
