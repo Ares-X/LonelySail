@@ -3,6 +3,12 @@
   <p>The marks on a fish, the glow of an island campfire, the moment you press Set sail. Here are the stories behind those details in LonelySail.</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="lost-helm">
+    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Recovery and randomness</p>
+    <h2 id="lost-helm">The helm input lost after a restart</h2>
+    <p>After a graphics reset the restarted voyage was already moving while startup still read as loading, so helm keys counted as a request to depart. A recovered voyage now hands over the tiller as soon as its sea is drawn. Separately, sound synthesis shared one random sequence with the sea, so muting changed later outcomes; they now draw separately. Both are covered by browser regressions, not reproduced on the integrated-graphics machines that reported problems.</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/383">Helm after recovery</a> · <a href="https://github.com/Ares-X/LonelySail/pull/363">Audio random streams</a></p>
+  </section>
   <section aria-labelledby="hud">
     <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Sailing view</p>
     <h2 id="hud">Giving the screen back to the sea</h2>
