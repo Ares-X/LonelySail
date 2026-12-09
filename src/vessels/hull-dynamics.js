@@ -88,7 +88,7 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
   let hitWeight=0,hitX=0,hitZ=0,hitY=0,hitSide=0,hitSpeed=0;
   const entering=sameHull && (dryTime>=.05 || boat.reentryAge>=0);
   boat.sectionWet.fill(0);
-  function addWater(row,col,depth,middle,sea,waterVelocity,surfaceY){
+  function addWater(row,col,depth,middle,seaY,waterVelocity,surfaceY){
     if(depth<=0) return;
     const displaced=col.area*depth;
     volume+=displaced; boat.sectionWet[row.index]+=displaced;
@@ -104,7 +104,7 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
     lift+=force; pitchMoment+=armP*force; rollMoment+=armR*force;
     if(entering && impact>0){
       const w=col.area*impact;
-      hitWeight+=w; hitSide+=w*col.x; hitY+=w*sea; hitSpeed+=w*closing;
+      hitWeight+=w; hitSide+=w*col.x; hitY+=w*seaY; hitSpeed+=w*closing;
       hitX+=w*(cr*col.x-sr*surfaceY);
       hitZ+=w*(cp*row.z+sp*(sr*col.x+cr*surfaceY));
     }
@@ -126,12 +126,12 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
     }
     for(const col of row.columns){
       const across=.5+.5*col.x/half;
-      const sea=lerp(star,port,across), base=boat.y+cp*sr*col.x-sp*row.z;
-      const reach=Math.abs(vertical)>.00001 ? (sea-base)/vertical : ((sea>=base)===(vertical>=0)?col.top:col.bottom);
+      const seaY=lerp(star,port,across), base=boat.y+cp*sr*col.x-sp*row.z;
+      const reach=Math.abs(vertical)>.00001 ? (seaY-base)/vertical : ((seaY>=base)===(vertical>=0)?col.top:col.bottom);
       const cut=clamp(reach,col.bottom,col.top);
       const depth=vertical>=0 ? cut-col.bottom : col.top-cut;
       const middle=vertical>=0 ? col.bottom+.5*depth : col.top-.5*depth;
-      addWater(row,col,depth,middle,sea,lerp(starV,portV,across),cut);
+      addWater(row,col,depth,middle,seaY,lerp(starV,portV,across),cut);
     }
   }
   if(volume<.035*h.designM3){
@@ -156,9 +156,9 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
         const depth=localHeight>0 ? fraction*localHeight : Math.min(col.edgeDepth,-gap0);
         const cut=fromBottom?col.bottom+depth:col.top-depth;
         const middle=fromBottom?col.bottom+depth*.5:col.top-depth*.5;
-        const sea=lerp(sea0,sea1,fromBottom?fraction:1-fraction);
+        const seaY=lerp(sea0,sea1,fromBottom?fraction:1-fraction);
         const across=.5+.5*col.x/n.support;
-        addWater(row,col,depth,middle,sea,lerp(n.starV,n.portV,across),cut);
+        addWater(row,col,depth,middle,seaY,lerp(n.starV,n.portV,across),cut);
       }
     }
   }

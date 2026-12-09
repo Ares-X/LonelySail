@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 
 // Hold a hull at a fixed heading and speed in one regular deep-water wave and
-// record its steady motion amplitudes. rel is the angle between the bow and the
+// record its steady motion amplitudes. It is dropped from 1 m so the first
+// steps resolve the near-dry contact pass. rel is the angle between the bow and the
 // oncoming crests: 0 head sea, 90 beam sea.
 async function seaTrial(id,{H,lambda,rel,u=1.5,seconds=30}) {
   const hull=await import('../src/vessels/hull-dynamics.js');
@@ -16,7 +17,7 @@ async function seaTrial(id,{H,lambda,rel,u=1.5,seconds=30}) {
   const sea={A:[H/2],nearBand:[1],dir:[dir],k:[k],om:[omega],ph:[0],
     prepareHeightBands(){return null;},
     height(x,z){return H/2*Math.sin(k*(dir[0]*x+dir[1]*z)+this.ph[0]);}};
-  const boat={ship,x:0,z:0,y:0,vy:0,pitch:0,pv:0,roll:0,rv:0,heading:0,u,v:0,airTime:0,reentryAge:-1,
+  const boat={ship,x:0,z:0,y:1,vy:0,pitch:0,pv:0,roll:0,rv:0,heading:0,u,v:0,airTime:0,reentryAge:-1,
     sectionWet:[1,1,1],hullSea:new Float32Array(6),bowWater:[0,0],entryPoint:{},waterShip:null};
   const dt=1/60, steps=seconds/dt, peak={roll:0,pitch:0};
   for(let i=0;i<steps;i++){
