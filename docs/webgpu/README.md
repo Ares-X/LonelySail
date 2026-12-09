@@ -1,0 +1,45 @@
+# WebGPU 迁移（分支 `migrate/webgpu`）
+
+规格见 Issue #152。冻结基线是 `release/next` 的 `5d56a383d966a319b7b0bdd0f1c87bae5ffb8678`，着色器只从这个提交翻译一次。
+
+## 设备验收用的离线版
+
+[`checkpoint/lonelysail.html`](checkpoint/lonelysail.html) 是本分支 `npm run build` 的单文件离线版，直接双击或拖进浏览器从 `file://` 打开。目前只画海面、天空、辉光和合成，船、岛、雨雾等还没移植，所以海面上船的位置是一块船形的空洞。它由 `npm run build` 生成后复制过来，重新生成：
+
+```bash
+npm run build && cp lonelysail.html docs/webgpu/checkpoint/lonelysail.html
+```
+
+要看的：能否进入海面；海和天的颜色、云、海面倒影、太阳或月亮的辉光是否正常；没有 WebGPU 的浏览器是否给出说明而不是黑屏。
+
+## 文件
+
+| 路径 | 内容 |
+| --- | --- |
+| `shader-inventory.json` | 基线在 8 个场景 × 3 档画质及夜间、船坞下实际链接和绘制的程序：阶段哈希、uniform、采样器、顶点属性、目标与状态 |
+| `comparison.json` | 同一冻结帧 WebGL2 基线与 WebGPU 的逐像素差和整帧耗时 |
+| `src/shaders/wgsl/` | 脚本生成的 WGSL，文件头记来源、工具版本和接线补丁。不手改，改脚本后重新生成 |
+| `src/render/gpu.js` | 设备之上的程序、布局反射、uniform 暂存、管线缓存、目标与通道 |
+| `src/render/unported-gl.js` | 还没移植的通道调用的空 WebGL 对象；全部移植后删除 |
+
+## 工具
+
+```bash
+node tools/webgpu/inventory.cjs          # 重建着色器清单（写 output/webgpu/glsl 和 shader-inventory.json）
+node tools/webgpu/translate.cjs          # 重新生成 src/shaders/wgsl
+node tools/webgpu/translate.cjs --survey # 把清单里所有程序试译一遍，结果在 output/webgpu/wgsl/report.json
+node tools/webgpu/run.cjs --scene=storm  # 在无头 Chrome 里跑本分支，报告校验错误并截图
+node tools/webgpu/compare.cjs            # 与基线逐像素对照并计时，写 comparison.json
+```
+
+基线构建来自 `tools/webgpu/baseline.cjs` 在 `output/webgpu/baseline` 建的分离工作树。翻译需要本机有 `glslang`、`spirv-opt`、`spirv-dis`、`spirv-as` 和 `naga`。
+
+## 翻译脚本里的接线补丁
+
+公式不动，补丁都在 `tools/webgpu/translate.cjs`：
+
+- 裁剪空间 Z 从 GL 的 −w…w 改到 0…w：`z = (z + w) / 2`。
+- 保留 naga 的裁剪空间 Y 取反，离屏目标的行序、`gl_FragCoord` 和 `dFdy` 与 WebGL 相同，正面绕向相应改为顺时针。
+- 画到画布的程序（`comp`）另出一份不取反 Y 的顶点模块，片元里把 `gl_FragCoord.y` 换成“高度 − y”。
+- glslang 按阶段各自给 varying 编号，脚本按名字把片元输入的位置改成顶点输出的位置。
+- 片元模块开头关闭 `derivative_uniformity` 诊断，整理着色器时再逐处消除。
