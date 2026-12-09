@@ -127,10 +127,11 @@ function drawVoyageFrame(omit, timer) {
   if(landImage){
     // Binding a coast survey leaves its own unit active.
     gl.activeTexture(gl.TEXTURE0);
-    const unit=gl.getParameter(gl.TEXTURE_BINDING_2D);
     gl.bindTexture(gl.TEXTURE_2D,RT.sceneTex);
     drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'resolve');
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,unit);
+    // Later passes bind their own inputs. Unbind the resolve source before
+    // the composite writes this texture, without querying previous GL state.
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,null);
   }else landDepth();
   drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer);
   DriftIce.draw(Cam.vp,Cam.pos,false);

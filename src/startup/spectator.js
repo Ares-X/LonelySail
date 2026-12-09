@@ -25,7 +25,7 @@ function notifyParent(type,fields={}) {
 export function startSpectator(passages) {
   const director=createObserverScene(passages);
   let scene, presented, initialized=false, preparing=false, moving=false;
-  let nextFrame=0, lastDraw=null;
+  let nextFrame=0, lastDraw=null, due=0;
 
   function schedule() {
     if (!nextFrame && initialized && scene && !document.hidden && !runtimeHalted &&
@@ -39,7 +39,7 @@ export function startSpectator(passages) {
     try {
       const changed=scene!==presented;
       const elapsed=lastDraw===null ? 0 : (now-lastDraw)/1000;
-      if (changed || lastDraw===null || elapsed>=1/30-.001) {
+      if (changed || lastDraw===null || now>=due-1) {
         if (changed) director.present(scene);
         else if (moving && elapsed>0) {
           const start=performance.now();
@@ -51,6 +51,9 @@ export function startSpectator(passages) {
           notifyParent('presented',{id:scene.id});
         }
         lastDraw=now;
+        // Keep a 30 Hz grid. Waiting a full interval after each draw rounds it up
+        // to the display refresh: 25 fps at 75 Hz, 27.5 fps at 165 Hz.
+        due=(now-due>=1000/30 ? now : due)+1000/30;
       }
     } catch(error) { haltVoyage('观景画面未能绘制。',error.stack || String(error)); }
     schedule();
