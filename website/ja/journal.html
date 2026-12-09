@@ -3,6 +3,12 @@
   <p>魚の背に走る縞、島の焚き火、初めて出航ボタンを押す瞬間。『孤帆』の小さな風景ができるまでを綴ります。</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="lost-helm">
+    <p class="article-meta"><time datetime="2026-12-09">2026年12月9日</time> · 復帰と乱数</p>
+    <h2 id="lost-helm">再起動のあとに消えていた舵操作</h2>
+    <p>グラフィック中断後の自動再起動では航海がもう進んでいるのに起動状態が「読み込み中」のままで、舵のキーは出航の指示と扱われていました。復帰した航海は海が描かれた時点で舵を渡します。また音の合成は海の状況と同じ乱数列を使っていたため、消音するとその後の結果が変わっていました。いまは別々です。ブラウザでの回帰テストで確認しましたが、不具合が報告された内蔵GPUの実機では再現していません。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/383">復帰後の操舵</a> · <a href="https://github.com/Ares-X/LonelySail/pull/363">音の乱数列</a></p>
+  </section>
   <section aria-labelledby="hud">
     <p class="article-meta"><time datetime="2026-12-09">2026年12月9日</time> · 航海画面</p>
     <h2 id="hud">画面を海に返す</h2>
