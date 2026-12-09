@@ -36,6 +36,25 @@ const PR = {
   bright: wgslProgram(WGSL.bright, 'bright'), down: wgslProgram(WGSL.down, 'down'), up: wgslProgram(WGSL.up, 'up'),
   // The composite reads the resolved depth as plain values and draws to the canvas.
   comp: wgslProgram(WGSL.comp, 'comp', {unfilterable:['uDepth'], present:true}),
+  // The harbour's berths and lighthouses drew with three's own copy of the vessel shader and its depth stage (three-2, three-3,
+  // identical to boat and vessel shadow but for two #define lines). A program of their own keeps their uniforms apart.
+  harbour: wgslProgram(WGSL.boat, 'harbour'),
+  worksShadow: wgslProgram(WGSL['vessel-shadow'], 'works shadow'),
+  // three's physical material, as the props use it: vertex colours, vertex colours and uv, and the mapped stone (src/render/props.js).
+  propColour: wgslProgram(WGSL.three, 'prop colour'),
+  propColourUv: wgslProgram(WGSL['three-4'], 'prop colour uv'),
+  propMapped: wgslProgram(WGSL['three-5'], 'prop mapped'),
+  // The harbour cargo's materials by the maps they carry (m base colour, a occlusion, n normal, r roughness, x metalness, c vertex colours,
+  // t alpha test), its contact shadow and the depth stage that casts it into the works' shadow; the sea turtle, skinned (src/render/props.js).
+  cargoMt: wgslProgram(WGSL['three-cargo-mt'], 'cargo mt'),
+  cargoMa: wgslProgram(WGSL['three-cargo-ma'], 'cargo ma'),
+  cargoMnrx: wgslProgram(WGSL['three-cargo-mnrx'], 'cargo mnrx'),
+  cargoManc: wgslProgram(WGSL['three-cargo-manc'], 'cargo manc'),
+  cargoManrx: wgslProgram(WGSL['three-cargo-manrx'], 'cargo manrx'),
+  cargoManrxc: wgslProgram(WGSL['three-cargo-manrxc'], 'cargo manrxc'),
+  cargoContact: wgslProgram(WGSL['three-cargo-contact'], 'cargo contact'),
+  cargoDepth: wgslProgram(WGSL['three-cargo-depth'], 'cargo depth'),
+  turtle: wgslProgram(WGSL['three-turtle'], 'turtle', {unfilterable:['boneTexture']}),
 };
 
 export { PR };

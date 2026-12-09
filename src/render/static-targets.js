@@ -1,5 +1,5 @@
 import { graphicsRecoveryMode, imageFile, imageReady } from '../startup/cover-state.js';
-import { COLOR_FORMAT, DEPTH_FORMAT, device, gl } from './context.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, device } from './context.js';
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import {
   beginCommands, beginPass, drawFS, endPass, generateMips, linear, makeTarget, makeTexture, program, repeat, submitCommands, trilinear, writeTexture
@@ -164,8 +164,8 @@ function createStaticTargets(){
   const coastMaterials=loadCoastMaterials();
   const shoreSurvey=bakeShoreSurvey();
 
-  // Layer 0 is the vessel's shadow, drawn every frame the light is up. 未移植：港口日影（layer 1）还没有通道往里画，
-  // 它保持清成最远，等于没有遮挡。
+  // Layer 0 is the vessel's shadow, drawn every frame the light is up; layer 1 the works', drawn when the light is up and
+  // a berth or lighthouse is near. Until then it is cleared to the far plane, which shades nothing.
   const shadowTex=makeTexture({label:'日影',size:[shadowSize,shadowSize,2],format:DEPTH_FORMAT,view:'2d-array',target:true,
     filter:{...linear,compare:'less-equal'}});
   const shadowLayers=[0,1].map(layer=>makeTarget({depth:{format:DEPTH_FORMAT,
@@ -173,7 +173,7 @@ function createStaticTargets(){
   beginCommands();
   for(const layer of shadowLayers){ beginPass(layer,{depth:1,label:'shadow clear'}); endPass(); }
   submitCommands();
-  const shadowFBO=shadowLayers[0], worksFBO=gl.createFramebuffer();
+  const [shadowFBO, worksFBO]=shadowLayers;
   // A sailor can turn through 360 degrees between atmospheric updates. The two
   // panoramic maps stay in world bearings. The sky, distant land and water
   // sample the same light across the longitude seam.

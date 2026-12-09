@@ -1,4 +1,10 @@
 // Written by tools/webgpu/translate.cjs from the WebGL2 baseline 5d56a38.
+import threeVert from './three.vert.wgsl';
+import threeFrag from './three.frag.wgsl';
+import three4Vert from './three-4.vert.wgsl';
+import three4Frag from './three-4.frag.wgsl';
+import three5Vert from './three-5.vert.wgsl';
+import three5Frag from './three-5.frag.wgsl';
 import seaSurfaceFilmVert from './sea-surface-film.vert.wgsl';
 import seaSurfaceFilmFrag from './sea-surface-film.frag.wgsl';
 import oceanSpectralDetailFrag from './ocean-spectral-detail.frag.wgsl';
@@ -61,8 +67,28 @@ import whaleExhalationVert from './whale-exhalation.vert.wgsl';
 import whaleExhalationFrag from './whale-exhalation.frag.wgsl';
 import waterColumnFrag from './water-column.frag.wgsl';
 import reefApparitionFrag from './reef-apparition.frag.wgsl';
+import threeCargoMaVert from './three-cargo-ma.vert.wgsl';
+import threeCargoMaFrag from './three-cargo-ma.frag.wgsl';
+import threeCargoMancVert from './three-cargo-manc.vert.wgsl';
+import threeCargoMancFrag from './three-cargo-manc.frag.wgsl';
+import threeCargoManrxVert from './three-cargo-manrx.vert.wgsl';
+import threeCargoManrxFrag from './three-cargo-manrx.frag.wgsl';
+import threeCargoManrxcVert from './three-cargo-manrxc.vert.wgsl';
+import threeCargoManrxcFrag from './three-cargo-manrxc.frag.wgsl';
+import threeCargoMnrxVert from './three-cargo-mnrx.vert.wgsl';
+import threeCargoMnrxFrag from './three-cargo-mnrx.frag.wgsl';
+import threeCargoMtVert from './three-cargo-mt.vert.wgsl';
+import threeCargoMtFrag from './three-cargo-mt.frag.wgsl';
+import threeCargoContactVert from './three-cargo-contact.vert.wgsl';
+import threeCargoContactFrag from './three-cargo-contact.frag.wgsl';
+import threeCargoDepthVert from './three-cargo-depth.vert.wgsl';
+import threeTurtleVert from './three-turtle.vert.wgsl';
+import threeTurtleFrag from './three-turtle.frag.wgsl';
 
 export const WGSL = {
+  "three": {vert:threeVert, frag:threeFrag},
+  "three-4": {vert:three4Vert, frag:three4Frag},
+  "three-5": {vert:three5Vert, frag:three5Frag},
   "sea-surface-film": {vert:seaSurfaceFilmVert, frag:seaSurfaceFilmFrag},
   "ocean-spectral-detail": {vert:seaSurfaceFilmVert, frag:oceanSpectralDetailFrag},
   "ocean": {vert:oceanVert, frag:oceanFrag},
@@ -103,5 +129,14 @@ export const WGSL = {
   "marine-snow": {vert:marineSnowVert, frag:marineSnowFrag},
   "whale-exhalation": {vert:whaleExhalationVert, frag:whaleExhalationFrag},
   "water-column": {vert:seaSurfaceFilmVert, frag:waterColumnFrag},
-  "reef-apparition": {vert:sleeperInFogVert, frag:reefApparitionFrag}
+  "reef-apparition": {vert:sleeperInFogVert, frag:reefApparitionFrag},
+  "three-cargo-ma": {vert:threeCargoMaVert, frag:threeCargoMaFrag},
+  "three-cargo-manc": {vert:threeCargoMancVert, frag:threeCargoMancFrag},
+  "three-cargo-manrx": {vert:threeCargoManrxVert, frag:threeCargoManrxFrag},
+  "three-cargo-manrxc": {vert:threeCargoManrxcVert, frag:threeCargoManrxcFrag},
+  "three-cargo-mnrx": {vert:threeCargoMnrxVert, frag:threeCargoMnrxFrag},
+  "three-cargo-mt": {vert:threeCargoMtVert, frag:threeCargoMtFrag},
+  "three-cargo-contact": {vert:threeCargoContactVert, frag:threeCargoContactFrag},
+  "three-cargo-depth": {vert:threeCargoDepthVert, frag:vesselShadowFrag},
+  "three-turtle": {vert:threeTurtleVert, frag:threeTurtleFrag}
 };
