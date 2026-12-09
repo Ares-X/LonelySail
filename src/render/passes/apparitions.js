@@ -4,24 +4,18 @@ import { inView, clamp, dot3, smooth } from '../../core/math.js';
 import { makeFBO, makeTex, setU } from '../webgl.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
-import { Weather } from '../../world/weather.js';
+import { Weather, elderWeather } from '../../world/weather.js';
 import { SleeperPassage } from '../../world/coastlines.js';
 import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
-import { underway } from '../../voyage/routes.js';
 import { PR } from '../programs.js';
 import { emptyVAO } from '../scene-resources.js';
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { TempleView } from '../../voyage/temple-view.js';
-import { S } from '../../voyage/state.js';
+import { S, underway } from '../../voyage/state.js';
 import { drawFS } from './composite.js';
 
-// A clear horizon contains only the charted reefs. Regional fog, downpours and
-// storm fronts uncover the offshore fields. This gate also drives the deep-water trace.
-function elderWeather(w) {
-  return Math.max(smooth(.26,.50,w.fogA),smooth(.40,.86,w.rain),smooth(.46,.87,w.storm));
-}
 function elderRangeFade(site,dist) {
   // A nearby ship can meet the eye from outside the immersed body.
   const scale=site.scale;
@@ -225,4 +219,4 @@ function drawUndersea(x, z) {
   gl.drawArrays(gl.POINTS,0,1650); gl.disable(gl.BLEND); gl.depthMask(true);
 }
 
-export { ElderGaze, drawUndersea, drawVeils, elderWeather, templeDaylight };
+export { ElderGaze, drawUndersea, drawVeils, templeDaylight };

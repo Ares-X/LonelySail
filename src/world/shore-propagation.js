@@ -4,8 +4,7 @@ import { clamp, lerp, smooth } from '../core/math.js';
 import { SHORE_RAY_LAYERS, SHORE_RAY_SIZE } from '../shaders/shore-propagation.js';
 import { Waves } from './waves.js';
 import { scheduleCoastWork } from './coastlines.js';
-import { S } from '../voyage/state.js';
-import { scenePresented } from '../startup/frame-loop.js';
+import { S, scenePresented } from '../voyage/state.js';
 
 import { shoreWaveNumber, solveShoreField } from './shore-wave-field.js';
 

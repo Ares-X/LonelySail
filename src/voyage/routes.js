@@ -8,12 +8,13 @@ import { Fishing } from '../fishing/angling.js';
 import { VoyageSurvival } from './survival.js';
 import { readGraphicsVoyage } from './position.js';
 import { Anchorage } from './anchorage.js';
+import { setUnderway, underway } from './state.js';
 
-let recoveredVoyage, underway=false;
+let recoveredVoyage;
 function restoreVoyageEntry(){
   recoveredVoyage=graphicsRecoveryMode ? readGraphicsVoyage() : null;
-  underway= !!voyage || !!recoveredVoyage || QS.has('nostart');
-bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
+  setUnderway(!!voyage || !!recoveredVoyage || QS.has('nostart'));
+  bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
 }
 // Scripted scenes open at their authored pace. The helm can switch pace once aboard.
 const manualPace = {
@@ -35,6 +36,4 @@ const manualPace = {
   }
 };
 
-function setUnderway(value) {underway=value;}
-
-export { manualPace, recoveredVoyage, restoreVoyageEntry, setUnderway, underway };
+export { manualPace, recoveredVoyage, restoreVoyageEntry };

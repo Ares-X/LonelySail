@@ -5,7 +5,7 @@ import { Globe } from '../world/geography.js';
 import { M4 } from '../core/math.js';
 import { startupPrograms } from './webgl.js';
 import { Waves } from '../world/waves.js';
-import { WMap, Weather } from '../world/weather.js';
+import { WMap, Weather, elderWeather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { DriftIce } from '../wildlife/ice-and-reef.js';
 import { LanternJellies, Schools, StarTide } from '../wildlife/schools.js';
@@ -21,7 +21,7 @@ import { Fishing } from '../fishing/angling.js';
 import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
 import { collectHarbourObjects, lighthouseBeacons } from './harbour-pass.js';
-import { ElderGaze, drawUndersea, drawVeils, elderWeather } from './passes/apparitions.js';
+import { ElderGaze, drawUndersea, drawVeils } from './passes/apparitions.js';
 import {
   drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, updateShowerAtlas,
   updateSkyReflection

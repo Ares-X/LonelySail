@@ -1,10 +1,10 @@
 import { Boat } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
-import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute } from './dom.js';
+import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute, toast, toastClock } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, voyage, voyages } from '../voyage/catalog.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode, voyageStoragePrefix } from '../startup/cover-state.js';
 import { Globe, SeaRegions } from '../world/geography.js';
-import { TAU, clamp } from '../core/math.js';
+import { TAU, clamp, bearingDeg, compassPoint } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
@@ -22,7 +22,7 @@ import { DeckWalk } from '../voyage/deck-walk.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, bearingDeg, bearingText, compassPoint, distanceText, noGoAngle } from '../navigation/chart.js';
+import { Chart, bearingText, distanceText, noGoAngle } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
@@ -65,7 +65,7 @@ function skyReading(W, sunY=Sky.sunDir[1]) {
   return sunY < -.05 ? ['night','晴夜'] : ['clear','晴朗'];
 }
 const UI = {
-  toastT: 0, t: 0, chartT: 0, quiet: 0, hidden: false, previewHotkeys: true,
+  t: 0, chartT: 0, quiet: 0, hidden: false, previewHotkeys: true,
   init() {
     CompassTape.init();
     // Secondary readouts settle back after a few quiet seconds; any input brings them forward.
@@ -667,9 +667,9 @@ const UI = {
     music.setAttribute('aria-pressed',String(Snd.musicOn));
     music.textContent=Snd.musicOn?'音乐开启':'音乐静音';
   },
-  toast(s,kind='') { const c=byId('toast'); c.dataset.kind=kind; c.textContent=s; c.style.opacity=1; this.toastT=2.4; },
+  toast,
   update(dt, W) {
-    if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) byId('toast').style.opacity = 0; }
+    if (toastClock.left > 0) { toastClock.left -= dt; if (toastClock.left <= 0) byId('toast').style.opacity = 0; }
     this.chartT -= dt;
     if (byId('chart').open && this.chartT <= 0) { Chart.draw(); this.chartT = .3; }
     this.t -= dt; if (this.hidden || this.t > 0) return; this.t = .1;

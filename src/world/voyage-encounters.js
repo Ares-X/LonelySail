@@ -1,6 +1,6 @@
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe } from './geography.js';
-import { M4, mulberry32, smooth } from '../core/math.js';
+import { M4, mulberry32, smooth, bearingDeg, compassPoint } from '../core/math.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
 import { Weather, ihash } from './weather.js';
@@ -8,13 +8,11 @@ import { Islands } from './coastlines.js';
 import { Whales } from '../wildlife/whales.js';
 import { DriftLantern } from './drift-lantern.js';
 import { Snd } from '../audio/soundscape.js';
-import { underway } from '../voyage/routes.js';
-import { bearingDeg, compassPoint } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { SailTrial } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { UI } from '../ui/hud.js';
-import { S } from '../voyage/state.js';
+import { S, underway } from '../voyage/state.js';
 
 /* Encounters use the voyage clock, independently of renderer cadence. */
 const VoyageEncounters = {

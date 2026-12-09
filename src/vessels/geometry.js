@@ -4,11 +4,24 @@ import { makeVAO } from '../render/webgl.js';
 import { pearlHemp, wheelWood } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { solveHullWaterline } from './waterline.js';
-import { rigSpanBuffer } from './shipyard.js';
 import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
 import { uploadTillerSleeve } from './tiller-sleeve.js';
 
+// One instanced screen footprint per physical span. Keep the original tubes
+// for depth maps, planar reflections and the independent dock camera.
+function rigSpanBuffer(data, usage) {
+  const vao = gl.createVertexArray(), buffer = gl.createBuffer();
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+  for (const [loc, size, offset] of [[0,4,0],[1,4,16],[2,4,32]]) {
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc,size,gl.FLOAT,false,48,offset);
+    gl.vertexAttribDivisor(loc,1);
+  }
+  gl.bindVertexArray(null);
+  return {vao,buffer,count:data.length/12};
+}
 function uploadVesselGeometry(geometry) {
   const solidCount = geometry.p.length / 3;
   geometry.appendStayTriangles();
@@ -142,4 +155,4 @@ function addCapstan(B, capstanZ, capstanY, oak, tar, brass) {
     [.57, capstanY + .70, capstanZ + .46 * dx], .037, .037, 8, oak,15,true);
 }
 
-export { MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, hullWaterlineAt, uploadVessel };
+export { MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, hullWaterlineAt, uploadVessel, rigSpanBuffer };
