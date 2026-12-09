@@ -3,6 +3,12 @@
   <p>The marks on a fish, the glow of an island campfire, the moment you press Set sail. Here are the stories behind those details in LonelySail.</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="hull-in-node">
+    <p class="article-meta"><time datetime="2026-12-10">December 10, 2026</time> · Physics and storage</p>
+    <h2 id="hull-in-node">Making the hull measurable away from the picture</h2>
+    <p>Hull hydrodynamics moved out of drawing code into a render-free module, so Node can measure roll and pitch in head, quartering and beam seas on fixed regular waves and lock the numbers. The split also fixed a shadowed variable that threw when the hull was nearly out of the water. Lowering the Egret’s roll damping then let it roll past the wave slope in beam seas, but in a storm the whole boat stopped leaving the surface and the wave-flight smoke test failed. That was a real regression, and raising damping from 0.4 to 0.55 restored it. Separately, the sea is shaded once under multisampling: shaded in a single-sample target first, with the multisample pass deciding coverage. And 26 empty catches that swallowed errors moved behind the storage boundary, emptying the lint exception list.</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/402">Hull hydrodynamics</a> · <a href="https://github.com/Ares-X/LonelySail/pull/417">Wave flight</a> · <a href="https://github.com/Ares-X/LonelySail/pull/409">Sea shaded once</a> · <a href="https://github.com/Ares-X/LonelySail/pull/428">Storage boundary</a></p>
+  </section>
   <section aria-labelledby="bucketed-stats">
     <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Performance and counts</p>
     <h2 id="bucketed-stats">Buckets, not models</h2>
