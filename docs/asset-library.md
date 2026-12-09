@@ -19,6 +19,17 @@
 3. 将成品放在 `assets/<用途>/` 下。在相应场景模块使用字面量相对路径，构建器会改写成同源哈希 URL 或单文件内的数据。只在进入可见区域时读取；离开后释放实例持有的几何、材质、纹理及位图。
 4. 在网页及断网离线版使用真实玩家镜头核对尺寸、日夜照明、天气和遮挡，并检查缺件、进出后的资源释放与绘制成本。把可复用的来源和成品指标写回索引。
 
+## 自制模型（Blender）
+
+找不到合适的现成模型时，用 Blender 脚本自制。Claude 和 Codex 走同一条命令行流程，不依赖 Blender 界面或 MCP。
+
+- 建模脚本是源文件，放在 `tools/blender/<素材名>.py`，和导出的 GLB 一起提交。脚本开头调用 `bpy.ops.wm.read_factory_settings(use_empty=True)`，由脚本从空场景生成全部几何、UV、材质和烘焙；不保存 `.blend`。
+- 运行：`blender -b --factory-startup --python tools/blender/<素材名>.py`。macOS 上 `blender` 要包成 `exec /Applications/Blender.app/Contents/MacOS/Blender "$@"` 的脚本放进 PATH；软链接会让 Blender 找不到自带的 Python 模块。
+- 导出：`bpy.ops.export_scene.gltf(export_format='GLB')`，输出到 `assets/<用途>/`。原点放在底部中心，+Y 向上，单位为米。
+- 预览：同一脚本加相机和光源，用 Eevee 渲一张 PNG 到临时目录，先看比例和材质，再进游戏验收。
+- 校验与体积：`npx -y @gltf-transform/cli@4.5.1 validate <文件>.glb` 不能有错误；`inspect` 看三角面数、贴图尺寸和字节数，按最近观察距离裁剪。
+- 和现成素材一样在索引登记：作者写本项目，许可与游戏一致，`changes` 写生成脚本路径。
+
 ## 风剪松岛火塘
 
 Sebastian Platen 的 Stone Fire Pit 以近乎原始尺度放在营地火位。作者提供的扫描保留了不规则石块、烟灰和菌斑，单个不透明材质即可绘制。加工时仅将网格原点移到底部中心，把原 ARM 纹理的红通道也接入环境遮蔽，并缩小三张贴图、预计算 MikkTSpace 法线切线。原始 1K glTF 的网格与贴图总计 2,535,945 字节，本地 GLB 为 386,172 字节。固定站点只加载近景版本，航海远处使用现有岛岸。火焰、余烬和声音继续消费游戏自己的燃烧状态。[原始模型](https://polyhaven.com/a/stone_fire_pit) · [CC0](https://creativecommons.org/publicdomain/zero/1.0/) · [加载与释放](../src/render/scene/camp-assets.js)
