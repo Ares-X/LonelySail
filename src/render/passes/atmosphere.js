@@ -1,8 +1,7 @@
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
-import { gl } from '../context.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
-import { State, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
+import { State, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPointInstances, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
 import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -13,7 +12,6 @@ import { bowSheetMesh, sprayPointMesh } from '../../vessels/vessel-mesh.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
-import { emptyVAO } from '../scene-resources.js';
 import {
   cloudNoise, pineShadowFBO, pineShadowTex, reflectionFBO, reflectionTex,
   showerCapture, showerFBO
@@ -99,7 +97,7 @@ function drawSpindrift(W, timer) {
   if (strength < .008) return;
   timer?.begin('spindrift');
   const P = PR.spindrift;
-  gl.useProgram(P.p); Waves.bind(P);
+  Waves.bind(P);
   setU(P,'uVP',Cam.vp); setU(P,'uCamPos',Cam.pos);
   // Keep sub-metre release positions precise even far from the departure port.
   const gridX=Math.floor(Waves.originX/15), gridZ=Math.floor(Waves.originZ/15);
@@ -110,13 +108,12 @@ function drawSpindrift(W, timer) {
   setU(P,'uStrength',strength); setU(P,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov)); setU(P,'uAspect',RT.w/RT.h);
   const tint=add3(scale3(Sky.ambTop,2.25),scale3(add3(Sky.sunCol,Sky.moonCol),.60));
   setU(P,'uTint',add3(tint,scale3([.66,.74,.86],Storm.flash)));
-  gl.uniform1i(P.u.uCloudNoise,7); gl.bindVertexArray(emptyVAO);
-  gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  bindTexture(P,'uCloudNoise',cloudNoise);
   const small=RT.w<700, aerosolLimit=small?30:48;
   const aerosolCount=Math.min(aerosolLimit,RT.profile.aerosol);
   const drops=Math.min(small?72:132,RT.profile.drops);
   setU(P,'uAerosolCount',aerosolCount); setU(P,'uDropStart',aerosolLimit);
-  gl.drawArraysInstanced(gl.POINTS,0,aerosolCount+drops,21*21*2);
+  drawPointInstances(P,State.blended,aerosolCount+drops,21*21*2);
   timer?.end();
 }
 

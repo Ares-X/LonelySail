@@ -17,7 +17,7 @@ let pipelinesReady=false;
 // Every pipeline of the high and medium tiers' frame. Another combination of program, target and
 // state (the low tier draws the sky without multisampling) compiles when it is first drawn.
 function startupPipelines() {
-  const sea=vertexLayout([{loc:0,size:3}]), image=targetFormat([COLOR_FORMAT]);
+  const sea=vertexLayout([{loc:0,size:3}]), lip=vertexLayout([{loc:0,size:2}]), image=targetFormat([COLOR_FORMAT]);
   const scene=targetFormat([COLOR_FORMAT],DEPTH_FORMAT), sceneSamples=targetFormat([COLOR_FORMAT],DEPTH_FORMAT,4), shadow=targetFormat([],DEPTH_FORMAT);
   // Vessel meshes: the hull, a mesh with a tiller sleeve, one with sail battens, and the running rig (casts a shadow only).
   const solid=[{loc:0,size:3},{loc:1,size:3},{loc:2,size:3},{loc:3,size:1}];
@@ -48,7 +48,12 @@ function startupPipelines() {
     // The particles drawn after a mist or fire has resolved the scene go on the single-sample target; the low tier draws them there always.
     [PR.pts,scene,sprayPointMesh,State.blended],
     [PR.rain,scene,stripQuad,State.blended], [PR.bowSheets,scene,bowSheetMesh,State.blended], [PR.overBow,scene,fullscreen,State.blended],
-    [PR.glow,scene,fullscreen,State.additiveTested]
+    [PR.glow,scene,fullscreen,State.additiveTested],
+    // Wave lips, the sea spray and the sleeper: in the scene pass, and the spray also after a resolve (the sleeper's mirror and low tier draw single-sample).
+    [PR.breakerLips,sceneSamples,lip,State.blended],
+    [PR.spindrift,sceneSamples,fullscreen,State.blended], [PR.breakerSpray,sceneSamples,fullscreen,State.blended],
+    [PR.spindrift,scene,fullscreen,State.blended], [PR.breakerSpray,scene,fullscreen,State.blended],
+    [PR.sleeper,sceneSamples,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullBack]
   ];
 }
 function finishStartupPrograms() {

@@ -3,7 +3,7 @@ import { Globe, devilReef, elderBanks, sleeperBank, tabletSite } from '../../wor
 import { gl } from '../context.js';
 import { inView, clamp, dot3, smooth } from '../../core/math.js';
 import {
-  State, beginOcclusion, beginPass, bindTexture, drawFS as drawFullscreen, drawPoints, endOcclusion, endPass, fullscreen, generateMips, makeTarget, makeTexture, setU, trilinear
+  State, beginOcclusion, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPoints, endOcclusion, endPass, fullscreen, generateMips, makeTarget, makeTexture, setU, trilinear
 } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -165,36 +165,30 @@ function drawVeils(vp, eye, mirrored, weather) {
     // On entering the bank the outline dissolves before a hull could reach it.
     const fade=elderRangeFade(site,dist);
     if (fade*weather<.005 || !inView(vp,x,z,scale*2.2,scale*1.55)) continue;
-    const co=body.cos, si=body.sin, y=-dist*dist*7.848e-8, p=site.sleeper?PR.sleeper:PR.deepOne;
-    gl.useProgram(p.p); gl.bindVertexArray(emptyVAO);
+    if(!site.sleeper) continue; // 未移植：礁石幻象（reef apparition）
+    const co=body.cos, si=body.sin, y=-dist*dist*7.848e-8, p=PR.sleeper;
     setU(p,'uVP',vp); setU(p,'uAnchor',[x,y,z]); setU(p,'uTurn',[co,si]); setU(p,'uScale',scale);
     setU(p,'uLocalEye',[(co*dx-si*dz)/scale,(eye[1]-y)/scale,(si*dx+co*dz)/scale]);
     setU(p,'uOverhead',Sky.zen); setU(p,'uMist',Sky.fogCol); setU(p,'uFogDen',w.fog); setU(p,'uRain',w.rain);
-    setU(p,'uWeather',weather); setU(p,'uFlash',Storm.flash); setU(p,'uPassFade',fade); setU(p,'uFogReach',site.sleeper?Sky.fogReach:0);
+    setU(p,'uWeather',weather); setU(p,'uFlash',Storm.flash); setU(p,'uPassFade',fade); setU(p,'uFogReach',Sky.fogReach);
     const age=S.simT+site.phase;
     setU(p,'uT',age);
-    if(site.sleeper){
-      const bankX=Globe.dx(body.x-site.x)/scale, bankZ=(body.z-site.z)/scale;
-      setU(p,'uReefAir',[site.cos*bankX-site.sin*bankZ,site.sin*bankX+site.cos*bankZ,
-                         body.cos*site.cos+body.sin*site.sin,body.sin*site.cos-body.cos*site.sin]);
-      // All passes sample simulation time. Evaluate these rhythms once per draw,
-      // outside the ray marcher; neither camera motion nor the fog drives a limb.
-      const breath=age*.36-.8, turn=age*.25-2.9, stroke=age*.57-6.5;
-      setU(p,'uMantlePulse',[.8*Math.sin(breath)-.2*Math.sin(2*breath+.4),
-                             .8*Math.sin(breath-.73)-.2*Math.sin(2*breath-1.06)]);
-      setU(p,'uHeadJoint',[Math.sin(body.lookPitch),1-Math.cos(body.lookPitch),
-                           Math.sin(body.lookYaw),1-Math.cos(body.lookYaw)]);
-      setU(p,'uWingFold',[.79*Math.sin(breath-.76)+.21*Math.sin(turn-1.05),
-                          .76*Math.sin(breath-1.57)+.24*Math.sin(turn-1.6)]);
-      setU(p,'uArmStroke',[Math.sin(stroke),Math.sin(stroke-1.12),
-                           Math.sin(stroke*.78+2.18),Math.sin(stroke*.78+.93)]);
-    }
+    const bankX=Globe.dx(body.x-site.x)/scale, bankZ=(body.z-site.z)/scale;
+    setU(p,'uReefAir',[site.cos*bankX-site.sin*bankZ,site.sin*bankX+site.cos*bankZ,
+                       body.cos*site.cos+body.sin*site.sin,body.sin*site.cos-body.cos*site.sin]);
+    // All passes sample simulation time. Evaluate these rhythms once per draw,
+    // outside the ray marcher; neither camera motion nor the fog drives a limb.
+    const breath=age*.36-.8, turn=age*.25-2.9, stroke=age*.57-6.5;
+    setU(p,'uMantlePulse',[.8*Math.sin(breath)-.2*Math.sin(2*breath+.4),
+                           .8*Math.sin(breath-.73)-.2*Math.sin(2*breath-1.06)]);
+    setU(p,'uHeadJoint',[Math.sin(body.lookPitch),1-Math.cos(body.lookPitch),
+                         Math.sin(body.lookYaw),1-Math.cos(body.lookYaw)]);
+    setU(p,'uWingFold',[.79*Math.sin(breath-.76)+.21*Math.sin(turn-1.05),
+                        .76*Math.sin(breath-1.57)+.24*Math.sin(turn-1.6)]);
+    setU(p,'uArmStroke',[Math.sin(stroke),Math.sin(stroke-1.12),
+                         Math.sin(stroke*.78+2.18),Math.sin(stroke*.78+.93)]);
     setU(p,'uDrift',[Math.sin(Waves.windAng-body.yaw),Math.cos(Waves.windAng-body.yaw)]);
-    gl.enable(gl.DEPTH_TEST); gl.depthMask(!site.sleeper);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    gl.enable(gl.CULL_FACE); gl.cullFace(mirrored?gl.BACK:gl.FRONT);
-    gl.drawArrays(gl.TRIANGLES,0,36);
-    gl.cullFace(gl.BACK); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.depthMask(true);
+    draw(p,fullscreen,mirrored?State.blendedCullBack:State.blendedCullFront,0,36);
   }
 }
 

@@ -18,14 +18,15 @@ const root = path.resolve(__dirname, '../..');
 const option = (name, fallback) => { const arg = process.argv.find(arg => arg.startsWith('--' + name + '=')); return arg ? arg.slice(name.length + 3) : fallback; };
 // PR entries that draw on the baseline side. Everything else, Three's programs included, is skipped,
 // which leaves each target exactly as it was cleared — what the WebGPU side has for the passes not yet ported.
-const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts', 'shower', 'rain', 'bowSheets', 'overBow', 'glow', 'lightning', 'retina', 'mist', 'mistUp', 'pineShadow', 'campFlame', 'campFire'];
+const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts', 'shower', 'rain', 'bowSheets', 'overBow', 'glow', 'lightning', 'retina', 'mist', 'mistUp', 'pineShadow', 'campFlame', 'campFire', 'breakerLips', 'breakerSpray', 'spindrift', 'sleeper'];
 
 /* ---------------- in the page ---------------- */
 function installBaseline(ported) {
-  // The campfire's two programs are made on first use, inside CampFirePass, not in the PR table.
-  const campfire = {campFlame:'volume', campFire:'composite'};
-  const gl = sailQA.gl, keep = new Set(ported.filter(name => !(name in campfire)).map(name => sailQA.PR[name].p));
-  const keeping = p => keep.has(p) || ported.some(name => name in campfire && p === sailQA.CampFirePass[campfire[name]]?.p);
+  // These programs are made on first use, inside their pass, not in the PR table.
+  const lazy = {campFlame:() => sailQA.CampFirePass.volume, campFire:() => sailQA.CampFirePass.composite,
+    breakerLips:() => sailQA.breakerLips.program, breakerSpray:() => sailQA.breakerLips.spray};
+  const gl = sailQA.gl, keep = new Set(ported.filter(name => !(name in lazy)).map(name => sailQA.PR[name].p));
+  const keeping = p => keep.has(p) || ported.some(name => name in lazy && p === lazy[name]()?.p);
   let current = null;
   const useProgram = gl.useProgram;
   gl.useProgram = function(p) { current = p; return useProgram.call(this, p); };

@@ -2,18 +2,19 @@ import { FS_BREATH, VS_BREATH } from '../shaders/whale-breath.js';
 import { sceneProgram } from './webgl.js';
 import { program as wgslProgram } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
-import { FS_DAGON, FS_PLANKTON, FS_RLYEH, FS_UNDERSEA, VS_PLANKTON, VS_VEIL } from '../shaders/undersea.js';
-import { FS_SPINDRIFT, VS_SPINDRIFT } from '../shaders/weather.js';
+import { FS_DAGON, FS_PLANKTON, FS_UNDERSEA, VS_PLANKTON, VS_VEIL } from '../shaders/undersea.js';
 import { VS_FS } from '../shaders/sky.js';
 
 const PR = {
   sky: wgslProgram(WGSL.sky, 'sky'), ocean: wgslProgram(WGSL.ocean, 'ocean'), boat: wgslProgram(WGSL.boat, 'boat'),
   reflection: wgslProgram(WGSL['sky-reflection'], 'sky reflection'),
   lightning: wgslProgram(WGSL['lightning-channel'], 'lightning channel'),
-  spindrift: sceneProgram(VS_SPINDRIFT, FS_SPINDRIFT, 'windblown sea spray'),
+  spindrift: wgslProgram(WGSL['windblown-sea-spray'], 'windblown sea spray'),
+  breakerLips: wgslProgram(WGSL['breaking-wave-lips'], 'breaking wave lips'),
+  breakerSpray: wgslProgram(WGSL['released-crest-droplets'], 'released crest droplets'),
   rigging: wgslProgram(WGSL['filtered-rigging'], 'filtered rigging'),
   whaleBreath: sceneProgram(VS_BREATH, FS_BREATH, 'whale exhalation'),
-  sleeper: sceneProgram(VS_VEIL, FS_RLYEH, 'sleeper in fog'),
+  sleeper: wgslProgram(WGSL['sleeper-in-fog'], 'sleeper in fog'),
   retina: wgslProgram(WGSL['retinal-adaptation'], 'retinal adaptation'),
   deepOne: sceneProgram(VS_VEIL, FS_DAGON, 'reef apparition'),
   undersea: sceneProgram(VS_FS, FS_UNDERSEA, 'water column'),

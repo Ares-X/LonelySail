@@ -58,7 +58,6 @@ module.exports = {
   "render/static-targets.js": "cloudNoise coastMaterials reflectionTex seaFilm shadowSize showerCapture showerDepth showerLight waveDetail worksFBO",
   "render/targets.js": "RT RenderResolution allocateSceneTargets releaseSceneTargets renderProfiles resize seaFrameTimer",
   "render/webgl.js": "checkFBO loadUniformLocations makeFBO makeTex makeVAO program sceneProgram setU",
-  "shaders/breakers.js": "BREAKER_GEOMETRY VS_BREAKER_LIP",
   "shaders/ocean.js": "FS_OCEAN OCEAN_UNI VS_OCEAN bowHead",
   "shaders/shore.js": "VS_ISL",
   "shaders/sky.js": "GLSL_ANGWRAP GLSL_COMMON NW PREC SHOWER_STRIPS SHOWER_WIDTH VS_FS",

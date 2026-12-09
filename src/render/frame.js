@@ -77,7 +77,7 @@ function drawVoyageFrame(omit, timer) {
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
-  // 倒影场景：陆地和船已移植；浮冰、闪电、幻象未移植。
+  // 倒影场景：陆地、船、闪电和沉睡者已移植；浮冰、礁石幻象未移植。
   timer?.begin('sceneReflection');
   beginMirror(mirrorBlurLevels(W));
   const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
@@ -121,7 +121,6 @@ function drawVoyageFrame(omit, timer) {
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
   drawVoyageSky(timer);
-  // 未移植：飞沫（碎浪水雾）。
   drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
