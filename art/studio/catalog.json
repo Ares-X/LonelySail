@@ -608,5 +608,48 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "stone-monolith",
+    "version": "v2-saltbound-marker",
+    "title": "潮站旧碑 · 盐蚀玄武岩",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "静态小型潮站碑；保留原版航海浮雕和轮廓。适合独立遗迹，不替换深渊独石、海蚀柱或其他现有地点。",
+    "model": "art/studio/stone-monolith/v2-saltbound-marker/model.glb",
+    "images": [
+      {
+        "file": "art/studio/stone-monolith/v2-saltbound-marker/preview.webp",
+        "label": "局部海雾 · 实渲",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/stone-monolith/v2-saltbound-marker/preview-ab.webp",
+        "label": "原版与候选 · 同相机",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/stone-monolith/v2-saltbound-marker/preview-fog-ab.webp",
+        "label": "原版与候选 · 同相机海雾",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/stone-monolith/v2-saltbound-marker/preview-relief.webp",
+        "label": "原版浮雕保留 · 实渲",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/stone-monolith/v2-saltbound-marker/preview-lod-ab.webp",
+        "label": "两档模型 · 同相机",
+        "kind": "preview"
+      }
+    ],
+    "lods": [
+      {
+        "level": "low",
+        "file": "art/studio/stone-monolith/v2-saltbound-marker/lod-distance.glb"
+      }
+    ]
   }
 ]

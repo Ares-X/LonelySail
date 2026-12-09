@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "stone-monolith",
+    "version": "v2-saltbound-marker",
+    "publish": false,
+    "thumbnail": "art/studio/stone-monolith/v2-saltbound-marker/preview.webp"
   }
 ]
