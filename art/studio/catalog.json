@@ -547,7 +547,7 @@
     "title": "座头鲸",
     "category": "creatures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。18960 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/humpback-whale/v1/model.glb",
     "images": [
@@ -564,7 +564,7 @@
     "title": "海堡",
     "category": "structures",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。44140 三角面，最长边约 1 米，无骨骼。没有贴图。",
     "model": "art/studio/sea-castle/v1/model.glb",
     "images": [
@@ -581,7 +581,7 @@
     "title": "六分仪",
     "category": "props",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。23156 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/sextant/v1/model.glb",
     "images": [
@@ -598,7 +598,7 @@
     "title": "宝箱",
     "category": "props",
     "status": "待审核",
-    "publish": false,
+    "publish": true,
     "description": "候选，未接入。98762 三角面，最长边约 1 米，无骨骼。",
     "model": "art/studio/treasure-chest/v1/model.glb",
     "images": [
