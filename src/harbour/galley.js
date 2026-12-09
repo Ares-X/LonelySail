@@ -7,7 +7,8 @@ import { drawFishPlate } from '../fishing/catch-journal.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from './port-office.js';
 import { activateVoyageAudio } from '../startup/voyage.js';
-import { voyageRandom } from '../core/voyage-seed.js';
+
+const sizzleRandom=mulberry32(0x53697a7a);
 
 const Galley = {
   round:null, frame:0, source:null,
@@ -137,7 +138,7 @@ const Galley = {
         const t=Snd.ctx.currentTime, strength=(r.hot ? .13 : .046)/(1+.8*r.faces[r.side]);
         Snd.burst(Snd.white,t,.29,3650,.73,strength,'bandpass',Snd.amb,.016,1800);
         Snd.burst(Snd.white,t+.07,.052,4600,1.1,strength*.76,'highpass',Snd.amb,.003);
-        r.nextSizzle=now+(r.hot ? 430 : 1040)+voyageRandom()*380;
+        r.nextSizzle=now+(r.hot ? 430 : 1040)+sizzleRandom()*380;
       }
       this.paint();
     }

@@ -12,9 +12,10 @@ import { PR } from '../render/programs.js';
 import { emptyVAO } from '../render/scene-resources.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
-import { voyageRandom } from '../core/voyage-seed.js';
+import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 
 /* ---------------- whales ---------------- */
+const whaleSongRandom=sideRandom(0x5768616c);
 const Whales = {
   list: [], songT: 30, gyreIn:1.3, passes:0, nearGlow:0, impact:new Float32Array(4), impactStrength:0,
   newWhale(x,z,wp,breach,surfMax) {
@@ -131,9 +132,9 @@ const Whales = {
     // song
     this.songT -= dt;
     if (this.songT <= 0) {
-      this.songT = 9 + voyageRandom() * 16;
+      this.songT = 9 + whaleSongRandom() * 16;
       const singer = this.list[0];
-      if (Snd.ready && singer && (Sky.sunDir[1] < 0 || voyageRandom() < 0.5)) {
+      if (Snd.ready && singer && (Sky.sunDir[1] < 0 || whaleSongRandom() < 0.5)) {
         Snd.song(...Snd.location(singer.x, singer.y, singer.z), singer);
       }
     }
