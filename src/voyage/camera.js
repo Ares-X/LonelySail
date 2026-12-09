@@ -1,3 +1,4 @@
+import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { fromRlyeh, voyage } from './catalog.js';
 import { Globe, sleeperBank } from '../world/geography.js';
@@ -8,7 +9,7 @@ import { Islands } from '../world/coastlines.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT } from '../render/targets.js';
 import { underway } from './state.js';
-import { UI, TempleView, Fishing, FogVoyage, Cabin, CampShore, MailRelay, OffshoreMail, VoyageSurvival, FishingStation, Naturalist, isDeparturePreview, DeckWalk, PassagePilot } from './aboard.js';
+import { UI, TempleView, FogVoyage, Cabin, CampShore, MailRelay, OffshoreMail, VoyageSurvival, FishingStation, Naturalist, isDeparturePreview, DeckWalk, PassagePilot } from './aboard.js';
 
 /* ---------- camera ---------- */
 const Cam = {
@@ -62,16 +63,16 @@ const Cam = {
     }
     // Some routes compose the boat and a landmark across the horizon.
     // On narrow displays open the vertical field to keep both.
-    const fishing = Fishing.phase !== 'off';
+    const fishing = Activity.fishing !== 'off';
     const passage = !!PassagePilot.target;
-    const companion=this.glanceUntil && !fishing && !TempleView.active && !Naturalist.active &&
+    const companion=this.glanceUntil && !fishing && !Activity.temple && !Activity.naturalist &&
       (this.glanceSubject==='mail' ? OffshoreMail.live?.hull : this.glanceSubject==='relay' ?
         MailRelay.live && MailRelay.fix().boat : !FogVoyage.live?.rest && FogVoyage.companion);
     const glancing=companion && performance.now()<this.glanceUntil;
     if (this.glanceUntil && !glancing) {this.glanceUntil=0; this.first=true;}
-    const deck=!!DeckWalk.previousView && !glancing && !TempleView.active && !fishing;
-    if (DeckWalk.previousView) DeckWalk.showControls(deck && !Naturalist.active);
-    const sceneFrame = !VoyageSurvival.swimmer && !glancing && !TempleView.active && !fishing && !passage;
+    const deck=!!DeckWalk.previousView && !glancing && !Activity.temple && !fishing;
+    if (DeckWalk.previousView) DeckWalk.showControls(deck && !Activity.naturalist);
+    const sceneFrame = !VoyageSurvival.swimmer && !glancing && !Activity.temple && !fishing && !passage;
     const frameAspect = sceneFrame ? Math.max(aspect, this.minFrameAspect || 0) : aspect;
     if (VoyageSurvival.swimmer) {
       const crew=VoyageSurvival.swimmer, heading=crew.heading;
@@ -90,7 +91,7 @@ const Cam = {
       this.up=[0,1,0]; this.fov=52*radiansPerDegree;
     } else if (fishing) {
       FishingStation.camera(this, dt);
-    } else if (TempleView.active) {
+    } else if (Activity.temple) {
       TempleView.camera(this);
     } else if (Cabin.active) {
       Cabin.camera(this);
@@ -113,11 +114,11 @@ const Cam = {
       this.up = [0,1,0]; this.fov = 2*Math.atan(tanY);
     } else if (this.mode === 0) {
       const rest = passage ? 0 : this.yawRest;
-      if (!Naturalist.active && this.idle > 6) this.yawOff = rest + angWrap(this.yawOff - rest) * Math.exp(-helmDt * 0.2);
+      if (!Activity.naturalist && this.idle > 6) this.yawOff = rest + angWrap(this.yawOff - rest) * Math.exp(-helmDt * 0.2);
       const scale = Math.sqrt(Boat.ship.length / 7);
       const narrow = 1-smooth(.65,1.45,frameAspect);
       const followQuarter = voyage ? 0 : (Boat.ship.followQuarter || 0);
-      const atHelm = !voyage && underway && !PassagePilot.target && !Naturalist.active;
+      const atHelm = !voyage && underway && !PassagePilot.target && !Activity.naturalist;
       this.helmFollow = lerp(this.helmFollow, atHelm ? 1 : 0, 1-Math.exp(-dt*2.6));
       const helm = this.helmFollow * smooth(7,15,this.dist) * (1-smooth(19,34,this.dist));
       // Tall rigs need more frame room, especially when the bowsprit spans a portrait display.
@@ -218,15 +219,15 @@ const Cam = {
       this.tgt=add3(this.pos,add3(scale3(ahead,Math.cos(p)),scale3(this.up,Math.sin(p))));
       this.fov = (this.deckEye && voyage?.deckFov || 66) * Math.PI / 180;
     }
-    if (!VoyageSurvival.swimmer && !fishing && !TempleView.active && this.mode < 2) { const h = Waves.height(this.pos[0], this.pos[2]) + 0.9; if (this.pos[1] < h) this.pos[1] = h; }
+    if (!VoyageSurvival.swimmer && !fishing && !Activity.temple && this.mode < 2) { const h = Waves.height(this.pos[0], this.pos[2]) + 0.9; if (this.pos[1] < h) this.pos[1] = h; }
     if (!VoyageSurvival.swimmer && Cabin.shift) Cabin.animateCamera(this,helmDt);
     this.first = false;
     this.dir = norm3([this.tgt[0] - this.pos[0], this.tgt[1] - this.pos[1], this.tgt[2] - this.pos[2]]);
     if (frameAspect > aspect) this.fov = 2*Math.atan(Math.tan(this.fov/2)*frameAspect/aspect);
-    if (!glancing && !TempleView.active && !this.encounter && !fishing && this.mode!==0 && this.lensScale!==1)
+    if (!glancing && !Activity.temple && !this.encounter && !fishing && this.mode!==0 && this.lensScale!==1)
       this.fov=2*Math.atan(Math.tan(this.fov/2)/this.lensScale);
-    if (deck && DeckWalk.spyglass && !Naturalist.active) this.fov=2*Math.atan(Math.tan(this.fov/2)/3);
-    if (Naturalist.active) this.fov=2*Math.atan(Math.tan(this.fov/2)/Naturalist.zoom);
+    if (deck && DeckWalk.spyglass && !Activity.naturalist) this.fov=2*Math.atan(Math.tan(this.fov/2)/3);
+    if (Activity.naturalist) this.fov=2*Math.atan(Math.tan(this.fov/2)/Naturalist.zoom);
     // The downward cockpit view sees the shoulder and tiller at close range.
     // Seated deck views also need room for nearby shrouds and cabin rails.
     const onDeck=deck && DeckWalk.station!=='helm';

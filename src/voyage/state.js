@@ -22,3 +22,7 @@ export function setUnderway(value) {underway=value;}
 
 export let recoveredVoyage;
 export function setRecoveredVoyage(value) {recoveredVoyage=value;}
+
+// The saved position this voyage resumes from, if any.
+export let resumeVoyage;
+export function setResumeVoyage(value) {resumeVoyage=value;}

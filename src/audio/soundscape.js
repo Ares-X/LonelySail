@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { readAssetFile, takeEarlyVoyageAudio } from '../startup/cover-state.js';
 import { runtimeHalted, voyageStopSignal } from '../startup/runtime-status.js';
@@ -12,19 +13,18 @@ import { CALM_WIND, Weather, vnJ } from '../world/weather.js';
 import { collisionPiers, harbourWorks, homeBayPier } from '../world/landmarks.js';
 import { DeckWash } from '../vessels/deck-wash.js';
 import { RigStrain } from '../vessels/rig-strain.js';
-import { seaDensity } from '../vessels/sailing.js';
+import { seaDensity } from '../vessels/hull-dynamics.js';
 import { VOYAGE_FOLEY_CUES, VOYAGE_FOLEY_MP3 } from './voyage-foley.js';
 import { CAMP_AND_DECK_FOLEY_CUES, CAMP_AND_DECK_FOLEY_MP3 } from './camp-and-deck-foley.js';
 import { CampAudio } from './camp-ambience.js';
 import { Storm, Trail, lightningStrokes } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
-import { TempleView } from '../voyage/temple-view.js';
+
 import { input } from '../input/helm.js';
 import { CampLife } from '../camping/life.js';
 import { S, underway } from '../voyage/state.js';
 import { EncounterVessel } from '../community/encounter-vessel.js';
-import { activateVoyageAudio } from '../startup/voyage.js';
 import { DeckFoley } from './deck-detail.js';
 import { DETAIL_FOLEY_CUES, DETAIL_FOLEY_MP3 } from './detail-foley.js';
 import { sideRandom } from '../core/voyage-seed.js';
@@ -416,11 +416,11 @@ const Snd = {
     const station = clamp(ear[2], -.46*ship.length, .46*ship.length);
     const side = Math.max(0, Math.abs(ear[0]) - fleetHalfBeam(ship, station) - ship.hullOffset);
     const distance = Math.hypot(side, ear[2]-station, ear[1]-fleetDeck(ship, station));
-    const deck = (TempleView.active ? .08 : 1) / (1 + (distance / 8)**1.55);
+    const deck = (Activity.temple ? .08 : 1) / (1 + (distance / 8)**1.55);
     const sea = (1 - .46*deck) / (1 + Math.max(0, Cam.pos[1]-Boat.y-4)/42);
     // Follow the ear into the actual shelter. On a camera transition the
     // rain shifts to the roof as the camera clears the stern doorway.
-    const cabin = this.cabinRain?.source && ship.id === 'junk' && !TempleView.active && (Cabin.active || Cabin.shift)
+    const cabin = this.cabinRain?.source && ship.id === 'junk' && !Activity.temple && (Cabin.active || Cabin.shift)
       ? smooth(junkShelter.stern-.25, junkShelter.stern+.45, ear[2])
         * (1-smooth(junkShelter.bow-.27, junkShelter.bow+.18, ear[2]))
         * (1-smooth(.65, 1.35, Math.abs(ear[0]))) * (1-smooth(1.93, 2.65, ear[1]))
@@ -472,7 +472,7 @@ const Snd = {
   mixDeckWater(ashore) {
     const bed = this.deckWater;
     if (!bed) return;
-    if (ashore || TempleView.active || Boat.ship.id !== 'junk' || !DeckWash.rails) {
+    if (ashore || Activity.temple || Boat.ship.id !== 'junk' || !DeckWash.rails) {
       this.P(bed.gain, 0, .16);
       return;
     }
@@ -503,7 +503,7 @@ const Snd = {
     this.P(this.deckWaterPan.pan, pan, .10);
   },
   mixPeerWake(ashore) {
-    const wake = underway && !ashore && !TempleView.active && EncounterVessel.wake(performance.now());
+    const wake = underway && !ashore && !Activity.temple && EncounterVessel.wake(performance.now());
     const bed = this.peerWake;
     if (!wake) {
       this.P(bed.gain, 0, .14);
@@ -525,7 +525,7 @@ const Snd = {
     if (!bed) return;
     const [x, y, z] = Cam.pos;
     let nearest = null, distance = 72;
-    if (!TempleView.active) for (const port of collisionPiers) {
+    if (!Activity.temple) for (const port of collisionPiers) {
       const pier = port === homeBayBerth ? homeBayPier : harbourWorks[port.id];
       const cx = Globe.dx(port.x - Waves.originX - x) + x + pier.x;
       const cz = port.z - Waves.originZ + pier.z;
@@ -670,7 +670,7 @@ const Snd = {
         this.P(this.surgeRumble.gain, 0, .15); this.P(this.surgeWash.gain, 0, .15);
       }
       this.surgeSoundActive = Boolean(Waves.surge);
-      const submerged = TempleView.active;
+      const submerged = Activity.temple;
       const sheltered=Cabin.active && Cabin.interior;
       this.P(this.medium.frequency, submerged ? 490 : sheltered ? 1850 : Math.min(18000, this.ctx.sampleRate * .45), .10);
       this.P(this.cabinSend.gain,sheltered?1:0,.15);
@@ -1238,8 +1238,6 @@ const Snd = {
     return (.88+.24*audioRandom())*(.80+.20*smooth(.09,.9,pause));
   },
   unfoldPaper(chart, binding = 'manual') {
-    // A chart or the keeper's letter can be the first gesture at the mooring.
-    if (!this.ready) activateVoyageAudio();
     if (!this.ready) return;
     const t=this.ctx.currentTime, pace=this.handTempo(), paper=this.fxPan(chart ? -.25 : .12);
     if (chart) {

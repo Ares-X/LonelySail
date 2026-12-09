@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { archaeologyRoutes } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, templeSite } from '../world/geography.js';
@@ -9,15 +10,16 @@ import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { buildArchaeologyProp, loadKilnWreck } from '../world/archaeology-props.js';
 import { Snd } from '../audio/soundscape.js';
+import { unfoldPaper } from '../audio/voyage-audio.js';
 import { worldPropCollectors } from '../render/harbour-scene.js';
 import { Cam } from '../voyage/camera.js';
 import { Chart } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { PassagePilot } from '../navigation/pilotage.js';
 import { shipClock } from '../input/helm.js';
-import { Naturalist } from './naturalist.js';
+
 import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { S, underway } from '../voyage/state.js';
 import { unlitSecondLamp } from '../render/harbour-pass.js';
 import { Ledger } from '../storage/ledger.js';
@@ -80,18 +82,18 @@ const Archaeology = {
     addEventListener('ledgerchange',()=>this.hud());
   },
   condition(stage) {
-    if(!underway || Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing') return null;
-    if(stage!==3 && TempleView.active) return null;
+    if(!underway || Activity.fishing!=='off' || Activity.naturalist || Activity.trial==='sailing') return null;
+    if(stage!==3 && Activity.temple) return null;
     const mark=this.mark(stage);
     if(!mark) return null;
     const range=this.range(stage===0?this.bottle():mark);
     const arrive=stage===3?TempleView.near:range<=mark.radius;
     if(!arrive && (stage!==0 || range>122)) return null;
     if(!arrive) return {hint:'有只系麻绳的青瓶在浪里。靠近些，放慢船。'};
-    const action=['bottle','tower','wreck',TempleView.active?'below':'surface'][stage];
+    const action=['bottle','tower','wreck',Activity.temple?'below':'surface'][stage];
     if(stage===0 && Math.hypot(Boat.u,Boat.v)>2.15)
       return {hint:'瓶已靠近船侧。收一点帆，船速降至 4 节再捞。'};
-    if(stage===3 && !TempleView.active && !(Sky.sunDir[1]>.02 && Weather.cur.rain<.57 && Waves.Hs<3.25))
+    if(stage===3 && !Activity.temple && !(Sky.sunDir[1]>.02 && Weather.cur.rain<.57 && Waves.Hs<3.25))
       return {hint:'浪面遮住了石梁。等天亮风浪转缓，或用潜望镜观察。'};
     return {action,hint:['麻绳就在近处。','旧灯石座还留着一面引航牌。','断骨间露出一片釉白。','石梁的半圆与瓷印在同一处。'][stage]};
   },
@@ -133,7 +135,7 @@ const Archaeology = {
         const out=Snd.fxPan(pan,.08);
         const cue=Snd.playFoley('bottleLift',Snd.ctx.currentTime,1,.61/(1+(distance/18)**1.35),out);
         cue.onended=()=>out.disconnect();
-      } else Snd.unfoldPaper(false,'letter');
+      } else unfoldPaper(false,'letter');
       return (stage===3?'发现回潮窑':'已记下'+this.chapters[stage].title)+' · 可在港务手记重读';
     }finally{this.busy=false;this.hud();}
   },

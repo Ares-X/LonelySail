@@ -1,3 +1,4 @@
+import { Activity } from './activity.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { byId } from '../ui/dom.js';
 import { finishDeparturePreview, isDeparturePreview } from '../startup/departure-preview.js';
@@ -17,13 +18,13 @@ import { Whales } from '../wildlife/whales.js';
 import { manualPace } from './routes.js';
 import { Trail } from '../world/trail-and-storm.js';
 import { Cam } from './camera.js';
-import { TempleView } from './temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+
+import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
-import { Naturalist } from '../journal/naturalist.js';
+
 import { VoyageLog } from '../journal/voyage-log.js';
 import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { VoyageSurvival } from './survival.js';
 import { S, scenePresented, setUnderway, underway } from './state.js';
 import { Ledger } from '../storage/ledger.js';
@@ -33,7 +34,7 @@ import { PortOffice } from '../harbour/port-office.js';
 import { Anchorage } from './anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { syncVoyageAudio } from '../startup/voyage.js';
+import { syncVoyageAudio } from '../audio/voyage-audio.js';
 
 // Shift every local-space consumer by the same number of metres. The landing
 // and any queued hull sound may outlive the physics substep that created them.
@@ -73,10 +74,10 @@ function clearGraphicsVoyage() {
 }
 
 function saveGraphicsVoyage() {
-  if (Ledger.restarting || VoyageSurvival.phase!=='aboard') return;
+  if (Ledger.restarting || Activity.survival!=='aboard') return;
   if (Anchorage.point) return Anchorage.save();
-  if (!scenePresented || !underway || fromRlyeh || voyage?.site==='temple' || TempleView.active ||
-      Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing' || PortOffice.busy ||
+  if (!scenePresented || !underway || fromRlyeh || voyage?.site==='temple' || Activity.temple ||
+      Activity.fishing!=='off' || Activity.naturalist || Activity.trial==='sailing' || PortOffice.busy ||
       Freight.current() || FogVoyage.live || MailRelay.live || OffshoreMail.live ||
       FogVoyage.busy || MailRelay.busy || OffshoreMail.busy) return;
   try {

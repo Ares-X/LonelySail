@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { voyageLogRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -10,10 +11,9 @@ import { distanceText } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
 import { skyReading } from '../ui/hud.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { S, scenePresented, underway } from '../voyage/state.js';
+import { S, resumeVoyage, scenePresented, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
-import { resumeVoyage } from '../startup/voyage.js';
 
 /* One local history entry per continuous sail. IndexedDB writes are batched. */
 const VoyageLog = {
@@ -52,7 +52,7 @@ const VoyageLog = {
     if (this.pending.length>this.eventLimit) this.pending.splice(1,1);
   },
   update() {
-    if (!underway || !scenePresented || !VoyageSurvival.loaded || VoyageSurvival.phase==='wrecked' || document.hidden || S.simT<this.nextSample || Ledger.restarting || runtimeHalted) return;
+    if (!underway || !scenePresented || !VoyageSurvival.loaded || Activity.survival==='wrecked' || document.hidden || S.simT<this.nextSample || Ledger.restarting || runtimeHalted) return;
     this.begin();
     this.nextSample=S.simT+2;
     const port=PortOffice.atPort();

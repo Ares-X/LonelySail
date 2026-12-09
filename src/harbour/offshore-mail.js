@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { offshoreMailBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Waves } from '../world/waves.js';
@@ -11,12 +12,12 @@ import { Weather } from '../world/weather.js';
 import { Snd } from '../audio/soundscape.js';
 import { Cam } from '../voyage/camera.js';
 import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+
+import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
-import { Naturalist } from '../journal/naturalist.js';
+
 import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
@@ -24,7 +25,7 @@ import { MailRelay } from './mail-relay.js';
 import { Freight, renderWaveDifficulty } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { voyagePosition } from '../voyage/position.js';
-import { activateVoyageAudio } from '../startup/voyage.js';
+import { activateVoyageAudio } from '../audio/voyage-audio.js';
 import { MailboatWater } from '../vessels/mailboat.js';
 import { underway } from '../voyage/state.js';
 
@@ -71,7 +72,7 @@ const OffshoreMail = {
     const alongside=Math.abs(fore)<=Boat.ship.length*.58+6 && Math.abs(across)<=Boat.ship.beam*.5+10 && Math.abs(across)>=Boat.ship.beam*.18;
     const slow=Math.hypot(Boat.u,Boat.v)<=2, home=this.nearestPort(), homeRange=courseTo(home).range;
     const inSearch=courseTo(MailboatWater.site(t.route)).range<=450;
-    const onDeck=underway && Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
+    const onDeck=underway && Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing';
     const hullHomeRange=chartLeg(home.x,home.z,x,z).range, atPort=homeRange<=home.radius;
     const canLand=t.stage!=='search' && atPort && (t.stage!=='tow' || hullHomeRange<=home.radius);
     return {range:leg.range,bearing:leg.bearing,side:across<0?'port':'starboard',alongside,slow,
@@ -411,8 +412,8 @@ const Mailwatch = {
     }
     if (this.paper.open && t?.stage!=='search') this.paper.close();
     if (this.paper.open && t) this.drawPaper(t);
-    this.card.hidden=!t || !!t.rest || Fishing.phase!=='off' || Naturalist.active || TempleView.active ||
-      SailTrial.phase==='sailing' || !!document.querySelector('dialog[open]:not(#mail-paper)');
+    this.card.hidden=!t || !!t.rest || Activity.fishing!=='off' || Activity.naturalist || Activity.temple ||
+      Activity.trial==='sailing' || !!document.querySelector('dialog[open]:not(#mail-paper)');
     if (this.card.hidden) return;
     const f=OffshoreMail.fix(); if (!f) {this.card.hidden=true;return;}
     const otherWatch=!byId('fog-watch').hidden || !byId('shore-watch').hidden;

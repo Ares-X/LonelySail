@@ -1,3 +1,4 @@
+import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { clamp, lerp, smooth, M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -18,7 +19,7 @@ import { Cam } from './camera.js';
 import { S, underway } from './state.js';
 import { advanceSeaState } from './sea-state.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
-import { UI, Snd, TempleView, Fishing, Freight, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, Naturalist, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts } from './aboard.js';
+import { UI, Snd, TempleView, Fishing, Freight, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts } from './aboard.js';
 
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused(PassagePilot.target)) return;
@@ -46,8 +47,8 @@ function advanceVoyageHull(dt,helmDt,W,controls,observer=false) {
   const n = Math.ceil(dt / 0.02); let slam = 0, landing = null; const px = Boat.x, pz = Boat.z;
   for (let i = 0; i < n; i++) {
     Waves.update(S.simT - dt + (i + 1) * dt / n);
-    if (VoyageSurvival.phase==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
-    if (VoyageSurvival.phase==='overboard') Object.assign(controls,{steer:0,sail:0,sheet:0,spill:true,ahead:false});
+    if (Activity.survival==='wrecked') { VoyageSurvival.sink(dt/n); continue; }
+    if (Activity.survival==='overboard') Object.assign(controls,{steer:0,sail:0,sheet:0,spill:true,ahead:false});
     slam = Math.max(slam, updateBoat(Boat, dt / n, controls, W, S.gust, helmDt / n, harbourCircuit, observer));
     if (underway) VoyageSurvival.observe(SeaRisk.encounter(),dt/n);
     if (Boat.entryImpact > (landing?.strength || 0)) landing = { ...Boat.entryPoint, strength: Boat.entryImpact, landing: true };
@@ -91,14 +92,14 @@ function simulateVoyage(dt, helmDt, viewDt) {
   const wind=advanceVoyageSea(dt), W=Weather.cur;
   input.steer = keyHelm.sample(helmDt);
   input.sail = keyHalyard.sample(helmDt);
-  input.ahead = keyHalyard.side()>0 && !PassagePilot.target && Fishing.phase==='off' && !TempleView.active && !Naturalist.active;
+  input.ahead = keyHalyard.side()>0 && !PassagePilot.target && Activity.fishing==='off' && !Activity.temple && !Activity.naturalist;
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!Keys.KeyX;
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
   const {slam,landing}=advanceVoyageHull(dt,helmDt,W,input);
   const settling = !landing && S.simT - S.lastLandingAt <= .30;
-  if (VoyageSurvival.phase==='aboard') {
+  if (Activity.survival==='aboard') {
     Freight.update(dt,settling ? 0 : S.slam,!!landing);
     HarbourContracts.update(dt);
   }
@@ -106,7 +107,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   rebaseVoyage(landing);
   const approaching = SailTrial.currentGate;
   SailTrial.update(dt);
-  if (approaching && SailTrial.currentGate !== approaching) Snd.trialBell(approaching,SailTrial.phase==='finished');
+  if (approaching && SailTrial.currentGate !== approaching) Snd.trialBell(approaching,Activity.trial==='finished');
   updateVoyageWaterEffects(dt,wind,slam,landing);
   // Catch-up steps can run without presenting audio. Keep one strike until the next mix.
   if (Snd.ready) {

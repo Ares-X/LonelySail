@@ -1,3 +1,4 @@
+import { Activity } from './activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
 import { HARBOURS } from '../world/geography.js';
@@ -35,7 +36,7 @@ import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
-import { S, setUnderway, underway } from './state.js';
+import { S, resumeVoyage, setUnderway, underway } from './state.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
 import { PortOffice } from '../harbour/port-office.js';
@@ -44,12 +45,12 @@ import {
 } from './position.js';
 import { Anchorage } from './anchorage.js';
 import { CampShore } from '../camping/shore.js';
-import { resumeVoyage } from '../startup/voyage.js';
 
 // Irreversible loss is first recorded as a small receipt. If the page closes
 // before IndexedDB commits, the next tab can finish the same transaction.
 const VoyageSurvival = {
-  phase:'aboard', flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
+  get phase() { return Activity.survival; }, set phase(value) { Activity.survival=value; },
+  flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
   berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
   wreckKey:'lone-sail.wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0,
   init() {

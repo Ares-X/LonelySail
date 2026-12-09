@@ -1,3 +1,4 @@
+import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, confirmAction, setReadout } from '../ui/dom.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
@@ -12,18 +13,18 @@ import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { WMap, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
-import { seaDensity, waterplanes } from '../vessels/sailing.js';
+import { seaDensity, waterplanes } from '../vessels/hull-dynamics.js';
 import { Snd } from '../audio/soundscape.js';
 import { showerCapture } from '../render/static-targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { HomeBay } from './home-bay.js';
-import { TempleView } from './temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+
+import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
-import { Naturalist } from '../journal/naturalist.js';
+
 import { UI } from '../ui/hud.js';
 import { fishingBedAt, fishingBedNames } from '../fishing/grounds-and-gear.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { VoyageSurvival } from './survival.js';
 import { S, underway } from './state.js';
 import { modalPaused } from '../ui/voyage-pause.js';
@@ -49,7 +50,7 @@ const Anchorage = {
     });
   },
   sync() {
-    byId('anchor-drop').hidden=!underway || !!this.point || TempleView.active;
+    byId('anchor-drop').hidden=!underway || !!this.point || Activity.temple;
     byId('anchor-watch').hidden=!this.point;
     CampShore.syncLanding();
     if (!this.point) return;
@@ -103,8 +104,8 @@ const Anchorage = {
   drop() {
     if (HomeBay.held) { UI.toast('先解开归帆湾的缆绳'); return; }
     if (!VoyageSurvival.canAct || VoyageSurvival.forcedPace) return;
-    if (!underway || this.point || modalPaused(PassagePilot.target) || Fishing.phase!=='off' || Naturalist.active || TempleView.active) return;
-    if (SailTrial.phase==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
+    if (!underway || this.point || modalPaused(PassagePilot.target) || Activity.fishing!=='off' || Activity.naturalist || Activity.temple) return;
+    if (Activity.trial==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
       UI.toast('先结束正在进行的试航或外海任务'); return;
     }
     if (Boat.area>.08 || Math.hypot(Boat.u,Boat.v)>.72) { UI.toast('先收帆，等船慢下来再抛锚'); return; }
@@ -195,7 +196,7 @@ const Anchorage = {
     return Math.hypot(Globe.dx(x-point.x),z-point.z)<=point.radius+1;
   },
   save() {
-    if (Ledger.restarting || (this.point && VoyageSurvival.phase!=='aboard')) return;
+    if (Ledger.restarting || (this.point && Activity.survival!=='aboard')) return;
     try {
       const state={...history.state}, point=this.point;
       if (point && Boat.area<=.08 && this.contains(point,Weather.absX(),Weather.absZ())) {

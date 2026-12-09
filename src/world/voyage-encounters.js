@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe } from './geography.js';
 import { M4, mulberry32, smooth, bearingDeg, compassPoint } from '../core/math.js';
@@ -8,7 +9,7 @@ import { Islands } from './coastlines.js';
 import { Whales } from '../wildlife/whales.js';
 import { DriftLantern } from './drift-lantern.js';
 import { S, underway } from '../voyage/state.js';
-import { UI, Snd, TempleView, SailTrial, Naturalist } from '../voyage/aboard.js';
+import { UI, Snd } from '../voyage/aboard.js';
 
 /* Encounters use the voyage clock, independently of renderer cadence. */
 const VoyageEncounters = {
@@ -23,7 +24,7 @@ const VoyageEncounters = {
   get names() { return {'passing-whale':'远洋过鲸',[DriftLantern.id]:DriftLantern.name}; },
   pace() { return S.dist<1800 ? this.short : this.long; },
   update(W) {
-    if (!underway || document.hidden || TempleView.active || SailTrial.phase==='sailing') return;
+    if (!underway || document.hidden || Activity.temple || Activity.trial==='sailing') return;
     const time=S.simT, event=this.active;
     if (event?.id===DriftLantern.id) {
       if (DriftLantern.leaves(event)) this.end();
@@ -94,14 +95,14 @@ const VoyageEncounters = {
     if (!event || event.cued) return;
     event.cued=true;
     if (event.id===DriftLantern.id) {
-      if (!Naturalist.active && !UI.hidden) UI.toast(this.bearing(event)+'面雾里透出一盏漂灯。','encounter');
+      if (!Activity.naturalist && !UI.hidden) UI.toast(this.bearing(event)+'面雾里透出一盏漂灯。','encounter');
       return;
     }
     if (Snd.ready) {
       const x=Globe.dx(event.x-Waves.originX), z=event.z-Waves.originZ;
       Snd.song(...Snd.location(x,-8,z));
     }
-    if (!Naturalist.active && !UI.hidden) UI.toast(this.bearing(event)+'面有低沉鲸鸣，留意水面。','encounter');
+    if (!Activity.naturalist && !UI.hidden) UI.toast(this.bearing(event)+'面有低沉鲸鸣，留意水面。','encounter');
   },
   cameraClue() {
     const event=this.active;

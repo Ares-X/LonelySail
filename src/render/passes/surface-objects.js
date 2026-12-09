@@ -1,3 +1,4 @@
+import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
 import { gl } from '../context.js';
@@ -31,7 +32,7 @@ import { S } from '../../voyage/state.js';
 import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { drawHarbourObjects, lighthouseBeacons } from '../harbour-pass.js';
 import { MailboatRenderer } from './mailboat.js';
-import { Fishing, FogWater, CampLife, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
+import { FogWater, CampLife, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];
@@ -273,7 +274,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
   setU(P,'uWet',1);
-  if (Fishing.phase !== 'off' || Schools.surfacing.length) FishingVisual.draw(P,mirrored,vp,eye);
+  if (Activity.fishing !== 'off' || Schools.surfacing.length) FishingVisual.draw(P,mirrored,vp,eye);
   if(Fish.count){Fish.draw(vp,eye,mirrored);gl.useProgram(P.p);}
   if(ReefSwimmers.bodies.length){ReefSwimmers.draw(vp,eye,mirrored);gl.useProgram(P.p);}
   for (const whale of Whales.list) {

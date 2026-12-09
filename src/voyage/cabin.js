@@ -1,3 +1,4 @@
+import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools } from '../ui/dom.js';
 import { M4, add3, clamp, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
@@ -8,13 +9,13 @@ import { vessel } from '../render/scene-resources.js';
 import { DeckWalk } from './deck-walk.js';
 import { Cam } from './camera.js';
 import { writeLocal } from '../storage/keys.js';
-import { TempleView } from './temple-view.js';
+
 import { shipClock } from '../input/helm.js';
-import { Naturalist } from '../journal/naturalist.js';
+
 import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { voyageProgressPrefix } from '../storage/keys.js';
-import { activateVoyageAudio } from '../startup/voyage.js';
+import { activateVoyageAudio, unfoldPaper } from '../audio/voyage-audio.js';
 import { DeckFoley } from '../audio/deck-detail.js';
 
 /* ---------- a seat under the stern shelter ---------- */
@@ -56,7 +57,7 @@ const Cabin = {
   },
   open() {
     if(this.active){this.close(false);return;}
-    if(Fishing.phase!=='off' || TempleView.active || Naturalist.active || document.querySelector('dialog[open]')) return;
+    if(Activity.fishing!=='off' || Activity.temple || Activity.naturalist || document.querySelector('dialog[open]')) return;
     DeckWalk.close();
     closeDeckTools();
     this.interior=Boat.ship.id==='junk';
@@ -165,7 +166,7 @@ const Cabin = {
     try {saved=JSON.parse(localStorage.getItem(this.notebook));} catch {}
     byId('cabin-log-text').value=typeof saved?.text==='string'?saved.text.slice(0,1200):'';
     byId('cabin-log-status').textContent=typeof saved?.clock==='string'?'上次笔记 · 船钟 '+saved.clock:'船钟 '+shipClock();
-    Snd.unfoldPaper(false);
+    unfoldPaper(false);
     this.note.showModal();
   },
   sync() {

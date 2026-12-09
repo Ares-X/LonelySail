@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
 import { M4, TAU, add3, angWrap, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
@@ -19,12 +20,12 @@ import { Fishing } from './angling.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingHUD } from './catch-journal.js';
 import { S } from '../voyage/state.js';
-import { setSail } from '../startup/voyage.js';
+import { setSail } from '../voyage/aboard.js';
 
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {
   aim: 0, sailingArea: 1, fightView: null, lensScale:1,
-  get heavyFight() { return Fishing.phase === 'fight' && Fishing.fightClass !== 'small'; },
+  get heavyFight() { return Activity.fishing === 'fight' && Fishing.fightClass !== 'small'; },
   chaseActive() { return this.heavyFight && (this.fightView ?? Fishing.fightClass === 'giant'); },
   toggleView() {
     if (!this.heavyFight) return;
@@ -46,7 +47,7 @@ const FishingStation = {
     return {x: p[0] + Waves.originX, z: p[2] + Waves.originZ};
   },
   adjustAim(delta) {
-    if (Fishing.phase === 'ready') this.aim = clamp(this.aim + delta, -1.08, 1.08);
+    if (Activity.fishing === 'ready') this.aim = clamp(this.aim + delta, -1.08, 1.08);
   },
   aimHint() {
     if (!Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，转向开阔水面或调整抛距。';
@@ -75,7 +76,7 @@ const FishingStation = {
     let desiredEye = eye;
     const overhead=smooth(.82,1.24,FishingRodMotion.pitch.x);
     let up = [0,1,0], fov = 2*Math.atan(Math.max(.45,.315/aspect))+.055*raised+.18*narrow*overhead;
-    const alongside = Fishing.phase === 'landed' && Fishing.alongside(Fishing.catchFish);
+    const alongside = Activity.fishing === 'landed' && Fishing.alongside(Fishing.catchFish);
     if (alongside) {
       const trophy = FishingVisual.trophyCamera();
       desiredEye = trophy.eye; focus = trophy.target;
@@ -94,29 +95,29 @@ const FishingStation = {
       desiredEye = [focus[0]+(sz*.97-sx*.22)*reach,focus[1]+2.4+reach*.39,focus[2]-(sx*.97+sz*.22)*reach];
       focus[1]-=reach*(.14+.045*narrow);
       desiredEye[1] = Math.max(desiredEye[1], Waves.height(desiredEye[0],desiredEye[2])+1);
-    } else if (Fishing.phase === 'landed' && Fishing.catchFish) {
+    } else if (Activity.fishing === 'landed' && Fishing.catchFish) {
       focus = FishingVisual.landingPoint();
       const range = .20 + Fishing.catchFish.length * 1.27;
       desiredEye = add3(focus, scale3(fore, -range));
       desiredEye[1] += .23 + range * .41;
-    } else if (target && ['cast','wait','retrieve','bite','fight'].includes(Fishing.phase)) {
+    } else if (target && ['cast','wait','retrieve','bite','fight'].includes(Activity.fishing)) {
       const x = target.x - Waves.originX, z = target.z - Waves.originZ;
       // Look down with the line as the fish comes alongside.
       focus = [x, Waves.height(x, z) + .22, z];
-      if (Fishing.phase==='fight') {
+      if (Activity.fishing==='fight') {
         // Follow a breaching fish above the line entry. For a dive, keep the
         // point where the line enters the sea visible from the working rail.
         focus[1]+=.72*Math.max(0,Fishing.leap-Fishing.fishDepth);
       }
       if (this.heavyFight) up = norm3(mix3(up, M4.xdir(Boat.model,[0,1,0]), .66));
-      if (Fishing.phase === 'cast') focus = mix3(add3(eye, scale3(fore, 11)), focus, smooth(.06,.68,Fishing.flight));
+      if (Activity.fishing === 'cast') focus = mix3(add3(eye, scale3(fore, 11)), focus, smooth(.06,.68,Fishing.flight));
     }
     let atRail=0;
-    if((Fishing.phase==='fight' || Fishing.phase==='landed') && Fishing.rail){
+    if((Activity.fishing==='fight' || Activity.fishing==='landed') && Fishing.rail){
       // Settle against the working quarter. The fish and the tool share a frame;
       // backing out on the last run preserves the direction it broke away.
       const fish=Fishing.catchFish,r=Fishing.rail;
-      const pose=Fishing.phase==='fight'?FishingVisual.fightPose():alongside?FishingVisual.specimenPose():FishingVisual.nettedPose();
+      const pose=Activity.fishing==='fight'?FishingVisual.fightPose():alongside?FishingVisual.specimenPose():FishingVisual.nettedPose();
       const side=[Math.cos(Boat.heading),0,-Math.sin(Boat.heading)];
       const along=[Math.sin(Boat.heading),0,Math.cos(Boat.heading)];
       const span=Math.hypot(grip[0]-pose.p[0],grip[2]-pose.p[2]);
@@ -134,7 +135,7 @@ const FishingStation = {
       up=norm3(mix3(up,[0,1,0],atRail));
       fov=lerp(fov,2*Math.atan(Math.max(.46,(.36+.115*narrow)/aspect)),atRail);
     }
-    if (!this.chaseActive() && raised>0 && atRail<.01 && Fishing.phase!=='landed') {
+    if (!this.chaseActive() && raised>0 && atRail<.01 && Activity.fishing!=='landed') {
       // Share the framing between the top guide and the patch of water under it.
       // At the top of a cast the tip can pass overhead, but the horizon stays in view.
       const tip=FishingRodMotion.pose().tip;
@@ -143,7 +144,7 @@ const FishingStation = {
       const top=Math.atan2(tip[1]-eye[1],Math.hypot(tip[0]-eye[0],tip[2]-eye[2]))-.37*fov;
       focus[1]=eye[1]+reach*Math.tan(looking+clamp(top-looking,0,.31)*raised);
     }
-    if (Fishing.phase === 'ready' && FishingVisual.departing) {
+    if (Activity.fishing === 'ready' && FishingVisual.departing) {
       const follow = 1 - smooth(.65, 1.9, S.t - FishingVisual.departing.at);
       if (follow > 0) {
         const release = FishingVisual.trophyCamera(FishingVisual.freeSwimmer());
@@ -346,7 +347,7 @@ const FishingSound = {
     } else if (event==='lead-seat') {
       // Rock chatters back through the blank. Silt takes the weight almost silently.
       const floor=fishingBedAt(Fishing.target).kind, hard=floor==='rock';
-      const mass=Fishing.phase==='sound'?45:Fishing.sinkerGrams;
+      const mass=Activity.fishing==='sound'?45:Fishing.sinkerGrams;
       const impulse=level*(floor==='silt'?.30:hard?1:.66)*(.77+.40*smooth(15,90,mass));
       Snd.burst(Snd.brown,t,.038,(hard?720:375)*pitch,.74,.18*impulse,'lowpass',gear,.003,150*pitch);
       if (hard) Snd.burst(Snd.pink,t+.037,.019,890*pitch,1.1,.11*impulse,'bandpass',gear,.0015,345*pitch);
@@ -383,13 +384,13 @@ function toggleFishing() {
   Cabin.close();
   resetInput();
   Cam.first = true;
-  if (Fishing.phase !== 'off') {
+  if (Activity.fishing !== 'off') {
     Fishing.exit();
     Boat.area = FishingStation.sailingArea;
   } else {
     SailTrial.stop(); PassagePilot.stop('已结束循标远航'); setSail();
-    if (Naturalist.active) Naturalist.close();
-    if (TempleView.active) TempleView.toggle();
+    if (Activity.naturalist) Naturalist.close();
+    if (Activity.temple) TempleView.toggle();
     UI.hidden = false;
     byId('hud').classList.remove('hud-hidden');
     byId('toast').style.opacity = 0;

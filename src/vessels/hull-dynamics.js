@@ -1,0 +1,276 @@
+import { TAU, clamp, lerp, smooth } from '../core/math.js';
+import { HULL, fleetDeck, fleetHalfBeam, fleetHullSection } from './hull-geometry.js';
+
+/* Hull hydrostatics and wave loads. `sea` supplies the instantaneous surface:
+   height(x,z,null,bands), prepareHeightBands() and per-band A, nearBand, dir, k, om, ph. */
+// Longitudinal strips and vertical columns integrate the enclosed hull shell.
+// Twin canoes have separate columns, so the deck between them displaces no sea.
+const seaDensity = 1025, gravity = 9.81;
+function hullHydrostatics(ship, sections) {
+  const rows=[], waterline=.02+ship.loadDraft;
+  const stations=[-.5,-.45,-.3375,-.225,-.1125,0,.1125,.225,.3375,.45,.5];
+  let designM3=0, waterplaneM2=0, firstZ=0, firstY=0;
+  for(let i=0;i<stations.length;i++){
+    const fraction=stations[i], z=ship.length*fraction, half=fleetHalfBeam(ship,z);
+    if(half<.0001) continue;
+    const dz=ship.length*((stations[i+1]??fraction)-(stations[i-1]??fraction))*.5;
+    const section=sections.findIndex(s=>Math.abs(s.z-z)<.0001);
+    const index=fraction>.16?0:fraction<-.16?2:1;
+    const row={z,section,index,support:ship.hullOffset||half*.60,columns:[],port:0,star:0};
+    const columns=ship.hullOffset?5:9;
+    for(const centre of (ship.hullOffset?[-ship.hullOffset,ship.hullOffset]:[0])){
+      for(let j=0;j<columns;j++){
+        const offset=2*(j+.5)/columns-1;
+        const s=2/Math.PI*Math.asin(Math.abs(offset)**(1/.6));
+        const [x,bottom]=fleetHullSection(ship,centre,z,s,Math.sign(offset),0);
+        const top=fleetDeck(ship,z), area=2*half*dz/columns;
+        const depth=clamp(waterline-bottom,0,top-bottom), volume=area*depth;
+        designM3+=volume; firstZ+=volume*z; firstY+=volume*(bottom+.5*depth);
+        if(depth>0) waterplaneM2+=area;
+        row.columns.push({x,bottom,top,area});
+      }
+    }
+    rows.push(row);
+  }
+  // Resolve grazing contact on the render mesh's 44 station spans. At other
+  // displacements the cheaper strips above carry the load. A sharp stem and a
+  // gunwale get their adjacent half-cell's area for a small wet wedge.
+  const skin=[];
+  for(let i=0;i<=44;i++){
+    const z=ship.length*(i/44-.5), dz=ship.length/44*(i===0||i===44?.5:1);
+    const nearest=rows.reduce((a,b)=>Math.abs(a.z-z)<=Math.abs(b.z-z)?a:b);
+    const half=fleetHalfBeam(ship,z), top=fleetDeck(ship,z);
+    const cellHalf=half || fleetHalfBeam(ship,z-.25*ship.length/44);
+    const index=z>ship.length*.16?0:z<-.16*ship.length?2:1;
+    const row={z,index,nearest,columns:[]};
+    const outerBottom=fleetHullSection(ship,0,z,7.5/8,1,0)[1];
+    for(const centre of (ship.hullOffset?[-ship.hullOffset,ship.hullOffset]:[0])){
+      for(let j=-8;j<=8;j++){
+        const [x,bottom]=fleetHullSection(ship,centre,z,Math.abs(j)/8,Math.sign(j),0);
+        const sideX=k=>Math.sign(k)*Math.sin(Math.abs(k)*Math.PI/16)**.6;
+        const dx=.5*(sideX(Math.min(8,j+1))-sideX(Math.max(-8,j-1)));
+        row.columns.push({x,bottom,top,area:dz*cellHalf*dx,edgeDepth:Math.abs(j)===8?top-outerBottom:0});
+      }
+    }
+    skin.push(row);
+  }
+  const dryMassKg=seaDensity*designM3, cgZ=firstZ/designM3;
+  // Low ballast provides a righting arm when most of the deck is underwater.
+  const cbY=firstY/designM3, cgY=cbY-.34*ship.depth;
+  let pitchAreaMoment=0, rollAreaMoment=0;
+  const sectionVolume=[0,0,0];
+  for(const row of rows) for(const col of row.columns){
+    if(col.bottom>=waterline) continue;
+    sectionVolume[row.index]+=col.area*(waterline-col.bottom);
+    pitchAreaMoment+=col.area*(row.z-cgZ)**2;
+    rollAreaMoment+=col.area*col.x**2;
+  }
+  const pitchK=seaDensity*gravity*(pitchAreaMoment+designM3*(cbY-cgY));
+  const rollK=seaDensity*gravity*(rollAreaMoment+designM3*(cbY-cgY));
+  // Use the measured design-line stiffness and the hull's natural periods
+  // to calibrate entrained water inertia. These terms disappear out of water.
+  const pitchRg2=(.26*ship.length)**2+(.35*ship.depth)**2;
+  const rollRg2=(.32*(ship.beam+2*ship.hullOffset))**2+(.38*ship.depth)**2;
+  const hm=seaDensity*gravity*waterplaneM2*(ship.motion.heave/TAU)**2;
+  const pitchAdded=Math.max(0,pitchK*(ship.motion.pitch/TAU)**2-dryMassKg*pitchRg2);
+  const rollAdded=Math.max(0,rollK*(ship.motion.roll/TAU)**2-dryMassKg*rollRg2);
+  return {rows,skin,designM3,dryMassKg,waterplaneM2,sectionVolume,cgZ,cgY,pitchK,rollK,pitchRg2,rollRg2,
+    heaveAdded:Math.max(0,hm-dryMassKg),pitchAdded,rollAdded,
+    dragPerArea:2*ship.motion.damping*Math.sqrt(Math.max(hm,dryMassKg)*seaDensity*gravity*waterplaneM2)/waterplaneM2};
+}
+function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,verticalLoad){
+  // Drift first so samples and contact events refer to the rendered end pose.
+  boat.y+=boat.vy*dt; boat.pitch+=boat.pv*dt; boat.roll+=boat.rv*dt;
+  const h=sections.hydro, ship=boat.ship;
+  const sp=Math.sin(boat.pitch),cp=Math.cos(boat.pitch),sr=Math.sin(boat.roll),cr=Math.cos(boat.roll);
+  const vertical=cp*cr, dryTime=boat.airTime, invStep=sameHull&&dt>0?1/dt:0;
+  let volume=0,lift=0,pitchMoment=0,rollMoment=0;
+  let hitWeight=0,hitX=0,hitZ=0,hitY=0,hitSide=0,hitSpeed=0;
+  const entering=sameHull && (dryTime>=.05 || boat.reentryAge>=0);
+  boat.sectionWet.fill(0);
+  function addWater(row,col,depth,middle,seaY,waterVelocity,surfaceY){
+    if(depth<=0) return;
+    const displaced=col.area*depth;
+    volume+=displaced; boat.sectionWet[row.index]+=displaced;
+    // Virtual work of a world-up force for Ry(heading) Rx(pitch) Rz(roll).
+    const armP=-cp*(row.z-h.cgZ)-sp*(sr*col.x+cr*(middle-h.cgY));
+    const armR=cp*(cr*col.x-sr*(middle-h.cgY));
+    const closing=waterVelocity-boat.vy-armP*boat.pv-armR*boat.rv;
+    const immersed=smooth(0,.54*ship.depth,depth);
+    const drag=h.dragPerArea*immersed*closing;
+    const impact=.52*seaDensity*smooth(0,.12*ship.depth,depth)*
+      (1-smooth(.28*ship.depth,.92*ship.depth,depth))*Math.max(0,closing)**2;
+    const force=seaDensity*gravity*displaced+col.area*(drag+impact);
+    lift+=force; pitchMoment+=armP*force; rollMoment+=armR*force;
+    if(entering && impact>0){
+      const w=col.area*impact;
+      hitWeight+=w; hitSide+=w*col.x; hitY+=w*seaY; hitSpeed+=w*closing;
+      hitX+=w*(cr*col.x-sr*surfaceY);
+      hitZ+=w*(cp*row.z+sp*(sr*col.x+cr*surfaceY));
+    }
+  }
+  const bands=sea.prepareHeightBands();
+  for(const row of h.rows){
+    // Sample the displaced sea beneath both sides of this tilted section.
+    const half=row.support, rz=cp*row.z, dx=cr*half, dz=sp*sr*half;
+    const midX=boat.x+sinH*rz, midZ=boat.z+cosH*rz;
+    const offX=cosH*dx+sinH*dz, offZ=-sinH*dx+cosH*dz;
+    const port=sea.height(midX+offX,midZ+offZ,null,bands),star=sea.height(midX-offX,midZ-offZ,null,bands);
+    const portV=clamp((port-row.port)*invStep,-20,20),starV=clamp((star-row.star)*invStep,-20,20);
+    row.port=port; row.star=star; row.portV=portV; row.starV=starV;
+    if(row.section>=0){
+      const i=row.section, mean=(port+star)*.5;
+      if(i<3){boat.hullSea[i*2]=port; boat.hullSea[i*2+1]=star;}
+      if(i===0){boat.bowWater[0]=port;boat.bowWater[1]=star;boat.hb=mean;}
+      if(i===2) boat.hs=mean;
+    }
+    for(const col of row.columns){
+      const across=.5+.5*col.x/half;
+      const seaY=lerp(star,port,across), base=boat.y+cp*sr*col.x-sp*row.z;
+      const reach=Math.abs(vertical)>.00001 ? (seaY-base)/vertical : ((seaY>=base)===(vertical>=0)?col.top:col.bottom);
+      const cut=clamp(reach,col.bottom,col.top);
+      const depth=vertical>=0 ? cut-col.bottom : col.top-cut;
+      const middle=vertical>=0 ? col.bottom+.5*depth : col.top-.5*depth;
+      addWater(row,col,depth,middle,seaY,lerp(starV,portV,across),cut);
+    }
+  }
+  if(volume<.035*h.designM3){
+    // Near departure or first impact, sample the actual rotated skin and deck
+    // at both ends of each column. The sailing grid can miss the last touch
+    // on a pointed stem, a heeled rail or a short crest under the keel.
+    volume=lift=pitchMoment=rollMoment=hitWeight=hitX=hitZ=hitSide=hitY=hitSpeed=0;
+    boat.sectionWet.fill(0);
+    for(const row of h.skin){
+      const n=row.nearest;
+      for(const col of row.columns){
+        const bx=cr*col.x-sr*col.bottom,bz=cp*row.z+sp*(sr*col.x+cr*col.bottom);
+        const wx=boat.x+cosH*bx+sinH*bz,wz=boat.z-sinH*bx+cosH*bz;
+        const sea0=sea.height(wx,wz,null,bands), localHeight=col.top-col.bottom;
+        const gap0=boat.y+cp*sr*col.x-sp*row.z+vertical*col.bottom-sea0;
+        const dx=-sr*localHeight,dz=sp*cr*localHeight;
+        const sea1=localHeight>0 ? sea.height(wx+cosH*dx+sinH*dz,wz-sinH*dx+cosH*dz,null,bands) : sea0;
+        const gap1=gap0+vertical*localHeight+sea0-sea1;
+        if(gap0>=0 && gap1>=0) continue;
+        const fromBottom=gap0<=gap1;
+        const fraction=Math.max(gap0,gap1)<=0 ? 1 : -Math.min(gap0,gap1)/Math.abs(gap1-gap0);
+        const depth=localHeight>0 ? fraction*localHeight : Math.min(col.edgeDepth,-gap0);
+        const cut=fromBottom?col.bottom+depth:col.top-depth;
+        const middle=fromBottom?col.bottom+depth*.5:col.top-depth*.5;
+        const seaY=lerp(sea0,sea1,fromBottom?fraction:1-fraction);
+        const across=.5+.5*col.x/n.support;
+        addWater(row,col,depth,middle,seaY,lerp(n.starV,n.portV,across),cut);
+      }
+    }
+  }
+  const wet=clamp(volume/h.designM3,0,1.5);
+  for(let i=0;i<3;i++) boat.sectionWet[i]=clamp(boat.sectionWet[i]/h.sectionVolume[i],0,1);
+  boat.displacedM3=volume; boat.waterborne=volume>0;
+  boat.entryImpact=0;
+  // A transom corner brushing spray has very little momentum to transfer.
+  // Keep the first contact briefly armed until a finite footprint takes load.
+  boat.reentryAge=entering && boat.waterborne ? Math.max(0,boat.reentryAge)+dt : -1;
+  if(boat.reentryAge>=0 && wet>=.018 && hitWeight>0){
+    const entry=hitSpeed/hitWeight;
+    if(entry>.5){
+      const x=hitX/hitWeight,z=hitZ/hitWeight;
+      const p=boat.entryPoint;
+      p.x=boat.x+cosH*x+sinH*z;p.z=boat.z-sinH*x+cosH*z;p.y=hitY/hitWeight;
+      p.side=clamp(hitSide/hitWeight/(ship.hullOffset+ship.beam*.5),-1,1);p.entry=entry;
+      boat.entryImpact=clamp(.42*(entry-.35)*Math.sqrt(mass/h.dryMassKg),0,3);
+    }
+    boat.reentryAge=-1;
+  }
+  if(boat.reentryAge>.4) boat.reentryAge=-1;
+  boat.airTime=boat.waterborne?0:(sameHull?dryTime:0)+dt;
+  // With the keel clear there is no buoyant righting moment. The canvas
+  // still feels the wind, and the exposed hull has air drag during flight.
+  const airDrag=.5*1.225*h.waterplaneM2*(1-Math.min(1,wet))*boat.vy*Math.abs(boat.vy);
+  boat.vy+=(lift-mass*gravity+h.dryMassKg*verticalLoad-airDrag)/(mass+h.heaveAdded*wet)*dt;
+  const trim=-.018*smooth(0,ship.hullSpeed,boat.u)*Math.min(1,wet);
+  boat.pv+=(pitchMoment+h.pitchK*Math.sin(linePitch+trim))/(mass*h.pitchRg2+h.pitchAdded*wet)*dt;
+  // Sail pressure acts at its own centre of effort. A wide twin hull has
+  // greater righting leverage without increasing the force from its sails.
+  const rollDrag=seaDensity*volume*(ship.hullOffset+.5*ship.beam)**2*
+    (1.5*Math.abs(boat.rv)+1.4*sr*sr)*boat.rv;
+  boat.rv+=(rollMoment-rollDrag+(h.rollK*Math.sin(lineRoll)-sailMoment)*cr)/(mass*h.rollRg2+h.rollAdded*wet)*dt;
+  boat.waterShip=ship;
+}
+// Bow, midships and stern also measure the wash. Two extra sections keep a
+// narrow passing crest from lifting the full length of a long hull.
+const waterplanes=new Map();
+function initializeWaterplanes(fleet){
+  for(const ship of fleet){
+  const sections = [.45, 0, -.45, .225, -.225].map(station => {
+    const z = ship.length * station, halfBeam = fleetHalfBeam(ship, z);
+    return {z, support: ship.hullOffset || halfBeam * .60, edge: ship.hullOffset + halfBeam * .80,
+      draft: -HULL.keel(7 * station) * ship.depth, weight: halfBeam * (Math.abs(station) === .45 ? .1625 : .225)};
+  });
+  // Weighted best-fit plane through the actual sea heights. A narrow bow
+  // contributes less rolling moment than the beamier midships section.
+  const sum = sections.reduce((total, s) => total + s.weight, 0);
+  const centre = sections.reduce((total, s) => total + s.weight * s.z, 0) / sum;
+  const pitchMoment = sections.reduce((total, s) => total + s.weight * (s.z - centre) ** 2, 0);
+  const rollMoment = sections.reduce((total, s) => total + s.weight * s.support ** 2, 0);
+  for (const s of sections) {
+    s.pitchWeight = s.weight * (s.z - centre) / pitchMoment;
+    s.rollWeight = .5 * s.weight * s.support / rollMoment;
+  }
+  // For horizontal pressure and crossflow integrate three wetted sections.
+  // Their centroids lie inside the end probes. In twin hulls each strip
+  // covers two narrow floats separated by open water.
+  let volume=0, firstMoment=0;
+  for(let i=0;i<3;i++){
+    const s=sections[i], centre=i===1?0:i===0?.3625:-.3625;
+    s.flowZ=centre*ship.length;
+    s.halfSpan=(i===1?.225:.1375)*ship.length;
+    s.halfBeam=fleetHalfBeam(ship,s.flowZ);
+    s.flowDraft=Math.max(.10,-HULL.keel(7*centre)*ship.depth+ship.loadDraft);
+    s.massFraction=s.halfSpan*s.halfBeam*s.flowDraft;
+    volume+=s.massFraction; firstMoment+=s.massFraction*s.flowZ;
+  }
+  for(let i=0;i<3;i++){
+    const s=sections[i];
+    s.massFraction/=volume;
+    s.flowArm=s.flowZ-firstMoment/volume;
+  }
+  sections.hydro=hullHydrostatics(ship,sections);
+    waterplanes.set(ship,sections);
+  }
+}
+
+// sin(x)/x is the mean phase factor over a section. It attenuates ripples
+// smaller than the footprint, including crests between the two floats.
+function meanWavePhase(x) {
+  return Math.abs(x)<.001 ? 1-x*x/6 : Math.sin(x)/x;
+}
+function sampleHullFlow(state, sections, sinH, cosH, sea, count) {
+  const flow=state.waterFlow, accel=state.waterAcceleration;
+  flow.fill(0); accel.fill(0);
+  let waveResistance=0;
+  for(let i=0;i<count;i++){
+    const a=sea.A[i]*sea.nearBand[i];
+    if(a<.00001) continue;
+    const d=sea.dir[i], k=sea.k[i], omega=sea.om[i];
+    const side=d[0]*cosH-d[1]*sinH, fore=d[0]*sinH+d[1]*cosH;
+    const phase=k*(d[0]*state.x+d[1]*state.z)+sea.ph[i];
+    const across=k*side, along=k*fore;
+    const twins=state.ship.hullOffset?Math.cos(across*state.ship.hullOffset):1;
+    // Linear deep-water kinematics. Velocity is in phase with elevation;
+    // the horizontal pressure gradient leads it by a quarter cycle.
+    for(let j=0;j<3;j++){
+      const s=sections[j], theta=phase+along*s.flowZ;
+      const depth=k*s.flowDraft;
+      const depthMean=depth<.001?1-.5*depth:-Math.expm1(-depth)/depth;
+      const speed=a*omega*depthMean*twins*meanWavePhase(along*s.halfSpan)*meanWavePhase(across*s.halfBeam);
+      const velocity=speed*Math.sin(theta), acceleration=-speed*omega*Math.cos(theta);
+      flow[2*j]+=side*velocity; flow[2*j+1]+=fore*velocity;
+      accel[2*j]+=side*acceleration; accel[2*j+1]+=fore*acceleration;
+    }
+    const encounter=1-(state.u*along+state.v*across)/omega;
+    waveResistance+=.22*k*a*a*(.15+.85*fore*fore)*Math.min(4,encounter*encounter);
+  }
+  return waveResistance;
+}
+function keelDraft(ship) { return 1.3*ship.depth+ship.loadDraft; }
+
+export { floatHull, gravity, initializeWaterplanes, keelDraft, sampleHullFlow, seaDensity, waterplanes };

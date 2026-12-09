@@ -1,3 +1,4 @@
+import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, SeaRegions, distantSeaBounds, inkSeaMark, nearSeaBounds, templeSite } from '../../world/geography.js';
 import { gl } from '../context.js';
@@ -20,7 +21,7 @@ import { S } from '../../voyage/state.js';
 import { templeDaylight } from './apparitions.js';
 import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { MirrorView } from '../mirror-target.js';
-import { Fishing, FishingVisual } from '../../voyage/aboard.js';
+import { FishingVisual } from '../../voyage/aboard.js';
 
 function seaRoughness(W) { return 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind); }
 function daySeaLight(W) {
@@ -98,7 +99,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
       clamp(1.35*swimmer.roll+.22*Math.sin(swimmer.swim),-1,1)]);
     setU(P,'uHookFish',[...swimmer.p,swimmer.length]);
     setU(P,'uHookHeading',[Math.sin(swimmer.yaw),Math.cos(swimmer.yaw),width,
-      shape==='eel' ? -(swimmer.amplitude ?? (Fishing.phase==='landed'?.08:.14))
+      shape==='eel' ? -(swimmer.amplitude ?? (Activity.fishing==='landed'?.08:.14))
         : Number(shape==='marlin'||shape==='swordfish'||shape==='needle')]);
   }else setU(P,'uHookFish',[0,0,0,0]);
   setU(P, 'uWhale', Whales.shadow());

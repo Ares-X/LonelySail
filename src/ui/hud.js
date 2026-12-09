@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
 import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute, toast, toastClock } from './dom.js';
@@ -11,7 +12,7 @@ import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { CALM_WIND, OVR, Weather } from '../world/weather.js';
 import { DeckWash } from '../vessels/deck-wash.js';
-import { keelDraft, waterplanes } from '../vessels/sailing.js';
+import { keelDraft, waterplanes } from '../vessels/hull-dynamics.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { Snd } from '../audio/soundscape.js';
 import { manualPace } from '../voyage/routes.js';
@@ -23,7 +24,7 @@ import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, bearingText, distanceText, noGoAngle } from '../navigation/chart.js';
-import { TempleView } from '../voyage/temple-view.js';
+
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
   TouchHelm, bindSailingButton, cancelButtonOrder, cancelSailingButtons, input, resetInput,
@@ -31,7 +32,7 @@ import {
 } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, recoveredVoyage } from '../voyage/state.js';
 import { showDockModels } from '../render/passes/dock-preview.js';
@@ -46,7 +47,8 @@ import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
 import { Mailwatch } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { activateVoyageAudio, setSail } from '../startup/voyage.js';
+import { activateVoyageAudio, applyVolume, unfoldPaper } from '../audio/voyage-audio.js';
+import { setSail } from '../voyage/aboard.js';
 
 /* ---------- HUD ---------- */
 function skyReading(W, sunY=Sky.sunDir[1]) {
@@ -152,7 +154,7 @@ const UI = {
       if (raw?.trim() && Number.isFinite(value) && value>=0 && value<=1) slider.value=String(value);
       slider.addEventListener('input', () => {
         writeLocal(key,slider.value);
-        this.applyVol();
+        applyVolume();
       });
     }
     for(const [id,layer] of [['camp-fire-sound','fireOn'],['camp-roof-sound','rainOn']]){
@@ -166,7 +168,7 @@ const UI = {
     }
     Snd.musicOn=readLocal('lone-sail.music-muted')!=='1';
     byId('music-toggle').onclick=()=>this.toggleMusic();
-    this.applyVol();
+    applyVolume();
     if (graphicsRecoveryMode) {
       byId('graphics-recovery-note').hidden=false;
       byId('graphics-normal').onclick=()=>{
@@ -225,7 +227,7 @@ const UI = {
     const notice=readSession(voyageStoragePrefix+'import-result');
     if (notice) {
       removeSession(voyageStoragePrefix+'import-result');
-      byId('save-status').textContent=notice; this.toast(notice);
+      byId('save-status').textContent=notice; this.toast(notice,'success');
     }
     this.cv = byId('gauge'); this.cx = this.cv.getContext('2d');
     const mode = byId('weather-mode');
@@ -302,7 +304,7 @@ const UI = {
         if (ship===Boat.ship) {byId('fleet').close(); return;}
         if (Anchorage.point && ship!==Boat.ship) {
           byId('fleet').close();
-          this.toast('先起锚，再换船');
+          this.toast('先起锚，再换船','warn');
           return;
         }
         this.fleetBusy=true;
@@ -354,10 +356,10 @@ const UI = {
     this.gauge();
   },
   startTrial() {
-    if (Fishing.phase !== 'off' || TempleView.active) { this.toast('先回水面再试航'); return; }
+    if (Activity.fishing !== 'off' || Activity.temple) { this.toast('先回水面再试航','warn'); return; }
     Cabin.close();
     const reason = SailTrial.start();
-    if (reason) { this.toast(reason); return; }
+    if (reason) { this.toast(reason,'warn'); return; }
     PassagePilot.stop('已接管船舵'); setSail();
     this.trialIndex = SailTrial.index;
     this.trialReadout();
@@ -365,8 +367,8 @@ const UI = {
   },
   trialReadout() {
     const trial = SailTrial, idle = trial.phase === 'idle', done = trial.phase === 'finished';
-    byId('trial-panel').toggleAttribute('hidden', TempleView.active);
-    byId('trial-start').toggleAttribute('hidden', !idle || TempleView.active);
+    byId('trial-panel').toggleAttribute('hidden', Activity.temple);
+    byId('trial-start').toggleAttribute('hidden', !idle || Activity.temple);
     byId('trial-card').toggleAttribute('hidden', idle);
     if (idle) return;
     const labels = ['横风起速', '抢上风标', '放帆冲线'];
@@ -640,11 +642,11 @@ const UI = {
     }
     resetInput(); this.hidden = false; byId('hud').classList.remove('hud-hidden');
     panel.showModal();
-    if (id === 'chart' || id === 'help') Snd.unfoldPaper(id === 'chart');
+    if (id === 'chart' || id === 'help') unfoldPaper(id === 'chart');
     if (id === 'help') {
       const view=byId('sailing-view');
       view.value=String(Cam.mode);
-      view.disabled=CampShore.active || Fishing.phase!=='off' || TempleView.active;
+      view.disabled=CampShore.active || Activity.fishing!=='off' || Activity.temple;
     }
     if (id === 'chart') Chart.draw();
     if (id === 'fleet') {
@@ -658,14 +660,8 @@ const UI = {
   toggleMusic() {
     Snd.musicOn=!Snd.musicOn;
     writeLocal('lone-sail.music-muted',Snd.musicOn?'0':'1');
-    this.applyVol();
+    applyVolume();
     UI.toast(Snd.musicOn?'音乐开启':'音乐静音');
-  },
-  applyVol() {
-    Snd.setVol(+byId('volM').value, +byId('volA').value);
-    const music=byId('music-toggle');
-    music.setAttribute('aria-pressed',String(Snd.musicOn));
-    music.textContent=Snd.musicOn?'音乐开启':'音乐静音';
   },
   toast,
   update(dt, W) {
@@ -678,7 +674,7 @@ const UI = {
       this.surgeButton.disabled = false;
       this.surgeButton.textContent = '试一次海啸长浪';
     }
-    if (Naturalist.active) Naturalist.update();
+    if (Activity.naturalist) Naturalist.update();
     FogVoyage.hud();
     ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync(); Archaeology.hud();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);

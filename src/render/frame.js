@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { HAS_FLOAT, gl, setStorageRange } from './context.js';
@@ -29,7 +30,7 @@ import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
 import { finishScene, sceneStorageRange } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
-import { TempleView, Fishing } from '../voyage/aboard.js';
+import { Fishing } from '../voyage/aboard.js';
 
 // The mirror and main view share simulation poses, the coast streaming deadline and one WebGL2 context.
 const mirrorProjectionScale = .84;
@@ -45,7 +46,7 @@ function drawVoyageFrame(omit, timer) {
   resize();
   Storm.prepareLight();
   const W = Weather.cur;
-  if (TempleView.active) {
+  if (Activity.temple) {
     if (!HAS_FLOAT) setStorageRange(1.25);
     const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
     drawUndersea(templeX,templeZ);

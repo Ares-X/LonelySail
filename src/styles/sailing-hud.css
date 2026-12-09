@@ -96,6 +96,13 @@
 #sail-orders{position:absolute;top:calc(var(--hud-top) + 58px);left:var(--hud-left);max-width:calc(100vw - 32px);display:grid;justify-items:start;gap:8px}
 #toast{position:fixed;left:50%;top:19%;transform:translateX(-50%);max-width:min(80vw,560px);padding:10px 30px;color:var(--hud-ink);text-align:center;text-shadow:var(--hud-shadow);
   font:500 14px/1.5 var(--sans);letter-spacing:.04em;background:radial-gradient(closest-side,#06151b8c,#06151b00);opacity:0;transition:opacity .4s}
+#toast:is([data-kind=success],[data-kind=warn],[data-kind=danger])::before{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:8px;border-radius:50%;
+  font:700 12px/1 var(--sans);vertical-align:1px;text-shadow:none}
+#toast[data-kind=success]::before{content:"✓" / "完成：";color:#06151b;background:#9fd3b8}
+#toast[data-kind=warn]::before{content:"!" / "注意：";color:#06151b;background:var(--hud-brass)}
+#toast[data-kind=danger]{color:#ffe1cc;background:radial-gradient(closest-side,#2d140fcc,#2d140f00)}
+#toast[data-kind=danger]::before{content:"✕" / "危险：";color:#fff3ea;background:var(--hud-alert)}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
 #voyage-danger{position:fixed;z-index:3;top:calc(var(--hud-top) + 62px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);padding:7px 14px;
   border-left:3px solid var(--hud-alert);border-radius:2px;background:#2d140fd9;color:#ffe1cc;font:600 13px/1.4 var(--sans);letter-spacing:.04em;text-align:center;pointer-events:none}
 body:has(>#voyage-danger:not([hidden])) #sail-orders{top:calc(var(--hud-top) + 104px)}

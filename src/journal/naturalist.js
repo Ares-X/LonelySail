@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { albumRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -29,7 +30,8 @@ import { render, rendererReady } from '../render/coordinator.js';
 
 /* ---------- field observations ---------- */
 const Naturalist = {
-  active:false, zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0,
+  get active() { return Activity.naturalist; }, set active(value) { Activity.naturalist=value; },
+  zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0,
   ...albumRecord,
   // Old saves embed photographs in captain. Move each image on the next successful
   // ledger write, in the same transaction as its metadata.
