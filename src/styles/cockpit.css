@@ -185,6 +185,8 @@ html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-reload
 #home-bay-panel [hidden]{display:none}
 
 #cabin-controls{position:absolute;display:flex;flex-wrap:wrap;justify-content:center;gap:3px;left:50%;bottom:max(17px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:4px;background:#16262aeb;border:1px solid #cfb17b77;border-radius:6px;pointer-events:auto}
+/* Speed, sail trim and the tiller share this bottom edge and cover 回舵 on a phone. */
+#hud:has(#cabin-controls:not([hidden])) :is(#instruments,#sail-trim,#helm){display:none}
 #cabin-controls[hidden],#cabin-controls button[hidden]{display:none}
 #cabin-controls button{min-height:39px;padding:0 9px;border:0;box-shadow:none;background:transparent}
 #cabin-controls button:hover,#cabin-controls button[aria-pressed=true]{background:#493d2c;color:#ffebc3}
