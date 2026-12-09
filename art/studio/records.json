@@ -166,5 +166,29 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/copper-lantern/v1/preview.webp"
+  },
+  {
+    "assetId": "humpback-whale",
+    "version": "v1",
+    "publish": true,
+    "thumbnail": "art/studio/humpback-whale/v1/preview.webp"
+  },
+  {
+    "assetId": "sea-castle",
+    "version": "v1",
+    "publish": true,
+    "thumbnail": "art/studio/sea-castle/v1/preview.webp"
+  },
+  {
+    "assetId": "sextant",
+    "version": "v1",
+    "publish": true,
+    "thumbnail": "art/studio/sextant/v1/preview.webp"
+  },
+  {
+    "assetId": "treasure-chest",
+    "version": "v1",
+    "publish": true,
+    "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
   }
 ]
