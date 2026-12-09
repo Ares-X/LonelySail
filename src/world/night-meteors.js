@@ -1,8 +1,9 @@
+import { Activity } from '../voyage/activity.js';
 import { TAU, lerp, mix3, mulberry32, norm3, smooth } from '../core/math.js';
 import { Sky } from './sky.js';
 import { Weather } from './weather.js';
 import { S, underway } from '../voyage/state.js';
-import { TempleView, voyageRate } from '../voyage/aboard.js';
+import { voyageRate } from '../voyage/aboard.js';
 
 /* ---------- meteors ---------- */
 const NightMeteors = {
@@ -42,7 +43,7 @@ const NightMeteors = {
       this.active=null;
     }
     const eligible=Sky.sunDir[1]<-.17 && Sky.stars>.075 && W.cloud<.78 && W.rain<.3 &&
-      underway && !document.hidden && !TempleView.active && !Weather.paused &&
+      underway && !document.hidden && !Activity.temple && !Weather.paused &&
       Weather.hourTgt===null && Weather.timeFlow<=1/60 && voyageRate()===1;
     const next=this.next;
     if(next && time>=next.when) {

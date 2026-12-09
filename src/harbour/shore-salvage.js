@@ -1,6 +1,8 @@
+import { requireHarbour } from './port.js';
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
-import { byId, officeIcon } from '../ui/dom.js';
+import { byId, officeIcon, toast } from '../ui/dom.js';
 import { gl } from '../render/context.js';
 import { M4, TAU, lerp, scale3, smooth } from '../core/math.js';
 import { setU } from '../render/webgl.js';
@@ -11,11 +13,11 @@ import { Weather } from '../world/weather.js';
 import { addShorePennant } from '../world/landmarks.js';
 import { vessel } from '../render/scene-resources.js';
 import { HarbourScene } from '../render/harbour-scene.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { SailTrial } from '../navigation/pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
+
+
+
+
 import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
@@ -58,7 +60,7 @@ const ShoreSalvage = {
     const alongside=Math.abs(fore)<=Math.max(4.2,Boat.ship.length*.4) && Math.abs(across)<=Boat.ship.beam*.5+5 && Math.abs(across)>=Boat.ship.beam*.25;
     return {range:Math.hypot(dx,dz),side:across<0?'port':'starboard',fore,alongside,slow:Math.hypot(Boat.u,Boat.v)<=1.85};
   },
-  freeDeck() { return underway && Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing' && (!FogVoyage.live || FogVoyage.live.rest); },
+  freeDeck() { return underway && Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing' && (!FogVoyage.live || FogVoyage.live.rest); },
   async hook(side) {
     const expected=Ledger.state.salvage.landed;
     if (this.busy) return;
@@ -75,8 +77,8 @@ const ShoreSalvage = {
       });
       const at=this.point(expected), x=Globe.dx(at.x-Waves.originX), z=at.z-Waves.originZ;
       this.lift={n:expected,at:S.simT,local:M4.xform(Boat.inv,[x,Waves.height(x,z),z])};
-      UI.toast(msg);
-    } catch(error) { UI.toast(error.message); }
+      toast(msg);
+    } catch(error) { toast(error.message); }
     finally {this.busy=false; this.hud();}
   },
   office(root,port) {
@@ -92,7 +94,7 @@ const ShoreSalvage = {
       '物件还在船上。'+owner.name+'的'+item.who+'正在等。两港的船具铺也收。'):
       (s.tipped?this.clue(n)+' 从船侧贴近，按住卸风，再伸钩。':item.voice);
     if (port && !s.aboard && !s.tipped) action('listen','听听落水的地方',()=>Ledger.change(d=>{
-      PortOffice.requirePort(port.id);
+      requireHarbour(port.id);
       if (d.salvage.landed!==n || d.salvage.aboard || d.salvage.tipped) throw Error('岸上的口信已经更新。');
       d.salvage.tipped=true; return '已记住找寻的水面。';
     }));
@@ -103,7 +105,7 @@ const ShoreSalvage = {
     const keepsake=this.finds[0];
     if (port?.id===keepsake.owner && n>0 && !s.returned[port.id]?.includes(keepsake.kind)) {
       action('redeem','赎回网浮，交还禾婆婆 · '+keepsake.price+' 银币',()=>Ledger.change(d=>{
-        PortOffice.requirePort(keepsake.owner);
+        requireHarbour(keepsake.owner);
         const rack=d.salvage.returned[keepsake.owner] ??= [];
         if (!d.salvage.landed || rack.includes(keepsake.kind)) throw Error('网浮已经交还。');
         if (d.coins<keepsake.price) throw Error('赎回网浮还差 '+(keepsake.price-d.coins)+' 银币。');
@@ -118,7 +120,7 @@ const ShoreSalvage = {
   },
   land(n,portId,giveBack) {
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       const s=draft.salvage, item=this.find(n);
       if (!s.aboard || s.landed!==n) throw Error('这件失物已经交割。');
       if (giveBack && portId!==item.owner) throw Error('失主还在另一座港口等。');

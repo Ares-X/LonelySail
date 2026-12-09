@@ -1,3 +1,5 @@
+import { toast } from '../ui/dom.js';
+import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
@@ -9,7 +11,7 @@ import { Islands } from '../world/coastlines.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { VoyageLog } from '../journal/voyage-log.js';
-import { UI } from '../ui/hud.js';
+
 import { fishingBaits, fishingSpecies } from './species.js';
 import {
   FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingWeight, fishBehaviour, fishBehaviourNotes,
@@ -24,7 +26,7 @@ import { FishingSound, FishingStation, fishingSplash } from './station-and-sound
 import { FishGuide, FishingHUD, FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
-import { voyageProgressPrefix } from '../storage/keys.js';
+import { localKeys, parseJSON, readLocal, voyageProgressPrefix } from '../storage/keys.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
@@ -47,7 +49,8 @@ function newerFishSample(candidate,previous) {
 
 const Fishing = {
   floatSetting:1.5, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking',
-  phase:'off', method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25, take:null, spookedUntil:0,
+  get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
+  method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25, take:null, spookedUntil:0,
   castFraction:1, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
   target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'',
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
@@ -190,14 +193,10 @@ const Fishing = {
     };
     // Older tabs can still update their voyage keys. Keep their totals readable
     // without parsing every unchanged log when the guide opens.
-    let keys=[];
-    try { keys=Object.keys(localStorage).filter(key=>key.startsWith(this.logPrefix)).sort(); } catch {}
-    for (const key of keys) {
-      try {
-        const raw=localStorage.getItem(key);
-        if (this.legacyLogs.get(key)?.raw!==raw) this.legacyLogs.set(key,{raw,log:JSON.parse(raw)});
-        include(this.legacyLogs.get(key)?.log);
-      } catch {}
+    for (const key of localKeys(this.logPrefix)) {
+      const raw=readLocal(key);
+      if (this.legacyLogs.get(key)?.raw!==raw) this.legacyLogs.set(key,{raw,log:parseJSON(raw)});
+      include(this.legacyLogs.get(key).log);
     }
     const market=Ledger.state?.fishMarket;
     include(market?.log);
@@ -456,7 +455,7 @@ const Fishing = {
         FishingVisual.release(fish);
         if (fish.voyageReceipt) {
           const release=VoyageLog.fishEvent(fish.voyageReceipt,'放流'+fish.species.name);
-          Ledger.change(draft=>VoyageLog.merge(draft.logbook,release)).catch(error=>UI.toast('放流日志未保存 · '+error.message));
+          Ledger.change(draft=>VoyageLog.merge(draft.logbook,release)).catch(error=>toast('放流日志未保存 · '+error.message));
         }
       }
       this.reset();
@@ -1149,7 +1148,7 @@ const Fishing = {
     FishMarket.recordCatch(key,fish,note,kept).then(()=>{
       this.pendingNotes.delete(key); this.readLog();
       if (kept && this.catchFish===fish && this.phase==='landed') this.message='鱼已收入鱼舱。回港可卖给鱼贩或交给饭馆。';
-    }).catch(error=>UI.toast('鱼获未能保存 · '+error.message));
+    }).catch(error=>toast('鱼获未能保存 · '+error.message));
   },
   updateBottom(dt) {
     const wind=Weather.cur.wind, swell=Weather.cur.swell, mass=this.sinkerGrams;

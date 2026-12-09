@@ -32,14 +32,14 @@ export let
   refreshDepartureWeather=nothing;
 // Only a played voyage reaches these.
 export let
-  Archaeology, ChartSurvey, FishMarket, FishingEcology, FishingHUD, FishingRodMotion, FishingStation,
+  Archaeology, CampCooking, ChartSurvey, FishMarket, FishingEcology, FishingHUD, FishingRodMotion, FishingStation,
   HarbourContracts, Keys, PortOffice, Treasury, VoyageLog, advanceDepartureLight, clearGraphicsVoyage,
   departureSailArea, feedingCell, feedingTurn, fishingGroundAt, frame, input, keyHelm, modalPaused,
   readGraphicsVoyage, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate;
 
 export function comeAboard(crew) {
   ({
-    Anchorage, Archaeology, Cabin, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
+    Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,
     Freight, HarbourContracts, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, SailTrial, ShoreSalvage, Snd, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,

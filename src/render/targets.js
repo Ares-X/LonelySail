@@ -267,7 +267,7 @@ function allocateSceneTargets(w,h,profile) {
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   // The single-sample composite target can first carry the land shaded once per
   // pixel. Its alpha then stores a distance, which needs the half-float format.
-  RT.landImage=!!RT.ms && HAS_FLOAT;
+  RT.shadedImage=!!RT.ms && HAS_FLOAT;
   RT.w=w; RT.h=h; RT.profile=profile;
 }
 function inspectTargetLimits() {

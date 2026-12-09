@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Sky } from '../world/sky.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
@@ -69,7 +70,7 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   // sky palette before thunder, meteors and the renderer consume it.
   if (simulated>0) Sky.updateLighting();
   presentVoyage(presentDt,elapsed);
-  if (underway && !Anchorage.point && !CampShore.active && VoyageSurvival.phase==='aboard') {
+  if (underway && !Anchorage.point && !CampShore.active && Activity.survival==='aboard') {
     window.recordLonelySailTime?.(advanced,RenderResolution.level);
   }
 }

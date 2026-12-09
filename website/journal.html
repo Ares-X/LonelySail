@@ -3,6 +3,12 @@
   <p>一条鱼的斑纹、一座岛的火光，还有点下「启航」的那一刻。这些细节是怎么做进《孤帆》的？</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="hull-in-node">
+    <p class="article-meta"><time datetime="2026-12-10">2026 年 12 月 10 日</time> · 物理与存储</p>
+    <h2 id="hull-in-node">先让船体能在脱离画面的地方被量出来</h2>
+    <p>船体水动力从绘制代码里拆成无渲染的独立模块，用固定规则波在 Node 里量出迎浪、斜浪和横浪的横摇纵摇并锁住数值；拆分时还顺手修了船几乎离水时一个变量遮蔽导致的抛错。白鹭的横摇阻尼随后降低，横浪里终于能晃过波坡，但风暴里整条船不再离开浪面，越浪冒烟测试因此失败，经确认是真实退化，阻尼从 0.4 调到 0.55 恢复。另一项是海面在多重采样下只着色一次：先在单采样目标里着色，再用多重采样通道决定覆盖率。同批里 26 处吞掉错误的空 catch 被收进存储边界，清空了 ESLint 的例外名单。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/402">船体水动力</a> · <a href="https://github.com/Ares-X/LonelySail/pull/417">越浪再入水</a> · <a href="https://github.com/Ares-X/LonelySail/pull/409">海面着色一次</a> · <a href="https://github.com/Ares-X/LonelySail/pull/428">存储边界</a></p>
+  </section>
   <section aria-labelledby="bucketed-stats">
     <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 性能与统计</p>
     <h2 id="bucketed-stats">只记分档，不记型号</h2>

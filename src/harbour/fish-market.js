@@ -1,3 +1,4 @@
+import { harbourAt, requireHarbour } from './port.js';
 import { fishRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { HARBOURS } from '../world/geography.js';
@@ -9,7 +10,7 @@ import { Fishing } from '../fishing/angling.js';
 import { Galley } from './galley.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
-import { voyageProgressPrefix } from '../storage/keys.js';
+import { localKeys, parseJSON, readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 import { PortOffice } from './port-office.js';
 
 /* The hold tracks retained fish separately from the lifetime angling journal. */
@@ -29,8 +30,7 @@ const FishMarket = {
     const species=fish.species.id, kg=fish.weight, value=this.baseValue[fish.species.rarity]+Math.round(4*kg);
     const log=kept ? VoyageLog.fishEvent(key,'留存'+fish.species.name) : null;
     const slip={species,value,kg,note,kept,log,cargoLoss:Ledger.state.navigation.cargoLoss,archiveId:Ledger.state?.archiveId};
-    try { localStorage.setItem(key,JSON.stringify(slip)); }
-    catch {
+    if (!writeLocal(key,JSON.stringify(slip))) {
       // With no localStorage slip, retire the optimistic note at commit before
       // the open guide combines the new ledger with this tab's pending catches.
       return Ledger.change(draft=>{
@@ -49,22 +49,20 @@ const FishMarket = {
     lot.count++; lot.value+=value;
   },
   async restore() {
-    let keys;
-    try { keys=Object.keys(localStorage).filter(key=>key.startsWith(this.receiptPrefix)); } catch { return; }
+    const keys=localKeys(this.receiptPrefix);
     if (keys.length) await this.settle(keys);
   },
   async settle(keys) {
     // A landed fish stays on the delivery slip through a reload. Its receipt
     // and hold balance commit together, including when a second tab gets here first.
     const settled=await Ledger.write(({fishMarket,archiveId,logbook,navigation},store)=>{
-      const receipts=(fishMarket.receipts || []).filter(key=>localStorage.getItem(key)!==null);
+      const receipts=(fishMarket.receipts || []).filter(key=>readLocal(key)!==null);
       const done=[];
       for (const key of keys) {
-        const raw=localStorage.getItem(key);
+        const raw=readLocal(key);
         if (raw===null) continue;
         if (!receipts.includes(key)) {
-          let slip;
-          try { slip=JSON.parse(raw); } catch {}
+          const slip=parseJSON(raw);
           const id=slip?.species, note=slip?.note;
           const valid=typeof id==='string' && id.length>0 && !Object.hasOwn(Object.prototype,id) &&
             Number.isSafeInteger(slip.value) && slip.value>0 &&
@@ -81,11 +79,8 @@ const FishMarket = {
           if (slip.archiveId===archiveId) {
             this.credit(fishMarket,slip,navigation);
             const log=slip.log;
-            if (log && VoyageLog.validId(log.id) && Number.isSafeInteger(log.started) &&
-                Number.isSafeInteger(log.distance) && Array.isArray(log.events) && log.events.length<=1) {
-              // Fish settlement is authoritative even if optional history data is damaged.
-              try { VoyageLog.validate({voyages:[{...log,note:''}]}); VoyageLog.merge(logbook,log); } catch {}
-            }
+            // Fish settlement is authoritative even if optional history data is damaged.
+            if (log && VoyageLog.validVoyage(log) && log.events.length<=1) VoyageLog.merge(logbook,log);
           }
           receipts.push(key);
         }
@@ -95,7 +90,7 @@ const FishMarket = {
       return done;
     });
     // If the browser denies cleanup, the committed receipt still prevents re-credit.
-    try { for (const key of settled) localStorage.removeItem(key); } catch {}
+    for (const key of settled) removeLocal(key);
   },
   // The buyer pays the blended price for an entire lot. Each successive fish
   // uses the next demand step, including when one boat unloads the whole hold.
@@ -154,7 +149,7 @@ const FishMarket = {
     const bait=Fishing.baits.find(b=>b.id===id && b.method==='float');
     const rod=Fishing.rods.find(r=>r.id===id && r.price);
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       const price=bait?.packPrice ?? rod.price, market=draft.fishMarket;
       if (rod && market.rods.includes(id)) throw new Error('此竿已在钓具箱中。');
       Treasury.post(draft,-price,'购入'+(bait || rod).name);
@@ -170,7 +165,7 @@ const FishMarket = {
   },
   sell(id,lot,offer,portId,seasonOffer) {
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       const market=draft.fishMarket, current=market.hold[id], grade=this.grade(id);
       if (this.reservation(market)?.id===id) throw Error('这批鱼要交给饭馆，退单后才能整批卖出。');
       if (!current || current.count!==lot.count || current.value!==lot.value || this.bid(draft,portId,grade,current)!==offer)
@@ -195,7 +190,7 @@ const FishMarket = {
   },
   accept(recipe,portId,offer) {
     return Ledger.change(draft=>{
-      const port=PortOffice.requirePort(portId), market=draft.fishMarket;
+      const port=requireHarbour(portId), market=draft.fishMarket;
       if (market.order) throw new Error('已有一份饭馆委托待交。');
       const terms=this.terms(draft,portId,recipe);
       if (terms.bonus!==offer.bonus || terms.rate!==offer.rate) throw Error('菜单报价已更新，请重新接单。');
@@ -221,7 +216,7 @@ const FishMarket = {
     return Ledger.change(draft=>{
       const market=draft.fishMarket, order=market.order;
       if (!order || order.ticket!==ticket) throw new Error('这份饭馆委托已结束。');
-      PortOffice.requirePort(order.port);
+      requireHarbour(order.port);
       if (deliver) {
         const recipe=this.menu.find(entry=>entry.id===order.recipe);
         const item=this.ingredients(recipe,market.hold);
@@ -242,7 +237,7 @@ const FishMarket = {
     });
   },
   render(root,desk) {
-    const {fishMarket:market,coins}=Ledger.state, port=PortOffice.atPort(), portId=port?.id;
+    const {fishMarket:market,coins}=Ledger.state, port=harbourAt(), portId=port?.id;
     const el=(tag,text='',cls='')=>{
       const node=document.createElement(tag); node.textContent=text;
       if (cls) node.className=cls;

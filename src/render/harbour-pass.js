@@ -10,7 +10,7 @@ import { Islands } from '../world/coastlines.js';
 import { Sky } from '../world/sky.js';
 import { WMap, Weather } from '../world/weather.js';
 import { lighthouseLensY } from '../world/landmarks.js';
-import { waterplanes } from '../vessels/sailing.js';
+import { waterplanes } from '../vessels/hull-dynamics.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
 import { lightMesh } from './scene-resources.js';
 import { HarbourScene, visibleHarbourPort, worldPropCollectors } from './harbour-scene.js';

@@ -34,16 +34,21 @@ async function main() {
       await page.keyboard.press('Escape');
       await page.locator('#launch').click();
       const approach=await page.evaluate(()=>{
-        let braking=false,grounded=false;
+        let held='',grounded=false;
+        const key=(type,k)=>window.dispatchEvent(new KeyboardEvent(type,{code:'Key'+k,key:k.toLowerCase()}));
+        const press=(k,on)=>{ if(held.includes(k)===on) return; key(on?'keydown':'keyup',k); held=on?held+k:held.replace(k,''); };
         for(let i=0;i<3600;i++){
-          const f=sailQA.ShoreSalvage.fix(0);
-          if(!braking && f.range<21){
-            window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyX',key:'x'})); braking=true;
-          }
+          const f=sailQA.ShoreSalvage.fix(0), {ship}=sailQA.Boat;
           if(f.alongside && f.slow){
             sailQA.ShoreSalvage.hud(); sailQA.render();
             return {side:f.side,knots:Math.hypot(sailQA.Boat.u,sailQA.Boat.v)*1.944,seconds:i/30,grounded,mark:sailQA.Chart.target?.id};
           }
+          // Aim just beside the float so it slides along the hull; brake only while it is still ahead, else run on and come round.
+          const past=f.fore<-Math.max(4.2,ship.length*.4);
+          press('X',f.range<21 && !past);
+          const bearing=sailQA.courseTo(sailQA.ShoreSalvage.point(0)).bearing+Math.atan(6/Math.max(f.range,6))*180/Math.PI;
+          const error=sailQA.angWrap(-bearing*Math.PI/180-sailQA.Boat.heading)-1.8*sailQA.Boat.yawRate;
+          press('A',error>.035); press('D',error<-.035);
           sailQA.step(1/30); grounded ||= sailQA.Boat.ground>0;
         }
         throw Error('没有靠上失物，最后船位 '+JSON.stringify(sailQA.ShoreSalvage.fix(0)));
@@ -56,7 +61,7 @@ async function main() {
       if(!carryMail) await photo('浮球靠舷');
       await page.locator('[data-hook='+approach.side+']').click();
       await page.waitForFunction(()=>sailQA.Ledger.state.salvage.aboard);
-      await page.keyboard.up('x');
+      await page.evaluate(()=>['X','A','D'].forEach(k=>window.dispatchEvent(new KeyboardEvent('keyup',{code:'Key'+k,key:k.toLowerCase()}))));
       await page.locator('#port-open').click();
       assert.equal(await action('sell').count(),0);
       // Chart the real home mooring. The compass bearing drives ordinary A/D input.
@@ -71,7 +76,7 @@ async function main() {
           held=next;
         }
         let n=0,turning=true; const dest=sailQA.HARBOURS.find(p=>p.id==='home');
-        for (;n<2800 && sailQA.PortOffice.atPort()!==dest;n++){
+        for (;n<2800 && sailQA.harbourAt()!==dest;n++){
           const fix=sailQA.Chart.pilotage();
           if (Math.abs(sailQA.angWrap(sailQA.Boat.heading))<.35) turning=false;
           const bearing=turning?0:fix.aim ?? sailQA.courseTo(dest).bearing;
@@ -80,7 +85,7 @@ async function main() {
           for(let j=0;j<4;j++){sailQA.step(1/30);grounded ||=sailQA.Boat.ground>0;}
         }
         steer(''); sailQA.render();
-        return {port:sailQA.PortOffice.atPort()?.id,seconds:n*4/30,grounded,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),
+        return {port:sailQA.harbourAt()?.id,seconds:n*4/30,grounded,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),
           cargo:sailQA.Ledger.state.freight.cargo?.id};
       });
       assert.equal(home.port,'home',JSON.stringify(home)); assert.ok(!home.grounded);
@@ -92,7 +97,7 @@ async function main() {
     const other=await recover(true);
     await page.reload();
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.VoyageSurvival.loaded);
-    const restored=await page.evaluate(()=>({port:sailQA.PortOffice.atPort()?.id,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),
+    const restored=await page.evaluate(()=>({port:sailQA.harbourAt()?.id,x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),
       salvage:sailQA.Ledger.state.salvage.aboard,cargo:sailQA.Ledger.state.freight.cargo}));
     assert.equal(restored.port,'home','Reload keeps the home berth reached under sail');
     assert.ok(Math.hypot(restored.x-other.home.x,restored.z-other.home.z)<1,'Reload restores the last metre sailed');

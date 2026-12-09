@@ -1,3 +1,5 @@
+import { harbourAt, requireHarbour } from '../harbour/port.js';
+import { Activity } from '../voyage/activity.js';
 import { Boat } from './boat-state.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
@@ -13,7 +15,7 @@ import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { rigSpanBuffer } from './geometry.js';
 import { shipRecord } from './fleet-catalog.js';
-import { UI, TempleView, Fishing, Ledger, Freight, CampShore, SailTrial, Anchorage, VoyageSurvival, HomeBay, ChartSurvey, Naturalist, FishMarket, Treasury, PortOffice, readGraphicsVoyage } from '../voyage/aboard.js';
+import { UI, Fishing, Ledger, Freight, CampShore, Anchorage, VoyageSurvival, HomeBay, ChartSurvey, FishMarket, Treasury, PortOffice, readGraphicsVoyage } from '../voyage/aboard.js';
 
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
@@ -180,7 +182,7 @@ const Shipyard = {
         else delete fit.name;
       }
       if (dye!==undefined && dye!==fit.dye) {
-        if (!PortOffice.atPort() || Boat.ship!==ship) throw Error('靠港后才可更换帆布。');
+        if (!harbourAt() || Boat.ship!==ship) throw Error('靠港后才可更换帆布。');
         if (!Object.hasOwn(this.dyes,dye) || (dye!=='original' && !fit.wardrobe.includes(dye)))
           throw Error('可更换本船帆柜里已有的颜色。');
         fit.dye=dye;
@@ -200,7 +202,7 @@ const Shipyard = {
   berthBlock(ship,account=Ledger.state) {
     if (account.navigation?.casualty || !VoyageSurvival.canAct) return '请先回到船上或完成海难结算';
     if (Anchorage.point) return '先起锚，再换船';
-    if (!PortOffice.atPort()) return '靠港后才能换船';
+    if (!harbourAt()) return '靠港后才能换船';
     if (account.freight.cargo || account.offshoreMail.active || account.mailRelay.active || account.fogVoyage.active)
       return '先交接或撤销在途委托';
     if (account.fleet.salvage?.[ship.id]) return '该船待打捞';
@@ -216,7 +218,7 @@ const Shipyard = {
       throw Error('船位刚在另一处更新，请重新打开航簿。');
     if ((other && !other.rest) || account.freight.cargo || account.mailRelay.active ||
         Anchorage.point || HomeBay.held || CampShore.active ||
-        Fishing.phase!=='off' || Naturalist.active || TempleView.active || SailTrial.phase==='sailing')
+        Activity.fishing!=='off' || Activity.naturalist || Activity.temple || Activity.trial==='sailing')
       throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
     const b=trip.boat, ship=FLEET.find(hull=>hull.id===b?.ship);
     if (!ship || !account.fleet.owned[ship.id]) throw Error('这趟航程的原船不在船队里。');
@@ -240,9 +242,9 @@ const Shipyard = {
     return FishMarket.holdKg(account.fishMarket)+amount<=ship.capacityKg;
   },
   board(ship,purchase) {
-    const port=PortOffice.atPort();
+    const port=harbourAt();
     return Ledger.change(draft=>{
-      PortOffice.requirePort(port?.id);
+      requireHarbour(port?.id);
       this.requireVoyage(draft);
       if (draft.fleet.salvage?.[ship.id]) throw Error('这艘船正在沉船待打捞，请先打捞或放弃残值。');
       const block=this.berthBlock(ship,draft);
@@ -262,7 +264,7 @@ const Shipyard = {
   },
   insure(portId, shipId, expectedPremium) {
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       this.requireVoyage(draft);
       const ship=FLEET.find(item=>item.id===shipId);
       if (!ship || ship.price<=0 || !draft.fleet.owned[shipId]) throw Error('只能为已购自用船办理船险。');
@@ -282,7 +284,7 @@ const Shipyard = {
   },
   raiseSalvage(portId, shipId, useLoan=false, expectedFee, expectedId) {
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       this.requireVoyage(draft);
       const record=draft.fleet.salvage?.[shipId];
       if (!record || (expectedId && record.id!==expectedId)) throw Error('这艘船的打捞记录刚变过。');
@@ -306,7 +308,7 @@ const Shipyard = {
   },
   forfeitSalvage(portId, shipId, expectedId) {
     return Ledger.change(draft=>{
-      PortOffice.requirePort(portId);
+      requireHarbour(portId);
       this.requireVoyage(draft);
       const record=draft.fleet.salvage?.[shipId];
       if (!record || (expectedId && record.id!==expectedId)) throw Error('这艘船的打捞记录刚变过。');
@@ -432,7 +434,7 @@ const Shipyard = {
     } catch(error) { UI.toast('船况没记下来 · '+error.message); }
   },
   render(root) {
-    const account=Ledger.state, ship=Boat.ship, fit=this.fit(ship.id), balance=account.coins, port=PortOffice.atPort();
+    const account=Ledger.state, ship=Boat.ship, fit=this.fit(ship.id), balance=account.coins, port=harbourAt();
     const heading=document.createElement('h3');
     heading.append(document.createElement('bdi'), ' · '+this.grades[ship.grade]+' · '+ship.type);
     heading.firstElementChild.textContent=this.displayName(ship);
@@ -468,7 +470,7 @@ const Shipyard = {
       else if (balance<price) button.title='银币不够';
       button.onclick=()=>PortOffice.run(()=>Ledger.change(draft=>{
         this.requireVoyage(draft);
-        if (!port || PortOffice.atPort()?.id!==port.id || Boat.ship.id!==ship.id) throw Error('得开到这座港里才能办。');
+        if (!port || harbourAt()?.id!==port.id || Boat.ship.id!==ship.id) throw Error('得开到这座港里才能办。');
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
         Treasury.post(draft,-price,ship.name+' · '+name);

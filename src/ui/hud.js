@@ -1,3 +1,5 @@
+import { harbourAt } from '../harbour/port.js';
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
 import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute, toast, toastClock } from './dom.js';
@@ -6,12 +8,12 @@ import { graphicsRecoveryKey, graphicsRecoveryMode, voyageStoragePrefix } from '
 import { Globe, SeaRegions } from '../world/geography.js';
 import { TAU, clamp, bearingDeg, compassPoint } from '../core/math.js';
 import { Waves } from '../world/waves.js';
-import { Sky } from '../world/sky.js';
+import { skyReading } from '../world/sky.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
-import { CALM_WIND, OVR, Weather } from '../world/weather.js';
+import { OVR, Weather } from '../world/weather.js';
 import { DeckWash } from '../vessels/deck-wash.js';
-import { keelDraft, waterplanes } from '../vessels/sailing.js';
+import { keelDraft, waterplanes } from '../vessels/hull-dynamics.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { Snd } from '../audio/soundscape.js';
 import { manualPace } from '../voyage/routes.js';
@@ -23,7 +25,7 @@ import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, bearingText, distanceText, noGoAngle } from '../navigation/chart.js';
-import { TempleView } from '../voyage/temple-view.js';
+
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
   TouchHelm, bindSailingButton, cancelButtonOrder, cancelSailingButtons, input, resetInput,
@@ -31,7 +33,7 @@ import {
 } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, recoveredVoyage } from '../voyage/state.js';
 import { showDockModels } from '../render/passes/dock-preview.js';
@@ -50,21 +52,6 @@ import { activateVoyageAudio, applyVolume, unfoldPaper } from '../audio/voyage-a
 import { setSail } from '../voyage/aboard.js';
 
 /* ---------- HUD ---------- */
-function skyReading(W, sunY=Sky.sunDir[1]) {
-  if (W.lightning > .46) return ['storm','雷暴'];
-  if (W.wind > 21) return ['tempest','风暴'];
-  if (W.rain > .90) return ['downpour','暴雨'];
-  if (W.rain > .62) return ['heavyRain','大雨'];
-  if (W.rain > .25) return ['rain','中雨'];
-  if (W.rain > .05) return ['drizzle','小雨'];
-  if (W.fogA > .42) return ['fog','有雾'];
-  if (W.wind >= 13.9) return ['gale','大风'];
-  if (W.wind < CALM_WIND) return ['calm','无风'];
-  if (W.wind < 3.4) return ['breeze','微风'];
-  if (W.cloud > .77) return ['overcast','阴天'];
-  if (W.cloud > .47) return ['cloud','多云'];
-  return sunY < -.05 ? ['night','晴夜'] : ['clear','晴朗'];
-}
 const UI = {
   t: 0, chartT: 0, quiet: 0, hidden: false, previewHotkeys: true,
   init() {
@@ -312,7 +299,7 @@ const UI = {
           const preview=isVoyagePreview(), purchase=!Ledger.state.fleet.owned[ship.id];
           if (!preview) await Shipyard.board(ship,purchase);
           this.board(ship);
-          try { localStorage.setItem(voyageProgressPrefix()+'ship',ship.id); } catch {}
+          writeLocal(voyageProgressPrefix()+'ship',ship.id);
           byId('fleet').close();
           this.toast(Shipyard.displayName(ship)+' · '+(preview?'试航':purchase?'已购并换乘':'已换乘'));
         } catch(error) {
@@ -355,7 +342,7 @@ const UI = {
     this.gauge();
   },
   startTrial() {
-    if (Fishing.phase !== 'off' || TempleView.active) { this.toast('先回水面再试航','warn'); return; }
+    if (Activity.fishing !== 'off' || Activity.temple) { this.toast('先回水面再试航','warn'); return; }
     Cabin.close();
     const reason = SailTrial.start();
     if (reason) { this.toast(reason,'warn'); return; }
@@ -366,8 +353,8 @@ const UI = {
   },
   trialReadout() {
     const trial = SailTrial, idle = trial.phase === 'idle', done = trial.phase === 'finished';
-    byId('trial-panel').toggleAttribute('hidden', TempleView.active);
-    byId('trial-start').toggleAttribute('hidden', !idle || TempleView.active);
+    byId('trial-panel').toggleAttribute('hidden', Activity.temple);
+    byId('trial-start').toggleAttribute('hidden', !idle || Activity.temple);
     byId('trial-card').toggleAttribute('hidden', idle);
     if (idle) return;
     const labels = ['横风起速', '抢上风标', '放帆冲线'];
@@ -454,7 +441,7 @@ const UI = {
   },
   markShip(resetIdentity=false) {
     const list=byId('fleet-list'), seaStrip=byId('fleet-seamanship');
-    const preview=isVoyagePreview(), account=Ledger.state, port=PortOffice.atPort();
+    const preview=isVoyagePreview(), account=Ledger.state, port=harbourAt();
     const runFleetAction=async fn=>{
       if (this.fleetBusy) return;
       this.fleetBusy=true; this.markShip();
@@ -614,13 +601,16 @@ const UI = {
     dye.dataset.saved=fit.dye;
     const busy=!Ledger.loaded || isVoyagePreview() || !VoyageSurvival.canAct || Object.hasOwn(form.dataset,'saving');
     name.readOnly=busy;
-    dye.disabled=busy || !PortOffice.atPort() || colors.length<2;
+    dye.disabled=busy || !harbourAt() || colors.length<2;
     form.querySelector('button').disabled=busy ||
       (name.value===name.dataset.saved && (dye.disabled || dye.value===dye.dataset.saved));
   },
   leaveChart() {
     byId('chart').close();
     if (PortOffice.panel.open) PortOffice.panel.close();
+    // Opening the chart hides the mail card. The map action refreshes that card
+    // while the dialog is still open, so closing has to show it again itself.
+    Mailwatch.update();
   },
   locateOnChart(place) {
     this.togglePanel('chart', byId('port-office').open);
@@ -645,7 +635,7 @@ const UI = {
     if (id === 'help') {
       const view=byId('sailing-view');
       view.value=String(Cam.mode);
-      view.disabled=CampShore.active || Fishing.phase!=='off' || TempleView.active;
+      view.disabled=CampShore.active || Activity.fishing!=='off' || Activity.temple;
     }
     if (id === 'chart') Chart.draw();
     if (id === 'fleet') {
@@ -673,7 +663,7 @@ const UI = {
       this.surgeButton.disabled = false;
       this.surgeButton.textContent = '试一次海啸长浪';
     }
-    if (Naturalist.active) Naturalist.update();
+    if (Activity.naturalist) Naturalist.update();
     FogVoyage.hud();
     ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync(); Archaeology.hud();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
@@ -686,7 +676,7 @@ const UI = {
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
     const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
-    const water = PortOffice.atPort()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
+    const water = harbourAt()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
     setReadout(byId('deck-location'), water);
     setReadout(byId('deck-vessel'), Shipyard.displayName(Boat.ship));
     const clockNote=S.clockSlowed ? ' · 航行时钟已减速' : '';
@@ -778,4 +768,4 @@ const UI = {
   }
 };
 
-export { UI, skyReading };
+export { UI };

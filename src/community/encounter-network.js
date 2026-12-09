@@ -199,7 +199,7 @@ class EncounterNetwork {
     this.clearPeer();
     if (socket) {
       socket.onopen=socket.onmessage=socket.onclose=null;
-      try { socket.close(1000,'Leaving encounters'); } catch {}
+      socket.close(1000,'Leaving encounters');
     }
   }
 

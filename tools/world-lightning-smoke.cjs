@@ -56,7 +56,11 @@ function exerciseLightning() {
   sailQA.gl.drawArraysInstanced=function(...args) {
     if(sailQA.gl.getParameter(sailQA.gl.CURRENT_PROGRAM)===sailQA.PR.lightning.p){
       const fbo=sailQA.gl.getParameter(sailQA.gl.DRAW_FRAMEBUFFER_BINDING);
-      draws.push({target:fbo===sailQA.RT.mirrorFBO?'mirror':fbo===sailQA.RT.sceneFBO || fbo===sailQA.RT.ms?'scene':'other',count:args[3]});
+      // The reflection draw must land in the framebuffer beginMirror selected,
+      // including the half-size target used once the sea is rough enough.
+      const mirror=fbo===sailQA.MirrorView.fbo;
+      const scene=fbo===sailQA.RT.sceneFBO || fbo===sailQA.RT.ms;
+      draws.push({target:mirror?'mirror':scene?'scene':'other',count:args[3]});
     }
     return draw.apply(this,args);
   };
@@ -120,7 +124,7 @@ async function main(){
         assert.deepEqual(result.center,result.after);
         assert.ok(Math.abs(result.before[0]-290-result.rebased[0])<.001);
         assert.ok(Math.abs(result.before[2]-144-result.rebased[2])<.001);
-        assert.deepEqual(result.draws.map(draw=>draw.target),['mirror','scene']);
+        assert.deepEqual(result.draws.map(draw=>draw.target),['mirror','scene'],JSON.stringify(result.draws));
         assert.ok(result.draws.every(draw=>draw.count===result.count));
         assert.ok(result.probeDisabled);
         assert.ok(result.visible.lit>20 && result.blocked.lit===0,'Channel must obey scene depth');

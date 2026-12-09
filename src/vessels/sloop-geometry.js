@@ -7,7 +7,7 @@ import { measureCanvas } from './sail-plan.js';
 
 export const sloopSpecification = { id: 'sloop', name: '白鹭', handling: '灵活转舵', type: '单桅斜桁渔船', note: '掌舵人坐在艉板上，一面补过的灰麻帆撑开两根木桁。船轻，遇短浪抬头快。',
     grade: 1, price: 0, directPrice: 0, capacityKg: 240, seaworthiness: 1,
-    motion: {heave: 2.05, pitch: 2.20, roll: 2.85, damping: .71},
+    motion: {heave: 2.05, pitch: 2.20, roll: 2.85, damping: .71, rollDamping: .55},
     length: 7, beam: 2.24, loadDraft: .18, coaming: .193, sternTaper: .68, depth: 1, hullOffset: 0, inertia: 1, drive: 1, hullSpeed: 2.7, helm: 1, heel: 1 };
 
 function addCoirFender(hull,ship,station) {

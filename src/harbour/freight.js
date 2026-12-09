@@ -1,18 +1,20 @@
+import { harbourAt } from './port.js';
+import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, HARBOURS, sleeperBank } from '../world/geography.js';
-import { byId, confirmAction } from '../ui/dom.js';
+import { DEPARTURE, HARBOURS, sleeperBank, chartLeg } from '../world/geography.js';
+import { byId, confirmAction, toast } from '../ui/dom.js';
 import { clamp, lerp, smooth } from '../core/math.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { SeaRisk, Weather } from '../world/weather.js';
 import { Snd } from '../audio/soundscape.js';
-import { Chart, chartLeg, courseTo } from '../navigation/chart.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { UI } from '../ui/hud.js';
+import { Chart, courseTo } from '../navigation/chart.js';
+
+
+
 import { fishingBedAt } from '../fishing/grounds-and-gear.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { FishMarket } from './fish-market.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, underway } from '../voyage/state.js';
@@ -109,7 +111,7 @@ const Freight = {
   start(kind,order) {
     return Ledger.change(draft=>{
       Shipyard.requireVoyage(draft);
-      const from=PortOffice.atPort();
+      const from=harbourAt();
       if (!from || draft.freight.cargo) throw Error('先卸下眼下的货，再在港里接单。');
       const to=HARBOURS.find(p=>p!==from);
       const cargo={id:randomId(),
@@ -208,7 +210,7 @@ const Freight = {
       if (impacts && !c.rattling && c.condition<previous && S.simT>=(c.nextClink || 0)) {
         c.clinkHint=landing?'船底拍进浪里，玻璃箱跟着一震':slam>1.15?'箱里叮地一碰，船头正在拍浪':'玻璃碰着箱边了，试着收一点帆';
         c.clinkUntil=S.simT+4; c.nextClink=S.simT+14;
-        if (Fishing.phase==='off' && !Naturalist.active && !TempleView.active) {
+        if (Activity.fishing==='off' && !Activity.naturalist && !Activity.temple) {
           Snd.glassTap(c.origin==='home',clamp(Math.max(heel,slam/3),0,1));
         }
       }
@@ -226,7 +228,7 @@ const Freight = {
     Ledger.change(d=>{
       const c=d.freight.cargo;
       if (c?.id===id && c.owner===this.owner) Object.assign(c,{x,z,elapsed,condition});
-    }).catch(err=>UI.toast('货运进度保存失败 · '+err.message)).finally(()=>{this.saving=false;});
+    }).catch(err=>toast('货运进度保存失败 · '+err.message)).finally(()=>{this.saving=false;});
   },
   resume(id) {
     return Ledger.change(d=>{
@@ -247,7 +249,7 @@ const Freight = {
       Shipyard.requireVoyage(d);
       const saved=d.freight.cargo, live=this.current();
       if (saved?.id!==id || saved.owner!==this.owner || live?.id!==id ||
-          PortOffice.atPort()?.id!==saved.destination) throw Error('把货送到收货港再交。');
+          harbourAt()?.id!==saved.destination) throw Error('把货送到收货港再交。');
       const route=this.routes[saved.kind];
       if (route && (!this.hasStation(saved) || Boat.ship.grade<route.grade)) throw Error('先用合适的船完成海上这一站。');
       const trade=saved.kind==='trade' && this.proceeds(saved.terms,live.condition);
@@ -403,7 +405,7 @@ function renderPartnership(details,account,port,wasOpen) {
 
 function renderTreasury(root,shareOpen) {
   const account=Ledger.state, {finance,coins}=account, {debt,turn}=finance;
-  const port=PortOffice.atPort(), terms=Treasury.terms(account);
+  const port=harbourAt(), terms=Treasury.terms(account);
   root.append(byId('treasury-page').content.cloneNode(true));
   const field=selector=>root.querySelector(selector);
   const number=value=>value.toLocaleString('zh-CN');

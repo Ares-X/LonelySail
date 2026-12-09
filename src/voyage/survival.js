@@ -1,8 +1,11 @@
+import { harbourAt } from '../harbour/port.js';
+import { UI } from './aboard.js';
+import { Activity } from './activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
 import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
+import { byId, closeDeckTools, setReadout, toast } from '../ui/dom.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { bootRoot } from '../startup/cover-state.js';
@@ -25,13 +28,12 @@ import { Cam } from './camera.js';
 import { Cabin } from './cabin.js';
 import { HomeBay } from './home-bay.js';
 import { bearingText } from '../navigation/chart.js';
-import { removeLocal, writeLocal } from '../storage/keys.js';
+import { parseJSON, readLocalJSON, readSession, removeLocal, removeSession, writeLocal, writeSession } from '../storage/keys.js';
 import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
-import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -48,7 +50,8 @@ import { CampShore } from '../camping/shore.js';
 // Irreversible loss is first recorded as a small receipt. If the page closes
 // before IndexedDB commits, the next tab can finish the same transaction.
 const VoyageSurvival = {
-  phase:'aboard', flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
+  get phase() { return Activity.survival; }, set phase(value) { Activity.survival=value; },
+  flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
   berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
   wreckKey:'lone-sail.wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0,
   init() {
@@ -71,9 +74,9 @@ const VoyageSurvival = {
       addEventListener('ledgerchange',()=>{
         if (Ledger.state.navigation.epoch!==this.epoch) this.restore();
       });
-    }).catch(error=>UI.toast(error.message));
+    }).catch(error=>toast(error.message));
     addEventListener('storage',event=>{
-      if (event.key===this.wreckKey && event.newValue) this.settle().catch(error=>UI.toast(error.message));
+      if (event.key===this.wreckKey && event.newValue) this.settle().catch(error=>toast(error.message));
     });
     document.addEventListener('visibilitychange',()=>{
       if (document.hidden) this.checkpoint(true);
@@ -82,10 +85,8 @@ const VoyageSurvival = {
       // The browser can discard the final IndexedDB callbacks during navigation.
       // Keep this tab's last position until its next document can check ownership.
       if (this.loaded && underway && !runtimeHalted && !Ledger.restarting && this.phase==='aboard' && !Anchorage.point) {
-        try {
-          sessionStorage.setItem(this.departureKey,JSON.stringify({url:location.href,
-            archive:Ledger.state.archiveId ?? null,savedAt:Date.now(),boat:voyageCheckpoint()}));
-        } catch {}
+        writeSession(this.departureKey,JSON.stringify({url:location.href,
+          archive:Ledger.state.archiveId ?? null,savedAt:Date.now(),boat:voyageCheckpoint()}));
       }
       this.checkpoint(true);
     });
@@ -93,19 +94,17 @@ const VoyageSurvival = {
   get forcedPace() { return this.phase!=='aboard' || this.danger>0; },
   get canAct() { return this.phase==='aboard' && !this.wreckReceipt(); },
   departingPosition(nav) {
-    try {
-      const raw=sessionStorage.getItem(this.departureKey);
-      if (!raw) return null;
-      sessionStorage.removeItem(this.departureKey);
-      const saved=JSON.parse(raw);
-      if (saved.url!==location.href || saved.archive!==(Ledger.state.archiveId ?? null) ||
-          !Number.isSafeInteger(saved.savedAt) || nav.casualty || nav.position?.swimmer ||
-          saved.savedAt<=(nav.position?.savedAt ?? 0) || !saved.boat) return null;
-      const boat=readGraphicsVoyage(saved.boat);
-      if (boat?.epoch===nav.epoch && boat.ship===Ledger.state.fleet.active) {
-        return {...boat,savedAt:saved.savedAt,weatherTime:boat.airTime,swimmer:null};
-      }
-    } catch {}
+    const raw=readSession(this.departureKey);
+    if (!raw) return null;
+    removeSession(this.departureKey);
+    const saved=parseJSON(raw);
+    if (saved?.url!==location.href || saved.archive!==(Ledger.state.archiveId ?? null) ||
+        !Number.isSafeInteger(saved.savedAt) || nav.casualty || nav.position?.swimmer ||
+        saved.savedAt<=(nav.position?.savedAt ?? 0) || !saved.boat) return null;
+    const boat=readGraphicsVoyage(saved.boat);
+    if (boat?.epoch===nav.epoch && boat.ship===Ledger.state.fleet.active) {
+      return {...boat,savedAt:saved.savedAt,weatherTime:boat.airTime,swimmer:null};
+    }
     return null;
   },
   restore() {
@@ -183,7 +182,7 @@ const VoyageSurvival = {
       Object.assign(nav,{position,berth,weatherTime:position.weatherTime});
       const onboard=draft.freight.cargo;
       if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);
-    }).catch(error=>UI.toast(error.message));
+    }).catch(error=>toast(error.message));
   },
   observe(crest,dt) {
     if (!underway || !this.loaded || this.phase==='wrecked' || CampShore.active || HomeBay.held) return;
@@ -253,7 +252,7 @@ const VoyageSurvival = {
     } else if (this.phase==='aboard' && severity>=1.55 && (beam>.62 || fast>.63)) {
       this.fall(yaw);
     } else if (loss) {
-      UI.toast(this.reason+' · 船况 −'+loss+'%'+(this.flood>.15?' · 船舱进水':''));
+      toast(this.reason+' · 船况 −'+loss+'%'+(this.flood>.15?' · 船舱进水':''));
     }
   },
   damageHold(loss,severity,crestId) {
@@ -275,8 +274,8 @@ const VoyageSurvival = {
         if (cargoLost) draft.freight.cargo=null;
         else draft.freight.cargo.condition=Math.min(draft.freight.cargo.condition,condition);
       }
-    }).then(()=>{if (cargoLost && !this.pending) UI.toast('破浪冲过甲板 · 货物已经落海');})
-      .catch(error=>{if (Freight.lostCargoId===cargo?.id) Freight.lostCargoId=null; UI.toast(error.message);});
+    }).then(()=>{if (cargoLost && !this.pending) toast('破浪冲过甲板 · 货物已经落海');})
+      .catch(error=>{if (Freight.lostCargoId===cargo?.id) Freight.lostCargoId=null; toast(error.message);});
   },
   clearDeck(closePanels=false) {
     if (CampShore.active) CampShore.returnToBoat();
@@ -334,7 +333,7 @@ const VoyageSurvival = {
     const swimmer=this.swimmer;
     this.phase='aboard'; this.swimmer=null; this.swimKeys.clear();
     this.playWaterTransition(swimmer,true);
-    Cam.first=true; UI.toast('已攀回船 · 先稳住船身');
+    Cam.first=true; toast('已攀回船 · 先稳住船身');
     this.checkpoint(true,true); this.refresh();
   },
   playWaterTransition({x,z},climbing) {
@@ -369,15 +368,12 @@ const VoyageSurvival = {
   shift(x,z) { if (this.swimmer) { this.swimmer.x-=x; this.swimmer.z-=z; } },
   wreckReceipt() {
     if (isVoyagePreview()) return null;
-    try {
-      const record=JSON.parse(localStorage.getItem(this.wreckKey));
-      if (!record || ![record.id,record.reason,record.death].every(value=>typeof value==='string' && value.length>0) ||
-          !Number.isSafeInteger(record.epoch) || record.epoch<0 || !Number.isFinite(record.weatherTime) || record.weatherTime<0 ||
-          !FLEET.some(ship=>ship.id===record.ship) || !HARBOURS.some(port=>port.id===record.berth)) return null;
-      if (record.journal) VoyageLog.validate({voyages:[{...record.journal,note:''}]});
-      return record;
-    } catch {}
-    return null;
+    const record=readLocalJSON(this.wreckKey);
+    if (!record || ![record.id,record.reason,record.death].every(value=>typeof value==='string' && value.length>0) ||
+        !Number.isSafeInteger(record.epoch) || record.epoch<0 || !Number.isFinite(record.weatherTime) || record.weatherTime<0 ||
+        !FLEET.some(ship=>ship.id===record.ship) || !HARBOURS.some(port=>port.id===record.berth) ||
+        (record.journal && !VoyageLog.validVoyage(record.journal))) return null;
+    return record;
   },
   lose(reason) {
     if (this.phase==='wrecked') return;
@@ -402,7 +398,7 @@ const VoyageSurvival = {
     this.refresh();
     if (isVoyagePreview()) return;
     writeLocal(this.wreckKey,JSON.stringify(casualty));
-    this.settle().catch(error=>{UI.toast(error.message); this.report();});
+    this.settle().catch(error=>{toast(error.message); this.report();});
   },
   settle() {
     if (this.settling) return this.settling;
@@ -554,7 +550,7 @@ const VoyageSurvival = {
   },
   refresh() {
     if (this.phase==='aboard' && underway && this.danger<=0) {
-      const port=PortOffice.atPort();
+      const port=harbourAt();
       if (port && Math.hypot(Boat.u,Boat.v)<1.1) this.berth=port.id;
     }
     const a=this.lookout, notice=byId('voyage-danger');

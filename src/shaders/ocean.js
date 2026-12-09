@@ -4,6 +4,7 @@ import {
   BOAT_SHADOW, GLSL_ANGWRAP, GLSL_COMMON, ND, NW, PREC, SURGE_WAVE, SWELL_BANDS, WIND_SET_END
 } from './sky.js';
 import { SHORE_WAVE_GLSL } from './shore-propagation.js';
+import { SHADED_IMAGE } from './shore.js';
 
 /* ---------- ocean ---------- */
 // Two faces on a monohull, or the outer and inner faces of each canoe.
@@ -666,6 +667,7 @@ vec2 eelWave(float z,float time,float vigor){
 const FS_OCEAN = PREC + EEL_SWIM + TRENCH + GLSL_ANGWRAP + GLSL_COMMON + OCEAN_UNI + BOW_WAVE + BOAT_SHADOW + RAIN_CONTACT + `
 in vec2 vPastCompression;
 in vec3 vWorld,vPassageFace,vShoreSwell; in vec2 vXZ, vSetSlope; in float vH,vWindPuff;
+uniform float uSeaImage; // 1 while shading the single-sample image
 // Relative metres retain precision as the simulation shifts its floating origin.
 uniform vec4 uSeaArea[4],uFarSeaArea[4],uSeaShape[8];
 uniform vec4 uInkBasin; // centre relative to the floating origin, reciprocal half-widths
@@ -2102,7 +2104,11 @@ void main(){
     col+=moonlight*(.046*glints*fresnel*reach*glintVisibility.y);
   }
   // Keep neighbouring hull pixels available through the moon and water slope derivatives.
-  if(insideHull) discard;
+  if(insideHull){
+    // The image records the cut. A copy from a neighbour would put water inside the planking.
+    if(uSeaImage>0.){o=vec4(-1.,-1.,-1.,-dist);return;}
+    discard;
+  }
   // lantern
   vec3 lv=uLanternPos-vWorld; float ld=length(lv); lv/=max(ld,.001);
   // The oil lamp is a small area emitter. Larger facets only catch its light
@@ -2269,11 +2275,19 @@ void main(){
   col=mix(col,mix(uFogCol,horizon,uCoastalBank.z),fogF);
   float rainPath=0.;
   offshoreView(-V,dist,0.,col,rainPath);
-  o=vec4(col,1.);
+  o=vec4(col,uSeaImage>0. ? -dist : 1.);
+}`;
+// The multisampled copy of the sea shaded into the single-sample image.
+const FS_OCEAN_RESOLVE = PREC + SHADED_IMAGE + `
+in vec3 vWorld; out vec4 o;
+void main(){
+  vec3 colour;
+  if(!shadedSurface(vWorld,-1.,colour) || colour.r<-.5)discard;
+  o=vec4(colour,1.);
 }`;
 
 export {
-  EEL_SWIM, FS_OCEAN, OCEAN_UNI, PASSAGE_FRONTS, PASSAGE_WAVE_SPEED, RAIN_CONTACT, STORM_WAVE_SPACING,
+  EEL_SWIM, FS_OCEAN, FS_OCEAN_RESOLVE, OCEAN_UNI, PASSAGE_FRONTS, PASSAGE_WAVE_SPEED, RAIN_CONTACT, STORM_WAVE_SPACING,
   STORM_WAVE_SPEED, STORM_WAVE_TRAINS, STORM_WAVE_WIDTH, TRENCH, VS_OCEAN, WAIST_SHEER, bowHead,
   shoreEncoding
 };

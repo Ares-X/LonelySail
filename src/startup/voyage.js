@@ -1,5 +1,6 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId } from '../ui/dom.js';
+import { byId, toast } from '../ui/dom.js';
 import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
 import { QS, fromRlyeh, isVoyagePreview, voyage } from '../voyage/catalog.js';
 import { DEPARTURE, sleeperBank, templeSite } from '../world/geography.js';
@@ -7,7 +8,8 @@ import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { Spray, initializeWaterplanes } from '../vessels/sailing.js';
+import { Spray } from '../vessels/sailing.js';
+import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
@@ -24,14 +26,14 @@ import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { PassagePilot } from '../navigation/pilotage.js';
 import { installHelmInput, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { UI } from '../ui/hud.js';
 import { FishingEcology } from '../fishing/school-ecology.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { Galley } from '../harbour/galley.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -68,7 +70,7 @@ function voyageGesture() {
 
 // The helmsman holds the heading the voyage opens on until the player steers.
 function steadyDeparture(heading=Boat.heading) {
-  if (!PassagePilot.target && SailTrial.phase!=='sailing') {
+  if (!PassagePilot.target && Activity.trial!=='sailing') {
     PassagePilot.departureHeading=heading;
     PassagePilot.turningOut=Math.abs(angWrap(heading-Boat.heading))>.12;
   }
@@ -77,7 +79,7 @@ function setSail(manual=false) {
   if (!scenePresented && bootRoot.hasAttribute('data-manual-frames')) render();
   if (bootRoot.dataset.boot!=='ready') { requestDeparture(); return; }
   if(manual) Cabin.close();
-  if (VoyageSurvival.phase!=='aboard') return;
+  if (Activity.survival!=='aboard') return;
   if (underway) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio();
     return;
@@ -95,7 +97,7 @@ function setSail(manual=false) {
   byId('keeper-call').hidden=true; manualPace.sync();
   steadyDeparture(departureHeading);
   activateVoyageAudio(true);
-  UI.toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
+  toast(PassagePilot.departureHeading!==null ? '已稳住出港航向 · 转舵即可接管' : '已启航');
 }
 
 function startVoyage() {
@@ -105,7 +107,7 @@ function startVoyage() {
   const modelsReady=prepareVoyageModels(getModelFiles().filter(url=>!isOnDemandModel(url)));
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
-  initializeWaterplanes();
+  initializeWaterplanes(FLEET);
   initializeSceneResources();
   initializeStaticTargets();
   watchGraphicsRecovery();
@@ -114,13 +116,13 @@ function startVoyage() {
   PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); openVoyageLedger();
   byId('quay-deliver').onclick=async function() {
     const cargo=Freight.current();
-    if (this.disabled || !cargo || document.querySelector('dialog[open]') || Fishing.phase!=='off' ||
-        Naturalist.active || TempleView.active || SailTrial.phase==='sailing') return;
+    if (this.disabled || !cargo || document.querySelector('dialog[open]') || Activity.fishing!=='off' ||
+        Activity.naturalist || Activity.temple || Activity.trial==='sailing') return;
     this.disabled=true;
     try {
       if (PassagePilot.target) PassagePilot.stop();
       await Freight.deliver(cargo.id,true);
-    } catch (error) { UI.toast(error.message); }
+    } catch (error) { toast(error.message); }
     finally { this.disabled=false; }
   };
   Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init(); VoyageSurvival.init();

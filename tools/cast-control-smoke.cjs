@@ -58,6 +58,9 @@ async function checkRodAction(page) {
   assert.ok(span(released.hook,forward.hook)<.25,'前送第一帧的钩饵随竿移动');
   assert.deepEqual(await pose(),forward,'重复绘制同一模拟帧不能改变线的两端');
   await finishCast(page);
+  // The strike threshold is rolled per cast. Keep it at its floor so the strike
+  // below does not depend on where the draw lands or on earlier casts on this page.
+  await page.evaluate(()=>{sailQA.Fishing.threshold=2.8;});
   await page.keyboard.down('Space');
   const winding=await page.evaluate(()=>{
     const motion=sailQA.FishingRodMotion, start=motion.crank, startSpool=motion.spool;
@@ -75,7 +78,10 @@ async function checkRodAction(page) {
   await page.evaluate(()=>{
     for (let i=0;i<900 && sailQA.Fishing.phase==='retrieve';i++) sailQA.step(1/60);
   });
-  assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'bite');
+  assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'bite',JSON.stringify(await page.evaluate(()=>{
+    const f=sailQA.Fishing;
+    return {message:f.message,distance:f.distance,interest:f.interest,threshold:f.threshold,pressure:f.school?.pressure};
+  })));
   const bite=await pose();
   await page.keyboard.up('Space');
   const struck=await pose();

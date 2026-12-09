@@ -1,16 +1,17 @@
-import { HARBOURS } from '../world/geography.js';
+import { harbourAt } from './port.js';
+import { Activity } from '../voyage/activity.js';
+import { HARBOURS, chartLeg } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, confirmAction, officeIcon } from '../ui/dom.js';
+import { byId, confirmAction, officeIcon, toast } from '../ui/dom.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
-import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
+import { PassagePilot } from '../navigation/pilotage.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { VoyageJournal } from '../journal/voyage-journal.js';
-import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { FishMarket } from './fish-market.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Ledger } from '../storage/ledger.js';
@@ -18,21 +19,13 @@ import { ShoreSalvage } from './shore-salvage.js';
 import { Freight, renderTreasury, renderWaveDifficulty } from './freight.js';
 import { FogVoyage } from './fog-voyage.js';
 import { activateVoyageAudio, unfoldPaper } from '../audio/voyage-audio.js';
-import { setSail } from '../voyage/aboard.js';
+import { setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from './contracts.js';
 import { compassPoint } from '../core/math.js';
 import { underway } from '../voyage/state.js';
 
 const PortOffice = {
   tab:'freight', busy:false,
-  requirePort(id) {
-    const port=this.atPort();
-    if (!port || port.id!==id) throw Error('回原来那座港再办。');
-    return port;
-  },
-  atPort() {
-    return HARBOURS.find(p=>chartLeg(Weather.absX(),Weather.absZ(),p.x,p.z).range<=p.radius) || null;
-  },
   init() {
     this.panel=byId('port-office');
     this.content=byId('office-content');
@@ -86,7 +79,7 @@ const PortOffice = {
     return port?.id==='home' && ledger && !ledger.cargo && !ledger.lensInstalled;
   },
   refresh() {
-    const port=this.atPort();
+    const port=harbourAt();
     byId('keeper-call').hidden=underway || !Ledger.loaded || !this.keeperWaiting(port);
     if (!this.panel?.open || !Ledger.state) return;
     this.readLetter=!!(this.readLetter && this.tab==='freight' && this.keeperWaiting(port));
@@ -234,7 +227,7 @@ const PortOffice = {
       entry('back',merchant?'弃货止航':'撤回运单',merchant?'卸下这批玻璃，结束这趟买卖。':'退掉这单就没运费了。',cancel);
     } else if (port) {
       const dest=HARBOURS.find(p=>p!==port), offers=document.createElement('div');
-      const letter=this.keeperWaiting(port) && Fishing.phase==='off' && !Naturalist.active && SailTrial.phase!=='sailing';
+      const letter=this.keeperWaiting(port) && Activity.fishing==='off' && !Activity.naturalist && Activity.trial!=='sailing';
       let other;
       if (letter) {
         const card=byId('keeper-letter').content.cloneNode(true);
@@ -245,7 +238,7 @@ const PortOffice = {
           await Freight.start('glass');
           if (!this.panel.open || this.tab!=='freight') return;
           this.panel.close(); setSail();
-          UI.toast('引航灯装船了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
+          toast('引航灯装船了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
         })));
         root.append(card);
         other=counter('急信、自购玻璃与泊位'); berths=other;

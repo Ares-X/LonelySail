@@ -1,3 +1,4 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { gl } from '../render/context.js';
@@ -1110,11 +1111,11 @@ const FishingVisual = {
     return (({swordfish:.251,marlin:.286,needle:.349})[fish.species.shape]||.475)*fish.length;
   },
   freeSwimmer(){
-    if(Fishing.phase==='off')return null;
+    if(Activity.fishing==='off')return null;
     if(Fishing.pursuit)return this.pursuitPose();
     if(this.departing){
       const last=this.departing,t=S.t-last.at;
-      if(t<2.7 && Fishing.phase==='ready'){
+      if(t<2.7 && Activity.fishing==='ready'){
         const L=last.length,yaw=last.yaw+.59*smooth(.0,1.8,t),travel=L*(.28*t+.21*t*t);
         const x=last.x-Waves.originX+Math.sin(yaw)*travel,z=last.z-Waves.originZ+Math.cos(yaw)*travel;
         return {...last,p:[x,Waves.height(x,z)+L*(-.021-.64*smooth(.0,2.5,t)),z],yaw,
@@ -1123,7 +1124,7 @@ const FishingVisual = {
       this.departing=null;
     }
     // A solitary hunter occasionally follows a short arc at the edge of its own bait school.
-    if(!['ready','wait','retrieve','bite'].includes(Fishing.phase))return null;
+    if(!['ready','wait','retrieve','bite'].includes(Activity.fishing))return null;
     for(const school of Fishing.shoals){
       const species=school.predator;
       if(!species)continue;
@@ -1139,11 +1140,11 @@ const FishingVisual = {
     return null;
   },
   waterAnimal(){
-    if(Fishing.phase==='fight'){
+    if(Activity.fishing==='fight'){
       const fish=Fishing.catchFish;
       return {...this.fightPose(),species:fish.species,length:fish.length,visualSeed:fish.visualSeed};
     }
-    if(Fishing.phase==='landed' && Fishing.alongside(Fishing.catchFish))return this.specimenPose();
+    if(Activity.fishing==='landed' && Fishing.alongside(Fishing.catchFish))return this.specimenPose();
     return this.freeSwimmer();
   },
   landingPoint(){
@@ -1158,7 +1159,7 @@ const FishingVisual = {
   },
   transferPose(pose){
     const start=this.secured;
-    if(!start || start.fish!==Fishing.catchFish || Fishing.phase!=='landed')return pose;
+    if(!start || start.fish!==Fishing.catchFish || Activity.fishing!=='landed')return pose;
     const k=smooth(0,1.15,Fishing.age), yaw=Boat.heading+start.yaw;
     pose.p=mix3(M4.xform(Boat.model,start.local),pose.p,k);
     pose.yaw=yaw+angWrap(pose.yaw-yaw)*k;

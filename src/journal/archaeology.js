@@ -1,7 +1,10 @@
+import { harbourAt } from '../harbour/port.js';
+import { UI } from '../voyage/aboard.js';
+import { Activity } from '../voyage/activity.js';
 import { archaeologyRoutes } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, templeSite } from '../world/geography.js';
-import { byId, setReadout } from '../ui/dom.js';
+import { byId, setReadout, toast } from '../ui/dom.js';
 import { inView, M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -14,11 +17,10 @@ import { worldPropCollectors } from '../render/harbour-scene.js';
 import { Cam } from '../voyage/camera.js';
 import { Chart } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { PassagePilot } from '../navigation/pilotage.js';
 import { shipClock } from '../input/helm.js';
-import { Naturalist } from './naturalist.js';
-import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
+
 import { S, underway } from '../voyage/state.js';
 import { unlitSecondLamp } from '../render/harbour-pass.js';
 import { Ledger } from '../storage/ledger.js';
@@ -73,26 +75,26 @@ const Archaeology = {
     this.prompt=byId('archaeology-prompt');
     this.action=byId('archaeology-act');
     this.action.onclick=async()=>{
-      try {UI.toast(await this.find(this.mode));}
-      catch(error){UI.toast(error.message);}
+      try {toast(await this.find(this.mode));}
+      catch(error){toast(error.message);}
       this.hud();
     };
     byId('archaeology-notes').onclick=()=>PortOffice.open('journal');
     addEventListener('ledgerchange',()=>this.hud());
   },
   condition(stage) {
-    if(!underway || Fishing.phase!=='off' || Naturalist.active || SailTrial.phase==='sailing') return null;
-    if(stage!==3 && TempleView.active) return null;
+    if(!underway || Activity.fishing!=='off' || Activity.naturalist || Activity.trial==='sailing') return null;
+    if(stage!==3 && Activity.temple) return null;
     const mark=this.mark(stage);
     if(!mark) return null;
     const range=this.range(stage===0?this.bottle():mark);
     const arrive=stage===3?TempleView.near:range<=mark.radius;
     if(!arrive && (stage!==0 || range>122)) return null;
     if(!arrive) return {hint:'有只系麻绳的青瓶在浪里。靠近些，放慢船。'};
-    const action=['bottle','tower','wreck',TempleView.active?'below':'surface'][stage];
+    const action=['bottle','tower','wreck',Activity.temple?'below':'surface'][stage];
     if(stage===0 && Math.hypot(Boat.u,Boat.v)>2.15)
       return {hint:'瓶已靠近船侧。收一点帆，船速降至 4 节再捞。'};
-    if(stage===3 && !TempleView.active && !(Sky.sunDir[1]>.02 && Weather.cur.rain<.57 && Waves.Hs<3.25))
+    if(stage===3 && !Activity.temple && !(Sky.sunDir[1]>.02 && Weather.cur.rain<.57 && Waves.Hs<3.25))
       return {hint:'浪面遮住了石梁。等天亮风浪转缓，或用潜望镜观察。'};
     return {action,hint:['麻绳就在近处。','旧灯石座还留着一面引航牌。','断骨间露出一片釉白。','石梁的半圆与瓷印在同一处。'][stage]};
   },
@@ -113,7 +115,7 @@ const Archaeology = {
     if(this.busy) throw Error('正在写入这页手记。');
     const stage=this.progress();
     const eligible=()=>{
-      if(id==='archive') return stage===1 && PortOffice.atPort()?.id==='cape';
+      if(id==='archive') return stage===1 && harbourAt()?.id==='cape';
       return !document.querySelector('dialog[open]') && this.condition(stage)?.action===id;
     };
     if(!id || !this.routes[stage]?.includes(id) || !eligible()) throw Error('线索够不着了。回到标记的水面再看看。');

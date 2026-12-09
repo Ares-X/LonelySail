@@ -3,7 +3,7 @@ import { program, sceneProgram } from './webgl.js';
 import {
   FS_LIGHTNING, FS_OFFSHORE_ATLAS, FS_SKY, FS_SKY_REFLECTION, PREC, VS_FS, VS_LIGHTNING
 } from '../shaders/sky.js';
-import { FS_OCEAN, VS_OCEAN } from '../shaders/ocean.js';
+import { FS_OCEAN, FS_OCEAN_RESOLVE, VS_OCEAN } from '../shaders/ocean.js';
 import { FS_DAGON, FS_PLANKTON, FS_RLYEH, FS_UNDERSEA, VS_PLANKTON, VS_VEIL } from '../shaders/undersea.js';
 import { FS_BOAT, FS_RIGGING, VS_BOAT, VS_RIGGING } from '../shaders/vessels.js';
 import {
@@ -31,6 +31,7 @@ const PR = {
   shadow: program(VS_BOAT, PREC + 'void main(){}', 'vessel shadow'),
   islDepth: program(VS_ISL, FS_ISL_DEPTH, 'island depth'),
   islResolve: program(VS_ISL, FS_ISL_RESOLVE, 'island resolve'),
+  oceanResolve: program(VS_OCEAN, FS_OCEAN_RESOLVE, 'ocean resolve'),
   isl: sceneProgram(VS_ISL, FS_ISL, 'island'), glow: sceneProgram(VS_GLOW, FS_GLOW, 'glow'),
   rain: sceneProgram(VS_RAIN, FS_RAIN, 'rain'), pts: sceneProgram(VS_PTS, FS_PTS, 'pts'), bowSheets: sceneProgram(VS_BOW_SHEET, FS_BOW_SHEET, 'bow sheets'),
   overBow: sceneProgram(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),

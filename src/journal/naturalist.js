@@ -1,7 +1,9 @@
+import { UI } from '../voyage/aboard.js';
+import { Activity } from '../voyage/activity.js';
 import { albumRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, closeDeckTools, confirmAction, officeIcon } from '../ui/dom.js';
+import { byId, closeDeckTools, confirmAction, officeIcon, toast } from '../ui/dom.js';
 import { canvas } from '../render/context.js';
 import { SeaRegions } from '../world/geography.js';
 import { M4, bearingDeg, compassPoint } from '../core/math.js';
@@ -19,7 +21,6 @@ import { TempleView } from '../voyage/temple-view.js';
 import { cancelSailingButtons, shipClock } from '../input/helm.js';
 import { VoyageLog } from './voyage-log.js';
 import { VoyageJournal } from './voyage-journal.js';
-import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
 import { S } from '../voyage/state.js';
@@ -29,7 +30,8 @@ import { render, rendererReady } from '../render/coordinator.js';
 
 /* ---------- field observations ---------- */
 const Naturalist = {
-  active:false, zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0,
+  get active() { return Activity.naturalist; }, set active(value) { Activity.naturalist=value; },
+  zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0,
   ...albumRecord,
   // Old saves embed photographs in captain. Move each image on the next successful
   // ledger write, in the same transaction as its metadata.
@@ -67,7 +69,7 @@ const Naturalist = {
     }
   },
   open() {
-    if (Fishing.phase!=='off') { UI.toast('先收竿，再举起望远镜。'); return; }
+    if (Fishing.phase!=='off') { toast('先收竿，再举起望远镜。'); return; }
     Cabin.close();
     this.opener=byId('port-office').open ? byId('port-open') : document.activeElement;
     byId('port-office')?.close();
@@ -228,7 +230,7 @@ const Naturalist = {
         try { await Ledger.change((d,store)=>{
           d.journal.photos=d.journal.photos.filter(photo=>photo.id!==entry.id); store.delete('photo:'+entry.id);
         }); }
-        catch(error) { UI.toast(error.message); }
+        catch(error) { toast(error.message); }
       };
       const postcard=action('post','明信片',()=>{
         VoyageJournal.photo=entry;

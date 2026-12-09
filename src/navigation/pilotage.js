@@ -1,16 +1,17 @@
+import { harbourAt } from '../harbour/port.js';
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { Globe } from '../world/geography.js';
-import { byId, setReadout } from '../ui/dom.js';
+import { Globe, chartLeg } from '../world/geography.js';
+import { byId, setReadout, toast } from '../ui/dom.js';
 import { TAU, angWrap, clamp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, chartLeg, courseTo, passageRoom } from './chart.js';
+import { Chart, courseTo, passageRoom } from './chart.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { input, keyHelm } from '../input/helm.js';
-import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S } from '../voyage/state.js';
@@ -18,16 +19,16 @@ import { voyageChartPanel } from '../ui/voyage-pause.js';
 import { trialBuoys } from '../render/passes/surface-objects.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
-import { PortOffice } from '../harbour/port-office.js';
+
 import { Anchorage } from '../voyage/anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { resetVoyageClock } from '../startup/frame-loop.js';
-import { setSail } from '../voyage/aboard.js';
+import { setSail, UI, resetVoyageClock } from '../voyage/aboard.js';
 
 // The trial is laid in surveyed water around the boat; its marks stay put as wind shifts.
 const SailTrial = {
-  phase:'idle', gates:[], index:0, splits:[], elapsed:0, previous:null, missed:false, range:0, bearing:0, vmg:0,
+  get phase() { return Activity.trial; }, set phase(value) { Activity.trial=value; },
+  gates:[], index:0, splits:[], elapsed:0, previous:null, missed:false, range:0, bearing:0, vmg:0,
   get currentGate() { return this.phase==='sailing' ? this.gates[this.index] : null; },
   lay(x,z,ship,wx,wz) {
     const upX=-wx, upZ=-wz, crossX=wz, crossZ=-wx;
@@ -168,7 +169,7 @@ const PassagePilot = {
     // Use the same soundings as the chart; near a shore the helm goes back to the player.
     const mark=Chart.target;
     const wait=p.mode==='calm' && mark && typeof OffshoreMail!=='undefined' && OffshoreMail.live && OffshoreMail.mark===mark &&
-      !Boat.ground && !PortOffice.atPort() && Islands.nearestShore(Boat.x,Boat.z).d>170 &&
+      !Boat.ground && !harbourAt() && Islands.nearestShore(Boat.x,Boat.z).d>170 &&
       Globe.clearLeg(Weather.absX(),Weather.absZ(),Weather.absX(),Weather.absZ());
     const available=p.mode==='direct' || p.mode==='tack' || !!wait;
     this.button.toggleAttribute('disabled', !this.target && (!available || !!Anchorage.point || HomeBay.held));
@@ -181,9 +182,9 @@ const PassagePilot = {
     return available;
   },
   start(p=Chart.pilotage()) {
-    if (HomeBay.held) {UI.toast('先解开归帆湾的缆绳');return;}
-    if (Anchorage.point) { UI.toast('先起锚，再循标远航'); return; }
-    if (VoyageSurvival.forcedPace) { UI.toast('眼下有巨浪 · 请掌舵'); return; }
+    if (HomeBay.held) {toast('先解开归帆湾的缆绳');return;}
+    if (Anchorage.point) { toast('先起锚，再循标远航'); return; }
+    if (VoyageSurvival.forcedPace) { toast('眼下有巨浪 · 请掌舵'); return; }
     if (this.target) {
       if (this.target===Chart.target) return;
       // The escort advances its chart mark while this same watch is at the helm.
@@ -196,14 +197,14 @@ const PassagePilot = {
       return;
     }
     if(!Chart.target || !this.sync(p)){
-      UI.toast(p.mode==='arrived'?'已经到航标附近了':p.mode==='calm'?'风太轻，等风起来再走':'眼下找不到安全航线');
+      toast(p.mode==='arrived'?'已经到航标附近了':p.mode==='calm'?'风太轻，等风起来再走':'眼下找不到安全航线');
       return;
     }
-    if(Fishing.phase!=='off' || TempleView.active) {UI.toast('先回水面航行');return;}
+    if(Fishing.phase!=='off' || TempleView.active) {toast('先回水面航行');return;}
     SailTrial.stop();
     // The harbour pilot casts off facing the marked fairway. This also permits
     // a return departure when the inbound vessel stopped facing the pier.
-    const berth=PortOffice.atPort();
+    const berth=harbourAt();
     const castOffFromNet=Chart.target.kind==='sounding' && FogVoyage.live?.stage==='escort' &&
       FogVoyage.live.leg===0 && FogVoyage.range(FogWater.meet)<59 && !FogVoyage.live.castOff;
     if ((berth && (Chart.target.kind==='harbour' || Chart.target.kind==='sounding') && berth!==Chart.target) || castOffFromNet) {
@@ -225,13 +226,13 @@ const PassagePilot = {
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
     Boat.autoTrim=true; Cam.enterPassage();
     UI.leaveChart(); setSail(); this.sync();
-    UI.toast(this.waiting?'海面无风，守航等下一阵风':'循标前往'+this.target.name+' · 手舵可随时接管');
+    toast(this.waiting?'海面无风，守航等下一阵风':'循标前往'+this.target.name+' · 手舵可随时接管');
   },
   stop(reason) {
     if(!this.target) return;
     this.rateSeconds=this.rateAdvance=0; this.measuredRate=null;
     this.target=null; this.waiting=false; this.effectiveRate=1; Boat.autoTrim=this.savedTrim; Cam.leavePassage();
-    this.sync(); if (reason) UI.toast(reason);
+    this.sync(); if (reason) toast(reason);
   },
   steer(dt) {
     // The helmsman trims the tiller on the departure reach. Manual helm input
@@ -268,7 +269,7 @@ const PassagePilot = {
         return;
       }
       if(!this.entered && p.nav?.inside) {
-        this.entered=true; UI.toast('进'+this.target.name+'了，接着往近处靠');
+        this.entered=true; toast('进'+this.target.name+'了，接着往近处靠');
       }
       if(p.mode==='calm') {
         this.towWatch=null;

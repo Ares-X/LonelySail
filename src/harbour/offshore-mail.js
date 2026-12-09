@@ -1,22 +1,24 @@
+import { harbourAt, requireHarbour } from './port.js';
+import { UI } from '../voyage/aboard.js';
+import { Activity } from '../voyage/activity.js';
 import { offshoreMailBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Waves } from '../world/waves.js';
 import { Islands } from '../world/coastlines.js';
 import { Boat } from '../vessels/boat-state.js';
-import { Globe, HARBOURS } from '../world/geography.js';
-import { byId, officeIcon } from '../ui/dom.js';
+import { Globe, HARBOURS, chartLeg } from '../world/geography.js';
+import { byId, officeIcon, toast } from '../ui/dom.js';
 import { TAU, clamp, radiansPerDegree, compassPoint } from '../core/math.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Snd } from '../audio/soundscape.js';
 import { Cam } from '../voyage/camera.js';
-import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
+
+import { PassagePilot } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
+
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
@@ -71,7 +73,7 @@ const OffshoreMail = {
     const alongside=Math.abs(fore)<=Boat.ship.length*.58+6 && Math.abs(across)<=Boat.ship.beam*.5+10 && Math.abs(across)>=Boat.ship.beam*.18;
     const slow=Math.hypot(Boat.u,Boat.v)<=2, home=this.nearestPort(), homeRange=courseTo(home).range;
     const inSearch=courseTo(MailboatWater.site(t.route)).range<=450;
-    const onDeck=underway && Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
+    const onDeck=underway && Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing';
     const hullHomeRange=chartLeg(home.x,home.z,x,z).range, atPort=homeRange<=home.radius;
     const canLand=t.stage!=='search' && atPort && (t.stage!=='tow' || hullHomeRange<=home.radius);
     return {range:leg.range,bearing:leg.bearing,side:across<0?'port':'starboard',alongside,slow,
@@ -92,7 +94,7 @@ const OffshoreMail = {
     const t=this.live;
     if (!t || this.busy || this.writing) return;
     this.writing=true;
-    this.save(t).catch(e=>UI.toast(e.message)).finally(()=>{this.writing=false;});
+    this.save(t).catch(e=>toast(e.message)).finally(()=>{this.writing=false;});
   },
   update(dt) {
     const t=this.live;
@@ -104,21 +106,21 @@ const OffshoreMail = {
     if (t.stage==='tow' && result.parted) {
       t.stage='aboard'; t.lastSeen={x:t.hull.x,z:t.hull.z}; this.strain=0;
       if (PassagePilot.target) PassagePilot.stop();
-      UI.toast('拖缆滑脱，接回船舵。人和信袋在船上，还来得及回头挂缆。');
+      toast('拖缆滑脱，接回船舵。人和信袋在船上，还来得及回头挂缆。');
       this.saveAt=0;
     }
     const now=performance.now();
     if (now>=this.saveAt) {this.saveAt=now+6000; this.checkpoint();}
   },
   async start(route) {
-    const story=this.stories[route], port=PortOffice.atPort();
+    const story=this.stories[route], port=harbourAt();
     if (!story || !port) throw Error('先到邮栈听这封来信。');
     const seed=crypto.getRandomValues(new Uint32Array(1))[0];
     const t={id:randomId(),owner:Freight.owner,route,stage:'search',line:'long',hull:MailboatWater.spawn(route,seed),
       bearings:[],guess:null,seed,snubber:false,rest:false,seq:0,boat:{...voyagePosition(),flood:VoyageSurvival.flood}};
     await Ledger.change(d=>{
       Shipyard.requireVoyage(d);
-      PortOffice.requirePort(port.id);
+      requireHarbour(port.id);
       if (story.grade && Boat.ship.grade<story.grade) throw Error('风口换班需要 III 级远洋船。');
       const book=d.offshoreMail;
       if (book.active || book.log[route] || (route==='squall' && !book.log.mirror)) throw Error('邮栈班簿刚改过，再看一眼。');
@@ -147,14 +149,14 @@ const OffshoreMail = {
     return '接回航程。';
   },
   async land(t) {
-    const story=this.stories[t.route], port=PortOffice.atPort();
+    const story=this.stories[t.route], port=harbourAt();
     if (!port || !this.fix(t).canLand) throw Error('靠到泊区再交接。拖艇时两条船都要进港。');
     const outcome=t.stage==='tow'?'tow':'ride';
     const receipt={id:t.id,route:t.route,outcome,port:port.id,bearings:t.bearings.length,pay:story.pay};
     const payment=await Ledger.change(d=>{
       const b=d.offshoreMail;
       if (b.active?.id!==t.id || b.active.owner!==Freight.owner || b.log[t.route]) throw Error('邮局已收过这封信。');
-      PortOffice.requirePort(port.id);
+      requireHarbour(port.id);
       const paid=Treasury.settle(d,story.pay,'外海邮资 · '+story.title);
       receipt.withheld=paid.withheld;
       b.log[t.route]=receipt; b.last=receipt; b.active=null;
@@ -164,7 +166,7 @@ const OffshoreMail = {
     VoyageSurvival.berth=port.id;
     this.trip=null; this.strain=0; this.clearMark();
     const reply=story[outcome]+' 邮资 '+payment.gross+' 银币'+(payment.withheld?'，扣还船贷 '+payment.withheld+'，实收 '+payment.net:'已入账')+'。';
-    UI.toast(story.person+'和信袋已到港 · 实收 '+payment.net+' 银币'); return reply;
+    toast(story.person+'和信袋已到港 · 实收 '+payment.net+' 银币'); return reply;
   },
   clearMark() {
     if (!this.mark || Chart.target!==this.mark) return;
@@ -235,7 +237,7 @@ const OffshoreMail = {
       await this.save(next);
       this.trip=next;
       if (key==='pause' || ((key==='sound' || key==='board') && this.mark?.id===MailboatWater.site(next.route).id)) this.clearMark();
-      if (typeof reply==='string' && !PortOffice.panel.open) UI.toast(reply);
+      if (typeof reply==='string' && !PortOffice.panel.open) toast(reply);
       return reply;
     } finally {
       this.busy=false;
@@ -411,8 +413,8 @@ const Mailwatch = {
     }
     if (this.paper.open && t?.stage!=='search') this.paper.close();
     if (this.paper.open && t) this.drawPaper(t);
-    this.card.hidden=!t || !!t.rest || Fishing.phase!=='off' || Naturalist.active || TempleView.active ||
-      SailTrial.phase==='sailing' || !!document.querySelector('dialog[open]:not(#mail-paper)');
+    this.card.hidden=!t || !!t.rest || Activity.fishing!=='off' || Activity.naturalist || Activity.temple ||
+      Activity.trial==='sailing' || !!document.querySelector('dialog[open]:not(#mail-paper)');
     if (this.card.hidden) return;
     const f=OffshoreMail.fix(); if (!f) {this.card.hidden=true;return;}
     const otherWatch=!byId('fog-watch').hidden || !byId('shore-watch').hidden;

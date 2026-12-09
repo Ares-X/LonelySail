@@ -1,19 +1,20 @@
+import { harbourAt } from './port.js';
+import { Activity } from '../voyage/activity.js';
 import { fogVoyageBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, officeIcon } from '../ui/dom.js';
-import { Globe, HARBOURS } from '../world/geography.js';
+import { byId, officeIcon, toast } from '../ui/dom.js';
+import { Globe, HARBOURS, chartLeg } from '../world/geography.js';
 import { angWrap, smooth, radiansPerDegree } from '../core/math.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Cam } from '../voyage/camera.js';
-import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
+import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
 import { FogWater } from './fog-water.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { UI } from '../ui/hud.js';
+
+import { PassagePilot } from '../navigation/pilotage.js';
+
 import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -23,7 +24,7 @@ import { Ledger } from '../storage/ledger.js';
 import { Freight } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { voyagePosition } from '../voyage/position.js';
-import { setSail } from '../voyage/aboard.js';
+import { setSail, UI } from '../voyage/aboard.js';
 
 const FogVoyage = {
   ...fogVoyageBook,
@@ -104,7 +105,7 @@ const FogVoyage = {
   checkpoint() {
     if (!this.live || this.live.rest || this.busy || this.writing) return;
     this.writing=true;
-    this.save().catch(e=>UI.toast('航簿未能保存 · '+e.message)).finally(()=>{this.writing=false;});
+    this.save().catch(e=>toast('航簿未能保存 · '+e.message)).finally(()=>{this.writing=false;});
   },
   init() {
     Weather.escort=this;
@@ -160,7 +161,7 @@ const FogVoyage = {
       this.addTrack(t.log.follower,t.crew.x,t.crew.z);
       const route=FogWater.routes[t.route];
       if (t.leg===route.length-1 && PassagePilot.target?.kind==='sounding' && this.range(this.berth)<=this.berth.radius-2) {
-        t.waiting=true; PassagePilot.stop(); UI.toast('引水员收住了船，等后船进港');
+        t.waiting=true; PassagePilot.stop(); toast('引水员收住了船，等后船进港');
       }
       if (t.leg<route.length-1 && this.range(route[t.leg])<=32) {
         t.leg++;
@@ -200,13 +201,13 @@ const FogVoyage = {
     if (this.busy) return;
     this.busy=true;
     try { await this.act(action); }
-    catch (e) {UI.toast(e.message); if (PortOffice.panel.open) PortOffice.status.textContent=e.message;}
+    catch (e) {toast(e.message); if (PortOffice.panel.open) PortOffice.status.textContent=e.message;}
     finally {this.busy=false; this.hud(); PortOffice.refresh();}
   },
   async act(action) {
     let t=this.live;
     if (action==='follow') {
-      const last=this.book?.last, port=PortOffice.atPort();
+      const last=this.book?.last, port=harbourAt();
       if (!last || port?.id!=='cape') throw Error('她在灯岬栈桥等你。');
       const run=FogWater.fishingRuns[last.route], tie=last.tie || this.berth;
       const first=run.course[0];
@@ -217,7 +218,7 @@ const FogVoyage = {
       await Ledger.change(d=>{
         const book=d.fogVoyage;
         if (d.offshoreMail.active && !d.offshoreMail.active.rest) throw Error('先在邮栈记下船位，再来赴约。');
-        if (book.active || book.last?.route!==t.route || book.fishingNotes[t.route] || PortOffice.atPort()?.id!=='cape')
+        if (book.active || book.last?.route!==t.route || book.fishingNotes[t.route] || harbourAt()?.id!=='cape')
           throw Error('这趟约定刚改过，翻开航簿再看。');
         book.active=structuredClone(t);
       });
@@ -225,7 +226,7 @@ const FogVoyage = {
       if (PassagePilot.target) PassagePilot.stop();
       Boat.castOff(courseTo(first).bearing); this.saveAt=0;
       if (Weather.hour<5.5 || Weather.hour>=20) Weather.jumpHour(7);
-      setSail(); UI.toast('她松开缆绳。「看我的帆，落远了我会等你。」'); return;
+      setSail(); toast('她松开缆绳。「看我的帆，落远了我会等你。」'); return;
     }
     if (action==='findfriend') {
       UI.locateOnChart(this.berth); return;
@@ -236,7 +237,7 @@ const FogVoyage = {
       UI.locateOnChart(run.mark); return;
     }
     if (action==='start') {
-      const port=PortOffice.atPort();
+      const port=harbourAt();
       if (!port) throw Error('先回到港口，向阿岚借岸图。');
       const crew={x:FogWater.meet.x,z:FogWater.meet.z,heading:.4,speed:0};
       t={id:randomId(),owner:Freight.owner,seq:0,stage:'out',route:null,leg:0,rest:false,
@@ -244,13 +245,13 @@ const FogVoyage = {
       this.recordBoat(t);
       await Ledger.change(d=>{
         if (d.offshoreMail.active && !d.offshoreMail.active.rest) throw Error('邮艇还有一封信等你。先记下船位、收起邮报，再来借岸图。');
-        if (d.fogVoyage.active || PortOffice.atPort()?.id!==port.id) throw Error('这本航簿已经翻开了，接上去就行。');
+        if (d.fogVoyage.active || harbourAt()?.id!==port.id) throw Error('这本航簿已经翻开了，接上去就行。');
         d.fogVoyage.active=structuredClone(t);
       });
       this.trip=t; PortOffice.panel.close(); setSail();
       if (!Freight.current()) this.mark(t);
       if (Weather.hour<6 || Weather.hour>16) Weather.jumpHour(8.6);
-      UI.toast('阿岚把月门岩的草图塞进你的航簿'); return;
+      toast('阿岚把月门岩的草图塞进你的航簿'); return;
     }
     if (action==='resume') {
       const saved=this.book?.active;
@@ -265,15 +266,15 @@ const FogVoyage = {
       } else {
         t=await this.changeTrip(next=>{next.rest=false;}); PortOffice.panel.close(); setSail();
       }
-      this.mark(t); UI.toast('回到上次的航程'); return;
+      this.mark(t); toast('回到上次的航程'); return;
     }
     if (action==='map') {
       UI.togglePanel('chart',PortOffice.panel.open); Chart.setScale(false,this.goalForMap()); return;
     }
     if (action==='greet' && !t) {
       const last=this.book?.last, visit=this.book?.fishingNotes?.[last?.route];
-      if (visit && this.range(visit.crew)<=55) {UI.toast('她掀开鱼篓。「果然还认得路！一起守会儿鱼？」'); return;}
-      if (last && this.range(last.mooring)<=60) UI.toast('「又见面啦！上回你带我走的'+this.routeName(last.route)+'，我还认得。」');
+      if (visit && this.range(visit.crew)<=55) {toast('她掀开鱼篓。「果然还认得路！一起守会儿鱼？」'); return;}
+      if (last && this.range(last.mooring)<=60) toast('「又见面啦！上回你带我走的'+this.routeName(last.route)+'，我还认得。」');
       return;
     }
     if (!t) throw Error('先接上这趟航程再说。');
@@ -291,12 +292,12 @@ const FogVoyage = {
       });
       this.trip=null; this.clearMark();
       if (action==='fishhere') {toggleFishing(); Fishing.setMethod('float'); Fishing.baitId=run.bait; FishingHUD.update(0);}
-      UI.toast(run.name+'已记上近海图 · 收到'+run.baitName+'三份'); return;
+      toast(run.name+'已记上近海图 · 收到'+run.baitName+'三份'); return;
     }
     if (action==='guide') {this.mark(t); return;}
     if (action==='pilot' && !t.rest && Chart.target?.kind==='sounding') {PassagePilot.start(); return;}
     if (action==='rest') {
-      await this.changeTrip(next=>{next.rest=true; next.waiting=false; next.sighting=false;}); this.releaseRockView(); this.clearMark(); UI.toast('航簿夹好了，想回来时到港务再翻开。'); return;
+      await this.changeTrip(next=>{next.rest=true; next.waiting=false; next.sighting=false;}); this.releaseRockView(); this.clearMark(); toast('航簿夹好了，想回来时到港务再翻开。'); return;
     }
     if (action==='look' && t.stage==='out' && this.sightLine()) {
       const heading=Math.atan2(Globe.dx(FogWater.landmark.x-Weather.absX()),FogWater.landmark.z-Weather.absZ());
@@ -305,22 +306,22 @@ const FogVoyage = {
       if(!this.holdingRockView()) this.rockView={mode:Cam.mode,yawOff:Cam.yawOff,pitch:Cam.pitch,idle:Cam.idle};
       this.rockView.aim=aim; t.sighting=true;
       Object.assign(Cam,{mode:2,yawOff:aim,idle:0,first:true}); Cam.update(0);
-      UI.toast('南边拱圈里露出一截白岩尖。记住它的方向。'); return;
+      toast('南边拱圈里露出一截白岩尖。记住它的方向。'); return;
     }
     if (action==='note' && t.stage==='out' && this.canLog()) {
       t=await this.changeTrip(next=>{
         next.log.mark={x:Weather.absX(),z:Weather.absZ(),heading:Math.atan2(Cam.dir[0],Cam.dir[2])}; next.stage='meet'; next.sighting=false;
       }); this.releaseRockView(); this.mark(t);
-      UI.toast('在近海图上画下了船位和视线'); return;
+      toast('在近海图上画下了船位和视线'); return;
     }
     if (t.stage==='meet' && ['inner','outer','later'].includes(action) && this.range(t.crew)<=55) {
       if (action==='later') {
-        await this.changeTrip(next=>{next.rest=true;}); this.clearMark(); UI.toast('「你先去忙，我就在岩外收网。」港务里可再赴约。'); return;
+        await this.changeTrip(next=>{next.rest=true;}); this.clearMark(); toast('「你先去忙，我就在岩外收网。」港务里可再赴约。'); return;
       }
       t=await this.changeTrip(next=>{
         next.stage='escort'; next.leg=0; next.route=action; this.addTrack(next.log.follower,next.crew.x,next.crew.z);
       }); Weather.jumpHour(17.65); this.mark(t);
-      UI.toast('渔船升起了帆 · '+this.routeName(action)+'返港'); return;
+      toast('渔船升起了帆 · '+this.routeName(action)+'返港'); return;
     }
     if (action==='wait' && t.stage==='escort' && this.range(this.berth)<=this.berth.radius) {
       if (PassagePilot.target) PassagePilot.stop();
@@ -335,7 +336,7 @@ const FogVoyage = {
         b.last={route,log,mooring,tie:{...t.crew,speed:0}}; b.returns++; b.active=null;
       });
       this.trip=null; this.clearMark(); this.arrivedUntil=S.simT+18;
-      UI.toast('「到家了。下回在'+this.routeName(route)+'见！」'); return;
+      toast('「到家了。下回在'+this.routeName(route)+'见！」'); return;
     }
     throw Error('靠近航簿上记下的地方再试。');
   },
@@ -386,7 +387,7 @@ const FogVoyage = {
     const card=this.card;
     if (!card) return;
     const t=this.live, last=this.book?.last;
-    const free=Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
+    const free=Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing';
     const atCape=last && this.range(this.berth)<=this.berth.radius;
     const invited=atCape && !this.book?.fishingNotes?.[last.route];
     const note=this.book?.fishingNotes?.[last?.route];

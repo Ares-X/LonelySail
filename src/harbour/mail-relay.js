@@ -1,8 +1,11 @@
+import { harbourAt, requireHarbour } from './port.js';
+import { UI } from '../voyage/aboard.js';
+import { Activity } from '../voyage/activity.js';
 import { mailRelayBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
-import { byId, officeIcon } from '../ui/dom.js';
+import { byId, officeIcon, toast } from '../ui/dom.js';
 import { gl } from '../render/context.js';
 import { M4, angWrap, clamp, lerp, bearingDeg } from '../core/math.js';
 import { setU } from '../render/webgl.js';
@@ -11,11 +14,10 @@ import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
 import { Cam } from '../voyage/camera.js';
 import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
+import { PassagePilot } from '../navigation/pilotage.js';
+
+
 import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
@@ -79,7 +81,7 @@ const MailRelay = {
     return {boat,range:Math.hypot(dx,dz),side,alongside,same,matched,ready:alongside&&same&&matched};
   },
   canWork() {
-    return underway && Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing' &&
+    return underway && Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing' &&
       (!FogVoyage.live || FogVoyage.live.rest);
   },
   checkpoint() {
@@ -90,7 +92,7 @@ const MailRelay = {
     Ledger.change(d=>{
       const a=d.mailRelay.active;
       if (a?.id===j.id && a.owner===Freight.owner && a.phase===j.phase) Object.assign(a,snapshot);
-    }).catch(e=>UI.toast('邮班船位未记下 · '+e.message)).finally(()=>{this.saving=false;});
+    }).catch(e=>toast('邮班船位未记下 · '+e.message)).finally(()=>{this.saving=false;});
   },
   update(dt) {
     const j=this.live;
@@ -113,19 +115,19 @@ const MailRelay = {
     this.busy=true;
     try {
       const msg=await this.act(key);
-      if (msg) {UI.toast(msg);if (PortOffice.panel.open) PortOffice.status.textContent=msg;}
+      if (msg) {toast(msg);if (PortOffice.panel.open) PortOffice.status.textContent=msg;}
     } catch(e) {
-      UI.toast(e.message);if (PortOffice.panel.open) PortOffice.status.textContent=e.message;
+      toast(e.message);if (PortOffice.panel.open) PortOffice.status.textContent=e.message;
     } finally {this.busy=false;this.hud();PortOffice.refresh();}
   },
   async act(key) {
-    const j=this.job, port=PortOffice.atPort();
+    const j=this.job, port=harbourAt();
     if (key.startsWith('start-')) {
       const line=key.slice(6), l=this.lines[line];
       if (!l || !port) throw Error('靠港领取邮袋。');
       const id=randomId(4);
       return Ledger.change(d=>{
-        PortOffice.requirePort(port.id);
+        requireHarbour(port.id);
         if (!this.open(d) || d.offshoreMail.active) throw Error('先办妥失帆邮艇的托付，邮路才会复航。');
         const b=d.mailRelay;
         if (b.active) throw Error('已有一袋邮要递。');
@@ -153,7 +155,7 @@ const MailRelay = {
       }
       if (key==='cancel') {
         if (!port) throw Error('靠港才能把这袋邮交回柜台。');
-        PortOffice.requirePort(port.id); b.active=null;
+        requireHarbour(port.id); b.active=null;
         return '柜台收回邮袋，请下一班带走。';
       }
       if (a.owner!==Freight.owner) throw Error('先接回上次的邮袋。');
@@ -164,7 +166,7 @@ const MailRelay = {
       }
       if (key==='deliver' && a.phase==='back') {
         const [to,who,letter,reply]=this.letter(a);
-        PortOffice.requirePort(to);
+        requireHarbour(to);
         const paid=Treasury.settle(d,this.lines[a.line].pay,'交邮 · '+letter);
         b.done[a.line]=(b.done[a.line]||0)+1; b.last={who,reply,letter}; b.active=null;
         return who+'收到了'+letter+'。邮资 '+paid.gross+' 银币。';

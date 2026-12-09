@@ -24,7 +24,7 @@ async function deliverMail(page,destination) {
   const landed=await page.evaluate(destination=>{
     for (let t=0;t<180*30;t++) {
       sailQA.step(1/30,0);
-      if (sailQA.PortOffice.atPort()?.id===destination) return true;
+      if (sailQA.harbourAt()?.id===destination) return true;
     }
     return false;
   },destination);

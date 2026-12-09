@@ -1,8 +1,10 @@
+import { harbourAt } from '../harbour/port.js';
+import { Activity } from '../voyage/activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe, HARBOURS, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
+import { DEPARTURE, Globe, HARBOURS, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearingDeg, compassPoint } from '../core/math.js';
@@ -12,16 +14,16 @@ import { harbourContact } from '../world/landmarks.js';
 import { Snd } from '../audio/soundscape.js';
 import { ChartSurvey } from './chart-survey.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { UI, skyReading } from '../ui/hud.js';
+
+import { skyReading } from '../world/sky.js';
 import { fishingGrounds } from '../fishing/grounds-and-gear.js';
-import { Fishing } from '../fishing/angling.js';
+
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
-import { PortOffice } from '../harbour/port-office.js';
+
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { setSail } from '../voyage/aboard.js';
+import { setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
@@ -149,10 +151,6 @@ function seaRim(I) {
     chartedRims.set(I,outline);
   }
   return chartedRims.get(I);
-}
-function chartLeg(x,z,toX,toZ) {
-  const dx=Globe.dx(toX-x), dz=toZ-z;
-  return {x:x+dx,z:toZ,range:Math.hypot(dx,dz),bearing:bearingDeg(Math.atan2(-dx,dz))};
 }
 function chartPointAlongRoute(x,z,points,distance) {
   for (const point of points) {
@@ -857,8 +855,8 @@ const Chart = {
   updateRoute(p = this.pilotage()) {
     this.lastPilot=p;
     const el = byId('route'), I = this.target;
-    const cargo=Ledger.loaded && Freight.current(), berth=cargo && PortOffice.atPort();
-    const sailing=Fishing.phase==='off' && !Naturalist.active && !TempleView.active && SailTrial.phase!=='sailing';
+    const cargo=Ledger.loaded && Freight.current(), berth=cargo && harbourAt();
+    const sailing=Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing';
     const unload=byId('quay-deliver'), reply=byId('quay-reply');
     const arrived=sailing && cargo && berth?.id===cargo.destination && Freight.nextMark(cargo)===berth;
     unload.toggleAttribute('hidden', !arrived);
@@ -868,7 +866,7 @@ const Chart = {
       setReadout(unload.firstElementChild, label);
     }
     reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);
-    el.toggleAttribute('hidden', (!I && !arrived) || !reply.hidden || SailTrial.phase==='sailing');
+    el.toggleAttribute('hidden', (!I && !arrived) || !reply.hidden || Activity.trial==='sailing');
     CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);
     const compassAim = SailTrial.currentGate ? SailTrial.bearing : p.aim;
     CompassTape.mark('course-mark', compassAim === null ? null : compassAim - p.heading);
@@ -1467,4 +1465,4 @@ const Chart = {
   }
 };
 
-export { Chart, bearingText, chartLeg, courseTo, distanceText, noGoAngle, passageRoom };
+export { Chart, bearingText, courseTo, distanceText, noGoAngle, passageRoom };

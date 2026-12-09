@@ -1,5 +1,6 @@
+import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, closeDeckTools } from '../ui/dom.js';
+import { byId, closeDeckTools, toast } from '../ui/dom.js';
 import { M4, add3, clamp, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { junkShelter } from '../vessels/junk-geometry.js';
 import { CabinFittings } from '../vessels/cabin-fitout.js';
@@ -7,12 +8,12 @@ import { Snd } from '../audio/soundscape.js';
 import { vessel } from '../render/scene-resources.js';
 import { DeckWalk } from './deck-walk.js';
 import { Cam } from './camera.js';
-import { writeLocal } from '../storage/keys.js';
-import { TempleView } from './temple-view.js';
+import { readLocal, readLocalJSON, writeLocal } from '../storage/keys.js';
+
 import { shipClock } from '../input/helm.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
+
+
+
 import { voyageProgressPrefix } from '../storage/keys.js';
 import { activateVoyageAudio, unfoldPaper } from '../audio/voyage-audio.js';
 import { DeckFoley } from '../audio/deck-detail.js';
@@ -25,10 +26,8 @@ const Cabin = {
   init() {
     this.controls=byId('cabin-controls');
     this.note=byId('cabin-notebook');
-    try {
-      const saved=localStorage.getItem(this.preference);
-      this.steady=saved===null ? this.preferenceMedia.matches : saved==='true';
-    } catch { this.steady=this.preferenceMedia.matches; }
+    const saved=readLocal(this.preference);
+    this.steady=saved===null ? this.preferenceMedia.matches : saved==='true';
     byId('cabin-open').onclick=()=>this.open();
     byId('passage-helm').addEventListener('click',()=>this.close(),{capture:true});
     byId('cabin-leave').onclick=()=>this.close(false);
@@ -42,21 +41,19 @@ const Cabin = {
     };
     byId('cabin-log-form').onsubmit=e=>{
       e.preventDefault();
-      try {
-        localStorage.setItem(this.notebook,JSON.stringify({text:byId('cabin-log-text').value,clock:shipClock()}));
-      } catch {
+      if (!writeLocal(this.notebook,JSON.stringify({text:byId('cabin-log-text').value,clock:shipClock()}))) {
         byId('cabin-log-status').textContent='这次未写入本地存储，文字仍在纸上。';
         return;
       }
       this.note.close();
-      UI.toast('已收起航海手记');
+      toast('已收起航海手记');
     };
     byId('cabin-log-close').onclick=()=>this.note.close();
     this.sync();
   },
   open() {
     if(this.active){this.close(false);return;}
-    if(Fishing.phase!=='off' || TempleView.active || Naturalist.active || document.querySelector('dialog[open]')) return;
+    if(Activity.fishing!=='off' || Activity.temple || Activity.naturalist || document.querySelector('dialog[open]')) return;
     DeckWalk.close();
     closeDeckTools();
     this.interior=Boat.ship.id==='junk';
@@ -161,8 +158,7 @@ const Cabin = {
   },
   openLog() {
     if(!this.active || this.note.open) return;
-    let saved=null;
-    try {saved=JSON.parse(localStorage.getItem(this.notebook));} catch {}
+    const saved=readLocalJSON(this.notebook);
     byId('cabin-log-text').value=typeof saved?.text==='string'?saved.text.slice(0,1200):'';
     byId('cabin-log-status').textContent=typeof saved?.clock==='string'?'上次笔记 · 船钟 '+saved.clock:'船钟 '+shipClock();
     unfoldPaper(false);

@@ -1,4 +1,4 @@
-import { TAU, clamp, mulberry32, smooth } from '../core/math.js';
+import { TAU, bearingDeg, clamp, mulberry32, smooth } from '../core/math.js';
 
 // The charted group lies in the warm, open water used for departure.
 const DEPARTURE = { x: -275712, z: 54016 };
@@ -202,8 +202,14 @@ const templeSite = {
   x: DEPARTURE.x + 298, z: DEPARTURE.z + 375, R: 65,
 };
 
+// Range and true bearing from one point to another, taking the short way round the world.
+function chartLeg(x,z,toX,toZ) {
+  const dx=Globe.dx(toX-x), dz=toZ-z;
+  return {x:x+dx,z:toZ,range:Math.hypot(dx,dz),bearing:bearingDeg(Math.atan2(-dx,dz))};
+}
+
 export {
-  DEPARTURE, Globe, HARBOURS, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand,
+  DEPARTURE, Globe, HARBOURS, SeaRegions, chartedIsland, chartedLandmarks, chartLeg, chartedWorldLand,
   coastalBedrock, devilReef, distantSeaBounds, distantSeaWeights, elderBanks, homeBayBerth,
   homeBayShore, inkSeaMark, moonGateIsland, moonGateSight, nearSeaBounds, nearSeaWeights,
   pineIsland, pineLandingWater, sleeperBank, tabletSite, turtleHabitat, templeSite

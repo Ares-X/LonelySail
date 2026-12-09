@@ -1,18 +1,18 @@
+import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { bootRoot } from '../startup/cover-state.js';
-import { byId } from '../ui/dom.js';
+import { byId, toast } from '../ui/dom.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { QS, fromRlyeh, voyage } from '../voyage/catalog.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
 import { manualPace } from '../voyage/routes.js';
-import { TempleView } from '../voyage/temple-view.js';
+
 import { PassagePilot } from '../navigation/pilotage.js';
-import { UI } from '../ui/hud.js';
 import { EncounterVessel } from './encounter-vessel.js';
 import { CampShore } from '../camping/shore.js';
 import { EncounterNetwork } from './encounter-network.js';
-import { setSail } from '../voyage/aboard.js';
+import { setSail, UI } from '../voyage/aboard.js';
 import { EncounterInvite } from './encounter-invite.js';
 import { underway } from '../voyage/state.js';
 
@@ -64,7 +64,7 @@ const EncounterWatch = {
       deckStatus.textContent=message;
     };
     const eligible=()=>underway && !runtimeHalted && !fromRlyeh && voyage?.site!=='temple' &&
-      !TempleView.active && !CampShore.active && !PassagePilot.target && !manualPace.fast;
+      !Activity.temple && !CampShore.active && !PassagePilot.target && !manualPace.fast;
     const network=new EncounterNetwork({
       endpoint,
       getPose:()=>eligible() && !document.hidden && !suspended ?
@@ -85,7 +85,7 @@ const EncounterWatch = {
       onInviteRejected:reason=>{
         const state=['revoked','expired','full'].includes(reason) ? reason : 'unavailable';
         disable(state);
-        if (!byId('chart').open) UI.toast(messages[state]);
+        if (!byId('chart').open) toast(messages[state]);
       }
     });
     this.network=network;
@@ -187,7 +187,7 @@ const EncounterWatch = {
       if (revoke.disabled || room?.host && revokeRoom()) return;
       const state=room?.host ? 'left' : 'idle';
       disable(state);
-      if (state==='left') UI.toast(messages.left);
+      if (state==='left') toast(messages.left);
     });
     document.addEventListener('visibilitychange',sync);
     addEventListener('online',sync);
