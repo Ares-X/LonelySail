@@ -608,5 +608,43 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "barnacles",
+    "version": "v2-tide-colony",
+    "title": "潮线藤壶群",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "34 个钙壳分岔群落实体，潮线岩面或旧船壳小型静态候选。4962 三角面近档、2324 三角面远档，实际装载与实例绘制验证；未接入游戏。",
+    "model": "art/studio/barnacles/v2-tide-colony/model.glb",
+    "images": [
+      {
+        "file": "art/studio/barnacles/v2-tide-colony/preview-colony.webp",
+        "label": "湿岩表面近看",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/barnacles/v2-tide-colony/preview-ab.webp",
+        "label": "同机位原版/新模型",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/barnacles/v2-tide-colony/preview-field.webp",
+        "label": "实际 64 组近档实例",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/barnacles/v2-tide-colony/preview-field-lod.webp",
+        "label": "实际 64 组远档实例",
+        "kind": "preview"
+      }
+    ],
+    "lods": [
+      {
+        "level": "low",
+        "file": "art/studio/barnacles/v2-tide-colony/lod-1.glb"
+      }
+    ]
   }
 ]

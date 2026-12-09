@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "barnacles",
+    "version": "v2-tide-colony",
+    "publish": false,
+    "thumbnail": "art/studio/barnacles/v2-tide-colony/preview-colony.webp"
   }
 ]
