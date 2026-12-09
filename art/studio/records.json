@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "kraken",
+    "version": "v2-drift",
+    "publish": false,
+    "thumbnail": "art/studio/kraken/v2-drift/preview.webp"
   }
 ]

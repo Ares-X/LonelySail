@@ -608,5 +608,38 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "kraken",
+    "version": "v2-drift",
+    "title": "海怪 · 双须漂动",
+    "category": "creatures",
+    "status": "待审核",
+    "publish": false,
+    "description": "沿用蓝黑皮肤与吸盘的海怪，有两条实际触须末端及 8 秒漂动循环，含独立远档；非克苏鲁，未接入游戏或水动力。",
+    "model": "art/studio/kraken/v2-drift/model.glb",
+    "lods": [
+      {
+        "level": "lod2",
+        "file": "art/studio/kraken/v2-drift/lod-2.glb"
+      }
+    ],
+    "images": [
+      {
+        "file": "art/studio/kraken/v2-drift/preview.webp",
+        "label": "实际贴图渲染",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/kraken/v2-drift/preview-compare.webp",
+        "label": "原件和近远档实渲",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/kraken/v2-drift/preview-motion.webp",
+        "label": "四个真实动作时相",
+        "kind": "preview"
+      }
+    ]
   }
 ]
