@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "cthulhu-statue",
+    "version": "v2-salt-tablet-idol",
+    "publish": false,
+    "thumbnail": "art/studio/cthulhu-statue/v2-salt-tablet-idol/preview.webp"
   }
 ]

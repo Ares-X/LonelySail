@@ -608,5 +608,37 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "cthulhu-statue",
+    "version": "v2-salt-tablet-idol",
+    "title": "克苏鲁石像 · 潮痕石板",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "保留原石板凹刻、翼脊和环雕底座的轻量独立版；不是活动克苏鲁或触须柱，未接入游戏。",
+    "model": "art/studio/cthulhu-statue/v2-salt-tablet-idol/model.glb",
+    "images": [
+      {
+        "file": "art/studio/cthulhu-statue/v2-salt-tablet-idol/preview.webp",
+        "label": "独立同模型渲染",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/cthulhu-statue/v2-salt-tablet-idol/preview-ab.webp",
+        "label": "原版/新版本同机位",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/cthulhu-statue/v2-salt-tablet-idol/preview-tablet-ab.webp",
+        "label": "同一原刻石碑特写",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/cthulhu-statue/v2-salt-tablet-idol/preview-fog-ab.webp",
+        "label": "同一海雾、地台工装",
+        "kind": "preview"
+      }
+    ]
   }
 ]
