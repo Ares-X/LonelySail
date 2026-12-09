@@ -24,7 +24,6 @@ import { input } from '../input/helm.js';
 import { CampLife } from '../camping/life.js';
 import { S, underway } from '../voyage/state.js';
 import { EncounterVessel } from '../community/encounter-vessel.js';
-import { activateVoyageAudio } from '../startup/voyage.js';
 import { DeckFoley } from './deck-detail.js';
 import { DETAIL_FOLEY_CUES, DETAIL_FOLEY_MP3 } from './detail-foley.js';
 import { sideRandom } from '../core/voyage-seed.js';
@@ -1238,8 +1237,6 @@ const Snd = {
     return (.88+.24*audioRandom())*(.80+.20*smooth(.09,.9,pause));
   },
   unfoldPaper(chart, binding = 'manual') {
-    // A chart or the keeper's letter can be the first gesture at the mooring.
-    if (!this.ready) activateVoyageAudio();
     if (!this.ready) return;
     const t=this.ctx.currentTime, pace=this.handTempo(), paper=this.fxPan(chart ? -.25 : .12);
     if (chart) {

@@ -21,7 +21,7 @@ import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
 import { PortOffice } from '../harbour/port-office.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { setSail } from '../startup/voyage.js';
+import { setSail } from '../voyage/aboard.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
