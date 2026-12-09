@@ -1,6 +1,6 @@
 # WebGPU 迁移（分支 `migrate/webgpu`）
 
-规格见 Issue #152。冻结基线是 `release/next` 的 `5d56a383d966a319b7b0bdd0f1c87bae5ffb8678`，着色器只从这个提交翻译一次。
+规格见 Issue #152。移植一个通道的步骤、验收门槛和已定的设计见[移植手册](porting.md)。冻结基线是 `release/next` 的 `5d56a383d966a319b7b0bdd0f1c87bae5ffb8678`，着色器只从这个提交翻译一次。
 
 ## 设备验收用的离线版
 
@@ -43,3 +43,6 @@ node tools/webgpu/compare.cjs            # 与基线逐像素对照并计时，�
 - 画到画布的程序（`comp`）另出一份不取反 Y 的顶点模块，片元里把 `gl_FragCoord.y` 换成“高度 − y”。
 - glslang 按阶段各自给 varying 编号，脚本按名字把片元输入的位置改成顶点输出的位置。
 - 片元模块开头关闭 `derivative_uniformity` 诊断，整理着色器时再逐处消除。
+- `float`、`int`、`vec2` 的 uniform 数组：元素换成装着 vec4 的结构体 `Padded_<类型>`，读取处加 `.value.x` 或 `.value.xy`。WGSL 的基本规则要求 uniform 里数组步长是 16 的倍数，只有 `uniform_buffer_standard_layout` 这个语言特性放宽它，Safari 没有。`gpu.js` 的布局反射认得这个名字，`setU` 的用法不变。
+
+脚本对每个模块做两道检查，不过就报错：uniform 数组的步长必须是 16 的倍数；整个模块用 naga 按不带放宽的规则校验一遍。

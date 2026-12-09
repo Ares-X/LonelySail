@@ -1,0 +1,179 @@
+# 移植手册：把一个绘制通道从 WebGL2 搬到 WebGPU
+
+给没有前情的人（或代理）用。读完这一页，加上 [README](README.md) 里的文件表，应当能独立移植一个通道并自己判断是否合格。规格是 Issue #152；第一批（海面、天空、辉光、合成）是照这个流程做的，可以当样板读：`src/render/passes/ocean.js`、`src/render/passes/composite.js`、`src/render/startup.js`。
+
+## 0. 不能破的规矩
+
+- **只迁移 API。** 不改公式、不改美术参数、不加效果。画面要和冻结基线（`release/next` 的 `5d56a38`）逐像素对得上。
+- **WGSL 只由脚本生成。** `src/shaders/wgsl/` 里的文件不手改；要改就改 `tools/webgpu/translate.cjs` 再重新生成。脚本对翻译结果做的每一处改写都叫“接线补丁”，只许动坐标约定、接口位置、内存布局这类接线，并写进文件头和 README 的补丁清单。
+- **没有 WebGL 回退。** 不为了过检查留 WebGL 路径。
+- **差异要定位，不调阈值。** 对不上就找出原因；找不出就停下来写清楚试过什么，不拿“看起来差不多”顶替。
+- **修根因。** 不加兜底、可选链、钳位来盖症状（见仓库根的 `AGENTS.md`）。
+- 提交信息用中文，写清做了什么、删了什么。分支 `migrate/webgpu`，不向 `release/next` 提 PR。
+
+## 1. 现在的结构
+
+- 游戏脚本只在页面外壳拿到 `GPUDevice` 之后才执行（`src/startup/cover.js` 的 `startGraphics`），所以模块可以在加载时建 GPU 资源。
+- `src/render/gpu.js` 是设备之上唯一的一层：
+  - `program(wgsl, name, options)`：两段 WGSL 加上从 WGSL 文本反射出的布局。`P.u[name]` 存在即表示着色器里有这个 uniform。
+  - `setU(P, name, value)`：按名字写 uniform。数组传平铺的元素列表。
+  - `bindTexture(P, 'uName', texture)`：纹理按 GLSL 里的采样器名绑定，采样器跟着纹理走（`makeTexture` 的 `filter`）。
+  - `bindBlock(P, 'BlockType', buffer)`：命名 uniform 块（如 `WindPatches`）。
+  - `makeTexture` / `writeTexture` / `generateMips`、`makeTarget`、`makeMesh` / `makeBuffer` / `updateBuffer`。
+  - `beginCommands()` … `beginPass(target, {clear, depth, resolve})` … `draw(P, mesh, state, first, count, instances)` … `endPass()` … `submitCommands()`。
+  - `State`：`overlay`（不测深度）、`opaque`（测并写）、`behind`（测不写）、`additive`。需要新的状态组合就在 `gpu.js` 里用 `renderState` 加一个具名的。
+  - 管线按（程序、目标格式与采样数、顶点布局、状态）缓存；`preparePipelines` 在启动时异步编译。
+- `src/render/programs.js` 的 `PR` 表：已移植的用 `wgslProgram(WGSL[id], name)`，未移植的还是 `sceneProgram(VS, FS, name)`。
+- `src/render/unported-gl.js`：一个什么都不做的 `gl`。未移植的通道照常跑 CPU 部分（位姿、流式加载、光照矩阵），它们的 `gl.*` 调用落空。**没有任何 WebGL 上下文。** 所以“忘了移植某个调用”不会报错，只会不画——靠对照发现。
+- `src/render/frame.js` 的 `drawVoyageFrame` 是帧图。标着 `未移植` 的行就是待办。
+
+## 2. 准备
+
+```bash
+brew install glslang spirv-tools naga-cli   # 版本记在生成的 WGSL 文件头里；换版本要全部重新对照
+node tools/webgpu/inventory.cjs             # 只在 output/webgpu/glsl 不存在时需要，约 12 分钟
+```
+
+- `output/webgpu/glsl/`：基线实际链接的最终 GLSL，翻译脚本的输入。`output/webgpu/baseline/`：基线的工作树，对照工具用，缺了会自动重建。两者都不入库。
+- `docs/webgpu/shader-inventory.json`：每个程序的 id、名字、uniform、采样器、顶点属性及位置、uniform 块、在哪些场景画过、画到什么目标、用什么混合与深度状态、是不是点精灵。**移植一个通道前先在这里查它用到的程序。**
+- 占 GPU 的命令（`run.cjs`、`compare.cjs`、`checkpoint.cjs`）一次只跑一个，不要和别的重活并行；`compare.cjs` 自己会拿 `tools/gpu-lock.cjs` 的锁。
+
+## 3. 一个通道的步骤
+
+以“把 `PR.xxx` 这个程序和画它的通道搬过去”为单位。一个通道通常 1–3 个程序。
+
+1. **查清单。** 在 `shader-inventory.json` 里找到程序（按 `name`），记下 `id`、属性位置、采样器名、目标与状态、出现的场景。
+2. **翻译。** 在 `translate.cjs` 的 `ported` 表里加上 `id`，运行 `node tools/webgpu/translate.cjs`。脚本会重写整个 `src/shaders/wgsl/` 和 `index.js`；已有文件不应该变（`git diff --stat` 只该多出新文件和 `index.js`）。翻译失败见第 6 节。
+3. **程序表。** `programs.js` 里把 `sceneProgram(VS_X, FS_X, 'name')` 换成 `wgslProgram(WGSL['id'], 'name')`，删掉不再用到的 GLSL 导入。读深度纹理但不做比较的采样器要在 `options.unfilterable` 里列出（见 `comp`）。
+4. **资源。**
+   - 顶点数组：`makeVAO` → `makeMesh([{loc, size, data}, …], index)`，`loc` 用清单里的属性位置。每帧更新的缓冲用 `updateBuffer`。
+   - 纹理：`makeTex` / `gl.texImage*` → `makeTexture({label, size, format, mips, filter, target})` 加 `writeTexture`。格式照基线的内部格式一一对应（`RGBA16F` → `rgba16float`，`RGBA8` → `rgba8unorm`，`R8` → `r8unorm`，深度 → `depth24plus`）。过滤与环绕照基线的 `texParameter`：`linear`、`trilinear`、`repeat` 是现成的采样器描述，别的用对象字面量。
+   - 目标：`makeFBO` → `makeTarget({color:[texture], depth})`。要被对照工具读回的纹理必须是单采样（`makeTexture` 会给单采样目标加 `COPY_SRC`）。
+5. **通道代码。** 逐句替换：
+   - `gl.useProgram` 加 `gl.uniform*` → `setU(P, 'uName', value)`。
+   - `gl.activeTexture` + `gl.bindTexture` + `uniform1i` → `bindTexture(P, 'uName', texture)`。程序声明的每个采样器在绘制前都必须绑过，否则 `draw` 抛错——这是好事，别绕过去。
+   - `gl.enable/disable(DEPTH_TEST | BLEND | CULL_FACE)`、`depthMask`、`blendFunc`、`cullFace` → 一个 `State`。**照清单里记录的状态抄，不照代码推断**，因为 WebGL 的状态是上一个通道留下来的。
+   - `gl.bindFramebuffer` + `viewport` + `clear` → `beginPass(target, {clear, depth})` … `endPass()`。
+   - `gl.drawArrays/drawElements(Instanced)` → `draw(P, mesh, state, first, count, instances)`。
+   - `gl.generateMipmap` → `generateMips(texture)`，要在通道之外、`beginCommands` 与 `submitCommands` 之间调用。
+6. **帧图。** 在 `frame.js` 里去掉对应的 `未移植` 标记，检查它落在哪个通道里（第 5 节）。
+7. **预编译。** 把这个程序在高、中档正常一帧里用到的每个（程序、目标、顶点布局、状态）组合加进 `startup.js` 的 `startupPipelines()`。漏了不会错，但第一次画到时会同步编译卡一帧。
+8. **对照工具。** 把 `PR` 的键名加进 `compare.cjs` 的 `PORTED`。通道有自己的中间目标（阴影图、倒影图、雾图）就加进读回列表，基线那边要在 `tools/qa-bindings.cjs` 和 `tools/webgpu/baseline.cjs` 里把对应的纹理暴露出来。
+9. **跑起来。** `node tools/webgpu/run.cjs --scene=<能看到这个通道的场景>`：必须零条设备校验错误、零条页面错误，看一眼截图。
+10. **对照**（第 4 节），合格后提交。一个通道一个提交。
+
+## 4. 验收门槛
+
+```bash
+node tools/webgpu/compare.cjs --no-timing --scenes=calm,storm,<通道可见的场景> --sizes=1280x720,2560x1440
+```
+
+带 `--no-timing` 或缩小范围时结果写在 `output/webgpu/comparison.json`，不覆盖入库的那份。合格要同时满足：
+
+- 每个配置 `sameFrame: true`（两页的模拟状态摘要一致）。不一致先修对照条件，不看像素。
+- WebGPU 一侧没有设备校验错误，两页都没有页面错误。
+- **画布：超过 1 级（1/255）的像素为 0**，最大差 ≤ 1。
+- 半浮点中间目标（场景、辉光、倒影、雾）：最大差 < 1 级（按线性值 ×255 计）。第一批的实际水平是场景 ≤ 0.4、辉光 ≤ 0.03。
+- 8 位中间目标：最大差 ≤ 1 级。
+- 这个通道在所选场景里确实画了东西（基线一侧该程序的绘制次数 > 0，截图里看得见）。全黑对全黑不算通过。
+- `node tools/webgpu/translate.cjs` 通过（含 uniform 数组步长检查和 naga 校验），`npx eslint src tools/webgpu` 通过，`node tools/build-game.cjs --check` 通过。
+
+不合格时的定位顺序：先看是哪个中间目标最先出现差异（`output/webgpu/compare/` 里有差异图）；再用 `--dump` 导出原始值；怀疑某个输入就用 `--eval` / `--webgpu-eval` 在两边各改一个 uniform 或换一张纹理做对分。**同一个着色器变体两次运行结果不同，问题在对照条件，不在着色器。**
+
+入库的 `docs/webgpu/comparison.json` 只在一批结束、提交干净时由不带参数的 `compare.cjs` 重写。
+
+## 5. 帧图里的通道结构（已定）
+
+WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附件；多重采样的解析发生在通道结束时。按顺序：
+
+1. **预备通道**（各自独立、单采样、画完即用）：雨幕图集、天空倒影探针（已移植）、船影（`shadowTex`，只有深度）、港口物体影（`worksFBO`，只有深度）、松林日影。只有深度的目标用 `makeTarget({depth})`，对应程序的片元阶段是空函数，照常翻译，管线的颜色目标为空数组。
+2. **倒影通道**：颜色是 `RT.mirrorTex` 的第 0 级，深度从渲染缓冲改成一张 `depth24plus` 纹理。通道内顺序与现在相同（陆地深度、陆地、浮冰、闪电、幻象）。通道结束后 `generateMips(RT.mirrorTex)`。
+3. **着色图通道**（仅 4×MSAA 档，`RT.sceneFBO`，单采样）：陆地深度 → 海面 → 陆地着色。已有。
+4. **场景通道**（`RT.ms`，没有多重采样时是 `RT.sceneFBO`）：陆地与海面的覆盖率拷贝 → 浮冰、水母、船、岛上物体（含原来由 three 画的道具，第 8 节）→ 天空 → 闪电、幻象、帆索、碎浪。
+5. **海雾与营火（需要时）**：它们要读已解析的场景深度，所以在这里**结束场景通道**，`resolveScene(true)` 解析颜色和深度，然后：雾图通道（`RT.mistFBO`，低分辨率）→ 合到 `RT.sceneTex` 的通道（只有颜色，`mistComposite`）。
+6. **后段通道**：海雾或营火解析过之后，剩下的粒子（飞沫、碎浪水雾、航行灯、雨）画在单采样的 `RT.sceneFBO` 上，`beginPass` 不带 `clear`（保留内容）；没解析过就仍在第 4 步的场景通道里画完。因此这些程序各有“4× 目标”和“单采样目标”两条管线，都要进预编译表。
+7. **收尾**（`finishScene`）：还没解析就解析 → 辉光链 → 合成到画布。`finishScene` 需要知道场景是否已在第 5 步解析过；由 `frame.js` 把这个状态传进去，不用模块级标志猜。
+
+通道的开合只写在 `frame.js` 和 `finishScene` 里。各通道函数只管画，不自己 `beginPass`，除非它画的是自己私有的目标（阴影图、雾图）。
+
+## 6. 已知的坑
+
+- **点精灵**（清单里 `pointSprite: true` 的 6 个程序）翻译会失败，按第 7 节做。
+- **uniform 数组步长**：`float`、`int`、`vec2` 的 uniform 数组脚本会自动把元素换成 `Padded_<类型>`（内含一个 vec4）。`setU` 的用法不变。遇到脚本不认识的数组元素类型（结构体数组、`mat2`）它会报错停下——加规则，别绕过。Safari 没有 `uniform_buffer_standard_layout`，Chrome 有，所以**只在 Chrome 里跑通不说明布局合规**，以脚本里的 naga 校验为准。
+- **阶段间 varying**：glslang 按阶段各自编号，脚本按名字对齐。片元输入在顶点阶段找不到同名输出时脚本会报错。
+- **Y 与绕向**：离屏目标保留 naga 的裁剪空间 Y 取反，所以正面是顺时针（`gpu.js` 已处理）；只有画到画布的程序（`present`）不取反。要剔除背面的通道照基线的 `cullFace` 写 `cull:'back'` 或 `'front'`，不要自己再翻一次。
+- **深度范围**：脚本已把 Z 从 −w…w 改到 0…w。CPU 端的投影矩阵不要动。
+- **不带比较地读深度纹理**：布局要 `unfilterable`（`program` 的选项）加不过滤的采样器（`makeTexture` 的 `filter:{}`）。带比较的阴影采样不需要。
+- **多重采样纹理不能读回、不能直接采样**；深度解析用 `resolveDepth`。
+- **半浮点数据上传**要自己转成 `Float16Array`。
+- **采样器名不在 `P.u` 里。** 判断着色器变体用某个 uniform 成员。
+- **`gl_VertexID` / `gl_InstanceID`** 在 WebGPU 里包含 `first` / `firstInstance`，与 WebGL 一致，不用补偿。
+- **mip 链**一律用 `generateMips`（一次双线性采样，与 WebGL 在 Metal 上逐位一致）。不要自己写四点平均。
+- **对照前要等岸线空闲任务做完**（工具已做）。岸波折射场在空闲时间片里烘焙、按模拟时间淡入，两页进度不同会在海天线下出一条假差异带。新通道如果也依赖 `requestIdleCallback` 或墙钟时间的工作，要把它加进 `compare.cjs` 的 `finishCoastWork` 等待条件。
+- **`Math.random`**：three 建对象时会用它起 UUID，两边消耗次数不同；模拟用自己的种子流。新代码不要让画面依赖 `Math.random`。
+- **诊断构建是压缩的**，要看调用栈用 `LONELYSAIL_UNMINIFIED=1`。
+- three 的 GLSL 里有函数名与 GLSL ES 3.10 内建重名（`average`），glslang 会拒；第 8 节。
+
+## 7. 点精灵改成实例化四边形（已定）
+
+六个程序：glow、marine snow、pts、released crest droplets、whale exhalation、windblown sea spray。统一做法，全部在脚本和 `gpu.js` 里，各通道不各写一套。
+
+**翻译脚本**（`ported` 表里写 `{points:true}`，在交给 glslang 之前改写 GLSL 文本；属于接线补丁）：
+
+- 顶点阶段：
+  - `gl_PointSize` 全部换成全局变量 `pointSize_`；原 `main` 改名 `pointMain`。
+  - 原来的 `gl_VertexID`（第几个点）换成 `gl_InstanceID`。
+  - 追加新的 `main`：调用 `pointMain()`；若点的中心在裁剪体之外（`abs(x) > w`、`abs(y) > w`、`z` 出界）就把顶点放到裁剪体外（WebGL 按中心裁剪整个点，这一步保持一致）；否则 `corner = vec2(gl_VertexID & 1, (gl_VertexID >> 1) & 1) * 2.0 - 1.0`，`gl_Position.xy += corner * min(pointSize_, POINT_SIZE_MAX) * uPointPixel * gl_Position.w`，`vPointCoord = vec2(corner.x, -corner.y) * 0.5 + 0.5`。
+  - 新增 `uniform vec2 uPointPixel`（= 1 / 目标的宽高，单位是每像素点径对应的 NDC 半宽）和 `out vec2 vPointCoord`。
+- 片元阶段：`gl_PointCoord` 换成 `in vec2 vPointCoord`。
+- `POINT_SIZE_MAX` 是基线在 ANGLE 上实际的点径上限（`gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1]`）。**先在基线页面里量出来**写成脚本常量并注明来源；着色器里已有比它小的钳位时这个上限不起作用，但不能省。
+
+**`gpu.js`**：
+
+- `makePoints(attributes)`：与 `makeMesh` 相同的属性描述，但缓冲按实例步进（`stepMode:'instance'`），`count` 固定为 4，拓扑 `triangle-strip`。顶点布局的 `key` 要带上步进方式和拓扑，管线才不会与普通网格混用。
+- `drawPoints(P, points, state, first, count)`：`setU(P, 'uPointPixel', [1/目标宽, 1/目标高])` 后 `draw(P, points, state, 0, 4, count)`，`firstInstance = first`。为此 `makeTarget` 要记下目标的像素尺寸，`pipelineDescriptor` 要从网格取拓扑。
+- 通道代码里 `gl.drawArrays(gl.POINTS, first, count)` → `drawPoints(P, points, state, first, count)`。
+
+验收同第 4 节，场景选点精灵可见的（雨夜的浪花、鲸、深海）。点的覆盖范围在 4×MSAA 下应与基线逐采样一致；如果边缘差 1 级以上，先核对 `POINT_SIZE_MAX` 和中心裁剪。
+
+## 8. 原来由 three 画的道具（已定）
+
+清单里的 5 个 three 程序（货物、营地、海龟、船坞船模等 GLB 道具和帆的两个 `ShaderMaterial` 变体）。three 以后只做 GLTF 加载和矩阵运算，不再创建 `WebGLRenderer`。
+
+- **着色器照样机器翻译。** 清单已导出 three 生成的最终 GLSL（`output/webgpu/glsl/three*.vert|frag`），当作冻结源交给 `translate.cjs`，公式逐字保留。重名问题用接线补丁解决：翻译前把与内建冲突的函数名（`average` 等）统一加后缀。不手写一套新的 PBR。
+- **自己写供数的那一层**，新文件 `src/render/props.js`，接口：
+  - `propMesh(geometry)`：从 `BufferGeometry` 的属性按清单里的位置建 `makeMesh`，按几何体缓存。
+  - `propProgram(material)`：按材质的特性组合（清单里的 5 个变体）取对应的 `PR` 程序；遇到清单外的组合直接抛错。
+  - `drawProps(scene, camera, lights)`：遍历 `scene`（three 的 `matrixWorld` 照用），不透明的先画，透明的按 three 的规则（`renderOrder`，再按视空间深度从远到近）排序后画；每个物体写 `modelMatrix`、`modelViewMatrix`、`normalMatrix`，每个材质写 `diffuse`、`emissive`、`roughness`、`metalness`、`opacity` 和贴图。
+  - 灯光 uniform 按 three 的 `WebGLLights` 的算法算：方向光与半球光的方向变到视空间，颜色乘强度；点光位置变到视空间。场景级的自定义 uniform（`sceneWet`、`sceneFog`、`uSceneSunDir` 等）仍由 `harbour-pass.js` 现有的代码提供。
+- **`gpu.js` 的反射要先支持结构体成员**：three 的灯光是 `directionalLights[0].direction` 这样的结构体数组。反射时把成员展平成与 WebGL 相同的带点名字，`setU(P, 'directionalLights[0].direction', v)` 照常用。翻译脚本的步长检查要加上结构体元素（结构体在 uniform 里的对齐本来就是 16）。这是共用文件的改动，单独一个提交先做。
+- 道具画在第 5 节的场景通道里，与船、岛上物体同一段。
+- 验收同第 4 节，场景用 `pine-camp` 和船坞；第 4 节的门槛不放宽。若某个变体因为 three 运行时状态（阴影、环境贴图）在清单之外，停下来报告。
+
+## 9. GPU 计时（已定）
+
+- 口径：**一帧的 GPU 时间 = 最后一个通道的结束时间戳 − 第一个通道的开始时间戳**。WebGPU 的时间戳只能打在通道边界，所以分项也按通道，不再有通道内部的分段。
+- `gpu.js`：设备有 `timestamp-query` 时建一个查询集。`beginPass(target, {…, timer:'label'})` 给这个通道挂 `timestampWrites`；`submitCommands()` 里 `resolveQuerySet` 到一块缓冲并拷到回读缓冲（三块轮换，`mapAsync` 完成后交结果）。结果晚 1–3 帧到，和 WebGL 的计时查询一样。
+- 对外接口保持 `seaFrameTimer` 现在给画质自适应用的形状（一帧的 GPU 毫秒数，外加按标签的分项），调用点里通道内部的 `timer.begin/end` 改成给所在通道起标签。
+- **没有 `timestamp-query` 时**：计时器报告“不可用”，画质自适应走它现有的“没有 GPU 计时”的分支（只凭帧节奏、不主动降档；`tools/render-quality-check.cjs` 里有这条行为的测试）。不拿 CPU 时间冒充。
+- Chrome 默认把时间戳量化到 100 微秒；画质自适应够用。对照工具计时要在启动参数里加 `--enable-dawn-features=allow_unsafe_apis` 之外再加 `--enable-webgpu-developer-features` 取消量化。
+- `compare.cjs` 的纯 GPU 口径：WebGPU 一侧用上面的帧 GPU 时间；基线一侧用 `EXT_disjoint_timer_query_webgl2` 的 `TIME_ELAPSED` 包住整帧。两种机制不同源，报告里要写明，并同时保留整帧墙钟时间作参照。
+
+## 10. 共用文件与并行
+
+下面这些文件每个通道都要改，**同一时间只能一个人动**，改完提交了下一个人再开始：
+
+`tools/webgpu/translate.cjs`（`ported` 表）、`src/shaders/wgsl/index.js`（生成物）、`src/render/programs.js`、`src/render/frame.js`、`src/render/startup.js`、`src/render/targets.js`、`src/render/gpu.js`、`src/render/passes/composite.js`、`tools/webgpu/compare.cjs`、`tools/qa-bindings.cjs`。
+
+所以通道按顺序移植，不并行。可以并行的只有不碰这些文件的事：查清单、量基线数据（点径上限、某个纹理的参数）、写某个通道私有文件里的资源转换。
+
+建议顺序（前面的解锁后面的）：结构体 uniform 反射 → 点精灵机制（先做 `pts`）→ 船影与港口物体影 → 陆地（isl、islDepth、islResolve）→ 船与帆索 → 倒影通道 → 雨幕图集与雨 → 海雾与营火（含中途解析）→ 其余粒子 → three 的道具 → 神殿与海底。
+
+## 11. 什么时候停下来
+
+- 第 4 节的门槛达不到，定位了两轮还说不出原因。
+- 需要改公式、改美术参数、或在着色器里加分支才能对上。
+- 翻译脚本需要一种新的接线补丁（新的类型规则、新的内建变量）。
+- 帧图要偏离第 5 节的结构。
+
+停下时写明：哪个通道、卡在哪个目标的哪种差异、试过什么、手里的数字。
