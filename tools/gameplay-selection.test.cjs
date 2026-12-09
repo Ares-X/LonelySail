@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {spawnSync} = require('node:child_process');
 const path = require('node:path');
 const test = require('node:test');
+const {pickSmokes} = require('./smoke-selection.cjs');
 
 const selector = path.resolve(__dirname, '../.github/ci/select-gameplay.cjs');
 
@@ -65,4 +66,16 @@ test('shared browser harness and selector changes trigger the full matrix', () =
   for (const file of ['tools/browser.cjs','.github/workflows/check.yml','.github/ci/select-gameplay.cjs']) {
     assert.deepEqual(select([file]), expected, file);
   }
+});
+
+test('a local change runs at most three of its most relevant smokes', () => {
+  const names = files => pickSmokes(files).run.map(pick => pick.name);
+  assert.deepEqual(names(['README.md']), []);
+  assert.deepEqual(names(['tools/run-all-smoke.cjs']), []);
+  assert.deepEqual(names(['src/wildlife/seabirds.js', 'src/audio/soundscape.js']),
+    ['bird-night-audio', 'fish-take', 'sail-audio']);
+  assert.deepEqual(pickSmokes(['src/game-entry.js']).run, [{name:'web-entry', group:'departure'}]);
+  assert.deepEqual(names(['src/harbour/port-office.js', 'tools/school-sighting-smoke.cjs']),
+    ['school-sighting', 'harbour-freight', 'weather-survey']);
+  assert.equal(pickSmokes(['src/harbour/port-office.js']).skipped.length, 2);
 });

@@ -73,7 +73,7 @@ const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canv
       longStalls:[6,5,4],cpuStalls:[6]});
 
     await page.keyboard.press('h');
-    await page.locator('#help summary').filter({hasText:'声音与画质'}).click();
+    await page.locator('#help-tabs button', {hasText:'设置'}).click();
     await page.locator('#auto-quality').uncheck();
     await page.locator('#qual').focus();
     await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
@@ -84,7 +84,7 @@ const dimensions = page => page.evaluate(() => [sailQA.canvas.width, sailQA.canv
     assert.equal(await page.locator('#auto-quality').isChecked(), false);
     assert.deepEqual(await dimensions(page), [2304,1296]);
     await page.keyboard.press('h');
-    await page.locator('#help summary').filter({hasText:'声音与画质'}).click();
+    await page.locator('#help-tabs button', {hasText:'设置'}).click();
     await page.locator('#auto-quality').check();
     await page.locator('#eco-quality').check();
     await page.reload();

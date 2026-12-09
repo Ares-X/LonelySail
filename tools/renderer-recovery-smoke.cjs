@@ -120,7 +120,8 @@ async function contextRestore(page) {
   await page.waitForTimeout(250);
   assert.deepEqual(await page.evaluate(() => [sailQA.S.simT, sailQA.gl.isContextLost(), sailQA.Snd.ctx.state]), [time,true,'suspended']);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => loss.restoreContext())]);
-  await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+  // Before boot is ready a helm key only asks to depart and the rudder stays put.
+  await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.bootRoot.dataset.boot==='ready');
   assert.deepEqual(await page.evaluate(() => {
     const cargo=sailQA.Ledger.state.freight.cargo;
     return [sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,cargo.id,cargo.elapsed,sailQA.gl.isContextLost(),document.querySelector('#err').textContent];
@@ -146,7 +147,7 @@ async function contextRestore(page) {
   assert.deepEqual(await page.evaluate(()=>[sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,sailQA.gl.getError()]),[true,saved.coins,0]);
   await page.keyboard.press('h');
   await page.locator('#help[open]').waitFor();
-  await page.getByText('声音与画质',{exact:true}).click();
+  await page.locator('#help-tabs button',{hasText:'设置'}).click();
   await Promise.all([page.waitForEvent('load'),page.locator('#graphics-normal').click()]);
   await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.bootRoot.dataset.boot==='ready');
   assert.deepEqual(await page.evaluate(()=>[sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,sailQA.gl.getError()]),[false,saved.coins,0]);
