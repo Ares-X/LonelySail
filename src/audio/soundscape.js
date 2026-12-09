@@ -16,7 +16,7 @@ import { seaDensity } from '../vessels/sailing.js';
 import { VOYAGE_FOLEY_CUES, VOYAGE_FOLEY_MP3 } from './voyage-foley.js';
 import { CAMP_AND_DECK_FOLEY_CUES, CAMP_AND_DECK_FOLEY_MP3 } from './camp-and-deck-foley.js';
 import { CampAudio } from './camp-ambience.js';
-import { Storm, Trail } from '../world/trail-and-storm.js';
+import { Storm, Trail, lightningStrokes } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { TempleView } from '../voyage/temple-view.js';
@@ -27,7 +27,7 @@ import { EncounterVessel } from '../community/encounter-vessel.js';
 import { activateVoyageAudio } from '../startup/voyage.js';
 import { DeckFoley } from './deck-detail.js';
 import { DETAIL_FOLEY_CUES, DETAIL_FOLEY_MP3 } from './detail-foley.js';
-import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
+import { sideRandom } from '../core/voyage-seed.js';
 
 /* ============================================================
    audio: sampled ship and weather, procedural sea and score
@@ -55,15 +55,7 @@ const RHY = {
   storm: [[[0, 2], [2, 2], [4, 4]], [[0, 3], [3, 1], [4, 4]], [[0, 1.5], [1.5, .5], [2, 4], [6, 2]]],
 };
 
-// Times and relative strengths of the return strokes, shared by the flash and the sound.
-function lightningStrokes(kind) {
-  if (kind === 'double') return [[0, .84], [.40+.33*voyageRandom(), 1]];
-  if (kind === 'peel') return [[0, .88], [.23+.10*voyageRandom(), .56], [.61+.23*voyageRandom(), 1]];
-  return [[0, 1]];
-}
-
 // Sound synthesis and the score must not advance the gameplay random stream.
-// Keep lightningStrokes above on the shared stream: it also defines the visible flash.
 const audioRandom = sideRandom(0x534f554e);
 
 const Snd = {
@@ -1420,4 +1412,4 @@ const Snd = {
   }
 };
 
-export { Snd, lightningStrokes };
+export { Snd };

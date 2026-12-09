@@ -1,7 +1,5 @@
-import { advanceDepartureLight, departureSailArea, isDeparturePreview } from '../startup/departure-preview.js';
 import { Boat } from '../vessels/boat-state.js';
-import { modalPaused } from '../ui/voyage-pause.js';
-import { clamp, lerp, smooth } from '../core/math.js';
+import { clamp, lerp, smooth, M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { NightMeteors } from '../world/night-meteors.js';
@@ -15,29 +13,12 @@ import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
-import { Snd } from '../audio/soundscape.js';
 import { Storm, Trail } from '../world/trail-and-storm.js';
-import { DeckWalk } from './deck-walk.js';
 import { Cam } from './camera.js';
-import { HomeBay } from './home-bay.js';
-import { ChartSurvey } from '../navigation/chart-survey.js';
-import { TempleView } from './temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
-import { Keys, input, keyHalyard, keyHelm } from '../input/helm.js';
-import { Naturalist } from '../journal/naturalist.js';
-import { VoyageLog } from '../journal/voyage-log.js';
-import { UI } from '../ui/hud.js';
-import { Fishing } from '../fishing/angling.js';
-import { FishingRodMotion } from '../fishing/tackle-renderer.js';
-import { FishingHUD } from '../fishing/catch-journal.js';
 import { S, underway } from './state.js';
 import { advanceSeaState } from './sea-state.js';
-import { VoyageSurvival } from './survival.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
-import { Freight } from '../harbour/freight.js';
-import { rebaseVoyage } from './position.js';
-import { CampShore } from '../camping/shore.js';
-import { HarbourContracts } from '../harbour/contracts.js';
+import { UI, Snd, TempleView, Fishing, Freight, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, Naturalist, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts } from './aboard.js';
 
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused(PassagePilot.target)) return;
@@ -74,6 +55,21 @@ function advanceVoyageHull(dt,helmDt,W,controls,observer=false) {
   if (underway) S.dist += Math.hypot(Boat.x - px, Boat.z - pz);
   S.slam = Math.max(slam, landing?.strength || 0);
   return {slam,landing};
+}
+function rebaseVoyage(landing) {
+  const outside = Math.abs(Boat.x) > 512 || Math.abs(Boat.z) > 512;
+  if (!outside) return;
+  const dx = Math.round(Boat.x / 256) * 256, dz = Math.round(Boat.z / 256) * 256;
+  Boat.x -= dx; Boat.z -= dz;
+  Boat.bowHit.x -= dx; Boat.bowHit.z -= dz;
+  Boat.entryPoint.x -= dx; Boat.entryPoint.z -= dz;
+  if (landing) { landing.x -= dx; landing.z -= dz; }
+  if (S.pendingHullSound) { S.pendingHullSound.x -= dx; S.pendingHullSound.z -= dz; }
+  Boat.model[12] = Boat.x; Boat.model[14] = Boat.z; Boat.inv = M4.inv(Boat.model);
+  Cam.pos[0] -= dx; Cam.pos[2] -= dz; Cam.tgt[0] -= dx; Cam.tgt[2] -= dz;
+  Waves.originX += dx; Waves.originZ += dz;
+  [Trail, Spray, Fish, Schools, Birds, Whales, VoyageSurvival].forEach(o => o.shift(dx, dz));
+  Waves.update(S.simT);
 }
 function updateVoyageWaterEffects(dt,wind,slam,landing) {
   Islands.update(dt);
@@ -147,4 +143,7 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   UI.update(presentDt, W); FishingHUD.update(presentDt); VoyageSurvival.refresh();
 }
 
-export { advanceVoyageHull, advanceVoyageSea, presentVoyage, simulateVoyage, step, updateVoyageLantern, updateVoyageWaterEffects };
+export {
+  advanceVoyageHull, advanceVoyageSea, presentVoyage, simulateVoyage, step, updateVoyageLantern,
+  updateVoyageWaterEffects, rebaseVoyage
+};

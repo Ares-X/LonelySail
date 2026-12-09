@@ -26,23 +26,12 @@ import { coastMaterials } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { MirrorView } from '../mirror-target.js';
 import { Cam } from '../../voyage/camera.js';
-import { Cabin } from '../../voyage/cabin.js';
-import { FogWater } from '../../harbour/fog-water.js';
-import { SailTrial } from '../../navigation/pilotage.js';
-import { Fishing } from '../../fishing/angling.js';
-import { CampLife } from '../../camping/life.js';
-import { FishingVisual } from '../../fishing/tackle-renderer.js';
 import { common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { drawHarbourObjects, lighthouseBeacons } from '../harbour-pass.js';
-import { EncounterVessel } from '../../community/encounter-vessel.js';
-import { ShoreSalvage } from '../../harbour/shore-salvage.js';
-import { MailRelay } from '../../harbour/mail-relay.js';
-import { Anchorage } from '../../voyage/anchorage.js';
-import { OffshoreMail } from '../../harbour/offshore-mail.js';
-import { FogVoyage } from '../../harbour/fog-voyage.js';
 import { MailboatRenderer } from './mailboat.js';
+import { Fishing, FogWater, CampLife, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
 
 function buildTrialBuoy(port) {
   const b = new MeshBuilder(), iron = [.105,.091,.072], oak = [.32,.193,.09];

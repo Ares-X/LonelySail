@@ -8,11 +8,11 @@ import { Islands } from '../world/coastlines.js';
 import { splash } from '../vessels/sailing.js';
 import { Fish, Soup } from './flying-fish.js';
 import { Schools } from './schools.js';
-import { Snd } from '../audio/soundscape.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
+import { Snd } from '../voyage/aboard.js';
 
 /* ---------------- seabirds ---------------- */
 const BIRD_MAX = 80;

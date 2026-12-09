@@ -19,3 +19,6 @@ export function presentFirstFrame() {scenePresented=true;}
 
 export let underway = false;
 export function setUnderway(value) {underway=value;}
+
+export let recoveredVoyage;
+export function setRecoveredVoyage(value) {recoveredVoyage=value;}

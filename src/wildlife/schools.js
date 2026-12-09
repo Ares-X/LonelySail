@@ -13,12 +13,9 @@ import { splash } from '../vessels/sailing.js';
 import { Fish } from './flying-fish.js';
 import { Birds } from './seabirds.js';
 import { Cam } from '../voyage/camera.js';
-import { feedingCell, feedingTurn, fishingGroundAt, schoolProfile } from '../fishing/grounds-and-gear.js';
-import { FishingEcology } from '../fishing/school-ecology.js';
-import { Fishing } from '../fishing/angling.js';
-import { FishingVisual } from '../fishing/tackle-renderer.js';
 import { S } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
+import { Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, schoolProfile, FishingEcology } from '../voyage/aboard.js';
 
 /* ---------------- lantern jelly bloom ---------------- */
 // Each patch samples a submerged animal through its own piece of moving water.

@@ -8,11 +8,10 @@ import { Fishing } from '../fishing/angling.js';
 import { VoyageSurvival } from './survival.js';
 import { readGraphicsVoyage } from './position.js';
 import { Anchorage } from './anchorage.js';
-import { setUnderway, underway } from './state.js';
+import { setUnderway, underway, recoveredVoyage, setRecoveredVoyage } from './state.js';
 
-let recoveredVoyage;
 function restoreVoyageEntry(){
-  recoveredVoyage=graphicsRecoveryMode ? readGraphicsVoyage() : null;
+  setRecoveredVoyage(graphicsRecoveryMode ? readGraphicsVoyage() : null);
   setUnderway(!!voyage || !!recoveredVoyage || QS.has('nostart'));
   bootRoot.toggleAttribute('data-direct-voyage',underway || fromRlyeh);
 }
@@ -36,4 +35,4 @@ const manualPace = {
   }
 };
 
-export { manualPace, recoveredVoyage, restoreVoyageEntry };
+export { manualPace, restoreVoyageEntry };

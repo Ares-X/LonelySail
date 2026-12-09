@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { HAS_FLOAT, gl, setStorageRange } from './context.js';
-import { Globe } from '../world/geography.js';
+import { Globe, templeSite } from '../world/geography.js';
 import { M4 } from '../core/math.js';
 import { startupPrograms } from './webgl.js';
 import { Waves } from '../world/waves.js';
@@ -15,9 +15,6 @@ import { cloudNoise, reflectionTex, shadowTex, showerDepth, showerLight } from '
 import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
-import { templeSite } from '../navigation/chart.js';
-import { TempleView } from '../voyage/temple-view.js';
-import { Fishing } from '../fishing/angling.js';
 import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
 import { collectHarbourObjects, lighthouseBeacons } from './harbour-pass.js';
@@ -32,6 +29,7 @@ import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
 import { finishScene, sceneStorageRange } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
+import { TempleView, Fishing } from '../voyage/aboard.js';
 
 // The mirror and main view share simulation poses, the coast streaming deadline and one WebGL2 context.
 const mirrorProjectionScale = .84;
