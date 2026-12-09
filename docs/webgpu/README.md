@@ -4,7 +4,7 @@
 
 ## 设备验收用的离线版
 
-[`checkpoint/lonelysail.html`](checkpoint/lonelysail.html) 是本分支 `npm run build` 的单文件离线版，直接双击或拖进浏览器从 `file://` 打开。目前画的是海面、天空、船与船影、陆地、帆索、辉光和合成；水面倒影里的船和岛、雨雾、浪花飞沫、海鸟鱼群、港口与营地的道具还没移植，所以水面上没有船和岛的倒影，也没有雨。它由 `npm run build` 生成后复制过来，重新生成：
+[`checkpoint/lonelysail.html`](checkpoint/lonelysail.html) 是本分支 `npm run build` 的单文件离线版，直接双击或拖进浏览器从 `file://` 打开。基线上的全部程序（清单 57 个）都已改由 WebGPU 绘制，游戏里没有 WebGL 上下文，也没有回退。它只在 Mac 的 Chrome 上验证过；Safari 与 Windows 没有验证。与基线的差别和未查清的问题见[已知问题](known-issues.md)。重新生成：
 
 ```bash
 npm run build && cp lonelysail.html docs/webgpu/checkpoint/lonelysail.html
@@ -12,7 +12,7 @@ npm run build && cp lonelysail.html docs/webgpu/checkpoint/lonelysail.html
 
 如果它启动失败，先打开同目录的 [`checkpoint/shader-check.html`](checkpoint/shader-check.html)：它在浏览器里逐个编译全部 WGSL 模块、建全部程序的管线，再用一个故意写坏的模块记录这个浏览器拒绝时给出的错误对象；全选页面文字发回即可。由 `node tools/webgpu/diagnose.cjs` 生成（加 `--run` 在无头 Chrome 里跑一遍）。
 
-要看的：能否进入海面；海和天的颜色、云、海面倒影、太阳或月亮的辉光是否正常；没有 WebGPU 的浏览器是否给出说明而不是黑屏。
+要看的：能否进入海面；海和天的颜色、云、水面上船和岛的倒影、雨雾与浪花、港口和营地的道具是否正常；没有 WebGPU 的浏览器是否给出说明而不是黑屏。
 
 ## 文件
 
@@ -21,6 +21,8 @@ npm run build && cp lonelysail.html docs/webgpu/checkpoint/lonelysail.html
 | `shader-inventory.json` | 基线在 8 个场景 × 3 档画质及夜间、船坞下实际链接和绘制的程序：阶段哈希、uniform、采样器、顶点属性、目标与状态 |
 | `comparison.json` | 同一冻结帧 WebGL2 基线与 WebGPU 的逐像素差和整帧耗时 |
 | `src/shaders/wgsl/` | 脚本生成的 WGSL，文件头记来源、工具版本和接线补丁。不手改，改脚本后重新生成 |
+| `known-issues.md` | 与基线的差别、没查清的问题和没验证的范围，每行带提交号 |
+| `tools/webgpu/extra-glsl/` | 清单场景画不到、在基线上强制出现后导出的 13 个程序的 GLSL 源 |
 | `src/render/gpu.js` | 设备之上的程序、布局反射、uniform 暂存、管线缓存、目标与通道 |
 
 ## 工具
