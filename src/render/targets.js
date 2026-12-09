@@ -1,6 +1,5 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { COLOR_FORMAT, DEPTH_FORMAT, canvas, device } from './context.js';
-import { makeFBO, makeTex } from './webgl.js';
 import { canTimeFrames, linear, makeTarget, makeTexture, timeNextFrame, trilinear } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
@@ -156,9 +155,8 @@ new ResizeObserver(([entry]) => {
   RenderResolution.height = entry.contentRect.height;
 }).observe(canvas);
 
-// 未移植：海雾目标仍是空壳，等对应通道移植时改成 WebGPU 目标。
 function releaseSceneTargets() {
-  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD']) {
+  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','mistTex']) {
     RT[key]?.texture.destroy();
     RT[key]=null;
   }
@@ -198,9 +196,10 @@ function allocateSceneTargets(w,h,profile) {
   RT.sceneFBO = makeTarget({color:[RT.sceneTex],depth:RT.sceneDepth});
   const mistScale = Math.min(profile.mistScale, profile.mistLimit / Math.max(w,h));
   RT.mistW = Math.max(2,Math.round(w*mistScale)); RT.mistH = Math.max(2,Math.round(h*mistScale));
-  RT.mistTex = makeTex(RT.mistW,RT.mistH,true); RT.mistFBO = makeFBO(RT.mistTex);
-  // The depth-aware composite reads the resolved depth while writing scene colour.
-  RT.mistComposite = makeFBO(RT.sceneTex);
+  RT.mistTex = makeTexture({label:'低分辨率海雾',size:[RT.mistW,RT.mistH],format:COLOR_FORMAT,target:true});
+  RT.mistFBO = makeTarget({color:[RT.mistTex]});
+  // The depth-aware composite reads the resolved depth while writing scene colour, so it has no depth attachment.
+  RT.mistComposite = makeTarget({color:[RT.sceneTex]});
   for (let i=0;i<profile.bloomLevels;i++) {
     const bw=Math.max(2,w>>(i+profile.bloomShift)), bh=Math.max(2,h>>(i+profile.bloomShift));
     const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,filter:linear});

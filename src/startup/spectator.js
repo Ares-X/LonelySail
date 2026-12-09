@@ -5,7 +5,6 @@ import { initializeSceneResources } from '../render/scene-resources.js';
 import { startRenderer } from '../render/startup.js';
 import { coastMaterials, initializeStaticTargets } from '../render/static-targets.js';
 import { RenderResolution, resize } from '../render/targets.js';
-import { Spray } from '../vessels/sailing.js';
 import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Boat } from '../vessels/boat-state.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
@@ -68,7 +67,7 @@ export function startSpectator(passages) {
       await coastMaterials.prepared;
       if (runtimeHalted || bootRoot.dataset.boot==='error') return;
       startRenderer(()=>{
-        Spray.init(); Fish.init(); Birds.init(); WMap.init();
+        Fish.init(); Birds.init(); WMap.init();
         RenderResolution.eco=true;
         resize();
         initialized=true;

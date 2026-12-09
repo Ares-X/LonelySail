@@ -1,7 +1,6 @@
 import { graphicsRecoveryMode, imageFile, imageReady } from '../startup/cover-state.js';
-import { COLOR_FORMAT, DEPTH_FORMAT, device, gl } from './context.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, device } from './context.js';
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
-import { makeFBO, makeTex } from './webgl.js';
 import {
   beginCommands, beginPass, drawFS, endPass, generateMips, linear, makeTarget, makeTexture, program, repeat, submitCommands, trilinear, writeTexture
 } from './gpu.js';
@@ -178,23 +177,24 @@ function createStaticTargets(){
   // A sailor can turn through 360 degrees between atmospheric updates. The two
   // panoramic maps stay in world bearings. The sky, distant land and water
   // sample the same light across the longitude seam.
-  // 未移植：雨幕图集（offshore air）还没有通道往里画，两张图保持全零。
   const showerTarget=label=>makeTexture({label,size:[SHOWER_WIDTH,SHOWER_HEIGHT,2],format:COLOR_FORMAT,view:'2d-array',target:true,
     filter:{...linear,addressModeU:'repeat'}});
   const showerLight=showerTarget('雨幕光照'), showerDepth=showerTarget('雨幕距离');
-  const showerFBO=[0,1].map(()=>gl.createFramebuffer());
+  // One target per layer, writing the light and the distance maps together.
+  const showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(({texture})=>({format:COLOR_FORMAT,width:SHOWER_WIDTH,height:SHOWER_HEIGHT,
+    view:texture.createView({dimension:'2d',baseArrayLayer:layer,arrayLayerCount:1})}))}));
   const reflectionTex=makeTexture({label:'天空倒影',size:[reflectionW,reflectionH],format:COLOR_FORMAT,mips:true,target:true,
     filter:{...trilinear,addressModeU:'repeat'}});
   const top={format:COLOR_FORMAT,width:reflectionW,height:reflectionH,view:reflectionTex.texture.createView({baseMipLevel:0,mipLevelCount:1})};
   const reflectionFBO=makeTarget({color:[top]});
-  const pineShadowTex=makeTex(pineShadowSize,pineShadowSize,false);
-  const pineShadowFBO=makeFBO(pineShadowTex,'树影 RGBA8');
+  const pineShadowTex=makeTexture({label:'树影 RGBA8',size:[pineShadowSize,pineShadowSize],format:'rgba8unorm',target:true});
+  const pineShadowFBO=makeTarget({color:[pineShadowTex]});
   return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
     reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO};
 }
 
 export {
-  bakeOceanTextures, cloudNoise, coastMaterials, initializeStaticTargets, pineShadowFBO, pineShadowSize,
+  bakeOceanTextures, cloudNoise, coastMaterials, initializeStaticTargets, pineShadowFBO,
   pineShadowTex, reflectionFBO, reflectionTex, seaFilm, shadowFBO, shadowSize,
   shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
 };

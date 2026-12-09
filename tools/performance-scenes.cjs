@@ -134,8 +134,7 @@ async function configurePines(page,station){
   await page.locator('#camp-add-wood').click();
   await page.waitForFunction(()=>{
     if(sailQA.QS.has('test')){sailQA.step(.05);sailQA.render();}
-    // 迁移分支：营火通道未移植，WebGPU 一侧没有它的绘制计数。
-    return sailQA.harbourRenderer.camp.assetState==='ready' && (sailQA.rendererInfo.actual==='webgpu' || sailQA.CampFirePass.stats.draws>0);
+    return sailQA.harbourRenderer.camp.assetState==='ready' && sailQA.CampFirePass.stats.draws>0;
   });
 }
 

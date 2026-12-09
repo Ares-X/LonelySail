@@ -1,7 +1,7 @@
 import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import { bootWork } from '../startup/cover-state.js';
-import { State, canvasTarget, fullscreen, preparePipelines, setU, targetFormat, vertexLayout } from './gpu.js';
+import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, vertexLayout } from './gpu.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
 import { Schools } from '../wildlife/schools.js';
@@ -10,14 +10,15 @@ import { propPipelines } from './props.js';
 import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
 import { bakeOceanTextures } from './static-targets.js';
 import { bindWindPatches } from './voyage-uniforms.js';
-import { rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
+import { bowSheetMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
+import { showerFBO } from './static-targets.js';
 import { islandAttributes, reliefInstances } from '../world/coastlines.js';
 
 let pipelinesReady=false;
 // Every pipeline of the high and medium tiers' frame. Another combination of program, target and
 // state (the low tier draws the sky without multisampling) compiles when it is first drawn.
 function startupPipelines() {
-  const sea=vertexLayout([{loc:0,size:3}]), image=targetFormat([COLOR_FORMAT]);
+  const sea=vertexLayout([{loc:0,size:3}]), lip=vertexLayout([{loc:0,size:2}]), image=targetFormat([COLOR_FORMAT]);
   const scene=targetFormat([COLOR_FORMAT],DEPTH_FORMAT), sceneSamples=targetFormat([COLOR_FORMAT],DEPTH_FORMAT,4), shadow=targetFormat([],DEPTH_FORMAT);
   // Vessel meshes: the hull, a mesh with a tiller sleeve, one with sail battens, and the running rig (casts a shadow only).
   const solid=[{loc:0,size:3},{loc:1,size:3},{loc:2,size:3},{loc:3,size:1}];
@@ -42,7 +43,23 @@ function startupPipelines() {
     [PR.up,image,fullscreen,State.additive], [PR.comp,canvasTarget,fullscreen,State.overlay],
     ...vessels.map(mesh=>[PR.boat,sceneSamples,mesh,State.opaque]),
     ...[...vessels,rig].map(mesh=>[PR.shadow,shadow,mesh,State.caster]),
-    [PR.rigging,sceneSamples,rigSpanMesh,State.blended], [PR.pts,sceneSamples,sprayPointMesh,State.blended]
+    [PR.shower,showerFBO[0],fullscreen,State.overlay], [PR.retina,targetFormat(['rgba8unorm']),fullscreen,State.overlay],
+    [PR.rigging,sceneSamples,rigSpanMesh,State.blended], [PR.pts,sceneSamples,sprayPointMesh,State.blended],
+    [PR.rain,sceneSamples,stripQuad,State.blended], [PR.bowSheets,sceneSamples,bowSheetMesh,State.blended], [PR.overBow,sceneSamples,fullscreen,State.blended],
+    [PR.glow,sceneSamples,fullscreen,State.additiveTested], [PR.glow,sceneSamples,fullscreen,State.probe],
+    [PR.lightning,sceneSamples,stripQuad,State.lightning], [PR.lightning,scene,stripQuad,State.blended],
+    // The sea mist and camp fire: their own targets, and the composite onto the colour of the resolved scene.
+    [PR.pineShadow,targetFormat(['rgba8unorm']),fullscreen,State.overlay], [PR.mist,image,fullscreen,State.overlay],
+    [PR.mistUp,image,fullscreen,State.blended], [PR.campFlame,image,fullscreen,State.overlay], [PR.campFire,image,fullscreen,State.blended],
+    // The particles drawn after a mist or fire has resolved the scene go on the single-sample target; the low tier draws them there always.
+    [PR.pts,scene,sprayPointMesh,State.blended],
+    [PR.rain,scene,stripQuad,State.blended], [PR.bowSheets,scene,bowSheetMesh,State.blended], [PR.overBow,scene,fullscreen,State.blended],
+    [PR.glow,scene,fullscreen,State.additiveTested],
+    // Wave lips, the sea spray and the sleeper: in the scene pass, and the spray also after a resolve (the sleeper's mirror and low tier draw single-sample).
+    [PR.breakerLips,sceneSamples,lip,State.blended],
+    [PR.spindrift,sceneSamples,fullscreen,State.blended], [PR.breakerSpray,sceneSamples,fullscreen,State.blended],
+    [PR.spindrift,scene,fullscreen,State.blended], [PR.breakerSpray,scene,fullscreen,State.blended],
+    [PR.sleeper,sceneSamples,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullBack]
   ];
 }
 function finishStartupPrograms() {

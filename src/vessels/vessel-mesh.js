@@ -12,4 +12,7 @@ const rigSpanMesh = makeMesh([], null, [{loc:0, size:4}, {loc:1, size:4}, {loc:2
 // The spray's point sprites: position and life, diameter and velocity of each drop, one instance per drop.
 const sprayPointMesh = makeMesh([], null, [{loc:0, size:4}, {loc:1, size:1}, {loc:2, size:3}]);
 
-export { rigSpanMesh, sprayPointMesh, vesselLayout, vesselMesh };
+// The bow's sheets of water: four float4 of each sheet, one instance per sheet.
+const bowSheetMesh = makeMesh([], null, [{loc:0, size:4}, {loc:1, size:4}, {loc:2, size:4}, {loc:3, size:4}]);
+
+export { bowSheetMesh, rigSpanMesh, sprayPointMesh, vesselLayout, vesselMesh };

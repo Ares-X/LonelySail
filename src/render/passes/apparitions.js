@@ -2,8 +2,9 @@ import { Activity } from '../../voyage/activity.js';
 import { Globe, devilReef, elderBanks, sleeperBank, tabletSite } from '../../world/geography.js';
 import { gl } from '../context.js';
 import { inView, clamp, dot3, smooth } from '../../core/math.js';
-import { makeFBO, makeTex } from '../webgl.js';
-import { bindTexture, setU } from '../gpu.js';
+import {
+  State, beginOcclusion, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPoints, endOcclusion, endPass, fullscreen, generateMips, makeTarget, makeTexture, setU, trilinear
+} from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { Weather, elderWeather } from '../../world/weather.js';
@@ -16,6 +17,11 @@ import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { S, underway } from '../../voyage/state.js';
 import { drawFS } from './composite.js';
+
+// What the screen looked like when the gaze last held: a small copy with a mip chain, which the composite samples
+// by blur radius. It is black until the first capture.
+const retinaTexture=makeTexture({label:'凝视残像',size:[192,128],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
+const retinaTarget=makeTarget({color:[{format:'rgba8unorm',width:192,height:128,view:retinaTexture.texture.createView({baseMipLevel:0,mipLevelCount:1})}]});
 
 
 function elderRangeFade(site,dist) {
@@ -116,35 +122,25 @@ const ElderGaze={
   },
   testDepth(){
     // The main opaque pass already contains islands, the sea, hull and sails.
-    // Poll a previous query without waiting for the GPU or reading pixels back.
-    if(this.pending && gl.getQueryParameter(this.query,gl.QUERY_RESULT_AVAILABLE)){
-      if(this.pending===this.site) this.visible=gl.getQueryParameter(this.query,gl.QUERY_RESULT)?this.site:null;
-      this.pending=null;
-    }
+    // The query's answer arrives a few frames later; the gaze reads whatever it last said.
     if(!this.site || this.pending || this.time-this.testedAt<.16) return;
-    this.testedAt=this.time; this.pending=this.site;
-    this.query ||= gl.createQuery();
+    this.testedAt=this.time; const site=this.pending=this.site;
     const p=PR.glow;
-    gl.useProgram(p.p); gl.bindVertexArray(emptyVAO);
     setU(p,'uVP',Cam.vp); setU(p,'uEye',Cam.pos); setU(p,'uBeam',[0,0,0]);
     setU(p,'uSize',clamp(RT.h*.008,2,9));
-    gl.colorMask(false,false,false,false);
-    gl.beginQuery(gl.ANY_SAMPLES_PASSED,this.query);
-    for(const point of this.samples){setU(p,'uP',point); gl.drawArrays(gl.POINTS,0,1);}
-    gl.endQuery(gl.ANY_SAMPLES_PASSED); gl.colorMask(true,true,true,true);
+    beginOcclusion();
+    for(const point of this.samples){setU(p,'uP',point); drawPoints(p,fullscreen,State.probe,0,1);}
+    endOcclusion().then(passed=>{
+      if(site===this.site) this.visible=passed?site:null;
+      this.pending=null;
+    });
   },
   remember(){
     if(this.reducedMotion.matches || this.steady<.5 || this.level<.28 || this.pressure<.34
         || this.time-this.capturedAt<.38) return;
-    if(!this.texture){
-      this.texture=makeTex(192,128,false); this.framebuffer=makeFBO(this.texture,'凝视残像 RGBA8');
-      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer); gl.viewport(0,0,192,128);
-    gl.useProgram(PR.retina.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,RT.sceneTex);
-    gl.uniform1i(PR.retina.u.uScene,0); drawFS();
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-    gl.bindTexture(gl.TEXTURE_2D,this.texture); gl.generateMipmap(gl.TEXTURE_2D);
+    beginPass(retinaTarget,{label:'retinal memory'});
+    bindTexture(PR.retina,'uScene',RT.sceneTex); drawFullscreen(PR.retina); endPass();
+    generateMips(retinaTexture,'retinal memory mips');
     this.lastField=this.field.slice(); this.lastDir=Cam.dir; this.aspect=RT.w/RT.h;
     this.capturedAt=this.time;
   },
@@ -156,8 +152,7 @@ const ElderGaze={
     const breath=moving ? .49+.30*Math.sin(phase*1.42+.67*Math.sin(phase*.48))+.16*Math.sin(phase*2.18+.8) : .45;
     setU(p,'uGaze',[this.level,breath,moving?1:0,echo]);
     setU(p,'uWatch',this.watch); setU(p,'uFixation',this.focus); setU(p,'uRetinalField',this.lastField);
-    // 未移植：凝视残像（retina）还没有通道往里画，先一律读场景图。
-    bindTexture(p,'uRetina',RT.sceneTex);
+    bindTexture(p,'uRetina',retinaTexture);
   }
 };
 function drawVeils(vp, eye, mirrored, weather) {
@@ -170,36 +165,30 @@ function drawVeils(vp, eye, mirrored, weather) {
     // On entering the bank the outline dissolves before a hull could reach it.
     const fade=elderRangeFade(site,dist);
     if (fade*weather<.005 || !inView(vp,x,z,scale*2.2,scale*1.55)) continue;
-    const co=body.cos, si=body.sin, y=-dist*dist*7.848e-8, p=site.sleeper?PR.sleeper:PR.deepOne;
-    gl.useProgram(p.p); gl.bindVertexArray(emptyVAO);
+    if(!site.sleeper) continue; // 未移植：礁石幻象（reef apparition）
+    const co=body.cos, si=body.sin, y=-dist*dist*7.848e-8, p=PR.sleeper;
     setU(p,'uVP',vp); setU(p,'uAnchor',[x,y,z]); setU(p,'uTurn',[co,si]); setU(p,'uScale',scale);
     setU(p,'uLocalEye',[(co*dx-si*dz)/scale,(eye[1]-y)/scale,(si*dx+co*dz)/scale]);
     setU(p,'uOverhead',Sky.zen); setU(p,'uMist',Sky.fogCol); setU(p,'uFogDen',w.fog); setU(p,'uRain',w.rain);
-    setU(p,'uWeather',weather); setU(p,'uFlash',Storm.flash); setU(p,'uPassFade',fade); setU(p,'uFogReach',site.sleeper?Sky.fogReach:0);
+    setU(p,'uWeather',weather); setU(p,'uFlash',Storm.flash); setU(p,'uPassFade',fade); setU(p,'uFogReach',Sky.fogReach);
     const age=S.simT+site.phase;
     setU(p,'uT',age);
-    if(site.sleeper){
-      const bankX=Globe.dx(body.x-site.x)/scale, bankZ=(body.z-site.z)/scale;
-      setU(p,'uReefAir',[site.cos*bankX-site.sin*bankZ,site.sin*bankX+site.cos*bankZ,
-                         body.cos*site.cos+body.sin*site.sin,body.sin*site.cos-body.cos*site.sin]);
-      // All passes sample simulation time. Evaluate these rhythms once per draw,
-      // outside the ray marcher; neither camera motion nor the fog drives a limb.
-      const breath=age*.36-.8, turn=age*.25-2.9, stroke=age*.57-6.5;
-      setU(p,'uMantlePulse',[.8*Math.sin(breath)-.2*Math.sin(2*breath+.4),
-                             .8*Math.sin(breath-.73)-.2*Math.sin(2*breath-1.06)]);
-      setU(p,'uHeadJoint',[Math.sin(body.lookPitch),1-Math.cos(body.lookPitch),
-                           Math.sin(body.lookYaw),1-Math.cos(body.lookYaw)]);
-      setU(p,'uWingFold',[.79*Math.sin(breath-.76)+.21*Math.sin(turn-1.05),
-                          .76*Math.sin(breath-1.57)+.24*Math.sin(turn-1.6)]);
-      setU(p,'uArmStroke',[Math.sin(stroke),Math.sin(stroke-1.12),
-                           Math.sin(stroke*.78+2.18),Math.sin(stroke*.78+.93)]);
-    }
+    const bankX=Globe.dx(body.x-site.x)/scale, bankZ=(body.z-site.z)/scale;
+    setU(p,'uReefAir',[site.cos*bankX-site.sin*bankZ,site.sin*bankX+site.cos*bankZ,
+                       body.cos*site.cos+body.sin*site.sin,body.sin*site.cos-body.cos*site.sin]);
+    // All passes sample simulation time. Evaluate these rhythms once per draw,
+    // outside the ray marcher; neither camera motion nor the fog drives a limb.
+    const breath=age*.36-.8, turn=age*.25-2.9, stroke=age*.57-6.5;
+    setU(p,'uMantlePulse',[.8*Math.sin(breath)-.2*Math.sin(2*breath+.4),
+                           .8*Math.sin(breath-.73)-.2*Math.sin(2*breath-1.06)]);
+    setU(p,'uHeadJoint',[Math.sin(body.lookPitch),1-Math.cos(body.lookPitch),
+                         Math.sin(body.lookYaw),1-Math.cos(body.lookYaw)]);
+    setU(p,'uWingFold',[.79*Math.sin(breath-.76)+.21*Math.sin(turn-1.05),
+                        .76*Math.sin(breath-1.57)+.24*Math.sin(turn-1.6)]);
+    setU(p,'uArmStroke',[Math.sin(stroke),Math.sin(stroke-1.12),
+                         Math.sin(stroke*.78+2.18),Math.sin(stroke*.78+.93)]);
     setU(p,'uDrift',[Math.sin(Waves.windAng-body.yaw),Math.cos(Waves.windAng-body.yaw)]);
-    gl.enable(gl.DEPTH_TEST); gl.depthMask(!site.sleeper);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    gl.enable(gl.CULL_FACE); gl.cullFace(mirrored?gl.BACK:gl.FRONT);
-    gl.drawArrays(gl.TRIANGLES,0,36);
-    gl.cullFace(gl.BACK); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.depthMask(true);
+    draw(p,fullscreen,mirrored?State.blendedCullBack:State.blendedCullFront,0,36);
   }
 }
 

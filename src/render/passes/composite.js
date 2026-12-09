@@ -12,7 +12,6 @@ import { ElderGaze } from './apparitions.js';
 
 // 未移植的通道还在用这两个 WebGL 版本；空壳上下文下它们什么都不做。
 function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-function resolveSea() {}
 
 // WebGL resolved with a blit at the end of the frame. A WebGPU resolve belongs to a pass, and the
 // sea's copy samples the composite texture inside the scene pass, so the resolve is a pass of its own.
@@ -22,15 +21,16 @@ function resolveScene(depth) {
   beginPass(makeTarget({color:[RT.msC],samples:4}),{resolve:RT.sceneTex,keepColor:false,label:'scene resolve'}); endPass();
   if (depth) resolveDepth(RT.msD,RT.sceneDepth);
 }
-// Call after the scene pass has ended.
-function finishScene(W) {
+// Call after the scene pass has ended. resolved: frame.js already resolved the scene (and its depth) for a sea mist or
+// camp fire and drew the late particles on the single-sample target, so there is nothing left to resolve.
+function finishScene(W, resolved) {
   let P;
   const sun=Sky.sunDir;
   const cloudBreaks=smooth(.15,.54,W.cloud)*(1-smooth(.68,.97,W.cloud));
   const humidAir=.18+.60*cloudBreaks+.72*W.skyFog;
   const air=!Activity.temple && sun[1]>.018
       ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
-  resolveScene(air>0);
+  if(!resolved)resolveScene(air>0);
   ElderGaze.remember();
   const B = RT.bl;
   P = PR.bright; bindTexture(P,'uTex',RT.sceneTex); setU(P, 'uTh', 1.1 / Sky.expo);
@@ -58,4 +58,4 @@ function finishScene(W) {
   beginPass(canvasTarget,{label:'composite'}); drawFullscreen(P); endPass();
 }
 
-export { drawFS, finishScene, resolveSea };
+export { drawFS, finishScene, resolveScene };

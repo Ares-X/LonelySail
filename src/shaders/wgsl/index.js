@@ -29,6 +29,30 @@ import filteredRiggingVert from './filtered-rigging.vert.wgsl';
 import filteredRiggingFrag from './filtered-rigging.frag.wgsl';
 import ptsVert from './pts.vert.wgsl';
 import ptsFrag from './pts.frag.wgsl';
+import offshoreAirFrag from './offshore-air.frag.wgsl';
+import rainVert from './rain.vert.wgsl';
+import rainFrag from './rain.frag.wgsl';
+import bowSheetsVert from './bow-sheets.vert.wgsl';
+import bowSheetsFrag from './bow-sheets.frag.wgsl';
+import foredeckSprayVert from './foredeck-spray.vert.wgsl';
+import foredeckSprayFrag from './foredeck-spray.frag.wgsl';
+import glowVert from './glow.vert.wgsl';
+import glowFrag from './glow.frag.wgsl';
+import lightningChannelVert from './lightning-channel.vert.wgsl';
+import lightningChannelFrag from './lightning-channel.frag.wgsl';
+import retinalAdaptationFrag from './retinal-adaptation.frag.wgsl';
+import lowSeaMistFrag from './low-sea-mist.frag.wgsl';
+import pineMistSunlightFrag from './pine-mist-sunlight.frag.wgsl';
+import seaMistDepthResolveFrag from './sea-mist-depth-resolve.frag.wgsl';
+import campFireCompositeFrag from './camp-fire-composite.frag.wgsl';
+import campFlameAndSmokeFrag from './camp-flame-and-smoke.frag.wgsl';
+import breakingWaveLipsVert from './breaking-wave-lips.vert.wgsl';
+import breakingWaveLipsFrag from './breaking-wave-lips.frag.wgsl';
+import releasedCrestDropletsVert from './released-crest-droplets.vert.wgsl';
+import releasedCrestDropletsFrag from './released-crest-droplets.frag.wgsl';
+import windblownSeaSprayVert from './windblown-sea-spray.vert.wgsl';
+import sleeperInFogVert from './sleeper-in-fog.vert.wgsl';
+import sleeperInFogFrag from './sleeper-in-fog.frag.wgsl';
 import threeCargoMaVert from './three-cargo-ma.vert.wgsl';
 import threeCargoMaFrag from './three-cargo-ma.frag.wgsl';
 import threeCargoMancVert from './three-cargo-manc.vert.wgsl';
@@ -68,6 +92,22 @@ export const WGSL = {
   "island-resolve": {vert:islandVert, frag:islandResolveFrag},
   "filtered-rigging": {vert:filteredRiggingVert, frag:filteredRiggingFrag},
   "pts": {vert:ptsVert, frag:ptsFrag},
+  "offshore-air": {vert:seaSurfaceFilmVert, frag:offshoreAirFrag},
+  "rain": {vert:rainVert, frag:rainFrag},
+  "bow-sheets": {vert:bowSheetsVert, frag:bowSheetsFrag},
+  "foredeck-spray": {vert:foredeckSprayVert, frag:foredeckSprayFrag},
+  "glow": {vert:glowVert, frag:glowFrag},
+  "lightning-channel": {vert:lightningChannelVert, frag:lightningChannelFrag},
+  "retinal-adaptation": {vert:seaSurfaceFilmVert, frag:retinalAdaptationFrag},
+  "low-sea-mist": {vert:seaSurfaceFilmVert, frag:lowSeaMistFrag},
+  "pine-mist-sunlight": {vert:seaSurfaceFilmVert, frag:pineMistSunlightFrag},
+  "sea-mist-depth-resolve": {vert:seaSurfaceFilmVert, frag:seaMistDepthResolveFrag},
+  "camp-fire-composite": {vert:seaSurfaceFilmVert, frag:campFireCompositeFrag},
+  "camp-flame-and-smoke": {vert:seaSurfaceFilmVert, frag:campFlameAndSmokeFrag},
+  "breaking-wave-lips": {vert:breakingWaveLipsVert, frag:breakingWaveLipsFrag},
+  "released-crest-droplets": {vert:releasedCrestDropletsVert, frag:releasedCrestDropletsFrag},
+  "windblown-sea-spray": {vert:windblownSeaSprayVert, frag:releasedCrestDropletsFrag},
+  "sleeper-in-fog": {vert:sleeperInFogVert, frag:sleeperInFogFrag},
   "three-cargo-ma": {vert:threeCargoMaVert, frag:threeCargoMaFrag},
   "three-cargo-manc": {vert:threeCargoMancVert, frag:threeCargoMancFrag},
   "three-cargo-manrx": {vert:threeCargoManrxVert, frag:threeCargoManrxFrag},

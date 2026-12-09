@@ -1,7 +1,6 @@
 import { Activity } from '../voyage/activity.js';
-import { gl } from '../render/context.js';
 import { M4, TAU, clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
-import { instanceBuffer, setU } from '../render/webgl.js';
+import { State, bindTexture, draw, fullscreen, setU } from '../render/gpu.js';
 import { NW, SURGE_WAVE } from '../shaders/sky.js';
 import { bowHead } from '../shaders/ocean.js';
 import { CLAW_OPENING } from '../shaders/vessels.js';
@@ -18,7 +17,8 @@ import { harbourContact } from '../world/landmarks.js';
 import { DeckWash } from './deck-wash.js';
 import { RigStrain } from './rig-strain.js';
 import { PR } from '../render/programs.js';
-import { emptyVAO, vessel } from '../render/scene-resources.js';
+import { vessel } from '../render/scene-resources.js';
+import { reflectionTex } from '../render/static-targets.js';
 import { Cam } from '../voyage/camera.js';
 import { Boat } from './boat-state.js';
 import { S, underway } from '../voyage/state.js';
@@ -455,12 +455,9 @@ const Spray = {
   // inside it while an older drop is still airborne.
   pointSpan: 0,
   get firstPoint() { return (this.next - this.pointSpan + SPRAY_N) % SPRAY_N; },
-  sheets: new Float32Array(64 * 16), sheetCount: 0, sheetVAO: null, sheetBuffer: null,
+  sheets: new Float32Array(64 * 16), sheetCount: 0,
   deckBursts: [],
   bowClock: new Float32Array(4), bowShip: null,
-  init() {
-    this.sheetVAO = gl.createVertexArray(); this.sheetBuffer = instanceBuffer(this.sheetVAO, 0, 4, this.sheets);
-  },
   bow(dt, slam) {
     const ship = Boat.ship, m = Boat.model;
     if (this.bowShip !== ship) {
@@ -593,13 +590,12 @@ const Spray = {
     while (this.deckBursts.length && S.simT-this.deckBursts[0].born>1.95) this.deckBursts.shift();
     if (!this.deckBursts.length) return;
     const P = PR.overBow, view = Cam.view;
-    gl.useProgram(P.p); gl.bindVertexArray(emptyVAO);
     setU(P, 'uVP', Cam.vp); setU(P, 'uInvBoat', Boat.inv);
     setU(P, 'uPlatform', vessel.sprayPlatform || [0,0,0,0]); setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P,'uWaistRise',Boat.ship.waistRise || 0);
     setU(P, 'uRight', [view[0],view[4],view[8]]); setU(P, 'uUp', [view[1],view[5],view[9]]);
     setU(P, 'uFoam', ambient); setU(P, 'uDirect', direct); setU(P, 'uEye', Cam.pos);
     setU(P, 'uKeyDir', Sky.moonCol[0]>Sky.sunCol[0]?Sky.moonDir:Sky.sunDir);
-    setU(P, 'uCloudBase', Sky.cloudBase); gl.uniform1i(P.u.uSkyReflection,4);
+    setU(P, 'uCloudBase', Sky.cloudBase); bindTexture(P, 'uSkyReflection', reflectionTex);
     setU(P, 'uWater', mix3(scale3(Sky.ambTop,.26), Weather.cur.water, .32));
     for (const burst of this.deckBursts) {
       if (burst.ship !== Boat.ship) continue;
@@ -608,7 +604,7 @@ const Spray = {
       setU(P, 'uSide', burst.side); setU(P, 'uFore', burst.fore);
       setU(P, 'uSlip', burst.slip);
       setU(P, 'uAir', burst.air); setU(P, 'uVelocity', burst.velocity); setU(P, 'uWaterY', burst.waterY);
-      gl.drawArrays(gl.TRIANGLES, 0, BOW_SHEET_VERTS + burst.drops * 6);
+      draw(P, fullscreen, State.blended, 0, BOW_SHEET_VERTS + burst.drops * 6);
     }
   },
   emit(pos, vel, spread, life, g = 1, size = 0.15) {

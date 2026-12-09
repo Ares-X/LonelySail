@@ -95,13 +95,13 @@ node tools/webgpu/compare.cjs --no-timing --scenes=calm,storm,<通道可见的�
 
 WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附件；多重采样的解析发生在通道结束时。按顺序：
 
-1. **预备通道**（各自独立、单采样、画完即用）：雨幕图集、天空倒影探针（已移植）、船影（`shadowTex`，只有深度）、港口物体影（`worksFBO`，只有深度）、松林日影。只有深度的目标用 `makeTarget({depth})`，对应程序的片元阶段是空函数，照常翻译，管线的颜色目标为空数组。
+1. **预备通道**（各自独立、单采样、画完即用）：雨幕图集（已移植：每层一个两颜色目标 `showerFBO[layer]`，补条带时用 `beginPass` 的 `scissor`）、天空倒影探针（已移植）、船影（`shadowTex`，只有深度）、港口物体影（`worksFBO`，只有深度）。松林日影不在这里：基线只在海雾里烘焙它，所以它在第 5 步。只有深度的目标用 `makeTarget({depth})`，对应程序的片元阶段是空函数，照常翻译，管线的颜色目标为空数组。
 2. **倒影通道**（已做）：颜色是倒影纹理的第 0 级（`makeTarget` 收 `{format, view}`，视图只含第 0 级，整条 mip 链的视图不能当附件），深度是一张 `depth24plus` 纹理。通道内顺序与现在相同（陆地深度、陆地、船与岛上物体、浮冰、闪电、幻象，后三项未移植时落在空 `gl` 上）。通道结束后 `generateMips`。倒影有两种尺寸（`RT.mirrorTex` 和半幅的 `RT.mirrorHalf.tex`），两张图的目标、深度和 mip 都要建；海面采样的是这一帧画过的那张（`MirrorView.tex`），不是固定的 `RT.mirrorTex`。倒影里不剔除背面（清单上没有 `cull`），所以浮雕面片用平的状态。
 3. **着色图通道**（仅 4×MSAA 档，`RT.sceneFBO`，单采样）：陆地深度 → 海面 → 陆地着色。已有。
-4. **场景通道**（`RT.ms`，没有多重采样时是 `RT.sceneFBO`）：陆地与海面的覆盖率拷贝 → 浮冰、水母、船、岛上物体（含原来由 three 画的道具，第 8 节）→ 天空 → 闪电、幻象、帆索、碎浪。
-5. **海雾与营火（需要时）**：它们要读已解析的场景深度，所以在这里**结束场景通道**，`resolveScene(true)` 解析颜色和深度，然后：雾图通道（`RT.mistFBO`，低分辨率）→ 合到 `RT.sceneTex` 的通道（只有颜色，`mistComposite`）。
-6. **后段通道**：海雾或营火解析过之后，剩下的粒子（飞沫、碎浪水雾、航行灯、雨）画在单采样的 `RT.sceneFBO` 上，`beginPass` 不带 `clear`（保留内容）；没解析过就仍在第 4 步的场景通道里画完。因此这些程序各有“4× 目标”和“单采样目标”两条管线，都要进预编译表。
-7. **收尾**（`finishScene`）：还没解析就解析 → 辉光链 → 合成到画布。`finishScene` 需要知道场景是否已在第 5 步解析过；由 `frame.js` 把这个状态传进去，不用模块级标志猜。
+4. **场景通道**（`RT.ms`，没有多重采样时是 `RT.sceneFBO`）：陆地与海面的覆盖率拷贝 → 浮冰、水母、船、岛上物体（含原来由 three 画的道具，第 8 节）→ 天空 → 闪电、幻象（沉睡者已移植，礁石幻象 `PR.deepOne` 未移植，`drawVeils` 跳过它）、帆索、碎浪唇（`breakerLips.draw`，实例化网格，在中途解析之前）。
+5. **海雾与营火（需要时）**：它们要读已解析的场景深度，所以在这里**结束场景通道**（`frame.js` 在 `breakerLips.draw` 之后，由 `seaMistWeather(W)` 与 `CampFirePass.plan()` 决定，两者在决定时只算参数、不画），`resolveScene(true)` 解析颜色和深度，然后：松林日影烘焙（`pineShadowFBO`，只在太阳动了时）→ 雾图通道（`RT.mistFBO`，低分辨率）→ 合到 `RT.sceneTex` 的通道（`RT.mistComposite`，只有颜色，`State.blended`，采样 `RT.sceneDepth`）→ 营火体积（`CampFirePass` 自己的方形目标，`beginPass` 的 `viewport` 取左下角的 `[0,0,宽,高]`）→ 营火合成（同样写 `RT.mistComposite`，`viewport:[x,y,w,h]` 是屏幕矩形）。离屏目标的 Y 与 GL 同向（第 6 节），所以 GL 的视口数字原样可用。
+6. **后段通道**：海雾或营火解析过之后，剩下的粒子（风吹浪沫、碎浪水滴、飞沫、航行灯、雨）按基线的顺序画在 `RT.sceneFBO` 上：颜色 `RT.sceneTex` 加解析后的深度 `RT.sceneDepth`，`beginPass` 不带 `clear`（颜色与深度都保留），同基线在这一刻绑的帧缓冲。这些程序不采样深度，只做深度测试，所以深度同时当附件没有冲突；真正采样深度的（雾、营火、合成）都在各自没有深度附件的通道里。没解析过就仍在第 4 步的场景通道里画完。因此这些程序各有“4× 目标”和“单采样目标”两条管线，都在 `startup.js` 的预编译表里（低画质档本来就只用单采样那条）。
+7. **收尾**（`finishScene(W, resolved)`）：`resolved` 为假时先解析 → 辉光链 → 合成到画布。`frame.js` 把第 5 步是否发生传进去，不用模块级标志猜。
 
 通道的开合只写在 `frame.js` 和 `finishScene` 里。各通道函数只管画，不自己 `beginPass`，除非它画的是自己私有的目标（阴影图、雾图）。
 
@@ -123,7 +123,11 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **诊断构建是压缩的**，要看调用栈用 `LONELYSAIL_UNMINIFIED=1`。
 - three 的 GLSL 里有函数名与 GLSL ES 3.10 内建重名（`average`），glslang 会拒；第 8 节。
 - **`setU` 要从 `gpu.js` 导入。** `webgl.js` 也导出一个同名的，它对着空 `gl` 调用，什么都不做也不报错。移植一个程序时，所有给它设 uniform 的文件都要换导入。
+- **清单里的多个程序可以共用一个 `PR` 键之外的归属。** 碎浪唇与波峰水滴原来由 `breakerLips` 对象懒建（`sceneProgram` 加并行编译、`release`），现在是 `PR.breakerLips`、`PR.breakerSpray`，网格在模块加载时建，懒建与释放的那套整个删掉。`compare.cjs` 的基线一侧要按“首次使用时才建”的程序挡绘制（`installBaseline` 里的 `lazy` 表：营火、碎浪唇、波峰水滴），加进 `PORTED` 的键如果不在基线的 `PR` 里，要加到这张表。
+- **背面剔除的包围盒体积**（沉睡者，36 个顶点，无属性）：主视图剔除正面、倒影剔除背面，各一个具名状态 `State.blendedCullFront`、`State.blendedCullBack`，网格用 `fullscreen`（只借它的空布局），`draw(P, fullscreen, state, 0, 36)`。
 - **一个程序不等于一个通道。** `PR.boat` 画的不只是玩家的船：鲸、岛上的树石、锚地、邮船、遭遇船、船舱陈设都用它，这些调用点和它们共用的网格构建（`MeshBuilder.build()`）要在同一次提交里一起换成 WebGPU 网格。动手前先 `grep` 这个 `PR` 键的全部使用处。
+- **移植完的程序的 GLSL 源文件如果再没有人引用**（`src/shaders/breakers.js`），构建会报“Source is unreachable”：翻译脚本读的是基线导出的 `output/webgpu/glsl`，不是 `src` 里的文件，所以直接删，连同 `tools/qa-bindings.cjs` 里它的那一行。
+- **uniform 块的绑定**（沉睡者的 `MantleSegments` 等四块）：`gl.bindBufferBase` 换成 `bindBlock(P, '块类型名', makeBuffer(数据, GPUBufferUsage.UNIFORM))`，类型名就是 GLSL 里的块名。
 - **被已移植程序采样、但归别的模块管的纹理**（海岸材质数组、浮雕瓦片）要跟着换成 WebGPU 纹理。
 - **WebGL 的常量顶点属性**（没开数组的属性槽）：`makeMesh` 的属性写 `{loc, size, constant:[…]}`。同一个程序配不同的属性组合就是不同的顶点布局，各要一条预编译管线。
 - **`polygonOffset`** 是 `renderState` 的 `bias:{constant, slope}`；阴影图的投射者用 `State.caster`。
@@ -132,6 +136,11 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **只要深度、不要颜色**的程序但目标带颜色（陆地深度）：`State.depthOnly`（颜色写掩码 0），按基线清单里的 `mask 0000` 选。
 - **`depth24plus` 读不回来**，阴影图这类只有深度的目标只能从采样它的画面间接核对。
 - **每帧变的实例数据不必自己建缓冲**：网格可以只有实例属性（`makeMesh([], null, stream)`），数据是普通的 `{data, count}`，每次绘制作为 `draw` 的最后一个参数交进去（帆索就是这样）。
+- **三角带**：清单里 `primitive` 为 `triangle_strip` 的程序（雨、闪电）用 `gpu.js` 的 `stripQuad`（四个顶点的三角带，只有顶点序号，没有属性）：`draw(P, stripQuad, state, 0, 4, 实例数)`。`makeMesh` 的网格不带拓扑，需要别的拓扑就像 `stripQuad` 这样在网格对象上写 `topology`。
+- **遮挡查询**（`ANY_SAMPLES_PASSED`，凝视的可见性测试）：通道要用 `beginPass(…, {occlusion:true})` 开出查询集，通道内 `beginOcclusion()` … `endOcclusion()`，后者返回在提交完成后给出“有没有样本通过”的 Promise。结果晚几帧到，与 WebGL 的轮询一样。场景通道（`frame.js`）一直带着查询集。
+- **单个点精灵的绘制**（航行灯、辉光）没有顶点属性：`drawPoints(P, fullscreen, state, 0, 1)`，每个点之间改 uniform（`uP`、`uSize`、`uCol`）。要深度测试、相加混合用 `State.additiveTested`；只测深度不写颜色（遮挡查询）用 `State.probe`。
+- **色板之外的场景名**：`run.cjs` 与 `compare.cjs` 认 `<场景>-night`（把船钟拨到 23:00，如 `storm-night`）。`run.cjs --eval=JS` 在稳定帧之前执行，`--final=JS` 在之后执行并再画一帧后截图（触发一次闪电：`--final="sailQA.Storm.discharge(1,0,1/30,true);sailQA.Storm.flash=.8"`）。
+- 雨幕图集只在附近有阵雨时才画（`calm`、`storm` 里 `showerCapture.ready` 为假，图是全零），对照要看它用 `harbour`（`compare.cjs` 读回 `showerLight 0/1`、`showerDepth 0/1`）。
 - `run.cjs` 截图前和 `compare.cjs` 一样等岸线任务做完（共用 `finishCoastWork`），否则岛是低细节的替身网格。
 
 ## 7. 点精灵改成实例化四边形（已定，`pts` 已按此移植）
@@ -153,7 +162,7 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
   - 点的中心在 x 或 y 裁剪范围之外时，**屏幕内的那部分仍然画出来**（64 像素的点中心在边缘外 12.8 像素，露出 19 列；400 像素的点中心在边缘外 154 像素，露出 46 列）。z 出界或 w ≤ 0 才整个丢掉。
 - 已有的整个翻译链（glslang、naga 校验、步长检查）对 `glow`、`marine snow`、`pts`、`whale exhalation` 通过。
 
-**本来就是实例化的点**（`released crest droplets`、`windblown sea spray`：`gl_InstanceID` 是波峰或网格单元，`gl_VertexID` 是其中的第几个点，没有任何顶点属性）。脚本看到顶点阶段读 `gl_InstanceID` 就自动走这条：实例照旧，每个点占 6 个顶点，`gl_VertexID` 换成 `(gl_VertexID/6)`，角由 `gl_VertexID % 6` 得出；绘制顺序仍是“先实例后点”，半透明混合不变。绘制用 `drawPointInstances(P, state, 每实例点数, 实例数)`。这类程序带顶点属性时脚本报错（每个点 6 个顶点，没有地方放逐点的属性）。两个程序都已通过翻译和 naga 校验，还没有接线绘制。
+**本来就是实例化的点**（`released crest droplets`、`windblown sea spray`：`gl_InstanceID` 是波峰或网格单元，`gl_VertexID` 是其中的第几个点，没有任何顶点属性）。脚本看到顶点阶段读 `gl_InstanceID` 就自动走这条：实例照旧，每个点占 6 个顶点，`gl_VertexID` 换成 `(gl_VertexID/6)`，角由 `gl_VertexID % 6` 得出；绘制顺序仍是“先实例后点”，半透明混合不变。绘制用 `drawPointInstances(P, state, 每实例点数, 实例数)`。这类程序带顶点属性时脚本报错（每个点 6 个顶点，没有地方放逐点的属性）。两个程序都已接线（`breakers.js` 的 `drawSpray`、`atmosphere.js` 的 `drawSpindrift`）：`drawPointInstances(P, State.blended, 每实例点数, 实例数)`，采样 `uShoreTravel`（`Waves.bind` 带上）与 `uCloudNoise`（`bindTexture(P,'uCloudNoise',cloudNoise)`）。它们在场景通道（4× 目标）和后段通道（单采样）里都画，两条管线都要进预编译表。
 
 **`gpu.js`**（不新增网格种类和拓扑，沿用帆索已经在用的“只有实例属性的网格”）：
 

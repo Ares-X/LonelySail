@@ -1,22 +1,19 @@
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
-import { gl } from '../context.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
-import { updateBuffer } from '../webgl.js';
-import { State, beginPass, drawFS as drawFullscreen, drawPoints, endPass, generateMips, setU } from '../gpu.js';
+import { State, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPointInstances, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
 import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { NightMeteors } from '../../world/night-meteors.js';
 import { Weather } from '../../world/weather.js';
 import { SPRAY_N, Spray } from '../../vessels/sailing.js';
-import { sprayPointMesh } from '../../vessels/vessel-mesh.js';
+import { bowSheetMesh, sprayPointMesh } from '../../vessels/vessel-mesh.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
-import { emptyVAO } from '../scene-resources.js';
 import {
-  pineShadowFBO, pineShadowSize, pineShadowTex, reflectionFBO, reflectionTex,
+  cloudNoise, pineShadowFBO, pineShadowTex, reflectionFBO, reflectionTex,
   showerCapture, showerFBO
 } from '../static-targets.js';
 import { RT } from '../targets.js';
@@ -24,7 +21,6 @@ import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
-import { drawFS, resolveSea } from './composite.js';
 import { CampLife, Cabin } from '../../voyage/aboard.js';
 
 let pineShadowSun=[0,0,0];
@@ -46,12 +42,9 @@ function updateShowerAtlas(){
   const width=SHOWER_WIDTH/SHOWER_STRIPS;
   if(refresh || age>=.045){
     const strip=cache.strip, layer=refresh?0:1-cache.layer[strip];
-    gl.bindFramebuffer(gl.FRAMEBUFFER,showerFBO[layer]);
-    gl.viewport(0,0,SHOWER_WIDTH,SHOWER_HEIGHT);
-    if(!refresh){gl.enable(gl.SCISSOR_TEST);gl.scissor(strip*width,0,width,SHOWER_HEIGHT);}
-    const P=PR.shower; gl.useProgram(P.p); common(P); drawFS();
-    gl.disable(gl.SCISSOR_TEST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    // A strip redraws alone into its layer; a refresh redraws the whole layer.
+    const P=PR.shower; common(P);
+    beginPass(showerFBO[layer],{label:'shower atlas',scissor:refresh?undefined:[strip*width,0,width,SHOWER_HEIGHT]}); drawFullscreen(P); endPass();
     if(refresh){
       skyCapture.time=-Infinity;
       cache.layer.fill(0);
@@ -104,7 +97,7 @@ function drawSpindrift(W, timer) {
   if (strength < .008) return;
   timer?.begin('spindrift');
   const P = PR.spindrift;
-  gl.useProgram(P.p); Waves.bind(P);
+  Waves.bind(P);
   setU(P,'uVP',Cam.vp); setU(P,'uCamPos',Cam.pos);
   // Keep sub-metre release positions precise even far from the departure port.
   const gridX=Math.floor(Waves.originX/15), gridZ=Math.floor(Waves.originZ/15);
@@ -115,43 +108,45 @@ function drawSpindrift(W, timer) {
   setU(P,'uStrength',strength); setU(P,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov)); setU(P,'uAspect',RT.w/RT.h);
   const tint=add3(scale3(Sky.ambTop,2.25),scale3(add3(Sky.sunCol,Sky.moonCol),.60));
   setU(P,'uTint',add3(tint,scale3([.66,.74,.86],Storm.flash)));
-  gl.uniform1i(P.u.uCloudNoise,7); gl.bindVertexArray(emptyVAO);
-  gl.enable(gl.BLEND); gl.depthMask(false); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  bindTexture(P,'uCloudNoise',cloudNoise);
   const small=RT.w<700, aerosolLimit=small?30:48;
   const aerosolCount=Math.min(aerosolLimit,RT.profile.aerosol);
   const drops=Math.min(small?72:132,RT.profile.drops);
   setU(P,'uAerosolCount',aerosolCount); setU(P,'uDropStart',aerosolLimit);
-  gl.drawArraysInstanced(gl.POINTS,0,aerosolCount+drops,21*21*2);
+  drawPointInstances(P,State.blended,aerosolCount+drops,21*21*2);
   timer?.end();
 }
 
-function drawSeaMist(W, timer) {
+// The mist's weather inputs, or null when this frame draws none. frame.js ends the scene pass before the mist when it
+// is not null, because the mist reads the resolved scene depth.
+function seaMistWeather(W) {
   const fogBank=smooth(.12,.76,W.fogA), rainAir=smooth(.12,.94,W.rain);
   const moisture=Math.max(fogBank,rainAir);
   const humid=smooth(.02,.46,moisture);
   const reefSpray=Sky.mythBank*(1-Sky.mythReef)*smooth(.45,1.35,Waves.Hs);
   const spray=smooth(lerp(10.5,5.3,humid),lerp(20,16,humid),W.wind)*smooth(.6,2.8,Waves.Hs);
-  if (spray*.6+moisture+reefSpray < .045) return false;
+  return spray*.6+moisture+reefSpray < .045 ? null : {fogBank,rainAir,reefSpray,spray};
+}
+
+// Call after the scene pass has ended and resolved. Draws the pine island's sunlight (when the sun moved), the
+// low-resolution mist, and its depth-aware composite onto the scene colour.
+function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, timer) {
   timer?.begin('seaMist');
-  resolveSea(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
   // A turn only moves the eye. Update the island's projected skyline when
   // the sun has moved by about one metre at the far edge of its shadow.
   if(Sky.pineDawn>.001 && dot3(Sky.sunDir,pineShadowSun)<.999994){
-    gl.bindFramebuffer(gl.FRAMEBUFFER,pineShadowFBO); gl.viewport(0,0,pineShadowSize,pineShadowSize);
-    const bake=PR.pineShadow; gl.useProgram(bake.p); setU(bake,'uLight',Sky.sunDir);
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,pineIsland.mistHeights);
-    gl.uniform1i(bake.u.uPineHeights,2); drawFS(); pineShadowSun=Sky.sunDir.slice();
+    const bake=PR.pineShadow; setU(bake,'uLight',Sky.sunDir);
+    bindTexture(bake,'uPineHeights',pineIsland.mistHeights);
+    beginPass(pineShadowFBO,{label:'pine sunlight'}); drawFullscreen(bake); endPass();
+    pineShadowSun=Sky.sunDir.slice();
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistFBO); gl.viewport(0,0,RT.mistW,RT.mistH);
-  let P=PR.mist; gl.useProgram(P.p);
+  let P=PR.mist;
   setU(P,'uFogBank',[Globe.dx(sleeperBank.x-Waves.originX),sleeperBank.z-Waves.originZ,Sky.bankCloud,Sky.fogReach]);
   setU(P,'uTabletSpray',[Globe.dx(tabletSite.x-Waves.originX),tabletSite.z-Waves.originZ,reefSpray]);
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,RT.sceneDepth);gl.uniform1i(P.u.uDepth,0);
-  gl.uniform1i(P.u.uNoise,7);
+  bindTexture(P,'uDepth',RT.sceneDepth); bindTexture(P,'uNoise',cloudNoise);
   const pineX=Globe.dx(pineIsland.x-Waves.originX), pineZ=pineIsland.z-Waves.originZ;
   setU(P,'uPineMist',[pineX,pineZ,Sky.pineDawn]);
-  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,pineShadowTex); gl.uniform1i(P.u.uPineShadow,2);
+  bindTexture(P,'uPineShadow',pineShadowTex);
   const clip=[Cam.proj[10],Cam.proj[14]];
   setU(P,'uProjZ',clip);setU(P,'uInvRotationVP',Cam.invVProt);setU(P,'uEye',Cam.pos);setU(P,'uForward',Cam.dir);
   setU(P,'uWorldOrigin',[Waves.originX%147456,Waves.originZ%147456]); setU(P,'uTravel',S.windTravel);
@@ -164,25 +159,19 @@ function drawSeaMist(W, timer) {
   const amb=Sky.ambTop, fog=Sky.fogCol;
   setU(P,'uSunDir',Sky.sunDir); setU(P,'uMoonDir',Sky.moonDir); setU(P,'uCloudBase',Sky.cloudBase);
   setU(P,'uSunCol',Sky.sunCol); setU(P,'uMoonCol',Sky.moonCol);
-  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex); gl.uniform1i(P.u.uSkyReflection,4);
+  bindTexture(P,'uSkyReflection',reflectionTex);
   setU(P,'uShade',add3(scale3(fog,.28),scale3(amb,.27)));
   setU(P,'uLit',add3(scale3(fog,.91),scale3(amb,1.05)));
   setU(P,'uStrike',Storm.light);
-  drawFS();
-  gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistComposite);gl.viewport(0,0,RT.w,RT.h);
-  P=PR.mistUp;gl.useProgram(P.p);gl.uniform1i(P.u.uDepth,0);setU(P,'uProjZ',clip);
-  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,RT.mistTex);gl.uniform1i(P.u.uMistImage,1);
-  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);drawFS();
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,RT.sceneFBO);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+  beginPass(RT.mistFBO,{label:'sea mist'}); drawFullscreen(P); endPass();
+  P=PR.mistUp; bindTexture(P,'uDepth',RT.sceneDepth); setU(P,'uProjZ',clip); bindTexture(P,'uMistImage',RT.mistTex);
+  beginPass(RT.mistComposite,{label:'sea mist composite'}); drawFullscreen(P,State.blended); endPass();
   timer?.end();
-  return true;
 }
 
 function drawRainAndSpray(W, omit) {
   if (W.rain > .001) {
-    gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    const P=PR.rain;gl.useProgram(P.p);setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
+    const P=PR.rain;setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
     const camp=CampLife.sample(),sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
     setU(P,'uSheltered',camp?2:+!!sheltered);
     if(camp){
@@ -201,19 +190,17 @@ function drawRainAndSpray(W, omit) {
     setU(P,'uRainDirect',add3(Sky.sunCol,Sky.moonCol));
     setU(P,'uStrike',Storm.light);
     setU(P,'uCount',count);
-    gl.bindVertexArray(emptyVAO);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,576+Math.ceil(count));
+    draw(P,stripQuad,State.blended,0,4,576+Math.ceil(count));
   }
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const bio = W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]);
   const sprayDirect=scale3(add3(Sky.sunCol,Sky.moonCol),1-bio);
   const diffuse=add3(scale3(Sky.ambTop,1.1*(1-bio)),scale3(BIO,bio*2.5));
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
   const sprayLight=add3(sprayAmbient,scale3(sprayDirect,.5));
   if (Spray.sheetCount) {
-    const P = PR.bowSheets; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
+    const P = PR.bowSheets; setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
     setU(P,'uWater',mix3(scale3(Sky.ambTop,.40),W.water,.35));
-    gl.bindVertexArray(Spray.sheetVAO); updateBuffer(Spray.sheetBuffer, Spray.sheets, Spray.sheetCount * 16);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 20 * 7 * 6, Spray.sheetCount);
+    draw(P,bowSheetMesh,State.blended,0,20 * 7 * 6,Spray.sheetCount,{data:Spray.sheets,length:Spray.sheetCount * 16});
   }
   Fish.drawRings(sprayLight);
   Spray.drawOverBow(sprayAmbient,sprayDirect);
@@ -230,7 +217,6 @@ function drawRainAndSpray(W, omit) {
     if (end>SPRAY_N) drawSprayRange(P,0,end-SPRAY_N);
     drawSprayRange(P,first, Math.min(end,SPRAY_N)-first);
   }
-  gl.disable(gl.BLEND); gl.depthMask(true);
 }
 
 // The drops move every frame, so each range goes out with its draw, interleaved as the mesh reads it. A drop's index
@@ -250,21 +236,16 @@ let drawnStrike=null;
 function drawLightning(vp, eye, width, height, mirrored) {
   if(Storm.light[3]<=.001)return;
   const P=PR.lightning;
-  gl.useProgram(P.p); common(P,eye);
+  common(P,eye);
   setU(P,'uVP',vp); setU(P,'uViewport',[width,height]);
   if(drawnStrike!==Storm.strike){
     setU(P,'uSegments',Storm.segments);
     drawnStrike=Storm.strike;
   }
-  gl.enable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false);
-  if(mirrored)gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  else gl.blendFuncSeparate(gl.ONE,gl.ONE,gl.ZERO,gl.ONE);
-  gl.bindVertexArray(emptyVAO);
-  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,Storm.segmentCount);
-  gl.disable(gl.BLEND);
+  draw(P,stripQuad,mirrored?State.blended:State.lightning,0,4,Storm.segmentCount);
 }
 
 export {
-  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, skyCapture,
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, seaMistWeather, skyCapture,
   updateShowerAtlas, updateSkyReflection
 };
