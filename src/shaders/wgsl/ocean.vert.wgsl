@@ -1,7 +1,11 @@
 // Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "ocean" (vert, GLSL sha256 3aebfde769b9).
 // glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: clip Z mapped from -w..w to 0..w.
+// Patches made by the script: clip Z mapped from -w..w to 0..w; uniform arrays padded to a 16-byte stride: uPassageAxis.
 // The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
+struct Padded_vec2_f32 {
+    value: vec4<f32>,
+}
+
 struct gl_DefaultUniformBlock {
     uShoreRays: array<vec4<f32>, 2>,
     uW: array<vec4<f32>, 33>,
@@ -10,7 +14,7 @@ struct gl_DefaultUniformBlock {
     uPassageWater: vec3<f32>,
     uPassageHull: vec3<f32>,
     uPassageFront: array<vec4<f32>, 6>,
-    uPassageAxis: array<vec2<f32>, 6>,
+    uPassageAxis: array<Padded_vec2_f32, 6>,
     uStormSwell: array<vec4<f32>, 2>,
     uWaistRise: f32,
     uBoatInv: mat4x4<f32>,
@@ -1005,7 +1009,7 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_5: ptr<function, vec2<f32>>, age_1: p
             let _e288 = dist;
             radial_1 = (_e287 / vec2(_e288));
             let _e291 = i_2;
-            let _e294 = unnamed.uPassageAxis[_e291];
+            let _e294 = unnamed.uPassageAxis[_e291].value.xy;
             axis = _e294;
             let _e295 = radial_1;
             let _e296 = axis;

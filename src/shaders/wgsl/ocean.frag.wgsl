@@ -1,8 +1,20 @@
 // Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "ocean" (frag, GLSL sha256 96d6f2bb3cd1).
 // glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: diagnostic(off, derivative_uniformity).
+// Patches made by the script: uniform arrays padded to a 16-byte stride: uShowerBlend, uPassageAxis, uSurveyLayer; diagnostic(off, derivative_uniformity).
 // The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
 diagnostic(off, derivative_uniformity);
+struct Padded_f32 {
+    value: vec4<f32>,
+}
+
+struct Padded_vec2_f32 {
+    value: vec4<f32>,
+}
+
+struct Padded_i32 {
+    value: vec4<i32>,
+}
+
 struct SternTrack {
     offset: vec2<f32>,
     aft: vec2<f32>,
@@ -60,7 +72,7 @@ struct gl_DefaultUniformBlock {
     uPineDawn: f32,
     uNearestShower: f32,
     uWeatherEye: vec3<f32>,
-    uShowerBlend: array<f32, 16>,
+    uShowerBlend: array<Padded_f32, 16>,
     uShowerReady: f32,
     uShoreRays: array<vec4<f32>, 2>,
     uW: array<vec4<f32>, 33>,
@@ -69,7 +81,7 @@ struct gl_DefaultUniformBlock {
     uPassageWater: vec3<f32>,
     uPassageHull: vec3<f32>,
     uPassageFront: array<vec4<f32>, 6>,
-    uPassageAxis: array<vec2<f32>, 6>,
+    uPassageAxis: array<Padded_vec2_f32, 6>,
     uStormSwell: array<vec4<f32>, 2>,
     uWaistRise: f32,
     uBoatInv: mat4x4<f32>,
@@ -113,7 +125,7 @@ struct gl_DefaultUniformBlock {
     uIslC: array<vec4<f32>, 6>,
     uIslN: f32,
     uShallow: vec3<f32>,
-    uSurveyLayer: array<i32, 6>,
+    uSurveyLayer: array<Padded_i32, 6>,
     uSchool: array<vec4<f32>, 6>,
     uWhale: vec4<f32>,
     uHookFish: vec4<f32>,
@@ -286,10 +298,10 @@ fn sampleShowerAtlas_u0028_sA21_u003b_vf2_u003b(atlas_image_1: texture_2d_array<
     let _e46 = (_e45 + 1536i);
     rightStrip = ((_e46 - (i32(floor((f32(_e46) / f32(1536i)))) * 1536i)) / 96i);
     let _e55 = leftStrip;
-    let _e58 = unnamed.uShowerBlend[_e55];
+    let _e58 = unnamed.uShowerBlend[_e55].value.x;
     a = _e58;
     let _e59 = rightStrip;
-    let _e62 = unnamed.uShowerBlend[_e59];
+    let _e62 = unnamed.uShowerBlend[_e59].value.x;
     b = _e62;
     let _e63 = a;
     let _e64 = b;
@@ -11290,7 +11302,7 @@ fn main_1() {
                 blackSilt = max(_e3921, exp((-(max(_e3922, 0f)) / (23f + (_e3925 * 0.36f)))));
             }
             let _e3931 = i_22;
-            let _e3934 = unnamed.uSurveyLayer[_e3931];
+            let _e3934 = unnamed.uSurveyLayer[_e3931].value.x;
             if (_e3934 > 0i) {
                 let _e3936 = r_3;
                 let _e3937 = R;
@@ -11305,7 +11317,7 @@ fn main_1() {
                 let _e3949 = R;
                 let _e3954 = ((_e3948 / vec2((3.4f * _e3949))) + vec2(0.5f));
                 let _e3955 = i_22;
-                let _e3958 = unnamed.uSurveyLayer[_e3955];
+                let _e3958 = unnamed.uSurveyLayer[_e3955].value.x;
                 let _e3963 = vec3<f32>(_e3954.x, _e3954.y, f32((_e3958 - 1i)));
                 let _e3969 = textureSampleLevel(uShoreSurvey_image, uShoreSurvey_sampler, vec2<f32>(_e3963.x, _e3963.y), i32(_e3963.z), 0f);
                 survey = _e3969;
@@ -11336,7 +11348,7 @@ fn main_1() {
                     bedUV = (((_e4008 + (_e4009.xz * _e4011)) / vec2((3.4f * _e4014))) + vec2(0.5f));
                     let _e4020 = bedUV;
                     let _e4021 = i_22;
-                    let _e4024 = unnamed.uSurveyLayer[_e4021];
+                    let _e4024 = unnamed.uSurveyLayer[_e4021].value.x;
                     let _e4029 = vec3<f32>(_e4020.x, _e4020.y, f32((_e4024 - 1i)));
                     let _e4035 = textureSampleLevel(uShoreSurvey_image, uShoreSurvey_sampler, vec2<f32>(_e4029.x, _e4029.y), i32(_e4029.z), 0f);
                     hitBed = ((_e4035.x * 20f) + -9f);

@@ -1,8 +1,7 @@
 import { canvasContext, canvasFormat, device } from './context.js';
 
 /* ---------------- WGSL reflection ---------------- */
-// Sizes and offsets follow WGSL's own rules (with uniform_buffer_standard_layout, an array of
-// f32 steps by 4 bytes), which is how the translated modules read their uniform blocks.
+// Sizes and offsets follow WGSL's own rules, which is how the translated modules read their uniform blocks.
 function typeLayout(type) {
   let m;
   if (/^[fiu]32$/.test(type)) return {align:4, size:4, scalar:type, count:1};
@@ -15,6 +14,9 @@ function typeLayout(type) {
     const element = typeLayout(m[1]), stride = Math.ceil(element.size / element.align) * element.align;
     return {align:element.align, size:stride * m[2], scalar:element.scalar, element, length:+m[2], stride};
   }
+  // An array element the translation padded to a 16-byte stride (tools/webgpu/translate.cjs): a vec4 in a struct
+  // named after the element it stands for, whose value fills the leading components.
+  if ((m = /^Padded_(?:(vec2)_)?([fiu]32)$/.exec(type))) return {...typeLayout(m[1] ? `${m[1]}<${m[2]}>` : m[2]), align:16, size:16};
   throw Error('WGSL uniform type not handled: ' + type);
 }
 // The resource declarations of one module: uniform blocks with their members, textures, samplers.

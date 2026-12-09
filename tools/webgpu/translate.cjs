@@ -82,10 +82,75 @@ function translate(id, {present} = {}) {
     patches.frag.push(`gl_FragCoord.y counted from the bottom row, height taken from ${present}`);
   } else out.vert = out.vert.replace(flip, (line, indent, e, v) => `${line}\n${depth(indent, v)}`);
   patches.vert.push('clip Z mapped from -w..w to 0..w');
+  for (const stage of ['vert', 'frag']) {
+    const padded = padUniformArrays(id + '.' + stage, out[stage]);
+    out[stage] = padded.code;
+    if (padded.members.length) patches[stage].push(`uniform arrays padded to a 16-byte stride: ${padded.members.join(', ')}`);
+    checkUniformArrays(id + '.' + stage, out[stage]);
+    // naga applies WGSL's layout rules without the uniform_buffer_standard_layout relaxation Chrome has.
+    fs.writeFileSync(base(stage) + '.patched.wgsl', out[stage]);
+    run('naga', [base(stage) + '.patched.wgsl']);
+  }
   // GLSL allows implicit-LOD sampling in non-uniform control flow; WGSL reports it.
   out.frag = 'diagnostic(off, derivative_uniformity);\n' + out.frag;
   patches.frag.push('diagnostic(off, derivative_uniformity)');
   return {out, patches};
+}
+
+/* Uniform arrays. WGSL requires the element stride of an array in a uniform buffer to be a multiple of 16 bytes;
+   only the uniform_buffer_standard_layout language feature lifts that, and Safari does not have it. GLSL's
+   float, int and vec2 arrays come out of naga with strides of 4 and 8. */
+const PADDED = 'Padded_';
+// Element stride in bytes, by WGSL's layout rules.
+function elementStride(type, structs) {
+  let m;
+  if (/^[fiu]32$/.test(type)) return 4;
+  if ((m = /^vec([234])<[fiu]32>$/.exec(type))) return m[1] === '2' ? 8 : 16;
+  if ((m = /^mat([234])x([234])<f32>$/.exec(type))) return m[1] * (m[2] === '2' ? 8 : 16);
+  if ((m = /^array<(.+), (\d+)>$/.exec(type))) return m[2] * elementStride(m[1], structs);
+  if (type.startsWith(PADDED) && /^value: vec4<[fiu]32>,$/.test(structs[type].trim())) return 16;
+  throw Error('Uniform array element not handled: ' + type);
+}
+// Every array member of the module's uniform blocks: [struct, member, element type, length].
+function uniformArrays(code) {
+  const structs = Object.fromEntries([...code.matchAll(/^struct (\w+) \{\n([\s\S]*?)\n\}/gm)].map(m => [m[1], m[2]])), found = [];
+  for (const [, type] of code.matchAll(/var<uniform> \w+: (\w+);/g))
+    for (const [, member, element, length] of structs[type].matchAll(/^\s*(\w+): array<(.+), (\d+)>,$/gm)) found.push({type, member, element, length, structs});
+  return found;
+}
+// Each element becomes a struct named after it that holds a vec4 — 16 bytes at a 16-byte alignment by WGSL's
+// plain rules, no layout attributes — with the value in the leading components. Every read gains the swizzle.
+// src/render/gpu.js reads the element type back from the struct's name.
+function padUniformArrays(label, code) {
+  const members = [], wrappers = new Map();
+  for (const {type, member, element, length, structs} of uniformArrays(code)) {
+    if (elementStride(element, structs) % 16 === 0) continue;
+    const [, width = '1', scalar] = /^(?:vec([2])<)?([fiu]32)>?$/.exec(element) ?? [];
+    if (!scalar) throw Error(`${label}: no padding rule for uniform array ${member} of ${element}`);
+    const wrapper = PADDED + element.replace(/\W+/g, '_').replace(/_$/, ''), read = '.value.' + 'xy'.slice(0, width);
+    wrappers.set(wrapper, `struct ${wrapper} {\n    value: vec4<${scalar}>,\n}\n\n`);
+    code = code.replace(new RegExp(`^(struct ${type} \\{\\n[\\s\\S]*?^\\s*${member}: array<)${element.replace(/[<>]/g, '\\$&')}(, ${length}>,)$`, 'm'), `$1${wrapper}$2`);
+    // Reads are single elements, "block.member[index]"; anything else (a whole-array copy) is not handled.
+    let reads = 0, from = 0;
+    const access = '.' + member + '[';
+    for (let at; (at = code.indexOf(access, from)) >= 0; reads++) {
+      let end = at + access.length;
+      for (let depth = 1; depth; end++) depth += code[end] === '[' ? 1 : code[end] === ']' ? -1 : 0;
+      code = code.slice(0, end) + read + code.slice(end);
+      from = end;
+    }
+    const mentions = code.match(new RegExp(`\\b${member}\\b`, 'g')).length - 1; // all but the declaration
+    if (mentions !== reads) throw Error(`${label}: ${member} is used ${mentions} times but only ${reads} are element reads`);
+    members.push(member);
+  }
+  return {code:code.replace(/^struct /m, [...wrappers.values()].join('') + 'struct '), members};
+}
+// Later batches meet new arrays: none may reach the game with a stride WGSL's base rules refuse.
+function checkUniformArrays(label, code) {
+  for (const {member, element, structs} of uniformArrays(code)) {
+    const stride = elementStride(element, structs);
+    if (stride % 16) throw Error(`${label}: uniform array ${member} has a ${stride}-byte element stride; it must be a multiple of 16`);
+  }
 }
 
 const sha = text => createHash('sha256').update(text).digest('hex').slice(0, 12);

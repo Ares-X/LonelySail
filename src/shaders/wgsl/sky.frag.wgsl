@@ -1,8 +1,12 @@
 // Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "sky" (frag, GLSL sha256 4fabcc12e21c).
 // glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: diagnostic(off, derivative_uniformity).
+// Patches made by the script: uniform arrays padded to a 16-byte stride: uShowerBlend; diagnostic(off, derivative_uniformity).
 // The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
 diagnostic(off, derivative_uniformity);
+struct Padded_f32 {
+    value: vec4<f32>,
+}
+
 struct gl_DefaultUniformBlock {
     uCloudBase: f32,
     uStrike: vec4<f32>,
@@ -49,7 +53,7 @@ struct gl_DefaultUniformBlock {
     uPineDawn: f32,
     uNearestShower: f32,
     uWeatherEye: vec3<f32>,
-    uShowerBlend: array<f32, 16>,
+    uShowerBlend: array<Padded_f32, 16>,
     uShowerReady: f32,
     uMeteorHead: vec4<f32>,
     uMeteorTail: vec4<f32>,
@@ -1822,10 +1826,10 @@ fn sampleShowerAtlas_u0028_sA21_u003b_vf2_u003b(atlas_image_1: texture_2d_array<
     let _e46 = (_e45 + 1536i);
     rightStrip = ((_e46 - (i32(floor((f32(_e46) / f32(1536i)))) * 1536i)) / 96i);
     let _e55 = leftStrip;
-    let _e58 = unnamed.uShowerBlend[_e55];
+    let _e58 = unnamed.uShowerBlend[_e55].value.x;
     a_2 = _e58;
     let _e59 = rightStrip;
-    let _e62 = unnamed.uShowerBlend[_e59];
+    let _e62 = unnamed.uShowerBlend[_e59].value.x;
     b_1 = _e62;
     let _e63 = a_2;
     let _e64 = b_1;
