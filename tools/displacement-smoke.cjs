@@ -152,10 +152,10 @@ async function firstWindImpulse(page) {
   });
 }
 
-async function stormRun(page, id) {
+async function stormRun(page, id, seconds=100) {
   await page.goto(base+'?test&practice&scene=squall-passage');
   await switchShip(page, id);
-  return page.evaluate(() => {
+  return page.evaluate(seconds => {
     sailQA.warm(8); // allow the selected hull and the incident spectrum to settle
     let minY=Infinity, maxY=-Infinity, pitch2=0, maxAir=0, air=0, impacts=0, maxHs=0, peakEntry=0;
     let clearanceAtPeak=-Infinity, minimumClearance=Infinity, peakAirTime=null, lowestPoint=null, clearRun=0, longestClearRun=0;
@@ -166,7 +166,7 @@ async function stormRun(page, id) {
     for(let i=0;i<=88;i++) for(const s of strakes) for(const side of [-1,1])
       hull.push(sailQA.fleetHullSection(sailQA.Boat.ship,0,sailQA.Boat.ship.length*(i/88-.5),s,side,0));
     let lastWet=sailQA.Boat.waterborne;
-    const dt=1/60, steps=100*60;
+    const dt=1/60, steps=seconds*60;
     for(let i=0;i<steps;i++){
       sailQA.step(dt,0);
       if(![sailQA.Boat.y,sailQA.Boat.vy,sailQA.Boat.pitch,sailQA.Boat.roll,sailQA.Boat.displacedM3].every(Number.isFinite)) throw Error('nonfinite storm state');
@@ -203,7 +203,7 @@ async function stormRun(page, id) {
     sailQA.render();
     return {ship:sailQA.Boat.ship.id,hs:maxHs,heave:maxY-minY,pitchRms:Math.sqrt(pitch2/steps)*180/Math.PI,
       maxAir,longestClearRun,minimumClearance:maxAir ? minimumClearance : null,waterEntries:impacts,peakEntry,clearanceAtPeak:peakAirTime===null?null:clearanceAtPeak,peakAirTime,lowestPoint,flightTimes,gl:sailQA.gl.getError(),error:document.getElementById('err').textContent};
-  });
+  }, seconds);
 }
 
 async function main() {
@@ -260,7 +260,7 @@ async function main() {
     assert.ok(lightImpulse.acceleration>heavyImpulse.acceleration && heavyImpulse.acceleration>0);
     const momentumRatio=lightImpulse.mass*lightImpulse.acceleration/(heavyImpulse.mass*heavyImpulse.acceleration);
     assert.ok(Math.abs(momentumRatio-1)<.005,'forward acceleration scales with inertial mass');
-    const light=await stormRun(page,'sloop'), heavy=await stormRun(page,'black-pearl');
+    const light=await stormRun(page,'sloop',300), heavy=await stormRun(page,'black-pearl');
     console.log('natural sea',JSON.stringify([light,heavy]));
     for(const s of [light,heavy]){
       assert.ok(s.hs>5 && s.heave>1 && s.pitchRms>.5);
