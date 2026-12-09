@@ -259,6 +259,8 @@ function renderState({depth = null, write = false, blend, cull = 'none', bias = 
 }
 const State = {
   overlay:renderState(), opaque:renderState({depth:'less-equal', write:true}), behind:renderState({depth:'less-equal'}),
+  // Premultiplied alpha over what is drawn, without writing depth: the rigging.
+  blended:renderState({depth:'less-equal', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
   additive:renderState({blend:{color:{srcFactor:'one', dstFactor:'one'}, alpha:{srcFactor:'one', dstFactor:'one'}}}),
   // Casters into a shadow map: polygonOffset(1.5, 2).
   caster:renderState({depth:'less-equal', write:true, bias:{constant:2, slope:1.5}}),

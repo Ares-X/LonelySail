@@ -24,6 +24,19 @@ async function openVoyage(browser, {scene, quality, width, height, game = qaGame
   return {context, page, errors, o};
 }
 
+// Coast tiles, scenery and the refracted-swell fields are baked in idle slices of wall-clock time,
+// and each swell field fades in over a second of simulation from the moment its bake ends. Let
+// all of it finish before the steps that both sides must take identically.
+async function finishCoastWork() {
+  const deadline = performance.now() + 90000;
+  const pending = () => sailQA.pendingCoastalTiles.size || sailQA.pendingScenery.size || sailQA.pendingGroves.size || sailQA.ShorePropagation.jobs.length;
+  for (;;) {
+    sailQA.render();
+    if (!pending()) return;
+    if (performance.now() > deadline) throw Error('Coast work did not finish');
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+}
 async function main() {
   const [width, height] = option('size', '1280x720').split('x').map(Number);
   const scene = option('scene', 'calm'), quality = option('quality', 'high'), out = path.resolve(option('out', 'output/webgpu/run.png'));
@@ -40,13 +53,18 @@ async function main() {
     });
     if (!state.boot) {
       await scenes.configureScene(page, o, scene);
-      state.frames = await page.evaluate(async () => {
+      const settle = frames => page.evaluate(async frames => {
         const faults = [];
         sailQA.device.onuncapturederror = event => faults.push(event.error.message.slice(0, 1200));
-        for (let i = 0; i < 60; i++) { sailQA.step(1 / 30); sailQA.render(); }
+        for (let i = 0; i < frames; i++) { sailQA.step(1 / 30); sailQA.render(); }
         await sailQA.device.queue.onSubmittedWorkDone();
         return faults.slice(0, 6);
-      });
+      }, frames);
+      const pending = () => page.evaluate(() => sailQA.pendingCoastalTiles.size + sailQA.pendingScenery.size + sailQA.pendingGroves.size + sailQA.ShorePropagation.jobs.length);
+      await page.evaluate(finishCoastWork);
+      state.frames = await settle(60);
+      // Sailing on brings new coast into range: finish that too, then let its swell fields fade in.
+      while (await pending()) { await page.evaluate(finishCoastWork); state.frames.push(...await settle(45)); }
       await page.locator('#c').screenshot({path:out});
     }
     console.log(JSON.stringify(state, null, 1));
@@ -55,4 +73,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = {openVoyage, webgpuArgs};
+module.exports = {finishCoastWork, openVoyage, webgpuArgs};

@@ -12,13 +12,13 @@ const scenes = require('../performance-scenes.cjs');
 const {acquireGpuLock} = require('../gpu-lock.cjs');
 const {BASELINE, baselineGame} = require('./baseline.cjs');
 const {qaGamePath} = require('../qa-build.cjs');
-const {webgpuArgs} = require('./run.cjs');
+const {finishCoastWork, webgpuArgs} = require('./run.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const option = (name, fallback) => { const arg = process.argv.find(arg => arg.startsWith('--' + name + '=')); return arg ? arg.slice(name.length + 3) : fallback; };
 // PR entries that draw on the baseline side. Everything else, Three's programs included, is skipped,
 // which leaves each target exactly as it was cleared — what the WebGPU side has for the passes not yet ported.
-const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve'];
+const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging'];
 
 /* ---------------- in the page ---------------- */
 function installBaseline(ported) {
@@ -50,19 +50,6 @@ function installMigration() {
   window.__faults = [];
   sailQA.device.onuncapturederror = event => window.__faults.push(event.error.message.slice(0, 800));
   window.__sync = () => sailQA.device.queue.onSubmittedWorkDone();
-}
-// Coast tiles, scenery and the refracted-swell fields are baked in idle slices of wall-clock time,
-// and each swell field fades in over a second of simulation from the moment its bake ends. Let
-// all of it finish before the steps that both sides must take identically.
-async function finishCoastWork() {
-  const deadline = performance.now() + 90000;
-  const pending = () => sailQA.pendingCoastalTiles.size || sailQA.pendingScenery.size || sailQA.pendingGroves.size || sailQA.ShorePropagation.jobs.length;
-  for (;;) {
-    sailQA.render();
-    if (!pending()) return;
-    if (performance.now() > deadline) throw Error('Coast work did not finish');
-    await new Promise(resolve => setTimeout(resolve, 30));
-  }
 }
 // The same simulation steps and draws on both sides.
 function settle(frames) { for (let i = 0; i < frames; i++) { sailQA.step(1 / 30); sailQA.render(); } }

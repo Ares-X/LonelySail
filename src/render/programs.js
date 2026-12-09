@@ -6,7 +6,6 @@ import {
   FS_LIGHTNING, FS_OFFSHORE_ATLAS, VS_FS, VS_LIGHTNING
 } from '../shaders/sky.js';
 import { FS_DAGON, FS_PLANKTON, FS_RLYEH, FS_UNDERSEA, VS_PLANKTON, VS_VEIL } from '../shaders/undersea.js';
-import { FS_RIGGING, VS_RIGGING } from '../shaders/vessels.js';
 import {
   FS_BOW_SHEET, FS_BOW_SPRAY, FS_PTS, FS_RAIN, FS_SPINDRIFT, VS_BOW_SHEET, VS_BOW_SPRAY, VS_PTS,
   VS_RAIN, VS_SPINDRIFT
@@ -20,7 +19,7 @@ const PR = {
   reflection: wgslProgram(WGSL['sky-reflection'], 'sky reflection'),
   lightning: sceneProgram(VS_LIGHTNING, FS_LIGHTNING, 'lightning channel'),
   spindrift: sceneProgram(VS_SPINDRIFT, FS_SPINDRIFT, 'windblown sea spray'),
-  rigging: sceneProgram(VS_RIGGING, FS_RIGGING, 'filtered rigging'),
+  rigging: wgslProgram(WGSL['filtered-rigging'], 'filtered rigging'),
   whaleBreath: sceneProgram(VS_BREATH, FS_BREATH, 'whale exhalation'),
   sleeper: sceneProgram(VS_VEIL, FS_RLYEH, 'sleeper in fog'),
   retina: program(VS_FS, FS_RETINA, 'retinal adaptation'),

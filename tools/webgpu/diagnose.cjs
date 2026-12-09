@@ -84,9 +84,9 @@ function checkPage(data) {
       if (result.errors.length || result.scope) { modulesFailed++; print(`${file}: FAILED`, ...result.report, ...(result.scope ? ['    error scope: ' + result.scope.message] : [])); }
       else { modulesOk++; print(`${file}: OK`); }
     }
-    print('', '== pipelines (layout auto, one float buffer per vertex input, rgba16float targets, canvas format for comp) ==');
+    print('', '== pipelines (layout auto, one float buffer per vertex input, rgba16float targets, canvas format for comp, a depth target when the fragment writes depth or no colour) ==');
     for (const program of data.programs) {
-      const result = await pipeline(device, program.id, compiled[program.vert], compiled[program.frag], program.id === 'comp' ? canvasFormat : 'rgba16float', /frag_depth/.test(compiled[program.frag].code));
+      const result = await pipeline(device, program.id, compiled[program.vert], compiled[program.frag], program.id === 'comp' ? canvasFormat : 'rgba16float', /frag_depth/.test(compiled[program.frag].code) || !fragmentOutputs(compiled[program.frag].code));
       if (result.ok && !result.scope) { pipelinesOk++; print(`${program.id}: OK`); continue; }
       pipelinesFailed++;
       print(`${program.id}: FAILED`, '    ' + (result.error ? problem('rejected with', result.error) : 'resolved, but error scope reported'),

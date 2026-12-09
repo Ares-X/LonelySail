@@ -2,7 +2,8 @@ import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { gl } from '../context.js';
 import { M4, TAU, add3, cross3, dot3, norm3, scale3 } from '../../core/math.js';
-import { State, beginPass, draw, endPass, setU } from '../gpu.js';
+import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
+import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
 import { pearlFinish } from '../../shaders/vessels.js';
 import { vesselMaterial } from '../../vessels/materials.js';
 import { Waves } from '../../world/waves.js';
@@ -15,7 +16,7 @@ import { RigStrain } from '../../vessels/rig-strain.js';
 import { waterplanes } from '../../vessels/hull-dynamics.js';
 import { PR } from '../programs.js';
 import { vessel } from '../scene-resources.js';
-import { shadowFBO, shadowSize, worksFBO } from '../static-targets.js';
+import { reflectionTex, shadowFBO, shadowSize, shadowTex, worksFBO } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
@@ -201,18 +202,15 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
 }
 
 function drawFilteredRigging(W, lightVP, lantern) {
-  const p=PR.rigging; gl.useProgram(p.p);
+  const p=PR.rigging;
   boatCommon(p,W,lantern); bindRigFlex(p,Boat,vessel);
   if(Boat.ship.id==='black-pearl') setU(p,'uWet',Boat.wet*.19);
   setU(p,'uModel',Boat.model); setU(p,'uLightVP',lightVP);
-  gl.uniform1i(p.u.uBoatShadow,5); gl.uniform1i(p.u.uSkyReflection,4);
+  bindTexture(p,'uBoatShadow',shadowTex); bindTexture(p,'uSkyReflection',reflectionTex);
   setU(p,'uViewport',[RT.w,RT.h]); setU(p,'uFocalPixels',.5*RT.h/Math.tan(Cam.fov*.5));
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   for (const strokes of [vessel.hull.stays,vessel.runningRig.strokes]) {
-    if (!strokes) continue;
-    gl.bindVertexArray(strokes.vao); gl.drawArraysInstanced(gl.TRIANGLES,0,6,strokes.count);
+    if (strokes) draw(p,rigSpanMesh,State.blended,0,6,strokes.count,{data:strokes.data,length:strokes.data.length});
   }
-  gl.disable(gl.BLEND);
 }
 
 // The vessel layer's fit, for the Three materials that shade the harbour cargo.

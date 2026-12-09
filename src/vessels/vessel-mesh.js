@@ -6,5 +6,7 @@ const unset = [{loc:4, size:2, constant:[0, 0]}, {loc:5, size:2, constant:[0, 0]
 const vesselAttributes = attributes => [...attributes, ...unset.filter(a => !attributes.some(b => b.loc === a.loc))];
 const vesselLayout = attributes => vertexLayout(vesselAttributes(attributes));
 const vesselMesh = (attributes, index) => makeMesh(vesselAttributes(attributes), index);
+// The filtered rigging: six corners per physical span, whose three vec4 (start, end, fibre and run) step per instance.
+const rigSpanMesh = makeMesh([], null, [{loc:0, size:4}, {loc:1, size:4}, {loc:2, size:4}]);
 
-export { vesselLayout, vesselMesh };
+export { rigSpanMesh, vesselLayout, vesselMesh };

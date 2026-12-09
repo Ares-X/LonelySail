@@ -121,7 +121,7 @@ function drawVoyageFrame(omit, timer) {
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
   drawVoyageSky(timer);
-  // 未移植：闪电、凝视、帆索、碎浪、海雾、营火、飞沫、航行灯、雨。海雾和营火原本会提前解析场景，移植时接回 finishScene。
+  // 未移植：闪电、凝视、碎浪、海雾、营火、飞沫、航行灯、雨。海雾和营火原本会提前解析场景，移植时接回 finishScene。
   drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
