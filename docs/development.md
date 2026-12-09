@@ -43,7 +43,7 @@ npm run smoke:changed              # 先构建，再跑最多三个脚本
 npm run smoke:changed -- --list    # 只看会跑哪些
 ```
 
-它比较当前工作树与分出 `release/next` 时的提交，用 CI 的选择规则（`.github/ci/select-gameplay.cjs`）挑脚本。需要全量时用 `npm run release:verify`。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留），`smoke:changed` 会等它消失；手动启动其他浏览器脚本时，在同一条命令里先等：
+它比较当前工作树与分出 `release/next` 时的提交，用 CI 的选择规则（`.github/ci/select-gameplay.cjs`）挑脚本。需要全量时用 `npm run release:verify`。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留），`smoke:changed` 与 `release:verify` 自己取这把锁（目录内 `owner.json` 记录标签、pid、时间），持锁进程已退出或 20 分钟无更新即视为残留并自动清除，`smoke:changed` 总计最多占 10 分钟；手动启动其他浏览器脚本时，在同一条命令里先等：
 
 ```sh
 while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-cargo

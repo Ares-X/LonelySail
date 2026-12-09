@@ -8,7 +8,6 @@ const path = require('node:path');
 const {execFileSync, spawn} = require('node:child_process');
 
 const root = path.join(__dirname, '..');
-const quiet = '/tmp/lonelysail-gpu-quiet';
 const context = 'Release matrix (local)';
 const workers = Number(process.argv.find(arg => arg.startsWith('--workers='))?.slice(10) || 4);
 const wanted = process.argv.slice(2).find(arg => !arg.startsWith('--'));
@@ -32,14 +31,8 @@ function runScript(name, group, log) {
 }
 
 async function main() {
-  // The marker keeps other sessions' GPU work and timing off the machine while this runs.
-  for (;;) {
-    try { fs.mkdirSync(quiet); break; } catch {
-      if (Date.now() - fs.statSync(quiet).mtimeMs > 30 * 60 * 1000) fs.rmdirSync(quiet);
-      else await new Promise(resolve => setTimeout(resolve, 15000));
-    }
-  }
-  const heartbeat = setInterval(() => fs.utimesSync(quiet, new Date(), new Date()), 60000);
+  const gpu = require('./gpu-lock.cjs').acquireGpuLock('release:verify');
+  const heartbeat = setInterval(gpu.touch, 60000);
   const logs = fs.mkdtempSync(path.join(os.tmpdir(), 'lonelysail-release-'));
   const failed = [];
   const started = Date.now();
@@ -60,7 +53,7 @@ async function main() {
     }));
   } finally {
     clearInterval(heartbeat);
-    fs.rmdirSync(quiet);
+    gpu.release();
   }
   const summary = `${jobs.length - failed.length}/${jobs.length} 通过，${Math.round((Date.now() - started) / 1000)} 秒，${workers} 并行`;
   console.log(summary);
