@@ -1,7 +1,6 @@
 import { graphicsRecoveryMode, imageFile, imageReady } from '../startup/cover-state.js';
 import { COLOR_FORMAT, DEPTH_FORMAT, device, gl } from './context.js';
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
-import { makeFBO, makeTex } from './webgl.js';
 import {
   beginCommands, beginPass, drawFS, endPass, generateMips, linear, makeTarget, makeTexture, program, repeat, submitCommands, trilinear, writeTexture
 } from './gpu.js';
@@ -188,14 +187,14 @@ function createStaticTargets(){
     filter:{...trilinear,addressModeU:'repeat'}});
   const top={format:COLOR_FORMAT,width:reflectionW,height:reflectionH,view:reflectionTex.texture.createView({baseMipLevel:0,mipLevelCount:1})};
   const reflectionFBO=makeTarget({color:[top]});
-  const pineShadowTex=makeTex(pineShadowSize,pineShadowSize,false);
-  const pineShadowFBO=makeFBO(pineShadowTex,'树影 RGBA8');
+  const pineShadowTex=makeTexture({label:'树影 RGBA8',size:[pineShadowSize,pineShadowSize],format:'rgba8unorm',target:true});
+  const pineShadowFBO=makeTarget({color:[pineShadowTex]});
   return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
     reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO};
 }
 
 export {
-  bakeOceanTextures, cloudNoise, coastMaterials, initializeStaticTargets, pineShadowFBO, pineShadowSize,
+  bakeOceanTextures, cloudNoise, coastMaterials, initializeStaticTargets, pineShadowFBO,
   pineShadowTex, reflectionFBO, reflectionTex, seaFilm, shadowFBO, shadowSize,
   shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
 };

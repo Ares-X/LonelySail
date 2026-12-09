@@ -253,9 +253,10 @@ function makeTarget({color = [], depth = null, samples = 1}) {
 // The canvas hands out a new texture every frame.
 const canvasTarget = {...targetFormat([canvasFormat]), views:[() => canvasContext.getCurrentTexture().createView()], depthView:null};
 // clear: colour to clear to, otherwise the attachment is loaded. depth: likewise. resolve: single-sample texture
-// that receives the multisampled colour when the pass ends. scissor: [x, y, width, height] in pixels.
+// that receives the multisampled colour when the pass ends. scissor: [x, y, width, height] in pixels. viewport: the same,
+// where the pass's triangles land (GL's viewport; rows count as the target's own, which the offscreen vertex stage keeps from the bottom).
 // occlusion: the pass may hold one occlusion query. label: names the pass in GPU timings and validation messages.
-function beginPass(to, {clear, depth, resolve, keepColor = true, label, scissor, occlusion:queried = false} = {}) {
+function beginPass(to, {clear, depth, resolve, keepColor = true, label, scissor, viewport, occlusion:queried = false} = {}) {
   target = to;
   pass = beginRenderPass({
     occlusionQuerySet:queried ? occlusion.set : undefined,
@@ -264,6 +265,7 @@ function beginPass(to, {clear, depth, resolve, keepColor = true, label, scissor,
     depthStencilAttachment:to.depthView ? {view:to.depthView, depthLoadOp:depth === undefined ? 'load' : 'clear', depthClearValue:depth, depthStoreOp:'store'} : undefined
   }, label);
   if (scissor) pass.setScissorRect(...scissor);
+  if (viewport) pass.setViewport(...viewport, 0, 1);
 }
 function endPass() {
   pass.end(); pass = null; target = null;

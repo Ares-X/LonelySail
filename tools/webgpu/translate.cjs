@@ -17,7 +17,8 @@ const glslDir = path.join(root, 'output/webgpu/glsl'), work = path.join(root, 'o
 const ported = {
   'sea-surface-film':{}, 'ocean-spectral-detail':{}, ocean:{}, 'ocean-resolve':{}, sky:{}, 'sky-reflection':{},
   bright:{}, down:{}, up:{}, comp:{present:'uScene_image'}, 'vessel-shadow':{}, boat:{}, island:{}, 'island-depth':{}, 'island-resolve':{}, 'filtered-rigging':{},
-  pts:{points:true}, 'offshore-air':{}, rain:{}, 'bow-sheets':{}, 'foredeck-spray':{}, glow:{points:true}, 'lightning-channel':{}, 'retinal-adaptation':{}
+  pts:{points:true}, 'offshore-air':{}, rain:{}, 'bow-sheets':{}, 'foredeck-spray':{}, glow:{points:true}, 'lightning-channel':{}, 'retinal-adaptation':{},
+  'low-sea-mist':{}, 'pine-mist-sunlight':{}, 'sea-mist-depth-resolve':{}, 'camp-fire-composite':{}, 'camp-flame-and-smoke':{}
 };
 
 const run = (tool, args) => execFileSync(tool, args, {stdio:['ignore', 'pipe', 'pipe'], maxBuffer:256 << 20}).toString();

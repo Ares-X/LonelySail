@@ -1,10 +1,9 @@
 import { FS_BREATH, VS_BREATH } from '../shaders/whale-breath.js';
-import { program, sceneProgram } from './webgl.js';
+import { sceneProgram } from './webgl.js';
 import { program as wgslProgram } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
 import { FS_DAGON, FS_PLANKTON, FS_RLYEH, FS_UNDERSEA, VS_PLANKTON, VS_VEIL } from '../shaders/undersea.js';
 import { FS_SPINDRIFT, VS_SPINDRIFT } from '../shaders/weather.js';
-import { FS_MIST_UP, FS_PINE_SHADOW, FS_SEA_MIST } from '../shaders/composite.js';
 import { VS_FS } from '../shaders/sky.js';
 
 const PR = {
@@ -26,9 +25,13 @@ const PR = {
   isl: wgslProgram(WGSL.island, 'island'), glow: wgslProgram(WGSL.glow, 'glow'),
   rain: wgslProgram(WGSL.rain, 'rain'), pts: wgslProgram(WGSL.pts, 'pts'), bowSheets: wgslProgram(WGSL['bow-sheets'], 'bow sheets'),
   overBow: wgslProgram(WGSL['foredeck-spray'], 'foredeck spray'),
-  pineShadow: program(VS_FS, FS_PINE_SHADOW, 'pine mist sunlight'),
+  pineShadow: wgslProgram(WGSL['pine-mist-sunlight'], 'pine mist sunlight'),
   shower: wgslProgram(WGSL['offshore-air'], 'offshore air'),
-  mist: sceneProgram(VS_FS, FS_SEA_MIST, 'low sea mist'), mistUp: program(VS_FS, FS_MIST_UP, 'sea mist depth resolve'),
+  // The mist and the fire read the resolved depth as plain values.
+  mist: wgslProgram(WGSL['low-sea-mist'], 'low sea mist', {unfilterable:['uDepth']}),
+  mistUp: wgslProgram(WGSL['sea-mist-depth-resolve'], 'sea mist depth resolve', {unfilterable:['uDepth']}),
+  campFlame: wgslProgram(WGSL['camp-flame-and-smoke'], 'camp flame and smoke', {unfilterable:['uDepth']}),
+  campFire: wgslProgram(WGSL['camp-fire-composite'], 'camp fire composite', {unfilterable:['uDepth']}),
   bright: wgslProgram(WGSL.bright, 'bright'), down: wgslProgram(WGSL.down, 'down'), up: wgslProgram(WGSL.up, 'up'),
   // The composite reads the resolved depth as plain values and draws to the canvas.
   comp: wgslProgram(WGSL.comp, 'comp', {unfilterable:['uDepth'], present:true}),

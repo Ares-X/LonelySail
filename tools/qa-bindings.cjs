@@ -47,7 +47,7 @@ module.exports = {
   "render/passes/atmosphere.js": "drawLightning drawSpindrift updateShowerAtlas updateSkyReflection",
   "render/passes/breakers.js": "breakerLips",
   "render/passes/camp-fire.js": "CampFirePass",
-  "render/passes/composite.js": "drawFS resolveSea",
+  "render/passes/composite.js": "drawFS",
   "render/passes/dock-preview.js": "drawDockedShip showDockModels",
   "render/mirror-target.js": "MirrorView",
   "render/passes/ocean.js": "oceanGridCenter",

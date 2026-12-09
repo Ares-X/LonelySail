@@ -2,7 +2,7 @@ import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
 import { gl } from '../context.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
-import { State, beginPass, draw, drawFS as drawFullscreen, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
+import { State, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
 import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -15,7 +15,7 @@ import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import { emptyVAO } from '../scene-resources.js';
 import {
-  pineShadowFBO, pineShadowSize, pineShadowTex, reflectionFBO, reflectionTex,
+  cloudNoise, pineShadowFBO, pineShadowTex, reflectionFBO, reflectionTex,
   showerCapture, showerFBO
 } from '../static-targets.js';
 import { RT } from '../targets.js';
@@ -23,7 +23,6 @@ import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
-import { drawFS, resolveSea } from './composite.js';
 import { CampLife, Cabin } from '../../voyage/aboard.js';
 
 let pineShadowSun=[0,0,0];
@@ -121,33 +120,36 @@ function drawSpindrift(W, timer) {
   timer?.end();
 }
 
-function drawSeaMist(W, timer) {
+// The mist's weather inputs, or null when this frame draws none. frame.js ends the scene pass before the mist when it
+// is not null, because the mist reads the resolved scene depth.
+function seaMistWeather(W) {
   const fogBank=smooth(.12,.76,W.fogA), rainAir=smooth(.12,.94,W.rain);
   const moisture=Math.max(fogBank,rainAir);
   const humid=smooth(.02,.46,moisture);
   const reefSpray=Sky.mythBank*(1-Sky.mythReef)*smooth(.45,1.35,Waves.Hs);
   const spray=smooth(lerp(10.5,5.3,humid),lerp(20,16,humid),W.wind)*smooth(.6,2.8,Waves.Hs);
-  if (spray*.6+moisture+reefSpray < .045) return false;
+  return spray*.6+moisture+reefSpray < .045 ? null : {fogBank,rainAir,reefSpray,spray};
+}
+
+// Call after the scene pass has ended and resolved. Draws the pine island's sunlight (when the sun moved), the
+// low-resolution mist, and its depth-aware composite onto the scene colour.
+function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, timer) {
   timer?.begin('seaMist');
-  resolveSea(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.BLEND);
   // A turn only moves the eye. Update the island's projected skyline when
   // the sun has moved by about one metre at the far edge of its shadow.
   if(Sky.pineDawn>.001 && dot3(Sky.sunDir,pineShadowSun)<.999994){
-    gl.bindFramebuffer(gl.FRAMEBUFFER,pineShadowFBO); gl.viewport(0,0,pineShadowSize,pineShadowSize);
-    const bake=PR.pineShadow; gl.useProgram(bake.p); setU(bake,'uLight',Sky.sunDir);
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,pineIsland.mistHeights);
-    gl.uniform1i(bake.u.uPineHeights,2); drawFS(); pineShadowSun=Sky.sunDir.slice();
+    const bake=PR.pineShadow; setU(bake,'uLight',Sky.sunDir);
+    bindTexture(bake,'uPineHeights',pineIsland.mistHeights);
+    beginPass(pineShadowFBO,{label:'pine sunlight'}); drawFullscreen(bake); endPass();
+    pineShadowSun=Sky.sunDir.slice();
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistFBO); gl.viewport(0,0,RT.mistW,RT.mistH);
-  let P=PR.mist; gl.useProgram(P.p);
+  let P=PR.mist;
   setU(P,'uFogBank',[Globe.dx(sleeperBank.x-Waves.originX),sleeperBank.z-Waves.originZ,Sky.bankCloud,Sky.fogReach]);
   setU(P,'uTabletSpray',[Globe.dx(tabletSite.x-Waves.originX),tabletSite.z-Waves.originZ,reefSpray]);
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,RT.sceneDepth);gl.uniform1i(P.u.uDepth,0);
-  gl.uniform1i(P.u.uNoise,7);
+  bindTexture(P,'uDepth',RT.sceneDepth); bindTexture(P,'uNoise',cloudNoise);
   const pineX=Globe.dx(pineIsland.x-Waves.originX), pineZ=pineIsland.z-Waves.originZ;
   setU(P,'uPineMist',[pineX,pineZ,Sky.pineDawn]);
-  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,pineShadowTex); gl.uniform1i(P.u.uPineShadow,2);
+  bindTexture(P,'uPineShadow',pineShadowTex);
   const clip=[Cam.proj[10],Cam.proj[14]];
   setU(P,'uProjZ',clip);setU(P,'uInvRotationVP',Cam.invVProt);setU(P,'uEye',Cam.pos);setU(P,'uForward',Cam.dir);
   setU(P,'uWorldOrigin',[Waves.originX%147456,Waves.originZ%147456]); setU(P,'uTravel',S.windTravel);
@@ -160,19 +162,14 @@ function drawSeaMist(W, timer) {
   const amb=Sky.ambTop, fog=Sky.fogCol;
   setU(P,'uSunDir',Sky.sunDir); setU(P,'uMoonDir',Sky.moonDir); setU(P,'uCloudBase',Sky.cloudBase);
   setU(P,'uSunCol',Sky.sunCol); setU(P,'uMoonCol',Sky.moonCol);
-  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex); gl.uniform1i(P.u.uSkyReflection,4);
+  bindTexture(P,'uSkyReflection',reflectionTex);
   setU(P,'uShade',add3(scale3(fog,.28),scale3(amb,.27)));
   setU(P,'uLit',add3(scale3(fog,.91),scale3(amb,1.05)));
   setU(P,'uStrike',Storm.light);
-  drawFS();
-  gl.bindFramebuffer(gl.FRAMEBUFFER,RT.mistComposite);gl.viewport(0,0,RT.w,RT.h);
-  P=PR.mistUp;gl.useProgram(P.p);gl.uniform1i(P.u.uDepth,0);setU(P,'uProjZ',clip);
-  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,RT.mistTex);gl.uniform1i(P.u.uMistImage,1);
-  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);drawFS();
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,RT.sceneFBO);gl.enable(gl.DEPTH_TEST);gl.disable(gl.BLEND);
+  beginPass(RT.mistFBO,{label:'sea mist'}); drawFullscreen(P); endPass();
+  P=PR.mistUp; bindTexture(P,'uDepth',RT.sceneDepth); setU(P,'uProjZ',clip); bindTexture(P,'uMistImage',RT.mistTex);
+  beginPass(RT.mistComposite,{label:'sea mist composite'}); drawFullscreen(P,State.blended); endPass();
   timer?.end();
-  return true;
 }
 
 function drawRainAndSpray(W, omit) {
@@ -252,6 +249,6 @@ function drawLightning(vp, eye, width, height, mirrored) {
 }
 
 export {
-  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, skyCapture,
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, seaMistWeather, skyCapture,
   updateShowerAtlas, updateSkyReflection
 };

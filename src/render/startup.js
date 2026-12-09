@@ -41,7 +41,14 @@ function startupPipelines() {
     [PR.rigging,sceneSamples,rigSpanMesh,State.blended], [PR.pts,sceneSamples,sprayPointMesh,State.blended],
     [PR.rain,sceneSamples,stripQuad,State.blended], [PR.bowSheets,sceneSamples,bowSheetMesh,State.blended], [PR.overBow,sceneSamples,fullscreen,State.blended],
     [PR.glow,sceneSamples,fullscreen,State.additiveTested], [PR.glow,sceneSamples,fullscreen,State.probe],
-    [PR.lightning,sceneSamples,stripQuad,State.lightning], [PR.lightning,scene,stripQuad,State.blended]
+    [PR.lightning,sceneSamples,stripQuad,State.lightning], [PR.lightning,scene,stripQuad,State.blended],
+    // The sea mist and camp fire: their own targets, and the composite onto the colour of the resolved scene.
+    [PR.pineShadow,targetFormat(['rgba8unorm']),fullscreen,State.overlay], [PR.mist,image,fullscreen,State.overlay],
+    [PR.mistUp,image,fullscreen,State.blended], [PR.campFlame,image,fullscreen,State.overlay], [PR.campFire,image,fullscreen,State.blended],
+    // The particles drawn after a mist or fire has resolved the scene go on the single-sample target; the low tier draws them there always.
+    [PR.pts,scene,sprayPointMesh,State.blended],
+    [PR.rain,scene,stripQuad,State.blended], [PR.bowSheets,scene,bowSheetMesh,State.blended], [PR.overBow,scene,fullscreen,State.blended],
+    [PR.glow,scene,fullscreen,State.additiveTested]
   ];
 }
 function finishStartupPrograms() {

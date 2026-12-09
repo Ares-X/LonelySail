@@ -35,6 +35,11 @@ import glowFrag from './glow.frag.wgsl';
 import lightningChannelVert from './lightning-channel.vert.wgsl';
 import lightningChannelFrag from './lightning-channel.frag.wgsl';
 import retinalAdaptationFrag from './retinal-adaptation.frag.wgsl';
+import lowSeaMistFrag from './low-sea-mist.frag.wgsl';
+import pineMistSunlightFrag from './pine-mist-sunlight.frag.wgsl';
+import seaMistDepthResolveFrag from './sea-mist-depth-resolve.frag.wgsl';
+import campFireCompositeFrag from './camp-fire-composite.frag.wgsl';
+import campFlameAndSmokeFrag from './camp-flame-and-smoke.frag.wgsl';
 
 export const WGSL = {
   "sea-surface-film": {vert:seaSurfaceFilmVert, frag:seaSurfaceFilmFrag},
@@ -60,5 +65,10 @@ export const WGSL = {
   "foredeck-spray": {vert:foredeckSprayVert, frag:foredeckSprayFrag},
   "glow": {vert:glowVert, frag:glowFrag},
   "lightning-channel": {vert:lightningChannelVert, frag:lightningChannelFrag},
-  "retinal-adaptation": {vert:seaSurfaceFilmVert, frag:retinalAdaptationFrag}
+  "retinal-adaptation": {vert:seaSurfaceFilmVert, frag:retinalAdaptationFrag},
+  "low-sea-mist": {vert:seaSurfaceFilmVert, frag:lowSeaMistFrag},
+  "pine-mist-sunlight": {vert:seaSurfaceFilmVert, frag:pineMistSunlightFrag},
+  "sea-mist-depth-resolve": {vert:seaSurfaceFilmVert, frag:seaMistDepthResolveFrag},
+  "camp-fire-composite": {vert:seaSurfaceFilmVert, frag:campFireCompositeFrag},
+  "camp-flame-and-smoke": {vert:seaSurfaceFilmVert, frag:campFlameAndSmokeFrag}
 };

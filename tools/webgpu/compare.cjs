@@ -18,17 +18,20 @@ const root = path.resolve(__dirname, '../..');
 const option = (name, fallback) => { const arg = process.argv.find(arg => arg.startsWith('--' + name + '=')); return arg ? arg.slice(name.length + 3) : fallback; };
 // PR entries that draw on the baseline side. Everything else, Three's programs included, is skipped,
 // which leaves each target exactly as it was cleared — what the WebGPU side has for the passes not yet ported.
-const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts', 'shower', 'rain', 'bowSheets', 'overBow', 'glow', 'lightning', 'retina'];
+const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts', 'shower', 'rain', 'bowSheets', 'overBow', 'glow', 'lightning', 'retina', 'mist', 'mistUp', 'pineShadow', 'campFlame', 'campFire'];
 
 /* ---------------- in the page ---------------- */
 function installBaseline(ported) {
-  const gl = sailQA.gl, keep = new Set(ported.map(name => sailQA.PR[name].p));
+  // The campfire's two programs are made on first use, inside CampFirePass, not in the PR table.
+  const campfire = {campFlame:'volume', campFire:'composite'};
+  const gl = sailQA.gl, keep = new Set(ported.filter(name => !(name in campfire)).map(name => sailQA.PR[name].p));
+  const keeping = p => keep.has(p) || ported.some(name => name in campfire && p === sailQA.CampFirePass[campfire[name]]?.p);
   let current = null;
   const useProgram = gl.useProgram;
   gl.useProgram = function(p) { current = p; return useProgram.call(this, p); };
   const guard = (owner, method) => {
     const draw = owner[method];
-    owner[method] = function(...args) { if (keep.has(current)) return draw.apply(this, args); };
+    owner[method] = function(...args) { if (keeping(current)) return draw.apply(this, args); };
   };
   for (const method of ['drawArrays', 'drawElements', 'drawRangeElements', 'drawArraysInstanced', 'drawElementsInstanced']) guard(gl, method);
   const multi = gl.getExtension('WEBGL_multi_draw');
@@ -132,7 +135,7 @@ function captureBaseline(sizes) {
   let disagree = 0;
   for (let i = 0; i < drawn.length; i++) if (i % 4 !== 3 && drawn[i] !== canvas[i]) disagree++;
   // The mirror is whichever of its two sizes the frame drew into.
-  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail, mirror:sailQA.MirrorView.tex,
+  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail, mirror:sailQA.MirrorView.tex, mist:RT.mistTex,
     showerLight:sailQA.showerLight, showerDepth:sailQA.showerDepth};
   const fbo = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -152,7 +155,7 @@ async function captureMigration() {
   sailQA.render();
   grabs.canvas = {width:sailQA.canvas.width, height:sailQA.canvas.height, format:'rgba8unorm', data:window.__canvasPixels()};
   // The mirror is whichever of its two sizes the frame drew into.
-  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail, mirror:sailQA.MirrorView.tex,
+  const textures = {scene:RT.sceneTex, bloom:RT.bl[0].t, skyProbe:sailQA.reflectionTex, seaFilm:sailQA.seaFilm, waveDetail:sailQA.waveDetail, mirror:sailQA.MirrorView.tex, mist:RT.mistTex,
     showerLight:sailQA.showerLight, showerDepth:sailQA.showerDepth};
   const sizes = {};
   // Mip chains are targets too: the top level, the next one and a far one. The shower atlases are arrays of two layers.

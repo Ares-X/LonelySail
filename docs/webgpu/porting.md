@@ -95,13 +95,13 @@ node tools/webgpu/compare.cjs --no-timing --scenes=calm,storm,<通道可见的�
 
 WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附件；多重采样的解析发生在通道结束时。按顺序：
 
-1. **预备通道**（各自独立、单采样、画完即用）：雨幕图集（已移植：每层一个两颜色目标 `showerFBO[layer]`，补条带时用 `beginPass` 的 `scissor`）、天空倒影探针（已移植）、船影（`shadowTex`，只有深度）、港口物体影（`worksFBO`，只有深度）、松林日影。只有深度的目标用 `makeTarget({depth})`，对应程序的片元阶段是空函数，照常翻译，管线的颜色目标为空数组。
+1. **预备通道**（各自独立、单采样、画完即用）：雨幕图集（已移植：每层一个两颜色目标 `showerFBO[layer]`，补条带时用 `beginPass` 的 `scissor`）、天空倒影探针（已移植）、船影（`shadowTex`，只有深度）、港口物体影（`worksFBO`，只有深度）。松林日影不在这里：基线只在海雾里烘焙它，所以它在第 5 步。只有深度的目标用 `makeTarget({depth})`，对应程序的片元阶段是空函数，照常翻译，管线的颜色目标为空数组。
 2. **倒影通道**（已做）：颜色是倒影纹理的第 0 级（`makeTarget` 收 `{format, view}`，视图只含第 0 级，整条 mip 链的视图不能当附件），深度是一张 `depth24plus` 纹理。通道内顺序与现在相同（陆地深度、陆地、船与岛上物体、浮冰、闪电、幻象，后三项未移植时落在空 `gl` 上）。通道结束后 `generateMips`。倒影有两种尺寸（`RT.mirrorTex` 和半幅的 `RT.mirrorHalf.tex`），两张图的目标、深度和 mip 都要建；海面采样的是这一帧画过的那张（`MirrorView.tex`），不是固定的 `RT.mirrorTex`。倒影里不剔除背面（清单上没有 `cull`），所以浮雕面片用平的状态。
 3. **着色图通道**（仅 4×MSAA 档，`RT.sceneFBO`，单采样）：陆地深度 → 海面 → 陆地着色。已有。
 4. **场景通道**（`RT.ms`，没有多重采样时是 `RT.sceneFBO`）：陆地与海面的覆盖率拷贝 → 浮冰、水母、船、岛上物体（含原来由 three 画的道具，第 8 节）→ 天空 → 闪电、幻象、帆索、碎浪。
-5. **海雾与营火（需要时）**：它们要读已解析的场景深度，所以在这里**结束场景通道**，`resolveScene(true)` 解析颜色和深度，然后：雾图通道（`RT.mistFBO`，低分辨率）→ 合到 `RT.sceneTex` 的通道（只有颜色，`mistComposite`）。
-6. **后段通道**：海雾或营火解析过之后，剩下的粒子（飞沫、碎浪水雾、航行灯、雨）画在单采样的 `RT.sceneFBO` 上，`beginPass` 不带 `clear`（保留内容）；没解析过就仍在第 4 步的场景通道里画完。因此这些程序各有“4× 目标”和“单采样目标”两条管线，都要进预编译表。
-7. **收尾**（`finishScene`）：还没解析就解析 → 辉光链 → 合成到画布。`finishScene` 需要知道场景是否已在第 5 步解析过；由 `frame.js` 把这个状态传进去，不用模块级标志猜。
+5. **海雾与营火（需要时）**：它们要读已解析的场景深度，所以在这里**结束场景通道**（`frame.js` 在 `breakerLips.draw` 之后，由 `seaMistWeather(W)` 与 `CampFirePass.plan()` 决定，两者在决定时只算参数、不画），`resolveScene(true)` 解析颜色和深度，然后：松林日影烘焙（`pineShadowFBO`，只在太阳动了时）→ 雾图通道（`RT.mistFBO`，低分辨率）→ 合到 `RT.sceneTex` 的通道（`RT.mistComposite`，只有颜色，`State.blended`，采样 `RT.sceneDepth`）→ 营火体积（`CampFirePass` 自己的方形目标，`beginPass` 的 `viewport` 取左下角的 `[0,0,宽,高]`）→ 营火合成（同样写 `RT.mistComposite`，`viewport:[x,y,w,h]` 是屏幕矩形）。离屏目标的 Y 与 GL 同向（第 6 节），所以 GL 的视口数字原样可用。
+6. **后段通道**：海雾或营火解析过之后，剩下的粒子（风吹浪沫、飞沫、碎浪水雾、航行灯、雨）按基线的顺序画在 `RT.sceneFBO` 上：颜色 `RT.sceneTex` 加解析后的深度 `RT.sceneDepth`，`beginPass` 不带 `clear`（颜色与深度都保留），同基线在这一刻绑的帧缓冲。这些程序不采样深度，只做深度测试，所以深度同时当附件没有冲突；真正采样深度的（雾、营火、合成）都在各自没有深度附件的通道里。没解析过就仍在第 4 步的场景通道里画完。因此这些程序各有“4× 目标”和“单采样目标”两条管线，都在 `startup.js` 的预编译表里（低画质档本来就只用单采样那条）。
+7. **收尾**（`finishScene(W, resolved)`）：`resolved` 为假时先解析 → 辉光链 → 合成到画布。`frame.js` 把第 5 步是否发生传进去，不用模块级标志猜。
 
 通道的开合只写在 `frame.js` 和 `finishScene` 里。各通道函数只管画，不自己 `beginPass`，除非它画的是自己私有的目标（阴影图、雾图）。
 

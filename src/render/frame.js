@@ -20,14 +20,14 @@ import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes
 import { collectHarbourObjects, lighthouseBeacons } from './harbour-pass.js';
 import { ElderGaze, drawUndersea, drawVeils } from './passes/apparitions.js';
 import {
-  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, updateShowerAtlas,
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, seaMistWeather, updateShowerAtlas,
   updateSkyReflection
 } from './passes/atmosphere.js';
 import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objects.js';
 import { copyOceanSurface, drawOceanSurface, mirrorBlurLevels, oceanGridCenter } from './passes/ocean.js';
 import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
-import { finishScene } from './passes/composite.js';
+import { finishScene, resolveScene } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
 import { Fishing } from '../voyage/aboard.js';
 
@@ -52,7 +52,7 @@ function drawVoyageFrame(omit, timer) {
     const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
     drawUndersea(templeX,templeZ); // 未移植
     timer?.begin('postProcess');
-    finishScene(W);
+    finishScene(W,false);
     timer?.end();
     submitCommands();
     return true;
@@ -121,21 +121,30 @@ function drawVoyageFrame(omit, timer) {
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
   drawVoyageSky(timer);
-  // 未移植：碎浪、海雾、营火、飞沫。海雾和营火原本会提前解析场景，移植时接回 finishScene。
+  // 未移植：飞沫（碎浪水雾）。
   drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
   drawFilteredRigging(W,lightVP,lanternPos);
   breakerLips.draw(W,oceanGridCenter,timer);
-  CampFirePass.draw(drawSeaMist(W, timer),timer);
+  // The sea mist and the camp fire read the resolved scene depth, which a pass cannot sample while drawing it: the scene
+  // pass ends here, the scene resolves, the mist and fire composite onto the resolved colour, and the particles the
+  // baseline draws after them go on the single-sample target without clearing it (manual 5, steps 5 and 6).
+  const mist=seaMistWeather(W), fire=CampFirePass.plan(), resolved=!!(mist || fire);
+  if(resolved){
+    endPass();
+    resolveScene(true);
+    if(mist) drawSeaMist(W, mist, timer);
+    if(fire) CampFirePass.draw(fire, timer);
+    beginPass(RT.sceneFBO,{label:'scene late'});
+  }
   drawSpindrift(W, timer);
   breakerLips.drawSpray(W,timer);
   drawNavigationLights(W, lights, lanternPos);
-  // Rain and spray should move to the single-sample pass after a sea mist or camp fire resolve (manual 5, step 6); for now they stay here.
   drawRainAndSpray(W, omit);
   endPass();
   timer?.begin('postProcess');
-  finishScene(W);
+  finishScene(W,resolved);
   timer?.end();
   submitCommands();
   return true;
