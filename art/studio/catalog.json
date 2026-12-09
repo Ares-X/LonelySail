@@ -608,5 +608,38 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "oil-lantern",
+    "version": "v2-storm-wick",
+    "title": "暴风油灯 · 可控灯芯",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "暗青铜、烟熏玻璃、实体灯芯与受控点亮。默认熄灭，解除 Meshopt 依赖，独立同光照及游戏装载器验证通过，未接入游戏。",
+    "model": "art/studio/oil-lantern/v2-storm-wick/model.glb",
+    "images": [
+      {
+        "file": "art/studio/oil-lantern/v2-storm-wick/preview-ab-day.webp",
+        "label": "固定日光 · 原版与新版",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/oil-lantern/v2-storm-wick/preview-switch-night.webp",
+        "label": "固定夜景 · 原版、熄灭、点亮",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/oil-lantern/v2-storm-wick/preview-candidate-day-off.webp",
+        "label": "暗青铜与烟熏玻璃",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/oil-lantern/v2-storm-wick/preview-candidate-night-on.webp",
+        "label": "点亮后的真实灯芯",
+        "kind": "preview"
+      }
+    ],
+    "issue": 445
   }
 ]

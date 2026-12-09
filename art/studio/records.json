@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "oil-lantern",
+    "version": "v2-storm-wick",
+    "publish": false,
+    "thumbnail": "art/studio/oil-lantern/v2-storm-wick/preview-ab-day.webp"
   }
 ]
