@@ -1,5 +1,4 @@
 import { Boat } from '../vessels/boat-state.js';
-import { driftLanternId, driftLanternName } from './drift-lantern-identity.js';
 import { DEPARTURE, Globe } from './geography.js';
 import { M4, mulberry32, smooth } from '../core/math.js';
 import { Waves } from './waves.js';
@@ -26,7 +25,8 @@ const VoyageEncounters = {
   short:{chance:.16, quiet:220},
   long:{chance:.075, quiet:430},
   active:null, lastWindow:-1, eligibleAt:75,
-  names:{'passing-whale':'远洋过鲸',[driftLanternId]:driftLanternName},
+  // Read on demand: the lantern may still be initializing when this module is.
+  get names() { return {'passing-whale':'远洋过鲸',[DriftLantern.id]:DriftLantern.name}; },
   pace() { return S.dist<1800 ? this.short : this.long; },
   update(W) {
     if (!underway || document.hidden || TempleView.active || SailTrial.phase==='sailing') return;
