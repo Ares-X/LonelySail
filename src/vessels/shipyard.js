@@ -5,7 +5,7 @@ import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
 import { gl } from '../render/context.js';
 import { clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
-import { makeVAO, setU } from '../render/webgl.js';
+import { makeVAO, setU, updateBuffer } from '../render/webgl.js';
 import { CLAW_OPENING, pearlHemp, pearlSheetTone } from '../shaders/vessels.js';
 import { pearlCordMaterial } from './materials.js';
 import { FLEET } from './junk-and-catamaran.js';
@@ -679,10 +679,8 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
         .010+.093*slackSide+.067*(1-load),ripple,phase);
     }
   }
-  gl.bindBuffer(gl.ARRAY_BUFFER,rig.strokes.buffer); gl.bufferSubData(gl.ARRAY_BUFFER,0,rig.spans);
-  for (const [loc, data] of [[0, rig.positions], [1, rig.normals]]) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, rig.mesh.bufs[loc]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
-  }
+  updateBuffer(rig.strokes.buffer,rig.spans);
+  updateBuffer(rig.mesh.bufs[0],rig.positions); updateBuffer(rig.mesh.bufs[1],rig.normals);
 }
 function drawRunningRig(P, parts, state, filtered) {
   const rig = parts.runningRig || (parts.runningRig = createRunningRig(parts,state.ship));

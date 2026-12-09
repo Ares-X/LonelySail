@@ -2,7 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { gl } from '../render/context.js';
 import { SeaRegions } from '../world/geography.js';
 import { TAU, lerp, mulberry32, norm3, smooth } from '../core/math.js';
-import { makeVAO, sceneProgram, setU } from '../render/webgl.js';
+import { instanceBuffer, makeVAO, sceneProgram, setU, updateBuffer } from '../render/webgl.js';
 import { PREC } from '../shaders/sky.js';
 import { OCEAN_UNI } from '../shaders/ocean.js';
 import { Waves } from '../world/waves.js';
@@ -44,9 +44,8 @@ class Soup {
   }
   end() {
     this.count = this.k; if (!this.k) return;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.mesh.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.P, 0, this.k * 3);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.mesh.bufs[1]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.N, 0, this.k * 3);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.mesh.bufs[2]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.C, 0, this.k * 3);
+    updateBuffer(this.mesh.bufs[0], this.P, this.k * 3); updateBuffer(this.mesh.bufs[1], this.N, this.k * 3);
+    updateBuffer(this.mesh.bufs[2], this.C, this.k * 3);
   }
 }
 
@@ -120,7 +119,7 @@ const Fish = {
         col+=(.08+.37*vFin)*glint*uDirect+uMoonlight*.63*glintMoon;
         float haze=1.-exp(-uDensity*length(vP-uEye));o=vec4(mix(col,uFog,haze),1.);
       }`,'flying fish');
-    this.instances=this.instanceBuffer(this.mesh.vao,this.poses,4,3);
+    this.instances=instanceBuffer(this.mesh.vao,4,3,this.poses);
     const points=[],indices=[];
     for(let z=0;z<=8;z++)for(let x=0;x<=8;x++){
       points.push((x-4)/4,(z-4)/4);
@@ -128,7 +127,7 @@ const Fish = {
     }
     this.ringMesh=makeVAO([{loc:0,size:2,data:new Float32Array(points)}],new Uint16Array(indices));
     this.ringMesh.count=indices.length;
-    this.ringInstances=this.instanceBuffer(this.ringMesh.vao,this.contacts,1,2);
+    this.ringInstances=instanceBuffer(this.ringMesh.vao,1,2,this.contacts);
     this.ringShader=sceneProgram(PREC+OCEAN_UNI+`
       layout(location=0) in vec2 aGrid;layout(location=1) in vec4 aSource;layout(location=2) in vec4 aDir;
       uniform mat4 uVP;out vec2 vXZ;flat out vec4 vShape;
@@ -156,11 +155,6 @@ const Fish = {
         float dark=(1.-smoothstep(aa,.052+aa,abs(d+.053)))*fan*facet*(1.-smoothstep(.18,end,t))*.28;
         o=vec4(uLight*(.46*alpha+.035*dark),alpha+dark*(1.-alpha));
       }`,'flying fish surface rings');
-  },
-  instanceBuffer(vao,data,first,slots){
-    gl.bindVertexArray(vao);const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,data.byteLength,gl.DYNAMIC_DRAW);
-    for(let i=0;i<slots;i++){const loc=first+i;gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,slots*16,i*16);gl.vertexAttribDivisor(loc,1);}
-    gl.bindVertexArray(null);return buf;
   },
   spawn(regional=0) {
     const f=Boat.fwd(),rng=regional?mulberry32(3897+Math.floor(Weather.absX()/64)*487+Math.floor(Weather.absZ()/64)*431+this.passes++*7907):voyageRandom;
@@ -235,7 +229,7 @@ const Fish = {
       const tremor=.029*Math.sin(F.ph+F.t*23)+.014*Math.sin(F.t*32-F.ph);
       this.poses.set([F.p[0],F.p[1],F.p[2],F.scale,...fore,open,Math.sin(bank),Math.cos(bank),tremor,F.tone],12*cursor++);
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER,this.instances); gl.bufferSubData(gl.ARRAY_BUFFER,0,this.poses,0,cursor*12);
+    updateBuffer(this.instances,this.poses,cursor*12);
   },
   draw(vp,eye,mirrored) {
     if(!this.count)return;
@@ -249,7 +243,7 @@ const Fish = {
     for(let i=0;i<n;i++){const r=this.rings[i];this.contacts.set([r.x,r.z,r.age,r.entry,r.dx,r.dz,r.seed,r.end],i*8);}
     const P=this.ringShader;gl.useProgram(P.p);setU(P,'uVP',Cam.vp);setU(P,'uLight',light);
     Waves.bind(P);
-    gl.bindVertexArray(this.ringMesh.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.ringInstances);gl.bufferSubData(gl.ARRAY_BUFFER,0,this.contacts,0,n*8);
+    gl.bindVertexArray(this.ringMesh.vao);updateBuffer(this.ringInstances,this.contacts,n*8);
     gl.drawElementsInstanced(gl.TRIANGLES,this.ringMesh.count,gl.UNSIGNED_SHORT,0,n);
   },
   shift(dx,dz) {

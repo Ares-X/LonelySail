@@ -1,6 +1,6 @@
 import { gl } from '../render/context.js';
 import { TAU, scale3 } from '../core/math.js';
-import { makeVAO } from '../render/webgl.js';
+import { instanceBuffer, makeVAO } from '../render/webgl.js';
 import { pearlHemp, wheelWood } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { solveHullWaterline } from './waterline.js';
@@ -11,16 +11,8 @@ import { uploadTillerSleeve } from './tiller-sleeve.js';
 // One instanced screen footprint per physical span. Keep the original tubes
 // for depth maps, planar reflections and the independent dock camera.
 function rigSpanBuffer(data, usage) {
-  const vao = gl.createVertexArray(), buffer = gl.createBuffer();
-  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, data, usage);
-  for (const [loc, size, offset] of [[0,4,0],[1,4,16],[2,4,32]]) {
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc,size,gl.FLOAT,false,48,offset);
-    gl.vertexAttribDivisor(loc,1);
-  }
-  gl.bindVertexArray(null);
-  return {vao,buffer,count:data.length/12};
+  const vao = gl.createVertexArray();
+  return {vao,buffer:instanceBuffer(vao,0,3,data,usage),count:data.length/12};
 }
 function uploadVesselGeometry(geometry) {
   const solidCount = geometry.p.length / 3;

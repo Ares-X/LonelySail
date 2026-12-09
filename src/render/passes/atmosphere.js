@@ -2,7 +2,7 @@ import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
 import { HAS_FLOAT, gl, setStorageRange, storageScale } from '../context.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
-import { setU } from '../webgl.js';
+import { setU, updateBuffer } from '../webgl.js';
 import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -214,8 +214,7 @@ function drawRainAndSpray(W, omit) {
   if (Spray.sheetCount) {
     const P = PR.bowSheets; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
     setU(P,'uWater',mix3(scale3(Sky.ambTop,.40),W.water,.35));
-    gl.bindVertexArray(Spray.sheetVAO); gl.bindBuffer(gl.ARRAY_BUFFER, Spray.sheetBuffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, Spray.sheets, 0, Spray.sheetCount * 16);
+    gl.bindVertexArray(Spray.sheetVAO); updateBuffer(Spray.sheetBuffer, Spray.sheets, Spray.sheetCount * 16);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 20 * 7 * 6, Spray.sheetCount);
   }
   Fish.drawRings(sprayLight);
@@ -240,12 +239,9 @@ function drawRainAndSpray(W, omit) {
 
 function drawSprayRange(first,count) {
   if (Spray.pointsDirty) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[0]);
-    gl.bufferSubData(gl.ARRAY_BUFFER, first*16, Spray.p, first*4, count*4);
-    gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[1]);
-    gl.bufferSubData(gl.ARRAY_BUFFER, first*4, Spray.sz, first, count);
-    gl.bindBuffer(gl.ARRAY_BUFFER, Spray.mesh.bufs[2]);
-    gl.bufferSubData(gl.ARRAY_BUFFER, first*12, Spray.v, first*3, count*3);
+    updateBuffer(Spray.mesh.bufs[0], Spray.p, count*4, first*4);
+    updateBuffer(Spray.mesh.bufs[1], Spray.sz, count, first);
+    updateBuffer(Spray.mesh.bufs[2], Spray.v, count*3, first*3);
   }
   gl.drawArrays(gl.POINTS,first,count);
 }

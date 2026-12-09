@@ -79,6 +79,23 @@ function makeVAO(attribs, index, sharedIndex) {
   gl.bindVertexArray(null);
   return { vao, bufs, ib };
 }
+// Refresh `length` elements of a vertex buffer from the same offset of its CPU copy.
+function updateBuffer(buffer, data, length=data.length, first=0) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferSubData(gl.ARRAY_BUFFER, first*data.BYTES_PER_ELEMENT, data, first, length);
+}
+// One interleaved buffer of vec4 slots that advances once per instance.
+function instanceBuffer(vao, first, slots, data, usage=gl.DYNAMIC_DRAW) {
+  const buffer = gl.createBuffer();
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  if (data) gl.bufferData(gl.ARRAY_BUFFER, data, usage);
+  for (let i=0;i<slots;i++) {
+    gl.enableVertexAttribArray(first+i); gl.vertexAttribPointer(first+i, 4, gl.FLOAT, false, slots*16, i*16);
+    gl.vertexAttribDivisor(first+i, 1);
+  }
+  gl.bindVertexArray(null);
+  return buffer;
+}
 function makeTex(w, h, color) {
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texImage2D(gl.TEXTURE_2D,0,color ? COLOR_FORMAT : gl.RGBA8,w,h,0,gl.RGBA,
@@ -105,6 +122,6 @@ function makeFBO(tex, label) {
 }
 
 export {
-  checkFBO, finishProgramQueue, loadUniformLocations, makeFBO, makeTex, makeVAO, program,
-  sceneFragmentSource, sceneProgram, setU, startupPrograms
+  checkFBO, finishProgramQueue, instanceBuffer, loadUniformLocations, makeFBO, makeTex, makeVAO, program,
+  sceneFragmentSource, sceneProgram, setU, startupPrograms, updateBuffer
 };

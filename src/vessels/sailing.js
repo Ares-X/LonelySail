@@ -1,7 +1,7 @@
 import { Activity } from '../voyage/activity.js';
 import { gl } from '../render/context.js';
 import { M4, TAU, clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
-import { makeVAO, setU } from '../render/webgl.js';
+import { instanceBuffer, makeVAO, setU } from '../render/webgl.js';
 import { NW, SURGE_WAVE } from '../shaders/sky.js';
 import { bowHead } from '../shaders/ocean.js';
 import { CLAW_OPENING } from '../shaders/vessels.js';
@@ -461,14 +461,7 @@ const Spray = {
   init() {
     this.mesh = makeVAO([{ loc: 0, size: 4, data: this.p, usage: gl.DYNAMIC_DRAW },
       { loc: 1, size: 1, data: this.sz, usage: gl.DYNAMIC_DRAW }, { loc: 2, size: 3, data: this.v, usage: gl.DYNAMIC_DRAW }]);
-    this.sheetVAO = gl.createVertexArray(); this.sheetBuffer = gl.createBuffer();
-    gl.bindVertexArray(this.sheetVAO); gl.bindBuffer(gl.ARRAY_BUFFER, this.sheetBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, this.sheets.byteLength, gl.DYNAMIC_DRAW);
-    for (let i = 0; i < 4; i++) {
-      gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, i * 16);
-      gl.vertexAttribDivisor(i, 1);
-    }
-    gl.bindVertexArray(null);
+    this.sheetVAO = gl.createVertexArray(); this.sheetBuffer = instanceBuffer(this.sheetVAO, 0, 4, this.sheets);
   },
   bow(dt, slam) {
     const ship = Boat.ship, m = Boat.model;

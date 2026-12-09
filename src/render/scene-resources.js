@@ -2,7 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { gl } from './context.js';
 import { voyage } from '../voyage/catalog.js';
 import { inView, TAU } from '../core/math.js';
-import { makeVAO, setU } from './webgl.js';
+import { instanceBuffer, makeVAO, setU } from './webgl.js';
 import { Waves } from '../world/waves.js';
 import { buildOcean } from './ocean-mesh.js';
 import { MeshBuilder } from '../vessels/geometry.js';
@@ -58,13 +58,7 @@ function buildReliefMesh(cells){
   }
   const mesh=makeVAO([{loc:0,size:2,data:new Float32Array(pos)}],new Uint32Array(indices));
   // Every patch drawn with this lattice is one instance: its placement, then its geomorph.
-  const placements=gl.createBuffer();
-  gl.bindVertexArray(mesh.vao); gl.bindBuffer(gl.ARRAY_BUFFER,placements);
-  for(const loc of [4,5]){
-    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc,4,gl.FLOAT,false,32,16*(loc-4));
-    gl.vertexAttribDivisor(loc,1);
-  }
-  gl.bindVertexArray(null);
+  const placements=instanceBuffer(mesh.vao,4,2);
   return {...mesh,count:indices.length,placements,patches:new Float32Array(8*64),patchCount:0};
 }
 const reliefMeshes=new Map();

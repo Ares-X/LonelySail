@@ -2,7 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions, devilReef } from '../world/geography.js';
 import { gl } from '../render/context.js';
 import { inView, M4, TAU, add3, angWrap, clamp, cross3, lerp, mulberry32, norm3, scale3, smooth } from '../core/math.js';
-import { makeVAO, sceneProgram, setU } from '../render/webgl.js';
+import { instanceBuffer, makeVAO, sceneProgram, setU, updateBuffer } from '../render/webgl.js';
 import { CLOUD_LIGHT, NW, PREC } from '../shaders/sky.js';
 import { OCEAN_UNI } from '../shaders/ocean.js';
 import { Waves } from '../world/waves.js';
@@ -10,7 +10,6 @@ import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
 import { nearbyScenery, requestScenery } from '../world/coastlines.js';
-import { Fish } from './flying-fish.js';
 import { seaFilm } from '../render/static-targets.js';
 import { Cam } from '../voyage/camera.js';
 import { common } from '../render/voyage-uniforms.js';
@@ -30,7 +29,7 @@ const DriftIce = {
     }
     this.mesh=makeVAO([{loc:0,size:3,data:new Float32Array(vertices)}],new Uint16Array(indices));
     this.mesh.count=indices.length;
-    this.buffer=Fish.instanceBuffer(this.mesh.vao,this.visible,1,2);
+    this.buffer=instanceBuffer(this.mesh.vao,1,2,this.visible);
     this.shader=sceneProgram(PREC+OCEAN_UNI+`
       layout(location=0) in vec3 aRim;layout(location=1) in vec4 aSlab;layout(location=2) in vec4 aBreak;
       uniform mat4 uVP;uniform vec3 uEye;uniform vec4 uPack;
@@ -182,7 +181,7 @@ const DriftIce = {
       if(w < -margin || Math.abs(vp[0]*lx+vp[8]*lz+vp[12])>w+3*margin)continue;
       this.visible.set(this.poses.subarray(j,j+8),8*this.drawCount++);
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferSubData(gl.ARRAY_BUFFER,0,this.visible,0,8*this.drawCount);
+    updateBuffer(this.buffer,this.visible,8*this.drawCount);
   },
   draw(vp,eye,mirror){
     if(!this.drawCount)return;
