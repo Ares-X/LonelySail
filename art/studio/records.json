@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "gothic-church",
+    "version": "v2-weathered-slate",
+    "publish": false,
+    "thumbnail": "art/studio/gothic-church/v2-weathered-slate/preview.webp"
   }
 ]
