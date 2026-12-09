@@ -24,7 +24,7 @@
   - `State`：`overlay`（不测深度）、`opaque`（测并写）、`behind`（测不写）、`additive`。需要新的状态组合就在 `gpu.js` 里用 `renderState` 加一个具名的。
   - 管线按（程序、目标格式与采样数、顶点布局、状态）缓存；`preparePipelines` 在启动时异步编译。
 - `src/render/programs.js` 的 `PR` 表：已移植的用 `wgslProgram(WGSL[id], name)`，未移植的还是 `sceneProgram(VS, FS, name)`。
-- `src/render/unported-gl.js`：一个什么都不做的 `gl`。未移植的通道照常跑 CPU 部分（位姿、流式加载、光照矩阵），它们的 `gl.*` 调用落空。**没有任何 WebGL 上下文。** 所以“忘了移植某个调用”不会报错，只会不画——靠对照发现。
+- 没有 WebGL 上下文，也没有空的 `gl` 对象：所有通道都经 `gpu.js` 绘制。
 - `src/render/frame.js` 的 `drawVoyageFrame` 是帧图。标着 `未移植` 的行就是待办。
 
 ## 2. 准备
@@ -237,3 +237,6 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **没有颜色清除的通道**（神殿的水下视图）：`frame.js` 开 `beginPass(RT.ms || RT.sceneFBO, {clear, depth:1})`，水柱用 `State.opaque`（全屏三角形，深度 1）、海底雪用 `State.additiveTested`，通道函数 `drawUndersea` 自己不开关通道。该视图没有倒影，`compare.cjs` 读回时跳过没建过的纹理。
 - **基线里按需建的程序**（浮冰、垂钓具、飞鱼）：基线的诊断绑定没有暴露它们，`compare.cjs` 给每个页面装了 `__programHook`，`installBaseline` 的 `lazy` 表按链接时的程序名（`window.__programs.get('fishing tackle')`）找。
 - **飞鱼、鲸喷气、鱼竿的触发**：`run.cjs` 与 `compare.cjs` 的 `--eval` 里 `sailQA.Fish.spawn(1)` 后 `sailQA.step(1/30)` 五十次，鱼在空中；`for(const w of sailQA.Whales.list) sailQA.Whales.startBreath(w,1.2)`（场景 15）；钓鱼用场景 `fishing`；神殿用场景 19。场景 `flying-fish`（航区名）已加进 `performance-scenes.cjs`。
+- **完整清单没见过的程序**（水母、星潮夜泳群、礁石泅群的皮肤与尾迹）：`tools/webgpu/inventory-forced.cjs` 在强制状态（场景 `lantern-gyre`、`star-tide`、`devil-reef`，船钟 23:00）下从基线导出最终 GLSL，写进 `tools/webgpu/extra-glsl/`（入库，`translate.cjs` 先读它再读 `output/webgpu/glsl`）并并入 `shader-inventory.json`。以后再发现这类程序，在它的 `cases` 里加一行。
+- **预备通道放在 `update`**（星潮航迹图 `StarTide.update`）：帧开头 `beginCommands` 之后、任何通道之外，自己 `beginPass` 私有目标、`endPass`，再 `generateMips`。目标颜色只含第 0 级（`createView({mipLevelCount:1})`）。
+- **每帧只改一部分的实例缓冲**（水母）：不再保留脏区上传，每次绘制把 `0…n` 的实例整段当 `streamed` 交进去。

@@ -3071,6 +3071,66 @@
    "pointSprite": false
   },
   {
+   "id": "lantern-jellyfish",
+   "name": "lantern jellyfish",
+   "source": "program()",
+   "hash": {
+    "vert": "c9b1adecb05e",
+    "frag": "06c435ec9ea6"
+   },
+   "bytes": {
+    "vert": 7080,
+    "frag": 6032
+   },
+   "linkedIn": [
+    "lantern-gyre-night@high"
+   ],
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "aGrid@0 floatx2 stride0; aHead@1 floatx4 stride32 instance; aLife@2 floatx4 stride32 instance",
+     "primitive": "triangles indexed u16",
+     "from": "drawVoyageFrame < eval < evaluate",
+     "scenes": [
+      "lantern-gyre-night@high"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uShoreRays:FLOAT_VEC4[2]",
+    "uW:FLOAT_VEC4[33]",
+    "uW2:FLOAT_VEC4[33]",
+    "uSetBound:FLOAT",
+    "uPassageWater:FLOAT_VEC3",
+    "uPassageHull:FLOAT_VEC3",
+    "uPassageFront:FLOAT_VEC4[6]",
+    "uPassageAxis:FLOAT_VEC2[6]",
+    "uStormSwell:FLOAT_VEC4[2]",
+    "uVP:FLOAT_MAT4",
+    "uOffset:FLOAT_VEC2",
+    "uTime:FLOAT",
+    "uEye:FLOAT_VEC3",
+    "uAmbient:FLOAT_VEC3",
+    "uSunlight:FLOAT_VEC3",
+    "uVis:FLOAT_VEC2"
+   ],
+   "samplers": [
+    "uShoreTravel:SAMPLER_2D_ARRAY"
+   ],
+   "attributes": [
+    "aGrid:FLOAT_VEC2@0",
+    "aHead:FLOAT_VEC4@1",
+    "aLife:FLOAT_VEC4@2"
+   ],
+   "blocks": [],
+   "pointSprite": false,
+   "note": "Exported in a forced state (tools/webgpu/inventory-forced.cjs): the full inventory runs never built this program."
+  },
+  {
    "id": "lightning-channel",
    "name": "lightning channel",
    "source": "program()",
@@ -3179,6 +3239,46 @@
    "linkedIn": "every run",
    "draws": [],
    "pointSprite": true
+  },
+  {
+   "id": "night-swimmers",
+   "name": "night swimmers",
+   "source": "program()",
+   "hash": {
+    "vert": "1b6c7ff87475",
+    "frag": "7728b7d4d3aa"
+   },
+   "bytes": {
+    "vert": 548,
+    "frag": 2596
+   },
+   "linkedIn": [
+    "star-tide-night@high"
+   ],
+   "draws": [
+    {
+     "target": "other unorm8rgba",
+     "state": "blend ONE,ONE · no depth",
+     "layout": "reach@0 floatx4 stride32 instance; mark@1 floatx4 stride32 instance",
+     "primitive": "triangles",
+     "from": "update < drawVoyageFrame < eval",
+     "scenes": [
+      "star-tide-night@high"
+     ],
+     "samplers": {}
+    }
+   ],
+   "uniforms": [
+    "uScale:FLOAT"
+   ],
+   "samplers": [],
+   "attributes": [
+    "reach:FLOAT_VEC4@0",
+    "mark:FLOAT_VEC4@1"
+   ],
+   "blocks": [],
+   "pointSprite": false,
+   "note": "Exported in a forced state (tools/webgpu/inventory-forced.cjs): the full inventory runs never built this program."
   },
   {
    "id": "ocean",
@@ -3832,6 +3932,140 @@
    "linkedIn": "every run",
    "draws": [],
    "pointSprite": false
+  },
+  {
+   "id": "reef-swimmer-wakes",
+   "name": "reef swimmer wakes",
+   "source": "program()",
+   "hash": {
+    "vert": "411c2a20160d",
+    "frag": "5fa6f2a490b1"
+   },
+   "bytes": {
+    "vert": 6423,
+    "frag": 2893
+   },
+   "linkedIn": [
+    "devil-reef-night@high"
+   ],
+   "draws": [
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "blend ONE,ONE_MINUS_SRC_ALPHA · depth LEQUAL",
+     "layout": "aGrid@0 floatx2 stride0",
+     "primitive": "triangles indexed u16",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "devil-reef-night@high"
+     ],
+     "samplers": {
+      "uShoreTravel": "RGBA16F 64x64x2 levels=1 min=linear mag=linear wrap=clamp_to_edge/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uShoreRays:FLOAT_VEC4[2]",
+    "uW:FLOAT_VEC4[33]",
+    "uW2:FLOAT_VEC4[33]",
+    "uSetBound:FLOAT",
+    "uPassageWater:FLOAT_VEC3",
+    "uPassageHull:FLOAT_VEC3",
+    "uPassageFront:FLOAT_VEC4[6]",
+    "uPassageAxis:FLOAT_VEC2[6]",
+    "uStormSwell:FLOAT_VEC4[2]",
+    "uVP:FLOAT_MAT4",
+    "uDirection:FLOAT_VEC4",
+    "uRest:FLOAT_VEC2",
+    "uLength:FLOAT",
+    "uLight:FLOAT_VEC3",
+    "uStroke:FLOAT_VEC2",
+    "uPalm:FLOAT_VEC4"
+   ],
+   "samplers": [
+    "uShoreTravel:SAMPLER_2D_ARRAY"
+   ],
+   "attributes": [
+    "aGrid:FLOAT_VEC2@0"
+   ],
+   "blocks": [],
+   "pointSprite": false,
+   "note": "Exported in a forced state (tools/webgpu/inventory-forced.cjs): the full inventory runs never built this program."
+  },
+  {
+   "id": "reef-swimmers",
+   "name": "reef swimmers",
+   "source": "program()",
+   "hash": {
+    "vert": "7c079f53340b",
+    "frag": "7ecdb7b167af"
+   },
+   "bytes": {
+    "vert": 2093,
+    "frag": 5310
+   },
+   "linkedIn": [
+    "devil-reef-night@high"
+   ],
+   "draws": [
+    {
+     "target": "mirror float16rgba depth24",
+     "state": "depth LEQUAL write",
+     "layout": "p@0 floatx3 stride0; n@1 floatx3 stride0; col@2 floatx3 stride0; material@3 floatx1 stride0",
+     "primitive": "triangles",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "devil-reef-night@high"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    },
+    {
+     "target": "scene×MSAA float16rgba depth24 ×4",
+     "state": "depth LEQUAL write",
+     "layout": "p@0 floatx3 stride0; n@1 floatx3 stride0; col@2 floatx3 stride0; material@3 floatx1 stride0",
+     "primitive": "triangles",
+     "from": "drawSurfaceObjects < drawVoyageFrame < eval",
+     "scenes": [
+      "devil-reef-night@high"
+     ],
+     "samplers": {
+      "uSkyReflection": "RGBA16F 512x128 levels=generated min=linear_mipmap_linear mag=linear wrap=repeat/clamp_to_edge"
+     }
+    }
+   ],
+   "uniforms": [
+    "uVP:FLOAT_MAT4",
+    "uModel:FLOAT_MAT4",
+    "uStroke:FLOAT_VEC2",
+    "uSpineWater:FLOAT_VEC2",
+    "uLiftArm:FLOAT_VEC3",
+    "uHandWater:FLOAT_VEC4",
+    "uEye:FLOAT_VEC3",
+    "uAmb:FLOAT_VEC3",
+    "uMoon:FLOAT_VEC3",
+    "uMoonCol:FLOAT_VEC3",
+    "uSun:FLOAT_VEC3",
+    "uSunCol:FLOAT_VEC3",
+    "uFog:FLOAT_VEC3",
+    "uHorizon:FLOAT_VEC3",
+    "uSea:FLOAT_VEC2",
+    "uMythBearing:FLOAT_VEC2",
+    "uMythBank:FLOAT_VEC4",
+    "uFogDensity:FLOAT"
+   ],
+   "samplers": [
+    "uSkyReflection:SAMPLER_2D"
+   ],
+   "attributes": [
+    "p:FLOAT_VEC3@0",
+    "n:FLOAT_VEC3@1",
+    "col:FLOAT_VEC3@2",
+    "material:FLOAT@3"
+   ],
+   "blocks": [],
+   "pointSprite": false,
+   "note": "Exported in a forced state (tools/webgpu/inventory-forced.cjs): the full inventory runs never built this program."
   },
   {
    "id": "released-crest-droplets",
@@ -5566,5 +5800,10 @@
    "blocks": [],
    "pointSprite": false
   }
+ ],
+ "forcedRuns": [
+  "lantern-gyre-night@high",
+  "star-tide-night@high",
+  "devil-reef-night@high"
  ]
 }

@@ -17,7 +17,10 @@ const scenarios = {
   myth: {query:'practice&scene=17'},
   'black-pearl': {query:'practice&nostart',action:'black-pearl'},
   'turtle-reef': {query:'practice&scene=turtle-reef'},
-  'flying-fish': {query:'practice&scene=flying-fish'}
+  'flying-fish': {query:'practice&scene=flying-fish'},
+  'star-tide': {query:'practice&scene=star-tide'},
+  'lantern-gyre': {query:'practice&scene=lantern-gyre'},
+  'devil-reef': {query:'practice&scene=devil-reef'}
 };
 
 // Numbered courses are available individually without expanding the default suite.
