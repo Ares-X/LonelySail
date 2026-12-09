@@ -130,7 +130,7 @@ async function helm(page, away, stopAt) {
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await page.evaluate(()=>sailQA.DriftLantern.quiet()),true);
     await page.keyboard.press('h');
-    await page.locator('#help summary', {hasText:'声音与画质'}).click();
+    await page.locator('#help-tabs button', {hasText:'设置'}).click();
     await page.locator('#drift-lantern-mode').selectOption('off');
     const disabled=await page.evaluate(()=>sailQA.DriftLantern.start({...sailQA.Weather.cur,fogA:1,rain:0,storm:0},0,0,0));
     assert.equal(disabled,null);

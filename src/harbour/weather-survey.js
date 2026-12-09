@@ -5,19 +5,19 @@ import { confirmAction, officeIcon } from '../ui/dom.js';
 import { Waves } from '../world/waves.js';
 import { CALM_WIND, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { underway } from '../voyage/routes.js';
-import { Chart, bearingDeg, bearingText, compassPoint, courseTo, distanceText } from '../navigation/chart.js';
+import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { SailTrial } from '../navigation/pilotage.js';
 import { shipClock } from '../input/helm.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
-import { S } from '../voyage/state.js';
+import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight, renderWaveDifficulty } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { CampShore } from '../camping/shore.js';
+import { bearingDeg, compassPoint } from '../core/math.js';
 
 // A voluntary round trip. The record and its port receipt live alongside freight.
 const WeatherSurvey = {

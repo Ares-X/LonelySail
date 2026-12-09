@@ -7,7 +7,6 @@ import { angWrap, smooth, radiansPerDegree } from '../core/math.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
-import { underway } from '../voyage/routes.js';
 import { Cam } from '../voyage/camera.js';
 import { Chart, bearingText, chartLeg, courseTo, distanceText } from '../navigation/chart.js';
 import { FogWater } from './fog-water.js';
@@ -19,7 +18,7 @@ import { Fishing } from '../fishing/angling.js';
 import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { S } from '../voyage/state.js';
+import { S, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from './freight.js';
 import { PortOffice } from './port-office.js';
@@ -108,6 +107,7 @@ const FogVoyage = {
     this.save().catch(e=>UI.toast('航簿未能保存 · '+e.message)).finally(()=>{this.writing=false;});
   },
   init() {
+    Weather.escort=this;
     this.card=byId('fog-watch');
     byId('fog-glance').onclick=()=>{Cam.glanceAtCompanion(); this.hud();};
     this.card.addEventListener('click',e=>{

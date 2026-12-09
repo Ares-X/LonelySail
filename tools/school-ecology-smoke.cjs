@@ -7,6 +7,35 @@ const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const file=pathToFileURL(qaGamePath()).href+'?test&scene=flying-fish&seed=317';
 
+async function verifyPracticeIsolation(context,page) {
+  const normal=await page.evaluate(()=>({
+    key:sailQA.FishingEcology.storageKey,
+    stored:localStorage.getItem(sailQA.FishingEcology.storageKey)
+  }));
+  const practice=await context.newPage();
+  try {
+    await practice.goto(file+'&practice');
+    await practice.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    const isolated=await practice.evaluate(()=>{
+      const ecology=sailQA.FishingEcology;
+      const inherited=ecology.load().size;
+      ecology.disturb({schoolId:'local:31415:27182',pressure:0},.5);
+      return {inherited,key:ecology.storageKey,stored:localStorage.getItem(ecology.storageKey)};
+    });
+    assert.equal(isolated.inherited,0,'trial fishing must not inherit the captain’s persistent school pressure');
+    assert.notEqual(isolated.key,normal.key,'trial and regular voyages need separate ecology records');
+    assert.equal(await page.evaluate(key=>localStorage.getItem(key),normal.key),normal.stored,
+      'a trial cast must not change regular fishing grounds');
+    await practice.reload();
+    await practice.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    assert.equal(await practice.evaluate(()=>sailQA.FishingEcology.load().get('local:31415:27182')?.pressure),.5,
+      'trial ecology still survives reloading its own voyage');
+    const backup=await page.evaluate(()=>sailQA.SaveArchive.snapshot());
+    assert.equal(backup.storage[normal.key],normal.stored);
+    assert.equal(backup.storage[isolated.key],undefined,'regular backups exclude trial ecology');
+  } finally {await practice.close();}
+}
+
 async function main() {
   const browser=await launchBrowser();
   try {
@@ -131,6 +160,7 @@ async function main() {
     });
     assert.deepEqual([bounds.live,bounds.stored],[64,64]);
     assert.ok(bounds.bytes<4000);
+    await verifyPracticeIsolation(context,page);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({cast,returned,restored:restored.pressure,live,bounds}));
   } finally {await browser.close();}

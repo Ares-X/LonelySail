@@ -15,7 +15,7 @@ import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
-import { manualPace, setUnderway, underway } from './routes.js';
+import { manualPace } from './routes.js';
 import { Trail } from '../world/trail-and-storm.js';
 import { Cam } from './camera.js';
 import { TempleView } from './temple-view.js';
@@ -26,7 +26,7 @@ import { VoyageLog } from '../journal/voyage-log.js';
 import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { VoyageSurvival } from './survival.js';
-import { S } from './state.js';
+import { S, scenePresented, setUnderway, underway } from './state.js';
 import { Ledger } from '../storage/ledger.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
@@ -34,7 +34,6 @@ import { PortOffice } from '../harbour/port-office.js';
 import { Anchorage } from './anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { scenePresented } from '../startup/frame-loop.js';
 import { syncVoyageAudio } from '../startup/voyage.js';
 
 // Shift every local-space consumer by the same number of metres. The landing

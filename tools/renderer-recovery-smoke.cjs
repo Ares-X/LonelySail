@@ -117,6 +117,7 @@ async function contextRestore(page) {
   assert.ok(await page.evaluate(()=>!history.state?.loneSailPosition),'freight uses its own checkpoint');
   const time = await page.evaluate(() => sailQA.S.simT);
   await page.locator('#c').dispatchEvent('pointerdown');
+  // eslint-disable-next-line no-restricted-syntax -- time must pass to show the voyage stays paused
   await page.waitForTimeout(250);
   assert.deepEqual(await page.evaluate(() => [sailQA.S.simT, sailQA.gl.isContextLost(), sailQA.Snd.ctx.state]), [time,true,'suspended']);
   await Promise.all([page.waitForEvent('load'), page.evaluate(() => loss.restoreContext())]);
@@ -139,6 +140,7 @@ async function contextRestore(page) {
   await page.locator('#err button').waitFor();
   await page.evaluate(() => loss.restoreContext());
   await page.waitForFunction(()=>!sailQA.gl.isContextLost());
+  // eslint-disable-next-line no-restricted-syntax -- time must pass to show no second reload follows
   await page.waitForTimeout(350);
   assert.equal(await page.evaluate(()=>window.secondDocument===performance.timeOrigin),true);
   assert.match(await page.locator('#err').textContent(),/再次/);
@@ -147,7 +149,7 @@ async function contextRestore(page) {
   assert.deepEqual(await page.evaluate(()=>[sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,sailQA.gl.getError()]),[true,saved.coins,0]);
   await page.keyboard.press('h');
   await page.locator('#help[open]').waitFor();
-  await page.getByText('声音与画质',{exact:true}).click();
+  await page.locator('#help-tabs button',{hasText:'设置'}).click();
   await Promise.all([page.waitForEvent('load'),page.locator('#graphics-normal').click()]);
   await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.bootRoot.dataset.boot==='ready');
   assert.deepEqual(await page.evaluate(()=>[sailQA.graphicsRecoveryMode,sailQA.Ledger.state.coins,sailQA.gl.getError()]),[false,saved.coins,0]);

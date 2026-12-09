@@ -1,52 +1,68 @@
-<dialog id="help" aria-labelledby="help-title"><header class="panel-head"><div><h2 id="help-title">航海手册</h2></div><button class="panel-close" aria-label="关闭手册">×</button></header>
+<dialog id="help" aria-labelledby="help-title"><header class="panel-head"><h2 id="help-title">航海手册</h2><button class="panel-close" aria-label="关闭手册">×</button></header>
+<nav id="help-tabs" aria-label="手册分页">
+  <button type="button" data-manual="trial" aria-controls="help-body" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#pi-map"/></svg>试航</button>
+  <button type="button" data-manual="helm" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>操船</button>
+  <button type="button" data-manual="living" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg>生计</button>
+  <button type="button" data-manual="settings" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>设置</button>
+  <button type="button" data-manual="save" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>存档</button>
+</nav>
 <div id="help-body">
-  <section class="manual-station" aria-label="场景直达">
+  <section class="manual-page" data-manual="trial">
+  <div class="manual-station" role="group" aria-label="场景直达">
   <div class="manual-course"><label>场景航线 <select id="scene-course"></select></label>
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a></div>
   <label>航行视角 <select id="sailing-view"><option value="0">追随镜头</option><option value="1">远景镜头</option><option value="2">甲板视角</option></select></label>
   <p>在「航具」选择「甲板活动」（<kbd>L</kbd>），可去船头、桅旁或船尾。拖动画面环顾，掌舵时回到舵位。</p>
   <label>天气预览 <select id="weather-mode" title="选择天气并进入独立试航"><option value="-1">自然天气</option></select></label>
+  </div>
+    <h3><svg class="icon" aria-hidden="true"><use href="#pi-clock"/></svg>天气与船钟</h3>
+    <p>在试航场景中用 <kbd>T</kbd> 暂停时钟，按 <kbd>[</kbd> <kbd>]</kbd> 调时间快慢。<kbd>M</kbd> 开关音乐，<kbd>U</kbd> 隐藏界面。</p>
+  <button type="button" class="hud-button" id="sea-surge">试一次海啸长浪</button>
+  <details><summary>天气与时段快捷键</summary><label><input id="preview-hotkeys" type="checkbox" checked>试航中启用天气、时段与鲸鸟快捷键</label><p>1 晴朗 · Y 阴天 · 3 暴雨 · 2 无风 · 4 浓雾 · 0 恢复自然天气<br>5 黄昏 · 6 深夜 · 7 清晨 · 8 鲸鱼 · 9 海鸟</p></details>
   </section>
-<details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>掌舵与看海</summary>
-  <p>首次出港使用原速。点航速旁的「原速 1×」可开启三倍快航，再点可切回原速。游戏会记住手动航行的速度选择。</p>
+  <section class="manual-page" data-manual="helm" hidden>
+    <h3><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>掌舵与看海</h3>
+    <p>首次出港使用原速。点航速旁的「原速 1×」可开启三倍快航，再点可切回原速。游戏会记住手动航行的速度选择。</p>
   <p>按住 <kbd>W</kbd> 向船头方向加速。逆风也能缓行，顺风更快。松开后船带着余速继续吃风。按住 <kbd>A</kbd> 左转、<kbd>D</kbd> 右转，可和 <kbd>W</kbd> 同时按。<kbd>S</kbd> 降帆减速。触屏可拖左下舵柄，在右下「帆装」里按住「前进」。</p>
   <p>轻点 <kbd>W</kbd> 或 <kbd>S</kbd> 可升降两成帆，按住会连续升降。<kbd>R</kbd> 切换自动或手动调帆角，<kbd>Q</kbd> <kbd>E</kbd> 收放帆索。</p>
   <p><kbd>C</kbd> 切换镜头，<kbd>B</kbd> 查看船坞，首次启航驾驶白鹭，靠港可购买或换船。在沉没神殿上方按 <kbd>V</kbd> 或点「潜入海底」可下潜，再按一次回水面。</p>
   <p>顶部航向带出现橙色来浪标时，收帆减速，转船首迎向巨浪。横迎可能丢货、进水或翻船。落水后用方向键或屏幕方向按钮游近船舷，再按空格或点「攀回船」。沉船会失去随船物品，回港可领取基础白鹭。</p>
   <p>打开「航具 → 船上休息」可坐下看海。丹霞的后舱有烛灯、望远镜和茶席。手记保存在本机，点「稳视角」可减轻随船的镜头横摇。按 <kbd>Esc</kbd> 可回到舵位。</p>
   <p>水面成片密纹是阵风区。船稳时可以冲进去借风；侧倾压得太狠时按住 <kbd>X</kbd> 临时卸风，稳住了再松手。</p>
-  </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg>靠港与生计</summary>
-  <p>起航港东口的青瓶会引出一条寻访旧窑的航线。捞到后可在「港务 → 手记」重读线索、标记外水和遗迹。</p>
+    <h3><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg>认图与调帆</h3>
+    <p>按 <kbd>G</kbd> 打开海图（上北下南）。手动航行时开图、翻手册或进船坞会暂停；循标远航期间可边走边看海图。切到「近海」可认岛名，点选海域或地标后可用朱线领航；目标在上风时先选左或右舷受风，到空圈处换舷。开启「循标远航」可按 1、8、24 倍速推船，随时按 <kbd>A</kbd> / <kbd>D</kbd> 接回船舵。</p>
+  <p>右下角蓝针是真风、白针是视风、红区是逆风死角；帆呈绿色表示吃风饱满，发黄说明帆在抖要收索，发红则是收太紧。横风走渡星最快，顺风适合夜鸦和黑珍珠号，逆风可走“之”字换舷。</p>
+    <h3><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</h3>
+    <p>从右上角「航具 → 绕标试航」在当前水域起航，依次穿过三道红白旗门。航向带金标指向当前旗门，小图青线记下本次航迹，过线后可看三段用时。</p>
+  </section>
+  <section class="manual-page" data-manual="living" hidden>
+    <h3><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg>靠港与生计</h3>
+    <p>起航港东口的青瓶会引出一条寻访旧窑的航线。捞到后可在「港务 → 手记」重读线索、标记外水和遗迹。</p>
   <p>按 <kbd>K</kbd> 打开港务，可在起航港和灯岬港接货、卖鱼、给饭馆送鱼、找船匠改船或去钱庄周转。海上也能看运单，按 <kbd>P</kbd> 举起望远镜观察鲸和海鸟，把所见记入手记。替阿岚捎去引航灯后，夜里栈桥会亮起两盏绿灯。</p>
   <p>开局船在起航港水域。远处的红白灯塔在灯岬港旁，驶近灯岬港的航标后即可在邻港办事。</p>
   <p>在浅湾收帆减速，从「航具 → 抛锚」停船。船会随风浪在锚位附近摆动。可以在锚位垂钓或休息至清晨，再起锚升帆。</p>
-  </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>船边垂钓</summary>
-  <p>按 <kbd>F</kbd> 收帆备竿，点「钓具」换竿、换饵或改钓法。<kbd>←</kbd> <kbd>→</kbd> 瞄准，<kbd>↑</kbd> <kbd>↓</kbd> 调抛距，轻点空格按预设抛投，按住蓄力松手出手。</p>
+    <h3><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>船边垂钓</h3>
+    <p>按 <kbd>F</kbd> 收帆备竿，点「钓具」换竿、换饵或改钓法。<kbd>←</kbd> <kbd>→</kbd> 瞄准，<kbd>↑</kbd> <kbd>↓</kbd> 调抛距，轻点空格按预设抛投，按住蓄力松手出手。</p>
   <p><b>浮漂</b>：设好钓棚深浅，等漂尖沉下去不再回浮再扬竿，刚点一下就提多半会空钩。</p>
   <p><b>路亚</b>：按住收线，<kbd>←</kbd> <kbd>→</kbd> 调三档轮速，松手停顿，按 <kbd>J</kbd> 或上划抽竿。鱼碰到饵只会轻敲，等竿尖持续吃重再扬竿。</p>
   <p><b>沉底</b>：未挂饵时按 <kbd>P</kbd> 探底读水深与底质，再选轻、中、重铅守底。红白竿尖回弹或持续下弯时扬竿。</p>
   <p><b>遛鱼与起鱼</b>：鱼冲时松手放线，用 <kbd>←</kbd> <kbd>→</kbd> 调泄力；鱼回头时 <kbd>↑</kbd> 抬竿、<kbd>↓</kbd> 落竿收余线；往礁里钻就按 <kbd>A</kbd> / <kbd>D</kbd> 把竿带向开水。等鱼在舷边侧翻稳住，按 <kbd>N</kbd> 抄网或稳鱼量尺。</p>
-  </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-post"/></svg>外海邮班</summary>
-  <p>去港务的「邮栈」接信。到最后听见铃声的海面后，鸣号听一回铃，横着开出一段再鸣第二次，在听音纸上圈出两条声线交会处。靠近蓝篷邮艇时收帆慢靠，先接人再决定要不要系索拖艇回港。</p>
-  </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#i-buoy"/></svg>绕标试航</summary>
-  <p>从右上角「航具 → 绕标试航」在当前水域起航，依次穿过三道红白旗门。航向带金标指向当前旗门，小图青线记下本次航迹，过线后可看三段用时。</p>
-  </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg>认图与调帆</summary>
-  <p>按 <kbd>G</kbd> 打开海图（上北下南）。手动航行时开图、翻手册或进船坞会暂停；循标远航期间可边走边看海图。切到「近海」可认岛名，点选海域或地标后可用朱线领航；目标在上风时先选左或右舷受风，到空圈处换舷。开启「循标远航」可按 1、8、24 倍速推船，随时按 <kbd>A</kbd> / <kbd>D</kbd> 接回船舵。</p>
-  <p>右下角蓝针是真风、白针是视风、红区是逆风死角；帆呈绿色表示吃风饱满，发黄说明帆在抖要收索，发红则是收太紧。横风走渡星最快，顺风适合夜鸦和黑珍珠号，逆风可走“之”字换舷。</p>
-  </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-clock"/></svg>天气与船钟</summary><p>在试航场景中用 <kbd>T</kbd> 暂停时钟，按 <kbd>[</kbd> <kbd>]</kbd> 调时间快慢。<kbd>M</kbd> 开关音乐，<kbd>U</kbd> 隐藏界面。</p>
-  <button type="button" class="hud-button" id="sea-surge">试一次海啸长浪</button>
-  <details><summary>天气与时段快捷键</summary><label><input id="preview-hotkeys" type="checkbox" checked>试航中启用天气、时段与鲸鸟快捷键</label><p>1 晴朗 · Y 阴天 · 3 暴雨 · 2 无风 · 4 浓雾 · 0 恢复自然天气<br>5 黄昏 · 6 深夜 · 7 清晨 · 8 鲸鱼 · 9 海鸟</p></details>
-  </details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</summary><div class="manual-music"><label>音乐 <input id="volM" type="range" min="0" max="1" step=".01" value=".5"></label><button type="button" id="music-toggle" aria-pressed="true">音乐开启</button></div><label>环境与音效 <input id="volA" type="range" min="0" max="1" step=".01" value=".85"></label><div id="camp-audio-options"><label><input id="camp-fire-sound" type="checkbox" checked>营火与添柴声</label><label><input id="camp-roof-sound" type="checkbox" checked>天幕雨声</label></div><label><input id="auto-quality" type="checkbox" checked>自动调整画质</label><label>手动画质 <input id="qual" type="range" min=".5" max="1.5" step=".05" value="1" disabled></label>
-    <label><input id="eco-quality" type="checkbox">节能模式（画面上限 30 帧）</label>
-    <label>雾中漂灯<select id="drift-lantern-mode"><option value="standard">标准</option><option value="quiet">低强度</option><option value="off">关闭</option></select></label>
+    <h3><svg class="icon" aria-hidden="true"><use href="#pi-post"/></svg>外海邮班</h3>
+    <p>去港务的「邮栈」接信。到最后听见铃声的海面后，鸣号听一回铃，横着开出一段再鸣第二次，在听音纸上圈出两条声线交会处。靠近蓝篷邮艇时收帆慢靠，先接人再决定要不要系索拖艇回港。</p>
+  </section>
+  <section class="manual-page manual-settings" data-manual="settings" hidden>
+    <h3><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</h3>
+    <div class="setting-row"><label for="volM">音乐</label><input id="volM" type="range" min="0" max="1" step=".01" value=".5"><button type="button" id="music-toggle" aria-pressed="true">音乐开启</button></div>
+    <div class="setting-row"><label for="volA">环境与音效</label><input id="volA" type="range" min="0" max="1" step=".01" value=".85"></div>
+    <div id="camp-audio-options" class="setting-row"><span>岸上营地</span><label><input id="camp-fire-sound" type="checkbox" checked>营火与添柴声</label><label><input id="camp-roof-sound" type="checkbox" checked>天幕雨声</label></div>
+    <div class="setting-row"><label for="auto-quality">自动调整画质</label><input id="auto-quality" type="checkbox" checked></div>
+    <div class="setting-row"><label for="qual">手动画质</label><input id="qual" type="range" min=".5" max="1.5" step=".05" value="1" disabled></div>
+    <div class="setting-row"><label for="eco-quality">节能模式<small>画面上限 30 帧</small></label><input id="eco-quality" type="checkbox"></div>
+    <div class="setting-row"><label for="drift-lantern-mode">雾中漂灯</label><select id="drift-lantern-mode"><option value="standard">标准</option><option value="quiet">低强度</option><option value="off">关闭</option></select></div>
     <p id="graphics-recovery-note" hidden>显卡中断过画面，本页已启用低显存模式。<button type="button" id="graphics-normal">按原画质重新启航</button></p>
-</details>
-  <details class="manual-chapter"><summary><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>存档备份</summary><p id="campaign-save-help">备份包含银币、船只、航程、鱼类图鉴、相册和设置。旧版备份也可以导入。</p><div class="manual-backup" id="campaign-save-buttons"><button type="button" class="hud-button" id="save-export">导出存档</button><button type="button" class="hud-button" id="save-import">导入存档</button><input id="save-import-file" type="file" accept="application/json,.json" hidden></div><p id="preview-save-help" hidden>场景练习独立保存。请<a href="?" id="campaign-sail">进入正式航程</a>备份或恢复存档。</p><p id="save-status" role="status"></p></details>
+  </section>
+  <section class="manual-page" data-manual="save" hidden>
+    <h3><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>存档备份</h3>
+    <p id="campaign-save-help">备份包含银币、船只、航程、鱼类图鉴、相册和设置。旧版备份也可以导入。</p><div class="manual-backup" id="campaign-save-buttons"><button type="button" class="hud-button" id="save-export">导出存档</button><button type="button" class="hud-button" id="save-import">导入存档</button><input id="save-import-file" type="file" accept="application/json,.json" hidden></div><p id="preview-save-help" hidden>场景练习独立保存。请<a href="?" id="campaign-sail">进入正式航程</a>备份或恢复存档。</p><p id="save-status" role="status"></p>
+  </section>
 </div></dialog>

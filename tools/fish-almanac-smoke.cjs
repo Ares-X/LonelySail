@@ -257,7 +257,7 @@ async function checkSpecimenBackup(page,fish,hash,cardHash) {
   await openVoyage(page,route);
   await page.locator('#deck-tools-toggle').click();
   await page.locator('#help-open').click();
-  await page.locator('#help summary').filter({hasText:'存档备份'}).click();
+  await page.locator('#help-tabs button', {hasText:'存档'}).click();
   const [file]=await Promise.all([page.waitForEvent('download'),page.locator('#save-export').click()]);
   const data=JSON.parse(await fs.readFile(await file.path(),'utf8'));
   const journal=data.account.fishMarket.log[fish.id];

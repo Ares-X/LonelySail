@@ -1,5 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
-import { inView, TAU, add3, angWrap, clamp, cross3, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import { inView, TAU, add3, angWrap, clamp, cross3, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -12,14 +12,12 @@ import { Snd } from '../audio/soundscape.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
-import { voyageRandom, voyageSeed } from '../core/voyage-seed.js';
+import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 
 /* ---------------- seabirds ---------------- */
 const BIRD_MAX = 80;
 // A suppressed call must not change the random stream used by flight and fishing.
-const birdSoundRandom = mulberry32(
-  (voyageSeed === null ? Math.random()*0x100000000 : Number(voyageSeed)) ^ 0x25a9f348
-);
+const birdSoundRandom = sideRandom(0x25a9f348);
 // A nearby albatross needs a neck, curved airfoils and dark primaries that survive a bank.
 // Positions are fractions of half-span in the bird's moving frame.
 function buildGlidingBird(mesh, point, halfSpan, flap, wrist, t) {

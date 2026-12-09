@@ -69,6 +69,7 @@ async function main() {
       async function rainAt(listener) {
         sailQA.Cam.pos = sailQA.M4.xform(sailQA.Boat.model, listener);
         sailQA.Snd.mixRain(.6, .5, 0, .5);
+        // eslint-disable-next-line no-restricted-syntax -- the rain gains ramp in audio time
         await new Promise(done => setTimeout(done, 600));
         return {wood: sailQA.Snd.heavyDrops.gain.value, sea: sailQA.Snd.waterDrops.gain.value};
       }
@@ -76,6 +77,7 @@ async function main() {
       const far = await rainAt([120, 8, 0]);
       async function seaRainMix(amount, gale) {
         sailQA.Snd.mixRain(amount, .5, gale, .5);
+        // eslint-disable-next-line no-restricted-syntax -- the sea-rain gains ramp in audio time
         await new Promise(done => setTimeout(done, 820));
         if (sailQA.Snd.seaRainLight.source.buffer !== sailQA.Snd.foley.rainSeaLight ||
             sailQA.Snd.seaRainHeavy.source.buffer !== sailQA.Snd.foley.rainSeaHeavy) throw Error('Recorded sea rain is disconnected');
@@ -84,6 +86,7 @@ async function main() {
       const drizzle = await seaRainMix(.18, 0);
       const downpour = await seaRainMix(.97, 1);
       sailQA.Snd.mixRain(0, 0, 0, 0);
+      // eslint-disable-next-line no-restricted-syntax -- the loops fade out in audio time
       await new Promise(done => setTimeout(done, 1350));
       sailQA.Snd.mixRain(0, 0, 0, 0);
       const stopped = sailQA.Snd.rainLayers.every(layer => !layer.source);

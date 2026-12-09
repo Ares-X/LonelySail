@@ -412,6 +412,12 @@ async function lateAsset(page,site) {
     await page.goto(site.url,{waitUntil:'domcontentloaded'});
     await page.locator('html[data-boot=ready]').waitFor();
     assert.equal(await page.locator('#err').innerText(),'');
+    // On-demand files queue behind the startup files, so the first attempt can follow the helm.
+    // eslint-disable-next-line no-restricted-syntax -- polling interval for a request seen only in Node
+    for (const deadline=Date.now()+60000; !attempts && Date.now()<deadline;) await page.waitForTimeout(100);
+    // eslint-disable-next-line no-restricted-syntax -- time must pass to show no immediate refetch
+    await page.waitForTimeout(500);
+    assert.equal(attempts,1,'The failed painting is not refetched at once');
     await waitForChartImage(page,'chart-landmarks');
     assert.ok(attempts>=2,'The painting was requested again');
     await page.locator('#launch').tap();

@@ -175,7 +175,7 @@ return Object.freeze({
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode,
   startGraphics, preparedVoyageContext:()=>voyageGL,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
-  takeEarlyVoyageAudio, getEarlyVoyageAudio:()=>earlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
+  takeEarlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
   requestDeparture,
   releaseLaunchListener:()=>document.removeEventListener('click',queueEarlyDeparture)
 });

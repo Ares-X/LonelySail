@@ -189,7 +189,7 @@ async function main() {
       localStorage.setItem('lone-sail.volA', '.6');
     });
     await page.keyboard.press('h');
-    await page.getByText('存档备份', { exact: true }).click();
+    await page.locator('#help-tabs button', { hasText: '存档' }).click();
     const downloadEvent = page.waitForEvent('download');
     await page.locator('#save-export').click();
     const download = await downloadEvent;

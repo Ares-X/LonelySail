@@ -13,3 +13,9 @@ export const S = {
   lastLandingAt: -Infinity,
   dist: 0
 };
+
+export let scenePresented = false;
+export function presentFirstFrame() {scenePresented=true;}
+
+export let underway = false;
+export function setUnderway(value) {underway=value;}

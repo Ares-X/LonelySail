@@ -36,7 +36,14 @@ npm test                 # 顺序运行全部冒烟与航线检查（耗时长�
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```
 
-本机只跑和改动直接相关的少数浏览器脚本，全量或矩阵回归在 GitHub Actions 上跑（`gh workflow run check.yml --ref 分支名`），以免干扰同机的 GPU 计时。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留）。启动浏览器测试时，在同一条命令里先等它消失：
+合入前在本机只跑和改动相关的冒烟：
+
+```sh
+npm run smoke:changed              # 先构建，再跑最多三个脚本
+npm run smoke:changed -- --list    # 只看会跑哪些
+```
+
+它比较当前工作树与分出 `release/next` 时的提交，用 CI 的选择规则（`.github/ci/select-gameplay.cjs`）挑脚本。全量或矩阵回归在 GitHub Actions 上跑（`gh workflow run check.yml --ref 分支名`），以免干扰同机的 GPU 计时。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留），`smoke:changed` 会等它消失；手动启动其他浏览器脚本时，在同一条命令里先等：
 
 ```sh
 while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-cargo
@@ -47,6 +54,10 @@ while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-carg
 构建后可以断网，双击根目录的 `lonelysail.html` 试玩。该文件和 `dist/` 都是本地生成物。Pages 将相同的离线 HTML 随网页一起发布，在[预生产下载](https://lonelysail-staging.pages.dev/download/lonelysail.html)或[正式下载](https://lonelysail.app/download/lonelysail.html)取得对应版本。通过 GitHub 查看 README 时，离线版链接指向正式下载。
 
 目标为 `release/next` 的 PR 只运行 `npm run check`。合入后，CI 按上一次通过以来改动的模块选择无头玩法检查（`.github/ci/select-gameplay.cjs`）；`release/next → main` 的待审发布 PR 和手动运行覆盖全部代表场景。CI 检查交互和游戏状态，帧时间仍通过本机 GPU 性能评估。
+
+`npm run check` 里的 ESLint 另有三条项目规则（`eslint.config.js`）：模块导入时不访问 `document`/`window`/`localStorage`；`src` 里随机数走 `voyageRandom` 或独立随机流；冒烟脚本不写 `waitForTimeout` 和 200 毫秒以上的固定等待。确有例外时在该行上方写明原因。
+
+官网观景包有体积和模块预算（`tools/observer-budget.test.cjs`）：玩法目录里的文件数只减不增。清掉一部分后随手下调数字。
 
 CI 用 CPU 绘制 WebGL，首帧可能卡住几十秒，`.github/ci/chromium.cjs` 因此把默认等待放宽到 90 秒；新增等待沿用默认值，不要写更短的超时。单个玩法任务超过 12 分钟会被终止，接近时拆成 `SMOKE_GROUP`。
 

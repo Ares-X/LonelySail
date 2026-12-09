@@ -10,17 +10,11 @@ import { sleeperEye, sleeperNeck, sleeperSight } from '../shaders/undersea.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from './waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
-import { Field, Weather, fbmJ, ihash, vnJ } from './weather.js';
+import { Field, Weather, fbmJ, ihash, vnJ, elderWeather } from './weather.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { addShoreBoulder, buildDagonTablet, placeShoreRocks } from './landmarks.js';
-import { underway } from '../voyage/routes.js';
-import { glacierMeshLevels, polarShelfMeshLevels } from '../render/scene-resources.js';
-import { Cam } from '../voyage/camera.js';
-import { islandSightRange } from '../navigation/chart.js';
-import { UI } from '../ui/hud.js';
-import { S } from '../voyage/state.js';
-import { elderWeather } from '../render/passes/apparitions.js';
-import { scenePresented } from '../startup/frame-loop.js';
+import { S, scenePresented, underway } from '../voyage/state.js';
+import { toast } from '../ui/dom.js';
 
 /* ---------------- Islands (deterministic, infinite) ---------------- */
 const ISL_CELL = 3200;
@@ -504,6 +498,9 @@ function worldCellX(i) {
   const n=Globe.width/ISL_CELL, first=Math.ceil((DEPARTURE.x-Globe.width/2)/ISL_CELL-.5);
   return first+((i-first)%n+n)%n;
 }
+function islandSightRange(I) { return I.R * 1.5 + 150; }
+const polarShelfMeshLevels=[[640,[28,12,2]],[224,[16,8,2]],[80,[10,5,2]]];
+const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
 const Islands = {
   cache: new Map(), active: [], timer: 0, found: new Set(),
   worldLand:chartedWorldLand, chartCells:null, images:new WeakMap(),
@@ -620,7 +617,7 @@ const Islands = {
     for (const I of out) {
       if (this.found.has(I.id) || Math.hypot(I.x - ax, I.z - az) >= islandSightRange(I)) continue;
       this.found.add(I.id);
-      if (I.name && I.labelLand!==false && underway) UI.toast('抵近' + I.name,'landmark');
+      if (I.name && I.labelLand!==false && underway) toast('抵近' + I.name,'landmark');
     }
   },
   // local (rebased) coordinates
@@ -680,11 +677,11 @@ const Islands = {
   // Reuse the six nearest shoreline records through all draws in this frame.
   waterUniforms: {A:new Float32Array(24),B:new Float32Array(24),C:new Float32Array(24),survey:new Int32Array(6),n:0},
   waterSites: new Array(6), waterDistances: new Float64Array(6),
-  uniforms() {
+  uniforms(vp) {
     const ax=Weather.absX(),az=Weather.absZ(),sites=this.waterSites,distances=this.waterDistances;
     let n=0;
     for(const I of this.active){
-      if(I.outerSkerry && !inView(Cam.vp,I.x-Waves.originX,I.z-Waves.originZ,1.65*I.R+8,I.H*2+8))continue;
+      if(I.outerSkerry && !inView(vp,I.x-Waves.originX,I.z-Waves.originZ,1.65*I.R+8,I.H*2+8))continue;
       const distance=Math.hypot(I.x-ax,I.z-az)-I.R;
       let k=n;
       while(k>0 && distance<distances[k-1]){
@@ -1569,9 +1566,4 @@ function* buildGroveWood(I,branches){
   return I.groveWood;
 }
 
-export {
-  ISL_CELL, Islands, SleeperPassage, addIslandScrub, bindCoastalSurvey, buildAtollGrove,
-  buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery,
-  islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries,
-  polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork
-};
+export { ISL_CELL, Islands, SleeperPassage, addIslandScrub, bindCoastalSurvey, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

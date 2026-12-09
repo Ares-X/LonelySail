@@ -2,6 +2,7 @@ import { bootRoot, requestDeparture } from '../startup/cover-state.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, deckToolsOpen } from '../ui/dom.js';
 import { QS, isVoyagePreview } from '../voyage/catalog.js';
+import { underway } from '../voyage/state.js';
 import { canvas } from '../render/context.js';
 import { clamp, smooth } from '../core/math.js';
 import { Weather } from '../world/weather.js';
@@ -215,7 +216,10 @@ function resetInput() {
 }
 function onHelmKeyDown(e) {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
-  if (bootRoot.dataset.boot!=='ready' && !bootRoot.hasAttribute('data-manual-frames')) {
+  // A recovered or linked voyage sails as soon as its sea is drawn, while the
+  // rest of the startup files may still arrive. Its helm answers from then on.
+  const sailingDrawn=underway && bootRoot.hasAttribute('data-scene-presented');
+  if (bootRoot.dataset.boot!=='ready' && !sailingDrawn && !bootRoot.hasAttribute('data-manual-frames')) {
     if (helmKeys.has(e.code) && !e.target.closest?.('button, a, select, input, textarea')) {
       e.preventDefault();
       requestDeparture();
@@ -392,7 +396,13 @@ function onHelmPointerMove(e) {
   Cam.yawOff -= dx * 0.005 * inv; Cam.pitch = clamp(Cam.pitch + dy * 0.004 * inv, Cam.mode === 2 ? -1.14 : -0.04, 1.35); Cam.idle = 0;
 }
 function onHelmPointerLost(e) {
-  if (drag?.id===e.pointerId || drag?.second?.id===e.pointerId) drag=null;
+  if (drag?.id!==e.pointerId && drag?.second?.id!==e.pointerId) return;
+  const remaining=drag.second && (drag.id===e.pointerId ? drag.second : drag);
+  if (!remaining || !canvas.hasPointerCapture(remaining.id)) { drag=null; return; }
+  // A pinch ends at the surviving finger, not at the original stroke origin.
+  const {id,x,y}=remaining;
+  drag={id,touch:true,x,y,startX:x,startY:y,phase:Fishing.phase,
+    lift:Fishing.liftTarget,side:Fishing.sideTarget,flicked:false};
 }
 function zoomCamera(ratio) {
   if(Cabin.active || CampShore.active)return;

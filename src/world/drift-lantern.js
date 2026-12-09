@@ -1,6 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
-import { driftLanternId, driftLanternName } from './drift-lantern-identity.js';
 import { byId } from '../ui/dom.js';
 import { DEPARTURE, Globe } from './geography.js';
 import { inView, M4, TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
@@ -17,8 +16,8 @@ import { seaReflectionView } from '../render/frame.js';
 
 /* An unmoored lamp shares the weather, wave surface and voyage clock. */
 const DriftLantern = {
-  id:driftLanternId,
-  name:driftLanternName,
+  id:'unmoored-lantern',
+  name:'无主漂灯',
   setting:'lone-sail.drift-lantern',
   mode:'standard',
   motion:matchMedia('(prefers-reduced-motion: reduce)'),
