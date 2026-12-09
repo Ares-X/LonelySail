@@ -2,7 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions } from '../world/geography.js';
 import { gl } from '../render/context.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
-import { makeFBO, makeTex, makeVAO, program, sceneProgram, setU } from '../render/webgl.js';
+import { instanceBuffer, makeFBO, makeTex, makeVAO, program, sceneProgram, setU, updateBuffer } from '../render/webgl.js';
 import { PREC } from '../shaders/sky.js';
 import { OCEAN_UNI } from '../shaders/ocean.js';
 import { Waves } from '../world/waves.js';
@@ -31,7 +31,7 @@ const LanternJellies = {
     this.mesh=makeVAO([{loc:0,size:2,data:new Float32Array(points)}],new Uint16Array(indices));
     this.mesh.count=indices.length;
     // A seven-by-seven neighborhood with at most four animals per cell.
-    this.poses=new Float32Array(49*4*8);this.buffer=Fish.instanceBuffer(this.mesh.vao,this.poses,1,2);
+    this.poses=new Float32Array(49*4*8);this.buffer=instanceBuffer(this.mesh.vao,1,2,this.poses);
     this.uploadedPoses=[];
     this.shader=sceneProgram(PREC+OCEAN_UNI+`
       layout(location=0) in vec2 aGrid;layout(location=1) in vec4 aHead;layout(location=2) in vec4 aLife;
@@ -199,8 +199,7 @@ const LanternJellies = {
     gl.bindVertexArray(this.mesh.vao);
     if(firstDirty>=0){
       const start=8*firstDirty, length=8*(lastDirty-firstDirty+1);
-      gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER,start*Float32Array.BYTES_PER_ELEMENT,this.poses,start,length);
+      updateBuffer(this.buffer,this.poses,length,start);
     }
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
     gl.drawElementsInstanced(gl.TRIANGLES,this.mesh.count,gl.UNSIGNED_SHORT,0,n);
@@ -287,14 +286,7 @@ const StarTide = {
         o=vec4(fill*(.025+.055*shoulder),fill*(.009+.027*shoulder)+anatomy+rim*.16*sheen,
                anatomy*.35+rim*(.16+.33*shoulder)*sheen,1.)*tag.y;
       }`,'night swimmers');
-    this.vao=gl.createVertexArray(); gl.bindVertexArray(this.vao);
-    this.buffer=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER,this.positions.byteLength,gl.DYNAMIC_DRAW);
-    for(let i=0;i<2;i++){
-      gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);
-      gl.vertexAttribDivisor(i,1);
-    }
-    gl.bindVertexArray(null);
+    this.vao=gl.createVertexArray(); this.buffer=instanceBuffer(this.vao,0,2,this.positions);
   },
   mark(ax,az,bx,bz,width,energy,kind,phase){
     const p=this.positions, i=this.count++*8;
@@ -362,8 +354,7 @@ const StarTide = {
     gl.disable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
     gl.useProgram(this.program.p); setU(this.program,'uScale',2/this.span);
-    gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER,0,this.positions,0,this.count*8);
+    gl.bindVertexArray(this.vao); updateBuffer(this.buffer,this.positions,this.count*8);
     gl.drawArraysInstanced(gl.TRIANGLES,0,6,this.count);
     gl.disable(gl.BLEND);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.bindTexture(gl.TEXTURE_2D,this.tex);gl.generateMipmap(gl.TEXTURE_2D);

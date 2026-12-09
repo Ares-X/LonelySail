@@ -1,6 +1,6 @@
 import { gl } from '../render/context.js';
 import { TAU, smooth } from '../core/math.js';
-import { makeVAO } from '../render/webgl.js';
+import { makeVAO, updateBuffer } from '../render/webgl.js';
 import { vesselMaterial } from './materials.js';
 
 // Two bones guide a continuous, creased sleeve. The shoulder lives in hull space;
@@ -62,7 +62,7 @@ export function uploadTillerSleeve({shoulder, wrist, oilskin}) {
         normals[k]=(nx-dr*tx)*invN;normals[k+1]=(ny-dr*ty)*invN;normals[k+2]=(nz-dr*tz)*invN;
       }
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER,mesh.bufs[0]);gl.bufferSubData(gl.ARRAY_BUFFER,0,positions);
-    gl.bindBuffer(gl.ARRAY_BUFFER,mesh.bufs[1]);gl.bufferSubData(gl.ARRAY_BUFFER,0,normals);
+    updateBuffer(mesh.bufs[0],positions);
+    updateBuffer(mesh.bufs[1],normals);
   }};
 }
