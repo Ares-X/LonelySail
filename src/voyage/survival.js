@@ -28,7 +28,7 @@ import { Cam } from './camera.js';
 import { Cabin } from './cabin.js';
 import { HomeBay } from './home-bay.js';
 import { bearingText } from '../navigation/chart.js';
-import { removeLocal, writeLocal } from '../storage/keys.js';
+import { parseJSON, readLocalJSON, readSession, removeLocal, removeSession, writeLocal, writeSession } from '../storage/keys.js';
 import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
@@ -85,10 +85,8 @@ const VoyageSurvival = {
       // The browser can discard the final IndexedDB callbacks during navigation.
       // Keep this tab's last position until its next document can check ownership.
       if (this.loaded && underway && !runtimeHalted && !Ledger.restarting && this.phase==='aboard' && !Anchorage.point) {
-        try {
-          sessionStorage.setItem(this.departureKey,JSON.stringify({url:location.href,
-            archive:Ledger.state.archiveId ?? null,savedAt:Date.now(),boat:voyageCheckpoint()}));
-        } catch {}
+        writeSession(this.departureKey,JSON.stringify({url:location.href,
+          archive:Ledger.state.archiveId ?? null,savedAt:Date.now(),boat:voyageCheckpoint()}));
       }
       this.checkpoint(true);
     });
@@ -96,19 +94,17 @@ const VoyageSurvival = {
   get forcedPace() { return this.phase!=='aboard' || this.danger>0; },
   get canAct() { return this.phase==='aboard' && !this.wreckReceipt(); },
   departingPosition(nav) {
-    try {
-      const raw=sessionStorage.getItem(this.departureKey);
-      if (!raw) return null;
-      sessionStorage.removeItem(this.departureKey);
-      const saved=JSON.parse(raw);
-      if (saved.url!==location.href || saved.archive!==(Ledger.state.archiveId ?? null) ||
-          !Number.isSafeInteger(saved.savedAt) || nav.casualty || nav.position?.swimmer ||
-          saved.savedAt<=(nav.position?.savedAt ?? 0) || !saved.boat) return null;
-      const boat=readGraphicsVoyage(saved.boat);
-      if (boat?.epoch===nav.epoch && boat.ship===Ledger.state.fleet.active) {
-        return {...boat,savedAt:saved.savedAt,weatherTime:boat.airTime,swimmer:null};
-      }
-    } catch {}
+    const raw=readSession(this.departureKey);
+    if (!raw) return null;
+    removeSession(this.departureKey);
+    const saved=parseJSON(raw);
+    if (saved?.url!==location.href || saved.archive!==(Ledger.state.archiveId ?? null) ||
+        !Number.isSafeInteger(saved.savedAt) || nav.casualty || nav.position?.swimmer ||
+        saved.savedAt<=(nav.position?.savedAt ?? 0) || !saved.boat) return null;
+    const boat=readGraphicsVoyage(saved.boat);
+    if (boat?.epoch===nav.epoch && boat.ship===Ledger.state.fleet.active) {
+      return {...boat,savedAt:saved.savedAt,weatherTime:boat.airTime,swimmer:null};
+    }
     return null;
   },
   restore() {
@@ -372,15 +368,12 @@ const VoyageSurvival = {
   shift(x,z) { if (this.swimmer) { this.swimmer.x-=x; this.swimmer.z-=z; } },
   wreckReceipt() {
     if (isVoyagePreview()) return null;
-    try {
-      const record=JSON.parse(localStorage.getItem(this.wreckKey));
-      if (!record || ![record.id,record.reason,record.death].every(value=>typeof value==='string' && value.length>0) ||
-          !Number.isSafeInteger(record.epoch) || record.epoch<0 || !Number.isFinite(record.weatherTime) || record.weatherTime<0 ||
-          !FLEET.some(ship=>ship.id===record.ship) || !HARBOURS.some(port=>port.id===record.berth)) return null;
-      if (record.journal) VoyageLog.validate({voyages:[{...record.journal,note:''}]});
-      return record;
-    } catch {}
-    return null;
+    const record=readLocalJSON(this.wreckKey);
+    if (!record || ![record.id,record.reason,record.death].every(value=>typeof value==='string' && value.length>0) ||
+        !Number.isSafeInteger(record.epoch) || record.epoch<0 || !Number.isFinite(record.weatherTime) || record.weatherTime<0 ||
+        !FLEET.some(ship=>ship.id===record.ship) || !HARBOURS.some(port=>port.id===record.berth) ||
+        (record.journal && !VoyageLog.validVoyage(record.journal))) return null;
+    return record;
   },
   lose(reason) {
     if (this.phase==='wrecked') return;

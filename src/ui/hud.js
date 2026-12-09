@@ -299,7 +299,7 @@ const UI = {
           const preview=isVoyagePreview(), purchase=!Ledger.state.fleet.owned[ship.id];
           if (!preview) await Shipyard.board(ship,purchase);
           this.board(ship);
-          try { localStorage.setItem(voyageProgressPrefix()+'ship',ship.id); } catch {}
+          writeLocal(voyageProgressPrefix()+'ship',ship.id);
           byId('fleet').close();
           this.toast(Shipyard.displayName(ship)+' · '+(preview?'试航':purchase?'已购并换乘':'已换乘'));
         } catch(error) {
@@ -608,6 +608,9 @@ const UI = {
   leaveChart() {
     byId('chart').close();
     if (PortOffice.panel.open) PortOffice.panel.close();
+    // Opening the chart hides the mail card. The map action refreshes that card
+    // while the dialog is still open, so closing has to show it again itself.
+    Mailwatch.update();
   },
   locateOnChart(place) {
     this.togglePanel('chart', byId('port-office').open);
