@@ -2,7 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { readAssetFile, takeEarlyVoyageAudio } from '../startup/cover-state.js';
 import { runtimeHalted, voyageStopSignal } from '../startup/runtime-status.js';
 import { Globe, homeBayBerth } from '../world/geography.js';
-import { M4, TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
 import { SURGE_WAVE } from '../shaders/sky.js';
 import { junkShelter } from '../vessels/junk-geometry.js';
 import { Waves } from '../world/waves.js';
@@ -28,7 +28,7 @@ import { EncounterVessel } from '../community/encounter-vessel.js';
 import { activateVoyageAudio } from '../startup/voyage.js';
 import { DeckFoley } from './deck-detail.js';
 import { DETAIL_FOLEY_CUES, DETAIL_FOLEY_MP3 } from './detail-foley.js';
-import { voyageRandom, voyageSeed } from '../core/voyage-seed.js';
+import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 
 /* ============================================================
    audio: sampled ship and weather, procedural sea and score
@@ -65,9 +65,7 @@ function lightningStrokes(kind) {
 
 // Sound synthesis and the score must not advance the gameplay random stream.
 // Keep lightningStrokes above on the shared stream: it also defines the visible flash.
-const audioRandom = mulberry32(
-  (voyageSeed === null ? Math.random()*0x100000000 : Number(voyageSeed)) ^ 0x534f554e
-);
+const audioRandom = sideRandom(0x534f554e);
 
 const Snd = {
   ctx: null, ready: false, musicOn: true,

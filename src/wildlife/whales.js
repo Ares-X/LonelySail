@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { SeaRegions } from '../world/geography.js';
 import { gl } from '../render/context.js';
-import { M4, TAU, add3, angWrap, clamp, lerp, mulberry32, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, angWrap, clamp, lerp, scale3, smooth } from '../core/math.js';
 import { setU } from '../render/webgl.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -12,12 +12,10 @@ import { PR } from '../render/programs.js';
 import { emptyVAO } from '../render/scene-resources.js';
 import { RT } from '../render/targets.js';
 import { Cam } from '../voyage/camera.js';
-import { voyageRandom, voyageSeed } from '../core/voyage-seed.js';
+import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 
 /* ---------------- whales ---------------- */
-const whaleSongRandom=mulberry32(
-  (voyageSeed===null?Math.random()*0x100000000:Number(voyageSeed)) ^ 0x5768616c
-);
+const whaleSongRandom=sideRandom(0x5768616c);
 const Whales = {
   list: [], songT: 30, gyreIn:1.3, passes:0, nearGlow:0, impact:new Float32Array(4), impactStrength:0,
   newWhale(x,z,wp,breach,surfMax) {
