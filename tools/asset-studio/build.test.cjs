@@ -16,7 +16,7 @@ test('Studio builds real catalog assets into an independent fingerprinted static
   const pearl=manifest.assets.find(a=>a.assetId==='black-pearl'&&a.kind==='draft');
   assert.ok(pearl.id.startsWith('black-pearl--'));
   assert.ok(pearl.images.length || pearl.model);
-  for(const asset of manifest.assets)for(const file of [asset.model,...asset.images].filter(Boolean)){
+  for(const asset of manifest.assets)for(const file of [asset.model,asset.thumbnail,...asset.images,...asset.lods].filter(Boolean)){
     const bytes=fs.readFileSync(path.join(directory,file.url));
     assert.equal(bytes.length,file.bytes);
     assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),file.sha256);
@@ -46,4 +46,23 @@ test('only opted-in draft versions are published and associated with the stable 
   assert.equal(paths.length,2);
   assert.throws(()=>publishedDrafts([{...base,version:'v3',publish:true,status:'待集成'}],publish),/actual media\/model/);
   assert.throws(()=>publishedDrafts([{...base,version:'v1',publish:true},{...base,version:'v1',publish:true}],publish),/Duplicate draft version/);
+});
+
+test('published version records join evidence, explicit LOD and reviews only for that exact version',()=>{
+  const {applyRecords}=require('./asset-data.cjs');
+  const paths=[];
+  const publish=(file,allowed)=>{assert.match(file,allowed);paths.push(file);return {url:file};};
+  const asset={assetId:'ship',version:'v1',kind:'draft',images:[],reviews:[],lods:[],model:{url:'base.glb'}};
+  const review={reviewer:'Tester',verdict:'需修改',notes:'检查桅杆',date:'2026-12-09T00:00:00Z'};
+  applyRecords([asset],[
+    {assetId:'ship',version:'v1',publish:true,
+      images:[{file:'art/studio/ship/game.webp',label:'游戏截图',kind:'game'}],
+      lods:[{level:'lod-1',file:'art/studio/ship/lod-1.glb'}],
+      reviews:[{...review,publish:true},{...review,notes:'not public',publish:false}]},
+    {assetId:'ship',version:'private',publish:true,images:[{file:'art/studio/ship/private.webp',label:'hidden'}]}
+  ],publish,new Set());
+  assert.equal(asset.images[0].kind,'game');
+  assert.equal(asset.lods[0].level,'lod-1');
+  assert.equal(asset.reviews.length,1);
+  assert.equal(paths.length,2);
 });

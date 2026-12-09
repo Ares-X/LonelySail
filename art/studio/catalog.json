@@ -8,23 +8,28 @@
     "images": [
       {
         "file": "assets/discover/pearl-dusk.webp",
-        "label": "当前游戏 · 黄昏"
+        "label": "当前游戏 · 黄昏",
+        "kind": "game"
       },
       {
         "file": "assets/discover/pearl-lagoon.webp",
-        "label": "当前游戏 · 泻湖"
+        "label": "当前游戏 · 泻湖",
+        "kind": "game"
       },
       {
         "file": "assets/discover/pearl-polar.webp",
-        "label": "当前游戏 · 极地"
+        "label": "当前游戏 · 极地",
+        "kind": "game"
       },
       {
         "file": "assets/discover/pearl-squall.webp",
-        "label": "当前游戏 · 骤雨"
+        "label": "当前游戏 · 骤雨",
+        "kind": "game"
       },
       {
         "file": "assets/discover/pearl-tempest.webp",
-        "label": "当前游戏 · 风暴"
+        "label": "当前游戏 · 风暴",
+        "kind": "game"
       }
     ],
     "version": "reference-01",
