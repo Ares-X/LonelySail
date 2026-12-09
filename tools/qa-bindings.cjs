@@ -25,7 +25,6 @@ module.exports = {
   "harbour/freight.js": "Freight rlyehSurveyMark",
   "harbour/galley.js": "Galley",
   "harbour/mail-relay.js": "MailRelay",
-  "harbour/ninth-light.js": "NinthLight",
   "harbour/offshore-mail.js": "Mailwatch OffshoreMail",
   "harbour/port-office.js": "PortOffice",
   "harbour/shore-salvage.js": "ShoreSalvage",

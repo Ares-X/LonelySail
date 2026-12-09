@@ -1,6 +1,6 @@
 // Campsite metres: x runs along the beach, +z goes inland. Every foot and
 // stake uses the same island survey as the walkable ground.
-import {BoxGeometry,BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,IcosahedronGeometry,
+import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,IcosahedronGeometry,
   Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3,DoubleSide} from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -121,20 +121,6 @@ export function makeCampFurniture(ground,roof) {
   for(const [z,r] of [[seatZ-.10,.106],[seatZ+.085,.117]]) {
     rod(foot(seatX-.98,z,.43-r),foot(seatX+.98,z+.016,.43-r),r,r*.93,0x897450,14);
   }
-  // The old oilcloth wallet stays under the bench after its pages are copied
-  // or carried away. Merge these small folds into the existing furniture draw.
-  for (const [w,h,d,x,z,y,tint,turn] of [
-    [.33,.035,.24,seatX+.35,seatZ-.27,.035,0x73684a,-.12],
-    [.31,.012,.15,seatX+.35,seatZ-.30,.059,0x9c8a60,-.12],
-    [.13,.009,.23,seatX+.44,seatZ-.27,.069,0x887750,-.24]
-  ]) {
-    const fold=new BoxGeometry(w,h,d).toNonIndexed();
-    fold.rotateY(turn); fold.translate(x,ground(x,z)+y,z);
-    const color=new Color(tint), colours=new Float32Array(fold.attributes.position.count*3);
-    for(let i=0;i<colours.length;i+=3) color.toArray(colours,i);
-    fold.setAttribute('color',new Float32BufferAttribute(colours,3)); parts.push(fold);
-  }
-  rod(foot(seatX+.38,seatZ-.34,.076),foot(seatX+.38,seatZ-.34,.082),.012,.012,0xb08a4a,8);
   // Twigs, gravel and salt-rounded chips interrupt the compacted track.
   // The scatter is fixed in site coordinates and thins near the fire basin.
   let seed=25467;

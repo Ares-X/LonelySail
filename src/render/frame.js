@@ -95,7 +95,7 @@ function drawVoyageFrame(omit, timer) {
   gl.colorMask(false,false,false,false);
   drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true, undefined, 'depth');
   gl.colorMask(true,true,true,true);
-  drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true, omit===Fish?Fish:undefined);
+  drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
   DriftIce.prepare();
   DriftIce.draw(mirrorVP,mirrorEye,true);
   drawLightning(mirrorVP,mirrorEye,MirrorView.w,MirrorView.h,true);
@@ -132,7 +132,7 @@ function drawVoyageFrame(omit, timer) {
     drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'resolve');
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,unit);
   }else landDepth();
-  drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, omit);
+  drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer);
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, landImage ? 'objects' : undefined);

@@ -32,14 +32,14 @@ function daySeaLight(W) {
 function mirrorBlurLevels(W) { return lerp(1+6*seaRoughness(W), .18+.6*smooth(.55,6.9,W.wind), daySeaLight(W)); }
 
 const oceanGridCenter=[0,0];
-function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, omit) {
+function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer) {
   const W = Weather.cur;
   const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
   const templeVis = 1-smooth(150,230,Math.hypot(Cam.pos[0]-templeX,Cam.pos[2]-templeZ));
   timer?.begin('ocean');
   const P = PR.ocean; gl.useProgram(P.p); common(P);
   gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D,StarTide.tex || seaFilm); gl.uniform1i(P.u.uSwimmerMap,10);
-  setU(P,'uSwimmerArea',[StarTide.cx-Waves.originX,StarTide.cz-Waves.originZ,1/StarTide.span,omit===StarTide?0:StarTide.visible]);
+  setU(P,'uSwimmerArea',[StarTide.cx-Waves.originX,StarTide.cz-Waves.originZ,1/StarTide.span,StarTide.visible]);
   SeaRegions.relativeBounds(Waves.originX,Waves.originZ);
   gl.uniform4f(P.u.uInkBasin,Globe.dx(inkSeaMark.x-Waves.originX),inkSeaMark.z-Waves.originZ,
     1/inkSeaMark.along,1/inkSeaMark.across);

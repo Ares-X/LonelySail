@@ -51,21 +51,6 @@
 #port-office :is(.panel-head,#office-tabs) :focus-visible{outline-color:#ffe096}
 .port-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--ledger-rule)}
 .port-row>button{flex-shrink:0}.port-copy{min-width:0}.port-copy strong,.port-copy small{display:block}
-.ninth-light{max-width:720px;margin:0 auto;overflow-wrap:anywhere}
-.ninth-light h4{margin:0 0 10px;font:600 19px/1.45 var(--serif)}
-.ninth-light p{margin:9px 0;line-height:1.8}
-.story-current{padding:17px 19px;margin:12px 0 20px;border:1px solid #b7ab8c;border-radius:6px;background:#f7f0de}
-.story-camp{border-color:#738773;background:#eff1e5}
-.ninth-light .story-source{font:12px/1.6 var(--sans);color:var(--ledger-muted)}
-.story-handwriting,.story-paper p{font:16px/1.9 var(--serif)}
-.story-paper{margin:8px 0;border-top:1px solid #c7bca4;padding:10px 4px}
-.story-paper summary{cursor:pointer;font:600 16px/1.6 var(--serif);padding:3px 0}
-.story-paper[open] summary{margin-bottom:8px}
-.story-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px;margin:15px 0}
-.story-dates>section{padding:13px;border:1px dashed #a99a7c;background:#fff9e9}
-.story-dates h4{font-size:16px}
-.ninth-light button{max-width:100%;white-space:normal;text-align:left}
-@media(max-width:440px){.story-current{padding:13px}.ninth-light .survey-office-actions>button{flex:1 1 190px}}
 .port-copy strong{font:600 16px/1.45 var(--serif)}.port-copy small{margin-top:3px;font:13px/1.5 var(--sans);color:var(--ledger-muted)}
 #office-status{flex:none;margin:0;padding:8px 26px;border-top:1px solid #c9bc99;color:#265141;background:#e2e8d7;font:600 13px/1.45 var(--sans)}
 #office-status[data-error=true]{color:#7d3727;background:#f4ded0}

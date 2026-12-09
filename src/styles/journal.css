@@ -148,6 +148,3 @@
 .archaeology-book details,.archaeology-book p{font:13px/1.7 var(--sans)}
 .archaeology-book details{padding:5px 0;border-bottom:1px solid #b9a47e30}
 .archaeology-book > button{margin-right:6px}
-
-#nature-camera #nature-field-note[hidden]{display:none}
-@media(max-width:360px){.nature-finder-controls{gap:5px}#nature-camera button{padding-inline:8px}}

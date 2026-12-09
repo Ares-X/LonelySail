@@ -51,19 +51,11 @@ test('mixed changes preserve independent website checks without duplicate groups
   assert.deepEqual(select(['src/startup/web-entry.js', 'assets/ui/favicon.png', 'website/en/index.html']), entry);
 });
 
-test('story content, island interaction and saved choices exercise the chapter journey', () => {
-  for (const file of ['src/harbour/ninth-light-text.js','src/harbour/ninth-light-book.js',
-    'src/camping/life.js','src/storage/account-schema.js']) {
-    assert.ok(select([file]).includes('ninth-light'),file);
-  }
-  assert.deepEqual(select(['tools/ninth-light-smoke.cjs']),['ninth-light']);
-});
-
 test('documentation and selector-test edits stay light; all release groups remain', () => {
   assert.deepEqual(select(['README.md', 'docs/performance.md', 'AGENTS.md']), []);
   assert.deepEqual(select(['tools/gameplay-selection.test.cjs']), []);
   const release = select([], 'main');
-  assert.equal(release.length, 25);
+  assert.equal(release.length, 24);
   assert.ok(release.includes('local-cache'));
   assert.deepEqual(select(['src/game-entry.js']), release);
 });
