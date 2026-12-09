@@ -11,7 +11,6 @@ import { Chart, chartLeg, courseTo, passageRoom } from './chart.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { input, keyHelm } from '../input/helm.js';
-import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S } from '../voyage/state.js';
@@ -23,8 +22,7 @@ import { PortOffice } from '../harbour/port-office.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { resetVoyageClock } from '../startup/frame-loop.js';
-import { setSail } from '../voyage/aboard.js';
+import { setSail, UI, resetVoyageClock } from '../voyage/aboard.js';
 
 // The trial is laid in surveyed water around the boat; its marks stay put as wind shifts.
 const SailTrial = {

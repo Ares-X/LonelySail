@@ -9,7 +9,7 @@ import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { distanceText } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
-import { skyReading } from '../ui/hud.js';
+import { skyReading } from '../world/sky.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, resumeVoyage, scenePresented, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';

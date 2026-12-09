@@ -1,10 +1,10 @@
+import { UI } from '../voyage/aboard.js';
 import { byId } from '../ui/dom.js';
 import { readLocal as readStorage, writeLocal as writeStorage } from '../storage/keys.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { Weather } from '../world/weather.js';
 import { Chart } from '../navigation/chart.js';
-import { UI } from '../ui/hud.js';
 
 const SeaBottles = {
   init() {

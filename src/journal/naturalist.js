@@ -1,3 +1,4 @@
+import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { albumRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
@@ -20,7 +21,6 @@ import { TempleView } from '../voyage/temple-view.js';
 import { cancelSailingButtons, shipClock } from '../input/helm.js';
 import { VoyageLog } from './voyage-log.js';
 import { VoyageJournal } from './voyage-journal.js';
-import { UI } from '../ui/hud.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
 import { S } from '../voyage/state.js';

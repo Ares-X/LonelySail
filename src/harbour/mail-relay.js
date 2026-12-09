@@ -1,3 +1,4 @@
+import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { mailRelayBook } from './contract-books.js';
 import { randomId } from '../core/voyage-random.js';
@@ -15,7 +16,6 @@ import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.
 
 import { PassagePilot } from '../navigation/pilotage.js';
 
-import { UI } from '../ui/hud.js';
 
 import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
