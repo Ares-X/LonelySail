@@ -3,6 +3,12 @@
   <p>魚の背に走る縞、島の焚き火、初めて出航ボタンを押す瞬間。『孤帆』の小さな風景ができるまでを綴ります。</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="bucketed-stats">
+    <p class="article-meta"><time datetime="2026-12-09">2026年12月9日</time> · 性能と集計</p>
+    <h2 id="bucketed-stats">型番ではなく区分だけ</h2>
+    <p>測量した海岸の地形は1ブロックごとに1回描いていましたが、同じ大きさのものを1回のインスタンス描画にまとめ、岸近くを約970回から約250回に減らしました。M3ではフレーム全体で約5%の短縮ですが、描画1回のコストが大きいGPUで効果が出る見込みです。公式サイトの景色ページからはゲーム用モジュールをすべて外し、26%小さくなりました。集計は既存の分析サービスを使い、GPUメーカーの分類、フレームレートの範囲、中断回数、起動失敗の段階といった区分値だけを追加します。分析IDのないビルド（オフライン版を含む）は送信しません。同じ回で、地形の比較が常に通ってしまうスモークテストも直しました。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/395">匿名の集計</a> · <a href="https://github.com/Ares-X/LonelySail/pull/371">インスタンス化した海岸</a> · <a href="https://github.com/Ares-X/LonelySail/pull/392">景色ページの軽量化</a></p>
+  </section>
   <section aria-labelledby="lost-helm">
     <p class="article-meta"><time datetime="2026-12-09">2026年12月9日</time> · 復帰と乱数</p>
     <h2 id="lost-helm">再起動のあとに消えていた舵操作</h2>
