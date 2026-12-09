@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "skull",
+    "version": "v2-browser-lod",
+    "publish": false,
+    "thumbnail": "art/studio/skull/v2-browser-lod/preview.webp"
   }
 ]
