@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "sextant",
+    "version": "v2-compact-static",
+    "publish": false,
+    "thumbnail": "art/studio/sextant/v2-compact-static/preview.webp"
   }
 ]

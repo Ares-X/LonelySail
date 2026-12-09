@@ -608,5 +608,37 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "sextant",
+    "version": "v2-compact-static",
+    "title": "六分仪 · 保真轻量静态版",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "保留原 23,156 面完整几何，仅压三张贴图。观测筒会干涉拟议指数臂，保持静态装饰；不接入导航，不把现有数字当真实角度。",
+    "model": "art/studio/sextant/v2-compact-static/model.glb",
+    "images": [
+      {
+        "file": "art/studio/sextant/v2-compact-static/preview.webp",
+        "label": "黄铜外观 · 实渲",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/sextant/v2-compact-static/preview-ab.webp",
+        "label": "原版与轻量版 · 同相机",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/sextant/v2-compact-static/preview-engraving-ab.webp",
+        "label": "刻纹近景 · 同相机",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/sextant/v2-compact-static/preview-dusk-ab.webp",
+        "label": "暮光 · 同相机",
+        "kind": "preview"
+      }
+    ]
   }
 ]
