@@ -608,6 +608,9 @@ const UI = {
   leaveChart() {
     byId('chart').close();
     if (PortOffice.panel.open) PortOffice.panel.close();
+    // Opening the chart hides the mail card. The map action refreshes that card
+    // while the dialog is still open, so closing has to show it again itself.
+    Mailwatch.update();
   },
   locateOnChart(place) {
     this.togglePanel('chart', byId('port-office').open);
