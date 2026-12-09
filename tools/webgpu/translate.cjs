@@ -26,6 +26,8 @@ const ported = {
   pts:{points:true}, 'offshore-air':{}, rain:{}, 'bow-sheets':{}, 'foredeck-spray':{}, glow:{points:true}, 'lightning-channel':{}, 'retinal-adaptation':{},
   'low-sea-mist':{}, 'pine-mist-sunlight':{}, 'sea-mist-depth-resolve':{}, 'camp-fire-composite':{}, 'camp-flame-and-smoke':{},
   'breaking-wave-lips':{}, 'released-crest-droplets':{points:true}, 'windblown-sea-spray':{points:true}, 'sleeper-in-fog':{},
+  'drifting-sea-ice':{}, 'fishing-tackle':{}, 'flying-fish':{}, 'flying-fish-surface-rings':{},
+  'marine-snow':{points:true}, 'whale-exhalation':{points:true}, 'water-column':{}, 'reef-apparition':{},
   'three-cargo-ma':{rename:['average']},
   'three-cargo-manc':{rename:['average']},
   'three-cargo-manrx':{rename:['average']},

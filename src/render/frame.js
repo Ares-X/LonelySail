@@ -50,7 +50,9 @@ function drawVoyageFrame(omit, timer) {
   beginCommands();
   if (Activity.temple) {
     const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
-    drawUndersea(templeX,templeZ); // 未移植
+    beginPass(RT.ms || RT.sceneFBO,{clear:[0,0,0,1],depth:1,label:'undersea'});
+    drawUndersea(templeX,templeZ);
+    endPass();
     timer?.begin('postProcess');
     finishScene(W,false);
     timer?.end();
@@ -77,7 +79,6 @@ function drawVoyageFrame(omit, timer) {
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
-  // 倒影场景：陆地、船、闪电和沉睡者已移植；浮冰、礁石幻象未移植。
   timer?.begin('sceneReflection');
   beginMirror(mirrorBlurLevels(W));
   const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
@@ -115,7 +116,7 @@ function drawVoyageFrame(omit, timer) {
     landDepth();
     drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
   }
-  // 未移植：浮冰、灯笼水母。陆地、船和岛上物体已移植。
+  // 未移植：灯笼水母。
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);

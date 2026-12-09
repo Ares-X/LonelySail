@@ -16,7 +16,8 @@ const scenarios = {
   'pine-camp': {query:'practice&scene=08',pine:'ashore'},
   myth: {query:'practice&scene=17'},
   'black-pearl': {query:'practice&nostart',action:'black-pearl'},
-  'turtle-reef': {query:'practice&scene=turtle-reef'}
+  'turtle-reef': {query:'practice&scene=turtle-reef'},
+  'flying-fish': {query:'practice&scene=flying-fish'}
 };
 
 // Numbered courses are available individually without expanding the default suite.

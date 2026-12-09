@@ -1,4 +1,4 @@
-import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import { bootWork } from '../startup/cover-state.js';
 import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, vertexLayout } from './gpu.js';
@@ -27,6 +27,9 @@ function startupPipelines() {
   // Land meshes: bare, with a survey, with an ice parent (all three read their other attributes as constants), and the relief lattice.
   const land=[{loc:0,size:2}], surveyed=[...land,{loc:1,size:4}], ice=[...surveyed,{loc:2,size:2},{loc:3,size:4}];
   const lattice=vertexLayout(islandAttributes(land,true),reliefInstances);
+  // A floe's rim lattice and its slab and break; a flying fish and its pose, heading and bank; a ripple's grid and its source and direction.
+  const floe=vertexLayout([{loc:0,size:3}],[{loc:1,size:4},{loc:2,size:4}]);
+  const flyingFish=vertexLayout(solid,[{loc:4,size:4},{loc:5,size:4},{loc:6,size:4}]), rings=vertexLayout([{loc:0,size:2}],[{loc:1,size:4},{loc:2,size:4}]);
   const terrain=[...[land,surveyed,ice].map(attributes=>[vertexLayout(islandAttributes(attributes)),State.opaque,State.depthOnly]),[lattice,State.opaqueCulled,State.depthOnlyCulled]];
   // The mirror has no culling, so its relief lattice draws with the flat states; its single-sample target is the same format as the shaded image's.
   return [
@@ -59,7 +62,18 @@ function startupPipelines() {
     [PR.breakerLips,sceneSamples,lip,State.blended],
     [PR.spindrift,sceneSamples,fullscreen,State.blended], [PR.breakerSpray,sceneSamples,fullscreen,State.blended],
     [PR.spindrift,scene,fullscreen,State.blended], [PR.breakerSpray,scene,fullscreen,State.blended],
-    [PR.sleeper,sceneSamples,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullBack]
+    [PR.sleeper,sceneSamples,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullBack],
+    // The dock preview cards: the boat and its rig on an 8-bit sRGB card (its shadow pass is the vessel shadow's).
+    ...[...vessels,rig].map(mesh=>[PR.boat,targetFormat([DOCK_COLOR_FORMAT],DOCK_DEPTH_FORMAT),mesh,State.opaque]),
+    // The reef apparition, the drifting floes, the fishing gear, the flying fish with their rings, the whale's blow, and the temple's water column and snow.
+    [PR.deepOne,sceneSamples,fullscreen,State.blendedCullFrontWritten], [PR.deepOne,scene,fullscreen,State.blendedCullFrontWritten], [PR.deepOne,scene,fullscreen,State.blendedCullBackWritten],
+    [PR.driftIce,sceneSamples,floe,State.opaque], [PR.driftIce,sceneSamples,floe,State.submerged], [PR.driftIce,scene,floe,State.opaque], [PR.driftIce,scene,floe,State.submerged],
+    [PR.tackle,sceneSamples,vessels[0],State.opaque], [PR.tackle,scene,vessels[0],State.opaque],
+    [PR.flyingFish,sceneSamples,flyingFish,State.opaque], [PR.flyingFish,scene,flyingFish,State.opaque],
+    [PR.flyingRings,sceneSamples,rings,State.blended], [PR.flyingRings,scene,rings,State.blended],
+    [PR.whaleBreath,sceneSamples,fullscreen,State.blended], [PR.whaleBreath,scene,fullscreen,State.blended],
+    [PR.undersea,sceneSamples,fullscreen,State.opaque], [PR.undersea,scene,fullscreen,State.opaque],
+    [PR.plankton,sceneSamples,fullscreen,State.additiveTested], [PR.plankton,scene,fullscreen,State.additiveTested]
   ];
 }
 function finishStartupPrograms() {

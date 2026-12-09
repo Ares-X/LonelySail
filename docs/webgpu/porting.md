@@ -230,3 +230,7 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - 帧图要偏离第 5 节的结构。
 
 停下时写明：哪个通道、卡在哪个目标的哪种差异、试过什么、手里的数字。
+- **奇数个 16 位索引**（浮冰的边缘网格 189 个）：`makeIndex` 按 32 位字上传，奇数会在 `writeBuffer` 报“字节数不是 4 的倍数”。补一个 0 再上传，`mesh.count` 改回真实个数。
+- **没有颜色清除的通道**（神殿的水下视图）：`frame.js` 开 `beginPass(RT.ms || RT.sceneFBO, {clear, depth:1})`，水柱用 `State.opaque`（全屏三角形，深度 1）、海底雪用 `State.additiveTested`，通道函数 `drawUndersea` 自己不开关通道。该视图没有倒影，`compare.cjs` 读回时跳过没建过的纹理。
+- **基线里按需建的程序**（浮冰、垂钓具、飞鱼）：基线的诊断绑定没有暴露它们，`compare.cjs` 给每个页面装了 `__programHook`，`installBaseline` 的 `lazy` 表按链接时的程序名（`window.__programs.get('fishing tackle')`）找。
+- **飞鱼、鲸喷气、鱼竿的触发**：`run.cjs` 与 `compare.cjs` 的 `--eval` 里 `sailQA.Fish.spawn(1)` 后 `sailQA.step(1/30)` 五十次，鱼在空中；`for(const w of sailQA.Whales.list) sailQA.Whales.startBreath(w,1.2)`（场景 15）；钓鱼用场景 `fishing`；神殿用场景 19。场景 `flying-fish`（航区名）已加进 `performance-scenes.cjs`。

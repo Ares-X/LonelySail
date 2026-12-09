@@ -1,11 +1,10 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
-import { gl } from '../render/context.js';
 import { M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
-import { sceneProgram, setU } from '../render/webgl.js';
-import { PREC, SKY_RADIANCE } from '../shaders/sky.js';
-import { EEL_SWIM } from '../shaders/ocean.js';
+import { State, bindTexture, draw as drawMesh, setU } from '../render/gpu.js';
+import { PR } from '../render/programs.js';
+import { reflectionTex } from '../render/static-targets.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
@@ -280,175 +279,6 @@ const FishingVisual = {
       marlin:[.068,.119,.152,.110],swordfish:[.078,.144,.159,.112],pike:[.059,.081,.122,.079],
       eel:[.041,.039,0,0],cod:[.077,.119,.106,.027],ribbon:[.020,.087,.031,.014],needle:[.027,.044,.066,.036],gurnard:[.079,.110,.119,.051]},
   models:new Map(),
-  init() {
-    this.shader=sceneProgram(PREC+EEL_SWIM+`
-      layout(location=0) in vec3 aP; layout(location=1) in vec3 aN;
-      layout(location=2) in vec3 aC; layout(location=3) in float aM;
-      uniform mat4 uVP,uModel; uniform vec4 uPose; uniform vec3 uLineA,uLineB;
-      uniform vec2 uPixels; uniform float uKind;
-      uniform vec3 uBlank[17],uTurns; uniform vec4 uWheelParts; uniform vec2 uPalm;
-      out vec3 vP,vN,vC,vLocal; flat out float vM;
-      void main(){
-        vec3 p=aP,n=aN;vC=aC;vLocal=p;vM=aM;
-        if(uKind==1. && uPose.z>.5){
-          vec2 wave=eelWave(p.z,uPose.y,uPose.x);p.x+=wave.x;n.z-=n.x*wave.y;
-        }else if(uKind==1.){ // undulation grows towards the caudal peduncle
-          float q=max(.26-p.z,0.), a=uPose.y-8.*p.z;
-          float flex=uPose.x*q*q*sin(a);
-          n.z+=n.x*uPose.x*(2.*q*sin(a)+8.*q*q*cos(a));p.x+=flex;
-        }else if(uKind==2.){
-          float id=float(gl_VertexID);
-          if(id>=uWheelParts.x && id<uWheelParts.w){
-            bool crank=id>=uWheelParts.z;
-            float a=crank?uTurns.z:id<uWheelParts.y?uTurns.x:uTurns.y;
-            mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a));
-            if(crank){vec2 pivot=vec2(-.090,.09);p.yz=pivot+r*(p.yz-pivot);n.yz=r*n.yz;}
-            else if(p.z<=.27){
-              vec2 pivot=vec2(0.,-.106);p.xy=pivot+r*(p.xy-pivot);n.xy=r*n.xy;
-              if(id<uWheelParts.y)p.z+=.008*sin(uTurns.z);
-            }
-          }
-          if(id>=uPalm.x){
-            // The left glove closes around the pin. The crank turns in the palm
-            // while the cuff follows a smaller orbit about the angler's elbow.
-            float distal=1.-smoothstep(.09,.55,-p.z);
-            vec2 pin=mat2(cos(uTurns.z),sin(uTurns.z),-sin(uTurns.z),cos(uTurns.z))*vec2(-.045,-.041);
-            n=vec3(-n.z-(p.z<-.05?2.*n.x:0.),n.y,-n.x);
-            p=vec3(-p.z,p.y,-p.x+2.*min(0.,p.z+.05))*.85;
-            p+=vec3(.081,-.09,.09)+distal*vec3(0.,pin);
-            p+=vec3(.58,-.52,-.32)*(1.-uPalm.y);
-          }else if(p.z>.27){
-            if(uPose.w>.5 && p.z>.82*uPose.z && vM!=3. && abs(p.y)<.012){
-              float band=fract((uPose.z-p.z)/.095);
-              vC=band<.50?vec3(.92,.74,.46):vec3(.92,.105,.026);vM=6.;
-            }
-            float t=clamp((p.z-.27)/(uPose.z-.27),0.,1.)*16.;
-            int i=min(15,int(t));vec3 forward=normalize(uBlank[i+1]-uBlank[i]);
-            vec3 right=normalize(vec3(forward.z,0.,-forward.x)),up=cross(forward,right);
-            p=mix(uBlank[i],uBlank[i+1],t-float(i))+right*p.x+up*p.y;
-            n=right*n.x+up*n.y+forward*n.z;
-          }
-        }else if(uKind==3.){
-          float t=aP.z;
-          vec3 chord=uLineB-uLineA;
-          vec2 side=vec2(chord.z,-chord.x)/max(.001,length(chord.xz));
-          vec3 bow=vec3(side.x*uPose.y,-uPose.x,side.y*uPose.y);
-          p=mix(uLineA,uLineB,t)+4.*t*(1.-t)*bow;
-          vec3 tangent=chord+4.*(1.-2.*t)*bow;
-          vec4 clip=uVP*vec4(p,1.),direction=uVP*vec4(tangent,0.);
-          vec2 screen=(direction.xy*clip.w-clip.xy*direction.w)*uPixels;
-          vec2 perp=vec2(-screen.y,screen.x)/max(length(screen),.0001);
-          gl_Position=clip;gl_Position.xy+=aP.x*perp/uPixels*clip.w*1.15*uPose.z;
-          vC*=uPose.z*uPose.z;
-          vP=p;vN=vec3(0.,1.,0.);return;
-        }
-        vP=(uModel*vec4(p,1.)).xyz;vN=normalize(mat3(uModel)*n);
-        gl_Position=uVP*vec4(vP,1.);
-      }`,PREC+`
-      in vec3 vP,vN,vC,vLocal;flat in float vM;
-      uniform vec3 uEye,uSun,uMoon,uDirect,uMoonlight,uAmbient,uLower,uFog;
-      uniform vec4 uLamp,uSkinWater,uMarking;uniform vec3 uSeaTint;
-      uniform float uMirror,uDensity,uPattern,uKind;
-      ${SKY_RADIANCE}
-      out vec4 o;
-      void main(){
-        if(uMirror>.5 && vP.y<0.)discard;
-        vec3 V=normalize(uEye-vP),N=normalize(vN);if(dot(N,V)<0.)N=-N;
-        vec3 alb=vC;float shine=27.,metal=.11,edge=(1.-max(0.,dot(N,V)))*(1.-max(0.,dot(N,V)));
-        if(vM==1.){ // scales overlap, following the lateral line, leaving the head smooth
-          float z=vLocal.z+(uKind==1.?uMarking.x:0.),y=vLocal.y;
-          float flank=(1.-smoothstep(.23,.31,z))*smoothstep(-.27,-.18,z);
-          float bars=sin(z*112.+2.2*sin(47.*y+z*19.)+1.3*sin(z*61.+y*25.));
-          if(uPattern==1.)alb*=1.-.51*flank*smoothstep(.003,.065,y)*smoothstep(.34,.88,bars);
-          if(uPattern==2.)alb*=1.-.36*flank*smoothstep(.12,.85,sin(46.*z+sin(y*19.)))*smoothstep(-.10,.01,y);
-          if(uPattern==7.)alb=mix(alb,alb*vec3(.46,.57,.66),flank*.52*smoothstep(.12,.87,sin(63.*z+14.*y)));
-          if(uPattern==8.)alb*=1.-.42*flank*smoothstep(.19,.85,cos(78.*z-25.*y))*smoothstep(-.066,.058,y);
-          if(uPattern==9.){ // broken camouflage across the ocular side of a flatfish
-            float patches=sin(57.*vLocal.x+15.*z+sin(39.*z))*sin(78.*z-22.*vLocal.x);
-            alb*=.78+.40*smoothstep(-.4,.85,patches)*smoothstep(-.01,.045,y);
-          }
-          if(uPattern==13.){
-            float band=smoothstep(-.36,.18,cos(49.*z+2.4*sin(12.*y)+1.));
-            alb*=1.-.86*band*(1.-smoothstep(.28,.47,abs(z-.04)));
-          }
-          if(uPattern==11. || uPattern==12.){
-            float lateral=1.-smoothstep(.001,.005,abs(y-.012-.018*smoothstep(-.2,.16,z)));
-            float side=1.-smoothstep(.31,.44,abs(z));
-            if(uPattern==11.){
-              float shoulder=1.-smoothstep(.6,1.,length(vec2((z-.17)/.041,(y-.042)/.027)));
-              alb*=1.-.72*max(shoulder,lateral*.7)*side;
-            }else alb=mix(alb,vec3(.49,.48,.39),.65*lateral*side);
-          }
-          if(uPattern==10.)alb*=vec3(.84,.94,1.06)*(.93+.07*sin(z*172.+28.*y));
-          if(uPattern==5.)alb*=1.-.36*flank*(1.-smoothstep(-.07,.0,y))*smoothstep(.36,.89,cos(126.*y+z*5.));
-          if(uPattern==3. || uPattern==4. || uPattern==6.){
-            vec2 grid=vec2(z*39.,y*44.); grid.x+=.48*floor(grid.y);
-            vec2 cell=floor(grid),jitter=fract(sin(vec2(dot(cell,vec2(37.2,19.7)),dot(cell,vec2(23.4,61.2))))*4375.);
-            vec2 q=(fract(grid)-.5-(jitter-.5)*.52)*vec2(1.,1.18);
-            float size=.055+.13*jitter.y;
-            float spot=(1.-smoothstep(size,size+.09,length(q)))*smoothstep(.10,.63,jitter.x);
-            alb=mix(alb,uPattern==3.?vec3(.016,.077,.11):uPattern==6.?vec3(.27,.36,.30):alb*.43,spot*flank);
-          }
-          vec2 rows=vec2(z*90.,y*88.); rows.x+=mod(floor(rows.y),2.)*.5;
-          vec2 tile=fract(rows)-.5;
-          float ridge=(1.-smoothstep(.035,.19,abs(length(vec2(tile.x,tile.y*.83)+vec2(.0,.18))-.48)))
-            *(1.-smoothstep(.20,.85,max(fwidth(rows).x,fwidth(rows).y)));
-          alb*=1.+.16*ridge*flank;shine=74.;metal=.13;
-          // Blue-violet and silver are strongest on the glancing side of a turned fish.
-          alb=mix(alb,alb*vec3(.76,.98,1.14),edge*.64);
-        }else if(vM==8.){ // smooth, wet skin of a conger
-          metal=.08;shine=103.;
-        }else if(vM==2.){metal=.18;shine=21.;} // fin membrane
-        else if(vM==3.){metal=.44;shine=80.;} // eye, ferrules, spool
-        else if(vM==4.){ // cork pores and closely wound blank bindings
-          alb*=.91+.09*sin(vLocal.z*214.+1.4*sin(vLocal.x*370.));
-          metal=.035;
-        }else if(vM==7.){ // dimples break the moving flash into little facets
-          vec2 q=vLocal.xz*280.;vec2 cell=floor(q);
-          vec2 d=fract(q)-.5+vec2(.13*sin(dot(cell,vec2(2.7,6.1))));
-          float dent=1.-smoothstep(.06,.46,length(d));
-          alb*=1.-.19*dent;shine=38.;metal=.53;
-        }else if(vM==5.){ // open mesh conforms to the bowl of the net
-          vec2 uv=vec2(vLocal.z+.82*vLocal.x,vLocal.z-.82*vLocal.x)*17.;
-          vec2 cell=fract(uv),d=min(cell,1.-cell);if(min(d.x,d.y)>.040)discard;
-          alb=vec3(.034,.058,.044)*(.78+.22*cos(uv.x*3.14));metal=.023;
-        }
-        if(uKind==1. && (vM==1. || vM==8.) && uMarking.w>0.){
-          // Two broken flank flecks ride on the skin as it flexes. Flatfish show them on the eyed side.
-          float y=uPattern==9.?vLocal.x:vLocal.y;
-          vec2 q=vec2((vLocal.z-uMarking.y)/uMarking.w,(y-uMarking.z)/(.22*uMarking.w));
-          q.y+=q.x*(.35+uMarking.x*21.);
-          float flecks=max(1.-smoothstep(.40,1.,dot(q,q)),
-            .76*(1.-smoothstep(.08,.64,dot(q-vec2(1.36,.75),q-vec2(1.36,.75)))));
-          if(uPattern==9.) flecks*=smoothstep(.0,.02,vLocal.y);
-          alb*=1.-.43*flecks;
-        }
-        vec3 lambert=mix(uLower,uAmbient,.30+.70*max(N.y,0.))*.86;
-        lambert+=uDirect*(.055+.55*max(dot(N,uSun),0.))+uMoonlight*(.13+.53*max(dot(N,uMoon),0.));
-        vec3 lamp=uLamp.xyz-vP;float lampLight=uLamp.w/(1.+dot(lamp,lamp)*.44);
-        vec3 c=alb*(lambert+lampLight*vec3(.62,.41,.22)*(.4+.6*max(dot(N,normalize(lamp)),0.)));
-        c+=metal*(uDirect*pow(max(dot(N,normalize(V+uSun)),0.),shine)
-                +uMoonlight*pow(max(dot(N,normalize(V+uMoon)),0.),shine*.7));
-        c+=metal*edge*uAmbient*.64;
-        if(vM==1.){
-          vec3 refl=reflect(-V,N);
-          float silver=smoothstep(-.05,.09,-vLocal.y)*(.5+.5*edge);
-          vec2 uv=vec2(atan(refl.x,refl.z)/6.2831853+.5,asin(clamp(refl.y,0.,1.))/1.5707963);
-          vec3 sky=skyRadianceAt(uv,2.8);
-          c+=mix(.28*uLower,sky,smoothstep(-.08,.40,refl.y))*(.037+.095*silver+.045*edge);
-        }
-        if(vM==6.)c+=vC*(.30+.45*(1.-smoothstep(-.08,.08,uSun.y))); // lacquered float tip catches the light
-        if(uKind==1. && uSkinWater.w>0.){
-          float immersion=dot(uSkinWater.xy,vP.xz)+uSkinWater.z-vP.y;
-          float wet=smoothstep(-.009,.02,immersion);
-          float submerged=smoothstep(0.,1.,immersion*uSkinWater.w);
-          c=mix(c,c*vec3(.36,.64,.68)+uSeaTint*(.36+submerged*.57),wet*(.81+.19*submerged));
-          c+=(1.-smoothstep(.0,.011+fwidth(immersion),abs(immersion)))*uAmbient*.16;
-        }
-        float fog=1.-exp(-length(vP-uEye)*uDensity);
-        o=vec4(mix(c,uFog,fog),1.);
-      }`,'fishing tackle');
-  },
   buildTackle(){
     const B=new MeshBuilder();
     for(let i=0;i<20;i++){
@@ -1273,12 +1103,11 @@ const FishingVisual = {
     if(f.phase!=='fight' || !f.rail || !(f.rail.netAge<.85))return null;
     return this.gearPose(this.fightPose()).low;
   },
-  draw(boatShader,mirrored,vp,eye){
+  draw(mirrored,vp,eye){
     const f=Fishing,m=f.phase;
-    if(!this.shader)this.init();
     if(m!=='off' && !this.rigs)this.buildTackle();
-    const P=this.shader;gl.useProgram(P.p);
-    gl.uniform1i(P.u.uSkyReflection,4);
+    const P=PR.tackle;
+    bindTexture(P,'uSkyReflection',reflectionTex);
     setU(P,'uVP',vp);setU(P,'uEye',eye);setU(P,'uMirror',+mirrored);
     setU(P,'uSun',Sky.sunDir);setU(P,'uDirect',Sky.sunCol);setU(P,'uMoon',Sky.moonDir);
     setU(P,'uMoonlight',Sky.moonCol);setU(P,'uAmbient',Sky.ambTop);setU(P,'uLower',Sky.ambBot);
@@ -1289,7 +1118,7 @@ const FishingVisual = {
       const model=M4.trs(pos,yaw,pitch,roll);
       for(let j=0;j<12;j++)model[j]*=scale;
       setU(P,'uModel',model);setU(P,'uKind',kind);setU(P,'uPose',pose);setU(P,'uPattern',pattern);
-      gl.bindVertexArray(mesh.vao);gl.drawArrays(gl.TRIANGLES,0,count);
+      drawMesh(P,mesh,State.opaque,0,count);
       return model;
     };
     const gear=pose=>{
@@ -1300,7 +1129,7 @@ const FishingVisual = {
         const yaw=Math.atan2(d[0],d[2]), pitch=-Math.atan2(d[1],Math.hypot(d[0],d[2]));
         const model=M4.trs(start,yaw,pitch,0);
         for(let i=8;i<11;i++)model[i]*=length;
-        setU(P,'uModel',model);gl.bindVertexArray(mesh.vao);gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+        setU(P,'uModel',model);drawMesh(P,mesh,State.opaque,0,mesh.count);
       };
       segment(this.netPole,rig.joint,rig.butt);
       if(rig.moving>0){
@@ -1329,7 +1158,7 @@ const FishingVisual = {
         const {x,y,z,turn,length}=fish;
         drawFish(fish,[x,y,z],turn.yaw,turn.pitch,turn.roll,length,turn.swim,turn.amplitude,fish.water);
       }
-      if(m==='off'){gl.useProgram(boatShader.p);return;}
+      if(m==='off')return;
       if(m!=='fight'){
         const fish=this.freeSwimmer();
         if(fish)drawFish(fish,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,fish.swim ?? S.t*4.6,.14);
@@ -1340,25 +1169,25 @@ const FishingVisual = {
       gear(fish);
       drawFish(fish,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,
         f.age*3.1,.05+.03*Math.sin(f.age*1.7)**2);
-      gl.useProgram(boatShader.p);return;
+      return;
     }
     const rod=f.rod,motion=FishingRodMotion,arm=motion.pose(),tip=arm.tip;
     const cast=m==='cast',inWater=['wait','retrieve','bite','fight'].includes(m),chase=FishingStation.chaseActive();
     const rodMesh=this.rod(rod);
     if(chase)draw(this.rodSocket,arm.grip,Boat.heading+Math.PI/2,0,0,1,0,[0,0,1,0]);
-    gl.uniform3fv(P.u.uBlank,motion.blank);setU(P,'uWheelParts',rodMesh.wheelParts);
+    setU(P,'uBlank',motion.blank);setU(P,'uWheelParts',rodMesh.wheelParts);
     setU(P,'uTurns',[motion.spool,motion.rotor,motion.crank]);setU(P,'uPalm',[rodMesh.singleHandCount,motion.reelHand]);
     draw(rodMesh,arm.grip,arm.yaw,arm.pitch,arm.roll,1,2,[0,0,rod.length,+(f.method==='bottom')],0,chase?rodMesh.bareCount:motion.reelHand>.005 && !(f.rail?.netAge<.85)?rodMesh.count:rodMesh.singleHandCount);
     const line=(a,b,sag,side=0,width=1)=>{
       setU(P,'uKind',3);setU(P,'uPose',[sag,side,width,0]);setU(P,'uLineA',a);setU(P,'uLineB',b);
       setU(P,'uPixels',mirrored?[MirrorView.w,MirrorView.h]:[RT.w,RT.h]);
-      gl.bindVertexArray(this.line.vao);gl.drawArrays(gl.TRIANGLES,0,this.line.count);
+      drawMesh(P,this.line,State.opaque,0,this.line.count);
     };
     if (m==='sound') {
       const lead=FishingLead.tipPoint(arm);
       draw(this.lead,lead,arm.yaw,0,0,1,0,[0,0,1,0]);
       line(tip,lead,FishingLead.stage==='cast'?.11:.025);
-      gl.useProgram(boatShader.p);return;
+      return;
     }
     let end,pose;
     const jig=f.baitId==='jig', spoon=f.baitId==='spoon', popper=f.baitId==='popper', feather=f.baitId==='feather';
@@ -1462,7 +1291,6 @@ const FishingVisual = {
         line(contact,end,.10*sag*(1-t),0,.69);
       }else line(tip,end,sag,drift);
     }
-    gl.useProgram(boatShader.p);
   }
 };
 

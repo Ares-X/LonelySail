@@ -337,7 +337,12 @@ const State = {
   // The land: its depth first (no colour), and the relief patches, which cull the back face.
   depthOnly:renderState({depth:'less-equal', write:true, colorMask:0}),
   opaqueCulled:renderState({depth:'less-equal', write:true, cull:'back'}),
-  depthOnlyCulled:renderState({depth:'less-equal', write:true, cull:'back', colorMask:0})
+  depthOnlyCulled:renderState({depth:'less-equal', write:true, cull:'back', colorMask:0}),
+  // The reef apparition's box, like the sleeper's but writing depth.
+  blendedCullFrontWritten:renderState({depth:'less-equal', write:true, cull:'front', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
+  blendedCullBackWritten:renderState({depth:'less-equal', write:true, cull:'back', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
+  // The part of a floe below the water: only what lies behind the water's depth, blended by its alpha, nothing written.
+  submerged:renderState({depth:'greater', blend:{color:{srcFactor:'src-alpha', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'src-alpha', dstFactor:'one-minus-src-alpha'}}}),
 };
 function pipelineDescriptor(P, to, mesh, state) {
   return {
@@ -459,6 +464,12 @@ const fullscreen = {buffers:[], layouts:[], index:null, count:3, key:'fullscreen
 const stripQuad = {buffers:[], layouts:[], index:null, count:4, key:'strip', topology:'triangle-strip'};
 function drawFS(P, state = State.overlay) { draw(P, fullscreen, state); }
 
+// readPixels: copy a single-sample texture (made with target:true) into a buffer that can be mapped for reading. Call
+// between beginCommands and submitCommands, outside a pass. bytesPerRow is a multiple of 256.
+function copyTextureToBuffer(texture, buffer, bytesPerRow) {
+  encoder.copyTextureToBuffer({texture:texture.texture}, {buffer, bytesPerRow}, [texture.width, texture.height]);
+}
+
 /* ---------------- helpers WebGL had built in ---------------- */
 const utilityVertex = `@vertex fn main(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
   return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
@@ -510,5 +521,6 @@ function resolveDepth(from, to) {
 export {
   State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
   makeIndex, makeMesh, makeTarget, makeTexture, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
-  timeNextFrame, trilinear, updateBuffer, vertexLayout, withCommands, writeTexture
+  timeNextFrame, trilinear, updateBuffer, vertexLayout, withCommands, writeTexture,
+  copyTextureToBuffer
 };

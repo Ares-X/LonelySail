@@ -18,6 +18,8 @@ const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
 canvasContext.configure({ device, format:canvasFormat, alphaMode:'opaque' });
 // Scene colour is linear half-float on every WebGPU device, multisampled or not.
 const COLOR_FORMAT = 'rgba16float', DEPTH_FORMAT = 'depth24plus';
+// The dock preview cards: 8-bit sRGB colour and 16-bit depth, as the baseline's renderbuffers.
+const DOCK_COLOR_FORMAT = 'rgba8unorm-srgb', DOCK_DEPTH_FORMAT = 'depth16unorm';
 
 // What the passes not yet moved to WebGPU still import. Half-float colour is always available now,
 // so their sRGB storage path is dead and goes when each pass is ported.
@@ -25,6 +27,6 @@ const HAS_FLOAT = true, COLOR_FORMAT_NAME = 'RGBA16F', COLOR_STORAGE = '', color
 const coastAnisotropy = null, parallelCompile = null, storageScale = new Float32Array([1,1,1,0]);
 
 export {
-  COLOR_FORMAT, COLOR_FORMAT_NAME, COLOR_STORAGE, DEPTH_FORMAT, HAS_FLOAT, adapter, canvas, canvasContext, canvasFormat,
+  COLOR_FORMAT, COLOR_FORMAT_NAME, COLOR_STORAGE, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT, HAS_FLOAT, adapter, canvas, canvasContext, canvasFormat,
   coastAnisotropy, colorStorageBinding, device, gl, parallelCompile, storageScale
 };
