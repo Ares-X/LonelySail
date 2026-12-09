@@ -1,6 +1,6 @@
-# Spawn 引擎：内核架构、帧结构、GPU 资源管理与调度
+# 参考引擎：内核架构、帧结构、GPU 资源管理与调度
 
-这一页讲 Spawn 自研 WebGPU 引擎的“内核”一层：GPU 设备由谁持有、管线怎么建怎么缓存、bind group / buffer / texture 怎么分配复用与释放、一帧的命令怎么编码与切成几次 `queue.submit`、场景数据怎么从 CPU 同步到 GPU、GPU 计时与按设备能力调画质的机制。材料是 Spawn 学习包 `spawn-engine-kit/`（2026-12-09 从一个真实世界 `@roundflower63cfc/game-1` 抓取，并用真实 Chrome / Apple metal-3 录下 400 次提交的 GPU 调用轨迹）。下文所有出处路径都相对 `spawn-engine-kit/`；内核是压缩代码，局部变量名无意义，文中提到的 `NF`、`Ou` 等是格式化后文件里的压缩名，只用于定位。Render Bundle 与 GPU 剔除的细节见同目录的 `gpu-driven.md`，这里只写到调度层面。
+这一页讲参考引擎的“内核”一层：GPU 设备由谁持有、管线怎么建怎么缓存、bind group / buffer / texture 怎么分配复用与释放、一帧的命令怎么编码与切成几次 `queue.submit`、场景数据怎么从 CPU 同步到 GPU、GPU 计时与按设备能力调画质的机制。材料是参考引擎学习包 `webgpu-reference-kit/`（2026-12-09 从一个真实世界 `@roundflower63cfc/game-1` 抓取，并用真实 Chrome / Apple metal-3 录下 400 次提交的 GPU 调用轨迹）。下文所有出处路径都相对 `webgpu-reference-kit/`；内核是压缩代码，局部变量名无意义，文中提到的 `NF`、`Ou` 等是格式化后文件里的压缩名，只用于定位。Render Bundle 与 GPU 剔除的细节见同目录的 `gpu-driven.md`，这里只写到调度层面。
 
 可信度标记：不加标记的结论是对着源码读到的；“推断：”是由代码结构或录制数据推出来的；“未确定：”是没查清的。
 
@@ -8,7 +8,7 @@
 
 ## 0. 一页总览
 
-| 层面 | Spawn 的做法（一句话） | 主要出处 |
+| 层面 | 参考引擎的做法（一句话） | 主要出处 |
 | --- | --- | --- |
 | 运行拓扑 | GPU 设备、所有 GPU 对象、命令编码与提交都在沙箱 iframe “wall” 里；`draws`、`~realm` 的一部分、`~`、`makes`、`pictured` 的内嵌代码都在 wall 里执行 | `engine/live-index.json` 的 `wall` 列表 |
 | 设备 | 适配器开 `timestamp-query`、`indirect-first-instance`、`rg11b10ufloat-renderable`、三族压缩纹理；HDR 显示器上画布用 `rgba16float` + `toneMapping: extended` | `ai-kit/data/device.json`；`engine/pretty/kernel/~realm.js:2158-2170` |
@@ -30,7 +30,7 @@
 
 ### ① 原理
 
-Spawn 是一个托管别人游戏的平台，所以 GPU 被关在一个跨源沙箱 iframe（“wall”）里：页面与世界逻辑拿不到 GPU 对象，只能经 MessagePort 发指令。学习包记录了实跑时在 wall 里执行的代码：`~realm` 的一部分（198 004 字符）、整个 `draws`（436 324）、`~`、`makes` 的内嵌字符串、`pictured` 的内嵌字符串、`readback`、`slots`、`settle` 等 24 个内核 hand（`engine/live-index.json` 的 `wall` 项）。所以“主帧 vs wall”的分工是：
+参考引擎是一个托管别人游戏的平台，所以 GPU 被关在一个跨源沙箱 iframe（“wall”）里：页面与世界逻辑拿不到 GPU 对象，只能经 MessagePort 发指令。学习包记录了实跑时在 wall 里执行的代码：`~realm` 的一部分（198 004 字符）、整个 `draws`（436 324）、`~`、`makes` 的内嵌字符串、`pictured` 的内嵌字符串、`readback`、`slots`、`settle` 等 24 个内核 hand（`engine/live-index.json` 的 `wall` 项）。所以“主帧 vs wall”的分工是：
 
 - 主帧（页面）：加载器、会话、界面；把 ECS 状态与输入通过共享内存 / 消息交给 wall。
 - wall：持有 `GPUAdapter`/`GPUDevice`、画布上下文；跑 ECS 的一份（`~`、`makes`）、场景到绘制数据（`pictured`）、命令编码与提交（`draws`）、GPU realm（`~realm`：管线、模块、显存账）。
@@ -42,9 +42,9 @@ Spawn 是一个托管别人游戏的平台，所以 GPU 被关在一个跨源沙
 
 - 设备就绪后的设置：`engine/pretty/kernel/~realm.js:2158-2170`（函数 `lc`）。先在 OffscreenCanvas 上试 `rgba16float` + `toneMapping: { mode: "extended" }`（非 WebKit 且 HDR 媒体查询命中时），试成功画布就用 `rgba16float`，否则用 `getPreferredCanvasFormat()`；同时挂 `device.lost`：标记 realm 已失、通知各单元、`device.destroy()`。
 - 画布配置：`~realm.js:1810-1815`（`oo2`）。只有尺寸或 alpha 模式变化时才 `unconfigure` + `configure`；`usage` 是 23（渲染附件、纹理绑定、拷入、拷出）；HDR 时带 `toneMapping`。`getCurrentTexture()` 在这里取。
-- 中间画面 “the glass (Spawn)”：`~realm.js:1737-1740`（`de`）。渲染尺寸与画布不同或需要回读时，最后一个通道画到这张中间纹理，帧末 `copyTextureToTexture` 到画布（`~realm.js:1821-1830`，`rx`）。录制里两张 `the glass (Spawn)` 被创建过（`ai-kit/data/textures.json`），但稳态帧的 `onto the screen` 直接画到画布（`ai-kit/data/FRAME.md` 第 27 行阶段表）。
+- 中间画面 “the glass (参考引擎)”：`~realm.js:1737-1740`（`de`）。渲染尺寸与画布不同或需要回读时，最后一个通道画到这张中间纹理，帧末 `copyTextureToTexture` 到画布（`~realm.js:1821-1830`，`rx`）。录制里两张 `the glass (参考引擎)` 被创建过（`ai-kit/data/textures.json`），但稳态帧的 `onto the screen` 直接画到画布（`ai-kit/data/FRAME.md` 第 27 行阶段表）。
 - 错误：`~realm.js:1903-1913` 挂 `uncapturederror`，记录并在 `GPUOutOfMemoryError` 时触发一次显存报告；`~realm.js:1781-1800`（`ge`）是“设备丢失/画布失败”的上报，附带“当时显存里站着多少 MB”、渲染尺寸、拒绝次数等。
-- 按通道归因的校验错误：`draws.js:7337-7365`。每个编码器开一个 `validation` 错误作用域（`lX`），`popErrorScope` 的结果回到对应通道（`FV`）：出错的通道标记 `refused`、之后不再画、上报 “refused <通道标签>”；连续干净后全局关掉这些作用域（变量 `pt`）以省开销。编码时抛 JS 异常的通道由 `kF`（`draws.js:11260-11278`）接住，用一个兜底的 “the picture alone (Spawn)” 通道代替，帧继续。
+- 按通道归因的校验错误：`draws.js:7337-7365`。每个编码器开一个 `validation` 错误作用域（`lX`），`popErrorScope` 的结果回到对应通道（`FV`）：出错的通道标记 `refused`、之后不再画、上报 “refused <通道标签>”；连续干净后全局关掉这些作用域（变量 `pt`）以省开销。编码时抛 JS 异常的通道由 `kF`（`draws.js:11260-11278`）接住，用一个兜底的 “the picture alone (参考引擎)” 通道代替，帧继续。
 - Safari GPU 进程断连：`~realm.js:1167-1174`（`km`）遇到 `XPC_ERROR|interrupted connection` 时排队重试建管线。
 
 ### ③ 数据结构与调用链
@@ -68,7 +68,7 @@ Spawn 是一个托管别人游戏的平台，所以 GPU 被关在一个跨源沙
 
 ### ① 原理
 
-Spawn 的管线来自两处：内核自带的少数程序（GPU 剔除、“到场画面”等），以及引擎库/世界模块声明的通道（`passes`）。共同点：
+参考引擎的管线来自两处：内核自带的少数程序（GPU 剔除、“到场画面”等），以及引擎库/世界模块声明的通道（`passes`）。共同点：
 
 1. **全部异步**：`createRenderPipelineAsync` / `createComputePipelineAsync`；同步创建只作为失败后的诊断重试。
 2. **两级缓存**：着色器模块按代码哈希去重；管线按“描述符 JSON 去掉 label 后的哈希 + 各模块代码的哈希”缓存。缓存值是 `WeakRef`，配 `FinalizationRegistry` 在对象被回收时清键——管线没人用就让浏览器回收，不常驻。
@@ -76,7 +76,7 @@ Spawn 的管线来自两处：内核自带的少数程序（GPU 剔除、“到�
 4. **成本上限**：每个描述符有一个估算的“重量”（代码长度相关，单位注释里叫“千分之一部手机的余量”）。超过设备上限的程序直接拒绝，报 “this device makes no program as heavy …”（`~realm.js:1081`）；编译以 `internal` 错误失败时，会把这台设备的上限调低（`v0`，`~realm.js:1063-1066`），并通过 `heavy` 回调告诉页面。
 5. **失败处理**（`~realm.js:1196-1206`）：失败后查 `getCompilationInfo()`，有 WGSL 错误就放弃；否则重试一次；仍失败就用同步创建 + 三个错误作用域（`out-of-memory`、`internal`、`validation`）再试，以拿到准确的错误类别（`o1`，`~realm.js:1161-1166`）。
 6. **Safari 特殊路径**（`l3` = WebKit 识别，`~realm.js:789`）：开一个 Worker 池，每个 Worker 自己 `requestDevice`，主线程把 WGSL 和序列化的描述符发过去，Worker 里建管线、计时，再用一个“render bundle 探针”校验：开一个与管线目标格式一致的 bundle 编码器、`setPipeline`、`finish`，看校验作用域有没有报错（`hk`/`oo`，`~realm.js:741-760`；池子 `hr`，`:815-828`；分派 `pk`，`:916-928`）。推断：目的是借浏览器的共享着色器缓存，在 Worker 里把编译开销转嫁出去，并提前知道哪些管线在这台设备上能用；编得快的键记进 `__made`（`~realm.js:833`，慢于 100 ms 的加 `!` 后缀），下次会话据此调度。另外 WebKit 上管线缓存键会把 `cullMode: back` 当作 `none`（`~realm.js:1209`）。未确定：这是规避 WebKit 的剔除问题还是只为合并缓存键。
-7. **浏览器内部管线预热**：`nr`（`~realm.js:1286-1293`，标签 “the browser's own (Spawn)”）建一个最小的渲染管线和计算管线，各做一次 `drawIndirect`、`drawIndexedIndirect`、`dispatchWorkgroupsIndirect`、带时间戳的通道、`resolveQuerySet`，提交后再对 `rgba8unorm` 和 `rgba8unorm-srgb` 各做一次 `copyExternalImageToTexture`。推断：这些操作在浏览器里会触发内部的校验 / 拷贝管线编译，提前做一次，避免游戏第一次用到时卡一帧。
+7. **浏览器内部管线预热**：`nr`（`~realm.js:1286-1293`，标签 “the browser's own (参考引擎)”）建一个最小的渲染管线和计算管线，各做一次 `drawIndirect`、`drawIndexedIndirect`、`dispatchWorkgroupsIndirect`、带时间戳的通道、`resolveQuerySet`，提交后再对 `rgba8unorm` 和 `rgba8unorm-srgb` 各做一次 `copyExternalImageToTexture`。推断：这些操作在浏览器里会触发内部的校验 / 拷贝管线编译，提前做一次，避免游戏第一次用到时卡一帧。
 
 ### ② 源码位置
 
@@ -183,7 +183,7 @@ Spawn 的管线来自两处：内核自带的少数程序（GPU 剔除、“到�
 - ECS 的全部组件数据在一块共享内存里（`t.u32`）。GPU 上有一个同样布局的缓冲 `memory`（usage 140 = STORAGE | COPY_SRC | COPY_DST），容量不够就翻倍、拷旧内容、销毁旧缓冲（同一函数里的 `Y`/`m`）。
 - 不是整块上传。着色器会读哪些组件字段，由 `reads(...)` 事先登记成一张“GPU 可见”位图；ECS 每次写入都触发监听器（`t.hears(...)`），只有落在 GPU 可见字段上的写才在脏位图里置位——**每个 u32 一位**。
 - 每帧在编码前 flush（`copies` → `gives(N)`）：扫描脏位图（整 32 字全干净时一次跳 32 个），每一段连续的脏字发一次 `writeBuffer`，然后清位图。时钟字段单独由 `clocks` 写。
-- 之后 GPU 上的计算通道（`Spawn's pass of now` / `now_things`，`~realm.js:568` 的数据表）从 `memory` 算出本帧实例表 `the things of now`/`the frame`，剔除再从那里取（见 `gpu-driven.md`）。
+- 之后 GPU 上的计算通道（`参考引擎's pass of now` / `now_things`，`~realm.js:568` 的数据表）从 `memory` 算出本帧实例表 `the things of now`/`the frame`，剔除再从那里取（见 `gpu-driven.md`）。
 
 ### ③ 依据
 
@@ -254,7 +254,7 @@ Spawn 的管线来自两处：内核自带的少数程序（GPU 剔除、“到�
 **编码器门面**（`~realm.js:1618-1645` 的 `fh` 类、`:1952-1966`）：
 
 - `encodes()` 给一个新的 `GPUCommandEncoder`，外面包一层：遇到拷贝/清空/解析查询这类“通道外命令”时自动结束当前打开的计算通道。
-- `computes(编码器, 标签)` 复用当前打开的计算通道；只有在“计时打开、且标签换了”时才开新通道。所以不计时的帧里，连续的派发全挤在一个计算通道里——录制里一个 “culling (Spawn)” 计算通道装了 13 个管线的 14 次派发（`ai-kit/data/FRAME.md` 的典型帧）；而 63 帧里粒子各阶段是分开的 `particles step`/`particles counted`/… 通道。推断：这 63 帧就是开了计时的帧。
+- `computes(编码器, 标签)` 复用当前打开的计算通道；只有在“计时打开、且标签换了”时才开新通道。所以不计时的帧里，连续的派发全挤在一个计算通道里——录制里一个 “culling (参考引擎)” 计算通道装了 13 个管线的 14 次派发（`ai-kit/data/FRAME.md` 的典型帧）；而 63 帧里粒子各阶段是分开的 `particles step`/`particles counted`/… 通道。推断：这 63 帧就是开了计时的帧。
 - `renders()` 开渲染通道时顺带按计时状态填 `timestampWrites`；画到画布或中间画面时设置视口。
 - `copies()` 是一个跨帧共享的“拷贝编码器”，上传类的拷贝命令写这里，下一次提交时排在最前（`hands`，`~realm.js:1963-1965`）。
 
@@ -273,7 +273,7 @@ Spawn 的管线来自两处：内核自带的少数程序（GPU 剔除、“到�
 ### ② 依据
 
 - `ai-kit/data/FRAME.md` “How a frame is split into submits”：1 次提交 62 帧、2 次 167 帧、3 次 1 帧；2 次提交的三种形状分别是“画布单独”（72 帧）、“`surfaces` 之后切”（67 帧）、“`surfaces` 之后切 + 剔除在前”（26 帧）。
-- 录制钩子记下的每通道编码 CPU 时间（`frame_trace.json` 的 `cpuMicros`，含钩子本身的开销）：每帧合计平均 0.24 ms、中位 0.21 ms、最大 1.18 ms；单通道多在 8–36 µs。即 Spawn 的编码本身很轻，按时间切分在这台机器上主要发生在“有粒子 / 剔除重算”的重帧上。
+- 录制钩子记下的每通道编码 CPU 时间（`frame_trace.json` 的 `cpuMicros`，含钩子本身的开销）：每帧合计平均 0.24 ms、中位 0.21 ms、最大 1.18 ms；单通道多在 8–36 µs。即参考引擎的编码本身很轻，按时间切分在这台机器上主要发生在“有粒子 / 剔除重算”的重帧上。
 - 每帧约 21 次绘制、14 次派发，平均 5.9 ms 一帧，1280×713（`ai-kit/data/FRAME.md` 开头）。
 
 ---
@@ -311,20 +311,20 @@ Spawn 的管线来自两处：内核自带的少数程序（GPU 剔除、“到�
 
 逐项判断：
 
-| # | Spawn 的做法 | 孤帆现状 | 判断 | 画质 / 性能收益 | 工程成本与风险 |
+| # | 参考引擎的做法 | 孤帆现状 | 判断 | 画质 / 性能收益 | 工程成本与风险 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 管线在描述符层面一次定好，绘制记录直接持有管线对象；全部异步，没就绪就跳过 | 每次 `draw` 拼三段字符串查 `Map`；缺了就同步编译 | **已有但较差，值得改** | 画质无；CPU 每次绘制省一次字符串拼接与哈希；更重要的是消除“漏进预编译清单的组合在航行中同步编译卡几十到几百毫秒”的风险 | 约 40 行，只动 `gpu.js`；不影响画面，可在迁移期做 |
 | 2 | 工具/内部管线提前预热（`nr`） | mip、深度解析管线首次使用时同步建 | **缺失且值得补** | 首次用到时的卡顿（倒影 mip、MSAA 深度解析） | 把两个工具管线加进 `preparePipelines` 清单，约 15 行 |
 | 3 | bind group 只在资源换对象时重建，按资源身份缓存 | 程序组已缓存；但 `generateMips`/`resolveDepth` 每次调用都新建视图和 bind group | **已有但较差** | CPU 小幅、减少 GC；倒影每帧生成 mip 时最明显 | 每张纹理第一次生成 mip 时把各级视图与 bind group 存在纹理对象上，尺寸重建时随纹理一起丢；约 20 行 |
-| 4 | uniform：每程序固定槽 + 脏区间，提交前一次写 | 每帧把每次绘制的块整块拷进暂存区，一次写 | **已有，没必要改** | Spawn 的合并在录制里每帧仍写 130 KB；孤帆的做法等价且更简单。只有以后要录 Render Bundle 时才需要“固定槽”（Bundle 里偏移不能每帧变） | — |
+| 4 | uniform：每程序固定槽 + 脏区间，提交前一次写 | 每帧把每次绘制的块整块拷进暂存区，一次写 | **已有，没必要改** | 参考引擎的合并在录制里每帧仍写 130 KB；孤帆的做法等价且更简单。只有以后要录 Render Bundle 时才需要“固定槽”（Bundle 里偏移不能每帧变） | — |
 | 5 | 按时间切分提交、取画布纹理前先交 | 一帧一次提交 | **没必要（现阶段）** | 2K 下 CPU 编码远小于 GPU 时间，提前交收益很小；低档 720p、慢 CPU 上 CPU 占比到两成以上时可能有个位数收益 | 若做，只做“画布通道前先 `submit` 一次”这一种切法，约 10 行；需先在核显上量 |
-| 6 | 显存账 + OOM 错误作用域 + 超预算降分辨率 | 无 OOM 处理（`targets.js:214` 的“未移植”） | **缺失且值得补（简化版）** | 核显 / 小内存设备上从“驱动崩溃或白屏”变成“降一档继续” | 只在 `allocateSceneTargets` 外包 `out-of-memory` 作用域，失败就把 `RT.pixelLimit` 降一档重试；约 30 行。不要搬 Spawn 的预算器与 GC 探针 |
+| 6 | 显存账 + OOM 错误作用域 + 超预算降分辨率 | 无 OOM 处理（`targets.js:214` 的“未移植”） | **缺失且值得补（简化版）** | 核显 / 小内存设备上从“驱动崩溃或白屏”变成“降一档继续” | 只在 `allocateSceneTargets` 外包 `out-of-memory` 作用域，失败就把 `RT.pixelLimit` 降一档重试；约 30 行。不要搬参考引擎的预算器与 GC 探针 |
 | 7 | 设备丢失上报（带当时显存 MB、渲染尺寸） | 没有 `device.lost` 处理 | **缺失且值得补** | 用户看到明确提示而不是冻结画面；日志能区分“显存爆了”和“驱动重置” | 约 15 行；可顺带估算目标纹理字节数 |
-| 8 | 校验错误按通道归因 | 第一个错误就停航，消息里没有通道名 | **可选** | 迁移调试时能直接知道哪个通道出错 | 诊断构建里给每个 `beginPass` 包 `validation` 作用域、把标签带进消息；正式构建不开（Spawn 也在确认干净后关掉）。约 20 行 |
+| 8 | 校验错误按通道归因 | 第一个错误就停航，消息里没有通道名 | **可选** | 迁移调试时能直接知道哪个通道出错 | 诊断构建里给每个 `beginPass` 包 `validation` 作用域、把标签带进消息；正式构建不开（参考引擎也在确认干净后关掉）。约 20 行 |
 | 9 | 尺寸变化：深度按尺寸入池、数据纹理拷贝保留、大纹理暂不缩 | 全部释放全部重建；自动分辨率升级失败时会反复重建几百 MB（代码注释已提到） | **已有但较差，低优先** | 减少升降档时的分配抖动与卡顿；显存峰值更低（先释放后分配已经做到） | 按 `(宽,高,格式,采样)` 做一个只保留最近一档的小池：降档后再升回原档时直接复用；约 40 行。不建议做“大纹理用子区域”，那会改采样坐标、违反迁移约束 |
 | 10 | 回读暂存缓冲成池、提交后统一 `mapAsync` | 计时帧每次新建/销毁回读缓冲 | **已有但较差，低优先** | 几乎无性能收益（每 0.5 s 一次） | 保留一块常驻回读缓冲、`mapState` 空闲时复用；约 10 行 |
-| 11 | `gpuBenchmark`：启动测分、写进 WGSL 常量、按阈值走便宜分支 | 自动分辨率从第 6 级开始，2 s 一个窗口往下试；档位按 `RenderResolution.level` 选 | **思路可借，做法不搬** | 核显首屏几秒的卡顿可以避免：把上次会话收敛到的档位按适配器信息存到 `localStorage`，下次直接从那里起步。比合成 ALU 测分更贴合孤帆的负载（像素着色 + 带宽） | 约 30 行。Spawn 的教训也要记住：在着色器里按能力常量分支，移动端的开销和编译时间都没省下来（`wear.js:90-92`），孤帆应继续用“按档位选不同目标与不同管线”而不是分支 |
-| 12 | 可增长缓冲（2 倍 / 1.5 倍、复制旧内容、代号让 bind group 重建） | 暂存区固定 1 MB、溢出就抛错；网格缓冲固定 | **暂时没必要，到时再补** | 等港口 / 植被改成存储缓冲实例化、或上 GPU 剔除时需要 | 那时按 Spawn 的“代号”办法做，约 50 行 |
+| 11 | `gpuBenchmark`：启动测分、写进 WGSL 常量、按阈值走便宜分支 | 自动分辨率从第 6 级开始，2 s 一个窗口往下试；档位按 `RenderResolution.level` 选 | **思路可借，做法不搬** | 核显首屏几秒的卡顿可以避免：把上次会话收敛到的档位按适配器信息存到 `localStorage`，下次直接从那里起步。比合成 ALU 测分更贴合孤帆的负载（像素着色 + 带宽） | 约 30 行。参考引擎的教训也要记住：在着色器里按能力常量分支，移动端的开销和编译时间都没省下来（`wear.js:90-92`），孤帆应继续用“按档位选不同目标与不同管线”而不是分支 |
+| 12 | 可增长缓冲（2 倍 / 1.5 倍、复制旧内容、代号让 bind group 重建） | 暂存区固定 1 MB、溢出就抛错；网格缓冲固定 | **暂时没必要，到时再补** | 等港口 / 植被改成存储缓冲实例化、或上 GPU 剔除时需要 | 那时按参考引擎的“代号”办法做，约 50 行 |
 | 13 | “a draw's numbers”：stride 0 的实例属性 + 偏移给每条绘制一个常数 | 无 | **到 GPU-driven 时再看** | 直接绘制时用 `firstInstance` + `instance_index` 就够；只有间接绘制且不想依赖 `indirect-first-instance` 时这个技巧才有用 | — |
 | 14 | 沙箱 wall、Worker 单元、Worker 预编译池、模块链接与 WGSL 裁剪、编译调度器、显存 GC 探针、ECS 内存镜像、计算通道合并、Render Bundle 缓存 | — | **没必要** | 都是“托管任意第三方世界”的平台需求，或解决孤帆不存在的问题（CPU 提交、未知着色器集合）。与 #152 一致，不建通用引擎 | — |
 
@@ -334,7 +334,7 @@ Spawn 的管线来自两处：内核自带的少数程序（GPU 剔除、“到�
 
 ## 10. 原创方案草稿
 
-以下是为孤帆写的草稿，不是 Spawn 代码的翻译。
+以下是为孤帆写的草稿，不是参考引擎代码的翻译。
 
 ### 10.1 管线按对象身份缓存、缺失时异步补（#1）
 
@@ -421,7 +421,7 @@ function growable(label, usage) {
 }
 ```
 
-`retire` 把对象放进一个列表，在 `submitCommands()` 之后统一 `destroy()`，对应 Spawn “先交挂起的拷贝、再销毁”的顺序。
+`retire` 把对象放进一个列表，在 `submitCommands()` 之后统一 `destroy()`，对应参考引擎 “先交挂起的拷贝、再销毁”的顺序。
 
 ---
 
@@ -444,7 +444,7 @@ function growable(label, usage) {
 
 ## 已读文件
 
-学习包（路径相对 `spawn-engine-kit/`）：
+学习包（路径相对 `webgpu-reference-kit/`）：
 
 - `README.md`、`engine/README.md` 全文；`engine/live-index.json`（用脚本列出 `wall` 项）。
 - `ai-kit/00_START_HERE.md`、`01_ENGINE_OVERVIEW.md`、`07_GLOSSARY.md`、`08_EVIDENCE.md` 全文。
@@ -465,7 +465,7 @@ function growable(label, usage) {
 
 ## 未确认
 
-1. wall 页面脚本与 `requestDevice` 的参数（`requiredLimits`）包内没有；Spawn 是否申请了提高的限制不知道。
+1. wall 页面脚本与 `requestDevice` 的参数（`requiredLimits`）包内没有；参考引擎是否申请了提高的限制不知道。
 2. 每通道 GPU 计时的解析与读回模块（经 `clocks()` 注入）包内没有；“哪些帧计时、计时帧是否就是那 63 帧”是推断。
 3. 按时间切分提交的条件里，主帧给的时刻 `lined` 的含义没查清。
 4. 显存预算器里 `l3` 是否就是 `navigator.deviceMemory`、放宽到 2.68 GB 的另一个判据 `u0` 是什么，没查清；降级路径在录制里没有运行时证据。
