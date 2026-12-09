@@ -90,10 +90,9 @@
       }
     }
   };
-  let lost = 0, restored = 0;
-  // Context events do not bubble; the capture phase sees them on the document.
-  document.addEventListener('webglcontextlost', () => { if (lost < 5) event('webgl_context_lost', {count: ++lost}); }, true);
-  document.addEventListener('webglcontextrestored', () => { if (restored < 5) event('webgl_context_restored', {count: ++restored}); }, true);
+  let lost = 0;
+  // The game raises this on the document when the GPU device is lost (src/startup/graphics-recovery.js).
+  document.addEventListener('gpudevicelost', () => { if (lost < 5) event('gpu_device_lost', {count: ++lost}); });
   const observer = new MutationObserver(() => {
     if (root.dataset.boot === 'error' && !failed) {
       failed = true;

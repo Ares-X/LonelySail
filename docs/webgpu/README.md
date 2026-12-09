@@ -32,6 +32,7 @@ node tools/webgpu/translate.cjs          # 重新生成 src/shaders/wgsl
 node tools/webgpu/translate.cjs --survey # 把清单里所有程序试译一遍，结果在 output/webgpu/wgsl/report.json
 node tools/webgpu/run.cjs --scene=storm  # 在无头 Chrome 里跑本分支，报告校验错误并截图
 node tools/webgpu/compare.cjs            # 与基线逐像素对照并计时，写 comparison.json
+node tools/webgpu/robustness.cjs --test=loss  # 设备丢失、显存分配失败、画质档管线的专项检验（用法见文件头注释）
 node tools/webgpu/diagnose.cjs --run  # 生成 checkpoint/shader-check.html（模块与管线检查页），并在无头 Chrome 里打开、打印结果
 ```
 
