@@ -10,7 +10,6 @@ import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { VoyageJournal } from '../journal/voyage-journal.js';
-import { UI } from '../ui/hud.js';
 
 import { FishMarket } from './fish-market.js';
 import { VoyageSurvival } from '../voyage/survival.js';
@@ -19,7 +18,7 @@ import { ShoreSalvage } from './shore-salvage.js';
 import { Freight, renderTreasury, renderWaveDifficulty } from './freight.js';
 import { FogVoyage } from './fog-voyage.js';
 import { activateVoyageAudio, unfoldPaper } from '../audio/voyage-audio.js';
-import { setSail } from '../voyage/aboard.js';
+import { setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from './contracts.js';
 import { compassPoint } from '../core/math.js';
 import { underway } from '../voyage/state.js';

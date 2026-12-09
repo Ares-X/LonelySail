@@ -1,3 +1,4 @@
+import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, toast } from '../ui/dom.js';
@@ -8,7 +9,6 @@ import { Weather } from '../world/weather.js';
 import { unfoldPaper } from '../audio/voyage-audio.js';
 import { Chart } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
-import { UI } from '../ui/hud.js';
 import {
   fishBehaviour, fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingConditions,
   fishingGrounds, fishingHours, fishingLayers, fishingPeriods, fishingRarities, fishingWeathers

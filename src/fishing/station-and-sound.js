@@ -14,13 +14,12 @@ import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
-import { UI } from '../ui/hud.js';
 import { fishingBedAt } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingHUD } from './catch-journal.js';
 import { S } from '../voyage/state.js';
-import { setSail } from '../voyage/aboard.js';
+import { setSail, UI } from '../voyage/aboard.js';
 
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {

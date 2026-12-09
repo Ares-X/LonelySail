@@ -1,3 +1,4 @@
+import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { archaeologyRoutes } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -18,7 +19,6 @@ import { TempleView } from '../voyage/temple-view.js';
 import { PassagePilot } from '../navigation/pilotage.js';
 import { shipClock } from '../input/helm.js';
 
-import { UI } from '../ui/hud.js';
 
 import { S, underway } from '../voyage/state.js';
 import { unlitSecondLamp } from '../render/harbour-pass.js';

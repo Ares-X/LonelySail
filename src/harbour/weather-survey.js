@@ -1,3 +1,4 @@
+import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { weatherSurveyBook } from './contract-books.js';
@@ -10,7 +11,6 @@ import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.
 
 
 import { shipClock } from '../input/helm.js';
-import { UI } from '../ui/hud.js';
 
 import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
