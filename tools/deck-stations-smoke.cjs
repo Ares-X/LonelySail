@@ -138,7 +138,12 @@ async function touch(browser){
     await page.evaluate(()=>{sailQA.advanceFrame(.04); sailQA.render();});
     assert.equal(await page.evaluate(()=>[sailQA.PassagePilot.target.id,sailQA.DeckWalk.station].join(' ')),'cape mast');
     const route=await page.locator('#route').boundingBox(), controls=await page.locator('#deck-controls').boundingBox();
-    assert.ok(route.y+route.height<=controls.y && controls.x+controls.width<=390);
+    // Active deck work precedes navigation in the sailing HUD (#340).
+    assert.ok(controls.y+controls.height<=route.y,JSON.stringify({route,controls}));
+    for(const box of [controls,route]){
+      assert.ok(box.x>=0 && box.y>=0 && box.x+box.width<=390 && box.y+box.height<=844,
+        JSON.stringify({route,controls}));
+    }
     const client=await page.context().newCDPSession(page);
     const touch=(type,x)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y:310}]:[]});
     const start=await page.evaluate(()=>sailQA.Cam.yawOff);
