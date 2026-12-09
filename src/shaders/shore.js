@@ -61,11 +61,12 @@ layout(location=2) in vec2 aIceParentPos;
 layout(location=3) in vec4 aIceParentSurvey;
 uniform float uIceParentMix;
 uniform mat4 uVP; uniform vec2 uCamXZ;
-uniform vec3 uReliefPatch; // southwest corner and width in island metres
-uniform vec2 uReliefMesh; // cell width, lattice half extent
-uniform float uSurveyArrival;
+// One instance per surveyed patch. Southwest corner, width and cell width in island metres.
+layout(location=4) in vec4 aReliefPatch;
 // x: cell width times focal pixels; y/z: cell-pixel range of the geomorph; w: 0 on the coarsest lattice.
-uniform vec4 uReliefMorph;
+layout(location=5) in vec4 aReliefMorph;
+uniform float uReliefHalf; // lattice half extent
+uniform float uSurveyArrival;
 out vec3 vW, vN; out vec2 vLP; out float vH;
 vec4 surveyedVertex(vec2 lp,float delta){
   float dx=islandReliefHeight(lp-vec2(delta,0.))-islandReliefHeight(lp+vec2(delta,0.));
@@ -76,22 +77,22 @@ void main(){
   float R=uIsl.z; float th=aPos.y;
   vec2 lp; float h=aSurvey.w, parentDrop=0.;
   if(uReliefSurvey.x>0.){
-    lp=uReliefPatch.xy+uReliefPatch.z*aPos;
+    lp=aReliefPatch.xy+aReliefPatch.z*aPos;
     vec4 vertex=surveyedVertex(lp,uReliefSurvey.y);
     // Fine patches beside coarser ones blend by each vertex's own distance.
     // Shared edges lie beyond the fine patch's selection range, so they
     // land exactly on the parent lattice and the seam stays closed.
-    float cellPixels=uReliefMorph.x/max(length(uIsl.xy+lp-uCamXZ),1.);
-    float morph=uReliefMorph.w*(1.-smoothstep(uReliefMorph.y,uReliefMorph.z,cellPixels));
+    float cellPixels=aReliefMorph.x/max(length(uIsl.xy+lp-uCamXZ),1.);
+    float morph=aReliefMorph.w*(1.-smoothstep(aReliefMorph.y,aReliefMorph.z,cellPixels));
     if(morph>0.){
       // A new edge vertex starts on its parent edge. A new cell centre
       // starts on the parent's diagonal, including its interpolated normal.
-      vec2 node=round((lp+uReliefMesh.y)/uReliefMesh.x);
+      vec2 node=round((lp+uReliefHalf)/aReliefPatch.w);
       vec2 offset=mod(node,2.);
       if(offset.x+offset.y>0.){
         vec2 parent=floor(node*.5);
         if(offset.x*offset.y>.5 && mod(parent.x+parent.y,2.)>.5)offset.y=-offset.y;
-        offset*=uReliefMesh.x;
+        offset*=aReliefPatch.w;
         parentDrop=dot(offset,offset)*morph;
         vec4 a=surveyedVertex(lp-offset,uReliefSurvey.y);
         vec4 b=surveyedVertex(lp+offset,uReliefSurvey.y);
