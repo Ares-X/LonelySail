@@ -107,7 +107,7 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 
 ## 6. 已知的坑
 
-- **点精灵**（清单里 `pointSprite: true` 的 6 个程序）翻译会失败，按第 7 节做。
+- **点精灵**（清单里 `pointSprite: true` 的 6 个程序）翻译会失败，按第 7 节做（`{points:true}`）；`pts` 已移植，另外两个本来就是实例化点的程序（波峰水滴、风吹浪沫）用同一节的 `drawPointInstances`。
 - **uniform 数组步长**：`float`、`int`、`vec2` 的 uniform 数组脚本会自动把元素换成 `Padded_<类型>`（内含一个 vec4）。`setU` 的用法不变。遇到脚本不认识的数组元素类型（结构体数组、`mat2`）它会报错停下——加规则，别绕过。Safari 没有 `uniform_buffer_standard_layout`，Chrome 有，所以**只在 Chrome 里跑通不说明布局合规**，以脚本里的 naga 校验为准。
 - **阶段间 varying**：glslang 按阶段各自编号，脚本按名字对齐。片元输入在顶点阶段找不到同名输出时脚本会报错。
 - **Y 与绕向**：离屏目标保留 naga 的裁剪空间 Y 取反，所以正面是顺时针（`gpu.js` 已处理）；只有画到画布的程序（`present`）不取反。要剔除背面的通道照基线的 `cullFace` 写 `cull:'back'` 或 `'front'`，不要自己再翻一次。
@@ -134,27 +134,37 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **每帧变的实例数据不必自己建缓冲**：网格可以只有实例属性（`makeMesh([], null, stream)`），数据是普通的 `{data, count}`，每次绘制作为 `draw` 的最后一个参数交进去（帆索就是这样）。
 - `run.cjs` 截图前和 `compare.cjs` 一样等岸线任务做完（共用 `finishCoastWork`），否则岛是低细节的替身网格。
 
-## 7. 点精灵改成实例化四边形（已定）
+## 7. 点精灵改成实例化四边形（已定，`pts` 已按此移植）
 
 六个程序：glow、marine snow、pts、released crest droplets、whale exhalation、windblown sea spray。统一做法，全部在脚本和 `gpu.js` 里，各通道不各写一套。
 
-**翻译脚本**（`ported` 表里写 `{points:true}`，在交给 glslang 之前改写 GLSL 文本；属于接线补丁）：
+**翻译脚本**（`ported` 表里写 `{points:true}`，函数 `pointSprite`，在交给 glslang 之前改写 GLSL 文本；属于接线补丁）：
 
 - 顶点阶段：
-  - `gl_PointSize` 全部换成全局变量 `pointSize_`；原 `main` 改名 `pointMain`。
+  - 在 `precision highp int;` 之后声明 `float pointSize_`、`uniform vec2 uPointPixel`（= 1 / 目标的宽高）、`out vec2 vPointCoord`。
+  - `gl_PointSize` 全部换成 `pointSize_`；原 `main` 改名 `pointMain`。
   - 原来的 `gl_VertexID`（第几个点）换成 `gl_InstanceID`。
-  - 追加新的 `main`：调用 `pointMain()`；若点的中心在裁剪体之外（`abs(x) > w`、`abs(y) > w`、`z` 出界）就把顶点放到裁剪体外（WebGL 按中心裁剪整个点，这一步保持一致）；否则 `corner = vec2(gl_VertexID & 1, (gl_VertexID >> 1) & 1) * 2.0 - 1.0`，`gl_Position.xy += corner * min(pointSize_, POINT_SIZE_MAX) * uPointPixel * gl_Position.w`，`vPointCoord = vec2(corner.x, -corner.y) * 0.5 + 0.5`。
-  - 新增 `uniform vec2 uPointPixel`（= 1 / 目标的宽高，单位是每像素点径对应的 NDC 半宽）和 `out vec2 vPointCoord`。
-- 片元阶段：`gl_PointCoord` 换成 `in vec2 vPointCoord`。
-- `POINT_SIZE_MAX` 是基线在 ANGLE 上实际的点径上限（`gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1]`）。**先在基线页面里量出来**写成脚本常量并注明来源；着色器里已有比它小的钳位时这个上限不起作用，但不能省。
+  - 追加新的 `main`：调用 `pointMain()`；`int corner_ = gl_VertexID % 6; corner_ = corner_ < 3 ? corner_ : 6 - corner_`（六个顶点对应四个角 0、1、2、3、2、1），`offset_ = vec2(corner_ & 1, corner_ >> 1) * 2.0 - 1.0`，`gl_Position.xy += offset_ * clamp(pointSize_, 1.0, 511.0) * uPointPixel * gl_Position.w`，`vPointCoord = vec2(offset_.x, -offset_.y) * 0.5 + 0.5`（点坐标 y 从点的上沿起算）。
+  - **不做“中心在裁剪体外就整个丢掉”的判断**：基线实测不是那样（见下）。四个角的 z、w 相同，z 出界或 w ≤ 0 时整个四边形被裁掉，与点的行为一致。
+- 片元阶段：`in vec2 vPointCoord`，`gl_PointCoord` 换成它。
+- 脚本对认不得的写法一律抛错：顶点阶段里有 `gl_PointCoord`、没有 `gl_PointSize`、`main` 不止一个；片元阶段里有 `gl_PointSize`、`gl_VertexID`、`gl_InstanceID` 或从不读 `gl_PointCoord`。
+- 基线实测（Chrome 158.0.8127.107，`ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)`，常量在脚本的 `POINT_SIZE_RANGE`）：
+  - `gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)` = **[1, 511]**；小于 1（0、0.5）画 1 像素，大于 511（512、4000）画 511×511，所以新 `main` 两头都钳。
+  - 点的中心在 x 或 y 裁剪范围之外时，**屏幕内的那部分仍然画出来**（64 像素的点中心在边缘外 12.8 像素，露出 19 列；400 像素的点中心在边缘外 154 像素，露出 46 列）。z 出界或 w ≤ 0 才整个丢掉。
+- 已有的整个翻译链（glslang、naga 校验、步长检查）对 `glow`、`marine snow`、`pts`、`whale exhalation` 通过。
 
-**`gpu.js`**：
+**本来就是实例化的点**（`released crest droplets`、`windblown sea spray`：`gl_InstanceID` 是波峰或网格单元，`gl_VertexID` 是其中的第几个点，没有任何顶点属性）。脚本看到顶点阶段读 `gl_InstanceID` 就自动走这条：实例照旧，每个点占 6 个顶点，`gl_VertexID` 换成 `(gl_VertexID/6)`，角由 `gl_VertexID % 6` 得出；绘制顺序仍是“先实例后点”，半透明混合不变。绘制用 `drawPointInstances(P, state, 每实例点数, 实例数)`。这类程序带顶点属性时脚本报错（每个点 6 个顶点，没有地方放逐点的属性）。两个程序都已通过翻译和 naga 校验，还没有接线绘制。
 
-- `makePoints(attributes)`：与 `makeMesh` 相同的属性描述，但缓冲按实例步进（`stepMode:'instance'`），`count` 固定为 4，拓扑 `triangle-strip`。顶点布局的 `key` 要带上步进方式和拓扑，管线才不会与普通网格混用。
-- `drawPoints(P, points, state, first, count)`：`setU(P, 'uPointPixel', [1/目标宽, 1/目标高])` 后 `draw(P, points, state, 0, 4, count)`，`firstInstance = first`。为此 `makeTarget` 要记下目标的像素尺寸，`pipelineDescriptor` 要从网格取拓扑。
-- 通道代码里 `gl.drawArrays(gl.POINTS, first, count)` → `drawPoints(P, points, state, first, count)`。
+**`gpu.js`**（不新增网格种类和拓扑，沿用帆索已经在用的“只有实例属性的网格”）：
 
-验收同第 4 节，场景选点精灵可见的（雨夜的浪花、鲸、深海）。点的位置和大小明显不对时，先核对 `POINT_SIZE_MAX` 和中心裁剪；边缘零星的差异记账。
+- 点的网格是 `makeMesh([], null, 实例属性)`：原来每个点一份的顶点属性改成每个实例一份；每个实例画 6 个顶点（两个三角形，三角形列表），四个角由 `gl_VertexID` 算出，所以管线的拓扑和普通网格相同。
+- `drawPoints(P, points, state, first, count, streamed)`：`setU(P, 'uPointPixel', [1/目标宽, 1/目标高])` 后 `draw(P, points, state, 0, 6, count, streamed, first)`；`draw` 多了最后一个参数 `firstInstance`（`gl_InstanceID` 因此从 `first` 起，点的下标保持不变，着色器用它做种子）。`makeTarget` 记下目标的像素尺寸（`{format, view}` 形式的颜色附件要自己带 `width`、`height`）。
+- 实例 `i` 读 `streamed` 的第 `i` 个元素（含 `firstInstance`），所以暂存的数据要从第 0 个点铺到 `first + count`，不是只铺 `[first, first + count)`。
+- 每帧改写的粒子数据走 `draw` 的 `streamed`（实例暂存区），不要对同一块缓冲一帧写多次；不变的点（一次建好的）用普通的实例缓冲。
+- 通道代码里 `gl.drawArrays(gl.POINTS, first, count)` → `drawPoints(P, points, state, first, count, …)`。
+- 点画在哪个目标里，管线就按那个目标建：`pts` 在场景通道的 4× 目标里已进预编译表；海雾与营火移植后，后段通道里的单采样目标（第 5、6 节）要再加一条。
+
+验收同第 4 节，场景选点精灵可见的（风暴的船首飞沫、港口、深海）。**核对点的方法**：对照工具的 `--eval` 在两边各执行同一段脚本，把一批已知大小、方向和位置的粒子放到镜头前（含半个在屏幕外的、带运动方向的船首水滴），比单靠场景里零星几十个粒子灵敏。点的位置和大小明显不对时，先核对点径范围和 `vPointCoord` 的方向；边缘零星的差异记账。注意：对照之外自己截画布时，`render()` 之后到读画布之间不能有 `await`，否则读到的是已过期的空画布。
 
 ## 8. 原来由 three 画的道具（已定）
 

@@ -232,9 +232,11 @@ function writeTexture(texture, data, [width, height, depth = 1], origin = [0, 0,
 function targetFormat(colorFormats, depthFormat = null, samples = 1) {
   return {colorFormats, depthFormat, samples, key:[colorFormats, depthFormat, samples].join()};
 }
-// colour and depth: textures, or {format, view} for one layer or level of a texture.
+// colour and depth: textures, or {format, view} for one layer or level of a texture. width, height: the pixel size of
+// the attachments, which point sprites need (drawPoints); a {format, view} attachment must carry its own.
 function makeTarget({color = [], depth = null, samples = 1}) {
-  return {...targetFormat(color.map(c => c.format), depth?.format, samples), views:color.map(c => c.view), depthView:depth?.view ?? null};
+  const {width, height} = color[0] ?? depth;
+  return {...targetFormat(color.map(c => c.format), depth?.format, samples), views:color.map(c => c.view), depthView:depth?.view ?? null, width, height};
 }
 // The canvas hands out a new texture every frame.
 const canvasTarget = {...targetFormat([canvasFormat]), views:[() => canvasContext.getCurrentTexture().createView()], depthView:null};
@@ -307,8 +309,8 @@ function preparePipelines(uses, progress) {
   }));
 }
 // streamed: {data, length}, the first `length` elements of a typed array, for a mesh made with instance attributes
-// (makeMesh's third argument); it is read by this draw only.
-function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1, streamed = null) {
+// (makeMesh's third argument); it is read by this draw only. Instance i reads element i of it, firstInstance included.
+function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1, streamed = null, firstInstance = 0) {
   const key = pipelineKey(target, mesh, state);
   let pipeline = P.pipelines.get(key);
   if (!pipeline) P.pipelines.set(key, pipeline = device.createRenderPipeline(pipelineDescriptor(P, target, mesh, state)));
@@ -319,7 +321,18 @@ function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1, stre
   if (mesh.index) {
     pass.setIndexBuffer(mesh.index, mesh.indexFormat);
     pass.drawIndexed(count, instances, first);
-  } else pass.draw(count, instances, first);
+  } else pass.draw(count, instances, first, firstInstance);
+}
+// Point sprites: points [first, first + count) as instanced quads, six corners each (tools/webgpu/translate.cjs). The
+// point's index is the instance index, so `streamed` holds the elements from 0 up to first + count.
+function drawPoints(P, points, state, first, count, streamed) {
+  setU(P, 'uPointPixel', [1 / target.width, 1 / target.height]);
+  draw(P, points, state, 0, 6, count, streamed, first);
+}
+// An instanced draw of points, which has no attributes: `count` points in each of `instances`, six corners a point.
+function drawPointInstances(P, state, count, instances) {
+  setU(P, 'uPointPixel', [1 / target.width, 1 / target.height]);
+  draw(P, fullscreen, state, 0, 6 * count, instances);
 }
 
 function streamInstances({data, length}) {
@@ -425,7 +438,7 @@ function resolveDepth(from, to) {
 }
 
 export {
-  State, beginCommands, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, endPass, fullscreen, generateMips, linear, makeBuffer,
+  State, beginCommands, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endPass, fullscreen, generateMips, linear, makeBuffer,
   makeIndex, makeMesh, makeTarget, makeTexture, preparePipelines, program, repeat, resolveDepth, sampler, setU, submitCommands, targetFormat,
   timeNextFrame, trilinear, updateBuffer, vertexLayout, writeTexture
 };

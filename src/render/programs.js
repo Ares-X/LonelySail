@@ -7,8 +7,7 @@ import {
 } from '../shaders/sky.js';
 import { FS_DAGON, FS_PLANKTON, FS_RLYEH, FS_UNDERSEA, VS_PLANKTON, VS_VEIL } from '../shaders/undersea.js';
 import {
-  FS_BOW_SHEET, FS_BOW_SPRAY, FS_PTS, FS_RAIN, FS_SPINDRIFT, VS_BOW_SHEET, VS_BOW_SPRAY, VS_PTS,
-  VS_RAIN, VS_SPINDRIFT
+  FS_BOW_SHEET, FS_BOW_SPRAY, FS_RAIN, FS_SPINDRIFT, VS_BOW_SHEET, VS_BOW_SPRAY, VS_RAIN, VS_SPINDRIFT
 } from '../shaders/weather.js';
 import {
   FS_GLOW, FS_MIST_UP, FS_PINE_SHADOW, FS_RETINA, FS_SEA_MIST, VS_GLOW
@@ -31,7 +30,7 @@ const PR = {
   islResolve: wgslProgram(WGSL['island-resolve'], 'island resolve'),
   oceanResolve: wgslProgram(WGSL['ocean-resolve'], 'ocean resolve'),
   isl: wgslProgram(WGSL.island, 'island'), glow: sceneProgram(VS_GLOW, FS_GLOW, 'glow'),
-  rain: sceneProgram(VS_RAIN, FS_RAIN, 'rain'), pts: sceneProgram(VS_PTS, FS_PTS, 'pts'), bowSheets: sceneProgram(VS_BOW_SHEET, FS_BOW_SHEET, 'bow sheets'),
+  rain: sceneProgram(VS_RAIN, FS_RAIN, 'rain'), pts: wgslProgram(WGSL.pts, 'pts'), bowSheets: sceneProgram(VS_BOW_SHEET, FS_BOW_SHEET, 'bow sheets'),
   overBow: sceneProgram(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),
   pineShadow: program(VS_FS, FS_PINE_SHADOW, 'pine mist sunlight'),
   shower: program(VS_FS, FS_OFFSHORE_ATLAS, 'offshore air'),

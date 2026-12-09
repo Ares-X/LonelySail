@@ -253,60 +253,6 @@ void main(){
   o=vec4((uCol+vRainLight)*a*(highlight+.30*vBead),a);
 }`;
 
-/* ---------- spray points ---------- */
-const VS_PTS = PREC + `
-layout(location=0) in vec4 aP; // xyz, life 0..1
-layout(location=1) in float aS; // diameter; a negative sign selects flying bow droplets
-layout(location=2) in vec3 aVelocity;
-uniform mat4 uVP; uniform vec3 uCamPos; uniform vec2 uViewport; uniform float uPixH;uniform vec4 uWhaleImpact;
-flat out float vPhosphor;
-out float vL; out float vBig; out vec3 vEllipse; flat out float vSeed;
-void main(){
-  vL=aP.w; vBig=aS<0.?(aS<-.17?-2.:-1.):step(.3,aS);
-  vPhosphor=uWhaleImpact.w>0.?uWhaleImpact.w*(1.-smoothstep(4.,10.,length(aP.xz-uWhaleImpact.xy)))
-    *(1.-smoothstep(1.3,3.3,uWhaleImpact.z))*exp(-.18*max(aP.y,0.)):0.;
-  vSeed=fract(sin(float(gl_VertexID)*.7231)*3672.418);
-  vec4 c=uVP*vec4(aP.xyz,1.); gl_Position=c;
-  float d=length(aP.xyz-uCamPos), sz=abs(aS)*(.6+.9*(1.-aP.w));
-  vEllipse=vec3(1.,0.,1.);
-  if((aS<0. || vPhosphor>.002) && aP.w>.001 && c.w>.1){
-    vec4 dc=uVP*vec4(aVelocity,0.);
-    vec2 velocity=(dc.xy-dc.w*c.xy/c.w)*uViewport/(2.*c.w);
-    float motion=length(velocity);
-    if(motion>.01) vEllipse.xy=velocity/motion;
-    vEllipse.z=vBig< -1.5?1.36:1.35+min(2.,motion*.012/max(1.,uPixH*sz/d));
-    if(aS<0.)sz*=vEllipse.z;
-  }
-  gl_PointSize=clamp(uPixH*sz/max(d,.5),1.,90.)*step(.001,aP.w);
-}`;
-const FS_PTS = PREC + `in float vL; in float vBig; in vec3 vEllipse; flat in float vSeed,vPhosphor; uniform vec3 uCol, uBowCol; out vec4 o;
-void main(){
-  vec2 q=gl_PointCoord*2.-1.; q.y=-q.y;
-  vec2 aligned=vec2(dot(q,vEllipse.xy),dot(q,vec2(-vEllipse.y,vEllipse.x))*vEllipse.z);
-  if(vBig<0.){
-    float flight=1.-vL;
-    float fade=smoothstep(0.,.12,flight)*(1.-smoothstep(.44,.95,flight));
-    if(vBig< -1.5){
-      // A soft, wind-stretched group of unresolved droplets.
-      aligned.y+=.22*sin(aligned.x*4.+9.*vSeed)*(.8-.3*aligned.x);
-      float dist=dot(aligned,aligned);
-      float ripple=.69+.31*sin(6.*aligned.x-2.*aligned.y+13.*vSeed)*sin(4.8*aligned.y+vSeed);
-      float a=fade*(.084+.055*vSeed)*exp(-3.8*dist)*ripple*(1.-smoothstep(.56,1.,dist));
-      o=vec4(uBowCol*vec3(.73,.82,.85)*a,a); return;
-    }
-    // A liquid ligament tapers toward the tail. Only its short sun-facing edge flashes.
-    aligned.y=aligned.y*mix(1.6,.83,smoothstep(-.8,.8,aligned.x))+.11*sin(2.6*aligned.x+vSeed*6.);
-    float dist=dot(aligned,aligned);
-    float body=exp(-2.9*dist)*(1.-smoothstep(.56,1.,dist));
-    float glint=exp(-13.*dot(aligned-vec2(.26,.16),aligned-vec2(.26,.16)));
-    float a=fade*body*(.28+.12*vSeed);
-    o=vec4(uBowCol*mix(vec3(.39,.54,.60),vec3(.94),glint)*a,a);return;
-  }
-  float r=dot(aligned,aligned); if(r>1.) discard;
-  float a=mix((1.-r)*vL*.55,(1.-r)*(1.-r)*(1.-r)*vL*.22,vBig);
-  o=vec4((uCol+vPhosphor*vec3(.012,.61,.82)*(.16+.58*vSeed))*a,a);
-}`;
-
 // A pair of short-lived water sheets sheds spray from the bow shoulders.
 // Each cross section follows a ballistic path from its own time of release.
 const BOW_RIBS = 22, BOW_LAYERS = 7, BOW_SHEET_VERTS = 2 * BOW_RIBS * BOW_LAYERS * 6;
@@ -492,6 +438,6 @@ void main(){
 }`;
 
 export {
-  BOW_SHEET_VERTS, FS_BOW_SHEET, FS_BOW_SPRAY, FS_PTS, FS_RAIN, FS_SPINDRIFT, VS_BOW_SHEET,
-  VS_BOW_SPRAY, VS_PTS, VS_RAIN, VS_SPINDRIFT
+  BOW_SHEET_VERTS, FS_BOW_SHEET, FS_BOW_SPRAY, FS_RAIN, FS_SPINDRIFT, VS_BOW_SHEET,
+  VS_BOW_SPRAY, VS_RAIN, VS_SPINDRIFT
 };

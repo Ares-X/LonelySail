@@ -9,4 +9,7 @@ const vesselMesh = (attributes, index) => makeMesh(vesselAttributes(attributes),
 // The filtered rigging: six corners per physical span, whose three vec4 (start, end, fibre and run) step per instance.
 const rigSpanMesh = makeMesh([], null, [{loc:0, size:4}, {loc:1, size:4}, {loc:2, size:4}]);
 
-export { rigSpanMesh, vesselLayout, vesselMesh };
+// The spray's point sprites: position and life, diameter and velocity of each drop, one instance per drop.
+const sprayPointMesh = makeMesh([], null, [{loc:0, size:4}, {loc:1, size:1}, {loc:2, size:3}]);
+
+export { rigSpanMesh, sprayPointMesh, vesselLayout, vesselMesh };

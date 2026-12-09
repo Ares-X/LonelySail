@@ -3,13 +3,14 @@ import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geograph
 import { gl } from '../context.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
 import { updateBuffer } from '../webgl.js';
-import { State, beginPass, drawFS as drawFullscreen, endPass, generateMips, setU } from '../gpu.js';
+import { State, beginPass, drawFS as drawFullscreen, drawPoints, endPass, generateMips, setU } from '../gpu.js';
 import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { NightMeteors } from '../../world/night-meteors.js';
 import { Weather } from '../../world/weather.js';
 import { SPRAY_N, Spray } from '../../vessels/sailing.js';
+import { sprayPointMesh } from '../../vessels/vessel-mesh.js';
 import { Fish } from '../../wildlife/flying-fish.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
@@ -218,29 +219,29 @@ function drawRainAndSpray(W, omit) {
   Spray.drawOverBow(sprayAmbient,sprayDirect);
   Whales.drawBreaths(omit);
   if (Spray.pointSpan) {
-    const P = PR.pts; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
+    const P = PR.pts; setU(P, 'uVP', Cam.vp); setU(P, 'uCamPos', Cam.pos); setU(P, 'uPixH', RT.h / (2 * Math.tan(Cam.fov / 2)));
     setU(P,'uWhaleImpact',Whales.impact);
     setU(P, 'uViewport', [RT.w, RT.h]);
     setU(P, 'uCol', add3(diffuse,scale3(sprayDirect,.5))); setU(P, 'uBowCol', sprayLight);
-    gl.bindVertexArray(Spray.mesh.vao);
     const first=Spray.pointSpan===SPRAY_N ? 0 : Spray.firstPoint;
     const end=first+Spray.pointSpan;
     // Draw wrapped slots in ascending vertex-ID order, preserving their
     // deterministic shapes and the original transparent blending order.
-    if (end>SPRAY_N) drawSprayRange(0,end-SPRAY_N);
-    drawSprayRange(first, Math.min(end,SPRAY_N)-first);
-    Spray.pointsDirty=false;
+    if (end>SPRAY_N) drawSprayRange(P,0,end-SPRAY_N);
+    drawSprayRange(P,first, Math.min(end,SPRAY_N)-first);
   }
   gl.disable(gl.BLEND); gl.depthMask(true);
 }
 
-function drawSprayRange(first,count) {
-  if (Spray.pointsDirty) {
-    updateBuffer(Spray.mesh.bufs[0], Spray.p, count*4, first*4);
-    updateBuffer(Spray.mesh.bufs[1], Spray.sz, count, first);
-    updateBuffer(Spray.mesh.bufs[2], Spray.v, count*3, first*3);
+// The drops move every frame, so each range goes out with its draw, interleaved as the mesh reads it. A drop's index
+// is its instance index (it seeds the drop's shape), so the data is laid out from drop 0.
+const sprayStream=new Float32Array(SPRAY_N*8);
+function drawSprayRange(P,first,count) {
+  const end=first+count;
+  for (let i=first;i<end;i++) {
+    sprayStream.set(Spray.p.subarray(i*4,i*4+4),i*8); sprayStream[i*8+4]=Spray.sz[i]; sprayStream.set(Spray.v.subarray(i*3,i*3+3),i*8+5);
   }
-  gl.drawArrays(gl.POINTS,first,count);
+  drawPoints(P,sprayPointMesh,State.blended,first,count,{data:sprayStream,length:end*8});
 }
 
 // Lightning is rendered into both current views, independently of the slower

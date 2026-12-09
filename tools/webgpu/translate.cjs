@@ -13,9 +13,11 @@ const glslDir = path.join(root, 'output/webgpu/glsl'), work = path.join(root, 'o
 
 // Programs wired into the WebGPU frame so far. `present` marks the one that draws to the canvas:
 // its fragment stage reads gl_FragCoord, and the named texture has the canvas's size.
+// `points` marks a point-sprite program (see pointSprite).
 const ported = {
   'sea-surface-film':{}, 'ocean-spectral-detail':{}, ocean:{}, 'ocean-resolve':{}, sky:{}, 'sky-reflection':{},
-  bright:{}, down:{}, up:{}, comp:{present:'uScene_image'}, 'vessel-shadow':{}, boat:{}, island:{}, 'island-depth':{}, 'island-resolve':{}, 'filtered-rigging':{}
+  bright:{}, down:{}, up:{}, comp:{present:'uScene_image'}, 'vessel-shadow':{}, boat:{}, island:{}, 'island-depth':{}, 'island-resolve':{}, 'filtered-rigging':{},
+  pts:{points:true}
 };
 
 const run = (tool, args) => execFileSync(tool, args, {stdio:['ignore', 'pipe', 'pipe'], maxBuffer:256 << 20}).toString();
@@ -33,11 +35,57 @@ function locations(assembly, storage) {
   return found;
 }
 
-function translate(id, {present} = {}) {
+/* Point sprites. WebGPU has no sized points, so each point becomes an instanced quad of six vertices (two triangles),
+   drawn by src/render/gpu.js drawPoints with one instance per point. The GLSL is rewritten as text before glslang, which
+   leaves every formula alone: the vertex stage's main becomes pointMain, its gl_PointSize a global, and a new main adds
+   the corner offset; the fragment stage reads the corner's coordinate where it read gl_PointCoord.
+   Measured on the frozen baseline (output/webgpu/baseline, headless Chrome 158.0.8127.107 on an Apple M3 Max,
+   UNMASKED_RENDERER_WEBGL "ANGLE (Apple, ANGLE Metal Renderer: Apple M3 Max, Unspecified Version)"):
+   - gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) is [1, 511], and sizes outside it draw as the nearest end (0 and .5 draw
+     one pixel, 512 and 4000 draw 511 by 511), so the new main clamps to it.
+   - A point whose centre lies outside the x or y clip range is NOT discarded: a 64 px point 12.8 px beyond the edge covers the
+     19 columns of it that are on screen, and a 400 px point 154 px beyond covers 46. Only z outside -w..w, or w <= 0, discards it.
+     A quad of equal z and w at its corners is clipped the same way, so the new main needs no test of the centre.
+   gl_VertexID, the point's index, becomes gl_InstanceID; in a draw that is already instanced it becomes gl_VertexID / 6. */
+const POINT_SIZE_RANGE = [1, 511];
+function pointSprite(id, stage, source) {
+  const where = `${id}.${stage}`, count = (pattern, text = source) => (text.match(pattern) ?? []).length;
+  if (stage === 'frag') {
+    for (const name of ['gl_PointSize', 'gl_VertexID', 'gl_InstanceID']) if (new RegExp(`\\b${name}\\b`).test(source)) throw Error(`${where}: ${name} in a fragment stage`);
+    if (!count(/\bgl_PointCoord\b/g)) throw Error(`${where}: a point-sprite fragment stage that never reads gl_PointCoord`);
+    return source.replace(/^(precision highp int;)$/m, '$1\nin vec2 vPointCoord;').replace(/\bgl_PointCoord\b/g, 'vPointCoord');
+  }
+  if (/\bgl_PointCoord\b/.test(source)) throw Error(`${where}: gl_PointCoord in a vertex stage`);
+  // A draw of points that is itself instanced (the stage reads gl_InstanceID) keeps its instances and draws six vertices
+  // per point, so the point's index is gl_VertexID / 6 (drawPointInstances). That leaves no room for per-point attributes.
+  const instanced = /\bgl_InstanceID\b/.test(source);
+  if (instanced && /^\s*(?:layout\s*\([^)]*\)\s*)?in\s/m.test(source)) throw Error(`${where}: an instanced point-sprite draw with vertex attributes`);
+  if (count(/\bvoid\s+main\s*\(\s*\)/g) !== 1) throw Error(`${where}: expected one void main()`);
+  if (!count(/\bgl_PointSize\b/g)) throw Error(`${where}: gl_PointSize is never written`);
+  if (!/^precision highp int;$/m.test(source)) throw Error(`${where}: no precision statement to place the declarations after`);
+  const [least, most] = POINT_SIZE_RANGE, floats = n => n.toFixed(1);
+  const head = `precision highp int;\nfloat pointSize_;\nuniform vec2 uPointPixel;\nout vec2 vPointCoord;`;
+  // The six vertices are the corners 0, 1, 2, 3, 2, 1: triangles (0,1,2) and (3,2,1). Corner k is at (k&1, k>>1) × 2 − 1 in
+  // clip space; the point coordinate runs the other way in y, from the top of the point.
+  const main = `void main(){
+  pointMain();
+  int corner_=gl_VertexID%6;
+  corner_=corner_<3?corner_:6-corner_;
+  vec2 offset_=vec2(float(corner_&1),float(corner_>>1))*2.-1.;
+  gl_Position.xy+=offset_*clamp(pointSize_,${floats(least)},${floats(most)})*uPointPixel*gl_Position.w;
+  vPointCoord=vec2(offset_.x,-offset_.y)*.5+.5;
+}`;
+  return source.replace(/^precision highp int;$/m, head).replace(/\bgl_VertexID\b/g, instanced ? '(gl_VertexID/6)' : 'gl_InstanceID').replace(/\bgl_PointSize\b/g, 'pointSize_')
+    .replace(/\bvoid\s+main\s*\(\s*\)/, 'void pointMain()') + '\n' + main + '\n';
+}
+
+function translate(id, {present, points} = {}) {
   fs.mkdirSync(work, {recursive:true});
   const base = stage => path.join(work, id + '.' + stage), patches = {vert:[], frag:[]}, out = {};
   for (const stage of ['vert', 'frag']) {
-    fs.copyFileSync(path.join(glslDir, id + '.' + stage), base(stage));
+    const source = fs.readFileSync(path.join(glslDir, id + '.' + stage), 'utf8');
+    fs.writeFileSync(base(stage), points ? pointSprite(id, stage, source) : source);
+    if (points) patches[stage].push(stage === 'vert' ? 'point sprite: six corners of an instanced quad (gl_PointSize, gl_VertexID rewritten, main wrapped)' : 'point sprite: gl_PointCoord read from the corner varying');
     // -R gathers loose uniforms into gl_DefaultUniformBlock. GLSL ES 3.00 is accepted once the version is overridden.
     // Vertex resources take bind group 0 and fragment resources group 1, so their automatic binding numbers cannot collide.
     run('glslang', ['-V', '-R', '--auto-map-locations', '--auto-map-bindings', '--resource-set-binding', stage, stage === 'vert' ? '0' : '1',
@@ -168,7 +216,7 @@ function main() {
     fs.mkdirSync(dir, {recursive:true});
     for (const p of inventory.programs) {
       try {
-        const {out} = translate(p.id);
+        const {out} = translate(p.id, p.pointSprite ? {points:true} : {});
         for (const stage of ['vert', 'frag']) fs.writeFileSync(path.join(dir, p.id + '.' + stage + '.wgsl'), out[stage]);
         report[p.id] = {ok:true, wgslBytes:{vert:out.vert.length, frag:out.frag.length}};
       } catch (error) { report[p.id] = {ok:false, error:String(error.stderr || error.message).split('\n').find(line => /error|ERROR|Error/.test(line))?.slice(0, 200) ?? String(error.message).slice(0, 200)}; }

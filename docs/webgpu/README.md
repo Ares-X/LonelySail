@@ -46,6 +46,7 @@ node tools/webgpu/diagnose.cjs --run  # 生成 checkpoint/shader-check.html（�
 - 画到画布的程序（`comp`）另出一份不取反 Y 的顶点模块，片元里把 `gl_FragCoord.y` 换成“高度 − y”。
 - glslang 按阶段各自给 varying 编号，脚本按名字把片元输入的位置改成顶点输出的位置。
 - 片元模块开头关闭 `derivative_uniformity` 诊断，整理着色器时再逐处消除。
+- 点精灵（`ported` 里 `points:true`）：每个点改成六个顶点的实例化四边形，`gl_PointSize`、`gl_VertexID`、`gl_PointCoord` 在交给 glslang 前按文本改写，原 `main` 改名 `pointMain` 并追加按目标像素尺寸展开四个角的新 `main`（点径钳在基线实测的 1…511）。机制与测量见[移植手册](porting.md)第 7 节。
 - `float`、`int`、`vec2` 的 uniform 数组：元素换成装着 vec4 的结构体 `Padded_<类型>`，读取处加 `.value.x` 或 `.value.xy`。WGSL 的基本规则要求 uniform 里数组步长是 16 的倍数，只有 `uniform_buffer_standard_layout` 这个语言特性放宽它，Safari 没有。`gpu.js` 的布局反射认得这个名字，`setU` 的用法不变。
 
 脚本对每个模块做两道检查，不过就报错：uniform 数组的步长必须是 16 的倍数；整个模块用 naga 按不带放宽的规则校验一遍。

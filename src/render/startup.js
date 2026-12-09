@@ -9,7 +9,7 @@ import { PR } from './programs.js';
 import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
 import { bakeOceanTextures } from './static-targets.js';
 import { bindWindPatches } from './voyage-uniforms.js';
-import { rigSpanMesh, vesselLayout } from '../vessels/vessel-mesh.js';
+import { rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
 import { islandAttributes, reliefInstances } from '../world/coastlines.js';
 
 let pipelinesReady=false;
@@ -36,7 +36,7 @@ function startupPipelines() {
     [PR.up,image,fullscreen,State.additive], [PR.comp,canvasTarget,fullscreen,State.overlay],
     ...vessels.map(mesh=>[PR.boat,sceneSamples,mesh,State.opaque]),
     ...[...vessels,rig].map(mesh=>[PR.shadow,shadow,mesh,State.caster]),
-    [PR.rigging,sceneSamples,rigSpanMesh,State.blended]
+    [PR.rigging,sceneSamples,rigSpanMesh,State.blended], [PR.pts,sceneSamples,sprayPointMesh,State.blended]
   ];
 }
 function finishStartupPrograms() {
