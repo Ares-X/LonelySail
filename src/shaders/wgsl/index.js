@@ -1,4 +1,10 @@
 // Written by tools/webgpu/translate.cjs from the WebGL2 baseline 5d56a38.
+import threeVert from './three.vert.wgsl';
+import threeFrag from './three.frag.wgsl';
+import three4Vert from './three-4.vert.wgsl';
+import three4Frag from './three-4.frag.wgsl';
+import three5Vert from './three-5.vert.wgsl';
+import three5Frag from './three-5.frag.wgsl';
 import seaSurfaceFilmVert from './sea-surface-film.vert.wgsl';
 import seaSurfaceFilmFrag from './sea-surface-film.frag.wgsl';
 import oceanSpectralDetailFrag from './ocean-spectral-detail.frag.wgsl';
@@ -25,6 +31,9 @@ import ptsVert from './pts.vert.wgsl';
 import ptsFrag from './pts.frag.wgsl';
 
 export const WGSL = {
+  "three": {vert:threeVert, frag:threeFrag},
+  "three-4": {vert:three4Vert, frag:three4Frag},
+  "three-5": {vert:three5Vert, frag:three5Frag},
   "sea-surface-film": {vert:seaSurfaceFilmVert, frag:seaSurfaceFilmFrag},
   "ocean-spectral-detail": {vert:seaSurfaceFilmVert, frag:oceanSpectralDetailFrag},
   "ocean": {vert:oceanVert, frag:oceanFrag},
