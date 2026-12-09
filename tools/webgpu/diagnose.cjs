@@ -10,19 +10,16 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('../browser.cjs');
 const {webgpuArgs} = require('./run.cjs');
+const {shippedPrograms} = require('../wgsl-sources.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const wgslDir = path.join(root, 'src/shaders/wgsl');
 const outFile = path.join(root, 'docs/webgpu/checkpoint/shader-check.html');
 
-// index.js imports each module under a name and maps program ids to {vert, frag} names.
+// The modules and programs as the game ships them (minified), so the page checks what a player's browser compiles.
 function readPrograms() {
-  const index = fs.readFileSync(path.join(wgslDir, 'index.js'), 'utf8');
-  const files = Object.fromEntries([...index.matchAll(/^import (\w+) from '\.\/(.+)';$/gm)].map(m => [m[1], m[2]]));
-  const modules = {};
-  for (const file of Object.values(files)) modules[file] = fs.readFileSync(path.join(wgslDir, file), 'utf8');
-  const programs = [...index.matchAll(/"([\w-]+)": \{vert:(\w+), frag:(\w+)\}/g)].map(m => ({id:m[1], vert:files[m[2]], frag:files[m[3]]}));
-  return {modules, programs};
+  const {modules, programs} = shippedPrograms(wgslDir);
+  return {modules, programs:programs.map(({id, vert, frag}) => ({id, vert, frag}))};
 }
 
 // Runs in the page. Everything it needs is in `data`.
