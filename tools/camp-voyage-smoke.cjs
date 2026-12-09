@@ -298,6 +298,7 @@ async function fireCycle(page,session) {
   await pressControl(page,'#camp-add-wood',session);
   // Allow the browser's delayed compatibility click as well as immediate native
   // events to arrive before checking that one tap produced exactly one log and sound.
+  // eslint-disable-next-line no-restricted-syntax -- a duplicate click would arrive late
   if (session) await new Promise(resolve=>setTimeout(resolve,500));
   await page.evaluate(()=>sailQA.step(.05));
   const cold=await fireState(page);

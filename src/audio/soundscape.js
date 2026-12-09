@@ -27,7 +27,7 @@ import { EncounterVessel } from '../community/encounter-vessel.js';
 import { activateVoyageAudio } from '../startup/voyage.js';
 import { DeckFoley } from './deck-detail.js';
 import { DETAIL_FOLEY_CUES, DETAIL_FOLEY_MP3 } from './detail-foley.js';
-import { voyageRandom } from '../core/voyage-seed.js';
+import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 
 /* ============================================================
    audio: sampled ship and weather, procedural sea and score
@@ -61,6 +61,10 @@ function lightningStrokes(kind) {
   if (kind === 'peel') return [[0, .88], [.23+.10*voyageRandom(), .56], [.61+.23*voyageRandom(), 1]];
   return [[0, 1]];
 }
+
+// Sound synthesis and the score must not advance the gameplay random stream.
+// Keep lightningStrokes above on the shared stream: it also defines the visible flash.
+const audioRandom = sideRandom(0x534f554e);
 
 const Snd = {
   ctx: null, ready: false, musicOn: true,
@@ -96,7 +100,7 @@ const Snd = {
         const data = ir.getChannelData(ch); let lp = 0;
         for (let i = 0; i < data.length; i++) {
           const u = i / data.length;
-          lp += (.72 - .6 * u) * (voyageRandom() * 2 - 1 - lp);
+          lp += (.72 - .6 * u) * (audioRandom() * 2 - 1 - lp);
           data[i] = lp * (1-u)**3 * Math.min(1, i / (.012 * sr));
         }
       }
@@ -113,7 +117,7 @@ const Snd = {
       for (let ch = 0; ch < 2; ch++) {
         let low = 0, mid = 0, high = 0;
         for (let i = 0; i < data.length; i++) {
-          const w = voyageRandom() * 2 - 1;
+          const w = audioRandom() * 2 - 1;
           if (color === 'pink') {
             low = .99765 * low + w * .099046; mid = .963 * mid + w * .2965164;
             high = .57 * high + w * 1.0526913;
@@ -138,15 +142,15 @@ const Snd = {
       const water = surface === 'water' || runoff;
       let cluster = 0, streamPan = .5;
       for (let k = 0; k < seconds * perSecond; k++) {
-        let at = Math.floor(voyageRandom() * left.length), pan = .08 + .84 * voyageRandom();
+        let at = Math.floor(audioRandom() * left.length), pan = .08 + .84 * audioRandom();
         if (runoff) {
           // Runnels spill in short trains from the same edge. The bubbles in
           // each train are bigger and lower than isolated drops on open water.
           if (k % 7 === 0) { cluster = at; streamPan = pan; }
-          at = cluster + Math.round(rate * (k % 7) * (.014 + .006 * voyageRandom()));
+          at = cluster + Math.round(rate * (k % 7) * (.014 + .006 * audioRandom()));
           pan = streamPan;
         }
-        const size = voyageRandom(), l = Math.sqrt(1-pan), r = Math.sqrt(pan);
+        const size = audioRandom(), l = Math.sqrt(1-pan), r = Math.sqrt(pan);
         let hz = (heavy ? 205 : 320) + 215 * (1-size);
         if (water) hz = runoff ? 310 + 640*(1-size) : 1470 + 2600*(1-size)**2;
         if (canvas) hz = 585 + 270 * (1-size);
@@ -156,7 +160,7 @@ const Snd = {
         const bubbleAt = Math.round(rate * (.0015 + .0025*size));
         let amp = level, tick = level, phase = 0, previousNoise = 0;
         for (let j = 0; amp > .0005; j++, amp *= decay, tick *= tickDecay) {
-          const noise = voyageRandom() * 2 - 1;
+          const noise = audioRandom() * 2 - 1;
           const contact = tick * (noise - previousNoise) * .36;
           previousNoise = noise;
           let body = 0;
@@ -189,7 +193,7 @@ const Snd = {
       filter.connect(gain); gain.connect(dest);
       return {filter, gain: gain.gain};
     };
-    const bed = (buffer, type, hz, q, dest = this.amb, rate = 1, phase = voyageRandom()) => {
+    const bed = (buffer, type, hz, q, dest = this.amb, rate = 1, phase = audioRandom()) => {
       const sound = layer(type, hz, q, dest), source = C.createBufferSource();
       source.buffer = buffer; source.loop = true; source.playbackRate.value = rate;
       source.connect(sound.filter); source.start(0, phase * buffer.duration);
@@ -403,10 +407,10 @@ const Snd = {
       const continuous = sound === this.seaRainLight || sound === this.seaRainHeavy || sound === this.cabinRain;
       // Recorded backgrounds are seamless and keep their own cadence; only
       // the grain-driven detail needs periodic randomized crossfades.
-      const phase = continuous ? vnJ(t*.19, this.windTravel*.03, 887) : voyageRandom();
+      const phase = continuous ? vnJ(t*.19, this.windTravel*.03, 887) : audioRandom();
       source.start(t, phase * sound.buffer.duration);
       sound.source = source; sound.fade = fade;
-      sound.nextTake = continuous || sound === this.rain ? Infinity : t + sound.buffer.duration * (.22 + .28 * voyageRandom());
+      sound.nextTake = continuous || sound === this.rain ? Infinity : t + sound.buffer.duration * (.22 + .28 * audioRandom());
     }
     const rain = wet ? clamp(amount, 0, 1) : 0, shower = smooth(.13, .82, rain);
     // Sparse drops arrive in pockets. A downpour fills in the spaces, but its
@@ -747,7 +751,7 @@ const Snd = {
     param.exponentialRampToValueAtTime(Math.max(.000001, peak * .002), t + dur);
     param.linearRampToValueAtTime(0, t + dur + .009);
   },
-  burst(buf, t, dur, f, q, vol, type = 'bandpass', dest = this.amb, attack = .012, endHz = f, offset = voyageRandom()) {
+  burst(buf, t, dur, f, q, vol, type = 'bandpass', dest = this.amb, attack = .012, endHz = f, offset = audioRandom()) {
     const s = this.ctx.createBufferSource(), fl = this.flt(type, f, q), gg = this.g(0);
     s.buffer = buf; s.loop = true;
     fl.frequency.setValueAtTime(f, t);
@@ -816,7 +820,7 @@ const Snd = {
     // A square strike dies into the hull; a grazing contact keeps scraping as it slides.
     const strokes = 1 + Math.round(3*drag);
     for (let i = 0; i < strokes; i++) {
-      const at = t + .024 + i*(.07+.09*drag), bite = .83+.32*voyageRandom();
+      const at = t + .024 + i*(.07+.09*drag), bite = .83+.32*audioRandom();
       this.burst(this.pink, at, .13+.23*drag, (810+1000*drag)*bite, .86,
         (.26+.30*drag)*level*(1-.16*i), 'bandpass', hull, .012+.016*drag, 295*bite);
     }
@@ -940,8 +944,8 @@ const Snd = {
   haul(level, easing) {
     const t = this.ctx.currentTime;
     const load = smooth(.5, 13, Boat.aws) * Math.abs(Boat.billow);
-    // Keep the procedural draw at the same point in the voyage's RNG stream.
-    const friction = voyageRandom();
+    // Keep the procedural draw stable whether the recording is available or not.
+    const friction = audioRandom();
     const recording = DeckFoley.cue(this, easing ? 'ease' : 'haul', t,
       easing ? 1.12 + .16*(1-load) : 1.02 - .13*load,
       (.46 + .26*load)*level, -.12);
@@ -1035,12 +1039,12 @@ const Snd = {
     const t = this.ctx.currentTime + dist/343, level = 1/(1+dist/85);
     const spout = this.fxPan(pan, .22);
     // The first breath after the dive is full; later surface breaths vent less air.
-    const air = (1-.40*clamp(breathFraction, 0, 1))*(.86+.28*voyageRandom());
+    const air = (1-.40*clamp(breathFraction, 0, 1))*(.86+.28*audioRandom());
     this.burst(this.brown, t, .72*air, 280, .8, .65*level*air, 'lowpass', spout, .035, 135);
     this.burst(this.pink, t+.018, 1.24*air, 910+380*air, .82, .93*level, 'bandpass', spout, .075*air, 430);
     this.burst(this.white, t+.17*air, .9*air, 2350, .70, .20*level*air, 'bandpass', spout, .14, 760);
     // The inhalation is shorter and drier, after the spray has cleared the blowhole.
-    this.burst(this.pink, t+.58*air+.14*voyageRandom(), .33*air, 690, .94, .56*level,
+    this.burst(this.pink, t+.58*air+.14*audioRandom(), .33*air, 690, .94, .56*level,
       'bandpass', spout, .058, 1250/air);
   },
   breach(dist, pan = 0, entrySpeed = 12, roll = 0) {
@@ -1055,12 +1059,12 @@ const Snd = {
   song(dist, pan = 0, singer = this) {
     const t = this.ctx.currentTime + dist/1480, level = 1/(1+dist/260);
     const throat = this.fxPan(pan*.82, .72);
-    singer.songRegister ??= 112+voyageRandom()*56;
+    singer.songRegister ??= 112+audioRandom()*56;
     const base = singer.songRegister;
-    const phrase = singer.songPhrase === undefined ? Math.floor(voyageRandom()*3)
-      : (singer.songPhrase + 1 + Math.floor(voyageRandom()*2))%3;
+    const phrase = singer.songPhrase === undefined ? Math.floor(audioRandom()*3)
+      : (singer.songPhrase + 1 + Math.floor(audioRandom()*2))%3;
     singer.songPhrase = phrase;
-    const pace = .82+.33*voyageRandom(), bend = .87+.28*voyageRandom();
+    const pace = .82+.33*audioRandom(), bend = .87+.28*audioRandom();
     const count = [2, 1, 3][phrase];
     const depthBelowSurface = smooth(1, 16, -(singer.y ?? -6));
     let at = t;
@@ -1087,9 +1091,9 @@ const Snd = {
     kind ??= Storm.nextKind();
     strokes ??= lightningStrokes(kind);
     const t = this.ctx.currentTime + wait, near = 1-smooth(.45, 3.65, delay);
-    const mass = .79 + .50*voyageRandom(), air = .53 + .47*near;
+    const mass = .79 + .50*audioRandom(), air = .53 + .47*near;
     const origin = pan*.84, sky = this.fxPan(origin, .23 + .16*(1-near));
-    const drift = (voyageRandom() < .5 ? -1 : 1)*(.18+.27*voyageRandom());
+    const drift = (audioRandom() < .5 ? -1 : 1)*(.18+.27*audioRandom());
     sky.pan.setValueAtTime(origin, t);
     sky.pan.linearRampToValueAtTime(clamp(origin+drift,-.97,.97), t+(kind==='roll' ? 2.4 : 1.1)*mass);
 
@@ -1150,8 +1154,8 @@ const Snd = {
     };
     if (kind === 'crack') {
       // One explosive edge, a splinter returning off the water, and a short tail.
-      report(t, 1.27, .27*mass, (4750+1300*voyageRandom())/mass);
-      report(t+.068+.096*voyageRandom(), .38, .13*mass, 2100/mass);
+      report(t, 1.27, .27*mass, (4750+1300*audioRandom())/mass);
+      report(t+.068+.096*audioRandom(), .38, .13*mass, 2100/mass);
       rumble(t+.018, 1.14*mass, 1.15, .043, 590/mass);
     } else if (kind === 'double') {
       // The first impact dies away before the second, deeper return stroke.
@@ -1161,26 +1165,26 @@ const Snd = {
       }
     } else if (kind === 'roll') {
       // A long cloud channel reaches the ear in swells, building to a late crest.
-      const swells = 3+Math.floor(3*voyageRandom()), length = (2.86+.58*voyageRandom())*mass;
-      const crestAt = .38+.38*voyageRandom();
+      const swells = 3+Math.floor(3*audioRandom()), length = (2.86+.58*audioRandom())*mass;
+      const crestAt = .38+.38*audioRandom();
       let at = t;
       rumble(t, 1.4*mass, .62, .18*mass, 750/mass);
       for (let i = 1; i <= swells; i++) {
         const along = i/swells, crest = 1-.66*Math.abs(crestAt-along);
-        at += length/swells*(.70+.57*voyageRandom());
-        rumble(at, (1.30+.88*along)*mass, (1.48+.22*voyageRandom())*crest,
-          (.20+.11*voyageRandom())*mass, (685-248*along)/mass);
+        at += length/swells*(.70+.57*audioRandom());
+        rumble(at, (1.30+.88*along)*mass, (1.48+.22*audioRandom())*crest,
+          (.20+.11*audioRandom())*mass, (685-248*along)/mass);
       }
     } else {
       // Each lit section unzips into a few short, uneven cracks. The last
       // section opens into the low boom that ends the tearing sound.
       for (const [i, [offset, strength]] of strokes.entries()) {
         let at = t+offset;
-        const splinters = 2+Math.floor(3*voyageRandom());
+        const splinters = 2+Math.floor(3*audioRandom());
         for (let j = 0; j < splinters; j++) {
-          report(at, strength*(j ? .72 : 1.14), (.068+.053*voyageRandom())*mass,
-            (2950+560*i+850*voyageRandom())/mass);
-          at += (.045+.051*voyageRandom())*mass;
+          report(at, strength*(j ? .72 : 1.14), (.068+.053*audioRandom())*mass,
+            (2950+560*i+850*audioRandom())/mass);
+          at += (.045+.051*audioRandom())*mass;
         }
       }
       const last = strokes[strokes.length-1][0];
@@ -1190,7 +1194,7 @@ const Snd = {
   glassTap(lens = true, shock = .5) {
     if (!this.ready || this.ctx.state!=='running') return;
     const t=this.ctx.currentTime, out=this.fxPan(.34*Math.sin(Boat.roll)), strength=.035+.034*shock;
-    const base=lens ? 1740 : 945, knock=t+.046+.064*(1-shock)+.024*voyageRandom();
+    const base=lens ? 1740 : 945, knock=t+.046+.064*(1-shock)+.024*audioRandom();
     // A solid lens ticks against the rack. A hollow float rings lower and longer.
     this.burst(this.brown,t,.065,530,.7,.25*strength,'lowpass',out,.002,210);
     this.tone(t,.14,base*2.27,base*2.25,.47*strength,out,'sine',.0018);
@@ -1204,7 +1208,7 @@ const Snd = {
     const [distance,pan]=this.location(x,Waves.height(x,z)+1.6,z);
     const t=this.ctx.currentTime + distance/343, level=.22/(1+(distance/34)**1.5);
     const bell=this.fxPan(pan);
-    const swing=.84+.24*smooth(0,6,Math.abs(Boat.u))+.09*voyageRandom();
+    const swing=.84+.24*smooth(0,6,Math.abs(Boat.u))+.09*audioRandom();
     this.tone(t,.33,1295,1290,.37*swing*level,bell,'sine',.004);
     this.tone(t,.16,1987,1970,.17*level,bell,'sine',.003);
     this.tone(t,.81,579,574,level,bell,'sine',.006);
@@ -1215,8 +1219,8 @@ const Snd = {
   castOff() {
     if (!this.ready) return;
     const ctx = this.ctx, t = ctx.currentTime, hull = this.hullPitch();
-    const run=(.22+.11*voyageRandom())/Math.sqrt(hull);
-    const lineOffset = voyageRandom(), fiberOffset = voyageRandom(), cleatOffset = voyageRandom();
+    const run=(.22+.11*audioRandom())/Math.sqrt(hull);
+    const lineOffset = audioRandom(), fiberOffset = audioRandom(), cleatOffset = audioRandom();
     if (DeckFoley.cue(this, 'release', t, clamp(Math.sqrt(hull), .85, 1.18), .64, -.23)) return;
     // The mooring line runs over the cleat, then the shackle taps the deck.
     const deck = this.fxPan(-.23);
@@ -1239,7 +1243,7 @@ const Snd = {
   handTempo() {
     const now=this.ctx.currentTime, pause=now-(this.lastHandAt ?? -10);
     this.lastHandAt=now;
-    return (.88+.24*voyageRandom())*(.80+.20*smooth(.09,.9,pause));
+    return (.88+.24*audioRandom())*(.80+.20*smooth(.09,.9,pause));
   },
   unfoldPaper(chart, binding = 'manual') {
     // A chart or the keeper's letter can be the first gesture at the mooring.
@@ -1282,7 +1286,7 @@ const Snd = {
     const buf = C.createBuffer(1, n, sr), d = buf.getChannelData(0), ring = new Float32Array(length);
     let excitation = 0, sum = 0;
     for (let i = 0; i < length; i++) {
-      excitation += bright * (voyageRandom() * 2 - 1 - excitation);
+      excitation += bright * (audioRandom() * 2 - 1 - excitation);
       ring[i] = excitation; sum += excitation;
     }
     for (let i = 0; i < length; i++) ring[i] -= sum / length;
@@ -1348,14 +1352,14 @@ const Snd = {
     if (trem) { const tg = this.g(0.6); const lfo = C.createOscillator(); lfo.frequency.value = 7.5; const lg = this.g(0.4); lfo.connect(lg); lg.connect(tg.gain); lfo.start(t); lfo.stop(t + dur + 3); lp.connect(tg); last = tg; }
     last.connect(env); env.connect(o);
     const strings = this.g(0.05 / Math.sqrt(notes.length)); strings.connect(lp);
-    notes.forEach((m, i) => [-7, 7].forEach(dt => { const os = C.createOscillator(); os.type = i === 0 ? 'triangle' : 'sawtooth'; os.frequency.value = mtof(m); os.detune.value = dt + (voyageRandom() - 0.5) * 4;
+    notes.forEach((m, i) => [-7, 7].forEach(dt => { const os = C.createOscillator(); os.type = i === 0 ? 'triangle' : 'sawtooth'; os.frequency.value = mtof(m); os.detune.value = dt + (audioRandom() - 0.5) * 4;
       os.connect(strings); os.start(t); os.stop(t + dur + 3.1); }));
   },
   drum(t, v, low) {
     const C = this.ctx; const o = C.createOscillator(); const gg = this.g(0);
     o.frequency.setValueAtTime(low ? 95 : 140, t); o.frequency.exponentialRampToValueAtTime(low ? 42 : 70, t + 0.5);
     gg.gain.setValueAtTime(0, t); gg.gain.linearRampToValueAtTime(0.5 * v, t + 0.005); gg.gain.exponentialRampToValueAtTime(0.001, t + (low ? 1.1 : 0.5));
-    o.connect(gg); gg.connect(this.out(1, (voyageRandom() - .5) * .4, 0.35)); o.start(t); o.stop(t + 1.2);
+    o.connect(gg); gg.connect(this.out(1, (audioRandom() - .5) * .4, 0.35)); o.start(t); o.stop(t + 1.2);
     this.burst(this.pink, t, 0.18, low ? 300 : 600, 0.8, 0.18 * v, 'lowpass', this.mus);
   },
   /* ----------------- composer ----------------- */
@@ -1371,45 +1375,45 @@ const Snd = {
     const chord = CH[M.prog[this.ci % M.prog.length]]; this.ci++;
     // pad + bass
     if (M.pad > 0) this.pad(chord.map(x => root - 12 + x), t0, 8 * bd, M.padB, 0.5 * M.pad, M.trem);
-    if (voyageRandom() < 0.8) { const b = root - 24 + chord[0]; if (M.lead === 'cello') this.cello(b, t0, 0.8, 7 * bd); else this.piano(b, t0, 0.45, 8, -0.2); }
+    if (audioRandom() < 0.8) { const b = root - 24 + chord[0]; if (M.lead === 'cello') this.cello(b, t0, 0.8, 7 * bd); else this.piano(b, t0, 0.45, 8, -0.2); }
     // tanpura cycle: Pa  Sa' Sa' Sa
-    if (M.tanpura > 0) { const pat = [7, 12, 12, 0]; for (let k = 0; k < 8 * bd / 1.35; k++) this.tanpura(root - 24 + pat[k % 4] + 12, t0 + k * 1.35, M.tanpura * (0.8 + voyageRandom() * 0.3)); }
+    if (M.tanpura > 0) { const pat = [7, 12, 12, 0]; for (let k = 0; k < 8 * bd / 1.35; k++) this.tanpura(root - 24 + pat[k % 4] + 12, t0 + k * 1.35, M.tanpura * (0.8 + audioRandom() * 0.3)); }
     // drums (storm)
     if (M.drums) { const pat = [[0, 1, 1], [1.5, .5, 0], [2, .8, 1], [3.5, .4, 0], [4, 1, 1], [5, .5, 0], [6, .9, 1], [6.75, .5, 0], [7.25, .6, 0]];
-      pat.forEach(([b, v, l]) => { if (voyageRandom() < 0.85) this.drum(t0 + b * bd, v, l); }); }
+      pat.forEach(([b, v, l]) => { if (audioRandom() < 0.85) this.drum(t0 + b * bd, v, l); }); }
     // melody
-    if (voyageRandom() < 0.35 + M.density * 0.6) {
+    if (audioRandom() < 0.35 + M.density * 0.6) {
       const sc = M.scale, n = sc.length;
       const pcs = chord.map(x => ((x % 12) + 12) % 12);
       let motif;
-      if (this.motif && voyageRandom() < 0.55) { motif = this.motif.map(([b, d, s]) => [b, d, s + (voyageRandom() < 0.3 ? (voyageRandom() < .5 ? -1 : 1) : 0)]); }
+      if (this.motif && audioRandom() < 0.55) { motif = this.motif.map(([b, d, s]) => [b, d, s + (audioRandom() < 0.3 ? (audioRandom() < .5 ? -1 : 1) : 0)]); }
       else {
-        const rs = RHY[M.rhythm]; const r = rs[Math.floor(voyageRandom() * rs.length)];
+        const rs = RHY[M.rhythm]; const r = rs[Math.floor(audioRandom() * rs.length)];
         let deg = this.lastDeg; motif = [];
         r.forEach(([b, d], i) => {
-          if (i > 0) { const steps = [-2, -1, -1, 1, 1, 2, 0, 3, -3]; deg += steps[Math.floor(voyageRandom() * steps.length)]; }
+          if (i > 0) { const steps = [-2, -1, -1, 1, 1, 2, 0, 3, -3]; deg += steps[Math.floor(audioRandom() * steps.length)]; }
           deg = clamp(deg, 2, n * 2 + 2); motif.push([b, d, deg]);
         });
         this.motif = motif;
       }
       motif.forEach(([b, d, deg]) => {
-        if (voyageRandom() > 0.55 + M.density * 0.5) return;
+        if (audioRandom() > 0.55 + M.density * 0.5) return;
         let m = root + M.oct - 12 + 12 * Math.floor(deg / n) + sc[((deg % n) + n) % n];
         if (b % 2 === 0 && !pcs.includes(((m - root) % 12 + 12) % 12)) { // snap strong beats to chord tones
           for (let k = 1; k < 3; k++) { if (pcs.includes(((m + k - root) % 12 + 12) % 12)) { m += k; break; } if (pcs.includes(((m - k - root) % 12 + 12) % 12)) { m -= k; break; } }
         }
-        const t = t0 + b * bd + (voyageRandom() - 0.5) * 0.02, v = 0.55 + voyageRandom() * 0.35 - (b % 1 ? 0.12 : 0);
-        const pan = (voyageRandom() - 0.5) * 0.5;
+        const t = t0 + b * bd + (audioRandom() - 0.5) * 0.02, v = 0.55 + audioRandom() * 0.35 - (b % 1 ? 0.12 : 0);
+        const pan = (audioRandom() - 0.5) * 0.5;
         if (M.lead === 'piano') this.piano(m, t, v, d * bd, pan);
         else if (M.lead === 'harp') this.harp(m, t, v, pan);
-        else if (M.lead === 'bell') { this.bell(m, t, v, pan); if (voyageRandom() < 0.3) this.bell(m + 12, t + bd * 0.5, v * 0.5, -pan); }
+        else if (M.lead === 'bell') { this.bell(m, t, v, pan); if (audioRandom() < 0.3) this.bell(m + 12, t + bd * 0.5, v * 0.5, -pan); }
         else if (M.lead === 'cello') this.cello(m, t, v, d * bd);
         this.lastDeg = deg;
       });
     }
     // arpeggio shimmer
-    if (M.arp > 0 && voyageRandom() < M.arp) {
-      const notes = chord.map(x => root + x).sort((a, b) => a - b); const up = voyageRandom() < 0.6;
+    if (M.arp > 0 && audioRandom() < M.arp) {
+      const notes = chord.map(x => root + x).sort((a, b) => a - b); const up = audioRandom() < 0.6;
       for (let i = 0; i < 8; i++) { const m = notes[(up ? i : 7 - i) % notes.length] + (i >= notes.length ? 12 : 0);
         this.harp(m + 12, t0 + 4 * bd + i * bd * 0.5, 0.35 + 0.15 * Math.sin(i), (i / 8 - 0.5) * 0.8); }
     }

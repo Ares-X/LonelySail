@@ -19,6 +19,18 @@ async function log(page) {
   await page.locator('#voyage-log-search').waitFor();
 }
 
+async function refreshWhileEditing(page,selector,text) {
+  const field=page.locator(selector);
+  await field.fill(text);
+  await field.evaluate(input=>input.setSelectionRange(2,5,'backward'));
+  await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.coins++;}));
+  assert.equal(await field.inputValue(),text,'a ledger refresh must preserve the unsaved text');
+  assert.deepEqual(await field.evaluate(input=>({
+    focused:document.activeElement===input,
+    selection:[input.selectionStart,input.selectionEnd,input.selectionDirection]
+  })),{focused:true,selection:[2,5,'backward']},'editing can continue at the same selection');
+}
+
 (async()=>{
   const browser=await launchBrowser();
   try {
@@ -42,7 +54,8 @@ async function log(page) {
     await album(page);
     await page.getByRole('button',{name:/制作明信片/}).click();
     await page.waitForFunction(()=>!document.getElementById('postcard-download')?.disabled);
-    await page.locator('#postcard-message').fill('天亮时看见鲸息。\n风停时还想回来。');
+    await refreshWhileEditing(page,'#postcard-message','天亮时看见鲸息。\n风停时还想回来。');
+    await page.waitForFunction(()=>!document.getElementById('postcard-download')?.disabled);
     const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#postcard-download').click()]);
     const bytes=await fs.readFile(await download.path());
     assert.ok(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])));
@@ -57,10 +70,10 @@ async function log(page) {
     const entries=page.locator('.voyage-log-history li');
     assert.equal(await entries.count(),2);
     assert.match(await entries.last().textContent(),/记下鲸/);
-    await page.locator('.voyage-log-history textarea').fill('清晨遇见鲸，回航再去寻它。');
+    await refreshWhileEditing(page,'.voyage-log-history textarea','清晨遇见鲸，回航再去寻它。');
     await page.getByRole('button',{name:'保存笔记'}).click();
     await page.waitForFunction(()=>sailQA.Ledger.state.logbook.voyages[0]?.note.includes('清晨遇见鲸'));
-    await page.locator('#voyage-log-search').fill('没有这趟航行');
+    await refreshWhileEditing(page,'#voyage-log-search','没有这趟航行');
     assert.equal(await entries.count(),0);
     await page.locator('#voyage-log-search').fill('清晨遇见鲸');
     assert.equal(await entries.count(),2);

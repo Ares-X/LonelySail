@@ -104,6 +104,8 @@ const PortOffice = {
     const restoreFocus=this.content.contains(active);
     const key=el=>el.id || el.dataset.officeKey || el.dataset.shipyard;
     const previous=restoreFocus && key(active);
+    const selection=restoreFocus && active.selectionStart!=null ?
+      [active.selectionStart,active.selectionEnd,active.selectionDirection] : null;
     const desk=this.content.querySelector('.freight-counter');
     if (desk) this.browsingFreight=desk.open;
     const share=this.content.querySelector('.treasury-share'), shareOpen=share?.open;
@@ -123,10 +125,11 @@ const PortOffice = {
     else if (this.tab==='postcard') VoyageJournal.postcard(this.content);
     else this.freight(port);
     if (restoreFocus) {
-      const buttons=this.content.querySelectorAll('button:not(:disabled),select:not(:disabled),summary[data-office-key]');
-      const next=previous && Array.from(buttons).find(control=>key(control)===previous);
+      const controls=this.content.querySelectorAll('button:not(:disabled),select:not(:disabled),input:not(:disabled),textarea:not(:disabled),summary[data-office-key]');
+      const next=previous && Array.from(controls).find(control=>key(control)===previous);
       const summary=focusInShare && this.content.querySelector('.treasury-share summary');
       (next || summary || this.panel.querySelector('[data-office][aria-pressed=true]')).focus({preventScroll:true});
+      if (next && selection) next.setSelectionRange(...selection);
     }
     this.content.scrollTop=scroll;
   },

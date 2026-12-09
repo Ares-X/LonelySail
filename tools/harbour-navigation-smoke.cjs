@@ -45,7 +45,7 @@ async function main() {
       await page.locator('#scene-course').focus();
       await page.keyboard.press('g');
       assert.equal(await page.locator('#chart').isVisible(),false,'typing in a selector stays in the manual');
-      await page.locator('#help summary').filter({hasText:'声音与画质'}).click();
+      await page.locator('#help-tabs button', {hasText:'设置'}).click();
       await page.locator('#music-toggle').click();
       await page.locator('#volA').focus();
       await page.keyboard.press('Home');

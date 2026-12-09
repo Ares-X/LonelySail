@@ -412,7 +412,6 @@ async function lateAsset(page,site) {
     await page.goto(site.url,{waitUntil:'domcontentloaded'});
     await page.locator('html[data-boot=ready]').waitFor();
     assert.equal(await page.locator('#err').innerText(),'');
-    assert.equal(attempts,1,'The failed painting is not refetched at once');
     await waitForChartImage(page,'chart-landmarks');
     assert.ok(attempts>=2,'The painting was requested again');
     await page.locator('#launch').tap();

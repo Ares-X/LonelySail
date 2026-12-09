@@ -392,7 +392,13 @@ function onHelmPointerMove(e) {
   Cam.yawOff -= dx * 0.005 * inv; Cam.pitch = clamp(Cam.pitch + dy * 0.004 * inv, Cam.mode === 2 ? -1.14 : -0.04, 1.35); Cam.idle = 0;
 }
 function onHelmPointerLost(e) {
-  if (drag?.id===e.pointerId || drag?.second?.id===e.pointerId) drag=null;
+  if (drag?.id!==e.pointerId && drag?.second?.id!==e.pointerId) return;
+  const remaining=drag.second && (drag.id===e.pointerId ? drag.second : drag);
+  if (!remaining || !canvas.hasPointerCapture(remaining.id)) { drag=null; return; }
+  // A pinch ends at the surviving finger, not at the original stroke origin.
+  const {id,x,y}=remaining;
+  drag={id,touch:true,x,y,startX:x,startY:y,phase:Fishing.phase,
+    lift:Fishing.liftTarget,side:Fishing.sideTarget,flicked:false};
 }
 function zoomCamera(ratio) {
   if(Cabin.active || CampShore.active)return;

@@ -140,6 +140,12 @@ const UI = {
     document.addEventListener('focusin',e=>{
       if (sailingKeySources.size && e.target.closest('dialog[open]')) cancelSailingButtons();
     });
+    const manualTabs=byId('help-tabs').querySelectorAll('button');
+    for (const tab of manualTabs) tab.onclick=()=>{
+      for (const other of manualTabs) other.setAttribute('aria-pressed',String(other===tab));
+      for (const page of byId('help-body').children) page.hidden=page.dataset.manual!==tab.dataset.manual;
+      byId('help-body').scrollTop=0;
+    };
     for (const id of ['volM','volA']) {
       const slider=byId(id), key='lone-sail.'+id;
       const raw=readLocal(key), value=Number(raw);
