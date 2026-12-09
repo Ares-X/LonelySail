@@ -152,12 +152,13 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 
 ## 9. GPU 计时（已定）
 
-- 口径：**一帧的 GPU 时间 = 最后一个通道的结束时间戳 − 第一个通道的开始时间戳**。WebGPU 的时间戳只能打在通道边界，所以分项也按通道，不再有通道内部的分段。
-- `gpu.js`：设备有 `timestamp-query` 时建一个查询集。`beginPass(target, {…, timer:'label'})` 给这个通道挂 `timestampWrites`；`submitCommands()` 里 `resolveQuerySet` 到一块缓冲并拷到回读缓冲（三块轮换，`mapAsync` 完成后交结果）。结果晚 1–3 帧到，和 WebGL 的计时查询一样。
-- 对外接口保持 `seaFrameTimer` 现在给画质自适应用的形状（一帧的 GPU 毫秒数，外加按标签的分项），调用点里通道内部的 `timer.begin/end` 改成给所在通道起标签。
-- **没有 `timestamp-query` 时**：计时器报告“不可用”，画质自适应走它现有的“没有 GPU 计时”的分支（只凭帧节奏、不主动降档；`tools/render-quality-check.cjs` 里有这条行为的测试）。不拿 CPU 时间冒充。
-- Chrome 默认把时间戳量化到 100 微秒；画质自适应够用。对照工具计时要在启动参数里加 `--enable-dawn-features=allow_unsafe_apis` 之外再加 `--enable-webgpu-developer-features` 取消量化。
-- `compare.cjs` 的纯 GPU 口径：WebGPU 一侧用上面的帧 GPU 时间；基线一侧用 `EXT_disjoint_timer_query_webgl2` 的 `TIME_ELAPSED` 包住整帧。两种机制不同源，报告里要写明，并同时保留整帧墙钟时间作参照。
+- 口径：**一帧的 GPU 时间 = 这一帧最后一个通道的结束时间戳 − 第一个通道的开始时间戳**。WebGPU 的时间戳只能打在通道边界，所以分项也按通道，不再有通道内部的分段。
+- `gpu.js`：设备有 `timestamp-query` 时导出 `canTimeFrames = true` 和 `timeNextFrame()`。调用后，下一次 `beginCommands()` … `submitCommands()` 之间的每个通道都带 `timestampWrites`（每个通道占查询集里的两格），提交时 `resolveQuerySet` 并拷到一块回读缓冲；返回的 Promise 在 `mapAsync` 完成后给出 `{seconds, passes:[{label, seconds}]}`。通道的标签来自 `beginPass(target, {…, label})`。没被要求计时的帧不带任何查询。
+- 画质自适应用的 `seaFrameTimer`（`src/render/targets.js`）保持 `begin(now)` / `read(now)` 的形状和原来的抽样节奏：`begin` 调 `timeNextFrame()`，`read` 在结果到了之后交出一次秒数。原来包住 `render()` 的 `gl.endQuery` 删掉。
+- **没有 `timestamp-query` 时**：`canTimeFrames` 为假，`seaFrameTimer.begin` 恒返回 `false`，画质自适应走它现有的“没有 GPU 计时”的分支（只凭帧节奏；`tools/render-quality-check.cjs` 里有这条行为的测试）。不拿 CPU 时间冒充。
+- Chrome 默认把时间戳量化到 100 微秒。画质自适应够用；对照工具对几百帧取平均，量化误差两端对称，不为它加浏览器启动参数。
+- `compare.cjs` 的纯 GPU 口径：WebGPU 一侧每帧 `timeNextFrame()`；基线一侧用 `EXT_disjoint_timer_query_webgl2` 的 `TIME_ELAPSED` 包住整帧。两种机制不同源，结果里要写明各自的方法，并保留整帧墙钟时间作参照。
+- `drawVoyageFrame(omit, timer)` 的 `timer` 参数是性能工具传进来的分段计时器，正式版里是 `undefined`。它的迁移属于收尾批次，现在不动那些 `timer?.begin/end` 调用。
 
 ## 10. 共用文件与并行
 
