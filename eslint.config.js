@@ -54,6 +54,10 @@ export default [{
     {selector: ":not(CallExpression) > MemberExpression[object.name='Math'][property.name='random']", message: randomDraw}
   ]}
 }, {
+  files: ['src/**/*.js'],
+  // An empty catch hides the cause and gets copied. Handle the error once at the boundary that owns it.
+  rules: {'no-empty': ['error', {allowEmptyCatch: false}]}
+}, {
   files: ['tools/*-smoke.cjs'],
   rules: {'no-restricted-syntax': ['error',
     {selector: "CallExpression[callee.property.name='waitForTimeout']", message: fixedWait},

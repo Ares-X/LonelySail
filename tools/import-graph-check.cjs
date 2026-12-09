@@ -47,3 +47,21 @@ for (const [name, limit] of Object.entries(limits)) {
     'Import from a lower layer or move the shared data down instead of closing a new cycle.');
 }
 console.log('Import graph:', JSON.stringify(found));
+
+// An export nothing else names is dead code: delete it, or drop `export` if the file still uses it.
+const fs = require('node:fs');
+const {execFileSync} = require('node:child_process');
+const root = path.join(__dirname, '..');
+const sources = new Map(execFileSync('git', ['ls-files', 'src', 'tools', 'website', '.github'], {cwd: root, encoding: 'utf8'})
+  .split('\n').filter(file => /\.(js|cjs|mjs|html)$/.test(file)).map(file => [file, fs.readFileSync(path.join(root, file), 'utf8')]));
+const deadExports = [];
+for (const [file, text] of sources) {
+  if (!file.startsWith('src/') || !file.endsWith('.js')) continue;
+  const names = [...text.matchAll(/^export\s+(?:async\s+)?(?:function\*?|const|let|class)\s+([\w$]+)/gm)].map(m => m[1]);
+  for (const [, list] of text.matchAll(/^export\s*\{([^}]*)\}/gm)) names.push(...list.split(',').map(part => part.trim().split(/\s+as\s+/).pop()).filter(Boolean));
+  for (const name of names) {
+    const word = new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`);
+    if (![...sources].some(([other, body]) => other !== file && word.test(body))) deadExports.push(`${file}: ${name}`);
+  }
+}
+assert.deepEqual(deadExports, [], 'Exports no other file uses. Delete them, or drop `export` if the module still needs them.');

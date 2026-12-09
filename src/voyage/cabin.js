@@ -8,7 +8,7 @@ import { Snd } from '../audio/soundscape.js';
 import { vessel } from '../render/scene-resources.js';
 import { DeckWalk } from './deck-walk.js';
 import { Cam } from './camera.js';
-import { writeLocal } from '../storage/keys.js';
+import { readLocal, readLocalJSON, writeLocal } from '../storage/keys.js';
 
 import { shipClock } from '../input/helm.js';
 
@@ -26,10 +26,8 @@ const Cabin = {
   init() {
     this.controls=byId('cabin-controls');
     this.note=byId('cabin-notebook');
-    try {
-      const saved=localStorage.getItem(this.preference);
-      this.steady=saved===null ? this.preferenceMedia.matches : saved==='true';
-    } catch { this.steady=this.preferenceMedia.matches; }
+    const saved=readLocal(this.preference);
+    this.steady=saved===null ? this.preferenceMedia.matches : saved==='true';
     byId('cabin-open').onclick=()=>this.open();
     byId('passage-helm').addEventListener('click',()=>this.close(),{capture:true});
     byId('cabin-leave').onclick=()=>this.close(false);
@@ -43,9 +41,7 @@ const Cabin = {
     };
     byId('cabin-log-form').onsubmit=e=>{
       e.preventDefault();
-      try {
-        localStorage.setItem(this.notebook,JSON.stringify({text:byId('cabin-log-text').value,clock:shipClock()}));
-      } catch {
+      if (!writeLocal(this.notebook,JSON.stringify({text:byId('cabin-log-text').value,clock:shipClock()}))) {
         byId('cabin-log-status').textContent='这次未写入本地存储，文字仍在纸上。';
         return;
       }
@@ -162,8 +158,7 @@ const Cabin = {
   },
   openLog() {
     if(!this.active || this.note.open) return;
-    let saved=null;
-    try {saved=JSON.parse(localStorage.getItem(this.notebook));} catch {}
+    const saved=readLocalJSON(this.notebook);
     byId('cabin-log-text').value=typeof saved?.text==='string'?saved.text.slice(0,1200):'';
     byId('cabin-log-status').textContent=typeof saved?.clock==='string'?'上次笔记 · 船钟 '+saved.clock:'船钟 '+shipClock();
     unfoldPaper(false);
