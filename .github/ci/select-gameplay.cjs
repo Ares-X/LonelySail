@@ -51,6 +51,7 @@ const scenarios = {
   ],
   'camp-voyage': ['src/camping/', 'src/render/scene/camp.js', 'assets/camp/'],
   'harbour-scene': ['src/render/', 'src/shaders/', 'assets/coast/', 'assets/harbour/'],
+  observer: ['src/render/', 'src/shaders/', 'src/startup/spectator.js', 'src/voyage/observer-scene.js', 'tools/game-runtime.cjs', 'tools/wgsl-sources.cjs', 'tools/minify-wgsl.cjs', 'tools/website-passages.cjs'],
   'sail-audio': ['src/audio/', 'assets/audio/'],
   'bird-night-audio': ['src/wildlife/seabirds.js', 'src/audio/soundscape.js'],
   'community-bottles': ['backend/', 'src/community/']

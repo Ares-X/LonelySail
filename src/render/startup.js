@@ -34,7 +34,7 @@ function startupPipelines(multisampled) {
   const flyingFish=vertexLayout(solid,[{loc:4,size:4},{loc:5,size:4},{loc:6,size:4}]), rings=vertexLayout([{loc:0,size:2}],[{loc:1,size:4},{loc:2,size:4}]);
   const terrain=[...[land,surveyed,ice].map(attributes=>[vertexLayout(islandAttributes(attributes)),State.opaque,State.depthOnly]),[lattice,State.opaqueCulled,State.depthOnlyCulled]];
   // The mirror has no culling, so its relief lattice draws with the flat states; its single-sample target is the same format as the shaded image's.
-  return [
+  const pipelines = [
     // Berths and lighthouses (the mirror and the shaded image take the single-sample target), their shadow, and the camp's props.
     [PR.harbour,scene,vessels[0],State.opaque],
     [PR.harbour,sceneSamples,vessels[0],State.opaque],
@@ -82,6 +82,7 @@ function startupPipelines(multisampled) {
     [PR.reefSkin,sceneSamples,vessels[0],State.opaque], [PR.reefSkin,scene,vessels[0],State.opaque],
     [PR.reefWake,sceneSamples,lip,State.blended], [PR.reefWake,scene,lip,State.blended]
   ];
+  return pipelines.filter(([program])=>!program.absent);
 }
 function finishStartupPrograms() {
   bindWindPatches([PR.ocean, PR.oceanResolve]);
@@ -93,8 +94,10 @@ function finishStartupPrograms() {
   }
   setU(PR.ocean,'uFoamLag',foamLag);
   Schools.bindPoses(PR.ocean);
-  bindSleeperRelief(PR.sleeper);
-  bindMantleSculpt(PR.sleeper);
+  if (!PR.sleeper.absent) {
+    bindSleeperRelief(PR.sleeper);
+    bindMantleSculpt(PR.sleeper);
+  }
   bakeOceanTextures();
 }
 
