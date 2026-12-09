@@ -6,7 +6,8 @@ import { initializeSceneResources } from '../render/scene-resources.js';
 import { startGameWebGL } from '../render/startup.js';
 import { coastMaterials, initializeStaticTargets } from '../render/static-targets.js';
 import { RenderResolution, resize } from '../render/targets.js';
-import { initializeWaterplanes, Spray } from '../vessels/sailing.js';
+import { Spray } from '../vessels/sailing.js';
+import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Boat } from '../vessels/boat-state.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { createObserverScene } from '../voyage/observer-scene.js';
@@ -61,7 +62,7 @@ export function startSpectator(passages) {
   async function prepare() {
     preparing=true;
     try {
-      initializeWaterplanes();
+      initializeWaterplanes(FLEET);
       Boat.ship=FLEET.find(ship=>ship.id==='black-pearl');
       initializeSceneResources();
       initializeStaticTargets();

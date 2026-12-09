@@ -10,7 +10,7 @@ import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { addShoreOilBurner, addShorePennant, harbourContact, homeBayPier } from '../world/landmarks.js';
-import { seaDensity, waterplanes } from '../vessels/sailing.js';
+import { seaDensity, waterplanes } from '../vessels/hull-dynamics.js';
 import { Snd } from '../audio/soundscape.js';
 import { worldPropCollectors } from '../render/harbour-scene.js';
 import { TempleView } from './temple-view.js';

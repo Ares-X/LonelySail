@@ -12,7 +12,7 @@ import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { WMap, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
-import { seaDensity, waterplanes } from '../vessels/sailing.js';
+import { seaDensity, waterplanes } from '../vessels/hull-dynamics.js';
 import { Snd } from '../audio/soundscape.js';
 import { showerCapture } from '../render/static-targets.js';
 import { Storm } from '../world/trail-and-storm.js';
