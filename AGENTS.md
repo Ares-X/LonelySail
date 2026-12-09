@@ -3,7 +3,7 @@
 ## 开发、预生产与发布
 
 - 从最新的 `release/next` 创建工作分支。功能、修复、素材及文档 PR 均以 `release/next` 为目标，例如 `gh pr create --base release/next`。每项改动经相关检查后即可合入，供线上试玩。
-- 日常 PR 合并前运行源码、构建和单元检查，并验证本次修改的实际功能；本机浏览器冒烟只跑 `npm run smoke:changed`。检查要在并入最新 `release/next` 之后跑：各自通过的两个 PR 合在一起可能构建失败。GitHub 只运行 `npm run check`、部署，以及发布 PR 上干净 Linux 的网页与离线启动。完整浏览器矩阵在本机跑：发布前检出候选提交运行 `npm run release:verify <sha>`，结果记为该提交的 `Release matrix (local)` 状态，必过的 `Release from staging` 核对它。
+- 日常 PR 合并前运行源码、构建和单元检查，并验证本次修改的实际功能；本机浏览器冒烟只跑 `npm run smoke:changed`；截短输出（`| tail`）时先 `set -o pipefail`，结果以末行“通过 X 项，失败 Y 项”为准。检查要在并入最新 `release/next` 之后跑：各自通过的两个 PR 合在一起可能构建失败。GitHub 只运行 `npm run check`、部署，以及发布 PR 上干净 Linux 的网页与离线启动。完整浏览器矩阵在本机跑：发布前检出候选提交运行 `npm run release:verify <sha>`，结果记为该提交的 `Release matrix (local)` 状态，必过的 `Release from staging` 核对它。
 - `release/next` 更新后，GitHub Actions 使用 Wrangler 构建并发布到 [Cloudflare Pages 预生产试玩站](https://lonelysail-staging.pages.dev/)。该站和[正式站](https://lonelysail.app/)使用独立域名，浏览器存档各自保存。
 - `main` 更新后，同一工作流发布到 [Cloudflare Pages 正式站](https://lonelysail.app/)。把已在预生产环境一起验收的改动组成一个大版本，从验收过的提交切出 `release/<日期>` 分支，向 `main` 提发布 PR 晋级；发布期间 `release/next` 照常合入，发布后删除该分支。分支上不加新提交，要补的修复先进 `release/next` 再重新切。发布说明列出玩家可见的变化、预生产验收结果和候选提交。日常修复随下一批发布。
 - 每次生产发布都要同步更新官网全部现有语言的更新记录（`changelog`）、开发日志（`journal`）和路线图（`roadmap`）。更新记录写玩家能看到的变化，开发日志记录实现或验证，路线图说明本批完成的事项和后续安排。必过的 `Release from staging` 检查比较当前 `main` 与 PR 合并结果；部署前再与上一成功生产版本核对。可在本地运行 `node tools/check-release-docs.cjs origin/main HEAD` 查看缺项。
