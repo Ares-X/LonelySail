@@ -30,7 +30,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -42,6 +42,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run check:assets
       - run: node --test tools/asset-studio/browser.test.cjs
+      - name: Exercise actual WebGPU rendering (software adapter, not a performance test)
+        run: node --test tools/asset-studio/webgpu.test.cjs
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/release/next'
     needs: check
