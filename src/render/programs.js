@@ -46,6 +46,17 @@ const PR = {
   propColour: wgslProgram(WGSL.three, 'prop colour'),
   propColourUv: wgslProgram(WGSL['three-4'], 'prop colour uv'),
   propMapped: wgslProgram(WGSL['three-5'], 'prop mapped'),
+  // The harbour cargo's materials by the maps they carry (m base colour, a occlusion, n normal, r roughness, x metalness, c vertex colours,
+  // t alpha test), its contact shadow and the depth stage that casts it into the works' shadow; the sea turtle, skinned (src/render/props.js).
+  cargoMt: wgslProgram(WGSL['three-cargo-mt'], 'cargo mt'),
+  cargoMa: wgslProgram(WGSL['three-cargo-ma'], 'cargo ma'),
+  cargoMnrx: wgslProgram(WGSL['three-cargo-mnrx'], 'cargo mnrx'),
+  cargoManc: wgslProgram(WGSL['three-cargo-manc'], 'cargo manc'),
+  cargoManrx: wgslProgram(WGSL['three-cargo-manrx'], 'cargo manrx'),
+  cargoManrxc: wgslProgram(WGSL['three-cargo-manrxc'], 'cargo manrxc'),
+  cargoContact: wgslProgram(WGSL['three-cargo-contact'], 'cargo contact'),
+  cargoDepth: wgslProgram(WGSL['three-cargo-depth'], 'cargo depth'),
+  turtle: wgslProgram(WGSL['three-turtle'], 'turtle', {unfilterable:['boneTexture']}),
 };
 
 export { PR };

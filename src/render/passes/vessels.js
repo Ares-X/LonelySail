@@ -20,7 +20,7 @@ import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { S } from '../../voyage/state.js';
-import { drawHarbourShadow } from '../harbour-pass.js';
+import { drawHarbourShadow, harbourCargoCasters } from '../harbour-pass.js';
 import { Ledger, Freight, VoyageSurvival } from '../../voyage/aboard.js';
 
 // The pennant's two rates are 8.1 and 18.63 rad/s. The lamp and water
@@ -212,6 +212,9 @@ function drawFilteredRigging(W, lightVP, lantern) {
   }
 }
 
+// The vessel layer's fit, for the materials that shade the harbour cargo.
+let vesselLightVP=M4.ident();
+export { vesselLightVP };
 function drawVesselShadow(timer) {
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
   const lightProj = M4.ident();
@@ -219,6 +222,7 @@ function drawVesselShadow(timer) {
   lightProj[0]=lightProj[5]=1/span; lightProj[10]=-2/180; lightProj[14]=-1;
   const target=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z];
   const lightVP=M4.mul(lightProj,M4.lookAt(add3(target,scale3(lightDir,35)),target,[0,1,0]));
+  vesselLightVP=lightVP;
   if (lightDir[1] > 0) {
     timer?.begin('vesselShadow');
     beginPass(shadowFBO,{depth:1,label:'vessel shadow'});
@@ -261,8 +265,9 @@ export { boatCommon, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, 
 // shore. Open water leaves the layer empty, and every shader then skips it.
 let worksLightVP=M4.ident(), worksReady=0, worksTexel=0, worksDepth=0, worksAnchorKey=null, worksAboard=false;
 // The works stand still, so the layer keeps its depth and fit until the light
-// turns by a fraction of a texel, the world origin shifts, or the fit has to grow or move to keep a vessel alongside.
-const worksFit={target:null,light:[0,0,0],centre:[0,0,0],radius:0,originX:0,originZ:0};
+// turns by a fraction of a texel, the world origin shifts, the berth cargo in the cast changes, or the fit has to grow or move to keep
+// a vessel alongside.
+const worksFit={target:null,cargo:0,light:[0,0,0],centre:[0,0,0],radius:0,originX:0,originZ:0};
 export { worksDepth, worksFit, worksLightVP, worksReady, worksTexel };
 function drawWorksShadow(timer, works) {
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
@@ -300,12 +305,13 @@ function drawWorksShadow(timer, works) {
   centre[0]-=lightDir[0]/flat*reach*.42; centre[2]-=lightDir[2]/flat*reach*.42;
   radius+=reach*.5;
   const dist=Math.max(35,along+4+reach*.6), range=Math.max(180,dist+along+reach);
-  if (worksReady && worksFit.target===worksFBO && worksFit.originX===Waves.originX && worksFit.originZ===Waves.originZ &&
+  const cargo=harbourCargoCasters();
+  if (worksReady && worksFit.target===worksFBO && worksFit.cargo===cargo && worksFit.originX===Waves.originX && worksFit.originZ===Waves.originZ &&
     dot3(lightDir,worksFit.light)>1-2e-7 && radius<=worksFit.radius &&
     Math.hypot(centre[0]-worksFit.centre[0],centre[2]-worksFit.centre[2])<worksFit.radius-radius+.05*radius) return;
   // The fit keeps a margin so a vessel working at its moorings stays inside it.
   radius*=1.05;
-  Object.assign(worksFit,{target:worksFBO,light:[...lightDir],centre,radius,originX:Waves.originX,originZ:Waves.originZ});
+  Object.assign(worksFit,{target:worksFBO,cargo,light:[...lightDir],centre,radius,originX:Waves.originX,originZ:Waves.originZ});
   const lightProj=M4.ident();
   lightProj[0]=lightProj[5]=1/radius; lightProj[10]=-2/range; lightProj[14]=-1;
   worksLightVP=M4.mul(lightProj,M4.lookAt(add3(centre,scale3(lightDir,dist)),centre,[0,1,0]));

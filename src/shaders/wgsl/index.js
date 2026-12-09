@@ -29,6 +29,23 @@ import filteredRiggingVert from './filtered-rigging.vert.wgsl';
 import filteredRiggingFrag from './filtered-rigging.frag.wgsl';
 import ptsVert from './pts.vert.wgsl';
 import ptsFrag from './pts.frag.wgsl';
+import threeCargoMaVert from './three-cargo-ma.vert.wgsl';
+import threeCargoMaFrag from './three-cargo-ma.frag.wgsl';
+import threeCargoMancVert from './three-cargo-manc.vert.wgsl';
+import threeCargoMancFrag from './three-cargo-manc.frag.wgsl';
+import threeCargoManrxVert from './three-cargo-manrx.vert.wgsl';
+import threeCargoManrxFrag from './three-cargo-manrx.frag.wgsl';
+import threeCargoManrxcVert from './three-cargo-manrxc.vert.wgsl';
+import threeCargoManrxcFrag from './three-cargo-manrxc.frag.wgsl';
+import threeCargoMnrxVert from './three-cargo-mnrx.vert.wgsl';
+import threeCargoMnrxFrag from './three-cargo-mnrx.frag.wgsl';
+import threeCargoMtVert from './three-cargo-mt.vert.wgsl';
+import threeCargoMtFrag from './three-cargo-mt.frag.wgsl';
+import threeCargoContactVert from './three-cargo-contact.vert.wgsl';
+import threeCargoContactFrag from './three-cargo-contact.frag.wgsl';
+import threeCargoDepthVert from './three-cargo-depth.vert.wgsl';
+import threeTurtleVert from './three-turtle.vert.wgsl';
+import threeTurtleFrag from './three-turtle.frag.wgsl';
 
 export const WGSL = {
   "three": {vert:threeVert, frag:threeFrag},
@@ -50,5 +67,14 @@ export const WGSL = {
   "island-depth": {vert:islandVert, frag:islandDepthFrag},
   "island-resolve": {vert:islandVert, frag:islandResolveFrag},
   "filtered-rigging": {vert:filteredRiggingVert, frag:filteredRiggingFrag},
-  "pts": {vert:ptsVert, frag:ptsFrag}
+  "pts": {vert:ptsVert, frag:ptsFrag},
+  "three-cargo-ma": {vert:threeCargoMaVert, frag:threeCargoMaFrag},
+  "three-cargo-manc": {vert:threeCargoMancVert, frag:threeCargoMancFrag},
+  "three-cargo-manrx": {vert:threeCargoManrxVert, frag:threeCargoManrxFrag},
+  "three-cargo-manrxc": {vert:threeCargoManrxcVert, frag:threeCargoManrxcFrag},
+  "three-cargo-mnrx": {vert:threeCargoMnrxVert, frag:threeCargoMnrxFrag},
+  "three-cargo-mt": {vert:threeCargoMtVert, frag:threeCargoMtFrag},
+  "three-cargo-contact": {vert:threeCargoContactVert, frag:threeCargoContactFrag},
+  "three-cargo-depth": {vert:threeCargoDepthVert, frag:vesselShadowFrag},
+  "three-turtle": {vert:threeTurtleVert, frag:threeTurtleFrag}
 };

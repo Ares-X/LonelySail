@@ -9,8 +9,10 @@ const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const root = path.resolve(__dirname, '../..');
 const {BASELINE} = require('./baseline.cjs');
-const glslDir = path.join(root, 'output/webgpu/glsl'), work = path.join(root, 'output/webgpu/spirv');
+const glslDir = path.join(root, 'output/webgpu/glsl'), extraDir = path.join(root, 'output/webgpu/glsl-extra'), work = path.join(root, 'output/webgpu/spirv');
 
+// Programs the inventory never drew are exported in a forced state by export-forced.cjs into extraDir (glslDir is shared and is not written to).
+const sourceDir = id => fs.existsSync(path.join(extraDir, id + '.frag')) ? extraDir : glslDir;
 // Programs wired into the WebGPU frame so far. `present` marks the one that draws to the canvas:
 // its fragment stage reads gl_FragCoord, and the named texture has the canvas's size.
 // `points` marks a point-sprite program (see pointSprite).
@@ -21,7 +23,16 @@ const ported = {
   'three-5':{rename:['average']},
   'sea-surface-film':{}, 'ocean-spectral-detail':{}, ocean:{}, 'ocean-resolve':{}, sky:{}, 'sky-reflection':{},
   bright:{}, down:{}, up:{}, comp:{present:'uScene_image'}, 'vessel-shadow':{}, boat:{}, island:{}, 'island-depth':{}, 'island-resolve':{}, 'filtered-rigging':{},
-  pts:{points:true}
+  pts:{points:true},
+  'three-cargo-ma':{rename:['average']},
+  'three-cargo-manc':{rename:['average']},
+  'three-cargo-manrx':{rename:['average']},
+  'three-cargo-manrxc':{rename:['average']},
+  'three-cargo-mnrx':{rename:['average']},
+  'three-cargo-mt':{rename:['average']},
+  'three-cargo-contact':{},
+  'three-cargo-depth':{},
+  'three-turtle':{rename:['average']}
 };
 
 const run = (tool, args) => execFileSync(tool, args, {stdio:['ignore', 'pipe', 'pipe'], maxBuffer:256 << 20}).toString();
@@ -87,7 +98,7 @@ function translate(id, {present, points, rename = []} = {}) {
   fs.mkdirSync(work, {recursive:true});
   const base = stage => path.join(work, id + '.' + stage), patches = {vert:[], frag:[]}, out = {};
   for (const stage of ['vert', 'frag']) {
-    const source = fs.readFileSync(path.join(glslDir, id + '.' + stage), 'utf8');
+    const source = fs.readFileSync(path.join(sourceDir(id), id + '.' + stage), 'utf8');
     const renamed = rename.reduce((text, name) => text.replace(new RegExp(`\\b${name}\\b`, 'g'), name + '_'), source);
     fs.writeFileSync(base(stage), points ? pointSprite(id, stage, renamed) : renamed);
     for (const name of rename) if (renamed !== source && new RegExp(`\\b${name}\\b`).test(source)) patches[stage].push(`function ${name} renamed ${name}_ (clashes with a GLSL ES 3.10 built-in)`);
@@ -229,7 +240,7 @@ function checkUniformArrays(label, code) {
 
 const sha = text => createHash('sha256').update(text).digest('hex').slice(0, 12);
 function header(id, name, stage, t, patches) {
-  return `// Machine-translated, unedited. Source: WebGL2 baseline ${BASELINE.slice(0, 7)}, program "${name ?? id}" (${stage}, GLSL sha256 ${sha(fs.readFileSync(path.join(glslDir, id + '.' + stage)))}).\n` +
+  return `// Machine-translated, unedited. Source: WebGL2 baseline ${BASELINE.slice(0, 7)}, program "${name ?? id}" (${stage}, GLSL sha256 ${sha(fs.readFileSync(path.join(sourceDir(id), id + '.' + stage)))}).\n` +
     `// glslang ${t.glslang} → spirv-opt ${t['spirv-tools']} --split-combined-image-sampler → naga ${t.naga} --compact, by tools/webgpu/translate.cjs.\n` +
     `// Patches made by the script: ${patches.join('; ')}.\n` +
     '// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.\n';
@@ -237,6 +248,7 @@ function header(id, name, stage, t, patches) {
 
 function main() {
   const inventory = JSON.parse(fs.readFileSync(path.join(glslDir, 'inventory.json'), 'utf8')), t = tools();
+  if (fs.existsSync(path.join(extraDir, 'inventory.json'))) inventory.programs.push(...JSON.parse(fs.readFileSync(path.join(extraDir, 'inventory.json'), 'utf8')).programs);
   if (process.argv.includes('--survey')) {
     const dir = path.join(root, 'output/webgpu/wgsl'), report = {};
     fs.mkdirSync(dir, {recursive:true});

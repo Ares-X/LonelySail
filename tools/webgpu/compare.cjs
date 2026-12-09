@@ -4,7 +4,7 @@
 // this branch under WebGPU — and compares the canvas and the intermediate targets value by value.
 // Then times the same frame on both, alternating batches between the two pages.
 //   node tools/webgpu/compare.cjs [--scenes=calm,storm] [--sizes=1280x720,2560x1440] [--quality=high]
-//     [--settle=90] [--pairs=16] [--frames=20] [--no-timing] [--dump] [--baseline-mips] [--webgpu-eval=JS] [--eval=JS]
+//     [--settle=90] [--pairs=16] [--frames=20] [--no-timing] [--dump] [--baseline-mips] [--webgpu-eval=JS] [--force=JS] [--eval=JS]
 // Results: docs/webgpu/comparison.json; difference images: output/webgpu/compare/.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), zlib = require('node:zlib');
 const {launchBrowser} = require('../browser.cjs');
@@ -19,15 +19,14 @@ const option = (name, fallback) => { const arg = process.argv.find(arg => arg.st
 // PR entries that draw on the baseline side. Everything else, Three's programs included, is skipped,
 // which leaves each target exactly as it was cleared — what the WebGPU side has for the passes not yet ported.
 const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve', 'rigging', 'pts'];
-// The programs three's renderer built (berths, lighthouses and the camp's props); the cargo and the turtle, not ported, are held back on the baseline side.
+// The programs three's renderer built: the camp's props, the berth's cargo and the sea turtle.
 PORTED.push('three');
 
 /* ---------------- in the page ---------------- */
 function installBaseline(ported) {
   const gl = sailQA.gl, keep = new Set(ported.filter(name => name !== 'three').map(name => sailQA.PR[name].p));
-  // 'three': every program three's renderer built. The cargo and the turtle are not ported, so they stay out of the baseline's scene.
+  // 'three': every program three's renderer built.
   const harbour = ported.includes('three') ? sailQA.harbourRenderer : null;
-  if (harbour) for (const part of [harbour.cargo, harbour.turtle]) part.prepare = () => false;
   const threePrograms = () => new Set(harbour.renderer.info.programs.map(program => program.program));
   let current = null;
   const useProgram = gl.useProgram;
@@ -342,6 +341,8 @@ async function main() {
       const gpu = await open(browser, migrationFile, scene, quality, width, height, installMigration);
       // A diagnosis aid: script run on the WebGPU page before it settles, to try a hypothesis without rebuilding.
       if (option('webgpu-eval')) await gpu.page.evaluate(option('webgpu-eval'));
+      // A state forced on both pages before they settle (a turtle sighted, say).
+      if (option('force')) for (const side of [gl, gpu]) await side.page.evaluate(option('force'));
       await gl.page.evaluate(finishCoastWork); await gpu.page.evaluate(finishCoastWork);
       const drawsBefore = [await gl.page.evaluate(() => window.__randomDraws), await gpu.page.evaluate(() => window.__randomDraws)];
       await gl.page.evaluate(settle, settleFrames);
