@@ -1,6 +1,7 @@
 import { SeaRegions, Globe, chartedWorldLand } from '../world/geography.js';
 import { validRelic } from './ninth-light-relic.js';
 import { recordStations, validStationRecord } from './ninth-light-stations.js';
+import { longislesFresh, validateLongisles, recordSecondFish } from './longisles-stories.js';
 
 // Story choices live in the account; completed voyages remain in their own books.
 const pineSources=['original','copy','archive'];
@@ -9,10 +10,11 @@ const campNotes=['welcome','weather'];
 
 export const ninthLightBook={
   section:'ninthLight',
-  fresh() { return {letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,relic:null,eastStation:null,northStation:null,northSource:null,migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null},ending:{south:null,west:null,archive:false,first:null,choice:null}}; },
+  fresh() { return {letter:false,pine:null,compared:false,mail:null,note:null,tracking:true,relic:null,eastStation:null,northStation:null,northSource:null,longisles:longislesFresh(),migration:{star:null,fish:null,archived:false,compared:false},routes:{whale:null,east:null,west:null,north:null},ending:{south:null,west:null,archive:false,first:null,choice:null}}; },
   validate(book) {
     const {letter,pine,compared,mail,note,tracking,migration}=book;
     validateMigration(migration,mail);
+    validateLongisles(book,entry=>validSighting('fish',entry));
     if (book.relic!==null && !validRelic(book.relic)) throw Error('第九盏灯的六分仪旧匣记录无效。');
     for (const site of recordStations) {
       if (book[site.field]!==null && !validStationRecord(site.id,book[site.field])) throw Error('第九盏灯的旧站见闻无效。');
@@ -36,7 +38,7 @@ export function coastalWork(account) {
   if (Object.values(account.fishMarket.hold).some(lot=>lot.count>0)) return 'fish';
   if (account.journal.discoveries.length || account.journal.photos.length ||
       account.ninthLight.migration.star || account.ninthLight.migration.fish || account.ninthLight.routes.whale || account.ninthLight.relic || account.ninthLight.eastStation || account.ninthLight.northStation || account.ninthLight.ending.south || account.ninthLight.ending.west ||
-      account.ninthLight.pine==='original' || account.ninthLight.pine==='copy') return 'journal';
+      account.ninthLight.longisles.oar || account.ninthLight.pine==='original' || account.ninthLight.pine==='copy') return 'journal';
   return null;
 }
 
@@ -114,7 +116,7 @@ export function recordMigrationSighting(account,kind,entry) {
   if (!Object.hasOwn(migrationWaters,kind) || !validSighting(kind,entry))
     throw Error('这次见闻的海域或时刻对不上。');
   const page=account.ninthLight.migration;
-  if (page[kind]) return false;
+  if (page[kind]) return kind==='fish' && recordSecondFish(account.ninthLight,entry);
   const {source,title,clock,x,z,bearing}=entry;
   page[kind]={source,title,clock,x,z,bearing};
   return true;

@@ -29,6 +29,7 @@ import { shipClock } from '../input/helm.js';
 import { relicArea, relicSite, alongsideFix } from './ninth-light-relic.js';
 import { recordSextantCase, recordStationPage } from './ninth-light-book.js';
 import { recordStations, stationMark } from './ninth-light-stations.js';
+import { oarArea, oarMark, recordOar } from './longisles-stories.js';
 
 const ShoreSalvage = {
   finds:[
@@ -84,6 +85,29 @@ const ShoreSalvage = {
         if (!f.alongside || !f.slow || side!==f.side) throw Error('把浮标带到正确的船舷，减到 3.6 节以内再伸钩。');
         recordSextantCase(draft,{x:p.x,z:p.z,clock:shipClock()});
         return '六分仪旧匣已捞起，铜牌上的四十七还看得清。回灯岬找沈木辨认。';
+      });
+      UI.toast(msg);
+    } catch(error) { UI.toast(error.message); }
+    finally { this.busy=false; this.hud(); }
+  },
+  nearbyOar() {
+    if (!Ledger.state?.ninthLight?.longisles || Ledger.state.ninthLight.longisles.oar ||
+        Math.hypot(Globe.dx(oarArea.x-Weather.absX()),oarArea.z-Weather.absZ())>760) return null;
+    return oarMark();
+  },
+  async hookOar(side) {
+    if (this.busy) return;
+    this.busy=true;
+    try {
+      const msg=await Ledger.change(draft=>{
+        if (draft.ninthLight.longisles.oar) throw Error('木桨已经收起。');
+        const p=this.nearbyOar();
+        if (!p || !this.relicDeck()) throw Error('回到船上，再靠近木桨。');
+        const f=this.fixAt(p);
+        if (!f.alongside || !f.slow || side!==f.side) throw Error('把木桨带到正确的船舷，减到 3.6 节以内再伸钩。');
+        if (Waves.Hs>2.3) throw Error('浪太大，先退出去等一等。');
+        recordOar(draft,{x:p.x,z:p.z,clock:shipClock()});
+        return '木桨已捞起，两道刻痕还在。回起航港或灯岬交还。';
       });
       UI.toast(msg);
     } catch(error) { UI.toast(error.message); }
@@ -199,6 +223,7 @@ const ShoreSalvage = {
       const side=e.target.closest('[data-hook]')?.dataset.hook,target=this.card.dataset.target;
       if (!side) return;
       if (target==='relic') this.hookRelic(side);
+      else if (target==='longisles-oar') this.hookOar(side);
       else if (target?.startsWith('station-')) this.hookStation(target.slice(8),side);
       else this.hook(side);
     };
@@ -241,6 +266,17 @@ const ShoreSalvage = {
           !f.alongside?'让绳圈从'+rail+'并着船身过。':
           !f.slow?'先卸风减到 3.6 节以内。':'绳圈贴着'+rail+'。钩住它，抄一页再把匣子放回去。';
         target='station-'+station.site.id; reach=adjacent && Waves.Hs<=2.3;
+      }
+    }
+    const oar=this.nearbyOar();
+    if (oar && this.relicDeck()) {
+      const f=this.fixAt(oar),adjacent=f.range<=19+Boat.ship.length*.45;
+      if (adjacent || f.range<125) {
+        const rail=f.side==='port'?'左舷':'右舷';
+        title='长屿水道 · 刻痕木桨';
+        words=!adjacent?'浪里有一截褪色布条。':Waves.Hs>2.3?'浪太大，先退出去等一等。':
+          !f.alongside?'让木桨从'+rail+'并着船身过。':!f.slow?'先卸风减到 3.6 节以内。':'木桨贴着'+rail+'，伸钩就能够到。';
+        target='longisles-oar'; reach=adjacent && Waves.Hs<=2.3;
       }
     }
     if (this.card.dataset.target!==target) this.card.dataset.target=target;
@@ -289,6 +325,11 @@ const ShoreSalvage = {
     } else if (kind==='reel'){
       b.cyl([-.63,.15,0],[.63,.15,0],.32,.32,12,[.09,.30,.40],0,true);
       for (const x of [-.7,.63]) b.cyl([x,.15,0],[x+.08,.15,0],.56,.56,14,wood,2,true);
+    } else if (kind==='longisles-oar') {
+      b.cyl([-1.03,.09,0],[.65,.09,0],.065,.08,10,wood,2,true);
+      b.box(.45,.04,-.19,1.21,.14,.19,[.67,.48,.29],2);
+      b.box(.51,.14,-.18,1.17,.16,.18,[.55,.37,.20],2);
+      for (const x of [-.79,-.68]) b.box(x,.15,-.048,x+.018,.16,.048,[.22,.15,.09],2);
     } else if (kind==='mail-float' || kind==='ice-float') {
       const blue=kind==='mail-float', paint=blue?[.12,.34,.58]:[.86,.60,.13];
       b.cyl([0,-.47,0],[0,.24,0],.70,.74,16,paint,2,true);
@@ -343,6 +384,15 @@ const ShoreSalvage = {
     }
     this.drawRelic(P);
     this.drawStation(P);
+    this.drawOar(P);
+  },
+  drawOar(P) {
+    const p=this.nearbyOar();
+    if (!p) return;
+    const x=Globe.dx(p.x-Waves.originX),z=p.z-Waves.originZ;
+    if (Math.hypot(x-Boat.x,z-Boat.z)>=500) return;
+    const y=Waves.height(x,z),pitch=-Math.atan((Waves.height(x,z+.7)-Waves.height(x,z-.7))/1.4)*.65;
+    this.paint(P,'longisles-oar',M4.trs([x,y,z],.76,pitch,.10*Math.sin(S.simT*.87+x)));
   },
   drawStation(P) {
     const near=this.nearbyStation();

@@ -26,6 +26,7 @@ import { VoyageLog } from '../journal/voyage-log.js';
 import { relicSite } from './ninth-light-relic.js';
 import { stationMark } from './ninth-light-stations.js';
 import { ninthLightText as words } from './ninth-light-text.js';
+import { fishSpan, fishSeparation, fishDirectionDifference, fileFishReport, oarMark, returnOar } from './longisles-stories.js';
 
 const chapters=['靠海而生','岛上的一夜','云镜海的邮差','潮声里的星光','旧航迹的两端','风暴海峡','海图之外','世界尽头的冰川','归帆'];
 const endingNames={private:'只留在自己的手记',public:'留一份航海记录',warning:'留一条避冰提醒',lamp:'点亮归帆湾的灯'};
@@ -227,7 +228,7 @@ const NinthLight={
     };
     label.textContent=title; label.dataset.officeKey='story-page-'+id; page.append(label);
     if (source) text(page,source,'story-source');
-    text(page,body); parent.append(page);
+    text(page,body); parent.append(page); return page;
   },
   office(root,port) {
     const account=Ledger.state, book=this.book, chapter=storyChapter(account);
@@ -335,6 +336,7 @@ const NinthLight={
       }
     }
 
+    this.longislesOffice(section,account,port,run);
     const collected=document.createElement('div'); collected.className='story-collected'; section.append(collected);
     heading(collected,'夹在手记里的纸页');
     if (book.letter) this.paper(collected,'letter',words.letterTitle,words.letter,'老周的信');
@@ -374,6 +376,53 @@ const NinthLight={
     if (!book.letter && !book.pine && !migrationReady(migration) && !iceReady(book.ending)) text(collected,'纸页还空着。');
     if (book.letter || book.pine || migrationReady(migration)) {
       button(actions(section),'track',book.tracking?'收起靠港提醒':'恢复靠港提醒',()=>run(()=>this.toggleTracking()));
+    }
+  },
+  longislesOffice(parent,account,port,run) {
+    const state=account.ninthLight.longisles, first=account.ninthLight.migration.fish, second=state.fishSecond;
+    const section=document.createElement('article'); section.className='story-current'; parent.append(section);
+    heading(section,'长屿水道 · 航途短篇');
+    const fish=this.paper(section,'longisles-fish','飞鱼经过的航线 · '+(state.fishReport?'已归档':second?'待回港':first?'已记一处':'尚未记录'),
+      '伊莱在一张空海图上画了两个小圈。「同一处看得再多，也是同一处。你去长屿时，隔一段水再看一次，记船位和游向。我想把这两页放在一起。」');
+    text(fish,'两处相隔至少 '+fishSpan+' 米。举镜拍摄或只记见闻；没遇到飞鱼，改天再来。');
+    const fishActions=actions(fish);
+    button(fishActions,'longisles-fish-map','标出长屿水道',()=>this.mark('flying-fish'));
+    button(fishActions,'longisles-fish-journal','翻开航海图册',()=>PortOffice.visit('journal'));
+    for (const [index,entry] of [first,second].entries()) {
+      if (!entry) continue;
+      text(fish,'第 '+(index+1)+' 处 · '+entry.clock+' · '+VoyageLog.coordinates(entry.x,entry.z)+' · 镜内游向 '+String(entry.bearing).padStart(3,'0')+'°','story-source');
+      button(actions(fish),'longisles-fish-point-'+index,'标出第 '+(index+1)+' 处船位',()=>UI.locateOnChart({
+        id:'longisles-fish-'+index,kind:'sounding',name:'飞鱼见闻 '+(index+1),x:entry.x,z:entry.z,R:8,radius:25,description:'观察时的船位，不是鱼群航线。'
+      }));
+    }
+    if (second) {
+      text(fish,'两处船位相隔 '+Math.round(fishSeparation(first,second))+' 米，镜内游向相差 '+fishDirectionDifference(first,second)+'°。');
+      if (!state.fishReport) {
+        button(actions(fish),'longisles-fish-report','请伊莱把两页合在一起',()=>run(()=>Ledger.change(draft=>{
+          PortOffice.requirePort('cape');
+          return fileFishReport(draft)?'飞鱼的两处见闻已夹入航海手记。':'这张图已经画好了。';
+        })),port?.id!=='cape');
+        if (port?.id!=='cape') button(actions(fish),'longisles-fish-cape','标出灯岬港',()=>this.mark('cape'));
+      } else text(fish,'伊莱在两处船位旁各画了一支短箭头。「先这样留着。下回有人去，再添一笔。」图页留在你的手记里。','story-handwriting');
+    }
+    const oar=this.paper(section,'longisles-oar','潮道里的木桨 · '+(state.oarReturn?'已交还':state.oar?'已捞起':'寻物口信'),
+      '灯岬柜台上有张失物条：长屿水道丢了一支木桨，桨柄刻着两道横线，缠着褪色的布。沈木在下面添了一行：「别往浅礁里追，桨丢了还能再削。」');
+    if (!state.oar) {
+      const mark=oarMark();
+      if (mark) button(actions(oar),'longisles-oar-map','标出可能漂过的水域',()=>UI.locateOnChart(mark));
+      text(oar,'从舷侧低速伸钩。若浪大，先离开浅水，等海面平些。');
+    } else {
+      text(oar,'桨柄上的两道刻痕都在，布条泡得发白。'+state.oar.clock+' · '+VoyageLog.coordinates(state.oar.x,state.oar.z),'story-source');
+      if (!state.oarReturn) {
+        text(oar,'可交给灯岬船匠，也可在起航港托柜台转交。');
+        const choices=actions(oar);
+        if (port) button(choices,'longisles-oar-return',port.id==='cape'?'把桨交给沈木':'托起航港柜台转交',()=>run(()=>Ledger.change(draft=>{
+          PortOffice.requirePort(port.id);
+          return returnOar(draft,port.id)?'木桨交出去了，失物条已收好。':'木桨已经交还。';
+        })));
+        button(choices,'longisles-oar-home','标出起航港',()=>this.mark('home'));
+        button(choices,'longisles-oar-cape','标出灯岬港',()=>this.mark('cape'));
+      } else text(oar,state.oarReturn==='direct'?'沈木把湿桨立在门外，指了指桨柄。「是这支。人家左手劲小，刻两道线就知道握在哪儿。」他把失物条还给你。':'柜台把桨裹进麻布，系好去灯岬的木签。「下班船就带过去。」你收下签条的副联。','story-handwriting');
     }
   },
   routeOffice(parent,account,port,run) {

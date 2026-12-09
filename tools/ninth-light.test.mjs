@@ -9,6 +9,7 @@ import {
 
 import { SeaRegions } from '../src/world/geography.js';
 import { recordStations, chooseRecordStation, validStationRecord } from '../src/harbour/ninth-light-stations.js';
+import { chooseOarSite, recordOar, returnOar, fileFishReport, fishDirectionDifference } from '../src/harbour/longisles-stories.js';
 const fresh=()=>AccountSchema.fresh();
 const readBack=account=>AccountSchema.readAccount(JSON.parse(JSON.stringify(account)));
 const arrivedMail={id:'old-post',route:'mirror',outcome:'ride',port:'home',bearings:2,pay:96};
@@ -388,4 +389,49 @@ test('north copy upgrades a verified archive without replaying the ending or pay
   assert.equal(readBack(a).ninthLight.northSource,'station');
   assert.deepEqual(a.ninthLight.ending,before.ninthLight.ending);
   assert.equal(a.coins,before.coins);
+});
+
+test('longisles flying fish: two genuinely separate observations, archive and reload without main story or payment',()=>{
+  const a=fresh(), water=SeaRegions.places.find(s=>s.id==='flying-fish');
+  const first={source:'note',title:'飞鱼掠浪',clock:'12:00',x:water.x,z:water.z,bearing:350};
+  const second={...first,x:first.x+700,clock:'13:00',bearing:10};
+  const old=fresh();delete old.ninthLight.longisles;
+  assert.deepEqual(readBack(old).ninthLight.longisles,a.ninthLight.longisles);
+  assert.throws(()=>fileFishReport(a),/六百米/);
+  assert.equal(recordMigrationSighting(a,'fish',first),true);
+  assert.equal(recordMigrationSighting(a,'fish',{...first,x:first.x+599}),false);
+  assert.equal(recordMigrationSighting(a,'fish',{...first,x:first.x+76800}),false);
+  assert.equal(recordMigrationSighting(a,'fish',second),true);
+  assert.equal(recordMigrationSighting(a,'fish',{...second,x:second.x+700}),false);
+  assert.equal(fishDirectionDifference(first,second),20);
+  assert.equal(fileFishReport(a),true);assert.equal(fileFishReport(a),false);
+  const b=readBack(a);
+  assert.deepEqual(b.ninthLight.migration.fish,first);
+  assert.deepEqual(b.ninthLight.longisles.fishSecond,second);
+  assert.equal(b.ninthLight.longisles.fishReport,true);
+  assert.equal(b.ninthLight.letter,false);assert.equal(b.coins,120);
+  b.ninthLight.longisles.fishSecond={...first};
+  assert.throws(()=>readBack(b),/长屿/);
+});
+test('longisles oar: sounded candidates, early recovery, direct or forwarded handover, no repeat economy',()=>{
+  assert.equal(chooseOarSite(()=>false),null);
+  assert.equal(chooseOarSite((x,z,a,b)=>x===a && z===b),null);
+  const p=chooseOarSite(()=>true);assert.ok(p);
+  const entry={x:p.x,z:p.z,clock:'14:05'};
+  for (const [port,choice] of [['cape','direct'],['home','forward']]) {
+    const a=fresh(), before=structuredClone(a.salvage);
+    assert.throws(()=>returnOar(a,port),/没找到/);
+    assert.throws(()=>recordOar(a,{...entry,x:0}),/木桨/);
+    assert.equal(recordOar(a,entry),true);
+    assert.equal(recordOar(a,{...entry,clock:'15:00'}),false);
+    assert.equal(coastalWork(a),'journal');
+    assert.throws(()=>returnOar(a,'elsewhere'),/起航港/);
+    assert.equal(returnOar(a,port),true);
+    assert.equal(returnOar(a,port==='cape'?'home':'cape'),false);
+    const b=readBack(a);
+    assert.equal(b.ninthLight.longisles.oarReturn,choice);
+    assert.deepEqual(b.ninthLight.longisles.oar,entry);
+    assert.deepEqual(b.salvage,before);assert.equal(b.coins,120);
+    b.ninthLight.longisles.oar=null;assert.throws(()=>readBack(b),/长屿/);
+  }
 });

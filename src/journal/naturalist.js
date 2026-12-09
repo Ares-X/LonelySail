@@ -217,8 +217,14 @@ const Naturalist = {
       const field=subject.field && {...position,title:subject.title,source:asNote?'note':'photo',bearing:subject.patches[visibleIndex].bearing};
       const recordField=draft=>subject.field==='whale'?recordWhaleSighting(draft,field):recordMigrationSighting(draft,subject.field,field);
       if (asNote) {
-        const changed=await Ledger.change(recordField);
-        this.report(changed?(subject.field==='whale'?'鲸群见闻已夹进手记。':'见闻已夹进迁徙图页。'):'这片水的见闻已经记过了。');
+        const message=await Ledger.change(draft=>{
+          const first=subject.field==='fish' && draft.ninthLight.migration.fish;
+          const changed=recordField(draft);
+          if (first) return changed?'第二处飞鱼见闻已记好，回灯岬找伊莱。':
+            draft.ninthLight.longisles.fishSecond?'两处飞鱼见闻已经记好了。':'这一带已经记过了，换一处相隔六百米的水面再看。';
+          return changed?(subject.field==='whale'?'鲸群见闻已夹进手记。':'见闻已夹进迁徙图页。'):'这片水的见闻已经记过了。';
+        });
+        this.report(message);
         return;
       }
       const photo={id:randomId(4),title:subject.title,
