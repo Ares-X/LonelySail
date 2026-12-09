@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "two-mast-ship",
+    "version": "v2-fore-ensign",
+    "publish": false,
+    "thumbnail": "art/studio/two-mast-ship/v2-fore-ensign/preview.webp"
   }
 ]

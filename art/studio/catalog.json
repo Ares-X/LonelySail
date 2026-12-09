@@ -608,5 +608,42 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "two-mast-ship",
+    "version": "v2-fore-ensign",
+    "title": "二帆船 · 前桅旗",
+    "category": "vessels",
+    "status": "待审核",
+    "publish": false,
+    "description": "原有旗布独立，实绑索保留前缘，可按表观风摆动或单独改色，非白鹭或黑珍珠替换。",
+    "model": "art/studio/two-mast-ship/v2-fore-ensign/model.glb",
+    "images": [
+      {
+        "file": "art/studio/two-mast-ship/v2-fore-ensign/preview.webp",
+        "label": "独立渲染",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/two-mast-ship/v2-fore-ensign/preview-ab.webp",
+        "label": "原版与新版本同机位",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/two-mast-ship/v2-fore-ensign/preview-hoist-ab.webp",
+        "label": "原版悬空旗与新结绳同机位",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/two-mast-ship/v2-fore-ensign/preview-motion.webp",
+        "label": "同机位反向表观风",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/two-mast-ship/v2-fore-ensign/preview-dusk-ab.webp",
+        "label": "同一测试海面夜雾",
+        "kind": "preview"
+      }
+    ]
   }
 ]
