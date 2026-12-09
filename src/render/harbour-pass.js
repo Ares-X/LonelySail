@@ -37,6 +37,8 @@ function harbourRendererOptions() {
     depthFragmentShader:PREC + 'void main(){}',
     meshes:[...HarbourScene.ports.map(port=>port.mesh),lightMesh],
     cargoShadows:cargoShadowUniforms,
+    // The prefiltered sky the voyage draws each frame, its storage scale and the clouds.
+    skyProbe:()=>[reflectionTex,HAS_FLOAT?1:storageScale[2],Sky],
     initializeProgram(p) {
       const u=loadUniformLocations(p);
       if (!HAS_FLOAT) gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'ColorStorage'),colorStorageBinding);

@@ -1,7 +1,7 @@
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
-import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { TAU, angWrap, clamp, lerp, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { fleetHalfBeam } from '../vessels/hull-geometry.js';
 import { Weather } from '../world/weather.js';
@@ -25,11 +25,10 @@ import { FishGuide, FishingHUD, FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { voyageProgressPrefix } from '../storage/keys.js';
-import { voyageRandom, voyageSeed } from '../core/voyage-seed.js';
+import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
-const fishingSkinRandom=mulberry32(voyageSeed===null ? crypto.getRandomValues(new Uint32Array(1))[0] :
-  Number(voyageSeed)^0x749e3a2b);
+const fishingSkinRandom=sideRandom(0x749e3a2b);
 
 function specimenVisualSeed(sample) {
   if (!sample) return undefined;

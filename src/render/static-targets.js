@@ -174,9 +174,7 @@ function bakeSurfaceTexture(material,format,label) {
   gl.texStorage2D(gl.TEXTURE_2D,Math.log2(size)+1,format,size,size);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  const filter=gl.getExtension('EXT_texture_filter_anisotropic');
-  if(filter) gl.texParameterf(gl.TEXTURE_2D,filter.TEXTURE_MAX_ANISOTROPY_EXT,
-                              Math.min(4,gl.getParameter(filter.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  if(coastAnisotropy)gl.texParameterf(gl.TEXTURE_2D,coastAnisotropy.pname,coastAnisotropy.level);
   const fbo=makeFBO(tex,label); gl.bindTexture(gl.TEXTURE_2D,null);
   gl.viewport(0,0,size,size); gl.useProgram(material.p); drawFS();
   gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.bindTexture(gl.TEXTURE_2D,tex);

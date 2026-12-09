@@ -5,17 +5,17 @@ import { haltVoyage, runtimeHalted } from './runtime-status.js';
 import { bootRoot, graphicsRecoveryMode } from './cover-state.js';
 import { gl } from '../render/context.js';
 import { byId } from '../ui/dom.js';
-import { manualPace, underway } from '../voyage/routes.js';
+import { manualPace } from '../voyage/routes.js';
 import { RenderResolution, resize, seaFrameTimer } from '../render/targets.js';
 import { PassagePilot } from '../navigation/pilotage.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { S } from '../voyage/state.js';
+import { S, scenePresented, underway } from '../voyage/state.js';
 import { modalPaused, voyageChartPanel, voyagePausePanels } from '../ui/voyage-pause.js';
 import { presentVoyage, simulateVoyage } from '../voyage/simulation.js';
 import { render } from '../render/coordinator.js';
 import { isDeparturePreview } from './departure-preview.js';
 
-let last = null, running = true, faultStreak = 0, scenePresented = false;
+let last = null, running = true, faultStreak = 0;
 const ecoFrameInterval=1000/30;
 let nextEcoFrame=-Infinity, lastSlowFrameEnd=null;
 function voyageRate() {
@@ -125,10 +125,6 @@ function frame(now) {
   if (running) requestAnimationFrame(frame);
 }
 
-function presentFirstFrame() {scenePresented=true;}
 function stopAnimationLoop() {running=false;}
 
-export {
-  frame, observeVoyagePauses, presentFirstFrame, resetVoyageClock, scenePresented, stopAnimationLoop,
-  voyageRate
-};
+export { frame, observeVoyagePauses, resetVoyageClock, stopAnimationLoop, voyageRate };

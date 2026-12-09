@@ -2,13 +2,17 @@ import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS, SeaRegions, elderBanks, inkSeaMark, sleeperBank } from './geography.js';
 import { glassLagoon, isVoyagePreview } from '../voyage/catalog.js';
 import { gl } from '../render/context.js';
-import { angWrap, clamp, lerp, mix3, smooth } from '../core/math.js';
+import { angWrap, clamp, lerp, mix3, smooth, bearingDeg } from '../core/math.js';
 import { SHOWER_INV_WIDTH } from '../shaders/sky.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
-import { bearingDeg } from '../navigation/chart.js';
 import { S } from '../voyage/state.js';
-import { FogVoyage } from '../harbour/fog-voyage.js';
+
+// A clear horizon contains only the charted reefs. Regional fog, downpours and
+// storm fronts uncover the offshore fields. This gate also drives the deep-water trace.
+function elderWeather(w) {
+  return Math.max(smooth(.26,.50,w.fogA),smooth(.40,.86,w.rain),smooth(.46,.87,w.storm));
+}
 
 /* ---------------- World fields: climate & weather tied to position ---------------- */
 function ihash(ix, iz, s) {
@@ -226,9 +230,11 @@ const Weather = {
     const eastbound=Math.atan2(-passage.cos,-passage.sin);
     return offshore+strait*(eastbound-.65*offshore);
   },
+  // The fog pilot's passage bends the local breeze and lays its own mist. FogVoyage.init takes this over.
+  escort: {localWind:()=>0, fairWater:()=>0, mist:()=>0},
   windBearing(storm) {
     const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[5]);
-    return open+angWrap(FogVoyage.localWind()-open)*FogVoyage.fairWater();
+    return open+angWrap(this.escort.localWind()-open)*this.escort.fairWater();
   },
   naturalAt(x,z,t,weights,lee=0,visible=null) {
     const d=Field.drift(t), local=Field.sample(x,z,t);
@@ -313,7 +319,7 @@ const Weather = {
   },
   sampleNatural() {
     const x=this.absX(), z=this.absZ(), d=Field.drift(S.wt), visible=[];
-    this.natural=this.naturalAt(x,z,S.wt,SeaRegions.sample(x,z),FogVoyage.fairWater(),visible);
+    this.natural=this.naturalAt(x,z,S.wt,SeaRegions.sample(x,z),this.escort.fairWater(),visible);
     SeaRisk.current=this.natural.riskArea;
     SeaRisk.severity=this.natural.frontSeverity;
     SeaRisk.fronts=SeaRisk.activeFronts();
@@ -406,7 +412,7 @@ const Weather = {
     return {...conditions, windFrom:bearingDeg(Math.PI-wind)};
   },
   compute(F) {
-    const p=this.preview, o=this.conditions(F,SeaRegions.weights,p,this.hour,FogVoyage.mist(),this.sheltered());
+    const p=this.preview, o=this.conditions(F,SeaRegions.weights,p,this.hour,this.escort.mist(),this.sheltered());
     const s=F.storm, fogA=o.fogA;
     o.chop = 0.45 + 0.5 * smooth(3, 16, o.wind);
     o.ripple = lerp(0.03, 1, smooth(0.4, 4, o.wind));
@@ -545,4 +551,4 @@ const WMap = {
   }
 };
 
-export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ };
+export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ, elderWeather };

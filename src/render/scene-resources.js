@@ -139,8 +139,6 @@ function drawReliefPatches(P,I,lx,lz,vp,eye,focalPixels){
     m.patchCount=0;
   }
 }
-const polarShelfMeshLevels=[[640,[28,12,2]],[224,[16,8,2]],[80,[10,5,2]]];
-const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
 function buildScenery() {
   for (const I of outerSkerries) {
     const b = new MeshBuilder();
@@ -193,7 +191,6 @@ function initializeSceneResources() {
 }
 
 export {
-  drawReliefPatches, emptyVAO, glacierMeshLevels, initializeSceneResources, islHi,
-  islHorizon, islLo, lightMesh, mainlandCoast, oceanMesh, polarShelfMeshLevels, selectVesselMesh,
-  vessel, vesselMeshes, whaleMesh
+  drawReliefPatches, emptyVAO, initializeSceneResources, islHi, islHorizon, islLo, lightMesh,
+  mainlandCoast, oceanMesh, selectVesselMesh, vessel, vesselMeshes, whaleMesh
 };

@@ -6,15 +6,13 @@ import { runtimeHalted } from '../startup/runtime-status.js';
 import { clamp } from '../core/math.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
-import { underway } from '../voyage/routes.js';
 import { distanceText } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
 import { skyReading } from '../ui/hud.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { S } from '../voyage/state.js';
+import { S, scenePresented, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
-import { scenePresented } from '../startup/frame-loop.js';
 import { resumeVoyage } from '../startup/voyage.js';
 
 /* One local history entry per continuous sail. IndexedDB writes are batched. */

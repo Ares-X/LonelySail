@@ -87,6 +87,8 @@ async function main(){
     }
     const glance=p.locator('#relay-glance');
     await glance.click();
+    // The look expires after four seconds; slow frames must not turn the second click into a new look.
+    await p.evaluate(()=>{sailQA.Cam.glanceUntil=performance.now()+600000;});
     assert.equal(await glance.getAttribute('aria-pressed'),'true');
     assert.ok(await p.evaluate(()=>{
       const boat=sailQA.MailRelay.fix().boat;

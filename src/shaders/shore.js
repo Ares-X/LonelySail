@@ -716,15 +716,17 @@ void main(){
     // Narrow strike ridges of pale granite emerge between soil pockets.
     float strike=.18*vLP.x+.35*vLP.y+.14*vH+2.6*n3;
     float split=abs(fract(strike*.31+.11*n1)-.47);
-    float outcrop=smoothstep(.40,.72,.51*n1+.31*n3+.48*slope+.18*(1.-split));
+    // Weathered granite and pine duff stay near their measured albedo (about
+    // .3 and .1-.2); the grey shell sand above the swash is darker than coral sand.
+    float outcrop=smoothstep(.50,.80,.51*n1+.31*n3+.48*slope+.18*(1.-split));
     float heather=smoothstep(.36,.70,n1+.24*n2-.18*n3);
-    vec3 litter=mix(vec3(.038,.058,.032),vec3(.22,.174,.085),heather)*(.53+.67*n2);
-    vec3 granite=mix(vec3(.16,.153,.131),vec3(.49,.456,.366),.62*n1+.38*n2);
+    vec3 litter=mix(vec3(.050,.044,.026),vec3(.20,.150,.078),heather)*(.60+.60*n2);
+    vec3 granite=mix(vec3(.15,.143,.124),vec3(.34,.318,.262),.62*n1+.38*n2);
     granite*=.73+.27*smoothstep(.018,.10+fwidth(split),split);
     vec2 bedding=vec2(dot(vLP,vec2(.85,.53)),.44*vH+dot(vLP,vec2(-.53,.85)));
     float crust=fbm3(bedding*vec2(.68,1.45));
-    sand*=.75+.55*crust;
-    alb=mix(sand,mix(litter,granite,outcrop)*(.61+.89*crust),smoothstep(.45,2.15,vH+.52*n1));
+    sand=vec3(.40,.365,.29)*(.80+.35*crust)*(.92+.16*n2);
+    alb=mix(sand,mix(litter,granite,outcrop)*(.78+.40*crust),smoothstep(.45,2.15,vH+.52*n1));
   }
   if(uWorldCoast>.5){
     if(uWorldCoast<1.5){

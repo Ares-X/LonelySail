@@ -5,6 +5,11 @@ function setReadout(el, text) {
 function setReadoutAttribute(el, name, value) {
   if (el.getAttribute(name) !== value) el.setAttribute(name, value);
 }
+// UI.update runs the clock down and fades the line.
+const toastClock = {left: 0};
+function toast(s,kind='') {
+  const c=byId('toast'); c.dataset.kind=kind; c.textContent=s; c.style.opacity=1; toastClock.left=2.4;
+}
 function deckToolsOpen() {
   const menu=byId('deck-tools');
   return menu.hasAttribute('popover') ? menu.matches(':popover-open') : menu.classList.contains('menu-open');
@@ -34,4 +39,4 @@ function officeIcon(name) {
   return svg;
 }
 
-export { byId, closeDeckTools, confirmAction, deckToolsOpen, officeIcon, setReadout, setReadoutAttribute };
+export { byId, closeDeckTools, confirmAction, deckToolsOpen, officeIcon, setReadout, setReadoutAttribute, toast, toastClock };

@@ -5,9 +5,9 @@ import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS, SeaRegions, homeBayBerth } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
-import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree } from '../core/math.js';
+import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearingDeg, compassPoint } from '../core/math.js';
 import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
-import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries } from '../world/coastlines.js';
+import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries, islandSightRange } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
 import { Snd } from '../audio/soundscape.js';
 import { ChartSurvey } from './chart-survey.js';
@@ -25,13 +25,10 @@ import { setSail } from '../startup/voyage.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
-const bearingDeg = angle => ((angle / radiansPerDegree % 360) + 360) % 360;
 const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
-const compassPoint = deg => ['北','东北','东','东南','南','西南','西','西北'][Math.round(deg / 45) % 8];
 const distanceText = (m, precision=1) => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(precision) + ' 海里';
 const noGoAngle = ship => ship.squareRig ? .95 : .6;
 const harbourApproachRange=1800;
-function islandSightRange(I) { return I.R * 1.5 + 150; }
 // The frigate grounds in 3.72 m. Sound the centreline and both sides of a
 // turning ship, using the same seabed as the keel, including across 180°.
 const passageRoom = 16;
@@ -1476,7 +1473,4 @@ const Chart = {
   }
 };
 
-export {
-  Chart, bearingDeg, bearingText, chartLeg, compassPoint, courseTo, distanceText,
-  islandSightRange, noGoAngle, passageRoom, templeSite
-};
+export { Chart, bearingText, chartLeg, courseTo, distanceText, noGoAngle, passageRoom, templeSite };

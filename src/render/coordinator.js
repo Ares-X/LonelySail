@@ -14,11 +14,12 @@ import { showDockModels } from './passes/dock-preview.js';
 import { startGameWebGL } from './startup.js';
 import { drawVoyageFrame } from './frame.js';
 import { clearGraphicsVoyage } from '../voyage/position.js';
-import { frame, presentFirstFrame, resetVoyageClock, scenePresented, stopAnimationLoop } from '../startup/frame-loop.js';
+import { frame, resetVoyageClock, stopAnimationLoop } from '../startup/frame-loop.js';
 import { refreshDepartureWeather } from '../startup/departure-preview.js';
 import { setSail } from '../startup/voyage.js';
 import { Snd } from '../audio/soundscape.js';
 import { coastMaterials } from './static-targets.js';
+import { presentFirstFrame, scenePresented } from '../voyage/state.js';
 
 let harbourRenderer;
 let rendererReady=false, rendererInfo=null;

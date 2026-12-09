@@ -6,7 +6,7 @@ import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from '../harbour/port-office.js';
 
 const VoyageJournal = {
-  search:'', selected:null, photo:null, drafts:new Map(),
+  search:'', selected:null, photo:null, drafts:new Map(), postcardDraft:null,
   render(root) {
     const title=document.createElement('h3');
     title.textContent='航海日志';
@@ -84,6 +84,8 @@ const VoyageJournal = {
   async postcard(root) {
     const photo=this.photo;
     if (!photo) {PortOffice.visit('journal'); return;}
+    if (this.postcardDraft?.id!==photo.id) this.postcardDraft={id:photo.id,text:''};
+    const draft=this.postcardDraft;
     const head=document.createElement('div');
     head.className='nature-head';
     const title=document.createElement('h3'); title.textContent='海上明信片';
@@ -96,6 +98,8 @@ const VoyageJournal = {
     preview.setAttribute('aria-label','明信片预览');
     const message=document.createElement('textarea');
     message.id='postcard-message'; message.maxLength=96; message.rows=2;
+    message.value=draft.text;
+    message.addEventListener('input',()=>{draft.text=message.value;});
     message.placeholder='写一句想留在明信片上的话';
     message.setAttribute('aria-label','明信片留言');
     const download=document.createElement('button');
