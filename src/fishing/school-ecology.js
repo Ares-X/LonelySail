@@ -2,10 +2,11 @@ import { DEPARTURE, Globe } from '../world/geography.js';
 import { mulberry32 } from '../core/math.js';
 import { feedingCell } from './grounds-and-gear.js';
 import { S } from '../voyage/state.js';
+import { voyageProgressPrefix } from '../storage/keys.js';
 
 /* Disturbed schools retain pressure in world coordinates, independently of rod or camera. */
 const FishingEcology = {
-  storageKey:'lone-sail.school-pressure', limit:64, ttl:7*86400000, decay:.004,
+  storageKey:voyageProgressPrefix()+'school-pressure', limit:64, ttl:7*86400000, decay:.004,
   records:null,
   identity(kind,cx,cz,cellSize) {
     const wrapped=Globe.xNear(cx*cellSize,DEPARTURE.x)/cellSize;
