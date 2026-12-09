@@ -129,6 +129,8 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **`polygonOffset`** 是 `renderState` 的 `bias:{constant, slope}`；阴影图的投射者用 `State.caster`。
 - **倒影通道没移植前**，共用的绘制函数在倒影路径上拿到的是 `webgl.js` 的空程序，`draw` 对没有布局的程序直接返回。对照工具的基线一侧相应地跳过画进倒影帧缓冲的全部绘制。移植倒影时两处一起去掉。
 - **uniform 暂存区**（`gpu.js` 的 `arena`）一帧 1 MB，每次绘制前改过 uniform 的程序占一份它的 uniform 块。绘制次数多的通道要量一下峰值（`arena.used`），接近上限就加大。
+- **一次提交里每次绘制数据不同的实例缓冲**（陆地的浮雕瓦片）：`queue.writeBuffer` 在整个提交的命令之前生效，同一缓冲写多次只剩最后一次。网格用 `makeMesh(属性, 索引, 实例属性)`，绘制时 `draw(…, instances, {data, length})`，数据进 `gpu.js` 的实例暂存区，与 uniform 暂存区同理。多个网格共用一份索引用 `makeIndex`。
+- **只要深度、不要颜色**的程序但目标带颜色（陆地深度）：`State.depthOnly`（颜色写掩码 0），按基线清单里的 `mask 0000` 选。
 - **`depth24plus` 读不回来**，阴影图这类只有深度的目标只能从采样它的画面间接核对。
 
 ## 7. 点精灵改成实例化四边形（已定）

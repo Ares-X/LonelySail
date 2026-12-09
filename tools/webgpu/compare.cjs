@@ -18,7 +18,7 @@ const root = path.resolve(__dirname, '../..');
 const option = (name, fallback) => { const arg = process.argv.find(arg => arg.startsWith('--' + name + '=')); return arg ? arg.slice(name.length + 3) : fallback; };
 // PR entries that draw on the baseline side. Everything else, Three's programs included, is skipped,
 // which leaves each target exactly as it was cleared — what the WebGPU side has for the passes not yet ported.
-const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat'];
+const PORTED = ['ocean', 'oceanResolve', 'sky', 'reflection', 'bright', 'down', 'up', 'comp', 'shadow', 'boat', 'isl', 'islDepth', 'islResolve'];
 
 /* ---------------- in the page ---------------- */
 function installBaseline(ported) {

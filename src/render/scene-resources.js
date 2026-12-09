@@ -2,14 +2,14 @@ import { Boat } from '../vessels/boat-state.js';
 import { gl } from './context.js';
 import { voyage } from '../voyage/catalog.js';
 import { inView, TAU } from '../core/math.js';
-import { instanceBuffer, makeVAO, setU } from './webgl.js';
+import { draw, makeMesh, setU } from './gpu.js';
 import { Waves } from '../world/waves.js';
 import { buildOcean } from './ocean-mesh.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import {
   Islands, buildAtollGrove, buildIslandMesh, coastalRadius, coastalSurvey, finishScenery, islShapeJ,
-  islandMeshRows, outerSkerries, requestScenery
+  islandAttributes, islandMeshRows, outerSkerries, reliefInstances, requestScenery
 } from '../world/coastlines.js';
 import {
   addShoreRocks, buildCapeScenery, buildCoastalPines, buildDagonTablet, buildHarbourWorks,
@@ -56,10 +56,9 @@ function buildReliefMesh(cells){
     // edges. The finer mesh can exactly reproduce its parent's two planes.
     if(((x+z)&1)===0)indices.push(a,c,d,a,d,b);else indices.push(a,c,b,b,c,d);
   }
-  const mesh=makeVAO([{loc:0,size:2,data:new Float32Array(pos)}],new Uint32Array(indices));
   // Every patch drawn with this lattice is one instance: its placement, then its geomorph.
-  const placements=instanceBuffer(mesh.vao,4,2);
-  return {...mesh,count:indices.length,placements,patches:new Float32Array(8*64),patchCount:0};
+  const mesh=makeMesh(islandAttributes([{loc:0,size:2,data:new Float32Array(pos)}],true),new Uint32Array(indices),reliefInstances);
+  return {...mesh,patches:new Float32Array(8*64),patchCount:0};
 }
 const reliefMeshes=new Map();
 function reliefLattice(quads){
@@ -106,7 +105,7 @@ function addReliefLattice(s,level,maxLevel,focalPixels,x,z,width){
     : reliefFullPixels;
   patch[at+7]=level<maxLevel ? 1 : 0;
 }
-function drawReliefPatches(P,I,lx,lz,vp,eye,focalPixels){
+function drawReliefPatches(P,state,I,lx,lz,vp,eye,focalPixels){
   const s=coastalSurvey(I), cell=s.span/s.cells, fullDistance=cell*focalPixels/reliefMorphPixels;
   const maxLevel=Math.log2(s.cells/12)|0, patchLevels=Math.log2(finestPatchQuads/8);
   // The coarsest level whose cells still cover reliefMorphPixels at distance d.
@@ -126,10 +125,7 @@ function drawReliefPatches(P,I,lx,lz,vp,eye,focalPixels){
   setU(P,'uReliefHalf',s.span*.5);
   for(const m of reliefMeshes.values()){
     if(!m.patchCount)continue;
-    gl.bindBuffer(gl.ARRAY_BUFFER,m.placements);
-    gl.bufferData(gl.ARRAY_BUFFER,m.patches,gl.STREAM_DRAW,0,8*m.patchCount);
-    gl.bindVertexArray(m.vao);
-    gl.drawElementsInstanced(gl.TRIANGLES,m.count,gl.UNSIGNED_INT,0,m.patchCount);
+    draw(P,m,state,0,m.count,m.patchCount,{data:m.patches,length:8*m.patchCount});
     m.patchCount=0;
   }
 }

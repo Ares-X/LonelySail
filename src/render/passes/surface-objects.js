@@ -114,7 +114,7 @@ const trialBuoys = {
   }
 };
 
-const sceneryBatches=[], mirrorBoat=sceneProgram(), noRelief=makeTexture({label:'无地形',size:[1,1],format:'rg8unorm'});
+const sceneryBatches=[], mirrorBoat=sceneProgram(), mirrorLand=sceneProgram(), noRelief=makeTexture({label:'无地形',size:[1,1],format:'rg8unorm'});
 let campGroundActive=false;
 function bindCampGround(P) {
   const sample=CampLife.sample();
@@ -141,21 +141,24 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   let batchCount=0;
   const depthOnly=terrain==='depth' || terrain==='resolve', landOnly=depthOnly || terrain==='shade';
   const drawLand=terrain!=='objects';
-  let P = terrain==='depth' ? PR.islDepth : terrain==='resolve' ? PR.islResolve : PR.isl;
-  gl.useProgram(P.p);
+  // 未移植：倒影场景里的陆地用空程序，什么也不画。
+  let P = mirrored ? mirrorLand : terrain==='depth' ? PR.islDepth : terrain==='resolve' ? PR.islResolve : PR.isl;
+  // The land's depth pass writes no colour. Relief patches cull their back faces in the main view; the mirror sees both sides.
+  const flat=terrain==='depth' ? State.depthOnly : State.opaque;
+  const sloped=mirrored ? flat : terrain==='depth' ? State.depthOnlyCulled : State.opaqueCulled;
+  // Read only where a coast has a survey, which binds its own tiles.
+  bindTexture(P,'uIslandReliefMap',noRelief); bindTexture(P,'uLastReliefMap',noRelief);
   const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
   if(!depthOnly){
     common(P,eye); setU(P,'uCamPos',eye); bindCampGround(P);
-    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY,coastMaterials.texture);
-    gl.uniform1i(P.u.uCoastSurface,6); gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
-    gl.activeTexture(gl.TEXTURE0);
+    bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
     setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBreakerReach',breakerReach); setU(P,'uWet',W.rain);
     // The shore under the vessel, a lighthouse or a pier takes their shadow from the same depth array.
-    gl.uniform1i(P.u.uBoatShadow,5); setU(P,'uLightVP',lightVP);
+    bindTexture(P,'uBoatShadow',shadowTex); setU(P,'uLightVP',lightVP);
     setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
     setU(P,'uLandRange',terrain==='shade' ? 1 : 0);
   }else if(terrain==='resolve'){
-    setU(P,'uCamPos',eye); gl.uniform1i(P.u.uShaded,0);
+    setU(P,'uCamPos',eye); bindTexture(P,'uShaded',RT.sceneTex);
   }
   setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored);
   const viewScale=.5/Math.tan(Cam.fov/2);
@@ -192,9 +195,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       if(hasSurvey){
         // In the mirror the eye is below the waterline and sees both sides
         // of clipped shoreline triangles. The main view sees the upward face.
-        if(!mirrored){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
-        if(drawLand)drawReliefPatches(P,I,lx,lz,vp,eye,focalPixels);
-        if(!mirrored)gl.disable(gl.CULL_FACE);
+        if(drawLand)drawReliefPatches(P,sloped,I,lx,lz,vp,eye,focalPixels);
       }else m=islHorizon;
     }else{
       bindCoastalSurvey(P,I,0,frameTime);
@@ -203,7 +204,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       const coastDistance=d-I.R*1.42;
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
-    if(!hasSurvey && drawLand){ gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,m.indexType,0); }
+    if(!hasSurvey && drawLand)draw(P,m,flat);
     if(landOnly)continue;
     const batch=sceneryBatches[batchCount] ||= {meshes:[], model:M4.ident()};
     const props=batch.meshes;

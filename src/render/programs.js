@@ -14,7 +14,6 @@ import {
 import {
   FS_GLOW, FS_MIST_UP, FS_PINE_SHADOW, FS_RETINA, FS_SEA_MIST, VS_GLOW
 } from '../shaders/composite.js';
-import { FS_ISL, FS_ISL_DEPTH, FS_ISL_RESOLVE, VS_ISL } from '../shaders/shore.js';
 
 const PR = {
   sky: wgslProgram(WGSL.sky, 'sky'), ocean: wgslProgram(WGSL.ocean, 'ocean'), boat: wgslProgram(WGSL.boat, 'boat'),
@@ -29,10 +28,10 @@ const PR = {
   undersea: sceneProgram(VS_FS, FS_UNDERSEA, 'water column'),
   plankton: sceneProgram(VS_PLANKTON, FS_PLANKTON, 'marine snow'),
   shadow: wgslProgram(WGSL['vessel-shadow'], 'vessel shadow'),
-  islDepth: program(VS_ISL, FS_ISL_DEPTH, 'island depth'),
-  islResolve: program(VS_ISL, FS_ISL_RESOLVE, 'island resolve'),
+  islDepth: wgslProgram(WGSL['island-depth'], 'island depth'),
+  islResolve: wgslProgram(WGSL['island-resolve'], 'island resolve'),
   oceanResolve: wgslProgram(WGSL['ocean-resolve'], 'ocean resolve'),
-  isl: sceneProgram(VS_ISL, FS_ISL, 'island'), glow: sceneProgram(VS_GLOW, FS_GLOW, 'glow'),
+  isl: wgslProgram(WGSL.island, 'island'), glow: sceneProgram(VS_GLOW, FS_GLOW, 'glow'),
   rain: sceneProgram(VS_RAIN, FS_RAIN, 'rain'), pts: sceneProgram(VS_PTS, FS_PTS, 'pts'), bowSheets: sceneProgram(VS_BOW_SHEET, FS_BOW_SHEET, 'bow sheets'),
   overBow: sceneProgram(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),
   pineShadow: program(VS_FS, FS_PINE_SHADOW, 'pine mist sunlight'),

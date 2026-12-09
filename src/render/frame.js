@@ -77,7 +77,7 @@ function drawVoyageFrame(omit, timer) {
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
-  // 未移植：整个倒影场景。
+  // 未移植：整个倒影场景（陆地和船在这里拿到空程序）。
   timer?.begin('sceneReflection');
   beginMirror(mirrorBlurLevels(W));
   const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
@@ -92,7 +92,7 @@ function drawVoyageFrame(omit, timer) {
   finishMirror();
   timer?.end();
   // Every land draw of this frame uses the same survey fade, geomorph and clip plane.
-  const landDepth=()=>drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'depth'); // 未移植
+  const landDepth=()=>drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'depth');
   // Multisampling resolves into the composite target only after the scene is
   // drawn. Until then it holds the sea and the land, each shaded once per
   // pixel, with the distance to the eye in alpha.
@@ -102,20 +102,20 @@ function drawVoyageFrame(omit, timer) {
     landDepth();
     // The opaque water goes first, so the bed beneath it is never shaded.
     drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
-    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade'); // 未移植
+    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade');
     endPass();
   }
   beginPass(RT.ms || RT.sceneFBO,{clear:[0,0,0,1],depth:1,label:'scene'});
   // Copy the opaque islands before the water or the overlapping ridges behind
   // them, including multisample coverage along the shoreline.
   if(shadedImage){
-    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'resolve'); // 未移植
+    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'resolve');
     copyOceanSurface();
   }else{
     landDepth();
     drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
   }
-  // 未移植：浮冰、灯笼水母、岛上物体（船和船上的东西已移植；陆地、倒影里的船未移植）。
+  // 未移植：浮冰、灯笼水母。陆地、船和岛上物体已移植，倒影里的陆地和船未移植。
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);

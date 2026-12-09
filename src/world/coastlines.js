@@ -3,10 +3,8 @@ import {
   DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
   sleeperBank, tabletSite
 } from './geography.js';
-import { gl } from '../render/context.js';
 import { inView, TAU, add3, angWrap, clamp, cross3, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
-import { makeVAO } from '../render/webgl.js';
-import { bindTexture, linear, makeTexture, setU, writeTexture } from '../render/gpu.js';
+import { bindTexture, linear, makeIndex, makeMesh, makeTexture, setU, writeTexture } from '../render/gpu.js';
 import { sleeperEye, sleeperNeck, sleeperSight } from '../shaders/undersea.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from './waves.js';
@@ -785,8 +783,15 @@ function* iceShelfSamples(I,seg,pos,front){
   }
   return samples;
 }
+// The island vertex shader reads six attributes. A mesh without one of them reads WebGL's constant default (0, 0, 0, 1).
+// Relief patches carry their placement and geomorph (locations 4 and 5) per instance.
+const reliefInstances=[{loc:4,size:4},{loc:5,size:4}];
+function islandAttributes(attributes,relief=false){
+  const slots=[[1,4],[2,2],[3,4],...relief?[]:[[4,4],[5,4]]];
+  return [...attributes,...slots.filter(([loc])=>!attributes.some(a=>a.loc===loc)).map(([loc,size])=>({loc,size,constant:[0,0,0,1].slice(0,size)}))];
+}
 // The shoreline and slope attributes are local to each island, but every grid
-// with the same ring and sector counts joins exactly the same triangles.
+// with the same ring and sector counts joins exactly the same triangles: one shared index list per count, kept for good.
 const islandTopologies = new Map();
 function* islandMeshRows(seg, rings, survey, parent=null, retainGrid=false) {
   const rho = [];
@@ -874,14 +879,8 @@ function* islandMeshRows(seg, rings, survey, parent=null, retainGrid=false) {
   }
   // Another island may have finished streaming this topology during a yield.
   let topology=islandTopologies.get(key);
-  const m=makeVAO(attributes,topology?null:indices,topology?.buffer);
-  if(!topology){
-    topology={key,buffer:m.ib,users:0};
-    islandTopologies.set(key,topology);
-  }
-  topology.users++;
-  m.topology=topology; m.count=count;
-  m.indexType=narrow?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT;
+  if(!topology)islandTopologies.set(key,topology=makeIndex(indices));
+  const m=makeMesh(islandAttributes(attributes),topology);
   if(retainGrid) m.iceGrid={seg,rows,inlandRows,offshoreStart,pos:attributes[0].data,samples:attributes[1].data};
   return m;
 }
@@ -1358,18 +1357,7 @@ function releaseDistantScenery(x,z){
   for(const [key,entry] of nearbyScenery){
     if(Math.hypot(Globe.dx(entry.x-x),entry.z-z)<entry.keepRange)continue;
     pendingScenery.delete(entry);
-    const m=entry.mesh;
-    // Buffers of a native mesh go with the last reference to it; the GPU may still be reading them.
-    if(m?.bufs){
-      gl.deleteVertexArray(m.vao);
-      for(const buffer of Object.values(m.bufs))gl.deleteBuffer(buffer);
-      if(m.topology){
-        if(--m.topology.users===0){
-          gl.deleteBuffer(m.ib);
-          islandTopologies.delete(m.topology.key);
-        }
-      }else if(m.ib)gl.deleteBuffer(m.ib);
-    }
+    // The mesh's buffers go with its last reference; the GPU may still be reading them.
     nearbyScenery.delete(key);
   }
 }
@@ -1558,4 +1546,4 @@ function* buildGroveWood(I,branches){
   return I.groveWood;
 }
 
-export { ISL_CELL, Islands, SleeperPassage, addIslandScrub, bindCoastalSurvey, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { ISL_CELL, Islands, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

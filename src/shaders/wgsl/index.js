@@ -15,6 +15,10 @@ import compFrag from './comp.frag.wgsl';
 import vesselShadowVert from './vessel-shadow.vert.wgsl';
 import vesselShadowFrag from './vessel-shadow.frag.wgsl';
 import boatFrag from './boat.frag.wgsl';
+import islandVert from './island.vert.wgsl';
+import islandFrag from './island.frag.wgsl';
+import islandDepthFrag from './island-depth.frag.wgsl';
+import islandResolveFrag from './island-resolve.frag.wgsl';
 
 export const WGSL = {
   "sea-surface-film": {vert:seaSurfaceFilmVert, frag:seaSurfaceFilmFrag},
@@ -28,5 +32,8 @@ export const WGSL = {
   "up": {vert:seaSurfaceFilmVert, frag:upFrag},
   "comp": {vert:compVert, frag:compFrag},
   "vessel-shadow": {vert:vesselShadowVert, frag:vesselShadowFrag},
-  "boat": {vert:vesselShadowVert, frag:boatFrag}
+  "boat": {vert:vesselShadowVert, frag:boatFrag},
+  "island": {vert:islandVert, frag:islandFrag},
+  "island-depth": {vert:islandVert, frag:islandDepthFrag},
+  "island-resolve": {vert:islandVert, frag:islandResolveFrag}
 };

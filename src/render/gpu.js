@@ -46,14 +46,19 @@ function reflect(code) {
 const uniformAlign = device.limits.minUniformBufferOffsetAlignment;
 const arena = {bytes:new Uint8Array(1 << 20), used:0, epoch:0,
   buffer:device.createBuffer({label:'draw uniforms', size:1 << 20, usage:GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST})};
+// Instance data that changes between the draws of one submission has the same problem as uniforms (a queue write lands
+// before every command of the submission), and the same answer: each draw's data takes its own range of this arena.
+const instanceArena = {bytes:new Uint8Array(1 << 20), used:0,
+  buffer:device.createBuffer({label:'draw instances', size:1 << 20, usage:GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST})};
 let encoder = null, pass = null, target = null;
 function beginCommands() {
   encoder = device.createCommandEncoder();
-  arena.used = 0; arena.epoch++;
+  arena.used = 0; arena.epoch++; instanceArena.used = 0;
   if (timeRequest) { frameTiming = {labels:[], ...timeRequest}; timeRequest = null; }
 }
 function submitCommands() {
   if (arena.used) device.queue.writeBuffer(arena.buffer, 0, arena.bytes, 0, arena.used);
+  if (instanceArena.used) device.queue.writeBuffer(instanceArena.buffer, 0, instanceArena.bytes, 0, instanceArena.used);
   const read = frameTiming && resolveTimes(frameTiming);
   device.queue.submit([encoder.finish()]);
   encoder = null;
@@ -248,20 +253,25 @@ function endPass() { pass.end(); pass = null; target = null; }
 
 // depth: comparison, or null to ignore depth. write: store the fragment's depth. blend: GPUBlendState.
 // bias: {constant, slope}, WebGL's polygonOffset(slope, constant).
-function renderState({depth = null, write = false, blend, cull = 'none', bias = {constant:0, slope:0}} = {}) {
-  return Object.freeze({depth, write, blend, cull, bias, key:JSON.stringify([depth, write, blend, cull, bias])});
+// colorMask: GPUColorWrite bits that reach the colour targets; 0 for a depth-only draw into a target that has colour.
+function renderState({depth = null, write = false, blend, cull = 'none', bias = {constant:0, slope:0}, colorMask = GPUColorWrite.ALL} = {}) {
+  return Object.freeze({depth, write, blend, cull, bias, colorMask, key:JSON.stringify([depth, write, blend, cull, bias, colorMask])});
 }
 const State = {
   overlay:renderState(), opaque:renderState({depth:'less-equal', write:true}), behind:renderState({depth:'less-equal'}),
   additive:renderState({blend:{color:{srcFactor:'one', dstFactor:'one'}, alpha:{srcFactor:'one', dstFactor:'one'}}}),
   // Casters into a shadow map: polygonOffset(1.5, 2).
-  caster:renderState({depth:'less-equal', write:true, bias:{constant:2, slope:1.5}})
+  caster:renderState({depth:'less-equal', write:true, bias:{constant:2, slope:1.5}}),
+  // The land: its depth first (no colour), and the relief patches, which cull the back face.
+  depthOnly:renderState({depth:'less-equal', write:true, colorMask:0}),
+  opaqueCulled:renderState({depth:'less-equal', write:true, cull:'back'}),
+  depthOnlyCulled:renderState({depth:'less-equal', write:true, cull:'back', colorMask:0})
 };
 function pipelineDescriptor(P, to, mesh, state) {
   return {
     label:P.name, layout:P.layout,
     vertex:{module:P.modules.vert, entryPoint:'main', buffers:mesh.layouts},
-    fragment:{module:P.modules.frag, entryPoint:'main', targets:to.colorFormats.map(format => ({format, blend:state.blend}))},
+    fragment:{module:P.modules.frag, entryPoint:'main', targets:to.colorFormats.map(format => ({format, blend:state.blend, writeMask:state.colorMask}))},
     // The translated vertex stages negate clip Y for every target but the canvas, which mirrors the winding.
     primitive:{topology:'triangle-list', frontFace:P.present ? 'ccw' : 'cw', cullMode:state.cull},
     depthStencil:to.depthFormat ? {format:to.depthFormat, depthWriteEnabled:state.write, depthCompare:state.depth ?? 'always',
@@ -294,7 +304,9 @@ function preparePipelines(uses, progress) {
     progress?.(++done, uses.length);
   }));
 }
-function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1) {
+// streamed: {data, length}, the first `length` elements of a typed array, for a mesh made with instance attributes
+// (makeMesh's third argument); it is read by this draw only.
+function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1, streamed = null) {
   // The mirror's boat is the empty program of webgl.js: it has no layout and nothing to draw, until the mirror is ported.
   if (!P.layout) return;
   const key = pipelineKey(target, mesh, state);
@@ -303,10 +315,20 @@ function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1) {
   pass.setPipeline(pipeline);
   P.groups.forEach((group, index) => pass.setBindGroup(index, bindGroup(P, group), group.block ? [uniformOffset(group.block)] : []));
   mesh.buffers.forEach((buffer, slot) => pass.setVertexBuffer(slot, buffer));
+  if (streamed) pass.setVertexBuffer(mesh.buffers.length, instanceArena.buffer, streamInstances(streamed));
   if (mesh.index) {
     pass.setIndexBuffer(mesh.index, mesh.indexFormat);
     pass.drawIndexed(count, instances, first);
   } else pass.draw(count, instances, first);
+}
+
+function streamInstances({data, length}) {
+  const bytes = length * data.BYTES_PER_ELEMENT;
+  if (instanceArena.used + bytes > instanceArena.bytes.length) throw Error('Draw instances exceed the arena');
+  instanceArena.bytes.set(new Uint8Array(data.buffer, data.byteOffset, bytes), instanceArena.used);
+  const at = instanceArena.used;
+  instanceArena.used += bytes;
+  return at;
 }
 
 /* ---------------- meshes ---------------- */
@@ -323,8 +345,15 @@ function updateBuffer(buffer, data, length = data.length, first = 0, at = first)
 }
 // One float buffer per attribute {loc, size, data}, and an optional 16- or 32-bit index list.
 // {loc, size, constant:[…]} is WebGL's constant attribute: every vertex reads the same values from one shared buffer.
-function vertexLayout(attributes) {
-  const layouts = attributes.map(a => ({arrayStride:a.constant ? 0 : 4 * a.size, attributes:[{shaderLocation:a.loc, offset:0, format:a.size === 1 ? 'float32' : 'float32x' + a.size}]}));
+// stream: [{loc, size}] float attributes of one interleaved buffer that advances per instance, read from `draw`'s `streamed`.
+function vertexLayout(attributes, stream = []) {
+  const format = size => size === 1 ? 'float32' : 'float32x' + size;
+  const layouts = attributes.map(a => ({arrayStride:a.constant ? 0 : 4 * a.size, attributes:[{shaderLocation:a.loc, offset:0, format:format(a.size)}]}));
+  if (stream.length) {
+    let offset = 0;
+    const interleaved = stream.map(a => { const attribute = {shaderLocation:a.loc, offset, format:format(a.size)}; offset += 4 * a.size; return attribute; });
+    layouts.push({arrayStride:offset, stepMode:'instance', attributes:interleaved});
+  }
   return {layouts, key:JSON.stringify(layouts)};
 }
 const constants = new Map();
@@ -333,9 +362,15 @@ function constantBuffer(values) {
   if (!constants.has(key)) constants.set(key, makeBuffer(new Float32Array(values), GPUBufferUsage.VERTEX));
   return constants.get(key);
 }
-function makeMesh(attributes, index) {
-  return {...vertexLayout(attributes), buffers:attributes.map(a => a.constant ? constantBuffer(a.constant) : makeBuffer(a.data, GPUBufferUsage.VERTEX)),
-    index:index ? makeBuffer(index, GPUBufferUsage.INDEX) : null, indexFormat:index instanceof Uint16Array ? 'uint16' : 'uint32', count:index ? index.length : 0};
+// An index list that several meshes share: {buffer, format, count}.
+function makeIndex(data) {
+  return {buffer:makeBuffer(data, GPUBufferUsage.INDEX), format:data instanceof Uint16Array ? 'uint16' : 'uint32', count:data.length};
+}
+// index: a typed array, or a makeIndex result to share.
+function makeMesh(attributes, index, stream) {
+  const shared = index && ArrayBuffer.isView(index) ? makeIndex(index) : index;
+  return {...vertexLayout(attributes, stream), buffers:attributes.map(a => a.constant ? constantBuffer(a.constant) : makeBuffer(a.data, GPUBufferUsage.VERTEX)),
+    index:shared?.buffer ?? null, indexFormat:shared?.format, count:shared?.count ?? 0};
 }
 // The full-screen triangle takes its corners from the vertex index.
 const fullscreen = {buffers:[], layouts:[], index:null, count:3, key:'fullscreen'};
@@ -389,6 +424,6 @@ function resolveDepth(from, to) {
 
 export {
   State, beginCommands, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, endPass, fullscreen, generateMips, linear, makeBuffer,
-  makeMesh, makeTarget, makeTexture, preparePipelines, program, repeat, resolveDepth, sampler, setU, submitCommands, targetFormat,
+  makeIndex, makeMesh, makeTarget, makeTexture, preparePipelines, program, repeat, resolveDepth, sampler, setU, submitCommands, targetFormat,
   timeNextFrame, trilinear, updateBuffer, vertexLayout, writeTexture
 };
