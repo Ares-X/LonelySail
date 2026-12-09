@@ -608,5 +608,39 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "deep-sea-fish",
+    "version": "v2-swim",
+    "title": "深海鱼 · 游动 V2",
+    "category": "creatures",
+    "status": "待集成",
+    "publish": false,
+    "issue": 445,
+    "description": "原深海鱼连续蒙皮重制，2.4万／7000面两档。尾和胸鳍都实际游动，保留鳞甲细节；独立加载验证通过，非游戏鱼群替换。",
+    "model": "art/studio/deep-sea-fish/v2-swim/model.glb",
+    "images": [
+      {
+        "file": "art/studio/deep-sea-fish/v2-swim/preview.webp",
+        "label": "近景实绘",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/deep-sea-fish/v2-swim/preview-compare.webp",
+        "label": "原版与两级细节对照",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/deep-sea-fish/v2-swim/preview-swim.webp",
+        "label": "游动四帧",
+        "kind": "preview"
+      }
+    ],
+    "lods": [
+      {
+        "level": "low",
+        "file": "art/studio/deep-sea-fish/v2-swim/lod-2.glb"
+      }
+    ]
   }
 ]

@@ -1,0 +1,106 @@
+{
+  "base_game_commit": "b270e3a6c52b9add60f51040ef9847a43adde294",
+  "asset_id": "deep-sea-fish",
+  "version": "v2",
+  "candidate_only": true,
+  "original_input": {
+    "path": "art/studio/deep-sea-fish/v1/model.glb",
+    "sha256": "aeb919dab6b6f11b9906e28c01911bce93200b85393c1410cd6b848ffe9ac99f",
+    "triangles": 1955296,
+    "bytes": 23834188
+  },
+  "gltf_up": "+Y",
+  "forward": "+Z",
+  "units": "meters",
+  "models": {
+    "near": {
+      "file": "model.glb",
+      "bytes": 3324168,
+      "sha256": "5b701a3b5cb2986ebf1ad93a6448350793d344e734bbd0924a4b4d534a061512",
+      "triangles": 24000,
+      "vertices": 19029,
+      "material_primitives": 1,
+      "textures": [
+        {
+          "name": "Normal",
+          "format": "image/png",
+          "resolution": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "Color",
+          "format": "image/jpeg",
+          "resolution": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "ORM",
+          "format": "image/jpeg",
+          "resolution": [
+            1024,
+            1024
+          ]
+        }
+      ],
+      "size_xyz_m": [
+        0.7850124835968018,
+        0.28365932404994965,
+        0.9997434914112091
+      ],
+      "skin_bones": 7,
+      "animation": [
+        "Swim"
+      ],
+      "duration_seconds": 2
+    },
+    "low": {
+      "file": "lod-2.glb",
+      "bytes": 1159104,
+      "sha256": "ef2bf3d7e2bd5d789bca7f811c09defc9741123e5a4f1e6b165297324a790bdc",
+      "triangles": 7000,
+      "vertices": 7485,
+      "material_primitives": 1,
+      "textures": [
+        {
+          "name": "Normal",
+          "format": "image/png",
+          "resolution": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "Color",
+          "format": "image/jpeg",
+          "resolution": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "ORM",
+          "format": "image/jpeg",
+          "resolution": [
+            512,
+            512
+          ]
+        }
+      ],
+      "size_xyz_m": [
+        0.7863717675209045,
+        0.2834499031305313,
+        1.000043272972107
+      ],
+      "skin_bones": 7,
+      "animation": [
+        "Swim"
+      ],
+      "duration_seconds": 2
+    }
+  },
+  "jpeg_repacked": true
+}
