@@ -8,8 +8,21 @@ export const storyCommands={
   reward:['coins','amount','fact'],
   // `# speaker: zhou` gives this line and the ones after it to a person in world.json, with
   // their portrait; `# speaker: -` returns to narration.
-  speaker:['person']
+  speaker:['person'],
+  // Staging, put back when the passage ends (src/story/cutscene.js):
+  camera:['view'],      // follow, vista or deck
+  clock:['hour'],       // run the clock to this hour and hold it there
+  weather:['preset'],   // a weather preset by name (src/world/weather-presets.js)
+  helm:['helm'],        // take: the boat holds its heading and the player's orders wait; return: hand back
+  sound:['sound'],      // thunder
+  picture:['picture'],  // show pictures/<file>.png in the dialogue; - takes it down
+  // `# wait: arrive lighthouse_rock` hides the dialogue until that event, then shows the line.
+  // `-` in place of the subject takes any.
+  wait:['event','subject']
 };
+
+// The words some arguments are chosen from.
+export const storyWords={view:['follow','vista','deck'], helm:['take','return'], sound:['thunder']};
 
 // Knot tags that place a passage in the trigger table (`# on: arrive test_buoy`,
 // `# when: some_function`, `# priority: 2`). The build reads them; the runner skips them.

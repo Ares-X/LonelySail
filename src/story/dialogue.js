@@ -2,6 +2,7 @@
 import { byId } from '../ui/dom.js';
 import { StoryEvents } from './events.js';
 import { StoryPlaces } from './places.js';
+import { StoryCutscene } from './cutscene.js';
 
 // The story dialogue: who speaks (a pixel portrait and a name), one line at a time, then the
 // answers. It does not pause the voyage. Mouse, touch and keys all work: the buttons take
@@ -10,10 +11,10 @@ import { StoryPlaces } from './places.js';
 //
 // People are written in content (world.json `people`): where they can be found and their
 // portrait. A talk button for each one appears while the boat is there.
-const people=STORY_CONTENT.people;
+const {people,pictures}=STORY_CONTENT;
 
 export const StoryDialogue={
-  lines:[], index:0, choices:[], speaker:null, answer:null, finish:null,
+  lines:[], index:0, choices:[], speaker:null, picture:null, answer:null, finish:null, wait:null,
   init() {
     this.panel=byId('story-dialogue');
     byId('story-next').onclick=()=>this.next();
@@ -34,33 +35,52 @@ export const StoryDialogue={
   },
   // A stretch of the passage: its lines, then its answers. `answer(i)` continues the passage;
   // `finish()` ends it.
-  show(lines,choices,{answer,finish}) {
+  // `wait(event,subject,resume)` holds the passage until that event happens.
+  show(lines,choices,{answer,finish,wait}) {
     this.lines=lines.filter(line=>line.text || line.commands.length);
-    this.choices=choices; this.answer=answer; this.finish=finish; this.index=-1;
-    if (!this.open) { this.speaker=null; this.panel.showPopover(); }
+    this.choices=choices; this.answer=answer; this.finish=finish; this.wait=wait; this.index=-1;
+    if (!this.open) { this.speaker=this.picture=null; this.panel.showPopover(); }
     this.next();
   },
   next() {
     while (++this.index<this.lines.length) {
       const {text,commands}=this.lines[this.index];
-      for (const {name,args} of commands) if (name==='speaker') this.speaker=args[0]==='-' ? null : args[0];
+      let waiting=null;
+      for (const {name,args} of commands) {
+        if (name==='speaker') this.speaker=args[0]==='-' ? null : args[0];
+        else if (name==='picture') this.picture=args[0]==='-' ? null : args[0];
+        else if (name==='wait') waiting=args;
+        else StoryCutscene.stage(name,args);
+      }
+      if (waiting) {
+        // The sea is the scene until it happens: the dialogue steps aside and comes back with the line.
+        this.panel.hidePopover();
+        this.wait(waiting[0],waiting[1],()=>{
+          this.panel.showPopover();
+          if (text) this.say(text); else this.next();
+        });
+        return;
+      }
       if (text) { this.say(text); return; }
     }
     if (this.choices.length) this.offer();
     else this.close();
   },
+  // Esc: straight to the passage's last line and its answers; pressed on the last line, it closes.
   skip() {
     // The speaker of the last line skipped over is still the one being answered.
     for (const {commands} of this.lines.slice(this.index+1))
       for (const {name,args} of commands) if (name==='speaker') this.speaker=args[0]==='-' ? null : args[0];
-    const last=this.lines.findLast(line=>line.text);
-    if (last && this.index<this.lines.length-1) this.say(last.text);
-    this.index=this.lines.length;
+    const last=this.lines.findLastIndex(line=>line.text), from=this.index;
+    if (last>from) this.say(this.lines[last].text);
+    this.index=this.lines.length-1;
     if (this.choices.length) this.offer();
-    else this.close();
+    else if (last<=from) this.close();
   },
   say(text) {
-    const person=people[this.speaker], portrait=byId('story-portrait');
+    const person=people[this.speaker], portrait=byId('story-portrait'), picture=byId('story-picture');
+    picture.hidden=!this.picture;
+    if (this.picture) picture.src=pictures[this.picture];
     byId('story-speaker').textContent=person?.name || '';
     portrait.hidden=!person?.portrait;
     if (person?.portrait) { portrait.src=person.portrait; portrait.alt=person.name; }
@@ -86,8 +106,9 @@ export const StoryDialogue={
     this.answer(i);
   },
   get open() { return this.panel.matches(':popover-open'); },
+  get waiting() { return !this.open && !!this.wait && this.index<this.lines.length; },
   close() {
-    this.panel.hidePopover();
+    if (this.open) this.panel.hidePopover();
     this.finish();
   },
   key(event) {

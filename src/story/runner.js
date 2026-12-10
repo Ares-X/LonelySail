@@ -7,6 +7,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { storyRecord } from './facts.js';
 import { StoryEvents } from './events.js';
 import { StoryDialogue } from './dialogue.js';
+import { StoryCutscene } from './cutscene.js';
 import { readTag } from './commands.js';
 import { Treasury } from '../harbour/treasury.js';
 
@@ -29,7 +30,7 @@ function weatherWord(w=Weather.cur) {
 }
 
 export const StoryRunner={
-  ink:null, run:null, queue:[], waking:false,
+  ink:null, run:null, queue:[], waking:false, awaited:null,
   init() {
     if (voyageSlot!=='story' && voyageSlot!=='hardcore') return;
     const ink=this.ink=new Story(STORY_CONTENT.ink);
@@ -46,6 +47,10 @@ export const StoryRunner={
   },
   // Events that arrive while a passage runs wait their turn, in order.
   hear(type,subject) {
+    const awaited=this.awaited;
+    if (awaited && awaited.type===type && (awaited.subject==='-' || awaited.subject===subject)) {
+      this.awaited=null; awaited.resume(); return;
+    }
     if (!this.idle) { this.queue.push([type,subject]); return; }
     return this.wake(type,subject);
   },
@@ -92,7 +97,8 @@ export const StoryRunner={
   // A stretch with nothing to read (a hidden event that only records facts) shows nothing.
   present(lines,choices) {
     if (!choices.length && !lines.some(line=>line.text)) { this.end(); return; }
-    StoryDialogue.show(lines,choices,{answer:index=>this.choose(index),finish:()=>this.end()});
+    StoryDialogue.show(lines,choices,{answer:index=>this.choose(index),finish:()=>this.end(),
+      wait:(type,subject,resume)=>{ this.awaited={type,subject,resume}; }});
   },
   commit(run,rewards) {
     if (!run.learned.size && !run.heard.size && !rewards.length) return;
@@ -110,7 +116,8 @@ export const StoryRunner={
     return this.advance();
   },
   end() {
-    this.run=null;
+    this.run=null; this.awaited=null;
+    StoryCutscene.restore();
     const next=this.queue.shift();
     if (next) this.wake(...next);
   }
