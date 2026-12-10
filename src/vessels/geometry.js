@@ -1,6 +1,5 @@
-import { gl } from '../render/context.js';
 import { TAU, scale3 } from '../core/math.js';
-import { instanceBuffer, makeVAO } from '../render/webgl.js';
+import { vesselMesh } from './vessel-mesh.js';
 import { pearlHemp, wheelWood } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { solveHullWaterline } from './waterline.js';
@@ -8,21 +7,16 @@ import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
 import { uploadTillerSleeve } from './tiller-sleeve.js';
 
-// One instanced screen footprint per physical span. Keep the original tubes
+// One instanced screen footprint per physical span, twelve floats each. Keep the original tubes
 // for depth maps, planar reflections and the independent dock camera.
-function rigSpanBuffer(data, usage) {
-  const vao = gl.createVertexArray();
-  return {vao,buffer:instanceBuffer(vao,0,3,data,usage),count:data.length/12};
-}
+const rigSpans = data => ({data, count:data.length/12});
 function uploadVesselGeometry(geometry) {
   const solidCount = geometry.p.length / 3;
   geometry.appendStayTriangles();
   const attributes = [{ loc: 0, size: 3, data: new Float32Array(geometry.p) }, { loc: 1, size: 3, data: new Float32Array(geometry.n) },
   { loc: 2, size: 3, data: new Float32Array(geometry.c) }, { loc: 3, size: 1, data: new Float32Array(geometry.m) }];
   if (geometry.battens) attributes.push({ loc: 5, size: 2, data: geometry.battens });
-  const m = makeVAO(attributes);
-  m.count = geometry.p.length / 3;
-  m.solidCount = solidCount;
+  const m = {...vesselMesh(attributes), count:geometry.p.length / 3, solidCount};
   // A sphere round the rest pose, in the mesh's own metres, lets the sun
   // shadow fit the harbour works and vessels that stand beside each other.
   let lo=[Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity];
@@ -36,7 +30,7 @@ function uploadVesselGeometry(geometry) {
       const fiber=mat===pearlCordMaterial ? scale3(pearlHemp,color[0]) : color;
       return [...a,r0,...b,r1,...fiber,0];
     });
-    m.stays = rigSpanBuffer(new Float32Array(spans), gl.STATIC_DRAW);
+    m.stays = rigSpans(new Float32Array(spans));
     geometry.p.length=geometry.n.length=geometry.c.length=solidCount*3;
     geometry.m.length=solidCount;
   }
@@ -147,4 +141,4 @@ function addCapstan(B, capstanZ, capstanY, oak, tar, brass) {
     [.57, capstanY + .70, capstanZ + .46 * dx], .037, .037, 8, oak,15,true);
 }
 
-export { MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, hullWaterlineAt, uploadVessel, rigSpanBuffer };
+export { MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, hullWaterlineAt, uploadVessel, rigSpans };

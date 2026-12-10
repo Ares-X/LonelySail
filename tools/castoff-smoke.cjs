@@ -131,8 +131,8 @@ async function main() {
     assert.deepEqual(await storm.evaluate(()=>{
       sailQA.warm(2);
       const held=Number.isFinite(sailQA.PassagePilot.departureHeading) && sailQA.input.steer!==0;
-      return [sailQA.voyage?.id,sailQA.underway,held,sailQA.Boat.waterborne,document.querySelector('#err').textContent,sailQA.gl.getError()];
-    }),['squall-passage',true,true,true,'',0]);
+      return [sailQA.voyage?.id,sailQA.underway,held,sailQA.Boat.waterborne,document.querySelector('#err').textContent];
+    }),['squall-passage',true,true,true,'']);
     const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
     const phone=await mobile.newPage();
     phone.on('pageerror',e=>errors.push(e.message));

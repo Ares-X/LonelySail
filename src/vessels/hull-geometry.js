@@ -294,4 +294,4 @@ function addPaneLantern(mesh, [x,y,z], size, brass, frame, pane) {
   }
 }
 
-export { HULL, addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fleetDeck, fleetHalfBeam, fleetHullSection, waistStations };
+export { HULL, addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fleetDeck, fleetHalfBeam, fleetHullSection };

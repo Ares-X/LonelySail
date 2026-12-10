@@ -261,9 +261,9 @@ async function main() {
         full: left.held.rudder * deg, holdTurn: (left.held.turn-right.held.turn)*deg/2,
         counter: left.counter.rudder * deg, released: left.released.rudder * deg,
         speed: left.held.speed}));
-      assert.deepEqual(await page.evaluate(() => {
-        sailQA.render(); return [document.querySelector('#err').textContent, sailQA.gl.getError()];
-      }), ['', 0]);
+      assert.equal(await page.evaluate(() => {
+        sailQA.render(); return document.querySelector('#err').textContent;
+      }), '');
     }
     await checkInterframeTap(page);
     await checkSailOrders(page);

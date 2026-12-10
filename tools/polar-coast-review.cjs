@@ -48,7 +48,7 @@ async function sail(page,route){
         await new Promise(done=>setTimeout(done,16));
       }
       sailQA.render();
-      const error=sailQA.gl.getError() || sailQA.byId('err').textContent;
+      const error=sailQA.byId('err').textContent;
       if(error)throw Error(String(error));
       const round=n=>Math.round(n*100)/100;
       return {seconds:round(sailQA.S.simT),sailed:round(sailQA.S.dist),range:round(sounding()),depth:round(-sailQA.Islands.heightAt(sailQA.Boat.x,sailQA.Boat.z)),

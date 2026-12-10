@@ -1,9 +1,16 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
-import { COLOR_FORMAT, COLOR_FORMAT_NAME, HAS_FLOAT, canvas, gl } from './context.js';
 import { haltVoyage } from '../startup/runtime-status.js';
-import { checkFBO, makeFBO, makeTex } from './webgl.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, canvas, device } from './context.js';
+import { canTimeFrames, linear, makeTarget, makeTexture, timeNextFrame, trilinear } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
+// STOP-GAP, Issue #488: WebKit's WebGPU (Safari, and every browser on iOS) does not draw the scene multisampled, so the high and
+// medium tiers run on the single-sample path. The root cause is not found: on Safari 27 the boat/harbour and sky fragment shaders
+// cost about 30 ms inside the ×4 pass, and the resolve and the rigging are innocent. adapter.info does not tell the engine: Chrome
+// on an Apple GPU reports vendor 'apple', architecture 'metal-3' and an empty description, which is what any browser on that GPU
+// can report, so navigator.vendor decides ('Apple Computer, Inc.' on WebKit, 'Google Inc.' on Chromium). This is the one place that
+// decides it (RT.skipMSAA, which the allocation, the tier switch and the start-up compile already read). Remove when #488 is fixed.
+const webkitEngine=navigator.vendor==='Apple Computer, Inc.';
 const renderProfiles={
   high:{sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
     multisample:true,bloomLevels:6,bloomShift:1,aerosol:48,drops:132,rain:1},
@@ -12,31 +19,45 @@ const renderProfiles={
   low:{sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
     multisample:false,bloomLevels:5,bloomShift:2,aerosol:20,drops:38,rain:.5}
 };
-const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 854*480 : Infinity,
-  profile:null, skipMSAA:recoveringGraphics, settleUntil:0, bl:[] };
-// Sample an occasional sea frame only while cadence is low. Never wait for
-// the GPU; limited or disjoint timers fall back to the observed frame cadence.
-const seaFrameTimer = {
-  ext:recoveringGraphics ? null : gl.getExtension('EXT_disjoint_timer_query_webgl2'), query:null, next:0,
-  reset() {
-    if (this.query) gl.deleteQuery(this.query);
-    this.query=null; this.next=0;
+// The pipelines of each tier's frame differ in whether the scene target is multisampled. startRenderer
+// compiles the tier of the first allocation and sets `compile` for the other; a run-time change of tier waits
+// for its pipelines, so no frame compiles one at its first draw.
+const tierPipelines = {
+  compile:null, done:new Map(), ready:new Set(),
+  begin(multisampled, compiled) {
+    this.done.set(multisampled, compiled);
+    compiled.then(() => this.ready.add(multisampled), () => {});
   },
+  prepare(multisampled) {
+    if (!this.done.has(multisampled)) this.begin(multisampled, this.compile(multisampled));
+    return this.done.get(multisampled);
+  }
+};
+const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 854*480 : Infinity,
+  profile:null, skipMSAA:recoveringGraphics || webkitEngine, settleUntil:0, bl:[],
+  // The scene targets were allocated and the device has not yet said whether it had the memory: nothing draws into them.
+  confirming:false, allocationFailures:0 };
+// Sample an occasional sea frame only while cadence is low. Never wait for
+// the GPU; a device without timestamp queries falls back to the observed frame cadence.
+const seaFrameTimer = {
+  waiting:false, seconds:null, next:0, epoch:0,
+  // A level change makes the sample in flight stale; it is dropped when it arrives.
+  reset() { this.seconds=null; this.next=0; this.epoch++; },
   read(now) {
-    if (!this.query || now<this.next) return null;
-    this.next=now+100;
-    if (!gl.getQueryParameter(this.query,gl.QUERY_RESULT_AVAILABLE)) return null;
-    const seconds=gl.getParameter(this.ext.GPU_DISJOINT_EXT) ? 0 : gl.getQueryParameter(this.query,gl.QUERY_RESULT)*1e-9;
-    gl.deleteQuery(this.query); this.query=null;
+    if (this.seconds===null || now<this.next) return null;
+    const seconds=this.seconds;
+    this.seconds=null; this.next=now+100;
     return seconds>0 && Number.isFinite(seconds) ? seconds : null;
   },
+  // Times the next frame drawn.
   begin(now) {
-    if (!this.ext || this.query || now<this.next) return false;
-    this.next=now+500;
-    if (gl.getQuery(this.ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY)) return false;
-    this.query=gl.createQuery();
-    if (!this.query) return false;
-    gl.beginQuery(this.ext.TIME_ELAPSED_EXT,this.query);
+    if (!canTimeFrames || this.waiting || this.seconds!==null || now<this.next) return false;
+    this.next=now+500; this.waiting=true;
+    const epoch=this.epoch;
+    timeNextFrame().then(frame=>{
+      this.waiting=false;
+      if (epoch===this.epoch) this.seconds=frame.seconds;
+    });
     return true;
   }
 };
@@ -158,157 +179,114 @@ new ResizeObserver(([entry]) => {
   RenderResolution.height = entry.contentRect.height;
 }).observe(canvas);
 
-function releaseMultisampleTarget() {
-  if (RT.ms) gl.deleteFramebuffer(RT.ms);
-  if (RT.msC) gl.deleteRenderbuffer(RT.msC);
-  if (RT.msD) gl.deleteRenderbuffer(RT.msD);
-  RT.ms=RT.msC=RT.msD=null;
-}
 function releaseSceneTargets() {
-  releaseMultisampleTarget();
-  for (const key of ['sceneFBO','mistComposite','mistFBO','mirrorFBO']) {
-    if (RT[key]) gl.deleteFramebuffer(RT[key]);
+  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','mistTex']) {
+    RT[key]?.texture.destroy();
     RT[key]=null;
   }
-  for (const key of ['sceneTex','sceneDepth','mistTex','mirrorTex']) {
-    if (RT[key]) gl.deleteTexture(RT[key]);
-    RT[key]=null;
-  }
-  if (RT.mirrorDepth) gl.deleteRenderbuffer(RT.mirrorDepth);
-  RT.mirrorDepth=null;
-  if (RT.mirrorHalf) {
-    gl.deleteFramebuffer(RT.mirrorHalf.fbo); gl.deleteTexture(RT.mirrorHalf.tex); gl.deleteRenderbuffer(RT.mirrorHalf.depth);
-  }
-  RT.mirrorHalf=null;
-  for (const b of RT.bl) { gl.deleteFramebuffer(b.f); gl.deleteTexture(b.t); }
+  if (RT.mirrorHalf) { RT.mirrorHalf.tex.texture.destroy(); RT.mirrorHalf.depth.texture.destroy(); }
+  for (const b of RT.bl) b.t.texture.destroy();
+  for (const key of ['sceneFBO','shadedFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf']) RT[key]=null;
   RT.bl=[];
   RT.w=RT.h=0;
 }
-class SceneTargetUnavailable extends Error {}
-function requireSceneTarget(attachments,label) {
-  const status=gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-  if (attachments && status===gl.FRAMEBUFFER_COMPLETE) return;
-  // An incomplete allocation may also have set OUT_OF_MEMORY. Read it here,
-  // before trying a smaller backing store, so its cause is kept in diagnostics.
-  throw new SceneTargetUnavailable(label+' · framebuffer 0x'+status.toString(16)+' · GL 0x'+gl.getError().toString(16));
-}
+// The mirrored scene is drawn into level 0; the water samples the whole chain once its mips are made.
+const mirrorColor=(label,w,h)=>makeTexture({label,size:[w,h],format:COLOR_FORMAT,mips:true,target:true,filter:trilinear});
+const mirrorTarget=(color,depth)=>makeTarget({color:[{format:color.format,view:color.texture.createView({baseMipLevel:0,mipLevelCount:1})}],depth});
 function allocateSceneTargets(w,h,profile) {
   // Shrink first when rotating the display. A wide width paired briefly with
   // the previous portrait height would otherwise create an oversized canvas.
   if (h<canvas.height) canvas.height=h;
   if (w!==canvas.width) canvas.width=w;
   if (h!==canvas.height) canvas.height=h;
-  if (gl.drawingBufferWidth!==w || gl.drawingBufferHeight!==h)
-    throw new SceneTargetUnavailable('画布 '+w+'×'+h+' 无法分配');
   const mirrorScale = Math.min(profile.mirrorScale, 768 / Math.max(w, h));
   RT.mirrorW = Math.max(2, Math.round(w * mirrorScale)); RT.mirrorH = Math.max(2, Math.round(h * mirrorScale));
-  RT.mirrorTex = makeTex(RT.mirrorW, RT.mirrorH, true);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  RT.mirrorFBO = makeFBO(RT.mirrorTex);
   // Sixteen bits cannot separate land beyond a few hundred metres: every distant
   // ridge then passes the depth test and runs the whole land shader.
-  RT.mirrorDepth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, RT.mirrorDepth);
-  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, RT.mirrorW, RT.mirrorH);
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.mirrorDepth);
-  requireSceneTarget(RT.mirrorFBO && RT.mirrorTex && RT.mirrorDepth,'水面倒影');
+  RT.mirrorTex = mirrorColor('水面倒影',RT.mirrorW,RT.mirrorH);
+  RT.mirrorDepth = makeTexture({label:'水面倒影深度',size:[RT.mirrorW,RT.mirrorH],format:DEPTH_FORMAT,target:true});
+  RT.mirrorFBO = mirrorTarget(RT.mirrorTex,RT.mirrorDepth);
   // Rough or unlit water blurs the mirror by a whole mip level or more;
   // the mirrored scene is then drawn at half size.
   const halfW=RT.mirrorW>>1, halfH=RT.mirrorH>>1;
   if (Math.min(halfW,halfH)>=48) {
-    const half=RT.mirrorHalf={w:halfW,h:halfH,tex:makeTex(halfW,halfH,true)};
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    half.fbo=makeFBO(half.tex);
-    half.depth=gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, half.depth);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, halfW, halfH);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, half.depth);
-    requireSceneTarget(half.fbo && half.tex && half.depth,'半幅水面倒影');
+    const half=RT.mirrorHalf={w:halfW,h:halfH,tex:mirrorColor('半幅水面倒影',halfW,halfH)};
+    half.depth=makeTexture({label:'半幅水面倒影深度',size:[halfW,halfH],format:DEPTH_FORMAT,target:true});
+    half.fbo=mirrorTarget(half.tex,half.depth);
   }
-  RT.sceneTex = makeTex(w, h, true); RT.sceneFBO = makeFBO(RT.sceneTex);
-  RT.sceneDepth = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, RT.sceneDepth);
-  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,w,h);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,RT.sceneDepth,0);
-  requireSceneTarget(RT.sceneFBO && RT.sceneTex && RT.sceneDepth,'场景合成');
+  RT.sceneTex = makeTexture({label:'场景合成',size:[w,h],format:COLOR_FORMAT,target:true});
+  // The composite reads depth as plain values, which a depth texture only gives unfiltered.
+  RT.sceneDepth = makeTexture({label:'场景深度',size:[w,h],format:DEPTH_FORMAT,target:true,filter:{}});
+  RT.sceneFBO = makeTarget({color:[RT.sceneTex],depth:RT.sceneDepth});
   const mistScale = Math.min(profile.mistScale, profile.mistLimit / Math.max(w,h));
   RT.mistW = Math.max(2,Math.round(w*mistScale)); RT.mistH = Math.max(2,Math.round(h*mistScale));
-  RT.mistTex = makeTex(RT.mistW,RT.mistH,true); RT.mistFBO = makeFBO(RT.mistTex);
-  requireSceneTarget(RT.mistFBO && RT.mistTex,'海雾');
-  // The depth-aware composite reads the resolved depth while writing scene colour.
-  RT.mistComposite = makeFBO(RT.sceneTex);
-  requireSceneTarget(RT.mistComposite,'海雾合成');
+  RT.mistTex = makeTexture({label:'低分辨率海雾',size:[RT.mistW,RT.mistH],format:COLOR_FORMAT,target:true});
+  RT.mistFBO = makeTarget({color:[RT.mistTex]});
+  // The depth-aware composite reads the resolved depth while writing scene colour, so it has no depth attachment.
+  RT.mistComposite = makeTarget({color:[RT.sceneTex]});
   for (let i=0;i<profile.bloomLevels;i++) {
     const bw=Math.max(2,w>>(i+profile.bloomShift)), bh=Math.max(2,h>>(i+profile.bloomShift));
-    const t=makeTex(bw,bh,true), f=makeFBO(t);
-    RT.bl.push({t,f,w:bw,h:bh});
-    requireSceneTarget(t && f,'辉光 '+i);
+    const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,filter:linear});
+    RT.bl.push({t,f:makeTarget({color:[t]}),w:bw,h:bh});
   }
-  // Give single-sample scene, depth and postprocessing storage priority.
-  // Some drivers advertise a multisample count that the colour/depth pair cannot use.
-  const samples=RT.supportedSamples;
-  if (samples && !RT.skipMSAA && profile.multisample) {
-    const allocate = (format) => {
-      const buffer = gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
-      return buffer;
-    };
-    RT.msC = allocate(COLOR_FORMAT);
-    RT.msD = allocate(gl.DEPTH_COMPONENT24);
-    RT.ms = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, RT.msC);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, RT.msD);
-    if (!RT.ms || !RT.msC || !RT.msD || !checkFBO(`场景 ${COLOR_FORMAT_NAME}/DEPTH_COMPONENT24 · ${w}×${h} · samples=${samples}`, true)) {
-      if (!gl.isContextLost()) console.warn('多采样已停用，GL 0x'+gl.getError().toString(16));
-      releaseMultisampleTarget();
-      RT.skipMSAA=true;
-    }
+  if (!RT.skipMSAA && profile.multisample) {
+    RT.msC = makeTexture({label:'场景 ×4',size:[w,h],format:COLOR_FORMAT,samples:4,target:true});
+    RT.msD = makeTexture({label:'场景深度 ×4',size:[w,h],format:DEPTH_FORMAT,samples:4,target:true});
+    RT.ms = makeTarget({color:[RT.msC],depth:RT.msD,samples:4});
+    // The scene pass resolves into the composite texture as it ends, so the image it copies from is a texture of its own.
+    RT.shadedTex = makeTexture({label:'着色图像',size:[w,h],format:COLOR_FORMAT,target:true});
+    RT.shadedFBO = makeTarget({color:[RT.shadedTex],depth:RT.sceneDepth});
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   // The single-sample composite target can first carry the land shaded once per
   // pixel. Its alpha then stores a distance, which needs the half-float format.
-  RT.shadedImage=!!RT.ms && HAS_FLOAT;
+  RT.shadedImage=!!RT.ms;
   RT.w=w; RT.h=h; RT.profile=profile;
 }
-function inspectTargetLimits() {
-  if (RT.supportedSamples===undefined && RT.skipMSAA) RT.supportedSamples=0;
-  if (RT.supportedSamples===undefined) {
-    const depth=gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,gl.SAMPLES);
-    const color=gl.getInternalformatParameter(gl.RENDERBUFFER,COLOR_FORMAT,gl.SAMPLES);
-    RT.supportedSamples=Math.max(0,...(color || []).filter(n=>n<=4 && depth?.includes(n)));
-  }
-  if (!RT.maxExtent) {
-    const viewport=gl.getParameter(gl.MAX_VIEWPORT_DIMS);
-    const limit=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
-    RT.maxExtent=[Math.min(limit,viewport[0]),Math.min(limit,viewport[1])];
-  }
+// The device reports a failed allocation to an error scope, and only asynchronously. Until it has answered, the
+// targets are not drawn into (drawVoyageFrame waits on RT.confirming). The baseline retried at once, up to three times,
+// with a lower pixel cap and no multisampling; this does the same one answer at a time.
+function haltTier(error) {
+  haltVoyage('海面未能启动。请刷新页面重试。',error);
+  console.error(error);
+}
+function confirmSceneTargets(w,h) {
+  RT.confirming=true;
+  device.popErrorScope().then(error=>{
+    if (!error) { RT.confirming=false; RT.allocationFailures=0; return; }
+    releaseSceneTargets();
+    if (++RT.allocationFailures>=3 || w*h<=320*180) {
+      haltVoyage('无法分配航行画面。可缩小窗口后重新加载。',error.message);
+      return;
+    }
+    RT.skipMSAA=true;
+    RT.pixelLimit=Math.min(1280*720,w*h/2);
+    console.warn('降低场景分辨率以重试显存分配',error.message);
+    // The retry is single-sample: its pipelines first, and nothing draws meanwhile.
+    tierPipelines.prepare(false).then(()=>{ RT.confirming=false; resize(); },haltTier);
+  });
 }
 function resize() {
-  if (RT.w && performance.now()<RT.settleUntil) return false;
-  inspectTargetLimits();
+  if (RT.confirming || RT.w && performance.now()<RT.settleUntil) return false;
+  RT.supportedSamples=RT.skipMSAA ? 0 : 4;
+  const limit=device.limits.maxTextureDimension2D;
   const width=Math.max(1,RenderResolution.width), height=Math.max(1,RenderResolution.height);
-  const requested=Math.min(RenderResolution.density(),(RT.maxExtent?.[0] ?? Infinity)/width,(RT.maxExtent?.[1] ?? Infinity)/height);
-  for (let attempt=0;attempt<3;attempt++) {
-    const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)));
-    const w=Math.max(16,Math.floor(width*scale)), h=Math.max(16,Math.floor(height*scale));
-    const profile=RenderResolution.profile();
-    if (w===RT.w && h===RT.h && profile===RT.profile) return false;
-    releaseSceneTargets();
-    try {
-      allocateSceneTargets(w,h,profile);
-      return true;
-    } catch (error) {
-      releaseSceneTargets();
-      if (!(error instanceof SceneTargetUnavailable) || gl.isContextLost()) throw error;
-      if (attempt===2 || w*h<=320*180) {
-        haltVoyage('无法分配航行画面。可缩小窗口后重新加载。',error.message);
-        throw error;
-      }
-      RT.skipMSAA=true;
-      RT.pixelLimit=Math.min(1280*720,w*h/2);
-      console.warn('降低场景分辨率以重试显存分配',error.message);
-    }
+  const requested=Math.min(RenderResolution.density(),limit/width,limit/height);
+  const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)));
+  const w=Math.max(16,Math.floor(width*scale)), h=Math.max(16,Math.floor(height*scale));
+  const profile=RenderResolution.profile();
+  if (w===RT.w && h===RT.h && profile===RT.profile) return false;
+  // The old targets keep drawing until the new tier's pipelines are compiled. The first allocation is of the tier
+  // startRenderer compiles, and nothing draws before it is done.
+  const multisampled=!RT.skipMSAA && profile.multisample;
+  if (RT.w && !tierPipelines.ready.has(multisampled)) {
+    tierPipelines.prepare(multisampled).catch(haltTier);
+    return false;
   }
+  releaseSceneTargets();
+  device.pushErrorScope('out-of-memory');
+  allocateSceneTargets(w,h,profile);
+  confirmSceneTargets(w,h);
+  return true;
 }
 
-export { RT, RenderResolution, renderProfiles, resize, seaFrameTimer };
+export { RT, RenderResolution, renderProfiles, resize, seaFrameTimer, tierPipelines };

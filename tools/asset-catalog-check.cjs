@@ -43,7 +43,8 @@ for (const asset of catalog) {
   assert.equal(primitives.length, asset.materialPrimitives, asset.id);
 
   const webPath = 'assets/' + asset.file.replace(/\.glb$/, '.' + hash.slice(0, 16) + '.glb');
-  assert.deepEqual(online.get(webPath), bytes, 'Missing web model ' + asset.id);
+  const served = online.get(webPath);
+  assert.ok(served && served.equals(bytes), (served ? 'Web model differs from the source: ' : 'Missing web model: ') + asset.id + ' (' + webPath + ')');
   assert.ok(offline.includes('data:model/gltf-binary;base64,' + bytes.toString('base64')), 'Missing offline model ' + asset.id);
 }
 console.log('Verified ' + catalog.length + ' catalogued GLB asset(s) and matching self-contained web/offline builds.');

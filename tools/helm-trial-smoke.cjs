@@ -70,7 +70,7 @@ async function run() {
         if (chart.toDataURL() !== logAtFinish) throw new Error('finished chart moved after crossing');
       }
       return {phase:sailQA.SailTrial.phase, splits:sailQA.SailTrial.splits, seconds:sailQA.SailTrial.elapsed,
-        inputs, grounded, gl:sailQA.gl.getError(), error:document.querySelector('#err').textContent.trim()};
+        inputs, grounded, error:document.querySelector('#err').textContent.trim()};
     });
     await page.keyboard.up('w');
     assert.equal(result.phase, 'finished', JSON.stringify(result));
@@ -78,7 +78,7 @@ async function run() {
     assert.ok(result.splits.every(t => t>0));
     assert.ok(Math.abs(result.splits.reduce((sum,t)=>sum+t,0)-result.seconds)<.02);
     assert.ok(result.inputs>1 && !result.grounded);
-    assert.equal(result.gl, 0); assert.equal(result.error, ''); assert.deepEqual(errors, []);
+    assert.equal(result.error, ''); assert.deepEqual(errors, []);
     assert.ok(await page.locator('#trial-again').isVisible());
     console.log(ship, JSON.stringify(result));
   } finally { await browser.close(); }

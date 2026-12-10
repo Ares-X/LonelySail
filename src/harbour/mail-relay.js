@@ -6,9 +6,8 @@ import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { byId, officeIcon, toast } from '../ui/dom.js';
-import { gl } from '../render/context.js';
 import { M4, angWrap, clamp, lerp, bearingDeg } from '../core/math.js';
-import { setU } from '../render/webgl.js';
+import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
@@ -273,7 +272,7 @@ const MailRelay = {
     const at=near.map((v,i)=>lerp(v,far[i],u));
     at[1]+=4*u*(1-u)*1.6;
     setU(P,'uModel',M4.trs(at,hull.heading+u*1.3,.25*Math.sin(Math.PI*u),0));
-    gl.bindVertexArray(this.bag.vao);gl.drawArrays(gl.TRIANGLES,0,this.bag.count);
+    draw(P,this.bag,State.opaque);
     return lamp;
   }
 };

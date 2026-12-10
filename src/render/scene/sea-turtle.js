@@ -1,39 +1,17 @@
-import {AnimationMixer,Group,Vector3} from 'three';
+import {AnimationMixer,Group} from 'three';
+import {prepareProps} from '../props.js';
 import {disposeVoyageObject,loadVoyageGLTF} from './asset-gltf.js';
-import {TEXTURED_PROP_RENDER_ORDER,shadeVoyageObject} from './scene-material.js';
+import {TEXTURED_PROP_RENDER_ORDER} from './scene-material.js';
 
 const turtleURL='assets/wildlife/green-sea-turtle.glb';
 
-function turtleMaterial(material,uniforms) {
-  material.onBeforeCompile=shader=>{
-    shader.vertexShader=shader.vertexShader
-      .replace('#include <common>','#include <common>\nvarying vec3 turtlePosition;')
-      .replace('#include <skinning_vertex>',`#include <skinning_vertex>
-        turtlePosition=(modelMatrix*vec4(transformed,1.)).xyz;`);
-    shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>',`#include <common>
-        uniform vec3 turtleSurface,turtleWater;
-        varying vec3 turtlePosition;`)
-      .replace('#include <colorspace_fragment>',`
-        float waterHeight=turtleSurface.y+dot(turtleWater.xz,turtlePosition.xz-turtleSurface.xz);
-        float depth=max(0.,waterHeight-turtlePosition.y);
-        gl_FragColor.rgb*=exp(-depth*vec3(3.,1.4,.7));
-        #include <colorspace_fragment>`);
-    shadeVoyageObject(shader,uniforms);
-  };
-  material.customProgramCacheKey=()=> 'green-sea-turtle';
-  material.needsUpdate=true;
-}
-
-export function seaTurtleScene(scene,renderer) {
+export function seaTurtleScene(scene) {
   const group=new Group();
   group.name='绿海龟';group.renderOrder=TEXTURED_PROP_RENDER_ORDER;group.visible=false;
   scene.add(group);
-  const uniforms={
-    sceneFog:{value:0},sceneWet:{value:.16},sceneStorage:{value:1},sceneFogColor:{value:new Vector3()},
-    turtleSurface:{value:new Vector3()},turtleWater:{value:new Vector3()}
-  };
-  let controller,asset,mixer,swim,glide,poseTime,draws=0,state='idle';
+  // What the props' shaders read of the weather here (src/render/props.js), and where the water stands against the turtle.
+  const look={storage:1,wet:.16,fog:0,fogColor:[0,0,0],uniforms:{turtleSurface:[0,0,0],turtleWater:[0,0,0]}};
+  let controller,asset,mixer,swim,glide,poseTime,state='idle';
 
   function start() {
     const request=new AbortController();
@@ -51,9 +29,9 @@ export function seaTurtleScene(scene,renderer) {
         // A skinned bound taken in one pose may cut off a flipper in another.
         // The voyage already culls a box enclosing the whole animal.
         node.frustumCulled=false;
-        for(const m of Array.isArray(node.material)?node.material:[node.material]) turtleMaterial(m,uniforms);
-        node.onAfterRender=()=>draws++;
+        node.material.userData.scene=look;
       });
+      prepareProps(asset);
       mixer=new AnimationMixer(asset);
       swim=mixer.clipAction(swimClip).play();glide=mixer.clipAction(glideClip).play();
       poseTime=NaN;group.add(asset);state='ready';
@@ -69,10 +47,9 @@ export function seaTurtleScene(scene,renderer) {
     mixer.stopAllAction();mixer.uncacheRoot(asset);
     asset.removeFromParent();disposeVoyageObject(asset);
     asset=mixer=swim=glide=null;
-    renderer.renderLists.dispose();
   }
   return {
-    get assetState(){return state;},get drawCount(){return draws;},release,
+    get assetState(){return state;},release,
     prepare(frame,mirrored) {
       group.visible=false;
       if(mirrored) return false;
@@ -88,10 +65,10 @@ export function seaTurtleScene(scene,renderer) {
         asset.position.fromArray(p);
         asset.rotation.set(-pitch,yaw,roll);
       }
-      uniforms.sceneStorage.value=storageScale;
-      uniforms.sceneFog.value=weather.fog;uniforms.sceneFogColor.value.fromArray(sky.fogCol);
-      uniforms.turtleSurface.value.set(p[0],sea,p[2]);
-      uniforms.turtleWater.value.set(slopeX,0,slopeZ);
+      look.storage=storageScale;
+      look.fog=weather.fog;look.fogColor=sky.fogCol;
+      look.uniforms.turtleSurface=[p[0],sea,p[2]];
+      look.uniforms.turtleWater=[slopeX,0,slopeZ];
       group.visible=true;return true;
     }
   };

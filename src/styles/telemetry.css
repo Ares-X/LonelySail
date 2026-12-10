@@ -1,0 +1,51 @@
+/* The performance panel (#435): a header (title, headline numbers, collapse button) over a grid of metric cards, in the
+   free middle of the right edge below the menu. Text and bars only: no canvas, no blur, nothing that needs its own GPU pass. */
+.telemetry{position:fixed;z-index:30;right:var(--hud-right);top:max(70px,calc(var(--hud-top) + 54px));width:min(372px,calc(100vw - 2 * var(--hud-right)));
+  color:var(--hud-ink);font:11px/1.45 var(--sans);font-variant-numeric:tabular-nums;text-shadow:var(--hud-shadow);pointer-events:none}
+.telemetry[hidden]{display:none}
+.telemetry-head{pointer-events:auto;display:flex;align-items:center;gap:7px;padding:4px 5px 4px 9px;border:1px solid var(--hud-line);border-radius:6px;background:#08191fb8;white-space:nowrap}
+.telemetry-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--hud-wind);box-shadow:0 0 6px var(--hud-wind)}
+.telemetry-head b{font:600 12px var(--sans);letter-spacing:.05em}
+.telemetry-badge{padding:0 5px;border:1px solid var(--hud-line);border-radius:3px;color:var(--hud-brass);font:600 9.5px var(--mono)}
+.telemetry-compact{display:none;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--hud-dim);font:11px var(--mono)}
+.telemetry-collapsed .telemetry-compact{display:block}
+.telemetry-ctl,.telemetry-actions button{pointer-events:auto;border:1px solid var(--hud-line);border-radius:4px;background:#f6efdf14;color:inherit;font:inherit;text-shadow:inherit}
+.telemetry-ctl{flex:none;margin-left:auto;width:24px;height:24px;padding:0;font-size:14px;line-height:1}
+.telemetry-collapsed .telemetry-ctl{margin-left:0}
+.telemetry-ctl:is(:hover,:focus-visible),.telemetry-actions button:is(:hover,:focus-visible){color:var(--hud-brass);border-color:var(--hud-brass)}
+.telemetry-body{pointer-events:auto;margin-top:5px;max-height:calc(100dvh - max(70px,calc(var(--hud-top) + 54px)) - 205px);overflow:auto;overscroll-behavior:contain}
+.telemetry-body[hidden]{display:none}
+.telemetry-subtitle{margin:0 0 5px;color:var(--hud-dim);font-size:10px}
+.telemetry-previous{cursor:pointer;color:var(--hud-alert)}
+.telemetry-previous[hidden]{display:none}
+.telemetry-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.metric-card{min-width:0;padding:5px 8px;border:1px solid var(--hud-line);border-radius:6px;background:#08191fb8}
+.metric-wide{grid-column:1/-1}
+.metric-label{color:var(--hud-dim);font-size:9.5px;letter-spacing:.06em}
+.metric-value{margin-top:1px;font:700 12.5px var(--mono);overflow-wrap:anywhere}
+.metric-sub{margin-top:1px;color:var(--hud-dim);font:10px/1.35 var(--mono);overflow-wrap:anywhere}
+.bar-track{margin-top:4px;height:3px;border-radius:2px;background:#f6efdf1f;overflow:hidden}
+.bar-fill{height:100%;width:0;background:var(--hud-wind)}
+.pass-row{display:grid;grid-template-columns:96px 1fr 34px;align-items:center;gap:5px;margin-top:2px;font:10px var(--mono)}
+.pass-row[hidden]{display:none}
+.pass-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--hud-dim)}
+.pass-row i{display:block;height:4px;background:#f6efdf1f}
+.pass-row u{display:block;height:100%;background:var(--hud-brass)}
+.pass-row b{font-weight:500;text-align:right}
+.telemetry-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.telemetry-actions button{min-height:26px;padding:0 9px;background:#08191fb8}
+/* Narrow and touch screens: the top is the menu, the compass tape and the toast, so the panel sits above the sail
+   controls instead and opens upward. */
+@media(max-width:820px),(pointer:coarse){
+  .telemetry{top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 140px);display:flex;flex-direction:column-reverse}
+  .telemetry-body{margin:0 0 5px;max-height:calc(100dvh - 140px - max(18px,env(safe-area-inset-bottom)) - 300px)}
+}
+@media(pointer:coarse){.telemetry-ctl{width:36px;height:36px}.telemetry-actions button{min-height:36px}}
+.telemetry-collapsed .telemetry-badge{display:none}
+
+/* The switch: a faint word under the menu at the top right, where the panel then opens. No box; it brightens on hover, focus and while the panel is on. */
+#telemetry-corner{position:fixed;z-index:30;top:calc(var(--hud-top) + 38px);right:var(--hud-right);min-height:22px;padding:0 6px;border:0;background:transparent;box-shadow:none;
+  color:var(--hud-ink);font:500 11px var(--sans);letter-spacing:.14em;text-shadow:var(--hud-shadow);opacity:.36;cursor:pointer;pointer-events:auto}
+#telemetry-corner:is(:hover,:focus-visible),#telemetry-corner[aria-pressed=true]{opacity:.95}
+#telemetry-corner[aria-pressed=true]{color:var(--hud-brass)}
+@media (pointer:coarse){#telemetry-corner{min-height:36px;min-width:44px}}

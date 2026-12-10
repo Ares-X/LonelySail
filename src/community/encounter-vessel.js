@@ -1,8 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
-import { gl } from '../render/context.js';
 import { inView, M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
-import { setU } from '../render/webgl.js';
+import { State, draw, setU } from '../render/gpu.js';
 import { shoreCanvas } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
@@ -170,7 +169,7 @@ const EncounterVessel = {
     const {hull,sails}=this.meshes.get(ship.id);
     setU(P,'uWet',Weather.cur.rain*.62);
     setU(P,'uModel',this.model);
-    gl.bindVertexArray(hull.vao); gl.drawArrays(gl.TRIANGLES,0,hull.count);
+    draw(P,hull,State.opaque);
     if (pose.sail>.015) {
       const rig=this.model.slice(), fraction=lerp(.13,1,pose.sail), foot=fleetDeck(ship,0);
       for (let i=0;i<3;i++) {
@@ -178,7 +177,7 @@ const EncounterVessel = {
         rig[4+i]*=fraction;
       }
       setU(P,'uModel',rig);
-      gl.bindVertexArray(sails.vao); gl.drawArrays(gl.TRIANGLES,0,sails.count);
+      draw(P,sails,State.opaque);
     }
     if (!mirrored) this.visible=true;
   }

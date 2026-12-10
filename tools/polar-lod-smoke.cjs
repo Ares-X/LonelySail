@@ -1,4 +1,4 @@
-// Cold arrival, both distance thresholds and registered parent geometry, using the real WebGL passes.
+// Cold arrival, both distance thresholds and registered parent geometry, using the real WebGPU passes.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
@@ -6,8 +6,11 @@ const {writeFileSync}=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {webgpuArgs} = require('./webgpu/run.cjs');
+const {installBufferRecording} = require('./qa-readback.cjs');
 
 async function probe({kind,save}){
+  window.gpuFaults=[]; sailQA.device.onuncapturederror=event=>window.gpuFaults.push(event.error.message.slice(0,400));
   const island=sailQA.Islands.active.find(I=>I.kind===kind);
   if(!island) throw Error('Route did not reach '+kind);
   // Keep the voyage camera and sun. Isolate this coastline from unrelated streamed tiles.
@@ -26,8 +29,9 @@ async function probe({kind,save}){
     if(passes.length<3 || !passes.every(p=>p.level===passes[0].level && p.mesh===passes[0].mesh && p.amount===passes[0].amount))
       throw Error('Mirror/depth/main disagree at '+time+' ('+passes.length+' passes)');
     if(capture){
-      const bytes=new Uint8Array(sailQA.canvas.width*sailQA.canvas.height*4);
-      sailQA.gl.readPixels(0,0,sailQA.canvas.width,sailQA.canvas.height,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,bytes);
+      const {canvas}=sailQA, plate=new OffscreenCanvas(canvas.width,canvas.height).getContext('2d',{willReadFrequently:true});
+      plate.drawImage(canvas,0,0);
+      const bytes=plate.getImageData(0,0,canvas.width,canvas.height).data;
       if(previous && ['ready','step','half'].includes(capture)){
         let diff=0, changed=0;
         for(let i=0;i<bytes.length;i+=4){
@@ -53,26 +57,24 @@ async function probe({kind,save}){
     }
     return entry.mesh;
   }
-  function validateParent(fine,parent){
+  async function validateParent(fine,parent){
     // A child starts with exact parent GPU attributes. The non-degenerate
     // triangles at that endpoint must cover each original triangle once.
     const key=(pos,samples,i)=>[pos[2*i],pos[2*i+1],samples[4*i],samples[4*i+1],samples[4*i+2],samples[4*i+3]].join(',');
     const grid=parent.iceGrid, byVertex=new Map();
     for(let i=0;i<grid.pos.length/2;i++)byVertex.set(key(grid.pos,grid.samples,i),i);
-    const buffer=(handle,Type,target)=>{
-      sailQA.gl.bindBuffer(target,handle);
-      const a=new Type(sailQA.gl.getBufferParameter(target,sailQA.gl.BUFFER_SIZE)/Type.BYTES_PER_ELEMENT);
-      sailQA.gl.getBufferSubData(target,0,a);return a;
-    };
-    sailQA.gl.bindVertexArray(null);
-    const pos=buffer(fine.bufs[2],Float32Array,sailQA.gl.ARRAY_BUFFER),normal=buffer(fine.bufs[3],Float32Array,sailQA.gl.ARRAY_BUFFER);
+    // What the game uploaded into the buffers a draw binds (vertex and index buffers are not copy sources).
+    const uploaded=(handle,Type)=>{const bytes=bufferUploads.get(handle);return new Type(bytes.buffer,bytes.byteOffset,bytes.length/Type.BYTES_PER_ELEMENT);};
+    const slot=location=>fine.layouts.findIndex(layout=>layout.attributes[0].shaderLocation===location);
+    const pos=uploaded(fine.buffers[slot(2)],Float32Array),normal=uploaded(fine.buffers[slot(3)],Float32Array);
     const parentId=new Uint32Array(pos.length/2);
     for(let i=0;i<parentId.length;i++){
       const id=byVertex.get(key(pos,normal,i)); if(id===undefined)throw Error('Unregistered child vertex');
       parentId[i]=id;
     }
-    const indices=buffer(fine.ib,fine.indexType===sailQA.gl.UNSIGNED_SHORT?Uint16Array:Uint32Array,sailQA.gl.ELEMENT_ARRAY_BUFFER);
-    const previousIndices=buffer(parent.ib,parent.indexType===sailQA.gl.UNSIGNED_SHORT?Uint16Array:Uint32Array,sailQA.gl.ELEMENT_ARRAY_BUFFER);
+    const indexOf=(mesh,count)=>bufferUploads.get(mesh.index).subarray(0,count*(mesh.indexFormat==='uint16'?2:4));
+    const typed=(mesh,count)=>{const bytes=indexOf(mesh,count);return mesh.indexFormat==='uint16'?new Uint16Array(bytes.buffer,bytes.byteOffset,count):new Uint32Array(bytes.buffer,bytes.byteOffset,count);};
+    const indices=typed(fine,fine.count),previousIndices=typed(parent,parent.count);
     const triangles=new Set();
     for(let i=0;i<previousIndices.length;i+=3)triangles.add(previousIndices[i]+','+previousIndices[i+1]+','+previousIndices[i+2]);
     for(let i=0;i<indices.length;i+=3){
@@ -80,7 +82,6 @@ async function probe({kind,save}){
       if(a!==b && b!==c && a!==c && !triangles.delete(a+','+b+','+c))throw Error('Child triangle crosses the parent surface');
     }
     if(triangles.size)throw Error('Missing parent faces');
-    sailQA.gl.bindBuffer(sailQA.gl.ELEMENT_ARRAY_BUFFER,null);
     return previousIndices.length/3;
   }
   function settle(target,from){
@@ -105,7 +106,7 @@ async function probe({kind,save}){
       const mesh=await arrive(level);
       time+=34;
       if(frame(level===2?'ready':null)!==level+1)throw Error('Published directly on availability');
-      faces.push(validateParent(mesh,parent));parent=mesh;
+      faces.push(await validateParent(mesh,parent));parent=mesh;
       settle(level,level+1);
       frame(level===2?'far':level===1?'middle':'near');
     }
@@ -117,18 +118,20 @@ async function probe({kind,save}){
       radius=px;time+=34;if(frame()!==1)throw Error('Mid tier chatter');
     }
     radius=25;time+=34;frame();settle(2,1);
-    errors.push(sailQA.gl.getError());
+    await sailQA.device.queue.onSubmittedWorkDone();
+    errors.push(...window.gpuFaults);
     return {faces,boundaryDifference,maxStep,maxChanged,pictures,errors};
   }finally{sailQA.polarSceneryView=choose;}
 }
 (async()=>{
-  const browser=await launchBrowser();
+  const browser=await launchBrowser({args:webgpuArgs()});
   try{
     for(const [scene,kind] of [['glacier-approach','twin-ridge-glacier'],['north-ice-approach','north-ice-7'],['south-ice-approach','south-ice-8']]){
       const page=await browser.newPage({viewport:{width:720,height:405}});
       try{
         const errors=[];
         page.on('pageerror',e=>errors.push(e.message));
+        await installBufferRecording(page);
         await page.goto(pathToFileURL(qaGamePath())+'?test&scene='+scene);
         await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
         const dir=process.env.POLAR_FRAMES_DIR;
@@ -137,7 +140,7 @@ async function probe({kind,save}){
           writeFileSync(path.join(dir,kind+'-'+label+'.jpg'),Buffer.from(base64,'base64'));
         delete result.pictures;
         console.log(kind,result);
-        assert.deepEqual(errors,[]);assert.deepEqual(result.errors,[0]);
+        assert.deepEqual(errors,[]);assert.deepEqual(result.errors,[]);
         assert.equal(result.boundaryDifference,0,'Cold and newly ready frames match');
         assert.ok(result.maxStep>0 && result.faces.every(n=>n>0),'Coast actually refines');
       }finally{await page.close();}

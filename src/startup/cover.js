@@ -13,39 +13,34 @@ function browserCall(action,fallback=null) {
   catch { return fallback; }
 }
 graphicsRecoveryMode ||= browserCall(()=>sessionStorage.getItem(graphicsRecoveryKey))==='1';
-// A real context loss can arrive between the launch click and the first
-// presented frame. At that point there is no free-sailing position to save.
-// Reuse the real game canvas. A recovered GPU process can briefly refuse a
-// context even though the same browser rendered the preceding voyage.
-let voyageGL;
-function openVoyageContext() {
-  if (!voyageGL) voyageGL=document.getElementById('c').getContext('webgl2',{
-    antialias:false,alpha:false,depth:false,powerPreference:'high-performance',preserveDrawingBuffer:false
-  });
-  return voyageGL;
+// WebGPU is the only renderer. The adapter and device are requested here, before the game
+// script runs, so its modules can create GPU resources as they load.
+let voyageGraphics;
+async function openVoyageGraphics() {
+  if (!navigator.gpu) return {missing:'此浏览器没有 WebGPU。'};
+  const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
+  if (!adapter) return {missing:'浏览器没有提供可用的显卡（WebGPU adapter）。'};
+  // The frame timer uses timestamp queries where the adapter offers them.
+  const device=await adapter.requestDevice({requiredFeatures:['timestamp-query'].filter(feature=>adapter.features.has(feature))});
+  return {adapter,device};
 }
-
 function startGraphics(start) {
-  if (!graphicsRecoveryMode) { start(); return; }
   bootRoot.setAttribute('data-entry-scheduled','');
   bootRoot.setAttribute('data-graphics-pending','');
-  bootStatus('正在等待显卡恢复');
-  const retryDelays=[350,1000,2000];
-  function attempt(index) {
-    if (bootRoot.dataset.boot!=='loading') {
-      bootRoot.removeAttribute('data-graphics-pending');
-      return;
-    }
-    if (openVoyageContext()) {
-      bootRoot.removeAttribute('data-graphics-pending');
-      start();
-      return;
-    }
-    if (index<retryDelays.length) { setTimeout(()=>attempt(index+1),retryDelays[index]); return; }
+  bootStatus('正在连接显卡');
+  const unavailable=(reason,cause)=>{
     bootRoot.removeAttribute('data-graphics-pending');
-    showError('已尝试以低显存模式重新启航，但浏览器暂时无法建立 WebGL 2 图形上下文。请等显卡恢复后重试；低显存模式仍需要 WebGL 2。');
-  }
-  attempt(0);
+    showError('孤帆需要 WebGPU 来绘制海面，这台设备或浏览器暂时不能提供。'+reason+
+      '请换用新版 Chrome、Edge 或 Safari，并在浏览器设置里打开硬件加速。已保存的航簿不受影响。',cause);
+  };
+  openVoyageGraphics().then(graphics=>{
+    if (bootRoot.dataset.boot!=='loading') return;
+    if (!graphics.device) { unavailable(graphics.missing); return; }
+    bootRoot.removeAttribute('data-graphics-pending');
+    voyageGraphics=graphics;
+    // An exception while the game script loads must reach the startup error handler, not this promise.
+    setTimeout(start);
+  },error=>unavailable('',error));
 }
 
 const departureRecoveryKey='lone-sail.pending-departure';
@@ -122,9 +117,18 @@ document.addEventListener('click',event=>{
   if (event.target.closest?.('#boot-reload') &&
       bootRoot.matches('html[data-boot="loading"]:is([data-direct-voyage],[data-departing])')) location.reload();
 });
+// The text of a failure's cause for the details block: a caught value or a report already in words.
+// A stack alone is not enough — JavaScriptCore's lists frames without the message, and an error the
+// browser raised itself may carry none — so the cause's own text comes first and the stack follows
+// unless it already contains it (V8's does).
+function causeText(cause) {
+  const head=String(cause), stack=cause.stack ?? '';
+  return stack.includes(head) ? stack : head+(stack ? '\n'+stack : '');
+}
 // A failure the voyage cannot continue from: say what happened in plain words, keep the
 // stack for a bug report, and offer the reload. Whatever the harbour ledger saved stays saved.
-function showError(message, stack, retry) {
+// cause: the caught error, or a report in words, for the details block.
+function showError(message, cause, retry) {
   const pending=[...bootPhases].find(([,phase])=>phase.completed<phase.total);
   bootRoot.dataset.failStage=pending ? pending[0] : bootRoot.hasAttribute('data-scene-presented') ? 'departure' : 'scene';
   bootRoot.dataset.boot='error';
@@ -135,9 +139,9 @@ function showError(message, stack, retry) {
   const box = document.getElementById('err');
   if(!box) return;
   box.replaceChildren(message);
-  if (stack) {
+  if (cause) {
     const details = document.createElement('details'), summary = document.createElement('summary'), code = document.createElement('pre');
-    summary.textContent = '技术细节'; code.textContent = String(stack).slice(0, 4000);
+    summary.textContent = '技术细节'; code.textContent = causeText(cause).slice(0, 4000);
     details.append(summary, code); box.append(details);
   }
   const reload = document.createElement('button');
@@ -147,7 +151,7 @@ function showError(message, stack, retry) {
 }
 function startupError(event) {
   if(bootRoot.dataset.boot==='loading' && event.error && document.getElementById('err')){
-    showError('海面未能启动，请重新加载。',event.error.stack || event.message);
+    showError('海面未能启动，请重新加载。',event.error);
   }
 }
 window.addEventListener('error',startupError);
@@ -177,7 +181,7 @@ return Object.freeze({
   imageReady:image=>voyageAssets.imageReady(image),
   imageFile:image=>voyageAssets.imageFile(image),
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode, browserCall,
-  startGraphics, preparedVoyageContext:()=>voyageGL,
+  startGraphics, preparedGraphics:()=>voyageGraphics,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
   requestDeparture,
