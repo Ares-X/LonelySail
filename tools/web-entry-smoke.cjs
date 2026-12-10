@@ -12,6 +12,7 @@ const {setTimeout: delay} = require('node:timers/promises');
 const {launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
 const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
+const {observeBoot,assertBootProgress} = require('./observe-boot.cjs');
 
 const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png',
   '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4', '.mp3':'audio/mpeg'};
@@ -258,6 +259,7 @@ async function stalledStartup(page, site) {
   await page.route('**/game.*.js',async route=>{await gameGate; await route.continue();});
   const gate=new Promise(resolve=>{ release=resolve; });
   await page.route(asset,async route=>{await gate; await route.continue();});
+  await page.addInitScript(observeBoot);
   try {
     await page.goto(site.url+'?seed=1',{waitUntil:'commit'});
     await page.locator('#departure-weather').waitFor();
@@ -273,6 +275,9 @@ async function stalledStartup(page, site) {
     await page.getByRole('button',{name:'重新加载',exact:true}).waitFor({state:'visible'});
   } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}
   await waitForSailing(page);
+  await assertBootProgress(page);
+  assert.ok(await page.evaluate(()=>window.bootLog.some(([line,value])=>line==='正在载入航行程序' && value>0)),
+    'The program download moves the bar');
   assert.equal(await page.locator('#boot-reload').isVisible(),false,'Reload action ends when the sea is ready');
   await waitForOneDeparture(page);
 }
