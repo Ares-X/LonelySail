@@ -34,6 +34,7 @@ module.exports = {
   "harbour/treasury.js": "Treasury",
   "harbour/weather-survey.js": "WeatherSurvey",
   "input/helm.js": "Keys TouchHelm drag input keyHalyard keyHelm resetInput shipClock",
+  "input/helm-assist.js": "HelmAssist",
   "journal/archaeology.js": "Archaeology",
   "journal/naturalist.js": "Naturalist",
   "journal/voyage-log.js": "VoyageLog",

@@ -25,7 +25,7 @@
     <h3><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>掌舵与看海</h3>
     <p>首次出港使用原速。点航速旁的「原速 1×」可开启三倍快航，再点可切回原速。游戏会记住手动航行的速度选择。</p>
   <p>按住 <kbd>W</kbd> 升帆，船靠帆吃风前进。正迎风时帆吃不到风，要偏开来风、斜向迎风，再换舷曲折上行。按住 <kbd>A</kbd> 左转、<kbd>D</kbd> 右转，可和 <kbd>W</kbd> 同时按。<kbd>S</kbd> 降帆减速。触屏可拖左下舵柄，在右下「帆装」里按住「升帆」。</p>
-  <p>轻点 <kbd>W</kbd> 或 <kbd>S</kbd> 可升降两成帆，按住会连续升降。<kbd>R</kbd> 切换自动或手动调帆角，<kbd>Q</kbd> <kbd>E</kbd> 收放帆索。</p>
+  <p>轻点 <kbd>W</kbd> 或 <kbd>S</kbd> 可升降两成帆，按住会连续升降。<kbd>R</kbd> 切换自动或手动调帆角，<kbd>Q</kbd> <kbd>E</kbd> 收放帆索。在「设置 → 航行辅助」可选休闲、标准或专业：休闲会自动缩帆并在松舵后保持航向，专业默认手动调帆。三档的船速和抗浪完全相同。</p>
   <p><kbd>C</kbd> 切换镜头，<kbd>B</kbd> 查看船坞，首次启航驾驶白鹭，靠港可购买或换船。在沉没神殿上方按 <kbd>V</kbd> 或点「潜入海底」可下潜，再按一次回水面。</p>
   <p>顶部航向带出现橙色来浪标时，收帆减速，转船首迎向巨浪。横迎可能丢货、进水或翻船。落水后用方向键或屏幕方向按钮游近船舷，再按空格或点「攀回船」。沉船会失去随船物品，回港可领取基础白鹭。</p>
   <p>打开「航具 → 船上休息」可坐下看海。丹霞的后舱有烛灯、望远镜和茶席。手记保存在本机，点「稳视角」可减轻随船的镜头横摇。按 <kbd>Esc</kbd> 可回到舵位。</p>
@@ -52,6 +52,11 @@
     <p>去港务的「邮栈」接信。到最后听见铃声的海面后，鸣号听一回铃，横着开出一段再鸣第二次，在听音纸上圈出两条声线交会处。靠近蓝篷邮艇时收帆慢靠，先接人再决定要不要系索拖艇回港。</p>
   </section>
   <section class="manual-page manual-settings" data-manual="settings" hidden>
+    <h3><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>航行辅助</h3>
+    <div class="setting-row"><label for="assist-preset">操船辅助<small>只改变谁来调帆、收帆和稳舵，船的性能相同</small></label><select id="assist-preset"><option value="casual">休闲</option><option value="standard">标准</option><option value="pro">专业</option><option value="custom" hidden>自定</option></select></div>
+    <div class="setting-row"><label for="assist-trim">启航时自动调帆<small>随时按 R 切换，按 Q / E 接管</small></label><input id="assist-trim" type="checkbox"></div>
+    <div class="setting-row"><label for="assist-reef">自动缩帆<small>风大时收帆，风小后放回你升到的帆量；按 W / S 立即接管</small></label><input id="assist-reef" type="checkbox"></div>
+    <div class="setting-row"><label for="assist-hold">保持航向<small>松开舵后稳住当时船头的方向；不会绕礁或换舷，转舵即解除</small></label><input id="assist-hold" type="checkbox"></div>
     <h3><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</h3>
     <div class="setting-row"><label for="volM">音乐<output for="volM" class="setting-value"></output></label><input id="volM" type="range" min="0" max="1" step=".01" value=".5"><button type="button" id="music-toggle" aria-pressed="true">播放音乐</button></div>
     <div class="setting-row"><label for="volA">环境与音效<output for="volA" class="setting-value"></output></label><input id="volA" type="range" min="0" max="1" step=".01" value=".85"></div>

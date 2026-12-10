@@ -1,4 +1,5 @@
 import { Activity } from './activity.js';
+import { HelmAssist } from '../input/helm-assist.js';
 import { Boat } from '../vessels/boat-state.js';
 import { clamp, lerp, smooth, M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -96,6 +97,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   input.ahead = false;
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!Keys.KeyX;
+  HelmAssist.apply(helmDt);
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
   const {slam,landing}=advanceVoyageHull(dt,helmDt,W,input);

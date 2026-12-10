@@ -345,9 +345,12 @@ const PassagePilot = {
     if(!towing && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
     input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
-    const keep=Math.min(this.sail,.95-.56*smooth(7,17,Boat.aws));
+    const keep=Math.min(this.sail,reefedArea(Boat.aws));
     if(Math.abs(Boat.area-keep)>.015) input.sail=Math.sign(keep-Boat.area);
   },
 };
 
-export { PassagePilot, SailTrial };
+// Canvas to carry at this apparent wind, for the passage pilot and the player's auto-reef.
+const reefedArea = aws => 1 - .6 * smooth(7, 17, aws);
+
+export { PassagePilot, SailTrial, reefedArea };
