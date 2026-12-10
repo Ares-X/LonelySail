@@ -179,6 +179,10 @@ const MailRelay = {
     }
     return result;
   },
+  dueAt(port) {
+    const j=this.live;
+    return j?.phase==='back' && this.letter(j)[0]===port.id;
+  },
   office(root,port) {
     if (!this.open(Ledger.state) || Ledger.state.offshoreMail.active) return;
     const j=this.job,b=Ledger.state.mailRelay, box=document.createElement('section');
