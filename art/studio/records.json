@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "landing-net",
+    "version": "v2-pouch-motion",
+    "publish": false,
+    "thumbnail": "art/studio/landing-net/v2-pouch-motion/preview.webp"
   }
 ]

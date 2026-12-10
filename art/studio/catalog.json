@@ -608,5 +608,30 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "landing-net",
+    "version": "v2-pouch-motion",
+    "title": "港口抄网 · 可下垂的网袋",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "原版弯木和麻绳抄网的独立形变候选；原静止外观保留。尚未替换起航港或玩家实际抄网。",
+    "author": "Tevy",
+    "license": "CC0-1.0",
+    "source": "https://tevy.dev/models/fishing-landing-net",
+    "model": "art/studio/landing-net/v2-pouch-motion/model.glb",
+    "images": [
+      {
+        "file": "art/studio/landing-net/v2-pouch-motion/preview.webp",
+        "label": "实际网袋形变预览",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/landing-net/v2-pouch-motion/preview-rest-fit.webp",
+        "label": "港口静止落位对照",
+        "kind": "preview"
+      }
+    ]
   }
 ]
