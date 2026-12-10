@@ -2,7 +2,7 @@ import { harbourAt } from './port.js';
 import { Activity } from '../voyage/activity.js';
 import { HARBOURS, chartLeg } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, confirmAction, officeIcon, toast } from '../ui/dom.js';
+import { byId, confirmAction, officeIcon, settle, toast } from '../ui/dom.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
@@ -23,6 +23,7 @@ import { setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from './contracts.js';
 import { compassPoint } from '../core/math.js';
 import { underway } from '../voyage/state.js';
+import { StoryEvents } from '../story/events.js';
 
 const PortOffice = {
   tab:'freight', busy:false,
@@ -61,16 +62,30 @@ const PortOffice = {
   },
   checkpoint() { Freight.checkpoint(); HarbourContracts.checkpoint(); },
   visit(tab) {
-    this.tab=tab; this.readLetter=false;
+    this.tab=tab; this.readLetter=false; this.viewedMarket=null;
     if (tab==='voyages') VoyageLog.flush(true);
     this.status.textContent='';
     this.refresh();
     this.content.scrollTop=0;
+    settle(this.content); // a new page settles in; ledger refreshes on the same page stay still
   },
-  open(tab=this.tab,readLetter=false) {
+  // What this harbour can settle right now, most pressing first.
+  dueHere(port) {
+    if (!port || !Ledger.loaded) return [];
+    const {freight,fishMarket}=Ledger.state, due=[];
+    if (freight.cargo && Freight.nextMark(freight.cargo)?.id===port.id) due.push('freight');
+    if (Object.values(fishMarket.hold).some(lot=>lot.count>0)) due.push('fishhold');
+    if (Shipyard.fit(Boat.ship.id).condition<100) due.push('shipyard');
+    return [...due,...HarbourContracts.dueTabs(port)];
+  },
+  open(tab,readLetter=false) {
     if (!VoyageSurvival.canAct) return;
-    this.tab=tab; this.readLetter=readLetter;
-    if (!this.panel.open) {this.checkpoint(); UI.togglePanel('port-office');}
+    // The first look at a harbour opens where there is business; after that the office remembers the page.
+    const port=harbourAt();
+    if (!port) this.greeted=null;
+    else if (!tab && port.id!==this.greeted) { this.greeted=port.id; tab=this.dueHere(port)[0]; }
+    this.tab=tab || this.tab; this.readLetter=readLetter;
+    if (!this.panel.open) {this.checkpoint(); this.viewedMarket=null; UI.togglePanel('port-office');}
     this.status.textContent='';
     this.refresh();
   },
@@ -92,7 +107,11 @@ const PortOffice = {
     byId('office-place').textContent=port ? '港务 · 港区内' : '港务 · 航行中';
     byId('office-balance').textContent=Ledger.loaded ? Ledger.state.coins+' 银币' : '';
     const highlighted=['voyages','postcard'].includes(this.tab) ? 'journal' : this.tab;
-    for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(b.dataset.office===highlighted));
+    const due=this.dueHere(port);
+    for (const b of this.panel.querySelectorAll('[data-office]')) {
+      b.setAttribute('aria-pressed',String(b.dataset.office===highlighted));
+      b.toggleAttribute('data-due',due.includes(b.dataset.office));
+    }
     const active=document.activeElement, scroll=this.content.scrollTop;
     const restoreFocus=this.content.contains(active);
     const key=el=>el.id || el.dataset.officeKey || el.dataset.shipyard;
@@ -106,6 +125,7 @@ const PortOffice = {
     this.content.replaceChildren();
     if (!Ledger.loaded) {this.content.textContent=Ledger.error || '正在读取航海账本…'; return;}
     const contract=HarbourContracts.forTab(this.tab);
+    if (this.tab==='market' && port && this.viewedMarket!==port.id) {this.viewedMarket=port.id; StoryEvents.emit('fishmarket',port.id);}
     if (['market','fishhold','tackle'].includes(this.tab)) FishMarket.render(this.content,this.tab);
     else if (this.tab==='shipyard') Shipyard.render(this.content);
     else if (contract) contract.office(this.content,port);
@@ -224,7 +244,7 @@ const PortOffice = {
         this.run(()=>Freight.cancel(cargo.id),merchant?'这批玻璃已弃置。':'运单已撤回');
       },!live);
       cancel.className='office-cancel';
-      entry('back',merchant?'弃货止航':'撤回运单',merchant?'卸下这批玻璃，结束这趟买卖。':'退掉这单就没运费了。',cancel);
+      entry('back',merchant?'弃货止航':'撤回运单',merchant?'卸下这批玻璃，结束这趟买卖。':'撤回运单后，不再领取这趟运费。',cancel);
     } else if (port) {
       const dest=HARBOURS.find(p=>p!==port), offers=document.createElement('div');
       const letter=this.keeperWaiting(port) && Activity.fishing==='off' && !Activity.naturalist && Activity.trial!=='sailing';
@@ -232,13 +252,13 @@ const PortOffice = {
       if (letter) {
         const card=byId('keeper-letter').content.cloneNode(true);
         card.querySelector('footer small').prepend(Freight.job('glass',port.id).kg+' 公斤 · ');
-        card.querySelector('footer').append(button('accept-glass','捎上引航灯，出港',()=>this.run(async()=>{
+        card.querySelector('footer').append(button('accept-glass','带上引航灯，启航',()=>this.run(async()=>{
           // Open audio on the actual touch, before waiting on the cargo transaction.
           activateVoyageAudio();
           await Freight.start('glass');
           if (!this.panel.open || this.tab!=='freight') return;
           this.panel.close(); setSail();
-          toast('引航灯装船了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
+          toast('灯已装船。朝罗盘金标航行，红白灯塔下就是栈桥。');
         })));
         root.append(card);
         other=counter('急信、自购玻璃与泊位'); berths=other;
@@ -247,7 +267,7 @@ const PortOffice = {
       for (const kind of letter?['mail']:['mail','glass']) {
         const feeText=kind==='mail'?'20–36':(!ledger.lensInstalled && port.id==='home'?'16–48 (+72)':'16–48');
         parcel(offers,kind,port.id,'',feeText,
-          button('accept-'+kind,'装货接单',()=>this.run(()=>Freight.start(kind),'已装货，收货港已标在罗盘上')));
+          button('accept-'+kind,kind==='mail'?'收下这封信':'接下货物',()=>this.run(()=>Freight.start(kind),kind==='mail'?'信已收好，收信港已标在罗盘上。':'货已装船，收货港已标在罗盘上。')));
       }
       if (!this.readLetter) {
         heading('远航委托','compass');

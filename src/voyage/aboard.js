@@ -24,6 +24,7 @@ export let
   SailTrial={phase:'idle',currentGate:null},
   ShoreSalvage={draw:nothing},
   Snd={ready:false,ctx:null},
+  StoryCutscene={helm:false},
   TempleView={active:false},
   UI={hidden:false,toast:nothing},
   VoyageSurvival={phase:'aboard',flood:0,swimmer:null,shift:nothing},
@@ -33,7 +34,7 @@ export let
 // Only a played voyage reaches these.
 export let
   Archaeology, CampCooking, ChartSurvey, FishMarket, FishingEcology, FishingHUD, FishingRodMotion, FishingStation,
-  HarbourContracts, Keys, PortOffice, Treasury, VoyageLog, advanceDepartureLight, clearGraphicsVoyage,
+  HarbourContracts, HelmAssist, Keys, PortOffice, StoryEvents, StoryPlaces, Treasury, VoyageLog, advanceDepartureLight, clearGraphicsVoyage,
   departureSailArea, feedingCell, feedingTurn, fishingGroundAt, frame, input, keyHelm, modalPaused,
   readGraphicsVoyage, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate;
 
@@ -41,8 +42,8 @@ export function comeAboard(crew) {
   ({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,
-    Freight, HarbourContracts, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
-    PortOffice, SailTrial, ShoreSalvage, Snd, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
+    Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
+    PortOffice, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate

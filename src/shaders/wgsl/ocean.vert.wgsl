@@ -21,6 +21,7 @@ struct gl_DefaultUniformBlock {
     uBoatPos: vec3<f32>,
     uBowHead: vec4<f32>,
     uAftTaper: f32,
+    uCoaming: f32,
     uSternHead: vec2<f32>,
     uVP: mat4x4<f32>,
     uCenter: vec2<f32>,
@@ -130,6 +131,10 @@ fn waistRiseAt(z: f32) -> f32 {
     return unnamed.uWaistRise * smoothstep(-6.55f, -3.8f, z) * (1f - smoothstep(7.4f, 10f, z));
 }
 
+fn deckHeight(t: f32, z: f32) -> f32 {
+    return (0.62f + 0.36f * max(t, 0f) * max(t, 0f) + 0.08f * max(-t, 0f) * max(-t, 0f)) * unnamed.uHullSize[1u] + waistRiseAt(z);
+}
+
 fn wettedBeam(z: f32, y: f32, L: f32, halfBeam: f32) -> vec2<f32> {
     var local: f32;
     let t: f32 = clamp(2f * z / L, -1f, 1f);
@@ -140,7 +145,7 @@ fn wettedBeam(z: f32, y: f32, L: f32, halfBeam: f32) -> vec2<f32> {
         local = sqrt(max(0f, 1f - unnamed.uAftTaper * t * t));
     }
     let beam: f32 = halfBeam * local;
-    let deck: f32 = (0.62f + 0.36f * max(t, 0f) * max(t, 0f) + 0.08f * max(-t, 0f) * max(-t, 0f)) * depth + waistRiseAt(z);
+    let deck: f32 = deckHeight(t, z);
     let keel: f32 = (-0.62f * (1f - pow(abs(t) * 3.5f / 3.62f, 3f)) - 0.02f) * depth;
     let section: f32 = pow(clamp((y - keel) / (deck - keel), 0f, 1f), 1.1764706f);
     return vec2<f32>(beam * pow(section * (2f - section), 0.3f), smoothstep(-0.07f * depth, 0.12f * depth, y - keel));
@@ -430,6 +435,16 @@ fn displaceOceanVertex() {
             P[1u] = P[1u] + bowWave(local).x * meshFade;
         }
         P[1u] = P[1u] + sternRelief(local) * meshFade;
+        // Sea that tops the gunwale pours in as deck wash. The passing wave
+        // stands outside the open hull and cannot fill it above the rail.
+        let L: f32 = 7f * unnamed.uHullSize[2u];
+        let t: f32 = 2f * local.z / L;
+        let rail: f32 = deckHeight(t, local.z) + unnamed.uCoaming * unnamed.uHullSize[1u];
+        let across: f32 = abs(local.x) - unnamed.uHullSize[3u];
+        let height: f32 = (unnamed.uBoatInv * vec4<f32>(P.x, P.y, P.z, 1f)).y;
+        if ((abs(t) < 1f) && (across < wettedBeam(local.z, rail, L, 1.12f * unnamed.uHullSize[0u]).x) && (height > rail)) {
+            P[1u] = P[1u] - (height - rail + 0.02f * unnamed.uHullSize[1u]) / unnamed.uBoatInv[1u][1u];
+        }
     }
     vWorld = P;
     vWindPuff = windPuffAt(P.xz) * unnamed.uGustWater[3u] * (1f - smoothstep(6f, 24f, sp));

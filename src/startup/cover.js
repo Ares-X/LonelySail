@@ -5,6 +5,8 @@ const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
 const voyageStoragePrefix='lone-sail.';
 const graphicsRecoveryKey=voyageStoragePrefix+'graphics-recovery';
+// The device loss that put this tab in safe mode, as src/startup/graphics-recovery.js recorded it.
+const graphicsLossKey=voyageStoragePrefix+'graphics-loss';
 let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
 // This page script runs before any module, so it cannot use src/storage/keys.js. Storage,
 // history and audio can all throw here: private windows, file:// pages, blocked autoplay.
@@ -16,10 +18,14 @@ graphicsRecoveryMode ||= browserCall(()=>sessionStorage.getItem(graphicsRecovery
 // WebGPU is the only renderer. The adapter and device are requested here, before the game
 // script runs, so its modules can create GPU resources as they load.
 let voyageGraphics;
+// What the browser offered, for the failure report when no device comes of it.
+const graphicsProbe={webgpu:!!navigator.gpu, adapter:null};
 async function openVoyageGraphics() {
   if (!navigator.gpu) return {missing:'此浏览器没有 WebGPU。'};
   const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
   if (!adapter) return {missing:'浏览器没有提供可用的显卡（WebGPU adapter）。'};
+  const {vendor,architecture,device:model,description}=adapter.info;
+  graphicsProbe.adapter={vendor,architecture,device:model,description,fallback:!!adapter.info.isFallbackAdapter,features:[...adapter.features].sort()};
   // The frame timer uses timestamp queries where the adapter offers them.
   const device=await adapter.requestDevice({requiredFeatures:['timestamp-query'].filter(feature=>adapter.features.has(feature))});
   return {adapter,device};
@@ -27,7 +33,9 @@ async function openVoyageGraphics() {
 function startGraphics(start) {
   bootRoot.setAttribute('data-entry-scheduled','');
   bootRoot.setAttribute('data-graphics-pending','');
-  bootStatus('正在连接显卡');
+  // This is the game script's first call: the program is here.
+  bootWork('program',1,1);
+  bootWork('world',0,1);
   const unavailable=(reason,cause)=>{
     bootRoot.removeAttribute('data-graphics-pending');
     showError('孤帆需要 WebGPU 来绘制海面，这台设备或浏览器暂时不能提供。'+reason+
@@ -45,7 +53,8 @@ function startGraphics(start) {
 
 const departureRecoveryKey='lone-sail.pending-departure';
 let queuedDeparture=graphicsRecoveryMode && history.state?.loneSailDeparture===true;
-queuedDeparture ||= graphicsRecoveryMode && browserCall(()=>sessionStorage.getItem(departureRecoveryKey))===location.href;
+// A mode chosen on the opening page, or a reload after a lost context, casts off by itself.
+queuedDeparture ||= browserCall(()=>sessionStorage.getItem(departureRecoveryKey))===location.href;
 bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' ||
   bootQuery.has('nostart') || queuedDeparture || !!(graphicsRecoveryMode && history.state?.loneSailPosition));
 let earlyVoyageAudio=null;
@@ -77,7 +86,7 @@ function bootStatus(text,completed,total) {
   if(percent){
     percent.hidden=total===undefined || bootRoot.dataset.boot!=='loading';
     if(!percent.hidden){
-      const value=Math.round(completed/total*100)+'%';
+      const value=Math.floor(completed/total*100)+'%';
       if(percent.textContent!==value) percent.textContent=value;
     }
   }
@@ -86,16 +95,30 @@ function bootStatus(text,completed,total) {
     if(!bar.hasAttribute('value') || bar.value!==completed) bar.value=completed;
   }else if(bar.hasAttribute('value')) bar.removeAttribute('value');
 }
-// Downloads and GPU linking overlap. Show the active phase and its own units.
+// The stages of a start in the order they hold up the helm, each with its share of the bar (they sum to 100). Several run
+// at once, so the bar adds up what each has finished and never goes back, and the line names the first unfinished one.
+const bootStages=[
+  ['program',15,'正在载入航行程序'],
+  // One line for both: the world is built in a long task that begins as soon as the device arrives, before a new line
+  // could be painted.
+  ['world',10,'正在连接显卡、铺开海图'],
+  ['files',25,'正在载入航海资料',true],
+  ['renderer',40,'正在编译画面着色器',true],
+  ['port',5,'正在装点港口与海岸'],
+  ['frame',5,'正在绘制第一片海面']
+];
 const bootPhases=new Map();
-function bootWork(phase,text,completed,total) {
+// completed of total units of one stage. fraction: its share of the work done, where the units differ in size.
+function bootWork(stage,completed,total,fraction=completed/total) {
   if (bootRoot.dataset.boot!=='loading') return;
-  bootPhases.set(phase,{text,completed,total});
-  if (bootRoot.hasAttribute('data-graphics-pending')) return;
-  const files=bootPhases.get('files'), renderer=bootPhases.get('renderer');
-  const current=files && files.completed<files.total ? files : renderer && renderer.completed<renderer.total ? renderer : null;
-  if (current) bootStatus(current.text,current.completed,current.total);
-  else bootStatus('正在整理航海装备');
+  bootPhases.set(stage,{completed,total,fraction});
+  let value=0, line;
+  for (const [name,share,text,counted] of bootStages) {
+    const phase=bootPhases.get(name);
+    value+=share*(phase?.fraction ?? 0);
+    if (!line && !(phase && phase.completed>=phase.total)) line=counted && phase ? text+' '+phase.completed+'/'+phase.total : text;
+  }
+  bootStatus(line ?? '海面就绪',value,100);
 }
 
 function requestDeparture() {
@@ -129,8 +152,8 @@ function causeText(cause) {
 // stack for a bug report, and offer the reload. Whatever the harbour ledger saved stays saved.
 // cause: the caught error, or a report in words, for the details block.
 function showError(message, cause, retry) {
-  const pending=[...bootPhases].find(([,phase])=>phase.completed<phase.total);
-  bootRoot.dataset.failStage=pending ? pending[0] : bootRoot.hasAttribute('data-scene-presented') ? 'departure' : 'scene';
+  const pending=['files','renderer'].find(name=>bootPhases.get(name)?.completed<bootPhases.get(name)?.total);
+  bootRoot.dataset.failStage=pending ? pending : bootRoot.hasAttribute('data-scene-presented') ? 'departure' : 'scene';
   bootRoot.dataset.boot='error';
   bootRoot.removeAttribute('data-departing');
   bootStatus('航行已暂停');
@@ -145,9 +168,27 @@ function showError(message, cause, retry) {
     details.append(summary, code); box.append(details);
   }
   const reload = document.createElement('button');
-  reload.type = 'button'; reload.textContent = retry ? '以低显存模式重新启航' : '刷新页面';
+  reload.type = 'button'; reload.id = 'err-retry'; reload.textContent = retry ? '以低显存模式重新启航' : '刷新页面';
   reload.onclick = retry || (() => location.reload());
-  box.append(reload);
+  const copy = document.createElement('button');
+  copy.type = 'button'; copy.id = 'err-report'; copy.textContent = '复制诊断报告';
+  copy.onclick = () => failureReport(message, cause).then(text => navigator.clipboard.writeText(text))
+    .then(() => { copy.textContent = '已复制，可直接发给开发者'; }, () => { copy.textContent = '复制失败'; });
+  box.append(reload, copy);
+}
+// The game registers its fuller report once its modules load (src/diagnostics/report.js baseline).
+let reportSource=null;
+// Everything a failure report can say without the game: what failed and where, the browser and what WebGPU offered. It
+// carries no save data and no position. This runs on a page that has already failed, so each part may throw on its own.
+async function failureReport(message, cause) {
+  const hints=await browserCall(()=>navigator.userAgentData?.getHighEntropyValues(['platformVersion','architecture','bitness','fullVersionList']))?.catch(()=>null);
+  return JSON.stringify({schema:'lonelysail-failure/1', generatedAt:new Date().toISOString(), uptimeMs:Math.round(performance.now()),
+    message, cause:cause ? causeText(cause).slice(0,4000) : null, failStage:bootRoot.dataset.failStage, page:location.origin+location.pathname,
+    scene:bootQuery.get('scene'), practice:bootQuery.get('practice'), userAgent:navigator.userAgent, clientHints:hints ?? null,
+    cpuCores:navigator.hardwareConcurrency ?? null, memoryGB:navigator.deviceMemory ?? null,
+    screen:{width:screen.width, height:screen.height, devicePixelRatio:devicePixelRatio},
+    graphics:{...graphicsProbe, safeMode:graphicsRecoveryMode, lastDeviceLoss:browserCall(()=>JSON.parse(sessionStorage.getItem(graphicsLossKey)))},
+    game:reportSource ? browserCall(reportSource,'report failed') : null}, null, 2);
 }
 function startupError(event) {
   if(bootRoot.dataset.boot==='loading' && event.error && document.getElementById('err')){
@@ -180,7 +221,8 @@ return Object.freeze({
   readAssetFile:url=>voyageAssets.readFile(url),
   imageReady:image=>voyageAssets.imageReady(image),
   imageFile:image=>voyageAssets.imageFile(image),
-  bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode, browserCall,
+  bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsLossKey, graphicsRecoveryMode, browserCall, departureRecoveryKey,
+  setReportSource:source=>{ reportSource=source; },
   startGraphics, preparedGraphics:()=>voyageGraphics,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,

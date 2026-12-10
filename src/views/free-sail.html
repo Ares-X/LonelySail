@@ -1,0 +1,9 @@
+<dialog id="free-sail" aria-labelledby="free-sail-title">
+  <header class="panel-head"><h2 id="free-sail-title">自由模式</h2><button class="panel-close" type="button" aria-label="关闭自由模式面板（Esc）">×</button></header>
+  <div class="free-sail-body">
+    <label>天气 <select id="free-weather"><option value="-1">自然天气</option></select></label>
+    <label>时间 <input id="free-hour" type="range" min="0" max="23.5" step="0.5"><output id="free-clock" for="free-hour"></output></label>
+    <label><input id="free-pause" type="checkbox"> 停住时间</label>
+    <div class="free-sail-actions"><button id="free-fleet" class="hud-button" type="button">换船<small>船坞里任选一艘</small></button><button id="free-chart" class="hud-button" type="button">传送<small>在海图上点选地点</small></button></div>
+  </div>
+</dialog>

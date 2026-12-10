@@ -1,7 +1,7 @@
 import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, closeDeckTools, toast } from '../ui/dom.js';
+import { byId, closeDeckTools, settle, toast } from '../ui/dom.js';
 import { Globe } from '../world/geography.js';
 import { angWrap, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -848,7 +848,8 @@ const FishingHUD = {
       land.disabled=Number.isFinite(rail.netAge) || rail.stage==='scoop';
     }
     const stageTitle=phase==='sound'?'测铅探底':rail?'近舷搏鱼':title;
-    if (byId('fish-stage').textContent !== stageTitle) byId('fish-stage').textContent=stageTitle;
+    const stage=byId('fish-stage');
+    if (stage.textContent!==stageTitle) { stage.textContent=stageTitle; settle(stage); }
     const retrieving=phase==='retrieve', speedButton=byId('fish-speed'), twitch=byId('fish-twitch');
     speedButton.hidden=!retrieving; twitch.hidden=!Fishing.canTwitch;
     if (Fishing.canTwitch) {

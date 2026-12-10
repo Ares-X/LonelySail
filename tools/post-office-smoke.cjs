@@ -54,8 +54,8 @@ async function shoot(page,file) {
     await second.reload(); await second.evaluate(()=>sailQA.Ledger.ready.then(()=>true)); await post(second);
     assert.equal(await second.locator('[data-relay=start-mirror]').count(),1);
     await second.getByText('翻看两封回执',{exact:true}).click();
-    assert.match(await second.locator('.offshore-post details').innerText(),/一袋迟到的信/);
-    assert.match(await second.locator('.offshore-post details').innerText(),/风口换班/);
+    assert.match(await second.locator('.offshore-post details').innerText(),/迟迟未归的邮艇/);
+    assert.match(await second.locator('.offshore-post details').innerText(),/风口上的守望者/);
     await second.setViewportSize({width:390,height:844}); await shoot(second,'手机邮班柜台');
     assert.deepEqual(await second.evaluate(()=>[sailQA.Ledger.state.coins,Object.keys(sailQA.Ledger.state.offshoreMail.log).length,sailQA.Ledger.state.offshoreMail.active]),[before+380,2,null]);
     assert.deepEqual(errors,[]); console.log('通过双标签接续、末次交接、两封回执、一次入账与邮班开放。');

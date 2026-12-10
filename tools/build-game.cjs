@@ -10,6 +10,7 @@ const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
 const {addLocalCache} = require('./local-cache.cjs');
+const {assetReader, prepareAssets} = require('./prepare-assets.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
@@ -32,9 +33,10 @@ function assemble() {
 
 function renderEdition(online, code, {page, startup}, previewSite, cacheRelease = false) {
   const files = new Map(), media = new Map();
+  const readAsset = assetReader(root);
   function assetURL(file) {
     if (media.has(file)) return media.get(file);
-    const bytes = fs.readFileSync(path.join(root, file));
+    const bytes = readAsset(file);
     const ext = path.extname(file);
     if (!mime[ext]) throw Error('Unknown media format: ' + file);
     const url = online ? file.slice(0, -ext.length) + '.' + digest(bytes) + ext
@@ -80,8 +82,8 @@ function renderEdition(online, code, {page, startup}, previewSite, cacheRelease 
     }
     const bundle = 'game.' + digest(gameScript) + '.js';
     files.set(bundle, gameScript);
-    html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="script" fetchpriority="high" href="' + bundle + '">');
-    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
+    html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="' + bundle + '">');
+    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '" data-game-bytes="' + Buffer.byteLength(gameScript) + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
     if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets]);
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
@@ -102,7 +104,8 @@ function renderBuild(online, options = {}) {
       throw Error('The observer and player bundles must use separate entry points');
     }
     const included = new Set([...game.sources, ...observer.sources, ...shell.styles, 'src/startup/spectator-cover.js',
-      'src/startup/cover.js', 'src/startup/web-entry.js', 'src/startup/web-analytics.js', 'src/startup/departure-passages.js']);
+      'src/startup/cover.js', 'src/startup/web-entry.js', 'src/startup/web-analytics.js', 'src/startup/departure-passages.js',
+      'src/story/preview.js' /* diagnostic builds only, see tools/qa-bundle.cjs */]);
     for (const name of fs.readdirSync(src, {recursive: true})) {
       const relative = 'src/' + name.split(path.sep).join('/');
       if (/\.(js|css)$/.test(relative) && !included.has(relative)) {
@@ -129,12 +132,13 @@ function write(files, dir) {
   }
 }
 
-function main() {
+async function main() {
   const pages = path.join(root, 'dist');
   const command = process.argv[2];
   if (command && !['--check', '--web', '--pages'].includes(command)) {
     throw Error('Usage: node tools/build-game.cjs [--web|--check]');
   }
+  await prepareAssets(root);
   const files = renderBuild(true, {checkSources: true});
   if (command === '--check') {
     require('./check-source.cjs')(files);

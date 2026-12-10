@@ -19,9 +19,11 @@ import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { templeDaylight } from './apparitions.js';
+import { bindRipples } from './ripples.js';
 import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { MirrorView } from '../mirror-target.js';
 import { FishingVisual } from '../../voyage/aboard.js';
+import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 
 function seaRoughness(W) { return 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind); }
 function daySeaLight(W) {
@@ -37,6 +39,7 @@ function placeSea(P) {
   Waves.bind(P);
   setU(P, 'uGaleSea', galeSea); setU(P,'uGustWater',gustWater);
   setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P,'uWaistRise',Boat.ship.waistRise || 0);
+  setU(P, 'uCoaming', Boat.ship.coaming || 0);
   setU(P, 'uHullSize', [Boat.ship.beam/2.24, Boat.ship.depth, Boat.ship.length/7, Boat.ship.hullOffset]);
   setU(P, 'uBoatInv', Boat.inv); setU(P, 'uBoatPos', [Boat.x, Boat.y, Boat.z]);
   setU(P,'uBowHead',bowHead);
@@ -57,7 +60,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P,'uSeaArea',nearSeaBounds);
   setU(P,'uFarSeaArea',distantSeaBounds);
   setU(P,'uSeaShape',SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
-  bindTexture(P,'uSeaFilm',seaFilm); bindTexture(P,'uWaveDetail',waveDetail);
+  bindTexture(P,'uSeaFilm',seaFilm); bindTexture(P,'uWaveDetail',waveDetail); bindRipples(P);
   bindTexture(P,'uBoatShadow',shadowTex);
   bindTexture(P,'uSceneReflection',MirrorView.tex); setU(P,'uReflectionVP',mirrorVP);
   setU(P,'uTrenchDay',templeDaylight()); setU(P,'uElderWeather',weatherVeil);
@@ -67,6 +70,8 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   oceanGridCenter[0]=Math.round(Cam.pos[0]/.4)*.4; oceanGridCenter[1]=Math.round(Cam.pos[2]/.4)*.4;
   setU(P, 'uWaterCol', W.water); setU(P, 'uSSSCol', W.sss); setU(P, 'uBioCol', BIO); setU(P, 'uShallow', W.shallow);
   setU(P, 'uLanternPos', lanternPos); setU(P, 'uLanternCol', scale3([1.0, 0.6, 0.26], 1.3 * S.lanternOn));
+  const beacon=nearestBeacon(Cam.pos), turn=beamHeading();
+  setU(P,'uBeacon',beacon ? [beacon[0],beacon[1],beacon[2],beacon[3]] : [0,0,0,0]); setU(P,'uBeaconTurn',[Math.sin(turn),Math.cos(turn)]);
   const breakingWind = Waves.breakingWind;
   const fogSea=Sky.bankCloud*smooth(7.0,11.8,breakingWind);
   const spilling=smooth(7.0,13.8,breakingWind)*smooth(1.3,3.1,Waves.Hs)*smooth(.20,.78,W.storm);
@@ -83,7 +88,6 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBlur', [mirrorBlurLevels(W), MirrorView.level]);
   setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
   setU(P, 'uTrail', Trail.u); setU(P, 'uTrailFlow', Trail.flow); setU(P, 'uTrailN', Trail.n); setU(P, 'uTrailBounds', Trail.bounds);
-  setU(P, 'uCoaming', Boat.ship.coaming || 0);
   if(Boat.ship.hullOffset) setU(P,'uBridgeDeck',vessel.sprayPlatform);
   const IU = Islands.uniforms(Cam.vp);
   bindTexture(P,'uShoreSurvey',shoreSurvey);

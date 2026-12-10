@@ -443,9 +443,9 @@ const FogVoyage = {
     const section=document.createElement('article');
     section.className='fog-office';
     const title=document.createElement('strong'), words=document.createElement('p');
-    title.textContent=t?.stage==='lead'?'赭帆带路':last && !t && !this.book.fishingNotes?.[last.route]?'赭帆船主的回礼':'雾里回灯岬';
+    title.textContent=t?.stage==='lead'?'赭帆带路':last && !t && !this.book.fishingNotes?.[last.route]?'赭帆船主的回礼':'雾里的赭帆';
     words.textContent=t?(t.stage==='lead'?'船主正带你去'+(FogWater.fishingRuns[t.route]?.name || '约定的钓位')+'。落远了她会收帆等你。':t.stage==='out'?'阿岚借你的岸图，夹在航簿里。':t.stage==='meet'?'岩外的船主还在收网。':'她跟你走了'+this.routeName(t.route)+'，两条帆船要一起靠港。'):
-      last && !this.book.fishingNotes?.[last.route]?'「'+FogWater.fishingRuns[last.route].invitation+'」她在灯岬栈桥等你。':last?'上次走'+this.routeName(last.route)+'回家。她还会在那里收网。':'「月门岩外有条渔船。替我去看看她，傍晚认得回来的路吗？」——阿岚';
+      last && !this.book.fishingNotes?.[last.route]?'「'+FogWater.fishingRuns[last.route].invitation+'」她在灯岬栈桥等你。':last?'上次走'+this.routeName(last.route)+'回家。她还会在那里收网。':'「月门岩外有条渔船。若你经过，替我看看她。到了傍晚，那一带就不好认路了。」——阿岚';
     if (t && !this.live) words.textContent+=' 接续会回到记录的船位与时辰，携货时无法接续。';
     const choices=document.createElement('div');
     if (!t && last && !this.book.fishingNotes?.[last.route])

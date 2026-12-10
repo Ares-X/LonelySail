@@ -2,7 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
 import { TAU, angWrap, clamp, lerp } from '../core/math.js';
-import { draw, makeBuffer, makeMesh, updateBuffer } from './gpu.js';
+import { destroyAfterSubmit, draw, makeBuffer, makeMesh, updateBuffer } from './gpu.js';
 
 /* ---------------- Ocean mesh ---------------- */
 const OCEAN_WEDGES=16;
@@ -60,8 +60,8 @@ function buildOcean(sectors, farSpacing) {
     if (data.byteLength>capacities[slot]) {
       capacities[slot]=data.buffer.byteLength;
       const buffer=makeBuffer(data,usage,capacities[slot]);
-      if (slot==='vertices') { patch.buffers[0].destroy(); patch.buffers[0]=buffer; }
-      else { patch.index.destroy(); patch.index=buffer; }
+      if (slot==='vertices') { destroyAfterSubmit(patch.buffers[0]); patch.buffers[0]=buffer; }
+      else { destroyAfterSubmit(patch.index); patch.index=buffer; }
     } else updateBuffer(slot==='vertices' ? patch.buffers[0] : patch.index,data);
   }
   // Cells under the hull stay in the index buffer as zero-area triangles, so

@@ -40,9 +40,9 @@
 .fish-line-track i{position:absolute;top:-3px;left:var(--load,0%);height:11px;width:3px;border-radius:1px;background:#fffbec;box-shadow:0 0 0 1px #273c3b}
 #fishing-hud[data-phase=bite]{border-top-color:#f4c67c}
 #fishing-hud[data-phase=bite] #fish-stage{color:#ffdc9d}
-#fish-book{pointer-events:auto;width:445px;background:#16313d;border-color:#78898a}
+#fish-book{pointer-events:auto;width:445px;background:#0b1f26f2;border:1px solid var(--hud-line);border-radius:8px;box-shadow:0 24px 60px #03101580}
 #fish-book:not(:has(#fish-folio:not([hidden])))[open]{display:flex;flex-direction:column;overflow:hidden}
-#fish-book .panel-head{flex:none;background:#142d39;padding:10px 17px;border-color:#84979055}
+#fish-book .panel-head{flex:none;background:transparent;color:var(--hud-ink);padding:8px 10px 8px 18px;border-color:var(--hud-line)}
 #fish-book #fish-fitting{background:#f2eee1;color:#263e47;overflow:auto;overscroll-behavior:contain}
 #fish-fitting .fish-methods{gap:4px;margin-bottom:15px}
 #fish-fitting .fish-methods button{color:#435963;border-color:#a7b3ab}

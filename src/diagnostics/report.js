@@ -2,16 +2,22 @@
 // ("实时诊断"). A report carries no save data, no position and no player identity: it is timings, counts, the
 // graphics configuration, the browser's own adapter description and the system it reports (system.js).
 import { canvas } from '../render/context.js';
+import { gpuMemory } from '../render/gpu.js';
 import { RT, RenderResolution } from '../render/targets.js';
 import { preparedModelCount } from '../render/scene/asset-gltf.js';
-import { graphicsRecoveryMode } from '../startup/cover-state.js';
+import { bootQuery, graphicsLossKey, graphicsRecoveryMode } from '../startup/cover-state.js';
+import { Activity } from '../voyage/activity.js';
+import { Boat } from '../vessels/boat-state.js';
+import { OVR, SeaRisk, Weather } from '../world/weather.js';
+import { lastBreakdown } from './breakdown.js';
+import { diagnose } from './diagnosis.js';
 import { parseJSON, readSession, removeSession, writeSession } from '../storage/keys.js';
 import { coastWork } from '../world/coastlines.js';
 import { summarize } from './stats.js';
-import { gpuCapabilities, system } from './system.js';
+import { environment, gpuCapabilities, system } from './system.js';
 import { Telemetry, WINDOW_MS, tierName } from './telemetry.js';
 
-const SCHEMA = 'lonelysail-telemetry/3', LAST_KEY = 'lone-sail.telemetry-last';
+const SCHEMA = 'lonelysail-telemetry/5', LAST_KEY = 'lone-sail.telemetry-last';
 
 const round = value => value === null || value === undefined ? null : Math.round(value * 100) / 100;
 const fps = ms => ms ? round(1000 / ms) : null;
@@ -25,10 +31,36 @@ function build() {
 }
 
 function graphics() {
+  const s = Telemetry.state;
   return {tier:tierName(), automatic:RenderResolution.automatic, level:RenderResolution.level, eco:RenderResolution.eco, safeMode:graphicsRecoveryMode,
     canvas:{width:canvas.width, height:canvas.height}, internal:{width:RT.w, height:RT.h}, devicePixelRatio:window.devicePixelRatio,
-    pixelLimit:RT.pixelLimit < Infinity ? RT.pixelLimit : null, configuration:Telemetry.state.config.id,
-    pipelinesCompiling:Telemetry.compiling(), switches:Telemetry.state.switches.slice()};
+    pixelLimit:RT.pixelLimit < Infinity ? RT.pixelLimit : null, configuration:s?.config.id ?? null,
+    pipelinesCompiling:Telemetry.compiling(), switches:s?.switches.slice() ?? []};
+}
+
+// What the player is looking at, without a position: the scene the address asked for, what the voyage is doing, the boat,
+// the kind of water and the weather and hour that set how much of the sky, sea and rain is drawn.
+function context() {
+  const W = Weather.cur;
+  return {scene:bootQuery.get('scene'), practice:bootQuery.get('practice'), activity:{...Activity}, ship:Boat.ship.id, seaRegion:SeaRisk.current?.id ?? null,
+    weather:{preset:OVR[Weather.ovr]?.name ?? null, hour:round(Weather.hour), clockPaused:Weather.paused,
+      storm:round(W.storm), rain:round(W.rain), fog:round(W.fog), cloud:round(W.cloud), lightning:round(W.lightning), wind:round(W.wind)}};
+}
+
+// Why the page is in safe mode, and the device loss that put it there if this tab saw one (graphics-recovery.js keeps it).
+// Safe mode lasts for the tab: the manual's settings page has the button that leaves it.
+function stability(lost) {
+  const loss = parseJSON(readSession(graphicsLossKey));
+  return {deviceLostEvents:lost, safeMode:graphicsRecoveryMode,
+    safeModeCause:!graphicsRecoveryMode ? null : loss ? 'device lost' : bootQuery.get('graphics') === 'safe' ? 'address' : 'tab session',
+    lastDeviceLoss:loss};
+}
+
+// Live GPU textures and buffers, counted since the page loaded (gpu.js).
+function resources() {
+  const m = gpuMemory;
+  return {estimated:true, since:'page load, net of destroy()', textures:{count:m.textures, bytes:m.textureBytes, unknownSize:m.unknownTextures},
+    buffers:{count:m.buffers, bytes:m.bufferBytes}};
 }
 
 // Every kept configuration: its own frame figures, its passes (sample count, mean, p50, p95 over the newest samples, the last one
@@ -45,6 +77,18 @@ function configurations(s, now) {
   });
 }
 
+function backend(info) {
+  return {api:'webgpu', adapter:{vendor:info.vendor, architecture:info.architecture, device:info.device, description:info.description},
+    timestampQuery:info.features.timestampQuery, maxTextureDimension2D:info.maxTextureDimension2D, capabilities:gpuCapabilities()};
+}
+
+// The part of the report that needs no frame history: what a failure notice copies when the panel was never on.
+function baseline() {
+  return {schema:SCHEMA, generatedAt:new Date().toISOString(), uptimeMs:Math.round(performance.now()), build:build(), system:system(), environment:environment(),
+    backend:backend(Telemetry.adapterInfo()), graphics:graphics(), context:context(), resources:resources(), stability:stability(null),
+    events:Telemetry.enabled ? Telemetry.events() : [], previousSession:previous()};
+}
+
 // What the quality controller and the panel are showing, plus the bounded data. now: performance.now().
 function collect(now) {
   const s = Telemetry.state, sums = Telemetry.summaries(now), info = Telemetry.adapterInfo();
@@ -57,32 +101,44 @@ function collect(now) {
   }
   const roles = {main:{draws:0, triangles:0}, reflection:{draws:0, triangles:0}, shadow:{draws:0, triangles:0}};
   for (const pass of s.passList) { roles[pass.role].draws += pass.lastDraws; roles[pass.role].triangles += pass.lastTriangles; }
-  return {
+  const report = {
     schema:SCHEMA, generatedAt:new Date().toISOString(), uptimeMs:Math.round(now), windowSeconds:WINDOW_MS / 1000,
-    build:build(), system:system(),
-    backend:{api:'webgpu', adapter:{vendor:info.vendor, architecture:info.architecture, device:info.device, description:info.description},
-      timestampQuery:info.features.timestampQuery, maxTextureDimension2D:info.maxTextureDimension2D, capabilities:gpuCapabilities()},
-    graphics:graphics(),
+    diagnosis:null, build:build(), system:system(), environment:environment(), backend:backend(info), graphics:graphics(), context:context(),
     frame:{paused:s.paused || document.hidden, intervalMs:timing(sums.interval), presentMs:timing(sums.present),
       rafFps:fps(sums.interval.mean), presentFps:fps(sums.present.mean)},
-    cpu:{callbackMs:timing(sums.callback), simulationMs:timing(sums.simulation), submitMs:timing(sums.submit)},
+    cpu:{callbackMs:timing(sums.callback), simulationMs:timing(sums.simulation), submitMs:timing(sums.submit), longTasks:longTasks(s, now)},
     gpu:{supported:info.features.timestampQuery, wholeFrameMs:info.features.timestampQuery ? timing(sums.gpu) : null,
       sampleAgeMs:s.gpuAt ? Math.round(now - s.gpuAt) : null, requests:s.gpuRequests, samples:s.gpuSamples,
       passes, passesAdditive:false},
-    configurations:configurations(s, now),
+    configurations:configurations(s, now), trend:s.trend.slice(),
     geometry:{drawsSubmitted:s.last.draws, trianglesSubmitted:s.last.triangles, passes:s.last.passes, byRole:roles},
-    resources:{estimated:true, since:'diagnostic switched on', textures:{count:s.resources.textures, bytes:s.resources.textureBytes, unknownSize:s.resources.unknownTextures},
-      buffers:{count:s.resources.buffers, bytes:s.resources.bufferBytes}, resident:null},
+    resources:resources(), breakdown:lastBreakdown(),
     streaming:{coast:coastWork(), modelsAwaitingUse:preparedModelCount(), failures:null, bytesTransferred:null},
-    stability:{deviceLostEvents:s.deviceLost, safeMode:graphicsRecoveryMode},
+    stability:stability(s.deviceLost),
     events:Telemetry.events(), eventsDropped:Math.max(0, s.eventsTotal - s.eventCount),
     previousSession:previous()
   };
+  // The conclusion reads every figure above and leads the report.
+  report.diagnosis = diagnose(report);
+  return report;
+}
+
+// Main-thread tasks over 50 ms in the window, where the browser reports them (Chromium); null elsewhere.
+function longTasks(s, now) {
+  if (!PerformanceObserver.supportedEntryTypes.includes('longtask')) return null;
+  const since = Telemetry.windowStart(now), ring = s.longTasks, {start, end} = s.excluded;
+  let count = 0, totalMs = 0, maxMs = 0;
+  for (let i = 0; i < ring.size; i++) {
+    const at = ring.slot(i);
+    if (ring.times[at] < since || ring.times[at] >= start && ring.times[at] <= end) continue;
+    count++; totalMs += ring.values[at]; maxMs = Math.max(maxMs, ring.values[at]);
+  }
+  return {count, totalMs:round(totalMs), maxMs:round(maxMs)};
 }
 
 // The cheap figures of the collapsed chip: two sorts, no pass list, no events.
 function chip(now) {
-  const s = Telemetry.state, since = now - WINDOW_MS, frames = summarize(s.interval, since), gpu = summarize(s.config.gpu, since);
+  const s = Telemetry.state, since = Telemetry.windowStart(now), frames = summarize(s.interval, since), gpu = summarize(s.config.gpu, since);
   return {rafFps:fps(frames.mean), p95:frames.p95, gpuMs:gpu.count ? gpu.p50 : null, gpuSupported:Telemetry.gpuSupported};
 }
 
@@ -103,4 +159,4 @@ function forgetPrevious() { remembered = null; removeSession(LAST_KEY); }
 // The JSON file the report button saves; the clipboard gets the same text.
 const reportText = () => JSON.stringify(collect(performance.now()), null, 2);
 
-export { chip, collect, forgetPrevious, previous, reportText, saveLast };
+export { baseline, chip, collect, forgetPrevious, previous, reportText, saveLast };

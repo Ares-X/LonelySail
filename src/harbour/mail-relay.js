@@ -24,6 +24,7 @@ import { Freight, renderWaveDifficulty } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { FogVoyage } from './fog-voyage.js';
 import { MailboatRenderer } from '../render/passes/mailboat.js';
+import { StoryEvents } from '../story/events.js';
 
 const MailRelay = {
   ...mailRelayBook,
@@ -172,12 +173,16 @@ const MailRelay = {
       }
       throw Error('这一步需要再看一眼班表。');
     });
-    if (key==='exchange') this.handAt={id:j.id,time:S.simT};
+    if (key==='exchange') {this.handAt={id:j.id,time:S.simT}; StoryEvents.emit('mailbag',j.line);}
     if (['exchange','cancel','deliver','resume'].includes(key) && /^(mail-relay-|relay-pickup$)/.test(Chart.target?.id||'')) {
       if (PassagePilot.target) PassagePilot.stop();
       Chart.select(null);Chart.updateRoute();
     }
     return result;
+  },
+  dueAt(port) {
+    const j=this.live;
+    return j?.phase==='back' && this.letter(j)[0]===port.id;
   },
   office(root,port) {
     if (!this.open(Ledger.state) || Ledger.state.offshoreMail.active) return;
@@ -208,7 +213,7 @@ const MailRelay = {
       }
       if (port) button('cancel','交回柜台');
     } else {
-      words.textContent=(b?.last?b.last.reply+' ':'蓝篷邮船又挂起了带红角的帆。')+'柜台收外发袋，途中换回袋，再送到信上写的港。';
+      words.textContent=(b?.last?b.last.reply+' ':'蓝篷邮船又挂起了带红角的帆。')+'邮栈有信托你带走。与班船并舷时换取回袋，再送往信封上写的港口。';
       for (const [line,l] of Object.entries(this.lines)) {
         const [dest,who]=l.letters[(b?.done?.[line]||0)%l.letters.length];
         const berth=HARBOURS.find(p=>p.id===dest);
