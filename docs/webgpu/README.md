@@ -2,6 +2,8 @@
 
 规格见 Issue #152。移植一个通道的步骤、验收门槛和已定的设计见[移植手册](porting.md)。冻结基线是 `release/next` 的 `5d56a383d966a319b7b0bdd0f1c87bae5ffb8678`，着色器只从这个提交翻译一次。
 
+海面薄膜、频谱细节与海面覆盖恢复的三个片元直接维护 WGSL，不再重新翻译。见[手写海面查找纹理与覆盖恢复](porting.md#手写海面查找纹理与覆盖恢复)。
+
 主视天空和天空倒影的片元阶段已改为手写 WGSL，不适用下表关于生成文件的说明；两个阶段的入口、共享顶点和验收方法见[移植手册](porting.md#手写天空源码)。
 
 ## 设备验收用的离线版
@@ -18,17 +20,19 @@
 | --- | --- |
 | `shader-inventory.json` | 基线在 8 个场景 × 3 档画质及夜间、船坞下实际链接和绘制的程序：阶段哈希、uniform、采样器、顶点属性、目标与状态 |
 | `comparison.json` | 同一冻结帧 WebGL2 基线与 WebGPU 的逐像素差和整帧耗时 |
-| `src/shaders/wgsl/` | 脚本生成的 WGSL，文件头记来源、工具版本和接线补丁。不手改，改脚本后重新生成 |
+| `src/shaders/wgsl/` | 海面的 `ocean.vert.wgsl`（与 `ocean-resolve` 共用）和 `ocean.frag.wgsl` 直接维护；其余为翻译产物。见[手写模块清单与验收规则](porting.md#0-不能破的规矩) |
 | `known-issues.md` | 与基线的差别、没查清的问题和没验证的范围，每行带提交号 |
 | `tools/webgpu/extra-glsl/` | 清单场景画不到、在基线上强制出现后导出的 13 个程序的 GLSL 源 |
 | `src/render/gpu.js` | 设备之上的程序、布局反射、uniform 暂存、管线缓存、目标与通道 |
+
+辉光、视网膜适应及最终画布合成的 6 份 WGSL 直接维护，不重新翻译。见[手写后处理与合成源码](porting.md#手写后处理与合成源码)。
 
 ## 工具
 
 ```bash
 node tools/webgpu/inventory.cjs          # 重建着色器清单（写 output/webgpu/glsl 和 shader-inventory.json）
 node tools/webgpu/inventory-forced.cjs   # 补导出完整清单没跑到的程序（水母、星潮、礁石泅群），GLSL 存 tools/webgpu/extra-glsl，并入清单
-node tools/webgpu/translate.cjs          # 重新生成 src/shaders/wgsl
+node tools/webgpu/translate.cjs          # 只重写生成模块和阶段索引，保留手写源码
 node tools/webgpu/translate.cjs --survey # 把清单里所有程序试译一遍，结果在 output/webgpu/wgsl/report.json
 node tools/webgpu/run.cjs --scene=storm  # 在无头 Chrome 里跑本分支，报告校验错误并截图
 node tools/webgpu/compare.cjs            # 与基线逐像素对照并计时，写 comparison.json
