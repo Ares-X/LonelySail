@@ -608,5 +608,25 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "delivery-crate",
+    "version": "v2-linked-latch",
+    "title": "起航港交接箱 · 先解扣再开盖",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "保留原贴图和三件模型。铜扣先向外让开，再开盖，尚未接入游戏交互。",
+    "author": "James Ray Cock / Poly Haven",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/wooden_crate_01",
+    "model": "art/studio/delivery-crate/v2-linked-latch/model.glb",
+    "images": [
+      {
+        "file": "art/studio/delivery-crate/v2-linked-latch/preview.webp",
+        "label": "合盖、解扣和开盖实渲",
+        "kind": "preview"
+      }
+    ]
   }
 ]
