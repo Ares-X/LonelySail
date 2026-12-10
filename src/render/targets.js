@@ -4,6 +4,13 @@ import { COLOR_FORMAT, DEPTH_FORMAT, canvas, device } from './context.js';
 import { canTimeFrames, linear, makeTarget, makeTexture, timeNextFrame, trilinear } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
+// STOP-GAP, Issue #488: WebKit's WebGPU (Safari, and every browser on iOS) does not draw the scene multisampled, so the high and
+// medium tiers run on the single-sample path. The root cause is not found: on Safari 27 the boat/harbour and sky fragment shaders
+// cost about 30 ms inside the ×4 pass, and the resolve and the rigging are innocent. adapter.info does not tell the engine: Chrome
+// on an Apple GPU reports vendor 'apple', architecture 'metal-3' and an empty description, which is what any browser on that GPU
+// can report, so navigator.vendor decides ('Apple Computer, Inc.' on WebKit, 'Google Inc.' on Chromium). This is the one place that
+// decides it (RT.skipMSAA, which the allocation, the tier switch and the start-up compile already read). Remove when #488 is fixed.
+const webkitEngine=navigator.vendor==='Apple Computer, Inc.';
 const renderProfiles={
   high:{sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
     multisample:true,bloomLevels:6,bloomShift:1,aerosol:48,drops:132,rain:1},
@@ -27,7 +34,7 @@ const tierPipelines = {
   }
 };
 const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 854*480 : Infinity,
-  profile:null, skipMSAA:recoveringGraphics, settleUntil:0, bl:[],
+  profile:null, skipMSAA:recoveringGraphics || webkitEngine, settleUntil:0, bl:[],
   // The scene targets were allocated and the device has not yet said whether it had the memory: nothing draws into them.
   confirming:false, allocationFailures:0 };
 // Sample an occasional sea frame only while cadence is low. Never wait for

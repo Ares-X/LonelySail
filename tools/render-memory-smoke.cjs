@@ -91,11 +91,33 @@ async function recoveredTab(browser) {
     console.log('Restored tab sails within a 480p pixel budget; manual preference retained.');
   } finally { await page.close(); }
 }
+// Issue #488 stop-gap: WebKit's WebGPU draws the high and medium tiers single-sample; Chromium keeps ×4. The engine is told by
+// navigator.vendor in one place (targets.js), so that is what the test emulates.
+async function webkitEngine(browser) {
+  const seen={};
+  for (const [name,vendor] of [['Safari','Apple Computer, Inc.'],['Chrome',null]]) {
+    const page=await browser.newPage({viewport:{width:1280,height:720}});
+    try {
+      if (vendor) await page.addInitScript(vendor=>Object.defineProperty(Navigator.prototype,'vendor',{get:()=>vendor}),vendor);
+      await page.goto(url+'?test&scene=04&telemetry=1');
+      await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.RT.w>0);
+      seen[name]=await page.evaluate(()=>{
+        for(let i=0;i<3;i++){sailQA.step(1/30); sailQA.render();}
+        const t=sailQA.Telemetry.state?.config;
+        return {vendor:navigator.vendor,multisampled:!!sailQA.RT.ms,hud:t?.multisampled,tier:t?.tier,halted:sailQA.runtimeHalted};
+      });
+    } finally { await page.close(); }
+  }
+  assert.deepEqual([seen.Safari.multisampled,seen.Safari.hud,seen.Safari.tier,seen.Safari.halted],[false,false,'high',false],JSON.stringify(seen));
+  assert.deepEqual([seen.Chrome.multisampled,seen.Chrome.hud,seen.Chrome.tier,seen.Chrome.halted],[true,true,'high',false],JSON.stringify(seen));
+  console.log('WebKit engine draws the high tier single-sample, Chromium keeps ×4',JSON.stringify(seen));
+}
 (async()=>{
   const browser=await launchBrowser();
   try {
     await resizeChurn(browser);
     await recoveredTab(browser);
+    await webkitEngine(browser);
     await stableVoyage(browser);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

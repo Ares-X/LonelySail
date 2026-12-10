@@ -118,7 +118,7 @@ function startRenderer(onReady) {
     pipelinesReady=true;
     bootWork('renderer','正在绘制海面',uses.length+1,uses.length+2);
     onReady();
-    tierPipelines.prepare(!multisampled);
+    if(!RT.skipMSAA) tierPipelines.prepare(!multisampled);
   }).catch(error=>{
     haltVoyage('海面未能启动。请刷新页面重试。',error);
     console.error(error);
