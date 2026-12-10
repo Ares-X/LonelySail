@@ -16,7 +16,7 @@
 | --- | --- |
 | `shader-inventory.json` | 基线在 8 个场景 × 3 档画质及夜间、船坞下实际链接和绘制的程序：阶段哈希、uniform、采样器、顶点属性、目标与状态 |
 | `comparison.json` | 同一冻结帧 WebGL2 基线与 WebGPU 的逐像素差和整帧耗时 |
-| `src/shaders/wgsl/` | 脚本生成的 WGSL，文件头记来源、工具版本和接线补丁。不手改，改脚本后重新生成 |
+| `src/shaders/wgsl/` | 海面的 `ocean.vert.wgsl`（与 `ocean-resolve` 共用）和 `ocean.frag.wgsl` 直接维护；其余为翻译产物。见[手写模块清单与验收规则](porting.md#0-不能破的规矩) |
 | `known-issues.md` | 与基线的差别、没查清的问题和没验证的范围，每行带提交号 |
 | `tools/webgpu/extra-glsl/` | 清单场景画不到、在基线上强制出现后导出的 13 个程序的 GLSL 源 |
 | `src/render/gpu.js` | 设备之上的程序、布局反射、uniform 暂存、管线缓存、目标与通道 |
@@ -26,7 +26,7 @@
 ```bash
 node tools/webgpu/inventory.cjs          # 重建着色器清单（写 output/webgpu/glsl 和 shader-inventory.json）
 node tools/webgpu/inventory-forced.cjs   # 补导出完整清单没跑到的程序（水母、星潮、礁石泅群），GLSL 存 tools/webgpu/extra-glsl，并入清单
-node tools/webgpu/translate.cjs          # 重新生成 src/shaders/wgsl
+node tools/webgpu/translate.cjs          # 只重写生成模块和阶段索引，保留手写源码
 node tools/webgpu/translate.cjs --survey # 把清单里所有程序试译一遍，结果在 output/webgpu/wgsl/report.json
 node tools/webgpu/run.cjs --scene=storm  # 在无头 Chrome 里跑本分支，报告校验错误并截图
 node tools/webgpu/compare.cjs            # 与基线逐像素对照并计时，写 comparison.json
