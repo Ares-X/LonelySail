@@ -22,7 +22,7 @@ function controller(eco=false,level=6) {
       assert.ok(Object.hasOwn(imports,name),'Unexpected controller dependency '+name);
       return imports[name];
     },
-    window:{devicePixelRatio:1},ResizeObserver:class {observe(){}},performance
+    window:{devicePixelRatio:1},navigator:{vendor:'Google Inc.'},ResizeObserver:class {observe(){}},performance
   });
   const resolution=module.exports.RenderResolution;
   resolution.eco=eco;resolution.level=level;
