@@ -199,7 +199,7 @@ const UI = {
       this.previewHotkeys = previewKeys.checked;
       writeLocal('lone-sail.preview-hotkeys', this.previewHotkeys ? '1' : '0');
     });
-    initTelemetrySwitch(byId('telemetry-toggle'));
+    initTelemetrySwitch(byId('telemetry-toggle'), byId('telemetry-corner'));
     byId('save-export').onclick = () => SaveArchive.exportFile();
     if (isVoyagePreview()) {
       byId('campaign-save-help').hidden=true;

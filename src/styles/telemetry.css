@@ -42,3 +42,10 @@
 }
 @media(pointer:coarse){.telemetry-ctl{width:36px;height:36px}.telemetry-actions button{min-height:36px}}
 .telemetry-collapsed .telemetry-badge{display:none}
+
+/* The switch: a faint word under the menu at the top right, where the panel then opens. No box; it brightens on hover, focus and while the panel is on. */
+#telemetry-corner{position:fixed;z-index:30;top:calc(var(--hud-top) + 38px);right:var(--hud-right);min-height:22px;padding:0 6px;border:0;background:transparent;box-shadow:none;
+  color:var(--hud-ink);font:500 11px var(--sans);letter-spacing:.14em;text-shadow:var(--hud-shadow);opacity:.36;cursor:pointer;pointer-events:auto}
+#telemetry-corner:is(:hover,:focus-visible),#telemetry-corner[aria-pressed=true]{opacity:.95}
+#telemetry-corner[aria-pressed=true]{color:var(--hud-brass)}
+@media (pointer:coarse){#telemetry-corner{min-height:36px;min-width:44px}}
