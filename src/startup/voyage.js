@@ -1,6 +1,5 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { HelmAssist } from '../input/helm-assist.js';
 import { byId, toast } from '../ui/dom.js';
 import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage } from '../voyage/catalog.js';
@@ -27,7 +26,7 @@ import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot } from '../navigation/pilotage.js';
+import { HelmAssist, PassagePilot } from '../navigation/pilotage.js';
 import { installHelmInput, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
