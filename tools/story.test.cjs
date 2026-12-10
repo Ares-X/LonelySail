@@ -51,3 +51,13 @@ test('the boat arrives at and leaves story places once, and reports a harbour it
   sail(home.x, home.z); sail(home.x, home.z);
   assert.deepEqual(heard, ['leave:test_buoy', 'arrive:test_buoy', 'leave:test_buoy', 'moor:home']);
 });
+
+test('every event the game emits is in the vocabulary, and every word in it is emitted', async () => {
+  const {storyEvents} = await import('../src/story/events.js');
+  const {execFileSync} = require('node:child_process');
+  const fs = require('node:fs');
+  const files = execFileSync('git', ['ls-files', 'src'], {cwd: __dirname + '/..', encoding: 'utf8'}).split('\n').filter(f => f.endsWith('.js'));
+  const emitted = new Set(files.flatMap(file =>
+    [...fs.readFileSync(__dirname + '/../' + file, 'utf8').matchAll(/StoryEvents\.emit\('(\w+)'/g)].map(m => m[1])));
+  assert.deepEqual([...emitted].sort(), Object.keys(storyEvents).sort());
+});

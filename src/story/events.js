@@ -5,7 +5,6 @@ export const storyEvents={
   arrive:'place',     // the boat comes within a story place (content/story/world.json)
   leave:'place',      // and sails back out of it
   moor:'harbour',     // the boat enters a harbour's berth
-  talk:'person',      // the captain speaks to someone
   refit:'part',       // a shipyard job is paid for on the active hull
   mailbag:'line',     // two mailbags change hands alongside the mail packet
   catch:'species',    // a fish is landed or secured alongside
