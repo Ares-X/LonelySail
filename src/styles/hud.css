@@ -63,3 +63,7 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #swim-controls button:disabled{opacity:.55;cursor:default}
 .survival-swimming :is(#actions,#compass,#sail-trim,#helm,#sail-orders,#instruments){visibility:hidden}
 @media(pointer:coarse){#swim-controls button{min-width:43px;min-height:44px}}
+
+#rain-lighthouse-guide{max-width:min(300px,calc(100vw - 58px))}
+#rain-lighthouse-guide[hidden]{display:none}
+#rain-guide-words{margin:4px 0 0;font:13px/1.55 var(--sans)}
