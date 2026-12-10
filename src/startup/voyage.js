@@ -26,7 +26,7 @@ import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot } from '../navigation/pilotage.js';
+import { HelmAssist, PassagePilot } from '../navigation/pilotage.js';
 import { installHelmInput, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
@@ -191,7 +191,7 @@ function startVoyage() {
   Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : harbourReach;
   if (companionDeparture) Boat.heading=companionDeparture.heading;
   if (fromRlyeh) Cam.yawOff = 0;
-  Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = true;
+  Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = HelmAssist.trim;
   if (harbourPassage) {
     const W=Weather.cur;
     Boat.area=departureSailArea(W.wind);
