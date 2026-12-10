@@ -174,6 +174,8 @@ function startVoyage() {
   }
   Islands.update(0);
   Weather.hour = resumeVoyage?.hour ?? voyage?.hour ?? harbourPassage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
+  // The prologue is lit for one moment of the night; let the clock run and it drifts out of that look.
+  if (rainLighthouseTrial) Weather.paused=true;
   byId('practice-return').hidden=!isVoyagePreview();
   const practiceWeather=!rainLighthouseTrial && QS.has('weather-practice') && isVoyagePreview() ? OVR[Number(QS.get('weather-practice'))] : null;
   Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === (harbourPassage?.weather || voyage?.weather))));

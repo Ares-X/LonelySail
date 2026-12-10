@@ -71,7 +71,7 @@ const rainLighthouseTrial=QS.get('practice')==='prologue' && QS.get('scene')==='
 // Never expose the trial as a formal scene; reuse the existing practice storage prefix.
 if (rainLighthouseTrial) voyages.push({
   ...capeCourse, id:'rain-lighthouse', title:'雨中的灯塔 · 序章试航',
-  weather:'大雨',hour:18.2,area:.58,speed:1.9,orbit:0,distance:14
+  weather:'大雨',hour:21,area:.58,speed:1.9,orbit:0,distance:14
 });
 const voyage = voyages.find(v => v.id === QS.get('scene'));
 const fromRlyeh = !voyage && QS.get('encounter') === 'rlyeh';
