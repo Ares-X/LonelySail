@@ -104,7 +104,8 @@ function renderBuild(online, options = {}) {
       throw Error('The observer and player bundles must use separate entry points');
     }
     const included = new Set([...game.sources, ...observer.sources, ...shell.styles, 'src/startup/spectator-cover.js',
-      'src/startup/cover.js', 'src/startup/web-entry.js', 'src/startup/web-analytics.js', 'src/startup/departure-passages.js']);
+      'src/startup/cover.js', 'src/startup/web-entry.js', 'src/startup/web-analytics.js', 'src/startup/departure-passages.js',
+      'src/story/preview.js' /* diagnostic builds only, see tools/qa-bundle.cjs */]);
     for (const name of fs.readdirSync(src, {recursive: true})) {
       const relative = 'src/' + name.split(path.sep).join('/');
       if (/\.(js|css)$/.test(relative) && !included.has(relative)) {
