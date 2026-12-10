@@ -148,12 +148,10 @@ button,a,summary { touch-action: manipulation; }
 .article-body .article-meta + h2 { margin-top: 6px; }
 .article-body section { scroll-margin-top: 20px; }
 /* Motion, matching the game's vocabulary: arrive quickly, settle softly, never travel far.
-   Page changes cross-fade under a header that stays put, instead of flashing white. */
+   No cross-document view transition: Chromium aborts it intermittently on language switches
+   and reports the abort as an uncaught page error. */
 :root { --ease-settle: cubic-bezier(.22,.8,.24,1); }
 @media(prefers-reduced-motion:no-preference) {
-  @view-transition { navigation: auto; }
-  .mast { view-transition-name: mast; }
-  ::view-transition-group(root) { animation-duration: 240ms; animation-timing-function: var(--ease-settle); }
   :root { interpolate-size: allow-keywords; }
   a,button,summary { transition: color .16s var(--ease-settle), background-color .16s var(--ease-settle), text-decoration-color .16s var(--ease-settle), scale 90ms var(--ease-settle); }
   :is(.mast-play,.album-play,button):active { scale: .97; transition-duration: 40ms; }
