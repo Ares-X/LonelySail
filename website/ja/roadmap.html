@@ -1,40 +1,56 @@
 <header class="article-head">
   <h1>ロードマップ</h1>
-  <p class="article-meta">最終更新 <time datetime="2026-12-09">2026年12月9日</time></p>
-  <p>ひとりでも完結する航海を出発点に、沖で出会う風景、港での生業、ほかの船とめぐり合う機会を少しずつ広げていきます。</p>
+  <p class="article-meta"><time datetime="2026-12-10">2026年12月10日</time>更新</p>
+  <p>日付のない項目は、まだ予定が決まっていません。</p>
 </header>
 <div class="article-body">
   <section aria-labelledby="already-sailing">
-    <p class="article-meta">正式版</p>
-    <h2 id="already-sailing">いま楽しめる海の暮らし</h2>
-    <p>八つの海域は、一枚の海図の上で途切れることなくつながっています。二つの港の間で手紙や荷物を運ぶ。入り江に釣り糸を垂らす。風に吹かれる松の島に錨を下ろし、釣れた魚を林のそばの焚き火へ持っていく。この航海は、一つのファイルで遊べるオフライン版でも楽しめます。</p>
-    <p>12月7日のアップデートでは、もう一人の船長との出会い、匿名のボトルメール、沖合の気象観測、船を買い足していく仕組みが正式版に入りました。魚群がいる場所には水面に手がかりが現れ、釣れた魚には一尾ごとに違う模様があります。<a href="https://github.com/Ares-X/LonelySail/pull/202">正式版リリースノート</a> · <a href="{{SITE}}guide/">航海ガイドを読む</a></p>
-    <p>正式版では、桟橋で海の様子を見ながら天気を選び、海図を拡大して近くの島や港を確認できます。 <a href="https://github.com/Ares-X/LonelySail/pull/227">正式版リリースノート</a></p>
-    <p>12月9日のリリースで、新しい航海画面、船ごとの保険と引き揚げ、ブラウザキャッシュからのオフライン起動、起動と描画の改善が入りました。 <a href="https://github.com/Ares-X/LonelySail/pull/390">リリースノート</a></p>
+    <p class="article-meta">正式版 · <a href="{{GAME}}">lonelysail.app</a></p>
+    <h2 id="already-sailing">正式版にあるもの</h2>
+    <ul>
+      <li>8つの海域が1枚の海図につながっていて、途切れずに航海できます。</li>
+      <li>二つの港の間で手紙や荷を運び、沖合の気象観測の依頼を受けられます。</li>
+      <li>浮き釣り・ルアー・底釣り。魚は一尾ずつ模様が違い、図鑑には最新・初物・最重の一尾が残り、カードをダウンロードできます。</li>
+      <li>風に吹かれる松の島に錨を下ろして上陸し、火をおこし、雨をしのぎ、魚を焼けます。</li>
+      <li>船団は無料のシラサギから始まります。購入した船は保険をかけられ、沈んでも引き揚げられます。保険がなければ失われます。</li>
+      <li>航路標の共有、漂流瓶、二人用の出会い、リンクで友だちを誘っての同行ができます。</li>
+      <li>単一ファイルのオフライン版はWeb版と同じ内容です。Web版も一度すべて読み込めばオフラインで出航できます。</li>
+    </ul>
+    <p>リリースごとの変更は<a href="{{SITE}}changelog/">更新履歴</a>にあります。</p>
   </section>
   <section aria-labelledby="on-trial">
-    <p class="article-meta">正式版に追加</p>
-    <h2 id="on-trial">船首が波に向き、シラサギが揺れる</h2>
-    <p>今回の完了項目：波に対する船体の流体計算、シラサギの横揺れと再着水、高画質での海面描画の軽量化、スマートフォン船室と郵便カードの修正、セーブの読み書きの一本化。</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/349">リリースノート</a> · <a href="{{GAME}}">ゲームを始める</a></p>
+    <p class="article-meta">プレビュー版 · <a href="https://lonelysail-staging.pages.dev/">lonelysail-staging.pages.dev</a> · セーブは正式版と別です</p>
+    <h2 id="on-trial">プレビュー版で試験中</h2>
+    <ul>
+      <li>描画をWebGPUに切り替えました。初回起動の待ち時間は約14秒から約3秒になりました。WebGPUに対応していないブラウザーではゲームに入れず、説明だけが表示されます。</li>
+      <li>起動画面に「続きから」「新しく始める」「フリーモード」「ハードコア」の4つ。新しく始める前に古いセーブを自動でバックアップします。フリーモードでは船の乗り換え、天気と時刻の変更、海図での移動ができます。ハードコアでは沈むとセーブが消えます。</li>
+      <li>序章：雨の夜に小さな木の船で灯台へ向かい、光束が海面と雨を照らします。今は独立した<a href="https://lonelysail-staging.pages.dev/?practice=prologue&amp;scene=rain-lighthouse">試し航海のページ</a>で、新しいセーブはまだここから始まりません。</li>
+      <li>航海中に重なった通知を重要度の順に並べます。入港すると港務は用事のあるタブから開き、港務の枠は暗い色になりました。</li>
+      <li>性能パネル：手引きの「音と画質」でオンにすると、フレーム時間と画質段階が表示され、レポートをコピーできます。カクつきや描画の中断があったら、そのレポートをIssueに貼ってください。</li>
+      <li>錨綱がゆるんでいるときに船を押さなくなり、張ると船首から引くようになりました。雷鳴はプレイヤーの向きに合わせて聞こえ、遠雷の遅れも残っています。</li>
+    </ul>
   </section>
   <section aria-labelledby="preview-priorities">
-    <p class="article-meta">これから</p>
-    <h2 id="preview-priorities">より多くの端末で安定して出航を</h2>
-    <p>内蔵GPUや低メモリ端末の描画中断は解消を確認できておらず、実機の報告が必要です。初回起動のシェーダー準備時間も短くします。</p>
-    <p>新しい画面の作りを港の仕事やメニューにも広げます。</p>
-    <p>航海の仕組みの続き（補給店、建てられる前哨、出港掲示板、海域の特産、専門改装）は段階的に進めます。時期は未定です。</p>
-    <p><a href="{{SITE}}changelog/#rolling-seas">更新履歴を読む</a></p>
+    <p class="article-meta">次の予定</p>
+    <h2 id="preview-priorities">次にやること</h2>
+    <ul>
+      <li>プレビュー版の変更を正式版に出します。その前に、WebGPU版をWindowsの内蔵GPUで確認し（<a href="https://github.com/Ares-X/LonelySail/issues/298">#298</a>）、iOSのSafariで港のシェーダーのコンパイルが失敗する問題を直す必要があります（<a href="https://github.com/Ares-X/LonelySail/issues/506">#506</a>）。</li>
+      <li>序章を新しいゲームの始まりにします。新しいセーブは雨の夜から始まり、入港後に少しずつほかの遊びが開きます。物語は書き直し、使い走りの依頼は使いません（<a href="https://github.com/Ares-X/LonelySail/issues/322">#322</a>）。</li>
+      <li>性能の改善を続けます。2K高画質は今1フレーム11〜14ミリ秒で、大半がピクセルシェーディングです。次は画質段階ごとに海面の計算を減らし、外洋では見えない反射を省きます（<a href="https://github.com/Ares-X/LonelySail/issues/521">#521</a>、#326、#327）。</li>
+      <li>海図、釣り、造船所と野営、手帳と手引きはまだ古い見た目なので、航海画面のスタイルに1画面ずつ合わせていきます（#289〜#293）。</li>
+    </ul>
   </section>
   <section aria-labelledby="in-discussion">
-    <p class="article-meta">公開提案 · リリース日未定</p>
-    <h2 id="in-discussion">検討中の航路</h2>
+    <p class="article-meta">予定未定</p>
+    <h2 id="in-discussion">検討中</h2>
     <dl>
-      <dt>次の港まで、ひとりの乗客を招く</dt>
-      <dd>港に、ひと区間だけ船に乗りたい人がいる。船長が声を掛ければ甲板の決まった席に座り、話しかけたときに言葉を返し、約束の港で別れます。そんな短い同行が提案されています。<a href="https://github.com/Ares-X/LonelySail/issues/158">短い船旅の同行者について</a></dd>
-      <dt>別の端末でも船長の身元を引き継ぐ</dt>
-      <dd>船の記録は、いまも手動でバックアップできます。オンライン機能では、希望者がアカウントを連携して匿名の船長としての身元を復元し、過去の投稿を管理できる仕組みを検討しています。<a href="https://github.com/Ares-X/LonelySail/issues/134">端末内の記録を基本にしたオンライン機能の計画</a></dd>
+      <dt>航海システムの次の段階</dt>
+      <dd>船上の補給と温かい食事、沖合に建てられる前哨、1回の出港で主と副の2件の依頼を受けること、8つの海それぞれの特産と相場、改装の専門化。設計は<a href="https://github.com/Ares-X/LonelySail/issues/211">#211</a>にあり、まだ着手していません。</dd>
+      <dt>短い区間の乗客</dt>
+      <dd>港で少しだけ船に乗りたい人がいます。プレイヤーが誘い、乗客は甲板の決まった席に座り、約束の港で降ります（<a href="https://github.com/Ares-X/LonelySail/issues/158">#158</a>）。</dd>
+      <dt>別の端末で自分を取り戻す</dt>
+      <dd>セーブは今のところ端末の中だけにあり、手動で書き出せます。今後、任意で結びつけるアカウントを加え、別の端末で身元を取り戻したり、自分が公開した航路標や漂流瓶を管理したりできるようにするかもしれません（<a href="https://github.com/Ares-X/LonelySail/issues/134">#134</a>）。</dd>
     </dl>
-    <p>遊び方のアイデアや試してみた感想は、それぞれの提案にコメントでお寄せください。<a href="https://github.com/Ares-X/LonelySail/issues">公開中の議論を見る</a></p>
+    <p>どの項目でも意見があれば、そのIssueにコメントしてください。<a href="https://github.com/Ares-X/LonelySail/issues">Issue一覧</a></p>
   </section>
 </div>
