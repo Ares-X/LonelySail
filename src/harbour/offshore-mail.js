@@ -121,7 +121,7 @@ const OffshoreMail = {
     await Ledger.change(d=>{
       Shipyard.requireVoyage(d);
       requireHarbour(port.id);
-      if (story.grade && Boat.ship.grade<story.grade) throw Error('风口换班需要 III 级远洋船。');
+      if (story.grade && Boat.ship.grade<story.grade) throw Error('风口上的守望者需要 III 级远洋船。');
       const book=d.offshoreMail;
       if (book.active || book.log[route] || (route==='squall' && !book.log.mirror)) throw Error('邮栈班簿刚改过，再看一眼。');
       if (d.fogVoyage?.active && !d.fogVoyage.active.rest) throw Error('赭帆船主还在等你。先把她的航簿收好，便可改走邮路。');
