@@ -24,11 +24,10 @@ const fps = ms => ms ? round(1000 / ms) : null;
 const timing = ({count, p50, p95, p99, mean, max, onePercentLow, over40, over100}) =>
   ({count, p50:round(p50), p95:round(p95), p99:round(p99), mean:round(mean), max:round(max), onePercentLow:round(onePercentLow), over40, over100});
 
-// The game script of a web build is fingerprinted in its file name, which the entry carries (the program itself runs
-// from a blob URL); the single-file edition has none.
+// The game script of a web build is fingerprinted in its file name; the single-file edition has none.
 function build() {
-  const bundle = document.querySelector('script[data-game]')?.dataset.game;
-  return {id:bundle ? bundle.split('.')[1] : null, edition:bundle ? 'web' : 'single-file', userAgent:navigator.userAgent};
+  const script = [...document.scripts].find(({src}) => /game\.[0-9a-f]{16}\.js/.test(src));
+  return {id:script ? /game\.([0-9a-f]{16})\.js/.exec(script.src)[1] : null, edition:script ? 'web' : 'single-file', userAgent:navigator.userAgent};
 }
 
 function graphics() {

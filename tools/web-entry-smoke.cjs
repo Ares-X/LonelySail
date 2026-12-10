@@ -278,7 +278,7 @@ async function stalledStartup(page, site) {
   await assertBootProgress(page);
   assert.ok(await page.evaluate(()=>window.bootLog.some(([line,value])=>line==='正在载入航行程序' && value>0)),
     'The program download moves the bar');
-  // The program runs from a blob URL; a diagnostic report still names the release.
+  // A diagnostic report names the release of a web build.
   const [download]=await Promise.all([page.waitForEvent('download'), page.evaluate(()=>{
     const box=document.getElementById('telemetry-toggle');
     box.checked=true; box.dispatchEvent(new Event('change'));
