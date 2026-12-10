@@ -10,7 +10,7 @@ import { Ring, summarize } from './stats.js';
 
 const WINDOW_MS = 30000;
 // 240 frames a second for the whole window; the GPU is sampled at ~5 Hz, so a few hundred cover it.
-const FRAME_CAPACITY = 7200, GPU_CAPACITY = 512, EVENT_CAPACITY = 64;
+const FRAME_CAPACITY = 7200, EVENT_CAPACITY = 64;
 const GPU_SAMPLE_INTERVAL_MS = 200, LARGE_TEXTURE_BYTES = 4 << 20;
 // Bytes a texel takes. A format not listed has its textures counted and their size left unknown.
 const texelBytes = {rgba16float:8, rgba8unorm:4, 'rgba8unorm-srgb':4, rg8unorm:2, rg16float:4, rgba32float:16,
@@ -18,6 +18,9 @@ const texelBytes = {rgba16float:8, rgba8unorm:4, 'rgba8unorm-srgb':4, rg8unorm:2
 
 const tierName = () => RT.profile === renderProfiles.high ? 'high' : RT.profile === renderProfiles.medium ? 'medium' : RT.profile === renderProfiles.low ? 'low' : null;
 const SWITCH_CAPACITY = 16;
+// A render configuration is a quality tier, multisampled or not, and an internal size. Its timings are kept apart from every other's,
+// so a pass that exists only in one is never shown beside the numbers of another. The newest CONFIG_CAPACITY are kept.
+const CONFIG_CAPACITY = 6, CONFIG_FRAMES = 1024, CONFIG_GPU = 256, PASS_SAMPLES = 64;
 const roleOf = label => /reflection|倒影|sky probe/i.test(label) ? 'reflection' : /shadow|日影|树影/i.test(label) ? 'shadow' : 'main';
 
 function textureBytes(size, format, levels, samples, volume) {
@@ -34,11 +37,14 @@ function textureBytes(size, format, levels, samples, volume) {
 // What gpu.js tells us it submitted. Counts are submissions from our own draw paths, not rasterised work.
 function createSink(state) {
   return {
-    pass(label) {
+    pass(label, descriptor, samples) {
       const key = label ?? '(未命名)';
+      const config = configuration(state);
+      if (state.gpuPending && !state.timedConfig) state.timedConfig = config;
+      if (!config.graph.has(key)) config.graph.set(key, describePass(descriptor, samples));
       let pass = state.passes.get(key);
       if (!pass) {
-        state.passes.set(key, pass = {label:key, role:roleOf(key), draws:0, triangles:0, lastDraws:0, lastTriangles:0, gpuMs:null, gpuAt:0, gpuSamples:0});
+        state.passes.set(key, pass = {label:key, role:roleOf(key), draws:0, triangles:0, lastDraws:0, lastTriangles:0});
         state.passList.push(pass);
       }
       state.current = pass;
@@ -64,6 +70,27 @@ function createSink(state) {
   };
 }
 
+// What a pass attaches, as the frame graph of one configuration records it once per pass label.
+function describePass({colorAttachments, depthStencilAttachment}, samples) {
+  return {colour:colorAttachments.map(a => ({samples, loadOp:a.loadOp, storeOp:a.storeOp, resolve:!!a.resolveTarget})),
+    depth:depthStencilAttachment ? {samples, loadOp:depthStencilAttachment.depthLoadOp, storeOp:depthStencilAttachment.depthStoreOp} : null};
+}
+function createConfiguration(tier, multisampled, width, height) {
+  return {id:`${tier ?? 'N/A'} · ${multisampled ? '×4' : '×1'} · ${width}×${height}`, tier, multisampled, width, height, since:performance.now(),
+    interval:new Ring(CONFIG_FRAMES), gpu:new Ring(CONFIG_GPU), gpuTotal:0, passes:new Map(), graph:new Map()};
+}
+// The configuration the targets are in now. No allocation unless it is one not seen before.
+function configuration(s) {
+  const tier = tierName(), multisampled = !!RT.ms, c = s.config;
+  if (c && c.tier === tier && c.multisampled === multisampled && c.width === RT.w && c.height === RT.h) return c;
+  let found = s.configs.find(k => k.tier === tier && k.multisampled === multisampled && k.width === RT.w && k.height === RT.h);
+  if (!found) {
+    if (s.configs.length >= CONFIG_CAPACITY) s.configs.shift();
+    s.configs.push(found = createConfiguration(tier, multisampled, RT.w, RT.h));
+  }
+  return s.config = found;
+}
+
 function createState() {
   const state = {
     startedAt: performance.now(), generation: 0,
@@ -73,7 +100,7 @@ function createState() {
     submit: new Ring(FRAME_CAPACITY),     // ms the render() call took on the CPU (command recording and submit)
     callback: new Ring(FRAME_CAPACITY),   // ms the whole animation-frame callback took on the CPU
     switches: [],                          // the newest SWITCH_CAPACITY quality-tier or size changes
-    gpu: new Ring(GPU_CAPACITY),          // ms of GPU time of the whole frame (timestamp-query)
+    configs: [], config: null, timedConfig: null,   // per-configuration timings (configuration())
     passes: new Map(), passList: [], current: null,
     counts: {draws:0, triangles:0, passes:0}, last: {draws:0, triangles:0, passes:0},
     resources: {textures:0, textureBytes:0, unknownTextures:0, buffers:0, bufferBytes:0},
@@ -110,6 +137,7 @@ const Telemetry = {
   start() {
     if (this.enabled) return;
     const state = this.state = createState();
+    configuration(state);
     this.enabled = true;
     observeGpu(state.sink);
     watcher = watchPage();
@@ -158,18 +186,23 @@ const Telemetry = {
       if (this.state !== s) return;
       s.gpuPending = false;
       this.recordGpu(s, frame);
-    }, () => { s.gpuPending = false; });   // the device was lost, or the read-back failed: no sample
+    }, () => { s.gpuPending = false; s.timedConfig = null; });   // the device was lost, or the read-back failed: no sample
   },
   recordGpu(s, {seconds, passes}) {
-    const at = performance.now();
+    const at = performance.now(), config = s.timedConfig ?? s.config;
+    s.timedConfig = null;
     s.gpuAt = at;
     s.gpuSamples++;
     // Zero or negative: the timestamps were not usable (disjoint). Drop it rather than show it.
     if (!(seconds > 0)) return;
-    s.gpu.push(at, seconds * 1000);
+    config.gpu.push(at, seconds * 1000);
+    config.gpuTotal++;
     for (const {label, seconds: passSeconds} of passes) {
-      const pass = s.passes.get(label);
-      if (pass && passSeconds >= 0) { pass.gpuMs = passSeconds * 1000; pass.gpuAt = at; pass.gpuSamples++; }
+      if (!(passSeconds >= 0)) continue;
+      let pass = config.passes.get(label);
+      if (!pass) config.passes.set(label, pass = {label, role:roleOf(label), ring:new Ring(PASS_SAMPLES), total:0, last:0, at:0});
+      pass.ring.push(at, passSeconds * 1000);
+      pass.total++; pass.last = passSeconds * 1000; pass.at = at;
     }
   },
   // Called once per animation frame after the draw decision. elapsed is seconds since the previous callback (0 while
@@ -181,6 +214,7 @@ const Telemetry = {
     s.paused = paused;
     if (elapsed > 0) {
       s.interval.push(now, elapsed * 1000);
+      configuration(s).interval.push(now, elapsed * 1000);
       s.simulation.push(now, simulationMs);
       s.callback.push(now, callbackMs);
     } else s.lastPresentAt = 0;
@@ -212,7 +246,7 @@ const Telemetry = {
   summaries(now) {
     const s = this.state, since = now - WINDOW_MS;
     return {interval:summarize(s.interval, since), present:summarize(s.present, since), simulation:summarize(s.simulation, since),
-      submit:summarize(s.submit, since), callback:summarize(s.callback, since), gpu:summarize(s.gpu, since)};
+      submit:summarize(s.submit, since), callback:summarize(s.callback, since), gpu:summarize(s.config.gpu, since)};
   },
   adapterInfo() {
     const {vendor, architecture, device: model, description} = adapter.info;

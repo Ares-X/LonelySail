@@ -76,9 +76,9 @@ const timingShape = value => {
 const forbiddenKeys = new Set(['x', 'z', 'y', 'lat', 'lon', 'latitude', 'longitude', 'position', 'pos', 'coords', 'coordinates', 'heading',
   'save', 'ledger', 'account', 'captain', 'coins', 'logbook', 'navigation', 'freight', 'name', 'email', 'userId', 'playerId', 'token']);
 function validate(report, {gpu}) {
-  assert.deepEqual(Object.keys(report), ['schema', 'generatedAt', 'uptimeMs', 'windowSeconds', 'build', 'backend', 'graphics', 'frame', 'cpu', 'gpu',
+  assert.deepEqual(Object.keys(report), ['schema', 'generatedAt', 'uptimeMs', 'windowSeconds', 'build', 'backend', 'graphics', 'frame', 'cpu', 'gpu', 'configurations',
     'geometry', 'resources', 'streaming', 'stability', 'events', 'eventsDropped', 'previousSession']);
-  assert.equal(report.schema, 'lonelysail-telemetry/1');
+  assert.equal(report.schema, 'lonelysail-telemetry/2');
   assert.ok(!Number.isNaN(Date.parse(report.generatedAt)));
   assert.equal(report.windowSeconds, 30);
   assert.deepEqual(Object.keys(report.build), ['id', 'edition', 'userAgent']);
@@ -86,7 +86,7 @@ function validate(report, {gpu}) {
   assert.equal(report.backend.api, 'webgpu');
   assert.deepEqual(Object.keys(report.backend.adapter), ['vendor', 'architecture', 'device', 'description']);
   assert.equal(typeof report.backend.timestampQuery, 'boolean');
-  assert.deepEqual(Object.keys(report.graphics), ['tier', 'automatic', 'level', 'eco', 'safeMode', 'canvas', 'internal', 'devicePixelRatio', 'pixelLimit', 'pipelinesCompiling', 'switches']);
+  assert.deepEqual(Object.keys(report.graphics), ['tier', 'automatic', 'level', 'eco', 'safeMode', 'canvas', 'internal', 'devicePixelRatio', 'pixelLimit', 'configuration', 'pipelinesCompiling', 'switches']);
   assert.ok(Number.isInteger(report.graphics.pipelinesCompiling) && report.graphics.pipelinesCompiling >= 0 && Array.isArray(report.graphics.switches));
   for (const change of report.graphics.switches) assert.deepEqual(Object.keys(change), ['t', 'fromLevel', 'toLevel', 'fromTier', 'toTier', 'from', 'to']);
   assert.ok(isNumber(report.graphics.internal.width) && isNumber(report.graphics.canvas.width));
@@ -99,9 +99,21 @@ function validate(report, {gpu}) {
   assert.equal(report.gpu.supported, gpu);
   if (gpu) timingShape(report.gpu.wholeFrameMs); else assert.equal(report.gpu.wholeFrameMs, null);
   for (const pass of report.gpu.passes) {
-    assert.deepEqual(Object.keys(pass), ['label', 'role', 'gpuMs', 'gpuAgeMs', 'gpuSamples', 'draws', 'triangles']);
+    assert.deepEqual(Object.keys(pass), ['label', 'role', 'config', 'gpuMs', 'gpuAgeMs', 'gpuSamples', 'draws', 'triangles']);
     assert.ok(['main', 'reflection', 'shadow'].includes(pass.role));
+    assert.equal(pass.config, report.graphics.configuration);
     if (!gpu) assert.equal(pass.gpuMs, null);
+  }
+  assert.ok(report.configurations.length >= 1 && report.configurations.length <= 6);
+  assert.equal(report.configurations.filter(c => c.current).length, 1);
+  for (const c of report.configurations) {
+    assert.deepEqual(Object.keys(c), ['id', 'tier', 'multisampled', 'width', 'height', 'current', 'sinceMs', 'intervalMs', 'wholeFrameMs', 'passes', 'graph']);
+    assert.deepEqual(Object.keys(c.wholeFrameMs), ['count', 'mean', 'p50', 'p95']);
+    for (const pass of c.passes) assert.deepEqual(Object.keys(pass), ['label', 'role', 'samples', 'mean', 'p50', 'p95', 'last', 'lastAgeMs']);
+    for (const pass of c.graph) {
+      assert.deepEqual(Object.keys(pass), ['label', 'colour', 'depth']);
+      for (const a of pass.colour) assert.deepEqual(Object.keys(a), ['samples', 'loadOp', 'storeOp', 'resolve']);
+    }
   }
   assert.deepEqual(Object.keys(report.geometry), ['drawsSubmitted', 'trianglesSubmitted', 'passes', 'byRole']);
   assert.deepEqual(Object.keys(report.geometry.byRole), ['main', 'reflection', 'shadow']);
@@ -143,8 +155,11 @@ async function switchAndPanel(browser) {
     assert.equal(await page.locator('.telemetry-body').isVisible(), true);
     assert.equal(await chip.getAttribute('aria-expanded'), 'true');
     // Every card is built with the panel, in this fixed order, whatever the GPU has reported yet.
-    assert.deepEqual(await page.locator('.metric-label').allTextContents(), ['帧 FRAME', '帧回调 CPU', 'GPU 整帧', '通道 / 绘制（每帧）',
-      'GPU 通道（逐通道时间戳，区间互相重叠，不可相加）', '画质档 / 内部分辨率', '档位切换', '资源（估算）', '流式 / 稳定']);
+    const labels = await page.locator('.metric-label').allTextContents();
+    assert.match(labels[4], /^GPU 通道 · high · ×4 · \d+×\d+ · n \d+ 样本（逐通道时间戳，区间互相重叠，不可相加）$/);
+    labels[4] = 'GPU 通道';
+    assert.deepEqual(labels, ['帧 FRAME', '帧回调 CPU', 'GPU 整帧', '通道 / 绘制（每帧）',
+      'GPU 通道', '画质档 / 内部分辨率', '档位切换', '资源（估算）', '流式 / 稳定']);
     // The panel keeps clear of the sailing HUD: the other fixed HUD elements and the panel do not intersect.
     const overlaps = await page.evaluate(() => {
       const box = selector => { const node = document.querySelector(selector); const r = node?.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
@@ -165,7 +180,7 @@ async function switchAndPanel(browser) {
     // Timed frames exist now, each read-back is released, and at most one request is outstanding.
     const on = await timed(page);
     assert.ok(on.created > 5, 'the panel times frames: ' + JSON.stringify(on));
-    const gpuState = await page.evaluate(() => { const s = sailQA.Telemetry.state; return {samples:s.gpuSamples, requests:s.gpuRequests, ring:s.gpu.size}; });
+    const gpuState = await page.evaluate(() => { const s = sailQA.Telemetry.state; return {samples:s.gpuSamples, requests:s.gpuRequests, ring:s.config.gpu.size}; });
     assert.ok(gpuState.requests - gpuState.samples <= 1 && gpuState.ring > 3, JSON.stringify(gpuState));
 
     // Export: the same text through the clipboard and as a download, matching the schema.
@@ -220,6 +235,29 @@ async function switchAndPanel(browser) {
     assert.deepEqual([low.graphics.tier, low.graphics.level, low.graphics.switches.length], ['low', 4, 2]);
     assert.equal(low.graphics.switches[1].fromTier, 'medium');
     assert.ok(await page.evaluate(() => window.__compiling) >= 1, 'a pipeline compilation in progress was visible while the tier switched');
+    // Pass timings are kept per configuration: the low tier's own passes, none of the multisampled ones, and both entries in the report.
+    await page.waitForFunction(() => {
+      sailQA.frame(window.__t += 16.7);
+      const c = sailQA.Telemetry.state.config;
+      return c.tier === 'low' && c.gpuTotal >= 1 && c.passes.size > 5;
+    }, null, {polling:50, timeout:120000});
+    const kept = await figures();
+    const [high, lowConfig] = [kept.configurations.find(c => c.tier === 'high'), kept.configurations.find(c => c.tier === 'low')];
+    assert.ok(high.multisampled && !lowConfig.multisampled && lowConfig.current && !high.current);
+    assert.ok(high.wholeFrameMs.count > 0 && lowConfig.wholeFrameMs.count > 0 && high.passes.length > 5 && lowConfig.passes.length > 5);
+    const exclusive = high.passes.map(pass => pass.label).filter(label => !lowConfig.passes.some(pass => pass.label === label));
+    assert.ok(exclusive.includes('depth resolve'), 'the multisampled tier has passes the low tier lacks: ' + exclusive);
+    assert.deepEqual(kept.gpu.passes.map(pass => pass.label).filter(label => exclusive.includes(label)), [], 'a pass of the previous configuration is listed');
+    assert.ok(kept.gpu.passes.every(pass => pass.config === lowConfig.id));
+    const sampleCounts = config => new Set(config.graph.flatMap(pass => [...pass.colour, ...(pass.depth ? [pass.depth] : [])].map(a => a.samples)));
+    assert.deepEqual([...sampleCounts(high)].sort(), [1, 4]);
+    assert.deepEqual([...sampleCounts(lowConfig)], [1]);
+    if (await chip.getAttribute('aria-expanded') === 'false') await chip.click();
+    await page.waitForFunction(exclusive => {
+      const rows = [...document.querySelectorAll('.pass-row:not([hidden]) span')].map(node => node.textContent);
+      return rows.length > 0 && !rows.some(name => exclusive.includes(name)) && /low · ×1/.test(document.querySelector('.telemetry-body').innerText);
+    }, exclusive, {polling:100, timeout:30000});
+    await chip.click();
     await drive(page, 30);
     assert.equal((await figures()).graphics.pipelinesCompiling, 0);
     await chip.click();
@@ -246,7 +284,7 @@ async function switchAndPanel(browser) {
     // Resize: new targets, the same collector.
     await page.setViewportSize({width:900, height:600});
     await drive(page, 90);
-    const resized = await page.evaluate(() => { const s = sailQA.Telemetry.state; return {width:sailQA.RT.w, outstanding:s.gpuRequests - s.gpuSamples, ring:s.gpu.size}; });
+    const resized = await page.evaluate(() => { const s = sailQA.Telemetry.state; return {width:sailQA.RT.w, outstanding:s.gpuRequests - s.gpuSamples, ring:s.config.gpu.size}; });
     assert.ok(resized.width < 1280 && resized.outstanding <= 1 && resized.ring > 3, JSON.stringify(resized));
     await page.waitForFunction(() => window.__timed.created - window.__timed.destroyed <= 1);
     const settled = await timed(page);

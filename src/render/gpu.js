@@ -132,12 +132,13 @@ function timeNextFrame() {
   timeRequest = request;
   return request.promise;
 }
-// The telemetry panel's view of what is submitted: pass(label), draw(count, instances, topology), texture(...), buffer(bytes).
+// The telemetry panel's view of what is submitted: pass(label, descriptor, samples), draw(count, instances, topology), texture(...), buffer(bytes).
 // null unless the panel is on, so a frame without it costs one comparison per call.
 let sink = null;
 function observeGpu(observer) { sink = observer; }
-function beginRenderPass(descriptor, label) {
-  sink?.pass(label);
+// samples: the sample count of the attachments, for the telemetry's account of the frame graph.
+function beginRenderPass(descriptor, label, samples = 1) {
+  sink?.pass(label, descriptor, samples);
   if (frameTiming) {
     const slot = frameTiming.labels.length * 2;
     if (!label) throw Error('A pass of a timed frame needs a label');
@@ -303,7 +304,7 @@ function beginPass(to, {clear, depth, resolve, keepColor = true, label, scissor,
     colorAttachments:to.views.map(view => ({view:typeof view === 'function' ? view() : view, resolveTarget:resolve?.view,
       loadOp:clear ? 'clear' : 'load', clearValue:clear, storeOp:keepColor ? 'store' : 'discard'})),
     depthStencilAttachment:to.depthView ? {view:to.depthView, depthLoadOp:depth === undefined ? 'load' : 'clear', depthClearValue:depth, depthStoreOp:'store'} : undefined
-  }, label);
+  }, label, to.samples);
   if (scissor) pass.setScissorRect(...scissor);
   if (viewport) pass.setViewport(...viewport, 0, 1);
 }

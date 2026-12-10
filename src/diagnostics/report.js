@@ -10,7 +10,7 @@ import { coastWork } from '../world/coastlines.js';
 import { summarize } from './stats.js';
 import { Telemetry, WINDOW_MS, tierName } from './telemetry.js';
 
-const SCHEMA = 'lonelysail-telemetry/1', LAST_KEY = 'lone-sail.telemetry-last';
+const SCHEMA = 'lonelysail-telemetry/2', LAST_KEY = 'lone-sail.telemetry-last';
 
 const round = value => value === null || value === undefined ? null : Math.round(value * 100) / 100;
 const fps = ms => ms ? round(1000 / ms) : null;
@@ -26,15 +26,34 @@ function build() {
 function graphics() {
   return {tier:tierName(), automatic:RenderResolution.automatic, level:RenderResolution.level, eco:RenderResolution.eco, safeMode:graphicsRecoveryMode,
     canvas:{width:canvas.width, height:canvas.height}, internal:{width:RT.w, height:RT.h}, devicePixelRatio:window.devicePixelRatio,
-    pixelLimit:RT.pixelLimit < Infinity ? RT.pixelLimit : null,
+    pixelLimit:RT.pixelLimit < Infinity ? RT.pixelLimit : null, configuration:Telemetry.state.config.id,
     pipelinesCompiling:Telemetry.compiling(), switches:Telemetry.state.switches.slice()};
+}
+
+// Every kept configuration: its own frame figures, its passes (sample count, mean, p50, p95 over the newest samples, the last one
+// and its age) and the frame graph as recorded at pass begin.
+function configurations(s, now) {
+  return s.configs.map(c => {
+    const whole = summarize(c.gpu, 0), interval = summarize(c.interval, 0);
+    return {id:c.id, tier:c.tier, multisampled:c.multisampled, width:c.width, height:c.height, current:c === s.config, sinceMs:Math.round(c.since),
+      intervalMs:{count:interval.count, p50:round(interval.p50), p95:round(interval.p95)},
+      wholeFrameMs:{count:c.gpuTotal, mean:round(whole.mean), p50:round(whole.p50), p95:round(whole.p95)},
+      passes:[...c.passes.values()].map(pass => { const sums = summarize(pass.ring, 0);
+        return {label:pass.label, role:pass.role, samples:pass.total, mean:round(sums.mean), p50:round(sums.p50), p95:round(sums.p95), last:round(pass.last), lastAgeMs:Math.round(now - pass.at)}; }),
+      graph:[...c.graph].map(([label, {colour, depth}]) => ({label, colour, depth}))};
+  });
 }
 
 // What the quality controller and the panel are showing, plus the bounded data. now: performance.now().
 function collect(now) {
   const s = Telemetry.state, sums = Telemetry.summaries(now), info = Telemetry.adapterInfo();
-  const passes = s.passList.map(pass => ({label:pass.label, role:pass.role, gpuMs:round(pass.gpuMs), gpuAgeMs:pass.gpuAt ? Math.round(now - pass.gpuAt) : null,
-    gpuSamples:pass.gpuSamples, draws:pass.lastDraws, triangles:pass.lastTriangles}));
+  // Only the passes sampled in the configuration that is drawing now: a pass of another one is not shown beside them.
+  const passes = [];
+  for (const pass of s.passList) {
+    const timed = s.config.passes.get(pass.label);
+    if (timed) passes.push({label:pass.label, role:pass.role, config:s.config.id, gpuMs:round(timed.last), gpuAgeMs:Math.round(now - timed.at),
+      gpuSamples:timed.total, draws:pass.lastDraws, triangles:pass.lastTriangles});
+  }
   const roles = {main:{draws:0, triangles:0}, reflection:{draws:0, triangles:0}, shadow:{draws:0, triangles:0}};
   for (const pass of s.passList) { roles[pass.role].draws += pass.lastDraws; roles[pass.role].triangles += pass.lastTriangles; }
   return {
@@ -49,6 +68,7 @@ function collect(now) {
     gpu:{supported:info.features.timestampQuery, wholeFrameMs:info.features.timestampQuery ? timing(sums.gpu) : null,
       sampleAgeMs:s.gpuAt ? Math.round(now - s.gpuAt) : null, requests:s.gpuRequests, samples:s.gpuSamples,
       passes, passesAdditive:false},
+    configurations:configurations(s, now),
     geometry:{drawsSubmitted:s.last.draws, trianglesSubmitted:s.last.triangles, passes:s.last.passes, byRole:roles},
     resources:{estimated:true, since:'diagnostic switched on', textures:{count:s.resources.textures, bytes:s.resources.textureBytes, unknownSize:s.resources.unknownTextures},
       buffers:{count:s.resources.buffers, bytes:s.resources.bufferBytes}, resident:null},
@@ -61,7 +81,7 @@ function collect(now) {
 
 // The cheap figures of the collapsed chip: two sorts, no pass list, no events.
 function chip(now) {
-  const s = Telemetry.state, since = now - WINDOW_MS, frames = summarize(s.interval, since), gpu = summarize(s.gpu, since);
+  const s = Telemetry.state, since = now - WINDOW_MS, frames = summarize(s.interval, since), gpu = summarize(s.config.gpu, since);
   return {rafFps:fps(frames.mean), p95:frames.p95, gpuMs:gpu.count ? gpu.p50 : null, gpuSupported:Telemetry.gpuSupported};
 }
 
