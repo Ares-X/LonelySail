@@ -277,7 +277,7 @@ function main() {
   const dir = path.join(root, 'src/shaders/wgsl'), files = new Map(), lines = [], entries = [];
   // A shared stage is keyed by its *translated* text below, even if the checked-in file is
   // hand-maintained: ocean-resolve must keep importing the ocean vertex module.
-  const handwritten = new Set(['ocean.vert.wgsl', 'ocean.frag.wgsl']);
+  const handwritten = new Set(['ocean.vert.wgsl', 'ocean.frag.wgsl', 'bright.frag.wgsl', 'down.frag.wgsl', 'up.frag.wgsl', 'retinal-adaptation.frag.wgsl', 'comp.vert.wgsl', 'comp.frag.wgsl']);
   for (const file of handwritten) if (!fs.existsSync(path.join(dir, file))) throw Error('Missing handwritten WGSL: ' + file);
   const outputs = new Set();
   for (const [id, options] of Object.entries(ported)) {
