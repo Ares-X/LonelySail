@@ -11,6 +11,7 @@ const storyContent = require('./story-content.cjs');
 // to do that on the way in. The copy sits inside the repository so package imports resolve as usual.
 module.exports = function bundleGame(root, {diagnostics = false, entry, programs} = {}) {
   const license = fs.readFileSync(path.resolve(path.dirname(require.resolve('three')), '../LICENSE'), 'utf8');
+  const inkLicense = fs.readFileSync(path.resolve(path.dirname(require.resolve('inkjs')), '../LICENSE.md'), 'utf8');
   fs.mkdirSync(path.join(root, 'output'), {recursive:true});
   const copy = fs.mkdtempSync(path.join(root, 'output', 'bundle-'));
   try {
@@ -27,7 +28,7 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
       define: {STORY_CONTENT: JSON.stringify(storyContent({test: diagnostics}))},
       minify: true,
       legalComments: 'eof',
-      banner: {js: '/*! Three.js\n' + license + '*/'},
+      banner: {js: '/*! Three.js\n' + license + '*/\n/*! inkjs\n' + inkLicense + '*/'},
       metafile: true,
       write: false
     };
