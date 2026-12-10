@@ -5,7 +5,6 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
-const {acquireGpuLock} = require('./gpu-lock.cjs');
 
 async function hear(turnAt) {
   const {Cam,Snd,Storm}=sailQA, rate=24000, delay=2;
@@ -41,7 +40,6 @@ async function hear(turnAt) {
 async function go() {
   const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
   url.search='?test&seed=1&graphics=safe';
-  const lock=acquireGpuLock('thunder arrival, stereo PCM');
   let browser;
   try {
     browser=await launchBrowser();
@@ -86,6 +84,6 @@ async function go() {
     console.log('suspended, resumed before due, repeated, then overdue:',JSON.stringify(resume));
     assert.ok(resume.held && resume.cleared && resume.calls.length===1);
     assert.ok(resume.calls[0].pan<-.99 && resume.calls[0].delay===2 && resume.calls[0].wait>0 && resume.calls[0].wait<=1.8);
-  } finally { if(browser) await browser.close(); lock.release(); }
+  } finally { if(browser) await browser.close(); }
 }
 go().catch(error=>{console.error(error);process.exitCode=1;});
