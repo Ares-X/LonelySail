@@ -101,7 +101,37 @@ const SaveArchive = {
     for (const [key,value] of Object.entries(next)) change(key,current[key] ?? null,value);
     for (const [key,value] of Object.entries(current)) if (!Object.hasOwn(next,key)) change(key,value,null);
   },
-  async apply(data,reload=true) {
+  // A new story keeps this machine's settings and drops its progress. The old one is
+  // kept in the same database, in the backup format, until the next new story.
+  previousKey:'backup:previous-story',
+  progressKeys:['ship','fishing-log.','fishing-target','school-pressure','cabin-note'],
+  async startOver() {
+    const previous=await this.snapshot();
+    await Ledger.change((draft,store)=>store.put(previous,this.previousKey));
+    const storage=Object.fromEntries(Object.entries(this.settings())
+      .filter(([key])=>!this.progressKeys.some(name=>key.startsWith(slotPrefix('story')+name))));
+    await this.apply({format:this.format,version:this.version,account:AccountSchema.fresh(),storage},true,'新的航程。');
+  },
+  async previous() {
+    await Ledger.ready;
+    return new Promise((resolve,reject)=>{
+      const req=Ledger.transaction().objectStore('accounts').get(this.previousKey);
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error);
+    });
+  },
+  async restorePrevious() {
+    const status=byId('save-status');
+    try {
+      const data=await this.previous();
+      if (!await confirmAction('找回旧存档','用开始新游戏前的剧情存档替换现在这一份。','找回并刷新')) return;
+      status.textContent='正在恢复存档…';
+      await this.apply(data);
+    } catch (err) {
+      status.textContent='找回失败 · '+(err?.message || err);
+    }
+  },
+  async apply(data,reload=true,notice) {
     if (voyageSlot!=='story') throw Error('请在剧情航程恢复存档。');
     const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
     if (parsed.albumComplete) await Naturalist.verifyArchiveImages(parsed.account.journal);
@@ -148,8 +178,8 @@ const SaveArchive = {
       throw err;
     }
     if (reload) {
-      const notice='存档已恢复。'+(parsed.albumComplete?'':'已保留本机图册。')+(parsed.storage?'':'已保留本机设置。');
-      writeSession('lone-sail.import-result',notice);
+      writeSession('lone-sail.import-result',
+        notice ?? '存档已恢复。'+(parsed.albumComplete?'':'已保留本机图册。')+(parsed.storage?'':'已保留本机设置。'));
       location.reload();
     }
     return parsed;

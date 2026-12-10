@@ -57,6 +57,7 @@ import { angWrap, radiansPerDegree } from '../core/math.js';
 import { prepareVoyageModels } from '../render/scene/asset-gltf.js';
 import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
 import { advanceSeaState } from '../voyage/sea-state.js';
+import { openStartScreen } from './start-screen.js';
 
 let harbourReach;
 
@@ -80,8 +81,8 @@ function setSail(manual=false) {
   if (bootRoot.dataset.boot!=='ready') { requestDeparture(); return; }
   if(manual) Cabin.close();
   if (Activity.survival!=='aboard') return;
-  if (underway) {
-    if (Snd.ctx?.state !== 'running') activateVoyageAudio();
+  if (underway || VoyageSurvival.castOffSaved()) {
+    if (Snd.ctx?.state !== 'running') activateVoyageAudio(true);
     return;
   }
   // The harbour circuit can be on any tack when the player takes over.
@@ -177,6 +178,7 @@ function startVoyage() {
   // The prologue is lit for one moment of the night; let the clock run and it drifts out of that look.
   if (rainLighthouseTrial) Weather.paused=true;
   byId('practice-return').hidden=!isVoyagePreview();
+  openStartScreen();
   const practiceWeather=!rainLighthouseTrial && QS.has('weather-practice') && isVoyagePreview() ? OVR[Number(QS.get('weather-practice'))] : null;
   Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === (harbourPassage?.weather || voyage?.weather))));
   if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);

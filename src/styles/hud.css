@@ -15,7 +15,7 @@ canvas#c:active{cursor:grabbing}
 #decision button{padding:6px 14px;border:1px solid var(--line);border-radius:4px;background:#29474b}
 #hud{position:fixed;inset:0;pointer-events:none;transition:opacity .4s}
 #hud.hud-hidden{opacity:0;visibility:hidden}
-.hud-button,#launch,#helm button{pointer-events:auto}
+.hud-button,#launch,.departure-choice,#helm button{pointer-events:auto}
 .hud-button,.panel-close,.chart-control{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:5px;min-height:38px;padding:0 12px;font:500 13px var(--sans);box-shadow:0 2px 10px #09232926}
 .hud-button:hover,.panel-close:hover,.chart-control:hover{background:#23484a;border-color:var(--brass)}
 .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}

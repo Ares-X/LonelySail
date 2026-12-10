@@ -2,7 +2,7 @@ import { toast } from '../ui/dom.js';
 import { Ledger } from '../storage/ledger.js';
 import { AccountSchema } from '../storage/account-schema.js';
 import { readLocal, voyageProgressPrefix, voyageSlot } from '../storage/keys.js';
-import { buryHardcoreVoyage } from '../storage/hardcore.js';
+import { buryHardcoreVoyage } from '../storage/slots.js';
 import { FishMarket } from '../harbour/fish-market.js';
 import { PortOffice } from '../harbour/port-office.js';
 
