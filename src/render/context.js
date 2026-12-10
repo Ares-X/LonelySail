@@ -5,8 +5,8 @@ import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 // The page shell requested the adapter and device before this script ran.
 const canvas = document.getElementById('c');
 const { adapter, device } = preparedGraphics();
-// A validation or out-of-memory error from any command, a WGSL error among them. Only the first report counts: what
-// follows it (a rejected pipeline, a draw with an invalid object) is its consequence.
+// A validation or out-of-memory error from any command. Pipelines rejected at startup are reported by
+// preparePipelines with more detail, so only the first report counts.
 device.addEventListener('uncapturederror', ({error}) => {
   // A GPUError is not an Error: it has a message and no text form of its own.
   if (!runtimeHalted) haltVoyage('显卡报告了绘制错误。请刷新页面重试。', `${error.constructor.name}: ${error.message}`);

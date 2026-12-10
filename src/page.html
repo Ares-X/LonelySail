@@ -24,11 +24,15 @@
     <p id="departure-intro">远处的灯塔守着归港的船。<br>再往外，便是你未曾见过的海。</p>
     <noscript><p id="boot-noscript">请启用浏览器的 JavaScript，然后刷新页面启航。</p></noscript>
     <div id="departure-actions">
-      <button id="launch" type="button" title="启航并开启声音">启航 <span aria-hidden="true">→</span></button>
-      <button id="continue-hardcore" class="departure-choice" type="button" hidden>继续硬核航程</button>
-      <button id="new-game" class="departure-choice" type="button" aria-haspopup="dialog" hidden>开始新游戏</button>
-      <button id="free-mode" class="departure-choice" type="button" hidden>自由模式</button>
-      <button id="hardcore-mode" class="departure-choice" type="button" hidden>硬核模式</button>
+      <div class="departure-resume">
+        <button id="launch" type="button" title="启航并开启声音">启航 <span aria-hidden="true">→</span></button>
+        <button id="continue-hardcore" class="departure-choice" type="button" hidden>继续硬核航程<small>一条命</small></button>
+      </div>
+      <div class="departure-modes" role="group" aria-label="其他开局">
+        <button id="new-game" class="departure-choice" type="button" aria-haspopup="dialog" hidden>开始新游戏<small>旧档先备份</small></button>
+        <button id="free-mode" class="departure-choice" type="button" hidden>自由模式<small>任选船只、天气与时辰</small></button>
+        <button id="hardcore-mode" class="departure-choice" type="button" hidden>硬核模式<small>一条命，沉船即清档</small></button>
+      </div>
       <button id="keeper-call" class="hud-button" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#i-sealed-letter"/></svg>灯岬来信</button>
     </div>
     <p id="launch-hint"><span class="key-hint"><kbd>A</kbd> <kbd>D</kbd> 掌舵 <span class="hint-separator">·</span> <kbd>W</kbd> <kbd>S</kbd> 加减速</span><span class="touch-hint">左手拖舵转向 <span class="hint-separator">·</span> 右下「帆装」升降帆</span></p>

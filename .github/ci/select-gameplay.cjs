@@ -59,8 +59,8 @@ const suites = {
   'save-recovery': {scripts:['voyage-storage', 'ledger-upgrade', 'save-album', 'voyage-slot'], inputs:['src/storage/', 'src/journal/']},
   'harbour-contracts': {scripts:['post-office', 'port-finance', 'mail-relay'], inputs:['src/harbour/']},
   'graphics-recovery': {
-    scripts:['renderer-recovery'],
-    inputs:['src/startup/', 'src/render/startup.js', 'src/render/targets.js', 'src/render/context.js']
+    scripts:['renderer-recovery', 'startup'],
+    inputs:['src/startup/', 'src/render/startup.js', 'src/render/targets.js', 'src/render/context.js', 'src/render/gpu.js']
   }
 };
 for (const [label, {scripts, inputs}] of Object.entries(suites)) {

@@ -58,11 +58,11 @@ async function check(browser,mode) {
       const probe=window.bootProbe={started:0,allowed:0,release:false};
       if(mode==='no-webgpu') Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});
       if(mode==='gated'){
-        // Hold every scene pipeline past the first `allowed` ones, as a slow driver would. The mip and depth
-        // utilities (auto layout) are not part of the progress count.
+        // Hold every pipeline past the first `allowed` ones, as a slow driver would. The mip and depth-resolve pipelines
+        // gpu.js compiles as it loads are not steps of the boot progress, and pass.
         const compile=GPUDevice.prototype.createRenderPipelineAsync;
         GPUDevice.prototype.createRenderPipelineAsync=async function(descriptor) {
-          if(descriptor.layout==='auto') return compile.call(this,descriptor);
+          if(descriptor.label==='mip level' || descriptor.label==='depth resolve') return compile.call(this,descriptor);
           const order=++probe.started;
           while(order>probe.allowed && !probe.release) await new Promise(resolve=>setTimeout(resolve,20));
           return compile.call(this,descriptor);
@@ -81,7 +81,9 @@ async function check(browser,mode) {
     if (mode==='invalid' || mode==='no-webgpu') {
       const detail=page.locator('#err');
       await detail.waitFor({state:'visible'});
-      assert.match(await detail.textContent(),mode==='invalid'?/Error while parsing WGSL[^]*startup_regression/:/WebGPU/);
+      // A spoiled module is reported either by the device (the parse error, quoting the line) or by the rejected pipeline
+      // (gpu.js pipelineFailure: the module's compilation messages), whichever comes first.
+      assert.match(await detail.textContent(),mode==='invalid'?/Error while parsing WGSL[^]*startup_regression|was rejected[^]*\.(vert|frag) \d+:\d+ unexpected token/:/WebGPU/);
       assert.ok(await detail.getByRole('button',{name:'刷新页面'}).isVisible());
       assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,document.documentElement.dataset.boot]),[false,'error']);
       return;
