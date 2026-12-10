@@ -35,9 +35,11 @@ export function initFreeSail() {
   byId('free-open').onclick=()=>{
     weather.value=String(Weather.ovr); pause.checked=Weather.paused;
     hour.value=String(Math.floor(Weather.hour*2)/2); showHour();
-    panel.showModal();
+    // A side sheet, not a modal: the sea behind it shows each change of weather and hour.
+    panel.show(); weather.focus();
   };
   panel.querySelector('.panel-close').onclick=()=>panel.close();
+  panel.onkeydown=event=>{ if (event.key==='Escape') { event.preventDefault(); panel.close(); byId('free-open').focus(); } };
   weather.onchange=()=>Weather.setOverride(Number(weather.value));
   hour.oninput=()=>{Weather.hour=Number(hour.value); Weather.hourTgt=null; showHour();};
   pause.onchange=()=>{Weather.paused=pause.checked;};
