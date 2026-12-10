@@ -26,6 +26,7 @@ module.exports = function bundleDiagnostics(copy, options) {
       '\nexport const browserProbeBindings = {' + descriptors.join(',') + '};\nexport {' + checkedExports + '};');
   }
   const entry = [
+    'import "./src/story/preview.js";', // before the game boots and starts the story runner
     'import "./src/game-entry.js";',
     ...modules.map((file, i) => 'import {browserProbeBindings as probe' + i + '} from "./src/' + file + '";'),
     'const diagnostics=Object.create(null);',

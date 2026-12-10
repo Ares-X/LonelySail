@@ -59,8 +59,8 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 html[data-motion=calm] :is(*,*::before,*::after,::backdrop){transition:none!important;animation:none!important}
 @media(prefers-reduced-motion:no-preference){
   /* Panels and menus rise into place. Closing is immediate: nothing lingers over the sea. */
-  dialog[open],#deck-tools:popover-open{transition:opacity var(--t-panel) var(--ease-settle),translate var(--t-panel) var(--ease-settle)}
-  @starting-style{dialog[open],#deck-tools:popover-open{opacity:0;translate:0 10px}}
+  dialog[open],#deck-tools:popover-open,#story-dialogue:popover-open{transition:opacity var(--t-panel) var(--ease-settle),translate var(--t-panel) var(--ease-settle)}
+  @starting-style{dialog[open],#deck-tools:popover-open,#story-dialogue:popover-open{opacity:0;translate:0 10px}}
   /* Side sheets slide in from the edge they sit on. */
   @starting-style{#free-sail[open]{translate:14px 0}}
   @media(min-width:1180px) and (min-height:620px){@starting-style{#port-office[open]:not(.reading-letter){translate:18px 0}}}

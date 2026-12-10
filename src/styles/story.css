@@ -1,4 +1,4 @@
-/* Story dialogue: the shared dark dialog frame, a pixel portrait at the left, words and answers at the right.
+/* Story dialogue: the shared dark dialog frame (its entrance is in the motion section of hud.css), a pixel portrait at the left, words and answers at the right.
    A manual popover: above the scene, but the voyage keeps running and taking the helm behind it. */
 .story-dialogue:popover-open {
   position: fixed; inset: auto 0 max(16px, env(safe-area-inset-bottom)) 0; margin: 0 auto;
@@ -6,6 +6,7 @@
   display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: start; padding: 16px 18px;
   z-index: 30; pointer-events: auto;
 }
+/* Portraits are drawn 24 px square (LonelySail-Assets asset-production §8): whole multiples only. */
 .story-portrait {
   width: 96px; height: 96px; image-rendering: pixelated; image-rendering: crisp-edges;
   border: 1px solid var(--hud-line); border-radius: 4px; background: #061318;
@@ -35,6 +36,6 @@
   .story-choices button, .story-controls button { min-height: 44px; }
 }
 @media (max-width: 520px) {
-  .story-portrait { width: 64px; height: 64px; }
+  .story-portrait { width: 72px; height: 72px; }
   .story-dialogue:popover-open { gap: 10px; padding: 12px; }
 }
