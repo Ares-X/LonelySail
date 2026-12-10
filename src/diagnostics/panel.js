@@ -55,6 +55,7 @@ function build() {
   };
   const grid = element('div', 'telemetry-grid');
   const passes = metric('GPU 通道（逐通道时间戳，区间互相重叠，不可相加）', {wide:true});
+  const passTitle = passes.card.firstChild;
   passes.sub.remove();
   passes.value.remove();
   const barRows = Array.from({length:PASS_ROWS}, () => {
@@ -100,7 +101,7 @@ function build() {
   const narrow = matchMedia('(max-width: 820px), (pointer: coarse)').matches;
   open(!narrow && readLocal(OPEN_KEY) === '1');
   document.body.append(root);
-  return {root, compact, body, subtitle, previous:previousNote, copy, cards, barRows, passNote};
+  return {root, compact, body, subtitle, previous:previousNote, copy, cards, barRows, passNote, passTitle};
 }
 
 function age(value) { return value === null ? na : (value / 1000).toFixed(1) + ' s 前'; }
@@ -143,15 +144,18 @@ function refresh() {
   put(k.stream.value, `海岸队列 ${s.tiles + s.scenery + s.groves + s.shoreJobs}`);
   put(k.stream.sub, `块/景/林/岸 ${s.tiles}/${s.scenery}/${s.groves}/${s.shoreJobs} · 驻留景物 ${s.resident} · 待用模型 ${st.modelsAwaitingUse} · 设备丢失 ${r.stability.deviceLostEvents} · ${r.stability.safeMode ? '安全模式' : '正常模式'}${last ? ` · ${(last.t / 1000).toFixed(0)}s ${last.text}` : ''}`);
 
-  const timed = g.passes.filter(pass => pass.gpuMs !== null).sort((x, y) => y.gpuMs - x.gpuMs).slice(0, PASS_ROWS);
-  const top = timed.length ? timed[0].gpuMs : 1;
+  // Only the passes sampled in the configuration drawing now; the title names it and how many frames it has been timed on.
+  const config = r.configurations.find(c => c.current);
+  put(panel.passTitle, `GPU 通道 · ${config.id} · n ${config.wholeFrameMs.count} 样本（逐通道时间戳，区间互相重叠，不可相加）`);
+  const timed = config.passes.slice().sort((x, y) => y.p50 - x.p50).slice(0, PASS_ROWS);
+  const top = timed.length ? timed[0].p50 : 1;
   panel.barRows.forEach((bar, i) => {
     const pass = timed[i];
     bar.row.hidden = !pass;
     if (!pass) return;
     put(bar.name, pass.label);
-    bar.fill.style.width = (pass.gpuMs / top * 100).toFixed(0) + '%';
-    put(bar.value, ms(pass.gpuMs));
+    bar.fill.style.width = (pass.p50 / top * 100).toFixed(0) + '%';
+    put(bar.value, ms(pass.p50));
   });
   put(panel.passNote, g.supported ? `各条以最长一项为满格；整帧时间见上方 GPU 整帧` : na);
   const p = r.previousSession;

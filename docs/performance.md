@@ -76,15 +76,16 @@ ANGLE Metal 的查询边界会影响命令缓冲区提交，细分耗时应结�
 
 面板底部「复制报告」与「下载 JSON」得到同一份本地 JSON，不上传。内容只有计时、计数、图形配置与浏览器给出的适配器描述，没有存档内容、船位坐标或玩家身份。设备丢失时页面会以低显存模式重载一次，丢失前保存的紧凑快照（最近 30 秒摘要与 12 条事件）留在本标签页的会话存储里，重载后面板提示「有中断快照」，导出时放进 `previousSession`。
 
-`schema` 为 `lonelysail-telemetry/1`，顶层字段：
+`schema` 为 `lonelysail-telemetry/2`（第 2 版起逐通道时间按渲染配置分开保存），顶层字段：
 
 - `generatedAt`、`uptimeMs`、`windowSeconds`（30）。
 - `build`：`id`（网页版取游戏脚本文件名中的 16 位指纹，单文件版为 null）、`edition`（`web` 或 `single-file`）、`userAgent`。
 - `backend`：`api`（`webgpu`）、`adapter`（`vendor`、`architecture`、`device`、`description`）、`timestampQuery`、`maxTextureDimension2D`。
-- `graphics`：`tier`、`automatic`、`level`、`eco`、`safeMode`、`canvas`、`internal`、`devicePixelRatio`、`pixelLimit`、`pipelinesCompiling`、`switches`（每项 `t`、`fromLevel`、`toLevel`、`fromTier`、`toTier`、`from`、`to`）。
+- `graphics`：`tier`、`automatic`、`level`、`eco`、`safeMode`、`canvas`、`internal`、`devicePixelRatio`、`pixelLimit`、`configuration`（当前配置的 id）、`pipelinesCompiling`、`switches`（每项 `t`、`fromLevel`、`toLevel`、`fromTier`、`toTier`、`from`、`to`）。
 - `frame`：`paused`、`intervalMs`、`presentMs`（各含 `count`、`p50`、`p95`、`p99`、`mean`、`max`、`onePercentLow`、`over40`、`over100`）、`rafFps`、`presentFps`。
 - `cpu`：`callbackMs`、`simulationMs`、`submitMs`（同上结构）。
-- `gpu`：`supported`、`wholeFrameMs`（不支持时为 null）、`sampleAgeMs`、`requests`、`samples`、`passes`（每项 `label`、`role`、`gpuMs`、`gpuAgeMs`、`gpuSamples`、`draws`、`triangles`）、`passesAdditive`（恒为 false）。
+- `gpu`：`supported`、`wholeFrameMs`（不支持时为 null）、`sampleAgeMs`、`requests`、`samples`、`passes`（只含当前配置里取到样本的通道，每项 `label`、`role`、`config`、`gpuMs`（该配置里最近一次）、`gpuAgeMs`、`gpuSamples`（该配置里的样本数）、`draws`、`triangles`）、`passesAdditive`（恒为 false）；`wholeFrameMs` 也只取当前配置最近 30 秒的样本。
+- `configurations`：最多保留最近 6 个渲染配置（画质档 + 是否 ×4 多重采样 + 内部分辨率，任一变化即新配置），每项 `id`（如 `high · ×4 · 1329×815`）、`tier`、`multisampled`、`width`、`height`、`current`、`sinceMs`、`intervalMs`（`count`、`p50`、`p95`，该配置下的帧间隔）、`wholeFrameMs`（`count`、`mean`、`p50`、`p95`）、`passes`（每项 `label`、`role`、`samples`、`mean`、`p50`、`p95`（最近 64 个样本）、`last`、`lastAgeMs`）、`graph`（每个通道标签一项，开通道时记一次：`colour` 数组每项 `samples`、`loadOp`、`storeOp`、`resolve`，`depth` 为 `samples`、`loadOp`、`storeOp` 或 null）。面板的逐通道条只列当前配置里取到样本的通道，卡片标题写明配置与样本数；换档后上一配置独有的通道（如 ×4 才有的 `depth resolve`）不再出现。
 - `geometry`：`drawsSubmitted`、`trianglesSubmitted`、`passes`、`byRole`（`main`、`reflection`、`shadow`）。
 - `resources`：`estimated`（true）、`since`、`textures`、`buffers`、`resident`（null）。
 - `streaming`：`coast`（`tiles`、`scenery`、`groves`、`shoreJobs`、`resident`）、`modelsAwaitingUse`、`failures`（null）、`bytesTransferred`（null）。
