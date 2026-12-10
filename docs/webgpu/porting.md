@@ -284,3 +284,11 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **完整清单没见过的程序**（水母、星潮夜泳群、礁石泅群的皮肤与尾迹）：`tools/webgpu/inventory-forced.cjs` 在强制状态（场景 `lantern-gyre`、`star-tide`、`devil-reef`，船钟 23:00）下从基线导出最终 GLSL，写进 `tools/webgpu/extra-glsl/`（入库，`translate.cjs` 先读它再读 `output/webgpu/glsl`）并并入 `shader-inventory.json`。以后再发现这类程序，在它的 `cases` 里加一行。
 - **预备通道放在 `update`**（星潮航迹图 `StarTide.update`）：帧开头 `beginCommands` 之后、任何通道之外，自己 `beginPass` 私有目标、`endPass`，再 `generateMips`。目标颜色只含第 0 级（`createView({mipLevelCount:1})`）。
 - **每帧只改一部分的实例缓冲**（水母）：不再保留脏区上传，每次绘制把 `0…n` 的实例整段当 `streamed` 交进去。
+
+### 手写神殿水柱
+
+`water-column.frag.wgsl` 直接维护神殿潜视的沟壁、沉积层、海面下侧与水体散射；冻结参考是 `5d56a38` 的 `water-column.frag`（SHA‑256 `2594719989890b9ab6d21316d8ce6d6e59786d220d1dfb833090327ca5c2f8dd`）。翻译器只登记原有阶段映射，不再覆盖这份片元，共用的 `sea-surface-film.vert.wgsl` 不在本批。
+
+追踪在相对断层的坐标中进行；按同一距离从世界相机投影，写入片元深度，供随后绘制的海底雪遮挡测试。验收除常规同分支 WebGPU 对照外，还应在神殿实际潜入时核对有内容的水柱颜色与深度；普通航行场景不画这一通道。
+
+本批先整理函数名、分区注释和只读别名，保留原来的指针调用、循环及计算次序。更激进的改写在 Apple Metal 的两条神殿路线改变了最终画布，最大分别 7/255 和 5/255，故未采用。这里交付的保真稿经过现有压缩器后的 WGSL 与改前逐字节相同；改变追踪结构的后续改动须重新测这两条路线。
