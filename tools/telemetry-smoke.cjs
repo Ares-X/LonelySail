@@ -142,7 +142,9 @@ async function switchAndPanel(browser) {
     await drive(page, 20);
     assert.equal(await page.locator('.telemetry-body').isVisible(), true);
     assert.equal(await chip.getAttribute('aria-expanded'), 'true');
-    assert.deepEqual((await page.locator('.metric-label').allTextContents()).slice(0, 8), ['帧 FRAME', '帧回调 CPU', 'GPU 整帧', '通道 / 绘制（每帧）', '画质档 / 内部分辨率', '档位切换', '资源（估算）', '流式 / 稳定']);
+    // Every card is built with the panel, in this fixed order, whatever the GPU has reported yet.
+    assert.deepEqual(await page.locator('.metric-label').allTextContents(), ['帧 FRAME', '帧回调 CPU', 'GPU 整帧', '通道 / 绘制（每帧）',
+      'GPU 通道（逐通道时间戳，区间互相重叠，不可相加）', '画质档 / 内部分辨率', '档位切换', '资源（估算）', '流式 / 稳定']);
     // The panel keeps clear of the sailing HUD: the other fixed HUD elements and the panel do not intersect.
     const overlaps = await page.evaluate(() => {
       const box = selector => { const node = document.querySelector(selector); const r = node?.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
