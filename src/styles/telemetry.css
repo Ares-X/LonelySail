@@ -49,3 +49,4 @@
 #telemetry-corner:is(:hover,:focus-visible),#telemetry-corner[aria-pressed=true]{opacity:.95}
 #telemetry-corner[aria-pressed=true]{color:var(--hud-brass)}
 @media (pointer:coarse){#telemetry-corner{min-height:36px;min-width:44px}}
+.breakdown-cover{position:fixed;inset:0;z-index:29;display:grid;place-items:center;background:#0b1016;color:var(--hud-ink);font:13px/1.6 var(--sans)}
