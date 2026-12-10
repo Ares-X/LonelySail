@@ -36,6 +36,38 @@ const hardcoreTraces=page=>page.evaluate(async()=>[
   ...(await indexedDB.databases()).map(db=>db.name), ...Object.keys(localStorage)
 ].filter(name=>name.startsWith('lone-sail.hardcore.')));
 
+// Any hull, any sky, and straight to a mark on a fully open chart.
+async function freeSailing(page) {
+  await page.locator('#free-open').click();
+  await page.locator('#free-weather').selectOption({index:3});
+  await page.locator('#free-hour').fill('21.5');
+  await page.locator('#free-pause').check();
+  assert.deepEqual(await page.evaluate(()=>[sailQA.Weather.ovr,sailQA.Weather.hour,sailQA.Weather.paused]),[2,21.5,true]);
+  await page.locator('#free-fleet').click();
+  await page.locator('[data-ship="black-pearl"]').click();
+  await page.waitForFunction(()=>sailQA.Boat.ship.id==='black-pearl');
+  await page.locator('#free-open').click();
+  await page.locator('#free-chart').click();
+  assert.ok(await page.locator('#chart-survey-mode').isHidden(),'the free chart is open everywhere');
+  const marks=await page.evaluate(()=>sailQA.Chart.places.map(place=>place.id));
+  for (const id of ['cape',marks.find(name=>name==='rose-swell')]) {
+    if (!await page.locator('#chart').evaluate(el=>el.open)) await page.locator('#chart-open').click();
+    const mark=await page.evaluate(name=>{
+      const place=sailQA.Chart.places.find(item=>item.id===name);
+      sailQA.Chart.select(place);
+      return {x:place.x,z:place.z};
+    },id);
+    const before=await page.evaluate(()=>sailQA.Ledger.state.navigation.epoch);
+    await page.locator('#chart-teleport').click();
+    await page.waitForFunction(epoch=>sailQA.VoyageSurvival.epoch>epoch,before);
+    const here=await page.evaluate(()=>sailQA.VoyageSurvival.position());
+    const range=await page.evaluate(([a,b])=>Math.hypot(sailQA.Globe.dx(a.x-b.x),a.z-b.z),[here,mark]);
+    assert.ok(range<1300,id+' arrival is beside the mark: '+range);
+    assert.ok(await page.evaluate(()=>sailQA.Islands.chartDepth(sailQA.Weather.absX(),sailQA.Weather.absZ())<=-4),id+' arrival is afloat');
+    assert.equal(here.ship,'black-pearl');
+  }
+}
+
 async function main() {
   const browser=await launchBrowser();
   try {
@@ -69,6 +101,7 @@ async function main() {
     await visit();
     await choose(page,'#free-mode');
     assert.equal(await coins(page),120);
+    await freeSailing(page);
     await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.coins=999;}));
     await Promise.all([page.waitForEvent('load'),page.locator('#practice-return').click()]);
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);

@@ -43,7 +43,7 @@ export async function openStartScreen() {
   if (voyageSlot!=='story') {
     if (voyageSlot!=='preview') {
       const back=byId('practice-return');
-      back.hidden=false; back.textContent='返回启动页'; back.href=slotURL('story');
+      back.hidden=false; back.textContent='启动页'; back.href=slotURL('story');
     }
     return;
   }
