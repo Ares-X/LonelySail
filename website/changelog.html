@@ -1,97 +1,134 @@
 <header class="article-head">
   <h1>更新记录</h1>
-  <p>查看正式游戏与官网的更新。每批发布都附有说明，可直接查到你关心的玩法。</p>
+  <p>记录每次发到正式版（lonelysail.app）的改动。预生产上还在试的内容写在<a href="{{SITE}}roadmap/#on-trial">路线图</a>里。</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="ost">
+    <p class="article-meta"><time datetime="2026-12-10">2026 年 12 月 10 日</time> · 官网</p>
+    <h2 id="ost">官网能听原声集了</h2>
+    <p>新增<a href="{{SITE}}ost/">原声集</a>页面，收了第一辑 14 首曲子，一共 45 分钟，在页面上直接点播。主题曲有人声版和纯音乐版，有两首附了歌词。游戏里的配乐没变。</p>
+  </section>
   <section aria-labelledby="rolling-seas">
-    <p class="article-meta"><time datetime="2026-12-10">2026 年 12 月 10 日</time> · 小版本发布</p>
-    <h2 id="rolling-seas">船头迎浪，白鹭横浪会摇，海面更省力</h2>
+    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 小版本</p>
+    <h2 id="rolling-seas">船会随浪起伏，白鹭吃横浪时摇得厉害</h2>
     <ul>
-      <li><strong>船头会迎浪。</strong>船身对浪的反应改为连续的水动力计算，迎浪、斜浪和横浪各有各的晃法。</li>
-      <li><strong>白鹭横浪会明显横摇。</strong>陡浪里横摇会超过波面坡度，舷边可能压进水里；风暴里越浪腾空后仍能重新入水。</li>
-      <li><strong>海面画面更省力。</strong>1080p 高画质下，远处海面每个像素只着色一次，整帧耗时降到原来的约 0.9 倍；低画质不受影响。</li>
-      <li><strong>手机船舱。</strong>航速按钮不再挡住“回舵”。</li>
-      <li><strong>邮班。</strong>拖带回港时关上海图，邮卡立即恢复，不用再等下一拍刷新。</li>
-      <li><strong>存档读写收口。</strong>浏览器存储的读写集中到一处处理，存档内容与格式不变，旧存档照常升级。</li>
+      <li>船头会跟着来浪抬起、落下。迎浪、斜浪、横浪，晃法各不一样。</li>
+      <li>白鹭被横浪打到会明显横摇，浪陡时舷边能压进水里。风暴里被浪抛起来，还会落回水面。</li>
+      <li>1080p 高画质下每帧少花约一成时间。低画质没变。</li>
+      <li>手机上进船舱，航速按钮不再挡住“回舵”。</li>
+      <li>被拖回港的路上关掉海图，邮卡马上就回来。</li>
     </ul>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/434">发布说明</a></p>
   </section>
   <section aria-labelledby="anon-stats">
-    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 小版本发布</p>
-    <h2 id="anon-stats">近岸更顺，提示更清楚，开始收集匿名的性能数据</h2>
+    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 小版本</p>
+    <h2 id="anon-stats">近岸更顺，开始收集匿名性能数据</h2>
     <ul>
-      <li><strong>近岸画面更省力。</strong>测绘海岸的地形合并绘制，近岸每帧的绘制次数从约 970 次降到约 250 次。</li>
-      <li><strong>提示分三类。</strong>完成、注意、危险各有符号，不只靠颜色区分；读屏软件也能读出类别。</li>
-      <li><strong>官网观景更轻。</strong>观景页只带海面场景，脚本体积减少约四分之一。</li>
-      <li><strong>匿名性能与稳定性统计。</strong>在线版会记录几项分档后的数值：显卡厂商大类、航行约一分钟时的帧率区间和画质档位、画面中断与恢复的次数、启动失败停在哪一阶段。不含显卡型号、账号、位置或任何个人信息，单文件离线版不发送。这些数据用来决定先改善哪些设备。</li>
+      <li>靠近测绘过的海岸时，每帧要画的东西从约 970 批降到约 250 批。显卡越弱，差别越明显。</li>
+      <li>提示分成完成、注意、危险三种，各有自己的符号，不只靠颜色区分。读屏软件会念出是哪一种。</li>
+      <li>官网首页那段航行画面，要下载的脚本小了约四分之一。</li>
+      <li>在线版开始上报几项匿名数据：显卡厂商（只分大类）、航行一分钟左右的帧率区间和画质档、画面中断和恢复的次数、启动失败卡在哪一步。只记区间，不记显卡型号，不含账号和位置。离线版不上报。这些数据用来决定先照顾哪类设备。</li>
     </ul>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/401">发布说明</a></p>
   </section>
   <section aria-labelledby="recovered-helm">
-    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 补丁发布</p>
-    <h2 id="recovered-helm">画面恢复后马上能掌舵，手册分页</h2>
+    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 补丁</p>
+    <h2 id="recovered-helm">显卡中断后马上能掌舵；航海手册分页</h2>
     <ul>
-      <li><strong>显卡中断后接着开。</strong>画面自动重启、海面重新画出来后就能转舵，不用再等其余资源下载完。</li>
-      <li><strong>航海手册分页。</strong>分成试航、操船、生计、设置、存档五页，设置改为一行一项；导出和导入存档在「存档」页。</li>
-      <li><strong>手机视角。</strong>双指缩放后，留在屏幕上的那根手指可以接着拖动。</li>
-      <li><strong>明信片草稿。</strong>港务面板刷新时，写到一半的内容和光标位置不再丢失。</li>
-      <li><strong>试航与正式航程分开。</strong>试航里钓鱼不再影响正式海域的鱼群。</li>
-      <li><strong>声音不再左右海上的事。</strong>开不开声音，不再改变航程里随后的随机结果和鱼拍水的水花。</li>
-      <li><strong>画面。</strong>港口的木桶、渔网和营地道具和甲板一样映出天色、落下云影；风剪松岛的沙土、松针和花岗岩颜色更接近实物。</li>
-      <li><strong>官网观景。</strong>75、144、165 Hz 屏幕上不再掉到每秒 25–29 帧。</li>
+      <li>显卡中断、画面自动恢复后，海面一出来就能转舵。以前要等其他资源全下完。</li>
+      <li>航海手册分成试航、操船、生计、设置、存档五页。导出和导入存档在「存档」页。</li>
+      <li>手机上双指缩放完，留在屏幕上的那根手指可以接着拖视角。</li>
+      <li>港务面板刷新时，写到一半的明信片不会丢。</li>
+      <li>在试航里钓鱼，不再影响正式航程里的鱼群。</li>
+      <li>开不开声音，不再改变后面的随机结果。</li>
+      <li>港口的木桶、渔网和营地道具会映出天色、落上云影。风剪松岛的沙土、松针和岩石颜色改得更接近实物。</li>
+      <li>官网首页的航行画面在 75、144、165 Hz 的屏幕上不再掉到二十几帧。</li>
     </ul>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/390">发布说明</a></p>
   </section>
   <section aria-labelledby="autumn-helm">
-    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 正式发布</p>
-    <h2 id="autumn-helm">新的航行界面，船可以投保了</h2>
+    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 大版本</p>
+    <h2 id="autumn-helm">新的航行界面；船可以投保了</h2>
+    <h3>航行界面</h3>
+    <p>航行时不再有方框面板。航向、风向和来浪合在顶部一条航向带上，左下看船速，右下看帆和舵。几秒不操作，次要的读数会变淡。按 <kbd>U</kbd>，或在「航具」里选「观景」，可以把界面全部收起来，巨浪预警仍然会出。</p>
+    <h3>船险、打捞和买船</h3>
     <ul>
-      <li><strong>航行界面重做。</strong>航行时不再有成片的方框面板。顶部是航向带，标出航线、风向和来浪；左下看船速，右下看帆和舵。几秒不操作，次要读数会淡下去。按 <kbd>U</kbd> 或在「航具」里选「观景」可以收起界面，巨浪预警仍会保留。手上的任务短笺也换成了统一样式。</li>
-      <li><strong>船险与打捞。</strong>自购船可以单独投保，一份保四次正式交单。投保的船沉没后，付船体、改装和帆布总价的 30% 就能连改装一起打捞回港，钱不够可以借打捞急救贷，也可以放弃打捞领回 10% 残值。<strong>没投保的船沉没后永久失去</strong>，海图上留下一枚沉船标。出远海前请到船坞或船匠看一眼保单。免费的白鹭不用投保。</li>
-      <li><strong>买船多了一条路。</strong>做出领航、渔火或博物任一线的成绩，可按优待价买船；不想做也可以按较高的直购价直接买走。改装价格改为按船级计算，加固船肋还会让进水更不容易失控。</li>
-      <li><strong>运费重新定价。</strong>两港之间的短途急信和玻璃单报酬下调，自营玻璃按航季限量；首次点亮灯岬引航灯另有礼金。外海和险区的委托报酬提高。旧存档的船、改装和实绩照常带过来。</li>
-      <li><strong>启航与离线。</strong>当前场景准备好就能接舵，海图、图版等用到较晚的资源随后下载。联网完整缓存一次后，同一浏览器断网也能启航；新版本在关闭所有旧游戏标签页后生效。启航卡住时可以手动重新加载，个别声音或图标下载失败不再拦住出海。</li>
-      <li><strong>核显与低显存设备。</strong>低显存模式进一步降低画面尺寸、帧率和启动开销，重启时会再尝试几次建立画面。显卡中断时，提示框里有一份可复制的技术信息。这些改动还没有在报告问题的 Intel 核显机器上验证过，遇到中断欢迎把那段信息发给我们。</li>
-      <li><strong>画面与流畅度。</strong>码头、货箱和灯塔在日光下有了投影，漆面和锻铁更分明。海图改为更细致的手绘羊皮纸，缩放拖动海岸时不再顿住。远海岸和倒影的绘制减轻了负担，自动画质在固定刷新率下不再来回跳。</li>
-      <li><strong>顺手修好的事。</strong>倾斜船体的水线与浪花对得更准；岸上顶着障碍走时镜头不再大幅起伏；手机长按画面不再弹出系统选择；深夜没有日行海鸟叫声；结伴发起人从自己的链接重进后能继续分享；漂流瓶超时后不再卡住。</li>
-      <li><strong>船长与鱼市。</strong>舵手换上桐油棉衣和草帽，身影更清楚。风剪松岛的林间地面换成了成丛的矮灌木。鱼市的两港行情直接摊开，标出航季收购港和更高的报价。</li>
+      <li>自己买的船可以单独投保，一份保单管四次正式交单。</li>
+      <li>投了保的船沉了，付船体、改装和帆布总价的 30%，就能连改装一起捞回港。钱不够可以借打捞急救贷，也可以不捞，领 10% 的残值。</li>
+      <li><strong>没投保的自购船沉了就没了</strong>，海图上会留一个沉船标。出远海前，去船坞或船匠那里看一眼保单。白鹭是送的，不用保。</li>
+      <li>在领航、渔火、博物任意一条线上做出成绩，买船有优待价；不想做，也可以按直购价买。改装按船级定价，加固船肋以后进水更不容易失控。</li>
+      <li>运费调了：两港之间的短途急信和玻璃单报酬下调，自营玻璃每个航季限量；外海和险区的委托报酬上调。第一次点亮灯岬的引航灯有一笔礼金。旧存档里的船、改装和成绩都在。</li>
     </ul>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/349">本次正式发布说明</a> · <a href="{{GAME}}">进入游戏</a></p>
+    <h3>启动和离线</h3>
+    <ul>
+      <li>当前场景要用的东西到齐就能掌舵，海图这类后面才用到的边开边下。</li>
+      <li>联网完整缓存过一次以后，同一个浏览器断网也能启航。新版本要等旧的游戏标签页全部关掉才生效。</li>
+      <li>启航卡住时有手动重新加载按钮。个别声音或图标下载失败，不再拦着不让出海。</li>
+      <li>低显存模式把画面尺寸、帧率和启动开销再压低了一些，画面建不起来时会多试几次。显卡中断时，提示框里有一段技术信息可以复制。这些还没在报问题的那几台 Intel 核显电脑上验证过。</li>
+    </ul>
+    <h3>画面</h3>
+    <ul>
+      <li>码头、货箱和灯塔在太阳下有影子了，漆面和铁件看得出区别。</li>
+      <li>海图换成更细的手绘羊皮纸，缩放和拖动海岸时不卡了。</li>
+      <li>自动画质在固定刷新率的屏幕上不再来回跳档。</li>
+      <li>舵手换上桐油棉衣和草帽。风剪松岛林子底下换成一丛丛的矮灌木。鱼市把两个港口的行情直接摆出来，标出哪个港当季收、给价更高。</li>
+    </ul>
+    <h3>修复</h3>
+    <ul>
+      <li>船倾斜时水线和浪花对不上。</li>
+      <li>在岸上顶着障碍物走，镜头上下乱晃。</li>
+      <li>手机上长按画面会弹出系统的文字选择。</li>
+      <li>深夜还能听到白天才有的海鸟叫。</li>
+      <li>结伴的发起人从自己的邀请链接重新进来后，没法再分享。</li>
+      <li>漂流瓶请求超时后卡住。</li>
+    </ul>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/349">发布说明</a> · <a href="{{GAME}}">进入游戏</a></p>
   </section>
   <section aria-labelledby="departure-chart">
-    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 正式发布</p>
-    <h2 id="departure-chart">从码头选一场天气出海</h2>
-    <p>出航前就能看到船和实时海面，也可以选定天气再启航。打开重绘的羊皮纸海图，放大后可辨认船位附近的小岛和港口。网页版与单文件离线版都能使用这张海图。也修复了上岛后部分触屏按钮点按无反应的问题。 <a href="https://github.com/Ares-X/LonelySail/pull/227">正式版航海更新</a></p>
-  </section>
-  <section aria-labelledby="website">
-    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 官网更新</p>
-    <h2 id="website">一本可以随时翻开的航海手册</h2>
-    <p>官网有了独立地址，提供简体中文、English 和日本語。切换语言时会保留当前页面与章节。打开首页，黑珍珠号会随机从五种海景中的一处启航。画面会自动轮换，你可能先遇上外海的风暴，再看见落日下的月门岩。随时可以暂停航行画面，或点开实机预告。出航前可查阅<a href="{{SITE}}guide/">航海指南</a>，也可以翻看<a href="{{SITE}}journal/">开发日志</a>和<a href="{{SITE}}roadmap/">路线图</a>。</p>
+    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time></p>
+    <h2 id="departure-chart">码头上就能看到海，出航前可以选天气</h2>
+    <ul>
+      <li>码头上直接画出船和实时的海面。出航前可以挑天气，然后直接往外海开。</li>
+      <li>羊皮纸海图可以一级一级放大，放大后船附近的小岛和港口会标出名字。离线版也一样。</li>
+      <li>修复：上岛以后部分触屏按钮点了没反应。</li>
+    </ul>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/227">发布说明</a></p>
   </section>
   <section aria-labelledby="playtest">
-    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 此前正式发布</p>
-    <h2 id="playtest">约朋友出海，给鱼获留张纪念卡</h2>
+    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time></p>
+    <h2 id="playtest">可以约朋友一起出海</h2>
     <ul>
-      <li><strong>好友结伴。</strong>启航后可从海图发起双人邀请。朋友确认后，会在会合点附近开启独立保存的试航。发起人可以撤销邀请。<a href="{{SITE}}guide/#encounters">查看结伴步骤</a></li>
-      <li><strong>给鱼获留张纪念卡。</strong>在随船鱼谱选最近、首获或最重的一尾，就能下载印有个体花纹、尺寸与海域的 PNG。钓具新增「辅助控线」，按住收线时会随张力自动放线、收线，扬竿和抄鱼仍由船长操作。<a href="https://github.com/Ares-X/LonelySail/pull/204">控线与纪念卡</a></li>
-      <li><strong>舱内与甲板。</strong>在丹霞后舱点灯，烛光会照亮茶桌与黄铜镜筒。驳船的木桶、绳柄船箱也有了贴近甲板的柔和暗影。<a href="https://github.com/Ares-X/LonelySail/pull/205">船上材质改动</a></li>
-      <li><strong>启航与快航。</strong>封面和海域加载提示加入刻度罗盘，开启系统「减少动态效果」时指针保持静止。这一批也改善了首帧、海面与快航的绘制，并修复旧标签页占用存档时的升级流程。</li>
+      <li>启航后在「海图 → 海上偶遇 → 邀请朋友」生成一条邀请链接。朋友确认后，两人在会合点附近开始一段单独存档的航程。发起人可以随时撤销邀请。<a href="{{SITE}}guide/#encounters">具体步骤</a></li>
+      <li>钓具多了「辅助控线」：按住收线时，会按线的张力自动放线、收线。扬竿和抄网还是自己来。</li>
+      <li>在鱼谱里挑一条鱼（最近钓的、第一条或最重的），可以下载一张纪念卡，上面印着这条鱼的花纹、尺寸和钓到它的海域。</li>
+      <li>丹霞的后舱可以点灯，烛光照着茶桌和黄铜望远镜。船舱木作和驳船货物的材质也细了一些。</li>
+      <li>首帧出得更快，快航更顺。修复：旧的游戏标签页开着时，新版本升级存档会卡住。</li>
+      <li>官网上线，有中文、英文、日文三版。</li>
     </ul>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/222">本次正式发布说明</a> · <a href="{{GAME}}">进入游戏</a></p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/222">发布说明</a></p>
   </section>
   <section aria-labelledby="public-release">
-    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 正式发布</p>
-    <h2 id="public-release">航海更新与双人在线偶遇</h2>
+    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time></p>
+    <h2 id="public-release">海上偶遇、漂流瓶，从白鹭开始攒船</h2>
     <ul>
-      <li><strong>相逢海上。</strong>海图可分享航点、投放匿名漂流瓶，也可主动开启双人偶遇，看到附近玩家的船位、航向、船型和帆态。</li>
-      <li><strong>从白鹭开始置办船队。</strong>新船长携 120 银币出港，靠港可买船和换乘。风浪会损伤船体，遇上海难可进入救生流程。</li>
-      <li><strong>灯岬港增设外海测候。</strong>选择风口或南缘，驶到观测区减速记录天气，再把测候簿带回港口。<a href="https://github.com/Ares-X/LonelySail/pull/184">测候委托</a></li>
-      <li><strong>循鸟迹找鱼。</strong>注意盘旋的燕鸥和水花，鱼谱会留下最近钓获个体的花纹，首获与最重纪录另存。<a href="https://github.com/Ares-X/LonelySail/pull/198">八海域实钓记录</a></li>
-      <li><strong>举镜记录海上见闻。</strong>鲸背、低飞的海鸟或雾中的漂灯，都可以用望远镜观察，再将发现记入手记。<a href="https://github.com/Ares-X/LonelySail/pull/194">航海时代的物件与船只</a></li>
-      <li><strong>启航反馈提前。</strong>程序仍在下载时就可点击启航，看到指令确认与海景准备进度。<a href="https://github.com/Ares-X/LonelySail/pull/195">首次启航改动</a></li>
+      <li>海图上可以分享航点，可以扔匿名漂流瓶。也可以打开双人偶遇，看见附近另一位玩家的船、航向、船型和帆。偶遇默认关着，要自己打开。</li>
+      <li>新船长带 120 银币从白鹭起步，靠港可以买船、换船。风浪会把船打坏，沉船后有一段救生过程。</li>
+      <li>灯岬港可以接外海测候：开到风口或南缘的观测区，减速记下天气，再把测候簿带回港。</li>
+      <li>有燕鸥盘旋、有水花的地方多半有鱼。每条鱼的花纹都不一样，鱼谱里画的是你最近钓到的那一条，第一条和最重的一条另外留着。</li>
+      <li>望远镜能看鲸背、低飞的海鸟和雾里的漂灯，看到的记进手记。</li>
     </ul>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/202">本次正式发布说明</a> · <a href="{{GAME}}">进入游戏</a></p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/202">发布说明</a></p>
   </section>
   <section aria-labelledby="first-release">
-    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 较早的正式发布</p>
-    <h2 id="first-release">LonelySail 正式靠港</h2>
-    <p>网页与离线版采用《孤帆》与 LonelySail 的统一名称，正式游戏落在 <a href="https://lonelysail.app/">lonelysail.app</a>。这批版本也已包含风剪松岛营地，可以抛锚登岸，把刚钓到的鱼带到火塘旁。<a href="https://github.com/Ares-X/LonelySail/pull/177">域名与正式发布说明</a></p>
+    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time></p>
+    <h2 id="first-release">改名 LonelySail，搬到 lonelysail.app</h2>
+    <p>游戏统一叫《孤帆》，英文名 LonelySail，正式地址改为 <a href="https://lonelysail.app/">lonelysail.app</a>。旧书签和旧存档照常能用。这一版已经有风剪松岛营地：在湾里抛锚，上岸，把刚钓的鱼拿到火塘边烤。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/177">发布说明</a></p>
+  </section>
+  <section aria-labelledby="first-online">
+    <p class="article-meta"><time datetime="2026-12-06">2026 年 12 月 6 日</time></p>
+    <h2 id="first-online">第一次放到网上</h2>
+    <p>游戏第一次能在浏览器里直接打开。当时放在 GitHub Pages 上，12 月 7 日先挪到 Vercel，当天又搬到现在的地址。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/53">当时的改动</a></p>
   </section>
 </div>
