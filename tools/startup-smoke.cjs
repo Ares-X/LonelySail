@@ -230,15 +230,21 @@ async function checkPassages(browser) {
 async function checkTempleEntry(browser) {
   const page=await browser.newPage({viewport:{width:720,height:480},offline:true});
   try {
-    await page.goto(game);
+    // This departure's view holds the home berth, so its cargo is loaded and casting.
+    await page.goto(game+'?seed=4');
     await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready');
     assert.ok(await page.evaluate(()=>sailQA.PR.undersea?.u.uEye && !!sailQA.PR.plankton?.u.uSite),
       'The two underwater programs are linked before the helm is handed over');
-    await page.locator('#launch').click();
-    await page.evaluate(()=>{
+    // The berth's cargo casts a shadow. Leaving the berth within one frame frees its buffers, which must not
+    // break the frame that is being recorded.
+    await page.waitForFunction(()=>sailQA.harbourRenderer.cargoCasters>0);
+    await page.evaluate(async()=>{
       sailQA.Waves.originX=sailQA.templeSite.x+18; sailQA.Waves.originZ=sailQA.templeSite.z;
-      sailQA.Boat.x=sailQA.Boat.z=0; sailQA.TempleView.update();
+      sailQA.Boat.x=sailQA.Boat.z=0; sailQA.TempleView.update(); sailQA.render();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     });
+    assert.equal(await page.evaluate(()=>document.getElementById('err').textContent),'');
+    await page.locator('#launch').click();
     await page.locator('#temple-look').click();
     assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,sailQA.runtimeHalted]),[true,false]);
     await page.clock.install();
