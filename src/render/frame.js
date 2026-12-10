@@ -12,6 +12,7 @@ import { DriftIce } from '../wildlife/ice-and-reef.js';
 import { LanternJellies, Schools, StarTide } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { vessel } from './scene-resources.js';
+import { bakeRipples } from './passes/ripples.js';
 import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
@@ -99,6 +100,7 @@ function drawVoyageFrame(omit, timer) {
   // pixel, with the distance to the eye in alpha.
   const shadedImage=RT.shadedImage;
   drawSkyBase(timer);
+  bakeRipples(timer);
   if(shadedImage){
     beginPass(RT.shadedFBO,{clear:[0,0,0,0],depth:1,label:'shaded image'});
     landDepth();
