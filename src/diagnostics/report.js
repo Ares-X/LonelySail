@@ -10,13 +10,14 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { OVR, SeaRisk, Weather } from '../world/weather.js';
 import { lastBreakdown } from './breakdown.js';
+import { diagnose } from './diagnosis.js';
 import { parseJSON, readSession, removeSession, writeSession } from '../storage/keys.js';
 import { coastWork } from '../world/coastlines.js';
 import { summarize } from './stats.js';
-import { gpuCapabilities, system } from './system.js';
+import { environment, gpuCapabilities, system } from './system.js';
 import { Telemetry, WINDOW_MS, tierName } from './telemetry.js';
 
-const SCHEMA = 'lonelysail-telemetry/4', LAST_KEY = 'lone-sail.telemetry-last';
+const SCHEMA = 'lonelysail-telemetry/5', LAST_KEY = 'lone-sail.telemetry-last';
 
 const round = value => value === null || value === undefined ? null : Math.round(value * 100) / 100;
 const fps = ms => ms ? round(1000 / ms) : null;
@@ -83,7 +84,7 @@ function backend(info) {
 
 // The part of the report that needs no frame history: what a failure notice copies when the panel was never on.
 function baseline() {
-  return {schema:SCHEMA, generatedAt:new Date().toISOString(), uptimeMs:Math.round(performance.now()), build:build(), system:system(),
+  return {schema:SCHEMA, generatedAt:new Date().toISOString(), uptimeMs:Math.round(performance.now()), build:build(), system:system(), environment:environment(),
     backend:backend(Telemetry.adapterInfo()), graphics:graphics(), context:context(), resources:resources(), stability:stability(null),
     events:Telemetry.enabled ? Telemetry.events() : [], previousSession:previous()};
 }
@@ -100,16 +101,16 @@ function collect(now) {
   }
   const roles = {main:{draws:0, triangles:0}, reflection:{draws:0, triangles:0}, shadow:{draws:0, triangles:0}};
   for (const pass of s.passList) { roles[pass.role].draws += pass.lastDraws; roles[pass.role].triangles += pass.lastTriangles; }
-  return {
+  const report = {
     schema:SCHEMA, generatedAt:new Date().toISOString(), uptimeMs:Math.round(now), windowSeconds:WINDOW_MS / 1000,
-    build:build(), system:system(), backend:backend(info), graphics:graphics(), context:context(),
+    diagnosis:null, build:build(), system:system(), environment:environment(), backend:backend(info), graphics:graphics(), context:context(),
     frame:{paused:s.paused || document.hidden, intervalMs:timing(sums.interval), presentMs:timing(sums.present),
       rafFps:fps(sums.interval.mean), presentFps:fps(sums.present.mean)},
-    cpu:{callbackMs:timing(sums.callback), simulationMs:timing(sums.simulation), submitMs:timing(sums.submit)},
+    cpu:{callbackMs:timing(sums.callback), simulationMs:timing(sums.simulation), submitMs:timing(sums.submit), longTasks:longTasks(s, now)},
     gpu:{supported:info.features.timestampQuery, wholeFrameMs:info.features.timestampQuery ? timing(sums.gpu) : null,
       sampleAgeMs:s.gpuAt ? Math.round(now - s.gpuAt) : null, requests:s.gpuRequests, samples:s.gpuSamples,
       passes, passesAdditive:false},
-    configurations:configurations(s, now),
+    configurations:configurations(s, now), trend:s.trend.slice(),
     geometry:{drawsSubmitted:s.last.draws, trianglesSubmitted:s.last.triangles, passes:s.last.passes, byRole:roles},
     resources:resources(), breakdown:lastBreakdown(),
     streaming:{coast:coastWork(), modelsAwaitingUse:preparedModelCount(), failures:null, bytesTransferred:null},
@@ -117,11 +118,27 @@ function collect(now) {
     events:Telemetry.events(), eventsDropped:Math.max(0, s.eventsTotal - s.eventCount),
     previousSession:previous()
   };
+  // The conclusion reads every figure above and leads the report.
+  report.diagnosis = diagnose(report);
+  return report;
+}
+
+// Main-thread tasks over 50 ms in the window, where the browser reports them (Chromium); null elsewhere.
+function longTasks(s, now) {
+  if (!PerformanceObserver.supportedEntryTypes.includes('longtask')) return null;
+  const since = Telemetry.windowStart(now), ring = s.longTasks, {start, end} = s.excluded;
+  let count = 0, totalMs = 0, maxMs = 0;
+  for (let i = 0; i < ring.size; i++) {
+    const at = ring.slot(i);
+    if (ring.times[at] < since || ring.times[at] >= start && ring.times[at] <= end) continue;
+    count++; totalMs += ring.values[at]; maxMs = Math.max(maxMs, ring.values[at]);
+  }
+  return {count, totalMs:round(totalMs), maxMs:round(maxMs)};
 }
 
 // The cheap figures of the collapsed chip: two sorts, no pass list, no events.
 function chip(now) {
-  const s = Telemetry.state, since = now - WINDOW_MS, frames = summarize(s.interval, since), gpu = summarize(s.config.gpu, since);
+  const s = Telemetry.state, since = Telemetry.windowStart(now), frames = summarize(s.interval, since), gpu = summarize(s.config.gpu, since);
   return {rafFps:fps(frames.mean), p95:frames.p95, gpuMs:gpu.count ? gpu.p50 : null, gpuSupported:Telemetry.gpuSupported};
 }
 

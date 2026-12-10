@@ -2,7 +2,7 @@ import { harbourAt } from './port.js';
 import { Activity } from '../voyage/activity.js';
 import { HARBOURS, chartLeg } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, confirmAction, officeIcon, toast } from '../ui/dom.js';
+import { byId, confirmAction, officeIcon, settle, toast } from '../ui/dom.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Chart, bearingText, courseTo, distanceText } from '../navigation/chart.js';
@@ -66,9 +66,7 @@ const PortOffice = {
     this.status.textContent='';
     this.refresh();
     this.content.scrollTop=0;
-    // A new page settles in; ledger refreshes on the same page stay still.
-    if (!matchMedia('(prefers-reduced-motion:reduce)').matches)
-      this.content.animate([{opacity:0,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:180,easing:'cubic-bezier(.22,.8,.24,1)'});
+    settle(this.content); // a new page settles in; ledger refreshes on the same page stay still
   },
   // What this harbour can settle right now, most pressing first.
   dueHere(port) {

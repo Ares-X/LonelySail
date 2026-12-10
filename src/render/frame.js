@@ -12,6 +12,7 @@ import { DriftIce } from '../wildlife/ice-and-reef.js';
 import { LanternJellies, Schools, StarTide } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { vessel } from './scene-resources.js';
+import { bakeRipples } from './passes/ripples.js';
 import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
@@ -42,7 +43,7 @@ function seaReflectionView(vp) {
 
 // The parts of the scene pass a frame draws. The diagnostic breakdown (src/diagnostics/breakdown.js) turns one off at a time
 // and times the frame without it; nothing else changes them.
-const sceneParts = {land:true, ocean:true, sky:true, rigging:true, effects:true};
+const sceneParts = {land:true, ocean:true, sky:true, rigging:true, effects:true, mist:true};
 
 let wildlifeFrameTime = -1;
 function drawVoyageFrame(omit, timer) {
@@ -103,6 +104,7 @@ function drawVoyageFrame(omit, timer) {
   // pixel, with the distance to the eye in alpha.
   const shadedImage=RT.shadedImage;
   if (sceneParts.sky) drawSkyBase(timer);
+  if (sceneParts.ocean) bakeRipples(timer);
   if(shadedImage){
     beginPass(RT.shadedFBO,{clear:[0,0,0,0],depth:1,label:'shaded image'});
     landDepth();
@@ -136,8 +138,8 @@ function drawVoyageFrame(omit, timer) {
   if(resolved){
     endPass();
     resolveSceneDepth();
-    if(mist) drawSeaMist(W, mist, timer);
-    if(fire) CampFirePass.draw(fire, timer);
+    if(mist && sceneParts.mist) drawSeaMist(W, mist, timer);
+    if(fire && sceneParts.mist) CampFirePass.draw(fire, timer);
     beginPass(RT.sceneFBO,{label:'scene late'});
   }
   if (sceneParts.effects) {
