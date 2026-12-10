@@ -39,6 +39,7 @@ function placeSea(P) {
   Waves.bind(P);
   setU(P, 'uGaleSea', galeSea); setU(P,'uGustWater',gustWater);
   setU(P, 'uAftTaper', Boat.ship.sternTaper); setU(P,'uWaistRise',Boat.ship.waistRise || 0);
+  setU(P, 'uCoaming', Boat.ship.coaming || 0);
   setU(P, 'uHullSize', [Boat.ship.beam/2.24, Boat.ship.depth, Boat.ship.length/7, Boat.ship.hullOffset]);
   setU(P, 'uBoatInv', Boat.inv); setU(P, 'uBoatPos', [Boat.x, Boat.y, Boat.z]);
   setU(P,'uBowHead',bowHead);
@@ -87,7 +88,6 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBlur', [mirrorBlurLevels(W), MirrorView.level]);
   setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
   setU(P, 'uTrail', Trail.u); setU(P, 'uTrailFlow', Trail.flow); setU(P, 'uTrailN', Trail.n); setU(P, 'uTrailBounds', Trail.bounds);
-  setU(P, 'uCoaming', Boat.ship.coaming || 0);
   if(Boat.ship.hullOffset) setU(P,'uBridgeDeck',vessel.sprayPlatform);
   const IU = Islands.uniforms(Cam.vp);
   bindTexture(P,'uShoreSurvey',shoreSurvey);
