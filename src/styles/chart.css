@@ -88,9 +88,6 @@
 #quay-reply small{display:block;color:#eed5a5;font:12px/1.45 var(--sans)}
 #hud.fishing-active #quay-reply{display:none}
 #sail-orders:has(#quay-deliver:not([hidden]),#quay-reply:not([hidden])) #toast[data-kind=landmark]{display:none}
-@media(max-width:760px), (max-height:440px){
-  #sail-orders:has(#quay-deliver:not([hidden]),#quay-reply:not([hidden])) #toast{position:static;transform:none;justify-self:start}
-}
 #help{width:min(760px,calc(100vw - 40px));height:min(600px,calc(100dvh - 58px));overflow:hidden;background:#f1ede1;color:#263f49;border-color:#758286}
 #help[open]{display:grid;grid-template:auto minmax(0,1fr) / 148px minmax(0,1fr)}
 #help .panel-head{grid-column:1/-1;background:#142d39;color:#f7edd8;padding:12px 18px;border:0}

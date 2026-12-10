@@ -5,7 +5,7 @@ import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
 import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
-import { byId, closeDeckTools, setReadout, toast } from '../ui/dom.js';
+import { byId, closeDeckTools, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { bootRoot, isDepartureQueued } from '../startup/cover-state.js';
@@ -612,18 +612,26 @@ const VoyageSurvival = {
       const port=harbourAt();
       if (port && Math.hypot(Boat.u,Boat.v)<1.1) this.berth=port.id;
     }
-    const a=this.lookout, notice=byId('voyage-danger');
-    notice.hidden=!underway || !a || this.phase!=='aboard' || a.seconds<=0;
-    CompassTape.mark('wave-mark',notice.hidden?null:-(a.bearing-Boat.heading)/radiansPerDegree);
-    if (!notice.hidden) {
+    // The urgent band carries whatever can sink the ship: an incoming crest and a
+    // flooding hold. It stays up in view mode and while fishing, and clears itself.
+    const a=this.lookout, notice=byId('voyage-danger'), aboard=underway && this.phase==='aboard';
+    const crest=aboard && a && a.seconds>0, condition=this.condition(), flooding=aboard && this.flood>=.05;
+    const lines=[];
+    if (crest) {
       const degrees=Math.round((360-a.bearing/radiansPerDegree%360)%360);
       const action=Fishing.phase==='off'?'收帆迎浪':'退出船钓，收帆迎浪';
-      setReadout(notice,`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · ${action}`);
+      lines.push(`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · ${action}`);
     }
+    if (flooding) {
+      const rising=condition<Shipyard.floodThreshold(Boat.ship.id);
+      lines.push(`船舱进水 ${Math.round(this.flood*100)}% · ${rising?'仍在上涨，进港修船':'正在排出'}`);
+    }
+    CompassTape.mark('wave-mark',crest?-(a.bearing-Boat.heading)/radiansPerDegree:null);
+    notice.hidden=!lines.length;
+    if (lines.length) { setReadout(notice,lines.join('\n')); setReadoutAttribute(notice,'data-lines',String(lines.length)); }
     const water=byId('voyage-waterline');
-    const condition=this.condition();
-    water.hidden=this.phase!=='aboard' || !underway || (condition>=95 && this.flood<.05);
-    if (!water.hidden) setReadout(water,`船况 ${condition}% · 进水 ${Math.round(this.flood*100)}%`);
+    water.hidden=!aboard || condition>=95;
+    if (!water.hidden) setReadout(water,`船况 ${condition}%`);
     const swim=byId('voyage-swim'); swim.hidden=this.phase!=='overboard';
     byId('hud').classList.toggle('survival-swimming',!swim.hidden);
     if (!swim.hidden) {
