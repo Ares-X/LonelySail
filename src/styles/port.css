@@ -1,41 +1,48 @@
 /* The harbour ledger. Dark engraved cover, brass tools and a warm reading surface. */
+/* The harbour office is an instrument: a dark frame like the sailing HUD. The ledger inside stays
+   paper, a sheet on the desk, with its goods plates and letters. */
 #port-office{
   --ledger-ink:#263940;--ledger-muted:#596267;--ledger-rule:#d7cdb8;--ledger-green:#254654;--ledger-brass:#89612f;
-  width:min(890px,calc(100vw - 40px));height:min(618px,calc(100dvh - 58px));max-height:calc(100dvh - 22px);
-  overflow:hidden;border:1px solid #887e64;border-radius:9px;background:#172c37;color:var(--ledger-ink);
-  box-shadow:0 22px 78px #07191eb0
+  width:min(980px,calc(100vw - 40px));height:min(720px,calc(100dvh - 58px));max-height:calc(100dvh - 22px);
+  overflow:hidden;border:1px solid var(--hud-line);border-radius:8px;background:#0b1f26f2;color:var(--ledger-ink);
+  box-shadow:0 24px 60px #03101580
 }
-#port-office[open]{display:grid;grid-template: auto minmax(0,1fr) / 165px minmax(0,1fr)}
-#port-office::backdrop{background:#081a23a1}
+#port-office[open]{display:grid;grid-template: auto minmax(0,1fr) / 176px minmax(0,1fr)}
+#port-office::backdrop{background:#06151b73}
+/* Wide screens: a tall sheet on the right, the harbour stays in view on the left. */
+@media(min-width:1180px) and (min-height:620px){
+  #port-office:not(.reading-letter){margin:calc(var(--hud-top) + 48px) var(--hud-right) auto auto;height:calc(100dvh - var(--hud-top) - var(--hud-foot) - 60px);max-height:820px}
+  #port-office::backdrop{background:linear-gradient(90deg,#06151b14,#06151b8c 70%)}
+}
 .office-icon{width:20px;height:20px;display:inline-block;vertical-align:middle;flex:none}
 #port-office .panel-head{
-  grid-column:1/-1;position:relative;isolation:isolate;display:flex;align-items:center;gap:18px;min-height:100px;padding:18px 26px;
-  color:#fff4d6;border:0;border-bottom:1px solid #a48c62;background-color:#162e38;
-  background-image:linear-gradient(90deg,#152c37 0%,#172f39da 26%,#182d3640 55%,#142a35b3 100%),var(--office-frontispiece);
-  background-size:100% 100%,100% auto;background-position:center,center 53%;background-repeat:no-repeat
+  grid-column:1/-1;position:relative;isolation:isolate;display:flex;align-items:center;gap:14px;min-height:60px;padding:8px 10px 8px 20px;
+  color:var(--hud-ink);border:0;border-bottom:1px solid var(--hud-line);background-color:#0b1f26;
+  background-image:linear-gradient(90deg,#0b1f26 34%,#0b1f26c7 58%,#0b1f26b3),var(--office-frontispiece);
+  background-size:100% 100%,auto 260%;background-position:center,right 53%;background-repeat:no-repeat
 }
-.office-heading{margin-right:auto}
+.office-heading{margin-right:auto;display:flex;align-items:baseline;gap:14px;min-width:0}
 .office-location,.office-purse{display:inline-flex;align-items:center;gap:6px}
-.office-location{color:#e7dbba;font:550 12px/1.3 var(--sans);letter-spacing:.06em}
+.office-location{order:2;color:var(--hud-dim);font:500 12px/1.3 var(--sans);letter-spacing:.06em;white-space:nowrap}
 .office-location svg{width:14px;height:14px}
-#office-title{margin:5px 0 0;color:#fff6e1;font:600 32px/1.14 var(--serif);letter-spacing:.06em}
-.office-purse{padding:6px 9px;border-radius:4px;color:#ffe3a7;background:#132831db;font:550 14px/1.4 var(--sans);font-variant-numeric:tabular-nums}
+#office-title{margin:0;color:var(--hud-ink);font:600 24px/1.2 var(--serif);letter-spacing:.08em;white-space:nowrap}
+.office-purse{padding:0 6px;color:var(--hud-brass);background:transparent;font:600 15px/1.4 var(--sans);font-variant-numeric:tabular-nums}
 .office-purse svg{width:17px;height:17px}
-#port-office .panel-close{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;min-height:42px;padding:6px 10px;color:#fff4dc;font:550 13px/1.35 var(--sans);border-radius:5px;background:#152b35ed;border:1px solid #c8b9928c}
-#port-office .panel-close:hover{background:#354b54}
+#port-office .panel-close{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;min-height:44px;padding:6px 12px;color:var(--hud-ink);font:500 13px/1.35 var(--sans);border-radius:4px;background:transparent;border:1px solid var(--hud-line)}
+#port-office .panel-close:hover{border-color:var(--hud-brass);color:var(--hud-brass);background:transparent}
 #port-office .panel-close svg{width:17px}
-#office-tabs{display:flex;flex-direction:column;gap:11px;padding:14px 12px;overflow:auto;background:#1a323e;color:#f0e7d2;border-right:1px solid #11242f;scrollbar-width:thin}
-.office-stations h3{margin:0 8px 6px;color:#b9c4c2;font:500 11px/1.5 var(--sans);letter-spacing:.12em}
-#office-tabs button{width:100%;display:flex;align-items:center;gap:10px;min-height:40px;padding:7px 10px;text-align:left;border:1px solid transparent;border-radius:4px;background:transparent;color:#dfedef;font:550 14px/1.25 var(--sans)}
-#office-tabs button svg{width:18px;height:18px;color:#a8bec1}
-#office-tabs button:hover{background:#263f4c}
-#office-tabs button[aria-pressed=true]{color:#fff1c9;background:#314955;border-color:#b99e6a66;box-shadow:inset 2px 0 #e3bd7c}
-#office-tabs button[aria-pressed=true] svg{color:#f4ce91}
+#office-tabs{display:flex;flex-direction:column;gap:11px;padding:14px 10px;overflow:auto;background:transparent;color:var(--hud-ink);scrollbar-width:thin}
+.office-stations h3{margin:0 8px 6px;color:var(--hud-dim);font:500 11px/1.5 var(--sans);letter-spacing:.12em}
+#office-tabs button{width:100%;display:flex;align-items:center;gap:10px;min-height:40px;padding:7px 10px;text-align:left;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--hud-ink);font:500 14px/1.25 var(--sans)}
+#office-tabs button svg{width:18px;height:18px;color:var(--hud-dim)}
+#office-tabs button:hover{background:#f6efdf0f}
+#office-tabs button[aria-pressed=true]{color:var(--hud-brass);background:#f6efdf12;border-color:transparent;box-shadow:inset 2px 0 var(--hud-brass)}
+#office-tabs button[aria-pressed=true] svg{color:var(--hud-brass)}
 #office-tabs .station-name{display:none}
 /* Business waiting at this harbour: deliverable cargo, fish in the hold, a hull to mend. */
 #office-tabs button{position:relative}
-#office-tabs button[data-due]::after{content:"";position:absolute;top:9px;left:24px;width:7px;height:7px;border-radius:50%;background:#f0c57d;box-shadow:0 0 0 2px #1a323e}
-#office-desk{min-width:0;min-height:0;display:flex;flex-direction:column;background:#f4efdf}
+#office-tabs button[data-due]::after{content:"";position:absolute;top:9px;left:24px;width:7px;height:7px;border-radius:50%;background:#f0c57d;box-shadow:0 0 0 2px #0b1f26}
+#office-desk{min-width:0;min-height:0;display:flex;flex-direction:column;margin:10px 10px 10px 0;overflow:hidden;border-radius:4px;background:#f4efdf}
 #office-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ac9e7e transparent;padding:9px 26px 22px;color:var(--ledger-ink);font:14px/1.55 var(--sans);background:linear-gradient(115deg,#f9f5e9,#f0eadb)}
 #office-content h3{color:#344b3d;font:650 19px/1.32 var(--serif);margin:16px 0 8px}
 #office-content p{line-height:1.55;margin:8px 0}
@@ -51,7 +58,7 @@
 #office-content select{color:#273d32;background-color:#faf4e4;max-width:100%}
 #office-content button:disabled{color:#646756;background:#e1e1cf;border-color:#c3c6af;opacity:1;cursor:default}
 #port-office :focus-visible{outline:3px solid #a6552c;outline-offset:2px}
-#port-office :is(.panel-head,#office-tabs) :focus-visible{outline-color:#ffe096}
+#port-office :is(.panel-head,#office-tabs) :focus-visible{outline-color:var(--hud-brass)}
 .port-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--ledger-rule)}
 .port-row>button{flex-shrink:0}.port-copy{min-width:0}.port-copy strong,.port-copy small{display:block}
 .port-copy strong{font:600 16px/1.45 var(--serif)}.port-copy small{margin-top:3px;font:13px/1.5 var(--sans);color:var(--ledger-muted)}
@@ -123,8 +130,10 @@
 @media(max-width:670px){
   #port-office{width:calc(100vw - 12px);height:min(652px,calc(100dvh - 18px));max-height:calc(100dvh - 12px)}
   #port-office[open]:not(.reading-letter){grid-template: auto auto minmax(0,1fr) / minmax(0,1fr)}
-  #port-office .panel-head{min-height:79px;gap:8px;padding:11px 14px;background-size:100% 100%,auto 160%;background-position:center,center}
-  #office-title{font-size:25px}.office-location{font-size:11px}.office-purse{font-size:13px}
+  #port-office .panel-head{min-height:56px;gap:8px;padding:6px 8px 6px 14px}
+  .office-location{display:none}#office-title{font-size:20px}.office-purse{font-size:14px}
+  #port-office .panel-close span{display:none}
+  #office-desk{margin:0 6px 6px}
   #office-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:5px 6px;border:0;overflow:visible}
   .office-stations{display:contents}.office-stations h3,#office-tabs .station-full{display:none}
   #office-tabs .station-name{display:inline}
@@ -141,9 +150,13 @@
 }
 @media(max-height:510px){
   #port-office{height:calc(100dvh - 12px);max-height:calc(100dvh - 12px)}
-  #port-office .panel-head{min-height:56px;padding:5px 16px}
-  .office-heading{display:flex;align-items:center;gap:12px}#office-title{font-size:22px;margin:0}
+  #port-office[open]:not(.reading-letter){grid-template-columns:62px minmax(0,1fr)}
+  #office-tabs{gap:2px;padding-inline:6px}.office-stations h3,#office-tabs .station-full{display:none}
+  #office-tabs button{justify-content:center;padding:4px}
+  #port-office .panel-head{min-height:46px;padding:2px 8px 2px 16px}
+  #office-title{font-size:19px}.office-location{display:none}
   #office-tabs{padding-block:5px}#office-content{padding-bottom:9px}
+  #office-desk{margin:6px 6px 6px 0}
 }
 @media(pointer:coarse){
   #office-tabs button,#port-office .panel-close,#port-office #office-content :is(button,select){min-width:44px;min-height:44px}
