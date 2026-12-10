@@ -608,5 +608,25 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "old-oak-bucket",
+    "version": "v2-swinging-bail",
+    "title": "港口铁箍旧橡木桶 · 活动提手",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "保留原桶身、铁箍和贴图，修提手两端并允许在原扣耳上双向摆动。尚未接入游戏。",
+    "author": "Tevy",
+    "license": "CC0-1.0",
+    "source": "https://tevy.dev/models/old-oak-bucket",
+    "model": "art/studio/old-oak-bucket/v2-swinging-bail/model.glb",
+    "images": [
+      {
+        "file": "art/studio/old-oak-bucket/v2-swinging-bail/preview.webp",
+        "label": "本地前后摆动实渲",
+        "kind": "preview"
+      }
+    ]
   }
 ]

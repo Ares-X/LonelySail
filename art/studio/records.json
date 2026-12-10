@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "old-oak-bucket",
+    "version": "v2-swinging-bail",
+    "publish": false,
+    "thumbnail": "art/studio/old-oak-bucket/v2-swinging-bail/preview.webp"
   }
 ]
