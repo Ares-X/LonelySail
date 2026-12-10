@@ -1,5 +1,6 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
+import { HelmAssist } from '../input/helm-assist.js';
 import { byId, toast } from '../ui/dom.js';
 import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage } from '../voyage/catalog.js';
@@ -191,7 +192,7 @@ function startVoyage() {
   Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : harbourReach;
   if (companionDeparture) Boat.heading=companionDeparture.heading;
   if (fromRlyeh) Cam.yawOff = 0;
-  Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = true;
+  Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = HelmAssist.trim;
   if (harbourPassage) {
     const W=Weather.cur;
     Boat.area=departureSailArea(W.wind);

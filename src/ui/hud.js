@@ -9,6 +9,7 @@ import { graphicsRecoveryKey, graphicsRecoveryMode, voyageStoragePrefix } from '
 import { Globe, HARBOURS, SeaRegions } from '../world/geography.js';
 import { TAU, clamp, bearingDeg, compassPoint } from '../core/math.js';
 import { Waves } from '../world/waves.js';
+import { ASSIST_PRESETS, HelmAssist } from '../input/helm-assist.js';
 import { skyReading } from '../world/sky.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
@@ -159,6 +160,17 @@ const UI = {
         CampAudio.setEnabled(layer,input.checked);
       });
     }
+    const preset=byId('assist-preset'), assistBoxes={trim:byId('assist-trim'),reef:byId('assist-reef'),hold:byId('assist-hold')};
+    const showAssist=()=>{
+      preset.value=HelmAssist.preset();
+      for (const [key,box] of Object.entries(assistBoxes)) box.checked=HelmAssist[key];
+    };
+    preset.onchange=()=>{
+      for (const [key,on] of Object.entries(ASSIST_PRESETS[preset.value])) HelmAssist.set(key,on);
+      showAssist(); this.gauge();
+    };
+    for (const [key,box] of Object.entries(assistBoxes)) box.onchange=()=>{ HelmAssist.set(key,box.checked); showAssist(); this.gauge(); };
+    showAssist();
     Snd.musicOn=readLocal('lone-sail.music-muted')!=='1';
     byId('music-toggle').onclick=()=>this.toggleMusic();
     applyVolume();
@@ -798,7 +810,7 @@ const UI = {
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? '正提下层横帆脚' : '主帆索已松开') : (ship.squareRig ? '下层横帆重新展开' : '主帆重新吃风'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? '阵风压舷 · 可卸风'
       : Boat.awa < noGo ? '迎风失速 · 偏离来风' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索'
-      : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : reach + (Boat.luff > .48 ? ' · 帆缘拍动' : PassagePilot.departureHeading!==null ? ' · 出港稳舵' : ' · 帆已吃风'));
+      : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : reach + (Boat.luff > .48 ? ' · 帆缘拍动' : PassagePilot.departureHeading!==null ? ' · 稳舵' : ' · 帆已吃风'));
     setReadoutAttribute(this.cv,'title',(ship.squareRig ? '横桁角 ' : '帆角 ') + Math.round(Math.abs(ship.squareRig ? Boat.yard : Boat.boom)*180/Math.PI) + '°');
     setReadoutAttribute(byId('trim-mode'), 'aria-pressed', String(Boat.autoTrim));
     setReadout(byId('trim-mode'), (Boat.autoTrim ? '自动调帆' : '手动调帆') + ' · 帆 ' + Math.round(Boat.area * 100) + '%');
