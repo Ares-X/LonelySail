@@ -168,6 +168,10 @@ async function checkPassages(browser) {
     await label.evaluate(el=>el.click());
     assert.deepEqual(await read(),first,'The weather description is passive');
     const seen=[first.weather];
+    const intro=page.locator('#departure-intro');
+    const seenCopy=[await intro.textContent()];
+    const approvedCopy=["岸上的灯火渐渐远去。没有非去不可的地方，也不必急着归来。","海图上还有许多空白。趁风还在，去看看远处的海。","海图上有些地方没有名字。偶尔，归来的水手也不愿谈起它们。","远处的灯塔守着归港的船。再往外，便是你未曾见过的海。","天地辽阔，此身如舟。","群星不知我们的命运。不息之海上，仍有一盏孤灯。"];
+    assert.ok(approvedCopy.includes(seenCopy[0]));
     for(let i=0;i<7;i++) {
       await page.clock.fastForward(11000);
       const sample=await read();
@@ -177,9 +181,22 @@ async function checkPassages(browser) {
       assert.ok(Math.abs(hour-sample.hour)<.1,`The ship clock reached ${hour} for ${sample.weather} at ${sample.hour}`);
       assert.notEqual(sample.weather,seen.at(-1));
       seen.push(sample.weather);
+      const copy=await intro.textContent();
+      assert.ok(approvedCopy.includes(copy),copy);
+      assert.notEqual(copy,seenCopy.at(-1),'Cover copy does not repeat on adjacent scenes');
+      seenCopy.push(copy);
     }
     assert.deepEqual(seen.slice(0,7).sort(),['晨间薄雾','微风','晴朗','小雨','风暴','雷暴','暴雨'].sort());
     console.log('Automatic first-screen passages:',seen.join(', '));
+    // A slow startup can consume part of a copy round before the first frame.
+    for (let i=0;i<5;i++) {
+      await page.clock.fastForward(11000);
+      const copy=await intro.textContent();
+      assert.ok(approvedCopy.includes(copy),copy);
+      assert.notEqual(copy,seenCopy.at(-1));
+      seenCopy.push(copy);
+    }
+    assert.deepEqual([...new Set(seenCopy)].sort(),approvedCopy.sort(),'All approved cover lines appear');
     const passage=await page.evaluate(()=>{
       const before={x:sailQA.Boat.x,z:sailQA.Boat.z,heading:sailQA.Boat.heading,hour:sailQA.Weather.hour};
       const waiting=!sailQA.underway;
@@ -195,7 +212,9 @@ async function checkPassages(browser) {
       window.latePassages=0;
       document.addEventListener('departurepassagechange',()=>window.latePassages++);
     });
+    const castoffCopy=await intro.textContent();
     await page.clock.fastForward(22500);
+    assert.equal(await intro.textContent(),castoffCopy,'Cover text stops at castoff');
     assert.deepEqual(await page.evaluate(()=>[window.latePassages,sailQA.Weather.ovr,sailQA.underway]),[0,-1,true]);
     await page.goto(game+'?test');
     await page.waitForFunction(()=>window.sailQA?.rendererReady && document.documentElement.hasAttribute('data-manual-frames'));

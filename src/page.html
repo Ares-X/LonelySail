@@ -8,7 +8,7 @@
 <link rel="canonical" href="https://lonelysail.app/">
 <link rel="icon" type="image/png" sizes="180x180" href="assets/ui/favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/ui/favicon.png">
-<meta name="description" content="一款可以自由航行的帆船游戏。掌舵穿过八片相连的海域，在港口捎信、在浅湾垂钓。">
+<meta name="description" content="《孤帆》是一款开放世界航海游戏。古老的海图、无名的岛屿与未曾归来的船；驶向未知的海，也可在风雨之外寻得安宁。">
 <!-- startup -->
 <!-- styles -->
 </head>
@@ -19,10 +19,9 @@
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
     <span id="departure-weather" hidden></span>
-    <!-- departure-passages -->
     <div id="departure-bearing" aria-hidden="true"><span class="cover-compass"></span></div>
     <div id="departure-name"><h1 id="departure-title">孤帆</h1><span lang="en">LonelySail</span></div>
-    <p id="departure-intro">从起航港驶向八片海域。<br>去邻港捎信，或在浅湾收帆垂钓。</p>
+    <p id="departure-intro">远处的灯塔守着归港的船。<br>再往外，便是你未曾见过的海。</p>
     <noscript><p id="boot-noscript">请启用浏览器的 JavaScript，然后刷新页面启航。</p></noscript>
     <div id="departure-actions">
       <button id="launch" type="button" title="启航并开启声音">启航 <span aria-hidden="true">→</span></button>
@@ -36,10 +35,12 @@
       <span id="boot-status" role="status" aria-live="polite" aria-atomic="true">正在读取航海资料</span>
       <span id="boot-percent" aria-hidden="true" hidden></span>
       <progress id="boot-progress" aria-label="海景准备进度"></progress>
+      <p id="boot-quote">从远方看去，每一盏灯都像是故乡。</p>
       <button id="boot-reload" type="button">重新加载</button>
     </div>
     <!-- discover-link -->
   </div>
+  <!-- departure-passages -->
   <header id="masthead"><strong id="deck-location">起航港</strong><span id="deck-log"><bdi id="deck-vessel"></bdi><span class="sep" aria-hidden="true">·</span><span id="clock-read"></span><span class="sep" aria-hidden="true">·</span><span id="weather-read"></span></span></header>
   <div id="compass" role="group" aria-label="航向">
     <div id="compass-tape" aria-hidden="true"><div id="compass-scale"></div><i id="course-mark" class="compass-mark" hidden></i><i id="wind-mark" class="compass-mark" hidden></i><i id="wave-mark" class="compass-mark" hidden></i></div>
@@ -187,8 +188,8 @@
 <button type="button" class="hud-button" id="deck-show-hud">显示界面</button>
 <template id="keeper-letter">
   <article class="keeper-letter">
-    <div><h3 id="keeper-subject">给灯岬捎一盏灯</h3>
-      <blockquote>昨晚有船摸黑进港，我提着风灯在桥头站了半宿。驳船上有一箱给栈桥备的引航灯。船长，路过时能帮我捎来吗？</blockquote>
+    <div><h3 id="keeper-subject">灯岬的来信</h3>
+      <blockquote>昨夜有条船摸黑进港，我提着风灯在栈桥等了半宿。<br><br>驳船上有一箱引航灯。若你往灯岬来，烦你带上。夜里回来的船用得着。</blockquote>
       <cite>灯岬栈桥　阿岚</cite>
     </div>
     <span class="cargo-art" data-goods="lens" aria-hidden="true"><svg class="office-icon" viewBox="0 0 24 24"><use href="#pi-crate"/></svg></span>
