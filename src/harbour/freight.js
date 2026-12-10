@@ -35,10 +35,10 @@ const Freight = {
   routes:{
     offshore:{name:'云镜海外运单',kg:220,grade:2,pay:210,minPay:105,
       difficulty:{level:2,tags:['涌浪 长涌','续航 近外海','货约 核对封条','船级 II+']},
-      note:'绕过云镜海口的外海航标，在转运点核对封条，再把补给送进收货港。'},
+      note:'云镜海口外还有船在等补给。绕过外海航标，在转运点验过封条，再将这批货送进收货港。'},
     survey:{name:'拉莱耶测绘',kg:12,grade:4,pay:680,minPay:680,
       difficulty:{level:5,tags:['涌浪 深渊浪','能见 浓雾凝视','续航 远征','船级 IV']},
-      note:'驶入拉莱耶断城外的测深点，减速记下水深，带着测绘簿回港。'}
+      note:'旧海图在这里断了，几位制图师留下的水深记录也彼此矛盾。带测绘簿驶入拉莱耶外礁测深点，减速记下水深，再回港。'}
   },
   firstLightBonus:72,
   difficulty(kind) {
@@ -59,8 +59,8 @@ const Freight = {
   },
   job(kind, origin) {
     if (this.routes[kind]) return this.routes[kind];
-    if (kind==='mail') return {name:'港口急信',kg:2,note:'180 秒航行时间内送抵可得全额运费，迟到仍付底薪。'};
-    return origin==='home' ? {name:'引航灯',kg:140,note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留一箱备用引航灯，下次起风时就能换上。':'阿岚在栈桥等这箱引航灯。保住六成完好，两盏引航灯就能亮起来。'} :
+    if (kind==='mail') return {name:'寄往邻港的信',kg:2,note:'有人托船捎来一封信，封蜡还没干透。收信的人正在邻港盼着回音。180 秒航行时间内送达可得全额邮资，迟到仍有保底邮资。'};
+    return origin==='home' ? {name:'引航灯',kg:140,note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留一箱备用灯。再遇到风雨，也好给夜里归港的船留着灯火。':'灯岬的栈桥还在等这箱灯。保住六成完好，两盏引航灯就能亮起来。'} :
       {name:'手工玻璃浮球',kg:85,note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
   },
   manifestKg(cargo) {
@@ -269,7 +269,7 @@ const Freight = {
       if (firstLight) words='阿岚点起引航灯。「朝栈桥看，我试两下灯。」';
       else if (saved.kind==='survey') words='制图员把水深添到雾海图上。「这页航海记录留在这里。」';
       else if (saved.kind==='offshore') words='伙计验过封条和转运记号，开始把补给抬下船。';
-      else if (saved.kind==='mail') words=live.elapsed<=180?'「来得正好！」岸上的人接过信，拆开了封蜡。':'「还以为信丢了。」收信人把信揣进了怀里。';
+      else if (saved.kind==='mail') words=live.elapsed<=180?'岸上的人接过信，当即拆开封蜡。「总算等到了。」':'收信人低头认了认封蜡，把信收进怀里。「还以为等不到了。」';
       else if (trade) words=live.condition<.6?'货商拨开碎玻璃，逐件验了剩下的货。':'货商揭开草垫，招呼伙计把玻璃抬上岸。';
       else if (saved.destination==='cape') words=lit?'阿岚收好木箱。「这箱留着备用，下回起风我就放心了。」':'阿岚看了看摔裂的灯罩。「可惜，这次点不起来了。」';
       else words=live.condition<.6?'船具匠拣出完整的浮球，把碎片裹进草垫。':'船具匠托起浮球，朝船头扬了扬手。';

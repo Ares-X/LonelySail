@@ -2,7 +2,7 @@ import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
-import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute, toast, toastClock } from './dom.js';
+import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } from '../voyage/catalog.js';
 import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode, voyageStoragePrefix } from '../startup/cover-state.js';
@@ -29,7 +29,7 @@ import { Fishing } from '../fishing/angling.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, bearingText, distanceText, noGoAngle } from '../navigation/chart.js';
 
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { ASSIST_PRESETS, HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
   TouchHelm, bindSailingButton, cancelButtonOrder, cancelSailingButtons, input, resetInput,
   sailingKeySources, shipClock
@@ -42,7 +42,7 @@ import { S, recoveredVoyage } from '../voyage/state.js';
 import { showDockModels } from '../render/passes/dock-preview.js';
 import { Ledger } from '../storage/ledger.js';
 import { initTelemetrySwitch } from '../diagnostics/panel.js';
-import { readLocal, readSession, removeLocal, removeSession, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
+import { readLocal, readSession, removeLocal, removeSession, voyageProgressPrefix, voyageSlot, writeLocal } from '../storage/keys.js';
 import { SaveArchive } from '../storage/save-archive.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { MailRelay } from '../harbour/mail-relay.js';
@@ -137,13 +137,16 @@ const UI = {
       for (const other of manualTabs) other.setAttribute('aria-pressed',String(other===tab));
       for (const page of byId('help-body').children) page.hidden=page.dataset.manual!==tab.dataset.manual;
       byId('help-body').scrollTop=0;
+      settle(byId('help-body'));
     };
     for (const id of ['volM','volA']) {
       const slider=byId(id), key='lone-sail.'+id;
       const raw=readLocal(key), value=Number(raw);
       if (raw?.trim() && Number.isFinite(value) && value>=0 && value<=1) slider.value=String(value);
+      showSetting(slider);
       slider.addEventListener('input', () => {
         writeLocal(key,slider.value);
+        showSetting(slider);
         applyVolume();
       });
     }
@@ -156,6 +159,17 @@ const UI = {
         CampAudio.setEnabled(layer,input.checked);
       });
     }
+    const preset=byId('assist-preset'), assistBoxes={trim:byId('assist-trim'),reef:byId('assist-reef'),hold:byId('assist-hold')};
+    const showAssist=()=>{
+      preset.value=HelmAssist.preset();
+      for (const [key,box] of Object.entries(assistBoxes)) box.checked=HelmAssist[key];
+    };
+    preset.onchange=()=>{
+      for (const [key,on] of Object.entries(ASSIST_PRESETS[preset.value])) HelmAssist.set(key,on);
+      showAssist(); this.gauge();
+    };
+    for (const [key,box] of Object.entries(assistBoxes)) box.onchange=()=>{ HelmAssist.set(key,box.checked); showAssist(); this.gauge(); };
+    showAssist();
     Snd.musicOn=readLocal('lone-sail.music-muted')!=='1';
     byId('music-toggle').onclick=()=>this.toggleMusic();
     applyVolume();
@@ -184,8 +198,10 @@ const UI = {
       writeLocal('lone-sail.eco-quality',String(+eco.checked));
     });
     autoQuality.checked = quality.disabled = RenderResolution.automatic;
+    showSetting(quality);
     autoQuality.addEventListener('change', () => {
       RenderResolution.automatic = quality.disabled = autoQuality.checked;
+      showSetting(quality);
       RenderResolution.level = 6;
       RenderResolution.observe(0);
       if (autoQuality.checked) removeLocal('lone-sail.quality');
@@ -193,7 +209,16 @@ const UI = {
     });
     quality.addEventListener('input', () => {
       RT.quality = +quality.value;
+      showSetting(quality);
       writeLocal('lone-sail.quality', quality.value);
+    });
+    const calm=byId('calm-interface');
+    calm.checked=readLocal('lone-sail.calm-interface')==='1';
+    const applyCalm=()=>{ if (calm.checked) document.documentElement.dataset.motion='calm'; else delete document.documentElement.dataset.motion; };
+    applyCalm();
+    calm.addEventListener('change',()=>{
+      writeLocal('lone-sail.calm-interface',calm.checked?'1':'0');
+      applyCalm();
     });
     this.previewHotkeys = readLocal('lone-sail.preview-hotkeys') !== '0';
     const previewKeys = byId('preview-hotkeys');
@@ -204,10 +229,13 @@ const UI = {
     });
     initTelemetrySwitch(byId('telemetry-toggle'), byId('telemetry-corner'));
     byId('save-export').onclick = () => SaveArchive.exportFile();
-    if (isVoyagePreview()) {
+    if (voyageSlot!=='story') {
       byId('campaign-save-help').hidden=true;
       byId('campaign-save-buttons').hidden=true;
       byId('preview-save-help').hidden=false;
+    } else {
+      byId('save-previous').onclick=()=>SaveArchive.restorePrevious();
+      SaveArchive.previous().then(data=>{byId('save-previous').hidden=!data;}).catch(()=>{});
     }
     byId('save-import').onclick = () => byId('save-import-file').click();
     byId('save-import-file').onchange = async e => {
@@ -240,7 +268,7 @@ const UI = {
     }
     const routeLink = () => {
       const url = new URL(location.href);
-      url.searchParams.delete('encounter'); url.searchParams.set('scene', course.value);
+      url.searchParams.delete('encounter'); url.searchParams.delete('voyage'); url.searchParams.set('scene', course.value);
       depart.href = url.href;
     };
     course.onchange = routeLink; routeLink();
@@ -305,12 +333,13 @@ const UI = {
         this.fleetBusy=true;
         this.markShip();
         try {
-          const preview=isVoyagePreview(), purchase=!Ledger.state.fleet.owned[ship.id];
-          if (!preview) await Shipyard.board(ship,purchase);
+          const preview=isVoyagePreview(), free=voyageSlot==='free', purchase=!Ledger.state.fleet.owned[ship.id];
+          if (free) await VoyageSurvival.relocate({ship:ship.id});
+          else if (!preview) await Shipyard.board(ship,purchase);
           this.board(ship);
           writeLocal(voyageProgressPrefix()+'ship',ship.id);
           byId('fleet').close();
-          this.toast(Shipyard.displayName(ship)+' · '+(preview?'试航':purchase?'已购并换乘':'已换乘'));
+          this.toast(Shipyard.displayName(ship)+' · '+(preview?'试航':purchase && !free?'已购并换乘':'已换乘'));
         } catch(error) {
           byId('fleet-status').textContent=error.message;
         } finally {
@@ -450,7 +479,7 @@ const UI = {
   },
   markShip(resetIdentity=false) {
     const list=byId('fleet-list'), seaStrip=byId('fleet-seamanship');
-    const preview=isVoyagePreview(), account=Ledger.state, port=harbourAt();
+    const preview=isVoyagePreview(), free=voyageSlot==='free', account=Ledger.state, port=harbourAt();
     const runFleetAction=async fn=>{
       if (this.fleetBusy) return;
       this.fleetBusy=true; this.markShip();
@@ -502,7 +531,7 @@ const UI = {
       const addPill=(text,tone)=>{
         const tag=document.createElement('span'); tag.className='ship-pill'; tag.dataset.tone=tone; tag.textContent=text; pills.append(tag);
       };
-      if (!preview && Ledger.loaded) {
+      if (!preview && !free && Ledger.loaded) {
         if (salvage) {
           addPill('待打捞 · 30% = '+salvage.fee+' 银币','salvage');
         } else if (owned && ship.price>0) {
@@ -516,10 +545,11 @@ const UI = {
         }
       }
       const needCoins=!owned && !salvage && account.coins<unlock.activePrice;
-      const block=!preview && (salvage?'沉船待打捞':(Shipyard.berthBlock(ship,account) || (needCoins?'银币不足':'')));
+      const block=!preview && !free && (salvage?'沉船待打捞':(Shipyard.berthBlock(ship,account) || (needCoins?'银币不足':'')));
       card.disabled=!aboard && (this.fleetBusy || (!preview && (!Ledger.loaded || !!block)));
       let action;
       if (preview) action='试航';
+      else if (free) action='换乘';
       else if (salvage) action='沉没待打捞 · '+salvage.fee+' 银币';
       else if (owned) action='已购 · 换乘';
       else if (unlock.unlocked) action='优待购船 · '+unlock.price+' 银币';
@@ -780,22 +810,24 @@ const UI = {
     const area=Math.round(100*Boat.area);
     const sail=area===100 ? '满帆' : area===0 ? '落帆' : input.sail>0 ? '升帆' : input.sail<0 ? '降帆' : '帆';
     setReadout(byId('helm-read'),blade+' · '+sail+' '+area+'%');
-    const windAlongBow=Math.cos(Waves.windAng+S.gust.dir-Boat.heading);
     const windward = Boat.apparent[0] > 0 ? '右舷' : '左舷';
     const reach = Boat.awa > 2.66 ? '顺风' : windward + (Boat.awa < 1.21 ? '迎风' : Boat.awa < 1.94 ? '横风' : '斜顺风');
     setReadoutAttribute(byId('spill-wind'), 'aria-pressed', String(input.spill));
-    setReadout(byId('trim-read'), input.ahead && !input.spill ? (Weather.cur.wind<.8 ? '微风 · 缓缓前行'
-      : windAlongBow<-.55 ? '逆风 · 缓速前进' : windAlongBow>.55 ? '顺风 · 加速前进' : '横风 · 加速前进')
-      : Boat.area < .02 ? '帆已落下' : Boat.aws < .8 ? '风微 · 等待来风'
+    setReadout(byId('trim-read'), Boat.area < .02 ? '帆已落下' : Boat.aws < .8 ? '风微 · 等待来风'
       : Boat.spill > .03 ? (input.spill ? (ship.squareRig ? '正提下层横帆脚' : '主帆索已松开') : (ship.squareRig ? '下层横帆重新展开' : '主帆重新吃风'))
       : S.gust.k > 1.08 && Boat.heel > .30 && Math.abs(Boat.roll) > .24 ? '阵风压舷 · 可卸风'
       : Boat.awa < noGo ? '迎风失速 · 偏离来风' : Boat.trimErr === 1 ? '帆在抖 · 收紧帆索'
-      : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : reach + (Boat.luff > .48 ? ' · 帆缘拍动' : PassagePilot.departureHeading!==null ? ' · 出港稳舵' : ' · 帆已吃风'));
+      : Boat.trimErr === -1 ? '帆太紧 · 放松帆索' : reach + (Boat.luff > .48 ? ' · 帆缘拍动' : PassagePilot.departureHeading!==null ? ' · 稳舵' : ' · 帆已吃风'));
     setReadoutAttribute(this.cv,'title',(ship.squareRig ? '横桁角 ' : '帆角 ') + Math.round(Math.abs(ship.squareRig ? Boat.yard : Boat.boom)*180/Math.PI) + '°');
     setReadoutAttribute(byId('trim-mode'), 'aria-pressed', String(Boat.autoTrim));
     setReadout(byId('trim-mode'), (Boat.autoTrim ? '自动调帆' : '手动调帆') + ' · 帆 ' + Math.round(Boat.area * 100) + '%');
     setReadout(byId('rig-read').lastElementChild, this.cv.title + ' · 横倾 ' + Math.round(Math.abs(Boat.roll) * 180 / Math.PI) + '°');
   }
 };
+
+// Sliders show the value they hold; manual quality reads 自动 while the renderer chooses.
+function showSetting(slider) {
+  slider.labels[0].querySelector('output').value=slider.disabled?'自动':Math.round(slider.value*100)+'%';
+}
 
 export { UI };

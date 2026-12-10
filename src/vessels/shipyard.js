@@ -15,7 +15,7 @@ import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { rigSpans } from './geometry.js';
 import { shipRecord } from './fleet-catalog.js';
-import { UI, Fishing, Ledger, Freight, CampShore, Anchorage, VoyageSurvival, HomeBay, ChartSurvey, FishMarket, Treasury, PortOffice, readGraphicsVoyage } from '../voyage/aboard.js';
+import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
 
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
@@ -126,7 +126,7 @@ const Shipyard = {
     if (ship.id==='junk') {
       paths=[
         {id:'helm', label:'领航', done:helm.lens && (helm.turn>=2 || helm.fog),
-          summary:(helm.lens?'已点亮灯岬灯塔':'待点亮灯岬灯塔')+' · 交割 '+cap(helm.turn,2)+' 笔（或雾里回灯岬）'},
+          summary:(helm.lens?'已点亮灯岬灯塔':'待点亮灯岬灯塔')+' · 交割 '+cap(helm.turn,2)+' 笔（或雾里的赭帆）'},
         {id:'hearth', label:'渔火', done:hearth.species>=10 || hearth.orders>=2,
           summary:'鱼谱 '+cap(hearth.species,10)+' 种，或饭馆交菜 '+cap(hearth.orders,2)+' 次'},
         {id:'lore', label:'博物', done:lore.photos>=2 || lore.salvageReturned>=2,
@@ -135,7 +135,7 @@ const Shipyard = {
     } else if (ship.id==='catamaran') {
       paths=[
         {id:'helm', label:'领航', done:helm.mirror && helm.turn>=6,
-          summary:(helm.mirror?'已完成「一袋迟到的信」':'待完成「一袋迟到的信」')+' · 交割 '+cap(helm.turn,6)+' 笔'},
+          summary:(helm.mirror?'已完成「迟迟未归的邮艇」':'待完成「迟迟未归的邮艇」')+' · 交割 '+cap(helm.turn,6)+' 笔'},
         {id:'hearth', label:'渔火', done:hearth.species>=28,
           summary:'鱼谱 '+cap(hearth.species,28)+' 种'},
         {id:'lore', label:'博物', done:lore.weather || lore.whale,
@@ -153,7 +153,7 @@ const Shipyard = {
     } else if (ship.id==='black-pearl') {
       paths=[
         {id:'helm', label:'领航', done:helm.squall && helm.turn>=14,
-          summary:(helm.squall?'已完成「风口换班」':'待完成「风口换班」')+' · 交割 '+cap(helm.turn,14)+' 笔'},
+          summary:(helm.squall?'已完成「风口上的守望者」':'待完成「风口上的守望者」')+' · 交割 '+cap(helm.turn,14)+' 笔'},
         {id:'hearth', label:'渔火', done:hearth.species>=60,
           summary:'鱼谱 '+cap(hearth.species,60)+' 种'},
         {id:'lore', label:'博物', done:lore.discoveries>=6 && lore.weather,
@@ -474,7 +474,7 @@ const Shipyard = {
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
         Treasury.post(draft,-price,ship.name+' · '+name);
-      }),ship.name+' · '+(id==='repair'?'船况修到 100%':name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
+      }).then(()=>StoryEvents.emit('refit',id)),ship.name+' · '+(id==='repair'?'船况修到 100%':name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
       copy.append(title); if (detail) copy.append(note);
       entry.append(mark,copy,button); list.append(entry);
       return title;

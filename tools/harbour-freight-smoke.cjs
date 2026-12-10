@@ -106,7 +106,10 @@ async function merchantTrips(page,other,opening) {
   await page.waitForFunction(()=>!!sailQA.Freight.current());
   assert.deepEqual(await page.evaluate(()=>sailQA.Freight.current().terms),terms,'重开后保留锁定的买价与收购价');
   await sail(page,'cape');
-  await office(page);
+  // Arriving with cargo for this quay opens the office on the freight page, marked as business.
+  await page.locator('#port-open').click();
+  assert.deepEqual(await page.locator('[data-office=freight]').evaluate(b=>[b.getAttribute('aria-pressed'),b.hasAttribute('data-due')]),['true',true]);
+  await page.locator('[data-office=freight]').click();
   const first=await page.evaluate(()=>sailQA.Freight.proceeds(sailQA.Freight.current().terms,sailQA.Freight.current().condition));
   await page.getByRole('button',{name:'交货收款'}).click();
   await page.waitForFunction(()=>sailQA.Ledger.state.finance.turn===3);

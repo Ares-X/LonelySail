@@ -24,7 +24,7 @@ function fixture(version) {
 
 function environment() {
   const stores = new Map(), requests = [];
-  let deployed, offline = false, corrupt;
+  let deployed, offline = false, corrupt, failedWrite, digests = 0;
   const key = input => typeof input === 'string' ? input : input.url;
   const caches = {
     async keys() {return [...stores.keys()];},
@@ -35,7 +35,10 @@ function environment() {
       return {
         async keys() {return [...store.keys()].map(url => ({url}));},
         async match(input) {return store.get(key(input))?.clone();},
-        async put(input,response) {store.set(key(input),response.clone());},
+        async put(input,response) {
+          if (key(input) === failedWrite) throw new DOMException('Storage is full','QuotaExceededError');
+          store.set(key(input),response.clone());
+        },
         async delete(input) {return store.delete(key(input));}
       };
     }
@@ -51,7 +54,10 @@ function environment() {
     const events = new Map();
     vm.runInNewContext(build.files.get('sw.js'), {
       self:{location:{origin}, addEventListener:(name,fn)=>events.set(name,fn)},
-      URL, Response, crypto:webcrypto, caches, fetch
+      URL, Response, crypto:{subtle:{digest(algorithm,bytes) {
+        digests++;
+        return webcrypto.subtle.digest(algorithm,bytes);
+      }}}, caches, fetch
     });
     return {
       lifecycle(name) {
@@ -67,7 +73,7 @@ function environment() {
       }
     };
   }
-  return {stores,requests,caches,load, deploy(build,bad) {deployed=build; corrupt=bad;},
+  return {stores,requests,caches,load, get digests() {return digests;}, failWrite(path) {failedWrite=new URL(path,origin).href;}, deploy(build,bad) {deployed=build; corrupt=bad;},
     setOffline(value) {offline=value;}};
 }
 
@@ -96,6 +102,7 @@ test('offline warm launch, scope isolation, failed install, incremental update a
   e.deploy(a);
   const first=e.load(a);
   await first.lifecycle('install'); await first.lifecycle('activate');
+  assert.equal(e.digests, 3, 'The shell and each of its two network assets must be hashed exactly once');
   const original=[...e.stores.keys()].find(key=>key.startsWith(prefix));
   e.setOffline(true);
   assert.equal(await (await first.request('/?scene=test',{mode:'navigate'})).text(),a.files.get('index.html'));
@@ -111,6 +118,7 @@ test('offline warm launch, scope isolation, failed install, incremental update a
   const broken=e.load(b);
   await assert.rejects(broken.lifecycle('install'),/Invalid game asset/);
   assert.deepEqual([...e.stores.keys()],['unrelated',original]);
+  assert.equal(e.requests.filter(path=>path===b.game).length,2,'bad bytes were fetched and checked again');
   assert.equal(await (await first.request('/',{mode:'navigate'})).text(),a.files.get('index.html'));
   const sharedDownloads=e.requests.filter(path=>path===a.shared).length;
   e.deploy(b);
@@ -130,4 +138,18 @@ test('offline warm launch, scope isolation, failed install, incremental update a
   assert.equal(await (await next.request('/'+b.shared)).text(),'same bytes');
   e.setOffline(true);
   assert.equal(await (await next.request('/'+b.shared)).text(),'same bytes');
+});
+
+test('a cache write failure after verification cannot evict the previous working release', async () => {
+  const e=environment(), a=fixture('v1'), b=fixture('v2');
+  e.deploy(a);
+  const first=e.load(a);
+  await first.lifecycle('install'); await first.lifecycle('activate');
+  const original=[...e.stores.keys()];
+  e.deploy(b); e.failWrite(b.game);
+  await assert.rejects(e.load(b).lifecycle('install'),{name:'QuotaExceededError'});
+  assert.deepEqual([...e.stores.keys()],original);
+  e.setOffline(true);
+  assert.equal(await (await first.request('/',{mode:'navigate'})).text(),a.files.get('index.html'));
+  assert.equal(await (await first.request('/'+a.game)).text(),a.files.get(a.game));
 });

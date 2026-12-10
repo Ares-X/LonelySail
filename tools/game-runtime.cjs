@@ -44,7 +44,7 @@ function runtimeAssets(program, assetURL) {
 const observerPrograms = ['boat', 'bow-sheets', 'breaking-wave-lips', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
   'flying-fish', 'flying-fish-surface-rings', 'foredeck-spray', 'glow', 'island', 'island-depth', 'island-resolve', 'lightning-channel',
   'low-sea-mist', 'ocean', 'ocean-resolve', 'ocean-spectral-detail', 'offshore-air', 'pine-mist-sunlight', 'pts', 'rain',
-  'released-crest-droplets', 'sea-mist-depth-resolve', 'sea-surface-film', 'sky', 'sky-reflection', 'up', 'vessel-shadow', 'windblown-sea-spray'];
+  'released-crest-droplets', 'ripple-bake', 'sea-mist-depth-resolve', 'sea-surface-film', 'sky', 'sky-reflection', 'sky-upsample', 'up', 'vessel-shadow', 'windblown-sea-spray'];
 
 function bundleObserver() {
   const shots = Object.fromEntries(passages.map(({id,shot}) => [id,shot]));

@@ -22,6 +22,7 @@ import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { CampLife, Cabin } from '../../voyage/aboard.js';
+import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 
 let pineShadowSun=[0,0,0];
 // Render the sky radiance field independently of display resolution or camera rotation.
@@ -76,17 +77,35 @@ function updateSkyReflection(timer) {
   timer?.end();
 }
 
-// The sky sits on the far plane: opaque depth rejects its samples behind the water and land.
-function drawVoyageSky(timer) {
-  timer?.begin('sky');
+// On the high and medium tiers the view sky is drawn in two layers. Its clouds, air and light change slowly across the screen and are drawn at half
+// resolution, before the scene pass, with the weight of what they cover in alpha; the moon's and sun's disks, the stars and
+// the meteors are drawn at full resolution in the scene pass (sky.frag uSkyLayer).
+function setViewSky(layer) {
   const sky = PR.sky;
   common(sky);
   setU(sky, 'uMeteorHead', NightMeteors.head);
   setU(sky, 'uMeteorTail', NightMeteors.tail);
   setU(sky, 'uInvVP', Cam.invVProt);
   setU(sky, 'uCamPos', [0,0,0]);
-  drawFullscreen(sky, State.behind);
+  setU(sky, 'uSkyLayer', layer);
+  return sky;
+}
+// Call outside a pass, before the scene pass.
+function drawSkyBase(timer) {
+  if (!RT.skyHalf) return;
+  timer?.begin('sky');
+  beginPass(RT.skyHalfFBO, {label:'half sky'}); drawFullscreen(setViewSky(1)); endPass();
   timer?.end();
+}
+// The sky sits on the far plane: opaque depth leaves it only where nothing else was drawn.
+function drawVoyageSky() {
+  if (!RT.skyHalf) {
+    drawFullscreen(setViewSky(0), State.behind);
+    return;
+  }
+  bindTexture(PR.skyUpsample, 'uSky', RT.skyHalf);
+  drawFullscreen(PR.skyUpsample, State.behind);
+  drawFullscreen(setViewSky(2), State.skySharp);
 }
 
 function drawSpindrift(W, timer) {
@@ -169,7 +188,7 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, timer) {
   timer?.end();
 }
 
-function drawRainAndSpray(W, omit) {
+function drawRainAndSpray(W, omit, lanternPos) {
   if (W.rain > .001) {
     const P=PR.rain;setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
     const camp=CampLife.sample(),sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
@@ -189,6 +208,10 @@ function drawRainAndSpray(W, omit) {
     setU(P,'uRainKey',mix3(Sky.sunDir,Sky.moonDir,Sky.night));
     setU(P,'uRainDirect',add3(Sky.sunCol,Sky.moonCol));
     setU(P,'uStrike',Storm.light);
+    // Drops near the boat catch its lantern, drops inside a lighthouse beam catch the beam.
+    setU(P,'uLantern',[...lanternPos,S.lanternOn]);
+    const beacon=nearestBeacon(Cam.pos), turn=beamHeading();
+    setU(P,'uBeacon',beacon ?? [0,0,0,0]); setU(P,'uBeaconTurn',[Math.sin(turn),Math.cos(turn)]);
     setU(P,'uCount',count);
     draw(P,stripQuad,State.blended,0,4,576+Math.ceil(count));
   }
@@ -196,7 +219,8 @@ function drawRainAndSpray(W, omit) {
   const sprayDirect=scale3(add3(Sky.sunCol,Sky.moonCol),1-bio);
   const diffuse=add3(scale3(Sky.ambTop,1.1*(1-bio)),scale3(BIO,bio*2.5));
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
-  const sprayLight=add3(sprayAmbient,scale3(sprayDirect,.5));
+  // The bow spray is a few metres from the lantern and takes its warm light.
+  const sprayLight=add3(add3(sprayAmbient,scale3(sprayDirect,.5)),scale3([1,.6,.26],.35*S.lanternOn));
   if (Spray.sheetCount) {
     const P = PR.bowSheets; setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
     setU(P,'uWater',mix3(scale3(Sky.ambTop,.40),W.water,.35));
@@ -246,6 +270,6 @@ function drawLightning(vp, eye, width, height, mirrored) {
 }
 
 export {
-  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, seaMistWeather, skyCapture,
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, seaMistWeather, skyCapture,
   updateShowerAtlas, updateSkyReflection
 };

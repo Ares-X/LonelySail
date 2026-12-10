@@ -2,15 +2,19 @@
 
 **English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md)
 
-**LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Take the helm, explore eight connected seas, and spend your voyages fishing, trading cargo, or carrying letters from port to port.
+**LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Leave familiar shores behind, sail between storms and starlight, discover lost ruins, or find a moment of peace on a quiet island.
 
 [**Play LonelySail in your browser**](https://lonelysail.app/) · [Game overview](https://wiki.lonelysail.app/en/) · [Offline HTML edition](https://lonelysail.app/download/lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
 
-[![A wooden sailboat with red and white sails crosses the sea at sunset in LonelySail](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
+[![A wooden sailboat with red and white sails crosses the sea at sunset in LonelySail](https://assets.lonelysail.app/media/c761e01d42766fbbd436.webp)](https://lonelysail.app/)
 
 > One sailor, one sailboat, and a seemingly endless sea.
 
-Leave the harbor behind and follow the wind. Cross the ocean in a thunderstorm, sail by moonlight, or drop anchor in a sheltered lagoon and cast a line. Explore the far side of the chart when you feel adventurous, or let the boat drift and watch the light fade.
+On charts drawn long ago are islands that no longer exist.
+
+Some say they sank beneath the waves; others insist they were never there. Now and then, sailors return from distant voyages with strange objects, but rarely speak of what they have seen.
+
+And now it is your turn to sail.
 
 ## Gameplay trailer and sailing clips
 

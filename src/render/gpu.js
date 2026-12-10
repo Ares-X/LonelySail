@@ -89,12 +89,20 @@ function withCommands(work) {
   submitCommands();
   timeRequest = timed;
 }
+// A buffer or texture let go while a frame is recorded (a model unloaded when the boat leaves its harbour) may already be
+// used by that frame's commands, and a submission that uses a destroyed resource is invalid: it is destroyed after the submit.
+const retired = [];
+function destroyAfterSubmit(resource) {
+  if (encoder) retired.push(resource);
+  else resource.destroy();
+}
 function submitCommands() {
   if (arena.used) device.queue.writeBuffer(arena.buffer, 0, arena.bytes, 0, arena.used);
   if (instanceArena.used) device.queue.writeBuffer(instanceArena.buffer, 0, instanceArena.bytes, 0, instanceArena.used);
   const read = frameTiming && resolveTimes(frameTiming);
   device.queue.submit([encoder.finish()]);
   encoder = null;
+  for (const resource of retired.splice(0)) resource.destroy();
   if (occlusion.read) readOcclusion(occlusion.read, occlusion.waiting);
   occlusion.read = occlusion.waiting = null;
   if (read) readTimes(read, frameTiming.labels).then(frameTiming.resolve, frameTiming.reject);
@@ -132,7 +140,7 @@ function timeNextFrame() {
   timeRequest = request;
   return request.promise;
 }
-// The telemetry panel's view of what is submitted: pass(label, descriptor, samples), draw(count, instances, topology), texture(...), buffer(bytes).
+// The telemetry panel's view of what is submitted: pass(label, descriptor, samples), draw(count, instances, topology), texture(label, size, format, bytes).
 // null unless the panel is on, so a frame without it costs one comparison per call.
 let sink = null;
 function observeGpu(observer) { sink = observer; }
@@ -256,6 +264,35 @@ function uniformOffset(block) {
   return block.offset;
 }
 
+/* ---------------- memory ledger ---------------- */
+// The textures and buffers alive now, counted at creation and at destroy(), whether or not the telemetry panel is on, so its
+// report shows what was made before it opened. Sizes are estimates: the driver pads and compresses as it likes.
+const gpuMemory = {textures:0, textureBytes:0, unknownTextures:0, buffers:0, bufferBytes:0};
+// Bytes a texel takes. A format not listed has its textures counted and their size left unknown.
+const texelBytes = {rgba16float:8, rgba8unorm:4, 'rgba8unorm-srgb':4, rg8unorm:2, rg16float:4, rgba32float:16, r8unorm:1, r16float:2,
+  r32float:4, bgra8unorm:4, depth24plus:4, depth32float:4, depth16unorm:2};
+function textureBytes(size, format, levels, samples, volume) {
+  const bytes = texelBytes[format];
+  if (!bytes) return null;
+  let texels = 0;
+  for (let level = 0; level < levels; level++) {
+    const depth = size[2] ?? 1;
+    texels += Math.max(1, size[0] >> level) * Math.max(1, size[1] >> level) * (volume ? Math.max(1, depth >> level) : depth);
+  }
+  return texels * bytes * samples;
+}
+function account(resource, kind, bytes) {
+  const sign = amount => {
+    gpuMemory[kind] += amount;
+    if (bytes === null) gpuMemory.unknownTextures += amount;
+    else gpuMemory[kind === 'textures' ? 'textureBytes' : 'bufferBytes'] += amount * bytes;
+  };
+  sign(1);
+  const destroy = resource.destroy.bind(resource);
+  let alive = true;
+  resource.destroy = () => { if (alive) { alive = false; sign(-1); } destroy(); };
+}
+
 /* ---------------- textures ---------------- */
 const samplers = new Map();
 function sampler(descriptor) {
@@ -270,10 +307,12 @@ const repeat = {addressModeU:'repeat', addressModeV:'repeat', addressModeW:'repe
 // has one sample, copied out of (the comparison and capture tools read targets back).
 function makeTexture({label, size, format, view = '2d', mips = false, samples = 1, filter = linear, target = false}) {
   const levels = mips ? Math.floor(Math.log2(Math.max(size[0], size[1]))) + 1 : 1;
-  sink?.texture(label, size, format, levels, samples, view === '3d');
+  const bytes = textureBytes(size, format, levels, samples, view === '3d');
+  sink?.texture(label, size, format, bytes);
   const texture = device.createTexture({label, size, format, dimension:view === '3d' ? '3d' : '2d', mipLevelCount:levels, sampleCount:samples,
     usage:GPUTextureUsage.TEXTURE_BINDING | (samples > 1 ? 0 : GPUTextureUsage.COPY_DST) | (target ? GPUTextureUsage.RENDER_ATTACHMENT : 0) |
       (target && samples === 1 ? GPUTextureUsage.COPY_SRC : 0)});
+  account(texture, 'textures', bytes);
   return {texture, format, width:size[0], height:size[1], levels, view:texture.createView({dimension:view}), sampler:sampler(filter)};
 }
 function writeTexture(texture, data, [width, height, depth = 1], origin = [0, 0, 0]) {
@@ -340,6 +379,9 @@ const State = {
   // A volume drawn as the faces of its box that point away from (main view) or toward (mirror) the eye: the sleeper in the fog.
   blendedCullFront:renderState({depth:'less-equal', cull:'front', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
   blendedCullBack:renderState({depth:'less-equal', cull:'back', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
+  // The view sky's full-resolution layer over its half-resolution rest, weighted by the alpha that left (sky.frag), which it
+  // sets back to one: the scene's alpha is the distance to the eye, and the sky's is one.
+  skySharp:renderState({depth:'less-equal', blend:{color:{srcFactor:'dst-alpha', dstFactor:'one'}, alpha:{srcFactor:'one', dstFactor:'zero'}}}),
   // Lightning in the main view adds its light and leaves alpha as it was.
   lightning:renderState({depth:'less-equal', blend:{color:{srcFactor:'one', dstFactor:'one'}, alpha:{srcFactor:'zero', dstFactor:'one'}}}),
   // Depth test only, nothing written: what an occlusion query counts.
@@ -370,6 +412,29 @@ function pipelineDescriptor(P, to, mesh, state) {
   };
 }
 const pipelineKey = (to, mesh, state) => to.key + '|' + mesh.key + '|' + state.key;
+// P.pipelines: target key → mesh key → state key → the pipeline, or the promise of it while it compiles. Each level is keyed
+// by a string its object already carries, so a draw finds its pipeline without building a key.
+function pipelineEntries(P, to, mesh) {
+  let byMesh = P.pipelines.get(to.key);
+  if (!byMesh) P.pipelines.set(to.key, byMesh = new Map());
+  let byState = byMesh.get(mesh.key);
+  if (!byState) byMesh.set(mesh.key, byState = new Map());
+  return byState;
+}
+// Off the main thread. Returns the pipeline, or a promise of it.
+function compilePipeline(P, to, mesh, state) {
+  const entries = pipelineEntries(P, to, mesh);
+  let entry = entries.get(state.key);
+  if (!entry) {
+    entry = device.createRenderPipelineAsync(pipelineDescriptor(P, to, mesh, state)).then(pipeline => {
+      // A draw that could not wait may have compiled it meanwhile; either serves.
+      if (!(entries.get(state.key) instanceof GPURenderPipeline)) entries.set(state.key, pipeline);
+      return pipeline;
+    }, async error => { throw await pipelineFailure(P, pipelineKey(to, mesh, state), error); });
+    entries.set(state.key, entry);
+  }
+  return entry;
+}
 // A module with WGSL errors does not throw when created; its pipeline is what gets rejected, and the
 // rejection can carry an empty message. The reasons are in the modules' compilation messages.
 async function pipelineFailure(P, key, error) {
@@ -383,28 +448,33 @@ async function pipelineFailure(P, key, error) {
   return Error(lines.join('\n'));
 }
 // Compile ahead of the first frame, off the main thread. uses: [program, target, mesh, state].
+// A table can name one pipeline twice (the tier without multisampling has no separate multisampled target): it compiles once.
+// progress(done, total, fraction): fraction weighs each pipeline by its shader source, as the large ones finish last.
 function preparePipelines(uses, progress) {
-  let done = 0;
-  // A table can name one pipeline twice: the tier without multisampling has no separate multisampled target.
-  const started = new Map();
-  return Promise.all(uses.map(async ([P, to, mesh, state]) => {
-    const key = pipelineKey(to, mesh, state);
-    if (!started.has(P)) started.set(P, new Set());
-    if (!P.pipelines.has(key) && !started.get(P).has(key)) {
-      started.get(P).add(key);
-      try { P.pipelines.set(key, await device.createRenderPipelineAsync(pipelineDescriptor(P, to, mesh, state))); }
-      catch (error) { throw await pipelineFailure(P, key, error); }
-    }
-    progress?.(++done, uses.length);
+  const weight = ([P]) => P.wgsl.vert.length + P.wgsl.frag.length;
+  const all = uses.reduce((sum, use) => sum + weight(use), 0);
+  let done = 0, finished = 0;
+  return Promise.all(uses.map(async use => {
+    const [P, to, mesh, state] = use;
+    await compilePipeline(P, to, mesh, state);
+    finished += weight(use);
+    progress?.(++done, uses.length, finished / all);
   }));
+}
+// A draw whose pipeline was not prepared compiles it on the main thread, which stalls the frame. It is not skipped instead:
+// one-time draws (the baked sea textures, mip chains) would stay wrong. The warning names what the preparation lists miss.
+function compileNow(P, to, mesh, state) {
+  console.warn(`${P.name}: pipeline ${pipelineKey(to, mesh, state)} was not prepared; compiled on the main thread`);
+  const pipeline = device.createRenderPipeline(pipelineDescriptor(P, to, mesh, state));
+  pipelineEntries(P, to, mesh).set(state.key, pipeline);
+  return pipeline;
 }
 // streamed: {data, length}, the first `length` elements of a typed array, for a mesh made with instance attributes
 // (makeMesh's third argument); it is read by this draw only. Instance i reads element i of it, firstInstance included.
 function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1, streamed = null, firstInstance = 0) {
   sink?.draw(count, instances, mesh.topology);
-  const key = pipelineKey(target, mesh, state);
-  let pipeline = P.pipelines.get(key);
-  if (!pipeline) P.pipelines.set(key, pipeline = device.createRenderPipeline(pipelineDescriptor(P, target, mesh, state)));
+  let pipeline = P.pipelines.get(target.key)?.get(mesh.key)?.get(state.key);
+  if (!(pipeline instanceof GPURenderPipeline)) pipeline = compileNow(P, target, mesh, state);
   pass.setPipeline(pipeline);
   P.groups.forEach((group, index) => pass.setBindGroup(index, bindGroup(P, group), group.block ? [uniformOffset(group.block)] : []));
   mesh.buffers.forEach((buffer, slot) => pass.setVertexBuffer(slot, buffer));
@@ -438,8 +508,8 @@ function streamInstances({data, length}) {
 /* ---------------- meshes ---------------- */
 const paddedSize = bytes => Math.max(4, Math.ceil(bytes / 4) * 4);
 function makeBuffer(data, usage, capacity = data.byteLength) {
-  sink?.buffer(paddedSize(capacity));
   const buffer = device.createBuffer({size:paddedSize(capacity), usage:usage | GPUBufferUsage.COPY_DST});
+  account(buffer, 'buffers', paddedSize(capacity));
   if (data.byteLength) updateBuffer(buffer, data);
   return buffer;
 }
@@ -494,7 +564,7 @@ const utilityVertex = `@vertex fn main(@builtin(vertex_index) i: u32) -> @builti
   return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
 }`;
 const utility = (label, fragment) => {
-  const P = {name:label, present:true, groups:[], pipelines:new Map(),
+  const P = {name:label, present:true, groups:[], pipelines:new Map(), wgsl:{vert:utilityVertex, frag:fragment},
     modules:{vert:device.createShaderModule({label, code:utilityVertex}), frag:device.createShaderModule({label, code:fragment})}};
   return P;
 };
@@ -507,39 +577,63 @@ const mipShader = utility('mip level', `@group(0) @binding(0) var source: textur
 @fragment fn main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
   return textureSampleLevel(source, bilinear, at.xy / vec2<f32>(max(textureDimensions(source) / 2u, vec2<u32>(1u))), 0.0);
 }`);
+const mipDescriptor = format => ({fragment:{module:mipShader.modules.frag, entryPoint:'main', targets:[{format}]}});
+const depthDescriptor = format => ({fragment:{module:depthShader.modules.frag, entryPoint:'main', targets:[]},
+  depthStencil:{format, depthWriteEnabled:true, depthCompare:'always'}});
+const utilityDescriptor = (P, descriptor) => ({label:P.name, layout:'auto', vertex:{module:P.modules.vert, entryPoint:'main'}, primitive:{topology:'triangle-list'}, ...descriptor});
 function utilityPipeline(P, descriptor, key) {
-  if (!P.pipelines.has(key)) P.pipelines.set(key, device.createRenderPipeline({label:P.name, layout:'auto',
-    vertex:{module:P.modules.vert, entryPoint:'main'}, primitive:{topology:'triangle-list'}, ...descriptor}));
+  if (!P.pipelines.has(key)) {
+    console.warn(`${P.name}: pipeline for ${key} was not prepared; compiled on the main thread`);
+    P.pipelines.set(key, device.createRenderPipeline(utilityDescriptor(P, descriptor)));
+  }
   return P.pipelines.get(key);
 }
 // Call between beginCommands and submitCommands, outside a pass.
-// label names its passes in GPU timings.
+// label names its passes in GPU timings. The views and bind groups of each step are kept on the texture.
 function generateMips(texture, label) {
-  const pipeline = utilityPipeline(mipShader, {fragment:{module:mipShader.modules.frag, entryPoint:'main', targets:[{format:texture.format}]}}, texture.format);
-  for (let level = 1; level < texture.levels; level++) for (let layer = 0; layer < texture.texture.depthOrArrayLayers; layer++) {
-    const slice = baseMipLevel => texture.texture.createView({dimension:'2d', baseMipLevel, mipLevelCount:1, baseArrayLayer:layer, arrayLayerCount:1});
-    const from = slice(level - 1), to = slice(level);
+  if (!texture.mipSteps) {
+    const pipeline = utilityPipeline(mipShader, mipDescriptor(texture.format), texture.format);
+    texture.mipSteps = [];
+    for (let level = 1; level < texture.levels; level++) for (let layer = 0; layer < texture.texture.depthOrArrayLayers; layer++) {
+      const slice = baseMipLevel => texture.texture.createView({dimension:'2d', baseMipLevel, mipLevelCount:1, baseArrayLayer:layer, arrayLayerCount:1});
+      texture.mipSteps.push({pipeline, to:slice(level),
+        group:device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:slice(level - 1)}, {binding:1, resource:sampler(linear)}]})});
+    }
+  }
+  for (const {pipeline, to, group} of texture.mipSteps) {
     const mip = beginRenderPass({colorAttachments:[{view:to, loadOp:'clear', storeOp:'store'}]}, label);
     mip.setPipeline(pipeline);
-    mip.setBindGroup(0, device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:from}, {binding:1, resource:sampler(linear)}]}));
+    mip.setBindGroup(0, group);
     mip.draw(3); mip.end();
   }
 }
 // blitFramebuffer(DEPTH_BUFFER_BIT) from a multisampled depth buffer: WebGPU resolves colour only.
 const depthShader = utility('depth resolve', `@group(0) @binding(0) var source: texture_depth_multisampled_2d;
 @fragment fn main(@builtin(position) at: vec4<f32>) -> @builtin(frag_depth) f32 { return textureLoad(source, vec2<i32>(at.xy), 0); }`);
+// Compiled off the main thread as soon as this module loads: the mip levels of the formats mip chains are made in (scene
+// colour, baked and loaded 8-bit textures) and the depth resolve of scene depth. A format not listed compiles at its first
+// use, on the main thread; it is still made there, because a skipped mip chain or depth resolve would stay wrong.
+const utilitiesReady = Promise.all([
+  ...['rgba16float', 'rgba8unorm', 'rgba8unorm-srgb'].map(format => [mipShader, format, mipDescriptor(format)]),
+  ...['depth24plus'].map(format => [depthShader, format, depthDescriptor(format)])
+].map(async ([P, format, descriptor]) => {
+  const pipeline = await device.createRenderPipelineAsync(utilityDescriptor(P, descriptor))
+    .catch(async error => { throw await pipelineFailure(P, format, error); });
+  if (!P.pipelines.has(format)) P.pipelines.set(format, pipeline);
+}));
+// The bind group is kept on the source texture.
 function resolveDepth(from, to) {
-  const pipeline = utilityPipeline(depthShader, {fragment:{module:depthShader.modules.frag, entryPoint:'main', targets:[]},
-    depthStencil:{format:to.format, depthWriteEnabled:true, depthCompare:'always'}}, to.format);
+  const pipeline = utilityPipeline(depthShader, depthDescriptor(to.format), to.format);
+  from.resolveGroup ??= device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:from.view}]});
   const resolve = beginRenderPass({colorAttachments:[], depthStencilAttachment:{view:to.view, depthLoadOp:'clear', depthClearValue:1, depthStoreOp:'store'}}, 'depth resolve');
   resolve.setPipeline(pipeline);
-  resolve.setBindGroup(0, device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:from.view}]}));
+  resolve.setBindGroup(0, from.resolveGroup);
   resolve.draw(3); resolve.end();
 }
 
 export {
-  State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
+  State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, destroyAfterSubmit, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
   makeIndex, makeMesh, makeTarget, makeTexture, observeGpu, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
-  timeNextFrame, trilinear, updateBuffer, vertexLayout, withCommands, writeTexture,
+  gpuMemory, timeNextFrame, trilinear, updateBuffer, utilitiesReady, vertexLayout, withCommands, writeTexture,
   copyTextureToBuffer
 };

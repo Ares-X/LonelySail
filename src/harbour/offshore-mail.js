@@ -43,14 +43,14 @@ const OffshoreMail = {
   changeApproach(previous,next) { if (this.live && this.mark===previous) this.mark=next; },
   trip:null, busy:false, writing:false, saveAt:0, strain:0,
   stories:{
-    mirror:{title:'一袋迟到的信',person:'阿穗',pay:96,
-      lead:'「阿穗说好早饭前来拿信。云镜海口只听见两声铃，没看见她那块蓝篷。」',
+    mirror:{title:'迟迟未归的邮艇',person:'阿穗',pay:96,
+      lead:'「阿穗说好早饭前来拿信的。云镜海口那边有人听见两声铃，却没瞧见她的蓝篷。她常走那条水道，从没耽搁过这么久。」',
       brief:'去云镜海口应铃。找到蓝篷后，把人和信袋带回任一港。邮资 96 银币。',
       boarded:'阿穗把油布信袋递过来，跟着跨上你的船。「信是干的。我的小艇……你看这阵风，咱们拖得动吗？」',
       ride:'阿穗赶上了过路的船工，把联络的铃号教给他们。下一趟寻船，有人会先替你听一耳朵。',
       tow:'阿穗把艇系在邮栈，解下用过的麻缆。船匠在里面编进一截能吃劲的软索，留给你下次拖船。'},
-    squall:{title:'风口换班',person:'小满',pay:380,grade:3,
-      lead:'风口上的报潮员小满托船带话：「半截桅还挂着灯，我守完这班。来接我，把这几天的涌向带给两港。」',
+    squall:{title:'风口上的守望者',person:'小满',pay:380,grade:3,
+      lead:'小满托船带话：「半截桅杆上还挂着灯。我会守完这一班。若你能来，记得把这些天的涌向带回港里，后面还有船要走这条路。」',
       brief:'往风暴海峡东口找报潮艇。小满带着测候簿，等你鸣号。两港合付 380 银币。',
       boarded:'小满把记满涌向的簿子塞进信袋。「站了三夜，今天换我坐船。空艇要是拖不稳，就让它在这里候风。」',
       ride:'小满把涌向一页页贴在栈桥。过路船认得了背风水道，挂起邮旗，接走了头一袋信。',
@@ -121,7 +121,7 @@ const OffshoreMail = {
     await Ledger.change(d=>{
       Shipyard.requireVoyage(d);
       requireHarbour(port.id);
-      if (story.grade && Boat.ship.grade<story.grade) throw Error('风口换班需要 III 级远洋船。');
+      if (story.grade && Boat.ship.grade<story.grade) throw Error('风口上的守望者需要 III 级远洋船。');
       const book=d.offshoreMail;
       if (book.active || book.log[route] || (route==='squall' && !book.log.mirror)) throw Error('邮栈班簿刚改过，再看一眼。');
       if (d.fogVoyage?.active && !d.fogVoyage.active.rest) throw Error('赭帆船主还在等你。先把她的航簿收好，便可改走邮路。');
@@ -245,6 +245,8 @@ const OffshoreMail = {
       Mailwatch.update();
     }
   },
+  // The mail desk also carries the relay bags, so either delivery marks it.
+  dueAt(port) { return !!this.fix().canLand || MailRelay.dueAt(port); },
   office(root,port) {
     const book=this.book, active=book.active, last=book.last;
     const card=document.createElement('article'); card.className='offshore-post';

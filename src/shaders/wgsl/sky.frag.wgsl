@@ -58,9 +58,12 @@ struct gl_DefaultUniformBlock {
     uMeteorTail: vec4<f32>,
     uInvVP: mat4x4<f32>,
     uCamPos: vec3<f32>,
+    uSkyLayer: f32,
 }
 
 var<private> clearSun: f32;
+// How much of the colour under the clouds and air still shows: the weight of sharpSky's terms in the view sky.
+var<private> skyT: f32;
 @group(1) @binding(0) 
 var<uniform> unnamed: gl_DefaultUniformBlock;
 @group(1) @binding(2) 
@@ -79,8 +82,6 @@ var uShowerLight_image: texture_2d_array<f32>;
 var uShowerDepth_sampler: sampler;
 @group(1) @binding(7) 
 var uShowerDepth_image: texture_2d_array<f32>;
-var<private> vUv_1: vec2<f32>;
-var<private> o_1: vec4<f32>;
 
 fn mythCloudMass(p: ptr<function, vec3<f32>>) -> f32 {
     var lump: vec4<f32>;
@@ -1154,6 +1155,7 @@ fn offshoreView(d_5: ptr<function, vec3<f32>>, range_3: ptr<function, f32>, fair
     }
     (*col_1) = *col_1 + (cloud_1.xyz - *col_1 * cloud_1[3u]) * visible;
     clearSun = clearSun * (1f - visible * cloud_1[3u]);
+    skyT = skyT * (1f - visible * cloud_1[3u]);
     (*water) = max(*water, visible * path[0u]);
     return;
 }
@@ -2319,7 +2321,7 @@ fn celestialRay(d_10: ptr<function, vec3<f32>>) -> vec3<f32> {
         * unnamed.uStarFrame[0u], eq[2u]);
 }
 
-fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClouds: ptr<function, bool>) -> vec3<f32> {
+fn skyCol(d_11: ptr<function, vec3<f32>>, withClouds: ptr<function, bool>) -> vec3<f32> {
     var y_5: f32;
     var yc: f32;
     var sd_1: f32;
@@ -2343,22 +2345,6 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     var sunset: f32;
     var md: f32;
     var facing_4: f32;
-    var mt: vec3<f32>;
-    var mb: vec3<f32>;
-    var mp: vec2<f32>;
-    var r_1: f32;
-    var aa: f32;
-    var disc: f32;
-    var face_2: f32;
-    var terrain: vec2<f32>;
-    var fbm3P: vec2<f32>;
-    var west: vec2<f32>;
-    var east: vec2<f32>;
-    var seas: f32;
-    var rocks: f32;
-    var fbm3P2: vec2<f32>;
-    var surface_2: f32;
-    var disk: f32;
     var celestial: vec3<f32>;
     var celestialRayD: vec3<f32>;
     var pole: vec3<f32>;
@@ -2367,15 +2353,8 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     var close: f32;
     var visible_1: f32;
     var band_2: f32;
-    var pixelAngle_1: f32;
-    var sunDiskPixelAngle: f32;
-    var starFieldD: vec3<f32>;
-    var starFieldPixelAngle: f32;
-    var starFieldBand: f32;
-    var starFieldAltitude: f32;
     var galacticLightP: vec3<f32>;
     var auroralArcRay: vec3<f32>;
-    var meteorLightRay: vec3<f32>;
     var cp: vec2<f32>;
     var cn: f32;
     var fbmP: vec2<f32>;
@@ -2625,34 +2604,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         facing_4 = clamp(dot(hz2_, normalize(unnamed.uMoonDir.xz)), 0f, 1f);
         col_3 = col_3 * mix(vec3<f32>(1f, 1f, 1f), mix(vec3<f32>(0.19f, 0.29f, 0.24f), vec3<f32>(1.32f, 1.32f, 1.32f), vec3(facing_4
             * facing_4)), vec3(unnamed.uNight * smoothstep(0f, 0.18f, unnamed.uMoonDisk[0u])));
-        let withSunValue = *withSun;
-        let mdValue = md;
-        if (withSunValue && (mdValue > 0.99978f)) {
-            mt = normalize(cross(unnamed.uMoonDir, vec3<f32>(0f, 1f, 0f)));
-            mb = cross(mt, unnamed.uMoonDir);
-            mp = vec2<f32>(dot(*d_11, mt), dot(*d_11, mb)) / vec2(0.0134f);
-            r_1 = length(mp);
-            aa = clamp(unnamed.uPixAngle / 0.0134f, 0.015f, 0.32f);
-            disc = 1f - smoothstep(1f - aa, 1f + aa, r_1);
-            face_2 = sqrt(max(0f, 1f - r_1 * r_1));
-            let mpValue = mp;
-            fbm3P = mp * 7f + vec2(2.3f);
-            let fbm3Sample = fbm3(&fbm3P);
-            terrain = mpValue + vec2<f32>(0.07f * fbm3Sample, 0.035f * (1f - face_2));
-            west = (terrain + vec2<f32>(0.36f, -0.2f)) * vec2<f32>(2.7f, 2.4f);
-            east = (terrain - vec2<f32>(0.25f, 0.04f)) * vec2<f32>(3.6f, 3f);
-            seas = clamp(exp(-dot(west, west)) + 0.85f * exp(-dot(east, east)), 0f, 1f);
-            fbm3P2 = mp * 12f + vec2(face_2 * 1.7f);
-            let fbm3Sample2 = fbm3(&fbm3P2);
-            rocks = fbm3Sample2;
-            surface_2 = (0.86f - 0.49f * seas + 0.17f * (rocks - 0.45f)) * (0.54f + 0.46f * face_2);
-            col_3 = col_3 + unnamed.uMoonDisk * surface_2 * disc;
-        }
         col_3 = col_3 + unnamed.uMoonCol * (0.65f * pow(max(md, 0f), 1650f) + 0.16f * pow(max(md, 0f), 126f));
-    }
-    if *withSun {
-        disk = smoothstep(0.99985f, 0.99993f, sd_1);
-        col_3 = col_3 + unnamed.uSunDisk * disk;
     }
     let withCloudsValue = *withClouds;
     conditionAStarsEnabled = withCloudsValue;
@@ -2672,18 +2624,6 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         close = pow(max(0f, md), 14f) * smoothstep(0.001f, 0.04f, unnamed.uMoonCol[0u]);
         visible_1 = unnamed.uStars * (1f - 0.91f * close) * smoothstep(0.005f, 0.22f, y_5);
         band_2 = exp(-gal[2u] * gal[2u] / 0.023f);
-        if *withSun {
-            sunDiskPixelAngle = unnamed.uPixAngle;
-        } else {
-            sunDiskPixelAngle = 0.0123f;
-        }
-        pixelAngle_1 = sunDiskPixelAngle;
-        starFieldD = celestial;
-        starFieldPixelAngle = pixelAngle_1;
-        starFieldBand = band_2;
-        starFieldAltitude = y_5;
-        let starFieldSample = starField(&starFieldD, &starFieldPixelAngle, &starFieldBand, &starFieldAltitude);
-        col_3 = col_3 + starFieldSample * visible_1 * (1f + 0.23f * region[2u]);
         galacticLightP = gal;
         let galacticLightSample = galacticLight(&galacticLightP);
         col_3 = col_3 + galacticLightSample * visible_1 * (0.71f + 1.34f * region[2u]);
@@ -2699,11 +2639,6 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         auroralArcRay = *d_11;
         let auroralArcSample = auroralArc(&auroralArcRay);
         col_3 = col_3 + auroralArcSample;
-    }
-    if (y_5 > 0.02f) {
-        meteorLightRay = *d_11;
-        let meteorLightSample = meteorLight(&meteorLightRay);
-        col_3 = col_3 + meteorLightSample * smoothstep(0.02f, 0.15f, y_5);
     }
     let withCloudsValue3 = *withClouds;
     let y5Value3 = y_5;
@@ -2722,6 +2657,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         ci = smoothstep(0.48f, 0.85f, cn) * unnamed.uCirrus * smoothstep(0f, 0.15f, y_5);
         cc = unnamed.uGlowCol * (0.5f + 1.2f * pow(sdp, 3f)) + unnamed.uZenith * 0.6f + unnamed.uSunCol * 0.15f;
         col_3 = mix(col_3, cc, vec3(ci * 0.7f));
+        skyT = skyT * (1f - ci * 0.7f);
         clearSun = clearSun * (1f - ci * 0.45f);
     }
     regionalDay = solarDay * (1f - unnamed.uNight);
@@ -2735,6 +2671,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     if (phaseCTestRegionalCirrusByDay && (y5Value4 > 0f)) {
         upper_4 = smoothstep(0.026f, 0.4f, y_5) * (0.75f - 0.35f * pow(sdp, 12f));
         col_3 = mix(col_3, vec3<f32>(0.168f, 0.147f, 0.292f), vec3(region[1u] * sunset * upper_4));
+        skyT = skyT * (1f - region[1u] * sunset * upper_4);
         anvilCirrusRay = *d_11;
         anvilCirrusDusk = sunset;
         anvilCirrusSide = side_3;
@@ -2742,6 +2679,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         high_2 = anvilCirrusSample;
         weight_1 = region[1u] * regionalDay * high_2[3u];
         col_3 = mix(col_3, high_2.xyz, vec3(weight_1));
+        skyT = skyT * (1f - weight_1);
         clearSun = clearSun * (1f - weight_1 * 0.71f);
     }
     let withCloudsValue5 = *withClouds;
@@ -2758,6 +2696,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         towers = mirrorCumulusSample;
         weight_2 = region[0u] * regionalDay * towers[3u] * smoothstep(0.002f, 0.046f, y_5);
         col_3 = mix(col_3, towers.xyz, vec3(weight_2));
+        skyT = skyT * (1f - weight_2);
         clearSun = clearSun * (1f - weight_2 * 0.88f);
     }
     fairCover_1 = 0f;
@@ -2806,6 +2745,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         }
         fairCover_1 = mix(fair[3u], rolls_2[3u], twilightRolls);
         col_3 = col_3 * (1f - fairCover_1) + mix(fair.xyz * fair[3u], rolls_2.xyz * rolls_2[3u], vec3(twilightRolls));
+        skyT = skyT * (1f - fairCover_1);
         clearSun = clearSun * (1f - fairCover_1);
     }
     if *withClouds {
@@ -2842,6 +2782,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         }
         cover_1 = c_1[3u] * unnamed.uStratus;
         col_3 = mix(col_3, c_1.xyz, vec3(cover_1));
+        skyT = skyT * (1f - cover_1);
         clearSun = clearSun * (1f - cover_1);
         rainWater_1 = rainWater_1 * (1f - cover_1);
     }
@@ -2859,6 +2800,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         c_2 = rainDeckSample;
         k_2 = unnamed.uSquall[0u] * smoothstep(-0.025f, 0.012f, y_5);
         col_3 = mix(col_3, c_2.xyz, vec3(k_2));
+        skyT = skyT * (1f - k_2);
         clearSun = mix(clearSun, c_2[3u], k_2);
         rainWater_1 = rainWater_1 * (1f - k_2);
     }
@@ -2876,6 +2818,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     fogPhase = mix(pow(sdp, 4f), pow(max(md, 0f), 4f), unnamed.uNight);
     fogLight = unnamed.uFogCol + (unnamed.uSunCol + unnamed.uMoonCol) * fogPhase * 0.29f;
     col_3 = mix(col_3, fogLight, vec3(clamp(fh, 0f, 1f)));
+    skyT = skyT * (1f - clamp(fh, 0f, 1f));
     let uPineDawnValue = unnamed.uPineDawn;
     let sdpValue = sdp;
     if ((uPineDawnValue > 0.001f) && (sdpValue > 0.6f)) {
@@ -3150,10 +3093,12 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         bed = mix(bed, softDeck, vec3(0.84f * reach_1));
         deck_3 = unnamed.uCoastalBank[2u] * (1f - unnamed.uSquall[0u]) * smoothstep(-0.014f, 0.13f, y_5);
         col_3 = mix(col_3, bed, vec3(deck_3 * 0.97f));
+        skyT = skyT * (1f - deck_3 * 0.97f);
         clearSun = clearSun * (1f - deck_3 * (0.55f + 0.41f * density_4));
     }
     if (y_5 < 0f) {
         col_3 = mix(col_3, unnamed.uFogCol, vec3(1f - smoothstep(-0.05f, 0f, y_5)));
+        skyT = skyT * (1f - 1f - smoothstep(-0.05f, 0f, y_5));
     }
     let uCoastalBank2uValue = unnamed.uCoastalBank[2u];
     let y5Value11 = y_5;
@@ -3163,28 +3108,73 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         bankHorizonD = *d_11;
         let bankHorizonSample = bankHorizon(&bankHorizonD);
         col_3 = mix(col3Value, bankHorizonSample, vec3(coast_1 * 0.91f));
+        skyT = skyT * (1f - coast_1 * 0.91f);
     }
     return col_3;
 }
 
 // Apply the myth-shoal sky last; cloud transmission fades with its coverage.
-fn skyOverShoals(d_12: ptr<function, vec3<f32>>, withSun_1: ptr<function, bool>) -> vec3<f32> {
+// The terms that change from one pixel to the next: the moon's and the sun's disks, the stars and the meteors. skyCol
+// leaves them out; the view sky draws everything else at half resolution and adds these at full resolution, weighted by
+// skyT, which is exact because every layer skyCol puts over them is a mix or a sum.
+fn sharpSky(d: vec3<f32>) -> vec3<f32> {
+    var col = vec3(0f);
+    let y = d.y;
+    let md = dot(d, unnamed.uMoonDir);
+    if (unnamed.uMoonDisk[0u] > 0f && md > 0.99978f) {
+        let mt = normalize(cross(unnamed.uMoonDir, vec3<f32>(0f, 1f, 0f)));
+        let mb = cross(mt, unnamed.uMoonDir);
+        let mp = vec2<f32>(dot(d, mt), dot(d, mb)) / vec2(0.0134f);
+        let r = length(mp);
+        let aa = clamp(unnamed.uPixAngle / 0.0134f, 0.015f, 0.32f);
+        let disc = 1f - smoothstep(1f - aa, 1f + aa, r);
+        let face = sqrt(max(0f, 1f - r * r));
+        var p = mp * 7f + vec2(2.3f);
+        let terrain = mp + vec2<f32>(0.07f * fbm3(&p), 0.035f * (1f - face));
+        let west = (terrain + vec2<f32>(0.36f, -0.2f)) * vec2<f32>(2.7f, 2.4f);
+        let east = (terrain - vec2<f32>(0.25f, 0.04f)) * vec2<f32>(3.6f, 3f);
+        let seas = clamp(exp(-dot(west, west)) + 0.85f * exp(-dot(east, east)), 0f, 1f);
+        p = mp * 12f + vec2(face * 1.7f);
+        let rocks = fbm3(&p);
+        let surface = (0.86f - 0.49f * seas + 0.17f * (rocks - 0.45f)) * (0.54f + 0.46f * face);
+        col = col + unnamed.uMoonDisk * surface * disc;
+    }
+    col = col + unnamed.uSunDisk * smoothstep(0.99985f, 0.99993f, dot(d, unnamed.uSunDir));
+    if (unnamed.uStars > 0.001f && y > 0f && md < 0.99984f) {
+        var ray = d;
+        var celestial = celestialRay(&ray);
+        let pole = vec3<f32>(0.8216759f, 0.55112404f, 0.14529635f);
+        let east = normalize(cross(pole, vec3<f32>(0f, 1f, 0f)));
+        let gal = vec3<f32>(dot(celestial, east), dot(celestial, cross(east, pole)), dot(celestial, pole));
+        let close = pow(max(0f, md), 14f) * smoothstep(0.001f, 0.04f, unnamed.uMoonCol[0u]);
+        let visible = unnamed.uStars * (1f - 0.91f * close) * smoothstep(0.005f, 0.22f, y);
+        var band = exp(-gal[2u] * gal[2u] / 0.023f);
+        var pixelAngle = unnamed.uPixAngle;
+        var altitude = y;
+        let regionalWeather = (1f - unnamed.uSquall[0u]) * (1f - unnamed.uStratus) * (1f - smoothstep(0.18f, 0.69f, unnamed.uSkyFog));
+        col = col + starField(&celestial, &pixelAngle, &band, &altitude) * visible * (1f + 0.23f * unnamed.uSeaRegion[2u] * regionalWeather);
+    }
+    if (y > 0.02f) {
+        var ray = d;
+        col = col + meteorLight(&ray) * smoothstep(0.02f, 0.15f, y);
+    }
+    return col;
+}
+
+fn skyOverShoals(d_12: ptr<function, vec3<f32>>) -> vec3<f32> {
     var strength: f32;
     var skyColD: vec3<f32>;
-    var skyColWithSun: bool;
     var skyColWithClouds: bool;
     var front_3: vec3<f32>;
     var mythShoalSkyD: vec3<f32>;
     var base_5: vec3<f32>;
     var skyColD2: vec3<f32>;
-    var skyColWithSun2: bool;
     var skyColWithClouds2: bool;
     strength = unnamed.uMythBank[0u];
     if (strength <= 0.0001f) {
         skyColD = *d_12;
-        skyColWithSun = *withSun_1;
         skyColWithClouds = true;
-        let skyColSample = skyCol(&skyColD, &skyColWithSun, &skyColWithClouds);
+        let skyColSample = skyCol(&skyColD, &skyColWithClouds);
         return skyColSample;
     }
     mythShoalSkyD = *d_12;
@@ -3192,38 +3182,32 @@ fn skyOverShoals(d_12: ptr<function, vec3<f32>>, withSun_1: ptr<function, bool>)
     front_3 = mythShoalSkySample;
     if (strength >= 0.9999f) {
         clearSun = 0f;
+        skyT = 0f;
         return front_3;
     }
     skyColD2 = *d_12;
-    skyColWithSun2 = *withSun_1;
     skyColWithClouds2 = true;
-    let skyColSample2 = skyCol(&skyColD2, &skyColWithSun2, &skyColWithClouds2);
+    let skyColSample2 = skyCol(&skyColD2, &skyColWithClouds2);
     base_5 = skyColSample2;
     clearSun = clearSun * (1f - strength);
+    skyT = skyT * (1f - strength);
     return mix(base_5, front_3, vec3(strength));
 }
 
-// The camera ray includes meteors and the solar disk. The screen target is opaque.
-fn shadeViewSky() {
-    var p_19: vec4<f32>;
-    var d_13: vec3<f32>;
-    var skyOverShoalsD: vec3<f32>;
-    var skyOverShoalsWithSun: bool;
-    clearSun = 1f;
-    let uInvVPValue = unnamed.uInvVP;
-    let vUv1Value = vUv_1 * 2f - vec2(1f);
-    p_19 = uInvVPValue * vec4<f32>(vUv1Value.x, vUv1Value.y, 1f, 1f);
-    d_13 = normalize(p_19.xyz / vec3(p_19[3u]) - unnamed.uCamPos);
-    skyOverShoalsD = d_13;
-    skyOverShoalsWithSun = true;
-    let skyOverShoalsSample = skyOverShoals(&skyOverShoalsD, &skyOverShoalsWithSun);
-    o_1 = vec4<f32>(skyOverShoalsSample.x, skyOverShoalsSample.y, skyOverShoalsSample.z, 1f);
-    return;
-}
-
+// The camera ray. uSkyLayer 0: the whole sky. 1: all but sharpSky's terms, with their weight in alpha (the half-resolution
+// pass). 2: sharpSky's terms alone, which the draw blends by the destination's alpha.
 @fragment
 fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {
-    vUv_1 = vUv;
-    shadeViewSky();
-    return o_1;
+    let p = unnamed.uInvVP * vec4<f32>(vUv * 2f - vec2(1f), 1f, 1f);
+    var d = normalize(p.xyz / vec3(p[3u]) - unnamed.uCamPos);
+    if (unnamed.uSkyLayer > 1.5f) {
+        return vec4<f32>(sharpSky(d), 1f);
+    }
+    clearSun = 1f;
+    skyT = 1f;
+    let base = skyOverShoals(&d);
+    if (unnamed.uSkyLayer > 0.5f) {
+        return vec4<f32>(base, skyT);
+    }
+    return vec4<f32>(base + skyT * sharpSky(d), 1f);
 }

@@ -98,6 +98,11 @@ const WeatherSurvey = {
     return this.site(record.site).name+' · '+shipClock(record.hour)+' · '+wind+' · 浪高 '+record.waves.toFixed(1)+' 米'+
       (record.rain>.05?' · 有雨':record.fog>.42?' · 有雾':'');
   },
+  // The office marks this desk when the filled survey book can be handed in here.
+  dueAt(port) {
+    const active=Ledger.state.weatherSurvey.active;
+    return active?.phase==='return' && active.owner===Freight.owner && port.id===this.portId;
+  },
   office(root,port) {
     const {active,receipt}=Ledger.state.weatherSurvey;
     const heading=document.createElement('h3'), words=document.createElement('p');

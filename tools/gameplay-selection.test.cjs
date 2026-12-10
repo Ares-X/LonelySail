@@ -25,10 +25,8 @@ test('HUD and shared DOM changes exercise actual interface input', () => {
   }
 });
 
-test('recordings load in both editions and exercise the sound mixer', () => {
-  for (const file of ['assets/audio/voyage-foley.mp3', 'assets/audio/camp-and-deck-foley.mp3', 'assets/audio/detail-foley.mp3']) {
-    assert.deepEqual(select([file]), ['sail-audio', 'web-entry / offline'], file);
-  }
+test('a formal asset release exercises the complete game and offline matrix', () => {
+  assert.deepEqual(select(['assets.lock.json']), select([], 'main'));
 });
 
 test('bird scheduling and soundscape changes exercise actual seabird audio', () => {
@@ -37,26 +35,23 @@ test('bird scheduling and soundscape changes exercise actual seabird audio', () 
   assert.deepEqual(select(['tools/bird-night-audio-smoke.cjs']), ['bird-night-audio']);
 });
 
-test('chart images and fonts select chart interaction plus resource loading', () => {
-  for (const file of ['assets/ui/chart-paper.webp', 'assets/ui/chart-landmarks.webp', 'assets/ui/chart-world.webp',
-    'assets/fonts/sail-chart.woff2']) {
-    assert.deepEqual(select([file]), ['chart-share', 'web-entry / offline'], file);
-  }
-  assert.deepEqual(select(['assets/ui/favicon.png']), ['web-entry / offline']);
+test('chart style changes exercise entry and chart interaction', () => {
+  assert.ok(select(['src/styles/chart.css']).includes('chart-share'));
+  assert.ok(select(['src/styles/chart.css']).includes('web-entry / offline'));
 });
 
 test('mixed changes preserve independent website checks without duplicate groups', () => {
-  assert.deepEqual(select(['assets/audio/detail-foley.mp3', 'assets/ui/chart-world.webp', 'website/en/index.html']),
-    ['chart-share', 'sail-audio', 'web-entry / offline', 'web-entry / website']);
+  assert.deepEqual(select(['src/audio/soundscape.js', 'website/en/index.html']),
+    ['bird-night-audio', 'sail-audio', 'web-entry / website']);
   const entry = select(['src/startup/web-entry.js']);
-  assert.deepEqual(select(['src/startup/web-entry.js', 'assets/ui/favicon.png', 'website/en/index.html']), entry);
+  assert.deepEqual(select(['src/startup/web-entry.js', 'website/en/index.html']), entry);
 });
 
 test('documentation and selector-test edits stay light; all release groups remain', () => {
   assert.deepEqual(select(['README.md', 'docs/performance.md', 'AGENTS.md']), []);
   assert.deepEqual(select(['tools/gameplay-selection.test.cjs']), []);
   const release = select([], 'main');
-  assert.equal(release.length, 24);
+  assert.equal(release.length, 25);
   assert.ok(release.includes('local-cache'));
   assert.deepEqual(select(['src/game-entry.js']), release);
 });

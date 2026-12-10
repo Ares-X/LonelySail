@@ -12,6 +12,7 @@ const {setTimeout: delay} = require('node:timers/promises');
 const {launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
 const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
+const {observeBoot,assertBootProgress} = require('./observe-boot.cjs');
 
 const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png',
   '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4', '.mp3':'audio/mpeg'};
@@ -72,6 +73,8 @@ async function repeatVisits(page,site) {
     presented.observe(document,{subtree:true,attributes:true,attributeFilter:['data-scene-presented']});
   });
   const openings=[];
+  const programs=()=>site.requests?.filter(name => /^game\..+\.js$/.test(name)).length;
+  const downloaded=programs();
   for(let i=0;i<7;i++) {
     await page.goto(site.url,{waitUntil:'commit'});
     await page.locator('html[data-scene-presented]').waitFor({state:'attached'});
@@ -81,6 +84,9 @@ async function repeatVisits(page,site) {
     openings.push(weather);
   }
   console.log('Consecutive visits:',openings.join(', '));
+  // The entry reads the program for its progress and then runs it from the HTTP cache: one download, repeat visits none.
+  // A deployed preview keeps no request log.
+  if (site.requests) assert.equal(programs()-downloaded,1);
 }
 
 // Accelerate the shell's long timeout while the game script is held at the network.
@@ -122,7 +128,16 @@ async function queuedVoyage(page, site) {
     assert.equal(await label.textContent(),locked,'The initial sky stays selected until the game draws its first frame');
     assert.equal(await page.locator('html[data-controls-ready]').count(),0);
     await page.locator('#launch').tap();
-    await page.clock.fastForward(22500);
+    const quote=page.locator('#boot-quote');
+    assert.ok(await quote.isVisible());
+    const seenQuotes=new Set([await quote.textContent()]);
+    for (let i=0;i<2;i++) {
+      await page.clock.fastForward(11000);
+      const next=await quote.textContent();
+      assert.ok(!seenQuotes.has(next),'Loading copy must not repeat in its first round: '+next);
+      seenQuotes.add(next);
+    }
+    assert.equal(seenQuotes.size,3);
     assert.equal(await label.textContent(),locked,'Requesting departure keeps this sky while downloads finish');
     assert.ok(await page.locator('#boot-heading').isVisible());
     assert.ok(await page.locator('#boot-progress').isVisible());
@@ -181,7 +196,9 @@ async function queuedVoyage(page, site) {
     await page.locator('#helm-read').filter({hasText:/左舵 [1-9]/}).waitFor({state:'attached'});
   } finally { await page.keyboard.up('a'); }
 
-  assert.equal(requests.filter(name => /^game\..+\.js$/.test(name)).length, 1);
+  // Routing turns the HTTP cache off here, so the progress stream and the script each reach the server (repeatVisits
+  // checks that a cached visit downloads the program once).
+  assert.equal(requests.filter(name => /^game\..+\.js$/.test(name)).length, 2);
   await checkScene(page);
 }
 
@@ -249,6 +266,7 @@ async function stalledStartup(page, site) {
   await page.route('**/game.*.js',async route=>{await gameGate; await route.continue();});
   const gate=new Promise(resolve=>{ release=resolve; });
   await page.route(asset,async route=>{await gate; await route.continue();});
+  await page.addInitScript(observeBoot);
   try {
     await page.goto(site.url+'?seed=1',{waitUntil:'commit'});
     await page.locator('#departure-weather').waitFor();
@@ -264,6 +282,18 @@ async function stalledStartup(page, site) {
     await page.getByRole('button',{name:'重新加载',exact:true}).waitFor({state:'visible'});
   } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}
   await waitForSailing(page);
+  await assertBootProgress(page);
+  assert.ok(await page.evaluate(()=>window.bootLog.some(([line,value])=>line==='正在载入航行程序' && value>0)),
+    'The program download moves the bar');
+  // A diagnostic report names the release of a web build.
+  const [download]=await Promise.all([page.waitForEvent('download'), page.evaluate(()=>{
+    const box=document.getElementById('telemetry-toggle');
+    box.checked=true; box.dispatchEvent(new Event('change'));
+    [...document.querySelectorAll('button')].find(button=>button.textContent==='下载 JSON').click();
+  })]);
+  const {build}=JSON.parse(await fs.readFile(await download.path(),'utf8'));
+  assert.equal(build.edition,'web');
+  assert.equal('game.'+build.id+'.js', await page.locator('script[data-game]').getAttribute('data-game'));
   assert.equal(await page.locator('#boot-reload').isVisible(),false,'Reload action ends when the sea is ready');
   await waitForOneDeparture(page);
 }
@@ -379,12 +409,12 @@ async function failedAsset(page,site) {
     return fail ? route.fulfill({status:503,body:'temporarily unavailable'}) : route.continue();
   });
   await page.goto(site.url,{waitUntil:'domcontentloaded'});
-  await page.locator('#err button').waitFor();
+  await page.locator('#err-retry').waitFor();
   assert.ok(attempts>0);
   assert.equal(await page.locator('html').getAttribute('data-boot'),'error');
   assert.equal(await page.locator('html[data-underway]').count(),0);
   const before=attempts;fail=false;
-  await page.locator('#err button').click();
+  await page.locator('#err-retry').click();
   await page.locator('html[data-boot=ready]').waitFor();
   assert.ok(attempts>before);
   assert.equal(await page.locator('#err').innerText(),'');
@@ -635,7 +665,7 @@ async function checkIcons(page, online) {
 }
 
 async function retryAndDirectVoyage(page, site) {
-  const retry = page.locator('#err button');
+  const retry = page.locator('#err-retry');
   for (const [failure, message] of [['missing', /下载失败/], ['empty', /未完整载入/]]) {
     site.scriptFailure = failure;
     await page.goto(site.url + '?scene=13');
@@ -710,7 +740,7 @@ async function missingAudio(page, site) {
   site.audioFailure = true;
   try {
     await page.goto(site.url,{waitUntil:'domcontentloaded'});
-    const retry=page.locator('#err button');
+    const retry=page.locator('#err-retry');
     await retry.waitFor();
     assert.equal(await page.locator('html').getAttribute('data-boot'),'error');
     assert.equal(await page.locator('html[data-underway]').count(),0);

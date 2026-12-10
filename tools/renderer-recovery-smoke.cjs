@@ -54,7 +54,7 @@ async function watchPause(page) {
   await page.exposeBinding('qaPaused', (source, report) => (waiting.shift() || (value => reports.push(value)))(report));
   await page.addInitScript(() => {
     const seen = new MutationObserver(async () => {
-      if (!document.querySelector('#err button')) return;
+      if (!document.querySelector('#err-retry')) return;
       seen.disconnect();
       const state = () => ({simT:sailQA.S.simT, halted:sailQA.runtimeHalted, restarting:sailQA.graphicsRestarting, audio:sailQA.Snd.ctx?.state});
       const first = state();
@@ -124,7 +124,7 @@ async function recoverEarlyDeparture(page, {gpu}) {
     assert.deepEqual([again.second.restarting, again.second.halted], [false, true]);
     assert.equal(site.documents, 2);
     // The retry is the player's: it reloads once more, into the same low-memory mode (this browser has no GPU left to boot it).
-    await Promise.all([page.waitForEvent('load'), page.locator('#err button').click()]);
+    await Promise.all([page.waitForEvent('load'), page.locator('#err-retry').click()]);
     assert.deepEqual([site.documents, page.url()], [3, site.origin + '?graphics=safe']);
     console.log('Manual castoff during download survives a pre-frame device loss, the helm and ledger recover, and a second loss stays paused.');
   } finally { await site.close(); }
