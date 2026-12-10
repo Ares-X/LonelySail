@@ -1,6 +1,7 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { haltVoyage } from '../startup/runtime-status.js';
-import { COLOR_FORMAT, DEPTH_FORMAT, canvas, device } from './context.js';
+import { readLocal, writeLocal } from '../storage/keys.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, adapter, canvas, device } from './context.js';
 import { canTimeFrames, linear, makeTarget, makeTexture, timeNextFrame, trilinear } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
@@ -61,9 +62,13 @@ const seaFrameTimer = {
     return true;
   }
 };
+// The automatic level this GPU last settled on, saved whenever the page is hidden (which includes closing it). A session
+// starts there instead of stepping down from the top over its first seconds; it still rises when the GPU has room.
+const levelKey='lone-sail.render-level.'+[adapter.info.vendor,adapter.info.architecture,adapter.info.device,adapter.info.description].join('|');
+const rememberedLevel=Number(readLocal(levelKey));
 const RenderResolution = {
   width: canvas.clientWidth, height: canvas.clientHeight,
-  automatic: true, eco: false, level: 6, seconds: 0, frames: 0, fastSeconds: 0,
+  automatic: true, eco: false, level: Number.isInteger(rememberedLevel) && rememberedLevel>=4 && rememberedLevel<=6 ? rememberedLevel : 6, seconds: 0, frames: 0, fastSeconds: 0,
   slowFrames:0, cpuFrames:0, stalls:0, gpuSeconds:0, gpuSamples:0, trialCadence:0, unhelpfulCadence:0,
   justRaised:false, rejectedLevel:0, raiseDelay:8,
   trialStartLevel:0, trialStartGpu:null, rejectedGpuTime:null,
@@ -169,6 +174,12 @@ const RenderResolution = {
     this.clearWindow();
   }
 };
+// startRenderer calls this once.
+function rememberRenderLevel() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && RenderResolution.automatic) writeLocal(levelKey,String(RenderResolution.level));
+  });
+}
 new ResizeObserver(([entry]) => {
   if (entry.contentRect.width!==RenderResolution.width || entry.contentRect.height!==RenderResolution.height) {
     RenderResolution.observe(0);
@@ -289,4 +300,4 @@ function resize() {
   return true;
 }
 
-export { RT, RenderResolution, renderProfiles, resize, seaFrameTimer, tierPipelines };
+export { RT, RenderResolution, rememberRenderLevel, renderProfiles, resize, seaFrameTimer, tierPipelines };
