@@ -12,7 +12,7 @@ const HARBOURS = [
 const homeBayShore={x:DEPARTURE.x-1712,z:DEPARTURE.z+6320};
 const homeBayBerth={id:'home-bay',kind:'sounding',symbol:'lighthouse',name:'归帆湾',
   x:homeBayShore.x-24,z:homeBayShore.z-6,R:18,radius:12,
-  description:'白沙浅湾外的砂底泊位。沿南边木栈桥望见塔屋，入夜时两次短闪是归帆湾的灯号。'};
+  description:'白沙浅湾外有一处砂底泊位。沿南边木栈桥望见塔屋；入夜若见两次短闪，便知归帆湾就在眼前。'};
 
 // The navigation chart is an equidistant cylinder at game scale. The
 // simulation keeps continuous metres on deck; chart longitudes repeat.
@@ -30,21 +30,21 @@ function chartedSea(id,name,dx,dz,inner,radius,aspect,angle,phase,description,sa
 // The two harmonics below describe the same boundary on the chart and on the water.
 const SeaRegions = {
   places:[
-    chartedSea('cloud-mirror','云镜海',-2350,1300,890,2170,.70,-.48,.58,'背风岸围出静水。清晨看云影，起风后镜面会碎成细纹。',
+    chartedSea('cloud-mirror','云镜海',-2350,1300,890,2170,.70,-.48,.58,'风停的时候，云影仿佛一直沉到水底。背风岸围住静水，起风后镜面才碎成细纹。',
       {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6}),
     chartedSea('rose-swell','回帆海盆',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
       {dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7}),
-    chartedSea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'深水冷流翻上来，晴夜可见银河倒影，鳐群翻身和船尾扰动会带起蓝光。',
+    chartedSea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'晴夜可见银河倒影。鳐群翻身，或船尾划开海水时，深处便泛起幽蓝微光。',
       {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4}),
     chartedSea('flying-fish','长屿水道',7000,1500,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
       {dx:1400,dz:900,hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0}),
     chartedSea('lantern-gyre','南回海盆',15200,-7300,1600,4700,.78,-.55,1.83,'暖涡聚起透明水母，入夜能看清伞盖里的微光，有时鲸会在磷光间跃出。',
       {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3}),
-    chartedSea('squall-passage','风暴海峡',-26000,10000,2800,6950,.57,-.32,2.89,'外洋长涌挤入岬角之间，西风送来间歇雨墙。驶出风口，长浪还会相伴一程。',
+    chartedSea('squall-passage','风暴海峡',-26000,10000,2800,6950,.57,-.32,2.89,'这里很少有平静的日子。西风将雨幕推过岬角；即使出了海峡，外洋的长涌仍会追上一程。',
       {hour:14.20,course:322,orbit:3,distance:14,pitch:.23,frameX:.19,speed:2.7}),
     chartedSea('verdant-atoll','浮翠环礁',20000,4900,1150,3350,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
       {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1}),
-    chartedSea('polar-drift','北冕外海',29200,14000,2150,6300,.50,.14,.72,'冷流携来薄冰。沿水道向西北可抵双脊冰川，晴夜向北能见极光落在浪间的倒影。',
+    chartedSea('polar-drift','北冕外海',29200,14000,2150,6300,.50,.14,.72,'浮冰在长夜里缓缓漂移。沿水道向西北是双脊冰川，晴朗的夜晚，极光会照亮浪间的冰影。',
       {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1})
   ],
   weights:new Float32Array(8), bounds:new Float32Array(32), shapes:new Float32Array(32),
@@ -171,10 +171,10 @@ const chartedLandmarks=[
     chartedIsland('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上，入夜可循闪光辨向。', -238, 148, 1, 70, 24, 16),
     chartedIsland('arch', '月门岩', '海风在浅色岩台上凿出一扇石门，近岸可透过拱洞望海。', 290, 520, 2, 63, 4.8, 31),
     chartedIsland('needles', '三针礁', '同一片暗礁上，最高的玄武岩柱夹在一座断台与一道薄刃之间。', -570, 36, 3, 87, 70, 59, [2.734, 0.397, 3.814, 4.1]),
-    chartedIsland('pines', '风剪松岛', '一片松林顺着常风弯向山脊，低岸露出灰白沙滩。', 480, -300, 0, 85, 30, 74),
-    chartedIsland('rlyeh', '拉莱耶断城', '晴时只有低礁。雾压下来，礁后的灰影比桅杆高出许多；水手说，雨幕合拢前，曾见它缓缓低头。', -1190, -785, 2, 120, 9, 519),
-    chartedIsland('dagon', '达贡碑礁', '旧海图记作碑礁。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', 860, -1030, 2, 55, 4, 721),
-    chartedIsland('dagon-tablet', '深渊独石', '斜光擦过黑色独石，潮痕上露出一头鲸。靠近才看得清，刻在鲸旁边的手指之间连着蹼。', 3800, -3300, 2, 34, 2.4, 731),
+    chartedIsland('pines', '风剪松岛', '岛上的松树常年朝背风处倾斜。低岸露出灰白沙滩，林间有一块适合生火的空地。', 480, -300, 0, 85, 30, 74),
+    chartedIsland('rlyeh', '拉莱耶断城', '晴时海面只有低礁，浓雾压来时，礁后却有比桅杆高出许多的灰影。远航归来的水手说，雨幕合拢前，那灰影曾缓缓低头。', -1190, -785, 2, 120, 9, 519),
+    chartedIsland('dagon', '达贡碑礁', '旧海图将这里记作碑礁。渔民很少在附近过夜。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', 860, -1030, 2, 55, 4, 721),
+    chartedIsland('dagon-tablet', '深渊独石', '漆黑的独石立在海中。斜光擦过潮痕，露出一头鲸；靠近才看清，鲸旁的手指之间连着蹼。', 3800, -3300, 2, 34, 2.4, 731),
     chartedIsland('devil-reef', '魔鬼礁', '老水手入夜绕开这道黑礁。月下有几道水痕横穿波列，一前一后向礁外游去。', -4200, -2000, 2, 28, 3.0, 733),
   ];
 const chartedWorldLand=buildWorldLand();

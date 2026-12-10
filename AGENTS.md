@@ -29,6 +29,7 @@
 
 ## 玩法与素材
 
+- 玩家可见叙事以克制的古老航海文学与克苏鲁式未知为底色：旁白像文学，人物像真人，异闻像传说，操作提示像说明书。用可感的海岸、风雨、灯火、物件与人物处境写出动机；不把任务清单当故事，不让所有人物都说格言，不用未实现机制冒充攻略。界面保留实际任务地点、条件、奖励、进度与错误信息。重要的世界观留白不靠堆砌形容词或反复提及古神。界面排版、地名和玩法状态不为文风修改而另起系统。
 - 从实际拥有数据或行为的模块直接导入；新玩法在模拟或绘制的对应阶段接入。港务委托在功能模块里定义账本分节、页签和航标，在 `src/harbour/contracts.js` 登记；货款、奖励与完成状态通过同一次账本事务提交。
 - 固定模拟时间或读取 GPU 计数用工具侧的诊断构建；公网与离线版都用正式构建。
 - 素材制作、版本包和候选提交走 [LonelySail-Assets](https://github.com/Ares-X/LonelySail-Assets)，遵循其[素材生产与交付规范](https://github.com/Ares-X/LonelySail-Assets/blob/main/docs/asset-production.md)。先查[素材索引](https://github.com/Ares-X/LonelySail-Assets/blob/main/assets/catalog.json)，优先改造许可兼容的现成素材。游戏接入时更新 `assets.lock.json`，从游戏入口检查比例、光照、遮挡和性能。
