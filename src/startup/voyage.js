@@ -58,6 +58,7 @@ import { prepareVoyageModels } from '../render/scene/asset-gltf.js';
 import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDeparturePreview } from './departure-preview.js';
 import { advanceSeaState } from '../voyage/sea-state.js';
 import { openStartScreen } from './start-screen.js';
+import { initFreeSail } from '../voyage/free-sail.js';
 
 let harbourReach;
 
@@ -179,6 +180,7 @@ function startVoyage() {
   if (rainLighthouseTrial) Weather.paused=true;
   byId('practice-return').hidden=!isVoyagePreview();
   openStartScreen();
+  initFreeSail();
   const practiceWeather=!rainLighthouseTrial && QS.has('weather-practice') && isVoyagePreview() ? OVR[Number(QS.get('weather-practice'))] : null;
   Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === (harbourPassage?.weather || voyage?.weather))));
   if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);

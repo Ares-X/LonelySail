@@ -67,3 +67,12 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 #rain-lighthouse-guide{max-width:min(300px,calc(100vw - 58px))}
 #rain-lighthouse-guide[hidden]{display:none}
 #rain-guide-words{margin:4px 0 0;font:13px/1.55 var(--sans)}
+#free-sail{width:min(360px,calc(100vw - 22px));padding:0;border:1px solid #8b8068;border-radius:7px;background:#f3ead2;color:#253d40;pointer-events:auto}
+#free-sail .panel-head{display:flex;align-items:center;justify-content:space-between;padding:10px 15px;background:#142d39;color:#f7edd8;border:0}
+#free-sail h2{margin:0;font:600 21px var(--serif)}
+.free-sail-body{display:grid;gap:12px;padding:15px;font:14px var(--sans)}
+.free-sail-body label{display:flex;align-items:center;gap:10px;min-height:44px}
+.free-sail-body :is(select,#free-hour){flex:1;min-width:0}
+.free-sail-actions{display:flex;gap:10px}
+.free-sail-actions button{flex:1;min-height:44px;color:#fff3d9;background:#284c56;border:1px solid #284c56;border-radius:4px;font:600 14px var(--sans);text-shadow:none}
+#chart-teleport[hidden]{display:none}

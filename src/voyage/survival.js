@@ -168,6 +168,19 @@ const VoyageSurvival = {
     this.applyPosition(position);
     return true;
   },
+  // The one way to put a voyage somewhere else, or on another hull: record it in the
+  // ledger and let restore() place the boat, so a reload and other tabs agree.
+  async relocate({ship=Boat.ship.id,x=Weather.absX(),z=Weather.absZ(),heading=Boat.heading}) {
+    if (!this.canAct) throw Error('请先回到船上。');
+    this.clearDeck(true);
+    const position={...this.position(),ship,x,z,heading,v:0,swimmer:null};
+    await Ledger.change(draft=>{
+      draft.fleet.owned[ship]=true; draft.fleet.active=ship;
+      delete draft.fleet.salvage[ship];
+      draft.navigation.epoch++;
+      draft.navigation.position=position;
+    });
+  },
   applyPosition(position,moored=false) {
     const ship=FLEET.find(hull=>hull.id===Ledger.state.fleet.active);
     if (!ship || ship.id!==position.ship) return;
