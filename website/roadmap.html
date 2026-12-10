@@ -1,40 +1,56 @@
 <header class="article-head">
   <h1>路线图</h1>
-  <p class="article-meta">更新于 <time datetime="2026-12-09">2026 年 12 月 9 日</time></p>
-  <p>从一个人也能完成的航程起步，逐渐丰富海上见闻、港口生计，以及与其他船只相逢的方式。</p>
+  <p class="article-meta">更新于 <time datetime="2026-12-10">2026 年 12 月 10 日</time></p>
+  <p>分四块：正式版里已经有的，预生产上正在试的，接下来要做的，还在讨论的。没写日期的就是还没排期。</p>
 </header>
 <div class="article-body">
   <section aria-labelledby="already-sailing">
-    <p class="article-meta">正式游戏</p>
-    <h2 id="already-sailing">可以启航的日常</h2>
-    <p>八片海域已经连成一张可连续航行的海图。可以在两港间捎信运货，在浅湾垂钓，也可以在风剪松岛下锚，把渔获带到林边火塘。单文件离线版同样能完成这趟旅程。</p>
-    <p>12 月 7 日的航海更新把双人偶遇、匿名漂流瓶、外海测候与分级船队带入正式游戏。鱼群会留下水面线索，每尾钓获也有自己的花纹。<a href="https://github.com/Ares-X/LonelySail/pull/202">正式发布说明</a> · <a href="{{SITE}}guide/">查看航海指南</a></p>
-    <p>正式版已经可以在码头预览海况、选择天气，放大海图辨认附近岛屿与港口。 <a href="https://github.com/Ares-X/LonelySail/pull/227">正式版航海更新</a></p>
-    <p>12 月 9 日的发布带来了新的航行界面、按船船险与打捞、浏览器缓存离线启动，以及启动和画面上的一批改进。 <a href="https://github.com/Ares-X/LonelySail/pull/390">本次正式发布说明</a></p>
+    <p class="article-meta">正式版 · <a href="{{GAME}}">lonelysail.app</a></p>
+    <h2 id="already-sailing">现在能玩的</h2>
+    <ul>
+      <li>八片海域在一张海图上连着，可以一直开下去，不用切换地图。</li>
+      <li>两港之间送信、运货、接外海测候委托，挣钱换船。</li>
+      <li>浮钓、路亚、沉底钓，每条鱼花纹不同，鱼谱记最近、第一条和最重的一条，可以下载纪念卡。</li>
+      <li>在风剪松岛抛锚上岸，生火、躲雨、烤鱼。</li>
+      <li>船队从免费的白鹭起步。自购的船可以投保，沉了能捞回来；没保的就没了。</li>
+      <li>海图上可以分享航点、扔漂流瓶，打开双人偶遇，或者发链接约一个朋友一起开。</li>
+      <li>单文件离线版和网页版内容一样；网页版缓存一次以后也能断网启航。</li>
+    </ul>
+    <p>每次发布改了什么，见<a href="{{SITE}}changelog/">更新记录</a>。</p>
   </section>
   <section aria-labelledby="on-trial">
-    <p class="article-meta">最近上线 · 正式游戏</p>
-    <h2 id="on-trial">船头迎浪，白鹭会横摇</h2>
-    <p>本批完成：船体对浪的水动力、白鹭横摇与越浪再入水；高画质下海面着色更省；手机船舱回舵和邮班邮卡的修复；存档读写收口。</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/349">本次正式发布说明</a> · <a href="{{GAME}}">进入游戏</a></p>
+    <p class="article-meta">预生产 · <a href="https://lonelysail-staging.pages.dev/">lonelysail-staging.pages.dev</a> · 存档和正式版分开</p>
+    <h2 id="on-trial">预生产上在试的，还没发正式版</h2>
+    <ul>
+      <li><strong>渲染换成 WebGPU。</strong>第一次打开要等的时间从约 14 秒缩到约 3 秒。浏览器不支持 WebGPU 的话进不了游戏，只会看到说明。</li>
+      <li><strong>启动页四个入口。</strong>继续游戏、开始新游戏、自由模式、硬核模式。开新游戏前旧档会自动备份一份；自由模式能随意换船、改天气和时间、在海图上传送；硬核模式沉船就清档。</li>
+      <li><strong>序章雨夜。</strong>开一条小木船在雨夜里往灯塔走，光束扫过海面和雨丝。现在是单独的<a href="https://lonelysail-staging.pages.dev/?practice=prologue&amp;scene=rain-lighthouse">试航页面</a>，还没接进新存档。</li>
+      <li><strong>界面。</strong>几类航行提示撞在一起时按轻重排先后；靠港先打开有事可办的页签；港务外框换成深色。</li>
+      <li><strong>性能面板。</strong>在手册「声音与画质」里打开，能看帧时间和画质档，还能复制一份报告。画面卡顿或中断时，把报告贴到 Issue 里最有用。</li>
+      <li><strong>小修。</strong>锚绳松着时不再推船，绷紧了从船头拉；雷声按你面朝的方向传过来，保留远雷的延迟。</li>
+    </ul>
   </section>
   <section aria-labelledby="preview-priorities">
     <p class="article-meta">接下来</p>
-    <h2 id="preview-priorities">让更多机器稳稳出海</h2>
-    <p>低显存与核显设备的画面中断仍未确认解决，需要真机反馈；首次启动里等待着色器编译的时间也还要缩短。</p>
-    <p>界面改版会继续做到海图以外的港务与菜单页面。</p>
-    <p>航海系统后续分期推进：补给铺、可建造的前哨、出港板与拼单、各海特产和专精改件。这些还没有发布日期。</p>
-    <p><a href="{{SITE}}changelog/#rolling-seas">查看更新记录</a></p>
+    <h2 id="preview-priorities">接下来做的</h2>
+    <ul>
+      <li><strong>把预生产这批发出去。</strong>发之前要先在 Windows 核显上验过 WebGPU 版（<a href="https://github.com/Ares-X/LonelySail/issues/298">#298</a>），并解决 iOS Safari 进港口时着色器编译失败（<a href="https://github.com/Ares-X/LonelySail/issues/506">#506</a>）。</li>
+      <li><strong>序章接进新游戏。</strong>新存档从雨夜开场，靠港以后再一点点打开其他玩法。剧情会重写，不做跑腿任务（<a href="https://github.com/Ares-X/LonelySail/issues/322">#322</a>）。</li>
+      <li><strong>画面再快一些。</strong>2K 高档现在每帧 11 到 14 毫秒，主要耗在像素着色上；下一步是按画质档精简海面着色，外海按需跳过倒影（<a href="https://github.com/Ares-X/LonelySail/issues/521">#521</a>、#326、#327）。</li>
+      <li><strong>界面继续改。</strong>海图、钓鱼、船坞与露营、手记和手册还是旧样式，按航行界面的风格一页一页换（#289–#293）。</li>
+    </ul>
   </section>
   <section aria-labelledby="in-discussion">
-    <p class="article-meta">公开提案 · 尚无发布日期</p>
-    <h2 id="in-discussion">仍在讨论的航向</h2>
+    <p class="article-meta">没有排期</p>
+    <h2 id="in-discussion">还在讨论的</h2>
     <dl>
-      <dt>邀请一位短途乘客</dt>
-      <dd>港口里有人愿意搭一段船。提案设想由玩家主动邀请，对方在甲板上占一个固定座位，只在交谈时开口，到约定港口道别。<a href="https://github.com/Ares-X/LonelySail/issues/158">短途同行提案</a></dd>
-      <dt>在另一台设备上找回身份</dt>
-      <dd>本地航簿现在可以手动备份。联机规划还在探索自愿绑定账号，让船长日后能恢复匿名身份、管理自己发布的内容。<a href="https://github.com/Ares-X/LonelySail/issues/134">本地优先的联机路线图</a></dd>
+      <dt>航海系统后面几期</dt>
+      <dd>随船补给和热食、外海可以建的前哨、出港前一次接一主一副两单、八片海各自的特产和行情、改装专精。设计写在 <a href="https://github.com/Ares-X/LonelySail/issues/211">#211</a> 里，还没开始做。</dd>
+      <dt>捎一位短途乘客</dt>
+      <dd>港口里有人想搭一段船。玩家主动邀请，对方坐在甲板固定的位置，到了约好的港口下船（<a href="https://github.com/Ares-X/LonelySail/issues/158">#158</a>）。</dd>
+      <dt>换台设备也能找回自己</dt>
+      <dd>现在存档只在本机，可以手动导出。以后可能加一个自愿绑定的账号，用来在别的设备上找回身份、管理自己发出去的航标和漂流瓶（<a href="https://github.com/Ares-X/LonelySail/issues/134">#134</a>）。</dd>
     </dl>
-    <p>想补充具体玩法或试玩感受，可以在对应提案下留言。<a href="https://github.com/Ares-X/LonelySail/issues">查看公开讨论</a></p>
+    <p>对哪一项有想法，直接在对应的 Issue 下面留言。<a href="https://github.com/Ares-X/LonelySail/issues">全部 Issue</a></p>
   </section>
 </div>
