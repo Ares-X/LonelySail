@@ -19,7 +19,7 @@ import { Cam } from './camera.js';
 import { S, underway } from './state.js';
 import { advanceSeaState } from './sea-state.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
-import { UI, Snd, TempleView, Fishing, Freight, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts } from './aboard.js';
+import { UI, Snd, TempleView, Fishing, Freight, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryPlaces } from './aboard.js';
 
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused(PassagePilot.target)) return;
@@ -103,6 +103,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   if (Activity.survival==='aboard') {
     Freight.update(dt,settling ? 0 : S.slam,!!landing);
     HarbourContracts.update(dt);
+    StoryPlaces.update(Weather.absX(),Weather.absZ());
   }
   VoyageSurvival.checkpoint();
   rebaseVoyage(landing);
