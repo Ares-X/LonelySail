@@ -224,7 +224,7 @@ const PortOffice = {
         this.run(()=>Freight.cancel(cargo.id),merchant?'这批玻璃已弃置。':'运单已撤回');
       },!live);
       cancel.className='office-cancel';
-      entry('back',merchant?'弃货止航':'撤回运单',merchant?'卸下这批玻璃，结束这趟买卖。':'退掉这单就没运费了。',cancel);
+      entry('back',merchant?'弃货止航':'撤回运单',merchant?'卸下这批玻璃，结束这趟买卖。':'撤回运单后，不再领取这趟运费。',cancel);
     } else if (port) {
       const dest=HARBOURS.find(p=>p!==port), offers=document.createElement('div');
       const letter=this.keeperWaiting(port) && Activity.fishing==='off' && !Activity.naturalist && Activity.trial!=='sailing';
@@ -232,13 +232,13 @@ const PortOffice = {
       if (letter) {
         const card=byId('keeper-letter').content.cloneNode(true);
         card.querySelector('footer small').prepend(Freight.job('glass',port.id).kg+' 公斤 · ');
-        card.querySelector('footer').append(button('accept-glass','捎上引航灯，出港',()=>this.run(async()=>{
+        card.querySelector('footer').append(button('accept-glass','带上引航灯，启航',()=>this.run(async()=>{
           // Open audio on the actual touch, before waiting on the cargo transaction.
           activateVoyageAudio();
           await Freight.start('glass');
           if (!this.panel.open || this.tab!=='freight') return;
           this.panel.close(); setSail();
-          toast('引航灯装船了。朝罗盘上的金标掌舵，红白灯塔下就是栈桥。');
+          toast('灯已装船。朝罗盘金标航行，红白灯塔下就是栈桥。');
         })));
         root.append(card);
         other=counter('急信、自购玻璃与泊位'); berths=other;
@@ -247,7 +247,7 @@ const PortOffice = {
       for (const kind of letter?['mail']:['mail','glass']) {
         const feeText=kind==='mail'?'20–36':(!ledger.lensInstalled && port.id==='home'?'16–48 (+72)':'16–48');
         parcel(offers,kind,port.id,'',feeText,
-          button('accept-'+kind,'装货接单',()=>this.run(()=>Freight.start(kind),'已装货，收货港已标在罗盘上')));
+          button('accept-'+kind,kind==='mail'?'收下这封信':'装货启航',()=>this.run(()=>Freight.start(kind),kind==='mail'?'信已收好，收信港已标在罗盘上。':'货已装船，收货港已标在罗盘上。')));
       }
       if (!this.readLetter) {
         heading('远航委托','compass');
