@@ -608,5 +608,25 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "cabin-spyglass",
+    "version": "v2-sliding-drawtube",
+    "title": "丹霞舱内望远镜 · 独立伸缩镜筒",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "保留木托架和旧铜壳，附可独立拉出的真实套筒。尚未接入正式船舱或望远镜相机逻辑。",
+    "author": "Grab3D",
+    "license": "CC0-1.0",
+    "source": "https://grab3d.com/models/props/spyglass/",
+    "model": "art/studio/cabin-spyglass/v2-sliding-drawtube/model.glb",
+    "images": [
+      {
+        "file": "art/studio/cabin-spyglass/v2-sliding-drawtube/preview.webp",
+        "label": "伸缩前后实渲",
+        "kind": "preview"
+      }
+    ]
   }
 ]

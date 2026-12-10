@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "cabin-spyglass",
+    "version": "v2-sliding-drawtube",
+    "publish": false,
+    "thumbnail": "art/studio/cabin-spyglass/v2-sliding-drawtube/preview.webp"
   }
 ]
