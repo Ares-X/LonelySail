@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "delivery-crate",
+    "version": "v2-lockable-lid",
+    "publish": false,
+    "thumbnail": "art/studio/delivery-crate/v2-lockable-lid/preview.webp"
   }
 ]
