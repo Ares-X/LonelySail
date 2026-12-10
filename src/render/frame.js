@@ -17,7 +17,8 @@ import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
-import { collectHarbourObjects, lighthouseBeacons } from './harbour-pass.js';
+import { collectHarbourObjects } from './harbour-pass.js';
+import { lighthouseBeacons } from './lighthouse-beacons.js';
 import { ElderGaze, drawUndersea, drawVeils } from './passes/apparitions.js';
 import {
   drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, seaMistWeather, updateShowerAtlas,
@@ -140,7 +141,7 @@ function drawVoyageFrame(omit, timer) {
   drawSpindrift(W, timer);
   breakerLips.drawSpray(W,timer);
   drawNavigationLights(W, lights, lanternPos);
-  drawRainAndSpray(W, omit);
+  drawRainAndSpray(W, omit, lanternPos);
   endPass();
   if(!resolved && readsDepth) resolveSceneDepth();
   timer?.begin('postProcess');

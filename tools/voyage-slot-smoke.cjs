@@ -28,7 +28,7 @@ async function opening(context,previous) {
   await boot(page,'?test');
   await page.locator('#free-mode').waitFor();
   return page.locator('#departure-actions button:not(#keeper-call):visible').allInnerTexts()
-    .then(texts=>({page,choices:texts.map(text=>text.replace(/\s*→/,'').trim())}));
+    .then(texts=>({page,choices:texts.map(text=>text.replace(/\s*→/,'').trim().split('\n')[0])}));
 }
 const errors=[];
 const coins=page=>page.evaluate(()=>sailQA.Ledger.state.coins);
@@ -112,7 +112,7 @@ async function main() {
     assert.equal(await coins(page),120,'a hardcore voyage starts from its own empty ledger');
     await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.coins=555;}));
     await assert.rejects(page.evaluate(()=>sailQA.SaveArchive.snapshot()),/剧情航程/,'hardcore is never backed up');
-    assert.deepEqual(await visit(),['继续游戏','继续硬核航程','开始新游戏','自由模式','硬核模式']);
+    assert.deepEqual(await visit(),['继续剧情航程','继续硬核航程','开始新游戏','自由模式','硬核模式']);
     await choose(page,'#continue-hardcore');
     assert.equal(await coins(page),555,'a living hardcore voyage continues');
 

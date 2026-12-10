@@ -133,8 +133,7 @@ function startRenderer(onReady) {
       if (!runtimeHalted) console.error(error);
     });
   }).catch(error=>{
-    // A bad module or a lost device is reported before the pipelines reject, and names the cause.
-    if (!runtimeHalted) haltVoyage('海面未能启动。请刷新页面重试。',error);
+    haltVoyage('海面未能启动。请刷新页面重试。',error);
     console.error(error);
   });
 }

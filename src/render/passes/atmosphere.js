@@ -22,6 +22,7 @@ import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { CampLife, Cabin } from '../../voyage/aboard.js';
+import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 
 let pineShadowSun=[0,0,0];
 // Render the sky radiance field independently of display resolution or camera rotation.
@@ -187,7 +188,7 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, timer) {
   timer?.end();
 }
 
-function drawRainAndSpray(W, omit) {
+function drawRainAndSpray(W, omit, lanternPos) {
   if (W.rain > .001) {
     const P=PR.rain;setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
     const camp=CampLife.sample(),sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
@@ -207,6 +208,10 @@ function drawRainAndSpray(W, omit) {
     setU(P,'uRainKey',mix3(Sky.sunDir,Sky.moonDir,Sky.night));
     setU(P,'uRainDirect',add3(Sky.sunCol,Sky.moonCol));
     setU(P,'uStrike',Storm.light);
+    // Drops near the boat catch its lantern, drops inside a lighthouse beam catch the beam.
+    setU(P,'uLantern',[...lanternPos,S.lanternOn]);
+    const beacon=nearestBeacon(Cam.pos), turn=beamHeading();
+    setU(P,'uBeacon',beacon ?? [0,0,0,0]); setU(P,'uBeaconTurn',[Math.sin(turn),Math.cos(turn)]);
     setU(P,'uCount',count);
     draw(P,stripQuad,State.blended,0,4,576+Math.ceil(count));
   }
@@ -214,7 +219,8 @@ function drawRainAndSpray(W, omit) {
   const sprayDirect=scale3(add3(Sky.sunCol,Sky.moonCol),1-bio);
   const diffuse=add3(scale3(Sky.ambTop,1.1*(1-bio)),scale3(BIO,bio*2.5));
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
-  const sprayLight=add3(sprayAmbient,scale3(sprayDirect,.5));
+  // The bow spray is a few metres from the lantern and takes its warm light.
+  const sprayLight=add3(add3(sprayAmbient,scale3(sprayDirect,.5)),scale3([1,.6,.26],.35*S.lanternOn));
   if (Spray.sheetCount) {
     const P = PR.bowSheets; setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
     setU(P,'uWater',mix3(scale3(Sky.ambTop,.40),W.water,.35));
