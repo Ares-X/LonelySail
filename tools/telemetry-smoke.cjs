@@ -156,7 +156,7 @@ async function switchAndPanel(browser) {
     assert.equal(await chip.getAttribute('aria-expanded'), 'true');
     // Every card is built with the panel, in this fixed order, whatever the GPU has reported yet.
     const labels = await page.locator('.metric-label').allTextContents();
-    assert.match(labels[4], /^GPU 通道 · high · ×4 · \d+×\d+ · n \d+ 样本（逐通道时间戳，区间互相重叠，不可相加）$/);
+    assert.match(labels[4], /^GPU 通道 · high · ×4 · \d+×\d+ · n \d+ 样本（逐通道时间戳，区间互相重叠，不可相加，仅供同配置内相对比较）$/);
     labels[4] = 'GPU 通道';
     assert.deepEqual(labels, ['帧 FRAME', '帧回调 CPU', 'GPU 整帧', '通道 / 绘制（每帧）',
       'GPU 通道', '画质档 / 内部分辨率', '档位切换', '资源（估算）', '流式 / 稳定']);

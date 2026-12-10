@@ -54,7 +54,7 @@ function build() {
     quality:metric('画质档 / 内部分辨率', {bar:true}), switches:metric('档位切换'), resources:metric('资源（估算）'), stream:metric('流式 / 稳定')
   };
   const grid = element('div', 'telemetry-grid');
-  const passes = metric('GPU 通道（逐通道时间戳，区间互相重叠，不可相加）', {wide:true});
+  const passes = metric('GPU 通道（逐通道时间戳，区间互相重叠，不可相加，仅供同配置内相对比较）', {wide:true});
   const passTitle = passes.card.firstChild;
   passes.sub.remove();
   passes.value.remove();
@@ -146,7 +146,7 @@ function refresh() {
 
   // Only the passes sampled in the configuration drawing now; the title names it and how many frames it has been timed on.
   const config = r.configurations.find(c => c.current);
-  put(panel.passTitle, `GPU 通道 · ${config.id} · n ${config.wholeFrameMs.count} 样本（逐通道时间戳，区间互相重叠，不可相加）`);
+  put(panel.passTitle, `GPU 通道 · ${config.id} · n ${config.wholeFrameMs.count} 样本（逐通道时间戳，区间互相重叠，不可相加，仅供同配置内相对比较）`);
   const timed = config.passes.slice().sort((x, y) => y.p50 - x.p50).slice(0, PASS_ROWS);
   const top = timed.length ? timed[0].p50 : 1;
   panel.barRows.forEach((bar, i) => {
