@@ -1,5 +1,5 @@
 /* global STORY_CONTENT */
-import { byId } from '../ui/dom.js';
+import { byId, settle } from '../ui/dom.js';
 import { StoryEvents } from './events.js';
 import { StoryPlaces } from './places.js';
 import { StoryCutscene } from './cutscene.js';
@@ -36,7 +36,12 @@ export const StoryDialogue={
   // A stretch of the passage: its lines, then its answers. `answer(i)` continues the passage;
   // `finish()` ends it.
   // `wait(event,subject,resume)` holds the passage until that event happens.
-  show(lines,choices,{answer,finish,wait}) {
+  show(lines,choices,handlers) {
+    // A passage told from inside a panel (the harbour office's fish market) waits until the
+    // panel is closed: the panel holds the keys and leaves everything else inert.
+    const panel=document.querySelector('dialog:modal');
+    if (panel) { panel.addEventListener('close',()=>this.show(lines,choices,handlers),{once:true}); return; }
+    const {answer,finish,wait}=handlers;
     this.lines=lines.filter(line=>line.text || line.commands.length);
     this.choices=choices; this.answer=answer; this.finish=finish; this.wait=wait; this.index=-1;
     if (!this.open) { this.speaker=this.picture=null; this.panel.showPopover(); }
@@ -85,6 +90,7 @@ export const StoryDialogue={
     portrait.hidden=!person?.portrait;
     if (person?.portrait) { portrait.src=person.portrait; portrait.alt=person.name; }
     byId('story-line').textContent=text;
+    settle(byId('story-line'));
     byId('story-choices').replaceChildren();
     byId('story-next').hidden=false; byId('story-skip').hidden=false;
     byId('story-next').focus({preventScroll:true});
@@ -99,6 +105,7 @@ export const StoryDialogue={
       return button;
     });
     byId('story-choices').replaceChildren(...buttons);
+    settle(byId('story-choices'));
     buttons[0].focus({preventScroll:true});
   },
   choose(i) {

@@ -31,12 +31,16 @@ function weatherWord(w=Weather.cur) {
 
 export const StoryRunner={
   ink:null, run:null, queue:[], waking:false, awaited:null,
+  // Diagnostic builds can open one passage from the address (src/story/preview.js): it reads
+  // only the facts given there and saves nothing.
+  preview:null,
+  previewPassage(knot,facts) { this.preview={knot,facts:new Set(facts)}; },
   init() {
     if (voyageSlot!=='story' && voyageSlot!=='hardcore') return;
     const ink=this.ink=new Story(STORY_CONTENT.ink);
-    const known=id=>!!Ledger.state.story.facts[id] || !!this.run?.learned.has(id);
+    const known=id=>(this.preview ? this.preview.facts.has(id) : !!Ledger.state.story.facts[id]) || !!this.run?.learned.has(id);
     ink.BindExternalFunction('knows',known,true);
-    ink.BindExternalFunction('heard',id=>!!Ledger.state.story.claims[id] || !!this.run?.heard.has(id),true);
+    ink.BindExternalFunction('heard',id=>(!this.preview && !!Ledger.state.story.claims[id]) || !!this.run?.heard.has(id),true);
     ink.BindExternalFunction('learn',id=>{this.run.learned.add(id);},false);
     ink.BindExternalFunction('hear',id=>{this.run.heard.add(id);},false);
     ink.BindExternalFunction('hour',()=>Math.floor(Weather.hour),true);
@@ -44,6 +48,7 @@ export const StoryRunner={
     ink.BindExternalFunction('ship',()=>Boat.ship.id,true);
     StoryEvents.listen((type,subject)=>this.hear(type,subject));
     StoryDialogue.init();
+    if (this.preview) this.start(this.preview.knot);
   },
   // Events that arrive while a passage runs wait their turn, in order.
   hear(type,subject) {
@@ -101,7 +106,7 @@ export const StoryRunner={
       wait:(type,subject,resume)=>{ this.awaited={type,subject,resume}; }});
   },
   commit(run,rewards) {
-    if (!run.learned.size && !run.heard.size && !rewards.length) return;
+    if (this.preview || !run.learned.size && !run.heard.size && !rewards.length) return;
     const source='ink:'+run.knot;
     return Ledger.change(draft=>{
       for (const {args:[,amount,fact]} of rewards) {
@@ -116,7 +121,7 @@ export const StoryRunner={
     return this.advance();
   },
   end() {
-    this.run=null; this.awaited=null;
+    this.run=null; this.awaited=null; this.preview=null;
     StoryCutscene.restore();
     const next=this.queue.shift();
     if (next) this.wake(...next);
