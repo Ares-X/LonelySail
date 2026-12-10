@@ -31,7 +31,7 @@ function assemble() {
   return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
 }
 
-function renderEdition(online, code, {page, startup}, previewSite, cacheRelease = false) {
+function renderEdition(online, code, {page, startup}, previewSite, cacheRelease = false, compatEntry) {
   const files = new Map(), media = new Map();
   const readAsset = assetReader(root);
   function assetURL(file) {
@@ -55,6 +55,9 @@ function renderEdition(online, code, {page, startup}, previewSite, cacheRelease 
   }).replace(mediaReference, assetURL)
     .replace('<!-- startup -->', () => '<script>\n' + startup + '</script>')
     .replace('<!-- departure-passages -->', () => '<script>\n' + read('startup/departure-passages.js') + '</script>');
+  html = html.replace('<!-- compatibility -->', () => compatEntry ?
+    '<a id="compatibility-mode" class="departure-choice" href="' + compatEntry + '">WebGL2 兼容版<small>独立航簿</small></a>' : '');
+  if (compatEntry) html=html.replace('<html ', () => '<html data-webgl2="'+compatEntry+'" ');
   const gameScript = 'window.LoneSailCover.startGraphics(()=>{\n' + runtime + '\n});';
   // The shell retains only game resources, before adding social images or the preview website.
   const assets = online ? [...files.keys()] : [];
@@ -82,7 +85,13 @@ function renderEdition(online, code, {page, startup}, previewSite, cacheRelease 
     }
     const bundle = 'game.' + digest(gameScript) + '.js';
     files.set(bundle, gameScript);
-    html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="' + bundle + '">');
+    // A static preload is scheduled by the speculative parser even during a redirect: that wastes the entire
+    // main program on old browsers. Capable clients retain the same early high-priority fetch and credentials.
+    const preload = '<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="' + bundle + '">';
+    const priming = compatEntry ? '<script>{const forced=new URLSearchParams(location.search).get("renderer");'+
+      'if(forced==="webgpu" || (navigator.gpu && forced!=="webgl2")) document.head.insertAdjacentHTML("beforeend",'+
+      JSON.stringify(preload)+');}</script>' : preload;
+    html = html.replace('<meta charset="utf-8">',tag => tag+'\n'+priming);
     html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '" data-game-bytes="' + Buffer.byteLength(gameScript) + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
     if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets]);
   } else {
@@ -112,13 +121,19 @@ function renderBuild(online, options = {}) {
       }
     }
   }
-  const offline = renderEdition(false, game.code, shell);
+  const compat = options.diagnostics ? null : require('./build-webgl2.cjs').buildWebGL2();
+  const offline = renderEdition(false, game.code, shell, null, false, compat && 'lonelysail-webgl2.html');
+  if (compat) offline.set('lonelysail-webgl2.html',compat.files.get('download/lonelysail-webgl2.html'));
   if (!online) return offline;
   const previewSite = previewWebsite ? websiteFiles(true, observer) : null;
   // A diagnostic run measures its own network requests and can publish a
   // different bundle on the same fixture origin. Only player builds should
   // install an origin-wide cache.
-  const files = renderEdition(true, game.code, shell, previewSite, !options.diagnostics);
+  const files = renderEdition(true, game.code, shell, previewSite, !options.diagnostics, compat?.entry);
+  if (compat) for (const [name,bytes] of compat.files) {
+    if (files.has(name) && !Buffer.from(files.get(name)).equals(Buffer.from(bytes))) throw Error('Compatibility asset collision: '+name);
+    files.set(name,bytes);
+  }
   files.set('download/lonelysail.html', offline.get('lonelysail.html'));
   return files;
 }
@@ -147,13 +162,13 @@ async function main() {
   if (fs.existsSync(record)) {
     // Remove only preview pages and fingerprinted assets recorded by the previous build.
     for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
-      if (!files.has(name) && /^(?:discover\/(?:(?:en|ja)\/)?(?:[a-z-]+\/)?index\.html|game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|css|mp4|mp3))$/.test(name)) {
+      if (!files.has(name) && /^(?:discover\/(?:(?:en|ja)\/)?(?:[a-z-]+\/)?index\.html|game\.[\da-f]{16}\.js|webgl2\.[\da-f]{16}\.html|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|css|mp4|mp3))$/.test(name)) {
         fs.rmSync(path.join(pages, name), {force: true});
       }
     }
   }
   write(files, pages);
-  if (!command) fs.writeFileSync(path.join(root, 'lonelysail.html'), files.get('download/lonelysail.html'));
+  if (!command) for (const name of ['lonelysail.html','lonelysail-webgl2.html']) fs.writeFileSync(path.join(root,name),files.get('download/'+name));
   fs.writeFileSync(record, JSON.stringify([...files.keys()]));
   console.log(command ? '已生成网页与发布下载。' : '已生成网页、发布下载和本地离线版。');
 }

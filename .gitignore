@@ -5,6 +5,7 @@ node_modules/
 /dist/
 /.pages-files.json
 /lonelysail.html
+/lonelysail-webgl2.html
 /dist-wiki/
 /dist-assets/
 /.cache/asset-blobs/

@@ -15,7 +15,16 @@ function browserCall(action,fallback=null) {
   catch { return fallback; }
 }
 graphicsRecoveryMode ||= browserCall(()=>sessionStorage.getItem(graphicsRecoveryKey))==='1';
-// WebGPU is the only renderer. The adapter and device are requested here, before the game
+// The reduced WebGL2 edition is a different document with its own saves. Never navigate after the current game
+// starts, on a network failure, or to an unavailable sibling of a downloaded file.
+const compatPage=bootRoot.dataset.webgl2;
+function openCompatibility() {
+  if (!compatPage || location.protocol==='file:' || bootQuery.get('renderer')==='webgpu') return false;
+  location.replace(compatPage);
+  return true;
+}
+const switchingEdition=!!compatPage && (bootQuery.get('renderer')==='webgl2' || !navigator.gpu) && openCompatibility();
+// WebGPU is the default renderer. The adapter and device are requested here, before the game
 // script runs, so its modules can create GPU resources as they load.
 let voyageGraphics;
 // What the browser offered, for the failure report when no device comes of it.
@@ -37,6 +46,7 @@ function startGraphics(start) {
   bootWork('program',1,1);
   bootWork('world',0,1);
   const unavailable=(reason,cause)=>{
+    if (openCompatibility()) return;
     bootRoot.removeAttribute('data-graphics-pending');
     showError('孤帆需要 WebGPU 来绘制海面，这台设备或浏览器暂时不能提供。'+reason+
       '请换用新版 Chrome、Edge 或 Safari，并在浏览器设置里打开硬件加速。已保存的航簿不受影响。',cause);
@@ -175,6 +185,11 @@ function showError(message, cause, retry) {
   copy.onclick = () => failureReport(message, cause).then(text => navigator.clipboard.writeText(text))
     .then(() => { copy.textContent = '已复制，可直接发给开发者'; }, () => { copy.textContent = '复制失败'; });
   box.append(reload, copy);
+  if (compatPage) {
+    const link=document.createElement('a'); link.href=compatPage;
+    link.textContent=location.protocol==='file:' ? '打开同目录的 lonelysail-webgl2.html（需另行下载）' : '以 WebGL2 兼容版启航（独立航簿）';
+    box.append(link);
+  }
 }
 // The game registers its fuller report once its modules load (src/diagnostics/report.js baseline).
 let reportSource=null;
@@ -223,7 +238,7 @@ return Object.freeze({
   imageFile:image=>voyageAssets.imageFile(image),
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsLossKey, graphicsRecoveryMode, browserCall, departureRecoveryKey,
   setReportSource:source=>{ reportSource=source; },
-  startGraphics, preparedGraphics:()=>voyageGraphics,
+  switchingEdition, startGraphics, preparedGraphics:()=>voyageGraphics,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
   requestDeparture,

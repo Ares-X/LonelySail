@@ -93,8 +93,26 @@ test('album audio accepts only a complete public immutable MP3 set', () => {
 
 test('offline build omits web sharing markup and crawler files', () => {
   const files = renderBuild(false);
-  assert.deepEqual([...files.keys()], ['lonelysail.html']);
-  const head = files.get('lonelysail.html').split('</head>')[0];
-  assert.doesNotMatch(head, /property="og:|name="twitter:|application\/ld\+json/);
-  assert.doesNotMatch(files.get('lonelysail.html'), /data-track-audio|assets\.lonelysail\.app\/ost\/audio/);
+  assert.deepEqual([...files.keys()].sort(), ['lonelysail-webgl2.html','lonelysail.html']);
+  for (const html of files.values()) {
+    const head = html.split('</head>')[0];
+    assert.doesNotMatch(head, /property="og:|name="twitter:|application\/ld\+json/);
+    assert.doesNotMatch(html, /data-track-audio|assets\.lonelysail\.app\/ost\/audio|serviceWorker\.register/);
+  }
+});
+
+test('compatibility is pinned and loaded on demand, not installed by the main Service Worker', () => {
+  const {createHash}=require('node:crypto');
+  const files=renderBuild(true,{previewWebsite:false});
+  const main=files.get('index.html'), entry=main.match(/data-webgl2="(webgl2\.[0-9a-f]{16}\.html)"/)[1];
+  const compat=files.get(entry), legacyJS=compat.match(/data-game="(game\.[0-9a-f]{16}\.js)"/)[1];
+  assert.equal(entry,'webgl2.'+createHash('sha256').update(compat).digest('hex').slice(0,16)+'.html');
+  assert.doesNotMatch(compat,/serviceWorker\.register|data-community-api=/);
+  assert.ok(!files.get('sw.js').includes(legacyJS) && !files.get('sw.js').includes(entry));
+  assert.ok(!main.includes(legacyJS) && !files.get(legacyJS).includes('lone-sail.harbour'));
+  const direct=files.get('compat/index.html');
+  assert.ok(direct.includes('<script>location.replace("../'+entry+'")</script>') && direct.includes('href="../'+entry+'"'));
+  assert.doesNotMatch(direct,/<script[^>]+src|<link|<img|<iframe|serviceWorker/);
+  assert.match(compat,/WebGL2 兼容版 · 独立航簿/);
+  assert.ok(files.get('download/lonelysail-webgl2.html').includes('webgl2-sail.'));
 });
