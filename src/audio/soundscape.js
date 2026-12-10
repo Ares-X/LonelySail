@@ -1084,14 +1084,13 @@ const Snd = {
       at += d + (phrase === 2 ? .24+.09*i : .58)*pace;
     }
   },
-  thunder(delay, level, pan = 0, wait = delay, kind, strokes) {
+  thunder(delay, level, direction, wait = delay, kind, strokes) {
     if (!this.ready) return;
     kind ??= Storm.nextKind();
     strokes ??= lightningStrokes(kind);
     const t = this.ctx.currentTime + wait, near = 1-smooth(.45, 3.65, delay);
     const mass = .79 + .50*audioRandom(), air = .53 + .47*near;
-    const direction = typeof pan === 'function' ? pan : null;
-    let origin = (direction ? direction() : pan)*.84;
+    let origin = direction()*.84;
     const sky = this.fxPan(origin, .23 + .16*(1-near));
     const drift = (audioRandom() < .5 ? -1 : 1)*(.18+.27*audioRandom());
     const rollEnd = t+(kind==='roll' ? 2.4 : 1.1)*mass;
@@ -1102,7 +1101,7 @@ const Snd = {
     place();
     // The audio clock owns the onset, even through a stalled frame. Before arrival
     // a head turn replaces the two pan events at the same times; the roll then plays out.
-    if (direction && wait > 0) this.approachingThunder.push({arrives:t, aim() {
+    this.approachingThunder.push({arrives:t, aim() {
       const next = direction()*.84;
       if (next === origin) return;
       origin = next;

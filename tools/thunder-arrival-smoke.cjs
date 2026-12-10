@@ -84,6 +84,13 @@ async function go() {
         return {held,cleared:!Storm.pending,calls};
       } finally { Snd.thunder=original; }
     });
+    const aims=await page.evaluate(()=>{
+      let count=0;
+      sailQA.Snd.thunder(2,.9,()=>{count++;return 0;},2,'crack',[[0,1]]);
+      sailQA.step(.02);
+      return count;
+    });
+    assert.equal(aims,2,'a voyage frame must re-aim a report that is still in flight');
     console.log('suspended, resumed before due, repeated, then overdue:',JSON.stringify(resume));
     assert.ok(resume.held && resume.cleared && resume.calls.length===1);
     assert.ok(resume.calls[0].pan<-.99 && resume.calls[0].delay===2 && resume.calls[0].wait>0 && resume.calls[0].wait<=1.8);
