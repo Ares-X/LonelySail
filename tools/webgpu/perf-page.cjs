@@ -18,7 +18,7 @@ const {qaGamePath} = require('../qa-build.cjs');
 const root = path.resolve(__dirname, '../..');
 const outFile = path.join(root, 'output/webgpu/perf-check.html');
 const WARM_MS = 3000, MEASURE_MS = 10000, BOOT_LIMIT_MS = 150000;
-const SCENES = {calm: 'scene=02', storm: 'scene=04', msaa: 'scene=02'};
+const SCENES = {calm: 'scene=02', storm: 'scene=04', msaa: 'scene=02', ablate: 'scene=02'};
 const NEXT = {calm: 'storm', storm: 'msaa', msaa: 'report'};
 const CONFIG_WARM_MS = 3000, CONFIG_MEASURE_MS = 8000;
 // [name, multisampled, pixels, night]. Pixel counts are those of 1329x800 and 1595x960; the game fixes the aspect ratio.
@@ -56,7 +56,8 @@ function probe(config) {
   // ---- API call counters and timers ----
   const C = {pass: 0, draw: 0, setPipeline: 0, setBindGroup: 0, setVertexBuffer: 0, createBindGroup: 0, createTexture: 0, createBuffer: 0,
     writeBuffer: 0, writeTexture: 0, submit: 0, getCurrentTexture: 0, copyExternal: 0};
-  let phase = 'boot';
+  let phase = 'boot', errorSink = null;
+  const pipelineLabels = new WeakMap();
   const sync = {shaderModules: {n: 0, sum: 0, max: 0}, pipelines: []};
   const asyncPipelines = {starts: [], resolves: [], failed: 0};
   const D = GPUDevice.prototype, Q = GPUQueue.prototype, E = GPUCommandEncoder.prototype, P = GPURenderPassEncoder.prototype;
@@ -78,6 +79,52 @@ function probe(config) {
     }
     return countedPass.apply(this, arguments);
   };
+  // Ablation of the game's own multisampled path: which draws and passes are turned into no-ops is set by `abl`.
+  const abl = {on: false, skipped: 0, discover: null, pipeline: null, skipPasses: null, skipMain: false, noOcclusion: false, noTimestamps: false, depthDiscard: false, noResolve: false};
+  if (config.stage === 'ablate') {
+    const passInfo = new WeakMap();
+    const begin = E.beginRenderPass;
+    E.beginRenderPass = function (descriptor) {
+      const color = descriptor && descriptor.colorAttachments && descriptor.colorAttachments[0];
+      const info = {label: descriptor && descriptor.label || '', main: !!(color && color.resolveTarget), pipeline: ''};
+      if (abl.on && descriptor) {
+        if (abl.noTimestamps) delete descriptor.timestampWrites;
+        if (info.main) {
+          if (abl.noOcclusion) delete descriptor.occlusionQuerySet;
+          if (abl.depthDiscard && descriptor.depthStencilAttachment) descriptor.depthStencilAttachment.depthStoreOp = 'discard';
+          if (abl.noResolve) for (const attachment of descriptor.colorAttachments) { delete attachment.resolveTarget; attachment.storeOp = 'store'; }
+        }
+      }
+      const pass = begin.apply(this, arguments);
+      passInfo.set(pass, info);
+      return pass;
+    };
+    const setPipeline = P.setPipeline;
+    P.setPipeline = function (pipeline) {
+      const info = passInfo.get(this);
+      if (info) info.pipeline = pipelineLabels.get(pipeline) || pipeline.label || '(unlabelled)';
+      return setPipeline.apply(this, arguments);
+    };
+    for (const name of ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect']) {
+      const original = P[name];
+      P[name] = function () {
+        const info = passInfo.get(this);
+        if (info && abl.on) {
+          if (info.main && abl.discover) abl.discover.set(info.pipeline, (abl.discover.get(info.pipeline) || 0) + 1);
+          if ((abl.skipPasses && abl.skipPasses.has(info.label)) || (info.main && (abl.skipMain || (abl.pipeline !== null && info.pipeline === abl.pipeline)))) { abl.skipped++; return undefined; }
+        }
+        return original.apply(this, arguments);
+      };
+    }
+    for (const name of ['beginOcclusionQuery', 'endOcclusionQuery']) {
+      const original = P[name];
+      P[name] = function () {
+        const info = passInfo.get(this);
+        if (abl.on && abl.noOcclusion && info && info.main) return undefined;
+        return original.apply(this, arguments);
+      };
+    }
+  }
   const nativeDone = Q.onSubmittedWorkDone;
   const originalModule = D.createShaderModule;
   D.createShaderModule = function () {
@@ -89,15 +136,16 @@ function probe(config) {
   const originalSync = D.createRenderPipeline;
   D.createRenderPipeline = function (descriptor) {
     const s = performance.now();
-    try { return originalSync.apply(this, arguments); }
+    try { const pipe = originalSync.apply(this, arguments); pipelineLabels.set(pipe, descriptor && descriptor.label || ''); return pipe; }
     finally { sync.pipelines.push({label: descriptor && descriptor.label || '(no label)', ms: performance.now() - s, t: rel(), phase}); }
   };
   const originalAsync = D.createRenderPipelineAsync;
-  D.createRenderPipelineAsync = function () {
+  D.createRenderPipelineAsync = function (descriptor) {
     mark('first createRenderPipelineAsync');
+    const pipelineLabel = descriptor && descriptor.label || '';
     asyncPipelines.starts.push(rel());
     const promise = originalAsync.apply(this, arguments);
-    promise.then(() => { mark('first pipeline resolved'); asyncPipelines.resolves.push(rel()); }, () => { asyncPipelines.failed++; });
+    promise.then(pipe => { mark('first pipeline resolved'); asyncPipelines.resolves.push(rel()); pipelineLabels.set(pipe, pipelineLabel); }, () => { asyncPipelines.failed++; });
     return promise;
   };
   let adapter = null, device = null;
@@ -114,7 +162,9 @@ function probe(config) {
     const promise = originalRequestDevice.apply(this, arguments);
     promise.then(d => {
       device = device || d; mark('requestDevice resolved');
-      d.addEventListener('uncapturederror', event => fail('GPU error: ' + event.error.message));
+      d.addEventListener('uncapturederror', event => { fail('GPU error: ' + event.error.message); if (errorSink && errorSink.length < 3) errorSink.push(event.error.message.slice(0, 200)); });
+      // The ablation stage makes the game draw things it did not plan to; the game would halt the voyage on the first validation error.
+      if (config.stage === 'ablate') { const add = d.addEventListener.bind(d); d.addEventListener = function (type) { if (type === 'uncapturederror') return undefined; return add.apply(null, arguments); }; }
       d.lost.then(info => fail('device lost: ' + info.reason + ' ' + info.message));
     });
     return promise;
@@ -268,34 +318,85 @@ function probe(config) {
     location.replace(config.nextBase + encodeURIComponent(text));
   };
   // The fixed-configuration stage: adaptive quality off, the multisampling and the pixel count set, and read back from the game.
-  const runConfigs = async () => {
-    const q = qa(), RR = q.RenderResolution, T = q.RT;
-    RR.automatic = false;
+  const startTelemetry = () => {
+    const q = qa();
+    q.RenderResolution.automatic = false;
     const recordGpu = q.Telemetry.recordGpu;
     q.Telemetry.recordGpu = function (state, frame) { if (win) win.timed.push(frame); return recordGpu.call(this, state, frame); };
     q.Telemetry.start();
+  };
+  // Fixes the tier at high, the multisampling and the pixel count, and waits until the game has reallocated its targets.
+  const applyConfig = async (name, multisampled, pixels, night) => {
+    const q = qa(), RR = q.RenderResolution, T = q.RT;
+    phase = 'config-' + name;
+    T.quality = 1; T.skipMSAA = !multisampled;
+    RR.density = () => Math.sqrt(pixels / (Math.max(1, RR.width) * Math.max(1, RR.height)));
+    if (night) { q.Weather.hour = 23; q.Weather.hourTgt = null; }
+    const settleBy = performance.now() + 60000;
+    // resize() leaves the targets alone while the size and tier are unchanged, so a change of multisampling alone forces a new allocation.
+    if (!!T.ms !== multisampled) T.profile = null;
+    for (;;) {
+      q.resize();
+      if (!T.confirming && T.w && T.profile === RR.profile() && !!T.ms === multisampled && Math.abs(T.w * T.h - pixels) / pixels < .05) break;
+      if (performance.now() > settleBy) { fail('config ' + name + ' did not settle: ' + targetState() + ' ms=' + !!T.ms); break; }
+      setStatus('配置 ' + name + ' 切换中');
+      await sleep(100);
+    }
+  };
+  const runConfigs = async () => {
+    const q = qa(), T = q.RT;
+    startTelemetry();
     R.configs = [];
     for (const [name, multisampled, pixels, night] of config.configs) {
-      phase = 'config-' + name;
-      T.quality = 1; T.skipMSAA = !multisampled;
-      RR.density = () => Math.sqrt(pixels / (Math.max(1, RR.width) * Math.max(1, RR.height)));
-      if (night) { q.Weather.hour = 23; q.Weather.hourTgt = null; }
-      const settleBy = performance.now() + 60000;
-      // resize() leaves the targets alone while the size and tier are unchanged, so a change of multisampling alone forces a new allocation.
-      if (!!T.ms !== multisampled) T.profile = null;
-      for (;;) {
-        q.resize();
-        if (!T.confirming && T.w && T.profile === RR.profile() && !!T.ms === multisampled && Math.abs(T.w * T.h - pixels) / pixels < .05) break;
-        if (performance.now() > settleBy) { fail('config ' + name + ' did not settle: ' + targetState() + ' ms=' + !!T.ms); break; }
-        setStatus('配置 ' + name + ' 切换中');
-        await sleep(100);
-      }
+      await applyConfig(name, multisampled, pixels, night);
       for (let left = config.configWarmMs; left > 0; left -= 500) { setStatus('配置 ' + name + ' 预热 ' + (left / 1000).toFixed(1) + ' s'); await sleep(500); }
       startWindow(name);
       const readback = {w: T.w, h: T.h, multisampled: !!T.ms, tier: tierName(), hour: q.Weather.hour, skipMSAA: !!T.skipMSAA};
       for (let left = config.configMeasureMs; left > 0; left -= 500) { setStatus('配置 ' + name + ' 测量 ' + (left / 1000).toFixed(1) + ' s'); await sleep(500); }
       R.configs.push({name, requestedMultisample: multisampled, requestedPixels: pixels, night, readback, ...endWindow(), readbackEnd: {w: T.w, h: T.h, multisampled: !!T.ms}});
     }
+    q.Telemetry.stop();
+  };
+  const runAblation = async () => {
+    const q = qa();
+    startTelemetry();
+    const began = performance.now();
+    await applyConfig('B', true, 1097 * 968, false);
+    for (let left = 3000; left > 0; left -= 500) { setStatus('消融：预热 ' + (left / 1000).toFixed(1) + ' s'); await sleep(500); }
+    // Which pipelines the multisampled scene pass draws with.
+    abl.on = true; abl.discover = new Map();
+    await sleep(1500);
+    const discovered = [...abl.discover].filter(([label]) => label).sort((a, b) => b[1] - a[1]);
+    abl.discover = null;
+    const sets = [['shaded image', ['shaded image']], ['depth resolve', ['depth resolve']], ['sceneReflection', ['sceneReflection']], ['sceneReflection mips', ['sceneReflection mips']],
+      ['sky probe + sky probe mips', ['sky probe', 'sky probe mips']], ['bloom bright/down/up', ['bloom bright', 'bloom down', 'bloom up']], ['vessel shadow + works shadow', ['vessel shadow', 'works shadow']]];
+    const variants = [{id: '0 baseline (start)', set: {}}];
+    for (const [label] of discovered) variants.push({id: '1 skip pipeline ' + label, set: {pipeline: label}});
+    variants.push({id: '2 skip all draws of the x4 scene pass', set: {skipMain: true}});
+    for (const [name, labels] of sets) variants.push({id: '3 skip pass ' + name, set: {skipPasses: new Set(labels)}});
+    variants.push({id: '4 no occlusionQuerySet on the x4 pass', set: {noOcclusion: true}}, {id: '5 no timestampWrites on any pass', set: {noTimestamps: true}},
+      {id: '6 x4 depth storeOp discard + skip depth resolve', set: {depthDiscard: true, skipPasses: new Set(['depth resolve'])}},
+      {id: '7 x4 pass without resolveTarget, colour store', set: {noResolve: true}}, {id: '0 baseline (end)', set: {}});
+    const warm = variants.length > 40 ? 1000 : 1500, measure = variants.length > 40 ? 2000 : 3000;
+    const plan = {count: variants.length, warm: warm / 1000, measure: measure / 1000, overheadS: (performance.now() - began) / 1000};
+    plan.plannedS = plan.overheadS + variants.length * (warm + measure + 300) / 1000;
+    const rows = [], variantStart = performance.now();
+    for (const [index, v] of variants.entries()) {
+      Object.assign(abl, {pipeline: null, skipPasses: null, skipMain: false, noOcclusion: false, noTimestamps: false, depthDiscard: false, noResolve: false, discover: null}, v.set);
+      errorSink = [];
+      const label = '消融 ' + (index + 1) + '/' + variants.length + ' ' + v.id;
+      for (let left = warm; left > 0; left -= 500) { setStatus(label + ' 预热；计划总时长约 ' + Math.round(plan.plannedS) + ' s'); await sleep(Math.min(500, left)); }
+      startWindow(v.id);
+      const skippedBefore = abl.skipped;
+      for (let left = measure; left > 0; left -= 500) { setStatus(label + ' 测量；计划总时长约 ' + Math.round(plan.plannedS) + ' s'); await sleep(Math.min(500, left)); }
+      const w = endWindow(), skipped = abl.skipped - skippedBefore;
+      await sleep(100);
+      rows.push({id: v.id, p50: w.interval.p50, mean: w.interval.mean, done: w.gpu.mean, gpu: w.frameGpu.p50, gpuN: w.frameGpu.n || 0, skipped, draws: w.per.draw.mean, frames: w.frames, errors: errorSink.slice()});
+      errorSink = null;
+    }
+    plan.actualS = (performance.now() - variantStart) / 1000;
+    abl.on = false;
+    R.ablation = {plan, rows, discovered, notes: R.errors.slice()};
     q.Telemetry.stop();
   };
   (async () => {
@@ -308,7 +409,10 @@ function probe(config) {
         await sleep(250);
       }
       if (booted() === 'error') fail('boot error: ' + (document.getElementById('err') || {textContent: ''}).textContent.slice(0, 600));
-      if (booted() === 'ready' && qa() && config.stage === 'msaa') {
+      if (booted() === 'ready' && qa() && config.stage === 'ablate') {
+        R.bootEnd = rel();
+        await runAblation();
+      } else if (booted() === 'ready' && qa() && config.stage === 'msaa') {
         R.bootEnd = rel();
         R.env = env();
         await runConfigs();
@@ -338,7 +442,7 @@ function probe(config) {
     } catch (error) { fail('probe: ' + (error && error.stack || error)); }
     next();
   })();
-  setTimeout(() => { fail('stage watchdog'); next(); }, config.bootLimit + config.warmMs * 2 + config.measureMs * 2 + 60000 + (config.configs.length + 1) * (config.configWarmMs + config.configMeasureMs + 60000));
+  setTimeout(() => { fail('stage watchdog'); next(); }, config.bootLimit + config.warmMs * 2 + config.measureMs * 2 + 60000 + (config.configs.length + 1) * (config.configWarmMs + config.configMeasureMs + 60000) + (config.stage === 'ablate' ? 400000 : 0));
 }
 
 // ---- the report page: a benchmark of what one API call costs here, and the text of everything ----
@@ -608,6 +712,33 @@ function report7(data, error) {
   return lines.join('\n');
 }
 
+// ---- section 8: ablation of the game's own x4 path ----
+function report8(a, error) {
+  const f = (v, d = 1) => (v === null || v === undefined || !isFinite(v) ? '-' : (+v).toFixed(d));
+  const lines = ['== 8. ×4 路径消融 (游戏内，calm，自适应画质关，high 档，×4，约 1097×968，即第 6 节的配置 B；跳过绘制由工具侧包装 draw 实现，不改 src/) =='];
+  if (!a || !a.rows) return lines.concat(['not measured' + (error ? ': ' + error : '')]).join('\n');
+  const p = a.plan;
+  lines.push(`variants: ${p.count}，每个预热 ${p.warm} s、测 ${p.measure} s；计划总时长约 ${f(p.plannedS, 0)} s (含启动和切换约 ${f(p.overheadS, 0)} s)，实际变体部分 ${f(p.actualS, 0)} s`,
+    `×4 场景通道里出现的管线 label (${a.discovered.length}): ` + a.discovered.map(([label, n]) => `${label}x${n}`).join(', '),
+    'rAF 为页面帧回调间隔；GPU 为 timestamp-query 的整帧时间 p50 (样本数)；done 为 submit -> onSubmittedWorkDone 平均；skipped 为窗口内被改成空操作的绘制数，draws/frame 为实际执行的绘制');
+  const baselines = a.rows.filter(r => r.id.startsWith('0 '));
+  const reference = baselines.length ? baselines.reduce((s, r) => s + r.p50, 0) / baselines.length : null;
+  const referenceGpu = baselines.filter(r => r.gpuN).length ? baselines.filter(r => r.gpuN).reduce((s, r) => s + r.gpu, 0) / baselines.filter(r => r.gpuN).length : null;
+  lines.push(`基线 rAF p50: ${baselines.map(r => f(r.p50, 2)).join(' / ')} ms (开头 / 结尾，两者之差即漂移)；基线整帧 GPU p50: ${baselines.map(r => f(r.gpu, 2)).join(' / ')} ms`, '');
+  lines.push('variant (rAF p50 升序)'.padEnd(52) + 'rAF p50   rAF mean  done mean  GPU p50 (n)    skipped  draws/frame  errors');
+  for (const r of [...a.rows].sort((x, y) => x.p50 - y.p50)) {
+    lines.push(`${r.id.padEnd(52)}${f(r.p50, 2).padStart(7)}  ${f(r.mean, 2).padStart(9)}  ${f(r.done, 2).padStart(9)}  ${(f(r.gpu, 2) + ' (' + r.gpuN + ')').padStart(12)}  ${String(r.skipped).padStart(8)}  ${f(r.draws, 1).padStart(11)}  ${r.errors.length ? r.errors.join(' | ') : ''}`);
+  }
+  const noSkip = a.rows.filter(r => !r.id.startsWith('0 ') && !r.skipped && !/occlusion|timestampWrites|resolveTarget|discard/.test(r.id));
+  lines.push('', '没有跳过任何绘制的变体 (说明匹配失败或该通道本帧没有出现): ' + (noSkip.length ? noSkip.map(r => r.id).join('; ') : '无'));
+  const faster = a.rows.filter(r => !r.id.startsWith('0 ') && reference && r.p50 < reference * .7);
+  const fasterGpu = a.rows.filter(r => !r.id.startsWith('0 ') && referenceGpu && r.gpuN && r.gpu < referenceGpu * .7);
+  lines.push('相对基线 rAF p50 下降超过 30% 的变体: ' + (faster.length ? '\n  ' + faster.map(r => `${r.id}: ${f(r.p50, 2)} ms vs 基线 ${f(reference, 2)} ms`).join('\n  ') : '无'),
+    '相对基线整帧 GPU p50 下降超过 30% 的变体 (补充): ' + (fasterGpu.length ? '\n  ' + fasterGpu.map(r => `${r.id}: ${f(r.gpu, 2)} ms vs 基线 ${f(referenceGpu, 2)} ms`).join('\n  ') : '无'));
+  lines.push(a.notes.length ? '页面错误:\n  ' + a.notes.join('\n  ') : '页面错误: 无');
+  return lines.join('\n');
+}
+
 function report(data, benchData, benchError, extra) {
   const lines = [];
   const print = (...text) => lines.push(...text);
@@ -738,8 +869,10 @@ function loader(gameHtml, sources, settings) {
   const started = performance.now();
   const query = new URLSearchParams(location.search), stage = query.get('perf');
   const base = location.href.split('?')[0];
-  const urlFor = (name, prior) => base + '?' + (settings.scenes[name] ? 'practice&' + settings.scenes[name] + '&seed=9848&' : '') + 'perf=' + name + '&perfdata=' + (prior || '');
-  const only = query.get('only') === '7';
+  const onlyParam = query.get('only');
+  const urlFor = (name, prior, only) => base + '?' + (settings.scenes[name] ? 'practice&' + settings.scenes[name] + '&seed=9848&' : '') + (only ? 'only=' + only + '&' : '') + 'perf=' + name + '&perfdata=' + (prior || '');
+  const only = onlyParam === '7';
+  if (!stage && onlyParam === '8') { location.replace(urlFor('ablate', '', '8')); return; }
   if (!stage && !only) { location.replace(urlFor('calm', '')); return; }
   const raw = query.get('perfdata');
   const prior = raw ? JSON.parse(decodeURIComponent(escape(atob(raw)))) : {};
@@ -756,6 +889,9 @@ function loader(gameHtml, sources, settings) {
     (async () => {
       let text;
       try {
+        if (onlyParam === '8') {
+          text = 'LoneSail perf check (only section 8)\n' + navigator.userAgent + '\n\n' + fn('report8')(prior.ablate && prior.ablate.ablation, prior.ablate ? prior.ablate.errors.join(' | ') : 'the ablation stage did not return') + '\n\ndone';
+        } else {
         let data7 = null, error7 = '';
         try { data7 = await fn('bench7')(tools.stats, settings.benchBudgetMs); } catch (error) { error7 = String(error && error.stack || error); }
         const section7 = fn('report7')(data7, error7);
@@ -766,6 +902,7 @@ function loader(gameHtml, sources, settings) {
           try { benchData = await fn('bench')(); } catch (error) { benchError = String(error && error.stack || error); }
           text = fn('report')(prior, benchData, benchError, section7);
         }
+        }
       } catch (error) { text = 'report error: ' + (error && error.stack || error); }
       out.textContent = text;
       document.body.dataset.done = '';
@@ -773,7 +910,7 @@ function loader(gameHtml, sources, settings) {
     return;
   }
   const config = {stage, prior, loaderMs: started, warmMs: settings.warmMs, measureMs: settings.measureMs, bootLimit: settings.bootLimit, configs: settings.configs, configWarmMs: settings.configWarmMs, configMeasureMs: settings.configMeasureMs,
-    nextBase: urlFor(settings.next[stage], '')};
+    nextBase: stage === 'ablate' ? urlFor('report', '', '8') : urlFor(settings.next[stage], '')};
   const script = '<script>\n' + sources.shared + '\n(' + sources.probe + ')(' + JSON.stringify(config) + ');\n<\/script>';
   document.open();
   document.write(gameHtml.replace('<meta charset="utf-8">', tag => tag + '\n' + script));
@@ -783,7 +920,7 @@ function loader(gameHtml, sources, settings) {
 function render() {
   const game = fs.readFileSync(qaGamePath(), 'utf8');
   if (!game.includes('<meta charset="utf-8">')) throw Error('The game page has no meta charset to inject after');
-  const sources = {shared: wrapCount.toString() + '\n' + stats.toString(), probe: probe.toString(), bench: bench.toString(), report: report.toString(), bench7: bench7.toString(), report7: report7.toString(),
+  const sources = {shared: wrapCount.toString() + '\n' + stats.toString(), probe: probe.toString(), bench: bench.toString(), report: report.toString(), bench7: bench7.toString(), report7: report7.toString(), report8: report8.toString(),
     wrapCount: '(' + wrapCount.toString() + ')', stats: '(' + stats.toString() + ')'};
   const settings = {scenes: SCENES, next: NEXT, warmMs: WARM_MS, measureMs: MEASURE_MS, bootLimit: BOOT_LIMIT_MS, configs: CONFIGS, configWarmMs: CONFIG_WARM_MS, configMeasureMs: CONFIG_MEASURE_MS, benchBudgetMs: 55000};
   const embed = value => JSON.stringify(value).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16));
