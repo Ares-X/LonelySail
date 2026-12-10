@@ -177,4 +177,5 @@ async function main() {
     console.table(out.map(r => ({pipelineMs:r.pipelineMs, readyMs:r.readyMs, startup:r.startupPipelines, background:r.backgroundPipelines, bgOverlapBeforeReady:r.backgroundIssuedBeforeReadyMs, p50:r.pipelineMsPerPipeline.p50, max:r.pipelineMsPerPipeline.max, longestBlock:r.longestMainThreadBlockMs, modulesChanged:r.modulesChanged})));
   } finally { server?.close(); gpu.release(); }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = {installProbe};
