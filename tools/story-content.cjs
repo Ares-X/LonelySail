@@ -12,7 +12,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {Compiler, CompilerOptions} = require('inkjs/full');
-const {storyCommands, triggerTags} = require('../src/story/commands.js');
+const {storyCommands, storyWords, triggerTags} = require('../src/story/commands.js');
 const {storyEvents} = require('../src/story/events.js');
 const {HARBOURS} = require('../src/world/geography.js');
 const {fishingSpecies} = require('../src/fishing/species.js');
@@ -94,11 +94,11 @@ function check(files, world, {knots, functions, targets}, read) {
     amount: value => /^[1-9]\d{0,5}$/.test(value) || `数额要写正整数：${value}`,
     fact: value => Object.hasOwn(world.facts, value) || `事实“${value}”未在 world.json 的 facts 登记`,
     person: value => value === '-' || Object.hasOwn(world.people, value) || `人物“${value}”未在 world.json 的 people 登记（旁白写 -）`,
-    view: value => ['follow', 'vista', 'deck'].includes(value) || `镜头要写 follow、vista 或 deck：${value}`,
+    view: value => storyWords.view.includes(value) || `镜头要写 ${storyWords.view.join('、')}：${value}`,
     hour: value => (/^\d{1,2}(\.\d+)?$/.test(value) && Number(value) < 24) || `时钟要写 0–23.99 的小时：${value}`,
     preset: value => OVR.some(preset => preset.name === value) || `没有天气“${value}”（可选：${OVR.map(preset => preset.name).join('、')}）`,
-    helm: value => ['take', 'return'].includes(value) || `helm 要写 take 或 return：${value}`,
-    sound: value => ['thunder'].includes(value) || `没有声音“${value}”（可选：thunder）`,
+    helm: value => storyWords.helm.includes(value) || `helm 要写 take 或 return：${value}`,
+    sound: value => storyWords.sound.includes(value) || `没有声音“${value}”（可选：${storyWords.sound.join('、')}）`,
     picture: value => value === '-' || pngFile(read, value) || `画面 ${value} 要是 content/story 下 256 KB 以内的 PNG`,
     event: value => Object.hasOwn(storyEvents, value) || `没有这个事件：${value}`
   };
