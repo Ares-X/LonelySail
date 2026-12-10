@@ -29,7 +29,8 @@ import { Cam } from '../../voyage/camera.js';
 import { common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
-import { beamHeading, drawHarbourObjects, lighthouseBeacons } from '../harbour-pass.js';
+import { drawHarbourObjects } from '../harbour-pass.js';
+import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
 import { FogWater, CampLife, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
 
