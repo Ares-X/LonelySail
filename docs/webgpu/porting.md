@@ -2,6 +2,16 @@
 
 给没有前情的人（或代理）用。读完这一页，加上 [README](README.md) 里的文件表，应当能独立移植一个通道并自己判断是否合格。规格是 Issue #152；第一批（海面、天空、辉光、合成）是照这个流程做的，可以当样板读：`src/render/passes/ocean.js`、`src/render/passes/composite.js`、`src/render/startup.js`。
 
+
+### 手写天空源码
+
+下文关于生成或不手改 WGSL 的规则只适用于仍由脚本写入的模块。天空这两份直接在 WGSL 中维护，不回改冻结 GLSL：
+
+- `sky.frag.wgsl`：主视天空，从相机反投影得到视线，保留流星、太阳圆盘及不透明 alpha。
+- `sky-reflection.frag.wgsl`：天空倒影探针，沿经纬方向取样，alpha 是海面读取的太阳透过率。两者共用的 `sea-surface-film.vert.wgsl` 还供另外 13 个程序使用，仍由脚本生成。
+
+构建只压缩临时副本，翻译器更新索引时保留这两份源码。保留各自的绑定、uniform 字段和 `uShowerBlend` 的 16 字节包装。验收对比改动前同一迁移分支在相同冻结帧的 **WebGPU 原始读回**，不是 WebGL 画面；场景、分辨率和高低画质分别配对。
+
 ## 0. 不能破的规矩
 
 - **只迁移 API。** 不改公式、不改美术参数、不加效果。画面要和冻结基线（`release/next` 的 `5d56a38`）逐像素对得上。
