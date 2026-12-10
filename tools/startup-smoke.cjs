@@ -81,9 +81,8 @@ async function check(browser,mode) {
     if (mode==='invalid' || mode==='no-webgpu') {
       const detail=page.locator('#err');
       await detail.waitFor({state:'visible'});
-      // A spoiled module is reported either by the device (the parse error, quoting the line) or by the rejected pipeline
-      // (gpu.js pipelineFailure: the module's compilation messages), whichever comes first.
-      assert.match(await detail.textContent(),mode==='invalid'?/Error while parsing WGSL[^]*startup_regression|was rejected[^]*\.(vert|frag) \d+:\d+ unexpected token/:/WebGPU/);
+      // The device reports a spoiled module first, quoting the line; the pipelines rejected after it do not replace that.
+      assert.match(await detail.textContent(),mode==='invalid'?/Error while parsing WGSL[^]*startup_regression/:/WebGPU/);
       assert.ok(await detail.getByRole('button',{name:'刷新页面'}).isVisible());
       assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,document.documentElement.dataset.boot]),[false,'error']);
       return;
