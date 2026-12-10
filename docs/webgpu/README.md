@@ -44,6 +44,8 @@ node tools/webgpu/diagnose.cjs --run  # 生成 output/webgpu/shader-check.html�
 
 基线构建来自 `tools/webgpu/baseline.cjs` 在 `output/webgpu/baseline` 建的分离工作树。翻译需要本机有 `glslang`、`spirv-opt`、`spirv-dis`、`spirv-as` 和 `naga`。
 
+船体片元和船影共用顶点直接维护 WGSL，不由翻译器覆盖；与 Three 货物共用的空深度片元仍保留原稿。见[手写船体与船影源码](porting.md#手写船体与船影源码)。
+
 ## 翻译脚本里的接线补丁
 
 公式不动，补丁都在 `tools/webgpu/translate.cjs`：
