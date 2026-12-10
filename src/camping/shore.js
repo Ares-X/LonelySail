@@ -26,6 +26,7 @@ import { Anchorage } from '../voyage/anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 import { underway } from '../voyage/state.js';
+import { StoryEvents } from '../story/events.js';
 
 // The ship remains under Anchorage.restrain while the player walks in chart metres.
 const CampShore = {
@@ -100,6 +101,7 @@ const CampShore = {
     document.documentElement.toggleAttribute('data-ashore',true);
     this.controls.hidden=false;
     CampLife.enter(this.site);
+    StoryEvents.emit('camp',this.site.id);
     this.syncLanding(); this.syncSeat(); Cam.update(0);
     canvas.focus({preventScroll:true});
     Anchorage.save();
