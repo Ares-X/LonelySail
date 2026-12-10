@@ -7,7 +7,8 @@ import { Weather } from '../world/weather.js';
 import { Boat } from '../vessels/boat-state.js';
 import { storyRecord } from './facts.js';
 import { StoryEvents } from './events.js';
-import { readTag, storyCommands } from './commands.js';
+import { readTag } from './commands.js';
+import { Treasury } from '../harbour/treasury.js';
 
 // Runs story content (content/story/*.ink, compiled at build time). An event picks at most
 // one passage from the trigger table: those subscribed to it whose condition holds, the
@@ -90,7 +91,7 @@ export const StoryRunner={
     const source='ink:'+run.knot;
     return Ledger.change(draft=>{
       for (const {args:[,amount,fact]} of rewards) {
-        if (storyRecord.learn(draft.story,fact,source)) storyCommands.reward.pay(draft,Number(amount),facts[fact]);
+        if (storyRecord.learn(draft.story,fact,source)) Treasury.post(draft,Number(amount),'剧情 · '+facts[fact]);
       }
       for (const id of run.learned) storyRecord.learn(draft.story,id,source);
       for (const id of run.heard) storyRecord.hear(draft.story,id,source);
