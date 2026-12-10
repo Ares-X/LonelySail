@@ -1,6 +1,6 @@
 import { Activity } from '../../voyage/activity.js';
 import { scale3, smooth } from '../../core/math.js';
-import { State, beginPass, bindTexture, canvasTarget, drawFS as drawFullscreen, endPass, resolveDepth, setU } from '../gpu.js';
+import { State, beginPass, bindTexture, canvasTarget, drawFS as drawFullscreen, endPass, setU } from '../gpu.js';
 import { Sky } from '../../world/sky.js';
 import { PR } from '../programs.js';
 import { reflectionTex } from '../static-targets.js';
@@ -17,15 +17,14 @@ function sceneAir(W) {
       ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
 }
 // WebGL resolved with a blit. A WebGPU colour resolve belongs to the pass that draws it, so the multisampled scene colour is
-// resolved as that pass ends and is never stored; depth has no resolve, so it is stored only when a later pass reads it.
-// The sea's copy samples the shaded image, a texture of its own, because the composite texture is the resolve target.
-function scenePass(label, readsDepth, occlusion = false) {
+// resolved as that pass ends and neither it nor the multisampled depth is stored. What reads scene depth later has a single-sample
+// copy made another way (frame.js, replayDepth). The sea's copy samples the shaded image, a texture of its own, because the
+// composite texture is the resolve target.
+function scenePass(label, occlusion = false) {
   const draw = {clear:[0,0,0,1], depth:1, label, occlusion};
-  beginPass(RT.ms || RT.sceneFBO, RT.ms ? {...draw, resolve:RT.sceneTex, keepColor:false, keepDepth:readsDepth} : draw);
+  beginPass(RT.ms || RT.sceneFBO, RT.ms ? {...draw, resolve:RT.sceneTex, keepColor:false, keepDepth:false} : draw);
 }
-// After the scene pass: the depth the sea mist, the camp fire and the composite's air read (WebGL blitted it, from the first sample).
-function resolveSceneDepth() { if (RT.ms) resolveDepth(RT.msD,RT.sceneDepth); }
-// Call after the scene pass has ended and, if anything read it, its depth is resolved.
+// Call after the scene pass has ended.
 function finishScene(W) {
   let P;
   const sun=Sky.sunDir, air=sceneAir(W);
@@ -56,4 +55,4 @@ function finishScene(W) {
   beginPass(canvasTarget,{label:'composite'}); drawFullscreen(P); endPass();
 }
 
-export { finishScene, resolveSceneDepth, sceneAir, scenePass };
+export { finishScene, sceneAir, scenePass };

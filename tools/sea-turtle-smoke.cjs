@@ -61,7 +61,8 @@ async function capture(page,touch) {
   });
   assert.equal(state.subject,'绿海龟换气');
   assert.ok(state.range<20);
-  assert.deepEqual([state.masked,state.shown],[0,1]);
+  // A frame that something reads the depth of draws the props once more, depth only.
+  assert.deepEqual([state.masked,state.shown>=1&&state.shown<=2],[0,true]);
   assert.ok(state.bed[0]>-18 && state.bed[1]<-3,'The whole swim loop must clear the surveyed rock');
 
   await page.locator('#nature-shutter')[touch?'tap':'click']();

@@ -2,7 +2,7 @@ import { COLOR_FORMAT, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT } from
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import { bootWork } from '../startup/cover-state.js';
 import { RT, RenderResolution, tierPipelines } from './targets.js';
-import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, vertexLayout } from './gpu.js';
+import { State, canvasTarget, depthOnlyState, fullscreen, preparePipelines, setU, stripQuad, targetFormat, vertexLayout } from './gpu.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
 import { Schools } from '../wildlife/schools.js';
@@ -82,7 +82,11 @@ function startupPipelines(multisampled) {
     [PR.reefSkin,sceneSamples,vessels[0],State.opaque], [PR.reefSkin,scene,vessels[0],State.opaque],
     [PR.reefWake,sceneSamples,lip,State.blended], [PR.reefWake,scene,lip,State.blended]
   ];
-  return pipelines.filter(([program])=>!program.absent);
+  // With multisampling, every depth-writing draw of the scene pass is drawn once more with its colour masked into the single-sample
+  // shaded-image pass (frame.js replayDepth), except the land and sea copies, whose depth that pass already holds.
+  const replayed=multisampled ? pipelines.filter(([program,to,,state])=>to===sceneSamples && state.write && program!==PR.islResolve && program!==PR.oceanResolve)
+    .map(([program,,mesh,state])=>[program,scene,mesh,depthOnlyState(state)]) : [];
+  return [...pipelines,...replayed].filter(([program])=>!program.absent);
 }
 function finishStartupPrograms() {
   bindWindPatches([PR.ocean, PR.oceanResolve]);

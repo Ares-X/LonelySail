@@ -400,7 +400,33 @@ function preparePipelines(uses, progress) {
 }
 // streamed: {data, length}, the first `length` elements of a typed array, for a mesh made with instance attributes
 // (makeMesh's third argument); it is read by this draw only. Instance i reads element i of it, firstInstance included.
+// Depth the scene pass writes. The multisampled depth is never stored, so what the sea mist, the camp fire and the composite read
+// (RT.sceneDepth) is single-sample, and a draw that writes depth into the multisampled pass must also be drawn into it. Those draws
+// are the steps wrapped in depthWriters(); replayDepth() runs them again, as the same calls, in a pass that holds the single-sample
+// depth: draws that write no depth are skipped and the rest draw with their colour masked, through the same fragment stage (so a
+// discard or a written fragment depth is the same). A draw that writes depth into a multisampled pass outside a depthWriters() step
+// would be missing from that depth, and is refused.
+let depthStepDepth = 0, replaying = false;
+function depthWriters(step) {
+  depthStepDepth++;
+  try { return step(); } finally { depthStepDepth--; }
+}
+function replayDepth(steps) {
+  replaying = true;
+  try { steps(); } finally { replaying = false; }
+}
+const depthOnlyStates = new Map();
+function depthOnlyState(state) {
+  if (!state.write || state.colorMask === 0) return state;
+  let masked = depthOnlyStates.get(state);
+  if (!masked) depthOnlyStates.set(state, masked = renderState({depth:state.depth, write:true, cull:state.cull, bias:state.bias, colorMask:0}));
+  return masked;
+}
 function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1, streamed = null, firstInstance = 0) {
+  if (replaying) {
+    if (!state.write) return;
+    state = depthOnlyState(state);
+  } else if (state.write && target.samples > 1 && !depthStepDepth) throw Error(`${P.name} writes depth into the multisampled scene pass outside a depthWriters() step`);
   sink?.draw(count, instances, mesh.topology);
   const key = pipelineKey(target, mesh, state);
   let pipeline = P.pipelines.get(key);
@@ -525,21 +551,10 @@ function generateMips(texture, label) {
     mip.draw(3); mip.end();
   }
 }
-// blitFramebuffer(DEPTH_BUFFER_BIT) from a multisampled depth buffer: WebGPU resolves colour only.
-const depthShader = utility('depth resolve', `@group(0) @binding(0) var source: texture_depth_multisampled_2d;
-@fragment fn main(@builtin(position) at: vec4<f32>) -> @builtin(frag_depth) f32 { return textureLoad(source, vec2<i32>(at.xy), 0); }`);
-function resolveDepth(from, to) {
-  const pipeline = utilityPipeline(depthShader, {fragment:{module:depthShader.modules.frag, entryPoint:'main', targets:[]},
-    depthStencil:{format:to.format, depthWriteEnabled:true, depthCompare:'always'}}, to.format);
-  const resolve = beginRenderPass({colorAttachments:[], depthStencilAttachment:{view:to.view, depthLoadOp:'clear', depthClearValue:1, depthStoreOp:'store'}}, 'depth resolve');
-  resolve.setPipeline(pipeline);
-  resolve.setBindGroup(0, device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:from.view}]}));
-  resolve.draw(3); resolve.end();
-}
 
 export {
-  State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
-  makeIndex, makeMesh, makeTarget, makeTexture, observeGpu, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
+  State, beginCommands, depthWriters, depthOnlyState, replayDepth, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
+  makeIndex, makeMesh, makeTarget, makeTexture, observeGpu, preparePipelines, program, renderState, repeat, sampler, setU, stripQuad, submitCommands, targetFormat,
   timeNextFrame, trilinear, updateBuffer, vertexLayout, withCommands, writeTexture,
   copyTextureToBuffer
 };

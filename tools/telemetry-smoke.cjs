@@ -199,6 +199,7 @@ async function switchAndPanel(browser) {
     assert.equal(await page.locator('.telemetry-body').isHidden(), true);
 
     // Timed frames exist now, each read-back is released, and at most one request is outstanding.
+    await page.waitForFunction(() => { sailQA.frame(window.__t += 16.7); return window.__timed.created > 5; }, null, {polling:50, timeout:60000});
     const on = await timed(page);
     assert.ok(on.created > 5, 'the panel times frames: ' + JSON.stringify(on));
     const gpuState = await page.evaluate(() => { const s = sailQA.Telemetry.state; return {samples:s.gpuSamples, requests:s.gpuRequests, ring:s.config.gpu.size}; });
@@ -268,7 +269,7 @@ async function switchAndPanel(browser) {
     assert.ok(high.multisampled && !lowConfig.multisampled && lowConfig.current && !high.current);
     assert.ok(high.wholeFrameMs.count > 0 && lowConfig.wholeFrameMs.count > 0 && high.passes.length > 5 && lowConfig.passes.length > 5);
     const exclusive = high.passes.map(pass => pass.label).filter(label => !lowConfig.passes.some(pass => pass.label === label));
-    assert.ok(exclusive.includes('depth resolve'), 'the multisampled tier has passes the low tier lacks: ' + exclusive);
+    assert.ok(exclusive.includes('shaded image'), 'the multisampled tier has passes the low tier lacks: ' + exclusive);
     assert.deepEqual(kept.gpu.passes.map(pass => pass.label).filter(label => exclusive.includes(label)), [], 'a pass of the previous configuration is listed');
     assert.ok(kept.gpu.passes.every(pass => pass.config === lowConfig.id));
     const sampleCounts = config => new Set(config.graph.flatMap(pass => [...pass.colour, ...(pass.depth ? [pass.depth] : [])].map(a => a.samples)));

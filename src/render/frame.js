@@ -3,7 +3,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { Globe, templeSite } from '../world/geography.js';
 import { M4 } from '../core/math.js';
-import { beginCommands, beginPass, endPass, submitCommands } from './gpu.js';
+import { beginCommands, beginPass, depthWriters, endPass, replayDepth, submitCommands } from './gpu.js';
 import { pipelinesReady } from './startup.js';
 import { Waves } from '../world/waves.js';
 import { WMap, Weather, elderWeather } from '../world/weather.js';
@@ -27,7 +27,7 @@ import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objec
 import { copyOceanSurface, drawOceanSurface, mirrorBlurLevels, oceanGridCenter } from './passes/ocean.js';
 import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
-import { finishScene, resolveSceneDepth, sceneAir, scenePass } from './passes/composite.js';
+import { finishScene, sceneAir, scenePass } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
 import { Fishing } from '../voyage/aboard.js';
 
@@ -49,8 +49,8 @@ function drawVoyageFrame(omit, timer) {
   beginCommands();
   if (Activity.temple) {
     const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
-    scenePass('undersea',false);
-    drawUndersea(templeX,templeZ);
+    scenePass('undersea');
+    depthWriters(()=>drawUndersea(templeX,templeZ));
     endPass();
     timer?.begin('postProcess');
     finishScene(W);
@@ -97,42 +97,51 @@ function drawVoyageFrame(omit, timer) {
   // drawn. Until then it holds the sea and the land, each shaded once per
   // pixel, with the distance to the eye in alpha.
   const shadedImage=RT.shadedImage;
-  if(shadedImage){
+  // The sea mist, the camp fire and the composite's air read the scene depth. The multisampled depth is never stored, so with
+  // multisampling it is made in the shaded-image pass, which already holds the land and the sea: the depth-writing steps of the
+  // scene pass (the same calls) draw once more there, and only on a frame with a reader. Without multisampling the scene pass
+  // writes RT.sceneDepth itself.
+  const mist=seaMistWeather(W), fire=CampFirePass.plan(), resolved=!!(mist || fire), readsDepth=resolved || sceneAir(W)>0;
+  const iceStep=()=>DriftIce.draw(Cam.vp,Cam.pos,false);
+  const objectsStep=()=>drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);
+  const veilsStep=()=>drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
+  if(RT.ms && (shadedImage || readsDepth)){
     beginPass(RT.shadedFBO,{clear:[0,0,0,0],depth:1,label:'shaded image'});
     landDepth();
     // The opaque water goes first, so the bed beneath it is never shaded.
     drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
-    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade');
+    if(shadedImage) drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade');
+    if(readsDepth) replayDepth(()=>{ iceStep(); objectsStep(); veilsStep(); });
     endPass();
   }
-  // The sea mist, the camp fire and the composite's air read the scene depth, which only the pass that draws it can store.
-  const mist=seaMistWeather(W), fire=CampFirePass.plan(), resolved=!!(mist || fire), readsDepth=resolved || sceneAir(W)>0;
-  scenePass('scene',readsDepth,true);
+  scenePass('scene',true);
   // Copy the opaque islands before the water or the overlapping ridges behind
   // them, including multisample coverage along the shoreline.
   if(shadedImage){
-    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'resolve');
-    copyOceanSurface();
-  }else{
+    // Land and sea depth are already in the shaded-image pass's depth.
+    depthWriters(()=>{
+      drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'resolve');
+      copyOceanSurface();
+    });
+  }else depthWriters(()=>{
     landDepth();
     drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
-  }
-  DriftIce.draw(Cam.vp,Cam.pos,false);
+  });
+  depthWriters(iceStep);
   LanternJellies.draw(W);
-  const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);
+  const lights = depthWriters(objectsStep);
   // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
   drawVoyageSky(timer);
   drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);
   ElderGaze.testDepth();
-  drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
+  depthWriters(veilsStep);
   drawFilteredRigging(W,lightVP,lanternPos);
   breakerLips.draw(W,oceanGridCenter,timer);
-  // The sea mist and the camp fire read the resolved scene depth, which a pass cannot sample while drawing it: the scene
+  // The sea mist and the camp fire read the scene depth, which a pass cannot sample while drawing it: the scene
   // pass ends here (its colour resolves as it does), the mist and fire composite onto the resolved colour, and the particles
   // the baseline draws after them go on the single-sample target without clearing it (manual 5, steps 5 and 6).
   if(resolved){
     endPass();
-    resolveSceneDepth();
     if(mist) drawSeaMist(W, mist, timer);
     if(fire) CampFirePass.draw(fire, timer);
     beginPass(RT.sceneFBO,{label:'scene late'});
@@ -142,7 +151,6 @@ function drawVoyageFrame(omit, timer) {
   drawNavigationLights(W, lights, lanternPos);
   drawRainAndSpray(W, omit);
   endPass();
-  if(!resolved && readsDepth) resolveSceneDepth();
   timer?.begin('postProcess');
   finishScene(W);
   timer?.end();
