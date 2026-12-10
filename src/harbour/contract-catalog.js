@@ -24,6 +24,9 @@ export function createHarbourContracts(register) {
   return {
     get entries() { return read().entries; },
     forTab(tab) { return read().stations.get(tab); },
+    dueTabs(port) {
+      return read().entries.filter(contract=>contract.dueAt?.(port)).map(contract=>contract.station.tab);
+    },
     chartMarks() {
       return read().contracts.flatMap(contract=>contract.chartMarks?.() || []);
     },

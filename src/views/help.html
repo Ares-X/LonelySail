@@ -53,11 +53,11 @@
   </section>
   <section class="manual-page manual-settings" data-manual="settings" hidden>
     <h3><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>声音与画质</h3>
-    <div class="setting-row"><label for="volM">音乐</label><input id="volM" type="range" min="0" max="1" step=".01" value=".5"><button type="button" id="music-toggle" aria-pressed="true">音乐开启</button></div>
-    <div class="setting-row"><label for="volA">环境与音效</label><input id="volA" type="range" min="0" max="1" step=".01" value=".85"></div>
+    <div class="setting-row"><label for="volM">音乐<output for="volM" class="setting-value"></output></label><input id="volM" type="range" min="0" max="1" step=".01" value=".5"><button type="button" id="music-toggle" aria-pressed="true">播放音乐</button></div>
+    <div class="setting-row"><label for="volA">环境与音效<output for="volA" class="setting-value"></output></label><input id="volA" type="range" min="0" max="1" step=".01" value=".85"></div>
     <div id="camp-audio-options" class="setting-row"><span>岸上营地</span><label><input id="camp-fire-sound" type="checkbox" checked>营火与添柴声</label><label><input id="camp-roof-sound" type="checkbox" checked>天幕雨声</label></div>
     <div class="setting-row"><label for="auto-quality">自动调整画质</label><input id="auto-quality" type="checkbox" checked></div>
-    <div class="setting-row"><label for="qual">手动画质</label><input id="qual" type="range" min=".5" max="1.5" step=".05" value="1" disabled></div>
+    <div class="setting-row"><label for="qual">手动画质<output for="qual" class="setting-value"></output></label><input id="qual" type="range" min=".5" max="1.5" step=".05" value="1" disabled></div>
     <div class="setting-row"><label for="eco-quality">节能模式<small>画面上限 30 帧</small></label><input id="eco-quality" type="checkbox"></div>
     <div class="setting-row"><label for="telemetry-toggle">性能诊断<small>在画面一侧显示帧率与耗时，可导出最近 30 秒报告；也可点画面右上角的淡色“性能”二字开关</small></label><input id="telemetry-toggle" type="checkbox"></div>
     <div class="setting-row"><label for="drift-lantern-mode">雾中漂灯</label><select id="drift-lantern-mode"><option value="standard">标准</option><option value="quiet">低强度</option><option value="off">关闭</option></select></div>
