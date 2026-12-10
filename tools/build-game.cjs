@@ -82,8 +82,8 @@ function renderEdition(online, code, {page, startup}, previewSite, cacheRelease 
     }
     const bundle = 'game.' + digest(gameScript) + '.js';
     files.set(bundle, gameScript);
-    html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="script" fetchpriority="high" href="' + bundle + '">');
-    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
+    html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="' + bundle + '">');
+    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '" data-game-bytes="' + Buffer.byteLength(gameScript) + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
     if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets]);
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
