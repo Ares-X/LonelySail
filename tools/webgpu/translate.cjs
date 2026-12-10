@@ -278,7 +278,8 @@ function main() {
   // A shared stage is keyed by its *translated* text below, even if the checked-in file is
   // hand-maintained: ocean-resolve must keep importing the ocean vertex module.
   // hand-maintained: a program sharing a full-screen vertex must still import the canonical module.
-  const handwritten = new Set(['ocean.vert.wgsl', 'ocean.frag.wgsl', 'bright.frag.wgsl', 'down.frag.wgsl', 'up.frag.wgsl', 'retinal-adaptation.frag.wgsl', 'comp.vert.wgsl', 'comp.frag.wgsl', 'sea-surface-film.frag.wgsl', 'ocean-spectral-detail.frag.wgsl', 'ocean-resolve.frag.wgsl', 'sky.frag.wgsl', 'sky-reflection.frag.wgsl']);
+  // hand-maintained: the depth and coverage resolves must keep importing the island vertex module.
+  const handwritten = new Set(['ocean.vert.wgsl', 'ocean.frag.wgsl', 'bright.frag.wgsl', 'down.frag.wgsl', 'up.frag.wgsl', 'retinal-adaptation.frag.wgsl', 'comp.vert.wgsl', 'comp.frag.wgsl', 'sea-surface-film.frag.wgsl', 'ocean-spectral-detail.frag.wgsl', 'ocean-resolve.frag.wgsl', 'sky.frag.wgsl', 'sky-reflection.frag.wgsl', 'island.vert.wgsl', 'island.frag.wgsl', 'island-depth.frag.wgsl', 'island-resolve.frag.wgsl']);
   for (const file of handwritten) if (!fs.existsSync(path.join(dir, file))) throw Error('Missing handwritten WGSL: ' + file);
   const outputs = new Set();
   for (const [id, options] of Object.entries(ported)) {
