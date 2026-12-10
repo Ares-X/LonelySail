@@ -22,7 +22,7 @@ import { templeDaylight } from './apparitions.js';
 import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { MirrorView } from '../mirror-target.js';
 import { FishingVisual } from '../../voyage/aboard.js';
-import { beamHeading, nearestBeacon } from '../harbour-pass.js';
+import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
 
 function seaRoughness(W) { return 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind); }
 function daySeaLight(W) {
