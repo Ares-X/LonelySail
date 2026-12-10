@@ -28,7 +28,7 @@ const locales = [
       '': {
         name: '孤帆',
         title: '孤帆 · LonelySail — 自由航海游戏',
-        description: '驾一艘帆船穿过八片海域。看实机预告，选一处海湾、石拱或冰川启航，查阅航海指南与开发手记。'
+        description: '古老的海图上，曾有如今已不存在的岛屿。驶向未知的海，或在风雨之外寻得安宁。查看实机预告、航海指南与开发手记。'
       },
       guide: {
         name: '航海指南',
@@ -83,7 +83,7 @@ const locales = [
       '': {
         name: 'LonelySail',
         title: 'LonelySail — An open-sea sailing game',
-        description: 'Sail eight connected seas in your browser. Watch the gameplay trailer, set out for a lagoon, a rock arch or a glacier, and find your way with the sailing guide.'
+        description: 'On old charts are islands that no longer exist. Sail into unknown waters or find a quiet anchorage. Watch the trailer and explore the sailing guide and development notes.'
       },
       guide: {
         name: 'Guide',
@@ -138,7 +138,7 @@ const locales = [
       '': {
         name: '孤帆',
         title: '孤帆 · LonelySail — 風にまかせて帆走するブラウザゲーム',
-        description: '帆船でめぐる、ひと続きの八つの海域。プレイ映像や航海ガイドを眺めたら、入り江や岩のアーチ、氷河へ出航しましょう。'
+        description: '古い海図に残る、今はもう存在しない島々。未知の海へ、あるいは静かな錨地へ。プレイ映像、航海ガイド、開発手記をご覧ください。'
       },
       guide: {
         name: '航海ガイド',
