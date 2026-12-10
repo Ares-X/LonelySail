@@ -23,7 +23,6 @@ canvas#c:active{cursor:grabbing}
 #route{display:flex;align-items:center;gap:8px}
 #practice-return[hidden],#quay-deliver[hidden],#quay-reply[hidden],#passage-helm[hidden],#temple-look[hidden],#route[hidden],#launch[hidden],#chart-detail [hidden]{display:none}
 body:has(> :is(#help,#chart,#port-office)[open]) #hud :is(#toast,#launch-hint){visibility:hidden}
-@media(max-width:760px), (max-height:440px){#sail-orders:has(#trial-card:not([hidden]),#fog-watch:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
 #launch{display:flex;align-items:center;box-shadow:0 3px 20px #142d3a50}
 #launch-hint .touch-hint{display:none}
 @media(pointer:coarse){#launch-hint .key-hint{display:none}#launch-hint .touch-hint{display:inline}}
