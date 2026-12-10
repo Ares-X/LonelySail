@@ -283,6 +283,7 @@ const Snd = {
     });
     document.addEventListener('visibilitychange',()=>{if(document.hidden)quietLocalVoices();});
     window.addEventListener('pagehide',quietLocalVoices);
+    this.approachingThunder = [];
     this.ready = true;
   },
   prepareFoley() {
@@ -551,8 +552,16 @@ const Snd = {
       this.harbourCreakAt = now + (a ? 5.8 : 8.3);
     }
   },
+  trackThunderHeads() {
+    for (let i = this.approachingThunder.length-1; i >= 0; i--) {
+      const head = this.approachingThunder[i];
+      if (this.ctx.currentTime >= head.arrives) this.approachingThunder.splice(i, 1);
+      else head.aim();
+    }
+  },
   update(dt, s) {
     if (!this.ready || this.ctx.state !== 'running') return;
+    this.trackThunderHeads();
     const H = s.waveH, relativeWind = Boat.aws, near = this.deckLevel();
     this.windTravel += dt * s.wind * s.gust;
     // Control-rate filters glide between updates; contacts still use each simulation frame.
@@ -1081,10 +1090,24 @@ const Snd = {
     strokes ??= lightningStrokes(kind);
     const t = this.ctx.currentTime + wait, near = 1-smooth(.45, 3.65, delay);
     const mass = .79 + .50*audioRandom(), air = .53 + .47*near;
-    const origin = pan*.84, sky = this.fxPan(origin, .23 + .16*(1-near));
+    const direction = typeof pan === 'function' ? pan : null;
+    let origin = (direction ? direction() : pan)*.84;
+    const sky = this.fxPan(origin, .23 + .16*(1-near));
     const drift = (audioRandom() < .5 ? -1 : 1)*(.18+.27*audioRandom());
-    sky.pan.setValueAtTime(origin, t);
-    sky.pan.linearRampToValueAtTime(clamp(origin+drift,-.97,.97), t+(kind==='roll' ? 2.4 : 1.1)*mass);
+    const rollEnd = t+(kind==='roll' ? 2.4 : 1.1)*mass;
+    const place = () => {
+      sky.pan.setValueAtTime(origin, t);
+      sky.pan.linearRampToValueAtTime(clamp(origin+drift,-.97,.97), rollEnd);
+    };
+    place();
+    // The audio clock owns the onset, even through a stalled frame. Before arrival
+    // a head turn replaces the two pan events at the same times; the roll then plays out.
+    if (direction && wait > 0) this.approachingThunder.push({arrives:t, aim() {
+      const next = direction()*.84;
+      if (next === origin) return;
+      origin = next;
+      place();
+    }});
 
     const bed = this.thunderSpace.gain;
     bed.cancelScheduledValues(t);

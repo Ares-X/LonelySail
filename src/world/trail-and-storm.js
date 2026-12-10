@@ -148,8 +148,10 @@ const Storm = {
     return {x:Waves.originX+Cam.pos[0], y:Cam.pos[1], z:Waves.originZ+Cam.pos[2]};
   },
   playThunder(strike, wait) {
-    const eye=this.listener();
-    const pan=Snd.directionPan(Globe.dx(strike.x-eye.x),strike.z-eye.z);
+    const pan=()=>{
+      const eye=this.listener();
+      return Snd.directionPan(Globe.dx(strike.x-eye.x),strike.z-eye.z);
+    };
     Snd.thunder(strike.delay,strike.level,pan,wait,strike.kind,strike.strokes);
   },
   resumeThunder() {
