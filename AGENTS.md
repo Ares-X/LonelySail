@@ -30,4 +30,4 @@
 
 - 从实际拥有数据或行为的模块直接导入；新玩法在模拟或绘制的对应阶段接入。港务委托在功能模块里定义账本分节、页签和航标，在 `src/harbour/contracts.js` 登记；货款、奖励与完成状态通过同一次账本事务提交。
 - 固定模拟时间或读取 GPU 计数用工具侧的诊断构建；公网与离线版都用正式构建。
-- 新增或改善模型、道具、动物、植被、建筑时，先查[素材索引](assets/catalog.json)和允许修改、商用、随游戏分发的现成素材并优先改造；自制时在 PR 说明理由。从游戏入口检查比例、光照、遮挡和性能。细节见[素材指南](docs/asset-library.md)。候选/正式资产、版本包、必要原始输入、可复现源码及验收统一遵循[素材生产与交付规范](docs/asset-production.md)，不能只交复杂资产的 GLB 而丢失可修改的源码。
+- 素材制作、版本包和候选提交走 [LonelySail-Assets](https://github.com/Ares-X/LonelySail-Assets)，遵循其[素材生产与交付规范](https://github.com/Ares-X/LonelySail-Assets/blob/main/docs/asset-production.md)。先查[素材索引](https://github.com/Ares-X/LonelySail-Assets/blob/main/assets/catalog.json)，优先改造许可兼容的现成素材。游戏接入时更新 `assets.lock.json`，从游戏入口检查比例、光照、遮挡和性能。

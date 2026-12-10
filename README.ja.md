@@ -6,7 +6,7 @@
 
 [**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [ゲーム紹介](https://wiki.lonelysail.app/ja/) · [オフライン版 HTML](https://lonelysail.app/download/lonelysail.html) · [航海ガイド](https://wiki.lonelysail.app/ja/guide/)
 
-[![『LonelySail』で赤と白の帆を張った木造船が夕暮れの海を進む](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
+[![『LonelySail』で赤と白の帆を張った木造船が夕暮れの海を進む](https://assets.lonelysail.app/media/c761e01d42766fbbd436.webp)](https://lonelysail.app/)
 
 > ひとりの船乗り、一隻の帆船、果てしなく広がる海。
 
