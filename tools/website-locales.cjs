@@ -57,19 +57,31 @@ const locales = [
       ost: {
         name: '原声集',
         title: '原声集 · 孤帆 LonelySail',
-        description: '《孤帆》原声集第一辑的 13 首曲目、时长和在航程中的用途。',
+        description: '《孤帆》原声集第一辑的 14 首曲目、已有歌词和在航程中的用途。',
         alt: '暮色中，一艘红帆船驶近月门岩的石拱。',
         album: {
           heading: '孤帆原声集',
           coverAlt: '《孤帆》主主题曲 Sail On, Lone Sail 的封面。',
-          edition: '第一辑 · 曲目预览',
-          deck: '一盏舱灯，暴雨后的天光，一道没有名字的潮。十三首曲子，留给航程里那些不常遇见的时刻。',
+          edition: '第一辑 · 游戏原声',
+          previewEdition: '第一辑 · 曲目预览',
+          deck: '一盏舱灯，暴雨后的天光，一道没有名字的潮。十四首曲子，留给航程里那些不常遇见的时刻。',
           tracklist: '曲目表',
           about: '关于这张专辑',
           countLabel: '曲目数',
           durationLabel: '总时长',
           scoreNote: '这辑收录主主题曲和特定场景的配乐。日常航行的音乐由游戏实时生成，不在这张曲目表里。',
-          listenNote: '此页仅展示曲目，暂不提供试听或下载。'
+          previewNote: '此页仅展示曲目，暂不提供试听或下载。',
+          listenNote: '点击曲目旁的播放键试听。默认不会加载音频。',
+          vocal: '人声',
+          instrumental: '器乐',
+          lyricsLabel: '歌词（英文）',
+          lyricsMissing: '暂无已确认的歌词。',
+          playLabel: '播放：',
+          pauseLabel: '暂停：',
+          currentLabel: '当前曲目',
+          playerLabel: '原声集播放器',
+          closeLabel: '关闭播放器',
+          playError: '这首曲子暂时无法播放。请重试或选择另一首。'
         }
       }
     }
@@ -130,19 +142,31 @@ const locales = [
       ost: {
         name: 'Soundtrack',
         title: 'Original Soundtrack · LonelySail',
-        description: 'Explore all thirteen tracks in the first LonelySail soundtrack collection, with running times and the scenes they were written for.',
+        description: 'Explore the fourteen tracks of the first LonelySail soundtrack, with available lyrics and the scenes they were written for.',
         alt: 'A red-sailed boat approaches Moon Gate Arch at dusk.',
         album: {
           heading: 'LonelySail Original Soundtrack',
           coverAlt: 'Cover art for the LonelySail main theme, Sail On, Lone Sail.',
-          edition: 'First edition · Tracklist preview',
-          deck: 'A lamp in the cabin. First light after a storm. A tide with no name. Thirteen pieces for the moments that stay with you after a voyage.',
+          edition: 'First edition · Original score',
+          previewEdition: 'First edition · Tracklist preview',
+          deck: 'A lamp in the cabin. First light after a storm. A tide with no name. Fourteen pieces for the moments that stay with you after a voyage.',
           tracklist: 'Tracklist',
           about: 'About this album',
           countLabel: 'Tracks',
           durationLabel: 'Running time',
           scoreNote: 'This collection brings together the main theme and pieces written for particular scenes. The game generates its everyday sailing music separately, so it isn’t included here.',
-          listenNote: 'This page is a tracklist only. Audio and downloads aren’t available here yet.'
+          previewNote: 'This page is a tracklist only. Audio and downloads aren’t available here yet.',
+          listenNote: 'Use the play button beside a track to listen. Audio only loads when requested.',
+          vocal: 'Vocals',
+          instrumental: 'Instrumental',
+          lyricsLabel: 'Lyrics',
+          lyricsMissing: 'Lyrics are not available for this track yet.',
+          playLabel: 'Play: ',
+          pauseLabel: 'Pause: ',
+          currentLabel: 'Selected track',
+          playerLabel: 'Soundtrack player',
+          closeLabel: 'Close player',
+          playError: 'This track couldn’t play. Try again or choose another track.'
         }
       }
     }
@@ -203,19 +227,31 @@ const locales = [
       ost: {
         name: '音楽',
         title: 'オリジナルサウンドトラック · 孤帆 LonelySail',
-        description: '「孤帆」サウンドトラック第1集の全13曲。曲の長さと、それぞれに想定した航海の場面を紹介します。',
+        description: '「孤帆」サウンドトラック第1集の全14曲。公開済みの歌詞と、各曲を想定した航海の場面を紹介します。',
         alt: '夕暮れの月門岩に、赤い帆を張った船が近づいている。',
         album: {
           heading: '孤帆 サウンドトラック',
           coverAlt: '「孤帆」のメインテーマ、Sail On, Lone Sail のジャケット。',
-          edition: '第1集 · 曲目プレビュー',
-          deck: '船室の灯、嵐の後の光、名もない潮。航海が終わっても心に残る場面のための十三曲です。',
+          edition: '第1集 · ゲーム音楽',
+          previewEdition: '第1集 · 曲目プレビュー',
+          deck: '船室の灯、嵐の後の光、名もない潮。航海が終わっても心に残る場面のための十四曲です。',
           tracklist: '収録曲',
           about: 'このアルバムについて',
           countLabel: '曲数',
           durationLabel: '総再生時間',
           scoreNote: 'メインテーマと、特定の場面のために書いた曲を集めました。ふだんの帆走中に流れる音楽はゲーム内で生成されるため、ここには含まれません。',
-          listenNote: 'このページでは曲目のみを紹介しています。試聴とダウンロードにはまだ対応していません。'
+          previewNote: 'このページでは曲目のみを紹介しています。試聴とダウンロードにはまだ対応していません。',
+          listenNote: '曲の再生ボタンを押すと音源が読み込まれ、再生されます。',
+          vocal: 'ボーカル',
+          instrumental: 'インストゥルメンタル',
+          lyricsLabel: '歌詞（英語）',
+          lyricsMissing: 'この曲の歌詞は未掲載です。',
+          playLabel: '再生：',
+          pauseLabel: '一時停止：',
+          currentLabel: '選択中の曲',
+          playerLabel: 'サウンドトラックプレーヤー',
+          closeLabel: 'プレーヤーを閉じる',
+          playError: 'この曲を再生できませんでした。もう一度試すか、別の曲を選んでください。'
         }
       }
     }

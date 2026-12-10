@@ -5,7 +5,7 @@ const test = require('node:test');
 const {renderBuild} = require('./build-game.cjs');
 
 const homepage = 'https://lonelysail.app/';
-const {websiteFiles, ostCovers} = require('./build-website.cjs');
+const {websiteFiles, ostCovers, ostAudio} = require('./build-website.cjs');
 const wiki = 'https://wiki.lonelysail.app/';
 
 function checkSharing(files, file, canonical, cover) {
@@ -34,6 +34,7 @@ test('game advertises its canonical share image and host-specific sitemap', () =
   const files = renderBuild(true, {previewWebsite:false});
   assert.ok(files.get('index.html').includes('id="discover-link" href="' + wiki + '"'));
   assert.ok(![...files.keys()].some(name => name.startsWith('discover/')));
+  assert.doesNotMatch(files.get('index.html'), /data-track-audio|assets\.lonelysail\.app\/ost\/audio/);
   const {game, image} = checkSharing(files,'index.html',homepage);
   assert.match(image.pathname, /^\/assets\/ui\/harbour-cover\./);
   assert.equal(game.image, image.href);
@@ -70,7 +71,7 @@ test('all public and preview language pages share canonical localized cards and 
 test('album covers accept only a complete public immutable image set', () => {
   const officialCover = 'https://assets.lonelysail.app/ost/covers/v1/' + '1'.repeat(64) + '.webp';
   const tracks = require('../website/ost-tracks.json');
-  const config = {hero:officialCover, tracks:Object.fromEntries(tracks.map(track => [track.id, officialCover]))};
+  const config = {hero:officialCover, tracks:Object.fromEntries(tracks.map(track => [track.motif ?? track.id, officialCover]))};
   assert.deepEqual(ostCovers(JSON.stringify(config)), config);
   assert.equal(ostCovers(''), null);
   assert.throws(() => ostCovers(JSON.stringify({...config, hero:officialCover + '?signature=1'})));
@@ -78,9 +79,22 @@ test('album covers accept only a complete public immutable image set', () => {
   assert.throws(() => ostCovers(JSON.stringify({...config, tracks:{}})));
 });
 
+test('album audio accepts only a complete public immutable MP3 set', () => {
+  const officialAudio = 'https://assets.lonelysail.app/ost/audio/v1/' + '1'.repeat(64) + '.mp3';
+  const tracks = require('../website/ost-tracks.json');
+  const config = Object.fromEntries(tracks.map(track => [track.id, officialAudio]));
+  assert.deepEqual(ostAudio(JSON.stringify(config)), config);
+  assert.equal(ostAudio(''), null);
+  assert.throws(() => ostAudio(JSON.stringify({...config, [tracks[0].id]:officialAudio + '?signature=1'})));
+  assert.throws(() => ostAudio(JSON.stringify({...config, [tracks[0].id]:officialAudio.replace('assets.lonelysail.app', 'example.com')})));
+  assert.throws(() => ostAudio(JSON.stringify({...config, extra:officialAudio})));
+  assert.throws(() => ostAudio('{}'));
+});
+
 test('offline build omits web sharing markup and crawler files', () => {
   const files = renderBuild(false);
   assert.deepEqual([...files.keys()], ['lonelysail.html']);
   const head = files.get('lonelysail.html').split('</head>')[0];
   assert.doesNotMatch(head, /property="og:|name="twitter:|application\/ld\+json/);
+  assert.doesNotMatch(files.get('lonelysail.html'), /data-track-audio|assets\.lonelysail\.app\/ost\/audio/);
 });

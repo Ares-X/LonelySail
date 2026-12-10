@@ -20,7 +20,7 @@ import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes
 import { collectHarbourObjects, lighthouseBeacons } from './harbour-pass.js';
 import { ElderGaze, drawUndersea, drawVeils } from './passes/apparitions.js';
 import {
-  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, seaMistWeather, updateShowerAtlas,
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, seaMistWeather, updateShowerAtlas,
   updateSkyReflection
 } from './passes/atmosphere.js';
 import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objects.js';
@@ -97,6 +97,7 @@ function drawVoyageFrame(omit, timer) {
   // drawn. Until then it holds the sea and the land, each shaded once per
   // pixel, with the distance to the eye in alpha.
   const shadedImage=RT.shadedImage;
+  drawSkyBase(timer);
   if(shadedImage){
     beginPass(RT.shadedFBO,{clear:[0,0,0,0],depth:1,label:'shaded image'});
     landDepth();
@@ -120,8 +121,7 @@ function drawVoyageFrame(omit, timer) {
   DriftIce.draw(Cam.vp,Cam.pos,false);
   LanternJellies.draw(W);
   const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);
-  // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
-  drawVoyageSky(timer);
+  drawVoyageSky();
   drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);
   ElderGaze.testDepth();
   drawVeils(Cam.vp,Cam.pos,false,weatherVeil);

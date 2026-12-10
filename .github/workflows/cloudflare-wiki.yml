@@ -53,6 +53,7 @@ jobs:
           restore-keys: formal-assets-
       - run: npm run assets:prepare && node tools/website-check.cjs && node tools/build-website.cjs
         env:
+          LONELYSAIL_OST_AUDIO_JSON: ${{ vars.LONELYSAIL_OST_AUDIO_JSON }}
           LONELYSAIL_OST_COVERS_JSON: ${{ vars.LONELYSAIL_OST_COVERS_JSON }}
           LONELYSAIL_WIKI_GA_MEASUREMENT_ID: ${{ vars.LONELYSAIL_WIKI_GA_MEASUREMENT_ID }}
           LONELYSAIL_WIKI_CF_ANALYTICS_TOKEN: ${{ vars.LONELYSAIL_WIKI_CF_ANALYTICS_TOKEN }}

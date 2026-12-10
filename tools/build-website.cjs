@@ -21,6 +21,7 @@ const images = {
   roadmap:'assets/discover/aurora-sailing.webp', ost:'assets/discover/moon-arch.webp'
 };
 const slugs = Object.keys(images);
+const albumCoverIds = [...new Set(albumTracks.map(({id, motif}) => motif ?? id))];
 const escapeText = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<','&lt;').replaceAll('>', '&gt;');
 
 function displayDuration(seconds) {
@@ -33,40 +34,68 @@ function ostCovers(config = process.env.LONELYSAIL_OST_COVERS_JSON) {
   const {hero, tracks} = JSON.parse(config);
   const published = /^https:\/\/assets\.lonelysail\.app\/ost\/covers\/v[1-9][0-9]*\/[a-f0-9]{64}\.webp$/;
   if (typeof hero !== 'string' || !published.test(hero) || !tracks ||
-      Object.keys(tracks).length !== albumTracks.length ||
-      !albumTracks.every(({id}) => typeof tracks[id] === 'string' && published.test(tracks[id]))) {
+      Object.keys(tracks).length !== albumCoverIds.length ||
+      !albumCoverIds.every(id => typeof tracks[id] === 'string' && published.test(tracks[id]))) {
     throw Error('LONELYSAIL_OST_COVERS_JSON must specify the hero and each track as an immutable public cover URL.');
   }
   return {hero, tracks};
 }
 
-function renderAlbum(locale, page, covers) {
+function ostAudio(config = process.env.LONELYSAIL_OST_AUDIO_JSON) {
+  if (!config) return null;
+  const audio = JSON.parse(config);
+  const published = /^https:\/\/assets\.lonelysail\.app\/ost\/audio\/v[1-9][0-9]*\/[a-f0-9]{64}\.mp3$/;
+  if (!audio || Object.keys(audio).length !== albumTracks.length ||
+      !albumTracks.every(({id}) => typeof audio[id] === 'string' && published.test(audio[id]))) {
+    throw Error('LONELYSAIL_OST_AUDIO_JSON must specify exactly one immutable public audio URL for every track.');
+  }
+  return audio;
+}
+
+function renderAlbum(locale, page, covers, audio) {
+  const album = page.album;
   const tracks = albumTracks.map((track, i) => {
     const number = String(i + 1).padStart(2, '0');
     const original = escapeText(track.title);
-    const name = locale.lang === 'zh-CN' && track.titleZh
-      ? escapeText(track.titleZh) + '<span class="album-track-original" lang="en">' + original + '</span>'
-      : '<span lang="en">' + original + '</span>';
-    return '<li id="' + track.id + '"><span class="album-position" aria-hidden="true">' + number +
-      '</span>' + (covers ? '<img class="album-thumb" src="' + escapeText(covers.tracks[track.id]) +
-      '" alt="" width="54" height="54" loading="lazy" decoding="async">' : '') +
-      '<div><h3>' + name + '</h3><p class="album-track-copy">' + escapeText(track.note[locale.lang]) +
-      '</p></div><time class="album-track-time" datetime="PT' + track.seconds + 'S">' +
-      displayDuration(Math.round(track.seconds)) + '</time></li>';
+    const chinese = locale.lang === 'zh-CN';
+    const name = chinese ? escapeText(track.titleZh) : '<span lang="en">' + original + '</span>';
+    const otherName = chinese ? '<span class="album-track-original" lang="en">' + original + '</span>' : '';
+    const trackName = chinese ? track.titleZh : track.title;
+    const label = prefix => escapeText(prefix + trackName);
+    const thumb = !covers ? '' : '<img class="album-thumb" src="' + escapeText(covers.tracks[track.motif ?? track.id]) +
+      '" alt="" width="54" height="54" loading="lazy" decoding="async">';
+    const lyrics = track.lyrics
+      ? '<details class="album-lyrics"><summary>' + escapeText(album.lyricsLabel) + '</summary><div lang="en">' +
+        track.lyrics.map(stanza => '<p>' + escapeText(stanza).replaceAll('\n', '<br>') + '</p>').join('') + '</div></details>'
+      : track.kind === 'vocal' ? '<p class="album-lyrics-missing">' + escapeText(album.lyricsMissing) + '</p>' : '';
+    const play = !audio ? '' : '<button class="album-play" type="button" hidden aria-controls="album-player" aria-label="' +
+      label(album.playLabel) + '" data-track-audio="' + escapeText(audio[track.id]) + '" data-track-name="' + escapeText(trackName) +
+      '" data-play-label="' + label(album.playLabel) + '" data-pause-label="' + label(album.pauseLabel) + '"><span aria-hidden="true"></span></button>';
+    return '<li id="' + track.id + '"><span class="album-position" aria-hidden="true">' + number + '</span>' + thumb +
+      '<div class="album-track-text"><h3><a href="#' + track.id + '">' + name + '</a>' + otherName +
+      '</h3><p class="album-track-copy"><span class="album-track-kind">' + escapeText(album[track.kind]) + '</span>' +
+      escapeText(track.note[locale.lang]) + '</p>' + lyrics +
+      '</div><div class="album-track-control"><time class="album-track-time" datetime="PT' + track.seconds + 'S">' +
+      displayDuration(Math.round(track.seconds)) + '</time>' + play + '</div></li>';
   });
   const total = Math.round(albumTracks.reduce((sum, track) => sum + track.seconds, 0));
-  const {heading, edition, deck, tracklist, about, countLabel, durationLabel, scoreNote, listenNote} = page.album;
+  const {heading, edition, previewEdition, deck, tracklist, about, countLabel, durationLabel, scoreNote, listenNote, previewNote} = album;
   const tokens = {
-    ALBUM_TITLE:heading, EDITION:edition, DECK:deck, TRACKLIST:tracklist, ABOUT:about,
-    COUNT_LABEL:countLabel, DURATION_LABEL:durationLabel, SCORE_NOTE:scoreNote, LISTEN_NOTE:listenNote,
+    ALBUM_TITLE:heading, EDITION:audio ? edition : previewEdition, DECK:deck, TRACKLIST:tracklist, ABOUT:about,
+    COUNT_LABEL:countLabel, DURATION_LABEL:durationLabel, SCORE_NOTE:scoreNote, LISTEN_NOTE:audio ? listenNote : previewNote,
     TRACK_COUNT:String(tracks.length), TOTAL:displayDuration(total), TOTAL_ISO:'PT' + total + 'S'
   };
   const cover = covers
     ? '<img class="album-cover" src="' + escapeText(covers.hero) + '" alt="' +
       escapeText(page.album.coverAlt) + '" width="640" height="640" fetchpriority="high">'
     : '<div class="album-chart" aria-hidden="true">' + read('ost-chart.svg') + '</div>';
-  return read('ost.html').replace(/\{\{([A-Z_]+)\}\}/g, (mark, key) =>
-    key === 'TRACKS' ? tracks.join('\n') : key === 'COVER' ? cover : escapeText(tokens[key]));
+  const player = !audio ? '' : '<section class="album-player" id="album-player" hidden aria-labelledby="album-current-title" data-error="' +
+    escapeText(album.playError) + '"><div class="wrap album-player-inner"><div class="album-player-heading"><p>' +
+    escapeText(album.currentLabel) + '</p><h2 id="album-current-title"></h2></div><audio controls preload="none" aria-label="' +
+    escapeText(album.playerLabel) + '"></audio><button type="button" aria-label="' + escapeText(album.closeLabel) +
+    '"><span aria-hidden="true">×</span></button><p class="album-player-status" role="status"></p></div></section>';
+  const markup = {TRACKS:tracks.join('\n'), COVER:cover, PLAYER:player};
+  return read('ost.html').replace(/\{\{([A-Z_]+)\}\}/g, (mark, key) => markup[key] ?? escapeText(tokens[key]));
 }
 
 function websiteFiles(preview = false, observerBundle = bundleObserver()) {
@@ -74,6 +103,7 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
   const media = new Map();
   const readAsset = assetReader(root);
   const covers = ostCovers();
+  const audio = ostAudio();
   const mount = preview ? '/discover/' : '/';
   const targetGame = preview ? '/' : game;
   function asset(name, content) {
@@ -92,6 +122,7 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
   }
   const style = resource('site.css'), homeStyle = resource('home.css'), albumStyle = resource('ost.css');
   const homeScript = resource('home.js'), readerScript = resource('reader.js'), languageScript = resource('language.js');
+  const albumScript = resource('ost-player.js');
   const observer = mount+'observer/';
   files.set(observer.slice(1)+'index.html',observerPage(observerBundle,asset,mediaURL));
   const layout = read('layout.html');
@@ -111,7 +142,7 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
     const switcher = '<details class="language"><summary aria-label="' + escapeText(locale.languageLabel) +
       '"><span aria-hidden="true">◎</span> <span>' + locale.short + '</span></summary><nav aria-label="' +
       escapeText(locale.languageLabel) + '">' + choices.join('') + '</nav></details>';
-    let content = album ? renderAlbum(locale, page, covers) : read(locale.prefix + (slug || 'home') + '.html');
+    let content = album ? renderAlbum(locale, page, covers, audio) : read(locale.prefix + (slug || 'home') + '.html');
     const stillText = passages[0].text[locale.lang];
     if (home) {
       const scenes = passages.map(({id, from, to, poster, replay, text}) => {
@@ -152,7 +183,8 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
       EXTRA_HEAD:home || album ? '<link rel="stylesheet" href="' + (home ? homeStyle : albumStyle) + '">' : '',
       SLUG:slug || 'home', NAV:nav, LANGUAGE_MENU:switcher, CONTENT:content,
       SCRIPTS:'<script defer src="' + languageScript + '"></script>' +
-        (album ? '' : '<script defer src="' + (home ? homeScript : readerScript) + '"' + scriptLabels + '></script>') +
+        (album ? (audio ? '<script defer src="' + albumScript + '"></script>' : '')
+          : '<script defer src="' + (home ? homeScript : readerScript) + '"' + scriptLabels + '></script>') +
         (home ? analytics : '')
     };
     const html = layout.replace(/\{\{([A-Z_]+)\}\}/g, (mark, key) => tokens[key] ?? mark)
@@ -198,5 +230,5 @@ async function main() {
   console.log('已生成独立官网 dist-wiki/。');
 }
 
-module.exports = {websiteFiles, ostCovers};
+module.exports = {websiteFiles, ostCovers, ostAudio};
 if (require.main === module) main();

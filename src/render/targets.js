@@ -14,11 +14,11 @@ const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRe
 const webkitEngine=navigator.vendor==='Apple Computer, Inc.';
 const renderProfiles={
   high:{sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
-    multisample:true,bloomLevels:6,bloomShift:1,aerosol:48,drops:132,rain:1},
+    multisample:true,halfSky:true,bloomLevels:6,bloomShift:1,aerosol:48,drops:132,rain:1},
   medium:{sectors:192,farSpacing:.051,mirrorScale:.38,mistScale:.21,mistLimit:264,
-    multisample:true,bloomLevels:5,bloomShift:1,aerosol:32,drops:80,rain:.75},
+    multisample:true,halfSky:true,bloomLevels:5,bloomShift:1,aerosol:32,drops:80,rain:.75},
   low:{sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
-    multisample:false,bloomLevels:5,bloomShift:2,aerosol:20,drops:38,rain:.5}
+    multisample:false,halfSky:false,bloomLevels:5,bloomShift:2,aerosol:20,drops:38,rain:.5}
 };
 // The pipelines of each tier's frame differ in whether the scene target is multisampled. startRenderer
 // compiles the tier of the first allocation and sets `compile` for the other; a run-time change of tier waits
@@ -191,13 +191,13 @@ new ResizeObserver(([entry]) => {
 }).observe(canvas);
 
 function releaseSceneTargets() {
-  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','mistTex']) {
+  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','mistTex','skyHalf']) {
     RT[key]?.texture.destroy();
     RT[key]=null;
   }
   if (RT.mirrorHalf) { RT.mirrorHalf.tex.texture.destroy(); RT.mirrorHalf.depth.texture.destroy(); }
   for (const b of RT.bl) b.t.texture.destroy();
-  for (const key of ['sceneFBO','shadedFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf']) RT[key]=null;
+  for (const key of ['sceneFBO','shadedFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf','skyHalfFBO']) RT[key]=null;
   RT.bl=[];
   RT.w=RT.h=0;
 }
@@ -235,6 +235,12 @@ function allocateSceneTargets(w,h,profile) {
   RT.mistFBO = makeTarget({color:[RT.mistTex]});
   // The depth-aware composite reads the resolved depth while writing scene colour, so it has no depth attachment.
   RT.mistComposite = makeTarget({color:[RT.sceneTex]});
+  // The view sky but for its sharp terms, at half the size in each direction (atmosphere.js drawSkyBase). At 720p and below
+  // the low tier gains about nothing from it (measured) and its clouds lose detail, so it draws the sky whole.
+  if (profile.halfSky) {
+    RT.skyHalf = makeTexture({label:'半幅天空',size:[Math.ceil(w/2),Math.ceil(h/2)],format:COLOR_FORMAT,target:true,filter:linear});
+    RT.skyHalfFBO = makeTarget({color:[RT.skyHalf]});
+  }
   for (let i=0;i<profile.bloomLevels;i++) {
     const bw=Math.max(2,w>>(i+profile.bloomShift)), bh=Math.max(2,h>>(i+profile.bloomShift));
     const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,filter:linear});
