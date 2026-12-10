@@ -64,3 +64,15 @@ INCLUDE main.ink
 测试：查看鱼市。
 ~ learn("test_market_seen")
 -> END
+
+=== test_talk ===
+# on: talk test_keeper
+测试：守灯人在码头。 # speaker: test_keeper
+测试：第二句。
+* [测试选项一]
+    测试：选了一。
+    ~ learn("test_talked")
+    -> END
+* [测试选项二]
+    测试：旁白。 # speaker: -
+    -> END

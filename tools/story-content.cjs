@@ -1,7 +1,7 @@
 'use strict';
 // Story content, compiled and checked at build time from content/story/ and handed to the game
 // as one constant (STORY_CONTENT): the compiled Ink, the trigger table read from knot tags, and
-// the places, facts and claims registered in world.json. The game build compiles main.ink; a
+// the places, people, facts and claims registered in world.json. The game build compiles main.ink; a
 // diagnostic build compiles test.ink, which includes main.ink and exercises every event and
 // command from the real entry points, and adds test-world.json.
 //
@@ -21,7 +21,7 @@ const contentDir = path.join(__dirname, '..', 'content', 'story');
 const identifier = /^[a-z][a-z0-9_]{0,47}$/;
 
 function reader(dir) {
-  const read = file => fs.readFileSync(path.join(dir, file), 'utf8');
+  const read = (file, encoding = 'utf8') => fs.readFileSync(path.join(dir, file), encoding);
   // Every file the root reaches through INCLUDE, in order, with its lines.
   const sources = (root, seen = new Map()) => {
     if (seen.has(root)) return seen;
@@ -63,8 +63,11 @@ function check(files, world, {knots, functions, targets}) {
   const subjects = {
     place: world.places.map(place => place.id),
     harbour: HARBOURS.map(port => port.id),
+    person: Object.keys(world.people),
     species: fishingSpecies.map(fish => fish.id)
   };
+  for (const id of subjects.person) if (!knots.some(knot => knot.tags.some(tag => tag.key === 'on' && tag.value === 'talk ' + id)))
+    errors.push(`content/story/world.json: ${world.people[id].name}（${id}）没有段落回应交谈：写一段 # on: talk ${id}`);
   for (const knot of knots) {
     const tags = Object.fromEntries(knot.tags.map(tag => [tag.key, tag]));
     const where = tag => at(knot.file, tag.line);
@@ -85,7 +88,8 @@ function check(files, world, {knots, functions, targets}) {
   const argument = {
     coins: value => value === 'coins' || 'reward 的第一个参数是 coins',
     amount: value => /^[1-9]\d{0,5}$/.test(value) || `数额要写正整数：${value}`,
-    fact: value => Object.hasOwn(world.facts, value) || `事实“${value}”未在 world.json 的 facts 登记`
+    fact: value => Object.hasOwn(world.facts, value) || `事实“${value}”未在 world.json 的 facts 登记`,
+    person: value => value === '-' || Object.hasOwn(world.people, value) || `人物“${value}”未在 world.json 的 people 登记（旁白写 -）`
   };
   for (const [file, lines] of files) lines.forEach((text, i) => {
     const line = text.replace(/\/\/.*$/, ''), here = at(file, i + 1);
@@ -114,8 +118,20 @@ function check(files, world, {knots, functions, targets}) {
   return errors;
 }
 
-function checkWorld(world, file) {
+function checkWorld(world, file, read, places) {
   const errors = [], ids = new Set();
+  for (const [id, person] of Object.entries(world.people)) {
+    const {name, at, portrait} = person, where = `content/story/${file}: 人物 ${id}`;
+    if (!identifier.test(id) || typeof name !== 'string' || !name || !Array.isArray(at) || !at.length)
+      errors.push(where + ' 要有 id（小写字母、数字、下划线）、name 和至少一处 at');
+    else for (const place of at) if (!places.includes(place)) errors.push(where + ` 的所在地“${place}”既不是剧情地点也不是港口`);
+    if (portrait !== undefined) {
+      let bytes = null;
+      try { bytes = read(portrait, null); } catch { errors.push(where + ` 的立绘 ${portrait} 不存在`); }
+      if (bytes && (bytes.length > 65536 || !bytes.subarray(0, 8).equals(Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'))))
+        errors.push(where + ` 的立绘 ${portrait} 要是 64 KB 以内的 PNG 像素图`);
+    }
+  }
   for (const place of world.places) {
     const {id, name, x, z, radius} = place;
     if (!identifier.test(id) || ids.has(id) || typeof name !== 'string' || !name ||
@@ -152,15 +168,20 @@ module.exports = function storyContent({test = false, dir = contentDir} = {}) {
   const world = {
     places: worlds.flatMap(world => world.places),
     facts: Object.assign({}, ...worlds.map(world => world.facts)),
-    claims: Object.assign({}, ...worlds.map(world => world.claims))
+    claims: Object.assign({}, ...worlds.map(world => world.claims)),
+    people: Object.assign({}, ...worlds.map(world => world.people))
   };
+  const placeIds = [...world.places.map(place => place.id), ...HARBOURS.map(port => port.id)];
   const files = sources(root), shape = outline(files), compiled = compile(read, root);
-  const errors = [...compiled.errors, ...worldFiles.flatMap((file, i) => checkWorld(worlds[i], file)), ...check(files, world, shape)];
+  const errors = [...compiled.errors, ...worldFiles.flatMap((file, i) => checkWorld(worlds[i], file, read, placeIds)), ...check(files, world, shape)];
   if (errors.length) throw Error('剧本有误：\n' + errors.join('\n'));
   const triggers = shape.knots.filter(knot => knot.tags.some(tag => tag.key === 'on')).map(knot => {
     const value = key => knot.tags.find(tag => tag.key === key)?.value;
     const [on, subject] = value('on').split(/\s+/);
     return {knot: knot.name, on, subject, when: value('when'), priority: Number(value('priority') ?? 0)};
   });
-  return {ink: compiled.json, triggers, ...world};
+  // Portraits travel inside the program, so the offline file needs nothing else.
+  const people = Object.fromEntries(Object.entries(world.people).map(([id, {name, at, portrait}]) =>
+    [id, {name, at, ...portrait && {portrait: 'data:image/png;base64,' + read(portrait, null).toString('base64')}}]));
+  return {ink: compiled.json, triggers, ...world, people};
 };
