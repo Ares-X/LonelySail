@@ -59,6 +59,7 @@ import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDep
 import { advanceSeaState } from '../voyage/sea-state.js';
 import { openStartScreen } from './start-screen.js';
 import { initFreeSail } from '../voyage/free-sail.js';
+import { StoryRunner } from '../story/runner.js';
 
 let harbourReach;
 
@@ -115,7 +116,7 @@ function startVoyage() {
   watchGraphicsRecovery();
   /* ---------- boot ---------- */
   Galley.init(); ShoreSalvage.init(); Archaeology.init(); Naturalist.init(); TempleView.init(); FishingEcology.init();
-  PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); openVoyageLedger();
+  PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); StoryRunner.init(); openVoyageLedger();
   byId('quay-deliver').onclick=async function() {
     const cargo=Freight.current();
     if (this.disabled || !cargo || document.querySelector('dialog[open]') || Activity.fishing!=='off' ||
