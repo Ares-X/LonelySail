@@ -1,0 +1,59 @@
+// The player's system as the browser describes it, for the telemetry report (#435): operating system and browser with
+// versions, processor, memory and display. Chromium gives exact versions through user-agent client hints; Safari and
+// Firefox only through the user-agent string, where macOS stays frozen at 10.15.7. Nothing here identifies the player.
+import { adapter, canvasFormat, device } from '../render/context.js';
+
+// What the user-agent string says. Every match is optional: the string is the browser's own text.
+const SYSTEMS = [['Windows', /Windows NT ([\d.]+)/], ['iOS', /(?:iPhone|CPU) OS ([\d_]+)/], ['macOS', /Mac OS X ([\d_.]+)/],
+  ['Android', /Android ([\d.]+)/], ['ChromeOS', /CrOS/], ['Linux', /Linux/]];
+// Edge and Opera also say Chrome, and Chrome also says Safari: the more specific names come first.
+const BROWSERS = [['Edge', /Edg\/([\d.]+)/], ['Opera', /OPR\/([\d.]+)/], ['Firefox', /Firefox\/([\d.]+)/],
+  ['Chrome', /Chrome\/([\d.]+)/], ['Safari', /Version\/([\d.]+).*Safari/]];
+function firstMatch(list, ua) {
+  for (const [name, pattern] of list) {
+    const match = pattern.exec(ua);
+    if (match) return {name, version:match[1]?.replaceAll('_', '.') ?? null};
+  }
+  return {name:null, version:null};
+}
+// What the user-agent string says: the browser's own text, so any part may be missing.
+const fromUserAgent = ua => ({os:firstMatch(SYSTEMS, ua), browser:firstMatch(BROWSERS, ua)});
+
+// Chromium's client hints, asked once at load. The answer arrives within a frame or two; until then the report uses the string.
+let hints = null;
+navigator.userAgentData?.getHighEntropyValues(['platformVersion', 'architecture', 'bitness', 'fullVersionList'])
+  .then(values => { hints = values; }, () => { hints = null; });   // refused: keep the user-agent string
+
+function fromHints(h, parsed) {
+  const brand = h.fullVersionList.find(({brand}) => /Edge|Opera|Chrome/.test(brand) && !/Chromium/.test(brand))
+    || h.fullVersionList.find(({brand}) => brand === 'Chromium');
+  // On Windows a platform version of 13 or more is Windows 11.
+  const version = h.platform === 'Windows' ? (parseInt(h.platformVersion) >= 13 ? '11' : '10') + ` (${h.platformVersion})` : h.platformVersion;
+  return {os:{name:h.platform === 'macOS' || h.platform === 'Windows' ? h.platform : h.platform || parsed.os.name, version:version || parsed.os.version},
+    browser:brand ? {name:brand.brand.replace(/^Google /, '').replace(/^Microsoft /, ''), version:brand.version} : parsed.browser,
+    architecture:h.architecture || null, bitness:h.bitness || null};
+}
+
+function system() {
+  const parsed = fromUserAgent(navigator.userAgent), described = hints ? fromHints(hints, parsed) : {...parsed, architecture:null, bitness:null};
+  const media = query => matchMedia(query).matches;
+  return {source:hints ? 'client-hints' : 'user-agent', os:described.os.name, osVersion:described.os.version,
+    browser:described.browser.name, browserVersion:described.browser.version,
+    architecture:described.architecture, bitness:described.bitness, mobile:navigator.userAgentData?.mobile ?? /Mobi|iPhone|Android/.test(navigator.userAgent),
+    cpuCores:navigator.hardwareConcurrency ?? null, memoryGB:navigator.deviceMemory ?? null,
+    screen:{width:screen.width, height:screen.height, colorDepth:screen.colorDepth},
+    colorGamut:media('(color-gamut: rec2020)') ? 'rec2020' : media('(color-gamut: p3)') ? 'p3' : 'srgb', hdr:media('(dynamic-range: high)')};
+}
+
+// The limits that decide what the renderer can do, beside the full feature list.
+const LIMITS = ['maxTextureDimension2D', 'maxTextureArrayLayers', 'maxBufferSize', 'maxStorageBufferBindingSize', 'maxUniformBufferBindingSize',
+  'maxBindGroups', 'maxSampledTexturesPerShaderStage', 'maxStorageBuffersPerShaderStage', 'maxColorAttachmentBytesPerSample',
+  'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup'];
+function gpuCapabilities() {
+  return {fallbackAdapter:adapter.info.isFallbackAdapter ?? null, canvasFormat,
+    features:[...device.features].sort(), adapterFeatures:[...adapter.features].sort(),
+    limits:Object.fromEntries(LIMITS.map(name => [name, device.limits[name]])),
+    wgslLanguageFeatures:[...navigator.gpu.wgslLanguageFeatures ?? []].sort()};
+}
+
+export { gpuCapabilities, system };

@@ -112,8 +112,8 @@ function refresh() {
   put(panel.compact, `${c.rafFps === null ? na : c.rafFps.toFixed(0)} FPS · p95 ${ms(c.p95)} ms · GPU ${c.gpuSupported ? ms(c.gpuMs) : na} ms${previous() ? ' · 有中断快照' : ''}`);
   if (panel.body.hidden) return;
   const r = collect(now), k = panel.cards, f = r.frame, interval = f.intervalMs, g = r.gpu, q = r.graphics, geo = r.geometry, res = r.resources, st = r.streaming;
-  const a = r.backend.adapter;
-  put(panel.subtitle, `${[a.vendor, a.architecture].filter(Boolean).join(' ') || na} · ${f.paused ? '暂停或后台' : '运行'} · 最近 ${r.windowSeconds} 秒`);
+  const a = r.backend.adapter, sys = r.system, named = (...parts) => parts.filter(Boolean).join(' ') || na;
+  put(panel.subtitle, `${named(sys.os, sys.osVersion)} · ${named(sys.browser, sys.browserVersion)} · ${[a.vendor, a.architecture].filter(Boolean).join(' ') || na} · ${f.paused ? '暂停或后台' : '运行'} · 最近 ${r.windowSeconds} 秒`);
 
   put(k.frame.value, `${interval.mean === null ? na : (1000 / interval.mean).toFixed(1)} FPS · ${ms(interval.mean)} ms`);
   put(k.frame.sub, `p95 ${ms(interval.p95)} · p99 ${ms(interval.p99)} · 1% low ${interval.onePercentLow === null ? na : interval.onePercentLow.toFixed(1)} · 长帧 ${interval.over40}/${interval.over100} · 呈现 ${f.presentFps ?? na} FPS`);
