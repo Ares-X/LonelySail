@@ -1,94 +1,133 @@
 <header class="article-head">
   <h1>Changelog</h1>
-  <p>Follow updates to the website and live game. The live game and the playtest site each keep their own save in your browser.</p>
+  <p>What changed in each release of the live game at lonelysail.app, newest first. Work that is still being tested on the preview site is listed on the <a href="{{SITE}}roadmap/#on-trial">roadmap</a>.</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="ost">
+    <p class="article-meta"><time datetime="2026-12-10">December 10, 2026</time> · Website</p>
+    <h2 id="ost">Soundtrack</h2>
+    <p>The website has a <a href="{{SITE}}ost/">soundtrack page</a> with the first 14 tracks, 45 minutes in total, playable in the browser. The theme comes in a vocal and an instrumental version, and two songs include lyrics. Music in the game is unchanged.</p>
+  </section>
   <section aria-labelledby="rolling-seas">
-    <p class="article-meta"><time datetime="2026-12-10">December 10, 2026</time> · Minor release</p>
-    <h2 id="rolling-seas">Bows meet the waves, the Egret rolls in beam seas, a lighter sea</h2>
+    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Minor release</p>
+    <h2 id="rolling-seas">Boats pitch with the waves; the Egret rolls in a beam sea</h2>
     <ul>
-      <li><strong>Bows meet the waves.</strong> The hull now answers waves through a continuous hydrodynamic model, so head, quartering and beam seas each move it differently.</li>
-      <li><strong>The Egret rolls hard in beam seas.</strong> In steep waves it can roll past the wave slope and dip a rail under; in a storm it still leaves the water over a crest and comes back down.</li>
-      <li><strong>A lighter sea picture.</strong> At 1080p high quality, distant water is shaded once per pixel, bringing frame time to about 0.9 of before. Lower quality is unchanged.</li>
-      <li><strong>Phone cabin.</strong> The speed button no longer covers “return to helm”.</li>
-      <li><strong>Mail run.</strong> Closing the chart while towing back to port brings the mail card back at once.</li>
-      <li><strong>Save access in one place.</strong> Browser storage reads and writes now go through a single boundary. Save contents and format are unchanged, and older saves upgrade as before.</li>
+      <li>Bows rise and fall with oncoming waves. Head, quartering and beam seas each move the boat differently.</li>
+      <li>The Egret rolls hard in a beam sea and can put its rail under on steep waves. In a storm it can be thrown clear of a crest and still comes back down.</li>
+      <li>At 1080p on high quality, each frame takes about 10% less time. Low quality is unchanged.</li>
+      <li>In the cabin on phones, the speed buttons no longer cover “return to helm”.</li>
+      <li>If you close the chart while being towed back to port, the mail card comes back right away.</li>
     </ul>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/434">Release notes</a></p>
   </section>
   <section aria-labelledby="anon-stats">
     <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Minor release</p>
-    <h2 id="anon-stats">Smoother coasts, clearer notices, and anonymous performance counts</h2>
+    <h2 id="anon-stats">Lighter coastlines and anonymous performance stats</h2>
     <ul>
-      <li><strong>Lighter coastlines.</strong> Surveyed terrain is drawn in merged batches, cutting nearshore draw calls from about 970 to about 250 per frame.</li>
-      <li><strong>Three kinds of notice.</strong> Done, caution and danger each carry a symbol, so they no longer rely on colour alone; screen readers announce the kind.</li>
-      <li><strong>A lighter website viewer.</strong> The viewer carries only the sea scene, about a quarter less script.</li>
-      <li><strong>Anonymous performance and stability counts.</strong> The online game records a few bucketed values: the GPU maker's broad family, a frame-rate range and quality level about a minute into a voyage, how often graphics were lost and restored, and the startup stage where a failure happened. No GPU model, account, location or personal details are included, and the single-file offline edition sends nothing. This tells us which devices to look after first.</li>
+      <li>Near surveyed coastline, the number of draw calls per frame drops from about 970 to about 250. This mostly helps GPUs where each draw is expensive; on an M3 the whole frame is only about 5% faster.</li>
+      <li>Notifications come in three kinds, done, caution and danger, each with its own symbol instead of colour alone. Screen readers announce the kind.</li>
+      <li>The sailing scene on the website’s front page loads about a quarter less script.</li>
+      <li>The online game now reports a few anonymous numbers: GPU vendor family, frame-rate range and quality tier after about a minute at sea, how often the picture was lost and restored, and which startup step failed, if any. Values are bucketed; no GPU model, account or location is sent. The offline edition sends nothing. We use this to decide which devices to work on first.</li>
     </ul>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/401">Release notes</a></p>
   </section>
   <section aria-labelledby="recovered-helm">
-    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Patch release</p>
-    <h2 id="recovered-helm">Take the helm as soon as the picture returns, and a paged manual</h2>
+    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Patch</p>
+    <h2 id="recovered-helm">Steer right after a graphics reset; a paged manual</h2>
     <ul>
-      <li><strong>Resuming after a graphics reset.</strong> Once the automatic restart draws the sea again you can steer, without waiting for the remaining downloads.</li>
-      <li><strong>A paged manual.</strong> Five pages: practice, sailing, livelihood, settings and saves. Settings are one per row; export and import now live on the saves page.</li>
-      <li><strong>Phone camera.</strong> After a pinch zoom, the finger still on the screen keeps dragging the view.</li>
-      <li><strong>Postcard drafts.</strong> A harbor office refresh no longer loses what you were writing or where the cursor was.</li>
-      <li><strong>Practice stays apart.</strong> Fishing in a practice scene no longer affects the fish in your real voyage.</li>
-      <li><strong>Sound no longer changes the sea.</strong> Whether sound is on no longer alters later random outcomes or the splashes of a hooked fish.</li>
-      <li><strong>Looks.</strong> Barrels, nets and camp props in harbor now catch the sky and cloud shadows like the deck does; sand, pine litter and granite on the windswept pine island are closer to their real colors.</li>
-      <li><strong>Website watch view.</strong> It no longer drops to 25–29 frames per second on 75, 144 or 165 Hz screens.</li>
+      <li>After a graphics reset the picture restarts on its own, and you can steer as soon as the sea is drawn instead of waiting for the remaining downloads.</li>
+      <li>The manual is split into five pages: practice, sailing, livelihood, settings and saves. Export and import are on the saves page.</li>
+      <li>On phones, after a pinch zoom, the finger left on the screen can keep dragging the view.</li>
+      <li>A half-written postcard is kept when the harbour panel refreshes.</li>
+      <li>Fishing in a practice voyage no longer affects fish in your real voyage.</li>
+      <li>Turning sound on or off no longer changes later random outcomes.</li>
+      <li>Barrels, nets and camp props in port pick up sky colour and cloud shadows. Sand, pine litter and granite on Windswept Pine Island are closer to their real colours.</li>
+      <li>The front-page sailing scene no longer drops to 25–29 fps on 75, 144 and 165 Hz displays.</li>
     </ul>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/390">Release notes</a></p>
   </section>
   <section aria-labelledby="autumn-helm">
-    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Live game</p>
-    <h2 id="autumn-helm">A new sailing view, and insurance for your boats</h2>
+    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Major release</p>
+    <h2 id="autumn-helm">New sailing view, insurance and salvage</h2>
+    <h3>Sailing view</h3>
+    <p>The boxed panels are gone. A heading tape across the top shows your course, the wind and incoming waves; boat speed is bottom left, sail and rudder bottom right. Secondary readouts fade after a few seconds without input. Press <kbd>U</kbd> to hide the interface; heavy-sea warnings still appear.</p>
+    <h3>Insurance, salvage and buying boats</h3>
     <ul>
-      <li><strong>A rebuilt sailing view. </strong>The boxed panels are gone. A heading tape across the top marks your course, the wind and incoming waves; speed sits bottom left, sail and rudder bottom right. Secondary readouts fade after a few quiet seconds. Press <kbd>U</kbd>, or choose 观景 under Ship’s gear, to hide the interface; wave warnings stay. Task notes now share one style.</li>
-      <li><strong>Insurance and salvage. </strong>Each boat you buy can be insured for four completed jobs. If an insured boat sinks, pay 30% of hull, upgrades and sailcloth to raise it with its upgrades intact, borrow a salvage loan if you are short, or give it up for 10%. <strong>An uninsured boat that sinks is gone for good</strong>, marked on your chart. Check your policy at the boatyard or shipwright before heading offshore. The free Egret needs no insurance.</li>
-      <li><strong>Two ways to buy a boat. </strong>Reach any one of the navigation, fishing or natural-history goals for a preferential price, or buy outright at a higher one. Upgrade prices now scale with boat class, and stronger frames make flooding easier to keep under control.</li>
-      <li><strong>New freight rates. </strong>Short express and glass runs between the two ports pay less, trading your own glass is capped per season, and lighting the Beacon Cape lamp for the first time earns a bonus. Offshore and hazardous jobs pay more. Boats, upgrades and progress in existing saves carry over.</li>
-      <li><strong>Departing and offline play. </strong>You can take the helm as soon as the current scene is ready; chart and journal art follows. After one complete online visit, the same browser can launch offline. A new version applies once all old game tabs are closed. A stalled launch offers a manual reload, and a failed sound or icon no longer blocks departure.</li>
-      <li><strong>Integrated and low-memory graphics. </strong>Low-memory mode now uses a smaller picture, a lower frame rate and a lighter startup, and retries a few times to bring the picture back. If the graphics context drops, the notice offers technical details you can copy. We have not yet verified these changes on the Intel machine that reported the problem.</li>
-      <li><strong>Looks and smoothness. </strong>Quays, crates and the lighthouse cast shadows, with clearer paint and wrought iron. The hand-drawn parchment chart has more detail and no longer stalls while drawing coasts. Distant coasts and reflections cost less, and automatic quality no longer flips back and forth at a fixed refresh rate.</li>
-      <li><strong>Smaller fixes. </strong>Spray and waterlines follow a heeled hull more closely; walking into an obstacle ashore no longer bobs the camera hard; long-pressing the sea on a phone no longer starts text selection; daytime seabirds are quiet late at night; an invite host can reopen their own link and keep sharing; a timed-out message bottle no longer locks up.</li>
-      <li><strong>The helmsman and the fish market. </strong>Your helmsman now wears oiled cotton and a straw hat and reads more clearly. On Windswept Pine Island, flat ground foliage is now clumps of low shrubs. Both ports’ fish prices are laid out in the open, marking the seasonal buyer and the better offer.</li>
+      <li>Boats you buy can be insured one at a time. A policy covers four completed deliveries.</li>
+      <li>If an insured boat sinks, pay 30% of the combined price of hull, upgrades and sails to have it towed home with its upgrades. If you can’t afford that, take a salvage loan, or skip salvage and collect 10% of the value.</li>
+      <li><strong>An uninsured boat you bought is gone for good if it sinks</strong>, and a wreck marker stays on the chart. Check your policy at the shipyard or shipwright before heading offshore. The free Egret needs no insurance.</li>
+      <li>A record in pilotage, night fishing or natural history earns a discount on boats; you can also pay the full price. Upgrades are priced by boat class, and reinforced ribs make flooding less likely to get out of hand.</li>
+      <li>Freight rates were reworked. Short express mail and glass runs between the two ports pay less, and glass you trade yourself is capped each season; offshore and hazardous jobs pay more. Lighting the Beacon Cape lamp for the first time earns a bonus. Old saves keep their boats, upgrades and records.</li>
+    </ul>
+    <h3>Startup and offline play</h3>
+    <ul>
+      <li>You can take the helm once the current scene has what it needs. The chart and other things used later download while you sail.</li>
+      <li>After one complete online load, the same browser can start a voyage offline. A new version takes effect once every old game tab is closed.</li>
+      <li>If startup stalls, you can reload by hand. A missing sound or icon no longer stops you from sailing.</li>
+      <li>Low-memory mode lowers resolution, frame rate and startup cost further, and retries if the picture fails to start. When the GPU drops out, the message includes technical details you can copy. None of this has been verified yet on the Intel integrated-graphics machines that reported the problem.</li>
+    </ul>
+    <h3>Visuals</h3>
+    <ul>
+      <li>Docks, crates and the lighthouse cast shadows in sunlight, and paint is easier to tell apart from wrought iron.</li>
+      <li>The chart is a more detailed hand-drawn parchment and no longer stutters when you zoom or pan along the coast.</li>
+      <li>The helmsman wears oiled cotton and a straw hat. The forest floor on Windswept Pine Island is now clumps of low shrubs. The fish market lists both ports’ prices side by side and marks the seasonal buyer with the better price.</li>
+    </ul>
+    <h3>Fixes</h3>
+    <ul>
+      <li>Waterline and spray no longer drift apart when the hull heels.</li>
+      <li>The camera no longer bobs heavily when you walk into an obstacle on shore.</li>
+      <li>Long-pressing on a phone no longer brings up the system text selection.</li>
+      <li>Daytime seabirds no longer call late at night.</li>
+      <li>The host of a voyage together can keep sharing after reopening their own invitation link.</li>
+      <li>Messages in bottles no longer get stuck after a timeout.</li>
     </ul>
     <p><a href="https://github.com/Ares-X/LonelySail/pull/349">Release notes</a> · <a href="{{GAME}}">Play the game</a></p>
   </section>
   <section aria-labelledby="departure-chart">
-    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · Live game</p>
-    <h2 id="departure-chart">Choose the weather at the dock</h2>
-    <p>Your boat and the sea are already moving while you choose the weather for departure. Zoom in on the redrawn parchment chart to find small islands and ports near your boat. The same chart travels with the single-file offline edition. It also fixes missed taps on some touch controls after going ashore. <a href="https://github.com/Ares-X/LonelySail/pull/227">Live release notes</a></p>
-  </section>
-  <section aria-labelledby="website">
-    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · Website update</p>
-    <h2 id="website">A handbook to take to sea</h2>
-    <p>LonelySail’s website has a home of its own. The Black Pearl sets out from a randomly chosen seascape when the homepage opens. Five scenes drift past in turn, from a polar night to an open-sea gale or a squall lit by lightning. Pause the voyage at any time or watch the gameplay trailer. Before casting off, browse the <a href="{{SITE}}guide/">sailing guide</a>, <a href="{{SITE}}journal/">dev journal</a>, and <a href="{{SITE}}roadmap/">roadmap</a>. The website is available in English, Simplified Chinese, and Japanese. Switch languages to stay on the same page and chapter.</p>
+    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time></p>
+    <h2 id="departure-chart">A live sea at the dock, weather before departure</h2>
+    <ul>
+      <li>The dock shows your boat on the live sea. Pick the weather before you leave, then sail straight out.</li>
+      <li>The parchment chart zooms in steps, and close up it labels the islets and ports near your boat. The offline edition has the same chart.</li>
+      <li>Fixed some touch buttons not responding after going ashore.</li>
+    </ul>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/227">Release notes</a></p>
   </section>
   <section aria-labelledby="playtest">
-    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · Earlier live release</p>
-    <h2 id="playtest">Catch cards, cabin lights, and sailing with a friend</h2>
-    <p>Choose your latest, first, or heaviest catch in the almanac to download a 1200 × 800 card with its own markings, size, and fishing grounds. You can also enable line assist in the tackle menu. Hold the reel control and the line pays out under high tension, then reels in again when the tension eases. You still set the hook and work the net. <a href="https://github.com/Ares-X/LonelySail/pull/204">Line assist and catch cards</a></p>
-    <p>Light the lamp in Danxia’s aft cabin and the candlelight pools around the tea table. The lamp casing and spyglass lens catch the light differently. On the barge, iron-bound barrels and rope-handled chests sit closer to the deck and cast a softer shadow. <a href="https://github.com/Ares-X/LonelySail/pull/205">Cabin and cargo artwork</a></p>
-    <p>You can now send a private invitation to one other captain. Open Encounters on the chart and choose Invite a friend. Accepting the link starts a separately saved practice voyage for your guest. You can revoke the invitation from the same menu.</p>
-    <p>A compass with a marked rim appears on the cover and loading screen. Its needle swings briefly on departure, or stays still if you have turned on Reduce Motion. <a href="https://github.com/Ares-X/LonelySail/pull/222">Read the full release notes</a></p>
+    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time></p>
+    <h2 id="playtest">Sailing with a friend</h2>
+    <ul>
+      <li>Once at sea, open Encounters on the chart and choose Invite a friend to get a link. When your friend accepts, you both start a separately saved voyage near a meeting point. The host can revoke the invitation. <a href="{{SITE}}guide/#encounters">How it works</a></li>
+      <li>Line assist: while you hold the reel, the line pays out and winds in according to tension. Setting the hook and landing the fish are still up to you.</li>
+      <li>Pick your latest, first or heaviest catch of a species in the almanac and download a PNG card with its markings, size and where it was caught.</li>
+      <li>You can light a lamp in Danxia’s aft cabin; the candlelight falls on the tea table and the brass spyglass. Cabin woodwork and barge cargo have finer materials.</li>
+      <li>The first frame arrives sooner and fast travel is smoother. Fixed save upgrades getting stuck while an old game tab was open.</li>
+      <li>The website launched in Chinese, English and Japanese.</li>
+    </ul>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/222">Release notes</a></p>
   </section>
   <section aria-labelledby="public-release">
-    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · Earlier live release</p>
-    <h2 id="public-release">The sailing update and encounters at sea</h2>
+    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time></p>
+    <h2 id="public-release">Encounters, messages in bottles and a fleet</h2>
     <ul>
-      <li><strong>Cross paths with another sailor.</strong> Share a waypoint, set an anonymous message adrift, or opt into encounters for two. When another sailor comes close, you can see their position, heading, vessel, and sail setting.</li>
-      <li><strong>Build a fleet from a single Egret.</strong> New captains set out with 120 silver and can buy or change boats in port. Heavy seas can damage the hull. A shipwreck starts a survival sequence.</li>
-      <li><strong>Take offshore weather readings.</strong> Beacon Cape now offers survey work. Choose the wind gap or the southern edge, slow down in the observation area, take a reading, and bring the weather log back to port. <a href="https://github.com/Ares-X/LonelySail/pull/184">Weather survey commissions</a></li>
-      <li><strong>Follow the birds to find fish.</strong> Look for circling terns and splashes. Your fish almanac preserves the markings of your latest catch and keeps separate records of the first and heaviest. <a href="https://github.com/Ares-X/LonelySail/pull/198">Fishing records from all eight seas</a></li>
-      <li><strong>Keep a record of the sea.</strong> Spot a whale’s back, a low-flying seabird, or a drifting light in the fog through your spyglass, then log the sighting in your journal. <a href="https://github.com/Ares-X/LonelySail/pull/194">Seafaring objects and vessels</a></li>
-      <li><strong>Set sail on the first tap.</strong> You can give the order while the game downloads. The opening screen confirms the tap and shows progress as the scene loads. <a href="https://github.com/Ares-X/LonelySail/pull/195">First-launch improvements</a></li>
+      <li>From the chart you can share waypoints, drop anonymous messages in bottles, or turn on two-player encounters to see a nearby player’s position, heading, boat and sails. Encounters are off by default.</li>
+      <li>New captains start on the Egret with 120 silver and can buy and switch boats in port. Rough seas damage the hull, and a sinking leads into a rescue sequence.</li>
+      <li>Beacon Cape offers offshore weather surveys: sail to the windward gap or the southern edge, slow down in the survey area to record the weather, and bring the logbook back to port.</li>
+      <li>Circling terns and splashes point to fish. Each fish has its own markings; the almanac draws the last one you caught and keeps your first and heaviest separately.</li>
+      <li>Use the spyglass to watch whale backs, low-flying seabirds or lamps drifting in fog. Sightings go into your journal.</li>
     </ul>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/202">Full release notes</a> · <a href="{{GAME}}">Play the game</a></p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/202">Release notes</a></p>
   </section>
   <section aria-labelledby="first-release">
-    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · Earlier live release</p>
-    <h2 id="first-release">LonelySail makes port</h2>
-    <p>The browser and offline editions now share the names LonelySail and 孤帆. The live game has its home at <a href="https://lonelysail.app/">lonelysail.app</a>. This release also brought the camp on Windswept Pine Island, where you can anchor, head ashore, and carry a fresh catch to the fire. <a href="https://github.com/Ares-X/LonelySail/pull/177">Domain and release notes</a></p>
+    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time></p>
+    <h2 id="first-release">Renamed LonelySail, moved to lonelysail.app</h2>
+    <p>The game is now called LonelySail (孤帆 in Chinese) and lives at <a href="https://lonelysail.app/">lonelysail.app</a>. Old bookmarks and saves still work. This release already included the camp on Windswept Pine Island: anchor, go ashore and cook your catch at the fire.</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/177">Release notes</a></p>
+  </section>
+  <section aria-labelledby="first-online">
+    <p class="article-meta"><time datetime="2026-12-06">December 6, 2026</time></p>
+    <h2 id="first-online">First online release</h2>
+    <p>The game could be opened directly in a browser for the first time, hosted on GitHub Pages. On December 7 it moved to Vercel and, later the same day, to its current address.</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/pull/53">The change</a></p>
   </section>
 </div>
