@@ -35,12 +35,9 @@
 | --- | --- |
 | `arrive` / `leave` | 剧情地点，在 `world.json` 的 `places` 登记坐标和半径 |
 | `moor` | 港口：`home`、`cape` |
-| `refit` | 船坞项目，如 `repair` |
-| `mailbag` | 邮路 |
-| `catch` | 鱼种 |
-| `salvage` | 失物种类 |
-| `camp` | 营地，如 `windcut-pines` |
+| `catch` | 鱼种 id，如 `sardine` |
 | `fishmarket` | 港口 |
+| `refit`、`mailbag`、`salvage`、`camp` | 不分对象 |
 
 ## 读和记
 
@@ -57,3 +54,14 @@
 | `reward` | `coins 数额 事实` | 第一次得知该事实时付银币，和事实同一次提交；之后再运行不会重复付 |
 
 Ink 不直接改经济、船只、物理、钓鱼和存档；奖励只走这张表。需要新的事件、命令或界面形式时才改代码。
+
+## 校验
+
+`npm run check` 构建时校验剧本，出错就停下，并写明 `content/story/文件:行号`：
+
+- Ink 编译错误；
+- 不存在的事件、未登记的对象、不分对象的事件写了对象、`when` 指向不存在的函数、`priority` 不是整数；
+- `on`、`when`、`priority` 写在段落开头以外的地方；
+- 命令表外的命令、参数个数或格式不对；
+- `knows`、`learn`、`heard`、`hear` 用了未登记的标识，或者参数不是直接写的字符串；
+- 段落既没有 `# on:` 事件，也没有任何 `->` 指向它，永远到达不了。
