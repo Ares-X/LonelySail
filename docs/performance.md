@@ -51,7 +51,7 @@ ANGLE Metal 的查询边界会影响命令缓冲区提交，细分耗时应结�
 
 设置里的「性能诊断」开关（手册「声音与画质」页）、画面右上角菜单下方的淡色“性能”二字（同一个已保存的设置，刷新后保留）或网址参数 `?telemetry=1` 打开；默认关闭，网站观景页没有。网址参数只对当前页面有效，不写入设置。打开后画面右侧中部出现一个小面板：标题行带有 FPS、帧间隔 p95 与整帧 GPU 时间，点「−」收成一行，窄屏和触屏默认收起，上方是菜单、罗盘带和提示，面板改放在帆装按钮上方并向上展开。面板只由 DOM 文本与 CSS 宽度条组成，每 100 毫秒改写已有节点，没有画布、模糊或额外 GPU 通道。卡片版式参考了 [webgpu-virtual-mesh](https://github.com/ericflo/webgpu-virtual-mesh)（提交 563e2b04，Apache-2.0）的遥测面板，代码与样式为本项目自写，没有取用其源码。
 
-关闭时不采样：没有环形缓冲、没有额外时间戳查询、没有逐通道或资源计数，`gpu.js` 里只剩每次调用一次空值比较。打开时才分配固定长度的环形缓冲（帧样本最多 7,200 个，约 30 秒；GPU 样本 512 个；低频事件 64 条），百分位只在面板刷新或导出时排序。统计函数在 `src/diagnostics/stats.js`，没有 DOM 与 GPU 依赖，单元测试是 `tools/telemetry-stats.test.cjs`。
+关闭时不采样：没有环形缓冲、没有额外时间戳查询、没有逐通道计数，`gpu.js` 里只剩每次调用一次空值比较。显存账本例外：`makeTexture` / `makeBuffer` 建立资源和 `destroy()` 时各加减一次计数，不分开关，这样打开面板时就能看到此前建好的资源。打开时才分配固定长度的环形缓冲（帧样本最多 7,200 个，约 30 秒；GPU 样本 512 个；低频事件 64 条），百分位只在面板刷新或导出时排序。统计函数在 `src/diagnostics/stats.js`，没有 DOM 与 GPU 依赖，单元测试是 `tools/telemetry-stats.test.cjs`。
 
 ### 各项数字的含义与限度
 
@@ -67,32 +67,35 @@ ANGLE Metal 的查询边界会影响命令缓冲区提交，细分耗时应结�
 | 画质档与内部分辨率 | `RenderResolution` 的档位（high / medium / low）、等级、场景缓冲实际尺寸、画布尺寸、DPR | |
 | 档位切换 | 目标重新分配或档位变化的时刻与前后状态，最近 16 次 | 自适应画质请求新档位后要等该档管线编译完才生效，记录的是生效时刻 |
 | 管线编译中 | `tierPipelines` 里已开始、尚未完成的异步编译数 | 只含档位切换触发的编译 |
-| 资源（估算） | 自开启起经 `makeTexture` / `makeBuffer` 新建的数量与估算字节（尺寸 × 格式 × mip × 采样数） | 累计新建，不扣除销毁，也不是显存占用；未知格式只计数；驻留显存显示 N/A |
+| 资源（估算） | 页面载入以来经 `makeTexture` / `makeBuffer` 建立且尚未 `destroy()` 的数量与估算字节（尺寸 × 格式 × mip × 采样数） | 估算，不是驱动报告的显存占用；画布自身的交换链不计；未知格式只计数 |
+| 主场景逐项 | 点「逐项测量」后，轮流关掉主场景的五部分（海面；陆地、船与港口；天空、闪电与雾幕；索具；雨、浪花、灯光与漂浮物），每部分 3 轮 × 8 帧，取整帧 GPU 时间中位数，与全开的中位数相减，就是这部分省下的毫秒 | 各部分共用深度与重叠，省下的时间相加不等于主场景；测量约 20 秒，期间画面被遮住，自适应画质暂停调整；没有 `timestamp-query` 时改用帧间隔，受垂直同步取整影响 |
 | 流式 / 稳定 | 海岸地块、景物、林木、岸线任务的排队数，驻留景物数，待用模型数，设备丢失次数，是否安全模式 | 失败数与传输字节没有现成来源，显示 N/A |
 
 同一帧的计时请求由 `gpu.js` 的 `timeNextFrame()` 合并：画质控制器与面板同时请求时共用一次读回，控制器的行为不变。
 
 ### 导出报告
 
-面板底部「复制报告」与「下载 JSON」得到同一份本地 JSON，不上传。内容只有计时、计数、图形配置、浏览器给出的适配器描述与系统信息（系统和浏览器版本、处理器核数、内存档位、屏幕），没有存档内容、船位坐标或玩家身份。设备丢失时页面会以低显存模式重载一次，丢失前保存的紧凑快照（最近 30 秒摘要与 12 条事件）留在本标签页的会话存储里，重载后面板提示「有中断快照」，导出时放进 `previousSession`。
+面板底部「复制报告」与「下载 JSON」得到同一份本地 JSON，不上传。启动失败、没有 WebGPU 或显卡中断时，报错框里有「复制诊断报告」：不需要先打开面板，内容是 `lonelysail-failure/1`（报错文字与技术细节、失败阶段、浏览器与客户端提示、WebGPU 是否存在、适配器描述与支持的功能、是否安全模式与最近一次设备丢失），游戏模块已载入时再附上 `game`（面板开着为完整报告，否则为不含帧历史的基础报告）。内容只有计时、计数、图形配置、浏览器给出的适配器描述与系统信息（系统和浏览器版本、处理器核数、内存档位、屏幕），没有存档内容、船位坐标或玩家身份。设备丢失时页面会以低显存模式重载一次，丢失前保存的紧凑快照（最近 30 秒摘要与 12 条事件）留在本标签页的会话存储里，重载后面板提示「有中断快照」，导出时放进 `previousSession`。
 
-`schema` 为 `lonelysail-telemetry/3`（第 2 版起逐通道时间按渲染配置分开保存，第 3 版加入 `system` 与 `backend.capabilities`），顶层字段：
+`schema` 为 `lonelysail-telemetry/4`（第 2 版起逐通道时间按渲染配置分开保存，第 3 版加入 `system` 与 `backend.capabilities`，第 4 版加入 `context`、`breakdown`、安全模式成因与常驻显存账本），顶层字段：
 
 - `generatedAt`、`uptimeMs`、`windowSeconds`（30）。
 - `build`：`id`（网页版取游戏脚本文件名中的 16 位指纹，单文件版为 null）、`edition`（`web` 或 `single-file`）、`userAgent`。
 - `system`：浏览器报告的系统信息（`src/diagnostics/system.js`）。`source` 为 `client-hints`（Chromium 系，版本精确）或 `user-agent`（Safari、Firefox 只能读用户代理字符串，macOS 版本固定报 10.15.7）；`os`、`osVersion`、`browser`、`browserVersion`、`architecture`、`bitness`（仅 Chromium 系）、`mobile`、`cpuCores`、`memoryGB`（仅 Chromium 系，取整到 2 的幂、最多 8）、`screen`（`width`、`height`、`colorDepth`）、`colorGamut`（`srgb`、`p3`、`rec2020`）、`hdr`。Windows 的 `os.version` 写成 `11 (15.0.0)` 这样，平台版本 13 及以上是 Windows 11。
 - `backend`：`api`（`webgpu`）、`adapter`（`vendor`、`architecture`、`device`、`description`）、`timestampQuery`、`maxTextureDimension2D`、`capabilities`（`fallbackAdapter`（软件适配器为 true，浏览器不报时为 null）、`canvasFormat`、`features`（设备已启用）、`adapterFeatures`（适配器支持）、`limits`（纹理尺寸、缓冲与绑定、颜色附件、计算工作组等 11 项上限）、`wgslLanguageFeatures`）。
 - `graphics`：`tier`、`automatic`、`level`、`eco`、`safeMode`、`canvas`、`internal`、`devicePixelRatio`、`pixelLimit`、`configuration`（当前配置的 id）、`pipelinesCompiling`、`switches`（每项 `t`、`fromLevel`、`toLevel`、`fromTier`、`toTier`、`from`、`to`）。
+- `context`：画面在做什么，不含位置。`scene`、`practice`（网址参数，无则 null）、`activity`（`fishing`、`temple`、`naturalist`、`trial`、`survival`）、`ship`（船型 id）、`seaRegion`（海况分区 id）、`weather`（`preset`（选定的天气名，自然天气为 null）、`hour`、`clockPaused`、`storm`、`rain`、`fog`、`cloud`、`lightning`、`wind`）。
 - `frame`：`paused`、`intervalMs`、`presentMs`（各含 `count`、`p50`、`p95`、`p99`、`mean`、`max`、`onePercentLow`、`over40`、`over100`）、`rafFps`、`presentFps`。
 - `cpu`：`callbackMs`、`simulationMs`、`submitMs`（同上结构）。
 - `gpu`：`supported`、`wholeFrameMs`（不支持时为 null）、`sampleAgeMs`、`requests`、`samples`、`passes`（只含当前配置里取到样本的通道，每项 `label`、`role`、`config`、`gpuMs`（该配置里最近一次）、`gpuAgeMs`、`gpuSamples`（该配置里的样本数）、`draws`、`triangles`）、`passesAdditive`（恒为 false）；`wholeFrameMs` 也只取当前配置最近 30 秒的样本。
 - `configurations`：最多保留最近 6 个渲染配置（画质档 + 是否 ×4 多重采样 + 内部分辨率，任一变化即新配置），每项 `id`（如 `high · ×4 · 1329×815`）、`tier`、`multisampled`、`width`、`height`、`current`、`sinceMs`、`intervalMs`（`count`、`p50`、`p95`，该配置下的帧间隔）、`wholeFrameMs`（`count`、`mean`、`p50`、`p95`）、`passes`（每项 `label`、`role`、`samples`、`mean`、`p50`、`p95`（最近 64 个样本）、`last`、`lastAgeMs`）、`graph`（每个通道标签一项，开通道时记一次：`colour` 数组每项 `samples`、`loadOp`、`storeOp`、`resolve`，`depth` 为 `samples`、`loadOp`、`storeOp` 或 null）。面板的逐通道条只列当前配置里取到样本的通道，卡片标题写明配置与样本数；换档后上一配置独有的通道（如 ×4 才有的 `depth resolve`）不再出现。
 - `geometry`：`drawsSubmitted`、`trianglesSubmitted`、`passes`、`byRole`（`main`、`reflection`、`shadow`）。
-- `resources`：`estimated`（true）、`since`、`textures`、`buffers`、`resident`（null）。
+- `resources`：`estimated`（true）、`since`、`textures`（`count`、`bytes`、`unknownSize`）、`buffers`（`count`、`bytes`），均为当前存活。
+- `breakdown`：未测量时为 null；测量后为 `measuredAt`、`method`（`gpu timestamps` 或 `frame interval`）、`configuration`、`samplesPerPart`、`frameMs`、`scenePassMs`（`scene` 与 `scene late` 两个通道之和）、`parts`（按省下时间降序，每项 `id`、`label`、`savedMs`、`share`）。
 - `streaming`：`coast`（`tiles`、`scenery`、`groves`、`shoreJobs`、`resident`）、`modelsAwaitingUse`、`failures`（null）、`bytesTransferred`（null）。
-- `stability`：`deviceLostEvents`、`safeMode`；`events`（至多 64 条，`t`、`kind`、`text`）、`eventsDropped`；`previousSession`（无则 null）。
+- `stability`：`deviceLostEvents`、`safeMode`、`safeModeCause`（非安全模式为 null；`device lost` 为本标签页发生过设备丢失，`address` 为网址带 `graphics=safe`，`tab session` 为本标签页的会话标记）、`lastDeviceLoss`（`src/startup/graphics-recovery.js` 在丢失时记下的原因、当时的画布与内部尺寸、等级、是否已在安全模式，无则 null）。安全模式持续到标签页关闭，只删网址参数不会退出；手册设置页的「按原画质重新启航」才会退出。`events`（至多 64 条，`t`、`kind`、`text`）、`eventsDropped`；`previousSession`（无则 null）。
 
-未取得的数一律是 null（面板显示 N/A）。`tools/telemetry-smoke.cjs` 按这份结构校验导出，并检查没有位置或存档字段。验证命令：`node tools/telemetry-smoke.cjs`（浏览器，覆盖开关、折叠、导出、无时间戳查询、暂停、缩放、强制切档与设备丢失快照）与 `node --test tools/telemetry-stats.test.cjs`。
+未取得的数一律是 null（面板显示 N/A）。`tools/telemetry-smoke.cjs` 按这份结构校验导出，并检查没有位置或存档字段。验证命令：`node tools/telemetry-smoke.cjs`（浏览器，覆盖开关、折叠、导出、逐项测量、报错框的诊断报告、无时间戳查询、暂停、缩放、强制切档与设备丢失快照）与 `node --test tools/telemetry-stats.test.cjs`。
 
 ## 逐项开关归因
 

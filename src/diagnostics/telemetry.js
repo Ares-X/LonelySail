@@ -12,9 +12,6 @@ const WINDOW_MS = 30000;
 // 240 frames a second for the whole window; the GPU is sampled at ~5 Hz, so a few hundred cover it.
 const FRAME_CAPACITY = 7200, EVENT_CAPACITY = 64;
 const GPU_SAMPLE_INTERVAL_MS = 200, LARGE_TEXTURE_BYTES = 4 << 20;
-// Bytes a texel takes. A format not listed has its textures counted and their size left unknown.
-const texelBytes = {rgba16float:8, rgba8unorm:4, 'rgba8unorm-srgb':4, rg8unorm:2, rg16float:4, rgba32float:16,
-  depth24plus:4, depth16unorm:2};
 
 const tierName = () => RT.profile === renderProfiles.high ? 'high' : RT.profile === renderProfiles.medium ? 'medium' : RT.profile === renderProfiles.low ? 'low' : null;
 const SWITCH_CAPACITY = 16;
@@ -22,17 +19,6 @@ const SWITCH_CAPACITY = 16;
 // so a pass that exists only in one is never shown beside the numbers of another. The newest CONFIG_CAPACITY are kept.
 const CONFIG_CAPACITY = 6, CONFIG_FRAMES = 1024, CONFIG_GPU = 256, PASS_SAMPLES = 64;
 const roleOf = label => /reflection|倒影|sky probe/i.test(label) ? 'reflection' : /shadow|日影|树影/i.test(label) ? 'shadow' : 'main';
-
-function textureBytes(size, format, levels, samples, volume) {
-  const bytes = texelBytes[format];
-  if (!bytes) return null;
-  let texels = 0;
-  for (let level = 0; level < levels; level++) {
-    const depth = size[2] ?? 1;
-    texels += Math.max(1, size[0] >> level) * Math.max(1, size[1] >> level) * (volume ? Math.max(1, depth >> level) : depth);
-  }
-  return texels * bytes * samples;
-}
 
 // What gpu.js tells us it submitted. Counts are submissions from our own draw paths, not rasterised work.
 function createSink(state) {
@@ -57,16 +43,9 @@ function createSink(state) {
       state.current.draws++;
       state.current.triangles += triangles;
     },
-    texture(label, size, format, levels, samples, volume) {
-      const bytes = textureBytes(size, format, levels, samples, volume), r = state.resources;
-      r.textures++;
-      if (bytes === null) r.unknownTextures++;
-      else {
-        r.textureBytes += bytes;
-        if (bytes >= LARGE_TEXTURE_BYTES) Telemetry.event('texture', `${label ?? '(未命名)'} ${size.join('×')} ${format} 估算 ${(bytes / 1048576).toFixed(1)} MiB`);
-      }
-    },
-    buffer(bytes) { state.resources.buffers++; state.resources.bufferBytes += bytes; }
+    texture(label, size, format, bytes) {
+      if (bytes >= LARGE_TEXTURE_BYTES) Telemetry.event('texture', `${label ?? '(未命名)'} ${size.join('×')} ${format} 估算 ${(bytes / 1048576).toFixed(1)} MiB`);
+    }
   };
 }
 
@@ -103,7 +82,6 @@ function createState() {
     configs: [], config: null, timedConfig: null,   // per-configuration timings (configuration())
     passes: new Map(), passList: [], current: null,
     counts: {draws:0, triangles:0, passes:0}, last: {draws:0, triangles:0, passes:0},
-    resources: {textures:0, textureBytes:0, unknownTextures:0, buffers:0, bufferBytes:0},
     lastFrameAt: 0, lastPresentAt: 0, paused: false,
     gpuPending: false, nextGpuAt: 0, gpuAt: 0, gpuRequests: 0, gpuSamples: 0,
     eventTimes: new Float64Array(EVENT_CAPACITY), eventKinds: new Array(EVENT_CAPACITY), eventTexts: new Array(EVENT_CAPACITY),

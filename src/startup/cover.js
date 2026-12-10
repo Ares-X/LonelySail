@@ -5,6 +5,8 @@ const bootRoot=document.documentElement;
 const bootQuery=new URLSearchParams(location.search);
 const voyageStoragePrefix='lone-sail.';
 const graphicsRecoveryKey=voyageStoragePrefix+'graphics-recovery';
+// The device loss that put this tab in safe mode, as src/startup/graphics-recovery.js recorded it.
+const graphicsLossKey=voyageStoragePrefix+'graphics-loss';
 let graphicsRecoveryMode=bootQuery.get('graphics')==='safe';
 // This page script runs before any module, so it cannot use src/storage/keys.js. Storage,
 // history and audio can all throw here: private windows, file:// pages, blocked autoplay.
@@ -16,10 +18,14 @@ graphicsRecoveryMode ||= browserCall(()=>sessionStorage.getItem(graphicsRecovery
 // WebGPU is the only renderer. The adapter and device are requested here, before the game
 // script runs, so its modules can create GPU resources as they load.
 let voyageGraphics;
+// What the browser offered, for the failure report when no device comes of it.
+const graphicsProbe={webgpu:!!navigator.gpu, adapter:null};
 async function openVoyageGraphics() {
   if (!navigator.gpu) return {missing:'此浏览器没有 WebGPU。'};
   const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
   if (!adapter) return {missing:'浏览器没有提供可用的显卡（WebGPU adapter）。'};
+  const {vendor,architecture,device:model,description}=adapter.info;
+  graphicsProbe.adapter={vendor,architecture,device:model,description,fallback:!!adapter.info.isFallbackAdapter,features:[...adapter.features].sort()};
   // The frame timer uses timestamp queries where the adapter offers them.
   const device=await adapter.requestDevice({requiredFeatures:['timestamp-query'].filter(feature=>adapter.features.has(feature))});
   return {adapter,device};
@@ -146,9 +152,27 @@ function showError(message, cause, retry) {
     details.append(summary, code); box.append(details);
   }
   const reload = document.createElement('button');
-  reload.type = 'button'; reload.textContent = retry ? '以低显存模式重新启航' : '刷新页面';
+  reload.type = 'button'; reload.id = 'err-retry'; reload.textContent = retry ? '以低显存模式重新启航' : '刷新页面';
   reload.onclick = retry || (() => location.reload());
-  box.append(reload);
+  const copy = document.createElement('button');
+  copy.type = 'button'; copy.id = 'err-report'; copy.textContent = '复制诊断报告';
+  copy.onclick = () => failureReport(message, cause).then(text => navigator.clipboard.writeText(text))
+    .then(() => { copy.textContent = '已复制，可直接发给开发者'; }, () => { copy.textContent = '复制失败'; });
+  box.append(reload, copy);
+}
+// The game registers its fuller report once its modules load (src/diagnostics/report.js baseline).
+let reportSource=null;
+// Everything a failure report can say without the game: what failed and where, the browser and what WebGPU offered. It
+// carries no save data and no position. This runs on a page that has already failed, so each part may throw on its own.
+async function failureReport(message, cause) {
+  const hints=await browserCall(()=>navigator.userAgentData?.getHighEntropyValues(['platformVersion','architecture','bitness','fullVersionList']))?.catch(()=>null);
+  return JSON.stringify({schema:'lonelysail-failure/1', generatedAt:new Date().toISOString(), uptimeMs:Math.round(performance.now()),
+    message, cause:cause ? causeText(cause).slice(0,4000) : null, failStage:bootRoot.dataset.failStage, page:location.origin+location.pathname,
+    scene:bootQuery.get('scene'), practice:bootQuery.get('practice'), userAgent:navigator.userAgent, clientHints:hints ?? null,
+    cpuCores:navigator.hardwareConcurrency ?? null, memoryGB:navigator.deviceMemory ?? null,
+    screen:{width:screen.width, height:screen.height, devicePixelRatio:devicePixelRatio},
+    graphics:{...graphicsProbe, safeMode:graphicsRecoveryMode, lastDeviceLoss:browserCall(()=>JSON.parse(sessionStorage.getItem(graphicsLossKey)))},
+    game:reportSource ? browserCall(reportSource,'report failed') : null}, null, 2);
 }
 function startupError(event) {
   if(bootRoot.dataset.boot==='loading' && event.error && document.getElementById('err')){
@@ -181,7 +205,8 @@ return Object.freeze({
   readAssetFile:url=>voyageAssets.readFile(url),
   imageReady:image=>voyageAssets.imageReady(image),
   imageFile:image=>voyageAssets.imageFile(image),
-  bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode, browserCall, departureRecoveryKey,
+  bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsLossKey, graphicsRecoveryMode, browserCall, departureRecoveryKey,
+  setReportSource:source=>{ reportSource=source; },
   startGraphics, preparedGraphics:()=>voyageGraphics,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
