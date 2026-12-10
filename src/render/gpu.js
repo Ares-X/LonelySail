@@ -340,6 +340,9 @@ const State = {
   // A volume drawn as the faces of its box that point away from (main view) or toward (mirror) the eye: the sleeper in the fog.
   blendedCullFront:renderState({depth:'less-equal', cull:'front', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
   blendedCullBack:renderState({depth:'less-equal', cull:'back', blend:{color:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}, alpha:{srcFactor:'one', dstFactor:'one-minus-src-alpha'}}}),
+  // The view sky's full-resolution layer over its half-resolution rest, weighted by the alpha that left (sky.frag), which it
+  // sets back to one: the scene's alpha is the distance to the eye, and the sky's is one.
+  skySharp:renderState({depth:'less-equal', blend:{color:{srcFactor:'dst-alpha', dstFactor:'one'}, alpha:{srcFactor:'one', dstFactor:'zero'}}}),
   // Lightning in the main view adds its light and leaves alpha as it was.
   lightning:renderState({depth:'less-equal', blend:{color:{srcFactor:'one', dstFactor:'one'}, alpha:{srcFactor:'zero', dstFactor:'one'}}}),
   // Depth test only, nothing written: what an occlusion query counts.
