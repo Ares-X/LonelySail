@@ -1,0 +1,514 @@
+'use strict';
+
+// Writes output/webgpu/perf-check.html: the game's diagnostic build with a measuring script injected ahead of every
+// game script, plus a loader that drives it through three page loads (calm, storm, report) and prints the numbers as
+// plain text to paste back. It exists for browsers that cannot be driven from here (Safari): it records what the
+// frame loop costs there, so that "GPU bound", "CPU bound" and "pipelines compiled mid-frame" can be told apart.
+//   node tools/webgpu/perf-page.cjs [--run]    --run opens the page in headless Chrome and prints its text
+// Nothing under src/ is touched: the measuring code wraps the WebGPU prototypes and reads the diagnostic build's
+// sailQA probes. Each scene is a page load of the same file (the scene is a query parameter), and the results travel in
+// the query string, so nothing depends on storage that a file:// page may not have.
+const fs = require('node:fs');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {launchBrowser} = require('../browser.cjs');
+const {webgpuArgs} = require('./run.cjs');
+const {qaGamePath} = require('../qa-build.cjs');
+
+const root = path.resolve(__dirname, '../..');
+const outFile = path.join(root, 'output/webgpu/perf-check.html');
+const WARM_MS = 3000, MEASURE_MS = 10000, BOOT_LIMIT_MS = 150000;
+const SCENES = {calm: 'scene=02', storm: 'scene=04'};
+const NEXT = {calm: 'storm', storm: 'report'};
+
+// ---- shared by the injected script and the report page (both are serialised with toString) ----
+function wrapCount(counts, proto, name, key) {
+  const original = proto[name];
+  if (!original) return null;
+  proto[name] = function () { counts[key]++; return original.apply(this, arguments); };
+  return original;
+}
+function stats(values) {
+  const n = values.length;
+  if (!n) return {n: 0};
+  const sorted = Float64Array.from(values).sort();
+  const at = p => sorted[Math.min(n - 1, Math.max(0, Math.ceil(p * n) - 1))];
+  let sum = 0;
+  for (const v of values) sum += v;
+  return {n, mean: sum / n, p50: at(.5), p95: at(.95), p99: at(.99), max: sorted[n - 1], sum};
+}
+
+// ---- injected before every game script (the stage's page load) ----
+function probe(config) {
+  const t0 = performance.now();
+  const rel = () => performance.now() - t0;
+  const R = {stage: config.stage, loaderMs: config.loaderMs, marks: [], errors: [], progress: [], bootCalls: [], blocks: [], windows: {}};
+  const mark = name => { if (!R.marks.some(m => m[1] === name)) R.marks.push([rel(), name]); };
+  const fail = text => { if (R.errors.length < 12) R.errors.push(rel().toFixed(0) + ' ms: ' + String(text).slice(0, 600)); };
+  window.addEventListener('error', event => fail('error: ' + (event.error && event.error.stack || event.message)));
+  window.addEventListener('unhandledrejection', event => fail('rejection: ' + (event.reason && event.reason.stack || event.reason)));
+  mark('probe start');
+
+  // ---- API call counters and timers ----
+  const C = {pass: 0, draw: 0, setPipeline: 0, setBindGroup: 0, setVertexBuffer: 0, createBindGroup: 0, createTexture: 0, createBuffer: 0,
+    writeBuffer: 0, writeTexture: 0, submit: 0, getCurrentTexture: 0, copyExternal: 0};
+  let phase = 'boot';
+  const sync = {shaderModules: {n: 0, sum: 0, max: 0}, pipelines: []};
+  const asyncPipelines = {starts: [], resolves: [], failed: 0};
+  const D = GPUDevice.prototype, Q = GPUQueue.prototype, E = GPUCommandEncoder.prototype, P = GPURenderPassEncoder.prototype;
+  for (const [proto, name, key] of [[D, 'createBindGroup', 'createBindGroup'], [D, 'createTexture', 'createTexture'], [D, 'createBuffer', 'createBuffer'],
+    [Q, 'writeBuffer', 'writeBuffer'], [Q, 'writeTexture', 'writeTexture'], [Q, 'submit', 'submit'], [Q, 'copyExternalImageToTexture', 'copyExternal'],
+    [E, 'beginRenderPass', 'pass'], [P, 'setPipeline', 'setPipeline'], [P, 'setBindGroup', 'setBindGroup'], [P, 'setVertexBuffer', 'setVertexBuffer'],
+    [P, 'draw', 'draw'], [P, 'drawIndexed', 'draw'], [P, 'drawIndirect', 'draw'], [P, 'drawIndexedIndirect', 'draw'],
+    [GPUCanvasContext.prototype, 'getCurrentTexture', 'getCurrentTexture']]) wrapCount(C, proto, name, key);
+  const nativeDone = Q.onSubmittedWorkDone;
+  const originalModule = D.createShaderModule;
+  D.createShaderModule = function () {
+    const s = performance.now();
+    mark('first createShaderModule');
+    try { return originalModule.apply(this, arguments); }
+    finally { const ms = performance.now() - s; sync.shaderModules.n++; sync.shaderModules.sum += ms; sync.shaderModules.max = Math.max(sync.shaderModules.max, ms); R.lastModuleT = rel(); }
+  };
+  const originalSync = D.createRenderPipeline;
+  D.createRenderPipeline = function (descriptor) {
+    const s = performance.now();
+    try { return originalSync.apply(this, arguments); }
+    finally { sync.pipelines.push({label: descriptor && descriptor.label || '(no label)', ms: performance.now() - s, t: rel(), phase}); }
+  };
+  const originalAsync = D.createRenderPipelineAsync;
+  D.createRenderPipelineAsync = function () {
+    mark('first createRenderPipelineAsync');
+    asyncPipelines.starts.push(rel());
+    const promise = originalAsync.apply(this, arguments);
+    promise.then(() => { mark('first pipeline resolved'); asyncPipelines.resolves.push(rel()); }, () => { asyncPipelines.failed++; });
+    return promise;
+  };
+  let adapter = null, device = null;
+  const originalRequestAdapter = GPU.prototype.requestAdapter;
+  GPU.prototype.requestAdapter = function () {
+    mark('requestAdapter called');
+    const promise = originalRequestAdapter.apply(this, arguments);
+    promise.then(a => { adapter = adapter || a; mark('requestAdapter resolved'); });
+    return promise;
+  };
+  const originalRequestDevice = GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice = function () {
+    mark('requestDevice called');
+    const promise = originalRequestDevice.apply(this, arguments);
+    promise.then(d => {
+      device = device || d; mark('requestDevice resolved');
+      d.addEventListener('uncapturederror', event => fail('GPU error: ' + event.error.message));
+      d.lost.then(info => fail('device lost: ' + info.reason + ' ' + info.message));
+    });
+    return promise;
+  };
+
+  // ---- the cover's progress reports: LoneSailCover is frozen, so replace it as it is assigned ----
+  let cover;
+  Object.defineProperty(window, 'LoneSailCover', {configurable: true, get: () => cover, set(value) {
+    cover = Object.freeze({...value,
+      bootWork(name, text, done, total) {
+        R.bootCalls.push([+rel().toFixed(1), name, done, total]);
+        if (text === '海面就绪') mark('bootWork 海面就绪 (first frame presented)');
+        return value.bootWork(name, text, done, total);
+      },
+      startGraphics(start) {
+        mark('startGraphics called');
+        return value.startGraphics(function () { mark('game script starts'); return start.apply(this, arguments); });
+      }});
+  }});
+
+  // ---- what a player sees of the boot: the bar, the percentage, the label ----
+  let lastProgress = '';
+  const sampleProgress = () => {
+    const bar = document.getElementById('boot-progress'), percent = document.getElementById('boot-percent'), label = document.getElementById('boot-status');
+    const text = [bar ? bar.getAttribute('value') + '/' + bar.getAttribute('max') : 'no bar', percent ? (percent.hidden ? 'pct hidden' : percent.textContent) : 'no pct',
+      label ? label.textContent : 'no label', document.documentElement.dataset.boot].join(' | ');
+    if (text !== lastProgress && R.progress.length < 60) { lastProgress = text; R.progress.push([+rel().toFixed(0), text]); }
+  };
+  let bootState = document.documentElement.dataset.boot;
+  const watch = () => {
+    const state = document.documentElement.dataset.boot;
+    if (state !== bootState) { bootState = state; mark('data-boot=' + state); }
+    if (document.documentElement.hasAttribute('data-scene-presented')) mark('data-scene-presented');
+    if (document.documentElement.hasAttribute('data-graphics-pending')) mark('data-graphics-pending set'); else if (R.marks.some(m => m[1] === 'data-graphics-pending set')) mark('data-graphics-pending cleared');
+  };
+
+  // ---- main-thread stalls: a short timer and the compositor's frame callback both show a blocked thread ----
+  let lastTick = performance.now(), maxTimerGap = 0, maxRafGap = 0, lastNativeRaf = 0;
+  const noteBlock = (kind, ms, at) => { if (ms > 60) { R.blocks.push([+at.toFixed(0), kind, +ms.toFixed(0)]); R.blocks.sort((a, b) => b[2] - a[2]); R.blocks.length = Math.min(R.blocks.length, 8); } };
+  const nativeRaf = window.requestAnimationFrame.bind(window);
+  const stalls = {boot: {timer: 0, raf: 0}, all: {timer: 0, raf: 0}};
+  setInterval(() => {
+    const now = performance.now(), gap = now - lastTick;
+    lastTick = now;
+    const group = phase === 'boot' ? stalls.boot : null;
+    if (group) group.timer = Math.max(group.timer, gap);
+    stalls.all.timer = Math.max(stalls.all.timer, gap);
+    noteBlock('timer', gap, now - t0 - gap);
+    sampleProgress(); watch();
+  }, 8);
+  (function loop(t) {
+    if (lastNativeRaf) {
+      const gap = t - lastNativeRaf;
+      if (phase === 'boot') stalls.boot.raf = Math.max(stalls.boot.raf, gap);
+      stalls.all.raf = Math.max(stalls.all.raf, gap);
+    }
+    lastNativeRaf = t;
+    nativeRaf(loop);
+  })(0);
+
+  // ---- the game's frame loop, as scheduled through requestAnimationFrame ----
+  let win = null, frameT = -1, frameCpu = 0, openFrame = false, prevSnap = null, doneSeen = 0, windowId = 0;
+  const per = ['pass', 'draw', 'setPipeline', 'setBindGroup', 'setVertexBuffer', 'createBindGroup', 'createTexture', 'createBuffer', 'writeBuffer', 'writeTexture', 'submit', 'getCurrentTexture'];
+  const qa = () => window.sailQA || null;
+  const tierName = () => {
+    const q = qa();
+    if (!q) return '?';
+    const profile = q.RenderResolution.profile();
+    return Object.keys(q.renderProfiles).find(k => q.renderProfiles[k] === profile) || '?';
+  };
+  const targetState = () => {
+    const q = qa();
+    return q ? tierName() + ' level ' + q.RenderResolution.level + (q.RenderResolution.automatic ? ' auto' : ' fixed') + ' targets ' + q.RT.w + 'x' + q.RT.h : 'sailQA missing';
+  };
+  const startWindow = name => {
+    win = {name, id: ++windowId, intervals: [], cpu: [], gpu: [], per: Object.fromEntries(per.map(k => [k, []])), sync: [], tiers: [], start: rel(),
+      startState: targetState(), startCounts: {...C}, asyncAtStart: asyncPipelines.starts.length};
+    prevSnap = null; openFrame = false; frameT = -1; win.lastState = win.startState;
+  };
+  const endWindow = () => {
+    const w = win; win = null;
+    const out = {state: w.startState, endState: targetState(), tierChanges: w.tiers, ms: rel() - w.start, frames: w.intervals.length,
+      interval: stats(w.intervals), over33: w.intervals.filter(v => v > 33).length, over100: w.intervals.filter(v => v > 100).length,
+      cpu: stats(w.cpu), gpu: stats(w.gpu), per: Object.fromEntries(per.map(k => [k, stats(w.per[k])])),
+      sync: sync.pipelines.filter(p => p.t >= w.start).map(p => [p.label, +p.ms.toFixed(2), +p.t.toFixed(0)]),
+      asyncPipelinesDuring: asyncPipelines.starts.length - w.asyncAtStart,
+      errors: R.errors.length};
+    return out;
+  };
+  window.requestAnimationFrame = callback => nativeRaf(t => {
+    const s = performance.now();
+    mark('first game rAF callback');
+    if (t !== frameT) {
+      if (win && openFrame) win.cpu.push(frameCpu);
+      if (win) {
+        if (frameT >= 0) win.intervals.push(t - frameT);
+        if (prevSnap) for (const k of per) win.per[k].push(C[k] - prevSnap[k]);
+        prevSnap = {...C};
+        const state = targetState();
+        if (state !== win.lastState) { win.tiers.push([+(rel() - win.start).toFixed(0), win.lastState, state]); win.lastState = state; }
+      }
+      frameT = t; frameCpu = 0; openFrame = true;
+    }
+    try { callback(t); }
+    finally {
+      const e = performance.now();
+      frameCpu += e - s;
+      if (win && device && C.submit !== doneSeen) {
+        doneSeen = C.submit;
+        const mine = win;
+        nativeDone.call(device.queue).then(() => { if (win === mine) mine.gpu.push(performance.now() - e); });
+      }
+    }
+  });
+
+  // ---- the run: wait for the first frame, warm up, measure; the storm stage then halves the render density ----
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const env = () => {
+    const q = qa(), canvas = document.getElementById('c');
+    const info = {};
+    if (adapter && adapter.info) for (const key in adapter.info) if (typeof adapter.info[key] !== 'function') info[key] = adapter.info[key];
+    return {userAgent: navigator.userAgent, devicePixelRatio: devicePixelRatio, inner: innerWidth + 'x' + innerHeight, screen: screen.width + 'x' + screen.height,
+      canvasBacking: canvas ? canvas.width + 'x' + canvas.height : '?', canvasCss: canvas ? canvas.clientWidth + 'x' + canvas.clientHeight : '?',
+      renderTargets: q ? q.RT.w + 'x' + q.RT.h : '?', tier: tierName(), level: q ? q.RenderResolution.level : null, automatic: q ? q.RenderResolution.automatic : null,
+      multisample: q ? !!q.RenderResolution.profile().multisample && !q.RT.skipMSAA : null, quality: q ? q.RT.quality : null,
+      adapterInfo: info, features: device ? [...device.features].sort() : [],
+      limits: device ? Object.fromEntries(['maxTextureDimension2D', 'maxBindGroups', 'maxUniformBufferBindingSize', 'maxStorageBufferBindingSize'].map(k => [k, device.limits[k]])) : {}};
+  };
+  const status = document.createElement('div');
+  status.style.cssText = 'position:fixed;left:8px;top:8px;z-index:2147483647;background:#000c;color:#fff;font:13px/1.4 Menlo,monospace;padding:6px 10px;pointer-events:none;white-space:pre';
+  const setStatus = text => { status.textContent = '孤帆性能自检 · ' + config.stage + ' · ' + text + '\n请保持这个标签页在前台、不要操作。'; if (!status.isConnected && document.body) document.body.append(status); };
+  const next = () => {
+    R.stalls = {bootTimerMax: +stalls.boot.timer.toFixed(0), bootRafMax: +stalls.boot.raf.toFixed(0), allTimerMax: +stalls.all.timer.toFixed(0), allRafMax: +stalls.all.raf.toFixed(0)};
+    R.sync = {shaderModules: sync.shaderModules, pipelines: sync.pipelines.filter(p => p.phase === 'boot').map(p => [p.label, +p.ms.toFixed(2), +p.t.toFixed(0)])};
+    R.async = {n: asyncPipelines.starts.length, failed: asyncPipelines.failed, starts: asyncPipelines.starts.map(v => Math.round(v)), resolves: asyncPipelines.resolves.map(v => Math.round(v))};
+    R.bootCalls = R.bootCalls.slice(0, 500);
+    const data = {...config.prior, [config.stage]: R};
+    const text = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+    location.replace(config.nextBase + encodeURIComponent(text));
+  };
+  (async () => {
+    try {
+      const deadline = performance.now() + config.bootLimit;
+      const booted = () => document.documentElement.dataset.boot;
+      while (booted() === 'loading' || !qa()) {
+        if (performance.now() > deadline) { fail('no first frame within the limit; data-boot=' + booted()); break; }
+        setStatus('启动中 ' + (rel() / 1000).toFixed(1) + ' s');
+        await sleep(250);
+      }
+      if (booted() === 'error') fail('boot error: ' + (document.getElementById('err') || {textContent: ''}).textContent.slice(0, 600));
+      if (booted() === 'ready' && qa()) {
+        R.bootEnd = rel();
+        phase = 'warmup';
+        for (let left = config.warmMs; left > 0; left -= 500) { setStatus('预热 ' + (left / 1000).toFixed(1) + ' s'); await sleep(500); }
+        R.env = env();
+        phase = 'measure';
+        startWindow(config.stage);
+        for (let left = config.measureMs; left > 0; left -= 500) { setStatus('测量 ' + (left / 1000).toFixed(1) + ' s'); await sleep(500); }
+        R.windows[config.stage] = endWindow();
+        if (config.stage === 'storm') {
+          const resolution = qa().RenderResolution, density = resolution.density(), before = targetState();
+          resolution.density = () => density * .5;
+          qa().resize();
+          phase = 'half-warmup';
+          for (let left = config.warmMs; left > 0; left -= 500) { setStatus('半分辨率预热 ' + (left / 1000).toFixed(1) + ' s'); await sleep(500); }
+          phase = 'half';
+          startWindow('stormHalf');
+          R.halfDensity = [+density.toFixed(3), +(density * .5).toFixed(3), before];
+          for (let left = config.measureMs; left > 0; left -= 500) { setStatus('半分辨率测量 ' + (left / 1000).toFixed(1) + ' s'); await sleep(500); }
+          R.windows.stormHalf = endWindow();
+          R.halfDensity.push(targetState());
+        }
+      }
+    } catch (error) { fail('probe: ' + (error && error.stack || error)); }
+    next();
+  })();
+  setTimeout(() => { fail('stage watchdog'); next(); }, config.bootLimit + config.warmMs * 2 + config.measureMs * 2 + 60000);
+}
+
+// ---- the report page: a benchmark of what one API call costs here, and the text of everything ----
+async function bench() {
+  const adapter = await navigator.gpu.requestAdapter({powerPreference: 'high-performance'});
+  const device = await adapter.requestDevice();
+  const out = {};
+  const best = async (n, run) => { let min = Infinity; for (let i = 0; i < 3; i++) { const s = performance.now(); await run(n); min = Math.min(min, (performance.now() - s) / n * 1000); } return min; };
+  const module = device.createShaderModule({code: '@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> { var p = array<vec2<f32>, 3>(vec2<f32>(-1., -1.), vec2<f32>(3., -1.), vec2<f32>(-1., 3.)); return vec4<f32>(p[i], 0., 1.); }\n@fragment fn f() -> @location(0) vec4<f32> { return vec4<f32>(0., 0., 0., 1.); }'});
+  const layout = device.createBindGroupLayout({entries: [{binding: 0, visibility: 3, buffer: {type: 'uniform', hasDynamicOffset: true}}]});
+  const pipeline = await device.createRenderPipelineAsync({layout: device.createPipelineLayout({bindGroupLayouts: [layout]}), vertex: {module, entryPoint: 'v'},
+    fragment: {module, entryPoint: 'f', targets: [{format: 'rgba8unorm'}]}});
+  const uniforms = device.createBuffer({size: 1024, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
+  const group = device.createBindGroup({layout, entries: [{binding: 0, resource: {buffer: uniforms, size: 64}}]});
+  const view = device.createTexture({size: [64, 64], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT}).createView();
+  const data = new Float32Array(16);
+  const counts = {};
+  const originals = {};
+  const calls = {
+    writeBuffer: n => { for (let i = 0; i < n; i++) device.queue.writeBuffer(uniforms, 0, data); },
+    createBindGroup: n => { for (let i = 0; i < n; i++) device.createBindGroup({layout, entries: [{binding: 0, resource: {buffer: uniforms, size: 64}}]}); },
+    createBuffer: n => { for (let i = 0; i < n; i++) device.createBuffer({size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST}).destroy(); },
+    createTexture: n => { for (let i = 0; i < n; i++) device.createTexture({size: [64, 64], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT}).destroy(); }
+  };
+  const measureCalls = async label => {
+    out[label] = {};
+    for (const [name, n] of [['writeBuffer', 5000], ['createBindGroup', 2000], ['createBuffer', 1000], ['createTexture', 300]]) out[label][name] = await best(n, calls[name]);
+    // One render pass of N draw units (setPipeline, setBindGroup with a dynamic offset, draw): the cost of recording, of finish() and of submit.
+    const n = 20000;
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginRenderPass({colorAttachments: [{view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1]}]});
+    pass.setPipeline(pipeline);
+    const record = {};
+    const time = (name, run) => { const s = performance.now(); run(); record[name] = (performance.now() - s) / n * 1000; };
+    time('setPipeline', () => { for (let i = 0; i < n; i++) pass.setPipeline(pipeline); });
+    time('setBindGroup', () => { for (let i = 0; i < n; i++) pass.setBindGroup(0, group, [(i & 3) * 256]); });
+    time('draw', () => { for (let i = 0; i < n; i++) pass.draw(3); });
+    time('drawUnit', () => { for (let i = 0; i < n; i++) { pass.setPipeline(pipeline); pass.setBindGroup(0, group, [(i & 3) * 256]); pass.draw(3); } });
+    pass.end();
+    let s = performance.now();
+    const commands = encoder.finish();
+    record.finishPerUnit = (performance.now() - s) / (n * 4) * 1000;
+    s = performance.now();
+    device.queue.submit([commands]);
+    await device.queue.onSubmittedWorkDone();
+    record.submitAndDoneMs = performance.now() - s;
+    Object.assign(out[label], record);
+  };
+  await measureCalls('raw');
+  const idle = [];
+  for (let i = 0; i < 30; i++) { const s = performance.now(); device.queue.submit([]); await device.queue.onSubmittedWorkDone(); idle.push(performance.now() - s); }
+  out.idleDone = stats(idle);
+  for (const [proto, name, key] of [[GPUQueue.prototype, 'writeBuffer', 'wb'], [GPUDevice.prototype, 'createBindGroup', 'bg'], [GPUDevice.prototype, 'createBuffer', 'buf'], [GPUDevice.prototype, 'createTexture', 'tex'],
+    [GPURenderPassEncoder.prototype, 'setPipeline', 'sp'], [GPURenderPassEncoder.prototype, 'setBindGroup', 'sg'], [GPURenderPassEncoder.prototype, 'draw', 'd'], [GPUCommandEncoder.prototype, 'beginRenderPass', 'p']]) {
+    counts[key] = 0; originals[name] = wrapCount(counts, proto, name, key);
+  }
+  await measureCalls('wrapped');
+  device.destroy();
+  return out;
+}
+
+function report(data, benchData, benchError) {
+  const lines = [];
+  const print = (...text) => lines.push(...text);
+  const f = (v, d = 1) => (v === undefined || v === null || !isFinite(v) ? 'n/a' : (+v).toFixed(d));
+  const ms = (v, d = 1) => f(v, d) + ' ms';
+  const sum = s => (s && s.n ? `n=${s.n} mean ${ms(s.mean)} p50 ${ms(s.p50)} p95 ${ms(s.p95)} p99 ${ms(s.p99)} max ${ms(s.max)}` : 'no samples');
+  const calm = data.calm || {}, storm = data.storm || {};
+  const first = calm.env ? calm : storm;
+  print('LoneSail perf check', 'report page: ' + location.protocol, '');
+
+  print('== 1. 环境 ==');
+  const e = first.env;
+  if (e) {
+    print('user agent: ' + e.userAgent, `devicePixelRatio: ${e.devicePixelRatio}`, `window (inner): ${e.inner}   screen: ${e.screen}`,
+      `canvas backing store: ${e.canvasBacking}   canvas CSS size: ${e.canvasCss}`, `render targets (scene): ${e.renderTargets}`,
+      `quality tier: ${e.tier}   multisampled: ${e.multisample}   adaptive level: ${e.level} (${e.automatic ? 'automatic' : 'fixed'})   RT.quality: ${e.quality}`,
+      'adapter.info: ' + JSON.stringify(e.adapterInfo), 'device limits: ' + JSON.stringify(e.limits), 'device features: ' + e.features.join(', '));
+  } else print('environment not captured (no stage reached the measuring window)');
+
+  print('', '== 2. 启动 (毫秒从注入脚本开始计；一个阶段 = 一次页面载入，calm 是这次会话里的第一次载入，storm 是第二次) ==');
+  for (const stage of [calm, storm]) {
+    if (!stage.stage) continue;
+    print('', `-- stage ${stage.stage} (注入脚本在导航开始后 ${ms(stage.loaderMs, 0)} 启动) --`);
+    print('timeline:'); for (const [t, name] of stage.marks) print(`  ${f(t, 0).padStart(7)} ms  ${name}`);
+    const s = stage.sync || {shaderModules: {n: 0, sum: 0, max: 0}, pipelines: []};
+    print(`createShaderModule (synchronous): ${s.shaderModules.n} calls, total ${ms(s.shaderModules.sum)}, slowest ${ms(s.shaderModules.max)}`);
+    print(`createRenderPipeline (synchronous) before the first frame: ${s.pipelines.length} calls, total ${ms(s.pipelines.reduce((a, p) => a + p[1], 0))}`);
+    for (const p of s.pipelines.slice(0, 12)) print(`  ${p[2]} ms  ${p[0]}  ${ms(p[1])}`);
+    const a = stage.async;
+    if (a && a.resolves.length) {
+      const sorted = [...a.resolves].sort((x, y) => x - y), startFirst = Math.min(...a.starts), last = sorted[sorted.length - 1];
+      print(`createRenderPipelineAsync: ${a.n} started (first at ${startFirst} ms, last at ${Math.max(...a.starts)} ms), ${a.resolves.length} resolved, ${a.failed} rejected`,
+        `  resolve time: earliest ${sorted[0]} ms, median ${sorted[sorted.length >> 1]} ms, latest ${last} ms (spread ${last - sorted[0]} ms)`);
+      const buckets = {};
+      for (const t of sorted) { const k = Math.floor((t - sorted[0]) / 100) * 100; buckets[k] = (buckets[k] || 0) + 1; }
+      print('  resolves per 100 ms after the earliest: ' + Object.entries(buckets).map(([k, n]) => `+${k}:${n}`).join(' '));
+      print(`  resolved within 20 ms of the latest: ${sorted.filter(t => last - t <= 20).length} of ${sorted.length}`);
+    } else print('createRenderPipelineAsync: none resolved' + (a ? ` (${a.n} started)` : ''));
+    print(`main-thread stall before the first frame: timer gap max ${ms(stage.stalls && stage.stalls.bootTimerMax, 0)}, rAF gap max ${ms(stage.stalls && stage.stalls.bootRafMax, 0)}`,
+      `  whole stage: timer gap max ${ms(stage.stalls && stage.stalls.allTimerMax, 0)}, rAF gap max ${ms(stage.stalls && stage.stalls.allRafMax, 0)}`,
+      '  longest stalls (at ms, source, length): ' + (stage.blocks.length ? stage.blocks.map(b => `${b[0]}/${b[1]}/${b[2]} ms`).join('  ') : 'none over 60 ms'));
+    const renderer = stage.bootCalls.filter(c => c[1] === 'renderer'), files = stage.bootCalls.filter(c => c[1] !== 'renderer');
+    print(`bootWork('renderer', ...) calls: ${renderer.length}` + (renderer.length ? `, first at ${renderer[0][0]} ms (${renderer[0][2]}/${renderer[0][3]}), last at ${renderer[renderer.length - 1][0]} ms (${renderer[renderer.length - 1][2]}/${renderer[renderer.length - 1][3]})` : ''),
+      `  other phases (files ...): ${files.length} calls` + (files.length ? `, ${files[0][0]} .. ${files[files.length - 1][0]} ms, last ${files[files.length - 1][1]} ${files[files.length - 1][2]}/${files[files.length - 1][3]}` : ''));
+    for (let i = 0; i < renderer.length; i += 8) print('  ' + renderer.slice(i, i + 8).map(c => `${c[0]}ms:${c[2]}/${c[3]}`).join('  '));
+    print('what the boot bar showed (ms, value/max | percentage | label | data-boot):');
+    for (const [t, text] of stage.progress) print(`  ${String(t).padStart(6)}  ${text}`);
+    print('page errors: ' + (stage.errors.length ? '\n  ' + stage.errors.join('\n  ') : 'none'));
+  }
+
+  print('', '== 3. 场景 (真实帧循环，预热 3 秒后测 10 秒) ==',
+    'rAF interval 以 rAF 时间戳之差计；latency 从帧回调结束起算到 GPU 完成该帧提交。同一阶段内只在有 submit 的帧上取一次。');
+  const scene = (title, w) => {
+    print('', `-- ${title} --`);
+    if (!w) { print('not measured (the stage did not reach a first frame)'); return; }
+    const intervalMean = w.interval.mean;
+    print(`measured ${f(w.ms / 1000, 1)} s, ${w.frames} frames, ${f(1000 / intervalMean, 1)} fps average`,
+      'render targets/tier at start: ' + w.state, 'render targets/tier at end:   ' + w.endState,
+      'quality or size changes during the window: ' + (w.tierChanges.length ? w.tierChanges.map(c => `at ${c[0]} ms: ${c[1]} -> ${c[2]}`).join('; ') : 'none'),
+      'rAF interval: ' + sum(w.interval), `frames over 33 ms: ${w.over33}   frames over 100 ms: ${w.over100}`,
+      'frame callback CPU time: ' + sum(w.cpu),
+      'submit -> onSubmittedWorkDone latency: ' + sum(w.gpu));
+    const per = w.per;
+    print('per frame (mean / max):');
+    for (const [key, label] of [['pass', 'render passes'], ['draw', 'draw calls'], ['setPipeline', 'setPipeline'], ['setBindGroup', 'setBindGroup'], ['setVertexBuffer', 'setVertexBuffer'],
+      ['createBindGroup', 'createBindGroup'], ['createTexture', 'createTexture'], ['createBuffer', 'createBuffer'], ['writeBuffer', 'writeBuffer'], ['writeTexture', 'writeTexture'], ['submit', 'queue.submit'], ['getCurrentTexture', 'getCurrentTexture']]) {
+      print(`  ${label.padEnd(18)} ${f(per[key].mean, 2).padStart(8)} / ${f(per[key].max, 0)}`);
+    }
+    print(`synchronous createRenderPipeline during the window: ${w.sync.length}` + (w.sync.length ? ' (label, ms, at ms)' : ''));
+    for (const p of w.sync.slice(0, 40)) print(`  ${p[0]}  ${ms(p[1])}  at ${p[2]} ms`);
+    print(`createRenderPipelineAsync started during the window: ${w.asyncPipelinesDuring}`);
+  };
+  scene('calm', calm.windows && calm.windows.calm);
+  scene('storm', storm.windows && storm.windows.storm);
+
+  print('', '== 4. 分辨率对照 (storm，渲染密度降到 0.5 倍：每边一半，像素数四分之一；用游戏的 RenderResolution.density 入口) ==');
+  const half = storm.windows && storm.windows.stormHalf, full = storm.windows && storm.windows.storm;
+  if (half && full) {
+    print(`density ${storm.halfDensity[0]} -> ${storm.halfDensity[1]}; before: ${storm.halfDensity[2]}; after: ${storm.halfDensity[3]}`);
+    scene('storm at half resolution', half);
+    print('', `rAF interval mean: ${ms(full.interval.mean)} at full resolution, ${ms(half.interval.mean)} at half (ratio ${f(half.interval.mean / full.interval.mean, 2)})`,
+      `rAF interval p95: ${ms(full.interval.p95)} -> ${ms(half.interval.p95)}`, `onSubmittedWorkDone latency mean: ${ms(full.gpu.mean)} -> ${ms(half.gpu.mean)}`,
+      `callback CPU mean: ${ms(full.cpu.mean)} -> ${ms(half.cpu.mean)}`);
+  } else print('not measured');
+
+  print('', '== 5. 每次 API 调用的开销 (空闲 GPU，页面里的微基准；wrapped = 被测量脚本包了一层的同一调用) ==');
+  if (benchData) {
+    const row = (name, unit = 'µs') => print(`  ${name.padEnd(16)} raw ${f(benchData.raw[name], 2)} ${unit}   wrapped ${f(benchData.wrapped[name], 2)} ${unit}`);
+    for (const name of ['writeBuffer', 'createBindGroup', 'createBuffer', 'createTexture', 'setPipeline', 'setBindGroup', 'draw', 'drawUnit']) row(name);
+    print(`  finish() per recorded command: raw ${f(benchData.raw.finishPerUnit, 2)} µs   wrapped ${f(benchData.wrapped.finishPerUnit, 2)} µs`,
+      `  submit + onSubmittedWorkDone for 20000 draw units (empty 64x64 target): raw ${ms(benchData.raw.submitAndDoneMs)}   wrapped ${ms(benchData.wrapped.submitAndDoneMs)}`,
+      '  idle queue round trip (empty submit -> onSubmittedWorkDone): ' + sum(benchData.idleDone));
+  } else print('benchmark failed: ' + benchError);
+  print('', 'done');
+  return lines.join('\n');
+}
+
+// ---- the page everyone opens: redirects to the first stage, plays the game for a stage, or shows the report ----
+function loader(gameHtml, sources, settings) {
+  const started = performance.now();
+  const query = new URLSearchParams(location.search), stage = query.get('perf');
+  const base = location.href.split('?')[0];
+  const urlFor = (name, prior) => base + '?' + (settings.scenes[name] ? 'practice&' + settings.scenes[name] + '&seed=9848&' : '') + 'perf=' + name + '&perfdata=' + (prior || '');
+  if (!stage) { location.replace(urlFor('calm', '')); return; }
+  const raw = query.get('perfdata');
+  const prior = raw ? JSON.parse(decodeURIComponent(escape(atob(raw)))) : {};
+  if (stage === 'report') {
+    const out = document.getElementById('out');
+    document.getElementById('copy').onclick = () => {
+      const range = document.createRange(); range.selectNodeContents(out);
+      const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+      (navigator.clipboard ? navigator.clipboard.writeText(out.textContent) : Promise.reject()).catch(() => document.execCommand('copy'));
+    };
+    out.textContent = '正在测量单次 API 调用的开销…';
+    (async () => {
+      let benchData = null, benchError = '';
+      try { benchData = await (new Function('wrapCount', 'stats', 'return (' + sources.bench + ')()'))(new Function('return ' + sources.wrapCount)(), new Function('return ' + sources.stats)()); }
+      catch (error) { benchError = String(error && error.stack || error); }
+      let text;
+      try { text = (new Function('stats', 'return (' + sources.report + ')'))(new Function('return ' + sources.stats)())(prior, benchData, benchError); }
+      catch (error) { text = 'report error: ' + (error && error.stack || error); }
+      out.textContent = text;
+      document.body.dataset.done = '';
+    })();
+    return;
+  }
+  const config = {stage, prior, loaderMs: started, warmMs: settings.warmMs, measureMs: settings.measureMs, bootLimit: settings.bootLimit,
+    nextBase: urlFor(settings.next[stage], '')};
+  const script = '<script>\n' + sources.shared + '\n(' + sources.probe + ')(' + JSON.stringify(config) + ');\n<\/script>';
+  document.open();
+  document.write(gameHtml.replace('<meta charset="utf-8">', tag => tag + '\n' + script));
+  document.close();
+}
+
+function render() {
+  const game = fs.readFileSync(qaGamePath(), 'utf8');
+  if (!game.includes('<meta charset="utf-8">')) throw Error('The game page has no meta charset to inject after');
+  const sources = {shared: wrapCount.toString() + '\n' + stats.toString(), probe: probe.toString(), bench: bench.toString(), report: report.toString(),
+    wrapCount: '(' + wrapCount.toString() + ')', stats: '(' + stats.toString() + ')'};
+  const settings = {scenes: SCENES, next: NEXT, warmMs: WARM_MS, measureMs: MEASURE_MS, bootLimit: BOOT_LIMIT_MS};
+  const embed = value => JSON.stringify(value).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16));
+  return `<!doctype html>
+<meta charset="utf-8">
+<title>孤帆 性能自检</title>
+<style>html,body{margin:0;height:100%}body{font:13px/1.45 Menlo,monospace;padding:12px;box-sizing:border-box;display:flex;flex-direction:column}
+pre{flex:1;margin:8px 0 0;overflow:auto;white-space:pre-wrap;word-break:break-all;user-select:all;border:1px solid #888;padding:8px}button{font:inherit;padding:4px 14px}</style>
+<p style="margin:0">孤帆 WebGPU 性能自检。会自动依次载入两个场景（共约一分钟），请保持本标签页在前台。出现下面的文字且末行为 done 后，点“复制”或全选文字发回。</p>
+<div><button id="copy" type="button">复制</button></div>
+<pre id="out">正在载入…
+</pre>
+<script>
+(${loader.toString()})(${embed(game)}, ${embed(sources)}, ${embed(settings)});
+</script>
+`;
+}
+
+async function main() {
+  fs.mkdirSync(path.dirname(outFile), {recursive: true});
+  fs.writeFileSync(outFile, render());
+  console.log(`${outFile}: ${(fs.statSync(outFile).size / 1048576).toFixed(1)} MB`);
+  if (!process.argv.includes('--run')) return;
+  const browser = await launchBrowser({args: webgpuArgs()});
+  try {
+    const page = await (await browser.newContext({viewport: {width: 1280, height: 720}, deviceScaleFactor: 1})).newPage();
+    await page.goto(pathToFileURL(outFile).href, {timeout: 120000});
+    await page.waitForSelector('body[data-done]', {state: 'attached', timeout: 600000});
+    const text = await page.locator('#out').innerText();
+    console.log(text);
+    const problems = [];
+    for (const heading of ['== 1.', '== 2.', '== 3.', '== 4.', '== 5.']) if (!text.includes(heading)) problems.push('missing section ' + heading);
+    if (/NaN|Infinity|undefined|n\/a|not measured|no samples|report error|benchmark failed/.test(text)) problems.push('non-finite or missing numbers in the report');
+    if (problems.length) { console.error(problems.join('\n')); process.exitCode = 1; }
+  } finally { await browser.close(); }
+}
+
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
