@@ -194,15 +194,18 @@ fn sampleShowerAtlas(atlas_image_1: texture_2d_array<f32>, atlas_sampler_1: samp
     var blendShowerLayersAmount2: f32;
     var blendShowerLayersUv3: vec2<f32>;
     var blendShowerLayersAmount3: f32;
-    x = (*uv_1)[0u] * 1536f - 0.5f;
+    let atlasWidth = i32(textureDimensions(atlas_image_1, 0).x);
+    let atlasWidthF = f32(atlasWidth);
+    let stripWidth = atlasWidth / 16i;
+    x = (*uv_1)[0u] * atlasWidthF - 0.5f;
     left = i32(floor(x));
     right = left + 1i;
-    let leftValue = left + 1536i;
+    let leftValue = left + atlasWidth;
     // Wrap azimuth, including between the final and first strip. Interpolate
     // each neighbour at its own time before filtering across a strip boundary.
-    leftStrip = (leftValue - i32(floor(f32(leftValue) / f32(1536i))) * 1536i) / 96i;
-    let rightValue = right + 1536i;
-    rightStrip = (rightValue - i32(floor(f32(rightValue) / f32(1536i))) * 1536i) / 96i;
+    leftStrip = (leftValue - i32(floor(f32(leftValue) / atlasWidthF)) * atlasWidth) / stripWidth;
+    let rightValue = right + atlasWidth;
+    rightStrip = (rightValue - i32(floor(f32(rightValue) / atlasWidthF)) * atlasWidth) / stripWidth;
     a = unnamed.uShowerBlend[leftStrip].value.x;
     b = unnamed.uShowerBlend[rightStrip].value.x;
     if (a == b) {
@@ -211,8 +214,8 @@ fn sampleShowerAtlas(atlas_image_1: texture_2d_array<f32>, atlas_sampler_1: samp
         let blendShowerLayersSample = blendShowerLayers(atlas_image_1, atlas_sampler_1, &blendShowerLayersUv, &blendShowerLayersAmount);
         return blendShowerLayersSample;
     }
-    leftUV = vec2<f32>((f32(left) + 0.5f) / 1536f, (*uv_1)[1u]);
-    rightUV = vec2<f32>((f32(right) + 0.5f) / 1536f, (*uv_1)[1u]);
+    leftUV = vec2<f32>((f32(left) + 0.5f) / atlasWidthF, (*uv_1)[1u]);
+    rightUV = vec2<f32>((f32(right) + 0.5f) / atlasWidthF, (*uv_1)[1u]);
     blendShowerLayersUv2 = leftUV;
     blendShowerLayersAmount2 = a;
     let blendShowerLayersSample2 = blendShowerLayers(atlas_image_1, atlas_sampler_1, &blendShowerLayersUv2, &blendShowerLayersAmount2);

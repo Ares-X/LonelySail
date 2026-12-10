@@ -25,14 +25,17 @@ fn main() -> FragmentOutput {
     return FragmentOutput(v * vec4<f32>(.8, .4, .2, 1.), v * vec4<f32>(.2, .3, .4, .5));
 }`;
 
-async function exercise(browser){
+async function exercise(browser, safe){
   const page=await browser.newPage({viewport:{width:480,height:320}});
   const errors=[]; page.on('pageerror',e=>errors.push(e.message));
   try{
-    await page.goto(url+'?test&scene=04');
+    await page.goto(url+'?test&scene=04'+(safe?'&graphics=safe':''));
     await page.waitForFunction(()=>window.sailQA?.rendererReady);
     const result=await page.evaluate(async front=>{
-      const device=sailQA.device, width=sailQA.SHOWER_WIDTH, strips=sailQA.SHOWER_STRIPS, row=sailQA.showerLight.height>>1;
+      const {device, SHOWER_STRIPS:strips, showerLight, showerDepth}=sailQA;
+      const {width,height}=showerLight, row=height>>1;
+      const atlasDescriptors=[showerLight,showerDepth].map(({texture})=>
+        [texture.width,texture.height,texture.depthOrArrayLayers,texture.format,texture.mipLevelCount,texture.sampleCount]);
       device.pushErrorScope('validation');
       sailQA.render();
       const original=sailQA.PR.shower, saved={nearest:sailQA.Weather.nearestShower,mix:sailQA.Weather.skyMix[2],squall:sailQA.Sky.squall};
@@ -118,12 +121,14 @@ async function exercise(browser){
         sailQA.showerCapture.ready=false;
         sailQA.render();
         await device.queue.onSubmittedWorkDone();
-        return {sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,fault:(await device.popErrorScope())?.message??null};
+        return {atlasDescriptors,sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,fault:(await device.popErrorScope())?.message??null};
       }finally{
         GPUCommandEncoder.prototype.beginRenderPass=begin;
         sailQA.PR.shower=original;
       }
     },FRONT);
+    const descriptor=[safe?768:1536,safe?192:384,2,'rgba16float',1,1];
+    assert.deepEqual(result.atlasDescriptors,[descriptor,descriptor],'both captures use their real WebGPU texture size');
     assert.equal(result.fault,null,JSON.stringify(result));
     assert.equal(result.sunUpdates,1,'in-place sun rotation must refresh the probe exactly once at the same timestamp');
     assert.equal(result.mirrorHidden,0,'the water probe must drop hidden showers immediately');
@@ -151,10 +156,10 @@ async function exercise(browser){
       for(let channel=0;channel<4;channel++)assert.ok(Math.abs(edge[channel]-(left[channel]+right[channel])/2)<=1);
     }
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify(result));
+    console.log(safe?'safe':'normal',JSON.stringify(result));
   }finally{await page.close();}
 }
 (async()=>{
   const browser=await launchBrowser({args:webgpuArgs()});
-  try{await exercise(browser);}finally{await browser.close();}
+  try{await exercise(browser,false);await exercise(browser,true);}finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

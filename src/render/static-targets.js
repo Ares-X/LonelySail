@@ -177,11 +177,14 @@ function createStaticTargets(){
   // A sailor can turn through 360 degrees between atmospheric updates. The two
   // panoramic maps stay in world bearings. The sky, distant land and water
   // sample the same light across the longitude seam.
-  const showerTarget=label=>makeTexture({label,size:[SHOWER_WIDTH,SHOWER_HEIGHT,2],format:COLOR_FORMAT,view:'2d-array',target:true,
+  // Recovery is fixed for the lifetime of the document. Keep both histories and all 16 strips.
+  const width=graphicsRecoveryMode ? SHOWER_WIDTH/2 : SHOWER_WIDTH;
+  const height=graphicsRecoveryMode ? SHOWER_HEIGHT/2 : SHOWER_HEIGHT;
+  const showerTarget=label=>makeTexture({label,size:[width,height,2],format:COLOR_FORMAT,view:'2d-array',target:true,
     filter:{...linear,addressModeU:'repeat'}});
   const showerLight=showerTarget('雨幕光照'), showerDepth=showerTarget('雨幕距离');
   // One target per layer, writing the light and the distance maps together.
-  const showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(({texture})=>({format:COLOR_FORMAT,width:SHOWER_WIDTH,height:SHOWER_HEIGHT,
+  const showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(({texture})=>({format:COLOR_FORMAT,width,height,
     view:texture.createView({dimension:'2d',baseArrayLayer:layer,arrayLayerCount:1})}))}));
   const reflectionTex=makeTexture({label:'天空倒影',size:[reflectionW,reflectionH],format:COLOR_FORMAT,mips:true,target:true,
     filter:{...trilinear,addressModeU:'repeat'}});

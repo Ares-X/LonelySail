@@ -2,7 +2,7 @@ import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPointInstances, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
-import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
+import { SHOWER_STRIPS } from '../../shaders/sky.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { NightMeteors } from '../../world/night-meteors.js';
@@ -39,12 +39,12 @@ function updateShowerAtlas(){
   cache.presentedAt=S.t;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
-  const width=SHOWER_WIDTH/SHOWER_STRIPS;
+  const {width,height}=showerFBO[0], stripWidth=width/SHOWER_STRIPS;
   if(refresh || age>=.045){
     const strip=cache.strip, layer=refresh?0:1-cache.layer[strip];
     // A strip redraws alone into its layer; a refresh redraws the whole layer.
     const P=PR.shower; common(P);
-    beginPass(showerFBO[layer],{label:'shower atlas',scissor:refresh?undefined:[strip*width,0,width,SHOWER_HEIGHT]}); drawFullscreen(P); endPass();
+    beginPass(showerFBO[layer],{label:'shower atlas',scissor:refresh?undefined:[strip*stripWidth,0,stripWidth,height]}); drawFullscreen(P); endPass();
     if(refresh){
       skyCapture.time=-Infinity;
       cache.layer.fill(0);
