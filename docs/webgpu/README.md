@@ -20,6 +20,8 @@
 
 辉光顶点 `glow.vert.wgsl` 自灯塔光束（Issue #322）起直接维护：光束的点数 `BEAM_PUFFS` 要与 `src/render/passes/surface-objects.js` 的 `drawNavigationLights` 绘制的实例数一致。
 
+碎浪唇的两个阶段直接维护 WGSL；见[手写碎浪唇](porting.md#手写碎浪唇)。
+
 ## 文件
 
 | 路径 | 内容 |
