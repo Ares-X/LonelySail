@@ -73,16 +73,28 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
 .panel-head{display:flex;align-items:center;justify-content:space-between;padding:19px 23px;border-bottom:1px solid var(--line)}
 .panel-head h2{font-size:24px;font-weight:500;letter-spacing:.13em;margin:3px 0 0}
 .panel-close{padding:0;width:36px;min-height:36px;background:transparent;font:24px/1 var(--sans)}
-#wreck-report{width:min(410px,calc(100% - 32px));padding:22px;background:#142f34}
-#wreck-report h2{margin:0 0 10px;font-size:24px}
-#wreck-report p{line-height:1.55;margin:8px 0 12px}
+/* The wreck is told quietly: the same dark frame, a rust rule, a slow arrival. */
+#wreck-report{width:min(430px,calc(100% - 32px));padding:26px 26px 22px;background:#0b1f26f2;color:var(--hud-ink);border:1px solid var(--hud-line);border-top:2px solid var(--hud-alert);border-radius:8px}
+#wreck-report h2{margin:0 0 4px;font:600 30px/1.25 var(--serif);letter-spacing:.12em}
+#wreck-reason{margin:0 0 16px!important;color:var(--hud-dim);font:500 13px/1.5 var(--sans);letter-spacing:.06em}
+#wreck-report p{line-height:1.65;margin:8px 0 14px}
+#wreck-return{min-height:44px;padding:0 18px;color:#0b1f26;background:var(--hud-brass);border-color:var(--hud-brass);font-weight:600}
+@media(prefers-reduced-motion:no-preference){#wreck-report[open]{transition-duration:700ms}@starting-style{#wreck-report[open]{translate:0 4px}}}
 #wreck-badge{display:inline-block;margin:0 0 8px!important;padding:3px 9px;border-radius:3px;font:600 12px/1.35 var(--sans);letter-spacing:.04em;border:1px solid currentColor}
 #wreck-badge[hidden]{display:none}
 #wreck-badge[data-status=insured]{color:#ffe4a8;background:#254b42;border-color:#88bfa3}
 #wreck-badge[data-status=lost]{color:#ffd7cb;background:#552720;border-color:#c97b68}
 #wreck-badge[data-status=free]{color:#d7e8e7;background:#214048;border-color:#7d9ea4}
 #voyage-swim{position:absolute;z-index:4;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 22px);padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);text-align:center;font:13px var(--sans)}
-#voyage-swim time{color:#ffbd91;margin-left:6px;font-variant-numeric:tabular-nums}
+#voyage-swim{border-color:var(--hud-alert);background:#0b1f26eb;overflow:hidden}
+#swim-title{letter-spacing:.06em}
+#voyage-swim time{color:#ffbd91;margin-left:8px;font:600 20px/1 var(--serif);font-variant-numeric:tabular-nums}
+/* Air left, draining with the countdown; the last five seconds pulse. */
+#voyage-swim::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:calc(var(--air,1)*100%);background:var(--hud-alert);transition:width 1s linear}
+#voyage-swim[data-low=true] time{color:#ffd9c4}
+@media(prefers-reduced-motion:no-preference){#voyage-swim[data-low=true]{animation:air-low 1s ease-in-out infinite}}
+@keyframes air-low{50%{box-shadow:0 0 0 2px #d0603f66}}
+#voyage-climb:not(:disabled){color:#0b1f26;background:var(--hud-brass);border-color:var(--hud-brass);font-weight:600}
 #swim-controls{margin-top:8px;display:flex;justify-content:center;gap:4px}
 #swim-controls button{pointer-events:auto;touch-action:none;min-width:34px;min-height:36px;padding:0 7px;border:1px solid var(--line);border-radius:4px;background:#244446}
 #swim-controls button:disabled{opacity:.55;cursor:default}
