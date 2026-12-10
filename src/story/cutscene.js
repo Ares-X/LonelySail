@@ -8,6 +8,7 @@ import { Snd } from '../audio/soundscape.js';
 // a weather preset, taking the helm, a sound. Whatever it changes is put back when the passage
 // ends, however it ends (read through, skipped or answered), so a cutscene never keeps the
 // player's helm, clock or weather. `wait` and `picture` are staged by the dialogue itself.
+// The words content may use are listed in commands.js; each needs its entry here.
 const views={follow:0, vista:1, deck:2};
 const sounds={thunder:()=>Snd.thunder(0,1,()=>0)};
 
@@ -34,4 +35,3 @@ export const StoryCutscene={
     if (Cam.mode!==saved.view) Cam.selectView(saved.view);
   }
 };
-export const storyViews=Object.keys(views), storySounds=Object.keys(sounds);

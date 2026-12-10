@@ -21,6 +21,9 @@ export const storyCommands={
   wait:['event','subject']
 };
 
+// The words some arguments are chosen from.
+export const storyWords={view:['follow','vista','deck'], helm:['take','return'], sound:['thunder']};
+
 // Knot tags that place a passage in the trigger table (`# on: arrive test_buoy`,
 // `# when: some_function`, `# priority: 2`). The build reads them; the runner skips them.
 export const triggerTags=['on','when','priority'];
