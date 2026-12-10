@@ -66,15 +66,15 @@ test('ready, entering a voyage, and elapsed sailing milestones emit once', () =>
   const addTime = page.window.recordLonelySailTime;
   page.root.underway = true;
   page.notify();
-  addTime(60);
+  addTime(60, 4, 60, true);
   assert.deepEqual(page.events().map(([, name]) => name), ['page_view']);
   page.root.dataset.boot = 'ready';
   page.notify();
   page.notify();
-  for (let frame = 0; frame < 4800; frame++) addTime(0.25);
+  for (let frame = 0; frame < 4800; frame++) addTime(0.25, 4, 0.25, true);
   assert.deepEqual(page.events().map(([, name]) => name),
-    ['page_view', 'game_ready', 'voyage_start', 'play_milestone', 'play_milestone', 'play_milestone']);
-  assert.deepEqual(page.events().slice(3).map(([, , data]) => data.threshold_seconds), [60, 300, 600]);
+    ['page_view', 'game_ready', 'voyage_start', 'play_milestone', 'frame_rate', 'play_milestone', 'play_milestone']);
+  assert.deepEqual(page.events().filter(([, name]) => name === 'play_milestone').map(([, , data]) => data.threshold_seconds), [60, 300, 600]);
 });
 
 test('performance and stability events carry only coarse classes', () => {
@@ -83,7 +83,7 @@ test('performance and stability events carry only coarse classes', () => {
   page.root.dataset.boot = 'ready';
   page.root.underway = true;
   page.notify();
-  for (let frame = 0; frame < 300; frame++) { page.clock.now += 40; page.window.recordLonelySailTime(0.25, 4); }
+  for (let frame = 0; frame < 1500; frame++) page.window.recordLonelySailTime(0.04, 4, 0.04, true);
   page.handlers.gpudevicelost();
   const sent = Object.fromEntries(page.events().map(([, name, data]) => [name, data]));
   assert.equal(sent.game_ready.gpu_vendor, 'intel');
@@ -104,6 +104,24 @@ test('performance and stability events carry only coarse classes', () => {
   failing.notify();
   assert.equal(failing.events().at(-1)[1], 'boot_failed');
   assert.equal(failing.events().at(-1)[2].stage, 'renderer');
+});
+
+test('frame rate counts rendered submissions and includes long visible stalls, not simulation or callback rate', () => {
+  for (const kind of ['half-rate', 'stalls']) {
+    const page = run('https://lonelysail.app/');
+    page.root.dataset.boot = 'ready'; page.root.underway = true; page.notify();
+    let active = 0, frames = 0, seconds = 0;
+    for (let i = 1; active + 1e-7 < 60; i++) {
+      const elapsed = kind === 'half-rate' ? 1/48 : (i % 30 ? 1/60 : 0.7);
+      const drew = kind === 'stalls' || i % 2 === 0;
+      page.clock.now += elapsed * 1000; // The old callback-only counter reads this clock.
+      active += Math.min(elapsed, 0.5); seconds += elapsed;
+      if (drew) frames++;
+      page.window.recordLonelySailTime(Math.min(elapsed, 0.5), 4, elapsed, drew);
+    }
+    assert.ok(frames / seconds >= 20 && frames / seconds < 30);
+    assert.equal(page.events().find(([, name]) => name === 'frame_rate')[2].fps_bucket, '20-30', kind);
+  }
 });
 
 test('analytics does not run on preview, offline, QA, private invitations, or unrelated paths', () => {
