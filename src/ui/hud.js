@@ -208,6 +208,9 @@ const UI = {
       byId('campaign-save-help').hidden=true;
       byId('campaign-save-buttons').hidden=true;
       byId('preview-save-help').hidden=false;
+    } else {
+      byId('save-previous').onclick=()=>SaveArchive.restorePrevious();
+      SaveArchive.previous().then(data=>{byId('save-previous').hidden=!data;}).catch(()=>{});
     }
     byId('save-import').onclick = () => byId('save-import-file').click();
     byId('save-import-file').onchange = async e => {
