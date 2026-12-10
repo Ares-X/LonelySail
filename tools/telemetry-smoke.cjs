@@ -317,6 +317,42 @@ async function viaAddress(browser) {
   } finally { await context.close(); }
 }
 
+// The faint word at the top right is the same saved setting as the manual's checkbox: it turns the panel on and off, survives a
+// reload, follows the checkbox, and keeps clear of the other HUD elements, at a desktop and a phone size.
+async function cornerSwitch(browser, size) {
+  const {context, page, errors} = await open(browser, {size});
+  try {
+    const corner = page.locator('#telemetry-corner'), state = () => page.evaluate(() => ({on:sailQA.Telemetry.enabled, panel:!!document.querySelector('#telemetry:not([hidden])'),
+      box:document.getElementById('telemetry-toggle').checked, pressed:document.getElementById('telemetry-corner').getAttribute('aria-pressed'), saved:localStorage.getItem('lone-sail.telemetry')}));
+    assert.equal(await corner.getAttribute('aria-label'), '性能诊断');
+    assert.equal(await corner.evaluate(node => node.tagName), 'BUTTON');
+    assert.deepEqual(await state(), {on:false, panel:false, box:false, pressed:'false', saved:null});
+    const overlaps = () => page.evaluate(() => {
+      const box = selector => { const node = document.querySelector(selector); const r = node?.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
+      const mine = box('#telemetry-corner');
+      return ['#masthead', '#compass', '#actions', '#instruments', '#sail-trim', '#sail-orders'].filter(selector => {
+        const r = box(selector);
+        return r && r.left < mine.right && r.right > mine.left && r.top < mine.bottom && r.bottom > mine.top;
+      });
+    });
+    assert.deepEqual(await overlaps(), []);
+    await corner.click();
+    assert.deepEqual(await state(), {on:true, panel:true, box:true, pressed:'true', saved:'1'});
+    assert.deepEqual(await overlaps(), []);
+    await page.reload();
+    await page.waitForFunction(() => window.sailQA?.rendererReady, null, {timeout:180000});
+    assert.deepEqual(await state(), {on:true, panel:true, box:true, pressed:'true', saved:'1'}, 'the choice survives a reload');
+    await corner.click();
+    assert.deepEqual(await state(), {on:false, panel:false, box:false, pressed:'false', saved:'0'});
+    await setSwitch(page, true);
+    assert.equal((await state()).pressed, 'true', 'the corner follows the manual checkbox');
+    await setSwitch(page, false);
+    assert.deepEqual(await state(), {on:false, panel:false, box:false, pressed:'false', saved:'0'});
+    assert.deepEqual(errors, []);
+    console.log(`The corner word turns the panel on and off at ${size.width}×${size.height}, persists, follows the checkbox and overlaps nothing.`);
+  } finally { await context.close(); }
+}
+
 async function withoutTimestamps(browser) {
   const {context, page, errors} = await open(browser, {query:'telemetry=1', init:[withoutTimestampQuery, countTimedFrames]});
   try {
@@ -384,6 +420,8 @@ async function deviceLoss() {
     await switchAndPanel(browser);
     await viaAddress(browser);
     await withoutTimestamps(browser);
+    await cornerSwitch(browser, {width:1280, height:720});
+    await cornerSwitch(browser, {width:390, height:844});
   } finally { await browser.close(); }
   await deviceLoss();
 })().catch(error => { console.error(error); process.exitCode = 1; });

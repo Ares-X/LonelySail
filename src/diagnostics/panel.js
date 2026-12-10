@@ -186,13 +186,15 @@ function onLoss() {
 }
 
 // The settings checkbox. ?telemetry=1 turns the panel on for this page without touching the saved setting.
-function initTelemetrySwitch(checkbox) {
+// checkbox: the manual's setting. corner: the faint word at the top right of the screen; both are the one saved setting.
+function initTelemetrySwitch(checkbox, corner) {
   checkbox.checked = bootQuery.get('telemetry') === '1' || readLocal(SWITCH_KEY) === '1';
   checkbox.addEventListener('change', () => {
     writeLocal(SWITCH_KEY, checkbox.checked ? '1' : '0');
     setSwitch(checkbox.checked);
   });
-  document.addEventListener('telemetrychange', ({detail}) => { checkbox.checked = detail; });
+  corner.addEventListener('click', () => { checkbox.checked = !checkbox.checked; checkbox.dispatchEvent(new Event('change')); });
+  document.addEventListener('telemetrychange', ({detail}) => { checkbox.checked = detail; corner.setAttribute('aria-pressed', String(detail)); });
   setSwitch(checkbox.checked);
 }
 
