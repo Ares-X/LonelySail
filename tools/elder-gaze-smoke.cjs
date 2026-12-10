@@ -15,6 +15,8 @@ async function main() {
     const url = pathToFileURL(qaGamePath());
     await page.goto(url.href + '?test&encounter=rlyeh');
     await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
+    // The sleeper's pipelines compile after the first frame; nothing of it is drawn before.
+    await page.waitForFunction(()=>window.sailQA.sleeperReady,null,{timeout:240000});
 
     async function advance(frames) {
       let peakLift=0;

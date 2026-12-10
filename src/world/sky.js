@@ -71,7 +71,9 @@ const Sky = {
     this.squall = smooth(.26,.88,wet);
     this.stratus = smooth(.64,.92,W.cloud)*(1-smooth(.12,.52,wet))*(1-smooth(.30,.72,W.fogA));
     const overhead = .65*smooth(-.17,.10,s)+.35*smooth(.02,.54,s);
-    this.cloudIllumination = .009 + .96*overhead;
+    // At night a storm deck still scatters faint distant light under its base, so wave crests and
+    // headlands stand out against it. Unchanged by day (.969 at full overhead light).
+    this.cloudIllumination = .15 + .819*overhead;
     this.cloudBase = 1250 - 360 * ov - 480 * wet;
     const bankRange=Math.hypot(Globe.dx(vesselX-sleeperBank.x),vesselZ-sleeperBank.z);
     // A non-convective marine layer scatters skylight from every bearing.

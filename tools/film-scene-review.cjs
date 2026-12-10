@@ -134,6 +134,7 @@ async function capture(browser,game,route) {
     p.on('pageerror',e=>errors.push(e.message));
     await p.goto(game.url+'?test'+(route.query?'&'+route.query:''),{waitUntil:'load',timeout:120000});
     await waitForVoyageFrame(p);
+    await p.waitForFunction(()=>window.sailQA.sleeperReady,null,{timeout:240000});
     assert.equal(await p.evaluate(()=>Boolean(window.sailQA?.rendererReady)),true);
     assert.equal(await p.evaluate(()=>sailQA.voyage?.id||null),new URLSearchParams(route.query).get('scene'));
     await prepareAction(p,route.action);
