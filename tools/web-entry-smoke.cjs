@@ -278,6 +278,15 @@ async function stalledStartup(page, site) {
   await assertBootProgress(page);
   assert.ok(await page.evaluate(()=>window.bootLog.some(([line,value])=>line==='正在载入航行程序' && value>0)),
     'The program download moves the bar');
+  // The program runs from a blob URL; a diagnostic report still names the release.
+  const [download]=await Promise.all([page.waitForEvent('download'), page.evaluate(()=>{
+    const box=document.getElementById('telemetry-toggle');
+    box.checked=true; box.dispatchEvent(new Event('change'));
+    [...document.querySelectorAll('button')].find(button=>button.textContent==='下载 JSON').click();
+  })]);
+  const {build}=JSON.parse(await fs.readFile(await download.path(),'utf8'));
+  assert.equal(build.edition,'web');
+  assert.equal('game.'+build.id+'.js', await page.locator('script[data-game]').getAttribute('data-game'));
   assert.equal(await page.locator('#boot-reload').isVisible(),false,'Reload action ends when the sea is ready');
   await waitForOneDeparture(page);
 }
