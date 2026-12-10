@@ -44,15 +44,15 @@ async function go() {
   let browser;
   try {
     browser=await launchBrowser();
-    async function scene() {
-      const page=await browser.newPage({viewport:{width:320,height:180}});
+    async function scene(viewport) {
+      const page=await browser.newPage({viewport});
       await page.goto(url.href,{waitUntil:'domcontentloaded'});
       await page.waitForFunction(()=>window.sailQA?.Snd && window.sailQA?.Storm);
       return page;
     }
     const measurements=[];
     for(const at of [1,-1,-2.16]){
-      const page=await scene();
+      const page=await scene({width:320,height:180});
       const sample=await page.evaluate(hear,at);
       console.log('arrival, turn at',at,'seconds:',JSON.stringify(sample));
       measurements.push(sample);
@@ -62,7 +62,8 @@ async function go() {
     assert.ok(still.headDb>4 && early.headDb< -4,'a turn before arrival must reverse the dominant ear');
     assert.ok(still.onset>=2 && still.onset<2.01 && measurements.every(m=>Math.abs(m.onset-still.onset)<=1/24000),'sound onset moved');
     assert.ok(Math.abs(late.headDb-still.headDb)<.2 && Math.abs(late.tailDb-still.tailDb)<.2,'a late turn changed the already-arrived report');
-    const page=await scene();
+    // The PCM probes need no visible controls; the interactive departure uses a real desktop viewport.
+    const page=await scene({width:960,height:540});
     // ?test has no animation loop. Present its first real frame before attempting a voyage gesture.
     await ensureUnderway(page);
     await page.waitForFunction(()=>sailQA.Snd.ctx?.state==='running');
