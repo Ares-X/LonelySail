@@ -67,9 +67,22 @@ const PortOffice = {
     this.refresh();
     this.content.scrollTop=0;
   },
-  open(tab=this.tab,readLetter=false) {
+  // What this harbour can settle right now, most pressing first.
+  dueHere(port) {
+    if (!port || !Ledger.loaded) return [];
+    const {freight,fishMarket}=Ledger.state, due=[];
+    if (freight.cargo && Freight.nextMark(freight.cargo)?.id===port.id) due.push('freight');
+    if (Object.values(fishMarket.hold).some(lot=>lot.count>0)) due.push('fishhold');
+    if (Shipyard.fit(Boat.ship.id).condition<100) due.push('shipyard');
+    return due;
+  },
+  open(tab,readLetter=false) {
     if (!VoyageSurvival.canAct) return;
-    this.tab=tab; this.readLetter=readLetter;
+    // The first look at a harbour opens where there is business; after that the office remembers the page.
+    const port=harbourAt();
+    if (!port) this.greeted=null;
+    else if (!tab && port.id!==this.greeted) { this.greeted=port.id; tab=this.dueHere(port)[0]; }
+    this.tab=tab || this.tab; this.readLetter=readLetter;
     if (!this.panel.open) {this.checkpoint(); UI.togglePanel('port-office');}
     this.status.textContent='';
     this.refresh();
@@ -92,7 +105,11 @@ const PortOffice = {
     byId('office-place').textContent=port ? '港务 · 港区内' : '港务 · 航行中';
     byId('office-balance').textContent=Ledger.loaded ? Ledger.state.coins+' 银币' : '';
     const highlighted=['voyages','postcard'].includes(this.tab) ? 'journal' : this.tab;
-    for (const b of this.panel.querySelectorAll('[data-office]')) b.setAttribute('aria-pressed',String(b.dataset.office===highlighted));
+    const due=this.dueHere(port);
+    for (const b of this.panel.querySelectorAll('[data-office]')) {
+      b.setAttribute('aria-pressed',String(b.dataset.office===highlighted));
+      b.toggleAttribute('data-due',due.includes(b.dataset.office));
+    }
     const active=document.activeElement, scroll=this.content.scrollTop;
     const restoreFocus=this.content.contains(active);
     const key=el=>el.id || el.dataset.officeKey || el.dataset.shipyard;
