@@ -44,3 +44,9 @@ function officeIcon(name) {
 }
 
 export { byId, closeDeckTools, confirmAction, deckToolsOpen, officeIcon, setReadout, setReadoutAttribute, toast, toastClock };
+
+// Content that changed in place settles in, matching the panel entrances in hud.css.
+export function settle(element) {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  element.animate([{opacity:0,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:180,easing:'cubic-bezier(.22,.8,.24,1)'});
+}
