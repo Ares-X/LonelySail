@@ -126,11 +126,11 @@ function collect(now) {
 // Main-thread tasks over 50 ms in the window, where the browser reports them (Chromium); null elsewhere.
 function longTasks(s, now) {
   if (!PerformanceObserver.supportedEntryTypes.includes('longtask')) return null;
-  const since = now - WINDOW_MS, ring = s.longTasks;
+  const since = Telemetry.windowStart(now), ring = s.longTasks, {start, end} = s.excluded;
   let count = 0, totalMs = 0, maxMs = 0;
   for (let i = 0; i < ring.size; i++) {
     const at = ring.slot(i);
-    if (ring.times[at] < since) continue;
+    if (ring.times[at] < since || ring.times[at] >= start && ring.times[at] <= end) continue;
     count++; totalMs += ring.values[at]; maxMs = Math.max(maxMs, ring.values[at]);
   }
   return {count, totalMs:round(totalMs), maxMs:round(maxMs)};
@@ -138,7 +138,7 @@ function longTasks(s, now) {
 
 // The cheap figures of the collapsed chip: two sorts, no pass list, no events.
 function chip(now) {
-  const s = Telemetry.state, since = now - WINDOW_MS, frames = summarize(s.interval, since), gpu = summarize(s.config.gpu, since);
+  const s = Telemetry.state, since = Telemetry.windowStart(now), frames = summarize(s.interval, since), gpu = summarize(s.config.gpu, since);
   return {rafFps:fps(frames.mean), p95:frames.p95, gpuMs:gpu.count ? gpu.p50 : null, gpuSupported:Telemetry.gpuSupported};
 }
 
