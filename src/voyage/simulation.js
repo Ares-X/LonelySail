@@ -92,7 +92,8 @@ function simulateVoyage(dt, helmDt, viewDt) {
   const wind=advanceVoyageSea(dt), W=Weather.cur;
   input.steer = keyHelm.sample(helmDt);
   input.sail = keyHalyard.sample(helmDt);
-  input.ahead = keyHalyard.side()>0 && !PassagePilot.target && Activity.fishing==='off' && !Activity.temple && !Activity.naturalist;
+  // Only sails drive the hull. The harbour departure turn alone asks for steerage (PassagePilot.steer).
+  input.ahead = false;
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!Keys.KeyX;
   PassagePilot.steer(dt);

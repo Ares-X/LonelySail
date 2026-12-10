@@ -289,8 +289,8 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     drag+=w*wet*(.055*ahead*Math.abs(ahead)+(.015+waveResistance)*ahead+
              .55*Math.max(0,ahead-hullSpeed)**2);
   }
-  // Manual headway assist keeps a little steerage directly into wind.
-  // Request pace from true wind, and force from speed through the water.
+  // Leaving the harbour circle, the pilot keeps steerage through the eye of
+  // the wind for one turn. Request pace from true wind, and force from speed through the water.
   // The sails already contribute Fz. Rudder drag and cargo still act.
   let aheadForce=0;
   if (input.ahead && wetHull>0 && !input.spill) {

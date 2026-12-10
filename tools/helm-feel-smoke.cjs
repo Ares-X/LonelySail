@@ -143,14 +143,8 @@ async function checkSailOrders(page) {
 async function sailAhead(page, windAngle, command) {
   await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
-  if (windAngle === null) {
-    await grantFixtureHull(page,'black-pearl');
-    await page.keyboard.press('b');
-    await page.locator('[data-ship="black-pearl"]').click();
-    await waitForFixtureHull(page,'black-pearl');
-  }
   await page.locator('#launch').click();
-  if (windAngle !== null) await page.evaluate(degrees => {
+  await page.evaluate(degrees => {
     sailQA.Islands.active = [];
     Object.assign(sailQA.Boat, {u: .05, v: 0, heading: 0, yawRate: 0, area: 1, autoTrim: true});
     sailQA.PassagePilot.departureHeading = null;
@@ -182,9 +176,8 @@ async function sailAhead(page, windAngle, command) {
   const next = await run(1), later = await run(179);
   if (command === 'hold') await page.keyboard.up('w');
   assert.ok(!first.grounded && !later.grounded && first.area > .999, 'open-water comparison at full sail');
-  assert.equal(first.ahead, command === 'hold' || command === 'release', 'only a sustained helm input requests forward drive');
-  assert.equal(next.ahead, command === 'hold', 'releasing W removes the command on the next physics frame');
-  if (windAngle !== null) assert.ok(Math.abs(first.wind - 6) < .001, 'identical six metre per second test wind');
+  assert.ok(!first.ahead && !next.ahead, 'W sets canvas; it never requests drive of its own');
+  assert.ok(Math.abs(first.wind - 6) < .001, 'identical six metre per second test wind');
   return {first, next, later};
 }
 
@@ -195,23 +188,15 @@ async function checkForwardCommand(page) {
   const following = await sailAhead(page, 0, 'hold');
   const coast = await sailAhead(page, 180, 'release');
   const idle = await sailAhead(page, 180, 'idle');
-  const heavyHold = await sailAhead(page, null, 'hold');
-  const heavyTap = await sailAhead(page, null, 'tap');
-  for (const run of [head, beam, following]) {
-    assert.ok(run.first.knots > .15 && run.first.metres > .4, 'W moves forward from near rest: ' + JSON.stringify(run));
+  for (const run of [beam, following]) {
+    assert.ok(run.first.knots > .15 && run.first.metres > .4, 'the drawing sail moves the boat from near rest: ' + JSON.stringify(run));
   }
-  assert.ok(following.first.knots > beam.first.knots && following.first.metres > beam.first.metres,
-    'the same W order makes the most headway with a following wind');
-  assert.ok(beam.first.knots > head.first.knots && beam.first.metres > head.first.metres,
-    'beam wind makes more headway than sailing directly upwind');
-  assert.ok(head.first.knots > idle.first.knots + .2, 'W at full sail adds drive beyond passive sailing');
-  assert.ok(Math.abs(coast.first.knots - head.first.knots) < .01, 'paired runs reach the same release speed');
-  assert.ok(coast.next.knots > .9 * coast.first.knots && coast.next.metres > 0, 'key release preserves forward momentum');
-  assert.ok(head.later.knots > coast.later.knots + .05 && head.later.metres > coast.later.metres,
-    'releasing W ends the added headway; holding it beyond full sail continues to drive');
-  assert.ok(heavyHold.first.knots > heavyTap.first.knots && heavyHold.first.metres > heavyTap.first.metres,
-    'ordinary Black Pearl departure gains speed from holding W after all canvas is set');
-  for (const [name, sample] of Object.entries({head, beam, following, coast, idle, heavyHold, heavyTap})) {
+  assert.ok(beam.first.knots > head.first.knots + .2 && following.first.knots > head.first.knots + .2,
+    'a sail cannot drive the boat straight into the wind');
+  assert.ok(head.later.knots < .3, 'head to wind the boat stalls instead of creeping ahead: ' + JSON.stringify(head));
+  assert.ok(Math.abs(head.later.knots - coast.later.knots) < .01 && Math.abs(head.first.knots - idle.first.knots) < .05,
+    'holding W at full sail adds no drive beyond the sail itself');
+  for (const [name, sample] of Object.entries({head, beam, following, coast, idle})) {
     console.log(name + ' at 6 s:', sample.first.knots.toFixed(2) + ' kn, ' + sample.first.metres.toFixed(2)
       + ' m ahead; next 3 s:', sample.later.knots.toFixed(2) + ' kn, ' + (sample.next.metres + sample.later.metres).toFixed(2) + ' m ahead');
   }
