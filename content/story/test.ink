@@ -71,6 +71,7 @@ INCLUDE main.ink
 测试：第二句。
 * [测试选项一]
     测试：选了一。
+    {knows("test_buoy_seen"): 测试：你到过浮标。}
     ~ learn("test_talked")
     -> END
 * [测试选项二]

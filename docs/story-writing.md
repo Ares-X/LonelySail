@@ -15,6 +15,8 @@
 
 用 [Inky](https://github.com/inkle/inky) 打开 `main.ink` 或 `test.ink` 预览文字。构建时 `tools/story-content.cjs` 编译剧本，网页和离线版都内嵌编译结果，不用联网。
 
+要在游戏里看演出（镜头、天气、插图、等待），打开诊断构建 `output/qa/lonelysail.html`（任一冒烟测试都会生成，或运行 `node -e "require('./tools/qa-build.cjs').qaGamePath()"`），在地址后加 `?test&story=段落名&facts=事实1,事实2`：航行开始后直接播放这一段，`knows` 只认地址里给的事实，选项照常可选，但不写存档、不发奖励。正式构建没有这个入口。
+
 ## 段落什么时候出现
 
 段落（knot）开头的标签声明它订阅的事件：

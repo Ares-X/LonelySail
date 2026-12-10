@@ -73,10 +73,10 @@ const berth = page => page.evaluate(() => {
     assert.equal(await page.locator('#story-line').innerText(), '测试：第二句。');
     assert.deepEqual((await read(page)).choices, ['1测试选项一', '2测试选项二']);
     await page.keyboard.press('1');
-    assert.deepEqual((await read(page)).lines, ['测试：选了一。']);
+    assert.deepEqual((await read(page)).lines, ['测试：选了一。', '测试：你到过浮标。']);
     assert.ok((await story(page)).facts.test_talked);
 
-    // The harbour office's own fish market page.
+    // The harbour office's own fish market page: its passage waits until the office is closed.
     await page.locator('#port-open').click();
     await page.locator('button[data-office="market"]').click();
     await page.keyboard.press('Escape');
@@ -149,6 +149,16 @@ const berth = page => page.evaluate(() => {
     assert.deepEqual(narration.lines, ['测试：旁白。']);
     await phone.close();
 
+    // Preview: a passage opened from the address reads only the facts given there and saves nothing.
+    const preview = await browser.newPage();
+    preview.on('pageerror', error => errors.push(error.message));
+    await enter(preview, '?test&story=test_talk&facts=test_buoy_seen');
+    assert.deepEqual((await read(preview)).choices, ['1测试选项一', '2测试选项二']);
+    await preview.keyboard.press('1');
+    assert.deepEqual((await read(preview)).lines, ['测试：选了一。', '测试：你到过浮标。']);
+    assert.deepEqual(await story(preview), {facts: {}, claims: {}});
+    await preview.close();
+
     // Free sailing keeps no story.
     const free = await browser.newPage();
     await enter(free, '?test&voyage=free');
@@ -157,6 +167,6 @@ const berth = page => page.evaluate(() => {
     assert.equal(await free.locator('#story-people button').count(), 0);
     assert.deepEqual(await story(free), {facts: {}, claims: {}});
     assert.deepEqual(errors, []);
-    console.log('测试剧本经对话框回应了每个事件；鼠标、键盘、触屏都能作答；事实、说法与奖励各记一次，刷新不重复，自由模式不记剧情。');
+    console.log('测试剧本经对话框回应了每个事件；鼠标、键盘、触屏都能作答；事实、说法与奖励各记一次，刷新不重复，预览不存档，自由模式不记剧情。');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
