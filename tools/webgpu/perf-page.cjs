@@ -1,19 +1,31 @@
 'use strict';
 
 // Writes output/webgpu/perf-check.html: the game's diagnostic build with a measuring script injected ahead of every
-// game script, plus a loader that drives it through three page loads (calm, storm, report) and prints the numbers as
-// plain text to paste back. It exists for browsers that cannot be driven from here (Safari): it records what the
-// frame loop costs there, so that "GPU bound", "CPU bound" and "pipelines compiled mid-frame" can be told apart.
+// game script, plus a loader that drives it and prints the numbers as plain text to paste back. It exists for browsers
+// that cannot be driven from here (Safari): it records what the frame loop costs there, so that "GPU bound", "CPU bound"
+// and "pipelines compiled mid-frame" can be told apart. Findings so far are in Issue #488.
 //   node tools/webgpu/perf-page.cjs [--run]    --run opens the page in headless Chrome and prints its text
-// Nothing under src/ is touched: the measuring code wraps the WebGPU prototypes and reads the diagnostic build's
-// sailQA probes. Each scene is a page load of the same file (the scene is a query parameter), and the results travel in
-// the query string, so nothing depends on storage that a file:// page may not have.
+// Nothing under src/ is touched: the measuring code wraps the WebGPU prototypes and reads the diagnostic build's sailQA probes.
+// Each game scene is a page load of the same file (the scene is a query parameter) and the results travel in the query
+// string, so nothing depends on storage that a file:// page may not have.
+//
+// Open perf-check.html with no query for the full run (about 90 s, tab in the foreground): calm, storm, then the report with
+//   1 environment  2 startup  3 scenes (calm, storm)  4 half resolution  5 cost of single API calls
+//   6 fixed x4 / no-x4 configurations A..F   7 minimal x4 render-target matrix on a device of its own
+// Single sections, by query (each ends with the line "done"):
+//   ?only=7   section 7, no game (about 10-60 s)
+//   ?only=8   section 8: in-game ablation of the x4 scene pass (skip one pipeline, one pass, occlusion, timestamps, resolve), about 100 s
+//   ?only=9   section 9: reverse ablation (keep only some pipelines of the x4 scene pass, with anchors against drift), about 115 s
+//   ?only=10  section 10: the shipped sky and boat fragment shaders on a device of its own, x1 / x4, placeholder uniforms and textures
+//             (no real uniform capture, boat's vertex stage is generated), only two knock-out variants (no discard, constant colour);
+//             per-texture, all-texture, derivative and loop knock-outs are not done
 const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('../browser.cjs');
 const {webgpuArgs} = require('./run.cjs');
 const {qaGamePath} = require('../qa-build.cjs');
+const {shippedPrograms} = require('../wgsl-sources.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const outFile = path.join(root, 'output/webgpu/perf-check.html');
@@ -821,6 +833,172 @@ function report9(a, error) {
   return lines.join('\n');
 }
 
+// ---- section 10: the game's own sky and boat fragment shaders, drawn on a device of their own ----
+async function bench10(stats, data, budgetMs) {
+  const started = performance.now();
+  const reflect = new Function(data.reflect + '\nreturn reflect;')();
+  const adapter = await navigator.gpu.requestAdapter({powerPreference: 'high-performance'});
+  const timed = adapter.features.has('timestamp-query');
+  const device = await adapter.requestDevice({requiredFeatures: timed ? ['timestamp-query'] : []});
+  const notes = [], rows = [];
+  device.addEventListener('uncapturederror', event => { if (notes.length < 8) notes.push('GPU error: ' + event.error.message.slice(0, 240)); });
+  const kinds = {'texture_2d<f32>': ['float', '2d'], 'texture_2d_array<f32>': ['float', '2d-array'], 'texture_3d<f32>': ['float', '3d'],
+    'texture_depth_2d': ['depth', '2d'], 'texture_depth_2d_array': ['depth', '2d-array']};
+  const FRAMES = 60, WARM = 4, FULL_W = 1097, FULL_H = 968;
+  const sampler = device.createSampler({magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat'});
+  const comparison = device.createSampler({magFilter: 'linear', minFilter: 'linear', compare: 'less'});
+  const nearest = device.createSampler({});
+  const queries = timed ? device.createQuerySet({type: 'timestamp', count: 2}) : null;
+  const queryBuffer = timed ? device.createBuffer({size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC}) : null;
+  const queryRead = timed ? device.createBuffer({size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST}) : null;
+  const median = values => (values.length ? stats(values).p50 : null);
+
+  // A vertex stage for a fragment stage whose inputs it must supply: a grid over most of the screen with plausible varyings.
+  const generatedVertex = fragment => {
+    const inputs = [.../fn main\(([^\n]*)\)/.exec(fragment)[1].matchAll(/@location\((\d+)\)(?: @interpolate\((\w+)\))? (\w+): ([\w<>]+)/g)];
+    const fields = inputs.map(m => `@location(${m[1]}) ${m[2] ? '@interpolate(flat) ' : ''}${m[3]}: ${m[4]},`).join('\n  ');
+    const values = inputs.map(m => {
+      const [, , , name, type] = m;
+      const value = type === 'f32' ? '1.0' : type === 'vec2<f32>' ? 'uv' : type === 'vec3<f32>' ? (/^vN/.test(name) ? 'vec3<f32>(0., 1., 0.)' : /^vW/.test(name) ? 'vec3<f32>(uv.x * 20., 0.5, uv.y * 20. + 10.)' : 'vec3<f32>(0.5, 0.4, 0.3)') : `${type}(0.5)`;
+      return `o.${name} = ${value};`;
+    }).join('\n  ');
+    return `struct Out { @builtin(position) p: vec4<f32>,\n  ${fields} }
+@vertex fn main(@builtin(vertex_index) i: u32) -> Out {
+  let q = i / 6u; let k = i % 6u;
+  var corner = array<vec2<f32>, 6>(vec2<f32>(0., 0.), vec2<f32>(1., 0.), vec2<f32>(0., 1.), vec2<f32>(1., 0.), vec2<f32>(1., 1.), vec2<f32>(0., 1.));
+  let uv = (vec2<f32>(f32(q % 16u), f32(q / 16u)) + corner[k]) / 16.;
+  var o: Out;
+  o.p = vec4<f32>((uv.x * 2. - 1.) * 0.9, (uv.y * 2. - 1.) * 0.9, 0.3 + uv.y * 0.1, 1.);
+  ${values}
+  return o;
+}`;
+  };
+  const programs = [
+    {name: 'sky', vert: data.sky.vert, frag: data.sky.frag, vertices: 3, depthWrite: false},
+    {name: 'boat', vert: generatedVertex(data.boat.frag), frag: data.boat.frag, vertices: 16 * 16 * 6, depthWrite: true}
+  ];
+  const buildResources = program => {
+    // Layouts and bind groups from the shaders' own declarations, as gpu.js builds them: vertex stage in group 0, fragment stage in group 1.
+    const groups = [];
+    program.textures = [];
+    for (const [group, code, visibility] of [[0, program.vert, GPUShaderStage.VERTEX], [1, program.frag, GPUShaderStage.FRAGMENT]]) {
+      const bindings = reflect(code).filter(b => b.group === group), entries = [], resources = [];
+      const kindOf = {};
+      for (const b of bindings) if (kinds[b.type]) kindOf[b.name.replace(/_image$/, '')] = kinds[b.type];
+      for (const b of bindings) {
+        if (b.members) {
+          entries.push({binding: b.binding, visibility, buffer: {type: 'uniform'}});
+          resources.push({binding: b.binding, resource: {buffer: device.createBuffer({size: Math.max(16, b.size), usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST})}});
+        } else if (kinds[b.type]) {
+          const [sampleType, viewDimension] = kinds[b.type];
+          const size = viewDimension === '3d' ? [32, 32, 32] : viewDimension === '2d-array' ? [128, 128, 4] : [128, 128, 1];
+          const texture = device.createTexture({size, dimension: viewDimension === '3d' ? '3d' : '2d', format: sampleType === 'depth' ? 'depth24plus' : 'rgba16float', usage: GPUTextureUsage.TEXTURE_BINDING});
+          program.textures.push(texture);
+          entries.push({binding: b.binding, visibility, texture: {sampleType, viewDimension}});
+          resources.push({binding: b.binding, resource: texture.createView({dimension: viewDimension})});
+        } else {
+          const kind = kindOf[b.name.replace(/_sampler$/, '')];
+          const type = b.type === 'sampler_comparison' ? 'comparison' : kind && kind[0] === 'depth' ? 'non-filtering' : 'filtering';
+          entries.push({binding: b.binding, visibility, sampler: {type}});
+          resources.push({binding: b.binding, resource: type === 'comparison' ? comparison : type === 'non-filtering' ? nearest : sampler});
+        }
+      }
+      const layout = device.createBindGroupLayout({entries});
+      groups.push({layout, group: device.createBindGroup({layout, entries: resources})});
+    }
+    program.layout = device.createPipelineLayout({bindGroupLayouts: groups.map(g => g.layout)});
+    program.groups = groups.map(g => g.group);
+  };
+  const variantsOf = fragment => [
+    ['no discard', fragment.replace(/\bdiscard;/g, '')],
+    ['constant colour (upper bound)', fragment.replace(/(fn main\([^\n]*\{)/, '$1\n    if (true) { return vec4<f32>(0.5, 0.4, 0.3, 1.); }')]
+  ];
+
+  async function runCell(program, fragment, samples, format, [w, h]) {
+    device.pushErrorScope('validation');
+    const module = device.createShaderModule({code: fragment});
+    const info = await module.getCompilationInfo();
+    const errors = info.messages.filter(m => m.type === 'error');
+    if (errors.length) { await device.popErrorScope(); throw Error('shader module rejected: ' + errors[0].message.slice(0, 120)); }
+    const pipeline = await device.createRenderPipelineAsync({layout: program.layout, vertex: {module: device.createShaderModule({code: program.vert}), entryPoint: 'main'},
+      fragment: {module, entryPoint: 'main', targets: [{format}]}, primitive: {topology: 'triangle-list', frontFace: 'cw'},
+      depthStencil: {format: 'depth24plus', depthWriteEnabled: program.depthWrite, depthCompare: 'less-equal'}, multisample: {count: samples}});
+    const scope = await device.popErrorScope();
+    if (scope) throw Error('validation: ' + scope.message.slice(0, 160));
+    const single = device.createTexture({size: [w, h], format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING});
+    const multi = samples > 1 ? device.createTexture({size: [w, h], format, sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT}) : null;
+    const depth = device.createTexture({size: [w, h], format: 'depth24plus', sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT});
+    const colorView = (multi || single).createView(), resolveView = multi ? single.createView() : undefined, depthView = depth.createView();
+    const gpu = [], done = [];
+    for (let frame = 0; frame < WARM + FRAMES; frame++) {
+      const encoder = device.createCommandEncoder();
+      const pass = encoder.beginRenderPass({colorAttachments: [{view: colorView, resolveTarget: resolveView, loadOp: 'clear', clearValue: [0, 0, 0, 1], storeOp: multi ? 'discard' : 'store'}],
+        depthStencilAttachment: {view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard'},
+        timestampWrites: timed ? {querySet: queries, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1} : undefined});
+      pass.setPipeline(pipeline);
+      program.groups.forEach((group, index) => pass.setBindGroup(index, group));
+      pass.draw(program.vertices);
+      pass.end();
+      if (timed) { encoder.resolveQuerySet(queries, 0, 2, queryBuffer, 0); encoder.copyBufferToBuffer(queryBuffer, 0, queryRead, 0, 16); }
+      const commands = encoder.finish();
+      const s = performance.now();
+      device.queue.submit([commands]);
+      await device.queue.onSubmittedWorkDone();
+      const latency = performance.now() - s;
+      let ms = null;
+      if (timed) {
+        await queryRead.mapAsync(GPUMapMode.READ);
+        const t = new BigUint64Array(queryRead.getMappedRange().slice(0));
+        queryRead.unmap();
+        ms = Number(t[1] - t[0]) / 1e6;
+      }
+      if (frame < WARM) continue;
+      done.push(latency);
+      if (ms !== null && ms > 0 && ms < 5000) gpu.push(ms);
+    }
+    single.destroy(); multi && multi.destroy(); depth.destroy();
+    return {gpu: median(gpu), done: median(done)};
+  }
+
+  for (const program of programs) {
+    buildResources(program);
+    const cells = [['x1 rgba16float', program.frag, 1, 'rgba16float', [FULL_W, FULL_H]], ['x4 rgba16float', program.frag, 4, 'rgba16float', [FULL_W, FULL_H]],
+      ['x4 rgba8unorm', program.frag, 4, 'rgba8unorm', [FULL_W, FULL_H]], ['x4 rgba16float half size', program.frag, 4, 'rgba16float', [FULL_W >> 1, FULL_H >> 1]],
+      ...variantsOf(program.frag).map(([name, code]) => ['x4 ' + name, code, 4, 'rgba16float', [FULL_W, FULL_H]])];
+    for (const [id, fragment, samples, format, size] of cells) {
+      const row = {program: program.name, id, samples, format, size: size.join('x')};
+      if (performance.now() - started > budgetMs) row.skipped = 'time budget used up';
+      else { try { Object.assign(row, await runCell(program, fragment, samples, format, size)); } catch (error) { row.skipped = String(error && error.message || error).slice(0, 200); } }
+      rows.push(row);
+    }
+  }
+  device.destroy();
+  return {rows, notes, timed, elapsed: performance.now() - started};
+}
+
+function report10(data, error) {
+  const f = (v, d = 2) => (v === null || v === undefined || !isFinite(v) ? '-' : (+v).toFixed(d));
+  const lines = ['== 10. 游戏着色器独立复现 (sky 与 boat 的发货片元着色器，自建设备，1097×968，每格 60 帧) ==',
+    '占位值: uniform 缓冲全零，纹理按声明的类型建小尺寸全零占位 (2d 与 2d-array 128²，3D 32³，深度用 depth24plus)，采样器按声明建 (比较采样器带 compare)；没有抓取真实 uniform 和纹理。',
+    'sky 用发货的顶点着色器 (全屏三角形)；boat 的顶点着色器由工具按片元输入自动生成 (铺满大半屏的 16×16 格子，varying 取占位值)，不是发货的顶点着色器。',
+    '没做的敲除变体: 逐个纹理变量、全部纹理、显式导数、循环上限。已做: 去掉 discard，片元入口直接返回常量色。'];
+  if (!data) return lines.concat(['benchmark failed: ' + error]).join('\n');
+  lines.push(`timestamp-query: ${data.timed ? 'yes' : 'no'}   elapsed ${f(data.elapsed / 1000, 1)} s`, '', 'program  cell                                     size       GPU p50 ms  done p50 ms  note');
+  for (const r of data.rows) lines.push(`${r.program.padEnd(8)} ${r.id.padEnd(40)} ${r.size.padEnd(10)} ` + (r.skipped ? 'skipped: ' + r.skipped : `${f(r.gpu).padStart(10)}  ${f(r.done).padStart(11)}`));
+  lines.push('');
+  for (const name of ['sky', 'boat']) {
+    const find = id => data.rows.find(r => r.program === name && r.id === id && !r.skipped);
+    const x1 = find('x1 rgba16float'), x4 = find('x4 rgba16float');
+    if (x1 && x4) lines.push(`${name}: x4 / x1  GPU ${f(x4.gpu)} / ${f(x1.gpu)} ms = ${f(x4.gpu / x1.gpu)}x   done ${f(x4.done)} / ${f(x1.done)} ms = ${f(x4.done / x1.done)}x`);
+    const half = find('x4 rgba16float half size');
+    if (x4 && half) lines.push(`${name}: x4 half size / full size  GPU ${f(half.gpu / x4.gpu)}x   done ${f(half.done / x4.done)}x`);
+    const fast = data.rows.filter(r => r.program === name && !r.skipped && /^x4 (no discard|constant)/.test(r.id) && x4 && (r.gpu < x4.gpu / 2 || r.done < x4.done / 2));
+    lines.push(`${name}: 让 x4 耗时下降超过一半的变体: ` + (fast.length ? fast.map(r => r.id).join('; ') : '无'));
+  }
+  lines.push(data.notes.length ? '设备错误:\n  ' + data.notes.join('\n  ') : '设备错误: 无');
+  return lines.join('\n');
+}
+
 function report(data, benchData, benchError, extra) {
   const lines = [];
   const print = (...text) => lines.push(...text);
@@ -953,7 +1131,7 @@ function loader(gameHtml, sources, settings) {
   const base = location.href.split('?')[0];
   const onlyParam = query.get('only');
   const urlFor = (name, prior, only) => base + '?' + (settings.scenes[name] ? 'practice&' + settings.scenes[name] + '&seed=9848&' : '') + (only ? 'only=' + only + '&' : '') + 'perf=' + name + '&perfdata=' + (prior || '');
-  const only = onlyParam === '7';
+  const only = onlyParam === '7' || onlyParam === '10';
   if (!stage && (onlyParam === '8' || onlyParam === '9')) { location.replace(urlFor('ablate', '', onlyParam)); return; }
   if (!stage && !only) { location.replace(urlFor('calm', '')); return; }
   const raw = query.get('perfdata');
@@ -971,7 +1149,11 @@ function loader(gameHtml, sources, settings) {
     (async () => {
       let text;
       try {
-        if (onlyParam === '9') {
+        if (onlyParam === '10') {
+          let data10 = null, error10 = '';
+          try { data10 = await fn('bench10')(tools.stats, settings.shaders10, 80000); } catch (error) { error10 = String(error && error.stack || error); }
+          text = 'LoneSail perf check (only section 10)\n' + navigator.userAgent + '\n\n' + fn('report10')(data10, error10) + '\n\ndone';
+        } else if (onlyParam === '9') {
           text = 'LoneSail perf check (only section 9)\n' + navigator.userAgent + '\n\n' + fn('report9')(prior.ablate && prior.ablate.reverse, prior.ablate ? prior.ablate.errors.join(' | ') : 'the ablation stage did not return') + '\n\ndone';
         } else if (onlyParam === '8') {
           text = 'LoneSail perf check (only section 8)\n' + navigator.userAgent + '\n\n' + fn('report8')(prior.ablate && prior.ablate.ablation, prior.ablate ? prior.ablate.errors.join(' | ') : 'the ablation stage did not return') + '\n\ndone';
@@ -1001,12 +1183,22 @@ function loader(gameHtml, sources, settings) {
   document.close();
 }
 
+// The shipped sky and boat modules (minified as the game ships them) and gpu.js's own WGSL reflection, for section 10.
+function shaderData() {
+  const {modules, programs} = shippedPrograms(path.join(root, 'src/shaders/wgsl'), ['sky', 'boat']);
+  const program = id => programs.find(p => p.id === id);
+  const gpuSource = fs.readFileSync(path.join(root, 'src/render/gpu.js'), 'utf8');
+  const from = gpuSource.indexOf('/* ---------------- WGSL reflection'), to = gpuSource.indexOf('/* ---------------- commands');
+  if (from < 0 || to < from) throw Error('gpu.js no longer has the reflection section the performance page reuses');
+  return {sky: {vert: modules[program('sky').vert], frag: modules[program('sky').frag]}, boat: {frag: modules[program('boat').frag]}, reflect: gpuSource.slice(from, to)};
+}
+
 function render() {
   const game = fs.readFileSync(qaGamePath(), 'utf8');
   if (!game.includes('<meta charset="utf-8">')) throw Error('The game page has no meta charset to inject after');
-  const sources = {shared: wrapCount.toString() + '\n' + stats.toString(), probe: probe.toString(), bench: bench.toString(), report: report.toString(), bench7: bench7.toString(), report7: report7.toString(), report8: report8.toString(), report9: report9.toString(),
+  const sources = {shared: wrapCount.toString() + '\n' + stats.toString(), probe: probe.toString(), bench: bench.toString(), report: report.toString(), bench7: bench7.toString(), report7: report7.toString(), bench10: bench10.toString(), report10: report10.toString(), report8: report8.toString(), report9: report9.toString(),
     wrapCount: '(' + wrapCount.toString() + ')', stats: '(' + stats.toString() + ')'};
-  const settings = {scenes: SCENES, next: NEXT, warmMs: WARM_MS, measureMs: MEASURE_MS, bootLimit: BOOT_LIMIT_MS, configs: CONFIGS, configWarmMs: CONFIG_WARM_MS, configMeasureMs: CONFIG_MEASURE_MS, benchBudgetMs: 55000, reverseWarmMs: 1500, reverseMeasureMs: 3000};
+  const settings = {shaders10: shaderData(), scenes: SCENES, next: NEXT, warmMs: WARM_MS, measureMs: MEASURE_MS, bootLimit: BOOT_LIMIT_MS, configs: CONFIGS, configWarmMs: CONFIG_WARM_MS, configMeasureMs: CONFIG_MEASURE_MS, benchBudgetMs: 55000, reverseWarmMs: 1500, reverseMeasureMs: 3000};
   const embed = value => JSON.stringify(value).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16));
   return `<!doctype html>
 <meta charset="utf-8">
