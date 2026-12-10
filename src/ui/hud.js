@@ -38,6 +38,7 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { S, recoveredVoyage } from '../voyage/state.js';
 import { showDockModels } from '../render/passes/dock-preview.js';
 import { Ledger } from '../storage/ledger.js';
+import { initTelemetrySwitch } from '../diagnostics/panel.js';
 import { readLocal, readSession, removeLocal, removeSession, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 import { SaveArchive } from '../storage/save-archive.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
@@ -198,6 +199,7 @@ const UI = {
       this.previewHotkeys = previewKeys.checked;
       writeLocal('lone-sail.preview-hotkeys', this.previewHotkeys ? '1' : '0');
     });
+    initTelemetrySwitch(byId('telemetry-toggle'));
     byId('save-export').onclick = () => SaveArchive.exportFile();
     if (isVoyagePreview()) {
       byId('campaign-save-help').hidden=true;

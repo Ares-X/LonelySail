@@ -1,0 +1,224 @@
+// The engine telemetry collector (#435). It exists only while the player has the diagnostic switch on: start() allocates
+// the rings and hooks the submit counters in gpu.js, stop() drops both, so a session without the switch has no samples,
+// no extra GPU queries and no per-frame work. The frame loop calls timeFrame() and frame(); everything else is read
+// on demand by report.js.
+import { adapter, device } from '../render/context.js';
+import { canTimeFrames, observeGpu, timeNextFrame } from '../render/gpu.js';
+import { RT, RenderResolution, renderProfiles, tierPipelines } from '../render/targets.js';
+import { bootRoot } from '../startup/cover-state.js';
+import { Ring, summarize } from './stats.js';
+
+const WINDOW_MS = 30000;
+// 240 frames a second for the whole window; the GPU is sampled at ~5 Hz, so a few hundred cover it.
+const FRAME_CAPACITY = 7200, GPU_CAPACITY = 512, EVENT_CAPACITY = 64;
+const GPU_SAMPLE_INTERVAL_MS = 200, LARGE_TEXTURE_BYTES = 4 << 20;
+// Bytes a texel takes. A format not listed has its textures counted and their size left unknown.
+const texelBytes = {rgba16float:8, rgba8unorm:4, 'rgba8unorm-srgb':4, rg8unorm:2, rg16float:4, rgba32float:16,
+  depth24plus:4, depth16unorm:2};
+
+const tierName = () => RT.profile === renderProfiles.high ? 'high' : RT.profile === renderProfiles.medium ? 'medium' : RT.profile === renderProfiles.low ? 'low' : null;
+const SWITCH_CAPACITY = 16;
+const roleOf = label => /reflection|倒影|sky probe/i.test(label) ? 'reflection' : /shadow|日影|树影/i.test(label) ? 'shadow' : 'main';
+
+function textureBytes(size, format, levels, samples, volume) {
+  const bytes = texelBytes[format];
+  if (!bytes) return null;
+  let texels = 0;
+  for (let level = 0; level < levels; level++) {
+    const depth = size[2] ?? 1;
+    texels += Math.max(1, size[0] >> level) * Math.max(1, size[1] >> level) * (volume ? Math.max(1, depth >> level) : depth);
+  }
+  return texels * bytes * samples;
+}
+
+// What gpu.js tells us it submitted. Counts are submissions from our own draw paths, not rasterised work.
+function createSink(state) {
+  return {
+    pass(label) {
+      const key = label ?? '(未命名)';
+      let pass = state.passes.get(key);
+      if (!pass) {
+        state.passes.set(key, pass = {label:key, role:roleOf(key), draws:0, triangles:0, lastDraws:0, lastTriangles:0, gpuMs:null, gpuAt:0, gpuSamples:0});
+        state.passList.push(pass);
+      }
+      state.current = pass;
+      state.counts.passes++;
+    },
+    draw(count, instances, topology) {
+      const triangles = (topology === 'triangle-strip' ? Math.max(0, count - 2) : Math.floor(count / 3)) * instances;
+      state.counts.draws++;
+      state.counts.triangles += triangles;
+      state.current.draws++;
+      state.current.triangles += triangles;
+    },
+    texture(label, size, format, levels, samples, volume) {
+      const bytes = textureBytes(size, format, levels, samples, volume), r = state.resources;
+      r.textures++;
+      if (bytes === null) r.unknownTextures++;
+      else {
+        r.textureBytes += bytes;
+        if (bytes >= LARGE_TEXTURE_BYTES) Telemetry.event('texture', `${label ?? '(未命名)'} ${size.join('×')} ${format} 估算 ${(bytes / 1048576).toFixed(1)} MiB`);
+      }
+    },
+    buffer(bytes) { state.resources.buffers++; state.resources.bufferBytes += bytes; }
+  };
+}
+
+function createState() {
+  const state = {
+    startedAt: performance.now(), generation: 0,
+    interval: new Ring(FRAME_CAPACITY),   // ms between visible animation-frame callbacks
+    present: new Ring(FRAME_CAPACITY),    // ms between frames actually drawn
+    simulation: new Ring(FRAME_CAPACITY), // ms of simulation CPU
+    submit: new Ring(FRAME_CAPACITY),     // ms the render() call took on the CPU (command recording and submit)
+    callback: new Ring(FRAME_CAPACITY),   // ms the whole animation-frame callback took on the CPU
+    switches: [],                          // the newest SWITCH_CAPACITY quality-tier or size changes
+    gpu: new Ring(GPU_CAPACITY),          // ms of GPU time of the whole frame (timestamp-query)
+    passes: new Map(), passList: [], current: null,
+    counts: {draws:0, triangles:0, passes:0}, last: {draws:0, triangles:0, passes:0},
+    resources: {textures:0, textureBytes:0, unknownTextures:0, buffers:0, bufferBytes:0},
+    lastFrameAt: 0, lastPresentAt: 0, paused: false,
+    gpuPending: false, nextGpuAt: 0, gpuAt: 0, gpuRequests: 0, gpuSamples: 0,
+    eventTimes: new Float64Array(EVENT_CAPACITY), eventKinds: new Array(EVENT_CAPACITY), eventTexts: new Array(EVENT_CAPACITY),
+    eventHead: 0, eventCount: 0, eventsTotal: 0, deviceLost: 0,
+    level: -1, width: 0, height: 0, tier: null
+  };
+  state.sink = createSink(state);
+  return state;
+}
+
+let watcher = null;
+function watchPage() {
+  const visibility = () => Telemetry.event('visibility', document.hidden ? '页面进入后台' : '页面回到前台');
+  const failed = event => Telemetry.event('error', String(event.message ?? event.reason?.message ?? event.reason ?? '').slice(0, 200));
+  const boot = new MutationObserver(() => Telemetry.event('boot', `boot=${bootRoot.dataset.boot}${bootRoot.hasAttribute('data-scene-presented') ? ' 首帧已呈现' : ''}`));
+  document.addEventListener('visibilitychange', visibility);
+  window.addEventListener('error', failed);
+  window.addEventListener('unhandledrejection', failed);
+  boot.observe(bootRoot, {attributeFilter:['data-boot', 'data-scene-presented']});
+  return () => {
+    document.removeEventListener('visibilitychange', visibility);
+    window.removeEventListener('error', failed);
+    window.removeEventListener('unhandledrejection', failed);
+    boot.disconnect();
+  };
+}
+
+const Telemetry = {
+  enabled: false, state: null,
+  get gpuSupported() { return canTimeFrames; },
+  start() {
+    if (this.enabled) return;
+    const state = this.state = createState();
+    this.enabled = true;
+    observeGpu(state.sink);
+    watcher = watchPage();
+    this.event('start', `诊断开启，boot=${bootRoot.dataset.boot}${bootRoot.hasAttribute('data-scene-presented') ? ' 首帧已呈现' : ''}`);
+  },
+  stop() {
+    if (!this.enabled) return;
+    observeGpu(null);
+    watcher();
+    // A GPU read-back still in flight finds a different state and is dropped.
+    this.enabled = false;
+    this.state = null;
+  },
+  // A low-frequency event: kind is a short tag, text a sentence. The ring keeps the newest EVENT_CAPACITY.
+  event(kind, text) {
+    const s = this.state;
+    s.eventTimes[s.eventHead] = performance.now();
+    s.eventKinds[s.eventHead] = kind;
+    s.eventTexts[s.eventHead] = text;
+    s.eventHead = (s.eventHead + 1) % EVENT_CAPACITY;
+    s.eventCount = Math.min(EVENT_CAPACITY, s.eventCount + 1);
+    s.eventsTotal++;
+  },
+  deviceLost() {
+    this.state.deviceLost++;
+    this.event('device-lost', '显卡设备丢失，页面将以低显存模式重载一次');
+  },
+  events() {
+    const s = this.state, out = [];
+    for (let i = 0; i < s.eventCount; i++) {
+      const at = (s.eventHead - s.eventCount + i + EVENT_CAPACITY) % EVENT_CAPACITY;
+      out.push({t:Math.round(s.eventTimes[at]), kind:s.eventKinds[at], text:s.eventTexts[at]});
+    }
+    return out;
+  },
+  // Called once per animation frame, before render(), by the loop. Whole-frame GPU time and every pass's time come
+  // from one timestamp-query read-back; the quality controller's request for the same frame is shared (gpu.js), and
+  // a read-back still in flight means this frame is not timed. Nothing here waits for the GPU.
+  timeFrame(now) {
+    const s = this.state;
+    if (!canTimeFrames || s.gpuPending || now < s.nextGpuAt) return;
+    s.gpuPending = true;
+    s.nextGpuAt = now + GPU_SAMPLE_INTERVAL_MS;
+    s.gpuRequests++;
+    timeNextFrame().then(frame => {
+      if (this.state !== s) return;
+      s.gpuPending = false;
+      this.recordGpu(s, frame);
+    }, () => { s.gpuPending = false; });   // the device was lost, or the read-back failed: no sample
+  },
+  recordGpu(s, {seconds, passes}) {
+    const at = performance.now();
+    s.gpuAt = at;
+    s.gpuSamples++;
+    // Zero or negative: the timestamps were not usable (disjoint). Drop it rather than show it.
+    if (!(seconds > 0)) return;
+    s.gpu.push(at, seconds * 1000);
+    for (const {label, seconds: passSeconds} of passes) {
+      const pass = s.passes.get(label);
+      if (pass && passSeconds >= 0) { pass.gpuMs = passSeconds * 1000; pass.gpuAt = at; pass.gpuSamples++; }
+    }
+  },
+  // Called once per animation frame after the draw decision. elapsed is seconds since the previous callback (0 while
+  // paused or on the first), simulationMs the CPU the simulation took, submitMs the CPU of render(), drew whether a
+  // frame was submitted (false on an eco-mode skipped frame).
+  frame(now, elapsed, simulationMs, submitMs, callbackMs, drew, paused) {
+    const s = this.state;
+    s.lastFrameAt = now;
+    s.paused = paused;
+    if (elapsed > 0) {
+      s.interval.push(now, elapsed * 1000);
+      s.simulation.push(now, simulationMs);
+      s.callback.push(now, callbackMs);
+    } else s.lastPresentAt = 0;
+    if (drew) {
+      if (s.lastPresentAt) s.present.push(now, now - s.lastPresentAt);
+      s.lastPresentAt = now;
+      s.submit.push(now, submitMs);
+      Object.assign(s.last, s.counts);
+      for (let i = 0; i < s.passList.length; i++) { s.passList[i].lastDraws = s.passList[i].draws; s.passList[i].lastTriangles = s.passList[i].triangles; }
+    }
+    for (let i = 0; i < s.passList.length; i++) s.passList[i].draws = s.passList[i].triangles = 0;
+    s.counts.draws = s.counts.triangles = s.counts.passes = 0;
+    const tier = tierName();
+    // Recorded when the targets are reallocated or the tier changes, not when the controller first asks: a switch
+    // waits for its pipelines to compile, and the size it lands on is what the player sees.
+    if (s.width !== RT.w || s.height !== RT.h || s.tier !== tier) {
+      if (s.level !== -1) {
+        const change = {t:Math.round(now), fromLevel:s.level, toLevel:RenderResolution.level, fromTier:s.tier, toTier:tier,
+          from:`${s.width}×${s.height}`, to:`${RT.w}×${RT.h}`};
+        if (s.switches.push(change) > SWITCH_CAPACITY) s.switches.shift();
+        this.event('quality', `画质 ${s.tier ?? 'N/A'} L${s.level}→${tier ?? 'N/A'} L${RenderResolution.level}，内部尺寸 ${change.from}→${change.to}`);
+      }
+      s.level = RenderResolution.level; s.width = RT.w; s.height = RT.h; s.tier = tier;
+    }
+  },
+  // Pipeline compilations a tier switch has started and not finished (targets.js tierPipelines).
+  compiling() { return tierPipelines.done.size - tierPipelines.ready.size; },
+  // Summaries of the last 30 seconds. Sorts the rings, so call it at HUD or export rate, not per frame.
+  summaries(now) {
+    const s = this.state, since = now - WINDOW_MS;
+    return {interval:summarize(s.interval, since), present:summarize(s.present, since), simulation:summarize(s.simulation, since),
+      submit:summarize(s.submit, since), callback:summarize(s.callback, since), gpu:summarize(s.gpu, since)};
+  },
+  adapterInfo() {
+    const {vendor, architecture, device: model, description} = adapter.info;
+    return {vendor, architecture, device:model, description, features:{timestampQuery:canTimeFrames},
+      maxTextureDimension2D:device.limits.maxTextureDimension2D};
+  }
+};
+
+export { Telemetry, WINDOW_MS, tierName };

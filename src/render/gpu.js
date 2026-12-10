@@ -120,15 +120,24 @@ const timeQueries = canTimeFrames ? {
   set:device.createQuerySet({type:'timestamp', count:2 * MAX_TIMED_PASSES}),
   resolved:device.createBuffer({label:'frame timestamps', size:16 * MAX_TIMED_PASSES, usage:GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC})
 } : null;
-let timeRequest = null; // {resolve, reject}: the next submission is timed
+let timeRequest = null; // {promise, resolve, reject}: the next submission is timed
 let frameTiming = null; // the same plus the labels of the passes begun so far, while a timed submission is open
-// Resolves with {seconds, passes:[{label, seconds}]} once the timestamps of the next frame have been read back.
+// Resolves with {seconds, passes:[{label, seconds}]} once the timestamps of the next frame have been read back. Askers
+// that want the same frame (the quality controller, the telemetry panel) share one request, so one frame is timed once.
 function timeNextFrame() {
   if (!canTimeFrames) throw Error('This device has no timestamp-query feature');
-  if (timeRequest) throw Error('A frame is already waiting to be timed');
-  return new Promise((resolve, reject) => { timeRequest = {resolve, reject}; });
+  if (timeRequest) return timeRequest.promise;
+  const request = {};
+  request.promise = new Promise((resolve, reject) => { request.resolve = resolve; request.reject = reject; });
+  timeRequest = request;
+  return request.promise;
 }
+// The telemetry panel's view of what is submitted: pass(label), draw(count, instances, topology), texture(...), buffer(bytes).
+// null unless the panel is on, so a frame without it costs one comparison per call.
+let sink = null;
+function observeGpu(observer) { sink = observer; }
 function beginRenderPass(descriptor, label) {
+  sink?.pass(label);
   if (frameTiming) {
     const slot = frameTiming.labels.length * 2;
     if (!label) throw Error('A pass of a timed frame needs a label');
@@ -260,6 +269,7 @@ const repeat = {addressModeU:'repeat', addressModeV:'repeat', addressModeW:'repe
 // has one sample, copied out of (the comparison and capture tools read targets back).
 function makeTexture({label, size, format, view = '2d', mips = false, samples = 1, filter = linear, target = false}) {
   const levels = mips ? Math.floor(Math.log2(Math.max(size[0], size[1]))) + 1 : 1;
+  sink?.texture(label, size, format, levels, samples, view === '3d');
   const texture = device.createTexture({label, size, format, dimension:view === '3d' ? '3d' : '2d', mipLevelCount:levels, sampleCount:samples,
     usage:GPUTextureUsage.TEXTURE_BINDING | (samples > 1 ? 0 : GPUTextureUsage.COPY_DST) | (target ? GPUTextureUsage.RENDER_ATTACHMENT : 0) |
       (target && samples === 1 ? GPUTextureUsage.COPY_SRC : 0)});
@@ -283,16 +293,18 @@ function makeTarget({color = [], depth = null, samples = 1}) {
 // The canvas hands out a new texture every frame.
 const canvasTarget = {...targetFormat([canvasFormat]), views:[() => canvasContext.getCurrentTexture().createView()], depthView:null};
 // clear: colour to clear to, otherwise the attachment is loaded. depth: likewise. resolve: single-sample texture
-// that receives the multisampled colour when the pass ends. scissor: [x, y, width, height] in pixels. viewport: the same,
+// that receives the multisampled colour when the pass ends. keepColor, keepDepth: false discards the attachment's contents when the
+// pass ends, so a multisampled attachment that is resolved or not read again is never written to memory (a tile-based GPU keeps it
+// on chip). scissor: [x, y, width, height] in pixels. viewport: the same,
 // where the pass's triangles land (GL's viewport; rows count as the target's own, which the offscreen vertex stage keeps from the bottom).
 // occlusion: the pass may hold one occlusion query. label: names the pass in GPU timings and validation messages.
-function beginPass(to, {clear, depth, resolve, keepColor = true, label, scissor, viewport, occlusion:queried = false} = {}) {
+function beginPass(to, {clear, depth, resolve, keepColor = true, keepDepth = true, label, scissor, viewport, occlusion:queried = false} = {}) {
   target = to;
   pass = beginRenderPass({
     occlusionQuerySet:queried ? occlusion.set : undefined,
     colorAttachments:to.views.map(view => ({view:typeof view === 'function' ? view() : view, resolveTarget:resolve?.view,
       loadOp:clear ? 'clear' : 'load', clearValue:clear, storeOp:keepColor ? 'store' : 'discard'})),
-    depthStencilAttachment:to.depthView ? {view:to.depthView, depthLoadOp:depth === undefined ? 'load' : 'clear', depthClearValue:depth, depthStoreOp:'store'} : undefined
+    depthStencilAttachment:to.depthView ? {view:to.depthView, depthLoadOp:depth === undefined ? 'load' : 'clear', depthClearValue:depth, depthStoreOp:keepDepth ? 'store' : 'discard'} : undefined
   }, label);
   if (scissor) pass.setScissorRect(...scissor);
   if (viewport) pass.setViewport(...viewport, 0, 1);
@@ -388,6 +400,7 @@ function preparePipelines(uses, progress) {
 // streamed: {data, length}, the first `length` elements of a typed array, for a mesh made with instance attributes
 // (makeMesh's third argument); it is read by this draw only. Instance i reads element i of it, firstInstance included.
 function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1, streamed = null, firstInstance = 0) {
+  sink?.draw(count, instances, mesh.topology);
   const key = pipelineKey(target, mesh, state);
   let pipeline = P.pipelines.get(key);
   if (!pipeline) P.pipelines.set(key, pipeline = device.createRenderPipeline(pipelineDescriptor(P, target, mesh, state)));
@@ -424,6 +437,7 @@ function streamInstances({data, length}) {
 /* ---------------- meshes ---------------- */
 const paddedSize = bytes => Math.max(4, Math.ceil(bytes / 4) * 4);
 function makeBuffer(data, usage, capacity = data.byteLength) {
+  sink?.buffer(paddedSize(capacity));
   const buffer = device.createBuffer({size:paddedSize(capacity), usage:usage | GPUBufferUsage.COPY_DST});
   if (data.byteLength) updateBuffer(buffer, data);
   return buffer;
@@ -524,7 +538,7 @@ function resolveDepth(from, to) {
 
 export {
   State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
-  makeIndex, makeMesh, makeTarget, makeTexture, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
+  makeIndex, makeMesh, makeTarget, makeTexture, observeGpu, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
   timeNextFrame, trilinear, updateBuffer, vertexLayout, withCommands, writeTexture,
   copyTextureToBuffer
 };

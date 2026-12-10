@@ -155,7 +155,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
     setU(P,'uLandRange',terrain==='shade' ? 1 : 0);
   }else if(terrain==='resolve'){
-    setU(P,'uCamPos',eye); bindTexture(P,'uShaded',RT.sceneTex);
+    setU(P,'uCamPos',eye); bindTexture(P,'uShaded',RT.shadedTex);
   }
   setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored);
   const viewScale=.5/Math.tan(Cam.fov/2);

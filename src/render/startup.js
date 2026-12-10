@@ -102,7 +102,8 @@ function finishStartupPrograms() {
 }
 
 // Pipelines compile off the main thread while the CPU builds the world. The tier compiled here is the one the first
-// scene targets are allocated for; targets.js asks for the other when the adaptive quality is about to switch to it.
+// scene targets are allocated for; the other follows once the first frame can be drawn, so that a switch of tier finds its
+// pipelines compiled (targets.js waits for them if it comes sooner).
 function startRenderer(onReady) {
   const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample;
   const uses=startupPipelines(multisampled), started=performance.now();
@@ -117,6 +118,7 @@ function startRenderer(onReady) {
     pipelinesReady=true;
     bootWork('renderer','正在绘制海面',uses.length+1,uses.length+2);
     onReady();
+    tierPipelines.prepare(!multisampled);
   }).catch(error=>{
     haltVoyage('海面未能启动。请刷新页面重试。',error);
     console.error(error);

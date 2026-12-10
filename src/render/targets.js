@@ -173,13 +173,13 @@ new ResizeObserver(([entry]) => {
 }).observe(canvas);
 
 function releaseSceneTargets() {
-  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','mistTex']) {
+  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','mistTex']) {
     RT[key]?.texture.destroy();
     RT[key]=null;
   }
   if (RT.mirrorHalf) { RT.mirrorHalf.tex.texture.destroy(); RT.mirrorHalf.depth.texture.destroy(); }
   for (const b of RT.bl) b.t.texture.destroy();
-  for (const key of ['sceneFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf']) RT[key]=null;
+  for (const key of ['sceneFBO','shadedFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf']) RT[key]=null;
   RT.bl=[];
   RT.w=RT.h=0;
 }
@@ -226,6 +226,9 @@ function allocateSceneTargets(w,h,profile) {
     RT.msC = makeTexture({label:'场景 ×4',size:[w,h],format:COLOR_FORMAT,samples:4,target:true});
     RT.msD = makeTexture({label:'场景深度 ×4',size:[w,h],format:DEPTH_FORMAT,samples:4,target:true});
     RT.ms = makeTarget({color:[RT.msC],depth:RT.msD,samples:4});
+    // The scene pass resolves into the composite texture as it ends, so the image it copies from is a texture of its own.
+    RT.shadedTex = makeTexture({label:'着色图像',size:[w,h],format:COLOR_FORMAT,target:true});
+    RT.shadedFBO = makeTarget({color:[RT.shadedTex],depth:RT.sceneDepth});
   }
   // The single-sample composite target can first carry the land shaded once per
   // pixel. Its alpha then stores a distance, which needs the half-float format.
