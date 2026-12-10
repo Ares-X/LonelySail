@@ -1,7 +1,7 @@
 import { COLOR_FORMAT, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import { bootWork } from '../startup/cover-state.js';
-import { RT, RenderResolution, tierPipelines } from './targets.js';
+import { RT, RenderResolution, rememberRenderLevel, tierPipelines } from './targets.js';
 import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, vertexLayout } from './gpu.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
@@ -112,6 +112,7 @@ function finishStartupPrograms() {
 // scene targets are allocated for; the other follows once the first frame can be drawn, so that a switch of tier finds its
 // pipelines compiled (targets.js waits for them if it comes sooner).
 function startRenderer(onReady) {
+  rememberRenderLevel();
   const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample;
   const uses=startupPipelines(multisampled), started=performance.now();
   tierPipelines.compile=tier=>preparePipelines(startupPipelines(tier));
