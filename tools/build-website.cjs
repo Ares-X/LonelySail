@@ -8,6 +8,7 @@ const {bundleObserver, mediaReference, observerPage} = require('./game-runtime.c
 const {webAnalytics} = require('./web-analytics.cjs');
 const {locales} = require('./website-locales.cjs');
 const {passages} = require('./website-passages.cjs');
+const {assetReader, prepareAssets} = require('./prepare-assets.cjs');
 
 const root = path.resolve(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, 'website', name), 'utf8');
@@ -24,6 +25,7 @@ const escapeText = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quo
 function websiteFiles(preview = false, observerBundle = bundleObserver()) {
   const files = new Map();
   const media = new Map();
+  const readAsset = assetReader(root);
   const mount = preview ? '/discover/' : '/';
   const targetGame = preview ? '/' : game;
   function asset(name, content) {
@@ -34,7 +36,7 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
     return '/' + file;
   }
   function mediaURL(name) {
-    if (!media.has(name)) media.set(name, asset(name, fs.readFileSync(path.join(root, name))));
+    if (!media.has(name)) media.set(name, asset(name, readAsset(name)));
     return media.get(name);
   }
   function resource(name) {
@@ -128,7 +130,8 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
   return files;
 }
 
-if (require.main === module) {
+async function main() {
+  await prepareAssets(root);
   const dir = path.join(root, 'dist-wiki');
   const output = websiteFiles();
   for (const [name, content] of output) {
@@ -146,3 +149,4 @@ if (require.main === module) {
 }
 
 module.exports = {websiteFiles};
+if (require.main === module) main();

@@ -15,7 +15,8 @@ function jobsFor(check) {
 const checks = [];
 const shared = ['src/game-entry.js', 'tools/bundle-game.cjs', 'tools/build-game.cjs',
   'tools/qa-build.cjs', 'tools/qa-bundle.cjs', 'tools/browser.cjs', '.github/workflows/check.yml',
-  '.github/ci/chromium.cjs', '.github/ci/select-gameplay.cjs', 'package.json', 'package-lock.json'];
+  '.github/ci/chromium.cjs', '.github/ci/select-gameplay.cjs', 'package.json', 'package-lock.json',
+  'assets.lock.json', 'tools/prepare-assets.cjs'];
 function touched(paths) {
   return paths.some(path => changed.some(file => path.endsWith('/') ? file.startsWith(path) : file === path));
 }

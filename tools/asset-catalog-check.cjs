@@ -6,6 +6,7 @@ const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const {renderBuild} = require('./build-game.cjs');
+const {preparedManifest} = require('./prepare-assets.cjs');
 const catalog = require('../assets/catalog.json');
 
 // The same bytes must reach the browser from both entry points. A GLB with an
@@ -13,7 +14,10 @@ const catalog = require('../assets/catalog.json');
 const online = renderBuild(true);
 const [[, offline]] = renderBuild(false);
 // Every shipped model is catalogued with enough provenance to redistribute it.
-const shipped = execFileSync('git', ['ls-files', '*.glb'], {cwd: path.join(__dirname, '../assets'), encoding: 'utf8'}).split('\n').filter(Boolean);
+const formal = preparedManifest(path.join(__dirname, '..'));
+const shipped = formal
+  ? formal.filter(file => file.path.endsWith('.glb')).map(file => file.path.slice('assets/'.length))
+  : execFileSync('git', ['ls-files', '*.glb'], {cwd: path.join(__dirname, '../assets'), encoding: 'utf8'}).split('\n').filter(Boolean);
 assert.deepEqual(shipped.sort(), catalog.map(asset => asset.file).sort(), 'Each GLB under assets/ needs one entry in assets/catalog.json');
 for (const asset of catalog) {
   for (const field of ['usage', 'source', 'author', 'license', 'licenseURL', 'changes']) {

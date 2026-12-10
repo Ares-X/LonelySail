@@ -7,3 +7,5 @@ node_modules/
 /lonelysail.html
 /dist-wiki/
 /dist-assets/
+/.cache/asset-blobs/
+/assets/
