@@ -18,8 +18,12 @@ const {qaGamePath} = require('../qa-build.cjs');
 const root = path.resolve(__dirname, '../..');
 const outFile = path.join(root, 'output/webgpu/perf-check.html');
 const WARM_MS = 3000, MEASURE_MS = 10000, BOOT_LIMIT_MS = 150000;
-const SCENES = {calm: 'scene=02', storm: 'scene=04'};
-const NEXT = {calm: 'storm', storm: 'report'};
+const SCENES = {calm: 'scene=02', storm: 'scene=04', msaa: 'scene=02'};
+const NEXT = {calm: 'storm', storm: 'msaa', msaa: 'report'};
+const CONFIG_WARM_MS = 3000, CONFIG_MEASURE_MS = 8000;
+// [name, multisampled, pixels, night]. Pixel counts are those of 1329x800 and 1595x960; the game fixes the aspect ratio.
+const CONFIGS = [['A', false, 1329 * 800, false], ['B', true, 1329 * 800, false], ['C', false, 1595 * 960, false], ['D', true, 1595 * 960, false],
+  ['E', true, 1329 * 800, true], ['F', false, 1329 * 800, true]];
 
 // ---- shared by the injected script and the report page (both are serialised with toString) ----
 function wrapCount(counts, proto, name, key) {
@@ -61,6 +65,19 @@ function probe(config) {
     [E, 'beginRenderPass', 'pass'], [P, 'setPipeline', 'setPipeline'], [P, 'setBindGroup', 'setBindGroup'], [P, 'setVertexBuffer', 'setVertexBuffer'],
     [P, 'draw', 'draw'], [P, 'drawIndexed', 'draw'], [P, 'drawIndirect', 'draw'], [P, 'drawIndexedIndirect', 'draw'],
     [GPUCanvasContext.prototype, 'getCurrentTexture', 'getCurrentTexture']]) wrapCount(C, proto, name, key);
+  // What each pass does with its attachments, by label, for the window being measured.
+  const countedPass = E.beginRenderPass;
+  E.beginRenderPass = function (descriptor) {
+    if (win && descriptor) {
+      const label = descriptor.label || '(no label)';
+      const op = a => (a.loadOp || '-') + '/' + (a.storeOp || '-') + (a.resolveTarget ? '+resolve' : '');
+      const text = 'color[' + (descriptor.colorAttachments || []).map(op).join(', ') + '] depth[' +
+        (descriptor.depthStencilAttachment ? (descriptor.depthStencilAttachment.depthLoadOp || '-') + '/' + (descriptor.depthStencilAttachment.depthStoreOp || '-') : 'none') + ']';
+      const entry = win.passDesc[label] || (win.passDesc[label] = {n: 0, texts: {}});
+      entry.n++; entry.texts[text] = (entry.texts[text] || 0) + 1;
+    }
+    return countedPass.apply(this, arguments);
+  };
   const nativeDone = Q.onSubmittedWorkDone;
   const originalModule = D.createShaderModule;
   D.createShaderModule = function () {
@@ -172,9 +189,19 @@ function probe(config) {
     const q = qa();
     return q ? tierName() + ' level ' + q.RenderResolution.level + (q.RenderResolution.automatic ? ' auto' : ' fixed') + ' targets ' + q.RT.w + 'x' + q.RT.h : 'sailQA missing';
   };
+  // Per label: the GPU time of the label's passes summed within one timed frame, and how many such passes the frame had.
+  const passStats = timed => {
+    const byLabel = {};
+    for (const frame of timed) {
+      const sums = {}, counts = {};
+      for (const pass of frame.passes) { sums[pass.label] = (sums[pass.label] || 0) + pass.seconds * 1000; counts[pass.label] = (counts[pass.label] || 0) + 1; }
+      for (const label in sums) { const e = byLabel[label] || (byLabel[label] = {ms: [], counts: []}); e.ms.push(sums[label]); e.counts.push(counts[label]); }
+    }
+    return Object.fromEntries(Object.entries(byLabel).map(([label, e]) => [label, {...stats(e.ms), perFrame: stats(e.counts).mean}]));
+  };
   const startWindow = name => {
     win = {name, id: ++windowId, intervals: [], cpu: [], gpu: [], per: Object.fromEntries(per.map(k => [k, []])), sync: [], tiers: [], start: rel(),
-      startState: targetState(), startCounts: {...C}, asyncAtStart: asyncPipelines.starts.length};
+      startState: targetState(), startCounts: {...C}, asyncAtStart: asyncPipelines.starts.length, timed: [], passDesc: {}};
     prevSnap = null; openFrame = false; frameT = -1; win.lastState = win.startState;
   };
   const endWindow = () => {
@@ -184,6 +211,8 @@ function probe(config) {
       cpu: stats(w.cpu), gpu: stats(w.gpu), per: Object.fromEntries(per.map(k => [k, stats(w.per[k])])),
       sync: sync.pipelines.filter(p => p.t >= w.start).map(p => [p.label, +p.ms.toFixed(2), +p.t.toFixed(0)]),
       asyncPipelinesDuring: asyncPipelines.starts.length - w.asyncAtStart,
+      startAt: Math.round(w.start), endAt: Math.round(rel()),
+      frameGpu: stats(w.timed.map(t => t.seconds * 1000)), passGpu: passStats(w.timed), passDesc: w.passDesc,
       errors: R.errors.length};
     return out;
   };
@@ -238,6 +267,37 @@ function probe(config) {
     const text = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
     location.replace(config.nextBase + encodeURIComponent(text));
   };
+  // The fixed-configuration stage: adaptive quality off, the multisampling and the pixel count set, and read back from the game.
+  const runConfigs = async () => {
+    const q = qa(), RR = q.RenderResolution, T = q.RT;
+    RR.automatic = false;
+    const recordGpu = q.Telemetry.recordGpu;
+    q.Telemetry.recordGpu = function (state, frame) { if (win) win.timed.push(frame); return recordGpu.call(this, state, frame); };
+    q.Telemetry.start();
+    R.configs = [];
+    for (const [name, multisampled, pixels, night] of config.configs) {
+      phase = 'config-' + name;
+      T.quality = 1; T.skipMSAA = !multisampled;
+      RR.density = () => Math.sqrt(pixels / (Math.max(1, RR.width) * Math.max(1, RR.height)));
+      if (night) { q.Weather.hour = 23; q.Weather.hourTgt = null; }
+      const settleBy = performance.now() + 60000;
+      // resize() leaves the targets alone while the size and tier are unchanged, so a change of multisampling alone forces a new allocation.
+      if (!!T.ms !== multisampled) T.profile = null;
+      for (;;) {
+        q.resize();
+        if (!T.confirming && T.w && T.profile === RR.profile() && !!T.ms === multisampled && Math.abs(T.w * T.h - pixels) / pixels < .05) break;
+        if (performance.now() > settleBy) { fail('config ' + name + ' did not settle: ' + targetState() + ' ms=' + !!T.ms); break; }
+        setStatus('配置 ' + name + ' 切换中');
+        await sleep(100);
+      }
+      for (let left = config.configWarmMs; left > 0; left -= 500) { setStatus('配置 ' + name + ' 预热 ' + (left / 1000).toFixed(1) + ' s'); await sleep(500); }
+      startWindow(name);
+      const readback = {w: T.w, h: T.h, multisampled: !!T.ms, tier: tierName(), hour: q.Weather.hour, skipMSAA: !!T.skipMSAA};
+      for (let left = config.configMeasureMs; left > 0; left -= 500) { setStatus('配置 ' + name + ' 测量 ' + (left / 1000).toFixed(1) + ' s'); await sleep(500); }
+      R.configs.push({name, requestedMultisample: multisampled, requestedPixels: pixels, night, readback, ...endWindow(), readbackEnd: {w: T.w, h: T.h, multisampled: !!T.ms}});
+    }
+    q.Telemetry.stop();
+  };
   (async () => {
     try {
       const deadline = performance.now() + config.bootLimit;
@@ -248,7 +308,11 @@ function probe(config) {
         await sleep(250);
       }
       if (booted() === 'error') fail('boot error: ' + (document.getElementById('err') || {textContent: ''}).textContent.slice(0, 600));
-      if (booted() === 'ready' && qa()) {
+      if (booted() === 'ready' && qa() && config.stage === 'msaa') {
+        R.bootEnd = rel();
+        R.env = env();
+        await runConfigs();
+      } else if (booted() === 'ready' && qa()) {
         R.bootEnd = rel();
         phase = 'warmup';
         for (let left = config.warmMs; left > 0; left -= 500) { setStatus('预热 ' + (left / 1000).toFixed(1) + ' s'); await sleep(500); }
@@ -274,7 +338,7 @@ function probe(config) {
     } catch (error) { fail('probe: ' + (error && error.stack || error)); }
     next();
   })();
-  setTimeout(() => { fail('stage watchdog'); next(); }, config.bootLimit + config.warmMs * 2 + config.measureMs * 2 + 60000);
+  setTimeout(() => { fail('stage watchdog'); next(); }, config.bootLimit + config.warmMs * 2 + config.measureMs * 2 + 60000 + (config.configs.length + 1) * (config.configWarmMs + config.configMeasureMs + 60000));
 }
 
 // ---- the report page: a benchmark of what one API call costs here, and the text of everything ----
@@ -429,6 +493,33 @@ function report(data, benchData, benchError) {
       `  submit + onSubmittedWorkDone for 20000 draw units (empty 64x64 target): raw ${ms(benchData.raw.submitAndDoneMs)}   wrapped ${ms(benchData.wrapped.submitAndDoneMs)}`,
       '  idle queue round trip (empty submit -> onSubmittedWorkDone): ' + sum(benchData.idleDone));
   } else print('benchmark failed: ' + benchError);
+  print('', '== 6. 多重采样对照 (calm，自适应画质关，每个配置预热 3 秒后测 8 秒；E、F 在夜间 23:00，使最终合成通道不读深度) ==');
+  const msaa = data.msaa;
+  if (msaa && msaa.configs && msaa.configs.length) {
+    print('档位固定为 high，只用 RT.skipMSAA 开关多重采样，内部像素数由 RenderResolution.density 设定；下面的尺寸、是否多重采样、各通道都是从游戏状态读回。',
+      '同一配置的所有样本都落在该配置自己的窗口内，各窗口按时间先后互不重叠；通道时间来自 timestamp-query，约每 200 ms 一次采样。');
+    for (const c of msaa.configs) {
+      const r = c.readback, passes = Object.entries(c.passGpu).sort((x, y) => y[1].p50 - x[1].p50);
+      const depthPass = Object.keys(c.passDesc).filter(l => /depth resolve/i.test(l));
+      const scene = c.passDesc.scene;
+      print('', `-- 配置 ${c.name}: 要求 ${c.requestedMultisample ? '×4' : '无'}多重采样 ${c.requestedPixels} 像素${c.night ? '，夜间' : ''} --`,
+        `读回: 内部分辨率 ${r.w}x${r.h} (${r.w * r.h} 像素)，多重采样 ${r.multisampled ? '是 (×4)' : '否'}，档位 ${r.tier}，钟点 ${f(r.hour, 1)}；窗口结束时 ${c.readbackEnd.w}x${c.readbackEnd.h} 多重采样 ${c.readbackEnd.multisampled ? '是' : '否'}`,
+        `窗口 ${c.startAt} .. ${c.endAt} ms，${c.frames} 帧；画质变化: ${c.tierChanges.length ? c.tierChanges.map(t => t.join(' ')).join('; ') : '无'}`,
+        'rAF interval: ' + `mean ${ms(c.interval.mean)} p50 ${ms(c.interval.p50)} p95 ${ms(c.interval.p95)}`,
+        'submit -> onSubmittedWorkDone: ' + `mean ${ms(c.gpu.mean)} p95 ${ms(c.gpu.p95)}`,
+        'timestamp-query 整帧 GPU: ' + (c.frameGpu.n ? `n=${c.frameGpu.n} p50 ${ms(c.frameGpu.p50)} p95 ${ms(c.frameGpu.p95)}` : '没有样本 (timestamp-query 不可用或读回失败)'),
+        `每帧 render pass: ${f(c.per.pass.mean, 1)}`,
+        `depth resolve 通道: ${depthPass.length ? '出现 (' + depthPass.map(l => l + ' ×' + c.passDesc[l].n).join(', ') + ')' : '没有出现'}`,
+        `scene 通道的附件: ` + (scene ? Object.entries(scene.texts).map(([t, n]) => `${t} ×${n}`).join('; ') : '没有 scene 通道'));
+      print('各通道 GPU 时间 (同一标签每帧的合计，p50 / p95 / 样本数 / 每帧此标签通道数)：');
+      for (const [label, st] of passes) print(`  ${label.padEnd(24)} ${ms(st.p50, 2).padStart(10)} / ${ms(st.p95, 2).padStart(10)}  n=${st.n}  x${f(st.perFrame, 1)}`);
+      print('各通道附件操作 (loadOp/storeOp，+resolve 为带 resolveTarget；次数为窗口内总数)：');
+      for (const [label, d] of Object.entries(c.passDesc).sort()) print(`  ${label.padEnd(24)} ${Object.entries(d.texts).map(([t, n]) => `${t} x${n}`).join('; ')}`);
+    }
+    print('', '配置对照 (整帧 GPU p50 / rAF p50 / submit->done 平均):');
+    for (const c of msaa.configs) print(`  ${c.name}  ${c.readback.w}x${c.readback.h} ${c.readback.multisampled ? '×4' : '无'}${c.night ? ' 夜' : ''}  ${ms(c.frameGpu.p50, 2)} / ${ms(c.interval.p50)} / ${ms(c.gpu.mean)}`);
+    print(msaa.errors.length ? '页面错误:\n  ' + msaa.errors.join('\n  ') : '页面错误: 无');
+  } else print('not measured' + (msaa && msaa.errors.length ? ': ' + msaa.errors.join(' | ') : ''));
   print('', 'done');
   return lines.join('\n');
 }
@@ -462,7 +553,7 @@ function loader(gameHtml, sources, settings) {
     })();
     return;
   }
-  const config = {stage, prior, loaderMs: started, warmMs: settings.warmMs, measureMs: settings.measureMs, bootLimit: settings.bootLimit,
+  const config = {stage, prior, loaderMs: started, warmMs: settings.warmMs, measureMs: settings.measureMs, bootLimit: settings.bootLimit, configs: settings.configs, configWarmMs: settings.configWarmMs, configMeasureMs: settings.configMeasureMs,
     nextBase: urlFor(settings.next[stage], '')};
   const script = '<script>\n' + sources.shared + '\n(' + sources.probe + ')(' + JSON.stringify(config) + ');\n<\/script>';
   document.open();
@@ -475,7 +566,7 @@ function render() {
   if (!game.includes('<meta charset="utf-8">')) throw Error('The game page has no meta charset to inject after');
   const sources = {shared: wrapCount.toString() + '\n' + stats.toString(), probe: probe.toString(), bench: bench.toString(), report: report.toString(),
     wrapCount: '(' + wrapCount.toString() + ')', stats: '(' + stats.toString() + ')'};
-  const settings = {scenes: SCENES, next: NEXT, warmMs: WARM_MS, measureMs: MEASURE_MS, bootLimit: BOOT_LIMIT_MS};
+  const settings = {scenes: SCENES, next: NEXT, warmMs: WARM_MS, measureMs: MEASURE_MS, bootLimit: BOOT_LIMIT_MS, configs: CONFIGS, configWarmMs: CONFIG_WARM_MS, configMeasureMs: CONFIG_MEASURE_MS};
   const embed = value => JSON.stringify(value).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16));
   return `<!doctype html>
 <meta charset="utf-8">
@@ -505,7 +596,7 @@ async function main() {
     const text = await page.locator('#out').innerText();
     console.log(text);
     const problems = [];
-    for (const heading of ['== 1.', '== 2.', '== 3.', '== 4.', '== 5.']) if (!text.includes(heading)) problems.push('missing section ' + heading);
+    for (const heading of ['== 1.', '== 2.', '== 3.', '== 4.', '== 5.', '== 6.']) if (!text.includes(heading)) problems.push('missing section ' + heading);
     if (/NaN|Infinity|undefined|n\/a|not measured|no samples|report error|benchmark failed/.test(text)) problems.push('non-finite or missing numbers in the report');
     if (problems.length) { console.error(problems.join('\n')); process.exitCode = 1; }
   } finally { await browser.close(); }
