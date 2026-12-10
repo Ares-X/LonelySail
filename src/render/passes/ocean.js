@@ -108,7 +108,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
 // Give the image drawn by drawOceanSurface its multisample coverage and depth.
 function copyOceanSurface() {
   const P = PR.oceanResolve;
-  placeSea(P); setU(P,'uCamPos',Cam.pos); bindTexture(P,'uShaded',RT.sceneTex);
+  placeSea(P); setU(P,'uCamPos',Cam.pos); bindTexture(P,'uShaded',RT.shadedTex);
   oceanMesh.draw(P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
 }
 

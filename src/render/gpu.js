@@ -294,16 +294,18 @@ function makeTarget({color = [], depth = null, samples = 1}) {
 // The canvas hands out a new texture every frame.
 const canvasTarget = {...targetFormat([canvasFormat]), views:[() => canvasContext.getCurrentTexture().createView()], depthView:null};
 // clear: colour to clear to, otherwise the attachment is loaded. depth: likewise. resolve: single-sample texture
-// that receives the multisampled colour when the pass ends. scissor: [x, y, width, height] in pixels. viewport: the same,
+// that receives the multisampled colour when the pass ends. keepColor, keepDepth: false discards the attachment's contents when the
+// pass ends, so a multisampled attachment that is resolved or not read again is never written to memory (a tile-based GPU keeps it
+// on chip). scissor: [x, y, width, height] in pixels. viewport: the same,
 // where the pass's triangles land (GL's viewport; rows count as the target's own, which the offscreen vertex stage keeps from the bottom).
 // occlusion: the pass may hold one occlusion query. label: names the pass in GPU timings and validation messages.
-function beginPass(to, {clear, depth, resolve, keepColor = true, label, scissor, viewport, occlusion:queried = false} = {}) {
+function beginPass(to, {clear, depth, resolve, keepColor = true, keepDepth = true, label, scissor, viewport, occlusion:queried = false} = {}) {
   target = to;
   pass = beginRenderPass({
     occlusionQuerySet:queried ? occlusion.set : undefined,
     colorAttachments:to.views.map(view => ({view:typeof view === 'function' ? view() : view, resolveTarget:resolve?.view,
       loadOp:clear ? 'clear' : 'load', clearValue:clear, storeOp:keepColor ? 'store' : 'discard'})),
-    depthStencilAttachment:to.depthView ? {view:to.depthView, depthLoadOp:depth === undefined ? 'load' : 'clear', depthClearValue:depth, depthStoreOp:'store'} : undefined
+    depthStencilAttachment:to.depthView ? {view:to.depthView, depthLoadOp:depth === undefined ? 'load' : 'clear', depthClearValue:depth, depthStoreOp:keepDepth ? 'store' : 'discard'} : undefined
   }, label, to.samples);
   if (scissor) pass.setScissorRect(...scissor);
   if (viewport) pass.setViewport(...viewport, 0, 1);
