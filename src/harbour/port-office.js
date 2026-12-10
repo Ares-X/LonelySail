@@ -247,7 +247,7 @@ const PortOffice = {
       for (const kind of letter?['mail']:['mail','glass']) {
         const feeText=kind==='mail'?'20–36':(!ledger.lensInstalled && port.id==='home'?'16–48 (+72)':'16–48');
         parcel(offers,kind,port.id,'',feeText,
-          button('accept-'+kind,kind==='mail'?'收下这封信':'装货启航',()=>this.run(()=>Freight.start(kind),kind==='mail'?'信已收好，收信港已标在罗盘上。':'货已装船，收货港已标在罗盘上。')));
+          button('accept-'+kind,kind==='mail'?'收下这封信':'接下货物',()=>this.run(()=>Freight.start(kind),kind==='mail'?'信已收好，收信港已标在罗盘上。':'货已装船，收货港已标在罗盘上。')));
       }
       if (!this.readLetter) {
         heading('远航委托','compass');
