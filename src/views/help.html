@@ -11,6 +11,7 @@
   <div class="manual-station" role="group" aria-label="场景直达">
   <div class="manual-course"><label>场景航线 <select id="scene-course"></select></label>
   <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a></div>
+  <p><a id="rain-lighthouse-start" class="hud-button" href="?practice=prologue&amp;scene=rain-lighthouse" target="_blank" rel="noopener">雨中的灯塔 · 序章试航 ↗</a> 使用真实船和海面，独立试航不改变正式航簿。</p>
   <label>航行视角 <select id="sailing-view"><option value="0">追随镜头</option><option value="1">远景镜头</option><option value="2">甲板视角</option></select></label>
   <p>在「航具」选择「甲板活动」（<kbd>L</kbd>），可去船头、桅旁或船尾。拖动画面环顾，掌舵时回到舵位。</p>
   <label>天气预览 <select id="weather-mode" title="选择天气并进入独立试航"><option value="-1">自然天气</option></select></label>
@@ -58,6 +59,7 @@
     <div class="setting-row"><label for="auto-quality">自动调整画质</label><input id="auto-quality" type="checkbox" checked></div>
     <div class="setting-row"><label for="qual">手动画质</label><input id="qual" type="range" min=".5" max="1.5" step=".05" value="1" disabled></div>
     <div class="setting-row"><label for="eco-quality">节能模式<small>画面上限 30 帧</small></label><input id="eco-quality" type="checkbox"></div>
+    <div class="setting-row"><label for="telemetry-toggle">性能诊断<small>在画面一侧显示帧率与耗时，可导出最近 30 秒报告；也可点画面右上角的淡色“性能”二字开关</small></label><input id="telemetry-toggle" type="checkbox"></div>
     <div class="setting-row"><label for="drift-lantern-mode">雾中漂灯</label><select id="drift-lantern-mode"><option value="standard">标准</option><option value="quiet">低强度</option><option value="off">关闭</option></select></div>
     <p id="graphics-recovery-note" hidden>显卡中断过画面，本页已启用低显存模式。<button type="button" id="graphics-normal">按原画质重新启航</button></p>
   </section>

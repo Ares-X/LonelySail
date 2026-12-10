@@ -116,7 +116,7 @@ async function main() {
     await page.locator('#galley-close').click();
     await page.locator('#port-office .panel-close').click();
 
-    // 9. Paused modals freeze simulation and skip redundant WebGL draws
+    // 9. Paused modals freeze simulation and skip redundant draws
     await page.evaluate(() => { sailQA.setSail(); });
     await page.waitForFunction(() => sailQA.S.dist > 0);
     await page.keyboard.press('h'); // open #help modal
@@ -132,26 +132,6 @@ async function main() {
     }));
     assert.deepEqual(pausedStats, { open: true, draws: 0, moved: 0 }, 'Open #help modal pauses simulation and rendering');
     await page.keyboard.press('Escape');
-
-    // 10. resize() tolerates null from gl.getInternalformatParameter
-    const resizeSafe = await page.evaluate(() => {
-      const orig = sailQA.gl.getInternalformatParameter.bind(sailQA.gl);
-      sailQA.gl.getInternalformatParameter = () => null;
-      const prevW = sailQA.RT.w;
-      const advertised = sailQA.RT.supportedSamples;
-      delete sailQA.RT.supportedSamples;
-      sailQA.RT.w = 0;
-      try {
-        sailQA.resize();
-        return sailQA.RT.w === prevW && sailQA.RT.supportedSamples === 0 && !sailQA.RT.ms && sailQA.gl.getError() === 0;
-      } finally {
-        sailQA.RT.supportedSamples = advertised;
-        sailQA.gl.getInternalformatParameter = orig;
-        sailQA.RT.w = 0;
-        sailQA.resize();
-      }
-    });
-    assert.equal(resizeSafe, true, 'resize() handles null getInternalformatParameter');
 
     // 11. Weather shortcuts apply in a practice scene and persist across its reload.
     await page.goto(url+'?practice&scene=cloud-mirror');

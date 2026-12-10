@@ -1,4 +1,4 @@
-import { gl } from '../render/context.js';
+import { bindBlock, makeBuffer } from '../render/gpu.js';
 
 // Crease centrelines on the sculpt, in signed 1/10000 body-height units.
 // Each stroke gives a local radius in 1/100000 units followed by its 3-D knots.
@@ -217,14 +217,8 @@ function bindSleeperRelief(prog) {
       index++;
     }
   }
-  for(const [binding,name,packed] of [[0,'MantleSegments',segments],[1,'MantleGrid',grid]]){
-    const buffer=gl.createBuffer();
-    gl.bindBuffer(gl.UNIFORM_BUFFER,buffer);
-    gl.bufferData(gl.UNIFORM_BUFFER,packed,gl.STATIC_DRAW);
-    gl.uniformBlockBinding(prog.p,gl.getUniformBlockIndex(prog.p,name),binding);
-    gl.bindBufferBase(gl.UNIFORM_BUFFER,binding,buffer);
-  }
-  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+  for(const [name,packed] of [['MantleSegments',segments],['MantleGrid',grid]])
+    bindBlock(prog,name,makeBuffer(packed,GPUBufferUsage.UNIFORM));
 }
 
 // Signed, elliptical sculpt controls, grouped by anatomical region.
@@ -971,13 +965,8 @@ function bindMantleSculpt(prog){
     const ids=cells[i];grid[i]=(at|(ids.length<<16))>>>0;
     for(const id of ids){grid[432+(at>>>1)]|=id<<((at&1)*16);at++;}
   }
-  for(const [binding,name,packed] of [[2,'SculptForms',forms],[3,'SculptGrid',grid]]){
-    const buffer=gl.createBuffer();gl.bindBuffer(gl.UNIFORM_BUFFER,buffer);
-    gl.bufferData(gl.UNIFORM_BUFFER,packed,gl.STATIC_DRAW);
-    gl.uniformBlockBinding(prog.p,gl.getUniformBlockIndex(prog.p,name),binding);
-    gl.bindBufferBase(gl.UNIFORM_BUFFER,binding,buffer);
-  }
-  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+  for(const [name,packed] of [['SculptForms',forms],['SculptGrid',grid]])
+    bindBlock(prog,name,makeBuffer(packed,GPUBufferUsage.UNIFORM));
 }
 
 export { bindMantleSculpt, bindSleeperRelief };

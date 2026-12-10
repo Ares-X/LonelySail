@@ -72,11 +72,10 @@ async function main() {
       sailQA.render();
       const s=sailQA.Fishing.shoals.find(s=>s.pressure>.10);
       return {id:s?.schoolId,fish:s?.species.id,pressure:s?.pressure,
-        scatter:!!s?.scatter,phase:sailQA.Fishing.phase,gl:sailQA.gl.getError()};
+        scatter:!!s?.scatter,phase:sailQA.Fishing.phase};
     });
     assert.equal(cast.phase,'wait');
     assert.ok(cast.id && cast.pressure>.10 && cast.scatter);
-    assert.equal(cast.gl,0);
     if (process.env.ECOLOGY_CAPTURES) await page.screenshot({path:path.join(process.env.ECOLOGY_CAPTURES,'cast.png')});
 
     await page.locator('#fish-open').click();

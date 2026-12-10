@@ -617,7 +617,7 @@
     "status": "待集成",
     "publish": false,
     "issue": 445,
-    "description": "原深海鱼连续蒙皮重制，2.4万／7000面两档。尾和胸鳍都实际游动，保留鳞甲细节；独立加载验证通过，非游戏鱼群替换。",
+    "description": "2.4 万／7,000 面两档，真实尾部及胸鳍游动。原生 WebGPU 局部绘制及切档验证通过；未接入正式关卡。",
     "model": "art/studio/deep-sea-fish/v2-swim/model.glb",
     "images": [
       {

@@ -1,12 +1,10 @@
 import { clamp } from '../core/math.js';
-import { initializeHarbourRenderer } from '../render/coordinator.js';
-import { canvas, gl } from '../render/context.js';
+import { device } from '../render/context.js';
 import { drawVoyageFrame } from '../render/frame.js';
 import { initializeSceneResources } from '../render/scene-resources.js';
-import { startGameWebGL } from '../render/startup.js';
+import { startRenderer } from '../render/startup.js';
 import { coastMaterials, initializeStaticTargets } from '../render/static-targets.js';
 import { RenderResolution, resize } from '../render/targets.js';
-import { Spray } from '../vessels/sailing.js';
 import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Boat } from '../vessels/boat-state.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
@@ -47,7 +45,7 @@ export function startSpectator(passages) {
           director.tick(Math.min(.12,elapsed));
           RenderResolution.observe(elapsed,(performance.now()-start)/1000);
         }
-        if (drawVoyageFrame() && !gl.isContextLost() && changed) {
+        if (drawVoyageFrame() && changed) {
           presented=scene;
           notifyParent('presented',{id:scene.id});
         }
@@ -56,7 +54,7 @@ export function startSpectator(passages) {
         // to the display refresh: 25 fps at 75 Hz, 27.5 fps at 165 Hz.
         due=(now-due>=1000/30 ? now : due)+1000/30;
       }
-    } catch(error) { haltVoyage('观景画面未能绘制。',error.stack || String(error)); }
+    } catch(error) { haltVoyage('观景画面未能绘制。',error); }
     schedule();
   }
   async function prepare() {
@@ -68,16 +66,15 @@ export function startSpectator(passages) {
       initializeStaticTargets();
       await coastMaterials.prepared;
       if (runtimeHalted || bootRoot.dataset.boot==='error') return;
-      startGameWebGL(()=>{
-        initializeHarbourRenderer();
-        Spray.init(); Fish.init(); Birds.init(); WMap.init();
+      startRenderer(()=>{
+        Fish.init(); Birds.init(); WMap.init();
         RenderResolution.eco=true;
         resize();
         initialized=true;
         bootRoot.dataset.boot='ready';
         schedule();
       });
-    } catch(error) { haltVoyage('观景资源载入失败。',error.stack || String(error)); }
+    } catch(error) { haltVoyage('观景资源载入失败。',error); }
   }
   function syncMotion() {
     if (!moving || document.hidden) {
@@ -100,9 +97,8 @@ export function startSpectator(passages) {
       else schedule();
     }
   });
-  canvas.addEventListener('webglcontextlost',event=>{
-    event.preventDefault();
-    haltVoyage('观景画面已中断。');
+  device.lost.then(({reason,message})=>{
+    if (reason!=='destroyed') haltVoyage('观景画面已中断。',message);
   });
   document.addEventListener('visibilitychange',syncMotion);
   notifyParent('ready');

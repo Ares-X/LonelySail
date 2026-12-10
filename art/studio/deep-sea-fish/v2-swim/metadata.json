@@ -15,8 +15,8 @@
   "models": {
     "near": {
       "file": "model.glb",
-      "bytes": 3324168,
-      "sha256": "5b701a3b5cb2986ebf1ad93a6448350793d344e734bbd0924a4b4d534a061512",
+      "bytes": 3324244,
+      "sha256": "0d1b62f4883dd2e35368f915022550bbbc45acf60c2978437d5bfaf6a21b5576",
       "triangles": 24000,
       "vertices": 19029,
       "material_primitives": 1,
@@ -59,8 +59,8 @@
     },
     "low": {
       "file": "lod-2.glb",
-      "bytes": 1159104,
-      "sha256": "ef2bf3d7e2bd5d789bca7f811c09defc9741123e5a4f1e6b165297324a790bdc",
+      "bytes": 1159176,
+      "sha256": "0e9cc3e507d1afaae91b50588757d563ac017312e8a24c635f502007e7cda435",
       "triangles": 7000,
       "vertices": 7485,
       "material_primitives": 1,
@@ -102,5 +102,10 @@
       "duration_seconds": 2
     }
   },
-  "jpeg_repacked": true
+  "jpeg_repacked": true,
+  "native_webgpu": {
+    "test_base": "b95a59b221695082165da88c89cc2ec8beec3401",
+    "asset_scope": "candidate_only",
+    "material": "single physical, IOR 1.5, no explicit tangent attribute; same GLB BIN payload"
+  }
 }

@@ -1,6 +1,6 @@
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe } from './geography.js';
-import { gl } from '../render/context.js';
+import { setU } from '../render/gpu.js';
 import { TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { ND, NW, SURGE_WAVE, SWELL_BANDS, WIND_SET_END } from '../shaders/sky.js';
 import {
@@ -309,16 +309,14 @@ const Waves = {
   },
   bind(P) {
     ShorePropagation.bind(P);
-    gl.uniform4fv(P.u.uW, this.uW); gl.uniform4fv(P.u.uW2, this.uW2);
-    gl.uniform1f(P.u.uSetBound, this.setBound);
-    if(P.u.uStormSwell) gl.uniform4fv(P.u.uStormSwell,this.stormSwell);
-    if(P.u.uPassageWater){
-      gl.uniform3fv(P.u.uPassageWater,this.passageWater);
-      if(this.passageWater[2]){
-        gl.uniform3fv(P.u.uPassageHull,this.passageHull);
-        gl.uniform4fv(P.u.uPassageFront,this.passageFront);
-        gl.uniform2fv(P.u.uPassageAxis,this.passageAxis);
-      }
+    setU(P, 'uW', this.uW); setU(P, 'uW2', this.uW2);
+    setU(P, 'uSetBound', this.setBound);
+    setU(P, 'uStormSwell', this.stormSwell);
+    setU(P, 'uPassageWater', this.passageWater);
+    if(this.passageWater[2]){
+      setU(P, 'uPassageHull', this.passageHull);
+      setU(P, 'uPassageFront', this.passageFront);
+      setU(P, 'uPassageAxis', this.passageAxis);
     }
   },
   heightBands: Array.from({length:NW},()=>({})),

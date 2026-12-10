@@ -25,8 +25,8 @@ function qaGamePath() {
       for (const entry of fs.readdirSync(absolute).sort()) track(path.join(relative, entry));
     } else hash.update(JSON.stringify([relative,stat.size,stat.mtimeMs,stat.ctimeMs]));
   }
-  for (const source of ['src','assets','tools/runtime','package-lock.json','tools/build-game.cjs','tools/bundle-game.cjs','tools/game-runtime.cjs',
-    'tools/qa-bundle.cjs','tools/qa-bindings.cjs','tools/qa-build.cjs']) track(source);
+  for (const source of ['src','assets','package-lock.json','tools/build-game.cjs','tools/bundle-game.cjs','tools/game-runtime.cjs',
+    'tools/qa-bundle.cjs','tools/qa-bindings.cjs','tools/qa-build.cjs','tools/wgsl-sources.cjs','tools/minify-wgsl.cjs']) track(source);
   const fingerprint = hash.digest('hex');
   if (fs.existsSync(file) && fs.existsSync(stamp) && fs.readFileSync(stamp,'utf8')===cacheStamp(fingerprint,file)) return file;
   fs.mkdirSync(dir,{recursive:true});

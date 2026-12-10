@@ -1,5 +1,5 @@
 import { Globe, HARBOURS, homeBayBerth, moonGateSight } from './geography.js';
-import { gl } from '../render/context.js';
+import { makeTexture, writeTexture } from '../render/gpu.js';
 import { M4, TAU, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { coastMaterial, farPierLens, pearlFinish, shoreCanvas } from '../shaders/vessels.js';
 import { pearlDeckMaterial, vesselMaterial } from '../vessels/materials.js';
@@ -1060,13 +1060,8 @@ function buildCoastalPines(I) {
       }
     }
   }
-  I.mistHeights=gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D,I.mistHeights);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,size,size,0,gl.RG,gl.UNSIGNED_BYTE,heights);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  I.mistHeights=makeTexture({label:'松林雾高度',size:[size,size],format:'rg8unorm'});
+  writeTexture(I.mistHeights,heights,[size,size]);
   return B.build();
 }
 

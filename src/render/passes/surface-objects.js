@@ -1,9 +1,8 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
-import { gl } from '../context.js';
 import { inView, M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
-import { setU } from '../webgl.js';
+import { State, bindTexture, draw, drawPoints, fullscreen, makeTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
@@ -21,9 +20,9 @@ import { Birds } from '../../wildlife/seabirds.js';
 import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import {
-  drawReliefPatches, emptyVAO, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
+  drawReliefPatches, islHi, islHorizon, islLo, mainlandCoast, vessel, whaleMesh
 } from '../scene-resources.js';
-import { coastMaterials } from '../static-targets.js';
+import { coastMaterials, reflectionTex, shadowTex } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { MirrorView } from '../mirror-target.js';
 import { Cam } from '../../voyage/camera.js';
@@ -107,13 +106,13 @@ const trialBuoys = {
       setU(P,'uT',vesselAnimationTime(S.t+i*.37));
       setU(P,'uModel',this.models[i]);
       setU(P,'uLanternPos',M4.xform(this.models[i],[0,2.18,0]));
-      gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES,0,m.count);
+      draw(P,m,State.opaque);
     }
     setU(P,'uT',vesselAnimationTime(S.t)); setU(P,'uApparent',Boat.apparent); setU(P,'uLanternPos',lanternPos);
   }
 };
 
-const sceneryBatches=[];
+const sceneryBatches=[], noRelief=makeTexture({label:'无地形',size:[1,1],format:'rg8unorm'});
 let campGroundActive=false;
 function bindCampGround(P) {
   const sample=CampLife.sample();
@@ -141,20 +140,22 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   const depthOnly=terrain==='depth' || terrain==='resolve', landOnly=depthOnly || terrain==='shade';
   const drawLand=terrain!=='objects';
   let P = terrain==='depth' ? PR.islDepth : terrain==='resolve' ? PR.islResolve : PR.isl;
-  gl.useProgram(P.p);
+  // The land's depth pass writes no colour. Relief patches cull their back faces in the main view; the mirror sees both sides.
+  const flat=terrain==='depth' ? State.depthOnly : State.opaque;
+  const sloped=mirrored ? flat : terrain==='depth' ? State.depthOnlyCulled : State.opaqueCulled;
+  // Read only where a coast has a survey, which binds its own tiles.
+  bindTexture(P,'uIslandReliefMap',noRelief); bindTexture(P,'uLastReliefMap',noRelief);
   const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
   if(!depthOnly){
     common(P,eye); setU(P,'uCamPos',eye); bindCampGround(P);
-    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D_ARRAY,coastMaterials.texture);
-    gl.uniform1i(P.u.uCoastSurface,6); gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
-    gl.activeTexture(gl.TEXTURE0);
+    bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
     setU(P,'uHorizonBias',Sky.horizonBias); setU(P,'uBreakerReach',breakerReach); setU(P,'uWet',W.rain);
     // The shore under the vessel, a lighthouse or a pier takes their shadow from the same depth array.
-    gl.uniform1i(P.u.uBoatShadow,5); setU(P,'uLightVP',lightVP);
+    bindTexture(P,'uBoatShadow',shadowTex); setU(P,'uLightVP',lightVP);
     setU(P,'uWorksLightVP',worksLightVP); setU(P,'uWorksReady',worksReady); setU(P,'uWorksTexel',worksTexel); setU(P,'uWorksDepth',worksDepth);
     setU(P,'uLandRange',terrain==='shade' ? 1 : 0);
   }else if(terrain==='resolve'){
-    setU(P,'uCamPos',eye); gl.uniform1i(P.u.uShaded,0);
+    setU(P,'uCamPos',eye); bindTexture(P,'uShaded',RT.shadedTex);
   }
   setU(P,'uVP',vp); setU(P,'uCamXZ',[eye[0],eye[2]]); setU(P,'uReflectionPass',+mirrored);
   const viewScale=.5/Math.tan(Cam.fov/2);
@@ -191,9 +192,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       if(hasSurvey){
         // In the mirror the eye is below the waterline and sees both sides
         // of clipped shoreline triangles. The main view sees the upward face.
-        if(!mirrored){gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);}
-        if(drawLand)drawReliefPatches(P,I,lx,lz,vp,eye,focalPixels);
-        if(!mirrored)gl.disable(gl.CULL_FACE);
+        if(drawLand)drawReliefPatches(P,sloped,I,lx,lz,vp,eye,focalPixels);
       }else m=islHorizon;
     }else{
       bindCoastalSurvey(P,I,0,frameTime);
@@ -202,7 +201,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       const coastDistance=d-I.R*1.42;
       m=coastDistance>5200 ? islHorizon : coastDistance>1600 || mirrored ? islLo : mainlandCoast;
     }
-    if(!hasSurvey && drawLand){ gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES,m.count,m.indexType,0); }
+    if(!hasSurvey && drawLand)draw(P,m,flat);
     if(landOnly)continue;
     const batch=sceneryBatches[batchCount] ||= {meshes:[], model:M4.ident()};
     const props=batch.meshes;
@@ -232,11 +231,13 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   if(landOnly)return;
   lights.push(...lighthouseBeacons(eye,vp));
-  P=PR.boat; gl.useProgram(P.p); boatCommon(P,W,lanternPos);
-  gl.uniform1i(P.u.uCoastSurface,6);gl.uniform1i(P.u.uSurfaceReady,+coastMaterials.ready);
+  P=PR.boat; boatCommon(P,W,lanternPos);
+  bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
   setU(P,'uBreakerReach',breakerReach);
   setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
-  gl.uniform1i(P.u.uBoatShadow,5); gl.uniform1i(P.u.uSkyReflection,4); setU(P,'uLightVP',lightVP);
+  bindTexture(P,'uBoatShadow',shadowTex); bindTexture(P,'uSkyReflection',reflectionTex); setU(P,'uLightVP',lightVP);
+  // Read only where a coast has a survey, which binds its own tiles.
+  bindTexture(P,'uIslandReliefMap',noRelief); bindTexture(P,'uLastReliefMap',noRelief);
   const shelter=Boat.ship.id==='junk';
   if(shelter) {
     const wick=M4.xform(Boat.model,CabinFittings.wick);
@@ -272,16 +273,16 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   ShoreSalvage.draw(P);
   EncounterVessel.draw(P,vp,eye,frameTime,mirrored);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
-  if (Birds.soup.count && omit!==Birds) { gl.bindVertexArray(Birds.soup.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,Birds.soup.count); }
+  if (Birds.soup.count && omit!==Birds) draw(P,Birds.soup.mesh,State.opaque,0,Birds.soup.count);
   setU(P,'uWet',1);
-  if (Activity.fishing !== 'off' || Schools.surfacing.length) FishingVisual.draw(P,mirrored,vp,eye);
-  if(Fish.count){Fish.draw(vp,eye,mirrored);gl.useProgram(P.p);}
-  if(ReefSwimmers.bodies.length){ReefSwimmers.draw(vp,eye,mirrored);gl.useProgram(P.p);}
+  if (Activity.fishing !== 'off' || Schools.surfacing.length) FishingVisual.draw(mirrored,vp,eye);
+  if(Fish.count)Fish.draw(vp,eye,mirrored);
+  if(ReefSwimmers.bodies.length)ReefSwimmers.draw(vp,eye,mirrored);
   for (const whale of Whales.list) {
     if (whale===omit) continue;
     setU(P,'uWhaleGlow',whale.glow || 0);
     setU(P,'uModel',whale.model); setU(P,'uBend',whale.bend); setU(P,'uFluke',whale.fluke);
-    gl.bindVertexArray(whaleMesh.vao); gl.drawArrays(gl.TRIANGLES,0,whaleMesh.count);
+    draw(P,whaleMesh,State.opaque);
   }
   setU(P,'uBend',0); setU(P,'uFluke',0); setU(P,'uWet',W.rain*.65);
   for(let i=0;i<batchCount;i++){
@@ -289,37 +290,34 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     bindCoastalSurvey(P,batch.island,batch.surveyLevel,frameTime);
     setU(P,'uModel',batch.model);
     for(const mesh of batch.meshes){
-      gl.bindVertexArray(mesh.vao);gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+      draw(P,mesh,State.opaque);
     }
     batch.meshes.length=0;
   }
   setU(P,'uReliefSurvey',[0,0,0,0]);
-  gl.activeTexture(gl.TEXTURE0);
-  drawHarbourObjects(P,{vp,eye,lightVP,lanternPos,frameTime,mirrored,omit},lights);
+  drawHarbourObjects({vp,eye,lightVP,lanternPos,frameTime,mirrored,omit},lights);
   return lights;
 }
 
 function drawNavigationLights(W, lights, lanternPos) {
   const beacon = S.lanternOn;
-  gl.blendFunc(gl.ONE, gl.ONE);
   if (beacon > .05 || lights.some(light=>light.harbour || light.vessel)) {
-    const P = PR.glow; gl.useProgram(P.p); setU(P, 'uVP', Cam.vp); setU(P, 'uEye',Cam.pos);
+    const P = PR.glow; setU(P, 'uVP', Cam.vp); setU(P, 'uEye',Cam.pos);
     const haze=Math.max(W.fogA,.7*W.rain), focal=.5*RT.h/Math.tan(Cam.fov*.5);
     setU(P,'uHaze',haze); setU(P,'uFocal',focal); setU(P,'uBeam',[0,0,0]);
-    gl.bindVertexArray(emptyVAO);
     const toEye=Cam.pos.map((v,i)=>v-lanternPos[i]), range=Math.hypot(...toEye);
     // Place the wick at the near face of its glass, still behind any intervening rail or sail.
     setU(P,'uP',add3(lanternPos,scale3(toEye,.12/Math.max(range,.12))));
     setU(P,'uSize',Math.min(.09*RT.h,3.+focal*(.41+.28*haze)/Math.max(1.,range)));
     setU(P,'uCol',scale3([1.,.46,.14],beacon*.44*Math.exp(-range*W.fog)));
-    gl.drawArrays(gl.POINTS,0,1);
+    drawPoints(P,fullscreen,State.additiveTested,0,1);
     for (const L of lights) {
       if(L.harbour || L.vessel){
         const delta=Cam.pos.map((value,axis)=>value-L.p[axis]),d=Math.hypot(...delta);
         setU(P,'uP',add3(L.p,scale3(delta,.32/Math.max(1,d))));
         setU(P,'uSize',clamp(4+focal*.86/Math.max(1,d),5,32));
         setU(P,'uCol',scale3(L.colour,L.intensity*2.8*Math.exp(-d*W.fog)));
-        gl.drawArrays(gl.POINTS,0,1);
+        drawPoints(P,fullscreen,State.additiveTested,0,1);
         continue;
       }
       const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
@@ -328,9 +326,9 @@ function drawNavigationLights(W, lights, lanternPos) {
       const wickPixels=RT.h*.45/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
       setU(P,'uSize',Math.max(2,Math.min(10,wickPixels)+(8.+9.*haze)*RT.h/900));
       setU(P,'uCol',scale3([1,.79,.48],1.65*beacon*L.flame*Math.exp(-L.d*W.fog*.8)));
-      gl.drawArrays(gl.POINTS, 0, 1);
+      drawPoints(P,fullscreen,State.additiveTested,0,1);
     }
   }
 }
 
-export { drawNavigationLights, drawSurfaceObjects, trialBuoys };
+export { drawNavigationLights, drawSurfaceObjects, noRelief, trialBuoys };

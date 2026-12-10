@@ -13,8 +13,7 @@ const path = require('node:path');
 const os = require('node:os');
 const {createHash} = require('node:crypto');
 const {execFileSync,spawnSync} = require('node:child_process');
-const {captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,captureVisuals,installHarbourProfile,pineDrawCensus} = require('./performance-scenes.cjs');
-const renderPasses = ['gameRender','ocean','showerAtlas','skyReflection','vesselShadow','worksShadow','sceneReflection','sky','seaMist','spindrift','postProcess'];
+const {captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,captureVisuals,pineDrawCensus} = require('./performance-scenes.cjs');
 
 function distribution(values) {
   const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);
@@ -70,7 +69,7 @@ function estimateTargetStorage({canvas,mirror,mist,bloom,colorFormat,samples}) {
     h=Math.max(1,h>>1);
     mirrorMipPixels+=w*h;
   }
-  // Use four bytes for a DEPTH_COMPONENT24 pixel. The estimate covers shared
+  // Use four bytes for a depth pixel. The estimate covers shared
   // scene-sized attachments and counts the mirror mip chain once.
   const attachments={
     scene:scenePixels*(colorBytes+4),
@@ -114,8 +113,6 @@ function selfTest(){
   assert.ok(!measurements(options([])).some(item=>item.scenario===numbered));
   assert.equal(new URL(gameURL(options([]),numbered)).searchParams.get('scene'),numbered);
   assert.throws(()=>options(['--scenario=21']),/Unknown scenario/);
-  assert.throws(()=>options(['--harbour-profile']),/requires --scenario=home-landing/);
-  assert.equal(options(['--scenario=home-landing','--harbour-profile']).quality,1);
   assert.equal(options(['--gpu-passes']).quality,1);
   assert.equal(options(['--gpu-passes','--quality=.75']).quality,.75);
   assert.equal(options(['--quality=.5','--render-scale=1']).renderScale,1);
@@ -139,9 +136,7 @@ function selfTest(){
   }
   assert.ok(!new URL(gameURL(options([]),'home-landing')).searchParams.has('practice'));
   testGameRandomness();
-  testPassProfiler();
-  testHarbourProfile();
-  console.log('Performance baseline aggregation and asynchronous GPU timing self-tests passed');
+  console.log('Performance baseline aggregation self-tests passed');
 }
 function testGameRandomness(){
   const {createVoyageRandom}=require('../src/core/voyage-random.js');
@@ -160,87 +155,13 @@ function testGameRandomness(){
     assert.equal(ordinary(),.625);
   } finally { Math.random=original; }
 }
-function testHarbourProfile(){
-  const home={count:300},tower={count:24},log=[];
-  const state={inFrame:true};
-  const draw=installHarbourProfile({state,works:{home:{mesh:home}},light:tower,draw(){log.push('draw');return 7;}});
-  const objects=[{mesh:home},{mesh:tower}], pass={width:640,height:360,mirrored:true};
-  assert.equal(draw(null,objects,pass),7);
-  assert.deepEqual(log,['draw']);
-  assert.equal(state.harbour.homeMirror.homeVisiblePasses,1);
-  assert.equal(state.harbour.homeMirror.meshGroups['home@100+lighthouse@8'],1);
-  assert.equal(state.harbour.homeMirror.cpuMs.length,1);
-  state.harbourTimer={selected:'homeMirror',begin:()=>log.push('begin'),end:ok=>{if(ok!==false)log.push('end');}};
-  draw(null,objects,pass);
-  assert.deepEqual(log,['draw','begin','draw','end']);
-  assert.equal(state.harbour.homeMirror.cpuMs.length,1);
-  state.harbourQueryIssued=false;
-  state.harbourTimer.selected='gameRender';
-  draw(null,objects,pass);
-  assert.deepEqual(log,['draw','begin','draw','end','draw']);
-  assert.equal(state.harbour.homeMirror.calls,3);
-  assert.equal(state.harbour.homeMain.calls,0);
-}
-function testPassProfiler() {
-  const {RenderPassProfiler}=require('./runtime/render-pass-profiler.mjs');
-  const ext={TIME_ELAPSED_EXT:1,GPU_DISJOINT_EXT:2};
-  let active=null, disjoint=false, available=false, lost=false, deleted=0;
-  const gl={
-    CURRENT_QUERY:3, QUERY_RESULT_AVAILABLE:4, QUERY_RESULT:5,
-    isContextLost:()=>lost, getParameter:()=>{const value=disjoint; disjoint=false; return value;},
-    getQuery:()=>active, createQuery:()=>({}),
-    deleteQuery:()=>deleted++,
-    beginQuery:(_,query)=>{assert.equal(active,null); active=query;},
-    endQuery:()=>{assert.ok(active); active=null;},
-    getQueryParameter:(_,parameter)=>{
-      if(parameter===gl.QUERY_RESULT_AVAILABLE)return available;
-      assert.ok(available,'must not ask for results until the GPU is ready');
-      return 2_500_000;
-    }
-  };
-  const p=new RenderPassProfiler(gl,ext,['ocean','sky']);
-  assert.equal(p.frame(0,false),null);
-  assert.equal(p.frame(0,true),p);
-  p.begin('ocean');
-  assert.throws(()=>p.begin('ocean'),/overlap/);
-  p.begin('sky');
-  p.end();
-  p.poll();
-  assert.equal(deleted,0);
-  available=true;
-  assert.equal(p.frame(44,true),null);
-  assert.equal(p.samples.ocean[0],2.5);
-  assert.equal(deleted,1);
-  assert.equal(p.frame(100,true),p);
-  p.begin('sky'); p.end();
-  disjoint=true;
-  p.poll();
-  assert.equal(p.disjoint,1);
-  assert.equal(p.samples.sky,undefined);
-  assert.equal(p.dropped,1);
-  assert.equal(deleted,2);
-  active={};
-  assert.equal(p.frame(200,true),null);
-  active=null;
-  assert.equal(p.frame(200,true),p);
-  p.begin('ocean'); p.end(false);
-  assert.equal(active,null);
-  assert.equal(deleted,3);
-  assert.equal(p.frame(250,true),p);
-  p.begin('sky'); p.end();
-  lost=true;
-  assert.equal(p.frame(300,true),null);
-  assert.equal(p.pending.length,0);
-  assert.equal(deleted,3);
-}
 function options(args){
   const o={scenario:'all',seconds:30,warmup:5,width:1920,height:1080,dpr:1,
     file:path.resolve(__dirname,'..','lonelysail.html'),output:null,
-    quality:0,renderScale:null,gpuPasses:false,harbourProfile:false,rounds:1,raw:false,visuals:null};
+    quality:0,renderScale:null,gpuPasses:false,rounds:1,raw:false,visuals:null};
   for(const a of args){
     if(a==='--headless')continue;
     if(a==='--gpu-passes'){o.gpuPasses=true;continue;}
-    if(a==='--harbour-profile'){o.harbourProfile=true;continue;}
     if(a==='--raw'){o.raw=true;continue;}
     const m=/^--([^=]+)=(.+)$/.exec(a);
     if(m?.[1]==='render-scale'){o.renderScale=Number(m[2]);continue;}
@@ -256,11 +177,9 @@ function options(args){
     if(!Number.isFinite(o.renderScale)||o.renderScale<.5||o.renderScale>2)throw Error('Invalid render scale');
     if(!o.quality)throw Error('--render-scale requires --quality');
   }
-  if((o.gpuPasses || o.harbourProfile) && !o.quality)o.quality=1;
+  if(o.gpuPasses && !o.quality)o.quality=1;
   if(o.scenario!=='all'&&!Object.hasOwn(scenarios,o.scenario))throw Error('Unknown scenario '+o.scenario);
   if(!Number.isInteger(o.rounds)||o.rounds<1||o.rounds>30)throw Error('Invalid rounds');
-  if(o.harbourProfile && (o.gpuPasses || o.scenario!=='home-landing'))
-    throw Error('--harbour-profile requires --scenario=home-landing and a separate run from --gpu-passes');
   return o;
 }
 function measurements(o) {
@@ -350,44 +269,33 @@ async function measure(browser,o,name){
     await configureScene(page,o,name);
     const renderer=await page.evaluate(readRenderer);
     const device=await page.evaluate(()=>{
-      const {gl,seaFrameTimer}=sailQA;
-      const info=gl.getExtension('WEBGL_debug_renderer_info');
-      return {renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):null,
-        vendor:info?gl.getParameter(info.UNMASKED_VENDOR_WEBGL):null,
-        timerQuery:!!seaFrameTimer.ext,devicePixelRatio:window.devicePixelRatio,
+      const info=sailQA.device.adapterInfo;
+      return {renderer:[info.architecture,info.device,info.description].filter(Boolean).join(' ')||null,
+        vendor:info.vendor||null,
+        timerQuery:sailQA.canTimeFrames,devicePixelRatio:window.devicePixelRatio,
         secureContext:isSecureContext,userAgent:navigator.userAgent};
     });
     await page.waitForTimeout(o.warmup*1000);
     const sharedTargets=await page.evaluate(()=>{
-      const af=sailQA.gl.getExtension('EXT_texture_filter_anisotropic');
-      let waveAnisotropy=null;
-      if(af && typeof sailQA.waveDetail!=='undefined' && sailQA.waveDetail){
-        const previous=sailQA.gl.getParameter(sailQA.gl.TEXTURE_BINDING_2D);
-        sailQA.gl.bindTexture(sailQA.gl.TEXTURE_2D,sailQA.waveDetail);
-        try{waveAnisotropy=sailQA.gl.getTexParameter(sailQA.gl.TEXTURE_2D,af.TEXTURE_MAX_ANISOTROPY_EXT);}
-        finally{sailQA.gl.bindTexture(sailQA.gl.TEXTURE_2D,previous);}
-      }
       return {canvas:[sailQA.RT.w,sailQA.RT.h],mirror:[sailQA.RT.mirrorW,sailQA.RT.mirrorH],mist:[sailQA.RT.mistW,sailQA.RT.mistH],
         bloom:sailQA.RT.bl.map(({w,h})=>[w,h]),colorFormat:typeof sailQA.COLOR_FORMAT_NAME==='string'?sailQA.COLOR_FORMAT_NAME:null,
-        samples:sailQA.RT.ms?sailQA.RT.supportedSamples:0,waveAnisotropy,profile:sailQA.RT.profile,
+        samples:sailQA.RT.ms?sailQA.RT.supportedSamples:0,profile:sailQA.RT.profile,
         tier:typeof sailQA.renderProfiles==='undefined'?null:Object.keys(sailQA.renderProfiles).find(key=>sailQA.renderProfiles[key]===sailQA.RT.profile)??null,
         memoryFallback:Number.isFinite(sailQA.RT.pixelLimit)};
     });
     sharedTargets.estimatedStorageBytes=estimateTargetStorage(sharedTargets);
-    if(o.harbourProfile)await page.evaluate(installHarbourProfile);
-    const passes=scenarios[name].pine ? [...renderPasses,'campFire'] : renderPasses;
     capturing=true;
-    await page.evaluate(({gpuPasses,harbourProfile,renderPasses})=>{
+    await page.evaluate(({gpuPasses})=>{
       const state=window.__sailPerf,advance=sailQA.advanceFrame,draw=sailQA.render;
-      state.contextLosses=0;
       state.canvas=document.getElementById('c');
-      state.canvas.addEventListener('webglcontextlost',()=>state.contextLosses++);
+      sailQA.device.lost.then(info=>{state.deviceLost=info.reason;});
       // A query queued during warm-up is outside the measured interval.
       sailQA.seaFrameTimer.reset();
-      const ext=sailQA.seaFrameTimer.ext;
-      state.profileAvailable=(gpuPasses || harbourProfile) && typeof sailQA.RenderPassProfiler!=='undefined' && !!ext &&
-        sailQA.gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT)>0;
-      if(state.profileAvailable)state.profiler=new sailQA.RenderPassProfiler(sailQA.gl,ext,harbourProfile?['homeMain','homeMirror','gameRender']:renderPasses);
+      // Time one frame in 45 ms with the device's own timestamps: the whole frame, and the passes by their labels.
+      state.profileAvailable=gpuPasses && sailQA.canTimeFrames;
+      state.passSamples={};
+      state.nextSample=0;
+      state.timing=false;
       sailQA.advanceFrame=function(...args){
         if(!state.inFrame)return advance.apply(this,args);
         const start=performance.now();
@@ -396,22 +304,21 @@ async function measure(browser,o,name){
       sailQA.render=function(...args){
         if(!state.inFrame)return draw.apply(this,args);
         const start=performance.now();
-        const timer=state.profiler?.frame(start,!sailQA.RenderResolution.automatic);
-        state.harbourTimer=harbourProfile?timer:null;
-        state.harbourQueryIssued=false;
-        const wholeFrame=timer?.selected==='gameRender';
-        if(wholeFrame)timer.begin('gameRender');
+        if(state.profileAvailable && !state.timing && !sailQA.RenderResolution.automatic && start>=state.nextSample){
+          state.nextSample=start+45;
+          state.timing=true;
+          sailQA.timeNextFrame().then(({seconds,passes})=>{
+            const frame={gameRender:seconds*1000};
+            for(const {label,seconds:pass} of passes)frame[label]=(frame[label]??0)+pass*1000;
+            for(const [label,ms] of Object.entries(frame))(state.passSamples[label]??=[]).push(ms);
+            state.timing=false;
+          });
+        }
         try{
-          const value=draw.call(this,args[0],wholeFrame || harbourProfile ? null : timer);
-          if(wholeFrame)timer.end();
+          const value=draw.apply(this,args);
           state.draws++;
           return value;
-        }finally{
-          // If a draw faults halfway through a pass, close that query before
-          // yielding to the browser and discard the incomplete measurement.
-          timer?.end(false);
-          state.renderMs+=performance.now()-start;
-        }
+        }finally{state.renderMs+=performance.now()-start;}
       };
       const read=sailQA.seaFrameTimer.read;
       sailQA.seaFrameTimer.read=function(...args){
@@ -419,35 +326,23 @@ async function measure(browser,o,name){
         if(state.inFrame&&value!==null&&Number.isFinite(value))state.gpu.push(value*1000);
         return value;
       };
-      state.harbourCounts=()=>{
-        const info=sailQA.rendererInfo?.capabilities;
-        if(!info?.drawCounts || !info.passCounts)return {};
-        return {drawCounts:{...info.drawCounts},passCounts:{...info.passCounts}};
-      };
       state.initial={simT:sailQA.S.simT,clock:sailQA.S.wt,hour:sailQA.Weather.hour,weather:{...sailQA.Weather.cur},
         gameplaySeed:sailQA.QS.get('seed'),
-        camera:Array.from(sailQA.Cam.pos),ship:sailQA.Boat.ship.id,profile:sailQA.RenderResolution.profile(),
-        ...state.harbourCounts()};
+        camera:Array.from(sailQA.Cam.pos),ship:sailQA.Boat.ship.id,profile:sailQA.RenderResolution.profile()};
       state.hidden=document.hidden;
       state.start=performance.now();
       state.active=true;
-    },{gpuPasses:o.gpuPasses,harbourProfile:o.harbourProfile,renderPasses:passes});
+    },{gpuPasses:o.gpuPasses});
     await page.waitForTimeout(o.seconds*1000);
     const capture=await page.evaluate(()=>{
       const s=window.__sailPerf;
       s.active=false;
       const wall=performance.now()-s.start;
-      const contextLost=sailQA.gl.isContextLost();
-      if(s.profiler){
-        if(!contextLost)s.profiler.poll();
-        s.profiler.discardPending();
-      }
       return {frames:s.frames,gpu:s.gpu,wall,readyMs:s.readyMs,profileAvailable:s.profileAvailable,
-        passSamples:s.profiler?.samples, disjointEvents:s.profiler?.disjoint, droppedQueries:s.profiler?.dropped,
-        initial:s.initial, harbour:s.harbour, contextLost, contextLosses:s.contextLosses, glError:!contextLost?sailQA.gl.getError():null,
+        passSamples:s.passSamples,
+        initial:s.initial, deviceLost:s.deviceLost??null, halted:sailQA.runtimeHalted,
         errorText:document.getElementById('err').textContent, hidden:s.hidden,
-        final:{clock:sailQA.S.wt,hour:sailQA.Weather.hour,ship:sailQA.Boat.ship.id,camera:Array.from(sailQA.Cam.pos),
-          ...s.harbourCounts()}};
+        final:{clock:sailQA.S.wt,hour:sailQA.Weather.hour,ship:sailQA.Boat.ship.id,camera:Array.from(sailQA.Cam.pos)}};
     });
     capturing=false;
     const summary=summarize(capture.frames,capture.gpu,capture.wall);
@@ -465,37 +360,21 @@ async function measure(browser,o,name){
       capture.frames.some(f=>f.width!==sharedTargets.requestedCanvas[0] || f.height!==sharedTargets.requestedCanvas[1]));
     if(fixedSizeMiss)warnings.push('Scene size differed from the fixed request or graphics memory fallback was active');
     if(capture.hidden)warnings.push('Page was hidden during capture');
-    const counterDelta=key=>{
-      const initial=capture.initial[key],final=capture.final[key];
-      return initial && final?{main:final.main-initial.main,mirror:final.mirror-initial.mirror}:null;
-    };
-    const harbourDraws=counterDelta('drawCounts'),harbourPasses=counterDelta('passCounts');
-    // Older files can supply cadence without exposing per-view submission counters.
-    const landingDrawn=name!=='home-landing' || renderer?.actual!=='three-webgl2' ||
-      (harbourDraws?.main>0 && harbourDraws?.mirror>0 && harbourPasses?.main>0 && harbourPasses?.mirror>0);
-    const harbourProfile=capture.harbour?Object.fromEntries(Object.entries(capture.harbour).map(([key,stats])=>[key,{
-      calls:stats.calls,homeVisiblePasses:stats.homeVisiblePasses,target:stats.target,meshGroups:stats.meshGroups,cpuWallMs:distribution(stats.cpuMs)
-    }])):null;
-    const bothViews=!o.harbourProfile || (harbourProfile?.homeMain.homeVisiblePasses>0 && harbourProfile?.homeMirror.homeVisiblePasses>0);
-    if(!landingDrawn || !bothViews)warnings.push('Home landing draw missing from main or mirror view');
-    const gpuPasses=(o.gpuPasses || o.harbourProfile)?{
+    const gpuPasses=o.gpuPasses?{
       supported:capture.profileAvailable,
-      elapsedMs:Object.fromEntries(Object.entries(capture.passSamples??{}).map(([pass,values])=>[pass,distribution(values)])),
-      disjointEvents:capture.disjointEvents??0,droppedQueries:capture.droppedQueries??0
+      elapsedMs:Object.fromEntries(Object.entries(capture.passSamples).map(([pass,values])=>[pass,distribution(values)]))
     }:null;
     if(gpuPasses && Object.keys(gpuPasses.elapsedMs).length===0)warnings.push('GPU pass timings unavailable');
-    if(gpuPasses?.supported && /ANGLE Metal/i.test(device.renderer??''))
-      warnings.push('ANGLE Metal times command-buffer intervals. Treat per-pass values as approximate and verify changes with a separate cadence capture.');
     if(!o.gpuPasses && !o.quality && summary.gpuSampleMs===null)
       warnings.push('No adaptive whole-frame GPU samples in this capture');
-    const runtimeError=!!(summary.faultedFrames||capture.contextLost||capture.contextLosses||capture.errorText||capture.glError||errors.length);
-    if(runtimeError)warnings.push('Runtime error/context loss during run');
-    return {scenario:name,query:new URL(url).search.slice(1),renderer,device,summary,gpuPasses,sharedTargets,harbourDraws,harbourPasses,harbourProfile,
-      gpuTiming:{source:device.timerQuery?'EXT_disjoint_timer_query_webgl2':null,wholeFrameAvailable:summary.gpuSampleMs!==null || !!gpuPasses?.elapsedMs?.gameRender,
+    const runtimeError=!!(summary.faultedFrames||capture.deviceLost||capture.halted||capture.errorText||errors.length);
+    if(runtimeError)warnings.push('Runtime error/device loss during run');
+    return {scenario:name,query:new URL(url).search.slice(1),renderer,device,summary,gpuPasses,sharedTargets,
+      gpuTiming:{source:device.timerQuery?'timestamp-query':null,wholeFrameAvailable:summary.gpuSampleMs!==null || !!gpuPasses?.elapsedMs?.gameRender,
         passStatus:!gpuPasses?'not-requested':Object.keys(gpuPasses.elapsedMs).length?'sampled':'unavailable'},
-      firstFrameReadyMs:capture.readyMs,warnings,failed:runtimeError||insufficient||fixedSizeMiss||capture.hidden||!landingDrawn||!bothViews,
-      raw:o.raw?{frames:capture.frames,wholeFrameGpuMs:capture.gpu,passGpuMs:capture.passSamples??{},harbourDraws:capture.harbour}:undefined,
-      contextLost:capture.contextLost,contextLosses:capture.contextLosses,glError:capture.glError,errorText:capture.errorText,errors,
+      firstFrameReadyMs:capture.readyMs,warnings,failed:runtimeError||insufficient||fixedSizeMiss||capture.hidden,
+      raw:o.raw?{frames:capture.frames,wholeFrameGpuMs:capture.gpu,passGpuMs:capture.passSamples}:undefined,
+      deviceLost:capture.deviceLost,halted:capture.halted,errorText:capture.errorText,errors,
       initial:capture.initial,final:capture.final};
   }finally{await context.close();}
 }
@@ -556,11 +435,10 @@ async function main(){
     gameSha256:createHash('sha256').update(bytes).digest('hex'),
     host:{platform:os.platform(),kernel:os.release(),arch:os.arch(),cpu:os.cpus()[0]?.model,memoryBytes:os.totalmem(),browser:browser.version()},
     notes:['Headless mode measures browser-scheduled callbacks without a physical display presentation rate.',
-      'Harbour profiling times submission of all visible harbour meshes in each main and mirror pass. Mesh groups record ordered object names and triangle counts. Host time is collected only on frames without an active diagnostic timer. gameRender spans the full render call on other sampled frames.',
       'Actual requestAnimationFrame cadence, not synthetic ?test frames.',
       'CPU callback wall time can include driver blocking; render submission is not GPU elapsed time.',
       'Adaptive-quality GPU samples come from the existing conditional whole-frame timer.',
-      'GPU diagnostics rotate one asynchronous WebGL2 timer query per sampled frame through the full render and individual passes.',
+      'GPU diagnostics time one frame in 45 ms with timestamp queries: gameRender is the frame, the other entries its passes by label (a label drawn more than once in a frame is summed).',
       'Target storage is a nominal byte estimate for the scene, MSAA, mirror mip chain, sea mist and bloom attachments.',
       'Browser viewport/DPR emulation is not physical mobile testing. No cross-device FPS pass/fail threshold.'],
     complete:false,scenarios:[]};

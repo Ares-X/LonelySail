@@ -79,7 +79,7 @@ async function desktop(browser) {
     await page.locator('#deck-controls').waitFor();
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(()=>sailQA.Cam.mode),0);
-    assert.equal(await page.evaluate(()=>sailQA.gl.getError()),0);
+    assert.equal(await page.evaluate(()=>sailQA.runtimeHalted),false);
     assert.deepEqual(errors,[]);
   } finally {await page.close();}
 }
@@ -89,7 +89,7 @@ async function environments(browser) {
   try {
     for(const scene of ['02','04','09']) {
       await page.goto(game+'?test&practice&scene='+scene);
-      await page.waitForFunction(()=>window.sailQA?.rendererReady && !sailQA.startupPrograms);
+      await page.waitForFunction(()=>window.sailQA?.rendererReady);
       const measurements=await page.evaluate(()=>{
         const output=[];
         for(const hull of sailQA.FLEET) {
@@ -114,9 +114,9 @@ async function environments(browser) {
           sailQA.DeckWalk.close();
         }
         sailQA.render();
-        return {output,error:sailQA.gl.getError()};
+        return {output,halted:sailQA.runtimeHalted};
       });
-      assert.equal(measurements.error,0);
+      assert.equal(measurements.halted,false);
       for(const {ship,station,clearance,up} of measurements.output) {
         assert.ok(clearance>=.4199,ship+' '+station+' eye above the sea');
         assert.equal(up,1,ship+' '+station+' respects reduced motion');

@@ -31,13 +31,11 @@ node tools/startup-profile.cjs --mode=normal --rounds=4 > output/startup-normal.
 node tools/startup-profile.cjs --mode=safe --rounds=4 > output/startup-safe.jsonl
 # 可切换为有窗口的 Chrome，核对正常桌面路径实际使用的 GPU（需图形会话）
 node tools/startup-profile.cjs --mode=normal --rounds=4 --headed > output/startup-normal-headed.jsonl
-# 用 CPU 软件渲染粗略模拟弱显卡的着色器编译排队（不能代替真机）
-node tools/startup-profile.cjs --mode=normal --rounds=4 --angle=swiftshader > output/startup-swiftshader.jsonl
 ```
 
 采样器以 960×600 CSS 像素在本机回环地址提供当前源码的网页构建，关闭 Service Worker、阻断外部请求，每轮重新启动 Chrome，默认无头运行。`bootMs` 分别记录 WebGL 上下文、首帧提交、界面就绪与工具发起启航后的实际开船；「首帧提交」不等于实体屏幕完成呈现。WebGL 调用毫秒数是 JavaScript 观测到的阻塞时间，也可能包含等候之前提交的 GPU 工作，不能直接当作着色器执行耗时。输出仅写本机；报告可能包含显卡/驱动名称，分享前先自行核对。跨版本请在同一台机器、同一浏览器、同一种子与画质交错运行，保留失败和慢样本。软件渲染对比不能代替发生故障的设备，也不衡量长时间航行稳定性。
 
-`startup` 同时记录初始化前安装的 WebGL 上下文丢失/恢复监听、主文档导航与事件当时的启动状态。只观察，不触发恢复；失败样本也保留该记录。
+`startup` 同时记录初始化前安装的 GPU 设备丢失监听、主文档导航与事件当时的启动状态。只观察，不触发恢复；失败样本也保留该记录。
 
 ## GPU 通道
 
@@ -49,16 +47,55 @@ node tools/performance-baseline.cjs --scenario=storm --width=1280 --height=720 -
 
 ANGLE Metal 的查询边界会影响命令缓冲区提交，细分耗时应结合单独采集的正常帧间隔解读。[WebGL 计时扩展](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/) · [ANGLE Metal 查询实现](https://chromium.googlesource.com/angle/angle/+/refs/heads/main/src/libANGLE/renderer/metal/QueryMtl.mm)
 
+## 实时诊断面板
+
+设置里的「性能诊断」开关（手册「声音与画质」页）、画面右上角菜单下方的淡色“性能”二字（同一个已保存的设置，刷新后保留）或网址参数 `?telemetry=1` 打开；默认关闭，网站观景页没有。网址参数只对当前页面有效，不写入设置。打开后画面右侧中部出现一个小面板：标题行带有 FPS、帧间隔 p95 与整帧 GPU 时间，点「−」收成一行，窄屏和触屏默认收起，上方是菜单、罗盘带和提示，面板改放在帆装按钮上方并向上展开。面板只由 DOM 文本与 CSS 宽度条组成，每 100 毫秒改写已有节点，没有画布、模糊或额外 GPU 通道。卡片版式参考了 [webgpu-virtual-mesh](https://github.com/ericflo/webgpu-virtual-mesh)（提交 563e2b04，Apache-2.0）的遥测面板，代码与样式为本项目自写，没有取用其源码。
+
+关闭时不采样：没有环形缓冲、没有额外时间戳查询、没有逐通道或资源计数，`gpu.js` 里只剩每次调用一次空值比较。打开时才分配固定长度的环形缓冲（帧样本最多 7,200 个，约 30 秒；GPU 样本 512 个；低频事件 64 条），百分位只在面板刷新或导出时排序。统计函数在 `src/diagnostics/stats.js`，没有 DOM 与 GPU 依赖，单元测试是 `tools/telemetry-stats.test.cjs`。
+
+### 各项数字的含义与限度
+
+| 项目 | 含义 | 限度 |
+| --- | --- | --- |
+| 帧间隔 mean / p50 / p95 / p99 | 可见页面里相邻两次动画帧回调的间隔，毫秒；FPS 取均值的倒数 | 暂停、后台和第一帧不计；节能模式跳过的帧仍计入，「呈现 FPS」另算实际绘制的帧 |
+| 1% low | 最慢 1%（至少一帧）的帧间隔均值折成的 FPS | 是尾部平均，不是 p99 |
+| 长帧 | 间隔大于 40 毫秒、大于 100 毫秒的帧数 | |
+| 帧回调 CPU | 一次 `frame` 回调的 CPU 毫秒（模拟、绘制提交与其余）；另列模拟与 `render()` 提交 | 提交时间可能含驱动阻塞，不是 GPU 时间 |
+| GPU 整帧 | `timestamp-query`：最后一个通道的结束减第一个通道的开始，约每 200 毫秒取一帧，异步读回，读回未完成就跳过，绝不等待 GPU | 设备没有此功能时显示 N/A，不用 rAF 或 CPU 时间代替；Chrome 把时间戳舍入到 100 微秒 |
+| GPU 通道 | 同一次读回里每个通道自己的起止时间，只列当前渲染配置里取到样本的通道，条形取最近 64 个样本的 p50 | Apple GPU 上各通道区间互相重叠，**不可相加，仅供同配置内相对比较**，只有整帧可信；条形以最长一项为满格 |
+| 通道 / 绘制 / 三角形（每帧） | 本帧经 `gpu.js` 的 `beginPass` 与 `draw` 提交的数量，按通道标签分为主视图、倒影、阴影 | 提交数，不是光栅化或剔除后的数量；`generateMips` 与深度解析这类工具通道只计通道数 |
+| 画质档与内部分辨率 | `RenderResolution` 的档位（high / medium / low）、等级、场景缓冲实际尺寸、画布尺寸、DPR | |
+| 档位切换 | 目标重新分配或档位变化的时刻与前后状态，最近 16 次 | 自适应画质请求新档位后要等该档管线编译完才生效，记录的是生效时刻 |
+| 管线编译中 | `tierPipelines` 里已开始、尚未完成的异步编译数 | 只含档位切换触发的编译 |
+| 资源（估算） | 自开启起经 `makeTexture` / `makeBuffer` 新建的数量与估算字节（尺寸 × 格式 × mip × 采样数） | 累计新建，不扣除销毁，也不是显存占用；未知格式只计数；驻留显存显示 N/A |
+| 流式 / 稳定 | 海岸地块、景物、林木、岸线任务的排队数，驻留景物数，待用模型数，设备丢失次数，是否安全模式 | 失败数与传输字节没有现成来源，显示 N/A |
+
+同一帧的计时请求由 `gpu.js` 的 `timeNextFrame()` 合并：画质控制器与面板同时请求时共用一次读回，控制器的行为不变。
+
+### 导出报告
+
+面板底部「复制报告」与「下载 JSON」得到同一份本地 JSON，不上传。内容只有计时、计数、图形配置与浏览器给出的适配器描述，没有存档内容、船位坐标或玩家身份。设备丢失时页面会以低显存模式重载一次，丢失前保存的紧凑快照（最近 30 秒摘要与 12 条事件）留在本标签页的会话存储里，重载后面板提示「有中断快照」，导出时放进 `previousSession`。
+
+`schema` 为 `lonelysail-telemetry/2`（第 2 版起逐通道时间按渲染配置分开保存），顶层字段：
+
+- `generatedAt`、`uptimeMs`、`windowSeconds`（30）。
+- `build`：`id`（网页版取游戏脚本文件名中的 16 位指纹，单文件版为 null）、`edition`（`web` 或 `single-file`）、`userAgent`。
+- `backend`：`api`（`webgpu`）、`adapter`（`vendor`、`architecture`、`device`、`description`）、`timestampQuery`、`maxTextureDimension2D`。
+- `graphics`：`tier`、`automatic`、`level`、`eco`、`safeMode`、`canvas`、`internal`、`devicePixelRatio`、`pixelLimit`、`configuration`（当前配置的 id）、`pipelinesCompiling`、`switches`（每项 `t`、`fromLevel`、`toLevel`、`fromTier`、`toTier`、`from`、`to`）。
+- `frame`：`paused`、`intervalMs`、`presentMs`（各含 `count`、`p50`、`p95`、`p99`、`mean`、`max`、`onePercentLow`、`over40`、`over100`）、`rafFps`、`presentFps`。
+- `cpu`：`callbackMs`、`simulationMs`、`submitMs`（同上结构）。
+- `gpu`：`supported`、`wholeFrameMs`（不支持时为 null）、`sampleAgeMs`、`requests`、`samples`、`passes`（只含当前配置里取到样本的通道，每项 `label`、`role`、`config`、`gpuMs`（该配置里最近一次）、`gpuAgeMs`、`gpuSamples`（该配置里的样本数）、`draws`、`triangles`）、`passesAdditive`（恒为 false）；`wholeFrameMs` 也只取当前配置最近 30 秒的样本。
+- `configurations`：最多保留最近 6 个渲染配置（画质档 + 是否 ×4 多重采样 + 内部分辨率，任一变化即新配置），每项 `id`（如 `high · ×4 · 1329×815`）、`tier`、`multisampled`、`width`、`height`、`current`、`sinceMs`、`intervalMs`（`count`、`p50`、`p95`，该配置下的帧间隔）、`wholeFrameMs`（`count`、`mean`、`p50`、`p95`）、`passes`（每项 `label`、`role`、`samples`、`mean`、`p50`、`p95`（最近 64 个样本）、`last`、`lastAgeMs`）、`graph`（每个通道标签一项，开通道时记一次：`colour` 数组每项 `samples`、`loadOp`、`storeOp`、`resolve`，`depth` 为 `samples`、`loadOp`、`storeOp` 或 null）。面板的逐通道条只列当前配置里取到样本的通道，卡片标题写明配置与样本数；换档后上一配置独有的通道（如 ×4 才有的 `depth resolve`）不再出现。
+- `geometry`：`drawsSubmitted`、`trianglesSubmitted`、`passes`、`byRole`（`main`、`reflection`、`shadow`）。
+- `resources`：`estimated`（true）、`since`、`textures`、`buffers`、`resident`（null）。
+- `streaming`：`coast`（`tiles`、`scenery`、`groves`、`shoreJobs`、`resident`）、`modelsAwaitingUse`、`failures`（null）、`bytesTransferred`（null）。
+- `stability`：`deviceLostEvents`、`safeMode`；`events`（至多 64 条，`t`、`kind`、`text`）、`eventsDropped`；`previousSession`（无则 null）。
+
+未取得的数一律是 null（面板显示 N/A）。`tools/telemetry-smoke.cjs` 按这份结构校验导出，并检查没有位置或存档字段。验证命令：`node tools/telemetry-smoke.cjs`（浏览器，覆盖开关、折叠、导出、无时间戳查询、暂停、缩放、强制切档与设备丢失快照）与 `node --test tools/telemetry-stats.test.cjs`。
+
 ## 逐项开关归因
 
-```sh
-node tools/render-ablation.cjs --scenario=storm --width=1280 --height=720 --quality=1 --output=output/ablation-storm.json
-node tools/render-ablation.cjs --scenario=16 --only=land,MSAA,mirror --pairs=32
-```
-
-`render-ablation.cjs` 停在同一个模拟步，逐项关掉一个着色程序、一个渲染目标或一项设置，比较整帧耗时。每一小批帧以 GPU fence 结束：Chrome 的 `finish()` 只做 flush，Metal 上的 `readPixels` 只等它依赖的命令缓冲区，两者都不能代表整帧完成。基线与变体相隔几帧交替提交，结果取相邻批次比值的中位数和四分位，机器上其他应用占用 GPU 时两边同样变慢。展示时间仍按 60 Hz 推进，12 Hz 的天空探针和阵雨条带按各自的节奏摊入。
-
-倒影目标里的每个着色程序另有一行 `no <程序>@mirror`，只关掉它在倒影里的绘制。报告末尾按着色程序和目标列出绘制次数与索引数。各行的节省互相重叠：去掉海面会露出原本被深度剔除的天空，所有场景通道共用多重采样。绝对毫秒数随机器负载漂移，对照同一份报告内的比值。
+`render-ablation.cjs` 靠包装 WebGL 的绘制调用逐项关掉着色程序，随 WebGL 一起移除。下面的数字是迁移前 WebGL 基线上的测量，没有 WebGPU 上的对应复测。
 
 2026-12-09 在 Apple M3 Max、无头 Chrome 158（ANGLE Metal）、高档 1280×720 上，晨航 16 的整帧约一半花在已测绘岛屿的片元着色上，而这些岛屿只占画面一条窄带。贴近海平面看地形时三角形被压成细条，4× 多重采样下一个像素被几个三角形各着色一次。关掉多重采样后同一着色约为原来的五分之一。
 
@@ -127,12 +164,10 @@ GPU 列为 ANGLE Metal 命令缓冲区间隔，正常帧间隔来自独立录像
 
 ```sh
 node tools/performance-baseline.cjs --scenario=home-landing --rounds=3 --width=1280 --height=720 --quality=1 --warmup=30 --seconds=30 --raw --output=output/harbour-cadence.json
-node tools/performance-baseline.cjs --scenario=home-landing --rounds=3 --width=1280 --height=720 --quality=1 --warmup=5 --seconds=10 --harbour-profile --raw --output=output/harbour-profile.json
 ```
 
 `home-landing` 将相机固定在起航港驳船前方，在独立测试存档中把玻璃浮球和船钉匣放回货架。报告记录海浪细节纹理的实际各向异性参数、主画面与镜面目标、MSAA、辉光和海雾分辨率，以及港口物件在两个视图的绘制次数和批次数。
 
-`--harbour-profile` 测量主画面和倒影中整批可见港口物件的 Three WebGLRenderer 提交，记录驳船出现次数、物件次序与三角形数。GPU 查询轮流测主画面港口批次、镜面港口批次和整次游戏渲染。在未发起 GPU 查询的帧，工具记录每次港口提交的 CPU 墙钟耗时。短调用可能低于浏览器时钟粒度，分析时应核对样本数、均值和原始零值。
 
 ## 风剪松岛航行与营地
 

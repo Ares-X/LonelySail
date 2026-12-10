@@ -81,7 +81,7 @@ async function checkForecast(page) {
 // jumping the clock, and a storm clearing must also match a freshly built map.
 async function checkWeatherMap(page) {
   const result=await page.evaluate(()=>{
-    const {Boat,Globe,SeaRisk,S,Waves,WMap,gl}=sailQA;
+    const {Boat,Globe,SeaRisk,S,Waves,WMap}=sailQA;
     const fresh={...WMap};
     fresh.init();
     const area=SeaRisk.regions().find(region=>region.id==='abyss');
@@ -97,10 +97,10 @@ async function checkWeatherMap(page) {
       if(!WMap.data.every((v,i)=>v===fresh.data[i]))throw Error('Weather cache differs from a full rebuild');
       frames.push(WMap.data.slice());
     }
-    gl.deleteTexture(fresh.tex);
-    return {stormCleared:frames[0].some((v,i)=>i%4===1 && v>frames[1][i]),error:gl.getError()};
+    fresh.tex.texture.destroy();
+    return {stormCleared:frames[0].some((v,i)=>i%4===1 && v>frames[1][i])};
   });
-  assert.deepEqual(result,{stormCleared:true,error:0});
+  assert.deepEqual(result,{stormCleared:true});
 }
 
 (async()=>{

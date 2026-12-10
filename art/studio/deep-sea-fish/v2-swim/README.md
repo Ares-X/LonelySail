@@ -25,6 +25,10 @@ blender -t 3 -b --python-exit-code 1 --python source/build.py -- work/source-exp
 # 如 metadata 中记录了 JPEG 重打包，重建后执行：
 # python source/compact.py work/near.glb work/near-compact.glb
 # python source/compact.py work/far.glb work/far-compact.glb
+# 原生 WebGPU 使用 KHR_materials_ior (IOR 默认 1.5) 与无显式 TANGENT 的材质变体。
+# 将上一步得到的最终近／远档（JPEG 重打包时选 *-compact.glb）适配后再验收：
+# python source/prepare-webgpu.py work/near-compact.glb model.glb
+# python source/prepare-webgpu.py work/far-compact.glb lod-2.glb
 # 运行实际交付 GLB 的回归：
 CHROMIUM_PATH=/path/to/chromium node source/verify.mjs work/source.glb model.glb lod-2.glb work
 python source/compose.py work .
@@ -34,3 +38,16 @@ python source/compose.py work .
 
 另用实际项目加载器对最终两档字节验证了本地 Blob 预加载、七关节、两秒 `Swim` 循环、两实例独立播放和释放、提前取消不请求。见 `source/game-loader-proof.json`；运行：`LS_RUNTIME_ROOT=/path/to/LonelySail CHROMIUM=/path/to/chromium node source/test-game-loader.cjs`。
 
+
+
+### 原生 WebGPU 验证
+
+在预发布源码 `b95a59b221695082165da88c89cc2ec8beec3401` 上，使用原生 `loadVoyageGLTF` → `prepareProps` → `drawProps` 的局部场景实测。旧版本含显式切线且解码成 MeshStandardMaterial，无法命中原生 prop 管线；新版本只删除 TANGENT 的绘制绑定，并以默认 IOR 标识 MeshPhysicalMaterial。GLB 的 BIN 块、纹理、骨骼、动画、顶点和索引均未重写；旧版 v1 完整保留。
+
+实测见 `source/webgpu-lod-proof.json`：近档延迟等待时仍正常绘制，切远在 0.67 秒不跳游姿（七骨骼四元数分量差 ≤1.12e−16），回到近档结果一致。64/96 CSS 像素距离迟滞未重复切换，两个实例独立，所有五个租约都已释放。此验证不是水下关卡、离线体验或移动性能测量。
+
+复跑（运行时 checkout 已安装项目依赖；默认桌面 Chrome，可设 `CHROMIUM=/path/to/chromium`）：
+
+```sh
+LS_RUNTIME_ROOT=/path/to/LonelySail node source/test-native-webgpu.cjs /tmp/deep-sea-fish-proof
+```

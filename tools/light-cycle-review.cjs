@@ -39,36 +39,23 @@ const hourText = h=>{
   return [Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':');
 };
 
-async function context(browser,options={},lowPrecision=false) {
+async function context(browser,options={}) {
   const ctx=await browser.newContext({viewport,deviceScaleFactor:1,...options});
-  await ctx.addInitScript(low=>{
+  await ctx.addInitScript(()=>{
     let seed=9848;
     Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-    const proto=WebGL2RenderingContext.prototype;
-    const link=proto.linkProgram,ext=proto.getExtension;
-    window.__lightPrograms=new WeakMap();
-    proto.linkProgram=function(p){
-      link.call(this,p);
-      if(!window.__lightPrograms.has(this))window.__lightPrograms.set(this,[]);
-      window.__lightPrograms.get(this).push(p);
-    };
-    if(low)proto.getExtension=function(name){
-      if(name==='EXT_color_buffer_float'||name==='EXT_color_buffer_half_float')return null;
-      return ext.call(this,name);
-    };
-  },lowPrecision);
+  });
   return ctx;
 }
 
 function readState() {
   // Historical photos use the clock and camera shipped in that revision.
   const {Weather,Sky,Boat,S,Cam}=window.sailQA ?? window.GAME;
-  const gl=document.querySelector('#c').getContext('webgl2');
   return {ship:Boat.ship.id,boat:[Boat.x,Boat.z],eye:Cam.pos,target:Cam.tgt,hour:Weather.hour,
     sim:S.simT,mode:Weather.ovr,wind:Weather.cur.wind,rain:Weather.cur.rain,fog:Weather.cur.fogA,
     cloud:Weather.cur.cloud,lightning:Weather.cur.lightning,flash:(window.sailQA?.Storm ?? Storm).flash,wet:Boat.wet,
     sun:Sky.sunDir,moon:Sky.moonDir,zen:Sky.zen,horizon:Sky.hor,ambient:Sky.ambTop,sunColor:Sky.sunCol,
-    skyFog:Weather.cur.skyFog,floatColor:window.sailQA?.HAS_FLOAT ?? HAS_FLOAT,glError:gl.getError(),contextLost:gl.isContextLost()};
+    skyFog:Weather.cur.skyFog};
 }
 
 async function photographs(browser,file,dest) {
@@ -117,7 +104,7 @@ async function photographs(browser,file,dest) {
       const state=await page.evaluate(readState);
       assert.equal(state.ship,'sloop');assert.deepEqual(state.boat,[0,0]);
       assert.deepEqual(state.eye,camera.eye);assert.deepEqual(state.target,camera.target);
-      assert.ok(Math.abs(state.hour-item.hour)<.02);assert.equal(state.glError,0);assert.equal(state.contextLost,false);
+      assert.ok(Math.abs(state.hour-item.hour)<.02);
       if(item.id==='clearing')assert.ok(recorded.before.rain>state.rain+.55);
       const bytes=Buffer.from(recorded.jpeg,'base64');
       await fs.writeFile(path.join(dest,item.id+'.jpg'),bytes);
@@ -172,10 +159,10 @@ async function checkPlayback(browser,file) {
         }
         sailQA.render();
         return {mode:Weather.ovr,maxStep,rain:Weather.cur.rain,fog:Weather.cur.fogA,cloud:Weather.cur.cloud,
-          lightning:Weather.cur.lightning,glError:document.querySelector('#c').getContext('webgl2').getError()};
+          lightning:Weather.cur.lightning,halted:sailQA.runtimeHalted};
       });
       assert.equal(evidence.mode,opt.value);assert.ok(Number.isFinite(evidence.maxStep)&&evidence.maxStep<.15);
-      assert.equal(evidence.glError,0);result.presets.push({...opt,...evidence});
+      assert.equal(evidence.halted,false);result.presets.push({...opt,...evidence});
     }
     for(let i=0;i<5;i++)await page.keyboard.press(']');
     result.continuity=await page.evaluate(()=>{
@@ -226,13 +213,13 @@ async function checkPlayback(browser,file) {
       sailQA.warm(10);sailQA.render();
       const w=sailQA.Weather;
       return {mode:w.ovr,localRain:w.cur.rain,rainbow:w.cur.rainbow,farStorm:w.farStorm,
-        clock:w.hour,gl:document.querySelector('#c').getContext('webgl2').getError()};
+        clock:w.hour};
     });
     const edge=result.naturalRainEdge;
-    assert.ok(edge.mode===-1&&edge.localRain<.2&&edge.rainbow>.2&&edge.farStorm>.2&&edge.gl===0,JSON.stringify(edge));
+    assert.ok(edge.mode===-1&&edge.localRain<.2&&edge.rainbow>.2&&edge.farStorm>.2,JSON.stringify(edge));
     assert.deepEqual(errors,[]);
   }finally{await ctx.close();}
-  const mobile=await context(browser,{viewport:{width:390,height:844},isMobile:true,hasTouch:true},true);
+  const mobile=await context(browser,{viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   try{
     const p=await mobile.newPage();p.on('pageerror',e=>errors.push(e.message));
     await p.goto(file);await p.locator('#launch').tap();
@@ -247,21 +234,12 @@ async function checkPlayback(browser,file) {
     try {
       await p.waitForFunction(t=>sailQA.S.simT>t+.8 && sailQA.Boat.rudder<-.05,t);
       result.mobile=await p.evaluate(()=>{
-        sailQA.render();const gl=document.querySelector('#c').getContext('webgl2');
-        const programs=__lightPrograms.get(gl).filter(p=>gl.isProgram(p));
-        const prior=gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,sailQA.RT.sceneFBO);
-        const rgbaBits=['RED','GREEN','BLUE','ALPHA'].map(c=>gl.getFramebufferAttachmentParameter(
-          gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl['FRAMEBUFFER_ATTACHMENT_'+c+'_SIZE']));
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,prior);
-        return {viewport:[innerWidth,innerHeight],floatColor:sailQA.HAS_FLOAT,rgbaBits,linked:programs.filter(p=>gl.getProgramParameter(p,gl.LINK_STATUS)).length,
-          programs:programs.length,mode:sailQA.Weather.ovr,rudder:sailQA.Boat.rudder,sailed:sailQA.S.dist,
-          glError:gl.getError(),lost:gl.isContextLost()};
+        sailQA.render();
+        return {viewport:[innerWidth,innerHeight],mode:sailQA.Weather.ovr,rudder:sailQA.Boat.rudder,sailed:sailQA.S.dist,halted:sailQA.runtimeHalted};
       });
     } finally {await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
     const m=result.mobile;
-    assert.equal(m.floatColor,false);assert.deepEqual(m.rgbaBits,[8,8,8,8]);assert.ok(m.programs>10&&m.linked===m.programs,JSON.stringify(m));assert.ok(m.sailed>0&&m.rudder<-.05);
-    assert.equal(m.glError,0);assert.equal(m.lost,false);
+    assert.ok(m.sailed>0&&m.rudder<-.05&&!m.halted,JSON.stringify(m));
     // Let the actual storm settle, then read the low-precision framebuffer at night.
     await p.keyboard.press('6');
     m.nightStorm=await p.evaluate(()=>{
@@ -273,10 +251,9 @@ async function checkPlayback(browser,file) {
         const l=.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2];
         sum+=l;peak=Math.max(peak,l);if(l<1)black++;
       }
-      return {hour:sailQA.Weather.hour,rain:sailQA.Weather.cur.rain,meanLuma:sum/(32*56),peak,blackFraction:black/(32*56),
-        gl:cv.getContext('webgl2').getError()};
+      return {hour:sailQA.Weather.hour,rain:sailQA.Weather.cur.rain,meanLuma:sum/(32*56),peak,blackFraction:black/(32*56)};
     });
-    assert.ok(m.nightStorm.rain>.65&&m.nightStorm.peak>8&&m.nightStorm.blackFraction<.98&&m.nightStorm.gl===0,JSON.stringify(m.nightStorm));
+    assert.ok(m.nightStorm.rain>.65&&m.nightStorm.peak>8&&m.nightStorm.blackFraction<.98,JSON.stringify(m.nightStorm));
     assert.deepEqual(errors,[]);
   }finally{await mobile.close();}
   return result;
@@ -292,7 +269,7 @@ async function main() {
     const gamePath=qaGamePath(),url=pathToFileURL(gamePath).href;
     if(!capture&&!baselineOnly){
       const checks=await checkPlayback(browser,url);
-      console.log('天气选项',checks.presets.length,'昼夜跨日',checks.continuity.wraps,'RGBA8',checks.mobile.linked);
+      console.log('天气选项',checks.presets.length,'昼夜跨日',checks.continuity.wraps);
       return;
     }
     const explicit=process.argv.find(v=>v.startsWith('--baseline-ref='));
@@ -478,9 +455,9 @@ async function timelapse(browser,file,dest) {
       if(i%48===0||i===frames-1)samples.push({frame:i,hour:frame.hour,sunY:frame.sunY});
     }
     encoder.stdin.end();const [status]=await done;assert.equal(status,0,log);encoder=null;
-    const end=await page.evaluate(()=>({hour:sailQA.Weather.hour,sim:sailQA.S.simT,gl:document.querySelector('#c').getContext('webgl2').getError()}));
+    const end=await page.evaluate(()=>({hour:sailQA.Weather.hour,sim:sailQA.S.simT,halted:sailQA.runtimeHalted}));
     assert.ok(wraps===1&&minSun<-.5&&maxSun>.5&&Math.abs(end.hour-initial.hour)<.01);
-    assert.equal(end.gl,0);
+    assert.equal(end.halted,false);
     return {filename:name,frames,seconds:18,fps:24,step:1/48,stepsPerFrame:5,initial,end,wraps,minSun,maxSun,samples};
   } finally {if(encoder){encoder.stdin.destroy();encoder.kill();}await ctx.close();}
 }
@@ -525,10 +502,10 @@ ${table}
 
 ## 航行与渲染
 
-- 普通入口实际启航并转舵。手册当前有 ${checks.presets.length-1} 个手选天气，已逐项切换，再回到自然天气。每项连续步进 36 秒，检查云量、雨、雾与雷电的渐变和 WebGL 状态。手选项为${names}。
+- 普通入口实际启航并转舵。手册当前有 ${checks.presets.length-1} 个手选天气，已逐项切换，再回到自然天气。每项连续步进 36 秒，检查云量、雨、雾与雷电的渐变和运行状态。手选项为${names}。
 - 同一航程使用时钟加速键完整跨过午夜，逐个物理步采样天顶、地平线与环境光。午夜边界相邻步最大通道差为 ${checks.continuity.atMidnight.toFixed(5)}。另在正式雨歇航线 10 推进十秒，自然模式的当地雨量为 ${edge.localRain.toFixed(3)}，远处雨胞强度为 ${edge.farStorm.toFixed(3)}，背日淡虹权重为 ${edge.rainbow.toFixed(3)}。
 - 在北纬 83° 和北极点各固定一份晴朗天气，按当地船钟逐分钟跨越正午及午夜前后各十分钟。四段的地平线、天顶和双向环境光中，任一线性 RGB 通道的每分钟最大变化为 ${Math.max(...checks.polarContinuity.map(s=>s.maxDelta)).toFixed(6)}，低于 0.02 的回归阈值。
-- 在 Mac 桌面 Chrome ${report.browser} 上另用 390 × 844 触摸视口关闭浮点颜色附件。普通入口触屏启航、触屏掌舵和选择雷暴均通过，${checks.mobile.linked}/${checks.mobile.programs} 个实际使用的程序链接成功。低精度夜间雷暴的抽样画面亮度峰值为 ${night.peak.toFixed(1)}/255，WebGL 错误为 0。该视口复核在 Mac 上完成。
+- 在 Mac 桌面 Chrome ${report.browser} 上另用 390 × 844 触摸视口。普通入口触屏启航、触屏掌舵和选择雷暴均通过。夜间雷暴的抽样画面亮度峰值为 ${night.peak.toFixed(1)}/255，航行未中止。该视口复核在 Mac 上完成。
 - 延时片固定保持晴朗。拍摄从 04:30 开始，船钟加速到 32 倍。五个 1/48 秒游戏步生成一幅画面，共 ${timelapse.frames} 幅，经过 45 秒模拟时间走完整个昼夜。成片时长 18 秒、24 fps，无声，角落文字显示当地船钟。[下载延时片](./出发港-昼夜实机延时.mp4)
 
 使用已经安装的 Node.js、Playwright、Chrome 和 FFmpeg，运行 \`node tools/light-cycle-review.cjs --capture\` 可以从当前提交与基线重建图册。[验收工具](../../tools/light-cycle-review.cjs)

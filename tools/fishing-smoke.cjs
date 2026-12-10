@@ -116,10 +116,9 @@ async function land(page) {
 async function checkFrame(page) {
   const state = await page.evaluate(() => {
     sailQA.render();
-    const gl = document.querySelector('#c').getContext('webgl2');
-    return [gl.getError(), gl.isContextLost(), document.querySelector('#err').textContent.trim()];
+    return [sailQA.runtimeHalted, document.querySelector('#err').textContent.trim()];
   });
-  assert.deepEqual(state, [0, false, '']);
+  assert.deepEqual(state, [false, '']);
 }
 
 async function checkLurePresentations(page) {
