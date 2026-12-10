@@ -10,6 +10,7 @@
 | `vocabulary.ink` | 游戏提供给剧本的函数，以及 Inky 预览时用的替身。由代码维护 |
 | `world.json` | 登记剧情地点（`places`）、人物（`people`）、事实（`facts`）和说法（`claims`） |
 | `portraits/` | 人物的像素立绘，PNG，64 KB 以内，构建时内嵌 |
+| `pictures/` | 过场里的像素画面，PNG，256 KB 以内，构建时内嵌 |
 | `test.ink`、`test-world.json` | 流水线验收用的剧本，只编进诊断构建 |
 
 用 [Inky](https://github.com/inkle/inky) 打开 `main.ink` 或 `test.ink` 预览文字。构建时 `tools/story-content.cjs` 编译剧本，网页和离线版都内嵌编译结果，不用联网。
@@ -67,6 +68,15 @@
 | --- | --- | --- |
 | `reward` | `coins 数额 事实` | 第一次得知该事实时付银币，和事实同一次提交；之后再运行不会重复付 |
 | `speaker` | 人物或 `-` | 这一行起由该人物说话，`-` 为旁白 |
+| `camera` | `follow`、`vista`、`deck` | 换镜头 |
+| `clock` | 小时，如 `21` 或 `5.5` | 时钟走到该时刻并停住 |
+| `weather` | 天气名，如 `小雨`、`暴雨`、`浓雾` | 换成该天气（名单见 `src/world/weather-presets.js`） |
+| `helm` | `take` 或 `return` | 接管船舵：船保持航向，玩家的操舵、帆索暂不生效；`return` 交还 |
+| `sound` | `thunder` | 播放声音 |
+| `picture` | `pictures/文件.png` 或 `-` | 在对话框里显示像素画面，`-` 收起 |
+| `wait` | `事件 对象`，对象可写 `-` | 对话框先收起，等这件事发生后再显示这一行 |
+
+`camera`、`clock`、`weather`、`helm` 只在本段落内有效：段落结束（读完、跳过或回答完）时，镜头、时钟、天气和船舵都交还原状。一行可以写几个命令：`测试。 # clock: 21 # weather: 小雨`。
 
 Ink 不直接改经济、船只、物理、钓鱼和存档；奖励只走这张表。需要新的事件、命令或界面形式时才改代码。
 
