@@ -33,7 +33,7 @@ import {
 } from '../storage/keys.js';
 import { hardcoreDeathKey, markHardcoreDeath } from '../storage/slots.js';
 import { TempleView } from './temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
@@ -520,7 +520,7 @@ const VoyageSurvival = {
     setUnderway(false);
     Anchorage.raise(true); Anchorage.sync();
     Object.assign(Boat,{x:0,z:0,y:0,heading:Waves.windAng-Math.PI/2-.07,u:0,v:0,speed:0,roll:0,rv:0,
-      pitch:0,pv:0,vy:0,yawRate:0,rudder:0,area:0,waterShip:null,autoTrim:true});
+      pitch:0,pv:0,vy:0,yawRate:0,rudder:0,area:0,waterShip:null,autoTrim:HelmAssist.trim});
     Waves.originX=port.x; Waves.originZ=port.z;
     Boat.model=M4.trs([0,0,0],Boat.heading,0,0); Boat.inv=M4.inv(Boat.model);
     PassagePilot.departureHeading=null; Cam.first=true; Trail.reset();
