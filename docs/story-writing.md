@@ -1,0 +1,59 @@
+# 写剧本
+
+剧情、支线、人物对话和隐藏事件写在 `content/story/` 里，不改 `src/`。设计依据见[剧情设计](story-design.md)第二节，进度见 Epic #563。
+
+## 文件
+
+| 文件 | 内容 |
+| --- | --- |
+| `main.ink` | 游戏编译的入口。新写的 `.ink` 在这里加一行 `INCLUDE` |
+| `vocabulary.ink` | 游戏提供给剧本的函数，以及 Inky 预览时用的替身。由代码维护 |
+| `world.json` | 登记剧情地点（`places`）、事实（`facts`）和说法（`claims`），值是给人看的说明 |
+| `test.ink`、`test-world.json` | 流水线验收用的剧本，只编进诊断构建 |
+
+用 [Inky](https://github.com/inkle/inky) 打开 `main.ink` 或 `test.ink` 预览文字。构建时 `tools/story-content.cjs` 编译剧本，网页和离线版都内嵌编译结果，不用联网。
+
+## 段落什么时候出现
+
+段落（knot）开头的标签声明它订阅的事件：
+
+```ink
+=== lighthouse_first_sight ===
+# on: arrive lighthouse_rock
+# when: not_seen_lighthouse
+# priority: 2
+……
+```
+
+- `on: 事件 对象`：对象省略时，这类事件都会触发。
+- `when: 函数名`：可选，一个返回真假的 Ink 函数，读事实、说法、时辰、天气和船型。
+- `priority: 数字`：同一事件命中多个段落时，只运行数字最大的一个，默认 0。
+
+事件词表（`src/story/events.js`）：
+
+| 事件 | 对象 |
+| --- | --- |
+| `arrive` / `leave` | 剧情地点，在 `world.json` 的 `places` 登记坐标和半径 |
+| `moor` | 港口：`home`、`cape` |
+| `refit` | 船坞项目，如 `repair` |
+| `mailbag` | 邮路 |
+| `catch` | 鱼种 |
+| `salvage` | 失物种类 |
+| `camp` | 营地，如 `windcut-pines` |
+| `fishmarket` | 港口 |
+
+## 读和记
+
+`vocabulary.ink` 里的函数：`knows("事实")`、`heard("说法")`、`hour()`、`weather()`（`clear`、`rain`、`fog`、`storm`）、`ship()`；`~ learn("事实")` 记下事实，`~ hear("说法")` 记下某个来源的说法（来源就是当前段落）。事实和说法要先在 `world.json` 登记。
+
+剧本不保存运行状态。每次从段落开头运行，读到的是账本里的事实。一段文字（到下一个选项为止）里记下的事实、说法和奖励，在文字显示前一起写入账本，所以跳过、刷新都不会漏记，也不会重复。
+
+## 命令
+
+写在行尾的标签：`# 命令: 参数`。
+
+| 命令 | 参数 | 效果 |
+| --- | --- | --- |
+| `reward` | `coins 数额 事实` | 第一次得知该事实时付银币，和事实同一次提交；之后再运行不会重复付 |
+
+Ink 不直接改经济、船只、物理、钓鱼和存档；奖励只走这张表。需要新的事件、命令或界面形式时才改代码。

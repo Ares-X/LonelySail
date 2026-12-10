@@ -33,7 +33,9 @@
 
 剧情按“事实与事件”运行（[剧情设计](story-design.md)第二节）。事实和说法记在账本的 `story` 分节（[facts.js](../src/story/facts.js)）：事实记首次得知的时间和全部来源，说法按来源分开记。只在 `Ledger.change` 里写入，和教会它的那件事同一次提交。旧档升级后 `story` 为空；硬核档清档时整份账本连同 `story` 一起删除。
 
-事件由真正拥有该行为的模块发出（[events.js](../src/story/events.js) 的 `storyEvents` 是词表）：钓获在 `Fishing.finishLanding`，打捞在 `ShoreSalvage.hook`，邮班换袋在 `MailRelay.act`，船坞改装在船坞的付款按钮，登岸营地在 `CampShore.land`，查看鱼市在港务页。剧情地点写在内容文件 `content/story/world.json`，`StoryPlaces` 每个航行步按船位发出抵达和离开，进港发出 `moor`；开局所在的地点不算抵达，刷新不会重复。构建时 `tools/story-content.cjs` 读取内容并作为 `STORY_CONTENT` 常量写进程序；诊断构建另加 `content/story-test/` 的测试内容。新增事件只在确定要写的内容用得到时才加。
+事件由真正拥有该行为的模块发出（[events.js](../src/story/events.js) 的 `storyEvents` 是词表）：钓获在 `Fishing.finishLanding`，打捞在 `ShoreSalvage.hook`，邮班换袋在 `MailRelay.act`，船坞改装在船坞的付款按钮，登岸营地在 `CampShore.land`，查看鱼市在港务页。剧情地点写在内容文件 `content/story/world.json`，`StoryPlaces` 每个航行步按船位发出抵达和离开，进港发出 `moor`；开局所在的地点不算抵达，刷新不会重复。构建时 `tools/story-content.cjs` 读取内容并作为 `STORY_CONTENT` 常量写进程序；诊断构建改编 `test.ink` 并加上 `test-world.json`。新增事件只在确定要写的内容用得到时才加。
+
+剧本用 Ink 写，构建时用 inkjs 编译器编译（`tools/story-content.cjs`），段落开头的 `on`、`when`、`priority` 标签编成触发表。[运行器](../src/story/runner.js)只在剧情档和硬核档订阅事件：选出一个段落，从头运行，把一段文字里的事实、说法和奖励在显示前用一次 `Ledger.change` 提交，结束即丢弃运行状态。命令表在 [commands.js](../src/story/commands.js)。写法见[写剧本](story-writing.md)。
 
 ## 两种构建
 
