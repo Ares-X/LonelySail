@@ -428,6 +428,9 @@ async function main(){
   if(!explicit)o.file=require('./qa-build.cjs').qaGamePath();
   const bytes=await fs.readFile(o.file);
   if(explicit && /window\.GAME\s*=\s*\{\s*warm\b/.test(bytes.toString('utf8')))return measureClassicFile(args,o);
+  // Other sessions' GPU work swings timings by ±20%: one browser/GPU job at a time.
+  const lock=require('./gpu-lock.cjs').acquireGpuLock('performance-baseline');
+  setInterval(lock.touch,60000).unref();
   const {launchBrowser} = require('./browser.cjs');
   const browser=await launchBrowser();
   const report={schemaVersion:5,instrumentation:explicit?null:'esm-qa',createdAt:new Date().toISOString(),options:o,headless:true,randomSeed:captureSeed,

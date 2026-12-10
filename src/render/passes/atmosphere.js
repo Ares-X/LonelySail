@@ -76,17 +76,35 @@ function updateSkyReflection(timer) {
   timer?.end();
 }
 
-// The sky sits on the far plane: opaque depth rejects its samples behind the water and land.
-function drawVoyageSky(timer) {
-  timer?.begin('sky');
+// On the high and medium tiers the view sky is drawn in two layers. Its clouds, air and light change slowly across the screen and are drawn at half
+// resolution, before the scene pass, with the weight of what they cover in alpha; the moon's and sun's disks, the stars and
+// the meteors are drawn at full resolution in the scene pass (sky.frag uSkyLayer).
+function setViewSky(layer) {
   const sky = PR.sky;
   common(sky);
   setU(sky, 'uMeteorHead', NightMeteors.head);
   setU(sky, 'uMeteorTail', NightMeteors.tail);
   setU(sky, 'uInvVP', Cam.invVProt);
   setU(sky, 'uCamPos', [0,0,0]);
-  drawFullscreen(sky, State.behind);
+  setU(sky, 'uSkyLayer', layer);
+  return sky;
+}
+// Call outside a pass, before the scene pass.
+function drawSkyBase(timer) {
+  if (!RT.skyHalf) return;
+  timer?.begin('sky');
+  beginPass(RT.skyHalfFBO, {label:'half sky'}); drawFullscreen(setViewSky(1)); endPass();
   timer?.end();
+}
+// The sky sits on the far plane: opaque depth leaves it only where nothing else was drawn.
+function drawVoyageSky() {
+  if (!RT.skyHalf) {
+    drawFullscreen(setViewSky(0), State.behind);
+    return;
+  }
+  bindTexture(PR.skyUpsample, 'uSky', RT.skyHalf);
+  drawFullscreen(PR.skyUpsample, State.behind);
+  drawFullscreen(setViewSky(2), State.skySharp);
 }
 
 function drawSpindrift(W, timer) {
@@ -246,6 +264,6 @@ function drawLightning(vp, eye, width, height, mirrored) {
 }
 
 export {
-  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, seaMistWeather, skyCapture,
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, seaMistWeather, skyCapture,
   updateShowerAtlas, updateSkyReflection
 };

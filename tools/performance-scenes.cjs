@@ -10,6 +10,8 @@ const scenarios = {
   'home-landing': {query:'nostart',action:'home-landing',focused:true},
   calm: {query:'practice&scene=02'},
   storm: {query:'practice&scene=04'},
+  // The storm course at 23:00: the heaviest frame the render work is judged on.
+  'storm-night': {query:'practice&scene=04',action:'night',focused:true},
   glacier: {query:'practice&scene=glacier-approach'},
   fishing: {query:'practice&scene=fishing-ledge', action:'fishing'},
   'pine-approach': {query:'practice&scene=08',pine:'sailing'},
@@ -151,6 +153,7 @@ async function configureScene(page,o,name){
     await page.locator('#fleet-list button[data-ship="black-pearl"]').click();
     await page.waitForFunction(()=>sailQA.Boat.ship.id==='black-pearl' && !document.getElementById('fleet').open);
   }
+  if(config.action==='night')await page.evaluate(()=>{sailQA.Weather.hour=23;sailQA.Weather.hourTgt=null;});
   if(config.action==='fishing'){
     await page.keyboard.press('f');
     await page.waitForFunction(()=>sailQA.Fishing.phase!=='off');

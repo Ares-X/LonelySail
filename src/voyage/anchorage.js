@@ -2,12 +2,13 @@ import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
-import { M4, TAU, angWrap, clamp, lerp, smooth } from '../core/math.js';
+import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
 import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { fleetDeck } from '../vessels/hull-geometry.js';
+import { holdAnchorRode } from '../vessels/anchor-rode.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { WMap, Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
@@ -155,21 +156,10 @@ const Anchorage = {
     this.save();
     toast('清晨已到 · 船仍在锚位');
   },
-  // Damped restraint in earth coordinates. Keep normal heave and wave forces,
-  // and swing slowly toward the wind without bypassing keel or quay contact.
   restrain(boat,dt,fx,fz) {
-    const point=this.point, wind=Weather.cur.wind<.7?boat.heading+Math.PI:Waves.windAng;
-    const downX=Math.sin(wind), downZ=Math.cos(wind);
-    const dx=Globe.dx(point.x-Weather.absX()), dz=point.z-Weather.absZ();
-    const aft=.70*point.radius;
-    const goalX=dx+aft*downX, goalZ=dz+aft*downZ;
-    const damp=Math.exp(-1.9*dt);
-    boat.u=boat.u*damp+.28*(goalX*fx+goalZ*fz)*dt;
-    boat.v=boat.v*damp+.28*(goalX*fz-goalZ*fx)*dt;
-    const speed=Math.hypot(boat.u,boat.v), scale=Math.min(1,.65/Math.max(.01,speed));
-    boat.u*=scale; boat.v*=scale;
-    const angle=angWrap(wind+Math.PI-boat.heading);
-    boat.yawRate=clamp(boat.yawRate*damp+.15*angle*dt,-.21,.21);
+    const point=this.point,bow=this.bow;
+    // Survey radius is measured to the hull centre; the line takes hold at the bow.
+    holdAnchorRode(boat,bow,point.radius-bow,Globe.dx(Weather.absX()-point.x),Weather.absZ()-point.z,fx,fz,dt);
   },
   play(raising) {
     if (!Snd.ready || Snd.ctx.state!=='running') return;
