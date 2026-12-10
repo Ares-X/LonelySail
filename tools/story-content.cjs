@@ -1,83 +1,166 @@
 'use strict';
-// Story content, compiled at build time from content/story/ and handed to the game as one
-// constant (STORY_CONTENT): the compiled Ink, the trigger table read from knot tags, and the
-// places, facts and claims registered in world.json. The game build compiles main.ink; a
+// Story content, compiled and checked at build time from content/story/ and handed to the game
+// as one constant (STORY_CONTENT): the compiled Ink, the trigger table read from knot tags, and
+// the places, facts and claims registered in world.json. The game build compiles main.ink; a
 // diagnostic build compiles test.ink, which includes main.ink and exercises every event and
 // command from the real entry points, and adds test-world.json.
+//
+// Every mistake is reported as `content/story/<file>:<line>: <what>` and stops the build, which
+// `npm run check` runs: Ink that does not compile, a trigger on an event, subject or condition the
+// game does not have, a command or argument outside the table, a fact or claim not registered,
+// and a passage nothing can ever reach.
 const fs = require('node:fs');
 const path = require('node:path');
 const {Compiler, CompilerOptions} = require('inkjs/full');
 const {storyCommands, triggerTags} = require('../src/story/commands.js');
+const {storyEvents} = require('../src/story/events.js');
+const {HARBOURS} = require('../src/world/geography.js');
+const {fishingSpecies} = require('../src/fishing/species.js');
 
-const dir = path.join(__dirname, '..', 'content', 'story');
-const read = file => fs.readFileSync(path.join(dir, file), 'utf8');
+const contentDir = path.join(__dirname, '..', 'content', 'story');
+const identifier = /^[a-z][a-z0-9_]{0,47}$/;
 
-// Every file the root reaches through INCLUDE, in order, with its lines.
-function sources(root, seen = new Map()) {
-  if (seen.has(root)) return seen;
-  const lines = read(root).split('\n');
-  seen.set(root, lines);
-  for (const line of lines) {
-    const include = /^\s*INCLUDE\s+(\S+)\s*$/.exec(line);
-    if (include) sources(include[1], seen);
-  }
-  return seen;
+function reader(dir) {
+  const read = file => fs.readFileSync(path.join(dir, file), 'utf8');
+  // Every file the root reaches through INCLUDE, in order, with its lines.
+  const sources = (root, seen = new Map()) => {
+    if (seen.has(root)) return seen;
+    const lines = read(root).split('\n');
+    seen.set(root, lines);
+    for (const line of lines) {
+      const include = /^\s*INCLUDE\s+(\S+)\s*$/.exec(line);
+      if (include) sources(include[1], seen);
+    }
+    return seen;
+  };
+  return {read, sources};
 }
 
-// Knot-level tags: the tag lines right under a knot header, before its first content.
-function readTriggers(files) {
-  const triggers = [];
+// Knots, stitches and functions with where they are, and every knot-level tag.
+function outline(files) {
+  const knots = [], functions = new Set(), targets = new Set();
   for (const [file, lines] of files) {
-    let knot = null;
-    lines.forEach((line, i) => {
+    let knot = null, top = false;
+    lines.forEach((text, i) => {
+      const line = text.replace(/\/\/.*$/, '');
+      for (const [, target] of line.matchAll(/(?:->|<-)\s*([A-Za-z_][\w.]*)/g)) targets.add(target.split('.')[0]);
       const header = /^\s*={2,}\s*(function\s+)?([A-Za-z_]\w*)/.exec(line);
-      if (header) { knot = header[1] ? null : {knot: header[2], file, line: i + 1, tags: []}; return; }
-      if (!knot) return;
+      if (header) {
+        if (header[1]) { functions.add(header[2]); knot = null; return; }
+        knot = {name: header[2], file, line: i + 1, tags: []}; knots.push(knot); top = true; return;
+      }
+      if (!knot || !top) return;
       const tag = /^\s*#\s*([a-z_]+)\s*:\s*(.*?)\s*$/.exec(line);
-      if (tag && triggerTags.includes(tag[1])) { knot.tags.push({key: tag[1], value: tag[2], line: i + 1}); return; }
-      if (/^\s*(\/\/.*)?$/.test(line)) return;
-      if (knot.tags.some(tag => tag.key === 'on')) triggers.push(knot);
-      knot = null;
+      if (tag && triggerTags.includes(tag[1])) knot.tags.push({key: tag[1], value: tag[2], line: i + 1});
+      else if (line.trim()) top = false;
     });
   }
-  return triggers.map(({knot, file, line, tags}) => {
-    const value = key => tags.find(tag => tag.key === key)?.value;
-    const [on, subject] = value('on').split(/\s+/);
-    return {knot, on, subject, when: value('when'), priority: Number(value('priority') ?? 0), file, line};
-  });
+  return {knots, functions, targets};
 }
 
-function compile(root) {
+function check(files, world, {knots, functions, targets}) {
+  const errors = [], at = (file, line) => `content/story/${file}:${line}: `;
+  const subjects = {
+    place: world.places.map(place => place.id),
+    harbour: HARBOURS.map(port => port.id),
+    species: fishingSpecies.map(fish => fish.id)
+  };
+  for (const knot of knots) {
+    const tags = Object.fromEntries(knot.tags.map(tag => [tag.key, tag]));
+    const where = tag => at(knot.file, tag.line);
+    if (tags.on) {
+      const [event, subject, extra] = tags.on.value.split(/\s+/);
+      if (!Object.hasOwn(storyEvents, event)) errors.push(where(tags.on) + `没有这个事件：${event}（见 src/story/events.js）`);
+      else if (subject !== undefined && storyEvents[event] === null) errors.push(where(tags.on) + `${event} 不分对象，去掉“${subject}”`);
+      else if (subject !== undefined && !subjects[storyEvents[event]].includes(subject))
+        errors.push(where(tags.on) + `${event} 的对象“${subject}”未登记（应为${storyEvents[event] === 'place' ? ' world.json 的地点' : '：' + subjects[storyEvents[event]].join('、')}）`);
+      if (extra !== undefined) errors.push(where(tags.on) + '事件后只能跟一个对象');
+    } else if (!targets.has(knot.name)) errors.push(at(knot.file, knot.line) + `段落 ${knot.name} 永远到达不了：没有 # on: 事件，也没有 -> 指向它`);
+    for (const key of ['when', 'priority']) if (tags[key] && !tags.on) errors.push(where(tags[key]) + `# ${key} 只能和 # on 一起用`);
+    if (tags.when && !functions.has(tags.when.value)) errors.push(where(tags.when) + `没有函数 ${tags.when.value}（用 === function 名字 === 定义）`);
+    if (tags.priority && !/^-?\d+$/.test(tags.priority.value)) errors.push(where(tags.priority) + 'priority 要写整数');
+  }
+  const triggerLines = new Set(knots.flatMap(knot => knot.tags.map(tag => knot.file + ':' + tag.line)));
+  const registered = {fact: world.facts, claim: world.claims};
+  const argument = {
+    coins: value => value === 'coins' || 'reward 的第一个参数是 coins',
+    amount: value => /^[1-9]\d{0,5}$/.test(value) || `数额要写正整数：${value}`,
+    fact: value => Object.hasOwn(world.facts, value) || `事实“${value}”未在 world.json 的 facts 登记`
+  };
+  for (const [file, lines] of files) lines.forEach((text, i) => {
+    const line = text.replace(/\/\/.*$/, ''), here = at(file, i + 1);
+    for (const [, name, args] of line.matchAll(/#\s*([a-z_]+)\s*:([^#]*)/g)) {
+      if (triggerTags.includes(name)) {
+        if (!triggerLines.has(file + ':' + (i + 1))) errors.push(here + `# ${name} 只能写在段落开头`);
+        continue;
+      }
+      const schema = storyCommands[name];
+      if (!schema) { errors.push(here + `没有这条命令：${name}（见 src/story/commands.js）`); continue; }
+      const values = args.trim() ? args.trim().split(/\s+/) : [];
+      if (values.length !== schema.length) { errors.push(here + `${name} 要 ${schema.length} 个参数：${schema.join(' ')}`); continue; }
+      schema.forEach((kind, k) => {
+        const verdict = argument[kind](values[k]);
+        if (verdict !== true) errors.push(here + verdict);
+      });
+    }
+    if (/^\s*(EXTERNAL\b|={2,})/.test(line)) return; // declarations, not calls
+    for (const [, fn, literal, word] of line.matchAll(/\b(knows|learn|heard|hear)\s*\(\s*("?)([^")]*)"?\s*\)/g)) {
+      const kind = fn === 'knows' || fn === 'learn' ? 'fact' : 'claim';
+      if (!literal) errors.push(here + `${fn} 的参数要直接写成 "标识"`);
+      else if (!Object.hasOwn(registered[kind], word))
+        errors.push(here + `${kind === 'fact' ? '事实' : '说法'}“${word}”未在 world.json 的 ${kind === 'fact' ? 'facts' : 'claims'} 登记`);
+    }
+  });
+  return errors;
+}
+
+function checkWorld(world, file) {
+  const errors = [], ids = new Set();
+  for (const place of world.places) {
+    const {id, name, x, z, radius} = place;
+    if (!identifier.test(id) || ids.has(id) || typeof name !== 'string' || !name ||
+        ![x, z, radius].every(Number.isFinite) || radius <= 0)
+      errors.push(`content/story/${file}: 地点 ${JSON.stringify(place)} 要有唯一的 id（小写字母、数字、下划线）、name、x、z 和正的 radius`);
+    ids.add(id);
+  }
+  for (const key of ['facts', 'claims']) for (const [id, note] of Object.entries(world[key]))
+    if (!identifier.test(id) || typeof note !== 'string' || !note)
+      errors.push(`content/story/${file}: ${key} 的“${id}”要用小写字母、数字、下划线，并写一句说明`);
+  return errors;
+}
+
+function compile(read, root) {
   const errors = [];
   const options = new CompilerOptions(null, [], false, message => errors.push(message),
     {ResolveInkFilename: name => name, LoadInkFileContents: name => read(name)});
-  const story = new Compiler(read(root), options).Compile();
-  if (errors.length || !story) throw Error('Ink 编译失败：\n' + errors.join('\n'));
-  return story.ToJson();
-}
-
-// Line tags that are not in the command table.
-function unknownCommands(files) {
-  const found = [];
-  for (const [file, lines] of files) lines.forEach((line, i) => {
-    for (const [, name] of line.matchAll(/#\s*([a-z_]+)\s*:/g))
-      if (!storyCommands[name] && !triggerTags.includes(name)) found.push(`content/story/${file}:${i + 1}: 没有这条命令：${name}`);
+  let story = null;
+  // The compiler reports each error through the handler above, then throws once at the end.
+  try { story = new Compiler(read(root), options).Compile(); } catch (error) { if (!errors.length) throw error; }
+  const located = errors.map(message => {
+    // Errors in the root file carry no file name.
+    const where = /^(?:ERROR|WARNING|TODO): (?:'([^']+)' )?line (\d+): (.*)$/s.exec(message);
+    return where ? `content/story/${where[1] ?? root}:${where[2]}: ${where[3]}` : message;
   });
-  return found;
+  return {json: errors.length ? null : story.ToJson(), errors: located};
 }
 
-module.exports = function storyContent({test = false} = {}) {
+module.exports = function storyContent({test = false, dir = contentDir} = {}) {
+  const {read, sources} = reader(dir);
   const root = test ? 'test.ink' : 'main.ink';
-  const unknown = unknownCommands(sources(root));
-  if (unknown.length) throw Error('剧本有误：\n' + unknown.join('\n'));
-  const worlds = [JSON.parse(read('world.json')), ...(test ? [JSON.parse(read('test-world.json'))] : [])];
-  const triggers = readTriggers(sources(root)).map(({file, line, ...trigger}) => trigger);
-  return {
-    ink: compile(root), triggers,
+  const worldFiles = test ? ['world.json', 'test-world.json'] : ['world.json'];
+  const worlds = worldFiles.map(file => JSON.parse(read(file)));
+  const world = {
     places: worlds.flatMap(world => world.places),
     facts: Object.assign({}, ...worlds.map(world => world.facts)),
     claims: Object.assign({}, ...worlds.map(world => world.claims))
   };
+  const files = sources(root), shape = outline(files), compiled = compile(read, root);
+  const errors = [...compiled.errors, ...worldFiles.flatMap((file, i) => checkWorld(worlds[i], file)), ...check(files, world, shape)];
+  if (errors.length) throw Error('剧本有误：\n' + errors.join('\n'));
+  const triggers = shape.knots.filter(knot => knot.tags.some(tag => tag.key === 'on')).map(knot => {
+    const value = key => knot.tags.find(tag => tag.key === key)?.value;
+    const [on, subject] = value('on').split(/\s+/);
+    return {knot: knot.name, on, subject, when: value('when'), priority: Number(value('priority') ?? 0)};
+  });
+  return {ink: compiled.json, triggers, ...world};
 };
-module.exports.sources = sources;
-module.exports.readTriggers = readTriggers;
