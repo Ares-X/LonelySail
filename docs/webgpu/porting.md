@@ -62,6 +62,12 @@ node tools/webgpu/inventory.cjs             # 只在 output/webgpu/glsl 不存�
 9. **跑起来。** `node tools/webgpu/run.cjs --scene=<能看到这个通道的场景>`：必须零条设备校验错误、零条页面错误，看一眼截图。
 10. **对照**（第 4 节），合格后提交。一个通道一个提交。
 
+### 手写陆地源码
+
+`island.vert.wgsl` 是普通陆地、深度与覆盖解析三个程序共同使用的顶点模块，`island.frag.wgsl` 负责岩面、潮间带与光照。两个专用片元分别为 `island-depth.frag.wgsl`（按水线裁浅床）和 `island-resolve.frag.wgsl`（按着色纹理的带符号距离寻找覆盖样本）。这四份直接维护 WGSL，不适用原始译稿“改脚本后重新生成”的规则。修改共享顶点要验收三条管线，确认链接位置、裁剪空间和 uniform 文本布局未变。
+
+解析时按中心、轴向、对角的既定顺序找像素；误差相同时保留先看见的样本。验收需对照同分支原生 WebGPU 帧，不能拿冻结 WebGL 的边缘差异当作允许误差。
+
 ## 4. 验收门槛
 
 ```bash
