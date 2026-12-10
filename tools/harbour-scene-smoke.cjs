@@ -188,8 +188,11 @@ async function entry(browser, base) {
       assert.equal(scripts.length,0,'The offline game must embed its entire program');
       assert.ok(requests.every(request=>!/^https?:/.test(request.url)),'Offline entry made an HTTP request');
     } else {
-      assert.deepEqual(scripts.map(request=>new URL(request.url).pathname.replace(/[a-f0-9]{16}/,'HASH')),
-        ['/game.HASH.js'],'Online entry must load one game program');
+      // The entry streams the program with fetch and runs it from a blob, so the script itself is not a download.
+      const programs=requests.map(request=>new URL(request.url).pathname.replace(/[a-f0-9]{16}/,'HASH'))
+        .filter(path=>path==='/game.HASH.js');
+      assert.equal(programs.length,1,'Online entry must download one game program');
+      assert.ok(scripts.every(request=>request.url.startsWith('blob:')),'No second program arrives through a script element');
     }
 
     await page.setViewportSize({width:540,height:350});

@@ -64,7 +64,8 @@
         // Completed only once the script has run (startGraphics).
         bootWork('program',Math.min(received,size-1),size);
       }
-      run(source);
+      // Stack traces in failure reports keep the release's file name.
+      run([...source,'\n//# sourceURL='+new URL(bundle,location.href)]);
     }).catch(failed);
   }
 
