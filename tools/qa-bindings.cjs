@@ -13,6 +13,8 @@ module.exports = {
   "community/encounter-vessel.js": "EncounterVessel",
   "community/encounter-watch.js": "EncounterWatch",
   "core/math.js": "inView M4 TAU radiansPerDegree add3 angWrap clamp lerp mix3 mulberry32 norm3 smooth bearingDeg",
+  "diagnostics/report.js": "reportText",
+  "diagnostics/telemetry.js": "Telemetry",
   "fishing/angling.js": "Fishing",
   "fishing/catch-journal.js": "FishGuide FishingHUD FishingLead",
   "fishing/grounds-and-gear.js": "feedingTurn feedingWeight fishingBedAt fishingConditions fishingGroundAt fishingGrounds fishingLayerWeight pickFeedingFish schoolProfile",

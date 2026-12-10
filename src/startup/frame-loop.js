@@ -14,6 +14,7 @@ import { modalPaused, voyageChartPanel, voyagePausePanels } from '../ui/voyage-p
 import { presentVoyage, simulateVoyage } from '../voyage/simulation.js';
 import { render } from '../render/coordinator.js';
 import { isDeparturePreview } from './departure-preview.js';
+import { Telemetry } from '../diagnostics/telemetry.js';
 
 let last = null, running = true, faultStreak = 0;
 const ecoFrameInterval=1000/30;
@@ -82,18 +83,23 @@ function frame(now) {
   last=document.hidden || paused ? null : now;
   if (runtimeHalted) return;
   try {
+    const callbackStart=Telemetry.enabled ? performance.now() : 0;
     if (!document.hidden) {
       const preview=isDeparturePreview();
       // A recovery tab keeps a fixed low GPU budget; the simulation keeps its clock.
       const measure=RenderResolution.automatic && !graphicsRecoveryMode;
       const advancing=!paused && (preview || bootRoot.dataset.boot==='ready');
+      // The diagnostic panel's clocks run only while it is on.
+      const probe=Telemetry.enabled;
+      let simulationMs=0, submitMs=0, drew=false;
       if (advancing) {
-        const simStart=measure ? performance.now() : 0;
+        const simStart=measure || probe ? performance.now() : 0;
         if (elapsed>0) {
           const pilot=PassagePilot.target, before=S.simT;
           advanceFrame(elapsed,betweenFramesMs);
           if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
         }
+        if (probe) simulationMs=performance.now()-simStart;
         if (measure) RenderResolution.observe(elapsed,(performance.now()-simStart)*.001,seaFrameTimer.read(now));
       }
       // A saved voyage can present its first frame while its assets are arriving.
@@ -102,12 +108,16 @@ function frame(now) {
       const due=!eco || now>=nextEcoFrame-1;
       if ((advancing && due) || !scenePresented || resize() || faultStreak) {
         if (advancing && measure && (elapsed>RenderResolution.slowInterval() || RenderResolution.level<6)) seaFrameTimer.begin(now);
-        render();
+        const renderStart=probe ? performance.now() : 0;
+        if (probe) Telemetry.timeFrame(now);
+        drew=render();
+        if (probe) submitMs=performance.now()-renderStart;
         // Align to the scheduled time on normal frames to avoid drifting to
         // 20–25 FPS on screens whose refresh rate is not a multiple of 30.
         nextEcoFrame=!eco ? -Infinity :
           (!due || now-nextEcoFrame>=ecoFrameInterval ? now : nextEcoFrame)+ecoFrameInterval;
       }
+      if (probe) Telemetry.frame(now,elapsed,simulationMs,submitMs,performance.now()-callbackStart,drew,paused);
       if (slowFrame && advancing) lastSlowFrameEnd=performance.now();
     }
     if (faultStreak) { faultStreak=0; byId('err').replaceChildren(); }

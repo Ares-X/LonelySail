@@ -97,3 +97,5 @@
 - 岩岸浅水从 `uShoreSurvey` 读取船只测深所用的海床剖面。波面法线决定视线在水底的落点，阳光入水和海床反光返回水面的两段路径分别计算颜色衰减。[Tideline 的水下折射](https://github.com/ProfRino/tideline/blob/7999581dcd61e158e8277d9b54592b45c790e2b3/src/tideline.js#L713-L729)
 - 破浪会在退下去的水面留下残沫。海面顶点着色器用现有波速重建同一水团在两个较早时刻的挤压程度，片元着色器用它调整泡沫覆盖。[SeedOcean 的泡沫补充与消散](https://github.com/reed-soul/SeedOcean/blob/115e0ba0d79c46fcb1a0fe27df2046651aa2c103/src/core/fft/maps.js#L63-L86)
 - 层云和积云共用随透光率变化的间接散射近似。天空和海面倒影复用同一组云光函数，太阳移动时两者的受光方向一致。[Takram 的云内多次散射](https://github.com/takram-design-engineering/three-geospatial/blob/b012ad06d858fc035d88aacfd73f092f93c994e4/packages/clouds/src/shaders/clouds.frag#L397-L415)
+
+`src/diagnostics/` 是玩家可开关的性能诊断（#435）：`stats.js` 是无 DOM、无 GPU 的环形缓冲与百分位；`telemetry.js` 是只在开启时存在的采集器，由 `frame-loop.js` 每帧调用，并通过 `gpu.js` 的 `observeGpu` 接收提交计数；`report.js` 组装面板数字与本地 JSON 报告；`panel.js` 是设置开关与 DOM 面板。网站观景页的包不经过这个目录。说明见 `docs/performance.md`。
