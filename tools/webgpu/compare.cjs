@@ -334,7 +334,7 @@ async function open(browser, file, scene, quality, width, height, install, insta
   // "storm-night" is the scene "storm" with the ship's clock at 23:00.
   const night = scene.endsWith('-night'), base = night ? scene.slice(0, -6) : scene;
   await page.goto(scenes.gameURL(o, base, true), {timeout:120000});
-  await page.waitForFunction(() => window.sailQA?.rendererReady || document.documentElement.dataset.boot === 'error', null, {timeout:240000});
+  await page.waitForFunction(() => (window.sailQA?.rendererReady && window.sailQA.sleeperReady !== false) || document.documentElement.dataset.boot === 'error', null, {timeout:240000});
   if (!await page.evaluate(() => !!window.sailQA?.rendererReady)) throw Error(file + ' did not start: ' + errors.join('\n'));
   // Before the first frame, so nothing an unported pass caches is ever drawn on the baseline side.
   await page.evaluate(install, installArg);

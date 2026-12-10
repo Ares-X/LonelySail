@@ -41,7 +41,7 @@ async function serveGame(bytes) {
 }
 
 async function ready(page) {
-  await page.waitForFunction(() => window.sailQA?.rendererReady || document.getElementById('err').textContent);
+  await page.waitForFunction(() => (window.sailQA?.rendererReady && window.sailQA.sleeperReady!==false) || document.getElementById('err').textContent);
   assert.equal((await page.locator('#err').textContent()).trim(), '');
 }
 async function progress(page, seconds) {
