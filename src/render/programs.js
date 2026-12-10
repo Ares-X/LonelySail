@@ -10,7 +10,7 @@ const absent = name => new Proxy({}, {get(_, key) {
 const make = (id, name, options) => WGSL[id] ? wgslProgram(WGSL[id], name, options) : absent(name);
 
 const PR = {
-  sky: make('sky', 'sky'), ocean: make('ocean', 'ocean'), boat: make('boat', 'boat'),
+  sky: make('sky', 'sky'), skyUpsample: make('sky-upsample', 'sky upsample'), ocean: make('ocean', 'ocean'), boat: make('boat', 'boat'),
   reflection: make('sky-reflection', 'sky reflection'),
   lightning: make('lightning-channel', 'lightning channel'),
   spindrift: make('windblown-sea-spray', 'windblown sea spray'),
