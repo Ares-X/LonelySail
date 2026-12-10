@@ -7,11 +7,14 @@ import { canTimeFrames, observeGpu, timeNextFrame } from '../render/gpu.js';
 import { RT, RenderResolution, renderProfiles, tierPipelines } from '../render/targets.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { Ring, summarize } from './stats.js';
+import { probeEnvironment } from './system.js';
 
 const WINDOW_MS = 30000;
 // 240 frames a second for the whole window; the GPU is sampled at ~5 Hz, so a few hundred cover it.
 const FRAME_CAPACITY = 7200, EVENT_CAPACITY = 64;
 const GPU_SAMPLE_INTERVAL_MS = 200, LARGE_TEXTURE_BYTES = 4 << 20;
+// One trend point every TREND_MS for the last TREND_CAPACITY of them (five minutes): whether the GPU slows as the session goes on.
+const TREND_MS = 10000, TREND_CAPACITY = 30, LONG_TASK_CAPACITY = 256;
 
 const tierName = () => RT.profile === renderProfiles.high ? 'high' : RT.profile === renderProfiles.medium ? 'medium' : RT.profile === renderProfiles.low ? 'low' : null;
 const SWITCH_CAPACITY = 16;
@@ -86,6 +89,8 @@ function createState() {
     gpuPending: false, nextGpuAt: 0, gpuAt: 0, gpuRequests: 0, gpuSamples: 0,
     eventTimes: new Float64Array(EVENT_CAPACITY), eventKinds: new Array(EVENT_CAPACITY), eventTexts: new Array(EVENT_CAPACITY),
     eventHead: 0, eventCount: 0, eventsTotal: 0, deviceLost: 0,
+    longTasks: new Ring(LONG_TASK_CAPACITY),   // main-thread tasks over 50 ms (Chromium only), ms
+    trend: [], trendAt: 0,
     level: -1, width: 0, height: 0, tier: null
   };
   state.sink = createSink(state);
@@ -101,7 +106,13 @@ function watchPage() {
   window.addEventListener('error', failed);
   window.addEventListener('unhandledrejection', failed);
   boot.observe(bootRoot, {attributeFilter:['data-boot', 'data-scene-presented']});
+  // Main-thread stalls the frame figures cannot name: script, layout, garbage collection. Safari and Firefox have no long tasks.
+  const tasks = PerformanceObserver.supportedEntryTypes.includes('longtask') ? new PerformanceObserver(list => {
+    for (const entry of list.getEntries()) Telemetry.state.longTasks.push(entry.startTime, entry.duration);
+  }) : null;
+  tasks?.observe({type:'longtask'});
   return () => {
+    tasks?.disconnect();
     document.removeEventListener('visibilitychange', visibility);
     window.removeEventListener('error', failed);
     window.removeEventListener('unhandledrejection', failed);
@@ -120,6 +131,7 @@ const Telemetry = {
     observeGpu(state.sink);
     watcher = watchPage();
     this.event('start', `诊断开启，boot=${bootRoot.dataset.boot}${bootRoot.hasAttribute('data-scene-presented') ? ' 首帧已呈现' : ''}`);
+    probeEnvironment();
   },
   stop() {
     if (!this.enabled) return;
@@ -208,7 +220,8 @@ const Telemetry = {
     const tier = tierName();
     // Recorded when the targets are reallocated or the tier changes, not when the controller first asks: a switch
     // waits for its pipelines to compile, and the size it lands on is what the player sees.
-    if (s.width !== RT.w || s.height !== RT.h || s.tier !== tier) {
+    // The diagnosis run's own half-size buffers are not a quality switch: it logs its start and end as events instead.
+    if (!RenderResolution.held && (s.width !== RT.w || s.height !== RT.h || s.tier !== tier)) {
       if (s.level !== -1) {
         const change = {t:Math.round(now), fromLevel:s.level, toLevel:RenderResolution.level, fromTier:s.tier, toTier:tier,
           from:`${s.width}×${s.height}`, to:`${RT.w}×${RT.h}`};
@@ -217,6 +230,18 @@ const Telemetry = {
       }
       s.level = RenderResolution.level; s.width = RT.w; s.height = RT.h; s.tier = tier;
     }
+    if (now - s.trendAt >= TREND_MS) this.trendPoint(s, now);
+  },
+  // The last TREND_MS summarised: GPU and frame-interval medians, the level and the size, so a GPU that slows with heat or
+  // power shows against an unchanged configuration.
+  trendPoint(s, now) {
+    const since = now - TREND_MS, gpu = summarize(s.config.gpu, since), frames = summarize(s.interval, since);
+    if (s.trendAt && frames.count) {
+      s.trend.push({t:Math.round(now), gpuP50:gpu.p50 === null ? null : Math.round(gpu.p50 * 100) / 100, intervalP50:Math.round(frames.p50 * 100) / 100,
+        level:RenderResolution.level, configuration:s.config.id});
+      if (s.trend.length > TREND_CAPACITY) s.trend.shift();
+    }
+    s.trendAt = now;
   },
   // Pipeline compilations a tier switch has started and not finished (targets.js tierPipelines).
   compiling() { return tierPipelines.done.size - tierPipelines.ready.size; },
