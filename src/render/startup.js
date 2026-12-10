@@ -15,7 +15,7 @@ import { bowSheetMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vess
 import { showerFBO } from './static-targets.js';
 import { islandAttributes, reliefInstances } from '../world/coastlines.js';
 
-let pipelinesReady=false;
+let pipelinesReady=false, sleeperReady=false;
 // Every pipeline of one tier's frame: with the scene drawn into a multisampled target (the high and medium tiers), or
 // without (the low tier and the safe mode, which draw every program into the single-sample target). Another combination
 // of program, target and state compiles when it is first drawn.
@@ -60,11 +60,10 @@ function startupPipelines(multisampled) {
     [PR.pts,scene,sprayPointMesh,State.blended],
     [PR.rain,scene,stripQuad,State.blended], [PR.bowSheets,scene,bowSheetMesh,State.blended], [PR.overBow,scene,fullscreen,State.blended],
     [PR.glow,scene,fullscreen,State.additiveTested],
-    // Wave lips, the sea spray and the sleeper: in the scene pass, and the spray also after a resolve (the sleeper's mirror and low tier draw single-sample).
+    // Wave lips and the sea spray: in the scene pass, and the spray also after a resolve.
     [PR.breakerLips,sceneSamples,lip,State.blended],
     [PR.spindrift,sceneSamples,fullscreen,State.blended], [PR.breakerSpray,sceneSamples,fullscreen,State.blended],
     [PR.spindrift,scene,fullscreen,State.blended], [PR.breakerSpray,scene,fullscreen,State.blended],
-    [PR.sleeper,sceneSamples,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullBack],
     // The dock preview cards: the boat and its rig on an 8-bit sRGB card (its shadow pass is the vessel shadow's).
     ...[...vessels,rig].map(mesh=>[PR.boat,targetFormat([DOCK_COLOR_FORMAT],DOCK_DEPTH_FORMAT),mesh,State.opaque]),
     // The reef apparition, the drifting floes, the fishing gear, the flying fish with their rings, the whale's blow, and the temple's water column and snow.
@@ -83,6 +82,14 @@ function startupPipelines(multisampled) {
     [PR.reefWake,sceneSamples,lip,State.blended], [PR.reefWake,scene,lip,State.blended]
   ];
   return pipelines.filter(([program])=>!program.absent);
+}
+// The sleeper's three pipelines take 10 to 14 s each to compile with a cold shader cache (370 KB of fragment WGSL), ten
+// times the other hundred together, so the first frame does not wait for them: they compile after it, for the tier it
+// draws and for the other, and drawVeils skips the sleeper until `sleeperReady` (its mirror and the low tier draw single-sample).
+function sleeperPipelines(multisampled) {
+  const scene=targetFormat([COLOR_FORMAT],DEPTH_FORMAT), sceneSamples=multisampled ? targetFormat([COLOR_FORMAT],DEPTH_FORMAT,4) : scene;
+  return [[PR.sleeper,sceneSamples,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullBack]]
+    .filter(([program])=>!program.absent);
 }
 function finishStartupPrograms() {
   bindWindPatches([PR.ocean, PR.oceanResolve]);
@@ -119,10 +126,14 @@ function startRenderer(onReady) {
     bootWork('renderer','正在绘制海面',uses.length+1,uses.length+2);
     onReady();
     if(!RT.skipMSAA) tierPipelines.prepare(!multisampled);
+    const sleeper=[...sleeperPipelines(multisampled),...(RT.skipMSAA ? [] : sleeperPipelines(!multisampled))];
+    preparePipelines(sleeper).then(()=>{ sleeperReady=true; },error=>{
+      if (!runtimeHalted) console.error(error);
+    });
   }).catch(error=>{
     haltVoyage('海面未能启动。请刷新页面重试。',error);
     console.error(error);
   });
 }
 
-export { pipelinesReady, startRenderer };
+export { pipelinesReady, sleeperReady, startRenderer };

@@ -1,7 +1,6 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "sky" (frag, GLSL sha256 4fabcc12e21c).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: uniform arrays padded to a 16-byte stride: uShowerBlend; diagnostic(off, derivative_uniformity).
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
+// Hand-maintained visible atmosphere and night sky.
+// Preserve the 16-byte uShowerBlend elements and the order of cloud and lighting samples.
+// Frozen GLSL: 5d56a38, sky.frag; the numeric comparison is against the previous native WebGPU shader.
 diagnostic(off, derivative_uniformity);
 struct Padded_f32 {
     value: vec4<f32>,
@@ -83,30 +82,17 @@ var uShowerDepth_image: texture_2d_array<f32>;
 var<private> vUv_1: vec2<f32>;
 var<private> o_1: vec4<f32>;
 
-fn mythCloudMass_u0028_vf3_u003b(p: ptr<function, vec3<f32>>) -> f32 {
+fn mythCloudMass(p: ptr<function, vec3<f32>>) -> f32 {
     var lump: vec4<f32>;
     var roll: vec4<f32>;
     var skin: vec4<f32>;
-
-    let _e17 = (*p);
-    let _e18 = textureSample(uCloudNoise_image, uCloudNoise_sampler, _e17);
-    lump = _e18;
-    let _e19 = (*p);
-    let _e22 = lump;
-    let _e28 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e19.yzx * 2.73f) + (_e22.ywz * 0.096f)) + vec3(0.27f)));
-    roll = _e28;
-    let _e29 = (*p);
-    let _e32 = roll;
-    let _e36 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e29.zxy * 6.29f) + (_e32.zwy * 0.092f)));
-    skin = _e36;
-    let _e38 = lump[1u];
-    let _e41 = lump[2u];
-    let _e45 = roll[2u];
-    let _e49 = skin[2u];
-    return ((((0.48f * _e38) + (0.16f * _e41)) + (0.23f * _e45)) + (0.13f * _e49));
+    lump = textureSample(uCloudNoise_image, uCloudNoise_sampler, *p);
+    roll = textureSample(uCloudNoise_image, uCloudNoise_sampler, (*p).yzx * 2.73f + lump.ywz * 0.096f + vec3(0.27f));
+    skin = textureSample(uCloudNoise_image, uCloudNoise_sampler, (*p).zxy * 6.29f + roll.zwy * 0.092f);
+    return ((((0.48f*lump[1u])+(0.16f*lump[2u]))+(0.23f*roll[2u]))+(0.13f*skin[2u]));
 }
 
-fn mythShoalSky_u0028_vf3_u003b(d: ptr<function, vec3<f32>>) -> vec3<f32> {
+fn mythShoalSky(d: ptr<function, vec3<f32>>) -> vec3<f32> {
     var reef: f32;
     var y: f32;
     var bearing: vec2<f32>;
@@ -149,9 +135,9 @@ fn mythShoalSky_u0028_vf3_u003b(d: ptr<function, vec3<f32>>) -> vec3<f32> {
     var p_1: vec3<f32>;
     var roll_1: vec4<f32>;
     var mass: f32;
-    var param: vec3<f32>;
+    var mythCloudMassP: vec3<f32>;
     var blocker: f32;
-    var param_1: vec3<f32>;
+    var mythCloudMassP2: vec3<f32>;
     var skin_1: vec4<f32>;
     var body: f32;
     var thickness: f32;
@@ -164,12 +150,12 @@ fn mythShoalSky_u0028_vf3_u003b(d: ptr<function, vec3<f32>>) -> vec3<f32> {
     var lowDrift: vec2<f32>;
     var low: vec3<f32>;
     var overhang: f32;
-    var param_2: vec3<f32>;
+    var mythCloudMassP3: vec3<f32>;
     var baffle: f32;
     var underside: vec3<f32>;
     var anvil: vec3<f32>;
     var turret: f32;
-    var param_3: vec3<f32>;
+    var mythCloudMassP4: vec3<f32>;
     var plume: vec4<f32>;
     var flank: f32;
     var top: f32;
@@ -181,431 +167,178 @@ fn mythShoalSky_u0028_vf3_u003b(d: ptr<function, vec3<f32>>) -> vec3<f32> {
     var shoreDistance: f32;
     var seaAir: f32;
     var vein: f32;
-
-    let _e234 = unnamed.uMythBank[1u];
-    reef = _e234;
-    let _e236 = (*d)[1u];
-    y = max(_e236, 0f);
-    let _e239 = unnamed.uMythBearing;
-    bearing = _e239;
-    let _e241 = bearing[1u];
-    let _e244 = bearing[0u];
-    across = vec2<f32>(-(_e241), _e244);
-    let _e246 = (*d);
-    horizontal = normalize((_e246.xz + vec2<f32>(0.00001f, 0.00001f)));
-    let _e250 = horizontal;
-    let _e251 = across;
-    lateral = dot(_e250, _e251);
-    let _e253 = horizontal;
-    let _e254 = bearing;
-    facing = dot(_e253, _e254);
-    let _e256 = facing;
-    let _e258 = lateral;
-    let _e260 = lateral;
-    let _e262 = reef;
-    sector = (smoothstep(0.55f, 0.92f, _e256) * exp(((-(_e258) * _e260) / mix(0.029f, 0.066f, _e262))));
-    let _e268 = unnamed.uMythBank;
-    let _e270 = horizontal;
-    let _e276 = unnamed.uCloudOff;
-    farSite = (((_e268.zw + (_e270 * 6800f)) / vec2(2048f)) - (_e276 * 0.43f));
-    let _e279 = farSite;
-    let _e283 = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(_e279.x, _e279.y, 0.35f));
-    coast = _e283;
-    let _e284 = farSite;
-    let _e285 = (_e284 * 3.17f);
-    let _e289 = coast;
-    let _e293 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (vec3<f32>(_e285.x, _e285.y, 0.74f) + (_e289.wzy * 0.12f)));
-    shreds = _e293;
-    let _e294 = reef;
-    let _e297 = coast[1u];
-    let _e302 = shreds[2u];
-    notch = ((mix(0.046f, 0.025f, _e294) + (0.006f * (_e297 - 0.5f))) + (0.003f * (_e302 - 0.52f)));
-    let _e307 = unnamed.uMythBank;
-    let _e309 = (*d);
-    let _e316 = unnamed.uCloudOff;
-    let _e318 = (((_e307.zw + (_e309.xz * 4300f)) / vec2(1130f)) - (_e316 * 0.64f));
-    let _e320 = (*d)[1u];
-    shelf = vec3<f32>(_e318.x, _e318.y, (_e320 * 4.2f));
-    let _e325 = shelf;
-    let _e326 = textureSample(uCloudNoise_image, uCloudNoise_sampler, _e325);
-    tufts = _e326;
-    let _e327 = shelf;
-    let _e330 = tufts;
-    let _e334 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e327.yzx * 4.75f) + (_e330.zwy * 0.18f)));
-    wisps = _e334;
-    let _e335 = notch;
-    let _e338 = coast[3u];
-    let _e343 = wisps[1u];
-    baseLip = (((_e335 - 0.002f) + (0.003f * (_e338 - 0.5f))) + (0.002f * (_e343 - 0.5f)));
-    let _e347 = notch;
-    let _e350 = tufts[1u];
-    let _e355 = shreds[2u];
-    let _e360 = wisps[2u];
-    ceiling = ((((_e347 + 0.0022f) + (0.014f * (_e350 - 0.47f))) + (0.006f * (_e355 - 0.5f))) + (0.003f * (_e360 - 0.5f)));
-    let _e364 = baseLip;
-    let _e366 = baseLip;
-    let _e368 = y;
-    let _e370 = ceiling;
-    let _e372 = ceiling;
-    let _e374 = y;
-    gap = (smoothstep((_e364 - 0.004f), (_e366 + 0.001f), _e368) * (1f - smoothstep((_e370 - 0.001f), (_e372 + 0.005f), _e374)));
-    let _e379 = tufts[2u];
-    let _e382 = wisps[1u];
-    scud = mix(0.19f, 0.85f, smoothstep(0.29f, 0.68f, ((0.63f * _e379) + (0.37f * _e382))));
-    let _e387 = gap;
-    let _e388 = sector;
-    let _e390 = scud;
-    crack = ((_e387 * _e388) * _e390);
-    let _e392 = y;
-    let _e393 = notch;
-    let _e397 = reef;
-    let _e401 = sector;
-    glow = (exp((-(abs((_e392 - _e393))) * mix(31f, 39f, _e397))) * _e401);
-    let _e403 = reef;
-    core = mix(vec3<f32>(0.035f, 0.042f, 0.049f), vec3<f32>(0.0049f, 0.0087f, 0.0124f), vec3(_e403));
-    let _e406 = reef;
-    gray = mix(vec3<f32>(0.13f, 0.139f, 0.145f), vec3<f32>(0.038f, 0.057f, 0.073f), vec3(_e406));
-    let _e409 = reef;
-    pearl = mix(vec3<f32>(0.96f, 0.64f, 0.38f), vec3<f32>(0.41f, 0.41f, 0.36f), vec3(_e409));
-    let _e412 = reef;
-    distant = mix(vec3<f32>(0.13f, 0.115f, 0.107f), vec3<f32>(0.036f, 0.041f, 0.047f), vec3(_e412));
-    let _e415 = gray;
-    let _e417 = shreds[1u];
-    let _e421 = pearl;
-    let _e422 = glow;
-    let _e424 = crack;
-    backing = ((_e415 * (0.8f + (0.61f * _e417))) + (_e421 * ((0.105f * _e422) + (1.08f * _e424))));
-    let _e429 = reef;
-    base = mix(365f, 540f, _e429);
-    let _e431 = y;
-    let _e432 = y;
-    let _e434 = base;
-    slope = sqrt(((_e431 * _e432) + ((2f * _e434) / 69000f)));
-    let _e439 = y;
-    let _e442 = base;
-    let _e444 = slope;
-    let _e445 = y;
-    range = mix(mix(2870f, 1350f, smoothstep(0f, 0.58f, _e439)), ((2f * _e442) / (_e444 + _e445)), 0.43f);
-    let _e449 = bearing;
-    let _e451 = across;
-    lean = normalize(((_e449 * 0.67f) + (_e451 * 0.74f)));
-    let _e456 = lean[1u];
-    let _e459 = lean[0u];
-    crossLean = vec2<f32>(-(_e456), _e459);
-    let _e461 = bearing;
-    let _e462 = lean;
-    let _e465 = bearing;
-    let _e466 = crossLean;
-    towardLight = vec3<f32>((dot(_e461, _e462) * 0.072f), (dot(_e465, _e466) * 0.078f), 0.105f);
+    reef = unnamed.uMythBank[1u];
+    y = max((*d)[1u], 0f);
+    bearing = unnamed.uMythBearing;
+    across = vec2<f32>(-bearing[1u], bearing[0u]);
+    horizontal = normalize((*d).xz + vec2<f32>(0.00001f, 0.00001f));
+    lateral = dot(horizontal, across);
+    facing = dot(horizontal, bearing);
+    sector = smoothstep(0.55f, 0.92f, facing) * exp(-lateral * lateral / mix(0.029f, 0.066f, reef));
+    farSite = (unnamed.uMythBank.zw + horizontal * 6800f) / vec2(2048f) - unnamed.uCloudOff * 0.43f;
+    let farSiteValue = farSite;
+    coast = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(farSiteValue.x, farSiteValue.y, 0.35f));
+    let farSiteValue2 = farSite * 3.17f;
+    shreds = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(farSiteValue2.x, farSiteValue2.y, 0.74f) + coast.wzy * 0.12f);
+    notch = mix(0.046f, 0.025f, reef) + 0.006f * (coast[1u] - 0.5f) + 0.003f * (shreds[2u] - 0.52f);
+    let uMythBankValue = (unnamed.uMythBank.zw + (*d).xz * 4300f) / vec2(1130f) - unnamed.uCloudOff * 0.64f;
+    shelf = vec3<f32>(uMythBankValue.x, uMythBankValue.y, (*d)[1u] * 4.2f);
+    tufts = textureSample(uCloudNoise_image, uCloudNoise_sampler, shelf);
+    wisps = textureSample(uCloudNoise_image, uCloudNoise_sampler, shelf.yzx * 4.75f + tufts.zwy * 0.18f);
+    baseLip = notch - 0.002f + 0.003f * (coast[3u] - 0.5f) + 0.002f * (wisps[1u] - 0.5f);
+    ceiling = notch + 0.0022f + 0.014f * (tufts[1u] - 0.47f) + 0.006f * (shreds[2u] - 0.5f) + 0.003f * (wisps[2u] - 0.5f);
+    gap = smoothstep(baseLip - 0.004f, baseLip + 0.001f, y) * (1f - smoothstep(ceiling - 0.001f, ceiling + 0.005f, y));
+    scud = mix(0.19f, 0.85f, smoothstep(0.29f, 0.68f, 0.63f * tufts[2u] + 0.37f * wisps[1u]));
+    crack = gap * sector * scud;
+    glow = exp(-abs(y - notch) * mix(31f, 39f, reef)) * sector;
+    core = mix(vec3<f32>(0.035f, 0.042f, 0.049f), vec3<f32>(0.0049f, 0.0087f, 0.0124f), vec3(reef));
+    gray = mix(vec3<f32>(0.13f, 0.139f, 0.145f), vec3<f32>(0.038f, 0.057f, 0.073f), vec3(reef));
+    pearl = mix(vec3<f32>(0.96f, 0.64f, 0.38f), vec3<f32>(0.41f, 0.41f, 0.36f), vec3(reef));
+    distant = mix(vec3<f32>(0.13f, 0.115f, 0.107f), vec3<f32>(0.036f, 0.041f, 0.047f), vec3(reef));
+    backing = gray * (0.8f + 0.61f * shreds[1u]) + pearl * (0.105f * glow + 1.08f * crack);
+    // The front curves beneath the high deck. Even at low grazing angles we
+    // see the thickness of the advancing shelf, not stacked flat cloud planes.
+    base = mix(365f, 540f, reef);
+    slope = sqrt(y * y + 2f * base / 69000f);
+    range = mix(mix(2870f, 1350f, smoothstep(0f, 0.58f, y)), 2f * base / (slope + y), 0.43f);
+    lean = normalize(bearing * 0.67f + across * 0.74f);
+    crossLean = vec2<f32>(-lean[1u], lean[0u]);
+    towardLight = vec3<f32>(dot(bearing, lean) * 0.072f, dot(bearing, crossLean) * 0.078f, 0.105f);
     shade = vec3<f32>(0f, 0f, 0f);
     transmission = 1f;
     i = 0i;
     loop {
-        let _e470 = i;
-        if (_e470 < 7i) {
-            let _e472 = i;
-            h = ((f32(_e472) + 0.45f) / 7f);
-            let _e476 = range;
-            let _e477 = h;
-            let _e478 = reef;
-            let _e481 = slope;
-            t = (_e476 + ((_e477 * mix(580f, 880f, _e478)) / mix(0.81f, _e481, 0.37f)));
-            let _e486 = unnamed.uMythBank;
-            let _e488 = (*d);
-            let _e490 = t;
-            let _e496 = unnamed.uCloudOff;
-            let _e497 = h;
-            drift = (((_e486.zw + (_e488.xz * _e490)) / vec2(1930f)) - (_e496 * (0.5f + (0.14f * _e497))));
-            let _e502 = drift;
-            let _e503 = crossLean;
-            crosswind = dot(_e502, _e503);
-            let _e505 = drift;
-            let _e506 = lean;
-            let _e508 = reef;
-            let _e511 = crosswind;
-            let _e512 = reef;
-            let _e516 = (*d)[1u];
-            let _e517 = t;
-            let _e519 = reef;
-            let _e522 = crosswind;
-            p_1 = vec3<f32>((dot(_e505, _e506) * mix(0.84f, 1.03f, _e508)), (_e511 * mix(1.38f, 1.13f, _e512)), ((((_e516 * _e517) / mix(715f, 1220f, _e519)) - (_e522 * 0.29f)) + 0.27f));
-            let _e527 = p_1;
-            let _e528 = textureSample(uCloudNoise_image, uCloudNoise_sampler, _e527);
-            roll_1 = _e528;
-            let _e529 = roll_1;
-            let _e534 = p_1;
-            p_1 = (_e534 + ((_e529.wzy - vec3(0.5f)) * 0.082f));
-            let _e536 = p_1;
-            param = _e536;
-            let _e537 = mythCloudMass_u0028_vf3_u003b((&param));
-            mass = _e537;
-            let _e538 = p_1;
-            let _e539 = towardLight;
-            param_1 = (_e538 + _e539);
-            let _e541 = mythCloudMass_u0028_vf3_u003b((&param_1));
-            blocker = _e541;
-            let _e542 = p_1;
-            let _e545 = roll_1;
-            let _e549 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e542.yzx * 5.5f) + (_e545.wzy * 0.19f)));
-            skin_1 = _e549;
-            let _e550 = mass;
-            let _e552 = h;
-            body = ((_e550 - 0.443f) - (0.075f * abs(((2f * _e552) - 1f))));
-            let _e558 = body;
-            thickness = (0.018f + (max(_e558, 0f) * 7f));
-            let _e562 = thickness;
-            let _e567 = crack;
-            opacity = ((1f - exp((-(_e562) * 2.31f))) * (1f - (0.96f * _e567)));
-            let _e571 = blocker;
-            let _e575 = body;
-            direct = exp(((-8.4f * max((_e571 - 0.43f), 0f)) - (6.3f * max(_e575, 0f))));
-            let _e580 = mass;
-            let _e581 = blocker;
-            let _e586 = skin_1[2u];
-            lobe = clamp(((0.35f + (3.6f * (_e580 - _e581))) + (0.31f * (_e586 - 0.48f))), 0f, 1.05f);
-            let _e591 = core;
-            let _e592 = h;
-            let _e596 = gray;
-            let _e597 = direct;
-            let _e598 = lobe;
-            let _e604 = sector;
-            let _e609 = pearl;
-            let _e610 = glow;
-            let _e612 = direct;
-            let _e614 = lobe;
-            cloud = (((_e591 * (0.71f + (0.42f * _e592))) + ((_e596 * (0.032f + (_e597 * (0.37f + (1.47f * _e598))))) * (0.75f + (0.46f * _e604)))) + (((_e609 * _e610) * _e612) * (0.045f + (0.09f * _e614))));
-            let _e619 = transmission;
-            let _e620 = opacity;
-            let _e622 = cloud;
-            let _e624 = shade;
-            shade = (_e624 + (_e622 * (_e619 * _e620)));
-            let _e626 = opacity;
-            let _e628 = transmission;
-            transmission = (_e628 * (1f - _e626));
+        if (i < 7i) {
+            h = (f32(i) + 0.45f) / 7f;
+            t = range + h * mix(580f, 880f, reef) / mix(0.81f, slope, 0.37f);
+            drift = (unnamed.uMythBank.zw + (*d).xz * t) / vec2(1930f) - unnamed.uCloudOff * (0.5f + 0.14f * h);
+            crosswind = dot(drift, crossLean);
+            p_1 = vec3<f32>(dot(drift, lean) * mix(0.84f, 1.03f, reef), crosswind * mix(1.38f, 1.13f, reef), (*d)[1u] * t / mix(715f,
+                1220f, reef) - crosswind * 0.29f + 0.27f);
+            roll_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, p_1);
+            p_1 = p_1 + (roll_1.wzy - vec3(0.5f)) * 0.082f;
+            mythCloudMassP = p_1;
+            let mythCloudMassSample = mythCloudMass(&mythCloudMassP);
+            mass = mythCloudMassSample;
+            mythCloudMassP2 = p_1 + towardLight;
+            let mythCloudMassSample2 = mythCloudMass(&mythCloudMassP2);
+            blocker = mythCloudMassSample2;
+            skin_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, p_1.yzx * 5.5f + roll_1.wzy * 0.19f);
+            body = mass - 0.443f - 0.075f * abs(2f * h - 1f);
+            thickness = 0.018f + max(body, 0f) * 7f;
+            opacity = (1f - exp(-thickness * 2.31f)) * (1f - 0.96f * crack);
+            direct = exp(-8.4f * max(blocker - 0.43f, 0f) - 6.3f * max(body, 0f));
+            lobe = clamp(0.35f + 3.6f * (mass - blocker) + 0.31f * (skin_1[2u] - 0.48f), 0f, 1.05f);
+            cloud = core * (0.71f + 0.42f * h) + gray * (0.032f + direct * (0.37f + 1.47f * lobe)) * (0.75f + 0.46f * sector) + pearl
+                * glow * direct * (0.045f + 0.09f * lobe);
+            shade = shade + cloud * (transmission * opacity);
+            transmission = transmission * (1f - opacity);
             continue;
         } else {
             break;
         }
         continuing {
-            let _e630 = i;
-            i = (_e630 + 1i);
+            i = i + 1i;
         }
     }
-    let _e632 = shade;
-    let _e633 = transmission;
-    let _e634 = backing;
-    sky = (_e632 + (_e634 * _e633));
-    let _e637 = y;
-    lowRange = mix(2150f, 670f, smoothstep(0.015f, 0.62f, _e637));
-    let _e641 = unnamed.uMythBank;
-    let _e643 = (*d);
-    let _e645 = lowRange;
-    let _e651 = unnamed.uCloudOff;
-    lowDrift = (((_e641.zw + (_e643.xz * _e645)) / vec2(1470f)) - (_e651 * 0.72f));
-    let _e654 = lowDrift;
-    let _e655 = lean;
-    let _e658 = lowDrift;
-    let _e659 = crossLean;
-    let _e663 = (*d)[1u];
-    let _e664 = lowRange;
-    let _e667 = lowDrift;
-    let _e668 = crossLean;
-    low = vec3<f32>((dot(_e654, _e655) * 0.73f), (dot(_e658, _e659) * 1.41f), (((_e663 * _e664) / 765f) - (0.16f * dot(_e667, _e668))));
-    let _e673 = low;
-    param_2 = (_e673 + vec3<f32>(0.54f, 0.08f, 0.63f));
-    let _e675 = mythCloudMass_u0028_vf3_u003b((&param_2));
-    overhang = _e675;
-    let _e676 = overhang;
-    let _e678 = y;
-    baffle = (smoothstep(0.36f, 0.61f, _e676) * smoothstep(0.022f, 0.12f, _e678));
-    let _e681 = core;
-    let _e682 = overhang;
-    let _e686 = gray;
-    let _e687 = overhang;
-    underside = ((_e681 * (0.76f + (0.44f * _e682))) + (_e686 * (0.1f + (0.21f * (1f - smoothstep(0.42f, 0.63f, _e687))))));
-    let _e694 = sky;
-    let _e695 = underside;
-    let _e696 = baffle;
-    let _e697 = reef;
-    sky = mix(_e694, _e695, vec3((_e696 * mix(0.62f, 0.54f, _e697))));
-    let _e702 = reef;
-    let _e704 = facing;
-    if ((_e702 > 0.001f) && (_e704 > 0.17f)) {
-        let _e708 = unnamed.uMythBank;
-        let _e710 = horizontal;
-        let _e716 = unnamed.uCloudOff;
-        let _e718 = (((_e708.zw + (_e710 * 2510f)) / vec2(1700f)) - (_e716 * 0.63f));
-        let _e719 = y;
-        anvil = vec3<f32>(_e718.x, _e718.y, ((_e719 * 2.81f) + 0.92f));
-        let _e725 = anvil;
-        param_3 = _e725;
-        let _e726 = mythCloudMass_u0028_vf3_u003b((&param_3));
-        turret = _e726;
-        let _e727 = anvil;
-        let _e730 = turret;
-        let _e734 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e727.yzx * 4.37f) + vec3((_e730 * 0.17f))));
-        plume = _e734;
-        let _e735 = lateral;
-        let _e736 = turret;
-        flank = smoothstep(-0.86f, -0.03f, (_e735 + (0.49f * (_e736 - 0.49f))));
-        let _e741 = flank;
-        let _e743 = turret;
-        let _e748 = plume[2u];
-        top = ((mix(0.35f, 0.068f, _e741) + (0.48f * (_e743 - 0.49f))) + (0.077f * (_e748 - 0.5f)));
-        let _e752 = top;
-        let _e753 = y;
-        let _e756 = y;
-        wall = (smoothstep(-0.014f, 0.033f, (_e752 - _e753)) * smoothstep(0.024f, 0.069f, _e756));
-        let _e759 = facing;
-        let _e761 = lateral;
-        let _e765 = reef;
-        let _e767 = wall;
-        wall = (_e767 * ((smoothstep(0.17f, 0.75f, _e759) * (1f - smoothstep(-0.03f, 0.23f, _e761))) * _e765));
-        let _e769 = top;
-        let _e770 = y;
-        let _e777 = plume[2u];
-        rim = (exp((-(max(0f, (_e769 - _e770))) * 27f)) * (0.37f + (0.75f * _e777)));
-        let _e781 = core;
-        let _e782 = turret;
-        let _e786 = gray;
-        let _e787 = rim;
-        lobeColor = ((_e781 * (0.86f + (0.63f * _e782))) + (_e786 * (0.098f + (0.53f * _e787))));
-        let _e792 = sky;
-        let _e793 = lobeColor;
-        let _e794 = wall;
-        sky = mix(_e792, _e793, vec3((_e794 * 0.83f)));
+    sky = shade + backing * transmission;
+    // A lower shelf interrupts the high cells with broader, heavier rolls.
+    lowRange = mix(2150f, 670f, smoothstep(0.015f, 0.62f, y));
+    lowDrift = (unnamed.uMythBank.zw + (*d).xz * lowRange) / vec2(1470f) - unnamed.uCloudOff * 0.72f;
+    low = vec3<f32>(dot(lowDrift, lean) * 0.73f, dot(lowDrift, crossLean) * 1.41f, (*d)[1u] * lowRange / 765f - 0.16f * dot(lowDrift,
+        crossLean));
+    mythCloudMassP3 = low + vec3<f32>(0.54f, 0.08f, 0.63f);
+    let mythCloudMassSample3 = mythCloudMass(&mythCloudMassP3);
+    overhang = mythCloudMassSample3;
+    baffle = smoothstep(0.36f, 0.61f, overhang) * smoothstep(0.022f, 0.12f, y);
+    underside = core * (0.76f + 0.44f * overhang) + gray * (0.1f + 0.21f * (1f - smoothstep(0.42f, 0.63f, overhang)));
+    sky = mix(sky, underside, vec3(baffle * mix(0.62f, 0.54f, reef)));
+    let reefValue = reef;
+    let facingValue = facing;
+    if ((reefValue > 0.001f) && (facingValue > 0.17f)) {
+        let uMythBankValue2 = (unnamed.uMythBank.zw + horizontal * 2510f) / vec2(1700f) - unnamed.uCloudOff * 0.63f;
+        // A low anvil shoulder advances across the reef; only its eroded upper
+        // edge receives the dawn light. Open water lies beyond its seaward end.
+        anvil = vec3<f32>(uMythBankValue2.x, uMythBankValue2.y, y * 2.81f + 0.92f);
+        mythCloudMassP4 = anvil;
+        let mythCloudMassSample4 = mythCloudMass(&mythCloudMassP4);
+        turret = mythCloudMassSample4;
+        plume = textureSample(uCloudNoise_image, uCloudNoise_sampler, anvil.yzx * 4.37f + vec3(turret * 0.17f));
+        flank = smoothstep(-0.86f, -0.03f, lateral + 0.49f * (turret - 0.49f));
+        top = mix(0.35f, 0.068f, flank) + 0.48f * (turret - 0.49f) + 0.077f * (plume[2u] - 0.5f);
+        wall = smoothstep(-0.014f, 0.033f, top - y) * smoothstep(0.024f, 0.069f, y);
+        wall = wall * (smoothstep(0.17f, 0.75f, facing) * (1f - smoothstep(-0.03f, 0.23f, lateral)) * reef);
+        rim = exp(-max(0f, top - y) * 27f) * (0.37f + 0.75f * plume[2u]);
+        lobeColor = core * (0.86f + 0.63f * turret) + gray * (0.098f + 0.53f * rim);
+        sky = mix(sky, lobeColor, vec3(wall * 0.83f));
     }
-    let _e798 = sky;
-    level = dot(_e798, vec3<f32>(0.21f, 0.72f, 0.07f));
-    let _e800 = reef;
-    mid = mix(0.067f, 0.017f, _e800);
-    let _e802 = mid;
-    let _e804 = mid;
-    let _e806 = level;
-    let _e809 = sky;
-    sky = (_e809 * mix(0.8f, 1.42f, smoothstep((0.64f * _e802), (1.54f * _e804), _e806)));
-    let _e811 = y;
-    let _e813 = reef;
-    shoreDistance = exp((-(_e811) * mix(8f, 11f, _e813)));
-    let _e817 = sky;
-    let _e818 = distant;
-    let _e820 = pearl;
-    let _e821 = glow;
-    let _e823 = crack;
-    let _e828 = shoreDistance;
-    sky = mix(_e817, ((_e818 * 0.73f) + (_e820 * ((0.115f * _e821) + (0.66f * _e823)))), vec3((0.47f * _e828)));
-    let _e832 = y;
-    seaAir = exp((-(_e832) * 39f));
-    let _e836 = sky;
-    let _e837 = distant;
-    let _e839 = coast[1u];
-    let _e843 = pearl;
-    let _e844 = glow;
-    let _e846 = crack;
-    let _e851 = seaAir;
-    sky = mix(_e836, ((_e837 * (0.64f + (0.27f * _e839))) + (_e843 * ((0.16f * _e844) + (0.54f * _e846)))), vec3((_e851 * 0.81f)));
-    let _e855 = y;
-    let _e856 = baseLip;
-    let _e857 = ceiling;
-    vein = ((_e855 - mix(_e856, _e857, 0.55f)) / 0.0036f);
-    let _e861 = pearl;
-    let _e862 = gap;
-    let _e864 = sector;
-    let _e866 = vein;
-    let _e868 = vein;
-    let _e872 = scud;
-    let _e876 = sky;
-    sky = (_e876 + ((((_e861 * _e862) * _e864) * exp((-(_e866) * _e868))) * (0.17f + (0.64f * _e872))));
-    let _e878 = sky;
-    return _e878;
+    level = dot(sky, vec3<f32>(0.21f, 0.72f, 0.07f));
+    mid = mix(0.067f, 0.017f, reef);
+    sky = sky * mix(0.8f, 1.42f, smoothstep(0.64f * mid, 1.54f * mid, level));
+    shoreDistance = exp(-y * mix(8f, 11f, reef));
+    sky = mix(sky, distant * 0.73f + pearl * (0.115f * glow + 0.66f * crack), vec3(0.47f * shoreDistance));
+    seaAir = exp(-y * 39f);
+    sky = mix(sky, distant * (0.64f + 0.27f * coast[1u]) + pearl * (0.16f * glow + 0.54f * crack), vec3(seaAir * 0.81f));
+    vein = (y - mix(baseLip, ceiling, 0.55f)) / 0.0036f;
+    sky = sky + pearl * gap * sector * exp(-vein * vein) * (0.17f + 0.64f * scud);
+    return sky;
 }
 
-fn hash13_u0028_vf3_u003b(p3_: ptr<function, vec3<f32>>) -> f32 {
-    let _e6 = (*p3_);
-    (*p3_) = fract((_e6 * 0.1031f));
-    let _e9 = (*p3_);
-    let _e10 = (*p3_);
-    let _e15 = (*p3_);
-    (*p3_) = (_e15 + vec3(dot(_e9, (_e10.zyx + vec3(31.32f)))));
-    let _e19 = (*p3_)[0u];
-    let _e21 = (*p3_)[1u];
-    let _e24 = (*p3_)[2u];
-    return fract(((_e19 + _e21) * _e24));
+fn hash13(p3_: ptr<function, vec3<f32>>) -> f32 {
+    (*p3_) = fract(*p3_ * 0.1031f);
+    (*p3_) = *p3_ + vec3(dot(*p3_, (*p3_).zyx + vec3(31.32f)));
+    return fract(( (*p3_)[0u] + (*p3_)[1u]) * (*p3_)[2u]);
 }
 
-fn bankNoise_u0028_vf3_u003b(p_2: ptr<function, vec3<f32>>) -> f32 {
+fn bankNoise(p_2: ptr<function, vec3<f32>>) -> f32 {
     var i_1: vec3<f32>;
     var f: vec3<f32>;
     var lo: vec4<f32>;
-    var param_4: vec3<f32>;
-    var param_5: vec3<f32>;
-    var param_6: vec3<f32>;
-    var param_7: vec3<f32>;
+    var hash13P3: vec3<f32>;
+    var hash13P32: vec3<f32>;
+    var hash13P33: vec3<f32>;
+    var hash13P34: vec3<f32>;
     var hi: vec4<f32>;
-    var param_8: vec3<f32>;
-    var param_9: vec3<f32>;
-    var param_10: vec3<f32>;
-    var param_11: vec3<f32>;
+    var hash13P35: vec3<f32>;
+    var hash13P36: vec3<f32>;
+    var hash13P37: vec3<f32>;
+    var hash13P38: vec3<f32>;
     var v: vec4<f32>;
-
-    let _e27 = (*p_2);
-    i_1 = floor(_e27);
-    let _e29 = (*p_2);
-    f = fract(_e29);
-    let _e31 = f;
-    let _e32 = f;
-    let _e34 = f;
-    f = ((_e31 * _e32) * (vec3(3f) - (_e34 * 2f)));
-    let _e39 = i_1;
-    param_4 = _e39;
-    let _e40 = hash13_u0028_vf3_u003b((&param_4));
-    let _e41 = i_1;
-    param_5 = (_e41 + vec3<f32>(1f, 0f, 0f));
-    let _e43 = hash13_u0028_vf3_u003b((&param_5));
-    let _e44 = i_1;
-    param_6 = (_e44 + vec3<f32>(0f, 1f, 0f));
-    let _e46 = hash13_u0028_vf3_u003b((&param_6));
-    let _e47 = i_1;
-    param_7 = (_e47 + vec3<f32>(1f, 1f, 0f));
-    let _e49 = hash13_u0028_vf3_u003b((&param_7));
-    lo = vec4<f32>(_e40, _e43, _e46, _e49);
-    let _e51 = i_1;
-    param_8 = (_e51 + vec3<f32>(0f, 0f, 1f));
-    let _e53 = hash13_u0028_vf3_u003b((&param_8));
-    let _e54 = i_1;
-    param_9 = (_e54 + vec3<f32>(1f, 0f, 1f));
-    let _e56 = hash13_u0028_vf3_u003b((&param_9));
-    let _e57 = i_1;
-    param_10 = (_e57 + vec3<f32>(0f, 1f, 1f));
-    let _e59 = hash13_u0028_vf3_u003b((&param_10));
-    let _e60 = i_1;
-    param_11 = (_e60 + vec3(1f));
-    let _e63 = hash13_u0028_vf3_u003b((&param_11));
-    hi = vec4<f32>(_e53, _e56, _e59, _e63);
-    let _e65 = lo;
-    let _e66 = hi;
-    let _e68 = f[2u];
-    v = mix(_e65, _e66, vec4(_e68));
-    let _e72 = v[0u];
-    let _e74 = v[1u];
-    let _e76 = f[0u];
-    let _e79 = v[2u];
-    let _e81 = v[3u];
-    let _e83 = f[0u];
-    let _e86 = f[1u];
-    return mix(mix(_e72, _e74, _e76), mix(_e79, _e81, _e83), _e86);
+    i_1 = floor(*p_2);
+    f = fract(*p_2);
+    f = f * f * (vec3(3f) - f * 2f);
+    hash13P3 = i_1;
+    let hash13Sample = hash13(&hash13P3);
+    hash13P32 = i_1 + vec3<f32>(1f, 0f, 0f);
+    let hash13Sample2 = hash13(&hash13P32);
+    hash13P33 = i_1 + vec3<f32>(0f, 1f, 0f);
+    let hash13Sample3 = hash13(&hash13P33);
+    hash13P34 = i_1 + vec3<f32>(1f, 1f, 0f);
+    let hash13Sample4 = hash13(&hash13P34);
+    lo = vec4<f32>(hash13Sample, hash13Sample2, hash13Sample3, hash13Sample4);
+    hash13P35 = i_1 + vec3<f32>(0f, 0f, 1f);
+    let hash13Sample5 = hash13(&hash13P35);
+    hash13P36 = i_1 + vec3<f32>(1f, 0f, 1f);
+    let hash13Sample6 = hash13(&hash13P36);
+    hash13P37 = i_1 + vec3<f32>(0f, 1f, 1f);
+    let hash13Sample7 = hash13(&hash13P37);
+    hash13P38 = i_1 + vec3(1f);
+    let hash13Sample8 = hash13(&hash13P38);
+    hi = vec4<f32>(hash13Sample5, hash13Sample6, hash13Sample7, hash13Sample8);
+    v = mix(lo, hi, vec4(f[2u]));
+    return mix(mix(v[0u], v[1u], f[0u]), mix(v[2u], v[3u], f[0u]), f[1u]);
 }
 
-fn bankHorizon_u0028_vf3_u003b(d_1: ptr<function, vec3<f32>>) -> vec3<f32> {
+fn bankHorizon(d_1: ptr<function, vec3<f32>>) -> vec3<f32> {
     var rel: vec2<f32>;
     var h_1: f32;
     var q: vec3<f32>;
     var lee: f32;
-    var param_12: vec3<f32>;
+    var bankNoiseP: vec3<f32>;
     var tear: f32;
-    var param_13: vec3<f32>;
+    var bankNoiseP2: vec3<f32>;
     var ripple: f32;
-    var param_14: vec3<f32>;
+    var bankNoiseP3: vec3<f32>;
     var lit: f32;
     var across_1: f32;
     var fracture: f32;
@@ -613,231 +346,133 @@ fn bankHorizon_u0028_vf3_u003b(d_1: ptr<function, vec3<f32>>) -> vec3<f32> {
     var scud_1: f32;
     var iron: vec3<f32>;
     var silver: vec3<f32>;
-
-    let _e56 = (*d_1);
-    let _e60 = unnamed.uCoastalBank;
-    rel = ((_e56.xz * 1250f) - _e60.xy);
-    let _e64 = (*d_1)[1u];
-    h_1 = (_e64 * 1250f);
-    let _e67 = rel[0u];
-    let _e69 = h_1;
-    let _e72 = rel[0u];
-    let _e76 = rel[1u];
-    let _e81 = unnamed.uCloudOff[0u];
-    let _e85 = unnamed.uCloudOff[1u];
-    q = (vec3<f32>((_e67 * 0.004f), ((_e69 * 0.019f) - (_e72 * 0.00085f)), (_e76 * 0.005f)) - vec3<f32>((_e81 * 0.36f), 0f, (_e85 * 0.36f)));
-    let _e89 = q;
-    param_12 = _e89;
-    let _e90 = bankNoise_u0028_vf3_u003b((&param_12));
-    lee = _e90;
-    let _e91 = q;
-    let _e93 = lee;
-    param_13 = ((_e91 * 2.62f) + vec3<f32>(1f, (_e93 * 2.4f), 4f));
-    let _e97 = bankNoise_u0028_vf3_u003b((&param_13));
-    tear = _e97;
-    let _e98 = q;
-    let _e100 = tear;
-    param_14 = ((_e98 * 6.3f) + vec3<f32>(_e100, 3f, 1f));
-    let _e103 = bankNoise_u0028_vf3_u003b((&param_14));
-    ripple = _e103;
-    let _e104 = lee;
-    let _e106 = tear;
-    let _e109 = ripple;
-    lit = smoothstep(0.31f, 0.73f, (((0.57f * _e104) + (0.3f * _e106)) + (0.13f * _e109)));
-    let _e113 = rel;
-    across_1 = dot(_e113, vec2<f32>(0.727f, -0.687f));
-    let _e115 = h_1;
-    let _e117 = across_1;
-    let _e120 = tear;
-    let _e126 = h_1;
-    let _e128 = across_1;
-    let _e131 = tear;
-    fracture = exp((-(((((_e115 - 51f) - (0.17f * _e117)) - (38f * (_e120 - 0.5f))) / 91f)) * ((((_e126 - 51f) - (0.17f * _e128)) - (38f * (_e131 - 0.5f))) / 91f)));
-    let _e138 = rel;
-    let _e143 = rel;
-    flank_1 = exp((-(((dot(_e138, vec2<f32>(0.687f, 0.727f)) + 590f) / 330f)) * ((dot(_e143, vec2<f32>(0.687f, 0.727f)) + 590f) / 330f)));
-    let _e149 = lee;
-    let _e151 = tear;
-    scud_1 = smoothstep(0.27f, 0.79f, ((0.69f * _e149) + (0.31f * _e151)));
-    let _e156 = unnamed.uFogCol;
-    iron = (_e156 * vec3<f32>(0.21f, 0.24f, 0.24f));
-    let _e159 = unnamed.uFogCol;
-    silver = (_e159 * vec3<f32>(0.75f, 0.75f, 0.67f));
-    let _e161 = iron;
-    let _e162 = silver;
-    let _e163 = lit;
-    let _e166 = fracture;
-    let _e168 = flank_1;
-    let _e170 = scud_1;
-    let _e176 = unnamed.uFogCol;
-    let _e179 = unnamed.uFlash;
-    return (mix(_e161, _e162, vec3(((0.19f + (0.24f * _e163)) + (((0.52f * _e166) * _e168) * _e170)))) + ((_e176 * 0.34f) * _e179));
+    rel = (*d_1).xz * 1250f - unnamed.uCoastalBank.xy;
+    h_1 = (*d_1)[1u] * 1250f;
+    q = vec3<f32>(rel[0u] * 0.004f, h_1 * 0.019f - rel[0u] * 0.00085f, rel[1u] * 0.005f) - vec3<f32>(unnamed.uCloudOff[0u] * 0.36f, 0f,
+        unnamed.uCloudOff[1u] * 0.36f);
+    bankNoiseP = q;
+    let bankNoiseSample = bankNoise(&bankNoiseP);
+    lee = bankNoiseSample;
+    bankNoiseP2 = q * 2.62f + vec3<f32>(1f, lee * 2.4f, 4f);
+    let bankNoiseSample2 = bankNoise(&bankNoiseP2);
+    tear = bankNoiseSample2;
+    bankNoiseP3 = q * 6.3f + vec3<f32>(tear, 3f, 1f);
+    let bankNoiseSample3 = bankNoise(&bankNoiseP3);
+    ripple = bankNoiseSample3;
+    lit = smoothstep(0.31f, 0.73f, 0.57f * lee + 0.3f * tear + 0.13f * ripple);
+    across_1 = dot(rel, vec2<f32>(0.727f, -0.687f));
+    fracture = exp(-((h_1 - 51f - 0.17f * across_1 - 38f * (tear - 0.5f)) / 91f) * ((h_1 - 51f - 0.17f * across_1 - 38f * (tear
+        - 0.5f)) / 91f));
+    flank_1 = exp(-((dot(rel, vec2<f32>(0.687f, 0.727f)) + 590f) / 330f) * ((dot(rel, vec2<f32>(0.687f, 0.727f)) + 590f) / 330f));
+    scud_1 = smoothstep(0.27f, 0.79f, 0.69f * lee + 0.31f * tear);
+    iron = unnamed.uFogCol * vec3<f32>(0.21f, 0.24f, 0.24f);
+    silver = unnamed.uFogCol * vec3<f32>(0.75f, 0.75f, 0.67f);
+    return (mix(iron, silver, vec3(((0.19f+(0.24f*lit))+(((0.52f*fracture)*flank_1)*scud_1))))+((unnamed.uFogCol*0.34f)*unnamed.uFlash));
 }
 
-fn bankCloudShape_u0028_vf3_u003b(p_3: ptr<function, vec3<f32>>) -> f32 {
+fn bankCloudShape(p_3: ptr<function, vec3<f32>>) -> f32 {
     var billow: f32;
     var weight: f32;
     var i_2: i32;
-    var param_15: vec3<f32>;
-
+    var bankNoiseP: vec3<f32>;
     billow = 0f;
     weight = 0.53f;
     i_2 = 0i;
     loop {
-        let _e14 = i_2;
-        if (_e14 < 5i) {
-            let _e16 = weight;
-            let _e17 = (*p_3);
-            param_15 = _e17;
-            let _e18 = bankNoise_u0028_vf3_u003b((&param_15));
-            let _e20 = billow;
-            billow = (_e20 + (_e16 * _e18));
-            let _e22 = (*p_3);
-            (*p_3) = (((mat3x3<f32>(vec3<f32>(0.8f, 0.6f, 0f), vec3<f32>(-0.48f, 0.64f, 0.6f), vec3<f32>(0.36f, -0.48f, 0.8f)) * _e22) * 2.08f) + vec3<f32>(5.2f, 1.7f, 7.3f));
-            let _e26 = weight;
-            weight = (_e26 * 0.49f);
+        if (i_2 < 5i) {
+            let weightValue = weight;
+            bankNoiseP = *p_3;
+            let bankNoiseSample = bankNoise(&bankNoiseP);
+            billow = billow + weightValue * bankNoiseSample;
+            (*p_3) = mat3x3<f32>(vec3<f32>(0.8f, 0.6f, 0f), vec3<f32>(-0.48f, 0.64f, 0.6f), vec3<f32>(0.36f, -0.48f, 0.8f)) * *p_3
+                * 2.08f + vec3<f32>(5.2f, 1.7f, 7.3f);
+            weight = weight * 0.49f;
             continue;
         } else {
             break;
         }
         continuing {
-            let _e28 = i_2;
-            i_2 = (_e28 + 1i);
+            i_2 = i_2 + 1i;
         }
     }
-    let _e30 = billow;
-    return _e30;
+    return billow;
 }
 
-fn showerBow_u0028_f1_u003b_f1_u003b_f1_u003b(sd: ptr<function, f32>, y_1: ptr<function, f32>, rainWater: ptr<function, f32>) -> vec3<f32> {
+fn showerBow(sd: ptr<function, f32>, y_1: ptr<function, f32>, rainWater: ptr<function, f32>) -> vec3<f32> {
     var angle: f32;
     var spectral: vec3<f32>;
     var bow: vec3<f32>;
     var droplets: f32;
-
-    let _e22 = unnamed.uRainbow;
-    let _e24 = (*rainWater);
-    let _e27 = (*y_1);
-    if (((_e22 > 0.001f) && (_e24 > 0.001f)) && (_e27 > 0f)) {
-        let _e30 = (*sd);
-        angle = degrees(acos(clamp(-(_e30), -1f, 1f)));
-        let _e35 = angle;
-        spectral = ((vec3(_e35) - vec3<f32>(42.19f, 41.37f, 40.55f)) / vec3<f32>(0.62f, 0.54f, 0.62f));
-        let _e39 = spectral;
-        let _e41 = spectral;
-        bow = (exp(((_e39 * -0.5f) * _e41)) * vec3<f32>(1f, 0.79f, 0.86f));
-        let _e45 = (*rainWater);
-        let _e47 = (*y_1);
-        droplets = (smoothstep(0.1f, 0.58f, _e45) * smoothstep(0.001f, 0.059f, _e47));
-        let _e50 = bow;
-        let _e52 = unnamed.uRainbow;
-        let _e54 = droplets;
-        let _e56 = (*rainWater);
-        return (((_e50 * _e52) * _e54) * (0.059f + (0.069f * _e56)));
+    let uRainbowValue = unnamed.uRainbow;
+    let rainWaterValue = *rainWater;
+    let y1Value = *y_1;
+    if (( (uRainbowValue > 0.001f) && (rainWaterValue > 0.001f)) && (y1Value > 0f)) {
+        angle = degrees(acos(clamp(-(*sd), -1f, 1f)));
+        spectral = (vec3(angle) - vec3<f32>(42.19f, 41.37f, 40.55f)) / vec3<f32>(0.62f, 0.54f, 0.62f);
+        bow = exp(spectral * -0.5f * spectral) * vec3<f32>(1f, 0.79f, 0.86f);
+        droplets = smoothstep(0.1f, 0.58f, *rainWater) * smoothstep(0.001f, 0.059f, *y_1);
+        return (((bow*unnamed.uRainbow)*droplets)*(0.059f+(0.069f*(*rainWater))));
     }
     return vec3<f32>(0f, 0f, 0f);
 }
 
-fn cloudStreet_u0028_vf3_u003b_vf2_u003b(cell: ptr<function, vec3<f32>>, axis: ptr<function, vec2<f32>>) -> f32 {
+fn cloudStreet(cell: ptr<function, vec3<f32>>, axis: ptr<function, vec2<f32>>) -> f32 {
     var q_1: vec2<f32>;
-
-    let _e10 = (*cell);
-    let _e12 = (*axis);
-    let _e14 = (*cell);
-    let _e17 = (*axis)[1u];
-    let _e20 = (*axis)[0u];
-    q_1 = vec2<f32>(dot(_e10.xy, _e12), dot(_e14.xy, vec2<f32>(-(_e17), _e20)));
-    let _e24 = q_1;
-    let _e25 = (_e24 * vec2<f32>(1f, 5f));
-    let _e27 = (*cell)[2u];
-    let _e32 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (vec3<f32>(_e25.x, _e25.y, _e27) + vec3<f32>(0.31f, 0.23f, 0.64f)));
-    return _e32.x;
+    q_1 = vec2<f32>(dot((*cell).xy, *axis), dot((*cell).xy, vec2<f32>(-(*axis)[1u], (*axis)[0u])));
+    let q1Value = q_1 * vec2<f32>(1f, 5f);
+    return textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(q1Value.x, q1Value.y, (*cell)[2u]) + vec3<f32>(0.31f, 0.23f,
+        0.64f)).x;
 }
 
-fn windStreet_u0028_vf3_u003b(cell_1: ptr<function, vec3<f32>>) -> f32 {
-    var param_16: vec3<f32>;
-    var param_17: vec2<f32>;
-    var param_18: vec3<f32>;
-    var param_19: vec2<f32>;
-
-    let _e7 = (*cell_1);
-    param_16 = _e7;
-    let _e9 = unnamed.uCloudAxes;
-    param_17 = _e9.xy;
-    let _e11 = cloudStreet_u0028_vf3_u003b_vf2_u003b((&param_16), (&param_17));
-    let _e12 = (*cell_1);
-    param_18 = _e12;
-    let _e14 = unnamed.uCloudAxes;
-    param_19 = _e14.zw;
-    let _e16 = cloudStreet_u0028_vf3_u003b_vf2_u003b((&param_18), (&param_19));
-    let _e19 = unnamed.uCloudWeather[2u];
-    return mix(_e11, _e16, _e19);
+fn windStreet(cell_1: ptr<function, vec3<f32>>) -> f32 {
+    var cloudStreetCell: vec3<f32>;
+    var cloudStreetAxis: vec2<f32>;
+    var cloudStreetCell2: vec3<f32>;
+    var cloudStreetAxis2: vec2<f32>;
+    cloudStreetCell = *cell_1;
+    cloudStreetAxis = unnamed.uCloudAxes.xy;
+    let cloudStreetSample = cloudStreet(&cloudStreetCell, &cloudStreetAxis);
+    cloudStreetCell2 = *cell_1;
+    cloudStreetAxis2 = unnamed.uCloudAxes.zw;
+    let cloudStreetSample2 = cloudStreet(&cloudStreetCell2, &cloudStreetAxis2);
+    return mix(cloudStreetSample, cloudStreetSample2, unnamed.uCloudWeather[2u]);
 }
 
-fn lightningIrradiance_u0028_vf3_u003b(delta: ptr<function, vec3<f32>>) -> f32 {
-    let _e7 = unnamed.uStrike[3u];
-    let _e8 = (*delta);
-    let _e9 = (*delta);
-    return (_e7 / (1f + (dot(_e8, _e9) * 0.00000625f)));
+fn lightningIrradiance(delta: ptr<function, vec3<f32>>) -> f32 {
+    return (unnamed.uStrike[3u]/(1f+(dot((*delta), (*delta))*0.00000625f)));
 }
 
-fn lightningDelta_u0028_vf3_u003b(p_4: ptr<function, vec3<f32>>) -> vec3<f32> {
-    let _e3 = unnamed.uStrike;
-    let _e5 = (*p_4);
-    return (_e3.xyz - _e5);
+fn lightningDelta(p_4: ptr<function, vec3<f32>>) -> vec3<f32> {
+    return (unnamed.uStrike.xyz-(*p_4));
 }
 
-fn lightningSource_u0028_vf3_u003b_f1_u003b(p_5: ptr<function, vec3<f32>>, optical: ptr<function, f32>) -> vec3<f32> {
+fn lightningSource(p_5: ptr<function, vec3<f32>>, optical: ptr<function, f32>) -> vec3<f32> {
     var spread: f32;
-    var param_20: vec3<f32>;
-    var param_21: vec3<f32>;
-
-    let _e9 = (*p_5);
-    param_20 = _e9;
-    let _e10 = lightningDelta_u0028_vf3_u003b((&param_20));
-    param_21 = _e10;
-    let _e11 = lightningIrradiance_u0028_vf3_u003b((&param_21));
-    spread = _e11;
-    let _e12 = spread;
-    let _e15 = (*optical);
-    return (((vec3<f32>(0.67f, 0.79f, 1f) * _e12) * 2.65f) * exp((-(max(0f, _e15)) * 3f)));
+    var lightningDeltaP: vec3<f32>;
+    var lightningIrradianceDelta: vec3<f32>;
+    lightningDeltaP = *p_5;
+    let lightningDeltaSample = lightningDelta(&lightningDeltaP);
+    lightningIrradianceDelta = lightningDeltaSample;
+    let lightningIrradianceSample = lightningIrradiance(&lightningIrradianceDelta);
+    spread = lightningIrradianceSample;
+    return (((vec3<f32>(0.67f, 0.79f, 1f)*spread)*2.65f)*exp((-(max(0f, (*optical)))*3f)));
 }
 
-fn rainCloudMass_u0028_vf3_u003b(p_6: ptr<function, vec3<f32>>) -> f32 {
+fn rainCloudMass(p_6: ptr<function, vec3<f32>>) -> f32 {
     var bulk: vec4<f32>;
     var warp: vec3<f32>;
     var lobes: vec4<f32>;
     var fray: vec4<f32>;
     var droplets_1: vec4<f32>;
-
-    let _e24 = (*p_6);
-    let _e25 = textureSample(uCloudNoise_image, uCloudNoise_sampler, _e24);
-    bulk = _e25;
-    let _e26 = bulk;
-    warp = ((_e26.wzy - vec3(0.5f)) * 0.3f);
-    let _e31 = (*p_6);
-    let _e34 = warp;
-    let _e38 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e31.yzx * 3f) + _e34) + vec3(0.27f)));
-    lobes = _e38;
-    let _e39 = (*p_6);
-    let _e42 = warp;
-    let _e46 = lobes;
-    let _e50 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e39.zxy * 9f) - (_e42.zxy * 1.5f)) + (_e46.wzy * 0.16f)));
-    fray = _e50;
-    let _e51 = (*p_6);
-    let _e53 = fray;
-    let _e57 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e51 * 25f) + (_e53.wzw * 0.12f)));
-    droplets_1 = _e57;
-    let _e59 = bulk[1u];
-    let _e62 = bulk[2u];
-    let _e66 = lobes[2u];
-    let _e70 = fray[2u];
-    let _e74 = droplets_1[1u];
-    let _e78 = droplets_1[2u];
-    return ((((((_e59 * 0.43f) + (_e62 * 0.14f)) + (_e66 * 0.23f)) + (_e70 * 0.14f)) + (_e74 * 0.035f)) + (_e78 * 0.025f));
+    bulk = textureSample(uCloudNoise_image, uCloudNoise_sampler, *p_6);
+    warp = (bulk.wzy - vec3(0.5f)) * 0.3f;
+    lobes = textureSample(uCloudNoise_image, uCloudNoise_sampler, (*p_6).yzx * 3f + warp + vec3(0.27f));
+    fray = textureSample(uCloudNoise_image, uCloudNoise_sampler, (*p_6).zxy * 9f - warp.zxy * 1.5f + lobes.wzy * 0.16f);
+    droplets_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, *p_6 * 25f + fray.wzw * 0.12f);
+    return ((((((bulk[1u]*0.43f)+(bulk[2u]*0.14f))+(lobes[2u]*0.23f))+(fray[2u]*0.14f))+(droplets_1[1u]*0.035f))+(droplets_1[2u]*0.025f));
 }
 
-fn rainDeck_u0028_vf3_u003b_f1_u003b(d_2: ptr<function, vec3<f32>>, stopAt: ptr<function, f32>) -> vec4<f32> {
+fn rainDeck(d_2: ptr<function, vec3<f32>>, stopAt: ptr<function, f32>) -> vec4<f32> {
     var y_2: f32;
     var front: f32;
     var light: vec3<f32>;
@@ -859,13 +494,13 @@ fn rainDeck_u0028_vf3_u003b_f1_u003b(d_2: ptr<function, vec3<f32>>, stopAt: ptr<
     var travel: f32;
     var p_7: vec3<f32>;
     var mass_1: f32;
-    var param_22: vec3<f32>;
+    var rainCloudMassP: vec3<f32>;
     var rim_1: f32;
     var threshold: f32;
     var optical_1: f32;
     var opacity_1: f32;
     var blocker_1: f32;
-    var param_23: vec3<f32>;
+    var rainCloudMassP2: vec3<f32>;
     var shade_1: f32;
     var lit_1: f32;
     var rimLight: f32;
@@ -873,11 +508,11 @@ fn rainDeck_u0028_vf3_u003b_f1_u003b(d_2: ptr<function, vec3<f32>>, stopAt: ptr<
     var lining: f32;
     var diffuse: vec3<f32>;
     var radiance: vec3<f32>;
-    var param_24: vec3<f32>;
-    var param_25: f32;
+    var lightningSourceP: vec3<f32>;
+    var lightningSourceOptical: f32;
     var upper: vec3<f32>;
     var veil: f32;
-    var param_26: vec3<f32>;
+    var rainCloudMassP3: vec3<f32>;
     var upperGap: f32;
     var opening: f32;
     var farTuft: f32;
@@ -890,7 +525,7 @@ fn rainDeck_u0028_vf3_u003b_f1_u003b(d_2: ptr<function, vec3<f32>>, stopAt: ptr<
     var tufts_1: vec4<f32>;
     var scudMass: f32;
     var lane: vec3<f32>;
-    var param_27: vec3<f32>;
+    var windStreetCell: vec3<f32>;
     var scud_2: f32;
     var lightward: f32;
     var relief: f32;
@@ -903,8 +538,8 @@ fn rainDeck_u0028_vf3_u003b_f1_u003b(d_2: ptr<function, vec3<f32>>, stopAt: ptr<
     var lowOpacity: f32;
     var scudDistance: f32;
     var veilTrans: f32;
-    var param_28: vec3<f32>;
-    var param_29: f32;
+    var lightningSourceP2: vec3<f32>;
+    var lightningSourceOptical2: f32;
     var haze: f32;
     var horizontal_1: vec2<f32>;
     var j: i32;
@@ -920,182 +555,80 @@ fn rainDeck_u0028_vf3_u003b_f1_u003b(d_2: ptr<function, vec3<f32>>, stopAt: ptr<
     var veilOpacity: f32;
     var exposed: f32;
     var waterLight: vec3<f32>;
-
-    let _e228 = (*d_2)[1u];
-    y_2 = max(_e228, 0f);
-    let _e230 = y_2;
-    let _e234 = unnamed.uCloudBase;
-    front = (mix(1750f, 920f, smoothstep(-0.04f, 0.68f, _e230)) * (0.84f + ((0.16f * _e234) / 450f)));
-    let _e240 = unnamed.uSunDir;
-    let _e243 = unnamed.uMoonDir;
-    let _e246 = unnamed.uNight;
-    let _e248 = mix(_e240.xz, _e243.xz, vec2(_e246));
-    light = normalize(vec3<f32>(_e248.x, _e248.y, 0.66f));
-    let _e253 = (*d_2);
-    let _e255 = light;
-    facing_1 = clamp(((dot(_e253.xz, _e255.xy) * 0.5f) + 0.5f), 0f, 1f);
-    let _e262 = unnamed.uSunCol;
-    let _e264 = unnamed.uMoonCol;
-    key = (_e262 + _e264);
-    let _e266 = key;
-    let _e267 = key;
-    keyTint = (_e266 / vec3(max(0.001f, dot(_e267, vec3<f32>(0.2126f, 0.7152f, 0.0722f)))));
-    let _e272 = keyTint;
-    let _e274 = facing_1;
-    let _e281 = unnamed.uSquall[1u];
-    silver_1 = (mix(vec3<f32>(0.75f, 0.82f, 0.88f), clamp(_e272, vec3<f32>(0.28f, 0.28f, 0.28f), vec3<f32>(1.64f, 1.64f, 1.64f)), vec3((0.38f + (0.34f * _e274)))) * _e281);
-    let _e284 = unnamed.uHorizon;
-    let _e289 = unnamed.uSquall[1u];
-    core_1 = ((vec3<f32>(0.009f, 0.015f, 0.021f) + (_e284 * 0.037f)) * _e289);
-    let _e293 = unnamed.uCloudWeather[1u];
-    charge = _e293;
+    y_2 = max((*d_2)[1u], 0f);
+    // A storm also surrounds the viewer horizontally. A curved front gives
+    // side-on anvils and scud their vertical span even right at the horizon.
+    front = mix(1750f, 920f, smoothstep(-0.04f, 0.68f, y_2)) * (0.84f + 0.16f * unnamed.uCloudBase / 450f);
+    let uSunDirValue = mix(unnamed.uSunDir.xz, unnamed.uMoonDir.xz, vec2(unnamed.uNight));
+    light = normalize(vec3<f32>(uSunDirValue.x, uSunDirValue.y, 0.66f));
+    facing_1 = clamp(dot((*d_2).xz, light.xy) * 0.5f + 0.5f, 0f, 1f);
+    key = unnamed.uSunCol + unnamed.uMoonCol;
+    keyTint = key / vec3(max(0.001f, dot(key, vec3<f32>(0.2126f, 0.7152f, 0.0722f))));
+    silver_1 = mix(vec3<f32>(0.75f, 0.82f, 0.88f), clamp(keyTint, vec3<f32>(0.28f, 0.28f, 0.28f), vec3<f32>(1.64f, 1.64f, 1.64f)),
+        vec3(0.38f + 0.34f * facing_1)) * unnamed.uSquall[1u];
+    core_1 = (vec3<f32>(0.009f, 0.015f, 0.021f) + unnamed.uHorizon * 0.037f) * unnamed.uSquall[1u];
+    charge = unnamed.uCloudWeather[1u];
+    // Rising columns feed a heavy, scalloped base. The clearer flanks still
+    // admit skylight between towers, even when the rain is continuous below.
     column = 0f;
-    let _e294 = charge;
-    if (_e294 > 0.001f) {
-        let _e296 = (*d_2);
-        let _e298 = front;
-        let _e301 = unnamed.uCloudOrigin;
-        let _e306 = unnamed.uCloudOff;
-        let _e308 = ((((_e296.xz * _e298) + _e301) / vec2(2048f)) - (_e306 * 0.49f));
-        let _e310 = (*d_2)[1u];
-        root = vec3<f32>(_e308.x, _e308.y, ((_e310 * 0.66f) + 0.38f));
-        let _e316 = root;
-        let _e318 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (_e316 * 0.625f));
-        eddy = _e318;
-        let _e319 = root;
-        let _e321 = eddy;
-        let _e325 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e319 * 1.75f) + (_e321.wzy * 0.24f)));
-        tower = _e325.z;
-        let _e327 = tower;
-        let _e330 = eddy[1u];
-        column = smoothstep(0.28f, 0.71f, ((0.66f * _e327) + (0.34f * _e330)));
+    if (charge > 0.001f) {
+        let d2Value = ((*d_2).xz * front + unnamed.uCloudOrigin) / vec2(2048f) - unnamed.uCloudOff * 0.49f;
+        root = vec3<f32>(d2Value.x, d2Value.y, (*d_2)[1u] * 0.66f + 0.38f);
+        eddy = textureSample(uCloudNoise_image, uCloudNoise_sampler, root * 0.625f);
+        tower = textureSample(uCloudNoise_image, uCloudNoise_sampler, root * 1.75f + eddy.wzy * 0.24f).z;
+        column = smoothstep(0.28f, 0.71f, 0.66f * tower + 0.34f * eddy[1u]);
     }
-    let _e334 = charge;
-    let _e335 = column;
-    belly = (_e334 * _e335);
-    let _e337 = belly;
-    let _e340 = core_1;
-    core_1 = (_e340 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.53f, 0.57f, 0.67f), vec3(_e337)));
+    belly = charge * column;
+    core_1 = core_1 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.53f, 0.57f, 0.67f), vec3(belly));
     scattering = vec3<f32>(0f, 0f, 0f);
     trans = 1f;
     i_3 = 0i;
     loop {
-        let _e342 = i_3;
-        if (_e342 < 8i) {
-            let _e344 = i_3;
-            h_2 = ((f32(_e344) + 0.42f) / 8f);
-            let _e348 = front;
-            let _e349 = h_2;
-            travel = (_e348 + (_e349 * 560f));
-            let _e352 = travel;
-            let _e353 = (*stopAt);
-            if (_e352 > _e353) {
+        if (i_3 < 8i) {
+            h_2 = (f32(i_3) + 0.42f) / 8f;
+            travel = front + h_2 * 560f;
+            if (travel > (*stopAt)) {
                 break;
             }
-            let _e355 = (*d_2);
-            let _e357 = travel;
-            let _e360 = unnamed.uCloudOrigin;
-            let _e365 = unnamed.uCloudOff;
-            let _e366 = h_2;
-            let _e370 = ((((_e355.xz * _e357) + _e360) / vec2(2048f)) - (_e365 * (0.43f + (0.12f * _e366))));
-            let _e372 = (*d_2)[1u];
-            let _e373 = travel;
-            let _e376 = h_2;
-            p_7 = vec3<f32>(_e370.x, _e370.y, ((((_e372 * _e373) / 1430f) + (0.1f * _e376)) + 0.37f));
-            let _e384 = unnamed.uCloudWind;
-            let _e385 = h_2;
-            let _e390 = unnamed.uCloudWeather[0u];
-            let _e393 = p_7;
-            let _e395 = (_e393.xy - (((_e384 * (_e385 - 0.42f)) * _e390) * 0.22f));
-            p_7[0u] = _e395.x;
-            p_7[1u] = _e395.y;
-            let _e400 = belly;
-            let _e401 = h_2;
-            let _e406 = p_7[2u];
-            p_7[2u] = (_e406 + (_e400 * (0.13f + (0.07f * _e401))));
-            let _e409 = p_7;
-            let _e413 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e409 * 0.5f) + vec3(0.18f)));
-            let _e418 = p_7;
-            p_7 = (_e418 + ((_e413.wzy - vec3(0.5f)) * 0.32f));
-            let _e420 = p_7;
-            param_22 = _e420;
-            let _e421 = rainCloudMass_u0028_vf3_u003b((&param_22));
-            mass_1 = _e421;
-            let _e422 = h_2;
-            rim_1 = (abs((_e422 - 0.52f)) * 1.88f);
-            let _e426 = rim_1;
-            let _e428 = rim_1;
-            let _e431 = charge;
-            let _e432 = column;
-            threshold = ((0.444f + ((0.075f * _e426) * _e428)) + (_e431 * (0.043f - (0.12f * _e432))));
-            let _e437 = mass_1;
-            let _e438 = threshold;
-            optical_1 = max((_e437 - _e438), 0f);
-            let _e441 = optical_1;
-            let _e444 = y_2;
-            opacity_1 = (1f - exp(((-(_e441) * 16f) / (0.8f + (_e444 * 0.35f)))));
-            let _e450 = p_7;
-            let _e451 = light;
-            param_23 = (_e450 + (_e451 * 0.076f));
-            let _e454 = rainCloudMass_u0028_vf3_u003b((&param_23));
-            blocker_1 = _e454;
-            let _e455 = p_7;
-            let _e456 = light;
-            let _e462 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e455 + (_e456 * 0.16f)) * 1.625f) + vec3(0.31f)));
-            shade_1 = _e462.z;
-            let _e464 = blocker_1;
-            let _e469 = optical_1;
-            lit_1 = exp(((-(max((_e464 - 0.39f), 0f)) * 13f) - (_e469 * 9f)));
-            let _e473 = mass_1;
-            let _e474 = blocker_1;
-            rimLight = smoothstep(-0.029f, 0.085f, (_e473 - _e474));
-            let _e477 = shade_1;
-            let _e478 = optical_1;
-            cavity = smoothstep(0.35f, 0.68f, (_e477 + (_e478 * 0.58f)));
-            let _e482 = optical_1;
-            let _e485 = rimLight;
-            lining = ((1f - smoothstep(0.026f, 0.138f, _e482)) * _e485);
-            let _e487 = core_1;
-            let _e488 = h_2;
-            let _e492 = silver_1;
-            let _e493 = rimLight;
-            let _e497 = cavity;
-            diffuse = ((_e487 * (0.86f + (0.73f * _e488))) + ((_e492 * (0.03f + (0.041f * _e493))) * (1f - (0.64f * _e497))));
-            let _e502 = diffuse;
-            let _e503 = silver_1;
-            let _e504 = lit_1;
-            let _e506 = rimLight;
-            let _e509 = facing_1;
-            let _e512 = cavity;
-            let _e516 = lining;
-            radiance = (_e502 + ((_e503 * _e504) * ((((0.035f + (0.21f * _e506)) + (0.08f * _e509)) * (1f - (0.62f * _e512))) + (0.22f * _e516))));
-            let _e521 = belly;
-            let _e523 = rimLight;
-            let _e528 = radiance;
-            radiance = (_e528 * (1f - ((0.44f * _e521) * (1f - (0.47f * _e523)))));
-            let _e532 = unnamed.uStrike[3u];
-            let _e534 = (*stopAt);
-            if ((_e532 > 0.001f) && (_e534 > 30000f)) {
-                let _e538 = unnamed.uSkyEye;
-                let _e539 = (*d_2);
-                let _e540 = travel;
-                param_24 = (_e538 + (_e539 * _e540));
-                let _e543 = optical_1;
-                param_25 = _e543;
-                let _e544 = lightningSource_u0028_vf3_u003b_f1_u003b((&param_24), (&param_25));
-                let _e545 = radiance;
-                radiance = (_e545 + _e544);
+            let d2Value2 = ((*d_2).xz * travel + unnamed.uCloudOrigin) / vec2(2048f) - unnamed.uCloudOff * (0.43f + 0.12f * h_2);
+            p_7 = vec3<f32>(d2Value2.x, d2Value2.y, (*d_2)[1u] * travel / 1430f + 0.1f * h_2 + 0.37f);
+            let pComponents = p_7.xy - unnamed.uCloudWind * (h_2 - 0.42f) * unnamed.uCloudWeather[0u] * 0.22f;
+            p_7[0u] = pComponents.x;
+            p_7[1u] = pComponents.y;
+            p_7[2u] = p_7[2u] + belly * (0.13f + 0.07f * h_2);
+            p_7 = p_7 + (textureSample(uCloudNoise_image, uCloudNoise_sampler, p_7 * 0.5f + vec3(0.18f)).wzy - vec3(0.5f)) * 0.32f;
+            rainCloudMassP = p_7;
+            let rainCloudMassSample = rainCloudMass(&rainCloudMassP);
+            mass_1 = rainCloudMassSample;
+            rim_1 = abs(h_2 - 0.52f) * 1.88f;
+            threshold = 0.444f + 0.075f * rim_1 * rim_1 + charge * (0.043f - 0.12f * column);
+            optical_1 = max(mass_1 - threshold, 0f);
+            opacity_1 = 1f - exp(-optical_1 * 16f / (0.8f + y_2 * 0.35f));
+            rainCloudMassP2 = p_7 + light * 0.076f;
+            let rainCloudMassSample2 = rainCloudMass(&rainCloudMassP2);
+            blocker_1 = rainCloudMassSample2;
+            shade_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (p_7 + light * 0.16f) * 1.625f + vec3(0.31f)).z;
+            lit_1 = exp(-max(blocker_1 - 0.39f, 0f) * 13f - optical_1 * 9f);
+            rimLight = smoothstep(-0.029f, 0.085f, mass_1 - blocker_1);
+            // A high shelf occludes the hemispherical light over its denser folds.
+            // Exposed eddies on the lower face retain a softer blue ambient contour.
+            cavity = smoothstep(0.35f, 0.68f, shade_1 + optical_1 * 0.58f);
+            lining = (1f - smoothstep(0.026f, 0.138f, optical_1)) * rimLight;
+            diffuse = core_1 * (0.86f + 0.73f * h_2) + silver_1 * (0.03f + 0.041f * rimLight) * (1f - 0.64f * cavity);
+            radiance = diffuse + silver_1 * lit_1 * ((0.035f + 0.21f * rimLight + 0.08f * facing_1) * (1f - 0.62f * cavity) + 0.22f
+                * lining);
+            radiance = radiance * (1f - 0.44f * belly * (1f - 0.47f * rimLight));
+            let uStrike3uValue = unnamed.uStrike[3u];
+            let stopAtValue = *stopAt;
+            if ((uStrike3uValue > 0.001f) && (stopAtValue > 30000f)) {
+                lightningSourceP = unnamed.uSkyEye + *d_2 * travel;
+                lightningSourceOptical = optical_1;
+                let lightningSourceSample = lightningSource(&lightningSourceP, &lightningSourceOptical);
+                radiance = radiance + lightningSourceSample;
             }
-            let _e547 = trans;
-            let _e548 = opacity_1;
-            let _e550 = radiance;
-            let _e552 = scattering;
-            scattering = (_e552 + (_e550 * (_e547 * _e548)));
-            let _e554 = opacity_1;
-            let _e556 = trans;
-            trans = (_e556 * (1f - _e554));
-            let _e558 = trans;
-            if (_e558 < 0.008f) {
+            scattering = scattering + radiance * (trans * opacity_1);
+            trans = trans * (1f - opacity_1);
+            if (trans < 0.008f) {
                 break;
             }
             continue;
@@ -1103,420 +636,221 @@ fn rainDeck_u0028_vf3_u003b_f1_u003b(d_2: ptr<function, vec3<f32>>, stopAt: ptr<
             break;
         }
         continuing {
-            let _e560 = i_3;
-            i_3 = (_e560 + 1i);
+            i_3 = i_3 + 1i;
         }
     }
-    let _e562 = (*d_2);
-    let _e564 = front;
-    let _e568 = unnamed.uCloudOrigin;
-    let _e573 = unnamed.uCloudOff;
-    let _e575 = ((((_e562.xz * (_e564 + 830f)) + _e568) / vec2(2048f)) - (_e573 * 0.57f));
-    let _e577 = (*d_2)[1u];
-    upper = vec3<f32>(_e575.x, _e575.y, (_e577 + 0.84f));
-    let _e582 = upper;
-    param_26 = _e582;
-    let _e583 = rainCloudMass_u0028_vf3_u003b((&param_26));
-    veil = _e583;
-    let _e584 = veil;
-    upperGap = (1f - smoothstep(0.389f, 0.552f, _e584));
-    let _e587 = trans;
-    let _e588 = upperGap;
-    opening = (_e587 * (0.18f + (0.82f * _e588)));
-    let _e592 = upper;
-    let _e597 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e592.zxy * 9.5f) + vec3(0.29f)));
-    farTuft = _e597.z;
-    let _e599 = silver_1;
-    let _e600 = facing_1;
-    let _e604 = upperGap;
-    let _e607 = farTuft;
-    let _e612 = unnamed.uHorizon;
-    backing_1 = (((_e599 * (0.19f + (0.44f * _e600))) * ((0.44f + (0.84f * _e604)) + (_e607 * 0.26f))) + (_e612 * 0.19f));
-    let _e615 = scattering;
-    let _e616 = backing_1;
-    let _e617 = trans;
-    col = (_e615 + (_e616 * _e617));
-    let _e620 = charge;
-    let _e621 = silver_1;
-    let _e623 = column;
-    let _e627 = facing_1;
-    let _e631 = trans;
-    let _e635 = col;
-    col = (_e635 + ((((_e621 * _e620) * pow((1f - _e623), 3f)) * (0.052f + (0.13f * _e627))) * (0.3f + (0.7f * _e631))));
-    let _e637 = (*d_2);
-    let _e639 = y_2;
-    let _e644 = unnamed.uCloudOrigin;
-    let _e649 = unnamed.uCloudOff;
-    scudPos = ((((_e637.xz * (795f / (0.49f + _e639))) + _e644) / vec2(2048f)) - (_e649 * 0.64f));
-    let _e652 = scudPos;
-    let _e654 = (*d_2)[1u];
-    low_1 = vec3<f32>(_e652.x, _e652.y, (0.62f + (_e654 * 0.8f)));
-    let _e660 = low_1;
-    let _e664 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e660 * 1.375f) + vec3(0.17f)));
-    lump_1 = _e664;
-    let _e665 = low_1;
-    let _e668 = lump_1;
-    let _e672 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e665.yzx * 4.8125f) + (_e668.wzy * 0.23f)));
-    curls = _e672;
-    let _e673 = low_1;
-    let _e676 = curls;
-    let _e680 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e673.zxy * 14.1875f) + (_e676.zwy * 0.19f)));
-    tufts_1 = _e680;
-    let _e682 = lump_1[1u];
-    let _e685 = lump_1[2u];
-    let _e689 = curls[2u];
-    let _e693 = tufts_1[1u];
-    scudMass = ((((0.38f * _e682) + (0.2f * _e685)) + (0.28f * _e689)) + (0.14f * _e693));
-    let _e698 = unnamed.uCloudWeather[0u];
-    if (_e698 > 0.002f) {
-        let _e700 = scudPos;
-        let _e702 = (_e700 / vec2(16f));
-        let _e704 = low_1[2u];
-        lane = vec3<f32>(_e702.x, _e702.y, (_e704 * 0.047f));
-        let _e711 = unnamed.uCloudWeather[0u];
-        let _e712 = lane;
-        param_27 = _e712;
-        let _e713 = windStreet_u0028_vf3_u003b((&param_27));
-        let _e717 = scudMass;
-        scudMass = (_e717 + ((_e711 * (_e713 - 0.48f)) * 0.76f));
+    let d2Value3 = ((*d_2).xz * (front + 830f) + unnamed.uCloudOrigin) / vec2(2048f) - unnamed.uCloudOff * 0.57f;
+    // A higher diffuse veil remains behind breaks in the low deck. Distant
+    // texture in the opening keeps transmitted light from clipping to a flat patch.
+    upper = vec3<f32>(d2Value3.x, d2Value3.y, (*d_2)[1u] + 0.84f);
+    rainCloudMassP3 = upper;
+    let rainCloudMassSample3 = rainCloudMass(&rainCloudMassP3);
+    veil = rainCloudMassSample3;
+    upperGap = 1f - smoothstep(0.389f, 0.552f, veil);
+    opening = trans * (0.18f + 0.82f * upperGap);
+    farTuft = textureSample(uCloudNoise_image, uCloudNoise_sampler, upper.zxy * 9.5f + vec3(0.29f)).z;
+    backing_1 = silver_1 * (0.19f + 0.44f * facing_1) * (0.44f + 0.84f * upperGap + farTuft * 0.26f) + unnamed.uHorizon * 0.19f;
+    col = scattering + backing_1 * trans;
+    col = col + silver_1 * charge * pow(1f - column, 3f) * (0.052f + 0.13f * facing_1) * (0.3f + 0.7f * trans);
+    // Fragments below the high shelf occlude its bright breaks at a different
+    // height and speed. Their lit flank follows the sun or moon.
+    scudPos = ((*d_2).xz * (795f / (0.49f + y_2)) + unnamed.uCloudOrigin) / vec2(2048f) - unnamed.uCloudOff * 0.64f;
+    let scudPosValue = scudPos;
+    low_1 = vec3<f32>(scudPosValue.x, scudPosValue.y, 0.62f + (*d_2)[1u] * 0.8f);
+    lump_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, low_1 * 1.375f + vec3(0.17f));
+    curls = textureSample(uCloudNoise_image, uCloudNoise_sampler, low_1.yzx * 4.8125f + lump_1.wzy * 0.23f);
+    tufts_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, low_1.zxy * 14.1875f + curls.zwy * 0.19f);
+    scudMass = 0.38f * lump_1[1u] + 0.2f * lump_1[2u] + 0.28f * curls[2u] + 0.14f * tufts_1[1u];
+    if (unnamed.uCloudWeather[0u] > 0.002f) {
+        let scudPosValue2 = scudPos / vec2(16f);
+        lane = vec3<f32>(scudPosValue2.x, scudPosValue2.y, low_1[2u] * 0.047f);
+        let uCloudWeather0uValue = unnamed.uCloudWeather[0u];
+        windStreetCell = lane;
+        let windStreetSample = windStreet(&windStreetCell);
+        scudMass = scudMass + uCloudWeather0uValue * (windStreetSample - 0.48f) * 0.76f;
     }
-    let _e719 = scudMass;
-    let _e721 = y_2;
-    scud_2 = (smoothstep(0.488f, 0.641f, _e719) * smoothstep(-0.012f, 0.095f, _e721));
-    let _e724 = low_1;
-    let _e725 = light;
-    let _e730 = lump_1;
-    let _e734 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e724 + (_e725 * 0.054f)).yzx * 4.8125f) + (_e730.wzy * 0.23f)));
-    lightward = _e734.z;
-    let _e737 = curls[2u];
-    let _e738 = lightward;
-    let _e743 = tufts_1[1u];
-    relief = clamp(((0.41f + (1.47f * (_e737 - _e738))) + (0.49f * (_e743 - 0.5f))), 0f, 1f);
-    let _e748 = core_1;
-    let _e750 = silver_1;
-    let _e751 = relief;
-    let _e753 = relief;
-    let _e757 = scudMass;
-    lower = ((_e748 * 1.14f) + ((_e750 * (0.018f + ((0.1f * _e751) * _e753))) * (1f - (0.56f * smoothstep(0.52f, 0.71f, _e757)))));
-    let _e763 = scudMass;
-    lip = (1f - smoothstep(0.008f, 0.07f, abs((_e763 - 0.539f))));
-    let _e768 = silver_1;
-    let _e771 = unnamed.uCloudWeather[0u];
-    let _e773 = lip;
-    let _e775 = relief;
-    let _e778 = lower;
-    lower = (_e778 + (_e768 * (((0.14f * _e771) * _e773) * _e775)));
-    let _e782 = unnamed.uCloudWeather[3u];
-    let _e784 = charge;
-    sheet = (smoothstep(0.45f, 0.94f, _e782) * (1f - _e784));
-    let _e788 = lump_1[1u];
-    let _e791 = curls[1u];
-    let _e795 = tufts_1[1u];
-    surface = (((0.68f * _e788) + (0.23f * _e791)) + (0.09f * _e795));
-    let _e798 = core_1;
-    let _e800 = silver_1;
-    let _e801 = surface;
-    let _e804 = facing_1;
-    sheetLight = ((_e798 * 1.6f) + (_e800 * (0.046f + ((0.13f * smoothstep(0.31f, 0.7f, _e801)) * (0.4f + (0.6f * _e804))))));
-    let _e811 = sheet;
-    let _e812 = surface;
-    sheetOpacity = (_e811 * (0.48f + (0.43f * smoothstep(0.26f, 0.73f, _e812))));
-    let _e817 = col;
-    let _e818 = sheetLight;
-    let _e819 = sheetOpacity;
-    col = mix(_e817, _e818, vec3(_e819));
-    let _e822 = sheetOpacity;
-    let _e824 = opening;
-    opening = (_e824 * (1f - _e822));
-    let _e826 = scud_2;
-    let _e829 = unnamed.uCloudWeather[0u];
-    lowOpacity = (_e826 * (0.75f + (0.17f * _e829)));
-    let _e833 = y_2;
-    scudDistance = (795f / (0.49f + _e833));
-    let _e836 = (*stopAt);
-    if (_e836 <= 30000f) {
-        let _e838 = trans;
-        veilTrans = _e838;
-        let _e839 = (*stopAt);
-        let _e840 = front;
-        if (_e839 > (_e840 + 830f)) {
-            let _e843 = upperGap;
-            let _e846 = veilTrans;
-            veilTrans = (_e846 * (0.18f + (0.82f * _e843)));
+    scud_2 = smoothstep(0.488f, 0.641f, scudMass) * smoothstep(-0.012f, 0.095f, y_2);
+    lightward = textureSample(uCloudNoise_image, uCloudNoise_sampler, (low_1 + light * 0.054f).yzx * 4.8125f + lump_1.wzy * 0.23f).z;
+    relief = clamp(0.41f + 1.47f * (curls[2u] - lightward) + 0.49f * (tufts_1[1u] - 0.5f), 0f, 1f);
+    lower = core_1 * 1.14f + silver_1 * (0.018f + 0.1f * relief * relief) * (1f - 0.56f * smoothstep(0.52f, 0.71f, scudMass));
+    lip = 1f - smoothstep(0.008f, 0.07f, abs(scudMass - 0.539f));
+    lower = lower + silver_1 * (0.14f * unnamed.uCloudWeather[0u] * lip * relief);
+    // Persistent rain saturates the lower air and fills the gaps under the
+    // cloud base. Thunderheads keep their separate shafts and deeper cavities.
+    sheet = smoothstep(0.45f, 0.94f, unnamed.uCloudWeather[3u]) * (1f - charge);
+    surface = 0.68f * lump_1[1u] + 0.23f * curls[1u] + 0.09f * tufts_1[1u];
+    sheetLight = core_1 * 1.6f + silver_1 * (0.046f + 0.13f * smoothstep(0.31f, 0.7f, surface) * (0.4f + 0.6f * facing_1));
+    sheetOpacity = sheet * (0.48f + 0.43f * smoothstep(0.26f, 0.73f, surface));
+    col = mix(col, sheetLight, vec3(sheetOpacity));
+    opening = opening * (1f - sheetOpacity);
+    lowOpacity = scud_2 * (0.75f + 0.17f * unnamed.uCloudWeather[0u]);
+    scudDistance = 795f / (0.49f + y_2);
+    if ((*stopAt) <= 30000f) {
+        veilTrans = trans;
+        if ((*stopAt) > (front + 830f)) {
+            veilTrans = veilTrans * (0.18f + 0.82f * upperGap);
         }
-        let _e848 = (*stopAt);
-        let _e849 = scudDistance;
-        if (_e848 > _e849) {
-            let _e851 = lowOpacity;
-            let _e853 = sheetOpacity;
-            let _e856 = veilTrans;
-            veilTrans = (_e856 * ((1f - _e851) * (1f - _e853)));
+        if ((*stopAt) > scudDistance) {
+            veilTrans = veilTrans * ((1f - lowOpacity) * (1f - sheetOpacity));
         }
-        let _e858 = veilTrans;
-        return vec4<f32>(vec3<f32>(0f, 0f, 0f).x, vec3<f32>(0f, 0f, 0f).y, vec3<f32>(0f, 0f, 0f).z, _e858);
+        return vec4<f32>(vec3<f32>(0f, 0f, 0f).x, vec3<f32>(0f, 0f, 0f).y, vec3<f32>(0f, 0f, 0f).z, veilTrans);
     }
-    let _e865 = unnamed.uStrike[3u];
-    if (_e865 > 0.001f) {
-        let _e868 = unnamed.uSkyEye;
-        let _e869 = (*d_2);
-        let _e870 = scudDistance;
-        let _e873 = scudMass;
-        param_28 = (_e868 + (_e869 * _e870));
-        param_29 = (0.28f * _e873);
-        let _e875 = lightningSource_u0028_vf3_u003b_f1_u003b((&param_28), (&param_29));
-        let _e876 = lower;
-        lower = (_e876 + _e875);
+    if (unnamed.uStrike[3u] > 0.001f) {
+        let uSkyEyeValue = unnamed.uSkyEye;
+        let d2Value4 = *d_2;
+        let scudDistanceValue = scudDistance;
+        let scudMassValue = scudMass;
+        lightningSourceP2 = uSkyEyeValue + d2Value4 * scudDistanceValue;
+        lightningSourceOptical2 = 0.28f * scudMassValue;
+        let lightningSourceSample2 = lightningSource(&lightningSourceP2, &lightningSourceOptical2);
+        lower = lower + lightningSourceSample2;
     }
-    let _e878 = col;
-    let _e879 = lower;
-    let _e880 = lowOpacity;
-    col = mix(_e878, _e879, vec3(_e880));
-    let _e883 = lowOpacity;
-    let _e885 = opening;
-    opening = (_e885 * (1f - _e883));
-    let _e887 = y_2;
-    haze = (1f - smoothstep(-0.035f, 0.18f, _e887));
-    let _e890 = col;
-    let _e892 = unnamed.uFogCol;
-    let _e894 = haze;
-    col = mix(_e890, (_e892 * 0.82f), vec3((_e894 * 0.62f)));
-    let _e898 = y_2;
-    if (_e898 < 0.23f) {
-        let _e900 = (*d_2);
-        horizontal_1 = normalize((_e900.xz + vec2(0.00001f)));
+    col = mix(col, lower, vec3(lowOpacity));
+    opening = opening * (1f - lowOpacity);
+    haze = 1f - smoothstep(-0.035f, 0.18f, y_2);
+    col = mix(col, unnamed.uFogCol * 0.82f, vec3(haze * 0.62f));
+    if (y_2 < 0.23f) {
+        horizontal_1 = normalize((*d_2).xz + vec2(0.00001f));
         j = 0i;
         loop {
-            let _e905 = j;
-            if (_e905 < 2i) {
-                let _e907 = j;
-                layer = f32(_e907);
-                let _e909 = layer;
-                range_1 = mix(4370f, 2170f, _e909);
-                let _e911 = y_2;
-                let _e912 = range_1;
-                fallY = (_e911 * _e912);
-                let _e914 = horizontal_1;
-                let _e915 = range_1;
-                let _e918 = unnamed.uCloudOrigin;
-                let _e921 = unnamed.uCloudWind;
-                let _e922 = fallY;
-                place = ((((_e914 * _e915) + _e918) - ((_e921 * (_e922 - 230f)) * 0.64f)) / vec2(2048f));
-                let _e929 = place;
-                let _e931 = unnamed.uCloudOff;
-                let _e932 = layer;
-                let _e936 = (_e929 - (_e931 * (0.4f + (0.17f * _e932))));
-                let _e937 = layer;
-                let _e940 = fallY;
-                rain = vec3<f32>(_e936.x, _e936.y, ((0.23f + (0.14f * _e937)) + (_e940 / 9700f)));
-                let _e946 = rain;
-                let _e947 = textureSample(uCloudNoise_image, uCloudNoise_sampler, _e946);
-                bulky = _e947;
-                let _e948 = rain;
-                let _e950 = bulky;
-                let _e954 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e948 * 5f) + (_e950.ywz * 0.21f)));
-                threads = _e954.y;
-                let _e957 = bulky[1u];
-                let _e959 = threads;
-                band = smoothstep(0.31f, 0.73f, ((0.73f * _e957) + (0.27f * _e959)));
-                let _e964 = bulky[3u];
-                base_1 = mix(180f, 620f, _e964);
-                let _e966 = base_1;
-                let _e968 = base_1;
-                let _e970 = fallY;
-                let _e973 = band;
-                let _e975 = layer;
-                veilOpacity = (((1f - smoothstep((_e966 * 0.5f), (_e968 + 130f), _e970)) * _e973) * (0.28f + (0.16f * _e975)));
-                let _e979 = upperGap;
-                let _e980 = opening;
-                let _e984 = facing_1;
-                let _e986 = facing_1;
-                exposed = ((_e979 * (0.18f + (0.82f * _e980))) * (0.23f + ((0.77f * _e984) * _e986)));
-                let _e991 = unnamed.uFogCol;
-                let _e992 = threads;
-                let _e995 = layer;
-                let _e1000 = silver_1;
-                let _e1001 = exposed;
-                let _e1003 = threads;
-                let _e1007 = layer;
-                waterLight = ((_e991 * ((0.44f + (0.28f * _e992)) + (0.19f * (1f - _e995)))) + (((_e1000 * _e1001) * (0.08f + (0.52f * _e1003))) * (1f - (0.51f * _e1007))));
-                let _e1012 = col;
-                let _e1013 = waterLight;
-                let _e1014 = veilOpacity;
-                col = mix(_e1012, _e1013, vec3(_e1014));
+            if (j < 2i) {
+                layer = f32(j);
+                range_1 = mix(4370f, 2170f, layer);
+                fallY = y_2 * range_1;
+                place = (horizontal_1 * range_1 + unnamed.uCloudOrigin - unnamed.uCloudWind * (fallY - 230f) * 0.64f) / vec2(2048f);
+                let placeValue = place - unnamed.uCloudOff * (0.4f + 0.17f * layer);
+                rain = vec3<f32>(placeValue.x, placeValue.y, 0.23f + 0.14f * layer + fallY / 9700f);
+                bulky = textureSample(uCloudNoise_image, uCloudNoise_sampler, rain);
+                threads = textureSample(uCloudNoise_image, uCloudNoise_sampler, rain * 5f + bulky.ywz * 0.21f).y;
+                band = smoothstep(0.31f, 0.73f, 0.73f * bulky[1u] + 0.27f * threads);
+                base_1 = mix(180f, 620f, bulky[3u]);
+                veilOpacity = (1f - smoothstep(base_1 * 0.5f, base_1 + 130f, fallY)) * band * (0.28f + 0.16f * layer);
+                // Rain nearer the eye extinguishes the high veil. Across the farther
+                // sheet a break in the shelf backlights the fine streaks.
+                exposed = upperGap * (0.18f + 0.82f * opening) * (0.23f + 0.77f * facing_1 * facing_1);
+                waterLight = unnamed.uFogCol * (0.44f + 0.28f * threads + 0.19f * (1f - layer)) + silver_1 * exposed * (0.08f + 0.52f
+                    * threads) * (1f - 0.51f * layer);
+                col = mix(col, waterLight, vec3(veilOpacity));
                 continue;
             } else {
                 break;
             }
             continuing {
-                let _e1017 = j;
-                j = (_e1017 + 1i);
+                j = j + 1i;
             }
         }
     }
-    let _e1019 = col;
-    let _e1020 = opening;
-    return vec4<f32>(_e1019.x, _e1019.y, _e1019.z, _e1020);
+    let colValue = col;
+    return vec4<f32>(colValue.x, colValue.y, colValue.z, opening);
 }
 
-fn hash12_u0028_vf2_u003b(p_8: ptr<function, vec2<f32>>) -> f32 {
+fn hash12(p_8: ptr<function, vec2<f32>>) -> f32 {
     var p3_1: vec3<f32>;
-
-    let _e7 = (*p_8);
-    p3_1 = fract((_e7.xyx * 0.1031f));
-    let _e11 = p3_1;
-    let _e12 = p3_1;
-    let _e17 = p3_1;
-    p3_1 = (_e17 + vec3(dot(_e11, (_e12.yzx + vec3(33.33f)))));
-    let _e21 = p3_1[0u];
-    let _e23 = p3_1[1u];
-    let _e26 = p3_1[2u];
-    return fract(((_e21 + _e23) * _e26));
+    p3_1 = fract((*p_8).xyx * 0.1031f);
+    p3_1 = p3_1 + vec3(dot(p3_1, p3_1.yzx + vec3(33.33f)));
+    return fract((p3_1[0u] + p3_1[1u]) * p3_1[2u]);
 }
 
-fn vnoise_u0028_vf2_u003b(p_9: ptr<function, vec2<f32>>) -> f32 {
+fn vnoise(p_9: ptr<function, vec2<f32>>) -> f32 {
     var i_4: vec2<f32>;
     var f_1: vec2<f32>;
     var u: vec2<f32>;
-    var param_30: vec2<f32>;
-    var param_31: vec2<f32>;
-    var param_32: vec2<f32>;
-    var param_33: vec2<f32>;
-
-    let _e15 = (*p_9);
-    i_4 = floor(_e15);
-    let _e17 = (*p_9);
-    f_1 = fract(_e17);
-    let _e19 = f_1;
-    let _e20 = f_1;
-    let _e22 = f_1;
-    u = ((_e19 * _e20) * (vec2(3f) - (_e22 * 2f)));
-    let _e27 = i_4;
-    param_30 = _e27;
-    let _e28 = hash12_u0028_vf2_u003b((&param_30));
-    let _e29 = i_4;
-    param_31 = (_e29 + vec2<f32>(1f, 0f));
-    let _e31 = hash12_u0028_vf2_u003b((&param_31));
-    let _e33 = u[0u];
-    let _e35 = i_4;
-    param_32 = (_e35 + vec2<f32>(0f, 1f));
-    let _e37 = hash12_u0028_vf2_u003b((&param_32));
-    let _e38 = i_4;
-    param_33 = (_e38 + vec2(1f));
-    let _e41 = hash12_u0028_vf2_u003b((&param_33));
-    let _e43 = u[0u];
-    let _e46 = u[1u];
-    return mix(mix(_e28, _e31, _e33), mix(_e37, _e41, _e43), _e46);
+    var hash12P: vec2<f32>;
+    var hash12P2: vec2<f32>;
+    var hash12P3: vec2<f32>;
+    var hash12P4: vec2<f32>;
+    i_4 = floor(*p_9);
+    f_1 = fract(*p_9);
+    u = f_1 * f_1 * (vec2(3f) - f_1 * 2f);
+    hash12P = i_4;
+    let hash12Sample = hash12(&hash12P);
+    hash12P2 = i_4 + vec2<f32>(1f, 0f);
+    let hash12Sample2 = hash12(&hash12P2);
+    let u0uValue = u[0u];
+    hash12P3 = i_4 + vec2<f32>(0f, 1f);
+    let hash12Sample3 = hash12(&hash12P3);
+    hash12P4 = i_4 + vec2(1f);
+    let hash12Sample4 = hash12(&hash12P4);
+    return mix(mix(hash12Sample, hash12Sample2, u0uValue), mix(hash12Sample3, hash12Sample4, u[0u]), u[1u]);
 }
 
-fn fbm3_u0028_vf2_u003b(p_10: ptr<function, vec2<f32>>) -> f32 {
+fn fbm3(p_10: ptr<function, vec2<f32>>) -> f32 {
     var a: f32;
     var s: f32;
     var i_5: i32;
-    var param_34: vec2<f32>;
-
+    var vnoiseP: vec2<f32>;
     a = 0.5f;
     s = 0f;
     i_5 = 0i;
     loop {
-        let _e12 = i_5;
-        if (_e12 < 3i) {
-            let _e14 = a;
-            let _e15 = (*p_10);
-            param_34 = _e15;
-            let _e16 = vnoise_u0028_vf2_u003b((&param_34));
-            let _e18 = s;
-            s = (_e18 + (_e14 * _e16));
-            let _e20 = (*p_10);
-            (*p_10) = ((mat2x2<f32>(vec2<f32>(1.6f, 1.2f), vec2<f32>(-1.2f, 1.6f)) * _e20) + vec2<f32>(3.1f, 1.7f));
-            let _e23 = a;
-            a = (_e23 * 0.5f);
+        if (i_5 < 3i) {
+            let aValue = a;
+            vnoiseP = *p_10;
+            let vnoiseSample = vnoise(&vnoiseP);
+            s = s + aValue * vnoiseSample;
+            (*p_10) = mat2x2<f32>(vec2<f32>(1.6f, 1.2f), vec2<f32>(-1.2f, 1.6f)) * *p_10 + vec2<f32>(3.1f, 1.7f);
+            a = a * 0.5f;
             continue;
         } else {
             break;
         }
         continuing {
-            let _e25 = i_5;
-            i_5 = (_e25 + 1i);
+            i_5 = i_5 + 1i;
         }
     }
-    let _e27 = s;
-    return _e27;
+    return s;
 }
 
-fn cloudBounce_u0028_f1_u003b(through: ptr<function, f32>) -> f32 {
-    let _e2 = (*through);
-    let _e4 = (*through);
-    return (sqrt(_e2) * (1f - _e4));
+fn cloudBounce(through: ptr<function, f32>) -> f32 {
+    return (sqrt((*through))*(1f-(*through)));
 }
 
-fn pnoise_u0028_vf2_u003b_vf2_u003b(p_11: ptr<function, vec2<f32>>, P: ptr<function, vec2<f32>>) -> f32 {
+fn pnoise(p_11: ptr<function, vec2<f32>>, P: ptr<function, vec2<f32>>) -> f32 {
     var i_6: vec2<f32>;
     var f_2: vec2<f32>;
     var u_1: vec2<f32>;
     var a_1: vec2<f32>;
     var b: vec2<f32>;
-    var param_35: vec2<f32>;
-    var param_36: vec2<f32>;
-    var param_37: vec2<f32>;
-    var param_38: vec2<f32>;
-
-    let _e16 = (*p_11);
-    i_6 = floor(_e16);
-    let _e18 = (*p_11);
-    f_2 = fract(_e18);
-    let _e20 = f_2;
-    let _e21 = f_2;
-    let _e23 = f_2;
-    u_1 = ((_e20 * _e21) * (vec2(3f) - (_e23 * 2f)));
-    let _e28 = i_6;
-    let _e29 = (*P);
-    a_1 = (_e28 - (floor((_e28 / _e29)) * _e29));
-    let _e34 = i_6;
-    let _e36 = (_e34 + vec2(1f));
-    let _e37 = (*P);
-    b = (_e36 - (floor((_e36 / _e37)) * _e37));
-    let _e42 = a_1;
-    param_35 = _e42;
-    let _e43 = hash12_u0028_vf2_u003b((&param_35));
-    let _e45 = b[0u];
-    let _e47 = a_1[1u];
-    param_36 = vec2<f32>(_e45, _e47);
-    let _e49 = hash12_u0028_vf2_u003b((&param_36));
-    let _e51 = u_1[0u];
-    let _e54 = a_1[0u];
-    let _e56 = b[1u];
-    param_37 = vec2<f32>(_e54, _e56);
-    let _e58 = hash12_u0028_vf2_u003b((&param_37));
-    let _e59 = b;
-    param_38 = _e59;
-    let _e60 = hash12_u0028_vf2_u003b((&param_38));
-    let _e62 = u_1[0u];
-    let _e65 = u_1[1u];
-    return mix(mix(_e43, _e49, _e51), mix(_e58, _e60, _e62), _e65);
+    var hash12P: vec2<f32>;
+    var hash12P2: vec2<f32>;
+    var hash12P3: vec2<f32>;
+    var hash12P4: vec2<f32>;
+    i_6 = floor(*p_11);
+    f_2 = fract(*p_11);
+    u_1 = f_2 * f_2 * (vec2(3f) - f_2 * 2f);
+    let i6Value = i_6;
+    let pValue = *P;
+    a_1 = i6Value - floor(i6Value / pValue) * pValue;
+    let i6Value2 = i_6 + vec2(1f);
+    let pValue2 = *P;
+    b = i6Value2 - floor(i6Value2 / pValue2) * pValue2;
+    hash12P = a_1;
+    let hash12Sample = hash12(&hash12P);
+    hash12P2 = vec2<f32>(b[0u], a_1[1u]);
+    let hash12Sample2 = hash12(&hash12P2);
+    let u10uValue = u_1[0u];
+    hash12P3 = vec2<f32>(a_1[0u], b[1u]);
+    let hash12Sample3 = hash12(&hash12P3);
+    hash12P4 = b;
+    let hash12Sample4 = hash12(&hash12P4);
+    return mix(mix(hash12Sample, hash12Sample2, u10uValue), mix(hash12Sample3, hash12Sample4, u_1[0u]), u_1[1u]);
 }
 
-fn cloudForward_u0028_vf3_u003b_vf3_u003b(view: ptr<function, vec3<f32>>, source: ptr<function, vec3<f32>>) -> f32 {
+fn cloudForward(view: ptr<function, vec3<f32>>, source: ptr<function, vec3<f32>>) -> f32 {
     var alignment: f32;
     var lobe_1: f32;
-
-    let _e5 = (*view);
-    let _e6 = (*source);
-    alignment = max(0f, dot(_e5, _e6));
-    let _e9 = alignment;
-    let _e10 = alignment;
-    lobe_1 = (_e9 * _e10);
-    let _e12 = lobe_1;
-    let _e13 = lobe_1;
-    return (_e12 * _e13);
+    alignment = max(0f, dot(*view, *source));
+    lobe_1 = alignment * alignment;
+    return (lobe_1*lobe_1);
 }
 
-fn stratusDeck_u0028_vf3_u003b(d_3: ptr<function, vec3<f32>>) -> vec4<f32> {
+fn stratusDeck(d_3: ptr<function, vec3<f32>>) -> vec4<f32> {
     var y_3: f32;
     var toLight: vec3<f32>;
     var key_1: vec3<f32>;
     var forward: f32;
-    var param_39: vec3<f32>;
-    var param_40: vec3<f32>;
+    var cloudForwardView: vec3<f32>;
+    var cloudForwardSource: vec3<f32>;
     var shade_2: vec3<f32>;
     var silver_2: vec3<f32>;
     var transmission_1: f32;
@@ -1530,273 +864,161 @@ fn stratusDeck_u0028_vf3_u003b(d_3: ptr<function, vec3<f32>>) -> vec4<f32> {
     var sa: f32;
     var shear: vec2<f32>;
     var bulk_1: f32;
-    var param_41: vec2<f32>;
-    var param_42: vec2<f32>;
+    var pnoiseP: vec2<f32>;
+    var pnoiseP2: vec2<f32>;
     var r: vec2<f32>;
     var rolls: f32;
-    var param_43: vec2<f32>;
-    var param_44: vec2<f32>;
+    var pnoiseP3: vec2<f32>;
+    var pnoiseP4: vec2<f32>;
     var t_1: vec2<f32>;
     var tuft: f32;
-    var param_45: vec2<f32>;
-    var param_46: vec2<f32>;
+    var pnoiseP5: vec2<f32>;
+    var pnoiseP6: vec2<f32>;
     var fray_1: f32;
-    var param_47: vec2<f32>;
-    var param_48: vec2<f32>;
+    var pnoiseP7: vec2<f32>;
+    var pnoiseP8: vec2<f32>;
     var mass_2: f32;
     var density: f32;
     var opacity_2: f32;
     var sun: vec2<f32>;
     var slope_1: f32;
-    var param_49: vec2<f32>;
-    var param_50: vec2<f32>;
+    var pnoiseP9: vec2<f32>;
+    var pnoiseP10: vec2<f32>;
     var smaller: f32;
-    var param_51: vec2<f32>;
-    var param_52: vec2<f32>;
+    var pnoiseP11: vec2<f32>;
+    var pnoiseP12: vec2<f32>;
     var side: f32;
     var through_1: f32;
     var powder: f32;
     var light_1: f32;
     var bounce: vec3<f32>;
-    var param_53: f32;
+    var cloudBounceThrough: f32;
     var high: f32;
-    var param_54: vec2<f32>;
+    var fbm3P: vec2<f32>;
     var gap_1: f32;
     var upperPass: f32;
     var backing_2: vec3<f32>;
     var opacity_3: f32;
     var deck: vec3<f32>;
     var lift: f32;
-
-    let _e149 = (*d_3)[1u];
-    y_3 = max(_e149, 0f);
-    let _e152 = unnamed.uSunDir;
-    let _e155 = unnamed.uMoonDir;
-    let _e158 = unnamed.uNight;
-    let _e160 = mix(_e152.xz, _e155.xz, vec2(_e158));
-    toLight = normalize(vec3<f32>(_e160.x, _e160.y, 0.7f));
-    let _e166 = unnamed.uSunCol;
-    let _e168 = unnamed.uMoonCol;
-    key_1 = (_e166 + _e168);
-    let _e171 = unnamed.uSunDir;
-    let _e173 = unnamed.uMoonDir;
-    let _e175 = unnamed.uNight;
-    let _e178 = (*d_3);
-    param_39 = _e178;
-    param_40 = mix(_e171, _e173, vec3(_e175));
-    let _e179 = cloudForward_u0028_vf3_u003b_vf3_u003b((&param_39), (&param_40));
-    forward = _e179;
-    let _e181 = unnamed.uAmbTop;
-    let _e184 = unnamed.uHorizon;
-    shade_2 = ((_e181 * 0.16f) + (_e184 * 0.03f));
-    let _e188 = unnamed.uAmbTop;
-    let _e191 = unnamed.uHorizon;
-    let _e194 = key_1;
-    let _e195 = forward;
-    silver_2 = (((_e188 * 0.66f) + (_e191 * 0.44f)) + (_e194 * (0.09f + (0.92f * _e195))));
+    y_3 = max((*d_3)[1u], 0f);
+    let uSunDirValue = mix(unnamed.uSunDir.xz, unnamed.uMoonDir.xz, vec2(unnamed.uNight));
+    toLight = normalize(vec3<f32>(uSunDirValue.x, uSunDirValue.y, 0.7f));
+    key_1 = unnamed.uSunCol + unnamed.uMoonCol;
+    let uSunDirValue2 = unnamed.uSunDir;
+    let uMoonDirValue = unnamed.uMoonDir;
+    let uNightValue = unnamed.uNight;
+    cloudForwardView = *d_3;
+    cloudForwardSource = mix(uSunDirValue2, uMoonDirValue, vec3(uNightValue));
+    let cloudForwardSample = cloudForward(&cloudForwardView, &cloudForwardSource);
+    forward = cloudForwardSample;
+    shade_2 = unnamed.uAmbTop * 0.16f + unnamed.uHorizon * 0.03f;
+    silver_2 = unnamed.uAmbTop * 0.66f + unnamed.uHorizon * 0.44f + key_1 * (0.09f + 0.92f * forward);
     transmission_1 = 1f;
     scatter = vec3<f32>(0f, 0f, 0f);
     i_7 = 0i;
     loop {
-        let _e200 = i_7;
-        if (_e200 < 4i) {
-            let _e202 = i_7;
-            h_3 = ((f32(_e202) + 0.4f) * 0.25f);
-            let _e206 = h_3;
-            let _e209 = y_3;
-            range_2 = ((710f + (_e206 * 320f)) / (0.265f + (_e209 * 1.08f)));
-            let _e213 = (*d_3);
-            let _e215 = range_2;
-            let _e218 = unnamed.uCloudOrigin;
-            let _e223 = unnamed.uCloudOff;
-            let _e224 = h_3;
-            q_2 = (mat2x2<f32>(vec2<f32>(0.5f, 0.5f), vec2<f32>(-0.5f, 0.5f)) * ((((_e213.xz * _e215) + _e218) / vec2(128f)) - (_e223 * (3.8f + (0.23f * _e224)))));
-            let _e230 = h_3;
-            ang = (_e230 * 0.72f);
-            let _e232 = ang;
-            ca = cos(_e232);
-            let _e234 = ang;
-            sa = sin(_e234);
-            let _e236 = q_2;
-            let _e238 = (_e236 / vec2(32f));
-            let _e239 = h_3;
-            let _e245 = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(_e238.x, _e238.y, (0.27f + (0.045f * _e239))));
-            shear = (_e245.yw - vec2(0.5f));
-            let _e249 = ca;
-            let _e250 = sa;
-            let _e252 = sa;
-            let _e253 = ca;
-            let _e257 = shear;
-            shear = (mat2x2<f32>(vec2<f32>(_e249, -(_e250)), vec2<f32>(_e252, _e253)) * _e257);
-            let _e260 = shear[0u];
-            let _e263 = shear[1u];
-            let _e267 = shear[1u];
-            let _e270 = shear[0u];
-            let _e274 = q_2;
-            q_2 = (_e274 + vec2<f32>(((2.6f * _e260) + (1.1f * _e263)), ((3.1f * _e267) - (1.2f * _e270))));
-            let _e276 = q_2;
-            param_41 = ((_e276 * 0.75f) + vec2<f32>(0.37f, 0.8f));
-            param_42 = vec2<f32>(24f, 24f);
-            let _e279 = pnoise_u0028_vf2_u003b_vf2_u003b((&param_41), (&param_42));
-            bulk_1 = _e279;
-            let _e280 = q_2;
-            let _e282 = bulk_1;
-            let _e285 = h_3;
-            r = (((_e280 * vec2<f32>(1.25f, 1.84375f)) + (vec2<f32>(0.92f, 1.18f) * _e282)) + vec2<f32>(11.6f, (0.42f * _e285)));
-            let _e289 = r;
-            param_43 = _e289;
-            param_44 = vec2<f32>(40f, 59f);
-            let _e290 = pnoise_u0028_vf2_u003b_vf2_u003b((&param_43), (&param_44));
-            rolls = _e290;
-            let _e291 = q_2;
-            let _e293 = rolls;
-            let _e295 = bulk_1;
-            t_1 = (((_e291 * vec2<f32>(2.8125f, 3.59375f)) + vec2<f32>((1.5f * _e293), (0.9f * _e295))) + vec2<f32>(8.2f, 17.4f));
-            let _e300 = t_1;
-            param_45 = _e300;
-            param_46 = vec2<f32>(90f, 115f);
-            let _e301 = pnoise_u0028_vf2_u003b_vf2_u003b((&param_45), (&param_46));
-            tuft = _e301;
-            let _e302 = q_2;
-            let _e304 = tuft;
-            let _e306 = rolls;
-            param_47 = ((_e302 * 7.5f) + vec2<f32>((2f * _e304), (1.3f * _e306)));
-            param_48 = vec2<f32>(240f, 240f);
-            let _e310 = pnoise_u0028_vf2_u003b_vf2_u003b((&param_47), (&param_48));
-            fray_1 = _e310;
-            let _e311 = bulk_1;
-            let _e313 = rolls;
-            let _e316 = tuft;
-            let _e319 = fray_1;
-            mass_2 = ((((0.44f * _e311) + (0.33f * _e313)) + (0.17f * _e316)) + (0.06f * _e319));
-            let _e322 = mass_2;
-            let _e323 = h_3;
-            density = max(0f, (_e322 - (0.392f + (0.045f * abs((_e323 - 0.47f))))));
-            let _e330 = density;
-            let _e332 = h_3;
-            opacity_2 = (1f - exp((-(_e330) * (10f + (2.8f * _e332)))));
-            let _e338 = toLight;
-            sun = (mat2x2<f32>(vec2<f32>(0.5f, 0.5f), vec2<f32>(-0.5f, 0.5f)) * _e338.xy);
-            let _e341 = rolls;
-            let _e342 = r;
-            let _e343 = sun;
-            param_49 = ((_e342 + (_e343 * 0.75f)) + vec2<f32>(0.13f, -0.03f));
-            param_50 = vec2<f32>(40f, 59f);
-            let _e347 = pnoise_u0028_vf2_u003b_vf2_u003b((&param_49), (&param_50));
-            slope_1 = (_e341 - _e347);
-            let _e349 = tuft;
-            let _e350 = t_1;
-            let _e351 = sun;
-            param_51 = ((_e350 + (_e351 * 0.93f)) + vec2<f32>(0.1f, -0.08f));
-            param_52 = vec2<f32>(90f, 115f);
-            let _e355 = pnoise_u0028_vf2_u003b_vf2_u003b((&param_51), (&param_52));
-            smaller = (_e349 - _e355);
-            let _e357 = slope_1;
-            let _e360 = smaller;
-            let _e363 = fray_1;
-            side = clamp((((0.52f + (1.65f * _e357)) + (0.68f * _e360)) + (0.26f * (_e363 - 0.5f))), 0f, 1f);
-            let _e368 = density;
-            let _e370 = side;
-            through_1 = exp((-(_e368) * (4.4f + (11.5f * (1f - _e370)))));
-            let _e376 = density;
-            powder = (1f - exp((-(_e376) * 18f)));
-            let _e381 = through_1;
-            let _e382 = side;
-            let _e385 = h_3;
-            let _e389 = powder;
-            let _e393 = tuft;
-            let _e397 = fray_1;
-            light_1 = clamp(((((_e381 * ((0.07f + (0.76f * _e382)) + (0.15f * _e385))) * (0.52f + (0.48f * _e389))) + (0.14f * (_e393 - 0.49f))) + (0.09f * (_e397 - 0.49f))), 0f, 1f);
-            let _e403 = unnamed.uAmbTop;
-            let _e405 = key_1;
-            let _e408 = through_1;
-            param_53 = _e408;
-            let _e409 = cloudBounce_u0028_f1_u003b((&param_53));
-            let _e411 = h_3;
-            bounce = ((((_e403 * 0.2f) + (_e405 * 0.14f)) * _e409) * (0.68f + (0.36f * _e411)));
-            let _e415 = transmission_1;
-            let _e416 = opacity_2;
-            let _e418 = shade_2;
-            let _e419 = silver_2;
-            let _e420 = light_1;
-            let _e423 = bounce;
-            let _e426 = scatter;
-            scatter = (_e426 + ((mix(_e418, _e419, vec3(_e420)) + _e423) * (_e415 * _e416)));
-            let _e428 = opacity_2;
-            let _e430 = transmission_1;
-            transmission_1 = (_e430 * (1f - _e428));
+        if (i_7 < 4i) {
+            h_3 = (f32(i_7) + 0.4f) * 0.25f;
+            range_2 = (710f + h_3 * 320f) / (0.265f + y_3 * 1.08f);
+            q_2 = mat2x2<f32>(vec2<f32>(0.5f, 0.5f), vec2<f32>(-0.5f, 0.5f)) * (( (*d_3).xz * range_2 + unnamed.uCloudOrigin)
+                / vec2(128f) - unnamed.uCloudOff * (3.8f + 0.23f * h_3));
+            ang = h_3 * 0.72f;
+            ca = cos(ang);
+            sa = sin(ang);
+            let q2Value = q_2 / vec2(32f);
+            shear = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(q2Value.x, q2Value.y, 0.27f + 0.045f * h_3)).yw
+                - vec2(0.5f);
+            shear = mat2x2<f32>(vec2<f32>(ca, -sa), vec2<f32>(sa, ca)) * shear;
+            q_2 = q_2 + vec2<f32>(2.6f * shear[0u] + 1.1f * shear[1u], 3.1f * shear[1u] - 1.2f * shear[0u]);
+            pnoiseP = q_2 * 0.75f + vec2<f32>(0.37f, 0.8f);
+            pnoiseP2 = vec2<f32>(24f, 24f);
+            let pnoiseSample = pnoise(&pnoiseP, &pnoiseP2);
+            bulk_1 = pnoiseSample;
+            r = q_2 * vec2<f32>(1.25f, 1.84375f) + vec2<f32>(0.92f, 1.18f) * bulk_1 + vec2<f32>(11.6f, 0.42f * h_3);
+            pnoiseP3 = r;
+            pnoiseP4 = vec2<f32>(40f, 59f);
+            let pnoiseSample2 = pnoise(&pnoiseP3, &pnoiseP4);
+            rolls = pnoiseSample2;
+            t_1 = q_2 * vec2<f32>(2.8125f, 3.59375f) + vec2<f32>(1.5f * rolls, 0.9f * bulk_1) + vec2<f32>(8.2f, 17.4f);
+            pnoiseP5 = t_1;
+            pnoiseP6 = vec2<f32>(90f, 115f);
+            let pnoiseSample3 = pnoise(&pnoiseP5, &pnoiseP6);
+            tuft = pnoiseSample3;
+            pnoiseP7 = q_2 * 7.5f + vec2<f32>(2f * tuft, 1.3f * rolls);
+            pnoiseP8 = vec2<f32>(240f, 240f);
+            let pnoiseSample4 = pnoise(&pnoiseP7, &pnoiseP8);
+            fray_1 = pnoiseSample4;
+            mass_2 = 0.44f * bulk_1 + 0.33f * rolls + 0.17f * tuft + 0.06f * fray_1;
+            density = max(0f, mass_2 - (0.392f + 0.045f * abs(h_3 - 0.47f)));
+            opacity_2 = 1f - exp(-density * (10f + 2.8f * h_3));
+            sun = mat2x2<f32>(vec2<f32>(0.5f, 0.5f), vec2<f32>(-0.5f, 0.5f)) * toLight.xy;
+            let rollsValue = rolls;
+            pnoiseP9 = r + sun * 0.75f + vec2<f32>(0.13f, -0.03f);
+            pnoiseP10 = vec2<f32>(40f, 59f);
+            let pnoiseSample5 = pnoise(&pnoiseP9, &pnoiseP10);
+            slope_1 = rollsValue - pnoiseSample5;
+            let tuftValue = tuft;
+            pnoiseP11 = t_1 + sun * 0.93f + vec2<f32>(0.1f, -0.08f);
+            pnoiseP12 = vec2<f32>(90f, 115f);
+            let pnoiseSample6 = pnoise(&pnoiseP11, &pnoiseP12);
+            smaller = tuftValue - pnoiseSample6;
+            side = clamp(0.52f + 1.65f * slope_1 + 0.68f * smaller + 0.26f * (fray_1 - 0.5f), 0f, 1f);
+            through_1 = exp(-density * (4.4f + 11.5f * (1f - side)));
+            powder = 1f - exp(-density * 18f);
+            light_1 = clamp(through_1 * (0.07f + 0.76f * side + 0.15f * h_3) * (0.52f + 0.48f * powder) + 0.14f * (tuft - 0.49f)
+                + 0.09f * (fray_1 - 0.49f), 0f, 1f);
+            let uAmbTopValue = unnamed.uAmbTop;
+            let key1Value = key_1;
+            cloudBounceThrough = through_1;
+            let cloudBounceSample = cloudBounce(&cloudBounceThrough);
+            bounce = (uAmbTopValue * 0.2f + key1Value * 0.14f) * cloudBounceSample * (0.68f + 0.36f * h_3);
+            scatter = scatter + (mix(shade_2, silver_2, vec3(light_1)) + bounce) * (transmission_1 * opacity_2);
+            transmission_1 = transmission_1 * (1f - opacity_2);
             continue;
         } else {
             break;
         }
         continuing {
-            let _e432 = i_7;
-            i_7 = (_e432 + 1i);
+            i_7 = i_7 + 1i;
         }
     }
-    let _e434 = (*d_3);
-    let _e436 = y_3;
-    let _e442 = unnamed.uCloudOff;
-    param_54 = (((_e434.xz / vec2((0.32f + _e436))) * 1.75f) + (_e442 * 0.12f));
-    let _e445 = fbm3_u0028_vf2_u003b((&param_54));
-    high = _e445;
-    let _e446 = high;
-    gap_1 = smoothstep(0.26f, 0.74f, _e446);
-    let _e448 = gap_1;
-    upperPass = (0.12f + (0.42f * _e448));
-    let _e452 = unnamed.uAmbTop;
-    let _e455 = unnamed.uHorizon;
-    let _e459 = unnamed.uAmbTop;
-    let _e462 = unnamed.uHorizon;
-    let _e465 = gap_1;
-    backing_2 = mix(((_e452 * 0.5f) + (_e455 * 0.25f)), ((_e459 * 0.78f) + (_e462 * 0.64f)), vec3(_e465));
-    let _e468 = transmission_1;
-    let _e469 = upperPass;
-    opacity_3 = (1f - (_e468 * _e469));
-    let _e472 = scatter;
-    let _e473 = backing_2;
-    let _e474 = transmission_1;
-    let _e475 = upperPass;
-    let _e480 = opacity_3;
-    deck = ((_e472 + (_e473 * (_e474 * (1f - _e475)))) / vec3(max(_e480, 0.001f)));
-    let _e484 = y_3;
-    lift = smoothstep(-0.016f, 0.148f, _e484);
-    let _e487 = unnamed.uFogCol;
-    let _e489 = deck;
-    let _e490 = lift;
-    let _e492 = mix((_e487 * 0.83f), _e489, vec3(_e490));
-    let _e493 = opacity_3;
-    let _e494 = lift;
-    let _e496 = y_3;
-    return vec4<f32>(_e492.x, _e492.y, _e492.z, (mix(1f, _e493, _e494) * smoothstep(-0.015f, 0.028f, _e496)));
+    fbm3P = (*d_3).xz / vec2(0.32f + y_3) * 1.75f + unnamed.uCloudOff * 0.12f;
+    let fbm3Sample = fbm3(&fbm3P);
+    high = fbm3Sample;
+    gap_1 = smoothstep(0.26f, 0.74f, high);
+    upperPass = 0.12f + 0.42f * gap_1;
+    backing_2 = mix(unnamed.uAmbTop * 0.5f + unnamed.uHorizon * 0.25f, unnamed.uAmbTop * 0.78f + unnamed.uHorizon * 0.64f, vec3(gap_1));
+    opacity_3 = 1f - transmission_1 * upperPass;
+    deck = (scatter + backing_2 * (transmission_1 * (1f - upperPass))) / vec3(max(opacity_3, 0.001f));
+    lift = smoothstep(-0.016f, 0.148f, y_3);
+    let uFogColValue = mix(unnamed.uFogCol * 0.83f, deck, vec3(lift));
+    return vec4<f32>(uFogColValue.x, uFogColValue.y, uFogColValue.z, mix(1f, opacity_3, lift) * smoothstep(-0.015f, 0.028f, y_3));
 }
 
-fn blendShowerLayers_u0028_sA21_u003b_vf2_u003b_f1_u003b(atlas_image: texture_2d_array<f32>, atlas_sampler: sampler, uv: ptr<function, vec2<f32>>, amount: ptr<function, f32>) -> vec4<f32> {
-    let _e6 = (*amount);
-    if (_e6 <= 0f) {
-        let _e8 = (*uv);
-        let _e11 = vec3<f32>(_e8.x, _e8.y, 0f);
-        let _e17 = textureSampleLevel(atlas_image, atlas_sampler, vec2<f32>(_e11.x, _e11.y), i32(_e11.z), 0f);
-        return _e17;
+// Rain layers live in array slices; interpolate only after both atlas reads.
+fn blendShowerLayers(atlas_image: texture_2d_array<f32>, atlas_sampler: sampler, uv: ptr<function, vec2<f32>>, amount: ptr<function, f32>) -> vec4<f32> {
+    if ((*amount) <= 0f) {
+        let uvValue = *uv;
+        let firstSliceCoords = vec3<f32>(uvValue.x, uvValue.y, 0f);
+        return textureSampleLevel(atlas_image, atlas_sampler, vec2<f32>(firstSliceCoords.x, firstSliceCoords.y), i32(firstSliceCoords.z), 0f);
     }
-    let _e18 = (*amount);
-    if (_e18 >= 1f) {
-        let _e20 = (*uv);
-        let _e23 = vec3<f32>(_e20.x, _e20.y, 1f);
-        let _e29 = textureSampleLevel(atlas_image, atlas_sampler, vec2<f32>(_e23.x, _e23.y), i32(_e23.z), 0f);
-        return _e29;
+    if ((*amount) >= 1f) {
+        let uvValue2 = *uv;
+        let sampleSecondSliceCoords = vec3<f32>(uvValue2.x, uvValue2.y, 1f);
+        return textureSampleLevel(atlas_image, atlas_sampler, vec2<f32>(sampleSecondSliceCoords.x, sampleSecondSliceCoords.y), i32(sampleSecondSliceCoords.z), 0f);
     }
-    let _e30 = (*uv);
-    let _e33 = vec3<f32>(_e30.x, _e30.y, 0f);
-    let _e39 = textureSampleLevel(atlas_image, atlas_sampler, vec2<f32>(_e33.x, _e33.y), i32(_e33.z), 0f);
-    let _e40 = (*uv);
-    let _e43 = vec3<f32>(_e40.x, _e40.y, 1f);
-    let _e49 = textureSampleLevel(atlas_image, atlas_sampler, vec2<f32>(_e43.x, _e43.y), i32(_e43.z), 0f);
-    let _e50 = (*amount);
-    return mix(_e39, _e49, vec4(_e50));
+    let uvValue3 = *uv;
+    let sample_blendStartCoords = vec3<f32>(uvValue3.x, uvValue3.y, 0f);
+    let firstLayerRadiance = textureSampleLevel(atlas_image, atlas_sampler, vec2<f32>(sample_blendStartCoords.x, sample_blendStartCoords.y),
+        i32(sample_blendStartCoords.z), 0f);
+    let uvValue4 = *uv;
+    let sampledBlendEndCoords = vec3<f32>(uvValue4.x, uvValue4.y, 1f);
+    return mix(firstLayerRadiance, textureSampleLevel(atlas_image, atlas_sampler, vec2<f32>(sampledBlendEndCoords.x, sampledBlendEndCoords.y),
+        i32(sampledBlendEndCoords.z), 0f), vec4(*amount));
 }
 
-fn sampleShowerAtlas_u0028_sA21_u003b_vf2_u003b(atlas_image_1: texture_2d_array<f32>, atlas_sampler_1: sampler, uv_1: ptr<function, vec2<f32>>) -> vec4<f32> {
+fn sampleShowerAtlas(atlas_image_1: texture_2d_array<f32>, atlas_sampler_1: sampler, uv_1: ptr<function, vec2<f32>>) -> vec4<f32> {
     var x: f32;
     var left: i32;
     var right: i32;
@@ -1804,216 +1026,139 @@ fn sampleShowerAtlas_u0028_sA21_u003b_vf2_u003b(atlas_image_1: texture_2d_array<
     var rightStrip: i32;
     var a_2: f32;
     var b_1: f32;
-    var param_55: vec2<f32>;
-    var param_56: f32;
+    var blendShowerLayersUv: vec2<f32>;
+    var blendShowerLayersAmount: f32;
     var leftUV: vec2<f32>;
     var rightUV: vec2<f32>;
-    var param_57: vec2<f32>;
-    var param_58: f32;
-    var param_59: vec2<f32>;
-    var param_60: f32;
-
-    let _e27 = (*uv_1)[0u];
-    x = ((_e27 * 1536f) - 0.5f);
-    let _e30 = x;
-    left = i32(floor(_e30));
-    let _e33 = left;
-    right = (_e33 + 1i);
-    let _e35 = left;
-    let _e36 = (_e35 + 1536i);
-    leftStrip = ((_e36 - (i32(floor((f32(_e36) / f32(1536i)))) * 1536i)) / 96i);
-    let _e45 = right;
-    let _e46 = (_e45 + 1536i);
-    rightStrip = ((_e46 - (i32(floor((f32(_e46) / f32(1536i)))) * 1536i)) / 96i);
-    let _e55 = leftStrip;
-    let _e58 = unnamed.uShowerBlend[_e55].value.x;
-    a_2 = _e58;
-    let _e59 = rightStrip;
-    let _e62 = unnamed.uShowerBlend[_e59].value.x;
-    b_1 = _e62;
-    let _e63 = a_2;
-    let _e64 = b_1;
-    if (_e63 == _e64) {
-        let _e66 = (*uv_1);
-        param_55 = _e66;
-        let _e67 = a_2;
-        param_56 = _e67;
-        let _e68 = blendShowerLayers_u0028_sA21_u003b_vf2_u003b_f1_u003b(atlas_image_1, atlas_sampler_1, (&param_55), (&param_56));
-        return _e68;
+    var blendShowerLayersUv2: vec2<f32>;
+    var blendShowerLayersAmount2: f32;
+    var blendShowerLayersUv3: vec2<f32>;
+    var blendShowerLayersAmount3: f32;
+    x = (*uv_1)[0u] * 1536f - 0.5f;
+    left = i32(floor(x));
+    right = left + 1i;
+    let leftValue = left + 1536i;
+    // Wrap azimuth, including between the final and first strip. Interpolate
+    // each neighbour at its own time before filtering across a strip boundary.
+    leftStrip = (leftValue - i32(floor(f32(leftValue) / f32(1536i))) * 1536i) / 96i;
+    let rightValue = right + 1536i;
+    rightStrip = (rightValue - i32(floor(f32(rightValue) / f32(1536i))) * 1536i) / 96i;
+    a_2 = unnamed.uShowerBlend[leftStrip].value.x;
+    b_1 = unnamed.uShowerBlend[rightStrip].value.x;
+    if (a_2 == b_1) {
+        blendShowerLayersUv = *uv_1;
+        blendShowerLayersAmount = a_2;
+        let blendShowerLayersSample = blendShowerLayers(atlas_image_1, atlas_sampler_1, &blendShowerLayersUv, &blendShowerLayersAmount);
+        return blendShowerLayersSample;
     }
-    let _e69 = left;
-    let _e74 = (*uv_1)[1u];
-    leftUV = vec2<f32>(((f32(_e69) + 0.5f) / 1536f), _e74);
-    let _e76 = right;
-    let _e81 = (*uv_1)[1u];
-    rightUV = vec2<f32>(((f32(_e76) + 0.5f) / 1536f), _e81);
-    let _e83 = leftUV;
-    param_57 = _e83;
-    let _e84 = a_2;
-    param_58 = _e84;
-    let _e85 = blendShowerLayers_u0028_sA21_u003b_vf2_u003b_f1_u003b(atlas_image_1, atlas_sampler_1, (&param_57), (&param_58));
-    let _e86 = rightUV;
-    param_59 = _e86;
-    let _e87 = b_1;
-    param_60 = _e87;
-    let _e88 = blendShowerLayers_u0028_sA21_u003b_vf2_u003b_f1_u003b(atlas_image_1, atlas_sampler_1, (&param_59), (&param_60));
-    let _e89 = x;
-    return mix(_e85, _e88, vec4(fract(_e89)));
+    leftUV = vec2<f32>((f32(left) + 0.5f) / 1536f, (*uv_1)[1u]);
+    rightUV = vec2<f32>((f32(right) + 0.5f) / 1536f, (*uv_1)[1u]);
+    blendShowerLayersUv2 = leftUV;
+    blendShowerLayersAmount2 = a_2;
+    let blendShowerLayersSample2 = blendShowerLayers(atlas_image_1, atlas_sampler_1, &blendShowerLayersUv2, &blendShowerLayersAmount2);
+    blendShowerLayersUv3 = rightUV;
+    blendShowerLayersAmount3 = b_1;
+    let blendShowerLayersSample3 = blendShowerLayers(atlas_image_1, atlas_sampler_1, &blendShowerLayersUv3, &blendShowerLayersAmount3);
+    return mix(blendShowerLayersSample2, blendShowerLayersSample3, vec4(fract(x)));
 }
 
-fn showerUV_u0028_vf3_u003b(d_4: ptr<function, vec3<f32>>) -> vec2<f32> {
+fn showerUV(d_4: ptr<function, vec3<f32>>) -> vec2<f32> {
     var az: f32;
-    var local: f32;
+    var atlasAzimuth: f32;
     var h_4: f32;
-
-    let _e15 = (*d_4);
-    let _e17 = (*d_4);
-    if (dot(_e15.xz, _e17.xz) > 0.0000001f) {
-        let _e22 = (*d_4)[0u];
-        let _e24 = (*d_4)[2u];
-        local = atan2(_e22, _e24);
+    if (dot((*d_4).xz, (*d_4).xz) > 0.0000001f) {
+        atlasAzimuth = atan2((*d_4)[0u], (*d_4)[2u]);
     } else {
-        local = 0f;
+        atlasAzimuth = 0f;
     }
-    let _e26 = local;
-    az = _e26;
-    let _e28 = (*d_4)[1u];
-    h_4 = ((asin(clamp(_e28, -1f, 1f)) - -0.23f) / 1.8007963f);
-    let _e33 = az;
-    let _e36 = h_4;
-    return vec2<f32>(((_e33 / 6.2831855f) + 0.5f), sqrt(max(0f, _e36)));
+    az = atlasAzimuth;
+    h_4 = (asin(clamp((*d_4)[1u], -1f, 1f)) - -0.23f) / 1.8007963f;
+    return vec2<f32>(az / 6.2831855f + 0.5f, sqrt(max(0f, h_4)));
 }
 
-fn offshoreView_u0028_vf3_u003b_f1_u003b_f1_u003b_vf3_u003b_f1_u003b(d_5: ptr<function, vec3<f32>>, range_3: ptr<function, f32>, fairCover: ptr<function, f32>, col_1: ptr<function, vec3<f32>>, water: ptr<function, f32>) {
+fn offshoreView(d_5: ptr<function, vec3<f32>>, range_3: ptr<function, f32>, fairCover: ptr<function, f32>, col_1: ptr<function, vec3<f32>>, water: ptr<function, f32>) {
     var visible: f32;
     var uv_2: vec2<f32>;
-    var param_61: vec3<f32>;
+    var showerUVD: vec3<f32>;
     var cloud_1: vec4<f32>;
-    var param_62: vec2<f32>;
+    var sampleShowerAtlasUv: vec2<f32>;
     var path: vec4<f32>;
-    var param_63: vec2<f32>;
+    var sampleShowerAtlasUv2: vec2<f32>;
     var distances: vec3<f32>;
     var first: f32;
     var centre: f32;
     var last: f32;
     var fraction: f32;
-    var local_1: f32;
+    var columnPathFraction: f32;
     var fairRange: f32;
-    var param_64: vec3<f32>;
-    var param_65: f32;
-    var phi_6346_: bool;
-    var phi_6354_: bool;
-
-    let _e44 = unnamed.uWeatherMix[2u];
-    let _e47 = unnamed.uNight;
-    let _e53 = unnamed.uSquall[0u];
-    visible = (((1f - _e44) * (1f - (0.66f * _e47))) * (1f - _e53));
-    let _e57 = unnamed.uShowerReady;
-    let _e59 = visible;
-    let _e61 = ((_e57 < 0.5f) || (_e59 < 0.002f));
-    phi_6346_ = _e61;
-    if !(_e61) {
-        let _e63 = (*range_3);
-        let _e65 = unnamed.uNearestShower;
-        phi_6346_ = (_e63 < _e65);
+    var lightningSourceP: vec3<f32>;
+    var lightningSourceOptical: f32;
+    var conditionBeforeVisibleShower: bool;
+    var conditionRainColumnOutOfView: bool;
+    visible = (1f - unnamed.uWeatherMix[2u]) * (1f - 0.66f * unnamed.uNight) * (1f - unnamed.uSquall[0u]);
+    let uShowerReadyValue = unnamed.uShowerReady;
+    let visibleValue = visible;
+    let sample_rainColumnInvisible = ((uShowerReadyValue < 0.5f) || (visibleValue < 0.002f));
+    conditionBeforeVisibleShower = sample_rainColumnInvisible;
+    if !(sample_rainColumnInvisible) {
+        conditionBeforeVisibleShower = ((*range_3) < unnamed.uNearestShower);
     }
-    let _e68 = phi_6346_;
-    phi_6354_ = _e68;
-    if !(_e68) {
-        let _e71 = (*d_5)[1u];
-        phi_6354_ = (_e71 < -0.22797753f);
+    let phaseTestBeforeVisibleShower = conditionBeforeVisibleShower;
+    conditionRainColumnOutOfView = phaseTestBeforeVisibleShower;
+    if !(phaseTestBeforeVisibleShower) {
+        conditionRainColumnOutOfView = ((*d_5)[1u] < -0.22797753f);
     }
-    let _e74 = phi_6354_;
-    if _e74 {
+    if conditionRainColumnOutOfView {
         return;
     }
-    let _e75 = (*d_5);
-    param_61 = _e75;
-    let _e76 = showerUV_u0028_vf3_u003b((&param_61));
-    uv_2 = _e76;
-    let _e77 = uv_2;
-    param_62 = _e77;
-    let _e78 = sampleShowerAtlas_u0028_sA21_u003b_vf2_u003b(uShowerLight_image, uShowerLight_sampler, (&param_62));
-    cloud_1 = _e78;
-    let _e80 = cloud_1[3u];
-    if (_e80 < 0.001f) {
+    showerUVD = *d_5;
+    let showerUVSample = showerUV(&showerUVD);
+    uv_2 = showerUVSample;
+    sampleShowerAtlasUv = uv_2;
+    let sampleShowerAtlasSample = sampleShowerAtlas(uShowerLight_image, uShowerLight_sampler, &sampleShowerAtlasUv);
+    cloud_1 = sampleShowerAtlasSample;
+    if (cloud_1[3u] < 0.001f) {
         return;
     }
-    let _e82 = uv_2;
-    param_63 = _e82;
-    let _e83 = sampleShowerAtlas_u0028_sA21_u003b_vf2_u003b(uShowerDepth_image, uShowerDepth_sampler, (&param_63));
-    path = _e83;
-    let _e84 = path;
-    let _e87 = cloud_1[3u];
-    distances = (_e84.yzw * (16000f / _e87));
-    let _e91 = distances[0u];
-    first = _e91;
-    let _e92 = first;
-    let _e95 = distances[1u];
-    centre = max((_e92 + 1f), _e95);
-    let _e97 = centre;
-    let _e100 = distances[2u];
-    last = max((_e97 + 1f), _e100);
-    let _e102 = (*range_3);
-    let _e103 = centre;
-    if (_e102 < _e103) {
-        let _e105 = first;
-        let _e106 = centre;
-        let _e107 = (*range_3);
-        local_1 = (0.5f * smoothstep(_e105, _e106, _e107));
+    sampleShowerAtlasUv2 = uv_2;
+    let sampleShowerAtlasSample2 = sampleShowerAtlas(uShowerDepth_image, uShowerDepth_sampler, &sampleShowerAtlasUv2);
+    path = sampleShowerAtlasSample2;
+    // The distance channels are premultiplied too, keeping sky gaps from
+    // pulling the depth towards the eye at the sides of a fall.
+    distances = path.yzw * (16000f / cloud_1[3u]);
+    first = distances[0u];
+    centre = max(first + 1f, distances[1u]);
+    last = max(centre + 1f, distances[2u]);
+    if ((*range_3) < centre) {
+        columnPathFraction = 0.5f * smoothstep(first, centre, *range_3);
     } else {
-        let _e110 = centre;
-        let _e111 = last;
-        let _e112 = (*range_3);
-        local_1 = (0.5f + (0.5f * smoothstep(_e110, _e111, _e112)));
+        columnPathFraction = 0.5f + 0.5f * smoothstep(centre, last, *range_3);
     }
-    let _e116 = local_1;
-    fraction = _e116;
-    let _e118 = unnamed.uCloudBase;
-    let _e120 = (*d_5)[1u];
-    fairRange = (_e118 / max(0.015f, _e120));
-    let _e123 = fraction;
-    let _e124 = (*fairCover);
-    let _e125 = fairRange;
-    let _e127 = fairRange;
-    let _e129 = centre;
-    let _e134 = visible;
-    visible = (_e134 * (_e123 * (1f - (_e124 * smoothstep((0.84f * _e125), (1.24f * _e127), _e129)))));
-    let _e138 = unnamed.uStrike[3u];
-    if (_e138 > 0.001f) {
-        let _e141 = cloud_1[3u];
-        let _e143 = unnamed.uSkyEye;
-        let _e144 = (*d_5);
-        let _e145 = centre;
-        let _e146 = (*range_3);
-        let _e151 = cloud_1[3u];
-        param_64 = (_e143 + (_e144 * min(_e145, _e146)));
-        param_65 = (0.32f * _e151);
-        let _e153 = lightningSource_u0028_vf3_u003b_f1_u003b((&param_64), (&param_65));
-        let _e155 = cloud_1;
-        let _e157 = (_e155.xyz + (_e153 * _e141));
-        cloud_1[0u] = _e157.x;
-        cloud_1[1u] = _e157.y;
-        cloud_1[2u] = _e157.z;
+    fraction = columnPathFraction;
+    fairRange = unnamed.uCloudBase / max(0.015f, (*d_5)[1u]);
+    visible = visible * (fraction * (1f - *fairCover * smoothstep(0.84f * fairRange, 1.24f * fairRange, centre)));
+    if (unnamed.uStrike[3u] > 0.001f) {
+        let cloud13uValue = cloud_1[3u];
+        let uSkyEyeValue = unnamed.uSkyEye;
+        let d5Value = *d_5;
+        let centreValue = centre;
+        let range3Value = *range_3;
+        let cloud13uValue2 = cloud_1[3u];
+        lightningSourceP = uSkyEyeValue + d5Value * min(centreValue, range3Value);
+        lightningSourceOptical = 0.32f * cloud13uValue2;
+        let lightningSourceSample = lightningSource(&lightningSourceP, &lightningSourceOptical);
+        let cloudComponents = cloud_1.xyz + lightningSourceSample * cloud13uValue;
+        cloud_1[0u] = cloudComponents.x;
+        cloud_1[1u] = cloudComponents.y;
+        cloud_1[2u] = cloudComponents.z;
     }
-    let _e164 = visible;
-    let _e165 = cloud_1;
-    let _e167 = (*col_1);
-    let _e169 = cloud_1[3u];
-    let _e173 = (*col_1);
-    (*col_1) = (_e173 + ((_e165.xyz - (_e167 * _e169)) * _e164));
-    let _e175 = visible;
-    let _e177 = cloud_1[3u];
-    let _e180 = clearSun;
-    clearSun = (_e180 * (1f - (_e175 * _e177)));
-    let _e182 = (*water);
-    let _e183 = visible;
-    let _e185 = path[0u];
-    (*water) = max(_e182, (_e183 * _e185));
+    (*col_1) = *col_1 + (cloud_1.xyz - *col_1 * cloud_1[3u]) * visible;
+    clearSun = clearSun * (1f - visible * cloud_1[3u]);
+    (*water) = max(*water, visible * path[0u]);
     return;
 }
 
-fn rollClouds_u0028_vf3_u003b_f1_u003b(d_6: ptr<function, vec3<f32>>, overcast: ptr<function, f32>) -> vec4<f32> {
+fn rollClouds(d_6: ptr<function, vec3<f32>>, overcast: ptr<function, f32>) -> vec4<f32> {
     var y_4: f32;
     var front_1: f32;
     var facing_2: f32;
@@ -2027,29 +1172,29 @@ fn rollClouds_u0028_vf3_u003b_f1_u003b(d_6: ptr<function, vec3<f32>>, overcast: 
     var thin: f32;
     var scatter_1: vec3<f32>;
     var forward_1: f32;
-    var param_66: vec3<f32>;
-    var param_67: vec3<f32>;
+    var cloudForwardView: vec3<f32>;
+    var cloudForwardSource: vec3<f32>;
     var i_8: i32;
     var h_5: f32;
     var travel_1: f32;
     var P_1: vec2<f32>;
     var p_12: vec3<f32>;
     var mass_3: f32;
-    var param_68: vec3<f32>;
+    var rainCloudMassP: vec3<f32>;
     var threshold_1: f32;
     var lane_1: vec3<f32>;
-    var param_69: vec3<f32>;
+    var windStreetCell: vec3<f32>;
     var optical_2: f32;
     var density_1: f32;
     var blocker_2: f32;
-    var param_70: vec3<f32>;
+    var rainCloudMassP2: vec3<f32>;
     var lit_2: f32;
     var powder_1: f32;
     var rim_2: f32;
     var diffuse_1: vec3<f32>;
     var direct_1: f32;
     var bounce_1: f32;
-    var param_71: f32;
+    var cloudBounceThrough: f32;
     var radiance_1: vec3<f32>;
     var cover: f32;
     var cloud_2: vec3<f32>;
@@ -2059,141 +1204,63 @@ fn rollClouds_u0028_vf3_u003b_f1_u003b(d_6: ptr<function, vec3<f32>>, overcast: 
     var horizon: vec3<f32>;
     var lift_1: f32;
     var opacity_4: f32;
-
-    let _e129 = (*d_6)[1u];
-    y_4 = max(_e129, 0f);
-    let _e131 = y_4;
-    front_1 = (1560f / (0.52f + _e131));
-    let _e134 = (*d_6);
-    let _e136 = unnamed.uSunDir;
-    facing_2 = clamp((0.5f + (0.5f * dot(_e134, normalize((_e136 + vec3<f32>(0f, 0.04f, 0f)))))), 0f, 1f);
-    let _e145 = unnamed.uSunDir[1u];
-    dawnLight = smoothstep(-0.08f, -0.018f, _e145);
-    let _e149 = unnamed.uSunDir[1u];
-    high_1 = smoothstep(0.37f, 0.7f, _e149);
-    let _e153 = unnamed.uSunDir[1u];
-    sunUp = smoothstep(-0.02f, 0.12f, _e153);
-    let _e155 = sunUp;
-    let _e158 = high_1;
-    sunTint = mix(mix(vec3<f32>(1.04f, 0.58f, 0.45f), vec3<f32>(1.37f, 0.79f, 0.38f), vec3(_e155)), vec3<f32>(0.85f, 0.9f, 0.94f), vec3(_e158));
-    let _e162 = unnamed.uZenith;
-    let _e165 = unnamed.uAmbTop;
-    let _e169 = unnamed.uAmbTop;
-    let _e171 = (*overcast);
-    fill = mix(((_e162 * vec3<f32>(0.89f, 1.06f, 1.12f)) + (_e165 * 0.56f)), (_e169 * vec3<f32>(0.12f, 0.27f, 0.25f)), vec3(_e171));
-    let _e175 = unnamed.uSunDir;
-    let _e176 = _e175.xz;
-    let _e179 = unnamed.uSunDir[1u];
-    sunward = normalize(vec3<f32>(_e176.x, _e176.y, max(0.28f, _e179)));
+    y_4 = max((*d_6)[1u], 0f);
+    front_1 = 1560f / (0.52f + y_4);
+    facing_2 = clamp(0.5f + 0.5f * dot(*d_6, normalize(unnamed.uSunDir + vec3<f32>(0f, 0.04f, 0f))), 0f, 1f);
+    dawnLight = smoothstep(-0.08f, -0.018f, unnamed.uSunDir[1u]);
+    high_1 = smoothstep(0.37f, 0.7f, unnamed.uSunDir[1u]);
+    sunUp = smoothstep(-0.02f, 0.12f, unnamed.uSunDir[1u]);
+    sunTint = mix(mix(vec3<f32>(1.04f, 0.58f, 0.45f), vec3<f32>(1.37f, 0.79f, 0.38f), vec3(sunUp)), vec3<f32>(0.85f, 0.9f, 0.94f),
+        vec3(high_1));
+    // Open cells receive skylight from the sides as well as from above.
+    fill = mix(unnamed.uZenith * vec3<f32>(0.89f, 1.06f, 1.12f) + unnamed.uAmbTop * 0.56f, unnamed.uAmbTop * vec3<f32>(0.12f, 0.27f,
+        0.25f), vec3(*overcast));
+    let xzValue = unnamed.uSunDir.xz;
+    sunward = normalize(vec3<f32>(xzValue.x, xzValue.y, max(0.28f, unnamed.uSunDir[1u])));
     trans_1 = 1f;
-    let _e185 = sunUp;
-    let _e186 = (*overcast);
-    thin = (_e185 * (1f - _e186));
+    thin = sunUp * (1f - *overcast);
     scatter_1 = vec3<f32>(0f, 0f, 0f);
-    let _e189 = (*d_6);
-    param_66 = _e189;
-    let _e191 = unnamed.uSunDir;
-    param_67 = _e191;
-    let _e192 = cloudForward_u0028_vf3_u003b_vf3_u003b((&param_66), (&param_67));
-    forward_1 = _e192;
+    cloudForwardView = *d_6;
+    cloudForwardSource = unnamed.uSunDir;
+    let cloudForwardSample = cloudForward(&cloudForwardView, &cloudForwardSource);
+    forward_1 = cloudForwardSample;
     i_8 = 0i;
     loop {
-        let _e193 = i_8;
-        if (_e193 < 6i) {
-            let _e195 = i_8;
-            h_5 = ((f32(_e195) + 0.42f) / 6f);
-            let _e199 = front_1;
-            let _e200 = h_5;
-            travel_1 = (_e199 + (_e200 * 530f));
-            let _e203 = (*d_6);
-            let _e205 = travel_1;
-            let _e208 = unnamed.uCloudOrigin;
-            let _e213 = unnamed.uCloudOff;
-            let _e214 = h_5;
-            P_1 = ((((_e203.xz * _e205) + _e208) / vec2(2048f)) - (_e213 * (0.43f + (0.11f * _e214))));
-            let _e219 = P_1;
-            let _e221 = (*d_6)[1u];
-            let _e222 = travel_1;
-            let _e225 = h_5;
-            p_12 = vec3<f32>(_e219.x, _e219.y, ((((_e221 * _e222) / 545f) + (_e225 * 0.1f)) + 0.37f));
-            let _e232 = p_12;
-            let _e236 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e232 * 0.5f) + vec3(0.18f)));
-            let _e241 = p_12;
-            p_12 = (_e241 + ((_e236.wzy - vec3(0.5f)) * 0.32f));
-            let _e243 = p_12;
-            param_68 = _e243;
-            let _e244 = rainCloudMass_u0028_vf3_u003b((&param_68));
-            mass_3 = _e244;
-            let _e245 = sunUp;
-            let _e247 = (*overcast);
-            let _e249 = h_5;
-            let _e252 = h_5;
-            threshold_1 = (mix(mix(0.461f, 0.493f, _e245), 0.424f, _e247) + (((0.064f * (_e249 - 0.51f)) * (_e252 - 0.51f)) * 3.5f));
-            let _e259 = unnamed.uCloudWeather[0u];
-            if (_e259 > 0.002f) {
-                let _e261 = P_1;
-                let _e263 = (_e261 / vec2(16f));
-                let _e265 = (*d_6)[1u];
-                let _e267 = h_5;
-                lane_1 = vec3<f32>(_e263.x, _e263.y, ((_e265 * 0.013f) + (_e267 * 0.022f)));
-                let _e273 = lane_1;
-                param_69 = _e273;
-                let _e274 = windStreet_u0028_vf3_u003b((&param_69));
-                let _e279 = unnamed.uCloudWeather[0u];
-                let _e281 = threshold_1;
-                threshold_1 = (_e281 + (((0.5f - _e274) * 0.22f) * _e279));
+        if (i_8 < 6i) {
+            h_5 = (f32(i_8) + 0.42f) / 6f;
+            travel_1 = front_1 + h_5 * 530f;
+            P_1 = ((*d_6).xz * travel_1 + unnamed.uCloudOrigin) / vec2(2048f) - unnamed.uCloudOff * (0.43f + 0.11f * h_5);
+            let p1Value = P_1;
+            p_12 = vec3<f32>(p1Value.x, p1Value.y, (*d_6)[1u] * travel_1 / 545f + h_5 * 0.1f + 0.37f);
+            p_12 = p_12 + (textureSample(uCloudNoise_image, uCloudNoise_sampler, p_12 * 0.5f + vec3(0.18f)).wzy - vec3(0.5f)) * 0.32f;
+            rainCloudMassP = p_12;
+            let rainCloudMassSample = rainCloudMass(&rainCloudMassP);
+            mass_3 = rainCloudMassSample;
+            threshold_1 = mix(mix(0.461f, 0.493f, sunUp), 0.424f, *overcast) + 0.064f * (h_5 - 0.51f) * (h_5 - 0.51f) * 3.5f;
+            if (unnamed.uCloudWeather[0u] > 0.002f) {
+                let p1Value2 = P_1 / vec2(16f);
+                lane_1 = vec3<f32>(p1Value2.x, p1Value2.y, (*d_6)[1u] * 0.013f + h_5 * 0.022f);
+                windStreetCell = lane_1;
+                let windStreetSample = windStreet(&windStreetCell);
+                threshold_1 = threshold_1 + (0.5f - windStreetSample) * 0.22f * unnamed.uCloudWeather[0u];
             }
-            let _e283 = mass_3;
-            let _e284 = threshold_1;
-            optical_2 = max((_e283 - _e284), 0f);
-            let _e287 = optical_2;
-            let _e289 = (*overcast);
-            density_1 = (1f - exp((-(_e287) * mix(18f, 23f, _e289))));
-            let _e294 = p_12;
-            let _e295 = sunward;
-            param_70 = (_e294 + (_e295 * 0.075f));
-            let _e298 = rainCloudMass_u0028_vf3_u003b((&param_70));
-            blocker_2 = _e298;
-            let _e299 = blocker_2;
-            let _e304 = optical_2;
-            lit_2 = exp(((-(max((_e299 - 0.38f), 0f)) * 14.5f) - (_e304 * 7.5f)));
-            let _e308 = optical_2;
-            powder_1 = (1f - exp((-(_e308) * 22f)));
-            let _e313 = mass_3;
-            let _e314 = blocker_2;
-            rim_2 = smoothstep(-0.018f, 0.082f, (_e313 - _e314));
-            let _e317 = fill;
-            let _e318 = h_5;
-            let _e321 = rim_2;
-            diffuse_1 = ((_e317 * mix(0.52f, 1.22f, _e318)) * (0.74f + (0.42f * _e321)));
-            let _e325 = lit_2;
-            let _e326 = rim_2;
-            let _e329 = forward_1;
-            let _e332 = thin;
-            let _e333 = rim_2;
-            let _e339 = powder_1;
-            direct_1 = ((_e325 * (((0.035f + (0.68f * _e326)) + (0.42f * _e329)) + (_e332 * (0.2f + (0.36f * _e333))))) * (0.42f + (0.58f * _e339)));
-            let _e343 = lit_2;
-            param_71 = _e343;
-            let _e344 = cloudBounce_u0028_f1_u003b((&param_71));
-            let _e345 = h_5;
-            bounce_1 = (_e344 * (0.28f + (0.13f * _e345)));
-            let _e349 = diffuse_1;
-            let _e350 = sunTint;
-            let _e351 = direct_1;
-            let _e352 = bounce_1;
-            let _e355 = dawnLight;
-            radiance_1 = (_e349 + ((_e350 * (_e351 + _e352)) * _e355));
-            let _e358 = trans_1;
-            let _e359 = density_1;
-            let _e361 = radiance_1;
-            let _e363 = scatter_1;
-            scatter_1 = (_e363 + (_e361 * (_e358 * _e359)));
-            let _e365 = density_1;
-            let _e367 = trans_1;
-            trans_1 = (_e367 * (1f - _e365));
-            let _e369 = trans_1;
-            if (_e369 < 0.024f) {
+            optical_2 = max(mass_3 - threshold_1, 0f);
+            density_1 = 1f - exp(-optical_2 * mix(18f, 23f, *overcast));
+            rainCloudMassP2 = p_12 + sunward * 0.075f;
+            let rainCloudMassSample2 = rainCloudMass(&rainCloudMassP2);
+            blocker_2 = rainCloudMassSample2;
+            lit_2 = exp(-max(blocker_2 - 0.38f, 0f) * 14.5f - optical_2 * 7.5f);
+            powder_1 = 1f - exp(-optical_2 * 22f);
+            rim_2 = smoothstep(-0.018f, 0.082f, mass_3 - blocker_2);
+            diffuse_1 = fill * mix(0.52f, 1.22f, h_5) * (0.74f + 0.42f * rim_2);
+            direct_1 = lit_2 * (0.035f + 0.68f * rim_2 + 0.42f * forward_1 + thin * (0.2f + 0.36f * rim_2)) * (0.42f + 0.58f * powder_1);
+            cloudBounceThrough = lit_2;
+            let cloudBounceSample = cloudBounce(&cloudBounceThrough);
+            bounce_1 = cloudBounceSample * (0.28f + 0.13f * h_5);
+            radiance_1 = diffuse_1 + sunTint * (direct_1 + bounce_1) * dawnLight;
+            scatter_1 = scatter_1 + radiance_1 * (trans_1 * density_1);
+            trans_1 = trans_1 * (1f - density_1);
+            if (trans_1 < 0.024f) {
                 break;
             }
             continue;
@@ -2201,94 +1268,39 @@ fn rollClouds_u0028_vf3_u003b_f1_u003b(d_6: ptr<function, vec3<f32>>, overcast: 
             break;
         }
         continuing {
-            let _e371 = i_8;
-            i_8 = (_e371 + 1i);
+            i_8 = i_8 + 1i;
         }
     }
-    let _e373 = trans_1;
-    cover = (1f - _e373);
-    let _e375 = scatter_1;
-    let _e376 = cover;
-    cloud_2 = (_e375 / vec3(max(_e376, 0.0001f)));
-    let _e380 = facing_2;
-    let _e382 = facing_2;
-    let _e385 = high_1;
-    veilLight = ((0.32f + ((0.68f * _e380) * _e382)) * (1f - (0.43f * _e385)));
-    let _e390 = unnamed.uHorizon;
-    let _e392 = sunTint;
-    let _e393 = veilLight;
-    let _e397 = dawnLight;
-    veil_1 = ((_e390 * 0.35f) + ((_e392 * (0.24f + (1.22f * _e393))) * _e397));
-    let _e400 = veil_1;
-    let _e401 = cloud_2;
-    let _e402 = cover;
-    deck_1 = mix(_e400, _e401, vec3(_e402));
-    let _e406 = unnamed.uFogCol;
-    let _e408 = sunTint;
-    let _e409 = (*overcast);
-    let _e411 = trans_1;
-    let _e415 = facing_2;
-    let _e417 = dawnLight;
-    horizon = ((_e406 * 0.79f) + ((((_e408 * _e409) * (0.038f + (0.15f * _e411))) * _e415) * _e417));
-    let _e420 = deck_1;
-    let _e421 = horizon;
-    let _e422 = y_4;
-    deck_1 = mix(_e420, _e421, vec3((exp((-(_e422) * 14f)) * 0.66f)));
-    let _e429 = y_4;
-    lift_1 = smoothstep(-0.012f, 0.085f, _e429);
-    let _e431 = deck_1;
-    let _e433 = unnamed.uAmbTop;
-    let _e436 = unnamed.uHorizon;
-    let _e439 = (*overcast);
-    let _e441 = high_1;
-    deck_1 = mix(_e431, ((_e433 * 0.48f) + (_e436 * 0.2f)), vec3(((0.26f * _e439) * _e441)));
-    let _e445 = cover;
-    let _e446 = sunUp;
-    let _e450 = cover;
-    let _e453 = (*overcast);
-    opacity_4 = mix((_e445 * (1f - (0.39f * _e446))), (0.73f + (0.27f * _e450)), _e453);
-    let _e455 = cloud_2;
-    let _e456 = deck_1;
-    let _e457 = (*overcast);
-    let _e459 = mix(_e455, _e456, vec3(_e457));
-    let _e460 = opacity_4;
-    let _e461 = lift_1;
-    return vec4<f32>(_e459.x, _e459.y, _e459.z, (_e460 * _e461));
+    cover = 1f - trans_1;
+    cloud_2 = scatter_1 / vec3(max(cover, 0.0001f));
+    // Diffuse light from the higher thin veil shows between the lower rolls.
+    veilLight = (0.32f + 0.68f * facing_2 * facing_2) * (1f - 0.43f * high_1);
+    veil_1 = unnamed.uHorizon * 0.35f + sunTint * (0.24f + 1.22f * veilLight) * dawnLight;
+    deck_1 = mix(veil_1, cloud_2, vec3(cover));
+    horizon = unnamed.uFogCol * 0.79f + sunTint * *overcast * (0.038f + 0.15f * trans_1) * facing_2 * dawnLight;
+    deck_1 = mix(deck_1, horizon, vec3(exp(-y_4 * 14f) * 0.66f));
+    lift_1 = smoothstep(-0.012f, 0.085f, y_4);
+    deck_1 = mix(deck_1, unnamed.uAmbTop * 0.48f + unnamed.uHorizon * 0.2f, vec3(0.26f * *overcast * high_1));
+    opacity_4 = mix(cover * (1f - 0.39f * sunUp), 0.73f + 0.27f * cover, *overcast);
+    let cloud2Value = mix(cloud_2, deck_1, vec3(*overcast));
+    return vec4<f32>(cloud2Value.x, cloud2Value.y, cloud2Value.z, opacity_4 * lift_1);
 }
 
-fn cloudShape_u0028_vf3_u003b(p_13: ptr<function, vec3<f32>>) -> f32 {
-    let _e13 = (*p_13);
-    let _e14 = textureSample(uCloudNoise_image, uCloudNoise_sampler, _e13);
-    let _e17 = (*p_13);
-    let _e21 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e17 * 2f) + vec3(0.23f)));
-    let _e25 = (*p_13);
-    let _e29 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e25 * 4f) + vec3(0.57f)));
-    let _e33 = (*p_13);
-    let _e37 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e33 * 8f) + vec3(0.81f)));
-    return ((((_e14.x * 0.55f) + (_e21.x * 0.26f)) + (_e29.x * 0.13f)) + (_e37.x * 0.06f));
+fn cloudShape(p_13: ptr<function, vec3<f32>>) -> f32 {
+    return ((((textureSample(uCloudNoise_image, uCloudNoise_sampler, (*p_13)).x*0.55f)+(textureSample(uCloudNoise_image,
+        uCloudNoise_sampler, (((*p_13)*2f)+vec3(0.23f))).x*0.26f))+(textureSample(uCloudNoise_image, uCloudNoise_sampler,
+        (((*p_13)*4f)+vec3(0.57f))).x*0.13f))+(textureSample(uCloudNoise_image, uCloudNoise_sampler, (((*p_13)*8f)+vec3(0.81f))).x*0.06f));
 }
 
-fn wmap_u0028_vf2_u003b(P_2: ptr<function, vec2<f32>>) -> vec2<f32> {
+fn wmap(P_2: ptr<function, vec2<f32>>) -> vec2<f32> {
     var natural: vec2<f32>;
     var reach: f32;
-
-    let _e10 = (*P_2);
-    let _e12 = unnamed.uCamMap;
-    let _e15 = unnamed.uMapSize;
-    let _e20 = textureSample(uWMap_image, uWMap_sampler, (((_e10 + _e12) / vec2(_e15)) + vec2(0.5f)));
-    natural = _e20.xy;
-    let _e22 = (*P_2);
-    let _e24 = unnamed.uWeatherEye;
-    reach = (1f - smoothstep(2500f, 19000f, length((_e22 + _e24.xz))));
-    let _e30 = natural;
-    let _e31 = reach;
-    let _e33 = unnamed.uWeatherMix;
-    let _e39 = reach;
-    let _e41 = unnamed.uWeatherMix;
-    return ((_e30 * (vec2(1f) - (_e33.xz * _e31))) + (_e41.yw * _e39));
+    natural = textureSample(uWMap_image, uWMap_sampler, (*P_2 + unnamed.uCamMap) / vec2(unnamed.uMapSize) + vec2(0.5f)).xy;
+    reach = 1f - smoothstep(2500f, 19000f, length(*P_2 + unnamed.uWeatherEye.xz));
+    return ((natural*(vec2(1f)-(unnamed.uWeatherMix.xz*reach)))+(unnamed.uWeatherMix.yw*reach));
 }
 
-fn fairCumulus_u0028_vf3_u003b(d_7: ptr<function, vec3<f32>>) -> vec4<f32> {
+fn fairCumulus(d_7: ptr<function, vec3<f32>>) -> vec4<f32> {
     var eye: vec2<f32>;
     var ray: vec3<f32>;
     var base_2: f32;
@@ -2301,19 +1313,19 @@ fn fairCumulus_u0028_vf3_u003b(d_7: ptr<function, vec3<f32>>) -> vec4<f32> {
     var transmission_2: f32;
     var scatter_2: vec3<f32>;
     var forward_2: f32;
-    var param_72: vec3<f32>;
-    var param_73: vec3<f32>;
+    var cloudForwardView: vec3<f32>;
+    var cloudForwardSource: vec3<f32>;
     var i_9: i32;
     var id: vec2<f32>;
     var age: f32;
-    var param_74: vec2<f32>;
+    var hash12P: vec2<f32>;
     var vigor: f32;
-    var param_75: vec2<f32>;
+    var hash12P2: vec2<f32>;
     var axis_1: vec2<f32>;
     var centre_1: vec2<f32>;
-    var param_76: vec2<f32>;
+    var hash12P3: vec2<f32>;
     var weather: vec2<f32>;
-    var param_77: vec2<f32>;
+    var wmapP: vec2<f32>;
     var area: vec4<f32>;
     var moisture: f32;
     var supply: f32;
@@ -2338,7 +1350,7 @@ fn fairCumulus_u0028_vf3_u003b(d_7: ptr<function, vec3<f32>>) -> vec4<f32> {
     var j_1: i32;
     var k: f32;
     var seed: f32;
-    var param_78: vec2<f32>;
+    var hash12P4: vec2<f32>;
     var span: f32;
     var head: f32;
     var rise: f32;
@@ -2373,421 +1385,182 @@ fn fairCumulus_u0028_vf3_u003b(d_7: ptr<function, vec3<f32>>) -> vec4<f32> {
     var rim_3: f32;
     var direct_2: f32;
     var face: vec3<f32>;
-    var param_79: f32;
+    var cloudBounceThrough: f32;
     var distanceHaze: f32;
-    var phi_3255_: bool;
-
-    let _e214 = unnamed.uCloudOrigin;
-    let _e216 = unnamed.uCloudOff;
-    eye = ((_e214 - (_e216 * 1024f)) / vec2(2048f));
-    let _e221 = (*d_7);
-    ray = normalize((_e221 + vec3<f32>(0f, 0.028f, 0f)));
-    let _e225 = unnamed.uCloudBase;
-    base_2 = ((_e225 / 2048f) - 0.095f);
-    let _e228 = base_2;
-    let _e231 = ray[1u];
-    t_2 = max(0f, ((_e228 - 0.19f) / _e231));
-    let _e234 = base_2;
-    let _e237 = ray[1u];
-    end = min(11.5f, ((_e234 + 0.7f) / _e237));
-    let _e240 = ray;
-    signRay = sign(_e240.xz);
-    let _e243 = ray;
-    stepT = (vec2(1f) / max(abs(_e243.xz), vec2<f32>(0.00001f, 0.00001f)));
-    let _e249 = eye;
-    let _e250 = ray;
-    let _e252 = t_2;
-    tile = floor((_e249 + (_e250.xz * _e252)));
-    let _e256 = tile;
-    let _e257 = ray;
-    let _e261 = eye;
-    let _e263 = signRay;
-    let _e265 = stepT;
-    let _e267 = ray;
-    edgeT = mix(vec2<f32>(100000f, 100000f), ((((_e256 + step(vec2<f32>(0f, 0f), _e257.xz)) - _e261) * _e263) * _e265), step(vec2<f32>(0.00001f, 0.00001f), abs(_e267.xz)));
+    var conditionIntersectsCloudCell: bool;
+    eye = (unnamed.uCloudOrigin - unnamed.uCloudOff * 1024f) / vec2(2048f);
+    ray = normalize(*d_7 + vec3<f32>(0f, 0.028f, 0f));
+    base_2 = unnamed.uCloudBase / 2048f - 0.095f;
+    t_2 = max(0f, (base_2 - 0.19f) / ray[1u]);
+    end = min(11.5f, (base_2 + 0.7f) / ray[1u]);
+    signRay = sign(ray.xz);
+    stepT = vec2(1f) / max(abs(ray.xz), vec2<f32>(0.00001f, 0.00001f));
+    tile = floor(eye + ray.xz * t_2);
+    edgeT = mix(vec2<f32>(100000f, 100000f), (tile + step(vec2<f32>(0f, 0f), ray.xz) - eye) * signRay * stepT, step(vec2<f32>(0.00001f,
+        0.00001f), abs(ray.xz)));
     transmission_2 = 1f;
     scatter_2 = vec3<f32>(0f, 0f, 0f);
-    let _e272 = ray;
-    param_72 = _e272;
-    let _e274 = unnamed.uSunDir;
-    param_73 = _e274;
-    let _e275 = cloudForward_u0028_vf3_u003b_vf3_u003b((&param_72), (&param_73));
-    forward_2 = _e275;
+    cloudForwardView = ray;
+    cloudForwardSource = unnamed.uSunDir;
+    let cloudForwardSample = cloudForward(&cloudForwardView, &cloudForwardSource);
+    forward_2 = cloudForwardSample;
     i_9 = 0i;
     loop {
-        let _e276 = i_9;
-        if (_e276 < 12i) {
-            let _e278 = t_2;
-            let _e279 = end;
-            let _e281 = transmission_2;
-            if ((_e278 >= _e279) || (_e281 < 0.028f)) {
+        if (i_9 < 12i) {
+            let t2Value = t_2;
+            let endValue = end;
+            let transmission2Value = transmission_2;
+            if ((t2Value >= endValue) || (transmission2Value < 0.028f)) {
                 break;
             }
-            let _e284 = tile;
-            let _e285 = vec2(16f);
-            id = (_e284 - (floor((_e284 / _e285)) * _e285));
-            let _e290 = id;
-            param_74 = (_e290 + vec2(3.19f));
-            let _e293 = hash12_u0028_vf2_u003b((&param_74));
-            age = _e293;
-            let _e294 = id;
-            param_75 = (_e294 + vec2(18.43f));
-            let _e297 = hash12_u0028_vf2_u003b((&param_75));
-            vigor = _e297;
-            let _e298 = age;
-            let _e301 = age;
-            axis_1 = vec2<f32>(cos((_e298 * 6.2832f)), sin((_e301 * 6.2832f)));
-            let _e305 = tile;
-            let _e308 = vigor;
-            let _e309 = id;
-            param_76 = (_e309 + vec2(83.6f));
-            let _e312 = hash12_u0028_vf2_u003b((&param_76));
-            let _e318 = eye;
-            centre_1 = (((_e305 + vec2(0.5f)) + ((vec2<f32>(_e308, _e312) - vec2(0.5f)) * 0.14f)) - _e318);
-            let _e320 = centre_1;
-            param_77 = (_e320 * 2048f);
-            let _e322 = wmap_u0028_vf2_u003b((&param_77));
-            weather = _e322;
-            let _e323 = id;
-            let _e328 = (((_e323 + vec2(0.5f)) / vec2(16f)) + vec2<f32>(0.17f, 0.32f));
-            let _e332 = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(_e328.x, _e328.y, 0.3f));
-            area = _e332;
-            let _e334 = area[1u];
-            let _e337 = area[3u];
-            moisture = ((0.68f * _e334) + (0.32f * _e337));
-            let _e341 = weather[0u];
-            let _e344 = moisture;
-            let _e348 = age;
-            let _e351 = vigor;
-            supply = ((((0.55f * smoothstep(0.12f, 0.79f, _e341)) + (1.17f * (_e344 - 0.47f))) + (0.52f * _e348)) + (0.17f * _e351));
-            let _e354 = supply;
-            let _e357 = weather[1u];
-            grown = (smoothstep(0.405f, 0.855f, _e354) * (1f - smoothstep(0.12f, 0.63f, _e357)));
-            let _e362 = centre_1[0u];
-            let _e363 = base_2;
-            let _e366 = centre_1[1u];
-            bound = vec3<f32>(_e362, (_e363 + 0.15f), _e366);
-            let _e368 = bound;
-            let _e369 = ray;
-            let _e370 = bound;
-            let _e371 = ray;
-            miss = (_e368 - (_e369 * dot(_e370, _e371)));
-            let _e375 = grown;
-            let _e376 = (_e375 > 0.035f);
-            phi_3255_ = _e376;
-            if _e376 {
-                let _e377 = miss;
-                let _e378 = miss;
-                phi_3255_ = (dot(_e377, _e378) < 0.48f);
+            let tileValue = tile;
+            let sampleTilePeriod = vec2(16f);
+            id = tileValue - floor(tileValue / sampleTilePeriod) * sampleTilePeriod;
+            hash12P = id + vec2(3.19f);
+            let hash12Sample = hash12(&hash12P);
+            age = hash12Sample;
+            hash12P2 = id + vec2(18.43f);
+            let hash12Sample2 = hash12(&hash12P2);
+            vigor = hash12Sample2;
+            axis_1 = vec2<f32>(cos(age * 6.2832f), sin(age * 6.2832f));
+            let tileValue2 = tile;
+            let vigorValue = vigor;
+            hash12P3 = id + vec2(83.6f);
+            let hash12Sample3 = hash12(&hash12P3);
+            centre_1 = tileValue2 + vec2(0.5f) + (vec2<f32>(vigorValue, hash12Sample3) - vec2(0.5f)) * 0.14f - eye;
+            wmapP = centre_1 * 2048f;
+            let wmapSample = wmap(&wmapP);
+            weather = wmapSample;
+            let idValue = (id + vec2(0.5f)) / vec2(16f) + vec2<f32>(0.17f, 0.32f);
+            // Neighbouring updrafts share the same 5-10 km moisture area. Only
+            // a few reach the inversion; the rest leave narrow, translucent shreds.
+            area = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(idValue.x, idValue.y, 0.3f));
+            moisture = 0.68f * area[1u] + 0.32f * area[3u];
+            supply = 0.55f * smoothstep(0.12f, 0.79f, weather[0u]) + 1.17f * (moisture - 0.47f) + 0.52f * age + 0.17f * vigor;
+            grown = smoothstep(0.405f, 0.855f, supply) * (1f - smoothstep(0.12f, 0.63f, weather[1u]));
+            bound = vec3<f32>(centre_1[0u], base_2 + 0.15f, centre_1[1u]);
+            miss = bound - ray * dot(bound, ray);
+            let grownValue = (grown > 0.035f);
+            conditionIntersectsCloudCell = grownValue;
+            if grownValue {
+                conditionIntersectsCloudCell = (dot(miss, miss) < 0.48f);
             }
-            let _e382 = phi_3255_;
-            if _e382 {
-                let _e383 = grown;
-                let _e385 = vigor;
-                tower_1 = smoothstep(0.6f, 0.96f, ((0.71f * _e383) + (0.36f * _e385)));
-                let _e389 = grown;
-                let _e392 = age;
-                radius = ((0.39f + (0.5f * _e389)) * (0.75f + (0.25f * _e392)));
-                let _e396 = base_2;
-                let _e398 = age;
-                let _e401 = moisture;
-                let _e405 = tower_1;
-                let _e408 = vigor;
-                altitude = ((((_e396 + 0.015f) + (0.16f * _e398)) + (0.16f * (_e401 - 0.5f))) + ((0.22f * (1f - _e405)) * (_e408 - 0.5f)));
-                let _e413 = axis_1[1u];
-                let _e416 = axis_1[0u];
-                side_1 = vec2<f32>(-(_e413), _e416);
-                let _e418 = centre_1;
-                let _e419 = axis_1;
-                let _e421 = centre_1;
-                let _e422 = side_1;
-                localCentre = vec2<f32>(dot(_e418, _e419), dot(_e421, _e422));
-                let _e425 = ray;
-                let _e427 = axis_1;
-                let _e430 = ray[1u];
-                let _e431 = ray;
-                let _e433 = side_1;
-                localRay = vec3<f32>(dot(_e425.xz, _e427), _e430, dot(_e431.xz, _e433));
-                let _e437 = unnamed.uSunDir;
-                let _e439 = axis_1;
-                let _e443 = unnamed.uSunDir[1u];
-                let _e445 = unnamed.uSunDir;
-                let _e447 = side_1;
-                localSun = vec3<f32>(dot(_e437.xz, _e439), _e443, dot(_e445.xz, _e447));
-                let _e451 = localCentre[0u];
-                let _e452 = altitude;
-                let _e455 = localCentre[1u];
-                centre3_ = vec3<f32>(_e451, (_e452 + 0.05f), _e455);
-                let _e457 = localRay;
-                let _e458 = localRay;
-                let _e459 = centre3_;
-                let _e462 = centre3_;
-                section = ((_e457 * dot(_e458, _e459)) - _e462);
-                let _e465 = id[0u];
-                let _e467 = age;
-                let _e469 = id[1u];
-                phase = vec3<f32>((_e465 * 0.37f), _e467, (_e469 * 0.41f));
-                let _e472 = section;
-                let _e474 = phase;
-                let _e478 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e472 * 1.68f) + _e474) + vec3(0.27f)));
-                eddy_1 = _e478;
-                let _e479 = eddy_1;
-                drift_1 = ((_e479.ywz - vec3(0.5f)) * vec3<f32>(0.109f, 0.148f, 0.085f));
+            if conditionIntersectsCloudCell {
+                tower_1 = smoothstep(0.6f, 0.96f, 0.71f * grown + 0.36f * vigor);
+                radius = (0.39f + 0.5f * grown) * (0.75f + 0.25f * age);
+                altitude = base_2 + 0.015f + 0.16f * age + 0.16f * (moisture - 0.5f) + 0.22f * (1f - tower_1) * (vigor - 0.5f);
+                side_1 = vec2<f32>(-axis_1[1u], axis_1[0u]);
+                localCentre = vec2<f32>(dot(centre_1, axis_1), dot(centre_1, side_1));
+                localRay = vec3<f32>(dot(ray.xz, axis_1), ray[1u], dot(ray.xz, side_1));
+                localSun = vec3<f32>(dot(unnamed.uSunDir.xz, axis_1), unnamed.uSunDir[1u], dot(unnamed.uSunDir.xz, side_1));
+                centre3_ = vec3<f32>(localCentre[0u], altitude + 0.05f, localCentre[1u]);
+                section = localRay * dot(localRay, centre3_) - centre3_;
+                // Sample the wider eddy on a continuous section through the cloud.
+                // Its silken outer vapour then has no grazing-angle surface seam.
+                phase = vec3<f32>(id[0u] * 0.37f, age, id[1u] * 0.41f);
+                eddy_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, section * 1.68f + phase + vec3(0.27f));
+                drift_1 = (eddy_1.ywz - vec3(0.5f)) * vec3<f32>(0.109f, 0.148f, 0.085f);
                 mass_4 = -4f;
                 normal = vec3<f32>(0f, 0f, 0f);
                 surface_1 = vec3<f32>(0f, 0f, 0f);
                 j_1 = 0i;
                 loop {
-                    let _e484 = j_1;
-                    if (_e484 < 4i) {
-                        let _e486 = j_1;
-                        k = f32(_e486);
-                        let _e488 = id;
-                        let _e489 = k;
-                        param_78 = (_e488 + vec2<f32>((11.7f * _e489), 19.4f));
-                        let _e493 = hash12_u0028_vf2_u003b((&param_78));
-                        seed = _e493;
-                        let _e494 = k;
-                        let _e496 = tower_1;
-                        let _e500 = radius;
-                        span = (((_e494 - 1.5f) * (0.16f - (0.025f * _e496))) * _e500);
-                        let _e502 = k;
-                        let _e504 = vigor;
-                        let _e508 = k;
-                        let _e510 = vigor;
-                        head = exp(((-1.2f * ((_e502 - 1.3f) - (0.9f * _e504))) * ((_e508 - 1.3f) - (0.9f * _e510))));
-                        let _e515 = seed;
-                        let _e518 = tower_1;
-                        let _e519 = seed;
-                        let _e521 = seed;
-                        let _e525 = head;
-                        let _e530 = radius;
-                        rise = (((0.014f + (0.029f * _e515)) + ((_e518 * (0.029f + ((0.175f * _e519) * _e521))) * (0.3f + (0.7f * _e525)))) * _e530);
-                        let _e533 = localCentre[0u];
-                        let _e534 = span;
-                        let _e536 = altitude;
-                        let _e537 = rise;
-                        let _e540 = seed;
-                        let _e543 = tower_1;
-                        let _e548 = localCentre[1u];
-                        let _e549 = seed;
-                        c = vec3<f32>((_e533 + _e534), ((_e536 + (_e537 * 0.6f)) + ((0.048f * (_e540 - 0.5f)) * (1f - _e543))), (_e548 + (0.118f * (_e549 - 0.5f))));
-                        let _e554 = seed;
-                        let _e557 = tower_1;
-                        let _e561 = radius;
-                        let _e563 = rise;
-                        let _e565 = seed;
-                        let _e569 = radius;
-                        rad = vec3<f32>((((0.128f + (0.105f * _e554)) + (0.03f * (1f - _e557))) * _e561), (_e563 + 0.014f), ((0.129f + (0.08f * (1f - _e565))) * _e569));
-                        let _e572 = localRay;
-                        let _e573 = rad;
-                        v_1 = (_e572 / _e573);
-                        let _e575 = drift_1;
-                        let _e576 = c;
-                        let _e578 = rad;
-                        o = ((_e575 - _e576) / _e578);
-                        let _e580 = o;
-                        let _e581 = v_1;
-                        let _e584 = v_1;
-                        let _e585 = v_1;
-                        along = (-(dot(_e580, _e581)) / dot(_e584, _e585));
-                        let _e588 = o;
-                        let _e589 = v_1;
-                        let _e590 = along;
-                        closest = (_e588 + (_e589 * _e590));
-                        let _e593 = closest;
-                        let _e594 = closest;
-                        body_1 = (1f - dot(_e593, _e594));
-                        let _e597 = closest;
-                        let _e598 = v_1;
-                        let _e599 = body_1;
-                        let _e601 = v_1;
-                        let _e602 = v_1;
-                        q_3 = (_e597 - (_e598 * sqrt((max(0f, _e599) / dot(_e601, _e602)))));
-                        let _e608 = q_3;
-                        let _e609 = rad;
-                        n = normalize(((_e608 / _e609) + vec3<f32>(0.00001f, 0.00001f, 0.00001f)));
-                        let _e613 = body_1;
-                        let _e614 = mass_4;
-                        m = clamp((0.5f + (1.55f * (_e613 - _e614))), 0f, 1f);
-                        let _e619 = mass_4;
-                        let _e620 = body_1;
-                        let _e621 = m;
-                        let _e623 = m;
-                        let _e625 = m;
-                        mass_4 = (mix(_e619, _e620, _e621) + ((0.32f * _e623) * (1f - _e625)));
-                        let _e629 = normal;
-                        let _e630 = n;
-                        let _e631 = m;
-                        normal = mix(_e629, _e630, vec3(_e631));
-                        let _e634 = surface_1;
-                        let _e635 = q_3;
-                        let _e636 = rad;
-                        let _e638 = c;
-                        let _e641 = localCentre[0u];
-                        let _e642 = altitude;
-                        let _e644 = localCentre[1u];
-                        let _e647 = m;
-                        surface_1 = mix(_e634, (((_e635 * _e636) + _e638) - vec3<f32>(_e641, _e642, _e644)), vec3(_e647));
+                    if (j_1 < 4i) {
+                        k = f32(j_1);
+                        hash12P4 = id + vec2<f32>(11.7f * k, 19.4f);
+                        let hash12Sample4 = hash12(&hash12P4);
+                        seed = hash12Sample4;
+                        span = (k - 1.5f) * (0.16f - 0.025f * tower_1) * radius;
+                        head = exp(-1.2f * (k - 1.3f - 0.9f * vigor) * (k - 1.3f - 0.9f * vigor));
+                        rise = (0.014f + 0.029f * seed + tower_1 * (0.029f + 0.175f * seed * seed) * (0.3f + 0.7f * head)) * radius;
+                        c = vec3<f32>(localCentre[0u] + span, altitude + rise * 0.6f + 0.048f * (seed - 0.5f) * (1f - tower_1),
+                            localCentre[1u] + 0.118f * (seed - 0.5f));
+                        rad = vec3<f32>((0.128f + 0.105f * seed + 0.03f * (1f - tower_1)) * radius, rise + 0.014f, (0.129f + 0.08f
+                            * (1f - seed)) * radius);
+                        v_1 = localRay / rad;
+                        o = (drift_1 - c) / rad;
+                        along = -dot(o, v_1) / dot(v_1, v_1);
+                        closest = o + v_1 * along;
+                        body_1 = 1f - dot(closest, closest);
+                        q_3 = closest - v_1 * sqrt(max(0f, body_1) / dot(v_1, v_1));
+                        n = normalize(q_3 / rad + vec3<f32>(0.00001f, 0.00001f, 0.00001f));
+                        m = clamp(0.5f + 1.55f * (body_1 - mass_4), 0f, 1f);
+                        mass_4 = mix(mass_4, body_1, m) + 0.32f * m * (1f - m);
+                        normal = mix(normal, n, vec3(m));
+                        surface_1 = mix(surface_1, q_3 * rad + c - vec3<f32>(localCentre[0u], altitude, localCentre[1u]), vec3(m));
                         continue;
                     } else {
                         break;
                     }
                     continuing {
-                        let _e650 = j_1;
-                        j_1 = (_e650 + 1i);
+                        j_1 = j_1 + 1i;
                     }
                 }
-                let _e652 = mass_4;
-                if (_e652 > -0.5f) {
-                    let _e654 = section;
-                    let _e655 = surface_1;
-                    let _e659 = phase;
-                    uv_3 = ((mix(_e654, _e655, vec3(0.2f)) * 2.45f) + _e659);
-                    let _e661 = uv_3;
-                    let _e662 = textureSample(uCloudNoise_image, uCloudNoise_sampler, _e661);
-                    curl = _e662;
-                    let _e663 = uv_3;
-                    let _e666 = curl;
-                    let _e670 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e663.zxy * 3f) + (_e666.zwy * 0.24f)));
-                    tuft_1 = _e670;
-                    let _e671 = uv_3;
-                    let _e674 = tuft_1;
-                    let _e678 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e671.yzx * 8f) + (_e674.ywz * 0.17f)));
-                    fray_2 = _e678;
-                    let _e680 = curl[1u];
-                    let _e684 = curl[2u];
-                    let _e689 = tuft_1[2u];
-                    let _e694 = fray_2[2u];
-                    ragged = ((((0.93f * (_e680 - 0.5f)) + (0.76f * (_e684 - 0.5f))) + (0.71f * (_e689 - 0.5f))) + (0.33f * (_e694 - 0.5f)));
-                    let _e699 = tuft_1[1u];
-                    let _e703 = fray_2[1u];
-                    fibres = ((0.7f * (_e699 - 0.53f)) + (0.34f * (_e703 - 0.51f)));
-                    let _e707 = mass_4;
-                    let _e708 = ragged;
-                    let _e710 = tower_1;
-                    let _e712 = fibres;
-                    density_2 = ((_e707 + _e708) + ((1f - _e710) * ((1.28f * _e712) - 0.3f)));
-                    let _e718 = surface_1[1u];
-                    let _e720 = curl[1u];
-                    let _e725 = tuft_1[2u];
-                    baseLight = smoothstep(-0.077f, 0.073f, ((_e718 + (0.137f * (_e720 - 0.5f))) + (0.073f * (_e725 - 0.48f))));
-                    let _e730 = fibres;
-                    let _e734 = tower_1;
-                    thin_1 = mix((0.3f + (0.45f * smoothstep(-0.12f, 0.24f, _e730))), 1f, _e734);
-                    let _e736 = tower_1;
-                    let _e739 = density_2;
-                    let _e745 = baseLight;
-                    let _e747 = thin_1;
-                    alpha = (((1f - exp((-(mix(1.6f, 2.8f, _e736)) * max(0f, (_e739 + 0.18f))))) * _e745) * _e747);
-                    let _e749 = grown;
-                    let _e751 = centre_1;
-                    let _e757 = alpha;
-                    alpha = (_e757 * (smoothstep(0.035f, 0.4f, _e749) * (1f - (0.87f * smoothstep(4.8f, 10.3f, length(_e751))))));
-                    let _e759 = normal;
-                    let _e762 = localSun;
-                    relief_1 = dot(normalize((_e759 + vec3<f32>(0.00001f, 0.00001f, 0.00001f))), _e762);
-                    let _e764 = uv_3;
-                    let _e765 = localSun;
-                    let _e770 = curl;
-                    let _e774 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e764 + (_e765 * 0.095f)).zxy * 3f) + (_e770.zwy * 0.24f)));
-                    shadowSample = _e774.z;
-                    let _e776 = relief_1;
-                    let _e780 = tuft_1[2u];
-                    let _e781 = shadowSample;
-                    let _e786 = fray_2[2u];
-                    light_2 = clamp((((0.4f + (0.58f * _e776)) + (0.82f * (_e780 - _e781))) + (0.15f * (_e786 - 0.47f))), 0f, 1f);
-                    let _e792 = surface_1[1u];
-                    upper_1 = smoothstep(-0.02f, 0.17f, _e792);
-                    let _e795 = unnamed.uZenith;
-                    let _e798 = unnamed.uAmbTop;
-                    let _e802 = unnamed.uZenith;
-                    let _e805 = unnamed.uAmbTop;
-                    let _e808 = upper_1;
-                    shade_3 = mix(((_e795 * 0.38f) + (_e798 * 0.2f)), ((_e802 * 0.26f) + (_e805 * 0.44f)), vec3(_e808));
-                    let _e811 = density_2;
-                    opt = max(0f, (_e811 + 0.18f));
-                    let _e814 = opt;
-                    let _e816 = light_2;
-                    through_2 = exp((-(_e814) * (2.45f - (2.18f * _e816))));
-                    let _e821 = opt;
-                    powder_2 = (1f - exp((-(_e821) * 4.2f)));
-                    let _e826 = density_2;
-                    rim_3 = (1f - smoothstep(0.02f, 0.42f, _e826));
-                    let _e829 = through_2;
-                    let _e830 = light_2;
-                    let _e834 = upper_1;
-                    let _e837 = rim_3;
-                    let _e838 = forward_2;
-                    let _e844 = powder_2;
-                    direct_2 = ((_e829 * (((0.045f + (0.76f * pow(_e830, 1.35f))) + (0.08f * _e834)) + (_e837 * (0.06f + (0.56f * _e838))))) * (0.58f + (0.42f * _e844)));
-                    let _e848 = shade_3;
-                    let _e850 = unnamed.uSunCol;
-                    let _e851 = direct_2;
-                    let _e852 = through_2;
-                    param_79 = _e852;
-                    let _e853 = cloudBounce_u0028_f1_u003b((&param_79));
-                    face = (_e848 + (_e850 * (_e851 + (0.24f * _e853))));
-                    let _e858 = centre_1;
-                    distanceHaze = (1f - exp((-(length(_e858)) * 0.072f)));
-                    let _e864 = face;
-                    let _e866 = unnamed.uHorizon;
-                    let _e867 = distanceHaze;
-                    face = mix(_e864, _e866, vec3(_e867));
-                    let _e870 = transmission_2;
-                    let _e871 = alpha;
-                    let _e873 = face;
-                    let _e875 = scatter_2;
-                    scatter_2 = (_e875 + (_e873 * (_e870 * _e871)));
-                    let _e877 = alpha;
-                    let _e879 = transmission_2;
-                    transmission_2 = (_e879 * (1f - _e877));
+                if (mass_4 > -0.5f) {
+                    uv_3 = mix(section, surface_1, vec3(0.2f)) * 2.45f + phase;
+                    curl = textureSample(uCloudNoise_image, uCloudNoise_sampler, uv_3);
+                    tuft_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, uv_3.zxy * 3f + curl.zwy * 0.24f);
+                    fray_2 = textureSample(uCloudNoise_image, uCloudNoise_sampler, uv_3.yzx * 8f + tuft_1.ywz * 0.17f);
+                    ragged = 0.93f * (curl[1u] - 0.5f) + 0.76f * (curl[2u] - 0.5f) + 0.71f * (tuft_1[2u] - 0.5f) + 0.33f * (fray_2[2u]
+                        - 0.5f);
+                    fibres = 0.7f * (tuft_1[1u] - 0.53f) + 0.34f * (fray_2[1u] - 0.51f);
+                    density_2 = mass_4 + ragged + (1f - tower_1) * (1.28f * fibres - 0.3f);
+                    baseLight = smoothstep(-0.077f, 0.073f, surface_1[1u] + 0.137f * (curl[1u] - 0.5f) + 0.073f * (tuft_1[2u] - 0.48f));
+                    thin_1 = mix(0.3f + 0.45f * smoothstep(-0.12f, 0.24f, fibres), 1f, tower_1);
+                    alpha = (1f - exp(-mix(1.6f, 2.8f, tower_1) * max(0f, density_2 + 0.18f))) * baseLight * thin_1;
+                    alpha = alpha * (smoothstep(0.035f, 0.4f, grown) * (1f - 0.87f * smoothstep(4.8f, 10.3f, length(centre_1))));
+                    relief_1 = dot(normalize(normal + vec3<f32>(0.00001f, 0.00001f, 0.00001f)), localSun);
+                    shadowSample = textureSample(uCloudNoise_image, uCloudNoise_sampler, (uv_3 + localSun * 0.095f).zxy * 3f + curl.zwy
+                        * 0.24f).z;
+                    light_2 = clamp(0.4f + 0.58f * relief_1 + 0.82f * (tuft_1[2u] - shadowSample) + 0.15f * (fray_2[2u] - 0.47f), 0f, 1f);
+                    upper_1 = smoothstep(-0.02f, 0.17f, surface_1[1u]);
+                    shade_3 = mix(unnamed.uZenith * 0.38f + unnamed.uAmbTop * 0.2f, unnamed.uZenith * 0.26f + unnamed.uAmbTop * 0.44f,
+                        vec3(upper_1));
+                    opt = max(0f, density_2 + 0.18f);
+                    through_2 = exp(-opt * (2.45f - 2.18f * light_2));
+                    powder_2 = 1f - exp(-opt * 4.2f);
+                    rim_3 = 1f - smoothstep(0.02f, 0.42f, density_2);
+                    direct_2 = through_2 * (0.045f + 0.76f * pow(light_2, 1.35f) + 0.08f * upper_1 + rim_3 * (0.06f + 0.56f
+                        * forward_2)) * (0.58f + 0.42f * powder_2);
+                    let shade3Value = shade_3;
+                    let uSunColValue = unnamed.uSunCol;
+                    let direct2Value = direct_2;
+                    cloudBounceThrough = through_2;
+                    let cloudBounceSample = cloudBounce(&cloudBounceThrough);
+                    face = shade3Value + uSunColValue * (direct2Value + 0.24f * cloudBounceSample);
+                    distanceHaze = 1f - exp(-length(centre_1) * 0.072f);
+                    face = mix(face, unnamed.uHorizon, vec3(distanceHaze));
+                    scatter_2 = scatter_2 + face * (transmission_2 * alpha);
+                    transmission_2 = transmission_2 * (1f - alpha);
                 }
             }
-            let _e882 = edgeT[0u];
-            let _e884 = edgeT[1u];
-            if (_e882 < _e884) {
-                let _e887 = edgeT[0u];
-                t_2 = _e887;
-                let _e889 = signRay[0u];
-                let _e891 = tile[0u];
-                tile[0u] = (_e891 + _e889);
-                let _e895 = stepT[0u];
-                let _e897 = edgeT[0u];
-                edgeT[0u] = (_e897 + _e895);
+            if (edgeT[0u] < edgeT[1u]) {
+                t_2 = edgeT[0u];
+                tile[0u] = tile[0u] + signRay[0u];
+                edgeT[0u] = edgeT[0u] + stepT[0u];
             } else {
-                let _e901 = edgeT[1u];
-                t_2 = _e901;
-                let _e903 = signRay[1u];
-                let _e905 = tile[1u];
-                tile[1u] = (_e905 + _e903);
-                let _e909 = stepT[1u];
-                let _e911 = edgeT[1u];
-                edgeT[1u] = (_e911 + _e909);
+                t_2 = edgeT[1u];
+                tile[1u] = tile[1u] + signRay[1u];
+                edgeT[1u] = edgeT[1u] + stepT[1u];
             }
             continue;
         } else {
             break;
         }
         continuing {
-            let _e914 = i_9;
-            i_9 = (_e914 + 1i);
+            i_9 = i_9 + 1i;
         }
     }
-    let _e916 = scatter_2;
-    let _e917 = transmission_2;
-    let _e921 = (_e916 / vec3(max(0.0001f, (1f - _e917))));
-    let _e922 = transmission_2;
-    let _e925 = (*d_7)[1u];
-    return vec4<f32>(_e921.x, _e921.y, _e921.z, ((1f - _e922) * smoothstep(0.014f, 0.08f, _e925)));
+    let scatter2Value = scatter_2 / vec3(max(0.0001f, 1f - transmission_2));
+    return vec4<f32>(scatter2Value.x, scatter2Value.y, scatter2Value.z, (1f - transmission_2) * smoothstep(0.014f, 0.08f, (*d_7)[1u]));
 }
 
-fn cloudLayer_u0028_vf3_u003b(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
+fn cloudLayer(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
     var convection: f32;
     var cumulus: vec4<f32>;
     var rain_1: f32;
-    var param_80: vec2<f32>;
-    var param_81: vec3<f32>;
+    var wmapP: vec2<f32>;
+    var fairCumulusD: vec3<f32>;
     var ray_1: vec2<f32>;
     var lightDir: vec3<f32>;
     var facing_3: f32;
@@ -2804,7 +1577,7 @@ fn cloudLayer_u0028_vf3_u003b(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
     var h_6: f32;
     var P_3: vec2<f32>;
     var weather_1: vec2<f32>;
-    var param_82: vec2<f32>;
+    var wmapP2: vec2<f32>;
     var deck_2: f32;
     var wet: f32;
     var cell_2: vec3<f32>;
@@ -2813,10 +1586,10 @@ fn cloudLayer_u0028_vf3_u003b(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
     var fray_3: vec4<f32>;
     var street: f32;
     var swept: vec3<f32>;
-    var param_83: vec3<f32>;
+    var windStreetCell: vec3<f32>;
     var billowCell: vec3<f32>;
     var envelope: f32;
-    var param_84: vec3<f32>;
+    var cloudShapeP: vec3<f32>;
     var puff: f32;
     var lobes_1: f32;
     var shape: f32;
@@ -2826,7 +1599,7 @@ fn cloudLayer_u0028_vf3_u003b(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
     var opacity_5: f32;
     var towardSun: vec3<f32>;
     var sunProbe: f32;
-    var param_85: vec3<f32>;
+    var cloudShapeP2: vec3<f32>;
     var blocker_3: f32;
     var lighting: f32;
     var underside_1: f32;
@@ -2840,297 +1613,127 @@ fn cloudLayer_u0028_vf3_u003b(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
     var shade_4: vec3<f32>;
     var direct_3: vec3<f32>;
     var altitude_1: f32;
-    var param_86: vec3<f32>;
-    var param_87: f32;
+    var lightningSourceP: vec3<f32>;
+    var lightningSourceOptical: f32;
     var alpha_1: f32;
     var haze_1: vec3<f32>;
     var cloud_3: vec3<f32>;
     var lowDeck: f32;
     var result: vec4<f32>;
-
-    let _e173 = unnamed.uSunDir[1u];
-    let _e176 = unnamed.uSkyFog;
-    let _e182 = unnamed.uSquall[0u];
-    let _e186 = unnamed.uStratus;
-    convection = (((smoothstep(0.028f, 0.3f, _e173) * (1f - smoothstep(0.14f, 0.55f, _e176))) * (1f - _e182)) * (1f - _e186));
+    // Solar heating builds the scattered towers. Rain and the nocturnal
+    // stratified layer keep their own cloud field.
+    convection = smoothstep(0.028f, 0.3f, unnamed.uSunDir[1u]) * (1f - smoothstep(0.14f, 0.55f, unnamed.uSkyFog)) * (1f
+        - unnamed.uSquall[0u]) * (1f - unnamed.uStratus);
     cumulus = vec4<f32>(0f, 0f, 0f, 0f);
-    let _e189 = convection;
-    if (_e189 > 0.001f) {
-        let _e191 = (*d_8);
-        let _e194 = unnamed.uCloudBase;
-        let _e196 = (*d_8)[1u];
-        param_80 = (_e191.xz * (_e194 / max(_e196, 0.13f)));
-        let _e200 = wmap_u0028_vf2_u003b((&param_80));
-        rain_1 = _e200.y;
-        let _e202 = rain_1;
-        let _e205 = convection;
-        convection = (_e205 * (1f - smoothstep(0.18f, 0.68f, _e202)));
-        let _e207 = convection;
-        if (_e207 > 0.001f) {
-            let _e209 = (*d_8);
-            param_81 = _e209;
-            let _e210 = fairCumulus_u0028_vf3_u003b((&param_81));
-            cumulus = _e210;
+    if (convection > 0.001f) {
+        wmapP = (*d_8).xz * (unnamed.uCloudBase / max((*d_8)[1u], 0.13f));
+        let wmapSample = wmap(&wmapP);
+        rain_1 = wmapSample.y;
+        convection = convection * (1f - smoothstep(0.18f, 0.68f, rain_1));
+        if (convection > 0.001f) {
+            fairCumulusD = *d_8;
+            let fairCumulusSample = fairCumulus(&fairCumulusD);
+            cumulus = fairCumulusSample;
         }
-        let _e211 = convection;
-        if (_e211 > 0.999f) {
-            let _e213 = cumulus;
-            return _e213;
+        if (convection > 0.999f) {
+            return cumulus;
         }
     }
-    let _e214 = (*d_8);
-    let _e217 = (*d_8)[1u];
-    ray_1 = (_e214.xz / vec2(max((_e217 + 0.025f), 0.035f)));
-    let _e223 = unnamed.uSunDir;
-    let _e225 = unnamed.uMoonDir;
-    let _e227 = unnamed.uNight;
-    lightDir = mix(_e223, _e225, vec3(_e227));
-    let _e230 = (*d_8);
-    let _e232 = unnamed.uSunDir;
-    facing_3 = pow(max(dot(_e230, _e232), 0f), 7f);
-    let _e236 = (*d_8);
-    let _e238 = unnamed.uMoonDir;
-    moonFacing = clamp((0.5f + (0.5f * dot(_e236, _e238))), 0f, 1f);
-    let _e244 = unnamed.uSunCol;
-    let _e246 = unnamed.uMoonCol;
-    let _e247 = moonFacing;
-    let _e249 = moonFacing;
-    let _e251 = moonFacing;
-    light_3 = (_e244 + (_e246 * (0.14f + (((0.78f * _e247) * _e249) * _e251))));
+    ray_1 = (*d_8).xz / vec2(max((*d_8)[1u] + 0.025f, 0.035f));
+    lightDir = mix(unnamed.uSunDir, unnamed.uMoonDir, vec3(unnamed.uNight));
+    facing_3 = pow(max(dot(*d_8, unnamed.uSunDir), 0f), 7f);
+    moonFacing = clamp(0.5f + 0.5f * dot(*d_8, unnamed.uMoonDir), 0f, 1f);
+    light_3 = unnamed.uSunCol + unnamed.uMoonCol * (0.14f + 0.78f * moonFacing * moonFacing * moonFacing);
     scatter_3 = vec3<f32>(0f, 0f, 0f);
     transmission_3 = 1f;
-    let _e258 = unnamed.uSunDir[1u];
-    let _e262 = unnamed.uSquall[0u];
-    let _e266 = unnamed.uStratus;
-    clearDay = ((smoothstep(-0.15f, 0.1f, _e258) * (1f - _e262)) * (1f - _e266));
-    let _e270 = (*d_8)[1u];
-    let _e274 = (*d_8)[1u];
-    let _e277 = clearDay;
-    thickness_1 = mix(mix(105f, 440f, smoothstep(0.07f, 0.42f, _e270)), mix(205f, 585f, smoothstep(0.09f, 0.5f, _e274)), _e277);
-    let _e280 = unnamed.uCloudWind;
-    let _e284 = clearDay;
-    stable = ((1f - smoothstep(0.035f, 0.26f, length(_e280))) * _e284);
-    let _e286 = stable;
-    let _e289 = thickness_1;
-    thickness_1 = (_e289 * (1f - (0.39f * _e286)));
-    let _e292 = (*d_8)[1u];
-    let _e294 = (*d_8)[1u];
-    let _e297 = unnamed.uCloudBase;
-    slope_2 = sqrt(((_e292 * _e294) + ((2f * _e297) / 145000f)));
-    let _e303 = unnamed.uCloudBase;
-    let _e305 = slope_2;
-    let _e307 = (*d_8)[1u];
-    baseRange = ((2f * _e303) / (_e305 + _e307));
+    clearDay = smoothstep(-0.15f, 0.1f, unnamed.uSunDir[1u]) * (1f - unnamed.uSquall[0u]) * (1f - unnamed.uStratus);
+    thickness_1 = mix(mix(105f, 440f, smoothstep(0.07f, 0.42f, (*d_8)[1u])), mix(205f, 585f, smoothstep(0.09f, 0.5f, (*d_8)[1u])),
+        clearDay);
+    stable = (1f - smoothstep(0.035f, 0.26f, length(unnamed.uCloudWind))) * clearDay;
+    thickness_1 = thickness_1 * (1f - 0.39f * stable);
+    slope_2 = sqrt((*d_8)[1u] * (*d_8)[1u] + 2f * unnamed.uCloudBase / 145000f);
+    baseRange = 2f * unnamed.uCloudBase / (slope_2 + (*d_8)[1u]);
     i_10 = 0i;
     loop {
-        let _e310 = i_10;
-        if (_e310 < 10i) {
-            let _e312 = i_10;
-            h_6 = ((f32(_e312) + 0.5f) * 0.1f);
-            let _e316 = ray_1;
-            let _e318 = unnamed.uCloudBase;
-            let _e319 = h_6;
-            let _e320 = thickness_1;
-            let _e324 = (*d_8);
-            let _e326 = baseRange;
-            let _e327 = h_6;
-            let _e328 = thickness_1;
-            let _e330 = slope_2;
-            let _e334 = clearDay;
-            P_3 = mix((_e316 * (_e318 + (_e319 * _e320))), (_e324.xz * (_e326 + ((_e327 * _e328) / _e330))), vec2(_e334));
-            let _e337 = P_3;
-            param_82 = _e337;
-            let _e338 = wmap_u0028_vf2_u003b((&param_82));
-            weather_1 = _e338;
-            let _e340 = weather_1[0u];
-            deck_2 = smoothstep(0.54f, 0.93f, _e340);
-            let _e343 = weather_1[1u];
-            wet = smoothstep(0.18f, 0.92f, _e343);
-            let _e345 = P_3;
-            let _e347 = unnamed.uCloudOrigin;
-            let _e352 = unnamed.uCloudOff;
-            let _e353 = (((_e345 + _e347) / vec2(1024f)) - _e352);
-            let _e354 = h_6;
-            cell_2 = (vec3<f32>(_e353.x, _e353.y, ((_e354 * 0.94f) + 3f)) / vec3(32f));
-            let _e362 = clearDay;
-            let _e363 = wet;
-            daylight = (_e362 * (1f - _e363));
-            let _e366 = cell_2;
-            let _e371 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e366.yzx * 25f) + vec3(0.45f)));
-            curls_1 = _e371;
-            let _e372 = cell_2;
-            let _e375 = curls_1;
-            let _e379 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e372.zxy * 94f) + (_e375.wzy * 0.12f)));
-            fray_3 = _e379;
+        if (i_10 < 10i) {
+            h_6 = (f32(i_10) + 0.5f) * 0.1f;
+            P_3 = mix(ray_1 * (unnamed.uCloudBase + h_6 * thickness_1), (*d_8).xz * (baseRange + h_6 * thickness_1 / slope_2),
+                vec2(clearDay));
+            wmapP2 = P_3;
+            let wmapSample2 = wmap(&wmapP2);
+            weather_1 = wmapSample2;
+            deck_2 = smoothstep(0.54f, 0.93f, weather_1[0u]);
+            wet = smoothstep(0.18f, 0.92f, weather_1[1u]);
+            let p3Value = (P_3 + unnamed.uCloudOrigin) / vec2(1024f) - unnamed.uCloudOff;
+            cell_2 = vec3<f32>(p3Value.x, p3Value.y, h_6 * 0.94f + 3f) / vec3(32f);
+            daylight = clearDay * (1f - wet);
+            curls_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, cell_2.yzx * 25f + vec3(0.45f));
+            fray_3 = textureSample(uCloudNoise_image, uCloudNoise_sampler, cell_2.zxy * 94f + curls_1.wzy * 0.12f);
             street = 0f;
-            let _e382 = unnamed.uCloudWeather[0u];
-            if (_e382 > 0.002f) {
-                let _e384 = cell_2;
-                let _e385 = curls_1;
-                let _e389 = ((_e385.wy - vec2(0.5f)) * 0.002f);
-                swept = (_e384 + vec3<f32>(_e389.x, _e389.y, 0f));
-                let _e394 = swept;
-                param_83 = _e394;
-                let _e395 = windStreet_u0028_vf3_u003b((&param_83));
-                let _e399 = unnamed.uCloudWeather[0u];
-                let _e401 = wet;
-                street = (((0.5f - _e395) * _e399) * (1f - (0.75f * _e401)));
+            if (unnamed.uCloudWeather[0u] > 0.002f) {
+                let cell2Value = cell_2;
+                let curls1Value = (curls_1.wy - vec2(0.5f)) * 0.002f;
+                swept = cell2Value + vec3<f32>(curls1Value.x, curls1Value.y, 0f);
+                windStreetCell = swept;
+                let windStreetSample = windStreet(&windStreetCell);
+                street = (0.5f - windStreetSample) * unnamed.uCloudWeather[0u] * (1f - 0.75f * wet);
             }
-            let _e405 = cell_2;
-            let _e406 = curls_1;
-            let _e410 = daylight;
-            billowCell = (_e405 + ((_e406.ywz - vec3(0.5f)) * (0.018f * _e410)));
-            let _e414 = billowCell;
-            param_84 = _e414;
-            let _e415 = cloudShape_u0028_vf3_u003b((&param_84));
-            envelope = _e415;
-            let _e416 = stable;
-            if (_e416 > 0.002f) {
-                let _e418 = cell_2;
-                let _e421 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e418 * 2f) + vec3<f32>(0.43f, 0.16f, 0.39f)));
-                puff = _e421.x;
-                let _e423 = envelope;
-                let _e424 = envelope;
-                let _e426 = puff;
-                let _e429 = stable;
-                envelope = mix(_e423, ((0.4f * _e424) + (0.6f * _e426)), _e429);
+            // Curl the edge of each cumulus into lobes; the moist updraft fills the
+            // core while smaller eddies entrain clear air around its rim.
+            billowCell = cell_2 + (curls_1.ywz - vec3(0.5f)) * (0.018f * daylight);
+            cloudShapeP = billowCell;
+            let cloudShapeSample = cloudShape(&cloudShapeP);
+            envelope = cloudShapeSample;
+            if (stable > 0.002f) {
+                // Gentle onshore flow leaves small, separated puffs below the inversion.
+                puff = textureSample(uCloudNoise_image, uCloudNoise_sampler, cell_2 * 2f + vec3<f32>(0.43f, 0.16f, 0.39f)).x;
+                envelope = mix(envelope, 0.4f * envelope + 0.6f * puff, stable);
             }
-            let _e432 = curls_1[2u];
-            let _e436 = fray_3[2u];
-            let _e441 = fray_3[0u];
-            lobes_1 = (((0.35f * (_e432 - 0.5f)) + (0.17f * (_e436 - 0.49f))) + (0.035f * (_e441 - 0.5f)));
-            let _e445 = envelope;
-            let _e446 = daylight;
-            let _e447 = lobes_1;
-            shape = (_e445 + (_e446 * _e447));
-            let _e450 = h_6;
-            profile = (abs((_e450 - 0.44f)) * 1.9f);
-            let _e455 = weather_1[0u];
-            let _e457 = profile;
-            let _e459 = profile;
-            let _e462 = street;
-            threshold_2 = ((mix(0.68f, 0.32f, _e455) + ((0.12f * _e457) * _e459)) + (0.93f * _e462));
-            let _e465 = daylight;
-            let _e466 = deck_2;
-            let _e469 = h_6;
-            let _e474 = stable;
-            let _e475 = profile;
-            let _e480 = threshold_2;
-            threshold_2 = (_e480 + (((_e465 * (1f - _e466)) * (0.047f + (0.085f * smoothstep(0.48f, 0.86f, _e469)))) + (_e474 * (0.065f + (0.075f * _e475)))));
-            let _e482 = shape;
-            let _e483 = threshold_2;
-            let _e486 = deck_2;
-            let _e487 = wet;
-            let _e491 = h_6;
-            let _e495 = wet;
-            depth = ((max((_e482 - _e483), 0f) + ((_e486 * (0.035f + (0.07f * _e487))) * (1f - _e491))) * mix(3.3f, 5.2f, _e495));
-            let _e498 = depth;
-            let _e500 = daylight;
-            let _e505 = (*d_8)[1u];
-            opacity_5 = (1f - exp(((-(_e498) * (1f + (0.5f * _e500))) / max((_e505 + 0.12f), 0.19f))));
-            let _e511 = lightDir;
-            let _e513 = daylight;
-            towardSun = ((_e511.xzy * mix(0.47f, 0.87f, _e513)) / vec3(32f));
-            let _e518 = billowCell;
-            let _e519 = towardSun;
-            param_85 = (_e518 + _e519);
-            let _e521 = cloudShape_u0028_vf3_u003b((&param_85));
-            sunProbe = _e521;
-            let _e522 = sunProbe;
-            let _e523 = threshold_2;
-            blocker_3 = max((_e522 - _e523), 0f);
-            let _e526 = blocker_3;
-            let _e528 = depth;
-            lighting = exp(((-7f * _e526) - (1.3f * _e528)));
-            let _e532 = shape;
-            underside_1 = clamp((0.65f + ((_e532 - 0.5f) * 1.75f)), 0.29f, 1f);
-            let _e538 = unnamed.uZenith;
-            let _e541 = unnamed.uAmbTop;
-            let _e545 = unnamed.uAmbTop;
-            let _e547 = h_6;
-            base_3 = mix(((_e538 * 0.56f) + (_e541 * 0.08f)), (_e545 * 0.69f), vec3(_e547));
-            let _e550 = underside_1;
-            let _e552 = deck_2;
-            let _e554 = wet;
-            let _e557 = base_3;
-            base_3 = (_e557 * (mix(1f, mix(0.24f, 0.74f, _e550), _e552) * mix(1f, 0.65f, _e554)));
-            let _e559 = base_3;
-            let _e560 = light_3;
-            let _e561 = facing_3;
-            let _e565 = lighting;
-            let _e567 = wet;
-            lit_3 = (_e559 + (((_e560 * (0.31f + (0.16f * _e561))) * _e565) * (1f - (0.71f * _e567))));
-            let _e572 = daylight;
-            if (_e572 > 0.001f) {
-                let _e574 = shape;
-                let _e575 = threshold_2;
-                rim_4 = clamp(((_e574 - _e575) * 5f), 0f, 1f);
-                let _e579 = envelope;
-                let _e580 = sunProbe;
-                relief_2 = clamp((0.45f + (3.9f * (_e579 - _e580))), 0f, 1f);
-                let _e585 = blocker_3;
-                let _e587 = depth;
-                let _e591 = relief_2;
-                transmissionSun = (exp(((-11f * _e585) - (1.65f * _e587))) * (0.34f + (0.87f * _e591)));
-                let _e595 = cell_2;
-                let _e596 = towardSun;
-                let _e603 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e595 + (_e596 * 0.18f)).yzx * 25f) + vec3(0.45f)));
-                sunwardLobe = _e603.z;
-                let _e606 = curls_1[2u];
-                let _e607 = sunwardLobe;
-                let _e612 = fray_3[2u];
-                tuft_2 = clamp(((0.82f + (5.2f * (_e606 - _e607))) + (2.7f * (_e612 - 0.47f))), 0.16f, 1.75f);
-                let _e618 = unnamed.uZenith;
-                let _e621 = unnamed.uAmbTop;
-                let _e625 = unnamed.uAmbTop;
-                let _e627 = h_6;
-                shade_4 = mix(((_e618 * 0.43f) + (_e621 * 0.17f)), (_e625 * 0.82f), vec3(smoothstep(0.16f, 0.85f, _e627)));
-                let _e631 = light_3;
-                let _e632 = facing_3;
-                let _e636 = transmissionSun;
-                let _e638 = tuft_2;
-                direct_3 = (((_e631 * (0.56f + (0.12f * _e632))) * _e636) * _e638);
-                let _e640 = lit_3;
-                let _e641 = shade_4;
-                let _e642 = direct_3;
-                let _e643 = rim_4;
-                let _e648 = daylight;
-                let _e649 = deck_2;
-                lit_3 = mix(_e640, (_e641 + (_e642 * (1f - (0.28f * _e643)))), vec3((_e648 * (1f - _e649))));
+            lobes_1 = 0.35f * (curls_1[2u] - 0.5f) + 0.17f * (fray_3[2u] - 0.49f) + 0.035f * (fray_3[0u] - 0.5f);
+            shape = envelope + daylight * lobes_1;
+            profile = abs(h_6 - 0.44f) * 1.9f;
+            threshold_2 = mix(0.68f, 0.32f, weather_1[0u]) + 0.12f * profile * profile + 0.93f * street;
+            threshold_2 = threshold_2 + (daylight * (1f - deck_2) * (0.047f + 0.085f * smoothstep(0.48f, 0.86f, h_6)) + stable
+                * (0.065f + 0.075f * profile));
+            depth = (max(shape - threshold_2, 0f) + deck_2 * (0.035f + 0.07f * wet) * (1f - h_6)) * mix(3.3f, 5.2f, wet);
+            opacity_5 = 1f - exp(-depth * (1f + 0.5f * daylight) / max((*d_8)[1u] + 0.12f, 0.19f));
+            towardSun = lightDir.xzy * mix(0.47f, 0.87f, daylight) / vec3(32f);
+            cloudShapeP2 = billowCell + towardSun;
+            let cloudShapeSample2 = cloudShape(&cloudShapeP2);
+            sunProbe = cloudShapeSample2;
+            blocker_3 = max(sunProbe - threshold_2, 0f);
+            lighting = exp(-7f * blocker_3 - 1.3f * depth);
+            underside_1 = clamp(0.65f + (shape - 0.5f) * 1.75f, 0.29f, 1f);
+            base_3 = mix(unnamed.uZenith * 0.56f + unnamed.uAmbTop * 0.08f, unnamed.uAmbTop * 0.69f, vec3(h_6));
+            base_3 = base_3 * (mix(1f, mix(0.24f, 0.74f, underside_1), deck_2) * mix(1f, 0.65f, wet));
+            lit_3 = base_3 + light_3 * (0.31f + 0.16f * facing_3) * lighting * (1f - 0.71f * wet);
+            if (daylight > 0.001f) {
+                rim_4 = clamp((shape - threshold_2) * 5f, 0f, 1f);
+                relief_2 = clamp(0.45f + 3.9f * (envelope - sunProbe), 0f, 1f);
+                transmissionSun = exp(-11f * blocker_3 - 1.65f * depth) * (0.34f + 0.87f * relief_2);
+                sunwardLobe = textureSample(uCloudNoise_image, uCloudNoise_sampler, (cell_2 + towardSun * 0.18f).yzx * 25f + vec3(0.45f)).z;
+                tuft_2 = clamp(0.82f + 5.2f * (curls_1[2u] - sunwardLobe) + 2.7f * (fray_3[2u] - 0.47f), 0.16f, 1.75f);
+                shade_4 = mix(unnamed.uZenith * 0.43f + unnamed.uAmbTop * 0.17f, unnamed.uAmbTop * 0.82f, vec3(smoothstep(0.16f, 0.85f,
+                    h_6)));
+                direct_3 = light_3 * (0.56f + 0.12f * facing_3) * transmissionSun * tuft_2;
+                lit_3 = mix(lit_3, shade_4 + direct_3 * (1f - 0.28f * rim_4), vec3(daylight * (1f - deck_2)));
             }
-            let _e655 = unnamed.uGlowCol;
-            let _e656 = facing_3;
-            let _e658 = lighting;
-            let _e661 = wet;
-            let _e665 = lit_3;
-            lit_3 = (_e665 + ((((_e655 * _e656) * _e658) * 0.37f) * (1f - (0.78f * _e661))));
-            let _e669 = unnamed.uStrike[3u];
-            if (_e669 > 0.001f) {
-                let _e672 = unnamed.uCloudBase;
-                let _e673 = h_6;
-                let _e674 = thickness_1;
-                altitude_1 = (_e672 + (_e673 * _e674));
-                let _e678 = unnamed.uSkyEye;
-                let _e680 = P_3[0u];
-                let _e681 = altitude_1;
-                let _e683 = P_3[1u];
-                let _e686 = depth;
-                param_86 = (_e678 + vec3<f32>(_e680, _e681, _e683));
-                param_87 = (_e686 * 0.35f);
-                let _e688 = lightningSource_u0028_vf3_u003b_f1_u003b((&param_86), (&param_87));
-                let _e689 = lit_3;
-                lit_3 = (_e689 + _e688);
+            lit_3 = lit_3 + unnamed.uGlowCol * facing_3 * lighting * 0.37f * (1f - 0.78f * wet);
+            if (unnamed.uStrike[3u] > 0.001f) {
+                altitude_1 = unnamed.uCloudBase + h_6 * thickness_1;
+                let uSkyEyeValue = unnamed.uSkyEye;
+                let p30uValue = P_3[0u];
+                let altitude1Value = altitude_1;
+                let p31uValue = P_3[1u];
+                let depthValue = depth;
+                lightningSourceP = uSkyEyeValue + vec3<f32>(p30uValue, altitude1Value, p31uValue);
+                lightningSourceOptical = depthValue * 0.35f;
+                let lightningSourceSample = lightningSource(&lightningSourceP, &lightningSourceOptical);
+                lit_3 = lit_3 + lightningSourceSample;
             }
-            let _e691 = transmission_3;
-            let _e692 = opacity_5;
-            let _e694 = lit_3;
-            let _e696 = scatter_3;
-            scatter_3 = (_e696 + (_e694 * (_e691 * _e692)));
-            let _e698 = opacity_5;
-            let _e700 = transmission_3;
-            transmission_3 = (_e700 * (1f - _e698));
-            let _e702 = transmission_3;
-            if (_e702 < 0.012f) {
+            scatter_3 = scatter_3 + lit_3 * (transmission_3 * opacity_5);
+            transmission_3 = transmission_3 * (1f - opacity_5);
+            if (transmission_3 < 0.012f) {
                 break;
             }
             continue;
@@ -3138,50 +1741,28 @@ fn cloudLayer_u0028_vf3_u003b(d_8: ptr<function, vec3<f32>>) -> vec4<f32> {
             break;
         }
         continuing {
-            let _e704 = i_10;
-            i_10 = (_e704 + 1i);
+            i_10 = i_10 + 1i;
         }
     }
-    let _e706 = transmission_3;
-    alpha_1 = (1f - _e706);
-    let _e709 = unnamed.uZenith;
-    let _e711 = unnamed.uHorizon;
-    haze_1 = mix(_e709, _e711, vec3(0.78f));
-    let _e714 = scatter_3;
-    let _e715 = alpha_1;
-    let _e719 = haze_1;
-    let _e721 = (*d_8)[1u];
-    cloud_3 = mix((_e714 / vec3(max(_e715, 0.0001f))), _e719, vec3((1f - exp((-0.052f / max(_e721, 0.01f))))));
-    let _e729 = unnamed.uCloudBase;
-    lowDeck = (1f - smoothstep(420f, 1170f, _e729));
-    let _e732 = lowDeck;
-    let _e735 = (*d_8)[1u];
-    let _e737 = alpha_1;
-    alpha_1 = (_e737 * smoothstep(0.015f, mix(0.19f, 0.065f, _e732), _e735));
-    let _e739 = convection;
-    if (_e739 < 0.001f) {
-        let _e741 = cloud_3;
-        let _e742 = alpha_1;
-        return vec4<f32>(_e741.x, _e741.y, _e741.z, _e742);
+    alpha_1 = 1f - transmission_3;
+    haze_1 = mix(unnamed.uZenith, unnamed.uHorizon, vec3(0.78f));
+    cloud_3 = mix(scatter_3 / vec3(max(alpha_1, 0.0001f)), haze_1, vec3(1f - exp(-0.052f / max((*d_8)[1u], 0.01f))));
+    lowDeck = 1f - smoothstep(420f, 1170f, unnamed.uCloudBase);
+    alpha_1 = alpha_1 * smoothstep(0.015f, mix(0.19f, 0.065f, lowDeck), (*d_8)[1u]);
+    if (convection < 0.001f) {
+        let cloud3Value = cloud_3;
+        return vec4<f32>(cloud3Value.x, cloud3Value.y, cloud3Value.z, alpha_1);
     }
-    let _e747 = cloud_3;
-    let _e748 = alpha_1;
-    let _e749 = (_e747 * _e748);
-    let _e750 = alpha_1;
-    let _e755 = cumulus;
-    let _e758 = cumulus[3u];
-    let _e759 = (_e755.xyz * _e758);
-    let _e761 = cumulus[3u];
-    let _e766 = convection;
-    result = mix(vec4<f32>(_e749.x, _e749.y, _e749.z, _e750), vec4<f32>(_e759.x, _e759.y, _e759.z, _e761), vec4(_e766));
-    let _e769 = result;
-    let _e772 = result[3u];
-    let _e775 = (_e769.xyz / vec3(max(0.0001f, _e772)));
-    let _e777 = result[3u];
-    return vec4<f32>(_e775.x, _e775.y, _e775.z, _e777);
+    let cloud3Value2 = cloud_3 * alpha_1;
+    let alpha1Value = alpha_1;
+    let cumulusValue = cumulus.xyz * cumulus[3u];
+    result = mix(vec4<f32>(cloud3Value2.x, cloud3Value2.y, cloud3Value2.z, alpha1Value), vec4<f32>(cumulusValue.x, cumulusValue.y,
+        cumulusValue.z, cumulus[3u]), vec4(convection));
+    let resultValue = result.xyz / vec3(max(0.0001f, result[3u]));
+    return vec4<f32>(resultValue.x, resultValue.y, resultValue.z, result[3u]);
 }
 
-fn mirrorCumulus_u0028_vf3_u003b(ray_2: ptr<function, vec3<f32>>) -> vec4<f32> {
+fn mirrorCumulus(ray_2: ptr<function, vec3<f32>>) -> vec4<f32> {
     var bearing_1: vec2<f32>;
     var flank_2: vec2<f32>;
     var sector_1: f32;
@@ -3190,11 +1771,11 @@ fn mirrorCumulus_u0028_vf3_u003b(ray_2: ptr<function, vec3<f32>>) -> vec4<f32> {
     var k_1: i32;
     var id_1: f32;
     var seed_1: f32;
-    var param_88: vec2<f32>;
+    var hash12P: vec2<f32>;
     var az_1: f32;
     var axis_2: vec2<f32>;
     var radius_1: f32;
-    var param_89: vec2<f32>;
+    var hash12P2: vec2<f32>;
     var center: vec2<f32>;
     var range_4: f32;
     var across_2: f32;
@@ -3203,20 +1784,20 @@ fn mirrorCumulus_u0028_vf3_u003b(ray_2: ptr<function, vec3<f32>>) -> vec4<f32> {
     var p_14: vec2<f32>;
     var uv_4: vec2<f32>;
     var rolls_1: f32;
-    var param_90: vec2<f32>;
+    var fbm3P: vec2<f32>;
     var fray_4: f32;
-    var param_91: vec2<f32>;
+    var fbm3P2: vec2<f32>;
     var grain: f32;
-    var param_92: vec2<f32>;
+    var vnoiseP: vec2<f32>;
     var mass_5: f32;
     var relief_3: f32;
     var j_2: i32;
     var n_1: f32;
     var a_3: f32;
-    var param_93: vec2<f32>;
+    var hash12P3: vec2<f32>;
     var cx: f32;
     var updraft: f32;
-    var param_94: vec2<f32>;
+    var hash12P4: vec2<f32>;
     var extent: vec2<f32>;
     var q_4: vec2<f32>;
     var body_2: f32;
@@ -3226,279 +1807,147 @@ fn mirrorCumulus_u0028_vf3_u003b(ray_2: ptr<function, vec3<f32>>) -> vec4<f32> {
     var alpha_2: f32;
     var toward: vec2<f32>;
     var sunward_1: f32;
-    var param_95: vec2<f32>;
+    var fbm3P3: vec2<f32>;
     var swell: f32;
     var volume: f32;
     var upper_2: f32;
     var curlLight: f32;
-    var param_96: vec2<f32>;
+    var fbm3P4: vec2<f32>;
     var rim_5: f32;
     var dark: vec3<f32>;
     var daylight_1: vec3<f32>;
     var face_1: vec3<f32>;
-    var phi_5037_: bool;
-
-    let _e143 = (*ray_2);
-    bearing_1 = normalize((_e143.xz + vec2(0.000001f)));
-    let _e149 = bearing_1[1u];
-    let _e151 = bearing_1[0u];
-    flank_2 = vec2<f32>(_e149, -(_e151));
-    let _e155 = bearing_1[0u];
-    let _e157 = bearing_1[1u];
-    sector_1 = floor(((atan2(_e155, _e157) * 0.7957747f) + 0.5f));
+    var conditionOutsideCloudStrip: bool;
+    bearing_1 = normalize((*ray_2).xz + vec2(0.000001f));
+    flank_2 = vec2<f32>(bearing_1[1u], -bearing_1[0u]);
+    sector_1 = floor(atan2(bearing_1[0u], bearing_1[1u]) * 0.7957747f + 0.5f);
     transmission_4 = 1f;
     scatter_4 = vec3<f32>(0f, 0f, 0f);
     k_1 = -1i;
     loop {
-        let _e162 = k_1;
-        if (_e162 <= 1i) {
-            let _e164 = sector_1;
-            let _e165 = k_1;
-            let _e167 = (_e164 + f32(_e165));
-            id_1 = (_e167 - (floor((_e167 / 5f)) * 5f));
-            let _e172 = id_1;
-            param_88 = vec2<f32>(_e172, 19.6f);
-            let _e174 = hash12_u0028_vf2_u003b((&param_88));
-            seed_1 = _e174;
-            let _e175 = id_1;
-            let _e177 = seed_1;
-            az_1 = (((_e175 - 0.065f) + (0.23f * (_e177 - 0.5f))) * 1.2566371f);
-            let _e182 = az_1;
-            let _e184 = az_1;
-            axis_2 = vec2<f32>(sin(_e182), cos(_e184));
-            let _e187 = id_1;
-            param_89 = vec2<f32>(_e187, 31.8f);
-            let _e189 = hash12_u0028_vf2_u003b((&param_89));
-            radius_1 = mix(1330f, 1790f, _e189);
-            let _e192 = unnamed.uMirrorSkyCenter;
-            let _e193 = axis_2;
-            let _e194 = seed_1;
-            let _e201 = unnamed.uCloudOff[0u];
-            let _e203 = id_1;
-            let _e208 = unnamed.uCloudOff[1u];
-            let _e210 = id_1;
-            center = ((_e192 + (_e193 * (6700f + (1550f * _e194)))) + (vec2<f32>(sin(((_e201 * 0.7f) + _e203)), cos(((_e208 * 0.8f) + _e210))) * 180f));
-            let _e216 = center;
-            let _e217 = bearing_1;
-            range_4 = dot(_e216, _e217);
-            let _e219 = center;
-            let _e220 = flank_2;
-            let _e223 = radius_1;
-            across_2 = (-(dot(_e219, _e220)) / _e223);
-            let _e225 = range_4;
-            let _e226 = (_e225 < 2800f);
-            phi_5037_ = _e226;
-            if !(_e226) {
-                let _e228 = across_2;
-                phi_5037_ = (abs(_e228) > 1.65f);
+        if (k_1 <= 1i) {
+            let sector1Value = sector_1 + f32(k_1);
+            id_1 = sector1Value - floor(sector1Value / 5f) * 5f;
+            hash12P = vec2<f32>(id_1, 19.6f);
+            let hash12Sample = hash12(&hash12P);
+            seed_1 = hash12Sample;
+            az_1 = (id_1 - 0.065f + 0.23f * (seed_1 - 0.5f)) * 1.2566371f;
+            axis_2 = vec2<f32>(sin(az_1), cos(az_1));
+            hash12P2 = vec2<f32>(id_1, 31.8f);
+            let hash12Sample2 = hash12(&hash12P2);
+            radius_1 = mix(1330f, 1790f, hash12Sample2);
+            center = unnamed.uMirrorSkyCenter + axis_2 * (6700f + 1550f * seed_1) + vec2<f32>(sin(unnamed.uCloudOff[0u] * 0.7f + id_1),
+                cos(unnamed.uCloudOff[1u] * 0.8f + id_1)) * 180f;
+            range_4 = dot(center, bearing_1);
+            across_2 = -dot(center, flank_2) / radius_1;
+            let range4Value = (range_4 < 2800f);
+            conditionOutsideCloudStrip = range4Value;
+            if !(range4Value) {
+                conditionOutsideCloudStrip = (abs(across_2) > 1.65f);
             }
-            let _e232 = phi_5037_;
-            if _e232 {
+            if conditionOutsideCloudStrip {
                 continue;
             }
-            let _e234 = (*ray_2)[1u];
-            let _e235 = (*ray_2);
-            let _e240 = range_4;
-            altitude_2 = ((_e234 / max(length(_e235.xz), 0.08f)) * _e240);
-            let _e242 = altitude_2;
-            let _e244 = seed_1;
-            let _e247 = radius_1;
-            height = (((_e242 - 220f) - (115f * _e244)) / _e247);
-            let _e249 = height;
-            let _e251 = height;
-            if ((_e249 < -0.08f) || (_e251 > 1.67f)) {
+            altitude_2 = (*ray_2)[1u] / max(length((*ray_2).xz), 0.08f) * range_4;
+            height = (altitude_2 - 220f - 115f * seed_1) / radius_1;
+            let heightValue = height;
+            let heightValue2 = height;
+            if ((heightValue < -0.08f) || (heightValue2 > 1.67f)) {
                 continue;
             }
-            let _e254 = across_2;
-            let _e255 = height;
-            p_14 = vec2<f32>(_e254, _e255);
-            let _e257 = p_14;
-            let _e259 = id_1;
-            let _e264 = unnamed.uCloudOff;
-            uv_4 = (((_e257 * vec2<f32>(2.8f, 3.5f)) + vec2<f32>((8f * _e259), 12.6f)) - (_e264 * 0.16f));
-            let _e267 = uv_4;
-            param_90 = _e267;
-            let _e268 = fbm3_u0028_vf2_u003b((&param_90));
-            rolls_1 = _e268;
-            let _e269 = uv_4;
-            let _e271 = rolls_1;
-            param_91 = ((_e269 * 4.1f) + vec2((_e271 * 2.7f)));
-            let _e275 = fbm3_u0028_vf2_u003b((&param_91));
-            fray_4 = _e275;
-            let _e276 = uv_4;
-            let _e278 = fray_4;
-            param_92 = ((_e276 * 21f) + vec2((_e278 * 3f)));
-            let _e282 = vnoise_u0028_vf2_u003b((&param_92));
-            grain = _e282;
-            let _e283 = rolls_1;
-            let _e286 = fray_4;
-            let _e290 = rolls_1;
-            let _e293 = fray_4;
-            let _e297 = grain;
-            let _e302 = p_14;
-            p_14 = (_e302 + vec2<f32>(((0.23f * (_e283 - 0.48f)) + (0.092f * (_e286 - 0.5f))), (((0.24f * (_e290 - 0.48f)) + (0.1f * (_e293 - 0.5f))) + (0.033f * (_e297 - 0.5f)))));
+            p_14 = vec2<f32>(across_2, height);
+            uv_4 = p_14 * vec2<f32>(2.8f, 3.5f) + vec2<f32>(8f * id_1, 12.6f) - unnamed.uCloudOff * 0.16f;
+            fbm3P = uv_4;
+            let fbm3Sample = fbm3(&fbm3P);
+            rolls_1 = fbm3Sample;
+            fbm3P2 = uv_4 * 4.1f + vec2(rolls_1 * 2.7f);
+            let fbm3Sample2 = fbm3(&fbm3P2);
+            fray_4 = fbm3Sample2;
+            vnoiseP = uv_4 * 21f + vec2(fray_4 * 3f);
+            let vnoiseSample = vnoise(&vnoiseP);
+            grain = vnoiseSample;
+            p_14 = p_14 + vec2<f32>(0.23f * (rolls_1 - 0.48f) + 0.092f * (fray_4 - 0.5f), 0.24f * (rolls_1 - 0.48f) + 0.1f * (fray_4
+                - 0.5f) + 0.033f * (grain - 0.5f));
             mass_5 = -4f;
             relief_3 = 0f;
             j_2 = 0i;
             loop {
-                let _e304 = j_2;
-                if (_e304 < 6i) {
-                    let _e306 = j_2;
-                    n_1 = f32(_e306);
-                    let _e308 = id_1;
-                    let _e310 = n_1;
-                    param_93 = vec2<f32>((_e308 + 3.8f), (_e310 + 7.6f));
-                    let _e313 = hash12_u0028_vf2_u003b((&param_93));
-                    a_3 = _e313;
-                    let _e314 = n_1;
-                    let _e317 = a_3;
-                    cx = (((_e314 - 2.5f) * 0.425f) + ((_e317 - 0.5f) * 0.16f));
-                    let _e321 = cx;
-                    let _e323 = cx;
-                    let _e326 = id_1;
-                    let _e328 = n_1;
-                    param_94 = vec2<f32>((_e326 + 9.7f), _e328);
-                    let _e330 = hash12_u0028_vf2_u003b((&param_94));
-                    updraft = (exp(((-0.82f * _e321) * _e323)) * (0.47f + (0.66f * _e330)));
-                    let _e334 = a_3;
-                    let _e337 = updraft;
-                    extent = vec2<f32>((0.39f + (0.16f * _e334)), (0.22f + (0.44f * _e337)));
-                    let _e341 = p_14;
-                    let _e342 = cx;
-                    let _e343 = updraft;
-                    let _e348 = extent;
-                    q_4 = ((_e341 - vec2<f32>(_e342, (0.12f + (0.46f * _e343)))) / _e348);
-                    let _e350 = q_4;
-                    let _e351 = q_4;
-                    body_2 = (1f - dot(_e350, _e351));
-                    let _e355 = flank_2[0u];
-                    let _e357 = q_4[0u];
-                    let _e360 = q_4[1u];
-                    let _e362 = flank_2[1u];
-                    let _e364 = q_4[0u];
-                    let _e368 = bearing_1[0u];
-                    let _e370 = bearing_1[1u];
-                    let _e372 = body_2;
-                    normal_1 = normalize((vec3<f32>((_e355 * _e357), _e360, (_e362 * _e364)) - (vec3<f32>(_e368, 0f, _e370) * sqrt(max(0f, _e372)))));
-                    let _e378 = body_2;
-                    let _e379 = mass_5;
-                    merge = clamp((0.5f + ((_e378 - _e379) * 1.35f)), 0f, 1f);
-                    let _e384 = mass_5;
-                    let _e385 = body_2;
-                    let _e386 = merge;
-                    let _e388 = merge;
-                    let _e390 = merge;
-                    mass_5 = (mix(_e384, _e385, _e386) + ((0.37f * _e388) * (1f - _e390)));
-                    let _e394 = relief_3;
-                    let _e395 = normal_1;
-                    let _e397 = unnamed.uSunDir;
-                    let _e399 = merge;
-                    relief_3 = mix(_e394, dot(_e395, _e397), _e399);
+                if (j_2 < 6i) {
+                    n_1 = f32(j_2);
+                    hash12P3 = vec2<f32>(id_1 + 3.8f, n_1 + 7.6f);
+                    let hash12Sample3 = hash12(&hash12P3);
+                    a_3 = hash12Sample3;
+                    cx = (n_1 - 2.5f) * 0.425f + (a_3 - 0.5f) * 0.16f;
+                    let cxValue = cx;
+                    let cxValue2 = cx;
+                    hash12P4 = vec2<f32>(id_1 + 9.7f, n_1);
+                    let hash12Sample4 = hash12(&hash12P4);
+                    updraft = exp(-0.82f * cxValue * cxValue2) * (0.47f + 0.66f * hash12Sample4);
+                    extent = vec2<f32>(0.39f + 0.16f * a_3, 0.22f + 0.44f * updraft);
+                    q_4 = (p_14 - vec2<f32>(cx, 0.12f + 0.46f * updraft)) / extent;
+                    body_2 = 1f - dot(q_4, q_4);
+                    normal_1 = normalize(vec3<f32>(flank_2[0u] * q_4[0u], q_4[1u], flank_2[1u] * q_4[0u]) - vec3<f32>(bearing_1[0u],
+                        0f, bearing_1[1u]) * sqrt(max(0f, body_2)));
+                    merge = clamp(0.5f + (body_2 - mass_5) * 1.35f, 0f, 1f);
+                    mass_5 = mix(mass_5, body_2, merge) + 0.37f * merge * (1f - merge);
+                    relief_3 = mix(relief_3, dot(normal_1, unnamed.uSunDir), merge);
                     continue;
                 } else {
                     break;
                 }
                 continuing {
-                    let _e401 = j_2;
-                    j_2 = (_e401 + 1i);
+                    j_2 = j_2 + 1i;
                 }
             }
-            let _e403 = mass_5;
-            let _e404 = fray_4;
-            let _e408 = grain;
-            outer = ((_e403 + (0.37f * (_e404 - 0.5f))) + (0.13f * (_e408 - 0.5f)));
-            let _e412 = outer;
-            let _e414 = height;
-            alpha_2 = (smoothstep(-0.2f, 0.14f, _e412) * smoothstep(-0.04f, 0.13f, _e414));
-            let _e417 = alpha_2;
-            if (_e417 < 0.001f) {
+            outer = mass_5 + 0.37f * (fray_4 - 0.5f) + 0.13f * (grain - 0.5f);
+            alpha_2 = smoothstep(-0.2f, 0.14f, outer) * smoothstep(-0.04f, 0.13f, height);
+            if (alpha_2 < 0.001f) {
                 continue;
             }
-            let _e419 = flank_2;
-            let _e421 = unnamed.uSunDir;
-            let _e426 = unnamed.uSunDir[1u];
-            toward = vec2<f32>(dot(_e419, _e421.xz), _e426);
-            let _e428 = uv_4;
-            let _e429 = toward;
-            param_95 = (_e428 + (_e429 * 0.53f));
-            let _e432 = fbm3_u0028_vf2_u003b((&param_95));
-            sunward_1 = _e432;
-            let _e433 = rolls_1;
-            let _e434 = fray_4;
-            swell = smoothstep(0.2f, 0.76f, (_e433 + (0.62f * (_e434 - 0.45f))));
-            let _e439 = relief_3;
-            let _e442 = rolls_1;
-            let _e443 = sunward_1;
-            let _e447 = swell;
-            volume = clamp((((0.24f + (0.38f * _e439)) + (1.25f * (_e442 - _e443))) + (0.6f * _e447)), 0f, 1f);
-            let _e451 = height;
-            let _e452 = rolls_1;
-            upper_2 = smoothstep(0.025f, 0.87f, (_e451 + (0.49f * (_e452 - 0.5f))));
-            let _e457 = fray_4;
-            let _e458 = uv_4;
-            let _e460 = rolls_1;
-            let _e464 = toward;
-            param_96 = (((_e458 * 4.1f) + vec2((_e460 * 2.7f))) + (_e464 * 0.44f));
-            let _e467 = fbm3_u0028_vf2_u003b((&param_96));
-            curlLight = (_e457 - _e467);
-            let _e469 = outer;
-            let _e472 = upper_2;
-            rim_5 = ((1f - smoothstep(0f, 0.44f, _e469)) * (0.28f + (0.72f * _e472)));
-            let _e477 = unnamed.uAmbTop;
-            let _e480 = unnamed.uZenith;
-            let _e484 = upper_2;
-            dark = ((((_e477 * 0.34f) + (_e480 * 0.22f)) + vec3<f32>(0.035f, 0.031f, 0.028f)) * (0.73f + (0.27f * _e484)));
-            let _e489 = unnamed.uSunCol;
-            let _e490 = volume;
-            let _e492 = volume;
-            let _e494 = upper_2;
-            let _e498 = curlLight;
-            let _e504 = upper_2;
-            let _e507 = rim_5;
-            daylight_1 = (_e489 * (((0.018f + ((((0.46f * _e490) * _e492) * (0.12f + (0.88f * _e494))) * clamp((1f + (1.65f * _e498)), 0.48f, 1.48f))) + (0.035f * _e504)) + (0.14f * _e507)));
-            let _e511 = dark;
-            let _e512 = daylight_1;
-            let _e515 = unnamed.uHorizon;
-            let _e516 = seed_1;
-            face_1 = mix((_e511 + _e512), _e515, vec3((0.14f + (0.1f * _e516))));
-            let _e521 = transmission_4;
-            let _e522 = alpha_2;
-            let _e524 = face_1;
-            let _e526 = scatter_4;
-            scatter_4 = (_e526 + (_e524 * (_e521 * _e522)));
-            let _e528 = alpha_2;
-            let _e530 = transmission_4;
-            transmission_4 = (_e530 * (1f - _e528));
+            toward = vec2<f32>(dot(flank_2, unnamed.uSunDir.xz), unnamed.uSunDir[1u]);
+            fbm3P3 = uv_4 + toward * 0.53f;
+            let fbm3Sample3 = fbm3(&fbm3P3);
+            sunward_1 = fbm3Sample3;
+            swell = smoothstep(0.2f, 0.76f, rolls_1 + 0.62f * (fray_4 - 0.45f));
+            volume = clamp(0.24f + 0.38f * relief_3 + 1.25f * (rolls_1 - sunward_1) + 0.6f * swell, 0f, 1f);
+            upper_2 = smoothstep(0.025f, 0.87f, height + 0.49f * (rolls_1 - 0.5f));
+            let fray4Value = fray_4;
+            fbm3P4 = uv_4 * 4.1f + vec2(rolls_1 * 2.7f) + toward * 0.44f;
+            let fbm3Sample4 = fbm3(&fbm3P4);
+            curlLight = fray4Value - fbm3Sample4;
+            rim_5 = (1f - smoothstep(0f, 0.44f, outer)) * (0.28f + 0.72f * upper_2);
+            dark = (unnamed.uAmbTop * 0.34f + unnamed.uZenith * 0.22f + vec3<f32>(0.035f, 0.031f, 0.028f)) * (0.73f + 0.27f * upper_2);
+            daylight_1 = unnamed.uSunCol * (0.018f + 0.46f * volume * volume * (0.12f + 0.88f * upper_2) * clamp(1f + 1.65f
+                * curlLight, 0.48f, 1.48f) + 0.035f * upper_2 + 0.14f * rim_5);
+            face_1 = mix(dark + daylight_1, unnamed.uHorizon, vec3(0.14f + 0.1f * seed_1));
+            scatter_4 = scatter_4 + face_1 * (transmission_4 * alpha_2);
+            transmission_4 = transmission_4 * (1f - alpha_2);
             continue;
         } else {
             break;
         }
         continuing {
-            let _e532 = k_1;
-            k_1 = (_e532 + 1i);
+            k_1 = k_1 + 1i;
         }
     }
-    let _e534 = scatter_4;
-    let _e535 = transmission_4;
-    let _e539 = (_e534 / vec3(max((1f - _e535), 0.001f)));
-    let _e540 = transmission_4;
-    return vec4<f32>(_e539.x, _e539.y, _e539.z, (1f - _e540));
+    let scatter4Value = scatter_4 / vec3(max(1f - transmission_4, 0.001f));
+    return vec4<f32>(scatter4Value.x, scatter4Value.y, scatter4Value.z, 1f - transmission_4);
 }
 
-fn anvilCirrus_u0028_vf3_u003b_f1_u003b_f1_u003b(ray_3: ptr<function, vec3<f32>>, dusk: ptr<function, f32>, side_2: ptr<function, f32>) -> vec4<f32> {
+fn anvilCirrus(ray_3: ptr<function, vec3<f32>>, dusk: ptr<function, f32>, side_2: ptr<function, f32>) -> vec4<f32> {
     var phase_1: vec2<f32>;
     var drift_2: vec2<f32>;
     var wind: vec2<f32>;
     var p_15: vec2<f32>;
     var driftRoll: f32;
-    var param_97: vec2<f32>;
+    var fbm3P: vec2<f32>;
     var bulk_2: f32;
-    var param_98: vec2<f32>;
+    var fbm3P2: vec2<f32>;
     var trail: vec2<f32>;
     var curls_2: f32;
-    var param_99: vec2<f32>;
+    var fbm3P3: vec2<f32>;
     var hairs: f32;
-    var param_100: vec2<f32>;
+    var vnoiseP: vec2<f32>;
     var optical_3: f32;
     var density_3: f32;
     var opacity_6: f32;
@@ -3509,121 +1958,67 @@ fn anvilCirrus_u0028_vf3_u003b_f1_u003b_f1_u003b(ray_3: ptr<function, vec3<f32>>
     var rose: vec3<f32>;
     var apricot: vec3<f32>;
     var ember: vec3<f32>;
-
-    let _e73 = unnamed.uCloudOrigin;
-    phase_1 = (_e73 * 0.0001917476f);
-    let _e76 = phase_1[0u];
-    let _e79 = phase_1[1u];
-    let _e83 = phase_1[0u];
-    let _e86 = phase_1[1u];
-    drift_2 = (vec2<f32>((sin(_e76) + cos(_e79)), (cos(_e83) - sin(_e86))) * 0.18f);
-    let _e91 = (*ray_3);
-    let _e94 = (*ray_3)[1u];
-    let _e98 = drift_2;
-    let _e101 = unnamed.uCloudOff;
-    wind = (mat2x2<f32>(vec2<f32>(0.84f, 0.54f), vec2<f32>(-0.54f, 0.84f)) * (((_e91.xz / vec2((_e94 + 0.17f))) + _e98) - (_e101 * 0.08f)));
-    let _e105 = wind;
-    p_15 = ((_e105 * 0.83f) + vec2<f32>(3.7f, -8.2f));
-    let _e108 = p_15;
-    param_97 = (_e108 * 0.78f);
-    let _e110 = fbm3_u0028_vf2_u003b((&param_97));
-    driftRoll = _e110;
-    let _e111 = p_15;
-    let _e113 = driftRoll;
-    let _e114 = driftRoll;
-    param_98 = ((_e111 * 1.47f) + vec2<f32>(_e113, (-0.71f * _e114)));
-    let _e118 = fbm3_u0028_vf2_u003b((&param_98));
-    bulk_2 = _e118;
-    let _e119 = p_15;
-    let _e121 = bulk_2;
-    let _e123 = driftRoll;
-    trail = ((_e119 * vec2<f32>(2.7f, 5.6f)) + vec2<f32>((0.73f * _e121), (1.25f * _e123)));
-    let _e127 = trail;
-    param_99 = _e127;
-    let _e128 = fbm3_u0028_vf2_u003b((&param_99));
-    curls_2 = _e128;
-    let _e129 = trail;
-    let _e131 = curls_2;
-    param_100 = ((_e129 * vec2<f32>(2.7f, 3.8f)) + vec2((1.72f * _e131)));
-    let _e135 = vnoise_u0028_vf2_u003b((&param_100));
-    hairs = _e135;
-    let _e136 = bulk_2;
-    let _e138 = curls_2;
-    let _e141 = hairs;
-    optical_3 = (((0.47f * _e136) + (0.35f * _e138)) + (0.18f * _e141));
-    let _e144 = optical_3;
-    density_3 = smoothstep(0.33f, 0.67f, _e144);
-    let _e146 = density_3;
-    let _e148 = (*ray_3)[1u];
-    opacity_6 = (_e146 * smoothstep(0.002f, 0.16f, _e148));
-    let _e151 = curls_2;
-    let _e153 = hairs;
-    filament = smoothstep(0.28f, 0.69f, ((0.54f * _e151) + (0.46f * _e153)));
-    let _e157 = (*side_2);
-    let _e160 = filament;
-    let _e163 = density_3;
-    exposure = clamp((((0.15f + (0.31f * _e157)) + (0.75f * _e160)) - (0.45f * _e163)), 0f, 1f);
-    let _e168 = unnamed.uAmbTop;
-    let _e171 = unnamed.uSunCol;
-    let _e172 = exposure;
-    summer = ((_e168 * 0.7f) + (_e171 * (0.14f + (0.26f * _e172))));
+    phase_1 = unnamed.uCloudOrigin * 0.0001917476f;
+    drift_2 = vec2<f32>(sin(phase_1[0u]) + cos(phase_1[1u]), cos(phase_1[0u]) - sin(phase_1[1u])) * 0.18f;
+    wind = mat2x2<f32>(vec2<f32>(0.84f, 0.54f), vec2<f32>(-0.54f, 0.84f)) * ((*ray_3).xz / vec2((*ray_3)[1u] + 0.17f) + drift_2
+        - unnamed.uCloudOff * 0.08f);
+    p_15 = wind * 0.83f + vec2<f32>(3.7f, -8.2f);
+    fbm3P = p_15 * 0.78f;
+    let fbm3Sample = fbm3(&fbm3P);
+    driftRoll = fbm3Sample;
+    fbm3P2 = p_15 * 1.47f + vec2<f32>(driftRoll, -0.71f * driftRoll);
+    let fbm3Sample2 = fbm3(&fbm3P2);
+    bulk_2 = fbm3Sample2;
+    trail = p_15 * vec2<f32>(2.7f, 5.6f) + vec2<f32>(0.73f * bulk_2, 1.25f * driftRoll);
+    fbm3P3 = trail;
+    let fbm3Sample3 = fbm3(&fbm3P3);
+    curls_2 = fbm3Sample3;
+    vnoiseP = trail * vec2<f32>(2.7f, 3.8f) + vec2(1.72f * curls_2);
+    let vnoiseSample = vnoise(&vnoiseP);
+    hairs = vnoiseSample;
+    optical_3 = 0.47f * bulk_2 + 0.35f * curls_2 + 0.18f * hairs;
+    density_3 = smoothstep(0.33f, 0.67f, optical_3);
+    opacity_6 = density_3 * smoothstep(0.002f, 0.16f, (*ray_3)[1u]);
+    filament = smoothstep(0.28f, 0.69f, 0.54f * curls_2 + 0.46f * hairs);
+    exposure = clamp(0.15f + 0.31f * *side_2 + 0.75f * filament - 0.45f * density_3, 0f, 1f);
+    summer = unnamed.uAmbTop * 0.7f + unnamed.uSunCol * (0.14f + 0.26f * exposure);
     purple = vec3<f32>(0.18f, 0.15f, 0.275f);
     rose = vec3<f32>(0.71f, 0.275f, 0.37f);
     apricot = vec3<f32>(1.38f, 0.71f, 0.34f);
-    let _e177 = purple;
-    let _e178 = rose;
-    let _e179 = exposure;
-    ember = mix(_e177, _e178, vec3(smoothstep(0.23f, 0.66f, _e179)));
-    let _e183 = ember;
-    let _e184 = apricot;
-    let _e185 = exposure;
-    let _e186 = (*side_2);
-    ember = mix(_e183, _e184, vec3(smoothstep(0.51f, 0.89f, (_e185 + (0.055f * _e186)))));
-    let _e192 = summer;
-    let _e193 = ember;
-    let _e194 = (*dusk);
-    let _e196 = mix(_e192, _e193, vec3(_e194));
-    let _e197 = opacity_6;
-    let _e198 = (*dusk);
-    return vec4<f32>(_e196.x, _e196.y, _e196.z, (_e197 * (0.67f + (0.25f * _e198))));
+    ember = mix(purple, rose, vec3(smoothstep(0.23f, 0.66f, exposure)));
+    ember = mix(ember, apricot, vec3(smoothstep(0.51f, 0.89f, exposure + 0.055f * *side_2)));
+    let summerValue = mix(summer, ember, vec3(*dusk));
+    return vec4<f32>(summerValue.x, summerValue.y, summerValue.z, opacity_6 * (0.67f + 0.25f * *dusk));
 }
 
-fn fbm_u0028_vf2_u003b(p_16: ptr<function, vec2<f32>>) -> f32 {
+fn fbm(p_16: ptr<function, vec2<f32>>) -> f32 {
     var a_4: f32;
     var s_1: f32;
     var i_11: i32;
-    var param_101: vec2<f32>;
-
+    var vnoiseP: vec2<f32>;
     a_4 = 0.5f;
     s_1 = 0f;
     i_11 = 0i;
     loop {
-        let _e12 = i_11;
-        if (_e12 < 5i) {
-            let _e14 = a_4;
-            let _e15 = (*p_16);
-            param_101 = _e15;
-            let _e16 = vnoise_u0028_vf2_u003b((&param_101));
-            let _e18 = s_1;
-            s_1 = (_e18 + (_e14 * _e16));
-            let _e20 = (*p_16);
-            (*p_16) = ((mat2x2<f32>(vec2<f32>(1.6f, 1.2f), vec2<f32>(-1.2f, 1.6f)) * _e20) + vec2<f32>(3.1f, 1.7f));
-            let _e23 = a_4;
-            a_4 = (_e23 * 0.5f);
+        if (i_11 < 5i) {
+            let a4Value = a_4;
+            vnoiseP = *p_16;
+            let vnoiseSample = vnoise(&vnoiseP);
+            s_1 = s_1 + a4Value * vnoiseSample;
+            (*p_16) = mat2x2<f32>(vec2<f32>(1.6f, 1.2f), vec2<f32>(-1.2f, 1.6f)) * *p_16 + vec2<f32>(3.1f, 1.7f);
+            a_4 = a_4 * 0.5f;
             continue;
         } else {
             break;
         }
         continuing {
-            let _e25 = i_11;
-            i_11 = (_e25 + 1i);
+            i_11 = i_11 + 1i;
         }
     }
-    let _e27 = s_1;
-    return _e27;
+    return s_1;
 }
 
-fn meteorLight_u0028_vf3_u003b(ray_4: ptr<function, vec3<f32>>) -> vec3<f32> {
+fn meteorLight(ray_4: ptr<function, vec3<f32>>) -> vec3<f32> {
     var path_1: vec3<f32>;
     var phase_2: f32;
     var nearest: vec3<f32>;
@@ -3636,72 +2031,32 @@ fn meteorLight_u0028_vf3_u003b(ray_4: ptr<function, vec3<f32>>) -> vec3<f32> {
     var wake: f32;
     var head_1: vec3<f32>;
     var tail: vec3<f32>;
-    var phi_6566_: bool;
-
-    let _e37 = unnamed.uMeteorHead[3u];
-    let _e38 = (_e37 < 0.001f);
-    phi_6566_ = _e38;
-    if !(_e38) {
-        let _e40 = (*ray_4);
-        let _e42 = unnamed.uMeteorHead;
-        phi_6566_ = (dot(_e40, _e42.xyz) < 0.98f);
+    var outsideMeteorGlow: bool;
+    let uMeteorHeadValue = (unnamed.uMeteorHead[3u] < 0.001f);
+    outsideMeteorGlow = uMeteorHeadValue;
+    if !(uMeteorHeadValue) {
+        outsideMeteorGlow = (dot(*ray_4, unnamed.uMeteorHead.xyz) < 0.98f);
     }
-    let _e47 = phi_6566_;
-    if _e47 {
+    if outsideMeteorGlow {
         return vec3<f32>(0f, 0f, 0f);
     }
-    let _e49 = unnamed.uMeteorHead;
-    let _e52 = unnamed.uMeteorTail;
-    path_1 = (_e49.xyz - _e52.xyz);
-    let _e55 = (*ray_4);
-    let _e57 = unnamed.uMeteorTail;
-    let _e60 = path_1;
-    let _e62 = path_1;
-    let _e63 = path_1;
-    phase_2 = clamp((dot((_e55 - _e57.xyz), _e60) / max(0.000001f, dot(_e62, _e63))), 0f, 1f);
-    let _e69 = unnamed.uMeteorTail;
-    let _e72 = unnamed.uMeteorHead;
-    let _e74 = phase_2;
-    nearest = mix(_e69.xyz, _e72.xyz, vec3(_e74));
-    let _e77 = (*ray_4);
-    let _e78 = nearest;
-    separation = length((_e77 - normalize(_e78)));
-    let _e84 = unnamed.uMeteorTail[3u];
-    fire = _e84;
-    let _e86 = unnamed.uPixAngle;
-    pixel = max(_e86, 0.00008f);
-    let _e88 = fire;
-    intrinsic = mix(0.00042f, 0.00096f, _e88);
-    let _e90 = intrinsic;
-    let _e91 = intrinsic;
-    let _e93 = pixel;
-    let _e94 = pixel;
-    width = sqrt(((_e90 * _e91) + ((_e93 * _e94) * 0.35f)));
-    let _e99 = separation;
-    let _e100 = width;
-    let _e105 = intrinsic;
-    let _e107 = width;
-    core_2 = ((exp(-(pow((_e99 / _e100), 2f))) * _e105) / _e107);
-    let _e109 = separation;
-    let _e110 = width;
-    wake = exp(-(pow((_e109 / (_e110 * 3.2f)), 2f)));
-    let _e116 = fire;
-    head_1 = mix(vec3<f32>(0.52f, 0.77f, 1f), vec3<f32>(0.96f, 0.91f, 0.64f), vec3(_e116));
-    let _e119 = fire;
-    tail = mix(vec3<f32>(0.2f, 0.37f, 0.61f), vec3<f32>(0.95f, 0.36f, 0.091f), vec3(_e119));
-    let _e124 = unnamed.uMeteorHead[3u];
-    let _e125 = core_2;
-    let _e126 = phase_2;
-    let _e129 = head_1;
-    let _e131 = wake;
-    let _e133 = phase_2;
-    let _e135 = phase_2;
-    let _e137 = tail;
-    let _e141 = fire;
-    return ((((_e129 * (_e125 * pow(_e126, 1.05f))) + (_e137 * (((0.13f * _e131) * _e133) * _e135))) * _e124) * mix(0.68f, 2.1f, _e141));
+    path_1 = unnamed.uMeteorHead.xyz - unnamed.uMeteorTail.xyz;
+    phase_2 = clamp(dot(*ray_4 - unnamed.uMeteorTail.xyz, path_1) / max(0.000001f, dot(path_1, path_1)), 0f, 1f);
+    nearest = mix(unnamed.uMeteorTail.xyz, unnamed.uMeteorHead.xyz, vec3(phase_2));
+    separation = length(*ray_4 - normalize(nearest));
+    fire = unnamed.uMeteorTail[3u];
+    pixel = max(unnamed.uPixAngle, 0.00008f);
+    intrinsic = mix(0.00042f, 0.00096f, fire);
+    width = sqrt(intrinsic * intrinsic + pixel * pixel * 0.35f);
+    core_2 = exp(-pow(separation / width, 2f)) * intrinsic / width;
+    wake = exp(-pow(separation / (width * 3.2f), 2f));
+    head_1 = mix(vec3<f32>(0.52f, 0.77f, 1f), vec3<f32>(0.96f, 0.91f, 0.64f), vec3(fire));
+    tail = mix(vec3<f32>(0.2f, 0.37f, 0.61f), vec3<f32>(0.95f, 0.36f, 0.091f), vec3(fire));
+    return ((((head_1*(core_2*pow(phase_2, 1.05f)))+(tail*(((0.13f*wake)*phase_2)*phase_2)))*unnamed.uMeteorHead[3u])*mix(0.68f, 2.1f,
+        fire));
 }
 
-fn auroralArc_u0028_vf3_u003b(ray_5: ptr<function, vec3<f32>>) -> vec3<f32> {
+fn auroralArc(ray_5: ptr<function, vec3<f32>>) -> vec3<f32> {
     var bearing_2: f32;
     var tangent: f32;
     var light_4: vec3<f32>;
@@ -3721,7 +2076,7 @@ fn auroralArc_u0028_vf3_u003b(ray_5: ptr<function, vec3<f32>>) -> vec3<f32> {
     var column_1: f32;
     var fibres_1: vec4<f32>;
     var activity: f32;
-    var param_102: vec2<f32>;
+    var vnoiseP: vec2<f32>;
     var broad: f32;
     var fine: f32;
     var threads_1: f32;
@@ -3732,168 +2087,76 @@ fn auroralArc_u0028_vf3_u003b(ray_5: ptr<function, vec3<f32>>) -> vec3<f32> {
     var gathered: f32;
     var green: vec3<f32>;
     var upper_3: vec3<f32>;
-
-    let _e123 = (*ray_5)[0u];
-    let _e125 = (*ray_5)[2u];
-    let _e128 = unnamed.uAurora[0u];
-    bearing_2 = atan2(_e123, (_e125 * sign(_e128)));
-    let _e133 = (*ray_5)[1u];
-    let _e134 = (*ray_5);
-    tangent = (_e133 / max(0.04f, length(_e134.xz)));
+    bearing_2 = atan2((*ray_5)[0u], (*ray_5)[2u] * sign(unnamed.uAurora[0u]));
+    tangent = (*ray_5)[1u] / max(0.04f, length((*ray_5).xz));
     light_4 = vec3<f32>(0f, 0f, 0f);
     i_12 = 0i;
     loop {
-        let _e139 = i_12;
-        if (_e139 < 2i) {
-            let _e141 = i_12;
-            farArc = f32(_e141);
-            let _e143 = farArc;
-            seed_2 = (_e143 * 8.7f);
-            let _e145 = bearing_2;
-            let _e146 = farArc;
-            let _e151 = unnamed.uAurora[3u];
-            a_5 = ((_e145 + mix(0.22f, -0.56f, _e146)) + (_e151 * 0.17f));
-            let _e154 = a_5;
-            span_1 = (1f - smoothstep(1.08f, 2f, abs(_e154)));
-            let _e158 = span_1;
-            if (_e158 <= 0f) {
+        if (i_12 < 2i) {
+            farArc = f32(i_12);
+            seed_2 = farArc * 8.7f;
+            a_5 = bearing_2 + mix(0.22f, -0.56f, farArc) + unnamed.uAurora[3u] * 0.17f;
+            span_1 = 1f - smoothstep(1.08f, 2f, abs(a_5));
+            if (span_1 <= 0f) {
                 continue;
             }
-            let _e160 = a_5;
-            let _e162 = seed_2;
-            lean_1 = (0.13f + (0.28f * sin(((_e160 * 1.35f) + _e162))));
-            let _e167 = a_5;
-            let _e168 = tangent;
-            let _e169 = lean_1;
-            let _e172 = tangent;
-            let _e174 = tangent;
-            let _e176 = a_5;
-            let _e178 = seed_2;
-            let _e185 = unnamed.uAurora[1u];
-            x_1 = (((_e167 + (_e168 * _e169)) + (((0.036f * _e172) * _e174) * sin(((5.1f * _e176) + _e178)))) + (0.047f * _e185));
-            let _e188 = x_1;
-            let _e190 = seed_2;
-            let _e194 = unnamed.uAurora[2u];
-            bend = sin((((3.6f * _e188) + _e190) + (0.23f * _e194)));
-            let _e198 = x_1;
-            let _e199 = bend;
-            let _e202 = x_1;
-            let _e204 = seed_2;
-            let _e208 = unnamed.uAurora[1u];
-            fold = ((_e198 + (0.23f * _e199)) + (0.062f * sin((((9.7f * _e202) + _e204) + (0.21f * _e208)))));
-            let _e214 = farArc;
-            let _e216 = fold;
-            let _e218 = seed_2;
-            let _e223 = fold;
-            let _e226 = seed_2;
-            let _e231 = fold;
-            let _e233 = seed_2;
-            range_5 = (((mix(5.05f, 7.9f, _e214) + (1.72f * sin(((2.4f * _e216) + _e218)))) + (0.89f * sin((((5.7f * _e223) + 0.69f) + _e226)))) + (0.51f * sin(((11.4f * _e231) + (0.45f * _e233)))));
-            let _e239 = tangent;
-            let _e240 = range_5;
-            let _e242 = range_5;
-            let _e244 = range_5;
-            height_1 = ((_e239 * _e240) + ((0.00785f * _e242) * _e244));
-            let _e247 = fold;
-            let _e249 = seed_2;
-            let _e254 = fold;
-            let _e258 = unnamed.uAurora[2u];
-            base_4 = ((1f + (0.038f * sin(((15f * _e247) + _e249)))) + (0.016f * sin(((29f * _e254) + (0.2f * _e258)))));
-            let _e264 = height_1;
-            let _e265 = base_4;
-            h_7 = (_e264 - _e265);
-            let _e267 = h_7;
-            let _e269 = h_7;
-            if ((_e267 < -0.23f) || (_e269 > 2.25f)) {
+            lean_1 = 0.13f + 0.28f * sin(a_5 * 1.35f + seed_2);
+            x_1 = a_5 + tangent * lean_1 + 0.036f * tangent * tangent * sin(5.1f * a_5 + seed_2) + 0.047f * unnamed.uAurora[1u];
+            bend = sin(3.6f * x_1 + seed_2 + 0.23f * unnamed.uAurora[2u]);
+            fold = x_1 + 0.23f * bend + 0.062f * sin(9.7f * x_1 + seed_2 + 0.21f * unnamed.uAurora[1u]);
+            range_5 = mix(5.05f, 7.9f, farArc) + 1.72f * sin(2.4f * fold + seed_2) + 0.89f * sin(5.7f * fold + 0.69f + seed_2) + 0.51f
+                * sin(11.4f * fold + 0.45f * seed_2);
+            height_1 = tangent * range_5 + 0.00785f * range_5 * range_5;
+            base_4 = 1f + 0.038f * sin(15f * fold + seed_2) + 0.016f * sin(29f * fold + 0.2f * unnamed.uAurora[2u]);
+            h_7 = height_1 - base_4;
+            let h7Value = h_7;
+            let h7Value2 = h_7;
+            if ((h7Value < -0.23f) || (h7Value2 > 2.25f)) {
                 continue;
             }
-            let _e272 = fold;
-            let _e274 = seed_2;
-            let _e278 = unnamed.uAurora[1u];
-            column_1 = (((_e272 * 13f) + _e274) + (0.11f * _e278));
-            let _e281 = column_1;
-            let _e283 = seed_2;
-            let _e288 = unnamed.uAurora[2u];
-            let _e292 = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>((_e281 * 0.068f), (0.37f + (_e283 * 0.053f)), (0.56f + (0.035f * _e288))));
-            fibres_1 = _e292;
-            let _e293 = a_5;
-            let _e295 = seed_2;
-            let _e299 = unnamed.uAurora[1u];
-            let _e304 = unnamed.uAurora[2u];
-            param_102 = vec2<f32>((((_e293 * 3.2f) + _e295) + (0.18f * _e299)), (2.6f + (0.22f * _e304)));
-            let _e308 = vnoise_u0028_vf2_u003b((&param_102));
-            activity = _e308;
-            let _e310 = fibres_1[1u];
-            let _e314 = activity;
-            broad = ((0.29f + (0.83f * smoothstep(0.23f, 0.73f, _e310))) * (0.14f + (1.05f * smoothstep(0.2f, 0.77f, _e314))));
-            let _e319 = column_1;
-            let _e321 = h_7;
-            let _e326 = unnamed.uAurora[1u];
-            let _e330 = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>((_e319 * 0.43f), (0.21f + (0.045f * _e321)), (0.33f + (0.011f * _e326))));
-            fine = _e330.x;
-            let _e332 = fine;
-            let _e335 = fibres_1[2u];
-            threads_1 = (0.23f + (0.77f * smoothstep(0.18f, 0.82f, ((0.69f * _e332) + (0.31f * _e335)))));
-            let _e341 = h_7;
-            hem = smoothstep(-0.1f, 0.072f, _e341);
-            let _e343 = h_7;
-            rise_1 = max(_e343, 0f);
-            let _e345 = rise_1;
-            let _e348 = fibres_1[1u];
-            crest = exp2((-(_e345) * (3.3f + (2.8f * _e348))));
-            let _e353 = rise_1;
-            let _e355 = fine;
-            let _e361 = rise_1;
-            beam = (exp2((-(_e353) * (1.5f + (2.3f * (1f - _e355))))) * (1f - smoothstep(0.4f, 1.77f, _e361)));
-            let _e365 = x_1;
-            let _e367 = seed_2;
-            gathered = (0.6f + (0.66f * smoothstep(0.15f, 0.89f, -(cos(((3.6f * _e365) + _e367))))));
-            let _e374 = farArc;
-            let _e377 = crest;
-            let _e379 = threads_1;
-            let _e381 = beam;
-            green = ((mix(vec3<f32>(0.013f, 0.2f, 0.07f), vec3<f32>(0.012f, 0.144f, 0.099f), vec3(_e374)) * _e377) + ((vec3<f32>(0.018f, 0.087f, 0.056f) * _e379) * _e381));
-            let _e384 = rise_1;
-            let _e387 = beam;
-            upper_3 = ((vec3<f32>(0.119f, 0.025f, 0.088f) * smoothstep(0.22f, 0.88f, _e384)) * _e387);
-            let _e389 = green;
-            let _e390 = upper_3;
-            let _e392 = hem;
-            let _e394 = broad;
-            let _e396 = threads_1;
-            let _e400 = gathered;
-            let _e402 = span_1;
-            let _e404 = farArc;
-            let _e407 = light_4;
-            light_4 = (_e407 + (((((((_e389 + _e390) * _e392) * _e394) * (0.37f + (0.8f * _e396))) * _e400) * _e402) * mix(1f, 0.52f, _e404)));
+            column_1 = fold * 13f + seed_2 + 0.11f * unnamed.uAurora[1u];
+            fibres_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(column_1 * 0.068f, 0.37f + seed_2 * 0.053f,
+                0.56f + 0.035f * unnamed.uAurora[2u]));
+            vnoiseP = vec2<f32>(a_5 * 3.2f + seed_2 + 0.18f * unnamed.uAurora[1u], 2.6f + 0.22f * unnamed.uAurora[2u]);
+            let vnoiseSample = vnoise(&vnoiseP);
+            activity = vnoiseSample;
+            broad = (0.29f + 0.83f * smoothstep(0.23f, 0.73f, fibres_1[1u])) * (0.14f + 1.05f * smoothstep(0.2f, 0.77f, activity));
+            fine = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(column_1 * 0.43f, 0.21f + 0.045f * h_7, 0.33f
+                + 0.011f * unnamed.uAurora[1u])).x;
+            threads_1 = 0.23f + 0.77f * smoothstep(0.18f, 0.82f, 0.69f * fine + 0.31f * fibres_1[2u]);
+            hem = smoothstep(-0.1f, 0.072f, h_7);
+            rise_1 = max(h_7, 0f);
+            crest = exp2(-rise_1 * (3.3f + 2.8f * fibres_1[1u]));
+            beam = exp2(-rise_1 * (1.5f + 2.3f * (1f - fine))) * (1f - smoothstep(0.4f, 1.77f, rise_1));
+            gathered = 0.6f + 0.66f * smoothstep(0.15f, 0.89f, -cos(3.6f * x_1 + seed_2));
+            green = mix(vec3<f32>(0.013f, 0.2f, 0.07f), vec3<f32>(0.012f, 0.144f, 0.099f), vec3(farArc)) * crest + vec3<f32>(0.018f,
+                0.087f, 0.056f) * threads_1 * beam;
+            upper_3 = vec3<f32>(0.119f, 0.025f, 0.088f) * smoothstep(0.22f, 0.88f, rise_1) * beam;
+            light_4 = light_4 + (green + upper_3) * hem * broad * (0.37f + 0.8f * threads_1) * gathered * span_1 * mix(1f, 0.52f, farArc);
             continue;
         } else {
             break;
         }
         continuing {
-            let _e409 = i_12;
-            i_12 = (_e409 + 1i);
+            i_12 = i_12 + 1i;
         }
     }
-    let _e411 = light_4;
-    let _e414 = unnamed.uAurora[0u];
-    let _e418 = (*ray_5)[1u];
-    return ((_e411 * abs(_e414)) * smoothstep(0.008f, 0.075f, _e418));
+    return ((light_4*abs(unnamed.uAurora[0u]))*smoothstep(0.008f, 0.075f, (*ray_5)[1u]));
 }
 
-fn galacticLight_u0028_vf3_u003b(p_17: ptr<function, vec3<f32>>) -> vec3<f32> {
+fn galacticLight(p_17: ptr<function, vec3<f32>>) -> vec3<f32> {
     var bulge: f32;
     var arm: f32;
-    var param_103: vec3<f32>;
+    var bankNoiseP: vec3<f32>;
     var veil_2: f32;
-    var param_104: vec3<f32>;
+    var bankNoiseP2: vec3<f32>;
     var wisps_1: f32;
-    var param_105: vec3<f32>;
+    var bankNoiseP3: vec3<f32>;
     var lat: f32;
     var broad_1: f32;
     var spine: f32;
     var fine_1: f32;
-    var param_106: vec3<f32>;
+    var bankNoiseP4: vec3<f32>;
     var grain_1: f32;
     var lane_2: f32;
     var rift: f32;
@@ -3902,305 +2165,161 @@ fn galacticLight_u0028_vf3_u003b(p_17: ptr<function, vec3<f32>>) -> vec3<f32> {
     var haze_2: vec3<f32>;
     var stars: vec3<f32>;
     var dusting: f32;
-
-    let _e75 = (*p_17);
-    bulge = smoothstep(-0.28f, 0.98f, dot(_e75.xy, vec2<f32>(0.9465824f, 0.3224621f)));
-    let _e79 = (*p_17);
-    param_103 = ((_e79 * 3.2f) + vec3(0.37f));
-    let _e83 = bankNoise_u0028_vf3_u003b((&param_103));
-    arm = _e83;
-    let _e84 = (*p_17);
-    let _e87 = arm;
-    param_104 = ((_e84.yzx * 11.3f) + vec3((_e87 * 1.34f)));
-    let _e91 = bankNoise_u0028_vf3_u003b((&param_104));
-    veil_2 = _e91;
-    let _e92 = (*p_17);
-    let _e95 = veil_2;
-    param_105 = ((_e92.zxy * 34.7f) + vec3((_e95 * 1.43f)));
-    let _e99 = bankNoise_u0028_vf3_u003b((&param_105));
-    wisps_1 = _e99;
-    let _e101 = (*p_17)[2u];
-    let _e102 = arm;
-    let _e106 = veil_2;
-    lat = ((_e101 + (0.055f * (_e102 - 0.5f))) + (0.019f * (_e106 - 0.5f)));
-    let _e110 = lat;
-    let _e112 = lat;
-    let _e114 = bulge;
-    broad_1 = exp(((-(_e110) * _e112) / mix(0.009f, 0.033f, _e114)));
-    let _e118 = broad_1;
-    if (_e118 < 0.002f) {
+    // Both hemispheres see the same galactic plane. The central bulge, the
+    // branching dust rift and the finer star clouds use seamless spherical coordinates.
+    bulge = smoothstep(-0.28f, 0.98f, dot((*p_17).xy, vec2<f32>(0.9465824f, 0.3224621f)));
+    bankNoiseP = *p_17 * 3.2f + vec3(0.37f);
+    let bankNoiseSample = bankNoise(&bankNoiseP);
+    arm = bankNoiseSample;
+    bankNoiseP2 = (*p_17).yzx * 11.3f + vec3(arm * 1.34f);
+    let bankNoiseSample2 = bankNoise(&bankNoiseP2);
+    veil_2 = bankNoiseSample2;
+    bankNoiseP3 = (*p_17).zxy * 34.7f + vec3(veil_2 * 1.43f);
+    let bankNoiseSample3 = bankNoise(&bankNoiseP3);
+    wisps_1 = bankNoiseSample3;
+    lat = (*p_17)[2u] + 0.055f * (arm - 0.5f) + 0.019f * (veil_2 - 0.5f);
+    broad_1 = exp(-lat * lat / mix(0.009f, 0.033f, bulge));
+    if (broad_1 < 0.002f) {
         return vec3<f32>(0f, 0f, 0f);
     }
-    let _e120 = lat;
-    let _e122 = lat;
-    let _e124 = bulge;
-    spine = exp(((-(_e120) * _e122) / mix(0.002f, 0.0078f, _e124)));
-    let _e128 = (*p_17);
-    let _e131 = wisps_1;
-    param_106 = ((_e128.yzx * 88f) + vec3((1.63f * _e131)));
-    let _e135 = bankNoise_u0028_vf3_u003b((&param_106));
-    fine_1 = _e135;
-    let _e136 = (*p_17);
-    let _e140 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e136 * 9.6f) + vec3(0.19f)));
-    grain_1 = _e140.x;
-    let _e142 = lat;
-    let _e143 = veil_2;
-    let _e147 = wisps_1;
-    lane_2 = ((_e142 + (0.071f * (_e143 - 0.52f))) + (0.036f * (_e147 - 0.47f)));
-    let _e151 = lane_2;
-    let _e153 = lane_2;
-    let _e157 = veil_2;
-    rift = (exp(((-(_e151) * _e153) / 0.00036f)) * (0.19f + (0.45f * _e157)));
-    let _e161 = lane_2;
-    let _e162 = bulge;
-    let _e165 = arm;
-    fork = ((_e161 - (0.037f * _e162)) - (0.039f * (_e165 - 0.45f)));
-    let _e169 = rift;
-    let _e170 = fork;
-    let _e172 = fork;
-    let _e176 = wisps_1;
-    let _e180 = bulge;
-    rift = max(_e169, ((exp(((-(_e170) * _e172) / 0.00013f)) * (0.13f + (0.4f * _e176))) * _e180));
-    let _e183 = veil_2;
-    let _e185 = wisps_1;
-    let _e188 = fine_1;
-    clumps = smoothstep(0.22f, 0.79f, (((0.24f * _e183) + (0.35f * _e185)) + (0.41f * _e188)));
-    let _e192 = broad_1;
-    let _e194 = arm;
-    haze_2 = ((vec3<f32>(0.012f, 0.019f, 0.032f) * _e192) * (0.3f + (0.7f * _e194)));
-    let _e198 = bulge;
-    let _e201 = spine;
-    let _e203 = clumps;
-    stars = ((mix(vec3<f32>(0.03f, 0.04f, 0.066f), vec3<f32>(0.074f, 0.067f, 0.059f), vec3(_e198)) * _e201) * (0.18f + (0.91f * _e203)));
-    let _e207 = grain_1;
-    let _e209 = broad_1;
-    let _e211 = clumps;
-    dusting = ((smoothstep(0.65f, 0.91f, _e207) * _e209) * (0.17f + (0.83f * _e211)));
-    let _e215 = haze_2;
-    let _e216 = stars;
-    let _e218 = dusting;
-    let _e221 = bulge;
-    let _e225 = rift;
-    return ((((_e215 + _e216) + (vec3<f32>(0.024f, 0.032f, 0.045f) * _e218)) * (0.48f + (0.67f * _e221))) * (1f - _e225));
+    spine = exp(-lat * lat / mix(0.002f, 0.0078f, bulge));
+    bankNoiseP4 = (*p_17).yzx * 88f + vec3(1.63f * wisps_1);
+    let bankNoiseSample4 = bankNoise(&bankNoiseP4);
+    fine_1 = bankNoiseSample4;
+    grain_1 = textureSample(uCloudNoise_image, uCloudNoise_sampler, *p_17 * 9.6f + vec3(0.19f)).x;
+    lane_2 = lat + 0.071f * (veil_2 - 0.52f) + 0.036f * (wisps_1 - 0.47f);
+    rift = exp(-lane_2 * lane_2 / 0.00036f) * (0.19f + 0.45f * veil_2);
+    fork = lane_2 - 0.037f * bulge - 0.039f * (arm - 0.45f);
+    rift = max(rift, exp(-fork * fork / 0.00013f) * (0.13f + 0.4f * wisps_1) * bulge);
+    clumps = smoothstep(0.22f, 0.79f, 0.24f * veil_2 + 0.35f * wisps_1 + 0.41f * fine_1);
+    haze_2 = vec3<f32>(0.012f, 0.019f, 0.032f) * broad_1 * (0.3f + 0.7f * arm);
+    stars = mix(vec3<f32>(0.03f, 0.04f, 0.066f), vec3<f32>(0.074f, 0.067f, 0.059f), vec3(bulge)) * spine * (0.18f + 0.91f * clumps);
+    dusting = smoothstep(0.65f, 0.91f, grain_1) * broad_1 * (0.17f + 0.83f * clumps);
+    return ((((haze_2+stars)+(vec3<f32>(0.024f, 0.032f, 0.045f)*dusting))*(0.48f+(0.67f*bulge)))*(1f-rift));
 }
 
-fn starField_u0028_vf3_u003b_f1_u003b_f1_u003b_f1_u003b(d_9: ptr<function, vec3<f32>>, pixelAngle: ptr<function, f32>, band_1: ptr<function, f32>, altitude_3: ptr<function, f32>) -> vec3<f32> {
+// Latitude bands retain their own star counts and footprint; this keeps stars stable across the horizon.
+fn starField(d_9: ptr<function, vec3<f32>>, pixelAngle: ptr<function, f32>, band_1: ptr<function, f32>, altitude_3: ptr<function, f32>) -> vec3<f32> {
     var latitude: f32;
     var lon: f32;
     var col_2: vec3<f32>;
     var i_13: i32;
     var rows: f32;
-    var local_2: f32;
+    var latitudeRowCount: f32;
     var row: f32;
     var phi: f32;
     var columns: f32;
     var cell_3: vec2<f32>;
     var mag: f32;
-    var param_107: vec2<f32>;
+    var hash12P: vec2<f32>;
     var threshold_3: f32;
-    var local_3: f32;
-    var local_4: f32;
+    var rankThreshold: f32;
+    var bandRankThreshold: f32;
     var rank: f32;
     var center_1: vec2<f32>;
-    var param_108: vec2<f32>;
-    var param_109: vec2<f32>;
+    var hash12P2: vec2<f32>;
+    var hash12P3: vec2<f32>;
     var delta_1: vec2<f32>;
     var radius_2: f32;
-    var local_5: f32;
+    var angularRadius: f32;
     var variance: f32;
     var rr: f32;
     var core_3: f32;
     var glow_1: f32;
     var flux: f32;
-    var local_6: f32;
+    var sourceFlux: f32;
     var warm: f32;
-    var param_110: vec2<f32>;
+    var hash12P4: vec2<f32>;
     var tint: vec3<f32>;
     var twinkle: f32;
-
-    let _e92 = (*d_9)[1u];
-    latitude = asin(clamp(_e92, -1f, 1f));
-    let _e96 = (*d_9)[0u];
-    let _e98 = (*d_9)[2u];
-    lon = fract(((atan2(_e96, _e98) / 6.2831855f) + 0.5f));
+    // Approximately equal-area cells on the sphere give each star a fixed
+    // direction. Integrating its angular footprint keeps tiny stars stable at sea.
+    latitude = asin(clamp((*d_9)[1u], -1f, 1f));
+    lon = fract(atan2((*d_9)[0u], (*d_9)[2u]) / 6.2831855f + 0.5f);
     col_2 = vec3<f32>(0f, 0f, 0f);
     i_13 = 0i;
     loop {
-        let _e103 = i_13;
-        if (_e103 < 3i) {
-            let _e105 = i_13;
-            if (_e105 == 0i) {
-                local_2 = 29f;
+        if (i_13 < 3i) {
+            if (i_13 == 0i) {
+                latitudeRowCount = 29f;
             } else {
-                let _e107 = i_13;
-                local_2 = select(133f, 66f, (_e107 == 1i));
+                latitudeRowCount = select(133f, 66f, (i_13 == 1i));
             }
-            let _e110 = local_2;
-            rows = _e110;
-            let _e111 = latitude;
-            let _e114 = rows;
-            let _e117 = rows;
-            row = clamp(floor((((_e111 / 3.1415927f) + 0.5f) * _e114)), 0f, (_e117 - 1f));
-            let _e120 = row;
-            let _e122 = rows;
-            phi = ((((_e120 + 0.5f) / _e122) - 0.5f) * 3.1415927f);
-            let _e126 = rows;
-            let _e128 = phi;
-            columns = max(1f, floor((((2f * _e126) * cos(_e128)) + 0.5f)));
-            let _e134 = lon;
-            let _e135 = columns;
-            let _e138 = row;
-            let _e139 = i_13;
-            cell_3 = vec2<f32>(floor((_e134 * _e135)), (_e138 + (f32(_e139) * 179f)));
-            let _e144 = cell_3;
-            param_107 = (_e144 + vec2<f32>(11f, 31f));
-            let _e146 = hash12_u0028_vf2_u003b((&param_107));
-            mag = _e146;
-            let _e147 = i_13;
-            if (_e147 == 0i) {
-                local_3 = 0.862f;
+            rows = latitudeRowCount;
+            row = clamp(floor((latitude / 3.1415927f + 0.5f) * rows), 0f, rows - 1f);
+            phi = ((row + 0.5f) / rows - 0.5f) * 3.1415927f;
+            columns = max(1f, floor(2f * rows * cos(phi) + 0.5f));
+            cell_3 = vec2<f32>(floor(lon * columns), row + f32(i_13) * 179f);
+            hash12P = cell_3 + vec2<f32>(11f, 31f);
+            let hash12Sample = hash12(&hash12P);
+            mag = hash12Sample;
+            if (i_13 == 0i) {
+                rankThreshold = 0.862f;
             } else {
-                let _e149 = i_13;
-                if (_e149 == 1i) {
-                    let _e151 = (*band_1);
-                    local_4 = (0.886f - (0.024f * _e151));
+                if (i_13 == 1i) {
+                    bandRankThreshold = 0.886f - 0.024f * *band_1;
                 } else {
-                    let _e154 = (*band_1);
-                    local_4 = (0.931f - (0.088f * _e154));
+                    bandRankThreshold = 0.931f - 0.088f * *band_1;
                 }
-                let _e157 = local_4;
-                local_3 = _e157;
+                rankThreshold = bandRankThreshold;
             }
-            let _e158 = local_3;
-            threshold_3 = _e158;
-            let _e159 = mag;
-            let _e160 = threshold_3;
-            if (_e159 <= _e160) {
+            threshold_3 = rankThreshold;
+            if (mag <= threshold_3) {
                 continue;
             }
-            let _e162 = mag;
-            let _e163 = threshold_3;
-            let _e165 = threshold_3;
-            rank = ((_e162 - _e163) / (1f - _e165));
-            let _e168 = cell_3;
-            param_108 = (_e168 + vec2(4.31f));
-            let _e171 = hash12_u0028_vf2_u003b((&param_108));
-            let _e172 = cell_3;
-            param_109 = (_e172 + vec2(74.67f));
-            let _e175 = hash12_u0028_vf2_u003b((&param_109));
-            center_1 = (vec2(0.15f) + (vec2<f32>(_e171, _e175) * 0.7f));
-            let _e180 = lon;
-            let _e181 = columns;
-            let _e185 = center_1[0u];
-            let _e187 = latitude;
-            let _e190 = rows;
-            let _e192 = row;
-            let _e195 = center_1[1u];
-            delta_1 = vec2<f32>((fract((_e180 * _e181)) - _e185), (((((_e187 / 3.1415927f) + 0.5f) * _e190) - _e192) - _e195));
-            let _e198 = phi;
-            let _e201 = columns;
-            let _e203 = rows;
-            let _e206 = delta_1;
-            delta_1 = (_e206 * vec2<f32>(((6.2831855f * cos(_e198)) / _e201), (3.1415927f / _e203)));
-            let _e208 = i_13;
-            if (_e208 == 0i) {
-                local_5 = 0.00085f;
+            rank = (mag - threshold_3) / (1f - threshold_3);
+            hash12P2 = cell_3 + vec2(4.31f);
+            let hash12Sample2 = hash12(&hash12P2);
+            hash12P3 = cell_3 + vec2(74.67f);
+            let hash12Sample3 = hash12(&hash12P3);
+            center_1 = vec2(0.15f) + vec2<f32>(hash12Sample2, hash12Sample3) * 0.7f;
+            delta_1 = vec2<f32>(fract(lon * columns) - center_1[0u], (latitude / 3.1415927f + 0.5f) * rows - row - center_1[1u]);
+            delta_1 = delta_1 * vec2<f32>(6.2831855f * cos(phi) / columns, 3.1415927f / rows);
+            if (i_13 == 0i) {
+                angularRadius = 0.00085f;
             } else {
-                let _e210 = i_13;
-                local_5 = select(0.00036f, 0.00053f, (_e210 == 1i));
+                angularRadius = select(0.00036f, 0.00053f, (i_13 == 1i));
             }
-            let _e213 = local_5;
-            let _e214 = rank;
-            radius_2 = (_e213 * (0.65f + (0.55f * _e214)));
-            let _e218 = radius_2;
-            let _e219 = radius_2;
-            let _e221 = (*pixelAngle);
-            let _e223 = (*pixelAngle);
-            variance = ((_e218 * _e219) + ((0.27f * _e221) * _e223));
-            let _e226 = delta_1;
-            let _e227 = delta_1;
-            rr = dot(_e226, _e227);
-            let _e229 = rr;
-            let _e231 = variance;
-            core_3 = exp(((-0.5f * _e229) / _e231));
-            let _e234 = rr;
-            let _e236 = variance;
-            glow_1 = exp(((-0.074f * _e234) / _e236));
-            let _e239 = i_13;
-            if (_e239 == 0i) {
-                local_6 = 5.6f;
+            radius_2 = angularRadius * (0.65f + 0.55f * rank);
+            variance = radius_2 * radius_2 + 0.27f * *pixelAngle * *pixelAngle;
+            rr = dot(delta_1, delta_1);
+            core_3 = exp(-0.5f * rr / variance);
+            glow_1 = exp(-0.074f * rr / variance);
+            if (i_13 == 0i) {
+                sourceFlux = 5.6f;
             } else {
-                let _e241 = i_13;
-                local_6 = select(1.05f, 2.15f, (_e241 == 1i));
+                sourceFlux = select(1.05f, 2.15f, (i_13 == 1i));
             }
-            let _e244 = local_6;
-            let _e245 = rank;
-            let _e247 = rank;
-            let _e251 = radius_2;
-            let _e253 = radius_2;
-            let _e255 = variance;
-            flux = ((((_e244 * (0.12f + ((0.88f * _e245) * _e247))) * _e251) * _e253) / _e255);
-            let _e257 = cell_3;
-            param_110 = (_e257 + vec2(38f));
-            let _e260 = hash12_u0028_vf2_u003b((&param_110));
-            warm = _e260;
-            let _e261 = warm;
-            tint = mix(vec3<f32>(0.78f, 0.87f, 1f), vec3<f32>(1f, 0.85f, 0.71f), vec3(smoothstep(0.42f, 0.9f, _e261)));
-            let _e265 = tint;
-            let _e266 = warm;
-            tint = mix(_e265, vec3<f32>(1f, 0.68f, 0.47f), vec3(smoothstep(0.94f, 0.99f, _e266)));
-            let _e270 = (*altitude_3);
-            let _e275 = unnamed.uTime;
-            let _e276 = warm;
-            let _e280 = mag;
-            twinkle = (1f + ((0.036f + (0.12f * (1f - _e270))) * sin(((_e275 * (1.2f + (_e276 * 2.1f))) + (_e280 * 109f)))));
-            let _e286 = tint;
-            let _e287 = twinkle;
-            let _e289 = flux;
-            let _e291 = core_3;
-            let _e292 = rank;
-            let _e294 = glow_1;
-            let _e298 = col_2;
-            col_2 = (_e298 + (((_e286 * _e287) * _e289) * (_e291 + ((0.023f * _e292) * _e294))));
+            flux = sourceFlux * (0.12f + 0.88f * rank * rank) * radius_2 * radius_2 / variance;
+            hash12P4 = cell_3 + vec2(38f);
+            let hash12Sample4 = hash12(&hash12P4);
+            warm = hash12Sample4;
+            tint = mix(vec3<f32>(0.78f, 0.87f, 1f), vec3<f32>(1f, 0.85f, 0.71f), vec3(smoothstep(0.42f, 0.9f, warm)));
+            tint = mix(tint, vec3<f32>(1f, 0.68f, 0.47f), vec3(smoothstep(0.94f, 0.99f, warm)));
+            twinkle = 1f + (0.036f + 0.12f * (1f - *altitude_3)) * sin(unnamed.uTime * (1.2f + warm * 2.1f) + mag * 109f);
+            col_2 = col_2 + tint * twinkle * flux * (core_3 + 0.023f * rank * glow_1);
             continue;
         } else {
             break;
         }
         continuing {
-            let _e300 = i_13;
-            i_13 = (_e300 + 1i);
+            i_13 = i_13 + 1i;
         }
     }
-    let _e302 = col_2;
-    return _e302;
+    return col_2;
 }
 
-fn celestialRay_u0028_vf3_u003b(d_10: ptr<function, vec3<f32>>) -> vec3<f32> {
+fn celestialRay(d_10: ptr<function, vec3<f32>>) -> vec3<f32> {
     var eq: vec3<f32>;
-
-    let _e8 = (*d_10)[0u];
-    let _e11 = unnamed.uStarFrame[3u];
-    let _e13 = (*d_10)[1u];
-    let _e17 = unnamed.uStarFrame[2u];
-    let _e19 = (*d_10)[2u];
-    let _e24 = unnamed.uStarFrame[2u];
-    let _e26 = (*d_10)[1u];
-    let _e30 = unnamed.uStarFrame[3u];
-    let _e32 = (*d_10)[2u];
-    eq = vec3<f32>(_e8, ((_e11 * _e13) - (_e17 * _e19)), ((_e24 * _e26) + (_e30 * _e32)));
-    let _e37 = eq[0u];
-    let _e40 = unnamed.uStarFrame[0u];
-    let _e43 = eq[1u];
-    let _e46 = unnamed.uStarFrame[1u];
-    let _e50 = eq[0u];
-    let _e53 = unnamed.uStarFrame[1u];
-    let _e56 = eq[1u];
-    let _e59 = unnamed.uStarFrame[0u];
-    let _e63 = eq[2u];
-    return vec3<f32>(((_e37 * _e40) - (_e43 * _e46)), ((_e50 * _e53) + (_e56 * _e59)), _e63);
+    // Express the local line of sight in the equatorial frame. Its positive Z
+    // axis is due north on the horizon at the equator, overhead at the north pole.
+    eq = vec3<f32>((*d_10)[0u], unnamed.uStarFrame[3u] * (*d_10)[1u] - unnamed.uStarFrame[2u] * (*d_10)[2u], unnamed.uStarFrame[2u]
+        * (*d_10)[1u] + unnamed.uStarFrame[3u] * (*d_10)[2u]);
+    return vec3<f32>(eq[0u] * unnamed.uStarFrame[0u] - eq[1u] * unnamed.uStarFrame[1u], eq[0u] * unnamed.uStarFrame[1u] + eq[1u]
+        * unnamed.uStarFrame[0u], eq[2u]);
 }
 
-fn skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClouds: ptr<function, bool>) -> vec3<f32> {
+fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClouds: ptr<function, bool>) -> vec3<f32> {
     var y_5: f32;
     var yc: f32;
     var sd_1: f32;
@@ -4232,16 +2351,16 @@ fn skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b(d_11: ptr<function, vec3<f32>>, with
     var disc: f32;
     var face_2: f32;
     var terrain: vec2<f32>;
-    var param_111: vec2<f32>;
+    var fbm3P: vec2<f32>;
     var west: vec2<f32>;
     var east: vec2<f32>;
     var seas: f32;
     var rocks: f32;
-    var param_112: vec2<f32>;
+    var fbm3P2: vec2<f32>;
     var surface_2: f32;
     var disk: f32;
     var celestial: vec3<f32>;
-    var param_113: vec3<f32>;
+    var celestialRayD: vec3<f32>;
     var pole: vec3<f32>;
     var east_1: vec3<f32>;
     var gal: vec3<f32>;
@@ -4249,59 +2368,59 @@ fn skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b(d_11: ptr<function, vec3<f32>>, with
     var visible_1: f32;
     var band_2: f32;
     var pixelAngle_1: f32;
-    var local_7: f32;
-    var param_114: vec3<f32>;
-    var param_115: f32;
-    var param_116: f32;
-    var param_117: f32;
-    var param_118: vec3<f32>;
-    var param_119: vec3<f32>;
-    var param_120: vec3<f32>;
+    var sunDiskPixelAngle: f32;
+    var starFieldD: vec3<f32>;
+    var starFieldPixelAngle: f32;
+    var starFieldBand: f32;
+    var starFieldAltitude: f32;
+    var galacticLightP: vec3<f32>;
+    var auroralArcRay: vec3<f32>;
+    var meteorLightRay: vec3<f32>;
     var cp: vec2<f32>;
     var cn: f32;
-    var param_121: vec2<f32>;
+    var fbmP: vec2<f32>;
     var ci: f32;
     var cc: vec3<f32>;
     var regionalDay: f32;
     var upper_4: f32;
     var high_2: vec4<f32>;
-    var param_122: vec3<f32>;
-    var param_123: f32;
-    var param_124: f32;
+    var anvilCirrusRay: vec3<f32>;
+    var anvilCirrusDusk: f32;
+    var anvilCirrusSide: f32;
     var weight_1: f32;
     var towers: vec4<f32>;
-    var param_125: vec3<f32>;
+    var mirrorCumulusRay: vec3<f32>;
     var weight_2: f32;
     var fairCover_1: f32;
     var rainWater_1: f32;
     var twilightRolls: f32;
     var fair: vec4<f32>;
     var rolls_2: vec4<f32>;
-    var param_126: vec3<f32>;
-    var param_127: vec3<f32>;
-    var param_128: f32;
+    var cloudLayerD: vec3<f32>;
+    var rollCloudsD: vec3<f32>;
+    var rollCloudsOvercast: f32;
     var value: f32;
     var lit_4: f32;
     var underside_2: vec3<f32>;
     var rim_6: vec3<f32>;
-    var param_129: vec3<f32>;
-    var param_130: f32;
-    var param_131: f32;
-    var param_132: vec3<f32>;
-    var param_133: f32;
+    var offshoreViewD: vec3<f32>;
+    var offshoreViewRange: f32;
+    var offshoreViewFairCover: f32;
+    var offshoreViewCol: vec3<f32>;
+    var offshoreViewWater: f32;
     var broken: f32;
     var c_1: vec4<f32>;
-    var param_134: vec3<f32>;
-    var param_135: vec3<f32>;
-    var param_136: f32;
+    var stratusDeckD: vec3<f32>;
+    var rollCloudsD2: vec3<f32>;
+    var rollCloudsOvercast2: f32;
     var cover_1: f32;
     var c_2: vec4<f32>;
-    var param_137: vec3<f32>;
-    var param_138: f32;
+    var rainDeckD: vec3<f32>;
+    var rainDeckStopAt: f32;
     var k_2: f32;
-    var param_139: f32;
-    var param_140: f32;
-    var param_141: f32;
+    var showerBowSd: f32;
+    var showerBowY: f32;
+    var showerBowRainWater: f32;
     var fh: f32;
     var fogPhase: f32;
     var fogLight: vec3<f32>;
@@ -4309,18 +2428,18 @@ fn skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b(d_11: ptr<function, vec3<f32>>, with
     var origin: vec3<f32>;
     var q_5: vec3<f32>;
     var curl_1: f32;
-    var param_142: vec3<f32>;
+    var bankCloudShapeP: vec3<f32>;
     var cloud_4: f32;
-    var param_143: vec3<f32>;
+    var bankCloudShapeP2: vec3<f32>;
     var nearQ: vec3<f32>;
     var near: f32;
-    var param_144: vec3<f32>;
+    var bankCloudShapeP3: vec3<f32>;
     var fold_1: f32;
-    var param_145: vec3<f32>;
+    var bankCloudShapeP4: vec3<f32>;
     var grit: f32;
-    var param_146: vec3<f32>;
+    var bankNoiseP: vec3<f32>;
     var farCloud: f32;
-    var param_147: vec3<f32>;
+    var bankCloudShapeP5: vec3<f32>;
     var clump: f32;
     var inner: f32;
     var west_1: vec3<f32>;
@@ -4338,7 +2457,7 @@ fn skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b(d_11: ptr<function, vec3<f32>>, with
     var density_4: f32;
     var aperture: f32;
     var rim_7: f32;
-    var param_148: vec3<f32>;
+    var bankCloudShapeP6: vec3<f32>;
     var turbulent: f32;
     var scallop: f32;
     var underside_3: vec3<f32>;
@@ -4355,7 +2474,7 @@ fn skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b(d_11: ptr<function, vec3<f32>>, with
     var layer_1: vec3<f32>;
     var p_18: vec3<f32>;
     var core_4: f32;
-    var param_149: vec3<f32>;
+    var bankCloudShapeP7: vec3<f32>;
     var elevation: f32;
     var skyward: f32;
     var inland: f32;
@@ -4367,12 +2486,12 @@ fn skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b(d_11: ptr<function, vec3<f32>>, with
     var layerIndex: i32;
     var cell_4: vec3<f32>;
     var dome: f32;
-    var param_150: vec3<f32>;
+    var bankNoiseP2: vec3<f32>;
     var erosion: vec3<f32>;
     var ripple_1: f32;
-    var param_151: vec3<f32>;
+    var bankNoiseP3: vec3<f32>;
     var fray_5: f32;
-    var param_152: vec3<f32>;
+    var bankNoiseP4: vec3<f32>;
     var crest_1: vec3<f32>;
     var outer_1: vec3<f32>;
     var innerRoll: vec3<f32>;
@@ -4383,9 +2502,9 @@ fn skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b(d_11: ptr<function, vec3<f32>>, with
     var density_5: f32;
     var thickness_2: f32;
     var lightPath: f32;
-    var param_153: vec3<f32>;
+    var bankNoiseP5: vec3<f32>;
     var erosionLight: f32;
-    var param_154: vec3<f32>;
+    var bankNoiseP6: vec3<f32>;
     var downlight: f32;
     var slope_3: f32;
     var diffuse_2: f32;
@@ -4401,11 +2520,11 @@ fn skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b(d_11: ptr<function, vec3<f32>>, with
     var facing_5: vec3<f32>;
     var scud_3: vec3<f32>;
     var curlFront: f32;
-    var param_155: vec3<f32>;
+    var bankCloudShapeP8: vec3<f32>;
     var front_2: f32;
-    var param_156: vec3<f32>;
+    var bankCloudShapeP9: vec3<f32>;
     var spall: f32;
-    var param_157: vec3<f32>;
+    var bankNoiseP7: vec3<f32>;
     var tuft_3: f32;
     var mass_6: f32;
     var lip_1: f32;
@@ -4414,9 +2533,9 @@ fn skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b(d_11: ptr<function, vec3<f32>>, with
     var curtain: f32;
     var swirled: vec3<f32>;
     var fleece: f32;
-    var param_158: vec3<f32>;
+    var bankCloudShapeP10: vec3<f32>;
     var tooth: f32;
-    var param_159: vec3<f32>;
+    var bankNoiseP8: vec3<f32>;
     var leeLobe: f32;
     var rag: f32;
     var westAxis: f32;
@@ -4454,1469 +2573,657 @@ fn skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b(d_11: ptr<function, vec3<f32>>, with
     var seaGate: f32;
     var mantle: vec3<f32>;
     var field: f32;
-    var param_160: vec3<f32>;
+    var bankCloudShapeP11: vec3<f32>;
     var torn: f32;
-    var param_161: vec3<f32>;
+    var bankNoiseP9: vec3<f32>;
     var lip_2: f32;
     var openAir: f32;
     var nearOpening: f32;
     var softDeck: vec3<f32>;
     var deck_3: f32;
     var coast_1: f32;
-    var param_162: vec3<f32>;
-    var phi_7096_: bool;
-    var phi_7206_: bool;
-    var phi_7239_: bool;
-    var phi_7320_: bool;
-    var phi_7382_: bool;
-    var phi_7453_: bool;
-    var phi_7459_: bool;
-    var phi_7623_: bool;
-    var phi_7684_: bool;
-    var phi_7820_: bool;
-
-    let _e623 = (*d_11)[1u];
-    y_5 = _e623;
-    let _e624 = y_5;
-    yc = max(_e624, 0f);
-    let _e626 = (*d_11);
-    let _e628 = unnamed.uSunDir;
-    sd_1 = dot(_e626, _e628);
-    let _e630 = sd_1;
-    sdp = max(_e630, 0f);
-    let _e632 = (*d_11);
-    hz2_ = normalize((_e632.xz + vec2(0.00001f)));
-    let _e638 = unnamed.uSunDir;
-    sz2_ = normalize((_e638.xz + vec2(0.00001f)));
-    let _e643 = hz2_;
-    let _e644 = sz2_;
-    side_3 = clamp(((dot(_e643, _e644) * 0.5f) + 0.5f), 0f, 1f);
-    let _e650 = unnamed.uHorAnti;
-    let _e652 = unnamed.uHorizon;
-    let _e653 = side_3;
-    hor = mix(_e650, _e652, vec3(pow(_e653, 1.6f)));
-    let _e658 = unnamed.uZenith;
-    let _e659 = hor;
-    let _e660 = yc;
-    let _e662 = side_3;
-    col_3 = mix(_e658, _e659, vec3(exp((-(_e660) * mix(6.2f, 8f, (1f - _e662))))));
-    let _e669 = hor;
-    let _e671 = yc;
-    let _e676 = col_3;
-    col_3 = (_e676 + ((_e669 * 0.12f) * exp((-(_e671) * 25f))));
-    let _e678 = yc;
-    hb = (0.55f + (0.45f * exp((-(_e678) * 3f))));
-    let _e685 = unnamed.uGlowCol;
-    let _e686 = sdp;
-    let _e688 = sdp;
-    let _e690 = sdp;
-    let _e694 = sdp;
-    let _e699 = hb;
-    let _e701 = col_3;
-    col_3 = (_e701 + ((_e685 * ((((0.024f * _e686) * _e688) + (0.18f * pow(_e690, 9f))) + (1.1f * pow(_e694, 95f)))) * _e699));
-    let _e705 = unnamed.uSquall[0u];
-    let _e708 = unnamed.uStratus;
-    let _e712 = unnamed.uSkyFog;
-    regionalWeather = (((1f - _e705) * (1f - _e708)) * (1f - smoothstep(0.18f, 0.69f, _e712)));
-    let _e718 = unnamed.uSunDir[1u];
-    let _e722 = unnamed.uSunDir[1u];
-    shadowPhase = (smoothstep(-0.17f, -0.083f, _e718) * (1f - smoothstep(0.005f, 0.071f, _e722)));
-    let _e726 = shadowPhase;
-    let _e727 = side_3;
-    let _e731 = regionalWeather;
-    let _e735 = unnamed.uCoastalBank[2u];
-    antisolar = (((_e726 * smoothstep(0.28f, 0.94f, (1f - _e727))) * _e731) * (1f - _e735));
-    let _e740 = unnamed.uSunDir[1u];
-    shadowEdge = (0.021f + (0.98f * max(0f, -(_e740))));
-    let _e745 = shadowEdge;
-    let _e747 = shadowEdge;
-    let _e749 = yc;
-    shadow = (1f - smoothstep((_e745 - 0.032f), (_e747 + 0.052f), _e749));
-    let _e753 = unnamed.uZenith;
-    let _e756 = unnamed.uHorAnti;
-    shadedAir = ((_e753 * vec3<f32>(0.64f, 0.82f, 1.06f)) + (_e756 * 0.13f));
-    let _e759 = col_3;
-    let _e760 = shadedAir;
-    let _e761 = antisolar;
-    let _e763 = shadow;
-    col_3 = mix(_e759, _e760, vec3(((0.69f * _e761) * _e763)));
-    let _e767 = yc;
-    let _e768 = shadowEdge;
-    belt = (((_e767 - _e768) - 0.067f) / 0.079f);
-    let _e773 = unnamed.uHorizon;
-    beltLight = min(0.24f, dot(_e773, vec3<f32>(0.24f, 0.62f, 0.14f)));
-    let _e776 = beltLight;
-    let _e778 = antisolar;
-    let _e780 = belt;
-    let _e782 = belt;
-    let _e786 = col_3;
-    col_3 = (_e786 + (((vec3<f32>(0.28f, 0.092f, 0.128f) * _e776) * _e778) * exp((-(_e780) * _e782))));
-    let _e789 = unnamed.uSeaRegion;
-    let _e791 = regionalWeather;
-    region = (_e789.xyz * _e791);
-    let _e795 = unnamed.uSunDir[1u];
-    solarDay = smoothstep(-0.15f, -0.025f, _e795);
-    let _e797 = solarDay;
-    let _e800 = unnamed.uSunDir[1u];
-    let _e806 = unnamed.uSunDir[0u];
-    sunset = ((_e797 * (1f - smoothstep(0.12f, 0.36f, _e800))) * smoothstep(-0.34f, 0.37f, _e806));
-    let _e809 = (*d_11);
-    let _e811 = unnamed.uMoonDir;
-    md = dot(_e809, _e811);
-    let _e815 = unnamed.uMoonDisk[0u];
-    if (_e815 > 0f) {
-        let _e817 = hz2_;
-        let _e819 = unnamed.uMoonDir;
-        facing_4 = clamp(dot(_e817, normalize(_e819.xz)), 0f, 1f);
-        let _e824 = facing_4;
-        let _e825 = facing_4;
-        let _e830 = unnamed.uNight;
-        let _e833 = unnamed.uMoonDisk[0u];
-        let _e838 = col_3;
-        col_3 = (_e838 * mix(vec3<f32>(1f, 1f, 1f), mix(vec3<f32>(0.19f, 0.29f, 0.24f), vec3<f32>(1.32f, 1.32f, 1.32f), vec3((_e824 * _e825))), vec3((_e830 * smoothstep(0f, 0.18f, _e833)))));
-        let _e840 = (*withSun);
-        let _e841 = md;
-        if (_e840 && (_e841 > 0.99978f)) {
-            let _e845 = unnamed.uMoonDir;
-            mt = normalize(cross(_e845, vec3<f32>(0f, 1f, 0f)));
-            let _e848 = mt;
-            let _e850 = unnamed.uMoonDir;
-            mb = cross(_e848, _e850);
-            let _e852 = (*d_11);
-            let _e853 = mt;
-            let _e855 = (*d_11);
-            let _e856 = mb;
-            mp = (vec2<f32>(dot(_e852, _e853), dot(_e855, _e856)) / vec2(0.0134f));
-            let _e861 = mp;
-            r_1 = length(_e861);
-            let _e864 = unnamed.uPixAngle;
-            aa = clamp((_e864 / 0.0134f), 0.015f, 0.32f);
-            let _e867 = aa;
-            let _e869 = aa;
-            let _e871 = r_1;
-            disc = (1f - smoothstep((1f - _e867), (1f + _e869), _e871));
-            let _e874 = r_1;
-            let _e875 = r_1;
-            face_2 = sqrt(max(0f, (1f - (_e874 * _e875))));
-            let _e880 = mp;
-            let _e881 = mp;
-            param_111 = ((_e881 * 7f) + vec2(2.3f));
-            let _e885 = fbm3_u0028_vf2_u003b((&param_111));
-            let _e887 = face_2;
-            terrain = (_e880 + vec2<f32>((0.07f * _e885), (0.035f * (1f - _e887))));
-            let _e892 = terrain;
-            west = ((_e892 + vec2<f32>(0.36f, -0.2f)) * vec2<f32>(2.7f, 2.4f));
-            let _e895 = terrain;
-            east = ((_e895 - vec2<f32>(0.25f, 0.04f)) * vec2<f32>(3.6f, 3f));
-            let _e898 = west;
-            let _e899 = west;
-            let _e903 = east;
-            let _e904 = east;
-            seas = clamp((exp(-(dot(_e898, _e899))) + (0.85f * exp(-(dot(_e903, _e904))))), 0f, 1f);
-            let _e911 = mp;
-            let _e913 = face_2;
-            param_112 = ((_e911 * 12f) + vec2((_e913 * 1.7f)));
-            let _e917 = fbm3_u0028_vf2_u003b((&param_112));
-            rocks = _e917;
-            let _e918 = seas;
-            let _e921 = rocks;
-            let _e925 = face_2;
-            surface_2 = (((0.86f - (0.49f * _e918)) + (0.17f * (_e921 - 0.45f))) * (0.54f + (0.46f * _e925)));
-            let _e930 = unnamed.uMoonDisk;
-            let _e931 = surface_2;
-            let _e933 = disc;
-            let _e935 = col_3;
-            col_3 = (_e935 + ((_e930 * _e931) * _e933));
+    var bankHorizonD: vec3<f32>;
+    var conditionAStarsEnabled: bool;
+    var conditionCAuroraEnabled: bool;
+    var conditionCirrusEnabled: bool;
+    var conditionERegionalCirrusByDay: bool;
+    var conditionFRegionalTowersByDay: bool;
+    var conditionGSquallLeavesFairSky: bool;
+    var conditionHStratusLeavesFairSky: bool;
+    var conditionStratusEnabled: bool;
+    var condition_squallEnabled: bool;
+    var conditionBCoastalBankVisible: bool;
+    y_5 = (*d_11)[1u];
+    yc = max(y_5, 0f);
+    sd_1 = dot(*d_11, unnamed.uSunDir);
+    sdp = max(sd_1, 0f);
+    hz2_ = normalize((*d_11).xz + vec2(0.00001f));
+    sz2_ = normalize(unnamed.uSunDir.xz + vec2(0.00001f));
+    side_3 = clamp(dot(hz2_, sz2_) * 0.5f + 0.5f, 0f, 1f);
+    hor = mix(unnamed.uHorAnti, unnamed.uHorizon, vec3(pow(side_3, 1.6f)));
+    col_3 = mix(unnamed.uZenith, hor, vec3(exp(-yc * mix(6.2f, 8f, 1f - side_3))));
+    col_3 = col_3 + hor * 0.12f * exp(-yc * 25f);
+    hb = 0.55f + 0.45f * exp(-yc * 3f);
+    col_3 = col_3 + unnamed.uGlowCol * (0.024f * sdp * sdp + 0.18f * pow(sdp, 9f) + 1.1f * pow(sdp, 95f)) * hb;
+    regionalWeather = (1f - unnamed.uSquall[0u]) * (1f - unnamed.uStratus) * (1f - smoothstep(0.18f, 0.69f, unnamed.uSkyFog));
+    // As the sun sets, the Earth's shadow climbs the opposite horizon. The
+    // narrow rose belt above it is still lit while the lower air is in shade.
+    shadowPhase = smoothstep(-0.17f, -0.083f, unnamed.uSunDir[1u]) * (1f - smoothstep(0.005f, 0.071f, unnamed.uSunDir[1u]));
+    antisolar = shadowPhase * smoothstep(0.28f, 0.94f, 1f - side_3) * regionalWeather * (1f - unnamed.uCoastalBank[2u]);
+    shadowEdge = 0.021f + 0.98f * max(0f, -unnamed.uSunDir[1u]);
+    shadow = 1f - smoothstep(shadowEdge - 0.032f, shadowEdge + 0.052f, yc);
+    shadedAir = unnamed.uZenith * vec3<f32>(0.64f, 0.82f, 1.06f) + unnamed.uHorAnti * 0.13f;
+    col_3 = mix(col_3, shadedAir, vec3(0.69f * antisolar * shadow));
+    belt = (yc - shadowEdge - 0.067f) / 0.079f;
+    beltLight = min(0.24f, dot(unnamed.uHorizon, vec3<f32>(0.24f, 0.62f, 0.14f)));
+    col_3 = col_3 + vec3<f32>(0.28f, 0.092f, 0.128f) * beltLight * antisolar * exp(-belt * belt);
+    region = unnamed.uSeaRegion.xyz * regionalWeather;
+    solarDay = smoothstep(-0.15f, -0.025f, unnamed.uSunDir[1u]);
+    sunset = solarDay * (1f - smoothstep(0.12f, 0.36f, unnamed.uSunDir[1u])) * smoothstep(-0.34f, 0.37f, unnamed.uSunDir[0u]);
+    md = dot(*d_11, unnamed.uMoonDir);
+    if (unnamed.uMoonDisk[0u] > 0f) {
+        facing_4 = clamp(dot(hz2_, normalize(unnamed.uMoonDir.xz)), 0f, 1f);
+        col_3 = col_3 * mix(vec3<f32>(1f, 1f, 1f), mix(vec3<f32>(0.19f, 0.29f, 0.24f), vec3<f32>(1.32f, 1.32f, 1.32f), vec3(facing_4
+            * facing_4)), vec3(unnamed.uNight * smoothstep(0f, 0.18f, unnamed.uMoonDisk[0u])));
+        let withSunValue = *withSun;
+        let mdValue = md;
+        if (withSunValue && (mdValue > 0.99978f)) {
+            mt = normalize(cross(unnamed.uMoonDir, vec3<f32>(0f, 1f, 0f)));
+            mb = cross(mt, unnamed.uMoonDir);
+            mp = vec2<f32>(dot(*d_11, mt), dot(*d_11, mb)) / vec2(0.0134f);
+            r_1 = length(mp);
+            aa = clamp(unnamed.uPixAngle / 0.0134f, 0.015f, 0.32f);
+            disc = 1f - smoothstep(1f - aa, 1f + aa, r_1);
+            face_2 = sqrt(max(0f, 1f - r_1 * r_1));
+            let mpValue = mp;
+            fbm3P = mp * 7f + vec2(2.3f);
+            let fbm3Sample = fbm3(&fbm3P);
+            terrain = mpValue + vec2<f32>(0.07f * fbm3Sample, 0.035f * (1f - face_2));
+            west = (terrain + vec2<f32>(0.36f, -0.2f)) * vec2<f32>(2.7f, 2.4f);
+            east = (terrain - vec2<f32>(0.25f, 0.04f)) * vec2<f32>(3.6f, 3f);
+            seas = clamp(exp(-dot(west, west)) + 0.85f * exp(-dot(east, east)), 0f, 1f);
+            fbm3P2 = mp * 12f + vec2(face_2 * 1.7f);
+            let fbm3Sample2 = fbm3(&fbm3P2);
+            rocks = fbm3Sample2;
+            surface_2 = (0.86f - 0.49f * seas + 0.17f * (rocks - 0.45f)) * (0.54f + 0.46f * face_2);
+            col_3 = col_3 + unnamed.uMoonDisk * surface_2 * disc;
         }
-        let _e938 = unnamed.uMoonCol;
-        let _e939 = md;
-        let _e943 = md;
-        let _e949 = col_3;
-        col_3 = (_e949 + (_e938 * ((0.65f * pow(max(_e939, 0f), 1650f)) + (0.16f * pow(max(_e943, 0f), 126f)))));
+        col_3 = col_3 + unnamed.uMoonCol * (0.65f * pow(max(md, 0f), 1650f) + 0.16f * pow(max(md, 0f), 126f));
     }
-    let _e951 = (*withSun);
-    if _e951 {
-        let _e952 = sd_1;
-        disk = smoothstep(0.99985f, 0.99993f, _e952);
-        let _e955 = unnamed.uSunDisk;
-        let _e956 = disk;
-        let _e958 = col_3;
-        col_3 = (_e958 + (_e955 * _e956));
+    if *withSun {
+        disk = smoothstep(0.99985f, 0.99993f, sd_1);
+        col_3 = col_3 + unnamed.uSunDisk * disk;
     }
-    let _e960 = (*withClouds);
-    phi_7096_ = _e960;
-    if _e960 {
-        let _e962 = unnamed.uStars;
-        phi_7096_ = (_e962 > 0.001f);
+    let withCloudsValue = *withClouds;
+    conditionAStarsEnabled = withCloudsValue;
+    if withCloudsValue {
+        conditionAStarsEnabled = (unnamed.uStars > 0.001f);
     }
-    let _e965 = phi_7096_;
-    let _e966 = y_5;
-    let _e969 = md;
-    if ((_e965 && (_e966 > 0f)) && (_e969 < 0.99984f)) {
-        let _e972 = (*d_11);
-        param_113 = _e972;
-        let _e973 = celestialRay_u0028_vf3_u003b((&param_113));
-        celestial = _e973;
+    let phaseATestStarsEnabled = conditionAStarsEnabled;
+    let y5Value = y_5;
+    let mdValue2 = md;
+    if ((phaseATestStarsEnabled && (y5Value > 0f)) && (mdValue2 < 0.99984f)) {
+        celestialRayD = *d_11;
+        let celestialRaySample = celestialRay(&celestialRayD);
+        celestial = celestialRaySample;
         pole = vec3<f32>(0.8216759f, 0.55112404f, 0.14529635f);
-        let _e974 = pole;
-        east_1 = normalize(cross(_e974, vec3<f32>(0f, 1f, 0f)));
-        let _e977 = celestial;
-        let _e978 = east_1;
-        let _e980 = celestial;
-        let _e981 = east_1;
-        let _e982 = pole;
-        let _e985 = celestial;
-        let _e986 = pole;
-        gal = vec3<f32>(dot(_e977, _e978), dot(_e980, cross(_e981, _e982)), dot(_e985, _e986));
-        let _e989 = md;
-        let _e994 = unnamed.uMoonCol[0u];
-        close = (pow(max(0f, _e989), 14f) * smoothstep(0.001f, 0.04f, _e994));
-        let _e998 = unnamed.uStars;
-        let _e999 = close;
-        let _e1003 = y_5;
-        visible_1 = ((_e998 * (1f - (0.91f * _e999))) * smoothstep(0.005f, 0.22f, _e1003));
-        let _e1007 = gal[2u];
-        let _e1010 = gal[2u];
-        band_2 = exp(((-(_e1007) * _e1010) / 0.023f));
-        let _e1014 = (*withSun);
-        if _e1014 {
-            let _e1016 = unnamed.uPixAngle;
-            local_7 = _e1016;
+        east_1 = normalize(cross(pole, vec3<f32>(0f, 1f, 0f)));
+        gal = vec3<f32>(dot(celestial, east_1), dot(celestial, cross(east_1, pole)), dot(celestial, pole));
+        close = pow(max(0f, md), 14f) * smoothstep(0.001f, 0.04f, unnamed.uMoonCol[0u]);
+        visible_1 = unnamed.uStars * (1f - 0.91f * close) * smoothstep(0.005f, 0.22f, y_5);
+        band_2 = exp(-gal[2u] * gal[2u] / 0.023f);
+        if *withSun {
+            sunDiskPixelAngle = unnamed.uPixAngle;
         } else {
-            local_7 = 0.0123f;
+            sunDiskPixelAngle = 0.0123f;
         }
-        let _e1017 = local_7;
-        pixelAngle_1 = _e1017;
-        let _e1018 = celestial;
-        param_114 = _e1018;
-        let _e1019 = pixelAngle_1;
-        param_115 = _e1019;
-        let _e1020 = band_2;
-        param_116 = _e1020;
-        let _e1021 = y_5;
-        param_117 = _e1021;
-        let _e1022 = starField_u0028_vf3_u003b_f1_u003b_f1_u003b_f1_u003b((&param_114), (&param_115), (&param_116), (&param_117));
-        let _e1023 = visible_1;
-        let _e1026 = region[2u];
-        let _e1030 = col_3;
-        col_3 = (_e1030 + ((_e1022 * _e1023) * (1f + (0.23f * _e1026))));
-        let _e1032 = gal;
-        param_118 = _e1032;
-        let _e1033 = galacticLight_u0028_vf3_u003b((&param_118));
-        let _e1034 = visible_1;
-        let _e1037 = region[2u];
-        let _e1041 = col_3;
-        col_3 = (_e1041 + ((_e1033 * _e1034) * (0.71f + (1.34f * _e1037))));
+        pixelAngle_1 = sunDiskPixelAngle;
+        starFieldD = celestial;
+        starFieldPixelAngle = pixelAngle_1;
+        starFieldBand = band_2;
+        starFieldAltitude = y_5;
+        let starFieldSample = starField(&starFieldD, &starFieldPixelAngle, &starFieldBand, &starFieldAltitude);
+        col_3 = col_3 + starFieldSample * visible_1 * (1f + 0.23f * region[2u]);
+        galacticLightP = gal;
+        let galacticLightSample = galacticLight(&galacticLightP);
+        col_3 = col_3 + galacticLightSample * visible_1 * (0.71f + 1.34f * region[2u]);
     }
-    let _e1043 = (*withClouds);
-    phi_7206_ = _e1043;
-    if _e1043 {
-        let _e1046 = unnamed.uAurora[0u];
-        phi_7206_ = (abs(_e1046) > 0.0001f);
+    let withCloudsValue2 = *withClouds;
+    conditionCAuroraEnabled = withCloudsValue2;
+    if withCloudsValue2 {
+        conditionCAuroraEnabled = (abs(unnamed.uAurora[0u]) > 0.0001f);
     }
-    let _e1050 = phi_7206_;
-    let _e1051 = y_5;
-    if (_e1050 && (_e1051 > 0.008f)) {
-        let _e1054 = (*d_11);
-        param_119 = _e1054;
-        let _e1055 = auroralArc_u0028_vf3_u003b((&param_119));
-        let _e1056 = col_3;
-        col_3 = (_e1056 + _e1055);
+    let phaseBTestAuroraEnabled = conditionCAuroraEnabled;
+    let y5Value2 = y_5;
+    if (phaseBTestAuroraEnabled && (y5Value2 > 0.008f)) {
+        auroralArcRay = *d_11;
+        let auroralArcSample = auroralArc(&auroralArcRay);
+        col_3 = col_3 + auroralArcSample;
     }
-    let _e1058 = y_5;
-    if (_e1058 > 0.02f) {
-        let _e1060 = (*d_11);
-        param_120 = _e1060;
-        let _e1061 = meteorLight_u0028_vf3_u003b((&param_120));
-        let _e1062 = y_5;
-        let _e1065 = col_3;
-        col_3 = (_e1065 + (_e1061 * smoothstep(0.02f, 0.15f, _e1062)));
+    if (y_5 > 0.02f) {
+        meteorLightRay = *d_11;
+        let meteorLightSample = meteorLight(&meteorLightRay);
+        col_3 = col_3 + meteorLightSample * smoothstep(0.02f, 0.15f, y_5);
     }
-    let _e1067 = (*withClouds);
-    let _e1068 = y_5;
-    let _e1070 = (_e1067 && (_e1068 > 0f));
-    phi_7239_ = _e1070;
-    if _e1070 {
-        let _e1072 = unnamed.uCirrus;
-        phi_7239_ = (_e1072 > 0.001f);
+    let withCloudsValue3 = *withClouds;
+    let y5Value3 = y_5;
+    let sampleCloudsAboveHorizon = (withCloudsValue3 && (y5Value3 > 0f));
+    conditionCirrusEnabled = sampleCloudsAboveHorizon;
+    if sampleCloudsAboveHorizon {
+        conditionCirrusEnabled = (unnamed.uCirrus > 0.001f);
     }
-    let _e1075 = phi_7239_;
-    if _e1075 {
-        let _e1076 = (*d_11);
-        let _e1078 = y_5;
-        cp = (_e1076.xz / vec2((_e1078 + 0.12f)));
-        let _e1082 = cp;
-        cp = (mat2x2<f32>(vec2<f32>(0.8f, 0.6f), vec2<f32>(-0.6f, 0.8f)) * _e1082);
-        let _e1084 = cp;
-        cp = (_e1084 * vec2<f32>(0.25f, 1.8f));
-        let _e1086 = cp;
-        let _e1089 = unnamed.uCloudOff;
-        param_121 = (((_e1086 * 0.5f) - (_e1089 * 0.35f)) + vec2<f32>(7f, 7f));
-        let _e1093 = fbm_u0028_vf2_u003b((&param_121));
-        cn = _e1093;
-        let _e1094 = cn;
-        let _e1097 = unnamed.uCirrus;
-        let _e1099 = y_5;
-        ci = ((smoothstep(0.48f, 0.85f, _e1094) * _e1097) * smoothstep(0f, 0.15f, _e1099));
-        let _e1103 = unnamed.uGlowCol;
-        let _e1104 = sdp;
-        let _e1110 = unnamed.uZenith;
-        let _e1114 = unnamed.uSunCol;
-        cc = (((_e1103 * (0.5f + (1.2f * pow(_e1104, 3f)))) + (_e1110 * 0.6f)) + (_e1114 * 0.15f));
-        let _e1117 = col_3;
-        let _e1118 = cc;
-        let _e1119 = ci;
-        col_3 = mix(_e1117, _e1118, vec3((_e1119 * 0.7f)));
-        let _e1123 = ci;
-        let _e1126 = clearSun;
-        clearSun = (_e1126 * (1f - (_e1123 * 0.45f)));
+    if conditionCirrusEnabled {
+        cp = (*d_11).xz / vec2(y_5 + 0.12f);
+        cp = mat2x2<f32>(vec2<f32>(0.8f, 0.6f), vec2<f32>(-0.6f, 0.8f)) * cp;
+        cp = cp * vec2<f32>(0.25f, 1.8f);
+        fbmP = cp * 0.5f - unnamed.uCloudOff * 0.35f + vec2<f32>(7f, 7f);
+        let fbmSample = fbm(&fbmP);
+        cn = fbmSample;
+        ci = smoothstep(0.48f, 0.85f, cn) * unnamed.uCirrus * smoothstep(0f, 0.15f, y_5);
+        cc = unnamed.uGlowCol * (0.5f + 1.2f * pow(sdp, 3f)) + unnamed.uZenith * 0.6f + unnamed.uSunCol * 0.15f;
+        col_3 = mix(col_3, cc, vec3(ci * 0.7f));
+        clearSun = clearSun * (1f - ci * 0.45f);
     }
-    let _e1128 = solarDay;
-    let _e1130 = unnamed.uNight;
-    regionalDay = (_e1128 * (1f - _e1130));
-    let _e1133 = (*withClouds);
-    phi_7320_ = _e1133;
-    if _e1133 {
-        let _e1135 = region[1u];
-        let _e1136 = regionalDay;
-        phi_7320_ = ((_e1135 * _e1136) > 0.001f);
+    regionalDay = solarDay * (1f - unnamed.uNight);
+    let withCloudsValue4 = *withClouds;
+    conditionERegionalCirrusByDay = withCloudsValue4;
+    if withCloudsValue4 {
+        conditionERegionalCirrusByDay = ((region[1u] * regionalDay) > 0.001f);
     }
-    let _e1140 = phi_7320_;
-    let _e1141 = y_5;
-    if (_e1140 && (_e1141 > 0f)) {
-        let _e1144 = y_5;
-        let _e1146 = sdp;
-        upper_4 = (smoothstep(0.026f, 0.4f, _e1144) * (0.75f - (0.35f * pow(_e1146, 12f))));
-        let _e1151 = col_3;
-        let _e1153 = region[1u];
-        let _e1154 = sunset;
-        let _e1156 = upper_4;
-        col_3 = mix(_e1151, vec3<f32>(0.168f, 0.147f, 0.292f), vec3(((_e1153 * _e1154) * _e1156)));
-        let _e1160 = (*d_11);
-        param_122 = _e1160;
-        let _e1161 = sunset;
-        param_123 = _e1161;
-        let _e1162 = side_3;
-        param_124 = _e1162;
-        let _e1163 = anvilCirrus_u0028_vf3_u003b_f1_u003b_f1_u003b((&param_122), (&param_123), (&param_124));
-        high_2 = _e1163;
-        let _e1165 = region[1u];
-        let _e1166 = regionalDay;
-        let _e1169 = high_2[3u];
-        weight_1 = ((_e1165 * _e1166) * _e1169);
-        let _e1171 = col_3;
-        let _e1172 = high_2;
-        let _e1174 = weight_1;
-        col_3 = mix(_e1171, _e1172.xyz, vec3(_e1174));
-        let _e1177 = weight_1;
-        let _e1180 = clearSun;
-        clearSun = (_e1180 * (1f - (_e1177 * 0.71f)));
+    let phaseCTestRegionalCirrusByDay = conditionERegionalCirrusByDay;
+    let y5Value4 = y_5;
+    if (phaseCTestRegionalCirrusByDay && (y5Value4 > 0f)) {
+        upper_4 = smoothstep(0.026f, 0.4f, y_5) * (0.75f - 0.35f * pow(sdp, 12f));
+        col_3 = mix(col_3, vec3<f32>(0.168f, 0.147f, 0.292f), vec3(region[1u] * sunset * upper_4));
+        anvilCirrusRay = *d_11;
+        anvilCirrusDusk = sunset;
+        anvilCirrusSide = side_3;
+        let anvilCirrusSample = anvilCirrus(&anvilCirrusRay, &anvilCirrusDusk, &anvilCirrusSide);
+        high_2 = anvilCirrusSample;
+        weight_1 = region[1u] * regionalDay * high_2[3u];
+        col_3 = mix(col_3, high_2.xyz, vec3(weight_1));
+        clearSun = clearSun * (1f - weight_1 * 0.71f);
     }
-    let _e1182 = (*withClouds);
-    phi_7382_ = _e1182;
-    if _e1182 {
-        let _e1184 = region[0u];
-        let _e1185 = regionalDay;
-        phi_7382_ = ((_e1184 * _e1185) > 0.001f);
+    let withCloudsValue5 = *withClouds;
+    conditionFRegionalTowersByDay = withCloudsValue5;
+    if withCloudsValue5 {
+        conditionFRegionalTowersByDay = ((region[0u] * regionalDay) > 0.001f);
     }
-    let _e1189 = phi_7382_;
-    let _e1190 = y_5;
-    let _e1193 = y_5;
-    if ((_e1189 && (_e1190 > 0f)) && (_e1193 < 0.88f)) {
-        let _e1196 = (*d_11);
-        param_125 = _e1196;
-        let _e1197 = mirrorCumulus_u0028_vf3_u003b((&param_125));
-        towers = _e1197;
-        let _e1199 = region[0u];
-        let _e1200 = regionalDay;
-        let _e1203 = towers[3u];
-        let _e1205 = y_5;
-        weight_2 = (((_e1199 * _e1200) * _e1203) * smoothstep(0.002f, 0.046f, _e1205));
-        let _e1208 = col_3;
-        let _e1209 = towers;
-        let _e1211 = weight_2;
-        col_3 = mix(_e1208, _e1209.xyz, vec3(_e1211));
-        let _e1214 = weight_2;
-        let _e1217 = clearSun;
-        clearSun = (_e1217 * (1f - (_e1214 * 0.88f)));
+    let phaseDTestRegionalTowersByDay = conditionFRegionalTowersByDay;
+    let y5Value5 = y_5;
+    let y5Value6 = y_5;
+    if ((phaseDTestRegionalTowersByDay && (y5Value5 > 0f)) && (y5Value6 < 0.88f)) {
+        mirrorCumulusRay = *d_11;
+        let mirrorCumulusSample = mirrorCumulus(&mirrorCumulusRay);
+        towers = mirrorCumulusSample;
+        weight_2 = region[0u] * regionalDay * towers[3u] * smoothstep(0.002f, 0.046f, y_5);
+        col_3 = mix(col_3, towers.xyz, vec3(weight_2));
+        clearSun = clearSun * (1f - weight_2 * 0.88f);
     }
     fairCover_1 = 0f;
     rainWater_1 = 0f;
-    let _e1221 = unnamed.uSunDir[1u];
-    let _e1225 = unnamed.uSunDir[1u];
-    let _e1230 = unnamed.uSkyFog;
-    let _e1236 = unnamed.uCoastalBank[2u];
-    let _e1241 = unnamed.uStratus;
-    let _e1246 = unnamed.uSquall[0u];
-    twilightRolls = (((((smoothstep(-0.11f, -0.035f, _e1221) * (1f - smoothstep(0.12f, 0.31f, _e1225))) * (1f - smoothstep(0.32f, 0.65f, _e1230))) * (1f - smoothstep(0.04f, 0.28f, _e1236))) * (1f - _e1241)) * (1f - _e1246));
-    let _e1249 = (*withClouds);
-    phi_7453_ = _e1249;
-    if _e1249 {
-        let _e1252 = unnamed.uSquall[0u];
-        phi_7453_ = (_e1252 < 0.999f);
+    twilightRolls = smoothstep(-0.11f, -0.035f, unnamed.uSunDir[1u]) * (1f - smoothstep(0.12f, 0.31f, unnamed.uSunDir[1u])) * (1f
+        - smoothstep(0.32f, 0.65f, unnamed.uSkyFog)) * (1f - smoothstep(0.04f, 0.28f, unnamed.uCoastalBank[2u])) * (1f
+        - unnamed.uStratus) * (1f - unnamed.uSquall[0u]);
+    let withCloudsValue6 = *withClouds;
+    conditionGSquallLeavesFairSky = withCloudsValue6;
+    if withCloudsValue6 {
+        conditionGSquallLeavesFairSky = (unnamed.uSquall[0u] < 0.999f);
     }
-    let _e1255 = phi_7453_;
-    phi_7459_ = _e1255;
-    if _e1255 {
-        let _e1257 = unnamed.uStratus;
-        phi_7459_ = (_e1257 < 0.999f);
+    let phase_testSquallLeavesFairSky = conditionGSquallLeavesFairSky;
+    conditionHStratusLeavesFairSky = phase_testSquallLeavesFairSky;
+    if phase_testSquallLeavesFairSky {
+        conditionHStratusLeavesFairSky = (unnamed.uStratus < 0.999f);
     }
-    let _e1260 = phi_7459_;
-    let _e1261 = y_5;
-    if (_e1260 && (_e1261 > 0f)) {
-        let _e1265 = region[1u];
-        let _e1266 = sunset;
-        let _e1269 = twilightRolls;
-        twilightRolls = (_e1269 * (1f - (_e1265 * _e1266)));
+    let phaseETestStratusLeavesFairSky = conditionHStratusLeavesFairSky;
+    let y5Value7 = y_5;
+    if (phaseETestStratusLeavesFairSky && (y5Value7 > 0f)) {
+        twilightRolls = twilightRolls * (1f - region[1u] * sunset);
         fair = vec4<f32>(0f, 0f, 0f, 0f);
         rolls_2 = vec4<f32>(0f, 0f, 0f, 0f);
-        let _e1271 = twilightRolls;
-        if (_e1271 < 0.999f) {
-            let _e1273 = (*d_11);
-            param_126 = _e1273;
-            let _e1274 = cloudLayer_u0028_vf3_u003b((&param_126));
-            fair = _e1274;
+        if (twilightRolls < 0.999f) {
+            cloudLayerD = *d_11;
+            let cloudLayerSample = cloudLayer(&cloudLayerD);
+            fair = cloudLayerSample;
         }
-        let _e1275 = twilightRolls;
-        if (_e1275 > 0.001f) {
-            let _e1277 = (*d_11);
-            param_127 = _e1277;
-            param_128 = 0f;
-            let _e1278 = rollClouds_u0028_vf3_u003b_f1_u003b((&param_127), (&param_128));
-            rolls_2 = _e1278;
+        if (twilightRolls > 0.001f) {
+            rollCloudsD = *d_11;
+            rollCloudsOvercast = 0f;
+            let rollCloudsSample = rollClouds(&rollCloudsD, &rollCloudsOvercast);
+            rolls_2 = rollCloudsSample;
         }
-        let _e1280 = region[0u];
-        let _e1281 = regionalDay;
-        let _e1283 = y_5;
-        let _e1290 = fair[3u];
-        fair[3u] = (_e1290 * (1f - ((_e1280 * _e1281) * (0.7f - (0.28f * smoothstep(0.34f, 0.74f, _e1283))))));
-        let _e1294 = region[2u];
-        let _e1296 = unnamed.uNight;
-        let _e1299 = fair[3u];
-        let _e1306 = fair[3u];
-        fair[3u] = (_e1306 * (1f - ((_e1294 * _e1296) * (0.81f - (0.61f * smoothstep(0.49f, 0.95f, _e1299))))));
-        let _e1310 = region[1u];
-        let _e1311 = sunset;
-        if ((_e1310 * _e1311) > 0.001f) {
-            let _e1314 = fair;
-            value = clamp(dot(_e1314.xyz, vec3<f32>(0.25f, 0.57f, 0.18f)), 0f, 1f);
-            let _e1318 = value;
-            let _e1319 = side_3;
-            let _e1323 = side_3;
-            lit_4 = clamp(((_e1318 * (0.72f + (0.51f * _e1319))) + (0.1f * _e1323)), 0f, 1f);
-            let _e1327 = lit_4;
-            underside_2 = mix(vec3<f32>(0.19f, 0.16f, 0.28f), vec3<f32>(0.63f, 0.3f, 0.41f), vec3(smoothstep(0.16f, 0.65f, _e1327)));
-            let _e1331 = underside_2;
-            let _e1332 = lit_4;
-            rim_6 = mix(_e1331, vec3<f32>(1.39f, 0.69f, 0.34f), vec3(smoothstep(0.51f, 0.91f, _e1332)));
-            let _e1336 = fair;
-            let _e1338 = rim_6;
-            let _e1340 = region[1u];
-            let _e1341 = sunset;
-            let _e1345 = mix(_e1336.xyz, _e1338, vec3(((_e1340 * _e1341) * 0.84f)));
-            fair[0u] = _e1345.x;
-            fair[1u] = _e1345.y;
-            fair[2u] = _e1345.z;
+        fair[3u] = fair[3u] * (1f - region[0u] * regionalDay * (0.7f - 0.28f * smoothstep(0.34f, 0.74f, y_5)));
+        fair[3u] = fair[3u] * (1f - region[2u] * unnamed.uNight * (0.81f - 0.61f * smoothstep(0.49f, 0.95f, fair[3u])));
+        if ((region[1u] * sunset) > 0.001f) {
+            value = clamp(dot(fair.xyz, vec3<f32>(0.25f, 0.57f, 0.18f)), 0f, 1f);
+            lit_4 = clamp(value * (0.72f + 0.51f * side_3) + 0.1f * side_3, 0f, 1f);
+            underside_2 = mix(vec3<f32>(0.19f, 0.16f, 0.28f), vec3<f32>(0.63f, 0.3f, 0.41f), vec3(smoothstep(0.16f, 0.65f, lit_4)));
+            rim_6 = mix(underside_2, vec3<f32>(1.39f, 0.69f, 0.34f), vec3(smoothstep(0.51f, 0.91f, lit_4)));
+            let fairComponents = mix(fair.xyz, rim_6, vec3(region[1u] * sunset * 0.84f));
+            fair[0u] = fairComponents.x;
+            fair[1u] = fairComponents.y;
+            fair[2u] = fairComponents.z;
         }
-        let _e1353 = fair[3u];
-        let _e1355 = rolls_2[3u];
-        let _e1356 = twilightRolls;
-        fairCover_1 = mix(_e1353, _e1355, _e1356);
-        let _e1358 = col_3;
-        let _e1359 = fairCover_1;
-        let _e1362 = fair;
-        let _e1365 = fair[3u];
-        let _e1367 = rolls_2;
-        let _e1370 = rolls_2[3u];
-        let _e1372 = twilightRolls;
-        col_3 = ((_e1358 * (1f - _e1359)) + mix((_e1362.xyz * _e1365), (_e1367.xyz * _e1370), vec3(_e1372)));
-        let _e1376 = fairCover_1;
-        let _e1378 = clearSun;
-        clearSun = (_e1378 * (1f - _e1376));
+        fairCover_1 = mix(fair[3u], rolls_2[3u], twilightRolls);
+        col_3 = col_3 * (1f - fairCover_1) + mix(fair.xyz * fair[3u], rolls_2.xyz * rolls_2[3u], vec3(twilightRolls));
+        clearSun = clearSun * (1f - fairCover_1);
     }
-    let _e1380 = (*withClouds);
-    if _e1380 {
-        let _e1381 = (*d_11);
-        param_129 = _e1381;
-        param_130 = 32000f;
-        let _e1382 = fairCover_1;
-        param_131 = _e1382;
-        let _e1383 = col_3;
-        param_132 = _e1383;
-        let _e1384 = rainWater_1;
-        param_133 = _e1384;
-        offshoreView_u0028_vf3_u003b_f1_u003b_f1_u003b_vf3_u003b_f1_u003b((&param_129), (&param_130), (&param_131), (&param_132), (&param_133));
-        let _e1385 = param_132;
-        col_3 = _e1385;
-        let _e1386 = param_133;
-        rainWater_1 = _e1386;
+    if *withClouds {
+        offshoreViewD = *d_11;
+        offshoreViewRange = 32000f;
+        offshoreViewFairCover = fairCover_1;
+        offshoreViewCol = col_3;
+        offshoreViewWater = rainWater_1;
+        offshoreView((&offshoreViewD), (&offshoreViewRange), (&offshoreViewFairCover), (&offshoreViewCol), (&offshoreViewWater));
+        col_3 = offshoreViewCol;
+        rainWater_1 = offshoreViewWater;
     }
-    let _e1387 = (*withClouds);
-    phi_7623_ = _e1387;
-    if _e1387 {
-        let _e1389 = unnamed.uStratus;
-        phi_7623_ = (_e1389 > 0.001f);
+    let withCloudsValue7 = *withClouds;
+    conditionStratusEnabled = withCloudsValue7;
+    if withCloudsValue7 {
+        conditionStratusEnabled = (unnamed.uStratus > 0.001f);
     }
-    let _e1392 = phi_7623_;
-    let _e1393 = y_5;
-    if (_e1392 && (_e1393 > -0.015f)) {
-        let _e1398 = unnamed.uSunDir[1u];
-        let _e1402 = unnamed.uSunDir[1u];
-        broken = (smoothstep(-0.11f, -0.03f, _e1398) * (1f - smoothstep(0.36f, 0.64f, _e1402)));
+    let phaseFTestStratusEnabled = conditionStratusEnabled;
+    let y5Value8 = y_5;
+    if (phaseFTestStratusEnabled && (y5Value8 > -0.015f)) {
+        broken = smoothstep(-0.11f, -0.03f, unnamed.uSunDir[1u]) * (1f - smoothstep(0.36f, 0.64f, unnamed.uSunDir[1u]));
         c_1 = vec4<f32>(0f, 0f, 0f, 0f);
-        let _e1406 = broken;
-        if (_e1406 < 0.999f) {
-            let _e1408 = (*d_11);
-            param_134 = _e1408;
-            let _e1409 = stratusDeck_u0028_vf3_u003b((&param_134));
-            c_1 = _e1409;
+        if (broken < 0.999f) {
+            stratusDeckD = *d_11;
+            let stratusDeckSample = stratusDeck(&stratusDeckD);
+            c_1 = stratusDeckSample;
         }
-        let _e1410 = broken;
-        if (_e1410 > 0.001f) {
-            let _e1412 = c_1;
-            let _e1413 = (*d_11);
-            param_135 = _e1413;
-            param_136 = 1f;
-            let _e1414 = rollClouds_u0028_vf3_u003b_f1_u003b((&param_135), (&param_136));
-            let _e1415 = broken;
-            c_1 = mix(_e1412, _e1414, vec4(_e1415));
+        if (broken > 0.001f) {
+            let c1Value = c_1;
+            rollCloudsD2 = *d_11;
+            rollCloudsOvercast2 = 1f;
+            let rollCloudsSample2 = rollClouds(&rollCloudsD2, &rollCloudsOvercast2);
+            c_1 = mix(c1Value, rollCloudsSample2, vec4(broken));
         }
-        let _e1419 = c_1[3u];
-        let _e1421 = unnamed.uStratus;
-        cover_1 = (_e1419 * _e1421);
-        let _e1423 = col_3;
-        let _e1424 = c_1;
-        let _e1426 = cover_1;
-        col_3 = mix(_e1423, _e1424.xyz, vec3(_e1426));
-        let _e1429 = cover_1;
-        let _e1431 = clearSun;
-        clearSun = (_e1431 * (1f - _e1429));
-        let _e1433 = cover_1;
-        let _e1435 = rainWater_1;
-        rainWater_1 = (_e1435 * (1f - _e1433));
+        cover_1 = c_1[3u] * unnamed.uStratus;
+        col_3 = mix(col_3, c_1.xyz, vec3(cover_1));
+        clearSun = clearSun * (1f - cover_1);
+        rainWater_1 = rainWater_1 * (1f - cover_1);
     }
-    let _e1437 = (*withClouds);
-    phi_7684_ = _e1437;
-    if _e1437 {
-        let _e1440 = unnamed.uSquall[0u];
-        phi_7684_ = (_e1440 > 0.001f);
+    let withCloudsValue8 = *withClouds;
+    condition_squallEnabled = withCloudsValue8;
+    if withCloudsValue8 {
+        condition_squallEnabled = (unnamed.uSquall[0u] > 0.001f);
     }
-    let _e1443 = phi_7684_;
-    let _e1444 = y_5;
-    if (_e1443 && (_e1444 > -0.025f)) {
-        let _e1447 = (*d_11);
-        param_137 = _e1447;
-        param_138 = 32000f;
-        let _e1448 = rainDeck_u0028_vf3_u003b_f1_u003b((&param_137), (&param_138));
-        c_2 = _e1448;
-        let _e1451 = unnamed.uSquall[0u];
-        let _e1452 = y_5;
-        k_2 = (_e1451 * smoothstep(-0.025f, 0.012f, _e1452));
-        let _e1455 = col_3;
-        let _e1456 = c_2;
-        let _e1458 = k_2;
-        col_3 = mix(_e1455, _e1456.xyz, vec3(_e1458));
-        let _e1461 = clearSun;
-        let _e1463 = c_2[3u];
-        let _e1464 = k_2;
-        clearSun = mix(_e1461, _e1463, _e1464);
-        let _e1466 = k_2;
-        let _e1468 = rainWater_1;
-        rainWater_1 = (_e1468 * (1f - _e1466));
+    let phaseTestSquallEnabled = condition_squallEnabled;
+    let y5Value9 = y_5;
+    if (phaseTestSquallEnabled && (y5Value9 > -0.025f)) {
+        rainDeckD = *d_11;
+        rainDeckStopAt = 32000f;
+        let rainDeckSample = rainDeck(&rainDeckD, &rainDeckStopAt);
+        c_2 = rainDeckSample;
+        k_2 = unnamed.uSquall[0u] * smoothstep(-0.025f, 0.012f, y_5);
+        col_3 = mix(col_3, c_2.xyz, vec3(k_2));
+        clearSun = mix(clearSun, c_2[3u], k_2);
+        rainWater_1 = rainWater_1 * (1f - k_2);
     }
-    let _e1470 = (*withClouds);
-    if _e1470 {
-        let _e1471 = sd_1;
-        param_139 = _e1471;
-        let _e1472 = y_5;
-        param_140 = _e1472;
-        let _e1473 = rainWater_1;
-        param_141 = _e1473;
-        let _e1474 = showerBow_u0028_f1_u003b_f1_u003b_f1_u003b((&param_139), (&param_140), (&param_141));
-        let _e1475 = col_3;
-        col_3 = (_e1475 + _e1474);
+    if *withClouds {
+        showerBowSd = sd_1;
+        showerBowY = y_5;
+        showerBowRainWater = rainWater_1;
+        let showerBowSample = showerBow(&showerBowSd, &showerBowY, &showerBowRainWater);
+        col_3 = col_3 + showerBowSample;
     }
-    let _e1478 = unnamed.uSkyFog;
-    let _e1479 = yc;
-    let _e1482 = unnamed.uSkyFog;
-    let _e1489 = unnamed.uSquall[0u];
-    fh = ((_e1478 * exp((-(_e1479) * mix(10f, 2.5f, _e1482)))) * (1f - (0.79f * _e1489)));
-    let _e1493 = sdp;
-    let _e1495 = md;
-    let _e1499 = unnamed.uNight;
-    fogPhase = mix(pow(_e1493, 4f), pow(max(_e1495, 0f), 4f), _e1499);
-    let _e1502 = unnamed.uFogCol;
-    let _e1504 = unnamed.uSunCol;
-    let _e1506 = unnamed.uMoonCol;
-    let _e1508 = fogPhase;
-    fogLight = (_e1502 + (((_e1504 + _e1506) * _e1508) * 0.29f));
-    let _e1512 = col_3;
-    let _e1513 = fogLight;
-    let _e1514 = fh;
-    col_3 = mix(_e1512, _e1513, vec3(clamp(_e1514, 0f, 1f)));
-    let _e1519 = unnamed.uPineDawn;
-    let _e1521 = sdp;
-    if ((_e1519 > 0.001f) && (_e1521 > 0.6f)) {
-        let _e1524 = sdp;
-        let _e1527 = sdp;
-        phase_3 = ((0.34f * pow(_e1524, 9f)) + (1.12f * pow(_e1527, 49f)));
-        let _e1532 = unnamed.uPineDawn;
-        let _e1534 = unnamed.uSunCol;
-        let _e1537 = phase_3;
-        let _e1539 = yc;
-        let _e1546 = clearSun;
-        let _e1549 = col_3;
-        col_3 = (_e1549 + (((((_e1534 * _e1532) * vec3<f32>(1.43f, 0.47f, 0.085f)) * _e1537) * exp((-(max(0f, (_e1539 - 0.055f))) * 5f))) * mix(0.52f, 1f, _e1546)));
+    // fog toward horizon
+    fh = unnamed.uSkyFog * exp(-yc * mix(10f, 2.5f, unnamed.uSkyFog)) * (1f - 0.79f * unnamed.uSquall[0u]);
+    // Broad forward scattering makes the seaward veil lighter toward its source
+    // while dense low fog still erases the horizon in either direction.
+    fogPhase = mix(pow(sdp, 4f), pow(max(md, 0f), 4f), unnamed.uNight);
+    fogLight = unnamed.uFogCol + (unnamed.uSunCol + unnamed.uMoonCol) * fogPhase * 0.29f;
+    col_3 = mix(col_3, fogLight, vec3(clamp(fh, 0f, 1f)));
+    let uPineDawnValue = unnamed.uPineDawn;
+    let sdpValue = sdp;
+    if ((uPineDawnValue > 0.001f) && (sdpValue > 0.6f)) {
+        phase_3 = 0.34f * pow(sdp, 9f) + 1.12f * pow(sdp, 49f);
+        col_3 = col_3 + unnamed.uSunCol * unnamed.uPineDawn * vec3<f32>(1.43f, 0.47f, 0.085f) * phase_3 * exp(-max(0f, yc - 0.055f)
+            * 5f) * mix(0.52f, 1f, clearSun);
     }
-    let _e1551 = (*withClouds);
-    phi_7820_ = _e1551;
-    if _e1551 {
-        let _e1554 = unnamed.uCoastalBank[2u];
-        let _e1557 = unnamed.uSquall[0u];
-        phi_7820_ = ((_e1554 * (1f - _e1557)) > 0.002f);
+    let withCloudsValue9 = *withClouds;
+    conditionBCoastalBankVisible = withCloudsValue9;
+    if withCloudsValue9 {
+        conditionBCoastalBankVisible = ((unnamed.uCoastalBank[2u] * (1f - unnamed.uSquall[0u])) > 0.002f);
     }
-    let _e1562 = phi_7820_;
-    let _e1563 = y_5;
-    if (_e1562 && (_e1563 > -0.014f)) {
-        let _e1568 = unnamed.uCoastalBank[0u];
-        let _e1572 = unnamed.uCoastalBank[1u];
-        origin = vec3<f32>(-(_e1568), 0f, -(_e1572));
-        let _e1575 = origin;
-        let _e1576 = (*d_11);
-        let _e1582 = unnamed.uCloudOff[0u];
-        let _e1585 = unnamed.uCloudOff[1u];
-        q_5 = (((_e1575 + (_e1576 * 1430f)) * 0.0048f) - (vec3<f32>(_e1582, 0f, _e1585) * 0.57f));
-        let _e1589 = q_5;
-        param_142 = ((_e1589 * 0.67f) + vec3<f32>(6f, 2f, -0.6f));
-        let _e1592 = bankCloudShape_u0028_vf3_u003b((&param_142));
-        curl_1 = _e1592;
-        let _e1593 = curl_1;
-        let _e1595 = q_5;
-        q_5 = (_e1595 + (vec3<f32>(1.02f, -0.79f, 0.71f) * _e1593));
-        let _e1597 = q_5;
-        param_143 = _e1597;
-        let _e1598 = bankCloudShape_u0028_vf3_u003b((&param_143));
-        cloud_4 = _e1598;
-        let _e1599 = origin;
-        let _e1600 = (*d_11);
-        let _e1605 = curl_1;
-        nearQ = ((((_e1599 + (_e1600 * 1030f)) * 0.0097f) + vec3<f32>(3.7f, 1f, -0.8f)) + (vec3<f32>(0.63f, -0.91f, 0.52f) * _e1605));
-        let _e1608 = nearQ;
-        param_144 = _e1608;
-        let _e1609 = bankCloudShape_u0028_vf3_u003b((&param_144));
-        near = _e1609;
-        let _e1610 = q_5;
-        let _e1612 = near;
-        let _e1614 = cloud_4;
-        let _e1617 = curl_1;
-        param_145 = ((_e1610 * 4.9f) + vec3<f32>((_e1612 * 2.7f), (-(_e1614) * 2.1f), (_e1617 * 1.84f)));
-        let _e1621 = bankCloudShape_u0028_vf3_u003b((&param_145));
-        fold_1 = _e1621;
-        let _e1622 = q_5;
-        let _e1624 = near;
-        let _e1625 = curl_1;
-        let _e1627 = fold_1;
-        param_146 = ((_e1622 * 36f) + (vec3<f32>(_e1624, -(_e1625), _e1627) * 4.3f));
-        let _e1631 = bankNoise_u0028_vf3_u003b((&param_146));
-        grit = _e1631;
-        let _e1632 = q_5;
-        let _e1635 = fold_1;
-        let _e1636 = curl_1;
-        let _e1638 = near;
-        param_147 = (((_e1632 * 1.43f) + vec3<f32>(-6.1f, 8.3f, 2.4f)) + (vec3<f32>(_e1635, -(_e1636), _e1638) * 0.86f));
-        let _e1642 = bankCloudShape_u0028_vf3_u003b((&param_147));
-        farCloud = _e1642;
-        let _e1643 = cloud_4;
-        let _e1645 = near;
-        let _e1648 = fold_1;
-        clump = (((0.61f * _e1643) + (0.27f * _e1645)) + (0.12f * _e1648));
-        let _e1652 = unnamed.uCoastalBank;
-        inner = (1f - smoothstep(735f, 846f, length(_e1652.xy)));
-        let _e1659 = unnamed.uCoastalBank[0u];
-        let _e1660 = inner;
-        let _e1665 = unnamed.uCoastalBank[1u];
-        let _e1666 = inner;
-        west_1 = normalize(vec3<f32>((_e1659 + mix(-248f, -172f, _e1660)), 170f, (_e1665 + mix(90f, 186f, _e1666))));
-        let _e1673 = unnamed.uCoastalBank[3u];
-        reach_1 = _e1673;
-        let _e1676 = unnamed.uCoastalBank[0u];
-        let _e1677 = reach_1;
-        let _e1680 = reach_1;
-        let _e1684 = unnamed.uCoastalBank[1u];
-        let _e1685 = reach_1;
-        east_2 = normalize(vec3<f32>((_e1676 - mix(7f, 230f, _e1677)), mix(275f, 258f, _e1680), (_e1684 + mix(-97f, 135f, _e1685))));
-        let _e1691 = west_1[2u];
-        let _e1694 = west_1[0u];
-        wr = normalize(vec3<f32>(-(_e1691), 0f, _e1694));
-        let _e1698 = east_2[2u];
-        let _e1701 = east_2[0u];
-        er = normalize(vec3<f32>(-(_e1698), 0f, _e1701));
-        let _e1704 = (*d_11);
-        let _e1705 = wr;
-        let _e1707 = (*d_11);
-        let _e1708 = wr;
-        let _e1709 = west_1;
-        w = vec2<f32>(dot(_e1704, _e1705), dot(_e1707, normalize(cross(_e1708, _e1709))));
-        let _e1714 = (*d_11);
-        let _e1715 = er;
-        let _e1717 = (*d_11);
-        let _e1718 = er;
-        let _e1719 = east_2;
-        e = vec2<f32>(dot(_e1714, _e1715), dot(_e1717, normalize(cross(_e1718, _e1719))));
-        let _e1725 = w[0u];
-        let _e1726 = inner;
-        let _e1730 = w[1u];
-        let _e1731 = inner;
-        let _e1734 = w[0u];
-        let _e1737 = inner;
-        w = vec2<f32>((_e1725 / mix(0.103f, 0.089f, _e1726)), ((_e1730 - (mix(0.55f, -0.41f, _e1731) * _e1734)) / mix(0.037f, 0.043f, _e1737)));
-        let _e1742 = e[0u];
-        let _e1743 = reach_1;
-        let _e1747 = e[1u];
-        let _e1748 = reach_1;
-        let _e1751 = e[0u];
-        let _e1754 = reach_1;
-        e = vec2<f32>((_e1742 / mix(0.111f, 0.141f, _e1743)), ((_e1747 - (mix(0.63f, 0.31f, _e1748) * _e1751)) / mix(0.046f, 0.08f, _e1754)));
-        let _e1758 = w;
-        let _e1759 = w;
-        western = exp(-(dot(_e1758, _e1759)));
-        let _e1763 = e;
-        let _e1764 = e;
-        eastern = exp(-(dot(_e1763, _e1764)));
-        let _e1768 = western;
-        let _e1770 = eastern;
-        rift_1 = max((0.81f * _e1768), _e1770);
-        let _e1772 = near;
-        let _e1775 = fold_1;
-        let _e1779 = grit;
-        ragged_1 = ((((0.6f - _e1772) * 0.12f) + ((_e1775 - 0.5f) * 0.17f)) + ((_e1779 - 0.5f) * 0.029f));
-        let _e1783 = clump;
-        let _e1785 = rift_1;
-        let _e1788 = eastern;
-        let _e1791 = ragged_1;
-        depth_1 = ((((_e1783 - 0.47f) - (0.087f * _e1785)) - (0.119f * _e1788)) + _e1791);
-        let _e1793 = depth_1;
-        density_4 = smoothstep(-0.035f, 0.085f, _e1793);
-        let _e1795 = depth_1;
-        aperture = (1f - smoothstep(-0.085f, 0.035f, _e1795));
-        let _e1798 = q_5;
-        param_148 = (_e1798 + vec3<f32>(-0.19f, 0.2f, 0.07f));
-        let _e1800 = bankCloudShape_u0028_vf3_u003b((&param_148));
-        let _e1801 = cloud_4;
-        rim_7 = clamp((6.6f * (_e1800 - _e1801)), -0.66f, 0.82f);
-        let _e1805 = fold_1;
-        let _e1809 = grit;
-        turbulent = ((abs((_e1805 - 0.52f)) * 2.2f) + (abs((_e1809 - 0.53f)) * 0.22f));
-        let _e1814 = depth_1;
-        let _e1816 = depth_1;
-        scallop = (smoothstep(-0.125f, -0.017f, _e1814) * (1f - smoothstep(-0.017f, 0.095f, _e1816)));
-        let _e1821 = unnamed.uFogCol;
-        let _e1824 = unnamed.uFogCol;
-        let _e1827 = unnamed.uZenith;
-        let _e1831 = density_4;
-        let _e1834 = near;
-        let _e1835 = fold_1;
-        let _e1840 = rim_7;
-        underside_3 = (mix((_e1821 * 0.5f), mix((_e1824 * 0.27f), (_e1827 * 0.28f), vec3(0.55f)), vec3(_e1831)) * ((0.62f + (0.62f * (_e1834 + (0.28f * _e1835)))) + (0.85f * _e1840)));
-        let _e1845 = unnamed.uFogCol;
-        let _e1846 = turbulent;
-        let _e1849 = rim_7;
-        let _e1852 = farCloud;
-        filtered = (_e1845 * (((0.75f + (0.4f * _e1846)) + (0.7f * _e1849)) + (1.14f * (_e1852 - 0.36f))));
-        let _e1857 = underside_3;
-        let _e1858 = filtered;
-        let _e1859 = aperture;
-        bed = mix(_e1857, _e1858, vec3((_e1859 * 0.72f)));
-        let _e1864 = unnamed.uFogCol;
-        let _e1865 = reach_1;
-        let _e1870 = unnamed.uSunCol;
-        silver_3 = ((_e1864 * mix(vec3<f32>(0.96f, 1f, 1.01f), vec3<f32>(1.72f, 1.16f, 0.64f), vec3(_e1865))) + (_e1870 * 0.024f));
-        let _e1873 = farCloud;
-        let _e1875 = fold_1;
-        let _e1878 = grit;
-        farDepth = (((0.65f * _e1873) + (0.35f * _e1875)) + (0.12f * (_e1878 - 0.5f)));
-        let _e1882 = farDepth;
-        skylight = (1f - smoothstep(0.255f, 0.536f, _e1882));
-        let _e1885 = near;
-        let _e1886 = farCloud;
-        let _e1889 = rim_7;
-        let _e1892 = turbulent;
-        turrets = smoothstep(0.05f, 0.51f, (((1.77f * (_e1885 - _e1886)) + (0.3f * _e1889)) + (_e1892 * 0.67f)));
-        let _e1897 = (*d_11)[1u];
-        let _e1899 = (*d_11);
-        let _e1900 = wr;
-        lee_1 = (smoothstep(0.1f, 0.39f, _e1897) * (1f - smoothstep(0.1f, 0.32f, dot(_e1899, _e1900))));
-        let _e1905 = lee_1;
-        let _e1907 = bed;
-        bed = (_e1907 * mix(0.78f, 0.52f, _e1905));
-        let _e1910 = w[0u];
-        let _e1911 = fold_1;
-        let _e1918 = w[1u];
-        roof = ((1f - smoothstep(-0.76f, 0.46f, (_e1910 + (0.32f * (_e1911 - 0.5f))))) * smoothstep(-1.2f, 0.6f, _e1918));
-        let _e1921 = inner;
-        let _e1922 = roof;
-        let _e1926 = bed;
-        bed = (_e1926 * (1f - ((_e1921 * _e1922) * 0.33f)));
-        let _e1928 = western;
-        let _e1930 = w[0u];
-        westMouth = (_e1928 * smoothstep(-1.12f, -0.42f, _e1930));
-        let _e1933 = inner;
-        let _e1935 = w[0u];
-        let _e1939 = westMouth;
-        let _e1944 = (*d_11)[1u];
-        let _e1947 = (*d_11);
-        let _e1948 = west_1;
-        let _e1952 = eastern;
-        scudZone = (((((_e1933 * (1f - smoothstep(1.25f, 2.4f, _e1935))) * (1f - smoothstep(0.13f, 0.59f, _e1939))) * smoothstep(0.035f, 0.19f, _e1944)) * smoothstep(0.79f, 0.94f, dot(_e1947, _e1948))) * (1f - smoothstep(0.007f, 0.05f, _e1952)));
-        let _e1956 = scudZone;
-        if (_e1956 > 0.002f) {
-            let _e1958 = origin;
-            let _e1959 = (*d_11);
-            layer_1 = (_e1958 + (_e1959 * 1090f));
-            let _e1962 = layer_1;
-            let _e1967 = layer_1[1u];
-            let _e1969 = layer_1;
-            let _e1974 = layer_1;
-            let _e1981 = unnamed.uCloudOff[0u];
-            let _e1984 = unnamed.uCloudOff[1u];
-            p_18 = (vec3<f32>((dot(_e1962.xz, vec2<f32>(0.77f, -0.638f)) * 0.014f), ((_e1967 * 0.017f) - (0.0039f * dot(_e1969.xz, vec2<f32>(0.77f, -0.638f)))), (dot(_e1974.xz, vec2<f32>(0.638f, 0.77f)) * 0.014f)) - (vec3<f32>(_e1981, 0f, _e1984) * 1.24f));
-            let _e1988 = p_18;
-            param_149 = ((_e1988 * 0.61f) + vec3<f32>(3.8f, 1.6f, -1.1f));
-            let _e1991 = bankCloudShape_u0028_vf3_u003b((&param_149));
-            core_4 = _e1991;
-            let _e1992 = core_4;
-            let _e1993 = farCloud;
-            let _e1994 = near;
-            let _e1999 = p_18;
-            p_18 = (_e1999 + ((vec3<f32>(_e1992, _e1993, _e1994) - vec3(0.5f)) * 0.84f));
-            let _e2002 = w[1u];
-            let _e2004 = w[0u];
-            elevation = (_e2002 - (0.85f * _e2004));
-            let _e2007 = elevation;
-            let _e2008 = core_4;
-            skyward = smoothstep(0.17f, 2.11f, (_e2007 + (0.95f * (_e2008 - 0.5f))));
-            let _e2014 = w[0u];
-            let _e2015 = fold_1;
-            inland = (1f - smoothstep(-2.2f, -1.02f, (_e2014 + (0.61f * (_e2015 - 0.5f)))));
-            let _e2022 = w[0u];
-            let _e2024 = elevation;
-            let _e2027 = near;
-            let _e2029 = core_4;
-            edgeRay = (vec2<f32>((_e2022 - 1.08f), (_e2024 - 1.55f)) + (vec2<f32>((_e2027 - 0.48f), (_e2029 - 0.54f)) * 1.83f));
-            let _e2034 = skyward;
-            let _e2036 = inland;
-            let _e2038 = edgeRay;
-            let _e2039 = edgeRay;
-            lighting_1 = (((0.72f * _e2034) * _e2036) + (1.2f * exp(-(dot(_e2038, (_e2039 * vec2<f32>(3.3f, 0.66f)))))));
-            let _e2046 = (*d_11);
-            let _e2050 = (*d_11)[1u];
-            let _e2052 = (*d_11);
-            let _e2057 = (*d_11);
-            march = (vec3<f32>(dot(_e2046.xz, vec2<f32>(0.77f, -0.638f)), ((1.13f * _e2050) - (0.26f * dot(_e2052.xz, vec2<f32>(0.77f, -0.638f)))), (0.93f * dot(_e2057.xz, vec2<f32>(0.638f, 0.77f)))) * 0.3f);
+    let phase_testCoastalBankVisible = conditionBCoastalBankVisible;
+    let y5Value10 = y_5;
+    if (phase_testCoastalBankVisible && (y5Value10 > -0.014f)) {
+        // Two weak seams in the coastal front admit light from above. Both are
+        // fixed to the weather cell; their whorled edges advect independently.
+        origin = vec3<f32>(-unnamed.uCoastalBank[0u], 0f, -unnamed.uCoastalBank[1u]);
+        q_5 = (origin + *d_11 * 1430f) * 0.0048f - vec3<f32>(unnamed.uCloudOff[0u], 0f, unnamed.uCloudOff[1u]) * 0.57f;
+        bankCloudShapeP = q_5 * 0.67f + vec3<f32>(6f, 2f, -0.6f);
+        let bankCloudShapeSample = bankCloudShape(&bankCloudShapeP);
+        curl_1 = bankCloudShapeSample;
+        q_5 = q_5 + vec3<f32>(1.02f, -0.79f, 0.71f) * curl_1;
+        bankCloudShapeP2 = q_5;
+        let bankCloudShapeSample2 = bankCloudShape(&bankCloudShapeP2);
+        cloud_4 = bankCloudShapeSample2;
+        nearQ = (origin + *d_11 * 1030f) * 0.0097f + vec3<f32>(3.7f, 1f, -0.8f) + vec3<f32>(0.63f, -0.91f, 0.52f) * curl_1;
+        bankCloudShapeP3 = nearQ;
+        let bankCloudShapeSample3 = bankCloudShape(&bankCloudShapeP3);
+        near = bankCloudShapeSample3;
+        bankCloudShapeP4 = q_5 * 4.9f + vec3<f32>(near * 2.7f, -cloud_4 * 2.1f, curl_1 * 1.84f);
+        let bankCloudShapeSample4 = bankCloudShape(&bankCloudShapeP4);
+        fold_1 = bankCloudShapeSample4;
+        bankNoiseP = q_5 * 36f + vec3<f32>(near, -curl_1, fold_1) * 4.3f;
+        let bankNoiseSample = bankNoise(&bankNoiseP);
+        grit = bankNoiseSample;
+        bankCloudShapeP5 = q_5 * 1.43f + vec3<f32>(-6.1f, 8.3f, 2.4f) + vec3<f32>(fold_1, -curl_1, near) * 0.86f;
+        let bankCloudShapeSample5 = bankCloudShape(&bankCloudShapeP5);
+        farCloud = bankCloudShapeSample5;
+        clump = 0.61f * cloud_4 + 0.27f * near + 0.12f * fold_1;
+        // The inner shelf catches light along two eroded breaks in the offshore front.
+        inner = 1f - smoothstep(735f, 846f, length(unnamed.uCoastalBank.xy));
+        west_1 = normalize(vec3<f32>(unnamed.uCoastalBank[0u] + mix(-248f, -172f, inner), 170f, unnamed.uCoastalBank[1u] + mix(90f,
+            186f, inner)));
+        reach_1 = unnamed.uCoastalBank[3u];
+        east_2 = normalize(vec3<f32>(unnamed.uCoastalBank[0u] - mix(7f, 230f, reach_1), mix(275f, 258f, reach_1),
+            unnamed.uCoastalBank[1u] + mix(-97f, 135f, reach_1)));
+        wr = normalize(vec3<f32>(-west_1[2u], 0f, west_1[0u]));
+        er = normalize(vec3<f32>(-east_2[2u], 0f, east_2[0u]));
+        w = vec2<f32>(dot(*d_11, wr), dot(*d_11, normalize(cross(wr, west_1))));
+        e = vec2<f32>(dot(*d_11, er), dot(*d_11, normalize(cross(er, east_2))));
+        w = vec2<f32>(w[0u] / mix(0.103f, 0.089f, inner), (w[1u] - mix(0.55f, -0.41f, inner) * w[0u]) / mix(0.037f, 0.043f, inner));
+        e = vec2<f32>(e[0u] / mix(0.111f, 0.141f, reach_1), (e[1u] - mix(0.63f, 0.31f, reach_1) * e[0u]) / mix(0.046f, 0.08f, reach_1));
+        western = exp(-dot(w, w));
+        eastern = exp(-dot(e, e));
+        rift_1 = max(0.81f * western, eastern);
+        ragged_1 = (0.6f - near) * 0.12f + (fold_1 - 0.5f) * 0.17f + (grit - 0.5f) * 0.029f;
+        depth_1 = clump - 0.47f - 0.087f * rift_1 - 0.119f * eastern + ragged_1;
+        density_4 = smoothstep(-0.035f, 0.085f, depth_1);
+        aperture = 1f - smoothstep(-0.085f, 0.035f, depth_1);
+        bankCloudShapeP6 = q_5 + vec3<f32>(-0.19f, 0.2f, 0.07f);
+        let bankCloudShapeSample6 = bankCloudShape(&bankCloudShapeP6);
+        rim_7 = clamp(6.6f * (bankCloudShapeSample6 - cloud_4), -0.66f, 0.82f);
+        turbulent = abs(fold_1 - 0.52f) * 2.2f + abs(grit - 0.53f) * 0.22f;
+        scallop = smoothstep(-0.125f, -0.017f, depth_1) * (1f - smoothstep(-0.017f, 0.095f, depth_1));
+        underside_3 = mix(unnamed.uFogCol * 0.5f, mix(unnamed.uFogCol * 0.27f, unnamed.uZenith * 0.28f, vec3(0.55f)), vec3(density_4))
+            * (0.62f + 0.62f * (near + 0.28f * fold_1) + 0.85f * rim_7);
+        filtered = unnamed.uFogCol * (0.75f + 0.4f * turbulent + 0.7f * rim_7 + 1.14f * (farCloud - 0.36f));
+        bed = mix(underside_3, filtered, vec3(aperture * 0.72f));
+        silver_3 = unnamed.uFogCol * mix(vec3<f32>(0.96f, 1f, 1.01f), vec3<f32>(1.72f, 1.16f, 0.64f), vec3(reach_1)) + unnamed.uSunCol
+            * 0.024f;
+        farDepth = 0.65f * farCloud + 0.35f * fold_1 + 0.12f * (grit - 0.5f);
+        skylight = 1f - smoothstep(0.255f, 0.536f, farDepth);
+        turrets = smoothstep(0.05f, 0.51f, 1.77f * (near - farCloud) + 0.3f * rim_7 + turbulent * 0.67f);
+        lee_1 = smoothstep(0.1f, 0.39f, (*d_11)[1u]) * (1f - smoothstep(0.1f, 0.32f, dot(*d_11, wr)));
+        bed = bed * mix(0.78f, 0.52f, lee_1);
+        // The opaque roof slopes down from the inland side. Its seams are finer
+        // where the offshore opening catches their recessed, wind-frayed edges.
+        roof = (1f - smoothstep(-0.76f, 0.46f, w[0u] + 0.32f * (fold_1 - 0.5f))) * smoothstep(-1.2f, 0.6f, w[1u]);
+        bed = bed * (1f - inner * roof * 0.33f);
+        // Thin, wind-torn skin on the dark western shelf. Through gaps in its
+        // near surface, skylight reaches the more distant rolls from above.
+        westMouth = western * smoothstep(-1.12f, -0.42f, w[0u]);
+        scudZone = inner * (1f - smoothstep(1.25f, 2.4f, w[0u])) * (1f - smoothstep(0.13f, 0.59f, westMouth)) * smoothstep(0.035f,
+            0.19f, (*d_11)[1u]) * smoothstep(0.79f, 0.94f, dot(*d_11, west_1)) * (1f - smoothstep(0.007f, 0.05f, eastern));
+        if (scudZone > 0.002f) {
+            layer_1 = origin + *d_11 * 1090f;
+            p_18 = vec3<f32>(dot(layer_1.xz, vec2<f32>(0.77f, -0.638f)) * 0.014f, layer_1[1u] * 0.017f - 0.0039f * dot(layer_1.xz,
+                vec2<f32>(0.77f, -0.638f)), dot(layer_1.xz, vec2<f32>(0.638f, 0.77f)) * 0.014f) - vec3<f32>(unnamed.uCloudOff[0u], 0f,
+                unnamed.uCloudOff[1u]) * 1.24f;
+            bankCloudShapeP7 = p_18 * 0.61f + vec3<f32>(3.8f, 1.6f, -1.1f);
+            let bankCloudShapeSample7 = bankCloudShape(&bankCloudShapeP7);
+            core_4 = bankCloudShapeSample7;
+            p_18 = p_18 + (vec3<f32>(core_4, farCloud, near) - vec3(0.5f)) * 0.84f;
+            elevation = w[1u] - 0.85f * w[0u];
+            skyward = smoothstep(0.17f, 2.11f, elevation + 0.95f * (core_4 - 0.5f));
+            inland = 1f - smoothstep(-2.2f, -1.02f, w[0u] + 0.61f * (fold_1 - 0.5f));
+            edgeRay = vec2<f32>(w[0u] - 1.08f, elevation - 1.55f) + vec2<f32>(near - 0.48f, core_4 - 0.54f) * 1.83f;
+            lighting_1 = 0.72f * skyward * inland + 1.2f * exp(-dot(edgeRay, edgeRay * vec2<f32>(3.3f, 0.66f)));
+            march = vec3<f32>(dot((*d_11).xz, vec2<f32>(0.77f, -0.638f)), 1.13f * (*d_11)[1u] - 0.26f * dot((*d_11).xz,
+                vec2<f32>(0.77f, -0.638f)), 0.93f * dot((*d_11).xz, vec2<f32>(0.638f, 0.77f))) * 0.3f;
             trans_2 = 1f;
             scatter_5 = 0f;
             layerIndex = 0i;
             loop {
-                let _e2063 = layerIndex;
-                if (_e2063 < 5i) {
-                    let _e2065 = p_18;
-                    cell_4 = ((_e2065 * 2.18f) + vec3<f32>(2.1f, -1.8f, 3.7f));
-                    let _e2068 = cell_4;
-                    param_150 = _e2068;
-                    let _e2069 = bankNoise_u0028_vf3_u003b((&param_150));
-                    dome = _e2069;
-                    let _e2070 = cell_4;
-                    let _e2072 = dome;
-                    let _e2073 = fold_1;
-                    let _e2074 = core_4;
-                    erosion = ((_e2070 * 2.67f) + (vec3<f32>(_e2072, _e2073, _e2074) * 1.43f));
-                    let _e2078 = erosion;
-                    param_151 = _e2078;
-                    let _e2079 = bankNoise_u0028_vf3_u003b((&param_151));
-                    ripple_1 = _e2079;
-                    let _e2080 = erosion;
-                    let _e2082 = ripple_1;
-                    let _e2083 = near;
-                    let _e2084 = dome;
-                    param_152 = ((_e2080 * 3.46f) + (vec3<f32>(_e2082, _e2083, _e2084) * 1.86f));
-                    let _e2088 = bankNoise_u0028_vf3_u003b((&param_152));
-                    fray_5 = _e2088;
-                    let _e2089 = cell_4;
-                    let _e2091 = core_4;
-                    let _e2093 = ripple_1;
-                    let _e2095 = dome;
-                    crest_1 = ((_e2089 * 0.91f) + vec3<f32>((0.65f * _e2091), (0.87f * _e2093), (0.79f * _e2095)));
-                    let _e2099 = crest_1;
-                    outer_1 = (fract((_e2099 + vec3(0.5f))) - vec3(0.5f));
-                    let _e2105 = crest_1;
-                    innerRoll = (fract(_e2105) - vec3(0.5f));
-                    let _e2109 = outer_1;
-                    let _e2110 = outer_1;
-                    da = dot(_e2109, _e2110);
-                    let _e2112 = innerRoll;
-                    let _e2113 = innerRoll;
-                    db = dot(_e2112, _e2113);
-                    let _e2115 = innerRoll;
-                    let _e2116 = outer_1;
-                    let _e2117 = db;
-                    let _e2118 = da;
-                    normal_2 = mix(_e2115, _e2116, vec3(smoothstep(-0.06f, 0.06f, (_e2117 - _e2118))));
-                    let _e2123 = da;
-                    let _e2124 = db;
-                    let _e2127 = fray_5;
-                    billow_1 = (1f - smoothstep(0.23f, 0.58f, (sqrt(min(_e2123, _e2124)) + (0.11f * (_e2127 - 0.5f)))));
-                    let _e2133 = dome;
-                    let _e2135 = ripple_1;
-                    let _e2138 = fray_5;
-                    let _e2141 = billow_1;
-                    let _e2144 = core_4;
-                    density_5 = (((((0.44f * _e2133) + (0.2f * _e2135)) + (0.14f * _e2138)) + (0.22f * _e2141)) + (0.43f * (_e2144 - 0.5f)));
-                    let _e2148 = density_5;
-                    thickness_2 = (0.67f * smoothstep(0.41f, 0.58f, _e2148));
-                    let _e2151 = cell_4;
-                    param_153 = (_e2151 + vec3<f32>(0.18f, 0.41f, -0.19f));
-                    let _e2153 = bankNoise_u0028_vf3_u003b((&param_153));
-                    lightPath = _e2153;
-                    let _e2154 = erosion;
-                    param_154 = (_e2154 + vec3<f32>(0.32f, 0.46f, -0.12f));
-                    let _e2156 = bankNoise_u0028_vf3_u003b((&param_154));
-                    erosionLight = _e2156;
-                    let _e2157 = normal_2;
-                    let _e2162 = normal_2;
-                    normal_2 = (_e2162 * (vec3(1f) - smoothstep(vec3<f32>(0.32f, 0.32f, 0.32f), vec3<f32>(0.49f, 0.49f, 0.49f), abs(_e2157))));
-                    let _e2164 = normal_2;
-                    downlight = dot(_e2164, vec3<f32>(-0.34f, 0.8f, -0.47f));
-                    let _e2166 = dome;
-                    let _e2167 = lightPath;
-                    let _e2171 = ripple_1;
-                    let _e2172 = erosionLight;
-                    let _e2176 = fray_5;
-                    let _e2180 = downlight;
-                    slope_3 = clamp(((((0.3f + (1.84f * (_e2166 - _e2167))) + (0.81f * (_e2171 - _e2172))) + (0.51f * (_e2176 - 0.5f))) + (0.68f * _e2180)), 0f, 1.32f);
-                    let _e2184 = lighting_1;
-                    let _e2185 = slope_3;
-                    let _e2187 = slope_3;
-                    diffuse_2 = (0.191f + (_e2184 * (0.085f + ((1.41f * _e2185) * _e2187))));
-                    let _e2192 = trans_2;
-                    let _e2193 = thickness_2;
-                    let _e2195 = diffuse_2;
-                    let _e2197 = scatter_5;
-                    scatter_5 = (_e2197 + ((_e2192 * _e2193) * _e2195));
-                    let _e2199 = thickness_2;
-                    let _e2201 = trans_2;
-                    trans_2 = (_e2201 * (1f - _e2199));
-                    let _e2203 = march;
-                    let _e2204 = p_18;
-                    p_18 = (_e2204 + _e2203);
+                if (layerIndex < 5i) {
+                    cell_4 = p_18 * 2.18f + vec3<f32>(2.1f, -1.8f, 3.7f);
+                    bankNoiseP2 = cell_4;
+                    let bankNoiseSample2 = bankNoise(&bankNoiseP2);
+                    dome = bankNoiseSample2;
+                    erosion = cell_4 * 2.67f + vec3<f32>(dome, fold_1, core_4) * 1.43f;
+                    bankNoiseP3 = erosion;
+                    let bankNoiseSample3 = bankNoise(&bankNoiseP3);
+                    ripple_1 = bankNoiseSample3;
+                    bankNoiseP4 = erosion * 3.46f + vec3<f32>(ripple_1, near, dome) * 1.86f;
+                    let bankNoiseSample4 = bankNoise(&bankNoiseP4);
+                    fray_5 = bankNoiseSample4;
+                    crest_1 = cell_4 * 0.91f + vec3<f32>(0.65f * core_4, 0.87f * ripple_1, 0.79f * dome);
+                    outer_1 = fract(crest_1 + vec3(0.5f)) - vec3(0.5f);
+                    innerRoll = fract(crest_1) - vec3(0.5f);
+                    da = dot(outer_1, outer_1);
+                    db = dot(innerRoll, innerRoll);
+                    normal_2 = mix(innerRoll, outer_1, vec3(smoothstep(-0.06f, 0.06f, db - da)));
+                    billow_1 = 1f - smoothstep(0.23f, 0.58f, sqrt(min(da, db)) + 0.11f * (fray_5 - 0.5f));
+                    density_5 = 0.44f * dome + 0.2f * ripple_1 + 0.14f * fray_5 + 0.22f * billow_1 + 0.43f * (core_4 - 0.5f);
+                    thickness_2 = 0.67f * smoothstep(0.41f, 0.58f, density_5);
+                    bankNoiseP5 = cell_4 + vec3<f32>(0.18f, 0.41f, -0.19f);
+                    let bankNoiseSample5 = bankNoise(&bankNoiseP5);
+                    lightPath = bankNoiseSample5;
+                    bankNoiseP6 = erosion + vec3<f32>(0.32f, 0.46f, -0.12f);
+                    let bankNoiseSample6 = bankNoise(&bankNoiseP6);
+                    erosionLight = bankNoiseSample6;
+                    normal_2 = normal_2 * (vec3(1f) - smoothstep(vec3<f32>(0.32f, 0.32f, 0.32f), vec3<f32>(0.49f, 0.49f, 0.49f),
+                        abs(normal_2)));
+                    downlight = dot(normal_2, vec3<f32>(-0.34f, 0.8f, -0.47f));
+                    slope_3 = clamp(0.3f + 1.84f * (dome - lightPath) + 0.81f * (ripple_1 - erosionLight) + 0.51f * (fray_5 - 0.5f)
+                        + 0.68f * downlight, 0f, 1.32f);
+                    diffuse_2 = 0.191f + lighting_1 * (0.085f + 1.41f * slope_3 * slope_3);
+                    scatter_5 = scatter_5 + trans_2 * thickness_2 * diffuse_2;
+                    trans_2 = trans_2 * (1f - thickness_2);
+                    p_18 = p_18 + march;
                     continue;
                 } else {
                     break;
                 }
                 continuing {
-                    let _e2206 = layerIndex;
-                    layerIndex = (_e2206 + 1i);
+                    layerIndex = layerIndex + 1i;
                 }
             }
-            let _e2209 = w[0u];
-            let _e2213 = skyward;
-            veil_3 = ((0.063f * (1f - smoothstep(-0.95f, -0.25f, _e2209))) * (0.18f + (0.82f * _e2213)));
-            let _e2218 = unnamed.uFogCol;
-            let _e2219 = veil_3;
-            let _e2220 = scatter_5;
-            let _e2222 = trans_2;
-            let _e2223 = lighting_1;
-            ash = (_e2218 * ((_e2219 + _e2220) + (_e2222 * (0.183f + (_e2223 * 1.76f)))));
-            let _e2229 = bed;
-            let _e2230 = ash;
-            let _e2231 = scudZone;
-            bed = mix(_e2229, _e2230, vec3((_e2231 * 0.88f)));
+            veil_3 = 0.063f * (1f - smoothstep(-0.95f, -0.25f, w[0u])) * (0.18f + 0.82f * skyward);
+            ash = unnamed.uFogCol * (veil_3 + scatter_5 + trans_2 * (0.183f + lighting_1 * 1.76f));
+            bed = mix(bed, ash, vec3(scudZone * 0.88f));
         }
-        let _e2235 = bed;
-        unlit = _e2235;
-        let _e2236 = silver_3;
-        let _e2237 = rift_1;
-        let _e2239 = aperture;
-        let _e2240 = skylight;
-        let _e2242 = skylight;
-        let _e2247 = scallop;
-        let _e2249 = turrets;
-        let _e2253 = bed;
-        bed = (_e2253 + ((_e2236 * _e2237) * ((0.055f + (_e2239 * (0.19f + ((4.1f * _e2240) * _e2242)))) + ((1.89f * _e2247) * _e2249))));
-        let _e2255 = farDepth;
-        let _e2257 = aperture;
-        let _e2260 = rim_7;
-        thin_2 = smoothstep(0.2f, 0.76f, (((0.48f - _e2255) + (_e2257 * 0.67f)) + (_e2260 * 0.24f)));
-        let _e2264 = aperture;
-        let _e2265 = turbulent;
-        let _e2268 = rim_7;
-        split = smoothstep(0.19f, 0.72f, ((_e2264 + (0.72f * _e2265)) + (0.18f * _e2268)));
-        let _e2272 = farCloud;
-        let _e2275 = fold_1;
-        let _e2278 = rim_7;
-        leak = smoothstep(0.2f, 0.74f, (((1f - (0.74f * _e2272)) - (0.34f * _e2275)) + (0.24f * _e2278)));
-        let _e2282 = e;
-        let _e2283 = farCloud;
-        let _e2286 = fold_1;
-        windCut = (_e2282 + vec2<f32>(((_e2283 - 0.47f) * 0.59f), ((_e2286 - 0.49f) * 1.03f)));
-        let _e2291 = windCut;
-        let _e2292 = windCut;
-        eye_1 = exp((-(dot(_e2291, _e2292)) * 2.35f));
-        let _e2297 = near;
-        let _e2298 = farCloud;
-        let _e2302 = turbulent;
-        let _e2306 = rim_7;
-        filaments = clamp((((0.54f + (2.1f * (_e2297 - _e2298))) + (0.84f * (_e2302 - 0.22f))) + (0.4f * _e2306)), 0.13f, 1f);
-        let _e2310 = silver_3;
-        let _e2311 = eastern;
-        let _e2312 = split;
-        let _e2313 = split;
-        let _e2315 = thin_2;
-        let _e2317 = thin_2;
-        let _e2321 = leak;
-        let _e2327 = eye_1;
-        let _e2328 = filaments;
-        let _e2334 = bed;
-        bed = (_e2334 + (_e2310 * ((_e2311 * (0.1f + (((_e2312 * _e2313) * (0.36f + ((10.7f * _e2315) * _e2317))) * (0.25f + (0.75f * _e2321))))) + (_e2327 * (1.16f + (6.2f * _e2328))))));
-        let _e2336 = rift_1;
-        if (_e2336 > 0.007f) {
-            let _e2338 = origin;
-            let _e2339 = (*d_11);
-            facing_5 = (_e2338 + (_e2339 * 1025f));
-            let _e2342 = facing_5;
-            let _e2347 = facing_5[1u];
-            let _e2348 = facing_5;
-            let _e2354 = facing_5;
-            let _e2361 = unnamed.uCloudOff[0u];
-            let _e2365 = unnamed.uCloudOff[1u];
-            scud_3 = (vec3<f32>((dot(_e2342.xz, vec2<f32>(0.73f, -0.68f)) * 0.016f), ((_e2347 - (0.34f * dot(_e2348.xz, vec2<f32>(0.73f, -0.68f)))) * 0.026f), (dot(_e2354.xz, vec2<f32>(0.68f, 0.73f)) * 0.014f)) - vec3<f32>((_e2361 * 0.89f), 0f, (_e2365 * 0.78f)));
-            let _e2369 = scud_3;
-            param_155 = ((_e2369 * 0.53f) + vec3<f32>(2.4f, 4.6f, -6f));
-            let _e2372 = bankCloudShape_u0028_vf3_u003b((&param_155));
-            curlFront = _e2372;
-            let _e2373 = curlFront;
-            let _e2375 = scud_3;
-            scud_3 = (_e2375 + (vec3<f32>(1.31f, -1.56f, 0.86f) * _e2373));
-            let _e2377 = scud_3;
-            param_156 = _e2377;
-            let _e2378 = bankCloudShape_u0028_vf3_u003b((&param_156));
-            front_2 = _e2378;
-            let _e2379 = scud_3;
-            let _e2381 = curlFront;
-            let _e2383 = front_2;
-            let _e2385 = fold_1;
-            param_157 = ((_e2379 * 7.3f) + vec3<f32>((_e2381 * 2.3f), (_e2383 * 2.5f), _e2385));
-            let _e2388 = bankNoise_u0028_vf3_u003b((&param_157));
-            spall = _e2388;
-            let _e2389 = front_2;
-            let _e2391 = spall;
-            let _e2394 = grit;
-            tuft_3 = (((0.77f * _e2389) + (0.17f * _e2391)) + (0.06f * _e2394));
-            let _e2397 = tuft_3;
-            mass_6 = smoothstep(0.455f, 0.579f, _e2397);
-            let _e2399 = tuft_3;
-            let _e2403 = tuft_3;
-            lip_1 = exp((-(((_e2399 - 0.472f) / 0.032f)) * ((_e2403 - 0.472f) / 0.032f)));
-            let _e2408 = spall;
-            let _e2410 = fold_1;
-            let _e2413 = rim_7;
-            flicker = smoothstep(0.23f, 0.69f, (((_e2408 * 0.57f) + (_e2410 * 0.26f)) + (0.4f * max(_e2413, 0f))));
-            let _e2418 = silver_3;
-            let _e2419 = spall;
-            let _e2422 = farCloud;
-            let _e2425 = lip_1;
-            let _e2427 = flicker;
-            lining_1 = (_e2418 * (((0.39f + (0.62f * _e2419)) + (0.4f * _e2422)) + ((1.14f * _e2425) * _e2427)));
-            let _e2431 = rift_1;
-            let _e2433 = mass_6;
-            curtain = (smoothstep(0.014f, 0.3f, _e2431) * (0.79f * _e2433));
-            let _e2436 = bed;
-            let _e2437 = lining_1;
-            let _e2438 = curtain;
-            let _e2441 = silver_3;
-            let _e2442 = rift_1;
-            let _e2444 = lip_1;
-            let _e2446 = flicker;
-            bed = (mix(_e2436, _e2437, vec3(_e2438)) + ((((_e2441 * _e2442) * _e2444) * _e2446) * 0.81f));
-            let _e2450 = silver_3;
-            let _e2451 = eastern;
-            let _e2453 = mass_6;
-            let _e2456 = lip_1;
-            let _e2457 = flicker;
-            let _e2463 = bed;
-            bed = (_e2463 + ((_e2450 * _e2451) * ((0.94f * (1f - _e2453)) + (_e2456 * (0.87f + (5.24f * _e2457))))));
-            let _e2465 = inner;
-            if (_e2465 > 0f) {
-                let _e2467 = scud_3;
-                let _e2469 = fold_1;
-                let _e2470 = front_2;
-                let _e2471 = curlFront;
-                swirled = ((_e2467 * 2.71f) + (vec3<f32>(_e2469, _e2470, _e2471) * 2.7f));
-                let _e2475 = swirled;
-                param_158 = (_e2475 + vec3<f32>(3.1f, -6f, 1.2f));
-                let _e2477 = bankCloudShape_u0028_vf3_u003b((&param_158));
-                fleece = _e2477;
-                let _e2478 = swirled;
-                let _e2480 = spall;
-                let _e2482 = fleece;
-                let _e2484 = fold_1;
-                param_159 = ((_e2478 * 7.3f) + vec3<f32>((2.2f * _e2480), (1.2f * _e2482), _e2484));
-                let _e2487 = bankNoise_u0028_vf3_u003b((&param_159));
-                tooth = _e2487;
-                let _e2488 = near;
-                let _e2491 = farCloud;
-                let _e2495 = fold_1;
-                leeLobe = (((3.8f * (_e2488 - 0.5f)) + (2.5f * (_e2491 - 0.5f))) + (1.08f * (_e2495 - 0.5f)));
-                let _e2499 = fleece;
-                let _e2502 = tooth;
-                rag = ((1.6f * (_e2499 - 0.5f)) + (0.42f * (_e2502 - 0.5f)));
-                let _e2507 = w[1u];
-                let _e2508 = leeLobe;
-                let _e2511 = rag;
-                westAxis = ((_e2507 + (0.75f * _e2508)) + _e2511);
-                let _e2513 = westAxis;
-                westDepth = (abs(_e2513) - 0.12f);
-                let _e2517 = w[0u];
-                let _e2520 = w[0u];
-                let _e2522 = westDepth;
-                westLight = exp((((-1.9f * _e2517) * _e2520) - (3.1f * max(_e2522, 0f))));
-                let _e2528 = e[1u];
-                let _e2529 = front_2;
-                let _e2533 = leeLobe;
-                let _e2536 = fleece;
-                let _e2540 = tooth;
-                rivulet = ((((_e2528 + (1.1f * (_e2529 - 0.49f))) + (0.57f * _e2533)) + (1.17f * (_e2536 - 0.5f))) + (0.36f * (_e2540 - 0.5f)));
-                let _e2545 = e[0u];
-                let _e2548 = e[0u];
-                let _e2550 = rivulet;
-                eastLight = exp((((-0.95f * _e2545) * _e2548) - (2.7f * abs(_e2550))));
-                let _e2555 = farCloud;
-                let _e2557 = fold_1;
-                let _e2560 = spall;
-                cap = smoothstep(0.34f, 0.64f, (((0.55f * _e2555) + (0.27f * _e2557)) + (0.18f * _e2560)));
-                let _e2564 = front_2;
-                let _e2566 = fleece;
-                let _e2569 = spall;
-                ruffle = smoothstep(0.29f, 0.7f, (((0.43f * _e2564) + (0.32f * _e2566)) + (0.25f * _e2569)));
-                let _e2574 = w[0u];
-                let _e2577 = w[0u];
-                let _e2579 = westAxis;
-                westLip = exp((((-5.3f * _e2574) * _e2577) - (12f * abs((_e2579 - 0.1f)))));
-                let _e2586 = e[0u];
-                let _e2589 = e[0u];
-                let _e2591 = rivulet;
-                silverEdge = exp((((-2.3f * _e2586) * _e2589) - (14f * abs((_e2591 + 0.09f)))));
-                let _e2598 = e[0u];
-                let _e2602 = e[0u];
-                let _e2605 = rivulet;
-                let _e2608 = e[0u];
-                let _e2611 = spall;
-                leeFork = exp((((-3.1f * (_e2598 + 0.28f)) * (_e2602 + 0.28f)) - (13f * abs((((_e2605 - 0.48f) + (0.37f * _e2608)) + (1.35f * (_e2611 - 0.5f)))))));
-                let _e2620 = w[0u];
-                let _e2624 = w[0u];
-                let _e2627 = westAxis;
-                let _e2630 = westAxis;
-                westScatter = exp((((-1.51f * (_e2620 - 0.43f)) * (_e2624 - 0.43f)) - ((0.91f * (_e2627 + 0.18f)) * (_e2630 + 0.18f))));
-                let _e2635 = w;
-                let _e2636 = farCloud;
-                let _e2639 = spall;
-                let _e2643 = fleece;
-                wa = ((_e2635 + vec2<f32>(((0.56f * (_e2636 - 0.51f)) + (0.29f * (_e2639 - 0.49f))), (0.75f * (_e2643 - 0.49f)))) - vec2<f32>(-0.03f, 0.07f));
-                let _e2649 = wa;
-                let _e2650 = wa;
-                throat = exp((-12f * dot(_e2649, _e2650)));
-                let _e2654 = e;
-                let _e2655 = front_2;
-                let _e2658 = fleece;
-                let _e2661 = tooth;
-                ea = (_e2654 + vec2<f32>((0.42f * (_e2655 - 0.49f)), ((1.2f * (_e2658 - 0.5f)) + (0.4f * (_e2661 - 0.5f)))));
-                let _e2667 = ea;
-                ridgeA = (_e2667 - vec2<f32>(-0.09f, 0.26f));
-                let _e2669 = ea;
-                ridgeB = (_e2669 - vec2<f32>(0.3f, -0.32f));
-                let _e2671 = ridgeA;
-                let _e2672 = ridgeA;
-                let _e2677 = ridgeB;
-                let _e2678 = ridgeB;
-                breaks = (exp(-(dot(_e2671, (_e2672 * vec2<f32>(13f, 5f))))) + (0.81f * exp(-(dot(_e2677, (_e2678 * vec2<f32>(27f, 12f)))))));
-                let _e2686 = w[0u];
-                let _e2689 = w[1u];
-                let _e2692 = farCloud;
-                let _e2696 = fold_1;
-                upwind = smoothstep(0.01f, 0.62f, (((-(_e2686) + (0.49f * _e2689)) + (0.83f * (_e2692 - 0.49f))) + (0.42f * (_e2696 - 0.5f))));
-                let _e2701 = unlit;
-                let _e2702 = silver_3;
-                let _e2703 = upwind;
-                let _e2706 = western;
-                let _e2707 = ruffle;
-                let _e2711 = westScatter;
-                let _e2712 = cap;
-                let _e2714 = cap;
-                let _e2719 = westLight;
-                let _e2720 = cap;
-                let _e2724 = ruffle;
-                let _e2729 = westLip;
-                let _e2730 = cap;
-                let _e2734 = ruffle;
-                let _e2739 = throat;
-                let _e2740 = ruffle;
-                let _e2746 = eastern;
-                let _e2747 = cap;
-                let _e2751 = ruffle;
-                let _e2756 = eastLight;
-                let _e2757 = cap;
-                let _e2759 = cap;
-                let _e2764 = breaks;
-                let _e2765 = ruffle;
-                let _e2769 = cap;
-                let _e2773 = silverEdge;
-                let _e2774 = leeFork;
-                let _e2777 = ruffle;
-                let _e2779 = ruffle;
-                lit_5 = (_e2701 + (_e2702 * ((((((1f - (0.79f * _e2703)) * (((((_e2706 * (0.02f + (0.17f * _e2707))) + (_e2711 * (0.18f + ((1.85f * _e2712) * _e2714)))) + ((_e2719 * (0.22f + (5.6f * _e2720))) * (0.24f + (0.79f * _e2724)))) + ((_e2729 * (0.6f + (5.5f * _e2730))) * (0.41f + (0.57f * _e2734)))) + (_e2739 * (0.79f + (5f * _e2740))))) + (_e2746 * ((0.52f + (0.85f * (1f - _e2747))) + (1.04f * _e2751)))) + (_e2756 * (0.62f + ((15f * _e2757) * _e2759)))) + ((_e2764 * (1.2f + (6.7f * _e2765))) * (0.27f + _e2769))) + ((_e2773 + (0.72f * _e2774)) * (0.89f + ((33f * _e2777) * _e2779))))));
-                let _e2787 = e[0u];
-                let _e2788 = front_2;
-                slip = (_e2787 + (0.037f * (_e2788 - 0.5f)));
-                let _e2792 = slip;
-                let _e2798 = slip;
-                bend_1 = ((0.062f * (1f - smoothstep(0f, 0.085f, abs((_e2792 - 0.207f))))) - (0.075f * (1f - smoothstep(0f, 0.048f, abs((_e2798 - 0.296f))))));
-                let _e2806 = e[1u];
-                let _e2807 = slip;
-                let _e2811 = bend_1;
-                let _e2813 = fleece;
-                let _e2817 = tooth;
-                run = (((((_e2806 - (1.22f * _e2807)) + 0.89f) + _e2811) + (0.13f * (_e2813 - 0.5f))) + (0.059f * (_e2817 - 0.5f)));
-                let _e2821 = slip;
-                span_2 = (1f - smoothstep(0.123f, 0.273f, abs((_e2821 - 0.231f))));
-                let _e2826 = run;
-                lipDepth = abs(_e2826);
-                let _e2828 = lipDepth;
-                let _e2832 = lipDepth;
-                filament_1 = (exp((-(_e2828) * 41f)) + (0.039f * exp((-(_e2832) * 8f))));
-                let _e2838 = run;
-                let _e2840 = slip;
-                let _e2844 = fold_1;
-                let _e2851 = slip;
-                branch = (exp((-37f * abs((((_e2838 - 0.19f) + (0.82f * (_e2840 - 0.25f))) + (0.23f * (_e2844 - 0.5f)))))) * exp(-(pow(abs(((_e2851 - 0.126f) / 0.133f)), 2f))));
-                let _e2860 = e[0u];
-                let _e2867 = e[1u];
-                let _e2869 = fleece;
-                hole = exp((-(pow(abs(((_e2860 - 0.025f) / 0.175f)), 2f)) - pow(abs((((_e2867 + 0.01f) + (0.54f * (_e2869 - 0.5f))) / 0.32f)), 2f)));
-                let _e2878 = lipDepth;
-                let _e2881 = e[0u];
-                let _e2885 = e[0u];
-                let _e2889 = e[1u];
-                let _e2893 = e[1u];
-                shade_5 = (smoothstep(0.048f, 0.22f, _e2878) * exp((((-1.6f * (_e2881 - 0.34f)) * (_e2885 - 0.34f)) - ((1.35f * (_e2889 + 0.39f)) * (_e2893 + 0.39f)))));
-                let _e2899 = lit_5;
-                let _e2900 = unlit;
-                let _e2901 = silver_3;
-                let _e2904 = shade_5;
-                let _e2906 = ruffle;
-                lit_5 = mix(_e2899, (_e2900 + (_e2901 * 0.35f)), vec3(((0.68f * _e2904) * (0.57f + (0.57f * _e2906)))));
-                let _e2912 = silver_3;
-                let _e2913 = span_2;
-                let _e2914 = filament_1;
-                let _e2916 = branch;
-                let _e2920 = cap;
-                let _e2925 = unnamed.uFlash;
-                let _e2929 = hole;
-                let _e2930 = ruffle;
-                let _e2934 = mass_6;
-                let _e2941 = lit_5;
-                lit_5 = (_e2941 + (_e2912 * ((((_e2913 * ((118f * _e2914) + (15f * _e2916))) * (0.53f + (1.5f * _e2920))) * (1f + (1.3f * _e2925))) + ((_e2929 * (13f + (18f * _e2930))) * (0.46f + (0.77f * (1f - _e2934)))))));
-                let _e2944 = e[0u];
-                let _e2948 = e[1u];
-                leeCloud = vec2<f32>(((_e2944 + 0.59f) / 0.35f), ((_e2948 - 0.75f) / 0.98f));
-                let _e2952 = leeCloud;
-                let _e2953 = leeCloud;
-                let _e2957 = mass_6;
-                shadeLobe = (exp(-(dot(_e2952, _e2953))) * (0.5f + (0.48f * _e2957)));
-                let _e2961 = unlit;
-                let _e2962 = silver_3;
-                let _e2963 = fleece;
-                let _e2966 = ruffle;
-                let _e2968 = mass_6;
-                shadowed = (_e2961 + (_e2962 * ((0.14f + (0.58f * _e2963)) + ((0.54f * _e2966) * (1f - _e2968)))));
-                let _e2974 = lit_5;
-                let _e2975 = shadowed;
-                let _e2976 = shadeLobe;
-                lit_5 = mix(_e2974, _e2975, vec3(_e2976));
-                let _e2979 = bed;
-                let _e2980 = lit_5;
-                let _e2981 = inner;
-                let _e2982 = rift_1;
-                bed = mix(_e2979, _e2980, vec3((_e2981 * smoothstep(0.007f, 0.09f, _e2982))));
+        unlit = bed;
+        bed = bed + silver_3 * rift_1 * (0.055f + aperture * (0.19f + 4.1f * skylight * skylight) + 1.89f * scallop * turrets);
+        thin_2 = smoothstep(0.2f, 0.76f, 0.48f - farDepth + aperture * 0.67f + rim_7 * 0.24f);
+        split = smoothstep(0.19f, 0.72f, aperture + 0.72f * turbulent + 0.18f * rim_7);
+        leak = smoothstep(0.2f, 0.74f, 1f - 0.74f * farCloud - 0.34f * fold_1 + 0.24f * rim_7);
+        windCut = e + vec2<f32>((farCloud - 0.47f) * 0.59f, (fold_1 - 0.49f) * 1.03f);
+        eye_1 = exp(-dot(windCut, windCut) * 2.35f);
+        filaments = clamp(0.54f + 2.1f * (near - farCloud) + 0.84f * (turbulent - 0.22f) + 0.4f * rim_7, 0.13f, 1f);
+        bed = bed + silver_3 * (eastern * (0.1f + split * split * (0.36f + 10.7f * thin_2 * thin_2) * (0.25f + 0.75f * leak)) + eye_1
+            * (1.16f + 6.2f * filaments));
+        if (rift_1 > 0.007f) {
+            facing_5 = origin + *d_11 * 1025f;
+            scud_3 = vec3<f32>(dot(facing_5.xz, vec2<f32>(0.73f, -0.68f)) * 0.016f, (facing_5[1u] - 0.34f * dot(facing_5.xz,
+                vec2<f32>(0.73f, -0.68f))) * 0.026f, dot(facing_5.xz, vec2<f32>(0.68f, 0.73f)) * 0.014f)
+                - vec3<f32>(unnamed.uCloudOff[0u] * 0.89f, 0f, unnamed.uCloudOff[1u] * 0.78f);
+            bankCloudShapeP8 = scud_3 * 0.53f + vec3<f32>(2.4f, 4.6f, -6f);
+            let bankCloudShapeSample8 = bankCloudShape(&bankCloudShapeP8);
+            curlFront = bankCloudShapeSample8;
+            scud_3 = scud_3 + vec3<f32>(1.31f, -1.56f, 0.86f) * curlFront;
+            bankCloudShapeP9 = scud_3;
+            let bankCloudShapeSample9 = bankCloudShape(&bankCloudShapeP9);
+            front_2 = bankCloudShapeSample9;
+            bankNoiseP7 = scud_3 * 7.3f + vec3<f32>(curlFront * 2.3f, front_2 * 2.5f, fold_1);
+            let bankNoiseSample7 = bankNoise(&bankNoiseP7);
+            spall = bankNoiseSample7;
+            tuft_3 = 0.77f * front_2 + 0.17f * spall + 0.06f * grit;
+            mass_6 = smoothstep(0.455f, 0.579f, tuft_3);
+            lip_1 = exp(-((tuft_3 - 0.472f) / 0.032f) * ((tuft_3 - 0.472f) / 0.032f));
+            flicker = smoothstep(0.23f, 0.69f, spall * 0.57f + fold_1 * 0.26f + 0.4f * max(rim_7, 0f));
+            lining_1 = silver_3 * (0.39f + 0.62f * spall + 0.4f * farCloud + 1.14f * lip_1 * flicker);
+            curtain = smoothstep(0.014f, 0.3f, rift_1) * (0.79f * mass_6);
+            bed = mix(bed, lining_1, vec3(curtain)) + silver_3 * rift_1 * lip_1 * flicker * 0.81f;
+            bed = bed + silver_3 * eastern * (0.94f * (1f - mass_6) + lip_1 * (0.87f + 5.24f * flicker));
+            if (inner > 0f) {
+                // Two drifting cloud banks overlap in front of the light. The narrow
+                // gaps show silver when their thinner lips face the open water.
+                swirled = scud_3 * 2.71f + vec3<f32>(fold_1, front_2, curlFront) * 2.7f;
+                bankCloudShapeP10 = swirled + vec3<f32>(3.1f, -6f, 1.2f);
+                let bankCloudShapeSample10 = bankCloudShape(&bankCloudShapeP10);
+                fleece = bankCloudShapeSample10;
+                bankNoiseP8 = swirled * 7.3f + vec3<f32>(2.2f * spall, 1.2f * fleece, fold_1);
+                let bankNoiseSample8 = bankNoise(&bankNoiseP8);
+                tooth = bankNoiseSample8;
+                leeLobe = 3.8f * (near - 0.5f) + 2.5f * (farCloud - 0.5f) + 1.08f * (fold_1 - 0.5f);
+                rag = 1.6f * (fleece - 0.5f) + 0.42f * (tooth - 0.5f);
+                // Gaps between two uneven cloud walls taper independently. Extra
+                // optical depth on either side shadows the light behind each opening.
+                westAxis = w[1u] + 0.75f * leeLobe + rag;
+                westDepth = abs(westAxis) - 0.12f;
+                westLight = exp(-1.9f * w[0u] * w[0u] - 3.1f * max(westDepth, 0f));
+                rivulet = e[1u] + 1.1f * (front_2 - 0.49f) + 0.57f * leeLobe + 1.17f * (fleece - 0.5f) + 0.36f * (tooth - 0.5f);
+                eastLight = exp(-0.95f * e[0u] * e[0u] - 2.7f * abs(rivulet));
+                cap = smoothstep(0.34f, 0.64f, 0.55f * farCloud + 0.27f * fold_1 + 0.18f * spall);
+                ruffle = smoothstep(0.29f, 0.7f, 0.43f * front_2 + 0.32f * fleece + 0.25f * spall);
+                westLip = exp(-5.3f * w[0u] * w[0u] - 12f * abs(westAxis - 0.1f));
+                silverEdge = exp(-2.3f * e[0u] * e[0u] - 14f * abs(rivulet + 0.09f));
+                leeFork = exp(-3.1f * (e[0u] + 0.28f) * (e[0u] + 0.28f) - 13f * abs(rivulet - 0.48f + 0.37f * e[0u] + 1.35f * (spall
+                    - 0.5f)));
+                westScatter = exp(-1.51f * (w[0u] - 0.43f) * (w[0u] - 0.43f) - 0.91f * (westAxis + 0.18f) * (westAxis + 0.18f));
+                wa = w + vec2<f32>(0.56f * (farCloud - 0.51f) + 0.29f * (spall - 0.49f), 0.75f * (fleece - 0.49f)) - vec2<f32>(-0.03f,
+                    0.07f);
+                throat = exp(-12f * dot(wa, wa));
+                ea = e + vec2<f32>(0.42f * (front_2 - 0.49f), 1.2f * (fleece - 0.5f) + 0.4f * (tooth - 0.5f));
+                ridgeA = ea - vec2<f32>(-0.09f, 0.26f);
+                ridgeB = ea - vec2<f32>(0.3f, -0.32f);
+                breaks = exp(-dot(ridgeA, ridgeA * vec2<f32>(13f, 5f))) + 0.81f * exp(-dot(ridgeB, ridgeB * vec2<f32>(27f, 12f)));
+                upwind = smoothstep(0.01f, 0.62f, -w[0u] + 0.49f * w[1u] + 0.83f * (farCloud - 0.49f) + 0.42f * (fold_1 - 0.5f));
+                lit_5 = unlit + silver_3 * ((1f - 0.79f * upwind) * (western * (0.02f + 0.17f * ruffle) + westScatter * (0.18f + 1.85f
+                    * cap * cap) + westLight * (0.22f + 5.6f * cap) * (0.24f + 0.79f * ruffle) + westLip * (0.6f + 5.5f * cap) * (0.41f
+                    + 0.57f * ruffle) + throat * (0.79f + 5f * ruffle)) + eastern * (0.52f + 0.85f * (1f - cap) + 1.04f * ruffle)
+                    + eastLight * (0.62f + 15f * cap * cap) + breaks * (1.2f + 6.7f * ruffle) * (0.27f + cap) + (silverEdge + 0.72f
+                    * leeFork) * (0.89f + 33f * ruffle * ruffle));
+                // The leading edge of the lower cloud catches the light through
+                // the rift. Its two fine margins shift with the intervening scud.
+                slip = e[0u] + 0.037f * (front_2 - 0.5f);
+                bend_1 = 0.062f * (1f - smoothstep(0f, 0.085f, abs(slip - 0.207f))) - 0.075f * (1f - smoothstep(0f, 0.048f, abs(slip
+                    - 0.296f)));
+                run = e[1u] - 1.22f * slip + 0.89f + bend_1 + 0.13f * (fleece - 0.5f) + 0.059f * (tooth - 0.5f);
+                span_2 = 1f - smoothstep(0.123f, 0.273f, abs(slip - 0.231f));
+                lipDepth = abs(run);
+                filament_1 = exp(-lipDepth * 41f) + 0.039f * exp(-lipDepth * 8f);
+                branch = exp(-37f * abs(run - 0.19f + 0.82f * (slip - 0.25f) + 0.23f * (fold_1 - 0.5f))) * exp(-pow(abs((slip
+                    - 0.126f) / 0.133f), 2f));
+                hole = exp(-pow(abs((e[0u] - 0.025f) / 0.175f), 2f) - pow(abs((e[1u] + 0.01f + 0.54f * (fleece - 0.5f)) / 0.32f), 2f));
+                shade_5 = smoothstep(0.048f, 0.22f, lipDepth) * exp(-1.6f * (e[0u] - 0.34f) * (e[0u] - 0.34f) - 1.35f * (e[1u] + 0.39f)
+                    * (e[1u] + 0.39f));
+                lit_5 = mix(lit_5, unlit + silver_3 * 0.35f, vec3(0.68f * shade_5 * (0.57f + 0.57f * ruffle)));
+                lit_5 = lit_5 + silver_3 * (span_2 * (118f * filament_1 + 15f * branch) * (0.53f + 1.5f * cap) * (1f + 1.3f
+                    * unnamed.uFlash) + hole * (13f + 18f * ruffle) * (0.46f + 0.77f * (1f - mass_6)));
+                // At the western end of this gap, unlit scud passes in front of
+                // the light. Broken edges show through as the cloud turns in the wind.
+                leeCloud = vec2<f32>((e[0u] + 0.59f) / 0.35f, (e[1u] - 0.75f) / 0.98f);
+                shadeLobe = exp(-dot(leeCloud, leeCloud)) * (0.5f + 0.48f * mass_6);
+                shadowed = unlit + silver_3 * (0.14f + 0.58f * fleece + 0.54f * ruffle * (1f - mass_6));
+                lit_5 = mix(lit_5, shadowed, vec3(shadeLobe));
+                bed = mix(bed, lit_5, vec3(inner * smoothstep(0.007f, 0.09f, rift_1)));
             }
         }
-        let _e2988 = e[0u];
-        let _e2992 = e[1u];
-        let _e2994 = e[0u];
-        seaward = vec2<f32>(((_e2988 - 1.52f) / 1.48f), (((_e2992 + (1.42f * _e2994)) - 0.4f) / 2.29f));
-        let _e3000 = inner;
-        let _e3002 = e[0u];
-        let _e3005 = seaward;
-        let _e3006 = seaward;
-        seaGate = ((_e3000 * smoothstep(0.74f, 1.55f, _e3002)) * exp(-(dot(_e3005, _e3006))));
-        let _e3011 = seaGate;
-        if (_e3011 > 0.001f) {
-            let _e3013 = nearQ;
-            let _e3015 = fold_1;
-            let _e3017 = near;
-            let _e3019 = cloud_4;
-            mantle = ((_e3013 * 2.73f) + vec3<f32>((_e3015 * 1.83f), (_e3017 * 1.61f), (_e3019 * 1.15f)));
-            let _e3023 = mantle;
-            param_160 = _e3023;
-            let _e3024 = bankCloudShape_u0028_vf3_u003b((&param_160));
-            field = _e3024;
-            let _e3025 = mantle;
-            let _e3027 = field;
-            let _e3029 = fold_1;
-            let _e3030 = grit;
-            param_161 = ((_e3025 * 7.2f) + vec3<f32>((2.6f * _e3027), _e3029, _e3030));
-            let _e3033 = bankNoise_u0028_vf3_u003b((&param_161));
-            torn = _e3033;
-            let _e3034 = field;
-            let _e3036 = torn;
-            let _e3039 = farCloud;
-            lip_2 = smoothstep(0.28f, 0.72f, (((0.54f * _e3034) + (0.28f * _e3036)) + (0.18f * _e3039)));
-            let _e3043 = density_4;
-            let _e3047 = lip_2;
-            openAir = ((0.42f + (0.51f * (1f - _e3043))) + (0.65f * _e3047));
-            let _e3051 = e[0u];
-            nearOpening = ((_e3051 - 1.38f) / 0.43f);
-            let _e3054 = silver_3;
-            let _e3055 = seaGate;
-            let _e3057 = openAir;
-            let _e3061 = lip_2;
-            let _e3065 = nearOpening;
-            let _e3067 = nearOpening;
-            let _e3073 = bed;
-            bed = (_e3073 + ((((_e3054 * _e3055) * (0.25f + (0.72f * _e3057))) * (0.54f + (0.48f * _e3061))) * (1f + (1.17f * exp((-(_e3065) * _e3067))))));
+        // Skylight diffuses through the thinner, seaward wall beyond the
+        // right-hand break. The moving low rolls remain dark in its foreground.
+        seaward = vec2<f32>((e[0u] - 1.52f) / 1.48f, (e[1u] + 1.42f * e[0u] - 0.4f) / 2.29f);
+        seaGate = inner * smoothstep(0.74f, 1.55f, e[0u]) * exp(-dot(seaward, seaward));
+        if (seaGate > 0.001f) {
+            mantle = nearQ * 2.73f + vec3<f32>(fold_1 * 1.83f, near * 1.61f, cloud_4 * 1.15f);
+            bankCloudShapeP11 = mantle;
+            let bankCloudShapeSample11 = bankCloudShape(&bankCloudShapeP11);
+            field = bankCloudShapeSample11;
+            bankNoiseP9 = mantle * 7.2f + vec3<f32>(2.6f * field, fold_1, grit);
+            let bankNoiseSample9 = bankNoise(&bankNoiseP9);
+            torn = bankNoiseSample9;
+            lip_2 = smoothstep(0.28f, 0.72f, 0.54f * field + 0.28f * torn + 0.18f * farCloud);
+            openAir = 0.42f + 0.51f * (1f - density_4) + 0.65f * lip_2;
+            nearOpening = (e[0u] - 1.38f) / 0.43f;
+            bed = bed + silver_3 * seaGate * (0.25f + 0.72f * openAir) * (0.54f + 0.48f * lip_2) * (1f + 1.17f * exp(-nearOpening
+                * nearOpening));
         }
-        let _e3076 = unnamed.uFogCol;
-        let _e3077 = clump;
-        let _e3081 = silver_3;
-        let _e3082 = eastern;
-        let _e3084 = farCloud;
-        softDeck = ((_e3076 * mix(0.7f, 0.29f, smoothstep(0.36f, 0.67f, _e3077))) + ((_e3081 * _e3082) * (0.29f + (1.58f * (1f - smoothstep(0.34f, 0.6f, _e3084))))));
-        let _e3091 = bed;
-        let _e3092 = softDeck;
-        let _e3093 = reach_1;
-        bed = mix(_e3091, _e3092, vec3((0.84f * _e3093)));
-        let _e3099 = unnamed.uCoastalBank[2u];
-        let _e3102 = unnamed.uSquall[0u];
-        let _e3105 = y_5;
-        deck_3 = ((_e3099 * (1f - _e3102)) * smoothstep(-0.014f, 0.13f, _e3105));
-        let _e3108 = col_3;
-        let _e3109 = bed;
-        let _e3110 = deck_3;
-        col_3 = mix(_e3108, _e3109, vec3((_e3110 * 0.97f)));
-        let _e3114 = deck_3;
-        let _e3115 = density_4;
-        let _e3120 = clearSun;
-        clearSun = (_e3120 * (1f - (_e3114 * (0.55f + (0.41f * _e3115)))));
+        softDeck = unnamed.uFogCol * mix(0.7f, 0.29f, smoothstep(0.36f, 0.67f, clump)) + silver_3 * eastern * (0.29f + 1.58f * (1f
+            - smoothstep(0.34f, 0.6f, farCloud)));
+        bed = mix(bed, softDeck, vec3(0.84f * reach_1));
+        deck_3 = unnamed.uCoastalBank[2u] * (1f - unnamed.uSquall[0u]) * smoothstep(-0.014f, 0.13f, y_5);
+        col_3 = mix(col_3, bed, vec3(deck_3 * 0.97f));
+        clearSun = clearSun * (1f - deck_3 * (0.55f + 0.41f * density_4));
     }
-    let _e3122 = y_5;
-    if (_e3122 < 0f) {
-        let _e3124 = col_3;
-        let _e3126 = unnamed.uFogCol;
-        let _e3127 = y_5;
-        col_3 = mix(_e3124, _e3126, vec3((1f - smoothstep(-0.05f, 0f, _e3127))));
+    if (y_5 < 0f) {
+        col_3 = mix(col_3, unnamed.uFogCol, vec3(1f - smoothstep(-0.05f, 0f, y_5)));
     }
-    let _e3134 = unnamed.uCoastalBank[2u];
-    let _e3136 = y_5;
-    if ((_e3134 > 0.002f) && (_e3136 < 0.29f)) {
-        let _e3141 = unnamed.uCoastalBank[2u];
-        let _e3142 = y_5;
-        coast_1 = (_e3141 * (1f - smoothstep(0.018f, 0.28f, max(_e3142, 0f))));
-        let _e3147 = col_3;
-        let _e3148 = (*d_11);
-        param_162 = _e3148;
-        let _e3149 = bankHorizon_u0028_vf3_u003b((&param_162));
-        let _e3150 = coast_1;
-        col_3 = mix(_e3147, _e3149, vec3((_e3150 * 0.91f)));
+    let uCoastalBank2uValue = unnamed.uCoastalBank[2u];
+    let y5Value11 = y_5;
+    if ((uCoastalBank2uValue > 0.002f) && (y5Value11 < 0.29f)) {
+        coast_1 = unnamed.uCoastalBank[2u] * (1f - smoothstep(0.018f, 0.28f, max(y_5, 0f)));
+        let col3Value = col_3;
+        bankHorizonD = *d_11;
+        let bankHorizonSample = bankHorizon(&bankHorizonD);
+        col_3 = mix(col3Value, bankHorizonSample, vec3(coast_1 * 0.91f));
     }
-    let _e3154 = col_3;
-    return _e3154;
+    return col_3;
 }
 
-fn skyOverShoals_u0028_vf3_u003b_b1_u003b(d_12: ptr<function, vec3<f32>>, withSun_1: ptr<function, bool>) -> vec3<f32> {
+// Apply the myth-shoal sky last; cloud transmission fades with its coverage.
+fn skyOverShoals(d_12: ptr<function, vec3<f32>>, withSun_1: ptr<function, bool>) -> vec3<f32> {
     var strength: f32;
-    var param_163: vec3<f32>;
-    var param_164: bool;
-    var param_165: bool;
+    var skyColD: vec3<f32>;
+    var skyColWithSun: bool;
+    var skyColWithClouds: bool;
     var front_3: vec3<f32>;
-    var param_166: vec3<f32>;
+    var mythShoalSkyD: vec3<f32>;
     var base_5: vec3<f32>;
-    var param_167: vec3<f32>;
-    var param_168: bool;
-    var param_169: bool;
-
-    let _e22 = unnamed.uMythBank[0u];
-    strength = _e22;
-    let _e23 = strength;
-    if (_e23 <= 0.0001f) {
-        let _e25 = (*d_12);
-        param_163 = _e25;
-        let _e26 = (*withSun_1);
-        param_164 = _e26;
-        param_165 = true;
-        let _e27 = skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b((&param_163), (&param_164), (&param_165));
-        return _e27;
+    var skyColD2: vec3<f32>;
+    var skyColWithSun2: bool;
+    var skyColWithClouds2: bool;
+    strength = unnamed.uMythBank[0u];
+    if (strength <= 0.0001f) {
+        skyColD = *d_12;
+        skyColWithSun = *withSun_1;
+        skyColWithClouds = true;
+        let skyColSample = skyCol(&skyColD, &skyColWithSun, &skyColWithClouds);
+        return skyColSample;
     }
-    let _e28 = (*d_12);
-    param_166 = _e28;
-    let _e29 = mythShoalSky_u0028_vf3_u003b((&param_166));
-    front_3 = _e29;
-    let _e30 = strength;
-    if (_e30 >= 0.9999f) {
+    mythShoalSkyD = *d_12;
+    let mythShoalSkySample = mythShoalSky(&mythShoalSkyD);
+    front_3 = mythShoalSkySample;
+    if (strength >= 0.9999f) {
         clearSun = 0f;
-        let _e32 = front_3;
-        return _e32;
+        return front_3;
     }
-    let _e33 = (*d_12);
-    param_167 = _e33;
-    let _e34 = (*withSun_1);
-    param_168 = _e34;
-    param_169 = true;
-    let _e35 = skyCol_u0028_vf3_u003b_b1_u003b_b1_u003b((&param_167), (&param_168), (&param_169));
-    base_5 = _e35;
-    let _e36 = strength;
-    let _e38 = clearSun;
-    clearSun = (_e38 * (1f - _e36));
-    let _e40 = base_5;
-    let _e41 = front_3;
-    let _e42 = strength;
-    return mix(_e40, _e41, vec3(_e42));
+    skyColD2 = *d_12;
+    skyColWithSun2 = *withSun_1;
+    skyColWithClouds2 = true;
+    let skyColSample2 = skyCol(&skyColD2, &skyColWithSun2, &skyColWithClouds2);
+    base_5 = skyColSample2;
+    clearSun = clearSun * (1f - strength);
+    return mix(base_5, front_3, vec3(strength));
 }
 
-fn main_1() {
+// The camera ray includes meteors and the solar disk. The screen target is opaque.
+fn shadeViewSky() {
     var p_19: vec4<f32>;
     var d_13: vec3<f32>;
-    var param_170: vec3<f32>;
-    var param_171: bool;
-
+    var skyOverShoalsD: vec3<f32>;
+    var skyOverShoalsWithSun: bool;
     clearSun = 1f;
-    let _e13 = unnamed.uInvVP;
-    let _e14 = vUv_1;
-    let _e17 = ((_e14 * 2f) - vec2(1f));
-    p_19 = (_e13 * vec4<f32>(_e17.x, _e17.y, 1f, 1f));
-    let _e22 = p_19;
-    let _e25 = p_19[3u];
-    let _e29 = unnamed.uCamPos;
-    d_13 = normalize(((_e22.xyz / vec3(_e25)) - _e29));
-    let _e32 = d_13;
-    param_170 = _e32;
-    param_171 = true;
-    let _e33 = skyOverShoals_u0028_vf3_u003b_b1_u003b((&param_170), (&param_171));
-    o_1 = vec4<f32>(_e33.x, _e33.y, _e33.z, 1f);
+    let uInvVPValue = unnamed.uInvVP;
+    let vUv1Value = vUv_1 * 2f - vec2(1f);
+    p_19 = uInvVPValue * vec4<f32>(vUv1Value.x, vUv1Value.y, 1f, 1f);
+    d_13 = normalize(p_19.xyz / vec3(p_19[3u]) - unnamed.uCamPos);
+    skyOverShoalsD = d_13;
+    skyOverShoalsWithSun = true;
+    let skyOverShoalsSample = skyOverShoals(&skyOverShoalsD, &skyOverShoalsWithSun);
+    o_1 = vec4<f32>(skyOverShoalsSample.x, skyOverShoalsSample.y, skyOverShoalsSample.z, 1f);
     return;
 }
 
-@fragment 
+@fragment
 fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {
     vUv_1 = vUv;
-    main_1();
-    let _e3 = o_1;
-    return _e3;
+    shadeViewSky();
+    return o_1;
 }
