@@ -42,7 +42,7 @@ async function render({kinds, seed, rate, delay, volume, strength = .9, audio}) 
     // Leave the music return open so a misplaced reverb send fails the mute check.
     synth.setVol(1, volume);
     Math.random = sailQA.mulberry32(seed);
-    for (const kind of kinds) synth.thunder(delay, strength, 0, delay, kind);
+    for (const kind of kinds) synth.thunder(delay, strength, () => 0, delay, kind);
   } finally {
     window.AudioContext = nativeContext;
     Math.random = nativeRandom;
