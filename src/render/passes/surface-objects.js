@@ -29,7 +29,7 @@ import { Cam } from '../../voyage/camera.js';
 import { common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
-import { drawHarbourObjects, lighthouseBeacons } from '../harbour-pass.js';
+import { beamHeading, drawHarbourObjects, lighthouseBeacons } from '../harbour-pass.js';
 import { MailboatRenderer } from './mailboat.js';
 import { FogWater, CampLife, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
 
@@ -327,13 +327,13 @@ function drawNavigationLights(W, lights, lanternPos) {
       setU(P,'uSize',Math.max(2,Math.min(10,wickPixels)+(8.+9.*haze)*RT.h/900));
       setU(P,'uCol',scale3([1,.79,.48],1.65*beacon*L.flame*Math.exp(-L.d*W.fog*.8)));
       drawPoints(P,fullscreen,State.additiveTested,0,1);
-      // Two opposed beams turn once every 12 s, dipping to meet the sea about 1.6 km out.
+      // Two opposed beams (beamHeading), dipping to meet the sea about 1.6 km out.
       // Only rain and haze scatter them into view; the glow shader spreads each into 160 widening puffs (BEAM_PUFFS).
       if (haze>.02) {
         setU(P,'uP',gp);
         setU(P,'uCol',scale3([1,.86,.66],.6*beacon*haze*Math.exp(-L.d*W.fog*.5)));
         for (const side of [0,Math.PI]) {
-          const turn=S.simT*TAU/12+side;
+          const turn=beamHeading()+side;
           setU(P,'uBeam',[Math.sin(turn)*900,-11,Math.cos(turn)*900]);
           drawPoints(P,fullscreen,State.additiveTested,0,160);
         }
