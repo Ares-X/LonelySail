@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "oak-barrel",
+    "version": "v2-removable-lid",
+    "publish": false,
+    "thumbnail": "art/studio/oak-barrel/v2-removable-lid/preview.webp"
   }
 ]

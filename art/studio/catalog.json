@@ -608,5 +608,27 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "oak-barrel",
+    "version": "v2-removable-lid",
+    "title": "橡木桶 · 可拆盖",
+    "category": "props",
+    "status": "待集成",
+    "publish": false,
+    "description": "码头橡木桶原贴图保留；独立厚盖可上提，动态阴影待接线。",
+    "model": "art/studio/oak-barrel/v2-removable-lid/model.glb",
+    "images": [
+      {
+        "file": "art/studio/oak-barrel/v2-removable-lid/preview.webp",
+        "label": "提盖独立预览",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/oak-barrel/v2-removable-lid/preview-installed.webp",
+        "label": "原码头槽位对照",
+        "kind": "preview"
+      }
+    ]
   }
 ]
