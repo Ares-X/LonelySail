@@ -202,7 +202,7 @@ async function stormRun(page, id, seconds=100) {
     }
     sailQA.render();
     return {ship:sailQA.Boat.ship.id,hs:maxHs,heave:maxY-minY,pitchRms:Math.sqrt(pitch2/steps)*180/Math.PI,
-      maxAir,longestClearRun,minimumClearance:maxAir ? minimumClearance : null,waterEntries:impacts,peakEntry,clearanceAtPeak:peakAirTime===null?null:clearanceAtPeak,peakAirTime,lowestPoint,flightTimes,gl:sailQA.gl.getError(),error:document.getElementById('err').textContent};
+      maxAir,longestClearRun,minimumClearance:maxAir ? minimumClearance : null,waterEntries:impacts,peakEntry,clearanceAtPeak:peakAirTime===null?null:clearanceAtPeak,peakAirTime,lowestPoint,flightTimes,error:document.getElementById('err').textContent};
   }, seconds);
 }
 
@@ -264,7 +264,7 @@ async function main() {
     console.log('natural sea',JSON.stringify([light,heavy]));
     for(const s of [light,heavy]){
       assert.ok(s.hs>5 && s.heave>1 && s.pitchRms>.5);
-      assert.deepEqual([s.error,s.gl],['',0]);
+      assert.equal(s.error,'');
     }
     assert.ok(light.minimumClearance>-.025,'reported flight agrees with the independently sampled strakes');
     assert.ok(light.clearanceAtPeak>.02 && light.longestClearRun>=2/60 && light.flightTimes.some(f=>f.end && f.impact),

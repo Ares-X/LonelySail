@@ -67,12 +67,7 @@
   let activeSeconds = 0;
   // Only coarse classes leave the page: never the renderer string, model or exact numbers.
   let device = {};
-  window.recordLonelySailDevice = (gl, safe) => {
-    let name = '';
-    try {
-      const info = gl.getExtension('WEBGL_debug_renderer_info');
-      name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-    } catch { /* An unreadable renderer is reported as other. */ }
+  window.recordLonelySailDevice = (name, safe) => {
     const vendor = [['apple', /apple/i], ['intel', /intel/i], ['amd', /amd|radeon|ati\b/i], ['nvidia', /nvidia|geforce/i],
       ['qualcomm', /qualcomm|adreno/i], ['arm', /\barm\b|mali/i]].find(([, pattern]) => pattern.test(name));
     device = {gpu_vendor: vendor ? vendor[0] : 'other', safe_mode: Boolean(safe)};
@@ -95,10 +90,9 @@
       }
     }
   };
-  let lost = 0, restored = 0;
-  // Context events do not bubble; the capture phase sees them on the document.
-  document.addEventListener('webglcontextlost', () => { if (lost < 5) event('webgl_context_lost', {count: ++lost}); }, true);
-  document.addEventListener('webglcontextrestored', () => { if (restored < 5) event('webgl_context_restored', {count: ++restored}); }, true);
+  let lost = 0;
+  // The game raises this on the document when the GPU device is lost (src/startup/graphics-recovery.js).
+  document.addEventListener('gpudevicelost', () => { if (lost < 5) event('gpu_device_lost', {count: ++lost}); });
   const observer = new MutationObserver(() => {
     if (root.dataset.boot === 'error' && !failed) {
       failed = true;

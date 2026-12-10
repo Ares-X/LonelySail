@@ -8,7 +8,6 @@ import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
-import { Spray } from '../vessels/sailing.js';
 import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
@@ -125,7 +124,7 @@ function startVoyage() {
     } catch (error) { toast(error.message); }
     finally { this.disabled=false; }
   };
-  Spray.init(); Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init(); VoyageSurvival.init();
+  Fish.init(); Birds.init(); UI.init(); FishingHUD.init(); WMap.init(); VoyageSurvival.init();
   byId('fish-open').onclick = toggleFishing;
   Cabin.init();
   HomeBay.init();

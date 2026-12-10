@@ -160,7 +160,7 @@ async function capture(browser,game,route) {
           await new Promise(resolve=>setTimeout(resolve,18));
         }
         if(sailQA.S.simT!==sim)throw Error('静止取景期间船钟改变');
-        const cv=document.querySelector('#c'),gl=cv.getContext('webgl2');
+        const cv=document.querySelector('#c');
         if(cv.width!==viewport.width||cv.height!==viewport.height)throw Error('画布分辨率异常');
         const small=document.createElement('canvas');small.width=704;small.height=396;
         const ctx=small.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(cv,0,0,small.width,small.height);
@@ -169,9 +169,9 @@ async function capture(browser,game,route) {
           data:{simulation:sim,hour:sailQA.Weather.hour,world:[sailQA.Weather.absX(),sailQA.Weather.absZ()],distance:sailQA.S.dist,heading:sailQA.Boat.heading,
             ship:sailQA.Boat.ship.name,camera:undersea?'水下潜望':sailQA.Fishing.phase!=='off'?'船钓':sailQA.Cam.encounter?'遭遇镜头':['跟船','远景','甲板'][sailQA.Cam.mode]||String(sailQA.Cam.mode),
             eye:sailQA.Cam.pos.slice(),look:sailQA.Cam.tgt.slice(),weather:sailQA.OVR[sailQA.Weather.ovr]?.name||'自然天气',rain:sailQA.Weather.cur.rain,
-            ground:sailQA.Boat.ground,underway:sailQA.underway,fishing:sailQA.Fishing.phase,trial:sailQA.SailTrial.phase,gl:gl.getError(),lost:gl.isContextLost(),error:document.querySelector('#err').textContent}};
+            ground:sailQA.Boat.ground,underway:sailQA.underway,fishing:sailQA.Fishing.phase,trial:sailQA.SailTrial.phase,halted:sailQA.runtimeHalted,error:document.querySelector('#err').textContent}};
       },{seconds,viewport});
-      assert(!snap.data.gl&&!snap.data.lost&&!snap.data.error&&!errors.length,route.id+' 渲染错误 '+[snap.data.error,...errors].join(' '));
+      assert(!snap.data.halted&&!snap.data.error&&!errors.length,route.id+' 渲染错误 '+[snap.data.error,...errors].join(' '));
       const original=i+'.png',imageName=route.id+'-'+i+'.webp';
       await Promise.all([fs.writeFile(path.join(folder,original),Buffer.from(snap.png,'base64')),
         fs.writeFile(path.join(frames,imageName),Buffer.from(snap.webp,'base64'))]);
@@ -280,7 +280,7 @@ function pageHTML(rows, game, working, extras, screening) {
 (async()=>{
   await Promise.all([fs.mkdir(rawDir,{recursive:true}),fs.mkdir(path.join(reviewDir,'frames'),{recursive:true})]);
   const game=await snapshot(primary,'game'),working=workingSource?await snapshot(secondary,'working'):game;
-  const browser=await launchBrowser({args:['--enable-webgl','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=metal']});
+  const browser=await launchBrowser();
   try {
     const actual=await inventory(browser,game),local=working.sha256===game.sha256?actual:await inventory(browser,working);
     const extras=[...local.entries.filter(e=>!actual.entries.some(a=>a.id===e.id)).map(e=>e.title),...local.stories.filter(s=>!actual.stories.includes(s))];

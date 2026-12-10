@@ -9,6 +9,11 @@ const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&seed=9848';
 
+// The game script starts once the GPU device is open, so sailQA appears a moment after load.
+async function ledgerReady(page) {
+  await page.waitForFunction(()=>window.sailQA?.Ledger);
+  await page.evaluate(()=>sailQA.Ledger.ready);
+}
 async function office(page) {
   await page.locator('#port-open').click();
   await page.locator('[data-office=freight]').click();
@@ -59,9 +64,7 @@ async function sail(page,destination) {
 async function pierView(page) {
   return page.evaluate(()=>{
     sailQA.render();
-    const gl=document.querySelector('#c').getContext('webgl2');
-    if (gl.getError()!==gl.NO_ERROR) throw Error('栈桥渲染错误');
-    const canvas=gl.canvas, sample=document.createElement('canvas');
+    const canvas=sailQA.canvas, sample=document.createElement('canvas');
     sample.width=canvas.width; sample.height=canvas.height;
     const ctx=sample.getContext('2d'); ctx.drawImage(canvas,0,0);
     const lamps=[.334,.7].map(x=>{
@@ -97,7 +100,7 @@ async function merchantTrips(page,other,opening) {
   }),'任何完好度下故意增加货损都无法多领银币');
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),opening-terms.cost);
   await page.reload();
-  await page.evaluate(()=>sailQA.Ledger.ready);
+  await ledgerReady(page);
   await office(page);
   await page.getByRole('button',{name:'接续运单'}).click();
   await page.waitForFunction(()=>!!sailQA.Freight.current());
@@ -160,7 +163,7 @@ async function main() {
       // The second tab watches the pier through a fixed lens from a voyage already
       // at sea. Keep the departure cover's offset composition on the departing tab.
       await tab.goto(tab===other ? url+'&nostart' : url);
-      await tab.evaluate(()=>sailQA.Ledger.ready);
+      await ledgerReady(tab);
     }
     await office(page);
     await loadCargo(page,'glass');
@@ -214,14 +217,14 @@ async function main() {
     await page.getByRole('button',{name:'交货收款'}).click();
     await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===2);
     await page.reload();
-    await page.evaluate(()=>sailQA.Ledger.ready);
+    await ledgerReady(page);
     const coins=await page.evaluate(()=>sailQA.Ledger.state.coins);
     assert.equal(coins,120+lens.fee+mail.fee);
 
     await office(page);
     await loadCargo(page,'mail');
     await page.reload();
-    await page.evaluate(()=>sailQA.Ledger.ready);
+    await ledgerReady(page);
     await office(page);
     await page.getByRole('button',{name:'接续运单'}).click();
     await page.waitForFunction(()=>!!sailQA.Freight.current());

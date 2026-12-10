@@ -1,0 +1,2459 @@
+{
+ "schemaVersion": 1,
+ "createdAt": "2026-12-09T20:20:08.785Z",
+ "baseline": "5d56a383d966a319b7b0bdd0f1c87bae5ffb8678",
+ "migration": "9f419696fb1334b3620d0adce492edd2ccf18ed0-dirty",
+ "host": {
+  "platform": "darwin",
+  "arch": "arm64",
+  "cpu": "Apple M3 Max",
+  "browser": "158.0.8127.107"
+ },
+ "options": {
+  "quality": 1,
+  "settleFrames": 90,
+  "pairs": 16,
+  "frames": 20,
+  "portedPrograms": [
+   "ocean",
+   "oceanResolve",
+   "sky",
+   "reflection",
+   "bright",
+   "down",
+   "up",
+   "comp",
+   "shadow",
+   "boat",
+   "isl",
+   "islDepth",
+   "islResolve",
+   "rigging",
+   "pts",
+   "shower",
+   "rain",
+   "bowSheets",
+   "overBow",
+   "glow",
+   "lightning",
+   "retina",
+   "mist",
+   "mistUp",
+   "pineShadow",
+   "campFlame",
+   "campFire",
+   "breakerLips",
+   "breakerSpray",
+   "spindrift",
+   "sleeper",
+   "driftIce",
+   "tackle",
+   "flyingFish",
+   "flyingRings",
+   "plankton",
+   "whaleBreath",
+   "undersea",
+   "deepOne",
+   "jellies",
+   "nightSwimmers",
+   "reefSkin",
+   "reefWake",
+   "three"
+  ]
+ },
+ "notes": [
+  "Differences are in 8-bit levels: byte targets directly, half-float targets as value × 255 (linear, before the display curve).",
+  "overOneLevel is the fraction of pixels whose largest RGB difference exceeds one level; differing is the fraction with any difference.",
+  "The baseline draws only portedPrograms; every other draw, Three included, is skipped before the first frame.",
+  "gpuTiming is pure GPU time per frame: the baseline sums TIME_ELAPSED queries around each frame (frames fenced one at a time, as queued frames make each query span the wait for its predecessor), WebGPU takes the end of the last pass minus the start of the first from timestamp queries. The two mechanisms differ; each run records its methods. Medians are over quiet pairs (baseline within 6% of its fastest batch); passMs is the mean over those pairs of each pass label summed over a frame, and on a tile-based GPU the passes overlap, so it does not add up to the frame total.",
+  "Timing is wall time per frame for one held simulation step, each batch ended by a GPU fence or onSubmittedWorkDone. It includes the CPU side of the frame, which on the WebGPU side still runs the passes not yet ported against an inert WebGL object."
+ ],
+ "runs": [
+  {
+   "scene": "calm",
+   "width": 1280,
+   "height": 720,
+   "sameFrame": true,
+   "state": {
+    "t": 5.399999999999991,
+    "simT": 5.399999999999991,
+    "eye": [
+     12.202174923116173,
+     4.2139915464275575,
+     -5.027349755536379
+    ],
+    "vp": [
+     -0.3536028563976288,
+     -0.20947761833667755,
+     -0.9463480710983276,
+     -0.9463385939598083,
+     0,
+     2.0384583473205566,
+     -0.10733980685472488,
+     -0.10733873397111893,
+     -1.0977505445480347,
+     0.0674760639667511,
+     0.30483368039131165,
+     0.3048306405544281,
+     -1.204052448272705,
+     -5.694737434387207,
+     12.93233585357666,
+     13.532203674316406
+    ],
+    "boat": [
+     -2.649240794758244,
+     -0.24347363802783528
+    ],
+    "origin": [
+     -275758,
+     54024
+    ],
+    "waveHs": 0.2636368538699767,
+    "sun": [
+     0.1644973319370332,
+     0.7740347050839391,
+     -0.6114007712713625
+    ],
+    "flash": 0,
+    "weather": {
+     "storm": 0,
+     "warm": 1,
+     "wind": 0.4500000000000002,
+     "swell": 0.18,
+     "cloud": 0.35,
+     "rain": 0,
+     "lightning": 0,
+     "fogA": 0,
+     "chop": 0.45,
+     "ripple": 0.030556144975994515,
+     "dark": 0,
+     "cirrus": 0.3493036903228408,
+     "fog": 0.00001,
+     "skyFog": 0,
+     "bio": 0,
+     "fish": 1,
+     "rainbow": 0,
+     "water": [
+      0,
+      0.12,
+      0.15
+     ],
+     "sss": [
+      0.02,
+      0.48,
+      0.4
+     ],
+     "shallow": [
+      0.12,
+      0.6,
+      0.52
+     ],
+     "expo": 1,
+     "sat": 1.1,
+     "lift": [
+      0.004,
+      0.005,
+      0.014
+     ],
+     "gain": [
+      1,
+      1,
+      1
+     ]
+    },
+    "hour": 14.340823284397558,
+    "target": [
+     1280,
+     720
+    ],
+    "samples": 4,
+    "shadedImage": true,
+    "mirror": [
+     0,
+     640,
+     360
+    ],
+    "canvas": [
+     1280,
+     720
+    ],
+    "coastWork": 0,
+    "shoreFields": [
+     336,
+     512,
+     0.006613756529986858,
+     1,
+     -524,
+     28,
+     0.004789271857589483,
+     1
+    ]
+   },
+   "randomDraws": {
+    "startup": [
+     612,
+     460
+    ],
+    "settle": [
+     0,
+     0
+    ]
+   },
+   "baselineCheck": {
+    "canvasRoutesDisagree": 0,
+    "glError": 0
+   },
+   "faults": [],
+   "pipelineMs": 367,
+   "adapter": {
+    "vendor": "apple",
+    "architecture": "metal-3"
+   },
+   "targets": {
+    "canvas": {
+     "size": [
+      1280,
+      720
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 99,
+     "meanLevels": 0.002962962962962963,
+     "overOneLevel": 0.00015516493055555555,
+     "differing": 0.002490234375,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      467,
+      319
+     ],
+     "nonFinite": 0
+    },
+    "scene": {
+     "size": [
+      1280,
+      720
+     ],
+     "format": "rgba16float",
+     "maxLevels": 77.92877197265625,
+     "meanLevels": 0.0026710339511434237,
+     "overOneLevel": 0.00015842013888888888,
+     "differing": 0.03166341145833333,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      467,
+      400
+     ],
+     "nonFinite": 0
+    },
+    "bloom": {
+     "size": [
+      640,
+      360
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.186767578125,
+     "meanLevels": 0.000023081628347022666,
+     "overOneLevel": 0,
+     "differing": 0.14786458333333333,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      501,
+      183
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe": {
+     "size": [
+      512,
+      128
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.12451171875,
+     "meanLevels": 0.000005066394805908203,
+     "overOneLevel": 0,
+     "differing": 0.0003814697265625,
+     "maxAlphaLevels": 0.12451171875,
+     "worstPixel": [
+      317,
+      113
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe mip 1": {
+     "size": [
+      256,
+      64
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.0311279296875,
+     "meanLevels": 0.000002216547727584839,
+     "overOneLevel": 0,
+     "differing": 0.000244140625,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      110,
+      48
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe mip 4": {
+     "size": [
+      32,
+      8
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm": {
+     "size": [
+      1024,
+      1024
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.000012715657552083334,
+     "overOneLevel": 0,
+     "differing": 0.00003814697265625,
+     "maxAlphaLevels": 1,
+     "worstPixel": [
+      440,
+      12
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm mip 1": {
+     "size": [
+      512,
+      512
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.000019073486328125,
+     "overOneLevel": 0,
+     "differing": 0.000057220458984375,
+     "maxAlphaLevels": 1,
+     "worstPixel": [
+      220,
+      6
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm mip 4": {
+     "size": [
+      64,
+      64
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.00008138020833333333,
+     "overOneLevel": 0,
+     "differing": 0.000244140625,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      8,
+      25
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail": {
+     "size": [
+      1024,
+      1024
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail mip 1": {
+     "size": [
+      512,
+      512
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail mip 4": {
+     "size": [
+      64,
+      64
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "mirror": {
+     "size": [
+      640,
+      360
+     ],
+     "format": "rgba16float",
+     "maxLevels": 218.51806640625,
+     "meanLevels": 0.0008363548252317641,
+     "overOneLevel": 0.00004340277777777778,
+     "differing": 0.000390625,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      247,
+      198
+     ],
+     "nonFinite": 0
+    },
+    "mirror mip 1": {
+     "size": [
+      320,
+      180
+     ],
+     "format": "rgba16float",
+     "maxLevels": 54.66064453125,
+     "meanLevels": 0.0008345140351189508,
+     "overOneLevel": 0.00010416666666666667,
+     "differing": 0.0006076388888888889,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      123,
+      99
+     ],
+     "nonFinite": 0
+    },
+    "mirror mip 4": {
+     "size": [
+      40,
+      22
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.062255859375,
+     "meanLevels": 0.00011740218509327282,
+     "overOneLevel": 0,
+     "differing": 0.006818181818181818,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      18,
+      4
+     ],
+     "nonFinite": 0
+    },
+    "mist": {
+     "size": [
+      320,
+      180
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerLight 0": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerLight 1": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerDepth 0": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerDepth 1": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    }
+   },
+   "errors": {
+    "baseline": [],
+    "webgpu": []
+   },
+   "timing": {
+    "framesPerBatch": 20,
+    "pairs": 16,
+    "keptPairs": 16,
+    "baselineMs": 4.857500000298023,
+    "webgpuMs": 5.1674999997019775,
+    "ratio": 1.062082078047071,
+    "ratioAllPairs": 1.062082078047071,
+    "base": [
+     5.069999998807907,
+     4.909999999403953,
+     4.8599999994039536,
+     4.854999998211861,
+     4.925,
+     4.840000000596047,
+     4.865000000596046,
+     4.840000000596047,
+     4.875,
+     4.854999998211861,
+     4.8900000005960464,
+     4.855000001192093,
+     4.854999998211861,
+     4.889999997615814,
+     4.855000001192093,
+     4.85
+    ],
+    "variant": [
+     5.194999998807907,
+     5.105000001192093,
+     5.180000001192093,
+     5.169999998807907,
+     5.155000001192093,
+     5.2349999994039536,
+     5.145000001788139,
+     5.159999999403953,
+     5.160000002384185,
+     5.155000001192093,
+     5.169999998807907,
+     5.165000000596047,
+     5.155000001192093,
+     5.194999998807907,
+     5.189999997615814,
+     5.215000000596047
+    ]
+   },
+   "gpuTiming": {
+    "framesPerBatch": 20,
+    "pairs": 16,
+    "baselineMethod": "EXT_disjoint_timer_query_webgl2 TIME_ELAPSED around each frame, each frame waited for before the next starts, summed over the batch and read after it; batches with GPU_DISJOINT_EXT set are discarded",
+    "webgpuMethod": "timestamp-query: end of the last pass minus start of the first, timeNextFrame() on every frame of the batch",
+    "baselineMs": 7.96922455,
+    "webgpuMs": 5.084951550000001,
+    "ratio": 0.6423525637568344,
+    "ratioAllPairs": 0.6172318233424834,
+    "keptPairs": 7,
+    "validPairs": 16,
+    "passMs": {
+     "sky probe": 0.04101690714285714,
+     "sky probe mips": 0.20105547142857144,
+     "vessel shadow": 0.04275497857142857,
+     "sceneReflection": 1.8459092785714286,
+     "sceneReflection mips": 14.73558822857143,
+     "shaded image": 3.6221926500000006,
+     "scene": 4.102799564285714,
+     "scene resolve": 3.730674042857143,
+     "depth resolve": 3.7471396285714293,
+     "bloom bright": 3.7297508571428573,
+     "bloom down": 17.851137014285715,
+     "bloom up": 15.673580607142858,
+     "composite": 3.0538980714285713
+    },
+    "baselineBatches": [
+     7.96922455,
+     7.95124335,
+     7.8353662,
+     8.696861899999998,
+     8.5700267,
+     8.49374535,
+     7.912120449999999,
+     8.43333085,
+     8.72408925,
+     8.5352912,
+     8.12684945,
+     8.01074315,
+     8.36694735,
+     8.7132246,
+     8.520491199999999,
+     7.9724223499999995
+    ],
+    "webgpuBatches": [
+     5.1958873,
+     5.073941500000001,
+     5.075495500000001,
+     5.1054263,
+     5.15466305,
+     5.1766691,
+     5.1414591000000005,
+     5.189491550000001,
+     5.0980576,
+     5.1529675500000005,
+     5.075366100000001,
+     5.145721399999999,
+     5.180050200000001,
+     5.0787745,
+     5.145948649999999,
+     5.084951550000001
+    ]
+   }
+  },
+  {
+   "scene": "calm",
+   "width": 2560,
+   "height": 1440,
+   "sameFrame": true,
+   "state": {
+    "t": 5.399999999999991,
+    "simT": 5.399999999999991,
+    "eye": [
+     12.202174923116173,
+     4.2139915464275575,
+     -5.027349755536379
+    ],
+    "vp": [
+     -0.3536028563976288,
+     -0.20947761833667755,
+     -0.9463480710983276,
+     -0.9463385939598083,
+     0,
+     2.0384583473205566,
+     -0.10733980685472488,
+     -0.10733873397111893,
+     -1.0977505445480347,
+     0.0674760639667511,
+     0.30483368039131165,
+     0.3048306405544281,
+     -1.204052448272705,
+     -5.694737434387207,
+     12.93233585357666,
+     13.532203674316406
+    ],
+    "boat": [
+     -2.649240794758244,
+     -0.24347363802783528
+    ],
+    "origin": [
+     -275758,
+     54024
+    ],
+    "waveHs": 0.2636368538699767,
+    "sun": [
+     0.1644973319370332,
+     0.7740347050839391,
+     -0.6114007712713625
+    ],
+    "flash": 0,
+    "weather": {
+     "storm": 0,
+     "warm": 1,
+     "wind": 0.4500000000000002,
+     "swell": 0.18,
+     "cloud": 0.35,
+     "rain": 0,
+     "lightning": 0,
+     "fogA": 0,
+     "chop": 0.45,
+     "ripple": 0.030556144975994515,
+     "dark": 0,
+     "cirrus": 0.3493036903228408,
+     "fog": 0.00001,
+     "skyFog": 0,
+     "bio": 0,
+     "fish": 1,
+     "rainbow": 0,
+     "water": [
+      0,
+      0.12,
+      0.15
+     ],
+     "sss": [
+      0.02,
+      0.48,
+      0.4
+     ],
+     "shallow": [
+      0.12,
+      0.6,
+      0.52
+     ],
+     "expo": 1,
+     "sat": 1.1,
+     "lift": [
+      0.004,
+      0.005,
+      0.014
+     ],
+     "gain": [
+      1,
+      1,
+      1
+     ]
+    },
+    "hour": 14.340823284397558,
+    "target": [
+     2560,
+     1440
+    ],
+    "samples": 4,
+    "shadedImage": true,
+    "mirror": [
+     0,
+     768,
+     432
+    ],
+    "canvas": [
+     2560,
+     1440
+    ],
+    "coastWork": 0,
+    "shoreFields": [
+     336,
+     512,
+     0.006613756529986858,
+     1,
+     -524,
+     28,
+     0.004789271857589483,
+     1
+    ]
+   },
+   "randomDraws": {
+    "startup": [
+     612,
+     460
+    ],
+    "settle": [
+     0,
+     0
+    ]
+   },
+   "baselineCheck": {
+    "canvasRoutesDisagree": 0,
+    "glError": 0
+   },
+   "faults": [],
+   "pipelineMs": 375,
+   "adapter": {
+    "vendor": "apple",
+    "architecture": "metal-3"
+   },
+   "targets": {
+    "canvas": {
+     "size": [
+      2560,
+      1440
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 94,
+     "meanLevels": 0.0016565393518518517,
+     "overOneLevel": 0.00013373480902777779,
+     "differing": 0.00155029296875,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      1421,
+      571
+     ],
+     "nonFinite": 0
+    },
+    "scene": {
+     "size": [
+      2560,
+      1440
+     ],
+     "format": "rgba16float",
+     "maxLevels": 131.3909912109375,
+     "meanLevels": 0.0015905431057843897,
+     "overOneLevel": 0.00012749565972222223,
+     "differing": 0.019299858940972223,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      526,
+      1105
+     ],
+     "nonFinite": 0
+    },
+    "bloom": {
+     "size": [
+      1280,
+      720
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.17120361328125,
+     "meanLevels": 0.000017864110284588404,
+     "overOneLevel": 0,
+     "differing": 0.05608072916666667,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      407,
+      546
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe": {
+     "size": [
+      512,
+      128
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.12451171875,
+     "meanLevels": 0.000005066394805908203,
+     "overOneLevel": 0,
+     "differing": 0.0003814697265625,
+     "maxAlphaLevels": 0.12451171875,
+     "worstPixel": [
+      317,
+      113
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe mip 1": {
+     "size": [
+      256,
+      64
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.0311279296875,
+     "meanLevels": 0.000002216547727584839,
+     "overOneLevel": 0,
+     "differing": 0.000244140625,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      110,
+      48
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe mip 4": {
+     "size": [
+      32,
+      8
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm": {
+     "size": [
+      1024,
+      1024
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.000012715657552083334,
+     "overOneLevel": 0,
+     "differing": 0.00003814697265625,
+     "maxAlphaLevels": 1,
+     "worstPixel": [
+      440,
+      12
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm mip 1": {
+     "size": [
+      512,
+      512
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.000019073486328125,
+     "overOneLevel": 0,
+     "differing": 0.000057220458984375,
+     "maxAlphaLevels": 1,
+     "worstPixel": [
+      220,
+      6
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm mip 4": {
+     "size": [
+      64,
+      64
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.00008138020833333333,
+     "overOneLevel": 0,
+     "differing": 0.000244140625,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      8,
+      25
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail": {
+     "size": [
+      1024,
+      1024
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail mip 1": {
+     "size": [
+      512,
+      512
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail mip 4": {
+     "size": [
+      64,
+      64
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "mirror": {
+     "size": [
+      768,
+      432
+     ],
+     "format": "rgba16float",
+     "maxLevels": 103.095703125,
+     "meanLevels": 0.0006039134790132075,
+     "overOneLevel": 0.00002712673611111111,
+     "differing": 0.0003134645061728395,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      40,
+      251
+     ],
+     "nonFinite": 0
+    },
+    "mirror mip 1": {
+     "size": [
+      384,
+      216
+     ],
+     "format": "rgba16float",
+     "maxLevels": 25.77392578125,
+     "meanLevels": 0.0006036241941245985,
+     "overOneLevel": 0.00009645061728395061,
+     "differing": 0.00047019675925925923,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      20,
+      125
+     ],
+     "nonFinite": 0
+    },
+    "mirror mip 4": {
+     "size": [
+      48,
+      27
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.4046630859375,
+     "meanLevels": 0.0005834485277717496,
+     "overOneLevel": 0,
+     "differing": 0.005401234567901234,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      2,
+      15
+     ],
+     "nonFinite": 0
+    },
+    "mist": {
+     "size": [
+      320,
+      180
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerLight 0": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerLight 1": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerDepth 0": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerDepth 1": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    }
+   },
+   "errors": {
+    "baseline": [],
+    "webgpu": []
+   },
+   "timing": {
+    "framesPerBatch": 20,
+    "pairs": 16,
+    "keptPairs": 16,
+    "baselineMs": 11.509999999403954,
+    "webgpuMs": 10.744999998807907,
+    "ratio": 0.9340992568119197,
+    "ratioAllPairs": 0.9340992568119197,
+    "base": [
+     11.55,
+     11.559999999403953,
+     11.530000001192093,
+     11.489999997615815,
+     11.525,
+     11.560000002384186,
+     11.494999998807907,
+     11.460000002384186,
+     11.504999998211861,
+     11.490000000596046,
+     11.540000000596047,
+     11.455000001192094,
+     11.475,
+     11.540000000596047,
+     11.5,
+     11.515000000596046
+    ],
+    "variant": [
+     10.709999999403953,
+     10.8,
+     10.714999997615815,
+     10.725,
+     10.765000000596046,
+     10.85,
+     10.725,
+     10.730000001192092,
+     10.734999999403954,
+     10.8,
+     10.765000000596046,
+     10.82000000178814,
+     10.744999998807907,
+     10.780000001192093,
+     10.744999998807907,
+     10.734999999403954
+    ]
+   },
+   "gpuTiming": {
+    "framesPerBatch": 20,
+    "pairs": 16,
+    "baselineMethod": "EXT_disjoint_timer_query_webgl2 TIME_ELAPSED around each frame, each frame waited for before the next starts, summed over the batch and read after it; batches with GPU_DISJOINT_EXT set are discarded",
+    "webgpuMethod": "timestamp-query: end of the last pass minus start of the first, timeNextFrame() on every frame of the batch",
+    "baselineMs": 19.25941605,
+    "webgpuMs": 10.736969550000001,
+    "ratio": 0.5581765600831913,
+    "ratioAllPairs": 0.5225153425416931,
+    "keptPairs": 7,
+    "validPairs": 16,
+    "passMs": {
+     "vessel shadow": 0.042742471428571426,
+     "sceneReflection": 1.9215251000000002,
+     "sceneReflection mips": 14.68384255,
+     "shaded image": 7.789675264285715,
+     "scene": 9.17508372857143,
+     "scene resolve": 8.546967992857144,
+     "depth resolve": 8.513583507142858,
+     "bloom bright": 8.470048971428573,
+     "bloom down": 40.12337911428572,
+     "bloom up": 35.35107967857142,
+     "composite": 6.829093421428571,
+     "sky probe": 0.04099192142857143,
+     "sky probe mips": 0.18599515714285716
+    },
+    "baselineBatches": [
+     20.2491202,
+     21.58948065,
+     18.637668249999997,
+     19.423364049999996,
+     21.63210995,
+     21.172780699999997,
+     19.12224315,
+     21.4969661,
+     21.605635,
+     19.25941605,
+     19.35370575,
+     21.05566185,
+     19.6844453,
+     19.10684325,
+     21.637720299999998,
+     21.63007025
+    ],
+    "webgpuBatches": [
+     10.832241049999999,
+     10.76256485,
+     10.754142000000002,
+     10.764460849999997,
+     10.72792995,
+     10.662530999999998,
+     10.734146750000003,
+     10.812241450000002,
+     10.712176050000002,
+     10.750154600000002,
+     10.736969550000001,
+     10.740113250000002,
+     10.706101100000001,
+     10.695597200000002,
+     10.71033015,
+     10.685784850000001
+    ]
+   }
+  },
+  {
+   "scene": "storm",
+   "width": 1280,
+   "height": 720,
+   "sameFrame": true,
+   "state": {
+    "t": 6.899999999999985,
+    "simT": 6.899999999999985,
+    "eye": [
+     3.670121420719391,
+     3.8409692992380213,
+     -9.385608614776363
+    ],
+    "vp": [
+     -0.3352612853050232,
+     0.2097976803779602,
+     -0.9513370394706726,
+     -0.9513275027275085,
+     0,
+     2.038545608520508,
+     0.10694462060928345,
+     0.10694354772567749,
+     -1.1034904718399048,
+     -0.06374050676822662,
+     0.2890341877937317,
+     0.2890312969684601,
+     -9.126480102539062,
+     -9.19821834564209,
+     5.193510055541992,
+     5.793455123901367
+    ],
+    "boat": [
+     -16.52947629347951,
+     -0.3500749015253922
+    ],
+    "origin": [
+     -275758,
+     54024
+    ],
+    "waveHs": 5.622286704610233,
+    "sun": [
+     0.17017632754509684,
+     0.7709848482342783,
+     -0.6136956748555679
+    ],
+    "flash": 0,
+    "weather": {
+     "storm": 1,
+     "warm": 1,
+     "wind": 11,
+     "swell": 3.02,
+     "cloud": 1,
+     "rain": 1,
+     "lightning": 0,
+     "fogA": 0,
+     "chop": 0.7850022758306783,
+     "ripple": 1,
+     "dark": 0.98,
+     "cirrus": 0.0837435776876607,
+     "fog": 0.00111,
+     "skyFog": 0.55,
+     "bio": 0,
+     "fish": 0,
+     "rainbow": 0,
+     "water": [
+      0.01,
+      0.035,
+      0.04000000000000001
+     ],
+     "sss": [
+      0.06,
+      0.2,
+      0.17
+     ],
+     "shallow": [
+      0.12,
+      0.6,
+      0.52
+     ],
+     "expo": 1.25,
+     "sat": 0.7200000000000001,
+     "lift": [
+      0.004,
+      0.005,
+      0.014
+     ],
+     "gain": [
+      0.94,
+      1,
+      1.02
+     ]
+    },
+    "hour": 14.370139226910197,
+    "target": [
+     1280,
+     720
+    ],
+    "samples": 4,
+    "shadedImage": true,
+    "mirror": [
+     1,
+     320,
+     180
+    ],
+    "canvas": [
+     1280,
+     720
+    ],
+    "coastWork": 0,
+    "shoreFields": [
+     336,
+     512,
+     0.006613756529986858,
+     1,
+     -524,
+     28,
+     0.004789271857589483,
+     1
+    ]
+   },
+   "randomDraws": {
+    "startup": [
+     608,
+     460
+    ],
+    "settle": [
+     4,
+     0
+    ]
+   },
+   "baselineCheck": {
+    "canvasRoutesDisagree": 0,
+    "glError": 0
+   },
+   "faults": [],
+   "pipelineMs": 372,
+   "adapter": {
+    "vendor": "apple",
+    "architecture": "metal-3"
+   },
+   "targets": {
+    "canvas": {
+     "size": [
+      1280,
+      720
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 30,
+     "meanLevels": 0.006984592013888889,
+     "overOneLevel": 0.00041883680555555554,
+     "differing": 0.014307725694444445,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      419,
+      535
+     ],
+     "nonFinite": 0
+    },
+    "scene": {
+     "size": [
+      1280,
+      720
+     ],
+     "format": "rgba16float",
+     "maxLevels": 11.87530517578125,
+     "meanLevels": 0.003068578119079272,
+     "overOneLevel": 0.000263671875,
+     "differing": 0.09685655381944444,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      419,
+      184
+     ],
+     "nonFinite": 0
+    },
+    "bloom": {
+     "size": [
+      640,
+      360
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.0933837890625,
+     "meanLevels": 9.982820807231796e-7,
+     "overOneLevel": 0,
+     "differing": 0.0333984375,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      222,
+      87
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe": {
+     "size": [
+      512,
+      128
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.0933837890625,
+     "meanLevels": 0.00007013790309429169,
+     "overOneLevel": 0,
+     "differing": 0.0106201171875,
+     "maxAlphaLevels": 0.07687747478485107,
+     "worstPixel": [
+      352,
+      23
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe mip 1": {
+     "size": [
+      256,
+      64
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.0311279296875,
+     "meanLevels": 0.000060321763157844543,
+     "overOneLevel": 0,
+     "differing": 0.01129150390625,
+     "maxAlphaLevels": 0.0311279296875,
+     "worstPixel": [
+      176,
+      11
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe mip 4": {
+     "size": [
+      32,
+      8
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.01556396484375,
+     "meanLevels": 0.000040531158447265625,
+     "overOneLevel": 0,
+     "differing": 0.0078125,
+     "maxAlphaLevels": 0.0004863739013671875,
+     "worstPixel": [
+      23,
+      1
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm": {
+     "size": [
+      1024,
+      1024
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.000012715657552083334,
+     "overOneLevel": 0,
+     "differing": 0.00003814697265625,
+     "maxAlphaLevels": 1,
+     "worstPixel": [
+      440,
+      12
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm mip 1": {
+     "size": [
+      512,
+      512
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.000019073486328125,
+     "overOneLevel": 0,
+     "differing": 0.000057220458984375,
+     "maxAlphaLevels": 1,
+     "worstPixel": [
+      220,
+      6
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm mip 4": {
+     "size": [
+      64,
+      64
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.00008138020833333333,
+     "overOneLevel": 0,
+     "differing": 0.000244140625,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      8,
+      25
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail": {
+     "size": [
+      1024,
+      1024
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail mip 1": {
+     "size": [
+      512,
+      512
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail mip 4": {
+     "size": [
+      64,
+      64
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "mirror": {
+     "size": [
+      320,
+      180
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.04669189453125,
+     "meanLevels": 9.23209720187717e-7,
+     "overOneLevel": 0,
+     "differing": 0.00017361111111111112,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      136,
+      66
+     ],
+     "nonFinite": 0
+    },
+    "mirror mip 1": {
+     "size": [
+      160,
+      90
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.007781982421875,
+     "meanLevels": 6.304846869574653e-7,
+     "overOneLevel": 0,
+     "differing": 0.00020833333333333335,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      68,
+      33
+     ],
+     "nonFinite": 0
+    },
+    "mirror mip 4": {
+     "size": [
+      20,
+      11
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "mist": {
+     "size": [
+      320,
+      180
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.01556396484375,
+     "meanLevels": 8.230252812306087e-7,
+     "overOneLevel": 0,
+     "differing": 0.00109375,
+     "maxAlphaLevels": 0.062255859375,
+     "worstPixel": [
+      196,
+      71
+     ],
+     "nonFinite": 0
+    },
+    "showerLight 0": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerLight 1": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerDepth 0": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerDepth 1": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    }
+   },
+   "errors": {
+    "baseline": [],
+    "webgpu": []
+   },
+   "timing": {
+    "framesPerBatch": 20,
+    "pairs": 16,
+    "keptPairs": 11,
+    "baselineMs": 7.295000001788139,
+    "webgpuMs": 5.675,
+    "ratio": 0.7754120880307385,
+    "ratioAllPairs": 0.7729314298350738,
+    "base": [
+     7.469999998807907,
+     7.3599999994039536,
+     7.164999997615814,
+     8.830000001192094,
+     7.95,
+     7.315000000596046,
+     8.675,
+     7.295000001788139,
+     7.259999999403954,
+     7.205000001192093,
+     7.384999999403954,
+     8.325,
+     8.7,
+     7.325,
+     7.230000001192093,
+     7.280000001192093
+    ],
+    "variant": [
+     5.690000000596046,
+     5.7,
+     5.6300000011920925,
+     5.690000000596046,
+     5.6199999988079075,
+     5.690000000596046,
+     5.6,
+     5.635000002384186,
+     5.615000000596046,
+     5.7,
+     5.675,
+     5.584999999403953,
+     5.690000000596046,
+     6.840000000596047,
+     5.615000000596046,
+     5.645000001788139
+    ]
+   },
+   "gpuTiming": {
+    "framesPerBatch": 20,
+    "pairs": 16,
+    "baselineMethod": "EXT_disjoint_timer_query_webgl2 TIME_ELAPSED around each frame, each frame waited for before the next starts, summed over the batch and read after it; batches with GPU_DISJOINT_EXT set are discarded",
+    "webgpuMethod": "timestamp-query: end of the last pass minus start of the first, timeNextFrame() on every frame of the batch",
+    "baselineMs": 10.871127524999999,
+    "webgpuMs": 6.6993820500000005,
+    "ratio": 0.6205630597378814,
+    "ratioAllPairs": 0.5084273050544149,
+    "keptPairs": 10,
+    "validPairs": 16,
+    "passMs": {
+     "vessel shadow": 0.09650895500000001,
+     "sceneReflection": 1.8546860800000002,
+     "sceneReflection mips": 13.185513375,
+     "shaded image": 3.901745015,
+     "scene": 4.539092685,
+     "scene resolve": 4.163168995,
+     "depth resolve": 4.185176945000001,
+     "sea mist": 4.486183655000001,
+     "sea mist composite": 4.553831955000001,
+     "scene late": 4.703660525,
+     "bloom bright": 4.286215865,
+     "bloom down": 20.371668210000003,
+     "bloom up": 18.65191214,
+     "composite": 3.5104610600000004,
+     "sky probe": 0.10001325000000003,
+     "sky probe mips": 0.87433152
+    },
+    "baselineBatches": [
+     12.444526499999998,
+     10.84939335,
+     10.59617665,
+     11.0416245,
+     10.7023537,
+     12.2289288,
+     10.8974161,
+     12.555932799999999,
+     12.456968149999998,
+     10.8879932,
+     10.45845365,
+     11.0468683,
+     10.893459949999999,
+     11.559109799999998,
+     12.78319945,
+     10.854261849999999
+    ],
+    "webgpuBatches": [
+     5.556896450000001,
+     6.9604337,
+     6.896409300000002,
+     5.820305149999999,
+     6.60733465,
+     5.453464850000001,
+     5.536040549999999,
+     5.4993807,
+     5.51142005,
+     6.791429450000001,
+     6.96951445,
+     5.492258000000001,
+     5.543034200000001,
+     5.515488899999999,
+     5.54040305,
+     7.097025049999999
+    ]
+   }
+  },
+  {
+   "scene": "storm",
+   "width": 2560,
+   "height": 1440,
+   "sameFrame": true,
+   "state": {
+    "t": 6.899999999999985,
+    "simT": 6.899999999999985,
+    "eye": [
+     3.670121420719391,
+     3.8409692992380213,
+     -9.385608614776363
+    ],
+    "vp": [
+     -0.3352612853050232,
+     0.2097976803779602,
+     -0.9513370394706726,
+     -0.9513275027275085,
+     0,
+     2.038545608520508,
+     0.10694462060928345,
+     0.10694354772567749,
+     -1.1034904718399048,
+     -0.06374050676822662,
+     0.2890341877937317,
+     0.2890312969684601,
+     -9.126480102539062,
+     -9.19821834564209,
+     5.193510055541992,
+     5.793455123901367
+    ],
+    "boat": [
+     -16.52947629347951,
+     -0.3500749015253922
+    ],
+    "origin": [
+     -275758,
+     54024
+    ],
+    "waveHs": 5.622286704610233,
+    "sun": [
+     0.17017632754509684,
+     0.7709848482342783,
+     -0.6136956748555679
+    ],
+    "flash": 0,
+    "weather": {
+     "storm": 1,
+     "warm": 1,
+     "wind": 11,
+     "swell": 3.02,
+     "cloud": 1,
+     "rain": 1,
+     "lightning": 0,
+     "fogA": 0,
+     "chop": 0.7850022758306783,
+     "ripple": 1,
+     "dark": 0.98,
+     "cirrus": 0.0837435776876607,
+     "fog": 0.00111,
+     "skyFog": 0.55,
+     "bio": 0,
+     "fish": 0,
+     "rainbow": 0,
+     "water": [
+      0.01,
+      0.035,
+      0.04000000000000001
+     ],
+     "sss": [
+      0.06,
+      0.2,
+      0.17
+     ],
+     "shallow": [
+      0.12,
+      0.6,
+      0.52
+     ],
+     "expo": 1.25,
+     "sat": 0.7200000000000001,
+     "lift": [
+      0.004,
+      0.005,
+      0.014
+     ],
+     "gain": [
+      0.94,
+      1,
+      1.02
+     ]
+    },
+    "hour": 14.370139226910197,
+    "target": [
+     2560,
+     1440
+    ],
+    "samples": 4,
+    "shadedImage": true,
+    "mirror": [
+     1,
+     384,
+     216
+    ],
+    "canvas": [
+     2560,
+     1440
+    ],
+    "coastWork": 0,
+    "shoreFields": [
+     336,
+     512,
+     0.006613756529986858,
+     1,
+     -524,
+     28,
+     0.004789271857589483,
+     1
+    ]
+   },
+   "randomDraws": {
+    "startup": [
+     608,
+     460
+    ],
+    "settle": [
+     4,
+     0
+    ]
+   },
+   "baselineCheck": {
+    "canvasRoutesDisagree": 0,
+    "glError": 0
+   },
+   "faults": [],
+   "pipelineMs": 375,
+   "adapter": {
+    "vendor": "apple",
+    "architecture": "metal-3"
+   },
+   "targets": {
+    "canvas": {
+     "size": [
+      2560,
+      1440
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 69,
+     "meanLevels": 0.0032313368055555554,
+     "overOneLevel": 0.0002663845486111111,
+     "differing": 0.006282823350694445,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      884,
+      1083
+     ],
+     "nonFinite": 0
+    },
+    "scene": {
+     "size": [
+      2560,
+      1440
+     ],
+     "format": "rgba16float",
+     "maxLevels": 35.446929931640625,
+     "meanLevels": 0.0014987169868416255,
+     "overOneLevel": 0.00016981336805555556,
+     "differing": 0.04821506076388889,
+     "maxAlphaLevels": 255,
+     "worstPixel": [
+      884,
+      356
+     ],
+     "nonFinite": 0
+    },
+    "bloom": {
+     "size": [
+      1280,
+      720
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.2490234375,
+     "meanLevels": 7.43131709492041e-7,
+     "overOneLevel": 0,
+     "differing": 0.01164279513888889,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      444,
+      175
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe": {
+     "size": [
+      512,
+      128
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.0933837890625,
+     "meanLevels": 0.00007013790309429169,
+     "overOneLevel": 0,
+     "differing": 0.0106201171875,
+     "maxAlphaLevels": 0.07687747478485107,
+     "worstPixel": [
+      352,
+      23
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe mip 1": {
+     "size": [
+      256,
+      64
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.0311279296875,
+     "meanLevels": 0.000060321763157844543,
+     "overOneLevel": 0,
+     "differing": 0.01129150390625,
+     "maxAlphaLevels": 0.0311279296875,
+     "worstPixel": [
+      176,
+      11
+     ],
+     "nonFinite": 0
+    },
+    "skyProbe mip 4": {
+     "size": [
+      32,
+      8
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.01556396484375,
+     "meanLevels": 0.000040531158447265625,
+     "overOneLevel": 0,
+     "differing": 0.0078125,
+     "maxAlphaLevels": 0.0004863739013671875,
+     "worstPixel": [
+      23,
+      1
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm": {
+     "size": [
+      1024,
+      1024
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.000012715657552083334,
+     "overOneLevel": 0,
+     "differing": 0.00003814697265625,
+     "maxAlphaLevels": 1,
+     "worstPixel": [
+      440,
+      12
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm mip 1": {
+     "size": [
+      512,
+      512
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.000019073486328125,
+     "overOneLevel": 0,
+     "differing": 0.000057220458984375,
+     "maxAlphaLevels": 1,
+     "worstPixel": [
+      220,
+      6
+     ],
+     "nonFinite": 0
+    },
+    "seaFilm mip 4": {
+     "size": [
+      64,
+      64
+     ],
+     "format": "rgba8unorm",
+     "maxLevels": 1,
+     "meanLevels": 0.00008138020833333333,
+     "overOneLevel": 0,
+     "differing": 0.000244140625,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      8,
+      25
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail": {
+     "size": [
+      1024,
+      1024
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail mip 1": {
+     "size": [
+      512,
+      512
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "waveDetail mip 4": {
+     "size": [
+      64,
+      64
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "mirror": {
+     "size": [
+      384,
+      216
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.614776611328125,
+     "meanLevels": 0.000005355679694517159,
+     "overOneLevel": 0,
+     "differing": 0.00015673225308641974,
+     "maxAlphaLevels": 0.01556396484375,
+     "worstPixel": [
+      134,
+      66
+     ],
+     "nonFinite": 0
+    },
+    "mirror mip 1": {
+     "size": [
+      192,
+      108
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.1556396484375,
+     "meanLevels": 0.000005191490973955319,
+     "overOneLevel": 0,
+     "differing": 0.00014467592592592592,
+     "maxAlphaLevels": 0.01556396484375,
+     "worstPixel": [
+      67,
+      33
+     ],
+     "nonFinite": 0
+    },
+    "mirror mip 4": {
+     "size": [
+      24,
+      13
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "mist": {
+     "size": [
+      320,
+      180
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0.01556396484375,
+     "meanLevels": 0.0000010522444629006916,
+     "overOneLevel": 0,
+     "differing": 0.00125,
+     "maxAlphaLevels": 0.12451171875,
+     "worstPixel": [
+      204,
+      69
+     ],
+     "nonFinite": 0
+    },
+    "showerLight 0": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerLight 1": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerDepth 0": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    },
+    "showerDepth 1": {
+     "size": [
+      1536,
+      384
+     ],
+     "format": "rgba16float",
+     "maxLevels": 0,
+     "meanLevels": 0,
+     "overOneLevel": 0,
+     "differing": 0,
+     "maxAlphaLevels": 0,
+     "worstPixel": [
+      0,
+      0
+     ],
+     "nonFinite": 0
+    }
+   },
+   "errors": {
+    "baseline": [],
+    "webgpu": []
+   },
+   "timing": {
+    "framesPerBatch": 20,
+    "pairs": 16,
+    "keptPairs": 7,
+    "baselineMs": 14.790000000596047,
+    "webgpuMs": 12.040000000596047,
+    "ratio": 0.814063556464559,
+    "ratioAllPairs": 0.7994109673085616,
+    "base": [
+     14.790000000596047,
+     15.244999998807907,
+     16.334999999403955,
+     16.45,
+     14.659999999403954,
+     16.425,
+     15.729999998211861,
+     14.615000000596046,
+     15.09500000178814,
+     16.269999998807908,
+     14.79500000178814,
+     16.544999998807906,
+     16.615000000596048,
+     16.695000001788138,
+     16.59500000178814,
+     14.725
+    ],
+    "variant": [
+     12.040000000596047,
+     11.759999999403954,
+     13.109999999403954,
+     11.405000001192093,
+     11.510000002384185,
+     13.265000000596046,
+     11.865000000596046,
+     11.42000000178814,
+     13.184999999403953,
+     12.955000001192094,
+     13.039999997615814,
+     13.285000002384185,
+     12.405000001192093,
+     13.729999998211861,
+     12.19500000178814,
+     12.434999999403953
+    ]
+   },
+   "gpuTiming": {
+    "framesPerBatch": 20,
+    "pairs": 16,
+    "baselineMethod": "EXT_disjoint_timer_query_webgl2 TIME_ELAPSED around each frame, each frame waited for before the next starts, summed over the batch and read after it; batches with GPU_DISJOINT_EXT set are discarded",
+    "webgpuMethod": "timestamp-query: end of the last pass minus start of the first, timeNextFrame() on every frame of the batch",
+    "baselineMs": 23.706685,
+    "webgpuMs": 11.320817899999998,
+    "ratio": 0.47733259198412015,
+    "ratioAllPairs": 0.47336845381877196,
+    "keptPairs": 4,
+    "validPairs": 16,
+    "passMs": {
+     "sky probe": 0.0824727125,
+     "sky probe mips": 0.5584372375,
+     "vessel shadow": 0.0666854375,
+     "sceneReflection": 2.0856781125,
+     "sceneReflection mips": 14.827169574999997,
+     "shaded image": 7.157286687500001,
+     "scene": 9.178024025,
+     "scene resolve": 8.383854424999999,
+     "depth resolve": 8.434194712500002,
+     "sea mist": 8.718540425,
+     "sea mist composite": 8.892227325,
+     "scene late": 9.0167285875,
+     "bloom bright": 8.3775404,
+     "bloom down": 38.19913295,
+     "bloom up": 34.413141887500004,
+     "composite": 6.4717720875
+    },
+    "baselineBatches": [
+     25.41716835,
+     24.5873223,
+     23.8049765,
+     25.798824500000002,
+     24.9783829,
+     24.8258932,
+     25.87284735,
+     25.5443682,
+     23.79897455,
+     23.614395449999996,
+     25.854732849999998,
+     22.858378549999998,
+     24.400685,
+     24.6829245,
+     26.03205995,
+     26.171691099999997
+    ],
+    "webgpuBatches": [
+     11.976056750000001,
+     12.227123700000002,
+     11.320625349999997,
+     12.66569865,
+     11.297131899999998,
+     11.29865905,
+     11.589829500000004,
+     12.838341500000004,
+     11.321010450000001,
+     11.31063375,
+     11.264546900000003,
+     11.3536517,
+     11.4132739,
+     11.517770050000001,
+     11.64387025,
+     12.7005813
+    ]
+   }
+  }
+ ]
+}

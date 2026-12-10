@@ -30,7 +30,7 @@ for (const preview of [false, true]) {
   assert.match(observerHTML, /<html\b[^>]*\bdata-observer\b/);
   assert.match(observerHTML, /name="robots" content="noindex"/);
   assert.doesNotMatch(observerHTML, /\bdata-(?:game|assets|images)=|rel="(?:preload|prefetch)"/);
-  const resources = Array.from(observerHTML.matchAll(/\ssrc="([^"]+)"/g), match => match[1]);
+  const resources = Array.from(observerHTML.matchAll(/\s(?:data-)?src="([^"]+)"/g), match => match[1]);
   for (const url of resources) {
     assert.ok(url.startsWith('/assets/') && files.has(url.slice(1)), 'Observer resource must ship on this host: '+url);
     assert.match(url,/\.[\da-f]{16}\.[\w]+$/);
@@ -42,7 +42,7 @@ for (const preview of [false, true]) {
   assert.match(scripts[0],/^\/assets\/website\/observer\.[\da-f]{16}\.js$/);
   const program = files.get(scripts[0].slice(1)).replace(/\\\r?\n/g,'');
   assert.ok(program.includes('lonelysail:scene'), 'Missing scene message handler in the observer entry');
-  const models = JSON.parse(observerHTML.match(/<script id="observer-runtime" data-models='([^']+)'/)[1]);
+  const models = JSON.parse(observerHTML.match(/<script id="observer-runtime" type="application\/json" data-models='([^']+)'/)[1]);
   assert.ok(Object.keys(models).length, 'Observer must resolve the models referenced by its scenes');
   for (const [id,url] of Object.entries(models)) {
     assert.ok(program.includes(id), 'Missing model ID in the observer program: '+id);

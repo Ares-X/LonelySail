@@ -14,15 +14,15 @@ function controller(eco=false,level=6) {
   const module={exports:{}};
   const imports={
     '../startup/cover-state.js':{graphicsRecoveryMode:false},
-    './context.js':{canvas:{clientWidth:1920,clientHeight:1080},gl:{getExtension:()=>null}},
-    '../startup/runtime-status.js':{}, './webgl.js':{}
+    './context.js':{canvas:{clientWidth:1920,clientHeight:1080},gl:{}},
+    '../startup/runtime-status.js':{}, './gpu.js':{canTimeFrames:false}
   };
   vm.runInNewContext(code,{
     module,exports:module.exports,require:name=>{
       assert.ok(Object.hasOwn(imports,name),'Unexpected controller dependency '+name);
       return imports[name];
     },
-    window:{devicePixelRatio:1},ResizeObserver:class {observe(){}},performance
+    window:{devicePixelRatio:1},navigator:{vendor:'Google Inc.'},ResizeObserver:class {observe(){}},performance
   });
   const resolution=module.exports.RenderResolution;
   resolution.eco=eco;resolution.level=level;

@@ -26,8 +26,8 @@ function setup({angle,enabled}){
   const submit=sailQA.breakerLips.draw;
   window.showLips=on=>{sailQA.breakerLips.draw=on?submit:function(){this.count=0;};};
   showLips(enabled);
-  const driver=sailQA.gl.getExtension('WEBGL_debug_renderer_info');
-  return {eye:sailQA.Cam.pos,target:sailQA.Cam.tgt,renderer:driver?sailQA.gl.getParameter(driver.UNMASKED_RENDERER_WEBGL):null,
+  const {vendor,architecture}=sailQA.device.adapterInfo;
+  return {eye:sailQA.Cam.pos,target:sailQA.Cam.tgt,renderer:vendor+' '+architecture,
     sectors:sailQA.RT.profile.sectors,auto:sailQA.RenderResolution.automatic,drawSize:[sailQA.RT.w,sailQA.RT.h],storm:sailQA.Weather.cur.storm,wind:sailQA.Weather.cur.wind,hs:sailQA.Waves.Hs};
 }
 async function pageFor(browser,enabled,angle='side',existing){
@@ -50,81 +50,13 @@ async function cadence({frames,warm}){
     const t=performance.now(); sailQA.step(1/60);sailQA.render();cpu.push(performance.now()-t);
     drawn.push(sailQA.breakerLips.count);const next=await raf();interval.push(next-last);last=next;
   }
-  return {cpu,interval,drawn,gl:sailQA.gl.getError()};
-}
-async function gpuCapture({frames,warm,samples}){
- const ext=sailQA.gl.getExtension('EXT_disjoint_timer_query_webgl2');
- const bits=ext && sailQA.gl.getQuery(ext.TIME_ELAPSED_EXT,ext.QUERY_COUNTER_BITS_EXT);
- if(!bits)return {available:false};
- const pause=()=>new Promise(resolve=>setTimeout(resolve,2));
- async function drain(){
-   const sync=sailQA.gl.fenceSync(sailQA.gl.SYNC_GPU_COMMANDS_COMPLETE,0);
-   const deadline=performance.now()+10000;
-   try{
-     sailQA.gl.flush();
-     while(true){
-       const status=sailQA.gl.clientWaitSync(sync,0,0);
-       if(status===sailQA.gl.ALREADY_SIGNALED || status===sailQA.gl.CONDITION_SATISFIED)return;
-       if(status===sailQA.gl.WAIT_FAILED || sailQA.gl.isContextLost() || performance.now()>deadline)throw Error('GPU fence failed');
-       await pause();
-     }
-   }finally{sailQA.gl.deleteSync(sync);}
- }
- async function measure(draw,batch=1){
-   // Isolate command buffers on Metal. Pipelined timer queries on this driver
-   // can cover neighbouring submissions and even exceed the observed wall time.
-   await drain();
-   const q=sailQA.gl.createQuery(),deadline=performance.now()+10000;
-   try{
-     sailQA.gl.beginQuery(ext.TIME_ELAPSED_EXT,q);
-     try{for(let i=0;i<batch;i++)draw();}finally{sailQA.gl.endQuery(ext.TIME_ELAPSED_EXT);}
-     sailQA.gl.flush();
-     while(!sailQA.gl.getQueryParameter(q,sailQA.gl.QUERY_RESULT_AVAILABLE)){
-       if(performance.now()>deadline || sailQA.gl.isContextLost())throw Error('GPU timer failed');
-       await pause();
-     }
-     if(sailQA.gl.getParameter(ext.GPU_DISJOINT_EXT))throw Error('Disjoint timer sample');
-     return sailQA.gl.getQueryParameter(q,sailQA.gl.QUERY_RESULT)/(1e6*batch);
-   }finally{sailQA.gl.deleteQuery(q);}
- }
- const result={available:true,bits,disjoint:false,baseline:[],lips:[],sheet:[],spray:[],batch:16};
- const start=performance.now();
- while(performance.now()-start<warm*1000){sailQA.render();await new Promise(requestAnimationFrame);}
- let step=0;
- for(let i=0;i<samples;i++){
-   const target=Math.round((i+1)*frames/samples);
-   while(step<target){sailQA.step(1/60);step++;}
-   for(const enabled of i%2?[true,false]:[false,true]){
-     showLips(enabled);
-     result[enabled?'lips':'baseline'].push(await measure(()=>sailQA.render()));
-   }
-   showLips(true);
-   const targets={};
-   sailQA.render(null,{begin(name){
-     if(name==='breakerLips' || name==='breakerSpray')
-       targets[name]=sailQA.gl.getParameter(sailQA.gl.DRAW_FRAMEBUFFER_BINDING);
-   },end(){}});
-   if(!targets.breakerLips)continue;
-   if(!targets.breakerSpray)throw Error('Missing matching spray draw');
-   // Keep the frame's original colour/depth attachments, MSAA and wave phase.
-   // A batch amortizes the timer and tile load/store. Both real draws keep depth read-only.
-   const prepare=fbo=>{
-     sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,fbo);sailQA.gl.viewport(0,0,sailQA.RT.w,sailQA.RT.h);
-     sailQA.gl.enable(sailQA.gl.DEPTH_TEST);sailQA.gl.depthFunc(sailQA.gl.LEQUAL);sailQA.gl.depthMask(false);sailQA.gl.disable(sailQA.gl.CULL_FACE);
-   };
-   prepare(targets.breakerLips);
-   result.sheet.push(await measure(()=>sailQA.breakerLips.draw(sailQA.Weather.cur,sailQA.oceanGridCenter),result.batch));
-   prepare(targets.breakerSpray);
-   result.spray.push(await measure(()=>sailQA.breakerLips.drawSpray(sailQA.Weather.cur),result.batch));
- }
- result.gl=sailQA.gl.getError();
- return result;
+  return {cpu,interval,drawn};
 }
 async function visuals(browser){
  for(const angle of ['side','low']){
    const {page,pose}=await pageFor(browser,true,angle);
    try{
-     await page.evaluate(async()=>{for(let i=0;i<40&&!sailQA.breakerLips.mesh;i++){sailQA.render();await new Promise(requestAnimationFrame);}});
+     await page.evaluate(async()=>{for(let i=0;i<40&&!sailQA.breakerLips.count;i++){sailQA.render();await new Promise(requestAnimationFrame);}});
      const steps=120,folder=path.join(out,angle);fs.mkdirSync(folder,{recursive:true});
      let best=0;const differences=[];
      for(let i=0;i<steps;i++){
@@ -165,28 +97,12 @@ async function main(){
  const browser=await launchBrowser();
  try{
    if(process.argv.includes('--visual')){await visuals(browser);return;}
-   if(process.argv.includes('--gpu')){
-     const samples=Math.min(frames,Number(process.env.BREAKER_GPU_SAMPLES || 96));
-     const {page,pose}=await pageFor(browser,true),data=await page.evaluate(gpuCapture,{frames,warm,samples});
-     const aggregate={};
-     if(data.available){
-       assert.equal(data.gl,0);assert.equal(data.disjoint,false);
-       assert.equal(data.baseline.length,samples);assert.equal(data.lips.length,samples);
-       assert.ok(data.sheet.length && data.sheet.length===data.spray.length);
-       data.passes=data.sheet.map((x,i)=>x+data.spray[i]);
-       for(const key of ['baseline','lips','sheet','spray','passes'])aggregate[key]=summary(data[key]);
-     }
-     console.log(JSON.stringify(aggregate));
-     fs.writeFileSync(path.join(out,'gpu.json'),JSON.stringify({browser:browser.version(),warm,frames,pose,aggregate,data}));
-     return;
-   }
    const runs=[];
    let activePage;
    for(let r=0;r<rounds;r++)for(const enabled of r%2?[true,false]:[false,true]){
      const {page,pose}=await pageFor(browser,enabled,'side',activePage);
      activePage=page;
      const data=await page.evaluate(cadence,{frames,warm});
-     if(data.gl!==undefined)assert.equal(data.gl,0);
      const aggregate={};
      for(const k of ['cpu','interval'])if(data[k])aggregate[k]=summary(data[k]);
      runs.push({round:r+1,enabled,pose,aggregate,data});

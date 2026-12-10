@@ -1,4 +1,4 @@
-// A slow shader link must leave the launch controls available and render once the driver is ready.
+// A slow pipeline compile must leave the launch controls available and render once the driver is ready.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
@@ -55,69 +55,56 @@ async function check(browser,mode) {
   const page=await browser.newPage({viewport:{width:900,height:600}});
   try {
     await page.addInitScript(mode=>{
-      const api=WebGL2RenderingContext.prototype;
-      const getExt=api.getExtension, query=api.getProgramParameter, link=api.linkProgram;
-      const probe=window.bootProbe={links:0,firstCheck:0,polls:0,allowed:0,release:false};
-      const order=new WeakMap();
-      if(mode==='no-webgl'){
-        const getContext=HTMLCanvasElement.prototype.getContext;
-        HTMLCanvasElement.prototype.getContext=function(name,...args){
-          return name==='webgl2'?null:getContext.call(this,name,...args);
+      const probe=window.bootProbe={started:0,allowed:0,release:false};
+      if(mode==='no-webgpu') Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});
+      if(mode==='gated'){
+        // Hold every pipeline past the first `allowed` ones, as a slow driver would.
+        const compile=GPUDevice.prototype.createRenderPipelineAsync;
+        GPUDevice.prototype.createRenderPipelineAsync=async function(descriptor) {
+          const order=++probe.started;
+          while(order>probe.allowed && !probe.release) await new Promise(resolve=>setTimeout(resolve,20));
+          return compile.call(this,descriptor);
         };
       }
-      api.getExtension=function(name) {
-        if (name==='KHR_parallel_shader_compile' && mode==='fallback') return null;
-        return getExt.call(this,name);
-      };
-      api.linkProgram=function(p) { order.set(p,++probe.links); return link.call(this,p); };
-      api.getProgramParameter=function(p,parameter) {
-        if (parameter===this.LINK_STATUS && !probe.firstCheck) probe.firstCheck=probe.links;
-        if (parameter===0x91B1 && mode==='parallel') { // COMPLETION_STATUS_KHR
-          probe.polls++;
-          if (!probe.release && order.get(p)>probe.allowed) return false;
-        }
-        return query.call(this,p,parameter);
-      };
-      if (mode==='invalid') {
-        const source=api.shaderSource;
-        api.shaderSource=function(shader,text) {
-          return source.call(this,shader,!probe.links?text+'\n#error startup_regression\n':text);
+      if(mode==='invalid'){
+        const create=GPUDevice.prototype.createShaderModule;
+        let spoiled=false;
+        GPUDevice.prototype.createShaderModule=function(descriptor) {
+          if(!spoiled) { spoiled=true; descriptor={...descriptor,code:descriptor.code+'\nstartup_regression'}; }
+          return create.call(this,descriptor);
         };
       }
     },mode);
     await page.goto(game);
-    if (mode==='invalid' || mode==='no-webgl') {
+    if (mode==='invalid' || mode==='no-webgpu') {
       const detail=page.locator('#err');
       await detail.waitFor({state:'visible'});
-      assert.match(await detail.textContent(),mode==='invalid'?/Shader sky\.(vs|fs)/:/WebGL ?2/);
+      assert.match(await detail.textContent(),mode==='invalid'?/Error while parsing WGSL[^]*startup_regression/:/WebGPU/);
       assert.ok(await detail.getByRole('button',{name:'刷新页面'}).isVisible());
       assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,document.documentElement.dataset.boot]),[false,'error']);
       return;
     }
-    if (mode==='parallel') {
-      const native=await page.evaluate(()=>!!sailQA.parallelCompile);
-      if(native) {
-        await page.waitForFunction(()=>bootProbe.polls>0);
-        await page.evaluate(()=>{bootProbe.allowed=3;});
-        await page.waitForFunction(()=>document.querySelector('#boot-progress').value===3);
-        assert.equal(await page.locator('#boot-percent').textContent(),await page.locator('#boot-progress').evaluate(bar=>Math.round(bar.value/bar.max*100)+'%'));
-        assert.equal(await page.locator('html').getAttribute('data-boot'),'loading');
-        await page.locator('#launch').click();
-        assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,sailQA.underway,document.documentElement.hasAttribute('data-departing')]),[false,false,true]);
-        await page.evaluate(()=>{bootProbe.release=true;});
-        await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready' && sailQA.underway);
-        await page.keyboard.press('h');
-        await page.locator('#help[open]').waitFor();
-        const stopped=await page.evaluate(()=>sailQA.S.simT);
-        await page.setViewportSize({width:720,height:480});
-        await page.waitForFunction(()=>sailQA.canvas.width===720 && sailQA.canvas.height===480);
-        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-        assert.equal(await page.evaluate(()=>sailQA.S.simT),stopped);
-        await page.keyboard.press('Escape');
-      }
+    if (mode==='gated') {
+      await page.waitForFunction(()=>bootProbe.started>3);
+      await page.evaluate(()=>{bootProbe.allowed=3;});
+      await page.waitForFunction(()=>document.querySelector('#boot-progress').value===3);
+      assert.equal(await page.locator('#boot-percent').textContent(),await page.locator('#boot-progress').evaluate(bar=>Math.round(bar.value/bar.max*100)+'%'));
+      assert.equal(await page.locator('html').getAttribute('data-boot'),'loading');
+      await page.locator('#launch').click();
+      assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,sailQA.underway,document.documentElement.hasAttribute('data-departing')]),[false,false,true]);
+      await page.evaluate(()=>{bootProbe.release=true;});
+      await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready' && sailQA.underway);
+      await page.keyboard.press('h');
+      await page.locator('#help[open]').waitFor();
+      const stopped=await page.evaluate(()=>sailQA.S.simT);
+      await page.setViewportSize({width:720,height:480});
+      await page.waitForFunction(()=>sailQA.canvas.width===720 && sailQA.canvas.height===480);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert.equal(await page.evaluate(()=>sailQA.S.simT),stopped);
+      await page.keyboard.press('Escape');
     }
     await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
-    if(mode==='fallback'){
+    if(mode==='idle'){
       await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
       const idle=await page.evaluate(async()=>{
         const draw=sailQA.render, start=[sailQA.Boat.x,sailQA.Boat.z], time=sailQA.S.simT, distance=sailQA.S.dist, started=performance.now();
@@ -134,9 +121,8 @@ async function check(browser,mode) {
     const last=await page.evaluate(()=>sailQA.S.simT);
     await page.waitForFunction(t=>sailQA.S.simT>t,last);
     await page.waitForFunction(()=>sailQA.coastMaterials.ready);
-    const result=await page.evaluate(()=>({firstCheck:bootProbe.firstCheck,error:sailQA.gl.getError(),message:document.getElementById('err').textContent}));
-    assert.ok(result.firstCheck>=20,JSON.stringify(result));
-    assert.equal(result.error,0); assert.equal(result.message,'');
+    const result=await page.evaluate(()=>({halted:sailQA.runtimeHalted,message:document.getElementById('err').textContent}));
+    assert.equal(result.halted,false); assert.equal(result.message,'');
   } finally { await page.close(); }
 }
 async function checkPassages(browser) {
@@ -171,7 +157,7 @@ async function checkPassages(browser) {
     const label=page.locator('#departure-weather');
     await label.waitFor();
     const firstCanvas=await page.locator('#c').elementHandle();
-    assert.equal(await page.evaluate(c=>sailQA.gl.canvas===c && sailQA.harbourRenderer.renderer.getContext()===sailQA.gl,firstCanvas),true);
+    assert.equal(await page.evaluate(c=>sailQA.canvas===c,firstCanvas),true);
     assert.ok(await label.evaluate(el=>el.tabIndex<0 && !el.matches('button,a,input,[role=button]')));
     const read=()=>page.evaluate(()=>({
       weather:sailQA.OVR[sailQA.Weather.ovr].name,selection:sailQA.harbourPassage.weather,
@@ -202,7 +188,7 @@ async function checkPassages(browser) {
         turn:sailQA.Boat.heading-before.heading,clockShift:sailQA.Weather.hour-before.hour};
     });
     assert.ok(passage.waiting && passage.underway);
-    assert.equal(await page.evaluate(c=>document.querySelector('#c')===c && sailQA.gl.canvas===c,firstCanvas),true);
+    assert.equal(await page.evaluate(c=>document.querySelector('#c')===c && sailQA.canvas===c,firstCanvas),true);
     await firstCanvas.dispose();
     assert.deepEqual([passage.positionShift,passage.turn,passage.clockShift],[0,0,0],'Castoff inherits the displayed vessel and clock');
     await page.evaluate(()=>{
@@ -231,7 +217,7 @@ async function checkTempleEntry(browser) {
       sailQA.Boat.x=sailQA.Boat.z=0; sailQA.TempleView.update();
     });
     await page.locator('#temple-look').click();
-    assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,sailQA.gl.getError()]),[true,0]);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,sailQA.runtimeHalted]),[true,false]);
     await page.clock.install();
     await page.addInitScript(()=>{
       window.passageChanges=0;
@@ -239,8 +225,8 @@ async function checkTempleEntry(browser) {
     });
     await page.goto(game+'?scene=19');
     await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready');
-    assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,!!sailQA.PR.undersea.u.uEye,!!sailQA.PR.plankton.u.uSite,sailQA.gl.getError()]),
-      [true,true,true,0]);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,!!sailQA.PR.undersea.u.uEye,!!sailQA.PR.plankton.u.uSite,sailQA.runtimeHalted]),
+      [true,true,true,false]);
     await page.clock.fastForward(22500);
     assert.deepEqual(await page.evaluate(()=>[sailQA.underway,sailQA.TempleView.active,window.passageChanges]),[true,true,0]);
   } finally {await page.close();}
@@ -252,8 +238,8 @@ async function checkTempleEntry(browser) {
     await checkDownload(browser);
     await checkPassages(browser);
     await checkTempleEntry(browser);
-    for (const mode of ['parallel','fallback','invalid','no-webgl']) await check(browser,mode);
+    for (const mode of ['gated','idle','invalid','no-webgpu']) await check(browser,mode);
   }
   finally { await browser.close(); }
-  console.log('Streamed launch and audio, real shader progress, first frame, fallback and error recovery passed.');
+  console.log('Streamed launch and audio, real pipeline progress, first frame, idle harbour and error recovery passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -29,7 +29,7 @@ async function check(page, storm) {
     const before=collect();
     if (!storm) {
       sailQA.render();
-      return {count:before.length,program:!!sailQA.breakerLips.program,gl:sailQA.gl.getError()};
+      return {count:before.length,halted:sailQA.runtimeHalted};
     }
 
     const yaw=sailQA.Cam.yawOff;
@@ -59,26 +59,27 @@ async function check(page, storm) {
     sailQA.Cam.update(0);
 
     const deadline=performance.now()+10000;
-    while(!sailQA.breakerLips.mesh && performance.now()<deadline){
+    while(!sailQA.breakerLips.count && performance.now()<deadline){
       sailQA.render(); await new Promise(resolve=>setTimeout(resolve,16));
     }
-    if(!sailQA.breakerLips.mesh)throw Error('Storm programs did not produce visible wave geometry');
-    const triangles=[], droplets=[];
-    let medium;
-    const drawElements=sailQA.gl.drawElementsInstanced, drawArrays=sailQA.gl.drawArraysInstanced;
-    sailQA.gl.drawElementsInstanced=function(mode,n,type,offset,count){
-      if(this.getParameter(this.CURRENT_PROGRAM)===sailQA.breakerLips.program.p)
-        triangles.push(n*count/3);
-      return drawElements.call(this,mode,n,type,offset,count);
-    };
-    sailQA.gl.drawArraysInstanced=function(mode,offset,n,count){
-      if(this.getParameter(this.CURRENT_PROGRAM)===sailQA.breakerLips.spray.p)
-        droplets.push(n*count);
-      return drawArrays.call(this,mode,offset,n,count);
-    };
-    try {
+    if(!sailQA.breakerLips.count)throw Error('Storm programs did not produce visible wave geometry');
+    // The sheets and droplets must change the picture: the same frame with the pass skipped differs.
+    const draw=sailQA.breakerLips.draw, drawSpray=sailQA.breakerLips.drawSpray;
+    const frame=()=>{
       sailQA.render();
-      const actual=sailQA.breakerLips.draw,spray=sailQA.breakerLips.drawSpray;
+      const {canvas}=sailQA, plate=new OffscreenCanvas(canvas.width,canvas.height).getContext('2d',{willReadFrequently:true});
+      plate.drawImage(canvas,0,0);
+      return plate.getImageData(0,0,canvas.width,canvas.height).data;
+    };
+    const lipsOn=frame(), count=sailQA.breakerLips.count;
+    sailQA.breakerLips.draw=function(){this.count=0;};
+    const lipsOff=frame();
+    sailQA.breakerLips.draw=draw;
+    let changed=0;
+    for(let i=0;i<lipsOn.length;i+=4)if(Math.max(Math.abs(lipsOn[i]-lipsOff[i]),Math.abs(lipsOn[i+1]-lipsOff[i+1]),Math.abs(lipsOn[i+2]-lipsOff[i+2]))>=5)changed++;
+    let medium;
+    {
+      sailQA.render();
       const highProfile=sailQA.RT.profile,highEye=sailQA.Cam.dbgPos,highTarget=sailQA.Cam.dbgTgt;
       const selected=before.find(e=>e.seed>=.52 && e.strength>.20);
       if(!selected)throw Error('Missing medium-tier fixture');
@@ -87,129 +88,57 @@ async function check(page, storm) {
       sailQA.Cam.dbgPos=[mx-selected.dx*15+selected.dz*15,3,mz-selected.dz*15-selected.dx*15];
       sailQA.Cam.dbgTgt=[mx,sailQA.Waves.height(mx,mz),mz];sailQA.Cam.update(0);
       // Use the native frame/depth targets; change only the supplemental draw tier.
-      sailQA.breakerLips.draw=function(...args){sailQA.RT.profile=sailQA.renderProfiles.medium;try{return actual.apply(this,args);}finally{sailQA.RT.profile=highProfile;}};
-      sailQA.breakerLips.drawSpray=function(...args){sailQA.RT.profile=sailQA.renderProfiles.medium;try{return spray.apply(this,args);}finally{sailQA.RT.profile=highProfile;}};
-      try{sailQA.render();medium={count:sailQA.breakerLips.count,triangles:triangles.pop(),droplets:droplets.pop()};}
+      sailQA.breakerLips.draw=function(...args){sailQA.RT.profile=sailQA.renderProfiles.medium;try{return draw.apply(this,args);}finally{sailQA.RT.profile=highProfile;}};
+      sailQA.breakerLips.drawSpray=function(...args){sailQA.RT.profile=sailQA.renderProfiles.medium;try{return drawSpray.apply(this,args);}finally{sailQA.RT.profile=highProfile;}};
+      try{sailQA.render();medium={count:sailQA.breakerLips.count};}
       finally{
-        sailQA.breakerLips.draw=actual;sailQA.breakerLips.drawSpray=spray;
+        sailQA.breakerLips.draw=draw;sailQA.breakerLips.drawSpray=drawSpray;
         sailQA.Cam.dbgPos=highEye;sailQA.Cam.dbgTgt=highTarget;sailQA.Cam.update(0);
       }
-    } finally {
-      sailQA.gl.drawElementsInstanced=drawElements;
-      sailQA.gl.drawArraysInstanced=drawArrays;
     }
 
     // No contact/physics alteration when the supplementary geometry is drawn.
     const sameHull=JSON.stringify([...sailQA.Boat.model])===JSON.stringify(hull);
     const sameBase=height()===baseHeight;
     const eventMotion=Math.hypot(later[0]-center[0],later[1]-center[1]);
-    const maxLipTriangles=2*sailQA.BREAKER_LIMIT*sailQA.BREAKER_RIBS*sailQA.BREAKER_ROWS;
-
-    // Sample the *drawn* scene depth with the production vertices. Ignore blended colour
-    // and separate the submerged first 2.5% of each active rib from its upper edge.
-    let contact;
-    if(sailQA.COLOR_FORMAT_NAME==='RGBA16F'){
-      const probe=sailQA.program(sailQA.VS_BREAKER_LIP,sailQA.PREC+`
-        in vec2 vPatch; in vec4 vEvent;
-        uniform vec2 uBand; out vec4 o;
-        void main(){
-          if(vEvent.x<.12 || vEvent.y>.79 || vPatch.y<uBand.x || vPatch.y>uBand.y)discard;
-          o=vec4(1.);
-        }`,'breaker contact probe',null);
-      const actual=sailQA.breakerLips.draw,queries=[];
-      sailQA.breakerLips.draw=function(weather,centre,timer){
-        actual.call(this,weather,centre,timer);
-        if(!this.count)return;
-        if(sailQA.gl.getParameter(sailQA.gl.DRAW_FRAMEBUFFER_BINDING)!==(sailQA.RT.ms || sailQA.RT.sceneFBO) ||
-          !sailQA.gl.isEnabled(sailQA.gl.DEPTH_TEST) || sailQA.gl.getParameter(sailQA.gl.DEPTH_WRITEMASK))throw Error('Unexpected breaker depth state');
-        this.bindEvents(probe);
-        sailQA.setU(probe,'uOceanCenter',centre);sailQA.setU(probe,'uAngularPitch',sailQA.TAU/sailQA.RT.profile.sectors);
-        const full=6*sailQA.BREAKER_RIBS*sailQA.BREAKER_ROWS,medium=sailQA.RT.profile.sectors<320;
-        const test=(lo,hi)=>{
-          sailQA.setU(probe,'uBand',[lo,hi]);
-          const q=sailQA.gl.createQuery();sailQA.gl.beginQuery(sailQA.gl.ANY_SAMPLES_PASSED,q);
-          sailQA.gl.drawElementsInstanced(sailQA.gl.TRIANGLES,medium?full/4:full,sailQA.gl.UNSIGNED_SHORT,medium?2*full:0,this.count);
-          sailQA.gl.endQuery(sailQA.gl.ANY_SAMPLES_PASSED);return q;
-        };
-        sailQA.gl.colorMask(false,false,false,false);
-        const foot=test(0,.025),lip=test(.45,.98);
-        sailQA.gl.disable(sailQA.gl.DEPTH_TEST);const projectedFoot=test(0,.025);
-        sailQA.gl.enable(sailQA.gl.DEPTH_TEST);sailQA.gl.colorMask(true,true,true,true);
-        queries.push({foot,lip,projectedFoot});
-      };
-      try{
-        for(let i=0;i<64;i++){sailQA.render();for(let j=0;j<6;j++)sailQA.step(1/60);}
-        sailQA.gl.flush();
-        const deadline=performance.now()+10000;
-        while(queries.some(({projectedFoot:q})=>!sailQA.gl.getQueryParameter(q,sailQA.gl.QUERY_RESULT_AVAILABLE))){
-          if(performance.now()>deadline)throw Error('Breaker contact queries timed out');
-          await new Promise(resolve=>setTimeout(resolve,8));
-        }
-        contact={samples:queries.length,foot:0,lip:0,projectedFoot:0};
-        for(const trio of queries)for(const [key,q] of Object.entries(trio))
-          contact[key]+=Number(sailQA.gl.getQueryParameter(q,sailQA.gl.QUERY_RESULT));
-      }finally{
-        for(const trio of queries)for(const q of Object.values(trio))sailQA.gl.deleteQuery(q);
-        sailQA.breakerLips.draw=actual;sailQA.gl.deleteProgram(probe.p);
-      }
-    }
     const profile=sailQA.RT.profile;
     sailQA.RT.profile={sectors:128};
     sailQA.breakerLips.draw(w.cur,sailQA.oceanGridCenter);
     const low=sailQA.breakerLips.count;
-    if(sailQA.breakerLips.program || sailQA.breakerLips.mesh)throw Error('Low tier retained storm geometry');
     sailQA.RT.profile=profile;
     w.init(sailQA.OVR.find(p=>p.name==='无风'));
     sailQA.Waves.setSea(w.cur.wind,w.cur.swell,w.cur.chop,w.cur.ripple);
     const calm=collect().length;
-    return {before,turned,rebased,triangles,droplets,maxLipTriangles,low,calm,sameHull,sameBase,
-      contact,medium,eventMotion,speed:event.speed,range,format:sailQA.COLOR_FORMAT_NAME,gl:sailQA.gl.getError()};
+    return {before,turned,rebased,count,changed,low,calm,sameHull,sameBase,
+      medium,eventMotion,speed:event.speed,range,halted:sailQA.runtimeHalted};
   },storm);
   assert.deepEqual(errors,[]);
-  assert.equal(result.gl,0);
+  assert.equal(result.halted,false);
   return result;
 }
 
 async function main(){
   const browser=await launchBrowser();
   try {
-    for(const format of ['float','srgb8']) {
-      const page=await browser.newPage({viewport:{width:960,height:540},offline:true});
-      try {
-        if(format==='srgb8') await page.addInitScript(()=>{
-          const original=WebGL2RenderingContext.prototype.getExtension;
-          WebGL2RenderingContext.prototype.getExtension=function(name){
-            return name==='EXT_color_buffer_float'?null:original.call(this,name);
-          };
-        });
-        const result=await check(page,true);
-        if(format==='srgb8') assert.equal(result.format,'SRGB8_ALPHA8');
-        assert.ok(result.before.length>0 && result.before.length<=12);
-        assert.deepEqual(result.turned,result.before,'turning does not emit a new front');
-        assert.deepEqual(result.rebased,result.before,'floating origin keeps release phase and location');
-        assert.ok(result.range>20 && result.range<120);
-        assert.ok(Math.abs(result.eventMotion-result.speed*.25)<1e-8);
-        assert.equal(result.triangles.length,1);
-        assert.equal(result.droplets.length,1);
-        assert.ok(result.triangles[0]>0 && result.triangles[0]<=result.maxLipTriangles);
-        assert.ok(result.droplets[0]>0 && result.droplets[0]<=384);
-        assert.ok(result.medium.count>0);
-        assert.equal(result.medium.triangles,2*16*4*result.medium.count);
-        assert.equal(result.medium.droplets,16*result.medium.count);
-        assert.ok(result.sameHull && result.sameBase);
-        if(result.contact){
-          console.log('native ocean depth',result.contact);
-          assert.ok(result.contact.projectedFoot>0 && result.contact.lip>0,'Expected measurable projected roots and an emerging lip');
-          assert.equal(result.contact.foot,0,'An emerging crest has an exposed foot');
-        }
-        assert.equal(result.low,0);
-        assert.equal(result.calm,0);
-        console.log(result.format,{events:result.before.length,triangles:result.triangles[0],droplets:result.droplets[0]});
-      } finally {await page.close();}
-    }
-    const page=await browser.newPage({viewport:{width:800,height:450},offline:true});
-    try {assert.deepEqual(await check(page,false),{count:0,program:false,gl:0});}
-    finally {await page.close();}
+    const page=await browser.newPage({viewport:{width:960,height:540},offline:true});
+    try {
+      const result=await check(page,true);
+      assert.ok(result.before.length>0 && result.before.length<=12);
+      assert.deepEqual(result.turned,result.before,'turning does not emit a new front');
+      assert.deepEqual(result.rebased,result.before,'floating origin keeps release phase and location');
+      assert.ok(result.range>20 && result.range<120);
+      assert.ok(Math.abs(result.eventMotion-result.speed*.25)<1e-8);
+      assert.ok(result.count>0 && result.count<=result.before.length);
+      assert.ok(result.changed>6,'The wave sheets and droplets must show in the frame');
+      assert.ok(result.medium.count>0);
+      assert.ok(result.sameHull && result.sameBase);
+      assert.equal(result.low,0);
+      assert.equal(result.calm,0);
+      console.log({events:result.before.length,drawn:result.count,changed:result.changed});
+    } finally {await page.close();}
+    const calm=await browser.newPage({viewport:{width:800,height:450},offline:true});
+    try {assert.deepEqual(await check(calm,false),{count:0,halted:false});}
+    finally {await calm.close();}
   } finally {await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

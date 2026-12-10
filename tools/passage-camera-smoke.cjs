@@ -43,11 +43,11 @@ async function check(page, ship, rate, touch, scene) {
     }
     sailQA.render();
     return {maxAngle,maxOffset,mode:sailQA.Cam.mode,rates:[...rates],turn:sailQA.angWrap(sailQA.Boat.heading-h),
-      metres:Math.hypot(sailQA.Boat.x-x,sailQA.Boat.z-z),ground:sailQA.Boat.ground,errors:[sailQA.gl.getError(),document.querySelector('#err').textContent]};
+      metres:Math.hypot(sailQA.Boat.x-x,sailQA.Boat.z-z),ground:sailQA.Boat.ground,error:document.querySelector('#err').textContent};
   });
   assert.ok(result.rates.includes(rate) && result.metres>1,result);
   assert.ok(result.maxAngle<.0001 && result.maxOffset<.001,JSON.stringify(result));
-  assert.equal(result.mode,0); assert.equal(result.ground,0); assert.deepEqual(result.errors,[0,'']);
+  assert.equal(result.mode,0); assert.equal(result.ground,0); assert.equal(result.error,'');
   if (ship==='black-pearl') assert.ok(result.rates.includes(1),'keeps the stern view when the pilot slows near land');
   await page.mouse.move(120,270); await page.mouse.down(); await page.mouse.move(180,270); await page.mouse.up();
   const look = await page.evaluate(()=>{sailQA.advanceFrame(.03);return sailQA.angWrap(Math.atan2(sailQA.Cam.dir[0],sailQA.Cam.dir[2])-sailQA.Boat.heading);});

@@ -200,7 +200,6 @@ async function survey(browser, [ground,target,method,bait,hour], index) {
       }
     }
     assert.deepEqual(errors,[]);
-    assert.equal(await page.evaluate(()=>sailQA.gl.getError()),0);
     return {ground,target,seed:31415+index,...route,plan,method,bait,water,sign,sounding,casts};
   } finally {await context.close();}
 }

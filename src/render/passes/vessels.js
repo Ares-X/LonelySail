@@ -1,8 +1,8 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
-import { gl } from '../context.js';
 import { M4, TAU, add3, cross3, dot3, norm3, scale3 } from '../../core/math.js';
-import { setU } from '../webgl.js';
+import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
+import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
 import { pearlFinish } from '../../shaders/vessels.js';
 import { vesselMaterial } from '../../vessels/materials.js';
 import { Waves } from '../../world/waves.js';
@@ -15,7 +15,7 @@ import { RigStrain } from '../../vessels/rig-strain.js';
 import { waterplanes } from '../../vessels/hull-dynamics.js';
 import { PR } from '../programs.js';
 import { vessel } from '../scene-resources.js';
-import { shadowFBO, shadowSize, worksFBO } from '../static-targets.js';
+import { reflectionTex, shadowFBO, shadowSize, shadowTex, worksFBO } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
@@ -128,31 +128,31 @@ function bindRigFlex(P,state,parts) {
   setU(P,'uRigFlexTransform',count?[1,0,0,count]:rigidSpars);
   return count;
 }
-function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
+// render: the render state of the pass, as for gpu.js draw.
+function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = State.opaque) {
   setU(P,'uHullWash',state.hullWash || dryWash);
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
   const model = state.model, apparent = state.apparent, mastCount=bindRigFlex(P,state,parts);
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
   const deckWet=P.u.uDeckWash && state===Boat && state.ship.id==='junk' && DeckWash.visible;
-  if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.packed);
-  gl.bindVertexArray(parts.hull.vao);
+  if(deckWet) setU(P,'uDeckWash',DeckWash.packed);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   const emptySeat=state===Boat && Activity.survival!=='aboard';
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
   if (span) {
     const [start,end]=span;
-    gl.drawArrays(gl.TRIANGLES,0,start);
-    gl.drawArrays(gl.TRIANGLES,end,hullCount-end);
-  } else gl.drawArrays(gl.TRIANGLES,0,hullCount);
-  if(deckWet) gl.uniform4fv(P.u.uDeckWash,DeckWash.dry);
+    draw(P,parts.hull,render,0,start);
+    draw(P,parts.hull,render,end,hullCount-end);
+  } else draw(P,parts.hull,render,0,hullCount);
+  if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
-  if(state.ship.id==='junk') CabinFittings.draw(P,state);
+  if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
   const cargo=state===Boat && Ledger.state?.freight.cargo;
   if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && Activity.survival!=='wrecked') {
     const parcel=deckParcel(cargo.kind==='mail' || cargo.kind==='survey'?'mail':cargo.origin==='home'?'lens':'float');
     setU(P,'uModel',M4.mul(model,M4.trs(parts.cargoBed,0,0,0)));
-    gl.bindVertexArray(parcel.vao); gl.drawArrays(gl.TRIANGLES,0,parcel.count);
+    draw(P,parcel,render);
   }
   for (const part of parts.helmParts) {
     const angle = state.rudder * part.gain;
@@ -161,11 +161,10 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
       ? [x + Math.sin(angle)*part.arm, y, z + (Math.cos(angle)-1)*part.arm] : part.pivot;
     const helm = M4.trs(pivot, part.axis === 'rudder' ? angle : 0, 0, part.axis === 'wheel' ? angle : 0);
     setU(P, 'uModel', M4.mul(model, helm));
-    gl.bindVertexArray(part.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, part.mesh.count);
+    draw(P,part.mesh,render);
     if(part.sleeve && !emptySeat){
       part.sleeve.pose(angle,helm);
-      setU(P,'uModel',model);gl.bindVertexArray(part.sleeve.vao);
-      gl.drawElements(gl.TRIANGLES,part.sleeve.count,gl.UNSIGNED_SHORT,0);
+      setU(P,'uModel',model);draw(P,part.sleeve,render);
     }
   }
   const dye=state.canvasDye || Shipyard.dyes[Shipyard.fit(state.ship.id).dye];
@@ -193,30 +192,27 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false) {
     setU(P, 'uCanvasMetres', sail.clothSize || plainCanvas);
     setU(P, 'uCanvasColor', (jib ? dye.jib : dye.cloth) || sail.color);
     setU(P, 'uClothSeed', sail.z*.91+sail.footY*.67);
-    gl.bindVertexArray(sail.mesh.vao); gl.drawArrays(gl.TRIANGLES, 0, sail.mesh.count);
+    draw(P,sail.mesh,render);
   }
   setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
   if (mastCount) setU(P,'uRigFlexTransform',[1,0,0,mastCount]);
-  drawRunningRig(P,parts,state,filtered);
+  drawRunningRig(P,parts,state,filtered,render);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
 }
 
 function drawFilteredRigging(W, lightVP, lantern) {
-  const p=PR.rigging; gl.useProgram(p.p);
+  const p=PR.rigging;
   boatCommon(p,W,lantern); bindRigFlex(p,Boat,vessel);
   if(Boat.ship.id==='black-pearl') setU(p,'uWet',Boat.wet*.19);
   setU(p,'uModel',Boat.model); setU(p,'uLightVP',lightVP);
-  gl.uniform1i(p.u.uBoatShadow,5); gl.uniform1i(p.u.uSkyReflection,4);
+  bindTexture(p,'uBoatShadow',shadowTex); bindTexture(p,'uSkyReflection',reflectionTex);
   setU(p,'uViewport',[RT.w,RT.h]); setU(p,'uFocalPixels',.5*RT.h/Math.tan(Cam.fov*.5));
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   for (const strokes of [vessel.hull.stays,vessel.runningRig.strokes]) {
-    if (!strokes) continue;
-    gl.bindVertexArray(strokes.vao); gl.drawArraysInstanced(gl.TRIANGLES,0,6,strokes.count);
+    if (strokes) draw(p,rigSpanMesh,State.blended,0,6,strokes.count,{data:strokes.data,length:strokes.data.length});
   }
-  gl.disable(gl.BLEND);
 }
 
-// The vessel layer's fit, for the Three materials that shade the harbour cargo.
+// The vessel layer's fit, for the materials that shade the harbour cargo.
 let vesselLightVP=M4.ident();
 export { vesselLightVP };
 function drawVesselShadow(timer) {
@@ -229,13 +225,11 @@ function drawVesselShadow(timer) {
   vesselLightVP=lightVP;
   if (lightDir[1] > 0) {
     timer?.begin('vesselShadow');
-    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO); gl.viewport(0, 0, shadowSize, shadowSize);
-    gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
-    const caster=PR.shadow; gl.useProgram(caster.p);
+    beginPass(shadowFBO,{depth:1,label:'vessel shadow'});
+    const caster=PR.shadow;
     setU(caster,'uVP',lightVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',vesselAnimationTime(S.t));
-    drawVessel(caster);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
+    drawVessel(caster,vessel,Boat,false,State.caster);
+    endPass();
     timer?.end();
   }
   return lightVP;
@@ -260,7 +254,7 @@ function drawOverboardSailor(P) {
   }
   const y=Waves.height(crew.x,crew.z)+.022*Math.sin(S.simT*5.2);
   setU(P,'uModel',M4.trs([crew.x,y,crew.z],crew.heading,-.14,.14*Math.sin(S.simT*5.2)));
-  gl.bindVertexArray(overboardBody.vao); gl.drawArrays(gl.TRIANGLES,0,overboardBody.count);
+  draw(P,overboardBody,State.opaque);
 }
 
 export { boatCommon, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, dryWash, vesselAnimationTime };
@@ -271,8 +265,8 @@ export { boatCommon, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, 
 // shore. Open water leaves the layer empty, and every shader then skips it.
 let worksLightVP=M4.ident(), worksReady=0, worksTexel=0, worksDepth=0, worksAnchorKey=null, worksAboard=false;
 // The works stand still, so the layer keeps its depth and fit until the light
-// turns by a fraction of a texel, the world origin shifts, the berth cargo in
-// the cast changes, or the fit has to grow or move to keep a vessel alongside.
+// turns by a fraction of a texel, the world origin shifts, the berth cargo in the cast changes, or the fit has to grow or move to keep
+// a vessel alongside.
 const worksFit={target:null,cargo:0,light:[0,0,0],centre:[0,0,0],radius:0,originX:0,originZ:0};
 export { worksDepth, worksFit, worksLightVP, worksReady, worksTexel };
 function drawWorksShadow(timer, works) {
@@ -323,11 +317,9 @@ function drawWorksShadow(timer, works) {
   worksLightVP=M4.mul(lightProj,M4.lookAt(add3(centre,scale3(lightDir,dist)),centre,[0,1,0]));
   worksTexel=2*radius/shadowSize; worksDepth=1/range;
   timer?.begin('worksShadow');
-  gl.bindFramebuffer(gl.FRAMEBUFFER, worksFBO); gl.viewport(0,0,shadowSize,shadowSize);
-  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
-  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5,2);
-  drawHarbourShadow(worksFBO, worksLightVP, group.map(s=>s.object));
-  gl.disable(gl.POLYGON_OFFSET_FILL);
+  beginPass(worksFBO,{depth:1,label:'works shadow'});
+  drawHarbourShadow(worksLightVP, group.map(s=>s.object));
+  endPass();
   timer?.end();
   worksReady=1;
 }
