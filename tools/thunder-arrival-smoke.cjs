@@ -5,6 +5,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
+const {ensureUnderway} = require('./fleet-fixture.cjs');
 
 async function hear(turnAt) {
   const {Cam,Snd,Storm}=sailQA, rate=24000, delay=2;
@@ -62,7 +63,8 @@ async function go() {
     assert.ok(still.onset>=2 && still.onset<2.01 && measurements.every(m=>Math.abs(m.onset-still.onset)<=1/24000),'sound onset moved');
     assert.ok(Math.abs(late.headDb-still.headDb)<.2 && Math.abs(late.tailDb-still.tailDb)<.2,'a late turn changed the already-arrived report');
     const page=await scene();
-    await page.locator('#launch').click();
+    // ?test has no animation loop. Present its first real frame before attempting a voyage gesture.
+    await ensureUnderway(page);
     await page.waitForFunction(()=>sailQA.Snd.ctx?.state==='running');
     const resume=await page.evaluate(async()=>{
       const {Snd,Storm,Cam}=sailQA, ctx=Snd.ctx, original=Snd.thunder, calls=[];
