@@ -41,7 +41,7 @@
 
 游戏模块通过具名 `import` / `export` 引用状态所有者。新增文件从实际使用处导入。入口保留启动时必须执行的步骤，样式的层叠顺序在 [game.css](../src/styles/game.css) 中声明。
 
-首屏和接舵后都由 `src/render/frame.js` 的 `drawVoyageFrame` 在同一张画布绘制。网页和离线版共用船模、海浪、云雨和闪电实现。清晨薄雾、午后微风、晴朗黄昏、小雨夜航、风暴、雷暴和暴雨每约 11 秒自动轮换，一轮内七种海况各出现一次。普通入口记住上次开场，再次打开从另一种海况开始。首屏只在 `src/startup/departure-passages.js` 指定时刻和游戏天气预设，点击启航即停止换景。提前点击启航会解锁声音并登记一次接舵请求，待启动文件载入、模型解析、海岸纹理及首个游戏画面就绪后执行；录音解码并行进行。海图和图鉴从已准备的资源中取图，离线版使用内嵌数据。
+首屏和接舵后都由 `src/render/frame.js` 的 `drawVoyageFrame` 在同一张画布绘制。网页和离线版共用船模、海浪、云雨和闪电实现。清晨薄雾、午后微风、晴朗黄昏、小雨夜航、风暴、雷暴和暴雨每约 11 秒自动轮换，一轮内七种海况各出现一次。普通入口记住上次开场，再次打开从另一种海况开始。首屏只在 `src/startup/departure-passages.js` 指定时刻和游戏天气预设，点击启航即停止换景。启动页（[start-screen.js](../src/startup/start-screen.js)）提供继续、新游戏、自由模式和硬核模式；新开页面时船停泊在存档位置，选继续才启航。其他选项换到对应存档位的页面并直接启航。提前点击启航会解锁声音并登记一次接舵请求，待启动文件载入、模型解析、海岸纹理及首个游戏画面就绪后执行；录音解码并行进行。海图和图鉴从已准备的资源中取图，离线版使用内嵌数据。
 
 航线入口继续使用 `?scene=13` 等参数，`?test` 供测试显式推进时间。`src/startup/voyage.js` 负责启航与恢复。`src/startup/frame-loop.js` 的 `frame` 先推进模拟，再通过 `src/render/coordinator.js` 绘制。物理更新在 `src/voyage/simulation.js`，风浪演化在 `sea-state.js`，浮动原点随模拟步移动，船位恢复在 `position.js`。两种交付共用这些代码，也沿用原有的 IndexedDB 库名和设置键。每个存档位有自己的账本与进度键（[keys.js](../src/storage/keys.js) 的 `voyageSlot`）：剧情、硬核（`?voyage=hardcore`）、自由（`?voyage=free`）和手册试航（`?practice`）互不读写，读档时补齐船队记录。只有剧情档能导出与恢复备份；硬核死亡先在本机记下标记，下次打开账本前删除整份存档（[hardcore.js](../src/storage/hardcore.js)）。第 3 版备份包含船队与海难记录。
 

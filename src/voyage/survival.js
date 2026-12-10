@@ -145,8 +145,10 @@ const VoyageSurvival = {
     } else if (enteringRoute && !resumeVoyage) {
       this.ship=Boat.ship.id; this.flood=nav.position?.flood ?? 0;
     } else if ((leaving || nav.position) && !graphicsValid) {
-      // A fresh visit opens on the start page; a reload mid-sail goes straight back to sea.
+      // A fresh visit opens on the start page. A reload (the player's, a restored backup or
+      // graphics recovery) goes straight back to sea.
       this.moored=!this.loadedBefore && !leaving && !underway && !isDepartureQueued() &&
+        performance.getEntriesByType('navigation')[0]?.type!=='reload' &&
         !bootRoot.hasAttribute('data-direct-voyage') && !nav.position.swimmer;
       this.applyPosition(leaving || nav.position,this.moored);
       if (leaving) this.checkpoint(true,false,leaving);
