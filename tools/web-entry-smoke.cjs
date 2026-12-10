@@ -73,6 +73,8 @@ async function repeatVisits(page,site) {
     presented.observe(document,{subtree:true,attributes:true,attributeFilter:['data-scene-presented']});
   });
   const openings=[];
+  const programs=()=>site.requests?.filter(name => /^game\..+\.js$/.test(name)).length;
+  const downloaded=programs();
   for(let i=0;i<7;i++) {
     await page.goto(site.url,{waitUntil:'commit'});
     await page.locator('html[data-scene-presented]').waitFor({state:'attached'});
@@ -82,6 +84,9 @@ async function repeatVisits(page,site) {
     openings.push(weather);
   }
   console.log('Consecutive visits:',openings.join(', '));
+  // The entry reads the program for its progress and then runs it from the HTTP cache: one download, repeat visits none.
+  // A deployed preview keeps no request log.
+  if (site.requests) assert.equal(programs()-downloaded,1);
 }
 
 // Accelerate the shell's long timeout while the game script is held at the network.
@@ -191,7 +196,9 @@ async function queuedVoyage(page, site) {
     await page.locator('#helm-read').filter({hasText:/左舵 [1-9]/}).waitFor({state:'attached'});
   } finally { await page.keyboard.up('a'); }
 
-  assert.equal(requests.filter(name => /^game\..+\.js$/.test(name)).length, 1);
+  // Routing turns the HTTP cache off here, so the progress stream and the script each reach the server (repeatVisits
+  // checks that a cached visit downloads the program once).
+  assert.equal(requests.filter(name => /^game\..+\.js$/.test(name)).length, 2);
   await checkScene(page);
 }
 
