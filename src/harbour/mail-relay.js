@@ -208,7 +208,7 @@ const MailRelay = {
       }
       if (port) button('cancel','交回柜台');
     } else {
-      words.textContent=(b?.last?b.last.reply+' ':'蓝篷邮船又挂起了带红角的帆。')+'柜台收外发袋，途中换回袋，再送到信上写的港。';
+      words.textContent=(b?.last?b.last.reply+' ':'蓝篷邮船又挂起了带红角的帆。')+'邮栈有信托你带走。与班船并舷时换取回袋，再送往信封上写的港口。';
       for (const [line,l] of Object.entries(this.lines)) {
         const [dest,who]=l.letters[(b?.done?.[line]||0)%l.letters.length];
         const berth=HARBOURS.find(p=>p.id===dest);

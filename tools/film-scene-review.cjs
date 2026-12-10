@@ -61,7 +61,7 @@ async function inventory(browser,game) {
         group:/^\d\d$/.test(v.id)?'编号航线':seaIDs.has(v.id)?'八片海域':'极地与钓位'}));
       const stories=[];
       if(typeof sailQA.FogWater!=='undefined'){
-        for(const [id,route] of Object.entries(sailQA.FogWater.routes||{}))stories.push('雾里回灯岬 · '+(id==='inner'?'内湾':'外水道')+'（'+route.length+' 个航标）');
+        for(const [id,route] of Object.entries(sailQA.FogWater.routes||{}))stories.push('雾里的赭帆 · '+(id==='inner'?'内湾':'外水道')+'（'+route.length+' 个航标）');
         for(const run of Object.values(sailQA.FogWater.fishingRuns||{}))stories.push('跟船认钓位 · '+run.name);
       }
       if(typeof sailQA.OffshoreMail!=='undefined')for(const story of Object.values(sailQA.OffshoreMail.stories||sailQA.OffshoreMail.routes||{}))if(story.title)stories.push('外海邮班 · '+story.title);
@@ -72,7 +72,7 @@ async function inventory(browser,game) {
       entries.push({id:'harbour-underway',title:'起航港 · 直接在航',query:'nostart',group:'港口与航行'});
       const actions=[
         ['buoy-trial','起航港 · 三门绕标','trial-start','','trial','打开航具后点「绕标试航」。'],
-        ['keeper-letter','起航港 · 捎上引航灯','keeper-call','','letter','打开「灯岬来信」后点「捎上引航灯，出港」。'],
+        ['keeper-letter','起航港 · 带上引航灯','keeper-call','','letter','打开「灯岬来信」后点「带上引航灯，启航」。'],
         ['manual-surge','起航港 · 异常长浪','sea-surge','','surge','打开航海手册，在海况操作中体验长浪。'],
         ['ledge-cast','灯岬礁坡 · 船边抛竿','fish-open','scene=fishing-ledge','cast','抵达钓位后按 F 备竿，点抛竿操作。']
       ];

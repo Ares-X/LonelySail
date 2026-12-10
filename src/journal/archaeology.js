@@ -36,7 +36,7 @@ const Archaeology = {
   sites:[
     archaeologyMark('bottle','起航港东口漂瓶',-74,17,17,'放慢船，找青瓶上系着的麻绳。'),
     archaeologyMark('light','南角旧灯',-882,-235,29,'绕过暗礁，从北面看旧塔上那块未拆的引航牌。'),
-    archaeologyMark('wreck','云镜海南口 · 断桅',-514,190,27,'留在三针礁北侧的深水，辨认礁边搁着的船骨。'),
+    archaeologyMark('wreck','云镜海南口 · 断桅',-514,190,27,'断桅露出水面，船骨搁在礁边。留在三针礁北侧的深水辨认它。'),
   ],
   approaches:{
     2:archaeologyMark('north-offing','三针礁北外水',-850,270,36,'先从礁西驶过这片外水，再向东转回断桅。'),

@@ -122,7 +122,16 @@ async function queuedVoyage(page, site) {
     assert.equal(await label.textContent(),locked,'The initial sky stays selected until the game draws its first frame');
     assert.equal(await page.locator('html[data-controls-ready]').count(),0);
     await page.locator('#launch').tap();
-    await page.clock.fastForward(22500);
+    const quote=page.locator('#boot-quote');
+    assert.ok(await quote.isVisible());
+    const seenQuotes=new Set([await quote.textContent()]);
+    for (let i=0;i<2;i++) {
+      await page.clock.fastForward(11000);
+      const next=await quote.textContent();
+      assert.ok(!seenQuotes.has(next),'Loading copy must not repeat in its first round: '+next);
+      seenQuotes.add(next);
+    }
+    assert.equal(seenQuotes.size,3);
     assert.equal(await label.textContent(),locked,'Requesting departure keeps this sky while downloads finish');
     assert.ok(await page.locator('#boot-heading').isVisible());
     assert.ok(await page.locator('#boot-progress').isVisible());
