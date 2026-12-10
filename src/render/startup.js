@@ -10,6 +10,7 @@ import { PR } from './programs.js';
 import { propPipelines } from './props.js';
 import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
 import { bakeOceanTextures, oceanBakePipelines } from './static-targets.js';
+import { ripplePipelines } from './passes/ripples.js';
 import { bindWindPatches } from './voyage-uniforms.js';
 import { bowSheetMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
 import { showerFBO } from './static-targets.js';
@@ -115,7 +116,7 @@ function finishStartupPrograms() {
 function startRenderer(onReady) {
   rememberRenderLevel();
   const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample;
-  const uses=[...startupPipelines(multisampled),...oceanBakePipelines()], started=performance.now();
+  const uses=[...startupPipelines(multisampled),...oceanBakePipelines(),...ripplePipelines()], started=performance.now();
   tierPipelines.compile=tier=>preparePipelines(startupPipelines(tier));
   bootWork('renderer','正在准备航行画面',0,uses.length+2);
   const compiled=Promise.all([preparePipelines(uses,(done,total)=>bootWork('renderer','正在准备航行画面',done,total+2)),utilitiesReady]);

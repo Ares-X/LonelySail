@@ -147,6 +147,9 @@ struct gl_DefaultUniformBlock {
     uBridgeDeck: vec4<f32>,
     uBeacon: vec4<f32>,
     uBeaconTurn: vec2<f32>,
+    // 1 when the metre and decimetre ripples come from the baked tile (render/passes/ripples.js), whose side is uRippleTile.
+    uRippleBake: f32,
+    uRippleTile: f32,
 }
 
 struct SchoolPoses {
@@ -210,6 +213,14 @@ var uSceneReflection_image: texture_2d<f32>;
 @group(1) @binding(15) 
 var<uniform> unnamed_1: SchoolPoses;
 var<private> o_1: vec4<f32>;
+@group(1) @binding(24)
+var uRippleSlope_image: texture_2d<f32>;
+@group(1) @binding(25)
+var uRippleSlope_sampler: sampler;
+@group(1) @binding(26)
+var uRippleCrest_image: texture_2d<f32>;
+@group(1) @binding(27)
+var uRippleCrest_sampler: sampler;
 @group(1) @binding(17) 
 var uSwimmerMap_sampler: sampler;
 @group(1) @binding(16) 
@@ -4222,6 +4233,26 @@ fn shadeOceanSurface() {
     unresolvedVariance = 0f;
     carrierSlope = vec2<f32>(0f, 0f);
     i_21 = 17i;
+    if (unnamed.uRippleBake > 0.5f) {
+        // The first twelve detail waves, as ripple-bake.frag summed them, filtered over this pixel. What the loop below
+        // multiplies into each wave is applied to the sum: the wind and wake on the water, the harmonic's strength and the
+        // crest light. The per-wave bend becomes one displacement of the tile, which keeps crossing trains from a lattice.
+        let rippleUV = (xz + 0.17f * warp + 0.08f * warp2_) / unnamed.uRippleTile;
+        let rippleDx = parcelDx / unnamed.uRippleTile;
+        let rippleDy = parcelDy / unnamed.uRippleTile;
+        let rippleSlope = textureSampleGrad(uRippleSlope_image, uRippleSlope_sampler, rippleUV, rippleDx, rippleDy);
+        let rippleCrest = textureSampleGrad(uRippleCrest_image, uRippleCrest_sampler, rippleUV, rippleDx, rippleDy);
+        let rippleAmplitude = (capillary + wake * 0.7f + wakeC * 0.45f) * (0.78f + 0.32f * (warp[0u] + 0.45f * warp2_[1u]));
+        let lean = 0.28f * movingSea * (0.2f + 0.8f * packetCover);
+        let ripple = (rippleSlope.xy + lean * rippleSlope.zw) * rippleAmplitude;
+        N[0u] = N[0u] - ripple.x;
+        N[2u] = N[2u] - ripple.y;
+        carrierSlope = carrierSlope + rippleCrest.xy * rippleAmplitude;
+        capRidge = capRidge + rippleCrest[2u] * rippleAmplitude * (0.2f + 0.8f * windFace);
+        unresolvedVariance = unresolvedVariance
+            + rippleAmplitude * rippleAmplitude * max(0f, rippleCrest[3u] - dot(rippleSlope.xy, rippleSlope.xy));
+        i_21 = 29i;
+    }
     loop {
         if (i_21 < 33i) {
             w_5 = unnamed.uW[i_21];
