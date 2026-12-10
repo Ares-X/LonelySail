@@ -8,7 +8,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout, toast } from '../ui/dom.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
-import { bootRoot } from '../startup/cover-state.js';
+import { bootRoot, isDepartureQueued } from '../startup/cover-state.js';
 import { M4, angWrap, clamp, lerp, smooth, radiansPerDegree } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
@@ -28,7 +28,10 @@ import { Cam } from './camera.js';
 import { Cabin } from './cabin.js';
 import { HomeBay } from './home-bay.js';
 import { bearingText } from '../navigation/chart.js';
-import { parseJSON, readLocalJSON, readSession, removeLocal, removeSession, writeLocal, writeSession } from '../storage/keys.js';
+import {
+  parseJSON, readLocalJSON, readSession, removeLocal, removeSession, voyageProgressPrefix, voyageSlot, writeLocal, writeSession
+} from '../storage/keys.js';
+import { hardcoreDeathKey, markHardcoreDeath } from '../storage/slots.js';
 import { TempleView } from './temple-view.js';
 import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
@@ -47,13 +50,25 @@ import {
 import { Anchorage } from './anchorage.js';
 import { CampShore } from '../camping/shore.js';
 
+// The one page of a hardcore voyage that outlives it.
+function epitaph(casualty) {
+  const waters=new Set([...Ledger.state?.logbook.voyages.flatMap(voyage=>voyage.events) ?? [],...casualty.journal.events]
+    .map(event=>event.water).filter(water=>water && water!=='公海'));
+  return `航行 ${Math.floor(casualty.weatherTime/1440)+1} 天 · ${waters.size ? '到过'+[...waters].join('、') : '未驶出公海'}。这份硬核存档已经清空。`;
+}
+function leaveHardcore() {
+  const url=new URL(location.href);
+  for (const name of ['voyage','scene','encounter']) url.searchParams.delete(name);
+  location.replace(url.href);
+}
+
 // Irreversible loss is first recorded as a small receipt. If the page closes
 // before IndexedDB commits, the next tab can finish the same transaction.
 const VoyageSurvival = {
   get phase() { return Activity.survival; }, set phase(value) { Activity.survival=value; },
   flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
   berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
-  wreckKey:'lone-sail.wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0,
+  moored:false, wreckKey:voyageProgressPrefix()+'wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0,
   init() {
     byId('voyage-climb').onclick=()=>this.climb();
     byId('wreck-return').onclick=()=>this.returnToPort();
@@ -77,6 +92,8 @@ const VoyageSurvival = {
     }).catch(error=>toast(error.message));
     addEventListener('storage',event=>{
       if (event.key===this.wreckKey && event.newValue) this.settle().catch(error=>toast(error.message));
+      // Another tab lost this life; this one must not sail on.
+      if (voyageSlot==='hardcore' && event.key===hardcoreDeathKey && event.newValue && this.phase!=='wrecked') leaveHardcore();
     });
     document.addEventListener('visibilitychange',()=>{
       if (document.hidden) this.checkpoint(true);
@@ -115,6 +132,7 @@ const VoyageSurvival = {
     const graphicsValid=!this.loaded && resumeVoyage && resumeVoyage.epoch===nav.epoch &&
       resumeVoyage.ship===Ledger.state.fleet.active && !nav.position?.swimmer;
     if (!this.loaded && resumeVoyage && !graphicsValid) clearGraphicsVoyage();
+    this.loadedBefore=this.loaded;
     this.loaded=true; this.epoch=nav.epoch; this.berth=nav.berth;
     if (!nav.position && !graphicsValid) S.wt=nav.weatherTime;
     if (nav.casualty) {
@@ -127,7 +145,12 @@ const VoyageSurvival = {
     } else if (enteringRoute && !resumeVoyage) {
       this.ship=Boat.ship.id; this.flood=nav.position?.flood ?? 0;
     } else if ((leaving || nav.position) && !graphicsValid) {
-      this.applyPosition(leaving || nav.position);
+      // A fresh visit opens on the start page. A reload (the player's, a restored backup or
+      // graphics recovery) goes straight back to sea.
+      this.moored=!this.loadedBefore && !leaving && !underway && !isDepartureQueued() &&
+        performance.getEntriesByType('navigation')[0]?.type!=='reload' &&
+        !bootRoot.hasAttribute('data-direct-voyage') && !nav.position.swimmer;
+      this.applyPosition(leaving || nav.position,this.moored);
       if (leaving) this.checkpoint(true,false,leaving);
     } else if (changed || (!graphicsValid && resumeVoyage) || (!underway && nav.berth!=='home')) {
       const wasWrecked=this.phase==='wrecked';
@@ -136,10 +159,32 @@ const VoyageSurvival = {
     }
     this.nextSave=S.simT+6;
   },
-  applyPosition(position) {
+  // The saved voyage may have moved or changed ship since the start page showed it.
+  castOffSaved() {
+    if (!this.moored) return false;
+    this.moored=false;
+    const position=Ledger.state.navigation.position;
+    if (!position || position.ship!==Ledger.state.fleet.active) return false;
+    this.applyPosition(position);
+    return true;
+  },
+  // The one way to put a voyage somewhere else, or on another hull: record it in the
+  // ledger and let restore() place the boat, so a reload and other tabs agree.
+  async relocate({ship=Boat.ship.id,x=Weather.absX(),z=Weather.absZ(),heading=Boat.heading}) {
+    if (!this.canAct) throw Error('请先回到船上。');
+    this.clearDeck(true);
+    const position={...this.position(),ship,x,z,heading,v:0,swimmer:null};
+    await Ledger.change(draft=>{
+      draft.fleet.owned[ship]=true; draft.fleet.active=ship;
+      delete draft.fleet.salvage[ship];
+      draft.navigation.epoch++;
+      draft.navigation.position=position;
+    });
+  },
+  applyPosition(position,moored=false) {
     const ship=FLEET.find(hull=>hull.id===Ledger.state.fleet.active);
     if (!ship || ship.id!==position.ship) return;
-    returnToVoyage(position);
+    returnToVoyage(position,moored);
     this.resumedLog=position.logbook;
     S.dist=position.distance ?? S.dist;
     S.wt=position.weatherTime;
@@ -397,6 +442,11 @@ const VoyageSurvival = {
     Boat.area=0;
     this.refresh();
     if (isVoyagePreview()) return;
+    if (voyageSlot==='hardcore') {
+      this.pending.epitaph=epitaph(casualty);
+      markHardcoreDeath(); clearGraphicsVoyage();
+      return;
+    }
     writeLocal(this.wreckKey,JSON.stringify(casualty));
     this.settle().catch(error=>{toast(error.message); this.report();});
   },
@@ -489,6 +539,14 @@ const VoyageSurvival = {
     PortOffice.refresh(); manualPace.sync();
   },
   paintWreck(casualty) {
+    if (casualty.epitaph) {
+      byId('wreck-badge').hidden=false; byId('wreck-badge').dataset.status='lost'; byId('wreck-badge').textContent='硬核航程结束';
+      byId('wreck-title').textContent=casualty.death;
+      byId('wreck-reason').textContent=casualty.reason;
+      byId('wreck-loss').textContent=casualty.epitaph;
+      byId('wreck-return').textContent='回到启动页';
+      return;
+    }
     const ship=FLEET.find(hull=>hull.id===casualty.ship);
     const badge=byId('wreck-badge');
     const name=casualty.shipName || ship.name;
@@ -516,7 +574,7 @@ const VoyageSurvival = {
     }
   },
   report() {
-    const casualty=Ledger.state?.navigation.casualty || this.pending;
+    const casualty=this.pending?.epitaph ? this.pending : Ledger.state?.navigation.casualty || this.pending;
     if (!casualty) return;
     const panel=byId('wreck-report');
     this.paintWreck(casualty);
@@ -537,6 +595,7 @@ const VoyageSurvival = {
     const button=byId('wreck-return'); button.disabled=true;
     try {
       if (isVoyagePreview()) { location.reload(); return; }
+      if (this.pending?.epitaph) { leaveHardcore(); return; }
       await this.settle();
       const record=Ledger.state.navigation.casualty;
       if (record) await Ledger.change(draft=>{
@@ -573,7 +632,7 @@ const VoyageSurvival = {
       byId('voyage-climb').disabled=!this.canClimb();
     }
     if (byId('wreck-report').open) {
-      const latest=Ledger.state?.navigation.casualty || this.pending;
+      const latest=this.pending?.epitaph ? this.pending : Ledger.state?.navigation.casualty || this.pending;
       if (latest) this.paintWreck(latest);
       byId('wreck-return').disabled=!!this.settling;
     }

@@ -15,44 +15,36 @@ function jobsFor(check) {
 const checks = [];
 const shared = ['src/game-entry.js', 'tools/bundle-game.cjs', 'tools/build-game.cjs',
   'tools/qa-build.cjs', 'tools/qa-bundle.cjs', 'tools/browser.cjs', '.github/workflows/check.yml',
-  '.github/ci/chromium.cjs', '.github/ci/select-gameplay.cjs', 'package.json', 'package-lock.json'];
+  '.github/ci/chromium.cjs', '.github/ci/select-gameplay.cjs', 'package.json', 'package-lock.json',
+  'assets.lock.json', 'tools/prepare-assets.cjs'];
 function touched(paths) {
   return paths.some(path => changed.some(file => path.endsWith('/') ? file.startsWith(path) : file === path));
 }
 const runAll = process.argv[2] === 'main' || touched(shared);
 const entry = ['src/page.html', 'src/startup/', 'src/styles/', 'src/views/', 'tools/web-entry-smoke.cjs', 'tools/game-runtime.cjs'];
-const entryAssets = ['assets/audio/', 'assets/ui/', 'assets/fonts/'];
-const website = ['website/', 'assets/discover/', 'tools/build-website.cjs', 'tools/website-passages.cjs', 'tools/website-locales.cjs'];
+const website = ['website/', 'tools/build-website.cjs', 'tools/website-passages.cjs', 'tools/website-locales.cjs'];
 if (runAll || touched(entry)) checks.push(...jobsFor('web-entry'));
-else {
-  // This group loads the web edition and the downloaded HTML, then opens
-  // images and decodes the recordings with external requests disabled.
-  if (touched(entryAssets)) checks.push({label:'web-entry / offline', check:'web-entry', group:'offline'});
-  if (touched(website)) checks.push({label:'web-entry / website', check:'web-entry', group:'website'});
-}
+else if (touched(website)) checks.push({label:'web-entry / website', check:'web-entry', group:'website'});
 const scenarios = {
   'local-cache': ['tools/local-cache.cjs', 'tools/local-cache.test.cjs', '.github/cloudflare/_headers'],
-  castoff: ['src/core/', 'src/input/', 'src/voyage/', 'src/vessels/', 'src/world/', 'assets/vessels/'],
+  castoff: ['src/core/', 'src/input/', 'src/voyage/', 'src/vessels/', 'src/world/'],
   'interface-input': [
     'src/input/', 'src/ui/', 'src/voyage/state.js', 'src/voyage/simulation.js',
     'src/startup/frame-loop.js', 'src/voyage/anchorage.js', 'src/navigation/pilotage.js'
   ],
-  'chart-share': [
-    'src/navigation/', 'src/views/chart.html', 'src/styles/chart.css', 'assets/fonts/',
-    'assets/ui/chart-paper.webp', 'assets/ui/chart-landmarks.webp', 'assets/ui/chart-world.webp'
-  ],
+  'chart-share': ['src/navigation/', 'src/views/chart.html', 'src/styles/chart.css'],
   'save-archive': ['src/storage/', 'src/journal/'],
-  'fish-take': ['src/fishing/', 'src/wildlife/', 'assets/wildlife/'],
+  'fish-take': ['src/fishing/', 'src/wildlife/'],
   'harbour-freight': ['src/harbour/'],
   'weather-survey': [
     'src/harbour/contracts.js', 'src/harbour/contract-catalog.js',
     'src/harbour/weather-survey.js', 'src/harbour/port-office.js', 'src/views/port-office.html',
     'src/storage/save-archive.js'
   ],
-  'camp-voyage': ['src/camping/', 'src/render/scene/camp.js', 'assets/camp/'],
-  'harbour-scene': ['src/render/', 'src/shaders/', 'assets/coast/', 'assets/harbour/'],
+  'camp-voyage': ['src/camping/', 'src/render/scene/camp.js'],
+  'harbour-scene': ['src/render/', 'src/shaders/'],
   observer: ['src/render/', 'src/shaders/', 'src/startup/spectator.js', 'src/voyage/observer-scene.js', 'tools/game-runtime.cjs', 'tools/wgsl-sources.cjs', 'tools/minify-wgsl.cjs', 'tools/website-passages.cjs'],
-  'sail-audio': ['src/audio/', 'assets/audio/'],
+  'sail-audio': ['src/audio/'],
   'bird-night-audio': ['src/wildlife/seabirds.js', 'src/audio/soundscape.js'],
   'community-bottles': ['backend/', 'src/community/']
 };
@@ -64,7 +56,7 @@ for (const [name, inputs] of Object.entries(scenarios)) {
 }
 // Short related scripts share one job and run in turn.
 const suites = {
-  'save-recovery': {scripts:['voyage-storage', 'ledger-upgrade', 'save-album'], inputs:['src/storage/', 'src/journal/']},
+  'save-recovery': {scripts:['voyage-storage', 'ledger-upgrade', 'save-album', 'voyage-slot'], inputs:['src/storage/', 'src/journal/']},
   'harbour-contracts': {scripts:['post-office', 'port-finance', 'mail-relay'], inputs:['src/harbour/']},
   'graphics-recovery': {
     scripts:['renderer-recovery'],
