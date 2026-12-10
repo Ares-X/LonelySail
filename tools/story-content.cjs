@@ -7,6 +7,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {Compiler, CompilerOptions} = require('inkjs/full');
+const {storyCommands, triggerTags} = require('../src/story/commands.js');
 
 const dir = path.join(__dirname, '..', 'content', 'story');
 const read = file => fs.readFileSync(path.join(dir, file), 'utf8');
@@ -32,8 +33,8 @@ function readTriggers(files) {
       const header = /^\s*={2,}\s*(function\s+)?([A-Za-z_]\w*)/.exec(line);
       if (header) { knot = header[1] ? null : {knot: header[2], file, line: i + 1, tags: []}; return; }
       if (!knot) return;
-      const tag = /^\s*#\s*(on|when|priority)\s*:\s*(.*?)\s*$/.exec(line);
-      if (tag) { knot.tags.push({key: tag[1], value: tag[2], line: i + 1}); return; }
+      const tag = /^\s*#\s*([a-z_]+)\s*:\s*(.*?)\s*$/.exec(line);
+      if (tag && triggerTags.includes(tag[1])) { knot.tags.push({key: tag[1], value: tag[2], line: i + 1}); return; }
       if (/^\s*(\/\/.*)?$/.test(line)) return;
       if (knot.tags.some(tag => tag.key === 'on')) triggers.push(knot);
       knot = null;
@@ -55,8 +56,20 @@ function compile(root) {
   return story.ToJson();
 }
 
+// Line tags that are not in the command table.
+function unknownCommands(files) {
+  const found = [];
+  for (const [file, lines] of files) lines.forEach((line, i) => {
+    for (const [, name] of line.matchAll(/#\s*([a-z_]+)\s*:/g))
+      if (!storyCommands[name] && !triggerTags.includes(name)) found.push(`content/story/${file}:${i + 1}: 没有这条命令：${name}`);
+  });
+  return found;
+}
+
 module.exports = function storyContent({test = false} = {}) {
   const root = test ? 'test.ink' : 'main.ink';
+  const unknown = unknownCommands(sources(root));
+  if (unknown.length) throw Error('剧本有误：\n' + unknown.join('\n'));
   const worlds = [JSON.parse(read('world.json')), ...(test ? [JSON.parse(read('test-world.json'))] : [])];
   const triggers = readTriggers(sources(root)).map(({file, line, ...trigger}) => trigger);
   return {

@@ -1,13 +1,11 @@
-import { Treasury } from '../harbour/treasury.js';
-
-// What story content may ask the game to do, written as Ink tags: `# name: arg arg`.
-// Each command belongs to the module that carries it out. Ledger commands are committed
-// together with the facts of the stretch that gave them; the rest are staged by the
-// dialogue and the cutscene. Add a command only when content being written needs it.
+// What story content may ask the game to do, written as Ink tags: `# name: arg arg`, and
+// what each argument must be. The build checks every tag against this table; the module
+// that owns the effect carries it out. Ledger commands are committed together with the
+// facts of the stretch that gave them. Add a command only when content being written needs it.
 export const storyCommands={
   // `# reward: coins 20 met_zhou` pays 20 silver the first time the captain learns met_zhou,
   // in the same transaction. The fact is the receipt: replaying the passage pays nothing.
-  reward:{args:['coins','amount','fact'], pay(draft,amount,label) { Treasury.post(draft,amount,'剧情 · '+label); }}
+  reward:['coins','amount','fact']
 };
 
 // Knot tags that place a passage in the trigger table (`# on: arrive test_buoy`,
