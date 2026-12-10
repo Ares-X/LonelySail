@@ -33,7 +33,7 @@ function finishVoyageStartup() {
   consumeRecoveredDeparture();
   bootRoot.removeAttribute('data-departing');
   window.removeEventListener('error',startupError);
-  bootStatus('海面就绪',1,1);
+  bootStatus('海面就绪',100,100);
 }
 
 function markScenePresented() {
@@ -41,7 +41,7 @@ function markScenePresented() {
   presentFirstFrame();
   bootRoot.setAttribute('data-scene-presented','');
   refreshDepartureWeather();
-  bootWork('renderer','海面就绪',1,1);
+  bootWork('frame',1,1);
   finishVoyageStartup();
 }
 
@@ -54,7 +54,10 @@ function render(omit, timer) {
 function startVoyageRenderer(modelsReady) {
   // Recorded ambience can decode independently; the audio mixer keeps its synthetic beds.
   Snd.prepareFoley();
-  const resources=Promise.all([getAssetsReady(), modelsReady, coastMaterials.prepared]);
+  let placed=0;
+  bootWork('port',0,2);
+  const port=[modelsReady, coastMaterials.prepared].map(ready=>ready.then(()=>bootWork('port',++placed,2)));
+  const resources=Promise.all([getAssetsReady(), ...port]);
   resources.then(()=>{
     departureResourcesReady=true;
     finishVoyageStartup();
