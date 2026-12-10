@@ -146,6 +146,12 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **场景目标的显存分配**：`resize()` 在 `pushErrorScope('out-of-memory')` 里分配，答复异步，`RT.confirming` 为真时 `drawVoyageFrame` 不画；失败就按基线的降档重试。同步跑帧的脚本（`sailQA.render()` 循环）换档或改尺寸后要先让微任务跑一轮（`configureScene` 已经等了）。
 - **设备丢失**：`device.lost`（原因不是 `destroyed`）走 `haltVoyage` 与自动重载一次，见 `graphics-recovery.js`；不在原地重建资源。
 
+### 手写海面查找纹理与覆盖恢复
+
+`sea-surface-film.frag.wgsl` 生成周期性的坡度、泡壁和充气度；`ocean-spectral-detail.frag.wgsl` 分三段累加重力波和毛细波，把两组有符号斜率分别写到 RG / BA。两份静态纹理都不是在游戏画面上直接绘制的颜色。取负 UV 的周期边界、折叠成 f32 的对数常量以及每段波的累加顺序不要顺便调整。
+
+`ocean-resolve.frag.wgsl` 只选带负号（水面）的深度样本。等误差时保留先到样本；先中心，再上下左右，确无候选时才找四个对角。负红色的遮挡哨兵仍须丢弃。三份片元均是手写源码，正常打包和重新运行翻译器都不会改写；共用的全屏顶点和主海面顶点/片元不在此组。
+
 ## 7. 点精灵改成实例化四边形（已定，`pts` 已按此移植）
 
 六个程序：glow、marine snow、pts、released crest droplets、whale exhalation、windblown sea spray。统一做法，全部在脚本和 `gpu.js` 里，各通道不各写一套。
