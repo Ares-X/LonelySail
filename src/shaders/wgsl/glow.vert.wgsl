@@ -1,7 +1,10 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "glow" (vert, GLSL sha256 889be11a6fcb).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: point sprite: six corners of an instanced quad (gl_PointSize, gl_VertexID rewritten, main wrapped); clip Z mapped from -w..w to 0..w.
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
+// Hand-maintained since the lighthouse beam (Issue #322). Translated from WebGL2 baseline 5d56a38, program "glow" (vert);
+// tools/webgpu/translate.cjs no longer writes it. Point sprite: six corners of an instanced quad; clip Z mapped from -w..w to 0..w.
+// A beam (|uBeam| > 1) is drawn as BEAM_PUFFS instances spread along uBeam, denser near the lamp; each puff carries the share
+// of scattered light of its span (b*b - a*a), so the total does not depend on the count. Keep BEAM_PUFFS in step with
+// drawNavigationLights in src/render/passes/surface-objects.js.
+const BEAM_PUFFS: f32 = 160f;
+
 struct gl_DefaultUniformBlock {
     uPointPixel: vec2<f32>,
     uVP: mat4x4<f32>,
@@ -53,9 +56,9 @@ fn pointMain_u0028_() {
     let _e41 = unnamed.uBeam;
     if (dot(_e39, _e41) > 1f) {
         let _e44 = gl_InstanceIndex_1;
-        a = (f32(_e44) / 48f);
+        a = (f32(_e44) / BEAM_PUFFS);
         let _e47 = a;
-        b = (_e47 + 0.020833334f);
+        b = (_e47 + (1f / BEAM_PUFFS));
         let _e49 = a;
         let _e50 = a;
         let _e52 = b;

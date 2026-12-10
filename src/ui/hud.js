@@ -42,7 +42,7 @@ import { S, recoveredVoyage } from '../voyage/state.js';
 import { showDockModels } from '../render/passes/dock-preview.js';
 import { Ledger } from '../storage/ledger.js';
 import { initTelemetrySwitch } from '../diagnostics/panel.js';
-import { readLocal, readSession, removeLocal, removeSession, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
+import { readLocal, readSession, removeLocal, removeSession, voyageProgressPrefix, voyageSlot, writeLocal } from '../storage/keys.js';
 import { SaveArchive } from '../storage/save-archive.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { MailRelay } from '../harbour/mail-relay.js';
@@ -204,10 +204,13 @@ const UI = {
     });
     initTelemetrySwitch(byId('telemetry-toggle'), byId('telemetry-corner'));
     byId('save-export').onclick = () => SaveArchive.exportFile();
-    if (isVoyagePreview()) {
+    if (voyageSlot!=='story') {
       byId('campaign-save-help').hidden=true;
       byId('campaign-save-buttons').hidden=true;
       byId('preview-save-help').hidden=false;
+    } else {
+      byId('save-previous').onclick=()=>SaveArchive.restorePrevious();
+      SaveArchive.previous().then(data=>{byId('save-previous').hidden=!data;}).catch(()=>{});
     }
     byId('save-import').onclick = () => byId('save-import-file').click();
     byId('save-import-file').onchange = async e => {
@@ -240,7 +243,7 @@ const UI = {
     }
     const routeLink = () => {
       const url = new URL(location.href);
-      url.searchParams.delete('encounter'); url.searchParams.set('scene', course.value);
+      url.searchParams.delete('encounter'); url.searchParams.delete('voyage'); url.searchParams.set('scene', course.value);
       depart.href = url.href;
     };
     course.onchange = routeLink; routeLink();
@@ -305,12 +308,13 @@ const UI = {
         this.fleetBusy=true;
         this.markShip();
         try {
-          const preview=isVoyagePreview(), purchase=!Ledger.state.fleet.owned[ship.id];
-          if (!preview) await Shipyard.board(ship,purchase);
+          const preview=isVoyagePreview(), free=voyageSlot==='free', purchase=!Ledger.state.fleet.owned[ship.id];
+          if (free) await VoyageSurvival.relocate({ship:ship.id});
+          else if (!preview) await Shipyard.board(ship,purchase);
           this.board(ship);
           writeLocal(voyageProgressPrefix()+'ship',ship.id);
           byId('fleet').close();
-          this.toast(Shipyard.displayName(ship)+' · '+(preview?'试航':purchase?'已购并换乘':'已换乘'));
+          this.toast(Shipyard.displayName(ship)+' · '+(preview?'试航':purchase && !free?'已购并换乘':'已换乘'));
         } catch(error) {
           byId('fleet-status').textContent=error.message;
         } finally {
@@ -450,7 +454,7 @@ const UI = {
   },
   markShip(resetIdentity=false) {
     const list=byId('fleet-list'), seaStrip=byId('fleet-seamanship');
-    const preview=isVoyagePreview(), account=Ledger.state, port=harbourAt();
+    const preview=isVoyagePreview(), free=voyageSlot==='free', account=Ledger.state, port=harbourAt();
     const runFleetAction=async fn=>{
       if (this.fleetBusy) return;
       this.fleetBusy=true; this.markShip();
@@ -502,7 +506,7 @@ const UI = {
       const addPill=(text,tone)=>{
         const tag=document.createElement('span'); tag.className='ship-pill'; tag.dataset.tone=tone; tag.textContent=text; pills.append(tag);
       };
-      if (!preview && Ledger.loaded) {
+      if (!preview && !free && Ledger.loaded) {
         if (salvage) {
           addPill('待打捞 · 30% = '+salvage.fee+' 银币','salvage');
         } else if (owned && ship.price>0) {
@@ -516,10 +520,11 @@ const UI = {
         }
       }
       const needCoins=!owned && !salvage && account.coins<unlock.activePrice;
-      const block=!preview && (salvage?'沉船待打捞':(Shipyard.berthBlock(ship,account) || (needCoins?'银币不足':'')));
+      const block=!preview && !free && (salvage?'沉船待打捞':(Shipyard.berthBlock(ship,account) || (needCoins?'银币不足':'')));
       card.disabled=!aboard && (this.fleetBusy || (!preview && (!Ledger.loaded || !!block)));
       let action;
       if (preview) action='试航';
+      else if (free) action='换乘';
       else if (salvage) action='沉没待打捞 · '+salvage.fee+' 银币';
       else if (owned) action='已购 · 换乘';
       else if (unlock.unlocked) action='优待购船 · '+unlock.price+' 银币';

@@ -16,6 +16,10 @@
 
 陆地的共享顶点、表面材质、深度和覆盖解析是手写 WGSL，不属于下表的生成文件；见[陆地源码和验收](porting.md#手写陆地源码)。
 
+远近绳索的屏幕空间四边形与亚像素绳股光照直接维护 WGSL；见[手写筛滤索具](porting.md#手写筛滤索具)。
+
+辉光顶点 `glow.vert.wgsl` 自灯塔光束（Issue #322）起直接维护：光束的点数 `BEAM_PUFFS` 要与 `src/render/passes/surface-objects.js` 的 `drawNavigationLights` 绘制的实例数一致。
+
 ## 文件
 
 | 路径 | 内容 |
@@ -43,6 +47,8 @@ node tools/webgpu/diagnose.cjs --run  # 生成 output/webgpu/shader-check.html�
 ```
 
 基线构建来自 `tools/webgpu/baseline.cjs` 在 `output/webgpu/baseline` 建的分离工作树。翻译需要本机有 `glslang`、`spirv-opt`、`spirv-dis`、`spirv-as` 和 `naga`。
+
+船体片元和船影共用顶点直接维护 WGSL，不由翻译器覆盖；与 Three 货物共用的空深度片元仍保留原稿。见[手写船体与船影源码](porting.md#手写船体与船影源码)。
 
 ## 翻译脚本里的接线补丁
 

@@ -1,6 +1,6 @@
 // The figures the panel shows and the local JSON report (#435). The schema is documented in docs/performance.md
 // ("实时诊断"). A report carries no save data, no position and no player identity: it is timings, counts, the
-// graphics configuration and the browser's own adapter description.
+// graphics configuration, the browser's own adapter description and the system it reports (system.js).
 import { canvas } from '../render/context.js';
 import { RT, RenderResolution } from '../render/targets.js';
 import { preparedModelCount } from '../render/scene/asset-gltf.js';
@@ -8,9 +8,10 @@ import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { parseJSON, readSession, removeSession, writeSession } from '../storage/keys.js';
 import { coastWork } from '../world/coastlines.js';
 import { summarize } from './stats.js';
+import { gpuCapabilities, system } from './system.js';
 import { Telemetry, WINDOW_MS, tierName } from './telemetry.js';
 
-const SCHEMA = 'lonelysail-telemetry/2', LAST_KEY = 'lone-sail.telemetry-last';
+const SCHEMA = 'lonelysail-telemetry/3', LAST_KEY = 'lone-sail.telemetry-last';
 
 const round = value => value === null || value === undefined ? null : Math.round(value * 100) / 100;
 const fps = ms => ms ? round(1000 / ms) : null;
@@ -58,9 +59,9 @@ function collect(now) {
   for (const pass of s.passList) { roles[pass.role].draws += pass.lastDraws; roles[pass.role].triangles += pass.lastTriangles; }
   return {
     schema:SCHEMA, generatedAt:new Date().toISOString(), uptimeMs:Math.round(now), windowSeconds:WINDOW_MS / 1000,
-    build:build(),
+    build:build(), system:system(),
     backend:{api:'webgpu', adapter:{vendor:info.vendor, architecture:info.architecture, device:info.device, description:info.description},
-      timestampQuery:info.features.timestampQuery, maxTextureDimension2D:info.maxTextureDimension2D},
+      timestampQuery:info.features.timestampQuery, maxTextureDimension2D:info.maxTextureDimension2D, capabilities:gpuCapabilities()},
     graphics:graphics(),
     frame:{paused:s.paused || document.hidden, intervalMs:timing(sums.interval), presentMs:timing(sums.present),
       rafFps:fps(sums.interval.mean), presentFps:fps(sums.present.mean)},

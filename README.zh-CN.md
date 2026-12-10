@@ -6,7 +6,7 @@
 
 [**启航 · 在浏览器游玩**](https://lonelysail.app/) ｜ [游戏介绍](https://wiki.lonelysail.app/) ｜ [单文件离线版](https://lonelysail.app/download/lonelysail.html) ｜ [航海手册](https://wiki.lonelysail.app/guide/)
 
-[![《孤帆》中挂着红白两面帆的木船驶过落日下的海面](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
+[![《孤帆》中挂着红白两面帆的木船驶过落日下的海面](https://assets.lonelysail.app/media/c761e01d42766fbbd436.webp)](https://lonelysail.app/)
 
 > 一个人，一艘帆船，一片没有尽头般的海。
 

@@ -73,20 +73,22 @@
     device = {gpu_vendor: vendor ? vendor[0] : 'other', safe_mode: Boolean(safe)};
   };
   const fpsBucket = fps => fps < 20 ? '<20' : fps < 30 ? '20-30' : fps < 45 ? '30-45' : fps < 55 ? '45-55' : '55+';
-  const measured = {frames: 0, seconds: 0, last: 0};
-  window.recordLonelySailTime = (seconds, qualityLevel) => {
+  let submittedFrames = 0, visibleSeconds = 0;
+  window.recordLonelySailTime = (seconds, qualityLevel, elapsed, drew) => {
     if (!entered || !milestones.length) return;
     // Add the portion of real frame time that the simulation actually advanced.
     activeSeconds += seconds;
-    const now = performance.now();
-    const gap = (now - measured.last) / 1000;
-    if (measured.last && gap <= 0.5) { measured.frames++; measured.seconds += gap; }
-    measured.last = now;
+    // Rate is submissions per visible sailing second, not rAF frequency.
+    // Keep foreground stalls; the voyage clock already excludes pauses and background gaps.
+    if (milestones[0] === 60) {
+      if (drew) submittedFrames++;
+      visibleSeconds += elapsed;
+    }
     if (activeSeconds + 1e-7 >= milestones[0]) {
       const threshold = milestones.shift();
       event('play_milestone', {threshold_seconds: threshold});
-      if (threshold === 60 && measured.seconds > 0) {
-        event('frame_rate', {fps_bucket: fpsBucket(measured.frames / measured.seconds), quality_level: qualityLevel, ...device});
+      if (threshold === 60 && visibleSeconds > 0) {
+        event('frame_rate', {fps_bucket: fpsBucket(submittedFrames / visibleSeconds), quality_level: qualityLevel, ...device});
       }
     }
   };

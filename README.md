@@ -6,7 +6,7 @@
 
 [**Play LonelySail in your browser**](https://lonelysail.app/) · [Game overview](https://wiki.lonelysail.app/en/) · [Offline HTML edition](https://lonelysail.app/download/lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
 
-[![A wooden sailboat with red and white sails crosses the sea at sunset in LonelySail](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
+[![A wooden sailboat with red and white sails crosses the sea at sunset in LonelySail](https://assets.lonelysail.app/media/c761e01d42766fbbd436.webp)](https://lonelysail.app/)
 
 > One sailor, one sailboat, and a seemingly endless sea.
 

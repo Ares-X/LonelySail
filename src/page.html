@@ -25,6 +25,10 @@
     <noscript><p id="boot-noscript">请启用浏览器的 JavaScript，然后刷新页面启航。</p></noscript>
     <div id="departure-actions">
       <button id="launch" type="button" title="启航并开启声音">启航 <span aria-hidden="true">→</span></button>
+      <button id="continue-hardcore" class="departure-choice" type="button" hidden>继续硬核航程</button>
+      <button id="new-game" class="departure-choice" type="button" aria-haspopup="dialog" hidden>开始新游戏</button>
+      <button id="free-mode" class="departure-choice" type="button" hidden>自由模式</button>
+      <button id="hardcore-mode" class="departure-choice" type="button" hidden>硬核模式</button>
       <button id="keeper-call" class="hud-button" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#i-sealed-letter"/></svg>灯岬来信</button>
     </div>
     <p id="launch-hint"><span class="key-hint"><kbd>A</kbd> <kbd>D</kbd> 掌舵 <span class="hint-separator">·</span> <kbd>W</kbd> <kbd>S</kbd> 加减速</span><span class="touch-hint">左手拖舵转向 <span class="hint-separator">·</span> 右下「帆装」升降帆</span></p>
@@ -50,6 +54,7 @@
     <a id="practice-return" class="hud-button" href="?" hidden>正式航程</a>
     <button type="button" id="temple-look" class="hud-button" hidden title="潜入海底（V）"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">潜入海底</span><span class="shortcut" aria-hidden="true">V</span></button>
     <button type="button" id="fish-view" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button>
+    <button type="button" id="free-open" class="hud-button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span class="tool-label">自由</span></button>
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
     <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span class="tool-label">港务</span> <kbd class="shortcut" aria-hidden="true">K</kbd></button>
@@ -250,6 +255,7 @@
 </dialog>
 <!-- include views/fleet.html -->
 <!-- include views/chart.html -->
+<!-- include views/free-sail.html -->
 <!-- include views/sea-bottles.html -->
 <!-- include views/help.html -->
 <!-- Chart.draw requests each plate when its map view is first opened. -->
