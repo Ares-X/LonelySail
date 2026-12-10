@@ -45,6 +45,11 @@ body:has(> :is(#help,#chart,#port-office)[open]) #hud :is(#toast,#launch-hint){v
 @media(max-height:530px){#trial-card{padding:4px 8px}#trial-tip{max-width:255px}#sail-orders{gap:3px}}
 dialog{padding:0;color:var(--paper);background:#142f34;border:1px solid #9e9472;border-radius:9px;box-shadow:0 24px 96px #0010198c;max-height:calc(100dvh - 40px);max-width:calc(100vw - 32px)}
 dialog::backdrop{background:rgba(6,18,22,.56)}
+/* Menus share one frame: a dark instrument header and hairline border; what is inside keeps its own paper. */
+:is(#fleet,#galley,#sea-bottles,#home-bay-panel,#mail-paper,#cabin-notebook){border:1px solid var(--hud-line);border-radius:8px;box-shadow:0 24px 60px #03101580}
+:is(#fleet,#galley,#sea-bottles,#home-bay-panel,#mail-paper) .panel-head{background:#0b1f26;color:var(--hud-ink);border-bottom:1px solid var(--hud-line)}
+:is(#help,#fish-book,#fleet,#galley,#sea-bottles,#home-bay-panel,#mail-paper,#cabin-notebook) .panel-close{width:44px;min-height:44px;color:var(--hud-ink);background:transparent;border:1px solid var(--hud-line);border-radius:4px}
+:is(#help,#fish-book,#fleet,#galley,#sea-bottles,#home-bay-panel,#mail-paper,#cabin-notebook) .panel-close:hover{color:var(--hud-brass);border-color:var(--hud-brass);background:transparent}
 /* Motion: one vocabulary for the whole interface. Things arrive quickly and settle softly,
    leave at once, and never move more than a few pixels. Off when the player
    asks for reduced motion. */
