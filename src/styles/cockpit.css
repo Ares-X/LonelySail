@@ -9,7 +9,6 @@
 #deck-controls button:not(:disabled):is(:hover,:focus-visible,[aria-pressed=true]){background:#365361;border-color:var(--deck-outline)}
 #deck-controls button:disabled{opacity:.55;cursor:default}
 #hud:has(#deck-controls:not([hidden])) #departure{display:none}
-#hud:has(#deck-controls:not([hidden])) #toast{position:static;transform:none;justify-self:start}
 @media(pointer:coarse){#deck-controls button{min-width:44px;min-height:44px;padding-inline:6px}}
 #trial-panel:has(#trial-card[hidden]){display:none}
 #anchor-watch strong{display:block;font:600 12px var(--sans);color:var(--deck-gold);margin-bottom:6px}
@@ -144,12 +143,10 @@ html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-reload
 #mail-plot{display:block;width:100%;height:auto;max-height:42dvh;aspect-ratio:450/226;border:1px solid #b4a78a;border-radius:3px;background:#f6edd7;cursor:crosshair;touch-action:manipulation}
 .mail-paper-body footer{display:flex;align-items:center;justify-content:space-between;gap:7px;font-size:13px;color:#694c35}#mail-paper #mail-erase{color:#435552;background:transparent;border-color:#9d987f}
 @media(pointer:coarse){#mail-watch button,#mail-watch #mail-fold,#mail-paper button{min-height:44px}}
-@media(max-width:760px),(max-height:440px){#sail-orders:has(#mail-watch:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
 #relay-watch{pointer-events:auto}
 #relay-watch strong{color:#f0d2a2}#relay-watch p{margin:3px 0}#relay-watch button{font:inherit;min-height:38px;padding:4px 10px;border:1px solid #b8b09a;border-radius:4px;color:#203737;background:#e5d6b2}#relay-watch button:disabled{opacity:.64}
 #relay-watch[hidden],#relay-watch [hidden]{display:none}
 @media(pointer:coarse){#relay-watch button{min-height:44px}}
-@media(max-width:760px),(max-height:440px){#sail-orders:has(#relay-watch:not([hidden])) #toast{position:static;transform:none;justify-self:start;max-width:calc(100vw - 58px)}}
 #shore-watch{pointer-events:auto}
 #shore-watch strong{color:#a8deca}#shore-watch p{margin:3px 0}#shore-hooks:not([hidden]){display:flex;gap:6px;margin-top:6px}
 #shore-hooks button,.shore-office button{min-height:38px;padding:4px 10px;border:1px solid #879c8a;border-radius:4px;color:#f7f0df;background:#36534f;font:inherit;cursor:pointer}
