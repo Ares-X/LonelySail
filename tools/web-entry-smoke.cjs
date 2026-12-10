@@ -12,6 +12,7 @@ const {setTimeout: delay} = require('node:timers/promises');
 const {launchBrowser} = require('./browser.cjs');
 const {renderBuild} = require('./build-game.cjs');
 const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
+const {observeBoot,assertBootProgress} = require('./observe-boot.cjs');
 
 const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png',
   '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4', '.mp3':'audio/mpeg'};
@@ -72,6 +73,8 @@ async function repeatVisits(page,site) {
     presented.observe(document,{subtree:true,attributes:true,attributeFilter:['data-scene-presented']});
   });
   const openings=[];
+  const programs=()=>site.requests?.filter(name => /^game\..+\.js$/.test(name)).length;
+  const downloaded=programs();
   for(let i=0;i<7;i++) {
     await page.goto(site.url,{waitUntil:'commit'});
     await page.locator('html[data-scene-presented]').waitFor({state:'attached'});
@@ -81,6 +84,9 @@ async function repeatVisits(page,site) {
     openings.push(weather);
   }
   console.log('Consecutive visits:',openings.join(', '));
+  // The entry reads the program for its progress and then runs it from the HTTP cache: one download, repeat visits none.
+  // A deployed preview keeps no request log.
+  if (site.requests) assert.equal(programs()-downloaded,1);
 }
 
 // Accelerate the shell's long timeout while the game script is held at the network.
@@ -190,7 +196,9 @@ async function queuedVoyage(page, site) {
     await page.locator('#helm-read').filter({hasText:/左舵 [1-9]/}).waitFor({state:'attached'});
   } finally { await page.keyboard.up('a'); }
 
-  assert.equal(requests.filter(name => /^game\..+\.js$/.test(name)).length, 1);
+  // Routing turns the HTTP cache off here, so the progress stream and the script each reach the server (repeatVisits
+  // checks that a cached visit downloads the program once).
+  assert.equal(requests.filter(name => /^game\..+\.js$/.test(name)).length, 2);
   await checkScene(page);
 }
 
@@ -258,6 +266,7 @@ async function stalledStartup(page, site) {
   await page.route('**/game.*.js',async route=>{await gameGate; await route.continue();});
   const gate=new Promise(resolve=>{ release=resolve; });
   await page.route(asset,async route=>{await gate; await route.continue();});
+  await page.addInitScript(observeBoot);
   try {
     await page.goto(site.url+'?seed=1',{waitUntil:'commit'});
     await page.locator('#departure-weather').waitFor();
@@ -273,6 +282,18 @@ async function stalledStartup(page, site) {
     await page.getByRole('button',{name:'重新加载',exact:true}).waitFor({state:'visible'});
   } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}
   await waitForSailing(page);
+  await assertBootProgress(page);
+  assert.ok(await page.evaluate(()=>window.bootLog.some(([line,value])=>line==='正在载入航行程序' && value>0)),
+    'The program download moves the bar');
+  // A diagnostic report names the release of a web build.
+  const [download]=await Promise.all([page.waitForEvent('download'), page.evaluate(()=>{
+    const box=document.getElementById('telemetry-toggle');
+    box.checked=true; box.dispatchEvent(new Event('change'));
+    [...document.querySelectorAll('button')].find(button=>button.textContent==='下载 JSON').click();
+  })]);
+  const {build}=JSON.parse(await fs.readFile(await download.path(),'utf8'));
+  assert.equal(build.edition,'web');
+  assert.equal('game.'+build.id+'.js', await page.locator('script[data-game]').getAttribute('data-game'));
   assert.equal(await page.locator('#boot-reload').isVisible(),false,'Reload action ends when the sea is ready');
   await waitForOneDeparture(page);
 }
