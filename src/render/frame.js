@@ -42,7 +42,7 @@ function seaReflectionView(vp) {
 
 // The parts of the scene pass a frame draws. The diagnostic breakdown (src/diagnostics/breakdown.js) turns one off at a time
 // and times the frame without it; nothing else changes them.
-const sceneParts = {land:true, ocean:true, sky:true, rigging:true, effects:true};
+const sceneParts = {land:true, ocean:true, sky:true, rigging:true, effects:true, mist:true};
 
 let wildlifeFrameTime = -1;
 function drawVoyageFrame(omit, timer) {
@@ -136,8 +136,8 @@ function drawVoyageFrame(omit, timer) {
   if(resolved){
     endPass();
     resolveSceneDepth();
-    if(mist) drawSeaMist(W, mist, timer);
-    if(fire) CampFirePass.draw(fire, timer);
+    if(mist && sceneParts.mist) drawSeaMist(W, mist, timer);
+    if(fire && sceneParts.mist) CampFirePass.draw(fire, timer);
     beginPass(RT.sceneFBO,{label:'scene late'});
   }
   if (sceneParts.effects) {
