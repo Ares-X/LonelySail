@@ -56,4 +56,30 @@ function gpuCapabilities() {
     wgslLanguageFeatures:[...navigator.gpu.wgslLanguageFeatures ?? []].sort()};
 }
 
-export { gpuCapabilities, system };
+// What changes how fast the same GPU runs: the battery (laptops slow the GPU on it), whether the browser would pick another
+// adapter for low power (a second GPU) and the window against the screen. The battery and the second adapter
+// are asked asynchronously, when the panel opens and again before a diagnosis; until then they are null.
+let probed = {battery:null, lowPowerAdapter:null, probedAt:null};
+const describe = info => info && {vendor:info.vendor, architecture:info.architecture, device:info.device, description:info.description};
+const sameAdapter = (a, b) => ['vendor', 'architecture', 'device', 'description'].every(key => a[key] === b[key]);
+async function probeEnvironment() {
+  const [battery, lowPower] = await Promise.all([
+    navigator.getBattery?.().then(b => ({charging:b.charging, level:Math.round(b.level * 100) / 100}), () => null) ?? null,
+    navigator.gpu.requestAdapter({powerPreference:'low-power'}).then(found => describe(found?.info), () => null)]);
+  probed = {battery, lowPowerAdapter:lowPower, probedAt:Math.round(performance.now())};
+}
+// Intel's integrated parts are named by generation; its discrete Arc cards are Xe-HPG. Apple's GPUs share the system memory.
+function integrated(info) {
+  if (info.vendor === 'apple') return true;
+  if (info.vendor === 'intel') return !/hpg|alchemist|battlemage/.test(info.architecture);
+  return null;
+}
+function environment() {
+  const current = describe(adapter.info), other = probed.lowPowerAdapter;
+  return {battery:probed.battery, integratedGpu:integrated(adapter.info),
+    secondAdapter:other && !sameAdapter(current, other) ? other : null, lowPowerSameAdapter:other ? sameAdapter(current, other) : null,
+    window:{width:innerWidth, height:innerHeight, fullscreen:!!document.fullscreenElement, fillsScreen:innerWidth >= screen.width * .95 && innerHeight >= screen.height * .85},
+    visible:!document.hidden, probedAt:probed.probedAt};
+}
+
+export { environment, gpuCapabilities, probeEnvironment, system };
