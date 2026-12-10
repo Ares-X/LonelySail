@@ -40,6 +40,10 @@ function seaReflectionView(vp) {
   return M4.mul(wide,M4.mul(vp,flip));
 }
 
+// The parts of the scene pass a frame draws. The diagnostic breakdown (src/diagnostics/breakdown.js) turns one off at a time
+// and times the frame without it; nothing else changes them.
+const sceneParts = {land:true, ocean:true, sky:true, rigging:true, effects:true};
+
 let wildlifeFrameTime = -1;
 function drawVoyageFrame(omit, timer) {
   if(!pipelinesReady || runtimeHalted) return false;
@@ -93,18 +97,18 @@ function drawVoyageFrame(omit, timer) {
   finishMirror();
   timer?.end();
   // Every land draw of this frame uses the same survey fade, geomorph and clip plane.
-  const landDepth=()=>drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'depth');
+  const landDepth=()=>sceneParts.land && drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'depth');
   // Multisampling resolves into the composite target only after the scene is
   // drawn. Until then it holds the sea and the land, each shaded once per
   // pixel, with the distance to the eye in alpha.
   const shadedImage=RT.shadedImage;
-  drawSkyBase(timer);
+  if (sceneParts.sky) drawSkyBase(timer);
   if(shadedImage){
     beginPass(RT.shadedFBO,{clear:[0,0,0,0],depth:1,label:'shaded image'});
     landDepth();
     // The opaque water goes first, so the bed beneath it is never shaded.
-    drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
-    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade');
+    if (sceneParts.ocean) drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
+    if (sceneParts.land) drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade');
     endPass();
   }
   // The sea mist, the camp fire and the composite's air read the scene depth, which only the pass that draws it can store.
@@ -113,21 +117,19 @@ function drawVoyageFrame(omit, timer) {
   // Copy the opaque islands before the water or the overlapping ridges behind
   // them, including multisample coverage along the shoreline.
   if(shadedImage){
-    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'resolve');
-    copyOceanSurface();
+    if (sceneParts.land) drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'resolve');
+    if (sceneParts.ocean) copyOceanSurface();
   }else{
     landDepth();
-    drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
+    if (sceneParts.ocean) drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
   }
-  DriftIce.draw(Cam.vp,Cam.pos,false);
-  LanternJellies.draw(W);
-  const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);
-  drawVoyageSky();
-  drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);
+  if (sceneParts.effects) { DriftIce.draw(Cam.vp,Cam.pos,false); LanternJellies.draw(W); }
+  const lights = sceneParts.land ? drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined) : [];
+  if (sceneParts.sky) { drawVoyageSky(); drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false); }
   ElderGaze.testDepth();
-  drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
-  drawFilteredRigging(W,lightVP,lanternPos);
-  breakerLips.draw(W,oceanGridCenter,timer);
+  if (sceneParts.sky) drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
+  if (sceneParts.rigging) drawFilteredRigging(W,lightVP,lanternPos);
+  if (sceneParts.effects) breakerLips.draw(W,oceanGridCenter,timer);
   // The sea mist and the camp fire read the resolved scene depth, which a pass cannot sample while drawing it: the scene
   // pass ends here (its colour resolves as it does), the mist and fire composite onto the resolved colour, and the particles
   // the baseline draws after them go on the single-sample target without clearing it (manual 5, steps 5 and 6).
@@ -138,10 +140,12 @@ function drawVoyageFrame(omit, timer) {
     if(fire) CampFirePass.draw(fire, timer);
     beginPass(RT.sceneFBO,{label:'scene late'});
   }
-  drawSpindrift(W, timer);
-  breakerLips.drawSpray(W,timer);
-  drawNavigationLights(W, lights, lanternPos);
-  drawRainAndSpray(W, omit, lanternPos);
+  if (sceneParts.effects) {
+    drawSpindrift(W, timer);
+    breakerLips.drawSpray(W,timer);
+    drawNavigationLights(W, lights, lanternPos);
+    drawRainAndSpray(W, omit, lanternPos);
+  }
   endPass();
   if(!resolved && readsDepth) resolveSceneDepth();
   timer?.begin('postProcess');
@@ -151,4 +155,4 @@ function drawVoyageFrame(omit, timer) {
   return true;
 }
 
-export { drawVoyageFrame, mirrorProjectionScale, seaReflectionView };
+export { drawVoyageFrame, mirrorProjectionScale, sceneParts, seaReflectionView };

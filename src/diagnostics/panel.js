@@ -2,9 +2,10 @@
 // headline numbers and a collapse button, and below it a grid of metric cards (label, value, detail line, bar). Its
 // card layout follows the telemetry HUD of https://github.com/ericflo/webgpu-virtual-mesh (commit 563e2b04,
 // Apache-2.0); no code or CSS was taken from it. Text is set every 100 ms on existing nodes: no canvas, no blur, no GPU pass.
-import { bootQuery } from '../startup/cover-state.js';
+import { bootQuery, setReportSource } from '../startup/cover-state.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
-import { chip, collect, forgetPrevious, previous, reportText, saveLast } from './report.js';
+import { measureBreakdown } from './breakdown.js';
+import { baseline, chip, collect, forgetPrevious, previous, reportText, saveLast } from './report.js';
 import { Telemetry } from './telemetry.js';
 
 const SWITCH_KEY = 'lone-sail.telemetry', OPEN_KEY = 'lone-sail.telemetry-open', REFRESH_MS = 100, PASS_ROWS = 10;
@@ -51,7 +52,8 @@ function build() {
   const subtitle = element('p', 'telemetry-subtitle');
   const cards = {
     frame:metric('帧 FRAME', {bar:true}), callback:metric('帧回调 CPU', {bar:true}), gpu:metric('GPU 整帧', {bar:true}), load:metric('通道 / 绘制（每帧）'),
-    quality:metric('画质档 / 内部分辨率', {bar:true}), switches:metric('档位切换'), resources:metric('资源（估算）'), stream:metric('流式 / 稳定')
+    quality:metric('画质档 / 内部分辨率', {bar:true}), switches:metric('档位切换'), resources:metric('资源（估算）'), stream:metric('流式 / 稳定'),
+    breakdown:metric('主场景逐项（点“逐项测量”）', {wide:true})
   };
   const grid = element('div', 'telemetry-grid');
   const passes = metric('GPU 通道（逐通道时间戳，区间互相重叠，不可相加，仅供同配置内相对比较）', {wide:true});
@@ -68,13 +70,13 @@ function build() {
   const passNote = element('div', 'metric-sub');
   passes.card.append(passNote);
   // The per-pass bars come right after the whole-frame GPU card; the rest follow and scroll on a short screen.
-  grid.append(cards.frame.card, cards.callback.card, cards.gpu.card, cards.load.card, passes.card, cards.quality.card, cards.switches.card, cards.resources.card, cards.stream.card);
+  grid.append(cards.frame.card, cards.callback.card, cards.gpu.card, cards.load.card, passes.card, cards.quality.card, cards.switches.card, cards.resources.card, cards.stream.card, cards.breakdown.card);
   const previousNote = element('p', 'telemetry-subtitle telemetry-previous');
   previousNote.hidden = true;
   const actions = element('div', 'telemetry-actions');
-  const copy = element('button', '', '复制报告'), save = element('button', '', '下载 JSON'), off = element('button', '', '关闭诊断');
-  for (const button of [copy, save, off]) button.type = 'button';
-  actions.append(copy, save, off);
+  const copy = element('button', '', '复制报告'), save = element('button', '', '下载 JSON'), measure = element('button', '', '逐项测量'), off = element('button', '', '关闭诊断');
+  for (const button of [copy, save, measure, off]) button.type = 'button';
+  actions.append(copy, measure, save, off);
   body.append(subtitle, grid, previousNote, actions);
   root.append(head, body);
 
@@ -94,6 +96,11 @@ function build() {
     link.download = `lonelysail-telemetry-${Math.round(performance.now() / 1000)}s.json`;
     link.click();
     URL.revokeObjectURL(link.href);
+  };
+  // About 20 seconds with the canvas covered; the result joins the report.
+  measure.onclick = () => {
+    measure.disabled = true;
+    measureBreakdown((done, total) => put(measure, `测量中 ${done}/${total}`)).finally(() => { measure.disabled = false; put(measure, '重新测量'); refresh(); });
   };
   off.onclick = () => { writeLocal(SWITCH_KEY, '0'); setSwitch(false); };
   previousNote.onclick = () => { forgetPrevious(); previousNote.hidden = true; };
@@ -139,10 +146,14 @@ function refresh() {
   put(k.switches.sub, q.switches.length ? q.switches.slice(-3).map(s => `${(s.t / 1000).toFixed(0)}s ${s.fromTier ?? na} L${s.fromLevel}→${s.toTier ?? na} L${s.toLevel}`).join('；') : '无');
 
   put(k.resources.value, `纹理 ${res.textures.count} ≈ ${mib(res.textures.bytes)} MiB`);
-  put(k.resources.sub, `缓冲 ${res.buffers.count} ≈ ${mib(res.buffers.bytes)} MiB · 自开启起新建 · 驻留 ${na}`);
+  put(k.resources.sub, `缓冲 ${res.buffers.count} ≈ ${mib(res.buffers.bytes)} MiB · 当前存活，自页面载入起计`);
+  const b = r.breakdown;
+  put(k.breakdown.value, b ? `整帧 ${ms(b.frameMs)} ms · 主场景 ${ms(b.scenePassMs)} ms` : '未测量');
+  put(k.breakdown.sub, b ? b.parts.map(part => `${part.label} ${ms(part.savedMs)}`).join(' · ') + ` · ${b.configuration}` :
+    '轮流关掉海面、陆地与船、天空、索具、雨与浪花，各测数秒，看整帧各省多少毫秒；测量时画面会被遮住约 20 秒');
   const s = st.coast, last = r.events.slice(-1)[0];
   put(k.stream.value, `海岸队列 ${s.tiles + s.scenery + s.groves + s.shoreJobs}`);
-  put(k.stream.sub, `块/景/林/岸 ${s.tiles}/${s.scenery}/${s.groves}/${s.shoreJobs} · 驻留景物 ${s.resident} · 待用模型 ${st.modelsAwaitingUse} · 设备丢失 ${r.stability.deviceLostEvents} · ${r.stability.safeMode ? '安全模式' : '正常模式'}${last ? ` · ${(last.t / 1000).toFixed(0)}s ${last.text}` : ''}`);
+  put(k.stream.sub, `块/景/林/岸 ${s.tiles}/${s.scenery}/${s.groves}/${s.shoreJobs} · 驻留景物 ${s.resident} · 待用模型 ${st.modelsAwaitingUse} · 设备丢失 ${r.stability.deviceLostEvents} · ${r.stability.safeMode ? '安全模式（手册设置页可按原画质重新启航）' : '正常模式'}${last ? ` · ${(last.t / 1000).toFixed(0)}s ${last.text}` : ''}`);
 
   // Only the passes sampled in the configuration drawing now; the title names it and how many frames it has been timed on.
   const config = r.configurations.find(c => c.current);
@@ -188,6 +199,8 @@ function onLoss() {
 // The settings checkbox. ?telemetry=1 turns the panel on for this page without touching the saved setting.
 // checkbox: the manual's setting. corner: the faint word at the top right of the screen; both are the one saved setting.
 function initTelemetrySwitch(checkbox, corner) {
+  // A failure notice copies the full report when the panel is on, and the parts that need no frame history when it is not.
+  setReportSource(() => Telemetry.enabled ? collect(performance.now()) : baseline());
   checkbox.checked = bootQuery.get('telemetry') === '1' || readLocal(SWITCH_KEY) === '1';
   checkbox.addEventListener('change', () => {
     writeLocal(SWITCH_KEY, checkbox.checked ? '1' : '0');
