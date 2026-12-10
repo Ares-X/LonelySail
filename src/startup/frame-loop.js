@@ -37,7 +37,7 @@ function observeVoyagePauses() {
   }
 }
 function advanceFrame(elapsed, betweenFramesMs=0) {
-  if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused(PassagePilot.target)) return;
+  if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused(PassagePilot.target)) return 0;
   const presentDt=Math.min(elapsed,.5);
   const interval=Math.min(presentDt,voyageRate()===3?.25:.5);
   // The skipper still works the sheets at real-time speed in manual cruise.
@@ -70,9 +70,7 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   // sky palette before thunder, meteors and the renderer consume it.
   if (simulated>0) Sky.updateLighting();
   presentVoyage(presentDt,elapsed);
-  if (underway && !Anchorage.point && !CampShore.active && Activity.survival==='aboard') {
-    window.recordLonelySailTime?.(advanced,RenderResolution.level);
-  }
+  return underway && !Anchorage.point && !CampShore.active && Activity.survival==='aboard' ? advanced : 0;
 }
 function frame(now) {
   const paused = modalPaused(PassagePilot.target);
@@ -91,12 +89,12 @@ function frame(now) {
       const advancing=!paused && (preview || bootRoot.dataset.boot==='ready');
       // The diagnostic panel's clocks run only while it is on.
       const probe=Telemetry.enabled;
-      let simulationMs=0, submitMs=0, drew=false;
+      let simulationMs=0, submitMs=0, sailingSeconds=0, drew=false;
       if (advancing) {
         const simStart=measure || probe ? performance.now() : 0;
         if (elapsed>0) {
           const pilot=PassagePilot.target, before=S.simT;
-          advanceFrame(elapsed,betweenFramesMs);
+          sailingSeconds=advanceFrame(elapsed,betweenFramesMs);
           if (pilot && PassagePilot.target===pilot) PassagePilot.measureRate(elapsed,S.simT-before);
         }
         if (probe) simulationMs=performance.now()-simStart;
@@ -117,6 +115,7 @@ function frame(now) {
         nextEcoFrame=!eco ? -Infinity :
           (!due || now-nextEcoFrame>=ecoFrameInterval ? now : nextEcoFrame)+ecoFrameInterval;
       }
+      if (sailingSeconds>0) window.recordLonelySailTime?.(sailingSeconds,RenderResolution.level,elapsed,drew);
       if (probe) Telemetry.frame(now,elapsed,simulationMs,submitMs,performance.now()-callbackStart,drew,paused);
       if (slowFrame && advancing) lastSlowFrameEnd=performance.now();
     }
