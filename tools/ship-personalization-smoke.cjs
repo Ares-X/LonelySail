@@ -35,6 +35,7 @@ async function desktop(page) {
   await page.goto(game); await ready(page);
   const originals=await page.evaluate(()=>Object.fromEntries(sailQA.FLEET.map(ship=>[ship.id,ship.name])));
   await openFleet(page);
+  assert.equal(await page.locator('#fleet-list [data-ship="black-pearl"] .ship-name').textContent(),'永夜');
   const before=await page.locator('#fleet .ship-name').allTextContents();
   assert.deepEqual(new Set(before),new Set(Object.values(originals)));
   assert.equal(await page.locator('#fleet-name').inputValue(),'');

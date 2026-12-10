@@ -26,8 +26,8 @@ test('online Studio gallery, real images, deep link and no-WebGPU state', {timeo
   assert.ok(await page.locator('#gallery-grid button').count()>1);
   await page.locator('#scope-draft').click();
   assert.ok((await page.locator('#gallery-grid button .stage-tag').allTextContents()).every(s=>s.startsWith('草稿')));
-  await page.locator('#gallery-grid button').filter({hasText:'黑珍珠号'}).click();
-  await page.locator('#title').getByText('黑珍珠号').waitFor();
+  await page.locator('#gallery-grid button').filter({hasText:'永夜'}).click();
+  await page.locator('#title').getByText('永夜').waitFor();
   assert.match(await page.locator('#status').textContent(),/草稿/);
   assert.ok(await page.getByRole('link',{name:'查看高清原图 ↗'}).count());
   await page.waitForFunction(()=>document.querySelector('#hero').naturalWidth>0);
@@ -64,6 +64,6 @@ test('online Studio gallery, real images, deep link and no-WebGPU state', {timeo
   await page.reload();
   await page.waitForFunction(()=>document.querySelector('#meta').textContent.includes('green-sea-turtle'));
   await page.goto('http://127.0.0.1:4174/?asset=black-pearl');
-  await page.locator('#title').getByText('黑珍珠号').waitFor();
+  await page.locator('#title').getByText('永夜').waitFor();
   assert.deepEqual(errors,[]);
 });
