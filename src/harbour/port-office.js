@@ -23,6 +23,7 @@ import { setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from './contracts.js';
 import { compassPoint } from '../core/math.js';
 import { underway } from '../voyage/state.js';
+import { StoryEvents } from '../story/events.js';
 
 const PortOffice = {
   tab:'freight', busy:false,
@@ -61,7 +62,7 @@ const PortOffice = {
   },
   checkpoint() { Freight.checkpoint(); HarbourContracts.checkpoint(); },
   visit(tab) {
-    this.tab=tab; this.readLetter=false;
+    this.tab=tab; this.readLetter=false; this.viewedMarket=null;
     if (tab==='voyages') VoyageLog.flush(true);
     this.status.textContent='';
     this.refresh();
@@ -84,7 +85,7 @@ const PortOffice = {
     if (!port) this.greeted=null;
     else if (!tab && port.id!==this.greeted) { this.greeted=port.id; tab=this.dueHere(port)[0]; }
     this.tab=tab || this.tab; this.readLetter=readLetter;
-    if (!this.panel.open) {this.checkpoint(); UI.togglePanel('port-office');}
+    if (!this.panel.open) {this.checkpoint(); this.viewedMarket=null; UI.togglePanel('port-office');}
     this.status.textContent='';
     this.refresh();
   },
@@ -124,6 +125,7 @@ const PortOffice = {
     this.content.replaceChildren();
     if (!Ledger.loaded) {this.content.textContent=Ledger.error || '正在读取航海账本…'; return;}
     const contract=HarbourContracts.forTab(this.tab);
+    if (this.tab==='market' && port && this.viewedMarket!==port.id) {this.viewedMarket=port.id; StoryEvents.emit('fishmarket',port.id);}
     if (['market','fishhold','tackle'].includes(this.tab)) FishMarket.render(this.content,this.tab);
     else if (this.tab==='shipyard') Shipyard.render(this.content);
     else if (contract) contract.office(this.content,port);

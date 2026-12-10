@@ -207,9 +207,11 @@ function chartLeg(x,z,toX,toZ) {
   const dx=Globe.dx(toX-x), dz=toZ-z;
   return {x:x+dx,z:toZ,range:Math.hypot(dx,dz),bearing:bearingDeg(Math.atan2(-dx,dz))};
 }
+// The harbour whose berth holds this point, if any.
+const harbourNear=(x,z)=>HARBOURS.find(p=>chartLeg(x,z,p.x,p.z).range<=p.radius) || null;
 
 export {
-  DEPARTURE, Globe, HARBOURS, SeaRegions, chartedIsland, chartedLandmarks, chartLeg, chartedWorldLand,
+  DEPARTURE, Globe, HARBOURS, SeaRegions, chartedIsland, chartedLandmarks, chartLeg, chartedWorldLand, harbourNear,
   coastalBedrock, devilReef, distantSeaBounds, distantSeaWeights, elderBanks, homeBayBerth,
   homeBayShore, inkSeaMark, moonGateIsland, moonGateSight, nearSeaBounds, nearSeaWeights,
   pineIsland, pineLandingWater, sleeperBank, tabletSite, turtleHabitat, templeSite

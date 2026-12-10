@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {buildSync} = require('esbuild');
 const {stageShaders} = require('./wgsl-sources.cjs');
+const storyContent = require('./story-content.cjs');
 
 // The bundle is built from a copy of the sources in which the WGSL modules are minified and, for an entry that draws
 // only some of the shader programs (the website observer), limited to those: esbuild's synchronous API takes no plugins
@@ -23,6 +24,7 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
       target: 'es2022',
       charset: 'utf8',
       loader: {'.wgsl': 'text'},
+      define: {STORY_CONTENT: JSON.stringify(storyContent({test: diagnostics}))},
       minify: true,
       legalComments: 'eof',
       banner: {js: '/*! Three.js\n' + license + '*/'},

@@ -24,6 +24,7 @@ import { Freight, renderWaveDifficulty } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { FogVoyage } from './fog-voyage.js';
 import { MailboatRenderer } from '../render/passes/mailboat.js';
+import { StoryEvents } from '../story/events.js';
 
 const MailRelay = {
   ...mailRelayBook,
@@ -172,7 +173,7 @@ const MailRelay = {
       }
       throw Error('这一步需要再看一眼班表。');
     });
-    if (key==='exchange') this.handAt={id:j.id,time:S.simT};
+    if (key==='exchange') {this.handAt={id:j.id,time:S.simT}; StoryEvents.emit('mailbag',j.line);}
     if (['exchange','cancel','deliver','resume'].includes(key) && /^(mail-relay-|relay-pickup$)/.test(Chart.target?.id||'')) {
       if (PassagePilot.target) PassagePilot.stop();
       Chart.select(null);Chart.updateRoute();
