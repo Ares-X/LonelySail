@@ -32,6 +32,9 @@
 #office-tabs button[aria-pressed=true]{color:#fff1c9;background:#314955;border-color:#b99e6a66;box-shadow:inset 2px 0 #e3bd7c}
 #office-tabs button[aria-pressed=true] svg{color:#f4ce91}
 #office-tabs .station-name{display:none}
+/* Business waiting at this harbour: deliverable cargo, fish in the hold, a hull to mend. */
+#office-tabs button{position:relative}
+#office-tabs button[data-due]::after{content:"";position:absolute;top:9px;left:24px;width:7px;height:7px;border-radius:50%;background:#f0c57d;box-shadow:0 0 0 2px #1a323e}
 #office-desk{min-width:0;min-height:0;display:flex;flex-direction:column;background:#f4efdf}
 #office-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ac9e7e transparent;padding:9px 26px 22px;color:var(--ledger-ink);font:14px/1.55 var(--sans);background:linear-gradient(115deg,#f9f5e9,#f0eadb)}
 #office-content h3{color:#344b3d;font:650 19px/1.32 var(--serif);margin:16px 0 8px}
@@ -122,10 +125,11 @@
   #port-office[open]:not(.reading-letter){grid-template: auto auto minmax(0,1fr) / minmax(0,1fr)}
   #port-office .panel-head{min-height:79px;gap:8px;padding:11px 14px;background-size:100% 100%,auto 160%;background-position:center,center}
   #office-title{font-size:25px}.office-location{font-size:11px}.office-purse{font-size:13px}
-  #office-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:5px 8px;border:0;overflow:visible}
+  #office-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:5px 6px;border:0;overflow:visible}
   .office-stations{display:contents}.office-stations h3,#office-tabs .station-full{display:none}
   #office-tabs .station-name{display:inline}
-  #office-tabs button{min-width:0;min-height:44px;justify-content:center;gap:5px;padding:4px 1px;font-size:13px}
+  #office-tabs button{min-width:0;min-height:44px;justify-content:center;gap:4px;padding:4px 1px;font-size:13px}
+  #office-tabs button[data-due]::after{top:6px;left:calc(50% - 20px)}
   #office-tabs button[aria-pressed=true]{box-shadow:inset 0 -2px #e3bd7c}
   #office-tabs button svg{width:17px;height:17px}
   #office-content{padding:1px 15px 18px}#office-content h3{font-size:18px;margin:14px 0 8px}
