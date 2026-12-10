@@ -49,6 +49,8 @@ dialog::backdrop{background:rgba(6,18,22,.56)}
    leave at once, and never move more than a few pixels. Off when the player
    asks for reduced motion. */
 :root{--ease-settle:cubic-bezier(.22,.8,.24,1);--t-press:90ms;--t-quick:160ms;--t-panel:240ms}
+/* The settings switch calms the interface the same way the system preference does. */
+html[data-motion=calm] :is(*,*::before,*::after,::backdrop){transition:none!important;animation:none!important}
 @media(prefers-reduced-motion:no-preference){
   /* Panels and menus rise into place. Closing is immediate: nothing lingers over the sea. */
   dialog[open],#deck-tools:popover-open{transition:opacity var(--t-panel) var(--ease-settle),translate var(--t-panel) var(--ease-settle)}

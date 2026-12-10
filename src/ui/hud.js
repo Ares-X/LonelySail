@@ -201,6 +201,14 @@ const UI = {
       showSetting(quality);
       writeLocal('lone-sail.quality', quality.value);
     });
+    const calm=byId('calm-interface');
+    calm.checked=readLocal('lone-sail.calm-interface')==='1';
+    const applyCalm=()=>{ if (calm.checked) document.documentElement.dataset.motion='calm'; else delete document.documentElement.dataset.motion; };
+    applyCalm();
+    calm.addEventListener('change',()=>{
+      writeLocal('lone-sail.calm-interface',calm.checked?'1':'0');
+      applyCalm();
+    });
     this.previewHotkeys = readLocal('lone-sail.preview-hotkeys') !== '0';
     const previewKeys = byId('preview-hotkeys');
     previewKeys.checked = this.previewHotkeys;
