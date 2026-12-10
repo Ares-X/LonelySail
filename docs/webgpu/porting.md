@@ -146,6 +146,12 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **场景目标的显存分配**：`resize()` 在 `pushErrorScope('out-of-memory')` 里分配，答复异步，`RT.confirming` 为真时 `drawVoyageFrame` 不画；失败就按基线的降档重试。同步跑帧的脚本（`sailQA.render()` 循环）换档或改尺寸后要先让微任务跑一轮（`configureScene` 已经等了）。
 - **设备丢失**：`device.lost`（原因不是 `destroyed`）走 `haltVoyage` 与自动重载一次，见 `graphics-recovery.js`；不在原地重建资源。
 
+### 手写船体与船影源码
+
+`vessel-shadow.vert.wgsl` 是船体正片和船影共同使用的顶点源码：帆面、桅杆、索具在两条管线按同一姿态变形。`boat.frag.wgsl` 负责船体材质及其采样的阴影；这两份由人维护，不重新翻译。改帆装时应对比收帆、满帆、正负风压与桅脚固定点，不只看一张船的静帧。材质按原有顺序取默认反射率，不能用看似接近的表值代替。
+
+`vessel-shadow.frag.wgsl` 是不写颜色的空深度片元，同时也是 `three-cargo-depth` 的阶段，继续保留译稿，未移入手写名单。`filtered-rigging` 是另一个程序，不是这个共用的船影顶点。
+
 ## 7. 点精灵改成实例化四边形（已定，`pts` 已按此移植）
 
 六个程序：glow、marine snow、pts、released crest droplets、whale exhalation、windblown sea spray。统一做法，全部在脚本和 `gpu.js` 里，各通道不各写一套。
