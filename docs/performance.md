@@ -74,13 +74,14 @@ ANGLE Metal 的查询边界会影响命令缓冲区提交，细分耗时应结�
 
 ### 导出报告
 
-面板底部「复制报告」与「下载 JSON」得到同一份本地 JSON，不上传。内容只有计时、计数、图形配置与浏览器给出的适配器描述，没有存档内容、船位坐标或玩家身份。设备丢失时页面会以低显存模式重载一次，丢失前保存的紧凑快照（最近 30 秒摘要与 12 条事件）留在本标签页的会话存储里，重载后面板提示「有中断快照」，导出时放进 `previousSession`。
+面板底部「复制报告」与「下载 JSON」得到同一份本地 JSON，不上传。内容只有计时、计数、图形配置、浏览器给出的适配器描述与系统信息（系统和浏览器版本、处理器核数、内存档位、屏幕），没有存档内容、船位坐标或玩家身份。设备丢失时页面会以低显存模式重载一次，丢失前保存的紧凑快照（最近 30 秒摘要与 12 条事件）留在本标签页的会话存储里，重载后面板提示「有中断快照」，导出时放进 `previousSession`。
 
-`schema` 为 `lonelysail-telemetry/2`（第 2 版起逐通道时间按渲染配置分开保存），顶层字段：
+`schema` 为 `lonelysail-telemetry/3`（第 2 版起逐通道时间按渲染配置分开保存，第 3 版加入 `system` 与 `backend.capabilities`），顶层字段：
 
 - `generatedAt`、`uptimeMs`、`windowSeconds`（30）。
 - `build`：`id`（网页版取游戏脚本文件名中的 16 位指纹，单文件版为 null）、`edition`（`web` 或 `single-file`）、`userAgent`。
-- `backend`：`api`（`webgpu`）、`adapter`（`vendor`、`architecture`、`device`、`description`）、`timestampQuery`、`maxTextureDimension2D`。
+- `system`：浏览器报告的系统信息（`src/diagnostics/system.js`）。`source` 为 `client-hints`（Chromium 系，版本精确）或 `user-agent`（Safari、Firefox 只能读用户代理字符串，macOS 版本固定报 10.15.7）；`os`、`osVersion`、`browser`、`browserVersion`、`architecture`、`bitness`（仅 Chromium 系）、`mobile`、`cpuCores`、`memoryGB`（仅 Chromium 系，取整到 2 的幂、最多 8）、`screen`（`width`、`height`、`colorDepth`）、`colorGamut`（`srgb`、`p3`、`rec2020`）、`hdr`。Windows 的 `os.version` 写成 `11 (15.0.0)` 这样，平台版本 13 及以上是 Windows 11。
+- `backend`：`api`（`webgpu`）、`adapter`（`vendor`、`architecture`、`device`、`description`）、`timestampQuery`、`maxTextureDimension2D`、`capabilities`（`fallbackAdapter`（软件适配器为 true，浏览器不报时为 null）、`canvasFormat`、`features`（设备已启用）、`adapterFeatures`（适配器支持）、`limits`（纹理尺寸、缓冲与绑定、颜色附件、计算工作组等 11 项上限）、`wgslLanguageFeatures`）。
 - `graphics`：`tier`、`automatic`、`level`、`eco`、`safeMode`、`canvas`、`internal`、`devicePixelRatio`、`pixelLimit`、`configuration`（当前配置的 id）、`pipelinesCompiling`、`switches`（每项 `t`、`fromLevel`、`toLevel`、`fromTier`、`toTier`、`from`、`to`）。
 - `frame`：`paused`、`intervalMs`、`presentMs`（各含 `count`、`p50`、`p95`、`p99`、`mean`、`max`、`onePercentLow`、`over40`、`over100`）、`rafFps`、`presentFps`。
 - `cpu`：`callbackMs`、`simulationMs`、`submitMs`（同上结构）。
