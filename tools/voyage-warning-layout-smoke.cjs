@@ -60,7 +60,7 @@ async function main() {
         route.hidden=false;
         route.lastElementChild.textContent='循标远航 · 灯岬港 · 2.8 海里';
         mission.hidden=false;
-        mission.querySelector('strong').textContent='雾里回灯岬';
+        mission.querySelector('strong').textContent='雾里的赭帆';
         mission.querySelector('p').textContent='跟着同行渔船，从薄雾里返回灯岬。';
         const r=route.getBoundingClientRect(), m=mission.getBoundingClientRect(),
           w=alert.getBoundingClientRect(), t=toast.getBoundingClientRect();
