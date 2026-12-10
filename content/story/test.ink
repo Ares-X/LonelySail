@@ -54,7 +54,7 @@ INCLUDE main.ink
 -> END
 
 === test_camp ===
-# on: camp windcut-pines
+# on: camp
 测试：登岸营地。
 ~ learn("test_camped")
 -> END
