@@ -1,7 +1,9 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "rain" (vert, GLSL sha256 f3c41221085a).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: clip Z mapped from -w..w to 0..w; uniform arrays padded to a 16-byte stride: uPassageAxis.
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
+// Hand-maintained since the lit rain of the prologue (Issue #322). Translated from WebGL2 baseline 5d56a38, program "rain" (vert);
+// tools/webgpu/translate.cjs no longer writes it. Clip Z mapped from -w..w to 0..w; uPassageAxis padded to a 16-byte stride.
+// Besides sky and lightning, each drop catches the boat lantern and the nearest lighthouse beam, brightest when it lies
+// between the eye and the light (forward scattering).
+// A future rewrite must keep the lantern and beacon blocks; compare it on the prologue (?practice=prologue&scene=rain-lighthouse)
+// at night with the lantern lit, since the daytime calm and storm scenes never reach them.
 struct Padded_vec2_f32 {
     value: vec4<f32>,
 }
@@ -34,6 +36,9 @@ struct gl_DefaultUniformBlock {
     uCampBounds: vec4<f32>,
     uCampOrigin: vec2<f32>,
     uCampHeights: vec2<f32>,
+    uLantern: vec4<f32>,
+    uBeacon: vec4<f32>,
+    uBeaconTurn: vec2<f32>,
 }
 
 struct gl_PerVertex {
@@ -1275,6 +1280,26 @@ fn main_1() {
         let _e836 = toward;
         let _e841 = vRainLight;
         vRainLight = (_e841 + ((vec3<f32>(0.43f, 0.49f, 0.61f) * (2.5f * _e833)) * (0.12f + (0.97f * pow(_e836, 4f)))));
+    }
+    // The lantern: an oil lamp lights the drops within a few metres of the boat and none past 14 m.
+    if (unnamed.uLantern.w > 0.001f) {
+        let toLamp = unnamed.uLantern.xyz - p_3;
+        let near = dot(toLamp, toLamp);
+        let ahead = max(0f, dot(sight, toLamp) * inverseSqrt(max(near, 1f)));
+        let reach = 1f - smoothstep(36f, 196f, near);
+        vRainLight = vRainLight + vec3<f32>(1f, 0.6f, 0.26f) * (unnamed.uLantern.w * reach / (1f + near * 0.12f)) * (0.25f + 1.6f * pow(ahead, 6f));
+    }
+    // The lighthouse: drops inside either of its two opposed beams, which widen as they reach out.
+    if (unnamed.uBeacon.w > 0.001f) {
+        let fromLens = p_3 - unnamed.uBeacon.xyz;
+        let along = dot(fromLens.xz, unnamed.uBeaconTurn);
+        let off = sqrt(max(dot(fromLens, fromLens) - along * along, 0f));
+        let radius = 1.4f + 0.052f * abs(along);
+        let inside = 1f - smoothstep(0.35f * radius, radius, off);
+        if (inside > 0f) {
+            let ahead = max(0f, -dot(sight, fromLens) / max(length(fromLens), 1f));
+            vRainLight = vRainLight + vec3<f32>(1f, 0.86f, 0.66f) * (unnamed.uBeacon.w * inside / (1f + along * along * 0.000004f)) * (0.3f + 2.4f * pow(ahead, 8f));
+        }
     }
     let _e843 = weight_1;
     let _e844 = px;
