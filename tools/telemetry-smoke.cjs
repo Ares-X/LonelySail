@@ -92,15 +92,24 @@ const timingShape = value => {
 const forbiddenKeys = new Set(['x', 'z', 'y', 'lat', 'lon', 'latitude', 'longitude', 'position', 'pos', 'coords', 'coordinates', 'heading',
   'save', 'ledger', 'account', 'captain', 'coins', 'logbook', 'navigation', 'freight', 'name', 'email', 'userId', 'playerId', 'token']);
 function validate(report, {gpu}) {
-  assert.deepEqual(Object.keys(report), ['schema', 'generatedAt', 'uptimeMs', 'windowSeconds', 'build', 'backend', 'graphics', 'frame', 'cpu', 'gpu', 'configurations',
+  assert.deepEqual(Object.keys(report), ['schema', 'generatedAt', 'uptimeMs', 'windowSeconds', 'build', 'system', 'backend', 'graphics', 'frame', 'cpu', 'gpu', 'configurations',
     'geometry', 'resources', 'streaming', 'stability', 'events', 'eventsDropped', 'previousSession']);
-  assert.equal(report.schema, 'lonelysail-telemetry/2');
+  assert.equal(report.schema, 'lonelysail-telemetry/3');
   assert.ok(!Number.isNaN(Date.parse(report.generatedAt)));
   assert.equal(report.windowSeconds, 30);
   assert.deepEqual(Object.keys(report.build), ['id', 'edition', 'userAgent']);
   assert.ok(['web', 'single-file'].includes(report.build.edition));
   assert.equal(report.backend.api, 'webgpu');
+  assert.deepEqual(Object.keys(report.system), ['source', 'os', 'osVersion', 'browser', 'browserVersion', 'architecture', 'bitness', 'mobile', 'cpuCores', 'memoryGB', 'screen', 'colorGamut', 'hdr']);
+  assert.ok(['client-hints', 'user-agent'].includes(report.system.source));
+  // Headless Chromium answers client hints: the browser and its version must come through.
+  assert.equal(report.system.browser, 'Chrome');
+  assert.match(report.system.browserVersion, /^\d+\.\d+/);
+  assert.ok(report.system.os && report.system.cpuCores > 0);
   assert.deepEqual(Object.keys(report.backend.adapter), ['vendor', 'architecture', 'device', 'description']);
+  const capabilities = report.backend.capabilities;
+  assert.deepEqual(Object.keys(capabilities), ['fallbackAdapter', 'canvasFormat', 'features', 'adapterFeatures', 'limits', 'wgslLanguageFeatures']);
+  assert.ok(capabilities.limits.maxTextureDimension2D >= 8192 && Array.isArray(capabilities.features));
   assert.equal(typeof report.backend.timestampQuery, 'boolean');
   assert.deepEqual(Object.keys(report.graphics), ['tier', 'automatic', 'level', 'eco', 'safeMode', 'canvas', 'internal', 'devicePixelRatio', 'pixelLimit', 'configuration', 'pipelinesCompiling', 'switches']);
   assert.ok(Number.isInteger(report.graphics.pipelinesCompiling) && report.graphics.pipelinesCompiling >= 0 && Array.isArray(report.graphics.switches));
