@@ -275,7 +275,11 @@ function main() {
     return;
   }
   const dir = path.join(root, 'src/shaders/wgsl'), files = new Map(), lines = [], entries = [];
-  fs.rmSync(dir, {recursive:true, force:true}); fs.mkdirSync(dir, {recursive:true});
+  // A shared stage is keyed by its *translated* text below, even if the checked-in file is
+  // hand-maintained: the depth and coverage resolves must keep importing the island vertex module.
+  const handwritten = new Set(['filtered-rigging.vert.wgsl', 'filtered-rigging.frag.wgsl']);
+  for (const file of handwritten) if (!fs.existsSync(path.join(dir, file))) throw Error('Missing handwritten WGSL: ' + file);
+  const outputs = new Set();
   for (const [id, options] of Object.entries(ported)) {
     const program = inventory.programs.find(p => p.id === id);
     if (!program) throw Error('Not in the inventory: ' + id);
@@ -286,13 +290,20 @@ function main() {
       if (!files.has(key)) {
         const variable = id.replace(/-(\w)/g, (_, c) => c.toUpperCase()) + (stage === 'vert' ? 'Vert' : 'Frag');
         files.set(key, variable);
-        fs.writeFileSync(path.join(dir, `${id}.${stage}.wgsl`), header(id, program.name, stage, t, patches[stage]) + out[stage]);
+        const file = `${id}.${stage}.wgsl`;
+        outputs.add(file);
+        if (!handwritten.has(file)) fs.writeFileSync(path.join(dir, file), header(id, program.name, stage, t, patches[stage]) + out[stage]);
         lines.push(`import ${variable} from './${id}.${stage}.wgsl';`);
       }
       names[stage] = files.get(key);
     }
     entries.push(`  ${JSON.stringify(id)}: {vert:${names.vert}, frag:${names.frag}}`);
   }
+  for (const file of handwritten) if (!outputs.has(file)) throw Error('Handwritten WGSL no longer present in the stage index: ' + file);
+  // Remove retired generated stages only after the new stage list is complete, never authored files.
+  for (const file of fs.readdirSync(dir))
+    if (file.endsWith('.wgsl') && !outputs.has(file) && fs.readFileSync(path.join(dir, file), 'utf8').startsWith('// Machine-translated, unedited.'))
+      fs.unlinkSync(path.join(dir, file));
   fs.writeFileSync(path.join(dir, 'index.js'), `// Written by tools/webgpu/translate.cjs from the WebGL2 baseline ${BASELINE.slice(0, 7)}.\n${lines.join('\n')}\n\nexport const WGSL = {\n${entries.join(',\n')}\n};\n`);
   console.log(`${entries.length} programs, ${files.size} modules → ${path.relative(root, dir)}`);
 }
