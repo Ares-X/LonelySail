@@ -158,7 +158,7 @@ async function entry(browser, base) {
     const url = new URL(base);
     url.search = new URLSearchParams({seed:String(captureSeed),test:''});
     await page.goto(url.href,{timeout:120000});
-    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded || document.querySelector('#err button'),null,{timeout:120000});
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded || document.querySelector('#err-retry'),null,{timeout:120000});
     assert.ok(await page.evaluate(()=>!!window.sailQA?.rendererReady),await page.locator('#err').innerText());
 
     // Take the helm before fixing the ship clock for the two lighting measurements.

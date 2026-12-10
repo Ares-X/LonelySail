@@ -42,7 +42,7 @@ async function checkDownload(browser) {
     assert.deepEqual(await page.evaluate(()=>[sailQA.underway,sailQA.Snd.ctx===gestureContext]),[true,true]);
     await page.goto('http://127.0.0.1:'+server.address().port+'/partial');
     assert.equal(await page.locator('html').getAttribute('data-boot'),'error');
-    assert.ok(await page.locator('#err button').isVisible());
+    assert.ok(await page.locator('#err-retry').isVisible());
     assert.match(await page.locator('#err').textContent(),/未完整载入/);
   } finally {
     finishDownload?.();

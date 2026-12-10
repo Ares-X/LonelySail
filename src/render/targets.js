@@ -71,6 +71,9 @@ const RenderResolution = {
   automatic: true, eco: false, level: Number.isInteger(rememberedLevel) && rememberedLevel>=4 && rememberedLevel<=6 ? rememberedLevel : 6, seconds: 0, frames: 0, fastSeconds: 0,
   slowFrames:0, cpuFrames:0, stalls:0, gpuSeconds:0, gpuSamples:0, trialCadence:0, unhelpfulCadence:0,
   justRaised:false, rejectedLevel:0, raiseDelay:8,
+  // The diagnostic breakdown holds the level while it draws partial frames, which would read as spare GPU time, and
+  // scales the scene buffers (measureScale, linear) to tell the cost that follows the pixel count from the one that does not.
+  held:false, measureScale:1,
   trialStartLevel:0, trialStartGpu:null, rejectedGpuTime:null,
   profile() {
     if (RT.pixelLimit<Infinity) return renderProfiles.low;
@@ -93,6 +96,7 @@ const RenderResolution = {
     return this.eco ? 1/30+.003 : .028;
   },
   observe(elapsed,simulation=0,gpu=null) {
+    if (this.held) return;
     const gpuBudget=this.eco ? .032 : .016;
     const gpuHasRoom=gpu!==null && gpu<gpuBudget-.001;
     // One stall can be shader startup or a suspended page. A run of stalls
@@ -288,7 +292,7 @@ function resize() {
   const limit=device.limits.maxTextureDimension2D;
   const width=Math.max(1,RenderResolution.width), height=Math.max(1,RenderResolution.height);
   const requested=Math.min(RenderResolution.density(),limit/width,limit/height);
-  const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)));
+  const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)))*RenderResolution.measureScale;
   const w=Math.max(16,Math.floor(width*scale)), h=Math.max(16,Math.floor(height*scale));
   const profile=RenderResolution.profile();
   if (w===RT.w && h===RT.h && profile===RT.profile) return false;

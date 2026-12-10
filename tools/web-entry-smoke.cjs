@@ -388,12 +388,12 @@ async function failedAsset(page,site) {
     return fail ? route.fulfill({status:503,body:'temporarily unavailable'}) : route.continue();
   });
   await page.goto(site.url,{waitUntil:'domcontentloaded'});
-  await page.locator('#err button').waitFor();
+  await page.locator('#err-retry').waitFor();
   assert.ok(attempts>0);
   assert.equal(await page.locator('html').getAttribute('data-boot'),'error');
   assert.equal(await page.locator('html[data-underway]').count(),0);
   const before=attempts;fail=false;
-  await page.locator('#err button').click();
+  await page.locator('#err-retry').click();
   await page.locator('html[data-boot=ready]').waitFor();
   assert.ok(attempts>before);
   assert.equal(await page.locator('#err').innerText(),'');
@@ -644,7 +644,7 @@ async function checkIcons(page, online) {
 }
 
 async function retryAndDirectVoyage(page, site) {
-  const retry = page.locator('#err button');
+  const retry = page.locator('#err-retry');
   for (const [failure, message] of [['missing', /下载失败/], ['empty', /未完整载入/]]) {
     site.scriptFailure = failure;
     await page.goto(site.url + '?scene=13');
@@ -719,7 +719,7 @@ async function missingAudio(page, site) {
   site.audioFailure = true;
   try {
     await page.goto(site.url,{waitUntil:'domcontentloaded'});
-    const retry=page.locator('#err button');
+    const retry=page.locator('#err-retry');
     await retry.waitFor();
     assert.equal(await page.locator('html').getAttribute('data-boot'),'error');
     assert.equal(await page.locator('html[data-underway]').count(),0);

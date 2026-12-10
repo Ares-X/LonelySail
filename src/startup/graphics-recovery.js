@@ -1,5 +1,5 @@
 import { Activity } from '../voyage/activity.js';
-import { bootRoot, graphicsRecoveryKey, graphicsRecoveryMode, savePendingDeparture, showError } from './cover-state.js';
+import { bootRoot, graphicsLossKey, graphicsRecoveryKey, graphicsRecoveryMode, savePendingDeparture, showError } from './cover-state.js';
 import { adapter, canvas, device } from '../render/context.js';
 import { RT, RenderResolution } from '../render/targets.js';
 import { haltVoyage } from './runtime-status.js';
@@ -71,6 +71,10 @@ const renderer=[adapter.info.vendor,adapter.info.architecture,adapter.info.descr
 device.lost.then(info => {
   // device.destroy() is the page's own doing, not a loss.
   if (info.reason==='destroyed') return;
+  // What was drawing when it was lost, for the performance report of the safe-mode page that follows.
+  writeSession(graphicsLossKey,JSON.stringify({atUptimeMs:Math.round(performance.now()),reason:info.reason,message:info.message,renderer,
+    scenePresented,safeMode:graphicsRecoveryMode,canvas:[canvas.width,canvas.height],internal:[RT.w,RT.h],level:RenderResolution.level,
+    devicePixelRatio}));
   // Remember the first failure before any reload, including a manual browser refresh.
   if (!writeSession(graphicsRecoveryKey,'1')) {
     const url=new URL(location.href);
