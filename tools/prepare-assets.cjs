@@ -13,7 +13,6 @@ const isDigest = hash => typeof hash === 'string' && sha256.test(hash);
 
 function readLock(root) {
   const file = path.join(root, lockFile);
-  if (!fs.existsSync(file)) return null; // The existing tracked assets still supply builds before cutover.
   const {assetsCommit, manifestUrl, sha256: hash} = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!/^[a-f0-9]{40}$/.test(assetsCommit) || !isDigest(hash) || typeof manifestUrl !== 'string') {
     throw Error('Invalid asset lock: ' + file);
@@ -94,24 +93,21 @@ async function download(url, fetchAsset) {
 
 function preparedManifest(root) {
   const lock = readLock(root);
-  if (!lock) return null;
   const bytes = readBytes(root, cachedManifest(lock));
   if (!bytes) throw Error('Run npm run assets:prepare before checking the formal assets.');
   return parseManifest(bytes, lock);
 }
 
 function assetReader(root) {
-  const files = preparedManifest(root);
-  const allowed = files && new Set(files.map(file => file.path));
+  const allowed = new Set(preparedManifest(root).map(file => file.path));
   return name => {
-    if (allowed && !allowed.has(name)) throw Error('Unpinned formal asset: ' + name);
+    if (!allowed.has(name)) throw Error('Unpinned formal asset: ' + name);
     return fs.readFileSync(path.join(root, name));
   };
 }
 
 async function prepareAssets(root, fetchAsset = fetch) {
   const lock = readLock(root);
-  if (!lock) return null;
   const summary = {manifestGETs:0, objectGETs:0, bytes:0, cacheHits:0, alreadyRestored:0, restored:0};
   const manifestCache = cachedManifest(lock);
   let manifestBytes = readBytes(root, manifestCache);
