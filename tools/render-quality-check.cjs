@@ -10,11 +10,12 @@ const {transformSync}=require('esbuild');
 // Timing comes from repeatable frame and occasional asynchronous GPU samples.
 const source=fs.readFileSync(path.join(__dirname,'../src/render/targets.js'),'utf8');
 const {code}=transformSync(source,{format:'cjs'});
-function controller(eco=false,level=6) {
+function controller(eco=false,level=6,remembered=null) {
   const module={exports:{}};
   const imports={
     '../startup/cover-state.js':{graphicsRecoveryMode:false},
-    './context.js':{canvas:{clientWidth:1920,clientHeight:1080},gl:{}},
+    './context.js':{canvas:{clientWidth:1920,clientHeight:1080},gl:{},adapter:{info:{vendor:'test'}}},
+    '../storage/keys.js':{readLocal:()=>remembered,writeLocal:()=>true},
     '../startup/runtime-status.js':{}, './gpu.js':{canTimeFrames:false}
   };
   vm.runInNewContext(code,{
@@ -25,7 +26,8 @@ function controller(eco=false,level=6) {
     window:{devicePixelRatio:1},navigator:{vendor:'Google Inc.'},ResizeObserver:class {observe(){}},performance
   });
   const resolution=module.exports.RenderResolution;
-  resolution.eco=eco;resolution.level=level;
+  resolution.eco=eco;
+  if(level!==null)resolution.level=level;
   return resolution;
 }
 function run(resolution,{interval,gpu=()=>null,cpu=()=>.001,frames=1800}) {
@@ -134,4 +136,10 @@ test('reset after an explicit user choice preserves full quality',()=>{
   resolution.level=6;
   resolution.observe(0);
   assert.equal(resolution.level,6);
+});
+
+test('a session starts at the level this GPU last settled on, and ignores a damaged value',()=>{
+  assert.equal(controller(false,null,'5').level,5);
+  assert.equal(controller(false,null,'4').level,4);
+  for(const damaged of [null,'3','7','5.5','x'])assert.equal(controller(false,null,damaged).level,6);
 });

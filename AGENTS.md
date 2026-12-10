@@ -21,6 +21,7 @@
 
 ## 协作与交接
 
+- 需求可以只给一句玩家观察或目标；不用让提需求的人补技术提示词。画面、动态、玩法和性能改动按[短需求开发流程](docs/agent-development-workflow.md)，由执行者补基线、范围和验收，再动手。
 - 先看相关 Issue、PR 与最新 `release/next`，复用已有结论；只在代码变化、证据不足或出现反例时重新研究。优先更新已有 Issue；复杂问题写基准 commit、源码永久链接、根因与证据、修复步骤和验收命令。
 - 交接时直接给可用片段或提交链接，注明来源、许可和验证状态，记录能避免重复探索的失败尝试。持续审计的报告记录基准 SHA、覆盖模块、相关 Issue 和待查事项。
 - 外部代理按标签领活，不碰固定线程正在改的文件。`codex-ok`：需要实际运行验收的工作，Issue 写明验收命令，PR 附实测结果。`gpt-ok`：不需运行的调研、草稿和翻译，以 Issue 评论或补丁交付并标明“未运行”，不直接开 PR。
@@ -30,4 +31,4 @@
 
 - 从实际拥有数据或行为的模块直接导入；新玩法在模拟或绘制的对应阶段接入。港务委托在功能模块里定义账本分节、页签和航标，在 `src/harbour/contracts.js` 登记；货款、奖励与完成状态通过同一次账本事务提交。
 - 固定模拟时间或读取 GPU 计数用工具侧的诊断构建；公网与离线版都用正式构建。
-- 新增或改善模型、道具、动物、植被、建筑时，先查[素材索引](assets/catalog.json)和允许修改、商用、随游戏分发的现成素材并优先改造；自制时在 PR 说明理由。从游戏入口检查比例、光照、遮挡和性能。细节见[素材指南](docs/asset-library.md)。候选/正式资产、版本包、必要原始输入、可复现源码及验收统一遵循[素材生产与交付规范](docs/asset-production.md)，不能只交复杂资产的 GLB 而丢失可修改的源码。
+- 素材制作、版本包和候选提交走 [LonelySail-Assets](https://github.com/Ares-X/LonelySail-Assets)，遵循其[素材生产与交付规范](https://github.com/Ares-X/LonelySail-Assets/blob/main/docs/asset-production.md)。先查[素材索引](https://github.com/Ares-X/LonelySail-Assets/blob/main/assets/catalog.json)，优先改造许可兼容的现成素材。游戏接入时更新 `assets.lock.json`，从游戏入口检查比例、光照、遮挡和性能。

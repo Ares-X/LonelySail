@@ -10,6 +10,7 @@ const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
 const {addLocalCache} = require('./local-cache.cjs');
+const {assetReader, prepareAssets} = require('./prepare-assets.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
@@ -32,9 +33,10 @@ function assemble() {
 
 function renderEdition(online, code, {page, startup}, previewSite, cacheRelease = false) {
   const files = new Map(), media = new Map();
+  const readAsset = assetReader(root);
   function assetURL(file) {
     if (media.has(file)) return media.get(file);
-    const bytes = fs.readFileSync(path.join(root, file));
+    const bytes = readAsset(file);
     const ext = path.extname(file);
     if (!mime[ext]) throw Error('Unknown media format: ' + file);
     const url = online ? file.slice(0, -ext.length) + '.' + digest(bytes) + ext
@@ -129,12 +131,13 @@ function write(files, dir) {
   }
 }
 
-function main() {
+async function main() {
   const pages = path.join(root, 'dist');
   const command = process.argv[2];
   if (command && !['--check', '--web', '--pages'].includes(command)) {
     throw Error('Usage: node tools/build-game.cjs [--web|--check]');
   }
+  await prepareAssets(root);
   const files = renderBuild(true, {checkSources: true});
   if (command === '--check') {
     require('./check-source.cjs')(files);

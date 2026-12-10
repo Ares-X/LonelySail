@@ -6,7 +6,7 @@ import { Weather } from '../world/weather.js';
 import { Islands, islandSightRange } from '../world/coastlines.js';
 import { Chart } from './chart.js';
 
-import { readLocal, writeLocal } from '../storage/keys.js';
+import { readLocal, voyageSlot, writeLocal } from '../storage/keys.js';
 import { Ledger } from '../storage/ledger.js';
 import { underway } from '../voyage/state.js';
 
@@ -46,7 +46,9 @@ const ChartSurvey={
     byId('chart-survey-alias-form').onsubmit=event=>{event.preventDefault();this.rename();};
     byId('chart-survey-coordinate').onfocus=event=>event.target.select();
     byId('chart-survey-card').onclick=()=>this.postcard();
-    this.enabled=readLocal('lone-sail.chart-survey')==='1';
+    // Free sailing keeps the whole chart open.
+    this.button.hidden=voyageSlot==='free';
+    this.enabled=voyageSlot!=='free' && readLocal('lone-sail.chart-survey')==='1';
     this.button.setAttribute('aria-pressed',String(this.enabled));
     this.button.onclick=()=>{
       this.enabled=!this.enabled;
