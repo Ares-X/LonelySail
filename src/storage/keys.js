@@ -1,7 +1,15 @@
-import { isVoyagePreview } from '../voyage/catalog.js';
+import { QS, isVoyagePreview } from '../voyage/catalog.js';
+
+// The save this document opened: the story, a one-life hardcore voyage, free sailing,
+// or a practice trial. Only `?voyage=` and `?practice` choose it, so it never changes
+// while the document is open.
+export const voyageSlot=isVoyagePreview() ? 'preview' :
+  ['hardcore','free'].includes(QS.get('voyage')) ? QS.get('voyage') : 'story';
+
+export const slotPrefix=slot=>slot==='story' ? 'lone-sail.' : 'lone-sail.'+slot+'.';
 
 export function voyageProgressPrefix() {
-  return isVoyagePreview()?'lone-sail.preview.':'lone-sail.';
+  return slotPrefix(voyageSlot);
 }
 
 export function readLocal(key, fallback = null) {

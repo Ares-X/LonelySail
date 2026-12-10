@@ -65,7 +65,7 @@ for (const [name, inputs] of Object.entries(scenarios)) {
 }
 // Short related scripts share one job and run in turn.
 const suites = {
-  'save-recovery': {scripts:['voyage-storage', 'ledger-upgrade', 'save-album'], inputs:['src/storage/', 'src/journal/']},
+  'save-recovery': {scripts:['voyage-storage', 'ledger-upgrade', 'save-album', 'voyage-slot'], inputs:['src/storage/', 'src/journal/']},
   'harbour-contracts': {scripts:['post-office', 'port-finance', 'mail-relay'], inputs:['src/harbour/']},
   'graphics-recovery': {
     scripts:['renderer-recovery'],
