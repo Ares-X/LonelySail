@@ -27,6 +27,22 @@ function countTimedFrames() {
     return destroy.call(this);
   };
 }
+// Holds the pipelines compiled after start-up (the other tier's, begun once the first frame can be drawn) until window.__releaseCompiles(),
+// and counts every pipeline created from then on in window.__compiles.
+function holdBackgroundCompile() {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let released = false;
+  window.__compiles = 0;
+  window.__releaseCompiles = () => { released = true; release(); };
+  const create = GPUDevice.prototype.createRenderPipeline, createAsync = GPUDevice.prototype.createRenderPipelineAsync;
+  GPUDevice.prototype.createRenderPipeline = function(descriptor) { if (released) window.__compiles++; return create.call(this, descriptor); };
+  GPUDevice.prototype.createRenderPipelineAsync = async function(descriptor) {
+    if (document.documentElement.dataset.pipelineMs && !released) await gate;
+    if (released) window.__compiles++;
+    return createAsync.call(this, descriptor);
+  };
+}
 function withoutTimestampQuery() {
   const request = GPUAdapter.prototype.requestDevice;
   GPUAdapter.prototype.requestDevice = function(descriptor) {
@@ -120,9 +136,14 @@ function validate(report, {gpu}) {
 }
 
 async function switchAndPanel(browser) {
-  const {context, page, errors} = await open(browser, {init:[countTimedFrames]});
+  const {context, page, errors} = await open(browser, {init:[countTimedFrames, holdBackgroundCompile]});
   try {
     await page.evaluate(() => { sailQA.RenderResolution.automatic = false; });   // the quality controller does not time frames
+    // After start-up the other tier's pipelines compile in the background. They are held back here, so that the panel's
+    // counter can be seen above zero (the window is not a race), and then let go.
+    await page.waitForFunction(() => sailQA.Telemetry.compiling() >= 1, null, {timeout:30000});
+    await page.evaluate(() => window.__releaseCompiles());
+    await page.waitForFunction(() => sailQA.Telemetry.compiling() === 0, null, {timeout:120000});
     // Off: nothing exists, nothing is sampled, no frame is timed.
     assert.equal(await page.locator('#telemetry').count(), 0);
     await drive(page, 90);
@@ -202,15 +223,16 @@ async function switchAndPanel(browser) {
     for (const pattern of [/\d+(\.\d)? FPS · [\d.]+ ms/, /p95 [\d.]+ · p99/, /[\d.]+ \/ [\d.]+ ms\s*模拟 p95/, /\d+ 通道 · \d+ 绘制/, /high · L6 · \d+×\d+/, /管线编译中 0/, /档位切换\s*0 次/]) assert.match(panelText, pattern);
     await chip.click();
 
-    // Forced tier switches: high L6 → medium L5 (same multisampled pipelines), then → low L4, whose pipelines compile first.
-    await page.evaluate(() => { sailQA.RenderResolution.automatic = true; sailQA.RenderResolution.level = 5; });
-    await page.waitForFunction(() => { sailQA.frame(window.__t += 16.7); return sailQA.Telemetry.state.switches.length > 0; }, null, {polling:50, timeout:60000});
+    // Forced tier switches: high L6 → medium L5 (same multisampled pipelines), then → low L4 (compiled in the background after
+    // start-up). Neither compiles anything, and the panel's counter stays 0 throughout.
+    await page.evaluate(() => { window.__compiles = 0; window.__compiling = 0; sailQA.RenderResolution.automatic = true; sailQA.RenderResolution.level = 5; });
+    await page.waitForFunction(() => { sailQA.frame(window.__t += 16.7); window.__compiling = Math.max(window.__compiling, sailQA.Telemetry.compiling()); return sailQA.Telemetry.state.switches.length > 0; }, null, {polling:50, timeout:60000});
     const medium = await figures();
     const [change] = medium.graphics.switches;
     assert.deepEqual([change.fromTier, change.toTier, change.fromLevel, change.toLevel], ['high', 'medium', 6, 5]);
     assert.deepEqual([medium.graphics.tier, medium.graphics.level], ['medium', 5]);
     assert.match(medium.events.find(event => event.kind === 'quality').text, /^画质 high L6→medium L5，内部尺寸 \d+×\d+→\d+×\d+$/);
-    await page.evaluate(() => { sailQA.RenderResolution.level = 4; window.__compiling = 0; });
+    await page.evaluate(() => { sailQA.RenderResolution.level = 4; });
     await page.waitForFunction(() => {
       sailQA.frame(window.__t += 16.7);
       window.__compiling = Math.max(window.__compiling, sailQA.Telemetry.compiling());
@@ -219,7 +241,7 @@ async function switchAndPanel(browser) {
     const low = await figures();
     assert.deepEqual([low.graphics.tier, low.graphics.level, low.graphics.switches.length], ['low', 4, 2]);
     assert.equal(low.graphics.switches[1].fromTier, 'medium');
-    assert.ok(await page.evaluate(() => window.__compiling) >= 1, 'a pipeline compilation in progress was visible while the tier switched');
+    assert.deepEqual(await page.evaluate(() => [window.__compiles, window.__compiling]), [0, 0], 'a tier switch compiled a pipeline or showed one compiling');
     await drive(page, 30);
     assert.equal((await figures()).graphics.pipelinesCompiling, 0);
     await chip.click();
