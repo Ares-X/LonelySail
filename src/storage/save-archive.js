@@ -1,12 +1,11 @@
 import { randomId } from '../core/voyage-random.js';
-import { isVoyagePreview } from '../voyage/catalog.js';
 import { byId, confirmAction } from '../ui/dom.js';
 import { ChartSurvey } from '../navigation/chart-survey.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { FishMarket } from '../harbour/fish-market.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { writeSession } from './keys.js';
+import { slotPrefix, voyageSlot, writeSession } from './keys.js';
 import { Ledger } from './ledger.js';
 import { AccountSchema } from './account-schema.js';
 
@@ -14,7 +13,8 @@ const SaveArchive = {
   // Keep the format and storage keys stable for archives created before the rename.
   format:'lone-sail-save', version:3,
   isSetting(key) {
-    return key.startsWith('lone-sail.') && !key.startsWith('lone-sail.preview.') &&
+    // Other slots keep their progress to themselves: hardcore must not come back from a backup.
+    return key.startsWith('lone-sail.') && !['preview','hardcore','free'].some(slot=>key.startsWith(slotPrefix(slot))) &&
       !key.startsWith('lone-sail.voyage.') && key!==VoyageSurvival.wreckKey && !key.startsWith(FishMarket.receiptPrefix);
   },
   settings() {
@@ -33,7 +33,7 @@ const SaveArchive = {
     return keys;
   },
   async snapshot() {
-    if (isVoyagePreview()) throw Error('请在正式航程备份存档。');
+    if (voyageSlot!=='story') throw Error('请在剧情航程备份存档。');
     await Ledger.ready;
     if (VoyageSurvival.settling || VoyageSurvival.wreckReceipt()) await VoyageSurvival.settle();
     await ChartSurvey.flush();
@@ -102,7 +102,7 @@ const SaveArchive = {
     for (const [key,value] of Object.entries(current)) if (!Object.hasOwn(next,key)) change(key,value,null);
   },
   async apply(data,reload=true) {
-    if (isVoyagePreview()) throw Error('请在正式航程恢复存档。');
+    if (voyageSlot!=='story') throw Error('请在剧情航程恢复存档。');
     const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
     if (parsed.albumComplete) await Naturalist.verifyArchiveImages(parsed.account.journal);
     try {await Ledger.ready; await FishMarket.restore();}
@@ -157,7 +157,7 @@ const SaveArchive = {
   async importFile(file) {
     const status=byId('save-status');
     try {
-      if (isVoyagePreview()) throw Error('请在正式航程恢复存档。');
+      if (voyageSlot!=='story') throw Error('请在剧情航程恢复存档。');
       const text=await file.text(), parsed=this.parse(text);
       const album=parsed.albumComplete?'图册也会替换。':'这份旧备份缺少图册原图，保留本机图册。';
       const settings=parsed.storage?'使用备份里的本机设置。':'这份旧备份没有设置，保留本机设置。';

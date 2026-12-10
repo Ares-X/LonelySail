@@ -42,7 +42,7 @@ import { S, recoveredVoyage } from '../voyage/state.js';
 import { showDockModels } from '../render/passes/dock-preview.js';
 import { Ledger } from '../storage/ledger.js';
 import { initTelemetrySwitch } from '../diagnostics/panel.js';
-import { readLocal, readSession, removeLocal, removeSession, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
+import { readLocal, readSession, removeLocal, removeSession, voyageProgressPrefix, voyageSlot, writeLocal } from '../storage/keys.js';
 import { SaveArchive } from '../storage/save-archive.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { MailRelay } from '../harbour/mail-relay.js';
@@ -204,7 +204,7 @@ const UI = {
     });
     initTelemetrySwitch(byId('telemetry-toggle'), byId('telemetry-corner'));
     byId('save-export').onclick = () => SaveArchive.exportFile();
-    if (isVoyagePreview()) {
+    if (voyageSlot!=='story') {
       byId('campaign-save-help').hidden=true;
       byId('campaign-save-buttons').hidden=true;
       byId('preview-save-help').hidden=false;
@@ -240,7 +240,7 @@ const UI = {
     }
     const routeLink = () => {
       const url = new URL(location.href);
-      url.searchParams.delete('encounter'); url.searchParams.set('scene', course.value);
+      url.searchParams.delete('encounter'); url.searchParams.delete('voyage'); url.searchParams.set('scene', course.value);
       depart.href = url.href;
     };
     course.onchange = routeLink; routeLink();
