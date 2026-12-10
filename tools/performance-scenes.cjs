@@ -15,6 +15,7 @@ const scenarios = {
   'pine-approach': {query:'practice&scene=08',pine:'sailing'},
   'pine-camp': {query:'practice&scene=08',pine:'ashore'},
   myth: {query:'practice&scene=17'},
+  prologue: {query:'practice=prologue&scene=rain-lighthouse',focused:true},
   'black-pearl': {query:'practice&nostart',action:'black-pearl'},
   'turtle-reef': {query:'practice&scene=turtle-reef'},
   'flying-fish': {query:'practice&scene=flying-fish'},

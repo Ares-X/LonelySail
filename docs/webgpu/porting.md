@@ -2,14 +2,28 @@
 
 给没有前情的人（或代理）用。读完这一页，加上 [README](README.md) 里的文件表，应当能独立移植一个通道并自己判断是否合格。规格是 Issue #152；第一批（海面、天空、辉光、合成）是照这个流程做的，可以当样板读：`src/render/passes/ocean.js`、`src/render/passes/composite.js`、`src/render/startup.js`。
 
+
+### 手写天空源码
+
+下文关于生成或不手改 WGSL 的规则只适用于仍由脚本写入的模块。天空这两份直接在 WGSL 中维护，不回改冻结 GLSL：
+
+- `sky.frag.wgsl`：主视天空，从相机反投影得到视线，保留流星、太阳圆盘及不透明 alpha。
+- `sky-reflection.frag.wgsl`：天空倒影探针，沿经纬方向取样，alpha 是海面读取的太阳透过率。两者共用的 `sea-surface-film.vert.wgsl` 还供另外 13 个程序使用，仍由脚本生成。
+
+构建只压缩临时副本，翻译器更新索引时保留这两份源码。保留各自的绑定、uniform 字段和 `uShowerBlend` 的 16 字节包装。验收对比改动前同一迁移分支在相同冻结帧的 **WebGPU 原始读回**，不是 WebGL 画面；场景、分辨率和高低画质分别配对。
+
 ## 0. 不能破的规矩
 
 - **只迁移 API。** 不改公式、不改美术参数、不加效果。画面要和冻结基线（`release/next` 的 `5d56a38`）逐像素对得上。
-- **WGSL 只由脚本生成。** `src/shaders/wgsl/` 里的文件不手改；要改就改 `tools/webgpu/translate.cjs` 再重新生成。脚本对翻译结果做的每一处改写都叫“接线补丁”，只许动坐标约定、接口位置、内存布局这类接线，并写进文件头和 README 的补丁清单。
+- **区分手写 WGSL 和冻结的翻译产物。** 海面 `ocean.vert.wgsl`（也供 `ocean-resolve` 使用）和 `ocean.frag.wgsl` 已转为手写源码：只在这两个文件里维护海面，不回改 GLSL。其余模块仍由 `tools/webgpu/translate.cjs` 生成。脚本对翻译结果做的每一处改写都叫“接线补丁”，只许动坐标约定、接口位置、内存布局这类接线，并写进文件头和 README 的补丁清单。
 - **没有 WebGL 回退。** 不为了过检查留 WebGL 路径。
 - **先推进里程碑，小差异记账。**（作者 2026-12-09 的决定。）一个通道接上后画面看起来对、不崩、没有设备校验错误，就提交并做下一个。小差异不当场追，在 [`known-issues.md`](known-issues.md) 记一行，全部通道完成后统一清。大问题当场停（第 4 节）。无论哪种，**公式不手改**，也不为了让数字好看去调阈值或参数。
 - **修根因。** 不加兜底、可选链、钳位来盖症状（见仓库根的 `AGENTS.md`）。
 - 提交信息用中文，写清做了什么、删了什么。分支 `migrate/webgpu`，不向 `release/next` 提 PR。
+
+**海面源码的维护与验收。** 正常构建只在临时副本里压缩 WGSL；离线版与网页端用同一份源码。翻译脚本用翻译结果识别共用阶段，再按文件名跳过手写模块的写入。不要移动绑定声明、重命名 uniform 字段或解开 `Padded_*` 的 16 字节包装，渲染器从文本反射这些布局。
+
+核对纯源码整理时，基准是同一迁移提交上的**未整理 WebGPU 文件**。在同一设备、浏览器的独立工作树内对相同场景、分辨率和画质分别运行 `compare.cjs --no-timing --dump`。取两边的 `.webgpu.` 原始目标文件，核对目标集合、尺寸、格式、冻结帧与 RGBA 字节。每次运行自带的 WebGL2 左侧及其差异图不是这项测试的参考结果。每一档要分别保存，工具会覆盖同场景、尺寸的上轮输出。
 
 ## 1. 现在的结构
 
@@ -43,7 +57,7 @@ node tools/webgpu/inventory.cjs             # 只在 output/webgpu/glsl 不存�
 以“把 `PR.xxx` 这个程序和画它的通道搬过去”为单位。一个通道通常 1–3 个程序。
 
 1. **查清单。** 在 `shader-inventory.json` 里找到程序（按 `name`），记下 `id`、属性位置、采样器名、目标与状态、出现的场景。
-2. **翻译。** 在 `translate.cjs` 的 `ported` 表里加上 `id`，运行 `node tools/webgpu/translate.cjs`。脚本会重写整个 `src/shaders/wgsl/` 和 `index.js`；已有文件不应该变（`git diff --stat` 只该多出新文件和 `index.js`）。翻译失败见第 6 节。
+2. **翻译。** 在 `translate.cjs` 的 `ported` 表里加上 `id`，运行 `node tools/webgpu/translate.cjs`。脚本写入非手写的模块和 `index.js`，不会覆盖手写文件的内容；已有文件不应该变（`git diff --stat` 只该多出新文件和 `index.js`）。翻译失败见第 6 节。
 3. **程序表。** `programs.js` 里把 `sceneProgram(VS_X, FS_X, 'name')` 换成 `wgslProgram(WGSL['id'], 'name')`，删掉不再用到的 GLSL 导入。读深度纹理但不做比较的采样器要在 `options.unfilterable` 里列出（见 `comp`）。
 4. **资源。**
    - 顶点数组：`makeVAO` → `makeMesh([{loc, size, data}, …], index)`，`loc` 用清单里的属性位置。每帧更新的缓冲用 `updateBuffer`。
@@ -152,6 +166,12 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **场景目标的显存分配**：`resize()` 在 `pushErrorScope('out-of-memory')` 里分配，答复异步，`RT.confirming` 为真时 `drawVoyageFrame` 不画；失败就按基线的降档重试。同步跑帧的脚本（`sailQA.render()` 循环）换档或改尺寸后要先让微任务跑一轮（`configureScene` 已经等了）。
 - **设备丢失**：`device.lost`（原因不是 `destroyed`）走 `haltVoyage` 与自动重载一次，见 `graphics-recovery.js`；不在原地重建资源。
 
+### 手写海面查找纹理与覆盖恢复
+
+`sea-surface-film.frag.wgsl` 生成周期性的坡度、泡壁和充气度；`ocean-spectral-detail.frag.wgsl` 分三段累加重力波和毛细波，把两组有符号斜率分别写到 RG / BA。两份静态纹理都不是在游戏画面上直接绘制的颜色。取负 UV 的周期边界、折叠成 f32 的对数常量以及每段波的累加顺序不要顺便调整。
+
+`ocean-resolve.frag.wgsl` 只选带负号（水面）的深度样本。等误差时保留先到样本；先中心，再上下左右，确无候选时才找四个对角。负红色的遮挡哨兵仍须丢弃。三份片元均是手写源码，正常打包和重新运行翻译器都不会改写；共用的全屏顶点和主海面顶点/片元不在此组。
+
 ## 7. 点精灵改成实例化四边形（已定，`pts` 已按此移植）
 
 六个程序：glow、marine snow、pts、released crest droplets、whale exhalation、windblown sea spray。统一做法，全部在脚本和 `gpu.js` 里，各通道不各写一套。
@@ -209,6 +229,12 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
   - **货物影**：`drawPropShadows` 用 `three-cargo-depth` 把货物模型画进港口物体影（`State.caster`），接触影不进；货物材质自己读游戏的两层阴影（`material.userData.scene.shadow()`）。货物个数变了，`worksFit.cargo` 让影重投。
   - 货物与海龟的管线在 `prepareProps` 里异步预编译（模型载入时），营地的仍在启动时。
 - 验收同第 4 节，场景用 `pine-camp` 和 `harbour`。对照工具的 `PORTED` 里的 `three` 表示“three 的渲染器建的所有程序”；货物用 `home-landing`，海龟用 `turtle-reef`。
+
+### 手写后处理与合成源码
+
+`bright.frag.wgsl` 提取高光；`down.frag.wgsl` 和 `up.frag.wgsl` 分别降采样和回填辉光；`retinal-adaptation.frag.wgsl` 把局部亮度编码给凝视余像。四份片元以及最终画布合成的 `comp.vert.wgsl`、`comp.frag.wgsl` 是手写 WGSL，不再由翻译器覆盖。三个辉光核的加法分组、视网膜 4×4 的访问次序和固定采样尺度都属于现有表现，不当作优化机会。
+
+画布顶点与离屏共用顶点不是同一份：此处不翻 Y；合成片元采样静态抖动的行号则用场景纹理高度减画布片元 Y。别用目标画布高度替代。对照时除了常规场景，还应覆盖高光、带/不带雾中光束、凝视与余像；低分辨率场景纹理和画布高度不相等尤其重要。其他 15 个程序共用的 `sea-surface-film.vert.wgsl` 不属于这个家族。
 
 ## 9. GPU 计时（已定）
 

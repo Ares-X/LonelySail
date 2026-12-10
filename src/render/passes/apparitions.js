@@ -11,6 +11,7 @@ import { SleeperPassage } from '../../world/coastlines.js';
 import { ReefSwimmers } from '../../wildlife/ice-and-reef.js';
 import { PR } from '../programs.js';
 import { RT } from '../targets.js';
+import { sleeperReady } from '../startup.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { S, underway } from '../../voyage/state.js';
@@ -156,6 +157,8 @@ function drawVeils(vp, eye, mirrored, weather) {
   if (weather < .005) return;
   const w=Weather.cur;
   for (const site of elderBanks) {
+    // draw() would compile a missing pipeline on the spot, stalling the frame for seconds.
+    if (site.sleeper && !sleeperReady) continue;
     const body=site.sleeper?SleeperPassage:site;
     const x=Globe.dx(body.x-Waves.originX), z=body.z-Waves.originZ, scale=site.scale;
     const dx=eye[0]-x,dz=eye[2]-z,dist=Math.hypot(dx,dz);
