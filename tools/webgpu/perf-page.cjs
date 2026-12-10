@@ -400,7 +400,215 @@ async function bench() {
   return out;
 }
 
-function report(data, benchData, benchError) {
+// ---- section 7: a small matrix on a device of its own, to find which format x sampling x usage is slow ----
+async function bench7(stats, budgetMs) {
+  const started = performance.now();
+  const adapter = await navigator.gpu.requestAdapter({powerPreference: 'high-performance'});
+  const want = ['timestamp-query', 'rg11b10ufloat-renderable'].filter(name => adapter.features.has(name));
+  const device = await adapter.requestDevice({requiredFeatures: want});
+  const hasTimestamps = want.includes('timestamp-query'), hasRg = want.includes('rg11b10ufloat-renderable');
+  const rows = [], notes = [];
+  device.addEventListener('uncapturederror', event => { if (notes.length < 10) notes.push('GPU error: ' + event.error.message.slice(0, 240)); });
+  const FRAMES = 60, WARM = 4, DYN_SLOT = 256;
+  const modules = new Map();
+  const module = code => { let m = modules.get(code); if (!m) modules.set(code, m = device.createShaderModule({code})); return m; };
+  const FULL = '@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> { var p = array<vec2<f32>, 3>(vec2<f32>(-1., -1.), vec2<f32>(3., -1.), vec2<f32>(-1., 3.)); return vec4<f32>(p[i], 0.5, 1.); }';
+  const tile = 'let o = vec2<f32>(-0.95 + f32(n % 16u) * 0.115, -0.95 + f32(n / 16u) * 0.115); var c = array<vec2<f32>, 3>(vec2<f32>(0., 0.), vec2<f32>(1., 0.), vec2<f32>(0., 1.));';
+  const SMALL = '@vertex fn v(@builtin(vertex_index) i: u32, @builtin(instance_index) n: u32) -> @builtin(position) vec4<f32> { ' + tile + ' return vec4<f32>(o + c[i] * 0.1, 0.9 - f32(n) * 0.001, 1.); }';
+  const DYNAMIC = '@group(0) @binding(0) var<uniform> u: vec4<f32>;\n@vertex fn v(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> { let n = u32(u.x); ' + tile + ' return vec4<f32>(o + c[i] * 0.1, 0.9 - f32(n) * 0.001, 1.); }';
+  const plain = (k, a = 1) => `@fragment fn f() -> @location(0) vec4<f32> { return vec4<f32>(${k.toFixed(3)}, 0.2, 0.1, ${a.toFixed(2)}); }`;
+  const DISCARD = `@fragment fn f(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> { if (fract(p.x * 0.5) < 0.5) { discard; } return vec4<f32>(0.5, 0.2, 0.1, 1.); }`;
+  const FRAGDEPTH = 'struct O { @location(0) c: vec4<f32>, @builtin(frag_depth) d: f32 }\n@fragment fn f() -> O { return O(vec4<f32>(0.5, 0.2, 0.1, 1.), 0.5); }';
+  const CHAIN = '@group(0) @binding(0) var t: texture_2d<f32>;\n@group(0) @binding(1) var s: sampler;\n@fragment fn f(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> { return textureSampleLevel(t, s, p.xy * 0.001, 0.) * 0.99; }';
+  const BLEND = {color: {srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add'}, alpha: {srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add'}};
+  const sampler = device.createSampler({magFilter: 'linear', minFilter: 'linear'});
+  const dynLayout = device.createBindGroupLayout({entries: [{binding: 0, visibility: GPUShaderStage.VERTEX, buffer: {type: 'uniform', hasDynamicOffset: true, minBindingSize: 16}}]});
+  const dynBuffer = device.createBuffer({size: 1 << 20, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
+  const dynData = new Float32Array((1 << 20) / 4);
+  for (let i = 0; i < 4096; i++) dynData[i * DYN_SLOT / 4] = i;
+  device.queue.writeBuffer(dynBuffer, 0, dynData);
+  const dynGroup = device.createBindGroup({layout: dynLayout, entries: [{binding: 0, resource: {buffer: dynBuffer, size: 16}}]});
+  const dynPipelineLayout = device.createPipelineLayout({bindGroupLayouts: [dynLayout]});
+  const timestamps = hasTimestamps ? device.createQuerySet({type: 'timestamp', count: 4}) : null;
+  const timestampBuffer = hasTimestamps ? device.createBuffer({size: 32, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC}) : null;
+  const timestampRead = hasTimestamps ? device.createBuffer({size: 32, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST}) : null;
+  const median = values => (values.length ? stats(values).p50 : null);
+
+  async function runCell(c) {
+    const [w, h] = c.size, usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
+    const textures = [], make = d => { const t = device.createTexture(d); textures.push(t); return t; };
+    const pipeline = (vs, fs, o = {}) => device.createRenderPipelineAsync({layout: o.layout || 'auto', vertex: {module: module(vs), entryPoint: 'v'},
+      fragment: {module: module(fs), entryPoint: 'f', targets: [{format: o.color || c.color, blend: o.blend}]}, primitive: {topology: 'triangle-list'},
+      depthStencil: (o.depth === undefined ? c.depth : o.depth) ? {format: c.depth, depthWriteEnabled: o.write !== false, depthCompare: 'less'} : undefined,
+      multisample: {count: o.samples || c.samples}});
+    const single = make({size: [w, h], format: c.color, usage});
+    const multi = c.samples > 1 ? make({size: [w, h], format: c.color, sampleCount: c.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT}) : null;
+    const depthTexture = c.depth ? make({size: [w, h], format: c.depth, sampleCount: c.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT}) : null;
+    const work = c.work, blend = work === 'blend1' || work === 'blend80' ? BLEND : undefined;
+    const alpha = blend ? .5 : 1;
+    let mainPipelines = [], fullPipeline = null;
+    const fullscreenWork = work === 'tri1' || work === 'discard' || work === 'blend1';
+    if (fullscreenWork) mainPipelines = [await pipeline(FULL, work === 'discard' ? DISCARD : plain(.5, alpha), {blend})];
+    else if (work === 'multi80') mainPipelines = await Promise.all(Array.from({length: 40}, (_, k) => pipeline(SMALL, plain(k / 40))));
+    else if (work === 'dyn80' || work === 'dyn250') mainPipelines = [await pipeline(DYNAMIC, plain(.5), {layout: dynPipelineLayout})];
+    else mainPipelines = [await pipeline(SMALL, plain(.5, alpha), {blend})];
+    if (work === 'fragdepth') fullPipeline = await pipeline(FULL, FRAGDEPTH, {write: false});
+    if (work === 'fs80') fullPipeline = await pipeline(FULL, plain(.5));
+    const P0 = mainPipelines[0];
+    const occlusion = work === 'occl' ? device.createQuerySet({type: 'occlusion', count: 8}) : null;
+    const occlusionBuffer = occlusion ? device.createBuffer({size: 64, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC}) : null;
+    const draws = pass => {
+      if (fullscreenWork) { pass.setPipeline(P0); pass.draw(3); return; }
+      if (fullPipeline) { pass.setPipeline(fullPipeline); pass.draw(3); }
+      if (work === 'multi80') { for (let i = 0; i < 80; i++) { pass.setPipeline(mainPipelines[i % 40]); pass.draw(3, 1, 0, i); } return; }
+      pass.setPipeline(P0);
+      if (work === 'dyn80' || work === 'dyn250') { const n = work === 'dyn80' ? 80 : 250; for (let i = 0; i < n; i++) { pass.setBindGroup(0, dynGroup, [i * DYN_SLOT]); pass.draw(3); } return; }
+      for (let i = 0; i < 80; i++) {
+        const queried = occlusion && i % 10 === 0;
+        if (queried) pass.beginOcclusionQuery(i / 10);
+        pass.draw(3, 1, 0, i);
+        if (queried) pass.endOcclusionQuery();
+      }
+    };
+    // The frame's passes, in order; the multisampled one is the main pass.
+    const steps = [];
+    if (c.pre === 'mips') {
+      const mips = make({size: [256, 256], format: 'rgba16float', mipLevelCount: 9, usage});
+      const chain = await pipeline(FULL, CHAIN, {color: 'rgba16float', depth: null, samples: 1}), seed = await pipeline(FULL, plain(.3), {color: 'rgba16float', depth: null, samples: 1});
+      for (let k = 0; k < 9; k++) {
+        const view = mips.createView({baseMipLevel: k, mipLevelCount: 1});
+        const group = k ? device.createBindGroup({layout: chain.getBindGroupLayout(0), entries: [{binding: 0, resource: mips.createView({baseMipLevel: k - 1, mipLevelCount: 1})}, {binding: 1, resource: sampler}]}) : null;
+        steps.push({descriptor: () => ({colorAttachments: [{view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1]}]}), draw: pass => { pass.setPipeline(k ? chain : seed); if (group) pass.setBindGroup(0, group); pass.draw(3); }});
+      }
+    }
+    const mainView = (multi || single).createView(), resolveView = multi ? single.createView() : undefined, depthView = depthTexture ? depthTexture.createView() : undefined;
+    steps.push({main: true, descriptor: () => ({colorAttachments: [{view: mainView, resolveTarget: resolveView, loadOp: c.load, clearValue: [0, 0, 0, 1], storeOp: multi ? 'discard' : 'store'}],
+      depthStencilAttachment: depthView ? {view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: c.store ? 'store' : 'discard'} : undefined,
+      occlusionQuerySet: occlusion || undefined}), draw: draws});
+    if (c.post === 'chain') {
+      const chain = await pipeline(FULL, CHAIN, {color: 'rgba16float', depth: null, samples: 1});
+      let source = single;
+      for (let i = 0; i < 5; i++) {
+        const target = make({size: [Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))], format: 'rgba16float', usage}), view = target.createView();
+        const group = device.createBindGroup({layout: chain.getBindGroupLayout(0), entries: [{binding: 0, resource: source.createView()}, {binding: 1, resource: sampler}]});
+        steps.push({descriptor: () => ({colorAttachments: [{view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1]}]}), draw: pass => { pass.setPipeline(chain); pass.setBindGroup(0, group); pass.draw(3); }});
+        source = target;
+      }
+    }
+    const mainIndex = steps.findIndex(s => s.main), last = steps.length - 1, timed = hasTimestamps && c.timestamps !== false;
+    const main = [], span = [], done = [];
+    for (let frame = 0; frame < WARM + FRAMES; frame++) {
+      const encoder = device.createCommandEncoder();
+      steps.forEach((step, j) => {
+        const descriptor = step.descriptor();
+        if (timed) {
+          const begin = j === 0 ? 0 : j === mainIndex ? 2 : undefined, end = j === last ? 1 : j === mainIndex ? 3 : undefined;
+          if (begin !== undefined || end !== undefined) {
+            descriptor.timestampWrites = {querySet: timestamps};
+            if (begin !== undefined) descriptor.timestampWrites.beginningOfPassWriteIndex = begin;
+            if (end !== undefined) descriptor.timestampWrites.endOfPassWriteIndex = end;
+          }
+        }
+        const pass = encoder.beginRenderPass(descriptor);
+        step.draw(pass);
+        pass.end();
+      });
+      if (timed) { encoder.resolveQuerySet(timestamps, 0, 4, timestampBuffer, 0); encoder.copyBufferToBuffer(timestampBuffer, 0, timestampRead, 0, 32); }
+      if (occlusion) encoder.resolveQuerySet(occlusion, 0, 8, occlusionBuffer, 0);
+      const commands = encoder.finish();
+      const s = performance.now();
+      device.queue.submit([commands]);
+      await device.queue.onSubmittedWorkDone();
+      const latency = performance.now() - s;
+      let gpuMain = null, gpuSpan = null;
+      if (timed) {
+        await timestampRead.mapAsync(GPUMapMode.READ);
+        const t = new BigUint64Array(timestampRead.getMappedRange().slice(0));
+        timestampRead.unmap();
+        const startIndex = mainIndex === 0 ? 0 : 2, endIndex = mainIndex === last ? 1 : 3;
+        gpuMain = Number(t[endIndex] - t[startIndex]) / 1e6; gpuSpan = Number(t[1] - t[0]) / 1e6;
+      }
+      if (frame < WARM) continue;
+      done.push(latency);
+      if (gpuMain !== null && gpuMain > 0 && gpuMain < 5000) main.push(gpuMain);
+      if (gpuSpan !== null && gpuSpan > 0 && gpuSpan < 5000) span.push(gpuSpan);
+    }
+    for (const t of textures) t.destroy();
+    return {main: median(main), span: median(span), done: median(done), gpuSamples: main.length};
+  }
+
+  const base = {samples: 4, color: 'rgba16float', depth: 'depth24plus', store: false, work: 'small80', size: [1097, 968], load: 'clear', timestamps: true};
+  const large = [1317, 1162];
+  const cells = [];
+  const add = (id, over, pair) => cells.push({id, pair, ...base, ...over});
+  add('base', {}, 'base'); add('base-x1', {samples: 1}, 'base');
+  add('rgba8unorm', {color: 'rgba8unorm'});
+  add('rg11b10ufloat', {color: 'rg11b10ufloat', need: hasRg});
+  add('no-depth', {depth: null}); add('depth24 store', {store: true}); add('depth32f discard', {depth: 'depth32float'});
+  add('1 fullscreen tri', {work: 'tri1'}); add('80 draws 40 pipelines', {work: 'multi80'}); add('fragment discard', {work: 'discard'}); add('blend fullscreen', {work: 'blend1'});
+  add('size 1317x1162', {size: large});
+  add('game: bloom chain after', {post: 'chain'}); add('game: mips before', {pre: 'mips'}); add('loadOp load', {load: 'load'});
+  add('occlusion queries', {work: 'occl'}, 'occl'); add('occlusion queries x1', {work: 'occl', samples: 1}, 'occl');
+  add('frag_depth draw', {work: 'fragdepth'}, 'fragdepth'); add('frag_depth draw x1', {work: 'fragdepth', samples: 1}, 'fragdepth');
+  add('fullscreen+80 (control)', {work: 'fs80'}, 'fs80'); add('fullscreen+80 (control) x1', {work: 'fs80', samples: 1}, 'fs80');
+  add('no timestampWrites', {timestamps: false}, 'nots'); add('no timestampWrites x1', {timestamps: false, samples: 1}, 'nots');
+  add('dynamic uniform 80', {work: 'dyn80'}, 'dyn80'); add('dynamic uniform 80 x1', {work: 'dyn80', samples: 1}, 'dyn80');
+  add('dynamic uniform 250', {work: 'dyn250'}, 'dyn250'); add('dynamic uniform 250 x1', {work: 'dyn250', samples: 1}, 'dyn250');
+  add('blend 80 draws', {work: 'blend80'}, 'blend80'); add('blend 80 draws x1', {work: 'blend80', samples: 1}, 'blend80');
+  for (const c of cells) {
+    const row = {id: c.id, pair: c.pair, samples: c.samples, color: c.color, depth: c.depth ? c.depth + (c.store ? ' store' : ' discard') : 'none', work: c.work, size: c.size.join('x'),
+      extra: [c.pre && 'pre ' + c.pre, c.post && 'post ' + c.post, c.load === 'load' && 'loadOp load', c.timestamps === false && 'no timestampWrites'].filter(Boolean).join(', ')};
+    if (c.need === false) { row.skipped = c.color + ' is not a renderable format on this device'; rows.push(row); continue; }
+    if (performance.now() - started > budgetMs) { row.skipped = 'time budget used up'; rows.push(row); continue; }
+    device.pushErrorScope('validation');
+    try { Object.assign(row, await runCell(c)); }
+    catch (error) { row.skipped = 'error: ' + String(error && error.message || error).slice(0, 200); }
+    const scope = await device.popErrorScope();
+    if (scope) row.skipped = 'validation: ' + scope.message.slice(0, 200);
+    rows.push(row);
+  }
+  device.destroy();
+  return {rows, notes, features: want, elapsed: performance.now() - started, timestamps: hasTimestamps};
+}
+
+function report7(data, error) {
+  const f = (v, d = 2) => (v === null || v === undefined || !isFinite(v) ? '-' : (+v).toFixed(d));
+  const lines = ['== 7. ×4 目标最小基准 (report 阶段，自建设备；每格 60 帧、单通道带 resolveTarget、×4 颜色 storeOp discard；GPU 为 timestamp-query 的 ×4 通道时间，done 为 submit -> onSubmittedWorkDone) =='];
+  if (!data) return lines.concat(['benchmark failed: ' + error]).join('\n');
+  lines.push(`device features used: ${data.features.join(', ') || '(none)'}   timestamp-query: ${data.timestamps ? 'yes' : 'no (GPU 列为空)'}   elapsed ${f(data.elapsed / 1000, 1)} s`);
+  lines.push('cell                          samples color          depth                work              size       GPU p50 ms  span p50 ms  done p50 ms  note');
+  for (const r of data.rows) {
+    lines.push(`${r.id.padEnd(30)}${String(r.samples).padEnd(8)}${r.color.padEnd(14)}${r.depth.padEnd(21)}${r.work.padEnd(11)}${r.size.padEnd(11)}` +
+      (r.skipped ? 'skipped: ' + r.skipped : `${f(r.main).padStart(10)}  ${f(r.span).padStart(11)}  ${f(r.done).padStart(11)}  ${r.extra}`));
+  }
+  const byId = Object.fromEntries(data.rows.filter(r => !r.skipped).map(r => [r.id, r]));
+  const base = byId.base, ratio = (a, b) => (a && b ? a / b : null);
+  lines.push('', 'base = ×4 + rgba16float + depth24plus(discard) + 80 draws with one pipeline, 1097x968.');
+  if (base) {
+    const slow = [], fast = [];
+    for (const r of Object.values(byId)) {
+      if (r === base || r.pair) continue;
+      const g = ratio(r.main, base.main), d = ratio(r.done, base.done);
+      const text = `${r.id} (GPU ${f(r.main)} ms = ${f(g)}x, done ${f(r.done)} ms = ${f(d)}x)`;
+      // A ratio only counts when the difference is at least 1 ms, so that noise on a fast device is not reported.
+      const gap = (a, b) => Math.abs((a || 0) - (b || 0)) >= 1;
+      if (((g || 0) > 3 && gap(r.main, base.main)) || ((d || 0) > 3 && gap(r.done, base.done))) slow.push(text);
+      if (((g && 1 / g > 3) && gap(r.main, base.main)) || ((d && 1 / d > 3) && gap(r.done, base.done))) fast.push(text);
+    }
+    lines.push('相对基准格变慢超过 3 倍的因素 (且绝对差至少 1 ms): ' + (slow.length ? '\n  ' + slow.join('\n  ') : '无'));
+    lines.push('相对基准格变快超过 3 倍的因素 (且绝对差至少 1 ms): ' + (fast.length ? '\n  ' + fast.join('\n  ') : '无'));
+  }
+  lines.push('', '成对对照 (×4 / ×1 的耗时比；比值明显大于 1 的因素才与多重采样有关):');
+  const pairs = {};
+  for (const r of data.rows) if (!r.skipped && r.pair) (pairs[r.pair] = pairs[r.pair] || {})[r.samples] = r;
+  for (const [name, p] of Object.entries(pairs)) {
+    if (p[4] && p[1]) lines.push(`  ${name.padEnd(12)} GPU ${f(p[4].main)} / ${f(p[1].main)} ms = ${f(ratio(p[4].main, p[1].main))}x   done ${f(p[4].done)} / ${f(p[1].done)} ms = ${f(ratio(p[4].done, p[1].done))}x`);
+  }
+  lines.push(data.notes.length ? '设备错误:\n  ' + data.notes.join('\n  ') : '设备错误: 无');
+  return lines.join('\n');
+}
+
+function report(data, benchData, benchError, extra) {
   const lines = [];
   const print = (...text) => lines.push(...text);
   const f = (v, d = 1) => (v === undefined || v === null || !isFinite(v) ? 'n/a' : (+v).toFixed(d));
@@ -520,6 +728,7 @@ function report(data, benchData, benchError) {
     for (const c of msaa.configs) print(`  ${c.name}  ${c.readback.w}x${c.readback.h} ${c.readback.multisampled ? '×4' : '无'}${c.night ? ' 夜' : ''}  ${ms(c.frameGpu.p50, 2)} / ${ms(c.interval.p50)} / ${ms(c.gpu.mean)}`);
     print(msaa.errors.length ? '页面错误:\n  ' + msaa.errors.join('\n  ') : '页面错误: 无');
   } else print('not measured' + (msaa && msaa.errors.length ? ': ' + msaa.errors.join(' | ') : ''));
+  if (extra) print('', extra);
   print('', 'done');
   return lines.join('\n');
 }
@@ -530,24 +739,34 @@ function loader(gameHtml, sources, settings) {
   const query = new URLSearchParams(location.search), stage = query.get('perf');
   const base = location.href.split('?')[0];
   const urlFor = (name, prior) => base + '?' + (settings.scenes[name] ? 'practice&' + settings.scenes[name] + '&seed=9848&' : '') + 'perf=' + name + '&perfdata=' + (prior || '');
-  if (!stage) { location.replace(urlFor('calm', '')); return; }
+  const only = query.get('only') === '7';
+  if (!stage && !only) { location.replace(urlFor('calm', '')); return; }
   const raw = query.get('perfdata');
   const prior = raw ? JSON.parse(decodeURIComponent(escape(atob(raw)))) : {};
-  if (stage === 'report') {
+  if (stage === 'report' || only) {
     const out = document.getElementById('out');
     document.getElementById('copy').onclick = () => {
       const range = document.createRange(); range.selectNodeContents(out);
       const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
       (navigator.clipboard ? navigator.clipboard.writeText(out.textContent) : Promise.reject()).catch(() => document.execCommand('copy'));
     };
-    out.textContent = '正在测量单次 API 调用的开销…';
+    out.textContent = '正在测量…';
+    const tools = {stats: new Function('return ' + sources.stats)(), wrapCount: new Function('return ' + sources.wrapCount)()};
+    const fn = name => new Function('wrapCount', 'stats', 'return (' + sources[name] + ')')(tools.wrapCount, tools.stats);
     (async () => {
-      let benchData = null, benchError = '';
-      try { benchData = await (new Function('wrapCount', 'stats', 'return (' + sources.bench + ')()'))(new Function('return ' + sources.wrapCount)(), new Function('return ' + sources.stats)()); }
-      catch (error) { benchError = String(error && error.stack || error); }
       let text;
-      try { text = (new Function('stats', 'return (' + sources.report + ')'))(new Function('return ' + sources.stats)())(prior, benchData, benchError); }
-      catch (error) { text = 'report error: ' + (error && error.stack || error); }
+      try {
+        let data7 = null, error7 = '';
+        try { data7 = await fn('bench7')(tools.stats, settings.benchBudgetMs); } catch (error) { error7 = String(error && error.stack || error); }
+        const section7 = fn('report7')(data7, error7);
+        if (only) text = 'LoneSail perf check (only section 7)\n' + navigator.userAgent + '\n\n' + section7 + '\n\ndone';
+        else {
+          out.textContent = '正在测量单次 API 调用的开销…';
+          let benchData = null, benchError = '';
+          try { benchData = await fn('bench')(); } catch (error) { benchError = String(error && error.stack || error); }
+          text = fn('report')(prior, benchData, benchError, section7);
+        }
+      } catch (error) { text = 'report error: ' + (error && error.stack || error); }
       out.textContent = text;
       document.body.dataset.done = '';
     })();
@@ -564,9 +783,9 @@ function loader(gameHtml, sources, settings) {
 function render() {
   const game = fs.readFileSync(qaGamePath(), 'utf8');
   if (!game.includes('<meta charset="utf-8">')) throw Error('The game page has no meta charset to inject after');
-  const sources = {shared: wrapCount.toString() + '\n' + stats.toString(), probe: probe.toString(), bench: bench.toString(), report: report.toString(),
+  const sources = {shared: wrapCount.toString() + '\n' + stats.toString(), probe: probe.toString(), bench: bench.toString(), report: report.toString(), bench7: bench7.toString(), report7: report7.toString(),
     wrapCount: '(' + wrapCount.toString() + ')', stats: '(' + stats.toString() + ')'};
-  const settings = {scenes: SCENES, next: NEXT, warmMs: WARM_MS, measureMs: MEASURE_MS, bootLimit: BOOT_LIMIT_MS, configs: CONFIGS, configWarmMs: CONFIG_WARM_MS, configMeasureMs: CONFIG_MEASURE_MS};
+  const settings = {scenes: SCENES, next: NEXT, warmMs: WARM_MS, measureMs: MEASURE_MS, bootLimit: BOOT_LIMIT_MS, configs: CONFIGS, configWarmMs: CONFIG_WARM_MS, configMeasureMs: CONFIG_MEASURE_MS, benchBudgetMs: 55000};
   const embed = value => JSON.stringify(value).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16));
   return `<!doctype html>
 <meta charset="utf-8">
@@ -596,7 +815,7 @@ async function main() {
     const text = await page.locator('#out').innerText();
     console.log(text);
     const problems = [];
-    for (const heading of ['== 1.', '== 2.', '== 3.', '== 4.', '== 5.', '== 6.']) if (!text.includes(heading)) problems.push('missing section ' + heading);
+    for (const heading of ['== 1.', '== 2.', '== 3.', '== 4.', '== 5.', '== 6.', '== 7.']) if (!text.includes(heading)) problems.push('missing section ' + heading);
     if (/NaN|Infinity|undefined|n\/a|not measured|no samples|report error|benchmark failed/.test(text)) problems.push('non-finite or missing numbers in the report');
     if (problems.length) { console.error(problems.join('\n')); process.exitCode = 1; }
   } finally { await browser.close(); }
