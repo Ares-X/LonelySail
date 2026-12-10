@@ -39,18 +39,30 @@ html[data-direct-voyage] #departure,html[data-departing] #departure{visibility:h
 .cover-compass::after{inset:4px;background:linear-gradient(90deg,#fff1cc 50%,#cf9c62 50%);clip-path:polygon(50% 0,58% 40%,84% 50%,58% 59%,50% 100%,42% 59%,16% 50%,42% 40%);transform:rotate(24deg)}
 #departure-name{display:flex;align-items:baseline;gap:clamp(14px,1.65vw,28px)}
 #departure-title{margin:0;font:500 clamp(82px,8.75vw,150px)/1.12 var(--serif);letter-spacing:.045em;text-shadow:0 2px 18px #11242b40}
-#departure-name>span{font:italic 400 clamp(22px,2.3vw,40px)/1 Georgia,var(--serif);color:var(--cover-brass)}
+#departure-name>span{font:italic 400 clamp(22px,2.3vw,40px)/1 Georgia,var(--serif);color:var(--cover-brass);text-shadow:0 1px 8px #0a1a22b3}
 #departure-intro{min-height:2lh;margin:22px 0 0;padding-left:15px;border-left:2px solid var(--cover-brass);font:500 clamp(16px,1.2vw,19px)/1.7 var(--serif);letter-spacing:.025em;text-shadow:0 1px 6px #0a1a22}
-#departure-actions>[hidden]{display:none!important}
-#departure-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:26px}
-#departure #launch,#departure #keeper-call,#departure .departure-choice{position:static;transform:none;min-height:50px;gap:10px;border-radius:3px;font:600 15px var(--sans);letter-spacing:.04em;touch-action:manipulation}
+#departure-actions [hidden]{display:none!important}
+/* Opening choices in three weights: resume a voyage, start another kind, read the waiting letter. */
+#departure-actions{display:grid;justify-items:start;gap:18px;margin-top:26px}
+.departure-resume{display:flex;flex-wrap:wrap;gap:12px}
+#departure #launch,#departure #continue-hardcore{position:static;transform:none;min-height:50px;gap:10px;border-radius:3px;font:600 15px var(--sans);letter-spacing:.04em;touch-action:manipulation}
 #departure #launch{justify-content:space-between;min-width:152px;padding:0 18px;background:var(--cover-paper);color:#17323c;border:1px solid var(--cover-paper);box-shadow:0 2px 12px #11232a3b}
 #departure #launch:hover{background:white}
 #departure #launch span{padding-left:15px;border-left:1px solid #19343d40;font:20px/1 var(--sans)}
-#departure #keeper-call,#departure .departure-choice{padding:0 16px;background:#102c39c7;color:var(--cover-paper);border:1px solid #efdcbb78}
-#departure #keeper-call:hover,#departure .departure-choice:hover{background:#203a43}
+#departure #continue-hardcore{display:inline-flex;align-items:center;padding:0 18px;background:#102c39c7;color:var(--cover-paper);border:1px solid #efdcbb78;border-left:3px solid var(--hud-alert)}
+#departure #continue-hardcore small{color:var(--hud-alert);font:500 12px var(--sans)}
+.departure-modes{display:flex;flex-wrap:wrap;align-items:stretch}
+#departure .departure-modes .departure-choice{display:grid;align-content:center;justify-items:start;gap:2px;min-height:48px;padding:2px 18px;border:0;border-left:1px solid #efdcbb47;background:transparent;color:var(--cover-paper);
+  text-align:left;text-shadow:0 1px 5px #081e2d;font:600 15px/1.3 var(--sans);letter-spacing:.04em;touch-action:manipulation}
+#departure .departure-modes .departure-choice:not([hidden]):first-of-type,#departure .departure-modes [hidden]+.departure-choice:not([hidden]){border-left:0;padding-left:0}
+.departure-choice small{color:#e3dccbcc;font:500 12px/1.35 var(--sans);letter-spacing:.02em}
+#hardcore-mode small{color:var(--hud-alert)}
+#departure .departure-modes .departure-choice:hover{color:var(--cover-brass)}
+#departure #keeper-call{min-height:44px;padding:0;gap:8px;border:0;background:transparent;color:var(--cover-brass);font:500 14px var(--sans);text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1px;text-shadow:0 1px 5px #081e2d}
 #departure :is(#launch,#keeper-call,.departure-choice):active,#discover-link:active{opacity:.8}
 #departure :is(#launch,#keeper-call,.departure-choice):focus-visible,#discover-link:focus-visible{outline:3px solid var(--cover-brass);outline-offset:4px}
+/* On the cover the ship's tools stay reachable but out of the way. */
+#hud:not(.underway) #actions:not(:hover,:focus-within){opacity:.55}
 #sail-orders #launch{pointer-events:auto;min-height:44px;padding:0 16px;border:1px solid var(--hud-line);border-radius:22px;color:var(--hud-ink);background:var(--hud-glass);box-shadow:none;text-shadow:var(--hud-shadow);font:600 13px var(--sans)}
 #departure #launch-hint{position:static;transform:none;margin:16px 0 0;font:13px/1.6 var(--sans);color:#eee7d7;text-shadow:0 1px 5px #081e2d}
 #launch-hint kbd{display:inline-block;padding:1px 4px;border:1px solid #e7d9ba66;border-radius:2px;color:var(--cover-paper);font:500 11px var(--mono)}
@@ -165,8 +177,10 @@ html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-reload
   #departure-name{gap:12px}
   #departure-name>span{font-size:24px}
   #departure-intro{margin-top:15px;padding-left:12px;font-size:16px;line-height:1.65;letter-spacing:0}
-  #departure-actions{margin-top:19px;gap:10px}
+  #departure-actions{margin-top:19px;gap:12px}
   #departure #launch{min-width:135px}
+  .departure-modes{display:grid;gap:0}
+  #departure .departure-modes .departure-choice{border-left:0;padding-left:0;min-height:44px}
   #departure #launch-hint{margin-top:12px}
 }
 @media(max-height:500px) and (orientation:landscape){
@@ -176,8 +190,9 @@ html[data-boot="loading"]:is([data-direct-voyage],[data-departing]) #boot-reload
   #departure-title{font-size:clamp(36px,10dvh,52px)}
   #departure-name>span{font-size:19px}
   #departure-intro{margin-top:6px;font-size:14px;line-height:1.4}
-  #departure-actions{margin-top:9px}
-  #departure #launch,#departure #keeper-call{min-height:44px}
+  #departure-actions{margin-top:9px;gap:4px}
+  #departure :is(#launch,#continue-hardcore){min-height:44px}
+  #departure .departure-modes .departure-choice{min-height:44px;padding-block:0}
   #departure #launch-hint{margin-top:6px}
 }
 #home-bay-panel{width:min(350px,calc(100vw - 24px));background:#f3ead6;color:#273d42}

@@ -53,7 +53,6 @@
 #deck-tools.menu-open{display:grid;z-index:4}
 #deck-tools .hud-button{justify-content:flex-start;gap:12px;min-height:44px;padding:0 12px;border:0;border-radius:4px;background:transparent;box-shadow:none;color:inherit;text-align:left;font:500 14px var(--sans)}
 #deck-tools .hud-button:is(:hover,:focus-visible){background:#f6efdf14;color:#fff}
-#deck-tools .hud-button[hidden]{display:none}
 #deck-tools .icon{width:18px;height:18px;color:var(--hud-dim)}
 #deck-tools .shortcut{margin-left:auto;padding:0;border:0;color:var(--hud-dim);font:11px var(--mono)}
 
