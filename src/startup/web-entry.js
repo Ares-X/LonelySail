@@ -37,16 +37,35 @@
   if (bundle) {
     bootRoot.setAttribute('data-entry-scheduled','');
     const pendingBundle=setTimeout(()=>{ parallel=1; pumpDownloads(); },1200);
-    const script=document.createElement('script');
-    script.src=bundle; script.fetchPriority='high';
-    script.onerror=()=>showError('航行程序下载失败。请检查网络后刷新页面。');
-    script.onload=()=>{
-      clearTimeout(pendingBundle);
-      parallel=6; pumpDownloads();
-      if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready') && !bootRoot.hasAttribute('data-graphics-pending'))
-        showError('航行程序未完整载入，请刷新页面。');
+    const failed=()=>showError('航行程序下载失败。请检查网络后刷新页面。');
+    const run=source=>{
+      const script=document.createElement('script');
+      script.src=URL.createObjectURL(new Blob(source,{type:'text/javascript'}));
+      script.onerror=failed;
+      script.onload=()=>{
+        URL.revokeObjectURL(script.src);
+        clearTimeout(pendingBundle);
+        parallel=6; pumpDownloads();
+        if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready') && !bootRoot.hasAttribute('data-graphics-pending'))
+          showError('航行程序未完整载入，请刷新页面。');
+      };
+      document.head.appendChild(script);
     };
-    document.head.appendChild(script);
+    // Read the program as a stream: a script element reports no progress. The build wrote its size.
+    const size=+entry.dataset.gameBytes, source=[];
+    let received=0;
+    bootWork('program',0,size);
+    fetch(bundle,{priority:'high'}).then(async response=>{
+      if (!response.ok || response.headers.get('content-type')?.includes('text/html')) throw Error(response.status);
+      const reader=response.body.getReader();
+      for (let part; !(part=await reader.read()).done;) {
+        source.push(part.value);
+        received+=part.value.length;
+        // Completed only once the script has run (startGraphics).
+        bootWork('program',Math.min(received,size-1),size);
+      }
+      run(source);
+    }).catch(failed);
   }
 
   // Include image sources held in templates, which the browser only displays
@@ -79,7 +98,7 @@
   for (const url of resources) (onDemand.has(url) ? later : startup).push(url);
   const total=startup.length+fonts.length;
   let done=0;
-  function progress() {bootWork('files','正在准备航行资源',done,total);}
+  function progress() {bootWork('files',done,total);}
   progress();
   async function prepare(url,count) {
     const targets=images.get(url) || [], background=backgrounds.indexOf(url);

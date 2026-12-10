@@ -118,15 +118,15 @@ function startRenderer(onReady) {
   const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample;
   const uses=[...startupPipelines(multisampled),...oceanBakePipelines(),...ripplePipelines()], started=performance.now();
   tierPipelines.compile=tier=>preparePipelines(startupPipelines(tier));
-  bootWork('renderer','正在准备航行画面',0,uses.length+2);
-  const compiled=Promise.all([preparePipelines(uses,(done,total)=>bootWork('renderer','正在准备航行画面',done,total+2)),utilitiesReady]);
+  bootWork('renderer',0,uses.length);
+  bootWork('world',1,1);
+  const compiled=Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
   tierPipelines.begin(multisampled,compiled);
   compiled.then(()=>{
     if (runtimeHalted) return;
     document.documentElement.dataset.pipelineMs=Math.round(performance.now()-started);
     finishStartupPrograms();
     pipelinesReady=true;
-    bootWork('renderer','正在绘制海面',uses.length+1,uses.length+2);
     onReady();
     if(!RT.skipMSAA) tierPipelines.prepare(!multisampled);
     const sleeper=[...sleeperPipelines(multisampled),...(RT.skipMSAA ? [] : sleeperPipelines(!multisampled))];
