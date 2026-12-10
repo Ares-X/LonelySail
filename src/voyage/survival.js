@@ -336,6 +336,7 @@ const VoyageSurvival = {
     UI.hidden=false; byId('hud').classList.remove('hud-hidden');
     resetInput(); Cam.first=true;
   },
+  airTime:15, // seconds a captain in the water can last
   fall(yaw) {
     const side=Math.sign(yaw || 1), offset=Boat.ship.beam*.5+Boat.ship.hullOffset+.35;
     this.clearDeck();
@@ -343,7 +344,7 @@ const VoyageSurvival = {
     this.phase='overboard';
     this.rescueId=crypto.randomUUID();
     this.swimmer={id:this.rescueId,x:Boat.x+side*Math.cos(Boat.heading)*offset,z:Boat.z-side*Math.sin(Boat.heading)*offset,
-      seconds:15,heading:Boat.heading-side*Math.PI/2};
+      seconds:this.airTime,heading:Boat.heading-side*Math.PI/2};
     this.playWaterTransition(this.swimmer,false);
     this.checkpoint(true);
     this.refresh();
@@ -637,6 +638,8 @@ const VoyageSurvival = {
     if (!swim.hidden) {
       const seconds=Math.ceil(this.swimmer.seconds);
       setReadout(byId('swim-seconds'),`${seconds} 秒`);
+      setReadoutAttribute(swim,'style',`--air:${seconds/this.airTime}`);
+      setReadoutAttribute(swim,'data-low',String(seconds<=5));
       byId('voyage-climb').disabled=!this.canClimb();
     }
     if (byId('wreck-report').open) {
