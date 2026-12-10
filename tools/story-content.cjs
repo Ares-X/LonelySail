@@ -16,6 +16,8 @@ const {storyCommands, triggerTags} = require('../src/story/commands.js');
 const {storyEvents} = require('../src/story/events.js');
 const {HARBOURS} = require('../src/world/geography.js');
 const {fishingSpecies} = require('../src/fishing/species.js');
+const {OVR} = require('../src/world/weather-presets.js');
+const pngSignature = Buffer.from('\x89PNG\r\n\x1a\n', 'latin1');
 
 const contentDir = path.join(__dirname, '..', 'content', 'story');
 const identifier = /^[a-z][a-z0-9_]{0,47}$/;
@@ -58,7 +60,7 @@ function outline(files) {
   return {knots, functions, targets};
 }
 
-function check(files, world, {knots, functions, targets}) {
+function check(files, world, {knots, functions, targets}, read) {
   const errors = [], at = (file, line) => `content/story/${file}:${line}: `;
   const subjects = {
     place: world.places.map(place => place.id),
@@ -83,13 +85,22 @@ function check(files, world, {knots, functions, targets}) {
     if (tags.when && !functions.has(tags.when.value)) errors.push(where(tags.when) + `没有函数 ${tags.when.value}（用 === function 名字 === 定义）`);
     if (tags.priority && !/^-?\d+$/.test(tags.priority.value)) errors.push(where(tags.priority) + 'priority 要写整数');
   }
+  const waitSubject = (event, subject) => subject === '-' || !Object.hasOwn(storyEvents, event) ||
+    (storyEvents[event] !== null && subjects[storyEvents[event]].includes(subject)) || `${event} 的对象“${subject}”未登记（任意写 -）`;
   const triggerLines = new Set(knots.flatMap(knot => knot.tags.map(tag => knot.file + ':' + tag.line)));
   const registered = {fact: world.facts, claim: world.claims};
   const argument = {
     coins: value => value === 'coins' || 'reward 的第一个参数是 coins',
     amount: value => /^[1-9]\d{0,5}$/.test(value) || `数额要写正整数：${value}`,
     fact: value => Object.hasOwn(world.facts, value) || `事实“${value}”未在 world.json 的 facts 登记`,
-    person: value => value === '-' || Object.hasOwn(world.people, value) || `人物“${value}”未在 world.json 的 people 登记（旁白写 -）`
+    person: value => value === '-' || Object.hasOwn(world.people, value) || `人物“${value}”未在 world.json 的 people 登记（旁白写 -）`,
+    view: value => ['follow', 'vista', 'deck'].includes(value) || `镜头要写 follow、vista 或 deck：${value}`,
+    hour: value => (/^\d{1,2}(\.\d+)?$/.test(value) && Number(value) < 24) || `时钟要写 0–23.99 的小时：${value}`,
+    preset: value => OVR.some(preset => preset.name === value) || `没有天气“${value}”（可选：${OVR.map(preset => preset.name).join('、')}）`,
+    helm: value => ['take', 'return'].includes(value) || `helm 要写 take 或 return：${value}`,
+    sound: value => ['thunder'].includes(value) || `没有声音“${value}”（可选：thunder）`,
+    picture: value => value === '-' || pngFile(read, value) || `画面 ${value} 要是 content/story 下 256 KB 以内的 PNG`,
+    event: value => Object.hasOwn(storyEvents, value) || `没有这个事件：${value}`
   };
   for (const [file, lines] of files) lines.forEach((text, i) => {
     const line = text.replace(/\/\/.*$/, ''), here = at(file, i + 1);
@@ -103,7 +114,7 @@ function check(files, world, {knots, functions, targets}) {
       const values = args.trim() ? args.trim().split(/\s+/) : [];
       if (values.length !== schema.length) { errors.push(here + `${name} 要 ${schema.length} 个参数：${schema.join(' ')}`); continue; }
       schema.forEach((kind, k) => {
-        const verdict = argument[kind](values[k]);
+        const verdict = kind === 'subject' ? waitSubject(values[0], values[k]) : argument[kind](values[k]);
         if (verdict !== true) errors.push(here + verdict);
       });
     }
@@ -118,6 +129,13 @@ function check(files, world, {knots, functions, targets}) {
   return errors;
 }
 
+function pngFile(read, file) {
+  if (!/^pictures\/[\w-]+\.png$/.test(file)) return false;
+  let bytes;
+  try { bytes = read(file, null); } catch { return false; }
+  return bytes.length <= 262144 && bytes.subarray(0, 8).equals(pngSignature);
+}
+
 function checkWorld(world, file, read, places) {
   const errors = [], ids = new Set();
   for (const [id, person] of Object.entries(world.people)) {
@@ -128,7 +146,7 @@ function checkWorld(world, file, read, places) {
     if (portrait !== undefined) {
       let bytes = null;
       try { bytes = read(portrait, null); } catch { errors.push(where + ` 的立绘 ${portrait} 不存在`); }
-      if (bytes && (bytes.length > 65536 || !bytes.subarray(0, 8).equals(Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'))))
+      if (bytes && (bytes.length > 65536 || !bytes.subarray(0, 8).equals(pngSignature)))
         errors.push(where + ` 的立绘 ${portrait} 要是 64 KB 以内的 PNG 像素图`);
     }
   }
@@ -173,7 +191,7 @@ module.exports = function storyContent({test = false, dir = contentDir} = {}) {
   };
   const placeIds = [...world.places.map(place => place.id), ...HARBOURS.map(port => port.id)];
   const files = sources(root), shape = outline(files), compiled = compile(read, root);
-  const errors = [...compiled.errors, ...worldFiles.flatMap((file, i) => checkWorld(worlds[i], file, read, placeIds)), ...check(files, world, shape)];
+  const errors = [...compiled.errors, ...worldFiles.flatMap((file, i) => checkWorld(worlds[i], file, read, placeIds)), ...check(files, world, shape, read)];
   if (errors.length) throw Error('剧本有误：\n' + errors.join('\n'));
   const triggers = shape.knots.filter(knot => knot.tags.some(tag => tag.key === 'on')).map(knot => {
     const value = key => knot.tags.find(tag => tag.key === key)?.value;
@@ -183,5 +201,7 @@ module.exports = function storyContent({test = false, dir = contentDir} = {}) {
   // Portraits travel inside the program, so the offline file needs nothing else.
   const people = Object.fromEntries(Object.entries(world.people).map(([id, {name, at, portrait}]) =>
     [id, {name, at, ...portrait && {portrait: 'data:image/png;base64,' + read(portrait, null).toString('base64')}}]));
-  return {ink: compiled.json, triggers, ...world, people};
+  const pictures = Object.fromEntries([...files.values()].flatMap(lines => lines.flatMap(line =>
+    [...line.matchAll(/#\s*picture\s*:\s*(pictures\/[\w-]+\.png)/g)].map(([, file]) => [file, 'data:image/png;base64,' + read(file, null).toString('base64')]))));
+  return {ink: compiled.json, triggers, ...world, people, pictures};
 };
