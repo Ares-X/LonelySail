@@ -1,11 +1,12 @@
 // The events game modules report to story content. Content subscribes; only the module that
-// owns the behaviour emits. Each names what content may narrow it to (a place, harbour or fish
-// species, checked at build time against the registered ids); null means content takes every
+// owns the behaviour emits. Each names what content may narrow it to (a place, harbour, person or
+// fish species, checked at build time against the registered ids); null means content takes every
 // one. Add an event, or a subject, only when content that is being written needs it.
 export const storyEvents={
   arrive:'place',     // the boat comes within a story place (content/story/world.json)
   leave:'place',      // and sails back out of it
   moor:'harbour',     // the boat enters a harbour's berth
+  talk:'person',      // the captain talks to someone who is there (world.json `people`)
   refit:null,       // a shipyard job is paid for on the active hull
   mailbag:null,     // two mailbags change hands alongside the mail packet
   catch:'species',    // a fish is landed or secured alongside

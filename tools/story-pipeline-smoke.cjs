@@ -1,6 +1,6 @@
-/* The test script (content/story/test.ink) answers every story event in a real voyage: facts,
-   claims and rewards reach the ledger once, survive a reload without paying twice, and free
-   sailing keeps no story. */
+/* The test script (content/story/test.ink) answers every story event in a real voyage through the
+   story dialogue: facts, claims and rewards reach the ledger once, survive a reload without paying
+   twice, answers work by mouse, keys and touch, and free sailing keeps no story. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
@@ -16,8 +16,24 @@ async function enter(page, query = '?test') {
   await waitForVoyageFrame(page);
   await page.evaluate(() => sailQA.Ledger.ready.then(() => true));
 }
-// Waits for the passage the event chose to run to its end.
-const settle = page => page.waitForFunction(() => !sailQA.StoryRunner.run && !sailQA.StoryRunner.queue.length);
+// The passage an event chose: wait until it is showing words or answers, or has ended unseen.
+const shown = page => page.waitForFunction(() => sailQA.StoryRunner.idle || sailQA.StoryDialogue.open);
+// Reads the dialogue line by line with the given press until it offers answers or closes.
+async function read(page, press = () => page.locator('#story-next').click()) {
+  await shown(page);
+  const lines = [];
+  // An answered stretch clears its words until the next one has been committed.
+  const ready = () => page.waitForFunction(() => !sailQA.StoryDialogue.open ||
+    document.querySelector('#story-line').textContent || document.querySelector('#story-choices').childElementCount);
+  while (await ready() && await page.evaluate(() => sailQA.StoryDialogue.open)) {
+    if (await page.locator('#story-choices button').count())
+      return {lines, choices: await page.locator('#story-choices button').allInnerTexts()};
+    lines.push(await page.locator('#story-line').innerText());
+    await press();
+  }
+  await shown(page);
+  return {lines, choices: []};
+}
 const story = page => page.evaluate(() => structuredClone(sailQA.Ledger.state.story));
 const sail = (page, x, z) => page.evaluate(([x, z]) => sailQA.StoryPlaces.update(x, z), [x, z]);
 // The berth the voyage opened in, where the place tracker starts.
@@ -38,46 +54,77 @@ const berth = page => page.evaluate(() => {
     const home = await berth(page);
 
     // Places: the voyage opens in the home berth, so sailing out and back reports a harbour call.
-    await sail(page, buoy.x, buoy.z); await settle(page);
-    assert.match(await page.locator('#toast').innerText(), /测试：抵达测试浮标，sloop，(clear|rain|fog|storm)，\d+ 时。/);
-    await sail(page, buoy.x + buoy.radius * 2, buoy.z); await settle(page);
-    await sail(page, buoy.x, buoy.z); await settle(page);
-    assert.match(await page.locator('#toast').innerText(), /测试：再次抵达/, 'a known fact lifts the higher-priority passage');
-    await sail(page, ...home); await settle(page);
-    assert.match(await page.locator('#toast').innerText(), /测试：靠港。 测试：听到了港口传闻。/);
+    await sail(page, buoy.x, buoy.z);
+    assert.match((await read(page)).lines[0], /^测试：抵达测试浮标，sloop，(clear|rain|fog|storm)，\d+ 时。$/);
+    await sail(page, buoy.x + buoy.radius * 2, buoy.z);
+    assert.deepEqual((await read(page)).lines, ['测试：离开测试浮标。']);
+    await sail(page, buoy.x, buoy.z);
+    assert.deepEqual((await read(page)).lines, ['测试：再次抵达测试浮标。'], 'a known fact lifts the higher-priority passage');
+    await sail(page, ...home);
+    assert.deepEqual((await read(page)).lines, ['测试：离开测试浮标。'], 'leaving and mooring wait their turn');
+    assert.deepEqual((await read(page, () => page.keyboard.press('Enter'))).lines, ['测试：靠港。', '测试：听到了港口传闻。']);
+
+    // Talking: the keeper stands in the home berth. Skip to the answers, then answer with a key.
+    await page.locator('#story-people [data-person=test_keeper]').click();
+    await shown(page);
+    assert.equal(await page.locator('#story-speaker').innerText(), '测试守灯人');
+    assert.match(await page.locator('#story-portrait').getAttribute('src'), /^data:image\/png;base64,/);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#story-line').innerText(), '测试：第二句。');
+    assert.deepEqual((await read(page)).choices, ['1测试选项一', '2测试选项二']);
+    await page.keyboard.press('1');
+    assert.deepEqual((await read(page)).lines, ['测试：选了一。']);
+    assert.ok((await story(page)).facts.test_talked);
 
     // The harbour office's own fish market page.
     await page.locator('#port-open').click();
     await page.locator('button[data-office="market"]').click();
-    await settle(page);
     await page.keyboard.press('Escape');
+    assert.deepEqual((await read(page)).lines, ['测试：查看鱼市。']);
 
     // The rest come from their owners' actions; here each is reported as its owner reports it.
-    await page.evaluate(() => {
-      for (const [type, subject] of [['refit', 'repair'], ['mailbag', 'mirror'], ['catch', 'sardine'], ['salvage', 'reel'], ['camp', 'windcut-pines']])
-        sailQA.StoryEvents.emit(type, subject);
-    });
-    await settle(page);
+    for (const [type, subject, line] of [['refit', 'repair', '测试：船坞改装。'], ['mailbag', 'mirror', '测试：邮袋换手。'],
+      ['catch', 'sardine', '测试：钓获。'], ['salvage', 'reel', '测试：打捞。'], ['camp', 'windcut-pines', '测试：登岸营地。']]) {
+      await page.evaluate(([type, subject]) => sailQA.StoryEvents.emit(type, subject), [type, subject]);
+      assert.deepEqual((await read(page)).lines, [line]);
+    }
     const learned = await story(page);
     assert.deepEqual(Object.keys(learned.facts).sort(), ['test_buoy_seen', 'test_camped', 'test_fish_caught', 'test_mail_swapped',
-      'test_market_seen', 'test_moored', 'test_refitted', 'test_salvaged']);
+      'test_market_seen', 'test_moored', 'test_refitted', 'test_salvaged', 'test_talked']);
     assert.deepEqual(learned.facts.test_moored.from, ['ink:test_moor']);
     assert.deepEqual(Object.keys(learned.claims.test_port_rumour), ['ink:test_moor']);
     assert.equal(await page.evaluate(() => sailQA.Ledger.state.coins), coins + 7, 'the first harbour call pays once');
 
     // A reload replays nothing it already paid for.
     await enter(page); await berth(page);
-    await sail(page, buoy.x, buoy.z); await settle(page);
-    await sail(page, ...home); await settle(page);
+    await sail(page, buoy.x, buoy.z); await read(page);
+    await sail(page, ...home); await read(page); await read(page);
     assert.equal(await page.evaluate(() => sailQA.Ledger.state.coins), coins + 7);
     assert.deepEqual((await story(page)).facts, learned.facts);
+    await page.close();
+
+    // Touch: tap through the keeper's lines and tap the second answer.
+    const phone = await browser.newContext({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
+    const touch = await phone.newPage();
+    touch.on('pageerror', error => errors.push(error.message));
+    await enter(touch); await berth(touch);
+    await touch.locator('#story-people [data-person=test_keeper]').tap();
+    assert.deepEqual((await read(touch, () => touch.locator('#story-next').tap())).choices, ['1测试选项一', '2测试选项二']);
+    const box = await touch.locator('#story-choices button').nth(1).boundingBox();
+    assert.ok(box.height >= 44, 'answers are large enough to tap');
+    await touch.locator('#story-choices button').nth(1).tap();
+    const narration = await read(touch, () => touch.locator('#story-next').tap());
+    assert.deepEqual(narration.lines, ['测试：旁白。']);
+    await phone.close();
 
     // Free sailing keeps no story.
-    await enter(page, '?test&voyage=free');
-    await page.evaluate(() => sailQA.StoryEvents.emit('catch', 'sardine'));
-    assert.equal(await page.evaluate(() => sailQA.StoryRunner.ink), null);
-    assert.deepEqual(await story(page), {facts: {}, claims: {}});
+    const free = await browser.newPage();
+    await enter(free, '?test&voyage=free');
+    await free.evaluate(() => sailQA.StoryEvents.emit('catch', 'sardine'));
+    assert.equal(await free.evaluate(() => sailQA.StoryRunner.ink), null);
+    assert.equal(await free.locator('#story-people button').count(), 0);
+    assert.deepEqual(await story(free), {facts: {}, claims: {}});
     assert.deepEqual(errors, []);
-    console.log('测试剧本回应了每个事件；事实、说法与奖励各记一次，刷新不重复，自由模式不记剧情。');
+    console.log('测试剧本经对话框回应了每个事件；鼠标、键盘、触屏都能作答；事实、说法与奖励各记一次，刷新不重复，自由模式不记剧情。');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

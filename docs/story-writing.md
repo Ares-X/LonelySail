@@ -8,7 +8,8 @@
 | --- | --- |
 | `main.ink` | 游戏编译的入口。新写的 `.ink` 在这里加一行 `INCLUDE` |
 | `vocabulary.ink` | 游戏提供给剧本的函数，以及 Inky 预览时用的替身。由代码维护 |
-| `world.json` | 登记剧情地点（`places`）、事实（`facts`）和说法（`claims`），值是给人看的说明 |
+| `world.json` | 登记剧情地点（`places`）、人物（`people`）、事实（`facts`）和说法（`claims`） |
+| `portraits/` | 人物的像素立绘，PNG，64 KB 以内，构建时内嵌 |
 | `test.ink`、`test-world.json` | 流水线验收用的剧本，只编进诊断构建 |
 
 用 [Inky](https://github.com/inkle/inky) 打开 `main.ink` 或 `test.ink` 预览文字。构建时 `tools/story-content.cjs` 编译剧本，网页和离线版都内嵌编译结果，不用联网。
@@ -35,9 +36,22 @@
 | --- | --- |
 | `arrive` / `leave` | 剧情地点，在 `world.json` 的 `places` 登记坐标和半径 |
 | `moor` | 港口：`home`、`cape` |
+| `talk` | 人物，在 `world.json` 的 `people` 登记 |
 | `catch` | 鱼种 id，如 `sardine` |
 | `fishmarket` | 港口 |
 | `refit`、`mailbag`、`salvage`、`camp` | 不分对象 |
+
+## 人物与对话
+
+`people` 里每个人写名字、能在哪里找到（`at`：剧情地点或港口）和立绘：
+
+```json
+"zhou": {"name": "老周", "at": ["cape"], "portrait": "portraits/zhou.png"}
+```
+
+船在这些地方时，港务按钮旁出现“交谈 · 老周”，点了发出 `talk zhou`。每个登记的人物都要有一段 `# on: talk 人物` 回应。
+
+段落的文字在对话框里一句一句显示。行尾写 `# speaker: zhou` 换成该人物说话（显示名字和立绘），之后各行沿用，`# speaker: -` 回到旁白。Ink 的选项（`* [回答]`）显示成按钮：鼠标、触屏点选，数字键 1–9 直接选，Enter 或空格按下当前按钮，Esc 跳到选项或结尾。对话不暂停航行。只记事实、没有文字的段落不弹对话框。
 
 ## 读和记
 
@@ -52,6 +66,7 @@
 | 命令 | 参数 | 效果 |
 | --- | --- | --- |
 | `reward` | `coins 数额 事实` | 第一次得知该事实时付银币，和事实同一次提交；之后再运行不会重复付 |
+| `speaker` | 人物或 `-` | 这一行起由该人物说话，`-` 为旁白 |
 
 Ink 不直接改经济、船只、物理、钓鱼和存档；奖励只走这张表。需要新的事件、命令或界面形式时才改代码。
 
@@ -64,4 +79,5 @@ Ink 不直接改经济、船只、物理、钓鱼和存档；奖励只走这张�
 - `on`、`when`、`priority` 写在段落开头以外的地方；
 - 命令表外的命令、参数个数或格式不对；
 - `knows`、`learn`、`heard`、`hear` 用了未登记的标识，或者参数不是直接写的字符串；
-- 段落既没有 `# on:` 事件，也没有任何 `->` 指向它，永远到达不了。
+- 段落既没有 `# on:` 事件，也没有任何 `->` 指向它，永远到达不了；
+- 人物的所在地不存在、立绘缺失或不是 PNG，或者没有段落回应交谈。

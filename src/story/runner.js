@@ -2,11 +2,11 @@
 import { Story } from 'inkjs';
 import { Ledger } from '../storage/ledger.js';
 import { voyageSlot } from '../storage/keys.js';
-import { toast } from '../ui/dom.js';
 import { Weather } from '../world/weather.js';
 import { Boat } from '../vessels/boat-state.js';
 import { storyRecord } from './facts.js';
 import { StoryEvents } from './events.js';
+import { StoryDialogue } from './dialogue.js';
 import { readTag } from './commands.js';
 import { Treasury } from '../harbour/treasury.js';
 
@@ -29,7 +29,7 @@ function weatherWord(w=Weather.cur) {
 }
 
 export const StoryRunner={
-  ink:null, run:null, queue:[],
+  ink:null, run:null, queue:[], waking:false,
   init() {
     if (voyageSlot!=='story' && voyageSlot!=='hardcore') return;
     const ink=this.ink=new Story(STORY_CONTENT.ink);
@@ -42,13 +42,22 @@ export const StoryRunner={
     ink.BindExternalFunction('weather',()=>weatherWord(),true);
     ink.BindExternalFunction('ship',()=>Boat.ship.id,true);
     StoryEvents.listen((type,subject)=>this.hear(type,subject));
+    StoryDialogue.init();
   },
-  async hear(type,subject) {
+  // Events that arrive while a passage runs wait their turn, in order.
+  hear(type,subject) {
+    if (!this.idle) { this.queue.push([type,subject]); return; }
+    return this.wake(type,subject);
+  },
+  async wake(type,subject) {
+    this.waking=true;
     await Ledger.ready;
-    if (this.run) { this.queue.push([type,subject]); return; }
+    this.waking=false;
     const knot=this.pick(type,subject);
     if (knot) await this.start(knot);
+    else this.end();
   },
+  get idle() { return !this.run && !this.waking && !this.queue.length; },
   pick(type,subject) {
     let best=null;
     for (const t of triggers) {
@@ -80,11 +89,10 @@ export const StoryRunner={
     await this.commit(run,rewards);
     this.present(lines,this.ink.currentChoices.map(choice=>choice.text));
   },
-  // Until the dialogue panel exists, a passage reads as one notice and ends at its first choice.
-  present(lines) {
-    const text=lines.map(line=>line.text).filter(Boolean).join(' ');
-    if (text) toast(text);
-    this.end();
+  // A stretch with nothing to read (a hidden event that only records facts) shows nothing.
+  present(lines,choices) {
+    if (!choices.length && !lines.some(line=>line.text)) { this.end(); return; }
+    StoryDialogue.show(lines,choices,{answer:index=>this.choose(index),finish:()=>this.end()});
   },
   commit(run,rewards) {
     if (!run.learned.size && !run.heard.size && !rewards.length) return;
@@ -104,6 +112,6 @@ export const StoryRunner={
   end() {
     this.run=null;
     const next=this.queue.shift();
-    if (next) this.hear(...next);
+    if (next) this.wake(...next);
   }
 };
