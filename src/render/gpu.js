@@ -89,12 +89,20 @@ function withCommands(work) {
   submitCommands();
   timeRequest = timed;
 }
+// A buffer or texture let go while a frame is recorded (a model unloaded when the boat leaves its harbour) may already be
+// used by that frame's commands, and a submission that uses a destroyed resource is invalid: it is destroyed after the submit.
+const retired = [];
+function destroyAfterSubmit(resource) {
+  if (encoder) retired.push(resource);
+  else resource.destroy();
+}
 function submitCommands() {
   if (arena.used) device.queue.writeBuffer(arena.buffer, 0, arena.bytes, 0, arena.used);
   if (instanceArena.used) device.queue.writeBuffer(instanceArena.buffer, 0, instanceArena.bytes, 0, instanceArena.used);
   const read = frameTiming && resolveTimes(frameTiming);
   device.queue.submit([encoder.finish()]);
   encoder = null;
+  for (const resource of retired.splice(0)) resource.destroy();
   if (occlusion.read) readOcclusion(occlusion.read, occlusion.waiting);
   occlusion.read = occlusion.waiting = null;
   if (read) readTimes(read, frameTiming.labels).then(frameTiming.resolve, frameTiming.reject);
@@ -520,7 +528,7 @@ const utilityVertex = `@vertex fn main(@builtin(vertex_index) i: u32) -> @builti
   return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
 }`;
 const utility = (label, fragment) => {
-  const P = {name:label, present:true, groups:[], pipelines:new Map(),
+  const P = {name:label, present:true, groups:[], pipelines:new Map(), wgsl:{vert:utilityVertex, frag:fragment},
     modules:{vert:device.createShaderModule({label, code:utilityVertex}), frag:device.createShaderModule({label, code:fragment})}};
   return P;
 };
@@ -573,7 +581,8 @@ const utilitiesReady = Promise.all([
   ...['rgba16float', 'rgba8unorm', 'rgba8unorm-srgb'].map(format => [mipShader, format, mipDescriptor(format)]),
   ...['depth24plus'].map(format => [depthShader, format, depthDescriptor(format)])
 ].map(async ([P, format, descriptor]) => {
-  const pipeline = await device.createRenderPipelineAsync(utilityDescriptor(P, descriptor));
+  const pipeline = await device.createRenderPipelineAsync(utilityDescriptor(P, descriptor))
+    .catch(async error => { throw await pipelineFailure(P, format, error); });
   if (!P.pipelines.has(format)) P.pipelines.set(format, pipeline);
 }));
 // The bind group is kept on the source texture.
@@ -587,7 +596,7 @@ function resolveDepth(from, to) {
 }
 
 export {
-  State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
+  State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, destroyAfterSubmit, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
   makeIndex, makeMesh, makeTarget, makeTexture, observeGpu, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
   timeNextFrame, trilinear, updateBuffer, utilitiesReady, vertexLayout, withCommands, writeTexture,
   copyTextureToBuffer
