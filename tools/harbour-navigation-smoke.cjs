@@ -47,6 +47,7 @@ async function main() {
       assert.equal(await page.locator('#chart').isVisible(),false,'typing in a selector stays in the manual');
       await page.locator('#help-tabs button', {hasText:'设置'}).click();
       await page.locator('#music-toggle').click();
+      await page.locator('#calm-interface').check();
       await page.locator('#volA').focus();
       await page.keyboard.press('Home');
       await page.keyboard.press('ArrowRight');
@@ -56,6 +57,9 @@ async function main() {
       await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
       assert.equal(await page.locator('#music-toggle').getAttribute('aria-pressed'),'false');
       assert.equal(await page.locator('#volA').inputValue(),volume);
+      assert.equal(await page.evaluate(()=>document.documentElement.dataset.motion),'calm','the calm interface setting survives a reload');
+      assert.equal(await page.locator('#help').evaluate(dialog=>{dialog.showModal(); const opacity=getComputedStyle(dialog).opacity; dialog.close(); return opacity;}),'1',
+        'a calm interface opens panels without fading');
       await page.keyboard.press('m');
       assert.equal(await page.locator('#music-toggle').getAttribute('aria-pressed'),'true');
       assert.deepEqual(errors,[]);
