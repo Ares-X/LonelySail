@@ -196,5 +196,11 @@
     "version": "v2-static-exterior",
     "publish": false,
     "thumbnail": "art/studio/three-mast-ship/v2-static-exterior/preview.webp"
+  },
+  {
+    "assetId": "three-mast-ship",
+    "version": "v3-seated-pennant",
+    "publish": false,
+    "thumbnail": "art/studio/three-mast-ship/v3-seated-pennant/preview-compare-whole.png"
   }
 ]

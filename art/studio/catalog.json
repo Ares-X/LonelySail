@@ -635,5 +635,27 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "three-mast-ship",
+    "version": "v3-seated-pennant",
+    "title": "浅帆三桅船 · 尾旗杆试装",
+    "category": "vessels",
+    "status": "待审核",
+    "publish": false,
+    "description": "在原船尾栏木上实装短旗杆与三道绑绳，保留原金尾旗、浅帆和船壳。静态外观候选；没有改原版本或接入游戏。",
+    "model": "art/studio/three-mast-ship/v3-seated-pennant/model.glb",
+    "images": [
+      {
+        "file": "art/studio/three-mast-ship/v3-seated-pennant/preview-compare-whole.png",
+        "label": "同机位全船及复原",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/three-mast-ship/v3-seated-pennant/preview-compare-close.png",
+        "label": "尾旗杆与绑绳近景",
+        "kind": "preview"
+      }
+    ]
   }
 ]
