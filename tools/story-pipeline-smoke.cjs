@@ -88,6 +88,38 @@ const berth = page => page.evaluate(() => {
       await page.evaluate(([type, subject]) => sailQA.StoryEvents.emit(type, subject), [type, subject]);
       assert.deepEqual((await read(page)).lines, [line]);
     }
+    // A cutscene stages the camera, clock, weather, helm, a sound and a picture, waits for the boat
+    // to reach the buoy, and puts everything back when it ends, read through or skipped.
+    const staging = () => page.evaluate(() => ({view: sailQA.Cam.mode, ovr: sailQA.Weather.ovr, paused: sailQA.Weather.paused,
+      helm: sailQA.StoryCutscene.helm}));
+    const before = await staging();
+    await page.evaluate(() => sailQA.StoryEvents.emit('catch', 'scad'));
+    await shown(page);
+    assert.equal(await page.locator('#story-line').innerText(), '测试：过场开始。');
+    assert.equal((await staging()).view, 1);
+    await page.locator('#story-next').click();
+    assert.deepEqual(await staging(), {view: 1, ovr: await page.evaluate(() => sailQA.OVR.findIndex(p => p.name === '小雨')), paused: true, helm: false});
+    await page.locator('#story-next').click();
+    assert.equal((await staging()).helm, true);
+    assert.ok(await page.locator('#story-picture').isVisible());
+    await page.evaluate(() => { sailQA.Keys.KeyA = true; sailQA.step(.05, 0); });
+    assert.equal(await page.evaluate(() => sailQA.input.steer), 0, 'a taken helm sets the player\'s orders aside');
+    await page.evaluate(() => { sailQA.Keys.KeyA = false; });
+    await page.locator('#story-next').click();
+    await page.waitForFunction(() => sailQA.StoryDialogue.waiting);
+    await sail(page, buoy.x, buoy.z);
+    await page.waitForFunction(() => sailQA.StoryDialogue.open);
+    assert.equal(await page.locator('#story-line').innerText(), '测试：到浮标了。');
+    assert.deepEqual((await read(page)).lines, ['测试：到浮标了。', '测试：交还船舵。']);
+    assert.deepEqual(await staging(), before, 'the cutscene hands everything back');
+    await sail(page, ...home); await read(page); await read(page);
+    await page.evaluate(() => sailQA.StoryEvents.emit('catch', 'scad'));
+    await shown(page); await page.locator('#story-next').click(); await page.locator('#story-next').click();
+    assert.equal((await staging()).helm, true);
+    await page.keyboard.press('Escape');
+    assert.deepEqual((await read(page)).lines, ['测试：交还船舵。']);
+    assert.deepEqual(await staging(), before, 'skipping hands everything back too');
+
     const learned = await story(page);
     assert.deepEqual(Object.keys(learned.facts).sort(), ['test_buoy_seen', 'test_camped', 'test_fish_caught', 'test_mail_swapped',
       'test_market_seen', 'test_moored', 'test_refitted', 'test_salvaged', 'test_talked']);
