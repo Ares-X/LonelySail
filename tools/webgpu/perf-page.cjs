@@ -80,13 +80,13 @@ function probe(config) {
     return countedPass.apply(this, arguments);
   };
   // Ablation of the game's own multisampled path: which draws and passes are turned into no-ops is set by `abl`.
-  const abl = {on: false, skipped: 0, discover: null, pipeline: null, skipPasses: null, skipMain: false, noOcclusion: false, noTimestamps: false, depthDiscard: false, noResolve: false};
+  const abl = {on: false, skipped: 0, discover: null, pipeline: null, skipPasses: null, skipMain: false, noOcclusion: false, noTimestamps: false, depthDiscard: false, noResolve: false, keep: null, firstOnly: false};
   if (config.stage === 'ablate') {
     const passInfo = new WeakMap();
     const begin = E.beginRenderPass;
     E.beginRenderPass = function (descriptor) {
       const color = descriptor && descriptor.colorAttachments && descriptor.colorAttachments[0];
-      const info = {label: descriptor && descriptor.label || '', main: !!(color && color.resolveTarget), pipeline: ''};
+      const info = {label: descriptor && descriptor.label || '', main: !!(color && color.resolveTarget), pipeline: '', seen: new Set()};
       if (abl.on && descriptor) {
         if (abl.noTimestamps) delete descriptor.timestampWrites;
         if (info.main) {
@@ -111,7 +111,8 @@ function probe(config) {
         const info = passInfo.get(this);
         if (info && abl.on) {
           if (info.main && abl.discover) abl.discover.set(info.pipeline, (abl.discover.get(info.pipeline) || 0) + 1);
-          if ((abl.skipPasses && abl.skipPasses.has(info.label)) || (info.main && (abl.skipMain || (abl.pipeline !== null && info.pipeline === abl.pipeline)))) { abl.skipped++; return undefined; }
+          if ((abl.skipPasses && abl.skipPasses.has(info.label)) || (info.main && (abl.skipMain || (abl.pipeline !== null && info.pipeline === abl.pipeline) || (abl.keep && !abl.keep.has(info.pipeline))))) { abl.skipped++; return undefined; }
+          if (info.main && abl.firstOnly) { if (info.seen.has(info.pipeline)) { abl.skipped++; return undefined; } info.seen.add(info.pipeline); }
         }
         return original.apply(this, arguments);
       };
@@ -357,6 +358,61 @@ function probe(config) {
     }
     q.Telemetry.stop();
   };
+  // Sets the ablation of one variant, lets it run `warm` ms, measures `measure` ms and returns the row.
+  const measureOne = async (v, warm, measure, label) => {
+    Object.assign(abl, {pipeline: null, skipPasses: null, skipMain: false, noOcclusion: false, noTimestamps: false, depthDiscard: false, noResolve: false, keep: null, firstOnly: false}, v.set);
+    errorSink = [];
+    for (let left = warm; left > 0; left -= 500) { setStatus(label + ' 预热'); await sleep(Math.min(500, left)); }
+    startWindow(v.id);
+    const skippedBefore = abl.skipped;
+    for (let left = measure; left > 0; left -= 500) { setStatus(label + ' 测量'); await sleep(Math.min(500, left)); }
+    const w = endWindow(), skipped = abl.skipped - skippedBefore;
+    await sleep(100);
+    const row = {id: v.id, kind: v.kind || 'variant', startS: w.startAt / 1000, p50: w.interval.p50, mean: w.interval.mean, done: w.gpu.mean, gpu: w.frameGpu.p50, gpuN: w.frameGpu.n || 0, skipped, draws: w.per.draw.mean, frames: w.frames, errors: errorSink.slice()};
+    errorSink = null;
+    return row;
+  };
+  // Section 9: only some pipelines kept in the multisampled scene pass, with anchors against the drift.
+  const runReverse = async () => {
+    const q = qa(), began = performance.now();
+    startTelemetry();
+    await applyConfig('B', true, 1097 * 968, false);
+    abl.on = true; abl.discover = new Map();
+    const rows = [];
+    let discovered = [];
+    for (let i = 0; i < 5; i++) {
+      rows.push(await measureOne({id: '开头热身 ' + 2 * i + '-' + 2 * (i + 1) + ' s', kind: 'drift-start', set: {}}, 0, 2000, '反向消融：开头热身 ' + (i + 1) + '/5'));
+      if (i === 0) { discovered = [...abl.discover].filter(([label]) => label).sort((a, b) => b[1] - a[1]); abl.discover = null; }
+    }
+    const labels = discovered.map(([label]) => label), has = list => list.filter(label => labels.includes(label));
+    let variants = labels.map(label => ({id: 'only ' + label, set: {keep: new Set([label])}}));
+    const extras = [];
+    if (has(['sky', 'ocean resolve', 'island resolve']).length > 1) extras.push({id: 'only sky + ocean resolve + island resolve', set: {keep: new Set(has(['sky', 'ocean resolve', 'island resolve']))}});
+    if (has(['boat', 'harbour', 'filtered rigging']).length > 1) extras.push({id: 'only boat + harbour + filtered rigging', set: {keep: new Set(has(['boat', 'harbour', 'filtered rigging']))}});
+    extras.push({id: 'only the first draw of each pipeline', set: {firstOnly: true}});
+    const per = config.reverseWarmMs + config.reverseMeasureMs + 300;
+    const estimate = list => (list.length + 2 * (Math.ceil(list.length / 3) + 1)) * per / 1000 + 20 + (performance.now() - began) / 1000;
+    const dropped = estimate([...variants, ...extras]) > 170;
+    if (!dropped) variants = [...variants, ...extras];
+    // A fixed-seed shuffle: the order is the same on every run, and no pipeline is always measured at the same point of any drift.
+    let seed = 9;
+    const random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    for (let i = variants.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [variants[i], variants[j]] = [variants[j], variants[i]]; }
+    const schedule = [];
+    const anchors = () => schedule.push({id: 'anchor keep all', kind: 'keep', set: {}}, {id: 'anchor skip all', kind: 'skip', set: {skipMain: true}});
+    anchors();
+    variants.forEach((v, i) => { schedule.push(v); if (i % 3 === 2 || i === variants.length - 1) anchors(); });
+    const plan = {count: schedule.length, warm: config.reverseWarmMs / 1000, measure: config.reverseMeasureMs / 1000, droppedCombos: dropped, variants: variants.length};
+    plan.plannedS = (performance.now() - began) / 1000 + schedule.length * per / 1000 + 10 + 5;
+    const scheduleStart = performance.now();
+    for (const [index, v] of schedule.entries()) rows.push(await measureOne(v, config.reverseWarmMs, config.reverseMeasureMs, '反向消融 ' + (index + 1) + '/' + schedule.length + ' ' + v.id + '；计划总时长约 ' + Math.round(plan.plannedS) + ' s'));
+    for (let i = 0; i < 5; i++) rows.push(await measureOne({id: '结尾 ' + 2 * i + '-' + 2 * (i + 1) + ' s', kind: 'keep-end', set: {}}, 0, 2000, '反向消融：结尾 ' + (i + 1) + '/5'));
+    plan.actualS = (performance.now() - began) / 1000;
+    plan.scheduleS = (performance.now() - scheduleStart) / 1000;
+    abl.on = false;
+    R.reverse = {plan, rows, discovered, notes: R.errors.slice()};
+    q.Telemetry.stop();
+  };
   const runAblation = async () => {
     const q = qa();
     startTelemetry();
@@ -381,19 +437,7 @@ function probe(config) {
     const plan = {count: variants.length, warm: warm / 1000, measure: measure / 1000, overheadS: (performance.now() - began) / 1000};
     plan.plannedS = plan.overheadS + variants.length * (warm + measure + 300) / 1000;
     const rows = [], variantStart = performance.now();
-    for (const [index, v] of variants.entries()) {
-      Object.assign(abl, {pipeline: null, skipPasses: null, skipMain: false, noOcclusion: false, noTimestamps: false, depthDiscard: false, noResolve: false, discover: null}, v.set);
-      errorSink = [];
-      const label = '消融 ' + (index + 1) + '/' + variants.length + ' ' + v.id;
-      for (let left = warm; left > 0; left -= 500) { setStatus(label + ' 预热；计划总时长约 ' + Math.round(plan.plannedS) + ' s'); await sleep(Math.min(500, left)); }
-      startWindow(v.id);
-      const skippedBefore = abl.skipped;
-      for (let left = measure; left > 0; left -= 500) { setStatus(label + ' 测量；计划总时长约 ' + Math.round(plan.plannedS) + ' s'); await sleep(Math.min(500, left)); }
-      const w = endWindow(), skipped = abl.skipped - skippedBefore;
-      await sleep(100);
-      rows.push({id: v.id, p50: w.interval.p50, mean: w.interval.mean, done: w.gpu.mean, gpu: w.frameGpu.p50, gpuN: w.frameGpu.n || 0, skipped, draws: w.per.draw.mean, frames: w.frames, errors: errorSink.slice()});
-      errorSink = null;
-    }
+    for (const [index, v] of variants.entries()) rows.push(await measureOne(v, warm, measure, '消融 ' + (index + 1) + '/' + variants.length + ' ' + v.id + '；计划总时长约 ' + Math.round(plan.plannedS) + ' s'));
     plan.actualS = (performance.now() - variantStart) / 1000;
     abl.on = false;
     R.ablation = {plan, rows, discovered, notes: R.errors.slice()};
@@ -411,7 +455,7 @@ function probe(config) {
       if (booted() === 'error') fail('boot error: ' + (document.getElementById('err') || {textContent: ''}).textContent.slice(0, 600));
       if (booted() === 'ready' && qa() && config.stage === 'ablate') {
         R.bootEnd = rel();
-        await runAblation();
+        await (config.reverse ? runReverse() : runAblation());
       } else if (booted() === 'ready' && qa() && config.stage === 'msaa') {
         R.bootEnd = rel();
         R.env = env();
@@ -442,7 +486,7 @@ function probe(config) {
     } catch (error) { fail('probe: ' + (error && error.stack || error)); }
     next();
   })();
-  setTimeout(() => { fail('stage watchdog'); next(); }, config.bootLimit + config.warmMs * 2 + config.measureMs * 2 + 60000 + (config.configs.length + 1) * (config.configWarmMs + config.configMeasureMs + 60000) + (config.stage === 'ablate' ? 400000 : 0));
+  setTimeout(() => { fail('stage watchdog'); next(); }, config.bootLimit + config.warmMs * 2 + config.measureMs * 2 + 60000 + (config.configs.length + 1) * (config.configWarmMs + config.configMeasureMs + 60000) + (config.stage === 'ablate' ? 500000 : 0));
 }
 
 // ---- the report page: a benchmark of what one API call costs here, and the text of everything ----
@@ -739,6 +783,44 @@ function report8(a, error) {
   return lines.join('\n');
 }
 
+// ---- section 9: the reverse ablation ----
+function report9(a, error) {
+  const f = (v, d = 1) => (v === null || v === undefined || !isFinite(v) ? '-' : (+v).toFixed(d));
+  const lines = ['== 9. ×4 场景通道反向消融 (只保留某些管线，其余绘制全部跳过；其他通道不动；配置同第 8 节) =='];
+  if (!a || !a.rows) return lines.concat(['not measured' + (error ? ': ' + error : '')]).join('\n');
+  const p = a.plan;
+  lines.push(`schedule: ${p.count} 个测量，每个预热 ${p.warm} s、测 ${p.measure} s，另有开头和结尾各 10 s 的全部保留；计划总时长约 ${f(p.plannedS, 0)} s，实际 ${f(p.actualS, 0)} s` + (p.droppedCombos ? '；组合项和“每种第一次绘制”因超时被砍掉' : ''),
+    `×4 场景通道里出现的管线 label (${a.discovered.length}): ` + a.discovered.map(([label, n]) => `${label}x${n}`).join(', '),
+    '顺序固定种子打乱，每 3 个变体前后各有一对锚点 (anchor keep all / anchor skip all)。ratio = 该变体 / 它前后最近两个“全部保留”读数的均值 (<1 表示比全部保留快)；GPU 为 timestamp-query 的整帧 p50，不用分通道时间');
+  const rows = a.rows, keeps = rows.map((r, i) => (r.kind === 'keep' || r.kind === 'keep-end' ? i : -1)).filter(i => i >= 0);
+  const ratio = (i, key) => {
+    const before = keeps.filter(k => k < i).pop(), after = keeps.find(k => k > i);
+    const refs = [before, after].filter(k => k !== undefined).map(k => rows[k][key]).filter(v => isFinite(v) && v > 0);
+    return refs.length && rows[i][key] > 0 ? rows[i][key] / (refs.reduce((x, y) => x + y, 0) / refs.length) : null;
+  };
+  const series = kind => rows.filter(r => r.kind === kind);
+  lines.push('', '漂移: 开头 10 s 全部保留，每 2 s 的 rAF p50 / mean / 整帧 GPU p50 (n):');
+  for (const r of series('drift-start')) lines.push(`  ${r.id.padEnd(18)} ${f(r.p50, 2)} / ${f(r.mean, 2)} ms   GPU ${f(r.gpu, 2)} (${r.gpuN})   done ${f(r.done, 2)}`);
+  lines.push('结尾 10 s 全部保留:');
+  for (const r of series('keep-end')) lines.push(`  ${r.id.padEnd(18)} ${f(r.p50, 2)} / ${f(r.mean, 2)} ms   GPU ${f(r.gpu, 2)} (${r.gpuN})   done ${f(r.done, 2)}`);
+  lines.push('', '按执行顺序 (start 为从页面载入起的秒数):', 'start s  variant'.padEnd(58) + 'rAF p50  rAF mean  done  GPU p50 (n)   ratio rAF  ratio GPU  ratio done  skipped  draws/f  errors');
+  rows.forEach((r, i) => {
+    if (r.kind === 'drift-start' || r.kind === 'keep-end') return;
+    const isAnchor = r.kind === 'keep' || r.kind === 'skip';
+    lines.push(`${f(r.startS, 1).padStart(7)}  ${r.id.padEnd(48)}${f(r.p50, 2).padStart(7)}  ${f(r.mean, 2).padStart(8)}  ${f(r.done, 2).padStart(5)}  ${(f(r.gpu, 2) + ' (' + r.gpuN + ')').padStart(12)}   ` +
+      (isAnchor ? '        -          -           -' : `${f(ratio(i, 'p50'), 2).padStart(9)}  ${f(ratio(i, 'gpu'), 2).padStart(9)}  ${f(ratio(i, 'done'), 2).padStart(10)}`) + `  ${String(r.skipped).padStart(7)}  ${f(r.draws, 1).padStart(7)}  ${r.errors.join(' | ')}`);
+  });
+  lines.push('', '按 rAF p50 升序 (含锚点):');
+  for (const r of rows.filter(r => r.kind !== 'drift-start' && r.kind !== 'keep-end').sort((x, y) => x.p50 - y.p50)) lines.push(`  ${r.id.padEnd(48)} rAF p50 ${f(r.p50, 2)} ms  GPU ${f(r.gpu, 2)} ms  (start ${f(r.startS, 1)} s)`);
+  const variantRows = rows.map((r, i) => [r, i]).filter(([r]) => r.kind === 'variant');
+  const fast = variantRows.filter(([, i]) => (ratio(i, 'p50') || 9) < .7 || (ratio(i, 'gpu') || 9) < .7);
+  const slow = variantRows.filter(([, i]) => (ratio(i, 'p50') || 0) > .9 && (ratio(i, 'gpu') || 0) > .9);
+  lines.push('', '相对前后“全部保留”锚点，rAF 或整帧 GPU 比值低于 0.7 的变体 (只留这些管线就明显变快): ' + (fast.length ? '\n  ' + fast.map(([r, i]) => `${r.id}: rAF x${f(ratio(i, 'p50'), 2)}, GPU x${f(ratio(i, 'gpu'), 2)}`).join('\n  ') : '无'),
+    '比值都在 0.9 以上的变体 (只留这些管线就和全部保留一样慢): ' + (slow.length ? '\n  ' + slow.map(([r, i]) => `${r.id}: rAF x${f(ratio(i, 'p50'), 2)}, GPU x${f(ratio(i, 'gpu'), 2)}`).join('\n  ') : '无'));
+  lines.push(a.notes.length ? '页面错误:\n  ' + a.notes.join('\n  ') : '页面错误: 无');
+  return lines.join('\n');
+}
+
 function report(data, benchData, benchError, extra) {
   const lines = [];
   const print = (...text) => lines.push(...text);
@@ -872,7 +954,7 @@ function loader(gameHtml, sources, settings) {
   const onlyParam = query.get('only');
   const urlFor = (name, prior, only) => base + '?' + (settings.scenes[name] ? 'practice&' + settings.scenes[name] + '&seed=9848&' : '') + (only ? 'only=' + only + '&' : '') + 'perf=' + name + '&perfdata=' + (prior || '');
   const only = onlyParam === '7';
-  if (!stage && onlyParam === '8') { location.replace(urlFor('ablate', '', '8')); return; }
+  if (!stage && (onlyParam === '8' || onlyParam === '9')) { location.replace(urlFor('ablate', '', onlyParam)); return; }
   if (!stage && !only) { location.replace(urlFor('calm', '')); return; }
   const raw = query.get('perfdata');
   const prior = raw ? JSON.parse(decodeURIComponent(escape(atob(raw)))) : {};
@@ -889,7 +971,9 @@ function loader(gameHtml, sources, settings) {
     (async () => {
       let text;
       try {
-        if (onlyParam === '8') {
+        if (onlyParam === '9') {
+          text = 'LoneSail perf check (only section 9)\n' + navigator.userAgent + '\n\n' + fn('report9')(prior.ablate && prior.ablate.reverse, prior.ablate ? prior.ablate.errors.join(' | ') : 'the ablation stage did not return') + '\n\ndone';
+        } else if (onlyParam === '8') {
           text = 'LoneSail perf check (only section 8)\n' + navigator.userAgent + '\n\n' + fn('report8')(prior.ablate && prior.ablate.ablation, prior.ablate ? prior.ablate.errors.join(' | ') : 'the ablation stage did not return') + '\n\ndone';
         } else {
         let data7 = null, error7 = '';
@@ -909,8 +993,8 @@ function loader(gameHtml, sources, settings) {
     })();
     return;
   }
-  const config = {stage, prior, loaderMs: started, warmMs: settings.warmMs, measureMs: settings.measureMs, bootLimit: settings.bootLimit, configs: settings.configs, configWarmMs: settings.configWarmMs, configMeasureMs: settings.configMeasureMs,
-    nextBase: stage === 'ablate' ? urlFor('report', '', '8') : urlFor(settings.next[stage], '')};
+  const config = {stage, prior, loaderMs: started, warmMs: settings.warmMs, measureMs: settings.measureMs, bootLimit: settings.bootLimit, configs: settings.configs, configWarmMs: settings.configWarmMs, configMeasureMs: settings.configMeasureMs, reverse: onlyParam === '9', reverseWarmMs: settings.reverseWarmMs, reverseMeasureMs: settings.reverseMeasureMs,
+    nextBase: stage === 'ablate' ? urlFor('report', '', onlyParam) : urlFor(settings.next[stage], '')};
   const script = '<script>\n' + sources.shared + '\n(' + sources.probe + ')(' + JSON.stringify(config) + ');\n<\/script>';
   document.open();
   document.write(gameHtml.replace('<meta charset="utf-8">', tag => tag + '\n' + script));
@@ -920,9 +1004,9 @@ function loader(gameHtml, sources, settings) {
 function render() {
   const game = fs.readFileSync(qaGamePath(), 'utf8');
   if (!game.includes('<meta charset="utf-8">')) throw Error('The game page has no meta charset to inject after');
-  const sources = {shared: wrapCount.toString() + '\n' + stats.toString(), probe: probe.toString(), bench: bench.toString(), report: report.toString(), bench7: bench7.toString(), report7: report7.toString(), report8: report8.toString(),
+  const sources = {shared: wrapCount.toString() + '\n' + stats.toString(), probe: probe.toString(), bench: bench.toString(), report: report.toString(), bench7: bench7.toString(), report7: report7.toString(), report8: report8.toString(), report9: report9.toString(),
     wrapCount: '(' + wrapCount.toString() + ')', stats: '(' + stats.toString() + ')'};
-  const settings = {scenes: SCENES, next: NEXT, warmMs: WARM_MS, measureMs: MEASURE_MS, bootLimit: BOOT_LIMIT_MS, configs: CONFIGS, configWarmMs: CONFIG_WARM_MS, configMeasureMs: CONFIG_MEASURE_MS, benchBudgetMs: 55000};
+  const settings = {scenes: SCENES, next: NEXT, warmMs: WARM_MS, measureMs: MEASURE_MS, bootLimit: BOOT_LIMIT_MS, configs: CONFIGS, configWarmMs: CONFIG_WARM_MS, configMeasureMs: CONFIG_MEASURE_MS, benchBudgetMs: 55000, reverseWarmMs: 1500, reverseMeasureMs: 3000};
   const embed = value => JSON.stringify(value).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, c => '\\u' + c.charCodeAt(0).toString(16));
   return `<!doctype html>
 <meta charset="utf-8">
