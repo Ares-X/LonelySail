@@ -237,6 +237,37 @@ async function repairDamagedAccount(browser) {
   await context.close();
 }
 
+async function lostConnection(browser) {
+  const context=await browser.newContext();
+  // Chrome starts the reopen while its own clear is still tearing the origin down and
+  // fails it with "connection was closed". Hold the reopen until the clear has finished.
+  await context.addInitScript(()=>{
+    const open=IDBFactory.prototype.open;
+    IDBFactory.prototype.open=function(...args) {
+      if (!window.holdOpen) return open.apply(this,args);
+      const req={};
+      setTimeout(()=>{
+        const real=open.apply(this,args);
+        for (const type of ['blocked','upgradeneeded','error','success'])
+          real['on'+type]=event=>{req.result=real.result; req.error=real.error; req['on'+type]?.(event);};
+      },500);
+      return req;
+    };
+  });
+  const page=await voyage(context);
+  try {
+    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.coins=641;}));
+    // Chrome has no switch that drops one connection and keeps the data, so clearing the
+    // origin's IndexedDB is how the browser is made to close the ledger's connection.
+    await page.evaluate(()=>{window.holdOpen=true;});
+    await (await context.newCDPSession(page)).send('Storage.clearDataForOrigin',{origin:'file://',storageTypes:'indexeddb'});
+    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.coins=777;}));
+    await page.reload();
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),777,'A write after the browser closed the connection survives a reload');
+  } finally {await context.close();}
+}
+
 (async()=>{
   const browser=await launchBrowser();
   try {
@@ -244,7 +275,7 @@ async function repairDamagedAccount(browser) {
     await classicFleetMigration(browser);
     const context=await browser.newContext({viewport:{width:800,height:600}}), page=await voyage(context);
     await failedWrites(page); await restoredTabs(context,page);
-    await context.close(); await repairDamagedAccount(browser);
-    console.log('Verified database denial, damaged account repair, rollback after storage failures, fish receipts and active voyages across restored tabs.');
+    await context.close(); await repairDamagedAccount(browser); await lostConnection(browser);
+    console.log('Verified database denial, damaged account repair, rollback after storage failures, fish receipts, active voyages across restored tabs and a ledger the browser closed.');
   } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
