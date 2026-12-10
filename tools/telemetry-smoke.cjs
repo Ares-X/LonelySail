@@ -256,12 +256,15 @@ async function switchAndPanel(browser) {
     for (const value of [secrets.x, secrets.z]) assert.ok(!raw.includes(String(Math.round(value))) || Math.abs(value) < 100, 'position leaked');
 
     // The breakdown: each part of the scene pass off in turn, the canvas covered, the level held, everything restored after.
-    await page.evaluate(() => { window.__breakdownDone = false; });
+    const sampledBefore = await page.evaluate(() => ({frames:sailQA.Telemetry.state.interval.size, gpu:sailQA.Telemetry.state.gpuSamples}));
     await page.getByRole('button', {name:'完整诊断'}).click();
     await page.waitForFunction(() => {
       sailQA.frame(window.__t += 16.7);
       return !document.querySelector('.breakdown-cover') && /重新测量/.test(document.querySelector('.telemetry-actions').innerText);
     }, null, {polling:20, timeout:120000});
+    // The diagnosis drew hundreds of partial frames; none of them is in the frame or GPU samples, and the window reaches past them.
+    const sampledAfter = await page.evaluate(() => { const s = sailQA.Telemetry.state; return {frames:s.interval.size, excluded:s.excluded.end - s.excluded.start}; });
+    assert.ok(sampledAfter.frames - sampledBefore.frames < 30 && sampledAfter.excluded > 1000, JSON.stringify({sampledBefore, sampledAfter}));
     const measured = JSON.parse(await page.evaluate(() => sailQA.reportText()));
     validate(measured, {gpu:true});
     assert.equal(measured.breakdown.method, 'gpu timestamps');

@@ -91,6 +91,7 @@ function createState() {
     eventHead: 0, eventCount: 0, eventsTotal: 0, deviceLost: 0,
     longTasks: new Ring(LONG_TASK_CAPACITY),   // main-thread tasks over 50 ms (Chromium only), ms
     trend: [], trendAt: 0,
+    excluded: {start:0, end:0}, excluding: false,   // the latest diagnosis run, whose partial frames are not sampled
     level: -1, width: 0, height: 0, tier: null
   };
   state.sink = createSink(state);
@@ -168,7 +169,7 @@ const Telemetry = {
   // a read-back still in flight means this frame is not timed. Nothing here waits for the GPU.
   timeFrame(now) {
     const s = this.state;
-    if (!canTimeFrames || s.gpuPending || now < s.nextGpuAt) return;
+    if (!canTimeFrames || s.gpuPending || now < s.nextGpuAt || RenderResolution.held) return;
     s.gpuPending = true;
     s.nextGpuAt = now + GPU_SAMPLE_INTERVAL_MS;
     s.gpuRequests++;
@@ -183,6 +184,8 @@ const Telemetry = {
     s.timedConfig = null;
     s.gpuAt = at;
     s.gpuSamples++;
+    // A request made just before a diagnosis run started may time one of its partial frames.
+    if (RenderResolution.held || s.excluding) return;
     // Zero or negative: the timestamps were not usable (disjoint). Drop it rather than show it.
     if (!(seconds > 0)) return;
     config.gpu.push(at, seconds * 1000);
@@ -202,6 +205,17 @@ const Telemetry = {
     const s = this.state;
     s.lastFrameAt = now;
     s.paused = paused;
+    // A diagnosis run draws frames with parts switched off and at half size: they describe no real frame, so none is sampled,
+    // and the 30-second window reaches back past the run (windowStart).
+    if (RenderResolution.held) {
+      if (!s.excluding) { s.excluding = true; s.excluded = {start:now, end:now}; }
+      s.excluded.end = now;
+      s.lastPresentAt = 0;
+      for (let i = 0; i < s.passList.length; i++) s.passList[i].draws = s.passList[i].triangles = 0;
+      s.counts.draws = s.counts.triangles = s.counts.passes = 0;
+      return;
+    }
+    if (s.excluding) { s.excluding = false; s.trendAt = now; }
     if (elapsed > 0) {
       s.interval.push(now, elapsed * 1000);
       configuration(s).interval.push(now, elapsed * 1000);
@@ -243,11 +257,16 @@ const Telemetry = {
     }
     s.trendAt = now;
   },
+  // The start of the last WINDOW_MS of sampled time: moved back by whatever part of it a diagnosis run took.
+  windowStart(now) {
+    const start = now - WINDOW_MS, {start:from, end:to} = this.state.excluded;
+    return to > start ? start - (to - Math.max(from, start)) : start;
+  },
   // Pipeline compilations a tier switch has started and not finished (targets.js tierPipelines).
   compiling() { return tierPipelines.done.size - tierPipelines.ready.size; },
   // Summaries of the last 30 seconds. Sorts the rings, so call it at HUD or export rate, not per frame.
   summaries(now) {
-    const s = this.state, since = now - WINDOW_MS;
+    const s = this.state, since = this.windowStart(now);
     return {interval:summarize(s.interval, since), present:summarize(s.present, since), simulation:summarize(s.simulation, since),
       submit:summarize(s.submit, since), callback:summarize(s.callback, since), gpu:summarize(s.config.gpu, since)};
   },
