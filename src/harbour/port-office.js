@@ -75,7 +75,7 @@ const PortOffice = {
     if (freight.cargo && Freight.nextMark(freight.cargo)?.id===port.id) due.push('freight');
     if (Object.values(fishMarket.hold).some(lot=>lot.count>0)) due.push('fishhold');
     if (Shipyard.fit(Boat.ship.id).condition<100) due.push('shipyard');
-    return due;
+    return [...due,...HarbourContracts.dueTabs(port)];
   },
   open(tab,readLetter=false) {
     if (!VoyageSurvival.canAct) return;
