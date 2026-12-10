@@ -79,7 +79,8 @@ function saveGraphicsVoyage() {
       FogVoyage.busy || MailRelay.busy || OffshoreMail.busy) return;
   return replaceHistory({...history.state,loneSailPosition:voyageCheckpoint()});
 }
-function returnToVoyage(b) {
+// Moored restores the ship in place and leaves the opening page up until the player casts off.
+function returnToVoyage(b,moored=false) {
   const ship=isVoyagePreview()?FLEET.find(hull=>hull.id===b.ship):Shipyard.active();
   if (!ship || ship.id!==b.ship) throw Error('这趟航程需要原来的船只。');
   Anchorage.raise(true);
@@ -89,8 +90,10 @@ function returnToVoyage(b) {
   finishDeparturePreview(true);
   // A loaded checkpoint is already at sea. Restore its exact way and sail area
   // even when the renderer is still waiting for the last resource.
-  setUnderway(true); byId('keeper-call').hidden=true;
-  bootRoot.setAttribute('data-direct-voyage','');
+  if (!moored) {
+    setUnderway(true); byId('keeper-call').hidden=true;
+    bootRoot.setAttribute('data-direct-voyage','');
+  }
   syncVoyageAudio(); manualPace.sync();
   resetInput(); UI.board(ship);
   Object.assign(Boat,{x:Globe.dx(b.x-Waves.originX),z:b.z-Waves.originZ,heading:b.heading,
