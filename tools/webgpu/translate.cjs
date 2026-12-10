@@ -280,6 +280,8 @@ function main() {
   // hand-maintained: a program sharing a full-screen vertex must still import the canonical module.
   // hand-maintained: the depth and coverage resolves must keep importing the island vertex module.
   const handwritten = new Set(['ocean.vert.wgsl', 'ocean.frag.wgsl', 'bright.frag.wgsl', 'down.frag.wgsl', 'up.frag.wgsl', 'retinal-adaptation.frag.wgsl', 'comp.vert.wgsl', 'comp.frag.wgsl', 'sea-surface-film.frag.wgsl', 'ocean-spectral-detail.frag.wgsl', 'ocean-resolve.frag.wgsl', 'sky.frag.wgsl', 'sky-reflection.frag.wgsl', 'island.vert.wgsl', 'island.frag.wgsl', 'island-depth.frag.wgsl', 'island-resolve.frag.wgsl', 'boat.frag.wgsl', 'vessel-shadow.vert.wgsl', 'filtered-rigging.vert.wgsl', 'filtered-rigging.frag.wgsl', 'glow.vert.wgsl', 'rain.vert.wgsl']);
+  handwritten.add('bow-sheets.vert.wgsl');
+  handwritten.add('bow-sheets.frag.wgsl');
   for (const file of handwritten) if (!fs.existsSync(path.join(dir, file))) throw Error('Missing handwritten WGSL: ' + file);
   const outputs = new Set();
   for (const [id, options] of Object.entries(ported)) {
