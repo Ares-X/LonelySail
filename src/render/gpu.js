@@ -79,6 +79,13 @@ function beginCommands() {
   arena.used = 0; arena.epoch++; instanceArena.used = 0;
   if (timeRequest) { frameTiming = {labels:[], ...timeRequest}; timeRequest = null; }
 }
+// Destroy a buffer or texture whose owner is done with it. A submission that references a destroyed resource is rejected,
+// and an owner can let go while a frame that already drew it is being recorded: then it lives until that frame is submitted.
+const released = [];
+function release(resource) {
+  if (encoder) released.push(resource);
+  else resource.destroy();
+}
 // Work done outside a frame (an asset's textures, mip levels included): its own commands, submitted at once,
 // without taking a pending frame timing.
 function withCommands(work) {
@@ -95,6 +102,7 @@ function submitCommands() {
   const read = frameTiming && resolveTimes(frameTiming);
   device.queue.submit([encoder.finish()]);
   encoder = null;
+  for (const resource of released.splice(0)) resource.destroy();
   if (occlusion.read) readOcclusion(occlusion.read, occlusion.waiting);
   occlusion.read = occlusion.waiting = null;
   if (read) readTimes(read, frameTiming.labels).then(frameTiming.resolve, frameTiming.reject);
@@ -588,7 +596,7 @@ function resolveDepth(from, to) {
 
 export {
   State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
-  makeIndex, makeMesh, makeTarget, makeTexture, observeGpu, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
+  makeIndex, makeMesh, makeTarget, makeTexture, observeGpu, preparePipelines, program, release, renderState, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
   timeNextFrame, trilinear, updateBuffer, utilitiesReady, vertexLayout, withCommands, writeTexture,
   copyTextureToBuffer
 };

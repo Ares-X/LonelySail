@@ -6,7 +6,7 @@ import { DFG_LUT } from './dfg-lut.js';
 import { PR } from './programs.js';
 import { reflectionTex } from './static-targets.js';
 import {
-  State, bindTexture, draw, generateMips, linear, makeMesh, makeTexture, preparePipelines, renderState, setU, targetFormat, trilinear, vertexLayout, withCommands, writeTexture
+  State, bindTexture, draw, generateMips, linear, makeMesh, makeTexture, preparePipelines, release, renderState, setU, targetFormat, trilinear, vertexLayout, withCommands, writeTexture
 } from './gpu.js';
 
 /* The props three.js used to draw: GLB models and the camp's built meshes, lit by three's own physical material. three
@@ -89,7 +89,7 @@ function propMesh(geometry, kind) {
   const mesh = makeMesh(attributes, odd ? Uint16Array.from([...indices, 0]) : indices);
   const owned = [...mesh.buffers.filter((_, i) => !attributes[i].constant), ...mesh.index ? [mesh.index] : []];
   meshes.set(geometry, {kind, mesh});
-  geometry.addEventListener('dispose', () => { meshes.delete(geometry); for (const buffer of owned) buffer.destroy(); });
+  geometry.addEventListener('dispose', () => { meshes.delete(geometry); for (const buffer of owned) release(buffer); });
   return mesh;
 }
 
@@ -109,7 +109,7 @@ function propTexture(texture) {
   device.queue.copyExternalImageToTexture({source:image}, {texture:uploaded.texture}, [image.width, image.height]);
   if (mipmapped) generateMips(uploaded, 'prop mips');
   gpuTextures.set(texture, uploaded);
-  texture.addEventListener('dispose', () => { gpuTextures.delete(texture); uploaded.texture.destroy(); });
+  texture.addEventListener('dispose', () => { gpuTextures.delete(texture); release(uploaded.texture); });
   return uploaded;
 }
 const dfgLUT = makeTexture({label:'DFG 表', size:[16, 16], format:'rg16float'});
@@ -195,7 +195,7 @@ function boneTexture(skeleton) {
   if (!texture) {
     texture = makeTexture({label:'bones', size:[width, width], format:'rgba32float'});
     boneTextures.set(skeleton, texture);
-    skeleton.boneTexture.addEventListener('dispose', () => { boneTextures.delete(skeleton); texture.texture.destroy(); });
+    skeleton.boneTexture.addEventListener('dispose', () => { boneTextures.delete(skeleton); release(texture.texture); });
   }
   writeTexture(texture, data, [width, width]);
   return texture;
