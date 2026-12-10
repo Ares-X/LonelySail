@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "produce-crate",
+    "version": "v2-pickable-apple",
+    "publish": false,
+    "thumbnail": "art/studio/produce-crate/v2-pickable-apple/preview.webp"
   }
 ]

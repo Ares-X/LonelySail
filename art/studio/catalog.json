@@ -608,5 +608,32 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "produce-crate",
+    "version": "v2-pickable-apple",
+    "title": "码头果箱 · 可拾取苹果",
+    "category": "props",
+    "status": "待集成",
+    "publish": false,
+    "description": "顶层苹果单独抬起，原材质保留；正式拾取逻辑待接线。",
+    "model": "art/studio/produce-crate/v2-pickable-apple/model.glb",
+    "images": [
+      {
+        "file": "art/studio/produce-crate/v2-pickable-apple/preview.webp",
+        "label": "抬起与实例隔离",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/produce-crate/v2-pickable-apple/preview-closed.webp",
+        "label": "原位复位与对照",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/produce-crate/v2-pickable-apple/preview-cargo-slot.webp",
+        "label": "码头槽位：原位／抬起",
+        "kind": "preview"
+      }
+    ]
   }
 ]
