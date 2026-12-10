@@ -12,6 +12,7 @@ import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
 import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries, islandSightRange } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
 import { Snd } from '../audio/soundscape.js';
+import { voyageSlot } from '../storage/keys.js';
 import { ChartSurvey } from './chart-survey.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
 
@@ -741,6 +742,7 @@ const Chart = {
     byId('chart-destination').textContent=I ? ChartSurvey.name(I) : '选择目的地';
     ChartSurvey.documentPlace(I);
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
+    byId('chart-teleport').hidden=!I || voyageSlot!=='free';
     byId('chart-marginalia').open=false;
     byId('chart-share').hidden=!I || !this.places.includes(I);
     this.clearShareLink();
