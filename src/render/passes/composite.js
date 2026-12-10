@@ -1,6 +1,6 @@
 import { Activity } from '../../voyage/activity.js';
 import { scale3, smooth } from '../../core/math.js';
-import { State, beginPass, bindTexture, canvasTarget, drawFS as drawFullscreen, endPass, makeTarget, resolveDepth, setU } from '../gpu.js';
+import { State, beginPass, bindTexture, canvasTarget, drawFS as drawFullscreen, endPass, resolveDepth, setU } from '../gpu.js';
 import { Sky } from '../../world/sky.js';
 import { PR } from '../programs.js';
 import { reflectionTex } from '../static-targets.js';
@@ -8,24 +8,27 @@ import { RT } from '../targets.js';
 import { Cam } from '../../voyage/camera.js';
 import { ElderGaze } from './apparitions.js';
 
-// WebGL resolved with a blit at the end of the frame. A WebGPU resolve belongs to a pass, and the
-// sea's copy samples the composite texture inside the scene pass, so the resolve is a pass of its own.
-function resolveScene(depth) {
-  // Single-sample tiers already drew into the composite textures.
-  if (!RT.ms) return;
-  beginPass(makeTarget({color:[RT.msC],samples:4}),{resolve:RT.sceneTex,keepColor:false,label:'scene resolve'}); endPass();
-  if (depth) resolveDepth(RT.msD,RT.sceneDepth);
-}
-// Call after the scene pass has ended. resolved: frame.js already resolved the scene (and its depth) for a sea mist or
-// camp fire and drew the late particles on the single-sample target, so there is nothing left to resolve.
-function finishScene(W, resolved) {
-  let P;
+// The composite's air: the sun's shafts and haze, read from the resolved depth (zero where it is not drawn).
+function sceneAir(W) {
   const sun=Sky.sunDir;
   const cloudBreaks=smooth(.15,.54,W.cloud)*(1-smooth(.68,.97,W.cloud));
   const humidAir=.18+.60*cloudBreaks+.72*W.skyFog;
-  const air=!Activity.temple && sun[1]>.018
+  return !Activity.temple && sun[1]>.018
       ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
-  if(!resolved)resolveScene(air>0);
+}
+// WebGL resolved with a blit. A WebGPU colour resolve belongs to the pass that draws it, so the multisampled scene colour is
+// resolved as that pass ends and is never stored; depth has no resolve, so it is stored only when a later pass reads it.
+// The sea's copy samples the shaded image, a texture of its own, because the composite texture is the resolve target.
+function scenePass(label, readsDepth, occlusion = false) {
+  const draw = {clear:[0,0,0,1], depth:1, label, occlusion};
+  beginPass(RT.ms || RT.sceneFBO, RT.ms ? {...draw, resolve:RT.sceneTex, keepColor:false, keepDepth:readsDepth} : draw);
+}
+// After the scene pass: the depth the sea mist, the camp fire and the composite's air read (WebGL blitted it, from the first sample).
+function resolveSceneDepth() { if (RT.ms) resolveDepth(RT.msD,RT.sceneDepth); }
+// Call after the scene pass has ended and, if anything read it, its depth is resolved.
+function finishScene(W) {
+  let P;
+  const sun=Sky.sunDir, air=sceneAir(W);
   ElderGaze.remember();
   const B = RT.bl;
   P = PR.bright; bindTexture(P,'uTex',RT.sceneTex); setU(P, 'uTh', 1.1 / Sky.expo);
@@ -53,4 +56,4 @@ function finishScene(W, resolved) {
   beginPass(canvasTarget,{label:'composite'}); drawFullscreen(P); endPass();
 }
 
-export { finishScene, resolveScene };
+export { finishScene, resolveSceneDepth, sceneAir, scenePass };
