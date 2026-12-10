@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { storageScale } from './context.js';
 import { Globe } from '../world/geography.js';
-import { inView, M4 } from '../core/math.js';
+import { inView, M4, TAU } from '../core/math.js';
 import { State, bindTexture, draw, setU } from './gpu.js';
 import { PR } from './programs.js';
 import { Waves } from '../world/waves.js';
@@ -132,6 +132,17 @@ function lighthouseBeacons(eye,vp) {
   return lights;
 }
 
+// The heading of a lighthouse's two opposed beams, which turn once every 12 s of simulation time.
+// The visible beam (drawNavigationLights) and the water it lights (the ocean pass) both read it.
+const beamHeading = () => S.simT*TAU/12;
+
+// The nearest lit lighthouse within reach of its beam, for the sea: lens position and strength, or null.
+function nearestBeacon(eye) {
+  let best=null;
+  for (const beacon of lighthouseBeacons(eye)) if (beacon.d<2600 && (!best || beacon.d<best.d)) best=beacon;
+  return best && [best.p[0],best.p[1]+lighthouseLensY,best.p[2],S.lanternOn];
+}
+
 function drawHarbourObjects(pass,lights) {
   const {vp,eye,frameTime,mirrored}=pass;
   const objects=collectHarbourObjects(eye,vp,frameTime,lights,mirrored);
@@ -142,7 +153,7 @@ function drawHarbourObjects(pass,lights) {
 // The berth cargo the works' shadow layer last cast, or would cast now.
 function harbourCargoCasters() { return harbourRenderer.cargoCasters; }
 
-export { collectHarbourObjects, drawHarbourShadow, harbourCargoCasters, drawHarbourObjects, lighthouseBeacons, unlitSecondLamp, unlitWorldProp };
+export { beamHeading, collectHarbourObjects, drawHarbourShadow, harbourCargoCasters, drawHarbourObjects, lighthouseBeacons, nearestBeacon, unlitSecondLamp, unlitWorldProp };
 
 // The cargo's materials read the same two layers.
 function cargoShadowUniforms() {

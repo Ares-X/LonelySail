@@ -45,7 +45,8 @@ function startGraphics(start) {
 
 const departureRecoveryKey='lone-sail.pending-departure';
 let queuedDeparture=graphicsRecoveryMode && history.state?.loneSailDeparture===true;
-queuedDeparture ||= graphicsRecoveryMode && browserCall(()=>sessionStorage.getItem(departureRecoveryKey))===location.href;
+// A mode chosen on the opening page, or a reload after a lost context, casts off by itself.
+queuedDeparture ||= browserCall(()=>sessionStorage.getItem(departureRecoveryKey))===location.href;
 bootRoot.toggleAttribute('data-direct-voyage',bootQuery.has('scene') || bootQuery.get('encounter')==='rlyeh' ||
   bootQuery.has('nostart') || queuedDeparture || !!(graphicsRecoveryMode && history.state?.loneSailPosition));
 let earlyVoyageAudio=null;
@@ -180,7 +181,7 @@ return Object.freeze({
   readAssetFile:url=>voyageAssets.readFile(url),
   imageReady:image=>voyageAssets.imageReady(image),
   imageFile:image=>voyageAssets.imageFile(image),
-  bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode, browserCall,
+  bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsRecoveryMode, browserCall, departureRecoveryKey,
   startGraphics, preparedGraphics:()=>voyageGraphics,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
