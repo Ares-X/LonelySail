@@ -112,7 +112,7 @@ button,a,summary { touch-action: manipulation; }
   .wordmark strong { font-size: 20px; }
   .wordmark i { font-size: 20px; }
   .mast-play { font-size: 13px; min-height: 44px; background: transparent; color: var(--ink); padding: 0 2px 0 10px; }
-  .chapters { order: 2; width: 100%; justify-content: space-between; border-top: 1px solid var(--line); gap: 4px; }
+  .chapters { order: 2; width: 100%; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--line); gap: 0 4px; }
   .chapters a { font-size: 13px; min-width: 44px; }
   .language summary { padding-inline: 2px; }
 }
@@ -130,6 +130,7 @@ button,a,summary { touch-action: manipulation; }
 }
 @media(max-width:380px) {
   .mast-inner { column-gap: 6px; }
+  .chapters a { font-size: 12px; }
   .wordmark { gap: 5px; }
   .wordmark img { width: 26px; height: 26px; }
   .wordmark i,.wordmark strong { font-size: 18px; }

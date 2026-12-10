@@ -8,6 +8,7 @@ const {bundleObserver, mediaReference, observerPage} = require('./game-runtime.c
 const {webAnalytics} = require('./web-analytics.cjs');
 const {locales} = require('./website-locales.cjs');
 const {passages} = require('./website-passages.cjs');
+const albumTracks = require('../website/ost-tracks.json');
 const {assetReader, prepareAssets} = require('./prepare-assets.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -17,15 +18,62 @@ const game = 'https://lonelysail.app/';
 const images = {
   '':passages[0].poster, guide:'assets/discover/glass-lagoon.webp',
   journal:'assets/ui/port-office.webp', changelog:'assets/discover/moon-arch.webp',
-  roadmap:'assets/discover/aurora-sailing.webp'
+  roadmap:'assets/discover/aurora-sailing.webp', ost:'assets/discover/moon-arch.webp'
 };
 const slugs = Object.keys(images);
 const escapeText = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<','&lt;').replaceAll('>', '&gt;');
+
+function displayDuration(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+// The covers belong to an independent public asset release, not the game asset lock.
+function ostCovers(config = process.env.LONELYSAIL_OST_COVERS_JSON) {
+  if (!config) return null;
+  const {hero, tracks} = JSON.parse(config);
+  const published = /^https:\/\/assets\.lonelysail\.app\/ost\/covers\/v[1-9][0-9]*\/[a-f0-9]{64}\.webp$/;
+  if (typeof hero !== 'string' || !published.test(hero) || !tracks ||
+      Object.keys(tracks).length !== albumTracks.length ||
+      !albumTracks.every(({id}) => typeof tracks[id] === 'string' && published.test(tracks[id]))) {
+    throw Error('LONELYSAIL_OST_COVERS_JSON must specify the hero and each track as an immutable public cover URL.');
+  }
+  return {hero, tracks};
+}
+
+function renderAlbum(locale, page, covers) {
+  const tracks = albumTracks.map((track, i) => {
+    const number = String(i + 1).padStart(2, '0');
+    const original = escapeText(track.title);
+    const name = locale.lang === 'zh-CN' && track.titleZh
+      ? escapeText(track.titleZh) + '<span class="album-track-original" lang="en">' + original + '</span>'
+      : '<span lang="en">' + original + '</span>';
+    return '<li id="' + track.id + '"><span class="album-position" aria-hidden="true">' + number +
+      '</span>' + (covers ? '<img class="album-thumb" src="' + escapeText(covers.tracks[track.id]) +
+      '" alt="" width="54" height="54" loading="lazy" decoding="async">' : '') +
+      '<div><h3>' + name + '</h3><p class="album-track-copy">' + escapeText(track.note[locale.lang]) +
+      '</p></div><time class="album-track-time" datetime="PT' + track.seconds + 'S">' +
+      displayDuration(Math.round(track.seconds)) + '</time></li>';
+  });
+  const total = Math.round(albumTracks.reduce((sum, track) => sum + track.seconds, 0));
+  const {heading, edition, deck, tracklist, about, countLabel, durationLabel, scoreNote, listenNote} = page.album;
+  const tokens = {
+    ALBUM_TITLE:heading, EDITION:edition, DECK:deck, TRACKLIST:tracklist, ABOUT:about,
+    COUNT_LABEL:countLabel, DURATION_LABEL:durationLabel, SCORE_NOTE:scoreNote, LISTEN_NOTE:listenNote,
+    TRACK_COUNT:String(tracks.length), TOTAL:displayDuration(total), TOTAL_ISO:'PT' + total + 'S'
+  };
+  const cover = covers
+    ? '<img class="album-cover" src="' + escapeText(covers.hero) + '" alt="' +
+      escapeText(page.album.coverAlt) + '" width="640" height="640" fetchpriority="high">'
+    : '<div class="album-chart" aria-hidden="true">' + read('ost-chart.svg') + '</div>';
+  return read('ost.html').replace(/\{\{([A-Z_]+)\}\}/g, (mark, key) =>
+    key === 'TRACKS' ? tracks.join('\n') : key === 'COVER' ? cover : escapeText(tokens[key]));
+}
 
 function websiteFiles(preview = false, observerBundle = bundleObserver()) {
   const files = new Map();
   const media = new Map();
   const readAsset = assetReader(root);
+  const covers = ostCovers();
   const mount = preview ? '/discover/' : '/';
   const targetGame = preview ? '/' : game;
   function asset(name, content) {
@@ -42,7 +90,7 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
   function resource(name) {
     return asset('assets/website/' + name, read(name).replace(mediaReference, mediaURL));
   }
-  const style = resource('site.css'), homeStyle = resource('home.css');
+  const style = resource('site.css'), homeStyle = resource('home.css'), albumStyle = resource('ost.css');
   const homeScript = resource('home.js'), readerScript = resource('reader.js'), languageScript = resource('language.js');
   const observer = mount+'observer/';
   files.set(observer.slice(1)+'index.html',observerPage(observerBundle,asset,mediaURL));
@@ -50,7 +98,7 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
   const sitemap = [];
   const analytics = preview ? '' : webAnalytics('wiki', script => asset('assets/website/analytics.js', script));
   function renderPage(locale, slug) {
-    const home = !slug, route = home ? '' : slug + '/';
+    const home = !slug, album = slug === 'ost', route = home ? '' : slug + '/';
     const base = mount + locale.prefix, publicURL = official + locale.prefix + route;
     const page = locale.pages[slug];
     const nav = slugs.slice(1).map(item =>
@@ -63,7 +111,7 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
     const switcher = '<details class="language"><summary aria-label="' + escapeText(locale.languageLabel) +
       '"><span aria-hidden="true">◎</span> <span>' + locale.short + '</span></summary><nav aria-label="' +
       escapeText(locale.languageLabel) + '">' + choices.join('') + '</nav></details>';
-    let content = read(locale.prefix + (slug || 'home') + '.html');
+    let content = album ? renderAlbum(locale, page, covers) : read(locale.prefix + (slug || 'home') + '.html');
     const stillText = passages[0].text[locale.lang];
     if (home) {
       const scenes = passages.map(({id, from, to, poster, replay, text}) => {
@@ -73,7 +121,7 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
       content = content.replace('{{SCENES}}', scenes.join('\n'))
         .replace('{{STILL_IMAGE}}', passages[0].poster).replace('{{STILL_NAME}}', escapeText(stillText.name))
         .replace('{{STILL_ALT}}', escapeText(stillText.alt));
-    } else {
+    } else if (!album) {
       const headings = [...content.matchAll(/<h2 id="([\w-]+)">([^<]+)<\/h2>/g)];
       if (!headings.length) throw Error('Missing chapter headings in ' + base + route);
       const entries = headings.map(([, id, label]) => '<li><a href="#' + id + '">' + label + '</a></li>').join('');
@@ -84,7 +132,8 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
     }
     const scriptLabels = home ? ' data-play="' + escapeText(locale.playMotion) + '" data-pause="' + escapeText(locale.pauseMotion) +
       '" data-error="' + escapeText(locale.filmError) + '" data-direct="' + escapeText(locale.filmDirect) + '"' : '';
-    const imageURL = new URL(mediaURL(images[slug]), official).href;
+    const imageURL = album && covers ? covers.hero : new URL(mediaURL(images[slug]), official).href;
+    const imageAlt = home ? stillText.alt : album && covers ? page.album.coverAlt : page.alt;
     const graph = [
       {'@type':'WebSite', '@id':official + '#website', url:official, name:'LonelySail', inLanguage:locales.map(item => item.lang)},
       {'@type':'VideoGame', '@id':game + '#game', url:game, name:'LonelySail', gamePlatform:'Web browser'},
@@ -98,12 +147,13 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
       FOOTER_NAV:escapeText(locale.footerNav), GUIDE_LABEL:escapeText(locale.guideLabel),
       FEEDBACK:escapeText(locale.feedbackLabel), LAUNCH:escapeText(locale.launchLabel),
       TITLE:escapeText(page.title), DESCRIPTION:escapeText(page.description), ALTERNATES:alternatives.join('\n  '),
-      CANONICAL:publicURL, SOCIAL_IMAGE:imageURL, SOCIAL_ALT:escapeText(home ? stillText.alt : page.alt), STYLE:style,
+      CANONICAL:publicURL, SOCIAL_IMAGE:imageURL, SOCIAL_ALT:escapeText(imageAlt), STYLE:style,
       STRUCTURED_DATA:JSON.stringify({'@context':'https://schema.org','@graph':graph}).replaceAll('<','\\u003c'),
-      EXTRA_HEAD:home ? '<link rel="stylesheet" href="' + homeStyle + '">' : '',
+      EXTRA_HEAD:home || album ? '<link rel="stylesheet" href="' + (home ? homeStyle : albumStyle) + '">' : '',
       SLUG:slug || 'home', NAV:nav, LANGUAGE_MENU:switcher, CONTENT:content,
-      SCRIPTS:'<script defer src="' + languageScript + '"></script><script defer src="' +
-        (home ? homeScript : readerScript) + '"' + scriptLabels + '></script>' + (home ? analytics : '')
+      SCRIPTS:'<script defer src="' + languageScript + '"></script>' +
+        (album ? '' : '<script defer src="' + (home ? homeScript : readerScript) + '"' + scriptLabels + '></script>') +
+        (home ? analytics : '')
     };
     const html = layout.replace(/\{\{([A-Z_]+)\}\}/g, (mark, key) => tokens[key] ?? mark)
       .replaceAll('{{RENDERER}}', observer).replaceAll('{{SITE}}', base).replaceAll('{{GAME}}', targetGame).replace(mediaReference, mediaURL);
@@ -148,5 +198,5 @@ async function main() {
   console.log('已生成独立官网 dist-wiki/。');
 }
 
-module.exports = {websiteFiles};
+module.exports = {websiteFiles, ostCovers};
 if (require.main === module) main();

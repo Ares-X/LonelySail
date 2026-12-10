@@ -53,6 +53,24 @@ const locales = [
         title: '路线图 · 孤帆 LonelySail',
         description: '查看正式游戏已经上线的内容、正在试玩的改动，以及社区仍在讨论的提案。',
         alt: '绿光掠过双脊冰川上方的夜空。'
+      },
+      ost: {
+        name: '原声集',
+        title: '原声集 · 孤帆 LonelySail',
+        description: '《孤帆》原声集第一辑的 13 首曲目、时长和在航程中的用途。',
+        alt: '暮色中，一艘红帆船驶近月门岩的石拱。',
+        album: {
+          heading: '孤帆原声集',
+          coverAlt: '《孤帆》主主题曲 Sail On, Lone Sail 的封面。',
+          edition: '第一辑 · 曲目预览',
+          deck: '一盏舱灯，暴雨后的天光，一道没有名字的潮。十三首曲子，留给航程里那些不常遇见的时刻。',
+          tracklist: '曲目表',
+          about: '关于这张专辑',
+          countLabel: '曲目数',
+          durationLabel: '总时长',
+          scoreNote: '这辑收录主主题曲和特定场景的配乐。日常航行的音乐由游戏实时生成，不在这张曲目表里。',
+          listenNote: '此页仅展示曲目，暂不提供试听或下载。'
+        }
       }
     }
   },
@@ -108,6 +126,24 @@ const locales = [
         title: 'Roadmap · LonelySail',
         description: 'See what you can play today, what is in public testing and which ideas the community is still discussing.',
         alt: 'Green northern lights stretch across the night sky over Twin Ridge Glacier.'
+      },
+      ost: {
+        name: 'Soundtrack',
+        title: 'Original Soundtrack · LonelySail',
+        description: 'Explore all thirteen tracks in the first LonelySail soundtrack collection, with running times and the scenes they were written for.',
+        alt: 'A red-sailed boat approaches Moon Gate Arch at dusk.',
+        album: {
+          heading: 'LonelySail Original Soundtrack',
+          coverAlt: 'Cover art for the LonelySail main theme, Sail On, Lone Sail.',
+          edition: 'First edition · Tracklist preview',
+          deck: 'A lamp in the cabin. First light after a storm. A tide with no name. Thirteen pieces for the moments that stay with you after a voyage.',
+          tracklist: 'Tracklist',
+          about: 'About this album',
+          countLabel: 'Tracks',
+          durationLabel: 'Running time',
+          scoreNote: 'This collection brings together the main theme and pieces written for particular scenes. The game generates its everyday sailing music separately, so it isn’t included here.',
+          listenNote: 'This page is a tracklist only. Audio and downloads aren’t available here yet.'
+        }
       }
     }
   },
@@ -163,6 +199,24 @@ const locales = [
         title: 'ロードマップ · 孤帆 LonelySail',
         description: 'いま遊べること、公開テスト中の変更、コミュニティで話し合われている今後の提案を紹介します。',
         alt: '双稜氷河の上に緑色のオーロラが広がっている。'
+      },
+      ost: {
+        name: '音楽',
+        title: 'オリジナルサウンドトラック · 孤帆 LonelySail',
+        description: '「孤帆」サウンドトラック第1集の全13曲。曲の長さと、それぞれに想定した航海の場面を紹介します。',
+        alt: '夕暮れの月門岩に、赤い帆を張った船が近づいている。',
+        album: {
+          heading: '孤帆 サウンドトラック',
+          coverAlt: '「孤帆」のメインテーマ、Sail On, Lone Sail のジャケット。',
+          edition: '第1集 · 曲目プレビュー',
+          deck: '船室の灯、嵐の後の光、名もない潮。航海が終わっても心に残る場面のための十三曲です。',
+          tracklist: '収録曲',
+          about: 'このアルバムについて',
+          countLabel: '曲数',
+          durationLabel: '総再生時間',
+          scoreNote: 'メインテーマと、特定の場面のために書いた曲を集めました。ふだんの帆走中に流れる音楽はゲーム内で生成されるため、ここには含まれません。',
+          listenNote: 'このページでは曲目のみを紹介しています。試聴とダウンロードにはまだ対応していません。'
+        }
       }
     }
   }

@@ -4,11 +4,22 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {Script} = require('node:vm');
-const {websiteFiles} = require('./build-website.cjs');
+const {websiteFiles, ostCovers} = require('./build-website.cjs');
 const {pageTemplate} = require('./game-runtime.cjs');
 const {locales} = require('./website-locales.cjs');
 const official = 'https://wiki.lonelysail.app';
-const routes = ['', 'guide/', 'journal/', 'changelog/', 'roadmap/'];
+const routes = ['', 'guide/', 'journal/', 'changelog/', 'roadmap/', 'ost/'];
+const tracks = require('../website/ost-tracks.json');
+const covers = ostCovers();
+assert.equal(tracks.length, 13, 'First edition track count');
+assert.equal(new Set(tracks.map(track => track.id)).size, tracks.length);
+for (const track of tracks) {
+  assert.match(track.id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+  assert.equal(typeof track.title, 'string');
+  assert.ok(track.title.trim() && Number.isFinite(track.seconds) && track.seconds > 0);
+  assert.deepEqual(Object.keys(track.note), locales.map(locale => locale.lang));
+  assert.ok(Object.values(track.note).every(note => note.trim()));
+}
 const websiteSources = fs.readdirSync(path.join(__dirname, '../website'), {recursive:true})
   .filter(name => /\.(js|css)$/.test(name)).map(name => name.split(path.sep).join('/'));
 const coastFiles = Array.from(pageTemplate().matchAll(/\bdata-coast-src="([^"]+)"/g), match => match[1]);
@@ -56,6 +67,22 @@ for (const preview of [false, true]) {
       const publicPath = '/' + locale.prefix + route, localPath = mount + locale.prefix + route;
       const html = files.get(localPath.slice(1) + 'index.html');
       assert.ok(html, 'Missing ' + localPath);
+      assert.ok(html.includes('href="' + mount + locale.prefix + 'ost/"'), 'Missing soundtrack navigation at ' + localPath);
+      if (route === 'ost/') {
+        const order = [...html.matchAll(/<li id="([^"]+)">/g)].map(([, id]) => id);
+        assert.deepEqual(order, tracks.map(track => track.id), 'Preserve album order in ' + localPath);
+        const durationTags = [...html.matchAll(/<time class="album-track-time" datetime="PT([\d.]+)S">/g)];
+        assert.deepEqual(durationTags.map(([, duration]) => Number(duration)), tracks.map(track => track.seconds));
+        assert.match(html, /<a href="[^"]+ost\/" aria-current="page">/);
+        assert.doesNotMatch(html, /<(?:audio|source)\b|\.mp3/);
+        const thumbTags = [...html.matchAll(/<img class="album-thumb" src="([^"]+)"[^>]*loading="lazy"/g)];
+        assert.deepEqual(thumbTags.map(([, url]) => url), covers ? tracks.map(track => covers.tracks[track.id]) : []);
+        if (covers) assert.ok(html.includes('<img class="album-cover" src="' + covers.hero + '"'));
+        else {
+          assert.match(html, /class="album-chart"/);
+          assert.doesNotMatch(html, /assets\.lonelysail\.app/);
+        }
+      }
       if (!route) assert.ok(html.includes('data-renderer="'+observer+'"'), 'Missing observer at '+localPath);
       assert.ok(html.includes('<html lang="' + locale.lang + '">'),localPath);
       assert.ok(html.includes('<link rel="canonical" href="' + official + publicPath + '">'),localPath);
@@ -90,4 +117,4 @@ for (const preview of [false, true]) {
     }
   }
 }
-console.log('Verified 15 localized pages on both hosts, including scripts, language alternatives, matching chapter anchors, media and game links.');
+console.log('Verified ' + locales.length * routes.length + ' localized pages on both hosts, including soundtrack order, scripts, language alternatives, matching chapter anchors, media and game links.');
