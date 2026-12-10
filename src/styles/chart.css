@@ -126,6 +126,8 @@
 #help .setting-row>select{grid-column:2/-1;width:100%}
 #camp-audio-options label{display:flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap;justify-self:end}
 #music-toggle{width:100%}
+#help #music-toggle[aria-pressed=false]{background:transparent;color:#284c56;box-shadow:inset 0 0 0 1px #8a9a98}
+.setting-value{margin-left:10px;color:#6b6a5e;font:500 13px var(--sans);font-variant-numeric:tabular-nums}
 #qual:disabled{opacity:.45}
 #graphics-recovery-note{margin-top:12px!important;padding:10px 12px;border-left:3px solid #a6552c;background:#f4ded0;color:#6e3423}
 .manual-backup:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}#save-status:empty{display:none}
