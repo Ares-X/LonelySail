@@ -9,9 +9,13 @@ import { StoryEvents } from './events.js';
 // already reached: a reload never arrives anywhere.
 export const storyPlaces=STORY_CONTENT.places;
 const leaveMargin=1.15;
+const watchers=[];
 
 export const StoryPlaces={
   inside:null, port:undefined,
+  // Where the boat is now: the story places it is inside and the harbour it lies in.
+  here() { return new Set([...this.inside || [], ...this.port ? [this.port] : []]); },
+  watch(watcher) { watchers.push(watcher); },
   update(x,z) {
     const first=this.inside===null, inside=new Set();
     for (const place of storyPlaces) {
@@ -22,9 +26,11 @@ export const StoryPlaces={
       for (const id of this.inside) if (!inside.has(id)) StoryEvents.emit('leave',id);
       for (const id of inside) if (!this.inside.has(id)) StoryEvents.emit('arrive',id);
     }
+    const port=harbourNear(x,z)?.id ?? null, moved=first || port!==this.port ||
+      inside.size!==this.inside.size || [...inside].some(id=>!this.inside.has(id));
     this.inside=inside;
-    const port=harbourNear(x,z)?.id ?? null;
     if (this.port!==undefined && port && port!==this.port) StoryEvents.emit('moor',port);
     this.port=port;
+    if (moved) for (const watcher of watchers) watcher();
   }
 };

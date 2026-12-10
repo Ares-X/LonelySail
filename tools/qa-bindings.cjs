@@ -71,6 +71,7 @@ module.exports = {
   "startup/voyage.js": "setSail steadyDeparture warm",
   "storage/account-schema.js": "AccountSchema",
   "storage/ledger.js": "Ledger",
+  "story/dialogue.js": "StoryDialogue",
   "story/events.js": "StoryEvents",
   "story/places.js": "StoryPlaces storyPlaces",
   "story/runner.js": "StoryRunner",
