@@ -2,7 +2,7 @@ import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
-import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute, toast, toastClock } from './dom.js';
+import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } from '../voyage/catalog.js';
 import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
 import { graphicsRecoveryKey, graphicsRecoveryMode, voyageStoragePrefix } from '../startup/cover-state.js';
@@ -137,6 +137,7 @@ const UI = {
       for (const other of manualTabs) other.setAttribute('aria-pressed',String(other===tab));
       for (const page of byId('help-body').children) page.hidden=page.dataset.manual!==tab.dataset.manual;
       byId('help-body').scrollTop=0;
+      settle(byId('help-body'));
     };
     for (const id of ['volM','volA']) {
       const slider=byId(id), key='lone-sail.'+id;
