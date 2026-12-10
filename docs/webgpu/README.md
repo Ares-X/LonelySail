@@ -2,6 +2,8 @@
 
 规格见 Issue #152。移植一个通道的步骤、验收门槛和已定的设计见[移植手册](porting.md)。冻结基线是 `release/next` 的 `5d56a383d966a319b7b0bdd0f1c87bae5ffb8678`，着色器只从这个提交翻译一次。
 
+主视天空和天空倒影的片元阶段已改为手写 WGSL，不适用下表关于生成文件的说明；两个阶段的入口、共享顶点和验收方法见[移植手册](porting.md#手写天空源码)。
+
 ## 设备验收用的离线版
 
 `npm run build` 在仓库根目录生成单文件离线版 `lonelysail.html`，直接双击或拖进浏览器从 `file://` 打开；`node tools/webgpu/checkpoint.cjs` 会在无头 Chrome 里各开一次有 WebGPU 和没有 WebGPU 的情形。基线上的全部程序（清单 57 个）都已改由 WebGPU 绘制，游戏里没有 WebGL 上下文，也没有回退。与基线的差别和未查清的问题见[已知问题](known-issues.md)。
