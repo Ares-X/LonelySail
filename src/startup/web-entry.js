@@ -1,6 +1,7 @@
 // Runs after the game's interface exists, before the main runtime. Retain each
 // game's file for this document: ordinary browser caches can be evicted mid-voyage.
 (() => {
+  if (window.LoneSailCover.switchingEdition) return;
   const {bootRoot,bootWork,showError,installAssets}=window.LoneSailCover;
   const entry=document.currentScript, bundle=entry.dataset.game;
   const modelFiles=JSON.parse(entry.dataset.models);

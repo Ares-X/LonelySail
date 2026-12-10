@@ -17,3 +17,14 @@ https://:project.pages.dev/*
   X-Robots-Tag: noindex
 https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
+
+/compat/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/download/lonelysail-webgl2.html
+  Content-Disposition: attachment; filename="lonelysail-webgl2.html"
+  Cache-Control: public, max-age=0, must-revalidate
+
+/download/lonelysail-webgl2
+  Content-Disposition: attachment; filename="lonelysail-webgl2.html"
+  Cache-Control: public, max-age=0, must-revalidate

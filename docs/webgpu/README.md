@@ -8,11 +8,11 @@
 
 ## 设备验收用的离线版
 
-`npm run build` 在仓库根目录生成单文件离线版 `lonelysail.html`，直接双击或拖进浏览器从 `file://` 打开；`node tools/webgpu/checkpoint.cjs` 会在无头 Chrome 里各开一次有 WebGPU 和没有 WebGPU 的情形。基线上的全部程序（清单 57 个）都已改由 WebGPU 绘制，游戏里没有 WebGL 上下文，也没有回退。与基线的差别和未查清的问题见[已知问题](known-issues.md)。
+`npm run build` 在仓库根目录生成单文件离线版 `lonelysail.html`，直接双击或拖进浏览器从 `file://` 打开；`node tools/webgpu/checkpoint.cjs` 会在无头 Chrome 里各开一次有 WebGPU 和没有 WebGPU 的情形。基线上的全部程序（清单 57 个）都已改由 WebGPU 绘制，默认版没有 WebGL 上下文。网页在没有 WebGPU 或拿不到适配器/设备时，可转入[独立 WebGL2 兼容版](../webgl2-compat.md)；这不是 WGSL 的第二个后端。与基线的差别和未查清的问题见[已知问题](known-issues.md)。
 
 如果它启动失败，先生成并打开着色器检查页 `output/webgpu/shader-check.html`：它在浏览器里逐个编译全部 WGSL 模块、建全部程序的管线，再用一个故意写坏的模块记录这个浏览器拒绝时给出的错误对象；全选页面文字发回即可。由 `node tools/webgpu/diagnose.cjs` 生成（加 `--run` 在无头 Chrome 里跑一遍）。两个文件都是生成物，不入库。
 
-要看的：能否进入海面；海和天的颜色、云、水面上船和岛的倒影、雨雾与浪花、港口和营地的道具是否正常；没有 WebGPU 的浏览器是否给出说明而不是黑屏。
+要看的：能否进入海面；海和天的颜色、云、水面上船和岛的倒影、雨雾与浪花、港口和营地的道具是否正常；没有 WebGPU 的浏览器是否进入独立兼容网页（单文件用户使用单独的兼容版下载）；两种 API 均不可用时是否给出说明而不是黑屏。
 
 陆地的共享顶点、表面材质、深度和覆盖解析是手写 WGSL，不属于下表的生成文件；见[陆地源码和验收](porting.md#手写陆地源码)。
 
