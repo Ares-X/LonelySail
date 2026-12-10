@@ -39,7 +39,7 @@ module.exports = {
   "journal/voyage-log.js": "VoyageLog",
   "navigation/chart-survey.js": "ChartSurvey surveyColumns",
   "navigation/chart.js": "Chart chartPointAlongRoute courseTo markedWaters southernApproach",
-  "navigation/pilotage.js": "PassagePilot SailTrial",
+  "navigation/pilotage.js": "PassagePilot SailTrial HelmAssist",
   "render/context.js": "COLOR_FORMAT_NAME canvas canvasContext device storageScale",
   "render/coordinator.js": "harbourRenderer render rendererInfo rendererReady",
   "render/frame.js": "wildlifeFrameTime",

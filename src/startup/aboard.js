@@ -26,7 +26,7 @@ import { Archaeology } from '../journal/archaeology.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { ChartSurvey } from '../navigation/chart-survey.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { advanceDepartureLight, departureSailArea, isDeparturePreview, refreshDepartureWeather } from './departure-preview.js';
 import { frame, resetVoyageClock, stopAnimationLoop, voyageRate } from './frame-loop.js';
 import { setSail } from './voyage.js';
@@ -47,7 +47,7 @@ export function boardVoyage() {
   comeAboard({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,
-    Freight, HarbourContracts, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
+    Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, SailTrial, ShoreSalvage, Snd, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
