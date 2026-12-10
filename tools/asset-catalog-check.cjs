@@ -21,7 +21,7 @@ const shipped = formal
 assert.deepEqual(shipped.sort(), catalog.map(asset => asset.file).sort(), 'Each GLB under assets/ needs one entry in assets/catalog.json');
 for (const asset of catalog) {
   for (const field of ['usage', 'source', 'author', 'license', 'licenseURL', 'changes']) {
-    assert.ok(asset[field], `${asset.id}: record ${field} (docs/asset-library.md)`);
+    assert.ok(asset[field], `${asset.id}: record ${field} in the LonelySail-Assets catalog`);
   }
   assert.doesNotMatch(asset.license, /NC|ND/, `${asset.id}: non-commercial or no-derivatives licences cannot ship`);
   assert.equal(asset.attributionRequired, /^CC-BY/.test(asset.license), `${asset.id}: CC BY assets must be credited`);

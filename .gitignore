@@ -9,3 +9,4 @@ node_modules/
 /dist-assets/
 /.cache/asset-blobs/
 /assets/
+/art/studio/
