@@ -608,5 +608,27 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "cabin-spyglass",
+    "version": "v2-liftable-lens",
+    "title": "丹霞舱内单筒望远镜 · 可分离镜筒",
+    "category": "props",
+    "status": "待集成",
+    "publish": false,
+    "description": "独立镜筒与贴合木托，可抬升、可复位，保留原配色和比例。",
+    "model": "art/studio/cabin-spyglass/v2-liftable-lens/model.glb",
+    "images": [
+      {
+        "file": "art/studio/cabin-spyglass/v2-liftable-lens/preview.webp",
+        "label": "抬升预览",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/cabin-spyglass/v2-liftable-lens/preview-rest.webp",
+        "label": "原位预览",
+        "kind": "preview"
+      }
+    ]
   }
 ]
