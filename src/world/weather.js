@@ -195,7 +195,7 @@ const OVR = [
   rlyehFront,
   { name: '小雨', f: { storm: .49, cover: .72, windOffset: -8 } },
   { name: '中雨', f: { storm: .61, cover: .84, windOffset: -7.5 } },
-  { name: '大雨', f: { storm: .76, cover: .95, windOffset: -7 } },
+  { name: '大雨', f: { storm: .76, cover: .95, windOffset: -7, electric: .5 } },
   { name: '雷暴', f: { storm: .86, cover: 1, windOffset: -3, electric: 1 } },
   { name: '风暴', f: { storm: .64, cover: .96, windOffset: 9, swellOffset: 2.3 } },
   { name: '大风', f: { storm: 0, cover: .42, windOffset: 11.5 } },
