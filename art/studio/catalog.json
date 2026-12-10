@@ -608,5 +608,30 @@
         "kind": "preview"
       }
     ]
+  },
+  {
+    "id": "rope-handled-chest",
+    "version": "v2-optional-lift",
+    "title": "绳柄船箱 · 可抬取箱盖",
+    "category": "props",
+    "status": "待审核",
+    "publish": false,
+    "description": "原港口船箱的可抬取候选。保留原箱身，盖底加贴合支承。通过港口货具模块与邻件检测，未替换游戏素材。",
+    "author": "James Ray Cock / Jurita Burger",
+    "license": "CC0-1.0",
+    "source": "https://polyhaven.com/a/wooden_crate_02",
+    "model": "art/studio/rope-handled-chest/v2-optional-lift/model.glb",
+    "images": [
+      {
+        "file": "art/studio/rope-handled-chest/v2-optional-lift/preview.webp",
+        "label": "导出模型同机位对照",
+        "kind": "preview"
+      },
+      {
+        "file": "art/studio/rope-handled-chest/v2-optional-lift/preview-harbour-ab.webp",
+        "label": "原港口货具模块本地渲染",
+        "kind": "preview"
+      }
+    ]
   }
 ]

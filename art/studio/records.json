@@ -190,5 +190,11 @@
     "version": "v1",
     "publish": true,
     "thumbnail": "art/studio/treasure-chest/v1/preview.webp"
+  },
+  {
+    "assetId": "rope-handled-chest",
+    "version": "v2-optional-lift",
+    "publish": false,
+    "thumbnail": "art/studio/rope-handled-chest/v2-optional-lift/preview.webp"
   }
 ]
