@@ -1,0 +1,108 @@
+/* global STORY_CONTENT */
+import { Story } from 'inkjs';
+import { Ledger } from '../storage/ledger.js';
+import { voyageSlot } from '../storage/keys.js';
+import { toast } from '../ui/dom.js';
+import { Weather } from '../world/weather.js';
+import { Boat } from '../vessels/boat-state.js';
+import { storyRecord } from './facts.js';
+import { StoryEvents } from './events.js';
+import { readTag, storyCommands } from './commands.js';
+
+// Runs story content (content/story/*.ink, compiled at build time). An event picks at most
+// one passage from the trigger table: those subscribed to it whose condition holds, the
+// highest priority first. A passage runs from its knot with the captain's facts read live
+// from the ledger and is thrown away when it ends; no Ink state is saved, so rewriting a
+// script never needs a save migration.
+//
+// Each stretch up to the next choice is gathered first. Its facts, claims and rewards are
+// committed in one ledger transaction before anything is shown, so skipping or reloading
+// never loses a fact, and a reward pays only the first time its fact is learned.
+const {triggers, facts}=STORY_CONTENT;
+
+function weatherWord(w=Weather.cur) {
+  if (w.storm>.5) return 'storm';
+  if (w.rain>.4) return 'rain';
+  if (w.fogA>.5) return 'fog';
+  return 'clear';
+}
+
+export const StoryRunner={
+  ink:null, run:null, queue:[],
+  init() {
+    if (voyageSlot!=='story' && voyageSlot!=='hardcore') return;
+    const ink=this.ink=new Story(STORY_CONTENT.ink);
+    const known=id=>!!Ledger.state.story.facts[id] || !!this.run?.learned.has(id);
+    ink.BindExternalFunction('knows',known,true);
+    ink.BindExternalFunction('heard',id=>!!Ledger.state.story.claims[id] || !!this.run?.heard.has(id),true);
+    ink.BindExternalFunction('learn',id=>{this.run.learned.add(id);},false);
+    ink.BindExternalFunction('hear',id=>{this.run.heard.add(id);},false);
+    ink.BindExternalFunction('hour',()=>Math.floor(Weather.hour),true);
+    ink.BindExternalFunction('weather',()=>weatherWord(),true);
+    ink.BindExternalFunction('ship',()=>Boat.ship.id,true);
+    StoryEvents.listen((type,subject)=>this.hear(type,subject));
+  },
+  async hear(type,subject) {
+    await Ledger.ready;
+    if (this.run) { this.queue.push([type,subject]); return; }
+    const knot=this.pick(type,subject);
+    if (knot) await this.start(knot);
+  },
+  pick(type,subject) {
+    let best=null;
+    for (const t of triggers) {
+      if (t.on!==type || (t.subject!==undefined && t.subject!==subject)) continue;
+      if (best && t.priority<=best.priority) continue;
+      if (t.when && !this.ink.EvaluateFunction(t.when)) continue;
+      best=t;
+    }
+    return best?.knot;
+  },
+  start(knot) {
+    this.ink.ResetState();
+    this.ink.ChoosePathString(knot);
+    this.run={knot,learned:new Set(),heard:new Set()};
+    return this.advance();
+  },
+  async advance() {
+    const run=this.run, lines=[], rewards=[];
+    run.learned.clear(); run.heard.clear();
+    while (this.ink.canContinue) {
+      const text=this.ink.Continue().trim(), commands=[];
+      for (const tag of this.ink.currentTags) {
+        const command=readTag(tag);
+        if (!command) continue;
+        if (command.name==='reward') rewards.push(command); else commands.push(command);
+      }
+      lines.push({text,commands});
+    }
+    await this.commit(run,rewards);
+    this.present(lines,this.ink.currentChoices.map(choice=>choice.text));
+  },
+  // Until the dialogue panel exists, a passage reads as one notice and ends at its first choice.
+  present(lines) {
+    const text=lines.map(line=>line.text).filter(Boolean).join(' ');
+    if (text) toast(text);
+    this.end();
+  },
+  commit(run,rewards) {
+    if (!run.learned.size && !run.heard.size && !rewards.length) return;
+    const source='ink:'+run.knot;
+    return Ledger.change(draft=>{
+      for (const {args:[,amount,fact]} of rewards) {
+        if (storyRecord.learn(draft.story,fact,source)) storyCommands.reward.pay(draft,Number(amount),facts[fact]);
+      }
+      for (const id of run.learned) storyRecord.learn(draft.story,id,source);
+      for (const id of run.heard) storyRecord.hear(draft.story,id,source);
+    });
+  },
+  choose(index) {
+    this.ink.ChooseChoiceIndex(index);
+    return this.advance();
+  },
+  end() {
+    this.run=null;
+    const next=this.queue.shift();
+    if (next) this.hear(...next);
+  }
+};
