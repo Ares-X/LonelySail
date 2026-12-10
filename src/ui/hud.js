@@ -9,7 +9,6 @@ import { graphicsRecoveryKey, graphicsRecoveryMode, voyageStoragePrefix } from '
 import { Globe, HARBOURS, SeaRegions } from '../world/geography.js';
 import { TAU, clamp, bearingDeg, compassPoint } from '../core/math.js';
 import { Waves } from '../world/waves.js';
-import { ASSIST_PRESETS, HelmAssist } from '../input/helm-assist.js';
 import { skyReading } from '../world/sky.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../vessels/shipyard.js';
@@ -30,7 +29,7 @@ import { Fishing } from '../fishing/angling.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart, bearingText, distanceText, noGoAngle } from '../navigation/chart.js';
 
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { ASSIST_PRESETS, HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
   TouchHelm, bindSailingButton, cancelButtonOrder, cancelSailingButtons, input, resetInput,
   sailingKeySources, shipClock

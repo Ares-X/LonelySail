@@ -33,7 +33,7 @@ import {
 } from '../storage/keys.js';
 import { hardcoreDeathKey, markHardcoreDeath } from '../storage/slots.js';
 import { TempleView } from './temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
@@ -48,7 +48,6 @@ import {
   clearGraphicsVoyage, readGraphicsVoyage, returnToVoyage, voyageCheckpoint, voyagePosition
 } from './position.js';
 import { Anchorage } from './anchorage.js';
-import { HelmAssist } from '../input/helm-assist.js';
 import { CampShore } from '../camping/shore.js';
 
 // The one page of a hardcore voyage that outlives it.
