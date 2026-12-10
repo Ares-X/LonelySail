@@ -145,6 +145,8 @@ struct gl_DefaultUniformBlock {
     uElderWeather: f32,
     uCoaming: f32,
     uBridgeDeck: vec4<f32>,
+    uBeacon: vec4<f32>,
+    uBeaconTurn: vec2<f32>,
 }
 
 struct SchoolPoses {
@@ -3690,6 +3692,7 @@ fn shadeOceanSurface() {
     var foamCol: vec3<f32>;
     var rim: f32;
     var crestLight: vec3<f32>;
+    var beaconLight: vec3<f32> = vec3(0f);
     var slit: vec3<f32>;
     var halfway: vec3<f32>;
     var facet_2: f32;
@@ -5657,7 +5660,20 @@ fn shadeOceanSurface() {
         falloff = (1f - smoothstep(21f, 32f, ld)) / (1f + ld * ld * 0.34f);
         col = col + unnamed.uLanternCol * (contrast * falloff) * (0.82f * glint + 0.012f * max(dot(N, lv), 0f));
     }
-    foamCol = amb * 0.9f + sunlight * (max(dot(N, L), 0f) * 0.55f + 0.12f) + moonlight * 0.25f;
+    // The nearest lighthouse sweeps its two opposed beams over the sea. Inside a beam (about 1.5° to 4°
+    // off its axis) the wave faces toward the lens catch it, the facets that mirror it toward the eye flash,
+    // and the foam (below) turns bright.
+    if (unnamed.uBeacon.w > 0.001f) {
+        let toLens = unnamed.uBeacon.xyz - vWorld_1;
+        let span = length(toLens.xz);
+        let axis = abs(dot(-toLens.xz / max(span, 0.001f), unnamed.uBeaconTurn));
+        let lensDir = normalize(toLens);
+        beaconLight = vec3<f32>(1f, 0.86f, 0.66f) * (unnamed.uBeacon.w * smoothstep(0.9975f, 0.9997f, axis) / (1f + span * span * 0.000004f));
+        let mirrored = pow(max(dot(N, normalize(lensDir + V)), 0f), 180f);
+        let grazing = 0.021f + 0.979f * pow(1f - max(dot(N, V), 0f), 5f);
+        col = col + beaconLight * (0.035f * max(dot(N, lensDir), 0f) + 0.9f * mirrored * grazing);
+    }
+    foamCol = amb * 0.9f + sunlight * (max(dot(N, L), 0f) * 0.55f + 0.12f) + moonlight * 0.25f + beaconLight * 0.55f;
     // The rim picks up overhead light; the thin foam left in the trough stays blue-grey.
     rim = clamp(0.54f + 0.52f * swellNormal[1u] + 0.23f * vH_1 / (unnamed.uWaveH + 0.12f), 0.58f, 1.43f);
     // Wet bubbles scatter the broad patch of sky above the crest, even when

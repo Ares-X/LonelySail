@@ -56,8 +56,10 @@ function worker(release, shellHash, entries) {
           }
           if (!valid) {
             response = await fetch(url);
-            if (!await verified(response, digest)) response = await fetch(url, {cache:'reload'});
-            if (!await verified(response, digest)) throw Error('Invalid game asset: '+url);
+            if (!await verified(response, digest)) {
+              response = await fetch(url, {cache:'reload'});
+              if (!await verified(response, digest)) throw Error('Invalid game asset: '+url);
+            }
           }
           await cache.put(url, response);
         }

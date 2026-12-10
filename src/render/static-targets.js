@@ -2,7 +2,7 @@ import { graphicsRecoveryMode, imageFile, imageReady } from '../startup/cover-st
 import { COLOR_FORMAT, DEPTH_FORMAT, device } from './context.js';
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import {
-  beginCommands, beginPass, drawFS, endPass, generateMips, linear, makeTarget, makeTexture, program, repeat, submitCommands, trilinear, writeTexture
+  State, beginCommands, beginPass, drawFS, endPass, fullscreen, generateMips, linear, makeTarget, makeTexture, program, repeat, submitCommands, targetFormat, trilinear, writeTexture
 } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
 import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../shaders/sky.js';
@@ -60,6 +60,8 @@ function bakeSurfaceTexture(material,format,label) {
   return texture;
 }
 let seaFilm, waveDetail;
+// For the startup compile: the two bakes are drawn once, before the first frame.
+const oceanBakePipelines=()=>[[seaFilmProgram,targetFormat(['rgba8unorm']),fullscreen,State.overlay],[waveDetailProgram,targetFormat(['rgba16float']),fullscreen,State.overlay]];
 function bakeOceanTextures(){
   beginCommands();
   seaFilm=bakeSurfaceTexture(seaFilmProgram,'rgba8unorm','浪面纹理');
@@ -194,7 +196,7 @@ function createStaticTargets(){
 }
 
 export {
-  bakeOceanTextures, cloudNoise, coastMaterials, initializeStaticTargets, pineShadowFBO,
+  bakeOceanTextures, cloudNoise, oceanBakePipelines, coastMaterials, initializeStaticTargets, pineShadowFBO,
   pineShadowTex, reflectionFBO, reflectionTex, seaFilm, shadowFBO, shadowSize,
   shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
 };

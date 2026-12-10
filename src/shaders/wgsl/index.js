@@ -13,6 +13,7 @@ import oceanFrag from './ocean.frag.wgsl';
 import oceanResolveFrag from './ocean-resolve.frag.wgsl';
 import skyFrag from './sky.frag.wgsl';
 import skyReflectionFrag from './sky-reflection.frag.wgsl';
+import skyUpsampleFrag from './sky-upsample.frag.wgsl';
 import brightFrag from './bright.frag.wgsl';
 import downFrag from './down.frag.wgsl';
 import upFrag from './up.frag.wgsl';
@@ -103,6 +104,7 @@ export const WGSL = {
   "ocean-resolve": {vert:oceanVert, frag:oceanResolveFrag},
   "sky": {vert:seaSurfaceFilmVert, frag:skyFrag},
   "sky-reflection": {vert:seaSurfaceFilmVert, frag:skyReflectionFrag},
+  "sky-upsample": {vert:seaSurfaceFilmVert, frag:skyUpsampleFrag},
   "bright": {vert:seaSurfaceFilmVert, frag:brightFrag},
   "down": {vert:seaSurfaceFilmVert, frag:downFrag},
   "up": {vert:seaSurfaceFilmVert, frag:upFrag},

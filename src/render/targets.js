@@ -1,6 +1,7 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { haltVoyage } from '../startup/runtime-status.js';
-import { COLOR_FORMAT, DEPTH_FORMAT, canvas, device } from './context.js';
+import { readLocal, writeLocal } from '../storage/keys.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, adapter, canvas, device } from './context.js';
 import { canTimeFrames, linear, makeTarget, makeTexture, timeNextFrame, trilinear } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
@@ -13,11 +14,11 @@ const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRe
 const webkitEngine=navigator.vendor==='Apple Computer, Inc.';
 const renderProfiles={
   high:{sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
-    multisample:true,bloomLevels:6,bloomShift:1,aerosol:48,drops:132,rain:1},
+    multisample:true,halfSky:true,bloomLevels:6,bloomShift:1,aerosol:48,drops:132,rain:1},
   medium:{sectors:192,farSpacing:.051,mirrorScale:.38,mistScale:.21,mistLimit:264,
-    multisample:true,bloomLevels:5,bloomShift:1,aerosol:32,drops:80,rain:.75},
+    multisample:true,halfSky:true,bloomLevels:5,bloomShift:1,aerosol:32,drops:80,rain:.75},
   low:{sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
-    multisample:false,bloomLevels:5,bloomShift:2,aerosol:20,drops:38,rain:.5}
+    multisample:false,halfSky:false,bloomLevels:5,bloomShift:2,aerosol:20,drops:38,rain:.5}
 };
 // The pipelines of each tier's frame differ in whether the scene target is multisampled. startRenderer
 // compiles the tier of the first allocation and sets `compile` for the other; a run-time change of tier waits
@@ -61,9 +62,13 @@ const seaFrameTimer = {
     return true;
   }
 };
+// The automatic level this GPU last settled on, saved whenever the page is hidden (which includes closing it). A session
+// starts there instead of stepping down from the top over its first seconds; it still rises when the GPU has room.
+const levelKey='lone-sail.render-level.'+[adapter.info.vendor,adapter.info.architecture,adapter.info.device,adapter.info.description].join('|');
+const rememberedLevel=Number(readLocal(levelKey));
 const RenderResolution = {
   width: canvas.clientWidth, height: canvas.clientHeight,
-  automatic: true, eco: false, level: 6, seconds: 0, frames: 0, fastSeconds: 0,
+  automatic: true, eco: false, level: Number.isInteger(rememberedLevel) && rememberedLevel>=4 && rememberedLevel<=6 ? rememberedLevel : 6, seconds: 0, frames: 0, fastSeconds: 0,
   slowFrames:0, cpuFrames:0, stalls:0, gpuSeconds:0, gpuSamples:0, trialCadence:0, unhelpfulCadence:0,
   justRaised:false, rejectedLevel:0, raiseDelay:8,
   trialStartLevel:0, trialStartGpu:null, rejectedGpuTime:null,
@@ -169,6 +174,12 @@ const RenderResolution = {
     this.clearWindow();
   }
 };
+// startRenderer calls this once.
+function rememberRenderLevel() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && RenderResolution.automatic) writeLocal(levelKey,String(RenderResolution.level));
+  });
+}
 new ResizeObserver(([entry]) => {
   if (entry.contentRect.width!==RenderResolution.width || entry.contentRect.height!==RenderResolution.height) {
     RenderResolution.observe(0);
@@ -180,13 +191,13 @@ new ResizeObserver(([entry]) => {
 }).observe(canvas);
 
 function releaseSceneTargets() {
-  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','mistTex']) {
+  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','mistTex','skyHalf']) {
     RT[key]?.texture.destroy();
     RT[key]=null;
   }
   if (RT.mirrorHalf) { RT.mirrorHalf.tex.texture.destroy(); RT.mirrorHalf.depth.texture.destroy(); }
   for (const b of RT.bl) b.t.texture.destroy();
-  for (const key of ['sceneFBO','shadedFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf']) RT[key]=null;
+  for (const key of ['sceneFBO','shadedFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf','skyHalfFBO']) RT[key]=null;
   RT.bl=[];
   RT.w=RT.h=0;
 }
@@ -224,6 +235,12 @@ function allocateSceneTargets(w,h,profile) {
   RT.mistFBO = makeTarget({color:[RT.mistTex]});
   // The depth-aware composite reads the resolved depth while writing scene colour, so it has no depth attachment.
   RT.mistComposite = makeTarget({color:[RT.sceneTex]});
+  // The view sky but for its sharp terms, at half the size in each direction (atmosphere.js drawSkyBase). At 720p and below
+  // the low tier gains about nothing from it (measured) and its clouds lose detail, so it draws the sky whole.
+  if (profile.halfSky) {
+    RT.skyHalf = makeTexture({label:'半幅天空',size:[Math.ceil(w/2),Math.ceil(h/2)],format:COLOR_FORMAT,target:true,filter:linear});
+    RT.skyHalfFBO = makeTarget({color:[RT.skyHalf]});
+  }
   for (let i=0;i<profile.bloomLevels;i++) {
     const bw=Math.max(2,w>>(i+profile.bloomShift)), bh=Math.max(2,h>>(i+profile.bloomShift));
     const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,filter:linear});
@@ -289,4 +306,4 @@ function resize() {
   return true;
 }
 
-export { RT, RenderResolution, renderProfiles, resize, seaFrameTimer, tierPipelines };
+export { RT, RenderResolution, rememberRenderLevel, renderProfiles, resize, seaFrameTimer, tierPipelines };

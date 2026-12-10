@@ -1,15 +1,15 @@
 import { COLOR_FORMAT, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import { bootWork } from '../startup/cover-state.js';
-import { RT, RenderResolution, tierPipelines } from './targets.js';
-import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, vertexLayout } from './gpu.js';
+import { RT, RenderResolution, rememberRenderLevel, tierPipelines } from './targets.js';
+import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, utilitiesReady, vertexLayout } from './gpu.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
 import { Schools } from '../wildlife/schools.js';
 import { PR } from './programs.js';
 import { propPipelines } from './props.js';
 import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
-import { bakeOceanTextures } from './static-targets.js';
+import { bakeOceanTextures, oceanBakePipelines } from './static-targets.js';
 import { bindWindPatches } from './voyage-uniforms.js';
 import { bowSheetMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
 import { showerFBO } from './static-targets.js';
@@ -41,9 +41,10 @@ function startupPipelines(multisampled) {
     [PR.worksShadow,shadow,vessels[0],State.caster],
     ...propPipelines(scene,sceneSamples),
     [PR.isl,scene,lattice,State.opaque], [PR.islDepth,scene,lattice,State.depthOnly],
-    ...vessels.map(mesh=>[PR.boat,scene,mesh,State.opaque]),
+    // The running rig is drawn solid only into single-sample targets; the main ×4 view draws it filtered.
+    ...[...vessels,rig].map(mesh=>[PR.boat,scene,mesh,State.opaque]),
     ...terrain.flatMap(([mesh,shade,depth])=>[[PR.isl,scene,mesh,shade],[PR.islDepth,scene,mesh,depth],[PR.islResolve,sceneSamples,mesh,shade]]),
-    [PR.ocean,scene,sea,State.opaque], [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind],
+    [PR.ocean,scene,sea,State.opaque], [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind], [PR.sky,image,fullscreen,State.overlay], [PR.skyUpsample,sceneSamples,fullscreen,State.behind], [PR.sky,sceneSamples,fullscreen,State.skySharp],
     [PR.reflection,image,fullscreen,State.overlay], [PR.bright,image,fullscreen,State.overlay], [PR.down,image,fullscreen,State.overlay],
     [PR.up,image,fullscreen,State.additive], [PR.comp,canvasTarget,fullscreen,State.overlay],
     ...vessels.map(mesh=>[PR.boat,sceneSamples,mesh,State.opaque]),
@@ -112,11 +113,12 @@ function finishStartupPrograms() {
 // scene targets are allocated for; the other follows once the first frame can be drawn, so that a switch of tier finds its
 // pipelines compiled (targets.js waits for them if it comes sooner).
 function startRenderer(onReady) {
+  rememberRenderLevel();
   const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample;
-  const uses=startupPipelines(multisampled), started=performance.now();
+  const uses=[...startupPipelines(multisampled),...oceanBakePipelines()], started=performance.now();
   tierPipelines.compile=tier=>preparePipelines(startupPipelines(tier));
   bootWork('renderer','正在准备航行画面',0,uses.length+2);
-  const compiled=preparePipelines(uses,(done,total)=>bootWork('renderer','正在准备航行画面',done,total+2));
+  const compiled=Promise.all([preparePipelines(uses,(done,total)=>bootWork('renderer','正在准备航行画面',done,total+2)),utilitiesReady]);
   tierPipelines.begin(multisampled,compiled);
   compiled.then(()=>{
     if (runtimeHalted) return;
