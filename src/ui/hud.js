@@ -143,8 +143,10 @@ const UI = {
       const slider=byId(id), key='lone-sail.'+id;
       const raw=readLocal(key), value=Number(raw);
       if (raw?.trim() && Number.isFinite(value) && value>=0 && value<=1) slider.value=String(value);
+      showSetting(slider);
       slider.addEventListener('input', () => {
         writeLocal(key,slider.value);
+        showSetting(slider);
         applyVolume();
       });
     }
@@ -185,8 +187,10 @@ const UI = {
       writeLocal('lone-sail.eco-quality',String(+eco.checked));
     });
     autoQuality.checked = quality.disabled = RenderResolution.automatic;
+    showSetting(quality);
     autoQuality.addEventListener('change', () => {
       RenderResolution.automatic = quality.disabled = autoQuality.checked;
+      showSetting(quality);
       RenderResolution.level = 6;
       RenderResolution.observe(0);
       if (autoQuality.checked) removeLocal('lone-sail.quality');
@@ -194,6 +198,7 @@ const UI = {
     });
     quality.addEventListener('input', () => {
       RT.quality = +quality.value;
+      showSetting(quality);
       writeLocal('lone-sail.quality', quality.value);
     });
     this.previewHotkeys = readLocal('lone-sail.preview-hotkeys') !== '0';
@@ -803,5 +808,10 @@ const UI = {
     setReadout(byId('rig-read').lastElementChild, this.cv.title + ' · 横倾 ' + Math.round(Math.abs(Boat.roll) * 180 / Math.PI) + '°');
   }
 };
+
+// Sliders show the value they hold; manual quality reads 自动 while the renderer chooses.
+function showSetting(slider) {
+  slider.labels[0].querySelector('output').value=slider.disabled?'自动':Math.round(slider.value*100)+'%';
+}
 
 export { UI };
