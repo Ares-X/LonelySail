@@ -92,9 +92,15 @@ const timingShape = value => {
 const forbiddenKeys = new Set(['x', 'z', 'y', 'lat', 'lon', 'latitude', 'longitude', 'position', 'pos', 'coords', 'coordinates', 'heading',
   'save', 'ledger', 'account', 'captain', 'coins', 'logbook', 'navigation', 'freight', 'name', 'email', 'userId', 'playerId', 'token']);
 function validate(report, {gpu}) {
-  assert.deepEqual(Object.keys(report), ['schema', 'generatedAt', 'uptimeMs', 'windowSeconds', 'build', 'system', 'backend', 'graphics', 'context', 'frame', 'cpu', 'gpu', 'configurations',
-    'geometry', 'resources', 'breakdown', 'streaming', 'stability', 'events', 'eventsDropped', 'previousSession']);
-  assert.equal(report.schema, 'lonelysail-telemetry/4');
+  assert.deepEqual(Object.keys(report), ['schema', 'generatedAt', 'uptimeMs', 'windowSeconds', 'diagnosis', 'build', 'system', 'environment', 'backend', 'graphics', 'context', 'frame', 'cpu', 'gpu',
+    'configurations', 'trend', 'geometry', 'resources', 'breakdown', 'streaming', 'stability', 'events', 'eventsDropped', 'previousSession']);
+  assert.equal(report.schema, 'lonelysail-telemetry/5');
+  assert.deepEqual(Object.keys(report.diagnosis), ['bottleneck', 'summary', 'findings', 'missing']);
+  assert.ok(['gpu', 'cpu', 'pacing', 'none', 'unknown'].includes(report.diagnosis.bottleneck) && report.diagnosis.summary.length > 10, JSON.stringify(report.diagnosis));
+  for (const finding of report.diagnosis.findings) assert.deepEqual(Object.keys(finding), ['topic', 'text']);
+  assert.deepEqual(Object.keys(report.environment), ['battery', 'integratedGpu', 'secondAdapter', 'lowPowerSameAdapter', 'window', 'visible', 'probedAt']);
+  assert.ok(Array.isArray(report.trend));
+  for (const point of report.trend) assert.deepEqual(Object.keys(point), ['t', 'gpuP50', 'intervalP50', 'level', 'configuration']);
   assert.deepEqual(Object.keys(report.context), ['scene', 'practice', 'activity', 'ship', 'seaRegion', 'weather']);
   assert.deepEqual(Object.keys(report.context.weather), ['preset', 'hour', 'clockPaused', 'storm', 'rain', 'fog', 'cloud', 'lightning', 'wind']);
   assert.ok(isNumber(report.context.weather.hour) && typeof report.context.ship === 'string');
@@ -120,7 +126,8 @@ function validate(report, {gpu}) {
   assert.ok(isNumber(report.graphics.internal.width) && isNumber(report.graphics.canvas.width));
   assert.deepEqual(Object.keys(report.frame), ['paused', 'intervalMs', 'presentMs', 'rafFps', 'presentFps']);
   timingShape(report.frame.intervalMs); timingShape(report.frame.presentMs);
-  assert.deepEqual(Object.keys(report.cpu), ['callbackMs', 'simulationMs', 'submitMs']);
+  assert.deepEqual(Object.keys(report.cpu), ['callbackMs', 'simulationMs', 'submitMs', 'longTasks']);
+  assert.deepEqual(Object.keys(report.cpu.longTasks), ['count', 'totalMs', 'maxMs'], 'Chromium reports long tasks');
   timingShape(report.cpu.callbackMs); timingShape(report.cpu.simulationMs); timingShape(report.cpu.submitMs);
   assert.deepEqual(Object.keys(report.gpu), ['supported', 'wholeFrameMs', 'sampleAgeMs', 'requests', 'samples', 'passes', 'passesAdditive']);
   assert.equal(report.gpu.passesAdditive, false);
@@ -150,9 +157,13 @@ function validate(report, {gpu}) {
   assert.ok(report.resources.textures.count > 10 && report.resources.textures.bytes > 0 && report.resources.buffers.count > 10,
     'the ledger counts what was made before the panel opened: ' + JSON.stringify(report.resources));
   if (report.breakdown) {
-    assert.deepEqual(Object.keys(report.breakdown), ['measuredAt', 'method', 'configuration', 'samplesPerPart', 'frameMs', 'scenePassMs', 'parts']);
-    assert.deepEqual(report.breakdown.parts.map(part => part.id).sort(), ['effects', 'land', 'ocean', 'rigging', 'sky']);
-    for (const part of report.breakdown.parts) assert.deepEqual(Object.keys(part), ['id', 'label', 'savedMs', 'share']);
+    const b = report.breakdown;
+    assert.deepEqual(Object.keys(b), ['measuredAt', 'method', 'configuration', 'samplesPerState', 'full', 'half', 'frame', 'scenePass', 'parts']);
+    for (const size of [b.full, b.half]) assert.deepEqual(Object.keys(size), ['width', 'height', 'pixels', 'frameMs', 'scenePassMs', 'passes']);
+    assert.ok(b.half.pixels < b.full.pixels * .6 && b.half.pixels > b.full.pixels * .4, 'the second size has about half the pixels');
+    assert.deepEqual(Object.keys(b.frame), ['fixedMs', 'perMegapixelMs', 'pixelShare']);
+    assert.deepEqual(b.parts.map(part => part.id).sort(), ['effects', 'land', 'mist', 'ocean', 'rigging', 'sky']);
+    for (const part of b.parts) assert.deepEqual(Object.keys(part), ['id', 'label', 'savedMs', 'savedHalfMs', 'share', 'fixedMs', 'perMegapixelMs', 'pixelShare']);
   }
   assert.deepEqual(Object.keys(report.streaming), ['coast', 'modelsAwaitingUse', 'failures', 'bytesTransferred']);
   assert.deepEqual(Object.keys(report.streaming.coast), ['tiles', 'scenery', 'groves', 'shoreJobs', 'resident']);
@@ -197,10 +208,10 @@ async function switchAndPanel(browser) {
     assert.equal(await chip.getAttribute('aria-expanded'), 'true');
     // Every card is built with the panel, in this fixed order, whatever the GPU has reported yet.
     const labels = await page.locator('.metric-label').allTextContents();
-    assert.match(labels[4], /^GPU 通道 · high · ×4 · \d+×\d+ · n \d+ 样本（逐通道时间戳，区间互相重叠，不可相加，仅供同配置内相对比较）$/);
-    labels[4] = 'GPU 通道';
-    assert.deepEqual(labels, ['帧 FRAME', '帧回调 CPU', 'GPU 整帧', '通道 / 绘制（每帧）',
-      'GPU 通道', '画质档 / 内部分辨率', '档位切换', '资源（估算）', '流式 / 稳定', '主场景逐项（点“逐项测量”）']);
+    assert.match(labels[5], /^GPU 通道 · high · ×4 · \d+×\d+ · n \d+ 样本（逐通道时间戳，区间互相重叠，不可相加，仅供同配置内相对比较）$/);
+    labels[5] = 'GPU 通道';
+    assert.deepEqual(labels, ['诊断结论', '帧 FRAME', '帧回调 CPU', 'GPU 整帧', '通道 / 绘制（每帧）',
+      'GPU 通道', '画质档 / 内部分辨率', '档位切换', '资源（估算）', '流式 / 稳定', '主场景逐项（点“完整诊断”）']);
     // The panel keeps clear of the sailing HUD: the other fixed HUD elements and the panel do not intersect.
     const overlaps = await page.evaluate(() => {
       const box = selector => { const node = document.querySelector(selector); const r = node?.getBoundingClientRect(); return r && r.width && r.height ? r : null; };
@@ -246,7 +257,7 @@ async function switchAndPanel(browser) {
 
     // The breakdown: each part of the scene pass off in turn, the canvas covered, the level held, everything restored after.
     await page.evaluate(() => { window.__breakdownDone = false; });
-    await page.getByRole('button', {name:'逐项测量'}).click();
+    await page.getByRole('button', {name:'完整诊断'}).click();
     await page.waitForFunction(() => {
       sailQA.frame(window.__t += 16.7);
       return !document.querySelector('.breakdown-cover') && /重新测量/.test(document.querySelector('.telemetry-actions').innerText);
@@ -254,12 +265,14 @@ async function switchAndPanel(browser) {
     const measured = JSON.parse(await page.evaluate(() => sailQA.reportText()));
     validate(measured, {gpu:true});
     assert.equal(measured.breakdown.method, 'gpu timestamps');
-    assert.ok(measured.breakdown.frameMs > 0 && measured.breakdown.scenePassMs > 0, JSON.stringify(measured.breakdown));
+    assert.ok(measured.breakdown.full.frameMs > 0 && measured.breakdown.full.scenePassMs > 0 && measured.breakdown.frame.fixedMs !== null, JSON.stringify(measured.breakdown));
+    assert.deepEqual(await page.evaluate(() => [sailQA.RenderResolution.measureScale, sailQA.RT.w > 1000]), [1, true], 'the full size is back');
+    assert.match(measured.diagnosis.findings.map(f => f.text).join('\n'), /按两种分辨率实测/);
     // On a fast GPU the parts' savings sit inside the timestamp noise, so only their presence is checked here; that each switch
     // removes its part was checked by screenshots taken under the cover.
     assert.ok(measured.breakdown.parts.every(part => isNumber(part.savedMs)), JSON.stringify(measured.breakdown.parts));
     assert.deepEqual(await page.evaluate(() => [sailQA.RenderResolution.held, sailQA.RenderResolution.level]), [false, 6]);
-    await page.waitForFunction(() => /整帧 [\d.]+ ms · 主场景 [\d.]+ ms/.test(document.querySelector('.telemetry-body').innerText));
+    await page.waitForFunction(() => /整帧 [\d.]+ ms = 固定 -?[\d.]+ \+ 每百万像素 -?[\d.]+/.test(document.querySelector('.telemetry-body').innerText));
 
     // The fields a Safari measurement needs: per-pass GPU time, interval mean and p95, callback CPU, passes and draws per
     // frame, tier and internal size, tier switches, pipelines compiling.
@@ -426,7 +439,7 @@ async function failureNotice(browser) {
     assert.match(report.cause, /smoke failure/);
     assert.ok(report.graphics.webgpu && report.graphics.adapter.features.length > 0, JSON.stringify(report.graphics));
     assert.ok(report.clientHints?.fullVersionList?.length > 0, 'client hints');
-    assert.equal(report.game.schema, 'lonelysail-telemetry/4', 'the game adds its baseline report with the panel off');
+    assert.equal(report.game.schema, 'lonelysail-telemetry/5', 'the game adds its baseline report with the panel off');
     assert.ok(report.game.resources.textures.count > 10 && report.game.context.ship);
     const seen = [];
     JSON.stringify(report, (key, value) => { seen.push(key); return value; });
