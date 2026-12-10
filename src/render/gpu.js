@@ -140,7 +140,7 @@ function timeNextFrame() {
   timeRequest = request;
   return request.promise;
 }
-// The telemetry panel's view of what is submitted: pass(label, descriptor, samples), draw(count, instances, topology), texture(...), buffer(bytes).
+// The telemetry panel's view of what is submitted: pass(label, descriptor, samples), draw(count, instances, topology), texture(label, size, format, bytes).
 // null unless the panel is on, so a frame without it costs one comparison per call.
 let sink = null;
 function observeGpu(observer) { sink = observer; }
@@ -264,6 +264,35 @@ function uniformOffset(block) {
   return block.offset;
 }
 
+/* ---------------- memory ledger ---------------- */
+// The textures and buffers alive now, counted at creation and at destroy(), whether or not the telemetry panel is on, so its
+// report shows what was made before it opened. Sizes are estimates: the driver pads and compresses as it likes.
+const gpuMemory = {textures:0, textureBytes:0, unknownTextures:0, buffers:0, bufferBytes:0};
+// Bytes a texel takes. A format not listed has its textures counted and their size left unknown.
+const texelBytes = {rgba16float:8, rgba8unorm:4, 'rgba8unorm-srgb':4, rg8unorm:2, rg16float:4, rgba32float:16, r8unorm:1, r16float:2,
+  r32float:4, bgra8unorm:4, depth24plus:4, depth32float:4, depth16unorm:2};
+function textureBytes(size, format, levels, samples, volume) {
+  const bytes = texelBytes[format];
+  if (!bytes) return null;
+  let texels = 0;
+  for (let level = 0; level < levels; level++) {
+    const depth = size[2] ?? 1;
+    texels += Math.max(1, size[0] >> level) * Math.max(1, size[1] >> level) * (volume ? Math.max(1, depth >> level) : depth);
+  }
+  return texels * bytes * samples;
+}
+function account(resource, kind, bytes) {
+  const sign = amount => {
+    gpuMemory[kind] += amount;
+    if (bytes === null) gpuMemory.unknownTextures += amount;
+    else gpuMemory[kind === 'textures' ? 'textureBytes' : 'bufferBytes'] += amount * bytes;
+  };
+  sign(1);
+  const destroy = resource.destroy.bind(resource);
+  let alive = true;
+  resource.destroy = () => { if (alive) { alive = false; sign(-1); } destroy(); };
+}
+
 /* ---------------- textures ---------------- */
 const samplers = new Map();
 function sampler(descriptor) {
@@ -278,10 +307,12 @@ const repeat = {addressModeU:'repeat', addressModeV:'repeat', addressModeW:'repe
 // has one sample, copied out of (the comparison and capture tools read targets back).
 function makeTexture({label, size, format, view = '2d', mips = false, samples = 1, filter = linear, target = false}) {
   const levels = mips ? Math.floor(Math.log2(Math.max(size[0], size[1]))) + 1 : 1;
-  sink?.texture(label, size, format, levels, samples, view === '3d');
+  const bytes = textureBytes(size, format, levels, samples, view === '3d');
+  sink?.texture(label, size, format, bytes);
   const texture = device.createTexture({label, size, format, dimension:view === '3d' ? '3d' : '2d', mipLevelCount:levels, sampleCount:samples,
     usage:GPUTextureUsage.TEXTURE_BINDING | (samples > 1 ? 0 : GPUTextureUsage.COPY_DST) | (target ? GPUTextureUsage.RENDER_ATTACHMENT : 0) |
       (target && samples === 1 ? GPUTextureUsage.COPY_SRC : 0)});
+  account(texture, 'textures', bytes);
   return {texture, format, width:size[0], height:size[1], levels, view:texture.createView({dimension:view}), sampler:sampler(filter)};
 }
 function writeTexture(texture, data, [width, height, depth = 1], origin = [0, 0, 0]) {
@@ -472,8 +503,8 @@ function streamInstances({data, length}) {
 /* ---------------- meshes ---------------- */
 const paddedSize = bytes => Math.max(4, Math.ceil(bytes / 4) * 4);
 function makeBuffer(data, usage, capacity = data.byteLength) {
-  sink?.buffer(paddedSize(capacity));
   const buffer = device.createBuffer({size:paddedSize(capacity), usage:usage | GPUBufferUsage.COPY_DST});
+  account(buffer, 'buffers', paddedSize(capacity));
   if (data.byteLength) updateBuffer(buffer, data);
   return buffer;
 }
@@ -598,6 +629,6 @@ function resolveDepth(from, to) {
 export {
   State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, destroyAfterSubmit, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
   makeIndex, makeMesh, makeTarget, makeTexture, observeGpu, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
-  timeNextFrame, trilinear, updateBuffer, utilitiesReady, vertexLayout, withCommands, writeTexture,
+  gpuMemory, timeNextFrame, trilinear, updateBuffer, utilitiesReady, vertexLayout, withCommands, writeTexture,
   copyTextureToBuffer
 };
