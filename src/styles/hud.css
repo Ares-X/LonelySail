@@ -9,10 +9,12 @@ button:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid
 /* The sea canvas is an input surface, not a native long-press text target. */
 canvas#c{display:block;width:100%;height:100%;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 canvas#c:active{cursor:grabbing}
-#decision{width:min(24em,92vw);padding:18px 22px}
-#decision h2{margin:0;font-size:18px}#decision p{line-height:1.6}
-#decision footer{display:flex;gap:10px;justify-content:flex-end}
-#decision button{padding:6px 14px;border:1px solid var(--line);border-radius:4px;background:#29474b}
+#decision{width:min(24em,92vw);padding:22px 24px 18px}
+#decision h2{margin:0;font:600 20px/1.35 var(--serif);letter-spacing:.06em}#decision p{line-height:1.6;color:var(--hud-ink)}
+#decision footer{display:flex;gap:10px;justify-content:flex-end;margin-top:6px}
+#decision button{min-height:40px;padding:0 16px;border:1px solid var(--hud-line);border-radius:4px;background:transparent;color:var(--hud-ink)}
+#decision #decision-accept{color:#0b1f26;background:var(--hud-brass);border-color:var(--hud-brass);font-weight:600}
+@media(pointer:coarse){#decision button{min-height:44px}}
 #hud{position:fixed;inset:0;pointer-events:none;transition:opacity .4s}
 #hud.hud-hidden{opacity:0;visibility:hidden}
 .hud-button,#launch,.departure-choice,#helm button{pointer-events:auto}
@@ -43,10 +45,9 @@ body:has(> :is(#help,#chart,#port-office)[open]) #hud :is(#toast,#launch-hint){v
 #hud.fishing-active #sail-orders{display:none}
 @media(pointer:coarse){#trial-start,#trial-again,#trial-stop{min-height:40px}}
 @media(max-height:530px){#trial-card{padding:4px 8px}#trial-tip{max-width:255px}#sail-orders{gap:3px}}
-dialog{padding:0;color:var(--paper);background:#142f34;border:1px solid #9e9472;border-radius:9px;box-shadow:0 24px 96px #0010198c;max-height:calc(100dvh - 40px);max-width:calc(100vw - 32px)}
+dialog{padding:0;color:var(--paper);background:#0b1f26f2;border:1px solid var(--hud-line);border-radius:8px;box-shadow:0 24px 60px #03101580;max-height:calc(100dvh - 40px);max-width:calc(100vw - 32px)}
 dialog::backdrop{background:rgba(6,18,22,.56)}
 /* Menus share one frame: a dark instrument header and hairline border; what is inside keeps its own paper. */
-:is(#fleet,#galley,#sea-bottles,#home-bay-panel,#mail-paper,#cabin-notebook){border:1px solid var(--hud-line);border-radius:8px;box-shadow:0 24px 60px #03101580}
 :is(#fleet,#galley,#sea-bottles,#home-bay-panel,#mail-paper) .panel-head{background:#0b1f26;color:var(--hud-ink);border-bottom:1px solid var(--hud-line)}
 :is(#help,#fish-book,#fleet,#galley,#sea-bottles,#home-bay-panel,#mail-paper,#cabin-notebook) .panel-close{width:44px;min-height:44px;color:var(--hud-ink);background:transparent;border:1px solid var(--hud-line);border-radius:4px}
 :is(#help,#fish-book,#fleet,#galley,#sea-bottles,#home-bay-panel,#mail-paper,#cabin-notebook) .panel-close:hover{color:var(--hud-brass);border-color:var(--hud-brass);background:transparent}
