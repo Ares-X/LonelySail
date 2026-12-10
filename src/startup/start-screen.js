@@ -49,7 +49,9 @@ export async function openStartScreen() {
   }
   // An unreadable story save is still a save: never offer to start over it silently.
   const [story,hardcore]=await Promise.all([hasSave('story').catch(()=>true),hasSave('hardcore').catch(()=>false)]);
-  if (!underway) label(byId('launch'),story ? '继续游戏' : '开始新游戏');
+  // Two saves read as two parallel voyages, so neither button needs a caption to tell them apart.
+  if (!underway) label(byId('launch'),!story ? '开始新游戏' : hardcore ? '继续剧情航程' : '继续游戏');
+  if (hardcore) byId('hardcore-mode').querySelector('small').textContent='清空硬核档，从头再来';
   byId('new-game').hidden=!story;
   byId('continue-hardcore').hidden=!hardcore;
   byId('free-mode').hidden=byId('hardcore-mode').hidden=false;
