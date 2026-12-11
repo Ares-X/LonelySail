@@ -2,7 +2,7 @@ import { Activity } from '../../voyage/activity.js';
 import { Globe, devilReef, elderBanks, sleeperBank, tabletSite } from '../../world/geography.js';
 import { inView, clamp, dot3, smooth } from '../../core/math.js';
 import {
-  State, beginOcclusion, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPoints, endOcclusion, endPass, fullscreen, generateMips, makeTarget, makeTexture, setU, trilinear
+  State, beginOcclusion, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPoints, endOcclusion, endPass, fullscreen, generateMips, makeTarget, makeTexture, setU, textureView, trilinear
 } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -19,7 +19,7 @@ import { S, underway } from '../../voyage/state.js';
 // What the screen looked like when the gaze last held: a small copy with a mip chain, which the composite samples
 // by blur radius. It is black until the first capture.
 const retinaTexture=makeTexture({label:'凝视残像',size:[192,128],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
-const retinaTarget=makeTarget({color:[{format:'rgba8unorm',width:192,height:128,view:retinaTexture.texture.createView({baseMipLevel:0,mipLevelCount:1})}]});
+const retinaTarget=makeTarget({color:[textureView(retinaTexture)]});
 
 
 function elderRangeFade(site,dist) {

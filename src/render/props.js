@@ -1,12 +1,12 @@
 import {
   DoubleSide, Frustum, LinearFilter, Matrix3, Matrix4, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, SRGBColorSpace, Vector3
 } from 'three';
-import { COLOR_FORMAT, DEPTH_FORMAT, device } from './context.js';
+import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
 import { DFG_LUT } from './dfg-lut.js';
 import { PR } from './programs.js';
 import { reflectionTex } from './static-targets.js';
 import {
-  State, bindTexture, destroyAfterSubmit, draw, generateMips, linear, makeMesh, makeTexture, preparePipelines, renderState, setU, targetFormat, trilinear, vertexLayout, withCommands, writeTexture
+  State, bindTexture, destroyAfterSubmit, draw, generateMips, linear, makeMesh, makeTexture, preparePipelines, renderState, setU, targetFormat, trilinear, uploadImage, vertexLayout, withCommands, writeTexture
 } from './gpu.js';
 
 /* The props three.js used to draw: GLB models and the camp's built meshes, lit by three's own physical material. three
@@ -106,7 +106,7 @@ function propTexture(texture) {
   const uploaded = makeTexture({label:texture.name || 'prop texture', size:[image.width, image.height], mips:mipmapped, target:true,
     format:texture.colorSpace === SRGBColorSpace ? 'rgba8unorm-srgb' : 'rgba8unorm',
     filter:{...(mipmapped ? trilinear : linear), addressModeU:wrap(texture.wrapS), addressModeV:wrap(texture.wrapT)}});
-  device.queue.copyExternalImageToTexture({source:image}, {texture:uploaded.texture}, [image.width, image.height]);
+  uploadImage(uploaded, image);
   if (mipmapped) generateMips(uploaded, 'prop mips');
   gpuTextures.set(texture, uploaded);
   texture.addEventListener('dispose', () => { gpuTextures.delete(texture); destroyAfterSubmit(uploaded.texture); });

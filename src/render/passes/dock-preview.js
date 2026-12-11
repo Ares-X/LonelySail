@@ -1,9 +1,9 @@
-import { DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT, device } from '../context.js';
+import { DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT } from '../context.js';
 import { runtimeHalted } from '../../startup/runtime-status.js';
 import { byId } from '../../ui/dom.js';
 import { M4, add3, norm3, scale3 } from '../../core/math.js';
 import {
-  State, beginCommands, beginPass, bindTexture, copyTextureToBuffer, endPass, linear, makeTarget, makeTexture, setU, submitCommands
+  State, beginCommands, beginPass, bindTexture, endPass, linear, makeTarget, makeTexture, readPixels, setU, submitCommands, textureView
 } from '../gpu.js';
 import { FLEET } from '../../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../../vessels/shipyard.js';
@@ -78,16 +78,12 @@ async function showDockModels() {
   if (!plateCtx) return;
   const pixels = plateCtx.createImageData(width, height);
   const bytes = new Uint8Array(pixels.data.buffer);
-  // A copy to a buffer starts every row on a 256-byte boundary.
-  const rowBytes = Math.ceil(width * 4 / 256) * 256;
   const color = makeTexture({label: '船坞预览', size: [width, height], format: DOCK_COLOR_FORMAT, target: true});
   const depth = makeTexture({label: '船坞预览深度', size: [width, height], format: DOCK_DEPTH_FORMAT, target: true});
   const shadow = makeTexture({label: '船坞日影', size: [shadowSize, shadowSize, 2], format: DEPTH_FORMAT, view: '2d-array', target: true,
     filter: {...linear, compare: 'less-equal'}});
-  const shadowLayers = [0, 1].map(layer => makeTarget({depth: {format: DEPTH_FORMAT,
-    view: shadow.texture.createView({dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1})}}));
+  const shadowLayers = [0, 1].map(layer => makeTarget({depth: textureView(shadow, {layer})}));
   const target = makeTarget({color: [color], depth});
-  const readback = device.createBuffer({label: '船坞预览回读', size: rowBytes * height, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
   let cancelled = false;
   const cancel = () => { cancelled = true; };
   cancelDockModels = cancel;
@@ -121,12 +117,9 @@ async function showDockModels() {
       const card = cards[0], id = card.parentNode.dataset.ship, paintedDye = Shipyard.fit(id).dye;
       beginCommands();
       drawDockedShip(FLEET.find(ship => ship.id === id), target, shadowLayers, shadow, width, height);
-      copyTextureToBuffer(color, readback, rowBytes);
+      const read = readPixels(color);
       submitCommands();
-      await readback.mapAsync(GPUMapMode.READ);
-      const mapped = new Uint8Array(readback.getMappedRange());
-      for (let y = 0; y < height; y++) bytes.set(mapped.subarray(y * rowBytes, y * rowBytes + width * 4), y * width * 4);
-      readback.unmap();
+      bytes.set(await read);
       if (cancelled) break;
       if (paintedDye === Shipyard.fit(id).dye) {
         paintCard(card);
@@ -138,7 +131,7 @@ async function showDockModels() {
     console.error('船坞预览', error);
   } finally {
     if (cancelDockModels === cancel) cancelDockModels = undefined;
-    readback.destroy(); color.texture.destroy(); depth.texture.destroy(); shadow.texture.destroy();
+    color.texture.destroy(); depth.texture.destroy(); shadow.texture.destroy();
   }
 }
 
