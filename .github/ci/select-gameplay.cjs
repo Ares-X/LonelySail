@@ -26,7 +26,7 @@ const website = ['website/', 'tools/build-website.cjs', 'tools/website-passages.
 if (runAll || touched(entry)) checks.push(...jobsFor('web-entry'));
 else if (touched(website)) checks.push({label:'web-entry / website', check:'web-entry', group:'website'});
 const scenarios = {
-  'local-cache': ['tools/local-cache.cjs', 'tools/local-cache.test.cjs', '.github/cloudflare/_headers'],
+  'local-cache': ['tools/local-cache.cjs', 'tools/local-cache.test.cjs', 'tools/local-cache-smoke.cjs', 'src/startup/web-entry.js', '.github/cloudflare/_headers'],
   castoff: ['src/core/', 'src/input/', 'src/voyage/', 'src/vessels/', 'src/world/'],
   'interface-input': [
     'src/input/', 'src/ui/', 'src/voyage/state.js', 'src/voyage/simulation.js',
