@@ -10,7 +10,7 @@
 .telemetry-compact{display:none;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--hud-dim);font:11px var(--mono)}
 .telemetry-collapsed .telemetry-compact{display:block}
 .telemetry-ctl,.telemetry-actions button{pointer-events:auto;border:1px solid var(--hud-line);border-radius:4px;background:#f6efdf14;color:inherit;font:inherit;text-shadow:inherit}
-.telemetry-ctl{flex:none;margin-left:auto;width:24px;height:24px;padding:0;font-size:14px;line-height:1}
+.telemetry-ctl{flex:none;margin-left:auto;min-height:24px;padding:0 8px;font-size:12px;line-height:1}
 .telemetry-collapsed .telemetry-ctl{margin-left:0}
 .telemetry-ctl:is(:hover,:focus-visible),.telemetry-actions button:is(:hover,:focus-visible){color:var(--hud-brass);border-color:var(--hud-brass)}
 .telemetry-body{pointer-events:auto;margin-top:5px;max-height:calc(100dvh - max(70px,calc(var(--hud-top) + 54px)) - 205px);overflow:auto;overscroll-behavior:contain}
@@ -40,12 +40,12 @@
   .telemetry{top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 140px);display:flex;flex-direction:column-reverse}
   .telemetry-body{margin:0 0 5px;max-height:calc(100dvh - 140px - max(18px,env(safe-area-inset-bottom)) - 300px)}
 }
-@media(pointer:coarse){.telemetry-ctl{width:36px;height:36px}.telemetry-actions button{min-height:36px}}
+@media(pointer:coarse){.telemetry-ctl{min-height:36px}.telemetry-actions button{min-height:36px}}
 .telemetry-collapsed .telemetry-badge{display:none}
 
 /* The switch: a faint word under the menu at the top right, where the panel then opens. No box; it brightens on hover, focus and while the panel is on. */
 #telemetry-corner{position:fixed;z-index:30;top:calc(var(--hud-top) + 38px);right:var(--hud-right);min-height:22px;padding:0 6px;border:0;background:transparent;box-shadow:none;
-  color:var(--hud-ink);font:500 11px var(--sans);letter-spacing:.14em;text-shadow:var(--hud-shadow);opacity:.36;cursor:pointer;pointer-events:auto}
+  color:var(--hud-ink);font:500 12px var(--sans);letter-spacing:.14em;text-shadow:var(--hud-shadow);opacity:.6;cursor:pointer;pointer-events:auto}
 #telemetry-corner:is(:hover,:focus-visible),#telemetry-corner[aria-pressed=true]{opacity:.95}
 #telemetry-corner[aria-pressed=true]{color:var(--hud-brass)}
 @media (pointer:coarse){#telemetry-corner{min-height:36px;min-width:44px}}
