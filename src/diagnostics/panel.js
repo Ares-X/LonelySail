@@ -84,7 +84,8 @@ function build() {
   const open = value => {
     body.hidden = !value;
     root.classList.toggle('telemetry-collapsed', !value);
-    toggle.textContent = value ? '−' : '+';
+    // Words, not a bare +/−: the report buttons live behind this control.
+    toggle.textContent = value ? '收起' : '报告';
     toggle.setAttribute('aria-expanded', String(value));
     toggle.title = value ? '收起诊断' : '展开诊断';
     toggle.setAttribute('aria-label', toggle.title);
