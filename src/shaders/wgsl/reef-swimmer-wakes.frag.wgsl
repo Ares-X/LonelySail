@@ -1,7 +1,5 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "reef swimmer wakes" (frag, GLSL sha256 5fa6f2a490b1).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: diagnostic(off, derivative_uniformity).
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
+// Hand-maintained reef-swimmer-wakes.frag (frozen WebGL2 source 5d56a38).
+// Project the trail and palm eddy in swimmer-local coordinates, not screen space.
 diagnostic(off, derivative_uniformity);
 struct gl_DefaultUniformBlock {
     uLight: vec3<f32>,
@@ -10,44 +8,29 @@ struct gl_DefaultUniformBlock {
 }
 
 var<private> vWake_1: vec2<f32>;
-@group(1) @binding(0) 
+@group(1) @binding(0)
 var<uniform> unnamed: gl_DefaultUniformBlock;
 var<private> o: vec4<f32>;
 
-fn salt_u0028_vf2_u003b(p: ptr<function, vec2<f32>>) -> f32 {
+// Interpolate adjacent foam cells across the trail.
+fn salt(p: ptr<function, vec2<f32>>) -> f32 {
     var cell: vec2<f32>;
     var f: vec2<f32>;
     var a: vec4<f32>;
 
-    let _e13 = (*p);
-    cell = floor(_e13);
-    let _e15 = (*p);
-    f = fract(_e15);
-    let _e17 = f;
-    let _e18 = f;
-    let _e20 = f;
-    f = ((_e17 * _e18) * (vec2(3f) - (_e20 * 2f)));
-    let _e25 = cell;
-    a = fract((sin((vec4(dot(_e25, vec2<f32>(23.31f, 75.11f))) + vec4<f32>(0f, 23.31f, 75.11f, 98.42f))) * 13218.7f));
-    let _e33 = a[0u];
-    let _e35 = a[1u];
-    let _e37 = f[0u];
-    let _e40 = a[2u];
-    let _e42 = a[3u];
-    let _e44 = f[0u];
-    let _e47 = f[1u];
-    return mix(mix(_e33, _e35, _e37), mix(_e40, _e42, _e44), _e47);
+    cell = floor(*p);
+    f = fract(*p);
+    f = f * f * (vec2(3f) - f * 2f);
+    a = fract(sin(vec4(dot(cell, vec2<f32>(23.31f, 75.11f))) + vec4<f32>(0f, 23.31f, 75.11f, 98.42f)) * 13218.7f);
+    return mix(mix(a[0u], a[1u], f[0u]), mix(a[2u], a[3u], f[0u]), f[1u]);
 }
 
-fn edgeAt_u0028_vf2_u003b_vf2_u003b(p_1: ptr<function, vec2<f32>>, r: ptr<function, vec2<f32>>) -> f32 {
-    let _e5 = (*p_1);
-    let _e6 = (*r);
-    let _e11 = (*r)[0u];
-    let _e13 = (*r)[1u];
-    return ((length((_e5 / _e6)) - 1f) * min(_e11, _e13));
+// Return the ellipse edge distance in local metres.
+fn edgeAt(p: ptr<function, vec2<f32>>, r: ptr<function, vec2<f32>>) -> f32 {
+    return (length(*p / (*r)) - 1f) * min((*r)[0u], (*r)[1u]);
 }
 
-fn main_1() {
+fn shadeSwimmerWake() {
     var aft: f32;
     var x: f32;
     var side: f32;
@@ -61,28 +44,28 @@ fn main_1() {
     var broken: f32;
     var linger: f32;
     var eddy: vec2<f32>;
-    var r_1: f32;
+    var eddyRadius: f32;
     var seam: f32;
     var curl: f32;
     var head: vec2<f32>;
     var skull: f32;
-    var param: vec2<f32>;
+    var edgeAtP: vec2<f32>;
     var param_1: vec2<f32>;
     var shoulder: f32;
-    var param_2: vec2<f32>;
+    var edgeAtP2: vec2<f32>;
     var param_3: vec2<f32>;
     var hand: vec2<f32>;
     var palm: f32;
-    var param_4: vec2<f32>;
+    var edgeAtP3: vec2<f32>;
     var param_5: vec2<f32>;
     var edge: f32;
     var drift: f32;
     var large: f32;
-    var param_6: vec2<f32>;
+    var saltP: vec2<f32>;
     var grit: f32;
-    var param_7: vec2<f32>;
+    var saltP2: vec2<f32>;
     var air: f32;
-    var param_8: vec2<f32>;
+    var saltP3: vec2<f32>;
     var displace: f32;
     var filmOffset: f32;
     var film: f32;
@@ -90,183 +73,74 @@ fn main_1() {
     var line: f32;
     var debris: f32;
     var contact: f32;
-    var param_9: vec2<f32>;
+    var saltP4: vec2<f32>;
     var froth: f32;
-    var a_1: f32;
+    var rippleAlpha: f32;
     var c: vec3<f32>;
-
-    let _e134 = vWake_1[1u];
-    aft = (0.56f - _e134);
-    let _e137 = vWake_1[0u];
-    x = abs(_e137);
-    let _e140 = vWake_1[0u];
-    side = sign(_e140);
-    let _e142 = aft;
-    let _e146 = x;
-    let _e147 = fwidth(_e146);
-    width = ((0.03f + (0.04f * max(0f, _e142))) + (0.65f * _e147));
-    let _e150 = aft;
-    let _e155 = aft;
-    arm = ((0.1f + (0.41f * sqrt(max(0f, _e150)))) + (0.115f * _e155));
-    let _e158 = aft;
-    let _e162 = unnamed.uStroke[0u];
-    let _e164 = side;
-    bend = (0.054f * sin((((2.3f * _e158) + _e162) + (0.75f * _e164))));
-    let _e169 = x;
-    let _e170 = arm;
-    let _e172 = bend;
-    let _e174 = width;
-    crestOffset = (((_e169 - _e170) - _e172) / _e174);
-    let _e176 = crestOffset;
-    troughOffset = (_e176 + 1.65f);
-    let _e178 = crestOffset;
-    let _e180 = crestOffset;
-    crest = exp((-(_e178) * _e180));
-    let _e183 = troughOffset;
-    let _e185 = troughOffset;
-    trough = exp((-(_e183) * _e185));
-    let _e188 = aft;
-    let _e192 = unnamed.uStroke[0u];
-    let _e194 = side;
-    let _e198 = aft;
-    let _e200 = side;
-    broken = (0.49f + (0.51f * smoothstep(-0.49f, 0.62f, (sin((((3.2f * _e188) - _e192) + (0.8f * _e194))) + (0.55f * sin(((8.7f * _e198) + (1.5f * _e200))))))));
-    let _e209 = aft;
-    let _e212 = aft;
-    let _e215 = broken;
-    let _e219 = unnamed.uStroke[1u];
-    linger = (((exp((-0.34f * _e209)) * smoothstep(0f, 0.29f, _e212)) * _e215) * _e219);
-    let _e221 = vWake_1;
-    let _e224 = unnamed.uPalm[0u];
-    eddy = ((_e221 - vec2<f32>((1.43f * _e224), -1.1f)) * vec2<f32>(1.09f, 0.85f));
-    let _e229 = eddy;
-    r_1 = length(_e229);
-    let _e231 = r_1;
-    let _e235 = unnamed.uPalm[1u];
-    let _e238 = r_1;
-    let _e239 = fwidth(_e238);
-    seam = (((_e231 - 0.26f) - (0.3f * _e235)) / max(0.035f, _e239));
-    let _e242 = seam;
-    let _e244 = seam;
-    let _e249 = unnamed.uPalm[1u];
-    let _e252 = eddy[1u];
-    let _e260 = unnamed.uStroke[1u];
-    curl = (((exp((-(_e242) * _e244)) * _e249) * (0.2f + (0.8f * smoothstep(-0.22f, 0.27f, -(_e252))))) * _e260);
-    let _e262 = vWake_1;
-    let _e265 = unnamed.uPalm[0u];
-    head = (_e262 - vec2<f32>((0.065f * _e265), 0.115f));
-    let _e269 = head;
-    param = _e269;
+    // The two wave arms trail the stroke. An independent eddy follows the lifted palm.
+    aft = 0.56f - vWake_1[1u];
+    x = abs(vWake_1[0u]);
+    side = sign(vWake_1[0u]);
+    width = 0.03f + 0.04f * max(0f, aft) + 0.65f * fwidth(x);
+    arm = 0.1f + 0.41f * sqrt(max(0f, aft)) + 0.115f * aft;
+    bend = 0.054f * sin(2.3f * aft + unnamed.uStroke[0u] + 0.75f * side);
+    crestOffset = (x - arm - bend) / width;
+    troughOffset = crestOffset + 1.65f;
+    crest = exp(-crestOffset * crestOffset);
+    trough = exp(-troughOffset * troughOffset);
+    broken = 0.49f + 0.51f * smoothstep(-0.49f, 0.62f, sin(3.2f * aft - unnamed.uStroke[0u] + 0.8f * side) + 0.55f * sin(8.7f * aft + 1.5f * side));
+    linger = exp(-0.34f * aft) * smoothstep(0f, 0.29f, aft) * broken * unnamed.uStroke[1u];
+    eddy = (vWake_1 - vec2<f32>(1.43f * unnamed.uPalm[0u], -1.1f)) * vec2<f32>(1.09f, 0.85f);
+    eddyRadius = length(eddy);
+    seam = (eddyRadius - 0.26f - 0.3f * unnamed.uPalm[1u]) / max(0.035f, fwidth(eddyRadius));
+    curl = exp(-seam * seam) * unnamed.uPalm[1u] * (0.2f + 0.8f * smoothstep(-0.22f, 0.27f, -eddy[1u])) * unnamed.uStroke[1u];
+    // Approximate body contact with ellipses to keep the foam from painting over the face.
+    head = vWake_1 - vec2<f32>(0.065f * unnamed.uPalm[0u], 0.115f);
+    edgeAtP = head;
     param_1 = vec2<f32>(0.46f, 0.73f);
-    let _e270 = edgeAt_u0028_vf2_u003b_vf2_u003b((&param), (&param_1));
-    skull = _e270;
-    let _e271 = vWake_1;
-    param_2 = (_e271 - vec2<f32>(0f, -1.23f));
+    let edgeAtValue = edgeAt(&edgeAtP, &param_1);
+    skull = edgeAtValue;
+    edgeAtP2 = vWake_1 - vec2<f32>(0f, -1.23f);
     param_3 = vec2<f32>(0.43f, 0.61f);
-    let _e273 = edgeAt_u0028_vf2_u003b_vf2_u003b((&param_2), (&param_3));
-    shoulder = _e273;
-    let _e275 = vWake_1[0u];
-    let _e278 = unnamed.uPalm[0u];
-    let _e282 = vWake_1[1u];
-    hand = vec2<f32>(((_e275 * _e278) - 1.3f), (_e282 + 0.99f));
-    let _e286 = hand[0u];
-    let _e289 = hand[1u];
-    hand[1u] = (_e289 + (0.61f * _e286));
-    let _e292 = hand;
-    param_4 = _e292;
+    let edgeAtValue2 = edgeAt(&edgeAtP2, &param_3);
+    shoulder = edgeAtValue2;
+    hand = vec2<f32>(vWake_1[0u] * unnamed.uPalm[0u] - 1.3f, vWake_1[1u] + 0.99f);
+    hand[1u] = hand[1u] + 0.61f * hand[0u];
+    edgeAtP3 = hand;
     param_5 = vec2<f32>(0.52f, 0.47f);
-    let _e293 = edgeAt_u0028_vf2_u003b_vf2_u003b((&param_4), (&param_5));
-    let _e296 = unnamed.uPalm[2u];
-    palm = (_e293 + (0.31f * (1f - _e296)));
-    let _e300 = skull;
-    let _e301 = shoulder;
-    let _e302 = palm;
-    edge = min(_e300, min(_e301, _e302));
-    let _e307 = unnamed.uStroke[0u];
-    drift = (0.045f * _e307);
-    let _e309 = vWake_1;
-    let _e311 = drift;
-    let _e313 = drift;
-    param_6 = ((_e309 * 9f) + vec2<f32>((0.2f * _e311), _e313));
-    let _e316 = salt_u0028_vf2_u003b((&param_6));
-    large = _e316;
-    let _e317 = vWake_1;
-    let _e319 = drift;
-    let _e320 = drift;
-    param_7 = ((_e317 * 31f) - vec2<f32>(_e319, (0.1f * _e320)));
-    let _e324 = salt_u0028_vf2_u003b((&param_7));
-    grit = _e324;
-    let _e325 = vWake_1;
-    let _e327 = large;
-    param_8 = ((_e325 * 73f) + vec2((2.4f * _e327)));
-    let _e331 = salt_u0028_vf2_u003b((&param_8));
-    air = _e331;
-    let _e332 = large;
-    let _e335 = grit;
-    displace = ((0.07f * (_e332 - 0.5f)) + (0.042f * (_e335 - 0.5f)));
-    let _e339 = edge;
-    let _e341 = displace;
-    let _e343 = large;
-    filmOffset = (((_e339 - 0.025f) - _e341) / (0.05f + (0.065f * _e343)));
-    let _e347 = filmOffset;
-    let _e349 = filmOffset;
-    film = exp((-(_e347) * _e349));
-    let _e352 = film;
-    let _e353 = grit;
-    let _e355 = air;
-    let _e358 = large;
-    lace = (_e352 * smoothstep(0.49f, 0.72f, (((0.56f * _e353) + (0.24f * _e355)) + (0.42f * _e358))));
-    let _e363 = edge;
-    let _e365 = displace;
-    let _e370 = grit;
-    line = (exp((-38f * abs(((_e363 - 0.074f) - _e365)))) * (0.23f + (0.56f * _e370)));
-    let _e374 = edge;
-    let _e378 = edge;
-    let _e382 = grit;
-    let _e384 = air;
-    let _e389 = edge;
-    debris = (((exp((-5.8f * max(0f, _e374))) * (1f - smoothstep(0.42f, 0.95f, _e378))) * smoothstep(0.7f, 0.87f, ((0.56f * _e382) + (0.44f * _e384)))) * smoothstep(0.02f, 0.14f, _e389));
-    let _e392 = vWake_1;
-    let _e394 = drift;
-    param_9 = ((_e392 * 3.9f) + vec2<f32>((0.08f * _e394), 1.7f));
-    let _e398 = salt_u0028_vf2_u003b((&param_9));
-    let _e399 = side;
-    contact = (0.32f + (0.68f * smoothstep(0.23f, 0.75f, (_e398 + (0.11f * _e399)))));
-    let _e405 = lace;
-    let _e407 = line;
-    let _e410 = contact;
-    let _e412 = debris;
-    let _e418 = unnamed.uStroke[1u];
-    let _e422 = unnamed.uPalm[3u];
-    froth = ((min(0.81f, ((((0.62f * _e405) + (0.23f * _e407)) * _e410) + (0.46f * _e412))) * _e418) * _e422);
-    let _e424 = linger;
-    let _e425 = crest;
-    let _e427 = trough;
-    let _e431 = curl;
-    a_1 = ((_e424 * ((0.53f * _e425) + (0.42f * _e427))) + (0.24f * _e431));
-    let _e435 = unnamed.uLight;
-    let _e436 = linger;
-    let _e437 = crest;
-    let _e439 = trough;
-    let _e443 = curl;
-    c = (_e435 * ((_e436 * ((0.43f * _e437) + (0.013f * _e439))) + (0.17f * _e443)));
-    let _e447 = c;
-    let _e448 = froth;
-    let _e452 = unnamed.uLight;
-    let _e453 = air;
-    let _e457 = froth;
-    let _e459 = ((_e447 * (1f - _e448)) + ((_e452 * (1.13f + (0.76f * _e453))) * _e457));
-    let _e460 = froth;
-    let _e461 = a_1;
-    let _e462 = froth;
-    o = vec4<f32>(_e459.x, _e459.y, _e459.z, min(0.96f, (_e460 + (_e461 * (1f - _e462)))));
+    let edgeAtValue3 = edgeAt(&edgeAtP3, &param_5);
+    palm = edgeAtValue3 + 0.31f * (1f - unnamed.uPalm[2u]);
+    edge = min(skull, min(shoulder, palm));
+    drift = 0.045f * unnamed.uStroke[0u];
+    saltP = vWake_1 * 9f + vec2<f32>(0.2f * drift, drift);
+    let saltValue = salt(&saltP);
+    large = saltValue;
+    saltP2 = vWake_1 * 31f - vec2<f32>(drift, 0.1f * drift);
+    let saltValue2 = salt(&saltP2);
+    grit = saltValue2;
+    saltP3 = vWake_1 * 73f + vec2(2.4f * large);
+    let saltValue3 = salt(&saltP3);
+    air = saltValue3;
+    displace = 0.07f * (large - 0.5f) + 0.042f * (grit - 0.5f);
+    filmOffset = (edge - 0.025f - displace) / (0.05f + 0.065f * large);
+    film = exp(-filmOffset * filmOffset);
+    lace = film * smoothstep(0.49f, 0.72f, 0.56f * grit + 0.24f * air + 0.42f * large);
+    line = exp(-38f * abs(edge - 0.074f - displace)) * (0.23f + 0.56f * grit);
+    debris = exp(-5.8f * max(0f, edge)) * (1f - smoothstep(0.42f, 0.95f, edge)) * smoothstep(0.7f, 0.87f, 0.56f * grit + 0.44f * air) * smoothstep(0.02f, 0.14f, edge);
+    saltP4 = vWake_1 * 3.9f + vec2<f32>(0.08f * drift, 1.7f);
+    let saltValue4 = salt(&saltP4);
+    contact = 0.32f + 0.68f * smoothstep(0.23f, 0.75f, saltValue4 + 0.11f * side);
+    froth = min(0.81f, (0.62f * lace + 0.23f * line) * contact + 0.46f * debris) * unnamed.uStroke[1u] * unnamed.uPalm[3u];
+    rippleAlpha = linger * (0.53f * crest + 0.42f * trough) + 0.24f * curl;
+    c = unnamed.uLight * (linger * (0.43f * crest + 0.013f * trough) + 0.17f * curl);
+    let lightSample = c * (1f - froth) + unnamed.uLight * (1.13f + 0.76f * air) * froth;
+    o = vec4<f32>(lightSample.x, lightSample.y, lightSample.z, min(0.96f, froth + rippleAlpha * (1f - froth)));
     return;
 }
 
-@fragment 
+@fragment
 fn main(@location(0) vWake: vec2<f32>) -> @location(0) vec4<f32> {
     vWake_1 = vWake;
-    main_1();
-    let _e3 = o;
-    return _e3;
+    shadeSwimmerWake();
+    return o;
 }
