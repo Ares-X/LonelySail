@@ -1,7 +1,6 @@
 import { graphicsRecoveryMode } from '../../startup/cover-state.js';
 import {
-  State, beginPass, bindTexture, drawFS, endPass, fullscreen, generateMips, makeTarget, makeTexture, program, repeat, setU, targetFormat,
-  trilinear
+  State, beginPass, bindTexture, drawFS, endPass, fullscreen, generateMips, makeTarget, makeTexture, program, repeat, setU, targetFormat, textureView, trilinear
 } from '../gpu.js';
 import { WGSL } from '../../shaders/wgsl/index.js';
 import { RIPPLE_TILE } from '../../shaders/sky.js';
@@ -14,8 +13,7 @@ const size = graphicsRecoveryMode ? 256 : 512;
 const filter = {...trilinear, ...repeat, maxAnisotropy:4};
 const kinds = ['uRippleSlope', 'uRippleCrest'];
 const tiles = kinds.map(kind => makeTexture({label:'涟漪 ' + kind, size:[size, size], format:'rgba16float', mips:true, target:true, filter}));
-const top = makeTarget({color:tiles.map(tile => ({format:tile.format, width:size, height:size,
-  view:tile.texture.createView({baseMipLevel:0, mipLevelCount:1})}))});
+const top = makeTarget({color:tiles.map(tile => textureView(tile))});
 const ripplePipelines = () => [[bake, targetFormat(tiles.map(tile => tile.format)), fullscreen, State.overlay]];
 
 // Call outside a pass, before the sea is drawn.

@@ -75,7 +75,7 @@ function bindWindPatches(programs){
     const {base,shear}=windPatch(8*x,8*z,0);
     field[64*z+x]=(Math.round(32767*base)&65535)|(Math.round(32767*shear)<<16);
   }
-  const buffer=makeBuffer(field,GPUBufferUsage.UNIFORM);
+  const buffer=makeBuffer(field,'uniform');
   for(const P of programs)bindBlock(P,'WindPatches',buffer);
 }
 

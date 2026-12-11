@@ -57,7 +57,7 @@ fn preparePoint() {
     var passesNearClip: bool;
 
     // Life and signed size choose round spray, the bow ligament, or a softer cluster.
-    let _e53 = aP_1[3u];
+    let _e53 = aP_1.w;
     vL = _e53;
     let _e54 = aS_1;
     if (_e54 < 0f) {
@@ -70,13 +70,13 @@ fn preparePoint() {
     let _e61 = localParticleMode;
     vBig = _e61;
     // Whale-impact phosphor decays with horizontal distance, impact age and height.
-    let _e64 = unnamed.uWhaleImpact[3u];
+    let _e64 = unnamed.uWhaleImpact.w;
     if (_e64 > 0f) {
-        let _e68 = unnamed.uWhaleImpact[3u];
+        let _e68 = unnamed.uWhaleImpact.w;
         let _e69 = aP_1;
         let _e72 = unnamed.uWhaleImpact;
-        let _e81 = unnamed.uWhaleImpact[2u];
-        let _e86 = aP_1[1u];
+        let _e81 = unnamed.uWhaleImpact.z;
+        let _e86 = aP_1.y;
         localPhosphor = (((_e68 * (1f - smoothstep(4f, 10f, length((_e69.xz - _e72.xy))))) * (1f - smoothstep(1.3f, 3.3f, _e81))) * exp((-0.18f * max(_e86, 0f))));
     } else {
         localPhosphor = 0f;
@@ -96,7 +96,7 @@ fn preparePoint() {
     let _e112 = unnamed.uCamPos;
     d_eye = length((_e109.xyz - _e112));
     let _e115 = aS_1;
-    let _e118 = aP_1[3u];
+    let _e118 = aP_1.w;
     spriteDiameter = (abs(_e115) * (0.6f + (0.9f * (1f - _e118))));
     vEllipse = vec3<f32>(1f, 0f, 1f);
     // Only live bow or phosphorescent droplets in front of the near clip stretch.
@@ -110,13 +110,13 @@ fn preparePoint() {
     let _e129 = passesAffectsShape;
     passesLifeCheck = _e129;
     if _e129 {
-        let _e131 = aP_1[3u];
+        let _e131 = aP_1.w;
         passesLifeCheck = (_e131 > 0.001f);
     }
     let _e134 = passesLifeCheck;
     passesNearClip = _e134;
     if _e134 {
-        let _e136 = clipPosition[3u];
+        let _e136 = clipPosition.w;
         passesNearClip = (_e136 > 0.1f);
     }
     let _e139 = passesNearClip;
@@ -126,11 +126,11 @@ fn preparePoint() {
         let _e142 = aVelocity_1;
         deltaClip = (_e141 * vec4<f32>(_e142.x, _e142.y, _e142.z, 0f));
         let _e148 = deltaClip;
-        let _e151 = deltaClip[3u];
+        let _e151 = deltaClip.w;
         let _e152 = clipPosition;
-        let _e156 = clipPosition[3u];
+        let _e156 = clipPosition.w;
         let _e161 = unnamed.uViewport;
-        let _e164 = clipPosition[3u];
+        let _e164 = clipPosition.w;
         velocity = (((_e148.xy - ((_e152.xy * _e151) / vec2(_e156))) * _e161) / vec2((2f * _e164)));
         let _e168 = velocity;
         pixelMotion = length(_e168);
@@ -139,8 +139,8 @@ fn preparePoint() {
             let _e172 = velocity;
             let _e173 = pixelMotion;
             let _e175 = (_e172 / vec2(_e173));
-            vEllipse[0u] = _e175.x;
-            vEllipse[1u] = _e175.y;
+            vEllipse.x = _e175.x;
+            vEllipse.y = _e175.y;
         }
         let _e180 = vBig;
         if (_e180 < -1.5f) {
@@ -153,10 +153,10 @@ fn preparePoint() {
             localStretch = (1.35f + min(2f, ((_e182 * 0.012f) / max(1f, ((_e185 * _e186) / _e188)))));
         }
         let _e194 = localStretch;
-        vEllipse[2u] = _e194;
+        vEllipse.z = _e194;
         let _e196 = aS_1;
         if (_e196 < 0f) {
-            let _e199 = vEllipse[2u];
+            let _e199 = vEllipse.z;
             let _e200 = spriteDiameter;
             spriteDiameter = (_e200 * _e199);
         }
@@ -165,7 +165,7 @@ fn preparePoint() {
     let _e203 = unnamed.uPixH;
     let _e204 = spriteDiameter;
     let _e206 = d_eye;
-    let _e211 = aP_1[3u];
+    let _e211 = aP_1.w;
     pointSize = (clamp(((_e203 * _e204) / max(_e206, 0.5f)), 1f, 90f) * step(0.001f, _e211));
     return;
 }
@@ -196,14 +196,14 @@ fn expandPointQuad() {
     let _e43 = cornerOffset;
     let _e44 = pointSize;
     let _e48 = unnamed.uPointPixel;
-    let _e52 = unnamed_1.gl_Position[3u];
+    let _e52 = unnamed_1.gl_Position.w;
     let _e55 = unnamed_1.gl_Position;
     let _e57 = (_e55.xy + (((_e43 * clamp(_e44, 1f, 511f)) * _e48) * _e52));
-    unnamed_1.gl_Position[0u] = _e57.x;
-    unnamed_1.gl_Position[1u] = _e57.y;
+    unnamed_1.gl_Position.x = _e57.x;
+    unnamed_1.gl_Position.y = _e57.y;
     // Point coordinates are y-down; the fragment stage retains its original local flip.
-    let _e65 = cornerOffset[0u];
-    let _e67 = cornerOffset[1u];
+    let _e65 = cornerOffset.x;
+    let _e67 = cornerOffset.y;
     vPointCoord = ((vec2<f32>(_e65, -(_e67)) * 0.5f) + vec2(0.5f));
     return;
 }

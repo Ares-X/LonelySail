@@ -1,8 +1,8 @@
 import { graphicsRecoveryMode, imageFile, imageReady } from '../startup/cover-state.js';
-import { COLOR_FORMAT, DEPTH_FORMAT, device } from './context.js';
+import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import {
-  State, beginCommands, beginPass, drawFS, endPass, fullscreen, generateMips, linear, makeTarget, makeTexture, program, repeat, submitCommands, targetFormat, trilinear, writeTexture
+  State, beginCommands, beginPass, drawFS, endPass, fullscreen, generateMips, linear, makeTarget, makeTexture, program, repeat, submitCommands, targetFormat, textureView, trilinear, uploadImage, writeTexture
 } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
 import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../shaders/sky.js';
@@ -54,7 +54,7 @@ function bakeSurfaceTexture(material,format,label) {
   // This cuts startup fragment work without changing simulation or normal quality.
   const size=graphicsRecoveryMode ? 512 : 1024;
   const texture=makeTexture({label,size:[size,size],format,mips:true,target:true,filter:{...trilinear,...repeat,maxAnisotropy:4}});
-  const top={format,width:size,height:size,view:texture.texture.createView({baseMipLevel:0,mipLevelCount:1})};
+  const top=textureView(texture);
   beginPass(makeTarget({color:[top]}),{clear:[0,0,0,0],label:'surface bake'}); drawFS(material); endPass();
   generateMips(texture,'surface mips');
   return texture;
@@ -87,8 +87,7 @@ function loadCoastMaterials(){
     try {
       if (bitmaps.length!==6 || !bitmaps.every(bitmap=>bitmap.width===512 && bitmap.height===512))
         throw Error('海岸材质的尺寸或图层数不正确');
-      bitmaps.forEach((bitmap,layer)=>device.queue.copyExternalImageToTexture({source:bitmap},
-        {texture:surface.texture.texture,origin:[0,0,layer]},[512,512]));
+      bitmaps.forEach((bitmap,layer)=>uploadImage(surface.texture,bitmap,layer));
       beginCommands(); generateMips(surface.texture,'coast mips'); submitCommands();
       surface.ready=true;
     } finally { for (const bitmap of bitmaps) bitmap.close(); }
@@ -170,8 +169,7 @@ function createStaticTargets(){
   // a berth or lighthouse is near. Until then it is cleared to the far plane, which shades nothing.
   const shadowTex=makeTexture({label:'日影',size:[shadowSize,shadowSize,2],format:DEPTH_FORMAT,view:'2d-array',target:true,
     filter:{...linear,compare:'less-equal'}});
-  const shadowLayers=[0,1].map(layer=>makeTarget({depth:{format:DEPTH_FORMAT,
-    view:shadowTex.texture.createView({dimension:'2d',baseArrayLayer:layer,arrayLayerCount:1})}}));
+  const shadowLayers=[0,1].map(layer=>makeTarget({depth:textureView(shadowTex,{layer})}));
   beginCommands();
   for(const layer of shadowLayers){ beginPass(layer,{depth:1,label:'shadow clear'}); endPass(); }
   submitCommands();
@@ -183,11 +181,10 @@ function createStaticTargets(){
     filter:{...linear,addressModeU:'repeat'}});
   const showerLight=showerTarget('雨幕光照'), showerDepth=showerTarget('雨幕距离');
   // One target per layer, writing the light and the distance maps together.
-  const showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(({texture})=>({format:COLOR_FORMAT,width:SHOWER_WIDTH,height:SHOWER_HEIGHT,
-    view:texture.createView({dimension:'2d',baseArrayLayer:layer,arrayLayerCount:1})}))}));
+  const showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(texture=>textureView(texture,{layer}))}));
   const reflectionTex=makeTexture({label:'天空倒影',size:[reflectionW,reflectionH],format:COLOR_FORMAT,mips:true,target:true,
     filter:{...trilinear,addressModeU:'repeat'}});
-  const top={format:COLOR_FORMAT,width:reflectionW,height:reflectionH,view:reflectionTex.texture.createView({baseMipLevel:0,mipLevelCount:1})};
+  const top=textureView(reflectionTex);
   const reflectionFBO=makeTarget({color:[top]});
   const pineShadowTex=makeTexture({label:'树影 RGBA8',size:[pineShadowSize,pineShadowSize],format:'rgba8unorm',target:true});
   const pineShadowFBO=makeTarget({color:[pineShadowTex]});

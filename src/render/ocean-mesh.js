@@ -88,8 +88,8 @@ function buildOcean(sectors, farSpacing) {
       patch.count=cut.indices.length;
       if(patch.count){
         patch.indexFormat=cut.indices instanceof Uint16Array ? 'uint16' : 'uint32';
-        upload('vertices',cut.positions,GPUBufferUsage.VERTEX);
-        upload('indices',cut.indices,GPUBufferUsage.INDEX);
+        upload('vertices',cut.positions,'vertex');
+        upload('indices',cut.indices,'index');
       }
     }
   }
