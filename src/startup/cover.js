@@ -32,19 +32,17 @@ async function openVoyageGraphics() {
 }
 function startGraphics(start) {
   bootRoot.setAttribute('data-entry-scheduled','');
-  bootRoot.setAttribute('data-graphics-pending','');
-  // This is the game script's first call: the program is here.
+  // This is the game script's first call: the program is here. web-entry.js checks for it once the script has loaded.
+  bootRoot.setAttribute('data-program-started','');
   bootWork('program',1,1);
   bootWork('world',0,1);
   const unavailable=(reason,cause)=>{
-    bootRoot.removeAttribute('data-graphics-pending');
     showError('孤帆需要 WebGPU 来绘制海面，这台设备或浏览器暂时不能提供。'+reason+
       '请换用新版 Chrome、Edge 或 Safari，并在浏览器设置里打开硬件加速。已保存的航簿不受影响。',cause);
   };
   openVoyageGraphics().then(graphics=>{
     if (bootRoot.dataset.boot!=='loading') return;
     if (!graphics.device) { unavailable(graphics.missing); return; }
-    bootRoot.removeAttribute('data-graphics-pending');
     voyageGraphics=graphics;
     // An exception while the game script loads must reach the startup error handler, not this promise.
     setTimeout(start);
