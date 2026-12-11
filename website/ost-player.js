@@ -35,14 +35,17 @@
     restoreTime = null;
   }
 
+  function startPlayback() {
+    const current = attempt, source = audio.src;
+    // Swapping to the complete copy can reject the old native play() while the new one succeeds.
+    audio.play().catch(() => { if (current === attempt && audio.src === source) showError(); });
+  }
+
   function useCompleteTrack(resume) {
     if (!completeUrl || audio.src === completeUrl) return false;
     restoreTime = audio.currentTime;
     audio.src = completeUrl;
-    if (resume) {
-      const current = attempt;
-      audio.play().catch(() => { if (current === attempt) showError(); });
-    }
+    if (resume) startPlayback();
     return true;
   }
 
@@ -80,7 +83,7 @@
         refresh();
         return;
       }
-      const current = ++attempt;
+      attempt++;
       const replace = active !== button || failed || !!audio.error;
       if (active !== button) {
         audio.pause();
@@ -97,7 +100,7 @@
         audio.src = completeUrl || button.dataset.trackAudio;
       }
       // Call inside the click handler, before awaiting anything, for Safari's user gesture.
-      audio.play().catch(() => { if (current === attempt && active === button) showError(); });
+      startPlayback();
       downloadTrack(button);
     });
   }
