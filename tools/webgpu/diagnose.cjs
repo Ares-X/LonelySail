@@ -23,7 +23,7 @@ function readPrograms() {
 }
 
 // Runs in the page. Everything it needs is in `data`.
-function checkPage(data) {
+async function checkPage(data) {
   const output = document.getElementById('out');
   const print = (...lines) => { output.textContent += lines.join('\n') + '\n'; };
   const formats = {f32:'float32', i32:'sint32', u32:'uint32'};
@@ -53,65 +53,106 @@ function checkPage(data) {
       primitive:{topology:'triangle-list', frontFace:'cw'}, multisample:{count:1}};
     if (depth) descriptor.depthStencil = {format:'depth24plus', depthWriteEnabled:true, depthCompare:'always'};
     device.pushErrorScope('validation');
-    try { await device.createRenderPipelineAsync(descriptor); return {ok:true, scope:await device.popErrorScope()}; }
-    catch (error) { return {ok:false, error, scope:await device.popErrorScope()}; }
+    let error;
+    try { await device.createRenderPipelineAsync(descriptor); }
+    catch (cause) { error = cause; }
+    // Pop exactly once. A rejected pop is an interruption, not a pipeline verdict.
+    const scope = await device.popErrorScope();
+    if (error && !['validation', 'internal'].includes(error.reason)) throw error;
+    return {ok:!error, error, scope};
   }
 
-  return (async () => {
-    print('LoneSail shader check', 'user agent: ' + navigator.userAgent, 'page: ' + location.protocol);
-    if (!navigator.gpu) { print('navigator.gpu: missing'); return; }
-    // The language-feature set is itself something this page reports, so it is read defensively.
-    print('wgslLanguageFeatures: ' + ('wgslLanguageFeatures' in navigator.gpu ? [...navigator.gpu.wgslLanguageFeatures].sort().join(', ') || '(none)' : '(property missing)'));
-    const adapter = await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
-    if (!adapter) { print('adapter: none'); return; }
-    print('adapter features: ' + [...adapter.features].sort().join(', '));
-    const limits = ['maxUniformBufferBindingSize', 'minUniformBufferOffsetAlignment', 'maxTextureDimension2D', 'maxColorAttachments',
-      'maxBindingsPerBindGroup', 'maxSampledTexturesPerShaderStage', 'maxSamplersPerShaderStage'];
-    print('adapter limits: ' + limits.map(name => `${name}=${adapter.limits[name]}`).join(' '));
-    const canvasFormat = navigator.gpu.getPreferredCanvasFormat();
-    print('preferred canvas format: ' + canvasFormat);
-    const device = await adapter.requestDevice();
-    print('device created: yes', '');
-
+  const modules = [], pipelines = [];
+  // Leave completed IDs readable while a driver call is pending. The page only replaces
+  // this progress record with a terminal verdict when the run actually finishes.
+  globalThis.shaderCheckResult = {status:'incomplete', modules, pipelines};
+  let controlPassed = false;
+  async function checkDevice(device, canvasFormat) {
     const compiled = {};
-    let modulesOk = 0, modulesFailed = 0, pipelinesOk = 0, pipelinesFailed = 0;
     print('== modules ==');
     for (const [file, code] of Object.entries(data.modules)) {
       const result = compiled[file] = {...(await inspect(device, file, code)), code};
-      if (result.errors.length || result.scope) { modulesFailed++; print(`${file}: FAILED`, ...result.report, ...(result.scope ? ['    error scope: ' + result.scope.message] : [])); }
-      else { modulesOk++; print(`${file}: OK`); }
+      const ok = !result.errors.length && !result.scope;
+      modules.push([file, ok]);
+      if (ok) print(`${file}: OK`);
+      else print(`${file}: FAILED`, ...result.report, ...(result.scope ? ['    error scope: ' + result.scope.message] : []));
     }
     print('', '== pipelines (layout auto, one float buffer per vertex input, rgba16float targets, canvas format for comp, a depth target when the fragment writes depth or no colour) ==');
     for (const program of data.programs) {
       const result = await pipeline(device, program.id, compiled[program.vert], compiled[program.frag], program.id === 'comp' ? canvasFormat : 'rgba16float', /frag_depth/.test(compiled[program.frag].code) || !fragmentOutputs(compiled[program.frag].code));
-      if (result.ok && !result.scope) { pipelinesOk++; print(`${program.id}: OK`); continue; }
-      pipelinesFailed++;
+      const ok = result.ok && !result.scope;
+      pipelines.push([program.id, ok]);
+      if (ok) { print(`${program.id}: OK`); continue; }
       print(`${program.id}: FAILED`, '    ' + (result.error ? problem('rejected with', result.error) : 'resolved, but error scope reported'),
         ...(result.scope ? ['    error scope: ' + result.scope.message] : []));
     }
 
     print('', '== control: this module and pipeline are broken on purpose ==');
-    const broken = await inspect(device, 'control', '@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(1.0) + true; }');
+    const badFragment = '@fragment\nfn main() -> @location(0) vec4<f32> {\nreturn vec4<f32>(1.0) + true;\n}';
+    // A vertex with no attributes makes the malformed fragment the only deliberate fault.
+    const controlVertex = '@vertex\nfn main() -> @builtin(position) vec4<f32> {\nreturn vec4<f32>(0.0, 0.0, 0.0, 1.0);\n}';
+    const broken = await inspect(device, 'control', badFragment);
     print('module error scope: ' + (broken.scope ? text(broken.scope.message) : 'none'), 'module compilation errors: ' + broken.errors.length);
-    const vertex = await inspect(device, 'control vertex', data.modules[data.programs[0].vert]);
-    device.pushErrorScope('validation');
-    try {
-      await device.createRenderPipelineAsync({label:'control', layout:'auto', vertex:{module:vertex.module, entryPoint:'main'}, fragment:{module:broken.module, entryPoint:'main', targets:[{format:'rgba16float'}]}});
-      print('pipeline: resolved (unexpected)');
-    } catch (error) {
-      print('pipeline rejected with:', '    typeof: ' + typeof error, '    constructor: ' + error?.constructor?.name, '    name: ' + text(error?.name),
-        '    message: ' + text(error?.message), '    reason: ' + text(error?.reason), '    stack: ' + text(error?.stack), '    String(error): ' + text(String(error)),
-        '    instanceof Error: ' + (error instanceof Error));
+    const vertex = await inspect(device, 'control vertex', controlVertex);
+    const result = await pipeline(device, 'control', {...vertex, code:controlVertex}, {...broken, code:badFragment}, 'rgba16float', false);
+    if (result.ok) print('pipeline: resolved (unexpected)');
+    else {
+      const {error} = result;
+      print('pipeline rejected with:', '    typeof: ' + typeof error, '    constructor: ' + error.constructor?.name, '    name: ' + text(error.name),
+        '    message: ' + text(error.message), '    reason: ' + text(error.reason), '    stack: ' + text(error.stack),
+        '    String(error): ' + text(String(error)), '    instanceof Error: ' + (error instanceof Error));
     }
-    const scope = await device.popErrorScope();
-    print('pipeline error scope: ' + (scope ? text(scope.message) : 'none'));
+    print('pipeline error scope: ' + (result.scope ? text(result.scope.message) : 'none'));
+    controlPassed = !vertex.errors.length && !vertex.scope && broken.errors.length > 0 && result.error?.reason === 'validation';
+    if (!controlPassed) print('negative control failed: expected a compiler error and a validation rejection for the invalid fragment');
+  }
 
-    print('', `summary: ${modulesOk} modules OK / ${modulesFailed} failed, ${pipelinesOk} pipelines OK / ${pipelinesFailed} failed`);
-  })();
+  let status = 'incomplete';
+  try {
+    print('LoneSail shader check', 'user agent: ' + navigator.userAgent, 'page: ' + location.protocol);
+    const gpu = navigator.gpu;
+    if (!gpu) print('navigator.gpu: missing');
+    else {
+      // The language-feature set is itself something this page reports, so it is read defensively.
+      print('wgslLanguageFeatures: ' + ('wgslLanguageFeatures' in gpu ? [...gpu.wgslLanguageFeatures].sort().join(', ') || '(none)' : '(property missing)'));
+    }
+    const adapter = gpu && await gpu.requestAdapter({powerPreference:'high-performance'});
+    if (!adapter) {
+      if (gpu) print('adapter: none');
+      status = 'unavailable';
+    } else {
+      print('adapter features: ' + [...adapter.features].sort().join(', '));
+      const limits = ['maxUniformBufferBindingSize', 'minUniformBufferOffsetAlignment', 'maxTextureDimension2D', 'maxColorAttachments',
+        'maxBindingsPerBindGroup', 'maxSampledTexturesPerShaderStage', 'maxSamplersPerShaderStage'];
+      print('adapter limits: ' + limits.map(name => `${name}=${adapter.limits[name]}`).join(' '));
+      const canvasFormat = gpu.getPreferredCanvasFormat();
+      print('preferred canvas format: ' + canvasFormat);
+      const device = await adapter.requestDevice();
+      print('device created: yes', '');
+      const lost = device.lost.then(info => { throw new Error(`WebGPU device lost (${info.reason}): ${info.message}`); });
+      // An outstanding driver call need not reject when a device disappears.
+      await Promise.race([lost, checkDevice(device, canvasFormat)]);
+      status = 'complete';
+    }
+  } catch (error) {
+    print('page error: ' + (error.stack || error));
+  }
+
+  const modulesOk = modules.filter(([, ok]) => ok).length, pipelinesOk = pipelines.filter(([, ok]) => ok).length;
+  const unchecked = (ids, finished) => {
+    const checked = new Set(finished.map(([id]) => id));
+    return ids.filter(id => !checked.has(id));
+  };
+  const missingModules = unchecked(Object.keys(data.modules), modules), missingPipelines = unchecked(data.programs.map(({id}) => id), pipelines);
+  print('', `${status === 'complete' ? 'summary' : 'partial summary'}: ${modulesOk} modules OK / ${modules.length - modulesOk} failed, ${pipelinesOk} pipelines OK / ${pipelines.length - pipelinesOk} failed`);
+  if (missingModules.length) print('unchecked modules: ' + missingModules.join(', '));
+  if (missingPipelines.length) print('unchecked pipelines: ' + missingPipelines.join(', '));
+  // Snapshot the results: a driver promise may settle after the loss was recorded.
+  return {status, modules:modules.slice(), pipelines:pipelines.slice(), controlPassed};
 }
 
-function render() {
-  const data = JSON.stringify(readPrograms()).replace(/</g, '\\u003c');
+function render(programs) {
+  const data = JSON.stringify(programs).replace(/</g, '\\u003c');
   return `<!doctype html>
 <meta charset="utf-8">
 <title>孤帆 着色器检查</title>
@@ -122,7 +163,7 @@ function render() {
 <script>
 const data = ${data};
 document.getElementById('out').textContent = '';
-(${checkPage.toString()})(data).catch(error => { document.getElementById('out').textContent += 'page error: ' + (error && error.stack || error) + '\\n'; })
+(${checkPage.toString()})(data).then(result => { globalThis.shaderCheckResult = result; }).catch(error => { document.getElementById('out').textContent += 'page error: ' + (error && error.stack || error) + '\\n'; })
   .finally(() => { document.body.dataset.done = ''; });
 </script>
 `;
@@ -130,15 +171,52 @@ document.getElementById('out').textContent = '';
 
 async function main() {
   fs.mkdirSync(path.dirname(outFile), {recursive: true});
-  fs.writeFileSync(outFile, render());
+  const programs = readPrograms();
+  fs.writeFileSync(outFile, render(programs));
   console.log(`${path.relative(root, outFile)}: ${(fs.statSync(outFile).size / 1024).toFixed(0)} KB`);
   if (!process.argv.includes('--run')) return;
   const browser = await launchBrowser({args:webgpuArgs()});
   try {
     const page = await (await browser.newContext()).newPage();
     await page.goto(pathToFileURL(outFile).href);
-    await page.waitForFunction(() => 'done' in document.body.dataset, null, {timeout:120000});
-    console.log(await page.locator('#out').innerText());
+    let finished = true, result;
+    try { await page.waitForFunction(() => 'done' in document.body.dataset, null, {timeout:120000}); }
+    catch (error) {
+      finished = false;
+      console.error('shader diagnostic did not reach a terminal state: ' + error.message);
+    }
+    let timer;
+    try {
+      // A tab that stopped answering the 120-second diagnostic wait might not answer
+      // evaluate either. Let this short final read fail closed instead of hanging the CLI.
+      const snapshot = await Promise.race([
+        page.evaluate(() => ({
+          output:document.getElementById('out').textContent,
+          result:globalThis.shaderCheckResult
+        })),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('snapshot timed out')), 3000);
+        })
+      ]);
+      console.log(snapshot.output);
+      result = snapshot.result;
+    } catch (error) {
+      console.error('could not retrieve shader diagnostic results: ' + error.message);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (finished && result?.status === 'unavailable') { process.exitCode = 3; return; }
+    const modules = result?.modules ?? [], pipelines = result?.pipelines ?? [];
+    const expectedModules = Object.keys(programs.modules), expectedPipelines = programs.programs.map(({id}) => id);
+    const sameChecks = (checks, ids) => checks.length === ids.length && checks.every(([id], i) => id === ids[i]);
+    if (!finished || result?.status !== 'complete' || !sameChecks(modules, expectedModules) || !sameChecks(pipelines, expectedPipelines)) {
+      const unreported = (ids, checks) => ids.filter(id => !checks.some(([check]) => check === id)).join(', ') || '(none)';
+      const qualifier = result ? 'unchecked' : 'unconfirmed';
+      console.error(`shader checks incomplete; ${qualifier} modules: ` + unreported(expectedModules, modules));
+      console.error(`${qualifier} pipelines: ` + unreported(expectedPipelines, pipelines));
+      process.exitCode = 2;
+    } else if ([...modules, ...pipelines].some(([, ok]) => !ok)) process.exitCode = 1;
+    else if (!result.controlPassed) process.exitCode = 4;
   } finally { await browser.close(); }
 }
 
