@@ -20,6 +20,19 @@
       programs.set(program, entry); shaders.push(entry);
       return linkProgram.call(this, program);
     };
+    // Calls that can block on the GPU: keep any over 50 ms (all reads and waits), with the simulation time.
+    const slow = shaders.slowCalls = [];
+    for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'generateMipmap', 'readPixels', 'getBufferSubData', 'clientWaitSync', 'finish']) {
+      const call = gl[name];
+      gl[name] = function(...args) {
+        const start = performance.now();
+        try { return call.apply(this, args); } finally {
+          const ms = performance.now() - start;
+          if (ms > 50 || /readPixels|getBufferSubData|clientWaitSync|generateMipmap/.test(name))
+            slow.length < 200 && slow.push({call:name, ms:Math.round(ms), startMs:Math.round(start), simT:window.sailQA?.S?.simT ?? null});
+        }
+      };
+    }
     gl.getProgramParameter = function(program, name) {
       const value = getProgramParameter.call(this, program, name), entry = programs.get(program);
       if (entry && entry.end === null && value === true && (name === 0x91B1 || name === this.LINK_STATUS)) entry.end = performance.now();
@@ -32,7 +45,7 @@
     const view = e => ({ms:ms(e), startMs:Math.round(e.start), done:e.end !== null, shaders:e.shaders});
     return {programs:shaders.length, finished:shaders.filter(e => e.end !== null).length,
       slowest:shaders.filter(e => e.end !== null).sort((a, b) => ms(b) - ms(a)).slice(0, 10).map(view),
-      pending:shaders.filter(e => e.end === null).map(view)};
+      pending:shaders.filter(e => e.end === null).map(view), slowCalls:shaders.slowCalls};
   };
   installFrameCapture();
   const errors = [];

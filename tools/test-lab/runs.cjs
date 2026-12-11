@@ -6,7 +6,8 @@
 // Stopgap, not the cause: Chrome on the Windows RTX 5080 laptop blocks the reloaded lab page for ~50 s after unloading a
 // game document (navigation timing: response at 17 ms, unload done at 21 ms, first script at 52 s). Until the teardown is
 // traced (#607), a device counts as offline after 90 s of silence rather than 30 s.
-const offlineMs = 90_000;
+// LAB_OFFLINE_SECONDS lengthens it further when a pass is expected to block the page (diagnosing a long stall).
+const offlineMs = (+process.env.LAB_OFFLINE_SECONDS || 90) * 1000;
 const bootBudgetMs = 150_000;
 const finished = new Set(['pass', 'fail', 'blocked', 'timeout', 'offline', 'cancelled']);
 
