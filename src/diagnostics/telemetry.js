@@ -26,11 +26,11 @@ const roleOf = label => /reflection|倒影|sky probe/i.test(label) ? 'reflection
 // What gpu.js tells us it submitted. Counts are submissions from our own draw paths, not rasterised work.
 function createSink(state) {
   return {
-    pass(label, descriptor, samples) {
+    pass(label, graph) {
       const key = label ?? '(未命名)';
       const config = configuration(state);
       if (state.gpuPending && !state.timedConfig) state.timedConfig = config;
-      if (!config.graph.has(key)) config.graph.set(key, describePass(descriptor, samples));
+      if (!config.graph.has(key)) config.graph.set(key, graph);
       let pass = state.passes.get(key);
       if (!pass) {
         state.passes.set(key, pass = {label:key, role:roleOf(key), draws:0, triangles:0, lastDraws:0, lastTriangles:0});
@@ -52,11 +52,6 @@ function createSink(state) {
   };
 }
 
-// What a pass attaches, as the frame graph of one configuration records it once per pass label.
-function describePass({colorAttachments, depthStencilAttachment}, samples) {
-  return {colour:colorAttachments.map(a => ({samples, loadOp:a.loadOp, storeOp:a.storeOp, resolve:!!a.resolveTarget})),
-    depth:depthStencilAttachment ? {samples, loadOp:depthStencilAttachment.depthLoadOp, storeOp:depthStencilAttachment.depthStoreOp} : null};
-}
 function createConfiguration(tier, multisampled, width, height) {
   return {id:`${tier ?? 'N/A'} · ${multisampled ? '×4' : '×1'} · ${width}×${height}`, tier, multisampled, width, height, since:performance.now(),
     interval:new Ring(CONFIG_FRAMES), gpu:new Ring(CONFIG_GPU), gpuTotal:0, passes:new Map(), graph:new Map()};
