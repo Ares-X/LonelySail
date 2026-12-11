@@ -30,7 +30,9 @@ function nextPass(runs, device) {
 function start(pass, now) {
   pass.status = 'running';
   pass.startedAt = now;
-  pass.deadline = now + bootBudgetMs + pass.seconds * 1000;
+  // labboot=<s> in the pass query lengthens the page's boot limit; the hub waits a minute past it.
+  const boot = +new URLSearchParams(pass.query ?? '').get('labboot') * 1000 + 60_000;
+  pass.deadline = now + Math.max(bootBudgetMs, boot) + pass.seconds * 1000;
 }
 
 function settle(pass, status, result, now) {

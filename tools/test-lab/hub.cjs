@@ -14,6 +14,8 @@ const {tryGpuLock} = require('../gpu-lock.cjs');
 const {summarize} = require('../performance-baseline.cjs');
 const {captureSeed, scenarios, seedGame, installFrameCapture, startFrameCapture, finishFrameCapture} = require('../performance-scenes.cjs');
 const runs = require('./runs.cjs');
+// What a browser cannot tell us (model, memory): the lab's known devices, by device name.
+const hardware = require('./devices.json');
 
 const root = path.resolve(__dirname, '../..');
 // LAB_GAME_ROOT serves another checkout's QA build (an open PR's worktree, a baseline) with this checkout's lab.
@@ -68,8 +70,8 @@ function release(pass) { locks.get(pass)?.release(); locks.delete(pass); }
 
 // What a measured pass means: the shared baseline summary plus what this device actually ran.
 function judge(pass, report, agent) {
-  const base = {device:pass.device, userAgent:report.environment?.userAgent ?? agent?.userAgent, environment:report.environment,
-    graphics:report.graphics, boot:report.boot, errors:report.errors ?? [], errorText:report.errorText ?? report.capture?.errorText ?? null, losses:report.losses ?? [], stalls:report.stalls ?? []};
+  const base = {device:pass.device, hardware:hardware[pass.device] ?? null, userAgent:report.environment?.userAgent ?? agent?.userAgent, environment:report.environment,
+    graphics:report.graphics, boot:report.boot, errors:report.errors ?? [], errorText:report.errorText ?? report.capture?.errorText ?? null, shaders:report.shaders ?? undefined, losses:report.losses ?? [], stalls:report.stalls ?? []};
   if (report.status !== 'measured') return {status:report.status, result:{...base, step:report.step, error:report.error ?? null, target:report.target ?? null}};
   const {capture} = report, summary = summarize(capture.frames, capture.gpu, capture.wall), warnings = [];
   const actual = report.graphics?.actual;

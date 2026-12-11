@@ -8,6 +8,32 @@
   sessionStorage.clear();
   sessionStorage.setItem('lab-started', '1');
   seedGame(+q.get('seed'));
+  // labshaders: time each WebGL2 program from linkProgram to the first completed status query, without changing the game.
+  const shaders = q.has('labshaders') ? [] : null;
+  if (shaders) {
+    const gl = WebGL2RenderingContext.prototype, sources = new WeakMap(), programs = new WeakMap(), attached = new WeakMap();
+    const {shaderSource, attachShader, linkProgram, getProgramParameter} = gl;
+    gl.shaderSource = function(shader, source) { sources.set(shader, {length:source.length, firstLine:source.split('\n').find(l => l.trim() && !l.startsWith('#'))?.slice(0, 120)}); return shaderSource.call(this, shader, source); };
+    gl.attachShader = function(program, shader) { (attached.get(program) ?? attached.set(program, []).get(program)).push(sources.get(shader)); return attachShader.call(this, program, shader); };
+    gl.linkProgram = function(program) {
+      const entry = {start:performance.now(), end:null, shaders:attached.get(program) ?? []};
+      programs.set(program, entry); shaders.push(entry);
+      return linkProgram.call(this, program);
+    };
+    gl.getProgramParameter = function(program, name) {
+      const value = getProgramParameter.call(this, program, name), entry = programs.get(program);
+      if (entry && entry.end === null && value === true && (name === 0x91B1 || name === this.LINK_STATUS)) entry.end = performance.now();
+      return value;
+    };
+  }
+  const shaderReport = () => {
+    if (!shaders) return null;
+    const now = performance.now(), ms = e => Math.round((e.end ?? now) - e.start);
+    const view = e => ({ms:ms(e), startMs:Math.round(e.start), done:e.end !== null, shaders:e.shaders});
+    return {programs:shaders.length, finished:shaders.filter(e => e.end !== null).length,
+      slowest:shaders.filter(e => e.end !== null).sort((a, b) => ms(b) - ms(a)).slice(0, 10).map(view),
+      pending:shaders.filter(e => e.end === null).map(view)};
+  };
   installFrameCapture();
   const errors = [];
   const keep = text => { if (errors.length < 40 && !errors.includes(text)) errors.push(String(text).slice(0, 2000)); };
@@ -36,7 +62,7 @@
   const tick = () => { window.labTick = {at:Date.now(), simT:window.sailQA?.S?.simT ?? null}; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
   const root = document.documentElement, sleep = ms => new Promise(r => setTimeout(r, ms));
-  const send = body => fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, losses, stalls, ...body})});
+  const send = body => fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, losses, stalls, shaders:shaderReport(), ...body})});
 
   // Read the GPU name twice: the WebGPU adapter (often terse, empty on Safari) and WebGL's unmasked renderer.
   function webglRenderer() {
@@ -60,7 +86,7 @@
 
   async function main() {
     for (const started = performance.now(); root.dataset.boot !== 'ready'; await sleep(250)) {
-      if (root.dataset.boot === 'error' || performance.now() - started > 90_000) {
+      if (root.dataset.boot === 'error' || performance.now() - started > (+q.get('labboot') || 90) * 1000) {
         return send({status:'fail', step:'boot', target:targetSize(), boot:root.dataset.boot ?? null, environment:environment(), graphics:graphics(),
           errorText:document.getElementById('err')?.textContent?.slice(0, 3000) ?? null, errors});
       }
