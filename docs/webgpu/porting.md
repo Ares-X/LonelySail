@@ -289,6 +289,10 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - **预备通道放在 `update`**（星潮航迹图 `StarTide.update`）：帧开头 `beginCommands` 之后、任何通道之外，自己 `beginPass` 私有目标、`endPass`，再 `generateMips`。目标颜色只含第 0 级（`createView({mipLevelCount:1})`）。
 - **每帧只改一部分的实例缓冲**（水母）：不再保留脏区上传，每次绘制把 `0…n` 的实例整段当 `streamed` 交进去。
 
+### 手写船首水幕
+
+`bow-sheets.vert.wgsl`、`bow-sheets.frag.wgsl` 直接维护 WGSL，不再从冻结 GLSL 生成。顶点从 20 × 7 格逐步抛出水幕，片元控制卷边、破孔与预乘颜色；程序名是 bow sheets。
+
 ### 共用的离屏全屏顶点
 
 `sea-surface-film.vert.wgsl` 是 17 条离屏管线共用的手写 WGSL；文件名来自首个共用它的程序，不代表只属于海面薄膜。薄膜和频谱、天空和倒影、天空上采样、近场细浪烘焙、辉光与视网膜、大气与雾、营火以及水体都引用同一文件。输入三角形在 UV 上覆盖 (0,0)、(2,0)、(0,2)，离屏采样需保留 Y 翻转和 Z 映射。不要按此规则翻转独立的画布 `comp.vert.wgsl`。只维护这一个顶点，不按配对的片元复制。
