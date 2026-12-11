@@ -69,7 +69,7 @@ function release(pass) { locks.get(pass)?.release(); locks.delete(pass); }
 // What a measured pass means: the shared baseline summary plus what this device actually ran.
 function judge(pass, report, agent) {
   const base = {device:pass.device, userAgent:report.environment?.userAgent ?? agent?.userAgent, environment:report.environment,
-    graphics:report.graphics, boot:report.boot, errors:report.errors ?? [], errorText:report.errorText ?? report.capture?.errorText ?? null};
+    graphics:report.graphics, boot:report.boot, errors:report.errors ?? [], errorText:report.errorText ?? report.capture?.errorText ?? null, losses:report.losses ?? [], stalls:report.stalls ?? []};
   if (report.status !== 'measured') return {status:report.status, result:{...base, step:report.step, error:report.error ?? null}};
   const {capture} = report, summary = summarize(capture.frames, capture.gpu, capture.wall), warnings = [];
   const actual = report.graphics?.actual;
@@ -78,7 +78,8 @@ function judge(pass, report, agent) {
   if (capture.hidden) warnings.push('page was hidden during capture');
   const insufficient = summary.presentationCount < 2 || capture.wall < pass.seconds * 950;
   if (insufficient) warnings.push('insufficient frame capture');
-  const runtimeError = !!(summary.faultedFrames || capture.deviceLost || capture.halted || capture.errorText || base.errors.length);
+  if (base.stalls.length) warnings.push('simulation stalled: ' + base.stalls.map(x => `simT ${x.simT.toFixed(2)} halted=${x.halted} boot=${x.boot}`).join('; '));
+  const runtimeError = !!(base.losses.length || summary.faultedFrames || capture.deviceLost || capture.halted || capture.errorText || base.errors.length);
   if (runtimeError) warnings.push('runtime error or device loss during capture');
   const status = actual !== pass.backend ? 'blocked' : runtimeError || insufficient || capture.hidden ? 'fail' : 'pass';
   return {status, result:{...base, render:report.render, summary, warnings, initial:capture.initial, final:capture.final, deviceLost:capture.deviceLost}};
