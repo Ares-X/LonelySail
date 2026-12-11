@@ -41,11 +41,13 @@ npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 合入前在本机只跑和改动相关的冒烟：
 
 ```sh
-npm run smoke:changed              # 先构建，再跑最多三个脚本
+npm run smoke:changed              # 按改动构建对应入口，再跑最多三个脚本
 npm run smoke:changed -- --list    # 只看会跑哪些
 ```
 
-它比较当前工作树与分出 `release/next` 时的提交，用 CI 的选择规则（`.github/ci/select-gameplay.cjs`）挑脚本。需要全量时用 `npm run release:verify`。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留），`smoke:changed` 与 `release:verify` 自己取这把锁（目录内 `owner.json` 记录标签、pid、时间），持锁进程已退出或 20 分钟无更新即视为残留并自动清除，`smoke:changed` 总计最多占 10 分钟；手动启动其他浏览器脚本时，在同一条命令里先等：
+它比较当前工作树与分出 `release/next` 时的提交，用 `.github/ci/select-gameplay.cjs` 的选择规则挑脚本。纯 Wiki/OST 改动用独立的 `wiki-smoke.cjs`，不启动航行或观战、不占 GPU 锁；混合改动照跑 Wiki 和游戏，共享或未知路径保留启航用例。PR 的 Source checks 也按同样分流验证独立 Wiki。直接影响两边入口的构建器改动也保留游戏与观战的联动冒烟；正式发布矩阵仍全量检验。
+
+需要全量时用 `npm run release:verify`。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留），`smoke:changed` 与 `release:verify` 自己取这把锁（目录内 `owner.json` 记录标签、pid、时间），持锁进程已退出或 20 分钟无更新即视为残留并自动清除，`smoke:changed` 总计最多占 10 分钟；手动启动其他浏览器脚本时，在同一条命令里先等：
 
 ```sh
 while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-cargo
