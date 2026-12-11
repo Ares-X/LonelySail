@@ -89,10 +89,13 @@ function renderAlbum(locale, page, covers, audio) {
     ? '<img class="album-cover" src="' + escapeText(covers.hero) + '" alt="' +
       escapeText(page.album.coverAlt) + '" width="640" height="640" fetchpriority="high">'
     : '<div class="album-chart" aria-hidden="true">' + read('ost-chart.svg') + '</div>';
+  const playbackModes = [['sequential', album.sequential], ['shuffle', album.shuffle], ['repeat-one', album.repeatOne]];
   const player = !audio ? '' : '<section class="album-player" id="album-player" hidden aria-labelledby="album-current-title" data-error="' +
     escapeText(album.playError) + '"><div class="wrap album-player-inner"><div class="album-player-heading"><p>' +
-    escapeText(album.currentLabel) + '</p><h2 id="album-current-title"></h2></div><audio controls preload="none" aria-label="' +
-    escapeText(album.playerLabel) + '"></audio><button type="button" aria-label="' + escapeText(album.closeLabel) +
+    escapeText(album.currentLabel) + '</p><h2 id="album-current-title" aria-live="polite"></h2></div><audio controls preload="none" aria-label="' +
+    escapeText(album.playerLabel) + '"></audio><label class="album-playback">' + escapeText(album.playbackLabel) +
+    '<select data-album-playback>' + playbackModes.map(([key, label]) => '<option value="' + key + '">' +
+      escapeText(label) + '</option>').join('') + '</select></label><button type="button" data-album-close aria-label="' + escapeText(album.closeLabel) +
     '"><span aria-hidden="true">×</span></button><p class="album-player-status" role="status"></p></div></section>';
   const markup = {TRACKS:tracks.join('\n'), COVER:cover, PLAYER:player};
   return read('ost.html').replace(/\{\{([A-Z_]+)\}\}/g, (mark, key) => markup[key] ?? escapeText(tokens[key]));
