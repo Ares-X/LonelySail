@@ -245,6 +245,8 @@ const OffshoreMail = {
       Mailwatch.update();
     }
   },
+  // The mail desk also carries the relay bags, so either delivery marks it.
+  dueAt(port) { return !!this.fix().canLand || MailRelay.dueAt(port); },
   office(root,port) {
     const book=this.book, active=book.active, last=book.last;
     const card=document.createElement('article'); card.className='offshore-post';

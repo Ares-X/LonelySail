@@ -47,6 +47,11 @@ export { byId, closeDeckTools, confirmAction, deckToolsOpen, officeIcon, setRead
 
 // Content that changed in place settles in, matching the panel entrances in hud.css.
 export function settle(element) {
-  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  if (calmInterface()) return;
   element.animate([{opacity:0,translate:'0 4px'},{opacity:1,translate:'0 0'}],{duration:180,easing:'cubic-bezier(.22,.8,.24,1)'});
+}
+
+// The player can calm the interface in settings; the system preference calms it too.
+function calmInterface() {
+  return document.documentElement.dataset.motion==='calm' || matchMedia('(prefers-reduced-motion:reduce)').matches;
 }

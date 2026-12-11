@@ -15,7 +15,7 @@ import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { rigSpans } from './geometry.js';
 import { shipRecord } from './fleet-catalog.js';
-import { UI, Fishing, Ledger, Freight, CampShore, Anchorage, VoyageSurvival, HomeBay, ChartSurvey, FishMarket, Treasury, PortOffice, readGraphicsVoyage } from '../voyage/aboard.js';
+import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
 
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
@@ -474,7 +474,7 @@ const Shipyard = {
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
         Treasury.post(draft,-price,ship.name+' · '+name);
-      }),ship.name+' · '+(id==='repair'?'船况修到 100%':name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
+      }).then(()=>StoryEvents.emit('refit',id)),ship.name+' · '+(id==='repair'?'船况修到 100%':name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
       copy.append(title); if (detail) copy.append(note);
       entry.append(mark,copy,button); list.append(entry);
       return title;

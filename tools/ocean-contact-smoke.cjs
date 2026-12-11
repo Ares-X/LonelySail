@@ -44,7 +44,7 @@ async function measure() {
   for(const [wind,swell,chop] of [[6,1.3,.65],[17,5.5,.88]]){
     sailQA.Waves.setSea(wind,swell,chop,1);
     for(const [cx,cz] of centers){
-      let errors=0,total=0,worst=0,stern=0;
+      let errors=0,total=0,worst=0,stern=0,topped=0,overRail=0;
       for(let i=0;i<5;i++){
         // Shift the readback astern on alternate frames to sample both the hull and its wake.
         const aft=i%2 ? ship.length*.9 : 0,tx=x-aft*foreX,tz=z-aft*foreZ;
@@ -58,9 +58,16 @@ async function measure() {
           const error=Math.abs(pixels[n]-sailQA.Waves.height(wx,wz));
           errors+=error*error;worst=Math.max(worst,error);total++;
           stern=Math.max(stern,Math.abs(pixels[n+1]));
+          // Inside the open hull the drawn sea stops at the rail, however far the passing wave tops it.
+          const local=y=>sailQA.M4.xform(sailQA.Boat.inv,[wx,y,wz]);
+          const inside=local(0), rail=sailQA.fleetDeck(ship,inside[2])+(ship.coaming||0)*ship.depth;
+          if(Math.abs(inside[2])<ship.length*.45 && Math.abs(inside[0])-ship.hullOffset<sailQA.fleetHullSection(ship,0,inside[2],1,1,0)[0]-.6){
+            if(local(pixels[n])[1]>rail)topped++;
+            overRail=Math.max(overRail,local(pixels[n]+pixels[n+1])[1]-rail);
+          }
         }
       }
-      results.push({range:Math.round(Math.hypot(cx-x,cz-z)),wind,rms:Math.sqrt(errors/total),worst,stern});
+      results.push({range:Math.round(Math.hypot(cx-x,cz-z)),wind,rms:Math.sqrt(errors/total),worst,stern,topped,overRail});
     }
   }
   // Compare the manual surge with the same background sea, clock and sample position.
@@ -154,7 +161,9 @@ async function measure() {
         for(const q of results){
           assert.ok(q.rms < (q.wind<10 ? .012 : .035),JSON.stringify(q));
           assert.ok(q.stern>.10,JSON.stringify(q));
+          assert.ok(q.overRail<.01,'the passing sea stands over the rail inside the hull '+JSON.stringify(q));
         }
+        assert.ok(results.some(q=>q.wind>10 && q.topped>0),'a storm crest tops the rail inside the hull');
         for(const [i,q] of surge.entries()){
           const expectedSign=[0,-1,1,-1,0][i], label=JSON.stringify(q);
           assert.equal(q.active,q.age<48,label);
