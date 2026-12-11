@@ -8,7 +8,7 @@ const {addLocalCache} = require('./local-cache.cjs');
 const origin = 'https://game.example';
 const prefix = 'lonelysail-web-v1-';
 
-function fixture(version) {
+function fixture(version, {withGLSL=false, omitGLSL=false}={}) {
   const files = new Map();
   function resource(path, ext, bytes) {
     const name = path+'.'+createHash('sha256').update(bytes).digest('hex').slice(0,16)+'.'+ext;
@@ -17,9 +17,11 @@ function fixture(version) {
   }
   const game = resource('game','js','window.release='+JSON.stringify(version)+';');
   const shared = resource('assets/ui/chart','webp','same bytes');
-  const html = '<html data-boot="ready"><head></head><body>'+version+'</body></html>';
-  files.set('index.html', addLocalCache(files,html,[game,shared]));
-  return {files,game,shared};
+  const shaders = withGLSL ? resource('glsl','json',JSON.stringify({revision:version})) : null;
+  const reference = shaders ? '<script data-glsl="'+shaders+'"></script>' : '';
+  const html = '<html data-boot="ready"><head></head><body>'+version+reference+'</body></html>';
+  files.set('index.html', addLocalCache(files,html,[game,shared,...(shaders && !omitGLSL ? [shaders] : [])]));
+  return {files,game,shared,shaders};
 }
 
 function environment() {
@@ -51,7 +53,8 @@ function environment() {
     const path = new URL(key(input)).pathname.slice(1) || 'index.html';
     requests.push(path);
     const content = path === corrupt ? 'corrupt' : deployed.files.get(path);
-    return content === undefined ? new Response('missing',{status:404}) : new Response(content);
+    const headers = path.endsWith('.json') ? {'Content-Type':'application/json'} : {};
+    return content === undefined ? new Response('missing',{status:404}) : new Response(content,{headers});
   }
   function load(build) {
     const events = new Map();
@@ -185,4 +188,73 @@ test('a cache write failure after verification cannot evict the previous working
   e.setOffline(true);
   assert.equal(await (await first.request('/',{mode:'navigate'})).text(),a.files.get('index.html'));
   assert.equal(await (await first.request('/'+a.game)).text(),a.files.get(a.game));
+});
+
+test('published WebGL2 GLSL is the only shader file cached and matches data-glsl', async () => {
+  const {renderBuild} = require('./build-game.cjs');
+  const files = renderBuild(true,{previewWebsite:false});
+  const shell = files.get('index.html');
+  const [,shaders] = shell.match(/data-glsl="(glsl[.][a-f0-9]{16}[.]json)"/);
+  assert.equal(createHash('sha256').update(files.get(shaders)).digest('hex').slice(0,16),shaders.split('.')[1]);
+  assert.ok(JSON.parse(files.get(shaders)).modules);
+  assert.ok(!/rel="preload"[^>]+href="glsl[.]/.test(shell), 'WebGPU must not preload the WebGL2 data');
+  assert.ok(!JSON.parse(shell.match(/data-assets='([^']+)'/)[1]).includes(shaders), 'WebGPU startup asset list must stay unchanged');
+  assert.doesNotMatch(files.get('download/lonelysail.html'), /data-glsl=/);
+  assert.match(files.get('download/lonelysail.html'), /<script type="application\/json" id="voyage-glsl">/);
+  const e = environment(), build = {files};
+  e.deploy(build);
+  const worker = e.load(build);
+  await worker.lifecycle('install');
+  assert.deepEqual(e.requests.filter(path=>path.startsWith('glsl.')),[shaders]);
+  e.setOffline(true);
+  const cached = await worker.request('/'+shaders);
+  assert.equal(cached.headers.get('content-type'),'application/json');
+  assert.equal(await cached.text(),files.get(shaders));
+});
+
+test('GLSL cache upgrades a legacy miss, rejects bad bytes, and prunes the old digest after its last client', async () => {
+  const e=environment(), before=fixture('old',{withGLSL:true,omitGLSL:true});
+  const first=fixture('fixed',{withGLSL:true}), second=fixture('updated',{withGLSL:true});
+  e.deploy(before);
+  const legacy=e.load(before);
+  await legacy.lifecycle('install'); await legacy.lifecycle('activate');
+  const [legacyRelease]=releases(e);
+  const legacyCache=await e.caches.open(legacyRelease);
+  assert.ok(!await legacyCache.match(origin+'/'+before.shaders));
+  e.setOffline(true);
+  assert.equal((await legacy.request('/',{mode:'navigate'})).status,200,'old shell launches from cache');
+  await assert.rejects(legacy.request('/'+before.shaders),/offline/);
+
+  e.setOffline(false); e.deploy(first);
+  const fixed=e.load(first), start=e.requests.length;
+  await fixed.lifecycle('install'); await fixed.lifecycle('activate');
+  assert.deepEqual(e.requests.slice(start).filter(path=>path.startsWith('glsl.')),[first.shaders]);
+  const [fixedRelease]=releases(e);
+  assert.notEqual(fixedRelease,legacyRelease);
+  e.open('fixed-tab');
+  await fixed.message({type:'lonelysail-client',release:fixedRelease.slice(prefix.length)},'fixed-tab');
+  e.setOffline(true);
+  assert.equal(await (await fixed.request('/'+first.shaders)).text(),first.files.get(first.shaders));
+  assert.equal(await (await fixed.request('/',{mode:'navigate'})).text(),first.files.get('index.html'));
+
+  e.setOffline(false); e.deploy(second,second.shaders);
+  await assert.rejects(e.load(second).lifecycle('install'),/Invalid game asset/);
+  assert.deepEqual(releases(e),[fixedRelease]);
+  assert.equal(await (await fixed.request('/'+first.shaders)).text(),first.files.get(first.shaders));
+
+  e.deploy(second);
+  const updated=e.load(second);
+  await updated.lifecycle('install'); await updated.lifecycle('activate');
+  const nextRelease=releases(e).find(key=>key!==fixedRelease);
+  assert.ok(nextRelease);
+  e.setOffline(true);
+  assert.equal(await (await updated.request('/'+first.shaders)).text(),first.files.get(first.shaders),'old tab can use its own fingerprint');
+  const current=await updated.request('/'+second.shaders);
+  assert.equal(current.headers.get('content-type'),'application/json');
+  assert.deepEqual(await current.json(),{revision:'updated'});
+  e.close('fixed-tab'); e.open('updated-tab');
+  await updated.message({type:'lonelysail-client',release:nextRelease.slice(prefix.length)},'updated-tab');
+  assert.deepEqual(releases(e),[nextRelease]);
+  await assert.rejects(updated.request('/'+first.shaders),/offline/);
+  assert.equal(await (await updated.request('/'+second.shaders)).text(),second.files.get(second.shaders));
 });
