@@ -32,6 +32,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { UI } from '../ui/hud.js';
+import { initTelemetrySwitch } from '../diagnostics/panel.js';
 import { FishingEcology } from '../fishing/school-ecology.js';
 
 import { Galley } from '../harbour/galley.js';
@@ -185,6 +186,7 @@ function startVoyage() {
   const practiceWeather=!rainLighthouseTrial && QS.has('weather-practice') && isVoyagePreview() ? OVR[Number(QS.get('weather-practice'))] : null;
   Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === (harbourPassage?.weather || voyage?.weather))));
   if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);
+  initTelemetrySwitch(byId('telemetry-toggle'), byId('telemetry-corner'));
   byId('weather-mode').value = String(Weather.ovr);
   Waves.windAng = Weather.windBearing(0);
   // Begin on a beam reach through the water between the light and the needles.

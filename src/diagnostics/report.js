@@ -40,11 +40,10 @@ function graphics() {
 
 // What the player is looking at, without a position: the scene the address asked for, what the voyage is doing, the boat,
 // the kind of water and the weather and hour that set how much of the sky, sea and rain is drawn.
-// Before the world starts (an expanded panel during loading, a failed start) there is no weather yet: it reports null.
 function context() {
   const W = Weather.cur;
   return {scene:bootQuery.get('scene'), practice:bootQuery.get('practice'), activity:{...Activity}, ship:Boat.ship.id, seaRegion:SeaRisk.current?.id ?? null,
-    weather:W && {preset:OVR[Weather.ovr]?.name ?? null, hour:round(Weather.hour), clockPaused:Weather.paused,
+    weather:{preset:OVR[Weather.ovr]?.name ?? null, hour:round(Weather.hour), clockPaused:Weather.paused,
       storm:round(W.storm), rain:round(W.rain), fog:round(W.fog), cloud:round(W.cloud), lightning:round(W.lightning), wind:round(W.wind)}};
 }
 
