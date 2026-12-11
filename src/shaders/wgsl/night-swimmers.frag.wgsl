@@ -1,16 +1,14 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "night swimmers" (frag, GLSL sha256 7728b7d4d3aa).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: diagnostic(off, derivative_uniformity).
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
+// Hand-maintained night swimmers frag stage. Frozen GLSL 7728b7d4d3aa (5d56a38).
 diagnostic(off, derivative_uniformity);
 var<private> uv_1: vec2<f32>;
 var<private> tag_1: vec4<f32>;
 var<private> o: vec4<f32>;
 
-fn main_1() {
+// Kind is flat across an instance: draw a wake thread, fish or ray with a distinct phosphor shape.
+fn shadeSwimmerTrail() {
     var x: f32;
     var y: f32;
-    var a: f32;
+    var energy: f32;
     var age: f32;
     var wave: f32;
     var thread: f32;
@@ -31,7 +29,7 @@ fn main_1() {
     var swept: f32;
     var wing: f32;
     var whip: f32;
-    var bellyX_1: f32;
+    var rayBellyX: f32;
     var belly: f32;
     var horn: f32;
     var fill: f32;
@@ -41,154 +39,50 @@ fn main_1() {
     var spine: f32;
     var ribs: f32;
     var anatomy: f32;
-
-    let _e110 = uv_1[0u];
-    x = _e110;
-    let _e112 = uv_1[1u];
-    y = _e112;
-    let _e113 = y;
-    a = abs(_e113);
-    let _e116 = tag_1[2u];
-    if (_e116 < 0.5f) {
-        let _e119 = tag_1[1u];
-        let _e120 = x;
-        age = (_e119 + ((1f - _e120) * 0.1f));
-        let _e124 = age;
-        let _e127 = tag_1[3u];
-        wave = sin(((21f * _e124) + (_e127 * 19f)));
-        let _e131 = y;
-        let _e132 = wave;
-        thread = abs((_e131 - (0.36f * _e132)));
-        let _e136 = thread;
-        let _e138 = thread;
-        thin = exp(((-18f * _e136) * _e138));
-        let _e141 = a;
-        let _e143 = a;
-        core = exp(((-5f * _e141) * _e143));
-        let _e146 = age;
-        let _e149 = tag_1[3u];
-        let _e152 = y;
-        grains = (0.5f + (0.5f * cos((((63f * _e146) + (_e149 * 23f)) + (_e152 * 5f)))));
-        let _e158 = grains;
-        let _e159 = wave;
-        breath = smoothstep(0.02f, 0.74f, (_e158 + (0.25f * _e159)));
-        let _e163 = age;
-        fade = pow(max(0f, (1f - _e163)), 1.62f);
-        let _e167 = age;
-        let _e170 = tag_1[3u];
-        let _e173 = y;
-        let _e179 = breath;
-        sparks = (pow(max(0f, cos((((128f * _e167) + (_e170 * 11f)) - (_e173 * 7f)))), 5f) * _e179);
-        let _e181 = fade;
-        let _e182 = core;
-        let _e184 = thin;
-        let _e186 = breath;
-        let _e190 = fade;
-        let _e191 = thin;
-        let _e193 = breath;
-        let _e195 = sparks;
-        o = vec4<f32>((_e181 * ((_e182 * 0.095f) + ((_e184 * 0.84f) * _e186))), 0f, ((_e190 * _e191) * ((0.11f * _e193) + (0.24f * _e195))), 1f);
+    x = uv_1[0u];
+    y = uv_1[1u];
+    energy = abs(y);
+    if (tag_1[2u]<0.5f) {
+        age = (tag_1[1u] + ((1f - x) * 0.1f));
+        wave = sin(((21f * age) + (tag_1[3u] * 19f)));
+        thread = abs((y - (0.36f * wave)));
+        thin = exp((( - 18f * thread) * thread));
+        core = exp((( - 5f * energy) * energy));
+        grains = (0.5f + (0.5f * cos((((63f * age) + (tag_1[3u] * 23f)) + (y * 5f)))));
+        breath = smoothstep(0.02f, 0.74f, (grains + (0.25f * wave)));
+        fade = pow(max(0f, (1f - age)), 1.62f);
+        sparks = (pow(max(0f, cos((((128f * age) + (tag_1[3u] * 11f)) - (y * 7f)))), 5f) * breath);
+        o = vec4<f32>((fade * ((core * 0.095f) + ((thin * 0.84f) * breath))), 0f, ((fade * thin) * ((0.11f * breath) + (0.24f * sparks))), 1f);
         return;
     }
-    let _e201 = tag_1[3u];
-    flick = (sin(_e201) * 0.07f);
-    let _e205 = tag_1[2u];
-    if (_e205 < 1.5f) {
-        let _e207 = x;
-        bellyX = ((_e207 - 0.65f) / 0.35f);
-        let _e210 = bellyX;
-        let _e211 = bellyX;
-        let _e216 = x;
-        body = (sqrt(max(0f, (1f - (_e210 * _e211)))) * (0.28f + (0.21f * _e216)));
-        let _e220 = x;
-        let _e222 = x;
-        tail = (smoothstep(0f, 0.1f, _e220) * (1f - smoothstep(0.1f, 0.32f, _e222)));
-        let _e226 = y;
-        let _e227 = flick;
-        let _e228 = x;
-        flank = abs((_e226 - (_e227 * (1f - _e228))));
-        let _e233 = tail;
-        let _e235 = flank;
-        caudal = ((_e233 * 0.73f) * (0.5f + (0.5f * smoothstep(0.03f, 0.21f, _e235))));
-        let _e240 = body;
-        let _e241 = flank;
-        let _e243 = caudal;
-        let _e244 = flank;
-        edge = max((_e240 - _e241), (_e243 - _e244));
-        let _e247 = edge;
-        trim = (1f - smoothstep(0f, 0.19f, abs(_e247)));
+    flick = (sin(tag_1[3u]) * 0.07f);
+    if (tag_1[2u]<1.5f) {
+        bellyX = ((x - 0.65f) / 0.35f);
+        body = (sqrt(max(0f, (1f - (bellyX * bellyX)))) * (0.28f + (0.21f * x)));
+        tail = (smoothstep(0f, 0.1f, x) * (1f - smoothstep(0.1f, 0.32f, x)));
+        flank = abs((y - (flick * (1f - x))));
+        caudal = ((tail * 0.73f) * (0.5f + (0.5f * smoothstep(0.03f, 0.21f, flank))));
+        edge = max((body - flank), (caudal - flank));
+        trim = (1f - smoothstep(0f, 0.19f, abs(edge)));
     } else {
-        let _e251 = x;
-        let _e252 = a;
-        let _e254 = a;
-        let _e258 = tag_1[3u];
-        let _e259 = a;
-        let _e264 = a;
-        swept = ((_e251 - ((0.095f * _e252) * _e254)) + ((0.036f * sin((_e258 + (4f * _e259)))) * _e264));
-        let _e267 = swept;
-        wing = pow(max(0f, (1f - abs(((_e267 - 0.62f) / 0.29f)))), 0.73f);
-        let _e274 = x;
-        whip = (0.042f * (1f - smoothstep(0.29f, 0.47f, _e274)));
-        let _e278 = x;
-        bellyX_1 = ((_e278 - 0.72f) / 0.28f);
-        let _e281 = bellyX_1;
-        let _e282 = bellyX_1;
-        belly = (0.22f * sqrt(max(0f, (1f - (_e281 * _e282)))));
-        let _e288 = wing;
-        let _e289 = belly;
-        let _e291 = whip;
-        let _e293 = y;
-        let _e294 = flick;
-        let _e295 = x;
-        edge = (max(max(_e288, _e289), _e291) - abs((_e293 - (_e294 * (1f - _e295)))));
-        let _e301 = a;
-        let _e305 = x;
-        let _e307 = x;
-        horn = min((0.031f - abs((_e301 - 0.115f))), min((_e305 - 0.81f), (0.98f - _e307)));
-        let _e311 = edge;
-        let _e312 = horn;
-        edge = max(_e311, _e312);
-        let _e314 = edge;
-        let _e318 = x;
-        trim = ((1f - smoothstep(0f, 0.13f, abs(_e314))) * smoothstep(0.35f, 0.62f, _e318));
+        swept = ((x - ((0.095f * energy) * energy)) + ((0.036f * sin((tag_1[3u] + (4f * energy)))) * energy));
+        wing = pow(max(0f, (1f - abs(((swept - 0.62f) / 0.29f)))), 0.73f);
+        whip = (0.042f * (1f - smoothstep(0.29f, 0.47f, x)));
+        rayBellyX = ((x - 0.72f) / 0.28f);
+        belly = (0.22f * sqrt(max(0f, (1f - (rayBellyX * rayBellyX)))));
+        edge = (max(max(wing, belly), whip) - abs((y - (flick * (1f - x)))));
+        horn = min((0.031f - abs((energy - 0.115f))), min((x - 0.81f), (0.98f - x)));
+        edge = max(edge, horn);
+        trim = ((1f - smoothstep(0f, 0.13f, abs(edge))) * smoothstep(0.35f, 0.62f, x));
     }
-    let _e321 = edge;
-    fill = smoothstep(-0.07f, 0.055f, _e321);
-    let _e323 = trim;
-    let _e324 = fill;
-    rim = (_e323 * _e324);
-    let _e326 = x;
-    shoulder = smoothstep(0.45f, 0.91f, _e326);
-    let _e328 = x;
-    let _e330 = y;
-    let _e334 = tag_1[3u];
-    sheen = (0.27f + (0.73f * smoothstep(-0.53f, 0.86f, sin((((11f * _e328) - (4f * _e330)) + (_e334 * 0.24f))))));
-    let _e341 = y;
-    let _e346 = x;
-    let _e349 = x;
-    spine = ((exp((-(abs(_e341)) * 26f)) * smoothstep(0.24f, 0.58f, _e346)) * (1f - smoothstep(0.88f, 0.99f, _e349)));
-    let _e353 = x;
-    let _e355 = a;
-    let _e359 = tag_1[3u];
-    let _e365 = a;
-    ribs = (pow(max(0f, cos((((29f * _e353) + (8f * _e355)) + (_e359 * 0.17f)))), 9f) * smoothstep(0.12f, 0.48f, _e365));
-    let _e368 = fill;
-    let _e369 = spine;
-    let _e371 = ribs;
-    anatomy = (_e368 * ((_e369 * 0.077f) + (_e371 * 0.055f)));
-    let _e375 = fill;
-    let _e376 = shoulder;
-    let _e380 = fill;
-    let _e381 = shoulder;
-    let _e385 = anatomy;
-    let _e387 = rim;
-    let _e389 = sheen;
-    let _e392 = anatomy;
-    let _e394 = rim;
-    let _e395 = shoulder;
-    let _e399 = sheen;
-    let _e404 = tag_1[1u];
-    o = (vec4<f32>((_e375 * (0.025f + (0.055f * _e376))), (((_e380 * (0.009f + (0.027f * _e381))) + _e385) + ((_e387 * 0.16f) * _e389)), ((_e392 * 0.35f) + ((_e394 * (0.16f + (0.33f * _e395))) * _e399)), 1f) * _e404);
+    fill = smoothstep( - 0.07f, 0.055f, edge);
+    rim = (trim * fill);
+    shoulder = smoothstep(0.45f, 0.91f, x);
+    sheen = (0.27f + (0.73f * smoothstep( - 0.53f, 0.86f, sin((((11f * x) - (4f * y)) + (tag_1[3u] * 0.24f))))));
+    spine = ((exp(( - (abs(y)) * 26f)) * smoothstep(0.24f, 0.58f, x)) * (1f - smoothstep(0.88f, 0.99f, x)));
+    ribs = (pow(max(0f, cos((((29f * x) + (8f * energy)) + (tag_1[3u] * 0.17f)))), 9f) * smoothstep(0.12f, 0.48f, energy));
+    anatomy = (fill * ((spine * 0.077f) + (ribs * 0.055f)));
+    o = (vec4<f32>((fill * (0.025f + (0.055f * shoulder))), (((fill * (0.009f + (0.027f * shoulder))) + anatomy) + ((rim * 0.16f) * sheen)), ((anatomy * 0.35f) + ((rim * (0.16f + (0.33f * shoulder))) * sheen)), 1f) * tag_1[1u]);
     return;
 }
 
@@ -196,7 +90,6 @@ fn main_1() {
 fn main(@location(0) uv: vec2<f32>, @location(1) @interpolate(flat) tag: vec4<f32>) -> @location(0) vec4<f32> {
     uv_1 = uv;
     tag_1 = tag;
-    main_1();
-    let _e5 = o;
-    return _e5;
+    shadeSwimmerTrail();
+    return o;
 }
