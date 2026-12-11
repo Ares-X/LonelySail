@@ -1,7 +1,7 @@
 'use strict';
 
 const assert=require('node:assert/strict');
-const {spawnSync}=require('node:child_process');
+const {execFileSync,spawnSync}=require('node:child_process');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
@@ -33,6 +33,34 @@ test('a timed-out smoke cannot block the next test or the failure summary',
       assert.match(result.stdout,/通过 1 项，失败 1 项。/);
     } finally {fs.rmSync(dir,{recursive:true,force:true});}
   });
+
+test('a passing group does not overwrite or remove the same script’s failing group log', () => {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lonelysail-runner-groups-'));
+  try {
+    const tools=path.join(dir,'tools'), runner=path.join(tools,'run-all-smoke.cjs');
+    fs.mkdirSync(tools);
+    fs.copyFileSync(path.join(__dirname,'run-all-smoke.cjs'),runner);
+    fs.writeFileSync(path.join(tools,'smoke-selection.cjs'),
+      "exports.pickSmokes=()=>({run:[{name:'web-entry',group:'departure'},{name:'web-entry',group:'website'}],skipped:[]});");
+    fs.writeFileSync(path.join(tools,'gpu-lock.cjs'),"exports.acquireGpuLock=()=>({touch(){}});");
+    fs.writeFileSync(path.join(tools,'build-game.cjs'),'');
+    fs.writeFileSync(path.join(tools,'web-entry-smoke.cjs'),
+      "console.log(process.env.SMOKE_GROUP);process.exit(process.env.SMOKE_GROUP==='departure'?1:0);");
+    const git=(...args)=>execFileSync('git',args,{cwd:dir,stdio:'ignore'});
+    git('init','-q');
+    git('-c','user.name=CI test','-c','user.email=ci@example.test','commit','-q','--allow-empty','-m','test baseline');
+    git('update-ref','refs/remotes/origin/release/next','HEAD');
+    const result=spawnSync(process.execPath,[runner,'--changed'],{cwd:dir,
+      env:{...process.env,SMOKE_BASE:'HEAD',TMPDIR:dir,PLAYWRIGHT_PATH:runner},encoding:'utf8',timeout:5000});
+    assert.ifError(result.error);
+    assert.equal(result.status,1);
+    assert.match(result.stdout,/通过 1 项，失败 1 项。/);
+    const logDir=fs.readdirSync(dir).find(name=>name.startsWith('lonely-sail-smoke-'));
+    const failed=path.join(dir,logDir,'web-entry-smoke.cjs.departure.log');
+    assert.match(result.stderr,/web-entry-smoke\.cjs\.departure\.log/);
+    assert.equal(fs.readFileSync(failed,'utf8').trim(),'departure');
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
 
 test('shader diagnostic CLI distinguishes incomplete, failed, negative control and complete runs', async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lonelysail-diagnose-test-'));
