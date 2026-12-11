@@ -10,6 +10,8 @@ const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
 const {addLocalCache} = require('./local-cache.cjs');
+const {sceneCatalog, sceneOrigin} = require('../src/world/vantage-scenes.js');
+const {DEPARTURE, Globe} = require('../src/world/geography.js');
 const {assetReader, prepareAssets} = require('./prepare-assets.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -17,6 +19,16 @@ const src = path.join(root, 'src');
 const read = file => fs.readFileSync(path.join(src, file), 'utf8');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg'};
+
+// Restrict to ordinary chase-camera scenes. 2.5 km leaves >1 km past the
+// renderer's broad berth visibility even allowing scene warm-up and camera
+// offset; any scripted, alternate-view, saved or unclear entry uses the old queue.
+function farBerthEntry(scene) {
+  if (scene.view || scene.site === 'temple' || scene.mythSite ||
+      (scene.distance ?? 16) > 90 || Math.abs(scene.speed ?? 2.4) > 8) return false;
+  const {x,z}=sceneOrigin(scene);
+  return Math.hypot(Globe.dx(x-DEPARTURE.x),z-DEPARTURE.z)>2500;
+}
 
 function assemble() {
   const css = buildSync({
@@ -85,7 +97,8 @@ function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRe
     const shaders = 'glsl.' + digest(glsl) + '.json';
     files.set(shaders, glsl);
     html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="' + bundle + '">');
-    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '" data-glsl="' + shaders + '" data-game-bytes="' + Buffer.byteLength(gameScript) + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
+    const farBerthScenes = sceneCatalog.filter(farBerthEntry).map(scene=>scene.id);
+    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '" data-glsl="' + shaders + '" data-game-bytes="' + Buffer.byteLength(gameScript) + '"' + assetData + " data-far-berth-scenes='" + JSON.stringify(farBerthScenes) + "'>\n" + read('startup/web-entry.js') + '</script>');
     if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets]);
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
