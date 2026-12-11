@@ -1,8 +1,8 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { haltVoyage } from '../startup/runtime-status.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
-import { COLOR_FORMAT, DEPTH_FORMAT, adapter, canvas, device } from './context.js';
-import { canTimeFrames, linear, makeTarget, makeTexture, timeNextFrame, trilinear } from './gpu.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, adapterInfo, canvas, maxTextureSize } from './context.js';
+import { canTimeFrames, linear, makeTarget, makeTexture, textureView, timeNextFrame, trilinear, watchAllocation } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
 // STOP-GAP, Issue #488: WebKit's WebGPU (Safari, and every browser on iOS) does not draw the scene multisampled, so the high and
@@ -64,7 +64,7 @@ const seaFrameTimer = {
 };
 // The automatic level this GPU last settled on, saved whenever the page is hidden (which includes closing it). A session
 // starts there instead of stepping down from the top over its first seconds; it still rises when the GPU has room.
-const levelKey='lone-sail.render-level.'+[adapter.info.vendor,adapter.info.architecture,adapter.info.device,adapter.info.description].join('|');
+const levelKey='lone-sail.render-level.'+[adapterInfo.vendor,adapterInfo.architecture,adapterInfo.device,adapterInfo.description].join('|');
 const rememberedLevel=Number(readLocal(levelKey));
 const RenderResolution = {
   width: canvas.clientWidth, height: canvas.clientHeight,
@@ -207,7 +207,7 @@ function releaseSceneTargets() {
 }
 // The mirrored scene is drawn into level 0; the water samples the whole chain once its mips are made.
 const mirrorColor=(label,w,h)=>makeTexture({label,size:[w,h],format:COLOR_FORMAT,mips:true,target:true,filter:trilinear});
-const mirrorTarget=(color,depth)=>makeTarget({color:[{format:color.format,view:color.texture.createView({baseMipLevel:0,mipLevelCount:1})}],depth});
+const mirrorTarget=(color,depth)=>makeTarget({color:[textureView(color)],depth});
 function allocateSceneTargets(w,h,profile) {
   // Shrink first when rotating the display. A wide width paired briefly with
   // the previous portrait height would otherwise create an oversized canvas.
@@ -270,9 +270,9 @@ function haltTier(error) {
   haltVoyage('海面未能启动。请刷新页面重试。',error);
   console.error(error);
 }
-function confirmSceneTargets(w,h) {
+function confirmSceneTargets(w,h,allocated) {
   RT.confirming=true;
-  device.popErrorScope().then(error=>{
+  allocated.then(error=>{
     if (!error) { RT.confirming=false; RT.allocationFailures=0; return; }
     releaseSceneTargets();
     if (++RT.allocationFailures>=3 || w*h<=320*180) {
@@ -289,7 +289,7 @@ function confirmSceneTargets(w,h) {
 function resize() {
   if (RT.confirming || RT.w && performance.now()<RT.settleUntil) return false;
   RT.supportedSamples=RT.skipMSAA ? 0 : 4;
-  const limit=device.limits.maxTextureDimension2D;
+  const limit=maxTextureSize;
   const width=Math.max(1,RenderResolution.width), height=Math.max(1,RenderResolution.height);
   const requested=Math.min(RenderResolution.density(),limit/width,limit/height);
   const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)))*RenderResolution.measureScale;
@@ -304,9 +304,7 @@ function resize() {
     return false;
   }
   releaseSceneTargets();
-  device.pushErrorScope('out-of-memory');
-  allocateSceneTargets(w,h,profile);
-  confirmSceneTargets(w,h);
+  confirmSceneTargets(w,h,watchAllocation(()=>allocateSceneTargets(w,h,profile)));
   return true;
 }
 

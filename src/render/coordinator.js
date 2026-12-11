@@ -2,7 +2,7 @@ import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import {
   bootRoot, bootStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
 } from '../startup/cover-state.js';
-import { COLOR_FORMAT_NAME, adapter } from './context.js';
+import { COLOR_FORMAT_NAME, adapterInfo } from './context.js';
 import { byId } from '../ui/dom.js';
 import { QS } from '../voyage/catalog.js';
 import { resize } from './targets.js';
@@ -22,7 +22,7 @@ let departureResourcesReady=false;
 
 function finishVoyageStartup() {
   if (!scenePresented || !departureResourcesReady || runtimeHalted || bootRoot.dataset.boot!=='loading') return;
-  window.recordLonelySailDevice?.(adapter.info.vendor+' '+adapter.info.description,graphicsRecoveryMode);
+  window.recordLonelySailDevice?.(adapterInfo.vendor+' '+adapterInfo.description,graphicsRecoveryMode);
   bootRoot.dataset.boot='ready';
   resetVoyageClock();
   if (recoveredVoyage) {
