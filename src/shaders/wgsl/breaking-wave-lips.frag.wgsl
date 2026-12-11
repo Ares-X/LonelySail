@@ -29,9 +29,9 @@ fn hashFoamCell(foamSample: ptr<function, vec2<f32>>) -> f32 {
     let _e12 = mixedHash;
     let _e17 = mixedHash;
     mixedHash = (_e17 + vec3(dot(_e11, (_e12.yzx + vec3(19.19f)))));
-    let _e21 = mixedHash[0u];
-    let _e23 = mixedHash[1u];
-    let _e26 = mixedHash[2u];
+    let _e21 = mixedHash.x;
+    let _e23 = mixedHash.y;
+    let _e26 = mixedHash.z;
     return fract(((_e21 + _e23) * _e26));
 }
 
@@ -58,15 +58,15 @@ fn fractureNoise(fracturePoint: ptr<function, vec2<f32>>) -> f32 {
     let _e28 = noiseCorner;
     param_1_corner10 = (_e28 + vec2<f32>(1f, 0f));
     let _e30 = hashFoamCell((&param_1_corner10));
-    let _e32 = noiseFraction[0u];
+    let _e32 = noiseFraction.x;
     let _e34 = noiseCorner;
     param_2_corner01 = (_e34 + vec2<f32>(0f, 1f));
     let _e36 = hashFoamCell((&param_2_corner01));
     let _e37 = noiseCorner;
     param_3_corner11 = (_e37 + vec2(1f));
     let _e40 = hashFoamCell((&param_3_corner11));
-    let _e42 = noiseFraction[0u];
-    let _e45 = noiseFraction[1u];
+    let _e42 = noiseFraction.x;
+    let _e45 = noiseFraction.y;
     return mix(mix(_e27, _e30, _e32), mix(_e36, _e40, _e42), _e45);
 }
 
@@ -98,13 +98,13 @@ fn shadeLipPatch() {
     var frothTint: vec3<f32>;
     var foggedColor: vec3<f32>;
 
-    let _e82 = vPatch_1[0u];
+    let _e82 = vPatch_1.x;
     s_spanCoordinate = _e82;
-    let _e84 = vPatch_1[1u];
+    let _e84 = vPatch_1.y;
     sheetCoordinate = _e84;
-    let _e86 = vEvent_1[1u];
+    let _e86 = vEvent_1.y;
     age_sectionAge = _e86;
-    let _e88 = vEvent_1[2u];
+    let _e88 = vEvent_1.z;
     sectionSeed = _e88;
     let _e89 = s_spanCoordinate;
     let _e91 = sectionSeed;
@@ -137,12 +137,12 @@ fn shadeLipPatch() {
     let _e134 = threads;
     let _e138 = age_sectionAge;
     frothWeight = (smoothstep(0.45f, 0.88f, (_e133 + (0.19f * _e134))) * smoothstep(0.13f, 0.64f, _e138));
-    let _e142 = vEvent_1[3u];
+    let _e142 = vEvent_1.w;
     let _e143 = threads;
     let _e146 = sheetCoordinate;
     let _e149 = sheetCoordinate;
     whitewaterWash = (((_e142 * smoothstep(0.3f, 0.74f, _e143)) * smoothstep(0f, 0.24f, _e146)) * smoothstep(0f, 0.36f, (1f - _e149)));
-    let _e154 = vEvent_1[0u];
+    let _e154 = vEvent_1.x;
     bodyOpacity = smoothstep(0.025f, 0.42f, _e154);
     let _e156 = bodyOpacity;
     let _e157 = sheetSkin;

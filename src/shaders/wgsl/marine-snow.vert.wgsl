@@ -53,21 +53,21 @@ fn placeMarineSnow() {
     let zJitter = rand(( & zSeed));
     position = vec3<f32>(((xJitter - 0.48f) * 39f), ( - 0.8f - (depthJitter * 15.8f)), ((zJitter - 0.49f) * 54f));
     let driftedXZ = (position.xz + (vec2<f32>(sin((particleIndex + (unnamed.uT * 0.14f))), cos(((particleIndex * 0.7f) + (unnamed.uT * 0.12f)))) * 0.42f));
-    position[0u] = driftedXZ.x;
-    position[2u] = driftedXZ.y;
-    position[1u] = (position[1u] + (0.13f * sin(((particleIndex * 0.2f) + (unnamed.uT * 0.31f)))));
+    position.x = driftedXZ.x;
+    position.z = driftedXZ.y;
+    position.y = (position.y + (0.13f * sin(((particleIndex * 0.2f) + (unnamed.uT * 0.31f)))));
     let viewProjection = unnamed.uVP;
-    let worldPosition = (position + vec3<f32>(unnamed.uSite[0u], 0f, unnamed.uSite[1u]));
+    let worldPosition = (position + vec3<f32>(unnamed.uSite.x, 0f, unnamed.uSite.y));
     unnamed_1.gl_Position = (viewProjection * vec4<f32>(worldPosition.x, worldPosition.y, worldPosition.z, 1f));
     let pixelScale = unnamed.uPixels;
     sizeSeed = (particleIndex * 3.11f);
     let sizeJitter = rand(( & sizeSeed));
-    pointSize = clamp(((pixelScale * (0.01f + (0.032f * sizeJitter))) / max(unnamed_1.gl_Position[3u], 0.3f)), 1f, 3.4f);
-    across = (((position[0u] + (0.54f * position[1u])) - (0.13f * position[2u])) + 10f);
+    pointSize = clamp(((pixelScale * (0.01f + (0.032f * sizeJitter))) / max(unnamed_1.gl_Position.w, 0.3f)), 1f, 3.4f);
+    across = (((position.x + (0.54f * position.y)) - (0.13f * position.z)) + 10f);
     shaft = exp((( - 0.067f * across) * across));
     lightSeed = (particleIndex * 9.31f);
     let lightJitter = rand(( & lightSeed));
-    vLight = ((((0.25f + (0.75f * lightJitter)) * (0.26f + (1.12f * shaft))) * unnamed.uLight) * exp(( - (max(unnamed_1.gl_Position[3u], 0f)) * 0.028f)));
+    vLight = ((((0.25f + (0.75f * lightJitter)) * (0.26f + (1.12f * shaft))) * unnamed.uLight) * exp(( - (max(unnamed_1.gl_Position.w, 0f)) * 0.028f)));
     return;
 }
 
@@ -86,10 +86,10 @@ fn expandMarineSnow() {
     }
     triangleCorner = quadCorner;
     quadOffset = ((vec2<f32>(f32((triangleCorner & 1i)), f32((triangleCorner >> bitcast<u32>(1i)))) * 2f) - vec2(1f));
-    let expandedPosition = (unnamed_1.gl_Position.xy + (((quadOffset * clamp(pointSize, 1f, 511f)) * unnamed.uPointPixel) * unnamed_1.gl_Position[3u]));
-    unnamed_1.gl_Position[0u] = expandedPosition.x;
-    unnamed_1.gl_Position[1u] = expandedPosition.y;
-    vPointCoord = ((vec2<f32>(quadOffset[0u], - (quadOffset[1u])) * 0.5f) + vec2(0.5f));
+    let expandedPosition = (unnamed_1.gl_Position.xy + (((quadOffset * clamp(pointSize, 1f, 511f)) * unnamed.uPointPixel) * unnamed_1.gl_Position.w));
+    unnamed_1.gl_Position.x = expandedPosition.x;
+    unnamed_1.gl_Position.y = expandedPosition.y;
+    vPointCoord = ((vec2<f32>(quadOffset.x, - (quadOffset.y)) * 0.5f) + vec2(0.5f));
     return;
 }
 

@@ -22,12 +22,12 @@ fn salt(p: ptr<function, vec2<f32>>) -> f32 {
     f = fract(*p);
     f = f * f * (vec2(3f) - f * 2f);
     a = fract(sin(vec4(dot(cell, vec2<f32>(23.31f, 75.11f))) + vec4<f32>(0f, 23.31f, 75.11f, 98.42f)) * 13218.7f);
-    return mix(mix(a[0u], a[1u], f[0u]), mix(a[2u], a[3u], f[0u]), f[1u]);
+    return mix(mix(a.x, a.y, f.x), mix(a.z, a.w, f.x), f.y);
 }
 
 // Return the ellipse edge distance in local metres.
 fn edgeAt(p: ptr<function, vec2<f32>>, r: ptr<function, vec2<f32>>) -> f32 {
-    return (length(*p / (*r)) - 1f) * min((*r)[0u], (*r)[1u]);
+    return (length(*p / (*r)) - 1f) * min((*r).x, (*r).y);
 }
 
 fn shadeSwimmerWake() {
@@ -78,24 +78,24 @@ fn shadeSwimmerWake() {
     var rippleAlpha: f32;
     var c: vec3<f32>;
     // The two wave arms trail the stroke. An independent eddy follows the lifted palm.
-    aft = 0.56f - vWake_1[1u];
-    x = abs(vWake_1[0u]);
-    side = sign(vWake_1[0u]);
+    aft = 0.56f - vWake_1.y;
+    x = abs(vWake_1.x);
+    side = sign(vWake_1.x);
     width = 0.03f + 0.04f * max(0f, aft) + 0.65f * fwidth(x);
     arm = 0.1f + 0.41f * sqrt(max(0f, aft)) + 0.115f * aft;
-    bend = 0.054f * sin(2.3f * aft + unnamed.uStroke[0u] + 0.75f * side);
+    bend = 0.054f * sin(2.3f * aft + unnamed.uStroke.x + 0.75f * side);
     crestOffset = (x - arm - bend) / width;
     troughOffset = crestOffset + 1.65f;
     crest = exp(-crestOffset * crestOffset);
     trough = exp(-troughOffset * troughOffset);
-    broken = 0.49f + 0.51f * smoothstep(-0.49f, 0.62f, sin(3.2f * aft - unnamed.uStroke[0u] + 0.8f * side) + 0.55f * sin(8.7f * aft + 1.5f * side));
-    linger = exp(-0.34f * aft) * smoothstep(0f, 0.29f, aft) * broken * unnamed.uStroke[1u];
-    eddy = (vWake_1 - vec2<f32>(1.43f * unnamed.uPalm[0u], -1.1f)) * vec2<f32>(1.09f, 0.85f);
+    broken = 0.49f + 0.51f * smoothstep(-0.49f, 0.62f, sin(3.2f * aft - unnamed.uStroke.x + 0.8f * side) + 0.55f * sin(8.7f * aft + 1.5f * side));
+    linger = exp(-0.34f * aft) * smoothstep(0f, 0.29f, aft) * broken * unnamed.uStroke.y;
+    eddy = (vWake_1 - vec2<f32>(1.43f * unnamed.uPalm.x, -1.1f)) * vec2<f32>(1.09f, 0.85f);
     eddyRadius = length(eddy);
-    seam = (eddyRadius - 0.26f - 0.3f * unnamed.uPalm[1u]) / max(0.035f, fwidth(eddyRadius));
-    curl = exp(-seam * seam) * unnamed.uPalm[1u] * (0.2f + 0.8f * smoothstep(-0.22f, 0.27f, -eddy[1u])) * unnamed.uStroke[1u];
+    seam = (eddyRadius - 0.26f - 0.3f * unnamed.uPalm.y) / max(0.035f, fwidth(eddyRadius));
+    curl = exp(-seam * seam) * unnamed.uPalm.y * (0.2f + 0.8f * smoothstep(-0.22f, 0.27f, -eddy.y)) * unnamed.uStroke.y;
     // Approximate body contact with ellipses to keep the foam from painting over the face.
-    head = vWake_1 - vec2<f32>(0.065f * unnamed.uPalm[0u], 0.115f);
+    head = vWake_1 - vec2<f32>(0.065f * unnamed.uPalm.x, 0.115f);
     edgeAtP = head;
     param_1 = vec2<f32>(0.46f, 0.73f);
     let edgeAtValue = edgeAt(&edgeAtP, &param_1);
@@ -104,14 +104,14 @@ fn shadeSwimmerWake() {
     param_3 = vec2<f32>(0.43f, 0.61f);
     let edgeAtValue2 = edgeAt(&edgeAtP2, &param_3);
     shoulder = edgeAtValue2;
-    hand = vec2<f32>(vWake_1[0u] * unnamed.uPalm[0u] - 1.3f, vWake_1[1u] + 0.99f);
-    hand[1u] = hand[1u] + 0.61f * hand[0u];
+    hand = vec2<f32>(vWake_1.x * unnamed.uPalm.x - 1.3f, vWake_1.y + 0.99f);
+    hand.y = hand.y + 0.61f * hand.x;
     edgeAtP3 = hand;
     param_5 = vec2<f32>(0.52f, 0.47f);
     let edgeAtValue3 = edgeAt(&edgeAtP3, &param_5);
-    palm = edgeAtValue3 + 0.31f * (1f - unnamed.uPalm[2u]);
+    palm = edgeAtValue3 + 0.31f * (1f - unnamed.uPalm.z);
     edge = min(skull, min(shoulder, palm));
-    drift = 0.045f * unnamed.uStroke[0u];
+    drift = 0.045f * unnamed.uStroke.x;
     saltP = vWake_1 * 9f + vec2<f32>(0.2f * drift, drift);
     let saltValue = salt(&saltP);
     large = saltValue;
@@ -130,7 +130,7 @@ fn shadeSwimmerWake() {
     saltP4 = vWake_1 * 3.9f + vec2<f32>(0.08f * drift, 1.7f);
     let saltValue4 = salt(&saltP4);
     contact = 0.32f + 0.68f * smoothstep(0.23f, 0.75f, saltValue4 + 0.11f * side);
-    froth = min(0.81f, (0.62f * lace + 0.23f * line) * contact + 0.46f * debris) * unnamed.uStroke[1u] * unnamed.uPalm[3u];
+    froth = min(0.81f, (0.62f * lace + 0.23f * line) * contact + 0.46f * debris) * unnamed.uStroke.y * unnamed.uPalm.w;
     rippleAlpha = linger * (0.53f * crest + 0.42f * trough) + 0.24f * curl;
     c = unnamed.uLight * (linger * (0.43f * crest + 0.013f * trough) + 0.17f * curl);
     let lightSample = c * (1f - froth) + unnamed.uLight * (1.13f + 0.76f * air) * froth;

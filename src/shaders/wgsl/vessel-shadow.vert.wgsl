@@ -130,19 +130,19 @@ fn squareDrape(uv: ptr<function, vec2<f32>>, span: ptr<function, f32>, x: ptr<fu
     var arcU: f32;
     var midV: f32;
     var ribsD: f32;
-    u = (*uv)[0u];
-    v = (*uv)[1u];
-    area = unnamed.uReef[1u];
+    u = (*uv).x;
+    v = (*uv).y;
+    area = unnamed.uReef.y;
     arc = 4f * u * (1f - u);
     loose = 1f - v;
     mid = sin(3.14159f * v);
-    across = (u - 0.5f) * unnamed.uSailFlow[2u];
+    across = (u - 0.5f) * unnamed.uSailFlow.z;
     belly = (0.26f + 0.74f * arc) * mid + 0.32f * arc * loose;
     shear = 1f - 0.53f * across;
     draft = 0.37f * *span * unnamed.uBillow / (0.34f + abs(unnamed.uBillow));
     looseEdge = mid * (0.24f + 0.76f * abs(2f * u - 1f)) * (1f + 1.1f * across) + 0.32f * loose * arc;
     load = draft * sqrt(area);
-    twist = sin(unnamed.uSailFlow[0u]) * area;
+    twist = sin(unnamed.uSailFlow.x) * area;
     depth = load * belly * shear - twist * *x * mid;
     let spanValue = *span;
     let uLuffValue = unnamed.uLuff;
@@ -153,11 +153,11 @@ fn squareDrape(uv: ptr<function, vec2<f32>>, span: ptr<function, f32>, x: ptr<fu
     depth = depth + (1f - area) * 0.105f * arc * loose * sin(v * 28f + u * 2f);
     // Fullness between the head lashings runs out before the sheeted clews.
     slack = 1f - smoothstep(0.08f, 0.9f, abs(unnamed.uBillow));
-    phase_1 = fract(unnamed.uReef[0u] * 0.325f);
+    phase_1 = fract(unnamed.uReef.x * 0.325f);
     fluteRate = 3.65f + 0.85f * phase_1 - 0.79f * v;
     flute = u * fluteRate + 0.24f * sin(3.8f * v + 4f * phase_1) + 0.4108f * v + phase_1;
     ribs = sin(6.28318f * flute) + 0.21f * sin(12.56636f * flute - 0.7f);
-    cutDepth = min(unnamed.uSailSize[0u], unnamed.uSailSize[1u]) * select(0.064f, 0.081f, (unnamed.uCanvasMetres[0u] > 0f));
+    cutDepth = min(unnamed.uSailSize.x, unnamed.uSailSize.y) * select(0.064f, 0.081f, (unnamed.uCanvasMetres.x > 0f));
     amplitude = cutDepth * (0.6f + 0.4f * slack) * sqrt(area);
     hem = mid + 0.32f * loose;
     depth = depth + amplitude * arc * hem * ribs;
@@ -166,8 +166,8 @@ fn squareDrape(uv: ptr<function, vec2<f32>>, span: ptr<function, f32>, x: ptr<fu
     arcU = 4f - 8f * u;
     midV = 3.14159f * cos(3.14159f * v);
     (*slope) = (vec2<f32>(arcU * (0.74f * mid + 0.32f * loose), (0.26f + 0.74f * arc) * midV - 0.32f * arc) * shear - vec2<f32>(0.53f
-        * unnamed.uSailFlow[2u] * belly, 0f)) * load;
-    (*slope) = *slope - vec2<f32>(unnamed.uSailSize[0u] * mid, *x * midV) * twist;
+        * unnamed.uSailFlow.z * belly, 0f)) * load;
+    (*slope) = *slope - vec2<f32>(unnamed.uSailSize.x * mid, *x * midV) * twist;
     ribsD = 6.28318f * (cos(6.28318f * flute) + 0.42f * cos(12.56636f * flute - 0.7f));
     (*slope) = *slope + (vec2<f32>(arcU * hem, arc * (midV - 0.32f)) * ribs + vec2<f32>(fluteRate, 0.912f * cos(3.8f * v + 4f
         * phase_1) + (0.52f - u) * 0.79f) * (arc * hem * ribsD)) * amplitude;
@@ -200,13 +200,13 @@ fn gaffSurface(uv_1: ptr<function, vec2<f32>>) -> vec3<f32> {
     var slack_1: f32;
     var flute_1: f32;
     var folds: f32;
-    u_1 = (*uv_1)[0u];
-    v_1 = (*uv_1)[1u];
-    area_1 = unnamed.uReef[1u];
+    u_1 = (*uv_1).x;
+    v_1 = (*uv_1).y;
+    area_1 = unnamed.uReef.y;
     gathered = 1f - area_1;
     foot = mix(unnamed.uGaffFoot.xy, unnamed.uGaffFoot.zw, vec2(u_1));
     head = mix(unnamed.uGaffHead.xy + unnamed.uGaffShift.xy, unnamed.uGaffHead.zw + unnamed.uGaffShift.zw, vec2(u_1));
-    stack = 0.115f / max(0.115f, head[0u] - foot[0u]);
+    stack = 0.115f / max(0.115f, head.x - foot.x);
     cuff = gathered * mix(1f, stack, smoothstep(0f, 0.12f, area_1));
     height_1 = cuff * min(v_1 / max(gathered, 0.0001f), 1f) + (1f - cuff) * clamp((v_1 - gathered) / max(area_1, 0.0001f), 0f, 1f);
     if (v_1 > 0.9999f) {
@@ -220,19 +220,19 @@ fn gaffSurface(uv_1: ptr<function, vec2<f32>>) -> vec3<f32> {
     // a finite area flat; the folds broaden as they travel into the canvas.
     clew = vec2<f32>(1f - u_1 + 0.12f, v_1 + 0.035f);
     throat = vec2<f32>(u_1 + 0.14f, 1f - v_1 + 0.035f);
-    ray = sin(13f * atan2(clew[1u], clew[0u]) + 2.6f * length(clew) + 0.35f * sin(6f * v_1));
-    fan = ray * exp(-2.85f * length(clew)) + 0.7f * sin(11f * atan2(throat[1u], throat[0u]) + 2.7f * length(throat)) * exp(-2.75f
+    ray = sin(13f * atan2(clew.y, clew.x) + 2.6f * length(clew) + 0.35f * sin(6f * v_1));
+    fan = ray * exp(-2.85f * length(clew)) + 0.7f * sin(11f * atan2(throat.y, throat.x) + 2.7f * length(throat)) * exp(-2.75f
         * length(throat));
     tension = 0.089f * fan * smoothstep(0.01f, 0.17f, v_1) * smoothstep(0.01f, 0.15f, 1f - v_1);
     let uLuffValue = unnamed.uLuff;
     let u1Value = u_1;
     let u1Value2 = u_1;
     let middleValue = middle;
-    leechWavePath = u_1 * unnamed.uSailFlow[2u] + 0.32f * v_1;
+    leechWavePath = u_1 * unnamed.uSailFlow.z + 0.32f * v_1;
     let leechWaveSample = leechWave(&leechWavePath);
     flutter = uLuffValue * u1Value * u1Value2 * middleValue * 0.095f * leechWaveSample;
     // The spar holds each horizontal edge. Only the free leech can twist open.
-    spill = sin(unnamed.uSailFlow[0u]) * (mix(foot[1u], head[1u], height_1) - mix(unnamed.uGaffFoot[1u], unnamed.uGaffHead[1u],
+    spill = sin(unnamed.uSailFlow.x) * (mix(foot.y, head.y, height_1) - mix(unnamed.uGaffFoot.y, unnamed.uGaffHead.y,
         height_1)) * u_1 * middle;
     belly_1 = freePart * (unnamed.uBillow * 0.82f * draft_1 + tension * (1f + 0.4f * abs(unnamed.uBillow)) + flutter + spill);
     slack_1 = (1f - smoothstep(0.06f, 0.57f, abs(unnamed.uBillow))) * freePart * chord * middle;
@@ -371,7 +371,7 @@ fn positionVessel() {
     vWash = vec2<f32>(-1f, -1f);
     washDeck = (aMat_1 == 39f);
     if washDeck {
-        station = clamp(aPos_1[2u] / 3.2f, -1f, 1f);
+        station = clamp(aPos_1.z / 3.2f, -1f, 1f);
         let uDeckWashValue = unnamed.uDeckWash[1i];
         if (station < 0f) {
             local_1 = unnamed.uDeckWash[0i];
@@ -379,27 +379,27 @@ fn positionVessel() {
             local_1 = unnamed.uDeckWash[2i];
         }
         wet = mix(uDeckWashValue, local_1, vec4(smoothstep(0f, 1f, abs(station))));
-        vWash = mix(wet.zw, wet.xy, vec2(smoothstep(-0.7f, 0.7f, aPos_1[0u])));
+        vWash = mix(wet.zw, wet.xy, vec2(smoothstep(-0.7f, 0.7f, aPos_1.x)));
         vUV = aPos_1.zx;
     }
     if (aMat_1 == 26f) {
-        vUV = vec2<f32>(aPos_1[2u] + aPos_1[0u] * 0.68f, aPos_1[1u] - aPos_1[0u] * 0.54f);
+        vUV = vec2<f32>(aPos_1.z + aPos_1.x * 0.68f, aPos_1.y - aPos_1.x * 0.54f);
     }
     if ((aMat_1 == 30f) || (aMat_1 == 32f)) || (aMat_1 == 33f) {
-        vUV = vec2<f32>(aPos_1[0u] + 0.43f * aPos_1[2u], aPos_1[1u] + 0.31f * aPos_1[2u] - 0.19f * aPos_1[0u]);
+        vUV = vec2<f32>(aPos_1.x + 0.43f * aPos_1.z, aPos_1.y + 0.31f * aPos_1.z - 0.19f * aPos_1.x);
         // The main point light is the centre lantern. Bake the adjacent side
         // lantern's falloff into its fixed carvings; the flame intensity stays live.
         lamp = vec3<f32>(2.27f, 6.44f, -14.06f);
-        lamp[0u] = lamp[0u] * select(1f, -1f, (aPos_1[0u] < 0f));
+        lamp.x = lamp.x * select(1f, -1f, (aPos_1.x < 0f));
         toLamp = lamp - aPos_1;
         r2_ = dot(toLamp, toLamp);
-        vWash[0u] = (0.24f + 0.76f * abs(dot(aNor_1, toLamp) * inverseSqrt(max(0.001f, r2_)))) / (1f + 2.5f * r2_);
+        vWash.x = (0.24f + 0.76f * abs(dot(aNor_1, toLamp) * inverseSqrt(max(0.001f, r2_)))) / (1f + 2.5f * r2_);
     }
     if ((aMat_1 == 19f) || (aMat_1 == 21f)) || (aMat_1 == 19.25f) {
-        if (aSleeveUV_1[1u] > 0f) {
+        if (aSleeveUV_1.y > 0f) {
             local_2 = aSleeveUV_1;
         } else {
-            local_2 = vec2<f32>(aPos_1[0u] * 0.87f + aPos_1[2u] * 0.52f, aPos_1[1u] + aPos_1[2u] * 0.38f);
+            local_2 = vec2<f32>(aPos_1.x * 0.87f + aPos_1.z * 0.52f, aPos_1.y + aPos_1.z * 0.38f);
         }
         vUV = local_2;
     }
@@ -409,17 +409,17 @@ fn positionVessel() {
     let conditionValue8 = sampleValue || (aMat_1 == 5f);
     if (((conditionValue8 || (aMat_1 == 15f)) || (aMat_1 == 17f)) || (aMat_1 == 18f)) || (aMat_1 == 45f) {
         if tarredSide || (aMat_1 == 17f) {
-            along = aPos_1[2u] * unnamed.uWashStation;
-            vUV = vec2<f32>(aPos_1[2u], aPos_1[1u] - 0.18f * max(0f, along) * max(0f, along) - 0.045f * min(0f, along) * min(0f, along));
+            along = aPos_1.z * unnamed.uWashStation;
+            vUV = vec2<f32>(aPos_1.z, aPos_1.y - 0.18f * max(0f, along) * max(0f, along) - 0.045f * min(0f, along) * min(0f, along));
         } else {
-            if (tarredEnd || (aMat_1 == 18f)) || (abs(aNor_1[2u]) > 0.88f) {
+            if (tarredEnd || (aMat_1 == 18f)) || (abs(aNor_1.z) > 0.88f) {
                 local_3 = aPos_1.xy;
             } else {
-                let aPos12uValue = aPos_1[2u];
-                if (abs(aNor_1[1u]) > 0.72f) {
-                    local_4 = aPos_1[0u];
+                let aPos12uValue = aPos_1.z;
+                if (abs(aNor_1.y) > 0.72f) {
+                    local_4 = aPos_1.x;
                 } else {
-                    local_4 = aPos_1[1u];
+                    local_4 = aPos_1.y;
                 }
                 local_3 = vec2<f32>(aPos12uValue, local_4);
             }
@@ -428,47 +428,47 @@ fn positionVessel() {
         let sampleValue2 = (tarredSide || tarredEnd);
         let conditionValue16 = sampleValue2 || (aMat_1 == 17f);
         if conditionValue16 || (aMat_1 == 18f) {
-            station_1 = clamp(2f + 2f * aPos_1[2u] * unnamed.uWashStation, 0f, 4f);
+            station_1 = clamp(2f + 2f * aPos_1.z * unnamed.uWashStation, 0f, 4f);
             i_1 = min(i32(station_1), 3i);
             levels = mix(unnamed.uHullWash[i_1], unnamed.uHullWash[i_1 + 1i], vec4(station_1 - f32(i_1)));
-            vWash = mix(levels.zw, levels.xy, vec2(smoothstep(-0.39f, 0.39f, aPos_1[0u]))) - vec2(aPos_1[1u]);
+            vWash = mix(levels.zw, levels.xy, vec2(smoothstep(-0.39f, 0.39f, aPos_1.x))) - vec2(aPos_1.y);
         }
     }
     if (aMat_1 == 40f) {
-        if (abs(aNor_1[1u]) > 0.72f) {
+        if (abs(aNor_1.y) > 0.72f) {
             local_5 = aPos_1.zx;
         } else {
-            if (abs(aNor_1[0u]) > 0.72f) {
-                local_6 = aPos_1[2u];
+            if (abs(aNor_1.x) > 0.72f) {
+                local_6 = aPos_1.z;
             } else {
-                local_6 = aPos_1[0u];
+                local_6 = aPos_1.x;
             }
-            local_5 = vec2<f32>(local_6, aPos_1[1u]);
+            local_5 = vec2<f32>(local_6, aPos_1.y);
         }
         vUV = local_5;
     }
     if (aMat_1 == 41f) || (aMat_1 == 42f) {
-        vUV = vec2<f32>(aPos_1[0u] + 0.38f * aPos_1[2u], aPos_1[1u] + 0.32f * aPos_1[2u]);
+        vUV = vec2<f32>(aPos_1.x + 0.38f * aPos_1.z, aPos_1.y + 0.32f * aPos_1.z);
     }
     canvas = (aMat_1 > 0.5f) && (aMat_1 < 1.5f);
     if (aMat_1 == 22f) {
         vUV = aCol_1.xy;
     }
     if (aMat_1 == 36f) {
-        vUV = vec2<f32>(aPos_1[0u] + 0.63f * aPos_1[1u], length(aPos_1.xy) + 0.58f * aPos_1[2u]);
+        vUV = vec2<f32>(aPos_1.x + 0.63f * aPos_1.y, length(aPos_1.xy) + 0.58f * aPos_1.z);
     }
     if (aMat_1 == 37f) {
-        a = floor(atan2(aPos_1[0u], aPos_1[1u]) / 0.7853982f + 0.5f) * 0.7853982f;
-        vUV = vec2<f32>(dot(aPos_1.xy, vec2<f32>(sin(a), cos(a))), dot(aPos_1.xy, vec2<f32>(cos(a), -sin(a))) + 0.65f * aPos_1[2u]);
+        a = floor(atan2(aPos_1.x, aPos_1.y) / 0.7853982f + 0.5f) * 0.7853982f;
+        vUV = vec2<f32>(dot(aPos_1.xy, vec2<f32>(sin(a), cos(a))), dot(aPos_1.xy, vec2<f32>(cos(a), -sin(a))) + 0.65f * aPos_1.z);
     }
     if (aMat_1 == 23f) {
         vUV = aPos_1.xy;
     }
     if (aMat_1 == 46f) {
-        if (abs(aNor_1[1u]) > 0.72f) {
+        if (abs(aNor_1.y) > 0.72f) {
             local_7 = aPos_1.xz;
         } else {
-            if (abs(aNor_1[0u]) > 0.72f) {
+            if (abs(aNor_1.x) > 0.72f) {
                 local_8 = aPos_1.yz;
             } else {
                 local_8 = aPos_1.yx;
@@ -479,17 +479,17 @@ fn positionVessel() {
     }
     if (aMat_1 == 44f) {
         let aPos1Value = (length(aPos_1.xz) < 2.6f);
-        let conditionValue20 = aPos1Value && (aPos_1[1u] > 0.2f);
+        let conditionValue20 = aPos1Value && (aPos_1.y > 0.2f);
         if conditionValue20 {
-            local_9 = vec2<f32>(atan2(aPos_1[2u], aPos_1[0u]) * 2.3f, aPos_1[1u]);
+            local_9 = vec2<f32>(atan2(aPos_1.z, aPos_1.x) * 2.3f, aPos_1.y);
         } else {
-            if (abs(aNor_1[1u]) > 0.6f) {
-                local_10 = vec2<f32>(aPos_1[0u], aPos_1[2u] + 100f);
+            if (abs(aNor_1.y) > 0.6f) {
+                local_10 = vec2<f32>(aPos_1.x, aPos_1.z + 100f);
             } else {
-                if (abs(aNor_1[0u]) > 0.6f) {
-                    local_11 = vec2<f32>(aPos_1[2u], aPos_1[1u] + 100f);
+                if (abs(aNor_1.x) > 0.6f) {
+                    local_11 = vec2<f32>(aPos_1.z, aPos_1.y + 100f);
                 } else {
-                    local_11 = vec2<f32>(aPos_1[0u], aPos_1[1u] + 100f);
+                    local_11 = vec2<f32>(aPos_1.x, aPos_1.y + 100f);
                 }
                 local_10 = local_11;
             }
@@ -505,18 +505,18 @@ fn positionVessel() {
         }
         uv_2 = local_12;
         if !(canvas) {
-            uv_2[0u] = clamp((p_1[2u] - unnamed.uGaffFoot[1u]) / (unnamed.uGaffFoot[3u] - unnamed.uGaffFoot[1u]), 0f, 1f);
+            uv_2.x = clamp((p_1.z - unnamed.uGaffFoot.y) / (unnamed.uGaffFoot.w - unnamed.uGaffFoot.y), 0f, 1f);
             for (i_2 = 0i; i_2 < 2i; i_2 = i_2 + 1i) {
-                foot_1 = mix(unnamed.uGaffFoot.xy, unnamed.uGaffFoot.zw, vec2(uv_2[0u]));
-                head_1 = mix(unnamed.uGaffHead.xy, unnamed.uGaffHead.zw, vec2(uv_2[0u]));
-                uv_2[1u] = clamp((p_1[1u] - foot_1[0u]) / (head_1[0u] - foot_1[0u]), 0f, 1f);
-                left = mix(unnamed.uGaffFoot.xy, unnamed.uGaffHead.xy, vec2(uv_2[1u]));
-                right = mix(unnamed.uGaffFoot.zw, unnamed.uGaffHead.zw, vec2(uv_2[1u]));
-                uv_2[0u] = clamp((p_1[2u] - left[1u]) / (right[1u] - left[1u]), 0f, 1f);
+                foot_1 = mix(unnamed.uGaffFoot.xy, unnamed.uGaffFoot.zw, vec2(uv_2.x));
+                head_1 = mix(unnamed.uGaffHead.xy, unnamed.uGaffHead.zw, vec2(uv_2.x));
+                uv_2.y = clamp((p_1.y - foot_1.x) / (head_1.x - foot_1.x), 0f, 1f);
+                left = mix(unnamed.uGaffFoot.xy, unnamed.uGaffHead.xy, vec2(uv_2.y));
+                right = mix(unnamed.uGaffFoot.zw, unnamed.uGaffHead.zw, vec2(uv_2.y));
+                uv_2.x = clamp((p_1.z - left.y) / (right.y - left.y), 0f, 1f);
             }
         }
-        u_2 = uv_2[0u];
-        v_2 = uv_2[1u];
+        u_2 = uv_2.x;
+        v_2 = uv_2.y;
         foot_2 = mix(unnamed.uGaffFoot.xy, unnamed.uGaffFoot.zw, vec2(u_2));
         head_2 = mix(unnamed.uGaffHead.xy, unnamed.uGaffHead.zw, vec2(u_2));
         let canvasValue = canvas;
@@ -542,57 +542,57 @@ fn positionVessel() {
             }
         } else if (v_2 > 0.955f) {
             let pComponents = p_1.yz + mix(unnamed.uGaffShift.xy, unnamed.uGaffShift.zw, vec2(u_2));
-            p_1[1u] = pComponents.x;
-            p_1[2u] = pComponents.y;
+            p_1.y = pComponents.x;
+            p_1.z = pComponents.y;
         } else if (v_2 > 0.045f) {
             gaffSurfaceUv4 = uv_2;
             let gaffSurfaceSample4 = gaffSurface(&gaffSurfaceUv4);
             let pComponents2 = p_1.yz + (gaffSurfaceSample4.yz - mix(foot_2, head_2, vec2(v_2)));
-            p_1[1u] = pComponents2.x;
-            p_1[2u] = pComponents2.y;
+            p_1.y = pComponents2.x;
+            p_1.z = pComponents2.y;
         }
     } else if (unnamed.uRigKind == 4f) {
         if canvas {
-            local_13 = aCol_1[0u];
+            local_13 = aCol_1.x;
         } else {
             local_13 = select(0f, 1f, (aMat_1 == 16f));
         }
         across_1 = local_13;
-        turn = -1.53f * (1f - unnamed.uReef[1u]) * across_1;
+        turn = -1.53f * (1f - unnamed.uReef.y) * across_1;
         fold = mat2x2<f32>(vec2<f32>(cos(turn), sin(turn)), vec2<f32>(-sin(turn), cos(turn)));
-        throat_1 = vec2<f32>(unnamed.uReef[0u], unnamed.uJib[0u]);
+        throat_1 = vec2<f32>(unnamed.uReef.x, unnamed.uJib.x);
         let pComponents3 = throat_1 + fold * (p_1.yz - throat_1);
-        p_1[1u] = pComponents3.x;
-        p_1[2u] = pComponents3.y;
+        p_1.y = pComponents3.x;
+        p_1.z = pComponents3.y;
         let nComponents = fold * n.yz;
-        n[1u] = nComponents.x;
-        n[2u] = nComponents.y;
+        n.y = nComponents.x;
+        n.z = nComponents.y;
         if canvas {
-            vUV = vec2<f32>(aPos_1[2u] - throat_1[1u], aPos_1[1u] - throat_1[0u]);
-            freedom = sin(3.14159f * across_1) * smoothstep(0.015f, 0.5f, aCol_1[1u]);
-            leechWavePath = across_1 * unnamed.uSailFlow[2u] + 0.54f * aCol_1[1u];
+            vUV = vec2<f32>(aPos_1.z - throat_1.y, aPos_1.y - throat_1.x);
+            freedom = sin(3.14159f * across_1) * smoothstep(0.015f, 0.5f, aCol_1.y);
+            leechWavePath = across_1 * unnamed.uSailFlow.z + 0.54f * aCol_1.y;
             let leechWaveSample = leechWave(&leechWavePath);
             edgeWave = leechWaveSample;
-            p_1[0u] = p_1[0u] + freedom * (unnamed.uBillow * 0.57f * (0.3f + 0.7f * sin(2.36f * aCol_1[1u])) + 0.088f
-                * unnamed.uLuff * aCol_1[1u] * edgeWave + sin(unnamed.uSailFlow[0u]) * (p_1[2u] - throat_1[1u]) * aCol_1[1u]);
-            p_1[0u] = p_1[0u] + freedom * 0.055f * (1f - unnamed.uReef[1u]) * sin(across_1 * 35f);
+            p_1.x = p_1.x + freedom * (unnamed.uBillow * 0.57f * (0.3f + 0.7f * sin(2.36f * aCol_1.y)) + 0.088f
+                * unnamed.uLuff * aCol_1.y * edgeWave + sin(unnamed.uSailFlow.x) * (p_1.z - throat_1.y) * aCol_1.y);
+            p_1.x = p_1.x + freedom * 0.055f * (1f - unnamed.uReef.y) * sin(across_1 * 35f);
         } else {
-            vUV = vec2<f32>(aPos_1[2u], aPos_1[0u] * 0.46f + aPos_1[1u]);
+            vUV = vec2<f32>(aPos_1.z, aPos_1.x * 0.46f + aPos_1.y);
         }
     } else {
         let canvasValue2 = canvas;
         let conditionValue22 = canvasValue2 || (unnamed.uRigKind == 3f);
         if conditionValue22 {
-            u_3 = aCol_1[0u];
-            v_3 = aCol_1[1u];
-            area_2 = unnamed.uReef[1u];
+            u_3 = aCol_1.x;
+            v_3 = aCol_1.y;
+            area_2 = unnamed.uReef.y;
             gather = 1f - area_2;
             hoist = mix(0.035f, 1f, area_2);
             if (unnamed.uRigKind == 3f) {
-                p_1[1u] = unnamed.uReef[0u] + (aBatten_1[0u] - unnamed.uReef[0u]) * hoist + (p_1[1u] - aBatten_1[0u]);
-                p_1[2u] = p_1[2u] * sqrt(1f + aBatten_1[1u] * aBatten_1[1u] * (1f - hoist * hoist));
+                p_1.y = unnamed.uReef.x + (aBatten_1.x - unnamed.uReef.x) * hoist + (p_1.y - aBatten_1.x);
+                p_1.z = p_1.z * sqrt(1f + aBatten_1.y * aBatten_1.y * (1f - hoist * hoist));
             } else if (unnamed.uRigKind != 1f) {
-                p_1[1u] = unnamed.uReef[0u] + (p_1[1u] - unnamed.uReef[0u]) * hoist;
+                p_1.y = unnamed.uReef.x + (p_1.y - unnamed.uReef.x) * hoist;
             }
             if canvas {
                 vUV = aCol_1.xy;
@@ -600,30 +600,30 @@ fn positionVessel() {
                 if (unnamed.uRigKind == 2f) {
                     loose_1 = 1f - v_3;
                     squareDrapeUv = vec2<f32>(u_3, v_3);
-                    squareDrapeSpan = aCol_1[2u];
-                    squareDrapeX = aPos_1[0u];
+                    squareDrapeSpan = aCol_1.z;
+                    squareDrapeX = aPos_1.x;
                     let squareDrapeSample = squareDrape(&squareDrapeUv, &squareDrapeSpan, &squareDrapeX, &squareDrapeSlope);
                     depthSlope = squareDrapeSlope;
                     let pComponents4 = p_1.yz + squareDrapeSample;
-                    p_1[1u] = pComponents4.x;
-                    p_1[2u] = pComponents4.y;
+                    p_1.y = pComponents4.x;
+                    p_1.z = pComponents4.y;
                     let area2Value = (area_2 > 0.88f);
-                    let conditionValue23 = area2Value && (abs(aNor_1[2u]) > 0.04f);
+                    let conditionValue23 = area2Value && (abs(aNor_1.z) > 0.04f);
                     if conditionValue23 {
                         size = max(vec2<f32>(0.01f, 0.01f), unnamed.uSailSize * vec2<f32>(1f, hoist));
-                        let aNor1Value = aNor_1.xy / vec2(aNor_1[2u]) - depthSlope / size;
+                        let aNor1Value = aNor_1.xy / vec2(aNor_1.z) - depthSlope / size;
                         n = normalize(vec3<f32>(aNor1Value.x, aNor1Value.y, 1f));
                     }
-                    if (unnamed.uCanvasMetres[0u] > 0f) {
-                        phase_2 = fract(unnamed.uReef[0u] * 0.325f);
+                    if (unnamed.uCanvasMetres.x > 0f) {
+                        phase_2 = fract(unnamed.uReef.x * 0.325f);
                         if (gather > 0.0001f) {
                             // Bring part of the original cloth up to the head. It pleats
                             // under the yard in scallops between the tied rope gaskets.
                             free = max(0.08f, 1f - 0.92f * gather);
                             bunchedV = clamp((v_3 - free) / (1f - free + 0.00001f), 0f, 1f);
                             exposed = clamp(1f - v_3 / free, 0f, 1f);
-                            p_1[1u] = unnamed.uReef[0u] + (p_1[1u] - unnamed.uReef[0u]) * exposed / max(0.0001f, 1f - v_3);
-                            span_1 = u_3 * unnamed.uGaskets[0u];
+                            p_1.y = unnamed.uReef.x + (p_1.y - unnamed.uReef.x) * exposed / max(0.0001f, 1f - v_3);
+                            span_1 = u_3 * unnamed.uGaskets.x;
                             // Each batten takes the load along its full span. Only the canvas
                             // between spars can pocket; pressure reverses when the sail gybes.
                             bay = fract(span_1);
@@ -631,36 +631,36 @@ fn positionVessel() {
                             // A batten stays straight while the short cloth panels form deeper pockets.
                             pocket = pow(max(sin(3.14159f * (bay + offset * bay * (1f - bay))), 0f), 0.7f);
                             fullness = pocket * (0.81f + 0.26f * sin(floor(span_1) * 1.97f + phase_2 * 4f));
-                            depth_1 = unnamed.uGaskets[1u] * (0.16f + 0.84f * fullness) * gather;
+                            depth_1 = unnamed.uGaskets.y * (0.16f + 0.84f * fullness) * gather;
                             loop_ = sin(3.14159f * bunchedV);
                             fold_1 = sin(9.42478f * bunchedV + 1.9f * pocket + 0.45f * sin(span_1 * 2f));
-                            p_1[0u] = mix(p_1[0u], (u_3 - 0.5f) * unnamed.uCanvasMetres[0u], gather * (1f - exposed));
-                            p_1[1u] = p_1[1u] - depth_1 * loop_ * (1f + 0.085f * fold_1);
-                            p_1[2u] = mix(p_1[2u], aPos_1[2u], smoothstep(free - 0.045f * gather, free, v_3));
-                            p_1[2u] = p_1[2u] + depth_1 * (0.52f * sin(6.28318f * bunchedV) + 0.23f * loop_ * fold_1);
+                            p_1.x = mix(p_1.x, (u_3 - 0.5f) * unnamed.uCanvasMetres.x, gather * (1f - exposed));
+                            p_1.y = p_1.y - depth_1 * loop_ * (1f + 0.085f * fold_1);
+                            p_1.z = mix(p_1.z, aPos_1.z, smoothstep(free - 0.045f * gather, free, v_3));
+                            p_1.z = p_1.z + depth_1 * (0.52f * sin(6.28318f * bunchedV) + 0.23f * loop_ * fold_1);
                         }
                     }
                 } else {
-                    luffZ = unnamed.uJib[1u] * v_3;
-                    chord_1 = p_1[2u] - luffZ;
+                    luffZ = unnamed.uJib.y * v_3;
+                    chord_1 = p_1.z - luffZ;
                     if (unnamed.uRigKind == 1f) {
                         // Furl along the forestay. The tack and head stay attached at all areas.
-                        alongStay = mix(unnamed.uReef[0u], unnamed.uJib[2u], v_3);
-                        p_1[1u] = mix(alongStay, p_1[1u], area_2);
+                        alongStay = mix(unnamed.uReef.x, unnamed.uJib.z, v_3);
+                        p_1.y = mix(alongStay, p_1.y, area_2);
                         chord_1 = chord_1 * area_2;
-                        p_1[0u] = p_1[0u] * area_2 + 0.04f * gather * (1f - v_3) * sin(6.28318f * u_3);
+                        p_1.x = p_1.x * area_2 + 0.04f * gather * (1f - v_3) * sin(6.28318f * u_3);
                         chord_1 = chord_1 + 0.04f * gather * (1f - v_3) * (cos(6.28318f * u_3) - 1f);
                     }
-                    freedom_1 = 1f - aCol_1[2u];
+                    freedom_1 = 1f - aCol_1.z;
                     leech = smoothstep(0f, 0.28f, u_3) * smoothstep(0.07f, 0.25f, abs(chord_1)) * v_3 * v_3;
-                    twist_1 = unnamed.uJib[0u] + unnamed.uSailFlow[0u] * leech * freedom_1;
+                    twist_1 = unnamed.uJib.x + unnamed.uSailFlow.x * leech * freedom_1;
                     mid_1 = sin(3.14159f * v_3);
                     draft_2 = arc_1 * (1.32f - 0.7f * u_3) * (0.18f * (1f - v_3) + 0.82f * mid_1);
                     let u3Value = u_3;
                     let u3Value2 = u_3;
                     let mid1Value = mid_1;
                     let uLuffValue = unnamed.uLuff;
-                    leechWavePath2 = u_3 * unnamed.uSailFlow[2u] + 0.39f * v_3;
+                    leechWavePath2 = u_3 * unnamed.uSailFlow.z + 0.39f * v_3;
                     let leechWaveSample2 = leechWave(&leechWavePath2);
                     flutter_1 = 0.112f * u3Value * u3Value2 * mid1Value * uLuffValue * leechWaveSample2;
                     pocket_1 = select(0.76f, 1.55f, (unnamed.uRigKind == 3f));
@@ -668,54 +668,54 @@ fn positionVessel() {
                     if (unnamed.uRigKind == 3f) {
                         bay_1 = fract(v_3 * 6f);
                         round_ = sin(3.14159f * bay_1) * (1.18f - 0.36f * bay_1);
-                        flex = flex + 0.047f * unnamed.uSailSize[1u] * unnamed.uBillow * arc_1 * round_;
+                        flex = flex + 0.047f * unnamed.uSailSize.y * unnamed.uBillow * arc_1 * round_;
                     }
                     let uRigKindValue = (unnamed.uRigKind == 1f);
-                    let conditionValue24 = uRigKindValue && (unnamed.uCanvasMetres[0u] > 0f);
+                    let conditionValue24 = uRigKindValue && (unnamed.uCanvasMetres.x > 0f);
                     if conditionValue24 {
                         ray_1 = atan2(v_3, 1.14f - u_3);
                         ridge = sin(16f * ray_1 + 2f * v_3) + 0.22f * sin(27f * ray_1 - 0.75f);
-                        clothDepth = min(unnamed.uCanvasMetres[0u], unnamed.uCanvasMetres[1u]) * 0.089f;
+                        clothDepth = min(unnamed.uCanvasMetres.x, unnamed.uCanvasMetres.y) * 0.089f;
                         flex = flex + clothDepth * arc_1 * (1f - v_3) * (0.18f + 0.82f * mid_1) * ridge * area_2;
                     }
                     if (unnamed.uRigKind == 0f) {
                         flex = flex + gather * 0.09f * arc_1 * sin(v_3 * 32f);
                     }
-                    localX = p_1[0u] + flex;
-                    p_1[0u] = cos(twist_1) * localX + sin(twist_1) * chord_1;
-                    p_1[2u] = luffZ - sin(twist_1) * localX + cos(twist_1) * chord_1;
+                    localX = p_1.x + flex;
+                    p_1.x = cos(twist_1) * localX + sin(twist_1) * chord_1;
+                    p_1.z = luffZ - sin(twist_1) * localX + cos(twist_1) * chord_1;
                 }
             }
         }
     }
-    if ((aMat_1 == 20f) && (unnamed.uRigKind == 2f)) && (unnamed.uCanvasMetres[0u] > 0f) {
-        spar = vec2<f32>(unnamed.uReef[0u] + 0.035f, 0.34f);
-        let pComponents5 = mix(spar, p_1.yz, vec2(1f - unnamed.uReef[1u]));
-        p_1[1u] = pComponents5.x;
-        p_1[2u] = pComponents5.y;
+    if ((aMat_1 == 20f) && (unnamed.uRigKind == 2f)) && (unnamed.uCanvasMetres.x > 0f) {
+        spar = vec2<f32>(unnamed.uReef.x + 0.035f, 0.34f);
+        let pComponents5 = mix(spar, p_1.yz, vec2(1f - unnamed.uReef.y));
+        p_1.y = pComponents5.x;
+        p_1.z = pComponents5.y;
     }
     if (aMat_1 == 14f) {
         // aNor stores distance along the pennant, cloth length, and hem fraction.
-        t = aNor_1[0u];
-        len = aNor_1[1u];
-        hem_1 = aNor_1[2u];
+        t = aNor_1.x;
+        len = aNor_1.y;
+        hem_1 = aNor_1.z;
         breeze = length(unnamed.uApparent);
         extension = breeze / sqrt(breeze * breeze + 3f);
         flow = unnamed.uApparent / vec2(max(breeze, 0.01f));
         phase_3 = unnamed.uT * 8.1f - t * (6f + min(breeze, 12f) * 0.32f) + 0.7f * hem_1;
         slack_2 = sqrt(max(0f, 1f - extension * extension));
         wave = (sin(phase_3) + 0.26f * sin(2.3f * phase_3)) * 0.075f * t * t * len * extension;
-        p_1[2u] = p_1[2u] + t * len;
-        let pComponents6 = p_1.xz + (flow * t * len * extension + vec2<f32>(flow[1u], -flow[0u]) * wave);
-        p_1[0u] = pComponents6.x;
-        p_1[2u] = pComponents6.y;
-        p_1[2u] = p_1[2u] - 0.09f * len * t * slack_2;
-        p_1[1u] = p_1[1u] - len * t * slack_2 * (0.65f + 0.32f * t);
+        p_1.z = p_1.z + t * len;
+        let pComponents6 = p_1.xz + (flow * t * len * extension + vec2<f32>(flow.y, -flow.x) * wave);
+        p_1.x = pComponents6.x;
+        p_1.z = pComponents6.y;
+        p_1.z = p_1.z - 0.09f * len * t * slack_2;
+        p_1.y = p_1.y - len * t * slack_2 * (0.65f + 0.32f * t);
         n = vec3<f32>(1f, 0f, 0f);
     }
     if (aMat_1 > 5.5f) && (aMat_1 < 6.5f) {
-        zt = max(-p_1[2u] - 1f, 0f);
-        p_1[1u] = p_1[1u] + (unnamed.uBend * zt * zt * 0.035f + unnamed.uFluke * smoothstep(4f, 7.6f, -p_1[2u]) * (-p_1[2u] - 4f) * 0.35f);
+        zt = max(-p_1.z - 1f, 0f);
+        p_1.y = p_1.y + (unnamed.uBend * zt * zt * 0.035f + unnamed.uFluke * smoothstep(4f, 7.6f, -p_1.z) * (-p_1.z - 4f) * 0.35f);
     }
     let uModelValue = unnamed.uModel;
     flexRigPointP = p_1;
@@ -737,7 +737,7 @@ fn positionVessel() {
         vM = 2f;
     }
     rel = w.xz - unnamed.uCamXZ;
-    w[1u] = w[1u] - dot(rel, rel) * 0.00000007848f;
+    w.y = w.y - dot(rel, rel) * 0.00000007848f;
     unnamed_1.gl_Position = unnamed.uVP * w;
     return;
 }

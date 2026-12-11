@@ -69,10 +69,10 @@ fn stormSwell(p: ptr<function, vec2<f32>>, age: ptr<function, f32>) -> vec4<f32>
     loop {
         if i < 2i {
             train = unnamed.uStormSwell[i];
-            if train[3u] <= 0f {
+            if train.w <= 0f {
                 continue;
             }
-            let sharedValue = dot(*p, train.xy) + train[2u] + 11.6f * *age + 108f;
+            let sharedValue = dot(*p, train.xy) + train.z + 11.6f * *age + 108f;
             phase = sharedValue - floor(sharedValue / 216f) * 216f - 108f;
             trainPhase = phase / 14f;
             let trainPhaseInput = trainPhase;
@@ -82,12 +82,12 @@ fn stormSwell(p: ptr<function, vec2<f32>>, age: ptr<function, f32>) -> vec4<f32>
             }
             passageProfileA = trainPhase;
             let passageProfileValue = passageProfile(&passageProfileA);
-            profile = passageProfileValue * train[3u];
-            result[0u] = result[0u] + profile[0u];
-            let sharedValue2 = result.yz + train.xy * profile[1u] / vec2(14f);
-            result[1u] = sharedValue2.x;
-            result[2u] = sharedValue2.y;
-            result[3u] = max(result[3u], max(profile[0u], 0f) / 14f);
+            profile = passageProfileValue * train.w;
+            result.x = result.x + profile.x;
+            let sharedValue2 = result.yz + train.xy * profile.y / vec2(14f);
+            result.y = sharedValue2.x;
+            result.z = sharedValue2.y;
+            result.w = max(result.w, max(profile.x, 0f) / 14f);
             continue;
         } else {
             break;
@@ -143,7 +143,7 @@ fn passageSwell(p: ptr<function, vec2<f32>>, age: ptr<function, f32>) -> vec4<f3
     param_2 = *age;
     let stormSwellValue = stormSwell(&stormSwellP, &param_2);
     result = stormSwellValue;
-    let passageInactive = unnamed.uPassageWater[2u] <= 0f;
+    let passageInactive = unnamed.uPassageWater.z <= 0f;
     outsidePassage = passageInactive;
     if !passageInactive {
         outsidePassage = any(abs(*p - unnamed.uPassageWater.xy) > vec2<f32>(2100f, 2100f));
@@ -152,7 +152,7 @@ fn passageSwell(p: ptr<function, vec2<f32>>, age: ptr<function, f32>) -> vec4<f3
         return result;
     }
     fromBody = *p - unnamed.uPassageWater.xy;
-    lateral = vec2<f32>(unnamed.uPassageHull[1u], -unnamed.uPassageHull[0u]);
+    lateral = vec2<f32>(unnamed.uPassageHull.y, -unnamed.uPassageHull.x);
     run = 156f - dot(fromBody, unnamed.uPassageHull.xy);
     across = dot(fromBody, lateral);
     let runInput = run;
@@ -170,25 +170,25 @@ fn passageSwell(p: ptr<function, vec2<f32>>, age: ptr<function, f32>) -> vec4<f3
         tail = clamp((run - 152f) / 203f, 0f, 1f);
         lead = rise * rise * (3f - 2f * rise);
         follow = 1f - tail * tail * (3f - 2f * tail);
-        amplitude = unnamed.uPassageHull[2u] * lead * follow;
+        amplitude = unnamed.uPassageHull.z * lead * follow;
         passageProfileA = shoulderPhase;
         let passageProfileValue = passageProfile(&passageProfileA);
         shoulderProfile = passageProfileValue;
-        slope = amplitude * shoulderProfile[1u] / width;
+        slope = amplitude * shoulderProfile.y / width;
         edgeSlope = 0.48f - 0.00066f * run + 0.042f * shoulderPhase;
-        along = unnamed.uPassageHull[2u] * (6f * rise * (1f - rise) * follow / 70f - lead * 6f * tail * (1f - tail) / 203f);
-        result[0u] = result[0u] + amplitude * shoulderProfile[0u];
-        let passageHullSample = result.yz + (lateral * sign(across) * slope + unnamed.uPassageHull.xy * (slope * edgeSlope - shoulderProfile[0u] * along));
-        result[1u] = passageHullSample.x;
-        result[2u] = passageHullSample.y;
-        result[3u] = max(result[3u], amplitude * max(shoulderProfile[0u], 0f) / width);
+        along = unnamed.uPassageHull.z * (6f * rise * (1f - rise) * follow / 70f - lead * 6f * tail * (1f - tail) / 203f);
+        result.x = result.x + amplitude * shoulderProfile.x;
+        let passageHullSample = result.yz + (lateral * sign(across) * slope + unnamed.uPassageHull.xy * (slope * edgeSlope - shoulderProfile.x * along));
+        result.y = passageHullSample.x;
+        result.z = passageHullSample.y;
+        result.w = max(result.w, amplitude * max(shoulderProfile.x, 0f) / width);
     }
     i = 0i;
     loop {
         if i < 6i {
             front = unnamed.uPassageFront[i];
             d = *p - front.xy;
-            radius = front[2u] - 17.5f * *age;
+            radius = front.z - 17.5f * *age;
             frontWidth = 24f + 0.014f * radius;
             dist = sqrt(dot(d, d) + 16f);
             frontPhase = (dist - radius) / frontWidth;
@@ -205,13 +205,13 @@ fn passageSwell(p: ptr<function, vec2<f32>>, age: ptr<function, f32>) -> vec4<f3
             axis = unnamed.uPassageAxis[i].value.xy;
             facing = dot(radial, axis);
             spread = 0.5f + 0.5f * facing;
-            frontHeight = front[3u] * (0.2f + 0.8f * spread * spread);
-            frontSlope = frontHeight * frontProfile[1u] / frontWidth;
-            result[0u] = result[0u] + frontHeight * frontProfile[0u];
-            let sharedValue = result.yz + (radial * frontSlope + (axis - radial * facing) * (front[3u] * frontProfile[0u] * 0.8f * spread) / vec2(dist));
-            result[1u] = sharedValue.x;
-            result[2u] = sharedValue.y;
-            result[3u] = max(result[3u], frontHeight * max(frontProfile[0u], 0f) / frontWidth);
+            frontHeight = front.w * (0.2f + 0.8f * spread * spread);
+            frontSlope = frontHeight * frontProfile.y / frontWidth;
+            result.x = result.x + frontHeight * frontProfile.x;
+            let sharedValue = result.yz + (radial * frontSlope + (axis - radial * facing) * (front.w * frontProfile.x * 0.8f * spread) / vec2(dist));
+            result.y = sharedValue.x;
+            result.z = sharedValue.y;
+            result.w = max(result.w, frontHeight * max(frontProfile.x, 0f) / frontWidth);
             continue;
         } else {
             break;
@@ -225,7 +225,7 @@ fn passageSwell(p: ptr<function, vec2<f32>>, age: ptr<function, f32>) -> vec4<f3
 
 // The grouped harmonics stay in phase only while wind crests overlap.
 fn boundSet(sc: ptr<function, vec2<f32>>) -> f32 {
-    return unnamed.uSetBound * (0.82f * ((*sc)[0u] * (*sc)[0u] - (*sc)[1u] * (*sc)[1u]) - 1.36f * (*sc)[0u] * (*sc)[1u]);
+    return unnamed.uSetBound * (0.82f * ((*sc).x * (*sc).x - (*sc).y * (*sc).y) - 1.36f * (*sc).x * (*sc).y);
 }
 
 // Evaluate the crest with the bound harmonic instead of changing its phase.
@@ -255,8 +255,8 @@ fn shoreSwellControl(material: ptr<function, vec2<f32>>, axis: ptr<function, vec
     loop {
         if layer < 2i {
             region = unnamed.uShoreRays[layer];
-            offsetFromPatch = (*material - region.xy) * region[2u];
-            let rayNotReady = region[3u] == 0f;
+            offsetFromPatch = (*material - region.xy) * region.z;
+            let rayNotReady = region.w == 0f;
             outsideShorePatch = rayNotReady;
             if !rayNotReady {
                 outsideShorePatch = any(abs(offsetFromPatch) > vec2<f32>(0.67f, 0.67f));
@@ -264,16 +264,16 @@ fn shoreSwellControl(material: ptr<function, vec2<f32>>, axis: ptr<function, vec
             if outsideShorePatch {
                 continue;
             }
-            uv = vec2<f32>(dot(offsetFromPatch, *axis), dot(offsetFromPatch, vec2<f32>((*axis)[1u], -(*axis)[0u]))) + vec2(0.5f);
-            edge = 0.5f - max(abs(uv[0u] - 0.5f), abs(uv[1u] - 0.5f));
+            uv = vec2<f32>(dot(offsetFromPatch, *axis), dot(offsetFromPatch, vec2<f32>((*axis).y, -(*axis).x))) + vec2(0.5f);
+            edge = 0.5f - max(abs(uv.x - 0.5f), abs(uv.y - 0.5f));
             if edge <= 0.035f {
                 continue;
             }
             let uvInput = uv;
             let condition = vec3<f32>(uvInput.x, uvInput.y, f32(layer));
             field = textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, vec2<f32>(condition.x, condition.y), i32(condition.z), 0f).xyz;
-            weight = region[3u] * smoothstep(0.035f, 0.19f, edge);
-            return vec2<f32>(field[0u], min(field[1u], field[2u] / max(0.00001f, *amplitude)) - 1f) * weight;
+            weight = region.w * smoothstep(0.035f, 0.19f, edge);
+            return vec2<f32>(field.x, min(field.y, field.z / max(0.00001f, *amplitude)) - 1f) * weight;
         } else {
             break;
         }
@@ -307,16 +307,16 @@ fn shoreSwell(q: ptr<function, vec2<f32>>, age: ptr<function, f32>, lod: ptr<fun
     b = unnamed.uW2_[0i];
     shoreSwellControlMaterial = *q;
     param_6 = w.xy;
-    param_7 = w[3u];
+    param_7 = w.w;
     let shoreSwellControlValue = shoreSwellControl(&shoreSwellControlMaterial, &param_6, &param_7);
     field = shoreSwellControlValue;
     if all(field == vec2<f32>(0f, 0f)) {
         return vec3<f32>(0f, 0f, 0f);
     }
-    phase = w[2u] * dot(w.xy, *q) + b[2u] + sqrt(9.81f * w[2u]) * *age;
-    moved = phase + field[0u];
-    shape = b[1u] * *harmonic;
-    let sampleValue = field[1u];
+    phase = w.z * dot(w.xy, *q) + b.z + sqrt(9.81f * w.z) * *age;
+    moved = phase + field.x;
+    shape = b.y * *harmonic;
+    let sampleValue = field.y;
     let movedInput = moved;
     let movedInput2 = moved;
     waveProfileS = sin(movedInput);
@@ -331,7 +331,7 @@ fn shoreSwell(q: ptr<function, vec2<f32>>, age: ptr<function, f32>, lod: ptr<fun
     let waveProfileValue2 = waveProfile(&waveProfileS2, &param_12, &param_13);
     correction = (1f + sampleValue) * waveProfileValue.x - waveProfileValue2.x;
     let fieldInput = field;
-    return vec3<f32>(fieldInput.x, fieldInput.y, w[3u] * *lod * correction);
+    return vec3<f32>(fieldInput.x, fieldInput.y, w.w * *lod * correction);
 }
 
 // Return the water parcel with the existing lateral displacement and near-contact height.
@@ -379,22 +379,22 @@ fn nearWavePoint(q: ptr<function, vec2<f32>>, age: ptr<function, f32>) -> vec3<f
             let lastBand = i == 16i;
             lastBandEmpty = lastBand;
             if lastBand {
-                lastBandEmpty = wave[3u] == 0f;
+                lastBandEmpty = wave.w == 0f;
             }
             if lastBandEmpty {
                 break;
             }
-            th = wave[2u] * dot(wave.xy, *q) + shapeParams[2u] + sqrt(9.81f * wave[2u]) * *age;
+            th = wave.z * dot(wave.xy, *q) + shapeParams.z + sqrt(9.81f * wave.z) * *age;
             phaseSin = sin(th);
             phaseCos = cos(th);
-            waveAmplitude = wave[3u] * smoothstep(1f, 2f, shapeParams[3u]);
+            waveAmplitude = wave.w * smoothstep(1f, 2f, shapeParams.w);
             inWindSetI = i;
             let inWindSetValue = inWindSet(&inWindSetI);
             if inWindSetValue {
                 packet = packet + vec2<f32>(phaseSin, phaseCos) * waveAmplitude;
             }
-            xz = xz + wave.xy * (shapeParams[0u] * waveAmplitude * phaseCos);
-            waveShape = shapeParams[1u] * smoothstep(2f, 4f, shapeParams[3u]);
+            xz = xz + wave.xy * (shapeParams.x * waveAmplitude * phaseCos);
+            waveShape = shapeParams.y * smoothstep(2f, 4f, shapeParams.w);
             let waveAmplitudeInput = waveAmplitude;
             waveProfileS = phaseSin;
             param_20 = phaseCos;
@@ -409,14 +409,14 @@ fn nearWavePoint(q: ptr<function, vec2<f32>>, age: ptr<function, f32>) -> vec3<f
             i = i + 1i;
         }
     }
-    let sampleValue = xz[0u];
+    let sampleValue = xz.x;
     let yInput = y;
     boundSetSc = packet;
     let boundSetValue = boundSet(&boundSetSc);
     passageSwellP = xz;
     param_24 = *age;
     let passageSwellValue = passageSwell(&passageSwellP, &param_24);
-    return vec3<f32>(sampleValue, yInput + boundSetValue + passageSwellValue.x, xz[1u]);
+    return vec3<f32>(sampleValue, yInput + boundSetValue + passageSwellValue.x, xz.y);
 }
 
 fn placeSurfaceWake() {
@@ -429,8 +429,8 @@ fn placeSurfaceWake() {
     var offset: vec2<f32>;
 
     f = unnamed.uDirection.zw;
-    side = vec2<f32>(f[1u], -f[0u]);
-    plane = side * (aGrid_1[0u] * 2.75f) + f * (aGrid_1[1u] * 4.7f - 3.45f);
+    side = vec2<f32>(f.y, -f.x);
+    plane = side * (aGrid_1.x * 2.75f) + f * (aGrid_1.y * 4.7f - 3.45f);
     nearWavePointQ = unnamed.uRest + plane * unnamed.uLength;
     param_26 = 0f;
     let nearWavePointValue = nearWavePoint(&nearWavePointQ, &param_26);
