@@ -6,6 +6,7 @@
 
 - 从最新 `release/next` 开分支，PR 小而短命、目标 `release/next`。合并前先并入最新 `release/next` 再跑 `npm run check` 与 `npm run smoke:changed`（各自通过的两个 PR 合起来可能失败），并从实际界面验证改动的功能。用 `| tail` 截短输出时先 `set -o pipefail`，以末行“通过 X 项，失败 Y 项”为准。
 - 生产发布把预生产一起验收过的改动组成一个大版本：从验收过的提交切 `release/<日期>`，跑 `npm run release:verify <sha>`，向 `main` 提发布 PR。发布分支不加提交，要补的修复先进 `release/next` 再重切，发布后删除分支。发布说明列出玩家可见变化、预生产验收结果和候选提交；更新记录写玩家看到的变化，开发日志写实现与验证，路线图写本批完成项与后续安排。
+- 需要真机证据（Windows 独显、iPhone）时用 `npm run lab` 自行调度局域网设备，不把“请作者测一下”当默认流程。
 - 在预生产验证网页入口和受影响的玩法；涉及存档时用测试账户验证升级与恢复，涉及离线版时从生成的 HTML 断网启动。交付时分别说明预生产和生产的实际版本。
 - 游戏与海图分享用 `https://lonelysail.app/`；官网、指南、开发日志、更新记录、路线图用 `https://wiki.lonelysail.app/`；预生产试玩用 `https://lonelysail-staging.pages.dev/`。
 
