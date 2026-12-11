@@ -22,6 +22,7 @@
 </main>
 <script>
 (() => {
+  const scriptStart = Math.round(performance.now());
   const q = new URLSearchParams(location.search), guess = /iPhone|iPad/.test(navigator.userAgent) ? 'iphone'
     : /Android/.test(navigator.userAgent) ? 'android' : /Windows/.test(navigator.userAgent) ? 'windows' : 'mac';
   const device = (q.get('device') || localStorage.getItem('lab-device') || guess).replace(/[^\w.-]/g, '_');
@@ -37,9 +38,14 @@
     try { const t = frame.contentWindow.labTick; return t ? {tickAgeMs:Date.now() - t.at, simT:t.simT} : {tickAgeMs:null}; }
     catch (error) { return {error:error.message}; }
   }
+  // Where this page's load spent its time: a slow unload of the previous game shows up as a late fetchStart.
+  function pageTiming() {
+    const n = performance.getEntriesByType('navigation')[0];
+    return {ageMs:Math.round(performance.now()), scriptMs:scriptStart, type:n?.type, ...Object.fromEntries(['fetchStart', 'requestStart', 'responseStart', 'responseEnd', 'domInteractive', 'unloadEventEnd'].map(k => [k, Math.round(n?.[k] ?? -1)]))};
+  }
   async function poll() {
     try {
-      const response = await fetch('/lab/hello', {method:'POST', body:JSON.stringify({device, userAgent:navigator.userAgent, busy:!!frame, frame:frameState()})});
+      const response = await fetch('/lab/hello', {method:'POST', body:JSON.stringify({device, userAgent:navigator.userAgent, busy:!!frame, frame:frameState(), page:pageTiming()})});
       const {job, running} = await response.json();
       // The hub ended the pass (timeout, cancel): drop the game even if it never reported.
       if (frame && !running) { frame.remove(); frame = null; show('上一项已被 hub 结束'); }

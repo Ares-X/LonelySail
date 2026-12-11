@@ -87,7 +87,7 @@ function judge(pass, report, agent) {
 
 function tick() {
   const now = Date.now();
-  for (const pass of runs.expire(all, seen, now)) release(pass);
+  for (const pass of runs.expire(all, seen, now)) { release(pass); all.find(r => r.passes.includes(pass)).dirty = true; }
   for (const run of all) if (run.dirty) { run.dirty = false; save(run); }
 }
 
@@ -117,9 +117,11 @@ function queue(devices, {scenarios:names, backends, seconds, query, repeat}) {
 
 const routes = {
   'POST /lab/hello': async request => {
-    const {device, userAgent, frame} = await body(request), now = Date.now();
+    const {device, userAgent, frame, page} = await body(request), now = Date.now();
     // A device that connects for the first time, or comes back after going offline, gets the standard check unasked.
     const arrived = !(now - (seen.get(device) ?? -Infinity) < runs.offlineMs);
+    const gap = now - (seen.get(device) ?? now);
+    if (gap > 10_000) console.log(`${device} back after ${Math.round(gap / 1000)} s; page ${JSON.stringify(page)}`);
     seen.set(device, now); agents.set(device, {userAgent});
     if (arrived && onConnect) console.log(`${device} connected: run ${queue([device], onConnect).id}`);
     const current = all.flatMap(r => r.passes).find(p => p.device === device && p.status === 'running');
