@@ -3,7 +3,7 @@ import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
-import { TAU, angWrap, clamp, lerp, smooth } from '../core/math.js';
+import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { fleetHalfBeam } from '../vessels/hull-geometry.js';
 import { Weather } from '../world/weather.js';
@@ -147,7 +147,10 @@ const Fishing = {
     if (this.phase!==phase) {
       this.windRate=this.payoutRate=0;
       this.assistSlipping=false;
-      if (this.phase==='fight') this.lineSlope=this.linePull=this.looseLine=this.towLoad=0;
+      if (this.phase==='fight') {
+        this.lineSlope=this.linePull=this.looseLine=this.towLoad=0;
+        this.fightRandom=null;
+      }
     }
     if (phase==='wait' && this.method==='bottom') {
       this.bottomState='sinking';
@@ -500,6 +503,7 @@ const Fishing = {
     this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
     FishingStation.fightBearing=this.angle;
     this.lineOut=Math.max(.2,Math.hypot(x-grip[0],z-grip[2],water-this.strikeDepth-grip[1])-.25);
+    this.fightRandom=null;
     this.runSide=voyageRandom()<.5?-1:1;
     this.fightStyle=fishBehaviour(this.catchFish.species);
     this.sideTarget=this.sidePressure=this.reefHold=this.hookWear=this.runNumber=0;
@@ -840,6 +844,7 @@ const Fishing = {
   newRun() {
     const fish=this.catchFish, type=fish.species.fight, bulk=1-Math.exp(-fish.weight/66);
     this.runClock=0; this.runNumber++;
+    const random=this.fightRandom ?? voyageRandom;
     // A tired pelagic fish circles below the boat, keeping the same shoulder into the turn.
     this.circling=this.fightClass!=='small' && fish.species.shape==='tuna' && this.fightStyle==='run' &&
       this.runNumber>1 && (this.distance<12 || this.stamina<.62);
@@ -847,13 +852,16 @@ const Fishing = {
     this.cover=this.fightStyle==='reef'?this.nearbyCover():null;
     this.inbound=this.fightStyle==='shoal' && this.runNumber%2===0;
     const sprint=this.cover?3.15:this.fightStyle==='glide'?2.55:type==='dive'?2.35:type==='dash'?1.90:1.38;
-    this.runDuration=sprint*(1+.82*bulk)+voyageRandom()*.55;
-    this.runPeriod=this.runDuration+(this.fightStyle==='shoal'?.67:1.7)+1.45*bulk+voyageRandom()*1.35;
+    this.runDuration=sprint*(1+.82*bulk)+random()*.55;
+    this.runPeriod=this.runDuration+(this.fightStyle==='shoal'?.67:1.7)+1.45*bulk+random()*1.35;
     this.runPower=(type==='school'?.73:.96)+.25*bulk;
     // Each run keeps its world heading as the boat heels, yaws and travels.
     const crossing=this.fightStyle==='shoal' || this.fightStyle==='glide';
     const sweep=crossing?1.47:type==='dash'?.88:type==='jump'?.67:.43;
-    this.runHeading=this.angle+this.runSide*sweep*(.61+.49*voyageRandom());
+    const headingDraw=random();
+    this.runHeading=this.angle+this.runSide*sweep*(.61+.49*headingDraw);
+    // Keep every draw of the first run, then use its last draw to isolate later runs from scenery.
+    this.fightRandom ??= mulberry32(Math.floor(headingDraw*0x100000000)^0xd470a31b);
     if (this.inbound) this.runHeading=this.angle+Math.PI+this.runSide*.19;
     if (this.cover) this.runHeading=Math.atan2(this.cover.x-this.target.x,this.cover.z-this.target.z);
     if (this.circling) this.runHeading=this.angle+this.runSide*1.36;
