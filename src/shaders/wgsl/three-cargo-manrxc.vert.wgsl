@@ -81,9 +81,9 @@ fn main_1() {
     let _e65 = color_1;
     let _e66 = vColor;
     let _e68 = (_e66.xyz * _e65);
-    vColor[0u] = _e68.x;
-    vColor[1u] = _e68.y;
-    vColor[2u] = _e68.z;
+    vColor.x = _e68.x;
+    vColor.y = _e68.y;
+    vColor.z = _e68.z;
     let _e75 = normal_1;
     objectNormal = _e75;
     let _e77 = unnamed.modelMatrix;

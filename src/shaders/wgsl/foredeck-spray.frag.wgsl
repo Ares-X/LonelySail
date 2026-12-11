@@ -45,13 +45,13 @@ fn main(@location(2) vOpacity: f32, @location(1) vWorld: vec3<f32>, @location(6)
     // The leading sheet uses a surface normal from its derivatives; airborne droplets use backscatter.
     if (vKind == 0i) {
         let uv = vUV;
-        let patternPosition = (uv * vec2<f32>(16f, 5f)) + vec2<f32>(unnamed.uOrigin[3u], (-(vFlight) * 2f));
+        let patternPosition = (uv * vec2<f32>(16f, 5f)) + vec2<f32>(unnamed.uOrigin.w, (-(vFlight) * 2f));
         let broadPattern = noise((patternPosition * 0.42f));
         let coarseTearNoise = noise((patternPosition + vec2((1.25f * broadPattern))));
         let fineTearNoise = noise((patternPosition * 2.8f));
         let tearNoise = (coarseTearNoise * 0.66f) + (fineTearNoise * 0.34f);
         let fringe = smoothstep(0.05f, 0.2f, uv[0u]) * smoothstep(0f, 0.16f, (1f - uv[0u]));
-        let cord = noise((vec2<f32>((((uv[0u] * 21f) + (uv[1u] * 2f)) + unnamed.uOrigin[3u]), ((uv[1u] * 2f) - vFlight))));
+        let cord = noise((vec2<f32>((((uv[0u] * 21f) + (uv[1u] * 2f)) + unnamed.uOrigin.w), ((uv[1u] * 2f) - vFlight))));
         let lip = (0.68f + (0.25f * cord)) + (0.05f * tearNoise);
         let d = ((lip - uv[1u]) - 0.09f) / 0.16f;
         let lace = smoothstep(0.3f, 0.69f, ((tearNoise + (0.12f * (1f - uv[1u]))) - (0.19f * vFlight)));
@@ -70,7 +70,7 @@ fn main(@location(2) vOpacity: f32, @location(1) vWorld: vec3<f32>, @location(6)
             discard;
         }
         if (vKind == 2i) {
-            let vapor = noise((((vUV * 2.5f) + vec2(unnamed.uOrigin[3u])) + vec2((vFlight * 0.6f))));
+            let vapor = noise((((vUV * 2.5f) + vec2(unnamed.uOrigin.w)) + vec2((vFlight * 0.6f))));
             opacity = (opacity * ((exp((-3.6f * r)) * (0.071f + (0.074f * vapor))) * (1f - smoothstep(0.64f, 1f, r))));
             litColor = (mix(unnamed.uWater, unnamed.uFoam, vec3(0.79f)) + (direct * (0.038f + (0.98f * scatter))));
         } else {

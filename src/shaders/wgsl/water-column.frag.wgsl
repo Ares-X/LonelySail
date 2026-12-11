@@ -60,8 +60,8 @@ fn trenchLimb(x: ptr<function, f32>, time: ptr<function, f32>) -> vec3<f32> {
 
 // Intersect two travelling spatial bands at the water surface.
 fn trenchWave(uv: ptr<function, vec2<f32>>, time_1: ptr<function, f32>) -> f32 {
-    (*uv) = ((*uv) + (vec2<f32>(sin((((*uv)[1u] * 0.54f) + ((*time_1) * 0.21f))), sin((((*uv)[0u] * 0.69f)-((*time_1) * 0.18f)))) * 0.42f));
-    return((((0.47f * sin((((0.91f * (*uv)[0u]) + (0.42f * (*uv)[1u])) + ((*time_1) * 0.65f)))) + (0.26f * sin((((-1.1f * (*uv)[0u]) + (1.67f * (*uv)[1u]))-((*time_1) * 0.91f))))) + (0.15f * sin((((2.53f * (*uv)[0u]) + (0.98f * (*uv)[1u])) + ((*time_1) * 0.98f))))) + (0.12f * sin((((-2.09f * (*uv)[0u]) + (3.47f * (*uv)[1u]))-((*time_1) * 1.2f)))));
+    (*uv) = ((*uv) + (vec2<f32>(sin((((*uv).y * 0.54f) + ((*time_1) * 0.21f))), sin((((*uv).x * 0.69f)-((*time_1) * 0.18f)))) * 0.42f));
+    return((((0.47f * sin((((0.91f * (*uv).x) + (0.42f * (*uv).y)) + ((*time_1) * 0.65f)))) + (0.26f * sin((((-1.1f * (*uv).x) + (1.67f * (*uv).y))-((*time_1) * 0.91f))))) + (0.15f * sin((((2.53f * (*uv).x) + (0.98f * (*uv).y)) + ((*time_1) * 0.98f))))) + (0.12f * sin((((-2.09f * (*uv).x) + (3.47f * (*uv).y))-((*time_1) * 1.2f)))));
 }
 
 // Local geometric noise is deterministic for a given sample position.
@@ -69,7 +69,7 @@ fn trenchHash(p: ptr<function, vec2<f32>>) -> f32 {
     var q: vec3<f32>;
     q = fract(((*p).xyx * vec3<f32>(0.1031f, 0.0973f, 0.1137f)));
     q = (q + vec3(dot(q, (q.yzx + vec3(19.19f)))));
-    return fract(((q[0u] + q[1u]) * q[2u]));
+    return fract(((q.x + q.y) * q.z));
 }
 
 // Interpolate four lattice corners so their derivatives vanish at the edges.
@@ -87,12 +87,12 @@ fn trenchNoise(p_1: ptr<function, vec2<f32>>) -> f32 {
     let _e27 = trenchHash((&param));
     param_1 = (i + vec2<f32>(1f, 0f));
     let _e30 = trenchHash((&param_1));
-    let _e32 = f[0u];
+    let _e32 = f.x;
     param_2 = (i + vec2<f32>(0f, 1f));
     let _e36 = trenchHash((&param_2));
     param_3 = (i + vec2(1f));
     let sampleHashRead = trenchHash((&param_3));
-    return mix(mix(_e27, _e30, _e32), mix(_e36, sampleHashRead, f[0u]), f[1u]);
+    return mix(mix(_e27, _e30, _e32), mix(_e36, sampleHashRead, f.x), f.y);
 }
 
 // Deposit height along the side of the shelf. It tapers beyond the stone lip.
@@ -108,22 +108,22 @@ fn trenchShelf(p_2: ptr<function, vec2<f32>>) -> f32 {
     var param_6: vec2<f32>;
     var end: f32;
     var deposit: f32;
-    if ((*p_2)[1u]<=-15f) {
+    if ((*p_2).y<=-15f) {
         return 0f;
     }
-    along = ((*p_2)[1u]-(0.32f * (*p_2)[0u]));
+    along = ((*p_2).y-(0.32f * (*p_2).x));
     param_4 = vec2<f32>((0.34f * along), 6f);
     let _e59 = trenchNoise((&param_4));
     param_5 = ((*p_2) * 0.78f);
     let sampleNoiseRead = trenchNoise((&param_5));
     slips = (_e59 + (0.44f * sampleNoiseRead));
-    dip = ((*p_2)[0u] + (0.61f * (*p_2)[1u]));
+    dip = ((*p_2).x + (0.61f * (*p_2).y));
     a_1 = (1f-smoothstep(-0.23f, 0.16f, (((dip + 1.16f) + (0.28f * sin((0.43f * along)))) + (1.04f * (slips-0.72f)))));
     b_1 = (1f-smoothstep(-0.2f, 0.39f, (((dip + 7.4f) + (0.74f * sin(((0.22f * along)-0.6f)))) + (1.31f * (slips-0.72f)))));
     param_6 = ((*p_2) * vec2<f32>(0.21f, 0.31f));
     let _e100 = trenchNoise((&param_6));
     burial = _e100;
-    end = smoothstep(-15f, -9f, (*p_2)[1u]);
+    end = smoothstep(-15f, -9f, (*p_2).y);
     deposit = smoothstep(0.23f, 0.77f, (burial + (0.13f * sin((0.23f * along)))));
     return((end * ((a_1 * (0.22f + (0.4f * slips))) + (b_1 * (0.08f + (0.36f * deposit))))) * (0.76f + (0.24f * deposit)));
 }
@@ -142,12 +142,12 @@ fn trenchSunGate(p_3: ptr<function, vec3<f32>>, t_1: ptr<function, f32>) -> f32 
     var param_8: f32;
     var filament: f32;
     var param_9: vec2<f32>;
-    lightUV = ((*p_3).xz + (vec2<f32>(0.57f, -0.17f) * (*p_3)[1u]));
-    s = ((lightUV[0u] + (0.11f * lightUV[1u])) + (0.37f * sin(((lightUV[1u] * 0.29f) + ((*t_1) * 0.17f)))));
-    shoulder = exp(((-0.02f * (lightUV[1u]-1.2f)) * (lightUV[1u]-1.2f)));
+    lightUV = ((*p_3).xz + (vec2<f32>(0.57f, -0.17f) * (*p_3).y));
+    s = ((lightUV.x + (0.11f * lightUV.y)) + (0.37f * sin(((lightUV.y * 0.29f) + ((*t_1) * 0.17f)))));
+    shoulder = exp(((-0.02f * (lightUV.y-1.2f)) * (lightUV.y-1.2f)));
     lobe = ((exp(((-0.42f * (s + 13.8f)) * (s + 13.8f))) + (0.79f * exp(((-1.28f * (s + 8.4f)) * (s + 8.4f))))) + (0.51f * exp(((-1.04f * (s + 18.9f)) * (s + 18.9f)))));
-    thread = ((s + 13.1f) + (0.22f * lightUV[1u]));
-    narrow = exp((((-1.08f * thread) * thread)-((0.043f * (lightUV[1u] + 5f)) * (lightUV[1u] + 5f))));
+    thread = ((s + 13.1f) + (0.22f * lightUV.y));
+    narrow = exp((((-1.08f * thread) * thread)-((0.043f * (lightUV.y + 5f)) * (lightUV.y + 5f))));
     aperture = ((lobe * (0.14f + (0.86f * shoulder))) + (1.23f * narrow));
     if (aperture<0.00001f) {
         return 0f;
@@ -219,9 +219,9 @@ fn trenchClast(p_4: ptr<function, vec2<f32>>, seed: ptr<function, f32>) -> f32 {
     let sampleHashRead = trenchHash((&param_17));
     f_1 = (f_1 + ((vec2<f32>(_e58, sampleHashRead)-vec2(0.5f)) * 0.46f));
     q_1 = (mat2x2<f32>(vec2<f32>(cos(turn), sin(turn)), vec2<f32>(-(sin(turn)), cos(turn))) * f_1);
-    q_1[1u] = (q_1[1u] * (1.31f + (0.62f * size)));
-    d = (max(abs((q_1[0u] + (0.24f * q_1[1u]))), max(abs((q_1[1u]-(0.21f * q_1[0u]))), (0.72f * abs((q_1[0u]-q_1[1u]))))) / (0.1f + (0.14f * size)));
-    crown = min(((0.88f-(0.82f * q_1[0u]))-(0.33f * q_1[1u])), ((1f-(0.68f * d))-((0.32f * d) * d)));
+    q_1.y = (q_1.y * (1.31f + (0.62f * size)));
+    d = (max(abs((q_1.x + (0.24f * q_1.y))), max(abs((q_1.y-(0.21f * q_1.x))), (0.72f * abs((q_1.x-q_1.y))))) / (0.1f + (0.14f * size)));
+    crown = min(((0.88f-(0.82f * q_1.x))-(0.33f * q_1.y)), ((1f-(0.68f * d))-((0.32f * d) * d)));
     return(smoothstep(0.36f, 0.91f, size) * max(0f, crown));
 }
 
@@ -258,9 +258,9 @@ fn trenchCleavage(uv_2: ptr<function, vec2<f32>>) -> f32 {
     param_22 = (p_6 * 0.56f);
     let _e31 = trenchNoise((&param_22));
     slip = (_e31 * 0.74f);
-    a_3 = abs((fract((((0.83f * p_6[1u]) + (0.25f * p_6[0u])) + slip))-0.5f));
-    let _e46 = p_6[0u];
-    let _e49 = p_6[1u];
+    a_3 = abs((fract((((0.83f * p_6.y) + (0.25f * p_6.x)) + slip))-0.5f));
+    let _e46 = p_6.x;
+    let _e49 = p_6.y;
     param_23 = (p_6 * 0.84f);
     let _e54 = trenchNoise((&param_23));
     b_3 = abs((fract((((0.61f * _e46)-(0.22f * _e49)) + (0.63f * _e54)))-0.5f));
@@ -295,9 +295,9 @@ fn trenchFloor(p_7: ptr<function, vec2<f32>>) -> f32 {
     var param_30: vec2<f32>;
     var param_31: vec2<f32>;
     var param_32: vec2<f32>;
-    let _e15 = (*p_7)[0u];
-    let _e19 = (*p_7)[1u];
-    let _e22 = (*p_7)[0u];
+    let _e15 = (*p_7).x;
+    let _e19 = (*p_7).y;
+    let _e22 = (*p_7).x;
     param_30 = ((*p_7) * 0.26f);
     let _e30 = trenchNoise((&param_30));
     param_31 = (*p_7);
@@ -359,39 +359,39 @@ fn trenchRock(p_8: ptr<function, vec3<f32>>) -> f32 {
     var param_49: f32;
     var param_50: f32;
     var param_51: f32;
-    back = clamp(((-((*p_8)[2u]) + 9f) / 27f), 0f, 1f);
-    center = (((5.4f-(0.17f * (*p_8)[2u])) + (0.48f * ((*p_8)[1u] + 12f))) + (1.15f * sin(((0.14f * (*p_8)[2u]) + 0.7f))));
-    width = mix(12.4f, (1.66f + (0.53f * smoothstep(-8f, -2f, (*p_8)[1u]))), back);
-    leftSide = (((*p_8)[0u]-center) + width);
-    rightSide = (((center + width)-(2.6f * (1f-back)))-(*p_8)[0u]);
-    front = ((((*p_8)[2u] + 11.5f) + (0.27f * (*p_8)[0u]))-(0.24f * ((*p_8)[1u] + 8f)));
+    back = clamp(((-((*p_8).z) + 9f) / 27f), 0f, 1f);
+    center = (((5.4f-(0.17f * (*p_8).z)) + (0.48f * ((*p_8).y + 12f))) + (1.15f * sin(((0.14f * (*p_8).z) + 0.7f))));
+    width = mix(12.4f, (1.66f + (0.53f * smoothstep(-8f, -2f, (*p_8).y))), back);
+    leftSide = (((*p_8).x-center) + width);
+    rightSide = (((center + width)-(2.6f * (1f-back)))-(*p_8).x);
+    front = ((((*p_8).z + 11.5f) + (0.27f * (*p_8).x))-(0.24f * ((*p_8).y + 8f)));
     bankClearance = min(max((leftSide-5.1f), (front-3.1f)), (rightSide-2.9f));
     if (bankClearance>2f) {
         return bankClearance;
     }
-    uv_4 = vec2<f32>(((*p_8)[2u] + (0.34f * (*p_8)[1u])), ((*p_8)[1u]-(0.37f * (*p_8)[2u])));
-    let _e214 = (*p_8)[1u];
-    let _e217 = (*p_8)[0u];
-    let _e221 = (*p_8)[2u];
+    uv_4 = vec2<f32>(((*p_8).z + (0.34f * (*p_8).y)), ((*p_8).y-(0.37f * (*p_8).z)));
+    let _e214 = (*p_8).y;
+    let _e217 = (*p_8).x;
+    let _e221 = (*p_8).z;
     param_33 = (uv_4 * 0.14f);
     let _e226 = trenchNoise((&param_33));
     bedding = ((((0.34f * _e214) + (0.115f * _e217)) + (0.074f * _e221)) + (0.44f * _e226));
     course = fract(bedding);
-    param_34 = vec2<f32>(((0.24f * (*p_8)[2u]) + (0.13f * (*p_8)[0u])), floor(bedding));
+    param_34 = vec2<f32>(((0.24f * (*p_8).z) + (0.13f * (*p_8).x)), floor(bedding));
     let _e241 = trenchNoise((&param_34));
     joint = _e241;
     ledge = ((smoothstep(0.03f, 0.32f, course)-course) * (0.48f + (0.83f * joint)));
-    tip = (smoothstep(-5f, 5f, (*p_8)[0u]) * smoothstep(8f, 18f, -((*p_8)[2u])));
+    tip = (smoothstep(-5f, 5f, (*p_8).x) * smoothstep(8f, 18f, -((*p_8).z)));
     param_35 = (uv_4 * 0.16f);
     let _e260 = trenchNoise((&param_35));
     param_36 = (uv_4 * 0.63f);
     let _e265 = trenchNoise((&param_36));
     erosion = ((2.65f * (_e260-0.5f)) + (0.53f * (_e265-0.5f)));
-    shear = clamp(((0.22f * ((*p_8)[1u] + 8f))-(0.077f * ((*p_8)[2u] + 18f))), -0.83f, 1.48f);
-    spur = ((max(-0.62f, (1.19f-(0.66f * abs((((*p_8)[1u] + (0.26f * (*p_8)[2u])) + 11.7f))))) + (0.43f * sin(((0.91f * (*p_8)[1u]) + (0.24f * (*p_8)[2u]))))) + (0.28f * sin(((0.41f * (*p_8)[1u])-(0.45f * (*p_8)[2u])))));
+    shear = clamp(((0.22f * ((*p_8).y + 8f))-(0.077f * ((*p_8).z + 18f))), -0.83f, 1.48f);
+    spur = ((max(-0.62f, (1.19f-(0.66f * abs((((*p_8).y + (0.26f * (*p_8).z)) + 11.7f))))) + (0.43f * sin(((0.91f * (*p_8).y) + (0.24f * (*p_8).z))))) + (0.28f * sin(((0.41f * (*p_8).y)-(0.45f * (*p_8).z)))));
     left = (((leftSide-erosion)-(ledge * (1f-(0.93f * tip))))-(tip * (shear + spur)));
     let _e325 = front;
-    let _e327 = (*p_8)[0u];
+    let _e327 = (*p_8).x;
     param_37 = ((*p_8).xy * 0.28f);
     let _e335 = trenchNoise((&param_37));
     let _e338 = ledge;
@@ -402,23 +402,23 @@ fn trenchRock(p_8: ptr<function, vec3<f32>>) -> f32 {
     let _e345 = trenchBevel((&param_38), (&param_39), (&param_40));
     left = _e345;
     right = ((rightSide-erosion)-(ledge * (1f-(0.54f * tip))));
-    crown_1 = vec2<f32>(((*p_8)[0u] + (0.32f * (*p_8)[2u])), ((*p_8)[2u]-(0.16f * (*p_8)[0u])));
+    crown_1 = vec2<f32>(((*p_8).x + (0.32f * (*p_8).z)), ((*p_8).z-(0.16f * (*p_8).x)));
     param_41 = (crown_1 * vec2<f32>(0.19f, 0.28f));
     let _e370 = trenchNoise((&param_41));
     param_42 = (crown_1 * 0.73f);
     let _e373 = trenchNoise((&param_42));
     relief = (_e370 + (0.38f * _e373));
-    cap = min(-0.12f, (((-1.34f + (0.93f * sin(((0.15f * (*p_8)[0u]) + (0.072f * (*p_8)[2u]))))) + (0.48f * sin(((0.23f * (*p_8)[2u])-(0.08f * (*p_8)[0u]))))) + (1.51f * (relief-0.69f))));
-    cut = (clamp((((0.15f * ((*p_8)[0u] + 18f)) + (0.82f * sin((0.34f * (*p_8)[0u])))) + (1.05f * (0.68f-relief))), 0f, 5.1f) * smoothstep(-24f, -10f, (*p_8)[2u]));
-    rear = (((-((*p_8)[2u])-25f) + (1.4f * sin((0.21f * (*p_8)[0u])))) + (tip * ((0.23f * ((*p_8)[1u] + 9f)) + (0.64f * sin(((0.25f * (*p_8)[1u]) + (0.17f * (*p_8)[0u])))))));
-    let _e448 = (*p_8)[1u];
+    cap = min(-0.12f, (((-1.34f + (0.93f * sin(((0.15f * (*p_8).x) + (0.072f * (*p_8).z))))) + (0.48f * sin(((0.23f * (*p_8).z)-(0.08f * (*p_8).x))))) + (1.51f * (relief-0.69f))));
+    cut = (clamp((((0.15f * ((*p_8).x + 18f)) + (0.82f * sin((0.34f * (*p_8).x)))) + (1.05f * (0.68f-relief))), 0f, 5.1f) * smoothstep(-24f, -10f, (*p_8).z));
+    rear = (((-((*p_8).z)-25f) + (1.4f * sin((0.21f * (*p_8).x)))) + (tip * ((0.23f * ((*p_8).y + 9f)) + (0.64f * sin(((0.25f * (*p_8).y) + (0.17f * (*p_8).x)))))));
+    let _e448 = (*p_8).y;
     let _e449 = cap;
     let _e451 = cut;
     param_43 = left;
     param_44 = ((_e448-_e449) + _e451);
     param_45 = 1.05f;
     let _e454 = trenchBevel((&param_43), (&param_44), (&param_45));
-    let _e456 = (*p_8)[1u];
+    let _e456 = (*p_8).y;
     let _e457 = cap;
     param_46 = right;
     param_47 = (_e456-_e457);
@@ -429,7 +429,7 @@ fn trenchRock(p_8: ptr<function, vec3<f32>>) -> f32 {
     param_50 = rear;
     param_51 = 0.71f;
     let sampleBevelRead = trenchBevel((&param_49), (&param_50), (&param_51));
-    return max(sampleBevelRead, max(((*p_8)[2u]-45f), (abs((*p_8)[0u])-46f)));
+    return max(sampleBevelRead, max(((*p_8).z-45f), (abs((*p_8).x)-46f)));
 }
 
 // The submerged sill screens distant water behind the foreground cleft.
@@ -446,17 +446,17 @@ fn trenchBanks(p_9: ptr<function, vec3<f32>>) -> f32 {
     param_52 = (*p_9);
     let _e29 = trenchRock((&param_52));
     bank = _e29;
-    if ((*p_9)[2u]>-25f) {
+    if ((*p_9).z>-25f) {
         return bank;
     }
-    strike = ((*p_9)[0u] + (0.28f * (*p_9)[2u]));
+    strike = ((*p_9).x + (0.28f * (*p_9).z));
     let _e40 = strike;
-    param_53 = vec2<f32>((0.22f * strike), (0.12f * (*p_9)[2u]));
+    param_53 = vec2<f32>((0.22f * strike), (0.12f * (*p_9).z));
     let _e51 = trenchNoise((&param_53));
     crest = ((-11.75f + (0.96f * sin((0.22f * _e40)))) + (1.62f * _e51));
-    face = (((((*p_9)[2u] + 35.2f) + (0.19f * ((*p_9)[0u]-9f))) + (0.41f * ((*p_9)[1u] + 11f))) + (1.2f * sin((0.31f * strike))));
+    face = (((((*p_9).z + 35.2f) + (0.19f * ((*p_9).x-9f))) + (0.41f * ((*p_9).y + 11f))) + (1.2f * sin((0.31f * strike))));
     let _e72 = bank;
-    let _e74 = (*p_9)[1u];
+    let _e74 = (*p_9).y;
     let _e75 = crest;
     param_54 = face;
     param_55 = (_e74-_e75);
@@ -470,9 +470,9 @@ fn trenchField(p_10: ptr<function, vec3<f32>>) -> f32 {
     var bedClearance: f32;
     var param_57: vec2<f32>;
     var param_58: vec3<f32>;
-    bedClearance = (((*p_10)[1u] + 11.15f) + (0.074f * (*p_10)[0u]));
+    bedClearance = (((*p_10).y + 11.15f) + (0.074f * (*p_10).x));
     if (bedClearance<1f) {
-        let _e19 = (*p_10)[1u];
+        let _e19 = (*p_10).y;
         param_57 = (*p_10).xz;
         let _e22 = trenchFloor((&param_57));
         bedClearance = (_e19-_e22);
@@ -656,26 +656,26 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
     light = (day * mix(1f, 0.49f, storm));
     clear = (1f-storm);
     deep = mix(vec3<f32>(0.001f, 0.006f, 0.007f), vec3<f32>(0.009f, 0.071f, 0.071f), vec3(light));
-    let _e411 = ((*rd_1)[1u]>0.002f);
+    let _e411 = ((*rd_1).y>0.002f);
     phi_1611_ = _e411;
     if _e411{
-        phi_1611_ = ((*ro_1)[1u]<0f);
+        phi_1611_ = ((*ro_1).y<0f);
     }
     if phi_1611_{
-        local = (-((*ro_1)[1u]) / (*rd_1)[1u]);
+        local = (-((*ro_1).y) / (*rd_1).y);
     }else{
         local = 10000f;
     }
     surface = local;
     stop = min(83f, surface);
     first = 0f;
-    let _e428 = ((*ro_1)[1u]>0.05f);
+    let _e428 = ((*ro_1).y>0.05f);
     phi_1637_ = _e428;
     if _e428{
-        phi_1637_ = ((*rd_1)[1u]<-0.002f);
+        phi_1637_ = ((*rd_1).y<-0.002f);
     }
     if phi_1637_{
-        first = max(0f, ((0.05f-(*ro_1)[1u]) / (*rd_1)[1u]));
+        first = max(0f, ((0.05f-(*ro_1).y) / (*rd_1).y));
     }
     hit = 10000f;
     prev = first;
@@ -732,17 +732,17 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
     terminal = min(hit, surface);
     (*travel) = min(terminal, 83f);
     p_11 = ((*ro_1) + ((*rd_1) * (*travel)));
-    exitLight = exp(((-0.012f * abs((p_11[0u]-11f)))-(0.018f * max(0f, (p_11[2u] + 28f)))));
-    skyAccess = smoothstep(-0.24f, 0.24f, (*rd_1)[1u]);
+    exitLight = exp(((-0.012f * abs((p_11.x-11f)))-(0.018f * max(0f, (p_11.z + 28f)))));
+    skyAccess = smoothstep(-0.24f, 0.24f, (*rd_1).y);
     distant = mix(deep, mix(vec3<f32>(0.006f, 0.023f, 0.027f), vec3<f32>(0.033f, 0.56f, 0.52f), vec3(light)), vec3((exitLight * (0.13f + (0.87f * skyAccess)))));
-    if ((*rd_1)[2u]<-0.02f) {
-        sillDistance = ((-25f-(*ro_1)[2u]) / (*rd_1)[2u]);
+    if ((*rd_1).z<-0.02f) {
+        sillDistance = ((-25f-(*ro_1).z) / (*rd_1).z);
         let _e542 = sillDistance;
         let _e544 = sillDistance;
         if ((_e542>0f)&&(_e544<83f)) {
             sill = ((*ro_1) + ((*rd_1) * sillDistance));
-            high = smoothstep(-13f, -0.8f, sill[1u]);
-            inlet = exp((-0.13f * abs(((sill[0u]-(0.31f * sill[1u]))-13.2f))));
+            high = smoothstep(-13f, -0.8f, sill.y);
+            inlet = exp((-0.13f * abs(((sill.x-(0.31f * sill.y))-13.2f))));
             distant = mix(deep, distant, vec3((0.29f + (high * (0.31f + (0.58f * inlet))))));
             distant = (distant + (((vec3<f32>(0.028f, 0.16f, 0.11f) * day) * inlet) * (0.19f + (0.81f * high))));
         }
@@ -769,7 +769,7 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
         let _e625 = trenchBanks((&param_67));
         rockDistance = _e625;
         let _e626 = rockDistance;
-        let _e628 = p_11[1u];
+        let _e628 = p_11.y;
         param_68 = p_11.xz;
         let _e631 = trenchFloor((&param_68));
         wall = (_e626<(_e628-_e631));
@@ -778,10 +778,10 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
         let _e638 = wall;
         phi_1945_ = _e638;
         if _e638{
-            phi_1945_ = (an[1u]<max(an[0u], an[2u]));
+            phi_1945_ = (an.y<max(an.x, an.z));
         }
         if phi_1945_{
-            if (an[0u]>an[2u]) {
+            if (an.x>an.z) {
                 local_1 = p_11.zy;
             }else{
                 local_1 = p_11.xy;
@@ -799,9 +799,9 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
         let _e670 = trenchNoise((&param_71));
         grain = (_e670 * clamp((1f-(pix * 5f)), 0.36f, 1f));
         if wall{
-            layers = (((((p_11[1u] * 0.85f) + (0.34f * p_11[2u])) + (0.35f * p_11[0u])) + (1.8f * coarse)) + (0.34f * fine));
+            layers = (((((p_11.y * 0.85f) + (0.34f * p_11.z)) + (0.35f * p_11.x)) + (1.8f * coarse)) + (0.34f * fine));
             joint_1 = abs((fract(layers)-0.5f));
-            split = abs((fract((((((0.17f * p_11[2u])-(0.34f * p_11[1u])) + (0.24f * p_11[0u])) + (0.72f * coarse)) + (0.18f * fine)))-0.5f));
+            split = abs((fract((((((0.17f * p_11.z)-(0.34f * p_11.y)) + (0.24f * p_11.x)) + (0.72f * coarse)) + (0.18f * fine)))-0.5f));
             seams = mix(0.62f, 1f, smoothstep(0.008f, 0.044f, min(joint_1, split)));
             param_72 = ((uv_5 * 0.7f) + vec2(coarse));
             let _e728 = trenchNoise((&param_72));
@@ -813,27 +813,27 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
             param_74 = ((uv_5 * 3.4f) + vec2<f32>(0.11f, 0.19f));
             let _e740 = trenchCleavage((&param_74));
             cutLight = clamp(((_e736-_e740) * 2.65f), -0.37f, 0.47f);
-            let _e745 = p_11[1u];
-            let _e748 = p_11[0u];
-            let _e752 = p_11[2u];
-            param_75 = (vec2<f32>((p_11[2u] + (0.34f * p_11[1u])), (p_11[1u]-(0.37f * p_11[2u]))) * 0.14f);
+            let _e745 = p_11.y;
+            let _e748 = p_11.x;
+            let _e752 = p_11.z;
+            param_75 = (vec2<f32>((p_11.z + (0.34f * p_11.y)), (p_11.y-(0.37f * p_11.z))) * 0.14f);
             let _e769 = trenchNoise((&param_75));
             bedding_1 = ((((0.34f * _e745) + (0.115f * _e748)) + (0.074f * _e752)) + (0.44f * _e769));
             damp = (1f-(0.46f * exp((-9f * fract(bedding_1)))));
             facet = (((((((0.28f + (0.65f * coarse)) + (0.4f * fine)) + (0.21f * grain)) + (0.37f * fracture)) + cutLight) * seams) * damp);
             bed = (mix(vec3<f32>(0.034f, 0.056f, 0.056f), vec3<f32>(0.162f, 0.174f, 0.118f), vec3(smoothstep(0.42f, 0.79f, (coarse + (0.13f * fine))))) * facet);
         }else{
-            param_76 = (vec2<f32>(((0.46f * p_11[0u]) + (0.25f * p_11[2u])), (0.19f * p_11[2u]))-vec2((coarse * 0.46f)));
+            param_76 = (vec2<f32>(((0.46f * p_11.x) + (0.25f * p_11.z)), (0.19f * p_11.z))-vec2((coarse * 0.46f)));
             let _e820 = trenchNoise((&param_76));
             fines = _e820;
             grains = (((0.44f + (0.67f * fine)) + (0.42f * grain)) + (0.19f * fines));
-            ripples = (0.5f + (0.5f * sin(((((4.1f * p_11[0u]) + (1.7f * p_11[2u])) + (5.6f * coarse)) + (0.7f * sin((0.7f * p_11[2u])))))));
+            ripples = (0.5f + (0.5f * sin(((((4.1f * p_11.x) + (1.7f * p_11.z)) + (5.6f * coarse)) + (0.7f * sin((0.7f * p_11.z)))))));
             param_77 = p_11.xz;
             let _e851 = trenchPebble((&param_77));
             chip = smoothstep(0.06f, 0.22f, _e851);
             bed = mix(((vec3<f32>(0.178f, 0.188f, 0.147f) * grains) * (0.78f + ((0.4f * ripples) * smoothstep(0.2f, 0.69f, fines)))), (vec3<f32>(0.109f, 0.126f, 0.103f) * (0.66f + (0.76f * fine))), vec3(chip));
         }
-        beamDepth = clamp((-(p_11[1u]) * 0.56f), 1.3f, 8f);
+        beamDepth = clamp((-(p_11.y) * 0.56f), 1.3f, 8f);
         param_78 = (p_11 + (vec3<f32>(-0.49f, 0.859f, 0.146f) * beamDepth));
         let _e878 = trenchBanks((&param_78));
         open = smoothstep(-0.31f, 0.48f, _e878);
@@ -843,22 +843,22 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
             let _e888 = trenchFractal((&param_79));
             incidence = (incidence * (0.33f + (0.67f * _e888)));
         }
-        param_80 = ((vec2<f32>((p_11[0u] + (0.48f * p_11[1u])), (p_11[2u]-(0.23f * p_11[1u]))) * 0.135f) + (vec2<f32>(0.011f, -0.006f) * (*time_3)));
+        param_80 = ((vec2<f32>((p_11.x + (0.48f * p_11.y)), (p_11.z-(0.23f * p_11.y))) * 0.135f) + (vec2<f32>(0.011f, -0.006f) * (*time_3)));
         let _e910 = trenchFractal((&param_80));
         slant = _e910;
-        beam = (smoothstep(0.27f, 0.72f, slant) * (0.72f + (0.28f * cos((((0.65f * p_11[0u]) + (0.31f * p_11[2u])) + ((*time_3) * 0.16f))))));
-        tile = (((p_11.xz * 1.63f) + (vec2<f32>(0.16f, -0.21f) * p_11[1u])) + vec2<f32>(fine, coarse));
+        beam = (smoothstep(0.27f, 0.72f, slant) * (0.72f + (0.28f * cos((((0.65f * p_11.x) + (0.31f * p_11.z)) + ((*time_3) * 0.16f))))));
+        tile = (((p_11.xz * 1.63f) + (vec2<f32>(0.16f, -0.21f) * p_11.y)) + vec2<f32>(fine, coarse));
         let _e938 = (*time_3);
         param_81 = tile;
         param_82 = (_e938 * 0.64f);
         let _e941 = trenchCaustic((&param_81), (&param_82));
         cc = ((_e941 * smoothstep(0.37f, 0.72f, coarse)) * (0.25f + (0.75f * fine)));
-        opening = (1f-(0.86f * smoothstep(-6f, 9f, p_11[0u])));
+        opening = (1f-(0.86f * smoothstep(-6f, 9f, p_11.x)));
         param_83 = p_11;
         param_84 = (*time_3);
         let _e956 = trenchSunGate((&param_83), (&param_84));
         gate = (_e956 * open);
-        waterDepth = max(-(p_11[1u]), 0f);
+        waterDepth = max(-(p_11.y), 0f);
         sunBeam = exp((vec3<f32>(0.039f, 0.025f, 0.032f) * -(waterDepth)));
         lit = (((incidence * ((0.15f + (0.7f * beam)) + ((0.98f * cc) * clear))) * opening) * (0.4f + (0.6f * clear)));
         albedo = (bed * (vec3<f32>(0.037f, 0.116f, 0.105f) + ((vec3<f32>(0.054f, 0.126f, 0.108f) + ((sunBeam * vec3<f32>(0.89f, 1.15f, 0.82f)) * lit)) * light)));
@@ -878,15 +878,15 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
         }else{
             albedo = (albedo + ((((bed * sunBeam) * light) * (0.11f + (0.41f * gate))) * incidence));
         }
-        bottomPath = (smoothstep(15f, 48f, hit) * (1f-smoothstep(-14f, -7f, (0.5f * (p_11[1u] + (*ro_1)[1u])))));
+        bottomPath = (smoothstep(15f, 48f, hit) * (1f-smoothstep(-14f, -7f, (0.5f * (p_11.y + (*ro_1).y)))));
         transmittance = exp((((vec3<f32>(0.037f, 0.023f, 0.027f) + vec3((0.009f * storm))) + vec3((0.013f * bottomPath))) * -(hit)));
-        haze = ((deep * vec3<f32>(0.78f, (1.33f + (0.2f * storm)), 1.11f)) * (0.52f + (0.79f * clamp(((-(p_11[2u]) + 6f) / 40f), 0f, 1f))));
+        haze = ((deep * vec3<f32>(0.78f, (1.33f + (0.2f * storm)), 1.11f)) * (0.52f + (0.79f * clamp(((-(p_11.z) + 6f) / 40f), 0f, 1f))));
         haze = (haze + ((mix(vec3<f32>(0.002f, 0.013f, 0.013f), vec3<f32>(0.015f, 0.089f, 0.073f), vec3(light)) * bottomPath) * exitLight));
         col = mix(haze, albedo, transmittance);
-        apertureGlow = mix(deep, distant, vec3(smoothstep(19f, 35f, -(p_11[2u]))));
+        apertureGlow = mix(deep, distant, vec3(smoothstep(19f, 35f, -(p_11.z))));
         col = mix(col, apertureGlow, vec3(smoothstep(39f, 80f, hit)));
-        recess = (smoothstep(8f, 26f, -(p_11[2u])) * exp((-0.16f * abs(((p_11[0u]-(0.32f * p_11[1u]))-13f)))));
-        col = (col + (((vec3<f32>(0.021f, 0.112f, 0.096f) * light) * recess) * (0.3f + (0.7f * smoothstep(-14f, -2f, p_11[1u])))));
+        recess = (smoothstep(8f, 26f, -(p_11.z)) * exp((-0.16f * abs(((p_11.x-(0.32f * p_11.y))-13f)))));
+        col = (col + (((vec3<f32>(0.021f, 0.112f, 0.096f) * light) * recess) * (0.3f + (0.7f * smoothstep(-14f, -2f, p_11.y)))));
         (*visibility) = (1f-smoothstep(46f, 78f, length(p_11.xz)));
     }else{
         if (surface<83f) {
@@ -927,7 +927,7 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
             let _e1243 = trenchNoise((&param_99));
             ruffles = (vec2<f32>(_e1234, _e1243)-vec2(0.5f));
             grad = (grad + ((cap_1 * 1.02f) + (ruffles * 0.58f)));
-            interfaceN = normalize(vec3<f32>(-(grad[0u]), 1f, -(grad[1u])));
+            interfaceN = normalize(vec3<f32>(-(grad.x), 1f, -(grad.y)));
             cosI = clamp(dot((*rd_1), interfaceN), 0f, 1f);
             skyWindow = smoothstep(0.617f, 0.739f, cosI);
             glancing = smoothstep(0.13f, 0.65f, cosI);
@@ -937,8 +937,8 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
             glint = pow(max(0f, dot(normalize(((*rd_1) + vec3<f32>(-0.49f, 0.859f, 0.146f))), interfaceN)), 21f);
             reflected = mix(vec3<f32>(0.011f, 0.045f, 0.046f), vec3<f32>(0.08f, 0.23f, 0.16f), vec3((glancing * (0.33f + (0.67f * pool)))));
             interfaceColor = ((reflected + (vec3<f32>(0.57f, 0.81f, 0.63f) * (skyWindow * (0.43f + (0.76f * pool))))) + (vec3<f32>(0.21f, 0.39f, 0.25f) * glint));
-            haze_1 = mix((deep * 0.86f), distant, vec3((0.19f + (0.57f * smoothstep(7f, 36f, -(p_11[2u]))))));
-            transmitted = (exp((-(surface) * (0.027f + (0.013f * storm)))) * smoothstep(0.09f, 0.4f, (*rd_1)[1u]));
+            haze_1 = mix((deep * 0.86f), distant, vec3((0.19f + (0.57f * smoothstep(7f, 36f, -(p_11.z))))));
+            transmitted = (exp((-(surface) * (0.027f + (0.013f * storm)))) * smoothstep(0.09f, 0.4f, (*rd_1).y));
             surfaceLight = mix(haze_1, ((interfaceColor * (0.07f + light)) * mix(1f, 0.47f, storm)), vec3(transmitted));
             col = mix(surfaceLight, distant, vec3(smoothstep(49f, 83f, surface)));
         }
@@ -969,7 +969,7 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
                 param_109 = (1.16f + (0.25f * sin(((_e1366 * 0.29f)-(_e1368 * 0.08f)))));
                 let _e1378 = trenchTube((&param_105), (&param_106), (&param_107), (&param_108), (&param_109));
                 slice = _e1378;
-                if (slice[0u]<closest[0u]) {
+                if (slice.x<closest.x) {
                     closest = slice;
                 }
                 a_5 = b_5;
@@ -981,10 +981,10 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
                 i_2 = (i_2 + 1i);
             }
         }
-        shadow = ((visit * smoothstep(0.04f, 0.72f, closest[1u])) * smoothstep(0f, 1.1f, ((*travel)-closest[0u])));
+        shadow = ((visit * smoothstep(0.04f, 0.72f, closest.y)) * smoothstep(0f, 1.1f, ((*travel)-closest.x)));
         col = mix(col, mix(deep, distant, vec3(0.13f)), vec3((shadow * 0.84f)));
         if (shadow>0.5f) {
-            (*travel) = closest[0u];
+            (*travel) = closest.x;
         }
         (*visibility) = max((*visibility), shadow);
     }
@@ -1003,10 +1003,10 @@ fn trenchRadiance(ro_1: ptr<function, vec3<f32>>, rd_1: ptr<function, vec3<f32>>
             if (gate_1==0f) {
                 continue;
             }
-            param_112 = (((q_2.xz * 0.29f) + (vec2<f32>(0.15f, -0.19f) * q_2[1u])) + vec2<f32>(((*time_3) * 0.024f), 0f));
+            param_112 = (((q_2.xz * 0.29f) + (vec2<f32>(0.15f, -0.19f) * q_2.y)) + vec2<f32>(((*time_3) * 0.024f), 0f));
             let _e1445 = trenchNoise((&param_112));
             fines_1 = (0.55f + (0.45f * _e1445));
-            extinction = exp(((-(along_1) * (0.038f + (0.016f * storm))) + (min(q_2[1u], 0f) * 0.039f)));
+            extinction = exp(((-(along_1) * (0.038f + (0.016f * storm))) + (min(q_2.y, 0f) * 0.039f)));
             shafts = (shafts + ((gate_1 * fines_1) * extinction));
             continue;
         }else{
@@ -1037,7 +1037,7 @@ fn traceWaterColumn() {
     let _e23 = unnamed.uInvVP;
     let _e27 = ((vUv_1 * 2f)-vec2(1f));
     ray = (_e23 * vec4<f32>(_e27.x, _e27.y, 1f, 1f));
-    d_1 = normalize((ray.xyz / vec3(ray[3u])));
+    d_1 = normalize((ray.xyz / vec3(ray.w)));
     param_113 = unnamed.uEye;
     param_114 = d_1;
     param_115 = unnamed.uT;
@@ -1050,7 +1050,7 @@ fn traceWaterColumn() {
     let viewProjectionRead = unnamed.uVP;
     let _e62 = (unnamed.uCamPos + (d_1 * travel_1));
     clip = (viewProjectionRead * vec4<f32>(_e62.x, _e62.y, _e62.z, 1f));
-    gl_FragDepth = clamp((0.5f + ((0.5f * clip[2u]) / clip[3u])), 0f, 1f);
+    gl_FragDepth = clamp((0.5f + ((0.5f * clip.z) / clip.w)), 0f, 1f);
     return;
 }
 

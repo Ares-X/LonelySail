@@ -68,11 +68,11 @@ fn shadeIceSlab() {
     face = normalize(cross(dpdx(vWorld_1), dpdy(vWorld_1)));
     view = normalize(unnamed.uEye - vWorld_1);
     face = faceForward(face, -view, face);
-    uv = (vIce_1.xz + vec2(0.44f * vIce_1[1u])) * 0.27f + vec2(vSeed_1 * 17f);
+    uv = (vIce_1.xz + vec2(0.44f * vIce_1.y)) * 0.27f + vec2(vSeed_1 * 17f);
     grain = textureSample(uGrain_image, uGrain_sampler, uv * 1.8f).w;
     fleck = textureSample(uGrain_image, uGrain_sampler, uv * 3.7f).y;
     drift = textureSample(uGrain_image, uGrain_sampler, uv * 0.75f + vec2<f32>(vSeed_1 * 4.1f, grain * 0.15f)).x;
-    baseN = normalize(mix(face, vec3<f32>(0f, 1f, 0f), vec3(smoothstep(0.06f, 0.22f, vLevel_1) * smoothstep(0.52f, 0.92f, face[1u]) * 0.58f)));
+    baseN = normalize(mix(face, vec3<f32>(0f, 1f, 0f), vec3(smoothstep(0.06f, 0.22f, vLevel_1) * smoothstep(0.52f, 0.92f, face.y) * 0.58f)));
     bump = 0.042f * drift + 0.028f * grain + 0.016f * fleck;
     dx = dpdx(vWorld_1);
     dy = dpdy(vWorld_1);
@@ -83,21 +83,21 @@ fn shadeIceSlab() {
     N = normalize(baseN - grad / vec3(1f + 1.8f * length(grad)));
     // Snow stays bright on top; wet ice remains translucent along the fractured rim.
     wetRim = 1f - smoothstep(-0.01f, 0.12f, vLevel_1);
-    frost = smoothstep(0.05f, 0.25f, vLevel_1) * smoothstep(0.34f, 0.84f, N[1u]) * (0.32f + 0.62f * grain) * (1f - 0.92f * wetRim);
+    frost = smoothstep(0.05f, 0.25f, vLevel_1) * smoothstep(0.34f, 0.84f, N.y) * (0.32f + 0.62f * grain) * (1f - 0.92f * wetRim);
     glass = mix(vec3<f32>(0.018f, 0.098f, 0.138f), vec3<f32>(0.095f, 0.255f, 0.295f), vec3(0.42f * vSeed_1 + 0.58f * grain));
     glass = glass * mix(1f, 0.64f, wetRim);
     snow = mix(vec3<f32>(0.24f, 0.39f, 0.48f), vec3<f32>(0.68f, 0.76f, 0.8f), vec3(smoothstep(0.16f, 0.84f, 0.48f * drift + 0.32f * grain + 0.2f * fleck)));
     surface = mix(glass, snow, vec3(frost));
     ndl = max(0f, dot(N, unnamed.uSun));
     ndm = max(0f, dot(N, unnamed.uMoon));
-    light = unnamed.uAmbient * (0.42f + 0.52f * max(N[1u], 0f)) + unnamed.uDirect * (0.08f + 0.84f * ndl) + unnamed.uMoonlight * (0.09f + 0.7f * ndm);
+    light = unnamed.uAmbient * (0.42f + 0.52f * max(N.y, 0f)) + unnamed.uDirect * (0.08f + 0.84f * ndl) + unnamed.uMoonlight * (0.09f + 0.7f * ndm);
     back = pow(clamp(dot(-view, unnamed.uSun), 0f, 1f), 3f);
     rimThin = 1f - smoothstep(0.03f, 0.42f, abs(vLevel_1 - 0.06f));
     sss = vec3<f32>(0.028f, 0.24f, 0.3f) * (unnamed.uDirect * (0.24f + 0.58f * back) + unnamed.uAmbient * 0.3f) * (1f - frost * 0.84f) * (0.42f + 0.58f * rimThin);
     ndv = clamp(dot(N, view), 0f, 1f);
     fr = (0.028f + 0.6f * pow(1f - ndv, 3.6f)) * mix(0.98f, 0.12f, frost);
     reflDir = reflect(-view, N);
-    skyEnv = mix(unnamed.uAmbient * vec3<f32>(0.48f, 0.76f, 0.92f), unnamed.uFog * 1.15f, vec3(smoothstep(-0.12f, 0.55f, reflDir[1u])));
+    skyEnv = mix(unnamed.uAmbient * vec3<f32>(0.48f, 0.76f, 0.92f), unnamed.uFog * 1.15f, vec3(smoothstep(-0.12f, 0.55f, reflDir.y)));
     Hs = normalize(unnamed.uSun + view);
     Hm = normalize(unnamed.uMoon + view);
     spec = pow(max(dot(N, Hs), 0f), mix(84f, 22f, frost)) * mix(0.65f, 0.07f, frost) * ndl;
@@ -113,7 +113,7 @@ fn shadeIceSlab() {
         if vLevel_1 > 0.04f {
             discard;
         }
-        alpha = 0.76f * exp(-max(0f, -vLevel_1) * 1.35f) * (0.44f + 0.56f * max(view[1u], 0f));
+        alpha = 0.76f * exp(-max(0f, -vLevel_1) * 1.35f) * (0.44f + 0.56f * max(view.y, 0f));
         col = mix(col, (unnamed.uAmbient * 0.82f + unnamed.uDirect * 0.3f) * vec3<f32>(0.036f, 0.27f, 0.31f), vec3(0.74f));
     } else {
         let reflectionPassEnabled = unnamed.uPass > 1.5f;

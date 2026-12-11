@@ -61,34 +61,34 @@ fn positionFishingTackle() {
     vLocal = position;
     vM = meshMaterial;
     let isCatch = (unnamed.uKind == 1f);
-    let animateEel = isCatch && (unnamed.uPose[2u] > 0.5f);
+    let animateEel = isCatch && (unnamed.uPose.z > 0.5f);
     // The eel undulates along the body; the other catches keep the flex at their tail.
     if animateEel {
-        let wave = eelWave(position[2u], unnamed.uPose[1u], unnamed.uPose[0u]);
+        let wave = eelWave(position[2u], unnamed.uPose.y, unnamed.uPose.x);
         position[0u] = (position[0u] + wave[0u]);
         normal[2u] = (normal[2u] - (normal[0u] * wave[1u]));
     } else {
         if (unnamed.uKind == 1f) {
             let tailLength = max((0.26f - position[2u]), 0f);
-            let bendPhase = unnamed.uPose[1u] - (8f * position[2u]);
-            let flex = ((unnamed.uPose[0u] * tailLength) * tailLength) * sin(bendPhase);
-            normal[2u] = (normal[2u] + ((normal[0u] * unnamed.uPose[0u]) * (((2f * tailLength) * sin(bendPhase)) + (((8f * tailLength) * tailLength) * cos(bendPhase)))));
+            let bendPhase = unnamed.uPose.y - (8f * position[2u]);
+            let flex = ((unnamed.uPose.x * tailLength) * tailLength) * sin(bendPhase);
+            normal[2u] = (normal[2u] + ((normal[0u] * unnamed.uPose.x) * (((2f * tailLength) * sin(bendPhase)) + (((8f * tailLength) * tailLength) * cos(bendPhase)))));
             position[0u] = (position[0u] + flex);
         } else {
             if (unnamed.uKind == 2f) {
                 let vertexId = f32(meshVertex);
-                let entersReel = (vertexId >= unnamed.uWheelParts[0u]);
-                let insideReel = entersReel && (vertexId < unnamed.uWheelParts[3u]);
+                let entersReel = (vertexId >= unnamed.uWheelParts.x);
+                let insideReel = entersReel && (vertexId < unnamed.uWheelParts.w);
                 // The handle pivots independently of the spool. The glove follows the handle pin.
                 if insideReel {
-                    let crank = vertexId >= unnamed.uWheelParts[2u];
+                    let crank = vertexId >= unnamed.uWheelParts.z;
                     if crank {
-                        jointAngle = unnamed.uTurns[2u];
+                        jointAngle = unnamed.uTurns.z;
                     } else {
-                        if (vertexId < unnamed.uWheelParts[1u]) {
-                            reelAngle = unnamed.uTurns[0u];
+                        if (vertexId < unnamed.uWheelParts.y) {
+                            reelAngle = unnamed.uTurns.x;
                         } else {
-                            reelAngle = unnamed.uTurns[1u];
+                            reelAngle = unnamed.uTurns.y;
                         }
                         jointAngle = reelAngle;
                     }
@@ -111,15 +111,15 @@ fn positionFishingTackle() {
                             let spoolNormal = (rotation * normal.xy);
                             normal[0u] = spoolNormal.x;
                             normal[1u] = spoolNormal.y;
-                            if (vertexId < unnamed.uWheelParts[1u]) {
-                                position[2u] = (position[2u] + (0.008f * sin(unnamed.uTurns[2u])));
+                            if (vertexId < unnamed.uWheelParts.y) {
+                                position[2u] = (position[2u] + (0.008f * sin(unnamed.uTurns.z)));
                             }
                         }
                     }
                 }
-                if (vertexId >= unnamed.uPalm[0u]) {
+                if (vertexId >= unnamed.uPalm.x) {
                     let distal = 1f - smoothstep(0.09f, 0.55f, -(position[2u]));
-                    let pin = mat2x2<f32>(vec2<f32>(cos(unnamed.uTurns[2u]), sin(unnamed.uTurns[2u])), vec2<f32>(-(sin(unnamed.uTurns[2u])), cos(unnamed.uTurns[2u]))) * vec2<f32>(-0.045f, -0.041f);
+                    let pin = mat2x2<f32>(vec2<f32>(cos(unnamed.uTurns.z), sin(unnamed.uTurns.z)), vec2<f32>(-(sin(unnamed.uTurns.z)), cos(unnamed.uTurns.z))) * vec2<f32>(-0.045f, -0.041f);
                     let faceNormalZ = normal[2u];
                     if (position[2u] < -0.05f) {
                         cuffBend = (2f * normal[0u]);
@@ -130,21 +130,21 @@ fn positionFishingTackle() {
                     position = (vec3<f32>(-(position[2u]), position[1u], (-(position[0u]) + (2f * min(0f, (position[2u] + 0.05f))))) * 0.85f);
                     let rotatedPin = pin;
                     position = (position + (vec3<f32>(0.081f, -0.09f, 0.09f) + (vec3<f32>(0f, rotatedPin.x, rotatedPin.y) * distal)));
-                    position = (position + (vec3<f32>(0.58f, -0.52f, -0.32f) * (1f - unnamed.uPalm[1u])));
+                    position = (position + (vec3<f32>(0.58f, -0.52f, -0.32f) * (1f - unnamed.uPalm.y)));
                 } else {
                     if (position[2u] > 0.27f) {
-                        let tipBandActive = (unnamed.uPose[3u] > 0.5f);
-                        let pastTipBand = tipBandActive && (position[2u] > (0.82f * unnamed.uPose[2u]));
+                        let tipBandActive = (unnamed.uPose.w > 0.5f);
+                        let pastTipBand = tipBandActive && (position[2u] > (0.82f * unnamed.uPose.z));
                         let pastPaintedTip = pastTipBand;
                         let paintNonMetal = pastPaintedTip && (vM != 3f);
                         let paintedTipMaterial = paintNonMetal;
                         let paintRodStripe = paintedTipMaterial && (abs(position[1u]) < 0.012f);
                         if paintRodStripe {
-                            let band = fract(((unnamed.uPose[2u] - position[2u]) / 0.095f));
+                            let band = fract(((unnamed.uPose.z - position[2u]) / 0.095f));
                             vC = select(vec3<f32>(0.92f, 0.105f, 0.026f), vec3<f32>(0.92f, 0.74f, 0.46f), vec3((band < 0.5f)));
                             vM = 6f;
                         }
-                        let blankZ = clamp(((position[2u] - 0.27f) / (unnamed.uPose[2u] - 0.27f)), 0f, 1f) * 16f;
+                        let blankZ = clamp(((position[2u] - 0.27f) / (unnamed.uPose.z - 0.27f)), 0f, 1f) * 16f;
                         let blankSegment = min(15i, i32(blankZ));
                         let forward = normalize(((unnamed.uBlank[(blankSegment + 1i)]) - unnamed.uBlank[blankSegment]));
                         let right = normalize(vec3<f32>(forward[2u], 0f, -(forward[0u])));
@@ -155,10 +155,10 @@ fn positionFishingTackle() {
                 }
             } else {
                 if (unnamed.uKind == 3f) {
-                    let lineFraction = meshPosition[2u];
+                    let lineFraction = meshPosition.z;
                     let chord = unnamed.uLineB - unnamed.uLineA;
                     let side = vec2<f32>(chord[2u], -(chord[0u])) / vec2(max(0.001f, length(chord.xz)));
-                    let bow = vec3<f32>((side[0u] * unnamed.uPose[1u]), -(unnamed.uPose[0u]), (side[1u] * unnamed.uPose[1u]));
+                    let bow = vec3<f32>((side.x * unnamed.uPose.y), -(unnamed.uPose.x), (side.y * unnamed.uPose.y));
                     position = (mix(unnamed.uLineA, unnamed.uLineB, vec3(lineFraction)) + (bow * ((4f * lineFraction) * (1f - lineFraction))));
                     let tangent = chord + (bow * (4f * (1f - (2f * lineFraction))));
                     // Widen the projected fishing line in screen pixels rather than increasing its world-space size.
@@ -169,10 +169,10 @@ fn positionFishingTackle() {
                     let screen = ((direction.xy * clip[3u]) - (clip.xy * direction[3u])) * unnamed.uPixels;
                     let perp = vec2<f32>(-(screen[1u]), screen[0u]) / vec2(max(length(screen), 0.0001f));
                     clipVertex.gl_Position = clip;
-                    let widenedLineXY = (clipVertex.gl_Position.xy + (((((perp * meshPosition[0u]) / unnamed.uPixels) * clip[3u]) * 1.15f) * unnamed.uPose[2u]));
-                    clipVertex.gl_Position[0u] = widenedLineXY.x;
-                    clipVertex.gl_Position[1u] = widenedLineXY.y;
-                    vC = (vC * (unnamed.uPose[2u] * unnamed.uPose[2u]));
+                    let widenedLineXY = (clipVertex.gl_Position.xy + (((((perp * meshPosition.x) / unnamed.uPixels) * clip[3u]) * 1.15f) * unnamed.uPose.z));
+                    clipVertex.gl_Position.x = widenedLineXY.x;
+                    clipVertex.gl_Position.y = widenedLineXY.y;
+                    vC = (vC * (unnamed.uPose.z * unnamed.uPose.z));
                     vP = position;
                     vN = vec3<f32>(0f, 1f, 0f);
                     return;
