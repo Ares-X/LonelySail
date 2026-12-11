@@ -1,7 +1,7 @@
 // Runs after the game's interface exists, before the main runtime. Retain each
 // game's file for this document: ordinary browser caches can be evicted mid-voyage.
 (() => {
-  const {bootRoot,bootWork,showError,installAssets,isDepartureQueued,browserCall,departureRecoveryKey}=window.LoneSailCover;
+  const {bootRoot,bootQuery,bootWork,showError,installAssets,isDepartureQueued,browserCall,departureRecoveryKey,graphicsRecoveryMode}=window.LoneSailCover;
   const entry=document.currentScript, bundle=entry.dataset.game;
   const modelFiles=JSON.parse(entry.dataset.models);
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
@@ -99,11 +99,25 @@
   // The @font-face owns the decoded typeface and reuses it with HTTP caching disabled.
   for (const url of fontFiles) resources.delete(url);
   const onDemand=new Set(JSON.parse(entry.dataset.onDemand || '[]'));
+  const onDemandModels=new Set(JSON.parse(entry.dataset.onDemandModels || '[]'));
+  const deferredModels=new Set();
+  // Recognize only an ordinary far practice opened fresh. All near, unknown,
+  // mixed, and resumed entries keep the same queue order as the normal launch.
+  if (bundle && JSON.parse(entry.dataset.farBerthScenes || '[]').includes(bootQuery.get('scene')) &&
+      bootQuery.get('practice')==='' && !graphicsRecoveryMode && !isDepartureQueued() &&
+      browserCall(()=>history.state===null && !location.hash,false)) {
+    const keys=[...bootQuery.keys()];
+    if (keys.length===new Set(keys).size && keys.every(key=>key==='practice' || key==='scene' || key==='seed')) {
+      for (const [model,url] of Object.entries(modelFiles)) if (model.startsWith('assets/harbour/')) {
+        onDemandModels.add(model); deferredModels.add(url);
+      }
+    }
+  }
   // The helm waits for the startup files alone. The rest stream in once those
   // are in the document and are retained the same way, so a first use never
   // needs the network, and a late one only waits for its own copy.
   const startup=[], later=[];
-  for (const url of resources) (onDemand.has(url) ? later : startup).push(url);
+  for (const url of resources) if (!deferredModels.has(url)) (onDemand.has(url) ? later : startup).push(url);
   const total=startup.length+fonts.length;
   let done=0;
   function progress() {bootWork('files',done,total);}
@@ -166,7 +180,7 @@
   // game controls exist, its startup gate also stops the renderer on failure.
   installAssets({
     ready, modelFiles:Object.keys(modelFiles),
-    onDemandModels:new Set(JSON.parse(entry.dataset.onDemandModels || '[]')),
+    onDemandModels,
     readFile(url) {
       if (Object.hasOwn(modelFiles,url)) return readFile(modelFiles[url]);
       return bundle ? readFile(url) : null;
