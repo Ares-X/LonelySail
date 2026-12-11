@@ -28,9 +28,10 @@
     userAgent:navigator.userAgent, secureContext:isSecureContext, webgpu:!!navigator.gpu, devicePixelRatio:devicePixelRatio,
     viewport:[innerWidth, innerHeight], screen:[screen.width, screen.height], webglRenderer:webglRenderer()
   });
+  // The cover's prepared graphics name the backend the game really chose; rendererInfo predates the WebGL2 fallback.
   function graphics() {
     const info = window.sailQA?.device?.adapterInfo, prepared = window.LoneSailCover?.preparedGraphics?.();
-    return {actual:window.sailQA?.rendererInfo?.actual ?? prepared?.api ?? null, fallbackReason:prepared?.fallbackReason ?? null,
+    return {actual:prepared?.api ?? window.sailQA?.rendererInfo?.actual ?? null, fallbackReason:prepared?.fallbackReason ?? null,
       adapter:info ? {vendor:info.vendor || null, architecture:info.architecture || null, device:info.device || null, description:info.description || null} : null};
   }
 

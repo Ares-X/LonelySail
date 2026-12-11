@@ -80,7 +80,9 @@ function installFrameCapture(){
 function startFrameCapture({gpuPasses}){
   const state=window.__sailPerf,advance=sailQA.advanceFrame,draw=sailQA.render;
   state.canvas=document.getElementById('c');
-  sailQA.device.lost.then(info=>{state.deviceLost=info.reason;});
+  // WebGPU reports loss on the device; the WebGL2 fallback has no GPUDevice and loses its context on the canvas.
+  if(sailQA.device)sailQA.device.lost.then(info=>{state.deviceLost=info.reason;});
+  else state.canvas.addEventListener('webglcontextlost',()=>{state.deviceLost='webgl context lost';});
   // A query queued during warm-up is outside the measured interval.
   sailQA.seaFrameTimer.reset();
   // Time one frame in 45 ms with the device's own timestamps: the whole frame, and the passes by their labels.

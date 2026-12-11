@@ -10,13 +10,15 @@ const os = require('node:os');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
-const {qaGamePath} = require('../qa-build.cjs');
 const {tryGpuLock} = require('../gpu-lock.cjs');
 const {summarize} = require('../performance-baseline.cjs');
 const {captureSeed, scenarios, seedGame, installFrameCapture, startFrameCapture, finishFrameCapture} = require('../performance-scenes.cjs');
 const runs = require('./runs.cjs');
 
 const root = path.resolve(__dirname, '../..');
+// LAB_GAME_ROOT serves another checkout's QA build (an open PR's worktree, a baseline) with this checkout's lab.
+const gameRoot = path.resolve(process.env.LAB_GAME_ROOT || root);
+const {qaGamePath} = require(path.join(gameRoot, 'tools/qa-build.cjs'));
 const out = path.join(root, 'output', 'test-lab');
 const port = +(process.env.LAB_PORT || 38810);
 const lanIp = process.env.LAB_HOST || Object.values(os.networkInterfaces()).flat()
@@ -49,8 +51,8 @@ function currentBuild() {
     const html = bytes.toString('utf8').replace(/<head[^>]*>/, m => `${m}<script>${runnerSource}</script>`);
     game = {mtimeMs:stat.mtimeMs, html:Buffer.from(html), sha256:createHash('sha256').update(bytes).digest('hex')};
   }
-  const git = (...args) => execFileSync('git', args, {cwd:root, encoding:'utf8'}).trim();
-  return {head:git('rev-parse', 'HEAD'), branch:git('rev-parse', '--abbrev-ref', 'HEAD'), dirty:!!git('status', '--porcelain'), gameSha256:game.sha256};
+  const git = (...args) => execFileSync('git', args, {cwd:gameRoot, encoding:'utf8'}).trim();
+  return {checkout:gameRoot, head:git('rev-parse', 'HEAD'), branch:git('rev-parse', '--abbrev-ref', 'HEAD'), dirty:!!git('status', '--porcelain'), gameSha256:game.sha256};
 }
 
 const all = [], seen = new Map(), agents = new Map(), locks = new Map();
