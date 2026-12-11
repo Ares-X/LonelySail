@@ -72,4 +72,6 @@ node tools/webgpu/diagnose.cjs --run  # 生成 output/webgpu/shader-check.html�
 
 脚本对每个模块做两道检查，不过就报错：uniform 数组的步长必须是 16 的倍数；整个模块用 naga 按不带放宽的规则校验一遍。
 
+海洋生物的飞鱼本体及接触圈、鲸喷、灯笼水母、夜泳者和海雪已是手写 WGSL；见 porting.md 的对应测试入口。
+
 - [礁与浮冰的手写阶段与验收场景](porting.md#礁与浮冰手写源码)。
