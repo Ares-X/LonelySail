@@ -26,7 +26,7 @@ import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { PassagePilot } from '../navigation/pilotage.js';
+import { HelmAssist, PassagePilot } from '../navigation/pilotage.js';
 import { installHelmInput, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
@@ -59,6 +59,7 @@ import { beginDeparturePreview, departureSailArea, finishDeparturePreview, isDep
 import { advanceSeaState } from '../voyage/sea-state.js';
 import { openStartScreen } from './start-screen.js';
 import { initFreeSail } from '../voyage/free-sail.js';
+import { StoryRunner } from '../story/runner.js';
 
 let harbourReach;
 
@@ -115,7 +116,7 @@ function startVoyage() {
   watchGraphicsRecovery();
   /* ---------- boot ---------- */
   Galley.init(); ShoreSalvage.init(); Archaeology.init(); Naturalist.init(); TempleView.init(); FishingEcology.init();
-  PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); openVoyageLedger();
+  PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); StoryRunner.init(); openVoyageLedger();
   byId('quay-deliver').onclick=async function() {
     const cargo=Freight.current();
     if (this.disabled || !cargo || document.querySelector('dialog[open]') || Activity.fishing!=='off' ||
@@ -191,7 +192,7 @@ function startVoyage() {
   Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : harbourReach;
   if (companionDeparture) Boat.heading=companionDeparture.heading;
   if (fromRlyeh) Cam.yawOff = 0;
-  Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = true;
+  Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = HelmAssist.trim;
   if (harbourPassage) {
     const W=Weather.cur;
     Boat.area=departureSailArea(W.wind);

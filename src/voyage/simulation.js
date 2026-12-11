@@ -19,7 +19,7 @@ import { Cam } from './camera.js';
 import { S, underway } from './state.js';
 import { advanceSeaState } from './sea-state.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
-import { UI, Snd, TempleView, Fishing, Freight, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts } from './aboard.js';
+import { HelmAssist, UI, Snd, TempleView, Fishing, Freight, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces } from './aboard.js';
 
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused(PassagePilot.target)) return;
@@ -92,9 +92,13 @@ function simulateVoyage(dt, helmDt, viewDt) {
   const wind=advanceVoyageSea(dt), W=Weather.cur;
   input.steer = keyHelm.sample(helmDt);
   input.sail = keyHalyard.sample(helmDt);
-  input.ahead = keyHalyard.side()>0 && !PassagePilot.target && Activity.fishing==='off' && !Activity.temple && !Activity.naturalist;
+  // Only sails drive the hull. The harbour departure turn alone asks for steerage (PassagePilot.steer).
+  input.ahead = false;
   input.sheet = (Keys.KeyE ? 1 : 0) - (Keys.KeyQ ? 1 : 0);
   input.spill = !!Keys.KeyX;
+  // A story cutscene holding the helm sets the player's orders aside; the assist keeps the heading.
+  if (StoryCutscene.helm) { input.steer = 0; input.sail = 0; input.sheet = 0; input.spill = false; }
+  HelmAssist.apply(helmDt);
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
   const {slam,landing}=advanceVoyageHull(dt,helmDt,W,input);
@@ -102,6 +106,7 @@ function simulateVoyage(dt, helmDt, viewDt) {
   if (Activity.survival==='aboard') {
     Freight.update(dt,settling ? 0 : S.slam,!!landing);
     HarbourContracts.update(dt);
+    StoryPlaces.update(Weather.absX(),Weather.absZ());
   }
   VoyageSurvival.checkpoint();
   rebaseVoyage(landing);

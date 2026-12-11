@@ -449,11 +449,16 @@ async function pipelineFailure(P, key, error) {
 }
 // Compile ahead of the first frame, off the main thread. uses: [program, target, mesh, state].
 // A table can name one pipeline twice (the tier without multisampling has no separate multisampled target): it compiles once.
+// progress(done, total, fraction): fraction weighs each pipeline by its shader source, as the large ones finish last.
 function preparePipelines(uses, progress) {
-  let done = 0;
-  return Promise.all(uses.map(async ([P, to, mesh, state]) => {
+  const weight = ([P]) => P.wgsl.vert.length + P.wgsl.frag.length;
+  const all = uses.reduce((sum, use) => sum + weight(use), 0);
+  let done = 0, finished = 0;
+  return Promise.all(uses.map(async use => {
+    const [P, to, mesh, state] = use;
     await compilePipeline(P, to, mesh, state);
-    progress?.(++done, uses.length);
+    finished += weight(use);
+    progress?.(++done, uses.length, finished / all);
   }));
 }
 // A draw whose pipeline was not prepared compiles it on the main thread, which stalls the frame. It is not skipped instead:

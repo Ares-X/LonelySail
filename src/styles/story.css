@@ -1,0 +1,41 @@
+/* Story dialogue: the shared dark dialog frame (its entrance is in the motion section of hud.css), a pixel portrait at the left, words and answers at the right.
+   A manual popover: above the scene, but the voyage keeps running and taking the helm behind it. */
+.story-dialogue:popover-open {
+  position: fixed; inset: auto 0 max(16px, env(safe-area-inset-bottom)) 0; margin: 0 auto;
+  width: min(720px, calc(100vw - 24px)); max-height: min(46vh, 360px);
+  display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: start; padding: 16px 18px;
+  z-index: 30; pointer-events: auto;
+}
+/* Portraits are drawn 24 px square (LonelySail-Assets asset-production §8): whole multiples only. */
+.story-portrait {
+  width: 96px; height: 96px; image-rendering: pixelated; image-rendering: crisp-edges;
+  border: 1px solid var(--hud-line); border-radius: 4px; background: #061318;
+}
+.story-portrait[hidden] { display: none; }
+.story-words { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.story-portrait[hidden] + .story-words { grid-column: 1 / -1; }
+.story-picture { width: 100%; max-height: 180px; object-fit: contain; image-rendering: pixelated; image-rendering: crisp-edges; }
+.story-picture[hidden] { display: none; }
+.story-speaker { margin: 0; font: 600 16px/1.3 var(--serif); letter-spacing: .06em; color: var(--hud-brass); }
+.story-speaker:empty { display: none; }
+.story-line { margin: 0; font-size: 16px; line-height: 1.7; white-space: pre-line; color: var(--hud-ink); }
+.story-choices { display: flex; flex-direction: column; gap: 8px; }
+.story-choices:empty { display: none; }
+/* The same pair as the decision dialog: outlined answers and skip, a brass button to read on. */
+.story-choices button, .story-controls button {
+  min-height: 40px; padding: 8px 14px; border: 1px solid var(--hud-line); border-radius: 4px;
+  background: transparent; color: var(--hud-ink); font: inherit; text-align: left;
+}
+.story-choices button:hover, .story-choices button:focus-visible { border-color: var(--hud-brass); }
+.story-controls .story-next { color: #0b1f26; background: var(--hud-brass); border-color: var(--hud-brass); font-weight: 600; }
+.story-choices kbd { margin-right: 8px; opacity: .7; }
+.story-controls { display: flex; justify-content: flex-end; gap: 8px; }
+.story-controls button[hidden] { display: none; }
+#story-people { display: contents; }
+@media (pointer: coarse) {
+  .story-choices button, .story-controls button { min-height: 44px; }
+}
+@media (max-width: 520px) {
+  .story-portrait { width: 72px; height: 72px; }
+  .story-dialogue:popover-open { gap: 10px; padding: 12px; }
+}

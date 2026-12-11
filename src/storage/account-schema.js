@@ -2,6 +2,7 @@ import { HARBOURS } from '../world/geography.js';
 import { FLEET_SPECS, shipRecord } from '../vessels/fleet-catalog.js';
 import { fishingBaits } from '../fishing/species.js';
 import { contractBooks } from '../harbour/contract-books.js';
+import { storyRecord } from '../story/facts.js';
 import { archaeologyRoutes, fishRecord, homeBayOrnaments, surveyBytes, surveyRecord, voyageLogRecord } from './account-records.js';
 
 const classicHullIds=['sloop','corsair','junk','catamaran','black-pearl'];
@@ -51,7 +52,7 @@ export const AccountSchema = {
         rods:[],hold:{},order:null},
       shipyard:{}, journal:{photos:[],discoveries:[]}, logbook:{voyages:[]},
       finance:{turn:0,debt:0,loanId:0,loan:null,income:0,expense:0,entries:[],share:null,noClaimStreak:0,claimPenalty:0},
-      exploration:{cells:'',places:{}}, homeBay:{owned:false,lit:false,ornament:'none'}, archaeology:{finds:[]}};
+      exploration:{cells:'',places:{}}, homeBay:{owned:false,lit:false,ornament:'none'}, archaeology:{finds:[]}, story:storyRecord.fresh()};
     for (const book of contractBooks) account[book.section]=book.fresh();
     return account;
   },
@@ -153,6 +154,7 @@ export const AccountSchema = {
     for (const [id,lot] of Object.entries(saved.fishMarket.hold)) lot.kg=fishRecord.lotKg(id,lot);
     validateHomeBay(saved.homeBay);
     validateSurvey(saved.exploration);
+    storyRecord.validate(saved.story);
     return saved;
   },
   prepareWrite(draft,store) {
