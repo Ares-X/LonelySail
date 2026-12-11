@@ -13,14 +13,26 @@ curl.exe -sk "$hub/lab/cert.crt" -o $cert
 $thumb = (New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $cert).Thumbprint
 if (-not (Test-Path "Cert:\CurrentUser\Root\$thumb")) { Import-Certificate -FilePath $cert -CertStoreLocation Cert:\CurrentUser\Root | Out-Null }
 $chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
-  "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe") |
-  Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $chrome) { throw 'Chrome or Edge not found' }
+  "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+$edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+if (-not $chrome) { throw 'Chrome not found' }
+# Windows picks a laptop's GPU per executable, so the integrated GPU gets its own browser: Edge, set to Power saving
+# (the same switch as Settings > System > Display > Graphics). Chrome stays on the discrete GPU. Both pages share one
+# GPU lock on the hub (machine=$device), so they never measure at the same time.
+$gpuPrefs = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
+New-Item -Path $gpuPrefs -Force | Out-Null
+Set-ItemProperty -Path $gpuPrefs -Name $chrome -Value 'GpuPreference=2;'
+if (Test-Path $edge) { Set-ItemProperty -Path $gpuPrefs -Name $edge -Value 'GpuPreference=1;' }
 # Background throttling off so an unfocused window still runs at the display rate; high-performance GPU on hybrid laptops.
 $chromeArgs = @("--user-data-dir=$dir\profile", '--no-first-run', '--no-default-browser-check', '--start-maximized',
   '--force-high-performance-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
-  '--disable-backgrounding-occluded-windows', "$hub/lab?device=$device&auto")
+  '--disable-backgrounding-occluded-windows', "$hub/lab?device=$device&machine=$device&auto")
 Start-Process -FilePath $chrome -ArgumentList $chromeArgs
+if (Test-Path $edge) {
+  Start-Process -FilePath $edge -ArgumentList @("--user-data-dir=$dir\profile-igpu", '--no-first-run', '--no-default-browser-check', '--start-maximized',
+    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+    "$hub/lab?device=$device-igpu&machine=$device&auto")
+}
 if ($LabAtLogon) {
   $action = New-ScheduledTaskAction -Execute $chrome -Argument ($chromeArgs -join ' ')
   Register-ScheduledTask -TaskName 'LonelySail Test Lab' -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) -Force | Out-Null

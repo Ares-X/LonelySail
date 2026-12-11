@@ -117,18 +117,19 @@ function queue(devices, {scenarios:names, backends, seconds, query, repeat}) {
 
 const routes = {
   'POST /lab/hello': async request => {
-    const {device, userAgent, frame, page} = await body(request), now = Date.now();
+    const {device, machine = device, userAgent, frame, page} = await body(request), now = Date.now();
     // A device that connects for the first time, or comes back after going offline, gets the standard check unasked.
     const arrived = !(now - (seen.get(device) ?? -Infinity) < runs.offlineMs);
     const gap = now - (seen.get(device) ?? now);
     if (gap > 10_000) console.log(`${device} back after ${Math.round(gap / 1000)} s; page ${JSON.stringify(page)}`);
-    seen.set(device, now); agents.set(device, {userAgent});
+    seen.set(device, now); agents.set(device, {userAgent, machine});
     if (arrived && onConnect) console.log(`${device} connected: run ${queue([device], onConnect).id}`);
     const current = all.flatMap(r => r.passes).find(p => p.device === device && p.status === 'running');
     if (current && frame) current.lastFrame = {...frame, seenAt:now};
     let running = !!current, job = null;
     const next = !running && runs.nextPass(all, device);
-    const lock = next && tryGpuLock('test-lab ' + next.run.id, device);
+    // One lock per machine: two browsers on one laptop (discrete and integrated GPU) share its CPU, power and heat.
+    const lock = next && tryGpuLock(`test-lab ${next.run.id} ${device}`, machine);
     if (lock) {
       const pass = next.run.passes[next.index], config = scenarios[pass.scenario];
       runs.start(pass, now); locks.set(pass, lock); next.run.dirty = running = true;
