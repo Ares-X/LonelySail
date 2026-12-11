@@ -343,3 +343,9 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 - `lightning-channel.vert.wgsl`、`lightning-channel.frag.wgsl`：主视图和倒影共用的有限宽闪电条带。顶点用每个实例的两端按像素扩宽，保留裁剪空间的 Y 翻转与 Z 映射；片元只累计观察点到闪电之间的雨云遮光。冻结基线 `5d56a38` 的 GLSL 位于 `src/shaders/sky.js`。
 - `camp-flame-and-smoke.frag.wgsl`、`camp-fire-composite.frag.wgsl`：前者在火塘坐标中积分预乘颜色和透明度（`uSteps==0` 时用前后两张竖片），后者按场景深度对四个相邻火焰像素加权。火体及合成都继续使用共用的全屏顶点。冻结基线参考为 `src/render/passes/camp-fire.js`。
 - 验收必须实际画到短时闪电和点起的营火：在风暴场景把一束闪电保持在镜头内；`pine-camp` 经登岸、点火、加柴后，分别检查火体与合成。只有整帧对比、没有这些通道实际可见的证据，不算对该效果的验证。
+
+### 手写沉睡者
+
+`sleeper-in-fog.frag.wgsl` 从冻结的 GLSL（5d56a38）直接改写成 WGSL，不再沿用逐条翻译的文本，体积从 367 KB 降到约 110 KB。GPU 编译器会把每个调用点各内联一份距离场 `contactDistance`，翻译版有 26 处，Metal 冷编译单条管线约 13 秒，D3D11（ANGLE）超过一分钟，iPhone 和 Windows 的暴雨场景因此卡住。现在距离场查询都放在循环里：主视图的步进、梯度四点与命中点、雾中背光两点各一处，皮肤着色里五条阴影光线共用一次 `hideLight`，两个凹陷探针共用一处。各阴影光线的开关条件只用未受遮挡的量，算在阴影循环之前。新增查询要并进已有循环，不要再写单独的调用。
+
+验收用 17 号场景（`myth`）在同一设备上比较改写前后 `.webgpu.` 原始目标，并用 `cold-pipeline.cjs` 看 `sleeper in fog` 的编译时间。
