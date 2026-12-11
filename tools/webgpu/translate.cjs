@@ -283,6 +283,7 @@ function main() {
   // Fishing tackle, foredeck water, and the shared crest/spindrift fragment are hand-maintained.
   for (const stage of ['fishing-tackle.vert', 'fishing-tackle.frag', 'foredeck-spray.vert', 'foredeck-spray.frag',
     'released-crest-droplets.vert', 'released-crest-droplets.frag', 'rain.frag']) handwritten.add(stage + '.wgsl');
+  for (const file of ['lightning-channel.vert.wgsl', 'lightning-channel.frag.wgsl', 'camp-flame-and-smoke.frag.wgsl', 'camp-fire-composite.frag.wgsl']) handwritten.add(file);
   for (const file of handwritten) if (!fs.existsSync(path.join(dir, file))) throw Error('Missing handwritten WGSL: ' + file);
   const outputs = new Set();
   for (const [id, options] of Object.entries(ported)) {
