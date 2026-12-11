@@ -80,6 +80,10 @@ const locales = [
           pauseLabel: '暂停：',
           currentLabel: '当前曲目',
           playerLabel: '原声集播放器',
+          playbackLabel: '播放模式',
+          sequential: '顺序',
+          shuffle: '随机',
+          repeatOne: '单曲循环',
           closeLabel: '关闭播放器',
           playError: '这首曲子暂时无法播放。请重试或选择另一首。'
         }
@@ -165,6 +169,10 @@ const locales = [
           pauseLabel: 'Pause: ',
           currentLabel: 'Selected track',
           playerLabel: 'Soundtrack player',
+          playbackLabel: 'Playback mode',
+          sequential: 'In order',
+          shuffle: 'Shuffle',
+          repeatOne: 'Repeat one',
           closeLabel: 'Close player',
           playError: 'This track couldn’t play. Try again or choose another track.'
         }
@@ -250,6 +258,10 @@ const locales = [
           pauseLabel: '一時停止：',
           currentLabel: '選択中の曲',
           playerLabel: 'サウンドトラックプレーヤー',
+          playbackLabel: '再生モード',
+          sequential: '順番に再生',
+          shuffle: 'シャッフル',
+          repeatOne: '1曲リピート',
           closeLabel: 'プレーヤーを閉じる',
           playError: 'この曲を再生できませんでした。もう一度試すか、別の曲を選んでください。'
         }
