@@ -41,12 +41,12 @@ fn skyProbeUV(d: ptr<function, vec3<f32>>) -> vec2<f32> {
     var probeAzimuth: f32;
 
     if dot((*d).xz, (*d).xz) > 0.00000001f {
-        probeAzimuth = atan2((*d)[0u], (*d)[2u]);
+        probeAzimuth = atan2((*d).x, (*d).z);
     } else {
         probeAzimuth = 0f;
     }
     az = probeAzimuth;
-    return vec2<f32>(az / 6.2831855f + 0.5f, asin(clamp((*d)[1u], 0f, 1f)) / 1.5707963f);
+    return vec2<f32>(az / 6.2831855f + 0.5f, asin(clamp((*d).y, 0f, 1f)) / 1.5707963f);
 }
 
 // Keep the two-dimensional sample stable within each patch of hide.
@@ -90,10 +90,10 @@ fn skinGrain(uv: ptr<function, vec2<f32>>) -> vec2<f32> {
                     seed = hideSeedValue;
                     poreOffset = f - nb - (vec2(0.16f) + seed * 0.68f);
                     r = length(poreOffset * vec2<f32>(1f, 1.2f));
-                    width = 0.24f + 0.22f * seed[1u];
+                    width = 0.24f + 0.22f * seed.y;
                     cap = max(0f, 1f - r * r / (width * width));
-                    lump = lump + cap * cap * (0.3f + 0.7f * seed[0u]);
-                    pore = max(pore, (1f - smoothstep(0f, 0.2f, abs(r / width - 0.99f))) * (0.36f + 0.64f * seed[0u]));
+                    lump = lump + cap * cap * (0.3f + 0.7f * seed.x);
+                    pore = max(pore, (1f - smoothstep(0f, 0.2f, abs(r / width - 0.99f))) * (0.36f + 0.64f * seed.x));
                     continue;
                 } else {
                     break;
@@ -164,10 +164,10 @@ fn shadeSwimmer() {
     var belowSeaClip: bool;
     var isArmMaterial: bool;
 
-    let seaClipEnabled = unnamed.uSea[1u] > 0.5f;
+    let seaClipEnabled = unnamed.uSea.y > 0.5f;
     belowSeaClip = seaClipEnabled;
     if seaClipEnabled {
-        belowSeaClip = vP_1[1u] < unnamed.uSea[0u];
+        belowSeaClip = vP_1.y < unnamed.uSea.x;
     }
     if belowSeaClip {
         discard;
@@ -184,12 +184,12 @@ fn shadeSwimmer() {
         isArmMaterial = vMat_1 >= 4f;
     }
     if isArmMaterial {
-        surfaceUV = vec2<f32>(p[0u] + 0.36f * p[1u], p[2u] - 0.45f * p[1u]);
+        surfaceUV = vec2<f32>(p.x + 0.36f * p.y, p.z - 0.45f * p.y);
     } else {
-        surfaceUV = vec2<f32>(p[2u], atan2(abs(p[0u]), p[1u] - 0.075f) * 0.43f + 0.2f * p[0u]);
+        surfaceUV = vec2<f32>(p.z, atan2(abs(p.x), p.y - 0.075f) * 0.43f + 0.2f * p.x);
     }
     uv = surfaceUV;
-    uv = uv + vec2<f32>(sin(9.3f * uv[1u] + 3.1f * uv[0u]), sin(8.3f * uv[0u] - 5.2f * uv[1u])) * 0.024f;
+    uv = uv + vec2<f32>(sin(9.3f * uv.y + 3.1f * uv.x), sin(8.3f * uv.x - 5.2f * uv.y)) * 0.024f;
     skinGrainUv = uv * 15.9f;
     let skinGrainValue = skinGrain(&skinGrainUv);
     hide = skinGrainValue;
@@ -200,7 +200,7 @@ fn shadeSwimmer() {
     pixel = max(length(dpdx(uv)), length(dpdy(uv)));
     resolve = 1f - smoothstep(0.007f, 0.028f, pixel);
     eye = select(0f, 1f, vMat_1 == 1f);
-    h = (0.0123f * hide[0u] - 0.002f * hide[1u] + (0.0022f * fine[0u] - 0.0009f * fine[1u]) * resolve) * (1f - eye);
+    h = (0.0123f * hide.x - 0.002f * hide.y + (0.0022f * fine.x - 0.0009f * fine.y) * resolve) * (1f - eye);
     ax = cross(dpdy(vP_1), n);
     tangentZ = cross(n, dpdx(vP_1));
     det = dot(dpdx(vP_1), ax);
@@ -208,44 +208,44 @@ fn shadeSwimmer() {
     R = reflect(-v, n);
     facing = max(0f, dot(n, v));
     rim = pow(1f - facing, 3f);
-    sky = mix(unnamed.uHorizon, unnamed.uAmb, vec3(0.44f + 0.46f * n[1u]));
-    skyProbeUVD = normalize(vec3<f32>(R[0u], max(0.025f, R[1u]), R[2u]));
+    sky = mix(unnamed.uHorizon, unnamed.uAmb, vec3(0.44f + 0.46f * n.y));
+    skyProbeUVD = normalize(vec3<f32>(R.x, max(0.025f, R.y), R.z));
     let skyProbeUVValue = skyProbeUV(&skyProbeUVD);
     let eyeInput = eye;
     skyRadianceAtUv = skyProbeUVValue;
     param_5 = mix(2.65f, 0.95f, eyeInput);
     let skyRadianceAtValue = skyRadianceAt(&skyRadianceAtUv, &param_5);
     radiance = skyRadianceAtValue;
-    top = smoothstep(-0.36f, 0.89f, n[1u] + 0.18f * n[2u]);
-    mottle = 0.51f + 0.29f * sin(13f * uv[0u] + 3.5f * sin(17f * uv[1u])) + 0.2f * sin(10.5f * uv[1u] + 2.4f * cos(8f * uv[0u]));
-    albedo = vC_1 * mix(0.59f, 1.15f, mottle) * (1f - 0.25f * hide[1u] + 0.17f * hide[0u]);
+    top = smoothstep(-0.36f, 0.89f, n.y + 0.18f * n.z);
+    mottle = 0.51f + 0.29f * sin(13f * uv.x + 3.5f * sin(17f * uv.y)) + 0.2f * sin(10.5f * uv.y + 2.4f * cos(8f * uv.x));
+    albedo = vC_1 * mix(0.59f, 1.15f, mottle) * (1f - 0.25f * hide.y + 0.17f * hide.x);
     // Shade the cornea separately from the skin so the glint sits inside the eye.
-    lens = vec2<f32>(p[2u] - 0.344f, p[1u] - 0.231f + 0.15f * (p[2u] - 0.344f));
+    lens = vec2<f32>(p.z - 0.344f, p.y - 0.231f + 0.15f * (p.z - 0.344f));
     cornea = 0f;
     if eye > 0.5f {
         iris = length(lens / vec2<f32>(0.066f, 0.05f));
         pupil = length((lens - vec2<f32>(0.002f, 0.002f)) / vec2<f32>(0.03f, 0.03f));
-        fibre = 0.71f + 0.29f * sin(atan2(lens[1u], lens[0u]) * 27f + 4.8f * iris);
+        fibre = 0.71f + 0.29f * sin(atan2(lens.y, lens.x) * 27f + 4.8f * iris);
         pigment = mix(vec3<f32>(0.009f, 0.01f, 0.009f), vec3<f32>(0.235f, 0.155f, 0.071f) * fibre, vec3(smoothstep(0.89f, 1.09f, pupil) * (1f - smoothstep(0.78f, 1f, iris))));
         cornea = 1f - smoothstep(0.76f, 0.95f, length(lens / vec2<f32>(0.12f, 0.066f)));
         albedo = mix(albedo, pigment, vec3(cornea));
     }
     c = albedo * ((vec3(0.014f) + sky * 1.61f) * (0.24f + 0.76f * top) + unnamed.uMoonCol * 1.72f * max(0f, dot(n, unnamed.uMoon)) + unnamed.uSunCol * 0.94f * max(0f, dot(n, unnamed.uSun)));
-    wet = 0.034f + 0.24f * rim + 0.055f * hide[0u] + 0.026f * eye;
-    c = c + radiance * wet * smoothstep(-0.38f, 0.28f, R[1u]);
-    opening = normalize(vec3<f32>(unnamed.uMythBearing[0u], 0.14f, unnamed.uMythBearing[1u]));
-    skyProbeUVD2 = normalize(vec3<f32>(unnamed.uMythBearing[0u], 0.042f, unnamed.uMythBearing[1u]));
+    wet = 0.034f + 0.24f * rim + 0.055f * hide.x + 0.026f * eye;
+    c = c + radiance * wet * smoothstep(-0.38f, 0.28f, R.y);
+    opening = normalize(vec3<f32>(unnamed.uMythBearing.x, 0.14f, unnamed.uMythBearing.y));
+    skyProbeUVD2 = normalize(vec3<f32>(unnamed.uMythBearing.x, 0.042f, unnamed.uMythBearing.y));
     let skyProbeUVValue2 = skyProbeUV(&skyProbeUVD2);
     skyRadianceAtUv2 = skyProbeUVValue2;
     param_8 = 2f;
     let skyRadianceAtValue2 = skyRadianceAt(&skyRadianceAtUv2, &param_8);
-    windowLight = min(skyRadianceAtValue2, vec3<f32>(0.92f, 0.92f, 0.92f)) * unnamed.uMythBank[0u];
+    windowLight = min(skyRadianceAtValue2, vec3<f32>(0.92f, 0.92f, 0.92f)) * unnamed.uMythBank.x;
     halfKey = normalize(opening + v);
     film = pow(max(0f, dot(n, halfKey)), mix(13f, 56f, eye));
     c = c + windowLight * (albedo * (0.13f + 0.82f * max(0f, dot(n, opening))) + vec3(film * (0.095f + 0.23f * rim + 0.24f * eye)));
     skylight = max(radiance, sky * 0.57f);
     sheen = pow(max(0f, dot(n, normalize(v + vec3<f32>(0.08f, 0.91f, 0.39f)))), 12f);
-    glints = sheen * (0.2f + 0.42f * hide[0u] + 0.15f * fine[0u]) * (0.4f + 0.6f * resolve);
+    glints = sheen * (0.2f + 0.42f * hide.x + 0.15f * fine.x) * (0.4f + 0.6f * resolve);
     c = c + skylight * glints * (1f - eye);
     if cornea > 0f {
         pin = length((lens - vec2<f32>(0.014f, 0.019f)) / vec2<f32>(0.012f, 0.008f));

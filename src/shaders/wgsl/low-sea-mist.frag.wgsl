@@ -53,7 +53,7 @@ var uPineShadow_sampler: sampler;
 var uPineShadow_image: texture_2d<f32>;
 
 fn lightningIrradiance_u0028_vf3_u003b(delta: ptr<function, vec3<f32>>) -> f32 {
-    let _e7 = unnamed.uStrike[3u];
+    let _e7 = unnamed.uStrike.w;
     let _e8 = (*delta);
     let _e9 = (*delta);
     return (_e7 / (1f + (dot(_e8, _e9) * 0.00000625f)));
@@ -101,8 +101,8 @@ fn skyProbeUV_u0028_vf3_u003b(d: ptr<function, vec3<f32>>) -> vec2<f32> {
     let _e12 = (*d);
     let _e14 = (*d);
     if (dot(_e12.xz, _e14.xz) > 0.00000001f) {
-        let _e19 = (*d)[0u];
-        let _e21 = (*d)[2u];
+        let _e19 = (*d).x;
+        let _e21 = (*d).z;
         local = atan2(_e19, _e21);
     } else {
         local = 0f;
@@ -110,7 +110,7 @@ fn skyProbeUV_u0028_vf3_u003b(d: ptr<function, vec3<f32>>) -> vec2<f32> {
     let _e23 = local;
     az = _e23;
     let _e24 = az;
-    let _e28 = (*d)[1u];
+    let _e28 = (*d).y;
     return vec2<f32>(((_e24 / 6.2831855f) + 0.5f), (asin(clamp(_e28, 0f, 1f)) / 1.5707963f));
 }
 
@@ -120,8 +120,8 @@ fn deckTransmission_u0028_vf3_u003b_vf3_u003b_f1_u003b(rel: ptr<function, vec3<f
     var param_2: vec3<f32>;
 
     let _e13 = unnamed.uCloudBase;
-    let _e15 = (*rel)[1u];
-    let _e19 = (*key)[1u];
+    let _e15 = (*rel).y;
+    let _e19 = (*key).y;
     reach = (max(0f, (_e13 - _e15)) / max(_e19, 0.032f));
     let _e22 = (*rel);
     let _e23 = (*key);
@@ -141,9 +141,9 @@ fn forwardDepth_u0028_vf2_u003b(uv_1: ptr<function, vec2<f32>>) -> f32 {
     let _e10 = (*uv_1);
     let _e11 = textureSample(uDepth_image, uDepth_sampler, _e10);
     d_1 = _e11.x;
-    let _e15 = unnamed.uProjZ[1u];
+    let _e15 = unnamed.uProjZ.y;
     let _e16 = d_1;
-    let _e21 = unnamed.uProjZ[0u];
+    let _e21 = unnamed.uProjZ.x;
     return (_e15 / min(-0.000001f, (((2f * _e16) - 1f) + _e21)));
 }
 
@@ -352,7 +352,7 @@ fn main_1() {
     let _e472 = ((_e469 * 2f) - vec2(1f));
     h = (_e468 * vec4<f32>(_e472.x, _e472.y, 1f, 1f));
     let _e477 = h;
-    let _e480 = h[3u];
+    let _e480 = h.w;
     ray = normalize((_e477.xyz / vec3(_e480)));
     let _e484 = vUv_1;
     param_3 = _e484;
@@ -360,16 +360,16 @@ fn main_1() {
     let _e486 = ray;
     let _e488 = unnamed.uForward;
     dist = min(760f, (_e485 / max(0.18f, dot(_e486, _e488))));
-    let _e495 = unnamed.uMist[1u];
-    let _e500 = unnamed.uMist[0u];
-    let _e505 = unnamed.uFogBank[2u];
-    let _e509 = unnamed.uMist[2u];
+    let _e495 = unnamed.uMist.y;
+    let _e500 = unnamed.uMist.x;
+    let _e505 = unnamed.uFogBank.z;
+    let _e509 = unnamed.uMist.z;
     ceiling = max(mix(((19f + (36f * _e495)) + (5f * _e500)), 129f, _e505), (94f * _e509));
     let _e513 = unnamed.uSea;
     bottom = -(max(6f, _e513));
-    let _e517 = ray[1u];
+    let _e517 = ray.y;
     if (abs(_e517) > 0.0001f) {
-        let _e521 = ray[1u];
+        let _e521 = ray.y;
         local_1 = _e521;
     } else {
         local_1 = 0.0001f;
@@ -377,11 +377,11 @@ fn main_1() {
     let _e522 = local_1;
     invY = (1f / _e522);
     let _e524 = bottom;
-    let _e527 = unnamed.uEye[1u];
+    let _e527 = unnamed.uEye.y;
     let _e529 = invY;
     a = ((_e524 - _e527) * _e529);
     let _e531 = ceiling;
-    let _e534 = unnamed.uEye[1u];
+    let _e534 = unnamed.uEye.y;
     let _e536 = invY;
     b = ((_e531 - _e534) * _e536);
     let _e538 = a;
@@ -397,7 +397,7 @@ fn main_1() {
         o = vec4<f32>(0f, 0f, 0f, 0f);
         return;
     }
-    let _e552 = unnamed.uSunDir[1u];
+    let _e552 = unnamed.uSunDir.y;
     day = smoothstep(-0.13f, -0.016f, _e552);
     backlight = 0f;
     cloudLight = vec3<f32>(0f, 0f, 0f);
@@ -458,7 +458,7 @@ fn main_1() {
             }
             let _e604 = local_4;
             let _e606 = phase;
-            let _e610 = key_1[1u];
+            let _e610 = key_1.y;
             let _e613 = beam;
             beam = (_e613 + (((_e604 * _e597) * (0.042f * _e606)) * smoothstep(-0.012f, 0.06f, _e610)));
             let _e615 = weight;
@@ -495,9 +495,9 @@ fn main_1() {
             i = (_e637 + 1i);
         }
     }
-    let _e640 = ray[0u];
-    let _e642 = ray[1u];
-    let _e647 = ray[2u];
+    let _e640 = ray.x;
+    let _e642 = ray.y;
+    let _e647 = ray.z;
     param_13 = normalize(vec3<f32>(_e640, (0.32f + (0.32f * max(_e642, 0f))), _e647));
     let _e650 = skyProbeUV_u0028_vf3_u003b((&param_13));
     param_14 = _e650;
@@ -507,7 +507,7 @@ fn main_1() {
     let _e652 = skyFill;
     let _e655 = unnamed.uLit;
     skyRim = min((_e652 * 1.15f), (_e655 * 1.9f));
-    let _e660 = unnamed.uPineMist[2u];
+    let _e660 = unnamed.uPineMist.z;
     if (_e660 > 0.001f) {
         let _e662 = ray;
         let _e664 = unnamed.uSunDir;
@@ -517,24 +517,24 @@ fn main_1() {
     }
     let _e668 = local_5;
     pinePhase = _e668;
-    let _e671 = unnamed.uSwell0_[2u];
+    let _e671 = unnamed.uSwell0_.z;
     let _e673 = unnamed.uSwell0_;
     let _e676 = unnamed.uEye;
-    let _e682 = unnamed.uSwell1_[2u];
+    let _e682 = unnamed.uSwell1_.z;
     let _e684 = unnamed.uSwell1_;
     let _e687 = unnamed.uEye;
-    let _e693 = unnamed.uSwell2_[2u];
+    let _e693 = unnamed.uSwell2_.z;
     let _e695 = unnamed.uSwell2_;
     let _e698 = unnamed.uEye;
     let _e704 = unnamed.uPhase;
     waveOrigin = (vec3<f32>((_e671 * dot(_e673.xy, _e676.xz)), (_e682 * dot(_e684.xy, _e687.xz)), (_e693 * dot(_e695.xy, _e698.xz))) + _e704);
-    let _e708 = unnamed.uSwell0_[2u];
+    let _e708 = unnamed.uSwell0_.z;
     let _e710 = unnamed.uSwell0_;
     let _e712 = ray;
-    let _e718 = unnamed.uSwell1_[2u];
+    let _e718 = unnamed.uSwell1_.z;
     let _e720 = unnamed.uSwell1_;
     let _e722 = ray;
-    let _e728 = unnamed.uSwell2_[2u];
+    let _e728 = unnamed.uSwell2_.z;
     let _e730 = unnamed.uSwell2_;
     let _e732 = ray;
     waveRate = vec3<f32>((_e708 * dot(_e710.xy, _e712.xz)), (_e718 * dot(_e720.xy, _e722.xz)), (_e728 * dot(_e730.xy, _e732.xz)));
@@ -545,26 +545,26 @@ fn main_1() {
     let _e739 = unnamed.uEye;
     let _e742 = unnamed.uFogBank;
     innerReef = (1f - smoothstep(735f, 846f, length((_e739.xz - _e742.xy))));
-    let _e750 = unnamed.uFogBank[2u];
+    let _e750 = unnamed.uFogBank.z;
     let _e752 = unnamed.uEye;
     let _e755 = unnamed.uFogBank;
     reefWeather = (_e750 * (1f - smoothstep(900f, 1320f, length((_e752.xz - _e755.xy)))));
-    let _e764 = unnamed.uMist[0u];
-    let _e768 = unnamed.uCoastalFog[1u];
+    let _e764 = unnamed.uMist.x;
+    let _e768 = unnamed.uCoastalFog.y;
     let _e771 = reefWeather;
     blownSpray = ((smoothstep(0.08f, 0.56f, _e764) * (1f - _e768)) * (1f - _e771));
-    let _e776 = unnamed.uMist[1u];
-    let _e779 = unnamed.uMist[2u];
-    let _e784 = unnamed.uMist[0u];
+    let _e776 = unnamed.uMist.y;
+    let _e779 = unnamed.uMist.z;
+    let _e784 = unnamed.uMist.x;
     let _e788 = reefWeather;
     settledFog = (((_e776 * (1f - _e779)) * (1f - smoothstep(0.05f, 0.52f, _e784))) * (1f - _e788));
-    let _e793 = unnamed.uSwell0_[2u];
+    let _e793 = unnamed.uSwell0_.z;
     let _e795 = unnamed.uSwell0_;
     let _e798 = unnamed.uWind;
-    let _e803 = unnamed.uSwell1_[2u];
+    let _e803 = unnamed.uSwell1_.z;
     let _e805 = unnamed.uSwell1_;
     let _e808 = unnamed.uWind;
-    let _e813 = unnamed.uSwell2_[2u];
+    let _e813 = unnamed.uSwell2_.z;
     let _e815 = unnamed.uSwell2_;
     let _e818 = unnamed.uWind;
     windPhase = vec3<f32>((_e793 * dot(_e795.xy, _e798)), (_e803 * dot(_e805.xy, _e808)), (_e813 * dot(_e815.xy, _e818)));
@@ -616,18 +616,18 @@ fn main_1() {
             let _e874 = t;
             swellPhase = (_e872 + (_e873 * _e874));
             let _e877 = swellPhase;
-            let _e881 = unnamed.uSwell0_[3u];
-            let _e884 = unnamed.uSwell1_[3u];
-            let _e887 = unnamed.uSwell2_[3u];
+            let _e881 = unnamed.uSwell0_.w;
+            let _e884 = unnamed.uSwell1_.w;
+            let _e887 = unnamed.uSwell2_.w;
             swell = dot(sin(_e877), vec3<f32>(_e881, _e884, _e887));
-            let _e891 = local_7[1u];
+            let _e891 = local_7.y;
             let _e892 = swell;
             z = (_e891 - (_e892 * 0.85f));
             let _e895 = world;
             let _e897 = unnamed.uTravel;
             drift = (_e895 - (_e897 * 3f));
-            let _e901 = drift[0u];
-            let _e904 = drift[1u];
+            let _e901 = drift.x;
+            let _e904 = drift.y;
             let _e906 = z;
             mass = vec3<f32>((_e901 / 96f), (_e904 / 128f), (_e906 / 27f));
             let _e909 = mass;
@@ -640,8 +640,8 @@ fn main_1() {
             let _e923 = z;
             let _e926 = mass;
             let _e928 = (_e926.xy - ((_e922 * _e923) * 0.0068f));
-            mass[0u] = _e928.x;
-            mass[1u] = _e928.y;
+            mass.x = _e928.x;
+            mass.y = _e928.y;
             let _e933 = mass;
             param_16 = _e933;
             let _e934 = noise3_u0028_vf3_u003b((&param_16));
@@ -660,11 +660,11 @@ fn main_1() {
             param_18 = (((_e950 * 0.5f) + _e952) + vec3(8.7f));
             let _e956 = noise3_u0028_vf3_u003b((&param_18));
             ridge = ((0.65f * _e948) + (0.35f * _e956));
-            let _e961 = unnamed.uMist[1u];
+            let _e961 = unnamed.uMist.y;
             let _e964 = ridge;
             bankTop = (3f + ((25f + (32f * _e961)) * smoothstep(0.38f, 0.69f, _e964)));
-            let _e969 = drift[0u];
-            let _e972 = drift[1u];
+            let _e969 = drift.x;
+            let _e972 = drift.y;
             let _e974 = z;
             let _e977 = bend;
             curlP = (vec3<f32>((_e969 / 32f), (_e972 / 48f), (_e974 / 9f)) + (_e977 * 2f));
@@ -689,10 +689,10 @@ fn main_1() {
             let _e1014 = unnamed.uWind;
             let _e1015 = z;
             strip = ((_e1008 - (_e1010 * 5f)) - ((_e1014 * max(_e1015, 0f)) * 1.6f));
-            let _e1021 = strip[0u];
-            let _e1023 = strip[1u];
-            let _e1028 = strip[1u];
-            let _e1030 = strip[0u];
+            let _e1021 = strip.x;
+            let _e1023 = strip.y;
+            let _e1028 = strip.y;
+            let _e1030 = strip.x;
             let _e1034 = z;
             let _e1037 = bend;
             loom = (vec3<f32>(((_e1021 - (0.25f * _e1023)) / 16f), ((_e1028 + (0.25f * _e1030)) / 32f), (_e1034 / 3.3f)) + (_e1037 * 2f));
@@ -731,24 +731,24 @@ fn main_1() {
                     param_25 = (_e1089 * 4f);
                     let _e1091 = noise3_u0028_vf3_u003b((&param_25));
                     strand = (((0.63f * _e1079) + (0.25f * _e1086)) + (0.12f * _e1091));
-                    let _e1095 = swellPhase[0u];
-                    let _e1097 = swellPhase[1u];
-                    let _e1106 = swirl[1u];
+                    let _e1095 = swellPhase.x;
+                    let _e1097 = swellPhase.y;
+                    let _e1106 = swirl.y;
                     lift = ((0.6f + (2.8f * (1f + sin((_e1095 + (0.55f * sin(_e1097))))))) + (2.7f * _e1106));
                     let _e1109 = z;
                     let _e1110 = lift;
-                    let _e1114 = swirl[2u];
+                    let _e1114 = swirl.z;
                     shell = (abs((_e1109 - _e1110)) / (2f + (5f * _e1114)));
                     let _e1118 = strand;
                     let _e1119 = shell;
                     shape = (_e1118 - (0.21f * _e1119));
                     let _e1122 = shape;
                     let _e1124 = folded;
-                    let _e1126 = swirl[0u];
+                    let _e1126 = swirl.x;
                     let _e1131 = footprint;
                     vapour = ((smoothstep(0.39f, 0.64f, _e1122) * smoothstep(0.4f, 0.69f, (_e1124 + (0.09f * _e1126)))) * (1f - smoothstep(10f, 30f, _e1131)));
                     let _e1135 = shape;
-                    let _e1139 = swirl[2u];
+                    let _e1139 = swirl.z;
                     edge = ((1f - smoothstep(0.42f, 0.66f, _e1135)) * (0.48f + (0.52f * _e1139)));
                 }
             }
@@ -764,22 +764,22 @@ fn main_1() {
             let _e1162 = unnamed.uWind;
             let _e1163 = curl;
             blown = (_e1160 + ((_e1162 * (_e1163 - 0.5f)) * 10f));
-            let _e1169 = blown[0u];
-            let _e1171 = blown[1u];
-            let _e1176 = blown[1u];
-            let _e1178 = blown[0u];
+            let _e1169 = blown.x;
+            let _e1171 = blown.y;
+            let _e1176 = blown.y;
+            let _e1178 = blown.x;
             let _e1182 = z;
             let _e1185 = bend;
             cellUV = (vec3<f32>(((_e1169 - (0.25f * _e1171)) / 128f), ((_e1176 + (0.25f * _e1178)) / 192f), (_e1182 / 50f)) + (_e1185 * 0.12f));
             let _e1188 = cellUV;
             let _e1189 = textureSample(uNoise_image, uNoise_sampler, _e1188);
             cells = _e1189;
-            let _e1191 = cells[3u];
+            let _e1191 = cells.w;
             let _e1194 = curl;
             lift_1 = ((1f + (13f * _e1191)) + (6f * (_e1194 - 0.42f)));
-            let _e1199 = cells[2u];
-            let _e1202 = cells[1u];
-            let _e1206 = cells[0u];
+            let _e1199 = cells.z;
+            let _e1202 = cells.y;
+            let _e1206 = cells.x;
             let _e1210 = folded;
             let _e1214 = z;
             let _e1215 = lift_1;
@@ -790,27 +790,27 @@ fn main_1() {
             scud = ((smoothstep(0.46f, 0.68f, _e1220) * smoothstep(1f, 4f, _e1222)) * (1f - smoothstep(16f, 30f, _e1225)));
             let _e1229 = t;
             fetch = smoothstep(16f, 115f, _e1229);
-            let _e1233 = unnamed.uMist[0u];
-            let _e1237 = unnamed.uMist[1u];
+            let _e1233 = unnamed.uMist.x;
+            let _e1237 = unnamed.uMist.y;
             let _e1240 = ribbons;
-            let _e1244 = unnamed.uMist[0u];
-            let _e1248 = unnamed.uMist[1u];
+            let _e1244 = unnamed.uMist.x;
+            let _e1248 = unnamed.uMist.y;
             let _e1251 = vapour;
             let _e1253 = t;
             density = ((((_e1233 * 0.0027f) + (_e1237 * 0.0022f)) * _e1240) + ((((_e1244 * 0.045f) + (_e1248 * 0.035f)) * _e1251) * smoothstep(5f, 27f, _e1253)));
-            let _e1259 = unnamed.uCoastalFog[0u];
+            let _e1259 = unnamed.uCoastalFog.x;
             let _e1261 = t;
             let _e1265 = density;
             density = (_e1265 * (1f - ((0.54f * _e1259) * smoothstep(46f, 165f, _e1261))));
-            let _e1269 = unnamed.uCoastalFog[0u];
+            let _e1269 = unnamed.uCoastalFog.x;
             let _e1272 = fetch;
-            let _e1276 = unnamed.uMist[0u];
-            let _e1280 = unnamed.uMist[1u];
+            let _e1276 = unnamed.uMist.x;
+            let _e1280 = unnamed.uMist.y;
             let _e1283 = cloud;
-            let _e1287 = unnamed.uMist[1u];
+            let _e1287 = unnamed.uMist.y;
             let _e1289 = heightBand;
-            let _e1294 = unnamed.uMist[0u];
-            let _e1298 = unnamed.uMist[1u];
+            let _e1294 = unnamed.uMist.x;
+            let _e1298 = unnamed.uMist.y;
             let _e1301 = scud;
             let _e1305 = density;
             density = (_e1305 + (((1f - (0.81f * _e1269)) * _e1272) * (((((_e1276 * 0.0028f) + (_e1280 * 0.0068f)) * _e1283) + ((_e1287 * 0.00022f) * _e1289)) + (((_e1294 * 0.013f) + (_e1298 * 0.028f)) * _e1301))));
@@ -823,11 +823,11 @@ fn main_1() {
                 let _e1317 = z;
                 let _e1323 = textureSample(uNoise_image, uNoise_sampler, vec3<f32>(_e1316.x, _e1316.y, (0.38f + (_e1317 / 112f))));
                 gustCell = _e1323;
-                let _e1325 = gustCell[1u];
-                let _e1328 = gustCell[2u];
+                let _e1325 = gustCell.y;
+                let _e1328 = gustCell.z;
                 let _e1331 = curl;
                 pocket = smoothstep(0.37f, 0.68f, (((0.63f * _e1325) + (0.37f * _e1328)) + (0.2f * (_e1331 - 0.5f))));
-                let _e1337 = local_7[1u];
+                let _e1337 = local_7.y;
                 loft = max(_e1337, 0f);
                 let _e1339 = loft;
                 let _e1342 = curl;
@@ -835,24 +835,24 @@ fn main_1() {
                 let _e1345 = swellPhase;
                 let _e1346 = run;
                 let _e1347 = windPhase;
-                let _e1353 = unnamed.uSwell0_[3u];
-                let _e1356 = unnamed.uSwell1_[3u];
-                let _e1359 = unnamed.uSwell2_[3u];
+                let _e1353 = unnamed.uSwell0_.w;
+                let _e1356 = unnamed.uSwell1_.w;
+                let _e1359 = unnamed.uSwell2_.w;
                 source = dot(sin((_e1345 - (_e1347 * _e1346))), vec3<f32>(_e1353, _e1356, _e1359));
                 let _e1362 = source;
                 let _e1364 = unnamed.uSea;
                 crestLift = smoothstep(-0.04f, 0.34f, (_e1362 / max(0.5f, _e1364)));
                 let _e1368 = source;
                 let _e1370 = run;
-                let _e1372 = gustCell[3u];
+                let _e1372 = gustCell.w;
                 plumeHeight = ((_e1368 + 0.7f) + (_e1370 * (0.09f + (0.19f * _e1372))));
-                let _e1378 = local_7[1u];
+                let _e1378 = local_7.y;
                 let _e1379 = plumeHeight;
-                let _e1384 = gustCell[1u];
+                let _e1384 = gustCell.y;
                 plume = exp((-(abs((_e1378 - _e1379))) / (0.85f + (2.4f * _e1384))));
                 let _e1389 = folded;
                 let _e1391 = curl;
-                let _e1395 = cells[2u];
+                let _e1395 = cells.z;
                 fibres = smoothstep(0.31f, 0.69f, (((0.48f * _e1389) + (0.32f * _e1391)) + (0.2f * _e1395)));
                 let _e1399 = density;
                 let _e1400 = density;
@@ -869,14 +869,14 @@ fn main_1() {
                 density = mix(_e1399, (((_e1400 * (0.027f + (((0.29f * _e1401) * _e1403) * _e1405))) * smoothstep(5f, 32f, _e1409)) + (((((0.02f * _e1412) * _e1414) * _e1416) * _e1418) * smoothstep(9f, 36f, _e1420))), _e1424);
             }
             let _e1426 = t;
-            let _e1431 = unnamed.uCoastalFog[1u];
+            let _e1431 = unnamed.uCoastalFog.y;
             let _e1433 = z;
             let _e1435 = unnamed.uSea;
             let _e1440 = density;
             density = (_e1440 * (mix(1f, mix(0.085f, 0.48f, smoothstep(18f, 115f, _e1426)), _e1431) * smoothstep(-4f, 1f, (_e1433 + (_e1435 * 0.42f)))));
             let _e1442 = settledFog;
             if (_e1442 > 0.001f) {
-                let _e1446 = unnamed.uMist[1u];
+                let _e1446 = unnamed.uMist.y;
                 let _e1449 = ridge;
                 top = ((2.2f + (9f * _e1446)) * (0.45f + (1.25f * _e1449)));
                 let _e1453 = top;
@@ -891,7 +891,7 @@ fn main_1() {
                 let _e1471 = inversion;
                 let _e1473 = patchCover;
                 let _e1475 = fetch;
-                let _e1479 = unnamed.uPineMist[2u];
+                let _e1479 = unnamed.uPineMist.z;
                 shelf = ((((_e1470 * _e1471) * _e1473) * _e1475) * (1f - _e1479));
                 let _e1482 = shelf;
                 let _e1484 = z;
@@ -906,7 +906,7 @@ fn main_1() {
             let _e1497 = vapour;
             let _e1499 = z;
             spume = (smoothstep(0.3f, 0.77f, _e1497) * (1f - smoothstep(1.4f, 5.8f, _e1499)));
-            let _e1505 = unnamed.uFogBank[2u];
+            let _e1505 = unnamed.uFogBank.z;
             let _e1506 = coast;
             let _e1511 = foreground;
             let _e1512 = foreground;
@@ -1028,9 +1028,9 @@ fn main_1() {
                     let _e1749 = crosswind;
                     let _e1752 = downwind;
                     let _e1756 = downwind;
-                    let _e1761 = unnamed.uTravel[0u];
+                    let _e1761 = unnamed.uTravel.x;
                     let _e1764 = curl;
-                    let _e1768 = unnamed.uTravel[1u];
+                    let _e1768 = unnamed.uTravel.y;
                     lipUVW = (vec3<f32>((_e1746 / 43f), (((_e1748 - (0.34f * _e1749)) + (0.035f * _e1752)) / 14f), (_e1756 / 79f)) + vec3<f32>((-(_e1761) * 0.033f), (1.33f * _e1764), (_e1768 * 0.02f)));
                     let _e1772 = lipUVW;
                     let _e1773 = bend;
@@ -1095,14 +1095,14 @@ fn main_1() {
                 let _e1891 = exposed;
                 coastLight = ((((((0.07f + (0.18f * _e1871)) + (0.12f * _e1874)) + (0.28f * _e1877)) + ((0.49f * smoothstep(0.32f, 0.7f, _e1880)) * _e1883)) + (0.17f * _e1886)) + ((0.2f * _e1889) * _e1891));
             }
-            let _e1896 = unnamed.uFogBank[3u];
+            let _e1896 = unnamed.uFogBank.w;
             let _e1897 = coast;
             clearWaterline = (_e1896 * (1f - smoothstep(950f, 1520f, length(_e1897))));
             let _e1902 = z;
             let _e1905 = clearWaterline;
             let _e1907 = density;
             density = (_e1907 * mix(1f, mix(0.21f, 0.84f, smoothstep(8f, 52f, _e1902)), _e1905));
-            let _e1911 = unnamed.uPineMist[2u];
+            let _e1911 = unnamed.uPineMist.z;
             let _e1912 = local_7;
             let _e1915 = unnamed.uPineMist;
             pineAir = (_e1911 * (1f - smoothstep(105f, 225f, length((_e1912.xz - _e1915.xy)))));
@@ -1119,28 +1119,28 @@ fn main_1() {
                 density = (_e1943 + ((((_e1933 * 0.0031f) * _e1935) * (0.38f + (1.2f * _e1937))) * _e1941));
             }
             rainExt = 0f;
-            let _e1947 = unnamed.uMist[2u];
+            let _e1947 = unnamed.uMist.z;
             if (_e1947 > 0.001f) {
                 let _e1949 = world;
                 let _e1951 = unnamed.uTravel;
                 let _e1955 = unnamed.uWind;
-                let _e1957 = local_7[1u];
-                let _e1962 = unnamed.uMist[3u];
+                let _e1957 = local_7.y;
+                let _e1962 = unnamed.uMist.w;
                 fallFoot = ((_e1949 - (_e1951 * 4f)) + ((_e1955 * max(_e1957, 0f)) * _e1962));
                 let _e1965 = fallFoot;
                 let _e1966 = (_e1965 / vec2<f32>(384f, 512f));
-                let _e1968 = local_7[1u];
+                let _e1968 = local_7.y;
                 let _e1974 = textureSample(uNoise_image, uNoise_sampler, vec3<f32>(_e1966.x, _e1966.y, (0.43f + (_e1968 / 320f))));
                 rainCell = _e1974;
-                let _e1976 = rainCell[1u];
-                let _e1979 = rainCell[2u];
+                let _e1976 = rainCell.y;
+                let _e1979 = rainCell.z;
                 let _e1982 = curl;
                 wet = smoothstep(0.3f, 0.73f, (((0.66f * _e1976) + (0.34f * _e1979)) + (0.13f * (_e1982 - 0.5f))));
-                let _e1989 = unnamed.uMist[2u];
-                let _e1993 = unnamed.uMist[2u];
-                let _e1996 = local_7[1u];
+                let _e1989 = unnamed.uMist.z;
+                let _e1993 = unnamed.uMist.z;
+                let _e1996 = local_7.y;
                 aloft = (1f - smoothstep((18f * _e1989), (94f * _e1993), _e1996));
-                let _e2001 = unnamed.uMist[2u];
+                let _e2001 = unnamed.uMist.z;
                 let _e2003 = wet;
                 let _e2005 = wet;
                 let _e2007 = aloft;
@@ -1154,7 +1154,7 @@ fn main_1() {
                 density = (_e2022 + _e2021);
             }
             breakingShelf = 0f;
-            let _e2026 = unnamed.uTabletSpray[2u];
+            let _e2026 = unnamed.uTabletSpray.z;
             let _e2028 = z;
             if ((_e2026 > 0.001f) && (_e2028 < 11f)) {
                 let _e2031 = local_7;
@@ -1180,7 +1180,7 @@ fn main_1() {
                 let _e2074 = kick;
                 let _e2077 = folded;
                 height = ((1.55f + ((4.9f * _e2072) * _e2074)) + (1.8f * _e2077));
-                let _e2082 = unnamed.uTabletSpray[2u];
+                let _e2082 = unnamed.uTabletSpray.z;
                 let _e2083 = source_1;
                 let _e2085 = height;
                 let _e2086 = z;
@@ -1213,13 +1213,13 @@ fn main_1() {
             let _e2145 = scud;
             if (_e2145 > 0.01f) {
                 let _e2147 = cellUV;
-                let _e2149 = scatterDir[0u];
-                let _e2152 = scatterDir[2u];
-                let _e2155 = scatterDir[1u];
+                let _e2149 = scatterDir.x;
+                let _e2152 = scatterDir.z;
+                let _e2155 = scatterDir.y;
                 let _e2161 = textureSample(uNoise_image, uNoise_sampler, (_e2147 + (vec3<f32>((_e2149 / 128f), (_e2152 / 192f), (max(0.35f, _e2155) / 50f)) * 6f)));
                 upwind = _e2161;
-                let _e2163 = cells[2u];
-                let _e2165 = upwind[2u];
+                let _e2163 = cells.z;
+                let _e2165 = upwind.z;
                 let _e2169 = curl;
                 let _e2173 = backlight;
                 exposed_1 = clamp((((0.56f + ((_e2163 - _e2165) * 1.6f)) + (0.4f * (_e2169 - 0.45f))) + (_e2173 * 0.25f)), 0f, 1f);
@@ -1235,10 +1235,10 @@ fn main_1() {
             let _e2194 = end;
             let _e2195 = begin;
             lane = ((_e2191 - _e2192) / max(1f, (_e2194 - _e2195)));
-            let _e2200 = cloudLight[0u];
-            let _e2202 = cloudLight[1u];
+            let _e2200 = cloudLight.x;
+            let _e2202 = cloudLight.y;
             let _e2203 = lane;
-            let _e2208 = cloudLight[2u];
+            let _e2208 = cloudLight.z;
             let _e2209 = lane;
             opening = mix(mix(_e2200, _e2202, min((2f * _e2203), 1f)), _e2208, max(((2f * _e2209) - 1f), 0f));
             let _e2214 = edge;
@@ -1251,7 +1251,7 @@ fn main_1() {
             let _e2230 = skySide;
             let _e2231 = opening;
             radiance = mix((_e2224 * (0.73f + (0.27f * _e2225))), _e2229, vec3((_e2230 * (0.44f + (0.42f * _e2231)))));
-            let _e2239 = unnamed.uCoastalFog[1u];
+            let _e2239 = unnamed.uCoastalFog.y;
             if (_e2239 > 0.001f) {
                 let _e2241 = cloud;
                 let _e2244 = edge;
@@ -1266,7 +1266,7 @@ fn main_1() {
                 marine = ((_e2248 * ((0.69f + (0.2f * _e2249)) + (0.11f * _e2252))) + (((_e2256 * _e2257) * (0.13f + (0.61f * _e2259))) * (0.67f + (0.33f * _e2263))));
                 let _e2268 = radiance;
                 let _e2269 = marine;
-                let _e2272 = unnamed.uCoastalFog[1u];
+                let _e2272 = unnamed.uCoastalFog.y;
                 radiance = mix(_e2268, _e2269, vec3(_e2272));
             }
             let _e2275 = cloud;
@@ -1301,13 +1301,13 @@ fn main_1() {
                 let _e2323 = unnamed.uPineMist;
                 let _e2330 = textureSample(uPineShadow_image, uPineShadow_sampler, (((_e2320.xz - _e2323.xy) / vec2(480f)) + vec2(0.5f)));
                 skyline = (_e2330.xy * 63.75f);
-                let _e2334 = local_7[1u];
-                let _e2338 = local_7[1u];
+                let _e2334 = local_7.y;
+                let _e2338 = local_7.y;
                 let _e2341 = skyline;
                 let _e2343 = skyline;
                 block = (smoothstep(vec2((_e2334 - 1.1f)), vec2((_e2338 + 1.1f)), _e2341) * smoothstep(vec2<f32>(0f, 0f), vec2<f32>(0.7f, 0.7f), _e2343));
-                let _e2347 = block[0u];
-                let _e2349 = block[1u];
+                let _e2347 = block.x;
+                let _e2349 = block.y;
                 sun = (1f - max(_e2347, (0.74f * _e2349)));
                 let _e2354 = unnamed.uShade;
                 let _e2356 = curl;
@@ -1342,7 +1342,7 @@ fn main_1() {
             let _e2408 = curl;
             let _e2412 = breakingShelf;
             radiance = mix(_e2404, ((_e2406 * vec3<f32>(0.94f, 1.02f, 1.04f)) * (1.04f + (0.36f * _e2408))), vec3(min(1f, (_e2412 * 2.1f))));
-            let _e2419 = unnamed.uStrike[3u];
+            let _e2419 = unnamed.uStrike.w;
             if (_e2419 > 0.001f) {
                 let _e2421 = local_7;
                 param_32 = _e2421;

@@ -79,24 +79,24 @@ fn stormSwell(sampleXZ: vec2<f32>, sampleAge: f32) -> vec4<f32> {
         }
         let trainProfile = passageProfile(trainCoordinate);
         let profile = trainProfile * train[3u];
-        result[0u] = (result[0u] + profile[0u]);
+        result.x = (result.x + profile[0u]);
         let updatedTrainSlope = (result.yz + ((train.xy * profile[1u]) / vec2(14f)));
-        result[1u] = updatedTrainSlope.x;
-        result[2u] = updatedTrainSlope.y;
-        result[3u] = max(result[3u], (max(profile[0u], 0f) / 14f));
+        result.y = updatedTrainSlope.x;
+        result.z = updatedTrainSlope.y;
+        result.w = max(result.w, (max(profile[0u], 0f) / 14f));
     }
     return result;
 }
 
 fn passageSwell(sampleXZ: vec2<f32>, wakeAge: f32) -> vec4<f32> {
     var adjustedPassage = stormSwell(sampleXZ, wakeAge);
-    let passageDisabled = (unnamed.uPassageWater[2u] <= 0f);
+    let passageDisabled = (unnamed.uPassageWater.z <= 0f);
     let passageInactive = passageDisabled || (any((abs((sampleXZ - unnamed.uPassageWater.xy)) > vec2<f32>(2100f, 2100f))));
     if passageInactive {
         return adjustedPassage;
     }
     let fromBody = sampleXZ - unnamed.uPassageWater.xy;
-    let lateral = vec2<f32>(unnamed.uPassageHull[1u], -(unnamed.uPassageHull[0u]));
+    let lateral = vec2<f32>(unnamed.uPassageHull.y, -(unnamed.uPassageHull.x));
     let run = 156f - dot(fromBody, unnamed.uPassageHull.xy);
     let across = dot(fromBody, lateral);
     let withinHullLength = ((run > -18f) && (run < 355f));
@@ -109,11 +109,11 @@ fn passageSwell(sampleXZ: vec2<f32>, wakeAge: f32) -> vec4<f32> {
         let tail = clamp(((run - 152f) / 203f), 0f, 1f);
         let lead = (rise * rise) * (3f - (2f * rise));
         let follow = 1f - ((tail * tail) * (3f - (2f * tail)));
-        let amplitude = (unnamed.uPassageHull[2u] * lead) * follow;
+        let amplitude = (unnamed.uPassageHull.z * lead) * follow;
         let hullProfile = passageProfile(wakeCoordinate);
         let slope = (amplitude * hullProfile[1u]) / width;
         let edgeSlope = (0.48f - (0.00066f * run)) + (0.042f * wakeCoordinate);
-        let along = unnamed.uPassageHull[2u] * (((((6f * rise) * (1f - rise)) * follow) / 70f) - ((((lead * 6f) * tail) * (1f - tail)) / 203f));
+        let along = unnamed.uPassageHull.z * (((((6f * rise) * (1f - rise)) * follow) / 70f) - ((((lead * 6f) * tail) * (1f - tail)) / 203f));
         adjustedPassage[0u] = (adjustedPassage[0u] + (amplitude * hullProfile[0u]));
         let updatedHullSlope = (adjustedPassage.yz + (((lateral * sign(across)) * slope) + (unnamed.uPassageHull.xy * ((slope * edgeSlope) - (hullProfile[0u] * along)))));
         adjustedPassage[1u] = updatedHullSlope.x;
@@ -147,7 +147,7 @@ fn passageSwell(sampleXZ: vec2<f32>, wakeAge: f32) -> vec4<f32> {
 }
 
 fn boundSet(sc: vec2<f32>) -> f32 {
-    return (unnamed.uSetBound * ((0.82f * ((sc[0u] * sc[0u]) - (sc[1u] * sc[1u]))) - ((1.36f * sc[0u]) * sc[1u])));
+    return (unnamed.uSetBound * ((0.82f * ((sc.x * sc.x) - (sc.y * sc.y))) - ((1.36f * sc.x) * sc.y)));
 }
 
 fn waveProfile(waveSin: f32, c: f32, shape: f32) -> vec2<f32> {
@@ -168,8 +168,8 @@ fn shoreSwellControl(material: vec2<f32>, axis: vec2<f32>, waveAmplitude: f32) -
         if outsideShoreGrid {
             continue;
         }
-        let uv = vec2<f32>(dot(chartPosition, axis), dot(chartPosition, vec2<f32>(axis[1u], -(axis[0u])))) + vec2(0.5f);
-        let edge = 0.5f - max(abs((uv[0u] - 0.5f)), abs((uv[1u] - 0.5f)));
+        let uv = vec2<f32>(dot(chartPosition, axis), dot(chartPosition, vec2<f32>(axis.y, -(axis.x)))) + vec2(0.5f);
+        let edge = 0.5f - max(abs((uv.x - 0.5f)), abs((uv.y - 0.5f)));
         if (edge <= 0.035f) {
             continue;
         }
@@ -202,10 +202,10 @@ fn shoreSwell(sampleXZ: vec2<f32>, shoreAge: f32, lod: f32, harmonic: f32) -> ve
 
 // Follow the crest backwards to the release instant so drops do not drift with the viewer.
 fn breakerRoot(releaseXZ: vec2<f32>, sampleAge: f32, spacing: f32) -> vec3<f32> {
-    var wavePosition = vec3<f32>(releaseXZ[0u], 0f, releaseXZ[1u]);
+    var wavePosition = vec3<f32>(releaseXZ.x, 0f, releaseXZ.y);
     let swellLength = unnamed.uW2_[0i][3u];
     let shoreCorrection = shoreSwell(releaseXZ, sampleAge, (smoothstep((2.5f * spacing), (5f * spacing), swellLength)), (smoothstep((5f * spacing), (10f * spacing), swellLength)));
-    wavePosition[1u] = (wavePosition[1u] + shoreCorrection.z);
+    wavePosition.y = (wavePosition.y + shoreCorrection.z);
     var packet = vec2<f32>(0f, 0f);
     for (var bandIndex = 0i; bandIndex < 17i; bandIndex += 1i) {
         let spectralBand = unnamed.uW[bandIndex];
@@ -228,22 +228,22 @@ fn breakerRoot(releaseXZ: vec2<f32>, sampleAge: f32, spacing: f32) -> vec3<f32> 
             packet = (packet + (vec2<f32>(bandSin, waveCos) * (bandAmplitude * harmonicLOD)));
         }
         let shiftedPositionXZ = (wavePosition.xz + (spectralBand.xy * ((bandParams[0u] * bandAmplitude) * waveCos)));
-        wavePosition[0u] = shiftedPositionXZ.x;
-        wavePosition[2u] = shiftedPositionXZ.y;
+        wavePosition.x = shiftedPositionXZ.x;
+        wavePosition.z = shiftedPositionXZ.y;
         let bandShape = waveProfile(bandSin, waveCos, (bandParams[1u] * harmonicLOD));
-        wavePosition[1u] = (wavePosition[1u] + (bandAmplitude * bandShape.x));
+        wavePosition.y = (wavePosition.y + (bandAmplitude * bandShape.x));
     }
     let boundHeight = boundSet(packet);
     let passageContribution = passageSwell(wavePosition.xz, sampleAge);
-    wavePosition[1u] = (wavePosition[1u] + (boundHeight + passageContribution.x));
+    wavePosition.y = (wavePosition.y + (boundHeight + passageContribution.x));
     return wavePosition;
 }
 
 fn crestSection(crest: vec4<f32>, motion: vec4<f32>, sectionPosition: f32) -> vec2<f32> {
     let direction = motion.xy;
     let tangent = vec2<f32>(direction[1u], -(direction[0u]));
-    let meander = (0.58f * sin((6.2831855f * (sectionPosition + motion[3u])))) * sin((3.1415927f * sectionPosition));
-    return ((crest.xy + (tangent * (((2f * sectionPosition) - 1f) * crest[2u]))) + (direction * meander));
+    let meander = (0.58f * sin((6.2831855f * (sectionPosition + motion.w)))) * sin((3.1415927f * sectionPosition));
+    return ((crest.xy + (tangent * (((2f * sectionPosition) - 1f) * crest.z))) + (direction * meander));
 }
 
 fn crestPeelTime(peelPosition: f32, seed: f32) -> f32 {
@@ -306,15 +306,15 @@ fn launchCrestParticle() {
         diameterForKind = ((0.27f + (0.62f * flightTime)) * (0.7f + (0.5f * sizeNoise)));
     }
     let diameter = diameterForKind;
-    let pixel = (unnamed.uFocal * diameter) / max(0.2f, clipVertex.gl_Position[3u]);
+    let pixel = (unnamed.uFocal * diameter) / max(0.2f, clipVertex.gl_Position.w);
     pointSize = clamp(pixel, select(2f, 1.2f, drop), select(40f, 10f, drop));
-    opacity = (opacity * smoothstep(3f, 12f, clipVertex.gl_Position[3u]));
+    opacity = (opacity * smoothstep(3f, 12f, clipVertex.gl_Position.w));
     if drop {
         opacity = (opacity * min(1f, ((pixel * pixel) / 1.44f)));
     }
     let flow = velocity + ((unnamed.uWind * drag) * (1f - exp((-(flightTime) * 3f))));
     let dir = unnamed.uVP * vec4<f32>(flow[0u], (up - (gravity * flightTime)), flow[1u], 0f);
-    let projected = (dir.xy - ((clipVertex.gl_Position.xy * dir[3u]) / vec2(max(0.2f, clipVertex.gl_Position[3u])))) * vec2<f32>(unnamed.uAspect, 1f);
+    let projected = (dir.xy - ((clipVertex.gl_Position.xy * dir[3u]) / vec2(max(0.2f, clipVertex.gl_Position.w)))) * vec2<f32>(unnamed.uAspect, 1f);
     let jetDirection = normalize((projected + vec2<f32>(0.0001f, 0.0001f)));
     vJet = vec4<f32>(jetDirection.x, jetDirection.y, (sizeNoise * 31f), q_2);
     vSpray = vec4<f32>(opacity, flightTime, q_2, select(0f, 1f, drop));
@@ -334,9 +334,9 @@ fn expandCrestParticle() {
     }
     corner = quadCorner;
     let offset = (vec2<f32>(f32((corner & 1i)), f32((corner >> bitcast<u32>(1i)))) * 2f) - vec2(1f);
-    let expandedClipXY = (clipVertex.gl_Position.xy + (((offset * clamp(pointSize, 1f, 511f)) * unnamed.uPointPixel) * clipVertex.gl_Position[3u]));
-    clipVertex.gl_Position[0u] = expandedClipXY.x;
-    clipVertex.gl_Position[1u] = expandedClipXY.y;
+    let expandedClipXY = (clipVertex.gl_Position.xy + (((offset * clamp(pointSize, 1f, 511f)) * unnamed.uPointPixel) * clipVertex.gl_Position.w));
+    clipVertex.gl_Position.x = expandedClipXY.x;
+    clipVertex.gl_Position.y = expandedClipXY.y;
     vPointCoord = ((vec2<f32>(offset[0u], -(offset[1u])) * 0.5f) + vec2(0.5f));
     return;
 }

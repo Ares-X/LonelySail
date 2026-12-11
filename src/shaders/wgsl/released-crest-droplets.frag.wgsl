@@ -24,8 +24,8 @@ fn droplets(position: vec2<f32>) -> f32 {
     let s = salt2(cell);
     let delta = (uv - (vec2(0.21f) + (s * 0.58f))) * vec2<f32>(1.18f, 0.78f);
     let r = 0.105f + (0.16f * s[1u]);
-    let gridDX = fwidth(position[0u]);
-    let gridDY = fwidth(position[1u]);
+    let gridDX = fwidth(position.x);
+    let gridDY = fwidth(position.y);
     let a = clamp((max(gridDX, gridDY) * 0.51f), 0.035f, 0.48f);
     let grain = (1f - smoothstep((r - a), (r + a), length(delta))) * (0.46f + (0.54f * s[0u]));
     return mix(grain, 0.088f, smoothstep(0.31f, 0.88f, (a * 2f)));
@@ -34,11 +34,11 @@ fn droplets(position: vec2<f32>) -> f32 {
 @fragment
 fn main(@location(1) @interpolate(flat) vSpray: vec4<f32>, @location(0) vPointCoord: vec2<f32>, @location(2) @interpolate(flat) vJet: vec4<f32>) -> @location(0) vec4<f32> {
 
-    var alpha = vSpray[0u];
-    let point = (vec2<f32>(vPointCoord[0u], (1f - vPointCoord[1u])) * 2f) - vec2(1f);
-    var alignedPoint = vec2<f32>(dot(point, vec2<f32>(-(vJet[1u]), vJet[0u])), dot(point, vJet.xy));
+    var alpha = vSpray.x;
+    let point = (vec2<f32>(vPointCoord.x, (1f - vPointCoord.y)) * 2f) - vec2(1f);
+    var alignedPoint = vec2<f32>(dot(point, vec2<f32>(-(vJet.y), vJet.x)), dot(point, vJet.xy));
     // A drop is compact; the rest uses an elongated noisy plume. Both paths are premultiplied.
-    if (vSpray[3u] > 0.5f) {
+    if (vSpray.w > 0.5f) {
         let dropRadiusSquared = dot((alignedPoint * vec2<f32>(1.23f, 1f)), (alignedPoint * vec2<f32>(1.23f, 1f)));
         if (dropRadiusSquared >= 1f) {
             discard;
@@ -47,14 +47,14 @@ fn main(@location(1) @interpolate(flat) vSpray: vec4<f32>, @location(0) vPointCo
         let dropColor = ((unnamed.uTint * (1.15f + (0.4f * (1f - dropRadiusSquared)))) * alpha);
         return vec4<f32>(dropColor.x, dropColor.y, dropColor.z, alpha);
     }
-    let age = vSpray[1u];
-    let seed = vJet[2u];
+    let age = vSpray.y;
+    let seed = vJet.z;
     let noiseStretch = (alignedPoint * vec2<f32>(2.7f, 1.7f));
     let noisePosition = vec3<f32>(noiseStretch.x, noiseStretch.y, (age * 0.62f)) + vec3<f32>((seed * 1.7f), seed, (seed * 0.71f));
     let rollTexel = textureSample(uCloudNoise_image, uCloudNoise_sampler, (noisePosition / vec3(32f)));
     let roll = rollTexel.x;
-    alignedPoint[0u] = (alignedPoint[0u] + ((roll - 0.5f) * 0.39f));
-    let width = mix(0.35f, 0.74f, vJet[3u]) * (0.89f - (0.22f * alignedPoint[1u]));
+    alignedPoint.x = (alignedPoint.x + ((roll - 0.5f) * 0.39f));
+    let width = mix(0.35f, 0.74f, vJet.w) * (0.89f - (0.22f * alignedPoint.y));
     let r_2 = length((alignedPoint / vec2<f32>(width, 1f)));
     let edge = 1f - smoothstep((0.25f + (0.2f * roll)), (0.78f + (0.21f * roll)), r_2);
     if (edge < 0.015f) {

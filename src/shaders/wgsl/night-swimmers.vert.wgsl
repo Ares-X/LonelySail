@@ -34,8 +34,8 @@ fn placeSwimmerTrail() {
     uv = quadCorners[vertexIndex];
     tag = mark_1;
     axis = (reach_1.zw - reach_1.xy);
-    side = (vec2<f32>( - (axis[1u]), axis[0u]) / vec2(max(0.0001f, length(axis))));
-    let wakeMapPosition = ((mix(reach_1.xy, reach_1.zw, vec2(uv[0u])) + ((side * uv[1u]) * mark_1[0u])) * unnamed_1.uScale);
+    side = (vec2<f32>( - (axis.y), axis.x) / vec2(max(0.0001f, length(axis))));
+    let wakeMapPosition = ((mix(reach_1.xy, reach_1.zw, vec2(uv.x)) + ((side * uv.y) * mark_1.x)) * unnamed_1.uScale);
     unnamed.gl_Position = vec4<f32>(wakeMapPosition.x, wakeMapPosition.y, 0f, 1f);
     return;
 }

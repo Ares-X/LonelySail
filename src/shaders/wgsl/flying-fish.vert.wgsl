@@ -45,30 +45,30 @@ fn poseFlyingFish() {
     var tip: f32;
     var bendOuterFin: bool;
     forwardDirection = aForward_1.xyz;
-    side = normalize(vec3<f32>(forwardDirection[2u], 0f, - (forwardDirection[0u])));
+    side = normalize(vec3<f32>(forwardDirection.z, 0f, - (forwardDirection.x)));
     up = cross(forwardDirection, side);
-    let bankedSide = ((side * aBank_1[1u]) + (up * aBank_1[0u]));
-    let bankedUp = ((up * aBank_1[1u]) - (side * aBank_1[0u]));
+    let bankedSide = ((side * aBank_1.y) + (up * aBank_1.x));
+    let bankedUp = ((up * aBank_1.y) - (side * aBank_1.x));
     let forwardAxis = forwardDirection;
     axes = mat3x3<f32>(vec3<f32>(bankedSide.x, bankedSide.y, bankedSide.z), vec3<f32>(bankedUp.x, bankedUp.y, bankedUp.z), vec3<f32>(forwardAxis.x, forwardAxis.y, forwardAxis.z));
-    p = vec3<f32>(aP_1[0u], aP_1[1u], (1.12f * aP_1[2u]));
+    p = vec3<f32>(aP_1.x, aP_1.y, (1.12f * aP_1.z));
     normal = aN_1;
     let outsideFin = (aFin_1>0.5f);
     bendOuterFin = outsideFin;
     if outsideFin {
-        bendOuterFin = (abs(p[0u])>0.024f);
+        bendOuterFin = (abs(p.x)>0.024f);
     }
     if bendOuterFin {
-        finSpan = abs(p[0u]);
-        p[0u] = (p[0u] * aForward_1[3u]);
-        p[2u] = (p[2u] - ((finSpan * (1f - aForward_1[3u])) * 0.88f));
-        p[1u] = (p[1u] + (finSpan * aBank_1[2u]));
-        normal[0u] = (normal[0u] - ((sign(aP_1[0u]) * aBank_1[2u]) * normal[1u]));
+        finSpan = abs(p.x);
+        p.x = (p.x * aForward_1.w);
+        p.z = (p.z - ((finSpan * (1f - aForward_1.w)) * 0.88f));
+        p.y = (p.y + (finSpan * aBank_1.z));
+        normal.x = (normal.x - ((sign(aP_1.x) * aBank_1.z) * normal.y));
     }
-    vP = (aPose_1.xyz + ((axes * p) * aPose_1[3u]));
+    vP = (aPose_1.xyz + ((axes * p) * aPose_1.w));
     vN = (axes * normal);
-    tip = (aFin_1 * smoothstep(0.18f, 0.32f, abs(aP_1[0u])));
-    vC = ((aC_1 * aBank_1[3u]) * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.4f, 0.53f, 0.61f), vec3(tip)));
+    tip = (aFin_1 * smoothstep(0.18f, 0.32f, abs(aP_1.x)));
+    vC = ((aC_1 * aBank_1.w) * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.4f, 0.53f, 0.61f), vec3(tip)));
     vFin = aFin_1;
     let viewProjection = unnamed_1.uVP;
     let worldPosition = vP;
