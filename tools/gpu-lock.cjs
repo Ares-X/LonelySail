@@ -1,13 +1,17 @@
 'use strict';
-// One browser/GPU job at a time on this Mac. The lock is a directory holding owner.json.
-// A lock is stale when its owner pid is gone or nothing touched it for 20 minutes (hand-made locks have no owner).
+// One browser/GPU job at a time per device. Each device has its own lock: this Mac ('mac') and every LAN test-lab
+// device ('razer', 'iphone', …) can run in parallel, but two jobs never share one GPU. A lock is a directory holding
+// owner.json. It is stale when its owner pid is gone or nothing touched it for 20 minutes (hand-made locks have no owner).
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const {randomUUID} = require('node:crypto');
 
-const dir = '/tmp/lonelysail-gpu-quiet';
 const staleMs = 20 * 60 * 1000;
+const tmp = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+const lockDir = device => path.join(tmp, device === 'mac' ? 'lonelysail-gpu-quiet' : 'lonelysail-gpu-' + device.replace(/[^\w.-]/g, '_'));
 
-function stale() {
+function stale(dir) {
   const stat = fs.statSync(dir, {throwIfNoEntry:false});
   if (!stat) return false;
   let owner;
@@ -16,27 +20,38 @@ function stale() {
   return Date.now() - stat.mtimeMs > staleMs;
 }
 
-// Blocks until the lock is ours. label names the session or tool in owner.json and in the wait message.
-function acquireGpuLock(label) {
-  let told = false;
-  for (;;) {
-    try {
-      fs.mkdirSync(dir);
-      fs.writeFileSync(path.join(dir, 'owner.json'), JSON.stringify({label, pid:process.pid, since:new Date().toISOString()}));
-      break;
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      if (stale()) { fs.rmSync(dir, {recursive:true, force:true}); continue; }
-      if (!told) console.log(`GPU 被占用（${fs.existsSync(path.join(dir, 'owner.json')) ? fs.readFileSync(path.join(dir, 'owner.json'), 'utf8') : '手动创建'}），等待。`);
-      told = true;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
-    }
+// Takes the device's lock without waiting, or returns null with the current owner's description.
+function tryGpuLock(label, device = 'mac') {
+  const dir = lockDir(device), token = randomUUID();
+  try {
+    fs.mkdirSync(dir);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    if (!stale(dir)) return null;
+    fs.rmSync(dir, {recursive:true, force:true});
+    return tryGpuLock(label, device);
   }
-  const touch = () => fs.utimesSync(dir, new Date(), new Date());
-  const release = () => fs.rmSync(dir, {recursive:true, force:true});
+  fs.writeFileSync(path.join(dir, 'owner.json'), JSON.stringify({label, device, pid:process.pid, token, since:new Date().toISOString()}));
+  const owned = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'owner.json'), 'utf8')).token === token; } catch { return false; } };
+  const touch = () => { if (owned()) fs.utimesSync(dir, new Date(), new Date()); };
+  const release = () => { if (owned()) fs.rmSync(dir, {recursive:true, force:true}); process.off('exit', release); };
   process.on('exit', release);
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
   return {touch, release};
 }
 
-module.exports = {acquireGpuLock};
+// Blocks until the lock is ours. label names the session or tool in owner.json and in the wait message.
+function acquireGpuLock(label, device = 'mac') {
+  let told = false, lock;
+  while (!(lock = tryGpuLock(label, device))) {
+    if (!told) {
+      const owner = path.join(lockDir(device), 'owner.json');
+      console.log(`GPU（${device}）被占用（${fs.existsSync(owner) ? fs.readFileSync(owner, 'utf8') : '手动创建'}），等待。`);
+    }
+    told = true;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
+  }
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
+  return lock;
+}
+
+module.exports = {acquireGpuLock, tryGpuLock};
