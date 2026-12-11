@@ -184,6 +184,10 @@ WebGPU 的两条硬约束决定了结构：一个通道不能采样自己的附�
 
 `vessel-shadow.frag.wgsl` 是不写颜色的空深度片元，同时也是 `three-cargo-depth` 的阶段，继续保留译稿，未移入手写名单。`filtered-rigging` 是另一个程序，不是这个共用的船影顶点。
 
+### 手写碎浪唇
+
+`breaking-wave-lips.vert.wgsl`／`breaking-wave-lips.frag.wgsl` 是贴近海面卷破的实例化网格，不是后段的 `released-crest-droplets`；后者仍为翻译产物。根部沿同一波场并保留原 LOD 波长筛选，小段薄片沉入海面避免离缝。片元保留薄边裂缝、导数计算与预乘混合的顺序。只整理局部命名和注释，保留压缩器识别的单用读取，正常构建送入浏览器的两个模块与原版逐字节相同。翻译器仍计算共用阶段，只跳过写入这两个文件。
+
 ## 7. 点精灵改成实例化四边形（已定，`pts` 已按此移植）
 
 六个程序：glow、marine snow、pts、released crest droplets、whale exhalation、windblown sea spray。统一做法，全部在脚本和 `gpu.js` 里，各通道不各写一套。
