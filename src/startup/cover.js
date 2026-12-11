@@ -33,7 +33,9 @@ async function openVoyageGraphics() {
 function startGraphics(start) {
   bootRoot.setAttribute('data-entry-scheduled','');
   bootRoot.setAttribute('data-graphics-pending','');
-  bootStatus('正在连接显卡');
+  // This is the game script's first call: the program is here.
+  bootWork('program',1,1);
+  bootWork('world',0,1);
   const unavailable=(reason,cause)=>{
     bootRoot.removeAttribute('data-graphics-pending');
     showError('孤帆需要 WebGPU 来绘制海面，这台设备或浏览器暂时不能提供。'+reason+
@@ -84,7 +86,7 @@ function bootStatus(text,completed,total) {
   if(percent){
     percent.hidden=total===undefined || bootRoot.dataset.boot!=='loading';
     if(!percent.hidden){
-      const value=Math.round(completed/total*100)+'%';
+      const value=Math.floor(completed/total*100)+'%';
       if(percent.textContent!==value) percent.textContent=value;
     }
   }
@@ -93,16 +95,30 @@ function bootStatus(text,completed,total) {
     if(!bar.hasAttribute('value') || bar.value!==completed) bar.value=completed;
   }else if(bar.hasAttribute('value')) bar.removeAttribute('value');
 }
-// Downloads and GPU linking overlap. Show the active phase and its own units.
+// The stages of a start in the order they hold up the helm, each with its share of the bar (they sum to 100). Several run
+// at once, so the bar adds up what each has finished and never goes back, and the line names the first unfinished one.
+const bootStages=[
+  ['program',15,'正在载入航行程序'],
+  // One line for both: the world is built in a long task that begins as soon as the device arrives, before a new line
+  // could be painted.
+  ['world',10,'正在连接显卡、铺开海图'],
+  ['files',25,'正在载入航海资料',true],
+  ['renderer',40,'正在编译画面着色器',true],
+  ['port',5,'正在装点港口与海岸'],
+  ['frame',5,'正在绘制第一片海面']
+];
 const bootPhases=new Map();
-function bootWork(phase,text,completed,total) {
+// completed of total units of one stage. fraction: its share of the work done, where the units differ in size.
+function bootWork(stage,completed,total,fraction=completed/total) {
   if (bootRoot.dataset.boot!=='loading') return;
-  bootPhases.set(phase,{text,completed,total});
-  if (bootRoot.hasAttribute('data-graphics-pending')) return;
-  const files=bootPhases.get('files'), renderer=bootPhases.get('renderer');
-  const current=files && files.completed<files.total ? files : renderer && renderer.completed<renderer.total ? renderer : null;
-  if (current) bootStatus(current.text,current.completed,current.total);
-  else bootStatus('正在整理航海装备');
+  bootPhases.set(stage,{completed,total,fraction});
+  let value=0, line;
+  for (const [name,share,text,counted] of bootStages) {
+    const phase=bootPhases.get(name);
+    value+=share*(phase?.fraction ?? 0);
+    if (!line && !(phase && phase.completed>=phase.total)) line=counted && phase ? text+' '+phase.completed+'/'+phase.total : text;
+  }
+  bootStatus(line ?? '海面就绪',value,100);
 }
 
 function requestDeparture() {
@@ -136,8 +152,8 @@ function causeText(cause) {
 // stack for a bug report, and offer the reload. Whatever the harbour ledger saved stays saved.
 // cause: the caught error, or a report in words, for the details block.
 function showError(message, cause, retry) {
-  const pending=[...bootPhases].find(([,phase])=>phase.completed<phase.total);
-  bootRoot.dataset.failStage=pending ? pending[0] : bootRoot.hasAttribute('data-scene-presented') ? 'departure' : 'scene';
+  const pending=['files','renderer'].find(name=>bootPhases.get(name)?.completed<bootPhases.get(name)?.total);
+  bootRoot.dataset.failStage=pending ? pending : bootRoot.hasAttribute('data-scene-presented') ? 'departure' : 'scene';
   bootRoot.dataset.boot='error';
   bootRoot.removeAttribute('data-departing');
   bootStatus('航行已暂停');

@@ -33,7 +33,7 @@ import {
 } from '../storage/keys.js';
 import { hardcoreDeathKey, markHardcoreDeath } from '../storage/slots.js';
 import { TempleView } from './temple-view.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
@@ -336,6 +336,7 @@ const VoyageSurvival = {
     UI.hidden=false; byId('hud').classList.remove('hud-hidden');
     resetInput(); Cam.first=true;
   },
+  airTime:15, // seconds a captain in the water can last
   fall(yaw) {
     const side=Math.sign(yaw || 1), offset=Boat.ship.beam*.5+Boat.ship.hullOffset+.35;
     this.clearDeck();
@@ -343,7 +344,7 @@ const VoyageSurvival = {
     this.phase='overboard';
     this.rescueId=crypto.randomUUID();
     this.swimmer={id:this.rescueId,x:Boat.x+side*Math.cos(Boat.heading)*offset,z:Boat.z-side*Math.sin(Boat.heading)*offset,
-      seconds:15,heading:Boat.heading-side*Math.PI/2};
+      seconds:this.airTime,heading:Boat.heading-side*Math.PI/2};
     this.playWaterTransition(this.swimmer,false);
     this.checkpoint(true);
     this.refresh();
@@ -519,7 +520,7 @@ const VoyageSurvival = {
     setUnderway(false);
     Anchorage.raise(true); Anchorage.sync();
     Object.assign(Boat,{x:0,z:0,y:0,heading:Waves.windAng-Math.PI/2-.07,u:0,v:0,speed:0,roll:0,rv:0,
-      pitch:0,pv:0,vy:0,yawRate:0,rudder:0,area:0,waterShip:null,autoTrim:true});
+      pitch:0,pv:0,vy:0,yawRate:0,rudder:0,area:0,waterShip:null,autoTrim:HelmAssist.trim});
     Waves.originX=port.x; Waves.originZ=port.z;
     Boat.model=M4.trs([0,0,0],Boat.heading,0,0); Boat.inv=M4.inv(Boat.model);
     PassagePilot.departureHeading=null; Cam.first=true; Trail.reset();
@@ -637,6 +638,8 @@ const VoyageSurvival = {
     if (!swim.hidden) {
       const seconds=Math.ceil(this.swimmer.seconds);
       setReadout(byId('swim-seconds'),`${seconds} 秒`);
+      setReadoutAttribute(swim,'style',`--air:${seconds/this.airTime}`);
+      setReadoutAttribute(swim,'data-low',String(seconds<=5));
       byId('voyage-climb').disabled=!this.canClimb();
     }
     if (byId('wreck-report').open) {

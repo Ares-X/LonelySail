@@ -46,7 +46,8 @@ const scenarios = {
   observer: ['src/render/', 'src/shaders/', 'src/startup/spectator.js', 'src/voyage/observer-scene.js', 'tools/game-runtime.cjs', 'tools/wgsl-sources.cjs', 'tools/minify-wgsl.cjs', 'tools/website-passages.cjs'],
   'sail-audio': ['src/audio/'],
   'bird-night-audio': ['src/wildlife/seabirds.js', 'src/audio/soundscape.js'],
-  'community-bottles': ['backend/', 'src/community/']
+  'community-bottles': ['backend/', 'src/community/'],
+  'story-pipeline': ['src/story/', 'content/story/', 'tools/story-content.cjs']
 };
 for (const [name, inputs] of Object.entries(scenarios)) {
   const paths = [...inputs, 'tools/' + name + '-smoke.cjs'];

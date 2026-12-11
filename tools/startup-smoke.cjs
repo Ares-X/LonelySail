@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const http=require('node:http');
 const {observeBrowserAudio}=require('./observe-browser-audio.cjs');
+const {observeBoot,assertBootProgress}=require('./observe-boot.cjs');
 const path=require('node:path');
 const {fileURLToPath,pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
@@ -77,13 +78,13 @@ async function check(browser,mode) {
         };
       }
     },mode);
+    await page.addInitScript(observeBoot);
     await page.goto(game);
     if (mode==='invalid' || mode==='no-webgpu') {
       const detail=page.locator('#err');
       await detail.waitFor({state:'visible'});
-      // A spoiled module is reported either by the device (the parse error, quoting the line) or by the rejected pipeline
-      // (gpu.js pipelineFailure: the module's compilation messages), whichever comes first.
-      assert.match(await detail.textContent(),mode==='invalid'?/Error while parsing WGSL[^]*startup_regression|was rejected[^]*\.(vert|frag) \d+:\d+ unexpected token/:/WebGPU/);
+      // The device reports a spoiled module first, quoting the line; the pipelines rejected after it do not replace that.
+      assert.match(await detail.textContent(),mode==='invalid'?/Error while parsing WGSL[^]*startup_regression/:/WebGPU/);
       assert.ok(await detail.getByRole('button',{name:'刷新页面'}).isVisible());
       assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,document.documentElement.dataset.boot]),[false,'error']);
       return;
@@ -91,8 +92,12 @@ async function check(browser,mode) {
     if (mode==='gated') {
       await page.waitForFunction(()=>bootProbe.started>3);
       await page.evaluate(()=>{bootProbe.allowed=3;});
-      await page.waitForFunction(()=>document.querySelector('#boot-progress').value===3);
-      assert.equal(await page.locator('#boot-percent').textContent(),await page.locator('#boot-progress').evaluate(bar=>Math.round(bar.value/bar.max*100)+'%'));
+      await page.waitForFunction(()=>/^正在编译画面着色器 [1-9]\d*\/\d+$/.test(document.querySelector('#boot-status').textContent));
+      // Other stages may still be moving the bar, so both are read in one call.
+      assert.ok(await page.evaluate(()=>{
+        const bar=document.querySelector('#boot-progress');
+        return document.querySelector('#boot-percent').textContent===Math.floor(bar.value/bar.max*100)+'%';
+      }));
       assert.equal(await page.locator('html').getAttribute('data-boot'),'loading');
       await page.locator('#launch').click();
       assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,sailQA.underway,document.documentElement.hasAttribute('data-departing')]),[false,false,true]);
@@ -125,6 +130,7 @@ async function check(browser,mode) {
     const last=await page.evaluate(()=>sailQA.S.simT);
     await page.waitForFunction(t=>sailQA.S.simT>t,last);
     await page.waitForFunction(()=>sailQA.coastMaterials.ready);
+    await assertBootProgress(page);
     const result=await page.evaluate(()=>({halted:sailQA.runtimeHalted,message:document.getElementById('err').textContent}));
     assert.equal(result.halted,false); assert.equal(result.message,'');
   } finally { await page.close(); }
