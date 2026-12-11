@@ -12,8 +12,24 @@
   addEventListener('unhandledrejection', e => keep(e.reason?.stack || e.reason?.message || e.reason));
   const consoleError = console.error;
   console.error = (...args) => { keep(args.map(String).join(' ')); consoleError.apply(console, args); };
+  // Loss from page load on (webglcontextlost does not bubble, so listen in the capture phase), and a note each
+  // time the simulation stops advancing, so a stalled pass says whether it was loss, a halt or a hung frame.
+  const losses = [], stalls = [];
+  addEventListener('webglcontextlost', () => losses.push({api:'webgl2', atMs:Math.round(performance.now()), simT:window.sailQA?.S?.simT ?? null}), true);
+  function watchStalls() {
+    let last = null, since = performance.now(), noted = false;
+    window.sailQA.device?.lost.then(info => losses.push({api:'webgpu', reason:info.reason, message:info.message, atMs:Math.round(performance.now()), simT:sailQA.S.simT}));
+    setInterval(() => {
+      const now = performance.now(), simT = sailQA.S.simT;
+      if (simT !== last) { last = simT; since = now; noted = false; return; }
+      if (noted || now - since < 2000) return;
+      noted = true;
+      stalls.push({simT, atMs:Math.round(now), stalledMs:Math.round(now - since), halted:sailQA.runtimeHalted ?? null, boot:document.documentElement.dataset.boot,
+        hidden:document.hidden, faultStreak:sailQA.faultStreak ?? null, errorText:document.getElementById('err')?.textContent?.slice(0, 1000) || null});
+    }, 500);
+  }
   const root = document.documentElement, sleep = ms => new Promise(r => setTimeout(r, ms));
-  const send = body => fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, ...body})});
+  const send = body => fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, losses, stalls, ...body})});
 
   // Read the GPU name twice: the WebGPU adapter (often terse, empty on Safari) and WebGL's unmasked renderer.
   function webglRenderer() {
@@ -43,6 +59,7 @@
       }
     }
     if (!window.sailQA?.rendererReady) return send({status:'blocked', step:'boot', error:'served game has no QA probes', environment:environment(), errors});
+    watchStalls();
     if (action === 'night') { sailQA.Weather.hour = 23; sailQA.Weather.hourTgt = null; }
     const scene = sailQA.RT;
     const boot = {readyMs:window.__sailPerf.readyMs, pipelineMs:+root.dataset.pipelineMs || null};
