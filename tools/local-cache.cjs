@@ -2,7 +2,7 @@
 
 const {createHash} = require('node:crypto');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const fingerprint = /^(?:game|assets\/(?:[\w-]+\/)+[\w-]+)\.([a-f0-9]{16})\.[a-z0-9]+$/;
+const fingerprint = /^(?:game|glsl(?=\.[a-f0-9]{16}\.json$)|assets\/(?:[\w-]+\/)+[\w-]+)\.([a-f0-9]{16})\.[a-z0-9]+$/;
 
 // Runs in the published game page before the startup script. Returns null when the page has no
 // controlling worker: a first visit installs the cache only after the game is ready, so the
