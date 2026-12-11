@@ -134,6 +134,8 @@ const routes = {
     const lock = next && tryGpuLock(`test-lab ${next.run.id} ${device}`, machine);
     if (lock) {
       const pass = next.run.passes[next.index], config = scenarios[pass.scenario];
+      // The game is rebuilt when its checkout changes, so record the build each pass actually loads, not the one at queue time.
+      pass.build = currentBuild();
       runs.start(pass, now); locks.set(pass, lock); next.run.dirty = running = true;
       const url = new URL('/game?' + config.query, hubUrl);
       for (const [k, v] of Object.entries({seed:captureSeed, lab:next.run.id, pass:next.index, seconds:pass.seconds, action:config.action ?? ''})) url.searchParams.set(k, v);
