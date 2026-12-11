@@ -615,6 +615,18 @@ const FishingLead={
     select.replaceChildren(...options);
   }
 };
+// Reading a take belongs to the line, float and rod, not a change of HUD state.
+function fishingDisplayPhase(phase) {
+  return phase==='bite' ? (Fishing.method==='lure' ? 'retrieve' : 'wait') : phase;
+}
+
+function fishingWaterMessage() {
+  if (Fishing.method==='bottom' && Fishing.bottomState==='short') return '线已放尽，收回换钓位。';
+  if (Fishing.method==='bottom' && Fishing.bottomState==='sinking') return '铅坠仍在下沉。';
+  if (Fishing.currentFeed?.pool.length===0) return '眼下没有鱼吃这种饵。可收竿换饵，或等鱼情转变。';
+  return Fishing.method==='float' ? '留意浮漂。' : Fishing.method==='bottom' ? '留意竿尖。' : '留意钓线与竿尖。';
+}
+
 const FishingHUD = {
   phase: 'off', timer: 0, pointer: null, sideKeys:new Set(),
   sideKey(code,down) {
@@ -762,9 +774,10 @@ const FishingHUD = {
   updateConditions() {
     const conditions=fishingConditions(), {period, weather}=conditions;
     const sea = Fishing.location(), summary = sea.name + ' · ' + fishingPeriods[period] + ' · ' + fishingWeathers[weather];
-    FishGuide.updateNote(Activity.fishing,sea.id,conditions);
-    const reading = Activity.fishing === 'landed' ? sea.name + ' · ' + fishingRarities[Fishing.catchFish.species.rarity] + '鱼获' :
-      ['ready','cast','wait','retrieve'].includes(Activity.fishing) ? summary : sea.name;
+    const display = fishingDisplayPhase(Activity.fishing);
+    FishGuide.updateNote(display,sea.id,conditions);
+    const reading = display === 'landed' ? sea.name + ' · ' + fishingRarities[Fishing.catchFish.species.rarity] + '鱼获' :
+      ['ready','cast','wait','retrieve'].includes(display) ? summary : sea.name;
     const water = byId('fish-water');
     if (water.textContent !== reading) water.textContent = reading;
     if (!byId('fish-book').open) return;
@@ -781,7 +794,7 @@ const FishingHUD = {
   },
   weight(kg) { return kg < 1 ? Math.round(kg * 1000) + ' 克' : +kg.toFixed(2) + ' 千克'; },
   update(dt) {
-    const phase = Activity.fishing, changed = this.phase !== phase;
+    const phase = Activity.fishing, changed = this.phase !== phase, display = fishingDisplayPhase(phase);
     if (!changed && phase === 'off') {
       if (byId('fish-book').open && (this.timer-=dt)<=0) { this.timer=.5; this.updateConditions(); }
       return;
@@ -789,7 +802,7 @@ const FishingHUD = {
     const action = byId('fish-action'), panel = byId('fishing-hud');
     if (changed) {
       const active = phase !== 'off', previous = this.phase;
-      this.phase = phase; panel.dataset.phase = phase; panel.hidden = !active;
+      this.phase = phase; panel.dataset.phase = display; panel.hidden = !active;
       if (active) closeDeckTools();
       if (phase!=='fight') this.sideKeys.clear();
       if (phase==='ready' || phase==='fight') {
@@ -822,12 +835,12 @@ const FishingHUD = {
     const ready = phase === 'ready', landed = phase === 'landed', result = landed || phase === 'lost';
     const bottom=Fishing.method==='bottom';
     const waiting=bottom?{sinking:'铅坠下沉',holding:'定底候口',rolling:'铅坠走底',short:'余线已尽'}[Fishing.bottomState]:'候漂';
-    const titles = {ready: bottom?'沉底钓':Fishing.method==='float'?'浮漂垂钓':'路亚抛投', cast:'抛竿入水', wait:waiting, retrieve:'引鱼追饵', bite:'咬钩了', fight:'遛鱼', lost:'空钩'};
-    const verbs = {ready:Fishing.held ? '松手抛竿' : '抛竿 · 可按住蓄力', cast:'出线中', wait:bottom && Fishing.bottomState==='short'?'收回换钓位':'提竿', retrieve:'按住收饵', bite:Fishing.held?'松手扬竿':'扬竿刺鱼', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
+    const titles = {ready: bottom?'沉底钓':Fishing.method==='float'?'浮漂垂钓':'路亚抛投', cast:'抛竿入水', wait:waiting, retrieve:'引鱼追饵', fight:'遛鱼', lost:'空钩'};
+    const verbs = {ready:Fishing.held ? '松手抛竿' : '抛竿 · 可按住蓄力', cast:'出线中', wait:bottom && Fishing.bottomState==='short'?'收回换钓位':'提竿', retrieve:'按住收饵', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
     const catchFish = Fishing.catchFish;
     const heavy = FishingStation.heavyFight;
     const title = landed && catchFish ? catchFish.species.name : heavy
-      ? (Fishing.fightClass === 'giant' ? '巨物拖舟' : '大鱼走水') : titles[phase];
+      ? (Fishing.fightClass === 'giant' ? '巨物拖舟' : '大鱼走水') : titles[display];
     byId('fish-tow').hidden = !heavy;
     if (heavy) {
       byId('fish-view').querySelector('.tool-label').textContent = FishingStation.chaseActive() ? '回到船舷' : '船尾视角';
@@ -850,12 +863,8 @@ const FishingHUD = {
     const stageTitle=phase==='sound'?'测铅探底':rail?'近舷搏鱼':title;
     const stage=byId('fish-stage');
     if (stage.textContent!==stageTitle) { stage.textContent=stageTitle; settle(stage); }
-    const retrieving=phase==='retrieve', speedButton=byId('fish-speed'), twitch=byId('fish-twitch');
+    const retrieving=display==='retrieve', speedButton=byId('fish-speed'), twitch=byId('fish-twitch');
     speedButton.hidden=!retrieving; twitch.hidden=!Fishing.canTwitch;
-    if (Fishing.canTwitch) {
-      twitch.textContent=retrieving?'抽竿':'扬竿';
-      twitch.title=retrieving?'抽动竿尖（J）':'抬竿刺鱼（J）';
-    }
     if (retrieving) speedButton.textContent='轮速 · '+['慢','中','快'][Fishing.reelGear];
     const stock=Ledger.state?.fishMarket.bait[Fishing.baitId];
     byId('fish-rig').textContent = Fishing.rod.name + ' · ' + Fishing.bait.name +
@@ -866,7 +875,7 @@ const FishingHUD = {
     else if (!ready && !result) {
       reading=Math.round(Fishing.distance)+' 米';
       if (retrieving) reading+=' · '+(Fishing.lureDepth<.05?'表层':'饵深 '+Fishing.lureDepth.toFixed(1)+' 米');
-      if (phase==='wait' || (bottom && phase==='bite')) reading+=' · 钩深 '+Fishing.hookDepth.toFixed(1)+' 米';
+      if (display==='wait') reading+=' · 钩深 '+Fishing.hookDepth.toFixed(1)+' 米';
     }
     if (rail) reading='距舷 '+Fishing.distance.toFixed(1)+' 米';
     if (heavy) {
@@ -878,7 +887,7 @@ const FishingHUD = {
     byId('fish-reading').textContent=reading;
     const empty=ready && Fishing.outOfBait;
     const message = ready ? Fishing.castError || (Fishing.measuringCast ?
-      '预计落点 '+Fishing.plannedRange.toFixed(1)+' 米 · 松手送竿' : empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : Fishing.message;
+      '预计落点 '+Fishing.plannedRange.toFixed(1)+' 米 · 松手送竿' : empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : (display==='wait' || retrieving) ? fishingWaterMessage() : Fishing.message;
     byId('fish-message').textContent = S.clockSlowed ? message+' 帧率过低，动作暂时放慢。' : message;
     byId('fish-sound-row').hidden=!ready;
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
@@ -910,7 +919,7 @@ const FishingHUD = {
     if (phase==='sound') { byId('fish-verb').textContent=FishingLead.stage==='haul'?'收铅中':'收回测铅'; action.disabled=FishingLead.stage==='haul'; }
     else if (phase==='fight' && Fishing.assistSlipping) byId('fish-verb').textContent='辅助卸力中';
     else if (phase==='fight' && Fishing.lineAssist && Fishing.held && Fishing.windRate>0) byId('fish-verb').textContent='收线中';
-    else byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[phase];
+    else byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[display];
   }
 };
 

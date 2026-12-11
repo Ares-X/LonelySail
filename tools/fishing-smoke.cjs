@@ -229,15 +229,17 @@ async function checkTouchStrike(page) {
   await action.tap(); assert.equal(await advance(page,4,'cast'),'retrieve');
   await page.locator('#fish-speed').tap();
   await page.locator('#fish-speed').tap(); // Slow retrieve leaves room for another chase.
+  const generic=await page.locator('#fish-verb').innerText();
+  assert.equal(generic,'按住收饵');
   for (const ending of ['touchCancel','touchEnd']) {
     const r=await action.boundingBox();
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width/2,y:r.y+r.height/2}]});
     assert.equal(await advance(page,25,'retrieve'),'bite');
-    assert.equal(await page.locator('#fish-verb').innerText(),'松手扬竿');
+    assert.equal(await page.locator('#fish-verb').innerText(),generic,'等待与真口使用同一提示，按钮仍可操作');
     await cdp.send('Input.dispatchTouchEvent',{type:ending,touchPoints:[]});
     assert.equal(await phase(page),ending==='touchEnd'?'fight':'bite','只有主动松指才扬竿');
     if (ending==='touchCancel') {
-      assert.equal(await page.locator('#fish-verb').innerText(),'扬竿刺鱼');
+      assert.equal(await page.locator('#fish-verb').innerText(),generic,'触摸取消不亮提示，真实咬钩仍在');
       assert.equal(await advance(page,3,'bite'),'retrieve');
       assert.equal(await page.evaluate(()=>sailQA.Fishing.catchFish),null,'鱼吐饵后继续这一竿');
     }
