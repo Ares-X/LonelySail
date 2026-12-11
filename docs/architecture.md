@@ -74,7 +74,7 @@
 
 ### 如何接入港口与岛岸内容
 
-正式游戏只有一个帧循环和一个 WebGL2 上下文。模拟步更新风浪、浮力、船位和相机。绘制阶段用 Three.js 管理港口场景，海面、天气、船帆和后处理使用专用 GLSL 通道。主画面与水中倒影各有自己的镜头和目标，同一物件在两个视图中使用同一姿态。网页、离线版和低显存画质运行这套相同的代码。[帧绘制顺序](../src/render/frame.js) · [Three 场景实现](../src/render/scene/index.js)
+正式游戏只有一个帧循环和一个 GPU 设备。模拟步更新风浪、浮力、船位和相机。绘制阶段的所有设备调用都经过 [gpu.js](../src/render/gpu.js)，它按页面外壳打开的设备选择后端：有 WebGPU 时用 [gpu-webgpu.js](../src/render/gpu-webgpu.js)；没有 WebGPU、拿不到适配器或设备、或本标签页的 WebGPU 编译启动管线失败时，[cover.js](../src/startup/cover.js) 改开 WebGL2，用 [gpu-webgl2.js](../src/render/gpu-webgl2.js)（`?gpu=webgl2` 可强制）。两个后端读同一批 WGSL；WebGL2 读的是构建时由 naga 翻译的 GLSL ES 3.00（[wgsl-glsl.cjs](../tools/wgsl-glsl.cjs)），网页版是单独的 `glsl.<hash>.json`，只在 WebGL2 路径下载，离线版内嵌。两个后端共用的渲染状态、目标描述和 uniform 写入在 [gpu-common.js](../src/render/gpu-common.js)。主画面与水中倒影各有自己的镜头和目标，同一物件在两个视图中使用同一姿态。网页、离线版和低显存画质运行这套相同的代码。[帧绘制顺序](../src/render/frame.js) · [Three 场景实现](../src/render/scene/index.js)
 
 以起航港的打捞物为例，航簿保存玩家归还了哪些物品。打捞模块从物品类型取得共享网格，按陈列位置生成稳定键，把局部姿态乘以当前浮驳的变换，再将实例交给港口场景。场景按键复用节点，依次提交至倒影与主画面，码头夜灯也照亮架上的物品。这个入口接受由 MeshBuilder 创建、使用船体材质的网格，几何资源与实例键分别管理。新增同类内容只需在玩法模块里组装实例，可沿用同一套相机、遮挡与资源释放流程。[已有物件示例](../src/harbour/shore-salvage.js) · [港口通道](../src/render/harbour-pass.js) · [灯岬实景](https://lonelysail.app/?scene=01)
 

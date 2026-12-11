@@ -1,7 +1,4 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "lightning channel" (frag, GLSL sha256 27a6d1c8005a).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: uniform arrays padded to a 16-byte stride: uShowerBlend; diagnostic(off, derivative_uniformity).
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
+// Hand-maintained WGSL. Frozen reference: WebGL2 5d56a38.
 diagnostic(off, derivative_uniformity);
 struct Padded_f32 {
     value: vec4<f32>,
@@ -57,703 +54,178 @@ struct gl_DefaultUniformBlock {
     uShowerReady: f32,
 }
 
-var<private> clearSun: f32;
-@group(1) @binding(0) 
+@group(1) @binding(0)
 var<uniform> unnamed: gl_DefaultUniformBlock;
-@group(1) @binding(2) 
+@group(1) @binding(2)
 var uCloudNoise_sampler: sampler;
-@group(1) @binding(1) 
+@group(1) @binding(1)
 var uCloudNoise_image: texture_3d<f32>;
-var<private> vPosition_1: vec3<f32>;
-var<private> vAcross_1: f32;
-var<private> vWeight_1: f32;
-var<private> o: vec4<f32>;
 
-fn cloudStreet_u0028_vf3_u003b_vf2_u003b(cell: ptr<function, vec3<f32>>, axis: ptr<function, vec2<f32>>) -> f32 {
-    var q: vec2<f32>;
-
-    let _e10 = (*cell);
-    let _e12 = (*axis);
-    let _e14 = (*cell);
-    let _e17 = (*axis)[1u];
-    let _e20 = (*axis)[0u];
-    q = vec2<f32>(dot(_e10.xy, _e12), dot(_e14.xy, vec2<f32>(-(_e17), _e20)));
-    let _e24 = q;
-    let _e25 = (_e24 * vec2<f32>(1f, 5f));
-    let _e27 = (*cell)[2u];
-    let _e32 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (vec3<f32>(_e25.x, _e25.y, _e27) + vec3<f32>(0.31f, 0.23f, 0.64f)));
-    return _e32.x;
+// Integer wind axes keep the volume periodic when the floating origin wraps.
+fn cloudStreet(cell: vec3f, axis: vec2f) -> f32 {
+    let q = vec2f(dot(cell.xy, axis), dot(cell.xy, vec2f(-axis.y, axis.x)));
+    return textureSample(uCloudNoise_image, uCloudNoise_sampler,
+        vec3f(q * vec2f(1, 5), cell.z) + vec3f(0.31, 0.23, 0.64)).r;
 }
 
-fn windStreet_u0028_vf3_u003b(cell_1: ptr<function, vec3<f32>>) -> f32 {
-    var param: vec3<f32>;
-    var param_1: vec2<f32>;
-    var param_2: vec3<f32>;
-    var param_3: vec2<f32>;
-
-    let _e7 = (*cell_1);
-    param = _e7;
-    let _e9 = unnamed.uCloudAxes;
-    param_1 = _e9.xy;
-    let _e11 = cloudStreet_u0028_vf3_u003b_vf2_u003b((&param), (&param_1));
-    let _e12 = (*cell_1);
-    param_2 = _e12;
-    let _e14 = unnamed.uCloudAxes;
-    param_3 = _e14.zw;
-    let _e16 = cloudStreet_u0028_vf3_u003b_vf2_u003b((&param_2), (&param_3));
-    let _e19 = unnamed.uCloudWeather[2u];
-    return mix(_e11, _e16, _e19);
+fn windStreet(cell: vec3f) -> f32 {
+    return mix(cloudStreet(cell, unnamed.uCloudAxes.xy), cloudStreet(cell, unnamed.uCloudAxes.zw),
+        unnamed.uCloudWeather.z);
 }
 
-fn lightningIrradiance_u0028_vf3_u003b(delta: ptr<function, vec3<f32>>) -> f32 {
-    let _e7 = unnamed.uStrike[3u];
-    let _e8 = (*delta);
-    let _e9 = (*delta);
-    return (_e7 / (1f + (dot(_e8, _e9) * 0.00000625f)));
+fn lightningSource(p: vec3f, optical: f32) -> vec3f {
+    let delta = unnamed.uStrike.xyz - p;
+    let irradiance = unnamed.uStrike.w / (1.0 + dot(delta, delta) * 0.00000625);
+    return vec3f(0.67, 0.79, 1) * irradiance * 2.65 * exp(-max(0.0, optical) * 3.0);
 }
 
-fn lightningDelta_u0028_vf3_u003b(p: ptr<function, vec3<f32>>) -> vec3<f32> {
-    let _e3 = unnamed.uStrike;
-    let _e5 = (*p);
-    return (_e3.xyz - _e5);
+fn rainCloudMass(p: vec3f) -> f32 {
+    let bulk = textureSample(uCloudNoise_image, uCloudNoise_sampler, p);
+    let warp = (bulk.abg - vec3f(0.5)) * 0.30;
+    let lobes = textureSample(uCloudNoise_image, uCloudNoise_sampler, p.yzx * 3.0 + warp + vec3f(0.27));
+    let fray = textureSample(uCloudNoise_image, uCloudNoise_sampler, p.zxy * 9.0 - warp.zxy * 1.5 + lobes.abg * 0.16);
+    let droplets = textureSample(uCloudNoise_image, uCloudNoise_sampler, p * 25.0 + fray.aba * 0.12);
+    return bulk.g * 0.43 + bulk.b * 0.14 + lobes.b * 0.23 + fray.b * 0.14 + droplets.g * 0.035 + droplets.b * 0.025;
 }
 
-fn lightningSource_u0028_vf3_u003b_f1_u003b(p_1: ptr<function, vec3<f32>>, optical: ptr<function, f32>) -> vec3<f32> {
-    var spread: f32;
-    var param_4: vec3<f32>;
-    var param_5: vec3<f32>;
-
-    let _e9 = (*p_1);
-    param_4 = _e9;
-    let _e10 = lightningDelta_u0028_vf3_u003b((&param_4));
-    param_5 = _e10;
-    let _e11 = lightningIrradiance_u0028_vf3_u003b((&param_5));
-    spread = _e11;
-    let _e12 = spread;
-    let _e15 = (*optical);
-    return (((vec3<f32>(0.67f, 0.79f, 1f) * _e12) * 2.65f) * exp((-(max(0f, _e15)) * 3f)));
-}
-
-fn rainCloudMass_u0028_vf3_u003b(p_2: ptr<function, vec3<f32>>) -> f32 {
-    var bulk: vec4<f32>;
-    var warp: vec3<f32>;
-    var lobes: vec4<f32>;
-    var fray: vec4<f32>;
-    var droplets: vec4<f32>;
-
-    let _e24 = (*p_2);
-    let _e25 = textureSample(uCloudNoise_image, uCloudNoise_sampler, _e24);
-    bulk = _e25;
-    let _e26 = bulk;
-    warp = ((_e26.wzy - vec3(0.5f)) * 0.3f);
-    let _e31 = (*p_2);
-    let _e34 = warp;
-    let _e38 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e31.yzx * 3f) + _e34) + vec3(0.27f)));
-    lobes = _e38;
-    let _e39 = (*p_2);
-    let _e42 = warp;
-    let _e46 = lobes;
-    let _e50 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e39.zxy * 9f) - (_e42.zxy * 1.5f)) + (_e46.wzy * 0.16f)));
-    fray = _e50;
-    let _e51 = (*p_2);
-    let _e53 = fray;
-    let _e57 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e51 * 25f) + (_e53.wzw * 0.12f)));
-    droplets = _e57;
-    let _e59 = bulk[1u];
-    let _e62 = bulk[2u];
-    let _e66 = lobes[2u];
-    let _e70 = fray[2u];
-    let _e74 = droplets[1u];
-    let _e78 = droplets[2u];
-    return ((((((_e59 * 0.43f) + (_e62 * 0.14f)) + (_e66 * 0.23f)) + (_e70 * 0.14f)) + (_e74 * 0.035f)) + (_e78 * 0.025f));
-}
-
-fn rainDeck_u0028_vf3_u003b_f1_u003b(d: ptr<function, vec3<f32>>, stopAt: ptr<function, f32>) -> vec4<f32> {
-    var y: f32;
-    var front: f32;
-    var light: vec3<f32>;
-    var facing: f32;
-    var key: vec3<f32>;
-    var keyTint: vec3<f32>;
-    var silver: vec3<f32>;
-    var core: vec3<f32>;
-    var charge: f32;
-    var column: f32;
-    var root: vec3<f32>;
-    var eddy: vec4<f32>;
-    var tower: f32;
-    var belly: f32;
-    var scattering: vec3<f32>;
-    var trans: f32;
-    var i: i32;
-    var h: f32;
-    var travel: f32;
-    var p_3: vec3<f32>;
-    var mass: f32;
-    var param_6: vec3<f32>;
-    var rim: f32;
-    var threshold: f32;
-    var optical_1: f32;
-    var opacity: f32;
-    var blocker: f32;
-    var param_7: vec3<f32>;
-    var shade: f32;
-    var lit: f32;
-    var rimLight: f32;
-    var cavity: f32;
-    var lining: f32;
-    var diffuse: vec3<f32>;
-    var radiance: vec3<f32>;
-    var param_8: vec3<f32>;
-    var param_9: f32;
-    var upper: vec3<f32>;
-    var veil: f32;
-    var param_10: vec3<f32>;
-    var upperGap: f32;
-    var opening: f32;
-    var farTuft: f32;
-    var backing: vec3<f32>;
-    var col: vec3<f32>;
-    var scudPos: vec2<f32>;
-    var low: vec3<f32>;
-    var lump: vec4<f32>;
-    var curls: vec4<f32>;
-    var tufts: vec4<f32>;
-    var scudMass: f32;
-    var lane: vec3<f32>;
-    var param_11: vec3<f32>;
-    var scud: f32;
-    var lightward: f32;
-    var relief: f32;
-    var lower: vec3<f32>;
-    var lip: f32;
-    var sheet: f32;
-    var surface: f32;
-    var sheetLight: vec3<f32>;
-    var sheetOpacity: f32;
-    var lowOpacity: f32;
-    var scudDistance: f32;
-    var veilTrans: f32;
-    var param_12: vec3<f32>;
-    var param_13: f32;
-    var haze: f32;
-    var horizontal: vec2<f32>;
-    var j: i32;
-    var layer: f32;
-    var range: f32;
-    var fallY: f32;
-    var place: vec2<f32>;
-    var rain: vec3<f32>;
-    var bulky: vec4<f32>;
-    var threads: f32;
-    var band: f32;
-    var base: f32;
-    var veilOpacity: f32;
-    var exposed: f32;
-    var waterLight: vec3<f32>;
-
-    let _e228 = (*d)[1u];
-    y = max(_e228, 0f);
-    let _e230 = y;
-    let _e234 = unnamed.uCloudBase;
-    front = (mix(1750f, 920f, smoothstep(-0.04f, 0.68f, _e230)) * (0.84f + ((0.16f * _e234) / 450f)));
-    let _e240 = unnamed.uSunDir;
-    let _e243 = unnamed.uMoonDir;
-    let _e246 = unnamed.uNight;
-    let _e248 = mix(_e240.xz, _e243.xz, vec2(_e246));
-    light = normalize(vec3<f32>(_e248.x, _e248.y, 0.66f));
-    let _e253 = (*d);
-    let _e255 = light;
-    facing = clamp(((dot(_e253.xz, _e255.xy) * 0.5f) + 0.5f), 0f, 1f);
-    let _e262 = unnamed.uSunCol;
-    let _e264 = unnamed.uMoonCol;
-    key = (_e262 + _e264);
-    let _e266 = key;
-    let _e267 = key;
-    keyTint = (_e266 / vec3(max(0.001f, dot(_e267, vec3<f32>(0.2126f, 0.7152f, 0.0722f)))));
-    let _e272 = keyTint;
-    let _e274 = facing;
-    let _e281 = unnamed.uSquall[1u];
-    silver = (mix(vec3<f32>(0.75f, 0.82f, 0.88f), clamp(_e272, vec3<f32>(0.28f, 0.28f, 0.28f), vec3<f32>(1.64f, 1.64f, 1.64f)), vec3((0.38f + (0.34f * _e274)))) * _e281);
-    let _e284 = unnamed.uHorizon;
-    let _e289 = unnamed.uSquall[1u];
-    core = ((vec3<f32>(0.009f, 0.015f, 0.021f) + (_e284 * 0.037f)) * _e289);
-    let _e293 = unnamed.uCloudWeather[1u];
-    charge = _e293;
-    column = 0f;
-    let _e294 = charge;
-    if (_e294 > 0.001f) {
-        let _e296 = (*d);
-        let _e298 = front;
-        let _e301 = unnamed.uCloudOrigin;
-        let _e306 = unnamed.uCloudOff;
-        let _e308 = ((((_e296.xz * _e298) + _e301) / vec2(2048f)) - (_e306 * 0.49f));
-        let _e310 = (*d)[1u];
-        root = vec3<f32>(_e308.x, _e308.y, ((_e310 * 0.66f) + 0.38f));
-        let _e316 = root;
-        let _e318 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (_e316 * 0.625f));
-        eddy = _e318;
-        let _e319 = root;
-        let _e321 = eddy;
-        let _e325 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e319 * 1.75f) + (_e321.wzy * 0.24f)));
-        tower = _e325.z;
-        let _e327 = tower;
-        let _e330 = eddy[1u];
-        column = smoothstep(0.28f, 0.71f, ((0.66f * _e327) + (0.34f * _e330)));
+// Accumulate the turbulent deck front to back, stopping at the channel,
+// not the sky behind it. Above-deck light passing through is preserved.
+fn rainDeck(d: vec3f, stopAt: f32) -> vec4f {
+    let y = max(d.y, 0.0);
+    let front = mix(1750.0, 920.0, smoothstep(-0.04, 0.68, y)) * (0.84 + 0.16 * unnamed.uCloudBase / 450.0);
+    let light = normalize(vec3f(mix(unnamed.uSunDir.xz, unnamed.uMoonDir.xz, unnamed.uNight), 0.66));
+    let facing = clamp(dot(d.xz, light.xy) * 0.5 + 0.5, 0.0, 1.0);
+    let key = unnamed.uSunCol + unnamed.uMoonCol;
+    let keyTint = key / max(0.001, dot(key, vec3f(0.2126, 0.7152, 0.0722)));
+    let silver = mix(vec3f(0.75, 0.82, 0.88), clamp(keyTint, vec3f(0.28), vec3f(1.64)),
+        0.38 + 0.34 * facing) * unnamed.uSquall.y;
+    var core = (vec3f(0.009, 0.015, 0.021) + unnamed.uHorizon * 0.037) * unnamed.uSquall.y;
+    let charge = unnamed.uCloudWeather.y;
+    var column = 0.0;
+    if (charge > 0.001) {
+        let root = vec3f((d.xz * front + unnamed.uCloudOrigin) / 2048.0 - unnamed.uCloudOff * 0.49, d.y * 0.66 + 0.38);
+        let eddy = textureSample(uCloudNoise_image, uCloudNoise_sampler, root * 0.625);
+        let tower = textureSample(uCloudNoise_image, uCloudNoise_sampler, root * 1.75 + eddy.abg * 0.24).b;
+        column = smoothstep(0.28, 0.71, 0.66 * tower + 0.34 * eddy.g);
     }
-    let _e334 = charge;
-    let _e335 = column;
-    belly = (_e334 * _e335);
-    let _e337 = belly;
-    let _e340 = core;
-    core = (_e340 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.53f, 0.57f, 0.67f), vec3(_e337)));
-    scattering = vec3<f32>(0f, 0f, 0f);
-    trans = 1f;
-    i = 0i;
-    loop {
-        let _e342 = i;
-        if (_e342 < 8i) {
-            let _e344 = i;
-            h = ((f32(_e344) + 0.42f) / 8f);
-            let _e348 = front;
-            let _e349 = h;
-            travel = (_e348 + (_e349 * 560f));
-            let _e352 = travel;
-            let _e353 = (*stopAt);
-            if (_e352 > _e353) {
-                break;
-            }
-            let _e355 = (*d);
-            let _e357 = travel;
-            let _e360 = unnamed.uCloudOrigin;
-            let _e365 = unnamed.uCloudOff;
-            let _e366 = h;
-            let _e370 = ((((_e355.xz * _e357) + _e360) / vec2(2048f)) - (_e365 * (0.43f + (0.12f * _e366))));
-            let _e372 = (*d)[1u];
-            let _e373 = travel;
-            let _e376 = h;
-            p_3 = vec3<f32>(_e370.x, _e370.y, ((((_e372 * _e373) / 1430f) + (0.1f * _e376)) + 0.37f));
-            let _e384 = unnamed.uCloudWind;
-            let _e385 = h;
-            let _e390 = unnamed.uCloudWeather[0u];
-            let _e393 = p_3;
-            let _e395 = (_e393.xy - (((_e384 * (_e385 - 0.42f)) * _e390) * 0.22f));
-            p_3[0u] = _e395.x;
-            p_3[1u] = _e395.y;
-            let _e400 = belly;
-            let _e401 = h;
-            let _e406 = p_3[2u];
-            p_3[2u] = (_e406 + (_e400 * (0.13f + (0.07f * _e401))));
-            let _e409 = p_3;
-            let _e413 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e409 * 0.5f) + vec3(0.18f)));
-            let _e418 = p_3;
-            p_3 = (_e418 + ((_e413.wzy - vec3(0.5f)) * 0.32f));
-            let _e420 = p_3;
-            param_6 = _e420;
-            let _e421 = rainCloudMass_u0028_vf3_u003b((&param_6));
-            mass = _e421;
-            let _e422 = h;
-            rim = (abs((_e422 - 0.52f)) * 1.88f);
-            let _e426 = rim;
-            let _e428 = rim;
-            let _e431 = charge;
-            let _e432 = column;
-            threshold = ((0.444f + ((0.075f * _e426) * _e428)) + (_e431 * (0.043f - (0.12f * _e432))));
-            let _e437 = mass;
-            let _e438 = threshold;
-            optical_1 = max((_e437 - _e438), 0f);
-            let _e441 = optical_1;
-            let _e444 = y;
-            opacity = (1f - exp(((-(_e441) * 16f) / (0.8f + (_e444 * 0.35f)))));
-            let _e450 = p_3;
-            let _e451 = light;
-            param_7 = (_e450 + (_e451 * 0.076f));
-            let _e454 = rainCloudMass_u0028_vf3_u003b((&param_7));
-            blocker = _e454;
-            let _e455 = p_3;
-            let _e456 = light;
-            let _e462 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e455 + (_e456 * 0.16f)) * 1.625f) + vec3(0.31f)));
-            shade = _e462.z;
-            let _e464 = blocker;
-            let _e469 = optical_1;
-            lit = exp(((-(max((_e464 - 0.39f), 0f)) * 13f) - (_e469 * 9f)));
-            let _e473 = mass;
-            let _e474 = blocker;
-            rimLight = smoothstep(-0.029f, 0.085f, (_e473 - _e474));
-            let _e477 = shade;
-            let _e478 = optical_1;
-            cavity = smoothstep(0.35f, 0.68f, (_e477 + (_e478 * 0.58f)));
-            let _e482 = optical_1;
-            let _e485 = rimLight;
-            lining = ((1f - smoothstep(0.026f, 0.138f, _e482)) * _e485);
-            let _e487 = core;
-            let _e488 = h;
-            let _e492 = silver;
-            let _e493 = rimLight;
-            let _e497 = cavity;
-            diffuse = ((_e487 * (0.86f + (0.73f * _e488))) + ((_e492 * (0.03f + (0.041f * _e493))) * (1f - (0.64f * _e497))));
-            let _e502 = diffuse;
-            let _e503 = silver;
-            let _e504 = lit;
-            let _e506 = rimLight;
-            let _e509 = facing;
-            let _e512 = cavity;
-            let _e516 = lining;
-            radiance = (_e502 + ((_e503 * _e504) * ((((0.035f + (0.21f * _e506)) + (0.08f * _e509)) * (1f - (0.62f * _e512))) + (0.22f * _e516))));
-            let _e521 = belly;
-            let _e523 = rimLight;
-            let _e528 = radiance;
-            radiance = (_e528 * (1f - ((0.44f * _e521) * (1f - (0.47f * _e523)))));
-            let _e532 = unnamed.uStrike[3u];
-            let _e534 = (*stopAt);
-            if ((_e532 > 0.001f) && (_e534 > 30000f)) {
-                let _e538 = unnamed.uSkyEye;
-                let _e539 = (*d);
-                let _e540 = travel;
-                param_8 = (_e538 + (_e539 * _e540));
-                let _e543 = optical_1;
-                param_9 = _e543;
-                let _e544 = lightningSource_u0028_vf3_u003b_f1_u003b((&param_8), (&param_9));
-                let _e545 = radiance;
-                radiance = (_e545 + _e544);
-            }
-            let _e547 = trans;
-            let _e548 = opacity;
-            let _e550 = radiance;
-            let _e552 = scattering;
-            scattering = (_e552 + (_e550 * (_e547 * _e548)));
-            let _e554 = opacity;
-            let _e556 = trans;
-            trans = (_e556 * (1f - _e554));
-            let _e558 = trans;
-            if (_e558 < 0.008f) {
-                break;
-            }
-            continue;
-        } else {
-            break;
+    let belly = charge * column;
+    core *= mix(vec3f(1), vec3f(0.53, 0.57, 0.67), belly);
+    var scattering = vec3f(0);
+    var trans = 1.0;
+    for (var i = 0; i < 8; i++) {
+        let h = (f32(i) + 0.42) / 8.0;
+        let travel = front + h * 560.0;
+        if (travel > stopAt) { break; }
+        let xy = (d.xz * travel + unnamed.uCloudOrigin) / 2048.0 - unnamed.uCloudOff * (0.43 + 0.12 * h);
+        var p = vec3f(xy - unnamed.uCloudWind * (h - 0.42) * unnamed.uCloudWeather.x * 0.22,
+            (d.y * travel / 1430.0 + 0.10 * h + 0.37) + belly * (0.13 + 0.07 * h));
+        p += (textureSample(uCloudNoise_image, uCloudNoise_sampler, p * 0.5 + vec3f(0.18)).abg - vec3f(0.5)) * 0.32;
+        let mass = rainCloudMass(p);
+        let rim = abs(h - 0.52) * 1.88;
+        let threshold = 0.444 + 0.075 * rim * rim + charge * (0.043 - 0.12 * column);
+        let optical = max(mass - threshold, 0.0);
+        let opacity = 1.0 - exp(-optical * 16.0 / (0.8 + y * 0.35));
+        let blocker = rainCloudMass(p + light * 0.076);
+        let shade = textureSample(uCloudNoise_image, uCloudNoise_sampler, (p + light * 0.16) * 1.625 + vec3f(0.31)).b;
+        let lit = exp(-max(blocker - 0.39, 0.0) * 13.0 - optical * 9.0);
+        let rimLight = smoothstep(-0.029, 0.085, mass - blocker);
+        let cavity = smoothstep(0.35, 0.68, shade + optical * 0.58);
+        let lining = (1.0 - smoothstep(0.026, 0.138, optical)) * rimLight;
+        let diffuse = core * (0.86 + 0.73 * h) + silver * (0.030 + 0.041 * rimLight) * (1.0 - 0.64 * cavity);
+        var radiance = diffuse + silver * lit * ((0.035 + 0.21 * rimLight + 0.080 * facing) * (1.0 - 0.62 * cavity) + 0.22 * lining);
+        radiance *= 1.0 - 0.44 * belly * (1.0 - 0.47 * rimLight);
+        if (unnamed.uStrike.w > 0.001 && stopAt > 30000.0) {
+            radiance += lightningSource(unnamed.uSkyEye + d * travel, optical);
         }
-        continuing {
-            let _e560 = i;
-            i = (_e560 + 1i);
+        scattering += radiance * (trans * opacity);
+        trans *= 1.0 - opacity;
+        if (trans < 0.008) { break; }
+    }
+    let upper = vec3f((d.xz * (front + 830.0) + unnamed.uCloudOrigin) / 2048.0 - unnamed.uCloudOff * 0.57, d.y + 0.84);
+    let veil = rainCloudMass(upper);
+    let upperGap = 1.0 - smoothstep(0.389, 0.552, veil);
+    var opening = trans * (0.18 + 0.82 * upperGap);
+    let farTuft = textureSample(uCloudNoise_image, uCloudNoise_sampler, upper.zxy * 9.5 + vec3f(0.29)).b;
+    let backing = silver * (0.19 + 0.44 * facing) * (0.44 + 0.84 * upperGap + farTuft * 0.26) + unnamed.uHorizon * 0.19;
+    var col = scattering + backing * trans;
+    col += silver * charge * pow(1.0 - column, 3.0) * (0.052 + 0.13 * facing) * (0.30 + 0.70 * trans);
+
+    // The closer fragments below the shelf may hide the higher sky behind a strike.
+    let scudDistance = 795.0 / (0.49 + y);
+    let scudPos = (d.xz * scudDistance + unnamed.uCloudOrigin) / 2048.0 - unnamed.uCloudOff * 0.64;
+    let low = vec3f(scudPos, 0.62 + d.y * 0.80);
+    let lump = textureSample(uCloudNoise_image, uCloudNoise_sampler, low * 1.375 + vec3f(0.17));
+    let curls = textureSample(uCloudNoise_image, uCloudNoise_sampler, low.yzx * 4.8125 + lump.abg * 0.23);
+    let tufts = textureSample(uCloudNoise_image, uCloudNoise_sampler, low.zxy * 14.1875 + curls.bag * 0.19);
+    var scudMass = 0.38 * lump.g + 0.20 * lump.b + 0.28 * curls.b + 0.14 * tufts.g;
+    if (unnamed.uCloudWeather.x > 0.002) {
+        let lane = vec3f(scudPos / 16.0, low.z * 0.047);
+        scudMass += unnamed.uCloudWeather.x * (windStreet(lane) - 0.48) * 0.76;
+    }
+    let scud = smoothstep(0.488, 0.641, scudMass) * smoothstep(-0.012, 0.095, y);
+    let lightward = textureSample(uCloudNoise_image, uCloudNoise_sampler, (low + light * 0.054).yzx * 4.8125 + lump.abg * 0.23).b;
+    let relief = clamp(0.41 + 1.47 * (curls.b - lightward) + 0.49 * (tufts.g - 0.5), 0.0, 1.0);
+    var lower = core * 1.14 + silver * (0.018 + 0.100 * relief * relief) * (1.0 - 0.56 * smoothstep(0.52, 0.71, scudMass));
+    let lip = 1.0 - smoothstep(0.008, 0.070, abs(scudMass - 0.539));
+    lower += silver * (0.14 * unnamed.uCloudWeather.x * lip * relief);
+    let sheet = smoothstep(0.45, 0.94, unnamed.uCloudWeather.w) * (1.0 - charge);
+    let surface = 0.68 * lump.g + 0.23 * curls.g + 0.09 * tufts.g;
+    let sheetLight = core * 1.6 + silver * (0.046 + 0.13 * smoothstep(0.31, 0.70, surface) * (0.40 + 0.60 * facing));
+    let sheetOpacity = sheet * (0.48 + 0.43 * smoothstep(0.26, 0.73, surface));
+    col = mix(col, sheetLight, sheetOpacity);
+    opening *= 1.0 - sheetOpacity;
+    let lowOpacity = scud * (0.75 + 0.17 * unnamed.uCloudWeather.x);
+    if (stopAt <= 30000.0) {
+        var veilTrans = trans;
+        if (stopAt > front + 830.0) { veilTrans *= 0.18 + 0.82 * upperGap; }
+        if (stopAt > scudDistance) { veilTrans *= (1.0 - lowOpacity) * (1.0 - sheetOpacity); }
+        return vec4f(0, 0, 0, veilTrans);
+    }
+    if (unnamed.uStrike.w > 0.001) {
+        lower += lightningSource(unnamed.uSkyEye + d * scudDistance, 0.28 * scudMass);
+    }
+    col = mix(col, lower, lowOpacity);
+    opening *= 1.0 - lowOpacity;
+    let haze = 1.0 - smoothstep(-0.035, 0.18, y);
+    col = mix(col, unnamed.uFogCol * 0.82, haze * 0.62);
+
+    // The two nearby rain curtains move independently. Their lit streaks read
+    // through breaks in the distant layer rather than as flat foreground noise.
+    if (y < 0.23) {
+        let horizontal = normalize(d.xz + vec2f(0.00001));
+        for (var j = 0; j < 2; j++) {
+            let layer = f32(j);
+            let range = mix(4370.0, 2170.0, layer);
+            let fallY = y * range;
+            let place = (horizontal * range + unnamed.uCloudOrigin - unnamed.uCloudWind * (fallY - 230.0) * 0.64) / 2048.0;
+            let rain = vec3f(place - unnamed.uCloudOff * (0.40 + 0.17 * layer), 0.23 + 0.14 * layer + fallY / 9700.0);
+            let bulky = textureSample(uCloudNoise_image, uCloudNoise_sampler, rain);
+            let threads = textureSample(uCloudNoise_image, uCloudNoise_sampler, rain * 5.0 + bulky.gab * 0.21).g;
+            let band = smoothstep(0.31, 0.73, 0.73 * bulky.g + 0.27 * threads);
+            let base = mix(180.0, 620.0, bulky.a);
+            let veilOpacity = (1.0 - smoothstep(base * 0.5, base + 130.0, fallY)) * band * (0.28 + 0.16 * layer);
+            let exposed = upperGap * (0.18 + 0.82 * opening) * (0.23 + 0.77 * facing * facing);
+            let waterLight = unnamed.uFogCol * (0.44 + 0.28 * threads + 0.19 * (1.0 - layer))
+                + silver * exposed * (0.08 + 0.52 * threads) * (1.0 - 0.51 * layer);
+            col = mix(col, waterLight, veilOpacity);
         }
     }
-    let _e562 = (*d);
-    let _e564 = front;
-    let _e568 = unnamed.uCloudOrigin;
-    let _e573 = unnamed.uCloudOff;
-    let _e575 = ((((_e562.xz * (_e564 + 830f)) + _e568) / vec2(2048f)) - (_e573 * 0.57f));
-    let _e577 = (*d)[1u];
-    upper = vec3<f32>(_e575.x, _e575.y, (_e577 + 0.84f));
-    let _e582 = upper;
-    param_10 = _e582;
-    let _e583 = rainCloudMass_u0028_vf3_u003b((&param_10));
-    veil = _e583;
-    let _e584 = veil;
-    upperGap = (1f - smoothstep(0.389f, 0.552f, _e584));
-    let _e587 = trans;
-    let _e588 = upperGap;
-    opening = (_e587 * (0.18f + (0.82f * _e588)));
-    let _e592 = upper;
-    let _e597 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e592.zxy * 9.5f) + vec3(0.29f)));
-    farTuft = _e597.z;
-    let _e599 = silver;
-    let _e600 = facing;
-    let _e604 = upperGap;
-    let _e607 = farTuft;
-    let _e612 = unnamed.uHorizon;
-    backing = (((_e599 * (0.19f + (0.44f * _e600))) * ((0.44f + (0.84f * _e604)) + (_e607 * 0.26f))) + (_e612 * 0.19f));
-    let _e615 = scattering;
-    let _e616 = backing;
-    let _e617 = trans;
-    col = (_e615 + (_e616 * _e617));
-    let _e620 = charge;
-    let _e621 = silver;
-    let _e623 = column;
-    let _e627 = facing;
-    let _e631 = trans;
-    let _e635 = col;
-    col = (_e635 + ((((_e621 * _e620) * pow((1f - _e623), 3f)) * (0.052f + (0.13f * _e627))) * (0.3f + (0.7f * _e631))));
-    let _e637 = (*d);
-    let _e639 = y;
-    let _e644 = unnamed.uCloudOrigin;
-    let _e649 = unnamed.uCloudOff;
-    scudPos = ((((_e637.xz * (795f / (0.49f + _e639))) + _e644) / vec2(2048f)) - (_e649 * 0.64f));
-    let _e652 = scudPos;
-    let _e654 = (*d)[1u];
-    low = vec3<f32>(_e652.x, _e652.y, (0.62f + (_e654 * 0.8f)));
-    let _e660 = low;
-    let _e664 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e660 * 1.375f) + vec3(0.17f)));
-    lump = _e664;
-    let _e665 = low;
-    let _e668 = lump;
-    let _e672 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e665.yzx * 4.8125f) + (_e668.wzy * 0.23f)));
-    curls = _e672;
-    let _e673 = low;
-    let _e676 = curls;
-    let _e680 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e673.zxy * 14.1875f) + (_e676.zwy * 0.19f)));
-    tufts = _e680;
-    let _e682 = lump[1u];
-    let _e685 = lump[2u];
-    let _e689 = curls[2u];
-    let _e693 = tufts[1u];
-    scudMass = ((((0.38f * _e682) + (0.2f * _e685)) + (0.28f * _e689)) + (0.14f * _e693));
-    let _e698 = unnamed.uCloudWeather[0u];
-    if (_e698 > 0.002f) {
-        let _e700 = scudPos;
-        let _e702 = (_e700 / vec2(16f));
-        let _e704 = low[2u];
-        lane = vec3<f32>(_e702.x, _e702.y, (_e704 * 0.047f));
-        let _e711 = unnamed.uCloudWeather[0u];
-        let _e712 = lane;
-        param_11 = _e712;
-        let _e713 = windStreet_u0028_vf3_u003b((&param_11));
-        let _e717 = scudMass;
-        scudMass = (_e717 + ((_e711 * (_e713 - 0.48f)) * 0.76f));
-    }
-    let _e719 = scudMass;
-    let _e721 = y;
-    scud = (smoothstep(0.488f, 0.641f, _e719) * smoothstep(-0.012f, 0.095f, _e721));
-    let _e724 = low;
-    let _e725 = light;
-    let _e730 = lump;
-    let _e734 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (((_e724 + (_e725 * 0.054f)).yzx * 4.8125f) + (_e730.wzy * 0.23f)));
-    lightward = _e734.z;
-    let _e737 = curls[2u];
-    let _e738 = lightward;
-    let _e743 = tufts[1u];
-    relief = clamp(((0.41f + (1.47f * (_e737 - _e738))) + (0.49f * (_e743 - 0.5f))), 0f, 1f);
-    let _e748 = core;
-    let _e750 = silver;
-    let _e751 = relief;
-    let _e753 = relief;
-    let _e757 = scudMass;
-    lower = ((_e748 * 1.14f) + ((_e750 * (0.018f + ((0.1f * _e751) * _e753))) * (1f - (0.56f * smoothstep(0.52f, 0.71f, _e757)))));
-    let _e763 = scudMass;
-    lip = (1f - smoothstep(0.008f, 0.07f, abs((_e763 - 0.539f))));
-    let _e768 = silver;
-    let _e771 = unnamed.uCloudWeather[0u];
-    let _e773 = lip;
-    let _e775 = relief;
-    let _e778 = lower;
-    lower = (_e778 + (_e768 * (((0.14f * _e771) * _e773) * _e775)));
-    let _e782 = unnamed.uCloudWeather[3u];
-    let _e784 = charge;
-    sheet = (smoothstep(0.45f, 0.94f, _e782) * (1f - _e784));
-    let _e788 = lump[1u];
-    let _e791 = curls[1u];
-    let _e795 = tufts[1u];
-    surface = (((0.68f * _e788) + (0.23f * _e791)) + (0.09f * _e795));
-    let _e798 = core;
-    let _e800 = silver;
-    let _e801 = surface;
-    let _e804 = facing;
-    sheetLight = ((_e798 * 1.6f) + (_e800 * (0.046f + ((0.13f * smoothstep(0.31f, 0.7f, _e801)) * (0.4f + (0.6f * _e804))))));
-    let _e811 = sheet;
-    let _e812 = surface;
-    sheetOpacity = (_e811 * (0.48f + (0.43f * smoothstep(0.26f, 0.73f, _e812))));
-    let _e817 = col;
-    let _e818 = sheetLight;
-    let _e819 = sheetOpacity;
-    col = mix(_e817, _e818, vec3(_e819));
-    let _e822 = sheetOpacity;
-    let _e824 = opening;
-    opening = (_e824 * (1f - _e822));
-    let _e826 = scud;
-    let _e829 = unnamed.uCloudWeather[0u];
-    lowOpacity = (_e826 * (0.75f + (0.17f * _e829)));
-    let _e833 = y;
-    scudDistance = (795f / (0.49f + _e833));
-    let _e836 = (*stopAt);
-    if (_e836 <= 30000f) {
-        let _e838 = trans;
-        veilTrans = _e838;
-        let _e839 = (*stopAt);
-        let _e840 = front;
-        if (_e839 > (_e840 + 830f)) {
-            let _e843 = upperGap;
-            let _e846 = veilTrans;
-            veilTrans = (_e846 * (0.18f + (0.82f * _e843)));
-        }
-        let _e848 = (*stopAt);
-        let _e849 = scudDistance;
-        if (_e848 > _e849) {
-            let _e851 = lowOpacity;
-            let _e853 = sheetOpacity;
-            let _e856 = veilTrans;
-            veilTrans = (_e856 * ((1f - _e851) * (1f - _e853)));
-        }
-        let _e858 = veilTrans;
-        return vec4<f32>(vec3<f32>(0f, 0f, 0f).x, vec3<f32>(0f, 0f, 0f).y, vec3<f32>(0f, 0f, 0f).z, _e858);
-    }
-    let _e865 = unnamed.uStrike[3u];
-    if (_e865 > 0.001f) {
-        let _e868 = unnamed.uSkyEye;
-        let _e869 = (*d);
-        let _e870 = scudDistance;
-        let _e873 = scudMass;
-        param_12 = (_e868 + (_e869 * _e870));
-        param_13 = (0.28f * _e873);
-        let _e875 = lightningSource_u0028_vf3_u003b_f1_u003b((&param_12), (&param_13));
-        let _e876 = lower;
-        lower = (_e876 + _e875);
-    }
-    let _e878 = col;
-    let _e879 = lower;
-    let _e880 = lowOpacity;
-    col = mix(_e878, _e879, vec3(_e880));
-    let _e883 = lowOpacity;
-    let _e885 = opening;
-    opening = (_e885 * (1f - _e883));
-    let _e887 = y;
-    haze = (1f - smoothstep(-0.035f, 0.18f, _e887));
-    let _e890 = col;
-    let _e892 = unnamed.uFogCol;
-    let _e894 = haze;
-    col = mix(_e890, (_e892 * 0.82f), vec3((_e894 * 0.62f)));
-    let _e898 = y;
-    if (_e898 < 0.23f) {
-        let _e900 = (*d);
-        horizontal = normalize((_e900.xz + vec2(0.00001f)));
-        j = 0i;
-        loop {
-            let _e905 = j;
-            if (_e905 < 2i) {
-                let _e907 = j;
-                layer = f32(_e907);
-                let _e909 = layer;
-                range = mix(4370f, 2170f, _e909);
-                let _e911 = y;
-                let _e912 = range;
-                fallY = (_e911 * _e912);
-                let _e914 = horizontal;
-                let _e915 = range;
-                let _e918 = unnamed.uCloudOrigin;
-                let _e921 = unnamed.uCloudWind;
-                let _e922 = fallY;
-                place = ((((_e914 * _e915) + _e918) - ((_e921 * (_e922 - 230f)) * 0.64f)) / vec2(2048f));
-                let _e929 = place;
-                let _e931 = unnamed.uCloudOff;
-                let _e932 = layer;
-                let _e936 = (_e929 - (_e931 * (0.4f + (0.17f * _e932))));
-                let _e937 = layer;
-                let _e940 = fallY;
-                rain = vec3<f32>(_e936.x, _e936.y, ((0.23f + (0.14f * _e937)) + (_e940 / 9700f)));
-                let _e946 = rain;
-                let _e947 = textureSample(uCloudNoise_image, uCloudNoise_sampler, _e946);
-                bulky = _e947;
-                let _e948 = rain;
-                let _e950 = bulky;
-                let _e954 = textureSample(uCloudNoise_image, uCloudNoise_sampler, ((_e948 * 5f) + (_e950.ywz * 0.21f)));
-                threads = _e954.y;
-                let _e957 = bulky[1u];
-                let _e959 = threads;
-                band = smoothstep(0.31f, 0.73f, ((0.73f * _e957) + (0.27f * _e959)));
-                let _e964 = bulky[3u];
-                base = mix(180f, 620f, _e964);
-                let _e966 = base;
-                let _e968 = base;
-                let _e970 = fallY;
-                let _e973 = band;
-                let _e975 = layer;
-                veilOpacity = (((1f - smoothstep((_e966 * 0.5f), (_e968 + 130f), _e970)) * _e973) * (0.28f + (0.16f * _e975)));
-                let _e979 = upperGap;
-                let _e980 = opening;
-                let _e984 = facing;
-                let _e986 = facing;
-                exposed = ((_e979 * (0.18f + (0.82f * _e980))) * (0.23f + ((0.77f * _e984) * _e986)));
-                let _e991 = unnamed.uFogCol;
-                let _e992 = threads;
-                let _e995 = layer;
-                let _e1000 = silver;
-                let _e1001 = exposed;
-                let _e1003 = threads;
-                let _e1007 = layer;
-                waterLight = ((_e991 * ((0.44f + (0.28f * _e992)) + (0.19f * (1f - _e995)))) + (((_e1000 * _e1001) * (0.08f + (0.52f * _e1003))) * (1f - (0.51f * _e1007))));
-                let _e1012 = col;
-                let _e1013 = waterLight;
-                let _e1014 = veilOpacity;
-                col = mix(_e1012, _e1013, vec3(_e1014));
-                continue;
-            } else {
-                break;
-            }
-            continuing {
-                let _e1017 = j;
-                j = (_e1017 + 1i);
-            }
-        }
-    }
-    let _e1019 = col;
-    let _e1020 = opening;
-    return vec4<f32>(_e1019.x, _e1019.y, _e1019.z, _e1020);
+    return vec4f(col, opening);
 }
 
-fn main_1() {
-    var fromEye: vec3<f32>;
-    var travel_1: f32;
-    var ray: vec3<f32>;
-    var trans_1: f32;
-    var param_14: vec3<f32>;
-    var param_15: f32;
-    var air: f32;
-    var core_1: f32;
-    var bloom: f32;
-    var field: f32;
-    var emission: f32;
-
-    clearSun = 1f;
-    let _e31 = vPosition_1;
-    let _e33 = unnamed.uSkyEye;
-    fromEye = (_e31 - _e33);
-    let _e35 = fromEye;
-    travel_1 = length(_e35);
-    let _e37 = fromEye;
-    let _e38 = travel_1;
-    ray = (_e37 / vec3(max(_e38, 0.01f)));
-    trans_1 = 1f;
-    let _e44 = unnamed.uSquall[0u];
-    if (_e44 > 0.001f) {
-        let _e46 = ray;
-        param_14 = _e46;
-        let _e47 = travel_1;
-        param_15 = _e47;
-        let _e48 = rainDeck_u0028_vf3_u003b_f1_u003b((&param_14), (&param_15));
-        let _e52 = unnamed.uSquall[0u];
-        trans_1 = mix(1f, _e48.w, _e52);
-    }
-    let _e54 = travel_1;
-    let _e57 = unnamed.uSkyFog;
-    air = exp((-(_e54) * (0.00012f + (0.0006f * _e57))));
-    let _e62 = vAcross_1;
-    let _e64 = vAcross_1;
-    core_1 = exp(((-8f * _e62) * _e64));
-    let _e67 = vAcross_1;
-    bloom = (1f - smoothstep(0.23f, 1f, abs(_e67)));
-    let _e71 = vWeight_1;
-    let _e72 = trans_1;
-    let _e74 = air;
-    field = ((_e71 * _e72) * _e74);
-    let _e78 = unnamed.uStrike[3u];
-    let _e79 = field;
-    let _e81 = core_1;
-    let _e83 = bloom;
-    emission = ((_e78 * _e79) * ((9.5f * _e81) + (1.1f * _e83)));
-    let _e87 = emission;
-    let _e88 = (vec3<f32>(0.77f, 0.86f, 1f) * _e87);
-    let _e89 = field;
-    let _e90 = core_1;
-    let _e91 = bloom;
-    o = vec4<f32>(_e88.x, _e88.y, _e88.z, clamp((_e89 * (_e90 + (0.18f * _e91))), 0f, 1f));
-    return;
-}
-
-@fragment 
+@fragment
 fn main(@location(0) vPosition: vec3<f32>, @location(1) vAcross: f32, @location(2) @interpolate(flat) vWeight: f32) -> @location(0) vec4<f32> {
-    vPosition_1 = vPosition;
-    vAcross_1 = vAcross;
-    vWeight_1 = vWeight;
-    main_1();
-    let _e7 = o;
-    return _e7;
+    let fromEye = vPosition - unnamed.uSkyEye;
+    let travel = length(fromEye);
+    let ray = fromEye / max(travel, 0.01);
+    var trans = 1.0;
+    if (unnamed.uSquall.x > 0.001) {
+        trans = mix(1.0, rainDeck(ray, travel).a, unnamed.uSquall.x);
+    }
+    let air = exp(-travel * (0.00012 + 0.00060 * unnamed.uSkyFog));
+    let core = exp(-8.0 * vAcross * vAcross);
+    let bloom = 1.0 - smoothstep(0.23, 1.0, abs(vAcross));
+    let field = vWeight * trans * air;
+    let emission = unnamed.uStrike.w * field * (9.5 * core + 1.1 * bloom);
+    return vec4f(vec3f(0.77, 0.86, 1) * emission, clamp(field * (core + 0.18 * bloom), 0.0, 1.0));
 }

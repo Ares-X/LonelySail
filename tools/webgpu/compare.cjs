@@ -264,7 +264,7 @@ function png(width, height, rgb) {
   return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 // Differences are in units of one 8-bit level: byte targets directly, float targets as value × 255.
-function compare(a, b, imageFile) {
+function compare(a, b, imageFile, includeAlpha = false) {
   const {width, height, data:A} = a, B = b.data, scale = a.format === 'rgba16float' ? 255 : 1, pixels = width * height;
   let max = 0, sum = 0, over = 0, any = 0, maxAlpha = 0, worst = 0, nonFinite = 0;
   const image = imageFile && Buffer.alloc(pixels * 3);
@@ -280,12 +280,13 @@ function compare(a, b, imageFile) {
     if (alpha > maxAlpha) maxAlpha = alpha;
     if (d > max) { max = d; worst = i; }
     if (d > 1) over++;
-    if (d > 0) any++;
+    if (d > 0 || (includeAlpha && alpha > 0)) any++;
     if (image) {
       // Black: identical. Blue: within one level. Yellow to red: beyond it.
       const at = i * 3;
       if (d > 1) { image[at] = 255; image[at + 1] = Math.max(0, 255 - (d - 1) * 24); }
       else if (d > 0) { image[at + 2] = 90 + 165 * d; }
+      else if (includeAlpha && alpha > 0) image[at + 1] = 255;
     }
   }
   if (image) {
@@ -320,8 +321,8 @@ function gpuTimes(baseBatches, variantBatches, available, pairs, frames) {
 }
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 
-async function open(browser, file, scene, quality, width, height, install, installArg) {
-  const context = await browser.newContext({viewport:{width, height}, deviceScaleFactor:1});
+async function open(browser, file, scene, quality, width, height, install, installArg, {offline = false} = {}) {
+  const context = await browser.newContext({viewport:{width, height}, deviceScaleFactor:1, offline});
   const page = await context.newPage(), errors = [];
   page.on('pageerror', error => errors.push(String(error.stack || error).slice(0, 600)));
   await page.addInitScript(scenes.seedGame, scenes.captureSeed);
@@ -457,4 +458,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = {open, installMigration, finishCoastWork, settle, installTimer, installMigrationGpuTimer, digest, captureMigration, fetchGrab, median};
+module.exports = {open, installMigration, finishCoastWork, settle, installTimer, installMigrationGpuTimer, digest, captureMigration, fetchGrab, compare, png, median};

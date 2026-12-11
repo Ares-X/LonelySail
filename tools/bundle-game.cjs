@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {buildSync} = require('esbuild');
 const {stageShaders} = require('./wgsl-sources.cjs');
+const {translate} = require('./wgsl-glsl.cjs');
 const storyContent = require('./story-content.cjs');
 
 // The bundle is built from a copy of the sources in which the WGSL modules are minified and, for an entry that draws
@@ -32,10 +33,13 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
       metafile: true,
       write: false
     };
-    if (diagnostics) return require('./qa-bundle.cjs')(copy, options);
+    // naga's GLSL of the same modules, for the WebGL2 backend of the game: shipped beside the bundle, read only where
+    // WebGPU is missing. The website observer draws with WebGPU only.
+    const glsl = entry ? null : JSON.stringify(translate(path.join(root, 'src/shaders/wgsl'), programs));
+    if (diagnostics) return {...require('./qa-bundle.cjs')(copy, options), glsl};
     const build = buildSync(options);
     const [output] = Object.values(build.metafile.outputs);
     if (output.imports.length) throw Error('The voyage bundle must be self-contained');
-    return {code: build.outputFiles[0].text, sources: Object.keys(build.metafile.inputs)};
+    return {code: build.outputFiles[0].text, sources: Object.keys(build.metafile.inputs), glsl};
   } finally { fs.rmSync(copy, {recursive:true, force:true}); }
 };

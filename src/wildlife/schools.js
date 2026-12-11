@@ -1,6 +1,6 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions } from '../world/geography.js';
-import { State, beginPass, bindBlock, draw, endPass, generateMips, makeBuffer, makeMesh, makeTarget, makeTexture, setU, trilinear, updateBuffer as writeBuffer } from '../render/gpu.js';
+import { State, beginPass, bindBlock, draw, endPass, generateMips, makeBuffer, makeMesh, makeTarget, makeTexture, setU, textureView, trilinear, updateBuffer as writeBuffer } from '../render/gpu.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { PR } from '../render/programs.js';
 import { Waves } from '../world/waves.js';
@@ -91,7 +91,7 @@ const StarTide = {
   },
   init(){
     this.tex=makeTexture({label:'星潮航迹',size:[this.size,this.size],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
-    this.target=makeTarget({color:[{format:'rgba8unorm',width:this.size,height:this.size,view:this.tex.texture.createView({baseMipLevel:0,mipLevelCount:1})}]});
+    this.target=makeTarget({color:[textureView(this.tex)]});
   },
   mark(ax,az,bx,bz,width,energy,kind,phase){
     const p=this.positions, i=this.count++*8;
@@ -166,7 +166,7 @@ const StarTide = {
 const Schools = {
   list: [], timer: 18, u: new Float32Array(24), poses: new Float32Array((60*2+6*2)*4), surfacing: [],
   bindPoses(ocean) {
-    this.buffer=makeBuffer(this.poses,GPUBufferUsage.UNIFORM);
+    this.buffer=makeBuffer(this.poses,'uniform');
     bindBlock(ocean,'SchoolPoses',this.buffer);
   },
   update(dt, W) {

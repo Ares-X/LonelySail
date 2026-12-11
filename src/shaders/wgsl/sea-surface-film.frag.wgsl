@@ -21,7 +21,7 @@ fn surfaceSlopes(uv: ptr<function, vec2<f32>>) -> vec2<f32> {
         var variation: vec2<f32> = bandVariation;
         var radius: f32 = exp2(mix(1.5f, 6.2f, fract(band * 0.618034f + 0.329f)));
         var angle: f32 = 6.2831855f * fract(band * 0.754878f + 0.173f) + 0.45f * sin(6.2831855f * (fract(band * 0.754878f + 0.173f)
-            - 0.5f)) + (variation[0u] - 0.5f) * 0.28f;
+            - 0.5f)) + (variation.x - 0.5f) * 0.28f;
         var wave: vec2<f32> = floor(vec2<f32>(cos(angle), sin(angle)) * radius + vec2(0.5f));
         var magnitude: f32 = length(wave);
         if (magnitude < 1.5f) {
@@ -29,9 +29,9 @@ fn surfaceSlopes(uv: ptr<function, vec2<f32>>) -> vec2<f32> {
             magnitude = length(wave);
         }
         var direction: vec2<f32> = wave / vec2(magnitude);
-        var spread: f32 = 0.4f + 0.6f * pow(abs(direction[0u]), 1.25f);
-        var amplitude: f32 = pow(magnitude * 0.25f, -0.22f) * (0.66f + 0.68f * variation[1u]) * spread;
-        var phase: f32 = 6.2831855f * (dot(wave, *uv) + variation[0u]);
+        var spread: f32 = 0.4f + 0.6f * pow(abs(direction.x), 1.25f);
+        var amplitude: f32 = pow(magnitude * 0.25f, -0.22f) * (0.66f + 0.68f * variation.y) * spread;
+        var phase: f32 = 6.2831855f * (dot(wave, *uv) + variation.x);
         var cs: f32 = cos(phase);
         var sn: f32 = sin(phase);
         slope = slope + direction * amplitude * (cs + 0.2f * (cs * cs - sn * sn));
@@ -79,7 +79,7 @@ fn noiseAt(uv: ptr<function, vec2<f32>>, cells: ptr<function, f32>) -> f32 {
     let sePeriod = vec2(*cells);
     var seWrapped: vec2<f32> = southEast - floor(southEast / sePeriod) * sePeriod;
     let seSeed = waveSeed(&seWrapped);
-    let lowerBlendX = blend[0u];
+    let lowerBlendX = blend.x;
     let northWest = cell + vec2<f32>(0f, 1f);
     let nwPeriod = vec2(*cells);
     var nwWrapped: vec2<f32> = northWest - floor(northWest / nwPeriod) * nwPeriod;
@@ -88,7 +88,7 @@ fn noiseAt(uv: ptr<function, vec2<f32>>, cells: ptr<function, f32>) -> f32 {
     let nePeriod = vec2(*cells);
     var neWrapped: vec2<f32> = northEast - floor(northEast / nePeriod) * nePeriod;
     let neSeed = waveSeed(&neWrapped);
-    return mix(mix(swSeed.x, seSeed.x, lowerBlendX), mix(nwSeed.x, neSeed.x, blend[0u]), blend[1u]);
+    return mix(mix(swSeed.x, seSeed.x, lowerBlendX), mix(nwSeed.x, neSeed.x, blend.x), blend.y);
 }
 
 // Pass the named UV/count snapshots to each noise sample; their ordering preserves the rounded foam lookup.
@@ -131,9 +131,9 @@ fn bakeSeaFilm() {
     var beadCount: f32 = 89f;
     let beadCell = foamCells(&beadUV, &beadCount);
     var beads: vec2<f32> = beadCell;
-    var web: f32 = 1f - smoothstep(0.012f, 0.108f, large[1u]);
-    var beadsRim: f32 = 1f - smoothstep(0.035f, 0.17f, abs(beads[0u] - 0.28f));
-    var fineWeb: f32 = 1f - smoothstep(0.015f, 0.133f, small[1u]);
+    var web: f32 = 1f - smoothstep(0.012f, 0.108f, large.y);
+    var beadsRim: f32 = 1f - smoothstep(0.035f, 0.17f, abs(beads.x - 0.28f));
+    var fineWeb: f32 = 1f - smoothstep(0.015f, 0.133f, small.y);
     var membranes: f32 = clamp(web * (0.49f + 0.48f * strands) + fineWeb * (0.18f + 0.54f * strands) + 0.27f * beadsRim, 0f, 1f);
     var lowPatchUV: vec2<f32> = filmUV;
     var lowPatchCells: f32 = 5f;
@@ -146,7 +146,7 @@ fn bakeSeaFilm() {
     var finePatchCells: f32 = 49f;
     let finePatches = noiseAt(&finePatchUV, &finePatchCells);
     var islands: f32 = 0.43f * lowPatches + 0.27f * mediumPatches + 0.17f * strandPatches + 0.13f * finePatches;
-    var aeration: f32 = clamp(smoothstep(0.37f, 0.63f, islands) + 0.38f * fineWeb - 0.32f * smoothstep(0.21f, 0.61f, small[1u]), 0f, 1f);
+    var aeration: f32 = clamp(smoothstep(0.37f, 0.63f, islands) + 0.38f * fineWeb - 0.32f * smoothstep(0.21f, 0.61f, small.y), 0f, 1f);
     var slopeUV: vec2<f32> = uv;
     let sampledSlope = surfaceSlopes(&slopeUV);
     var slope: vec2<f32> = sampledSlope;

@@ -30,15 +30,15 @@ var<private> gl_InstanceIndex_1: i32;
 fn veilWorld_u0028_vf3_u003b(p: ptr<function, vec3<f32>>) -> vec3<f32> {
     let _e6 = unnamed.uAnchor;
     let _e8 = unnamed.uScale;
-    let _e11 = unnamed.uTurn[0u];
-    let _e13 = (*p)[0u];
-    let _e17 = unnamed.uTurn[1u];
-    let _e19 = (*p)[2u];
-    let _e23 = (*p)[1u];
-    let _e26 = unnamed.uTurn[0u];
-    let _e28 = (*p)[2u];
-    let _e32 = unnamed.uTurn[1u];
-    let _e34 = (*p)[0u];
+    let _e11 = unnamed.uTurn.x;
+    let _e13 = (*p).x;
+    let _e17 = unnamed.uTurn.y;
+    let _e19 = (*p).z;
+    let _e23 = (*p).y;
+    let _e26 = unnamed.uTurn.x;
+    let _e28 = (*p).z;
+    let _e32 = unnamed.uTurn.y;
+    let _e34 = (*p).x;
     return (_e6 + (vec3<f32>(((_e11 * _e13) + (_e17 * _e19)), _e23, ((_e26 * _e28) - (_e32 * _e34))) * _e8));
 }
 
@@ -62,20 +62,20 @@ fn main_1() {
     } else {
         let _e41 = f;
         if (_e41 == 1i) {
-            let _e44 = a[0u];
-            let _e47 = a[1u];
+            let _e44 = a.x;
+            let _e47 = a.y;
             p_1 = vec3<f32>(-1f, -(_e44), _e47);
         } else {
             let _e49 = f;
             if (_e49 == 2i) {
-                let _e52 = a[1u];
-                let _e54 = a[0u];
+                let _e52 = a.y;
+                let _e54 = a.x;
                 p_1 = vec3<f32>(_e52, 1f, _e54);
             } else {
                 let _e56 = f;
                 if (_e56 == 3i) {
-                    let _e59 = a[1u];
-                    let _e61 = a[0u];
+                    let _e59 = a.y;
+                    let _e61 = a.x;
                     p_1 = vec3<f32>(_e59, -1f, -(_e61));
                 } else {
                     let _e64 = f;
@@ -83,8 +83,8 @@ fn main_1() {
                         let _e66 = a;
                         p_1 = vec3<f32>(_e66.x, _e66.y, 1f);
                     } else {
-                        let _e71 = a[0u];
-                        let _e74 = a[1u];
+                        let _e71 = a.x;
+                        let _e74 = a.y;
                         p_1 = vec3<f32>(-(_e71), _e74, -1f);
                     }
                 }
