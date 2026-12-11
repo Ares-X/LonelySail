@@ -47,17 +47,28 @@ const runnerSource = [seedGame, installFrameCapture, startFrameCapture, finishFr
 let game = null;
 // Rebuild the QA game when the worktree changed (qaGamePath caches), and record what the run measured.
 function currentBuild() {
-  const file = qaGamePath(), stat = fs.statSync(file);
-  if (game?.mtimeMs !== stat.mtimeMs) {
+  const file = qaGamePath(), {dev, ino, size, mtimeNs} = fs.statSync(file, {bigint:true});
+  const stamp = [dev, ino, size, mtimeNs].join(':');
+  if (game?.stamp !== stamp) {
     const bytes = fs.readFileSync(file);
-    const html = bytes.toString('utf8').replace(/<head[^>]*>/, m => `${m}<script>${runnerSource}</script>`);
-    game = {mtimeMs:stat.mtimeMs, html:Buffer.from(html), sha256:createHash('sha256').update(bytes).digest('hex')};
+    const html = Buffer.from(bytes.toString('utf8').replace(/<head[^>]*>/, m => `${m}<script>${runnerSource}</script>`));
+    const hash = data => createHash('sha256').update(data).digest('hex');
+    game = {stamp, html, sha256:hash(bytes), servedSha256:hash(html)};
   }
   const git = (...args) => execFileSync('git', args, {cwd:gameRoot, encoding:'utf8'}).trim();
-  return {checkout:gameRoot, head:git('rev-parse', 'HEAD'), branch:git('rev-parse', '--abbrev-ref', 'HEAD'), dirty:!!git('status', '--porcelain'), gameSha256:game.sha256};
+  return {checkout:gameRoot, head:git('rev-parse', 'HEAD'), branch:git('rev-parse', '--abbrev-ref', 'HEAD'), dirty:!!git('status', '--porcelain'),
+    gameSha256:game.sha256, servedGameSha256:game.servedSha256};
 }
 
+// The exact response (including the runner) is shared by live runs using the same bytes.
+const snapshots = new Map();
 const all = [], seen = new Map(), agents = new Map(), locks = new Map();
+
+function pinBuild() {
+  const build = currentBuild();
+  snapshots.set(build.servedGameSha256, game.html);
+  return build;
+}
 
 function save(run) {
   const dir = path.join(out, run.id), file = path.join(dir, 'result.json');
@@ -65,6 +76,10 @@ function save(run) {
   const view = {...run, complete:runs.complete(run), passes:run.passes.map(({deadline, ...p}) => ({...p, ...p.result && {result:p.result}}))};
   fs.writeFileSync(file + '.tmp', JSON.stringify(view, null, 2) + '\n');
   fs.renameSync(file + '.tmp', file);
+  if (view.complete) {
+    const hash = run.build.servedGameSha256;
+    if (!all.some(other => other.build.servedGameSha256 === hash && !runs.complete(other))) snapshots.delete(hash);
+  }
 }
 function release(pass) { locks.get(pass)?.release(); locks.delete(pass); }
 
@@ -112,7 +127,7 @@ const onConnect = process.env.LAB_ON_CONNECT === 'off' ? null : {scenarios:['cal
 
 function queue(devices, {scenarios:names, backends, seconds, query, repeat}) {
   const now = Date.now(), id = new Date(now).toISOString().replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
-  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, query, repeat, build:currentBuild(), now});
+  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, query, repeat, build:pinBuild(), now});
   all.push(run); save(run);
   return {id, passes:run.passes.length, devices, result:path.relative(root, path.join(out, id, 'result.json'))};
 }
@@ -134,13 +149,13 @@ const routes = {
     const lock = next && tryGpuLock(`test-lab ${next.run.id} ${device}`, machine);
     if (lock) {
       const pass = next.run.passes[next.index], config = scenarios[pass.scenario];
-      // The game is rebuilt when its checkout changes, so record the build each pass actually loads, not the one at queue time.
-      pass.build = currentBuild();
+      pass.build = next.run.build;
       runs.start(pass, now); locks.set(pass, lock); next.run.dirty = running = true;
       const url = new URL('/game?' + config.query, hubUrl);
-      for (const [k, v] of Object.entries({seed:captureSeed, lab:next.run.id, pass:next.index, seconds:pass.seconds, action:config.action ?? ''})) url.searchParams.set(k, v);
+      for (const [k, v] of Object.entries({seed:captureSeed, seconds:pass.seconds, action:config.action ?? ''})) url.searchParams.set(k, v);
       if (pass.backend === 'webgl2') url.searchParams.set('gpu', 'webgl2');
       for (const [k, v] of new URLSearchParams(pass.query)) url.searchParams.set(k, v);
+      url.searchParams.set('lab', next.run.id); url.searchParams.set('pass', next.index);
       job = {url:url.pathname + url.search, label:`${pass.scenario} · ${pass.backend}${pass.query ? ' · ' + pass.query : ''} · ${pass.seconds}s`};
     }
     return {job, running};
@@ -176,7 +191,17 @@ function serve() {
       if (run && match[2] && request.method === 'POST') { runs.cancel(run, Date.now()).forEach(release); save(run); return send(200, 'application/json', '{"ok":true}'); }
       if (run) return send(200, 'application/json', JSON.stringify({...run, complete:runs.complete(run)}));
       if (url.pathname === '/lab' || url.pathname === '/') return send(200, 'text/html; charset=utf-8', lab);
-      if (url.pathname === '/game') { currentBuild(); return send(200, 'text/html; charset=utf-8', game.html); }
+      if (url.pathname === '/game') {
+        const id = url.searchParams.get('lab');
+        if (id !== null) {
+          const queued = all.find(r => r.id === id);
+          if (!queued) return send(404, 'text/plain', 'test lab run not found');
+          if (runs.complete(queued)) return send(410, 'text/plain', 'test lab run finished');
+          return send(200, 'text/html; charset=utf-8', snapshots.get(queued.build.servedGameSha256));
+        }
+        currentBuild();
+        return send(200, 'text/html; charset=utf-8', game.html);
+      }
       if (url.pathname === '/lab/cert.crt') return send(200, 'application/x-x509-ca-cert', fs.readFileSync(certPath));
       if (url.pathname === '/lab/windows.ps1') return send(200, 'text/plain; charset=utf-8', fs.readFileSync(path.join(__dirname, 'windows.ps1'), 'utf8').replaceAll('__HUB__', hubUrl));
       // No service worker: every visit loads the build under test.
