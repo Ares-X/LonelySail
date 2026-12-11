@@ -227,7 +227,7 @@ var uSwimmerMap_sampler: sampler;
 var uSwimmerMap_image: texture_2d<f32>;
 
 fn lightningIrradiance(delta: vec3<f32>) -> f32 {
-    return unnamed.uStrike[3u] / (1f + dot(delta, delta) * 0.00000625f);
+    return unnamed.uStrike.w / (1f + dot(delta, delta) * 0.00000625f);
 }
 
 fn lightningDelta(p: vec3<f32>) -> vec3<f32> {
@@ -257,7 +257,7 @@ fn blendShowerLayers(atlas_image: texture_2d_array<f32>, atlas_sampler: sampler,
 }
 
 fn sampleShowerAtlas(atlas_image: texture_2d_array<f32>, atlas_sampler: sampler, uv: vec2<f32>) -> vec4<f32> {
-    let x: f32 = uv[0u] * 1536f - 0.5f;
+    let x: f32 = uv.x * 1536f - 0.5f;
     let left: i32 = i32(floor(x));
     let right: i32 = left + 1i;
     let leftValue = left + 1536i;
@@ -271,8 +271,8 @@ fn sampleShowerAtlas(atlas_image: texture_2d_array<f32>, atlas_sampler: sampler,
     if (a == b) {
         return blendShowerLayers(atlas_image, atlas_sampler, uv, a);
     }
-    let leftUV: vec2<f32> = vec2<f32>((f32(left) + 0.5f) / 1536f, uv[1u]);
-    let rightUV: vec2<f32> = vec2<f32>((f32(right) + 0.5f) / 1536f, uv[1u]);
+    let leftUV: vec2<f32> = vec2<f32>((f32(left) + 0.5f) / 1536f, uv.y);
+    let rightUV: vec2<f32> = vec2<f32>((f32(right) + 0.5f) / 1536f, uv.y);
     let blendShowerLayersSample = blendShowerLayers(atlas_image, atlas_sampler, leftUV, a);
     return mix(blendShowerLayersSample, blendShowerLayers(atlas_image, atlas_sampler, rightUV, b), vec4(fract(x)));
 }
@@ -280,60 +280,60 @@ fn sampleShowerAtlas(atlas_image: texture_2d_array<f32>, atlas_sampler: sampler,
 fn showerUV(d: vec3<f32>) -> vec2<f32> {
     var azimuthForAtlas: f32;
     if (dot(d.xz, d.xz) > 0.0000001f) {
-        azimuthForAtlas = atan2(d[0u], d[2u]);
+        azimuthForAtlas = atan2(d.x, d.z);
     } else {
         azimuthForAtlas = 0f;
     }
     let az: f32 = azimuthForAtlas;
-    let h: f32 = (asin(clamp(d[1u], -1f, 1f)) - -0.23f) / 1.8007963f;
+    let h: f32 = (asin(clamp(d.y, -1f, 1f)) - -0.23f) / 1.8007963f;
     return vec2<f32>(az / 6.2831855f + 0.5f, sqrt(max(0f, h)));
 }
 
 // Clip the contribution of the rain column at the first actual surface hit, not at the end of the view ray.
 fn offshoreView(d: vec3<f32>, range: f32, fairCover: f32, col: ptr<function, vec3<f32>>, water: ptr<function, f32>) {
     var rainPathFraction: f32;
-    var visible: f32 = (1f - unnamed.uWeatherMix[2u]) * (1f - 0.66f * unnamed.uNight) * (1f - unnamed.uSquall[0u]);
-    if ((((unnamed.uShowerReady < 0.5f) || (visible < 0.002f)) || (range < unnamed.uNearestShower)) || (d[1u] < -0.22797753f)) {
+    var visible: f32 = (1f - unnamed.uWeatherMix.z) * (1f - 0.66f * unnamed.uNight) * (1f - unnamed.uSquall.x);
+    if ((((unnamed.uShowerReady < 0.5f) || (visible < 0.002f)) || (range < unnamed.uNearestShower)) || (d.y < -0.22797753f)) {
         return;
     }
     let uv: vec2<f32> = showerUV(d);
     var cloud: vec4<f32> = sampleShowerAtlas(uShowerLight_image, uShowerLight_sampler, uv);
-    if (cloud[3u] < 0.001f) {
+    if (cloud.w < 0.001f) {
         return;
     }
     let path: vec4<f32> = sampleShowerAtlas(uShowerDepth_image, uShowerDepth_sampler, uv);
     // The distance channels are premultiplied too, keeping sky gaps from
     // pulling the depth towards the eye at the sides of a fall.
-    let distances: vec3<f32> = path.yzw * (16000f / cloud[3u]);
-    let first: f32 = distances[0u];
-    let centre: f32 = max(first + 1f, distances[1u]);
-    let last: f32 = max(centre + 1f, distances[2u]);
+    let distances: vec3<f32> = path.yzw * (16000f / cloud.w);
+    let first: f32 = distances.x;
+    let centre: f32 = max(first + 1f, distances.y);
+    let last: f32 = max(centre + 1f, distances.z);
     if (range < centre) {
         rainPathFraction = 0.5f * smoothstep(first, centre, range);
     } else {
         rainPathFraction = 0.5f + 0.5f * smoothstep(centre, last, range);
     }
     let fraction: f32 = rainPathFraction;
-    let fairRange: f32 = unnamed.uCloudBase / max(0.015f, d[1u]);
+    let fairRange: f32 = unnamed.uCloudBase / max(0.015f, d.y);
     visible = visible * (fraction * (1f - fairCover * smoothstep(0.84f * fairRange, 1.24f * fairRange, centre)));
-    if (unnamed.uStrike[3u] > 0.001f) {
-        let cloud3uValue = cloud[3u];
-        let lightningSourceOptical = 0.32f * cloud[3u];
+    if (unnamed.uStrike.w > 0.001f) {
+        let cloud3uValue = cloud.w;
+        let lightningSourceOptical = 0.32f * cloud.w;
         let cloudComponents = cloud.xyz + lightningSource(unnamed.uSkyEye + d * min(centre, range), lightningSourceOptical) * cloud3uValue;
-        cloud[0u] = cloudComponents.x;
-        cloud[1u] = cloudComponents.y;
-        cloud[2u] = cloudComponents.z;
+        cloud.x = cloudComponents.x;
+        cloud.y = cloudComponents.y;
+        cloud.z = cloudComponents.z;
     }
-    (*col) = *col + (cloud.xyz - *col * cloud[3u]) * visible;
-    clearSun = clearSun * (1f - visible * cloud[3u]);
-    (*water) = max(*water, visible * path[0u]);
+    (*col) = *col + (cloud.xyz - *col * cloud.w) * visible;
+    clearSun = clearSun * (1f - visible * cloud.w);
+    (*water) = max(*water, visible * path.x);
     return;
 }
 
 fn hash13(p3_: ptr<function, vec3<f32>>) -> f32 {
     (*p3_) = fract(*p3_ * 0.1031f);
     (*p3_) = *p3_ + vec3(dot(*p3_, (*p3_).zyx + vec3(31.32f)));
-    return fract(((*p3_)[0u] + (*p3_)[1u]) * (*p3_)[2u]);
+    return fract(((*p3_).x + (*p3_).y) * (*p3_).z);
 }
 
 fn bankNoise(p: vec3<f32>) -> f32 {
@@ -356,15 +356,15 @@ fn bankNoise(p: vec3<f32>) -> f32 {
     let hash13Sample6 = hash13(&hash13P37);
     var hash13P38: vec3<f32> = i + vec3(1f);
     let hi: vec4<f32> = vec4<f32>(hash13Sample4, hash13Sample5, hash13Sample6, hash13(&hash13P38));
-    let v: vec4<f32> = mix(lo, hi, vec4(f[2u]));
-    return mix(mix(v[0u], v[1u], f[0u]), mix(v[2u], v[3u], f[0u]), f[1u]);
+    let v: vec4<f32> = mix(lo, hi, vec4(f.z));
+    return mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y);
 }
 
 fn bankHorizon(d: vec3<f32>) -> vec3<f32> {
     let rel: vec2<f32> = d.xz * 1250f - unnamed.uCoastalBank.xy;
-    let h: f32 = d[1u] * 1250f;
-    let q: vec3<f32> = vec3<f32>(rel[0u] * 0.004f, h * 0.019f - rel[0u] * 0.00085f, rel[1u] * 0.005f) - vec3<f32>(unnamed.uCloudOff[0u]
-        * 0.36f, 0f, unnamed.uCloudOff[1u] * 0.36f);
+    let h: f32 = d.y * 1250f;
+    let q: vec3<f32> = vec3<f32>(rel.x * 0.004f, h * 0.019f - rel.x * 0.00085f, rel.y * 0.005f) - vec3<f32>(unnamed.uCloudOff.x
+        * 0.36f, 0f, unnamed.uCloudOff.y * 0.36f);
     let lee: f32 = bankNoise(q);
     let tear: f32 = bankNoise(q * 2.62f + vec3<f32>(1f, lee * 2.4f, 4f));
     let ripple: f32 = bankNoise(q * 6.3f + vec3<f32>(tear, 3f, 1f));
@@ -404,15 +404,15 @@ fn showerBow(sd: f32, y: f32, rainWater: f32) -> vec3<f32> {
 }
 
 fn cloudStreet(cell: vec3<f32>, axis: vec2<f32>) -> f32 {
-    let q: vec2<f32> = vec2<f32>(dot(cell.xy, axis), dot(cell.xy, vec2<f32>(-axis[1u], axis[0u])));
+    let q: vec2<f32> = vec2<f32>(dot(cell.xy, axis), dot(cell.xy, vec2<f32>(-axis.y, axis.x)));
     let qValue = q * vec2<f32>(1f, 5f);
-    return textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(qValue.x, qValue.y, cell[2u]) + vec3<f32>(0.31f, 0.23f,
+    return textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(qValue.x, qValue.y, cell.z) + vec3<f32>(0.31f, 0.23f,
         0.64f)).x;
 }
 
 fn windStreet(cell: vec3<f32>) -> f32 {
     let cloudStreetSample = cloudStreet(cell, unnamed.uCloudAxes.xy);
-    return mix(cloudStreetSample, cloudStreet(cell, unnamed.uCloudAxes.zw), unnamed.uCloudWeather[2u]);
+    return mix(cloudStreetSample, cloudStreet(cell, unnamed.uCloudAxes.zw), unnamed.uCloudWeather.z);
 }
 
 fn rainCloudMass(p: vec3<f32>) -> f32 {
@@ -421,11 +421,11 @@ fn rainCloudMass(p: vec3<f32>) -> f32 {
     let lobes: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, p.yzx * 3f + warp + vec3(0.27f));
     let fray: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, p.zxy * 9f - warp.zxy * 1.5f + lobes.wzy * 0.16f);
     let droplets: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, p * 25f + fray.wzw * 0.12f);
-    return bulk[1u] * 0.43f + bulk[2u] * 0.14f + lobes[2u] * 0.23f + fray[2u] * 0.14f + droplets[1u] * 0.035f + droplets[2u] * 0.025f;
+    return bulk.y * 0.43f + bulk.z * 0.14f + lobes.z * 0.23f + fray.z * 0.14f + droplets.y * 0.035f + droplets.z * 0.025f;
 }
 
 fn rainDeck(d: vec3<f32>, stopAt: f32) -> vec4<f32> {
-    let y: f32 = max(d[1u], 0f);
+    let y: f32 = max(d.y, 0f);
     // A storm also surrounds the viewer horizontally. A curved front gives
     // side-on anvils and scud their vertical span even right at the horizon.
     let front: f32 = mix(1750f, 920f, smoothstep(-0.04f, 0.68f, y)) * (0.84f + 0.16f * unnamed.uCloudBase / 450f);
@@ -435,18 +435,18 @@ fn rainDeck(d: vec3<f32>, stopAt: f32) -> vec4<f32> {
     let key: vec3<f32> = unnamed.uSunCol + unnamed.uMoonCol;
     let keyTint: vec3<f32> = key / vec3(max(0.001f, dot(key, vec3<f32>(0.2126f, 0.7152f, 0.0722f))));
     let silver: vec3<f32> = mix(vec3<f32>(0.75f, 0.82f, 0.88f), clamp(keyTint, vec3<f32>(0.28f, 0.28f, 0.28f), vec3<f32>(1.64f, 1.64f,
-        1.64f)), vec3(0.38f + 0.34f * facing)) * unnamed.uSquall[1u];
-    var core: vec3<f32> = (vec3<f32>(0.009f, 0.015f, 0.021f) + unnamed.uHorizon * 0.037f) * unnamed.uSquall[1u];
-    let charge: f32 = unnamed.uCloudWeather[1u];
+        1.64f)), vec3(0.38f + 0.34f * facing)) * unnamed.uSquall.y;
+    var core: vec3<f32> = (vec3<f32>(0.009f, 0.015f, 0.021f) + unnamed.uHorizon * 0.037f) * unnamed.uSquall.y;
+    let charge: f32 = unnamed.uCloudWeather.y;
     // Rising columns feed a heavy, scalloped base. The clearer flanks still
     // admit skylight between towers, even when the rain is continuous below.
     var column: f32 = 0f;
     if (charge > 0.001f) {
         let dValue = (d.xz * front + unnamed.uCloudOrigin) / vec2(2048f) - unnamed.uCloudOff * 0.49f;
-        let root: vec3<f32> = vec3<f32>(dValue.x, dValue.y, d[1u] * 0.66f + 0.38f);
+        let root: vec3<f32> = vec3<f32>(dValue.x, dValue.y, d.y * 0.66f + 0.38f);
         let eddy: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, root * 0.625f);
         let tower: f32 = textureSample(uCloudNoise_image, uCloudNoise_sampler, root * 1.75f + eddy.wzy * 0.24f).z;
-        column = smoothstep(0.28f, 0.71f, 0.66f * tower + 0.34f * eddy[1u]);
+        column = smoothstep(0.28f, 0.71f, 0.66f * tower + 0.34f * eddy.y);
     }
     let belly: f32 = charge * column;
     core = core * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.53f, 0.57f, 0.67f), vec3(belly));
@@ -459,11 +459,11 @@ fn rainDeck(d: vec3<f32>, stopAt: f32) -> vec4<f32> {
             break;
         }
         let dValue2 = (d.xz * travel + unnamed.uCloudOrigin) / vec2(2048f) - unnamed.uCloudOff * (0.43f + 0.12f * h);
-        var p: vec3<f32> = vec3<f32>(dValue2.x, dValue2.y, d[1u] * travel / 1430f + 0.1f * h + 0.37f);
-        let pComponents = p.xy - unnamed.uCloudWind * (h - 0.42f) * unnamed.uCloudWeather[0u] * 0.22f;
-        p[0u] = pComponents.x;
-        p[1u] = pComponents.y;
-        p[2u] = p[2u] + belly * (0.13f + 0.07f * h);
+        var p: vec3<f32> = vec3<f32>(dValue2.x, dValue2.y, d.y * travel / 1430f + 0.1f * h + 0.37f);
+        let pComponents = p.xy - unnamed.uCloudWind * (h - 0.42f) * unnamed.uCloudWeather.x * 0.22f;
+        p.x = pComponents.x;
+        p.y = pComponents.y;
+        p.z = p.z + belly * (0.13f + 0.07f * h);
         p = p + (textureSample(uCloudNoise_image, uCloudNoise_sampler, p * 0.5f + vec3(0.18f)).wzy - vec3(0.5f)) * 0.32f;
         let mass: f32 = rainCloudMass(p);
         let rim: f32 = abs(h - 0.52f) * 1.88f;
@@ -484,7 +484,7 @@ fn rainDeck(d: vec3<f32>, stopAt: f32) -> vec4<f32> {
         var radiance: vec3<f32> = diffuse + silver * lit * ((0.035f + 0.21f * rimLight + 0.08f * facing) * (1f - 0.62f * cavity)
             + 0.22f * lining);
         radiance = radiance * (1f - 0.44f * belly * (1f - 0.47f * rimLight));
-        if ((unnamed.uStrike[3u] > 0.001f) && (stopAt > 30000f)) {
+        if ((unnamed.uStrike.w > 0.001f) && (stopAt > 30000f)) {
             radiance = radiance + lightningSource(unnamed.uSkyEye + d * travel, optical);
         }
         scattering = scattering + radiance * (trans * opacity);
@@ -496,7 +496,7 @@ fn rainDeck(d: vec3<f32>, stopAt: f32) -> vec4<f32> {
     let dValue3 = (d.xz * (front + 830f) + unnamed.uCloudOrigin) / vec2(2048f) - unnamed.uCloudOff * 0.57f;
     // A higher diffuse veil remains behind breaks in the low deck. Distant
     // texture in the opening keeps transmitted light from clipping to a flat patch.
-    let upper: vec3<f32> = vec3<f32>(dValue3.x, dValue3.y, d[1u] + 0.84f);
+    let upper: vec3<f32> = vec3<f32>(dValue3.x, dValue3.y, d.y + 0.84f);
     let veil: f32 = rainCloudMass(upper);
     let upperGap: f32 = 1f - smoothstep(0.389f, 0.552f, veil);
     var opening: f32 = trans * (0.18f + 0.82f * upperGap);
@@ -507,31 +507,31 @@ fn rainDeck(d: vec3<f32>, stopAt: f32) -> vec4<f32> {
     // Fragments below the high shelf occlude its bright breaks at a different
     // height and speed. Their lit flank follows the sun or moon.
     let scudPos: vec2<f32> = (d.xz * (795f / (0.49f + y)) + unnamed.uCloudOrigin) / vec2(2048f) - unnamed.uCloudOff * 0.64f;
-    let low: vec3<f32> = vec3<f32>(scudPos.x, scudPos.y, 0.62f + d[1u] * 0.8f);
+    let low: vec3<f32> = vec3<f32>(scudPos.x, scudPos.y, 0.62f + d.y * 0.8f);
     let lump: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, low * 1.375f + vec3(0.17f));
     let curls: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, low.yzx * 4.8125f + lump.wzy * 0.23f);
     let tufts: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, low.zxy * 14.1875f + curls.zwy * 0.19f);
-    var scudMass: f32 = 0.38f * lump[1u] + 0.2f * lump[2u] + 0.28f * curls[2u] + 0.14f * tufts[1u];
-    if (unnamed.uCloudWeather[0u] > 0.002f) {
+    var scudMass: f32 = 0.38f * lump.y + 0.2f * lump.z + 0.28f * curls.z + 0.14f * tufts.y;
+    if (unnamed.uCloudWeather.x > 0.002f) {
         let scudPosValue = scudPos / vec2(16f);
-        let lane: vec3<f32> = vec3<f32>(scudPosValue.x, scudPosValue.y, low[2u] * 0.047f);
-        scudMass = scudMass + unnamed.uCloudWeather[0u] * (windStreet(lane) - 0.48f) * 0.76f;
+        let lane: vec3<f32> = vec3<f32>(scudPosValue.x, scudPosValue.y, low.z * 0.047f);
+        scudMass = scudMass + unnamed.uCloudWeather.x * (windStreet(lane) - 0.48f) * 0.76f;
     }
     let scud: f32 = smoothstep(0.488f, 0.641f, scudMass) * smoothstep(-0.012f, 0.095f, y);
     let lightward: f32 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (low + light * 0.054f).yzx * 4.8125f + lump.wzy * 0.23f).z;
-    let relief: f32 = clamp(0.41f + 1.47f * (curls[2u] - lightward) + 0.49f * (tufts[1u] - 0.5f), 0f, 1f);
+    let relief: f32 = clamp(0.41f + 1.47f * (curls.z - lightward) + 0.49f * (tufts.y - 0.5f), 0f, 1f);
     var lower: vec3<f32> = core * 1.14f + silver * (0.018f + 0.1f * relief * relief) * (1f - 0.56f * smoothstep(0.52f, 0.71f, scudMass));
     let lip: f32 = 1f - smoothstep(0.008f, 0.07f, abs(scudMass - 0.539f));
-    lower = lower + silver * (0.14f * unnamed.uCloudWeather[0u] * lip * relief);
+    lower = lower + silver * (0.14f * unnamed.uCloudWeather.x * lip * relief);
     // Persistent rain saturates the lower air and fills the gaps under the
     // cloud base. Thunderheads keep their separate shafts and deeper cavities.
-    let sheet: f32 = smoothstep(0.45f, 0.94f, unnamed.uCloudWeather[3u]) * (1f - charge);
-    let surface: f32 = 0.68f * lump[1u] + 0.23f * curls[1u] + 0.09f * tufts[1u];
+    let sheet: f32 = smoothstep(0.45f, 0.94f, unnamed.uCloudWeather.w) * (1f - charge);
+    let surface: f32 = 0.68f * lump.y + 0.23f * curls.y + 0.09f * tufts.y;
     let sheetLight: vec3<f32> = core * 1.6f + silver * (0.046f + 0.13f * smoothstep(0.31f, 0.7f, surface) * (0.4f + 0.6f * facing));
     let sheetOpacity: f32 = sheet * (0.48f + 0.43f * smoothstep(0.26f, 0.73f, surface));
     col = mix(col, sheetLight, vec3(sheetOpacity));
     opening = opening * (1f - sheetOpacity);
-    let lowOpacity: f32 = scud * (0.75f + 0.17f * unnamed.uCloudWeather[0u]);
+    let lowOpacity: f32 = scud * (0.75f + 0.17f * unnamed.uCloudWeather.x);
     let scudDistance: f32 = 795f / (0.49f + y);
     if (stopAt <= 30000f) {
         var veilTrans: f32 = trans;
@@ -543,7 +543,7 @@ fn rainDeck(d: vec3<f32>, stopAt: f32) -> vec4<f32> {
         }
         return vec4<f32>(vec3<f32>(0f, 0f, 0f).x, vec3<f32>(0f, 0f, 0f).y, vec3<f32>(0f, 0f, 0f).z, veilTrans);
     }
-    if (unnamed.uStrike[3u] > 0.001f) {
+    if (unnamed.uStrike.w > 0.001f) {
         let lightningSourceOptical = 0.28f * scudMass;
         lower = lower + lightningSource(unnamed.uSkyEye + d * scudDistance, lightningSourceOptical);
     }
@@ -562,8 +562,8 @@ fn rainDeck(d: vec3<f32>, stopAt: f32) -> vec4<f32> {
             let rain: vec3<f32> = vec3<f32>(placeValue.x, placeValue.y, 0.23f + 0.14f * layer + fallY / 9700f);
             let bulky: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, rain);
             let threads: f32 = textureSample(uCloudNoise_image, uCloudNoise_sampler, rain * 5f + bulky.ywz * 0.21f).y;
-            let band: f32 = smoothstep(0.31f, 0.73f, 0.73f * bulky[1u] + 0.27f * threads);
-            let base: f32 = mix(180f, 620f, bulky[3u]);
+            let band: f32 = smoothstep(0.31f, 0.73f, 0.73f * bulky.y + 0.27f * threads);
+            let base: f32 = mix(180f, 620f, bulky.w);
             let veilOpacity: f32 = (1f - smoothstep(base * 0.5f, base + 130f, fallY)) * band * (0.28f + 0.16f * layer);
             // Rain nearer the eye extinguishes the high veil. Across the farther
             // sheet a break in the shelf backlights the fine streaks.
@@ -579,7 +579,7 @@ fn rainDeck(d: vec3<f32>, stopAt: f32) -> vec4<f32> {
 fn hash12(p: vec2<f32>) -> f32 {
     var p3: vec3<f32> = fract(p.xyx * 0.1031f);
     p3 = p3 + vec3(dot(p3, p3.yzx + vec3(33.33f)));
-    return fract((p3[0u] + p3[1u]) * p3[2u]);
+    return fract((p3.x + p3.y) * p3.z);
 }
 
 fn vnoise(p: vec2<f32>) -> f32 {
@@ -589,7 +589,7 @@ fn vnoise(p: vec2<f32>) -> f32 {
     let hash12Sample = hash12(i);
     let hash12Sample2 = hash12(i + vec2<f32>(1f, 0f));
     let hash12Sample3 = hash12(i + vec2<f32>(0f, 1f));
-    return mix(mix(hash12Sample, hash12Sample2, u[0u]), mix(hash12Sample3, hash12(i + vec2(1f)), u[0u]), u[1u]);
+    return mix(mix(hash12Sample, hash12Sample2, u.x), mix(hash12Sample3, hash12(i + vec2(1f)), u.x), u.y);
 }
 
 fn fbm3(p: ptr<function, vec2<f32>>) -> f32 {
@@ -615,9 +615,9 @@ fn pnoise(p: vec2<f32>, P: vec2<f32>) -> f32 {
     let iValue = i + vec2(1f);
     let b: vec2<f32> = iValue - floor(iValue / P) * P;
     let hash12Sample = hash12(a_2);
-    let hash12Sample2 = hash12(vec2<f32>(b[0u], a_2[1u]));
-    let hash12Sample3 = hash12(vec2<f32>(a_2[0u], b[1u]));
-    return mix(mix(hash12Sample, hash12Sample2, u[0u]), mix(hash12Sample3, hash12(b), u[0u]), u[1u]);
+    let hash12Sample2 = hash12(vec2<f32>(b.x, a_2.y));
+    let hash12Sample3 = hash12(vec2<f32>(a_2.x, b.y));
+    return mix(mix(hash12Sample, hash12Sample2, u.x), mix(hash12Sample3, hash12(b), u.x), u.y);
 }
 
 fn cloudForward(view: vec3<f32>, source: vec3<f32>) -> f32 {
@@ -627,7 +627,7 @@ fn cloudForward(view: vec3<f32>, source: vec3<f32>) -> f32 {
 }
 
 fn stratusDeck(d: vec3<f32>) -> vec4<f32> {
-    let y: f32 = max(d[1u], 0f);
+    let y: f32 = max(d.y, 0f);
     let uSunDirValue = mix(unnamed.uSunDir.xz, unnamed.uMoonDir.xz, vec2(unnamed.uNight));
     let toLight: vec3<f32> = normalize(vec3<f32>(uSunDirValue.x, uSunDirValue.y, 0.7f));
     let key: vec3<f32> = unnamed.uSunCol + unnamed.uMoonCol;
@@ -648,7 +648,7 @@ fn stratusDeck(d: vec3<f32>) -> vec4<f32> {
         var shear: vec2<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(qValue.x, qValue.y, 0.27f + 0.045f
             * h)).yw - vec2(0.5f);
         shear = mat2x2<f32>(vec2<f32>(ca, -sa), vec2<f32>(sa, ca)) * shear;
-        q = q + vec2<f32>(2.6f * shear[0u] + 1.1f * shear[1u], 3.1f * shear[1u] - 1.2f * shear[0u]);
+        q = q + vec2<f32>(2.6f * shear.x + 1.1f * shear.y, 3.1f * shear.y - 1.2f * shear.x);
         let pnoiseP = q * 0.75f + vec2<f32>(0.37f, 0.8f);
         let bulk: f32 = pnoise(pnoiseP, vec2<f32>(24f, 24f));
         let r: vec2<f32> = q * vec2<f32>(1.25f, 1.84375f) + vec2<f32>(0.92f, 1.18f) * bulk + vec2<f32>(11.6f, 0.42f * h);
@@ -688,18 +688,18 @@ fn stratusDeck(d: vec3<f32>) -> vec4<f32> {
 }
 
 fn rollClouds(d: vec3<f32>, overcast: f32) -> vec4<f32> {
-    let y: f32 = max(d[1u], 0f);
+    let y: f32 = max(d.y, 0f);
     let front: f32 = 1560f / (0.52f + y);
     let facing: f32 = clamp(0.5f + 0.5f * dot(d, normalize(unnamed.uSunDir + vec3<f32>(0f, 0.04f, 0f))), 0f, 1f);
-    let dawnLight: f32 = smoothstep(-0.08f, -0.018f, unnamed.uSunDir[1u]);
-    let high: f32 = smoothstep(0.37f, 0.7f, unnamed.uSunDir[1u]);
-    let sunUp: f32 = smoothstep(-0.02f, 0.12f, unnamed.uSunDir[1u]);
+    let dawnLight: f32 = smoothstep(-0.08f, -0.018f, unnamed.uSunDir.y);
+    let high: f32 = smoothstep(0.37f, 0.7f, unnamed.uSunDir.y);
+    let sunUp: f32 = smoothstep(-0.02f, 0.12f, unnamed.uSunDir.y);
     let sunTint: vec3<f32> = mix(mix(vec3<f32>(1.04f, 0.58f, 0.45f), vec3<f32>(1.37f, 0.79f, 0.38f), vec3(sunUp)), vec3<f32>(0.85f,
         0.9f, 0.94f), vec3(high));
     // Open cells receive skylight from the sides as well as from above.
     let fill: vec3<f32> = mix(unnamed.uZenith * vec3<f32>(0.89f, 1.06f, 1.12f) + unnamed.uAmbTop * 0.56f, unnamed.uAmbTop
         * vec3<f32>(0.12f, 0.27f, 0.25f), vec3(overcast));
-    let sunward: vec3<f32> = normalize(vec3<f32>(unnamed.uSunDir.xz.x, unnamed.uSunDir.xz.y, max(0.28f, unnamed.uSunDir[1u])));
+    let sunward: vec3<f32> = normalize(vec3<f32>(unnamed.uSunDir.xz.x, unnamed.uSunDir.xz.y, max(0.28f, unnamed.uSunDir.y)));
     var trans: f32 = 1f;
     let thin: f32 = sunUp * (1f - overcast);
     var scatter: vec3<f32> = vec3<f32>(0f, 0f, 0f);
@@ -708,14 +708,14 @@ fn rollClouds(d: vec3<f32>, overcast: f32) -> vec4<f32> {
         let h: f32 = (f32(i) + 0.42f) / 6f;
         let travel: f32 = front + h * 530f;
         let P: vec2<f32> = (d.xz * travel + unnamed.uCloudOrigin) / vec2(2048f) - unnamed.uCloudOff * (0.43f + 0.11f * h);
-        var p: vec3<f32> = vec3<f32>(P.x, P.y, d[1u] * travel / 545f + h * 0.1f + 0.37f);
+        var p: vec3<f32> = vec3<f32>(P.x, P.y, d.y * travel / 545f + h * 0.1f + 0.37f);
         p = p + (textureSample(uCloudNoise_image, uCloudNoise_sampler, p * 0.5f + vec3(0.18f)).wzy - vec3(0.5f)) * 0.32f;
         let mass: f32 = rainCloudMass(p);
         var threshold: f32 = mix(mix(0.461f, 0.493f, sunUp), 0.424f, overcast) + 0.064f * (h - 0.51f) * (h - 0.51f) * 3.5f;
-        if (unnamed.uCloudWeather[0u] > 0.002f) {
+        if (unnamed.uCloudWeather.x > 0.002f) {
             let pValue = P / vec2(16f);
-            let lane: vec3<f32> = vec3<f32>(pValue.x, pValue.y, d[1u] * 0.013f + h * 0.022f);
-            threshold = threshold + (0.5f - windStreet(lane)) * 0.22f * unnamed.uCloudWeather[0u];
+            let lane: vec3<f32> = vec3<f32>(pValue.x, pValue.y, d.y * 0.013f + h * 0.022f);
+            threshold = threshold + (0.5f - windStreet(lane)) * 0.22f * unnamed.uCloudWeather.x;
         }
         let optical: f32 = max(mass - threshold, 0f);
         let density: f32 = 1f - exp(-optical * mix(18f, 23f, overcast));
@@ -770,8 +770,8 @@ fn fairCumulus(d: vec3<f32>) -> vec4<f32> {
     let eye: vec2<f32> = (unnamed.uCloudOrigin - unnamed.uCloudOff * 1024f) / vec2(2048f);
     let ray: vec3<f32> = normalize(d + vec3<f32>(0f, 0.028f, 0f));
     let base: f32 = unnamed.uCloudBase / 2048f - 0.095f;
-    var t: f32 = max(0f, (base - 0.19f) / ray[1u]);
-    let end: f32 = min(11.5f, (base + 0.7f) / ray[1u]);
+    var t: f32 = max(0f, (base - 0.19f) / ray.y);
+    let end: f32 = min(11.5f, (base + 0.7f) / ray.y);
     let signRay: vec2<f32> = sign(ray.xz);
     let stepT: vec2<f32> = vec2(1f) / max(abs(ray.xz), vec2<f32>(0.00001f, 0.00001f));
     var tile: vec2<f32> = floor(eye + ray.xz * t);
@@ -794,24 +794,24 @@ fn fairCumulus(d: vec3<f32>) -> vec4<f32> {
         // Neighbouring updrafts share the same 5-10 km moisture area. Only
         // a few reach the inversion; the rest leave narrow, translucent shreds.
         let area: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(idValue.x, idValue.y, 0.3f));
-        let moisture: f32 = 0.68f * area[1u] + 0.32f * area[3u];
-        let supply: f32 = 0.55f * smoothstep(0.12f, 0.79f, weather[0u]) + 1.17f * (moisture - 0.47f) + 0.52f * age + 0.17f * vigor;
-        let grown: f32 = smoothstep(0.405f, 0.855f, supply) * (1f - smoothstep(0.12f, 0.63f, weather[1u]));
-        let bound: vec3<f32> = vec3<f32>(centre[0u], base + 0.15f, centre[1u]);
+        let moisture: f32 = 0.68f * area.y + 0.32f * area.w;
+        let supply: f32 = 0.55f * smoothstep(0.12f, 0.79f, weather.x) + 1.17f * (moisture - 0.47f) + 0.52f * age + 0.17f * vigor;
+        let grown: f32 = smoothstep(0.405f, 0.855f, supply) * (1f - smoothstep(0.12f, 0.63f, weather.y));
+        let bound: vec3<f32> = vec3<f32>(centre.x, base + 0.15f, centre.y);
         let miss: vec3<f32> = bound - ray * dot(bound, ray);
         if ((grown > 0.035f) && (dot(miss, miss) < 0.48f)) {
             let tower: f32 = smoothstep(0.6f, 0.96f, 0.71f * grown + 0.36f * vigor);
             let radius: f32 = (0.39f + 0.5f * grown) * (0.75f + 0.25f * age);
             let altitude: f32 = base + 0.015f + 0.16f * age + 0.16f * (moisture - 0.5f) + 0.22f * (1f - tower) * (vigor - 0.5f);
-            let side: vec2<f32> = vec2<f32>(-axis[1u], axis[0u]);
+            let side: vec2<f32> = vec2<f32>(-axis.y, axis.x);
             let localCentre: vec2<f32> = vec2<f32>(dot(centre, axis), dot(centre, side));
-            let localRay: vec3<f32> = vec3<f32>(dot(ray.xz, axis), ray[1u], dot(ray.xz, side));
-            let localSun: vec3<f32> = vec3<f32>(dot(unnamed.uSunDir.xz, axis), unnamed.uSunDir[1u], dot(unnamed.uSunDir.xz, side));
-            let centre3_: vec3<f32> = vec3<f32>(localCentre[0u], altitude + 0.05f, localCentre[1u]);
+            let localRay: vec3<f32> = vec3<f32>(dot(ray.xz, axis), ray.y, dot(ray.xz, side));
+            let localSun: vec3<f32> = vec3<f32>(dot(unnamed.uSunDir.xz, axis), unnamed.uSunDir.y, dot(unnamed.uSunDir.xz, side));
+            let centre3_: vec3<f32> = vec3<f32>(localCentre.x, altitude + 0.05f, localCentre.y);
             let section: vec3<f32> = localRay * dot(localRay, centre3_) - centre3_;
             // Sample the wider eddy on a continuous section through the cloud.
             // Its silken outer vapour then has no grazing-angle surface seam.
-            let phase: vec3<f32> = vec3<f32>(id[0u] * 0.37f, age, id[1u] * 0.41f);
+            let phase: vec3<f32> = vec3<f32>(id.x * 0.37f, age, id.y * 0.41f);
             let eddy: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, section * 1.68f + phase + vec3(0.27f));
             let drift: vec3<f32> = (eddy.ywz - vec3(0.5f)) * vec3<f32>(0.109f, 0.148f, 0.085f);
             var mass: f32 = -4f;
@@ -823,8 +823,8 @@ fn fairCumulus(d: vec3<f32>) -> vec4<f32> {
                 let span: f32 = (k - 1.5f) * (0.16f - 0.025f * tower) * radius;
                 let head: f32 = exp(-1.2f * (k - 1.3f - 0.9f * vigor) * (k - 1.3f - 0.9f * vigor));
                 let rise: f32 = (0.014f + 0.029f * seed + tower * (0.029f + 0.175f * seed * seed) * (0.3f + 0.7f * head)) * radius;
-                let c: vec3<f32> = vec3<f32>(localCentre[0u] + span, altitude + rise * 0.6f + 0.048f * (seed - 0.5f) * (1f - tower),
-                    localCentre[1u] + 0.118f * (seed - 0.5f));
+                let c: vec3<f32> = vec3<f32>(localCentre.x + span, altitude + rise * 0.6f + 0.048f * (seed - 0.5f) * (1f - tower),
+                    localCentre.y + 0.118f * (seed - 0.5f));
                 let rad: vec3<f32> = vec3<f32>((0.128f + 0.105f * seed + 0.03f * (1f - tower)) * radius, rise + 0.014f, (0.129f
                     + 0.08f * (1f - seed)) * radius);
                 let v: vec3<f32> = localRay / rad;
@@ -837,26 +837,26 @@ fn fairCumulus(d: vec3<f32>) -> vec4<f32> {
                 let m: f32 = clamp(0.5f + 1.55f * (body - mass), 0f, 1f);
                 mass = mix(mass, body, m) + 0.32f * m * (1f - m);
                 normal = mix(normal, n, vec3(m));
-                surface = mix(surface, q * rad + c - vec3<f32>(localCentre[0u], altitude, localCentre[1u]), vec3(m));
+                surface = mix(surface, q * rad + c - vec3<f32>(localCentre.x, altitude, localCentre.y), vec3(m));
             }
             if (mass > -0.5f) {
                 let uv: vec3<f32> = mix(section, surface, vec3(0.2f)) * 2.45f + phase;
                 let curl: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, uv);
                 let tuft: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, uv.zxy * 3f + curl.zwy * 0.24f);
                 let fray: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, uv.yzx * 8f + tuft.ywz * 0.17f);
-                let ragged: f32 = 0.93f * (curl[1u] - 0.5f) + 0.76f * (curl[2u] - 0.5f) + 0.71f * (tuft[2u] - 0.5f) + 0.33f * (fray[2u]
+                let ragged: f32 = 0.93f * (curl.y - 0.5f) + 0.76f * (curl.z - 0.5f) + 0.71f * (tuft.z - 0.5f) + 0.33f * (fray.z
                     - 0.5f);
-                let fibres: f32 = 0.7f * (tuft[1u] - 0.53f) + 0.34f * (fray[1u] - 0.51f);
+                let fibres: f32 = 0.7f * (tuft.y - 0.53f) + 0.34f * (fray.y - 0.51f);
                 let density: f32 = mass + ragged + (1f - tower) * (1.28f * fibres - 0.3f);
-                let baseLight: f32 = smoothstep(-0.077f, 0.073f, surface[1u] + 0.137f * (curl[1u] - 0.5f) + 0.073f * (tuft[2u] - 0.48f));
+                let baseLight: f32 = smoothstep(-0.077f, 0.073f, surface.y + 0.137f * (curl.y - 0.5f) + 0.073f * (tuft.z - 0.48f));
                 let thin: f32 = mix(0.3f + 0.45f * smoothstep(-0.12f, 0.24f, fibres), 1f, tower);
                 var alpha: f32 = (1f - exp(-mix(1.6f, 2.8f, tower) * max(0f, density + 0.18f))) * baseLight * thin;
                 alpha = alpha * (smoothstep(0.035f, 0.4f, grown) * (1f - 0.87f * smoothstep(4.8f, 10.3f, length(centre))));
                 let relief: f32 = dot(normalize(normal + vec3<f32>(0.00001f, 0.00001f, 0.00001f)), localSun);
                 let shadowSample: f32 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (uv + localSun * 0.095f).zxy * 3f
                     + curl.zwy * 0.24f).z;
-                let light: f32 = clamp(0.4f + 0.58f * relief + 0.82f * (tuft[2u] - shadowSample) + 0.15f * (fray[2u] - 0.47f), 0f, 1f);
-                let upper: f32 = smoothstep(-0.02f, 0.17f, surface[1u]);
+                let light: f32 = clamp(0.4f + 0.58f * relief + 0.82f * (tuft.z - shadowSample) + 0.15f * (fray.z - 0.47f), 0f, 1f);
+                let upper: f32 = smoothstep(-0.02f, 0.17f, surface.y);
                 let shade: vec3<f32> = mix(unnamed.uZenith * 0.38f + unnamed.uAmbTop * 0.2f, unnamed.uZenith * 0.26f + unnamed.uAmbTop
                     * 0.44f, vec3(upper));
                 let opt: f32 = max(0f, density + 0.18f);
@@ -872,28 +872,28 @@ fn fairCumulus(d: vec3<f32>) -> vec4<f32> {
                 transmission = transmission * (1f - alpha);
             }
         }
-        if (edgeT[0u] < edgeT[1u]) {
-            t = edgeT[0u];
-            tile[0u] = tile[0u] + signRay[0u];
-            edgeT[0u] = edgeT[0u] + stepT[0u];
+        if (edgeT.x < edgeT.y) {
+            t = edgeT.x;
+            tile.x = tile.x + signRay.x;
+            edgeT.x = edgeT.x + stepT.x;
         } else {
-            t = edgeT[1u];
-            tile[1u] = tile[1u] + signRay[1u];
-            edgeT[1u] = edgeT[1u] + stepT[1u];
+            t = edgeT.y;
+            tile.y = tile.y + signRay.y;
+            edgeT.y = edgeT.y + stepT.y;
         }
     }
     let scatterValue = scatter / vec3(max(0.0001f, 1f - transmission));
-    return vec4<f32>(scatterValue.x, scatterValue.y, scatterValue.z, (1f - transmission) * smoothstep(0.014f, 0.08f, d[1u]));
+    return vec4<f32>(scatterValue.x, scatterValue.y, scatterValue.z, (1f - transmission) * smoothstep(0.014f, 0.08f, d.y));
 }
 
 fn cloudLayer(d: vec3<f32>) -> vec4<f32> {
     // Solar heating builds the scattered towers. Rain and the nocturnal
     // stratified layer keep their own cloud field.
-    var convection: f32 = smoothstep(0.028f, 0.3f, unnamed.uSunDir[1u]) * (1f - smoothstep(0.14f, 0.55f, unnamed.uSkyFog)) * (1f
-        - unnamed.uSquall[0u]) * (1f - unnamed.uStratus);
+    var convection: f32 = smoothstep(0.028f, 0.3f, unnamed.uSunDir.y) * (1f - smoothstep(0.14f, 0.55f, unnamed.uSkyFog)) * (1f
+        - unnamed.uSquall.x) * (1f - unnamed.uStratus);
     var cumulus: vec4<f32> = vec4<f32>(0f, 0f, 0f, 0f);
     if (convection > 0.001f) {
-        let rain: f32 = wmap(d.xz * (unnamed.uCloudBase / max(d[1u], 0.13f))).y;
+        let rain: f32 = wmap(d.xz * (unnamed.uCloudBase / max(d.y, 0.13f))).y;
         convection = convection * (1f - smoothstep(0.18f, 0.68f, rain));
         if (convection > 0.001f) {
             cumulus = fairCumulus(d);
@@ -902,27 +902,27 @@ fn cloudLayer(d: vec3<f32>) -> vec4<f32> {
             return cumulus;
         }
     }
-    let ray: vec2<f32> = d.xz / vec2(max(d[1u] + 0.025f, 0.035f));
+    let ray: vec2<f32> = d.xz / vec2(max(d.y + 0.025f, 0.035f));
     let lightDir: vec3<f32> = mix(unnamed.uSunDir, unnamed.uMoonDir, vec3(unnamed.uNight));
     let facing: f32 = pow(max(dot(d, unnamed.uSunDir), 0f), 7f);
     let moonFacing: f32 = clamp(0.5f + 0.5f * dot(d, unnamed.uMoonDir), 0f, 1f);
     let light: vec3<f32> = unnamed.uSunCol + unnamed.uMoonCol * (0.14f + 0.78f * moonFacing * moonFacing * moonFacing);
     var scatter: vec3<f32> = vec3<f32>(0f, 0f, 0f);
     var transmission: f32 = 1f;
-    let clearDay: f32 = smoothstep(-0.15f, 0.1f, unnamed.uSunDir[1u]) * (1f - unnamed.uSquall[0u]) * (1f - unnamed.uStratus);
-    var thickness: f32 = mix(mix(105f, 440f, smoothstep(0.07f, 0.42f, d[1u])), mix(205f, 585f, smoothstep(0.09f, 0.5f, d[1u])), clearDay);
+    let clearDay: f32 = smoothstep(-0.15f, 0.1f, unnamed.uSunDir.y) * (1f - unnamed.uSquall.x) * (1f - unnamed.uStratus);
+    var thickness: f32 = mix(mix(105f, 440f, smoothstep(0.07f, 0.42f, d.y)), mix(205f, 585f, smoothstep(0.09f, 0.5f, d.y)), clearDay);
     let stable: f32 = (1f - smoothstep(0.035f, 0.26f, length(unnamed.uCloudWind))) * clearDay;
     thickness = thickness * (1f - 0.39f * stable);
     // Intersect a gently curving cloud base at the horizon. Its finite path
     // keeps the distant billows from separating into horizontal sampling bands.
-    let slope: f32 = sqrt(d[1u] * d[1u] + 2f * unnamed.uCloudBase / 145000f);
-    let baseRange: f32 = 2f * unnamed.uCloudBase / (slope + d[1u]);
+    let slope: f32 = sqrt(d.y * d.y + 2f * unnamed.uCloudBase / 145000f);
+    let baseRange: f32 = 2f * unnamed.uCloudBase / (slope + d.y);
     for (var i: i32 = 0i; i < 10i; i++) {
         let h: f32 = (f32(i) + 0.5f) * 0.1f;
         let P: vec2<f32> = mix(ray * (unnamed.uCloudBase + h * thickness), d.xz * (baseRange + h * thickness / slope), vec2(clearDay));
         let weather: vec2<f32> = wmap(P);
-        let deck: f32 = smoothstep(0.54f, 0.93f, weather[0u]);
-        let wet: f32 = smoothstep(0.18f, 0.92f, weather[1u]);
+        let deck: f32 = smoothstep(0.54f, 0.93f, weather.x);
+        let wet: f32 = smoothstep(0.18f, 0.92f, weather.y);
         let pValue = (P + unnamed.uCloudOrigin) / vec2(1024f) - unnamed.uCloudOff;
         // One advected density field grows from isolated cumulus into a low continuous deck.
         let cell: vec3<f32> = vec3<f32>(pValue.x, pValue.y, h * 0.94f + 3f) / vec3(32f);
@@ -930,10 +930,10 @@ fn cloudLayer(d: vec3<f32>) -> vec4<f32> {
         let curls: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, cell.yzx * 25f + vec3(0.45f));
         let fray: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, cell.zxy * 94f + curls.wzy * 0.12f);
         var street: f32 = 0f;
-        if (unnamed.uCloudWeather[0u] > 0.002f) {
+        if (unnamed.uCloudWeather.x > 0.002f) {
             let curlsValue = (curls.wy - vec2(0.5f)) * 0.002f;
             let swept: vec3<f32> = cell + vec3<f32>(curlsValue.x, curlsValue.y, 0f);
-            street = (0.5f - windStreet(swept)) * unnamed.uCloudWeather[0u] * (1f - 0.75f * wet);
+            street = (0.5f - windStreet(swept)) * unnamed.uCloudWeather.x * (1f - 0.75f * wet);
         }
         // Curl the edge of each cumulus into lobes; the moist updraft fills the
         // core while smaller eddies entrain clear air around its rim.
@@ -944,14 +944,14 @@ fn cloudLayer(d: vec3<f32>) -> vec4<f32> {
             let puff: f32 = textureSample(uCloudNoise_image, uCloudNoise_sampler, cell * 2f + vec3<f32>(0.43f, 0.16f, 0.39f)).x;
             envelope = mix(envelope, 0.4f * envelope + 0.6f * puff, stable);
         }
-        let lobes: f32 = 0.35f * (curls[2u] - 0.5f) + 0.17f * (fray[2u] - 0.49f) + 0.035f * (fray[0u] - 0.5f);
+        let lobes: f32 = 0.35f * (curls.z - 0.5f) + 0.17f * (fray.z - 0.49f) + 0.035f * (fray.x - 0.5f);
         let shape: f32 = envelope + daylight * lobes;
         let profile: f32 = abs(h - 0.44f) * 1.9f;
-        var threshold: f32 = mix(0.68f, 0.32f, weather[0u]) + 0.12f * profile * profile + 0.93f * street;
+        var threshold: f32 = mix(0.68f, 0.32f, weather.x) + 0.12f * profile * profile + 0.93f * street;
         threshold = threshold + (daylight * (1f - deck) * (0.047f + 0.085f * smoothstep(0.48f, 0.86f, h)) + stable * (0.065f + 0.075f
             * profile));
         let depth: f32 = (max(shape - threshold, 0f) + deck * (0.035f + 0.07f * wet) * (1f - h)) * mix(3.3f, 5.2f, wet);
-        let opacity: f32 = 1f - exp(-depth * (1f + 0.5f * daylight) / max(d[1u] + 0.12f, 0.19f));
+        let opacity: f32 = 1f - exp(-depth * (1f + 0.5f * daylight) / max(d.y + 0.12f, 0.19f));
         let towardSun: vec3<f32> = lightDir.xzy * mix(0.47f, 0.87f, daylight) / vec3(32f);
         let sunProbe: f32 = cloudShape(billowCell + towardSun);
         let blocker: f32 = max(sunProbe - threshold, 0f);
@@ -967,16 +967,16 @@ fn cloudLayer(d: vec3<f32>) -> vec4<f32> {
             let transmissionSun: f32 = exp(-11f * blocker - 1.65f * depth) * (0.34f + 0.87f * relief);
             let sunwardLobe: f32 = textureSample(uCloudNoise_image, uCloudNoise_sampler, (cell + towardSun * 0.18f).yzx * 25f
                 + vec3(0.45f)).z;
-            let tuft: f32 = clamp(0.82f + 5.2f * (curls[2u] - sunwardLobe) + 2.7f * (fray[2u] - 0.47f), 0.16f, 1.75f);
+            let tuft: f32 = clamp(0.82f + 5.2f * (curls.z - sunwardLobe) + 2.7f * (fray.z - 0.47f), 0.16f, 1.75f);
             let shade: vec3<f32> = mix(unnamed.uZenith * 0.43f + unnamed.uAmbTop * 0.17f, unnamed.uAmbTop * 0.82f,
                 vec3(smoothstep(0.16f, 0.85f, h)));
             let direct: vec3<f32> = light * (0.56f + 0.12f * facing) * transmissionSun * tuft;
             lit = mix(lit, shade + direct * (1f - 0.28f * rim), vec3(daylight * (1f - deck)));
         }
         lit = lit + unnamed.uGlowCol * facing * lighting * 0.37f * (1f - 0.78f * wet);
-        if (unnamed.uStrike[3u] > 0.001f) {
+        if (unnamed.uStrike.w > 0.001f) {
             let altitude: f32 = unnamed.uCloudBase + h * thickness;
-            lit = lit + lightningSource(unnamed.uSkyEye + vec3<f32>(P[0u], altitude, P[1u]), depth * 0.35f);
+            lit = lit + lightningSource(unnamed.uSkyEye + vec3<f32>(P.x, altitude, P.y), depth * 0.35f);
         }
         scatter = scatter + lit * (transmission * opacity);
         transmission = transmission * (1f - opacity);
@@ -986,24 +986,24 @@ fn cloudLayer(d: vec3<f32>) -> vec4<f32> {
     }
     var alpha: f32 = 1f - transmission;
     let haze: vec3<f32> = mix(unnamed.uZenith, unnamed.uHorizon, vec3(0.78f));
-    let cloud: vec3<f32> = mix(scatter / vec3(max(alpha, 0.0001f)), haze, vec3(1f - exp(-0.052f / max(d[1u], 0.01f))));
+    let cloud: vec3<f32> = mix(scatter / vec3(max(alpha, 0.0001f)), haze, vec3(1f - exp(-0.052f / max(d.y, 0.01f))));
     let lowDeck: f32 = 1f - smoothstep(420f, 1170f, unnamed.uCloudBase);
-    alpha = alpha * smoothstep(0.015f, mix(0.19f, 0.065f, lowDeck), d[1u]);
+    alpha = alpha * smoothstep(0.015f, mix(0.19f, 0.065f, lowDeck), d.y);
     if (convection < 0.001f) {
         return vec4<f32>(cloud.x, cloud.y, cloud.z, alpha);
     }
     let cloudValue = cloud * alpha;
-    let cumulusValue = cumulus.xyz * cumulus[3u];
+    let cumulusValue = cumulus.xyz * cumulus.w;
     let result: vec4<f32> = mix(vec4<f32>(cloudValue.x, cloudValue.y, cloudValue.z, alpha), vec4<f32>(cumulusValue.x, cumulusValue.y,
-        cumulusValue.z, cumulus[3u]), vec4(convection));
-    let resultValue = result.xyz / vec3(max(0.0001f, result[3u]));
-    return vec4<f32>(resultValue.x, resultValue.y, resultValue.z, result[3u]);
+        cumulusValue.z, cumulus.w), vec4(convection));
+    let resultValue = result.xyz / vec3(max(0.0001f, result.w));
+    return vec4<f32>(resultValue.x, resultValue.y, resultValue.z, result.w);
 }
 
 fn mirrorCumulus(ray: vec3<f32>) -> vec4<f32> {
     let bearing: vec2<f32> = normalize(ray.xz + vec2(0.000001f));
-    let flank: vec2<f32> = vec2<f32>(bearing[1u], -bearing[0u]);
-    let sector: f32 = floor(atan2(bearing[0u], bearing[1u]) * 0.7957747f + 0.5f);
+    let flank: vec2<f32> = vec2<f32>(bearing.y, -bearing.x);
+    let sector: f32 = floor(atan2(bearing.x, bearing.y) * 0.7957747f + 0.5f);
     var transmission: f32 = 1f;
     var scatter: vec3<f32> = vec3<f32>(0f, 0f, 0f);
     for (var k: i32 = -1i; k <= 1i; k++) {
@@ -1013,14 +1013,14 @@ fn mirrorCumulus(ray: vec3<f32>) -> vec4<f32> {
         let az: f32 = (id - 0.065f + 0.23f * (seed - 0.5f)) * 1.2566371f;
         let axis: vec2<f32> = vec2<f32>(sin(az), cos(az));
         let radius: f32 = mix(1330f, 1790f, hash12(vec2<f32>(id, 31.8f)));
-        let center: vec2<f32> = unnamed.uMirrorSkyCenter + axis * (6700f + 1550f * seed) + vec2<f32>(sin(unnamed.uCloudOff[0u] * 0.7f
-            + id), cos(unnamed.uCloudOff[1u] * 0.8f + id)) * 180f;
+        let center: vec2<f32> = unnamed.uMirrorSkyCenter + axis * (6700f + 1550f * seed) + vec2<f32>(sin(unnamed.uCloudOff.x * 0.7f
+            + id), cos(unnamed.uCloudOff.y * 0.8f + id)) * 180f;
         let range: f32 = dot(center, bearing);
         let across: f32 = -dot(center, flank) / radius;
         if ((range < 2800f) || (abs(across) > 1.65f)) {
             continue;
         }
-        let altitude: f32 = ray[1u] / max(length(ray.xz), 0.08f) * range;
+        let altitude: f32 = ray.y / max(length(ray.xz), 0.08f) * range;
         let height: f32 = (altitude - 220f - 115f * seed) / radius;
         if ((height < -0.08f) || (height > 1.67f)) {
             continue;
@@ -1044,8 +1044,8 @@ fn mirrorCumulus(ray: vec3<f32>) -> vec4<f32> {
             let extent: vec2<f32> = vec2<f32>(0.39f + 0.16f * a_3, 0.22f + 0.44f * updraft);
             let q: vec2<f32> = (p - vec2<f32>(cx, 0.12f + 0.46f * updraft)) / extent;
             let body: f32 = 1f - dot(q, q);
-            let normal: vec3<f32> = normalize(vec3<f32>(flank[0u] * q[0u], q[1u], flank[1u] * q[0u]) - vec3<f32>(bearing[0u], 0f,
-                bearing[1u]) * sqrt(max(0f, body)));
+            let normal: vec3<f32> = normalize(vec3<f32>(flank.x * q.x, q.y, flank.y * q.x) - vec3<f32>(bearing.x, 0f,
+                bearing.y) * sqrt(max(0f, body)));
             let merge: f32 = clamp(0.5f + (body - mass) * 1.35f, 0f, 1f);
             mass = mix(mass, body, merge) + 0.37f * merge * (1f - merge);
             relief = mix(relief, dot(normal, unnamed.uSunDir), merge);
@@ -1055,7 +1055,7 @@ fn mirrorCumulus(ray: vec3<f32>) -> vec4<f32> {
         if (alpha < 0.001f) {
             continue;
         }
-        let toward: vec2<f32> = vec2<f32>(dot(flank, unnamed.uSunDir.xz), unnamed.uSunDir[1u]);
+        let toward: vec2<f32> = vec2<f32>(dot(flank, unnamed.uSunDir.xz), unnamed.uSunDir.y);
         var fbm3P3: vec2<f32> = uv + toward * 0.53f;
         let sunward: f32 = fbm3(&fbm3P3);
         let swell: f32 = smoothstep(0.2f, 0.76f, rolls + 0.62f * (fray - 0.45f));
@@ -1078,8 +1078,8 @@ fn mirrorCumulus(ray: vec3<f32>) -> vec4<f32> {
 
 fn anvilCirrus(ray: vec3<f32>, dusk: f32, side: f32) -> vec4<f32> {
     let phase: vec2<f32> = unnamed.uCloudOrigin * 0.0001917476f;
-    let drift: vec2<f32> = vec2<f32>(sin(phase[0u]) + cos(phase[1u]), cos(phase[0u]) - sin(phase[1u])) * 0.18f;
-    let wind: vec2<f32> = mat2x2<f32>(vec2<f32>(0.84f, 0.54f), vec2<f32>(-0.54f, 0.84f)) * (ray.xz / vec2(ray[1u] + 0.17f) + drift
+    let drift: vec2<f32> = vec2<f32>(sin(phase.x) + cos(phase.y), cos(phase.x) - sin(phase.y)) * 0.18f;
+    let wind: vec2<f32> = mat2x2<f32>(vec2<f32>(0.84f, 0.54f), vec2<f32>(-0.54f, 0.84f)) * (ray.xz / vec2(ray.y + 0.17f) + drift
         - unnamed.uCloudOff * 0.08f);
     let p: vec2<f32> = wind * 0.83f + vec2<f32>(3.7f, -8.2f);
     var fbm3P: vec2<f32> = p * 0.78f;
@@ -1092,7 +1092,7 @@ fn anvilCirrus(ray: vec3<f32>, dusk: f32, side: f32) -> vec4<f32> {
     let hairs: f32 = vnoise(trail * vec2<f32>(2.7f, 3.8f) + vec2(1.72f * curls));
     let optical: f32 = 0.47f * bulk + 0.35f * curls + 0.18f * hairs;
     let density: f32 = smoothstep(0.33f, 0.67f, optical);
-    let opacity: f32 = density * smoothstep(0.002f, 0.16f, ray[1u]);
+    let opacity: f32 = density * smoothstep(0.002f, 0.16f, ray.y);
     let filament: f32 = smoothstep(0.28f, 0.69f, 0.54f * curls + 0.46f * hairs);
     let exposure: f32 = clamp(0.15f + 0.31f * side + 0.75f * filament - 0.45f * density, 0f, 1f);
     let summer: vec3<f32> = unnamed.uAmbTop * 0.7f + unnamed.uSunCol * (0.14f + 0.26f * exposure);
@@ -1117,41 +1117,41 @@ fn fbm(p: ptr<function, vec2<f32>>) -> f32 {
 }
 
 fn auroralArc(ray: vec3<f32>) -> vec3<f32> {
-    let bearing: f32 = atan2(ray[0u], ray[2u] * sign(unnamed.uAurora[0u]));
-    let tangent: f32 = ray[1u] / max(0.04f, length(ray.xz));
+    let bearing: f32 = atan2(ray.x, ray.z * sign(unnamed.uAurora.x));
+    let tangent: f32 = ray.y / max(0.04f, length(ray.xz));
     var light: vec3<f32> = vec3<f32>(0f, 0f, 0f);
     for (var i: i32 = 0i; i < 2i; i++) {
         let farArc: f32 = f32(i);
         let seed: f32 = farArc * 8.7f;
-        let a_5: f32 = bearing + mix(0.22f, -0.56f, farArc) + unnamed.uAurora[3u] * 0.17f;
+        let a_5: f32 = bearing + mix(0.22f, -0.56f, farArc) + unnamed.uAurora.w * 0.17f;
         let span: f32 = 1f - smoothstep(1.08f, 2f, abs(a_5));
         if (span <= 0f) {
             continue;
         }
         // Field-aligned rays lean together; folds bunch and brighten at the turn.
         let lean: f32 = 0.13f + 0.28f * sin(a_5 * 1.35f + seed);
-        let x: f32 = a_5 + tangent * lean + 0.036f * tangent * tangent * sin(5.1f * a_5 + seed) + 0.047f * unnamed.uAurora[1u];
-        let bend: f32 = sin(3.6f * x + seed + 0.23f * unnamed.uAurora[2u]);
-        let fold: f32 = x + 0.23f * bend + 0.062f * sin(9.7f * x + seed + 0.21f * unnamed.uAurora[1u]);
+        let x: f32 = a_5 + tangent * lean + 0.036f * tangent * tangent * sin(5.1f * a_5 + seed) + 0.047f * unnamed.uAurora.y;
+        let bend: f32 = sin(3.6f * x + seed + 0.23f * unnamed.uAurora.z);
+        let fold: f32 = x + 0.23f * bend + 0.062f * sin(9.7f * x + seed + 0.21f * unnamed.uAurora.y);
         let range: f32 = mix(5.05f, 7.9f, farArc) + 1.72f * sin(2.4f * fold + seed) + 0.89f * sin(5.7f * fold + 0.69f + seed) + 0.51f
             * sin(11.4f * fold + 0.45f * seed);
         let height: f32 = tangent * range + 0.00785f * range * range;
-        let base: f32 = 1f + 0.038f * sin(15f * fold + seed) + 0.016f * sin(29f * fold + 0.2f * unnamed.uAurora[2u]);
+        let base: f32 = 1f + 0.038f * sin(15f * fold + seed) + 0.016f * sin(29f * fold + 0.2f * unnamed.uAurora.z);
         let h: f32 = height - base;
         if ((h < -0.23f) || (h > 2.25f)) {
             continue;
         }
-        let column: f32 = fold * 13f + seed + 0.11f * unnamed.uAurora[1u];
+        let column: f32 = fold * 13f + seed + 0.11f * unnamed.uAurora.y;
         let fibres: vec4<f32> = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(column * 0.068f, 0.37f + seed * 0.053f,
-            0.56f + 0.035f * unnamed.uAurora[2u]));
-        let activity: f32 = vnoise(vec2<f32>(a_5 * 3.2f + seed + 0.18f * unnamed.uAurora[1u], 2.6f + 0.22f * unnamed.uAurora[2u]));
-        let broad: f32 = (0.29f + 0.83f * smoothstep(0.23f, 0.73f, fibres[1u])) * (0.14f + 1.05f * smoothstep(0.2f, 0.77f, activity));
+            0.56f + 0.035f * unnamed.uAurora.z));
+        let activity: f32 = vnoise(vec2<f32>(a_5 * 3.2f + seed + 0.18f * unnamed.uAurora.y, 2.6f + 0.22f * unnamed.uAurora.z));
+        let broad: f32 = (0.29f + 0.83f * smoothstep(0.23f, 0.73f, fibres.y)) * (0.14f + 1.05f * smoothstep(0.2f, 0.77f, activity));
         let fine: f32 = textureSample(uCloudNoise_image, uCloudNoise_sampler, vec3<f32>(column * 0.43f, 0.21f + 0.045f * h, 0.33f
-            + 0.011f * unnamed.uAurora[1u])).x;
-        let threads: f32 = 0.23f + 0.77f * smoothstep(0.18f, 0.82f, 0.69f * fine + 0.31f * fibres[2u]);
+            + 0.011f * unnamed.uAurora.y)).x;
+        let threads: f32 = 0.23f + 0.77f * smoothstep(0.18f, 0.82f, 0.69f * fine + 0.31f * fibres.z);
         let hem: f32 = smoothstep(-0.1f, 0.072f, h);
         let rise: f32 = max(h, 0f);
-        let crest: f32 = exp2(-rise * (3.3f + 2.8f * fibres[1u]));
+        let crest: f32 = exp2(-rise * (3.3f + 2.8f * fibres.y));
         let beam: f32 = exp2(-rise * (1.5f + 2.3f * (1f - fine))) * (1f - smoothstep(0.4f, 1.77f, rise));
         let gathered: f32 = 0.6f + 0.66f * smoothstep(0.15f, 0.89f, -cos(3.6f * x + seed));
         let green: vec3<f32> = mix(vec3<f32>(0.013f, 0.2f, 0.07f), vec3<f32>(0.012f, 0.144f, 0.099f), vec3(farArc)) * crest
@@ -1160,7 +1160,7 @@ fn auroralArc(ray: vec3<f32>) -> vec3<f32> {
         let upper: vec3<f32> = vec3<f32>(0.119f, 0.025f, 0.088f) * smoothstep(0.22f, 0.88f, rise) * beam;
         light = light + (green + upper) * hem * broad * (0.37f + 0.8f * threads) * gathered * span * mix(1f, 0.52f, farArc);
     }
-    return light * abs(unnamed.uAurora[0u]) * smoothstep(0.008f, 0.075f, ray[1u]);
+    return light * abs(unnamed.uAurora.x) * smoothstep(0.008f, 0.075f, ray.y);
 }
 
 fn galacticLight(p: vec3<f32>) -> vec3<f32> {
@@ -1170,7 +1170,7 @@ fn galacticLight(p: vec3<f32>) -> vec3<f32> {
     let arm: f32 = bankNoise(p * 3.2f + vec3(0.37f));
     let veil: f32 = bankNoise(p.yzx * 11.3f + vec3(arm * 1.34f));
     let wisps: f32 = bankNoise(p.zxy * 34.7f + vec3(veil * 1.43f));
-    let lat: f32 = p[2u] + 0.055f * (arm - 0.5f) + 0.019f * (veil - 0.5f);
+    let lat: f32 = p.z + 0.055f * (arm - 0.5f) + 0.019f * (veil - 0.5f);
     let broad: f32 = exp(-lat * lat / mix(0.009f, 0.033f, bulge));
     if (broad < 0.002f) {
         return vec3<f32>(0f, 0f, 0f);
@@ -1198,8 +1198,8 @@ fn starField(d: vec3<f32>, pixelAngle: f32, band: f32, altitude: f32) -> vec3<f3
     var localStarBrightness: f32;
     // Approximately equal-area cells on the sphere give each star a fixed
     // direction. Integrating its angular footprint keeps tiny stars stable at sea.
-    let latitude: f32 = asin(clamp(d[1u], -1f, 1f));
-    let lon: f32 = fract(atan2(d[0u], d[2u]) / 6.2831855f + 0.5f);
+    let latitude: f32 = asin(clamp(d.y, -1f, 1f));
+    let lon: f32 = fract(atan2(d.x, d.z) / 6.2831855f + 0.5f);
     var col: vec3<f32> = vec3<f32>(0f, 0f, 0f);
     for (var i: i32 = 0i; i < 3i; i++) {
         if (i == 0i) {
@@ -1230,7 +1230,7 @@ fn starField(d: vec3<f32>, pixelAngle: f32, band: f32, altitude: f32) -> vec3<f3
         let rank: f32 = (mag - threshold) / (1f - threshold);
         let hash12Sample = hash12(cell + vec2(4.31f));
         let center: vec2<f32> = vec2(0.15f) + vec2<f32>(hash12Sample, hash12(cell + vec2(74.67f))) * 0.7f;
-        var delta: vec2<f32> = vec2<f32>(fract(lon * columns) - center[0u], (latitude / 3.1415927f + 0.5f) * rows - row - center[1u]);
+        var delta: vec2<f32> = vec2<f32>(fract(lon * columns) - center.x, (latitude / 3.1415927f + 0.5f) * rows - row - center.y);
         delta = delta * vec2<f32>(6.2831855f * cos(phi) / columns, 3.1415927f / rows);
         if (i == 0i) {
             localPointRadius = 0.00085f;
@@ -1260,15 +1260,15 @@ fn starField(d: vec3<f32>, pixelAngle: f32, band: f32, altitude: f32) -> vec3<f3
 fn celestialRay(d: vec3<f32>) -> vec3<f32> {
     // Express the local line of sight in the equatorial frame. Its positive Z
     // axis is due north on the horizon at the equator, overhead at the north pole.
-    let eq: vec3<f32> = vec3<f32>(d[0u], unnamed.uStarFrame[3u] * d[1u] - unnamed.uStarFrame[2u] * d[2u], unnamed.uStarFrame[2u]
-        * d[1u] + unnamed.uStarFrame[3u] * d[2u]);
-    return vec3<f32>(eq[0u] * unnamed.uStarFrame[0u] - eq[1u] * unnamed.uStarFrame[1u], eq[0u] * unnamed.uStarFrame[1u] + eq[1u]
-        * unnamed.uStarFrame[0u], eq[2u]);
+    let eq: vec3<f32> = vec3<f32>(d.x, unnamed.uStarFrame.w * d.y - unnamed.uStarFrame.z * d.z, unnamed.uStarFrame.z
+        * d.y + unnamed.uStarFrame.w * d.z);
+    return vec3<f32>(eq.x * unnamed.uStarFrame.x - eq.y * unnamed.uStarFrame.y, eq.x * unnamed.uStarFrame.y + eq.y
+        * unnamed.uStarFrame.x, eq.z);
 }
 
 fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
     var localSunDiskPixelAngle: f32;
-    let y: f32 = d[1u];
+    let y: f32 = d.y;
     let yc: f32 = max(y, 0f);
     let sd: f32 = dot(d, unnamed.uSunDir);
     let sdp: f32 = max(sd, 0f);
@@ -1281,12 +1281,12 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
     col = col + hor * 0.12f * exp(-yc * 25f);
     let hb: f32 = 0.55f + 0.45f * exp(-yc * 3f);
     col = col + unnamed.uGlowCol * (0.024f * sdp * sdp + 0.18f * pow(sdp, 9f) + 1.1f * pow(sdp, 95f)) * hb;
-    let regionalWeather: f32 = (1f - unnamed.uSquall[0u]) * (1f - unnamed.uStratus) * (1f - smoothstep(0.18f, 0.69f, unnamed.uSkyFog));
+    let regionalWeather: f32 = (1f - unnamed.uSquall.x) * (1f - unnamed.uStratus) * (1f - smoothstep(0.18f, 0.69f, unnamed.uSkyFog));
     // As the sun sets, the Earth's shadow climbs the opposite horizon. The
     // narrow rose belt above it is still lit while the lower air is in shade.
-    let shadowPhase: f32 = smoothstep(-0.17f, -0.083f, unnamed.uSunDir[1u]) * (1f - smoothstep(0.005f, 0.071f, unnamed.uSunDir[1u]));
-    let antisolar: f32 = shadowPhase * smoothstep(0.28f, 0.94f, 1f - side) * regionalWeather * (1f - unnamed.uCoastalBank[2u]);
-    let shadowEdge: f32 = 0.021f + 0.98f * max(0f, -unnamed.uSunDir[1u]);
+    let shadowPhase: f32 = smoothstep(-0.17f, -0.083f, unnamed.uSunDir.y) * (1f - smoothstep(0.005f, 0.071f, unnamed.uSunDir.y));
+    let antisolar: f32 = shadowPhase * smoothstep(0.28f, 0.94f, 1f - side) * regionalWeather * (1f - unnamed.uCoastalBank.z);
+    let shadowEdge: f32 = 0.021f + 0.98f * max(0f, -unnamed.uSunDir.y);
     let shadow: f32 = 1f - smoothstep(shadowEdge - 0.032f, shadowEdge + 0.052f, yc);
     let shadedAir: vec3<f32> = unnamed.uZenith * vec3<f32>(0.64f, 0.82f, 1.06f) + unnamed.uHorAnti * 0.13f;
     col = mix(col, shadedAir, vec3(0.69f * antisolar * shadow));
@@ -1294,15 +1294,15 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
     let beltLight: f32 = min(0.24f, dot(unnamed.uHorizon, vec3<f32>(0.24f, 0.62f, 0.14f)));
     col = col + vec3<f32>(0.28f, 0.092f, 0.128f) * beltLight * antisolar * exp(-belt * belt);
     let region: vec3<f32> = unnamed.uSeaRegion.xyz * regionalWeather;
-    let solarDay: f32 = smoothstep(-0.15f, -0.025f, unnamed.uSunDir[1u]);
-    let sunset: f32 = solarDay * (1f - smoothstep(0.12f, 0.36f, unnamed.uSunDir[1u])) * smoothstep(-0.34f, 0.37f, unnamed.uSunDir[0u]);
+    let solarDay: f32 = smoothstep(-0.15f, -0.025f, unnamed.uSunDir.y);
+    let sunset: f32 = solarDay * (1f - smoothstep(0.12f, 0.36f, unnamed.uSunDir.y)) * smoothstep(-0.34f, 0.37f, unnamed.uSunDir.x);
     let md: f32 = dot(d, unnamed.uMoonDir);
-    if (unnamed.uMoonDisk[0u] > 0f) {
+    if (unnamed.uMoonDisk.x > 0f) {
         // Separate advancing ragged clouds lie between the bright opening and
         // the sailor. Their scales and travel differ from the deeper cloud wall.
         let facing: f32 = clamp(dot(hz2_, normalize(unnamed.uMoonDir.xz)), 0f, 1f);
         col = col * mix(vec3<f32>(1f, 1f, 1f), mix(vec3<f32>(0.19f, 0.29f, 0.24f), vec3<f32>(1.32f, 1.32f, 1.32f), vec3(facing
-            * facing)), vec3(unnamed.uNight * smoothstep(0f, 0.18f, unnamed.uMoonDisk[0u])));
+            * facing)), vec3(unnamed.uNight * smoothstep(0f, 0.18f, unnamed.uMoonDisk.x)));
         if (withSun && (md > 0.99978f)) {
             let mt: vec3<f32> = normalize(cross(unnamed.uMoonDir, vec3<f32>(0f, 1f, 0f)));
             let mb: vec3<f32> = cross(mt, unnamed.uMoonDir);
@@ -1332,19 +1332,19 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
         let pole: vec3<f32> = vec3<f32>(0.8216759f, 0.55112404f, 0.14529635f);
         let east_1: vec3<f32> = normalize(cross(pole, vec3<f32>(0f, 1f, 0f)));
         let gal: vec3<f32> = vec3<f32>(dot(celestial, east_1), dot(celestial, cross(east_1, pole)), dot(celestial, pole));
-        let close: f32 = pow(max(0f, md), 14f) * smoothstep(0.001f, 0.04f, unnamed.uMoonCol[0u]);
+        let close: f32 = pow(max(0f, md), 14f) * smoothstep(0.001f, 0.04f, unnamed.uMoonCol.x);
         let visible: f32 = unnamed.uStars * (1f - 0.91f * close) * smoothstep(0.005f, 0.22f, y);
-        let band: f32 = exp(-gal[2u] * gal[2u] / 0.023f);
+        let band: f32 = exp(-gal.z * gal.z / 0.023f);
         if withSun {
             localSunDiskPixelAngle = unnamed.uPixAngle;
         } else {
             localSunDiskPixelAngle = 0.0123f;
         }
         let pixelAngle: f32 = localSunDiskPixelAngle;
-        col = col + starField(celestial, pixelAngle, band, y) * visible * (1f + 0.23f * region[2u]);
-        col = col + galacticLight(gal) * visible * (0.71f + 1.34f * region[2u]);
+        col = col + starField(celestial, pixelAngle, band, y) * visible * (1f + 0.23f * region.z);
+        col = col + galacticLight(gal) * visible * (0.71f + 1.34f * region.z);
     }
-    if ((withClouds && (abs(unnamed.uAurora[0u]) > 0.0001f)) && (y > 0.008f)) {
+    if ((withClouds && (abs(unnamed.uAurora.x) > 0.0001f)) && (y > 0.008f)) {
         col = col + auroralArc(d);
     }
     if ((withClouds && (y > 0f)) && (unnamed.uCirrus > 0.001f)) {
@@ -1359,27 +1359,27 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
         clearSun = clearSun * (1f - ci * 0.45f);
     }
     let regionalDay: f32 = solarDay * (1f - unnamed.uNight);
-    if ((withClouds && ((region[1u] * regionalDay) > 0.001f)) && (y > 0f)) {
+    if ((withClouds && ((region.y * regionalDay) > 0.001f)) && (y > 0f)) {
         let upper: f32 = smoothstep(0.026f, 0.4f, y) * (0.75f - 0.35f * pow(sdp, 12f));
-        col = mix(col, vec3<f32>(0.168f, 0.147f, 0.292f), vec3(region[1u] * sunset * upper));
+        col = mix(col, vec3<f32>(0.168f, 0.147f, 0.292f), vec3(region.y * sunset * upper));
         let high: vec4<f32> = anvilCirrus(d, sunset, side);
-        let weight: f32 = region[1u] * regionalDay * high[3u];
+        let weight: f32 = region.y * regionalDay * high.w;
         col = mix(col, high.xyz, vec3(weight));
         clearSun = clearSun * (1f - weight * 0.71f);
     }
-    if (((withClouds && ((region[0u] * regionalDay) > 0.001f)) && (y > 0f)) && (y < 0.88f)) {
+    if (((withClouds && ((region.x * regionalDay) > 0.001f)) && (y > 0f)) && (y < 0.88f)) {
         let towers: vec4<f32> = mirrorCumulus(d);
-        let weight_2: f32 = region[0u] * regionalDay * towers[3u] * smoothstep(0.002f, 0.046f, y);
+        let weight_2: f32 = region.x * regionalDay * towers.w * smoothstep(0.002f, 0.046f, y);
         col = mix(col, towers.xyz, vec3(weight_2));
         clearSun = clearSun * (1f - weight_2 * 0.88f);
     }
     var fairCover: f32 = 0f;
     var rainWater: f32 = 0f;
-    var twilightRolls: f32 = smoothstep(-0.11f, -0.035f, unnamed.uSunDir[1u]) * (1f - smoothstep(0.12f, 0.31f, unnamed.uSunDir[1u]))
-        * (1f - smoothstep(0.32f, 0.65f, unnamed.uSkyFog)) * (1f - smoothstep(0.04f, 0.28f, unnamed.uCoastalBank[2u])) * (1f
-        - unnamed.uStratus) * (1f - unnamed.uSquall[0u]);
-    if (((withClouds && (unnamed.uSquall[0u] < 0.999f)) && (unnamed.uStratus < 0.999f)) && (y > 0f)) {
-        twilightRolls = twilightRolls * (1f - region[1u] * sunset);
+    var twilightRolls: f32 = smoothstep(-0.11f, -0.035f, unnamed.uSunDir.y) * (1f - smoothstep(0.12f, 0.31f, unnamed.uSunDir.y))
+        * (1f - smoothstep(0.32f, 0.65f, unnamed.uSkyFog)) * (1f - smoothstep(0.04f, 0.28f, unnamed.uCoastalBank.z)) * (1f
+        - unnamed.uStratus) * (1f - unnamed.uSquall.x);
+    if (((withClouds && (unnamed.uSquall.x < 0.999f)) && (unnamed.uStratus < 0.999f)) && (y > 0f)) {
+        twilightRolls = twilightRolls * (1f - region.y * sunset);
         var fair: vec4<f32> = vec4<f32>(0f, 0f, 0f, 0f);
         var rolls: vec4<f32> = vec4<f32>(0f, 0f, 0f, 0f);
         if (twilightRolls < 0.999f) {
@@ -1388,21 +1388,21 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
         if (twilightRolls > 0.001f) {
             rolls = rollClouds(d, 0f);
         }
-        fair[3u] = fair[3u] * (1f - region[0u] * regionalDay * (0.7f - 0.28f * smoothstep(0.34f, 0.74f, y)));
-        fair[3u] = fair[3u] * (1f - region[2u] * unnamed.uNight * (0.81f - 0.61f * smoothstep(0.49f, 0.95f, fair[3u])));
-        if ((region[1u] * sunset) > 0.001f) {
+        fair.w = fair.w * (1f - region.x * regionalDay * (0.7f - 0.28f * smoothstep(0.34f, 0.74f, y)));
+        fair.w = fair.w * (1f - region.z * unnamed.uNight * (0.81f - 0.61f * smoothstep(0.49f, 0.95f, fair.w)));
+        if ((region.y * sunset) > 0.001f) {
             let value: f32 = clamp(dot(fair.xyz, vec3<f32>(0.25f, 0.57f, 0.18f)), 0f, 1f);
             let lit: f32 = clamp(value * (0.72f + 0.51f * side) + 0.1f * side, 0f, 1f);
             let underside: vec3<f32> = mix(vec3<f32>(0.19f, 0.16f, 0.28f), vec3<f32>(0.63f, 0.3f, 0.41f), vec3(smoothstep(0.16f, 0.65f,
                 lit)));
             let rim: vec3<f32> = mix(underside, vec3<f32>(1.39f, 0.69f, 0.34f), vec3(smoothstep(0.51f, 0.91f, lit)));
-            let fairComponents = mix(fair.xyz, rim, vec3(region[1u] * sunset * 0.84f));
-            fair[0u] = fairComponents.x;
-            fair[1u] = fairComponents.y;
-            fair[2u] = fairComponents.z;
+            let fairComponents = mix(fair.xyz, rim, vec3(region.y * sunset * 0.84f));
+            fair.x = fairComponents.x;
+            fair.y = fairComponents.y;
+            fair.z = fairComponents.z;
         }
-        fairCover = mix(fair[3u], rolls[3u], twilightRolls);
-        col = col * (1f - fairCover) + mix(fair.xyz * fair[3u], rolls.xyz * rolls[3u], vec3(twilightRolls));
+        fairCover = mix(fair.w, rolls.w, twilightRolls);
+        col = col * (1f - fairCover) + mix(fair.xyz * fair.w, rolls.xyz * rolls.w, vec3(twilightRolls));
         clearSun = clearSun * (1f - fairCover);
     }
     if withClouds {
@@ -1414,7 +1414,7 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
         rainWater = offshoreViewWater;
     }
     if ((withClouds && (unnamed.uStratus > 0.001f)) && (y > -0.015f)) {
-        let broken: f32 = smoothstep(-0.11f, -0.03f, unnamed.uSunDir[1u]) * (1f - smoothstep(0.36f, 0.64f, unnamed.uSunDir[1u]));
+        let broken: f32 = smoothstep(-0.11f, -0.03f, unnamed.uSunDir.y) * (1f - smoothstep(0.36f, 0.64f, unnamed.uSunDir.y));
         var c: vec4<f32> = vec4<f32>(0f, 0f, 0f, 0f);
         if (broken < 0.999f) {
             c = stratusDeck(d);
@@ -1422,22 +1422,22 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
         if (broken > 0.001f) {
             c = mix(c, rollClouds(d, 1f), vec4(broken));
         }
-        let cover: f32 = c[3u] * unnamed.uStratus;
+        let cover: f32 = c.w * unnamed.uStratus;
         col = mix(col, c.xyz, vec3(cover));
         clearSun = clearSun * (1f - cover);
         rainWater = rainWater * (1f - cover);
     }
-    if ((withClouds && (unnamed.uSquall[0u] > 0.001f)) && (y > -0.025f)) {
+    if ((withClouds && (unnamed.uSquall.x > 0.001f)) && (y > -0.025f)) {
         let c_2: vec4<f32> = rainDeck(d, 32000f);
-        let k: f32 = unnamed.uSquall[0u] * smoothstep(-0.025f, 0.012f, y);
+        let k: f32 = unnamed.uSquall.x * smoothstep(-0.025f, 0.012f, y);
         col = mix(col, c_2.xyz, vec3(k));
-        clearSun = mix(clearSun, c_2[3u], k);
+        clearSun = mix(clearSun, c_2.w, k);
         rainWater = rainWater * (1f - k);
     }
     if withClouds {
         col = col + showerBow(sd, y, rainWater);
     }
-    let fh: f32 = unnamed.uSkyFog * exp(-yc * mix(10f, 2.5f, unnamed.uSkyFog)) * (1f - 0.79f * unnamed.uSquall[0u]);
+    let fh: f32 = unnamed.uSkyFog * exp(-yc * mix(10f, 2.5f, unnamed.uSkyFog)) * (1f - 0.79f * unnamed.uSquall.x);
     // Broad forward scattering makes the seaward veil lighter toward its source
     // while dense low fog still erases the horizon in either direction.
     let fogPhase: f32 = mix(pow(sdp, 4f), pow(max(md, 0f), 4f), unnamed.uNight);
@@ -1448,11 +1448,11 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
         col = col + unnamed.uSunCol * unnamed.uPineDawn * vec3<f32>(1.43f, 0.47f, 0.085f) * phase * exp(-max(0f, yc - 0.055f) * 5f)
             * mix(0.52f, 1f, clearSun);
     }
-    if ((withClouds && ((unnamed.uCoastalBank[2u] * (1f - unnamed.uSquall[0u])) > 0.002f)) && (y > -0.014f)) {
+    if ((withClouds && ((unnamed.uCoastalBank.z * (1f - unnamed.uSquall.x)) > 0.002f)) && (y > -0.014f)) {
         // Two weak seams in the coastal front admit light from above. Both are
         // fixed to the weather cell; their whorled edges advect independently.
-        let origin: vec3<f32> = vec3<f32>(-unnamed.uCoastalBank[0u], 0f, -unnamed.uCoastalBank[1u]);
-        var q: vec3<f32> = (origin + d * 1430f) * 0.0048f - vec3<f32>(unnamed.uCloudOff[0u], 0f, unnamed.uCloudOff[1u]) * 0.57f;
+        let origin: vec3<f32> = vec3<f32>(-unnamed.uCoastalBank.x, 0f, -unnamed.uCoastalBank.y);
+        var q: vec3<f32> = (origin + d * 1430f) * 0.0048f - vec3<f32>(unnamed.uCloudOff.x, 0f, unnamed.uCloudOff.y) * 0.57f;
         var bankCloudShapeP: vec3<f32> = q * 0.67f + vec3<f32>(6f, 2f, -0.6f);
         let curl: f32 = bankCloudShape(&bankCloudShapeP);
         q = q + vec3<f32>(1.02f, -0.79f, 0.71f) * curl;
@@ -1470,17 +1470,17 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
         let clump: f32 = 0.61f * cloud + 0.27f * near + 0.12f * fold;
         // The inner shelf catches light along two eroded breaks in the offshore front.
         let inner: f32 = 1f - smoothstep(735f, 846f, length(unnamed.uCoastalBank.xy));
-        let west_1: vec3<f32> = normalize(vec3<f32>(unnamed.uCoastalBank[0u] + mix(-248f, -172f, inner), 170f, unnamed.uCoastalBank[1u]
+        let west_1: vec3<f32> = normalize(vec3<f32>(unnamed.uCoastalBank.x + mix(-248f, -172f, inner), 170f, unnamed.uCoastalBank.y
             + mix(90f, 186f, inner)));
-        let reach: f32 = unnamed.uCoastalBank[3u];
-        let east_2: vec3<f32> = normalize(vec3<f32>(unnamed.uCoastalBank[0u] - mix(7f, 230f, reach), mix(275f, 258f, reach),
-            unnamed.uCoastalBank[1u] + mix(-97f, 135f, reach)));
-        let wr: vec3<f32> = normalize(vec3<f32>(-west_1[2u], 0f, west_1[0u]));
-        let er: vec3<f32> = normalize(vec3<f32>(-east_2[2u], 0f, east_2[0u]));
+        let reach: f32 = unnamed.uCoastalBank.w;
+        let east_2: vec3<f32> = normalize(vec3<f32>(unnamed.uCoastalBank.x - mix(7f, 230f, reach), mix(275f, 258f, reach),
+            unnamed.uCoastalBank.y + mix(-97f, 135f, reach)));
+        let wr: vec3<f32> = normalize(vec3<f32>(-west_1.z, 0f, west_1.x));
+        let er: vec3<f32> = normalize(vec3<f32>(-east_2.z, 0f, east_2.x));
         var w: vec2<f32> = vec2<f32>(dot(d, wr), dot(d, normalize(cross(wr, west_1))));
         var e: vec2<f32> = vec2<f32>(dot(d, er), dot(d, normalize(cross(er, east_2))));
-        w = vec2<f32>(w[0u] / mix(0.103f, 0.089f, inner), (w[1u] - mix(0.55f, -0.41f, inner) * w[0u]) / mix(0.037f, 0.043f, inner));
-        e = vec2<f32>(e[0u] / mix(0.111f, 0.141f, reach), (e[1u] - mix(0.63f, 0.31f, reach) * e[0u]) / mix(0.046f, 0.08f, reach));
+        w = vec2<f32>(w.x / mix(0.103f, 0.089f, inner), (w.y - mix(0.55f, -0.41f, inner) * w.x) / mix(0.037f, 0.043f, inner));
+        e = vec2<f32>(e.x / mix(0.111f, 0.141f, reach), (e.y - mix(0.63f, 0.31f, reach) * e.x) / mix(0.046f, 0.08f, reach));
         let western: f32 = exp(-dot(w, w));
         let eastern: f32 = exp(-dot(e, e));
         let rift: f32 = max(0.81f * western, eastern);
@@ -1505,31 +1505,31 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
         let turrets: f32 = smoothstep(0.05f, 0.51f, 1.77f * (near - farCloud) + 0.3f * rim_6 + turbulent * 0.67f);
         // The lee of a deep cloud shelf remains dark even above the brine. A
         // narrow, deeply recessed opening lights the edges of only the nearest tufts.
-        let lee: f32 = smoothstep(0.1f, 0.39f, d[1u]) * (1f - smoothstep(0.1f, 0.32f, dot(d, wr)));
+        let lee: f32 = smoothstep(0.1f, 0.39f, d.y) * (1f - smoothstep(0.1f, 0.32f, dot(d, wr)));
         bed = bed * mix(0.78f, 0.52f, lee);
         // The opaque roof slopes down from the inland side. Its seams are finer
         // where the offshore opening catches their recessed, wind-frayed edges.
-        let roof: f32 = (1f - smoothstep(-0.76f, 0.46f, w[0u] + 0.32f * (fold - 0.5f))) * smoothstep(-1.2f, 0.6f, w[1u]);
+        let roof: f32 = (1f - smoothstep(-0.76f, 0.46f, w.x + 0.32f * (fold - 0.5f))) * smoothstep(-1.2f, 0.6f, w.y);
         bed = bed * (1f - inner * roof * 0.33f);
         // Thin, wind-torn skin on the dark western shelf. Through gaps in its
         // near surface, skylight reaches the more distant rolls from above.
-        let westMouth: f32 = western * smoothstep(-1.12f, -0.42f, w[0u]);
-        let scudZone: f32 = inner * (1f - smoothstep(1.25f, 2.4f, w[0u])) * (1f - smoothstep(0.13f, 0.59f, westMouth))
-            * smoothstep(0.035f, 0.19f, d[1u]) * smoothstep(0.79f, 0.94f, dot(d, west_1)) * (1f - smoothstep(0.007f, 0.05f, eastern));
+        let westMouth: f32 = western * smoothstep(-1.12f, -0.42f, w.x);
+        let scudZone: f32 = inner * (1f - smoothstep(1.25f, 2.4f, w.x)) * (1f - smoothstep(0.13f, 0.59f, westMouth))
+            * smoothstep(0.035f, 0.19f, d.y) * smoothstep(0.79f, 0.94f, dot(d, west_1)) * (1f - smoothstep(0.007f, 0.05f, eastern));
         if (scudZone > 0.002f) {
             let layer: vec3<f32> = origin + d * 1090f;
-            var p: vec3<f32> = vec3<f32>(dot(layer.xz, vec2<f32>(0.77f, -0.638f)) * 0.014f, layer[1u] * 0.017f - 0.0039f
+            var p: vec3<f32> = vec3<f32>(dot(layer.xz, vec2<f32>(0.77f, -0.638f)) * 0.014f, layer.y * 0.017f - 0.0039f
                 * dot(layer.xz, vec2<f32>(0.77f, -0.638f)), dot(layer.xz, vec2<f32>(0.638f, 0.77f)) * 0.014f)
-                - vec3<f32>(unnamed.uCloudOff[0u], 0f, unnamed.uCloudOff[1u]) * 1.24f;
+                - vec3<f32>(unnamed.uCloudOff.x, 0f, unnamed.uCloudOff.y) * 1.24f;
             var bankCloudShapeP7: vec3<f32> = p * 0.61f + vec3<f32>(3.8f, 1.6f, -1.1f);
             let core: f32 = bankCloudShape(&bankCloudShapeP7);
             p = p + (vec3<f32>(core, farCloud, near) - vec3(0.5f)) * 0.84f;
-            let elevation: f32 = w[1u] - 0.85f * w[0u];
+            let elevation: f32 = w.y - 0.85f * w.x;
             let skyward: f32 = smoothstep(0.17f, 2.11f, elevation + 0.95f * (core - 0.5f));
-            let inland: f32 = 1f - smoothstep(-2.2f, -1.02f, w[0u] + 0.61f * (fold - 0.5f));
-            let edgeRay: vec2<f32> = vec2<f32>(w[0u] - 1.08f, elevation - 1.55f) + vec2<f32>(near - 0.48f, core - 0.54f) * 1.83f;
+            let inland: f32 = 1f - smoothstep(-2.2f, -1.02f, w.x + 0.61f * (fold - 0.5f));
+            let edgeRay: vec2<f32> = vec2<f32>(w.x - 1.08f, elevation - 1.55f) + vec2<f32>(near - 0.48f, core - 0.54f) * 1.83f;
             let lighting: f32 = 0.72f * skyward * inland + 1.2f * exp(-dot(edgeRay, edgeRay * vec2<f32>(3.3f, 0.66f)));
-            let march: vec3<f32> = vec3<f32>(dot(d.xz, vec2<f32>(0.77f, -0.638f)), 1.13f * d[1u] - 0.26f * dot(d.xz, vec2<f32>(0.77f,
+            let march: vec3<f32> = vec3<f32>(dot(d.xz, vec2<f32>(0.77f, -0.638f)), 1.13f * d.y - 0.26f * dot(d.xz, vec2<f32>(0.77f,
                 -0.638f)), 0.93f * dot(d.xz, vec2<f32>(0.638f, 0.77f))) * 0.3f;
             var trans: f32 = 1f;
             var scatter: f32 = 0f;
@@ -1561,7 +1561,7 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
                 trans = trans * (1f - thickness);
                 p = p + march;
             }
-            let veil: f32 = 0.063f * (1f - smoothstep(-0.95f, -0.25f, w[0u])) * (0.18f + 0.82f * skyward);
+            let veil: f32 = 0.063f * (1f - smoothstep(-0.95f, -0.25f, w.x)) * (0.18f + 0.82f * skyward);
             let ash: vec3<f32> = unnamed.uFogCol * (veil + scatter + trans * (0.183f + lighting * 1.76f));
             bed = mix(bed, ash, vec3(scudZone * 0.88f));
         }
@@ -1577,9 +1577,9 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
             + 6.2f * filaments));
         if (rift > 0.007f) {
             let facing_4: vec3<f32> = origin + d * 1025f;
-            var scud: vec3<f32> = vec3<f32>(dot(facing_4.xz, vec2<f32>(0.73f, -0.68f)) * 0.016f, (facing_4[1u] - 0.34f
+            var scud: vec3<f32> = vec3<f32>(dot(facing_4.xz, vec2<f32>(0.73f, -0.68f)) * 0.016f, (facing_4.y - 0.34f
                 * dot(facing_4.xz, vec2<f32>(0.73f, -0.68f))) * 0.026f, dot(facing_4.xz, vec2<f32>(0.68f, 0.73f)) * 0.014f)
-                - vec3<f32>(unnamed.uCloudOff[0u] * 0.89f, 0f, unnamed.uCloudOff[1u] * 0.78f);
+                - vec3<f32>(unnamed.uCloudOff.x * 0.89f, 0f, unnamed.uCloudOff.y * 0.78f);
             var bankCloudShapeP8: vec3<f32> = scud * 0.53f + vec3<f32>(2.4f, 4.6f, -6f);
             let curlFront: f32 = bankCloudShape(&bankCloudShapeP8);
             scud = scud + vec3<f32>(1.31f, -1.56f, 0.86f) * curlFront;
@@ -1606,18 +1606,18 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
                 let rag: f32 = 1.6f * (fleece - 0.5f) + 0.42f * (tooth - 0.5f);
                 // Gaps between two uneven cloud walls taper independently. Extra
                 // optical depth on either side shadows the light behind each opening.
-                let westAxis: f32 = w[1u] + 0.75f * leeLobe + rag;
+                let westAxis: f32 = w.y + 0.75f * leeLobe + rag;
                 let westDepth: f32 = abs(westAxis) - 0.12f;
-                let westLight: f32 = exp(-1.9f * w[0u] * w[0u] - 3.1f * max(westDepth, 0f));
-                let rivulet: f32 = e[1u] + 1.1f * (front - 0.49f) + 0.57f * leeLobe + 1.17f * (fleece - 0.5f) + 0.36f * (tooth - 0.5f);
-                let eastLight: f32 = exp(-0.95f * e[0u] * e[0u] - 2.7f * abs(rivulet));
+                let westLight: f32 = exp(-1.9f * w.x * w.x - 3.1f * max(westDepth, 0f));
+                let rivulet: f32 = e.y + 1.1f * (front - 0.49f) + 0.57f * leeLobe + 1.17f * (fleece - 0.5f) + 0.36f * (tooth - 0.5f);
+                let eastLight: f32 = exp(-0.95f * e.x * e.x - 2.7f * abs(rivulet));
                 let cap: f32 = smoothstep(0.34f, 0.64f, 0.55f * farCloud + 0.27f * fold + 0.18f * spall);
                 let ruffle: f32 = smoothstep(0.29f, 0.7f, 0.43f * front + 0.32f * fleece + 0.25f * spall);
-                let westLip: f32 = exp(-5.3f * w[0u] * w[0u] - 12f * abs(westAxis - 0.1f));
-                let silverEdge: f32 = exp(-2.3f * e[0u] * e[0u] - 14f * abs(rivulet + 0.09f));
-                let leeFork: f32 = exp(-3.1f * (e[0u] + 0.28f) * (e[0u] + 0.28f) - 13f * abs(rivulet - 0.48f + 0.37f * e[0u] + 1.35f
+                let westLip: f32 = exp(-5.3f * w.x * w.x - 12f * abs(westAxis - 0.1f));
+                let silverEdge: f32 = exp(-2.3f * e.x * e.x - 14f * abs(rivulet + 0.09f));
+                let leeFork: f32 = exp(-3.1f * (e.x + 0.28f) * (e.x + 0.28f) - 13f * abs(rivulet - 0.48f + 0.37f * e.x + 1.35f
                     * (spall - 0.5f)));
-                let westScatter: f32 = exp(-1.51f * (w[0u] - 0.43f) * (w[0u] - 0.43f) - 0.91f * (westAxis + 0.18f) * (westAxis + 0.18f));
+                let westScatter: f32 = exp(-1.51f * (w.x - 0.43f) * (w.x - 0.43f) - 0.91f * (westAxis + 0.18f) * (westAxis + 0.18f));
                 let wa: vec2<f32> = w + vec2<f32>(0.56f * (farCloud - 0.51f) + 0.29f * (spall - 0.49f), 0.75f * (fleece - 0.49f))
                     - vec2<f32>(-0.03f, 0.07f);
                 let throat: f32 = exp(-12f * dot(wa, wa));
@@ -1625,7 +1625,7 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
                 let ridgeA: vec2<f32> = ea - vec2<f32>(-0.09f, 0.26f);
                 let ridgeB: vec2<f32> = ea - vec2<f32>(0.3f, -0.32f);
                 let breaks: f32 = exp(-dot(ridgeA, ridgeA * vec2<f32>(13f, 5f))) + 0.81f * exp(-dot(ridgeB, ridgeB * vec2<f32>(27f, 12f)));
-                let upwind: f32 = smoothstep(0.01f, 0.62f, -w[0u] + 0.49f * w[1u] + 0.83f * (farCloud - 0.49f) + 0.42f * (fold - 0.5f));
+                let upwind: f32 = smoothstep(0.01f, 0.62f, -w.x + 0.49f * w.y + 0.83f * (farCloud - 0.49f) + 0.42f * (fold - 0.5f));
                 var lit_5: vec3<f32> = unlit + silver * ((1f - 0.79f * upwind) * (western * (0.02f + 0.17f * ruffle) + westScatter
                     * (0.18f + 1.85f * cap * cap) + westLight * (0.22f + 5.6f * cap) * (0.24f + 0.79f * ruffle) + westLip * (0.6f
                     + 5.5f * cap) * (0.41f + 0.57f * ruffle) + throat * (0.79f + 5f * ruffle)) + eastern * (0.52f + 0.85f * (1f - cap)
@@ -1633,25 +1633,25 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
                     + (silverEdge + 0.72f * leeFork) * (0.89f + 33f * ruffle * ruffle));
                 // The leading edge of the lower cloud catches the light through
                 // the rift. Its two fine margins shift with the intervening scud.
-                let slip: f32 = e[0u] + 0.037f * (front - 0.5f);
+                let slip: f32 = e.x + 0.037f * (front - 0.5f);
                 let bend: f32 = 0.062f * (1f - smoothstep(0f, 0.085f, abs(slip - 0.207f))) - 0.075f * (1f - smoothstep(0f, 0.048f,
                     abs(slip - 0.296f)));
-                let run: f32 = e[1u] - 1.22f * slip + 0.89f + bend + 0.13f * (fleece - 0.5f) + 0.059f * (tooth - 0.5f);
+                let run: f32 = e.y - 1.22f * slip + 0.89f + bend + 0.13f * (fleece - 0.5f) + 0.059f * (tooth - 0.5f);
                 let span: f32 = 1f - smoothstep(0.123f, 0.273f, abs(slip - 0.231f));
                 let lipDepth: f32 = abs(run);
                 let filament: f32 = exp(-lipDepth * 41f) + 0.039f * exp(-lipDepth * 8f);
                 let branch: f32 = exp(-37f * abs(run - 0.19f + 0.82f * (slip - 0.25f) + 0.23f * (fold - 0.5f))) * exp(-pow(abs((slip
                     - 0.126f) / 0.133f), 2f));
-                let hole: f32 = exp(-pow(abs((e[0u] - 0.025f) / 0.175f), 2f) - pow(abs((e[1u] + 0.01f + 0.54f * (fleece - 0.5f))
+                let hole: f32 = exp(-pow(abs((e.x - 0.025f) / 0.175f), 2f) - pow(abs((e.y + 0.01f + 0.54f * (fleece - 0.5f))
                     / 0.32f), 2f));
-                let shade: f32 = smoothstep(0.048f, 0.22f, lipDepth) * exp(-1.6f * (e[0u] - 0.34f) * (e[0u] - 0.34f) - 1.35f * (e[1u]
-                    + 0.39f) * (e[1u] + 0.39f));
+                let shade: f32 = smoothstep(0.048f, 0.22f, lipDepth) * exp(-1.6f * (e.x - 0.34f) * (e.x - 0.34f) - 1.35f * (e.y
+                    + 0.39f) * (e.y + 0.39f));
                 lit_5 = mix(lit_5, unlit + silver * 0.35f, vec3(0.68f * shade * (0.57f + 0.57f * ruffle)));
                 lit_5 = lit_5 + silver * (span * (118f * filament + 15f * branch) * (0.53f + 1.5f * cap) * (1f + 1.3f * unnamed.uFlash)
                     + hole * (13f + 18f * ruffle) * (0.46f + 0.77f * (1f - mass)));
                 // At the western end of this gap, unlit scud passes in front of
                 // the light. Broken edges show through as the cloud turns in the wind.
-                let leeCloud: vec2<f32> = vec2<f32>((e[0u] + 0.59f) / 0.35f, (e[1u] - 0.75f) / 0.98f);
+                let leeCloud: vec2<f32> = vec2<f32>((e.x + 0.59f) / 0.35f, (e.y - 0.75f) / 0.98f);
                 let shadeLobe: f32 = exp(-dot(leeCloud, leeCloud)) * (0.5f + 0.48f * mass);
                 let shadowed: vec3<f32> = unlit + silver * (0.14f + 0.58f * fleece + 0.54f * ruffle * (1f - mass));
                 lit_5 = mix(lit_5, shadowed, vec3(shadeLobe));
@@ -1660,8 +1660,8 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
         }
         // Skylight diffuses through the thinner, seaward wall beyond the
         // right-hand break. The moving low rolls remain dark in its foreground.
-        let seaward: vec2<f32> = vec2<f32>((e[0u] - 1.52f) / 1.48f, (e[1u] + 1.42f * e[0u] - 0.4f) / 2.29f);
-        let seaGate: f32 = inner * smoothstep(0.74f, 1.55f, e[0u]) * exp(-dot(seaward, seaward));
+        let seaward: vec2<f32> = vec2<f32>((e.x - 1.52f) / 1.48f, (e.y + 1.42f * e.x - 0.4f) / 2.29f);
+        let seaGate: f32 = inner * smoothstep(0.74f, 1.55f, e.x) * exp(-dot(seaward, seaward));
         if (seaGate > 0.001f) {
             let mantle: vec3<f32> = nearQ * 2.73f + vec3<f32>(fold * 1.83f, near * 1.61f, cloud * 1.15f);
             var bankCloudShapeP11: vec3<f32> = mantle;
@@ -1669,22 +1669,22 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
             let torn: f32 = bankNoise(mantle * 7.2f + vec3<f32>(2.6f * field, fold, grit));
             let lip_2: f32 = smoothstep(0.28f, 0.72f, 0.54f * field + 0.28f * torn + 0.18f * farCloud);
             let openAir: f32 = 0.42f + 0.51f * (1f - density) + 0.65f * lip_2;
-            let nearOpening: f32 = (e[0u] - 1.38f) / 0.43f;
+            let nearOpening: f32 = (e.x - 1.38f) / 0.43f;
             bed = bed + silver * seaGate * (0.25f + 0.72f * openAir) * (0.54f + 0.48f * lip_2) * (1f + 1.17f * exp(-nearOpening
                 * nearOpening));
         }
         let softDeck: vec3<f32> = unnamed.uFogCol * mix(0.7f, 0.29f, smoothstep(0.36f, 0.67f, clump)) + silver * eastern * (0.29f
             + 1.58f * (1f - smoothstep(0.34f, 0.6f, farCloud)));
         bed = mix(bed, softDeck, vec3(0.84f * reach));
-        let deck: f32 = unnamed.uCoastalBank[2u] * (1f - unnamed.uSquall[0u]) * smoothstep(-0.014f, 0.13f, y);
+        let deck: f32 = unnamed.uCoastalBank.z * (1f - unnamed.uSquall.x) * smoothstep(-0.014f, 0.13f, y);
         col = mix(col, bed, vec3(deck * 0.97f));
         clearSun = clearSun * (1f - deck * (0.55f + 0.41f * density));
     }
     if (y < 0f) {
         col = mix(col, unnamed.uFogCol, vec3(1f - smoothstep(-0.05f, 0f, y)));
     }
-    if ((unnamed.uCoastalBank[2u] > 0.002f) && (y < 0.29f)) {
-        let coast: f32 = unnamed.uCoastalBank[2u] * (1f - smoothstep(0.018f, 0.28f, max(y, 0f)));
+    if ((unnamed.uCoastalBank.z > 0.002f) && (y < 0.29f)) {
+        let coast: f32 = unnamed.uCoastalBank.z * (1f - smoothstep(0.018f, 0.28f, max(y, 0f)));
         col = mix(col, bankHorizon(d), vec3(coast * 0.91f));
     }
     return col;
@@ -1693,12 +1693,12 @@ fn skyCol(d: vec3<f32>, withSun: bool, withClouds: bool) -> vec3<f32> {
 fn skyProbeUV(d: vec3<f32>) -> vec2<f32> {
     var azimuthForProbe: f32;
     if (dot(d.xz, d.xz) > 0.00000001f) {
-        azimuthForProbe = atan2(d[0u], d[2u]);
+        azimuthForProbe = atan2(d.x, d.z);
     } else {
         azimuthForProbe = 0f;
     }
     let az: f32 = azimuthForProbe;
-    return vec2<f32>(az / 6.2831855f + 0.5f, asin(clamp(d[1u], 0f, 1f)) / 1.5707963f);
+    return vec2<f32>(az / 6.2831855f + 0.5f, asin(clamp(d.y, 0f, 1f)) / 1.5707963f);
 }
 
 fn eelWave(z: f32, time: f32, vigor: f32) -> vec2<f32> {
@@ -1730,16 +1730,16 @@ fn trenchLimb(x: f32, time: f32) -> vec3<f32> {
 }
 
 fn trenchWave(uv: ptr<function, vec2<f32>>, time: f32) -> f32 {
-    (*uv) = *uv + vec2<f32>(sin((*uv)[1u] * 0.54f + time * 0.21f), sin((*uv)[0u] * 0.69f - time * 0.18f)) * 0.42f;
-    return 0.47f * sin(0.91f * (*uv)[0u] + 0.42f * (*uv)[1u] + time * 0.65f) + 0.26f * sin(-1.1f * (*uv)[0u] + 1.67f * (*uv)[1u] - time
-        * 0.91f) + 0.15f * sin(2.53f * (*uv)[0u] + 0.98f * (*uv)[1u] + time * 0.98f) + 0.12f * sin(-2.09f * (*uv)[0u] + 3.47f
-        * (*uv)[1u] - time * 1.2f);
+    (*uv) = *uv + vec2<f32>(sin((*uv).y * 0.54f + time * 0.21f), sin((*uv).x * 0.69f - time * 0.18f)) * 0.42f;
+    return 0.47f * sin(0.91f * (*uv).x + 0.42f * (*uv).y + time * 0.65f) + 0.26f * sin(-1.1f * (*uv).x + 1.67f * (*uv).y - time
+        * 0.91f) + 0.15f * sin(2.53f * (*uv).x + 0.98f * (*uv).y + time * 0.98f) + 0.12f * sin(-2.09f * (*uv).x + 3.47f
+        * (*uv).y - time * 1.2f);
 }
 
 fn trenchHash(p: vec2<f32>) -> f32 {
     var q: vec3<f32> = fract(p.xyx * vec3<f32>(0.1031f, 0.0973f, 0.1137f));
     q = q + vec3(dot(q, q.yzx + vec3(19.19f)));
-    return fract((q[0u] + q[1u]) * q[2u]);
+    return fract((q.x + q.y) * q.z);
 }
 
 fn trenchNoise(p: vec2<f32>) -> f32 {
@@ -1749,33 +1749,33 @@ fn trenchNoise(p: vec2<f32>) -> f32 {
     let trenchHashSample = trenchHash(i);
     let trenchHashSample2 = trenchHash(i + vec2<f32>(1f, 0f));
     let trenchHashSample3 = trenchHash(i + vec2<f32>(0f, 1f));
-    return mix(mix(trenchHashSample, trenchHashSample2, f[0u]), mix(trenchHashSample3, trenchHash(i + vec2(1f)), f[0u]), f[1u]);
+    return mix(mix(trenchHashSample, trenchHashSample2, f.x), mix(trenchHashSample3, trenchHash(i + vec2(1f)), f.x), f.y);
 }
 
 fn trenchShelf(p: vec2<f32>) -> f32 {
-    if (p[1u] <= -15f) {
+    if (p.y <= -15f) {
         return 0f;
     }
-    let along: f32 = p[1u] - 0.32f * p[0u];
+    let along: f32 = p.y - 0.32f * p.x;
     let trenchNoiseSample = trenchNoise(vec2<f32>(0.34f * along, 6f));
     let slips: f32 = trenchNoiseSample + 0.44f * trenchNoise(p * 0.78f);
-    let dip: f32 = p[0u] + 0.61f * p[1u];
+    let dip: f32 = p.x + 0.61f * p.y;
     let a_7: f32 = 1f - smoothstep(-0.23f, 0.16f, dip + 1.16f + 0.28f * sin(0.43f * along) + 1.04f * (slips - 0.72f));
     let b: f32 = 1f - smoothstep(-0.2f, 0.39f, dip + 7.4f + 0.74f * sin(0.22f * along - 0.6f) + 1.31f * (slips - 0.72f));
     let burial: f32 = trenchNoise(p * vec2<f32>(0.21f, 0.31f));
-    let end: f32 = smoothstep(-15f, -9f, p[1u]);
+    let end: f32 = smoothstep(-15f, -9f, p.y);
     let deposit: f32 = smoothstep(0.23f, 0.77f, burial + 0.13f * sin(0.23f * along));
     return end * (a_7 * (0.22f + 0.4f * slips) + b * (0.08f + 0.36f * deposit)) * (0.76f + 0.24f * deposit);
 }
 
 fn trenchSunGate(p: vec3<f32>, t: f32) -> f32 {
-    let lightUV: vec2<f32> = p.xz + vec2<f32>(0.57f, -0.17f) * p[1u];
-    let s: f32 = lightUV[0u] + 0.11f * lightUV[1u] + 0.37f * sin(lightUV[1u] * 0.29f + t * 0.17f);
-    let shoulder: f32 = exp(-0.02f * (lightUV[1u] - 1.2f) * (lightUV[1u] - 1.2f));
+    let lightUV: vec2<f32> = p.xz + vec2<f32>(0.57f, -0.17f) * p.y;
+    let s: f32 = lightUV.x + 0.11f * lightUV.y + 0.37f * sin(lightUV.y * 0.29f + t * 0.17f);
+    let shoulder: f32 = exp(-0.02f * (lightUV.y - 1.2f) * (lightUV.y - 1.2f));
     let lobe: f32 = exp(-0.42f * (s + 13.8f) * (s + 13.8f)) + 0.79f * exp(-1.28f * (s + 8.4f) * (s + 8.4f)) + 0.51f * exp(-1.04f * (s
         + 18.9f) * (s + 18.9f));
-    let thread: f32 = s + 13.1f + 0.22f * lightUV[1u];
-    let narrow: f32 = exp(-1.08f * thread * thread - 0.043f * (lightUV[1u] + 5f) * (lightUV[1u] + 5f));
+    let thread: f32 = s + 13.1f + 0.22f * lightUV.y;
+    let narrow: f32 = exp(-1.08f * thread * thread - 0.043f * (lightUV.y + 5f) * (lightUV.y + 5f));
     let aperture: f32 = lobe * (0.14f + 0.86f * shoulder) + 1.23f * narrow;
     if (aperture < 0.00001f) {
         return 0f;
@@ -1806,9 +1806,9 @@ fn trenchClast(p: vec2<f32>, seed: f32) -> f32 {
     let trenchHashSample = trenchHash(cell);
     f = f + (vec2<f32>(trenchHashSample, trenchHash(cell + vec2(57f))) - vec2(0.5f)) * 0.46f;
     var q: vec2<f32> = mat2x2<f32>(vec2<f32>(cos(turn), sin(turn)), vec2<f32>(-sin(turn), cos(turn))) * f;
-    q[1u] = q[1u] * (1.31f + 0.62f * size);
-    let d: f32 = max(abs(q[0u] + 0.24f * q[1u]), max(abs(q[1u] - 0.21f * q[0u]), 0.72f * abs(q[0u] - q[1u]))) / (0.1f + 0.14f * size);
-    let crown: f32 = min(0.88f - 0.82f * q[0u] - 0.33f * q[1u], 1f - 0.68f * d - 0.32f * d * d);
+    q.y = q.y * (1.31f + 0.62f * size);
+    let d: f32 = max(abs(q.x + 0.24f * q.y), max(abs(q.y - 0.21f * q.x), 0.72f * abs(q.x - q.y))) / (0.1f + 0.14f * size);
+    let crown: f32 = min(0.88f - 0.82f * q.x - 0.33f * q.y, 1f - 0.68f * d - 0.32f * d * d);
     return smoothstep(0.36f, 0.91f, size) * max(0f, crown);
 }
 
@@ -1822,8 +1822,8 @@ fn trenchPebble(p: vec2<f32>) -> f32 {
 fn trenchCleavage(uv: vec2<f32>) -> f32 {
     let p: vec2<f32> = mat2x2<f32>(vec2<f32>(0.85f, 0.53f), vec2<f32>(-0.53f, 0.85f)) * uv;
     let slip: f32 = trenchNoise(p * 0.56f) * 0.74f;
-    let a_9: f32 = abs(fract(0.83f * p[1u] + 0.25f * p[0u] + slip) - 0.5f);
-    let b: f32 = abs(fract(0.61f * p[0u] - 0.22f * p[1u] + 0.63f * trenchNoise(p * 0.84f)) - 0.5f);
+    let a_9: f32 = abs(fract(0.83f * p.y + 0.25f * p.x + slip) - 0.5f);
+    let b: f32 = abs(fract(0.61f * p.x - 0.22f * p.y + 0.63f * trenchNoise(p * 0.84f)) - 0.5f);
     let trenchNoiseSample = trenchNoise(p * 2.9f);
     return min(a_9 * 1.8f, b) * (0.62f + 0.38f * trenchNoiseSample) + 0.16f * trenchNoise(p * 3.9f);
 }
@@ -1838,7 +1838,7 @@ fn trenchFractal(uv: vec2<f32>) -> f32 {
 fn trenchFloor(p: vec2<f32>) -> f32 {
     let trenchNoiseSample = trenchNoise(p * 0.26f);
     let trenchShelfSample = trenchShelf(p);
-    return -14.1f - 0.074f * p[0u] + 0.36f * sin(0.15f * p[1u] + 0.12f * p[0u]) + 0.58f * (trenchNoiseSample - 0.5f)
+    return -14.1f - 0.074f * p.x + 0.36f * sin(0.15f * p.y + 0.12f * p.x) + 0.58f * (trenchNoiseSample - 0.5f)
         + trenchShelfSample + trenchPebble(p);
 }
 
@@ -1848,66 +1848,66 @@ fn trenchBevel(a_10: f32, b: f32, radius: f32) -> f32 {
 }
 
 fn trenchRock(p: vec3<f32>) -> f32 {
-    let back: f32 = clamp((-p[2u] + 9f) / 27f, 0f, 1f);
-    let center: f32 = 5.4f - 0.17f * p[2u] + 0.48f * (p[1u] + 12f) + 1.15f * sin(0.14f * p[2u] + 0.7f);
-    let width: f32 = mix(12.4f, 1.66f + 0.53f * smoothstep(-8f, -2f, p[1u]), back);
-    let leftSide: f32 = p[0u] - center + width;
-    let rightSide: f32 = center + width - 2.6f * (1f - back) - p[0u];
-    let front: f32 = p[2u] + 11.5f + 0.27f * p[0u] - 0.24f * (p[1u] + 8f);
+    let back: f32 = clamp((-p.z + 9f) / 27f, 0f, 1f);
+    let center: f32 = 5.4f - 0.17f * p.z + 0.48f * (p.y + 12f) + 1.15f * sin(0.14f * p.z + 0.7f);
+    let width: f32 = mix(12.4f, 1.66f + 0.53f * smoothstep(-8f, -2f, p.y), back);
+    let leftSide: f32 = p.x - center + width;
+    let rightSide: f32 = center + width - 2.6f * (1f - back) - p.x;
+    let front: f32 = p.z + 11.5f + 0.27f * p.x - 0.24f * (p.y + 8f);
     // Bound all possible fractures before evaluating their individual noise fields.
     let bankClearance: f32 = min(max(leftSide - 5.1f, front - 3.1f), rightSide - 2.9f);
     if (bankClearance > 2f) {
         return bankClearance;
     }
-    let uv: vec2<f32> = vec2<f32>(p[2u] + 0.34f * p[1u], p[1u] - 0.37f * p[2u]);
+    let uv: vec2<f32> = vec2<f32>(p.z + 0.34f * p.y, p.y - 0.37f * p.z);
     // The softer interbeds recess beneath dipping slabs. Joints divide each
     // exposed bed into several blocks instead of scalloping the whole wall.
-    let bedding: f32 = 0.34f * p[1u] + 0.115f * p[0u] + 0.074f * p[2u] + 0.44f * trenchNoise(uv * 0.14f);
+    let bedding: f32 = 0.34f * p.y + 0.115f * p.x + 0.074f * p.z + 0.44f * trenchNoise(uv * 0.14f);
     let course: f32 = fract(bedding);
-    let joint: f32 = trenchNoise(vec2<f32>(0.24f * p[2u] + 0.13f * p[0u], floor(bedding)));
+    let joint: f32 = trenchNoise(vec2<f32>(0.24f * p.z + 0.13f * p.x, floor(bedding)));
     let ledge: f32 = (smoothstep(0.03f, 0.32f, course) - course) * (0.48f + 0.83f * joint);
-    let tip: f32 = smoothstep(-5f, 5f, p[0u]) * smoothstep(8f, 18f, -p[2u]);
+    let tip: f32 = smoothstep(-5f, 5f, p.x) * smoothstep(8f, 18f, -p.z);
     let trenchNoiseSample = trenchNoise(uv * 0.16f);
     let erosion: f32 = 2.65f * (trenchNoiseSample - 0.5f) + 0.53f * (trenchNoise(uv * 0.63f) - 0.5f);
     // At the nose a crossing fault truncates the horizontal beds. Its rounded
     // shoulder and lower planar spur dip at different angles into the opening.
-    let shear: f32 = clamp(0.22f * (p[1u] + 8f) - 0.077f * (p[2u] + 18f), -0.83f, 1.48f);
-    let spur: f32 = max(-0.62f, 1.19f - 0.66f * abs(p[1u] + 0.26f * p[2u] + 11.7f)) + 0.43f * sin(0.91f * p[1u] + 0.24f * p[2u])
-        + 0.28f * sin(0.41f * p[1u] - 0.45f * p[2u]);
+    let shear: f32 = clamp(0.22f * (p.y + 8f) - 0.077f * (p.z + 18f), -0.83f, 1.48f);
+    let spur: f32 = max(-0.62f, 1.19f - 0.66f * abs(p.y + 0.26f * p.z + 11.7f)) + 0.43f * sin(0.91f * p.y + 0.24f * p.z)
+        + 0.28f * sin(0.41f * p.y - 0.45f * p.z);
     var left: f32 = leftSide - erosion - ledge * (1f - 0.93f * tip) - tip * (shear + spur);
     let trenchNoiseSample2 = trenchNoise(p.xy * 0.28f);
     let trenchBevelA = left;
-    left = trenchBevel(trenchBevelA, front + 1.4f * sin(p[0u] * 0.2f) + 1.83f * trenchNoiseSample2 - 1.24f * ledge * (1f - tip), 0.71f);
+    left = trenchBevel(trenchBevelA, front + 1.4f * sin(p.x * 0.2f) + 1.83f * trenchNoiseSample2 - 1.24f * ledge * (1f - tip), 0.71f);
     let right: f32 = rightSide - erosion - ledge * (1f - 0.54f * tip);
-    let crown: vec2<f32> = vec2<f32>(p[0u] + 0.32f * p[2u], p[2u] - 0.16f * p[0u]);
+    let crown: vec2<f32> = vec2<f32>(p.x + 0.32f * p.z, p.z - 0.16f * p.x);
     let trenchNoiseSample3 = trenchNoise(crown * vec2<f32>(0.19f, 0.28f));
     let relief: f32 = trenchNoiseSample3 + 0.38f * trenchNoise(crown * 0.73f);
-    let cap: f32 = min(-0.12f, -1.34f + 0.93f * sin(0.15f * p[0u] + 0.072f * p[2u]) + 0.48f * sin(0.23f * p[2u] - 0.08f * p[0u])
+    let cap: f32 = min(-0.12f, -1.34f + 0.93f * sin(0.15f * p.x + 0.072f * p.z) + 0.48f * sin(0.23f * p.z - 0.08f * p.x)
         + 1.51f * (relief - 0.69f));
-    let cut: f32 = clamp(0.15f * (p[0u] + 18f) + 0.82f * sin(0.34f * p[0u]) + 1.05f * (0.68f - relief), 0f, 5.1f) * smoothstep(-24f,
-        -10f, p[2u]);
-    let rear: f32 = -p[2u] - 25f + 1.4f * sin(0.21f * p[0u]) + tip * (0.23f * (p[1u] + 9f) + 0.64f * sin(0.25f * p[1u] + 0.17f * p[0u]));
+    let cut: f32 = clamp(0.15f * (p.x + 18f) + 0.82f * sin(0.34f * p.x) + 1.05f * (0.68f - relief), 0f, 5.1f) * smoothstep(-24f,
+        -10f, p.z);
+    let rear: f32 = -p.z - 25f + 1.4f * sin(0.21f * p.x) + tip * (0.23f * (p.y + 9f) + 0.64f * sin(0.25f * p.y + 0.17f * p.x));
     let trenchBevelA2 = left;
-    let trenchBevelSample = trenchBevel(trenchBevelA2, p[1u] - cap + cut, 1.05f);
-    let banks: f32 = min(trenchBevelSample, trenchBevel(right, p[1u] - cap, 0.67f));
-    return max(trenchBevel(banks, rear, 0.71f), max(p[2u] - 45f, abs(p[0u]) - 46f));
+    let trenchBevelSample = trenchBevel(trenchBevelA2, p.y - cap + cut, 1.05f);
+    let banks: f32 = min(trenchBevelSample, trenchBevel(right, p.y - cap, 0.67f));
+    return max(trenchBevel(banks, rear, 0.71f), max(p.z - 45f, abs(p.x) - 46f));
 }
 
 fn trenchBanks(p: vec3<f32>) -> f32 {
     let bank: f32 = trenchRock(p);
-    if (p[2u] > -25f) {
+    if (p.z > -25f) {
         return bank;
     }
-    let strike: f32 = p[0u] + 0.28f * p[2u];
-    let crest: f32 = -11.75f + 0.96f * sin(0.22f * strike) + 1.62f * trenchNoise(vec2<f32>(0.22f * strike, 0.12f * p[2u]));
-    let face: f32 = p[2u] + 35.2f + 0.19f * (p[0u] - 9f) + 0.41f * (p[1u] + 11f) + 1.2f * sin(0.31f * strike);
-    return min(bank, trenchBevel(face, p[1u] - crest, 0.47f));
+    let strike: f32 = p.x + 0.28f * p.z;
+    let crest: f32 = -11.75f + 0.96f * sin(0.22f * strike) + 1.62f * trenchNoise(vec2<f32>(0.22f * strike, 0.12f * p.z));
+    let face: f32 = p.z + 35.2f + 0.19f * (p.x - 9f) + 0.41f * (p.y + 11f) + 1.2f * sin(0.31f * strike);
+    return min(bank, trenchBevel(face, p.y - crest, 0.47f));
 }
 
 fn trenchField(p: vec3<f32>) -> f32 {
-    var bedClearance: f32 = p[1u] + 11.15f + 0.074f * p[0u];
+    var bedClearance: f32 = p.y + 11.15f + 0.074f * p.x;
     if (bedClearance < 1f) {
-        bedClearance = p[1u] - trenchFloor(p.xz);
+        bedClearance = p.y - trenchFloor(p.xz);
     }
     return min(trenchBanks(p), bedClearance);
 }
@@ -1921,16 +1921,16 @@ fn trenchRadiance(ro: vec3<f32>, rd: vec3<f32>, time: f32, daylight: f32, weathe
     let light: f32 = day * mix(1f, 0.49f, storm);
     let clear: f32 = 1f - storm;
     let deep: vec3<f32> = mix(vec3<f32>(0.001f, 0.006f, 0.007f), vec3<f32>(0.009f, 0.071f, 0.071f), vec3(light));
-    if ((rd[1u] > 0.002f) && (ro[1u] < 0f)) {
-        localSurfaceDistance = -ro[1u] / rd[1u];
+    if ((rd.y > 0.002f) && (ro.y < 0f)) {
+        localSurfaceDistance = -ro.y / rd.y;
     } else {
         localSurfaceDistance = 10000f;
     }
     let surface: f32 = localSurfaceDistance;
     let stop: f32 = min(83f, surface);
     var first: f32 = 0f;
-    if ((ro[1u] > 0.05f) && (rd[1u] < -0.002f)) {
-        first = max(0f, (0.05f - ro[1u]) / rd[1u]);
+    if ((ro.y > 0.05f) && (rd.y < -0.002f)) {
+        first = max(0f, (0.05f - ro.y) / rd.y);
     }
     var hit: f32 = 10000f;
     var prev: f32 = first;
@@ -1968,16 +1968,16 @@ fn trenchRadiance(ro: vec3<f32>, rd: vec3<f32>, time: f32, daylight: f32, weathe
     let p: vec3<f32> = ro + rd * *travel;
     // Blue-green open water beyond the cleft. The nearer fractured outcrops
     // occlude this distant light from either side of the surface.
-    let exitLight: f32 = exp(-0.012f * abs(p[0u] - 11f) - 0.018f * max(0f, p[2u] + 28f));
-    let skyAccess: f32 = smoothstep(-0.24f, 0.24f, rd[1u]);
+    let exitLight: f32 = exp(-0.012f * abs(p.x - 11f) - 0.018f * max(0f, p.z + 28f));
+    let skyAccess: f32 = smoothstep(-0.24f, 0.24f, rd.y);
     var distant: vec3<f32> = mix(deep, mix(vec3<f32>(0.006f, 0.023f, 0.027f), vec3<f32>(0.033f, 0.56f, 0.52f), vec3(light)),
         vec3(exitLight * (0.13f + 0.87f * skyAccess)));
-    if (rd[2u] < -0.02f) {
-        let sillDistance: f32 = (-25f - ro[2u]) / rd[2u];
+    if (rd.z < -0.02f) {
+        let sillDistance: f32 = (-25f - ro.z) / rd.z;
         if ((sillDistance > 0f) && (sillDistance < 83f)) {
             let sill: vec3<f32> = ro + rd * sillDistance;
-            let high: f32 = smoothstep(-13f, -0.8f, sill[1u]);
-            let inlet: f32 = exp(-0.13f * abs(sill[0u] - 0.31f * sill[1u] - 13.2f));
+            let high: f32 = smoothstep(-13f, -0.8f, sill.y);
+            let inlet: f32 = exp(-0.13f * abs(sill.x - 0.31f * sill.y - 13.2f));
             distant = mix(deep, distant, vec3(0.29f + high * (0.31f + 0.58f * inlet)));
             distant = distant + vec3<f32>(0.028f, 0.16f, 0.11f) * day * inlet * (0.19f + 0.81f * high);
         }
@@ -1994,15 +1994,15 @@ fn trenchRadiance(ro: vec3<f32>, rd: vec3<f32>, time: f32, daylight: f32, weathe
         let n: vec3<f32> = normalize(vec3<f32>(trenchFieldSample - trenchFieldSample2, trenchFieldSample3 - trenchFieldSample4,
             trenchFieldSample5 - trenchField(p - e.yyx)));
         let rockDistance: f32 = trenchBanks(p);
-        let wall: bool = (rockDistance < (p[1u] - trenchFloor(p.xz)));
+        let wall: bool = (rockDistance < (p.y - trenchFloor(p.xz)));
         // Project each exposed rock face along its dominant normal so its grain
         // retains scale on roofs, frontal fractures and the near-vertical sides.
         let an: vec3<f32> = abs(n);
         // The air window opens only on facets tilted toward the observer.
         // At grazing incidence the underside returns light already in the water.
         var uv: vec2<f32> = p.xz;
-        if (wall && (an[1u] < max(an[0u], an[2u]))) {
-            if (an[0u] > an[2u]) {
+        if (wall && (an.y < max(an.x, an.z))) {
+            if (an.x > an.z) {
                 local_faceProjectionUV = p.zy;
             } else {
                 local_faceProjectionUV = p.xy;
@@ -2017,9 +2017,9 @@ fn trenchRadiance(ro: vec3<f32>, rd: vec3<f32>, time: f32, daylight: f32, weathe
         let trenchNoiseP = uv * 31f;
         let grain: f32 = trenchNoise(trenchNoiseP) * clamp(1f - pix * 5f, 0.36f, 1f);
         if wall {
-            let layers: f32 = p[1u] * 0.85f + 0.34f * p[2u] + 0.35f * p[0u] + 1.8f * coarse + 0.34f * fine;
+            let layers: f32 = p.y * 0.85f + 0.34f * p.z + 0.35f * p.x + 1.8f * coarse + 0.34f * fine;
             let joint: f32 = abs(fract(layers) - 0.5f);
-            let split_1: f32 = abs(fract(0.17f * p[2u] - 0.34f * p[1u] + 0.24f * p[0u] + 0.72f * coarse + 0.18f * fine) - 0.5f);
+            let split_1: f32 = abs(fract(0.17f * p.z - 0.34f * p.y + 0.24f * p.x + 0.72f * coarse + 0.18f * fine) - 0.5f);
             let seams: f32 = mix(0.62f, 1f, smoothstep(0.008f, 0.044f, min(joint, split_1)));
             let trenchNoiseP2 = uv * 0.7f + vec2(coarse);
             let fracture: f32 = smoothstep(0.47f, 0.71f, trenchNoise(trenchNoiseP2)) * smoothstep(0.36f, 0.59f, fine);
@@ -2027,35 +2027,35 @@ fn trenchRadiance(ro: vec3<f32>, rd: vec3<f32>, time: f32, daylight: f32, weathe
             let chips: f32 = trenchCleavage(trenchCleavageUv);
             let trenchCleavageUv2 = uv * 3.4f + vec2<f32>(0.11f, 0.19f);
             let cutLight: f32 = clamp((chips - trenchCleavage(trenchCleavageUv2)) * 2.65f, -0.37f, 0.47f);
-            let bedding: f32 = 0.34f * p[1u] + 0.115f * p[0u] + 0.074f * p[2u] + 0.44f * trenchNoise(vec2<f32>(p[2u] + 0.34f * p[1u],
-                p[1u] - 0.37f * p[2u]) * 0.14f);
+            let bedding: f32 = 0.34f * p.y + 0.115f * p.x + 0.074f * p.z + 0.44f * trenchNoise(vec2<f32>(p.z + 0.34f * p.y,
+                p.y - 0.37f * p.z) * 0.14f);
             let damp: f32 = 1f - 0.46f * exp(-9f * fract(bedding));
             let facet: f32 = (0.28f + 0.65f * coarse + 0.4f * fine + 0.21f * grain + 0.37f * fracture + cutLight) * seams * damp;
             bed = mix(vec3<f32>(0.034f, 0.056f, 0.056f), vec3<f32>(0.162f, 0.174f, 0.118f), vec3(smoothstep(0.42f, 0.79f, coarse
                 + 0.13f * fine))) * facet;
         } else {
-            let fines: f32 = trenchNoise(vec2<f32>(0.46f * p[0u] + 0.25f * p[2u], 0.19f * p[2u]) - vec2(coarse * 0.46f));
+            let fines: f32 = trenchNoise(vec2<f32>(0.46f * p.x + 0.25f * p.z, 0.19f * p.z) - vec2(coarse * 0.46f));
             let grains: f32 = 0.44f + 0.67f * fine + 0.42f * grain + 0.19f * fines;
-            let ripples: f32 = 0.5f + 0.5f * sin(4.1f * p[0u] + 1.7f * p[2u] + 5.6f * coarse + 0.7f * sin(0.7f * p[2u]));
+            let ripples: f32 = 0.5f + 0.5f * sin(4.1f * p.x + 1.7f * p.z + 5.6f * coarse + 0.7f * sin(0.7f * p.z));
             let chip: f32 = smoothstep(0.06f, 0.22f, trenchPebble(p.xz));
             bed = mix(vec3<f32>(0.178f, 0.188f, 0.147f) * grains * (0.78f + 0.4f * ripples * smoothstep(0.2f, 0.69f, fines)),
                 vec3<f32>(0.109f, 0.126f, 0.103f) * (0.66f + 0.76f * fine), vec3(chip));
         }
-        let beamDepth: f32 = clamp(-p[1u] * 0.56f, 1.3f, 8f);
+        let beamDepth: f32 = clamp(-p.y * 0.56f, 1.3f, 8f);
         let open: f32 = smoothstep(-0.31f, 0.48f, trenchBanks(p + vec3<f32>(-0.49f, 0.859f, 0.146f) * beamDepth));
         var incidence: f32 = max(0f, dot(n, vec3<f32>(-0.49f, 0.859f, 0.146f))) * open;
         if wall {
             let trenchFractalUv3 = uv * 0.27f;
             incidence = incidence * (0.33f + 0.67f * trenchFractal(trenchFractalUv3));
         }
-        let slant: f32 = trenchFractal(vec2<f32>(p[0u] + 0.48f * p[1u], p[2u] - 0.23f * p[1u]) * 0.135f + vec2<f32>(0.011f, -0.006f)
+        let slant: f32 = trenchFractal(vec2<f32>(p.x + 0.48f * p.y, p.z - 0.23f * p.y) * 0.135f + vec2<f32>(0.011f, -0.006f)
             * time);
-        let beam: f32 = smoothstep(0.27f, 0.72f, slant) * (0.72f + 0.28f * cos(0.65f * p[0u] + 0.31f * p[2u] + time * 0.16f));
-        let tile: vec2<f32> = p.xz * 1.63f + vec2<f32>(0.16f, -0.21f) * p[1u] + vec2<f32>(fine, coarse);
+        let beam: f32 = smoothstep(0.27f, 0.72f, slant) * (0.72f + 0.28f * cos(0.65f * p.x + 0.31f * p.z + time * 0.16f));
+        let tile: vec2<f32> = p.xz * 1.63f + vec2<f32>(0.16f, -0.21f) * p.y + vec2<f32>(fine, coarse);
         let cc: f32 = trenchCaustic(tile, time * 0.64f) * smoothstep(0.37f, 0.72f, coarse) * (0.25f + 0.75f * fine);
-        let opening: f32 = 1f - 0.86f * smoothstep(-6f, 9f, p[0u]);
+        let opening: f32 = 1f - 0.86f * smoothstep(-6f, 9f, p.x);
         let gate: f32 = trenchSunGate(p, time) * open;
-        let waterDepth: f32 = max(-p[1u], 0f);
+        let waterDepth: f32 = max(-p.y, 0f);
         let sunBeam: vec3<f32> = exp(vec3<f32>(0.039f, 0.025f, 0.032f) * -waterDepth);
         let lit: f32 = incidence * (0.15f + 0.7f * beam + 0.98f * cc * clear) * opening * (0.4f + 0.6f * clear);
         var albedo: vec3<f32> = bed * (vec3<f32>(0.037f, 0.116f, 0.105f) + (vec3<f32>(0.054f, 0.126f, 0.108f) + sunBeam
@@ -2072,15 +2072,15 @@ fn trenchRadiance(ro: vec3<f32>, rd: vec3<f32>, time: f32, daylight: f32, weathe
             albedo = albedo + bed * sunBeam * light * (0.11f + 0.41f * gate) * incidence;
         }
         // Settling silt thickens the long, low sightline to the foot of the rift.
-        let bottomPath: f32 = smoothstep(15f, 48f, hit) * (1f - smoothstep(-14f, -7f, 0.5f * (p[1u] + ro[1u])));
+        let bottomPath: f32 = smoothstep(15f, 48f, hit) * (1f - smoothstep(-14f, -7f, 0.5f * (p.y + ro.y)));
         let transmittance: vec3<f32> = exp((vec3<f32>(0.037f, 0.023f, 0.027f) + vec3(0.009f * storm) + vec3(0.013f * bottomPath)) * -hit);
-        var haze: vec3<f32> = deep * vec3<f32>(0.78f, 1.33f + 0.2f * storm, 1.11f) * (0.52f + 0.79f * clamp((-p[2u] + 6f) / 40f, 0f, 1f));
+        var haze: vec3<f32> = deep * vec3<f32>(0.78f, 1.33f + 0.2f * storm, 1.11f) * (0.52f + 0.79f * clamp((-p.z + 6f) / 40f, 0f, 1f));
         haze = haze + mix(vec3<f32>(0.002f, 0.013f, 0.013f), vec3<f32>(0.015f, 0.089f, 0.073f), vec3(light)) * bottomPath * exitLight;
         col = mix(haze, albedo, transmittance);
-        let apertureGlow: vec3<f32> = mix(deep, distant, vec3(smoothstep(19f, 35f, -p[2u])));
+        let apertureGlow: vec3<f32> = mix(deep, distant, vec3(smoothstep(19f, 35f, -p.z)));
         col = mix(col, apertureGlow, vec3(smoothstep(39f, 80f, hit)));
-        let recess: f32 = smoothstep(8f, 26f, -p[2u]) * exp(-0.16f * abs(p[0u] - 0.32f * p[1u] - 13f));
-        col = col + vec3<f32>(0.021f, 0.112f, 0.096f) * light * recess * (0.3f + 0.7f * smoothstep(-14f, -2f, p[1u]));
+        let recess: f32 = smoothstep(8f, 26f, -p.z) * exp(-0.16f * abs(p.x - 0.32f * p.y - 13f));
+        col = col + vec3<f32>(0.021f, 0.112f, 0.096f) * light * recess * (0.3f + 0.7f * smoothstep(-14f, -2f, p.y));
         (*visibility) = 1f - smoothstep(46f, 78f, length(p.xz));
     } else {
         if (surface < 83f) {
@@ -2108,7 +2108,7 @@ fn trenchRadiance(ro: vec3<f32>, rd: vec3<f32>, time: f32, daylight: f32, weathe
             let trenchNoiseP7 = chopUV * 2.35f + vec2(0.67f * wave) + vec2(6f);
             let ruffles: vec2<f32> = vec2<f32>(trenchNoiseSample3, trenchNoise(trenchNoiseP7)) - vec2(0.5f);
             grad = grad + (cap * 1.02f + ruffles * 0.58f);
-            let interfaceN: vec3<f32> = normalize(vec3<f32>(-grad[0u], 1f, -grad[1u]));
+            let interfaceN: vec3<f32> = normalize(vec3<f32>(-grad.x, 1f, -grad.y));
             let cosI: f32 = clamp(dot(rd, interfaceN), 0f, 1f);
             let skyWindow: f32 = smoothstep(0.617f, 0.739f, cosI);
             let glancing: f32 = smoothstep(0.13f, 0.65f, cosI);
@@ -2119,8 +2119,8 @@ fn trenchRadiance(ro: vec3<f32>, rd: vec3<f32>, time: f32, daylight: f32, weathe
                 + 0.67f * pool)));
             let interfaceColor: vec3<f32> = reflected + vec3<f32>(0.57f, 0.81f, 0.63f) * (skyWindow * (0.43f + 0.76f * pool))
                 + vec3<f32>(0.21f, 0.39f, 0.25f) * glint;
-            let haze_4: vec3<f32> = mix(deep * 0.86f, distant, vec3(0.19f + 0.57f * smoothstep(7f, 36f, -p[2u])));
-            let transmitted: f32 = exp(-surface * (0.027f + 0.013f * storm)) * smoothstep(0.09f, 0.4f, rd[1u]);
+            let haze_4: vec3<f32> = mix(deep * 0.86f, distant, vec3(0.19f + 0.57f * smoothstep(7f, 36f, -p.z)));
+            let transmitted: f32 = exp(-surface * (0.027f + 0.013f * storm)) * smoothstep(0.09f, 0.4f, rd.y);
             let surfaceLight: vec3<f32> = mix(haze_4, interfaceColor * (0.07f + light) * mix(1f, 0.47f, storm), vec3(transmitted));
             col = mix(surfaceLight, distant, vec3(smoothstep(49f, 83f, surface)));
         }
@@ -2137,15 +2137,15 @@ fn trenchRadiance(ro: vec3<f32>, rd: vec3<f32>, time: f32, daylight: f32, weathe
             let b: vec3<f32> = trenchLimb(x, time);
             let trenchTubeA = a_11;
             let slice: vec2<f32> = trenchTube(ro, rd, trenchTubeA, b, 1.16f + 0.25f * sin(x * 0.29f - time * 0.08f));
-            if (slice[0u] < closest[0u]) {
+            if (slice.x < closest.x) {
                 closest = slice;
             }
             a_11 = b;
         }
-        let shadow: f32 = visit * smoothstep(0.04f, 0.72f, closest[1u]) * smoothstep(0f, 1.1f, *travel - closest[0u]);
+        let shadow: f32 = visit * smoothstep(0.04f, 0.72f, closest.y) * smoothstep(0f, 1.1f, *travel - closest.x);
         col = mix(col, mix(deep, distant, vec3(0.13f)), vec3(shadow * 0.84f));
         if (shadow > 0.5f) {
-            (*travel) = closest[0u];
+            (*travel) = closest.x;
         }
         (*visibility) = max(*visibility, shadow);
     }
@@ -2160,8 +2160,8 @@ fn trenchRadiance(ro: vec3<f32>, rd: vec3<f32>, time: f32, daylight: f32, weathe
         if (gate_1 == 0f) {
             continue;
         }
-        let fines_1: f32 = 0.55f + 0.45f * trenchNoise(q.xz * 0.29f + vec2<f32>(0.15f, -0.19f) * q[1u] + vec2<f32>(time * 0.024f, 0f));
-        let extinction: f32 = exp(-along * (0.038f + 0.016f * storm) + min(q[1u], 0f) * 0.039f);
+        let fines_1: f32 = 0.55f + 0.45f * trenchNoise(q.xz * 0.29f + vec2<f32>(0.15f, -0.19f) * q.y + vec2<f32>(time * 0.024f, 0f));
+        let extinction: f32 = exp(-along * (0.038f + 0.016f * storm) + min(q.y, 0f) * 0.039f);
         shafts = shafts + gate_1 * fines_1 * extinction;
     }
     col = col + vec3<f32>(0.34f, 0.5f, 0.3f) * shafts * stepM * 0.109f * light * (0.32f + 0.68f * clear);
@@ -2174,13 +2174,13 @@ fn algalFronds(water: vec2<f32>, pixel: f32) -> f32 {
     let h: vec2<f32> = qValue - floor(qValue / vec2(2048f)) * vec2(2048f);
     let seed: f32 = hash12(h + vec2(3.8f));
     var leaf: vec2<f32> = fract(q) - vec2(0.5f);
-    leaf[1u] = leaf[1u] + (0.18f * (seed - 0.5f) + 0.12f * sin(leaf[0u] * 4f + seed * 5f));
+    leaf.y = leaf.y + (0.18f * (seed - 0.5f) + 0.12f * sin(leaf.x * 4f + seed * 5f));
     let reach: f32 = 0.24f + 0.18f * hash12(h + vec2(15f));
-    let envelope: f32 = smoothstep(0f, 0.14f, reach - abs(leaf[0u]));
-    let branch: f32 = fract(leaf[0u] * 4.6f + seed);
+    let envelope: f32 = smoothstep(0f, 0.14f, reach - abs(leaf.x));
+    let branch: f32 = fract(leaf.x * 4.6f + seed);
     let pairs: f32 = abs(branch - 0.5f) * 2f;
     let width: f32 = (0.018f + 0.11f * pairs * pairs) * envelope;
-    let coverage: f32 = 1f - smoothstep(-0.008f, 0.01f + min(0.06f, pixel * 0.38f), abs(leaf[1u]) - width);
+    let coverage: f32 = 1f - smoothstep(-0.008f, 0.01f + min(0.06f, pixel * 0.38f), abs(leaf.y) - width);
     return mix(envelope * coverage, 0.13f, smoothstep(0.034f, 0.17f, pixel));
 }
 
@@ -2209,9 +2209,9 @@ fn causticLight(sunFoot: vec2<f32>, wind: vec2<f32>, dx: vec2<f32>, dy: vec2<f32
         vec2<f32>(0.61f, 0.79f)) * dy * 0.21f);
     // A neighbouring slope can disperse a focused ray. Break the dimmer
     // outlines where the two wave trains diverge, keeping the bright crossings.
-    let web: f32 = smoothstep(0.36f, 0.83f, first[2u]) * (0.16f + 0.65f * second[3u]) + smoothstep(0.43f, 0.88f, second[2u]) * (0.12f
-        + 0.48f * first[3u]);
-    let nodes: f32 = smoothstep(0.38f, 0.78f, first[2u]) * smoothstep(0.38f, 0.78f, second[2u]) * 1.55f;
+    let web: f32 = smoothstep(0.36f, 0.83f, first.z) * (0.16f + 0.65f * second.w) + smoothstep(0.43f, 0.88f, second.z) * (0.12f
+        + 0.48f * first.w);
+    let nodes: f32 = smoothstep(0.38f, 0.78f, first.z) * smoothstep(0.38f, 0.78f, second.z) * 1.55f;
     return pow(clamp(web + nodes, 0f, 1.7f), 1.45f);
 }
 
@@ -2224,23 +2224,23 @@ fn shadowLayer(p: vec3<f32>, layer: i32, radius: f32, slope: f32) -> f32 {
     for (var x: i32 = -1i; x <= 1i; x += 2i) {
         for (var y: i32 = -1i; y <= 1i; y += 2i) {
             let pValue = p.xy + vec2<f32>(f32(x), f32(y)) * texel * radius;
-            let layerValue = vec4<f32>(pValue.x, pValue.y, f32(layer), p[2u] - 0.00035f - slope);
+            let layerValue = vec4<f32>(pValue.x, pValue.y, f32(layer), p.z - 0.00035f - slope);
             vis = vis + textureSampleCompare(uBoatShadow_image, uBoatShadow_sampler, vec2<f32>(layerValue.x, layerValue.y),
                 i32(layerValue.z), layerValue.w);
         }
     }
-    return mix(1f, vis * 0.25f, smoothstep(0f, 0.07f, min(min(p[0u], 1f - p[0u]), min(p[1u], 1f - p[1u]))));
+    return mix(1f, vis * 0.25f, smoothstep(0f, 0.07f, min(min(p.x, 1f - p.x), min(p.y, 1f - p.y))));
 }
 
 fn vesselLightAtRadius(world: vec3<f32>, sun: vec3<f32>, moon: vec3<f32>, radius: f32) -> vec2<f32> {
     var sunMoonVisibility: vec2<f32>;
-    let contrast: f32 = smoothstep(0f, 0.046f, max(sun[1u], moon[1u]));
+    let contrast: f32 = smoothstep(0f, 0.046f, max(sun.y, moon.y));
     if (contrast == 0f) {
         return vec2<f32>(1f, 1f);
     }
     let beam: f32 = mix(1f, shadowLayer((unnamed.uLightVP * vec4<f32>(world.x, world.y, world.z, 1f)).xyz * 0.5f + vec3(0.5f), 0i,
         radius, 0f), contrast);
-    if (sun[1u] >= moon[1u]) {
+    if (sun.y >= moon.y) {
         sunMoonVisibility = vec2<f32>(beam, 1f);
     } else {
         sunMoonVisibility = vec2<f32>(1f, beam);
@@ -2250,16 +2250,16 @@ fn vesselLightAtRadius(world: vec3<f32>, sun: vec3<f32>, moon: vec3<f32>, radius
 
 fn worksLightAt(world: vec3<f32>, normal: vec3<f32>, sun: vec3<f32>, moon: vec3<f32>) -> vec2<f32> {
     var localSunMoonVisibility: vec2<f32>;
-    let contrast: f32 = smoothstep(0f, 0.046f, max(sun[1u], moon[1u]));
+    let contrast: f32 = smoothstep(0f, 0.046f, max(sun.y, moon.y));
     if ((contrast == 0f) || (unnamed.uWorksReady < 0.5f)) {
         return vec2<f32>(1f, 1f);
     }
-    let ndl: f32 = max(dot(normal, select(moon, sun, vec3((sun[1u] >= moon[1u])))), 0f);
+    let ndl: f32 = max(dot(normal, select(moon, sun, vec3((sun.y >= moon.y)))), 0f);
     let slope: f32 = unnamed.uWorksTexel * unnamed.uWorksDepth * min(3f, sqrt(max(0f, 1f - ndl * ndl)) / max(0.25f, ndl));
     let worldValue = world + normal * unnamed.uWorksTexel;
     let p: vec3<f32> = (unnamed.uWorksLightVP * vec4<f32>(worldValue.x, worldValue.y, worldValue.z, 1f)).xyz * 0.5f + vec3(0.5f);
     let beam: f32 = mix(1f, shadowLayer(p, 1i, 0.9f, slope), contrast);
-    if (sun[1u] >= moon[1u]) {
+    if (sun.y >= moon.y) {
         localSunMoonVisibility = vec2<f32>(beam, 1f);
     } else {
         localSunMoonVisibility = vec2<f32>(1f, beam);
@@ -2273,7 +2273,7 @@ fn vesselLightAt(world: vec3<f32>, sun: vec3<f32>, moon: vec3<f32>) -> vec2<f32>
 
 // Project the surface ray onto the cloud deck before sampling transmission.
 fn deckTransmission(rel: vec3<f32>, key: vec3<f32>, lod: f32) -> f32 {
-    let reach: f32 = max(0f, unnamed.uCloudBase - rel[1u]) / max(key[1u], 0.032f);
+    let reach: f32 = max(0f, unnamed.uCloudBase - rel.y) / max(key.y, 0.032f);
     let hit: vec3<f32> = rel + key * reach;
     let skyProbeUVSample = skyProbeUV(normalize(hit));
     return textureSampleLevel(uSkyReflection_image, uSkyReflection_sampler, skyProbeUVSample, lod).w;
@@ -2281,11 +2281,11 @@ fn deckTransmission(rel: vec3<f32>, key: vec3<f32>, lod: f32) -> f32 {
 
 fn cloudLightAt(rel: vec3<f32>, sun: vec3<f32>, moon: vec3<f32>, radiance: vec2<f32>) -> vec2<f32> {
     var vis: vec2<f32> = vec2<f32>(1f, 1f);
-    if (radiance[0u] > 0f) {
-        vis[0u] = mix(0.14f, 1f, deckTransmission(rel, sun, 1.6f));
+    if (radiance.x > 0f) {
+        vis.x = mix(0.14f, 1f, deckTransmission(rel, sun, 1.6f));
     }
-    if (radiance[1u] > 0f) {
-        vis[1u] = mix(0.14f, 1f, deckTransmission(rel, moon, 1.6f));
+    if (radiance.y > 0f) {
+        vis.y = mix(0.14f, 1f, deckTransmission(rel, moon, 1.6f));
     }
     return vis;
 }
@@ -2310,7 +2310,7 @@ fn rainUnit(v: u32) -> f32 {
 // Use the seeded cell sequence rather than screen space so raindrops remain attached to the water.
 fn rainStrike(cell: vec2<f32>, time: f32, period: f32, salt: u32) -> vec4<f32> {
     let c: vec2<u32> = vec2<u32>(cell - floor(cell / vec2(period)) * vec2(period));
-    var rainHashV: u32 = c[0u] + 4099u * c[1u] + salt;
+    var rainHashV: u32 = c.x + 4099u * c.y + salt;
     let site: u32 = rainHash(&rainHashV);
     // The same site changes position and strength between successive showers.
     // Quantised rates complete integer sets of 16 strikes in the 256 s clock.
@@ -2340,7 +2340,7 @@ fn waistRiseAt(z: f32) -> f32 {
 fn wettedBeam(z: f32, y: f32, L: f32, halfBeam: f32) -> vec2<f32> {
     var localBeamSectionFactor: f32;
     let t: f32 = clamp(2f * z / L, -1f, 1f);
-    let depth: f32 = unnamed.uHullSize[1u];
+    let depth: f32 = unnamed.uHullSize.y;
     if (t > 0f) {
         localBeamSectionFactor = pow(max(0f, 1f - t * t), 0.62f);
     } else {
@@ -2354,33 +2354,33 @@ fn wettedBeam(z: f32, y: f32, L: f32, halfBeam: f32) -> vec2<f32> {
 }
 
 fn bowShoulder(p: vec3<f32>, head: ptr<function, f32>, L: f32, halfBeam: f32) -> vec4<f32> {
-    let run: f32 = 0.5f * L - p[2u];
-    let section: vec2<f32> = wettedBeam(p[2u], p[1u], L, halfBeam);
+    let run: f32 = 0.5f * L - p.z;
+    let section: vec2<f32> = wettedBeam(p.z, p.y, L, halfBeam);
     if ((*head) < 0.001f) {
         return vec4<f32>(0f, 0f, 0f, 0f);
     }
     // The free crest wraps the immersed stem and peels away on each side.
     // It continues outside the wet planking, where section.y alone is zero.
-    let stem: f32 = 0.5f * L * min(1f, 1.0342857f * pow(clamp((p[1u] / unnamed.uHullSize[1u] + 0.64f) / 0.62f, 0f, 1f), 0.33333334f));
+    let stem: f32 = 0.5f * L * min(1f, 1.0342857f * pow(clamp((p.y / unnamed.uHullSize.y + 0.64f) / 0.62f, 0f, 1f), 0.33333334f));
     let reach: f32 = min(0.07f * L, 2.2f * *head);
     let rounding: f32 = 0.13f + 0.24f * halfBeam;
-    let radial: f32 = sqrt(p[0u] * p[0u] + rounding * rounding);
-    let offset_1: f32 = 0.36f * (p[2u] - stem - reach) + 0.933f * (radial - rounding);
-    let aft: f32 = max(0f, stem - p[2u]);
+    let radial: f32 = sqrt(p.x * p.x + rounding * rounding);
+    let offset_1: f32 = 0.36f * (p.z - stem - reach) + 0.933f * (radial - rounding);
+    let aft: f32 = max(0f, stem - p.z);
     let widthFree: f32 = 0.095f + 0.12f * halfBeam + 0.035f * aft;
     let qFree: f32 = offset_1 / widthFree;
     let curl: f32 = exp(-qFree * qFree);
     let freeEnd: f32 = 1f - smoothstep(0.66f * L, 1.18f * L, aft);
     let freeHead: f32 = 0.9f * *head * freeEnd;
     let grad: f32 = -2f * qFree * curl * freeHead / widthFree;
-    let freeWave: vec4<f32> = vec4<f32>(freeHead * curl, grad * 0.933f * p[0u] / radial, grad * 0.36f, curl * freeHead / widthFree);
-    (*head) = *head * section[1u];
+    let freeWave: vec4<f32> = vec4<f32>(freeHead * curl, grad * 0.933f * p.x / radial, grad * 0.36f, curl * freeHead / widthFree);
+    (*head) = *head * section.y;
     if ((*head) < 0.001f) {
         return freeWave;
     }
     let s: f32 = max(run, 0f);
-    let x: f32 = abs(p[0u]);
-    let ridge: f32 = section[0u] + 0.045f + 0.128f * s;
+    let x: f32 = abs(p.x);
+    let ridge: f32 = section.x + 0.045f + 0.128f * s;
     let width: f32 = 0.14f + 0.16f * halfBeam + 0.059f * s;
     let q: f32 = (x - ridge) / width;
     let lip: f32 = exp(-q * q);
@@ -2392,35 +2392,35 @@ fn bowShoulder(p: vec3<f32>, head: ptr<function, f32>, L: f32, halfBeam: f32) ->
     let envelope: f32 = start * end * *head;
     let profile: f32 = lip - 0.26f * trough;
     let lateral: f32 = envelope * (-2f * q * lip + 0.78f * (q - 1.38f) * trough) / width;
-    let beamSlope: f32 = (wettedBeam(p[2u] + 0.09f, p[1u], L, halfBeam).x - section[0u]) / 0.09f;
+    let beamSlope: f32 = (wettedBeam(p.z + 0.09f, p.y, L, halfBeam).x - section.x) / 0.09f;
     let dz: f32 = -lateral * (beamSlope - 0.128f - 0.059f * q) + *head * profile * (start * 6f * fall * (1f - fall) / (0.74f * L) - end
         * 6f * rise * (1f - rise) / (0.085f * L + 0.08f));
     // A narrow seam clings to the wet planking all the way to the transom.
     let seamWidth: f32 = 0.065f + 0.11f * halfBeam + 0.012f * s;
-    let seam: f32 = (x - section[0u] - 0.026f) / seamWidth;
+    let seam: f32 = (x - section.x - 0.026f) / seamWidth;
     let rail: f32 = exp(-seam * seam);
     let railHead: f32 = *head * start * (1f - smoothstep(0.91f * L, 1.015f * L, run)) * 0.53f;
     let railSlope: f32 = -2f * seam * rail * railHead / seamWidth;
-    return freeWave + vec4<f32>(envelope * profile + rail * railHead, (lateral + railSlope) * sign(p[0u]), dz - railSlope * beamSlope,
+    return freeWave + vec4<f32>(envelope * profile + rail * railHead, (lateral + railSlope) * sign(p.x), dz - railSlope * beamSlope,
         lip * envelope / width + rail * railHead / seamWidth);
 }
 
 fn bowWave(p: vec3<f32>) -> vec4<f32> {
-    let L: f32 = 7f * unnamed.uHullSize[2u];
-    let halfBeam: f32 = 1.12f * unnamed.uHullSize[0u];
-    let gap: f32 = unnamed.uHullSize[3u];
-    if (((p[2u] > (0.66f * L)) || (p[2u] < (-0.72f * L))) || (abs(p[0u]) > (gap + halfBeam + 0.46f * L + 1.6f))) {
+    let L: f32 = 7f * unnamed.uHullSize.z;
+    let halfBeam: f32 = 1.12f * unnamed.uHullSize.x;
+    let gap: f32 = unnamed.uHullSize.w;
+    if (((p.z > (0.66f * L)) || (p.z < (-0.72f * L))) || (abs(p.x) > (gap + halfBeam + 0.46f * L + 1.6f))) {
         return vec4<f32>(0f, 0f, 0f, 0f);
     }
     if (gap < 0.01f) {
-        var bowShoulderHead: f32 = mix(unnamed.uBowHead[1u], unnamed.uBowHead[0u], smoothstep(-0.13f, 0.13f, p[0u]));
+        var bowShoulderHead: f32 = mix(unnamed.uBowHead.y, unnamed.uBowHead.x, smoothstep(-0.13f, 0.13f, p.x));
         return bowShoulder(p, &bowShoulderHead, L, halfBeam);
     }
     let port: vec3<f32> = p - vec3<f32>(gap, 0f, 0f);
     let star: vec3<f32> = p + vec3<f32>(gap, 0f, 0f);
-    var bowShoulderHead2: f32 = mix(unnamed.uBowHead[1u], unnamed.uBowHead[0u], smoothstep(-0.13f, 0.13f, port[0u]));
+    var bowShoulderHead2: f32 = mix(unnamed.uBowHead.y, unnamed.uBowHead.x, smoothstep(-0.13f, 0.13f, port.x));
     let bowShoulderSample = bowShoulder(port, &bowShoulderHead2, L, halfBeam);
-    var bowShoulderHead3: f32 = mix(unnamed.uBowHead[2u], unnamed.uBowHead[3u], smoothstep(-0.13f, 0.13f, star[0u]));
+    var bowShoulderHead3: f32 = mix(unnamed.uBowHead.z, unnamed.uBowHead.w, smoothstep(-0.13f, 0.13f, star.x));
     return bowShoulderSample + bowShoulder(star, &bowShoulderHead3, L, halfBeam);
 }
 
@@ -2499,7 +2499,7 @@ fn shadeTrack(h: ptr<function, SternTrack>, halfBeam: ptr<function, f32>, L: ptr
     if (((*h).tip * (*h).load) < 0.0005f) {
         return;
     }
-    normal = vec2<f32>(-(*h).aft[1u], (*h).aft[0u]);
+    normal = vec2<f32>(-(*h).aft.y, (*h).aft.x);
     across = dot((*h).offset, normal);
     travel = max(0f, (*h).speed * (*h).age + dot((*h).offset, (*h).aft));
     froude = (*h).speed / sqrt(9.81f * *L);
@@ -2508,7 +2508,7 @@ fn shadeTrack(h: ptr<function, SternTrack>, halfBeam: ptr<function, f32>, L: ptr
     // elongates slick ribbons, and crosswind shears surface foam leeward of the bubble core.
     alongWind = dot(unnamed.uWindDir, (*h).aft);
     crossWind = dot(unnamed.uWindDir, normal);
-    windMag = clamp(unnamed.uDaySea[1u] * 0.78f + unnamed.uGaleSea[0u] * 1.15f + smoothstep(0.45f, 3.4f, unnamed.uWaveH) * 0.58f,
+    windMag = clamp(unnamed.uDaySea.y * 0.78f + unnamed.uGaleSea.x * 1.15f + smoothstep(0.45f, 3.4f, unnamed.uWaveH) * 0.58f,
         0.05f, 1.55f);
     seaTurb = smoothstep(0.18f, 1.35f, windMag);
     calmCoherence = 1f / (1f + 0.72f * seaTurb * seaTurb);
@@ -2523,7 +2523,7 @@ fn shadeTrack(h: ptr<function, SternTrack>, halfBeam: ptr<function, f32>, L: ptr
     // one centreline, then resolve both sides from the actual transom section.
     // The twin canoe already records a separate track for each float.
     transom = *halfBeam * sqrt(max(0f, 1f - unnamed.uAftTaper * 0.978f * 0.978f));
-    if (unnamed.uHullSize[3u] > 0.01f) {
+    if (unnamed.uHullSize.w > 0.01f) {
         localTransomJetOffset = 0f;
     } else {
         localTransomJetOffset = transom * (0.55f + 0.34f * smoothstep(0f, *L, travel));
@@ -2640,12 +2640,12 @@ fn closestEmission(best: ptr<function, SternTrack>, water: ptr<function, vec2<f3
     (*best).d2_ = d2_;
     (*best).offset = offset_2;
     (*best).aft = segment * inverseSqrt(len2_);
-    (*best).age = mix((*a_12)[2u], (*b)[2u], f);
-    (*best).speed = mix((*a_12)[3u], (*b)[3u], f);
+    (*best).age = mix((*a_12).z, (*b).z, f);
+    (*best).speed = mix((*a_12).w, (*b).w, f);
     loads = mix(*loadA, *loadB, vec2(f));
-    normal = vec2<f32>(-(*best).aft[1u], (*best).aft[0u]);
-    (*best).load = mix(loads[1u], loads[0u], smoothstep(-0.18f, 0.18f, dot(offset_2, normal)));
-    (*best).asym = clamp(loads[0u] - loads[1u], -1.2f, 1.2f);
+    normal = vec2<f32>(-(*best).aft.y, (*best).aft.x);
+    (*best).load = mix(loads.y, loads.x, smoothstep(-0.18f, 0.18f, dot(offset_2, normal)));
+    (*best).asym = clamp(loads.x - loads.y, -1.2f, 1.2f);
     if *first {
         localOverrunBeforeFirstKnot = max(-raw, 0f);
     } else {
@@ -2658,7 +2658,7 @@ fn closestEmission(best: ptr<function, SternTrack>, water: ptr<function, vec2<f3
         overrunAfterLastKnot = 0f;
     }
     endDistance = (localValue + overrunAfterLastKnot) * sqrt(len2_);
-    (*best).tip = 1f - smoothstep(0.02f, 0.41f + 0.16f * unnamed.uHullSize[0u], endDistance);
+    (*best).tip = 1f - smoothstep(0.02f, 0.41f + 0.16f * unnamed.uHullSize.x, endDistance);
     return;
 
 
@@ -2667,7 +2667,7 @@ fn closestEmission(best: ptr<function, SternTrack>, water: ptr<function, vec2<f3
 fn trailFlowAt(i: i32) -> vec4<f32> {
     let v: u32 = unnamed.uTrailFlow[i / 4i][i - i32(floor(f32(i) / f32(4i))) * 4i];
     let halfSpan: vec2<f32> = (vec2<f32>(f32((v & 255u)), f32(((v >> bitcast<u32>(8u)) & 255u))) - vec2(128f)) * (1.5f
-        * unnamed.uHullSize[3u] / 127f);
+        * unnamed.uHullSize.w / 127f);
     return vec4<f32>(halfSpan.x, halfSpan.y, f32(((v >> bitcast<u32>(16u)) & 255u)) / 127.5f, f32((v >> bitcast<u32>(24u)))
         / 127.5f);
 }
@@ -2686,18 +2686,18 @@ fn foamTex(p: vec2<f32>, footprint: f32) -> f32 {
 fn basinWeight(xz: vec2<f32>, area: vec4<f32>, shape: vec4<f32>) -> f32 {
     var basinHeading: f32;
     let d: vec2<f32> = xz - area.xy;
-    if (dot(d, d) > (area[3u] * 1.46f)) {
+    if (dot(d, d) > (area.w * 1.46f)) {
         return 0f;
     }
-    let p: vec2<f32> = vec2<f32>(dot(d, shape.xy), dot(d, vec2<f32>(-shape[1u], shape[0u])) * shape[2u]);
+    let p: vec2<f32> = vec2<f32>(dot(d, shape.xy), dot(d, vec2<f32>(-shape.y, shape.x)) * shape.z);
     if (dot(p, p) < 0.0001f) {
         basinHeading = 0f;
     } else {
-        basinHeading = atan2(p[1u], p[0u]);
+        basinHeading = atan2(p.y, p.x);
     }
     let heading: f32 = basinHeading;
-    let edge: f32 = 1f + 0.12f * sin(2f * heading + shape[3u]) + 0.07f * sin(3f * heading - shape[3u]);
-    return 1f - smoothstep(area[2u], area[3u], dot(p, p) / (edge * edge));
+    let edge: f32 = 1f + 0.12f * sin(2f * heading + shape.w) + 0.07f * sin(3f * heading - shape.w);
+    return 1f - smoothstep(area.z, area.w, dot(p, p) / (edge * edge));
 }
 
 fn farSeaRegionAt(xz: ptr<function, vec2<f32>>) -> vec4<f32> {
@@ -3823,76 +3823,76 @@ fn shadeOceanSurface() {
     let vWorld1Value = vWorld_1;
     // hide water inside hull
     hullLocal = (uBoatInvValue * vec4<f32>(vWorld1Value.x, vWorld1Value.y, vWorld1Value.z, 1f)).xyz;
-    bl = vec3<f32>((abs(hullLocal[0u]) - unnamed.uHullSize[3u]) / unnamed.uHullSize[0u], hullLocal[1u] / unnamed.uHullSize[1u],
-        hullLocal[2u] / unnamed.uHullSize[2u]);
+    bl = vec3<f32>((abs(hullLocal.x) - unnamed.uHullSize.w) / unnamed.uHullSize.x, hullLocal.y / unnamed.uHullSize.y,
+        hullLocal.z / unnamed.uHullSize.z);
     // Use the same heeled, immersed section for the contact shade and water cut.
     // A vertical wall covers half the incident hemisphere at its foot.
     insideHull = false;
     blockedSky = 0f;
     wallGap = 1000f;
     wallTop = 0f;
-    let blValue = (abs(bl[2u]) < 3.497f);
+    let blValue = (abs(bl.z) < 3.497f);
     conditionAlongHullBelowHeightLimit = blValue;
     if blValue {
-        conditionAlongHullBelowHeightLimit = (bl[1u] < 1.2f);
+        conditionAlongHullBelowHeightLimit = (bl.y < 1.2f);
     }
     let phiWithinLengthAndHeight = conditionAlongHullBelowHeightLimit;
     conditionInsideHullEnvelope = phiWithinLengthAndHeight;
     if phiWithinLengthAndHeight {
-        conditionInsideHullEnvelope = (abs(bl[0u]) < (1.13f + 2.7f * unnamed.uHullSize[1u] / unnamed.uHullSize[0u]));
+        conditionInsideHullEnvelope = (abs(bl.x) < (1.13f + 2.7f * unnamed.uHullSize.y / unnamed.uHullSize.x));
     }
     if conditionInsideHullEnvelope {
-        t = bl[2u] / 3.5f;
-        keel = -0.62f * (1f - pow(abs(bl[2u]) / 3.62f, 3f)) - 0.02f;
+        t = bl.z / 3.5f;
+        keel = -0.62f * (1f - pow(abs(bl.z) / 3.62f, 3f)) - 0.02f;
         let tValue = t;
         let tValue2 = t;
         let tValue3 = t;
         let tValue4 = t;
-        waistRiseAtZ = hullLocal[2u];
+        waistRiseAtZ = hullLocal.z;
         let waistRiseAtSample = waistRiseAt(waistRiseAtZ);
         deck = 0.62f + max(tValue, 0f) * max(tValue2, 0f) * 0.36f + min(tValue3, 0f) * min(tValue4, 0f) * 0.08f + waistRiseAtSample
-            / unnamed.uHullSize[1u];
-        let blValue2 = (bl[1u] > keel);
+            / unnamed.uHullSize.y;
+        let blValue2 = (bl.y > keel);
         conditionLiesBetweenKeelAndCoaming = blValue2;
         if blValue2 {
-            conditionLiesBetweenKeelAndCoaming = (bl[1u] < (deck + unnamed.uCoaming));
+            conditionLiesBetweenKeelAndCoaming = (bl.y < (deck + unnamed.uCoaming));
         }
         if conditionLiesBetweenKeelAndCoaming {
-            hullT = pow(clamp((bl[1u] - keel) / (deck - keel), 0f, 1f), 1.1764706f);
-            hullHBZ = bl[2u];
+            hullT = pow(clamp((bl.y - keel) / (deck - keel), 0f, 1f), 1.1764706f);
+            hullHBZ = bl.z;
             let hullHBSample = hullHB(hullHBZ);
             beam = hullHBSample * pow(max(hullT * (2f - hullT), 0f), 0.3f);
-            insideHull = (abs(bl[0u]) < (beam * 0.977f));
-            wallGap = max(0f, abs(bl[0u]) - beam) * unnamed.uHullSize[0u];
-            wallTop = (deck + unnamed.uCoaming) * unnamed.uHullSize[1u];
-            height = max(0.001f, wallTop - hullLocal[1u]);
-            nearEnd = 1f - smoothstep(3.1f, 3.497f, abs(bl[2u]));
-            immersion = smoothstep(0f, 0.13f, bl[1u] - keel);
-            lateral = 1f - smoothstep(1.5f, 2.6f, wallGap / unnamed.uHullSize[1u]);
+            insideHull = (abs(bl.x) < (beam * 0.977f));
+            wallGap = max(0f, abs(bl.x) - beam) * unnamed.uHullSize.x;
+            wallTop = (deck + unnamed.uCoaming) * unnamed.uHullSize.y;
+            height = max(0.001f, wallTop - hullLocal.y);
+            nearEnd = 1f - smoothstep(3.1f, 3.497f, abs(bl.z));
+            immersion = smoothstep(0f, 0.13f, bl.y - keel);
+            lateral = 1f - smoothstep(1.5f, 2.6f, wallGap / unnamed.uHullSize.y);
             blockedSky = 0.5f * (1f - wallGap * inverseSqrt(wallGap * wallGap + height * height)) * nearEnd * immersion * lateral;
         }
     }
     // On a double canoe the spanned deck also screens skylight between the
     // floats. Its projected angular extent shrinks as the boat clears a trough.
-    deckGap = max(vec2<f32>(abs(hullLocal[0u]) - unnamed.uBridgeDeck[0u], max(unnamed.uBridgeDeck[2u] - hullLocal[2u], hullLocal[2u]
-        - unnamed.uBridgeDeck[3u])), vec2(0f));
-    let uHullSizeValue = (unnamed.uHullSize[3u] > 0f);
+    deckGap = max(vec2<f32>(abs(hullLocal.x) - unnamed.uBridgeDeck.x, max(unnamed.uBridgeDeck.z - hullLocal.z, hullLocal.z
+        - unnamed.uBridgeDeck.w)), vec2(0f));
+    let uHullSizeValue = (unnamed.uHullSize.w > 0f);
     conditionNearBridgeDeck = uHullSizeValue;
     if uHullSizeValue {
-        conditionNearBridgeDeck = (max(deckGap[0u], deckGap[1u]) < 2.6f);
+        conditionNearBridgeDeck = (max(deckGap.x, deckGap.y) < 2.6f);
     }
     nearBridge = conditionNearBridgeDeck;
-    overhead = unnamed.uBridgeDeck[1u] - hullLocal[1u];
+    overhead = unnamed.uBridgeDeck.y - hullLocal.y;
     let nearBridgeValue = nearBridge;
     let overheadValue = overhead;
     if (nearBridgeValue && (overheadValue > 0f)) {
-        let uBridgeDeck0uValue = unnamed.uBridgeDeck[0u];
-        let uBridgeDeck0uValue2 = unnamed.uBridgeDeck[0u];
+        let uBridgeDeck0uValue = unnamed.uBridgeDeck.x;
+        let uBridgeDeck0uValue2 = unnamed.uBridgeDeck.x;
         let zwValue = unnamed.uBridgeDeck.zw;
         bounds = vec4<f32>(-uBridgeDeck0uValue, uBridgeDeck0uValue2, zwValue.x, zwValue.y) - hullLocal.xxzz;
         projected = bounds * inverseSqrt(bounds * bounds + vec4(overhead * overhead));
-        deckCover = 0.23f * (projected[1u] - projected[0u]) * (projected[3u] - projected[2u]) * (1f - smoothstep(1.5f, 2.6f,
-            max(deckGap[0u], deckGap[1u])));
+        deckCover = 0.23f * (projected.y - projected.x) * (projected.w - projected.z) * (1f - smoothstep(1.5f, 2.6f,
+            max(deckGap.x, deckGap.y)));
         blockedSky = blockedSky + deckCover * (1f - blockedSky);
     }
     xz = vXZ_1;
@@ -3903,12 +3903,12 @@ fn shadeOceanSurface() {
     let farSeaRegionAtSample = farSeaRegionAt(&farSeaRegionAtXz);
     farSea = farSeaRegionAtSample;
     // Wind roughness and rain progressively restore the open-ocean surface.
-    fairSea = (1f - smoothstep(0.18f, 0.88f, max(unnamed.uGaleSea[0u], unnamed.uGaleSea[1u]))) * (1f - smoothstep(0.32f, 0.86f,
+    fairSea = (1f - smoothstep(0.18f, 0.88f, max(unnamed.uGaleSea.x, unnamed.uGaleSea.y))) * (1f - smoothstep(0.32f, 0.86f,
         unnamed.uSkyFog));
-    glass = localSea[0u] * fairSea * (0.43f + 0.57f * smoothstep(-0.12f, 0.095f, unnamed.uSunDir[1u])) * (1f - 0.5f * unnamed.uDaySea[1u]);
-    evening = localSea[1u] * fairSea * smoothstep(-0.18f, -0.025f, unnamed.uSunDir[1u]) * (1f - smoothstep(0.14f, 0.46f,
-        unnamed.uSunDir[1u])) * smoothstep(-0.34f, 0.37f, unnamed.uSunDir[0u]) * (1f - 0.82f * unnamed.uDaySea[2u]);
-    clearSea = localSea[3u] * unnamed.uDaySea[0u] * fairSea;
+    glass = localSea.x * fairSea * (0.43f + 0.57f * smoothstep(-0.12f, 0.095f, unnamed.uSunDir.y)) * (1f - 0.5f * unnamed.uDaySea.y);
+    evening = localSea.y * fairSea * smoothstep(-0.18f, -0.025f, unnamed.uSunDir.y) * (1f - smoothstep(0.14f, 0.46f,
+        unnamed.uSunDir.y)) * smoothstep(-0.34f, 0.37f, unnamed.uSunDir.x) * (1f - 0.82f * unnamed.uDaySea.z);
+    clearSea = localSea.w * unnamed.uDaySea.x * fairSea;
     // The deep pocket follows the volcanic chain, tapering out into ordinary offshore water.
     basinOffset = vWorld_1.xz - unnamed.uInkBasin.xy;
     basinUV = vec2<f32>(dot(basinOffset, vec2<f32>(0.86f, 0.51f)), dot(basinOffset, vec2<f32>(-0.51f, 0.86f))) * unnamed.uInkBasin.zw;
@@ -3919,8 +3919,8 @@ fn shadeOceanSurface() {
     // Interpolate the track on that material grid so crests carry old foam.
     bd = vWorld_1.xz - unnamed.uBoatPos.xz;
     wakeSlope = vec2<f32>(0f, 0f);
-    halfBeam = 1.12f * unnamed.uHullSize[0u];
-    hullLength = 7f * unnamed.uHullSize[2u];
+    halfBeam = 1.12f * unnamed.uHullSize.x;
+    hullLength = 7f * unnamed.uHullSize.z;
     wake = 0f;
     wakeC = 0f;
     wakeFoam = 0f;
@@ -3946,7 +3946,7 @@ fn shadeOceanSurface() {
     if conditionPassesUpperWakeBounds {
         portTrack = SternTrack(vec2<f32>(0f, 0f), vec2<f32>(0f, -1f), 1000000000f, 0f, 0f, 0f, 0f, 0f);
         starTrack = portTrack;
-        twin = (unnamed.uHullSize[3u] > 0.01f);
+        twin = (unnamed.uHullSize.w > 0.01f);
         trailFlowAtI = 0i;
         let trailFlowAtSample = trailFlowAt(trailFlowAtI);
         fa = trailFlowAtSample;
@@ -3961,8 +3961,8 @@ fn shadeOceanSurface() {
                 trailFlowAtI2 = i + 1i;
                 let trailFlowAtSample2 = trailFlowAt(trailFlowAtI2);
                 fb = trailFlowAtSample2;
-                if ((b[2u] - a_14[2u]) <= 1.1f) {
-                    first = (a_14[2u] <= (unnamed.uTrail[0i][2u] + 0.008f));
+                if ((b.z - a_14.z) <= 1.1f) {
+                    first = (a_14.z <= (unnamed.uTrail[0i][2u] + 0.008f));
                     last = (f32(i + 2i) >= unnamed.uTrailN);
                     if twin {
                         let a14Value = a_14.xy + fa.xy;
@@ -4026,13 +4026,13 @@ fn shadeOceanSurface() {
         drainage = unnamed.uWindDir * ((eddy - 0.5f) * 0.61f + (ft - 0.5f) * 0.39f);
         foamUV = (water + drainage + vec2<f32>(eddy * 0.29f, unnamed.uWorldT * 0.048f)) * 0.375f - unnamed.uWindTravel * 0.008300781f;
         film = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, foamUV, parcelDx * 0.375f, parcelDy * 0.375f);
-        grains = smoothstep(0.29f, 0.75f, ft + 0.46f * (eddy - 0.5f) + 0.3f * (film[3u] - 0.5f));
+        grains = smoothstep(0.29f, 0.75f, ft + 0.46f * (eddy - 0.5f) + 0.3f * (film.w - 0.5f));
         brokenFilm = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, foamUV * 2f + film.xy * 0.08f + vec2<f32>(0.49f, 0.12f),
             parcelDx * 0.75f, parcelDy * 0.75f);
         fineFilm = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, foamUV * 4f - brokenFilm.xy * 0.11f + vec2<f32>(0.17f, 0.63f),
             parcelDx * 1.5f, parcelDy * 1.5f);
-        cells = clamp(film[2u] * (0.26f + 0.92f * brokenFilm[3u]) + 0.52f * brokenFilm[2u] * fineFilm[3u] + 0.28f * fineFilm[2u] + 0.1f
-            * film[3u], 0f, 1f);
+        cells = clamp(film.z * (0.26f + 0.92f * brokenFilm.w) + 0.52f * brokenFilm.z * fineFilm.w + 0.28f * fineFilm.z + 0.1f
+            * film.w, 0f, 1f);
         shadeTrackH = portTrack;
         shadeTrackHalfBeam = halfBeam;
         shadeTrackL = hullLength;
@@ -4076,26 +4076,26 @@ fn shadeOceanSurface() {
         }
     }
     // Evaluate against the incident surface, before the bow lifts it.
-    bowRange = 8f * unnamed.uHullSize[2u] + unnamed.uHullSize[3u];
+    bowRange = 8f * unnamed.uHullSize.z + unnamed.uHullSize.w;
     if (dot(bd, bd) < (bowRange * bowRange)) {
         // Horizontal displacement moves water through a fixed rock survey.
         // Sample at the actual surface position, including inside the arch.
-        local = hullLocal - unnamed.uBoatInv[1].xyz * (vWorld_1[1u] - vH_1);
+        local = hullLocal - unnamed.uBoatInv[1].xyz * (vWorld_1.y - vH_1);
         bowWaveP = local;
         let bowWaveSample = bowWave(bowWaveP);
         ridge = bowWaveSample;
         port = vec2<f32>(unnamed.uBoatInv[0][0u], unnamed.uBoatInv[2][0u]);
         fore = vec2<f32>(unnamed.uBoatInv[0][2u], unnamed.uBoatInv[2][2u]);
-        wakeSlope = wakeSlope - (port * ridge[1u] + fore * ridge[2u]);
-        lip = smoothstep(0.045f, 0.42f, ridge[3u]);
+        wakeSlope = wakeSlope - (port * ridge.y + fore * ridge.z);
+        lip = smoothstep(0.045f, 0.42f, ridge.w);
         // Fresh beads lie on displaced water parcels. The advancing crest
         // successively picks them up and leaves them behind along the planking.
         bubbles = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, vXZ_1 * 0.5f, parcelDx * 0.5f, parcelDy * 0.5f);
-        flecks = smoothstep(0.32f, 0.68f, 0.51f * ft + 0.49f * bubbles[3u] + 0.33f * bubbles[2u]);
+        flecks = smoothstep(0.32f, 0.68f, 0.51f * ft + 0.49f * bubbles.w + 0.33f * bubbles.z);
         wakeFoam = max(wakeFoam, lip * (0.17f + 0.72f * flecks));
         wake = max(wake, 0.54f * lip);
     }
-    if (unnamed.uSunDir[1u] >= unnamed.uMoonDir[1u]) {
+    if (unnamed.uSunDir.y >= unnamed.uMoonDir.y) {
         localActiveLightDirection = unnamed.uSunDir;
     } else {
         localActiveLightDirection = unnamed.uMoonDir;
@@ -4103,7 +4103,7 @@ fn shadeOceanSurface() {
     // Grazing sunlight or moonlight can disappear behind the next wave.
     // Follow the same direct source used by the vessel's shadow map.
     key = localActiveLightDirection;
-    grazingKey = (1f - smoothstep(0.22f, 0.42f, key[1u])) * smoothstep(-0.018f, 0.008f, key[1u]);
+    grazingKey = (1f - smoothstep(0.22f, 0.42f, key.y)) * smoothstep(-0.018f, 0.008f, key.y);
     keyBearing = key.xz / vec2(max(0.001f, length(key.xz)));
     upwaveSlope = vec3<f32>(0f, 0f, 0f);
     N = vec3<f32>(0f, 1f, 0f);
@@ -4120,41 +4120,41 @@ fn shadeOceanSurface() {
             let i20Value = (i_20 == 16i);
             conditionSkipInactiveBand = i20Value;
             if i20Value {
-                conditionSkipInactiveBand = (w[3u] == 0f);
+                conditionSkipInactiveBand = (w.w == 0f);
             }
             if conditionSkipInactiveBand {
                 break;
             }
-            lod = smoothstep(1.5f * fp, 5f * fp, w2_[3u]);
-            th = w[2u] * dot(w.xy, xz) + w2_[2u];
+            lod = smoothstep(1.5f * fp, 5f * fp, w2_.w);
+            th = w.z * dot(w.xy, xz) + w2_.z;
             s = sin(th);
             c = cos(th);
-            kA = w[2u] * w[3u] * lod;
-            qk = w2_[0u] * kA * s;
-            bound = w2_[1u] * smoothstep(5f * fp, 10f * fp, w2_[3u]);
+            kA = w.z * w.w * lod;
+            qk = w2_.x * kA * s;
+            bound = w2_.y * smoothstep(5f * fp, 10f * fp, w2_.w);
             let kAValue = kA;
             waveProfileS = s;
             waveProfileC = c;
             waveProfileShape = bound;
             let waveProfileSample = waveProfile(waveProfileS, waveProfileC, waveProfileShape);
             dh = kAValue * waveProfileSample.y;
-            N[0u] = N[0u] - w[0u] * dh;
-            N[2u] = N[2u] - w[1u] * dh;
-            N[1u] = N[1u] - qk;
+            N.x = N.x - w.x * dh;
+            N.z = N.z - w.y * dh;
+            N.y = N.y - qk;
             if (grazingKey > 0.001f) {
                 // Exponentially average the rise toward the light over three reaches.
                 // For sin(phase+k*x), that slope is k*(cos(phase)-k*r*sin(phase))/(1+(k*r)^2).
                 along = dot(w.xy, keyBearing);
-                q = vec3<f32>(0.85f, 3.6f, 16f) * (w[2u] * along);
+                q = vec3<f32>(0.85f, 3.6f, 16f) * (w.z * along);
                 upwaveSlope = upwaveSlope + (vec3(c) - q * s) * (kA * along) / (vec3(1f) + q * q);
             }
             if (i_20 == 2i) {
                 oceanSwell = N;
             }
-            jxx = jxx - qk * w[0u] * w[0u];
-            jzz = jzz - qk * w[1u] * w[1u];
-            jxz = jxz - qk * w[0u] * w[1u];
-            shoulder = shoulder + w2_[0u] * kA * (0.39f * s + 0.92f * c);
+            jxx = jxx - qk * w.x * w.x;
+            jzz = jzz - qk * w.y * w.y;
+            jxz = jxz - qk * w.x * w.y;
+            shoulder = shoulder + w2_.x * kA * (0.39f * s + 0.92f * c);
             continue;
         } else {
             break;
@@ -4186,8 +4186,8 @@ fn shadeOceanSurface() {
     warp2_ = vec2<f32>(pnoiseSample4, pnoiseSample5) - vec2(0.5f);
     // In light air the first short ripples appear in separate wind patches.
     // A passing swell and the disturbed water behind the boat stay mobile.
-    lightAir = unnamed.uDaySea[0u] * (1f - smoothstep(0.33f, 0.87f, unnamed.uDaySea[1u])) * (1f - max(glass, evening));
-    breath = smoothstep(0.006f, 0.24f, unnamed.uDaySea[1u]) * smoothstep(0.38f, 0.62f, gust + 0.36f * warp[0u] + 0.13f * warp[1u]);
+    lightAir = unnamed.uDaySea.x * (1f - smoothstep(0.33f, 0.87f, unnamed.uDaySea.y)) * (1f - max(glass, evening));
+    breath = smoothstep(0.006f, 0.24f, unnamed.uDaySea.y) * smoothstep(0.38f, 0.62f, gust + 0.36f * warp.x + 0.13f * warp.y);
     windSkin = mix(1f, 0.07f + 1.76f * breath, lightAir);
     // Falling rain dissipates the short wind waves fastest in the absence of
     // a strong wind. The longer waves and the separate impact rings survive.
@@ -4197,34 +4197,34 @@ fn shadeOceanSurface() {
     // The two horizontal tangents shear across each other where a crossing sea folds.
     // The change in the actual mesh elevation includes both the refracted
     // phase gradient and the amplitude gradient at the edge of a reef shadow.
-    screenSlope = vec2<f32>(dpdx(vShoreSwell_1[2u]), dpdy(vShoreSwell_1[2u]));
-    parcelArea = parcelDx[0u] * parcelDy[1u] - parcelDx[1u] * parcelDy[0u];
+    screenSlope = vec2<f32>(dpdx(vShoreSwell_1.z), dpdy(vShoreSwell_1.z));
+    parcelArea = parcelDx.x * parcelDy.y - parcelDx.y * parcelDy.x;
     if (abs(parcelArea) > 0.0000001f) {
-        localCoastSlopeFromFootprint = (vec2<f32>(parcelDy[1u], -parcelDy[0u]) * screenSlope[0u] + vec2<f32>(-parcelDx[1u], parcelDx[0u])
-            * screenSlope[1u]) / vec2(parcelArea);
+        localCoastSlopeFromFootprint = (vec2<f32>(parcelDy.y, -parcelDy.x) * screenSlope.x + vec2<f32>(-parcelDx.y, parcelDx.x)
+            * screenSlope.y) / vec2(parcelArea);
     } else {
         localCoastSlopeFromFootprint = vec2<f32>(0f, 0f);
     }
     shoreSlope = localCoastSlopeFromFootprint;
     let nComponents = N.xz - (vSetSlope_1 + shoreSlope);
-    N[0u] = nComponents.x;
-    N[2u] = nComponents.y;
+    N.x = nComponents.x;
+    N.z = nComponents.y;
     let oceanSwellComponents = oceanSwell.xz - shoreSlope;
-    oceanSwell[0u] = oceanSwellComponents.x;
-    oceanSwell[2u] = oceanSwellComponents.y;
-    analytic = vec3<f32>(N[0u] * jzz - N[2u] * jxz, J, N[2u] * jxx - N[0u] * jxz);
-    N = mix(N, analytic, vec3(unnamed.uGaleSea[0u]));
-    let nComponents2 = N.xz - vPassageFace_1.xy * N[1u];
-    N[0u] = nComponents2.x;
-    N[2u] = nComponents2.y;
-    let oceanSwellComponents2 = oceanSwell.xz - vPassageFace_1.xy * oceanSwell[1u];
-    oceanSwell[0u] = oceanSwellComponents2.x;
-    oceanSwell[2u] = oceanSwellComponents2.y;
+    oceanSwell.x = oceanSwellComponents.x;
+    oceanSwell.z = oceanSwellComponents.y;
+    analytic = vec3<f32>(N.x * jzz - N.z * jxz, J, N.z * jxx - N.x * jxz);
+    N = mix(N, analytic, vec3(unnamed.uGaleSea.x));
+    let nComponents2 = N.xz - vPassageFace_1.xy * N.y;
+    N.x = nComponents2.x;
+    N.z = nComponents2.y;
+    let oceanSwellComponents2 = oceanSwell.xz - vPassageFace_1.xy * oceanSwell.y;
+    oceanSwell.x = oceanSwellComponents2.x;
+    oceanSwell.z = oceanSwellComponents2.y;
     let nComponents3 = N.xz + wakeSlope;
-    N[0u] = nComponents3.x;
-    N[2u] = nComponents3.y;
+    N.x = nComponents3.x;
+    N.z = nComponents3.y;
     swellNormal = normalize(N);
-    movingSea = max(unnamed.uDaySea[0u] * unnamed.uDaySea[1u], unnamed.uGaleSea[0u]) * (1f - smoothstep(0.36f, 0.88f, glass)) * (1f
+    movingSea = max(unnamed.uDaySea.x * unnamed.uDaySea.y, unnamed.uGaleSea.x) * (1f - smoothstep(0.36f, 0.88f, glass)) * (1f
         - 0.83f * evening);
     windFace = smoothstep(-0.15f, 0.26f, dot(swellNormal.xz, unnamed.uWindDir));
     crestLoad = smoothstep(0.018f, 0.24f, 1f - J);
@@ -4242,11 +4242,11 @@ fn shadeOceanSurface() {
         let rippleDy = parcelDy / unnamed.uRippleTile;
         let rippleSlope = textureSampleGrad(uRippleSlope_image, uRippleSlope_sampler, rippleUV, rippleDx, rippleDy);
         let rippleCrest = textureSampleGrad(uRippleCrest_image, uRippleCrest_sampler, rippleUV, rippleDx, rippleDy);
-        let rippleAmplitude = (capillary + wake * 0.7f + wakeC * 0.45f) * (0.78f + 0.32f * (warp[0u] + 0.45f * warp2_[1u]));
+        let rippleAmplitude = (capillary + wake * 0.7f + wakeC * 0.45f) * (0.78f + 0.32f * (warp.x + 0.45f * warp2_.y));
         let lean = 0.28f * movingSea * (0.2f + 0.8f * packetCover);
         let ripple = (rippleSlope.xy + lean * rippleSlope.zw) * rippleAmplitude;
-        N[0u] = N[0u] - ripple.x;
-        N[2u] = N[2u] - ripple.y;
+        N.x = N.x - ripple.x;
+        N.z = N.z - ripple.y;
         carrierSlope = carrierSlope + rippleCrest.xy * rippleAmplitude;
         capRidge = capRidge + rippleCrest[2u] * rippleAmplitude * (0.2f + 0.8f * windFace);
         unresolvedVariance = unresolvedVariance
@@ -4259,26 +4259,26 @@ fn shadeOceanSurface() {
             w2 = unnamed.uW2_[i_21];
             // Short crests lose coherence across their width. At grazing angles a
             // pixel can span several crest lengths even when its along-wave phase is constant.
-            transverse = vec2<f32>(-w_5[1u], w_5[0u]);
-            cycles = vec2<f32>(dot(w_5.xy, parcelDx), dot(w_5.xy, parcelDy)) / vec2(w2[3u]);
-            breadth = vec2<f32>(dot(transverse, parcelDx), dot(transverse, parcelDy)) * 0.18f / vec2(w2[3u]);
+            transverse = vec2<f32>(-w_5.y, w_5.x);
+            cycles = vec2<f32>(dot(w_5.xy, parcelDx), dot(w_5.xy, parcelDy)) / vec2(w2.w);
+            breadth = vec2<f32>(dot(transverse, parcelDx), dot(transverse, parcelDy)) * 0.18f / vec2(w2.w);
             // At arm's length an impact has a short dimple, a travelling capillary
             // crest and a weaker follower. The next drop does not strike the same spot.
             footprint = max(abs(cycles), abs(breadth));
-            frequency = max(footprint[0u], footprint[1u]);
+            frequency = max(footprint.x, footprint.y);
             power = dot(cycles, cycles) + dot(breadth, breadth);
             directionalLod = exp2(-2.37f * power) * (1f - smoothstep(0.29f, 0.59f, frequency));
             // Centimetre packets end across their crests as well as along their
             // bearing. Filter them over the full pixel before their intersections
             // resolve into rows of dots; longer trains retain a directional response.
-            capillaryLod = smoothstep(2.5f * fp, 9f * fp, w2[3u]);
-            lod_3 = mix(capillaryLod, directionalLod, smoothstep(0.22f, 0.58f, w2[3u]));
+            capillaryLod = smoothstep(2.5f * fp, 9f * fp, w2.w);
+            lod_3 = mix(capillaryLod, directionalLod, smoothstep(0.22f, 0.58f, w2.w));
             band = f32(i_21 - 17i);
             // Keep the directional metre waves, then hand the shorter crests to the
             // filtered high-precision spectral cascades so crossing trains never form a lattice.
             bend = dot(transverse, warp) + 0.45f * dot(w_5.xy, warp2_);
             bandWeight = mix(0.76f, 0.22f, smoothstep(3f, 11f, band));
-            slopeAmplitude = w_5[2u] * w_5[3u] * bandWeight * (capillary + wake * 0.7f + wakeC * 0.45f) * (0.78f + 0.32f * bend);
+            slopeAmplitude = w_5.z * w_5.w * bandWeight * (capillary + wake * 0.7f + wakeC * 0.45f) * (0.78f + 0.32f * bend);
             unresolvedVariance = unresolvedVariance + 0.5f * slopeAmplitude * slopeAmplitude * (1f - lod_3 * lod_3);
             if (lod_3 == 0f) {
                 continue;
@@ -4286,7 +4286,7 @@ fn shadeOceanSurface() {
             // The two scales are sampled in water coordinates so the flashes move
             // with the surface, including when the floating origin is shifted.
             drift = mix(0.72f, 1.28f, smoothstep(0f, 15f, band));
-            th_1 = w_5[2u] * dot(w_5.xy, xz) + w2[2u] + drift * bend;
+            th_1 = w_5.z * dot(w_5.xy, xz) + w2.z + drift * bend;
             c_7 = cos(th_1);
             kA_1 = slopeAmplitude * lod_3;
             if (i_21 < 22i) {
@@ -4301,8 +4301,8 @@ fn shadeOceanSurface() {
                 carrierSlope = carrierSlope + slope;
             }
             let nComponents4 = N.xz - slope;
-            N[0u] = nComponents4.x;
-            N[2u] = nComponents4.y;
+            N.x = nComponents4.x;
+            N.z = nComponents4.y;
             continue;
         } else {
             break;
@@ -4365,36 +4365,36 @@ fn shadeOceanSurface() {
     sUltra = localDetailUltraSlope;
     mediumSlope = sMacro * 0.46f + sMedA * 0.48f + sMedB * 0.34f;
     facetSlope = sCapA * 0.52f + sCapB * 0.4f + sMicro * 0.5f + sUltra * 0.44f;
-    seaWind = max(unnamed.uDaySea[1u], unnamed.uGaleSea[0u]);
+    seaWind = max(unnamed.uDaySea.y, unnamed.uGaleSea.x);
     energy = capillary * (1f - 0.42f * beaten) * (1f - 0.85f * unnamed.uMirror);
     unresolvedVariance = unresolvedVariance + 0.016f * smoothstep(0.035f, 0.38f, fp) * energy * seaWind;
     lane = smoothstep(0.18f, 0.78f, gust);
     shortWeight = 0.76f + 0.22f * lane + 0.12f * min(1f, wake + wakeC);
-    N = mix(N, normalize(mix(swellNormal, normalize(N), vec3(shortWeight))), vec3(unnamed.uDaySea[0u]));
+    N = mix(N, normalize(mix(swellNormal, normalize(N), vec3(shortWeight))), vec3(unnamed.uDaySea.x));
     rippleExposure = mix(0.44f, 1.18f, packetCover) * (0.7f + 0.3f * crestLoad);
     fairSlope = mediumSlope * (0.46f + 0.52f * rippleExposure) + facetSlope * (0.46f + 0.56f * windFace) * (0.68f + 0.32f * lane);
     galeSlope = mediumSlope * 0.84f + facetSlope * 0.8f;
-    if (unnamed.uGaleSea[0u] > 0.001f) {
+    if (unnamed.uGaleSea.x > 0.001f) {
         // Wind-sheared capillary striations racing across steep storm wave faces.
-        windAcross = vec2<f32>(-unnamed.uWindDir[1u], unnamed.uWindDir[0u]);
+        windAcross = vec2<f32>(-unnamed.uWindDir.y, unnamed.uWindDir.x);
         shearAxis = unnamed.uWindDir * dot(facetSlope, unnamed.uWindDir) * 1.38f + windAcross * dot(facetSlope, windAcross) * 0.72f;
-        galeSlope = mix(galeSlope, mediumSlope * 0.82f + shearAxis * 0.88f, vec2(unnamed.uGaleSea[0u] * 0.65f));
+        galeSlope = mix(galeSlope, mediumSlope * 0.82f + shearAxis * 0.88f, vec2(unnamed.uGaleSea.x * 0.65f));
     }
-    seaSlope = mix(fairSlope, galeSlope, vec2(unnamed.uGaleSea[0u]));
+    seaSlope = mix(fairSlope, galeSlope, vec2(unnamed.uGaleSea.x));
     seaSlope = seaSlope * inverseSqrt(1f + 0.65f * dot(seaSlope, seaSlope));
     // Weather and light vary continuously. The same moving facets survive
     // dawn and dusk; wind, shelter and the mirror sea control their strength.
-    nightAmp = energy * (0.16f + 0.64f * unnamed.uDaySea[1u]) * (1f - 0.85f * max(glass, evening * 0.7f));
-    dayAmp = windSkin * (1f - 0.42f * beaten) * mix(0.4f, 1.06f, unnamed.uDaySea[1u]) * (0.55f + 0.45f * movingSea);
+    nightAmp = energy * (0.16f + 0.64f * unnamed.uDaySea.y) * (1f - 0.85f * max(glass, evening * 0.7f));
+    dayAmp = windSkin * (1f - 0.42f * beaten) * mix(0.4f, 1.06f, unnamed.uDaySea.y) * (0.55f + 0.45f * movingSea);
     galeAmp = (1f - 0.46f * beaten) * (0.68f + 0.32f * smoothstep(-0.16f, 0.26f, dot(swellNormal.xz, unnamed.uWindDir)));
-    amplitude = mix(mix(nightAmp, dayAmp, unnamed.uDaySea[0u]), galeAmp, unnamed.uGaleSea[0u]);
+    amplitude = mix(mix(nightAmp, dayAmp, unnamed.uDaySea.x), galeAmp, unnamed.uGaleSea.x);
     // Rising micro-bubbles and surface shear damp fine wind capillaries inside the aged wake scar.
     scarDamp = 1f - 0.48f * wakeScar;
     let nComponents5 = N.xz - seaSlope * (amplitude * scarDamp);
-    N[0u] = nComponents5.x;
-    N[2u] = nComponents5.y;
+    N.x = nComponents5.x;
+    N.z = nComponents5.y;
     capRidge = capRidge + length(facetSlope) * 0.16f * windFace * movingSea * (1f - smoothstep(0.06f, 0.5f, fp)) * scarDamp;
-    if (unnamed.uGaleSea[0u] > 0.001f) {
+    if (unnamed.uGaleSea.x > 0.001f) {
         crossSea = mat2x2<f32>(vec2<f32>(2f, 1f), vec2<f32>(-1f, 2f));
         otherUV = crossSea * ((xz - unnamed.uWindTravel * 0.125f) * 0.0625f) + warp * 0.031f + vec2<f32>(0.311f, 0.727f);
         folded = textureSample(uSeaFilm_image, uSeaFilm_sampler, otherUV);
@@ -4426,8 +4426,8 @@ fn shadeOceanSurface() {
                     rainStrikeSalt = select(1039u, 157u, (layerValue2 == 0i));
                     let rainStrikeSample = rainStrike(rainStrikeCell, rainStrikeTime, rainStrikePeriod, rainStrikeSalt);
                     hit = rainStrikeSample;
-                    alive = smoothstep(hit[3u] * 0.94f, hit[3u] * 0.94f + 0.057f, unnamed.uRain);
-                    t_10 = hit[2u];
+                    alive = smoothstep(hit.w * 0.94f, hit.w * 0.94f + 0.057f, unnamed.uRain);
+                    t_10 = hit.z;
                     let t10Value = t_10;
                     let aliveValue = alive;
                     if ((t10Value <= 0f) || (aliveValue < 0.001f)) {
@@ -4442,10 +4442,10 @@ fn shadeOceanSurface() {
                     // The mirror already contains the channel. An extended cloud source
                     // reaches rough facets and bubbles outside that sharp reflection.
                     delta = localDropletOffset;
-                    drift_3 = 0.025f * smoothstep(0f, 0.5f, t_10) * unnamed.uGaleSea[0u];
+                    drift_3 = 0.025f * smoothstep(0f, 0.5f, t_10) * unnamed.uGaleSea.x;
                     delta = delta - unnamed.uWindDir * drift_3;
-                    size = fract((hit[0u] * 0.79f + hit[1u]) * 13.1f);
-                    delta = delta - unnamed.uWindDir * dot(delta, unnamed.uWindDir) * 0.24f * unnamed.uGaleSea[0u];
+                    size = fract((hit.x * 0.79f + hit.y) * 13.1f);
+                    delta = delta - unnamed.uWindDir * dot(delta, unnamed.uWindDir) * 0.24f * unnamed.uGaleSea.x;
                     r = max(0.002f, length(delta));
                     pace = select(0.29f, 0.34f, (layer == 0i)) * (0.84f + 0.27f * size);
                     // Filter the solid angle subtended by this water pixel. Differentiate
@@ -4463,16 +4463,16 @@ fn shadeOceanSurface() {
                     dimple = t_10 * exp(-19f * t_10 - 950f * r * r) * 19f;
                     // A new crown is round. As it spreads over a sloping wave the
                     // windward arc steepens and the travelling ripple loses sections.
-                    angle = dot(radial, (hit.xy - vec2(0.5f)) * 17f + vec2<f32>(3f, 1.8f)) + hit[3u] * 11f;
+                    angle = dot(radial, (hit.xy - vec2(0.5f)) * 17f + vec2<f32>(3f, 1.8f)) + hit.w * 11f;
                     lee = dot(radial, unnamed.uWindDir + swellNormal.xz * 1.7f);
                     arc = smoothstep(-0.34f, 0.49f, 0.78f * sin(angle) + 0.57f * lee);
                     fray = smoothstep(0.011f, 0.061f, radius) * min(1f, 0.24f + 0.64f * shear + 0.32f * unnamed.uRain);
                     arcCover = mix(1f, 0.035f + 0.965f * arc, fray);
                     impulse = alive * skirt * spread / sigma * arcCover;
-                    strength = select(0.23f, 0.32f, (layer == 0i)) * (0.78f + 0.3f * hit[3u]) * impulse;
+                    strength = select(0.23f, 0.32f, (layer == 0i)) * (0.78f + 0.3f * hit.w) * impulse;
                     let nComponents6 = N.xz + radial * (crests * smoothstep(0.004f, 0.048f, t_10) - dimple) * strength;
-                    N[0u] = nComponents6.x;
-                    N[2u] = nComponents6.y;
+                    N.x = nComponents6.x;
+                    N.z = nComponents6.y;
                     // The face turned to the bright sky catches a short crescent; a new
                     // crown catches all bearings briefly while draining back into the sea.
                     bright = unnamed.uSunDir.xz * 0.59f + V.xz + vec2<f32>(0.002f, 0.001f);
@@ -4504,8 +4504,8 @@ fn shadeOceanSurface() {
         rainGrain = rainGrain + transpose(crossWind) * (textureSample(uSeaFilm_image, uSeaFilm_sampler, crossWind * field
             + vec2<f32>(-0.0625f, 0.125f) * filmTime).xy - vec2(0.5f)) * 0.34f;
         let nComponents7 = N.xz + rainGrain * (0.056f + 0.28f * shower) * unnamed.uRain * (1f - smoothstep(0.34f, 1.1f, footprint_2));
-        N[0u] = nComponents7.x;
-        N[2u] = nComponents7.y;
+        N.x = nComponents7.x;
+        N.z = nComponents7.y;
     }
     N = normalize(N);
     // --- islands: shallows & shore surf ---
@@ -4535,11 +4535,11 @@ fn shadeOceanSurface() {
             if (r_3 > (R * 1.6f + 300f)) {
                 continue;
             }
-            th_2 = atan2(dv[1u], dv[0u]);
+            th_2 = atan2(dv.y, dv.x);
             a_15 = unnamed.uIslB[i_22];
             p = unnamed.uIslC[i_22];
-            sh = 1f + a_15[0u] * sin(2f * th_2 + p[0u]) + a_15[1u] * sin(3f * th_2 + p[1u]) + a_15[2u] * sin(5f * th_2 + p[2u])
-                + a_15[3u] * sin(7f * th_2 + p[3u]);
+            sh = 1f + a_15.x * sin(2f * th_2 + p.x) + a_15.y * sin(3f * th_2 + p.y) + a_15.z * sin(5f * th_2 + p.z)
+                + a_15.w * sin(7f * th_2 + p.w);
             dd = (r_3 / (R * sh) - 1f) * R;
             if (unnamed.uIslA[i_22][3u] < 0f) {
                 blackSilt = max(blackSilt, exp(-max(dd, 0f) / (23f + R * 0.36f)));
@@ -4553,12 +4553,12 @@ fn shadeOceanSurface() {
                 let uSurveyLayerValue = vec3<f32>(local26Value.x, local26Value.y, f32(unnamed.uSurveyLayer[i_22].value.x - 1i));
                 survey = textureSampleLevel(uShoreSurvey_image, uShoreSurvey_sampler, vec2<f32>(uSurveyLayerValue.x,
                     uSurveyLayerValue.y), i32(uSurveyLayerValue.z), 0f);
-                bed = survey[0u] * 20f + -9f;
+                bed = survey.x * 20f + -9f;
                 // Follow the view through the moving film to each fish's own depth.
-                d = (survey[1u] - 0.5f) * 80f;
+                d = (survey.y - 0.5f) * 80f;
                 // Longer rays through the trough lose more red; thin raised shoulders
                 // scatter more of the sky back toward the eye.
-                depth = max(0f, vWorld_1[1u] - bed);
+                depth = max(0f, vWorld_1.y - bed);
                 rockBottom = max(rockBottom, exp(-depth * 0.22f) * (1f - smoothstep(19f, 37f, d)));
                 let bedValue = bed;
                 let depthValue = depth;
@@ -4566,7 +4566,7 @@ fn shadeOceanSurface() {
                     ray = refract(-V, N, 0.75f);
                     // Longer paths absorb red and green light. The blue of deep water
                     // is visible between the green sunlit shoulders, including in shade.
-                    path = depth / max(0.36f, -ray[1u]);
+                    path = depth / max(0.36f, -ray.y);
                     bedUV = (localIslandRelativeXZ + ray.xz * path) / vec2(3.4f * R) + vec2(0.5f);
                     let bedUVValue = bedUV;
                     let uSurveyLayerValue2 = vec3<f32>(bedUVValue.x, bedUVValue.y, f32(unnamed.uSurveyLayer[i_22].value.x - 1i));
@@ -4579,7 +4579,7 @@ fn shadeOceanSurface() {
                         shallow = visibility;
                         bedWindow = window;
                         bedPath = path;
-                        bedDepth = path * -ray[1u];
+                        bedDepth = path * -ray.y;
                         bedOffset = ray.xz * path;
                         bedPoint = localIslandRelativeXZ + bedOffset;
                         bedRock = 1f;
@@ -4602,7 +4602,7 @@ fn shadeOceanSurface() {
                     // Let coherent swell shape this illumination before adding sharp sun glints.
                     exposure = 0.28f + 0.72f * facing;
                     foot = vWorld_1.xz - seaward * d;
-                    swell = unnamed.uW[0i][2u] * dot(unnamed.uW[0i].xy, foot) + unnamed.uW2_[0i][2u] + vShoreSwell_1[0u];
+                    swell = unnamed.uW[0i][2u] * dot(unnamed.uW[0i].xy, foot) + unnamed.uW2_[0i][2u] + vShoreSwell_1.x;
                     crossing = unnamed.uW[1i][2u] * dot(unnamed.uW[1i].xy, foot) + unnamed.uW2_[1i][2u];
                     pnoiseP11 = (localIslandRelativeXZ + warp * 0.91f) * 0.1875f;
                     pnoiseP12 = vec2<f32>(64f, 64f);
@@ -4622,16 +4622,16 @@ fn shadeOceanSurface() {
                     runoff = seaward * (cycle * (1f - cycle) * 6.2f + unnamed.uWaveH * 0.6f * sin(swell));
                     uv = (localIslandRelativeXZ - runoff + warp * 0.75f) * 0.25f;
                     film_1 = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, uv, waterDx * 0.25f, waterDy * 0.25f);
-                    pockets = smoothstep(0.25f, 0.74f, 0.45f * cove + 0.33f * fissures + 0.22f * film_1[3u]);
-                    web = clamp(0.94f * film_1[2u] + 0.43f * film_1[3u], 0f, 1f);
+                    pockets = smoothstep(0.25f, 0.74f, 0.45f * cove + 0.33f * fissures + 0.22f * film_1.w);
+                    web = clamp(0.94f * film_1.z + 0.43f * film_1.w, 0f, 1f);
                     reach = exp(-max(d, 0f) / (width * (0.6f + 0.61f * facing)));
                     wash = smoothstep(0.035f, 0.18f, cycle) * (1f - smoothstep(0.25f, 0.81f, cycle)) * (0.1f + 0.9f * web);
-                    contact = exp(-abs(d - vWorld_1[1u] * 1.7f) / (2.4f + run)) * smoothstep(0.13f, 0.71f, pockets + 0.24f
+                    contact = exp(-abs(d - vWorld_1.y * 1.7f) / (2.4f + run)) * smoothstep(0.13f, 0.71f, pockets + 0.24f
                         * sin(swell)) * (0.35f + 0.65f * web);
                     veil = reach * exposure * (1.38f * front_5 * (0.24f + 0.76f * pockets) + wash * (0.24f + 0.91f * pockets))
                         + contact * 1.1f;
                     waterline = 1f - smoothstep(2.5f + 2.1f * run, 5f + 2.8f * run, depth);
-                    energy_1 = waterline * clamp(1f + vShoreSwell_1[1u], 0.2f, 1.35f) * smoothstep(0.045f, 0.43f, run) * (1f
+                    energy_1 = waterline * clamp(1f + vShoreSwell_1.y, 0.2f, 1.35f) * smoothstep(0.045f, 0.43f, run) * (1f
                         - smoothstep(16f, 54f, fp));
                     rockFoam = max(rockFoam, clamp(veil, 0f, 1f) * energy_1 * mix(1f, 0.6f, smoothstep(1.4f, 7.5f, fp)));
                     // A shoaling crest leans toward its bank; the longer rear shoulder
@@ -4641,19 +4641,19 @@ fn shadeOceanSurface() {
                 }
                 continue;
             }
-            depth_4 = max(0f, vWorld_1[1u] + 0.3f + 0.18f * dd);
+            depth_4 = max(0f, vWorld_1.y + 0.3f + 0.18f * dd);
             if (depth_4 > 20f) {
                 continue;
             }
             ray_6 = refract(-V, N, 0.75f);
-            path_2 = depth_4 / max(0.36f, -ray_6[1u] - 0.18f * dot(dv / vec2(max(r_3, 0.01f)), ray_6.xz) / sh);
+            path_2 = depth_4 / max(0.36f, -ray_6.y - 0.18f * dot(dv / vec2(max(r_3, 0.01f)), ray_6.xz) / sh);
             window_1 = 1f - smoothstep(13f, 20f, depth_4);
             visibility_2 = exp(-path_2 * 0.18f) * window_1;
             if (visibility_2 > shallow) {
                 shallow = visibility_2;
                 bedWindow = window_1;
                 bedPath = path_2;
-                bedDepth = path_2 * -ray_6[1u];
+                bedDepth = path_2 * -ray_6.y;
                 bedOffset = ray_6.xz * path_2;
                 bedPoint = dv + bedOffset;
                 bedRock = 0f;
@@ -4665,7 +4665,7 @@ fn shadeOceanSurface() {
             radial_2 = dv / vec2(max(r_3, 0.01f));
             harmonics = vec4<f32>(2f, 3f, 5f, 7f);
             bend_3 = dot(a_15 * harmonics, cos(harmonics * th_2 + p)) / sh;
-            seaward_2 = normalize(radial_2 - vec2<f32>(-radial_2[1u], radial_2[0u]) * bend_3);
+            seaward_2 = normalize(radial_2 - vec2<f32>(-radial_2.y, radial_2.x) * bend_3);
             facing_6 = smoothstep(-0.65f, 0.8f, -dot(seaward_2, unnamed.uW[0i].xy));
             exposure_2 = 0.3f + 0.7f * facing_6;
             line = dd * sh * inverseSqrt(1f + bend_3 * bend_3);
@@ -4683,8 +4683,8 @@ fn shadeOceanSurface() {
             front_6 = 1f - smoothstep(0.1f * width_4, 1.5f * width_4, abs(line - frontAt));
             washUV = (dv - seaward_2 * reach_6 * (0.5f + 0.5f * swell_2) + warp * 0.72f) * 0.25f;
             film_2 = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, washUV, waterDx * 0.25f, waterDy * 0.25f);
-            bubbles_2 = smoothstep(0.2f, 0.69f, 0.56f * film_2[3u] + 0.44f * film_2[2u]);
-            pockets_1 = smoothstep(0.24f, 0.67f, 0.7f * shelf + 0.3f * film_2[3u] + 0.14f * crossSea_1);
+            bubbles_2 = smoothstep(0.2f, 0.69f, 0.56f * film_2.w + 0.44f * film_2.z);
+            pockets_1 = smoothstep(0.24f, 0.67f, 0.7f * shelf + 0.3f * film_2.w + 0.14f * crossSea_1);
             wash_2 = exp(-abs(line - frontAt) / (1f + 0.52f * reach_6)) * bubbles_2;
             energy_2 = exposure_2 * smoothstep(0.045f, 0.55f, run_3) * (1f - smoothstep(8f, 25f, fp));
             shore = max(shore, energy_2 * (front_6 * (0.18f + 0.82f * pockets_1) + wash_2 * (0.27f + 0.56f * pockets_1)));
@@ -4697,7 +4697,7 @@ fn shadeOceanSurface() {
         }
     }
     if (rockBottom > 0f) {
-        N = normalize(N + vec3<f32>(shoalingSlope[0u], 0f, shoalingSlope[1u]));
+        N = normalize(N + vec3<f32>(shoalingSlope.x, 0f, shoalingSlope.y));
     }
     foamJ = 1f - smoothstep(unnamed.uFoamTh - 0.16f, unnamed.uFoamTh + 0.24f, J);
     lace = 1f - smoothstep(0.025f, 0.17f, abs(ft - 0.55f));
@@ -4705,7 +4705,7 @@ fn shadeOceanSurface() {
     streak = 0f;
     spiller = 0f;
     freshBubbles = 0f;
-    if (unnamed.uGaleSea[0u] > 0.001f) {
+    if (unnamed.uGaleSea.x > 0.001f) {
         elevation = clamp(vH_1 / (unnamed.uWaveH + 0.12f), -0.68f, 1f);
         water_4 = xz - unnamed.uWindTravel * 0.25f;
         pnoiseP17 = water_4 * 0.0625f + warp * 0.13f;
@@ -4720,7 +4720,7 @@ fn shadeOceanSurface() {
         aa = min(fwidth(pressure), 0.12f);
         breaking = smoothstep(0.11f - aa * 0.22f, 0.3f + aa * 0.3f, pressure);
         face = smoothstep(-0.1f, 0.115f, leading);
-        life = clamp(0.5f - leading * 1.95f + (wavelet[3u] - 0.5f) * 0.33f, 0f, 1f);
+        life = clamp(0.5f - leading * 1.95f + (wavelet.w - 0.5f) * 0.33f, 0f, 1f);
         runoff_1 = (unnamed.uWindDir * (0.25f + life * 0.9f) + swellNormal.xz * 0.7f) * life;
         // Stretch the perforated film into threads. Preserve unwrapped
         // derivatives: every domain tiles over the 256 m floating-origin shifts.
@@ -4728,56 +4728,56 @@ fn shadeOceanSurface() {
         // wraps over 256 m. Interpolating only adjacent bearings avoids crosshatch
         // at diagonal winds while preserving fine threads at an origin shift.
         tilt = abs(unnamed.uWindDir);
-        axis = select(vec2<f32>(0f, 1f), vec2<f32>(1f, 0f), vec2((tilt[0u] > tilt[1u])));
-        diagonal = vec2<f32>(1f, select(1f, -1f, ((unnamed.uWindDir[0u] * unnamed.uWindDir[1u]) < 0f)));
-        bias = min(tilt[0u], tilt[1u]) / max(0.001f, max(tilt[0u], tilt[1u]));
-        windAcross_1 = vec2<f32>(-unnamed.uWindDir[1u], unnamed.uWindDir[0u]);
-        curl = unnamed.uWindDir * (folded[3u] - 0.5f) * 0.76f + windAcross_1 * (wavelet[3u] - 0.5f) * 0.46f;
+        axis = select(vec2<f32>(0f, 1f), vec2<f32>(1f, 0f), vec2((tilt.x > tilt.y)));
+        diagonal = vec2<f32>(1f, select(1f, -1f, ((unnamed.uWindDir.x * unnamed.uWindDir.y) < 0f)));
+        bias = min(tilt.x, tilt.y) / max(0.001f, max(tilt.x, tilt.y));
+        windAcross_1 = vec2<f32>(-unnamed.uWindDir.y, unnamed.uWindDir.x);
+        curl = unnamed.uWindDir * (folded.w - 0.5f) * 0.76f + windAcross_1 * (wavelet.w - 0.5f) * 0.46f;
         drainage_1 = water_4 + warp * (0.42f + life * 0.9f) + curl + runoff_1 * (0.58f + 2.8f * life);
-        axial = vec2<f32>(dot(drainage_1, axis), dot(drainage_1, vec2<f32>(-axis[1u], axis[0u])));
-        skew = vec2<f32>(dot(drainage_1, diagonal), dot(drainage_1, vec2<f32>(-diagonal[1u], diagonal[0u])));
+        axial = vec2<f32>(dot(drainage_1, axis), dot(drainage_1, vec2<f32>(-axis.y, axis.x)));
+        skew = vec2<f32>(dot(drainage_1, diagonal), dot(drainage_1, vec2<f32>(-diagonal.y, diagonal.x)));
         span = vec2<f32>(0.125f, 0.375f);
         parallel = textureSample(uSeaFilm_image, uSeaFilm_sampler, axial * span + vec2<f32>(0.21f, 0.68f));
         slant = textureSample(uSeaFilm_image, uSeaFilm_sampler, skew * (span * 0.6875f) + vec2<f32>(0.73f, 0.31f));
         threads = mix(parallel, slant, vec4(bias));
         seedFoam = textureSample(uSeaFilm_image, uSeaFilm_sampler, (water_4 + warp * 0.39f + runoff_1 * 0.17f) * 0.5f
             + vec2<f32>(0.49f, 0.23f));
-        fringe = 0.4f * threads[3u] + 0.38f * folded[3u] + 0.22f * seedFoam[3u];
-        cells_2 = clamp(0.51f * threads[2u] + 0.32f * folded[2u] + 0.39f * seedFoam[2u], 0f, 1f);
+        fringe = 0.4f * threads.w + 0.38f * folded.w + 0.22f * seedFoam.w;
+        cells_2 = clamp(0.51f * threads.z + 0.32f * folded.z + 0.39f * seedFoam.z, 0f, 1f);
         // A newly spilling roller breaks on a narrow, irregular phase boundary.
         // Beyond it lie wet disconnected patches instead of a white slab.
         // Compression has a local bearing on crossing swells. Only a narrow
         // strip on its advancing lip becomes dense white water. The lee side
         // carries small bubbles in longer, lower-contrast wind streaks.
-        squeeze = vec2<f32>((1f - jxx) * unnamed.uWindDir[0u] - jxz * unnamed.uWindDir[1u], (1f - jzz) * unnamed.uWindDir[1u] - jxz
-            * unnamed.uWindDir[0u]);
+        squeeze = vec2<f32>((1f - jxx) * unnamed.uWindDir.x - jxz * unnamed.uWindDir.y, (1f - jzz) * unnamed.uWindDir.y - jxz
+            * unnamed.uWindDir.x);
         front_7 = squeeze + unnamed.uWindDir * 0.045f;
         front_7 = front_7 / vec2(max(0.001f, length(front_7)));
         forwardTilt = dot(swellNormal.xz, front_7);
-        tear = 0.059f * (folded[3u] - 0.5f) + 0.037f * (threads[3u] - 0.5f) + 0.021f * (seedFoam[2u] - 0.5f);
+        tear = 0.059f * (folded.w - 0.5f) + 0.037f * (threads.w - 0.5f) + 0.021f * (seedFoam.z - 0.5f);
         lipPosition = 0.71f * leading + 0.29f * forwardTilt - (0.073f + tear);
         ribbon = 1f - smoothstep(0.012f + aa * 0.25f, 0.064f + aa * 0.46f, abs(lipPosition));
         spill = breaking * smoothstep(-0.31f, 0.22f, elevation + 0.54f * pressure);
         pore = smoothstep(0.23f, 0.74f, fringe + 0.31f * (cells_2 - 0.45f));
-        teeth = smoothstep(0.16f, 0.72f, folded[3u] * 0.61f + seedFoam[2u] * 0.65f);
+        teeth = smoothstep(0.16f, 0.72f, folded.w * 0.61f + seedFoam.z * 0.65f);
         // Perforations open before a compact lip becomes a flat white strip.
         // The three source scales come from prefiltered foam coverage channels.
-        pores = smoothstep(0.23f, 0.7f, 0.5f * seedFoam[3u] + 0.32f * threads[2u] + 0.24f * folded[3u]);
+        pores = smoothstep(0.23f, 0.7f, 0.5f * seedFoam.w + 0.32f * threads.z + 0.24f * folded.w);
         fresh = spill * ribbon * (0.25f + 0.75f * pore) * (0.5f + 0.5f * teeth) * (0.3f + 0.7f * pores);
-        freshBubbles = unnamed.uGaleSea[0u] * fresh;
+        freshBubbles = unnamed.uGaleSea.x * fresh;
         // Water pushed aside by the whale breaks briefly at the shoulder and trails down its flanks.
         // Use the actual water fragment's height so the seam follows waves washing across the back.
-        wet = spill * face * (0.15f + 0.85f * wavelet[3u]) * (0.17f + 0.83f * fringe) * (0.2f + 0.8f * cells_2);
-        strands = threads[2u] * (0.23f + 0.77f * threads[3u]) * (0.44f + 0.56f * seedFoam[3u]);
-        spent = smoothstep(0.11f, 0.33f, broken) * (0.42f * strands + 0.22f * cells_2 + 0.12f * seedFoam[3u]);
+        wet = spill * face * (0.15f + 0.85f * wavelet.w) * (0.17f + 0.83f * fringe) * (0.2f + 0.8f * cells_2);
+        strands = threads.z * (0.23f + 0.77f * threads.w) * (0.44f + 0.56f * seedFoam.w);
+        spent = smoothstep(0.11f, 0.33f, broken) * (0.42f * strands + 0.22f * cells_2 + 0.12f * seedFoam.w);
         // SeedOcean's persistent breaker foam motivated this short analytic history.
         // Repeated breaking replenishes the film. As it drains, only the rims of
         // the larger bubbles remain; the old trail admits more of the water colour.
         pastBreak = smoothstep(vec2<f32>(0.12f, 0.12f), vec2<f32>(0.34f, 0.34f), vPastCompression_1);
-        rafts = smoothstep(0.34f, 0.7f, 0.44f * wavelet[3u] + 0.36f * threads[3u] + 0.2f * ft);
-        bubbleFilm = rafts * (0.21f + 0.79f * seedFoam[3u]);
-        oldRims = rafts * (0.24f * threads[2u] + 0.76f * seedFoam[2u]);
-        residual = pastBreak[0u] * (0.07f + 0.54f * bubbleFilm) + pastBreak[1u] * (0.03f + 0.39f * oldRims);
+        rafts = smoothstep(0.34f, 0.7f, 0.44f * wavelet.w + 0.36f * threads.w + 0.2f * ft);
+        bubbleFilm = rafts * (0.21f + 0.79f * seedFoam.w);
+        oldRims = rafts * (0.24f * threads.z + 0.76f * seedFoam.z);
+        residual = pastBreak.x * (0.07f + 0.54f * bubbleFilm) + pastBreak.y * (0.03f + 0.39f * oldRims);
         spent = max(spent, min(0.61f, residual) * (1f - 0.5f * fresh));
         if (unnamed.uStreak > 0.001f) {
             // The diagonal projection is longer. Both rates advance whole texture
@@ -4785,32 +4785,32 @@ fn shadeOceanSurface() {
             rows = mix(textureSample(uSeaFilm_image, uSeaFilm_sampler, axial * vec2<f32>(0.01171875f, 0.09375f) + vec2<f32>(0.16f,
                 0.59f)), textureSample(uSeaFilm_image, uSeaFilm_sampler, skew * vec2<f32>(0.0078125f, 0.06640625f) + vec2<f32>(0.71f,
                 0.13f)), vec4(bias));
-            channel = smoothstep(0.29f, 0.76f, rows[3u]);
-            filaments = clamp(0.29f * channel + 1.17f * rows[2u], 0f, 1f) * channel;
+            channel = smoothstep(0.29f, 0.76f, rows.w);
+            filaments = clamp(0.29f * channel + 1.17f * rows.z, 0f, 1f) * channel;
             remnant = smoothstep(0.005f, 0.26f, broken + 0.1f * elevation + 0.15f * (group - 0.5f));
             source = remnant * (0.19f + 0.41f * remnant) * (0.42f + 0.58f * fringe);
             streak = unnamed.uStreak * (1f - 0.43f * unnamed.uRain) * source * filaments * (1f - smoothstep(1.8f, 7f, fp));
-            spent = spent * mix(1f, 0.4f + 0.48f * threads[3u], unnamed.uStreak);
+            spent = spent * mix(1f, 0.4f + 0.48f * threads.w, unnamed.uStreak);
         }
         spent = spent * (1f - 0.48f * beaten);
         wet = wet * (1f - 0.54f * beaten);
         windTear = smoothstep(0.15f, 0.29f, pressure) * smoothstep(-0.035f, 0.15f, forwardTilt) * smoothstep(0.46f, 0.79f, fringe)
-            * (0.46f + 0.54f * seedFoam[2u]);
-        spiller = unnamed.uGaleSea[0u] * clamp(max(1.35f * fresh, spent * 0.93f) + wet * 0.48f + windTear * 0.41f, 0f, 1f);
+            * (0.46f + 0.54f * seedFoam.z);
+        spiller = unnamed.uGaleSea.x * clamp(max(1.35f * fresh, spent * 0.93f) + wet * 0.48f + windTear * 0.41f, 0f, 1f);
         foam = max(foam, spiller);
     }
-    if (vPassageFace_1[2u] > 0.026f) {
+    if (vPassageFace_1.z > 0.026f) {
         // Wind ripples tear the crest on its way out. Foam gathers in patches
         // along the pressure front and dies away across the following trough.
-        lips = smoothstep(0.026f, 0.15f, vPassageFace_1[2u]);
-        bubbles_3 = smoothstep(0.38f, 0.7f, ft + 0.21f * (wavelet[3u] - 0.5f) + 0.14f * (folded[2u] - 0.5f));
+        lips = smoothstep(0.026f, 0.15f, vPassageFace_1.z);
+        bubbles_3 = smoothstep(0.38f, 0.7f, ft + 0.21f * (wavelet.w - 0.5f) + 0.14f * (folded.z - 0.5f));
         breaking_1 = lips * bubbles_3 * (0.28f + 0.68f * smoothstep(-0.08f, 0.23f, 1f - J));
         foam = max(foam, breaking_1);
         freshBubbles = max(freshBubbles, breaking_1 * 0.76f);
     }
     foam = clamp(foam + streak + wakeFoam + max(shore, rockFoam), 0f, 1f);
     foam = foam * exp(-dist * 0.0006f);
-    envN = normalize(mix(swellNormal, N, vec3(mix(0.82f, 0.93f, unnamed.uGaleSea[0u]))));
+    envN = normalize(mix(swellNormal, N, vec3(mix(0.82f, 0.93f, unnamed.uGaleSea.x))));
     // Glassy patches shed the short wind scales. Swell, the wake and wind
     // lanes still bend the same sky that is visible above the horizon.
     slick = max(glass * (2f - glass), evening * 0.68f) * (1f - 0.85f * clamp(wake + wakeC, 0f, 1f));
@@ -4818,19 +4818,19 @@ fn shadeOceanSurface() {
         longFace = normalize(oceanSwell);
         // Swell passes under a slick. Wind waves roughen its reflection in
         // patches as the breeze picks up; the wake cuts through the slick below.
-        ruffle = 0.44f * smoothstep(0.09f, 0.5f, unnamed.uDaySea[1u]) * smoothstep(0.27f, 0.79f, gust + warp[0u] * 0.55f);
+        ruffle = 0.44f * smoothstep(0.09f, 0.5f, unnamed.uDaySea.y) * smoothstep(0.27f, 0.79f, gust + warp.x * 0.55f);
         mirrorFace = normalize(mix(longFace, swellNormal, vec3(ruffle)));
-        let mirrorFaceComponents = mirrorFace.xz + warp * (0.025f * sqrt(unnamed.uDaySea[1u]));
-        mirrorFace[0u] = mirrorFaceComponents.x;
-        mirrorFace[2u] = mirrorFaceComponents.y;
+        let mirrorFaceComponents = mirrorFace.xz + warp * (0.025f * sqrt(unnamed.uDaySea.y));
+        mirrorFace.x = mirrorFaceComponents.x;
+        mirrorFace.z = mirrorFaceComponents.y;
         envN = normalize(mix(envN, mirrorFace, vec3(slick)));
     }
     resolvedWind = movingSea * (1f - smoothstep(0.11f, 0.82f, fp));
     if (resolvedWind > 0.001f) {
         ridges = smoothstep(0.035f, 0.22f, capRidge);
         let envNComponents = envN.xz - facetSlope * resolvedWind * (0.15f + 0.28f * ridges) * scarDamp;
-        envN[0u] = envNComponents.x;
-        envN[2u] = envNComponents.y;
+        envN.x = envNComponents.x;
+        envN.z = envNComponents.y;
         envN = normalize(envN);
     }
     R_1 = reflect(-V, envN);
@@ -4843,41 +4843,41 @@ fn shadeOceanSurface() {
     opticalVariance = (unresolvedVariance + 0.009f * beaten * smoothstep(0.045f, 0.26f, fp)) * (1f - 0.85f * slick) * (1f - 0.42f
         * wakeScar);
     skySpread = sqrt(0.030625f + 1.7f * opticalVariance);
-    openSky = smoothstep(0.015f - skySpread, 0.015f + skySpread, R_1[1u]);
+    openSky = smoothstep(0.015f - skySpread, 0.015f + skySpread, R_1.y);
     // In a trough the water ahead occludes the lower sky and also the lower
     // part of the distant coast. A sloping facet can see above the next crest.
     crestAngle = clamp(-dot(swellNormal.xz, R_1.xz) * 0.32f + (0.29f - vH_1 / (unnamed.uWaveH + 0.06f)) * 0.027f, 0.003f, 0.13f);
     // At the horizon, a distribution of short slopes reflects a mixture of
     // adjacent waves and sky. A hard sky/water cut produces silver flat spots.
-    windCover = unnamed.uDaySea[0u] * unnamed.uDaySea[1u];
+    windCover = unnamed.uDaySea.x * unnamed.uDaySea.y;
     unresolved = smoothstep(0.1f, 0.6f, fp);
     slopeSpread = 0.025f + (0.144f + 0.026f * unresolved) * windCover;
-    horizonSpread = sqrt(slopeSpread * slopeSpread + 1.7f * opticalVariance + 0.25f * unresolved * (rayDx[1u] * rayDx[1u] + rayDy[1u]
-        * rayDy[1u]));
+    horizonSpread = sqrt(slopeSpread * slopeSpread + 1.7f * opticalVariance + 0.25f * unresolved * (rayDx.y * rayDx.y + rayDy.y
+        * rayDy.y));
     // Metre-scale wind waves can hide distant sky behind a local shoulder.
     // Their analytic slopes are visible well past the finest capillary glints.
-    visibleFace = normalize(swellNormal - vec3<f32>(carrierSlope[0u], 0f, carrierSlope[1u]) * 0.77f);
+    visibleFace = normalize(swellNormal - vec3<f32>(carrierSlope.x, 0f, carrierSlope.y) * 0.77f);
     longRay = reflect(-V, visibleFace);
-    crestRay = mix(R_1[1u], longRay[1u], 0.5f * windCover * unresolved);
+    crestRay = mix(R_1.y, longRay.y, 0.5f * windCover * unresolved);
     visibleHorizon = smoothstep(crestAngle - horizonSpread, crestAngle + 0.038f + horizonSpread, crestRay);
     resolvedCrests = 1f - smoothstep(130f, 650f, dist);
-    openSky = mix(openSky, visibleHorizon, unnamed.uDaySea[0u] * 0.78f * resolvedCrests);
-    skyUv = vec2<f32>(atan2(R_1[0u], R_1[2u]) / 6.2831855f + 0.5f, asin(clamp(R_1[1u], 0f, 1f)) / 1.5707963f);
+    openSky = mix(openSky, visibleHorizon, unnamed.uDaySea.x * 0.78f * resolvedCrests);
+    skyUv = vec2<f32>(atan2(R_1.x, R_1.z) / 6.2831855f + 0.5f, asin(clamp(R_1.y, 0f, 1f)) / 1.5707963f);
     // When fine spectral facets are resolved up close, keep the sky probe crisp so
     // water reflects sharp clouds and sky gradients like wet liquid instead of frosted plastic.
     resolvedDetail = 1f - smoothstep(0.035f, 0.48f, fp);
-    lobe = mix(mix(2.6f, 0.25f, unnamed.uMirror) + unnamed.uRough * 4.5f, 0.55f + min(fp * 0.75f, 1.25f), unnamed.uGaleSea[1u]);
-    lobe = mix(lobe, mix(0.42f, 1.35f, 1f - resolvedDetail) + unnamed.uDaySea[1u] * mix(0.85f, 1.85f, 1f - resolvedDetail) + min(fp
-        * 0.45f, 1.6f), unnamed.uDaySea[0u]);
+    lobe = mix(mix(2.6f, 0.25f, unnamed.uMirror) + unnamed.uRough * 4.5f, 0.55f + min(fp * 0.75f, 1.25f), unnamed.uGaleSea.y);
+    lobe = mix(lobe, mix(0.42f, 1.35f, 1f - resolvedDetail) + unnamed.uDaySea.y * mix(0.85f, 1.85f, 1f - resolvedDetail) + min(fp
+        * 0.45f, 1.6f), unnamed.uDaySea.x);
     crestGrain = smoothstep(0.025f, 0.205f, capRidge);
     skyWidth = mix(0.28f, 0.85f, 1f - resolvedDetail) + 0.95f * packetCover + min(fp * 0.78f, 2.4f);
     lobe = mix(lobe, skyWidth, resolvedWind);
     lobe = mix(lobe, 0.2f + min(fp * 0.58f, 1.75f), slick);
     radial_3 = max(0.035f, length(R_1.xz));
-    azimuth = vec2<f32>(R_1[2u], -R_1[0u]) / vec2(radial_3 * radial_3);
+    azimuth = vec2<f32>(R_1.z, -R_1.x) / vec2(radial_3 * radial_3);
     texelsPerRadian = vec2<f32>(vec2<i32>(textureDimensions(uSkyReflection_image, 0i))) * vec2<f32>(0.15915494f, 0.63661975f);
-    probeDx = texelsPerRadian * vec2<f32>(dot(azimuth, rayDx.xz), rayDx[1u] / radial_3);
-    probeDy = texelsPerRadian * vec2<f32>(dot(azimuth, rayDy.xz), rayDy[1u] / radial_3);
+    probeDx = texelsPerRadian * vec2<f32>(dot(azimuth, rayDx.xz), rayDx.y / radial_3);
+    probeDy = texelsPerRadian * vec2<f32>(dot(azimuth, rayDy.xz), rayDy.y / radial_3);
     lobe = max(lobe, log2(max(1f, max(length(probeDx), length(probeDy)))));
     skyRadianceAtUv = skyUv;
     skyRadianceAtLod = lobe;
@@ -4885,20 +4885,20 @@ fn shadeOceanSurface() {
     reflectedSky = skyRadianceAtSample;
     // Around sunrise and sunset only facets returning the lit part of the
     // horizon acquire its warm radiance. Swell faces below that band stay cool.
-    lowSun = (1f - smoothstep(0.13f, 0.37f, unnamed.uSunDir[1u])) * unnamed.uDaySea[0u] * (1f - unnamed.uDaySea[2u]);
+    lowSun = (1f - smoothstep(0.13f, 0.37f, unnamed.uSunDir.y)) * unnamed.uDaySea.x * (1f - unnamed.uDaySea.z);
     sunBearing = unnamed.uSunDir.xz / vec2(max(0.001f, length(unnamed.uSunDir.xz)));
-    warmBand = smoothstep(0.1f, 0.9f, dot(R_1.xz, sunBearing)) * exp2(-5.5f * abs(R_1[1u] - unnamed.uSunDir[1u]));
+    warmBand = smoothstep(0.1f, 0.9f, dot(R_1.xz, sunBearing)) * exp2(-5.5f * abs(R_1.y - unnamed.uSunDir.y));
     // Only a small angular neighbourhood of the solar horizon can feed a
     // golden facet. Preserve gaps in the reflected clouds and islands.
     skyFacing = clamp(0.5f + 0.5f * dot(R_1.xz, sunBearing), 0f, 1f);
     horizonLight = mix(unnamed.uHorAnti, unnamed.uHorizon, vec3(pow(skyFacing, 1.6f)));
-    nearSun = pow(skyFacing, 8f) * exp2(-11f * abs(R_1[1u] - unnamed.uSunDir[1u]));
+    nearSun = pow(skyFacing, 8f) * exp2(-11f * abs(R_1.y - unnamed.uSunDir.y));
     reflectedSky = mix(reflectedSky, max(reflectedSky, horizonLight * 0.85f), vec3(lowSun * nearSun * 0.4f));
     reflectedTrough = unnamed.uWaterCol * (unnamed.uAmbTop * 0.72f + vec3(0.03f)) + unnamed.uHorizon * 0.17f;
     reflectedTrough = mix(reflectedTrough, unnamed.uWaterCol * unnamed.uAmbTop * 0.66f + unnamed.uZenith * 0.025f,
-        vec3(unnamed.uGaleSea[1u]));
+        vec3(unnamed.uGaleSea.y));
     reflectedTrough = mix(reflectedTrough, unnamed.uWaterCol * (unnamed.uAmbTop * 0.6f + vec3(0.06f)) + unnamed.uHorizon
-        * vec3<f32>(0.036f, 0.054f, 0.045f), vec3(unnamed.uDaySea[0u]));
+        * vec3<f32>(0.036f, 0.054f, 0.045f), vec3(unnamed.uDaySea.x));
     // A thin breaking shoulder transmits the diffuse horizon through green
     // water; deeper troughs see less of it. This remains lit under rain clouds.
     crestDepth = smoothstep(-0.48f, 0.72f, vH_1 / (unnamed.uWaveH + 0.08f) - 0.35f * dot(swellNormal.xz, unnamed.uWindDir));
@@ -4907,12 +4907,12 @@ fn shadeOceanSurface() {
     // A sloping wave receives light from a different part of the cloud ceiling
     // than its neighbour. The wide probe lobe represents diffuse transmission;
     // direct specular reflection keeps its own, much narrower lobe.
-    deckLight = max(unnamed.uGaleSea[0u], unnamed.uDaySea[2u] * unnamed.uDaySea[1u]) * (1f - smoothstep(0.63f, 0.92f, unnamed.uSkyFog));
+    deckLight = max(unnamed.uGaleSea.x, unnamed.uDaySea.z * unnamed.uDaySea.y) * (1f - smoothstep(0.63f, 0.92f, unnamed.uSkyFog));
     deckRadiance = vec3<f32>(0f, 0f, 0f);
     if (deckLight > 0.001f) {
-        towardDeck = normalize(vec3<f32>(swellNormal[0u] * 0.94f + unnamed.uWindDir[0u] * 0.13f, 0.34f, swellNormal[2u] * 0.94f
-            + unnamed.uWindDir[1u] * 0.13f));
-        uv_15 = vec2<f32>(atan2(towardDeck[0u], towardDeck[2u]) / 6.2831855f + 0.5f, asin(clamp(towardDeck[1u], 0f, 1f)) / 1.5707963f);
+        towardDeck = normalize(vec3<f32>(swellNormal.x * 0.94f + unnamed.uWindDir.x * 0.13f, 0.34f, swellNormal.z * 0.94f
+            + unnamed.uWindDir.y * 0.13f));
+        uv_15 = vec2<f32>(atan2(towardDeck.x, towardDeck.z) / 6.2831855f + 0.5f, asin(clamp(towardDeck.y, 0f, 1f)) / 1.5707963f);
         skyRadianceAtUv2 = uv_15;
         skyRadianceAtLod2 = 5.2f;
         let skyRadianceAtSample2 = skyRadianceAt(skyRadianceAtUv2, skyRadianceAtLod2);
@@ -4920,29 +4920,29 @@ fn shadeOceanSurface() {
         fill = unnamed.uAmbTop * 0.36f + deckRadiance * 0.78f;
         diffuseSea = mix(diffuseSea, fill * vec3<f32>(0.34f, 0.64f, 0.61f) * (0.21f + 0.58f * crestDepth), vec3(deckLight * 0.72f));
     }
-    reflectedTrough = reflectedTrough + diffuseSea * unnamed.uGaleSea[0u];
+    reflectedTrough = reflectedTrough + diffuseSea * unnamed.uGaleSea.x;
     if (evening > 0.001f) {
         facing_7 = clamp(0.5f + 0.5f * dot(R_1.xz, sunBearing), 0f, 1f);
-        warm = pow(facing_7, 2.8f) * exp2(-3.9f * abs(R_1[1u] - unnamed.uSunDir[1u]));
+        warm = pow(facing_7, 2.8f) * exp2(-3.9f * abs(R_1.y - unnamed.uSunDir.y));
         twilight = mix(vec3<f32>(0.87f, 0.78f, 1.2f), vec3<f32>(1.27f, 1.01f, 0.7f), vec3(warm));
         reflectedSky = reflectedSky * mix(vec3<f32>(1f, 1f, 1f), twilight, vec3(evening));
         reflectedTrough = mix(reflectedTrough, (unnamed.uHorizon + unnamed.uZenith) * vec3<f32>(0.052f, 0.04f, 0.095f), vec3(evening));
     }
-    openSky = openSky * (1f - 0.28f * catspaw * (1f - smoothstep(0.08f, 0.43f, V[1u])) * (1f - 0.7f * unnamed.uRain));
+    openSky = openSky * (1f - 0.28f * catspaw * (1f - smoothstep(0.08f, 0.43f, V.y)) * (1f - 0.7f * unnamed.uRain));
     // Water seen in another wave face returns less light from the column. Thin
     // shoulders keep more of the diffuse light than a line of sight into the trough.
     returnFraction = mix(vec3<f32>(0.19f, 0.29f, 0.4f), vec3<f32>(0.52f, 0.61f, 0.7f), vec3(crestDepth));
     reflectedTrough = reflectedTrough * mix(vec3<f32>(1f, 1f, 1f), returnFraction, vec3(inkWater));
-    if (unnamed.uDaySea[0u] > 0.001f) {
-        grazing = 1f - smoothstep(0.035f, 0.34f, max(V[1u], 0f));
-        let skyUv0uValue = skyUv[0u];
-        let r11uValue = R_1[1u];
+    if (unnamed.uDaySea.x > 0.001f) {
+        grazing = 1f - smoothstep(0.035f, 0.34f, max(V.y, 0f));
+        let skyUv0uValue = skyUv.x;
+        let r11uValue = R_1.y;
         let lobeValue = lobe;
         skyRadianceAtUv3 = vec2<f32>(skyUv0uValue, 0.075f + 0.18f * abs(r11uValue));
         skyRadianceAtLod3 = max(4.2f, lobeValue);
         let skyRadianceAtSample3 = skyRadianceAt(skyRadianceAtUv3, skyRadianceAtLod3);
         bounce = skyRadianceAtSample3;
-        reflectedTrough = mix(reflectedTrough, bounce, vec3(unnamed.uDaySea[0u] * grazing * (0.15f + 0.28f * unresolved)));
+        reflectedTrough = mix(reflectedTrough, bounce, vec3(unnamed.uDaySea.x * grazing * (0.15f + 0.28f * unresolved)));
     }
     refl = mix(reflectedTrough, reflectedSky, vec3(openSky));
     // Project the outgoing ray into the mirrored scene. Near the hull its
@@ -4955,48 +4955,48 @@ fn shadeOceanSurface() {
     coastRay = mix(flatRay, R_1, vec3(bend_4));
     // R already includes the long swell. Counting it again would stretch
     // the shoreline into dark parallel bands beneath the island.
-    slack = (1f - unnamed.uDaySea[1u]) * coast;
+    slack = (1f - unnamed.uDaySea.y) * coast;
     dayRay = mix(flatRay, R_1, vec3(mix(0.5f, 0.92f, coast)));
     let uReflectionVPValue = unnamed.uReflectionVP;
-    let coastRayValue = mix(coastRay, dayRay, vec3(unnamed.uDaySea[0u]));
+    let coastRayValue = mix(coastRay, dayRay, vec3(unnamed.uDaySea.x));
     rc = uReflectionVPValue * vec4<f32>(coastRayValue.x, coastRayValue.y, coastRayValue.z, 0f);
-    coastUV = vec2(0.5f) + rc.xy * 0.5f / vec2(max(rc[3u], 0.001f));
+    coastUV = vec2(0.5f) + rc.xy * 0.5f / vec2(max(rc.w, 0.001f));
     border = min(coastUV, vec2(1f) - coastUV);
-    inView = smoothstep(0f, 0.045f, min(border[0u], border[1u])) * step(0.001f, rc[3u]);
+    inView = smoothstep(0f, 0.045f, min(border.x, border.y)) * step(0.001f, rc.w);
     // A pixel covers both lit water and land at a broken shoreline. Include
     // the optical width of unresolved wind facets when filtering its coverage.
     // Blur is measured in texels of the full-size mirror, whichever target was drawn.
-    mirrorSize = vec2<f32>(vec2<i32>(textureDimensions(uSceneReflection_image, 0i))) * exp2(unnamed.uMirrorBlur[1u]);
+    mirrorSize = vec2<f32>(vec2<i32>(textureDimensions(uSceneReflection_image, 0i))) * exp2(unnamed.uMirrorBlur.y);
     coastDx = dpdx(coastUV) * mirrorSize;
     coastDy = dpdy(coastUV) * mirrorSize;
     shoreSpread = 0.24f * sqrt(opticalVariance);
-    shoreRadius = shoreSpread * mirrorSize[1u] / max(0.27f, rc[3u]);
+    shoreRadius = shoreSpread * mirrorSize.y / max(0.27f, rc.w);
     projected_1 = max(length(coastDx), length(coastDy));
     coastLod = log2(max(1f, sqrt(shoreRadius * shoreRadius + projected_1 * projected_1)));
-    coastLod = coastLod + unnamed.uMirrorBlur[0u];
+    coastLod = coastLod + unnamed.uMirrorBlur.x;
     reflectedScene = textureSampleLevel(uSceneReflection_image, uSceneReflection_sampler, coastUV, max(0f, coastLod
-        - unnamed.uMirrorBlur[1u]));
+        - unnamed.uMirrorBlur.y));
     let wallGapValue = wallGap;
-    let uHullSize1uValue = unnamed.uHullSize[1u];
+    let uHullSize1uValue = unnamed.uHullSize.y;
     let nearBridgeValue2 = nearBridge;
     if ((wallGapValue < (1.4f * uHullSize1uValue)) || nearBridgeValue2) {
         let uBoatInvValue2 = unnamed.uBoatInv;
         let r1Value = R_1;
         ray_7 = (uBoatInvValue2 * vec4<f32>(r1Value.x, r1Value.y, r1Value.z, 0f)).xyz;
-        toWall = -ray_7[0u] * sign(bl[0u]) * sign(hullLocal[0u]);
+        toWall = -ray_7.x * sign(bl.x) * sign(hullLocal.x);
         hit_3 = 10000f;
         let toWallValue = (toWall > 0.025f);
         conditionTowardNearbyHullWall = toWallValue;
         if toWallValue {
-            conditionTowardNearbyHullWall = (wallGap < (1.4f * unnamed.uHullSize[1u]));
+            conditionTowardNearbyHullWall = (wallGap < (1.4f * unnamed.uHullSize.y));
         }
         if conditionTowardNearbyHullWall {
             reach_7 = wallGap / toWall;
             point = hullLocal + ray_7 * reach_7;
-            let pointValue = (point[1u] < wallTop);
+            let pointValue = (point.y < wallTop);
             conditionValidHullWallHit = pointValue;
             if pointValue {
-                conditionValidHullWallHit = (abs(point[2u]) < (3.48f * unnamed.uHullSize[2u]));
+                conditionValidHullWallHit = (abs(point.z) < (3.48f * unnamed.uHullSize.z));
             }
             if conditionValidHullWallHit {
                 hit_3 = reach_7;
@@ -5007,61 +5007,61 @@ fn shadeOceanSurface() {
         let sampleValue = (nearBridgeValue3 && (overheadValue2 > 0f));
         conditionAscendingUnderBridge = sampleValue;
         if sampleValue {
-            conditionAscendingUnderBridge = (ray_7[1u] > 0.035f);
+            conditionAscendingUnderBridge = (ray_7.y > 0.035f);
         }
         if conditionAscendingUnderBridge {
-            reach_8 = overhead / ray_7[1u];
+            reach_8 = overhead / ray_7.y;
             point_1 = hullLocal + ray_7 * reach_8;
-            let point1Value = (abs(point_1[0u]) < unnamed.uBridgeDeck[0u]);
+            let point1Value = (abs(point_1.x) < unnamed.uBridgeDeck.x);
             conditionBridgeAftEdgePassed = point1Value;
             if point1Value {
-                conditionBridgeAftEdgePassed = (point_1[2u] > unnamed.uBridgeDeck[2u]);
+                conditionBridgeAftEdgePassed = (point_1.z > unnamed.uBridgeDeck.z);
             }
             let phi_pastBridgeAftEdgeForRay = conditionBridgeAftEdgePassed;
             conditionBridgeFootprintContainsRay = phi_pastBridgeAftEdgeForRay;
             if phi_pastBridgeAftEdgeForRay {
-                conditionBridgeFootprintContainsRay = (point_1[2u] < unnamed.uBridgeDeck[3u]);
+                conditionBridgeFootprintContainsRay = (point_1.z < unnamed.uBridgeDeck.w);
             }
             if conditionBridgeFootprintContainsRay {
                 hit_3 = min(hit_3, reach_8);
             }
         }
-        if (hit_3 < (2.6f * unnamed.uHullSize[1u])) {
+        if (hit_3 < (2.6f * unnamed.uHullSize.y)) {
             let uReflectionVPValue2 = unnamed.uReflectionVP;
             let vWorld1Value2 = vWorld_1 + R_1 * hit_3;
             clip = uReflectionVPValue2 * vec4<f32>(vWorld1Value2.x, vWorld1Value2.y, vWorld1Value2.z, 1f);
-            uv_16 = vec2(0.5f) + clip.xy * 0.5f / vec2(max(0.001f, clip[3u]));
+            uv_16 = vec2(0.5f) + clip.xy * 0.5f / vec2(max(0.001f, clip.w));
             edge = min(uv_16, vec2(1f) - uv_16);
-            valid = smoothstep(0f, 0.045f, min(edge[0u], edge[1u])) * step(0.001f, clip[3u]);
+            valid = smoothstep(0f, 0.045f, min(edge.x, edge.y)) * step(0.001f, clip.w);
             localFilteredCoastReflection = textureSampleLevel(uSceneReflection_image, uSceneReflection_sampler, uv_16, max(0f, min(3.2f, coastLod)
-                - unnamed.uMirrorBlur[1u]));
-            reflectedScene = mix(reflectedScene, localFilteredCoastReflection, vec4(valid * localFilteredCoastReflection[3u] * (1f - smoothstep(1.6f, 2.6f, hit_3
-                / unnamed.uHullSize[1u]))));
+                - unnamed.uMirrorBlur.y));
+            reflectedScene = mix(reflectedScene, localFilteredCoastReflection, vec4(valid * localFilteredCoastReflection.w * (1f - smoothstep(1.6f, 2.6f, hit_3
+                / unnamed.uHullSize.y))));
         }
     }
     // In calm water the coast stays crisp on the upward-facing part of
     // a swell; its leeward shoulder reflects the sky above the shoreline.
     swellFace = dot(swellNormal.xz, R_1.xz);
     shoreWindow = smoothstep(-0.048f, 0.039f, swellFace + 0.024f) + 0.19f;
-    inView = inView * mix(1f, visibleHorizon * mix(1f, min(1f, shoreWindow), slack), unnamed.uDaySea[0u] * coast * 0.94f * resolvedCrests);
-    cover = reflectedScene[3u] * inView;
+    inView = inView * mix(1f, visibleHorizon * mix(1f, min(1f, shoreWindow), slack), unnamed.uDaySea.x * coast * 0.94f * resolvedCrests);
+    cover = reflectedScene.w * inView;
     refl = refl * (1f - cover) + reflectedScene.xyz * inView;
-    NV = clamp(dot(envN, V) * 0.78f + max(V[1u], 0f) * 0.22f, 0f, 1f);
+    NV = clamp(dot(envN, V) * 0.78f + max(V.y, 0f) * 0.22f, 0f, 1f);
     NV = mix(NV, clamp(dot(envN, V), 0f, 1f), resolvedWind * 0.92f);
     F = 0.022f + 0.94f * pow(1f - NV, 5f);
     F = mix(F, 0.75f * F, clamp(unnamed.uRough * 2f, 0f, 1f));
     F = mix(F, 0.3f + 0.7f * F, unnamed.uMirror);
     facing_8 = dot(visibleFace, V);
-    variance = 0.012f + 0.022f * unnamed.uDaySea[1u];
+    variance = 0.012f + 0.022f * unnamed.uDaySea.y;
     change = clamp(vec2<f32>(dpdx(facing_8), dpdy(facing_8)), vec2<f32>(-0.5f, -0.5f), vec2<f32>(0.5f, 0.5f));
-    angular = dot(change, change) / 12f + (1f - V[1u] * V[1u]) * (opticalVariance + 0.24f * variance);
+    angular = dot(change, change) / 12f + (1f - V.y * V.y) * (opticalVariance + 0.24f * variance);
     positive = 0.5f * (facing_8 + sqrt(facing_8 * facing_8 + 0.637f * angular));
     // Only a broad sky source illuminates the next face from many directions.
     // A reflected coast or the solar disc keeps its single-bounce shadow.
     broadSky = (1f - smoothstep(0.015f, 0.45f, cover)) * (1f - lowSun * skyFacing * skyFacing);
     facing_8 = clamp(mix(max(facing_8, 0f), positive, broadSky), 0.002f, 1f);
     masking = 2f * facing_8 / (facing_8 + sqrt(facing_8 * facing_8 + variance * (1f - facing_8 * facing_8)));
-    blocked = (1f - masking) * unnamed.uDaySea[0u] * unnamed.uDaySea[1u] * resolvedCrests;
+    blocked = (1f - masking) * unnamed.uDaySea.x * unnamed.uDaySea.y * resolvedCrests;
     bounced = 0.72f * broadSky * blocked;
     visibility_3 = 1f - blocked + bounced;
     refl = mix(refl, reflectedTrough, vec3(bounced / max(visibility_3, 0.001f)));
@@ -5073,8 +5073,8 @@ fn shadeOceanSurface() {
     L = unnamed.uSunDir;
     let vWorld1Value3 = vWorld_1;
     let uCamPosValue = unnamed.uCamPos;
-    let uSunCol0uValue = unnamed.uSunCol[0u];
-    let uMoonCol0uValue = unnamed.uMoonCol[0u];
+    let uSunCol0uValue = unnamed.uSunCol.x;
+    let uMoonCol0uValue = unnamed.uMoonCol.x;
     cloudLightAtRel = vWorld1Value3 - uCamPosValue;
     cloudLightAtSun = L;
     cloudLightAtMoon = unnamed.uMoonDir;
@@ -5084,25 +5084,25 @@ fn shadeOceanSurface() {
     nearVessel = (dot(bd, bd) < 22500f);
     glintVisibility = vec2<f32>(1f, 1f);
     if (grazingKey > 0.001f) {
-        localRise = -dot(visibleFace.xz, keyBearing) / max(0.3f, visibleFace[1u]);
-        horizon = max(localRise, 1.32f * max(upwaveSlope[0u], max(upwaveSlope[1u], upwaveSlope[2u])));
-        clearance = key[1u] / max(0.4f, length(key.xz)) - horizon;
+        localRise = -dot(visibleFace.xz, keyBearing) / max(0.3f, visibleFace.y);
+        horizon = max(localRise, 1.32f * max(upwaveSlope.x, max(upwaveSlope.y, upwaveSlope.z)));
+        clearance = key.y / max(0.4f, length(key.xz)) - horizon;
         width_5 = 0.012f + min(0.055f, 0.6f * fwidth(horizon)) + 0.11f * sqrt(opticalVariance);
         reach_9 = mix(1f, smoothstep(-width_5, width_5, clearance), grazingKey);
         // Among the remaining facets, only those seen by both the eye and the
         // disk can glitter. The height-correlated Smith term avoids counting a
         // facet hidden by both directions twice. Distant pixels span many faces.
         incidence = max(vec2<f32>(0.0001f, 0.0001f), vec2<f32>(dot(visibleFace, key), dot(visibleFace, V)));
-        rms = 0.015f + 0.09f * unnamed.uDaySea[1u] + 0.5f * unnamed.uRough + 0.035f * unnamed.uGaleSea[0u];
+        rms = 0.015f + 0.09f * unnamed.uDaySea.y + 0.5f * unnamed.uRough + 0.035f * unnamed.uGaleSea.x;
         projected_2 = sqrt(incidence * incidence + (vec2(1f) - incidence * incidence) * (rms * rms));
-        both = 2f * incidence[0u] * incidence[1u] / max(0.000001f, dot(incidence, projected_2.yx));
+        both = 2f * incidence.x * incidence.y / max(0.000001f, dot(incidence, projected_2.yx));
         visibility_4 = mix(1f, both, grazingKey * (1f - 0.66f * smoothstep(0.52f, 4.1f, fp)));
-        if (unnamed.uSunDir[1u] >= unnamed.uMoonDir[1u]) {
-            direct[0u] = direct[0u] * reach_9;
-            glintVisibility[0u] = visibility_4;
+        if (unnamed.uSunDir.y >= unnamed.uMoonDir.y) {
+            direct.x = direct.x * reach_9;
+            glintVisibility.x = visibility_4;
         } else {
-            direct[1u] = direct[1u] * reach_9;
-            glintVisibility[1u] = visibility_4;
+            direct.y = direct.y * reach_9;
+            glintVisibility.y = visibility_4;
         }
     }
     skyDirect = direct;
@@ -5119,8 +5119,8 @@ fn shadeOceanSurface() {
     worksLightAtMoon = unnamed.uMoonDir;
     let worksLightAtSample = worksLightAt(worksLightAtWorld, worksLightAtNormal, worksLightAtSun, worksLightAtMoon);
     direct = direct * worksLightAtSample;
-    sunlight = unnamed.uSunCol * direct[0u];
-    moonlight = unnamed.uMoonCol * direct[1u];
+    sunlight = unnamed.uSunCol * direct.x;
+    moonlight = unnamed.uMoonCol * direct.y;
     amb = unnamed.uAmbTop * (1f - 0.88f * blockedSky);
     body = unnamed.uWaterCol * (amb * 0.74f + sunlight * max(dot(N, L), 0f) * 0.29f + moonlight * 0.15f) * (1f - 0.6f * unnamed.uMirror);
     crest_5 = clamp(vH_1 / (unnamed.uWaveH + 0.05f) * 0.6f + 0.35f, 0f, 1f);
@@ -5130,27 +5130,27 @@ fn shadeOceanSurface() {
     // The sun penetrates a few metres below these slopes. Warm turquoise
     // survives at shoals; in deep water absorption leaves a cooler blue-green.
     // Subtle micro-slope hemisphere relief and trough-to-crest optical absorption depth.
-    slopeRelief = 0.82f + 0.18f * N[1u];
+    slopeRelief = 0.82f + 0.18f * N.y;
     troughDepth = mix(0.84f, 1.1f, crestDepth);
     deepBody = unnamed.uWaterCol * (amb * 0.65f * slopeRelief * troughDepth + sunlight * (0.085f + 0.065f * movingSea) * max(dot(N, L),
         0f));
-    deepBody = mix(deepBody, vec3(dot(deepBody, vec3<f32>(0.21f, 0.72f, 0.07f))), vec3(0.12f + 0.22f * unnamed.uDaySea[2u]));
+    deepBody = mix(deepBody, vec3(dot(deepBody, vec3<f32>(0.21f, 0.72f, 0.07f))), vec3(0.12f + 0.22f * unnamed.uDaySea.z));
     deepBody = deepBody * vec3<f32>(0.88f, 0.82f, 0.64f);
-    deepBody = deepBody + amb * mix(vec3<f32>(0.024f, 0.02f, 0.012f), vec3<f32>(0.082f, 0.148f, 0.118f), vec3(unnamed.uDaySea[2u]));
+    deepBody = deepBody + amb * mix(vec3<f32>(0.024f, 0.02f, 0.012f), vec3<f32>(0.082f, 0.148f, 0.118f), vec3(unnamed.uDaySea.z));
     if (deckLight > 0.001f) {
         depth_5 = 1f - crestDepth;
         filtered = deckRadiance * mix(vec3<f32>(0.145f, 0.255f, 0.235f), vec3<f32>(0.012f, 0.048f, 0.06f), vec3(depth_5));
         filtered = filtered + unnamed.uAmbTop * vec3<f32>(0.042f, 0.118f, 0.105f) * smoothstep(0.5f, 0.94f, crestDepth);
-        broad = unnamed.uDaySea[0u] * unnamed.uDaySea[2u] * deckLight;
+        broad = unnamed.uDaySea.x * unnamed.uDaySea.z * deckLight;
         deepBody = mix(deepBody, unnamed.uWaterCol * amb * 0.42f + filtered, vec3(0.66f * broad));
     }
-    body = mix(body, deepBody, vec3(unnamed.uDaySea[0u]));
-    body = body + diffuseSea * unnamed.uGaleSea[0u];
-    sss = sss * mix(1f, 0.38f + 0.28f * unnamed.uDaySea[2u], unnamed.uDaySea[0u]);
+    body = mix(body, deepBody, vec3(unnamed.uDaySea.x));
+    body = body + diffuseSea * unnamed.uGaleSea.x;
+    sss = sss * mix(1f, 0.38f + 0.28f * unnamed.uDaySea.z, unnamed.uDaySea.x);
     // Thin upper wave crests transmit emerald-jade light under both sun and storm cloud deck.
     thinWave = smoothstep(0.2f, 0.84f, crestDepth) * smoothstep(0.03f, 0.28f, 1f - J) * (1f - foam);
     sss = sss + unnamed.uSSSCol * (sunlight * (0.22f + 0.62f * sssF) + unnamed.uHorizon * vec3<f32>(0.22f, 0.44f, 0.38f)
-        * unnamed.uGaleSea[0u]) * thinWave * 0.62f;
+        * unnamed.uGaleSea.x) * thinWave * 0.62f;
     if (clearSea > 0.001f) {
         path_3 = mix(8.8f, 2.5f, crest_5) * mix(1.15f, 0.76f, clamp(dot(N, L), 0f, 1f));
         transmitted = exp(vec3<f32>(0.53f, 0.17f, 0.084f) * -path_3);
@@ -5162,16 +5162,16 @@ fn shadeOceanSurface() {
     // The same thin crest catches light under a fair sky. Short whitewater
     // throws a little air into this layer before a distinct foam film appears.
     aerated = smoothstep(-0.34f, 0.75f, vH_1 / (unnamed.uWaveH + 0.07f)) * (0.29f + 0.71f * crestDepth);
-    sss = sss + unnamed.uSSSCol * amb * (unnamed.uDaySea[0u] * unnamed.uDaySea[1u] * 0.105f * aerated * resolvedCrests);
+    sss = sss + unnamed.uSSSCol * amb * (unnamed.uDaySea.x * unnamed.uDaySea.y * 0.105f * aerated * resolvedCrests);
     body = body * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.085f, 0.105f, 0.17f), vec3(inkWater));
     sss = sss * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.22f, 0.36f, 0.55f), vec3(inkWater));
     // Churning aerated micro-bubbles just below the surface inherit the local sea
     // hue so turquoise waters glow aqua while ink-dark waters stay cool steel-slate.
-    seaChroma = clamp(max(unnamed.uWaterCol[1u], unnamed.uWaterCol[2u]) * 6.5f, 0f, 1f) * (1f - 0.92f * inkWater) * (1f - 0.78f
+    seaChroma = clamp(max(unnamed.uWaterCol.y, unnamed.uWaterCol.z) * 6.5f, 0f, 1f) * (1f - 0.92f * inkWater) * (1f - 0.78f
         * blackSilt);
     wakeTurq = mix(unnamed.uWaterCol * 1.25f + vec3<f32>(0.014f, 0.018f, 0.022f), mix(unnamed.uWaterCol * 1.65f, vec3<f32>(0.034f,
         0.16f, 0.175f), vec3(0.38f)), vec3(seaChroma));
-    wakeLit = (amb * 0.68f + sunlight * max(0f, L[1u]) * 0.38f + moonlight * 0.16f) * mix(1f, 0.48f, inkWater);
+    wakeLit = (amb * 0.68f + sunlight * max(0f, L.y) * 0.38f + moonlight * 0.16f) * mix(1f, 0.48f, inkWater);
     body = body + wakeLit * wakeTurq * wakeC * (1f - 0.62f * wakeFoam) * (0.72f + 0.28f * ft);
     if (shallow > 0f) {
         pnoiseP19 = bedPoint * 0.063f;
@@ -5198,17 +5198,17 @@ fn shadeOceanSurface() {
         // glint and the sand below it therefore receive different silhouettes.
         bedBeam = vec2<f32>(1f, 1f);
         if nearVessel {
-            if (L[1u] >= unnamed.uMoonDir[1u]) {
+            if (L.y >= unnamed.uMoonDir.y) {
                 localLeadingReflectionLight = L;
             } else {
                 localLeadingReflectionLight = unnamed.uMoonDir;
             }
             keyDir = localLeadingReflectionLight;
-            if (keyDir[1u] > 0f) {
+            if (keyDir.y > 0f) {
                 through = refract(-keyDir, normalize(mix(vec3<f32>(0f, 1f, 0f), swellNormal, vec3(0.55f))), 0.75f);
-                entry = vWorld_1.xz + bedOffset - through.xz * bedDepth / vec2(max(0.34f, -through[1u]));
+                entry = vWorld_1.xz + bedOffset - through.xz * bedDepth / vec2(max(0.34f, -through.y));
                 blur = 0.73f + min(2.6f, bedDepth * (0.36f + 1.8f * unnamed.uRough));
-                vesselLightAtRadiusWorld = vec3<f32>(entry[0u], vWorld_1[1u], entry[1u]);
+                vesselLightAtRadiusWorld = vec3<f32>(entry.x, vWorld_1.y, entry.y);
                 vesselLightAtRadiusSun = L;
                 vesselLightAtRadiusMoon = unnamed.uMoonDir;
                 vesselLightAtRadiusRadius = blur;
@@ -5217,11 +5217,11 @@ fn shadeOceanSurface() {
                 bedBeam = vesselLightAtRadiusSample;
             }
         }
-        bedLight = unnamed.uAmbTop * (1f - blockedSky * 0.88f / (1f + bedDepth * bedDepth)) * 0.78f + unnamed.uMoonCol * skyDirect[1u]
-            * bedBeam[1u] * 0.14f;
-        if (L[1u] > 0f) {
+        bedLight = unnamed.uAmbTop * (1f - blockedSky * 0.88f / (1f + bedDepth * bedDepth)) * 0.78f + unnamed.uMoonCol * skyDirect.y
+            * bedBeam.y * 0.14f;
+        if (L.y > 0f) {
             sunRay = refract(-L, vec3<f32>(0f, 1f, 0f), 0.75f);
-            sunPath = bedDepth / -sunRay[1u];
+            sunPath = bedDepth / -sunRay.y;
             focused = 0f;
             if (resolved > 0f) {
                 sunFoot = bedPoint - sunRay.xz * sunPath + N.xz * min(bedDepth * 0.28f, 1f) + warp * 0.32f;
@@ -5239,7 +5239,7 @@ fn shadeOceanSurface() {
             ripple = sin(13f * length(bedPoint) + 5.8f * bank + 2.7f * gravel);
             slopeLight = 1f + 0.24f * sand * (1f - bedRock) * resolved * ripple * dot(bedPoint / vec2(max(1f, length(bedPoint))),
                 -sunRay.xz);
-            bedLight = bedLight + unnamed.uSunCol * skyDirect[0u] * bedBeam[0u] * L[1u] * (0.64f * slopeLight + 1.38f * focused)
+            bedLight = bedLight + unnamed.uSunCol * skyDirect.x * bedBeam.x * L.y * (0.64f * slopeLight + 1.38f * focused)
                 * exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * sunPath);
         }
         body = mix(body, substrate * bedLight, exp(vec3<f32>(-0.42f, -0.146f, -0.105f) * bedPath) * (0.9f * bedWindow));
@@ -5252,12 +5252,12 @@ fn shadeOceanSurface() {
     blades = 0f;
     motes = 0f;
     waterRay = refract(-V, normalize(mix(swellNormal, N, vec3(0.55f))), 0.75f);
-    through_4 = waterRay.xz / vec2(max(0.31f, -waterRay[1u]));
-    downLight = amb + sunlight * (0.12f + 0.47f * max(L[1u], 0f)) + moonlight * 0.35f;
-    if (farSea[0u] > 0.001f) {
+    through_4 = waterRay.xz / vec2(max(0.31f, -waterRay.y));
+    downLight = amb + sunlight * (0.12f + 0.47f * max(L.y, 0f)) + moonlight * 0.35f;
+    if (farSea.x > 0.001f) {
         localOuterRegionOneOffset = vWorld_1.xz - unnamed.uFarSeaArea[0i].xy;
         radial_4 = localOuterRegionOneOffset + vec2<f32>(-89f, 146f);
-        tangent = vec2<f32>(-radial_4[1u], radial_4[0u]) / vec2(max(1f, length(radial_4)));
+        tangent = vec2<f32>(-radial_4.y, radial_4.x) / vec2(max(1f, length(radial_4)));
         water_5 = localOuterRegionOneOffset + through_4 * 0.9f + warp * 0.14f;
         pnoiseP25 = water_5 * 0.047f + vec2<f32>(4.7f, 0f);
         pnoiseP26 = vec2<f32>(256f, 256f);
@@ -5267,13 +5267,13 @@ fn shadeOceanSurface() {
         flow = mat2x2<f32>(vec2<f32>(cos(orbit), -sin(orbit)), vec2<f32>(sin(orbit), cos(orbit))) * water_5;
         drift_4 = sin(unnamed.uWindTravel * 0.09817477f) * 0.4f;
         flow = flow - drift_4;
-        pnoiseP27 = vec2<f32>(dot(flow, tangent) * 0.041f, dot(flow, vec2<f32>(-tangent[1u], tangent[0u])) * 0.13f) + vec2(2.2f * lane_4);
+        pnoiseP27 = vec2<f32>(dot(flow, tangent) * 0.041f, dot(flow, vec2<f32>(-tangent.y, tangent.x)) * 0.13f) + vec2(2.2f * lane_4);
         pnoiseP28 = vec2<f32>(256f, 256f);
         let pnoiseSample14 = pnoise(pnoiseP27, pnoiseP28);
         stream = pnoiseSample14;
         indigo = mix(vec3<f32>(0.012f, 0.021f, 0.102f), vec3<f32>(0.022f, 0.072f, 0.172f), vec3(stream)) * downLight;
-        body = mix(body, indigo, vec3(farSea[0u] * 0.97f));
-        sss = mix(sss, sss * vec3<f32>(0.38f, 0.71f, 1.48f), vec3(farSea[0u]));
+        body = mix(body, indigo, vec3(farSea.x * 0.97f));
+        sss = mix(sss, sss * vec3<f32>(0.38f, 0.71f, 1.48f), vec3(farSea.x));
         nearLayer = flow * 1.25f;
         deepLayer = (flow + through_4 * 1.85f - drift_4 * 0.24f) * 0.83f;
         let fpValue = fp;
@@ -5290,14 +5290,14 @@ fn shadeOceanSurface() {
         let gyreMotesSample2 = gyreMotes(gyreMotesQ2, gyreMotesPixel2, gyreMotesT2, gyreMotesSeed2);
         sparks = gyreMotesSample + 0.5f * gyreMotesSample2;
         shoal = smoothstep(0.45f, 0.71f, 0.38f * lane_4 + 0.62f * stream);
-        dark = 1f - smoothstep(-0.21f, 0.28f, L[1u]);
-        motes = farSea[0u] * sparks * (0.044f + 0.956f * shoal) * (0.06f + 1.04f * dark) * (1f - 0.76f * F) * (1f - 0.65f * unnamed.uRain);
+        dark = 1f - smoothstep(-0.21f, 0.28f, L.y);
+        motes = farSea.x * sparks * (0.044f + 0.956f * shoal) * (0.06f + 1.04f * dark) * (1f - 0.76f * F) * (1f - 0.65f * unnamed.uRain);
     }
-    if (farSea[1u] > 0.001f) {
+    if (farSea.y > 0.001f) {
         steel = mix(vec3<f32>(0.01f, 0.029f, 0.05f), vec3<f32>(0.019f, 0.095f, 0.11f), vec3(crestDepth)) * downLight;
-        body = mix(body, steel + diffuseSea * unnamed.uGaleSea[0u] * 0.76f, vec3(farSea[1u] * 0.72f));
+        body = mix(body, steel + diffuseSea * unnamed.uGaleSea.x * 0.76f, vec3(farSea.y * 0.72f));
     }
-    if (farSea[2u] > 0.001f) {
+    if (farSea.z > 0.001f) {
         localOuterRegionThreeOffset = vWorld_1.xz - unnamed.uFarSeaArea[2i].xy;
         bed_3 = localOuterRegionThreeOffset + through_4 * (2f + 0.85f * gust);
         pnoiseP29 = bed_3 * 0.077f;
@@ -5311,14 +5311,14 @@ fn shadeOceanSurface() {
         lagoon = mix(vec3<f32>(0.011f, 0.156f, 0.139f), vec3<f32>(0.095f, 0.419f, 0.223f), vec3(sand_1));
         lightNet = textureSampleLevel(uSeaFilm_image, uSeaFilm_sampler, (bed_3 + N.xz * 0.91f + through_4 * 0.15f) * 0.096f, max(0f,
             log2(fp * 98f)));
-        lagoon = lagoon + vec3<f32>(0.042f, 0.101f, 0.045f) * lightNet[2u] * (0.3f + 0.7f * hummock) * max(L[1u], 0f) * direct[0u];
-        body = mix(body, lagoon * downLight, vec3(farSea[2u] * 0.94f));
-        sss = mix(sss, sss * vec3<f32>(0.48f, 1.08f, 0.71f), vec3(farSea[2u]));
+        lagoon = lagoon + vec3<f32>(0.042f, 0.101f, 0.045f) * lightNet.z * (0.3f + 0.7f * hummock) * max(L.y, 0f) * direct.x;
+        body = mix(body, lagoon * downLight, vec3(farSea.z * 0.94f));
+        sss = mix(sss, sss * vec3<f32>(0.48f, 1.08f, 0.71f), vec3(farSea.z));
         // Separate mats gather in converging surface lanes. Small blades trail
         // the raft behind its dense centre. A passing hull tears an open channel.
         current = vec2<f32>(0.91f, 0.415f);
         water_6 = localOuterRegionThreeOffset - current * (unnamed.uWorldT * 0.081f) - sin(unnamed.uWindTravel * 0.09817477f) * 0.56f;
-        drift_5 = vec2<f32>(dot(water_6, current), dot(water_6, vec2<f32>(-current[1u], current[0u])));
+        drift_5 = vec2<f32>(dot(water_6, current), dot(water_6, vec2<f32>(-current.y, current.x)));
         flow_1 = drift_5 * vec2<f32>(0.052f, 0.14f);
         pnoiseP33 = drift_5 * 0.038f;
         pnoiseP34 = vec2<f32>(256f, 256f);
@@ -5347,21 +5347,21 @@ fn shadeOceanSurface() {
         fringe_2 = smoothstep(0.45f, 0.6f, mass) * fronds;
         algae = heart * (0.25f + 0.57f * blades) + fringe_2 * 0.81f;
         blades = clamp(blades * 0.68f + fronds * 0.45f, 0f, 1f);
-        algae = algae * (farSea[2u] * (1f - smoothstep(0.05f, 0.72f, max(wake, wakeC))) * (1f - 0.66f * unnamed.uRain) * (1f
+        algae = algae * (farSea.z * (1f - smoothstep(0.05f, 0.72f, max(wake, wakeC))) * (1f - 0.66f * unnamed.uRain) * (1f
             - smoothstep(0.4f, 1.6f, fp)));
     }
-    if (farSea[3u] > 0.001f) {
+    if (farSea.w > 0.001f) {
         local_outerWaterFourthOffset = vWorld_1.xz - unnamed.uFarSeaArea[3i].xy;
         current_1 = vec2<f32>(0.81f, -0.587f);
         adrift = local_outerWaterFourthOffset - current_1 * (unnamed.uWorldT * 0.11f) - sin(unnamed.uWindTravel * 0.09817477f) * 0.85f;
-        flow_2 = vec2<f32>(dot(adrift, current_1), dot(adrift, vec2<f32>(-current_1[1u], current_1[0u])));
+        flow_2 = vec2<f32>(dot(adrift, current_1), dot(adrift, vec2<f32>(-current_1.y, current_1.x)));
         pnoiseP41 = flow_2 * vec2<f32>(0.019f, 0.057f);
         pnoiseP42 = vec2<f32>(256f, 256f);
         let pnoiseSample21 = pnoise(pnoiseP41, pnoiseP42);
         tongue = pnoiseSample21;
         glacial = mix(vec3<f32>(0.015f, 0.125f, 0.205f), vec3<f32>(0.056f, 0.255f, 0.305f), vec3(0.4f * tongue + 0.6f * crestDepth));
-        body = mix(body, glacial * downLight, vec3(farSea[3u] * 0.93f));
-        sss = mix(sss, sss * vec3<f32>(0.72f, 1.22f, 1.62f), vec3(farSea[3u]));
+        body = mix(body, glacial * downLight, vec3(farSea.w * 0.93f));
+        sss = mix(sss, sss * vec3<f32>(0.72f, 1.22f, 1.62f), vec3(farSea.w));
     }
     let uTempleVisValue = (unnamed.uTempleVis > 0f);
     conditionCloseToTemple = uTempleVisValue;
@@ -5373,7 +5373,7 @@ fn shadeOceanSurface() {
     if (phiNearTempleFootprint && (nVValue > 0.1f)) {
         localReefTempleOffset = vWorld_1.xz - unnamed.uTempleXZ;
         ray_8 = refract(-V, normalize(mix(vec3<f32>(0f, 1f, 0f), N, vec3(0.7f))), 0.75f);
-        trenchRadianceRo = vec3<f32>(localReefTempleOffset[0u], vWorld_1[1u], localReefTempleOffset[1u]);
+        trenchRadianceRo = vec3<f32>(localReefTempleOffset.x, vWorld_1.y, localReefTempleOffset.y);
         trenchRadianceRd = ray_8;
         trenchRadianceTime = unnamed.uWorldT;
         trenchRadianceDaylight = unnamed.uTrenchDay;
@@ -5396,10 +5396,10 @@ fn shadeOceanSurface() {
         if (i_23 < 6i) {
             group_1 = unnamed.uSchool[i_23];
             fromCentre = vWorld_1.xz - group_1.xy;
-            let group1Value = (group_1[3u] < 0.01f);
+            let group1Value = (group_1.w < 0.01f);
             conditionDiscardDistantSchool = group1Value;
             if !(group1Value) {
-                conditionDiscardDistantSchool = (dot(fromCentre, fromCentre) > (group_1[2u] * group_1[2u]));
+                conditionDiscardDistantSchool = (dot(fromCentre, fromCentre) > (group_1.z * group_1.z));
             }
             if conditionDiscardDistantSchool {
                 continue;
@@ -5408,61 +5408,61 @@ fn shadeOceanSurface() {
             loop {
                 if (j < 10i) {
                     fish = unnamed_1.uSchoolFish[i_23 * 10i + j];
-                    len = fish[3u];
+                    len = fish.w;
                     if (len < 0.03f) {
                         break;
                     }
                     strokePose = unnamed_1.uSchoolStroke[i_23 * 10i + j];
-                    depth_6 = max(0f, strokePose[0u]);
+                    depth_6 = max(0f, strokePose.x);
                     d_15 = vWorld_1.xz - fish.xy + through_4 * depth_6;
                     if (dot(d_15, d_15) > (2.25f * len * len)) {
                         continue;
                     }
-                    dir = vec2<f32>(sin(fish[2u]), cos(fish[2u]));
-                    q_13 = vec2<f32>(dot(d_15, dir), dot(d_15, vec2<f32>(dir[1u], -dir[0u]))) / vec2(len);
-                    crossTrack = q_13[1u];
-                    wag = strokePose[3u] * pow(clamp(0.26f - q_13[0u], 0f, 0.8f), 2f) * sin(strokePose[2u] - 8f * q_13[0u]);
-                    q_13[1u] = q_13[1u] - wag;
-                    along_4 = (q_13[0u] - 0.055f) / 0.44f;
+                    dir = vec2<f32>(sin(fish.z), cos(fish.z));
+                    q_13 = vec2<f32>(dot(d_15, dir), dot(d_15, vec2<f32>(dir.y, -dir.x))) / vec2(len);
+                    crossTrack = q_13.y;
+                    wag = strokePose.w * pow(clamp(0.26f - q_13.x, 0f, 0.8f), 2f) * sin(strokePose.z - 8f * q_13.x);
+                    q_13.y = q_13.y - wag;
+                    along_4 = (q_13.x - 0.055f) / 0.44f;
                     flankTone = unnamed_1.uSchoolFlank[i_23];
-                    bank_2 = sin(strokePose[1u]);
+                    bank_2 = sin(strokePose.y);
                     belly = unnamed_1.uSchoolBelly[i_23];
-                    crossBody = vec2<f32>(dir[1u], -dir[0u]);
-                    bankCos = cos(strokePose[1u]);
+                    crossBody = vec2<f32>(dir.y, -dir.x);
+                    bankCos = cos(strokePose.y);
                     oblique = dot(through_4, crossBody);
-                    breadth_1 = length(vec2<f32>(flankTone[3u] * (bankCos + oblique * bank_2), belly[3u] * (bank_2 - oblique * bankCos)));
-                    flank = breadth_1 * sqrt(max(0f, 1f - along_4 * along_4)) * smoothstep(-0.42f, -0.1f, q_13[0u]);
-                    path_4 = depth_6 / max(0.36f, -waterRay[1u]);
+                    breadth_1 = length(vec2<f32>(flankTone.w * (bankCos + oblique * bank_2), belly.w * (bank_2 - oblique * bankCos)));
+                    flank = breadth_1 * sqrt(max(0f, 1f - along_4 * along_4)) * smoothstep(-0.42f, -0.1f, q_13.x);
+                    path_4 = depth_6 / max(0.36f, -waterRay.y);
                     stroke = clamp((0.54f * fp + 0.011f * path_4) / len, 0.012f, 0.15f);
-                    bodyEdge = max(abs(q_13[1u]) - flank, abs(q_13[0u] - 0.055f) - 0.44f);
+                    bodyEdge = max(abs(q_13.y) - flank, abs(q_13.x - 0.055f) - 0.44f);
                     // Two swept lobes meet the narrow tail stock and leave a notch between them.
-                    fork = clamp((-0.31f - q_13[0u]) / 0.22f, 0f, 1f);
-                    tailEdge = max(abs(abs(q_13[1u]) - 0.108f * fork) - 0.03f, abs(q_13[0u] + 0.42f) - 0.11f);
+                    fork = clamp((-0.31f - q_13.x) / 0.22f, 0f, 1f);
+                    tailEdge = max(abs(abs(q_13.y) - 0.108f * fork) - 0.03f, abs(q_13.x + 0.42f) - 0.11f);
                     torso = 1f - smoothstep(-stroke, stroke, bodyEdge);
-                    finReach = clamp((0.2f - q_13[0u]) / 0.23f, 0f, 1f);
-                    finEdge = max(abs(abs(q_13[1u]) - breadth_1 * (0.65f + 0.8f * finReach)) - 0.018f * (1f - 0.72f * finReach),
-                        abs(q_13[0u] - 0.085f) - 0.115f);
+                    finReach = clamp((0.2f - q_13.x) / 0.23f, 0f, 1f);
+                    finEdge = max(abs(abs(q_13.y) - breadth_1 * (0.65f + 0.8f * finReach)) - 0.018f * (1f - 0.72f * finReach),
+                        abs(q_13.x - 0.085f) - 0.115f);
                     mask = max(torso, max(0.65f * (1f - smoothstep(-stroke, stroke, tailEdge)), 0.5f * (1f - smoothstep(-stroke,
                         stroke, finEdge))));
-                    visible = group_1[3u] * (1f - smoothstep(0.12f, 0.48f, fp / len)) * exp(-path_4 * (0.66f + 0.85f * unnamed.uRain));
-                    visible = visible * smoothstep(-0.14f, 0.015f, strokePose[0u] / len);
-                    side = clamp(q_13[1u] / max(0.032f, flank), -1f, 1f);
+                    visible = group_1.w * (1f - smoothstep(0.12f, 0.48f, fp / len)) * exp(-path_4 * (0.66f + 0.85f * unnamed.uRain));
+                    visible = visible * smoothstep(-0.14f, 0.015f, strokePose.x / len);
+                    side = clamp(q_13.y / max(0.032f, flank), -1f, 1f);
                     dome = sqrt(max(0f, 1f - side * side));
                     facing_9 = clamp(side * bankCos + dome * bank_2, -1f, 1f);
-                    skinNormal = vec3<f32>(dir[1u] * facing_9, sqrt(max(0f, 1f - facing_9 * facing_9)), -dir[0u] * facing_9);
+                    skinNormal = vec3<f32>(dir.y * facing_9, sqrt(max(0f, 1f - facing_9 * facing_9)), -dir.x * facing_9);
                     sideLight = dot(L.xz, crossBody);
                     scales = smoothstep(0.12f, 0.78f, abs(facing_9)) * smoothstep(-0.15f, 0.55f, facing_9 * sideLight + 0.34f * dome
                         * abs(bank_2));
-                    eye = 1f - smoothstep(0.014f, 0.038f + stroke, length(vec2<f32>(q_13[0u] - 0.35f, abs(q_13[1u]) - 0.052f)));
+                    eye = 1f - smoothstep(0.014f, 0.038f + stroke, length(vec2<f32>(q_13.x - 0.35f, abs(q_13.y) - 0.052f)));
                     pigment = mix(flankTone.xyz, belly.xyz, vec3(scales * 0.49f));
                     sheen = pow(max(0f, dot(reflect(-L, skinNormal), V)), 10f);
                     skin = pigment * (amb * 0.22f + sunlight * (0.038f + 0.16f * max(0f, dot(skinNormal, L))));
-                    skin = skin + (amb * 0.012f + sunlight * (0.011f + 0.18f * sheen)) * scales * smoothstep(-0.34f, -0.09f, q_13[0u]);
+                    skin = skin + (amb * 0.012f + sunlight * (0.011f + 0.18f * sheen)) * scales * smoothstep(-0.34f, -0.09f, q_13.x);
                     shoalLight = shoalLight + skin * (torso * visible) * (1f - 0.78f * eye);
                     shoalInk = max(shoalInk, mask * visible * (0.83f + 0.17f * dome));
                     // A surfacing back only dimples the film immediately behind the fish.
-                    stern = smoothstep(-0.88f, -0.57f, q_13[0u]) * (1f - smoothstep(-0.29f, -0.07f, q_13[0u]));
-                    ridge_5 = abs(abs(crossTrack) - (0.095f - 0.19f * q_13[0u]));
+                    stern = smoothstep(-0.88f, -0.57f, q_13.x) * (1f - smoothstep(-0.29f, -0.07f, q_13.x));
+                    ridge_5 = abs(abs(crossTrack) - (0.095f - 0.19f * q_13.x));
                     shoalWake = max(shoalWake, (1f - smoothstep(0.008f, 0.047f + stroke, ridge_5)) * stern * (1f - smoothstep(0.02f,
                         0.15f, depth_6 / len)) * visible);
                     continue;
@@ -5483,73 +5483,73 @@ fn shadeOceanSurface() {
     }
     body = body * (1f - 0.9f * shoalInk) + shoalLight;
     sss = sss * (1f - 0.82f * shoalInk);
-    let uHookFishValue = (unnamed.uHookFish[3u] > 0f);
+    let uHookFishValue = (unnamed.uHookFish.w > 0f);
     conditionFishWithinHookRadius = uHookFishValue;
     if uHookFishValue {
-        conditionFishWithinHookRadius = (distance(vWorld_1.xz, unnamed.uHookFish.xz) < (unnamed.uHookFish[3u] + 1.5f));
+        conditionFishWithinHookRadius = (distance(vWorld_1.xz, unnamed.uHookFish.xz) < (unnamed.uHookFish.w + 1.5f));
     }
     if conditionFishWithinHookRadius {
-        depth_7 = vWorld_1[1u] - unnamed.uHookFish[1u];
+        depth_7 = vWorld_1.y - unnamed.uHookFish.y;
         delta_3 = vWorld_1.xz - unnamed.uHookFish.xz + N.xz * clamp(depth_7, 0f, 1f) * 0.24f;
-        side_5 = vec2<f32>(unnamed.uHookHeading[1u], -unnamed.uHookHeading[0u]);
-        q_14 = vec2<f32>(dot(delta_3, unnamed.uHookHeading.xy), dot(delta_3, side_5)) / vec2(unnamed.uHookFish[3u]);
-        eel = (unnamed.uHookHeading[3u] < 0f);
+        side_5 = vec2<f32>(unnamed.uHookHeading.y, -unnamed.uHookHeading.x);
+        q_14 = vec2<f32>(dot(delta_3, unnamed.uHookHeading.xy), dot(delta_3, side_5)) / vec2(unnamed.uHookFish.w);
+        eel = (unnamed.uHookHeading.w < 0f);
         if eel {
-            let uHookHeading3uValue = unnamed.uHookHeading[3u];
-            eelWaveZ = q_14[0u];
+            let uHookHeading3uValue = unnamed.uHookHeading.w;
+            eelWaveZ = q_14.x;
             eelWaveTime = unnamed.uWorldT;
             eelWaveVigor = -uHookHeading3uValue;
             let eelWaveSample = eelWave(eelWaveZ, eelWaveTime, eelWaveVigor);
-            q_14[1u] = q_14[1u] - eelWaveSample.x;
+            q_14.y = q_14.y - eelWaveSample.x;
         } else {
-            q_14[1u] = q_14[1u] + 0.07f * sin(unnamed.uWorldT * 9f + q_14[0u] * 6f) * smoothstep(0.05f, 0.47f, -q_14[0u]);
+            q_14.y = q_14.y + 0.07f * sin(unnamed.uWorldT * 9f + q_14.x * 6f) * smoothstep(0.05f, 0.47f, -q_14.x);
         }
-        along_5 = (q_14[0u] - 0.05f) / 0.44f;
-        girth = unnamed.uHookHeading[2u] * sqrt(max(0f, 1f - along_5 * along_5));
-        if (unnamed.uHookHeading[3u] > 0f) {
-            girth = girth * mix(1f, 0.14f, smoothstep(0.2f, 0.34f, q_14[0u]));
+        along_5 = (q_14.x - 0.05f) / 0.44f;
+        girth = unnamed.uHookHeading.z * sqrt(max(0f, 1f - along_5 * along_5));
+        if (unnamed.uHookHeading.w > 0f) {
+            girth = girth * mix(1f, 0.14f, smoothstep(0.2f, 0.34f, q_14.x));
         }
         if eel {
-            girth = unnamed.uHookHeading[2u] * pow(clamp(q_14[0u] + 0.5f, 0f, 1f), 0.62f) * (1f - smoothstep(0.38f, 0.505f, q_14[0u]));
+            girth = unnamed.uHookHeading.z * pow(clamp(q_14.x + 0.5f, 0f, 1f), 0.62f) * (1f - smoothstep(0.38f, 0.505f, q_14.x));
         }
         if eel {
             localTailWidthForHookedFish = 0f;
         } else {
-            localTailWidthForHookedFish = 0.09f * (1f - smoothstep(-0.51f, -0.32f, q_14[0u])) * smoothstep(-0.55f, -0.49f, q_14[0u]);
+            localTailWidthForHookedFish = 0.09f * (1f - smoothstep(-0.51f, -0.32f, q_14.x)) * smoothstep(-0.55f, -0.49f, q_14.x);
         }
         tail = localTailWidthForHookedFish;
-        inside = (1f - smoothstep(0f, 0.026f, abs(q_14[1u]) - max(girth, tail))) * smoothstep(-0.56f, -0.49f, q_14[0u]) * (1f
-            - smoothstep(0.45f, 0.5f, q_14[0u]));
-        shadow = inside * exp(-max(depth_7, 0f) * 1.25f) * smoothstep(-0.07f, 0.09f, depth_7) * unnamed.uSwimmerLight[0u];
+        inside = (1f - smoothstep(0f, 0.026f, abs(q_14.y) - max(girth, tail))) * smoothstep(-0.56f, -0.49f, q_14.x) * (1f
+            - smoothstep(0.45f, 0.5f, q_14.x));
+        shadow = inside * exp(-max(depth_7, 0f) * 1.25f) * smoothstep(-0.07f, 0.09f, depth_7) * unnamed.uSwimmerLight.x;
         body = body * (1f - shadow * 0.82f);
         sss = sss * (1f - shadow * 0.69f);
         // A fish turning under the film shows a narrow flash along its outside flank.
-        sideFlash = 1f - smoothstep(0.012f, 0.065f, abs(q_14[1u] - sign(unnamed.uSwimmerLight[1u]) * 0.58f * girth));
-        flash = shadow * sideFlash * abs(unnamed.uSwimmerLight[1u]) * smoothstep(-0.34f, -0.15f, q_14[0u]) * (1f - smoothstep(0.19f,
-            0.37f, q_14[0u]));
+        sideFlash = 1f - smoothstep(0.012f, 0.065f, abs(q_14.y - sign(unnamed.uSwimmerLight.y) * 0.58f * girth));
+        flash = shadow * sideFlash * abs(unnamed.uSwimmerLight.y) * smoothstep(-0.34f, -0.15f, q_14.x) * (1f - smoothstep(0.19f,
+            0.37f, q_14.x));
         body = body + (amb * 0.85f + sunlight * 0.31f) * flash;
-        breaking_2 = 1f - smoothstep(0.07f, 0.3f, abs(depth_7) / unnamed.uHookFish[3u]);
-        seam = abs(abs(q_14[1u]) - girth - 0.013f * sin(22f * q_14[0u] + unnamed.uWorldT * 2.2f));
+        breaking_2 = 1f - smoothstep(0.07f, 0.3f, abs(depth_7) / unnamed.uHookFish.w);
+        seam = abs(abs(q_14.y) - girth - 0.013f * sin(22f * q_14.x + unnamed.uWorldT * 2.2f));
         chop = smoothstep(0.4f, 0.65f, textureSample(uSeaFilm_image, uSeaFilm_sampler, fract(vWorld_1.xz * 1.45f)).x);
-        foam = max(foam, breaking_2 * (1f - smoothstep(0.003f, 0.016f, seam)) * smoothstep(-0.48f, -0.25f, q_14[0u]) * (1f
-            - smoothstep(0.25f, 0.46f, q_14[0u])) * chop * 0.32f);
+        foam = max(foam, breaking_2 * (1f - smoothstep(0.003f, 0.016f, seam)) * smoothstep(-0.48f, -0.25f, q_14.x) * (1f
+            - smoothstep(0.25f, 0.46f, q_14.x)) * chop * 0.32f);
     }
     // whale shadow beneath the surface
     whale = 0f;
     whaleShear = 0f;
     fromWhale = xz - unnamed.uWhale.xy;
-    let uWhaleValue = (unnamed.uWhale[3u] > -64f);
+    let uWhaleValue = (unnamed.uWhale.w > -64f);
     conditionHasNearbyWhale = uWhaleValue;
     if uWhaleValue {
         conditionHasNearbyWhale = (dot(fromWhale, fromWhale) < 196f);
     }
     if conditionHasNearbyWhale {
-        immersion_1 = unnamed.uWhale[3u] + vH_1;
+        immersion_1 = unnamed.uWhale.w + vH_1;
         dv_1 = fromWhale + N.xz * min(max(immersion_1, 0f) * 0.6f, 1.2f);
-        hc = cos(unnamed.uWhale[2u]);
-        hs = sin(unnamed.uWhale[2u]);
-        lf = dv_1[0u] * hs + dv_1[1u] * hc;
-        lt = dv_1[0u] * hc - dv_1[1u] * hs;
+        hc = cos(unnamed.uWhale.z);
+        hs = sin(unnamed.uWhale.z);
+        lf = dv_1.x * hs + dv_1.y * hc;
+        lt = dv_1.x * hc - dv_1.y * hs;
         w_6 = 1.7f * clamp(1f - pow(max(-lf - 1f, 0f) / 7f, 1.4f), 0.12f, 1f) * clamp(1f - max(lf - 3f, 0f) / 4.8f * (max(lf - 3f, 0f)
             / 4.8f), 0f, 1f);
         silhouette = vec2<f32>(lt / max(w_6, 0.2f), lf / 7.6f);
@@ -5582,12 +5582,12 @@ fn shadeOceanSurface() {
     col = col + (col * 0.085f + amb * 0.006f) * shoalWake;
     exposure_3 = smoothstep(-0.24f, 0.26f, 0.36f * dot(swellNormal.xz, sunBearing) + 0.16f * vH_1 / (unnamed.uWaveH + 0.12f));
     brokenSky = (0.65f + 0.42f * exposure_3) * mix(0.95f, 1f, openSky);
-    litSea = unnamed.uDaySea[0u] * (0.45f + 0.55f * unnamed.uDaySea[1u]) * (1f - smoothstep(160f, 600f, dist));
+    litSea = unnamed.uDaySea.x * (0.45f + 0.55f * unnamed.uDaySea.y) * (1f - smoothstep(160f, 600f, dist));
     col = col * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(1f, 0.93f, 0.89f) * brokenSky, vec3(litSea * (1f - lowSun)));
     // Suspended air remains just under the shoulders of short spilling waves.
     // It returns a little sky light before the sheet of foam breaches the face.
     incipient = smoothstep(0.065f, 0.255f, 1f - J) * smoothstep(-0.03f, 0.53f, crestDepth);
-    scattered = incipient * (0.28f + 0.72f * litSlope) * (0.7f + 0.3f * wavelet[3u]);
+    scattered = incipient * (0.28f + 0.72f * litSlope) * (0.7f + 0.3f * wavelet.w);
     crestScatter = unnamed.uHorizon * vec3<f32>(0.17f, 0.26f, 0.235f) * scattered;
     // Thin ripple shoulders return more diffuse sky light than an intervening
     // deep valley. The centimetre ripples disappear before they become sub-pixel.
@@ -5595,19 +5595,19 @@ fn shadeOceanSurface() {
     transmitted_2 = crestGrain * steepSide * (0.26f + 0.74f * crestLoad);
     col = col * mix(1f, 0.82f + 0.24f * crestDepth, movingSea * (1f - foam) * resolvedCrests);
     col = col + unnamed.uHorizon * vec3<f32>(0.23f, 0.31f, 0.3f) * transmitted_2 * resolvedWind * (1f - foam);
-    col = col + crestScatter * (unnamed.uDaySea[0u] * unnamed.uDaySea[1u] * (0.25f + 0.75f * unnamed.uDaySea[2u]) + 0.87f
-        * unnamed.uGaleSea[0u]) * (1f - foam);
+    col = col + crestScatter * (unnamed.uDaySea.x * unnamed.uDaySea.y * (0.25f + 0.75f * unnamed.uDaySea.z) + 0.87f
+        * unnamed.uGaleSea.x) * (1f - foam);
     warmFaces = warmBand * (0.16f + 0.84f * openSky) * (0.32f + 0.68f * exposure_3);
-    col = col + unnamed.uGlowCol * lowSun * warmFaces * (0.06f + 0.37f * F) * (0.3f + 0.7f * nearSun) * direct[0u] * (1f - cover);
+    col = col + unnamed.uGlowCol * lowSun * warmFaces * (0.06f + 0.37f * F) * (0.3f + 0.7f * nearSun) * direct.x * (1f - cover);
     // sun / moon specular (GGX)
     rough = clamp(0.035f + unnamed.uRough + fp * 0.016f + min(dist * 0.00004f, 0.065f), 0.02f, 0.5f);
-    rough = mix(rough, max(0.047f, rough * 0.61f) + min(fp * 0.02f, 0.036f), unnamed.uGaleSea[1u] * 0.86f);
-    dayRough = mix(0.046f, 0.111f, unnamed.uDaySea[1u]) * mix(0.78f, 1.25f, gust) + 0.045f * unnamed.uDaySea[2u] + min(fp * 0.026f, 0.07f);
-    sunRough = mix(rough, dayRough, unnamed.uDaySea[0u]);
+    rough = mix(rough, max(0.047f, rough * 0.61f) + min(fp * 0.02f, 0.036f), unnamed.uGaleSea.y * 0.86f);
+    dayRough = mix(0.046f, 0.111f, unnamed.uDaySea.y) * mix(0.78f, 1.25f, gust) + 0.045f * unnamed.uDaySea.z + min(fp * 0.026f, 0.07f);
+    sunRough = mix(rough, dayRough, unnamed.uDaySea.x);
     sunRough = mix(sunRough, 0.032f + min(fp * 0.027f, 0.055f), max(glass * 0.77f, evening * 0.47f));
     // Average unresolved normal slopes over the actual pixel instead of clipping
     // individual bright points as a band of swell recedes into the horizon.
-    waterSlope = N.xz / vec2(max(N[1u], 0.25f));
+    waterSlope = N.xz / vec2(max(N.y, 0.25f));
     gradientX = clamp(dpdx(waterSlope), vec2<f32>(-0.35f, -0.35f), vec2<f32>(0.35f, 0.35f));
     gradientY = clamp(dpdy(waterSlope), vec2<f32>(-0.35f, -0.35f), vec2<f32>(0.35f, 0.35f));
     pixelVariance = (dot(gradientX, gradientX) + dot(gradientY, gradientY)) * 0.041667f;
@@ -5618,9 +5618,9 @@ fn shadeOceanSurface() {
     H = H * inverseSqrt(max(0.0000001f, dot(H, H)));
     NH = clamp(dot(N, H), 0f, 1f);
     denom = 1f - NH * NH + a2_ * NH * NH;
-    sunlitWind = resolvedWind * smoothstep(0f, 0.035f, L[1u]);
+    sunlitWind = resolvedWind * smoothstep(0f, 0.035f, L.y);
     if (sunlitWind > 0.001f) {
-        wind3_ = vec3<f32>(unnamed.uWindDir[0u], 0f, unnamed.uWindDir[1u]);
+        wind3_ = vec3<f32>(unnamed.uWindDir.x, 0f, unnamed.uWindDir.y);
         along_6 = wind3_ - N * dot(wind3_, N);
         hx = dot(H, along_6) * inverseSqrt(max(0.001f, dot(along_6, along_6)));
         cross2_ = max(0f, 1f - NH * NH - hx * hx);
@@ -5634,35 +5634,35 @@ fn shadeOceanSurface() {
     a2Glint = max(materialVariance * 0.14f, 0.00022f) + filterVariance;
     dGlintDen = 1f - NH * NH + a2Glint * NH * NH;
     Dglint = a2Glint / (3.14159f * max(dGlintDen * dGlintDen, 0.00000001f));
-    Dtotal = mix(D, D * 0.68f + Dglint * 0.38f, glintFade * (1f - 0.55f * unnamed.uDaySea[2u]));
+    Dtotal = mix(D, D * 0.68f + Dglint * 0.38f, glintFade * (1f - 0.55f * unnamed.uDaySea.z));
     Fh = 0.02f + 0.98f * pow(1f - max(dot(H, V), 0f), 5f);
-    col = col + sunlight * (1f - cover) * Dtotal * Fh * 0.14f * smoothstep(-0.02f, 0.06f, L[1u]) * smoothstep(-0.04f, 0.09f, dot(N, L))
-        * (1f - foam) * glintVisibility[0u];
-    if (unnamed.uMoonCol[0u] > 0f) {
+    col = col + sunlight * (1f - cover) * Dtotal * Fh * 0.14f * smoothstep(-0.02f, 0.06f, L.y) * smoothstep(-0.04f, 0.09f, dot(N, L))
+        * (1f - foam) * glintVisibility.x;
+    if (unnamed.uMoonCol.x > 0f) {
         // A facet sends the moon toward the eye when its slope matches the
         // half-vector. Group unresolved slopes by pixel footprint at the horizon.
         halfMoon = V + unnamed.uMoonDir;
         halfMoon = halfMoon * inverseSqrt(max(0.0000001f, dot(halfMoon, halfMoon)));
         shortFacets = facetSlope * 0.58f;
-        ripples = smoothstep(0.001f, 0.018f, unnamed.uRough) * (1f - unnamed.uGaleSea[0u]);
-        slopeError = waterSlope - shortFacets * (0.48f * ripples) - halfMoon.xz / vec2(max(halfMoon[1u], 0.06f));
+        ripples = smoothstep(0.001f, 0.018f, unnamed.uRough) * (1f - unnamed.uGaleSea.x);
+        slopeError = waterSlope - shortFacets * (0.48f * ripples) - halfMoon.xz / vec2(max(halfMoon.y, 0.06f));
         width_6 = 0.028f + 0.27f * unnamed.uRough + min(fp * 0.021f, 0.047f);
         // Partial derivatives supply the projected pixel ellipse. A row of distant
         // waves can cover many more metres in depth than across its crest.
         ddx = clamp(dpdx(slopeError), vec2<f32>(-0.45f, -0.45f), vec2<f32>(0.45f, 0.45f));
         ddy = clamp(dpdy(slopeError), vec2<f32>(-0.45f, -0.45f), vec2<f32>(0.45f, 0.45f));
         variance_3 = vec2(width_6 * width_6) + (ddx * ddx + ddy * ddy) * 0.083333f;
-        covariance = (ddx[0u] * ddx[1u] + ddy[0u] * ddy[1u]) * 0.083333f;
-        det = max(variance_3[0u] * variance_3[1u] - covariance * covariance, 0.00000001f);
-        ellipse = vec2<f32>(variance_3[1u] * slopeError[0u] - covariance * slopeError[1u], variance_3[0u] * slopeError[1u] - covariance
-            * slopeError[0u]);
+        covariance = (ddx.x * ddx.y + ddy.x * ddy.y) * 0.083333f;
+        det = max(variance_3.x * variance_3.y - covariance * covariance, 0.00000001f);
+        ellipse = vec2<f32>(variance_3.y * slopeError.x - covariance * slopeError.y, variance_3.x * slopeError.y - covariance
+            * slopeError.x);
         facet = exp(-0.5f * dot(slopeError, ellipse) / det) * inverseSqrt(det);
         scatter = 4f * width_6 * width_6 + pixelVariance + 0.0024f;
         glints = 0.82f * facet + 0.18f * exp(-0.5f * dot(slopeError, slopeError) / scatter) / scatter;
         incidence_2 = clamp(dot(V, halfMoon), 0f, 1f);
         fresnel = 0.021f + 0.979f * pow(1f - incidence_2, 5f);
         reach_10 = smoothstep(-0.012f, 0.085f, dot(N, unnamed.uMoonDir)) * (1f - cover) * (1f - foam);
-        col = col + moonlight * (0.046f * glints * fresnel * reach_10 * glintVisibility[1u]);
+        col = col + moonlight * (0.046f * glints * fresnel * reach_10 * glintVisibility.y);
     }
     if insideHull {
         if (unnamed.uSeaImage > 0f) {
@@ -5674,18 +5674,18 @@ fn shadeOceanSurface() {
     lv = unnamed.uLanternPos - vWorld_1;
     ld = length(lv);
     lv = lv / vec3(max(ld, 0.001f));
-    let uLanternCol0uValue = unnamed.uLanternCol[0u];
+    let uLanternCol0uValue = unnamed.uLanternCol.x;
     let ldValue = ld;
     if ((uLanternCol0uValue > 0.001f) && (ldValue < 32f)) {
         sampleWaveDetailUv6 = uv1_;
         let sampleWaveDetailSample6 = sampleWaveDetail(sampleWaveDetailUv6);
         fleck = sampleWaveDetailSample6.zw * 0.85f;
-        facetN = normalize(N - vec3<f32>(fleck[0u], 0f, fleck[1u]) * smoothstep(0.002f, 0.023f, unnamed.uRough) * 0.69f);
+        facetN = normalize(N - vec3<f32>(fleck.x, 0f, fleck.y) * smoothstep(0.002f, 0.023f, unnamed.uRough) * 0.69f);
         halfLamp = normalize(lv + V);
         width_7 = 0.019f + min(0.045f, 0.024f / max(ld, 0.4f)) + min(0.033f, fp * 0.045f);
         incidence_3 = clamp(dot(facetN, halfLamp), 0f, 1f);
         glint = exp(-(1f - incidence_3) / (width_7 * width_7));
-        daylight = smoothstep(-0.12f, 0.23f, unnamed.uSunDir[1u]);
+        daylight = smoothstep(-0.12f, 0.23f, unnamed.uSunDir.y);
         skyFill = dot(unnamed.uAmbTop + unnamed.uFogCol * 0.45f, vec3<f32>(0.2126f, 0.7152f, 0.0722f));
         contrast = mix(1f, 1f / (1f + 58f * skyFill), daylight);
         falloff = (1f - smoothstep(21f, 32f, ld)) / (1f + ld * ld * 0.34f);
@@ -5706,53 +5706,53 @@ fn shadeOceanSurface() {
     }
     foamCol = amb * 0.9f + sunlight * (max(dot(N, L), 0f) * 0.55f + 0.12f) + moonlight * 0.25f + beaconLight * 0.55f;
     // The rim picks up overhead light; the thin foam left in the trough stays blue-grey.
-    rim = clamp(0.54f + 0.52f * swellNormal[1u] + 0.23f * vH_1 / (unnamed.uWaveH + 0.12f), 0.58f, 1.43f);
+    rim = clamp(0.54f + 0.52f * swellNormal.y + 0.23f * vH_1 / (unnamed.uWaveH + 0.12f), 0.58f, 1.43f);
     // Wet bubbles scatter the broad patch of sky above the crest, even when
     // the direct beam is blocked. They lose that fill as cloud light fades at dusk.
     crestLight = max(amb, unnamed.uHorizon * 0.56f + unnamed.uZenith * 0.3f);
     foamCol = foamCol + crestLight * (1.28f * sqrt(spiller) + 2.25f * freshBubbles);
     foamCol = foamCol + crestLight * (0.48f * wakeFoam);
     foamCol = foamCol + crestLight * (1.75f * sqrt(rockFoam) + 0.9f * sqrt(shore));
-    foamCol = foamCol * mix(1f, rim * (1.05f + 0.58f * spiller), unnamed.uGaleSea[0u]);
-    if (unnamed.uCoastalBank[2u] > 0.002f) {
+    foamCol = foamCol * mix(1f, rim * (1.05f + 0.58f * spiller), unnamed.uGaleSea.x);
+    if (unnamed.uCoastalBank.z > 0.002f) {
         // A break in the low deck reflects as scattered silver facets on the windward slopes.
-        slit = normalize(vec3<f32>(unnamed.uCoastalBank[0u] + 85f, 245f, unnamed.uCoastalBank[1u] - 44f));
+        slit = normalize(vec3<f32>(unnamed.uCoastalBank.x + 85f, 245f, unnamed.uCoastalBank.y - 44f));
         halfway = normalize(V + slit);
         facet_2 = max(0f, dot(N, halfway));
         peak = smoothstep(0.03f, 0.88f, crest_5);
         broken_3 = smoothstep(0.18f, 0.78f, ft + clamp(0.55f - J, -0.3f, 0.55f) * 0.22f);
         glint_2 = pow(facet_2, 96f) * (0.16f + 0.84f * peak) * (0.21f + 0.79f * broken_3);
-        overcast = unnamed.uCoastalBank[2u];
+        overcast = unnamed.uCoastalBank.z;
         col = col * (1f - overcast * (0.17f + 0.24f * (1f - peak)));
         col = col + unnamed.uFogCol * vec3<f32>(0.91f, 1f, 1.06f) * glint_2 * overcast * 1.75f;
         foamCol = foamCol + unnamed.uFogCol * vec3<f32>(2.6f, 2.75f, 2.85f) * overcast * (0.32f + 0.68f * peak) * (0.67f + 0.33f
             * broken_3);
     }
-    if (unnamed.uMythBank[0u] > 0.002f) {
+    if (unnamed.uMythBank.x > 0.002f) {
         // A hole in the bank is an extended light source just above the sea.
         // Each facet returns a different part of it, broken up by the next swell.
-        opening = normalize(vec3<f32>(unnamed.uMythBearing[0u], 0.038f, unnamed.uMythBearing[1u]));
+        opening = normalize(vec3<f32>(unnamed.uMythBearing.x, 0.038f, unnamed.uMythBearing.y));
         skyProbeUVD = opening;
         let skyProbeUVSample = skyProbeUV(skyProbeUVD);
         skyRadianceAtUv4 = skyProbeUVSample;
         skyRadianceAtLod4 = 1.5f;
         let skyRadianceAtSample4 = skyRadianceAt(skyRadianceAtUv4, skyRadianceAtLod4);
         radiance = skyRadianceAtSample4;
-        across = vec3<f32>(opening[2u], 0f, -opening[0u]);
+        across = vec3<f32>(opening.z, 0f, -opening.x);
         side_6 = dot(R_1, across);
-        height_3 = R_1[1u] - opening[1u];
+        height_3 = R_1.y - opening.y;
         aperture = exp(-side_6 * side_6 * 31f - height_3 * height_3 * 57f) * smoothstep(0.62f, 0.98f, dot(R_1, opening));
         ridges_1 = smoothstep(0.21f, 0.78f, ft + 0.22f * clamp(0.72f - J, -0.4f, 0.6f));
         visible_3 = mix(0.26f, 1f, visibleHorizon) * (1f - cover) * (1f - foam);
         skyFace = smoothstep(-0.16f, 0.27f, dot(swellNormal.xz, opening.xz));
         // At the tablet, suspended air in the exposed wave face returns pale
         // morning light. Before dawn the lee side receives very little fill.
-        night = unnamed.uMythBank[0u] * unnamed.uMythBank[1u];
+        night = unnamed.uMythBank.x * unnamed.uMythBank.y;
         col = col * (1f - night * (0.67f - 0.21f * crestDepth - 0.1f * skyFace));
-        col = col + unnamed.uAmbTop * (unnamed.uMythBank[0u] - night) * (0.1f + 0.29f * crestDepth) * (0.45f + 0.55f * skyFace);
+        col = col + unnamed.uAmbTop * (unnamed.uMythBank.x - night) * (0.1f + 0.29f * crestDepth) * (0.45f + 0.55f * skyFace);
         silver = aperture * visible_3 * F * (0.32f + 0.68f * ridges_1);
-        col = col + radiance * (1.25f * silver * unnamed.uMythBank[0u]);
-        foamCol = foamCol + radiance * (0.28f + 0.64f * crest_5) * (0.34f + 0.66f * ridges_1) * unnamed.uMythBank[0u];
+        col = col + radiance * (1.25f * silver * unnamed.uMythBank.x);
+        foamCol = foamCol + radiance * (0.28f + 0.64f * crest_5) * (0.34f + 0.66f * ridges_1) * unnamed.uMythBank.x;
     }
     col = col * (1f - min(0.3f, rainShadow) * (1f - foam));
     col = col + (unnamed.uFogCol * 0.64f + amb * 0.52f + sunlight * 0.18f + moonlight * 0.24f) * rainSheen * (1f - 0.72f * foam);
@@ -5767,16 +5767,16 @@ fn shadeOceanSurface() {
     foamMicro = 0.86f + 0.26f * ft + 0.1f * clamp(dot(N, L), 0f, 1f);
     lacyFoam = mix(mix(body + sss, foamCol * 0.74f, vec3(0.58f)), foamCol * foamMicro, vec3(foamBody));
     col = mix(col, lacyFoam * 0.94f, vec3(foam));
-    if (unnamed.uWhaleImpact[3u] > 0.001f) {
+    if (unnamed.uWhaleImpact.w > 0.001f) {
         d_16 = xz - unnamed.uWhaleImpact.xy;
-        age_1 = unnamed.uWhaleImpact[2u];
+        age_1 = unnamed.uWhaleImpact.z;
         radius_8 = 2.1f + 1.38f * age_1;
         if (dot(d_16, d_16) < ((radius_8 + 4f) * (radius_8 + 4f))) {
             grain = textureSample(uSeaFilm_image, uSeaFilm_sampler, (xz + N.xz * 0.75f) * 0.065f).y;
             gap = length(d_16) - radius_8 + (grain - 0.5f) * 2.2f;
             ring = exp(-gap * gap / (0.64f + 0.2f * age_1));
             foamCloud = exp(-dot(d_16, d_16) / (7f + 3.2f * age_1)) * (1f - smoothstep(0.2f, 4.7f, age_1));
-            whaleShear = whaleShear + unnamed.uWhaleImpact[3u] * (0.76f * ring + 0.52f * foamCloud) * (0.12f + 0.88f
+            whaleShear = whaleShear + unnamed.uWhaleImpact.w * (0.76f * ring + 0.52f * foamCloud) * (0.12f + 0.88f
                 * smoothstep(0.26f, 0.72f, grain));
         }
     }
@@ -5794,7 +5794,7 @@ fn shadeOceanSurface() {
             uv_17 = drift_6 * 0.25f + vec2<f32>(0.119f, 0.373f);
             film_3 = textureSampleLevel(uSeaFilm_image, uSeaFilm_sampler, uv_17, max(0f, log2(fp * 0.25f
                 * f32(vec2<i32>(textureDimensions(uSeaFilm_image, 0i)).x))));
-            threads_3 = smoothstep(0.31f, 0.76f, ft + 0.39f * (colony - 0.5f) + 0.21f * (film_3[3u] - 0.5f));
+            threads_3 = smoothstep(0.31f, 0.76f, ft + 0.39f * (colony - 0.5f) + 0.21f * (film_3.w - 0.5f));
             // Individual colonies flash as soft points. Integrate their area over
             // the pixel footprint so a distant wake does not blink one square at a time.
             colonyUV = drift_6 * 16f;
@@ -5815,33 +5815,33 @@ fn shadeOceanSurface() {
             pulse = 0.38f + 0.62f * (0.5f + 0.5f * cos(seed * 17f + unnamed.uWorldT * (1.7f + 0.9f * seed))) * (0.5f + 0.5f * cos(seed
                 * 17f + unnamed.uWorldT * (1.7f + 0.9f * seed)));
             flecks_1 = pow(seed, 7f) * pulse * mix(pointLight, 0.18f, smoothstep(0.025f, 0.095f, fp));
-            filaments_2 = smoothstep(0.18f, 0.83f, film_3[2u]) * (0.42f + 0.58f * film_3[3u]);
+            filaments_2 = smoothstep(0.18f, 0.83f, film_3.z) * (0.42f + 0.58f * film_3.w);
             emission = agitation * threads_3 * (0.014f + 0.23f * filaments_2 + 3.9f * flecks_1);
             col = col + unnamed.uBioCol * vec3<f32>(0.3f, 1f, 0.73f) * emission * unnamed.uBio;
         }
     }
-    let uSwimmerAreaValue = (unnamed.uSwimmerArea[3u] > 0.001f);
+    let uSwimmerAreaValue = (unnamed.uSwimmerArea.w > 0.001f);
     conditionInSwimmerRegion = uSwimmerAreaValue;
     if uSwimmerAreaValue {
-        conditionInSwimmerRegion = (localSea[2u] > 0.001f);
+        conditionInSwimmerRegion = (localSea.z > 0.001f);
     }
     if conditionInSwimmerRegion {
-        light_7 = localSea[2u] * unnamed.uSwimmerArea[3u];
+        light_7 = localSea.z * unnamed.uSwimmerArea.w;
         // Look through the displaced skin into the top metre of water. The
         // bodies and their older shed trails respond to a slightly different depth.
         submergedNormal = normalize(mix(swellNormal, N, vec3(0.24f)));
         ray_9 = refract(-V, submergedNormal, 0.75f);
-        uv_18 = (vWorld_1.xz - unnamed.uSwimmerArea.xy + ray_9.xz * 0.86f / vec2(max(0.34f, -ray_9[1u]))) * unnamed.uSwimmerArea[2u]
+        uv_18 = (vWorld_1.xz - unnamed.uSwimmerArea.xy + ray_9.xz * 0.86f / vec2(max(0.34f, -ray_9.y))) * unnamed.uSwimmerArea.z
             + vec2(0.5f);
-        edge_2 = max(abs(uv_18[0u] - 0.5f), abs(uv_18[1u] - 0.5f));
+        edge_2 = max(abs(uv_18.x - 0.5f), abs(uv_18.y - 0.5f));
         if (edge_2 < 0.5f) {
             swim = textureSample(uSwimmerMap_image, uSwimmerMap_sampler, uv_18).xyz;
-            swim[0u] = textureSample(uSwimmerMap_image, uSwimmerMap_sampler, uv_18 - ray_9.xz * 0.45f / vec2(max(0.34f, -ray_9[1u]))
-                * unnamed.uSwimmerArea[2u]).x;
+            swim.x = textureSample(uSwimmerMap_image, uSwimmerMap_sampler, uv_18 - ray_9.xz * 0.45f / vec2(max(0.34f, -ray_9.y))
+                * unnamed.uSwimmerArea.z).x;
             through_5 = (1f - 0.72f * F) * (1f - smoothstep(0.43f, 0.5f, edge_2)) * (1f - 0.83f * foam);
             scatter_7 = 0.62f + 0.38f * ft;
-            lum = vec3<f32>(0.011f, 0.21f, 0.81f) * swim[0u] * scatter_7 + vec3<f32>(0.018f, 0.52f, 0.76f) * swim[1u]
-                + vec3<f32>(0.17f, 0.87f, 1.3f) * swim[2u];
+            lum = vec3<f32>(0.011f, 0.21f, 0.81f) * swim.x * scatter_7 + vec3<f32>(0.018f, 0.52f, 0.76f) * swim.y
+                + vec3<f32>(0.17f, 0.87f, 1.3f) * swim.z;
             col = col + lum * through_5 * light_7;
         }
         // The wake uses the displaced-water track and the breaking bow lip,
@@ -5850,12 +5850,12 @@ fn shadeOceanSurface() {
         if (turn > 0.009f) {
             churnUV = (xz + warp * 0.43f + N.xz * 0.08f) * 0.25f - unnamed.uWindTravel * 0.015625f;
             torn = textureSampleLevel(uSeaFilm_image, uSeaFilm_sampler, churnUV, max(0f, log2(fp * 256f)));
-            shreds = smoothstep(0.34f, 0.76f, ft + 0.26f * (torn[3u] - 0.5f));
-            beads = smoothstep(0.44f, 0.89f, torn[2u]);
+            shreds = smoothstep(0.34f, 0.76f, ft + 0.26f * (torn.w - 0.5f));
+            beads = smoothstep(0.44f, 0.89f, torn.z);
             col = col + (vec3<f32>(0.003f, 0.09f, 0.42f) + vec3<f32>(0.016f, 0.49f, 0.83f) * beads) * (light_7 * turn * shreds);
         }
     }
-    if (unnamed.uStrike[3u] > 0.001f) {
+    if (unnamed.uStrike.w > 0.001f) {
         lightningDeltaP = vWorld_1;
         let lightningDeltaSample = lightningDelta(lightningDeltaP);
         delta_4 = lightningDeltaSample;
@@ -5869,7 +5869,7 @@ fn shadeOceanSurface() {
         col = col + vec3<f32>(1.54f, 1.792f, 2.324f) * lightningIrradianceSample * kick;
     }
     // distance haze into horizon
-    hd = normalize(vec3<f32>(-V[0u], 0f, -V[2u]) + vec3<f32>(0f, 0.012f, 0f));
+    hd = normalize(vec3<f32>(-V.x, 0f, -V.z) + vec3<f32>(0f, 0.012f, 0f));
     skyColD = hd;
     skyColWithSun = false;
     skyColWithClouds = false;
@@ -5878,7 +5878,7 @@ fn shadeOceanSurface() {
     hz = smoothstep(1500f, 14000f, dist);
     col = mix(col, horizon_2, vec3(hz));
     fogF = 1f - exp(-dist * unnamed.uFogDen);
-    col = mix(col, mix(unnamed.uFogCol, horizon_2, vec3(unnamed.uCoastalBank[2u])), vec3(fogF));
+    col = mix(col, mix(unnamed.uFogCol, horizon_2, vec3(unnamed.uCoastalBank.z)), vec3(fogF));
     rainPath = 0f;
     offshoreViewD = -V;
     offshoreViewRange = dist;
