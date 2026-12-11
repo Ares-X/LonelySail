@@ -4,6 +4,8 @@
 (() => {
   const q = new URLSearchParams(location.search), run = q.get('lab'), pass = +q.get('pass'), seconds = +q.get('seconds'), warmup = 3;
   const action = q.get('action');
+  // Each pass starts clean: a recovery mode (low memory after a loss) is kept in sessionStorage and would carry over.
+  sessionStorage.clear();
   seedGame(+q.get('seed'));
   installFrameCapture();
   const errors = [];
@@ -15,17 +17,18 @@
   // Loss from page load on (webglcontextlost does not bubble, so listen in the capture phase), and a note each
   // time the simulation stops advancing, so a stalled pass says whether it was loss, a halt or a hung frame.
   const losses = [], stalls = [];
-  addEventListener('webglcontextlost', () => losses.push({api:'webgl2', atMs:Math.round(performance.now()), simT:window.sailQA?.S?.simT ?? null}), true);
+  const targetSize = () => window.sailQA?.RT ? [sailQA.RT.w, sailQA.RT.h] : null;
+  addEventListener('webglcontextlost', () => losses.push({api:'webgl2', atMs:Math.round(performance.now()), simT:window.sailQA?.S?.simT ?? null, target:targetSize()}), true);
   function watchStalls() {
     let last = null, since = performance.now(), noted = false;
-    window.sailQA.device?.lost.then(info => losses.push({api:'webgpu', reason:info.reason, message:info.message, atMs:Math.round(performance.now()), simT:sailQA.S.simT}));
+    window.sailQA.device?.lost.then(info => losses.push({api:'webgpu', reason:info.reason, message:info.message, atMs:Math.round(performance.now()), simT:sailQA.S.simT, target:targetSize()}));
     setInterval(() => {
       const now = performance.now(), simT = sailQA.S.simT;
       if (simT !== last) { last = simT; since = now; noted = false; return; }
       if (noted || now - since < 2000) return;
       noted = true;
       stalls.push({simT, atMs:Math.round(now), stalledMs:Math.round(now - since), halted:sailQA.runtimeHalted ?? null, boot:document.documentElement.dataset.boot,
-        hidden:document.hidden, faultStreak:sailQA.faultStreak ?? null, errorText:document.getElementById('err')?.textContent?.slice(0, 1000) || null});
+        target:targetSize(), hidden:document.hidden, faultStreak:sailQA.faultStreak ?? null, errorText:document.getElementById('err')?.textContent?.slice(0, 1000) || null});
     }, 500);
   }
   const root = document.documentElement, sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -54,7 +57,7 @@
   async function main() {
     for (const started = performance.now(); root.dataset.boot !== 'ready'; await sleep(250)) {
       if (root.dataset.boot === 'error' || performance.now() - started > 90_000) {
-        return send({status:'fail', step:'boot', boot:root.dataset.boot ?? null, environment:environment(), graphics:graphics(),
+        return send({status:'fail', step:'boot', target:targetSize(), boot:root.dataset.boot ?? null, environment:environment(), graphics:graphics(),
           errorText:document.getElementById('err')?.textContent?.slice(0, 3000) ?? null, errors});
       }
     }
@@ -72,5 +75,6 @@
       capture});
   }
   main().catch(error => send({status:'fail', step:'runner', error:String(error?.stack || error), errors}))
-    .finally(() => parent.postMessage({lab:'done', run, pass}, location.origin));
+    // A fresh lab page per pass: contexts and memory from this game cannot affect the next one.
+    .finally(() => { sessionStorage.setItem('lab-started', '1'); parent.location.reload(); });
 })();

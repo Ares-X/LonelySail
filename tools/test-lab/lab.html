@@ -31,10 +31,6 @@
   let frame = null, lock = null, started = false;
   const wake = () => navigator.wakeLock?.request('screen').then(l => { lock = l; }, () => {});
   document.addEventListener('visibilitychange', () => { if (!document.hidden && started) wake(); });
-  addEventListener('message', event => {
-    if (event.origin !== location.origin || event.data?.lab !== 'done' || !frame) return;
-    frame.remove(); frame = null; show('一项完成，等待下一项');
-  });
   async function poll() {
     try {
       const response = await fetch('/lab/hello', {method:'POST', body:JSON.stringify({device, userAgent:navigator.userAgent, busy:!!frame})});
@@ -52,7 +48,7 @@
     setTimeout(poll, 2000);
   }
   document.getElementById('go').onclick = () => { if (started) return; started = true; wake(); poll(); };
-  if (q.has('auto')) document.getElementById('go').click();
+  if (q.has('auto') || sessionStorage.getItem('lab-started')) document.getElementById('go').click();
 })();
 </script>
 </body>
