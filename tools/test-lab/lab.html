@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>孤帆 Test Lab</title>
+<style>
+  html,body{margin:0;height:100%;background:#101418;color:#dfe6ea;font:16px/1.5 -apple-system,system-ui,sans-serif}
+  main{padding:24px;max-width:36em}
+  button{font:inherit;padding:10px 18px;margin-top:8px}
+  #status{white-space:pre-wrap;color:#9fb3bf}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}
+</style>
+</head>
+<body>
+<main>
+  <h1>孤帆 Test Lab</h1>
+  <p>设备名：<b id="device"></b>（链接里的 <code>?device=</code> 可改）</p>
+  <p>点一下“开始接任务”后保持页面在前台、屏幕常亮。测试时游戏会铺满屏幕，跑完自动回到这里等下一项。</p>
+  <button id="go">开始接任务</button>
+  <p id="status">未开始</p>
+</main>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search), guess = /iPhone|iPad/.test(navigator.userAgent) ? 'iphone'
+    : /Android/.test(navigator.userAgent) ? 'android' : /Windows/.test(navigator.userAgent) ? 'windows' : 'mac';
+  const device = (q.get('device') || localStorage.getItem('lab-device') || guess).replace(/[^\w.-]/g, '_');
+  localStorage.setItem('lab-device', device);
+  document.getElementById('device').textContent = device;
+  const status = document.getElementById('status'), show = text => { status.textContent = new Date().toLocaleTimeString() + '  ' + text; };
+  let frame = null, lock = null, started = false;
+  const wake = () => navigator.wakeLock?.request('screen').then(l => { lock = l; }, () => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && started) wake(); });
+  addEventListener('message', event => {
+    if (event.origin !== location.origin || event.data?.lab !== 'done' || !frame) return;
+    frame.remove(); frame = null; show('一项完成，等待下一项');
+  });
+  async function poll() {
+    try {
+      const response = await fetch('/lab/hello', {method:'POST', body:JSON.stringify({device, userAgent:navigator.userAgent, busy:!!frame})});
+      const {job, running} = await response.json();
+      // The hub ended the pass (timeout, cancel): drop the game even if it never reported.
+      if (frame && !running) { frame.remove(); frame = null; show('上一项已被 hub 结束'); }
+      if (job && !frame) {
+        show('运行 ' + job.label);
+        frame = document.createElement('iframe');
+        frame.src = job.url;
+        frame.allow = 'fullscreen; autoplay';
+        document.body.append(frame);
+      } else if (!frame) show('已连接，等待任务');
+    } catch (error) { show('连不上 hub：' + error.message); }
+    setTimeout(poll, 2000);
+  }
+  document.getElementById('go').onclick = () => { if (started) return; started = true; wake(); poll(); };
+  if (q.has('auto')) document.getElementById('go').click();
+})();
+</script>
+</body>
+</html>

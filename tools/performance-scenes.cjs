@@ -45,6 +45,96 @@ function seedGame(seed){
     return ((value^(value>>>14))>>>0)/4294967296;
   };
 }
+// Frame capture runs inside the page: Playwright serializes these for the baseline, and the LAN test lab
+// injects their source into the QA game it serves to phones and other computers.
+// Capture the actual game callback. No manual rendering, no synthetic clock and no readPixels.
+function installFrameCapture(){
+  const state=window.__sailPerf={active:false,inFrame:false,hidden:false,frames:[],gpu:[],simMs:0,renderMs:0,steps:0,draws:0,start:0};
+  const ready=new MutationObserver(()=>{
+    if(document.documentElement?.dataset.boot==='ready'){
+      state.readyMs=performance.now();
+      ready.disconnect();
+    }
+  });
+  ready.observe(document,{subtree:true,attributes:true,attributeFilter:['data-boot']});
+  document.addEventListener('visibilitychange',()=>{
+    if(state.active && document.hidden)state.hidden=true;
+  });
+  const raf=window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame=cb=>raf(ts=>{
+    if(!state.active){cb(ts);return;}
+    const start=performance.now();
+    state.simMs=state.renderMs=state.steps=state.draws=0;
+    state.inFrame=true;
+    try{cb(ts);}finally{state.inFrame=false;}
+    // Ignore animation callbacks that never simulated or drew a game frame.
+    if(cb!==sailQA.frame && !state.steps && !state.draws)return;
+    const callback=performance.now()-start;
+    state.frames.push({ts:ts-state.start,callback,sim:sailQA.S.simT,clock:sailQA.S.wt,distance:sailQA.S.dist,
+      faulted:typeof sailQA.faultStreak!=='undefined' && sailQA.faultStreak>0,
+      simMs:state.simMs,renderMs:state.renderMs,steps:state.steps,draws:state.draws,
+      width:state.canvas.width,height:state.canvas.height,quality:sailQA.RenderResolution.automatic?'auto:'+sailQA.RenderResolution.level:'manual:'+sailQA.RT.quality});
+  });
+}
+// Time one frame in 45 ms with the device's own timestamps when gpuPasses is set.
+function startFrameCapture({gpuPasses}){
+  const state=window.__sailPerf,advance=sailQA.advanceFrame,draw=sailQA.render;
+  state.canvas=document.getElementById('c');
+  sailQA.device.lost.then(info=>{state.deviceLost=info.reason;});
+  // A query queued during warm-up is outside the measured interval.
+  sailQA.seaFrameTimer.reset();
+  // Time one frame in 45 ms with the device's own timestamps: the whole frame, and the passes by their labels.
+  state.profileAvailable=gpuPasses && sailQA.canTimeFrames;
+  state.passSamples={};
+  state.nextSample=0;
+  state.timing=false;
+  sailQA.advanceFrame=function(...args){
+    if(!state.inFrame)return advance.apply(this,args);
+    const start=performance.now();
+    try{return advance.apply(this,args);}finally{state.steps++;state.simMs+=performance.now()-start;}
+  };
+  sailQA.render=function(...args){
+    if(!state.inFrame)return draw.apply(this,args);
+    const start=performance.now();
+    if(state.profileAvailable && !state.timing && !sailQA.RenderResolution.automatic && start>=state.nextSample){
+      state.nextSample=start+45;
+      state.timing=true;
+      sailQA.timeNextFrame().then(({seconds,passes})=>{
+        const frame={gameRender:seconds*1000};
+        for(const {label,seconds:pass} of passes)frame[label]=(frame[label]??0)+pass*1000;
+        for(const [label,ms] of Object.entries(frame))(state.passSamples[label]??=[]).push(ms);
+        state.timing=false;
+      });
+    }
+    try{
+      const value=draw.apply(this,args);
+      state.draws++;
+      return value;
+    }finally{state.renderMs+=performance.now()-start;}
+  };
+  const read=sailQA.seaFrameTimer.read;
+  sailQA.seaFrameTimer.read=function(...args){
+    const value=read.apply(this,args);
+    if(state.inFrame&&value!==null&&Number.isFinite(value))state.gpu.push(value*1000);
+    return value;
+  };
+  state.initial={simT:sailQA.S.simT,clock:sailQA.S.wt,hour:sailQA.Weather.hour,weather:{...sailQA.Weather.cur},
+    gameplaySeed:sailQA.QS.get('seed'),
+    camera:Array.from(sailQA.Cam.pos),ship:sailQA.Boat.ship.id,profile:sailQA.RenderResolution.profile()};
+  state.hidden=document.hidden;
+  state.start=performance.now();
+  state.active=true;
+}
+function finishFrameCapture(){
+  const s=window.__sailPerf;
+  s.active=false;
+  const wall=performance.now()-s.start;
+  return {frames:s.frames,gpu:s.gpu,wall,readyMs:s.readyMs,profileAvailable:s.profileAvailable,
+    passSamples:s.passSamples,
+    initial:s.initial, deviceLost:s.deviceLost??null, halted:sailQA.runtimeHalted,
+    errorText:document.getElementById('err').textContent, hidden:s.hidden,
+    final:{clock:sailQA.S.wt,hour:sailQA.Weather.hour,ship:sailQA.Boat.ship.id,camera:Array.from(sailQA.Cam.pos)}};
+}
 function readRenderer(){
   const info=sailQA.rendererInfo;
   if(!info)return null;
@@ -251,4 +341,4 @@ async function captureVisuals(browser,o,scenario){
   }finally{await context.close();}
 }
 
-module.exports={captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,frameHomeLanding,captureVisuals,pineDrawCensus};
+module.exports={installFrameCapture,startFrameCapture,finishFrameCapture,captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,frameHomeLanding,captureVisuals,pineDrawCensus};

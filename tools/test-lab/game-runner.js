@@ -1,0 +1,58 @@
+// Injected at the top of <head> of the QA game the hub serves at /game (never in a release build). The hub
+// prepends seedGame, installFrameCapture, startFrameCapture and finishFrameCapture from performance-scenes.cjs,
+// so a phone measures exactly what performance-baseline.cjs measures on this Mac. One page load is one pass.
+(() => {
+  const q = new URLSearchParams(location.search), run = q.get('lab'), pass = +q.get('pass'), seconds = +q.get('seconds'), warmup = 3;
+  const action = q.get('action');
+  seedGame(+q.get('seed'));
+  installFrameCapture();
+  const errors = [];
+  const keep = text => { if (errors.length < 40 && !errors.includes(text)) errors.push(String(text).slice(0, 2000)); };
+  addEventListener('error', e => keep(e.error?.stack || e.message), true);
+  addEventListener('unhandledrejection', e => keep(e.reason?.stack || e.reason?.message || e.reason));
+  const consoleError = console.error;
+  console.error = (...args) => { keep(args.map(String).join(' ')); consoleError.apply(console, args); };
+  const root = document.documentElement, sleep = ms => new Promise(r => setTimeout(r, ms));
+  const send = body => fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, ...body})});
+
+  // Read the GPU name twice: the WebGPU adapter (often terse, empty on Safari) and WebGL's unmasked renderer.
+  function webglRenderer() {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2'), ext = gl?.getExtension('WEBGL_debug_renderer_info');
+      const value = gl && (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      return value ?? null;
+    } catch (error) { return 'error: ' + error.message; }
+  }
+  const environment = () => ({
+    userAgent:navigator.userAgent, secureContext:isSecureContext, webgpu:!!navigator.gpu, devicePixelRatio:devicePixelRatio,
+    viewport:[innerWidth, innerHeight], screen:[screen.width, screen.height], webglRenderer:webglRenderer()
+  });
+  function graphics() {
+    const info = window.sailQA?.device?.adapterInfo, prepared = window.LoneSailCover?.preparedGraphics?.();
+    return {actual:window.sailQA?.rendererInfo?.actual ?? prepared?.api ?? null, fallbackReason:prepared?.fallbackReason ?? null,
+      adapter:info ? {vendor:info.vendor || null, architecture:info.architecture || null, device:info.device || null, description:info.description || null} : null};
+  }
+
+  async function main() {
+    for (const started = performance.now(); root.dataset.boot !== 'ready'; await sleep(250)) {
+      if (root.dataset.boot === 'error' || performance.now() - started > 90_000) {
+        return send({status:'fail', step:'boot', boot:root.dataset.boot ?? null, environment:environment(), graphics:graphics(),
+          errorText:document.getElementById('err')?.textContent?.slice(0, 3000) ?? null, errors});
+      }
+    }
+    if (!window.sailQA?.rendererReady) return send({status:'blocked', step:'boot', error:'served game has no QA probes', environment:environment(), errors});
+    if (action === 'night') { sailQA.Weather.hour = 23; sailQA.Weather.hourTgt = null; }
+    const scene = sailQA.RT;
+    const boot = {readyMs:window.__sailPerf.readyMs, pipelineMs:+root.dataset.pipelineMs || null};
+    await sleep(warmup * 1000);
+    startFrameCapture({gpuPasses:false});
+    await sleep(seconds * 1000);
+    const capture = finishFrameCapture();
+    await send({status:'measured', environment:environment(), graphics:graphics(), boot, errors,
+      render:{canvas:[scene.w, scene.h], quality:sailQA.RenderResolution.automatic ? 'auto:' + sailQA.RenderResolution.level : 'manual:' + scene.quality},
+      capture});
+  }
+  main().catch(error => send({status:'fail', step:'runner', error:String(error?.stack || error), errors}))
+    .finally(() => parent.postMessage({lab:'done', run, pass}, location.origin));
+})();

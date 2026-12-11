@@ -106,6 +106,27 @@ node tools/shipyard-smoke.cjs
 node tools/naturalist-smoke.cjs
 ```
 
+### 局域网真机测试（Test Lab）
+
+在 Mac 上 `npm run lab:serve` 启动 hub。它把当前工作树（含未提交修改）的 QA 构建经局域网 https 提供给真机，不需要推送或部署。局域网不做任何鉴权；https 只因 WebGPU 需要安全上下文，证书在 `output/test-lab/cert/` 自动生成。
+
+设备各自只需设置一次：
+
+- Windows：PowerShell 运行 `iex (curl.exe -sk https://<Mac 的局域网 IP>:38810/lab/windows.ps1 | Out-String)`。脚本让本用户信任 lab 证书（Windows 会问一次），用独立配置启动 Chrome 打开接任务页；先设 `$LabDevice='名字'` 可改设备名，设 `$LabAtLogon=1` 则登录时自动启动。
+- iPhone / Android：浏览器打开 `https://<Mac 的局域网 IP>:38810/lab?device=iphone`，越过证书提示后点“开始接任务”，屏幕保持常亮。
+
+Agent 自己调度：
+
+```bash
+npm run lab -- devices
+npm run lab -- run --device all --scenario calm,storm --backend webgpu,webgl2 --seconds 20
+npm run lab -- status <runId>
+npm run lab -- stop <runId>
+```
+
+每台设备同一时间只跑一项（按设备名取 `tools/gpu-lock.cjs` 的锁），不同设备并行。结果写到 `output/test-lab/<runId>/result.json`：构建 SHA、是否有未提交修改、QA 构建哈希，以及每项的设备、浏览器、请求与实际后端、GPU、渲染尺寸、启动与管线时间、帧间隔分布（与 `performance-baseline.cjs` 同一套采样和统计）和错误。实际后端与请求不符记 `blocked`，超时、掉线和取消各自标明，只有 `pass` 算通过。目前设备页能自行布置的场景是不需要键盘步骤的练习场景（如 `calm`、`storm`、`storm-night`）。
+
+
 ### 近岸涌浪与船体水高
 
 月门岩（航线 06）和三针礁（航线 07）的第一组长涌浪随海床变浅而减速、缩短波长，浪线绕向岬角两侧。两岛使用本身的测深数据。水面网格、反射法线、岸边白水、飞沫和船体共享变化后的水面。其他波组以及原有水平水粒子运动继续驱动船体和尾流。

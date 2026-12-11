@@ -1,0 +1,57 @@
+'use strict';
+// Test-lab run state: which pass each LAN device runs next, and what becomes of passes that never report.
+// Pure functions over plain objects so the rules are testable without a browser; the hub owns I/O and GPU locks.
+// A pass is queued → running → pass | fail | blocked, or ends as timeout | offline | cancelled. Only 'pass' is success.
+
+const offlineMs = 30_000;
+const bootBudgetMs = 150_000;
+const finished = new Set(['pass', 'fail', 'blocked', 'timeout', 'offline', 'cancelled']);
+
+function createRun({id, devices, scenarios, backends, seconds, build, now}) {
+  const passes = [];
+  for (const device of devices) for (const scenario of scenarios) for (const backend of backends)
+    passes.push({device, scenario, backend, seconds, status:'queued'});
+  return {id, createdAt:new Date(now).toISOString(), build, passes};
+}
+
+// The next queued pass for a device that is not already running one, across runs in creation order.
+function nextPass(runs, device) {
+  if (runs.some(run => run.passes.some(p => p.device === device && p.status === 'running'))) return null;
+  for (const run of runs) {
+    const index = run.passes.findIndex(p => p.device === device && p.status === 'queued');
+    if (index >= 0) return {run, index};
+  }
+  return null;
+}
+
+function start(pass, now) {
+  pass.status = 'running';
+  pass.startedAt = now;
+  pass.deadline = now + bootBudgetMs + pass.seconds * 1000;
+}
+
+function settle(pass, status, result, now) {
+  if (finished.has(pass.status)) return false;
+  Object.assign(pass, {status, finishedAt:now}, result && {result});
+  return true;
+}
+
+// Called on every hub tick: running passes past their deadline time out, and work for a device that stopped
+// polling ends offline. Returns the passes it settled so the hub can release their locks.
+function expire(runs, lastSeen, now) {
+  const settled = [];
+  for (const run of runs) for (const pass of run.passes) {
+    const gone = !(now - (lastSeen.get(pass.device) ?? -Infinity) < offlineMs);
+    if (pass.status === 'running' && now > pass.deadline) settle(pass, 'timeout', {error:'no report before the deadline'}, now) && settled.push(pass);
+    else if ((pass.status === 'running' || pass.status === 'queued') && gone) settle(pass, 'offline', {error:'device stopped polling the hub'}, now) && settled.push(pass);
+  }
+  return settled;
+}
+
+function cancel(run, now) {
+  return run.passes.filter(pass => settle(pass, 'cancelled', null, now));
+}
+
+const complete = run => run.passes.every(p => finished.has(p.status));
+
+module.exports = {createRun, nextPass, start, settle, expire, cancel, complete, offlineMs};
