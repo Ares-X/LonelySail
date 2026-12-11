@@ -255,8 +255,9 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     const armY=grip[1]-boat.y;
     const armX=(grip[0]-boat.x)*sx[0]+(grip[2]-boat.z)*sx[1];
     const armZ=(grip[0]-boat.x)*f[0]+(grip[2]-boat.z)*f[1];
-    // The keel resists spinning while the hull is pulled broadside.
-    lineYaw=armZ*lineSide-armX*lineFore-boat.yawRate*ship.length**2*(.11+.035*Math.abs(boat.v));
+    // A slack line must not add to the hull's ordinary yaw damping.
+    lineYaw=armZ*lineSide-armX*lineFore;
+    if(pull>0) lineYaw-=boat.yawRate*ship.length**2*(.11+.035*Math.abs(boat.v));
     lineRoll=-.70*Math.tanh((armY*lineSide+armX*lineDown)*.23*ship.heel/breadth);
     linePitch=.27*Math.tanh((armY*lineFore+armZ*lineDown)*.45/ship.length);
   }
