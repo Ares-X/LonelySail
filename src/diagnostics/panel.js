@@ -179,6 +179,9 @@ function refresh() {
   if (p) put(panel.previous, `上次中断前（${(p.savedAtUptimeMs / 1000).toFixed(0)} s）：${p.frame.rafFps ?? na} FPS，p95 ${ms(p.frame.p95)} ms。点此清除。`);
 }
 
+// A failure notice copies the full report when the panel is on, and the parts that need no frame history when it is not.
+setReportSource(() => Telemetry.enabled ? collect(performance.now()) : baseline());
+
 function setSwitch(on) {
   if (on === Telemetry.enabled) return;
   if (on) {
@@ -203,9 +206,8 @@ function onLoss() {
 
 // The settings checkbox. ?telemetry=1 turns the panel on for this page without touching the saved setting.
 // checkbox: the manual's setting. corner: the faint word at the top right of the screen; both are the one saved setting.
+// startVoyage calls it once the weather exists, so the full report always has a world to describe.
 function initTelemetrySwitch(checkbox, corner) {
-  // A failure notice copies the full report when the panel is on, and the parts that need no frame history when it is not.
-  setReportSource(() => Telemetry.enabled ? collect(performance.now()) : baseline());
   checkbox.checked = bootQuery.get('telemetry') === '1' || readLocal(SWITCH_KEY) === '1';
   checkbox.addEventListener('change', () => {
     writeLocal(SWITCH_KEY, checkbox.checked ? '1' : '0');
