@@ -8,16 +8,19 @@ const captureSeed = 9848;
 const scenarios = {
   harbour: {query:'nostart'},
   'home-landing': {query:'nostart',action:'home-landing',focused:true},
+  'golden-harbour': {query:'practice&nostart',action:'home-landing',focused:true},
   calm: {query:'practice&scene=02'},
   storm: {query:'practice&scene=04'},
   // The storm course at 23:00: the heaviest frame the render work is judged on.
   'storm-night': {query:'practice&scene=04',action:'night',focused:true},
+  'glass-lagoon': {query:'practice&scene=glass-lagoon'},
   glacier: {query:'practice&scene=glacier-approach'},
   fishing: {query:'practice&scene=fishing-ledge', action:'fishing'},
   'pine-approach': {query:'practice&scene=08',pine:'sailing'},
   'pine-camp': {query:'practice&scene=08',pine:'ashore'},
   myth: {query:'practice&scene=17'},
   prologue: {query:'practice=prologue&scene=rain-lighthouse',focused:true},
+  'prologue-arrival': {query:'practice=prologue&scene=rain-lighthouse',action:'rain-arrival',focused:true},
   'black-pearl': {query:'practice&nostart',action:'black-pearl'},
   'turtle-reef': {query:'practice&scene=turtle-reef'},
   'flying-fish': {query:'practice&scene=flying-fish'},
@@ -137,6 +140,20 @@ function pineDrawCensus(){
     audio:typeof sailQA.CampAudio==='undefined'?null:sailQA.CampAudio.stats(),
     coordinates:[sailQA.Weather.absX(),sailQA.Weather.absZ()],weather:sailQA.Weather.cur.rain};
 }
+async function frameRainArrival() {
+  const {HARBOURS, Globe, Waves, voyagePosition, returnToVoyage, step, harbourAt, UI} = sailQA;
+  const cape=HARBOURS.find(port=>port.id==='cape');
+  const x=Globe.dx(Waves.originX-cape.x), z=Waves.originZ-cape.z, length=Math.hypot(x,z);
+  if (!length) throw Error('Prologue approach has no direction');
+  const radius=Math.min(24,cape.radius*.65);
+  const endX=cape.x+radius*x/length, endZ=cape.z+radius*z/length;
+  if (!Globe.clearLeg(Waves.originX,Waves.originZ,endX,endZ)) throw Error('Prologue arrival fixture is outside the charted approach');
+  returnToVoyage({...voyagePosition(),x:endX,z:endZ,heading:Math.atan2(-x,-z),u:0,v:0,area:0});
+  step(1/30);
+  // The real HUD and port checks must acknowledge the staged approach. Do not set rainArrived directly.
+  if (harbourAt()?.id!=='cape'||!UI.rainArrived) throw Error('Prologue route did not reach its marked arrival');
+}
+
 async function configureScene(page,o,name){
   const config=scenarios[name];
   if(config.action==='home-landing'){
@@ -153,6 +170,7 @@ async function configureScene(page,o,name){
     await page.locator('#fleet-list button[data-ship="black-pearl"]').click();
     await page.waitForFunction(()=>sailQA.Boat.ship.id==='black-pearl' && !document.getElementById('fleet').open);
   }
+  if(config.action==='rain-arrival')await page.evaluate(frameRainArrival);
   if(config.action==='night')await page.evaluate(()=>{sailQA.Weather.hour=23;sailQA.Weather.hourTgt=null;});
   if(config.action==='fishing'){
     await page.keyboard.press('f');
