@@ -280,6 +280,20 @@ function main() {
   // hand-maintained: a program sharing a full-screen vertex must still import the canonical module.
   // hand-maintained: the depth and coverage resolves must keep importing the island vertex module.
   const handwritten = new Set(['ocean.vert.wgsl', 'ocean.frag.wgsl', 'bright.frag.wgsl', 'down.frag.wgsl', 'up.frag.wgsl', 'retinal-adaptation.frag.wgsl', 'comp.vert.wgsl', 'comp.frag.wgsl', 'sea-surface-film.frag.wgsl', 'ocean-spectral-detail.frag.wgsl', 'ocean-resolve.frag.wgsl', 'sky.frag.wgsl', 'sky-reflection.frag.wgsl', 'island.vert.wgsl', 'island.frag.wgsl', 'island-depth.frag.wgsl', 'island-resolve.frag.wgsl', 'boat.frag.wgsl', 'vessel-shadow.vert.wgsl', 'filtered-rigging.vert.wgsl', 'filtered-rigging.frag.wgsl', 'glow.vert.wgsl', 'rain.vert.wgsl', 'water-column.frag.wgsl', 'breaking-wave-lips.vert.wgsl', 'breaking-wave-lips.frag.wgsl', 'bow-sheets.vert.wgsl', 'bow-sheets.frag.wgsl', 'pts.vert.wgsl', 'pts.frag.wgsl', 'sea-surface-film.vert.wgsl']);
+  for (const file of [
+    'flying-fish-surface-rings.frag.wgsl',
+    'flying-fish-surface-rings.vert.wgsl',
+    'flying-fish.frag.wgsl',
+    'flying-fish.vert.wgsl',
+    'lantern-jellyfish.frag.wgsl',
+    'lantern-jellyfish.vert.wgsl',
+    'marine-snow.frag.wgsl',
+    'marine-snow.vert.wgsl',
+    'night-swimmers.frag.wgsl',
+    'night-swimmers.vert.wgsl',
+    'whale-exhalation.frag.wgsl',
+    'whale-exhalation.vert.wgsl',
+  ]) handwritten.add(file);
   for (const file of ['reef-apparition.frag', 'reef-swimmers.vert', 'reef-swimmers.frag',
     'reef-swimmer-wakes.vert', 'reef-swimmer-wakes.frag', 'drifting-sea-ice.vert', 'drifting-sea-ice.frag'])
     handwritten.add(file + '.wgsl');
