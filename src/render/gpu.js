@@ -1,65 +1,5 @@
 import { canvasContext, canvasFormat, device } from './context.js';
-
-/* ---------------- WGSL reflection ---------------- */
-// Sizes and offsets follow WGSL's own rules, which is how the translated modules read their uniform blocks.
-function typeLayout(type, structs) {
-  let m;
-  if (/^[fiu]32$/.test(type)) return {align:4, size:4, scalar:type, count:1};
-  if ((m = /^vec([234])<([fiu]32)>$/.exec(type))) return {align:m[1] === '2' ? 8 : 16, size:4 * m[1], scalar:m[2], count:+m[1]};
-  if ((m = /^mat([234])x([234])<f32>$/.exec(type))) {
-    const column = typeLayout(`vec${m[2]}<f32>`), stride = Math.ceil(column.size / column.align) * column.align;
-    return {align:column.align, size:stride * m[1], scalar:'f32', count:+m[2], columns:+m[1], stride};
-  }
-  if ((m = /^array<(.+), (\d+)>$/.exec(type))) {
-    const element = typeLayout(m[1], structs), stride = Math.ceil(element.size / element.align) * element.align;
-    return {align:element.align, size:stride * m[2], scalar:element.scalar, element, length:+m[2], stride};
-  }
-  // An array element the translation padded to a 16-byte stride (tools/webgpu/translate.cjs): a vec4 in a struct
-  // named after the element it stands for, whose value fills the leading components.
-  if ((m = /^Padded_(?:(vec2)_)?([fiu]32)$/.exec(type))) return {...typeLayout(m[1] ? `${m[1]}<${m[2]}>` : m[2]), align:16, size:16};
-  // A struct: its members in order, at 16-byte alignment, which is what a uniform buffer asks of a struct (and of the
-  // member that follows it). Three's lights are arrays of these.
-  if (structs[type]) {
-    let offset = 0;
-    const fields = structs[type].split('\n').map(line => {
-      const [, name, memberType] = /^\s*(\w+): (.+),$/.exec(line), layout = typeLayout(memberType, structs);
-      offset = Math.ceil(offset / layout.align) * layout.align;
-      const field = {name, layout, offset};
-      offset += layout.size;
-      return field;
-    });
-    return {align:16, size:Math.ceil(offset / 16) * 16, fields};
-  }
-  throw Error('WGSL uniform type not handled: ' + type);
-}
-// A struct member, or each element of an array of structs, becomes one uniform per field under the dotted name WebGL
-// reported: "directionalLights[0].direction". Fields that are structs or arrays of structs expand in turn.
-function flatten({name, layout, offset}) {
-  if (layout.fields) return layout.fields.flatMap(field => flatten({name:`${name}.${field.name}`, layout:field.layout, offset:offset + field.offset}));
-  if (layout.element?.fields) return Array.from({length:layout.length}, (_, i) => flatten({name:`${name}[${i}]`, layout:layout.element, offset:offset + i * layout.stride})).flat();
-  return [{name, layout, offset}];
-}
-// The resource declarations of one module: uniform blocks with their members, textures, samplers.
-function reflect(code) {
-  const structs = {}, bindings = [];
-  for (const m of code.matchAll(/^struct (\w+) \{\n([\s\S]*?)\n\}/gm)) structs[m[1]] = m[2];
-  for (const m of code.matchAll(/@group\((\d+)\) @binding\((\d+)\)\s+var(<uniform>)? (\w+): ([^;]+);/g)) {
-    const entry = {group:+m[1], binding:+m[2], name:m[4], type:m[5]};
-    if (m[3]) {
-      let offset = 0, align = 1;
-      entry.members = structs[entry.type].split('\n').map(line => {
-        const [, name, type] = /^\s*(\w+): (.+),$/.exec(line), layout = typeLayout(type, structs);
-        offset = Math.ceil(offset / layout.align) * layout.align;
-        const member = {name:name.replace(/(\d)_$/, '$1'), layout, offset}; // naga appends "_" to names ending in a digit
-        offset += layout.size; align = Math.max(align, layout.align);
-        return member;
-      }).flatMap(flatten);
-      entry.size = Math.ceil(offset / align) * align;
-    }
-    bindings.push(entry);
-  }
-  return bindings;
-}
+import { reflect } from './wgsl-reflect.js';
 
 /* ---------------- commands ---------------- */
 // Uniform values of every draw in one submission, copied to the GPU together.
@@ -91,7 +31,7 @@ function withCommands(work) {
 }
 // A buffer or texture let go while a frame is recorded (a model unloaded when the boat leaves its harbour) may already be
 // used by that frame's commands, and a submission that uses a destroyed resource is invalid: it is destroyed after the submit.
-const retired = [];
+const retired = [], afterSubmit = [];
 function destroyAfterSubmit(resource) {
   if (encoder) retired.push(resource);
   else resource.destroy();
@@ -103,6 +43,7 @@ function submitCommands() {
   device.queue.submit([encoder.finish()]);
   encoder = null;
   for (const resource of retired.splice(0)) resource.destroy();
+  for (const then of afterSubmit.splice(0)) then();
   if (occlusion.read) readOcclusion(occlusion.read, occlusion.waiting);
   occlusion.read = occlusion.waiting = null;
   if (read) readTimes(read, frameTiming.labels).then(frameTiming.resolve, frameTiming.reject);
@@ -507,8 +448,10 @@ function streamInstances({data, length}) {
 
 /* ---------------- meshes ---------------- */
 const paddedSize = bytes => Math.max(4, Math.ceil(bytes / 4) * 4);
+// usage: 'vertex', 'index' or 'uniform'.
+const bufferUsage = {vertex:GPUBufferUsage.VERTEX, index:GPUBufferUsage.INDEX, uniform:GPUBufferUsage.UNIFORM};
 function makeBuffer(data, usage, capacity = data.byteLength) {
-  const buffer = device.createBuffer({size:paddedSize(capacity), usage:usage | GPUBufferUsage.COPY_DST});
+  const buffer = device.createBuffer({size:paddedSize(capacity), usage:bufferUsage[usage] | GPUBufferUsage.COPY_DST});
   account(buffer, 'buffers', paddedSize(capacity));
   if (data.byteLength) updateBuffer(buffer, data);
   return buffer;
@@ -534,17 +477,17 @@ function vertexLayout(attributes, stream = []) {
 const constants = new Map();
 function constantBuffer(values) {
   const key = values.join();
-  if (!constants.has(key)) constants.set(key, makeBuffer(new Float32Array(values), GPUBufferUsage.VERTEX));
+  if (!constants.has(key)) constants.set(key, makeBuffer(new Float32Array(values), 'vertex'));
   return constants.get(key);
 }
 // An index list that several meshes share: {buffer, format, count}.
 function makeIndex(data) {
-  return {buffer:makeBuffer(data, GPUBufferUsage.INDEX), format:data instanceof Uint16Array ? 'uint16' : 'uint32', count:data.length};
+  return {buffer:makeBuffer(data, 'index'), format:data instanceof Uint16Array ? 'uint16' : 'uint32', count:data.length};
 }
 // index: a typed array, or a makeIndex result to share.
 function makeMesh(attributes, index, stream) {
   const shared = index && ArrayBuffer.isView(index) ? makeIndex(index) : index;
-  return {...vertexLayout(attributes, stream), buffers:attributes.map(a => a.constant ? constantBuffer(a.constant) : makeBuffer(a.data, GPUBufferUsage.VERTEX)),
+  return {...vertexLayout(attributes, stream), buffers:attributes.map(a => a.constant ? constantBuffer(a.constant) : makeBuffer(a.data, 'vertex')),
     index:shared?.buffer ?? null, indexFormat:shared?.format, count:shared?.count ?? 0};
 }
 // The full-screen triangle takes its corners from the vertex index.
@@ -553,10 +496,35 @@ const fullscreen = {buffers:[], layouts:[], index:null, count:3, key:'fullscreen
 const stripQuad = {buffers:[], layouts:[], index:null, count:4, key:'strip', topology:'triangle-strip'};
 function drawFS(P, state = State.overlay) { draw(P, fullscreen, state); }
 
-// readPixels: copy a single-sample texture (made with target:true) into a buffer that can be mapped for reading. Call
-// between beginCommands and submitCommands, outside a pass. bytesPerRow is a multiple of 256.
-function copyTextureToBuffer(texture, buffer, bytesPerRow) {
-  encoder.copyTextureToBuffer({texture:texture.texture}, {buffer, bytesPerRow}, [texture.width, texture.height]);
+// readPixels of a single-sample 8-bit RGBA texture made with target:true: resolves with its rows, top first as drawn, packed
+// without padding, once the submission has finished. Call between beginCommands and submitCommands, outside a pass.
+// The buffer a copy lands in starts every row on a 256-byte boundary.
+function readPixels(texture) {
+  const {width, height} = texture, rowBytes = Math.ceil(width * 4 / 256) * 256;
+  const buffer = device.createBuffer({label:'readback', size:rowBytes * height, usage:GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
+  encoder.copyTextureToBuffer({texture:texture.texture}, {buffer, bytesPerRow:rowBytes}, [width, height]);
+  return new Promise(resolve => afterSubmit.push(async () => {
+    await buffer.mapAsync(GPUMapMode.READ);
+    const mapped = new Uint8Array(buffer.getMappedRange()), pixels = new Uint8Array(width * height * 4);
+    for (let y = 0; y < height; y++) pixels.set(mapped.subarray(y * rowBytes, y * rowBytes + width * 4), y * width * 4);
+    buffer.destroy();
+    resolve(pixels);
+  }));
+}
+// An image, bitmap or canvas into a layer of a texture, at its full size.
+function uploadImage(texture, image, layer = 0) {
+  device.queue.copyExternalImageToTexture({source:image}, {texture:texture.texture, origin:[0, 0, layer]}, [image.width, image.height]);
+}
+// One level and layer of a texture, as an attachment of makeTarget: {format, width, height, view}.
+function textureView(texture, {level = 0, layer = null} = {}) {
+  return {format:texture.format, width:Math.max(1, texture.width >> level), height:Math.max(1, texture.height >> level),
+    view:texture.texture.createView(layer === null ? {baseMipLevel:level, mipLevelCount:1} : {dimension:'2d', baseMipLevel:level, mipLevelCount:1, baseArrayLayer:layer, arrayLayerCount:1})};
+}
+// Textures made by `work` that the device could not find memory for: resolves with the error, or null.
+function watchAllocation(work) {
+  device.pushErrorScope('out-of-memory');
+  work();
+  return device.popErrorScope();
 }
 
 /* ---------------- helpers WebGL had built in ---------------- */
@@ -635,5 +603,5 @@ export {
   State, beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, destroyAfterSubmit, draw, drawFS, drawPointInstances, drawPoints, endOcclusion, endPass, fullscreen, generateMips, linear, makeBuffer,
   makeIndex, makeMesh, makeTarget, makeTexture, observeGpu, preparePipelines, program, renderState, repeat, resolveDepth, sampler, setU, stripQuad, submitCommands, targetFormat,
   gpuMemory, timeNextFrame, trilinear, updateBuffer, utilitiesReady, vertexLayout, withCommands, writeTexture,
-  copyTextureToBuffer
+  readPixels, textureView, uploadImage, watchAllocation
 };

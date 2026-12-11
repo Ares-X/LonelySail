@@ -2,7 +2,7 @@
 // the rings and hooks the submit counters in gpu.js, stop() drops both, so a session without the switch has no samples,
 // no extra GPU queries and no per-frame work. The frame loop calls timeFrame() and frame(); everything else is read
 // on demand by report.js.
-import { adapter, device } from '../render/context.js';
+import { adapterInfo, maxTextureSize } from '../render/context.js';
 import { canTimeFrames, observeGpu, timeNextFrame } from '../render/gpu.js';
 import { RT, RenderResolution, renderProfiles, tierPipelines } from '../render/targets.js';
 import { bootRoot } from '../startup/cover-state.js';
@@ -271,9 +271,9 @@ const Telemetry = {
       submit:summarize(s.submit, since), callback:summarize(s.callback, since), gpu:summarize(s.config.gpu, since)};
   },
   adapterInfo() {
-    const {vendor, architecture, device: model, description} = adapter.info;
+    const {vendor, architecture, device: model, description} = adapterInfo;
     return {vendor, architecture, device:model, description, features:{timestampQuery:canTimeFrames},
-      maxTextureDimension2D:device.limits.maxTextureDimension2D};
+      maxTextureDimension2D:maxTextureSize};
   }
 };
 
