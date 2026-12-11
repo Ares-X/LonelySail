@@ -117,12 +117,14 @@ function queue(devices, {scenarios:names, backends, seconds, query, repeat}) {
 
 const routes = {
   'POST /lab/hello': async request => {
-    const {device, userAgent} = await body(request), now = Date.now();
+    const {device, userAgent, frame} = await body(request), now = Date.now();
     // A device that connects for the first time, or comes back after going offline, gets the standard check unasked.
     const arrived = !(now - (seen.get(device) ?? -Infinity) < runs.offlineMs);
     seen.set(device, now); agents.set(device, {userAgent});
     if (arrived && onConnect) console.log(`${device} connected: run ${queue([device], onConnect).id}`);
-    let running = all.some(r => r.passes.some(p => p.device === device && p.status === 'running')), job = null;
+    const current = all.flatMap(r => r.passes).find(p => p.device === device && p.status === 'running');
+    if (current && frame) current.lastFrame = {...frame, seenAt:now};
+    let running = !!current, job = null;
     const next = !running && runs.nextPass(all, device);
     const lock = next && tryGpuLock('test-lab ' + next.run.id, device);
     if (lock) {

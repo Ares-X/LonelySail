@@ -31,9 +31,15 @@
   let frame = null, lock = null, started = false;
   const wake = () => navigator.wakeLock?.request('screen').then(l => { lock = l; }, () => {});
   document.addEventListener('visibilitychange', () => { if (!document.hidden && started) wake(); });
+  // How long since the game's last animation frame, and its simulation time then (null before the game script runs).
+  function frameState() {
+    if (!frame) return null;
+    try { const t = frame.contentWindow.labTick; return t ? {tickAgeMs:Date.now() - t.at, simT:t.simT} : {tickAgeMs:null}; }
+    catch (error) { return {error:error.message}; }
+  }
   async function poll() {
     try {
-      const response = await fetch('/lab/hello', {method:'POST', body:JSON.stringify({device, userAgent:navigator.userAgent, busy:!!frame})});
+      const response = await fetch('/lab/hello', {method:'POST', body:JSON.stringify({device, userAgent:navigator.userAgent, busy:!!frame, frame:frameState()})});
       const {job, running} = await response.json();
       // The hub ended the pass (timeout, cancel): drop the game even if it never reported.
       if (frame && !running) { frame.remove(); frame = null; show('上一项已被 hub 结束'); }
