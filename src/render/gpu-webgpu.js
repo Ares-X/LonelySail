@@ -84,9 +84,13 @@ function timeNextFrame() {
   timeRequest = request;
   return request.promise;
 }
-// samples: the sample count of the attachments, for the telemetry's account of the frame graph.
+// What a pass attaches, for the telemetry's frame graph; samples is the sample count of the attachments.
+function passGraph({colorAttachments, depthStencilAttachment}, samples) {
+  return {colour:colorAttachments.map(a => ({samples, loadOp:a.loadOp, storeOp:a.storeOp, resolve:!!a.resolveTarget})),
+    depth:depthStencilAttachment ? {samples, loadOp:depthStencilAttachment.depthLoadOp, storeOp:depthStencilAttachment.depthStoreOp} : null};
+}
 function beginRenderPass(descriptor, label, samples = 1) {
-  observer.sink?.pass(label, descriptor, samples);
+  if (observer.sink) observer.sink.pass(label, passGraph(descriptor, samples));
   if (frameTiming) {
     const slot = frameTiming.labels.length * 2;
     if (!label) throw Error('A pass of a timed frame needs a label');

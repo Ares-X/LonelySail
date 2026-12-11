@@ -320,7 +320,10 @@ function textureFramebuffer(made) {
 const canvasTarget = {colorFormats:['rgba8unorm'], depthFormat:null, samples:1, key:'canvas', views:[], depthView:null, canvas:true};
 const flip = ([x, y, w, h]) => [x, gl.drawingBufferHeight - y - h, w, h];
 function beginPass(to, {clear, depth, resolve, keepColor = true, keepDepth = true, label, scissor, viewport} = {}) {
-  observer.sink?.pass(label, {}, to.samples);
+  // The same account of the pass as the WebGPU backend gives the telemetry's frame graph.
+  const samples = to.samples;
+  observer.sink?.pass(label, {colour:to.views.map(() => ({samples, loadOp:clear ? 'clear' : 'load', storeOp:keepColor ? 'store' : 'discard', resolve:!!resolve})),
+    depth:to.depthView ? {samples, loadOp:depth === undefined ? 'load' : 'clear', storeOp:keepDepth ? 'store' : 'discard'} : null});
   target = to; passOptions = {resolve, keepColor, keepDepth}; observer.pass = to;
   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer(to));
   const width = to.canvas ? gl.drawingBufferWidth : to.width, height = to.canvas ? gl.drawingBufferHeight : to.height;

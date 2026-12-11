@@ -22,8 +22,9 @@ async function main() {
     await ensureUnderway(page);
     const backend = await page.evaluate(() => ({api:sailQA.graphics.api, reason:sailQA.graphics.fallbackReason, reported:sailQA.rendererInfo.actual}));
     assert.deepEqual(backend, {api:'webgl2', reason:'网址要求 WebGL2。', reported:'webgl2'});
-    // Sail for ten seconds of simulated time, drawing as the game does.
+    // Sail for ten seconds of simulated time, drawing as the game does, with the diagnostics recording the frame graph.
     const sailed = await page.evaluate(() => {
+      sailQA.Telemetry.start();
       const from = {x:sailQA.Boat.x, z:sailQA.Boat.z};
       for (let i = 0; i < 600; i++) { sailQA.step(1 / 60); if (i % 10 === 0) sailQA.render(); }
       return Math.hypot(sailQA.Boat.x - from.x, sailQA.Boat.z - from.z);
@@ -41,6 +42,9 @@ async function main() {
       return Math.max(...luma) - Math.min(...luma);
     });
     assert.ok(spread > 120, `the frame's brightness spans only ${spread}`);
+    // The frame graph describes each pass's attachments as it does on WebGPU.
+    const graph = await page.evaluate(() => [...sailQA.Telemetry.state.config.graph.values()]);
+    assert.ok(graph.length > 3 && graph.every(pass => pass.colour.every(a => a.loadOp && a.storeOp && a.samples)), JSON.stringify(graph.slice(0, 3)));
     assert.deepEqual(problems, []);
     console.log('webgl2 fallback: ok', JSON.stringify({sailed:+sailed.toFixed(1), spread}));
   } finally { await browser.close(); }
