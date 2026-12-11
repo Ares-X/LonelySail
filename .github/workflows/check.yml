@@ -86,6 +86,11 @@ jobs:
           key: formal-assets-${{ hashFiles('assets.lock.json') }}
           restore-keys: formal-assets-
       - run: npm run check
+      - name: Smoke the affected standalone Wiki
+        if: github.event_name == 'pull_request'
+        env:
+          SMOKE_BASE: ${{ github.event.pull_request.base.sha }}
+        run: npm run smoke:changed -- wiki-smoke.cjs
       - name: Keep local captures and design drafts out of Git
         run: |
           if [ -n "$(git ls-files -- lonelysail.html dist/ output/ 设计/ assets/ art/studio/ tools/asset-studio/)" ]; then
