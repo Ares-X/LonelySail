@@ -31,7 +31,7 @@ function assemble() {
   return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
 }
 
-function renderEdition(online, code, {page, startup}, previewSite, cacheRelease = false) {
+function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRelease = false) {
   const files = new Map(), media = new Map();
   const readAsset = assetReader(root);
   function assetURL(file) {
@@ -82,13 +82,15 @@ function renderEdition(online, code, {page, startup}, previewSite, cacheRelease 
     }
     const bundle = 'game.' + digest(gameScript) + '.js';
     files.set(bundle, gameScript);
+    const shaders = 'glsl.' + digest(glsl) + '.json';
+    files.set(shaders, glsl);
     html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="' + bundle + '">');
-    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '" data-game-bytes="' + Buffer.byteLength(gameScript) + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
+    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '" data-glsl="' + shaders + '" data-game-bytes="' + Buffer.byteLength(gameScript) + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
     if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets]);
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
-      .replace('<!-- game -->', () => '<script' + assetData + '>\n' + read('startup/web-entry.js') + '</script>\n<script>\n' + gameScript + '</script>');
+      .replace('<!-- game -->', () => '<script' + assetData + '>\n' + read('startup/web-entry.js') + '</script>\n<script type="application/json" id="voyage-glsl">' + glsl.replaceAll('<', '\\u003c') + '</script>\n<script>\n' + gameScript + '</script>');
   }
   files.set(online ? 'index.html' : 'lonelysail.html', html);
   return files;
@@ -113,13 +115,13 @@ function renderBuild(online, options = {}) {
       }
     }
   }
-  const offline = renderEdition(false, game.code, shell);
+  const offline = renderEdition(false, game.code, game.glsl, shell);
   if (!online) return offline;
   const previewSite = previewWebsite ? websiteFiles(true, observer) : null;
   // A diagnostic run measures its own network requests and can publish a
   // different bundle on the same fixture origin. Only player builds should
   // install an origin-wide cache.
-  const files = renderEdition(true, game.code, shell, previewSite, !options.diagnostics);
+  const files = renderEdition(true, game.code, game.glsl, shell, previewSite, !options.diagnostics);
   files.set('download/lonelysail.html', offline.get('lonelysail.html'));
   return files;
 }

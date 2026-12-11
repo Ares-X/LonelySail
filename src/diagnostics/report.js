@@ -1,7 +1,7 @@
 // The figures the panel shows and the local JSON report (#435). The schema is documented in docs/performance.md
 // ("实时诊断"). A report carries no save data, no position and no player identity: it is timings, counts, the
 // graphics configuration, the browser's own adapter description and the system it reports (system.js).
-import { canvas } from '../render/context.js';
+import { canvas, graphics as device } from '../render/context.js';
 import { gpuMemory } from '../render/gpu.js';
 import { RT, RenderResolution } from '../render/targets.js';
 import { preparedModelCount } from '../render/scene/asset-gltf.js';
@@ -78,7 +78,7 @@ function configurations(s, now) {
 }
 
 function backend(info) {
-  return {api:'webgpu', adapter:{vendor:info.vendor, architecture:info.architecture, device:info.device, description:info.description},
+  return {api:device.api, fallbackReason:device.fallbackReason ?? null, adapter:{vendor:info.vendor, architecture:info.architecture, device:info.device, description:info.description},
     timestampQuery:info.features.timestampQuery, maxTextureDimension2D:info.maxTextureDimension2D, capabilities:gpuCapabilities()};
 }
 

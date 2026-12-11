@@ -60,8 +60,9 @@ const suites = {
   'save-recovery': {scripts:['voyage-storage', 'ledger-upgrade', 'save-album', 'voyage-slot'], inputs:['src/storage/', 'src/journal/']},
   'harbour-contracts': {scripts:['post-office', 'port-finance', 'mail-relay'], inputs:['src/harbour/']},
   'graphics-recovery': {
-    scripts:['renderer-recovery', 'startup'],
-    inputs:['src/startup/', 'src/render/startup.js', 'src/render/targets.js', 'src/render/context.js', 'src/render/gpu.js']
+    scripts:['renderer-recovery', 'startup', 'webgl2-fallback'],
+    inputs:['src/startup/', 'src/render/startup.js', 'src/render/targets.js', 'src/render/context.js', 'src/render/gpu.js', 'src/render/gpu-common.js',
+      'src/render/gpu-webgpu.js', 'src/render/gpu-webgl2.js', 'tools/wgsl-glsl.cjs']
   }
 };
 for (const [label, {scripts, inputs}] of Object.entries(suites)) {

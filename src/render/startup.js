@@ -1,6 +1,6 @@
 import { COLOR_FORMAT, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
-import { bootWork } from '../startup/cover-state.js';
+import { bootWork, retryOnWebGL2 } from '../startup/cover-state.js';
 import { RT, RenderResolution, rememberRenderLevel, tierPipelines } from './targets.js';
 import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, utilitiesReady, vertexLayout } from './gpu.js';
 import { NW } from '../shaders/sky.js';
@@ -134,8 +134,9 @@ function startRenderer(onReady) {
       if (!runtimeHalted) console.error(error);
     });
   }).catch(error=>{
-    // A bad module or a lost device is reported before the pipelines reject, and names the cause.
-    if (!runtimeHalted) haltVoyage('海面未能启动。请刷新页面重试。',error);
+    // A bad module or a lost device is reported before the pipelines reject, and names the cause. WebGPU that cannot
+    // compile them hands the tab to WebGL2.
+    if (!runtimeHalted && !retryOnWebGL2(error)) haltVoyage('海面未能启动。请刷新页面重试。',error);
     console.error(error);
   });
 }
