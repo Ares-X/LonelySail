@@ -32,6 +32,9 @@
         target:targetSize(), hidden:document.hidden, faultStreak:sailQA.faultStreak ?? null, errorText:document.getElementById('err')?.textContent?.slice(0, 1000) || null});
     }, 500);
   }
+  // The lab page reads this each poll, so a pass that never reports still says whether its frames kept coming.
+  const tick = () => { window.labTick = {at:Date.now(), simT:window.sailQA?.S?.simT ?? null}; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
   const root = document.documentElement, sleep = ms => new Promise(r => setTimeout(r, ms));
   const send = body => fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, losses, stalls, ...body})});
 

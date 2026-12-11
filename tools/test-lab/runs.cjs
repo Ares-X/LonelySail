@@ -42,7 +42,7 @@ function expire(runs, lastSeen, now) {
   const settled = [];
   for (const run of runs) for (const pass of run.passes) {
     const gone = !(now - (lastSeen.get(pass.device) ?? -Infinity) < offlineMs);
-    if (pass.status === 'running' && now > pass.deadline) settle(pass, 'timeout', {error:'no report before the deadline'}, now) && settled.push(pass);
+    if (pass.status === 'running' && now > pass.deadline) settle(pass, 'timeout', {error:'no report before the deadline', lastFrame:pass.lastFrame ?? null}, now) && settled.push(pass);
     else if ((pass.status === 'running' || pass.status === 'queued') && gone) settle(pass, 'offline', {error:'device stopped polling the hub'}, now) && settled.push(pass);
   }
   return settled;
