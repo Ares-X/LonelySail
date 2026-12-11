@@ -6,6 +6,7 @@
   const action = q.get('action');
   // Each pass starts clean: a recovery mode (low memory after a loss) is kept in sessionStorage and would carry over.
   sessionStorage.clear();
+  sessionStorage.setItem('lab-started', '1');
   seedGame(+q.get('seed'));
   installFrameCapture();
   const errors = [];
