@@ -3,7 +3,10 @@
 // Pure functions over plain objects so the rules are testable without a browser; the hub owns I/O and GPU locks.
 // A pass is queued → running → pass | fail | blocked, or ends as timeout | offline | cancelled. Only 'pass' is success.
 
-const offlineMs = 30_000;
+// Stopgap, not the cause: Chrome on the Windows RTX 5080 laptop blocks the reloaded lab page for ~50 s after unloading a
+// game document (navigation timing: response at 17 ms, unload done at 21 ms, first script at 52 s). Until the teardown is
+// traced (#607), a device counts as offline after 90 s of silence rather than 30 s.
+const offlineMs = 90_000;
 const bootBudgetMs = 150_000;
 const finished = new Set(['pass', 'fail', 'blocked', 'timeout', 'offline', 'cancelled']);
 
