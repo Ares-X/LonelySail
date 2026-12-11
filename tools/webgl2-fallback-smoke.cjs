@@ -20,8 +20,8 @@ async function main() {
     page.on('console', message => { if (message.type() === 'error' || /WebGL|GL_INVALID/.test(message.text())) problems.push(message.text()); });
     await page.goto(pathToFileURL(path.resolve(file)).href + '?test&nostart&gpu=webgl2');
     await ensureUnderway(page);
-    const backend = await page.evaluate(() => ({api:sailQA.graphics.api, reason:sailQA.graphics.fallbackReason}));
-    assert.deepEqual(backend, {api:'webgl2', reason:'网址要求 WebGL2。'});
+    const backend = await page.evaluate(() => ({api:sailQA.graphics.api, reason:sailQA.graphics.fallbackReason, reported:sailQA.rendererInfo.actual}));
+    assert.deepEqual(backend, {api:'webgl2', reason:'网址要求 WebGL2。', reported:'webgl2'});
     // Sail for ten seconds of simulated time, drawing as the game does.
     const sailed = await page.evaluate(() => {
       const from = {x:sailQA.Boat.x, z:sailQA.Boat.z};
