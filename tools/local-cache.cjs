@@ -4,31 +4,76 @@ const {createHash} = require('node:crypto');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const fingerprint = /^(?:game|assets\/(?:[\w-]+\/)+[\w-]+)\.([a-f0-9]{16})\.[a-z0-9]+$/;
 
-// Register only after the initial game is ready. The existing loader owns cold
-// startup, and registration/storage failure must never interrupt the voyage.
-function registerCache() {
-  if (!window.isSecureContext || window.top !== window || !('serviceWorker' in navigator)) return;
-  const root = document.documentElement;
-  const observer = new MutationObserver(start);
-  function start() {
-    if (root.dataset.boot !== 'ready') return;
-    observer.disconnect();
-    navigator.serviceWorker.register('/sw.js', {scope:'/', updateViaCache:'none'})
-      .then(registration => navigator.serviceWorker.controller && registration.update())
-      .catch(() => {});
+// Runs in the published game page before the startup script. Returns null when the page has no
+// controlling worker: a first visit installs the cache only after the game is ready, so the
+// loader alone owns a cold start. Otherwise returns update(progress), called by web-entry.js
+// before the game program runs: it reads the remote sw.js (the release manifest) and, if it
+// names another release, lets the new worker copy unchanged files from this cache and download
+// the rest. Resolves true once the new release controls the page (reload into it), false to
+// start the cached release: same release, offline, the network is silent, or the update failed.
+function cacheClient(release) {
+  if (!window.isSecureContext || window.top !== window || !('serviceWorker' in navigator)) return null;
+  const sw = navigator.serviceWorker, root = document.documentElement;
+  if (!sw.controller) {
+    const observer = new MutationObserver(start);
+    function start() {
+      if (root.dataset.boot !== 'ready') return;
+      observer.disconnect();
+      sw.register('/sw.js', {scope:'/', updateViaCache:'none'}).catch(() => {});
+    }
+    observer.observe(root, {attributes:true, attributeFilter:['data-boot']});
+    start();
+    return null;
   }
-  observer.observe(root, {attributes:true, attributeFilter:['data-boot']});
-  start();
+  // The worker keeps this release's files while this page is open, even after a newer one takes over.
+  sw.controller.postMessage({type:'lonelysail-client', release});
+  return progress => new Promise(resolve => {
+    // Without a word from the network or the installer for this long, start the cached release.
+    // The installation goes on in the background and the next start takes it at once.
+    const silence = 5000;
+    let timer, settled = false;
+    const settle = updated => { if (!settled) { settled = true; clearTimeout(timer); resolve(updated); } };
+    const listen = () => { clearTimeout(timer); timer = setTimeout(() => settle(false), silence); };
+    listen();
+    sw.addEventListener('message', event => {
+      if (settled || event.data?.type !== 'lonelysail-update') return;
+      progress(event.data.done, event.data.total);
+      listen();
+    });
+    sw.startMessages();
+    sw.getRegistration().then(registration => registration.update().then(() => {
+      const next = registration.installing || registration.waiting;
+      if (!next) return settle(false);
+      const follow = () => {
+        if (settled) return;
+        if (next.state === 'redundant') settle(false);
+        else if (next.state === 'installed') {
+          // No voyage has begun in this page, so the new release can take over now. Pages already
+          // sailing keep running and keep their files (see the worker's ledger).
+          clearTimeout(timer);
+          sw.addEventListener('controllerchange', () => settle(true), {once:true});
+          next.postMessage('take-over');
+        }
+      };
+      next.addEventListener('statechange', follow);
+      follow();
+    })).catch(() => settle(false));
+  });
 }
 
-// Serialised into sw.js with a manifest from the exact published build.
-function worker(release, shellHash, entries) {
+// Serialised into sw.js with a manifest from the exact published build. sw.js is the release
+// manifest the page compares: no-cache, and it changes whenever the shell or any file does.
+function worker(release, shellHash, entries, fingerprintSource) {
   const prefix = 'lonelysail-web-v1-';
   const name = prefix + release;
   const shell = new URL('/', self.location.origin).href;
   const assets = new Map(entries.map(([path, digest]) => [new URL('/'+path, shell).href, digest]));
+  const fingerprint = new RegExp(fingerprintSource);
   const required = [shell, ...assets.keys()];
+  // Older release caches this installation found; each is deleted once no open page runs it.
   const cleanupKey = new URL('/__lonelysail-cache-cleanup__', shell).href;
+  // Which release each open page runs, shared by every release's worker.
+  const ledgerName = 'lonelysail-web-pages', ledgerKey = new URL('/__lonelysail-pages__', shell).href;
   async function verified(response, digest) {
     if (!response || response.status !== 200 || response.redirected) return false;
     const bytes = await response.clone().arrayBuffer();
@@ -36,72 +81,82 @@ function worker(release, shellHash, entries) {
       byte => byte.toString(16).padStart(2,'0')).join('');
     return actual.startsWith(digest);
   }
+  async function report(done, total) {
+    for (const client of await self.clients.matchAll({type:'window', includeUncontrolled:true}))
+      client.postMessage({type:'lonelysail-update', done, total});
+  }
   async function install() {
     try {
       const cache = await caches.open(name);
-      const oldNames = (await caches.keys()).filter(key => key.startsWith(prefix) && key !== name);
-      const previous = await Promise.all(oldNames.map(key => caches.open(key)));
+      const older = (await caches.keys()).filter(key => key.startsWith(prefix) && key !== name);
+      const previous = await Promise.all(older.map(key => caches.open(key)));
+      // A file with the same fingerprinted URL was verified when it was stored: copy it, download the rest.
+      const missing = [];
+      for (const [url, digest] of assets) {
+        let response;
+        for (const candidate of previous) if ((response = await candidate.match(url, {ignoreVary:true}))) break;
+        if (response) await cache.put(url, response);
+        else missing.push([url, digest]);
+      }
+      const total = missing.length + 1;
+      let done = 0;
+      await report(done, total);
       const page = await fetch(shell, {cache:'reload'});
       if (!await verified(page, shellHash)) throw Error('Game shell changed during installation');
       await cache.put(shell, page);
-      const queue = Array.from(assets);
-      // Bound concurrency and do not duplicate network transfers for unchanged hashes.
+      await report(++done, total);
       const results = await Promise.allSettled(Array.from({length:4}, async () => {
-        while (queue.length) {
-          const [url, digest] = queue.shift();
-          let response, valid = false;
-          for (const candidate of [cache, ...previous]) {
-            response = await candidate.match(url, {ignoreVary:true});
-            if (await verified(response, digest)) { valid = true; break; }
-          }
-          if (!valid) {
-            response = await fetch(url);
-            if (!await verified(response, digest)) {
-              response = await fetch(url, {cache:'reload'});
-              if (!await verified(response, digest)) throw Error('Invalid game asset: '+url);
-            }
+        while (missing.length) {
+          const [url, digest] = missing.shift();
+          let response = await fetch(url);
+          if (!await verified(response, digest)) {
+            response = await fetch(url, {cache:'reload'});
+            if (!await verified(response, digest)) throw Error('Invalid game asset: '+url);
           }
           await cache.put(url, response);
+          await report(++done, total);
         }
       }));
       const failure = results.find(result => result.status === 'rejected');
       if (failure) throw failure.reason;
-      await cache.put(cleanupKey, new Response(JSON.stringify(oldNames)));
+      await cache.put(cleanupKey, new Response(JSON.stringify(older)));
     } catch (error) {
+      // The release that was active stays complete and in use.
       await caches.delete(name).catch(() => {});
       throw error;
     }
   }
-  self.addEventListener('install', event => event.waitUntil(install()));
-  // The active release asks a waiting one to take over when the last tab reloads (see navigate).
-  self.addEventListener('message', event => { if (event.data === 'take-over') self.skipWaiting(); });
-  // Default lifecycle: do not claim existing pages or interrupt an active voyage.
-  self.addEventListener('activate', event => event.waitUntil((async () => {
-    // The old controlled tabs have closed. Prune only caches recorded by this
-    // installation, never unrelated origin data or a later release's cache.
-    try {
-      const cache = await caches.open(name);
-      const record = await cache.match(cleanupKey);
-      if (record) {
-        for (const key of await record.json()) {
-          if (typeof key === 'string' && key.startsWith(prefix) && key !== name)
-            await caches.delete(key);
-        }
-        await cache.delete(cleanupKey);
+  let ledger = Promise.resolve();
+  // Record a page's release, forget closed pages, and delete older caches no open page runs.
+  function prune(page, pageRelease) {
+    ledger = ledger.then(async () => {
+      const store = await caches.open(ledgerName);
+      const pages = await (await store.match(ledgerKey))?.json() ?? {};
+      if (page) pages[page] = prefix + pageRelease;
+      const open = new Set((await self.clients.matchAll({type:'window', includeUncontrolled:true})).map(client => client.id));
+      for (const id of Object.keys(pages)) if (!open.has(id)) delete pages[id];
+      await store.put(ledgerKey, new Response(JSON.stringify(pages)));
+      const cache = await caches.open(name), record = await cache.match(cleanupKey);
+      if (!record) return;
+      const inUse = new Set(Object.values(pages)), kept = [];
+      for (const key of await record.json()) {
+        if (inUse.has(key)) kept.push(key);
+        else await caches.delete(key);
       }
-    } catch {}
-  })()));
+      if (kept.length) await cache.put(cleanupKey, new Response(JSON.stringify(kept)));
+      else await cache.delete(cleanupKey);
+    }).catch(() => {});
+    return ledger;
+  }
+  self.addEventListener('install', event => event.waitUntil(install()));
+  self.addEventListener('message', event => {
+    // Only a starting page asks this (cacheClient); one already at sea never does.
+    if (event.data === 'take-over') self.skipWaiting();
+    else if (event.data?.type === 'lonelysail-client' && typeof event.data.release === 'string')
+      event.waitUntil(prune(event.source.id, event.data.release));
+  });
+  self.addEventListener('activate', event => event.waitUntil(prune()));
   async function navigate(request) {
-    // A refresh in the only open tab loads a release that has finished installing. With other
-    // tabs open the old release keeps serving, so no voyage loses its files part-way through.
-    // Offline, or if the network fails, the cached release below still opens the game.
-    const next = self.registration.waiting;
-    if (next && (await self.clients.matchAll({type:'window'})).length <= 1) {
-      try {
-        const response = await fetch(request);
-        if (response.ok) { next.postMessage('take-over'); return response; }
-      } catch {}
-    }
     try {
       const cache = await caches.open(name);
       const present = new Set((await cache.keys()).map(key => key.url));
@@ -132,6 +187,10 @@ function worker(release, shellHash, entries) {
     } catch {}
     return response;
   }
+  // A page still running an older release asks for files the new deployment no longer serves.
+  async function olderAsset(request) {
+    return await caches.match(request, {ignoreVary:true}).catch(() => null) ?? fetch(request);
+  }
   self.addEventListener('fetch', event => {
     const request = event.request, url = new URL(request.url);
     if (request.method !== 'GET' || url.origin !== self.location.origin ||
@@ -140,6 +199,8 @@ function worker(release, shellHash, entries) {
       event.respondWith(navigate(request));
     } else if (assets.has(url.href)) {
       event.respondWith(asset(request));
+    } else if (fingerprint.test(url.pathname.slice(1))) {
+      event.respondWith(olderAsset(request));
     }
   });
 }
@@ -151,12 +212,13 @@ function addLocalCache(files, html, paths) {
       throw Error('Invalid fingerprinted game resource: '+path);
     return [path, match[1]];
   });
-  if (!html.includes('</body>')) throw Error('Game shell has no closing body');
-  html = html.replace('</body>', () => '<script>('+registerCache.toString()+')();</script>\n</body>');
+  if (!html.includes('</head>')) throw Error('Game shell has no closing head');
+  const release = hash(JSON.stringify([html, entries, cacheClient.toString(), worker.toString()])).slice(0,24);
+  // Before the startup scripts, which call it.
+  html = html.replace('</head>', () => '<script>window.lonelySailRelease=('+cacheClient.toString()+')('+
+    JSON.stringify(release)+');</script>\n</head>');
   const shellHash = hash(html);
-  const release = hash(JSON.stringify([shellHash, entries, worker.toString()])).slice(0,24);
-  files.set('sw.js', '('+worker.toString()+')('+JSON.stringify(release)+','+
-    JSON.stringify(shellHash)+','+JSON.stringify(entries)+');\n');
+  files.set('sw.js', '('+worker.toString()+')('+[release, shellHash, entries, fingerprint.source].map(v=>JSON.stringify(v)).join(',')+');\n');
   return html;
 }
 

@@ -97,13 +97,17 @@ function bootStatus(text,completed,total) {
 }
 // The stages of a start in the order they hold up the helm, each with its share of the bar (they sum to 100). Several run
 // at once, so the bar adds up what each has finished and never goes back, and the line names the first unfinished one.
+// A fourth entry is the line while units are counted, followed by done/total.
 const bootStages=[
+  // A published page first compares its release with the server's (see web-entry.js). When they differ the changed
+  // files are fetched here and the page reloads into the new release, so every later stage belongs to that one.
+  ['update',10,'正在核对版本','正在更新'],
   ['program',15,'正在载入航行程序'],
   // One line for both: the world is built in a long task that begins as soon as the device arrives, before a new line
   // could be painted.
   ['world',10,'正在连接显卡、铺开海图'],
-  ['files',25,'正在载入航海资料',true],
-  ['renderer',40,'正在编译画面着色器',true],
+  ['files',20,'正在载入航海资料','正在载入航海资料'],
+  ['renderer',35,'正在编译画面着色器','正在编译画面着色器'],
   ['port',5,'正在装点港口与海岸'],
   ['frame',5,'正在绘制第一片海面']
 ];
@@ -116,7 +120,7 @@ function bootWork(stage,completed,total,fraction=completed/total) {
   for (const [name,share,text,counted] of bootStages) {
     const phase=bootPhases.get(name);
     value+=share*(phase?.fraction ?? 0);
-    if (!line && !(phase && phase.completed>=phase.total)) line=counted && phase ? text+' '+phase.completed+'/'+phase.total : text;
+    if (!line && !(phase && phase.completed>=phase.total)) line=counted && phase ? counted+' '+phase.completed+'/'+phase.total : text;
   }
   bootStatus(line ?? '海面就绪',value,100);
 }

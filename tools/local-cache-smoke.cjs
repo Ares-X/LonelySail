@@ -35,6 +35,8 @@ async function waitForCacheKeys(page, expected) {
   assert.deepEqual(keys,expected,'failed installation must not retain a partial cache');
 }
 
+// Each release has a program, a file every release shares, and a file loaded later in the voyage
+// that changes with the release. The page script starts like src/startup/web-entry.js.
 function fixture(version) {
   const files = new Map();
   function resource(path, ext, bytes) {
@@ -44,30 +46,45 @@ function fixture(version) {
   }
   const game = resource('game','js','window.release='+JSON.stringify(version)+';');
   const shared = resource('assets/ui/chart','webp','same bytes');
-  const html = '<!doctype html><html data-boot="ready"><body><script src="/'+game+'"></script><script>window.asset="/'+shared+'"</script></body></html>';
-  files.set('index.html',addLocalCache(files,html,[game,shared]));
-  return {files,game,shared};
+  const later = resource('assets/ui/letter','webp','letter '+version);
+  const html = '<!doctype html><html data-boot="ready"><head></head><body><script>'+
+    'window.asset="/'+shared+'"; window.later="/'+later+'";'+
+    '(window.lonelySailRelease?.((done,total)=>sessionStorage.setItem("update",(sessionStorage.getItem("update")||"")+done+"/"+total+" "))'+
+    ' ?? Promise.resolve(false)).then(updated=>{'+
+    ' if (updated) return location.reload();'+
+    ' const script=document.createElement("script"); script.src="/'+game+'"; document.head.append(script); });'+
+    '</script></body></html>';
+  files.set('index.html',addLocalCache(files,html,[game,shared,later]));
+  return {files,game,shared,later};
+}
+
+// Open the game and wait until a release program runs, through any update reload.
+async function openGame(context, url) {
+  const page = await context.newPage();
+  const started = Date.now();
+  await page.goto(url, {timeout:10000});
+  const deadline = Date.now()+15000;
+  do {
+    const release = await page.evaluate(()=>window.release).catch(()=>undefined);
+    if (release) return {page, release, ms:Date.now()-started};
+    await pause(50);
+  } while (Date.now()<deadline);
+  throw Error('No release started at '+url);
 }
 
 async function openControlledPage(context, url, version) {
   // A freshly activated worker may not control the initial client. Verify
   // control from a new navigation instead of relying on an in-place reload.
   for (let attempt=0; attempt<10; attempt++) {
-    const page = await context.newPage();
-    try {
-      await page.goto(url, {timeout:10000});
-      const matches = await page.evaluate(expected =>
-        window.release === expected && !!navigator.serviceWorker.controller, version);
-      if (matches) return page;
-    } catch (error) {
-      await page.close();
-      throw error;
-    }
+    const {page, release} = await openGame(context, url);
+    if (release === version && await page.evaluate(()=>!!navigator.serviceWorker.controller)) return page;
     await page.close();
     await pause(150);
   }
   throw Error('No controlled page for '+version);
 }
+
+const projectCaches = page => page.evaluate(async()=>(await caches.keys()).filter(name=>name.startsWith('lonelysail-web-v1-')).sort());
 
 function fixtureLedger(write) {
   return new Promise((resolve,reject)=>{
@@ -93,6 +110,7 @@ async function main() {
     const path = new URL(req.url,'http://localhost').pathname.slice(1) || 'index.html';
     requests.push(path);
     if (path === 'api/test') return res.writeHead(200,{'Cache-Control':'no-store'}).end('live');
+    // Like a Cloudflare Pages deployment, only the current release's files exist.
     const body = current.files.get(path);
     if (body === undefined) return res.writeHead(404).end();
     res.writeHead(200,{'Cache-Control':'no-store',
@@ -112,80 +130,72 @@ async function main() {
     await initialPage.goto(url);
     await waitForWorker(initialPage,'active','activated');
     await initialPage.close();
-    const gameAssetRequests = ()=>requests.filter(path=>path===first.game || path===first.shared).length;
-    const afterInstall = gameAssetRequests();
+    const v1Files = ()=>requests.filter(path=>[first.game,first.shared,first.later].includes(path)).length;
+    const afterInstall = v1Files();
     let page = await openControlledPage(context,url,'v1');
-    const secondPage = await openControlledPage(context,url,'v1');
+    const atSea = await openControlledPage(context,url,'v1');
     assert.equal(await page.evaluate(()=>fetch(window.asset).then(r=>r.text())),'same bytes');
-    assert.equal(gameAssetRequests(),afterInstall,'warm online tabs must reuse cached assets');
+    assert.equal(v1Files(),afterInstall,'warm online tabs must reuse cached assets');
     await page.evaluate(()=>{localStorage.setItem('lone-sail.cache-test','preserve'); return caches.open('unrelated-cache');});
     await page.evaluate(fixtureLedger, true);
+
+    // Offline: the version check fails at once and the cached release starts.
     await context.setOffline(true);
     await page.close();
-    page = await openControlledPage(context,url+'?scene=practice','v1');
-    assert.equal(await page.evaluate(()=>window.release),'v1');
+    const offline = await openGame(context,url+'?scene=practice');
+    page = offline.page;
+    assert.equal(offline.release,'v1');
+    assert.ok(offline.ms<3000,'offline start must not wait for the version check ('+offline.ms+' ms)');
     assert.equal(await page.evaluate(()=>location.search),'?scene=practice');
     assert.equal(await page.evaluate(()=>fetch(window.asset).then(r=>r.text())),'same bytes');
-    assert.equal(gameAssetRequests(),afterInstall,'offline reopen must make no asset requests');
+    assert.equal(v1Files(),afterInstall,'offline reopen must make no asset requests');
     await assert.rejects(page.evaluate(()=>fetch('/api/test')));
     await context.setOffline(false);
     assert.equal(await page.evaluate(()=>fetch('/api/test').then(r=>r.text())),'live');
-    const before = requests.filter(path=>path===first.shared).length;
-    const cachedV1 = await page.evaluate(async()=>(await caches.keys()).sort());
-    current=broken; corrupt=true;
-    await page.evaluate(async()=>{
-      const reg=await navigator.serviceWorker.getRegistration();
-      const failed=new Promise(resolve=>{
-        const timer=setTimeout(()=>resolve(false),10000);
-        reg.addEventListener('updatefound',()=>{
-          const worker=reg.installing;
-          if (!worker) return;
-          const check=()=>{
-            if(worker.state!=='redundant') return;
-            clearTimeout(timer);
-            worker.removeEventListener('statechange',check);
-            resolve(true);
-          };
-          worker.addEventListener('statechange',check); check();
-        },{once:true});
-      });
-      await reg.update();
-      if (!await failed) throw Error('Corrupt update did not become redundant');
-    });
-    assert.equal(await page.evaluate(()=>window.release),'v1');
-    // Redundant marks the failed worker, not the end of every update check
-    // initiated by the two open documents. Wait for observable cleanup, but
-    // do not move on to v2 if the failed install's cache persists.
-    await waitForCacheKeys(page,cachedV1);
-    current=next; corrupt=false;
-    await page.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration(); await reg.update();});
-    await waitForWorker(page,'waiting','installed');
-    assert.equal(requests.filter(path=>path===first.shared).length,before);
-    assert.equal(await page.evaluate(()=>window.release),'v1');
-    assert.equal(await secondPage.evaluate(()=>window.release),'v1');
-    assert.ok(await secondPage.evaluate(()=>!!navigator.serviceWorker.controller));
-    // While another tab is open, a refresh keeps the old release so that voyage keeps its files.
-    await secondPage.reload();
-    assert.equal(await secondPage.evaluate(()=>window.release),'v1');
-    assert.equal(await secondPage.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.waiting?.state),'installed');
     await page.close();
-    // In the only open tab, a refresh loads the installed release instead of the cached one.
-    await secondPage.reload();
-    assert.equal(await secondPage.evaluate(()=>window.release),'v2');
-    await secondPage.close();
+
+    // A deployment whose program is corrupt: the update fails part-way and the page starts the complete old release.
+    const cachedV1 = await projectCaches(atSea);
+    current=broken; corrupt=true;
+    const failed = await openGame(context,url);
+    assert.equal(failed.release,'v1');
+    await failed.page.close();
+    await waitForCacheKeys(atSea,(await atSea.evaluate(async()=>(await caches.keys()).sort())).filter(name=>!name.startsWith('lonelysail-web-v1-') || cachedV1.includes(name)));
+    assert.deepEqual(await projectCaches(atSea),cachedV1);
+
+    // A new deployment: the first entry reads the manifest, downloads only what changed and starts v2.
+    current=next; corrupt=false;
+    const since = requests.length;
+    const updated = await openGame(context,url);
+    page = updated.page;
+    assert.equal(updated.release,'v2','the first entry after a deployment starts the new release');
+    const downloaded = requests.slice(since).filter(path=>path!=='sw.js').sort();
+    assert.deepEqual(downloaded,['index.html',next.game,next.later].sort(),'only the shell and the changed files are downloaded');
+    assert.match(await page.evaluate(()=>sessionStorage.getItem('update')),/0\/3 .*3\/3 $/);
+
+    // The tab already at sea keeps v1, and its later v1 file, gone from the server, still loads.
+    assert.equal(await atSea.evaluate(()=>window.release),'v1');
+    assert.equal(await atSea.evaluate(()=>fetch(window.later).then(r=>r.text())),'letter v1');
+    assert.equal((await projectCaches(page)).length,2,'v1 stays while a page runs it');
+
+    // Once it closes, the next start removes v1.
+    await atSea.close();
+    await page.close();
     page = await openControlledPage(context,url,'v2');
     assert.equal(await page.evaluate(()=>localStorage.getItem('lone-sail.cache-test')),'preserve');
     assert.deepEqual(await page.evaluate(fixtureLedger, false),{silver:72, voyages:1});
-    const activated = await page.evaluate(()=>caches.keys());
-    assert.ok(activated.includes('unrelated-cache'));
-    const projectCaches = activated.filter(name=>name.startsWith('lonelysail-web-v1-'));
-    assert.equal(projectCaches.length,1);
-    assert.ok(!cachedV1.includes(projectCaches[0]),'activation must remove the obsolete v1 cache');
+    const deadline = Date.now()+5000;
+    while ((await projectCaches(page)).length>1 && Date.now()<deadline) await pause(100);
+    const remaining = await projectCaches(page);
+    assert.equal(remaining.length,1);
+    assert.ok(!cachedV1.includes(remaining[0]),'the obsolete v1 cache is removed');
+    assert.ok((await page.evaluate(()=>caches.keys())).includes('unrelated-cache'));
     await context.setOffline(true);
-    await page.reload();
-    assert.equal(await page.evaluate(()=>window.release),'v2');
+    await page.close();
+    assert.equal((await openGame(context,url)).release,'v2');
     await context.close();
-    console.log('Local cache: offline reopen, failed update, incremental reuse, two-tab activation and stored progress passed.');
+    console.log('Local cache: offline start, failed update, first-entry update with only changed files, '+
+      'old tab kept at sea, cleanup and stored progress passed (update '+updated.ms+' ms, offline start '+offline.ms+' ms).');
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve=>server.close(resolve));
