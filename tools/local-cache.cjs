@@ -73,6 +73,8 @@ function worker(release, shellHash, entries) {
     }
   }
   self.addEventListener('install', event => event.waitUntil(install()));
+  // The active release asks a waiting one to take over when the last tab reloads (see navigate).
+  self.addEventListener('message', event => { if (event.data === 'take-over') self.skipWaiting(); });
   // Default lifecycle: do not claim existing pages or interrupt an active voyage.
   self.addEventListener('activate', event => event.waitUntil((async () => {
     // The old controlled tabs have closed. Prune only caches recorded by this
@@ -90,6 +92,16 @@ function worker(release, shellHash, entries) {
     } catch {}
   })()));
   async function navigate(request) {
+    // A refresh in the only open tab loads a release that has finished installing. With other
+    // tabs open the old release keeps serving, so no voyage loses its files part-way through.
+    // Offline, or if the network fails, the cached release below still opens the game.
+    const next = self.registration.waiting;
+    if (next && (await self.clients.matchAll({type:'window'})).length <= 1) {
+      try {
+        const response = await fetch(request);
+        if (response.ok) { next.postMessage('take-over'); return response; }
+      } catch {}
+    }
     try {
       const cache = await caches.open(name);
       const present = new Set((await cache.keys()).map(key => key.url));
