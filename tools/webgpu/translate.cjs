@@ -280,6 +280,12 @@ function main() {
   // hand-maintained: a program sharing a full-screen vertex must still import the canonical module.
   // hand-maintained: the depth and coverage resolves must keep importing the island vertex module.
   const handwritten = new Set(['ocean.vert.wgsl', 'ocean.frag.wgsl', 'bright.frag.wgsl', 'down.frag.wgsl', 'up.frag.wgsl', 'retinal-adaptation.frag.wgsl', 'comp.vert.wgsl', 'comp.frag.wgsl', 'sea-surface-film.frag.wgsl', 'ocean-spectral-detail.frag.wgsl', 'ocean-resolve.frag.wgsl', 'sky.frag.wgsl', 'sky-reflection.frag.wgsl', 'island.vert.wgsl', 'island.frag.wgsl', 'island-depth.frag.wgsl', 'island-resolve.frag.wgsl', 'boat.frag.wgsl', 'vessel-shadow.vert.wgsl', 'filtered-rigging.vert.wgsl', 'filtered-rigging.frag.wgsl', 'glow.vert.wgsl', 'rain.vert.wgsl', 'water-column.frag.wgsl', 'breaking-wave-lips.vert.wgsl', 'breaking-wave-lips.frag.wgsl', 'bow-sheets.vert.wgsl', 'bow-sheets.frag.wgsl', 'pts.vert.wgsl', 'pts.frag.wgsl', 'sea-surface-film.vert.wgsl']);
+  // Fog, light, depth-only vessel shadows and windblown spray are authored together.
+  for (const file of [
+    'low-sea-mist.frag.wgsl', 'sea-mist-depth-resolve.frag.wgsl',
+    'offshore-air.frag.wgsl', 'pine-mist-sunlight.frag.wgsl', 'glow.frag.wgsl',
+    'vessel-shadow.frag.wgsl', 'windblown-sea-spray.vert.wgsl',
+  ]) handwritten.add(file);
   for (const file of [
     'flying-fish-surface-rings.frag.wgsl',
     'flying-fish-surface-rings.vert.wgsl',
