@@ -155,7 +155,7 @@ fn passageSwell(worldXZ: vec2<f32>, passageAge: f32) -> vec4<f32> {
 }
 
 fn boundSet(sc: vec2<f32>) -> f32 {
-    return (unnamed.uSetBound * ((0.82f * ((sc[0u] * sc[0u]) - (sc[1u] * sc[1u]))) - ((1.36f * sc[0u]) * sc[1u])));
+    return (unnamed.uSetBound * ((0.82f * ((sc.x * sc.x) - (sc.y * sc.y))) - ((1.36f * sc.x) * sc.y)));
 }
 
 fn waveProfile(s: f32, c: f32, shape: f32) -> vec2<f32> {
@@ -181,15 +181,15 @@ fn shoreSwellControl(material: vec2<f32>, swellAxis: vec2<f32>, swellAmplitude: 
             if phi_114_ {
                 continue;
             }
-            let uv = (vec2<f32>(dot(localXZ, swellAxis), dot(localXZ, vec2<f32>(swellAxis[1u], -(swellAxis[0u])))) + vec2(0.5f));
-            let edge = (0.5f - max(abs((uv[0u] - 0.5f)), abs((uv[1u] - 0.5f))));
+            let uv = (vec2<f32>(dot(localXZ, swellAxis), dot(localXZ, vec2<f32>(swellAxis.y, -(swellAxis.x)))) + vec2(0.5f));
+            let edge = (0.5f - max(abs((uv.x - 0.5f)), abs((uv.y - 0.5f))));
             if (edge <= 0.035f) {
                 continue;
             }
             let shoreSampleUVW = vec3<f32>(uv.x, uv.y, f32(layer));
             let field = (textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, vec2<f32>(shoreSampleUVW.x, shoreSampleUVW.y), i32(shoreSampleUVW.z), 0f)).xyz;
             let weight = (region.w * smoothstep(0.035f, 0.19f, edge));
-            return (vec2<f32>(field[0u], (min(field[1u], (field[2u] / max(0.00001f, swellAmplitude))) - 1f)) * weight);
+            return (vec2<f32>(field.x, (min(field.y, (field.z / max(0.00001f, swellAmplitude))) - 1f)) * weight);
         } else {
             break;
         }
@@ -203,23 +203,23 @@ fn shoreSwellControl(material: vec2<f32>, swellAxis: vec2<f32>, swellAmplitude: 
 fn shoreSwell(q: vec2<f32>, waveAge: f32, lod: f32, harmonic: f32) -> vec3<f32> {
     let w = unnamed.uW[0i];
     let primaryShape = unnamed.uW2_[0i];
-    let shoreField = (shoreSwellControl(q, w.xy, w[3u]));
+    let shoreField = (shoreSwellControl(q, w.xy, w.w));
     if all((shoreField == vec2<f32>(0f, 0f))) {
         return vec3<f32>(0f, 0f, 0f);
     }
-    let primaryPhase = (((w[2u] * dot(w.xy, q)) + primaryShape[2u]) + (sqrt((9.81f * w[2u])) * waveAge));
+    let primaryPhase = (((w.z * dot(w.xy, q)) + primaryShape.z) + (sqrt((9.81f * w.z)) * waveAge));
     let moved = (primaryPhase + shoreField.x);
-    let shoreHarmonic = (primaryShape[1u] * harmonic);
+    let shoreHarmonic = (primaryShape.y * harmonic);
     let heightModifier = shoreField.y;
     let shiftedProfile = waveProfile((sin(moved)), (cos(moved)), shoreHarmonic);
     let correction = (((1f + heightModifier) * shiftedProfile.x) - (waveProfile((sin(primaryPhase)), (cos(primaryPhase)), shoreHarmonic)).x);
-    return vec3<f32>(shoreField.x, shoreField.y, ((w[3u] * lod) * correction));
+    return vec3<f32>(shoreField.x, shoreField.y, ((w.w * lod) * correction));
 }
 
 fn sprayHash(hashInput: vec2<f32>) -> f32 {
     var v: vec3<f32> = fract((hashInput.xyx * vec3<f32>(0.1031f, 0.0973f, 0.1099f)));
     v = (v + vec3(dot(v, (v.yzx + vec3(33.33f)))));
-    return fract(((v[0u] + v[1u]) * v[2u]));
+    return fract(((v.x + v.y) * v.z));
 }
 
 fn emitCrestSpray() {
@@ -250,7 +250,7 @@ fn emitCrestSpray() {
     fade = (fade * smoothstep(5f, 12f, range));
     fade = (fade * smoothstep(0f, 0.16f, (min(cadence, 1.78f) - burstAge)));
     let scale = ((select(1.68f, 1f, (ring == 0i)) * (0.77f + (0.49f * random.x))) * (0.77f + (0.12f * min(6f, unnamed.uSeaHeight))));
-    let centre = (unnamed.uVP * vec4<f32>(site[0u], 0f, site[1u], 1f));
+    let centre = (unnamed.uVP * vec4<f32>(site.x, 0f, site.y, 1f));
     let drops = (f32(vid) >= unnamed.uAerosolCount);
     if drops {
         vid = (vid + i32((unnamed.uDropStart - unnamed.uAerosolCount)));
@@ -261,12 +261,12 @@ fn emitCrestSpray() {
     let tooFaint = (fade < 0.002f);
     var outsideNearField: bool = tooFaint;
     if !(tooFaint) {
-        outsideNearField = (centre[3u] < -12f);
+        outsideNearField = (centre.w < -12f);
     }
     let behindOrFaint = outsideNearField;
     var outsideDrawField: bool = behindOrFaint;
     if !(behindOrFaint) {
-        outsideDrawField = (abs(centre[0u]) > (max(0f, centre[3u]) + 24f));
+        outsideDrawField = (abs(centre.x) > (max(0f, centre.w) + 24f));
     }
     if outsideDrawField {
         sprayVertex.gl_Position = vec4<f32>(2f, 2f, 2f, 1f);
@@ -282,7 +282,7 @@ fn emitCrestSpray() {
     var release: f32 = ((0.55f * family) + (0.12f * (releaseNoise - 0.5f)));
     release = (release + (0.13f * crestFraction));
     let t = max(0f, (burstAge - release));
-    let crosswind = vec2<f32>(unnamed.uWind[1u], -(unnamed.uWind[0u]));
+    let crosswind = vec2<f32>(unnamed.uWind.y, -(unnamed.uWind.x));
     let crestSpan = mix(3.2f, 6.8f, random.y);
     let source = ((site + ((crosswind * (((crestFraction - 0.5f) * crestSpan) + ((family - 0.5f) * 0.85f))) * scale)) + ((unnamed.uWind * ((0.38f * sin(((crestFraction * 5f) + (6.28f * random.y)))) + (family * 0.46f))) * scale));
     var offset: vec2<f32> = vec2<f32>(0f, 0f);
@@ -354,7 +354,7 @@ fn emitCrestSpray() {
     let drift = ((unnamed.uWind * ((forward * t) + ((drag * t) * t))) + ((crosswind * lateralDrift) * t));
     let world = ((source + offset) + drift);
     let alive = (smoothstep(0f, 0.1f, (burstAge - release)) * (1f - smoothstep(0.69f, 1.5f, t)));
-    sprayVertex.gl_Position = (unnamed.uVP * vec4<f32>(world[0u], y, world[1u], 1f));
+    sprayVertex.gl_Position = (unnamed.uVP * vec4<f32>(world.x, y, world.y, 1f));
     let burst = (0.64f + ((0.36f * random.y) * random.y));
     var opacity: f32 = (((((unnamed.uStrength * fade) * breaking) * alive) * burst) * smoothstep(4f, 13f, sprayVertex.gl_Position.w));
     if (opacity < 0.002f) {
@@ -373,8 +373,8 @@ fn emitCrestSpray() {
         opacity = (opacity * min(1f, ((pixel * pixel) / 1.44f)));
     }
     let flow = ((unnamed.uWind * (forward + ((2f * drag) * t))) + (crosswind * lateralDrift));
-    let motion = (unnamed.uVP * vec4<f32>(flow[0u], ((lift * kick) - (gravity * t)), flow[1u], 0f));
-    let projected = ((motion.xy - ((sprayVertex.gl_Position.xy * motion[3u]) / vec2(sprayVertex.gl_Position.w))) * vec2<f32>(unnamed.uAspect, 1f));
+    let motion = (unnamed.uVP * vec4<f32>(flow.x, ((lift * kick) - (gravity * t)), flow.y, 0f));
+    let projected = ((motion.xy - ((sprayVertex.gl_Position.xy * motion.w) / vec2(sprayVertex.gl_Position.w))) * vec2<f32>(unnamed.uAspect, 1f));
     let projectedAxis = normalize((projected + vec2<f32>(0.0001f, 0.0001f)));
     vJet = vec4<f32>(projectedAxis.x, projectedAxis.y, ((sprayHash((salt + vec2(2f)))) * 31f), diameterNoise);
     vSpray = vec4<f32>(opacity, t, family, select(0f, 1f, drops));
@@ -395,7 +395,7 @@ fn expandSprayQuad() {
     let quadXY = (sprayVertex.gl_Position.xy + (((quadCorner * clamp(pointSize, 1f, 511f)) * unnamed.uPointPixel) * sprayVertex.gl_Position.w));
     sprayVertex.gl_Position.x = quadXY.x;
     sprayVertex.gl_Position.y = quadXY.y;
-    vPointCoord = ((vec2<f32>(quadCorner[0u], -(quadCorner[1u])) * 0.5f) + vec2(0.5f));
+    vPointCoord = ((vec2<f32>(quadCorner.x, -(quadCorner.y)) * 0.5f) + vec2(0.5f));
 }
 
 @vertex

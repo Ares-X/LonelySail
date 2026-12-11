@@ -53,9 +53,9 @@ fn main_1() {
     let _e21 = color_1;
     let _e22 = vColor;
     let _e24 = (_e22.xyz * _e21);
-    vColor[0u] = _e24.x;
-    vColor[1u] = _e24.y;
-    vColor[2u] = _e24.z;
+    vColor.x = _e24.x;
+    vColor.y = _e24.y;
+    vColor.z = _e24.z;
     let _e31 = normal_1;
     objectNormal = _e31;
     let _e33 = unnamed.modelMatrix;

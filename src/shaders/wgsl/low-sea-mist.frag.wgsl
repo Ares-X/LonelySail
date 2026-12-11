@@ -82,14 +82,14 @@ fn skyProbeUV(d: vec3<f32>) -> vec2<f32> {
 }
 
 fn deckTransmission(rel: vec3<f32>, key: vec3<f32>, probeMip: f32) -> f32 {
-    let reach = (max(0f, (unnamed.uCloudBase - rel[1u])) / max(key[1u], 0.032f));
+    let reach = (max(0f, (unnamed.uCloudBase - rel.y)) / max(key.y, 0.032f));
     let hit = (rel + (key * reach));
     return (textureSampleLevel(uSkyReflection_image, uSkyReflection_sampler, (skyProbeUV((normalize(hit)))), probeMip)).w;
 }
 
 fn forwardDepth(depthUV: vec2<f32>) -> f32 {
     let depthSample = (textureSample(uDepth_image, uDepth_sampler, depthUV)).x;
-    return (unnamed.uProjZ[1u] / min(-0.000001f, (((2f * depthSample) - 1f) + unnamed.uProjZ[0u])));
+    return (unnamed.uProjZ.y / min(-0.000001f, (((2f * depthSample) - 1f) + unnamed.uProjZ.x)));
 }
 
 fn shadeSeaMist() {
@@ -102,12 +102,12 @@ fn shadeSeaMist() {
     let inverseViewProjection = unnamed.uInvRotationVP;
     let clipXY = ((mistUV * 2f) - vec2(1f));
     let h = (inverseViewProjection * vec4<f32>(clipXY.x, clipXY.y, 1f, 1f));
-    let ray = normalize((h.xyz / vec3(h[3u])));
+    let ray = normalize((h.xyz / vec3(h.w)));
     let dist = min(760f, ((forwardDepth(mistUV)) / max(0.18f, dot(ray, unnamed.uForward))));
     let ceiling = max(mix(((19f + (36f * unnamed.uMist.y)) + (5f * unnamed.uMist.x)), 129f, unnamed.uFogBank.z), (94f * unnamed.uMist.z));
     let bottom = -(max(6f, unnamed.uSea));
-    if (abs(ray[1u]) > 0.0001f) {
-        verticalRay = ray[1u];
+    if (abs(ray.y) > 0.0001f) {
+        verticalRay = ray.y;
     } else {
         verticalRay = 0.0001f;
     }
@@ -153,12 +153,12 @@ fn shadeSeaMist() {
         } else {
             sourceColour = unnamed.uMoonCol;
         }
-        beam = (beam + (((sourceColour * beamWeight) * (0.042f * phase)) * smoothstep(-0.012f, 0.06f, sourceSkyDirection[1u])));
+        beam = (beam + (((sourceColour * beamWeight) * (0.042f * phase)) * smoothstep(-0.012f, 0.06f, sourceSkyDirection.y)));
         let probeWeight = weight;
         let nearTransmission = deckTransmission((ray * begin), sourceSkyDirection, 2.3f);
         cloudLight = (cloudLight + (vec3<f32>(nearTransmission, (deckTransmission((ray * mix(begin, end, 0.5f)), sourceSkyDirection, 2.3f)), (deckTransmission((ray * end), sourceSkyDirection, 2.3f))) * probeWeight));
     }
-    let skyFill = (skyRadianceAt((skyProbeUV((normalize(vec3<f32>(ray[0u], (0.32f + (0.32f * max(ray[1u], 0f))), ray[2u]))))), 3.6f));
+    let skyFill = (skyRadianceAt((skyProbeUV((normalize(vec3<f32>(ray.x, (0.32f + (0.32f * max(ray.y, 0f))), ray.z))))), 3.6f));
     let skyRim = min((skyFill * 1.15f), (unnamed.uLit * 1.9f));
     if (unnamed.uPineMist.z > 0.001f) {
         pineForwardScatter = pow(max(dot(ray, unnamed.uSunDir), 0f), 12f);
@@ -166,8 +166,8 @@ fn shadeSeaMist() {
         pineForwardScatter = 0f;
     }
     let pinePhase = pineForwardScatter;
-    let waveOrigin = (vec3<f32>((unnamed.uSwell0_[2u] * dot(unnamed.uSwell0_.xy, unnamed.uEye.xz)), (unnamed.uSwell1_[2u] * dot(unnamed.uSwell1_.xy, unnamed.uEye.xz)), (unnamed.uSwell2_[2u] * dot(unnamed.uSwell2_.xy, unnamed.uEye.xz))) + unnamed.uPhase);
-    let waveRate = vec3<f32>((unnamed.uSwell0_[2u] * dot(unnamed.uSwell0_.xy, ray.xz)), (unnamed.uSwell1_[2u] * dot(unnamed.uSwell1_.xy, ray.xz)), (unnamed.uSwell2_[2u] * dot(unnamed.uSwell2_.xy, ray.xz)));
+    let waveOrigin = (vec3<f32>((unnamed.uSwell0_.z * dot(unnamed.uSwell0_.xy, unnamed.uEye.xz)), (unnamed.uSwell1_.z * dot(unnamed.uSwell1_.xy, unnamed.uEye.xz)), (unnamed.uSwell2_.z * dot(unnamed.uSwell2_.xy, unnamed.uEye.xz))) + unnamed.uPhase);
+    let waveRate = vec3<f32>((unnamed.uSwell0_.z * dot(unnamed.uSwell0_.xy, ray.xz)), (unnamed.uSwell1_.z * dot(unnamed.uSwell1_.xy, ray.xz)), (unnamed.uSwell2_.z * dot(unnamed.uSwell2_.xy, ray.xz)));
     // Accumulate optical depth and radiance front to back along the depth-limited ray.
     var trans: f32 = 1f;
     var previous: f32 = begin;
@@ -176,7 +176,7 @@ fn shadeSeaMist() {
     let reefWeather = (unnamed.uFogBank.z * (1f - smoothstep(900f, 1320f, length((unnamed.uEye.xz - unnamed.uFogBank.xy)))));
     let blownSpray = ((smoothstep(0.08f, 0.56f, unnamed.uMist.x) * (1f - unnamed.uCoastalFog.y)) * (1f - reefWeather));
     let settledFog = (((unnamed.uMist.y * (1f - unnamed.uMist.z)) * (1f - smoothstep(0.05f, 0.52f, unnamed.uMist.x))) * (1f - reefWeather));
-    let windPhase = vec3<f32>((unnamed.uSwell0_[2u] * dot(unnamed.uSwell0_.xy, unnamed.uWind)), (unnamed.uSwell1_[2u] * dot(unnamed.uSwell1_.xy, unnamed.uWind)), (unnamed.uSwell2_[2u] * dot(unnamed.uSwell2_.xy, unnamed.uWind)));
+    let windPhase = vec3<f32>((unnamed.uSwell0_.z * dot(unnamed.uSwell0_.xy, unnamed.uWind)), (unnamed.uSwell1_.z * dot(unnamed.uSwell1_.xy, unnamed.uWind)), (unnamed.uSwell2_.z * dot(unnamed.uSwell2_.xy, unnamed.uWind)));
     for (var i_1 = 0i; i_1 < 28i; i_1++) {
         if (i_1 < 16i) {
             stationIndex = (i_1 + 1i);
@@ -196,10 +196,10 @@ fn shadeSeaMist() {
         let samplePoint = (unnamed.uEye + (ray * t));
         let world = (samplePoint.xz + unnamed.uWorldOrigin);
         let swellPhase = (waveOrigin + (waveRate * t));
-        let swell = dot(sin(swellPhase), vec3<f32>(unnamed.uSwell0_[3u], unnamed.uSwell1_[3u], unnamed.uSwell2_[3u]));
+        let swell = dot(sin(swellPhase), vec3<f32>(unnamed.uSwell0_.w, unnamed.uSwell1_.w, unnamed.uSwell2_.w));
         let z = (samplePoint.y - (swell * 0.85f));
         let drift = (world - (unnamed.uTravel * 3f));
-        var mass: vec3<f32> = vec3<f32>((drift[0u] / 96f), (drift[1u] / 128f), (z / 27f));
+        var mass: vec3<f32> = vec3<f32>((drift.x / 96f), (drift.y / 128f), (z / 27f));
         let bend = ((textureSample(uNoise_image, uNoise_sampler, ((mass * 0.125f) + vec3(0.23f)))).ywz - vec3(0.5f));
         mass = (mass + (bend * 1.6f));
         let curlOffset = (mass.xy - ((unnamed.uWind * z) * 0.0068f));
@@ -210,7 +210,7 @@ fn shadeSeaMist() {
         let billow = ((0.67f * coarse) + (0.33f * roll));
         let ridge = ((0.65f * billow) + (0.35f * (noise3((((mass * 0.5f) + bend) + vec3(8.7f))))));
         let bankTop = (3f + ((25f + (32f * unnamed.uMist.y)) * smoothstep(0.38f, 0.69f, ridge)));
-        let curlP = (vec3<f32>((drift[0u] / 32f), (drift[1u] / 48f), (z / 9f)) + (bend * 2f));
+        let curlP = (vec3<f32>((drift.x / 32f), (drift.y / 48f), (z / 9f)) + (bend * 2f));
         let curl = (((noise3(curlP)) * 0.66f) + ((noise3(((curlP * 2f) + vec3(5.4f)))) * 0.34f));
         let heightBand = (1f - smoothstep((bankTop * 0.56f), bankTop, (z + ((curl - 0.5f) * 13f))));
         let cloud = (smoothstep(0.415f, 0.63f, (ridge + ((curl - 0.5f) * 0.21f))) * heightBand);
@@ -227,17 +227,17 @@ fn shadeSeaMist() {
                 let swirl = (textureSample(uNoise_image, uNoise_sampler, ((loom * 0.125f) + vec3(0.71f)))).ywz;
                 let detail = ((loom * 1.75f) + ((swirl - vec3(0.5f)) * 3.7f));
                 let strand = (((0.63f * (noise3(detail))) + (0.25f * (noise3(((detail * 2f) + (swirl * 1.5f)))))) + (0.12f * (noise3((detail * 4f)))));
-                let lift = ((0.6f + (2.8f * (1f + sin((swellPhase[0u] + (0.55f * sin(swellPhase[1u]))))))) + (2.7f * swirl[1u]));
-                let shell = (abs((z - lift)) / (2f + (5f * swirl[2u])));
+                let lift = ((0.6f + (2.8f * (1f + sin((swellPhase.x + (0.55f * sin(swellPhase.y))))))) + (2.7f * swirl.y));
+                let shell = (abs((z - lift)) / (2f + (5f * swirl.z)));
                 let shape = (strand - (0.21f * shell));
-                vapour = ((smoothstep(0.39f, 0.64f, shape) * smoothstep(0.4f, 0.69f, (folded + (0.09f * swirl[0u])))) * (1f - smoothstep(10f, 30f, footprint)));
-                edge = ((1f - smoothstep(0.42f, 0.66f, shape)) * (0.48f + (0.52f * swirl[2u])));
+                vapour = ((smoothstep(0.39f, 0.64f, shape) * smoothstep(0.4f, 0.69f, (folded + (0.09f * swirl.x)))) * (1f - smoothstep(10f, 30f, footprint)));
+                edge = ((1f - smoothstep(0.42f, 0.66f, shape)) * (0.48f + (0.52f * swirl.z)));
             }
         }
         let wispTop = ((1.1f + (unnamed.uSea * 0.26f)) + (5.2f * smoothstep(0.38f, 0.72f, folded)));
         let ribbons = (smoothstep(0.42f, 0.71f, folded) * (1f - smoothstep((wispTop * 0.33f), wispTop, z)));
         let blown = (strip + ((unnamed.uWind * (curl - 0.5f)) * 10f));
-        let cellUV = (vec3<f32>(((blown[0u] - (0.25f * blown[1u])) / 128f), ((blown[1u] + (0.25f * blown[0u])) / 192f), (z / 50f)) + (bend * 0.12f));
+        let cellUV = (vec3<f32>(((blown.x - (0.25f * blown.y)) / 128f), ((blown.y + (0.25f * blown.x)) / 192f), (z / 50f)) + (bend * 0.12f));
         let cells = (textureSample(uNoise_image, uNoise_sampler, cellUV));
         let layerHeight = ((1f + (13f * cells.w)) + (6f * (curl - 0.42f)));
         let layerDensity = (((((cells.z * 0.71f) + (cells.y * 0.29f)) + (0.23f * (cells.x - 0.5f))) + (0.18f * (folded - 0.5f))) - (abs((z - layerHeight)) / 31f));
@@ -249,13 +249,13 @@ fn shadeSeaMist() {
         if (blownSpray > 0.001f) {
             let driftUV = ((drift - ((unnamed.uWind * z) * 0.9f)) / vec2<f32>(512f, 384f));
             let gustCell = (textureSample(uNoise_image, uNoise_sampler, vec3<f32>(driftUV.x, driftUV.y, (0.38f + (z / 112f)))));
-            let pocket = smoothstep(0.37f, 0.68f, (((0.63f * gustCell[1u]) + (0.37f * gustCell[2u])) + (0.2f * (curl - 0.5f))));
+            let pocket = smoothstep(0.37f, 0.68f, (((0.63f * gustCell.y) + (0.37f * gustCell.z)) + (0.2f * (curl - 0.5f))));
             let loft = max(samplePoint.y, 0f);
             let run = ((3f + (2.5f * loft)) + (8f * curl));
-            let source = dot(sin((swellPhase - (windPhase * run))), vec3<f32>(unnamed.uSwell0_[3u], unnamed.uSwell1_[3u], unnamed.uSwell2_[3u]));
+            let source = dot(sin((swellPhase - (windPhase * run))), vec3<f32>(unnamed.uSwell0_.w, unnamed.uSwell1_.w, unnamed.uSwell2_.w));
             let crestLift = smoothstep(-0.04f, 0.34f, (source / max(0.5f, unnamed.uSea)));
-            let plumeHeight = ((source + 0.7f) + (run * (0.09f + (0.19f * gustCell[3u]))));
-            let plume = exp((-(abs((samplePoint.y - plumeHeight))) / (0.85f + (2.4f * gustCell[1u]))));
+            let plumeHeight = ((source + 0.7f) + (run * (0.09f + (0.19f * gustCell.w))));
+            let plume = exp((-(abs((samplePoint.y - plumeHeight))) / (0.85f + (2.4f * gustCell.y))));
             let fibres = smoothstep(0.31f, 0.69f, (((0.48f * folded) + (0.32f * curl)) + (0.2f * cells.z)));
             density = mix(density, (((density * (0.027f + (((0.29f * pocket) * pocket) * pocket))) * smoothstep(5f, 32f, t)) + (((((0.02f * pocket) * crestLift) * plume) * fibres) * smoothstep(9f, 36f, t))), blownSpray);
         }
@@ -298,7 +298,7 @@ fn shadeSeaMist() {
             let apron = (((exp((-(((downwind - 282f) / 122f)) * ((downwind - 282f) / 122f))) * smoothstep(0.36f, 0.66f, lint)) * smoothstep(-3f, 3.5f, z)) * (1f - smoothstep(14f, 74f, z)));
             var lifted: f32 = (fetch * ((((0.017f * seam) + (0.021f * wisp)) + (0.022f * brine)) + (0.013f * apron)));
             if (innerReef > 0.001f) {
-                let lipUVW = (vec3<f32>((crosswind / 43f), (((z - (0.34f * crosswind)) + (0.035f * downwind)) / 14f), (downwind / 79f)) + vec3<f32>((-(unnamed.uTravel[0u]) * 0.033f), (1.33f * curl), (unnamed.uTravel[1u] * 0.02f)));
+                let lipUVW = (vec3<f32>((crosswind / 43f), (((z - (0.34f * crosswind)) + (0.035f * downwind)) / 14f), (downwind / 79f)) + vec3<f32>((-(unnamed.uTravel.x) * 0.033f), (1.33f * curl), (unnamed.uTravel.y * 0.02f)));
                 let sprayRoll = (noise3((lipUVW + (bend * 1.9f))));
                 let fillet = (noise3(((lipUVW * 2.83f) + vec3<f32>((2.1f * sprayRoll), lint, -(fibre)))));
                 let breaking = smoothstep(0.36f, 0.8f, (noise3(((lipUVW * 6.8f) + vec3<f32>((1.4f * fillet), (1.9f * fibre), lint)))));
@@ -324,7 +324,7 @@ fn shadeSeaMist() {
             let fallFoot = ((world - (unnamed.uTravel * 4f)) + ((unnamed.uWind * max(samplePoint.y, 0f)) * unnamed.uMist.w));
             let rainUV = (fallFoot / vec2<f32>(384f, 512f));
             let rainCell = (textureSample(uNoise_image, uNoise_sampler, vec3<f32>(rainUV.x, rainUV.y, (0.43f + (samplePoint.y / 320f)))));
-            let wet = smoothstep(0.3f, 0.73f, (((0.66f * rainCell[1u]) + (0.34f * rainCell[2u])) + (0.13f * (curl - 0.5f))));
+            let wet = smoothstep(0.3f, 0.73f, (((0.66f * rainCell.y) + (0.34f * rainCell.z)) + (0.13f * (curl - 0.5f))));
             let aloft = (1f - smoothstep((18f * unnamed.uMist.z), (94f * unnamed.uMist.z), samplePoint.y));
             rainExt = (((((((0.0023f * unnamed.uMist.z) * wet) * wet) * aloft) * fetch) * (1f - bank)) * smoothstep(-4f, 1f, (z + (unnamed.uSea * 0.42f))));
             density = (density + rainExt);
@@ -347,12 +347,12 @@ fn shadeSeaMist() {
         var radiance: vec3<f32> = mix(unnamed.uShade, unnamed.uLit, vec3(rim));
         radiance = mix(radiance, (unnamed.uLit * (1f + (edge * 0.6f))), vec3((smoothstep(0.045f, 0.46f, vapour) * 0.84f)));
         if (scud > 0.01f) {
-            let upwind = (textureSample(uNoise_image, uNoise_sampler, (cellUV + (vec3<f32>((scatterDir[0u] / 128f), (scatterDir[2u] / 192f), (max(0.35f, scatterDir[1u]) / 50f)) * 6f))));
+            let upwind = (textureSample(uNoise_image, uNoise_sampler, (cellUV + (vec3<f32>((scatterDir.x / 128f), (scatterDir.z / 192f), (max(0.35f, scatterDir.y) / 50f)) * 6f))));
             let scudExposure = clamp((((0.56f + ((cells.z - upwind.z) * 1.6f)) + (0.4f * (curl - 0.45f))) + (backlight * 0.25f)), 0f, 1f);
             radiance = mix(radiance, mix((unnamed.uShade * 0.85f), (unnamed.uLit * 1.23f), vec3(scudExposure)), vec3(smoothstep(0.02f, 0.65f, scud)));
         }
         let lane = ((t - begin) / max(1f, (end - begin)));
-        let opening = mix(mix(cloudLight[0u], cloudLight[1u], min((2f * lane), 1f)), cloudLight[2u], max(((2f * lane) - 1f), 0f));
+        let opening = mix(mix(cloudLight.x, cloudLight.y, min((2f * lane), 1f)), cloudLight.z, max(((2f * lane) - 1f), 0f));
         let skySide = clamp((((0.23f + (0.44f * edge)) + (0.25f * backlight)) - (0.18f * cloud)), 0f, 0.86f);
         radiance = mix((radiance * (0.73f + (0.27f * opening))), skyRim, vec3((skySide * (0.44f + (0.42f * opening)))));
         if (unnamed.uCoastalFog.y > 0.001f) {
@@ -371,7 +371,7 @@ fn shadeSeaMist() {
         if (pineAir > 0.001f) {
             let skyline = ((textureSample(uPineShadow_image, uPineShadow_sampler, (((samplePoint.xz - unnamed.uPineMist.xy) / vec2(480f)) + vec2(0.5f)))).xy * 63.75f);
             let block = (smoothstep(vec2((samplePoint.y - 1.1f)), vec2((samplePoint.y + 1.1f)), skyline) * smoothstep(vec2<f32>(0f, 0f), vec2<f32>(0.7f, 0.7f), skyline));
-            let sun = (1f - max(block[0u], (0.74f * block[1u])));
+            let sun = (1f - max(block.x, (0.74f * block.y)));
             let pineShade = ((unnamed.uShade * vec3<f32>(0.72f, 0.85f, 1f)) * (0.72f + (0.32f * curl)));
             let illuminated = (pineShade + (((unnamed.uSunCol * vec3<f32>(1.24f, 0.84f, 0.58f)) * ((0.24f * pinePhase) + (sun * (0.13f + (3f * pinePhase))))) * (0.63f + (0.59f * curl))));
             radiance = mix(radiance, illuminated, vec3(pineAir));
