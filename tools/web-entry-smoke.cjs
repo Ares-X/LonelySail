@@ -14,7 +14,7 @@ const {renderBuild} = require('./build-game.cjs');
 const {observeBrowserAudio} = require('./observe-browser-audio.cjs');
 const {observeBoot,assertBootProgress} = require('./observe-boot.cjs');
 
-const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.png':'image/png',
+const fileTypes = {'.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.json':'application/json', '.jpg':'image/jpeg', '.png':'image/png',
   '.webp':'image/webp', '.woff2':'font/woff2', '.glb':'model/gltf-binary', '.mp4':'video/mp4', '.mp3':'audio/mpeg'};
 const isRecording = name => /^assets\/audio\/[^/]+\.mp3$/.test(name);
 
@@ -803,7 +803,9 @@ async function offlineVoyage(page, site) {
   } finally { await fs.rm(temp, {recursive:true, force:true}); }
 }
 
-(async () => {
+module.exports = {startSite};
+
+if (require.main === module) (async () => {
   const browser = await launchBrowser();
   let site;
   try {
