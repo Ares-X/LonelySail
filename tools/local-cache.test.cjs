@@ -53,7 +53,9 @@ function environment() {
   function load(build) {
     const events = new Map();
     vm.runInNewContext(build.files.get('sw.js'), {
-      self:{location:{origin}, addEventListener:(name,fn)=>events.set(name,fn)},
+      // No newer release is waiting in these unit cases; the take-over path runs in local-cache-smoke.
+      self:{location:{origin}, registration:{waiting:null}, clients:{matchAll:async()=>[]},
+        addEventListener:(name,fn)=>events.set(name,fn)},
       URL, Response, crypto:{subtle:{digest(algorithm,bytes) {
         digests++;
         return webcrypto.subtle.digest(algorithm,bytes);

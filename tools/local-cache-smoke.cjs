@@ -164,11 +164,14 @@ async function main() {
     assert.equal(await page.evaluate(()=>window.release),'v1');
     assert.equal(await secondPage.evaluate(()=>window.release),'v1');
     assert.ok(await secondPage.evaluate(()=>!!navigator.serviceWorker.controller));
-    await page.close();
-    // Closing just one tab must not activate the waiting release.
+    // While another tab is open, a refresh keeps the old release so that voyage keeps its files.
     await secondPage.reload();
     assert.equal(await secondPage.evaluate(()=>window.release),'v1');
     assert.equal(await secondPage.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.waiting?.state),'installed');
+    await page.close();
+    // In the only open tab, a refresh loads the installed release instead of the cached one.
+    await secondPage.reload();
+    assert.equal(await secondPage.evaluate(()=>window.release),'v2');
     await secondPage.close();
     page = await openControlledPage(context,url,'v2');
     assert.equal(await page.evaluate(()=>localStorage.getItem('lone-sail.cache-test')),'preserve');
