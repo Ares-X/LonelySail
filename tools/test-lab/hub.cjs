@@ -105,10 +105,23 @@ function devices() {
     userAgent:agents.get(device)?.userAgent, running:all.some(r => r.passes.some(p => p.device === device && p.status === 'running'))}));
 }
 
+// LAB_ON_CONNECT=off turns the arrival check off.
+const onConnect = process.env.LAB_ON_CONNECT === 'off' ? null : {scenarios:['calm', 'storm'], backends:['webgpu', 'webgl2'], seconds:20};
+
+function queue(devices, {scenarios:names, backends, seconds}) {
+  const now = Date.now(), id = new Date(now).toISOString().replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
+  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, build:currentBuild(), now});
+  all.push(run); save(run);
+  return {id, passes:run.passes.length, devices, result:path.relative(root, path.join(out, id, 'result.json'))};
+}
+
 const routes = {
   'POST /lab/hello': async request => {
     const {device, userAgent} = await body(request), now = Date.now();
+    // A device that connects for the first time, or comes back after going offline, gets the standard check unasked.
+    const arrived = !(now - (seen.get(device) ?? -Infinity) < runs.offlineMs);
     seen.set(device, now); agents.set(device, {userAgent});
+    if (arrived && onConnect) console.log(`${device} connected: run ${queue([device], onConnect).id}`);
     let running = all.some(r => r.passes.some(p => p.device === device && p.status === 'running')), job = null;
     const next = !running && runs.nextPass(all, device);
     const lock = next && tryGpuLock('test-lab ' + next.run.id, device);
@@ -135,10 +148,7 @@ const routes = {
     const unknown = o.scenarios.filter(s => !supported(s));
     if (unknown.length) throw Error('scenarios a device page cannot set up yet: ' + unknown.join(', '));
     if (!wanted.length) throw Error('no device is connected: open ' + hubUrl + '/lab on one');
-    const now = Date.now(), id = new Date(now).toISOString().replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
-    const run = runs.createRun({id, devices:wanted, scenarios:o.scenarios, backends:o.backends, seconds:o.seconds, build:currentBuild(), now});
-    all.push(run); save(run);
-    return {id, passes:run.passes.length, devices:wanted, result:path.relative(root, path.join(out, id, 'result.json'))};
+    return queue(wanted, o);
   },
   'GET /lab/devices': async () => devices()
 };
