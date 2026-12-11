@@ -27,7 +27,7 @@
 
 实机截图、录像和报告写入本地临时目录或 Git 忽略的 `output/`。验收后清理本次生成的文件，需长期参考的资料另存在仓库外。
 
-本地验收使用与 CI 相同的 Node.js 24，或支持内置 SQLite 和 ESM 的更新版本，以及已安装的 Google Chrome。构建还需要 naga 30.0.2（`cargo install naga-cli --version 30.0.2 --locked`，或 Homebrew 的 `naga`）：它把 WGSL 翻译成 WebGL2 后端用的 GLSL ES 3.00，`npm run check` 同时检查每个模块都能翻译、不超出 WebGL2 保证的纹理数、uniform 块数和 16 KB 块大小。
+本地验收使用与 CI 相同的 Node.js 24，或支持内置 SQLite 和 ESM 的更新版本，以及已安装的 Google Chrome。构建还需要 naga 30.0.2（`cargo install naga-cli --version 30.0.2 --locked`，或 Homebrew 的 `naga`）：它把 WGSL 翻译成 WebGL2 后端用的 GLSL ES 3.00，`npm run check` 检查每个模块都能翻译、资源用量不超出 WebGL2 的保证，并在 Chrome WebGL2 实际编译构建输出的所有着色器、链接全部程序。Linux 在 ANGLE 软件后端运行此检查；真机画面与性能仍由另行验收确认。
 
 ```sh
 npm ci

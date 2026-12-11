@@ -2,7 +2,7 @@
 
 // The WebGL2 backend (src/render/gpu-webgl2.js) draws with GLSL ES 3.00 that naga translates from the same WGSL modules
 // the WebGPU backend uses, at build time. `node tools/wgsl-glsl.cjs` (part of npm run check) translates every module and
-// checks what WebGL2 guarantees on every device: 16 textures and 12 uniform blocks of 16 KB per stage, 16 vertex inputs.
+// checks WebGL2's guaranteed resource limits, then compiles every emitted stage and links every program in Chrome.
 // naga 30 must be on PATH (cargo install naga-cli --version 30.0.2, or Homebrew's naga).
 
 const fs = require('node:fs');
@@ -55,11 +55,88 @@ async function limitErrors(dir, glsl) {
   return errors;
 }
 
+// This runs in the browser, on the emitted GLSL, not a second set of shader sources.
+function checkGlCompiler({modules, programs}) {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) throw Error('This browser could not open WebGL2 for the shader check');
+  const modulesOk = new Map(), errors = [];
+  let linked = 0;
+  function compile(type, source) {
+    const shader = gl.createShader(type);
+    if (!shader) throw Error('WebGL2 could not create a shader');
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    return shader;
+  }
+  for (const [file, source] of Object.entries(modules)) {
+    const shader = compile(file.endsWith('.vert.wgsl') ? gl.VERTEX_SHADER : gl.FRAGMENT_SHADER, source);
+    if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) modulesOk.set(file, shader);
+    else {
+      errors.push(file + ': ' + gl.getShaderInfoLog(shader));
+      gl.deleteShader(shader);
+    }
+  }
+  for (const [id, files] of Object.entries(programs)) {
+    if (!files.every(file => modulesOk.has(file))) {
+      errors.push(id + ': not linked because a stage failed or is missing (' + files.join(', ') + ')');
+      continue;
+    }
+    const link = gl.createProgram();
+    if (!link) throw Error('WebGL2 could not create program ' + id);
+    for (const file of files) gl.attachShader(link, modulesOk.get(file));
+    gl.linkProgram(link);
+    if (gl.getProgramParameter(link, gl.LINK_STATUS)) linked++;
+    else errors.push(id + ': ' + gl.getProgramInfoLog(link));
+    gl.deleteProgram(link);
+  }
+  const signal = Object.keys(modules).find(file => file.endsWith('.frag.wgsl'));
+  const invalid = compile(gl.FRAGMENT_SHADER, modules[signal] + '\n@');
+  const rejected = !gl.getShaderParameter(invalid, gl.COMPILE_STATUS) && !!gl.getShaderInfoLog(invalid);
+  gl.deleteShader(invalid);
+  for (const shader of modulesOk.values()) gl.deleteShader(shader);
+  if (!rejected) errors.push('a deliberately invalid GLSL stage was not rejected with a compile log');
+  if (gl.isContextLost()) errors.push('WebGL2 context was lost; verification is incomplete');
+  const rendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = gl.getParameter(rendererInfo ? rendererInfo.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  const graphicsError = gl.getError();
+  if (graphicsError !== gl.NO_ERROR) errors.push('WebGL2 error ' + graphicsError);
+  return {compiled:modulesOk.size, linked, rejected, renderer, errors};
+}
+
+async function checkBrowser(glsl) {
+  const {launchBrowser, defaultBrowserArgs} = require('./browser.cjs');
+  const {acquireGpuLock} = require('./gpu-lock.cjs');
+  // CI and clean Linux run exactly the same browser API using ANGLE's software adapter.
+  const args = process.platform === 'linux' ?
+    ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : defaultBrowserArgs();
+  const lock = acquireGpuLock('WGSL to WebGL2 compile check');
+  try {
+    const browser = await launchBrowser({args});
+    try {
+      const page = await browser.newPage();
+      let timer;
+      try {
+        return await Promise.race([
+          page.evaluate(checkGlCompiler, glsl),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(Error('WebGL2 compile/link check timed out after 120 seconds')), 120000);
+          })
+        ]);
+      } finally { clearTimeout(timer); }
+    } finally { await browser.close(); }
+  } finally { lock.release(); }
+}
+
 module.exports = {translate};
 
 if (require.main === module) (async () => {
   const dir = path.join(__dirname, '../src/shaders/wgsl'), glsl = translate(dir);
   const errors = await limitErrors(dir, glsl);
   if (errors.length) { console.error(errors.join('\n')); process.exit(1); }
-  console.log(`WGSL → GLSL ES 3.00: ${Object.keys(glsl.modules).length} modules translate and stay within WebGL2's limits`);
+  const stages = Object.keys(glsl.modules).length, programs = Object.keys(glsl.programs).length;
+  if (!stages || !programs) throw Error('The generated GLSL inventory is empty');
+  const {compiled, linked, rejected, renderer, errors: compilerErrors} = await checkBrowser(glsl);
+  if (compilerErrors.length) throw Error(compilerErrors.join('\n'));
+  if (!rejected || compiled !== stages || linked !== programs) throw Error('WebGL2 did not finish the complete compile/link check');
+  console.log(`WGSL → GLSL ES 3.00: ${stages} within limits; WebGL2 compiled ${compiled}/${stages} stages, linked ${linked}/${programs} programs, rejected invalid control (${renderer})`);
 })().catch(error => { console.error(error.message); process.exit(1); });
