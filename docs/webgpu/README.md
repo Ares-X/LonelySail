@@ -69,3 +69,5 @@ node tools/webgpu/diagnose.cjs --run  # 生成 output/webgpu/shader-check.html�
 - `float`、`int`、`vec2` 的 uniform 数组：元素换成装着 vec4 的结构体 `Padded_<类型>`，读取处加 `.value.x` 或 `.value.xy`。WGSL 的基本规则要求 uniform 里数组步长是 16 的倍数，只有 `uniform_buffer_standard_layout` 这个语言特性放宽它，Safari 没有。`gpu.js` 的布局反射认得这个名字，`setU` 的用法不变。
 
 脚本对每个模块做两道检查，不过就报错：uniform 数组的步长必须是 16 的倍数；整个模块用 naga 按不带放宽的规则校验一遍。
+
+- [礁与浮冰的手写阶段与验收场景](porting.md#礁与浮冰手写源码)。
