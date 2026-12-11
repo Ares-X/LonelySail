@@ -1,5 +1,8 @@
 import { M4, radiansPerDegree } from '../core/math.js';
 
+// Closest apparent wind angle the rig still draws in; square sails cannot point as high.
+export const noGoAngle = ship => ship.squareRig ? .95 : .6;
+
 export const Boat = {
   ship: null, yard: 0,
   x: 0, z: 0, y: 0, vy: 0, heading: 0, u: 0, v: 0, speed: 0, yawRate: 0, pitch: 0, pv: 0, roll: 0, rv: 0,
