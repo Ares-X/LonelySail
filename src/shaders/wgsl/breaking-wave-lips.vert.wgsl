@@ -103,13 +103,13 @@ fn stormSwell(sampleWorldXZ: ptr<function, vec2<f32>>, sampleAge: ptr<function, 
             let _e27 = stormTrainIndex;
             let _e30 = unnamed.uStormSwell[_e27];
             train = _e30;
-            let _e32 = train[3u];
+            let _e32 = train.w;
             if (_e32 <= 0f) {
                 continue;
             }
             let _e34 = (*sampleWorldXZ);
             let _e35 = train;
-            let _e39 = train[2u];
+            let _e39 = train.z;
             let _e41 = (*sampleAge);
             let _e44 = (((dot(_e34, _e35.xy) + _e39) + (11.6f * _e41)) + 108f);
             phase = ((_e44 - (floor((_e44 / 216f)) * 216f)) - 108f);
@@ -123,20 +123,20 @@ fn stormSwell(sampleWorldXZ: ptr<function, vec2<f32>>, sampleAge: ptr<function, 
             let _e57 = a_1_stormProfileCoordinate;
             param_trainProfileAt = _e57;
             let _e58 = passageProfile((&param_trainProfileAt));
-            let _e60 = train[3u];
+            let _e60 = train.w;
             profile = (_e58 * _e60);
-            let _e63 = profile[0u];
-            let _e65 = result[0u];
-            result[0u] = (_e65 + _e63);
-            let _e69 = profile[1u];
+            let _e63 = profile.x;
+            let _e65 = result.x;
+            result.x = (_e65 + _e63);
+            let _e69 = profile.y;
             let _e70 = train;
             let _e75 = result;
             let _e77 = (_e75.yz + ((_e70.xy * _e69) / vec2(14f)));
-            result[1u] = _e77.x;
-            result[2u] = _e77.y;
-            let _e83 = result[3u];
-            let _e85 = profile[0u];
-            result[3u] = max(_e83, (max(_e85, 0f) / 14f));
+            result.y = _e77.x;
+            result.z = _e77.y;
+            let _e83 = result.w;
+            let _e85 = profile.x;
+            result.w = max(_e83, (max(_e85, 0f) / 14f));
             continue;
         } else {
             break;
@@ -196,7 +196,7 @@ fn passageSwell(passageWorldXZ: ptr<function, vec2<f32>>, age_1_passageSampleAge
     param_2_stormSampleAge = _e74;
     let _e75 = stormSwell((&param_1_stormPosition), (&param_2_stormSampleAge));
     result_1 = _e75;
-    let _e78 = unnamed.uPassageWater[2u];
+    let _e78 = unnamed.uPassageWater.z;
     let _e79 = (_e78 <= 0f);
     phi_381_inHullShoulderSpan = _e79;
     if !(_e79) {
@@ -212,8 +212,8 @@ fn passageSwell(passageWorldXZ: ptr<function, vec2<f32>>, age_1_passageSampleAge
     let _e92 = (*passageWorldXZ);
     let _e94 = unnamed.uPassageWater;
     fromBody = (_e92 - _e94.xy);
-    let _e99 = unnamed.uPassageHull[1u];
-    let _e102 = unnamed.uPassageHull[0u];
+    let _e99 = unnamed.uPassageHull.y;
+    let _e102 = unnamed.uPassageHull.x;
     lateral = vec2<f32>(_e99, -(_e102));
     let _e105 = fromBody;
     let _e107 = unnamed.uPassageHull;
@@ -252,7 +252,7 @@ fn passageSwell(passageWorldXZ: ptr<function, vec2<f32>>, age_1_passageSampleAge
         let _e155 = tail;
         let _e157 = tail;
         follow = (1f - ((_e154 * _e155) * (3f - (2f * _e157))));
-        let _e164 = unnamed.uPassageHull[2u];
+        let _e164 = unnamed.uPassageHull.z;
         let _e165 = lead;
         let _e167 = follow;
         amplitude = ((_e164 * _e165) * _e167);
@@ -261,13 +261,13 @@ fn passageSwell(passageWorldXZ: ptr<function, vec2<f32>>, age_1_passageSampleAge
         let _e170 = passageProfile((&param_3_shoulderProfileAt));
         profile_1 = _e170;
         let _e171 = amplitude;
-        let _e173 = profile_1[1u];
+        let _e173 = profile_1.y;
         let _e175 = width;
         slope = ((_e171 * _e173) / _e175);
         let _e177 = run;
         let _e180 = a_2_shoulderProfileCoordinate;
         edgeSlope = ((0.48f - (0.00066f * _e177)) + (0.042f * _e180));
-        let _e185 = unnamed.uPassageHull[2u];
+        let _e185 = unnamed.uPassageHull.z;
         let _e186 = rise;
         let _e188 = rise;
         let _e191 = follow;
@@ -276,26 +276,26 @@ fn passageSwell(passageWorldXZ: ptr<function, vec2<f32>>, age_1_passageSampleAge
         let _e198 = tail;
         along = (_e185 * (((((6f * _e186) * (1f - _e188)) * _e191) / 70f) - ((((_e194 * 6f) * _e196) * (1f - _e198)) / 203f)));
         let _e204 = amplitude;
-        let _e206 = profile_1[0u];
-        let _e209 = result_1[0u];
-        result_1[0u] = (_e209 + (_e204 * _e206));
+        let _e206 = profile_1.x;
+        let _e209 = result_1.x;
+        result_1.x = (_e209 + (_e204 * _e206));
         let _e212 = across;
         let _e214 = lateral;
         let _e216 = slope;
         let _e219 = unnamed.uPassageHull;
         let _e221 = slope;
         let _e222 = edgeSlope;
-        let _e225 = profile_1[0u];
+        let _e225 = profile_1.x;
         let _e226 = along;
         let _e231 = result_1;
         let _e233 = (_e231.yz + (((_e214 * sign(_e212)) * _e216) + (_e219.xy * ((_e221 * _e222) - (_e225 * _e226)))));
-        result_1[1u] = _e233.x;
-        result_1[2u] = _e233.y;
-        let _e239 = result_1[3u];
+        result_1.y = _e233.x;
+        result_1.z = _e233.y;
+        let _e239 = result_1.w;
         let _e240 = amplitude;
-        let _e242 = profile_1[0u];
+        let _e242 = profile_1.x;
         let _e245 = width;
-        result_1[3u] = max(_e239, ((_e240 * max(_e242, 0f)) / _e245));
+        result_1.w = max(_e239, ((_e240 * max(_e242, 0f)) / _e245));
     }
     frontIndex = 0i;
     loop {
@@ -307,7 +307,7 @@ fn passageSwell(passageWorldXZ: ptr<function, vec2<f32>>, age_1_passageSampleAge
             let _e255 = (*passageWorldXZ);
             let _e256 = front;
             d_frontRelativeXZ = (_e255 - _e256.xy);
-            let _e260 = front[2u];
+            let _e260 = front.z;
             let _e261 = (*age_1_passageSampleAge);
             radius = (_e260 - (17.5f * _e261));
             let _e264 = radius;
@@ -340,22 +340,22 @@ fn passageSwell(passageWorldXZ: ptr<function, vec2<f32>>, age_1_passageSampleAge
             facing = dot(_e295, _e296);
             let _e298 = facing;
             spread = (0.5f + (0.5f * _e298));
-            let _e302 = front[3u];
+            let _e302 = front.w;
             let _e303 = spread;
             let _e305 = spread;
             amplitude_1 = (_e302 * (0.2f + ((0.8f * _e303) * _e305)));
             let _e309 = amplitude_1;
-            let _e311 = profile_2[1u];
+            let _e311 = profile_2.y;
             let _e313 = width_1;
             slope_1 = ((_e309 * _e311) / _e313);
             let _e315 = amplitude_1;
-            let _e317 = profile_2[0u];
-            let _e320 = result_1[0u];
-            result_1[0u] = (_e320 + (_e315 * _e317));
+            let _e317 = profile_2.x;
+            let _e320 = result_1.x;
+            result_1.x = (_e320 + (_e315 * _e317));
             let _e323 = slope_1;
             let _e324 = radial;
-            let _e327 = front[3u];
-            let _e329 = profile_2[0u];
+            let _e327 = front.w;
+            let _e329 = profile_2.x;
             let _e332 = spread;
             let _e334 = axis;
             let _e335 = facing;
@@ -363,13 +363,13 @@ fn passageSwell(passageWorldXZ: ptr<function, vec2<f32>>, age_1_passageSampleAge
             let _e340 = dist;
             let _e344 = result_1;
             let _e346 = (_e344.yz + ((_e324 * _e323) + (((_e334 - (_e336 * _e335)) * (((_e327 * _e329) * 0.8f) * _e332)) / vec2(_e340))));
-            result_1[1u] = _e346.x;
-            result_1[2u] = _e346.y;
-            let _e352 = result_1[3u];
+            result_1.y = _e346.x;
+            result_1.z = _e346.y;
+            let _e352 = result_1.w;
             let _e353 = amplitude_1;
-            let _e355 = profile_2[0u];
+            let _e355 = profile_2.x;
             let _e358 = width_1;
-            result_1[3u] = max(_e352, ((_e353 * max(_e355, 0f)) / _e358));
+            result_1.w = max(_e352, ((_e353 * max(_e355, 0f)) / _e358));
             continue;
         } else {
             break;
@@ -385,12 +385,12 @@ fn passageSwell(passageWorldXZ: ptr<function, vec2<f32>>, age_1_passageSampleAge
 
 fn boundSet(packetSineCosine: ptr<function, vec2<f32>>) -> f32 {
     let _e7 = unnamed.uSetBound;
-    let _e9 = (*packetSineCosine)[0u];
-    let _e11 = (*packetSineCosine)[0u];
-    let _e14 = (*packetSineCosine)[1u];
-    let _e16 = (*packetSineCosine)[1u];
-    let _e21 = (*packetSineCosine)[0u];
-    let _e24 = (*packetSineCosine)[1u];
+    let _e9 = (*packetSineCosine).x;
+    let _e11 = (*packetSineCosine).x;
+    let _e14 = (*packetSineCosine).y;
+    let _e16 = (*packetSineCosine).y;
+    let _e21 = (*packetSineCosine).x;
+    let _e24 = (*packetSineCosine).y;
     return (_e7 * ((0.82f * ((_e9 * _e11) - (_e14 * _e16))) - ((1.36f * _e21) * _e24)));
 }
 
@@ -440,9 +440,9 @@ fn shoreSwellControl(material: ptr<function, vec2<f32>>, axis_1_shoreSweepAxis: 
             region = _e33;
             let _e34 = (*material);
             let _e35 = region;
-            let _e39 = region[2u];
+            let _e39 = region.z;
             d_1_localShoreXZ = ((_e34 - _e35.xy) * _e39);
-            let _e42 = region[3u];
+            let _e42 = region.w;
             let _e43 = (_e42 == 0f);
             phi_132_ = _e43;
             if !(_e43) {
@@ -456,11 +456,11 @@ fn shoreSwellControl(material: ptr<function, vec2<f32>>, axis_1_shoreSweepAxis: 
             let _e51 = d_1_localShoreXZ;
             let _e52 = (*axis_1_shoreSweepAxis);
             let _e54 = d_1_localShoreXZ;
-            let _e56 = (*axis_1_shoreSweepAxis)[1u];
-            let _e58 = (*axis_1_shoreSweepAxis)[0u];
+            let _e56 = (*axis_1_shoreSweepAxis).y;
+            let _e58 = (*axis_1_shoreSweepAxis).x;
             uv = (vec2<f32>(dot(_e51, _e52), dot(_e54, vec2<f32>(_e56, -(_e58)))) + vec2(0.5f));
-            let _e66 = uv[0u];
-            let _e70 = uv[1u];
+            let _e66 = uv.x;
+            let _e70 = uv.y;
             edge = (0.5f - max(abs((_e66 - 0.5f)), abs((_e70 - 0.5f))));
             let _e75 = edge;
             if (_e75 <= 0.035f) {
@@ -471,12 +471,12 @@ fn shoreSwellControl(material: ptr<function, vec2<f32>>, axis_1_shoreSweepAxis: 
             let _e82 = vec3<f32>(_e77.x, _e77.y, f32(_e78));
             let _e88 = textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, vec2<f32>(_e82.x, _e82.y), i32(_e82.z), 0f);
             field = _e88.xyz;
-            let _e91 = region[3u];
+            let _e91 = region.w;
             let _e92 = edge;
             weight = (_e91 * smoothstep(0.035f, 0.19f, _e92));
-            let _e96 = field[0u];
-            let _e98 = field[1u];
-            let _e100 = field[2u];
+            let _e96 = field.x;
+            let _e98 = field.y;
+            let _e100 = field.z;
             let _e101 = (*incomingBandAmplitude);
             let _e107 = weight;
             return (vec2<f32>(_e96, (min(_e98, (_e100 / max(0.00001f, _e101))) - 1f)) * _e107);
@@ -517,7 +517,7 @@ fn shoreSwell(shoreSampleXZ: ptr<function, vec2<f32>>, age_2_shoreSampleAge: ptr
     param_5_shoreMaterialAt = _e36;
     let _e37 = w;
     param_6_shoreIncomingAxis = _e37.xy;
-    let _e40 = w[3u];
+    let _e40 = w.w;
     param_7_shoreAmplitude = _e40;
     let _e41 = shoreSwellControl((&param_5_shoreMaterialAt), (&param_6_shoreIncomingAxis), (&param_7_shoreAmplitude));
     shorePhaseAndGain = _e41;
@@ -525,20 +525,20 @@ fn shoreSwell(shoreSampleXZ: ptr<function, vec2<f32>>, age_2_shoreSampleAge: ptr
     if all((_e42 == vec2<f32>(0f, 0f))) {
         return vec3<f32>(0f, 0f, 0f);
     }
-    let _e46 = w[2u];
+    let _e46 = w.z;
     let _e47 = w;
     let _e49 = (*shoreSampleXZ);
-    let _e53 = leadingBandDetail[2u];
-    let _e56 = w[2u];
+    let _e53 = leadingBandDetail.z;
+    let _e56 = w.z;
     let _e59 = (*age_2_shoreSampleAge);
     phase_1 = (((_e46 * dot(_e47.xy, _e49)) + _e53) + (sqrt((9.81f * _e56)) * _e59));
     let _e62 = phase_1;
-    let _e64 = shorePhaseAndGain[0u];
+    let _e64 = shorePhaseAndGain.x;
     moved = (_e62 + _e64);
-    let _e67 = leadingBandDetail[1u];
+    let _e67 = leadingBandDetail.y;
     let _e68 = (*harmonic);
     shape_1 = (_e67 * _e68);
-    let _e71 = shorePhaseAndGain[1u];
+    let _e71 = shorePhaseAndGain.y;
     let _e73 = moved;
     let _e75 = moved;
     param_8_refractedPhaseSine = sin(_e73);
@@ -555,7 +555,7 @@ fn shoreSwell(shoreSampleXZ: ptr<function, vec2<f32>>, age_2_shoreSampleAge: ptr
     let _e86 = waveProfile((&param_11_originalPhaseSine), (&param_12_originalPhaseCosine), (&param_13_originalBandShape));
     correction = (((1f + _e71) * _e78.x) - _e86.x);
     let _e89 = shorePhaseAndGain;
-    let _e91 = w[3u];
+    let _e91 = w.w;
     let _e92 = (*shoreWeight);
     let _e94 = correction;
     return vec3<f32>(_e89.x, _e89.y, ((_e91 * _e92) * _e94));
@@ -587,8 +587,8 @@ fn breakerRoot(q_1_attachmentXZ: ptr<function, vec2<f32>>, attachmentSampleAge: 
     var passageAttachmentAge: f32;
     var phi_949_missingSurgeTerm: bool;
 
-    let _e41 = (*q_1_attachmentXZ)[0u];
-    let _e43 = (*q_1_attachmentXZ)[1u];
+    let _e41 = (*q_1_attachmentXZ).x;
+    let _e43 = (*q_1_attachmentXZ).y;
     attachmentPosition = vec3<f32>(_e41, 0f, _e43);
     let _e48 = unnamed.uW2_[0i][3u];
     swellLength = _e48;
@@ -605,8 +605,8 @@ fn breakerRoot(q_1_attachmentXZ: ptr<function, vec2<f32>>, attachmentSampleAge: 
     param_16_anchorShoreWeight = smoothstep((2.5f * _e49), (5f * _e51), _e53);
     param_17_anchorShoreHarmonic = smoothstep((5f * _e55), (10f * _e57), _e59);
     let _e63 = shoreSwell((&anchorShoreXZ), (&param_15_anchorShoreAge), (&param_16_anchorShoreWeight), (&param_17_anchorShoreHarmonic));
-    let _e66 = attachmentPosition[1u];
-    attachmentPosition[1u] = (_e66 + _e63.z);
+    let _e66 = attachmentPosition.y;
+    attachmentPosition.y = (_e66 + _e63.z);
     packet = vec2<f32>(0f, 0f);
     attachmentBandIndex = 0i;
     loop {
@@ -622,37 +622,37 @@ fn breakerRoot(q_1_attachmentXZ: ptr<function, vec2<f32>>, attachmentSampleAge: 
             let _e80 = (_e79 == 16i);
             phi_949_missingSurgeTerm = _e80;
             if _e80 {
-                let _e82 = bandWave[3u];
+                let _e82 = bandWave.w;
                 phi_949_missingSurgeTerm = (_e82 == 0f);
             }
             let _e85 = phi_949_missingSurgeTerm;
             if _e85 {
                 break;
             }
-            let _e87 = bandDetail[3u];
+            let _e87 = bandDetail.w;
             let _e88 = (*spacing);
             if (_e87 <= (2.5f * _e88)) {
                 continue;
             }
-            let _e92 = bandWave[2u];
+            let _e92 = bandWave.z;
             let _e93 = bandWave;
             let _e95 = (*q_1_attachmentXZ);
-            let _e99 = bandDetail[2u];
-            let _e102 = bandWave[2u];
+            let _e99 = bandDetail.z;
+            let _e102 = bandWave.z;
             let _e105 = (*attachmentSampleAge);
             phase_2 = (((_e92 * dot(_e93.xy, _e95)) + _e99) + (sqrt((9.81f * _e102)) * _e105));
             let _e108 = phase_2;
             s_2_wavePhaseSine = sin(_e108);
             let _e110 = phase_2;
             c_1_wavePhaseCosine = cos(_e110);
-            let _e113 = bandWave[3u];
+            let _e113 = bandWave.w;
             let _e114 = (*spacing);
             let _e116 = (*spacing);
-            let _e119 = bandDetail[3u];
+            let _e119 = bandDetail.w;
             a_4_filteredBandAmplitude = (_e113 * smoothstep((2.5f * _e114), (5f * _e116), _e119));
             let _e122 = (*spacing);
             let _e124 = (*spacing);
-            let _e127 = bandDetail[3u];
+            let _e127 = bandDetail.w;
             harmonic_1 = smoothstep((5f * _e122), (10f * _e124), _e127);
             let _e129 = attachmentBandIndex;
             param_18_windClassificationIndex = _e129;
@@ -665,16 +665,16 @@ fn breakerRoot(q_1_attachmentXZ: ptr<function, vec2<f32>>, attachmentSampleAge: 
                 let _e138 = packet;
                 packet = (_e138 + (vec2<f32>(_e134, _e135) * (_e131 * _e132)));
             }
-            let _e141 = bandDetail[0u];
+            let _e141 = bandDetail.x;
             let _e142 = a_4_filteredBandAmplitude;
             let _e144 = c_1_wavePhaseCosine;
             let _e146 = bandWave;
             let _e149 = attachmentPosition;
             let _e151 = (_e149.xz + (_e146.xy * ((_e141 * _e142) * _e144)));
-            attachmentPosition[0u] = _e151.x;
-            attachmentPosition[2u] = _e151.y;
+            attachmentPosition.x = _e151.x;
+            attachmentPosition.z = _e151.y;
             let _e156 = a_4_filteredBandAmplitude;
-            let _e158 = bandDetail[1u];
+            let _e158 = bandDetail.y;
             let _e159 = harmonic_1;
             let _e161 = s_2_wavePhaseSine;
             param_19_attachmentPhaseSine = _e161;
@@ -682,8 +682,8 @@ fn breakerRoot(q_1_attachmentXZ: ptr<function, vec2<f32>>, attachmentSampleAge: 
             param_20_attachmentPhaseCosine = _e162;
             param_21_attachmentBandShape = (_e158 * _e159);
             let _e163 = waveProfile((&param_19_attachmentPhaseSine), (&param_20_attachmentPhaseCosine), (&param_21_attachmentBandShape));
-            let _e167 = attachmentPosition[1u];
-            attachmentPosition[1u] = (_e167 + (_e156 * _e163.x));
+            let _e167 = attachmentPosition.y;
+            attachmentPosition.y = (_e167 + (_e156 * _e163.x));
             continue;
         } else {
             break;
@@ -701,8 +701,8 @@ fn breakerRoot(q_1_attachmentXZ: ptr<function, vec2<f32>>, attachmentSampleAge: 
     let _e176 = (*attachmentSampleAge);
     passageAttachmentAge = _e176;
     let _e177 = passageSwell((&param_23_passageAttachmentXZ), (&passageAttachmentAge));
-    let _e181 = attachmentPosition[1u];
-    attachmentPosition[1u] = (_e181 + (_e173 + _e177.x));
+    let _e181 = attachmentPosition.y;
+    attachmentPosition.y = (_e181 + (_e173 + _e177.x));
     let _e184 = attachmentPosition;
     return _e184;
 }
@@ -715,17 +715,17 @@ fn crestSection(crest: ptr<function, vec4<f32>>, motion: ptr<function, vec4<f32>
 
     let _e15 = (*motion);
     axis_2 = _e15.xy;
-    let _e18 = axis_2[1u];
-    let _e20 = axis_2[0u];
+    let _e18 = axis_2.y;
+    let _e20 = axis_2.x;
     tangent = vec2<f32>(_e18, -(_e20));
     let _e23 = (*crestSpanCoordinate);
-    let _e25 = (*motion)[3u];
+    let _e25 = (*motion).w;
     let _e30 = (*crestSpanCoordinate);
     meander = ((0.58f * sin((6.2831855f * (_e23 + _e25)))) * sin((3.1415927f * _e30)));
     let _e34 = (*crest);
     let _e36 = tangent;
     let _e37 = (*crestSpanCoordinate);
-    let _e41 = (*crest)[2u];
+    let _e41 = (*crest).z;
     let _e45 = axis_2;
     let _e46 = meander;
     return ((_e34.xy + (_e36 * (((2f * _e37) - 1f) * _e41))) + (_e45 * _e46));
@@ -790,13 +790,13 @@ fn buildLipPatch() {
     motion_1_crestMotion = _e88;
     let _e89 = motion_1_crestMotion;
     axis_3_travelAxis = _e89.xy;
-    let _e92 = aPatch_1[0u];
+    let _e92 = aPatch_1.x;
     spanCoordinate = _e92;
-    let _e94 = aPatch_1[1u];
+    let _e94 = aPatch_1.y;
     sheetCoordinate = _e94;
-    let _e96 = motion_1_crestMotion[3u];
+    let _e96 = motion_1_crestMotion.w;
     sectionSeed = _e96;
-    let _e98 = crest_1_crestData[3u];
+    let _e98 = crest_1_crestData.w;
     let _e99 = spanCoordinate;
     param_25_peelAtCoordinate = _e99;
     let _e100 = sectionSeed;
@@ -844,15 +844,15 @@ fn buildLipPatch() {
     root = _e147;
     let _e148 = relativeOceanCenter;
     let _e149 = relativeOceanCenter;
-    let _e153 = root[1u];
-    root[1u] = (_e153 - (dot(_e148, _e149) * 0.00000007848f));
+    let _e153 = root.y;
+    root.y = (_e153 - (dot(_e148, _e149) * 0.00000007848f));
     // Grow the local sheet, curl its leading edge, and fold it back to the waterline.
     let _e156 = sectionAge;
     let _e158 = sectionAge;
     life = (smoothstep(0f, 0.42f, _e156) * (1f - smoothstep(1.05f, 1.56f, _e158)));
-    let _e163 = root[1u];
+    let _e163 = root.y;
     waterline = smoothstep(0.17f, 1.29f, _e163);
-    let _e166 = motion_1_crestMotion[2u];
+    let _e166 = motion_1_crestMotion.z;
     let _e167 = life;
     let _e169 = spanCoordinate;
     param_33_crestTaperAtSpan = _e169;
@@ -887,18 +887,18 @@ fn buildLipPatch() {
     let _e217 = foam;
     let _e220 = root;
     let _e222 = (_e220.xz + ((_e214 * _e215) * (1f - _e217)));
-    root[0u] = _e222.x;
-    root[2u] = _e222.y;
+    root.x = _e222.x;
+    root.z = _e222.y;
     let _e227 = lift;
     let _e228 = submerge;
     let _e230 = foam;
-    let _e233 = root[1u];
-    root[1u] = (_e233 + mix((_e227 - _e228), 0.045f, _e230));
+    let _e233 = root.y;
+    root.y = (_e233 + mix((_e227 - _e228), 0.045f, _e230));
     let _e236 = aPatch_1;
     vPatch = _e236;
     let _e237 = root;
     vWorld = _e237;
-    let _e239 = motion_1_crestMotion[2u];
+    let _e239 = motion_1_crestMotion.z;
     let _e240 = foam;
     let _e242 = spanCoordinate;
     param_34_washTaperAtSpan = _e242;

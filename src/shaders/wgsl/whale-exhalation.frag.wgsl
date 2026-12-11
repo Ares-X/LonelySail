@@ -20,8 +20,8 @@ fn shadeWhaleSpray() {
     var plumeAlpha: f32;
     pointOffset = ((vPointCoord_1 * 2f) - vec2(1f));
     radial = dot(pointOffset, pointOffset);
-    curl = sin((((5.2f * pointOffset[1u]) + vPhase_1) + (1.1f * sin(((5f * pointOffset[0u]) - vPhase_1)))));
-    eddy = (0.76f + ((0.24f * curl) * sin(((6.5f * pointOffset[0u]) + (0.7f * vPhase_1)))));
+    curl = sin((((5.2f * pointOffset.y) + vPhase_1) + (1.1f * sin(((5f * pointOffset.x) - vPhase_1)))));
+    eddy = (0.76f + ((0.24f * curl) * sin(((6.5f * pointOffset.x) + (0.7f * vPhase_1)))));
     plumeAlpha = (((vAlpha_1 * exp(( - 2.1f * radial))) * eddy) * (1f - smoothstep(0.5f, 1f, radial)));
     let premultipliedTint = (unnamed.uTint * plumeAlpha);
     o = vec4<f32>(premultipliedTint.x, premultipliedTint.y, premultipliedTint.z, plumeAlpha);

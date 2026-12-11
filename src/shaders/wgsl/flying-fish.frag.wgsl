@@ -34,7 +34,7 @@ fn shadeFlyingFish() {
     let isMirror = (unnamed.uMirrorPass>0.5f);
     useBackside = isMirror;
     if isMirror {
-        useBackside = (vP_1[1u]<0f);
+        useBackside = (vP_1.y<0f);
     }
     if useBackside {
         discard;

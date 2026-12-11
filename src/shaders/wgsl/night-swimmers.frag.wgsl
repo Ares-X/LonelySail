@@ -39,24 +39,24 @@ fn shadeSwimmerTrail() {
     var spine: f32;
     var ribs: f32;
     var anatomy: f32;
-    x = uv_1[0u];
-    y = uv_1[1u];
+    x = uv_1.x;
+    y = uv_1.y;
     energy = abs(y);
-    if (tag_1[2u]<0.5f) {
-        age = (tag_1[1u] + ((1f - x) * 0.1f));
-        wave = sin(((21f * age) + (tag_1[3u] * 19f)));
+    if (tag_1.z<0.5f) {
+        age = (tag_1.y + ((1f - x) * 0.1f));
+        wave = sin(((21f * age) + (tag_1.w * 19f)));
         thread = abs((y - (0.36f * wave)));
         thin = exp((( - 18f * thread) * thread));
         core = exp((( - 5f * energy) * energy));
-        grains = (0.5f + (0.5f * cos((((63f * age) + (tag_1[3u] * 23f)) + (y * 5f)))));
+        grains = (0.5f + (0.5f * cos((((63f * age) + (tag_1.w * 23f)) + (y * 5f)))));
         breath = smoothstep(0.02f, 0.74f, (grains + (0.25f * wave)));
         fade = pow(max(0f, (1f - age)), 1.62f);
-        sparks = (pow(max(0f, cos((((128f * age) + (tag_1[3u] * 11f)) - (y * 7f)))), 5f) * breath);
+        sparks = (pow(max(0f, cos((((128f * age) + (tag_1.w * 11f)) - (y * 7f)))), 5f) * breath);
         o = vec4<f32>((fade * ((core * 0.095f) + ((thin * 0.84f) * breath))), 0f, ((fade * thin) * ((0.11f * breath) + (0.24f * sparks))), 1f);
         return;
     }
-    flick = (sin(tag_1[3u]) * 0.07f);
-    if (tag_1[2u]<1.5f) {
+    flick = (sin(tag_1.w) * 0.07f);
+    if (tag_1.z<1.5f) {
         bellyX = ((x - 0.65f) / 0.35f);
         body = (sqrt(max(0f, (1f - (bellyX * bellyX)))) * (0.28f + (0.21f * x)));
         tail = (smoothstep(0f, 0.1f, x) * (1f - smoothstep(0.1f, 0.32f, x)));
@@ -65,7 +65,7 @@ fn shadeSwimmerTrail() {
         edge = max((body - flank), (caudal - flank));
         trim = (1f - smoothstep(0f, 0.19f, abs(edge)));
     } else {
-        swept = ((x - ((0.095f * energy) * energy)) + ((0.036f * sin((tag_1[3u] + (4f * energy)))) * energy));
+        swept = ((x - ((0.095f * energy) * energy)) + ((0.036f * sin((tag_1.w + (4f * energy)))) * energy));
         wing = pow(max(0f, (1f - abs(((swept - 0.62f) / 0.29f)))), 0.73f);
         whip = (0.042f * (1f - smoothstep(0.29f, 0.47f, x)));
         rayBellyX = ((x - 0.72f) / 0.28f);
@@ -78,11 +78,11 @@ fn shadeSwimmerTrail() {
     fill = smoothstep( - 0.07f, 0.055f, edge);
     rim = (trim * fill);
     shoulder = smoothstep(0.45f, 0.91f, x);
-    sheen = (0.27f + (0.73f * smoothstep( - 0.53f, 0.86f, sin((((11f * x) - (4f * y)) + (tag_1[3u] * 0.24f))))));
+    sheen = (0.27f + (0.73f * smoothstep( - 0.53f, 0.86f, sin((((11f * x) - (4f * y)) + (tag_1.w * 0.24f))))));
     spine = ((exp(( - (abs(y)) * 26f)) * smoothstep(0.24f, 0.58f, x)) * (1f - smoothstep(0.88f, 0.99f, x)));
-    ribs = (pow(max(0f, cos((((29f * x) + (8f * energy)) + (tag_1[3u] * 0.17f)))), 9f) * smoothstep(0.12f, 0.48f, energy));
+    ribs = (pow(max(0f, cos((((29f * x) + (8f * energy)) + (tag_1.w * 0.17f)))), 9f) * smoothstep(0.12f, 0.48f, energy));
     anatomy = (fill * ((spine * 0.077f) + (ribs * 0.055f)));
-    o = (vec4<f32>((fill * (0.025f + (0.055f * shoulder))), (((fill * (0.009f + (0.027f * shoulder))) + anatomy) + ((rim * 0.16f) * sheen)), ((anatomy * 0.35f) + ((rim * (0.16f + (0.33f * shoulder))) * sheen)), 1f) * tag_1[1u]);
+    o = (vec4<f32>((fill * (0.025f + (0.055f * shoulder))), (((fill * (0.009f + (0.027f * shoulder))) + anatomy) + ((rim * 0.16f) * sheen)), ((anatomy * 0.35f) + ((rim * (0.16f + (0.33f * shoulder))) * sheen)), 1f) * tag_1.y);
     return;
 }
 

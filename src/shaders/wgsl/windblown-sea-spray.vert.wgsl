@@ -103,13 +103,13 @@ fn stormSwell_u0028_vf2_u003b_f1_u003b(p: ptr<function, vec2<f32>>, age: ptr<fun
             let _e27 = i;
             let _e30 = unnamed.uStormSwell[_e27];
             train = _e30;
-            let _e32 = train[3u];
+            let _e32 = train.w;
             if (_e32 <= 0f) {
                 continue;
             }
             let _e34 = (*p);
             let _e35 = train;
-            let _e39 = train[2u];
+            let _e39 = train.z;
             let _e41 = (*age);
             let _e44 = (((dot(_e34, _e35.xy) + _e39) + (11.6f * _e41)) + 108f);
             phase = ((_e44 - (floor((_e44 / 216f)) * 216f)) - 108f);
@@ -123,20 +123,20 @@ fn stormSwell_u0028_vf2_u003b_f1_u003b(p: ptr<function, vec2<f32>>, age: ptr<fun
             let _e57 = a_1;
             param = _e57;
             let _e58 = passageProfile_u0028_f1_u003b((&param));
-            let _e60 = train[3u];
+            let _e60 = train.w;
             profile = (_e58 * _e60);
-            let _e63 = profile[0u];
-            let _e65 = result[0u];
-            result[0u] = (_e65 + _e63);
-            let _e69 = profile[1u];
+            let _e63 = profile.x;
+            let _e65 = result.x;
+            result.x = (_e65 + _e63);
+            let _e69 = profile.y;
             let _e70 = train;
             let _e75 = result;
             let _e77 = (_e75.yz + ((_e70.xy * _e69) / vec2(14f)));
-            result[1u] = _e77.x;
-            result[2u] = _e77.y;
-            let _e83 = result[3u];
-            let _e85 = profile[0u];
-            result[3u] = max(_e83, (max(_e85, 0f) / 14f));
+            result.y = _e77.x;
+            result.z = _e77.y;
+            let _e83 = result.w;
+            let _e85 = profile.x;
+            result.w = max(_e83, (max(_e85, 0f) / 14f));
             continue;
         } else {
             break;
@@ -195,7 +195,7 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_1: ptr<function, vec2<f32>>, age_1: p
     param_2 = _e74;
     let _e75 = stormSwell_u0028_vf2_u003b_f1_u003b((&param_1), (&param_2));
     result_1 = _e75;
-    let _e78 = unnamed.uPassageWater[2u];
+    let _e78 = unnamed.uPassageWater.z;
     let _e79 = (_e78 <= 0f);
     phi_362_ = _e79;
     if !(_e79) {
@@ -211,8 +211,8 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_1: ptr<function, vec2<f32>>, age_1: p
     let _e92 = (*p_1);
     let _e94 = unnamed.uPassageWater;
     fromBody = (_e92 - _e94.xy);
-    let _e99 = unnamed.uPassageHull[1u];
-    let _e102 = unnamed.uPassageHull[0u];
+    let _e99 = unnamed.uPassageHull.y;
+    let _e102 = unnamed.uPassageHull.x;
     lateral = vec2<f32>(_e99, -(_e102));
     let _e105 = fromBody;
     let _e107 = unnamed.uPassageHull;
@@ -251,7 +251,7 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_1: ptr<function, vec2<f32>>, age_1: p
         let _e155 = tail;
         let _e157 = tail;
         follow = (1f - ((_e154 * _e155) * (3f - (2f * _e157))));
-        let _e164 = unnamed.uPassageHull[2u];
+        let _e164 = unnamed.uPassageHull.z;
         let _e165 = lead;
         let _e167 = follow;
         amplitude = ((_e164 * _e165) * _e167);
@@ -260,13 +260,13 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_1: ptr<function, vec2<f32>>, age_1: p
         let _e170 = passageProfile_u0028_f1_u003b((&param_3));
         profile_1 = _e170;
         let _e171 = amplitude;
-        let _e173 = profile_1[1u];
+        let _e173 = profile_1.y;
         let _e175 = width;
         slope = ((_e171 * _e173) / _e175);
         let _e177 = run;
         let _e180 = a_2;
         edgeSlope = ((0.48f - (0.00066f * _e177)) + (0.042f * _e180));
-        let _e185 = unnamed.uPassageHull[2u];
+        let _e185 = unnamed.uPassageHull.z;
         let _e186 = rise;
         let _e188 = rise;
         let _e191 = follow;
@@ -275,26 +275,26 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_1: ptr<function, vec2<f32>>, age_1: p
         let _e198 = tail;
         along = (_e185 * (((((6f * _e186) * (1f - _e188)) * _e191) / 70f) - ((((_e194 * 6f) * _e196) * (1f - _e198)) / 203f)));
         let _e204 = amplitude;
-        let _e206 = profile_1[0u];
-        let _e209 = result_1[0u];
-        result_1[0u] = (_e209 + (_e204 * _e206));
+        let _e206 = profile_1.x;
+        let _e209 = result_1.x;
+        result_1.x = (_e209 + (_e204 * _e206));
         let _e212 = across;
         let _e214 = lateral;
         let _e216 = slope;
         let _e219 = unnamed.uPassageHull;
         let _e221 = slope;
         let _e222 = edgeSlope;
-        let _e225 = profile_1[0u];
+        let _e225 = profile_1.x;
         let _e226 = along;
         let _e231 = result_1;
         let _e233 = (_e231.yz + (((_e214 * sign(_e212)) * _e216) + (_e219.xy * ((_e221 * _e222) - (_e225 * _e226)))));
-        result_1[1u] = _e233.x;
-        result_1[2u] = _e233.y;
-        let _e239 = result_1[3u];
+        result_1.y = _e233.x;
+        result_1.z = _e233.y;
+        let _e239 = result_1.w;
         let _e240 = amplitude;
-        let _e242 = profile_1[0u];
+        let _e242 = profile_1.x;
         let _e245 = width;
-        result_1[3u] = max(_e239, ((_e240 * max(_e242, 0f)) / _e245));
+        result_1.w = max(_e239, ((_e240 * max(_e242, 0f)) / _e245));
     }
     i_1 = 0i;
     loop {
@@ -306,7 +306,7 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_1: ptr<function, vec2<f32>>, age_1: p
             let _e255 = (*p_1);
             let _e256 = front;
             d = (_e255 - _e256.xy);
-            let _e260 = front[2u];
+            let _e260 = front.z;
             let _e261 = (*age_1);
             radius = (_e260 - (17.5f * _e261));
             let _e264 = radius;
@@ -339,22 +339,22 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_1: ptr<function, vec2<f32>>, age_1: p
             facing = dot(_e295, _e296);
             let _e298 = facing;
             spread = (0.5f + (0.5f * _e298));
-            let _e302 = front[3u];
+            let _e302 = front.w;
             let _e303 = spread;
             let _e305 = spread;
             amplitude_1 = (_e302 * (0.2f + ((0.8f * _e303) * _e305)));
             let _e309 = amplitude_1;
-            let _e311 = profile_2[1u];
+            let _e311 = profile_2.y;
             let _e313 = width_1;
             slope_1 = ((_e309 * _e311) / _e313);
             let _e315 = amplitude_1;
-            let _e317 = profile_2[0u];
-            let _e320 = result_1[0u];
-            result_1[0u] = (_e320 + (_e315 * _e317));
+            let _e317 = profile_2.x;
+            let _e320 = result_1.x;
+            result_1.x = (_e320 + (_e315 * _e317));
             let _e323 = slope_1;
             let _e324 = radial;
-            let _e327 = front[3u];
-            let _e329 = profile_2[0u];
+            let _e327 = front.w;
+            let _e329 = profile_2.x;
             let _e332 = spread;
             let _e334 = axis;
             let _e335 = facing;
@@ -362,13 +362,13 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_1: ptr<function, vec2<f32>>, age_1: p
             let _e340 = dist;
             let _e344 = result_1;
             let _e346 = (_e344.yz + ((_e324 * _e323) + (((_e334 - (_e336 * _e335)) * (((_e327 * _e329) * 0.8f) * _e332)) / vec2(_e340))));
-            result_1[1u] = _e346.x;
-            result_1[2u] = _e346.y;
-            let _e352 = result_1[3u];
+            result_1.y = _e346.x;
+            result_1.z = _e346.y;
+            let _e352 = result_1.w;
             let _e353 = amplitude_1;
-            let _e355 = profile_2[0u];
+            let _e355 = profile_2.x;
             let _e358 = width_1;
-            result_1[3u] = max(_e352, ((_e353 * max(_e355, 0f)) / _e358));
+            result_1.w = max(_e352, ((_e353 * max(_e355, 0f)) / _e358));
             continue;
         } else {
             break;
@@ -384,12 +384,12 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_1: ptr<function, vec2<f32>>, age_1: p
 
 fn boundSet_u0028_vf2_u003b(sc: ptr<function, vec2<f32>>) -> f32 {
     let _e7 = unnamed.uSetBound;
-    let _e9 = (*sc)[0u];
-    let _e11 = (*sc)[0u];
-    let _e14 = (*sc)[1u];
-    let _e16 = (*sc)[1u];
-    let _e21 = (*sc)[0u];
-    let _e24 = (*sc)[1u];
+    let _e9 = (*sc).x;
+    let _e11 = (*sc).x;
+    let _e14 = (*sc).y;
+    let _e16 = (*sc).y;
+    let _e21 = (*sc).x;
+    let _e24 = (*sc).y;
     return (_e7 * ((0.82f * ((_e9 * _e11) - (_e14 * _e16))) - ((1.36f * _e21) * _e24)));
 }
 
@@ -438,9 +438,9 @@ fn shoreSwellControl_u0028_vf2_u003b_vf2_u003b_f1_u003b(material: ptr<function, 
             region = _e33;
             let _e34 = (*material);
             let _e35 = region;
-            let _e39 = region[2u];
+            let _e39 = region.z;
             d_1 = ((_e34 - _e35.xy) * _e39);
-            let _e42 = region[3u];
+            let _e42 = region.w;
             let _e43 = (_e42 == 0f);
             phi_114_ = _e43;
             if !(_e43) {
@@ -454,11 +454,11 @@ fn shoreSwellControl_u0028_vf2_u003b_vf2_u003b_f1_u003b(material: ptr<function, 
             let _e51 = d_1;
             let _e52 = (*axis_1);
             let _e54 = d_1;
-            let _e56 = (*axis_1)[1u];
-            let _e58 = (*axis_1)[0u];
+            let _e56 = (*axis_1).y;
+            let _e58 = (*axis_1).x;
             uv = (vec2<f32>(dot(_e51, _e52), dot(_e54, vec2<f32>(_e56, -(_e58)))) + vec2(0.5f));
-            let _e66 = uv[0u];
-            let _e70 = uv[1u];
+            let _e66 = uv.x;
+            let _e70 = uv.y;
             edge = (0.5f - max(abs((_e66 - 0.5f)), abs((_e70 - 0.5f))));
             let _e75 = edge;
             if (_e75 <= 0.035f) {
@@ -469,12 +469,12 @@ fn shoreSwellControl_u0028_vf2_u003b_vf2_u003b_f1_u003b(material: ptr<function, 
             let _e82 = vec3<f32>(_e77.x, _e77.y, f32(_e78));
             let _e88 = textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, vec2<f32>(_e82.x, _e82.y), i32(_e82.z), 0f);
             field = _e88.xyz;
-            let _e91 = region[3u];
+            let _e91 = region.w;
             let _e92 = edge;
             weight = (_e91 * smoothstep(0.035f, 0.19f, _e92));
-            let _e96 = field[0u];
-            let _e98 = field[1u];
-            let _e100 = field[2u];
+            let _e96 = field.x;
+            let _e98 = field.y;
+            let _e100 = field.z;
             let _e101 = (*amplitude_2);
             let _e107 = weight;
             return (vec2<f32>(_e96, (min(_e98, (_e100 / max(0.00001f, _e101))) - 1f)) * _e107);
@@ -515,7 +515,7 @@ fn shoreSwell_u0028_vf2_u003b_f1_u003b_f1_u003b_f1_u003b(q: ptr<function, vec2<f
     param_5 = _e36;
     let _e37 = w;
     param_6 = _e37.xy;
-    let _e40 = w[3u];
+    let _e40 = w.w;
     param_7 = _e40;
     let _e41 = shoreSwellControl_u0028_vf2_u003b_vf2_u003b_f1_u003b((&param_5), (&param_6), (&param_7));
     field_1 = _e41;
@@ -523,20 +523,20 @@ fn shoreSwell_u0028_vf2_u003b_f1_u003b_f1_u003b_f1_u003b(q: ptr<function, vec2<f
     if all((_e42 == vec2<f32>(0f, 0f))) {
         return vec3<f32>(0f, 0f, 0f);
     }
-    let _e46 = w[2u];
+    let _e46 = w.z;
     let _e47 = w;
     let _e49 = (*q);
-    let _e53 = b_1[2u];
-    let _e56 = w[2u];
+    let _e53 = b_1.z;
+    let _e56 = w.z;
     let _e59 = (*age_2);
     phase_1 = (((_e46 * dot(_e47.xy, _e49)) + _e53) + (sqrt((9.81f * _e56)) * _e59));
     let _e62 = phase_1;
-    let _e64 = field_1[0u];
+    let _e64 = field_1.x;
     moved = (_e62 + _e64);
-    let _e67 = b_1[1u];
+    let _e67 = b_1.y;
     let _e68 = (*harmonic);
     shape_1 = (_e67 * _e68);
-    let _e71 = field_1[1u];
+    let _e71 = field_1.y;
     let _e73 = moved;
     let _e75 = moved;
     param_8 = sin(_e73);
@@ -553,7 +553,7 @@ fn shoreSwell_u0028_vf2_u003b_f1_u003b_f1_u003b_f1_u003b(q: ptr<function, vec2<f
     let _e86 = waveProfile_u0028_f1_u003b_f1_u003b_f1_u003b((&param_11), (&param_12), (&param_13));
     correction = (((1f + _e71) * _e78.x) - _e86.x);
     let _e89 = field_1;
-    let _e91 = w[3u];
+    let _e91 = w.w;
     let _e92 = (*lod);
     let _e94 = correction;
     return vec3<f32>(_e89.x, _e89.y, ((_e91 * _e92) * _e94));
@@ -568,9 +568,9 @@ fn sprayHash_u0028_vf2_u003b(p_2: ptr<function, vec2<f32>>) -> f32 {
     let _e12 = v;
     let _e17 = v;
     v = (_e17 + vec3(dot(_e11, (_e12.yzx + vec3(33.33f)))));
-    let _e21 = v[0u];
-    let _e23 = v[1u];
-    let _e26 = v[2u];
+    let _e21 = v.x;
+    let _e23 = v.y;
+    let _e26 = v.z;
     return fract(((_e21 + _e23) * _e26));
 }
 
@@ -745,12 +745,12 @@ fn pointMain_u0028_() {
     let _e351 = fade;
     fade = (_e351 * smoothstep(0f, 0.16f, (min(_e346, 1.78f) - _e348)));
     let _e353 = ring;
-    let _e357 = random[0u];
+    let _e357 = random.x;
     let _e362 = unnamed.uSeaHeight;
     scale = ((select(1.68f, 1f, (_e353 == 0i)) * (0.77f + (0.49f * _e357))) * (0.77f + (0.12f * min(6f, _e362))));
     let _e368 = unnamed.uVP;
-    let _e370 = site[0u];
-    let _e372 = site[1u];
+    let _e370 = site.x;
+    let _e372 = site.y;
     centre = (_e368 * vec4<f32>(_e370, 0f, _e372, 1f));
     let _e375 = vid;
     let _e378 = unnamed.uAerosolCount;
@@ -769,14 +769,14 @@ fn pointMain_u0028_() {
     let _e390 = (_e389 < 0.002f);
     phi_1129_ = _e390;
     if !(_e390) {
-        let _e393 = centre[3u];
+        let _e393 = centre.w;
         phi_1129_ = (_e393 < -12f);
     }
     let _e396 = phi_1129_;
     phi_1141_ = _e396;
     if !(_e396) {
-        let _e399 = centre[0u];
-        let _e402 = centre[3u];
+        let _e399 = centre.x;
+        let _e402 = centre.w;
         phi_1141_ = (abs(_e399) > (max(0f, _e402) + 24f));
     }
     let _e407 = phi_1141_;
@@ -821,10 +821,10 @@ fn pointMain_u0028_() {
     let _e458 = age_3;
     let _e459 = release;
     t = max(0f, (_e458 - _e459));
-    let _e464 = unnamed.uWind[1u];
-    let _e467 = unnamed.uWind[0u];
+    let _e464 = unnamed.uWind.y;
+    let _e467 = unnamed.uWind.x;
     across_1 = vec2<f32>(_e464, -(_e467));
-    let _e471 = random[1u];
+    let _e471 = random.y;
     crestSpan = mix(3.2f, 6.8f, _e471);
     let _e473 = site;
     let _e474 = across_1;
@@ -834,7 +834,7 @@ fn pointMain_u0028_() {
     let _e484 = scale;
     let _e488 = unnamed.uWind;
     let _e489 = along_1;
-    let _e492 = random[1u];
+    let _e492 = random.y;
     let _e497 = family;
     let _e501 = scale;
     source = ((_e473 + ((_e474 * (((_e475 - 0.5f) * _e477) + ((_e479 - 0.5f) * 0.85f))) * _e484)) + ((_e488 * ((0.38f * sin(((_e489 * 5f) + (6.28f * _e492)))) + (_e497 * 0.46f))) * _e501));
@@ -878,19 +878,19 @@ fn pointMain_u0028_() {
             let _e547 = (_e546 == 16i);
             phi_1352_ = _e547;
             if _e547 {
-                let _e549 = w_1[3u];
+                let _e549 = w_1.w;
                 phi_1352_ = (_e549 == 0f);
             }
             let _e552 = phi_1352_;
             if _e552 {
                 break;
             }
-            let _e554 = w_1[2u];
+            let _e554 = w_1.z;
             omega = sqrt((9.81f * _e554));
-            let _e558 = w_1[2u];
+            let _e558 = w_1.z;
             let _e559 = w_1;
             let _e561 = source;
-            let _e565 = q_1[2u];
+            let _e565 = q_1.z;
             let _e567 = omega;
             let _e568 = t;
             theta = (((_e558 * dot(_e559.xy, _e561)) + _e565) + (_e567 * _e568));
@@ -898,19 +898,19 @@ fn pointMain_u0028_() {
             s_1 = sin(_e571);
             let _e573 = theta;
             co = cos(_e573);
-            let _e576 = q_1[0u];
-            let _e578 = w_1[2u];
-            let _e581 = w_1[3u];
+            let _e576 = q_1.x;
+            let _e578 = w_1.z;
+            let _e581 = w_1.w;
             let _e583 = s_1;
             compression = (((_e576 * _e578) * _e581) * _e583);
-            let _e586 = w_1[3u];
+            let _e586 = w_1.w;
             let _e587 = footprint;
             let _e589 = footprint;
-            let _e592 = q_1[3u];
+            let _e592 = q_1.w;
             A = (_e586 * smoothstep((2.5f * _e587), (5f * _e589), _e592));
             let _e595 = footprint;
             let _e597 = footprint;
-            let _e600 = q_1[3u];
+            let _e600 = q_1.w;
             harmonicLod = smoothstep((5f * _e595), (10f * _e597), _e600);
             let _e602 = i_3;
             param_27 = _e602;
@@ -923,7 +923,7 @@ fn pointMain_u0028_() {
                 let _e611 = packet;
                 packet = (_e611 + (vec2<f32>(_e607, _e608) * (_e604 * _e605)));
             }
-            let _e614 = q_1[1u];
+            let _e614 = q_1.y;
             let _e615 = harmonicLod;
             shape_2 = (_e614 * _e615);
             let _e617 = A;
@@ -936,29 +936,29 @@ fn pointMain_u0028_() {
             let _e621 = waveProfile_u0028_f1_u003b_f1_u003b_f1_u003b((&param_28), (&param_29), (&param_30));
             let _e624 = elevation;
             elevation = (_e624 + (_e617 * _e621.x));
-            let _e627 = q_1[0u];
+            let _e627 = q_1.x;
             let _e628 = A;
             let _e630 = co;
             let _e632 = w_1;
             let _e635 = offset;
             offset = (_e635 + (_e632.xy * ((_e627 * _e628) * _e630)));
             let _e637 = compression;
-            let _e639 = w_1[0u];
-            let _e642 = w_1[0u];
+            let _e639 = w_1.x;
+            let _e642 = w_1.x;
             let _e644 = jxx;
             jxx = (_e644 - ((_e637 * _e639) * _e642));
             let _e646 = compression;
-            let _e648 = w_1[1u];
-            let _e651 = w_1[1u];
+            let _e648 = w_1.y;
+            let _e651 = w_1.y;
             let _e653 = jzz;
             jzz = (_e653 - ((_e646 * _e648) * _e651));
             let _e655 = compression;
-            let _e657 = w_1[0u];
-            let _e660 = w_1[1u];
+            let _e657 = w_1.x;
+            let _e660 = w_1.y;
             let _e662 = jxz;
             jxz = (_e662 - ((_e655 * _e657) * _e660));
-            let _e665 = q_1[0u];
-            let _e667 = w_1[3u];
+            let _e665 = q_1.x;
+            let _e667 = w_1.w;
             let _e669 = omega;
             let _e671 = s_1;
             let _e673 = w_1;
@@ -1002,17 +1002,17 @@ fn pointMain_u0028_() {
     breaking = smoothstep(mix(0.255f, 0.06f, _e715), mix(0.405f, 0.203f, _e717), _e719);
     let _e721 = elevation;
     let _e723 = unnamed.uSeaHeight;
-    let _e729 = random[1u];
+    let _e729 = random.y;
     let _e731 = stripping;
     let _e734 = breaking;
     breaking = (_e734 * (smoothstep(-0.14f, 0.34f, (_e721 / max(0.5f, (0.43f * _e723)))) * mix(smoothstep(0.48f, 0.9f, _e729), 1f, _e731)));
     let _e736 = along_1;
-    let _e739 = random[1u];
+    let _e739 = random.y;
     gust = (0.76f + (0.24f * sin(((3.8f * _e736) + (6.28f * _e739)))));
     let _e745 = breaking;
     let _e749 = unnamed.uWindSpeed;
-    let _e753 = random[1u];
-    let _e756 = random[1u];
+    let _e753 = random.y;
+    let _e756 = random.y;
     let _e759 = gust;
     let _e761 = scale;
     lift = (((((1.25f + (1.06f * _e745)) + (0.065f * _e749)) + ((0.55f * _e753) * _e756)) * _e759) * sqrt(_e761));
@@ -1070,19 +1070,19 @@ fn pointMain_u0028_() {
     let _e845 = t;
     alive = (smoothstep(0f, 0.1f, (_e841 - _e842)) * (1f - smoothstep(0.69f, 1.5f, _e845)));
     let _e850 = unnamed.uVP;
-    let _e852 = world[0u];
+    let _e852 = world.x;
     let _e853 = y;
-    let _e855 = world[1u];
+    let _e855 = world.y;
     unnamed_1.gl_Position = (_e850 * vec4<f32>(_e852, _e853, _e855, 1f));
-    let _e860 = random[1u];
-    let _e863 = random[1u];
+    let _e860 = random.y;
+    let _e863 = random.y;
     burst = (0.64f + ((0.36f * _e860) * _e863));
     let _e867 = unnamed.uStrength;
     let _e868 = fade;
     let _e870 = breaking;
     let _e872 = alive;
     let _e874 = burst;
-    let _e878 = unnamed_1.gl_Position[3u];
+    let _e878 = unnamed_1.gl_Position.w;
     opacity = (((((_e867 * _e868) * _e870) * _e872) * _e874) * smoothstep(4f, 13f, _e878));
     let _e881 = opacity;
     if (_e881 < 0.002f) {
@@ -1105,7 +1105,7 @@ fn pointMain_u0028_() {
     let _e902 = unnamed.uFocal;
     let _e903 = diameter;
     let _e905 = scale;
-    let _e909 = unnamed_1.gl_Position[3u];
+    let _e909 = unnamed_1.gl_Position.w;
     pixel = (((_e902 * _e903) * _e905) / max(0.15f, _e909));
     let _e912 = pixel;
     let _e913 = drops;
@@ -1126,17 +1126,17 @@ fn pointMain_u0028_() {
     let _e936 = lateral_1;
     flow = ((_e927 * (_e928 + ((2f * _e929) * _e931))) + (_e935 * _e936));
     let _e940 = unnamed.uVP;
-    let _e942 = flow[0u];
+    let _e942 = flow.x;
     let _e943 = lift;
     let _e944 = kick;
     let _e946 = gravity;
     let _e947 = t;
-    let _e951 = flow[1u];
+    let _e951 = flow.y;
     motion = (_e940 * vec4<f32>(_e942, ((_e943 * _e944) - (_e946 * _e947)), _e951, 0f));
     let _e954 = motion;
     let _e957 = unnamed_1.gl_Position;
-    let _e960 = motion[3u];
-    let _e964 = unnamed_1.gl_Position[3u];
+    let _e960 = motion.w;
+    let _e964 = unnamed_1.gl_Position.w;
     let _e969 = unnamed.uAspect;
     projected = ((_e954.xy - ((_e957.xy * _e960) / vec2(_e964))) * vec2<f32>(_e969, 1f));
     let _e972 = projected;
@@ -1178,13 +1178,13 @@ fn main_1() {
     let _e43 = offset_1;
     let _e44 = pointSize;
     let _e48 = unnamed.uPointPixel;
-    let _e52 = unnamed_1.gl_Position[3u];
+    let _e52 = unnamed_1.gl_Position.w;
     let _e55 = unnamed_1.gl_Position;
     let _e57 = (_e55.xy + (((_e43 * clamp(_e44, 1f, 511f)) * _e48) * _e52));
-    unnamed_1.gl_Position[0u] = _e57.x;
-    unnamed_1.gl_Position[1u] = _e57.y;
-    let _e65 = offset_1[0u];
-    let _e67 = offset_1[1u];
+    unnamed_1.gl_Position.x = _e57.x;
+    unnamed_1.gl_Position.y = _e57.y;
+    let _e65 = offset_1.x;
+    let _e67 = offset_1.y;
     vPointCoord = ((vec2<f32>(_e65, -(_e67)) * 0.5f) + vec2(0.5f));
     return;
 }

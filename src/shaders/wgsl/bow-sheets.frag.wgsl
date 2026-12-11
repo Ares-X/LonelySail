@@ -16,7 +16,7 @@ fn sheetHash(p: ptr<function, vec2<f32>>) -> f32 {
 
     a = fract(((*p).xyx * vec3<f32>(0.1031f, 0.1137f, 0.0927f)));
     a = (a + vec3(dot(a, (a.yzx + vec3(31.71f)))));
-    return fract(((a[0u] + a[1u]) * a[2u]));
+    return fract(((a.x + a.y) * a.z));
 }
 
 // Blend the four corners of one cell rather than changing seeds between adjacent fragments.
@@ -35,12 +35,12 @@ fn sheetNoise(sampleUV: ptr<function, vec2<f32>>) -> f32 {
     let _e27 = sheetHash((&lowerLeft));
     lowerRight = (i + vec2<f32>(1f, 0f));
     let _e30 = sheetHash((&lowerRight));
-    let _e32 = f[0u];
+    let _e32 = f.x;
     upperLeft = (i + vec2<f32>(0f, 1f));
     let _e36 = sheetHash((&upperLeft));
     upperRight = (i + vec2(1f));
     let _e40 = sheetHash((&upperRight));
-    return mix(mix(_e27, _e30, _e32), mix(_e36, _e40, f[0u]), f[1u]);
+    return mix(mix(_e27, _e30, _e32), mix(_e36, _e40, f.x), f.y);
 }
 
 fn shadeBowSheet() {
@@ -65,15 +65,15 @@ fn shadeBowSheet() {
     var alpha: f32;
     var light: vec3<f32>;
 
-    along = sheetUV[0u];
-    height = sheetUV[1u];
-    age = sprayState[0u];
-    seed = sprayState[1u];
+    along = sheetUV.x;
+    height = sheetUV.y;
+    age = sprayState.x;
+    seed = sprayState.y;
     noiseUV = vec2<f32>(((along * 8f) + (seed * 5f)), ((height * 3f) - (age * 0.91f)));
     bendUV = ((noiseUV * 0.64f) + vec2(seed));
     let _e89 = sheetNoise((&bendUV));
     bend = _e89;
-    veinUV = vec2<f32>((((noiseUV[0u] * 2.1f) + (bend * 2f)) + (height * 0.55f)), ((noiseUV[1u] * 0.89f) + seed));
+    veinUV = vec2<f32>((((noiseUV.x * 2.1f) + (bend * 2f)) + (height * 0.55f)), ((noiseUV.y * 0.89f) + seed));
     let _e105 = sheetNoise((&veinUV));
     veins = _e105;
     poreUV = ((noiseUV * vec2<f32>(2.4f, 2.1f)) + vec2<f32>((bend * 3f), veins));
@@ -86,7 +86,7 @@ fn shadeBowSheet() {
     roll = ((dist - 0.085f) / 0.15f);
     threads = (smoothstep(0.37f, 0.72f, (veins + (0.12f * pore))) * exp((-(roll) * roll)));
     holes = smoothstep(0.3f, 0.67f, ((pore + (0.24f * (1f - height))) - (0.19f * age)));
-    alpha = (((((((0.13f * body) * holes) + (0.32f * threads)) * fringe) * (0.39f + (0.61f * sprayState[2u]))) * smoothstep(0f, 0.14f, age)) * (1f - smoothstep(0.43f, 0.91f, age)));
+    alpha = (((((((0.13f * body) * holes) + (0.32f * threads)) * fringe) * (0.39f + (0.61f * sprayState.z))) * smoothstep(0f, 0.14f, age)) * (1f - smoothstep(0.43f, 0.91f, age)));
     light = mix(unnamed.uWater, (unnamed.uCol * 0.86f), vec3(((0.27f + (0.47f * veins)) + (0.19f * threads))));
     let _e197 = (light * alpha);
     premultipliedColor = vec4<f32>(_e197.x, _e197.y, _e197.z, alpha);

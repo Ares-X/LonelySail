@@ -74,7 +74,7 @@ var<private> vUV_1: vec2<f32>;
 var<private> o: vec4<f32>;
 
 fn lightningIrradiance(delta: ptr<function, vec3<f32>>) -> f32 {
-    return (unnamed.uStrike[3u]/(1f+(dot((*delta), (*delta))*0.00000625f)));
+    return (unnamed.uStrike.w/(1f+(dot((*delta), (*delta))*0.00000625f)));
 }
 
 fn lightningDelta(p: ptr<function, vec3<f32>>) -> vec3<f32> {
@@ -93,7 +93,7 @@ fn strikeSurfaceLight(n: ptr<function, vec3<f32>>, point: ptr<function, vec3<f32
     lightningIrradianceDelta = delta_1;
     let lightningIrradianceSample = lightningIrradiance(&lightningIrradianceDelta);
     return ((vec3<f32>(0.54f, 0.66f, 0.86f)*(2.5f*lightningIrradianceSample))*((0.1f+(0.68f*max(dot((*n), strike),
-        0f)))+(0.1f*max((*n)[1u], 0f))));
+        0f)))+(0.1f*max((*n).y, 0f))));
 }
 
 fn lampRadiance(delta_2: ptr<function, vec3<f32>>, power: ptr<function, f32>, N: ptr<function, vec3<f32>>, V: ptr<function, vec3<f32>>, alb: ptr<function, vec3<f32>>, gloss: ptr<function, f32>, specK: ptr<function, f32>) -> vec3<f32> {
@@ -114,12 +114,12 @@ fn lampRadiance(delta_2: ptr<function, vec3<f32>>, power: ptr<function, f32>, N:
 
 fn islandReliefHeight(lp: ptr<function, vec2<f32>>) -> f32 {
     var encoded: vec2<f32>;
-    encoded = textureSampleLevel(uIslandReliefMap_image, uIslandReliefMap_sampler, vec2(0.5f) + *lp * unnamed.uReliefSurvey[0u], 0f).xy;
-    if (unnamed.uReliefBlend[1u] < 1f) {
-        encoded = mix(textureSampleLevel(uLastReliefMap_image, uLastReliefMap_sampler, vec2(0.5f) + *lp * unnamed.uReliefBlend[0u],
-            0f).xy, encoded, vec2(unnamed.uReliefBlend[1u]));
+    encoded = textureSampleLevel(uIslandReliefMap_image, uIslandReliefMap_sampler, vec2(0.5f) + *lp * unnamed.uReliefSurvey.x, 0f).xy;
+    if (unnamed.uReliefBlend.y < 1f) {
+        encoded = mix(textureSampleLevel(uLastReliefMap_image, uLastReliefMap_sampler, vec2(0.5f) + *lp * unnamed.uReliefBlend.x,
+            0f).xy, encoded, vec2(unnamed.uReliefBlend.y));
     }
-    return (unnamed.uReliefSurvey[2u]+(unnamed.uReliefSurvey[3u]*dot(encoded, vec2<f32>(0.99610895f, 0.0038910506f))));
+    return (unnamed.uReliefSurvey.z+(unnamed.uReliefSurvey.w*dot(encoded, vec2<f32>(0.99610895f, 0.0038910506f))));
 }
 
 // Horizon angles from the same elevation survey that shapes the coast.
@@ -165,8 +165,8 @@ fn coastalVisibility(site_1: ptr<function, vec2<f32>>, height_1: ptr<function, f
     var terrainHorizonRay3: vec2<f32>;
     var terrainHorizonReach3: f32;
     var clearance: f32;
-    cell = unnamed.uReliefSurvey[1u];
-    span = 1f / unnamed.uReliefSurvey[0u];
+    cell = unnamed.uReliefSurvey.y;
+    span = 1f / unnamed.uReliefSurvey.x;
     let height1Value = *height_1;
     islandReliefHeightLp = *site_1;
     let islandReliefHeightSample = islandReliefHeight(&islandReliefHeightLp);
@@ -193,12 +193,12 @@ fn coastalVisibility(site_1: ptr<function, vec2<f32>>, height_1: ptr<function, f
         far = terrainHorizonSample2;
         slope = max(0f, max(near, far));
         aperture = aperture + slope * inverseSqrt(1f + slope * slope);
-        dir = vec2<f32>(-dir[1u], dir[0u]);
+        dir = vec2<f32>(-dir.y, dir.x);
     }
     sky = clamp(1f - 0.31f * aperture, 0.37f, 1f);
     horizontal = length((*light).xz);
     sun = 1f;
-    let lightValue = (*light)[1u];
+    let lightValue = (*light).y;
     let horizontalValue = horizontal;
     if ((lightValue > -0.02f) && (horizontalValue > 0.02f)) {
         ray_1 = (*light).xz / vec2(horizontal);
@@ -215,7 +215,7 @@ fn coastalVisibility(site_1: ptr<function, vec2<f32>>, height_1: ptr<function, f
             horizon = max(horizonValue, terrainHorizonSample3);
             run = run * 2.08f;
         }
-        clearance = (*light)[1u] / horizontal - horizon;
+        clearance = (*light).y / horizontal - horizon;
         sun = smoothstep(-0.055f, 0.078f, clearance);
     }
     return vec2<f32>(sky, sun);
@@ -259,7 +259,7 @@ fn worksLightAt(world: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>
     var shadowLayerSlope: f32;
     var local: vec2<f32>;
     var conditionValue: bool;
-    contrast = smoothstep(0f, 0.046f, max((*sun_1)[1u], (*moon)[1u]));
+    contrast = smoothstep(0f, 0.046f, max((*sun_1).y, (*moon).y));
     let contrastValue = (contrast == 0f);
     conditionValue = contrastValue;
     if !(contrastValue) {
@@ -268,7 +268,7 @@ fn worksLightAt(world: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>
     if conditionValue {
         return vec2<f32>(1f, 1f);
     }
-    ndl_1 = max(dot(*normal, select(*moon, *sun_1, vec3(( (*sun_1)[1u] >= (*moon)[1u])))), 0f);
+    ndl_1 = max(dot(*normal, select(*moon, *sun_1, vec3(( (*sun_1).y >= (*moon).y)))), 0f);
     slope_2 = unnamed.uWorksTexel * unnamed.uWorksDepth * min(3f, sqrt(max(0f, 1f - ndl_1 * ndl_1)) / max(0.25f, ndl_1));
     let uWorksLightVPValue = unnamed.uWorksLightVP;
     let worldValue = *world + *normal * unnamed.uWorksTexel;
@@ -279,7 +279,7 @@ fn worksLightAt(world: ptr<function, vec3<f32>>, normal: ptr<function, vec3<f32>
     shadowLayerSlope = slope_2;
     let shadowLayerSample = shadowLayer(&shadowLayerP, &shadowLayerLayer, &shadowLayerRadius, &shadowLayerSlope);
     beam = mix(1f, shadowLayerSample, contrast);
-    if ((*sun_1)[1u] >= (*moon)[1u]) {
+    if ((*sun_1).y >= (*moon).y) {
         local = vec2<f32>(beam, 1f);
     } else {
         local = vec2<f32>(1f, beam);
@@ -295,7 +295,7 @@ fn vesselLightAt(world_1: ptr<function, vec3<f32>>, sun_2: ptr<function, vec3<f3
     var shadowLayerRadius: f32;
     var shadowLayerSlope: f32;
     var local_1: vec2<f32>;
-    contrast_1 = smoothstep(0f, 0.046f, max((*sun_2)[1u], (*moon_1)[1u]));
+    contrast_1 = smoothstep(0f, 0.046f, max((*sun_2).y, (*moon_1).y));
     if (contrast_1 == 0f) {
         return vec2<f32>(1f, 1f);
     }
@@ -307,7 +307,7 @@ fn vesselLightAt(world_1: ptr<function, vec3<f32>>, sun_2: ptr<function, vec3<f3
     shadowLayerSlope = 0f;
     let shadowLayerSample = shadowLayer(&shadowLayerP, &shadowLayerLayer, &shadowLayerRadius, &shadowLayerSlope);
     beam_1 = mix(1f, shadowLayerSample, contrast_1);
-    if ((*sun_2)[1u] >= (*moon_1)[1u]) {
+    if ((*sun_2).y >= (*moon_1).y) {
         local_1 = vec2<f32>(beam_1, 1f);
     } else {
         local_1 = vec2<f32>(1f, beam_1);
@@ -342,12 +342,12 @@ fn skyProbeUV(d: ptr<function, vec3<f32>>) -> vec2<f32> {
     var az: f32;
     var local_2: f32;
     if (dot((*d).xz, (*d).xz) > 0.00000001f) {
-        local_2 = atan2((*d)[0u], (*d)[2u]);
+        local_2 = atan2((*d).x, (*d).z);
     } else {
         local_2 = 0f;
     }
     az = local_2;
-    return vec2<f32>(az / 6.2831855f + 0.5f, asin(clamp((*d)[1u], 0f, 1f)) / 1.5707963f);
+    return vec2<f32>(az / 6.2831855f + 0.5f, asin(clamp((*d).y, 0f, 1f)) / 1.5707963f);
 }
 
 // Angular transmittance is stored alongside sky radiance. Intersect the
@@ -356,7 +356,7 @@ fn deckTransmission(rel: ptr<function, vec3<f32>>, key: ptr<function, vec3<f32>>
     var reach_1: f32;
     var hit: vec3<f32>;
     var skyProbeUVD: vec3<f32>;
-    reach_1 = max(0f, unnamed.uCloudBase - (*rel)[1u]) / max((*key)[1u], 0.032f);
+    reach_1 = max(0f, unnamed.uCloudBase - (*rel).y) / max((*key).y, 0.032f);
     hit = *rel + *key * reach_1;
     skyProbeUVD = normalize(hit);
     let skyProbeUVSample = skyProbeUV(&skyProbeUVD);
@@ -372,26 +372,26 @@ fn cloudLightAt(rel_1: ptr<function, vec3<f32>>, sun_4: ptr<function, vec3<f32>>
     var deckTransmissionKey2: vec3<f32>;
     var deckTransmissionLod2: f32;
     vis_1 = vec2<f32>(1f, 1f);
-    if ((*radiance)[0u] > 0f) {
+    if ((*radiance).x > 0f) {
         deckTransmissionRel = *rel_1;
         deckTransmissionKey = *sun_4;
         deckTransmissionLod = 1.6f;
         let deckTransmissionSample = deckTransmission(&deckTransmissionRel, &deckTransmissionKey, &deckTransmissionLod);
-        vis_1[0u] = mix(0.14f, 1f, deckTransmissionSample);
+        vis_1.x = mix(0.14f, 1f, deckTransmissionSample);
     }
-    if ((*radiance)[1u] > 0f) {
+    if ((*radiance).y > 0f) {
         deckTransmissionRel2 = *rel_1;
         deckTransmissionKey2 = *moon_3;
         deckTransmissionLod2 = 1.6f;
         let deckTransmissionSample2 = deckTransmission(&deckTransmissionRel2, &deckTransmissionKey2, &deckTransmissionLod2);
-        vis_1[1u] = mix(0.14f, 1f, deckTransmissionSample2);
+        vis_1.y = mix(0.14f, 1f, deckTransmissionSample2);
     }
     return vis_1;
 }
 
 fn diffuseSky(n_1: ptr<function, vec3<f32>>, sun_5: ptr<function, vec3<f32>>, lower: ptr<function, vec3<f32>>, upper: ptr<function, vec3<f32>>) -> vec3<f32> {
     var base_1: vec3<f32>;
-    base_1 = mix(*lower, *upper, vec3(0.5f + 0.5f * (*n_1)[1u]));
+    base_1 = mix(*lower, *upper, vec3(0.5f + 0.5f * (*n_1).y));
     return max(base_1 * 0.53f, base_1 + unnamed.uHorizonBias * dot((*n_1).xz, (*sun_5).xz));
 }
 
@@ -422,14 +422,14 @@ fn wetTimberLight(N_1: ptr<function, vec3<f32>>, V_1: ptr<function, vec3<f32>>, 
     let skyRadianceAtSample = skyRadianceAt(&skyRadianceAtUv, &skyRadianceAtLod);
     sky_1 = skyRadianceAtSample;
     if *hull {
-        horizon_1 = smoothstep(-0.86f, -0.06f, ray_2[1u]);
-        water = mix(unnamed.uWaterCol * (unnamed.uAmbTop + unnamed.uSunCol * 0.28f * max(0f, unnamed.uSunDir[1u])), sky_1, vec3(0.09f
+        horizon_1 = smoothstep(-0.86f, -0.06f, ray_2.y);
+        water = mix(unnamed.uWaterCol * (unnamed.uAmbTop + unnamed.uSunCol * 0.28f * max(0f, unnamed.uSunDir.y)), sky_1, vec3(0.09f
             + 0.32f * horizon_1));
-        reflected = mix(water, sky_1, vec3(smoothstep(-0.38f, 0.22f, ray_2[1u])));
+        reflected = mix(water, sky_1, vec3(smoothstep(-0.38f, 0.22f, ray_2.y)));
         fresnel = 0.058f + 0.64f * pow(clamp(1f - dot(*V_1, *N_1), 0f, 1f), 2.7f);
         return ((reflected*fresnel)*(*film));
     }
-    env = mix(unnamed.uAmbBot * 0.35f, sky_1, vec3(smoothstep(-0.25f, 0.12f, ray_2[1u])));
+    env = mix(unnamed.uAmbBot * 0.35f, sky_1, vec3(smoothstep(-0.25f, 0.12f, ray_2.y)));
     fresnel_1 = 0.028f + 0.46f * pow(1f - clamp(dot(*V_1, *N_1), 0f, 1f), 3.8f);
     return ((env*fresnel_1)*(*film));
 }
@@ -438,7 +438,7 @@ fn stoneHash(p_3: ptr<function, vec2<f32>>) -> f32 {
     var q: vec3<f32>;
     q = fract((*p_3).xyx * 0.1031f);
     q = q + vec3(dot(q, q.yzx + vec3(33.33f)));
-    return fract((q[0u] + q[1u]) * q[2u]);
+    return fract((q.x + q.y) * q.z);
 }
 
 fn stoneNoise(p_4: ptr<function, vec2<f32>>) -> f32 {
@@ -455,12 +455,12 @@ fn stoneNoise(p_4: ptr<function, vec2<f32>>) -> f32 {
     let stoneHashSample = stoneHash(&stoneHashP);
     stoneHashP2 = cell_1 + vec2<f32>(1f, 0f);
     let stoneHashSample2 = stoneHash(&stoneHashP2);
-    let t0uValue = t[0u];
+    let t0uValue = t.x;
     stoneHashP3 = cell_1 + vec2<f32>(0f, 1f);
     let stoneHashSample3 = stoneHash(&stoneHashP3);
     stoneHashP4 = cell_1 + vec2(1f);
     let stoneHashSample4 = stoneHash(&stoneHashP4);
-    return mix(mix(stoneHashSample, stoneHashSample2, t0uValue), mix(stoneHashSample3, stoneHashSample4, t[0u]), t[1u]);
+    return mix(mix(stoneHashSample, stoneHashSample2, t0uValue), mix(stoneHashSample3, stoneHashSample4, t.x), t.y);
 }
 
 // Beds cross the crown, vault and low shelves at the same elevation.
@@ -519,7 +519,7 @@ fn limestoneBeds(local_3: ptr<function, vec2<f32>>, height_2: ptr<function, f32>
     split = stoneNoiseSample3;
     lip = (1f - smoothstep(0.022f, 0.11f + min(span_1, 0.15f), edge)) * resolve * smoothstep(0.29f, 0.65f, split);
     let strike1Value = strike_1;
-    let face1uValue = face[1u];
+    let face1uValue = face.y;
     stoneHashP = vec2<f32>(layer_1, 6.2f);
     let stoneHashSample = stoneHash(&stoneHashP);
     seam = abs(fract(strike1Value * 0.29f + 0.12f * face1uValue + 0.82f * stoneHashSample + 0.24f * grain) - 0.48f);
@@ -527,7 +527,7 @@ fn limestoneBeds(local_3: ptr<function, vec2<f32>>, height_2: ptr<function, f32>
     stoneHashP2 = vec2<f32>(layer_1, 3.7f);
     let stoneHashSample2 = stoneHash(&stoneHashP2);
     tone = (0.5f - stoneHashSample2) * resolve * smoothstep(0.02f, 0.19f, min(fract(course), 1f - fract(course)));
-    gravel = (grain - 0.5f) * (1f - smoothstep(0.4f, 1.4f, fwidth(face[0u]) + fwidth(face[1u])));
+    gravel = (grain - 0.5f) * (1f - smoothstep(0.4f, 1.4f, fwidth(face.x) + fwidth(face.y)));
     stoneNoiseP4 = face * vec2<f32>(0.59f, 0.72f) + vec2<f32>(0.84f, 0.54f) * warp;
     let stoneNoiseSample4 = stoneNoise(&stoneNoiseP4);
     rub = stoneNoiseSample4;
@@ -543,8 +543,8 @@ fn limestoneBeds(local_3: ptr<function, vec2<f32>>, height_2: ptr<function, f32>
         w = w / vec3(max(0.0001f, dot(w, vec3<f32>(1f, 1f, 1f))));
         dip = vec2<f32>(0.12f * *height_2 + 0.53f * warp, -0.07f * *height_2 + 0.81f * warp);
         capUV = mat2x2<f32>(vec2<f32>(0.91f, -0.415f), vec2<f32>(0.415f, 0.91f)) * *local_3 / vec2(17.5f) + dip * 0.066f;
-        xUV = vec2<f32>((*local_3)[1u] + 0.55f * warp, *height_2 - 0.085f * (*local_3)[1u]) / vec2(6.7f);
-        zUV = vec2<f32>((*local_3)[0u] + 0.81f * warp, *height_2 + 0.13f * (*local_3)[0u]) / vec2(6.7f);
+        xUV = vec2<f32>((*local_3).y + 0.55f * warp, *height_2 - 0.085f * (*local_3).y) / vec2(6.7f);
+        zUV = vec2<f32>((*local_3).x + 0.81f * warp, *height_2 + 0.13f * (*local_3).x) / vec2(6.7f);
         let capUVValue = capUV;
         let sampleValue = vec3<f32>(capUVValue.x, capUVValue.y, 0f);
         cap = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleValue.x, sampleValue.y), i32(sampleValue.z)).xyz;
@@ -556,7 +556,7 @@ fn limestoneBeds(local_3: ptr<function, vec2<f32>>, height_2: ptr<function, f32>
         let sampleValue3 = vec3<f32>(zUVValue.x, zUVValue.y, 1f);
         faceZ = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleValue3.x, sampleValue3.y),
             i32(sampleValue3.z)).xyz;
-        scan = cap * w[1u] + faceX * w[0u] + faceZ * w[2u];
+        scan = cap * w.y + faceX * w.x + faceZ * w.z;
         chips = dot(scan, vec3<f32>(0.21f, 0.72f, 0.07f));
         patina = smoothstep(0.36f, 0.71f, 0.51f * warp + 0.24f * split + 0.25f * chips);
         marl = mix(vec3<f32>(0.69f, 0.7f, 0.67f), vec3<f32>(1.03f, 0.93f, 0.76f), vec3(patina));
@@ -572,12 +572,12 @@ fn ledgeSky(normal_3: ptr<function, vec3<f32>>, view: ptr<function, vec3<f32>>, 
     var skyRadianceAtUv: vec2<f32>;
     var skyRadianceAtLod: f32;
     r = reflect(-(*view), *normal_3);
-    uv_1 = vec2<f32>(atan2(r[0u], r[2u]) / 6.2831855f + 0.5f, asin(clamp(r[1u], 0f, 1f)) / 1.5707963f);
+    uv_1 = vec2<f32>(atan2(r.x, r.z) / 6.2831855f + 0.5f, asin(clamp(r.y, 0f, 1f)) / 1.5707963f);
     rim = pow(1f - max(dot(*normal_3, *view), 0f), 3f);
     skyRadianceAtUv = uv_1;
     skyRadianceAtLod = 3.6f;
     let skyRadianceAtSample = skyRadianceAt(&skyRadianceAtUv, &skyRadianceAtLod);
-    return (((skyRadianceAtSample*(*wet))*(0.025f+(0.21f*rim)))*smoothstep(-0.2f, 0.32f, r[1u]));
+    return (((skyRadianceAtSample*(*wet))*(0.025f+(0.21f*rim)))*smoothstep(-0.2f, 0.32f, r.y));
 }
 
 fn wetLedge(local_4: ptr<function, vec2<f32>>, height_3: ptr<function, f32>, up: ptr<function, f32>, grain_1: ptr<function, f32>) -> f32 {
@@ -618,14 +618,14 @@ fn hullMoisture(uv_2: ptr<function, vec2<f32>>, grain_2: ptr<function, f32>) -> 
     let stoneNoiseSample = stoneNoise(&stoneNoiseP);
     path = stoneNoiseSample;
     drain_1 = *uv_2 * vec2<f32>(20f, 3.4f) + vec2<f32>(1.8f * path + 0.74f * *grain_2, 0.49f * *grain_2);
-    aa = max(fwidth(drain_1[0u]), fwidth(drain_1[1u]));
+    aa = max(fwidth(drain_1.x), fwidth(drain_1.y));
     stoneNoiseP2 = drain_1;
     let stoneNoiseSample2 = stoneNoise(&stoneNoiseP2);
     thread = smoothstep(0.45f, 0.72f, stoneNoiseSample2) * (1f - smoothstep(0.27f, 0.78f, aa));
     reach_2 = 0.12f * (path - 0.5f) + 0.065f * (*grain_2 - 0.5f);
-    damp = smoothstep(-0.13f, 0.095f, vWash_1[0u] + reach_2);
-    film_1 = smoothstep(-0.105f, 0.155f, vWash_1[1u] + 0.56f * reach_2 - 0.034f + 0.071f * thread);
-    trails = smoothstep(-0.07f, 0.22f, vWash_1[1u] + reach_2 + 0.095f) * thread;
+    damp = smoothstep(-0.13f, 0.095f, vWash_1.x + reach_2);
+    film_1 = smoothstep(-0.105f, 0.155f, vWash_1.y + 0.56f * reach_2 - 0.034f + 0.071f * thread);
+    trails = smoothstep(-0.07f, 0.22f, vWash_1.y + reach_2 + 0.095f) * thread;
     film_1 = max(film_1 * (0.82f + 0.14f * path), 0.39f * trails) * damp;
     damp = max(damp, unnamed.uWet * (0.77f + 0.23f * path));
     film_1 = max(film_1, unnamed.uWet * (0.35f + 0.36f * unnamed.uWet + 0.2f * thread + 0.09f * path));
@@ -637,9 +637,9 @@ fn patchEdge(uv_3: ptr<function, vec2<f32>>, centre_1: ptr<function, vec2<f32>>,
     var p_6: vec2<f32>;
     var q_1: vec2<f32>;
     p_6 = *uv_3 - *centre_1;
-    p_6 = p_6 + vec2<f32>(*skew * p_6[1u], -0.35f * *skew * p_6[0u]);
+    p_6 = p_6 + vec2<f32>(*skew * p_6.y, -0.35f * *skew * p_6.x);
     q_1 = abs(p_6) - *halfSize;
-    return max(q_1[0u], q_1[1u]);
+    return max(q_1.x, q_1.y);
 }
 
 // Fallback finish table from the frozen material shader. Unknown/plain colours keep only their rim.
@@ -1499,14 +1499,14 @@ fn shadeVessel() {
     var conditionValue24: bool;
     var conditionValue26: bool;
     var conditionValue92: bool;
-    if (unnamed.uReflectionPass > 0.5f) && (vW_1[1u] < 0f) {
+    if (unnamed.uReflectionPass > 0.5f) && (vW_1.y < 0f) {
         discard;
     }
     N_2 = normalize(vN_1);
     if (((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uRigKind != 5f)) || (vM_1 == 14f) {
         face_1 = normalize(cross(dpdx(vW_1), dpdy(vW_1)));
         if (unnamed.uRigKind == 2f) {
-            local_5 = normalize(mix(face_1, faceForward(N_2, -face_1, N_2), vec3(smoothstep(0.88f, 0.98f, unnamed.uReef[1u]))));
+            local_5 = normalize(mix(face_1, faceForward(N_2, -face_1, N_2), vec3(smoothstep(0.88f, 0.98f, unnamed.uReef.y))));
         } else {
             local_5 = face_1;
         }
@@ -1533,7 +1533,7 @@ fn shadeVessel() {
         // with finer longitudinal grain and natural waxy silica sheen across each crown.
         loom = mat2x2<f32>(vec2<f32>(0.985f, -0.174f), vec2<f32>(0.174f, 0.985f)) * vUV_1;
         panel = loom * vec2<f32>(1.04f, 1.4f);
-        panel[0u] = panel[0u] + (0.47f * floor(panel[1u]) + 0.028f * sin(loom[1u] * 8f));
+        panel.x = panel.x + (0.47f * floor(panel.y) + 0.028f * sin(loom.y * 8f));
         stoneHashP = floor(panel) + vec2(7.2f);
         let stoneHashSample = stoneHash(&stoneHashP);
         hand = stoneHashSample;
@@ -1541,7 +1541,7 @@ fn shadeVessel() {
         let stoneNoiseSample = stoneNoise(&stoneNoiseP);
         wear = stoneNoiseSample;
         edge_1 = abs(fract(panel + vec2(0.5f)) - vec2(0.5f));
-        lap = 1f - smoothstep(0.004f, 0.016f + clamp(max(fwidth(panel[0u]), fwidth(panel[1u])), 0f, 0.038f), min(edge_1[0u], edge_1[1u]));
+        lap = 1f - smoothstep(0.004f, 0.016f + clamp(max(fwidth(panel.x), fwidth(panel.y)), 0f, 0.038f), min(edge_1.x, edge_1.y));
         // The strips in a plaited mat cross on the bias. Their cut ends stop at
         // the sewn edge; successive pieces need not share exactly the same grain.
         angle = 0.68f + 0.24f * (hand - 0.5f);
@@ -1550,16 +1550,16 @@ fn shadeVessel() {
         // Mending canvas is cut on a different grain. A little of the original
         // seam shows through the single cloth; the turned rim is two plies thick.
         bias = mat2x2<f32>(vec2<f32>(ca, -sa), vec2<f32>(sa, ca)) * loom;
-        reed = (bias + vec2<f32>(0.009f * sin(bias[1u] * 7f + hand * 8f), 0.013f * sin(bias[0u] * 5f + wear))) * vec2<f32>(25f, 29f);
+        reed = (bias + vec2<f32>(0.009f * sin(bias.y * 7f + hand * 8f), 0.013f * sin(bias.x * 5f + wear))) * vec2<f32>(25f, 29f);
         visible = vec2(1f) - smoothstep(vec2<f32>(0.18f, 0.18f), vec2<f32>(0.66f, 0.66f), fwidth(reed));
         plait = cos(reed * 6.28318f) * visible;
-        let reedValue = floor(reed[0u]) + floor(reed[1u]);
+        let reedValue = floor(reed.x) + floor(reed.y);
         over = reedValue - floor(reedValue / 2f) * 2f;
-        crossing = mix(plait[0u], plait[1u], over);
+        crossing = mix(plait.x, plait.y, over);
         stoneNoiseP2 = loom * vec2<f32>(58f, 15f);
         let stoneNoiseSample2 = stoneNoise(&stoneNoiseP2);
         split_1 = stoneNoiseSample2;
-        stoneHashP2 = vec2<f32>(floor(reed[0u]), floor(panel[1u]));
+        stoneHashP2 = vec2<f32>(floor(reed.x), floor(panel.y));
         let stoneHashSample2 = stoneHash(&stoneHashP2);
         band = stoneHashSample2 - 0.5f;
         stoneNoiseP3 = loom * vec2<f32>(3.3f, 6.2f) + vec2(0.78f * wear);
@@ -1568,32 +1568,32 @@ fn shadeVessel() {
         stoneNoiseP4 = loom * vec2<f32>(1.9f, 3.7f) + vec2(2f * reefWear);
         let stoneNoiseSample4 = stoneNoise(&stoneNoiseP4);
         foxing = stoneNoiseSample4;
-        fibre = 0.3f + 0.15f * hand + 0.39f * reefWear + 0.3f * foxing + 0.22f * crossing + 0.19f * band * visible[0u] + 0.16f
+        fibre = 0.3f + 0.15f * hand + 0.39f * reefWear + 0.3f * foxing + 0.22f * crossing + 0.19f * band * visible.x + 0.16f
             * (split_1 - 0.5f);
         alb_1 = unnamed.uCanvasColor * fibre * mix(1f, 0.76f, lap);
         alb_1 = mix(alb_1, alb_1 * vec3<f32>(1.18f, 1.11f, 0.81f), vec3(wear * 0.39f));
         // The top mat covers the cut ends of the one below. Light picks up
         // its folded lip and the diagonal plait before dying in the overlap.
-        alongLap = fract(panel[1u]);
-        hem = 1f - smoothstep(0.018f, 0.045f, min(vC_1[0u], 1f - vC_1[0u]) * vC_1[1u]);
+        alongLap = fract(panel.y);
+        hem = 1f - smoothstep(0.018f, 0.045f, min(vC_1.x, 1f - vC_1.x) * vC_1.y);
         overlap = 1f - smoothstep(0.018f, 0.085f, alongLap);
-        binding = 1f - smoothstep(0.008f, 0.022f + min(fwidth(panel[1u]), 0.035f), abs(alongLap - 0.048f));
-        whip = 0.5f + 0.5f * cos(85f * loom[0u] + vC_1[1u] * 15f);
+        binding = 1f - smoothstep(0.008f, 0.022f + min(fwidth(panel.y), 0.035f), abs(alongLap - 0.048f));
+        whip = 0.5f + 0.5f * cos(85f * loom.x + vC_1.y * 15f);
         alb_1 = alb_1 * (1f - 0.18f * overlap - 0.15f * hem);
-        alb_1 = alb_1 + unnamed.uCanvasColor * 0.16f * binding * whip * (1f - smoothstep(0.025f, 0.065f, fwidth(loom[0u])));
+        alb_1 = alb_1 + unnamed.uCanvasColor * 0.16f * binding * whip * (1f - smoothstep(0.025f, 0.065f, fwidth(loom.x)));
         relief = 0.014f * overlap + 0.012f * hem + 0.0018f * crossing;
         gloss_1 = 4f;
         specK_1 = 0.012f;
         trans = (0.29f + 0.38f * wear + 0.1f * split_1) * (1f - 0.5f * lap) * (1f - 0.61f * overlap) * (1f - 0.55f * hem) * (1f - 0.46f
             * unnamed.uWet);
-    } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uCanvasMetres[0u] > 0f) {
+    } else if ((vM_1 > 0.5f) && (vM_1 < 1.5f)) && (unnamed.uCanvasMetres.x > 0f) {
         uv_4 = vUV_1;
         metres = uv_4 * unnamed.uCanvasMetres;
         // Crown skirts overlap the leader. The notches between boughs are also
         // present in the reflection. At distance the finest needle detail filters out.
         seed = vec2<f32>(unnamed.uClothSeed, -0.73f * unnamed.uClothSeed);
         if (unnamed.uRigKind == 1f) {
-            metres[0u] = metres[0u] * (1f - uv_4[1u]);
+            metres.x = metres.x * (1f - uv_4.y);
         }
         stoneNoiseP5 = metres * vec2<f32>(0.68f, 0.41f) + seed;
         let stoneNoiseSample5 = stoneNoise(&stoneNoiseP5);
@@ -1604,28 +1604,28 @@ fn shadeVessel() {
         stoneHashP3 = seed;
         let stoneHashSample3 = stoneHash(&stoneHashP3);
         boltWidth = 0.74f + 0.15f * stoneHashSample3;
-        bolt = metres[0u] / boltWidth + 0.18f * (uv_4[1u] - 0.5f) + 0.022f * (bleach - 0.5f);
+        bolt = metres.x / boltWidth + 0.18f * (uv_4.y - 0.5f) + 0.022f * (bleach - 0.5f);
         piece = floor(bolt);
         stoneHashP4 = vec2<f32>(piece, unnamed.uClothSeed);
         let stoneHashSample4 = stoneHash(&stoneHashP4);
         stock = stoneHashSample4;
         lengthOfCut = 2.75f + 2.6f * stock;
-        along = (metres[1u] + 0.14f * fract(bolt) + 5.8f * stock) / lengthOfCut;
+        along = (metres.y + 0.14f * fract(bolt) + 5.8f * stock) / lengthOfCut;
         stoneHashP5 = vec2<f32>(piece + 31f * floor(along), unnamed.uClothSeed + 17f);
         let stoneHashSample5 = stoneHash(&stoneHashP5);
         cutStock = stoneHashSample5;
         seam_1 = min(fract(bolt), 1f - fract(bolt)) * boltWidth;
         crossSeam = min(fract(along), 1f - fract(along)) * lengthOfCut;
-        let uCanvasMetres0uValue = unnamed.uCanvasMetres[0u];
+        let uCanvasMetres0uValue = unnamed.uCanvasMetres.x;
         if (unnamed.uRigKind == 1f) {
-            local_6 = 1f - uv_4[1u];
+            local_6 = 1f - uv_4.y;
         } else {
             local_6 = 1f;
         }
         widthAtHeight = uCanvasMetres0uValue * local_6;
-        outer = min(min(metres[0u], widthAtHeight - metres[0u]), min(metres[1u], unnamed.uCanvasMetres[1u] - metres[1u]));
+        outer = min(min(metres.x, widthAtHeight - metres.x), min(metres.y, unnamed.uCanvasMetres.y - metres.y));
         seamDistance = min(min(seam_1, crossSeam), outer);
-        pixel = max(fwidth(metres[0u]), fwidth(metres[1u]));
+        pixel = max(fwidth(metres.x), fwidth(metres.y));
         aa_1 = max(0.002f, min(pixel, 0.12f));
         lap_1 = (1f - smoothstep(0.011f, 0.028f + 0.55f * aa_1, seamDistance)) * (1f - smoothstep(0.08f, 0.22f, pixel));
         let uCanvasMetresValue = unnamed.uCanvasMetres;
@@ -1649,13 +1649,13 @@ fn shadeVessel() {
         cut = patchEdgeSample;
         repair = 1f - smoothstep(-aa_1, aa_1, cut);
         edge_2 = min(abs(cut + 0.03f), seamDistance);
-        stitch = (1f - smoothstep(0.003f, 0.008f + aa_1, abs(edge_2 - 0.014f))) * (0.48f + 0.52f * cos(6.28318f * (metres[1u]
-            + metres[0u]) / 0.048f));
+        stitch = (1f - smoothstep(0.003f, 0.008f + aa_1, abs(edge_2 - 0.014f))) * (0.48f + 0.52f * cos(6.28318f * (metres.y
+            + metres.x) / 0.048f));
         stitch = stitch * (1f - smoothstep(0.013f, 0.045f, pixel));
         // Corner doublings spread the pull of the sheet and halyard. Each
         // smaller triangle laps the one below, with whipped thread at the edge.
-        corner = min(uv_4[0u], 1f - uv_4[0u]);
-        doubler = 1f - smoothstep(0.88f, 1.03f, corner * unnamed.uCanvasMetres[0u] / 1.02f + metres[1u] / 1.18f);
+        corner = min(uv_4.x, 1f - uv_4.x);
+        doubler = 1f - smoothstep(0.88f, 1.03f, corner * unnamed.uCanvasMetres.x / 1.02f + metres.y / 1.18f);
         // A replacement length runs from selvedge to selvedge up to its scarf.
         // The oldest exposed stock has lost most of its black dressing; a fresh
         // overlap stays dark and thick even when the sun is behind the sail.
@@ -1675,11 +1675,11 @@ fn shadeVessel() {
         yarn = metres * vec2<f32>(42f, 55f) + vec2(0.21f * slub);
         resolved = vec2(1f) - smoothstep(vec2<f32>(0.18f, 0.18f), vec2<f32>(0.62f, 0.62f), fwidth(yarn));
         ridges = resolved * cos(yarn * 6.28318f);
-        alb_1 = alb_1 * (1f + 0.042f * ridges[0u] + 0.027f * ridges[1u]);
+        alb_1 = alb_1 * (1f + 0.042f * ridges.x + 0.027f * ridges.y);
         // Each side pulls toward the same seam. The phase is continuous across
         // the join, including when the camera sees it from the back of the sail.
-        pucker = exp(-seam_1 * 13f) * sin(metres[1u] * 9f + stock * 3f) * (1f - smoothstep(0.06f, 0.24f, pixel));
-        relief_1 = 0.0075f * lap_1 + 0.0055f * repair + 0.014f * pucker + 0.00032f * (ridges[0u] + ridges[1u]);
+        pucker = exp(-seam_1 * 13f) * sin(metres.y * 9f + stock * 3f) * (1f - smoothstep(0.06f, 0.24f, pixel));
+        relief_1 = 0.0075f * lap_1 + 0.0055f * repair + 0.014f * pucker + 0.00032f * (ridges.x + ridges.y);
         du = dpdx(vW_1);
         dv = dpdy(vW_1);
         across = cross(dv, N_2);
@@ -1705,13 +1705,13 @@ fn shadeVessel() {
         stoneNoiseP11 = uv_5 * vec2<f32>(66f, 71f) + seed_1;
         let stoneNoiseSample11 = stoneNoise(&stoneNoiseP11);
         bloom = stoneNoiseSample11;
-        hemDist = min(min(uv_5[0u], 1f - uv_5[0u]), min(uv_5[1u], 1f - uv_5[1u]));
+        hemDist = min(min(uv_5.x, 1f - uv_5.x), min(uv_5.y, 1f - uv_5.y));
         hem_1 = 1f - smoothstep(0.008f, 0.02f + fwidth(hemDist), hemDist);
         // Canvas is cut from long bolts. Only the overlapped, double-stitched
         // selvedges interrupt a width of fabric, with no transverse tile pattern.
-        strips = uv_5[0u] * (4.1f + 0.75f * uv_5[1u]) - 0.42f * uv_5[1u] + 0.025f * (age - 0.5f);
+        strips = uv_5.x * (4.1f + 0.75f * uv_5.y) - 0.42f * uv_5.y + 0.025f * (age - 0.5f);
         if (unnamed.uRigKind == 3f) {
-            let uv5Value = floor(uv_5[1u] * 6f);
+            let uv5Value = floor(uv_5.y * 6f);
             strips = strips + 0.38f * (uv5Value - floor(uv5Value / 2f) * 2f);
         }
         seamDist = abs(fract(strips + 0.5f) - 0.5f);
@@ -1728,20 +1728,20 @@ fn shadeVessel() {
         // A hand-sewn tear: a wandering cut tapers away at both ends and
         // crosses the original weave. Worn fibres show through beside the seam.
         m = uv5Value2 - vec2<f32>(0.48f + 0.22f * (stoneHashSample10 - 0.5f), 0.37f + 0.24f * (stoneHashSample11 - 0.5f));
-        tearLine = m[1u] + 0.37f * m[0u] + 0.017f * sin(24f * m[0u]) + 0.024f * (mottling - 0.5f);
-        tearSpan = 1f - smoothstep(0.115f, 0.19f, abs(m[0u]));
+        tearLine = m.y + 0.37f * m.x + 0.017f * sin(24f * m.x) + 0.024f * (mottling - 0.5f);
+        tearSpan = 1f - smoothstep(0.115f, 0.19f, abs(m.x));
         mend = tearSpan * (1f - smoothstep(0.001f, 0.004f + fwidth(tearLine), abs(tearLine)));
         twine = tearSpan * (1f - smoothstep(0.003f, 0.014f + fwidth(tearLine), abs(tearLine))) * smoothstep(0.18f, 0.73f,
-            cos(m[0u] * 440f + tearLine * 220f));
+            cos(m.x * 440f + tearLine * 220f));
         lengthwise = uv_5 * unnamed.uSailSize;
         // Scouring follows the warp. A wide, clean bolt reads as a single sheet
         // when its individual yarns fall below the projected pixel size.
         tow = lengthwise * vec2<f32>(17.3f, 1.8f) + seed_1 + vec2(0.34f * mottling);
         stoneNoiseP12 = tow;
         let stoneNoiseSample12 = stoneNoise(&stoneNoiseP12);
-        nap = (stoneNoiseSample12 - 0.5f) * (1f - smoothstep(0.3f, 1.1f, fwidth(tow[0u])));
+        nap = (stoneNoiseSample12 - 0.5f) * (1f - smoothstep(0.3f, 1.1f, fwidth(tow.x)));
         faded = 0.38f + 0.28f * age + 0.2f * wick;
-        footStain = (1f - smoothstep(0.01f, 0.42f, uv_5[1u])) * (0.32f + 0.68f * wick);
+        footStain = (1f - smoothstep(0.01f, 0.42f, uv_5.y)) * (0.32f + 0.68f * wick);
         // Salt and dirt wick along warp threads and accumulate in the sheltered
         // folded edges. Away from a join the flax keeps a more even body colour.
         seamDirt = 1f - smoothstep(0.02f, 0.38f, seamDist);
@@ -1756,9 +1756,9 @@ fn shadeVessel() {
         alb_1 = alb_1 + vec3<f32>(0.052f, 0.04f, 0.025f) * twine;
         // Two rows of handwork straddle each overlapped selvedge. Thread size
         // stays in metres, while its contrast disappears below a screen pixel.
-        seamM = seamDist * unnamed.uSailSize[0u] / 4.45f;
+        seamM = seamDist * unnamed.uSailSize.x / 4.45f;
         thread_1 = 1f - smoothstep(0.0015f, 0.0045f + 0.45f * fwidth(seamM), abs(seamM - 0.017f));
-        stitchPhase = (lengthwise[1u] + 0.33f * lengthwise[0u]) / 0.039f;
+        stitchPhase = (lengthwise.y + 0.33f * lengthwise.x) / 0.039f;
         thread_1 = thread_1 * ((0.55f + 0.45f * cos(6.28318f * stitchPhase)) * (1f - smoothstep(0.29f, 0.88f,
             fwidth(stitchPhase))));
         alb_1 = alb_1 + unnamed.uCanvasColor * thread_1 * 0.22f;
@@ -1796,8 +1796,8 @@ fn shadeVessel() {
             aa_2 = max(fwidth(edge_3), 0.0008f);
             repairMask = 1f - smoothstep(-aa_2, aa_2, edge_3);
             rim_1 = 1f - smoothstep(0.001f, 0.004f + aa_2, abs(edge_3 + 0.005f));
-            stitches = 0.5f + 0.5f * cos((uv_5[0u] + uv_5[1u]) * 513f);
-            stitches = mix(stitches, 0.5f, smoothstep(0.09f, 0.42f, fwidth((uv_5[0u] + uv_5[1u]) * 81.65f)));
+            stitches = 0.5f + 0.5f * cos((uv_5.x + uv_5.y) * 513f);
+            stitches = mix(stitches, 0.5f, smoothstep(0.09f, 0.42f, fwidth((uv_5.x + uv_5.y) * 81.65f)));
             bias_1 = mat2x2<f32>(vec2<f32>(0.93f, -0.37f), vec2<f32>(0.37f, 0.93f)) * lengthwise;
             stoneNoiseP13 = bias_1 * vec2<f32>(31f, 5f) + seed_1;
             let stoneNoiseSample13 = stoneNoise(&stoneNoiseP13);
@@ -1810,29 +1810,29 @@ fn shadeVessel() {
             trans = trans * (1f - repairMask * 0.67f);
             // Cross joins end at the next bolt. They leave a fine seam at height,
             // while the heavier selvages still read from the following camera.
-            join = abs(fract(uv_5[1u] * 2.85f + 0.51f * floor(strips) + 0.032f * age) - 0.5f);
+            join = abs(fract(uv_5.y * 2.85f + 0.51f * floor(strips) + 0.032f * age) - 0.5f);
             crossLap = (1f - smoothstep(0.003f, 0.01f + fwidth(join), join)) * (1f - smoothstep(0.03f, 0.11f, fwidth(join)));
             alb_1 = alb_1 * (1f - 0.23f * lap_2 - 0.19f * crossLap);
             trans = trans * (1f - 0.35f * crossLap);
             // The two reef bands follow the rows of real nettles on the main.
-            level = uv_5[1u] + 0.035f * uv_5[0u];
+            level = uv_5.y + 0.035f * uv_5.x;
             toBand = min(abs(level - 0.24f), abs(level - 0.46f));
             band_1 = 1f - smoothstep(0.009f, 0.014f + fwidth(level), toBand);
-            reefEye = length(vec2<f32>((fract(uv_5[0u] * 6f + 0.5f) - 0.5f) / 6f, toBand) * unnamed.uSailSize);
-            eyeTab = (1f - smoothstep(0.048f, 0.063f, reefEye)) * smoothstep(0.03f, 0.08f, min(uv_5[0u], 1f - uv_5[0u]));
+            reefEye = length(vec2<f32>((fract(uv_5.x * 6f + 0.5f) - 0.5f) / 6f, toBand) * unnamed.uSailSize);
+            eyeTab = (1f - smoothstep(0.048f, 0.063f, reefEye)) * smoothstep(0.03f, 0.08f, min(uv_5.x, 1f - uv_5.x));
             alb_1 = alb_1 * (1f - band_1 * (0.12f + 0.12f * wick) - 0.18f * eyeTab);
             trans = trans * (1f - 0.46f * band_1 - 0.24f * eyeTab);
         }
         if (unnamed.uRigKind == 3f) {
             // Tanbark is sheltered under the sewn batten pockets. Their outer folds
             // and the thread that fixes them follow the six individual sail bays.
-            toSpar = abs(fract(uv_5[1u] * 6f + 0.5f) - 0.5f) * unnamed.uSailSize[1u] / 6f;
+            toSpar = abs(fract(uv_5.y * 6f + 0.5f) - 0.5f) * unnamed.uSailSize.y / 6f;
             sleeve = 1f - smoothstep(0.045f, 0.083f, toSpar);
             alb_1 = mix(alb_1, alb_1 * vec3<f32>(0.72f, 0.6f, 0.5f), vec3(sleeve));
             trans = trans * (1f - 0.66f * sleeve);
         }
-        corner_1 = min(uv_5[0u], 1f - uv_5[0u]) * select(1f, 1.28f, (uv_5[1u] > 0.54f));
-        diagonal = corner_1 + min(uv_5[1u], 1f - uv_5[1u]) * 0.87f;
+        corner_1 = min(uv_5.x, 1f - uv_5.x) * select(1f, 1.28f, (uv_5.y > 0.54f));
+        diagonal = corner_1 + min(uv_5.y, 1f - uv_5.y) * 0.87f;
         aa_3 = max(0.001f, fwidth(diagonal));
         layers = 1f - smoothstep(0.135f - aa_3, 0.135f + aa_3, diagonal);
         layers = layers + (1f - smoothstep(0.074f - aa_3, 0.074f + aa_3, diagonal));
@@ -1842,7 +1842,7 @@ fn shadeVessel() {
         // The folded selvedge and the draw of the stitching cast a very shallow
         // shadow in raking light; the centre of a width of flax stays smooth.
         shoulder = 0.0024f * (1f - smoothstep(0.003f, 0.023f, seamM));
-        pucker_1 = 0.0038f * exp(-seamM * 14f) * sin(lengthwise[1u] * 9f + 0.68f * sin(lengthwise[1u] * 2.7f + round(strips)));
+        pucker_1 = 0.0038f * exp(-seamM * 14f) * sin(lengthwise.y * 9f + 0.68f * sin(lengthwise.y * 2.7f + round(strips)));
         relief = (shoulder + pucker_1 + repairLip) * (1f - smoothstep(0.035f, 0.17f, fwidth(strips))) + 0.00034f * weaveRib;
     } else if (vM_1 == 26f) {
         stoneNoiseP14 = vUV_1 * 8.3f;
@@ -1857,7 +1857,7 @@ fn shadeVessel() {
         rust = smoothstep(0.49f, 0.79f, 0.69f * scale + 0.31f * pitting);
         alb_1 = mix(vC_1 * vec3<f32>(0.92f, 0.96f, 1.02f), vec3<f32>(0.116f, 0.054f, 0.026f), vec3(0.72f * rust)) * (0.72f
             + 0.34f * pitting + 0.1f * (hammer - 0.5f));
-        metalRelief = (0.0014f * hammer - 0.0009f * pitting) * (1f - smoothstep(0.2f, 0.6f, fwidth(vUV_1[0u]) * 64f));
+        metalRelief = (0.0014f * hammer - 0.0009f * pitting) * (1f - smoothstep(0.2f, 0.6f, fwidth(vUV_1.x) * 64f));
         dx = dpdx(vW_1);
         dy = dpdy(vW_1);
         tx = cross(dy, N_2);
@@ -1881,15 +1881,15 @@ fn shadeVessel() {
         let stoneNoiseSample17 = stoneNoise(&stoneNoiseP17);
         // Raised latewood follows the growth rings around knots in worn oak.
         sweep = stoneNoiseSample17;
-        stoneNoiseP18 = vec2<f32>(uv_6[0u] * 0.94f, uv_6[1u] * 21f + 2.6f * sweep);
+        stoneNoiseP18 = vec2<f32>(uv_6.x * 0.94f, uv_6.y * 21f + 2.6f * sweep);
         let stoneNoiseSample18 = stoneNoise(&stoneNoiseP18);
         rings = stoneNoiseSample18;
         stoneNoiseP19 = uv_6 * vec2<f32>(3.7f, 83f) + vec2<f32>(rings, 2.9f * rings);
         let stoneNoiseSample19 = stoneNoise(&stoneNoiseP19);
         pores = stoneNoiseSample19;
-        fibres = 1f - smoothstep(0.23f, 0.84f, fwidth(uv_6[1u]) * 83f);
+        fibres = 1f - smoothstep(0.23f, 0.84f, fwidth(uv_6.y) * 83f);
         exposed = smoothstep(0.34f, 0.8f, 0.51f * sweep + 0.33f * rings + 0.16f * pores);
-        face_2 = smoothstep(0.01f, 0.05f, vC_1[0u]);
+        face_2 = smoothstep(0.01f, 0.05f, vC_1.x);
         pitch = vC_1 * vec3<f32>(0.57f, 0.64f, 0.66f);
         greyOak = vec3<f32>(0.121f, 0.126f, 0.121f) * (0.78f + 0.23f * sweep + 0.15f * rings);
         alb_1 = mix(pitch, greyOak, vec3(exposed * (0.31f + 0.55f * face_2)));
@@ -1902,14 +1902,14 @@ fn shadeVessel() {
         hullMoistureGrain = rings;
         let hullMoistureSample = hullMoisture(&hullMoistureUv, &hullMoistureGrain);
         moisture = hullMoistureSample;
-        wash = moisture[0u];
-        film_2 = moisture[1u] * (0.84f + 0.16f * (1f - exposed));
-        salt = (1f - smoothstep(0.075f, 0.42f, abs(uv_6[1u] - 0.21f + 0.21f * sweep))) * smoothstep(0.48f, 0.69f,
+        wash = moisture.x;
+        film_2 = moisture.y * (0.84f + 0.16f * (1f - exposed));
+        salt = (1f - smoothstep(0.075f, 0.42f, abs(uv_6.y - 0.21f + 0.21f * sweep))) * smoothstep(0.48f, 0.69f,
             run_1) * exposed;
         alb_1 = mix(alb_1, vec3<f32>(0.206f, 0.2f, 0.166f), vec3(salt * 0.46f * (1f - wash)));
         // The shooting hull has a rough, pale boot-top. Shells sit in patches
         // on the old immersed timber, revealed as the ship climbs out of a wave.
-        boot = uv_6[1u] + 0.29f * (sweep - 0.5f) + 0.13f * (pores - 0.5f);
+        boot = uv_6.y + 0.29f * (sweep - 0.5f) + 0.13f * (pores - 0.5f);
         stoneNoiseP21 = uv_6 * vec2<f32>(2.7f, 3.4f) + vec2(0.81f * sweep);
         let stoneNoiseSample21 = stoneNoise(&stoneNoiseP21);
         crust = stoneNoiseSample21;
@@ -1928,14 +1928,14 @@ fn shadeVessel() {
         let stoneHashSample13 = stoneHash(&stoneHashP13);
         centre_3 = vec2(0.26f) + vec2<f32>(stoneHashSample12, stoneHashSample13) * 0.48f;
         shellDist = length(fract(bed) - centre_3);
-        fine = 1f - smoothstep(0.23f, 0.69f, max(fwidth(bed[0u]), fwidth(bed[1u])));
+        fine = 1f - smoothstep(0.23f, 0.69f, max(fwidth(bed.x), fwidth(bed.y)));
         shell = (1f - smoothstep(0.05f, 0.24f, shellDist)) * 0.8f - smoothstep(0f, 0.08f, 0.1f - shellDist) * 0.6f;
         chalk = mix(vec3<f32>(0.09f, 0.09f, 0.058f), vec3<f32>(0.3f, 0.285f, 0.218f), vec3(0.39f + 0.33f * pores
             + shell * fine * 0.3f));
         alb_1 = mix(alb_1, chalk, vec3(0.87f * colony));
         alb_1 = alb_1 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.49f, 0.53f, 0.57f), vec3(max(wash, 0.69f * film_2)));
         relief_2 = 0.0047f * rings + 0.0021f * pores * fibres - 0.0026f * split_2 * fibres + 0.006f * shell * fine
-            * colony + moisture[2u];
+            * colony + moisture.z;
         dx_1 = dpdx(vW_1);
         dy_1 = dpdy(vW_1);
         tx_1 = cross(dy_1, N_2);
@@ -1949,9 +1949,9 @@ fn shadeVessel() {
     } else if (vM_1 == 35f) {
         // Three hemp strands turn around a standing line. At sailing distance
         // their ridges merge into the diffuse colour of the tarred fibres.
-        turn = 3f * vC_1[0u] + vC_1[1u];
-        twist = cos(6.2831855f * turn) * (1f - smoothstep(0.16f, 0.53f, fwidth(turn))) * step(0f, vC_1[0u]);
-        alb_1 = vec3<f32>(0.8439f, 0.7395f, 0.5916f) * vC_1[2u] * (1f + 0.23f * twist);
+        turn = 3f * vC_1.x + vC_1.y;
+        twist = cos(6.2831855f * turn) * (1f - smoothstep(0.16f, 0.53f, fwidth(turn))) * step(0f, vC_1.x);
+        alb_1 = vec3<f32>(0.8439f, 0.7395f, 0.5916f) * vC_1.z * (1f + 0.23f * twist);
         gloss_1 = 8f;
         specK_1 = 0.009f;
     } else if (vM_1 == 34f) {
@@ -1966,7 +1966,7 @@ fn shadeVessel() {
         let stoneNoiseSample24 = stoneNoise(&stoneNoiseP24);
         fibre_1 = stoneNoiseSample24;
         split_3 = 1f - smoothstep(0.01f, 0.084f, abs(fibre_1 - 0.33f));
-        fine_1 = 1f - smoothstep(0.22f, 0.75f, 41f * max(fwidth(section[0u]), fwidth(section[1u])));
+        fine_1 = 1f - smoothstep(0.22f, 0.75f, 41f * max(fwidth(section.x), fwidth(section.y)));
         bare = smoothstep(0.38f, 0.77f, 0.61f * sweep_1 + 0.39f * fibre_1);
         alb_1 = mix(vC_1 * vec3<f32>(0.64f, 0.69f, 0.71f), vec3<f32>(0.237f, 0.201f, 0.147f), vec3(bare * 0.84f));
         alb_1 = alb_1 * (1f - 0.29f * split_3 * fine_1);
@@ -1974,16 +1974,16 @@ fn shadeVessel() {
         specK_1 = 0.012f;
     } else if (vM_1 == 31f) {
         uv_7 = vUV_1;
-        plank = floor(uv_7[0u] / 0.28f);
-        let uv70uValue = uv_7[0u];
+        plank = floor(uv_7.x / 0.28f);
+        let uv70uValue = uv_7.x;
         // A spray follows the woody bough. Three tapered fans leave gaps
         // between twigs and thin towards the salt-exposed tip.
         side = uv70uValue - floor(uv70uValue / 0.28f) * 0.28f;
         let plankValue = plank;
         phase = (plankValue - floor(plankValue / 4f) * 4f) * 1.21f;
-        let uv7Value = uv_7[1u] + phase;
+        let uv7Value = uv_7.y + phase;
         butt = uv7Value - floor(uv7Value / 4.84f) * 4.84f;
-        piece_1 = floor((uv_7[1u] + phase) / 4.84f);
+        piece_1 = floor((uv_7.y + phase) / 4.84f);
         stoneHashP14 = vec2<f32>(plank, piece_1);
         let stoneHashSample14 = stoneHash(&stoneHashP14);
         stock_1 = stoneHashSample14;
@@ -1997,7 +1997,7 @@ fn shadeVessel() {
         let stoneNoiseSample27 = stoneNoise(&stoneNoiseP27);
         finePore = stoneNoiseSample27;
         seam_2 = min(min(side, 0.28f - side), min(butt, 4.84f - butt));
-        aa_4 = max(0.001f, fwidth(uv_7[0u]) + fwidth(uv_7[1u]) * 0.18f);
+        aa_4 = max(0.001f, fwidth(uv_7.x) + fwidth(uv_7.y) * 0.18f);
         oakum = (1f - smoothstep(0.002f, 0.0065f + aa_4, seam_2)) * 0.0085f / (0.0085f + aa_4);
         bevel = smoothstep(0.003f, 0.02f, seam_2) * (1f - smoothstep(0.02f, 0.042f, seam_2));
         seamAO = 1f - 0.22f * exp(-seam_2 / 0.016f);
@@ -2032,7 +2032,7 @@ fn shadeVessel() {
         // Hands burnish the rim and handles. Their turned profile supplies the
         // normal; fine growth rings only tint the surface where a pixel resolves them.
         bend = stoneNoiseSample28;
-        rings_1 = vUV_1[1u] * 18f + 0.65f * bend;
+        rings_1 = vUV_1.y * 18f + 0.65f * bend;
         resolved_2 = 1f - smoothstep(0.16f, 0.5f, fwidth(rings_1));
         alb_1 = alb_1 * (0.95f + 0.13f * (bend - 0.5f) + 0.052f * cos(6.2831855f * rings_1) * resolved_2);
         timberFilm = 0.11f + 0.26f * unnamed.uWet;
@@ -2044,7 +2044,7 @@ fn shadeVessel() {
         let stoneNoiseSample29 = stoneNoise(&stoneNoiseP29);
         bend_1 = stoneNoiseSample29;
         poreUV = vUV_1 * vec2<f32>(4.1f, 70f) + vec2(2.6f * bend_1);
-        fine_2 = 1f - smoothstep(0.15f, 0.65f, max(fwidth(poreUV[0u]), fwidth(poreUV[1u])));
+        fine_2 = 1f - smoothstep(0.15f, 0.65f, max(fwidth(poreUV.x), fwidth(poreUV.y)));
         stoneNoiseP30 = poreUV;
         let stoneNoiseSample30 = stoneNoise(&stoneNoiseP30);
         pores_1 = mix(0.5f, stoneNoiseSample30, fine_2);
@@ -2064,7 +2064,7 @@ fn shadeVessel() {
         stoneNoiseP31 = vUV_1 * vec2<f32>(1.1f, 23f) + vec2<f32>(0f, 4.3f * bend_1 + 1.3f * knot);
         let stoneNoiseSample31 = stoneNoise(&stoneNoiseP31);
         grain_4 = stoneNoiseSample31;
-        linePhase = vUV_1[1u] * 59f + grain_4 * 0.9f + bend_1 * 0.7f;
+        linePhase = vUV_1.y * 59f + grain_4 * 0.9f + bend_1 * 0.7f;
         fibres_1 = 1f - smoothstep(0.14f, 0.52f, fwidth(linePhase));
         lines = sin(6.283f * linePhase) * fibres_1;
         stoneNoiseP32 = vUV_1 * vec2<f32>(2.6f, 8.5f) + vec2(1.2f * grain_4);
@@ -2079,14 +2079,14 @@ fn shadeVessel() {
             local_7 = vec3<f32>(0f, 0f, 0f);
         }
         moisture_1 = local_7;
-        wet_1 = moisture_1[0u];
+        wet_1 = moisture_1.x;
         bleached = smoothstep(0.4f, 0.75f, 0.72f * salt_1 + 0.28f * grain_4) * (1f - wet_1);
         // Caulking and pitch-soaked strakes keep their dark core even when salt
         // has silvered the exposed oak immediately beside them.
-        bareTimber = smoothstep(0.048f, 0.218f, max(alb_1[0u], alb_1[1u]));
+        bareTimber = smoothstep(0.048f, 0.218f, max(alb_1.x, alb_1.y));
         alb_1 = mix(alb_1, vec3<f32>(0.33f, 0.301f, 0.246f), vec3(bleached * (0.038f + 0.27f
             * bareTimber)));
-        sweep_3 = vUV_1[1u] * 19f + 1.15f * bend_1 + 0.59f * grain_4 + 1.7f * knot;
+        sweep_3 = vUV_1.y * 19f + 1.15f * bend_1 + 0.59f * grain_4 + 1.7f * knot;
         resolved_3 = 1f - smoothstep(0.19f, 0.51f, fwidth(sweep_3));
         latewood = smoothstep(0.44f, 0.95f, cos(6.283f * sweep_3)) * resolved_3;
         // Unresolved pores merge into the board tone. Grain on planed joinery is
@@ -2103,13 +2103,13 @@ fn shadeVessel() {
         if shell_1 {
             // The drawknife leaves overlapping shallow scoops. Salt first picks
             // out their exposed lips, while deeper runnels darken under a wash.
-            tool = vec2<f32>(vUV_1[0u] * 3.8f + 0.56f * bend_1, vUV_1[1u] * 14f + 1.6f * bend_1
+            tool = vec2<f32>(vUV_1.x * 3.8f + 0.56f * bend_1, vUV_1.y * 14f + 1.6f * bend_1
                 + 0.6f * grain_4);
             stoneNoiseP33 = tool;
             let stoneNoiseSample33 = stoneNoise(&stoneNoiseP33);
             hollow = stoneNoiseSample33;
             lip_1 = smoothstep(0.5f, 0.7f, hollow) * (1f - smoothstep(0.7f, 0.82f, hollow));
-            reach_3 = 1f - smoothstep(0.22f, 0.68f, max(fwidth(tool[0u]), fwidth(tool[1u])));
+            reach_3 = 1f - smoothstep(0.22f, 0.68f, max(fwidth(tool.x), fwidth(tool.y)));
             wear_1 = lip_1 * reach_3 * smoothstep(0.32f, 0.73f, salt_1) * (0.93f - 0.76f * wet_1);
             alb_1 = mix(alb_1, vec3<f32>(0.235f, 0.178f, 0.126f) * (0.71f + 0.4f * grain_4),
                 vec3(0.4f * wear_1));
@@ -2120,7 +2120,7 @@ fn shadeVessel() {
         rainPool = unnamed.uWet * smoothstep(0.16f, 0.72f, 0.48f * pores_1 + 0.32f * grain_4 + 0.2f
             * (1f - salt_1));
         if (vM_1 == 15f) {
-            local_8 = smoothstep(0.015f, 0.44f, vWash_1[1u]);
+            local_8 = smoothstep(0.015f, 0.44f, vWash_1.y);
         } else {
             local_8 = 0f;
         }
@@ -2129,19 +2129,19 @@ fn shadeVessel() {
         if shell_1 {
             local_9 = 0f;
         } else {
-            local_9 = 0.3f * (1f - 0.45f * bleached) * (0.62f + 0.38f * max(0f, N_2[1u]));
+            local_9 = 0.3f * (1f - 0.45f * bleached) * (0.62f + 0.38f * max(0f, N_2.y));
         }
         satinOil = local_9;
         timberFilm = max(pooling, satinOil);
         if shell_1 {
-            hullFilm = moisture_1[1u];
+            hullFilm = moisture_1.y;
             timberFilm = 0f;
-            relief = relief * (1f - 0.54f * hullFilm) + moisture_1[2u];
+            relief = relief * (1f - 0.54f * hullFilm) + moisture_1.z;
             gloss_1 = mix(10f, 72f, hullFilm);
             specK_1 = mix(0.039f, 0.48f, hullFilm);
         } else {
             if (vM_1 == 15f) {
-                local_10 = max(0f, vWash_1[0u]);
+                local_10 = max(0f, vWash_1.x);
             } else {
                 local_10 = 0f;
             }
@@ -2156,7 +2156,7 @@ fn shadeVessel() {
         let stoneNoiseSample34 = stoneNoise(&stoneNoiseP34);
         // Rubbed wood retains broad longitudinal grain and a soft satin sheen.
         flow = stoneNoiseSample34;
-        ring = vUV_1[1u] * 28f + 1.2f * flow;
+        ring = vUV_1.y * 28f + 1.2f * flow;
         resolved_4 = 1f - smoothstep(0.16f, 0.55f, fwidth(ring));
         grain_5 = cos(6.283f * ring) * resolved_4;
         alb_1 = alb_1 * (0.88f + 0.26f * flow + 0.055f * grain_5);
@@ -2213,7 +2213,7 @@ fn shadeVessel() {
         specK_1 = mix(0.054f, 0.15f, polish);
     } else if (vM_1 == 42f) {
         pebble = vUV_1 * 178f;
-        detail = 1f - smoothstep(0.16f, 0.67f, max(fwidth(pebble[0u]), fwidth(pebble[1u])));
+        detail = 1f - smoothstep(0.16f, 0.67f, max(fwidth(pebble.x), fwidth(pebble.y)));
         stoneNoiseP36 = vUV_1 * 19f;
         let stoneNoiseSample36 = stoneNoise(&stoneNoiseP36);
         wear_2 = stoneNoiseSample36;
@@ -2237,19 +2237,19 @@ fn shadeVessel() {
         gloss_1 = 72f;
         specK_1 = 0.28f;
     } else if (vM_1 == 22f) {
-        loom_1 = vUV_1 + vec2<f32>(sin(vUV_1[1u] * 9f), sin(vUV_1[0u] * 11f))
+        loom_1 = vUV_1 + vec2<f32>(sin(vUV_1.y * 9f), sin(vUV_1.x * 11f))
             * 0.004f;
         cell_4 = loom_1 * vec2<f32>(32f, 38f);
         ij = floor(cell_4);
         rib = abs(fract(cell_4) - vec2(0.5f)) * 2f;
-        let ijValue = ij[0u] + ij[1u];
+        let ijValue = ij.x + ij.y;
         pick = step(2f, ijValue - floor(ijValue / 4f) * 4f);
-        crown_1 = mix(1f - pow(rib[0u], 3f), 1f - pow(rib[1u], 3f), pick);
-        visible_1 = 1f - smoothstep(0.16f, 0.62f, max(fwidth(cell_4[0u]),
-            fwidth(cell_4[1u])));
-        stoneHashP18 = vec2<f32>(ij[0u], 2f);
+        crown_1 = mix(1f - pow(rib.x, 3f), 1f - pow(rib.y, 3f), pick);
+        visible_1 = 1f - smoothstep(0.16f, 0.62f, max(fwidth(cell_4.x),
+            fwidth(cell_4.y)));
+        stoneHashP18 = vec2<f32>(ij.x, 2f);
         let stoneHashSample18 = stoneHash(&stoneHashP18);
-        stoneHashP19 = vec2<f32>(5f, ij[1u]);
+        stoneHashP19 = vec2<f32>(5f, ij.y);
         let stoneHashSample19 = stoneHash(&stoneHashP19);
         strand = mix(stoneHashSample18, stoneHashSample19, pick);
         stoneNoiseP38 = loom_1 * vec2<f32>(2.4f, 3.3f);
@@ -2257,12 +2257,12 @@ fn shadeVessel() {
         stoneNoiseP39 = loom_1 * vec2<f32>(6.1f, 2.2f);
         let stoneNoiseSample39 = stoneNoise(&stoneNoiseP39);
         aged = stoneNoiseSample38 * 0.61f + stoneNoiseSample39 * 0.39f;
-        grain_6 = mix(sin(cell_4[0u] * 16f + cell_4[1u] * 0.32f),
-            sin(cell_4[1u] * 15f + cell_4[0u] * 0.28f), pick);
+        grain_6 = mix(sin(cell_4.x * 16f + cell_4.y * 0.32f),
+            sin(cell_4.y * 15f + cell_4.x * 0.28f), pick);
         fibre_2 = grain_6 * (1f - smoothstep(0.08f, 0.32f,
-            max(fwidth(cell_4[0u]), fwidth(cell_4[1u]))));
+            max(fwidth(cell_4.x), fwidth(cell_4.y))));
         alb_1 = mix(vec3<f32>(0.095f, 0.054f, 0.022f), vec3<f32>(0.355f,
-            0.252f, 0.132f), vec3(aged + 0.18f * vC_1[2u]));
+            0.252f, 0.132f), vec3(aged + 0.18f * vC_1.z));
         alb_1 = alb_1 * (1f + visible_1 * (0.27f * (crown_1 - 0.68f) + 0.18f
             * (strand - 0.5f)) + 0.037f * fibre_2);
         relief = 0.0016f * (crown_1 - 0.68f) * visible_1;
@@ -2282,9 +2282,9 @@ fn shadeVessel() {
         nap_1 = stoneNoiseSample41;
         wale = dot(visible_2, cos(threads * 6.283f + vec2<f32>(3f * nap_1,
             2f * fade)));
-        join_1 = abs(fract(uv_8[0u] / 0.54f + 0.24f) - 0.5f) * 0.54f;
-        folded = (1f - smoothstep(0.004f, 0.01f + fwidth(uv_8[0u]),
-            join_1)) * (1f - smoothstep(0.012f, 0.09f, fwidth(uv_8[0u])));
+        join_1 = abs(fract(uv_8.x / 0.54f + 0.24f) - 0.5f) * 0.54f;
+        folded = (1f - smoothstep(0.004f, 0.01f + fwidth(uv_8.x),
+            join_1)) * (1f - smoothstep(0.012f, 0.09f, fwidth(uv_8.x)));
         alb_1 = alb_1 * (0.89f + 0.14f * fade + 0.068f * nap_1 - 0.047f
             * folded + 0.015f * wale - 0.075f * unnamed.uWet);
         gloss_1 = 8f;
@@ -2322,16 +2322,16 @@ fn shadeVessel() {
         alb_1 = mix(alb_1, vec3<f32>(0.155f, 0.139f, 0.099f),
             vec3(0.14f * raised * streak));
         relief = (0.0011f * wear_3 + 0.0006f * streak) * (1f
-            - smoothstep(0.2f, 0.55f, fwidth(vUV_1[1u]) * 47f))
+            - smoothstep(0.2f, 0.55f, fwidth(vUV_1.y) * 47f))
             + 0.000042f * weave_1;
         gloss_1 = 7f + 6f * wear_3;
         specK_1 = 0.01f + 0.012f * raised;
     } else if (vM_1 > 1.5f) && (vM_1 < 2.5f) {
-        stoneNoiseP47 = vW_1.xz * 16f + vec2(vW_1[1u] * 11f);
+        stoneNoiseP47 = vW_1.xz * 16f + vec2(vW_1.y * 11f);
         let stoneNoiseSample47 = stoneNoise(&stoneNoiseP47);
         patina_1 = stoneNoiseSample47;
-        metalness = smoothstep(0.05f, 0.24f, max(alb_1[0u],
-            max(alb_1[1u], alb_1[2u])));
+        metalness = smoothstep(0.05f, 0.24f, max(alb_1.x,
+            max(alb_1.y, alb_1.z)));
         alb_1 = alb_1 * (0.86f + 0.26f * patina_1);
         hwFr = 0.05f + 0.38f * pow(1f - clamp(dot(N_2, V_2),
             0f, 1f), 3.6f);
@@ -2358,7 +2358,7 @@ fn shadeVessel() {
         facet = stoneNoiseSample50;
         bare_1 = smoothstep(0.36f, 0.78f, 0.52f * patchiness + 0.32f * fibre_3 + 0.16f * facet);
         incised = (1f - smoothstep(0.12f, 0.29f, fibre_3))
-            * (1f - smoothstep(0.22f, 0.8f, fwidth(uv_9[0u]) * 63f));
+            * (1f - smoothstep(0.22f, 0.8f, fwidth(uv_9.x) * 63f));
         alb_1 = vC_1 * mix(vec3<f32>(0.47f, 0.48f, 0.48f),
             vec3<f32>(1.11f, 1.01f, 0.87f), vec3(bare_1))
             * (0.88f + 0.28f * facet - 0.28f * incised);
@@ -2372,7 +2372,7 @@ fn shadeVessel() {
             * dpdy(cut_3)) * sign(det_3) / vec3(max(0.00001f, abs(det_3))));
         gloss_1 = mix(15f, 9f, bare_1);
         specK_1 = mix(0.018f, 0.008f, bare_1);
-        emit = emit + alb_1 * unnamed.uLanternCol * unnamed.uLanternOn * vWash_1[0u] * 1.45f;
+        emit = emit + alb_1 * unnamed.uLanternCol * unnamed.uLanternOn * vWash_1.x * 1.45f;
     } else if (vM_1 == 32f) {
         stoneNoiseP51 = vUV_1 * 9.2f;
         let stoneNoiseSample51 = stoneNoise(&stoneNoiseP51);
@@ -2394,13 +2394,13 @@ fn shadeVessel() {
         alb_1 = vC_1 * mix(vec3<f32>(0.59f, 0.68f, 0.65f), vec3<f32>(1.2f, 1.13f, 0.94f), vec3(tarnish)) * (0.88f + 0.22f * fleck);
         gloss_1 = 25f + 18f * tarnish;
         specK_1 = 0.023f + 0.037f * tarnish;
-        emit = emit + alb_1 * unnamed.uLanternCol * unnamed.uLanternOn * vWash_1[0u];
+        emit = emit + alb_1 * unnamed.uLanternCol * unnamed.uLanternOn * vWash_1.x;
     } else if (vM_1 == 27f) {
         ray_3 = reflect(-V_2, N_2);
         through = refract(-V_2, N_2, 0.65789473f);
-        uv_10 = vec2<f32>(atan2(ray_3[0u], ray_3[2u]) / 6.2831855f + 0.5f, asin(clamp(ray_3[1u], -1f, 1f)) / 3.1415927f + 0.5f);
+        uv_10 = vec2<f32>(atan2(ray_3.x, ray_3.z) / 6.2831855f + 0.5f, asin(clamp(ray_3.y, -1f, 1f)) / 3.1415927f + 0.5f);
         fresnel_2 = 0.05f + 0.65f * pow(1f - clamp(dot(V_2, N_2), 0f, 1f), 4f);
-        refracted = mix(unnamed.uFogCol * 0.19f, unnamed.uAmbTop * 0.86f, vec3(smoothstep(-0.21f, 0.42f, through[1u])));
+        refracted = mix(unnamed.uFogCol * 0.19f, unnamed.uAmbTop * 0.86f, vec3(smoothstep(-0.21f, 0.42f, through.y)));
         let refractedValue = refracted;
         let vC1Value = vC_1;
         skyRadianceAtUv5 = uv_10;
@@ -2413,13 +2413,13 @@ fn shadeVessel() {
     } else if (vM_1 == 28f) {
         uv_11 = vC_1.xy;
         edge_4 = min(uv_11, vec2(1f) - uv_11);
-        stoneNoiseP55 = uv_11 * vec2<f32>(2.5f, 5.3f) + vec2(vC_1[2u] * 13f);
+        stoneNoiseP55 = uv_11 * vec2<f32>(2.5f, 5.3f) + vec2(vC_1.z * 13f);
         let stoneNoiseSample55 = stoneNoise(&stoneNoiseP55);
         veil = stoneNoiseSample55;
-        clear = smoothstep(0.008f, 0.14f, min(edge_4[0u], edge_4[1u])) * (0.69f + 0.3f * veil);
-        evening = 1f - smoothstep(-0.085f, 0.18f, unnamed.uSunDir[1u]);
+        clear = smoothstep(0.008f, 0.14f, min(edge_4.x, edge_4.y)) * (0.69f + 0.3f * veil);
+        evening = 1f - smoothstep(-0.085f, 0.18f, unnamed.uSunDir.y);
         grazing_2 = pow(1f - max(0f, dot(N_2, V_2)), 3f);
-        lamp_1 = vC_1[2u] * vC_1[2u] * (0.023f + 0.59f * evening) * (0.5f + 0.5f * clear);
+        lamp_1 = vC_1.z * vC_1.z * (0.023f + 0.59f * evening) * (0.5f + 0.5f * clear);
         reflected_3 = smoothstep(-0.09f, 0.35f, reflect(-V_2, N_2).y + 0.12f * (veil - 0.5f));
         alb_1 = vec3<f32>(0.042f, 0.034f, 0.026f) * (0.66f + 0.38f * clear);
         emit = vec3<f32>(0.88f, 0.367f, 0.107f) * lamp_1 + mix(unnamed.uAmbBot, unnamed.uAmbTop, vec3(reflected_3)) * (0.009f + 0.105f * grazing_2) * (0.46f + 0.54f * clear);
@@ -2428,26 +2428,26 @@ fn shadeVessel() {
     } else if (vM_1 == 29f) {
         uv_12 = vC_1.xy;
         edge_5 = min(uv_12, vec2(1f) - uv_12);
-        a = vC_1[2u];
-        r_1 = mix(0.178f, 0.316f, uv_12[1u]);
+        a = vC_1.z;
+        r_1 = mix(0.178f, 0.316f, uv_12.y);
         c = cos(a);
         sn = sin(a);
         let uModelValue = unnamed.uModel;
         view_1 = transpose(mat3x3<f32>(uModelValue[0].xyz, uModelValue[1].xyz, uModelValue[2].xyz)) * V_2;
-        ray_4 = vec3<f32>(dot(view_1.xz, vec2<f32>(c, sn)), view_1[1u], dot(view_1.xz, vec2<f32>(sn, -c)));
-        glass = vec3<f32>((uv_12[0u] - 0.5f) * 0.76537f * r_1, mix(-0.35f, 0.36f, uv_12[1u]), 0.92388f * r_1);
-        pulse = 1f + 0.029f * sin(8.2f * unnamed.uT + 1.7f * vUV_1[0u]) + 0.018f * sin(12.7f * unnamed.uT);
+        ray_4 = vec3<f32>(dot(view_1.xz, vec2<f32>(c, sn)), view_1.y, dot(view_1.xz, vec2<f32>(sn, -c)));
+        glass = vec3<f32>((uv_12.x - 0.5f) * 0.76537f * r_1, mix(-0.35f, 0.36f, uv_12.y), 0.92388f * r_1);
+        pulse = 1f + 0.029f * sin(8.2f * unnamed.uT + 1.7f * vUV_1.x) + 0.018f * sin(12.7f * unnamed.uT);
         bulb = vec3<f32>(0.043f, 0.116f * pulse, 0.043f);
         p_7 = (glass - vec3<f32>(0f, -0.048f, 0f)) / bulb;
         d_1 = ray_4 / bulb;
         nearest = p_7 - d_1 * max(0f, dot(p_7, d_1) / dot(d_1, d_1));
         dist2_ = dot(nearest, nearest);
-        lit = max(unnamed.uLanternOn, 0.4f * (1f - smoothstep(-0.09f, 0.105f, unnamed.uSunDir[1u])));
-        rim_2 = smoothstep(0f, 0.16f, min(edge_5[0u], edge_5[1u]));
+        lit = max(unnamed.uLanternOn, 0.4f * (1f - smoothstep(-0.09f, 0.105f, unnamed.uSunDir.y)));
+        rim_2 = smoothstep(0f, 0.16f, min(edge_5.x, edge_5.y));
         stoneNoiseP56 = uv_12 * vec2<f32>(4.1f, 2.7f) + vec2<f32>(8.7f * a, 0f);
         let stoneNoiseSample56 = stoneNoise(&stoneNoiseP56);
         veil_1 = stoneNoiseSample56;
-        soot = (0.57f + 0.37f * rim_2 - 0.28f * smoothstep(0.58f, 0.97f, uv_12[1u] + 0.13f * veil_1)) * (0.87f + 0.2f * veil_1);
+        soot = (0.57f + 0.37f * rim_2 - 0.28f * smoothstep(0.58f, 0.97f, uv_12.y + 0.13f * veil_1)) * (0.87f + 0.2f * veil_1);
         wick_1 = exp(-1.85f * dist2_);
         halo = exp(-0.16f * dist2_);
         alb_1 = vec3<f32>(0.062f, 0.047f, 0.031f) * soot;
@@ -2457,37 +2457,37 @@ fn shadeVessel() {
         specK_1 = 0.13f;
     } else if (vM_1 == 38f) {
         alb_1 = vec3<f32>(0.029f, 0.019f, 0.009f);
-        emit = vec3<f32>(2.35f, 1.06f, 0.3f) * unnamed.uSecondLamp[3u];
+        emit = vec3<f32>(2.35f, 1.06f, 0.3f) * unnamed.uSecondLamp.w;
     } else if (vM_1 == 23f) {
         let uModelValue2 = unnamed.uModel;
         view_2 = transpose(mat3x3<f32>(uModelValue2[0].xyz, uModelValue2[1].xyz, uModelValue2[2].xyz)) * V_2;
-        behind = vec2<f32>(vUV_1[0u] - 0.32f, (vC_1[1u] - 0.55f) * 0.54f) - view_2.xy * 0.44f / vec2(max(0.35f, abs(view_2[2u])));
+        behind = vec2<f32>(vUV_1.x - 0.32f, (vC_1.y - 0.55f) * 0.54f) - view_2.xy * 0.44f / vec2(max(0.35f, abs(view_2.z)));
         behind = behind * vec2<f32>(1.8f, 2.8f);
         pool = 1f / (1f + dot(behind, behind));
         edge_6 = min(vC_1.xy, vec2(1f) - vC_1.xy);
-        clear_1 = vC_1[2u] * mix(0.63f, 1f, smoothstep(0.012f, 0.16f, min(edge_6[0u], edge_6[1u])));
-        evening_1 = 1f - smoothstep(-0.09f, 0.19f, unnamed.uSunDir[1u]);
+        clear_1 = vC_1.z * mix(0.63f, 1f, smoothstep(0.012f, 0.16f, min(edge_6.x, edge_6.y)));
+        evening_1 = 1f - smoothstep(-0.09f, 0.19f, unnamed.uSunDir.y);
         grazing_3 = pow(1f - max(0f, dot(N_2, V_2)), 3f);
-        ripple = 0.5f + 0.5f * sin(vUV_1[0u] * 38f + 1.3f * sin(vUV_1[1u] * 15f));
+        ripple = 0.5f + 0.5f * sin(vUV_1.x * 38f + 1.3f * sin(vUV_1.y * 15f));
         alb_1 = vec3<f32>(0.061f, 0.073f, 0.069f);
         emit = (vec3<f32>(0.53f, 0.17f, 0.035f) + vec3<f32>(1.25f, 0.6f, 0.196f) * pool * pool) * clear_1 * evening_1 * (1f + 0.22f * unnamed.uLanternOn) + mix(unnamed.uAmbBot, unnamed.uAmbTop, vec3(0.7f)) * (0.011f + 0.095f * grazing_3) * (0.7f + 0.3f * ripple);
         gloss_1 = 54f;
         specK_1 = 0.12f;
     } else if (vM_1 == 45f) {
         uv_13 = vUV_1;
-        localY = vW_1[1u] - unnamed.uModel[3][1u];
+        localY = vW_1.y - unnamed.uModel[3][1u];
         stoneNoiseP57 = uv_13 * vec2<f32>(0.94f, 3.1f);
         let stoneNoiseSample57 = stoneNoise(&stoneNoiseP57);
         bend_2 = stoneNoiseSample57;
         poreUV_1 = uv_13 * vec2<f32>(4.1f, 70f) + vec2(2.6f * bend_2);
-        fine_3 = 1f - smoothstep(0.15f, 0.65f, max(fwidth(poreUV_1[0u]), fwidth(poreUV_1[1u])));
+        fine_3 = 1f - smoothstep(0.15f, 0.65f, max(fwidth(poreUV_1.x), fwidth(poreUV_1.y)));
         stoneNoiseP58 = poreUV_1;
         let stoneNoiseSample58 = stoneNoise(&stoneNoiseP58);
         pores_2 = mix(0.5f, stoneNoiseSample58, fine_3);
         stoneNoiseP59 = uv_13 * vec2<f32>(9f, 2.2f) + vec2(0.8f * bend_2);
         let stoneNoiseSample59 = stoneNoise(&stoneNoiseP59);
         brush = stoneNoiseSample59;
-        paint = smoothstep(0.06f, 0.16f, max(vC_1[0u], vC_1[1u]));
+        paint = smoothstep(0.06f, 0.16f, max(vC_1.x, vC_1.y));
         stoneNoiseP60 = uv_13 * vec2<f32>(7.3f, 0.55f) + vec2(0.4f * bend_2);
         let stoneNoiseSample60 = stoneNoise(&stoneNoiseP60);
         runs = stoneNoiseSample60;
@@ -2515,7 +2515,7 @@ fn shadeVessel() {
         envK = mix(0.5f, 1f, paint);
     } else if (vM_1 == 44f) {
         uv_14 = vUV_1;
-        red = smoothstep(0.4f, 0.14f, vC_1[1u]);
+        red = smoothstep(0.4f, 0.14f, vC_1.y);
         stoneNoiseP64 = uv_14 * vec2<f32>(0.55f, 0.21f);
         let stoneNoiseSample64 = stoneNoise(&stoneNoiseP64);
         wash_1 = stoneNoiseSample64;
@@ -2529,8 +2529,8 @@ fn shadeVessel() {
         let stoneNoiseSample67 = stoneNoise(&stoneNoiseP67);
         runEdge = stoneNoiseSample67;
         streak_1 = smoothstep(0.52f, 0.8f, 0.46f * runs_1 + 0.3f * runEdge + 0.24f * wash_1);
-        belowGallery = smoothstep(12.6f, 17.6f, uv_14[1u]) * (1f - smoothstep(17.9f, 18.2f, uv_14[1u]));
-        foot = 1f - smoothstep(0.6f, 3.4f, uv_14[1u]);
+        belowGallery = smoothstep(12.6f, 17.6f, uv_14.y) * (1f - smoothstep(17.9f, 18.2f, uv_14.y));
+        foot = 1f - smoothstep(0.6f, 3.4f, uv_14.y);
         stoneNoiseP68 = uv_14 * vec2<f32>(1.3f, 2.9f) + vec2(7f);
         let stoneNoiseSample68 = stoneNoise(&stoneNoiseP68);
         soot_1 = smoothstep(0.46f, 0.78f, stoneNoiseSample68);
@@ -2563,7 +2563,7 @@ fn shadeVessel() {
         envK = 1f;
     } else if (vM_1 > 2.5f) && (vM_1 < 3.5f) {
         if (vM_1 == 3.25f) {
-            local_11 = unnamed.uSecondLamp[3u];
+            local_11 = unnamed.uSecondLamp.w;
         } else {
             local_11 = unnamed.uLanternOn;
         }
@@ -2578,7 +2578,7 @@ fn shadeVessel() {
         if (length(glass_1) < 0.45f) {
             offset_1 = length(glass_1 - V_2 * max(dot(glass_1, V_2), 0f));
             wick_2 = exp(-1120f * offset_1 * offset_1);
-            emit = unnamed.uLanternCol * strength * (0.3f + 1.12f * max(dot(N_2, V_2), 0f) + 2.9f * wick_2) * (0.47f + 0.65f * vC_1[0u]);
+            emit = unnamed.uLanternCol * strength * (0.3f + 1.12f * max(dot(N_2, V_2), 0f) + 2.9f * wick_2) * (0.47f + 0.65f * vC_1.x);
             gloss_1 = 67f;
             specK_1 = 0.2f;
         } else {
@@ -2594,7 +2594,7 @@ fn shadeVessel() {
         // carries the sky on its flank instead of ending in a matte edge. The ray
         // just below the horizon meets the neighbouring sea, as on a wet flank.
         skyRay = reflect(-V_2, N_2);
-        skyUv = vec2<f32>(atan2(skyRay[0u], skyRay[2u]) / 6.2831855f + 0.5f, asin(clamp(skyRay[1u], 0f, 1f)) / 1.5707963f);
+        skyUv = vec2<f32>(atan2(skyRay.x, skyRay.z) / 6.2831855f + 0.5f, asin(clamp(skyRay.y, 0f, 1f)) / 1.5707963f);
         stoneNoiseP72 = vUV_1 * vec2<f32>(1.6f, 0.64f);
         let stoneNoiseSample72 = stoneNoise(&stoneNoiseP72);
         slick = stoneNoiseSample72;
@@ -2610,7 +2610,7 @@ fn shadeVessel() {
             // cloud. A repair or doubled seam scatters much less than a single ply.
             sheet = stoneNoiseSample73;
             grazing_4 = 1f - clamp(dot(V_2, N_2), 0f, 1f);
-            wet_3 = (0.78f + 0.22f * sheet) * (0.17f + 0.64f * grazing_4 * grazing_4 + 0.26f * clamp(vC_1[0u], 0f, 1f));
+            wet_3 = (0.78f + 0.22f * sheet) * (0.17f + 0.64f * grazing_4 * grazing_4 + 0.26f * clamp(vC_1.x, 0f, 1f));
             emit = emit + vec3<f32>(0.0018f, 0.026f, 0.044f) * wet_3 * unnamed.uWhaleGlow;
         }
         gloss_1 = 62f;
@@ -2622,8 +2622,8 @@ fn shadeVessel() {
         specK_1 = 0.018f;
     } else if (vM_1 == 7.375f) {
         p_8 = vUV_1 * 2f - vec2(1f);
-        p_8[1u] = p_8[1u] + 0.14f * p_8[0u];
-        seed_2 = vC_1[2u];
+        p_8.y = p_8.y + 0.14f * p_8.x;
+        seed_2 = vC_1.z;
         uv_15 = p_8 + vec2(seed_2 * 19.3f);
         stoneNoiseP74 = uv_15 * 3.7f;
         let stoneNoiseSample74 = stoneNoise(&stoneNoiseP74);
@@ -2631,15 +2631,15 @@ fn shadeVessel() {
         stoneNoiseP75 = uv_15 * 9.7f + vec2(clusters);
         let stoneNoiseSample75 = stoneNoise(&stoneNoiseP75);
         twigs = stoneNoiseSample75;
-        pixel_1 = max(fwidth(p_8[0u]), fwidth(p_8[1u]));
+        pixel_1 = max(fwidth(p_8.x), fwidth(p_8.y));
         stoneNoiseP76 = uv_15 * 25f;
         let stoneNoiseSample76 = stoneNoise(&stoneNoiseP76);
         needles = mix(stoneNoiseSample76, 0.5f, smoothstep(0.025f, 0.12f, pixel_1));
         side_1 = mix(-1f, 1f, step(0.5f, seed_2));
-        x_1 = p_8[0u] * side_1;
-        a_1 = vec2<f32>(x_1 + 0.44f, p_8[1u] + 0.09f + 0.18f * x_1) * vec2<f32>(1.65f, 2.35f);
-        b = vec2<f32>(x_1 - 0.015f, p_8[1u] - 0.18f - 0.28f * x_1) * vec2<f32>(1.85f, 1.88f);
-        c_1 = vec2<f32>(x_1 - 0.5f, p_8[1u] + 0.13f - 0.12f * x_1) * vec2<f32>(2.12f, 2.5f);
+        x_1 = p_8.x * side_1;
+        a_1 = vec2<f32>(x_1 + 0.44f, p_8.y + 0.09f + 0.18f * x_1) * vec2<f32>(1.65f, 2.35f);
+        b = vec2<f32>(x_1 - 0.015f, p_8.y - 0.18f - 0.28f * x_1) * vec2<f32>(1.85f, 1.88f);
+        c_1 = vec2<f32>(x_1 - 0.5f, p_8.y + 0.13f - 0.12f * x_1) * vec2<f32>(2.12f, 2.5f);
         outline = 1f - min(dot(a_1, a_1), min(dot(b, b), dot(c_1, c_1)));
         density = outline + 0.69f * (clusters - 0.52f) + 0.58f * (twigs - 0.49f) + 0.31f * (needles - 0.47f);
         let densityValue = (density < 0.07f);
@@ -2652,23 +2652,23 @@ fn shadeVessel() {
         if conditionValue22 {
             discard;
         }
-        crown_2 = smoothstep(-0.68f, 0.82f, p_8[1u] + 0.76f * (clusters - 0.51f));
+        crown_2 = smoothstep(-0.68f, 0.82f, p_8.y + 0.76f * (clusters - 0.51f));
         tips = 0.47f * crown_2 + 0.24f * twigs + 0.15f * needles + 0.12f * seed_2;
         alb_1 = mix(vec3<f32>(0.013f, 0.03f, 0.023f), vec3<f32>(0.099f, 0.14f, 0.073f), vec3(tips * (0.68f + 0.32f * crown_2)));
         interior = smoothstep(0.2f, 0.88f, density) * (1f - 0.56f * crown_2);
         alb_1 = alb_1 * (0.69f + 0.26f * crown_2);
-        N_2 = normalize(vec3<f32>(0.7f * vN_1[0u], 0.41f + 0.53f * vN_1[1u] - 0.7f * interior, 0.7f * vN_1[2u]));
+        N_2 = normalize(vec3<f32>(0.7f * vN_1.x, 0.41f + 0.53f * vN_1.y - 0.7f * interior, 0.7f * vN_1.z));
         trans = (1f - smoothstep(0.19f, 0.64f, density)) * (0.47f + 0.53f * crown_2) * unnamed.uPineDawn;
         gloss_1 = 4f;
         specK_1 = 0.012f;
     } else if (vM_1 == 7.484375f) {
-        seed_3 = vC_1[2u];
+        seed_3 = vC_1.z;
         retreat = smoothstep(1350f + 90f * seed_3, 1690f + 70f * seed_3, length(unnamed.uCamPos.xz - vW_1.xz));
         if (retreat > 0.995f) {
             discard;
         }
-        height_4 = vUV_1[1u] / (1f - 0.6f * retreat);
-        spread = (vUV_1[0u] * 2f - 1f) / (1f - retreat);
+        height_4 = vUV_1.y / (1f - 0.6f * retreat);
+        spread = (vUV_1.x * 2f - 1f) / (1f - retreat);
         aa_5 = max(fwidth(height_4), fwidth(spread));
         uv_16 = vec2<f32>(spread, height_4) + vec2(seed_3 * 23.1f);
         stoneNoiseP77 = uv_16 * vec2<f32>(3.4f, 4.7f);
@@ -2707,8 +2707,8 @@ fn shadeVessel() {
         specK_1 = 0.005f;
     } else if (vM_1 == 7.46875f) {
         p_9 = vUV_1 * 2f - vec2(1f);
-        seed_4 = vC_1[2u];
-        aa_6 = max(fwidth(p_9[0u]), fwidth(p_9[1u]));
+        seed_4 = vC_1.z;
+        aa_6 = max(fwidth(p_9.x), fwidth(p_9.y));
         uv_17 = p_9 + vec2(seed_4 * 21.72f);
         stoneNoiseP79 = uv_17 * 3.7f;
         let stoneNoiseSample79 = stoneNoise(&stoneNoiseP79);
@@ -2732,7 +2732,7 @@ fn shadeVessel() {
         if conditionValue24 {
             discard;
         }
-        top_1 = smoothstep(-0.64f, 0.84f, p_9[1u] + 0.69f * (cluster - 0.53f));
+        top_1 = smoothstep(-0.64f, 0.84f, p_9.y + 0.69f * (cluster - 0.53f));
         shade_1 = mix(vec3<f32>(0.011f, 0.028f, 0.018f), vec3<f32>(0.034f, 0.035f, 0.018f), vec3(smoothstep(0.43f, 0.91f, seed_4)));
         tips_2 = mix(vec3<f32>(0.074f, 0.128f, 0.054f), vec3<f32>(0.155f, 0.146f, 0.06f), vec3(smoothstep(0.29f, 0.96f, seed_4)));
         alb_1 = mix(shade_1, tips_2, vec3(top_1 * (0.39f + 0.58f * leaf))) * (0.76f + 0.43f * cluster);
@@ -2742,17 +2742,17 @@ fn shadeVessel() {
         specK_1 = 0.009f;
     } else if (vM_1 == 7.4375f) {
         p_10 = vUV_1 * 2f - vec2(1f);
-        uv_18 = p_10 + vec2(vC_1[2u] * 21.72f);
+        uv_18 = p_10 + vec2(vC_1.z * 21.72f);
         stoneNoiseP81 = uv_18 * 3.45f;
         let stoneNoiseSample81 = stoneNoise(&stoneNoiseP81);
         bough_1 = stoneNoiseSample81;
         stoneNoiseP82 = uv_18 * 8.2f + vec2(bough_1);
         let stoneNoiseSample82 = stoneNoise(&stoneNoiseP82);
         sprays = stoneNoiseSample82;
-        footprint = max(fwidth(p_10[0u]), fwidth(p_10[1u]));
+        footprint = max(fwidth(p_10.x), fwidth(p_10.y));
         sprays = mix(sprays, 0.5f, smoothstep(0.045f, 0.16f, footprint));
-        left_1 = (p_10 - vec2<f32>(-0.42f, 0.16f - 0.22f * vC_1[2u])) * vec2<f32>(1.79f, 1.39f);
-        right_1 = (p_10 - vec2<f32>(0.35f, 0.2f * vC_1[2u])) * vec2<f32>(1.57f, 1.21f);
+        left_1 = (p_10 - vec2<f32>(-0.42f, 0.16f - 0.22f * vC_1.z)) * vec2<f32>(1.79f, 1.39f);
+        right_1 = (p_10 - vec2<f32>(0.35f, 0.2f * vC_1.z)) * vec2<f32>(1.57f, 1.21f);
         outline_1 = 1f - min(dot(left_1, left_1), dot(right_1, right_1)) + 0.85f * (bough_1 - 0.51f) + 0.64f * (sprays - 0.5f);
         let outline1Value = (outline_1 < 0.09f);
         conditionValue26 = outline1Value;
@@ -2764,27 +2764,27 @@ fn shadeVessel() {
         if conditionValue26 {
             discard;
         }
-        sunlit = smoothstep(-0.89f, 0.82f, p_10[1u] + 0.78f * (bough_1 - 0.49f)) * (0.38f + 0.55f * sprays);
+        sunlit = smoothstep(-0.89f, 0.82f, p_10.y + 0.78f * (bough_1 - 0.49f)) * (0.38f + 0.55f * sprays);
         stoneNoiseP83 = uv_18 * vec2<f32>(22f, 27f) + vec2<f32>(1.3f * bough_1, 0.75f * sprays);
         let stoneNoiseSample83 = stoneNoise(&stoneNoiseP83);
         leaflets = stoneNoiseSample83;
         sunlit = sunlit + 0.18f * (leaflets - 0.5f) * (1f - smoothstep(0.025f, 0.085f, footprint));
-        shade_2 = mix(vec3<f32>(0.011f, 0.029f, 0.024f), vec3<f32>(0.024f, 0.039f, 0.019f), vec3(vC_1[2u]));
-        tips_3 = mix(vec3<f32>(0.077f, 0.13f, 0.058f), vec3<f32>(0.134f, 0.161f, 0.066f), vec3(vC_1[2u]));
+        shade_2 = mix(vec3<f32>(0.011f, 0.029f, 0.024f), vec3<f32>(0.024f, 0.039f, 0.019f), vec3(vC_1.z));
+        tips_3 = mix(vec3<f32>(0.077f, 0.13f, 0.058f), vec3<f32>(0.134f, 0.161f, 0.066f), vec3(vC_1.z));
         alb_1 = mix(shade_2, tips_3, vec3(sunlit)) * (0.78f + 0.34f * bough_1);
         N_2 = normalize(vec3<f32>(0f, 0.47f, 0f) + vN_1 * 0.83f);
         trans = 0.075f * sunlit * (1f - smoothstep(0.18f, 0.65f, outline_1));
         gloss_1 = 5f;
         specK_1 = 0.01f;
     } else if (vM_1 == 8.4375f) {
-        face_3 = vec2<f32>(dot(vUV_1, vec2<f32>(0.91f, 0.414f)), vW_1[1u] - 0.28f * vUV_1[1u]);
+        face_3 = vec2<f32>(dot(vUV_1, vec2<f32>(0.91f, 0.414f)), vW_1.y - 0.28f * vUV_1.y);
         stoneNoiseP84 = face_3 * vec2<f32>(0.27f, 0.61f);
         let stoneNoiseSample84 = stoneNoise(&stoneNoiseP84);
         split_4 = stoneNoiseSample84;
         stoneNoiseP85 = face_3 * vec2<f32>(0.64f, 0.25f) + vec2(0.88f * split_4);
         let stoneNoiseSample85 = stoneNoise(&stoneNoiseP85);
         stain = stoneNoiseSample85;
-        folia = vec2<f32>(face_3[0u], 0.32f * face_3[0u] + face_3[1u] + 0.51f * split_4);
+        folia = vec2<f32>(face_3.x, 0.32f * face_3.x + face_3.y + 0.51f * split_4);
         stoneNoiseP86 = folia * vec2<f32>(1.3f, 6.2f);
         let stoneNoiseSample86 = stoneNoise(&stoneNoiseP86);
         bed_1 = stoneNoiseSample86;
@@ -2792,9 +2792,9 @@ fn shadeVessel() {
         let stoneNoiseSample87 = stoneNoise(&stoneNoiseP87);
         grit_1 = stoneNoiseSample87;
         seam_3 = 1f - smoothstep(0.025f, 0.17f, abs(bed_1 - 0.53f));
-        resolve_1 = 1f - smoothstep(0.11f, 0.36f, fwidth(folia[1u]));
+        resolve_1 = 1f - smoothstep(0.11f, 0.36f, fwidth(folia.y));
         pores_3 = smoothstep(0.62f, 0.87f, grit_1) * resolve_1;
-        cleavage = vec2<f32>(face_3[0u] - 0.23f * face_3[1u], face_3[1u] + 0.49f * face_3[0u]);
+        cleavage = vec2<f32>(face_3.x - 0.23f * face_3.y, face_3.y + 0.49f * face_3.x);
         stoneNoiseP88 = cleavage * vec2<f32>(1.37f, 0.21f) + vec2(0.39f * split_4);
         let stoneNoiseSample88 = stoneNoise(&stoneNoiseP88);
         fault_1 = stoneNoiseSample88;
@@ -2815,8 +2815,8 @@ fn shadeVessel() {
         slope_3 = (tx_3 * dpdx(relief_3) + ty_3 * dpdy(relief_3)) * sign(det_4) / vec3(max(0.00001f, abs(det_4)));
         N_2 = normalize(N_2 - slope_3 * 0.78f / vec3(1f + 0.75f * length(slope_3)));
         wetLedgeLocal = vUV_1;
-        wetLedgeHeight = vW_1[1u];
-        wetLedgeUp = N_2[1u];
+        wetLedgeHeight = vW_1.y;
+        wetLedgeUp = N_2.y;
         wetLedgeGrain = split_4;
         let wetLedgeSample = wetLedge(&wetLedgeLocal, &wetLedgeHeight, &wetLedgeUp, &wetLedgeGrain);
         tide = wetLedgeSample;
@@ -2825,7 +2825,7 @@ fn shadeVessel() {
         alb_1 = mix(alb_1, alb_1 * vec3<f32>(1.12f, 1.04f, 0.94f), vec3(rind));
         alb_1 = alb_1 * (0.72f + 0.31f * streak_2 + 0.27f * chips_1);
         alb_1 = alb_1 + vec3<f32>(0.072f, 0.074f, 0.067f) * salt_2 * (0.4f + 0.6f * grit_1);
-        let vW11uValue = vW_1[1u];
+        let vW11uValue = vW_1.y;
         let stainValue = stain;
         stoneNoiseP91 = face_3 * 1.48f + vec2(0.7f * split_4);
         let stoneNoiseSample91 = stoneNoise(&stoneNoiseP91);
@@ -2834,7 +2834,7 @@ fn shadeVessel() {
         alb_1 = alb_1 * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.36f, 0.44f, 0.39f), vec3(tide));
         // The full rock wall sees the low western opening under the cloud deck.
         // Rims tilted toward that opening catch more sky than a carved undercut.
-        opening = normalize(vec3<f32>(unnamed.uSunDir[0u], 0.46f, unnamed.uSunDir[2u] + 0.42f));
+        opening = normalize(vec3<f32>(unnamed.uSunDir.x, 0.46f, unnamed.uSunDir.z + 0.42f));
         raking = max(0f, dot(N_2, opening));
         ledgeSkyNormal = N_2;
         ledgeSkyView = V_2;
@@ -2845,7 +2845,7 @@ fn shadeVessel() {
         specK_1 = mix(0.004f, 0.044f, tide);
         envK = mix(0.15f, 1f, tide);
     } else if (vM_1 > 7.5f) && (vM_1 < 8.5f) {
-        uv_19 = vec2<f32>(dot(vUV_1, vec2<f32>(0.87f, 0.49f)), vW_1[1u] + 0.29f * dot(vUV_1, vec2<f32>(-0.49f, 0.87f)));
+        uv_19 = vec2<f32>(dot(vUV_1, vec2<f32>(0.87f, 0.49f)), vW_1.y + 0.29f * dot(vUV_1, vec2<f32>(-0.49f, 0.87f)));
         stoneNoiseP92 = uv_19 * 0.36f;
         let stoneNoiseSample92 = stoneNoise(&stoneNoiseP92);
         erosion = stoneNoiseSample92;
@@ -2853,16 +2853,16 @@ fn shadeVessel() {
         let stoneNoiseSample93 = stoneNoise(&stoneNoiseP93);
         chip = stoneNoiseSample93;
         if (vM_1 == 8.375f) {
-            alb_1 = vec3<f32>(0.56f, 0.53f, 0.426f) * vC_1[0u];
-            vaultShade = vC_1[1u];
-            axis = vec2<f32>(0.470626f, 0.882333f) * vC_1[2u];
-            mouth = vec2<f32>(dot(unnamed.uSunDir.xz, axis), dot(unnamed.uMoonDir.xz, axis)) - vec2<f32>(unnamed.uSunDir[1u], unnamed.uMoonDir[1u]) * 0.8f;
+            alb_1 = vec3<f32>(0.56f, 0.53f, 0.426f) * vC_1.x;
+            vaultShade = vC_1.y;
+            axis = vec2<f32>(0.470626f, 0.882333f) * vC_1.z;
+            mouth = vec2<f32>(dot(unnamed.uSunDir.xz, axis), dot(unnamed.uMoonDir.xz, axis)) - vec2<f32>(unnamed.uSunDir.y, unnamed.uMoonDir.y) * 0.8f;
             vaultLight = mix(vec2<f32>(1f, 1f), smoothstep(vec2(0.03f), vec2(0.74f), mouth), vec2(vaultShade));
         }
         relief_4 = 0.17f * erosion + 0.09f * chip;
         if (vM_1 > 8.1f) {
             limestoneBedsLocal = vUV_1;
-            limestoneBedsHeight = vW_1[1u];
+            limestoneBedsHeight = vW_1.y;
             limestoneBedsNormal = N_2;
             limestoneBedsAlbedo = alb_1;
             let limestoneBedsSample = limestoneBeds(&limestoneBedsLocal, &limestoneBedsHeight, &limestoneBedsNormal, &limestoneBedsAlbedo);
@@ -2878,14 +2878,14 @@ fn shadeVessel() {
             // Resistant beds split along an inclined bedding plane. Tarnish and
             // isolated flaked surfaces remain legible past the fine grains.
             block = stoneNoiseSample94;
-            bed_2 = 0.37f * vW_1[1u] + dot(vUV_1, vec2<f32>(0.087f, -0.053f)) + 0.63f * block;
+            bed_2 = 0.37f * vW_1.y + dot(vUV_1, vec2<f32>(0.087f, -0.053f)) + 0.63f * block;
             rim_3 = abs(fract(bed_2) - 0.46f);
             joint = (1f - smoothstep(0.018f, 0.105f + fwidth(bed_2), rim_3)) * smoothstep(0.31f, 0.68f, block);
             alb_1 = alb_1 * (mix(vec3<f32>(0.44f, 0.45f, 0.42f), vec3<f32>(0.92f, 0.79f, 0.61f), vec3(smoothstep(0.21f, 0.76f, 0.52f * block + 0.32f * chip + 0.16f * erosion))) * (1f - 0.36f * joint));
             relief_4 = 0.17f * block + 0.061f * chip - 0.065f * joint;
         }
         if (vM_1 == 8.0625f) {
-            bed_3 = vec2<f32>(uv_19[0u] * 0.89f, uv_19[1u] * 3.7f + 0.9f * erosion);
+            bed_3 = vec2<f32>(uv_19.x * 0.89f, uv_19.y * 3.7f + 0.9f * erosion);
             stoneNoiseP95 = bed_3;
             let stoneNoiseSample95 = stoneNoise(&stoneNoiseP95);
             fissure = abs(stoneNoiseSample95 - 0.48f);
@@ -2904,8 +2904,8 @@ fn shadeVessel() {
         slope_4 = (tx_4 * dpdx(relief_4) + ty_4 * dpdy(relief_4)) * sign(det_5) / vec3(max(0.00001f, abs(det_5)));
         N_2 = normalize(N_2 - slope_4 / vec3(1f + 0.55f * length(slope_4)));
         wetLedgeLocal2 = vUV_1;
-        wetLedgeHeight2 = vW_1[1u];
-        wetLedgeUp2 = N_2[1u];
+        wetLedgeHeight2 = vW_1.y;
+        wetLedgeUp2 = N_2.y;
         wetLedgeGrain2 = erosion;
         let wetLedgeSample2 = wetLedge(&wetLedgeLocal2, &wetLedgeHeight2, &wetLedgeUp2, &wetLedgeGrain2);
         tide_1 = wetLedgeSample2;
@@ -2925,7 +2925,7 @@ fn shadeVessel() {
         gloss_1 = 4f;
         specK_1 = 0.02f;
     }
-    if ((((((((((vM_1 == 1f) && (unnamed.uCanvasMetres[0u] == 0f)) || (vM_1 == 5f)) || (vM_1 == 15f)) || (vM_1 == 40f)) || (vM_1 == 46f)) || (vM_1 == 31f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 19f)) || (vM_1 == 22f) {
+    if ((((((((((vM_1 == 1f) && (unnamed.uCanvasMetres.x == 0f)) || (vM_1 == 5f)) || (vM_1 == 15f)) || (vM_1 == 40f)) || (vM_1 == 46f)) || (vM_1 == 31f)) || (vM_1 == 17f)) || (vM_1 == 18f)) || (vM_1 == 19f)) || (vM_1 == 22f) {
         dx_5 = dpdx(vW_1);
         dy_5 = dpdy(vW_1);
         across_1 = cross(dy_5, N_2);
@@ -2988,8 +2988,8 @@ fn shadeVessel() {
     hemi = hemi * (1f - 0.88f * vaultShade) + unnamed.uAmbTop * vec3<f32>(0.034f, 0.25f, 0.235f) * vaultShade;
     let vW1Value2 = vW_1;
     let uCamPosValue = unnamed.uCamPos;
-    let uSunCol0uValue = unnamed.uSunCol[0u];
-    let uMoonCol0uValue = unnamed.uMoonCol[0u];
+    let uSunCol0uValue = unnamed.uSunCol.x;
+    let uMoonCol0uValue = unnamed.uMoonCol.x;
     cloudLightAtRel = vW1Value2 - uCamPosValue;
     cloudLightAtSun = L;
     cloudLightAtMoon = unnamed.uMoonDir;
@@ -3003,8 +3003,8 @@ fn shadeVessel() {
     solidLightAtMoon = unnamed.uMoonDir;
     let solidLightAtSample = solidLightAt(&solidLightAtWorld, &solidLightAtNormal, &solidLightAtSun, &solidLightAtMoon);
     direct = cloudsValue * solidLightAtSample;
-    if (unnamed.uReliefSurvey[0u] > 0f) {
-        moonlit = (unnamed.uMoonCol[0u] > unnamed.uSunCol[0u]);
+    if (unnamed.uReliefSurvey.x > 0f) {
+        moonlit = (unnamed.uMoonCol.x > unnamed.uSunCol.x);
         let vW1Value3 = vW_1;
         let uModelValue3 = unnamed.uModel[3];
         if moonlit {
@@ -3013,29 +3013,29 @@ fn shadeVessel() {
             local_14 = L;
         }
         coastalVisibilitySite = vW1Value3.xz - uModelValue3.xz;
-        coastalVisibilityHeight = vW_1[1u];
+        coastalVisibilityHeight = vW_1.y;
         coastalVisibilityLight = local_14;
         let coastalVisibilitySample = coastalVisibility(&coastalVisibilitySite, &coastalVisibilityHeight, &coastalVisibilityLight);
         visibility = coastalVisibilitySample;
-        hemi = hemi * visibility[0u];
+        hemi = hemi * visibility.x;
         if moonlit {
-            local_15 = vec2<f32>(1f, visibility[1u]);
+            local_15 = vec2<f32>(1f, visibility.y);
         } else {
-            local_15 = vec2<f32>(visibility[1u], 1f);
+            local_15 = vec2<f32>(visibility.y, 1f);
         }
         direct = direct * local_15;
     }
-    sunlight = unnamed.uSunCol * direct[0u] * vaultLight[0u];
-    moonlight = unnamed.uMoonCol * direct[1u] * vaultLight[1u];
+    sunlight = unnamed.uSunCol * direct.x * vaultLight.x;
+    moonlight = unnamed.uMoonCol * direct.y * vaultLight.y;
     if cloth {
-        local_16 = smoothstep(0.12f, 0.45f, (unnamed.uCanvasColor[0u] - unnamed.uCanvasColor[2u]) / max(0.035f, unnamed.uCanvasColor[0u]));
+        local_16 = smoothstep(0.12f, 0.45f, (unnamed.uCanvasColor.x - unnamed.uCanvasColor.z) / max(0.035f, unnamed.uCanvasColor.x));
     } else {
         local_16 = 0f;
     }
     // Sunlight is an irradiance; dark dyed flax and cured palm scatter only
     // part of it back from the fibres. Keep skylight lifting the shaded folds.
     dye = local_16;
-    if cloth && (unnamed.uCanvasMetres[0u] > 0f) {
+    if cloth && (unnamed.uCanvasMetres.x > 0f) {
         local_17 = 0.56f;
     } else {
         local_17 = mix(1f, select(0.48f, 0.88f, (unnamed.uRigKind == 4f)), dye);
@@ -3047,11 +3047,11 @@ fn shadeVessel() {
     let rubbedOakValue = rubbedOak;
     vesselHull = (phi9560Value || rubbedOakValue);
     let sampleValue = (vesselHull || cloth);
-    let conditionValue86 = sampleValue && (vW_1[1u] > -0.6f);
-    if conditionValue86 && (vW_1[1u] < 8.5f) {
-        nearSea = exp(-max(vW_1[1u], 0f) * select(0.62f, 0.34f, cloth));
-        seaFace = smoothstep(-0.22f, 0.82f, -N_2[1u] * select(0.82f, 0.65f, cloth) + select(0.24f, 0.35f, cloth));
-        sunLift = max(0f, L[1u]) * clouds[0u];
+    let conditionValue86 = sampleValue && (vW_1.y > -0.6f);
+    if conditionValue86 && (vW_1.y < 8.5f) {
+        nearSea = exp(-max(vW_1.y, 0f) * select(0.62f, 0.34f, cloth));
+        seaFace = smoothstep(-0.22f, 0.82f, -N_2.y * select(0.82f, 0.65f, cloth) + select(0.24f, 0.35f, cloth));
+        sunLift = max(0f, L.y) * clouds.x;
         seaBounce = (unnamed.uWaterCol * (unnamed.uSunCol * sunLift * 1.15f + unnamed.uAmbTop * 0.52f) + unnamed.uAmbTop * 0.14f
             * (0.35f + 0.65f * sunLift)) * (1f - 0.82f * vaultShade);
         causticMod = 1f;
@@ -3060,13 +3060,13 @@ fn shadeVessel() {
         if (vesselHullValue2 && (sunLiftValue > 0.04f)) {
             // Integer wave counts keep the reflected patches fixed through a 256 m rebase.
             wp = vW_1.xz * 0.024543693f;
-            rise = 0.45f * vW_1[1u];
-            c1_ = sin(dot(wp, vec2<f32>(133f, 82f)) + 3.4f * rise - unnamed.uT * 2.3f + sin(wp[1u] * 107f + 1.7f * rise + unnamed.uT
+            rise = 0.45f * vW_1.y;
+            c1_ = sin(dot(wp, vec2<f32>(133f, 82f)) + 3.4f * rise - unnamed.uT * 2.3f + sin(wp.y * 107f + 1.7f * rise + unnamed.uT
                 * 1.4f));
-            c2_ = sin(dot(wp, vec2<f32>(-88f, 158f)) + 1.1f * rise + unnamed.uT * 1.9f + sin(wp[0u] * 120f + 1.9f * rise - unnamed.uT
+            c2_ = sin(dot(wp, vec2<f32>(-88f, 158f)) + 1.1f * rise + unnamed.uT * 1.9f + sin(wp.x * 120f + 1.9f * rise - unnamed.uT
                 * 1.2f));
             caustic = smoothstep(0.18f, 0.92f, 0.5f + 0.28f * c1_ + 0.28f * c2_);
-            causticMod = causticMod + 0.55f * caustic * exp(-max(vW_1[1u], 0f) * 0.9f) * direct[0u];
+            causticMod = causticMod + 0.55f * caustic * exp(-max(vW_1.y, 0f) * 0.9f) * direct.x;
         }
         col = col + alb_1 * seaBounce * seaFace * nearSea * causticMod * select(0.46f, 0.3f, cloth);
     }
@@ -3074,8 +3074,8 @@ fn shadeVessel() {
     // The sheltered candle leaves a smaller pool on the table and nearby boards.
     toCandle = unnamed.uSecondLamp.xyz - vW_1;
     deckLight = unnamed.uLanternOn;
-    candleLight = unnamed.uSecondLamp[3u];
-    if (unnamed.uShelterLight[3u] > 0f) {
+    candleLight = unnamed.uSecondLamp.w;
+    if (unnamed.uShelterLight.w > 0f) {
         fromShelter = (vW_1 - unnamed.uShelterLight.xyz) * vec3<f32>(0.92f, 0.74f, 0.86f);
         deckLight = deckLight * mix(0.22f, 1f, smoothstep(0.65f, 1.75f, length(fromShelter)));
         candleLight = candleLight * exp2(-0.72f * dot(toCandle, toCandle));
@@ -3109,7 +3109,7 @@ fn shadeVessel() {
         forward = vec2(0.5f) + max(vec2<f32>(dot(-V_2, L), dot(-V_2, unnamed.uMoonDir)), vec2(0f)) * 0.5f;
         if cloth {
             sheet_1 = clamp(trans, 0f, 0.94f);
-            fibreTint = mix(vec3<f32>(1f, 1f, 1f), unnamed.uCanvasColor / vec3(max(0.035f, unnamed.uCanvasColor[0u])), vec3(0.47f * dye));
+            fibreTint = mix(vec3<f32>(1f, 1f, 1f), unnamed.uCanvasColor / vec3(max(0.035f, unnamed.uCanvasColor.x)), vec3(0.47f * dye));
             warmSunFibre = fibreTint * mix(vec3<f32>(1.1f, 1.02f, 0.85f), vec3<f32>(1.18f, 1.01f, 0.78f), vec3(dye));
             diffuseSkyN2 = -N_2;
             diffuseSkySun2 = L;
@@ -3122,10 +3122,10 @@ fn shadeVessel() {
             towardDisk = min(vec2<f32>(1f, 1f), vec2<f32>(dot(-V_2, L), dot(-V_2, unnamed.uMoonDir)));
             fibreLobe = exp((vec2(1f) - towardDisk) * -38f);
             through_1 = direct * incidence * path_1 * (forward * 0.82f * forward + fibreLobe * (4.9f * sheet_1));
-            col = col + alb_1 * trans * (warmSunFibre * unnamed.uSunCol * through_1[0u] + fibreTint * unnamed.uMoonCol * through_1[1u]);
+            col = col + alb_1 * trans * (warmSunFibre * unnamed.uSunCol * through_1.x + fibreTint * unnamed.uMoonCol * through_1.y);
         } else {
             through_2 = mix(direct, clouds, vec2(0.24f)) * incidence * forward * forward;
-            col = col + alb_1 * trans * (unnamed.uSunCol * through_2[0u] + unnamed.uMoonCol * through_2[1u]);
+            col = col + alb_1 * trans * (unnamed.uSunCol * through_2.x + unnamed.uMoonCol * through_2.y);
         }
     }
     if cloth {
@@ -3147,7 +3147,7 @@ fn shadeVessel() {
     Hm = normalize(unnamed.uMoonDir + V_2);
     ndm = max(dot(N_2, unnamed.uMoonDir), 0f);
     col = col + moonlight * pow(max(dot(N_2, Hm), 0f), gloss_1) * specK_1 * ndm;
-    moonShare = unnamed.uMoonCol[0u] / max(0.0001f, unnamed.uSunCol[0u] + unnamed.uMoonCol[0u]);
+    moonShare = unnamed.uMoonCol.x / max(0.0001f, unnamed.uSunCol.x + unnamed.uMoonCol.x);
     nightFinish = smoothstep(0.25f, 0.75f, moonShare);
     let nightFinishValue = (nightFinish > 0f);
     conditionValue92 = nightFinishValue;
@@ -3156,7 +3156,7 @@ fn shadeVessel() {
     }
     if conditionValue92 {
         moonDew = pow(1f - ndv, 3.1f) * (0.32f + 0.68f * ndm) * (1f - 0.8f * vaultShade);
-        upSkylight = max(0f, N_2[1u]) * (1f - 0.8f * vaultShade);
+        upSkylight = max(0f, N_2.y) * (1f - 0.8f * vaultShade);
         nightCoat = (unnamed.uAmbTop * 0.58f + moonlight * 1.15f) * mix(vec3<f32>(0.76f, 0.85f, 1f), alb_1 * 1.7f + vec3(0.2f),
             vec3(0.42f)) * moonDew * 0.28f;
         nightCoat = nightCoat + alb_1 * unnamed.uAmbTop * vec3<f32>(0.78f, 0.86f, 1.06f) * upSkylight * 0.38f;
@@ -3172,12 +3172,12 @@ fn shadeVessel() {
     skyRadianceAtLod7 = mix(5f, 1.4f, smoothstep(3f, 110f, gloss1Value));
     let skyRadianceAtSample7 = skyRadianceAt(&skyRadianceAtUv7, &skyRadianceAtLod7);
     skyEnv = skyRadianceAtSample7;
-    nearSea_1 = unnamed.uWaterCol * (unnamed.uAmbTop + unnamed.uSunCol * 0.3f * max(0f, unnamed.uSunDir[1u]) + unnamed.uMoonCol * 0.6f
-        * max(0f, unnamed.uMoonDir[1u]));
-    skyEnv = mix(skyEnv, mix(skyEnv, nearSea_1, vec3(0.86f)), vec3(1f - smoothstep(-0.3f, 0.16f, skyRay_1[1u])));
+    nearSea_1 = unnamed.uWaterCol * (unnamed.uAmbTop + unnamed.uSunCol * 0.3f * max(0f, unnamed.uSunDir.y) + unnamed.uMoonCol * 0.6f
+        * max(0f, unnamed.uMoonDir.y));
+    skyEnv = mix(skyEnv, mix(skyEnv, nearSea_1, vec3(0.86f)), vec3(1f - smoothstep(-0.3f, 0.16f, skyRay_1.y)));
     col = col + (hemi * fr_1 * min(specK_1, 0.5f) * 0.6f * (1f - envK) + skyEnv * (0.04f + 0.96f * fr_1) * envK);
     col = col + emit;
-    if (unnamed.uStrike[3u] > 0.001f) {
+    if (unnamed.uStrike.w > 0.001f) {
         lightningDeltaP = vW_1;
         let lightningDeltaSample = lightningDelta(&lightningDeltaP);
         delta_4 = lightningDeltaSample;
@@ -3194,7 +3194,7 @@ fn shadeVessel() {
     d_2 = length(unnamed.uCamPos - vW_1);
     if (vM_1 == 7.4375f) {
         // Land and treetops share the same daylight or moonlit horizon in both views.
-        horizonRay = normalize(vec3<f32>(-V_2[0u], 0.015f + 0.5f * max(-V_2[1u], 0f), -V_2[2u]));
+        horizonRay = normalize(vec3<f32>(-V_2.x, 0.015f + 0.5f * max(-V_2.y, 0f), -V_2.z));
         skyProbeUVD6 = horizonRay;
         let skyProbeUVSample6 = skyProbeUV(&skyProbeUVD6);
         skyRadianceAtUv8 = skyProbeUVSample6;

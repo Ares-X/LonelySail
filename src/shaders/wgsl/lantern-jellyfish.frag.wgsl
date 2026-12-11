@@ -128,29 +128,29 @@ fn shadeLanternJellyfish() {
     eye = (unnamed.uEye - vWater_1);
     range = length(eye);
     eye = (eye / vec3(range));
-    trans = ((((1f - smoothstep(19f, 42f, range)) * vLife_1[3u]) * unnamed.uVis[1u]) * (0.4f + (0.6f * max(eye[1u], 0f))));
+    trans = ((((1f - smoothstep(19f, 42f, range)) * vLife_1.w) * unnamed.uVis.y) * (0.4f + (0.6f * max(eye.y, 0f))));
     if (trans<0.002f) {
         discard;
     }
     waterN = normalize(vWaterN_1);
     rayDirection = refract( - (eye), normalize(mix(vec3<f32>(0f, 1f, 0f), waterN, vec3(0.73f))), 0.75f);
     rayOrigin = ((vWater_1 - vCenter_1) / vec3(vRadius_1));
-    phase = vLife_1[0u];
-    seed = vLife_1[1u];
-    pulse = vLife_1[2u];
+    phase = vLife_1.x;
+    seed = vLife_1.y;
+    pulse = vLife_1.z;
     width = (1f - (0.25f * pulse));
     height = (0.47f + (0.27f * pulse));
-    lean = (0.46f + (0.35f * sin(((1.8f * seed) + (0.16f * vLife_1[0u])))));
+    lean = (0.46f + (0.35f * sin(((1.8f * seed) + (0.16f * vLife_1.x)))));
     yaw = (seed * 2.4f);
     turn = mat2x2<f32>(vec2<f32>(cos(yaw), sin(yaw)), vec2<f32>( - (sin(yaw)), cos(yaw)));
     let turnedOrigin = (turn * rayOrigin.xz);
-    rayOrigin[0u] = turnedOrigin.x;
-    rayOrigin[2u] = turnedOrigin.y;
+    rayOrigin.x = turnedOrigin.x;
+    rayOrigin.z = turnedOrigin.y;
     let turnedDirection = (turn * rayDirection.xz);
-    rayDirection[0u] = turnedDirection.x;
-    rayDirection[2u] = turnedDirection.y;
-    rayOrigin[0u] = (rayOrigin[0u] + (lean * rayOrigin[1u]));
-    rayDirection[0u] = (rayDirection[0u] + (lean * rayDirection[1u]));
+    rayDirection.x = turnedDirection.x;
+    rayDirection.z = turnedDirection.y;
+    rayOrigin.x = (rayOrigin.x + (lean * rayOrigin.y));
+    rayDirection.x = (rayDirection.x + (lean * rayDirection.y));
     rayDirection = normalize(rayDirection);
     scaled = vec3<f32>((1f / width), (1f / height), (1f / width));
     scaledDirection = (rayDirection * scaled);
@@ -176,11 +176,11 @@ fn shadeLanternJellyfish() {
                 }
                 sampleDistance = (( - (entryB) + firstSample) / quadA);
                 bellSample = (rayOrigin + (rayDirection * sampleDistance));
-                angle = atan2(bellSample[2u], bellSample[0u]);
+                angle = atan2(bellSample.z, bellSample.x);
                 radial = clamp((length(bellSample.xz) / width), 0f, 1f);
                 lobes = cos((((8f * angle) + seed) + (0.27f * sin((3f * angle)))));
                 margin = (( - 0.023f + (0.057f * lobes)) + (0.026f * sin(((2f * angle) - phase))));
-                lower = smoothstep((margin - 0.018f), (margin + 0.022f), bellSample[1u]);
+                lower = smoothstep((margin - 0.018f), (margin + 0.022f), bellSample.y);
                 let bellTravel = sampleDistance;
                 let bellBottom = lower;
                 if ((bellTravel<0f) || (bellBottom <= 0f)) {
@@ -195,7 +195,7 @@ fn shadeLanternJellyfish() {
                 stem = (0.5f + (0.5f * cos(canalAngle)));
                 fork = (0.5f + (0.5f * cos(((2f * canalAngle) - (0.45f * lobes)))));
                 channel = mix(pow(stem, 18f), pow(fork, 12f), smoothstep(0.48f, 0.91f, radial));
-                flare = (exp(( - 6f * (bellSample[1u] - margin))) * (0.48f + ((0.52f * lobes) * lobes)));
+                flare = (exp(( - 6f * (bellSample.y - margin))) * (0.48f + ((0.52f * lobes) * lobes)));
                 visible = (lower * select(0.56f, 1f, (bellStep == 0i)));
                 veil = (veil + (visible * optical));
                 lip = (lip + ((visible * flare) * (0.45f + (0.55f * facing))));
@@ -208,17 +208,17 @@ fn shadeLanternJellyfish() {
                 bellStep = (bellStep + 1i);
             }
         }
-        core = ((rayOrigin + (rayDirection * (((height * 0.43f) - rayOrigin[1u]) / rayDirection[1u]))).xz / vec2(width));
+        core = ((rayOrigin + (rayDirection * (((height * 0.43f) - rayOrigin.y) / rayDirection.y))).xz / vec2(width));
         quarter = 1.5707963f;
-        let internalAngle = ((atan2(core[1u], core[0u]) + seed) + (0.5f * quarter));
+        let internalAngle = ((atan2(core.y, core.x) + seed) + (0.5f * quarter));
         let quarterTurn = quarter;
         angle_1 = ((internalAngle - (floor((internalAngle / quarterTurn)) * quarterTurn)) - (0.5f * quarter));
         coreOffset = ((vec2<f32>(cos(angle_1), sin(angle_1)) * length(core)) - vec2<f32>(0.26f, 0f));
         ring = length((coreOffset / vec2<f32>(0.14f, 0.115f)));
-        stomach = (exp((( - 6.5f * (ring - 1f)) * (ring - 1f))) * smoothstep( - 0.14f, - 0.03f, coreOffset[0u]));
+        stomach = (exp((( - 6.5f * (ring - 1f)) * (ring - 1f))) * smoothstep( - 0.14f, - 0.03f, coreOffset.x));
         stomach = (stomach + (0.19f * exp(( - 7f * dot(core, core)))));
     }
-    foot = (rayOrigin + (rayDirection * (( - 0.8f - rayOrigin[1u]) / rayDirection[1u]))).xz;
+    foot = (rayOrigin + (rayDirection * (( - 0.8f - rayOrigin.y) / rayDirection.y))).xz;
     arms = 0f;
     filaments = 0f;
     if (dot(foot, foot)<5.2f) {
@@ -230,10 +230,10 @@ fn shadeLanternJellyfish() {
                 index = f32((armNumber - (i32(floor((f32(armNumber) / f32(4i)))) * 4i)));
                 angle_2 = ((seed + (1.5707963f * index)) + select(0f, 0.44f, oral));
                 axis_1 = vec2<f32>(cos(angle_2), sin(angle_2));
-                across_1 = vec2<f32>( - (axis_1[1u]), axis_1[0u]);
+                across_1 = vec2<f32>( - (axis_1.y), axis_1.x);
                 len = (select(1.88f, 1.4f, oral) * (0.87f + (0.23f * sin((seed + (2.43f * index))))));
                 radius = select(0.9f, 0.21f, oral);
-                prev = vec3<f32>(((axis_1[0u] * radius) * width), - 0.035f, ((axis_1[1u] * radius) * width));
+                prev = vec3<f32>(((axis_1.x * radius) * width), - 0.035f, ((axis_1.y * radius) * width));
                 tail = (prev + vec3<f32>(0.66f, - (len), 0f));
                 armRayOrigin = rayOrigin;
                 armRayDirection = rayDirection;
@@ -253,7 +253,7 @@ fn shadeLanternJellyfish() {
                         endXZ = (axis_1 * ((radius * opening) + ((d * select(0.23f, 0.15f, oral)) * sin((lag + angle_2)))));
                         endXZ = (endXZ + vec2<f32>(sweep, (((0.18f * d) * d) * cos(((lag * 0.6f) + seed)))));
                         endXZ = (endXZ + (((across_1 * d) * select(0.34f, 0.22f, oral)) * sin(((lag + index) + (0.95f * d)))));
-                        end = vec3<f32>(endXZ[0u], (( - (d) * len) * (1f + (0.065f * cos(lag)))), endXZ[1u]);
+                        end = vec3<f32>(endXZ.x, (( - (d) * len) * (1f + (0.065f * cos(lag)))), endXZ.y);
                         if oral {
                             radiusLimit = ((0.1f + (0.061f * sin(((lag + (8f * d)) + angle_2)))) * (1f - (0.6f * d)));
                         } else {
@@ -299,7 +299,7 @@ fn shadeLanternJellyfish() {
     interior = mix(pigment, vec3<f32>(0.45f, 0.67f, 0.6f), vec3(0.5f));
     reflected = ((((unnamed.uAmbient * 0.64f) + (unnamed.uSunlight * 0.22f)) * vec3<f32>(0.48f, 0.69f, 0.66f)) * tissue);
     alpha = (min(0.58f, (tissue * 0.63f)) * trans);
-    light = (reflected + (((pigment * ((1.43f * glow) + (0.08f * tissue))) + ((interior * 0.2f) * stomach)) * unnamed.uVis[0u]));
+    light = (reflected + (((pigment * ((1.43f * glow) + (0.08f * tissue))) + ((interior * 0.2f) * stomach)) * unnamed.uVis.x));
     let attenuatedLight = (light * trans);
     o = vec4<f32>(attenuatedLight.x, attenuatedLight.y, attenuatedLight.z, alpha);
     return;

@@ -38,8 +38,8 @@ fn main_1() {
     let _e40 = sun;
     nearDist = -(dot(_e39, _e40));
     let _e43 = off;
-    let _e45 = sun[1u];
-    let _e48 = sun[0u];
+    let _e45 = sun.y;
+    let _e48 = sun.x;
     across = dot(_e43, vec2<f32>(-(_e45), _e48));
     let _e51 = across;
     let _e52 = across;
@@ -54,7 +54,7 @@ fn main_1() {
     let _e64 = end;
     let _e65 = start;
     if (_e64 > _e65) {
-        let _e69 = unnamed.uLight[1u];
+        let _e69 = unnamed.uLight.y;
         let _e71 = unnamed.uLight;
         slope = (_e69 / length(_e71.xz));
         j = 0i;

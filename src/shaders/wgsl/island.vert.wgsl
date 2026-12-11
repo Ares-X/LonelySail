@@ -56,7 +56,7 @@ var<private> gl_VertexIndex_1: i32;
 var<private> gl_InstanceIndex_1: i32;
 
 fn islShape(th: ptr<function, f32>) -> f32 {
-    return ((((1f+(unnamed.uIslA2_[0u]*sin(((2f*(*th))+unnamed.uIslP[0u]))))+(unnamed.uIslA2_[1u]*sin(((3f*(*th))+unnamed.uIslP[1u]))))+(unnamed.uIslA2_[2u]*sin(((5f*(*th))+unnamed.uIslP[2u]))))+(unnamed.uIslA2_[3u]*sin(((7f*(*th))+unnamed.uIslP[3u]))));
+    return ((((1f+(unnamed.uIslA2_.x*sin(((2f*(*th))+unnamed.uIslP.x))))+(unnamed.uIslA2_.y*sin(((3f*(*th))+unnamed.uIslP.y))))+(unnamed.uIslA2_.z*sin(((5f*(*th))+unnamed.uIslP.z))))+(unnamed.uIslA2_.w*sin(((7f*(*th))+unnamed.uIslP.w))));
 
 }
 
@@ -86,10 +86,10 @@ fn islHeight(lp: ptr<function, vec2<f32>>) -> f32 {
     var worn: f32;
     var along: f32;
     var across: f32;
-    R = unnamed.uIsl[2u];
-    H = unnamed.uIsl[3u];
+    R = unnamed.uIsl.z;
+    H = unnamed.uIsl.w;
     r = length(*lp);
-    th_1 = atan2((*lp)[1u], (*lp)[0u]);
+    th_1 = atan2((*lp).y, (*lp).x);
     let rValue = r;
     let rValue2 = R;
     islShapeTh = th_1;
@@ -100,42 +100,42 @@ fn islHeight(lp: ptr<function, vec2<f32>>) -> f32 {
     }
     e = 1f - dn;
     p = *lp / vec2(R);
-    rid = abs(sin(p[0u] * 5.3f + p[1u] * 2.1f + unnamed.uIslS[0u])) * 0.5f + abs(sin(-p[0u] * 3.1f + p[1u] * 6.7f + unnamed.uIslS[1u]))
-        * 0.3f + abs(sin(p[0u] * 11f + p[1u] * -9f + unnamed.uIslS[2u])) * 0.2f;
+    rid = abs(sin(p.x * 5.3f + p.y * 2.1f + unnamed.uIslS.x)) * 0.5f + abs(sin(-p.x * 3.1f + p.y * 6.7f + unnamed.uIslS.y))
+        * 0.3f + abs(sin(p.x * 11f + p.y * -9f + unnamed.uIslS.z)) * 0.2f;
     if (unnamed.uIslType < 0.5f) {
-        c = vec2<f32>(0.25f * sin(unnamed.uIslS[0u]), 0.25f * cos(unnamed.uIslS[1u]));
+        c = vec2<f32>(0.25f * sin(unnamed.uIslS.x), 0.25f * cos(unnamed.uIslS.y));
         f = pow(e, 1.25f) * (0.5f + 0.5f * rid) * 0.75f + 0.45f * exp(-dot(p - c, p - c) / 0.07f) * smoothstep(0f, 0.35f, e) * (0.75f
             + 0.25f * rid);
     } else {
         if (unnamed.uIslType < 1.5f) {
-            gullies = 0.5f + 0.5f * sin(th_1 * 5f + unnamed.uIslS[1u]);
+            gullies = 0.5f + 0.5f * sin(th_1 * 5f + unnamed.uIslS.y);
             terrace = 0.16f * smoothstep(0f, 0.09f, e) + 0.84f * smoothstep(0.06f + 0.14f * gullies, 0.28f + 0.32f * gullies, e);
-            f = terrace * (0.5f + 0.5f * e) * (0.64f + 0.36f * rid) * (1f + 0.48f * (p[0u] * cos(unnamed.uIslS[3u]) + p[1u]
-                * sin(unnamed.uIslS[3u])));
+            f = terrace * (0.5f + 0.5f * e) * (0.64f + 0.36f * rid) * (1f + 0.48f * (p.x * cos(unnamed.uIslS.w) + p.y
+                * sin(unnamed.uIslS.w)));
         } else {
             f = smoothstep(0f, 0.5f, e) * (0.85f + 0.15f * rid);
         }
     }
     h = f * H - 0.3f;
     if (unnamed.uPineCoast > 0.5f) {
-        joint = 0.18f * (*lp)[0u] + 0.29f * (*lp)[1u] + 0.89f * sin(0.09f * (*lp)[0u]);
+        joint = 0.18f * (*lp).x + 0.29f * (*lp).y + 0.89f * sin(0.09f * (*lp).x);
         shoulder = sin(joint);
-        exposed = smoothstep(-0.4f, 0.46f, sin(0.071f * (*lp)[0u] - 0.096f * (*lp)[1u] + 0.55f * sin(0.15f * (*lp)[1u])));
+        exposed = smoothstep(-0.4f, 0.46f, sin(0.071f * (*lp).x - 0.096f * (*lp).y + 0.55f * sin(0.15f * (*lp).y)));
         strength = smoothstep(0.015f, 0.11f, e) * (0.18f + exposed);
         survey = h + strength * (0.45f * shoulder + 1.12f * smoothstep(0.46f, 0.85f, shoulder));
         // Thin sheets of granite end at cross-joints instead of piling up in
         // regular domes. The intertidal toes retain their surveyed elevation.
-        sheet = 0.61f * shoulder + 0.39f * sin(0.46f * joint - 0.9f + 0.88f * sin(0.12f * (*lp)[1u]));
+        sheet = 0.61f * shoulder + 0.39f * sin(0.46f * joint - 0.9f + 0.88f * sin(0.12f * (*lp).y));
         ledge = strength * (0.21f * sheet + 0.49f * smoothstep(0.38f, 0.63f, sheet));
         h = mix(survey, max(0.06f, h + ledge), smoothstep(0.06f, 0.66f, survey));
     }
     if (unnamed.uLimestone > 0.5f) {
         // The surf has worn a shallow tidal cut through the two abutments.
-        ribs = sin(0.158f * (*lp)[0u] + 0.091f * (*lp)[1u] + 1.38f * sin(0.073f * (*lp)[1u]));
-        worn = e + 0.036f * ribs + 0.017f * sin((*lp)[0u] * 0.33f + (*lp)[1u] * 0.17f) + 0.012f * sin((*lp)[1u] * 0.26f);
+        ribs = sin(0.158f * (*lp).x + 0.091f * (*lp).y + 1.38f * sin(0.073f * (*lp).y));
+        worn = e + 0.036f * ribs + 0.017f * sin((*lp).x * 0.33f + (*lp).y * 0.17f) + 0.012f * sin((*lp).y * 0.26f);
         h = H * (0.41f * smoothstep(0.004f, 0.075f, worn) + 0.31f * smoothstep(0.107f, 0.173f, worn) + 0.28f * smoothstep(0.2f, 0.38f,
             worn)) * (0.8f + 0.2f * rid) - 0.3f;
-        h = h + smoothstep(0.045f, 0.17f, e) * (0.42f * ribs + 0.19f * sin((*lp)[0u] * 0.49f - (*lp)[1u] * 0.23f));
+        h = h + smoothstep(0.045f, 0.17f, e) * (0.42f * ribs + 0.19f * sin((*lp).x * 0.49f - (*lp).y * 0.23f));
         along = dot(*lp, vec2<f32>(0.470626f, 0.882333f));
         across = dot(*lp, vec2<f32>(0.882333f, -0.470626f)) + 1.55f * sin(along * 0.064f);
         h = mix(min(h, -0.64f + 0.06f * sin(along * 0.1f)), h, smoothstep(8f, 20f, abs(across)));
@@ -146,12 +146,12 @@ fn islHeight(lp: ptr<function, vec2<f32>>) -> f32 {
 
 fn islandReliefHeight(lp_1: ptr<function, vec2<f32>>) -> f32 {
     var encoded: vec2<f32>;
-    encoded = textureSampleLevel(uIslandReliefMap_image, uIslandReliefMap_sampler, vec2(0.5f) + *lp_1 * unnamed.uReliefSurvey[0u], 0f).xy;
-    if (unnamed.uReliefBlend[1u] < 1f) {
-        encoded = mix(textureSampleLevel(uLastReliefMap_image, uLastReliefMap_sampler, vec2(0.5f) + *lp_1 * unnamed.uReliefBlend[0u],
-            0f).xy, encoded, vec2(unnamed.uReliefBlend[1u]));
+    encoded = textureSampleLevel(uIslandReliefMap_image, uIslandReliefMap_sampler, vec2(0.5f) + *lp_1 * unnamed.uReliefSurvey.x, 0f).xy;
+    if (unnamed.uReliefBlend.y < 1f) {
+        encoded = mix(textureSampleLevel(uLastReliefMap_image, uLastReliefMap_sampler, vec2(0.5f) + *lp_1 * unnamed.uReliefBlend.x,
+            0f).xy, encoded, vec2(unnamed.uReliefBlend.y));
     }
-    return (unnamed.uReliefSurvey[2u]+(unnamed.uReliefSurvey[3u]*dot(encoded, vec2<f32>(0.99610895f, 0.0038910506f))));
+    return (unnamed.uReliefSurvey.z+(unnamed.uReliefSurvey.w*dot(encoded, vec2<f32>(0.99610895f, 0.0038910506f))));
 
 }
 
@@ -219,54 +219,54 @@ fn positionLand() {
     var w: vec3<f32>;
     var rel: vec2<f32>;
     var coarseParentOffset: bool;
-    R_1 = unnamed.uIsl[2u];
-    th_2 = aPos_1[1u];
-    h_1 = aSurvey_1[3u];
+    R_1 = unnamed.uIsl.z;
+    th_2 = aPos_1.y;
+    h_1 = aSurvey_1.w;
     parentDrop = 0f;
-    if (unnamed.uReliefSurvey[0u] > 0f) {
-        lp_3 = aReliefPatch_1.xy + aPos_1 * aReliefPatch_1[2u];
+    if (unnamed.uReliefSurvey.x > 0f) {
+        lp_3 = aReliefPatch_1.xy + aPos_1 * aReliefPatch_1.z;
         surveyedVertexLp = lp_3;
-        surveyedVertexDelta = unnamed.uReliefSurvey[1u];
+        surveyedVertexDelta = unnamed.uReliefSurvey.y;
         let surveyedVertexSample = surveyedVertex(&surveyedVertexLp, &surveyedVertexDelta);
         vertex = surveyedVertexSample;
         // Fine patches beside coarser ones blend by each vertex's own distance.
         // Shared edges lie beyond the fine patch's selection range, so they
         // land exactly on the parent lattice and the seam stays closed.
-        cellPixels = aReliefMorph_1[0u] / max(length(unnamed.uIsl.xy + lp_3 - unnamed.uCamXZ), 1f);
-        morph = aReliefMorph_1[3u] * (1f - smoothstep(aReliefMorph_1[1u], aReliefMorph_1[2u], cellPixels));
+        cellPixels = aReliefMorph_1.x / max(length(unnamed.uIsl.xy + lp_3 - unnamed.uCamXZ), 1f);
+        morph = aReliefMorph_1.w * (1f - smoothstep(aReliefMorph_1.y, aReliefMorph_1.z, cellPixels));
         if (morph > 0f) {
             // A new edge vertex starts on its parent edge. A new cell centre
             // starts on the parent's diagonal, including its interpolated normal.
-            node = round((lp_3 + vec2(unnamed.uReliefHalf)) / vec2(aReliefPatch_1[3u]));
+            node = round((lp_3 + vec2(unnamed.uReliefHalf)) / vec2(aReliefPatch_1.w));
             let nodeValue = node;
             let sampleParentCellSpan = vec2(2f);
             offset = nodeValue - floor(nodeValue / sampleParentCellSpan) * sampleParentCellSpan;
-            if ((offset[0u] + offset[1u]) > 0f) {
+            if ((offset.x + offset.y) > 0f) {
                 parent = floor(node * 0.5f);
-                let offsetValue = ((offset[0u] * offset[1u]) > 0.5f);
+                let offsetValue = ((offset.x * offset.y) > 0.5f);
                 coarseParentOffset = offsetValue;
                 if offsetValue {
-                    let parentValue = parent[0u] + parent[1u];
+                    let parentValue = parent.x + parent.y;
                     coarseParentOffset = ((parentValue - floor(parentValue / 2f) * 2f) > 0.5f);
                 }
                 if coarseParentOffset {
-                    offset[1u] = -offset[1u];
+                    offset.y = -offset.y;
                 }
-                offset = offset * aReliefPatch_1[3u];
+                offset = offset * aReliefPatch_1.w;
                 parentDrop = dot(offset, offset) * morph;
                 surveyedVertexLp2 = lp_3 - offset;
-                surveyedVertexDelta2 = unnamed.uReliefSurvey[1u];
+                surveyedVertexDelta2 = unnamed.uReliefSurvey.y;
                 let surveyedVertexSample2 = surveyedVertex(&surveyedVertexLp2, &surveyedVertexDelta2);
                 a = surveyedVertexSample2;
                 surveyedVertexLp3 = lp_3 + offset;
-                surveyedVertexDelta3 = unnamed.uReliefSurvey[1u];
+                surveyedVertexDelta3 = unnamed.uReliefSurvey.y;
                 let surveyedVertexSample3 = surveyedVertex(&surveyedVertexLp3, &surveyedVertexDelta3);
                 b = surveyedVertexSample3;
                 vertex = mix(vertex, (a + b) * 0.5f, vec4(morph));
             }
         }
         vN = vertex.xyz;
-        h_1 = vertex[3u];
+        h_1 = vertex.w;
         if (unnamed.uSurveyArrival < 1f) {
             islHeightLp = lp_3;
             let islHeightSample = islHeight(&islHeightLp);
@@ -284,20 +284,20 @@ fn positionLand() {
             vN = mix(initialN, vN, vec3(unnamed.uSurveyArrival));
         }
     } else {
-        let aPos10uValue = aPos_1[0u];
+        let aPos10uValue = aPos_1.x;
         let r1Value = R_1;
         islShapeTh = th_2;
         let islShapeSample = islShape(&islShapeTh);
         lp_3 = vec2<f32>(cos(th_2), sin(th_2)) * (aPos10uValue * r1Value * islShapeSample);
         if (unnamed.uIceParentMix > 0f) {
-            pa = aIceParentPos_1[1u];
-            let aIceParentPos10uValue = aIceParentPos_1[0u];
+            pa = aIceParentPos_1.y;
+            let aIceParentPos10uValue = aIceParentPos_1.x;
             let r1Value2 = R_1;
             islShapeTh2 = pa;
             let islShapeSample2 = islShape(&islShapeTh2);
             parent_1 = vec2<f32>(cos(pa), sin(pa)) * (aIceParentPos10uValue * r1Value2 * islShapeSample2);
             lp_3 = mix(lp_3, parent_1, vec2(unnamed.uIceParentMix));
-            h_1 = mix(h_1, aIceParentSurvey_1[3u], unnamed.uIceParentMix);
+            h_1 = mix(h_1, aIceParentSurvey_1.w, unnamed.uIceParentMix);
             vN = mix(aSurvey_1.xyz, aIceParentSurvey_1.xyz, vec3(unnamed.uIceParentMix));
         } else {
             if (dot(aSurvey_1.xyz, aSurvey_1.xyz) > 0.5f) {
@@ -317,12 +317,12 @@ fn positionLand() {
             }
         }
     }
-    w = vec3<f32>(unnamed.uIsl[0u] + lp_3[0u], h_1, unnamed.uIsl[1u] + lp_3[1u]);
+    w = vec3<f32>(unnamed.uIsl.x + lp_3.x, h_1, unnamed.uIsl.y + lp_3.y);
     vW = w;
     vLP = lp_3;
     vH = h_1;
     rel = w.xz - unnamed.uCamXZ;
-    w[1u] = w[1u] - (dot(rel, rel) + parentDrop) * 0.00000007848f;
+    w.y = w.y - (dot(rel, rel) + parentDrop) * 0.00000007848f;
     let uVPValue = unnamed.uVP;
     let wValue = w;
     unnamed_1.gl_Position = uVPValue * vec4<f32>(wValue.x, wValue.y, wValue.z, 1f);

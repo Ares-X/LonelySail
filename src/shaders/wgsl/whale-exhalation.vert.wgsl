@@ -72,7 +72,7 @@ fn placeWhaleSpray() {
     rise = (1f - exp(( - 1.75f * ageSinceBirth)));
     roll = smoothstep(0.18f, 1.55f, ageSinceBirth);
     spread = (ageSinceBirth * (0.46f + (0.17f * ageSinceBirth)));
-    crosswind = vec2<f32>(unnamed.uCourse[1u], - (unnamed.uCourse[0u]));
+    crosswind = vec2<f32>(unnamed.uCourse.y, - (unnamed.uCourse.x));
     position = unnamed.uOrigin;
     let courseAxis = unnamed.uCourse;
     let emissionTime = birth;
@@ -82,25 +82,25 @@ fn placeWhaleSpray() {
     spreadSeed = (particleIndex + 8f);
     let spreadJitter = hash(( & spreadSeed));
     let forwardXZ = (position.xz + (courseAxis * ((((2.2f * emissionTime) + (0.45f * upwardFraction)) + (nozzleSide * (0.065f + (0.72f * travelTime)))) + ((spreadJitter - 0.5f) * spread))));
-    position[0u] = forwardXZ.x;
-    position[2u] = forwardXZ.y;
+    position.x = forwardXZ.x;
+    position.z = forwardXZ.y;
     let crosswindXZ = (position.xz + (crosswind * ((((phase - 0.5f) * spread) * 2f) + (side * (0.1f + (0.65f * ageSinceBirth))))));
-    position[0u] = crosswindXZ.x;
-    position[2u] = crosswindXZ.y;
+    position.x = crosswindXZ.x;
+    position.z = crosswindXZ.y;
     let driftedXZ = (position.xz + (unnamed.uWind * ((0.045f * ageSinceBirth) + ((0.095f * ageSinceBirth) * ageSinceBirth))));
-    position[0u] = driftedXZ.x;
-    position[2u] = driftedXZ.y;
+    position.x = driftedXZ.x;
+    position.z = driftedXZ.y;
     let launchPressure = pressure;
     heightSeed = (particleIndex + 3f);
     let launchJitter = hash(( & heightSeed));
-    position[1u] = (position[1u] + (((((2.35f + (1.95f * launchPressure)) + (0.72f * launchJitter)) * rise) + (0.23f * ageSinceBirth)) - ((0.13f * ageSinceBirth) * ageSinceBirth)));
-    position[1u] = (position[1u] + ((0.19f * roll) * sin(((2.4f * ageSinceBirth) + (phase * 6.28f)))));
+    position.y = (position.y + (((((2.35f + (1.95f * launchPressure)) + (0.72f * launchJitter)) * rise) + (0.23f * ageSinceBirth)) - ((0.13f * ageSinceBirth) * ageSinceBirth)));
+    position.y = (position.y + ((0.19f * roll) * sin(((2.4f * ageSinceBirth) + (phase * 6.28f)))));
     let viewProjection = unnamed.uVP;
     let puffPosition = position;
     clip = (viewProjection * vec4<f32>(puffPosition.x, puffPosition.y, puffPosition.z, 1f));
     unnamed_1.gl_Position = clip;
     diameter = ((0.25f + ((0.55f + (0.61f * phase)) * ageSinceBirth)) + (((0.31f + (0.2f * phase)) * roll) * ageSinceBirth));
-    pointSize = clamp(((diameter * unnamed.uFocal) / max(0.3f, clip[3u])), 1f, 90f);
+    pointSize = clamp(((diameter * unnamed.uFocal) / max(0.3f, clip.w)), 1f, 90f);
     vAlpha = (((smoothstep(0f, 0.04f, (unnamed.uAge - birth)) * (1f - smoothstep(0.6f, 3.25f, ageSinceBirth))) * (0.163f + (0.066f * phase))) * (0.61f + (0.39f * pressure)));
     vPhase = ((phase * 6.283f) + (ageSinceBirth * 0.77f));
     return;
@@ -121,10 +121,10 @@ fn expandWhaleSpray() {
     }
     triangleCorner = quadCorner;
     quadOffset = ((vec2<f32>(f32((triangleCorner & 1i)), f32((triangleCorner >> bitcast<u32>(1i)))) * 2f) - vec2(1f));
-    let expandedPosition = (unnamed_1.gl_Position.xy + (((quadOffset * clamp(pointSize, 1f, 511f)) * unnamed.uPointPixel) * unnamed_1.gl_Position[3u]));
-    unnamed_1.gl_Position[0u] = expandedPosition.x;
-    unnamed_1.gl_Position[1u] = expandedPosition.y;
-    vPointCoord = ((vec2<f32>(quadOffset[0u], - (quadOffset[1u])) * 0.5f) + vec2(0.5f));
+    let expandedPosition = (unnamed_1.gl_Position.xy + (((quadOffset * clamp(pointSize, 1f, 511f)) * unnamed.uPointPixel) * unnamed_1.gl_Position.w));
+    unnamed_1.gl_Position.x = expandedPosition.x;
+    unnamed_1.gl_Position.y = expandedPosition.y;
+    vPointCoord = ((vec2<f32>(quadOffset.x, - (quadOffset.y)) * 0.5f) + vec2(0.5f));
     return;
 }
 

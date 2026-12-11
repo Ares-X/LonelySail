@@ -43,7 +43,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     var markedCoordinate: f32;
 
     let mirrorPass = (unnamed.uMirror > 0.5f);
-    let belowMirror = mirrorPass && (vP[1u] < 0f);
+    let belowMirror = mirrorPass && (vP.y < 0f);
     // Do not draw the part of the fish under the mirrored waterplane.
     if belowMirror {
         discard;
@@ -58,14 +58,14 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     var metal = 0.11f;
     let edge = (1f - max(0f, dot(surfaceNormal, V))) * (1f - max(0f, dot(surfaceNormal, V)));
     if (vM == 1f) {
-        let fishZ = vLocal[2u];
+        let fishZ = vLocal.z;
         if (unnamed.uKind == 1f) {
-            bodyZ = unnamed.uMarking[0u];
+            bodyZ = unnamed.uMarking.x;
         } else {
             bodyZ = 0f;
         }
         let tailCoordinate = fishZ + bodyZ;
-        let verticalFin = vLocal[1u];
+        let verticalFin = vLocal.y;
         let flank = (1f - smoothstep(0.23f, 0.31f, tailCoordinate)) * smoothstep(-0.27f, -0.18f, tailCoordinate);
         let bars = sin((((tailCoordinate * 112f) + (2.2f * sin(((47f * verticalFin) + (tailCoordinate * 19f))))) + (1.3f * sin(((tailCoordinate * 61f) + (verticalFin * 25f))))));
         if (unnamed.uPattern == 1f) {
@@ -81,7 +81,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
             albedo = (albedo * (1f - (((0.42f * flank) * smoothstep(0.19f, 0.85f, cos(((78f * tailCoordinate) - (25f * verticalFin))))) * smoothstep(-0.066f, 0.058f, verticalFin))));
         }
         if (unnamed.uPattern == 9f) {
-            let patches = sin((((57f * vLocal[0u]) + (15f * tailCoordinate)) + sin((39f * tailCoordinate)))) * sin(((78f * tailCoordinate) - (22f * vLocal[0u])));
+            let patches = sin((((57f * vLocal.x) + (15f * tailCoordinate)) + sin((39f * tailCoordinate)))) * sin(((78f * tailCoordinate) - (22f * vLocal.x)));
             albedo = (albedo * (0.78f + ((0.4f * smoothstep(-0.4f, 0.85f, patches)) * smoothstep(-0.01f, 0.045f, verticalFin))));
         }
         if (unnamed.uPattern == 13f) {
@@ -112,7 +112,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         let stripedSpecies = commonBarPattern || (unnamed.uPattern == 6f);
         if stripedSpecies {
             var grid = vec2<f32>((tailCoordinate * 39f), (verticalFin * 44f));
-            grid[0u] = (grid[0u] + (0.48f * floor(grid[1u])));
+            grid.x = (grid.x + (0.48f * floor(grid.y)));
             let cell = floor(grid);
             let jitter = fract((sin(vec2<f32>(dot(cell, vec2<f32>(37.2f, 19.7f)), dot(cell, vec2<f32>(23.4f, 61.2f)))) * 4375f));
             let speckleOffset = ((fract(grid) - vec2(0.5f)) - ((jitter - vec2(0.5f)) * 0.52f)) * vec2<f32>(1f, 1.18f);
@@ -132,8 +132,8 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
             albedo = mix(baseCoat, spotTint, vec3((spot * flank)));
         }
         var scaleGrid = vec2<f32>((tailCoordinate * 90f), (verticalFin * 88f));
-        let scaleRow = floor(scaleGrid[1u]);
-        scaleGrid[0u] = (scaleGrid[0u] + ((scaleRow - (floor((scaleRow / 2f)) * 2f)) * 0.5f));
+        let scaleRow = floor(scaleGrid.y);
+        scaleGrid.x = (scaleGrid.x + ((scaleRow - (floor((scaleRow / 2f)) * 2f)) * 0.5f));
         let tile = fract(scaleGrid) - vec2(0.5f);
         // Both derivatives stay in the original material path to retain its antialiasing.
         let scalePixelX = fwidth(scaleGrid);
@@ -157,7 +157,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
                     shine = 80f;
                 } else {
                     if (vM == 4f) {
-                        albedo = (albedo * (0.91f + (0.09f * sin(((vLocal[2u] * 214f) + (1.4f * sin((vLocal[0u] * 370f))))))));
+                        albedo = (albedo * (0.91f + (0.09f * sin(((vLocal.z * 214f) + (1.4f * sin((vLocal.x * 370f))))))));
                         metal = 0.035f;
                     } else {
                         if (vM == 7f) {
@@ -171,13 +171,13 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
                         } else {
                             if (vM == 5f) {
                                 // A two-direction thread pattern cuts holes in the net without more geometry.
-                                let netUV = vec2<f32>((vLocal[2u] + (0.82f * vLocal[0u])), (vLocal[2u] - (0.82f * vLocal[0u]))) * 17f;
+                                let netUV = vec2<f32>((vLocal.z + (0.82f * vLocal.x)), (vLocal.z - (0.82f * vLocal.x))) * 17f;
                                 let netCell = fract(netUV);
                                 let netEdge = min(netCell, (vec2(1f) - netCell));
                                 if (min(netEdge[0u], netEdge[1u]) > 0.04f) {
                                     discard;
                                 }
-                                albedo = (vec3<f32>(0.034f, 0.058f, 0.044f) * (0.78f + (0.22f * cos((netUV[0u] * 3.14f)))));
+                                albedo = (vec3<f32>(0.034f, 0.058f, 0.044f) * (0.78f + (0.22f * cos((netUV.x * 3.14f)))));
                                 metal = 0.023f;
                             }
                         }
@@ -194,45 +194,45 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         paintedCatchMaterial = canMarkSkin;
     }
     let caughtFishMaterial = paintedCatchMaterial;
-    let paintMarkings = caughtFishMaterial && (unnamed.uMarking[3u] > 0f);
+    let paintMarkings = caughtFishMaterial && (unnamed.uMarking.w > 0f);
     if paintMarkings {
         if (unnamed.uPattern == 9f) {
-            markedCoordinate = vLocal[0u];
+            markedCoordinate = vLocal.x;
         } else {
-            markedCoordinate = vLocal[1u];
+            markedCoordinate = vLocal.y;
         }
         let y_1 = markedCoordinate;
-        var fleckUV = vec2<f32>(((vLocal[2u] - unnamed.uMarking[1u]) / unnamed.uMarking[3u]), ((y_1 - unnamed.uMarking[2u]) / (0.22f * unnamed.uMarking[3u])));
-        fleckUV[1u] = (fleckUV[1u] + (fleckUV[0u] * (0.35f + (unnamed.uMarking[0u] * 21f))));
+        var fleckUV = vec2<f32>(((vLocal.z - unnamed.uMarking.y) / unnamed.uMarking.w), ((y_1 - unnamed.uMarking.z) / (0.22f * unnamed.uMarking.w)));
+        fleckUV.y = (fleckUV.y + (fleckUV.x * (0.35f + (unnamed.uMarking.x * 21f))));
         var flecks = max((1f - smoothstep(0.4f, 1f, dot(fleckUV, fleckUV))), (0.76f * (1f - smoothstep(0.08f, 0.64f, dot((fleckUV - vec2<f32>(1.36f, 0.75f)), (fleckUV - vec2<f32>(1.36f, 0.75f)))))));
         if (unnamed.uPattern == 9f) {
-            flecks = (flecks * smoothstep(0f, 0.02f, vLocal[1u]));
+            flecks = (flecks * smoothstep(0f, 0.02f, vLocal.y));
         }
         albedo = (albedo * (1f - (0.43f * flecks)));
     }
     var lambert = mix(unnamed.uLower, unnamed.uAmbient, vec3((0.3f + (0.7f * max(surfaceNormal[1u], 0f))))) * 0.86f;
     lambert = (lambert + ((unnamed.uDirect * (0.055f + (0.55f * max(dot(surfaceNormal, unnamed.uSun), 0f)))) + (unnamed.uMoonlight * (0.13f + (0.53f * max(dot(surfaceNormal, unnamed.uMoon), 0f))))));
     let lamp = unnamed.uLamp.xyz - vP;
-    let lampLight = unnamed.uLamp[3u] / (1f + (dot(lamp, lamp) * 0.44f));
+    let lampLight = unnamed.uLamp.w / (1f + (dot(lamp, lamp) * 0.44f));
     var shadedColor = albedo * (lambert + ((vec3<f32>(0.62f, 0.41f, 0.22f) * lampLight) * (0.4f + (0.6f * max(dot(surfaceNormal, normalize(lamp)), 0f)))));
     shadedColor = (shadedColor + (((unnamed.uDirect * pow(max(dot(surfaceNormal, normalize((V + unnamed.uSun))), 0f), shine)) + (unnamed.uMoonlight * pow(max(dot(surfaceNormal, normalize((V + unnamed.uMoon))), 0f), (shine * 0.7f)))) * metal));
     shadedColor = (shadedColor + ((unnamed.uAmbient * (metal * edge)) * 0.64f));
     if (vM == 1f) {
         let refl = reflect(-(V), surfaceNormal);
-        let silver = smoothstep(-0.05f, 0.09f, -(vLocal[1u])) * (0.5f + (0.5f * edge));
+        let silver = smoothstep(-0.05f, 0.09f, -(vLocal.y)) * (0.5f + (0.5f * edge));
         let reflectedUV = vec2<f32>(((atan2(refl[0u], refl[2u]) / 6.2831855f) + 0.5f), (asin(clamp(refl[1u], 0f, 1f)) / 1.5707963f));
         let sky = skyRadianceAt(reflectedUV, 2.8f);
         shadedColor = (shadedColor + (mix((unnamed.uLower * 0.28f), sky, vec3(smoothstep(-0.08f, 0.4f, refl[1u]))) * ((0.037f + (0.095f * silver)) + (0.045f * edge))));
     }
     if (vM == 6f) {
-        shadedColor = (shadedColor + (vC * (0.3f + (0.45f * (1f - smoothstep(-0.08f, 0.08f, unnamed.uSun[1u]))))));
+        shadedColor = (shadedColor + (vC * (0.3f + (0.45f * (1f - smoothstep(-0.08f, 0.08f, unnamed.uSun.y))))));
     }
     let canWet = (unnamed.uKind == 1f);
-    let applyWaterline = canWet && (unnamed.uSkinWater[3u] > 0f);
+    let applyWaterline = canWet && (unnamed.uSkinWater.w > 0f);
     if applyWaterline {
-        let immersion = (dot(unnamed.uSkinWater.xy, vP.xz) + unnamed.uSkinWater[2u]) - vP[1u];
+        let immersion = (dot(unnamed.uSkinWater.xy, vP.xz) + unnamed.uSkinWater.z) - vP.y;
         let wet = smoothstep(-0.009f, 0.02f, immersion);
-        let submerged = smoothstep(0f, 1f, (immersion * unnamed.uSkinWater[3u]));
+        let submerged = smoothstep(0f, 1f, (immersion * unnamed.uSkinWater.w));
         shadedColor = mix(shadedColor, ((shadedColor * vec3<f32>(0.36f, 0.64f, 0.68f)) + (unnamed.uSeaTint * (0.36f + (submerged * 0.57f)))), vec3((wet * (0.81f + (0.19f * submerged)))));
         let skinPixel = fwidth(immersion);
         shadedColor = (shadedColor + ((unnamed.uAmbient * (1f - smoothstep(0f, (0.011f + skinPixel), abs(immersion)))) * 0.16f));

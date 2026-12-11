@@ -31,14 +31,14 @@ var<private> gl_FragDepth: f32 = 0f;
 
 // Return a local ray hit to world space before projecting the fragment depth.
 fn veilWorld(p: ptr<function, vec3<f32>>) -> vec3<f32> {
-    return unnamed.uAnchor + vec3<f32>(unnamed.uTurn[0u] * (*p)[0u] + unnamed.uTurn[1u] * (*p)[2u], (*p)[1u], unnamed.uTurn[0u] * (*p)[2u] - unnamed.uTurn[1u] * (*p)[0u]) * unnamed.uScale;
+    return unnamed.uAnchor + vec3<f32>(unnamed.uTurn.x * (*p).x + unnamed.uTurn.y * (*p).z, (*p).y, unnamed.uTurn.x * (*p).z - unnamed.uTurn.y * (*p).x) * unnamed.uScale;
 }
 
 // Hash the lattice coordinates so nearby rays see the same mist.
 fn veilHash(p: ptr<function, vec3<f32>>) -> f32 {
     (*p) = fract(*p * vec3<f32>(0.1031f, 0.103f, 0.0973f));
     (*p) = *p + vec3(dot(*p, (*p).yzx + vec3(33.33f)));
-    return fract(((*p)[0u] + (*p)[1u]) * (*p)[2u]);
+    return fract(((*p).x + (*p).y) * (*p).z);
 }
 
 // Interpolate the eight corners of the mist lattice.
@@ -74,8 +74,8 @@ fn veilNoise(p: ptr<function, vec3<f32>>) -> f32 {
     let veilHashValue7 = veilHash(&veilHashP7);
     veilHashP8 = i + vec3(1f);
     let veilHashValue8 = veilHash(&veilHashP8);
-    v = mix(vec4<f32>(veilHashValue, veilHashValue2, veilHashValue3, veilHashValue4), vec4<f32>(veilHashValue5, veilHashValue6, veilHashValue7, veilHashValue8), vec4(f[0u]));
-    return mix(mix(v[0u], v[1u], f[1u]), mix(v[2u], v[3u], f[1u]), f[2u]);
+    v = mix(vec4<f32>(veilHashValue, veilHashValue2, veilHashValue3, veilHashValue4), vec4<f32>(veilHashValue5, veilHashValue6, veilHashValue7, veilHashValue8), vec4(f.x));
+    return mix(mix(v.x, v.y, f.y), mix(v.z, v.w, f.y), f.z);
 }
 
 // Tie the salt curtain to the apparition, not to the camera.
@@ -86,9 +86,9 @@ fn curtain(p: ptr<function, vec3<f32>>) -> f32 {
 
     q = *p * mix(vec3<f32>(1.8f, 4.7f, 1.7f), vec3<f32>(3.8f, 1.6f, 2.8f), vec3(unnamed.uRain));
     let driftSample = q.xz - unnamed.uDrift * unnamed.uT * 0.047f;
-    q[0u] = driftSample.x;
-    q[2u] = driftSample.y;
-    q[0u] = q[0u] + (*p)[1u] * unnamed.uRain * 0.87f;
+    q.x = driftSample.x;
+    q.z = driftSample.y;
+    q.x = q.x + (*p).y * unnamed.uRain * 0.87f;
     veilNoiseP = q;
     let veilNoiseValue = veilNoise(&veilNoiseP);
     veilNoiseP2 = q * 2.19f + vec3<f32>(5f, unnamed.uT * 0.019f, 1f);
@@ -126,21 +126,21 @@ fn napeMist(ro: ptr<function, vec3<f32>>, rd: ptr<function, vec3<f32>>, start: p
     loop {
         if j < 8i {
             samplePoint = *ro + *rd * (*start + (f32(j) + 0.5f) * stride);
-            rim = 1f - smoothstep(0.72f, 1f, length(vec2<f32>(samplePoint[0u] / 1.74f, (samplePoint[2u] + 0.16f) / 0.93f)));
+            rim = 1f - smoothstep(0.72f, 1f, length(vec2<f32>(samplePoint.x / 1.74f, (samplePoint.z + 0.16f) / 0.93f)));
             uv = samplePoint.xz * vec2<f32>(3.4f, 2.6f) - unnamed.uDrift * unnamed.uT * 0.062f;
-            veilNoiseP = vec3<f32>(uv[0u] + 0.53f * samplePoint[1u], 1.34f * samplePoint[1u] + unnamed.uT * 0.018f, uv[1u]);
+            veilNoiseP = vec3<f32>(uv.x + 0.53f * samplePoint.y, 1.34f * samplePoint.y + unnamed.uT * 0.018f, uv.y);
             let veilNoiseValue = veilNoise(&veilNoiseP);
             bank = veilNoiseValue;
-            sprayTop = 0.074f + 0.109f * bank + 0.03f * sin(3.2f * samplePoint[0u] - 2.4f * samplePoint[2u] + unnamed.uT * 0.18f);
-            height = (samplePoint[1u] - sprayTop) / (0.073f + 0.048f * bank);
+            sprayTop = 0.074f + 0.109f * bank + 0.03f * sin(3.2f * samplePoint.x - 2.4f * samplePoint.z + unnamed.uT * 0.18f);
+            height = (samplePoint.y - sprayTop) / (0.073f + 0.048f * bank);
             spray = exp(-height * height);
-            lane = samplePoint[0u] - 0.41f * samplePoint[2u] + 0.29f * samplePoint[1u] + 0.29f * sin(2.7f * samplePoint[2u] + unnamed.uT * 0.11f);
-            veilNoiseP2 = vec3<f32>(4.9f * lane - unnamed.uT * 0.074f, 1.49f * samplePoint[1u], 2.6f * samplePoint[2u] + 2.4f * bank);
+            lane = samplePoint.x - 0.41f * samplePoint.z + 0.29f * samplePoint.y + 0.29f * sin(2.7f * samplePoint.z + unnamed.uT * 0.11f);
+            veilNoiseP2 = vec3<f32>(4.9f * lane - unnamed.uT * 0.074f, 1.49f * samplePoint.y, 2.6f * samplePoint.z + 2.4f * bank);
             let veilNoiseValue2 = veilNoise(&veilNoiseP2);
             rain = veilNoiseValue2;
-            ceiling = 1f - smoothstep(0.3f, 1.06f, samplePoint[1u]);
+            ceiling = 1f - smoothstep(0.3f, 1.06f, samplePoint.y);
             back = (samplePoint - vec3<f32>(0.32f, 0.138f, -0.83f)) / vec3<f32>(0.74f, 0.235f, 0.39f);
-            window = exp(-dot(back, back)) * smoothstep(-0.024f, 0.085f, samplePoint[1u]);
+            window = exp(-dot(back, back)) * smoothstep(-0.024f, 0.085f, samplePoint.y);
             extinction = rim * (spray * (0.2f + 1.36f * bank) + ceiling * (0.053f + 1.17f * smoothstep(0.28f, 0.74f, rain)));
             drop = 1f - exp(-stride * (0.48f * extinction + 2.18f * window) * unnamed.uRain * unnamed.uWeather * unnamed.uPassFade);
             litDrops = litDrops + transmittance * drop * window;
@@ -165,15 +165,15 @@ fn dgFin(p: ptr<function, vec3<f32>>, time: ptr<function, f32>) -> f32 {
     var trail: f32;
     var cut: f32;
 
-    flex = smoothstep(0.018f, 0.26f, (*p)[1u]);
-    (*p)[0u] = (*p)[0u] - 0.03f * flex * sin(0.37f * *time + 0.9f * (*p)[1u]);
-    (*p)[2u] = (*p)[2u] + (0.67f + 0.13f * (*p)[0u] + 0.014f * flex * sin(0.43f * *time));
+    flex = smoothstep(0.018f, 0.26f, (*p).y);
+    (*p).x = (*p).x - 0.03f * flex * sin(0.37f * *time + 0.9f * (*p).y);
+    (*p).z = (*p).z + (0.67f + 0.13f * (*p).x + 0.014f * flex * sin(0.43f * *time));
     tip = 0.256f;
-    t = clamp(((*p)[1u] + 0.03f) / tip, 0f, 1f);
+    t = clamp(((*p).y + 0.03f) / tip, 0f, 1f);
     lead = -0.11f + 0.48f * t + 0.08f * t * t;
     trail = 0.54f - 0.12f * t;
     cut = length(((*p).xy - vec2<f32>(0.56f, 0.194f)) * vec2<f32>(0.85f, 1f)) - 0.116f;
-    return max(max(max(lead - (*p)[0u], (*p)[0u] - trail), max(-0.12f - (*p)[1u], (*p)[1u] - tip)), max(abs((*p)[2u]) - mix(0.059f, 0.014f, t), -cut));
+    return max(max(max(lead - (*p).x, (*p).x - trail), max(-0.12f - (*p).y, (*p).y - tip)), max(abs((*p).z) - mix(0.059f, 0.014f, t), -cut));
 }
 
 // Use the ellipsoid distance in the local anisotropic scale.
@@ -202,21 +202,21 @@ fn contactDistance(p: ptr<function, vec3<f32>>, t: ptr<function, f32>) -> f32 {
     var param_15: f32;
 
     breath = sin(0.106f * *t);
-    (*p)[1u] = (*p)[1u] - 0.011f * breath;
+    (*p).y = (*p).y - 0.011f * breath;
     q_1 = *p;
-    q_1[2u] = q_1[2u] + (0.072f * (*p)[0u] + 0.048f * (*p)[0u] * (*p)[0u]);
-    shoulder = exp(-2.9f * ((*p)[0u] + 0.42f) * ((*p)[0u] + 0.42f));
-    q_1[1u] = q_1[1u] + (0.252f + 0.15f * (*p)[0u] + 0.15f * (*p)[0u] * (*p)[0u] - 0.088f * shoulder + 0.032f * sin(3.1f * (*p)[0u] + 0.8f));
-    q_1[2u] = q_1[2u] + (0.083f * shoulder - 0.043f * sin(2.2f * (*p)[0u]));
+    q_1.z = q_1.z + (0.072f * (*p).x + 0.048f * (*p).x * (*p).x);
+    shoulder = exp(-2.9f * ((*p).x + 0.42f) * ((*p).x + 0.42f));
+    q_1.y = q_1.y + (0.252f + 0.15f * (*p).x + 0.15f * (*p).x * (*p).x - 0.088f * shoulder + 0.032f * sin(3.1f * (*p).x + 0.8f));
+    q_1.z = q_1.z + (0.083f * shoulder - 0.043f * sin(2.2f * (*p).x));
     dgOvalP = q_1;
     param_13 = vec3<f32>(1.69f, 1.075f, 0.46f);
     let dgOvalValue = dgOval(&dgOvalP, &param_13);
     shell = dgOvalValue;
-    crest = (*p)[1u] + 0.093f * (*p)[0u] * (*p)[0u] + 0.06f * (*p)[0u] + 0.145f * (*p)[2u];
-    crestLine = exp(-abs(crest - 0.922f) * 37f) + 0.57f * exp(-abs(crest - 0.862f - 0.024f * (*p)[0u]) * 53f);
-    shell = shell - 0.014f * crestLine * (1f - smoothstep(0.95f, 1.58f, abs((*p)[0u])));
-    a = vec2<f32>((*p)[0u] - 0.31f + 0.13f * q_1[2u], (*p)[1u] + 0.054f + 0.026f * (*p)[0u] + 0.04f * q_1[2u]);
-    a[1u] = a[1u] + (0.102f * a[0u] + 0.069f * a[0u] * a[0u] + 0.019f * sin(4.2f * a[0u] - 2.7f * q_1[2u]));
+    crest = (*p).y + 0.093f * (*p).x * (*p).x + 0.06f * (*p).x + 0.145f * (*p).z;
+    crestLine = exp(-abs(crest - 0.922f) * 37f) + 0.57f * exp(-abs(crest - 0.862f - 0.024f * (*p).x) * 53f);
+    shell = shell - 0.014f * crestLine * (1f - smoothstep(0.95f, 1.58f, abs((*p).x)));
+    a = vec2<f32>((*p).x - 0.31f + 0.13f * q_1.z, (*p).y + 0.054f + 0.026f * (*p).x + 0.04f * q_1.z);
+    a.y = a.y + (0.102f * a.x + 0.069f * a.x * a.x + 0.019f * sin(4.2f * a.x - 2.7f * q_1.z));
     vault = (length(a / vec2<f32>(0.637f, 0.304f)) - 1f) * 0.304f;
     shell = max(shell, -vault);
     let shellInput = shell;
@@ -239,7 +239,7 @@ fn veilInterval(ro: ptr<function, vec3<f32>>, dir: ptr<function, vec3<f32>>, lo:
     b = (*hi - *ro) / safeDir;
     near = min(planeA, b);
     far = max(planeA, b);
-    return vec2<f32>(max(0f, max(near[0u], max(near[1u], near[2u]))), min(far[0u], min(far[1u], far[2u])));
+    return vec2<f32>(max(0f, max(near.x, max(near.y, near.z))), min(far.x, min(far.y, far.z)));
 }
 
 fn shadeReefApparition() {
@@ -309,15 +309,15 @@ fn shadeReefApparition() {
     param_19 = vec3<f32>(1.73f, 1.18f, 0.67f);
     let veilIntervalValue = veilInterval(&veilIntervalRo, &param_17, &param_18, &param_19);
     span = veilIntervalValue;
-    if span[1u] <= span[0u] {
+    if span.y <= span.x {
         discard;
     }
-    rayDistance = span[0u];
+    rayDistance = span.x;
     d = 0.1f;
     marchStep = 0i;
     loop {
         if marchStep < 62i {
-            if rayDistance > span[1u] {
+            if rayDistance > span.y {
                 break;
             }
             contactDistanceP = ro + rayDirection * rayDistance;
@@ -337,25 +337,25 @@ fn shadeReefApparition() {
         }
     }
     let rayDistanceInput = rayDistance;
-    let sampleValue = span[1u];
+    let sampleValue = span.y;
     let dInput = d;
     // Keep a hit against the solid separate from a hit against the mist.
     hit = rayDistanceInput <= sampleValue && dInput < 0.0018f;
     if hit {
         sprayEndDistance = rayDistance;
     } else {
-        sprayEndDistance = span[1u];
+        sprayEndDistance = span.y;
     }
     napeMistRo = ro;
     param_23 = rayDirection;
-    param_24 = span[0u];
+    param_24 = span.x;
     param_25 = sprayEndDistance;
     let napeMistValue = napeMist(&napeMistRo, &param_23, &param_24, &param_25);
     spray = napeMistValue;
     let missedSolid = !hit;
     missedMistAndBody = missedSolid;
     if missedSolid {
-        missedMistAndBody = spray[0u] < 0.003f;
+        missedMistAndBody = spray.x < 0.003f;
     }
     if missedMistAndBody {
         discard;
@@ -365,17 +365,17 @@ fn shadeReefApparition() {
     if hit {
         shadingDistance = rayDistance;
     } else {
-        shadingDistance = span[1u];
+        shadingDistance = span.y;
     }
     at = roInput + rayDirectionInput * shadingDistance;
     curtainP = at;
     let curtainValue = curtain(&curtainP);
     fog = curtainValue;
-    low = 1f - smoothstep(0.015f, 0.265f, at[1u]);
+    low = 1f - smoothstep(0.015f, 0.265f, at.y);
     dist = length(at - ro) * unnamed.uScale;
     aerial = exp(-max(0f, dist - 65f) * unnamed.uFogDen * 0.44f);
     weight = (0.998f - 0.024f * fog) * (0.996f - 0.22f * low) * mix(0.89f, 1f, aerial) * unnamed.uWeather * unnamed.uPassFade;
-    weight = weight * (0.986f + 0.014f * sin(unnamed.uT * 0.16f + 0.42f * at[0u]));
+    weight = weight * (0.986f + 0.014f * sin(unnamed.uT * 0.16f + 0.42f * at.x));
     form = select(0f, weight, hit);
     lit = unnamed.uMist;
     if hit {
@@ -404,21 +404,21 @@ fn shadeReefApparition() {
         let veilNoiseValue2 = veilNoise(&veilNoiseP2);
         h2_ = veilNoiseValue2;
         diffuse = max(dot(n, vec3<f32>(-0.36758703f, 0.8296965f, -0.42009947f)), 0f);
-        litRim = pow(1f - abs(dot(n, -rayDirection)), 2.35f) * smoothstep(0.1f, 0.82f, n[1u]);
-        folds = 0.055f * max(0f, sin((at[1u] + 0.112f * at[0u] * at[0u] + 0.11f * at[2u]) * 71f + g * 4f)) * diffuse;
+        litRim = pow(1f - abs(dot(n, -rayDirection)), 2.35f) * smoothstep(0.1f, 0.82f, n.y);
+        folds = 0.055f * max(0f, sin((at.y + 0.112f * at.x * at.x + 0.11f * at.z) * 71f + g * 4f)) * diffuse;
         lit = (unnamed.uMist + vec3<f32>(0.035f, 0.044f, 0.048f)) * (0.059f + 0.115f * diffuse + folds + 0.026f * h2_) + vec3((0.055f + 0.17f * unnamed.uFlash) * litRim);
         wetFace = 0.5f + 0.5f * dot(n, vec3<f32>(-0.4180605f, 0.51759875f, 0.7465366f));
-        veilNoiseP3 = vec3<f32>(18f * at[0u] + 2.7f * g, 4f * at[1u], 12f * at[2u]);
+        veilNoiseP3 = vec3<f32>(18f * at.x + 2.7f * g, 4f * at.y, 12f * at.z);
         let veilNoiseValue3 = veilNoise(&veilNoiseP3);
         run = veilNoiseValue3;
         lit = lit + (unnamed.uMist + vec3(0.075f)) * (0.035f + 0.089f * wetFace) * smoothstep(0.34f, 0.71f, run) * (0.28f + 0.72f * diffuse);
-        fin = smoothstep(0.47f, 0.61f, -at[2u] - 0.13f * at[0u]);
+        fin = smoothstep(0.47f, 0.61f, -at.z - 0.13f * at.x);
         lit = mix(lit, unnamed.uMist, vec3(0.075f + 0.09f * fog + 0.13f * low)) * mix(1f, 0.74f, fin);
     }
     airlight = unnamed.uMist * vec3<f32>(0.96f, 1.01f, 1.025f) + vec3<f32>(0.16f, 0.18f, 0.21f) * unnamed.uFlash;
-    scattered = airlight * spray[0u] + (unnamed.uMist * 0.77f + vec3<f32>(0.171f, 0.182f, 0.168f)) * spray[1u];
-    let sharedValue = lit * form * (1f - spray[0u]) + scattered;
-    o = vec4<f32>(sharedValue.x, sharedValue.y, sharedValue.z, form + (1f - form) * spray[0u]);
+    scattered = airlight * spray.x + (unnamed.uMist * 0.77f + vec3<f32>(0.171f, 0.182f, 0.168f)) * spray.y;
+    let sharedValue = lit * form * (1f - spray.x) + scattered;
+    o = vec4<f32>(sharedValue.x, sharedValue.y, sharedValue.z, form + (1f - form) * spray.x);
     let vPSample = unnamed.uVP;
     veilWorldP = at;
     let veilWorldValue = veilWorld(&veilWorldP);
@@ -426,7 +426,7 @@ fn shadeReefApparition() {
     // Shallow sightings blend without pushing the scene depth forward.
     solidDepth = smoothstep(0.72f, 0.98f, unnamed.uWeather * unnamed.uPassFade);
     if hit {
-        fragmentDepth = mix(1f, clamp(0.5f + 0.5f * clip[2u] / clip[3u], 0f, 1f), solidDepth);
+        fragmentDepth = mix(1f, clamp(0.5f + 0.5f * clip.z / clip.w, 0f, 1f), solidDepth);
     } else {
         fragmentDepth = 1f;
     }

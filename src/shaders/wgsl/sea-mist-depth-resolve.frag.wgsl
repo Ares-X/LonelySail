@@ -26,9 +26,9 @@ fn forwardDepth_u0028_vf2_u003b(uv: ptr<function, vec2<f32>>) -> f32 {
     let _e10 = (*uv);
     let _e11 = textureSample(uDepth_image, uDepth_sampler, _e10);
     d = _e11.x;
-    let _e15 = unnamed.uProjZ[1u];
+    let _e15 = unnamed.uProjZ.y;
     let _e16 = d;
-    let _e21 = unnamed.uProjZ[0u];
+    let _e21 = unnamed.uProjZ.x;
     return (_e15 / min(-0.000001f, (((2f * _e16) - 1f) + _e21)));
 }
 
@@ -100,8 +100,8 @@ fn main_1() {
             let _e97 = sub;
             let _e98 = d_1;
             fracWeight = mix((vec2(1f) - _e94), _e97, _e98);
-            let _e101 = fracWeight[0u];
-            let _e103 = fracWeight[1u];
+            let _e101 = fracWeight.x;
+            let _e103 = fracWeight.y;
             let _e105 = w;
             w = (_e105 * (_e101 * _e103));
             let _e107 = uv_1;
@@ -150,12 +150,12 @@ fn main_1() {
         let _e141 = path;
         path = (_e141 * smoothstep(2f, 22f, _e139));
     }
-    let _e144 = nearest[3u];
+    let _e144 = nearest.w;
     let _e147 = path;
     amount = (1f - pow(max((1f - _e144), 0.001f), _e147));
     let _e150 = nearest;
     let _e152 = amount;
-    let _e155 = nearest[3u];
+    let _e155 = nearest.w;
     let _e158 = ((_e150.xyz * _e152) / vec3(max(0.0001f, _e155)));
     let _e159 = amount;
     o = vec4<f32>(_e158.x, _e158.y, _e158.z, _e159);
