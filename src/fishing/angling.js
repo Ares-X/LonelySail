@@ -28,6 +28,7 @@ import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { localKeys, parseJSON, readLocal, voyageProgressPrefix } from '../storage/keys.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
+import { StoryEvents } from '../story/events.js';
 
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
 const fishingSkinRandom=sideRandom(0x749e3a2b);
@@ -1143,6 +1144,7 @@ const Fishing = {
     FishingVisual.secureAtRail();
     this.held=false; this.leap=0; this.burst=0;
     this.transition('landed',this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，鱼获已记入图鉴。');
+    StoryEvents.emit('catch',fish.species.id);
     const {key,note}=this.logCatch(fish), kept=!this.alongside(fish);
     fish.voyageReceipt=key;
     FishMarket.recordCatch(key,fish,note,kept).then(()=>{

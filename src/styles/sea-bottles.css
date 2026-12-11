@@ -1,10 +1,9 @@
 #sea-bottles{
   width:min(485px,calc(100vw - 24px));max-height:calc(100dvh - 24px);
-  color:#233b43;background:#f6efde;border:1px solid #8a948d;border-radius:9px;
+  color:#233b43;background:#f6efde;
 }
-#sea-bottles .panel-head{background:#142d39;color:#fff3d9;padding:12px 18px}
+#sea-bottles .panel-head{padding:12px 18px}
 #sea-bottles h2{font:400 25px/1.2 "Sail Chart",serif;margin:0}
-#sea-bottles .panel-close{color:inherit;border:1px solid #9ca8a766;border-radius:5px;background:transparent;font-size:24px}
 .sea-bottles-paper{padding:16px 18px;font:14px/1.5 var(--sans)}
 .sea-bottles-paper p{margin:6px 0 12px}
 .sea-bottles-switch{display:flex;align-items:center;gap:7px;font-weight:650}

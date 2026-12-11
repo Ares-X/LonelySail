@@ -1,0 +1,34 @@
+{
+  "places": [
+    {
+      "id": "test_buoy",
+      "name": "测试浮标",
+      "x": -275787,
+      "z": 54053,
+      "radius": 25
+    }
+  ],
+  "facts": {
+    "test_buoy_seen": "测试：到过测试浮标",
+    "test_moored": "测试：靠过起航港",
+    "test_refitted": "测试：在船坞改装过",
+    "test_mail_swapped": "测试：换过邮袋",
+    "test_fish_caught": "测试：钓到过鱼",
+    "test_salvaged": "测试：打捞过失物",
+    "test_camped": "测试：在营地登岸过",
+    "test_market_seen": "测试：看过鱼市",
+    "test_talked": "测试：和守灯人说过话"
+  },
+  "claims": {
+    "test_port_rumour": "测试：港口传闻"
+  },
+  "people": {
+    "test_keeper": {
+      "name": "测试守灯人",
+      "at": [
+        "home"
+      ],
+      "portrait": "portraits/test_keeper.png"
+    }
+  }
+}

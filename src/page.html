@@ -62,6 +62,7 @@
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
     <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span class="tool-label">港务</span> <kbd class="shortcut" aria-hidden="true">K</kbd></button>
+    <div id="story-people"></div>
     <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、甲板活动、望远镜、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
   </nav>
   <button type="button" id="telemetry-corner" aria-pressed="false" aria-label="性能诊断" title="性能诊断：帧率与耗时">性能</button>
@@ -155,7 +156,7 @@
     <div id="helm-read"></div>
     <div id="rig-controls" role="group" aria-label="帆装控制" hidden>
       <div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
-      <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="轻点升帆，按住前进">前进</button><button type="button" data-steer="KeyS" aria-label="降帆减速">降帆</button></div>
+      <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="降帆减速">降帆</button></div>
     </div>
     <div id="sail-hands"><button id="rig-toggle" type="button" aria-expanded="false" aria-controls="rig-controls">帆装 <span aria-hidden="true">⌃</span></button>
       <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button></div></section>
@@ -190,6 +191,7 @@
 </section>
 <!-- include views/shore.html -->
 <!-- include views/mail-paper.html -->
+<!-- include views/story-dialogue.html -->
 <!-- include views/fish-book.html -->
 </div>
 <!-- Urgent navigational warnings remain visible even with the cinematic HUD hidden. -->
@@ -252,9 +254,9 @@
 <!-- include views/icons.html -->
 <!-- include views/decision.html -->
 <dialog id="wreck-report" aria-labelledby="wreck-title">
-  <p id="wreck-badge" hidden></p>
   <h2 id="wreck-title">沉船</h2>
-  <p id="wreck-reason"></p><p id="wreck-loss"></p>
+  <p id="wreck-reason"></p>
+  <p id="wreck-badge" hidden></p><p id="wreck-loss"></p>
   <button type="button" class="hud-button" id="wreck-return">返回港口</button>
 </dialog>
 <!-- include views/fleet.html -->
