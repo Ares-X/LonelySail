@@ -70,7 +70,7 @@ function release(pass) { locks.get(pass)?.release(); locks.delete(pass); }
 function judge(pass, report, agent) {
   const base = {device:pass.device, userAgent:report.environment?.userAgent ?? agent?.userAgent, environment:report.environment,
     graphics:report.graphics, boot:report.boot, errors:report.errors ?? [], errorText:report.errorText ?? report.capture?.errorText ?? null, losses:report.losses ?? [], stalls:report.stalls ?? []};
-  if (report.status !== 'measured') return {status:report.status, result:{...base, step:report.step, error:report.error ?? null}};
+  if (report.status !== 'measured') return {status:report.status, result:{...base, step:report.step, error:report.error ?? null, target:report.target ?? null}};
   const {capture} = report, summary = summarize(capture.frames, capture.gpu, capture.wall), warnings = [];
   const actual = report.graphics?.actual;
   if (actual !== pass.backend) warnings.push(`requested ${pass.backend} but the game ran ${actual}` + (report.graphics.fallbackReason ? ` (${report.graphics.fallbackReason})` : ''));
@@ -108,9 +108,9 @@ function devices() {
 // LAB_ON_CONNECT=off turns the arrival check off.
 const onConnect = process.env.LAB_ON_CONNECT === 'off' ? null : {scenarios:['calm', 'storm'], backends:['webgpu', 'webgl2'], seconds:20};
 
-function queue(devices, {scenarios:names, backends, seconds}) {
+function queue(devices, {scenarios:names, backends, seconds, query, repeat}) {
   const now = Date.now(), id = new Date(now).toISOString().replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
-  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, build:currentBuild(), now});
+  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, query, repeat, build:currentBuild(), now});
   all.push(run); save(run);
   return {id, passes:run.passes.length, devices, result:path.relative(root, path.join(out, id, 'result.json'))};
 }
@@ -131,7 +131,8 @@ const routes = {
       const url = new URL('/game?' + config.query, hubUrl);
       for (const [k, v] of Object.entries({seed:captureSeed, lab:next.run.id, pass:next.index, seconds:pass.seconds, action:config.action ?? ''})) url.searchParams.set(k, v);
       if (pass.backend === 'webgl2') url.searchParams.set('gpu', 'webgl2');
-      job = {url:url.pathname + url.search, label:`${pass.scenario} · ${pass.backend} · ${pass.seconds}s`};
+      for (const [k, v] of new URLSearchParams(pass.query)) url.searchParams.set(k, v);
+      job = {url:url.pathname + url.search, label:`${pass.scenario} · ${pass.backend}${pass.query ? ' · ' + pass.query : ''} · ${pass.seconds}s`};
     }
     return {job, running};
   },

@@ -7,10 +7,10 @@ const offlineMs = 30_000;
 const bootBudgetMs = 150_000;
 const finished = new Set(['pass', 'fail', 'blocked', 'timeout', 'offline', 'cancelled']);
 
-function createRun({id, devices, scenarios, backends, seconds, build, now}) {
+function createRun({id, devices, scenarios, backends, seconds, query = '', repeat = 1, build, now}) {
   const passes = [];
-  for (const device of devices) for (const scenario of scenarios) for (const backend of backends)
-    passes.push({device, scenario, backend, seconds, status:'queued'});
+  for (const device of devices) for (const scenario of scenarios) for (const backend of backends) for (let i = 0; i < repeat; i++)
+    passes.push({device, scenario, backend, seconds, query, status:'queued'});
   return {id, createdAt:new Date(now).toISOString(), build, passes};
 }
 
