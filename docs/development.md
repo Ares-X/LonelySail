@@ -124,7 +124,7 @@ npm run lab -- status <runId>
 npm run lab -- stop <runId>
 ```
 
-每台设备同一时间只跑一项（按设备名取 `tools/gpu-lock.cjs` 的锁），不同设备并行。结果写到 `output/test-lab/<runId>/result.json`：构建 SHA、是否有未提交修改、QA 构建哈希，以及每项的设备、浏览器、请求与实际后端、GPU、渲染尺寸、启动与管线时间、帧间隔分布（与 `performance-baseline.cjs` 同一套采样和统计）和错误。实际后端与请求不符记 `blocked`，超时、掉线和取消各自标明，只有 `pass` 算通过。要测别的分支（如待合并 PR 的工作树），启动时设 `LAB_GAME_ROOT=<那个检出>`，hub 改用它的 QA 构建并记录它的 SHA。目前设备页能自行布置的场景是不需要键盘步骤的练习场景（如 `calm`、`storm`、`storm-night`）。
+设备首次连上或掉线后重新连上时，hub 自动给它排一轮 calm、storm × WebGPU、WebGL2 各 20 秒（`LAB_ON_CONNECT=off` 关闭）。每台设备同一时间只跑一项（按设备名取 `tools/gpu-lock.cjs` 的锁），不同设备并行。结果写到 `output/test-lab/<runId>/result.json`：构建 SHA、是否有未提交修改、QA 构建哈希，以及每项的设备、浏览器、请求与实际后端、GPU、渲染尺寸、启动与管线时间、帧间隔分布（与 `performance-baseline.cjs` 同一套采样和统计）和错误。实际后端与请求不符记 `blocked`，超时、掉线和取消各自标明，只有 `pass` 算通过。要测别的分支（如待合并 PR 的工作树），启动时设 `LAB_GAME_ROOT=<那个检出>`，hub 改用它的 QA 构建并记录它的 SHA。目前设备页能自行布置的场景是不需要键盘步骤的练习场景（如 `calm`、`storm`、`storm-night`）。
 
 
 ### 近岸涌浪与船体水高
