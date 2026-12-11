@@ -1,6 +1,6 @@
 import { Activity } from '../voyage/activity.js';
 import { bootRoot, graphicsLossKey, graphicsRecoveryKey, graphicsRecoveryMode, savePendingDeparture, showError } from './cover-state.js';
-import { adapter, canvas, device } from '../render/context.js';
+import { adapterInfo, canvas, deviceLost } from '../render/context.js';
 import { RT, RenderResolution } from '../render/targets.js';
 import { haltVoyage } from './runtime-status.js';
 import { VoyageLog } from '../journal/voyage-log.js';
@@ -67,8 +67,8 @@ function graphicsLossReport({reason,message}, renderer) {
 // A lost device cannot be rebuilt in place: every texture, pipeline and bind group of the frame belongs to it. The
 // page halts with the retry and reloads, which asks for a new device.
 function watchGraphicsRecovery(){
-const renderer=[adapter.info.vendor,adapter.info.architecture,adapter.info.description].filter(Boolean).join(' ');
-device.lost.then(info => {
+const renderer=[adapterInfo.vendor,adapterInfo.architecture,adapterInfo.description].filter(Boolean).join(' ');
+deviceLost.then(info => {
   // device.destroy() is the page's own doing, not a loss.
   if (info.reason==='destroyed') return;
   // What was drawing when it was lost, for the performance report of the safe-mode page that follows.
