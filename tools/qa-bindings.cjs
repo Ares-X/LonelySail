@@ -40,7 +40,7 @@ module.exports = {
   "navigation/chart-survey.js": "ChartSurvey surveyColumns",
   "navigation/chart.js": "Chart chartPointAlongRoute courseTo markedWaters southernApproach",
   "navigation/pilotage.js": "PassagePilot SailTrial HelmAssist",
-  "render/context.js": "COLOR_FORMAT_NAME canvas canvasContext device storageScale",
+  "render/context.js": "COLOR_FORMAT_NAME canvas canvasContext device graphics storageScale",
   "render/coordinator.js": "harbourRenderer render rendererInfo rendererReady",
   "render/frame.js": "wildlifeFrameTime",
   "render/gpu.js": "State beginCommands beginPass bindBlock canTimeFrames draw endPass makeMesh makeTarget makeTexture program setU submitCommands timeNextFrame withCommands",

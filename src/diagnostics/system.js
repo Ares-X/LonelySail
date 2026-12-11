@@ -1,7 +1,7 @@
 // The player's system as the browser describes it, for the telemetry report (#435): operating system and browser with
 // versions, processor, memory and display. Chromium gives exact versions through user-agent client hints; Safari and
 // Firefox only through the user-agent string, where macOS stays frozen at 10.15.7. Nothing here identifies the player.
-import { adapter, canvasFormat, device } from '../render/context.js';
+import { adapterInfo, graphics } from '../render/context.js';
 
 // What the user-agent string says. Every match is optional: the string is the browser's own text.
 const SYSTEMS = [['Windows', /Windows NT ([\d.]+)/], ['iOS', /(?:iPhone|CPU) OS ([\d_]+)/], ['macOS', /Mac OS X ([\d_.]+)/],
@@ -49,7 +49,13 @@ function system() {
 const LIMITS = ['maxTextureDimension2D', 'maxTextureArrayLayers', 'maxBufferSize', 'maxStorageBufferBindingSize', 'maxUniformBufferBindingSize',
   'maxBindGroups', 'maxSampledTexturesPerShaderStage', 'maxStorageBuffersPerShaderStage', 'maxColorAttachmentBytesPerSample',
   'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup'];
+// WebGL2 has extensions and its own limits instead.
+const GL_LIMITS = ['MAX_TEXTURE_SIZE', 'MAX_ARRAY_TEXTURE_LAYERS', 'MAX_UNIFORM_BLOCK_SIZE', 'MAX_FRAGMENT_UNIFORM_BLOCKS', 'MAX_TEXTURE_IMAGE_UNITS',
+  'MAX_SAMPLES', 'MAX_DRAW_BUFFERS'];
 function gpuCapabilities() {
+  const {api, gl, device, adapter, canvasFormat} = graphics;
+  if (api === 'webgl2') return {fallbackAdapter:adapterInfo.isFallbackAdapter, canvasFormat, features:gl.getSupportedExtensions().sort(),
+    limits:Object.fromEntries(GL_LIMITS.map(name => [name, gl.getParameter(gl[name])]))};
   return {fallbackAdapter:adapter.info.isFallbackAdapter ?? null, canvasFormat,
     features:[...device.features].sort(), adapterFeatures:[...adapter.features].sort(),
     limits:Object.fromEntries(LIMITS.map(name => [name, device.limits[name]])),
@@ -65,7 +71,7 @@ const sameAdapter = (a, b) => ['vendor', 'architecture', 'device', 'description'
 async function probeEnvironment() {
   const [battery, lowPower] = await Promise.all([
     navigator.getBattery?.().then(b => ({charging:b.charging, level:Math.round(b.level * 100) / 100}), () => null) ?? null,
-    navigator.gpu.requestAdapter({powerPreference:'low-power'}).then(found => describe(found?.info), () => null)]);
+    navigator.gpu?.requestAdapter({powerPreference:'low-power'}).then(found => describe(found?.info), () => null) ?? null]);
   probed = {battery, lowPowerAdapter:lowPower, probedAt:Math.round(performance.now())};
 }
 // Intel's integrated parts are named by generation; its discrete Arc cards are Xe-HPG. Apple's GPUs share the system memory.
@@ -75,8 +81,8 @@ function integrated(info) {
   return null;
 }
 function environment() {
-  const current = describe(adapter.info), other = probed.lowPowerAdapter;
-  return {battery:probed.battery, integratedGpu:integrated(adapter.info),
+  const current = describe(adapterInfo), other = probed.lowPowerAdapter;
+  return {battery:probed.battery, integratedGpu:integrated(adapterInfo),
     secondAdapter:other && !sameAdapter(current, other) ? other : null, lowPowerSameAdapter:other ? sameAdapter(current, other) : null,
     window:{width:innerWidth, height:innerHeight, fullscreen:!!document.fullscreenElement, fillsScreen:innerWidth >= screen.width * .95 && innerHeight >= screen.height * .85},
     visible:!document.hidden, probedAt:probed.probedAt};
