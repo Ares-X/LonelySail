@@ -77,6 +77,7 @@ const scad=Object.freeze({origin:[0,.010,.500],jawPivot:[0,-.018,.384],caudalPiv
 const bigeyeScad=Object.freeze({origin:[0,.006,.500],jawPivot:[0,-.019,.390],caudalPivot:[0,-.003,-.369],
  tailName:'Slender peduncle and deep fork',eye:[.158,1.16,.034,.032],pectoralSeat:[.259,1.62],pelvicSeat:[.308,2.72],
  scuteRidge:[.485,.874,.0035],
+ paper:true,
  paint:{body:'#edf1ee',bone:'#a6afae',fin:'#697676',rays:'#a2ac9e',
   base:[.674,.747,.722],backLoss:[.343,.254,.210],bellyLift:[.208,.148,.162],lineLoss:[.018,.019,.019],
   sideLine:{height:[.26,.024],travel:[.43,.63]},
