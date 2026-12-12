@@ -135,7 +135,8 @@ const sardine=Object.freeze({origin:[0,.003,.500],jawPivot:[0,-.019,.390],caudal
 const flatheadMullet=Object.freeze({origin:[0,-.017,.5],jawPivot:[0,-.027,.411],caudalPivot:[0,-.006,-.350],
  tailName:'Moderately forked mullet caudal',eye:[.137,1.10,.021,.020],pectoralSeat:[.243,1.06],pelvicSeat:[.336,2.81],
  paint:{body:'#e5e5db',bone:'#b5b09f',fin:'#746d58',rays:'#92866f',
-  base:[.671,.679,.638],backLoss:[.219,.211,.220],bellyLift:[.161,.158,.148],lineLoss:[.00,.00,.00]},
+  base:[.671,.679,.638],backLoss:[.219,.211,.220],bellyLift:[.161,.158,.148],lineLoss:[.00,.00,.00],
+  shoulderMark:{gain:.091,station:.261,height:.309,length:.058,width:.37,farGain:.100}},
  jawInner:[[0,-.029,.454],[0,-.049,.433],.049,.066],
  rows:[
   [0,.022,.013,.012,-.017],[.024,.032,.022,.021,-.014],[.057,.046,.029,.029,-.010],
