@@ -791,8 +791,8 @@ const Fishing = {
     if (this.method==='float' && !this.interest) this.message='等浮漂沉稳没入，再扬竿。';
     const near=this.nearness(), school=this.school;
     // Only boost the bite rate for nearby fish that can take the current bait.
-    const affinity=near>0 && (feed.pool.includes(school.species) || feed.pool.includes(school.predator))
-      ? lerp(.90,1.20,near) : .90;
+    const feedingNear=near>0 && (feed.pool.includes(school.species) || feed.pool.includes(school.predator)) ? near : 0;
+    const affinity=lerp(.90,1.20,feedingNear);
     let attraction=this.method==='bottom' && this.bottomState==='rolling'?.56:1;
     if (this.method==='lure') {
       if (this.baitId==='popper') {
@@ -811,7 +811,7 @@ const Fishing = {
       attraction+=1.35*this.jerkStroke;
       if (this.held) attraction*=.82+.18*this.lureDrive;
     }
-    this.interest+=dt*(.46+near*.85)*affinity*attraction*(1-.32*Weather.cur.storm)*(1-.38*near*(school?.pressure||0));
+    this.interest+=dt*(.46+feedingNear*.85)*affinity*attraction*(1-.32*Weather.cur.storm)*(1-.38*near*(school?.pressure||0));
     if (this.method==='lure' && !this.held && this.pauseAge>2.5 && this.jerkAge>.7)
       this.interest=Math.max(0,this.interest-.78*dt);
     if (this.pursuit && !this.pursuit.away) {
