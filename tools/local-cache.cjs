@@ -2,7 +2,11 @@
 
 const {createHash} = require('node:crypto');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const cachePrefix = 'lonelysail-web-v1-';
+const storage = {
+  prefix:'lonelysail-web-v1-',
+  ledger:'lonelysail-web-pages',
+  shaderUse:'/__lonelysail-webgl2-used__',
+};
 const fingerprint = /^(?:game|glsl(?=\.[a-f0-9]{16}\.json$)|assets\/(?:[\w-]+\/)+[\w-]+)\.([a-f0-9]{16})\.[a-z0-9]+$/;
 
 async function verified(response, digest) {
@@ -20,20 +24,26 @@ async function verified(response, digest) {
 // names another release, lets the new worker copy unchanged files from this cache and download
 // the rest. Resolves true once the new release controls the page (reload into it), false to
 // start the cached release: same release, offline, the network is silent, or the update failed.
-function cacheClient(release, cacheName, shaders, verified) {
+function cacheClient(release, shaders, storage, verified) {
   if (!window.isSecureContext || window.top !== window || !('serviceWorker' in navigator)) return null;
   const sw = navigator.serviceWorker, root = document.documentElement;
   if (shaders) {
     const [path, digest] = shaders, url = new URL('/'+path, location.origin).href;
-    // The first WebGL2 launch is still uncontrolled. Retain the same verified response
-    // the game uses so the worker can serve it on the next, potentially offline, launch.
+    const cacheName = storage.prefix + release, useKey = new URL(storage.shaderUse, location.origin).href;
+    // The first WebGL2 launch is still uncontrolled. Save the response it uses, and
+    // record WebGL2 use so subsequent updates can prepare new shaders before activation.
     window.lonelySailGLSL = async () => {
       const saved = await caches.match(url, {cacheName, ignoreVary:true}).catch(() => null);
-      if (saved) return saved;
-      const response = await fetch(url);
+      const response = saved ?? await fetch(url);
       if (!response.ok) return response;
-      if (!await verified(response, digest)) throw Error('Invalid game asset: '+url);
-      await caches.open(cacheName).then(cache => cache.put(url, response.clone())).catch(() => {});
+      if (!saved && !await verified(response, digest)) throw Error('Invalid game asset: '+url);
+      try {
+        const ledger = await caches.open(storage.ledger);
+        if (!await ledger.match(useKey)) await ledger.put(useKey, new Response('used'));
+        if (!saved) await (await caches.open(cacheName)).put(url, response.clone());
+      } catch (error) {
+        console.warn('Could not prepare WebGL2 shaders for offline use.', error);
+      }
       return response;
     };
   }
@@ -86,17 +96,18 @@ function cacheClient(release, cacheName, shaders, verified) {
 
 // Serialised into sw.js with a manifest from the exact published build. sw.js is the release
 // manifest the page compares: no-cache, and it changes whenever the shell or any file does.
-function worker(prefix, release, shellHash, entries, shaderPath, fingerprintSource, verified) {
+function worker(release, shellHash, entries, shaders, fingerprintSource, storage, verified) {
+  const {prefix, ledger:ledgerName} = storage;
   const name = prefix + release;
   const shell = new URL('/', self.location.origin).href;
   const assets = new Map(entries.map(([path, digest]) => [new URL('/'+path, shell).href, digest]));
   const fingerprint = new RegExp(fingerprintSource);
   const required = [shell, ...assets.keys()];
-  const shaderURL = shaderPath && new URL('/'+shaderPath, shell).href;
+  const shaderUseKey = new URL(storage.shaderUse, shell).href;
   // Older release caches this installation found; each is deleted once no open page runs it.
   const cleanupKey = new URL('/__lonelysail-cache-cleanup__', shell).href;
   // Which release each open page runs, shared by every release's worker.
-  const ledgerName = 'lonelysail-web-pages', ledgerKey = new URL('/__lonelysail-pages__', shell).href;
+  const ledgerKey = new URL('/__lonelysail-pages__', shell).href;
   async function report(done, total) {
     for (const client of await self.clients.matchAll({type:'window', includeUncontrolled:true}))
       client.postMessage({type:'lonelysail-update', done, total});
@@ -106,16 +117,15 @@ function worker(prefix, release, shellHash, entries, shaderPath, fingerprintSour
       const cache = await caches.open(name);
       const older = (await caches.keys()).filter(key => key.startsWith(prefix) && key !== name);
       const previous = await Promise.all(older.map(key => caches.open(key)));
-      async function previousAsset(url) {
-        for (const candidate of previous) {
-          const response = await candidate.match(url, {ignoreVary:true});
-          if (response) return response;
-        }
-      }
-      // A file with the same fingerprinted URL was verified when it was stored: copy it, download the rest.
+      // For a previous WebGL2 user, the new version must be able to reopen offline
+      // as soon as it activates. Other browsers download shaders only on first use.
+      const needsShaders = shaders && await caches.match(shaderUseKey, {cacheName:ledgerName});
+      const installAssets = needsShaders ? [...assets, [new URL('/'+shaders[0], shell).href, shaders[1]]] : assets;
       const missing = [];
-      for (const [url, digest] of assets) {
-        const response = await previousAsset(url);
+      // A file with the same fingerprinted URL was verified when it was stored: copy it, download the rest.
+      for (const [url, digest] of installAssets) {
+        let response;
+        for (const candidate of previous) if ((response = await candidate.match(url, {ignoreVary:true}))) break;
         if (response) await cache.put(url, response);
         else missing.push([url, digest]);
       }
@@ -141,12 +151,6 @@ function worker(prefix, release, shellHash, entries, shaderPath, fingerprintSour
       const failure = results.find(result => result.status === 'rejected');
       if (failure) throw failure.reason;
       await cache.put(cleanupKey, new Response(JSON.stringify(older)));
-      // A WebGL2 session may already have cached these exact shaders. Reuse them
-      // across releases without adding them to the installation downloads.
-      if (shaderURL) {
-        const shaders = await previousAsset(shaderURL).catch(() => null);
-        if (shaders) await cache.put(shaderURL, shaders).catch(() => {});
-      }
     } catch (error) {
       // The release that was active stays complete and in use.
       await caches.delete(name).catch(() => {});
@@ -243,12 +247,12 @@ function addLocalCache(files, html, paths, shaderPath = null) {
   const shaders = shaderPath && entry(shaderPath);
   if (!html.includes('</head>')) throw Error('Game shell has no closing head');
   const verify = verified.toString();
-  const release = hash(JSON.stringify([html, entries, shaders, cachePrefix, cacheClient.toString(), worker.toString(), verify])).slice(0,24);
+  const release = hash(JSON.stringify([html, entries, shaders, storage, cacheClient.toString(), worker.toString(), verify])).slice(0,24);
   // Before the startup scripts, which call it.
   html = html.replace('</head>', () => '<script>window.lonelySailRelease=('+cacheClient.toString()+')('+
-    [release, cachePrefix+release, shaders].map(v=>JSON.stringify(v)).join(',')+','+verify+');</script>\n</head>');
+    [release, shaders, storage].map(v=>JSON.stringify(v)).join(',')+','+verify+');</script>\n</head>');
   const shellHash = hash(html);
-  files.set('sw.js', '('+worker.toString()+')('+[cachePrefix, release, shellHash, entries, shaderPath, fingerprint.source]
+  files.set('sw.js', '('+worker.toString()+')('+[release, shellHash, entries, shaders, fingerprint.source, storage]
     .map(v=>JSON.stringify(v)).join(',')+','+verify+');\n');
   return html;
 }
