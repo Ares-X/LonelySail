@@ -296,6 +296,21 @@ return function build(near){
 
  const rim=tailShape.rim.map((v,i)=>i===(tailShape.rim.length-1)/2?anchors.tail:v);
  const tail=add(root,thinFin({name:'curved caudal membrane and actual fork',near,root:tailShape.root,rim}),finMaterial);
+ const margin=PROFILE.paint.caudalMargin;
+ if(margin){
+  const {color:c,uv}=tail.geometry.attributes;
+  const rimTint=C(margin.colour),rgb=C(0),segments=tailShape.rim.length-1;
+  for(let i=0;i<c.count;i++){
+   // u moves toward the ventral edge of the caudal rim; v starts
+   // at the peduncle. Do not bleach the lower membrane or the fork itself.
+   const column=uv.getX(i)*segments,k=Math.floor(column);
+   const edge=lerp(smooth(.765,.995,k/segments),smooth(.765,.995,(k+1)/segments),column-k);
+   const mix=margin.strength*edge*clamp(2*uv.getY(i)-1);
+   if(!mix)continue;
+   rgb.fromBufferAttribute(c,i).lerp(rimTint,mix);
+   c.setXYZ(i,rgb.r,rgb.g,rgb.b);
+  }
+ }
  const jr=[[.498,.012,.002,.010,.005],[.480,.021,.003,.014,.002],[.448,.031,.007,.019,-.006],[.416,.040,.017,.025,-.019],[.381,.043,.016,.021,-.025]];
  const jg=body(jr,lod.jawSides,'articulated lower jaw');jg.translate(...anchors.jaw.map(q=>-q));
  const jaw=add(root,jg,skinMaterial,anchors.jaw);jaw.rotation.x=-.065;
