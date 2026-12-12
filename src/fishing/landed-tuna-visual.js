@@ -196,6 +196,29 @@ export function buildTunaSurface(id,near){
   if(previous)for(let i=0;i<row.length-1;i++)quad(previous[i],row[i],row[i+1],previous[i+1]);
   previous=row;
  }
+ // Pick the seat on the rendered triangles: the smooth profile can put a
+ // short fin outside the striped hull, especially at the coarse ring angles.
+ function seatedFinRoot(pivot,u,side){
+  let j=1;
+  while(u>sections[j][0])j++;
+  const front=rings[j-1],aft=rings[j],f=(u-sections[j-1][0])/(sections[j][0]-sections[j-1][0]);
+  const edge=(a,b)=>[lerp(p[3*a],p[3*b],f),lerp(p[3*a+1],p[3*b+1],f)];
+  const y=pivot[1];
+  let flank=-Infinity;
+  function cut(a,b){
+   if(y<Math.min(a[1],b[1]) || y>Math.max(a[1],b[1]))return;
+   flank=Math.max(flank,a[1]===b[1]?Math.max(side*a[0],side*b[0]):
+    side*lerp(a[0],b[0],(y-a[1])/(b[1]-a[1])));
+  }
+  // The diagonal is front[i] to aft[k], matching the submitted body strip.
+  let left=edge(front[0],aft[0]);
+  for(let i=0;i<front.length;i++){
+   const k=(i+1)%front.length,diagonal=edge(front[i],aft[k]),right=edge(front[k],aft[k]);
+   cut(left,diagonal);cut(diagonal,right);left=right;
+  }
+  // Keep the original placement if buried; just sink the true root, not the blade.
+  return [side*Math.min(side*pivot[0],flank-.001),y,pivot[2]];
+ }
  for(const side of [-1,1]){
   for(const [k,ext] of tail.keels.entries()){
    let prev=null;
@@ -209,7 +232,7 @@ export function buildTunaSurface(id,near){
   for(const {seat:[u,angle,inset,yInset],rim} of fins.paired){
    const pivot=surface(u,Math.cos(angle),side);
    pivot[0]-=side*inset;pivot[1]+=yInset;
-   const root=add(pivot,raw);
+   const root=add(seatedFinRoot(pivot,u,side),raw);
    const edge=subdivide(rim,lod.blade);
    let prev=null;
    for(const [i,end] of edge.entries()){
