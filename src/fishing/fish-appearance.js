@@ -32,6 +32,9 @@ export const fishCaudalSilhouette={
     [0,-.500],[-.34,-.475],[-.56,-.445],[-.60,-.409],[-.49,-.372],[-.27,-.337]],
 };
 
+// Scale the conforming stock eye as one part (rim, iris, pupil and glint).
+export const fishOrbitScale={'red-bigeye':1.92};
+
 const regular={
   recipe:fishSkinRecipe.plain,skinMaterial:1,backGain:.57,bellyGain:.83,webBellyMix:.11,rayBellyMix:.21,finlets:0
 };

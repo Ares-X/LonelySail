@@ -22,7 +22,7 @@ import { Fishing } from './angling.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
-import { fishAppearance, gurnardPectoral,fishBodySilhouette,fishCaudalSilhouette } from './fish-appearance.js';
+import { fishAppearance, gurnardPectoral,fishOrbitScale,fishBodySilhouette,fishCaudalSilhouette } from './fish-appearance.js';
 import { fishCoat } from './fish-coat.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
@@ -546,11 +546,11 @@ const FishingVisual = {
       }
       const lip=stroke(.403,-.16);
       b.tri(lip,stroke(.489,-.15),stroke(.446,-.26),scale3(back,.37),2);
-      const eyeZ=shape==='grouper'?.347:.361;
+      const eyeZ=shape==='grouper'?.347:.361, orbit=fishOrbitScale[species.id]??1;
       // Conforming discs stay on the cheek even where the head narrows quickly.
       const disc=(r,col,lift,dy=0,dz=0)=>{
         const point=(y,z)=>{
-          const rel=.29+(dy+y)/(height*.64),p=outside(section(eyeZ+z+dz,s,rel),s,lift);
+          const rel=.29+orbit*(dy+y)/(height*.64),p=outside(section(eyeZ+orbit*(z+dz),s,rel),s,lift);
           return p;
         };
         for(let j=0;j<14;j++){
