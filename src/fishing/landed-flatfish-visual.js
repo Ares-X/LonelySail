@@ -103,11 +103,11 @@ export function buildLandedFlatfish(id,near){
  const row=u=>sampleFishSection(profile.sections,u);
  const chart=(x,u,ocular)=>[x,ocular?u:2+u];
  function side(u,t){
-  const [_,l,r,h,b,dx]=row(u),a=Math.sin(t),n=Math.cos(t);
+  const [,l,r,h,b,dx]=row(u),a=Math.sin(t),n=Math.cos(t);
   return [dx+(a<0?l:r)*a,(n>=0?h:b)*Math.sign(n)*Math.abs(n)**.78,.5-u];
  }
  function hood(u,x){
-  const [_,l,r,h,,dx]=row(u),n=clamp((x-dx)/(x<dx?l:r),-.98,.98);
+  const [,l,r,h,,dx]=row(u),n=clamp((x-dx)/(x<dx?l:r),-.98,.98);
   return h*(1-n*n)**.39;
  }
  function body(s){
@@ -183,7 +183,7 @@ export function buildLandedFlatfish(id,near){
   const rays=profile.rays[dorsal?0:1],steps=Math.ceil(rays/lod.rayStep);
   const band=[];
   for(let j=0;j<=steps;j++){
-   const f=j/steps,u=lerp(begin,end,f),[_,l,r,,,c]=row(u),root= c+sg*(dorsal?l:r);
+   const f=j/steps,u=lerp(begin,end,f),[,l,r,,,c]=row(u),root= c+sg*(dorsal?l:r);
    const a=.007+(dorsal?.049:.046)*smooth(0,.54,f)*(1-.91*smooth(.77,1,f));
    const waves=.91+.09*Math.sin(3.6*f+1)+.055*Math.sin(f*45.5);
    const pts=[];
