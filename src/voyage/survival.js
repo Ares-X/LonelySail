@@ -150,7 +150,7 @@ const VoyageSurvival = {
       this.moored=!this.loadedBefore && !leaving && !underway && !isDepartureQueued() &&
         performance.getEntriesByType('navigation')[0]?.type!=='reload' &&
         !bootRoot.hasAttribute('data-direct-voyage') && !nav.position.swimmer;
-      this.applyPosition(leaving || nav.position,this.moored);
+      this.applyPosition(leaving || nav.position,this.moored,changed);
       if (leaving) this.checkpoint(true,false,leaving);
     } else if (changed || (!graphicsValid && resumeVoyage) || (!underway && nav.berth!=='home')) {
       const wasWrecked=this.phase==='wrecked';
@@ -181,9 +181,10 @@ const VoyageSurvival = {
       draft.navigation.position=position;
     });
   },
-  applyPosition(position,moored=false) {
+  applyPosition(position,moored=false,epochChanged=false) {
     const ship=FLEET.find(hull=>hull.id===Ledger.state.fleet.active);
     if (!ship || ship.id!==position.ship) return;
+    if (epochChanged && Fishing.phase!=='off') Fishing.clearSession();
     returnToVoyage(position,moored);
     this.resumedLog=position.logbook;
     S.dist=position.distance ?? S.dist;
