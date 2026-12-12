@@ -276,8 +276,10 @@ const FishingRodMotion = {
 // leader chooses the side of the actual painted mouth facing its lead.
 function visibleMouthEnd(from,end,lips) {
   if(!lips)return end;
+  const [first,second]=lips;
+  if(!second)return first;
   const distance=p=>(p[0]-from[0])**2+(p[1]-from[1])**2+(p[2]-from[2])**2;
-  return distance(lips[0])<=distance(lips[1])?lips[0]:lips[1];
+  return distance(first)<=distance(second)?first:second;
 }
 
 const FishingVisual = {
@@ -342,7 +344,7 @@ const FishingVisual = {
   buildFish(species){
     const shape=species.shape, b=new MeshBuilder(), back=scale3(this.color(species.color),.57), belly=scale3(this.color(species.belly),.83);
     if(shape==='eel') return this.eel(b,back,belly,species.id);
-    if(shape==='flatfish') return this.flatfish(b,back,belly);
+    if(shape==='flatfish') return this.flatfish(b,back,belly,species.id==='european-plaice');
     const billed=shape==='swordfish'||shape==='marlin';
     // Half-girth, half-depth, tail fan depth and fork depth. Rear-heavy groupers
     // carry a broad paddle, whereas tuna carry a narrow wrist and crescent tail.
@@ -585,7 +587,7 @@ const FishingVisual = {
     }
     return b;
   },
-  flatfish(b,back,belly){
+  flatfish(b,back,belly,plaiceMouth){
     // A flounder rests on its blind side. Both eyes sit on the sand-coloured upper surface.
     const profiles=[[-.37,.026,.015],[-.28,.077,.030],[-.16,.154,.050],[0,.186,.064],
       [.18,.167,.066],[.32,.123,.057],[.42,.066,.037],[.49,.012,.017]],rows=[],colors=[];
@@ -599,6 +601,22 @@ const FishingVisual = {
       rows.push(row);colors.push(tints);
     }
     b.grid(rows,colors,1);
+    if(plaiceMouth){
+      // The authored plaice's fixed upper lip is off-centre, on its eyed
+      // face. Join its front ring to this mesh's existing open head.
+      const upperLip=[.005,.004,.5];
+      const ring=[],tints=[];
+      for(let j=0;j<=20;j++){
+        const a=TAU*j/20,x=Math.sin(a),up=Math.cos(a);
+        ring.push([upperLip[0]+x*(x<0?.012:.015),
+          Math.sign(up)*Math.abs(up)**.78*(up<0?.012:.013),upperLip[2]]);
+        tints.push(mix3(back,belly,smooth(-.17,.34,up)));
+      }
+      b.grid([rows.at(-1),ring],[colors.at(-1),tints],1);
+      for(let j=0;j<20;j++)b.tri(upperLip,ring[j+1],ring[j],
+        [mix3(back,belly,smooth(-.17,.34,upperLip[1]/.013)),tints[j+1],tints[j]],1);
+      b.lineLips=[upperLip];
+    }
     for(const s of [-1,1]){
       for(let i=1;i<profiles.length-1;i++){
         const [z,w]=profiles[i-1],[z1,w1]=profiles[i];
