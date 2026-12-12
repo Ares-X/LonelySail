@@ -49,8 +49,11 @@ function newerFishSample(candidate,previous) {
     (candidate.at===previous.at && specimenVisualSeed(candidate)>specimenVisualSeed(previous)));
 }
 
+// Minimum mouth opening for the wide natural-bait hook in the game, in metres.
+const WIDE_HOOK_OPENING=.018;
+
 const Fishing = {
-  floatSetting:1.5, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking', waterGearHint:'',
+  floatSetting:1.5, heavyFloat:false, wideHook:false, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking', waterGearHint:'',
   get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
   method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25, take:null, spookedUntil:0,
   castFraction:1, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
@@ -60,9 +63,9 @@ const Fishing = {
   rods:[
     {id:'shore',name:'竹节矶竿',note:'竿梢柔韧，卸力顺手，最远抛 15 米。',length:2.7,color:'#9b7549',range:15,flex:1.18,reel:1.65},
     {id:'spinning',name:'海风纺车竿',note:'竿身轻快，收线较快，最远抛 18 米。',length:2.35,color:'#416d72',range:18,flex:.98,reel:2.15},
-    {id:'boat',name:'铜轮船竿',note:'短竿绞力足，适合遛大鱼，最远抛 12 米。',length:1.85,color:'#754a37',range:12,flex:1.34,reel:1.32},
+    {id:'boat',name:'铜轮船竿',note:'短竿绞力足，适合遛大鱼，最远抛 12 米。',length:1.85,color:'#754a37',range:12,flex:1.34,reel:1.32,smallBiteGain:.68},
     {id:'surf',name:'海燕远投竿',note:'长竿适合远投，最远 22 米，回收路亚更快。',price:68,length:3.1,color:'#496862',range:22,flex:1.13,reel:2.42},
-    {id:'deep',name:'深汐绞盘竿',note:'厚竿腰扛得住大鱼猛冲，最远抛 15 米。',price:94,length:2.05,color:'#805340',range:15,flex:1.52,reel:1.85}
+    {id:'deep',name:'深汐绞盘竿',note:'厚竿腰扛得住大鱼猛冲，最远抛 15 米。',price:94,length:2.05,color:'#805340',range:15,flex:1.52,reel:1.85,smallBiteGain:.46}
   ],
   baits:fishingBaits,
   species:fishingSpecies,
@@ -374,9 +377,7 @@ const Fishing = {
     FishingLead.stage=null;
     FishingVisual.departing=null;
     FishingSound.play('stow');
-    if (this.phase==='fight' && this.fightClass!=='small') {
-      Boat.u=0; Boat.v=0; Boat.speed=0; Boat.yawRate=0;
-    }
+    // Stowing releases the fish's pull, not the hull's existing momentum.
     FishingEcology.checkpoint();
     this.held=false; this.school=null; this.shoals=[]; this.ground=null; this.target=null; this.catchFish=null;
     this.transition('off','');
@@ -510,7 +511,7 @@ const Fishing = {
     this.sideTarget=this.sidePressure=this.reefHold=this.hookWear=this.runNumber=0;
     this.fightResponse=''; this.recoveringSlack=false;
     this.newRun();
-    this.transition('fight','中鱼！按住收线，鱼冲时松手让线。');
+    this.transition('fight',this.lineAssist?'中鱼！按住收线，吃紧时自动让线。':'中鱼！按住收线，鱼冲时松手让线。');
     // A submerged take still pulls the float through the surface on the strike.
     if (this.method==='float' || this.strikeDepth<.22)
       fishingSplash(this.target.x,this.target.z,this.strikeDepth<.22?.8:.38,'hook');
@@ -703,10 +704,19 @@ const Fishing = {
     FishingEcology.disturb(this.school,.20*this.nearness());
     this.dismissPursuit(); this.take=null; this.interest=0;
   },
+  wideHookBlocks(species,length,method=this.method) {
+    return this.wideHook && method!=='lure' && !FirstBiteLesson.session &&
+      species.hookGape!==undefined && length*species.hookGape<WIDE_HOOK_OPENING;
+  },
   commitTake() {
     // A long retrieve can cross a sea or weather boundary between touching and swallowing the bait.
     const take=this.take, {ground,conditions,pool}=this.feedingWindow(), {species,length,weight,kind}=take;
     if (!pool.includes(species)) { this.dismissPursuit(); this.take=null; this.interest=0; return; }
+    // The fish can touch a wide hook before discovering it cannot take it.
+    // Keep built-in lure hooks, the lesson and uncalibrated fish on stock rules.
+    if (this.wideHookBlocks(species,length)) {
+      this.take=null; this.interest=0; return;
+    }
     const floating=this.method==='float', depth=this.hookDepth;
     this.take.lastSide=this.takeCue().side;
     this.biteWindow=this.take.window;
@@ -930,9 +940,9 @@ const Fishing = {
     // The working hand leaves the crank for the net or leader. The clutch
     // still pays out if the fish loads the held rod, including on a missed scoop.
     const holdingReel=this.held && !Number.isFinite(r?.netAge);
-    // Give line at high tension and wait for the rod to unload before winding again.
+    // The filtered load can still be high while a returning fish leaves slack to wind.
     const assistThreshold=this.assistSlipping ? .52 : .78;
-    this.assistSlipping=this.lineAssist && holdingReel && this.tension>=assistThreshold;
+    this.assistSlipping=this.lineAssist && holdingReel && span>this.lineOut && this.tension>=assistThreshold;
     const winding=holdingReel && !this.assistSlipping;
     const selectedDrag=towing ? this.dragIndex-1 : 0;
     const drag=this.assistSlipping ? -1 : selectedDrag;
@@ -972,8 +982,8 @@ const Fishing = {
     this.towLoad=towing?this.linePull*(.18+.82*this.burst):0;
     this.strain=this.tension>.91 ? this.strain+dt : Math.max(0,this.strain-dt*2);
     this.slack=this.tension<.23 && (!winding || looseLine>.6) ? this.slack+dt : Math.max(0,this.slack-dt*(winding?2:.24));
-    if (clear && this.fightStyle==='leap') {
-      // A tight line on a fish shaking its head above water tears at the hook.
+    if (stretch>0 && clear && this.fightStyle==='leap') {
+      // The rod's filtered tension can stay high briefly after the line goes slack.
       this.hookWear=Math.min(1,this.hookWear+dt*.73*smooth(.22,.82,this.rodLift)*smooth(.32,.78,this.tension)*smooth(.08,.55,this.leap-this.fishDepth));
       if (this.hookWear>=1) { this.lose('鱼跃出水面甩脱了钩。下次随它压低竿尖，给鱼头留一点余地。'); return; }
     }
@@ -1044,8 +1054,9 @@ const Fishing = {
       this.reefHold=clamp(this.reefHold+dt*(contact*.67-(1-contact)*.74),0,1);
       if (this.reefHold>=1) { this.lose('鱼贴进礁缝，钓线磨断了。下次趁它刚转向，把竿带向开水。','snap'); return; }
     } else this.reefHold=0;
-    const working=winding && this.tension>.26;
-    const pumpWork=Math.max(0,liftStep)*this.rod.length*.085*smooth(.12,.60,this.tension)*smooth(.88,.38,this.burst);
+    // The filtered rod load can outlast the taut line that transmits the angler's work.
+    const working=stretch>0 && winding && this.tension>.26;
+    const pumpWork=stretch>0 ? Math.max(0,liftStep)*this.rod.length*.085*smooth(.12,.60,this.tension)*smooth(.88,.38,this.burst) : 0;
     const endurance=this.fightStyle==='shoal'?.59+.37*smooth(.12,.5,fish.length):this.fightStyle==='glide'?1.14:1;
     const counter=Math.max(0,sideways*Math.sin(this.runHeading-this.angle))*this.burst;
     const fatigue=(working?.074:.003)+this.burst*(this.fightStyle==='shoal'?.065:.028)+counter*.017;
