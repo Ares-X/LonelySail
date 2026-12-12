@@ -223,7 +223,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   const lantern=[.63,1.13,stern+.27];
   hull.cyl([.72,1.306,lantern[2]],[.63,1.306,lantern[2]],.018,.014,6,iron,2);
   hull.cyl([.72,transomY,lantern[2]],[.72,1.38,lantern[2]],.030,.023,7,oak,15);
-  addPaneLantern(hull,lantern,.68,[.158,.119,.062],iron,[.47,.326,.166]);
+  const lanternCover=addPaneLantern(hull,lantern,.68,[.158,.119,.062],iron,[.47,.326,.166]);
 
   // The outer stem ties the plank ends together. The iron shoe follows its
   // leading edge; the forestay is seized through the head of the timber.
@@ -331,7 +331,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   });
   leads.push({spars:[throat],gaffHeadU:0,deck:[0,mastH-.17,mastZ]},
     {spars:[mix3(throat,peak,.74)],gaffHeadU:.74,deck:[0,mastH-.08,mastZ]});
-  return {hull, lantern, cargoBed:[-.36,.513,-1.19],eye, neck, headSpan, crewSpan, sprayPlatform:[.56,1.265,-.45,1.72],
+  return {hull, lantern, lanternCover, cargoBed:[-.36,.513,-1.19],eye, neck, headSpan, crewSpan, sprayPlatform:[.56,1.265,-.45,1.72],
     flexMasts:[{z:mastZ,base:mastFoot,top:mastH}],
     deckStations:{
       bow:deckStation(.29,fleetDeck(ship,2.20),2.20,.24),

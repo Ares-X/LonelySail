@@ -5,7 +5,8 @@ import {
 import { COLOR_FORMAT_NAME, adapterInfo, graphics } from './context.js';
 import { byId } from '../ui/dom.js';
 import { QS } from '../voyage/catalog.js';
-import { resize } from './targets.js';
+import { Cam } from '../voyage/camera.js';
+import { RT, renderProfiles, resize } from './targets.js';
 import { showDockModels } from './passes/dock-preview.js';
 import { startRenderer } from './startup.js';
 import { createHarbourProps } from './scene/index.js';
@@ -47,7 +48,11 @@ function markScenePresented() {
 
 function render(omit, timer) {
   const presented=drawVoyageFrame(omit,timer);
-  if (presented) markScenePresented();
+  if (presented) {
+    // Keep a texture decision between frames so the reflection and main view agree.
+    harbourRenderer.cargo.updateDetail(Cam,RT.h,RT.profile!==renderProfiles.low);
+    markScenePresented();
+  }
   return presented;
 }
 

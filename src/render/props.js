@@ -6,7 +6,7 @@ import { DFG_LUT } from './dfg-lut.js';
 import { PR } from './programs.js';
 import { reflectionTex } from './static-targets.js';
 import {
-  State, bindTexture, destroyAfterSubmit, draw, generateMips, linear, makeMesh, makeTexture, preparePipelines, renderState, setU, targetFormat, trilinear, uploadImage, vertexLayout, withCommands, writeTexture
+  State, bindTexture, destroyAfterSubmit, draw, generateMips, linear, makeMesh, makeTexture, preparePipelines, renderState, sampler, setU, targetFormat, trilinear, uploadImage, vertexLayout, withCommands, writeTexture
 } from './gpu.js';
 
 /* The props three.js used to draw: GLB models and the camp's built meshes, lit by three's own physical material. three
@@ -96,6 +96,10 @@ function propMesh(geometry, kind) {
 /* ---------------- textures ---------------- */
 const gpuTextures = new WeakMap();
 const wrap = mode => mode === RepeatWrapping ? 'repeat' : mode === MirroredRepeatWrapping ? 'mirror-repeat' : 'clamp-to-edge';
+const textureFilter = (texture, filter) => ({...filter,addressModeU:wrap(texture.wrapS),addressModeV:wrap(texture.wrapT)});
+function setPropMinMip(texture, lodMinClamp) {
+  gpuTextures.get(texture).sampler=sampler({...textureFilter(texture,trilinear),lodMinClamp});
+}
 // A decoded glTF image becomes a texture with its mip chain, in the colour space three read it as.
 function propTexture(texture) {
   const known = gpuTextures.get(texture);
@@ -105,7 +109,7 @@ function propTexture(texture) {
   const mipmapped = texture.generateMipmaps && texture.minFilter !== NearestFilter && texture.minFilter !== LinearFilter;
   const uploaded = makeTexture({label:texture.name || 'prop texture', size:[image.width, image.height], mips:mipmapped, target:true,
     format:texture.colorSpace === SRGBColorSpace ? 'rgba8unorm-srgb' : 'rgba8unorm',
-    filter:{...(mipmapped ? trilinear : linear), addressModeU:wrap(texture.wrapS), addressModeV:wrap(texture.wrapT)}});
+    filter:textureFilter(texture,mipmapped ? trilinear : linear)});
   uploadImage(uploaded, image);
   if (mipmapped) generateMips(uploaded, 'prop mips');
   gpuTextures.set(texture, uploaded);
@@ -270,4 +274,4 @@ function drawPropShadows(root, lightVP) {
   visit(root);
 }
 
-export { drawProps, drawPropShadows, prepareProps, propPipelines };
+export { setPropMinMip, drawProps, drawPropShadows, prepareProps, propPipelines };
