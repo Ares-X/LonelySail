@@ -479,10 +479,17 @@ const Fishing = {
     if (this.method==='bottom') return this.bottomDepth;
     return this.method==='float' ? this.floatDepth : this.lureDepth;
   },
+  sampleLureWater() {
+    const point=FishingRodMotion.waterPoint(false);
+    return {tick:S.t,point,column:point[1]-Islands.heightAt(point[0],point[2])};
+  },
+  get scopedLureWater() {
+    return this.method==='lure' && (this.phase==='retrieve' || this.phase==='bite') && this.lureWater?.tick===S.t ? this.lureWater : null;
+  },
   get biteDepth() {
     const travel=smooth(0,.38,this.age)*(this.method==='bottom'?-.18:this.method==='float'?.27:.18);
     const depth=this.hookDepth+travel;
-    return Math.min(Math.max(0,this.waterColumn-.10),this.method==='bottom'?Math.max(0,depth):depth);
+    return Math.min(Math.max(0,(this.scopedLureWater?.column ?? this.waterColumn)-.10),this.method==='bottom'?Math.max(0,depth):depth);
   },
   get strikeBlend() { return 1-smooth(0,1.2+.65*Math.max(0,this.strikeDepth-1),this.age); },
   setHook() {
@@ -1221,6 +1228,7 @@ const Fishing = {
     this.age+=dt;
     if (this.phase==='ready' && this.held) this.castPressAge+=dt;
     this.updateShoals(dt);
+    if (this.phase==='bite' && this.method==='lure' && this.baitId!=='popper') this.lureWater=this.sampleLureWater();
     if (this.phase==='sound') { FishingLead.update(dt); return; }
     if (this.phase==='cast') {
       const releaseAt=this.backTime+this.strokeTime, previousFlight=this.flight;
@@ -1276,6 +1284,9 @@ const Fishing = {
       this.target.x-=dx*travel; this.target.z-=dz*travel;
       const x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ, bed=Islands.heightAt(x,z);
       if (bed>=-.38) { this.lose('拟饵擦上了岸礁。换一条收饵路线。'); return; }
+      const water=this.sampleLureWater();
+      // Use the same displaced hook for the depth limit, pursuit and render in this step.
+      if (!popper) this.lureWater=water;
       if (popper) {
         const riding=-.007-.05*this.lureStroke;
         this.lureDepth=this.lureDepth>.02?Math.max(riding,this.lureDepth-dt*.85):riding;
@@ -1293,7 +1304,7 @@ const Fishing = {
         const goal=this.held ? swim-strokeLift : bait.restDepth;
         const step=dt*(this.held ? (feather?1.1:.60)*this.lureDrive : bait.restSpeed);
         const depth=this.lureDepth+clamp(goal-this.lureDepth,-step,step)-flick*(minnow?.035:.26);
-        this.lureDepth=clamp(depth,0,Math.max(0,Waves.height(x,z)-bed-.10));
+        this.lureDepth=clamp(depth,0,Math.max(0,water.column-.10));
       }
       this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
       if (this.distance<1.4) { this.lose('拟饵已回到船边，换个角度再抛。','lift'); return; }
@@ -1306,11 +1317,10 @@ const Fishing = {
       else if (popper) this.message=this.held?'凹口正拨起水花，松手让波爬停在水面。':'波爬浮在水上，短收一下，让凹口击水。';
       else if (this.held) this.message=feather?'羽毛钩上挑，松手让它飘落。':'匀收引饵前游，留心线后的动静。';
       else if (this.baitId==='minnow') this.message=this.lureDepth>.016?'米诺慢慢上浮，留心停顿时的追口。':'米诺在表层，匀收可让它下潜。';
-      else if (Waves.height(x,z)-bed-this.lureDepth<.13) this.message=this.waterGearHint='饵碰底了，抽一下竿尖，让饵跳离海床。';
+      else if (water.column-this.lureDepth<.13) this.message=this.waterGearHint='饵碰底了，抽一下竿尖，让饵跳离海床。';
       else if (this.lureDepth>beforeDepth) this.message=feather?'羽毛钩正在下沉，短收提起铅头。':'金属饵正翻着光飘落，留心竿尖。';
       else this.message='拟饵沉稳，短收提起后可再让它飘落。';
-      const hookPoint=FishingRodMotion.waterPoint(), [hookX,hookWater,hookZ]=hookPoint;
-      if (hookWater>Islands.heightAt(hookX,hookZ)) this.advanceFeed(dt,hookPoint);
+      if (water.column>0) this.advanceFeed(dt,water.point);
       else {
         // Keep reeling, but close this encounter and read the wet site afresh when it returns.
         if (this.pursuit && !this.pursuit.away) this.interest=0;

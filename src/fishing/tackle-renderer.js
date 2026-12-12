@@ -220,8 +220,9 @@ const FishingRodMotion = {
     }
     return sample;
   },
-  waterPoint() {
-    const f=Fishing;
+  waterPoint(sameStep=true) {
+    const f=Fishing, sampled=sameStep && f.scopedLureWater;
+    if (sampled) return sampled.point;
     const x=f.target.x-Waves.originX-Math.cos(f.angle)*this.rigSide;
     const z=f.target.z-Waves.originZ+Math.sin(f.angle)*this.rigSide;
     return [x,Waves.height(x,z),z];
