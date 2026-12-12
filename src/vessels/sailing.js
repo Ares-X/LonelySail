@@ -14,6 +14,7 @@ import { Shipyard, sailArea } from './shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Islands, islHeightJ } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
+import { dagonFootContact } from '../world/dagon-foot.js';
 import { DeckWash } from './deck-wash.js';
 import { RigStrain } from './rig-strain.js';
 import { PR } from '../render/programs.js';
@@ -326,12 +327,12 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   let vx = f[0] * boat.u + sx[0] * boat.v, vz = f[1] * boat.u + sx[1] * boat.v;
   let nx = boat.x + vx * dt, nz = boat.z + vz * dt;
   boat.ground = Math.max(0, boat.ground - dt);
-  // A grounding correction can carry a hull into the adjacent quay. Test
-  // its fenders against that corrected position, even on the same step.
+  // Test rigid structures after grounding correction at the corrected position.
   for(let surface=0;!moored && surface<2;surface++) {
     const hit=surface===0 ?
       keelContact(nx,nz,sinH,cosH,ship,sections,cargoKg/(seaDensity*sections.hydro.waterplaneM2)) :
-      harbourContact(nx+Waves.originX,nz+Waves.originZ,sinH,cosH,ship.length*.48,sections[1].edge);
+      harbourContact(nx+Waves.originX,nz+Waves.originZ,sinH,cosH,ship.length*.48,sections[1].edge) ??
+      dagonFootContact(nx+Waves.originX,nz+Waves.originZ,sinH,cosH,ship);
     if(!hit)continue;
     const stepReach = (Math.hypot(vx, vz) + Math.abs(boat.yawRate) * ship.length + .7) * dt;
     const closing = vx * hit.nx + vz * hit.nz + boat.yawRate * hit.lever;
