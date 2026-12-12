@@ -282,16 +282,6 @@ const FishingRodMotion = {
   }
 };
 
-// Keep floats and knots at the stock physical end. Only the final visible
-// leader chooses the side of the actual painted mouth facing its lead.
-function visibleMouthEnd(from,end,lips) {
-  if(!lips)return end;
-  const [first,second]=lips;
-  if(!second)return first;
-  const distance=p=>(p[0]-from[0])**2+(p[1]-from[1])**2+(p[2]-from[2])**2;
-  return distance(first)<=distance(second)?first:second;
-}
-
 const FishingVisual = {
   forms:{silver:[.067,.113,.117,.074],bass:[.081,.136,.145,.040],bream:[.077,.174,.146,.074],
       mackerel:[.063,.092,.128,.080],tuna:[.084,.122,.158,.108],mahi:[.071,.136,.159,.094],
@@ -1283,7 +1273,7 @@ const FishingVisual = {
       line(tip,lead,FishingLead.stage==='cast'?.11:.025);
       return;
     }
-    let end,pose,fishLips;
+    let end,pose,drawnMouth;
     const jig=f.baitId==='jig', spoon=f.baitId==='spoon', popper=f.baitId==='popper', feather=f.baitId==='feather';
     const pause=clamp(f.pauseAge||0,0,2.2);
     if(cast){
@@ -1292,9 +1282,12 @@ const FishingVisual = {
       if(m==='fight' && f.catchFish){
         pose=this.fightPose();
         if(f.rail && (f.rail.netAge<.85 || f.rail.stage==='settle' || f.rail.stage==='scoop'))gear(pose);
-        fishLips=drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
+        const lips=drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
           pose.swim,pose.amplitude,undefined,pose.mouth);
         end=pose.mouth;
+        // Paired points are authored in local -X/+X order; a single lip
+        // stays fixed, and meshes with no mouth keep the stock end.
+        drawnMouth=lips ? lips[lips.length===1?0:(f.catchFish.visualMouthSlot ?? 0)] : end;
       }else{
 
         const [x,surface,z]=motion.waterPoint();
@@ -1317,7 +1310,7 @@ const FishingVisual = {
       if (!pose) {
         draw(this.rigs.get(f.baitId),[hook[0],hook[1]+FLOAT_HOOK_DROP,hook[2]],a,0,0,1,0,[0,0,1,0]);
         line(knot,[hook[0],hook[1]+FLOAT_HOOK_DROP-.179,hook[2]],.012,0,.64);
-      } else line(knot,visibleMouthEnd(knot,hook,fishLips),0,0,.64);
+      } else line(knot,drawnMouth,0,0,.64);
       end=knot;
     } else if(!pose && m!=='lost'){
       const floating=f.method==='float';
@@ -1356,10 +1349,10 @@ const FishingVisual = {
         const standing=[end[0],end[1]+f.strikeDepth+FLOAT_TRIM+motion.floatHeave,end[2]];
         const float=mix3(standing,running,smooth(0,.65,f.age));
         draw(this.float,float,f.angle,-.15-.6*smooth(0,.65,f.age),0,1,0,[0,0,1,0]);
-        line(float,visibleMouthEnd(float,end,fishLips),0);
+        line(float,drawnMouth,0);
         end=float;
       }
-      const lureLips=f.method==='lure'?fishLips:undefined;
+      const lureEnd=f.method==='lure' && pose ? drawnMouth : end;
       const span=Math.hypot(tip[0]-end[0],tip[2]-end[2]);
       const sag=Math.min(span*.13,motion.sag), drift=clamp(motion.drift,-span*.085,span*.085);
       // With a slack float rig the last length rests on the surface. As the
@@ -1383,8 +1376,8 @@ const FishingVisual = {
         contact=mix3(tip,end,t);
         contact[1]=Waves.height(contact[0],contact[2]);
         line(tip,contact,sag*t*t,drift*t,1);
-        line(contact,visibleMouthEnd(contact,end,lureLips),.10*sag*(1-t),0,.69);
-      }else line(tip,visibleMouthEnd(tip,end,lureLips),sag,drift);
+        line(contact,lureEnd,.10*sag*(1-t),0,.69);
+      }else line(tip,lureEnd,sag,drift);
     }
   }
 };
