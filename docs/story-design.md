@@ -502,11 +502,11 @@
 
 ## 八、主线呼应主题歌、外部评审与恶行三层（作者 2026-12-13 通过）
 
-作者 2026-12-13 通过本节，并要求后果可以更重，同时采纳作者与 Gemini 第二轮讨论的大部分内容。作者原话：灯塔是为远航归来的人照亮方向的，女儿等了三十年；主线要呼应原声集里三首歌的内涵。作者同时提供了 Gemini 对旧剧情 PR（#365、#369）的评审，请一并参考。歌词见 `website/ost-tracks.json`。《无名之潮》的歌词仓库里没有，等作者提供后再补。
+作者 2026-12-13 通过本节，并要求后果可以更重，同时采纳作者与 Gemini 第二轮讨论的大部分内容。作者原话：灯塔是为远航归来的人照亮方向的，女儿等了三十年；主线要呼应原声集里三首歌的内涵。作者同时提供了 Gemini 对旧剧情 PR（#365、#369）的评审，请一并参考。歌词与中文译句见 `website/ost-cues.json`。
 
-### 两首歌与主线的对应
+### 三首歌与主线的对应
 
-主题歌《孤帆远航》（Sail On, Lone Sail）是岸上等的人唱的；《不息之海》（The Restless Main）是海上的人唱的。两首合起来，正好是露丝和父亲。
+主题歌《孤帆远航》（Sail On, Lone Sail）和《无名之潮》（Tides of the Nameless）是岸上等的人唱的；《不息之海》（The Restless Main）是海上的人唱的。合起来，正好是露丝和父亲。
 
 | 歌词 | 主线里的对应 |
 | --- | --- |
@@ -523,6 +523,22 @@
 | White canvas torn, dark waters storming / I hold to the helm | 序章：破帆、迎浪 |
 | I turn my helm and slip away… sail out alone（灯从 burning 变成 glowing） | 片尾 |
 
+《无名之潮》（作者 2026-12-13 提供歌词，Claude 提议的对应）：
+
+| 歌词 | 主线里的对应 |
+| --- | --- |
+| The hearth is glowing low… A faded chart is spread for eyes that cannot sleep | 露丝在塔脚炉边摊着父亲的旧海图，夜里睡不着。玩家第一次进她屋子时的像素场景 |
+| And left the lantern light and quiet shores to me | 父亲出发前把自己的船灯留给五岁的露丝：“点着它，等我回来。”她守灯三十年，起因是父亲这句话（见下“父亲留下的灯”） |
+| Oh beacon burning bright upon the iron crest / Guide home the wandering heart | 灯岬的灯为一切漂泊的人照路；鸬鹚灯岬的崖石写成黑铁色 |
+| Though fathoms claim the names of those who came before / Oh beacon burn for them | 找回的船员名字刻在灯室墙上；终章那一夜的灯，是为他们点的 |
+| They say the ocean holds a city made of stone / Where ancient dreamers sleep | 拉莱耶断城；沉眠者只经由梦伸手：伊莱的梦、船长的梦、序章那一夜的梦 |
+| A nameless wreck… none remember now the faithful, hearty crew | 提灯船队的残骸与被遗忘的船员 |
+| A language that was known before there was a land | 梦游信和永夜号船志用的符号，就是这种比陆地还早的语言 |
+| And those who sail away have secrets they must keep | 第八节“恶行三层”：每个出过海的人都有不说的那一半 |
+| I watch the lonely sail dissolve into the sky / A fleeting ghost of home that bids a soft goodbye | 结尾：露丝在崖上目送那片帆。他是“故乡的残影”，是海还回来、被换过的父亲 |
+
+曲名里的“无名”有三层意思：没有名字的主角、被遗忘名字的船员、不可名状的东西。
+
 ### 灯与回家
 
 保留“点着的灯塔边，永夜号不靠近”，把它变成结局的钥匙：
@@ -531,6 +547,16 @@
 - 序章，他是被第九盏灯领回来的。终章，他要坐自己的小船、循着女儿的灯回来。
 - 坐实身份后，他第一次在灯亮着的夜里驾小船回到灯岬，黎明时露丝在栈桥上叫出他的名字。这场用《不息之海》的演唱版。
 - 片尾用主题歌：他驾船出港，灯在身后亮着。这次是他自己选的航向，不是海拉他走。
+
+**父亲留下的灯（提案）。** 序章他船舱里那盏灭了的马灯，和露丝屋里那盏，是三十年前的一对船灯。他出发前把其中一盏留给五岁的露丝：“点着它，等我回来。”露丝守灯，起因是父亲这句话；阿莫斯“灯一夜都不能熄”，用的也是这句话，却是为了把他挡在外面。终章，他从女儿那盏灯上借火，点亮自己那盏。
+
+**三首歌汇成同一个结尾（提案）。** 三首歌写的是同一个黎明：
+1. 夜里，他循着女儿的灯、坐自己的小船回到灯岬。
+2. 破晓，露丝在栈桥上叫出他的名字（《不息之海》）。
+3. 天亮后，他知道自己是海还回来、被换过的父亲，转舵独自出海（《孤帆远航》尾段）。
+4. 露丝在崖上目送那片帆没入天际（《无名之潮》尾段）。
+
+玩家可以选择留下，结局仍然成立。歌里写的是离开的那一个：“有人留在岸上等，有人随潮漂远。”无论选哪个，终章之后都能继续自由航行。
 
 ### 外部评审里采纳的三条
 
@@ -622,4 +648,4 @@
 
 ## 九、待作者决定
 
-- 《无名之潮》的歌词。
+- 第八节的两条提案：父亲留下的灯；三首歌汇成同一个结尾（离开或留下）。
