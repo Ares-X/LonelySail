@@ -75,7 +75,7 @@ class Batch{
  }
  tri(a,b,c,flip=false){this.i.push(a,flip?c:b,flip?b:c);}
  quad(a,b,c,d,flip=false){this.tri(a,b,c,flip);this.tri(a,c,d,flip);}
- finish(mesh,material){
+ geometry(material){
   const p=new Float32Array(this.p);
   for(const {name,pivot,start,end} of this.seg){
    if(!pivot)continue;
@@ -98,6 +98,10 @@ class Batch{
   g.setIndex(this.i);g.setAttribute('position',new BufferAttribute(p,3));g.computeVertexNormals();
   const n=g.getAttribute('normal').array,c=new Float32Array(this.c);
   if(material===8)for(let i=0;i<p.length/3;i++)paintSkin(c,i,this.uv[i*2],this.uv[i*2+1]);
+  return {g,p,n,c};
+ }
+ finish(mesh,material){
+  const {g,p,n,c}=this.geometry(material);
   for(const j of this.i){
    const i=j*3;
    mesh.p.push(p[i],p[i+1],p[i+2]);mesh.n.push(n[i],n[i+1],n[i+2]);
@@ -184,7 +188,7 @@ function caudal(F,near){
  for(const u of [0,.14,.46,1]){
   const next=[];
   for(let j=0;j<n;j++){
-   const a=j/(n-1),end=ends[j],p=caudalPivot.map((v,k)=>lerp(v,end[k],u)); 
+   const a=j/(n-1),end=ends[j],p=caudalPivot.map((v,k)=>lerp(v,end[k],u));
    if(!u)p[1]+=.007*(1-a*2);
    else if(u<1)p[0]+=.0037*Math.sin(Math.PI*a)*Math.sin(Math.PI*u);
    next.push(F.v(p,shade(rawFin,ribFin,.33+.22*(1-u)+.095*Math.cos(j*.85))));
@@ -226,7 +230,7 @@ function eyes(E,near,sg){
   old=ring;
  }
 }
-export function buildLandedWhiting(mesh,near){
+function whitingBatches(near){
  const st=near?rows:rows.filter((_,j)=>[0,1,3,5,7,8,9,11,13,15,16,17,18].includes(j));
  const S=new Batch(),F=new Batch(),E=new Batch();
  skin(S,near?20:10,st);lowerJaw(S);for(const slot of slots)ribbon(F,st,slot,near);
@@ -239,7 +243,100 @@ export function buildLandedWhiting(mesh,near){
   const p=cross(profile.pelvicSeat[0],s*profile.pelvicSeat[1],st);p[1]+=.006;
   fan(F,b+' mobile pelvic',p,profile.pelvic.map(([x,y,z])=>[s*x,y,z]),near,s);
  }
+ return [S,F,E];
+}
+
+export function buildLandedWhiting(mesh,near){
+ const [S,F,E]=whitingBatches(near);
  // Use the existing smooth, fin and eye tackle material lanes.
  S.finish(mesh,8);F.finish(mesh,2);E.finish(mesh,3);
  return mesh;
+}
+
+// Model-side shape accents. A reader of one stock fight snapshot: never owns its clock, contacts or forces.
+const q01=x=>Math.max(0,Math.min(1,x));
+const fade=(a,b,x)=>{const t=q01((x-a)/(b-a));return t*t*(3-2*t);};
+const span=(lo,hi,z)=>{const t=q01((z-lo)/(hi-lo));return 64*t*t*t*(1-t)*(1-t)*(1-t);};
+
+// These are authoring values, not fish spawn, stamina physics, or native rig constants.
+const whitingFight=Object.freeze({
+  strike:[.013,.055,.044,.008], turn:[.023,.019,.22,.008],
+  fatigueBand:[.14,.70], fatigueDetail:[.002,.005,.015,.0017],
+  strokeRate:1.13, settleRoll:[.19,.64,.63], fin:[.09,.16,-.115],
+  body:[-.305,.285], front:[-.098,.285], aft:[-.305,.118],
+});
+function fishFightStyle(frame,profile) {
+  const {stamina,burst,tailPhase,strikeBlend,looseLine,rail}=frame;
+  const t=tailPhase*profile.strokeRate, recovered=1-fade(.08,.52,looseLine);
+  const fresh=fade(...profile.fatigueBand,stamina);
+  const cradle=rail?.stage==='scoop'?1-fade(0,.59,rail.age):1;
+  const applied=(1-q01(strikeBlend))*cradle;
+  const rollSize=Math.abs(rail?.roll ?? 0);
+  const onSide=rail?.stage==='turn' ? fade(.035,.91,rollSize) :
+    (rail?.stage==='settle' || rail?.stage==='scoop') ? profile.settleRoll[2]*fade(profile.settleRoll[0],profile.settleRoll[1],rollSize) : 0;
+  const sign=rail?.roll<0?-1:1;
+  const attack=applied*fresh*(.18+.82*fade(.13,.94,burst))*(.28+.72*recovered);
+  const turn=applied*onSide*sign;
+  const restful=applied*(1-fresh)*(1-onSide)*(1-.54*fade(.18,.80,burst));
+  // Sample the same native stride; offsets are shape phase, not new stochastic events.
+  const front=-profile.strike[0]*attack*Math.sin(t-.81)+profile.turn[0]*turn+profile.fatigueDetail[0]*restful*Math.sin(t*.56);
+  const aft=profile.strike[1]*attack*Math.sin(t+.79)-profile.turn[1]*turn+profile.fatigueDetail[1]*restful*Math.sin(t*.67+.9);
+  const bodyRoll=profile.turn[2]*turn+profile.strike[2]*attack*Math.sin(t-1.24)+profile.fatigueDetail[2]*restful*Math.sin(t*.52+.85);
+  const arch=profile.strike[3]*attack*Math.sin(t+.24)+profile.turn[3]*Math.abs(turn)+profile.fatigueDetail[3]*restful*(.5+.5*Math.sin(t*.52));
+  const airy=profile.fin[0]*attack*Math.sin(t-.32), brace=profile.fin[1]*turn, folds=profile.fin[2]*restful;
+  return {front,aft,bodyRoll,arch,airy,brace,folds,attack,turn,restful};
+}
+
+function fishFightDetail(x,y,z,s,profile,paired=null) {
+  // Bind these from the authoring mesh, not its bounding box. Existing mouth and tail zones remain identity.
+  if(z>=profile.body[1] || z<=profile.body[0])return [x,y,z];
+  if(paired) {
+    const [px,,pz]=paired.root, side=paired.side;
+    const f=side*(s.folds+s.airy)+s.brace*(.22+.54*side*Math.sign(s.brace));
+    const c=Math.cos(f), sn=Math.sin(f), X=x-px,Z=z-pz;
+    x=px+c*X+sn*Z; z=pz-sn*X+c*Z;
+  }
+  const anterior=span(...profile.front,z), posterior=span(...profile.aft,z);
+  const roll=span(...profile.body,z)*s.bodyRoll, c=Math.cos(roll), sn=Math.sin(roll);
+  return [c*x-sn*y+s.front*anterior+s.aft*posterior,
+          sn*x+c*y+s.arch*span(...profile.body,z), z];
+}
+
+export function buildFightingWhiting(near){
+ const batches=whitingBatches(near);
+ const count=batches.reduce((n,b)=>n+b.p.length/3,0);
+ const p=new Float32Array(count*3),c=new Float32Array(count*3),m=new Float32Array(count);
+ const index=new Uint16Array(batches.reduce((n,b)=>n+b.i.length,0)), paired=[];
+ const materials=[8,2,3];
+ let from=0,to=0;
+ for(const [j,b] of batches.entries()){
+  const {p:base,c:colors,g}=b.geometry(materials[j]),vertices=base.length/3;
+  p.set(base,from*3);c.set(colors,from*3);m.fill(materials[j],from,from+vertices);
+  for(const i of b.i)index[to++]=from+i;
+  for(const part of b.seg)if(part.name.endsWith('pectoral')||part.name.endsWith('pelvic')){
+   paired.push({start:from+part.start,end:from+part.end,root:part.pivot,side:Math.sign(part.pivot[0])});
+  }
+  from+=vertices;
+  g.dispose();
+ }
+ const base=p.slice(),g=new BufferGeometry();
+ g.setIndex(new BufferAttribute(index,1));g.setAttribute('position',new BufferAttribute(p,3));
+ g.computeVertexNormals();
+ const n=g.getAttribute('normal').array;
+ const views=[p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data}));
+ function pose(f,swim,amplitude){
+  const style=fishFightStyle(f,whitingFight);
+  let k=0;
+  for(let i=0,j=0;i<p.length;i+=3,j++){
+   while(k<paired.length && j>=paired[k].end)k++;
+   const fin=k<paired.length && j>=paired[k].start?paired[k]:null;
+   const z=base[i+2],tail=Math.max(.26-z,0);
+   // Preserve the original inherited native tail rhythm; the shared profile
+   // adds the actual shoulders/body and paired-fin bracing on the CPU, once.
+   const [x,y,depth]=fishFightDetail(base[i],base[i+1],z,style,whitingFight,fin);
+   p[i]=x+amplitude*tail*tail*Math.sin(swim-8*z);p[i+1]=y;p[i+2]=depth;
+  }
+  g.computeVertexNormals();
+ }
+ return {index,views,lip:origin,pose};
 }
