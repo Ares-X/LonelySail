@@ -388,7 +388,7 @@ const FishGuide = {
     const take=fishBehaviourNotes[n.takeKind]?.takeName;
     const response={'clear-cover':'反向侧牵，把鱼带离了礁坡','low-jump':'压低竿尖，接住了跃回水里的鱼','gather-slack':'鱼折回时收住了松线'}[n.response];
     const actions=[take && Number.isFinite(n.strikeDelay) ? take+'，吃牢后 '+n.strikeDelay.toFixed(1)+' 秒扬竿' : take,
-      response,Number.isFinite(n.tow) && n.tow>=1 ? '鱼拖船走了 '+n.tow+' 米' : ''].filter(Boolean);
+      response,Number.isFinite(n.tow) && n.tow>=1 ? '遛鱼位移记录 '+n.tow+' 米' : ''].filter(Boolean);
     const method={float:'浮漂',lure:'路亚',bottom:'沉底钓'}[n.method];
     const sinker=n.method==='bottom' && Number.isFinite(n.sinkerGrams)?'、'+n.sinkerGrams+' 克铅坠':'';
     const bed=n.method==='bottom' && ['rock','sand','silt'].includes(n.bedKind)?'，'+fishingBedNames[n.bedKind]:'';

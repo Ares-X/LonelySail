@@ -97,11 +97,12 @@ async function trial(page,id,play) {
   },{id,play,draw:FIGHT_DRAW});
 }
 
-async function trophyFight(page,id) {
+async function trophyFight(page,id,slackWitness=false) {
   await page.goto(game.href+'?test&scene=flying-fish');
   await waitForVoyageFrame(page);
-  await page.locator('#fish-open').click();
-  return page.evaluate(({id,draw})=>{
+  if (slackWitness) await page.keyboard.press('f');
+  else await page.locator('#fish-open').click();
+  return page.evaluate(({id,draw,slackWitness})=>{
     const f=sailQA.Fishing, dt=1/30, species=f.species.find(s=>s.id===id);
     Math.random=sailQA.mulberry32(81);
     sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
@@ -113,7 +114,18 @@ async function trophyFight(page,id) {
     f.rodId='boat'; f.floatDepth=1.5; f.target=f.castPoint(sailQA.FishingStation.origin,sailQA.FishingStation.bearing,f.rod.range);
     f.catchFish={species,length:Math.cbrt(weight/species.mass),weight,
       bite:{...sailQA.fishingConditions(),ground:f.location().id,hour:12,rod:f.rodId,bait:f.baitId,method:'float'}};
+    if (slackWitness && f.phase!=='ready') throw Error('普通 F 键未打开钓鱼');
     f.transition('bite',''); f.setHook();
+    if (slackWitness) {
+      // Start a real hull step with inherited headway and a line that cannot
+      // reach tension. The boat should move, but not add fishing haul.
+      const boat=sailQA.Boat, x=boat.x,z=boat.z,haul=f.towedMetres;
+      boat.u=.8;
+      f.lineOut+=3;
+      sailQA.step(dt,0);
+      return {phase:f.phase,distance:Math.hypot(boat.x-x,boat.z-z),haul:f.towedMetres-haul,
+        loose:f.looseLine,pull:f.linePull,load:f.towLoad};
+    }
     const key=down=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',
       {code:'Space',key:' ',bubbles:true,cancelable:true}));
     let deepest=0,air=0,roll=0,steep=0,payout=0,travel=0,looseFrames=0,circleSweep=0;
@@ -142,9 +154,9 @@ async function trophyFight(page,id) {
         throw Error('线轮转速与实际米数不符');
     }
     key(false);
-    return {id,air,deepest,circleSweep,steep,roll,travel,payout,firstBreach,entry,looseFrames,
+    return {id,air,deepest,circleSweep,steep,roll,travel,haul:f.towedMetres,payout,firstBreach,entry,looseFrames,
       phase:f.phase,zero:!(f.linePull || f.towLoad || f.windRate || f.payoutRate)};
-  },{id,draw:FIGHT_DRAW});
+  },{id,draw:FIGHT_DRAW,slackWitness});
 }
 
 async function main(){
@@ -179,6 +191,10 @@ async function main(){
     assert.ok(tuna.circleSweep>.4 && !bill.circleSweep && !flat.circleSweep,'金枪鱼转入持续绕船');
     assert.ok(flat.deepest>tuna.deepest+1 && !flat.air,'大比目鱼在紧线下向深水扎');
     assert.ok([bill,tuna,flat].every(t=>t.travel>.5 && t.roll>1 && t.payout>.1 && t.phase==='landed' && t.zero));
+    assert.ok(tuna.haul>0,'绷线时顺牵引方向的实际位移应正常计数');
+    const slack=await trophyFight(page,'bluefin',true);
+    assert.ok(slack.phase==='fight' && slack.distance>.001 && slack.loose>.08,'松线负对照必须有船体惯性位移');
+    assert.deepEqual([slack.pull,slack.load,slack.haul],[0,0,0],'松线位移不能作为受拉位移');
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 }
