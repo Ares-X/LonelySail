@@ -4,6 +4,7 @@ import { pearlFinish, pearlGlass, pearlMastMaterial, pearlSideLamp, pearlYardZ }
 import { HULL, addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fleetDeck, fleetHalfBeam, fleetHullSection } from './hull-geometry.js';
 import { MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel } from './geometry.js';
 import { measureCanvas } from './sail-plan.js';
+import { ravenCompanionway } from './raven-companionway.js';
 
 function buildCorsair(ship) {
   const B = new MeshBuilder(), sails = [];
@@ -243,6 +244,11 @@ function buildCorsair(ship) {
   J.grid(P, UV, 1, false);
   sails.push({mesh:J.build(),plan:measureCanvas(false,J),z:tip[2],footY:tip[1],rig:'jib',headZ:jibHead[2]-tip[2],headY:jibHead[1],color:[.61,.564,.48]});
   addPennant(B,masts[1].z,masts[1].h,.98,.17,[.155,.111,.093],.36);
+  const ladder = ravenCompanionway();
+  for (let i=0;i<ladder.positions.length;i+=9) {
+    const p=ladder.positions;
+    B.tri(p.slice(i,i+3),p.slice(i+3,i+6),p.slice(i+6,i+9),ladder.colors.slice(i,i+3),15);
+  }
   return {hull: B.build(), sails, lantern, cargoBed:[.91,cabinTop+.097,-4.02], eye: [.27, cabinTop + 1.64, -5.55],
     deckStations:{
       bow:deckStation(.63,deck(4.22),4.22,.18),
