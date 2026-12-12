@@ -623,6 +623,7 @@ function fishingDisplayPhase(phase) {
 function fishingWaterMessage() {
   if (Fishing.method==='bottom' && Fishing.bottomState==='short') return '线已放尽，收回换钓位。';
   if (Fishing.method==='bottom' && Fishing.bottomState==='sinking') return '铅坠仍在下沉。';
+  if (Fishing.waterGearHint) return Fishing.waterGearHint;
   if (Fishing.currentFeed?.pool.length===0) return '眼下没有鱼吃这种饵。可收竿换饵，或等鱼情转变。';
   return Fishing.method==='float' ? '留意浮漂。' : Fishing.method==='bottom' ? '留意竿尖。' : '留意钓线与竿尖。';
 }
