@@ -58,3 +58,17 @@ test('the removable stern covers preserve emissive lantern geometry', async()=>{
     assert.equal(hull.m.filter(material=>material===3).length/3,litFaces);
   }
 });
+
+test('the Dagon tablet toe blocks the bow locally without touching the adjacent channel',async()=>{
+  const {dagonFootContact}=await import('../src/world/dagon-foot.js');
+  const {tabletSite}=await import('../src/world/geography.js');
+  const {sloopSpecification}=await import('../src/vessels/sloop-geometry.js');
+  const hit=(x,z,heading)=>dagonFootContact(tabletSite.x+x,tabletSite.z+z,Math.sin(heading),Math.cos(heading),sloopSpecification);
+  const north=hit(27.54,38,-3.268);
+  assert.ok(north && north.nz<0 && north.depth>0);
+  assert.equal(hit(27.54,42,-3.268),null);
+  assert.equal(hit(39.54,35,-3.268),null);
+  const east=hit(30,34,-Math.PI/2);
+  assert.ok(east && east.nx<0 && east.depth>0);
+  assert.equal(hit(42,34,-Math.PI/2),null);
+});
