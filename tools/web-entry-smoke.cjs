@@ -741,6 +741,68 @@ async function failedFoleyDecode(page,site) {
   } finally {release(); await page.unrouteAll({behavior:'wait'});}
 }
 
+const chartFontRoute='**/assets/fonts/sail-chart.*.woff2';
+
+function waitForChartFont(page,status) {
+  return page.waitForFunction(expected=>Array.from(document.fonts).some(face=>
+    face.family.includes('Sail Chart') && face.status===expected),status);
+}
+
+async function delayedDecorativeFont(page, site) {
+  let release, fontRequests=0;
+  const fontGate=new Promise(resolve=>{ release=resolve; });
+  await page.route(chartFontRoute,async route=>{
+    fontRequests++;
+    await fontGate;
+    await route.continue();
+  });
+  try {
+    await page.goto(site.url+'?seed=1',{waitUntil:'commit'});
+    await page.locator('html[data-boot=ready][data-scene-presented]').waitFor({state:'attached'});
+    await page.locator('#launch').press('Enter');
+    await waitForSailing(page);
+    await page.keyboard.down('a');
+    try {
+      await page.locator('#helm-read').filter({hasText:/左舵 [1-9]/}).waitFor({state:'attached'});
+    } finally { await page.keyboard.up('a'); }
+    await waitForChartFont(page,'loading');
+    assert.equal(fontRequests,1,'The helm responds while the single chart font request is still held');
+
+    // Playwright screenshots wait for document.fonts. Capture after releasing
+    // this gate; delayedResource separately checks early frames with the map held.
+    release();
+    await waitForChartFont(page,'loaded');
+    await page.keyboard.press('g');
+    const chart=page.locator('#chart[open]');
+    await chart.waitFor();
+    assert.equal(fontRequests,1,'The chart reuses the loaded face without another request');
+    await page.keyboard.press('Escape');
+    await chart.waitFor({state:'hidden'});
+    await checkScene(page);
+    const sea=page.locator('#c'), first=await canvasCrop(page,sea);
+    const draws=await page.evaluate(()=>window.voyageDraws);
+    await page.waitForFunction(previous=>window.voyageDraws>previous,draws,{polling:100});
+    assert.notDeepEqual(await canvasCrop(page,sea),first,'The voyage keeps rendering after the deferred face loads');
+  } finally {release(); await page.unrouteAll({behavior:'wait'});}
+}
+
+async function missingDecorativeFont(page, site) {
+  let fontRequests=0;
+  await page.route(chartFontRoute,route=>{
+    fontRequests++;
+    return route.fulfill({status:404});
+  });
+  await page.goto(site.url+'?seed=1',{waitUntil:'commit'});
+  await page.locator('html[data-boot=ready]').waitFor({state:'attached'});
+  await page.locator('#launch').press('Enter');
+  await waitForSailing(page);
+  await page.keyboard.press('g');
+  await page.locator('#chart[open]').waitFor();
+  await waitForChartFont(page,'error');
+  assert.equal(fontRequests,1,'the failed decorative font does not repeat its request');
+  await checkScene(page);
+}
+
 async function missingAudio(page, site) {
   site.audioFailure = true;
   try {
@@ -791,6 +853,7 @@ async function offlineVoyage(page, site) {
     await checkIcons(page, false);
     await page.keyboard.press('g');
     await checkChartImages(page,['chart-paper','chart-world-paint']);
+    await waitForChartFont(page,'loaded');
     await checkScene(page);
     assert.deepEqual(external, [], 'The standalone download must work with no companion files');
     await page.evaluate(() => localStorage.setItem('lone-sail.ship', 'black-pearl'));
@@ -816,8 +879,8 @@ if (require.main === module) (async () => {
   try {
     const remote=process.argv[2];
     if (!remote) site=await startSite();
-    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading],
-      retry:[failedAsset,missingIcon,lateAsset,failedFoleyDecode,missingAudio],
+    const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading,delayedDecorativeFont],
+      retry:[failedAsset,missingIcon,lateAsset,failedFoleyDecode,missingAudio,missingDecorativeFont],
       offline:[retryAndDirectVoyage,offlineVoyage],website:[discoverVoyage,reducedMotionAndReplay,localizedChapter]};
     const group=process.env.SMOKE_GROUP;
     if (group && !Object.hasOwn(groups,group)) throw Error('Unknown SMOKE_GROUP: '+group);
