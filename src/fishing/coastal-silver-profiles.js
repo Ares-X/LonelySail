@@ -105,7 +105,7 @@ const bigeyeScad=Object.freeze({origin:[0,.006,.500],jawPivot:[0,-.019,.390],cau
  pelvic:[[.003,-.007,-.013],[.017,-.026,-.032],[.016,-.023,-.059],[.010,-.023,-.043],[.007,-.016,-.019]],
 });
 
-const sardine=Object.freeze({origin:[0,.003,.500],jawPivot:[0,-.019,.390],caudalPivot:[0,-.003,-.370],
+const sardine=Object.freeze({activeAxial:'hooked-float',origin:[0,-.006,.499],snout:[0,.007,.500],jawPivot:[0,-.019,.390],caudalPivot:[0,-.003,-.370],
  tailName:'Narrow deep-fork caudal',eye:[.145,1.15,.024,.024],pectoralSeat:[.238,1.98],pelvicSeat:[.510,2.89],
  paint:{body:'#ecede7',bone:'#acad9e',fin:'#827856',rays:'#a79876',
   base:[.657,.736,.717],backLoss:[.286,.26,.22],bellyLift:[.202,.157,.133],lineLoss:[.013,.016,.017]},
@@ -221,6 +221,7 @@ const greatBarracuda=Object.freeze({origin:[0,-.001,.484],jawPivot:[0,-.020,.293
 // Clupea harengus: a fuller, shallow-sided herring with a slightly
 // projecting lower jaw, one short mid-body dorsal and a true fork.
 const atlanticHerring=Object.freeze({
+ activeAxial:'hooked-float',keepHookedLandedFar:true,
  origin:[0,.006,.499],snout:[0,.012,.496],jawPivot:[0,-.016,.394],caudalPivot:[0,-.002,-.405],
  tailName:'Tapered peduncle and symmetric fork',eye:[.124,1.09,.023,.022],
  pectoralSeat:[.237,1.88],pelvicSeat:[.493,2.64],
@@ -253,6 +254,7 @@ const atlanticHerring=Object.freeze({
 // Engraulis japonicus: the pointed rostrum is forward of the underslung
 // mouth. Pelvics start just ahead of its one dorsal; the anal starts aft.
 const japaneseAnchovy=Object.freeze({
+ activeAxial:'hooked-float',
  origin:[0,-.006,.485],snout:[0,.013,.500],jawPivot:[0,-.023,.333],caudalPivot:[0,-.002,-.403],
  tailName:'Slender peduncle and fine fork',eye:[.105,1.22,.027,.025],
  pectoralSeat:[.235,2.02],pelvicSeat:[.422,2.70],
@@ -389,6 +391,8 @@ const bonefish=Object.freeze({
 // Existing Konosirus R1 hull stations and closed jaw. Keep its one
 // filament on the posterior soft ray, never at an extra dorsal plate.
 const gizzardShad=Object.freeze({
+ activeAxial:'hooked-float',
+ keepHookedLandedFar:true, // The low-density fork membrane bends differently in silhouette.
  origin:[0,-.026,.486],snout:[0,-.009,.500],jawPivot:[0,-.038,.409],caudalPivot:[0,-.009,-.379],
  tailName:'Thin wrist into a deep fork',eye:[.112,1.10,.025,.026],pectoralSeat:[.249,1.62],pelvicSeat:[.472,2.51],
  paint:{body:'#dce7dc',bone:'#a8ad94',fin:'#82918a',rays:'#9faba9',
