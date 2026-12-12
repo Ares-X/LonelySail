@@ -359,5 +359,5 @@ export function buildFightingWhiting(near){
   }
   g.computeVertexNormals();
  }
- return {index,views,mouth,pose,poseSurface,caudal};
+ return {index,views,mouth:{positions:p,vertices:[mouth]},pose,poseSurface,caudal};
 }
