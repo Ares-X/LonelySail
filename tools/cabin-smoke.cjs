@@ -9,7 +9,7 @@ const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function ready(page,scene,ticking=false){
   await installReadback(page);
-  await page.goto(game+'?'+(ticking?'':'test&')+'practice&scene='+scene);
+  await page.goto(game+'?'+(ticking?'':'test&')+'practice&seed=273&scene='+scene);
   await page.waitForFunction(()=>!!window.sailQA?.rendererReady && !sailQA.runtimeHalted);
   if(!ticking) await page.evaluate(()=>sailQA.render());
 }
@@ -39,7 +39,7 @@ async function lightSample(page){
     await enter(page);
     await page.waitForFunction(()=>sailQA.CabinFittings.lantern.mesh && sailQA.CabinFittings.spyglass.mesh);
     await page.waitForFunction(()=>sailQA.Snd.ctx?.state==='running');
-    assert.ok(await page.evaluate(()=>sailQA.Snd.detailFoleyReady),'the roof recording is available offline');
+    assert.ok(await page.evaluate(()=>sailQA.Snd.cabinRain.buffer.numberOfChannels===2),'stereo roof rain is available offline');
     const voyage=await page.evaluate(initial=>{
       const points=[];
       for(let i=0;i<65;i++){sailQA.step(1/60);points.push(sailQA.Cam.pos.slice());}
@@ -57,7 +57,23 @@ async function lightSample(page){
     assert.ok(voyage.local.every((v,i)=>Math.abs(v-voyage.desired[i])<.001));
     assert.ok(voyage.dx>.25 && voyage.progress>1 && voyage.rain>.8);
     assert.ok(voyage.furthestJump<1.8,JSON.stringify(voyage));
-    await page.waitForFunction(()=>sailQA.Snd.cabinRain.source?.buffer===sailQA.Snd.foley.rainCabin && sailQA.Snd.cabinRain.gain.value>.18);
+    await page.waitForFunction(()=>sailQA.Snd.cabinRain.source?.buffer===sailQA.Snd.cabinRain.buffer && sailQA.Snd.cabinRain.gain.value>.18);
+    const contact = await page.evaluate(async () => {
+      const {Snd, Cam, mulberry32, voyageRandom} = sailQA;
+      const first = voyageRandom(), previous = voyageRandom();
+      const expected = mulberry32(273);
+      let a = expected(), b = expected(), seen = false;
+      for (let i = 0; i < 100000; i++) {
+        if (a === first && b === previous) { seen = true; break; }
+        a = b; b = expected();
+      }
+      if (!seen) throw Error('The fixed voyage random stream was not found');
+      // Exercise the normal hull sound with the contact coordinates supplied by the simulation.
+      const [x, y, z] = Cam.pos;
+      Snd.slap({x:x+2, y:y-1, z, strength:1.4, entry:1.8, side:1}, .8);
+      return voyageRandom() === expected();
+    });
+    assert.ok(contact, 'an audible hull contact must consume zero shared voyage draws');
     const lit=await lightSample(page);
     await page.locator('#cabin-lamp').click();
     const unlit=await lightSample(page);
@@ -82,7 +98,10 @@ async function lightSample(page){
     await ready(page,'06',true);
     await enter(page);
     assert.equal(await page.locator('#cabin-steady').getAttribute('aria-pressed'),'true');
-    await page.waitForFunction(()=>sailQA.Cabin.active && sailQA.Snd.ctx?.state==='running' && sailQA.Snd.medium.frequency.value<4000);
+    await page.waitForFunction(()=>sailQA.Cabin.active && sailQA.Snd.ctx?.state==='running'
+      && sailQA.Snd.exterior.frequency.value<4000 && sailQA.Snd.exteriorLevel.gain.value<.7);
+    assert.ok(await page.evaluate(()=>sailQA.Snd.medium.frequency.value>10000),
+      'the cabin wall must leave sounds made inside the room clear');
     await page.locator('#cabin-log').click();
     assert.equal(await page.locator('#cabin-log-text').inputValue(),'满舱雨声，海面还在走。');
     await page.keyboard.press('Escape');
@@ -94,7 +113,7 @@ async function lightSample(page){
     assert.equal(await page.evaluate(()=>sailQA.DeckWalk.previousView),null,'entering the cabin clears the deck camera');
     await page.keyboard.press('Escape');
     await page.locator('#cabin-controls').waitFor({state:'hidden'});
-    await page.waitForFunction(()=>!sailQA.Cabin.active && sailQA.Snd.medium.frequency.value>5000);
+    await page.waitForFunction(()=>!sailQA.Cabin.active && sailQA.Snd.exterior.frequency.value>5000);
     await desktop.close();
 
     const mobile=await browser.newContext({viewport:{width:393,height:852},hasTouch:true,isMobile:true,

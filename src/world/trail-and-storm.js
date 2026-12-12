@@ -13,9 +13,9 @@ import { voyageRandom } from '../core/voyage-seed.js';
 import { Snd } from '../voyage/aboard.js';
 
 // Times and relative strengths of the return strokes, shared by the flash and the sound.
-function lightningStrokes(kind) {
-  if (kind === 'double') return [[0, .84], [.40+.33*voyageRandom(), 1]];
-  if (kind === 'peel') return [[0, .88], [.23+.10*voyageRandom(), .56], [.61+.23*voyageRandom(), 1]];
+function lightningStrokes(kind, random = voyageRandom) {
+  if (kind === 'double') return [[0, .84], [.40+.33*random(), 1]];
+  if (kind === 'peel') return [[0, .88], [.23+.10*random(), .56], [.61+.23*random(), 1]];
   return [[0, 1]];
 }
 
