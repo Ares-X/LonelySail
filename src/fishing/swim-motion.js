@@ -9,6 +9,12 @@ const freeMotionProfiles = {
   yellowfin: {
     state:'patrol', family:'axial', cadenceHz:1.15, glideTime:.50
   },
+  albacore: {
+    state:'patrol', family:'axial', cadenceHz:1.28, glideTime:.38
+  },
+  skipjack: {
+    state:'patrol', family:'axial', cadenceHz:1.52, glideTime:.31
+  },
   'striped-eel-catfish': {
     state:'escape', family:'continuous', neutral:.14,
     stroke:{ gain:.125, window:[.035,.22,.55,1.03] },
