@@ -14,6 +14,7 @@ import {
   fishBehaviour, fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingConditions,
   fishingGrounds, fishingHours, fishingLayers, fishingPeriods, fishingRarities, fishingWeathers
 } from './grounds-and-gear.js';
+import { fishingBaits, fishingSpecies } from './species.js';
 import { Fishing, specimenVisualSeed } from './angling.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
@@ -23,6 +24,9 @@ import { Ledger } from '../storage/ledger.js';
 import { readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 
 /* ---------- tackle, fishing controls and the catch journal ---------- */
+const lureBaitIds=new Set(fishingBaits.filter(bait=>bait.method==='lure').map(bait=>bait.id));
+const lureSpecies=new Set(fishingSpecies.filter(fish=>fish.food.some(id=>lureBaitIds.has(id))));
+
 // A mounted specimen uses the exact hull, fins, opercula and eyes of the fish
 // that was landed. Project just the selected specimen into paper and ink;
 // browsing the book does not allocate sailing meshes or touch the live GL state.
@@ -486,7 +490,8 @@ const FishGuide = {
       return bait?'换用'+bait.name:'回港补充'+Fishing.baits.find(b=>b.id===fish.food[0]).name;
     }
     if (Fishing.method==='bottom') {
-      if (!fish.substrate) return '这条鱼在水层里截食，可改用浮漂或路亚';
+      if (!fish.substrate) return lureSpecies.has(fish) ? '这条鱼在水层里截食，可改用浮漂或路亚' :
+        '可改用浮漂，把钩饵悬在图鉴所列的觅食水层';
       let bed=liveBed;
       if (aiming) {
         bed=FishingLead.readingAt(point);
