@@ -6,6 +6,8 @@
   Cache-Control: public, max-age=31536000, immutable
 /game.*
   Cache-Control: public, max-age=31536000, immutable
+/glsl.*.json
+  Cache-Control: public, max-age=31536000, immutable
 /download/lonelysail.html
   Content-Disposition: attachment; filename="lonelysail.html"
   Cache-Control: public, max-age=0, must-revalidate
