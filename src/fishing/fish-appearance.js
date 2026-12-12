@@ -1,0 +1,36 @@
+// These IDs are the existing shared WGSL and paper recipes, not species IDs.
+export const fishSkinRecipe={
+  plain:0,wavyBack:1,flankBars:2,blueSpots:3,mottledSpots:4,bellyBands:5,
+  coolSpots:6,looseBars:7,angledBars:8,flatMottle:9,ribbonSilver:10,
+  shoulderMark:11,paleLateral:12,broadBars:13,edgedFlankBlotch:14,goldenBackBlotches:15
+};
+
+// The existing model and the generated landing model share these pigments.
+export const sparidPaint={
+  blackBream:{palette:['#2d3a3d','#697a7d','#b7beb4','#3d4948','#354042','#53605c','#776858']},
+  yellowfinBream:{palette:['#384240','#87918a','#c5c6ad','#535c54','#424b46','#696f63','#948750'],
+    lowerFin:{colour:'#bba45b',paired:.3264,tail:.68}},
+  redBream:{palette:['#914e48','#bd7770','#e9cec0','#9f6c66','#734948','#9e6059','#bc7771']},
+};
+const regular={
+  recipe:fishSkinRecipe.plain,skinMaterial:1,backGain:.57,bellyGain:.83,webBellyMix:.11,rayBellyMix:.21,finlets:0
+};
+// Stock mackerel and tuna have the same four little fins, but not the same skin.
+const pelagic={...regular,finlets:4};
+const families={
+  mackerel:{...pelagic,recipe:fishSkinRecipe.wavyBack},
+  tuna:pelagic,
+  bream:{...regular,recipe:fishSkinRecipe.flankBars},
+  bass:{...regular,recipe:fishSkinRecipe.mottledSpots},
+  mahi:{...regular,recipe:fishSkinRecipe.blueSpots},
+  grouper:{...regular,recipe:fishSkinRecipe.mottledSpots},
+  marlin:{...regular,recipe:fishSkinRecipe.looseBars},
+  flatfish:{...regular,recipe:fishSkinRecipe.flatMottle},
+  ribbon:{...regular,recipe:fishSkinRecipe.ribbonSilver,skinMaterial:8},
+  pike:{...regular,recipe:fishSkinRecipe.angledBars},
+  gurnard:{...regular,recipe:fishSkinRecipe.mottledSpots}
+};
+
+export function fishAppearance(shape) {
+  return families[shape]??regular;
+}
