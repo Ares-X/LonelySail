@@ -251,7 +251,12 @@ async function delayedResource(page, site) {
       'The map painting is still in flight');
   } finally {releaseGame(); release(); await page.unrouteAll({behavior:'wait'});}
   await waitForChartImage(page,'chart-landmarks');
-  await checkChartImages(page,['chart-paper','chart-landmarks','chart-world-paint']);
+  await checkChartImages(page,['chart-paper','chart-landmarks']);
+  await page.locator('#chart-world').click();
+  assert.equal(await page.locator('#chart-world').getAttribute('aria-pressed'),'true');
+  // The world and local paintings can finish independently.
+  await waitForChartImage(page,'chart-world-paint');
+  await checkChartImages(page,['chart-world-paint']);
   await page.keyboard.press('Escape');
   await waitForOneDeparture(page);
   await firstUseOffline(page);
