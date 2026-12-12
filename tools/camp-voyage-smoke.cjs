@@ -409,6 +409,11 @@ async function ashore(page,session,anchor,mode) {
       return audio;
     };
   });
+  // Finish only the diagnostic story line covering the next player control.
+  const notice=page.locator('#story-dialogue:popover-open');
+  assert.equal(await notice.locator('#story-line').innerText(),'测试：登岸营地。');
+  await notice.getByRole('button',{name:'继续',exact:true}).click();
+  await notice.waitFor({state:'hidden'});
   const axes=await walkingAxes(page,session);
   await walkTo(page,session,axes,3.8,-2);
   await walkTo(page,session,axes,1.3,-.8);
