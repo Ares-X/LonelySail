@@ -363,7 +363,13 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     const correction = Math.min(hit.depth, stepReach);
     nx -= hit.nx * correction; nz -= hit.nz * correction;
   }
-  if (towing) Fishing.towedMetres+=Math.hypot(nx-boat.x,nz-boat.z);
+  // Report travel toward a real horizontal tow. Slack line, vertical load
+  // and cross-drift do not add distance to the fishing readout.
+  if (lineSide || lineFore) {
+    const dx=nx-boat.x, dz=nz-boat.z;
+    const side=dx*sx[0]+dz*sx[1], forward=dx*f[0]+dz*f[1];
+    Fishing.towedMetres+=Math.max(0,(side*lineSide+forward*lineFore)/Math.hypot(lineSide,lineFore));
+  }
   boat.x = nx; boat.z = nz;
   boat.u = vx * sinH + vz * cosH; boat.v = vx * cosH - vz * sinH;
   boat.speed = boat.u;
