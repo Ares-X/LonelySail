@@ -26,7 +26,7 @@ import { FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
 import { fishAppearance } from './fish-appearance.js';
 import { fishCoat } from './fish-coat.js';
-import { applyFreeFishMotion } from './swim-motion.js';
+import { applyFishMotion, strikeGesture } from './swim-motion.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
@@ -80,7 +80,7 @@ const FishingRodMotion = {
     const stroke=retrieve?Math.max(f.jerkStroke||0,(f.baitId==='popper'||f.baitId==='feather')?f.lureStroke*.7:0):0;
     const follow=cast?f.castSwing*(1-smooth(.12,.94,f.flight)):soundingStroke?
       smooth(.24,.53,FishingLead.progress)*(1-smooth(.56,1,FishingLead.progress)):0;
-    const strike=fight?(1-smooth(.04,.46,f.age)):0;
+    const strike=fight?strikeGesture(f.age):0;
     const braced=fight?smooth(0,.12,f.age)*(.20+(f.rodLiftAngle||0)+.19*strike-.11*f.towLoad):0;
     // Positive side pressure moves the hands to screen right, opposite positive world yaw.
     const aim=fight?clamp(angWrap(f.angle-station),-1.16,1.16)*.72-.56*f.sidePressure:0;
@@ -1075,7 +1075,7 @@ const FishingVisual = {
     const centre=[mouth[0]-forward*Math.sin(p.yaw),mouth[1]+jaw*Math.sin(p.pitch),mouth[2]-forward*Math.cos(p.yaw)];
     const pose={p:centre,mouth,yaw:p.yaw,pitch:p.pitch,roll:p.roll,species:fish.species,length:fish.length,visualSeed:fish.visualSeed,swim:p.beat,
       visibility:smooth(0,.42,p.age)*(1-smooth(1.48,2.2,p.away))};
-    return p.away && !f.take ? applyFreeFishMotion(pose,{kind:'escape',elapsed:p.away}) : pose;
+    return p.away && !f.take ? applyFishMotion(fish.species,pose,{kind:'escape',elapsed:p.away}) : pose;
   },
   jawLength(fish){
     return (({swordfish:.251,marlin:.286,needle:.349})[fish.species.shape]||.475)*fish.length;
@@ -1108,7 +1108,7 @@ const FishingVisual = {
         yaw:-angle,pitch:.07*Math.sin(t*1.3),roll:.28*surfacing,species,length};
       // The tangent is relative to the water and the school, without a wave sample
       // or an extra motion step. The position stays on the stock feeding circle.
-      return applyFreeFishMotion(pose,{
+      return applyFishMotion(species,pose,{
         kind:'patrol',elapsed:t,crest:duration*.5,seed:school.seed,
         forwardRate:rate*r,riseRate:.71*length*Math.PI/duration*Math.sin(2*arc)
       });
@@ -1130,8 +1130,9 @@ const FishingVisual = {
   },
   secureAtRail(scoopTailRate){
     const fish=Fishing.catchFish, pose=this.fightPose();
-    // Only carry the axial stroke when both stages draw the same stock mesh.
-    const stroke=fish.species.shape!=='eel' && !landedFishFor(fish.species.id)
+    // Carry the pose only when both stages use the same stroke.
+    const recipe=landedFishFor(fish.species.id);
+    const stroke=recipe?.profile.membraneStroke || (fish.species.shape!=='eel' && !recipe)
       ? {phase:pose.swim,amplitude:pose.amplitude,rate:scoopTailRate} : null;
     this.secured={fish,local:M4.xform(Boat.inv,pose.p),yaw:pose.yaw-Boat.heading,
       pitch:pose.pitch,roll:pose.roll,stroke};
@@ -1170,8 +1171,13 @@ const FishingVisual = {
     const roll=lerp(.52*bank+.37*twist,f.hookAttitude?.roll ?? 0,strike)+(rail?.roll||0);
     if(rail?.stage==='scoop' && !f.alongside(fish))p[1]+=.24*smooth(.22,.85,rail.netAge);
     const straining=rail?.stage==='turn'?Math.min(1,Math.abs(roll)):0;
-    return {p,yaw,pitch,roll,mouth:add3(p,offset),swim:f.tailPhase,
+    const pose={p,yaw,pitch,roll,mouth:add3(p,offset),swim:f.tailPhase,
       amplitude:.18+.22*f.burst+.33*straining};
+    // End the visual handoff with the strike gesture, not the depth-dependent line blend.
+    const visualStrike=visual && f.hookAttitude ? strikeGesture(f.age) : 0;
+    if(visualStrike)
+      applyFishMotion(fish.species,pose,{kind:'strike',effort:FREE_SWIM_EFFORT,blend:visualStrike});
+    return pose;
   },
   railTailPoint(){
     const f=Fishing,fish=f.catchFish;
@@ -1297,7 +1303,7 @@ const FishingVisual = {
     };
     const drawFish=(fish,pos,yaw,pitch,roll,length,swim,amplitude,waterHeight,mouth)=>{
       const s=fish.species,recipe=landedFishFor(s.id),landedModel=m==='landed' && !!recipe;
-      const stroke=mouth && recipe?.profile.membraneStroke;
+      const stroke=(mouth || landedModel) && recipe?.profile.membraneStroke;
       // Float/bottom are the stock worm/shrimp rigs. A shoal fish of the same
       // species is still a separate actor and must retain its existing path.
       const fightingWhiting=mouth && isFightingWhiting(f,fish);
@@ -1318,11 +1324,14 @@ const FishingVisual = {
         return;
       }
       if(stroke){
-        // Real pursuit and hook actors share the existing coarse author mesh.
-        // Use its actual lip vertex and leave all simulated positions alone.
-        const mesh=landedFishMesh(recipe,false), model=tackleModel([0,0,0],yaw,pitch,roll,length);
-        const [offset]=readFishMouthPoints(mesh.mouth,model);
-        for(let i=0;i<3;i++)model[12+i]=mouth[i]-offset[i];
+        // Pursuit and fight use the coarse mesh and its true lip; the landed
+        // mesh may use more detail, but keeps the same membrane and phase.
+        const mesh=landedFishMesh(recipe,landedModel && RT.profile===renderProfiles.high);
+        const model=tackleModel(mouth?[0,0,0]:pos,yaw,pitch,roll,length);
+        if(mouth){
+          const [offset]=readFishMouthPoints(mesh.mouth,model);
+          for(let i=0;i<3;i++)model[12+i]=mouth[i]-offset[i];
+        }
         const {anchors,fins}=recipe.profile;
         const front=anchors.mouth[2]-fins.dorsal.range[0]-stroke.headMargin;
         const waveNumber=TAU*stroke.waves/(front-anchors.tail[2]);

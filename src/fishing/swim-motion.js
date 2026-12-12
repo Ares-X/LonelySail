@@ -1,8 +1,8 @@
-import { TAU, smooth } from '../core/math.js';
+import { TAU, lerp, smooth } from '../core/math.js';
 
 // Species choose a motion strategy and its parameters; they never change the
 // catalogue shape, which also drives feeding and surface contact.
-const freeMotionProfiles = {
+const motionProfiles = {
   bluefin: {
     state:'patrol', family:'axial', cadenceHz:.98, glideTime:.42
   },
@@ -21,14 +21,22 @@ const freeMotionProfiles = {
     coast:{ gain:.092, window:[.50,1.20,1.82,2.17] }
   }
 };
+// The rod's existing strike gesture also carries the pursuing fish's visual effort.
+function strikeGesture(elapsed) {
+  return 1-smooth(.04,.46,elapsed);
+}
 function windowGain({gain,window:[start,open,close,end]}, elapsed) {
   return gain*smooth(start,open,elapsed)*(1-smooth(close,end,elapsed));
 }
 
-// Free-pose adapter: sample the existing event clock. Repeated calls by the
-// mesh and the water pass cannot advance a clock or move the fish or its jaw.
-function applyFreeFishMotion(pose, state) {
-  const profile=freeMotionProfiles[pose.species.id];
+// Sample the existing event clock without moving the fish or advancing its
+// phase. A strike on the same axial fish carries the last visible effort.
+function applyFishMotion(species, pose, state) {
+  const profile=motionProfiles[species.id];
+  if (state.kind==='strike') {
+    if (profile?.family==='axial') pose.amplitude=lerp(pose.amplitude,state.effort,state.blend);
+    return pose;
+  }
   if (profile?.state!==state.kind) return pose;
 
   if (profile.family==='axial') {
@@ -45,4 +53,4 @@ function applyFreeFishMotion(pose, state) {
   return pose;
 }
 
-export { applyFreeFishMotion };
+export { applyFishMotion, strikeGesture };
