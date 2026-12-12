@@ -701,8 +701,6 @@ const FishingHUD = {
     };
     window.addEventListener('ledgerchange',()=>{
       if (book.open && !byId('fish-fitting').hidden) this.fillKit();
-      else if (book.open && byId('fish-open-now').checked) FishGuide.fill();
-      else if (book.open) FishGuide.detail();
       this.update(0);
     });
     byId('fish-speed').onclick = () => {
