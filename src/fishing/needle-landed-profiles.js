@@ -85,7 +85,7 @@ const bandedNeedlefish=Object.freeze({
 // The two remaining stock needle IDs are not long-billed fish. Keep
 // their short real jaws, contrasting median fins and the same TL contract.
 const sandLance=Object.freeze({
- origin:[0,.003,.494],snout:[0,.012,.492],jawPivot:[0,-.005,.415],caudalPivot:[0,0,-.430],
+ activeAxial:'hooked-float',origin:[0,.003,.494],snout:[0,.012,.492],jawPivot:[0,-.005,.415],caudalPivot:[0,0,-.430],
  tailName:'Deep-fork sand lance tail',eye:[.088,1.11,.0107,.0107],
  pectoralSeat:[.175,1.78],
  paint:{body:'#e6ece5',bone:'#a7b4ad',fin:'#667971',rays:'#a5ac9f',
