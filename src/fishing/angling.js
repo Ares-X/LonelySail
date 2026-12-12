@@ -486,9 +486,11 @@ const Fishing = {
   },
   get strikeBlend() { return 1-smooth(0,1.2+.65*Math.max(0,this.strikeDepth-1),this.age); },
   setHook() {
-    FishingEcology.disturb(this.school,.4*this.nearness());
-    this.catchFish.school=this.school;
-    this.catchFish.bite.strikeDelay=Math.round(this.age*100)/100;
+    const fish=this.catchFish, school=this.school, near=this.nearness();
+    FishingEcology.disturb(school,.4*near);
+    // Keep landing pressure with a matching school near the hook.
+    fish.school=near>0 && (fish.species===school.species || fish.species===school.predator) ? school : null;
+    fish.bite.strikeDelay=Math.round(this.age*100)/100;
     this.tension=.45; this.stamina=1; this.strain=0; this.slack=0; this.tailPhase=this.pursuit?.beat ?? 0;
     this.rodLift=0; this.liftTarget=0;
     this.dragIndex=1; this.towLoad=0; this.towedMetres=0;
@@ -538,28 +540,30 @@ const Fishing = {
     const shoal=school?.species===species ? 1+12*feedingNear : school?.predator===species ? 1+feedingNear*(7+12*edge) : 1;
     const liveBait=species.trophy && this.baitId==='live-scad' ? 2.5 : 1;
     const response=motion && lurePresentations[this.baitId]?.[species.fight]===motion ? 2.75 : 1;
-    const layer=this.method==='bottom' ? fishingBottomWeight(species,bedKind) :
-      depth===undefined ? 1 : fishingLayerWeight(species,depth,column);
-    return feedingWeight(species,ground,conditions)*shoal*liveBait*response*layer;
+    const substrate=this.method==='bottom' ? fishingBottomWeight(species,bedKind) : 1;
+    const layer=depth===undefined ? 1 : fishingLayerWeight(species,depth,column);
+    return feedingWeight(species,ground,conditions)*shoal*liveBait*response*substrate*layer;
   },
-  feedingWindow() {
+  feedingWindow(bed=this.method==='bottom' ? fishingBedAt(this.target) : null) {
     // In a long drift or retrieve the hook can cross a boundary. Only rescan the
     // roster when the ground, tackle or feeding conditions actually change.
     const ground=fishingGroundAt(this.target), c=fishingConditions(), prev=this.currentFeed;
     this.waterGround=ground;
     this.nextFeedCheck=this.age+1;
-    const bedKind=this.method==='bottom' ? fishingBedAt(this.target).kind : null;
+    const bedKind=bed?.kind ?? null;
     if (prev && prev.ground===ground.id && prev.bait===this.baitId && prev.method===this.method && prev.bedKind===bedKind &&
         prev.conditions.period===c.period && prev.conditions.weather===c.weather) return prev;
     const pool=this.species.filter(f=>this.biteWeight(f,ground.id,c,null,0,0,'',undefined,undefined,bedKind)>0);
     return this.currentFeed={ground:ground.id,bait:this.baitId,method:this.method,bedKind,conditions:c,pool};
   },
   beginBite() {
-    const {ground,conditions,pool,bedKind}=this.feedingWindow(), school=this.school;
+    // At the hook, use one seabed sample for both substrate and water column.
+    const hookBed=this.method==='bottom' ? fishingBedAt(this.target) : null;
+    const {ground,conditions,pool,bedKind}=this.feedingWindow(hookBed), school=this.school;
     const near=this.nearness(), radius=school ? Math.hypot(school.x-this.target.x,school.z-this.target.z)/school.radius : 0;
     const edge=smooth(.12,.75,radius)*(1-smooth(1.1,2.15,radius));
     const motion=this.retrieveMotion;
-    const depth=this.hookDepth, column=this.waterColumn;
+    const depth=this.hookDepth, column=hookBed?.depth ?? this.waterColumn;
     const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion,depth,column,bedKind),voyageRandom,pool);
     if (!species) { this.interest=0; return; }
     const length=lerp(...species.length,voyageRandom()**1.32), weight=species.mass*length**3*(.92+voyageRandom()*.16);
@@ -771,7 +775,9 @@ const Fishing = {
     }
     if (this.method==='float' && !this.interest) this.message='等浮漂沉稳没入，再扬竿。';
     const near=this.nearness(), school=this.school;
-    const affinity=school?.species.food.includes(this.baitId) || (school?.predator && this.baitId==='live-scad') ? 1.20 : .90;
+    // Only boost the bite rate for nearby fish that can take the current bait.
+    const affinity=near>0 && (feed.pool.includes(school.species) || feed.pool.includes(school.predator))
+      ? lerp(.90,1.20,near) : .90;
     let attraction=this.method==='bottom' && this.bottomState==='rolling'?.56:1;
     if (this.method==='lure') {
       if (this.baitId==='popper') {
@@ -1178,6 +1184,13 @@ const Fishing = {
       const z=this.target.z+Math.cos(Waves.windAng)*speed*dt;
       const next={x,z}, nextBed=fishingBedAt(next);
       if (nextBed.kind!=='dry') { this.target=next; bed=nextBed; }
+    }
+    // The chart still calls this seabed sand or rock when a trough exposes it.
+    if (bed.depth===0) {
+      this.sinkerY=Math.max(this.sinkerY,Islands.chartDepth(this.target.x,this.target.z));
+      this.interest=0; this.take=null;
+      this.message='浪退露底，等钩饵重新没入水里。';
+      return;
     }
     const surface=Waves.height(this.target.x-Waves.originX,this.target.z-Waves.originZ);
     const reach=this.bottomReach(this.target), reachable=this.canReachBed(this.target,bed,reach);
