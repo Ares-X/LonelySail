@@ -13,7 +13,7 @@ const entry='#fish-lesson-start';
 const learned=page=>page.evaluate(()=>!!sailQA.Ledger.state.story.facts.fishing_first_swallow);
 const selections={
   float:{scene:'fishing-ledge',bait:'shrimp'},
-  lure:{scene:'flying-fish',bait:'spoon'},
+  lure:{scene:'flying-fish',bait:'minnow'},
   bottom:{scene:'fishing-ledge',bait:'shrimp'}
 };
 
@@ -37,15 +37,22 @@ async function rig(page,method,lesson) {
   else await page.locator('#fish-open').click();
   await page.locator('#fish-kit').click();
   await page.locator('#fish-method-'+method).click();
+  if(method==='lure') await page.locator('#fish-rod').selectOption('spinning');
   await page.locator('#fish-bait').selectOption(selections[method].bait);
   await page.locator('#fish-kit-done').click();
   await page.evaluate(method=>{
-    if(method==='bottom') return;
     sailQA.Weather.paused=true;
+    if(method==='bottom') return;
     sailQA.Weather.hour=12.3;
     sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风'));
+    if(method==='lure') Object.assign(sailQA.Boat,{area:0,u:0,v:0});
     sailQA.Fishing.findSchool();
   },method);
+  if(method==='lure') {
+    const slider=page.locator('#fish-range');
+    await slider.press('End');
+    await slider.press('ArrowLeft');
+  }
   if (method==='bottom') for(let i=0;i<6;i++) await page.locator('#fish-left').click();
 }
 async function contact(page,method,completed=false) {
@@ -62,16 +69,23 @@ async function contact(page,method,completed=false) {
   }
   if(method==='lure') {
     await page.keyboard.press('ArrowLeft');
-    await page.keyboard.down('Space');
+    for(let i=0;i<35;i++) {
+      if(await page.evaluate(()=>sailQA.Fishing.phase)!=='retrieve') break;
+      await page.keyboard.down('Space');
+      if(await sampleContact(page,27)) break;
+      await page.keyboard.up('Space');
+      if(await sampleContact(page,11)) break;
+    }
   }
-  const cue=await page.evaluate(()=>{
-    for(let i=0;i<1800 && !sailQA.Fishing.takeCue() && ['wait','retrieve'].includes(sailQA.Fishing.phase);i++) sailQA.step(1/30);
-    return sailQA.Fishing.takeCue();
-  });
+  const cue=await sampleContact(page,method==='lure'?0:1800);
   assert.ok(cue && !cue.ready,method+' needs a real contact before the fish commits');
   assert.equal(await page.locator(hint).isVisible(),false,'试饵不会显示教学提示');
   assert.equal(await learned(page),completed);
 }
+const sampleContact=(page,steps)=>page.evaluate(steps=>{
+  for(let i=0;i<steps && !sailQA.Fishing.takeCue() && ['wait','retrieve'].includes(sailQA.Fishing.phase);i++) sailQA.step(1/30);
+  return sailQA.Fishing.takeCue();
+},steps);
 async function swallow(page,duplicate=false,exitBeforeWrite=false) {
   const bite=await page.evaluate(({duplicate,exitBeforeWrite})=>{
     const f=sailQA.Fishing;
@@ -124,6 +138,7 @@ async function oldSave(page) {
       const ordinary=await swallow(page);
       assert.equal(await page.locator(hint).isVisible(),false);
       assert.equal(await learned(page),false);
+      if(method==='lure') await page.keyboard.up('Space');
       await open(page,method);
       await rig(page,method,true);
       await contact(page,method);
@@ -149,12 +164,14 @@ async function oldSave(page) {
         assert.equal(await page.evaluate(()=>window.lessonDisplays),1,'同次教学再次吞饵也不展示');
       }
       await page.keyboard.press('Escape');
+      if(method==='lure') await page.keyboard.up('Space');
       assert.equal(await page.locator(hint).isVisible(),false);
       await open(page,method,'&lang=en');
       await guide(page);
       assert.ok(await page.locator(entry).isDisabled());
       assert.equal(await page.locator(entry).innerText(),'已完成咬口教学');
       results.push({method,ordinary,taught,text});
+      console.log('Lesson',method,ordinary.fish,taught.fish);
       await page.close();
     }
     for(const flags of ['&practice=trial','&test']){
@@ -169,6 +186,7 @@ async function oldSave(page) {
         await swallow(page);
         assert.equal(await page.locator(hint).isVisible(),false);
         assert.equal(await learned(page),false);
+        if(method==='lure') await page.keyboard.up('Space');
       }
       await page.close();
     }
