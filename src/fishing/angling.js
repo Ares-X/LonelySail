@@ -34,6 +34,7 @@ import { FirstBiteLesson } from './first-bite-lesson.js';
 
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
 const fishingSkinRandom=sideRandom(0x749e3a2b);
+const SCOOP_TAIL_RATE=2;
 
 function specimenVisualSeed(sample) {
   if (!sample) return undefined;
@@ -890,7 +891,7 @@ const Fishing = {
       this.burst*=release; this.tension*=release; this.linePull*=release; this.towLoad*=release;
       this.windRate=this.payoutRate=0;
       this.assistSlipping=false;
-      this.tailPhase+=dt*2;
+      this.tailPhase+=dt*SCOOP_TAIL_RATE;
       if (r.netAge>=.85) this.finishLanding();
       return;
     }
@@ -1160,7 +1161,7 @@ const Fishing = {
   finishLanding() {
     const fish=this.catchFish;
     FishingEcology.disturb(fish.school,.16);
-    FishingVisual.secureAtRail();
+    FishingVisual.secureAtRail(SCOOP_TAIL_RATE);
     this.held=false; this.leap=0; this.burst=0;
     this.transition('landed',this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，鱼获已记入图鉴。');
     StoryEvents.emit('catch',fish.species.id);

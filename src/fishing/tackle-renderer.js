@@ -30,6 +30,7 @@ import { applyFreeFishMotion } from './swim-motion.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
+const LANDING_TRANSFER_SECONDS=1.15;
 function tackleModel(pos,yaw,pitch,roll,scale) {
   const model=M4.trs(pos,yaw,pitch,roll);
   for(let j=0;j<12;j++)model[j]*=scale;
@@ -1127,15 +1128,18 @@ const FishingVisual = {
     const x=g[0]+Math.sin(a)*.94,z=g[2]+Math.cos(a)*.94;
     return [x,Math.max(Waves.height(x,z)+.12,g[1]-.35-Math.min(.48,size*.20)),z];
   },
-  secureAtRail(){
-    const pose=this.fightPose();
-    this.secured={fish:Fishing.catchFish,local:M4.xform(Boat.inv,pose.p),yaw:pose.yaw-Boat.heading,
-      pitch:pose.pitch,roll:pose.roll};
+  secureAtRail(scoopTailRate){
+    const fish=Fishing.catchFish, pose=this.fightPose();
+    // Only carry the axial stroke when both stages draw the same stock mesh.
+    const stroke=fish.species.shape!=='eel' && !landedFishFor(fish.species.id)
+      ? {phase:pose.swim,amplitude:pose.amplitude,rate:scoopTailRate} : null;
+    this.secured={fish,local:M4.xform(Boat.inv,pose.p),yaw:pose.yaw-Boat.heading,
+      pitch:pose.pitch,roll:pose.roll,stroke};
   },
   transferPose(pose){
     const start=this.secured;
     if(!start || start.fish!==Fishing.catchFish || Activity.fishing!=='landed')return pose;
-    const k=smooth(0,1.15,Fishing.age), yaw=Boat.heading+start.yaw;
+    const k=smooth(0,LANDING_TRANSFER_SECONDS,Fishing.age), yaw=Boat.heading+start.yaw;
     pose.p=mix3(M4.xform(Boat.model,start.local),pose.p,k);
     pose.yaw=yaw+angWrap(pose.yaw-yaw)*k;
     pose.pitch=lerp(start.pitch,pose.pitch,k);pose.roll=lerp(start.roll,pose.roll,k);
@@ -1342,9 +1346,18 @@ const FishingVisual = {
     }
     if(m==='landed' && f.catchFish){
       const fish=f.alongside(f.catchFish)?this.specimenPose():this.nettedPose();
+      const age=f.age, restRate=3.1, start=this.secured;
+      let swim=age*restRate, amplitude=.05+.03*Math.sin(age*1.7)**2;
+      if(start?.fish===f.catchFish && start.stroke){
+        const {phase,amplitude:from,rate}=start.stroke;
+        const duration=LANDING_TRANSFER_SECONDS, u=Math.min(age/duration,1);
+        // Integrate the rate blend so the old tail phase never restarts at zero.
+        const ramp=duration*u*u*u*(1-.5*u)+Math.max(0,age-duration);
+        swim=phase+rate*age+(restRate-rate)*ramp;
+        amplitude=lerp(from,amplitude,smooth(0,duration,age));
+      }
       gear(fish);
-      drawFish(fish,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,
-        f.age*3.1,.05+.03*Math.sin(f.age*1.7)**2);
+      drawFish(fish,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,swim,amplitude);
       return;
     }
     const rod=f.rod,motion=FishingRodMotion,arm=motion.pose(),tip=arm.tip;
