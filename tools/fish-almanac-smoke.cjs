@@ -413,7 +413,9 @@ async function checkBottomGuide(page) {
   });
   assert.equal(sounding.kind,'deep');
   const targetNote=page.locator('#fish-target-note');
-  assert.ok((await targetNote.innerText()).includes('上回放线 '+sounding.depth.toFixed(1)+' 米仍未触底'));
+  const previousSounding=await targetNote.innerText();
+  assert.ok(previousSounding.includes('上回探至水下 '+sounding.depth.toFixed(1)+' 米，未触底'));
+  assert.doesNotMatch(previousSounding,/上回放线/);
   await page.locator('#fish-kit').click(); await page.locator('#fish-rod').selectOption('spinning');
   await page.locator('#fish-kit-done').click(); await page.locator('#fish-range').press('Home');
   assert.match(await targetNote.innerText(),/这次余线更长，可以重新探底/);
