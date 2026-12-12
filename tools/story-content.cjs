@@ -191,7 +191,8 @@ module.exports = function storyContent({test = false, dir = contentDir} = {}) {
   };
   const placeIds = [...world.places.map(place => place.id), ...HARBOURS.map(port => port.id)];
   const files = sources(root), shape = outline(files), compiled = compile(read, root);
-  const errors = [...compiled.errors, ...worldFiles.flatMap((file, i) => checkWorld(worlds[i], file, read, placeIds)), ...check(files, world, shape, read)];
+  const daily = compile(read, 'daily.ink');
+  const errors = [...daily.errors, ...compiled.errors, ...worldFiles.flatMap((file, i) => checkWorld(worlds[i], file, read, placeIds)), ...check(files, world, shape, read)];
   if (errors.length) throw Error('剧本有误：\n' + errors.join('\n'));
   const triggers = shape.knots.filter(knot => knot.tags.some(tag => tag.key === 'on')).map(knot => {
     const value = key => knot.tags.find(tag => tag.key === key)?.value;
@@ -203,5 +204,5 @@ module.exports = function storyContent({test = false, dir = contentDir} = {}) {
     [id, {name, at, ...portrait && {portrait: 'data:image/png;base64,' + read(portrait, null).toString('base64')}}]));
   const pictures = Object.fromEntries([...files.values()].flatMap(lines => lines.flatMap(line =>
     [...line.matchAll(/#\s*picture\s*:\s*(pictures\/[\w-]+\.png)/g)].map(([, file]) => [file, 'data:image/png;base64,' + read(file, null).toString('base64')]))));
-  return {ink: compiled.json, triggers, ...world, people, pictures};
+  return {ink: compiled.json, daily: daily.json, triggers, ...world, people, pictures};
 };
