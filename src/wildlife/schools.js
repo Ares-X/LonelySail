@@ -163,6 +163,31 @@ const StarTide = {
   }
 };
 
+// The underwater silhouette can keep a species' stroke without changing its track,
+// surface contacts, or the exact mesh submitted when it breaks the film.
+const submergedStrokes = {
+  'atlantic-mackerel': { hz:.22, cruise:.68, turn:1.08, accent:.23 },
+  sardine: { hz:-.08, cruise:.91, turn:1.32, accent:.34 }
+};
+function writeSubmergedStroke(poses, offset, turn, profile, effort, surfaceDepth, time) {
+  const phase=turn.swim%TAU, magnitude=turn.amplitude;
+  const blend=profile ? smooth(surfaceDepth,surfaceDepth+.08,turn.depth) : 0;
+  poses[offset]=turn.depth;
+  poses[offset+1]=turn.roll;
+  if (!blend) {
+    poses[offset+2]=phase;
+    poses[offset+3]=magnitude;
+    return;
+  }
+  const stroke=(phase+TAU*profile.hz*time+profile.accent*effort*Math.sin(phase))%TAU;
+  const strength=magnitude*lerp(profile.cruise,profile.turn,effort);
+  // Blend the wave, not wrapped angles. Two matching silhouettes meet at the surface.
+  const x=lerp(magnitude*Math.cos(phase),strength*Math.cos(stroke),blend);
+  const y=lerp(magnitude*Math.sin(phase),strength*Math.sin(stroke),blend);
+  poses[offset+2]=Math.atan2(y,x);
+  poses[offset+3]=Math.hypot(x,y);
+}
+
 const Schools = {
   list: [], timer: 18, u: new Float32Array(24), poses: new Float32Array((60*2+6*2)*4), surfacing: [],
   bindPoses(ocean) {
@@ -312,17 +337,19 @@ const Schools = {
       this.poses.set([...FishingVisual.color(s.species.belly),form[1]],(126+group)*4);
       const visibility=angling ? s.source?.k ?? 1 : s.k;
       const near=angling?visibility:visibility*(1-smooth(16,32,Math.hypot(s.x-Boat.x,s.z-Boat.z)));
+      const profile=submergedStrokes[s.species.id], source=s.source||s;
+      const effort=profile ? Math.max(source.boatAlarm||0,smooth(.18,.9,Math.abs(source.turnRate||0))) : 0;
       let extent=0;
       for(let i=0;i<s.count;i++){
         const turn=feedingTurn(s,i,S.t,radius),x=turn.x-originX,z=turn.z-originZ;
         const length=turn.length, slot=group*10+i;
         this.poses.set([x,z,turn.yaw,length*Math.cos(turn.pitch)],slot*4);
-        this.poses.set([turn.depth,turn.roll,turn.swim%TAU,turn.amplitude],(60+slot)*4);
         extent=Math.max(extent,Math.hypot(turn.x-s.x,turn.z-s.z)+1.5*length+3.3*Math.max(0,turn.depth));
         // A deep body is visible through refraction. Submit geometry when its fins
         // or pitched nose can actually cross the film near the viewer.
-        const crown=(Math.max(form[1],form[2])+.5*Math.abs(Math.sin(turn.pitch)))*length;
-        if(near>.01 && turn.depth<crown+.04){
+        const surfaceDepth=(Math.max(form[1],form[2])+.5*Math.abs(Math.sin(turn.pitch)))*length+.04;
+        writeSubmergedStroke(this.poses,(60+slot)*4,turn,profile,effort,surfaceDepth,S.t);
+        if(near>.01 && turn.depth<surfaceDepth){
           const water=Waves.height(x,z), y=water-turn.depth;
           this.surfacing.push({species:s.species,x,y,z,water,length,turn});
         }
