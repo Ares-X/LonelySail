@@ -92,6 +92,7 @@ async function main() {
       ['flying-fish','mahi','spoon','leap'],['flying-fish','rainbow-runner','spoon','run']];
     for (const [scene,id,bait,kind] of casts) {
       assert.equal((await contact(page,scene,id,bait)).kind,kind);
+      const twitchLabel=kind==='run'?await page.locator('#fish-twitch').innerText():null;
       const {frames,cue,id:caught,window}=await sample(page);
       assert.equal(caught,id); assert.ok(cue?.ready && cue.kind===kind);
       assert.ok(frames.every(c=>!c.ready && c.strength>=0 && c.strength<=1 && Math.abs(c.side)<=1 && c.text));
@@ -110,7 +111,8 @@ async function main() {
       await page.evaluate(()=>sailQA.warm(.3));
       if (kind==='leap') await page.keyboard.press('j');
       else if (kind==='run') {
-        assert.equal(await page.locator('#fish-twitch').innerText(),'扬竿');
+        assert.equal(twitchLabel,'抽竿');
+        assert.equal(await page.locator('#fish-twitch').innerText(),twitchLabel,'试饵与咬钩沿用同一按钮，点击仍然扬竿');
         await page.locator('#fish-twitch').click();
       } else await page.keyboard.press('Space');
       const strike=await page.evaluate(()=>({phase:sailQA.Fishing.phase,take:sailQA.Fishing.takeCue(),note:sailQA.Fishing.catchFish.bite}));
