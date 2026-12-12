@@ -1,0 +1,76 @@
+diff --git a/src/render/props.js b/src/render/props.js
+index 8a64844166ff51f71ac992f0a9c9c3a044a8cd36..ece55332b66b1d574e22862c3796c800ef37c628 100644
+--- a/src/render/props.js
++++ b/src/render/props.js
+@@ -211,7 +211,7 @@ function boneTexture(skeleton) {
+   return texture;
+ }
+ 
+-function drawProp(object, camera, sky, gathered) {
++function drawProp(object, camera, sky, gathered, mirrored) {
+   const {material, geometry} = object, kind = propKind(object), P = PR[KINDS[kind].program], own = material.userData.scene;
+   modelView.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
+   normalMatrix.getNormalMatrix(modelView);
+@@ -246,9 +246,10 @@ function drawProp(object, camera, sky, gathered) {
+       bindTexture(P, 'boneTexture', boneTexture(object.skeleton));
+     }
+   }
+-  // A one-sided mesh whose matrix mirrors it winds the other way, which three answered with frontFace(CW).
++  // Opaque mcF compensates the same active reflected view used for its world-plane clip; old variants retain their historic parity.
+   const objectFlipped=material.side!==DoubleSide && object.matrixWorld.determinant()<0;
+-  const mirrorFlipped=kind==='qaMcf' && camera.matrixWorldInverse.determinant()<0;
++  const mirrorFlipped=kind==='qaMcf' && mirrored;
++  if (kind==='qaMcf') setU(P, 'uReflectionPass', +mirrored);
+   const state=objectFlipped!==mirrorFlipped ? flippedCulled : KINDS[kind].state;
+   const mesh = propMesh(geometry, kind), {start, count: range} = geometry.drawRange, total = geometry.index ? geometry.index.count : geometry.getAttribute('position').count;
+   draw(P, mesh, state, start, Math.min(range, total - start));
+@@ -258,12 +259,12 @@ function drawProp(object, camera, sky, gathered) {
+    sky: the voyage's prefiltered sky and its light, {texture, scale, ready, cloudBase, sunDir, moonDir}.
+    A material's own values are in material.userData.scene: storage, wet, fog and fogColor of the weather there, and optionally
+    shadow() (the voyage's shadow layers: {shadow, vessel, works, ready, texel, depth}) and uniforms (more values by name). */
+-function drawProps(scene, camera, sky) {
++function drawProps(scene, camera, sky, mirrored) {
+   scene.updateMatrixWorld();
+   const {lights, items} = collect(scene, camera);
+   if (!items.length) return;
+   const gathered = gatherLights(lights, camera.matrixWorldInverse);
+-  for (const {object} of items) drawProp(object, camera, sky, gathered);
++  for (const {object} of items) drawProp(object, camera, sky, gathered, mirrored);
+ }
+ 
+ // The meshes under `root` into a shadow map seen through `lightVP`: depth only, from their positions alone.
+diff --git a/src/render/scene/index.js b/src/render/scene/index.js
+index 080b2e34d3d376cace33a3cbda76bf3f4234500e..31fccc23cc35c298b4cb7a9c4519729b99bf93ed 100644
+--- a/src/render/scene/index.js
++++ b/src/render/scene/index.js
+@@ -43,7 +43,7 @@ export function createHarbourProps() {
+         camera.projectionMatrix.premultiply(mirrorLens.makeScale(projectionScale,projectionScale,1));
+       }
+       camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
+-      drawProps(scene,camera,voyageSky);
++      drawProps(scene,camera,voyageSky,mirrored);
+       return true;
+     }
+   };
+diff --git a/src/shaders/wgsl/qa-mcf.frag.wgsl b/src/shaders/wgsl/qa-mcf.frag.wgsl
+index 8d149c0a08bd521d9720a1d51f376c2b4f9113ce..968c16ab3c574950975699bfa4842b522acf71a0 100644
+--- a/src/shaders/wgsl/qa-mcf.frag.wgsl
++++ b/src/shaders/wgsl/qa-mcf.frag.wgsl
+@@ -70,6 +70,7 @@ struct gl_DefaultUniformBlock {
+     directionalLights: array<DirectionalLight, 2>,
+     pointLights: array<PointLight, 1>,
+     hemisphereLights: array<HemisphereLight, 1>,
++    uReflectionPass: f32,
+ }
+ 
+ var<private> clearcoatSpecularDirect: vec3<f32>;
+@@ -850,6 +851,9 @@ fn main(@location(3) vColor: vec4<f32>, @builtin(front_facing) gl_FrontFacing: b
+     vViewPosition_1 = vViewPosition;
+     vSceneNormal_1 = vSceneNormal;
+     main_1();
++    if (unnamed.uReflectionPass > 0.5f) && (vSceneWorld.y < 0f) {
++        discard;
++    }
+     let _e13 = pc_fragColor;
+     return _e13;
+ }
