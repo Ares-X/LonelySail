@@ -272,6 +272,13 @@ const FishingRodMotion = {
   }
 };
 
+// A fine-scaled coat shared by the two seabreams. The other bream-shaped fish
+// include unrelated families and retain their own existing markings.
+const fineScaleCoats=new Map([
+  ['black-bream',{back:'#2d3a3d',flank:'#697a7d',belly:'#b7beb4'}],
+  ['yellowfin-seabream',{back:'#384240',flank:'#87918a',belly:'#c5c6ad',lowerFin:'#bba45b'}]
+]);
+
 const FishingVisual = {
   forms:{silver:[.067,.113,.117,.074],bass:[.081,.136,.145,.040],bream:[.077,.174,.146,.074],
       mackerel:[.063,.092,.128,.080],tuna:[.084,.122,.158,.108],mahi:[.071,.136,.159,.094],
@@ -316,6 +323,8 @@ const FishingVisual = {
     return this.models.get(species.id);
   },
   skinPattern(species){
+    // These two still use the stock fine scale ridges, not the generic dark bars.
+    if(fineScaleCoats.has(species.id)) return 0;
     const marks={'star-trevally':6,skipjack:5,wahoo:8,haddock:11,saithe:12,'striped-knifejaw':13,bluefin:0,yellowtail:0,albacore:0};
     return marks[species.id]??({mackerel:1,bream:2,bass:4,mahi:3,grouper:4,marlin:7,
       flatfish:9,ribbon:10,pike:8,gurnard:4})[species.shape]??0;
@@ -328,7 +337,9 @@ const FishingVisual = {
       ((seed>>>16&255)/255-.5)*.036,.032+(seed>>>24)/255*.019];
   },
   buildFish(species){
-    const shape=species.shape, b=new MeshBuilder(), back=scale3(this.color(species.color),.57), belly=scale3(this.color(species.belly),.83);
+    const shape=species.shape,b=new MeshBuilder(),coat=fineScaleCoats.get(species.id);
+    const back=coat?this.color(coat.back):scale3(this.color(species.color),.57);
+    const belly=coat?this.color(coat.belly):scale3(this.color(species.belly),.83);
     if(shape==='eel') return this.eel(b,back,belly,species.id);
     if(shape==='flatfish') return this.flatfish(b,back,belly);
     const billed=shape==='swordfish'||shape==='marlin';
@@ -353,31 +364,45 @@ const FishingVisual = {
       const a=stations[i-1],c=stations[i],k=clamp((z-a[0])/(c[0]-a[0]),0,1);
       return [side*width*lerp(a[1],c[1],k)*Math.sqrt(Math.max(.0,1-h*h)),center(z)+height*lerp(a[2],c[2],k)*h,z];
     };
-    const rows=[],colors=[];const flank=mix3(back,belly,.22);
+    const rows=[],colors=[],flank=coat?this.color(coat.flank):mix3(back,belly,.22);
     for(const [z,w,h] of stations){
       const row=[],tints=[];
       for(let j=0;j<=24;j++){
         const a=TAU*j/24, up=Math.cos(a);
         row.push([width*w*Math.sin(a),height*h*up+center(z),z]);
-        const pigment=mix3(belly,mix3(flank,back,smooth(.01,.66,up)),smooth(-.62,-.08,up));
-        tints.push(mix3(pigment,belly,.32*(1-smooth(.01,.105,Math.abs(up+.11)))));
+        if(coat){
+          // Broad countershading is vertex colour. The existing material adds fine detail at readable distances.
+          const sides=mix3(flank,belly,1-smooth(-.96,-.14,up));
+          const shoulder=smooth(.11,.30,z)*(1-smooth(.31,.44,z))*smooth(-.12,.30,up);
+          const dorsalShade=smooth(.035,.96,up);
+          tints.push(mix3(sides,back,lerp(dorsalShade,1,.15*shoulder)));
+        }else{
+          const pigment=mix3(belly,mix3(flank,back,smooth(.01,.66,up)),smooth(-.62,-.08,up));
+          tints.push(mix3(pigment,belly,.32*(1-smooth(.01,.105,Math.abs(up+.11)))));
+        }
       }
       rows.push(row);colors.push(tints);
     }
     b.grid(rows,colors,1);
     const finColor=mix3(back,belly,.11),rayColor=mix3(finColor,belly,.21);
-    // A fin consists of a thin fan, with a rib in the leading third of each web.
-    const fin=(root,edge,col)=>{
+    const lowerFin=coat?.lowerFin?this.color(coat.lowerFin):null;
+    const warmMembrane=lowerFin?(root,p)=>.3264*smooth(.006,.065,
+      Math.hypot(p[0]-root[0],p[1]-root[1],p[2]-root[2])):null;
+    const warmTail=lowerFin?(root,p)=>.68*smooth(.005,.071,root[1]-p[1]):null;
+    // Warm colour grows out along lower fin membranes; roots and the upper tail stay neutral.
+    const fin=(root,edge,col,warm)=>{
+      const tint=warm?(base,p)=>mix3(base,lowerFin,warm(root,p)):null;
       for(let i=0;i<edge.length-1;i++){
         const a=edge[i],c=edge[i+1],rib=mix3(a,c,.105);
-        b.tri(root,a,rib,rayColor,2);b.tri(root,rib,c,col,2);
+        b.tri(root,a,rib,tint?[rayColor,tint(rayColor,a),tint(rayColor,rib)]:rayColor,2);
+        b.tri(root,rib,c,tint?[col,tint(col,rib),tint(col,c)]:col,2);
       }
     };
     const caudal=[0,.012,-.305],tailFin=(y,z)=>[.012*(1-Math.abs(y)/fan),y+.012,z];
     fin(caudal,[tailFin(fan*.27,-.363),tailFin(fan*.94,-.465),tailFin(fan,-.5),
       tailFin(fan*.68,-.508+fork*.38),tailFin(fan*.31,-.51+fork*.84),tailFin(0,-.512+fork),
       tailFin(-fan*.36,-.508+fork*.86),tailFin(-fan*.73,-.51+fork*.38),
-      tailFin(-fan*(shape==='flying'?1.26:.93),-.495),tailFin(-fan*.72,-.446),tailFin(-fan*.12,-.343)],finColor);
+      tailFin(-fan*(shape==='flying'?1.26:.93),-.495),tailFin(-fan*.72,-.446),tailFin(-fan*.12,-.343)],finColor,warmTail);
     const dorsal=(z,h)=>{const p=section(z,1,1);return [0,p[1]+h,z];};
     if(billed||shape==='needle'){
       const blade=shape==='swordfish',jaw=shape==='needle';
@@ -477,14 +502,14 @@ const FishingVisual = {
       }else{
         const reach=billed?.162:shape==='tuna'?.12:shape==='needle'||shape==='ribbon'?.042:.085;
         fin(root,[outside(section(.12,s,-.20),s),[s*(width+reach*.58),root[1]-.055,-.006],
-          [s*(width+reach),root[1]-.070,-.11],[s*(width+reach*.48),root[1]-.008,.015],outside(section(.195,s,-.09),s)],finColor);
+          [s*(width+reach),root[1]-.070,-.11],[s*(width+reach*.48),root[1]-.008,.015],outside(section(.195,s,-.09),s)],finColor,warmMembrane);
       }
       if(shape==='cod'){
         const throat=section(.228,s,-.83);
         fin(throat,[section(.263,s,-.86),[s*(width+.009),throat[1]-.045,.152],section(.202,s,-.83)],rayColor);
       }else{
         const root2=section(-.08,s,-.85);
-        fin(root2,[section(-.012,s,-.88),[s*(width*.6),root2[1]-.047,-.176],section(-.156,s,-.74)],finColor);
+        fin(root2,[section(-.012,s,-.88),[s*(width*.6),root2[1]-.047,-.176],section(-.156,s,-.74)],finColor,warmMembrane);
       }
       const stroke=(z,h)=>outside(section(z,s,h),s,.0028);
       // Curved operculum and lip seam, fitted to the local cross section.
