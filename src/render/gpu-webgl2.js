@@ -10,10 +10,8 @@ import { account, observer, textureBytes, vertexLayout } from './gpu-common.js';
    y-up window coordinates, WebGPU in y-down framebuffer ones, so every front face here is clockwise. The programs that
    draw to the canvas keep WebGPU's clip y (program() takes naga's flip out), so the picture is upright on GL's
    bottom-up default framebuffer; viewports and scissors on the canvas are flipped instead. */
-export function webgl2Backend(gl, shaders) {
+export function webgl2Backend({gl, glsl:shaders, floatTargets}) {
 const ext = name => gl.getExtension(name);
-// Half-float colour targets need one of these; a device with neither (none known since iOS 15) draws 8-bit targets.
-const floatTargets = !!(ext('EXT_color_buffer_float') || ext('EXT_color_buffer_half_float'));
 const floatLinear = !!ext('OES_texture_float_linear'), anisotropy = ext('EXT_texture_filter_anisotropic');
 const parallel = ext('KHR_parallel_shader_compile');
 gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
