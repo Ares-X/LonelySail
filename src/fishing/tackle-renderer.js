@@ -346,6 +346,7 @@ const FishingVisual = {
     if(shape==='eel') return this.eel(b,back,belly,species.id);
     if(shape==='flatfish') return this.flatfish(b,back,belly,species.id==='european-plaice');
     const billed=shape==='swordfish'||shape==='marlin';
+    const hairtailLip=species.id==='cutlassfish'?[0,0,.475]:null;
     // Half-girth, half-depth, tail fan depth and fork depth. Rear-heavy groupers
     // carry a broad paddle, whereas tuna carry a narrow wrist and crescent tail.
     const [width,height,fan,fork]=this.forms[shape]||this.forms.silver;
@@ -368,17 +369,32 @@ const FishingVisual = {
       return [side*width*lerp(a[1],c[1],k)*Math.sqrt(Math.max(.0,1-h*h)),center(z)+height*lerp(a[2],c[2],k)*h,z];
     };
     const rows=[],colors=[];const flank=mix3(back,belly,.22);
-    for(const [z,w,h] of stations){
+    const ring=point=>{
       const row=[],tints=[];
       for(let j=0;j<=24;j++){
         const a=TAU*j/24, up=Math.cos(a);
-        row.push([width*w*Math.sin(a),height*h*up+center(z),z]);
+        row.push(point(a,up));
         const pigment=mix3(belly,mix3(flank,back,smooth(.01,.66,up)),smooth(-.62,-.08,up));
         tints.push(mix3(pigment,belly,.32*(1-smooth(.01,.105,Math.abs(up+.11)))));
       }
       rows.push(row);colors.push(tints);
+    };
+    for(const [z,w,h] of stations){
+      if(hairtailLip && z>.438)break;
+      ring((a,up)=>[width*w*Math.sin(a),height*h*up+center(z),z]);
+    }
+    if(hairtailLip){
+      // Finish the legacy head with the ribbonfish model's three
+      // foremost cross-sections; the upper lip is a real cap vertex.
+      for(const [u,w,backY,bellyY] of [[.030,.0054,.009,-.007],[.012,.0032,.006,-.004],[.004,.001,.001,-.002]])
+        ring((a,up)=>[Math.sin(a)*w,lerp(bellyY,backY,(1+up)/2),hairtailLip[2]-u]);
     }
     b.grid(rows,colors,1);
+    if(hairtailLip){
+      const front=rows.at(-1),tints=colors.at(-1);
+      for(let j=0;j<24;j++)b.tri(hairtailLip,front[j+1],front[j],[flank,tints[j+1],tints[j]],1);
+      b.lineLips=[hairtailLip];
+    }
     const finColor=mix3(back,belly,.11),rayColor=mix3(finColor,belly,.21);
     // A fin consists of a thin fan, with a rib in the leading third of each web.
     const fin=(root,edge,col)=>{
@@ -507,10 +523,12 @@ const FishingVisual = {
         const next=stroke(z,h);
         b.quad(last,next,[next[0],next[1],next[2]+.006],[last[0],last[1],last[2]+.006],mix3(flank,back,.65),1);last=next;
       }
-      const lip=stroke(.403,-.16),lipTip=stroke(.489,-.15);
-      b.tri(lip,lipTip,stroke(.446,-.26),scale3(back,.37),2);
-      // The long-bill templates do not have reliable mouth geometry at this seam.
-      if(!billed && shape!=='needle')(b.lineLips??=[]).push(lipTip);
+      if(!hairtailLip){
+        const lip=stroke(.403,-.16),lipTip=stroke(.489,-.15);
+        b.tri(lip,lipTip,stroke(.446,-.26),scale3(back,.37),2);
+        // The long-bill templates do not have reliable mouth geometry at this seam.
+        if(!billed && shape!=='needle')(b.lineLips??=[]).push(lipTip);
+      }
       const eyeZ=shape==='grouper'?.347:.361;
       // Conforming discs stay on the cheek even where the head narrows quickly.
       const disc=(r,col,lift,dy=0,dz=0)=>{
