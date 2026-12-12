@@ -2,6 +2,7 @@ import {BufferGeometry,Color,Float32BufferAttribute,Group,Matrix3,Object3D,Spher
 import { vesselMesh } from '../vessels/vessel-mesh.js';
 import {buildFishSkeleton, sampleFishSection} from './fish-visual-skeleton.js';
 import {fishCoat} from './fish-coat.js';
+import {retainFishMouth} from './fish-mesh-surface.js';
 import {appendFinFilament} from './fish-fin-filament.js';
 import {sparidPaint} from './fish-appearance.js';
 // Two adult forks and a common continuous-dorsal hull; native landed view only.
@@ -19,7 +20,7 @@ const blackStations=[
 ];
 
 const blackBream=Object.freeze({
- dorsal:[11,11],anal:[3,8],stations:blackStations,paint:sparidPaint.blackBream});
+ dorsal:[11,11],anal:[3,8],stations:blackStations,paint:sparidPaint.blackBream,hookedMesh:true});
 // Authoring dimensions based on the A. latus form, not fishing weights.
 // Near the adult end this profile loses relative depth while length grows.
 // The scale is modelling input, not an age assignment or wild estimate.
@@ -290,6 +291,7 @@ return function build(near){
  const {sections:rows,anchors,fins,tail:tailShape,lod}=buildFishSkeleton(recipe,near);
  const root=new Group(),skinMaterial=1,finMaterial=2,eyeMaterial=3;
  const core=add(root,body(rows,lod.sides,'cast ellipsoidal hull',anchors.mouth),skinMaterial);
+ const mouthVertex=rows.length*lod.sides; // The front cap centre is the first vertex after the body rings.
  const d=medianFin(fins.dorsal,rows,near),a=medianFin(fins.anal,rows,near);
  add(root,d.mesh,finMaterial);add(root,a.mesh,finMaterial);
  add(root,cutBones([...d.rays,...a.rays],near),finMaterial);
@@ -373,7 +375,9 @@ return function build(near){
   base+=size;
   g.dispose();
  }
- return vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),indices);
+ const mesh=vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),indices);
+ if(PROFILE.hookedMesh)mesh.mouth=retainFishMouth(p,[mouthVertex]);
+ return mesh;
 };
 }
 

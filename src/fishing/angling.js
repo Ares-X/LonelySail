@@ -3,7 +3,7 @@ import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
-import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { M4, TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { fleetHalfBeam } from '../vessels/hull-geometry.js';
 import { Weather } from '../world/weather.js';
@@ -34,6 +34,7 @@ import { FirstBiteLesson } from './first-bite-lesson.js';
 
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
 const fishingSkinRandom=sideRandom(0x749e3a2b);
+const SCOOP_TAIL_RATE=2;
 
 function specimenVisualSeed(sample) {
   if (!sample) return undefined;
@@ -147,6 +148,7 @@ const Fishing = {
     if (phase==='retrieve') { this.lureDrive=0; this.jerkAge=1; }
     if (this.phase==='retrieve' || this.phase==='fight' || this.phase==='sound') FishingSound.stopSpool();
     if (this.phase!==phase) {
+      if(this.phase==='landed') FishingVisual.landedFrame=null;
       this.windRate=this.payoutRate=0;
       this.assistSlipping=false;
       if (this.phase==='fight') {
@@ -511,6 +513,12 @@ const Fishing = {
     this.sideTarget=this.sidePressure=this.reefHold=this.hookWear=this.runNumber=0;
     this.fightResponse=''; this.recoveringSlack=false;
     this.newRun();
+    // Bind the visible line once at the strike. A fish turning across the
+    // leader must not move a hook from one lip to the other.
+    const {yaw=this.runHeading,pitch=0,roll=0}=this.hookAttitude||{};
+    const [rightX,rightY,rightZ]=M4.trs([0,0,0],yaw,pitch,roll);
+    this.catchFish.visualMouthSlot=(grip[0]-x)*rightX+(grip[1]-water+this.strikeDepth)*rightY+
+      (grip[2]-z)*rightZ>0?1:0;
     this.transition('fight','中鱼！按住收线，鱼冲时松手让线。');
     prepareLandedFish(this.catchFish.species.id);
     // A submerged take still pulls the float through the surface on the strike.
@@ -834,7 +842,8 @@ const Fishing = {
     if (strength<.13) return null;
     const side=Math.sign(Math.sin(this.angle-this.runHeading));
     if (this.fightStyle==='leap' && this.fishDepth-this.leap<.32)
-      return {kind:'leap',side,strength,text:'鱼翻身冲出水面，压低竿尖随鱼走。'};
+      return {kind:'leap',side,strength,text:this.leap>this.fishDepth
+        ? '鱼翻身冲出水面，压低竿尖随鱼走。' : '鱼正往水面冲，压低竿尖随鱼走。'};
     if (this.fightStyle==='shoal' && this.inbound)
       return {kind:'return',side:0,strength,text:'鱼迎船游回，快收余线。'};
     if (this.circling)
@@ -884,7 +893,7 @@ const Fishing = {
       this.burst*=release; this.tension*=release; this.linePull*=release; this.towLoad*=release;
       this.windRate=this.payoutRate=0;
       this.assistSlipping=false;
-      this.tailPhase+=dt*2;
+      this.tailPhase+=dt*SCOOP_TAIL_RATE;
       if (r.netAge>=.85) this.finishLanding();
       return;
     }
@@ -1072,7 +1081,8 @@ const Fishing = {
         const tx=pose.p[0]-Math.sin(pose.yaw)*arm, tz=pose.p[2]-Math.cos(pose.yaw)*arm;
         const tailY=pose.p[1]+Math.sin(pose.pitch)*arm;
         if (tailY>=Waves.height(tx,tz)-(.14+.16*Math.min(3,fish.length))) {
-          fishingSplash(tx+Waves.originX,tz+Waves.originZ,.16+effort*(.48+.40*fish.length),'tail');
+          const ring=fishingSplash(tx+Waves.originX,tz+Waves.originZ,.16+effort*(.48+.40*fish.length),'tail');
+          FishingRodMotion.noteFreeTailRing(ring);
         }
       }
     }
@@ -1153,7 +1163,7 @@ const Fishing = {
   finishLanding() {
     const fish=this.catchFish;
     FishingEcology.disturb(fish.school,.16);
-    FishingVisual.secureAtRail();
+    FishingVisual.secureAtRail(SCOOP_TAIL_RATE);
     this.held=false; this.leap=0; this.burst=0;
     this.transition('landed',this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，鱼获已记入图鉴。');
     StoryEvents.emit('catch',fish.species.id);
