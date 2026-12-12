@@ -556,12 +556,12 @@ const Fishing = {
   },
   beginBite() {
     // At the hook, use one seabed sample for both substrate and water column.
-    const bed=this.method==='bottom' ? fishingBedAt(this.target) : null;
-    const {ground,conditions,pool,bedKind}=this.feedingWindow(bed), school=this.school;
+    const hookBed=this.method==='bottom' ? fishingBedAt(this.target) : null;
+    const {ground,conditions,pool,bedKind}=this.feedingWindow(hookBed), school=this.school;
     const near=this.nearness(), radius=school ? Math.hypot(school.x-this.target.x,school.z-this.target.z)/school.radius : 0;
     const edge=smooth(.12,.75,radius)*(1-smooth(1.1,2.15,radius));
     const motion=this.retrieveMotion;
-    const depth=this.hookDepth, column=bed?.depth ?? this.waterColumn;
+    const depth=this.hookDepth, column=hookBed?.depth ?? this.waterColumn;
     const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion,depth,column,bedKind),voyageRandom,pool);
     if (!species) { this.interest=0; return; }
     const length=lerp(...species.length,voyageRandom()**1.32), weight=species.mass*length**3*(.92+voyageRandom()*.16);
