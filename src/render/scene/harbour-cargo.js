@@ -4,6 +4,7 @@ import {
 } from 'three';
 import {prepareProps} from '../props.js';
 import {disposeVoyageObject,loadVoyageGLTF} from './asset-gltf.js';
+import {chestDetail} from './harbour-chest-detail.js';
 import {TEXTURED_PROP_RENDER_ORDER} from './scene-material.js';
 
 const supplies=[
@@ -13,7 +14,7 @@ const supplies=[
   {name:'果箱',url:'assets/harbour/produce-crate.glb',x:1.49,z:4.45,yaw:-.21},
   {name:'橡木桶',url:'assets/harbour/oak-barrel.glb',x:-1.48,z:-1.31,yaw:.44},
   {name:'铁箍橡木桶',url:'assets/harbour/old-oak-bucket.glb',x:-2.02,z:4.02,yaw:.36,footprint:[.166,.151,1]},
-  {name:'绳柄船箱',url:'assets/harbour/rope-handled-chest.glb',x:-1.53,z:4.83,yaw:.14,footprint:[.255,.557,.48]}
+  {name:'绳柄船箱',detail:true,url:'assets/harbour/rope-handled-chest.glb',x:-1.53,z:4.83,yaw:.14,footprint:[.255,.557,.48]}
 ];
 
 // Soft contact occlusion grounds small cargo without a second shadow map.
@@ -61,7 +62,7 @@ function buildCargo(scene,deck) {
   group.add(models,lantern);
   scene.add(group);
   const contactSpecs=[];
-  let state='loading', contact;
+  let state='loading', contact, detail;
   Promise.allSettled(supplies.map(async spec=>{
     const {scene:object}=await loadVoyageGLTF(spec.url,signal);
     if(signal.aborted) {disposeVoyageObject(object);return;}
@@ -78,6 +79,7 @@ function buildCargo(scene,deck) {
     slot.renderOrder=TEXTURED_PROP_RENDER_ORDER;
     slot.position.set(spec.x,deck+(spec.footprint ? .002 : .012),spec.z);slot.rotation.y=spec.yaw;
     slot.add(object);models.add(slot);
+    if(spec.detail) detail=chestDetail(object,slot,bounds);
     if(spec.footprint) contactSpecs.push(spec);
   })).then(results=>{
     if(signal.aborted) return;
@@ -91,7 +93,7 @@ function buildCargo(scene,deck) {
     if(failed.length) console.warn('起航港货具部分未载入',failed.map(result=>result.reason));
   });
   return {
-    group,models,get assetState(){return state;},
+    group,models,get detail(){return detail;},get assetState(){return state;},
     update({berth,sky,weather,storageScale,shadows}) {
       models.matrix.fromArray(berth.model);models.matrixWorldNeedsUpdate=true;
       if(contact) {contact.matrix.copy(models.matrix);contact.matrixWorldNeedsUpdate=true;}
@@ -107,7 +109,7 @@ function buildCargo(scene,deck) {
     // How many models stand in the works' shadow layer; a change asks for a fresh cast.
     get casting() {return group.visible ? models.children.length : 0;},
     dispose() {
-      controller.abort();group.removeFromParent();disposeVoyageObject(group);group.clear();
+      controller.abort();detail?.dispose();group.removeFromParent();disposeVoyageObject(group);group.clear();
     }
   };
 }
@@ -123,6 +125,7 @@ export function harbourCargoScene(scene) {
     get models(){return cargo?.models??null;},
     get casting() {return cargo?.casting ?? 0;},
     release,
+    updateDetail(camera,height,budget) {cargo?.detail?.update(camera,height,budget);},
     prepare(frame) {
       if(!frame) {release();return false;}
       if(!frame.visible) {
