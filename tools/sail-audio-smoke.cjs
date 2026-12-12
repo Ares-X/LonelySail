@@ -16,8 +16,8 @@ async function main() {
     await page.goto(pathToFileURL(file).href + '?test',{waitUntil:'commit'});
     await ensureUnderway(page);
     await page.waitForFunction(() => sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');
-    assert.ok(await page.evaluate(() => sailQA.Snd.foleyReady), 'offline sail and rain recordings decode');
-    assert.ok(await page.evaluate(() => sailQA.Snd.detailFoleyReady), 'offline rain variations decode');
+    assert.ok(await page.evaluate(() => sailQA.Snd.foleyReady), 'offline sail recordings decode');
+    assert.ok(await page.evaluate(() => sailQA.Snd.detailFoleyReady), 'offline ship details decode');
     await page.keyboard.press('b');
     const ship = process.argv[3] || 'black-pearl';
     await grantFixtureHull(page,ship);
@@ -79,8 +79,11 @@ async function main() {
         sailQA.Snd.mixRain(amount, .5, gale, .5);
         // eslint-disable-next-line no-restricted-syntax -- the sea-rain gains ramp in audio time
         await new Promise(done => setTimeout(done, 820));
-        if (sailQA.Snd.seaRainLight.source.buffer !== sailQA.Snd.foley.rainSeaLight ||
-            sailQA.Snd.seaRainHeavy.source.buffer !== sailQA.Snd.foley.rainSeaHeavy) throw Error('Recorded sea rain is disconnected');
+        const {rainLayers,foley}=sailQA.Snd;
+        if (rainLayers.some(layer => !layer.source || Object.values(foley).includes(layer.source.buffer)))
+          throw Error('Rain must use generated buffers on every surface');
+        if (new Set(rainLayers.map(layer=>layer.source.buffer)).size !== rainLayers.length)
+          throw Error('Rain surfaces share a waveform');
         return {light:sailQA.Snd.seaRainLight.gain.value, heavy:sailQA.Snd.seaRainHeavy.gain.value};
       }
       const drizzle = await seaRainMix(.18, 0);
@@ -101,8 +104,8 @@ async function main() {
     }
     assert.ok(result.far.sea > .01 && result.near.wood > .01);
     assert.ok(result.near.wood / result.near.sea > 10 * result.far.wood / result.far.sea);
-    assert.ok(result.drizzle.light>.06 && result.drizzle.heavy<.025, 'light rain exposes the recorded trickle');
-    assert.ok(result.downpour.heavy>.22 && result.downpour.light<.08, 'a squall crossfades to the denser recording');
+    assert.ok(result.drizzle.light>.06 && result.drizzle.heavy<.025, 'light rain exposes the sparse drops');
+    assert.ok(result.downpour.heavy>.22 && result.downpour.light<.08, 'a squall crossfades to the denser sheet');
     assert.ok(result.stopped && result.restarted);
     assert.deepEqual(errors, []);
     console.log(ship, JSON.stringify(result));

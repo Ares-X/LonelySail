@@ -81,7 +81,7 @@ async function main() {
       await page.keyboard.press('h');
       await page.locator('#sailing-view').selectOption('2');
       await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');
-      assert.ok(await page.evaluate(() => sailQA.Snd.foleyReady), 'offline wind recording decodes');
+      assert.ok(await page.evaluate(async () => await sailQA.Snd.foleyReady && !sailQA.Snd.foley.wind), 'wind has no recorded loop');
       await page.evaluate(() => {
         const stems = {air: sailQA.Snd.windPan, ocean: gainNode(sailQA.Snd.ocean.gain), wash: gainNode(sailQA.Snd.wash.gain),
           wake: gainNode(sailQA.Snd.wake.gain), shore: sailQA.Snd.shorePan, ambience: sailQA.Snd.amb};
