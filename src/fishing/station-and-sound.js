@@ -59,7 +59,7 @@ const FishingStation = {
       ? '正前方' : offset > 0 ? '左侧' : '右侧';
     const sign=school.alarm>.23?'正向外散开':{ball:'聚成密团',ribbon:'排成长列',scatter:'在水面散游'}[school.formation];
     return direction + ' ' + Math.round(distance) + ' 米，' + school.species.name + sign +
-      (school.predator ? '，外缘有' + school.predator.name + '追猎。' : '。');
+      (school.predator && FishingVisual.schoolHunter()?.school===school ? '，外缘有' + school.predator.name + '追猎。' : '。');
   },
   camera(cam, dt) {
     const grip = this.grip, bearing = this.bearing;

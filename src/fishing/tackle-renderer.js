@@ -941,12 +941,27 @@ const FishingVisual = {
   jawLength(fish){
     return (({swordfish:.251,marlin:.286,needle:.349})[fish.species.shape]||.475)*fish.length;
   },
+  departingAge(){
+    return this.departing && Activity.fishing==='ready' ? S.t-this.departing.at : Infinity;
+  },
+  schoolHunter(){
+    if(!['ready','wait','retrieve','bite'].includes(Activity.fishing) ||
+        Fishing.pursuit || this.departingAge()<2.7)return null;
+    // Keep the render selection and ready hint on the same school object.
+    for(const school of Fishing.shoals){
+      if(!school.predator)continue;
+      const period=17,t=((S.t+school.seed%period)%period+period)%period;
+      if(t>4.8)continue;
+      return {school,t};
+    }
+    return null;
+  },
   freeSwimmer(){
     if(Activity.fishing==='off')return null;
     if(Fishing.pursuit)return this.pursuitPose();
     if(this.departing){
-      const last=this.departing,t=S.t-last.at;
-      if(t<2.7 && Activity.fishing==='ready'){
+      const last=this.departing,t=this.departingAge();
+      if(t<2.7){
         const L=last.length,yaw=last.yaw+.59*smooth(.0,1.8,t),travel=L*(.28*t+.21*t*t);
         const x=last.x-Waves.originX+Math.sin(yaw)*travel,z=last.z-Waves.originZ+Math.cos(yaw)*travel;
         return {...last,p:[x,Waves.height(x,z)+L*(-.021-.64*smooth(.0,2.5,t)),z],yaw,
@@ -954,13 +969,9 @@ const FishingVisual = {
       }
       this.departing=null;
     }
-    // A solitary hunter occasionally follows a short arc at the edge of its own bait school.
-    if(!['ready','wait','retrieve','bite'].includes(Activity.fishing))return null;
-    for(const school of Fishing.shoals){
-      const species=school.predator;
-      if(!species)continue;
-      const period=17,t=((S.t+school.seed%period)%period+period)%period;
-      if(t>4.8)continue;
+    const hunter=this.schoolHunter();
+    if(hunter){
+      const {school,t}=hunter, species=school.predator;
       const length=lerp(species.length[0],species.length[1],.44);
       const angle=school.heading+.63*t,r=school.radius*.85;
       const x=school.x-Waves.originX+r*Math.cos(angle),z=school.z-Waves.originZ+r*Math.sin(angle);
