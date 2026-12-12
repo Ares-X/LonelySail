@@ -87,7 +87,8 @@ const FishingRodMotion = {
       this.rigSide=nextSide;
     // A float dimples the water at the start of each pull. A submerged lure can
     // transmit a dry tick to the guides, even when the sea above it is undisturbed.
-    if (cue && !cue.ready && !this.touchLoaded && touch>.29) {
+    const contactTouch=floating && !lifted ? touch*floatGain : touch;
+    if (cue && !cue.ready && !this.touchLoaded && contactTouch>.29) {
       this.touchLoaded=true;
       if (floating && !lifted) {
         const [x,,z]=this.waterPoint();
@@ -97,7 +98,7 @@ const FishingRodMotion = {
         FishingSound.play('guide-touch');
       }
     }
-    if (touch<.14 || !cue) this.touchLoaded=false;
+    if (contactTouch<.14 || !cue) this.touchLoaded=false;
     // Once the lead takes bottom, the main line holds a slight set in the painted tip.
     // A rolling lead loads and releases it as the rig travels. A lift bite unloads it.
     let tipSet=0;
