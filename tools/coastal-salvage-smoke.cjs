@@ -5,6 +5,77 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
+
+async function checkSloopNailChest(browser) {
+  const url=pathToFileURL(qaGamePath()).href+'?test&nostart&seed=154';
+  for (const [side,kind,origin] of [['port','mail','home'],['starboard','glass','home'],['port','glass','cape']]) {
+    const context=await browser.newContext({offline:true,viewport:{width:1000,height:760}});
+    try {
+      const page=await context.newPage(), errors=[];
+      page.on('pageerror',error=>errors.push(error.message));
+      await page.goto(url); await waitForVoyageFrame(page);
+      const approach=await page.evaluate(async({side,kind,origin})=>{
+        const q=sailQA, initial=q.voyagePosition(), target=q.ShoreSalvage.point(2);
+        await q.Ledger.change(d=>{
+          d.salvage.landed=2; d.salvage.tipped=true;
+          d.freight.cargo={id:'nail-chest-cargo',owner:q.Freight.owner,kind,origin,
+            destination:origin==='home'?'cape':'home',x:initial.x,z:initial.z,elapsed:0,condition:1};
+        });
+        q.returnToVoyage({...initial,x:target.x+(side==='port'?-2.65:2.65),z:target.z-5.28,heading:0,u:1.6,v:0,area:0,hour:11});
+        q.Weather.setOverride(0);
+        const previous=q.ShoreSalvage.paint;
+        q.ShoreSalvage.paint=function(P,item,model){
+          if(item==='box') window.chestPose=Array.from(model);
+          previous.call(this,P,item,model);
+        };
+        const start=q.ShoreSalvage.fix(2);
+        for(let i=0;i<160;i++){
+          const where=q.ShoreSalvage.fix(2);
+          if(where.alongside && where.slow && where.side===side && where.fore<=2.8){
+            q.ShoreSalvage.hud(); q.render();
+            return {start,floating:window.chestPose};
+          }
+          q.step(1/30);
+          if(q.Boat.ground) throw Error('The salvage approach ran aground');
+        }
+        throw Error('The box never drew alongside');
+      },{side,kind,origin});
+      assert.ok(!approach.start.alongside);
+      await page.locator('[data-hook='+side+']').click();
+      await page.waitForFunction(()=>sailQA.Ledger.state.salvage.aboard);
+      const first=await page.evaluate(()=>{
+        sailQA.render();return window.chestPose;
+      });
+      assert.ok(first.every((v,i)=>Math.abs(v-approach.floating[i])<.0001),'First drawn pose inherits the floating pose');
+      const story=page.locator('#story-dialogue:popover-open #story-skip');
+      if(await story.isVisible()) await story.click();
+      const berth=await page.evaluate(()=>{
+        for(let i=0;i<58;i++) sailQA.step(1/30);
+        sailQA.render();
+        sailQA.VoyageSurvival.checkpoint(true);
+        return Array.from(sailQA.M4.mul(sailQA.Boat.inv,window.chestPose));
+      });
+      assert.ok(berth[13]>1.30 && berth[14]>2.82 && berth[14]<2.86,'The chest rests on the forward cap rails');
+      await page.reload(); await waitForVoyageFrame(page);
+      const restored=await page.evaluate(()=>{
+        let berth;
+        const q=sailQA, previous=q.ShoreSalvage.paint;
+        q.ShoreSalvage.paint=function(P,item,model){
+          if(item==='box') berth=Array.from(q.M4.mul(q.Boat.inv,model));
+          previous.call(this,P,item,model);
+        };
+        q.render();
+        return {berth,salvage:q.Ledger.state.salvage,cargo:q.Ledger.state.freight.cargo};
+      });
+      assert.ok(restored.salvage.aboard && restored.salvage.landed===2);
+      assert.ok(restored.berth.every((v,i)=>Math.abs(v-berth[i])<.0001),'Reload keeps the box on the cap rails');
+      assert.equal(restored.cargo.kind,kind); assert.equal(restored.cargo.origin,origin);
+      assert.deepEqual(errors,[]);
+    } finally { await context.close(); }
+  }
+}
+
 async function main() {
   const browser=await launchBrowser();
   try {
@@ -61,6 +132,9 @@ async function main() {
       if(!carryMail) await photo('浮球靠舷');
       await page.locator('[data-hook='+approach.side+']').click();
       await page.waitForFunction(()=>sailQA.Ledger.state.salvage.aboard);
+      // The pickup story pauses simulation. Dismiss it before steering home.
+      const pickupStory=page.locator('#story-dialogue:popover-open #story-skip');
+      if(await pickupStory.isVisible()) await pickupStory.click();
       await page.evaluate(()=>['X','A','D'].forEach(k=>window.dispatchEvent(new KeyboardEvent('keyup',{code:'Key'+k,key:k.toLowerCase()}))));
       await page.locator('#port-open').click();
       assert.equal(await action('sell').count(),0);
@@ -147,6 +221,7 @@ async function main() {
       });
       await photo('驳船船头的禾字浮球');
     }
+    await checkSloopNailChest(browser);
     assert.deepEqual(errors,[]); console.log({first,other,saved});
   } finally {await browser.close();}
 }
