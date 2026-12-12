@@ -29,6 +29,7 @@ import { Ledger } from '../storage/ledger.js';
 import { localKeys, parseJSON, readLocal, voyageProgressPrefix } from '../storage/keys.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 import { StoryEvents } from '../story/events.js';
+import { FirstBiteLesson } from './first-bite-lesson.js';
 
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
 const fishingSkinRandom=sideRandom(0x749e3a2b);
@@ -49,7 +50,7 @@ function newerFishSample(candidate,previous) {
 }
 
 const Fishing = {
-  floatSetting:1.5, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking',
+  floatSetting:1.5, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking', waterGearHint:'',
   get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
   method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25, take:null, spookedUntil:0,
   castFraction:1, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
@@ -402,7 +403,7 @@ const Fishing = {
     // Time for a throw at a shallow launch angle to fall from rail height to water.
     this.flightTime=Math.sqrt(2*(height+.32*this.throwRange)/9.81);
     this.target={...this.castFrom}; this.interest=0; this.threshold=2.8+voyageRandom()*2.2;
-    this.reelAge=0; this.pauseAge=0; this.flash=0; this.lureDepth=0;
+    this.reelAge=0; this.pauseAge=0; this.flash=0; this.lureDepth=0; this.waterGearHint='';
     this.transition('cast','饵线出手');
     FishingHUD.update(0);
   },
@@ -441,11 +442,11 @@ const Fishing = {
       const early=!!this.take;
       if (early) this.spookTake();
       if (this.method==='bottom') {
-        if (early) this.lose('竿梢刚点就提，鱼松了口。等下一尾把竿尖持续压弯。','lift');
+        if (early) this.lose('提竿早了，鱼松了口。','lift');
         else { this.reset(); FishingSound.play('lift'); }
         return;
       }
-      this.lose(early?'钩从嘴边抽开了。再抛一竿，等浮漂持续吃水再扬竿。':'提竿过早，鱼饵离开了鱼群。','lift');
+      this.lose(early?'提竿早了，钩从鱼嘴边滑过。':'提竿过早，鱼饵离开了鱼群。','lift');
     } else if (this.phase==='retrieve') {
       this.flash=this.pauseAge>.24 ? 1 : this.flash; this.reelAge=0; this.pauseAge=0;
     } else if (this.phase==='bite') {
@@ -700,7 +701,7 @@ const Fishing = {
   },
   commitTake() {
     // A long retrieve can cross a sea or weather boundary between touching and swallowing the bait.
-    const {ground,conditions,pool}=this.feedingWindow(), {species,length,weight,kind}=this.take;
+    const take=this.take, {ground,conditions,pool}=this.feedingWindow(), {species,length,weight,kind}=take;
     if (!pool.includes(species)) { this.dismissPursuit(); this.take=null; this.interest=0; return; }
     const floating=this.method==='float', depth=this.hookDepth;
     this.take.lastSide=this.takeCue().side;
@@ -715,6 +716,7 @@ const Fishing = {
     }
     if (floating) this.held=false;
     this.transition('bite',floating?'漂尖被拖进水里，扬竿！':'竿梢持续吃重，扬竿！');
+    FirstBiteLesson.committed(this.method,()=>this.take===take);
     if (floating || depth<.22) {
       const [x,,z]=FishingRodMotion.waterPoint();
       fishingSplash(x+Waves.originX,z+Waves.originZ,.42);
@@ -1153,6 +1155,7 @@ const Fishing = {
     }).catch(error=>toast('鱼获未能保存 · '+error.message));
   },
   updateBottom(dt) {
+    this.waterGearHint='';
     const wind=Weather.cur.wind, swell=Weather.cur.swell, mass=this.sinkerGrams;
     let bed=fishingBedAt(this.target);
     // Horizontal load from wind on the line and swell near the bed, balanced
@@ -1179,7 +1182,8 @@ const Fishing = {
       return;
     }
     this.bottomState=roll>0?'rolling':'holding';
-    this.message=this.bottomState==='rolling'?'铅坠在海床上滚动。要守住这个落点，可以换重铅。':'铅坠已定底，留意竿梢。';
+    this.waterGearHint=this.bottomState==='rolling'?'铅坠在海床上滚动。要守住这个落点，可以换重铅。':'';
+    this.message=this.waterGearHint || '铅坠已定底，留意竿梢。';
     this.advanceFeed(dt);
   },
   update(dt) {
@@ -1260,12 +1264,13 @@ const Fishing = {
       this.windRate=this.held && dt>0 ? Math.min(range,wound)/dt : 0;
       FishingSound.spool(this.windRate,.13+.15*this.lureDepth);
       const motion=this.retrieveMotion;
+      this.waterGearHint='';
       if (motion==='twitch') this.message=popper?'短抽拨开一口水花，波爬向前一蹿。':
         feather?'短抽带起铅头，羽束猛地向上一蹿。':'短抽一下，拟饵突然向前蹿动。';
       else if (popper) this.message=this.held?'凹口正拨起水花，松手让波爬停在水面。':'波爬浮在水上，短收一下，让凹口击水。';
       else if (this.held) this.message=feather?'羽毛钩上挑，松手让它飘落。':'匀收引饵前游，留心线后的动静。';
       else if (this.baitId==='minnow') this.message=this.lureDepth>.016?'米诺慢慢上浮，留心停顿时的追口。':'米诺在表层，匀收可让它下潜。';
-      else if (Waves.height(x,z)-bed-this.lureDepth<.13) this.message='饵碰底了，抽一下竿尖，让饵跳离海床。';
+      else if (Waves.height(x,z)-bed-this.lureDepth<.13) this.message=this.waterGearHint='饵碰底了，抽一下竿尖，让饵跳离海床。';
       else if (this.lureDepth>beforeDepth) this.message=feather?'羽毛钩正在下沉，短收提起铅头。':'金属饵正翻着光飘落，留心竿尖。';
       else this.message='拟饵沉稳，短收提起后可再让它飘落。';
       this.advanceFeed(dt);
@@ -1280,7 +1285,7 @@ const Fishing = {
         this.catchFish=null;
         this.transition('retrieve',this.spookMessage);
         this.nextFeedCheck=0; this.spookedUntil=1.3;
-      } else this.lose('鱼吐出了饵。下一次漂没入或竿尖猛点时，立即扬竿。');
+      } else this.lose('错过了鱼口，鱼已吐饵。');
     } else if (this.phase==='fight') this.fight(dt);
     if (this.phase==='bite' && this.pursuit) this.swimPursuit(dt);
     if (this.phase==='wait' || this.phase==='retrieve' || this.phase==='bite') {
