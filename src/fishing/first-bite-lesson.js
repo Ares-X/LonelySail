@@ -1,0 +1,59 @@
+import { storyRecord } from '../story/facts.js';
+import { Ledger } from '../storage/ledger.js';
+import { byId, setReadout, toast } from '../ui/dom.js';
+import { Activity } from '../voyage/activity.js';
+import { isVoyagePreview, QS } from '../voyage/catalog.js';
+
+const fact='fishing_first_swallow';
+const advice={
+  float:'鱼已吞饵，漂尖持续没入。按空格或点抛竿用的按钮扬竿。',
+  lure:'鱼已咬住拟饵，竿尖持续吃重。松开收线，再按空格或点操作按钮扬竿。',
+  bottom:'鱼已吞饵，竿尖持续下弯或明显回弹。按空格或点抛竿用的按钮扬竿。'
+};
+const available=!isVoyagePreview() && !QS.has('test') && !QS.has('story');
+
+export const FirstBiteLesson={
+  session:null,
+  init(enterFishing) {
+    const entry=byId('fish-lesson-start');
+    entry.hidden=!available;
+    entry.onclick=()=>{
+      if (!available || entry.disabled || Activity.fishing!=='off') return;
+      byId('help').close();
+      enterFishing();
+      if (Activity.fishing==='ready') this.session={shown:false,writing:false};
+    };
+    this.syncEntry();
+    addEventListener('ledgerchange',()=>this.syncEntry());
+  },
+  syncEntry() {
+    const entry=byId('fish-lesson-start'), completed=!!Ledger.state?.story.facts[fact];
+    entry.disabled=!Ledger.loaded || completed || Activity.fishing!=='off';
+    setReadout(entry,completed?'已完成咬口教学':'开始咬口教学');
+  },
+  phaseChanged(phase) {
+    const hint=byId('fish-first-bite');
+    if (phase!=='bite' && !hint.hidden) hint.hidden=true;
+    if (phase==='off') this.session=null;
+    this.syncEntry();
+  },
+  committed(method,stillBiting) {
+    const session=this.session;
+    if (!session || session.shown || session.writing) return;
+    session.writing=true;
+    Ledger.change(draft=>{
+      // Read the current archive inside the transaction. Two tabs can enter the
+      // lesson together, but only the one that records this fact displays it.
+      if (this.session!==session || Activity.fishing!=='bite' || !stillBiting() ||
+          document.visibilityState!=='visible' || draft.story.facts[fact]) return;
+      const hint=byId('fish-first-bite');
+      hint.textContent=advice[method];
+      hint.hidden=false;
+      if (!hint.getClientRects().length) { hint.hidden=true; return; }
+      session.shown=true;
+      storyRecord.learn(draft.story,fact,'tutorial:fishing');
+    }).catch(error=>{
+      if (this.session===session) toast('咬口教学未存档 · '+error.message);
+    }).finally(()=>{session.writing=false;});
+  }
+};

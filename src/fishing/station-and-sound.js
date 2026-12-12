@@ -23,7 +23,7 @@ import { setSail, UI } from '../voyage/aboard.js';
 
 /* ---------- fishing from the port rail ---------- */
 const FishingStation = {
-  aim: 0, sailingArea: 1, fightView: null, lensScale:1,
+  aim: 0, fightView: null, lensScale:1,
   get heavyFight() { return Activity.fishing === 'fight' && Fishing.fightClass !== 'small'; },
   chaseActive() { return this.heavyFight && (this.fightView ?? Fishing.fightClass === 'giant'); },
   toggleView() {
@@ -385,7 +385,6 @@ function toggleFishing() {
   Cam.first = true;
   if (Activity.fishing !== 'off') {
     Fishing.exit();
-    Boat.area = FishingStation.sailingArea;
   } else {
     SailTrial.stop(); PassagePilot.stop('已结束循标远航'); setSail();
     if (Activity.naturalist) Naturalist.close();
@@ -393,8 +392,6 @@ function toggleFishing() {
     UI.hidden = false;
     byId('hud').classList.remove('hud-hidden');
     byId('toast').style.opacity = 0;
-    FishingStation.sailingArea = Boat.area;
-    Boat.area = 0;
     FishingStation.aim = 0; FishingStation.lensScale=1;
     Fishing.enter();
   }
