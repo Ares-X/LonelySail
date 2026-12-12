@@ -15,6 +15,7 @@ import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { buildFightingWhiting } from './sand-whiting-visual.js';
+import { readFishSurfacePoint } from './fish-mesh-surface.js';
 import { landedFishFor, landedFishMesh } from './landed-fish-models.js';
 import { MirrorView } from '../render/mirror-target.js';
 import { FLOAT_HOOK_DROP, FLOAT_TRIM } from './grounds-and-gear.js';
@@ -25,6 +26,12 @@ import { S } from '../voyage/state.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
+function tackleModel(pos,yaw,pitch,roll,scale) {
+  const model=M4.trs(pos,yaw,pitch,roll);
+  for(let j=0;j<12;j++)model[j]*=scale;
+  return model;
+}
+
 // Wrist and tip have different response times. Only the simulation clock advances
 // these modes. Reflection, colour and screenshot passes all read the same pose.
 const FishingRodMotion = {
@@ -1136,8 +1143,7 @@ const FishingVisual = {
     setU(P,'uSeaTint',mix3(scale3(Sky.ambTop,.26),Weather.cur.water,.32));
     const lamp=M4.xform(Boat.model,vessel.lantern);setU(P,'uLamp',[...lamp,S.lanternOn]);
     const draw=(mesh,pos,yaw,pitch,roll,scale,kind,pose,pattern=0,count=mesh.count)=>{
-      const model=M4.trs(pos,yaw,pitch,roll);
-      for(let j=0;j<12;j++)model[j]*=scale;
+      const model=tackleModel(pos,yaw,pitch,roll,scale);
       setU(P,'uModel',model);setU(P,'uKind',kind);setU(P,'uPose',pose);setU(P,'uPattern',pattern);
       drawMesh(P,mesh,State.opaque,0,count);
       return model;
@@ -1177,7 +1183,8 @@ const FishingVisual = {
       }else setU(P,'uSkinWater',[0,0,0,0]);
       if(fightingWhiting){
         const entry=this.fightWhiting(f,swim,amplitude);
-        const offset=M4.xform(M4.trs([0,0,0],yaw,pitch,roll),scale3(entry.model.lip,length));
+        const model=tackleModel([0,0,0],yaw,pitch,roll,length);
+        const offset=readFishSurfacePoint(entry.model.views[0].data,entry.model.mouth,model);
         const centre=[mouth[0]-offset[0],mouth[1]-offset[1],mouth[2]-offset[2]];
         // The line uses the stock mouth. Move only this model onto it, and
         // disable the stock shader stroke because the mesh was already posed.
