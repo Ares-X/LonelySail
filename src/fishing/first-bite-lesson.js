@@ -32,7 +32,8 @@ export const FirstBiteLesson={
     setReadout(entry,completed?'已完成咬口教学':'开始咬口教学');
   },
   phaseChanged(phase) {
-    if (phase!=='bite') byId('fish-first-bite').hidden=true;
+    const hint=byId('fish-first-bite');
+    if (phase!=='bite' && !hint.hidden) hint.hidden=true;
     if (phase==='off') this.session=null;
     this.syncEntry();
   },
