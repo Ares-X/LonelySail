@@ -107,7 +107,7 @@ async function replay(browser, hz, stall, tactic) {
       sailQA.render();
       return {hz,stall,tactic,id,kg,before,samples,slipped,wound,startLine:fightStartLine,endLine:f.lineOut,
         elapsed:tick/120,simulated:sailQA.S.simT-start-(f.phase==='fight'?0:.05),
-        phase:f.phase,message:f.message,gl:sailQA.gl.getError(),bundle:document.querySelector('script[data-game]')?.dataset.game || 'offline'};
+        phase:f.phase,message:f.message,bundle:document.querySelector('script[data-game]')?.dataset.game || 'offline'};
     },{hz,stall,tactic});
     if (result.phase==='landed') await page.waitForFunction(id=>sailQA.Ledger.state.fishMarket.hold[id]?.count>0,result.id);
     result.after=await page.evaluate(id=>({
@@ -131,7 +131,6 @@ async function main() {
       for (const [hz,stall] of [[60,false],[30,false],[120,false],[60,true]]) {
         const r=await replay(browser,hz,stall,tactic);
         const label=tactic+' at '+hz+' Hz'+(stall?' with 250 ms gap':'');
-        assert.equal(r.gl,0,label);
         assert.ok(Math.abs(r.elapsed-r.simulated)<1e-5,label+' ran at normal voyage speed');
         const landed=tactic==='land'?1:0;
         assert.deepEqual(r.after,{guide:r.before.guide+landed,hold:r.before.hold+landed},label+' settlement');

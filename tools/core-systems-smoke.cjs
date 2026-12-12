@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser}=require('./browser.cjs');
 
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 const shots=process.env.CORE_SYSTEMS_SHOTS || '';
@@ -30,8 +30,7 @@ async function openOffice(page,tab) {
 }
 
 async function main() {
-  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL || 'chrome',headless:true,
-    args:process.platform==='darwin'?['--use-angle=metal']:[]});
+  const browser=await launchBrowser();
   try {
     const context=await browser.newContext({viewport:{width:1120,height:760}});
     const page=await context.newPage(), other=await context.newPage(), errors=[];

@@ -41,7 +41,7 @@ async function serveGame(bytes) {
 }
 
 async function ready(page) {
-  await page.waitForFunction(() => window.sailQA?.rendererReady || document.getElementById('err').textContent);
+  await page.waitForFunction(() => (window.sailQA?.rendererReady && window.sailQA.sleeperReady!==false) || document.getElementById('err').textContent);
   assert.equal((await page.locator('#err').textContent()).trim(), '');
 }
 async function progress(page, seconds) {
@@ -302,7 +302,7 @@ async function checkControls(context, base, record) {
     const local = await scene.evaluate(([x,z]) => ({
       weights:Array.from(sailQA.SeaRegions.weights), weather:sailQA.Weather.ovr,
       travel:Math.hypot(sailQA.Globe.dx(sailQA.Weather.absX()-x),sailQA.Weather.absZ()-z), ground:sailQA.Boat.ground,
-      error:document.querySelector('#c').getContext('webgl2').getError()
+      halted:sailQA.runtimeHalted
     }),start);
     assert.equal(local.weights[index], 1);
     assert.equal(local.weather, -1);
@@ -310,9 +310,9 @@ async function checkControls(context, base, record) {
     // carry the hull astern even as its position changes by several metres.
     assert.ok(local.travel>.1,id+' 启航后船位未移动');
     assert.equal(local.ground,0,id+' 启航时搁浅');
-    assert.equal(local.error, 0);
+    assert.equal(local.halted, false);
   }
-  record.push('海图上的各片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和 WebGL 正常。');
+  record.push('海图上的各片开放海域均可设航标。直接启航后船在对应海域内行进，自然天气和航行正常。');
   await scene.close();
   await checkPocketChart(context.browser(),base);
   record.push('390×844 触屏图上八个海盆符号逐个点中正确航标，并可回到本船近海图。');
@@ -360,18 +360,16 @@ async function takeFrame(page, base, scene, dir) {
       await new Promise(done=>setTimeout(done,16));
     }
     sailQA.render();
-    const canvas = document.querySelector('#c'), gl = canvas.getContext('webgl2');
-    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    const canvas = document.querySelector('#c');
     return {
       ship:Boat.ship.name, camera:Cam.mode, specialCamera:Cam.encounter, undersea:document.querySelector('#temple-look').getAttribute('aria-pressed')==='true',
       hour:Weather.hour, simTime:S.simT, elapsedAfterEntry:seconds, sailedMetres:S.dist, speed:Boat.u, weather:Weather.ovr, weatherName:document.querySelector('#weather-mode').selectedOptions[0]?.textContent,
       wind:Weather.cur.wind, rain:Weather.cur.rain, fog:Weather.cur.fogA, swell:Waves.Hs, rainbow:Weather.cur.rainbow, bioluminescence:Weather.cur.bio,
       whales:Whales.list.length, breathAge:Whales.list.find(w=>w.pass)?.breath?.age ?? null, birds:Birds.list.length, crossingBirds:Birds.list.filter(b=>b.pass).length, width:canvas.width, height:canvas.height,
-      renderer:debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
-      glError:gl.getError(), contextLost:gl.isContextLost(), error:document.querySelector('#err').textContent
+      halted:sailQA.runtimeHalted, error:document.querySelector('#err').textContent
     };
   }, seconds);
-  assert.equal(state.error.trim(), ''); assert.equal(state.glError, 0); assert.equal(state.contextLost, false);
+  assert.equal(state.error.trim(), ''); assert.equal(state.halted, false);
   assert.ok(Number.isFinite(state.hour) && Number.isFinite(state.swell));
   if (scene.ship !== '—') assert.equal(state.ship, scene.ship, '船型 ' + scene.id);
   assert.equal(state.undersea, scene.camera === '水下潜望', '潜望 ' + scene.id);
@@ -441,7 +439,7 @@ function reviewHTML(scenes, report) {
         <a class="sail" href="../../lonelysail.html?scene=${id}" target="_blank" rel="noopener">从这里启航 ↗</a>
       </div>
       <p>${[place,weather,'目标镜头 '+camera].filter(Boolean).map(escape).join('　·　')}</p>
-      <div class="pair">${src ? figure(path.relative(out,path.join(targets,src)),'目标效果图',title):''}${figure('frames/'+id+'.png','实机 WebGL 截图',title)}</div>
+      <div class="pair">${src ? figure(path.relative(out,path.join(targets,src)),'目标效果图',title):''}${figure('frames/'+id+'.png','实机截图',title)}</div>
       ${focus ? '<p>'+escape(focus)+'</p>':''}
       <small>实机镜头 ${runtimeCamera(frame)}　·　船钟 ${formatHour(frame.hour)}　·　风速 ${frame.wind.toFixed(1)} m/s　·　浪高 ${frame.swell.toFixed(1)} m</small>
     </article>`;
@@ -603,7 +601,7 @@ async function main() {
     await context.close();
     assert.equal(new Set(report.frames.map(f=>f.sha256)).size,20);
     await inspectImages(browser,scenes,report.frames,dir);
-    report.checks.push('逐场验证船型、水下状态、WebGL 错误、非空画面和 20 个独立截图指纹。');
+    report.checks.push('逐场验证船型、水下状态、运行中止、非空画面和 20 个独立截图指纹。');
     report.consoleErrors=errors;
     report.captureMethod='从独立场景入口进入，隐藏 HUD。10 航行 10 秒，14 航行 8.5 秒，15 在呼气开始后的可见时段取样，其余推进一帧。';
     if(scenes[0].src) report.measurement='32 × 18 全画面 RGB 平均绝对差仅描述大块颜色差异，单位为 0 到 255 的色阶。';

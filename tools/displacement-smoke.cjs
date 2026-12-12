@@ -202,7 +202,7 @@ async function stormRun(page, id, seconds=100) {
     }
     sailQA.render();
     return {ship:sailQA.Boat.ship.id,hs:maxHs,heave:maxY-minY,pitchRms:Math.sqrt(pitch2/steps)*180/Math.PI,
-      maxAir,longestClearRun,minimumClearance:maxAir ? minimumClearance : null,waterEntries:impacts,peakEntry,clearanceAtPeak:peakAirTime===null?null:clearanceAtPeak,peakAirTime,lowestPoint,flightTimes,gl:sailQA.gl.getError(),error:document.getElementById('err').textContent};
+      maxAir,longestClearRun,minimumClearance:maxAir ? minimumClearance : null,waterEntries:impacts,peakEntry,clearanceAtPeak:peakAirTime===null?null:clearanceAtPeak,peakAirTime,lowestPoint,flightTimes,error:document.getElementById('err').textContent};
   }, seconds);
 }
 
@@ -225,6 +225,15 @@ async function main() {
       assert.ok(contact.fender.deepest<.01,'grounded hull respects the fender '+id+' '+JSON.stringify(contact));
       assert.ok(contact.berthMargin>0,'charted Cape anchorage clears the keel at every tested heading');
       console.log('contact',id,JSON.stringify(contact));
+      if(id==='sloop') {
+        await page.locator('#fish-open').click();
+        assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
+        const fishingContact=await groundPass(page);
+        assert.ok(fishingContact.deep.speed>1 && fishingContact.shallow.speed<.5*fishingContact.deep.speed &&
+          fishingContact.fender.deepest<.01,'fishing hull still moves, grounds and respects the Cape fender '+JSON.stringify(fishingContact));
+        console.log('fishing contact',JSON.stringify(fishingContact));
+        await page.keyboard.press('Escape');
+      }
       const drawn=await drawnDisplacement(page);
       assert.ok(Math.abs(empty[id].mass-drawn*seawater)<.06*empty[id].mass,
         'design displacement agrees with the rendered hull geometry '+id+' '+drawn);
@@ -264,7 +273,7 @@ async function main() {
     console.log('natural sea',JSON.stringify([light,heavy]));
     for(const s of [light,heavy]){
       assert.ok(s.hs>5 && s.heave>1 && s.pitchRms>.5);
-      assert.deepEqual([s.error,s.gl],['',0]);
+      assert.equal(s.error,'');
     }
     assert.ok(light.minimumClearance>-.025,'reported flight agrees with the independently sampled strakes');
     assert.ok(light.clearanceAtPeak>.02 && light.longestClearRun>=2/60 && light.flightTimes.some(f=>f.end && f.impact),

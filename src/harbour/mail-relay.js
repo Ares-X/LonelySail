@@ -6,9 +6,8 @@ import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { byId, officeIcon, toast } from '../ui/dom.js';
-import { gl } from '../render/context.js';
 import { M4, angWrap, clamp, lerp, bearingDeg } from '../core/math.js';
-import { setU } from '../render/webgl.js';
+import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
@@ -25,6 +24,7 @@ import { Freight, renderWaveDifficulty } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { FogVoyage } from './fog-voyage.js';
 import { MailboatRenderer } from '../render/passes/mailboat.js';
+import { StoryEvents } from '../story/events.js';
 
 const MailRelay = {
   ...mailRelayBook,
@@ -173,12 +173,16 @@ const MailRelay = {
       }
       throw Error('这一步需要再看一眼班表。');
     });
-    if (key==='exchange') this.handAt={id:j.id,time:S.simT};
+    if (key==='exchange') {this.handAt={id:j.id,time:S.simT}; StoryEvents.emit('mailbag',j.line);}
     if (['exchange','cancel','deliver','resume'].includes(key) && /^(mail-relay-|relay-pickup$)/.test(Chart.target?.id||'')) {
       if (PassagePilot.target) PassagePilot.stop();
       Chart.select(null);Chart.updateRoute();
     }
     return result;
+  },
+  dueAt(port) {
+    const j=this.live;
+    return j?.phase==='back' && this.letter(j)[0]===port.id;
   },
   office(root,port) {
     if (!this.open(Ledger.state) || Ledger.state.offshoreMail.active) return;
@@ -209,7 +213,7 @@ const MailRelay = {
       }
       if (port) button('cancel','交回柜台');
     } else {
-      words.textContent=(b?.last?b.last.reply+' ':'蓝篷邮船又挂起了带红角的帆。')+'柜台收外发袋，途中换回袋，再送到信上写的港。';
+      words.textContent=(b?.last?b.last.reply+' ':'蓝篷邮船又挂起了带红角的帆。')+'邮栈有信托你带走。与班船并舷时换取回袋，再送往信封上写的港口。';
       for (const [line,l] of Object.entries(this.lines)) {
         const [dest,who]=l.letters[(b?.done?.[line]||0)%l.letters.length];
         const berth=HARBOURS.find(p=>p.id===dest);
@@ -273,7 +277,7 @@ const MailRelay = {
     const at=near.map((v,i)=>lerp(v,far[i],u));
     at[1]+=4*u*(1-u)*1.6;
     setU(P,'uModel',M4.trs(at,hull.heading+u*1.3,.25*Math.sin(Math.PI*u),0));
-    gl.bindVertexArray(this.bag.vao);gl.drawArrays(gl.TRIANGLES,0,this.bag.count);
+    draw(P,this.bag,State.opaque);
     return lamp;
   }
 };

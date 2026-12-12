@@ -1,0 +1,84 @@
+// The diagnosis of a telemetry report (src/diagnostics/diagnosis.js) on reports shaped like real ones: the Windows Intel
+// Xe-LPG report of 2026-12-10 (GPU-bound at the lowest automatic level), a CPU-bound frame, a short sample, and a diagnosis
+// run whose fixed and per-pixel costs decide whether a lower resolution can reach 60 frames.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { diagnose } from '../src/diagnostics/diagnosis.js';
+
+const timing = (p50, p95 = p50, extra = {}) => ({count:500, p50, p95, p99:p95, mean:p50, max:p95, onePercentLow:null, over40:0, over100:0, ...extra});
+function report(overrides = {}) {
+  const base = {
+    system:{os:'Windows'},
+    environment:{battery:null, integratedGpu:true, secondAdapter:null, lowPowerSameAdapter:true, window:{width:1440, height:900, fullscreen:false, fillsScreen:true}, visible:true},
+    backend:{adapter:{vendor:'intel', architecture:'xe-lpg'}, capabilities:{fallbackAdapter:false}},
+    graphics:{tier:'low', automatic:true, level:4, eco:false, safeMode:false, pixelLimit:null, configuration:'low · ×1 · 1310×703', pipelinesCompiling:0},
+    frame:{paused:false, intervalMs:timing(33.3, 50.1, {over40:116}), presentMs:timing(33.3), rafFps:30.24, presentFps:30.24},
+    cpu:{callbackMs:timing(3.1, 5.1), simulationMs:timing(0.9), submitMs:timing(2.1), longTasks:{count:0, totalMs:0, maxMs:0}},
+    gpu:{supported:true, wholeFrameMs:timing(32.51, 42.34)},
+    configurations:[{current:true, passes:[{label:'scene', p50:28.57}, {label:'sceneReflection', p50:1.05}, {label:'composite', p50:0.66}]}],
+    geometry:{byRole:{main:{draws:112, triangles:1206460}}},
+    breakdown:null, trend:[],
+    streaming:{coast:{tiles:0, scenery:0, groves:0, shoreJobs:0}},
+    stability:{safeModeCause:null}
+  };
+  for (const [key, value] of Object.entries(overrides)) base[key] = Array.isArray(value) || value === null || !base[key] ? value : {...base[key], ...value};
+  return base;
+}
+
+test('the Windows iGPU report is GPU-bound at the lowest level, mostly in the scene pass', () => {
+  const d = diagnose(report());
+  assert.equal(d.bottleneck, 'gpu');
+  assert.match(d.summary, /GPU 瓶颈：GPU 每帧中位数 32\.5 ms/);
+  const text = d.findings.map(f => f.text).join('\n');
+  assert.match(text, /主场景通道 28\.6 ms，约占整帧 88%/);
+  assert.match(text, /自动画质已降到最低档/);
+  assert.match(text, /集成显卡（intel xe-lpg）/);
+  assert.match(d.missing.join('\n'), /完整诊断/);
+});
+
+test('safe mode names its cause and the way out', () => {
+  const d = diagnose(report({graphics:{safeMode:true, pixelLimit:409920}, stability:{safeModeCause:'device lost'}}));
+  assert.match(d.findings.map(f => f.text).join('\n'), /安全模式（本标签页发生过显卡设备丢失）.*按原画质重新启航/);
+});
+
+test('a diagnosis run splits fixed from per-pixel cost and projects the resolution for 60 frames', () => {
+  const breakdown = {method:'gpu timestamps', full:{pixels:920930, frameMs:32.5}, half:{pixels:460465, frameMs:22.2},
+    frame:{fixedMs:11.9, perMegapixelMs:22.37, pixelShare:.63},
+    parts:[{id:'ocean', label:'海面', savedMs:14, share:.43, fixedMs:2, perMegapixelMs:13, pixelShare:.86},
+      {id:'land', label:'陆地、船与港口', savedMs:6, share:.18, fixedMs:5.5, perMegapixelMs:.5, pixelShare:.08},
+      {id:'rigging', label:'索具', savedMs:.2, share:.01, fixedMs:.2, perMegapixelMs:0, pixelShare:0}]};
+  const d = diagnose(report({breakdown}));
+  const text = d.findings.map(f => f.text).join('\n');
+  assert.match(text, /固定开销约 11\.9 ms，每百万像素约 22\.4 ms/);
+  assert.match(text, /要到 60 帧需降到约 0\.16 百万像素/);
+  assert.match(text, /海面 14\.0 ms（43%，.*主要随像素数增长/);
+  assert.match(text, /陆地、船与港口 6\.00 ms（18%，.*主要是固定开销/);
+  assert.doesNotMatch(text, /索具/, 'a part inside the noise is not named');
+  assert.equal(d.missing.length, 0);
+});
+
+test('a fixed cost over the budget says a lower resolution cannot help', () => {
+  const breakdown = {method:'gpu timestamps', full:{pixels:920930, frameMs:30}, half:{pixels:460465, frameMs:29}, frame:{fixedMs:28, perMegapixelMs:2.2, pixelShare:.07}, parts:[]};
+  assert.match(diagnose(report({breakdown})).findings.map(f => f.text).join('\n'), /降分辨率无法达到 60 帧/);
+});
+
+test('a slow frame callback is CPU-bound', () => {
+  const d = diagnose(report({cpu:{callbackMs:timing(24, 30)}, gpu:{wholeFrameMs:timing(6)}, frame:{intervalMs:timing(33.3)}}));
+  assert.equal(d.bottleneck, 'cpu');
+  assert.match(d.summary, /CPU 瓶颈：帧回调中位数 24\.0 ms/);
+});
+
+test('too few frames asks for a longer sample instead of judging', () => {
+  const d = diagnose(report({frame:{intervalMs:timing(16.7, 16.7, {count:20})}}));
+  assert.equal(d.bottleneck, 'unknown');
+  assert.match(d.summary, /样本不足（20 帧）/);
+});
+
+test('a battery, a second GPU and a rising GPU time are reported', () => {
+  const trend = [0, 1, 2].map(i => ({t:i * 10000, gpuP50:20 + i * 5, configuration:'low · ×1 · 1310×703'}));
+  const d = diagnose(report({environment:{battery:{charging:false, level:.4}, secondAdapter:{vendor:'nvidia', architecture:'ada'}}, trend}));
+  const text = d.findings.map(f => f.text).join('\n');
+  assert.match(text, /正在用电池（电量 40%）/);
+  assert.match(text, /另一块显卡.*nvidia ada/);
+  assert.match(text, /GPU 时间从 20\.0 ms 升到 30\.0 ms/);
+});

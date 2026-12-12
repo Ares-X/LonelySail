@@ -2,15 +2,19 @@
 
 [English](./README.md) · [简体中文](./README.zh-CN.md) · **日本語**
 
-**『LonelySail（孤帆）』は、ブラウザーで無料で遊べる 3D セーリングゲームです。** 帆船の舵を取り、つながった 8 つの海域を自由に探検できます。入り江で釣りをしたり、港から港へ荷物や手紙を運んだりしながら、自分のペースで旅をしましょう。
+**『LonelySail（孤帆）』は、ブラウザーで無料で遊べる 3D セーリングゲームです。** 見慣れた岸を離れ、嵐と星明かりの海を自由に渡る。失われた遺跡を探し、静かな島でひとときの安らぎを見つける旅です。
 
 [**出航する · ブラウザーで遊ぶ**](https://lonelysail.app/) · [ゲーム紹介](https://wiki.lonelysail.app/ja/) · [オフライン版 HTML](https://lonelysail.app/download/lonelysail.html) · [航海ガイド](https://wiki.lonelysail.app/ja/guide/)
 
-[![『LonelySail』で赤と白の帆を張った木造船が夕暮れの海を進む](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
+[![『LonelySail』で赤と白の帆を張った木造船が夕暮れの海を進む](https://assets.lonelysail.app/media/c761e01d42766fbbd436.webp)](https://lonelysail.app/)
 
 > ひとりの船乗り、一隻の帆船、果てしなく広がる海。
 
-港を離れ、風に帆を預けましょう。嵐を切り抜けることも、月明かりを頼りにひとりで海を渡ることもできます。穏やかな入り江では錨を下ろし、暮れていく空を眺めながら、船べりに寄せる波の音に耳を傾けましょう。
+古い海図には、今はもう存在しない島々が記されている。
+
+海の底に沈んだという者もいれば、初めから存在しなかったという者もいる。遠い航海から帰った船乗りが奇妙な品を持ち帰ることはあっても、旅のことを語る者は少ない。
+
+そして、あなたは今、船出する。
 
 ## トレーラーと航海映像
 
@@ -78,6 +82,29 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 [lonelysail.html](https://lonelysail.app/download/lonelysail.html) をダウンロードします。ダウンロードした HTML ファイルを WebGL 2 対応のブラウザーで開くと遊べます。ゲーム本体と素材はこの 1 ファイルに収録されています。進行状況はブラウザーに保存されます。端末やプレイ環境を変えるときは、ゲーム内の航海ガイド（「航海手册」）からセーブデータを書き出し、新しい環境で読み込んでください。
 
 操船のコツ、航路、港の物語、セーブデータの移行については、[航海ガイド](https://wiki.lonelysail.app/ja/guide/)をご覧ください。
+
+<!-- lab-benchmarks:start -->
+## 実機ベンチマーク
+
+LAN テストラボ（`npm run lab`）で計測：練習シーン、シード 9848、自動画質、3 秒のウォームアップ後に 20 秒。フレーム時間は表示フレームの間隔です。ビルド `07299486, befc9160`（WebGL2 フォールバック候補、PR #606）、計測日 2026-12-11。
+
+| 端末 | ハードウェア | ブラウザ | シーン | バックエンド | 描画サイズ | フレーム時間 p50 / p95 / p99 | FPS | 結果 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | calm | webgpu | 1920×1080 @2x | 8.3 / 9.3 / 16.7 ms | 117.6 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | calm | webgl2 | 1920×1080 @2x | 8.4 / 17.5 / 25.1 ms | 83.6 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | storm | webgpu | 1920×1080 @2x | 8.3 / 16.7 / 17.3 ms | 106.8 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | storm | webgl2 | 1920×1080 @2x | 9.4 / 25.1 / 31.5 ms | 69.8 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | calm | webgpu | 570×993 @3x | 26.0 / 34.0 / 78.0 ms | 37.0 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | calm | webgl2 | 570×993 @3x | 51.0 / 56.0 / 63.0 ms | 19.5 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | storm | webgpu | 570×993 @3x | 34.0 / 79.0 / 104.0 ms | 27.0 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | storm | webgl2 | 570×993 @3x | 58.0 / 67.0 / 75.0 ms | 17.0 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | calm | webgpu | 1933×1072 @2x | 7.0 / 7.1 / 13.9 ms | 139.8 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | calm | webgl2 | 1933×1072 @2x | 7.0 / 7.1 / 7.4 ms | 143.0 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | storm | webgpu | 1933×1072 @2x | 7.0 / 7.6 / 14.0 ms | 135.9 | pass |
+| razer-igpu | Razer Blade 16, Intel(R) Graphics (integrated) | Edge 159 | calm | webgpu | 1284×717 @2x | 55.7 / 83.4 / 104.2 ms | 19.0 | pass |
+| razer-igpu | Razer Blade 16, integrated GPU | Edge 159 | calm | webgl2 | — | — | — | fail |
+| razer-igpu | Razer Blade 16, integrated GPU | Edge 159 | storm | webgl2 | — | — | — | fail |
+<!-- lab-benchmarks:end -->
 
 ## このプロジェクトについて
 

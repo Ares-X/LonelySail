@@ -1,8 +1,7 @@
 import { Boat } from '../../vessels/boat-state.js';
-import { gl } from '../context.js';
 import { Globe } from '../../world/geography.js';
 import { inView, M4, clamp, cross3, lerp, norm3, scale3 } from '../../core/math.js';
-import { setU } from '../webgl.js';
+import { State, draw as drawGeometry, setU } from '../gpu.js';
 import { shoreCanvas } from '../../shaders/vessels.js';
 import { Waves } from '../../world/waves.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
@@ -121,11 +120,11 @@ const MailboatRenderer = (() => {
     lineMesh=rope.build();
   }
   function drawMesh(P,mesh,model) {
-    setU(P,'uModel',model); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    setU(P,'uModel',model); drawGeometry(P,mesh,State.opaque);
   }
   function drawCrew(P,model) {
     drawMesh(P,crew.body,model);
-    gl.bindVertexArray(crew.sleeve.vao); gl.drawElements(gl.TRIANGLES,crew.sleeve.count,gl.UNSIGNED_SHORT,0);
+    drawGeometry(P,crew.sleeve,State.opaque);
   }
   function drawLine(P,a,b,slack) {
     let from=a;

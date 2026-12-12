@@ -36,15 +36,15 @@ function measureSchool(fishing) {
     sailQA.Fishing.shoals=fishing && present ? [school] : [];
     sailQA.wildlifeFrameTime=-1; // Rebuild the scene at exactly the same simulation time.
     sailQA.render();
-    const w=sailQA.gl.drawingBufferWidth, h=sailQA.gl.drawingBufferHeight;
-    const bytes=new Uint8Array(w*h*4);
-    sailQA.gl.readPixels(0,0,w,h,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,bytes);
-    return bytes;
+    // The canvas holds the frame until the task ends: copy it out synchronously.
+    const {width,height}=sailQA.canvas, copy=new OffscreenCanvas(width,height).getContext('2d',{willReadFrequently:true});
+    copy.drawImage(sailQA.canvas,0,0);
+    return copy.getImageData(0,0,width,height).data;
   }
   const passing=sailQA.Schools.list, grounds=sailQA.Fishing.shoals;
   const empty=capture(false), present=capture(true);
   sailQA.Schools.list=passing; sailQA.Fishing.shoals=grounds; sailQA.wildlifeFrameTime=-1;
-  const w=sailQA.gl.drawingBufferWidth,h=sailQA.gl.drawingBufferHeight,mask=new Uint8Array(w*h);
+  const {width:w,height:h}=sailQA.canvas, mask=new Uint8Array(w*h);
   let marked=0;
   // Dark flanks and silver turns both count. Ignore tiny shifts in water tint.
   for (let i=0;i<mask.length;i++) {
@@ -74,7 +74,7 @@ function measureSchool(fishing) {
     largest=Math.max(largest,area);
   }
   return {mode:fishing?'fishing':'sailing',fish:school.species.id,marked,bodies,largest,
-    coverage:marked/(w*h),glError:sailQA.gl.getError()};
+    coverage:marked/(w*h)};
 }
 
 function passAlongside(speed) {
@@ -170,7 +170,6 @@ function measureMovement() {
     console.log(JSON.stringify({sailing,fishing,movement,passes}));
     assert.deepEqual(errors,[]);
     for (const r of [sailing,fishing]) {
-      assert.equal(r.glError,0);
       assert.ok(r.coverage<.025,r.mode+' 鱼群不应给一大片水面染色');
       assert.ok(r.bodies>=3 && r.marked>=18 && r.largest<r.marked*.65,r.mode+' 看得见数尾彼此分开的鱼');
     }

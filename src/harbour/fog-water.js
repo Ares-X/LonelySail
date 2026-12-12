@@ -1,8 +1,7 @@
 import { inView, M4, TAU, angWrap, clamp, lerp, smooth } from '../core/math.js';
-import { gl } from '../render/context.js';
 import { drawVessel } from '../render/passes/vessels.js';
 import { vesselMeshes } from '../render/scene-resources.js';
-import { setU } from '../render/webgl.js';
+import { State, draw as drawGeometry, setU } from '../render/gpu.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { addSeatedHelmsman } from '../vessels/helmsman-geometry.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
@@ -140,8 +139,7 @@ const FogWater = (() => {
     drawVessel(P,parts,state,filtered);
     if(Math.hypot(x-eye[0],z-eye[2])<180){
       const {body,sleeve}=netMender();setU(P,'uModel',state.model);
-      gl.bindVertexArray(body.vao);gl.drawArrays(gl.TRIANGLES,0,body.count);
-      gl.bindVertexArray(sleeve.vao);gl.drawElements(gl.TRIANGLES,sleeve.count,gl.UNSIGNED_SHORT,0);
+      drawGeometry(P,body,State.opaque);drawGeometry(P,sleeve,State.opaque);
     }
     return {vessel:true,p:wick,colour,intensity};
   }

@@ -1,42 +1,12 @@
 // Close-range contents of the windward-pines clearing. The voyage provides
 // terrain, trees, climate and a site-local fire sample for both colour passes.
 import {Group,PointLight,Vector3} from 'three';
+import {prepareProps} from '../props.js';
 import {disposeCampProps,loadCampProps} from './camp-assets.js';
 import {makeCampFurniture,makeHearthFallback} from './camp-furniture.js';
-import {TEXTURED_PROP_RENDER_ORDER,shadeVoyageObject} from './scene-material.js';
+import {TEXTURED_PROP_RENDER_ORDER} from './scene-material.js';
 
-function campMaterial(material,uniforms,furniture) {
-  material.onBeforeCompile=shader=>{
-    shadeVoyageObject(shader,uniforms);
-    if(furniture) {
-      shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 campMetres;')
-        .replace('#include <begin_vertex>','#include <begin_vertex>\ncampMetres=uv;');
-      shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 campMetres;')
-        .replace('#include <color_fragment>',`#include <color_fragment>
-          float footprint=max(length(dFdx(campMetres)),length(dFdy(campMetres)));
-          if(campMetres.x>5.){
-            vec2 q=vec2(campMetres.x-6.,campMetres.y);
-            float radius=length(q*vec2(1.06,.91));
-            float ring=.5+.5*sin(radius*151.+1.8*sin(q.x*24.+q.y*8.));
-            float split=abs(sin(atan(q.y,q.x)*2.5+3.*radius));
-            diffuseColor.rgb*=.82+.26*ring-.26*(1.-smoothstep(.015,.09,split))*smoothstep(.11,.35,radius);
-          }else if(campMetres.x>1.5){
-            float along=campMetres.y,across=campMetres.x;
-            float ridge=sin(310.*across+1.4*sin(7.7*along+32.*across)+.8*sin(21.*along+57.*across));
-            float fine=sin(881.*across+5.*along+2.*ridge);
-            float strength=campMetres.x>3.5?.17:.35;
-            diffuseColor.rgb*=1.-strength*smoothstep(.16,1.,ridge)+.065*fine*(1.-smoothstep(.001,.01,footprint));
-          }else{
-            vec2 thread=sin(campMetres*vec2(748.,691.));
-            diffuseColor.rgb*=1.-.045*thread.x*thread.y*(1.-smoothstep(.001,.007,footprint));
-          }`);
-    }
-  };
-  material.customProgramCacheKey=()=>furniture?'pine-camp-furniture':'pine-camp-stone';
-  material.needsUpdate=true;
-}
-
-function buildCamp(frame,countDraw) {
+function buildCamp(frame) {
   const {site,roof,sample}=frame, base=site.ground(0,0);
   const ground=(x,z)=>site.ground(x,z)-base;
   const group=new Group(), props=new Group();
@@ -46,19 +16,19 @@ function buildCamp(frame,countDraw) {
   props.matrixAutoUpdate=false;props.renderOrder=TEXTURED_PROP_RENDER_ORDER;group.add(props);
   const fire=new PointLight(0,0,9,2);
   group.add(fire);
-  const uniforms={sceneStorage:{value:1},sceneWet:{value:0},sceneFog:{value:0},sceneFogColor:{value:new Vector3()}};
+  // What the props' shaders read of the weather here (src/render/props.js).
+  const look={storage:1,wet:0,fog:0,fogColor:[0,0,0]};
   const controller=new AbortController(), camp=makeCampFurniture(ground,roof), fallback=makeHearthFallback(ground);
   let pit=fallback,assetState='loading';
-  function prepare(object,isFurniture=false) {
+  function prepare(object) {
     object.traverse(node=>{
       if(node.isGroup) node.renderOrder=TEXTURED_PROP_RENDER_ORDER;
       if(!node.isMesh) return;
       node.renderOrder=TEXTURED_PROP_RENDER_ORDER;
-      node.onAfterRender=countDraw;
-      for(const material of Array.isArray(node.material)?node.material:[node.material]) campMaterial(material,uniforms,isFurniture);
+      node.material.userData.scene=look;
     });
   }
-  prepare(camp.furniture,true);prepare(fallback);props.add(camp.furniture,fallback);
+  prepare(camp.furniture);prepare(fallback);props.add(camp.furniture,fallback);
   loadCampProps(controller.signal).then(asset=>{
     if(controller.signal.aborted) {disposeCampProps(asset);return;}
     // The excavated pit follows the sandy slope. Bed the scanned stone
@@ -66,7 +36,7 @@ function buildCamp(frame,countDraw) {
     const normal=new Vector3(ground(-.52,0)-ground(.52,0),1.04,ground(0,-.52)-ground(0,.52)).normalize();
     asset.quaternion.setFromUnitVectors(new Vector3(0,1,0),normal);
     asset.position.y=-.035;
-    asset.name='石圈火塘';prepare(asset);props.remove(fallback);disposeCampProps(fallback);
+    asset.name='石圈火塘';prepare(asset);prepareProps(asset);props.remove(fallback);disposeCampProps(fallback);
     pit=asset;props.add(pit);assetState='ready';
   }).catch(error=>{
     if(controller.signal.aborted) return;
@@ -81,9 +51,8 @@ function buildCamp(frame,countDraw) {
       fire.color.setRGB(light.red,light.green,light.blue);
       fire.position.set(firePoint[0]+light.localX,firePoint[1]+light.localY,firePoint[2]+light.localZ);
       fire.intensity=(light.intensity+.14*light.coalHeat)*.8;
-      uniforms.sceneStorage.value=storageScale;
-      uniforms.sceneWet.value=weather.wetOpen;
-      uniforms.sceneFog.value=weather.fog;uniforms.sceneFogColor.value.fromArray(sky.fogCol);
+      look.storage=storageScale;look.wet=weather.wetOpen;
+      look.fog=weather.fog;look.fogColor=sky.fogCol;
       camp.setLogCount(sample.fire.addedLogs);
     },
     dispose() {
@@ -93,28 +62,23 @@ function buildCamp(frame,countDraw) {
   };
 }
 
-export function campScene(scene,renderer) {
-  let camp=null,visit=null,pass='main';
-  const drawCounts={main:0,mirror:0},passCounts={main:0,mirror:0};
+export function campScene(scene) {
+  let camp=null,visit=null;
   function release() {
     if (!camp) return;
-    camp.dispose();
-    // After leaving, open water may submit no Three objects for hours. Drop
-    // the last view's CPU references as well as the geometries and textures.
-    renderer.renderLists.dispose();camp=null;visit=null;
+    camp.dispose();camp=null;visit=null;
   }
   return {
     get active(){return !!camp;}, get assetState(){return camp?.assetState??'idle';}, get group(){return camp?.group??null;},
-    drawCounts,passCounts,release,
-    prepare(frame,mirrored) {
+    release,
+    prepare(frame) {
       if(!frame) {release(); return false;}
       if(visit!==frame.sample.visit) {
         release();
-        camp=buildCamp(frame,()=>{drawCounts[pass]++;});
+        camp=buildCamp(frame);
         scene.add(camp.group);visit=frame.sample.visit;
       }
-      pass=mirrored?'mirror':'main';camp.update(frame);return true;
-    },
-    submitted() {passCounts[pass]++;}
+      camp.update(frame);return true;
+    }
   };
 }

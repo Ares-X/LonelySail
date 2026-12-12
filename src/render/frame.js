@@ -1,10 +1,10 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
-import { HAS_FLOAT, gl, setStorageRange } from './context.js';
 import { Globe, templeSite } from '../world/geography.js';
 import { M4 } from '../core/math.js';
-import { startupPrograms } from './webgl.js';
+import { beginCommands, beginPass, endPass, submitCommands } from './gpu.js';
+import { pipelinesReady } from './startup.js';
 import { Waves } from '../world/waves.js';
 import { WMap, Weather, elderWeather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
@@ -12,27 +12,28 @@ import { DriftIce } from '../wildlife/ice-and-reef.js';
 import { LanternJellies, Schools, StarTide } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { vessel } from './scene-resources.js';
-import { cloudNoise, reflectionTex, shadowTex, showerDepth, showerLight } from './static-targets.js';
+import { bakeRipples } from './passes/ripples.js';
 import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
-import { collectHarbourObjects, lighthouseBeacons } from './harbour-pass.js';
+import { collectHarbourObjects } from './harbour-pass.js';
+import { lighthouseBeacons } from './lighthouse-beacons.js';
 import { ElderGaze, drawUndersea, drawVeils } from './passes/apparitions.js';
 import {
-  drawLightning, drawRainAndSpray, drawSeaMist, drawSpindrift, drawVoyageSky, updateShowerAtlas,
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, seaMistWeather, updateShowerAtlas,
   updateSkyReflection
 } from './passes/atmosphere.js';
 import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objects.js';
 import { copyOceanSurface, drawOceanSurface, mirrorBlurLevels, oceanGridCenter } from './passes/ocean.js';
 import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
-import { finishScene, sceneStorageRange } from './passes/composite.js';
+import { finishScene, resolveSceneDepth, sceneAir, scenePass } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
 import { Fishing } from '../voyage/aboard.js';
 
-// The mirror and main view share simulation poses, the coast streaming deadline and one WebGL2 context.
+// The mirror and main view share simulation poses, the coast streaming deadline and one GPU device.
 const mirrorProjectionScale = .84;
 function seaReflectionView(vp) {
   const flip=M4.ident(); flip[5]=-1;
@@ -40,19 +41,27 @@ function seaReflectionView(vp) {
   return M4.mul(wide,M4.mul(vp,flip));
 }
 
+// The parts of the scene pass a frame draws. The diagnostic breakdown (src/diagnostics/breakdown.js) turns one off at a time
+// and times the frame without it; nothing else changes them.
+const sceneParts = {land:true, ocean:true, sky:true, rigging:true, effects:true, mist:true};
+
 let wildlifeFrameTime = -1;
 function drawVoyageFrame(omit, timer) {
-  if(startupPrograms || runtimeHalted) return false;
+  if(!pipelinesReady || runtimeHalted) return false;
   resize();
+  if (RT.confirming) return false;
   Storm.prepareLight();
   const W = Weather.cur;
+  beginCommands();
   if (Activity.temple) {
-    if (!HAS_FLOAT) setStorageRange(1.25);
     const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
+    scenePass('undersea',false);
     drawUndersea(templeX,templeZ);
+    endPass();
     timer?.begin('postProcess');
     finishScene(W);
     timer?.end();
+    submitCommands();
     return true;
   }
   // Catch-up steps still advance every animal and water contact. Both views
@@ -64,36 +73,23 @@ function drawVoyageFrame(omit, timer) {
   WMap.update();
   StarTide.update(W);
   const weatherVeil=elderWeather(W);
-  gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_3D, cloudNoise);
-  gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, WMap.tex); gl.activeTexture(gl.TEXTURE0);
-  gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
-  if (!HAS_FLOAT) setStorageRange(sceneStorageRange(W));
   timer?.begin('showerAtlas');
   updateShowerAtlas();
   timer?.end();
-  gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerLight);
-  gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY,showerDepth);
-  gl.activeTexture(gl.TEXTURE0);
   updateSkyReflection(timer);
   const coastFrameTime=performance.now();
   const lightVP = drawVesselShadow(timer);
   const works=collectHarbourObjects(Cam.pos,null,coastFrameTime,lighthouseBeacons(Cam.pos,null));
   drawWorksShadow(timer, works);
-  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex);
-  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, shadowTex);
   const lanternPos = M4.xform(Boat.model, vessel.lantern);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
   timer?.begin('sceneReflection');
   beginMirror(mirrorBlurLevels(W));
-  gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
-  gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
   // Overlapping ridges and both faces of the clipped shore would each run the
   // whole land shader. Their depth goes first, as it does for the main view.
-  gl.colorMask(false,false,false,false);
   drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true, undefined, 'depth');
-  gl.colorMask(true,true,true,true);
   drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
   DriftIce.prepare();
   DriftIce.draw(mirrorVP,mirrorEye,true);
@@ -101,65 +97,64 @@ function drawVoyageFrame(omit, timer) {
   drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
   finishMirror();
   timer?.end();
-  gl.activeTexture(gl.TEXTURE0);
-  gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
   // Every land draw of this frame uses the same survey fade, geomorph and clip plane.
-  const landDepth=()=>{
-    gl.colorMask(false,false,false,false);
-    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'depth');
-    gl.colorMask(true,true,true,true);
-  };
+  const landDepth=()=>sceneParts.land && drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'depth');
   // Multisampling resolves into the composite target only after the scene is
   // drawn. Until then it holds the sea and the land, each shaded once per
   // pixel, with the distance to the eye in alpha.
   const shadedImage=RT.shadedImage;
+  if (sceneParts.sky) drawSkyBase(timer);
+  if (sceneParts.ocean) bakeRipples(timer);
   if(shadedImage){
-    gl.bindFramebuffer(gl.FRAMEBUFFER,RT.sceneFBO); gl.viewport(0,0,RT.w,RT.h);
-    gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    beginPass(RT.shadedFBO,{clear:[0,0,0,0],depth:1,label:'shaded image'});
     landDepth();
     // The opaque water goes first, so the bed beneath it is never shaded.
-    drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
-    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade');
+    if (sceneParts.ocean) drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
+    if (sceneParts.land) drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade');
+    endPass();
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER, RT.ms || RT.sceneFBO); gl.viewport(0, 0, RT.w, RT.h);
-  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  // The sea mist, the camp fire and the composite's air read the scene depth, which only the pass that draws it can store.
+  const mist=seaMistWeather(W), fire=CampFirePass.plan(), resolved=!!(mist || fire), readsDepth=resolved || sceneAir(W)>0;
+  scenePass('scene',readsDepth,true);
   // Copy the opaque islands before the water or the overlapping ridges behind
   // them, including multisample coverage along the shoreline.
   if(shadedImage){
-    // Binding a coast survey leaves its own unit active.
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D,RT.sceneTex);
-    drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'resolve');
-    gl.activeTexture(gl.TEXTURE0);
-    copyOceanSurface();
-    // Later passes bind their own inputs. Unbind the image before the
-    // composite writes this texture, without querying previous GL state.
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,null);
+    if (sceneParts.land) drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'resolve');
+    if (sceneParts.ocean) copyOceanSurface();
   }else{
     landDepth();
-    drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
+    if (sceneParts.ocean) drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
   }
-  DriftIce.draw(Cam.vp,Cam.pos,false);
-  LanternJellies.draw(W);
-  const lights = drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined);
-  // Opaque depth now rejects expensive sky/cloud samples behind the water and land.
-  drawVoyageSky(timer);
-  drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false);
+  if (sceneParts.effects) { DriftIce.draw(Cam.vp,Cam.pos,false); LanternJellies.draw(W); }
+  const lights = sceneParts.land ? drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined) : [];
+  if (sceneParts.sky) { drawVoyageSky(); drawLightning(Cam.vp,Cam.pos,RT.w,RT.h,false); }
   ElderGaze.testDepth();
-  drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
-  drawFilteredRigging(W,lightVP,lanternPos);
-  breakerLips.draw(W,oceanGridCenter,timer);
-  const mistResolved = drawSeaMist(W, timer);
-  const sceneResolved = CampFirePass.draw(mistResolved,timer);
-  drawSpindrift(W, timer);
-  breakerLips.drawSpray(W,timer);
-  gl.enable(gl.BLEND); gl.depthMask(false);
-  drawNavigationLights(W, lights, lanternPos);
-  drawRainAndSpray(W, omit);
+  if (sceneParts.sky) drawVeils(Cam.vp,Cam.pos,false,weatherVeil);
+  if (sceneParts.rigging) drawFilteredRigging(W,lightVP,lanternPos);
+  if (sceneParts.effects) breakerLips.draw(W,oceanGridCenter,timer);
+  // The sea mist and the camp fire read the resolved scene depth, which a pass cannot sample while drawing it: the scene
+  // pass ends here (its colour resolves as it does), the mist and fire composite onto the resolved colour, and the particles
+  // the baseline draws after them go on the single-sample target without clearing it (manual 5, steps 5 and 6).
+  if(resolved){
+    endPass();
+    resolveSceneDepth();
+    if(mist && sceneParts.mist) drawSeaMist(W, mist, timer);
+    if(fire && sceneParts.mist) CampFirePass.draw(fire, timer);
+    beginPass(RT.sceneFBO,{label:'scene late'});
+  }
+  if (sceneParts.effects) {
+    drawSpindrift(W, timer);
+    breakerLips.drawSpray(W,timer);
+    drawNavigationLights(W, lights, lanternPos);
+    drawRainAndSpray(W, omit, lanternPos);
+  }
+  endPass();
+  if(!resolved && readsDepth) resolveSceneDepth();
   timer?.begin('postProcess');
-  finishScene(W,sceneResolved);
+  finishScene(W);
   timer?.end();
+  submitCommands();
   return true;
 }
 
-export { drawVoyageFrame, mirrorProjectionScale, seaReflectionView };
+export { drawVoyageFrame, mirrorProjectionScale, sceneParts, seaReflectionView };

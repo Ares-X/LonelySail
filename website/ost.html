@@ -1,0 +1,31 @@
+<main class="album" id="main">
+  <header class="album-hero">
+    <div class="wrap album-spread">
+      <div class="album-intro">
+        <p class="album-kicker">{{EDITION}}</p>
+        <h1>{{ALBUM_TITLE}}</h1>
+        <p class="album-deck">{{DECK}}</p>
+        <dl class="album-facts">
+          <div><dt>{{COUNT_LABEL}}</dt><dd>{{TRACK_COUNT}}</dd></div>
+          <div><dt>{{DURATION_LABEL}}</dt><dd><time datetime="{{TOTAL_ISO}}">{{TOTAL}}</time></dd></div>
+        </dl>
+        <a class="album-jump" href="#tracklist">{{TRACKLIST}} <span aria-hidden="true">↓</span></a>
+      </div>
+      {{COVER}}
+    </div>
+  </header>
+  <div class="wrap album-content">
+    <section aria-labelledby="tracklist">
+      <h2 id="tracklist">{{TRACKLIST}}</h2>
+      <ol class="album-tracks" role="list">
+        {{TRACKS}}
+      </ol>
+    </section>
+    <aside class="album-note" aria-labelledby="about">
+      <h2 id="about">{{ABOUT}}</h2>
+      <p>{{SCORE_NOTE}}</p>
+      <p>{{LISTEN_NOTE}}</p>
+    </aside>
+  </div>
+  {{PLAYER}}
+</main>

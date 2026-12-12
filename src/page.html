@@ -8,7 +8,7 @@
 <link rel="canonical" href="https://lonelysail.app/">
 <link rel="icon" type="image/png" sizes="180x180" href="assets/ui/favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/ui/favicon.png">
-<meta name="description" content="一款可以自由航行的帆船游戏。掌舵穿过八片相连的海域，在港口捎信、在浅湾垂钓。">
+<meta name="description" content="《孤帆》是一款开放世界航海游戏。古老的海图、无名的岛屿与未曾归来的船；驶向未知的海，也可在风雨之外寻得安宁。">
 <!-- startup -->
 <!-- styles -->
 </head>
@@ -19,13 +19,20 @@
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
     <span id="departure-weather" hidden></span>
-    <!-- departure-passages -->
     <div id="departure-bearing" aria-hidden="true"><span class="cover-compass"></span></div>
     <div id="departure-name"><h1 id="departure-title">孤帆</h1><span lang="en">LonelySail</span></div>
-    <p id="departure-intro">从起航港驶向八片海域。<br>去邻港捎信，或在浅湾收帆垂钓。</p>
+    <p id="departure-intro">远处的灯塔守着归港的船。<br>再往外，便是你未曾见过的海。</p>
     <noscript><p id="boot-noscript">请启用浏览器的 JavaScript，然后刷新页面启航。</p></noscript>
     <div id="departure-actions">
-      <button id="launch" type="button" title="启航并开启声音">启航 <span aria-hidden="true">→</span></button>
+      <div class="departure-resume">
+        <button id="launch" type="button" title="启航并开启声音">启航 <span aria-hidden="true">→</span></button>
+        <button id="continue-hardcore" class="departure-choice" type="button" hidden>继续硬核航程<small>一条命</small></button>
+      </div>
+      <div class="departure-modes" role="group" aria-label="其他开局">
+        <button id="new-game" class="departure-choice" type="button" aria-haspopup="dialog" hidden>开始新游戏<small>旧档先备份</small></button>
+        <button id="free-mode" class="departure-choice" type="button" hidden>自由模式<small>任选船只、天气与时辰</small></button>
+        <button id="hardcore-mode" class="departure-choice" type="button" hidden>硬核模式<small>一条命，沉船即清档</small></button>
+      </div>
       <button id="keeper-call" class="hud-button" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#i-sealed-letter"/></svg>灯岬来信</button>
     </div>
     <p id="launch-hint"><span class="key-hint"><kbd>A</kbd> <kbd>D</kbd> 掌舵 <span class="hint-separator">·</span> <kbd>W</kbd> <kbd>S</kbd> 加减速</span><span class="touch-hint">左手拖舵转向 <span class="hint-separator">·</span> 右下「帆装」升降帆</span></p>
@@ -36,10 +43,12 @@
       <span id="boot-status" role="status" aria-live="polite" aria-atomic="true">正在读取航海资料</span>
       <span id="boot-percent" aria-hidden="true" hidden></span>
       <progress id="boot-progress" aria-label="海景准备进度"></progress>
+      <p id="boot-quote">从远方看去，每一盏灯都像是故乡。</p>
       <button id="boot-reload" type="button">重新加载</button>
     </div>
     <!-- discover-link -->
   </div>
+  <!-- departure-passages -->
   <header id="masthead"><strong id="deck-location">起航港</strong><span id="deck-log"><bdi id="deck-vessel"></bdi><span class="sep" aria-hidden="true">·</span><span id="clock-read"></span><span class="sep" aria-hidden="true">·</span><span id="weather-read"></span></span></header>
   <div id="compass" role="group" aria-label="航向">
     <div id="compass-tape" aria-hidden="true"><div id="compass-scale"></div><i id="course-mark" class="compass-mark" hidden></i><i id="wind-mark" class="compass-mark" hidden></i><i id="wave-mark" class="compass-mark" hidden></i></div>
@@ -49,11 +58,14 @@
     <a id="practice-return" class="hud-button" href="?" hidden>正式航程</a>
     <button type="button" id="temple-look" class="hud-button" hidden title="潜入海底（V）"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">潜入海底</span><span class="shortcut" aria-hidden="true">V</span></button>
     <button type="button" id="fish-view" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span class="tool-label">船尾视角</span><span class="shortcut" aria-hidden="true">C</span></button>
+    <button type="button" id="free-open" class="hud-button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span class="tool-label">自由</span></button>
     <button type="button" id="chart-open" class="hud-button" aria-haspopup="dialog" title="海图（G）"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span class="tool-label">海图</span> <kbd class="shortcut" aria-hidden="true">G</kbd></button>
     <button type="button" id="fish-open" class="hud-button" aria-pressed="false" title="船钓（F）"><svg class="icon" aria-hidden="true"><use href="#i-fish-rod"/></svg><span class="fish-nav-label">钓鱼</span><span class="shortcut" aria-hidden="true">F</span></button>
     <button type="button" id="port-open" class="hud-button" aria-haspopup="dialog" title="港务与手记（K）"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span class="tool-label">港务</span> <kbd class="shortcut" aria-hidden="true">K</kbd></button>
+    <div id="story-people"></div>
     <button type="button" id="deck-tools-toggle" class="hud-button" popovertarget="deck-tools" aria-controls="deck-tools" aria-expanded="false" title="船坞、甲板活动、望远镜、试航和手册"><svg class="icon" aria-hidden="true"><use href="#i-deck-tools"/></svg><span class="tool-label">航具</span></button>
   </nav>
+  <button type="button" id="telemetry-corner" aria-pressed="false" aria-label="性能诊断" title="性能诊断：帧率与耗时">性能</button>
   <div id="deck-tools" popover="auto" role="group" aria-label="航具">
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
     <button type="button" id="anchor-drop" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span>抛锚</span></button>
@@ -66,6 +78,7 @@
     <button type="button" id="help-open" class="hud-button" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span class="tool-label">航海手册</span> <kbd class="shortcut" aria-hidden="true">H</kbd></button>
   </div>
   <div id="sail-orders"><div id="route" class="hud-card" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
+    <section id="rain-lighthouse-guide" class="hud-card" aria-label="雨中的灯塔试航" hidden><strong id="rain-guide-title">雨中的灯塔 · 序章试航</strong><p id="rain-guide-words" role="status">看远处的灯塔。你可以随时结束独立试航。</p></section>
     <div id="quay-reply" class="hud-card" role="status" hidden><span></span><small></small></div>
     <section id="anchor-watch" class="hud-card" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="shore-land" type="button" hidden>登岸</button><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
     <p id="shore-approach" class="hud-card" hidden>林边有处营地。收帆减速，在沙底抛锚可登岸。</p>
@@ -90,7 +103,7 @@
         <div class="trial-body"><canvas id="trial-plot" width="168" height="118" aria-label="北向上。船形箭头为本船，亮色横线为当前旗门，青线为本次航迹"></canvas><div><div id="trial-fix"></div><p id="trial-tip"></p></div></div><button id="trial-again" type="button" hidden>再跑一趟</button>
       </div>
     </section>
-    <section id="fog-watch" class="hud-card" aria-label="雾里回灯岬" hidden><div class="fog-watch-head"><strong id="fog-watch-title" tabindex="-1"></strong><button type="button" id="fog-glance" aria-label="望向同行渔船" aria-pressed="false" title="望向同行渔船，片刻后回到原视角" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>望船</button></div><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
+    <section id="fog-watch" class="hud-card" aria-label="雾里的赭帆" hidden><div class="fog-watch-head"><strong id="fog-watch-title" tabindex="-1"></strong><button type="button" id="fog-glance" aria-label="望向同行渔船" aria-pressed="false" title="望向同行渔船，片刻后回到原视角" hidden><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg>望船</button></div><p id="fog-watch-words"></p><div id="fog-watch-actions"></div></section>
     <section id="mail-watch" class="hud-card" hidden aria-label="海上邮班">
       <header><svg class="icon" aria-hidden="true"><use href="#pi-compass"/></svg><strong id="mail-heading"></strong><button type="button" id="mail-fold" aria-expanded="true" aria-controls="mail-controls" aria-label="收起邮艇提示">收起</button></header>
       <div id="mail-controls">
@@ -143,7 +156,7 @@
     <div id="helm-read"></div>
     <div id="rig-controls" role="group" aria-label="帆装控制" hidden>
       <div id="rig-read"><button id="trim-mode" type="button" title="切换自动与手动调帆（R）"></button><div></div></div>
-      <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="轻点升帆，按住前进">前进</button><button type="button" data-steer="KeyS" aria-label="降帆减速">降帆</button></div>
+      <div id="sheet-controls" aria-label="手动调帆"><button type="button" data-steer="KeyQ" aria-label="按住收紧帆索">收索</button><button type="button" data-steer="KeyE" aria-label="按住放松帆索">松索</button><button type="button" data-steer="KeyW" aria-label="按住升帆">升帆</button><button type="button" data-steer="KeyS" aria-label="降帆减速">降帆</button></div>
     </div>
     <div id="sail-hands"><button id="rig-toggle" type="button" aria-expanded="false" aria-controls="rig-controls">帆装 <span aria-hidden="true">⌃</span></button>
       <button type="button" id="spill-wind" data-steer="KeyX" aria-pressed="false" aria-keyshortcuts="X" title="按住临时卸风，松手重新吃风">按住卸风 <span class="shortcut">X</span></button></div></section>
@@ -154,6 +167,7 @@
   <div class="fish-logline"><span id="fish-water"></span><div class="fish-tools"><button type="button" id="fish-kit" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>钓具</button><button type="button" id="fish-journal" aria-haspopup="dialog" title="翻开鱼类图鉴"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>图鉴</button></div></div>
   <div class="fish-heading"><h2 id="fish-stage" aria-live="polite" aria-atomic="true"></h2><span id="fish-reading"></span></div>
   <span id="fish-rig"></span>
+  <p id="fish-first-bite" role="status" hidden></p>
   <div class="fish-instruction"><p id="fish-message"></p>
     <button id="fish-land" type="button" aria-keyshortcuts="N" hidden><span>抄网</span><kbd aria-hidden="true">N</kbd></button>
   </div>
@@ -178,6 +192,7 @@
 </section>
 <!-- include views/shore.html -->
 <!-- include views/mail-paper.html -->
+<!-- include views/story-dialogue.html -->
 <!-- include views/fish-book.html -->
 </div>
 <!-- Urgent navigational warnings remain visible even with the cinematic HUD hidden. -->
@@ -185,8 +200,8 @@
 <button type="button" class="hud-button" id="deck-show-hud">显示界面</button>
 <template id="keeper-letter">
   <article class="keeper-letter">
-    <div><h3 id="keeper-subject">给灯岬捎一盏灯</h3>
-      <blockquote>昨晚有船摸黑进港，我提着风灯在桥头站了半宿。驳船上有一箱给栈桥备的引航灯。船长，路过时能帮我捎来吗？</blockquote>
+    <div><h3 id="keeper-subject">灯岬的来信</h3>
+      <blockquote>昨夜有条船摸黑进港，我提着风灯在栈桥等了半宿。<br><br>驳船上有一箱引航灯。若你往灯岬来，烦你带上。夜里回来的船用得着。</blockquote>
       <cite>灯岬栈桥　阿岚</cite>
     </div>
     <span class="cargo-art" data-goods="lens" aria-hidden="true"><svg class="office-icon" viewBox="0 0 24 24"><use href="#pi-crate"/></svg></span>
@@ -240,13 +255,14 @@
 <!-- include views/icons.html -->
 <!-- include views/decision.html -->
 <dialog id="wreck-report" aria-labelledby="wreck-title">
-  <p id="wreck-badge" hidden></p>
   <h2 id="wreck-title">沉船</h2>
-  <p id="wreck-reason"></p><p id="wreck-loss"></p>
+  <p id="wreck-reason"></p>
+  <p id="wreck-badge" hidden></p><p id="wreck-loss"></p>
   <button type="button" class="hud-button" id="wreck-return">返回港口</button>
 </dialog>
 <!-- include views/fleet.html -->
 <!-- include views/chart.html -->
+<!-- include views/free-sail.html -->
 <!-- include views/sea-bottles.html -->
 <!-- include views/help.html -->
 <!-- Chart.draw requests each plate when its map view is first opened. -->

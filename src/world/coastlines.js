@@ -3,9 +3,8 @@ import {
   DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
   sleeperBank, tabletSite
 } from './geography.js';
-import { gl } from '../render/context.js';
 import { inView, TAU, add3, angWrap, clamp, cross3, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
-import { makeVAO, setU } from '../render/webgl.js';
+import { bindTexture, linear, makeIndex, makeMesh, makeTexture, setU, writeTexture } from '../render/gpu.js';
 import { sleeperEye, sleeperNeck, sleeperSight } from '../shaders/undersea.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from './waves.js';
@@ -174,10 +173,8 @@ function coastalSurvey(I,visual=true){
 function releaseDistantSurveys(x,z,reach){
   for(const [key,s] of coastalSurveys){
     if(Math.hypot(Globe.dx(s.I.x-x),s.I.z-z)<reach+s.I.R*1.65)continue;
-    for(const tile of s.tiles)if(tile){
-      pendingCoastalTiles.delete(tile);
-      if(tile.texture)gl.deleteTexture(tile.texture);
-    }
+    // Their textures go with the last reference: the GPU may still be reading one in this frame's commands.
+    for(const tile of s.tiles)if(tile)pendingCoastalTiles.delete(tile);
     coastalSurveys.delete(key);
   }
 }
@@ -398,15 +395,8 @@ function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
     if(tile.row<tile.n){setU(P,'uReliefSurvey',[0,0,0,0]);return false;}
   }
   if(!tile.texture){
-    gl.activeTexture(gl.TEXTURE14);
-    tile.texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tile.texture);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,tile.n,tile.n,0,gl.RG,gl.UNSIGNED_BYTE,tile.bytes);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);tile.bytes=null;
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    tile.texture=makeTexture({label:'岸线地形',size:[tile.n,tile.n],format:'rg8unorm',filter:{...linear}});
+    writeTexture(tile.texture,tile.bytes,[tile.n,tile.n]);tile.bytes=null;
   }
   // A second tile can finish during the first fade on a fast approach.
   if(s.previous!==s.active && frameTime-s.changed<380)tile=s.active;
@@ -414,8 +404,7 @@ function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
     s.previous=s.active || tile; s.active=tile; s.changed=frameTime;
   }
   const blend=s.previous===tile?1:smooth(0,380,frameTime-s.changed);
-  gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,s.previous.texture);
-  gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,tile.texture);
+  bindTexture(P,'uLastReliefMap',s.previous.texture); bindTexture(P,'uIslandReliefMap',tile.texture);
   const spacing=s.span/s.cells*lerp(s.previous.step,tile.step,blend);
   setU(P,'uReliefSurvey',[tile.uv,spacing,s.floor,s.range]);
   setU(P,'uReliefBlend',[s.previous.uv,blend]);
@@ -794,8 +783,15 @@ function* iceShelfSamples(I,seg,pos,front){
   }
   return samples;
 }
+// The island vertex shader reads six attributes. A mesh without one of them reads WebGL's constant default (0, 0, 0, 1).
+// Relief patches carry their placement and geomorph (locations 4 and 5) per instance.
+const reliefInstances=[{loc:4,size:4},{loc:5,size:4}];
+function islandAttributes(attributes,relief=false){
+  const slots=[[1,4],[2,2],[3,4],...relief?[]:[[4,4],[5,4]]];
+  return [...attributes,...slots.filter(([loc])=>!attributes.some(a=>a.loc===loc)).map(([loc,size])=>({loc,size,constant:[0,0,0,1].slice(0,size)}))];
+}
 // The shoreline and slope attributes are local to each island, but every grid
-// with the same ring and sector counts joins exactly the same triangles.
+// with the same ring and sector counts joins exactly the same triangles: one shared index list per count, kept for good.
 const islandTopologies = new Map();
 function* islandMeshRows(seg, rings, survey, parent=null, retainGrid=false) {
   const rho = [];
@@ -883,14 +879,8 @@ function* islandMeshRows(seg, rings, survey, parent=null, retainGrid=false) {
   }
   // Another island may have finished streaming this topology during a yield.
   let topology=islandTopologies.get(key);
-  const m=makeVAO(attributes,topology?null:indices,topology?.buffer);
-  if(!topology){
-    topology={key,buffer:m.ib,users:0};
-    islandTopologies.set(key,topology);
-  }
-  topology.users++;
-  m.topology=topology; m.count=count;
-  m.indexType=narrow?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT;
+  if(!topology)islandTopologies.set(key,topology=makeIndex(indices));
+  const m=makeMesh(islandAttributes(attributes),topology);
   if(retainGrid) m.iceGrid={seg,rows,inlandRows,offshoreStart,pos:attributes[0].data,samples:attributes[1].data};
   return m;
 }
@@ -1367,17 +1357,7 @@ function releaseDistantScenery(x,z){
   for(const [key,entry] of nearbyScenery){
     if(Math.hypot(Globe.dx(entry.x-x),entry.z-z)<entry.keepRange)continue;
     pendingScenery.delete(entry);
-    const m=entry.mesh;
-    if(m){
-      gl.deleteVertexArray(m.vao);
-      for(const buffer of Object.values(m.bufs))gl.deleteBuffer(buffer);
-      if(m.topology){
-        if(--m.topology.users===0){
-          gl.deleteBuffer(m.ib);
-          islandTopologies.delete(m.topology.key);
-        }
-      }else if(m.ib)gl.deleteBuffer(m.ib);
-    }
+    // The mesh's buffers go with its last reference; the GPU may still be reading them.
     nearbyScenery.delete(key);
   }
 }
@@ -1566,4 +1546,7 @@ function* buildGroveWood(I,branches){
   return I.groveWood;
 }
 
-export { ISL_CELL, Islands, SleeperPassage, addIslandScrub, bindCoastalSurvey, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+// Queued and resident coastal work, for the diagnostic panel (#435).
+const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
+  shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
+export { ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

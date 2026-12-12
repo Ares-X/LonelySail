@@ -15,29 +15,25 @@ async function wildlifeUploads(page) {
     const fish=sailQA.Fish,birds=sailQA.Birds;
     fish.spawn(1); birds.morningPass();
     for(let i=0;i<16;i++) sailQA.step(1/30);
-    const upload=sailQA.gl.bufferSubData;
-    let fishWrites=0,birdWrites=0,sprayWrites=0;
-    sailQA.gl.bufferSubData=function(...args){
-      const data=args[2];
-      if(data===fish.poses)fishWrites++;
-      if(data===birds.soup.P)birdWrites++;
-      if(data===sailQA.Spray.p || data===sailQA.Spray.sz || data===sailQA.Spray.v)sprayWrites++;
-      return upload.apply(this,args);
+    const queue=sailQA.device.queue,writeBuffer=queue.writeBuffer,prepare=fish.prepareInstances;
+    let fishPacks=0,birdWrites=0;
+    queue.writeBuffer=function(...args){
+      if(args[2]===birds.soup.P)birdWrites++;
+      return writeBuffer.apply(this,args);
     };
+    fish.prepareInstances=function(){fishPacks++;return prepare.call(this);};
     try{
       for(let i=0;i<4;i++) sailQA.step(1/40,i===3?.1:0);
-      const simulated=[fishWrites,birdWrites,sprayWrites];
+      const simulated=[fishPacks,birdWrites];
       sailQA.render();
-      const firstSprayWrites=sprayWrites;
       sailQA.render();
-      return {simulated,firstSprayWrites,drawn:[fishWrites,birdWrites,sprayWrites],live:fish.count,glError:sailQA.gl.getError()};
-    } finally {sailQA.gl.bufferSubData=upload;}
+      return {simulated,drawn:[fishPacks,birdWrites],live:fish.count,halted:sailQA.runtimeHalted};
+    } finally {queue.writeBuffer=writeBuffer;fish.prepareInstances=prepare;}
   });
-  assert.ok(counts.live>0 && counts.glError===0,JSON.stringify(counts));
-  assert.deepEqual(counts.simulated,[0,0,0],'substeps retain wildlife and spray on the CPU');
-  assert.equal(counts.drawn[0],1,'fish share one pose upload across all draws of the same state');
+  assert.ok(counts.live>0 && counts.halted===false,JSON.stringify(counts));
+  assert.deepEqual(counts.simulated,[0,0],'substeps retain wildlife on the CPU');
+  assert.equal(counts.drawn[0],1,'fish poses are packed once for every render of the same state');
   assert.equal(counts.drawn[1],1,'birds share one mesh across all draws of the same state');
-  assert.equal(counts.drawn[2],counts.firstSprayWrites,'unchanged spray is reused on the second draw');
 }
 
 async function passage(page, interval, rate) {
@@ -103,7 +99,7 @@ async function passage(page, interval, rate) {
     }
     sailQA.simulateVoyage=simulate; sailQA.presentVoyage=present; sailQA.updateBoat=updateBoat; sailQA.Sky.updateLighting=lighting;
     performance.now=workClock;
-    result.errors=[sailQA.gl.getError(),document.getElementById('err').textContent];
+    result.errors=[sailQA.runtimeHalted,document.getElementById('err').textContent];
     return result;
   },interval);
   await resetVoyage(page);
@@ -140,13 +136,13 @@ async function cpuBudget(page) {
       const advanced=sailQA.S.simT-start;
       const limited={steps,presentations,advanced};
       window.nextSailingFrame(now+5516);
-      return {...limited,recovery:sailQA.S.simT-start-advanced,gl:sailQA.gl.getError()};
+      return {...limited,recovery:sailQA.S.simT-start-advanced,halted:sailQA.runtimeHalted};
     } finally {
       performance.now=workClock; sailQA.simulateVoyage=simulate; sailQA.presentVoyage=present;
     }
   });
   assert.ok(result.steps===1 && result.presentations===1 && Math.abs(result.advanced-.04)<1e-6,JSON.stringify(result));
-  assert.ok(Math.abs(result.recovery-.016)<1e-6 && result.gl===0,JSON.stringify(result));
+  assert.ok(Math.abs(result.recovery-.016)<1e-6 && result.halted===false,JSON.stringify(result));
 }
 
 async function idleBudget(page,mode) {
@@ -181,7 +177,7 @@ async function idleBudget(page,mode) {
       const idle=[tick(ms),tick(ms),tick(ms)];
       const isolated=tick(1500);
       const recovered=tick(10);
-      return {busy,idle,warned,message,isolated,recovered,slowAfterRecovery:sailQA.S.clockSlowed,gl:sailQA.gl.getError()};
+      return {busy,idle,warned,message,isolated,recovered,slowAfterRecovery:sailQA.S.clockSlowed,halted:sailQA.runtimeHalted};
     } finally {
       performance.now=clock; sailQA.simulateVoyage=simulate; sailQA.render=draw;
     }
@@ -190,7 +186,7 @@ async function idleBudget(page,mode) {
   assert.ok(result.busy.every(t=>near(t,.04)) && result.warned,JSON.stringify(result));
   if(fishing) assert.match(result.message,/帧率过低，动作暂时放慢/);
   assert.ok(near(result.idle[0],.04) && result.idle.slice(1).every(t=>near(t,.08)),JSON.stringify(result));
-  assert.ok(near(result.isolated,.04) && near(result.recovered,fast?.03:.01) && !result.slowAfterRecovery && !result.gl,JSON.stringify(result));
+  assert.ok(near(result.isolated,.04) && near(result.recovered,fast?.03:.01) && !result.slowAfterRecovery && !result.halted,JSON.stringify(result));
   console.log(mode+' under budget pressure, busy and idle simulation rates:',
     (result.busy[2]*1000/ms).toFixed(2),(result.idle[2]*1000/ms).toFixed(2));
 }
@@ -209,13 +205,13 @@ async function stalledSounding(page) {
       depths.push(sailQA.FishingLead.depth);
     }
     return {depths,seconds:sailQA.S.simT-before,reading:sailQA.byId('fish-reading').textContent,message:sailQA.byId('fish-message').textContent,
-      stage:sailQA.FishingLead.stage,marks:sailQA.FishingLead.marks.length,gl:sailQA.gl.getError()};
+      stage:sailQA.FishingLead.stage,marks:sailQA.FishingLead.marks.length,halted:sailQA.runtimeHalted};
   });
   assert.ok(result.depths.at(-1)>0 && result.depths.some((depth,i)=>depth>0 && depth>result.depths[i-1]),JSON.stringify(result));
   assert.ok(result.seconds>0 && result.seconds<=3.500001 && result.marks<=1,JSON.stringify(result));
   assert.match(result.reading,/放线 [1-9]\d*\.\d 米/);
   assert.match(result.message,/帧率过低，动作暂时放慢/);
-  assert.equal(result.gl,0);
+  assert.equal(result.halted,false);
   console.log('sounding with 5.5 s frames:',result.depths.map(d=>d.toFixed(2)).join(' → '),'m');
   if (process.env.FRAME_PACING_SCREENSHOT) await page.screenshot({path:process.env.FRAME_PACING_SCREENSHOT});
 }
@@ -247,9 +243,9 @@ async function stalledPilot(page, rate) {
     const paused=sailQA.S.simT-t;
     window.nextSailingFrame(now+=16);
     return {frames,ground,paused,resumed:sailQA.S.simT-t,measured:sailQA.PassagePilot.measuredRate,
-      metres:sailQA.S.dist-before,pilot:!!sailQA.PassagePilot.target,gl:sailQA.gl.getError()};
+      metres:sailQA.S.dist-before,pilot:!!sailQA.PassagePilot.target,halted:sailQA.runtimeHalted};
   });
-  assert.ok(result.pilot && result.metres>1 && result.ground===0 && result.gl===0,JSON.stringify(result));
+  assert.ok(result.pilot && result.metres>1 && result.ground===0 && result.halted===false,JSON.stringify(result));
   assert.ok(result.frames.every(f=>f.advance>0 && f.advance<=Math.min(1.2,f.ms/1000*rate)+1e-6),JSON.stringify(result));
   assert.ok(result.frames.every(f=>f.rate===rate),JSON.stringify(result));
   assert.ok(result.measured>0 && result.measured<rate && result.paused===0 && result.resumed>0,JSON.stringify(result));
@@ -339,7 +335,7 @@ async function modalTransitions(page) {
         assert.ok(r.longSteps.every(dt=>dt>0 && dt<=(rate===3?.750001:.500001)),JSON.stringify(r));
         assert.ok(r.longClock>0 && r.longDistance>.2 && r.slowNotice && !r.recoveryNotice,JSON.stringify(r));
         assert.ok(Math.abs(r.recovered-.1*rate)<1e-6,JSON.stringify(r));
-        assert.deepEqual(r.errors,[0,'']); if (ms<=250 || rate===1) distances.push(r.metres);
+        assert.deepEqual(r.errors,[false,'']); if (ms<=250 || rate===1) distances.push(r.metres);
         if(ms===50){
           assert.ok(Math.abs(r.turn.held-.4)<1e-6 && r.turn.angle>0,JSON.stringify(r.turn));
           if(rate===3) fastTurn=r.turn.angle;

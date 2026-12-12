@@ -84,7 +84,7 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
       sailQA.frame(now);sailQA.frame(now+300);sailQA.frame(now+600);
       sailQA.PassagePilot.sync();
       return {pace:(sailQA.S.simT-before)/.6,label:sailQA.byId('passage-helm').textContent,running:!!sailQA.PassagePilot.target,
-        target:sailQA.byId('passage-rate').selectedOptions[0].textContent,gl:sailQA.gl.getError()};
+        target:sailQA.byId('passage-rate').selectedOptions[0].textContent};
     });
     console.log({stationary,pan,sailing});
     assert.equal(stationary,0,'unchanged helm and chart fields preserve their DOM nodes');
@@ -92,6 +92,6 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
     assert.ok(sailing.running && sailing.pace>0 && sailing.pace<24);
     assert.ok(sailing.label.includes(Number(sailing.pace.toFixed(1))+'×'),sailing.label);
     assert.match(sailing.target,/最高.*24/);
-    assert.equal(sailing.gl,0);assert.deepEqual(errors,[]);
+    assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

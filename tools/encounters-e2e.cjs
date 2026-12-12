@@ -90,9 +90,9 @@ const stats=page=>page.evaluate(()=>sailQA.EncounterWatch.network.inspectPeerPat
       sailQA.Cam.near=.1;
       sailQA.Cam.updateMatrices(sailQA.RT.w/sailQA.RT.h);
       sailQA.render();
-      return [sailQA.EncounterVessel.visible,sailQA.gl.getError()];
+      return sailQA.EncounterVessel.visible;
     });
-    assert.deepEqual(drawn,[true,0]);
+    assert.equal(drawn,true);
     if (captures) {
       fs.mkdirSync(captures,{recursive:true});
       await a.screenshot({path:path.join(captures,'lonelysail-encounter-at-seam.png')});

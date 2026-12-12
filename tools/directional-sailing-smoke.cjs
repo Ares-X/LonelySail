@@ -52,7 +52,7 @@ async function measure(page, kind, degrees) {
       if (frame % 12 === 0) yaw.push(sailQA.Boat.yawRate / dt);
     }
     sailQA.render();
-    if (sailQA.gl.getError() || sailQA.gl.isContextLost()) throw Error('WebGL error');
+    if (sailQA.runtimeHalted) throw Error('Voyage halted');
     return {
       heel: sailQA.Boat.roll,
       jib: sailQA.Boat.sailLoads.find(p => p.sail.rig === 'jib').billow,
@@ -91,15 +91,14 @@ async function main() {
       function pressure(speed, yaw = 0, wet = true) {
         sailQA.Boat.u = speed; sailQA.Boat.yawRate = yaw; sailQA.Boat.waterborne = wet;
         sailQA.Trail.update(0, sailQA.S.simT); sailQA.render();
-        return [...sailQA.gl.getUniform(sailQA.PR.ocean.p, sailQA.PR.ocean.u.uSternHead)];
+        return [...sailQA.Trail.sternHead];
       }
       return {ahead:pressure(3), port:pressure(3,.25), starboard:pressure(3,-.25),
-        stopped:pressure(0), backing:pressure(-2), dry:pressure(3,0,false), error:sailQA.gl.getError()};
+        stopped:pressure(0), backing:pressure(-2), dry:pressure(3,0,false)};
     });
     assert.ok(stern.ahead.every(head => head > 0) && stern.port[0] < stern.port[1]);
     assert.deepEqual(stern.port, stern.starboard.slice().reverse(), 'mirrored turns exchange stern loads');
     for (const state of ['stopped','backing','dry']) assert.deepEqual(stern[state], [0,0], state);
-    assert.equal(stern.error, 0);
     assert.deepEqual(errors, []);
     console.log('Directional sail loads, heel, pitch encounter frequency and quartering-wave yaw passed.');
   } finally {

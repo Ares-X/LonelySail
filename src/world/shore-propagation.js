@@ -1,4 +1,4 @@
-import { gl } from '../render/context.js';
+import { bindTexture, makeTexture, setU, writeTexture } from '../render/gpu.js';
 import { Globe } from './geography.js';
 import { clamp, lerp, smooth } from '../core/math.js';
 import { SHORE_RAY_LAYERS, SHORE_RAY_SIZE } from '../shaders/shore-propagation.js';
@@ -16,14 +16,7 @@ const ShorePropagation={
   queue(I,layer,bed,bedSize,bedSpan){
     if(!this.texture){
       this.data=new Float32Array(4*SHORE_RAY_SIZE**2*SHORE_RAY_LAYERS);
-      const old=gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY);
-      this.texture=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.texture);
-      gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.RGBA16F,SHORE_RAY_SIZE,SHORE_RAY_SIZE,SHORE_RAY_LAYERS);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY,old);
+      this.texture=makeTexture({label:'岸波传播',size:[SHORE_RAY_SIZE,SHORE_RAY_SIZE,SHORE_RAY_LAYERS],format:'rgba16float',view:'2d-array'});
     }
     const site={x:I.x,z:I.z,span:2.4*I.R,ready:false,start:0};
     this.sites[layer]=site;this.originX=NaN;
@@ -50,10 +43,8 @@ const ShorePropagation={
       yield;
     }
     yield* solveShoreField(depth,n,step,kDeep,output);
-    const previous=gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.texture);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,layer,n,n,1,gl.RGBA,gl.FLOAT,output);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY,previous);
+    // The texture stores half floats; WebGL converted the 32-bit values on upload.
+    writeTexture(this.texture,new Float16Array(output),[n,n,1],[0,0,layer]);
     site.start=scenePresented?S.simT:-Infinity;site.ready=true;
   },
   locate(){
@@ -68,15 +59,14 @@ const ShorePropagation={
     }
   },
   bind(P){
-    if(!P.u.uShoreTravel)return;
+    if(!P.u.uShoreRays)return;
     this.locate();
     for(let i=0;i<this.sites.length;i++){
       const s=this.sites[i],p=4*i;
       this.uniforms[p]=s.localX;this.uniforms[p+1]=s.localZ;this.uniforms[p+2]=1/s.span;
       this.uniforms[p+3]=s.ready?smooth(0,1,S.simT-s.start):0;
     }
-    gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.texture);gl.activeTexture(gl.TEXTURE0);
-    gl.uniform1i(P.u.uShoreTravel,14);gl.uniform4fv(P.u.uShoreRays,this.uniforms);
+    bindTexture(P,'uShoreTravel',this.texture);setU(P,'uShoreRays',this.uniforms);
   },
   at(x,z,out){
     this.locate();

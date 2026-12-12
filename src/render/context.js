@@ -1,47 +1,50 @@
-import { preparedVoyageContext, showError } from '../startup/cover-state.js';
+import { bootRoot, preparedGraphics, retryOnWebGL2 } from '../startup/cover-state.js';
+import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 
-/* ---------------- GL helpers ---------------- */
+/* ---------------- GPU device ---------------- */
+// The page shell opened the device before this script ran (src/startup/cover.js): WebGPU, or WebGL2 where WebGPU is
+// missing or failed. graphics: {api, ...} as the backend of src/render/gpu.js takes it, plus what the rest of the game
+// knows of the device whichever API draws: adapterInfo (vendor, architecture, device, description), maxTextureSize, and
+// deviceLost, a promise that settles with {reason, message} if the device is lost.
 const canvas = document.getElementById('c');
-// Depth lives on the scene and shadow targets; the final canvas pass only writes colour.
-// The separate watch-only page has no previous voyage to recover.
-const gl = preparedVoyageContext?.() ?? canvas.getContext('webgl2', {
-  antialias:false,alpha:false,depth:false,powerPreference:'high-performance',preserveDrawingBuffer:false
-});
-if (!gl) { showError('当前无法建立 WebGL 2 图形上下文。请检查浏览器的硬件加速和显卡状态后刷新。'); throw new Error('no webgl2'); }
-const HAS_FLOAT = !!gl.getExtension('EXT_color_buffer_float');
-gl.getExtension('OES_texture_float_linear');
-// Read the coast's filtering limit while nothing is queued. A capability query waits
-// for the GL work already submitted, so it must not sit behind the startup uploads.
-const anisotropy=gl.getExtension('EXT_texture_filter_anisotropic');
-const coastAnisotropy=anisotropy ? Object.freeze({
-  pname: anisotropy.TEXTURE_MAX_ANISOTROPY_EXT,
-  level: Math.min(4,gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT))
-}) : null;
+const prepared = preparedGraphics();
+const graphics = prepared.api === 'webgl2' ? webgl2Graphics(prepared) : webgpuGraphics(prepared);
+function webgpuGraphics({adapter, device}) {
+  // A validation or out-of-memory error from any command, a WGSL error among them. Only the first report counts: what
+  // follows it (a rejected pipeline, a draw with an invalid object) is its consequence. While the voyage is still
+  // starting, the tab reloads on WebGL2 instead.
+  device.addEventListener('uncapturederror', ({error}) => {
+    // A GPUError is not an Error: it has a message and no text form of its own.
+    const cause = `${error.constructor.name}: ${error.message}`;
+    if (!runtimeHalted && !(bootRoot.dataset.boot === 'loading' && retryOnWebGL2(cause))) haltVoyage('显卡报告了绘制错误。请刷新页面重试。', cause);
+  });
+  // Depth lives on the scene and shadow targets; the final canvas pass only writes colour.
+  const canvasContext = canvas.getContext('webgpu'), canvasFormat = navigator.gpu.getPreferredCanvasFormat();
+  canvasContext.configure({device, format:canvasFormat, alphaMode:'opaque'});
+  return {api:'webgpu', adapter, device, canvasContext, canvasFormat, adapterInfo:adapter.info,
+    maxTextureSize:device.limits.maxTextureDimension2D, deviceLost:device.lost};
+}
+// The renderer's name comes from WEBGL_debug_renderer_info where the browser gives it ("Apple GPU" on iOS).
+function webgl2Graphics({gl, glsl, fallbackReason}) {
+  const named = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER), vendor = gl.getParameter(named ? named.UNMASKED_VENDOR_WEBGL : gl.VENDOR);
+  const deviceLost = new Promise(resolve => canvas.addEventListener('webglcontextlost', () => resolve({reason:'unknown', message:'WebGL2 context lost'}), {once:true}));
+  return {api:'webgl2', gl, glsl, fallbackReason, canvasFormat:'rgba8unorm', deviceLost, maxTextureSize:gl.getParameter(gl.MAX_TEXTURE_SIZE),
+    adapterInfo:{vendor:vendor.toLowerCase().split(/[\s,]/)[0], architecture:'', device:'', description:renderer, isFallbackAdapter:/swiftshader|llvmpipe|software/i.test(renderer)}};
+}
+const {adapterInfo, maxTextureSize, deviceLost} = graphics;
+// The WebGPU device and canvas context, for the local probes (tools/qa-bindings.cjs); undefined on WebGL2.
+const {device, canvasContext} = graphics;
+// Scene colour is linear half-float, multisampled or not (8-bit on a WebGL2 device that cannot draw half floats).
+const COLOR_FORMAT = 'rgba16float', DEPTH_FORMAT = 'depth24plus';
+// The dock preview cards: 8-bit sRGB colour and 16-bit depth, as the baseline's renderbuffers.
+const DOCK_COLOR_FORMAT = 'rgba8unorm-srgb', DOCK_DEPTH_FORMAT = 'depth16unorm';
 
-const COLOR_FORMAT = HAS_FLOAT ? gl.RGBA16F : gl.SRGB8_ALPHA8;
-const COLOR_FORMAT_NAME = HAS_FLOAT ? 'RGBA16F' : 'SRGB8_ALPHA8';
-const COLOR_STORAGE = HAS_FLOAT ? '' : 'layout(std140) uniform ColorStorage { vec3 storageScale; };\n';
-const colorStorageBinding = 5, colorStorage = HAS_FLOAT ? null : gl.createBuffer();
-// RGB write scale, scene read scale, cached sky read scale, then std140 padding.
+// Scene colour is stored as drawn, so storage scaling is the identity; the props shaders still read it.
+const COLOR_FORMAT_NAME = 'RGBA16F';
 const storageScale = new Float32Array([1,1,1,0]);
-if (colorStorage) {
-  gl.bindBuffer(gl.UNIFORM_BUFFER,colorStorage);
-  gl.bufferData(gl.UNIFORM_BUFFER,storageScale,gl.DYNAMIC_DRAW);
-  gl.bindBufferBase(gl.UNIFORM_BUFFER,colorStorageBinding,colorStorage);
-  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
-}
-function setStorageRange(range, skyRange=storageScale[2]) {
-  if (storageScale[1] === range && storageScale[2] === skyRange) return;
-  storageScale[0] = 1/range; storageScale[1] = range; storageScale[2] = skyRange;
-  gl.bindBuffer(gl.UNIFORM_BUFFER,colorStorage);
-  gl.bufferSubData(gl.UNIFORM_BUFFER,0,storageScale);
-  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
-}
-
-// Submit the startup programs together so the driver can compile while the CPU builds the world.
-const parallelCompile=gl.getExtension('KHR_parallel_shader_compile');
 
 export {
-  COLOR_FORMAT, COLOR_FORMAT_NAME, COLOR_STORAGE, HAS_FLOAT, canvas, coastAnisotropy, colorStorageBinding, gl,
-  parallelCompile, setStorageRange, storageScale
+  COLOR_FORMAT, COLOR_FORMAT_NAME, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT, adapterInfo, canvas, canvasContext, device, deviceLost, graphics,
+  maxTextureSize, storageScale
 };

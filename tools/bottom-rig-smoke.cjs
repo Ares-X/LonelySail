@@ -76,8 +76,7 @@ async function stroke(trial,grams,expected) {
   assert.equal(bottom.state,expected,JSON.stringify({before,bottom,grams}));
   assert.ok(bottom.seconds>0 && bottom.depth>1 && bottom.depth<12);
   const after=await page.evaluate(()=>{sailQA.warm(1); sailQA.FishingHUD.update(0); sailQA.render();
-    return {x:sailQA.Fishing.target.x,z:sailQA.Fishing.target.z,depth:sailQA.Fishing.bottomDepth,gl:sailQA.gl.getError()};});
-  assert.equal(after.gl,0);
+    return {x:sailQA.Fishing.target.x,z:sailQA.Fishing.target.z,depth:sailQA.Fishing.bottomDepth};});
   const drift=Math.hypot(after.x-bottom.position.x,after.z-bottom.position.z);
   await capture(page,'坠重-'+grams);
   return {grams,drift,wind:before.wind,seconds:bottom.seconds,bed:bottom.bed.kind,depth:bottom.depth};

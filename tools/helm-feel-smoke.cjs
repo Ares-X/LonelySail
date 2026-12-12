@@ -143,14 +143,8 @@ async function checkSailOrders(page) {
 async function sailAhead(page, windAngle, command) {
   await resetFixtureVoyage(page,url);
   await openBreezeDeparture(page,url);
-  if (windAngle === null) {
-    await grantFixtureHull(page,'black-pearl');
-    await page.keyboard.press('b');
-    await page.locator('[data-ship="black-pearl"]').click();
-    await waitForFixtureHull(page,'black-pearl');
-  }
   await page.locator('#launch').click();
-  if (windAngle !== null) await page.evaluate(degrees => {
+  await page.evaluate(degrees => {
     sailQA.Islands.active = [];
     Object.assign(sailQA.Boat, {u: .05, v: 0, heading: 0, yawRate: 0, area: 1, autoTrim: true});
     sailQA.PassagePilot.departureHeading = null;
@@ -182,9 +176,8 @@ async function sailAhead(page, windAngle, command) {
   const next = await run(1), later = await run(179);
   if (command === 'hold') await page.keyboard.up('w');
   assert.ok(!first.grounded && !later.grounded && first.area > .999, 'open-water comparison at full sail');
-  assert.equal(first.ahead, command === 'hold' || command === 'release', 'only a sustained helm input requests forward drive');
-  assert.equal(next.ahead, command === 'hold', 'releasing W removes the command on the next physics frame');
-  if (windAngle !== null) assert.ok(Math.abs(first.wind - 6) < .001, 'identical six metre per second test wind');
+  assert.ok(!first.ahead && !next.ahead, 'W sets canvas; it never requests drive of its own');
+  assert.ok(Math.abs(first.wind - 6) < .001, 'identical six metre per second test wind');
   return {first, next, later};
 }
 
@@ -195,26 +188,77 @@ async function checkForwardCommand(page) {
   const following = await sailAhead(page, 0, 'hold');
   const coast = await sailAhead(page, 180, 'release');
   const idle = await sailAhead(page, 180, 'idle');
-  const heavyHold = await sailAhead(page, null, 'hold');
-  const heavyTap = await sailAhead(page, null, 'tap');
-  for (const run of [head, beam, following]) {
-    assert.ok(run.first.knots > .15 && run.first.metres > .4, 'W moves forward from near rest: ' + JSON.stringify(run));
+  for (const run of [beam, following]) {
+    assert.ok(run.first.knots > .15 && run.first.metres > .4, 'the drawing sail moves the boat from near rest: ' + JSON.stringify(run));
   }
-  assert.ok(following.first.knots > beam.first.knots && following.first.metres > beam.first.metres,
-    'the same W order makes the most headway with a following wind');
-  assert.ok(beam.first.knots > head.first.knots && beam.first.metres > head.first.metres,
-    'beam wind makes more headway than sailing directly upwind');
-  assert.ok(head.first.knots > idle.first.knots + .2, 'W at full sail adds drive beyond passive sailing');
-  assert.ok(Math.abs(coast.first.knots - head.first.knots) < .01, 'paired runs reach the same release speed');
-  assert.ok(coast.next.knots > .9 * coast.first.knots && coast.next.metres > 0, 'key release preserves forward momentum');
-  assert.ok(head.later.knots > coast.later.knots + .05 && head.later.metres > coast.later.metres,
-    'releasing W ends the added headway; holding it beyond full sail continues to drive');
-  assert.ok(heavyHold.first.knots > heavyTap.first.knots && heavyHold.first.metres > heavyTap.first.metres,
-    'ordinary Black Pearl departure gains speed from holding W after all canvas is set');
-  for (const [name, sample] of Object.entries({head, beam, following, coast, idle, heavyHold, heavyTap})) {
+  assert.ok(beam.first.knots > head.first.knots + .2 && following.first.knots > head.first.knots + .2,
+    'a sail cannot drive the boat straight into the wind');
+  assert.ok(head.later.knots < .3, 'head to wind the boat stalls instead of creeping ahead: ' + JSON.stringify(head));
+  assert.ok(Math.abs(head.later.knots - coast.later.knots) < .01 && Math.abs(head.first.knots - idle.first.knots) < .05,
+    'holding W at full sail adds no drive beyond the sail itself');
+  for (const [name, sample] of Object.entries({head, beam, following, coast, idle})) {
     console.log(name + ' at 6 s:', sample.first.knots.toFixed(2) + ' kn, ' + sample.first.metres.toFixed(2)
       + ' m ahead; next 3 s:', sample.later.knots.toFixed(2) + ' kn, ' + (sample.next.metres + sample.later.metres).toFixed(2) + ' m ahead');
   }
+}
+
+// The casual preset reefs in a freshening wind and shakes out to the player's canvas,
+// and holds the bow where the tiller was let go. Standard leaves both to the player.
+async function checkAssists(page) {
+  await resetFixtureVoyage(page,url);
+  await openBreezeDeparture(page,url);
+  await page.locator('#launch').click();
+  await page.keyboard.press('h');
+  await page.locator('#help-tabs [data-manual="settings"]').click();
+  await page.locator('#assist-preset').selectOption('casual');
+  assert.deepEqual(await page.evaluate(() => [sailQA.HelmAssist.trim, sailQA.HelmAssist.reef, sailQA.HelmAssist.hold,
+    localStorage.getItem('lone-sail.sail-assist')]), [true, true, true, '{"trim":true,"reef":true,"hold":true}']);
+  await page.locator('#assist-hold').uncheck();
+  assert.equal(await page.locator('#assist-preset').inputValue(), 'custom', 'a changed item shows the preset as custom');
+  await page.locator('#assist-hold').check();
+  await page.locator('#help .panel-close').click();
+  const sail = (wind, frames) => page.evaluate(([wind, frames]) => {
+    sailQA.Islands.active = [];
+    sailQA.Waves.A.fill(0); sailQA.Waves.Q.fill(0); sailQA.Waves.shape.fill(0);
+    sailQA.Waves.surge = null; sailQA.Waves.Hs = sailQA.Waves.windSeaHeight = sailQA.Waves.setBound = 0;
+    sailQA.Waves.setSea = () => {
+      sailQA.Waves.windAng = Math.PI / 2; sailQA.Weather.cur.wind = wind;
+      sailQA.S.gust.k = 1; sailQA.S.gust.dir = 0;
+    };
+    const areas = [];
+    for (let i = 0; i < frames; i++) { sailQA.step(1 / 60); if (i % 60 === 0) areas.push(sailQA.Boat.area); }
+    return {area: sailQA.Boat.area, min: Math.min(...areas), heading: sailQA.Boat.heading, hold: sailQA.PassagePilot.departureHeading};
+  }, [wind, frames]);
+  await page.evaluate(() => {
+    Object.assign(sailQA.Boat, {u: 2, v: 0, heading: 0, yawRate: 0, area: 1});
+    sailQA.PassagePilot.departureHeading = null;
+  });
+  const light = await sail(2, 600);
+  assert.ok(light.min > .99, 'full canvas stays set in a light wind: ' + JSON.stringify(light));
+  const gale = await sail(18, 1800);
+  assert.ok(gale.area < .6, 'the auto-reef takes sail in when the wind freshens: ' + JSON.stringify(gale));
+  const eased = await sail(2, 1800);
+  assert.ok(eased.area > .99, 'the reef shakes out to the canvas the player set: ' + JSON.stringify(eased));
+  await page.keyboard.down('s');
+  await advance(page, 90);
+  await page.keyboard.up('s');
+  const lowered = (await advance(page, 1)).area;
+  const kept = await sail(2, 600);
+  assert.ok(Math.abs(kept.area - lowered) < .02, 'a sail the player lowered is not raised again: ' + lowered + ' ' + kept.area);
+  // Turn, let go, and keep the new heading through ten seconds of sea.
+  await page.keyboard.down('a');
+  await advance(page, 120);
+  await page.keyboard.up('a');
+  const letGo = await page.evaluate(() => sailQA.Boat.heading);
+  const held = await sail(8, 600);
+  assert.ok(held.hold !== null && Math.abs(Math.atan2(Math.sin(held.heading - letGo), Math.cos(held.heading - letGo))) < .15,
+    'the bow stays where the tiller was let go: ' + JSON.stringify({letGo, held}));
+  await page.keyboard.press('h');
+  await page.locator('#help-tabs [data-manual="settings"]').click();
+  await page.locator('#assist-preset').selectOption('standard');
+  await page.locator('#help .panel-close').click();
+  assert.equal(await page.evaluate(() => sailQA.PassagePilot.departureHeading), null, 'turning the hold off hands the tiller back');
+  console.log('assists', JSON.stringify({light: light.min, gale: gale.area, eased: eased.area, lowered, kept: kept.area, letGo, held: held.heading}));
 }
 
 async function checkPilotTakeover(page) {
@@ -261,14 +305,15 @@ async function main() {
         full: left.held.rudder * deg, holdTurn: (left.held.turn-right.held.turn)*deg/2,
         counter: left.counter.rudder * deg, released: left.released.rudder * deg,
         speed: left.held.speed}));
-      assert.deepEqual(await page.evaluate(() => {
-        sailQA.render(); return [document.querySelector('#err').textContent, sailQA.gl.getError()];
-      }), ['', 0]);
+      assert.equal(await page.evaluate(() => {
+        sailQA.render(); return document.querySelector('#err').textContent;
+      }), '');
     }
     await checkInterframeTap(page);
     await checkSailOrders(page);
     await checkPilotTakeover(page);
     await checkForwardCommand(page);
+    await checkAssists(page);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 }

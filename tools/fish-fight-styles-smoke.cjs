@@ -93,8 +93,7 @@ async function trial(page,id,play) {
     sailQA.render();
     return {id,play,phase:f.phase,message:f.message,response:f.fightResponse,
       note:f.voyageLog[id]?.heaviest?.response,book:f.records[id]?.heaviest?.response,elapsed,peakHold,peakWear,peakSide,slackFrames,
-      cues:[...cues],bed,cover:cover && Math.hypot(cover.x-start.x,cover.z-start.z),
-      webgl:document.querySelector('#c').getContext('webgl2').getError()};
+      cues:[...cues],bed,cover:cover && Math.hypot(cover.x-start.x,cover.z-start.z)};
   },{id,play,draw:FIGHT_DRAW});
 }
 
@@ -180,7 +179,7 @@ async function main(){
     assert.ok(tuna.circleSweep>.4 && !bill.circleSweep && !flat.circleSweep,'金枪鱼转入持续绕船');
     assert.ok(flat.deepest>tuna.deepest+1 && !flat.air,'大比目鱼在紧线下向深水扎');
     assert.ok([bill,tuna,flat].every(t=>t.travel>.5 && t.roll>1 && t.payout>.1 && t.phase==='landed' && t.zero));
-    assert.ok(outcomes.every(r=>r.webgl===0)); assert.deepEqual(errors,[]);
+    assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

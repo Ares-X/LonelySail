@@ -1,9 +1,9 @@
 import { Boat } from './boat-state.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
-import { gl } from '../render/context.js';
 import { loadVoyageSolid } from '../render/scene/index.js';
 import { M4 } from '../core/math.js';
-import { makeVAO, setU } from '../render/webgl.js';
+import { State, draw, setU } from '../render/gpu.js';
+import { vesselMesh } from './vessel-mesh.js';
 import { junkShelter } from './junk-geometry.js';
 import { pearlFinish } from '../shaders/vessels.js';
 import { vesselMaterial } from './materials.js';
@@ -46,8 +46,8 @@ const CabinFittings={
         if(/glass/i.test(name)) return vesselMaterial.cabinLens;
         return 0;
       }).then(({positions,normals,colors,materials,indices})=>{
-        if(runtimeHalted || gl.isContextLost()) return;
-        const mesh=makeVAO([
+        if(runtimeHalted) return;
+        const mesh=vesselMesh([
           {loc:0,size:3,data:new Float32Array(positions)},
           {loc:1,size:3,data:new Float32Array(normals)},
           {loc:2,size:3,data:new Float32Array(colors)},
@@ -58,20 +58,19 @@ const CabinFittings={
     }
   },
   get wick(){return this.lantern.mesh ? M4.xform(this.lantern.pose,this.wickOffset) : junkShelter.wick;},
-  draw(P,state) {
+  // render: the render state of the pass, as for gpu.js draw.
+  draw(P,state,render=State.opaque) {
     const model=state.model, player=state===Boat;
     const lamp=player && this.lantern.mesh;
     if(!lamp){
       this.fallback??=buildCabinLampFallback();
-      gl.bindVertexArray(this.fallback.vao);
-      gl.drawArrays(gl.TRIANGLES,0,this.fallback.count);
+      draw(P,this.fallback,render);
     }
     if(!player) return;
     for(const prop of [this.lantern,this.spyglass]){
       if(!prop.mesh) continue;
       setU(P,'uModel',M4.mul(model,prop.pose));
-      gl.bindVertexArray(prop.mesh.vao);
-      gl.drawElements(gl.TRIANGLES,prop.mesh.count,gl.UNSIGNED_INT,0);
+      draw(P,prop.mesh,render);
     }
     if(lamp && Cabin.lit){
       if(!this.flame){
@@ -84,8 +83,7 @@ const CabinFittings={
         this.flame=b.build();
       }
       setU(P,'uModel',M4.mul(model,M4.trs(this.wick,0,.075*Math.sin(S.t*8.1),.095*Math.sin(S.t*6.4))));
-      gl.bindVertexArray(this.flame.vao);
-      gl.drawArrays(gl.TRIANGLES,0,this.flame.count);
+      draw(P,this.flame,render);
     }
     setU(P,'uModel',model);
   }

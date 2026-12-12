@@ -61,7 +61,7 @@ function sailLeg({start, width}) {
     ship: sailQA.Boat.ship.id, phase: sailQA.VoyageSurvival.phase, condition: sailQA.VoyageSurvival.condition(),
     warnings: [...warnings], reefedSeconds, sea: sailQA.SeaRisk.current.id, waveHeight: sailQA.Waves.Hs, wind: sailQA.Weather.cur.wind,
     flood: sailQA.VoyageSurvival.flood, pilot: sailQA.PassagePilot.target?.id, casualty: sailQA.VoyageSurvival.pending?.reason,
-    glError: document.querySelector('#c').getContext('webgl2').getError() };
+    halted: sailQA.runtimeHalted };
 }
 
 async function main() {
@@ -81,7 +81,7 @@ async function main() {
     await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
     // Provision the purchase at the home shipyard before entering Star Tide.
     await page.evaluate(() => sailQA.Ledger.change(draft => {
-      draft.coins += sailQA.FLEET.find(ship => ship.id === 'black-pearl').price;
+      draft.coins += sailQA.Shipyard.unlockStatus(sailQA.FLEET.find(ship => ship.id === 'black-pearl'), draft).activePrice;
     }));
     await page.keyboard.press('b');
     await page.locator('#fleet [data-ship="black-pearl"]').click();
@@ -102,7 +102,7 @@ async function main() {
       assert.equal(last.phase, 'aboard', JSON.stringify(last));
       assert.equal(last.ship, 'black-pearl', JSON.stringify(last));
       if (i % 20 === 0) console.error('已向西航行', Math.round((last.x-start.x)/1000), '公里');
-      assert.deepEqual([last.sameDocument,last.groundContacts,last.glError],[true,0,0],JSON.stringify(last));
+      assert.deepEqual([last.sameDocument,last.groundContacts,last.halted],[true,0,false],JSON.stringify(last));
       assert.ok(last.maxStep < 5 && last.minDepth > 4, JSON.stringify(last));
       if (last.x - start.x >= width) break;
     }

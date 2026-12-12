@@ -4,9 +4,11 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {installReadback} = require('./qa-readback.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function ready(page,scene,ticking=false){
+  await installReadback(page);
   await page.goto(game+'?'+(ticking?'':'test&')+'practice&scene='+scene);
   await page.waitForFunction(()=>!!window.sailQA?.rendererReady && !sailQA.runtimeHalted);
   if(!ticking) await page.evaluate(()=>sailQA.render());
@@ -17,11 +19,10 @@ async function enter(page,touch=false){
   await page.locator('#cabin-leave').waitFor();
 }
 async function lightSample(page){
-  return page.evaluate(()=>{
+  return page.evaluate(async()=>{
     sailQA.render();
-    const size=48,pixels=new Uint8Array(size*size*4);
-    sailQA.gl.readPixels(Math.floor(sailQA.RT.w*.64),Math.floor(sailQA.RT.h*.36),size,size,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,pixels);
-    if(sailQA.gl.getError())throw Error('cabin render returned a WebGL error');
+    const size=48,{sceneTex}=sailQA.RT;
+    const pixels=await readTexture(sceneTex,Math.floor(sceneTex.width*.64),Math.floor(sceneTex.height*.64)-size,size,size);
     let sum=0;
     for(let i=0;i<pixels.length;i+=4)sum+=pixels[i]+pixels[i+1]+pixels[i+2];
     return sum;

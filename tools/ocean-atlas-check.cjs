@@ -96,15 +96,12 @@ async function state(page) {
   await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
   return page.evaluate(()=>{
     const {S,Boat,Weather,Sky,SeaRegions}=sailQA;
-    const gl=document.querySelector('#c').getContext('webgl2');
-    const info=gl.getExtension('WEBGL_debug_renderer_info');
     const index=SeaRegions.weights.indexOf(Math.max(...SeaRegions.weights));
     return {sim:S.simT,x:Weather.absX(),z:Weather.absZ(),hour:Weather.hour,
       region:SeaRegions.places[index].id,weight:SeaRegions.weights[index],ship:Boat.ship.id,
       heading:Boat.heading,speed:Boat.u,rudder:Boat.rudder,weather:Weather.ovr,
       rain:Weather.cur.rain,bio:Weather.cur.bio,wind:Weather.cur.wind,sunY:Sky.sunDir[1],
-      glError:gl.getError(),contextLost:gl.isContextLost(),error:document.querySelector('#err').textContent.trim(),
-      renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)};
+      halted:sailQA.runtimeHalted,error:document.querySelector('#err').textContent.trim()};
   });
 }
 
@@ -157,7 +154,7 @@ async function captureSea(page,id,stage) {
   },total);
   const snapshot=await state(page);
   assert.equal(snapshot.region,id); assert.ok(snapshot.weight>.8,id+' 不在目标海区核心');
-  assert.equal(snapshot.weather,-1); assert.deepEqual([snapshot.glError,snapshot.contextLost,snapshot.error],[0,false,'']);
+  assert.equal(snapshot.weather,-1); assert.deepEqual([snapshot.halted,snapshot.error],[false,'']);
   const target=path.join(stage,id+'.jpg');
   await fs.writeFile(target,Buffer.from(jpeg,'base64'));
   execFileSync('python3',['-c',
@@ -276,7 +273,7 @@ async function realEntrances(page,gallery) {
     const before=await state(page); await page.waitForFunction(t=>sailQA.S.simT>t+.08,before.sim);
     const after=await state(page);
     assert.equal(after.region,l.id);assert.ok(after.weight>.8 && after.speed>0);
-    assert.equal(after.weather,-1);assert.deepEqual([after.glError,after.contextLost,after.error],[0,false,'']);
+    assert.equal(after.weather,-1);assert.deepEqual([after.halted,after.error],[false,'']);
     assert.ok(await page.evaluate(()=>sailQA.underway),l.name+' 应已启航');
     const launch=page.locator('#launch');
     if(await launch.isVisible()) assert.equal((await launch.textContent()).trim(),'开启声音');
@@ -383,7 +380,7 @@ async function main() {
   const stage=await fs.mkdtemp(path.join(capture?path.dirname(atlas):os.tmpdir(),'.atlas-check-'));
   let browser;
   try{
-    browser=await launchBrowser({args:process.platform==='darwin'?['--enable-webgl','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=metal']:[]});
+    browser=await launchBrowser();
     const shots=await browser.newContext({viewport,deviceScaleFactor:1});
     await shots.addInitScript(()=>{let n=9848;Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);});
     const errors=[];

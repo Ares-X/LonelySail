@@ -112,7 +112,7 @@ async function fight(page, seconds, mode) {
     sailQA.render();
     return {travel,maxRoll,yaw,peakLoad,peakTension,elapsed,net:Math.hypot(sailQA.Weather.absX()-x,sailQA.Weather.absZ()-z),
       rangeChange:sailQA.Fishing.distance-initialRange,lineChange:sailQA.Fishing.lineOut-initialLine,phase:sailQA.Fishing.phase,message:sailQA.Fishing.message,
-      gl:document.querySelector('#c').getContext('webgl2').getError(),error:document.querySelector('#err').textContent};
+      error:document.querySelector('#err').textContent};
   }, {seconds, mode});
 }
 
@@ -136,7 +136,7 @@ async function main() {
         await page.locator('#fish-action').focus();
       }
       const result=await fight(page,seconds,mode);
-      assert.equal(result.gl,0); assert.equal(result.error,'');
+      assert.equal(result.error,'');
       return {...result,fish:bite.name,kg:bite.kg,previousCount:bite.previousCount,cast:bite.cast,biteSeconds:bite.seconds,sea:bite.sea};
     };
     const ordinary=await trial('sloop','small',1,120,'play');

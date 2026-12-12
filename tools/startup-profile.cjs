@@ -1,4 +1,4 @@
-// A local, read-only WebGL startup trace. This diagnostic is never bundled into the game.
+// A local, read-only WebGPU startup trace. This diagnostic is never bundled into the game.
 'use strict';
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -6,7 +6,7 @@ const path = require('node:path');
 const {renderBuild} = require('./build-game.cjs');
 const {launchBrowser} = require('./browser.cjs');
 
-const usage = 'Usage: node tools/startup-profile.cjs [--mode=normal|safe] [--rounds=1..10] [--seed=0..9999999] [--angle=swiftshader|metal|d3d11|vulkan|gl] [--headed]';
+const usage = 'Usage: node tools/startup-profile.cjs [--mode=normal|safe] [--rounds=1..10] [--seed=0..9999999] [--headed]';
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.jpg':'image/jpeg',
   '.webp':'image/webp','.png':'image/png','.woff2':'font/woff2','.mp3':'audio/mpeg',
   '.mp4':'video/mp4','.glb':'model/gltf-binary','.svg':'image/svg+xml'};
@@ -16,15 +16,10 @@ function options(args) {
   const seen = new Set();
   for (const arg of args) {
     if (arg==='--headed' && !seen.has(arg)) {seen.add(arg);out.headed=true;continue;}
-    const match = /^--(mode|rounds|seed|angle)=([^=]+)$/.exec(arg);
+    const match = /^--(mode|rounds|seed)=([^=]+)$/.exec(arg);
     if (!match || seen.has(match[1])) throw Error(usage);
     const [,key,value] = match;
     seen.add(key);
-    if (key==='angle') {
-      if (!['swiftshader','metal','d3d11','vulkan','gl'].includes(value)) throw Error(usage);
-      out.angle=value;
-      continue;
-    }
     if (key==='mode') {
       if (!['normal','safe'].includes(value)) throw Error(usage);
       out.mode=value;
@@ -54,26 +49,15 @@ async function serve() {
 function installProbe() {
   const boot={},calls={},slow=[],top=[];
   window.lonelySailStartupProfile={boot,calls,slow,top};
-  let first;
-  for (const type of ['webglcontextlost','webglcontextrestored']) {
-    document.addEventListener(type,event=>{
-      if (event.target?.id!=='c') return;
-      // Preserve events across a document reload without altering restoration.
-      window.reportLonelySailStartupContext({
-        type, atMs:performance.now(), timeOrigin:performance.timeOrigin,
-        boot:document.documentElement?.dataset.boot??null
-      }).catch(()=>{});
-    },true);
-  }
-  const create=HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext=function(kind,...args) {
-    const context=create.call(this,kind,...args);
-    if (kind==='webgl2' && this.id==='c' && context && !first) {
-      first=context;
-      boot.context=performance.now();
-      window.lonelySailStartupContext=context;
-    }
-    return context;
+  const request=GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice=async function(...args) {
+    const device=await request.apply(this,args);
+    boot.device=performance.now();
+    window.lonelySailStartupGPU={adapter:this.info.vendor+' '+this.info.description,timestampQuery:device.features.has('timestamp-query')};
+    // Preserve the event across a document reload.
+    device.lost.then(info=>window.reportLonelySailStartupDeviceLost({reason:info.reason, atMs:performance.now(), timeOrigin:performance.timeOrigin,
+      boot:document.documentElement?.dataset.boot??null}));
+    return device;
   };
   new MutationObserver(()=>{
     const root=document.documentElement, now=performance.now();
@@ -87,40 +71,41 @@ function installProbe() {
         slow.push({atMs:e.startTime,ms:e.duration});
     }).observe({type:'longtask',buffered:true});
   }
-  const proto=WebGL2RenderingContext.prototype;
-  const track=['compileShader','linkProgram','getProgramParameter','getActiveUniform',
-    'getUniformLocation','getExtension','getParameter','checkFramebufferStatus','generateMipmap','texSubImage3D'];
-  for (const method of track) {
+  const record=(name,time,ms)=>{
+    const aggregate=calls[name]??={count:0,totalMs:0,maxMs:0};
+    aggregate.count++;aggregate.totalMs+=ms;aggregate.maxMs=Math.max(aggregate.maxMs,ms);
+    if (ms>=10) {
+      top.push({name,atMs:time,ms});
+      if (top.length>32) {top.sort((a,b)=>b.ms-a.ms);top.length=24;}
+    }
+  };
+  // Time on the main thread per call; pipelines compile off it, so their wait is recorded as its own entry.
+  for (const [proto,method] of [[GPUDevice.prototype,'createShaderModule'],[GPUDevice.prototype,'createRenderPipeline'],
+    [GPUDevice.prototype,'createRenderPipelineAsync'],[GPUDevice.prototype,'createTexture'],[GPUDevice.prototype,'createBuffer'],
+    [GPUDevice.prototype,'createBindGroup'],[GPUQueue.prototype,'writeTexture'],[GPUQueue.prototype,'submit']]) {
     const original=proto[method];
     proto[method]=function(...args) {
-      if (this!==first || boot.ready!==undefined) return original.apply(this,args);
+      if (boot.ready!==undefined) return original.apply(this,args);
       const time=performance.now();
-      try {return original.apply(this,args);}
-      finally {
-        const suffix=method==='getProgramParameter'?args[1]:['getExtension','getParameter'].includes(method)?args[0]:null;
-        const name=suffix===null?method:method+':'+suffix;
-        const aggregate=calls[name]??={count:0,totalMs:0,maxMs:0};
-        const ms=performance.now()-time;
-        aggregate.count++;aggregate.totalMs+=ms;aggregate.maxMs=Math.max(aggregate.maxMs,ms);
-        if (ms>=10) {
-          top.push({name,atMs:time,ms});
-          if (top.length>32) {top.sort((a,b)=>b.ms-a.ms);top.length=24;}
-        }
+      try {
+        const result=original.apply(this,args);
+        if (method==='createRenderPipelineAsync') result.then(()=>boot.ready===undefined && record(method+':settled',time,performance.now()-time));
+        return result;
       }
+      finally {record(method,time,performance.now()-time);}
     };
   }
 }
 
 async function sample(site, config) {
-  const browser=await launchBrowser({headless:!config.headed,...(config.angle && {args:['--use-angle='+config.angle,
-    ...(config.angle==='swiftshader' ? ['--enable-unsafe-swiftshader'] : [])]})});
-  const contextLifecycle=[], navigations=[], start=performance.now();
-  const startup=()=>({contextLifecycle:contextLifecycle.slice(),mainNavigationsMs:navigations.slice()});
+  const browser=await launchBrowser({headless:!config.headed});
+  const deviceLost=[], navigations=[], start=performance.now();
+  const startup=()=>({deviceLost:deviceLost.slice(),mainNavigationsMs:navigations.slice()});
   try {
     const page=await browser.newPage({viewport:{width:960,height:600},serviceWorkers:'block'});
     const bad=[];
-    await page.exposeBinding('reportLonelySailStartupContext',({frame},event)=>{
-      if (frame===page.mainFrame() && contextLifecycle.length<24) contextLifecycle.push(event);
+    await page.exposeBinding('reportLonelySailStartupDeviceLost',({frame},event)=>{
+      if (frame===page.mainFrame() && deviceLost.length<24) deviceLost.push(event);
     });
     page.on('framenavigated',frame=>{
       if (frame===page.mainFrame() && navigations.length<24) navigations.push(performance.now()-start);
@@ -140,28 +125,27 @@ async function sample(site, config) {
     const bootState=await page.evaluate(()=>({
       state:document.documentElement.dataset.boot,
       message:document.getElementById('err')?.textContent?.trim(),
-      webglCreated:!!window.lonelySailStartupContext
+      deviceCreated:!!window.lonelySailStartupGPU
     }));
-    if (bootState.state!=='ready') throw Error('Game reported a startup error (WebGL2 context '+
-      (bootState.webglCreated?'created':'not created')+'): '+(bootState.message||'no visible message'));
+    if (bootState.state!=='ready') throw Error('Game reported a startup error (WebGPU device '+
+      (bootState.deviceCreated?'created':'not created')+'): '+(bootState.message||'no visible message'));
     await page.locator('#launch').press('Enter',{timeout:20000});
     await page.locator('html[data-underway]').waitFor({state:'attached',timeout:30000});
     const result=await page.evaluate(()=>{
-      const gl=window.lonelySailStartupContext, sample=window.lonelySailStartupProfile;
-      const debug=gl.getExtension('WEBGL_debug_renderer_info');
+      const gpu=window.lonelySailStartupGPU, sample=window.lonelySailStartupProfile;
       return {
-        renderer:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):null,
-        contextStatus:{parallelShaderCompile:!!gl.getExtension('KHR_parallel_shader_compile'),error:gl.getError()},
-        bootMs:sample.boot,webglCalls:sample.calls,
+        renderer:gpu.adapter,
+        deviceStatus:{timestampQuery:gpu.timestampQuery,error:document.getElementById('err')?.textContent?.trim()??''},
+        bootMs:sample.boot,gpuCalls:sample.calls,
         slowCalls:sample.top.sort((a,b)=>b.ms-a.ms).slice(0,12),longTasks:sample.slow
       };
     });
-    const {context,sceneSubmitted,ready,underway}=result.bootMs;
-    assert.ok(Number.isFinite(context) && context<=sceneSubmitted && sceneSubmitted<=ready && ready<=underway,
+    const {device,sceneSubmitted,ready,underway}=result.bootMs;
+    assert.ok(Number.isFinite(device) && device<=sceneSubmitted && sceneSubmitted<=ready && ready<=underway,
       'Expected real frame submission, ready state and departure in order');
-    assert.equal(result.contextStatus.error,0);
+    assert.equal(result.deviceStatus.error,'');
     assert.deepEqual(bad,[]);
-    assert.ok(!contextLifecycle.some(event=>event.type==='webglcontextlost'),'WebGL2 context lost during startup');
+    assert.deepEqual(deviceLost,[],'WebGPU device lost during startup');
     return {browser:browser.version(),...result,startup:startup()};
   } catch (error) {
     error.startup=startup();

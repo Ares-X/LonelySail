@@ -3,9 +3,9 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from './boat-state.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
-import { gl } from '../render/context.js';
 import { clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
-import { makeVAO, setU, updateBuffer } from '../render/webgl.js';
+import { State, draw, setU, updateBuffer as updateMeshBuffer } from '../render/gpu.js';
+import { vesselMesh } from './vessel-mesh.js';
 import { CLAW_OPENING, pearlHemp, pearlSheetTone } from '../shaders/vessels.js';
 import { pearlCordMaterial } from './materials.js';
 import { FLEET } from './junk-and-catamaran.js';
@@ -13,9 +13,9 @@ import { Weather } from '../world/weather.js';
 import { RigStrain } from './rig-strain.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
-import { rigSpanBuffer } from './geometry.js';
+import { rigSpans } from './geometry.js';
 import { shipRecord } from './fleet-catalog.js';
-import { UI, Fishing, Ledger, Freight, CampShore, Anchorage, VoyageSurvival, HomeBay, ChartSurvey, FishMarket, Treasury, PortOffice, readGraphicsVoyage } from '../voyage/aboard.js';
+import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
 
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
@@ -126,7 +126,7 @@ const Shipyard = {
     if (ship.id==='junk') {
       paths=[
         {id:'helm', label:'领航', done:helm.lens && (helm.turn>=2 || helm.fog),
-          summary:(helm.lens?'已点亮灯岬灯塔':'待点亮灯岬灯塔')+' · 交割 '+cap(helm.turn,2)+' 笔（或雾里回灯岬）'},
+          summary:(helm.lens?'已点亮灯岬灯塔':'待点亮灯岬灯塔')+' · 交割 '+cap(helm.turn,2)+' 笔（或雾里的赭帆）'},
         {id:'hearth', label:'渔火', done:hearth.species>=10 || hearth.orders>=2,
           summary:'鱼谱 '+cap(hearth.species,10)+' 种，或饭馆交菜 '+cap(hearth.orders,2)+' 次'},
         {id:'lore', label:'博物', done:lore.photos>=2 || lore.salvageReturned>=2,
@@ -135,7 +135,7 @@ const Shipyard = {
     } else if (ship.id==='catamaran') {
       paths=[
         {id:'helm', label:'领航', done:helm.mirror && helm.turn>=6,
-          summary:(helm.mirror?'已完成「一袋迟到的信」':'待完成「一袋迟到的信」')+' · 交割 '+cap(helm.turn,6)+' 笔'},
+          summary:(helm.mirror?'已完成「迟迟未归的邮艇」':'待完成「迟迟未归的邮艇」')+' · 交割 '+cap(helm.turn,6)+' 笔'},
         {id:'hearth', label:'渔火', done:hearth.species>=28,
           summary:'鱼谱 '+cap(hearth.species,28)+' 种'},
         {id:'lore', label:'博物', done:lore.weather || lore.whale,
@@ -153,7 +153,7 @@ const Shipyard = {
     } else if (ship.id==='black-pearl') {
       paths=[
         {id:'helm', label:'领航', done:helm.squall && helm.turn>=14,
-          summary:(helm.squall?'已完成「风口换班」':'待完成「风口换班」')+' · 交割 '+cap(helm.turn,14)+' 笔'},
+          summary:(helm.squall?'已完成「风口上的守望者」':'待完成「风口上的守望者」')+' · 交割 '+cap(helm.turn,14)+' 笔'},
         {id:'hearth', label:'渔火', done:hearth.species>=60,
           summary:'鱼谱 '+cap(hearth.species,60)+' 种'},
         {id:'lore', label:'博物', done:lore.discoveries>=6 && lore.weather,
@@ -474,7 +474,7 @@ const Shipyard = {
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
         Treasury.post(draft,-price,ship.name+' · '+name);
-      }),ship.name+' · '+(id==='repair'?'船况修到 100%':name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
+      }).then(()=>{if (id!=='stern-lantern-cover') StoryEvents.emit('refit',id);}),ship.name+' · '+(id==='repair'?'船况修到 100%':id==='stern-lantern-cover'?name+buttonText:name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
       copy.append(title); if (detail) copy.append(note);
       entry.append(mark,copy,button); list.append(entry);
       return title;
@@ -540,6 +540,18 @@ const Shipyard = {
       }
       rank.append(level+'/'+max); title.append(rank);
     }
+    if (vessel.lanternCover) {
+      const covers=group('灯具','lantern');
+      const removed=fit.sternLanternCover===false;
+      row(covers,'stern-lantern-cover',officeIcon('repair'),'艉灯外罩',
+        '在港拆装灯罩顶。灯体留在船上，仍可照常开关。',removed?'装回':'拆下',0,true,current=>{
+          if ((current.sternLanternCover===false)!==removed) throw Error('灯具刚动过，刷新后再试。');
+          const next={...current};
+          if (removed) delete next.sternLanternCover;
+          else next.sternLanternCover=false;
+          return next;
+        });
+    }
     const dyes=group('帆布装扮','dyes');
     const dyeNote=document.createElement('p'); dyeNote.textContent='主帆与前帆一并染制，购买后立即换装。已收入本船帆柜的颜色可在港免费更换，并计入本船总费用估值。';
     dyes.before(dyeNote);
@@ -579,12 +591,15 @@ function createRunningRig(parts, ship) {
       indices.push(a, b, b + RIG_SIDES, a, b + RIG_SIDES, a + RIG_SIDES);
     }
   }
-  const mesh = makeVAO([{loc: 0, size: 3, data: positions, usage: gl.DYNAMIC_DRAW},
-    {loc: 1, size: 3, data: normals, usage: gl.DYNAMIC_DRAW}], new Uint16Array(indices));
+  // Every rope of a ship has one fibre colour and material.
+  const pearl = ship.id === 'black-pearl';
+  const mesh = vesselMesh([{loc: 0, size: 3, data: positions}, {loc: 1, size: 3, data: normals},
+    {loc: 2, size: 3, constant: pearl ? [-1, 0, pearlSheetTone] : [.24, .17, .102]},
+    {loc: 3, size: 1, constant: [pearl ? pearlCordMaterial : 2]}], new Uint16Array(indices));
   const spans = new Float32Array(count * RIG_SPANS * 12);
   const fiber=ship.id==='black-pearl' ? scale3(pearlHemp,pearlSheetTone) : [.24,.17,.102];
   for (let i=0;i<spans.length;i+=12) spans.set(fiber,i+8);
-  return {leads, positions, normals, mesh, count: indices.length, spans, strokes:rigSpanBuffer(spans,gl.DYNAMIC_DRAW)};
+  return {leads, positions, normals, mesh, count: indices.length, spans, strokes:rigSpans(spans)};
 }
 // Lower the throat and ease the peak halyard while keeping the wooden gaff
 // its original length. These offsets also position the halyard attachment eyes.
@@ -679,10 +694,10 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
         .010+.093*slackSide+.067*(1-load),ripple,phase);
     }
   }
-  updateBuffer(rig.strokes.buffer,rig.spans);
-  updateBuffer(rig.mesh.bufs[0],rig.positions); updateBuffer(rig.mesh.bufs[1],rig.normals);
+  updateMeshBuffer(rig.mesh.buffers[0],rig.positions); updateMeshBuffer(rig.mesh.buffers[1],rig.normals);
 }
-function drawRunningRig(P, parts, state, filtered) {
+// render: the render state of the pass, as for gpu.js draw.
+function drawRunningRig(P, parts, state, filtered, render = State.opaque) {
   const rig = parts.runningRig || (parts.runningRig = createRunningRig(parts,state.ship));
   // Cache the gravity and air deflection seen by the ropes in the hull's moving frame.
   const windFactor=.004*Math.min(18,state.aws);
@@ -700,13 +715,7 @@ function drawRunningRig(P, parts, state, filtered) {
   }
   if (filtered) return;
   setU(P, 'uModel', state.model);
-  gl.bindVertexArray(rig.mesh.vao);
-  if(state.ship.id==='black-pearl'){
-    gl.vertexAttrib3f(2,-1,0,pearlSheetTone); gl.vertexAttrib1f(3,pearlCordMaterial);
-  } else {
-    gl.vertexAttrib3f(2,.24,.17,.102); gl.vertexAttrib1f(3,2);
-  }
-  gl.drawElements(gl.TRIANGLES, rig.count, gl.UNSIGNED_SHORT, 0);
+  draw(P, rig.mesh, render);
 }
 
 export { Shipyard, drawRunningRig, gaffHeadShift, sailArea };

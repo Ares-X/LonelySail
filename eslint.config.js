@@ -27,7 +27,8 @@ export default [{
   languageOptions: {
     ecmaVersion: 2022,
     sourceType: 'module',
-    globals: globals.browser
+    // Half-float texture uploads. Every browser with WebGPU has it; the lint's ES2022 set does not.
+    globals: {...globals.browser, Float16Array: 'readonly', STORY_CONTENT: 'readonly'}
   },
   rules: {
     'no-undef': ['error', {typeof: true}],

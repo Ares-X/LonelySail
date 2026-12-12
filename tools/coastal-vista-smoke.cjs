@@ -106,7 +106,7 @@ async function voyage(browser,touch) {
         minGap=Math.min(minGap,clearance().gap);
       }
       sailQA.render();
-      return {tests,highest,minGap,travel:sailQA.S.dist-start,ground:sailQA.Boat.ground,ship:sailQA.Boat.ship.id,mode:sailQA.Cam.mode,gl:sailQA.gl.getError()};
+      return {tests,highest,minGap,travel:sailQA.S.dist-start,ground:sailQA.Boat.ground,ship:sailQA.Boat.ship.id,mode:sailQA.Cam.mode};
     });
     console.log(JSON.stringify(results));
     assert.equal(results.mode,1);
@@ -116,7 +116,7 @@ async function voyage(browser,touch) {
     }
     assert.ok(results.highest>4 && results.highest<65,JSON.stringify(results));
     assert.ok(results.travel>1 && results.ground===0 && results.minGap>.45,JSON.stringify(results));
-    assert.equal(results.gl,0); assert.deepEqual(errors,[]);
+    assert.deepEqual(errors,[]);
     await page.keyboard.press('c');
     assert.equal(await page.evaluate(()=>sailQA.Cam.mode),2);
     await page.keyboard.press('c');

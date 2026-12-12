@@ -19,7 +19,7 @@ const {qaGamePath} = require('./qa-build.cjs');
       await page.waitForFunction(() => window.sailQA?.rendererReady, null, {timeout:120000});
       await configureScene(page, o, scenario);
       const result = await page.evaluate(async () => {
-        const {gl, RT} = sailQA;
+        const {RT, canvas} = sailQA;
         for (let i = 0; i < 90; i++) { sailQA.step(1 / 30); if (i % 3 === 0) sailQA.render(); }
         // Let the coast tiles and their 380 ms fades finish; they follow the wall clock.
         const deadline = performance.now() + 40000;
@@ -35,10 +35,10 @@ const {qaGamePath} = require('./qa-build.cjs');
         const grab = shadedImage => {
           RT.shadedImage = shadedImage; sailQA.S.t = time;
           sailQA.render();
-          const pixels = new Uint8Array(RT.w * RT.h * 4);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-          gl.readPixels(0, 0, RT.w, RT.h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-          return pixels;
+          // The canvas holds the frame only until the task ends: copy it out now.
+          const plate = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', {willReadFrequently:true});
+          plate.drawImage(canvas, 0, 0);
+          return plate.getImageData(0, 0, canvas.width, canvas.height).data;
         };
         const available = RT.shadedImage;
         grab(true);
@@ -51,12 +51,12 @@ const {qaGamePath} = require('./qa-build.cjs');
           if (difference > 24) large++;
           maximum = Math.max(maximum, difference);
         }
-        return {multisampled:true, available, visible, large, maximum, pixels:perPixel.length / 4, glError:gl.getError()};
+        return {multisampled:true, available, visible, large, maximum, pixels:perPixel.length / 4};
       });
       assert.deepEqual(errors, []);
       if (!result.multisampled) { console.log(`shaded image ${scenario}: no multisampling on this driver, skipped`); await context.close(); continue; }
       assert.equal(result.available, true, 'A multisampled half-float scene shades land and sea per pixel');
-      assert.equal(result.glError, 0);
+      assert.equal(await page.evaluate(() => sailQA.runtimeHalted), false);
       // Silhouettes take one neighbour's shade where multisampling blended two.
       // Sun glitter on distant water was shaded once per sliver triangle and is now shaded once.
       assert.ok(result.visible <= .03 * result.pixels && result.large <= .001 * result.pixels,

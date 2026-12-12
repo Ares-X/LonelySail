@@ -19,6 +19,9 @@ async function parseModel(url,signal) {
   return parseGLTF(bytes);
 }
 
+// Models fetched and parsed ahead of their first user (the diagnostic panel shows how many are still waiting).
+export const preparedModelCount = () => preparedModels.size;
+
 export function prepareVoyageModels(urls) {
   for (const url of urls) preparedModels.set(url,parseModel(url));
   return Promise.all(preparedModels.values()).then(()=>{});

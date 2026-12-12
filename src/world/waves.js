@@ -1,8 +1,8 @@
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe } from './geography.js';
-import { gl } from '../render/context.js';
+import { setU } from '../render/gpu.js';
 import { TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
-import { ND, NW, SURGE_WAVE, SWELL_BANDS, WIND_SET_END } from '../shaders/sky.js';
+import { BAKED_RIPPLES, ND, NW, RIPPLE_TILE, SURGE_WAVE, SWELL_BANDS, WIND_SET_END } from '../shaders/sky.js';
 import {
   PASSAGE_FRONTS, PASSAGE_WAVE_SPEED, STORM_WAVE_SPACING, STORM_WAVE_SPEED, STORM_WAVE_TRAINS,
   STORM_WAVE_WIDTH
@@ -60,7 +60,12 @@ const Waves = {
         L *= .965 + .07*variation;
         a = this.windAng + (2.399963*j + 2.3 + .19*(turn-.5)) % Math.PI - Math.PI/2;
       }
-      const k = TAU / L;
+      let k = TAU / L;
+      if (i >= NW && i - NW < BAKED_RIPPLES) {
+        // The nearest wave vector that repeats over the ripple tile: at most a few degrees and per cent off.
+        const step = TAU / RIPPLE_TILE, kx = Math.round(Math.sin(a) * k / step) * step, kz = Math.round(Math.cos(a) * k / step) * step;
+        k = Math.hypot(kx, kz); L = TAU / k; a = Math.atan2(kx, kz);
+      }
       // The inner mesh rings have a 0.4 m pitch, also used by buoyancy.
       this.nearBand[i] = smooth(1, 2, L); this.nearBound[i] = smooth(2, 4, L);
       this.crossingBand[i] = Math.exp(-.5 * (Math.log(L / 13) / .79) ** 2);
@@ -309,16 +314,14 @@ const Waves = {
   },
   bind(P) {
     ShorePropagation.bind(P);
-    gl.uniform4fv(P.u.uW, this.uW); gl.uniform4fv(P.u.uW2, this.uW2);
-    gl.uniform1f(P.u.uSetBound, this.setBound);
-    if(P.u.uStormSwell) gl.uniform4fv(P.u.uStormSwell,this.stormSwell);
-    if(P.u.uPassageWater){
-      gl.uniform3fv(P.u.uPassageWater,this.passageWater);
-      if(this.passageWater[2]){
-        gl.uniform3fv(P.u.uPassageHull,this.passageHull);
-        gl.uniform4fv(P.u.uPassageFront,this.passageFront);
-        gl.uniform2fv(P.u.uPassageAxis,this.passageAxis);
-      }
+    setU(P, 'uW', this.uW); setU(P, 'uW2', this.uW2);
+    setU(P, 'uSetBound', this.setBound);
+    setU(P, 'uStormSwell', this.stormSwell);
+    setU(P, 'uPassageWater', this.passageWater);
+    if(this.passageWater[2]){
+      setU(P, 'uPassageHull', this.passageHull);
+      setU(P, 'uPassageFront', this.passageFront);
+      setU(P, 'uPassageAxis', this.passageAxis);
     }
   },
   heightBands: Array.from({length:NW},()=>({})),

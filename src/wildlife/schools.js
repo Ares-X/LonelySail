@@ -1,10 +1,8 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions } from '../world/geography.js';
-import { gl } from '../render/context.js';
+import { State, beginPass, bindBlock, draw, endPass, generateMips, makeBuffer, makeMesh, makeTarget, makeTexture, setU, textureView, trilinear, updateBuffer as writeBuffer } from '../render/gpu.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
-import { instanceBuffer, makeFBO, makeTex, makeVAO, program, sceneProgram, setU, updateBuffer } from '../render/webgl.js';
-import { PREC } from '../shaders/sky.js';
-import { OCEAN_UNI } from '../shaders/ocean.js';
+import { PR } from '../render/programs.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
@@ -20,142 +18,19 @@ import { Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, scho
 /* ---------------- lantern jelly bloom ---------------- */
 // Each patch samples a submerged animal through its own piece of moving water.
 // The same seeded colony is present if the ship turns back or returns by another route.
+// A 5×5 grid of points the bell is drawn on, and one instance per animal: head and life, eight floats each.
+const jellyMesh=(()=>{
+  const points=[], indices=[];
+  for(let z=0;z<5;z++)for(let x=0;x<5;x++){
+    points.push(x*.5-1,z*.5-1);
+    if(x<4&&z<4){const k=z*5+x;indices.push(k,k+5,k+1,k+1,k+5,k+6);}
+  }
+  return makeMesh([{loc:0,size:2,data:new Float32Array(points)}],new Uint16Array(indices),[{loc:1,size:4},{loc:2,size:4}]);
+})();
 const LanternJellies = {
   cells:[], cx:NaN, cz:NaN, spacing:15,
-  init(){
-    const points=[], indices=[];
-    for(let z=0;z<5;z++)for(let x=0;x<5;x++){
-      points.push(x*.5-1,z*.5-1);
-      if(x<4&&z<4){const k=z*5+x;indices.push(k,k+5,k+1,k+1,k+5,k+6);}
-    }
-    this.mesh=makeVAO([{loc:0,size:2,data:new Float32Array(points)}],new Uint16Array(indices));
-    this.mesh.count=indices.length;
-    // A seven-by-seven neighborhood with at most four animals per cell.
-    this.poses=new Float32Array(49*4*8);this.buffer=instanceBuffer(this.mesh.vao,1,2,this.poses);
-    this.uploadedPoses=[];
-    this.shader=sceneProgram(PREC+OCEAN_UNI+`
-      layout(location=0) in vec2 aGrid;layout(location=1) in vec4 aHead;layout(location=2) in vec4 aLife;
-      uniform mat4 uVP;uniform vec2 uOffset; uniform float uTime;
-      out vec3 vWater,vWaterN;flat out vec3 vCenter;flat out vec4 vLife;flat out float vRadius;
-      void main(){
-        float t=uTime, seed=aLife.x, r=aHead.z;
-        vec2 anchor=uOffset+aHead.xy;
-        vec2 drift=vec2(1.7*sin(seed+.084*t)+.38*sin(seed*2.+t*.22),1.25*cos(seed+.079*t));
-        vec3 water=nearWavePoint(anchor+drift,0.);
-        float cycle=t*aLife.y+seed, impulse=pow(.5+.5*cos(cycle),3.);
-        // The squeeze pushes the animal up; the relaxed bell sinks back into the swell.
-        float lift=.105*sin(cycle+.10)+.037*sin(2.*cycle-.24);
-        vCenter=water-vec3(0.,aHead.w+r*(.75+.15*impulse-lift),0.);
-        vLife=vec4(cycle,seed,impulse,aLife.w);vRadius=r;
-        vec2 q=anchor+drift+aGrid*(3.7*r+1.25);
-        vWater=nearWavePoint(q,0.);
-        vec3 dx=nearWavePoint(q+vec2(.18,0.),0.)-vWater;
-        vec3 dz=nearWavePoint(q+vec2(0.,.18),0.)-vWater;
-        vWaterN=normalize(cross(dz,dx));
-        gl_Position=uVP*vec4(vWater+vec3(0.,.045,0.),1.);
-      }`,PREC+`
-      in vec3 vWater,vWaterN;flat in vec3 vCenter;flat in vec4 vLife;flat in float vRadius;
-      uniform vec3 uEye,uAmbient,uSunlight; uniform vec2 uVis;out vec4 o;
-      float armDistance2(vec3 ro,vec3 rd,vec3 a,vec3 b){
-        vec3 axis=b-a,w=a-ro;
-        vec3 across=axis-rd*dot(rd,axis), off=w-rd*dot(rd,w);
-        float t=clamp(-dot(off,across)/max(.0001,dot(across,across)),0.,1.);
-        vec3 delta=off+across*t;
-        return dot(delta,delta);
-      }
-      void main(){
-        vec3 eye=uEye-vWater;float range=length(eye);eye/=range;
-        float trans=(1.-smoothstep(19.,42.,range))*vLife.w*uVis.y*(.40+.60*max(eye.y,0.));
-        if(trans<.002)discard;
-        vec3 waterN=normalize(vWaterN);
-        vec3 rd=refract(-eye,normalize(mix(vec3(0,1,0),waterN,.73)),.750);
-        vec3 ro=(vWater-vCenter)/vRadius;
-        float phase=vLife.x, seed=vLife.y, pulse=vLife.z, width=1.-.25*pulse, height=.47+.27*pulse;
-        // Tilt the drifting bell and arms into the same current. The field is in animal space.
-        float lean=.46+.35*sin(1.8*seed+.16*vLife.x),yaw=seed*2.4;
-        mat2 turn=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw));
-        ro.xz=turn*ro.xz;rd.xz=turn*rd.xz;ro.x+=lean*ro.y;rd.x+=lean*rd.y;rd=normalize(rd);
-        vec3 scaled=vec3(1./width,1./height,1./width), a=rd*scaled, b=ro*scaled;
-        float A=dot(a,a), B=dot(a,b), disc=B*B-A*(dot(b,b)-1.);
-        float pixel=min(.14,.40*max(length(dFdx(ro)),length(dFdy(ro))));
-        float veil=0., lip=0., canals=0., stomach=0.;
-        if(disc>0.){
-          float root=sqrt(disc);
-          for(int i=0;i<2;i++){
-            float t=(-B+(i==0?-root:root))/A;
-            vec3 p=ro+t*rd;
-            float angle=atan(p.z,p.x),radial=clamp(length(p.xz)/width,0.,1.);
-            float lobes=cos(8.*angle+seed+.27*sin(3.*angle));
-            float margin=-.023+.057*lobes+.026*sin(2.*angle-phase);
-            float lower=smoothstep(margin-.018,margin+.022,p.y);
-            if(t<0. || lower<=0.)continue;
-            // Backlit mesoglea thickens where the ray grazes the curved bell.
-            vec3 normal=normalize(p*scaled*scaled);
-            float facing=abs(dot(normal,rd)), wall=.12/max(.24,facing);
-            float optical=(1.-exp(-wall))*(.82+.18*lobes*radial);
-            float radialFlow=phase-.9*radial-.26*lobes;
-            float canalAngle=8.*angle+seed+.24*sin(2.*angle+seed)+.24*sin(4.*radial-angle);
-            float stem=.5+.5*cos(canalAngle), fork=.5+.5*cos(2.*canalAngle-.45*lobes);
-            float channel=mix(pow(stem,18.),pow(fork,12.),smoothstep(.48,.91,radial));
-            float flare=exp(-6.*(p.y-margin))*(.48+.52*lobes*lobes);
-            float visible=lower*(i==0?1.:.56);
-            veil+=visible*optical;
-            lip+=visible*flare*(.45+.55*facing);
-            canals+=visible*channel*smoothstep(.16,.43,radial)*(.47+.26*sin(radialFlow))*(.68+.32*flare);
-          }
-          // The four horseshoe-shaped gonads sit inside the bell. They glow
-          // through the outer wall even where the surrounding water is dark.
-          vec2 core=(ro+rd*((height*.43-ro.y)/rd.y)).xz/width;
-          float quarter=1.5707963, angle=mod(atan(core.y,core.x)+seed+.5*quarter,quarter)-.5*quarter;
-          vec2 q=length(core)*vec2(cos(angle),sin(angle))-vec2(.26,0.);
-          float ring=length(q/vec2(.140,.115));
-          stomach=exp(-6.5*(ring-1.)*(ring-1.))*smoothstep(-.14,-.030,q.x);
-          stomach+=.19*exp(-7.*dot(core,core));
-        }
-        vec2 foot=(ro+rd*((-.80-ro.y)/rd.y)).xz;
-        float arms=0.,filaments=0.;
-        if(dot(foot,foot)<5.2){
-          for(int i=0;i<8;i++){
-            bool oral=i>=4;float index=float(i%4);
-            float angle=seed+1.5707963*index+(oral?.44:0.);
-            vec2 axis=vec2(cos(angle),sin(angle)),across=vec2(-axis.y,axis.x);
-            float len=(oral?1.40:1.88)*(.87+.23*sin(seed+2.43*index));
-            float radius=oral?.21:.90;
-            vec3 prev=vec3(axis.x*radius*width,-.035,axis.y*radius*width);
-            vec3 tail=prev+vec3(.66,-len,0.);
-            // Most sight rays miss the whole arm. Its largest lateral excursion
-            // from this chord is less than one bell radius, including the tip.
-            if(armDistance2(ro,rd,prev,tail)>.90)continue;
-            for(int j=1;j<=6;j++){
-              float d=float(j)/6.,lag=phase-(oral?3.8:4.6)*d;
-              float opening=1.-.25*pow(.5+.5*cos(lag),3.);
-              float sweep=.66*d*d+.21*d*sin(4.*d+seed);
-              vec2 endXZ=axis*(radius*opening+d*(oral?.15:.23)*sin(lag+angle));
-              endXZ+=vec2(sweep,.18*d*d*cos(lag*.60+seed));
-              endXZ+=across*d*(oral?.22:.34)*sin(lag+index+.95*d);
-              vec3 end=vec3(endXZ.x,-d*len*(1.+.065*cos(lag)),endXZ.y);
-              // Oral arms fold as broad, soft ribbons; the fine marginal
-              // tentacles follow the same pulse a little later and trail off.
-              float widthAt=oral?(.10+.061*sin(lag+8.*d+angle))*(1.-.60*d):.027*(1.-.52*d);
-              float radius2=widthAt*widthAt+pixel*pixel;
-              float signal=exp(-armDistance2(ro,rd,prev,end)/radius2)*widthAt*inversesqrt(radius2)*(1.-.55*d);
-              if(oral)arms=max(arms,signal*(.59+.29*cos(lag+7.*d)));
-              else filaments=max(filaments,signal);
-              prev=end;
-            }
-          }
-        }
-        float tissue=veil+.22*lip+.19*canals+.45*stomach+.57*arms+.22*filaments;
-        if(tissue*trans<.002)discard;
-        float glow=(.66+.34*pulse)*(.80*veil+.18*lip+.33*canals+.41*stomach+.46*arms+.26*filaments);
-        vec3 pigment=mix(vec3(.064,.57,.52),vec3(.27,.39,.65),.5+.5*sin(seed*5.));
-        vec3 interior=mix(pigment,vec3(.45,.67,.60),.50);
-        vec3 reflected=(uAmbient*.64+.22*uSunlight)*vec3(.48,.69,.66)*tissue;
-        float alpha=min(.58,tissue*.63)*trans;
-        vec3 light=reflected+uVis.x*(pigment*(1.43*glow+.08*tissue)+interior*.20*stomach);
-        o=vec4(light*trans,alpha);
-      }`,'lantern jellyfish');
-  },
+  // A seven-by-seven neighborhood with at most four animals per cell.
+  poses:new Float32Array(49*4*8), uploadedPoses:[],
   populate(gx,gz,area){
     this.cells.length=0;this.cx=gx;this.cz=gz;
     for(let z=gz-3;z<=gz+3;z++)for(let x=gx-3;x<=gx+3;x++){
@@ -175,41 +50,32 @@ const LanternJellies = {
     if(!SeaRegions.weights[4])return;
     const area=SeaRegions.places[4];
     const ox=Globe.dx(area.x-Waves.originX),oz=area.z-Waves.originZ, x=Boat.x-ox,z=Boat.z-oz;
-    if(!this.shader)this.init();
     const ix=Math.floor(x/this.spacing),iz=Math.floor(z/this.spacing);
     if(ix!==this.cx||iz!==this.cz)this.populate(ix,iz,area);
-    // A pose is fixed for its cell. The shader animates the drift and pulse,
-    // so only a change in draw membership requires updating the GPU buffer.
-    let n=0, firstDirty=-1, lastDirty=-1;
+    // A pose is fixed for its cell: only a change in draw membership rewrites the CPU copy of the instances.
+    let n=0;
     for(const pose of this.cells){
       if(Math.hypot(pose[0]-x,pose[1]-z)>=50)continue;
       if(this.uploadedPoses[n]!==pose){
         this.uploadedPoses[n]=pose;
         this.poses.set(pose,8*n);
-        if(firstDirty<0)firstDirty=n;
-        lastDirty=n;
       }
       n++;
     }
     this.uploadedPoses.length=n;
     if(!n)return;
-    const P=this.shader;gl.useProgram(P.p);Waves.bind(P);setU(P,'uVP',Cam.vp);setU(P,'uEye',Cam.pos);
+    const P=PR.jellies;Waves.bind(P);setU(P,'uVP',Cam.vp);setU(P,'uEye',Cam.pos);
     setU(P,'uTime',S.simT);setU(P,'uOffset',[ox,oz]);setU(P,'uAmbient',Sky.ambTop);setU(P,'uSunlight',Sky.sunCol);
     setU(P,'uVis',[1-smooth(-.13,.08,Sky.sunDir[1]),1-.76*Math.max(W.storm,.70*W.rain,.70*W.fogA)]);
-    gl.bindVertexArray(this.mesh.vao);
-    if(firstDirty>=0){
-      const start=8*firstDirty, length=8*(lastDirty-firstDirty+1);
-      updateBuffer(this.buffer,this.poses,length,start);
-    }
-    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
-    gl.drawElementsInstanced(gl.TRIANGLES,this.mesh.count,gl.UNSIGNED_SHORT,0,n);
-    gl.depthMask(true);gl.disable(gl.BLEND);
+    draw(P,jellyMesh,State.blended,0,jellyMesh.count,n,{data:this.poses,length:8*n});
   }
 };
 
 /* ---------------- fish schools (bait balls) ---------------- */
 // Night swimmers belong to world-space shoals. Sample their continuous swim
 // paths at earlier simulation times to recover each animal's own phosphor trail.
+// A streak of swimmer: its two ends (reach), then width, energy, kind and phase (mark); one instance each, six corners.
+const swimmerMesh=makeMesh([],null,[{loc:0,size:4},{loc:1,size:4}]);
 const StarTide = {
   span:92, spacing:23, size:768, visible:0, stamp:-1, count:0, cx:0, cz:0,
   positions:new Float32Array(49*6*11*8), boatHistory:[],
@@ -224,69 +90,8 @@ const StarTide = {
     }
   },
   init(){
-    this.tex=makeTex(this.size,this.size,false);
-    gl.bindTexture(gl.TEXTURE_2D,this.tex);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-    this.fbo=makeFBO(this.tex,'星潮航迹 RGBA8');
-    this.program=program(PREC+`
-      layout(location=0) in vec4 reach; layout(location=1) in vec4 mark;
-      uniform float uScale; out vec2 uv; flat out vec4 tag;
-      const vec2 corner[6]=vec2[6](vec2(0,-1),vec2(1,-1),vec2(1,1),vec2(0,-1),vec2(1,1),vec2(0,1));
-      void main(){
-        uv=corner[gl_VertexID]; tag=mark;
-        vec2 axis=reach.zw-reach.xy;
-        vec2 side=vec2(-axis.y,axis.x)/max(.0001,length(axis));
-        gl_Position=vec4((mix(reach.xy,reach.zw,uv.x)+side*uv.y*mark.x)*uScale,0,1);
-      }`,PREC+`
-      in vec2 uv; flat in vec4 tag; out vec4 o;
-      void main(){
-        float x=uv.x, y=uv.y, a=abs(y);
-        if(tag.z<.5){
-          float age=tag.y+(1.-x)*.10;
-          float wave=sin(21.*age+tag.w*19.);
-          float thread=abs(y-.36*wave);
-          float thin=exp(-18.*thread*thread);
-          float core=exp(-5.*a*a);
-          float grains=.5+.5*cos(63.*age+tag.w*23.+y*5.);
-          float breath=smoothstep(.02,.74,grains+.25*wave);
-          float fade=pow(max(0.,1.-age),1.62);
-          float sparks=pow(max(0.,cos(128.*age+tag.w*11.-y*7.)),5.)*breath;
-          o=vec4(fade*(core*.095+thin*.84*breath),0.,fade*thin*(.11*breath+.24*sparks),1.); return;
-        }
-        float edge, trim, flick=sin(tag.w)*.07;
-        if(tag.z<1.5){
-          // Fish have a tapered peduncle and two distinct lobes of the tail.
-          float bellyX=(x-.65)/.35;
-          float body=sqrt(max(0.,1.-bellyX*bellyX))*(.28+.21*x);
-          float tail=smoothstep(.0,.10,x)*(1.-smoothstep(.10,.32,x));
-          float flank=abs(y-flick*(1.-x));
-          float caudal=tail*.73*(.5+.5*smoothstep(.03,.21,flank));
-          edge=max(body-flank,caudal-flank);
-          trim=1.-smoothstep(.0,.19,abs(edge));
-        }else{
-          // A ray sweeps broad pectoral fins. The thin whip reaches behind it.
-          float swept=x-.095*a*a+.036*sin(tag.w+4.*a)*a;
-          float wing=pow(max(0.,1.-abs((swept-.62)/.29)),.73);
-          float whip=.042*(1.-smoothstep(.29,.47,x));
-          float bellyX=(x-.72)/.28;
-          float belly=.22*sqrt(max(0.,1.-bellyX*bellyX));
-          edge=max(max(wing,belly),whip)-abs(y-flick*(1.-x));
-          float horn=min(.031-abs(a-.115),min(x-.81,.98-x));
-          edge=max(edge,horn);
-          trim=(1.-smoothstep(.0,.13,abs(edge)))*smoothstep(.35,.62,x);
-        }
-        float fill=smoothstep(-.07,.055,edge), rim=trim*fill;
-        float shoulder=smoothstep(.45,.91,x);
-        // Disturbed water catches the leading fin edges and the raised spine.
-        // Only a little light reaches the membranes between the radial struts.
-        float sheen=.27+.73*smoothstep(-.53,.86,sin(11.*x-4.*y+tag.w*.24));
-        float spine=exp(-abs(y)*26.)*smoothstep(.24,.58,x)*(1.-smoothstep(.88,.99,x));
-        float ribs=pow(max(0.,cos(29.*x+8.*a+tag.w*.17)),9.)*smoothstep(.12,.48,a);
-        float anatomy=fill*(spine*.077+ribs*.055);
-        o=vec4(fill*(.025+.055*shoulder),fill*(.009+.027*shoulder)+anatomy+rim*.16*sheen,
-               anatomy*.35+rim*(.16+.33*shoulder)*sheen,1.)*tag.y;
-      }`,'night swimmers');
-    this.vao=gl.createVertexArray(); this.buffer=instanceBuffer(this.vao,0,2,this.positions);
+    this.tex=makeTexture({label:'星潮航迹',size:[this.size,this.size],format:'rgba8unorm',mips:true,target:true,filter:trilinear});
+    this.target=makeTarget({color:[textureView(this.tex)]});
   },
   mark(ax,az,bx,bz,width,energy,kind,phase){
     const p=this.positions, i=this.count++*8;
@@ -350,26 +155,19 @@ const StarTide = {
     this.cx=Math.round(x/step)*step;this.cz=Math.round(z/step)*step;
     const gx=Math.floor(x/this.spacing-.5),gz=Math.floor(z/this.spacing-.5);
     for(let iz=gz-3;iz<=gz+3;iz++) for(let ix=gx-3;ix<=gx+3;ix++) this.school(ix,iz,t);
-    gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo); gl.viewport(0,0,this.size,this.size);
-    gl.disable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
-    gl.useProgram(this.program.p); setU(this.program,'uScale',2/this.span);
-    gl.bindVertexArray(this.vao); updateBuffer(this.buffer,this.positions,this.count*8);
-    gl.drawArraysInstanced(gl.TRIANGLES,0,6,this.count);
-    gl.disable(gl.BLEND);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-    gl.bindTexture(gl.TEXTURE_2D,this.tex);gl.generateMipmap(gl.TEXTURE_2D);
+    beginPass(this.target,{clear:[0,0,0,0],label:'星潮航迹'});
+    setU(PR.nightSwimmers,'uScale',2/this.span);
+    draw(PR.nightSwimmers,swimmerMesh,State.additive,0,6,this.count,{data:this.positions,length:this.count*8});
+    endPass();
+    generateMips(this.tex,'星潮航迹 mips');
   }
 };
 
 const Schools = {
   list: [], timer: 18, u: new Float32Array(24), poses: new Float32Array((60*2+6*2)*4), surfacing: [],
   bindPoses(ocean) {
-    this.buffer=gl.createBuffer();
-    gl.bindBuffer(gl.UNIFORM_BUFFER,this.buffer);
-    gl.bufferData(gl.UNIFORM_BUFFER,this.poses.byteLength,gl.DYNAMIC_DRAW);
-    gl.uniformBlockBinding(ocean.p,gl.getUniformBlockIndex(ocean.p,'SchoolPoses'),6);
-    gl.bindBufferBase(gl.UNIFORM_BUFFER,6,this.buffer);
-    gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+    this.buffer=makeBuffer(this.poses,'uniform');
+    bindBlock(ocean,'SchoolPoses',this.buffer);
   },
   update(dt, W) {
     this.timer -= dt;
@@ -533,9 +331,7 @@ const Schools = {
     };
     this.list.forEach((s,i)=>{if (!this.survey.some(p=>p.source===s)) write(s,i,false);});
     this.survey.forEach((s,i)=>{if (!s.source || this.list.includes(s.source)) write(s,3+i,true);});
-    gl.bindBuffer(gl.UNIFORM_BUFFER,this.buffer);
-    gl.bufferSubData(gl.UNIFORM_BUFFER,0,this.poses);
-    gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+    writeBuffer(this.buffer,this.poses);
   },
   shift(dx, dz) { this.list.forEach(s => { s.x -= dx; s.z -= dz; }); }
 };

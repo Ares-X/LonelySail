@@ -1,0 +1,19 @@
+// Hand-maintained island depth prepass. The vertex is shared with the surface and MSAA resolve stages.
+// Frozen GLSL: 5d56a38, island-depth.frag. Keep the height at its linked input location.
+diagnostic(off, derivative_uniformity);
+struct gl_DefaultUniformBlock {
+    uReflectionPass: f32,
+}
+
+@group(1) @binding(0) 
+var<uniform> unnamed: gl_DefaultUniformBlock;
+
+@fragment
+fn main(@location(3) vH: f32) -> @location(0) vec4<f32> {
+    // The main view needs the shallow sea floor; the reflection clips the terrain at water level.
+    let minimumHeight = select(-2.5f, 0f, unnamed.uReflectionPass > 0.5f);
+    if (vH < minimumHeight) {
+        discard;
+    }
+    return vec4<f32>(0f);
+}

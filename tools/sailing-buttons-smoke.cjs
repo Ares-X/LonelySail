@@ -100,7 +100,6 @@ async function exercise(page) {
   await page.bringToFront(); await other.close();
   await page.keyboard.up('Space');
   assert.deepEqual(errors,[]);
-  assert.equal(await page.evaluate(()=>sailQA.gl.getError()),0);
 }
 (async()=>{
   const browser=await launchBrowser();

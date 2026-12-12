@@ -1,71 +1,59 @@
 import { Activity } from '../../voyage/activity.js';
-import { HAS_FLOAT, gl, setStorageRange } from '../context.js';
-import { clamp, scale3, smooth } from '../../core/math.js';
-import { setU } from '../webgl.js';
+import { scale3, smooth } from '../../core/math.js';
+import { State, beginPass, bindTexture, canvasTarget, drawFS as drawFullscreen, endPass, resolveDepth, setU } from '../gpu.js';
 import { Sky } from '../../world/sky.js';
 import { PR } from '../programs.js';
-import { emptyVAO } from '../scene-resources.js';
 import { reflectionTex } from '../static-targets.js';
 import { RT } from '../targets.js';
-import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
 import { ElderGaze } from './apparitions.js';
 
-
-function drawFS() { gl.bindVertexArray(emptyVAO); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-
-function sceneStorageRange(W) {
-  const direct = smooth(.02,.20,Sky.sunDir[1]) * (1-smooth(.30,.78,Math.max(W.fogA,W.rain)));
-  // A flash can cross the clipping threshold even under a dense rain deck.
-  return 1.25+6.75*Math.max(direct,clamp(Storm.flash,0,1));
-}
-
-function resolveSea(mask) {
-  // Single-sample drivers already drew into the composite textures.
-  if (!RT.ms) return;
-  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,RT.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.sceneFBO);
-  gl.blitFramebuffer(0,0,RT.w,RT.h,0,0,RT.w,RT.h,mask,gl.NEAREST);
-}
-function finishScene(W,sceneResolved=false) {
-  let P;
+// The composite's air: the sun's shafts and haze, read from the resolved depth (zero where it is not drawn).
+function sceneAir(W) {
   const sun=Sky.sunDir;
   const cloudBreaks=smooth(.15,.54,W.cloud)*(1-smooth(.68,.97,W.cloud));
   const humidAir=.18+.60*cloudBreaks+.72*W.skyFog;
-  const air=!Activity.temple && sun[1]>.018
+  return !Activity.temple && sun[1]>.018
       ? .00029*humidAir*smooth(.018,.085,sun[1])*(1-smooth(.30,.85,W.rain)) : 0;
-  if (!sceneResolved) {
-    resolveSea(gl.COLOR_BUFFER_BIT|(air>0?gl.DEPTH_BUFFER_BIT:0));
-  }
-  gl.disable(gl.DEPTH_TEST);
+}
+// WebGL resolved with a blit. A WebGPU colour resolve belongs to the pass that draws it, so the multisampled scene colour is
+// resolved as that pass ends and is never stored; depth has no resolve, so it is stored only when a later pass reads it.
+// The sea's copy samples the shaded image, a texture of its own, because the composite texture is the resolve target.
+function scenePass(label, readsDepth, occlusion = false) {
+  const draw = {clear:[0,0,0,1], depth:1, label, occlusion};
+  beginPass(RT.ms || RT.sceneFBO, RT.ms ? {...draw, resolve:RT.sceneTex, keepColor:false, keepDepth:readsDepth} : draw);
+}
+// After the scene pass: the depth the sea mist, the camp fire and the composite's air read (WebGL blitted it, from the first sample).
+function resolveSceneDepth() { if (RT.ms) resolveDepth(RT.msD,RT.sceneDepth); }
+// Call after the scene pass has ended and, if anything read it, its depth is resolved.
+function finishScene(W) {
+  let P;
+  const sun=Sky.sunDir, air=sceneAir(W);
   ElderGaze.remember();
   const B = RT.bl;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, B[0].f); gl.viewport(0, 0, B[0].w, B[0].h);
-  P = PR.bright; gl.useProgram(P.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, RT.sceneTex); gl.uniform1i(P.u.uTex, 0); setU(P, 'uTh', 1.1 / Sky.expo); drawFS();
-  P = PR.down; gl.useProgram(P.p);
-  for (let i = 1; i < B.length; i++) { gl.bindFramebuffer(gl.FRAMEBUFFER, B[i].f); gl.viewport(0, 0, B[i].w, B[i].h); gl.bindTexture(gl.TEXTURE_2D, B[i - 1].t); gl.uniform1i(P.u.uTex, 0); drawFS(); }
-  P = PR.up; gl.useProgram(P.p); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-  for (let i = B.length - 1; i > 0; i--) { gl.bindFramebuffer(gl.FRAMEBUFFER, B[i - 1].f); gl.viewport(0, 0, B[i - 1].w, B[i - 1].h); gl.bindTexture(gl.TEXTURE_2D, B[i].t); gl.uniform1i(P.u.uTex, 0); setU(P, 'uW', 0.85); drawFS(); }
-  gl.disable(gl.BLEND);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, RT.w, RT.h);
-  P = PR.comp; gl.useProgram(P.p);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, RT.sceneTex); gl.uniform1i(P.u.uScene, 0);
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, B[0].t); gl.uniform1i(P.u.uBloom, 1);
+  P = PR.bright; bindTexture(P,'uTex',RT.sceneTex); setU(P, 'uTh', 1.1 / Sky.expo);
+  beginPass(B[0].f,{label:'bloom bright'}); drawFullscreen(P); endPass();
+  P = PR.down;
+  for (let i = 1; i < B.length; i++) { bindTexture(P,'uTex',B[i - 1].t); beginPass(B[i].f,{label:'bloom down'}); drawFullscreen(P); endPass(); }
+  P = PR.up;
+  for (let i = B.length - 1; i > 0; i--) {
+    bindTexture(P,'uTex',B[i].t); setU(P, 'uW', 0.85);
+    beginPass(B[i - 1].f,{label:'bloom up'}); drawFullscreen(P,State.additive); endPass();
+  }
+  P = PR.comp;
+  bindTexture(P,'uScene',RT.sceneTex); bindTexture(P,'uBloom',B[0].t);
   ElderGaze.bind(P);
   setU(P,'uAir',air);
-  gl.uniform1i(P.u.uDepth,2); gl.uniform1i(P.u.uSkyReflection,4);
+  // Both are only read when uAir is positive.
+  bindTexture(P,'uDepth',RT.sceneDepth); bindTexture(P,'uSkyReflection',reflectionTex);
   if(air>0){
-    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D,RT.sceneDepth);
-    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,reflectionTex);
     setU(P,'uInvRotationVP',Cam.invVProt); setU(P,'uForward',Cam.dir);
     setU(P,'uProjZ',[Cam.proj[10],Cam.proj[14]]); setU(P,'uCloudBase',Sky.cloudBase);
     setU(P,'uSunDir',sun); setU(P,'uShaftLight',scale3(Sky.sunCol,.105+.18*(1-smooth(.12,.60,sun[1]))));
   }
-  gl.activeTexture(gl.TEXTURE0);
   setU(P, 'uExpo', Sky.expo); setU(P, 'uBloomK', 0.06); setU(P, 'uSat', W.sat);
   setU(P, 'uLift', W.lift); setU(P, 'uGain', W.gain);
-  drawFS();
-  // Independently rendered shipyard cards use unit exposure.
-  if (!HAS_FLOAT) setStorageRange(1);
+  beginPass(canvasTarget,{label:'composite'}); drawFullscreen(P); endPass();
 }
 
-export { drawFS, finishScene, resolveSea, sceneStorageRange };
+export { finishScene, resolveSceneDepth, sceneAir, scenePass };
