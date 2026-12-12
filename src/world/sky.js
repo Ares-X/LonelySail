@@ -30,13 +30,13 @@ const Sky = {
     const az = Math.PI * (12 - hour) / 12 + 0.35 + Math.PI;
     const ce = Math.cos(e);
     this.sunDir = [ce * Math.sin(az), Math.sin(e), ce * Math.cos(az)];
-    // Outside the home archipelago, a low polar sun grazes the swells even
-    // at noon. Use a fixed northern spring declination for this voyage.
+    // Date changes the common sun vector used by the sky, shadows and water.
     const vesselX=Weather.absX(), vesselZ=Weather.absZ();
     const latitude=Globe.latitude(vesselZ);
     const highLat=smooth(.18,.61,Math.abs(latitude));
     if(highLat>0){
-      const lat=latitude*Math.PI/2, hourAngle=(hour-12)*Math.PI/12, dec=8*Math.PI/180;
+      const lat=latitude*Math.PI/2, hourAngle=(hour-12)*Math.PI/12;
+      const dec=(8+21*W.solarSeason)*Math.PI/180;
       const meridian=Math.cos(dec)*Math.cos(hourAngle);
       const solar=[Math.cos(dec)*Math.sin(hourAngle),
         Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*meridian,
@@ -202,6 +202,7 @@ const Sky = {
 function skyReading(W, sunY=Sky.sunDir[1]) {
   if (W.lightning > .46) return ['storm','雷暴'];
   if (W.wind > 21) return ['tempest','风暴'];
+  if (W.snow > .05 && W.snow >= W.rain) return ['drizzle','飘雪'];
   if (W.rain > .90) return ['downpour','暴雨'];
   if (W.rain > .62) return ['heavyRain','大雨'];
   if (W.rain > .25) return ['rain','中雨'];
