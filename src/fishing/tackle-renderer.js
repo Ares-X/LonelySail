@@ -14,7 +14,7 @@ import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
-import { buildFightingWhiting, buildLandedWhiting } from './sand-whiting-visual.js';
+import { buildFightingWhiting, buildLandedCoastalSilver, hasLandedCoastalSilver } from './sand-whiting-visual.js';
 import { MirrorView } from '../render/mirror-target.js';
 import { FLOAT_HOOK_DROP, FLOAT_TRIM } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
@@ -314,10 +314,10 @@ const FishingVisual = {
     const rgb=parseInt(hex.slice(1),16);
     return [rgb>>16,(rgb>>8)&255,rgb&255].map(v=>Math.pow(v/255,2.2));
   },
-  fish(species,landedWhiting=false){
-    if(landedWhiting){
-      const near=RT.profile===renderProfiles.high,key=near?'sand-whiting:landed:near':'sand-whiting:landed:far';
-      if(!this.models.has(key))this.models.set(key,buildLandedWhiting(new MeshBuilder(),near).build());
+  fish(species,landedCoastal=false){
+    if(landedCoastal){
+      const near=RT.profile===renderProfiles.high,key=species.id+(near?':landed:near':':landed:far');
+      if(!this.models.has(key))this.models.set(key,buildLandedCoastalSilver(new MeshBuilder(),species.id,near).build());
       return this.models.get(key);
     }
     if(!this.models.has(species.id)) this.models.set(species.id,this.buildFish(species).build());
@@ -1165,12 +1165,12 @@ const FishingVisual = {
       }
     };
     const drawFish=(fish,pos,yaw,pitch,roll,length,swim,amplitude,waterHeight,mouth)=>{
-      const s=fish.species,landedWhiting=m==='landed' && s.id==='sand-whiting';
+      const s=fish.species,landedCoastal=m==='landed' && hasLandedCoastalSilver(s.id);
       // Float/bottom are the stock worm/shrimp rigs. A shoal fish of the same
       // species is still a separate actor and must retain its existing path.
       const fightingWhiting=mouth && fish===f.catchFish && s.id==='sand-whiting' && (f.method==='float' || f.method==='bottom');
       const pattern=this.skinPattern(s);
-      setU(P,'uMarking',landedWhiting || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
+      setU(P,'uMarking',landedCoastal || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
       if(waterHeight!==undefined) setU(P,'uSkinWater',[0,0,waterHeight,3/length]);
       else if(fightingWhiting || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         const [x,,z]=pos,d=Math.max(.15,length*.22),water=Waves.height(x,z);
@@ -1188,7 +1188,7 @@ const FishingVisual = {
         return;
       }
       const eel=s.shape==='eel';
-      draw(this.fish(s,landedWhiting),pos,yaw,pitch,roll,length,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
+      draw(this.fish(s,landedCoastal),pos,yaw,pitch,roll,length,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
     };
     if(m!=='landed'){
       for(const fish of Schools.surfacing){
