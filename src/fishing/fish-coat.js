@@ -59,6 +59,18 @@ export const fishCoat={
     };
   },
 
+  stationFlankBands({span:[start,full,fade,end],stripes}){
+    const pigments=stripes.map(([up,colour,gain])=>[up,new Color(colour),gain]);
+    const tint=new Color();
+    return (station,height,base)=>{
+      tint.fromArray(base);
+      const coverage=smooth(start,full,station)*(1-smooth(fade,end,station));
+      for(const [up,colour,gain] of pigments)
+        tint.lerp(colour,coverage*gain*(1-smooth(.06,.15,Math.abs(height-up))));
+      return tint.toArray(base);
+    };
+  },
+
   sparid(dark,flank,belly){
     // Stock supplies linear triples; the authored model supplies linear Colors.
     [dark,flank,belly]=[dark,flank,belly].map(p=>Array.isArray(p)?new Color().fromArray(p):p);
