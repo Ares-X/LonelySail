@@ -22,7 +22,7 @@ async function enter(page) {
   assert.ok(sailingArea > 0 && sailingArea < 1);
   await page.locator('#fish-open').click();
   assert.equal(await phase(page), 'ready');
-  assert.equal(await page.evaluate(() => sailQA.Boat.area), 0, '停船时收帆');
+  assert.equal(await page.evaluate(() => sailQA.Boat.area), sailingArea, '开钓保留帆面');
   return sailingArea;
 }
 
@@ -33,6 +33,81 @@ async function advance(page, seconds, from) {
     for (let i = 0; i < Math.ceil(seconds * 30) && (!from || sailQA.Fishing.phase === from); i++) sailQA.step(1 / 30);
     return sailQA.Fishing.phase;
   }, {seconds, from});
+}
+
+async function checkFishingDrift(page) {
+  const cases = [
+    {name:'wind with sails', sail:.8, wind:9, swell:.8},
+    {name:'wind with sails furled', sail:0, wind:9, swell:.8},
+    {name:'swell without wind', sail:0, wind:0, swell:1.2},
+    {name:'flat water from rest', sail:0, wind:0, swell:0},
+  ];
+  const runs=[];
+  for (const condition of cases) {
+    await page.goto(game.href+'?test&scene=cloud-mirror&seed=154');
+    await ensureUnderway(page);
+    await page.evaluate(sail=>{
+      Object.assign(sailQA.Boat,{area:sail,u:0,v:0,yawRate:0});
+    },condition.sail);
+    await page.locator('#fish-open').click();
+    const reading=await page.evaluate(({wind,swell})=>{
+      const {Boat,Weather,Waves}=sailQA;
+      Waves.windAng=Boat.heading+Math.PI*.52;
+      Waves.setSea(wind,swell,.5,0);
+      const weather={...Weather.cur,wind};
+      const input={sail:0,sheet:0,steer:0,spill:false};
+      const gust={k:1,dir:0};
+      const initial={x:Boat.x,z:Boat.z,area:Boat.area};
+      let excursion=0;
+      for (let i=0;i<360;i++) {
+        Waves.update(sailQA.S.t+i/30);
+        sailQA.updateBoat(Boat,1/30,input,weather,gust);
+        excursion=Math.max(excursion,Math.hypot(Boat.x-initial.x,Boat.z-initial.z));
+      }
+      return {area:initial.area,excursion,ground:Boat.ground};
+    },condition);
+    runs.push({...condition,...reading});
+  }
+  console.log('Fishing drift',JSON.stringify(runs));
+  runs.forEach(run=>assert.equal(run.area,run.sail,run.name));
+  assert.ok(runs.every(run=>run.ground===0),'all four samples must stay off the seabed');
+  const [open,furled,swells,flat]=runs.map(run=>run.excursion);
+  assert.ok(open>furled+.25 && furled>.15 && swells>.02 && flat<.02,
+    'wind, rig and swell move a free fishing boat without making flat water drift');
+
+  await page.goto(game.href+'?test&scene=cloud-mirror&seed=154');
+  await ensureUnderway(page);
+  await page.evaluate(()=>{ sailQA.Boat.u=.8; sailQA.Boat.area=.4; });
+  await page.locator('#fish-open').click();
+  async function toss() {
+    await page.locator('#fish-action').click();
+    await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
+    assert.equal(await advance(page,4,'cast'),'wait');
+  }
+  await toss();
+  const motion=await page.evaluate(()=>{
+    const {Boat,Fishing,FishingRodMotion,Weather,Waves}=sailQA;
+    const sample=()=>{
+      const [x,,z]=FishingRodMotion.waterPoint();
+      return {hull:[Weather.absX(),Weather.absZ()],hook:[Fishing.target.x,Fishing.target.z],
+        float:[x+Waves.originX,z+Waves.originZ],area:Boat.area};
+    };
+    const before=sample();
+    for(let i=0;i<24;i++) sailQA.step(1/30);
+    const after=sample();
+    const delta=name=>Math.hypot(...after[name].map((value,i)=>value-before[name][i]));
+    return {hull:delta('hull'),hook:delta('hook'),float:delta('float'),area:after.area};
+  });
+  console.log('Fishing float',JSON.stringify(motion));
+  assert.equal(motion.area,.4);
+  assert.ok(motion.hull>.25 && motion.hook<.055 && motion.float<.12,'the cast stays in the water as the hull moves');
+  await page.locator('#fish-action').click();
+  assert.equal(await phase(page),'lost','提竿收回未咬钩的浮漂');
+  await page.locator('#fish-action').click();
+  assert.equal(await phase(page),'ready');
+  await toss();
+  await page.keyboard.press('Escape');
+  assert.equal(await phase(page),'off');
 }
 
 async function cast(page, method) {
@@ -253,6 +328,7 @@ async function main() {
     const desktop = await browser.newContext({viewport: {width: 1000, height: 680}});
     const page = await desktop.newPage();
     page.on('pageerror', e => errors.push(e.message));
+    await checkFishingDrift(page);
     await page.goto(game.href+'?seed=154');
     await page.locator('#launch').click();
     await page.locator('#fish-open').click();
@@ -271,6 +347,13 @@ async function main() {
       await findBite(angler, method);
       catches.push(await land(angler));
       await checkFrame(angler);
+      // The QA story subscribes to catch. Finish just its one-line notification as a player would.
+      const story=angler.locator('#story-dialogue:popover-open');
+      assert.equal(await story.locator('#story-line').innerText(),'测试：钓获。',
+        '本用例不应跳过其它剧情；若触发了专门过场，先查本次鱼种：'+catches.at(-1).id);
+      await story.getByRole('button',{name:'继续',exact:true}).click();
+      await story.waitFor({state:'hidden'});
+      assert.equal(await phase(angler),'landed','读完钓获提示仍停在鱼获，不自动抛竿');
       await angler.locator('#fish-action').click();
       assert.equal(await phase(angler), 'ready');
     }
@@ -295,7 +378,7 @@ async function main() {
 
     await page.keyboard.press('Escape');
     assert.equal(await phase(page), 'off');
-    assert.equal(await page.evaluate(() => sailQA.Boat.area), sailingArea, '收竿后恢复原有帆面');
+    assert.equal(await page.evaluate(() => sailQA.Boat.area), sailingArea, '收竿后帆面保持原位');
     const rudder = await page.evaluate(() => sailQA.Boat.rudder);
     await page.keyboard.down('a'); await advance(page, .7); await page.keyboard.up('a');
     assert.ok(await page.evaluate(r => sailQA.Boat.rudder > r + .05, rudder), '收竿后可重新掌舵');

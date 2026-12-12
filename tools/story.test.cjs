@@ -97,6 +97,26 @@ test('the build stops on each kind of mistake and names the file and line', () =
   }
 });
 
+test('only the rehearsal started at the keeper uses the scripted scad cutscene', () => {
+  const {Story} = require('inkjs');
+  const {ink, triggers} = globalThis.STORY_CONTENT;
+  const story = new Story(ink);
+  let talked = false;
+  story.BindExternalFunction('knows', id => id==='test_talked' && talked, true);
+  // Ink checks all external bindings before evaluating a condition. None of these
+  // may run here: selecting the rehearsal reads one existing fact and does nothing else.
+  for (const name of ['ship','weather','hour','learn','hear','heard'])
+    story.BindExternalFunction(name, () => assert.fail('unexpected story effect: '+name));
+  const catches = triggers.filter(trigger => trigger.on==='catch');
+  const passage = (species) => catches.filter(trigger =>
+    (trigger.subject===undefined || trigger.subject===species) &&
+    (!trigger.when || story.EvaluateFunction(trigger.when))).sort((a,b) => b.priority-a.priority)[0].knot;
+  assert.equal(passage('scad'), 'test_catch');
+  talked = true;
+  assert.equal(passage('scad'), 'test_cutscene');
+  assert.equal(passage('sardine'), 'test_catch');
+});
+
 test('the game build does not compile the test script', () => {
   const game = storyContent();
   assert.deepEqual(game.triggers, []);
