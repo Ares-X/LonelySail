@@ -496,13 +496,13 @@ const FishGuide = {
           const last='上回'+FishingLead.describe(bed);
           return reach>bed.depth+.25 ? last+'，这次余线更长，可以重新探底' : last+'，试试浅坡或换一支线更长的竿';
         }
-        if (!Fishing.canReachBed(point,bed,reach)) return '测过的海床有 '+bed.depth.toFixed(1)+' 米深，这支竿的余线够不到底';
+        if (!Fishing.canReachBed(point,bed,reach)) return '附近上回测得 '+bed.depth.toFixed(1)+' 米深，按这个读数，余线可能够不到底';
       } else {
         if (Fishing.bottomState==='short') return '余线已尽，收回换个浅钓位';
         if (Fishing.bottomState==='sinking') return '铅坠还在下沉，等线停下来';
       }
       return bed.kind===fish.substrate?'鱼口已开，钩饵落稳后看竿尖吃重':
-        '这里是'+fishingBedNames[bed.kind]+'，它更常在'+fishingBedNames[fish.substrate]+'找食';
+        (aiming?'附近上回测到':'这里是')+fishingBedNames[bed.kind]+'，它更常在'+fishingBedNames[fish.substrate]+'找食';
     }
     const school=Fishing.school;
     if (school && (school.predator===fish || school.species===fish)) {
@@ -534,6 +534,8 @@ const FishGuide = {
 
 const leadDropMessage='测铅正在下沉。';
 const leadExposedMessage='这里暂时没水，等浪回来，或收回测铅。';
+const leadMarkRadius=1.5;
+const leadMarkDistance=(a,b)=>Math.hypot(Globe.dx(a.x-b.x),a.z-b.z);
 
 // The sounding lead can be recovered and cast again. Bearings are worked out
 // afresh from the rail, so a saved sounding denotes a place, not an aim angle.
@@ -545,7 +547,12 @@ const FishingLead={
     const t=this.progress; return 7*t*(1-t);
   },
   readingAt(point) {
-    return this.marks.find(m=>Math.hypot(Globe.dx(m.x-point.x),m.z-point.z)<1.5);
+    let closest, distance=leadMarkRadius;
+    for (const mark of this.marks) {
+      const d=leadMarkDistance(mark,point);
+      if (d<distance) { closest=mark; distance=d; }
+    }
+    return closest;
   },
   describe(m) {
     if (m.kind==='deep') return '探至水下 '+m.depth.toFixed(1)+' 米，未触底';
@@ -606,7 +613,7 @@ const FishingLead={
       this.depth=Math.min(this.depth+dt*3.6,bed.depth,reach);
       if (this.depth<Math.min(bed.depth,reach)) return;
       const sounded={...this.mark,depth:this.depth,kind:Fishing.canReachBed(this.mark,bed,reach)?bed.kind:'deep'};
-      const old=this.readingAt(sounded);
+      const old=this.marks.find(mark=>leadMarkDistance(mark,sounded)<leadMarkRadius);
       if (old) this.marks.splice(this.marks.indexOf(old),1);
       this.marks.unshift(sounded); if (this.marks.length>8) this.marks.pop();
       this.measured=true;
@@ -943,7 +950,7 @@ const FishingHUD = {
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
     const sounded=ready && FishingLead.readingAt(Fishing.castPoint()), note=byId('fish-sound-note');
     note.hidden=!sounded;
-    if (sounded) note.textContent='此处实测　'+FishingLead.describe(sounded);
+    if (sounded) note.textContent='附近测点，上次实测　'+FishingLead.describe(sounded);
     byId('fish-range-control').hidden = !ready;
     if (ready) {
       const range = byId('fish-range');
