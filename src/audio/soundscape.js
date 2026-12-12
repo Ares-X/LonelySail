@@ -83,6 +83,9 @@ const Snd = {
     this.mus = this.g(0); this.mus.connect(this.master);
     this.amb = this.g(0); this.medium = this.flt('lowpass', Math.min(18000, sr * .45), .64);
     this.amb.connect(this.medium); this.medium.connect(this.master);
+    this.exterior = this.flt('lowpass', this.medium.frequency.value, .64);
+    this.exteriorLevel = this.g(1);
+    this.exterior.connect(this.exteriorLevel); this.exteriorLevel.connect(this.amb);
 
     // Independent returns keep the score's hall and the short sea reflection on their own faders.
     const reverb = (seconds, level, bus) => {
@@ -99,7 +102,7 @@ const Snd = {
       conv.buffer = ir; conv.connect(gain); gain.connect(bus); return conv;
     };
     this.revIn = reverb(3.2, .46, this.mus);
-    this.revAmb = reverb(.85, .36, this.amb);
+    this.revAmb = reverb(.85, .36, this.exterior);
 
     // Splice the end into the beginning of each noise bed, including its filter history.
     const noise = color => {
@@ -196,11 +199,11 @@ const Snd = {
       this.rainLayers.push(sound);
       return sound;
     };
-    this.thunderSpace = this.g(1); this.thunderSpace.connect(this.amb);
+    this.thunderSpace = this.g(1); this.thunderSpace.connect(this.exterior);
     this.weatherBed = this.g(1); this.weatherBed.connect(this.thunderSpace);
     this.seaRainLight = rainBed(rainSheet(C, rainRandom, 105, 'sea'), 'lowpass', 4400, .65, this.weatherBed);
     this.seaRainHeavy = rainBed(rainSheet(C, rainRandom, 680, 'sea'), 'lowpass', 5300, .65, this.weatherBed);
-    this.cabinRain = rainBed(rainSheet(C, rainRandom, 245, 'roof'), 'lowpass', 2900, .65, this.thunderSpace);
+    this.cabinRain = rainBed(rainSheet(C, rainRandom, 245, 'roof'), 'lowpass', 2900, .65, this.amb);
     // Three very short reflections soften the roof patter as the listener sits
     // under the shelter. The original weather sources never restart.
     this.cabinSend=this.g(0);
@@ -208,11 +211,11 @@ const Snd = {
     for(const [seconds,level] of [[.012,.20],[.024,.11],[.039,.064]]){
       const delay=C.createDelay(.08), returnGain=this.g(level);
       delay.delayTime.value=seconds;
-      this.cabinSend.connect(delay); delay.connect(returnGain); returnGain.connect(this.amb);
+      this.cabinSend.connect(delay); delay.connect(returnGain); returnGain.connect(this.exterior);
     }
-    this.windPan = this.fxPan(0, 0, this.weatherBed); this.shorePan = this.fxPan(0, .16);
-    this.ocean = bed(this.brown, 'bandpass', 140, .60, this.amb, .81);
-    this.wash = bed(this.pink, 'bandpass', 620, .55);
+    this.windPan = this.fxPan(0, 0, this.weatherBed); this.shorePan = this.fxPan(0, .16, this.exterior);
+    this.ocean = bed(this.brown, 'bandpass', 140, .60, this.exterior, .81);
+    this.wash = bed(this.pink, 'bandpass', 620, .55, this.exterior);
     this.wake = bed(this.white, 'bandpass', 1600, .52, this.weatherBed, .91);
     this.peerWakePan = this.fxPan(0, 0, this.weatherBed);
     this.peerWake = bed(this.pink, 'bandpass', 820, .65, this.peerWakePan, .90, .16);
@@ -234,10 +237,10 @@ const Snd = {
     this.shore = bed(this.pink, 'bandpass', 800, .68, this.shorePan, .73);
     this.backwash = bed(this.white, 'bandpass', 1600, .74, this.shorePan, .81);
     this.deep = bed(this.brown, 'bandpass', 104, 1.2);
-    this.surgePan = this.fxPan(0, .18);
-    this.surgeRumble = bed(this.brown, 'bandpass', 82, .86, this.amb, .63);
+    this.surgePan = this.fxPan(0, .18, this.exterior);
+    this.surgeRumble = bed(this.brown, 'bandpass', 82, .86, this.exterior, .63);
     this.surgeWash = bed(this.pink, 'bandpass', 620, .66, this.surgePan, .83);
-    this.canvasBus = this.g(1); this.canvasBus.connect(this.amb);
+    this.canvasBus = this.g(1); this.canvasBus.connect(this.exterior);
     this.fishingBus = this.g(1); this.fishingBus.connect(this.amb);
     this.windTravel = 0; this.swash = 0;
     this.resetDeckMotion();
@@ -262,7 +265,7 @@ const Snd = {
       return true;
     }).catch(() => false);
     this.detailFoleyReady = this.detailBank.then(foley => {
-      this.harbourPan = this.fxPan(0, .08);
+      this.harbourPan = this.fxPan(0, .08, this.exterior);
       this.harbourLaps = bed(foley.quayWater, 'lowpass', 2350, .72, this.harbourPan, 1, .15);
       Object.assign(this.foley, foley);
       return true;
@@ -364,6 +367,12 @@ const Snd = {
     }
     return node;
   },
+  cabinCover(ear) {
+    if (Boat.ship.id !== 'junk' || Activity.temple || !(Cabin.active || Cabin.shift)) return 0;
+    return smooth(junkShelter.stern-.25, junkShelter.stern+.45, ear[2])
+      * (1-smooth(junkShelter.bow-.27, junkShelter.bow+.18, ear[2]))
+      * (1-smooth(.65, 1.35, Math.abs(ear[0]))) * (1-smooth(1.93, 2.65, ear[1]));
+  },
   mixRain(amount, gust, gale, eddy) {
     const t = this.ctx.currentTime, wet = amount > .001;
     if (wet) this.lastRainTime = t;
@@ -407,13 +416,7 @@ const Snd = {
     const distance = Math.hypot(side, ear[2]-station, ear[1]-fleetDeck(ship, station));
     const deck = (Activity.temple ? .08 : 1) / (1 + (distance / 8)**1.55);
     const sea = (1 - .46*deck) / (1 + Math.max(0, Cam.pos[1]-Boat.y-4)/42);
-    // Follow the ear into the actual shelter. On a camera transition the
-    // rain shifts to the roof as the camera clears the stern doorway.
-    const cabin = ship.id === 'junk' && !Activity.temple && (Cabin.active || Cabin.shift)
-      ? smooth(junkShelter.stern-.25, junkShelter.stern+.45, ear[2])
-        * (1-smooth(junkShelter.bow-.27, junkShelter.bow+.18, ear[2]))
-        * (1-smooth(.65, 1.35, Math.abs(ear[0]))) * (1-smooth(1.93, 2.65, ear[1]))
-      : 0;
+    const cabin = this.cabinCover(ear);
     const open = sea * (1-.78*cabin);
     this.P(this.deckRainPan.pan, .62 * (1-deck) * this.directionPan(Boat.x-Cam.pos[0], Boat.z-Cam.pos[2]), .18);
     const showerStart = smooth(.15, .37, rain), film = smooth(.73, .98, rain);
@@ -558,7 +561,13 @@ const Snd = {
       this.mixDeckWater(Boolean(camp));
       this.mixPeerWake(Boolean(camp));
       this.mixHarbour(H);
-      const shelter=camp?.listener.roof || 0;
+      const roof = camp?.listener.roof || 0;
+      const cabin = this.cabinCover(M4.xform(Boat.inv, Cam.pos));
+      const cover = Math.max(cabin, .38*roof);
+      const openHz = Math.min(18000, this.ctx.sampleRate * .45);
+      this.P(this.exterior.frequency, lerp(openHz, 1150, cover), .12);
+      this.P(this.exteriorLevel.gain, 1-.47*cover, .16);
+      this.P(this.cabinSend.gain, cabin, .15);
       const elapsed = this.mixClock;
       this.mixClock = 0;
       const swell = smooth(.06, 3.4, H), rise = clamp(s.vy / 2, -1, 1);
@@ -567,12 +576,15 @@ const Snd = {
       // gets a low wash; there is no clock counting off the next wave.
       const surface = Waves.height(x, z);
       const crest = smooth(-.18, .37, surface / (.14 + H) + .10*near*rise);
+      // Leave the slow swell and local creaks audible at a quiet anchorage.
+      const quiet = (s.anchored ? 1-smooth(-.14, -.04, s.sunHeight) : 0)
+        * (1-smooth(CALM_WIND, 5.5, s.wind)) * (1-smooth(.005, .12, s.rain));
       const waterNear = 1 / (1 + Math.max(0, Cam.pos[1]-surface-2) / 24);
       // Long, unbroken swells make a soft low lap. Only breaking wind waves add hiss.
       this.P(this.ocean.gain, waterNear * .48*swell * (.18 + .86*crest));
       this.P(this.ocean.filter.frequency, 95 + 140*swell + 36*crest);
       this.P(this.ocean.rate, .65 + .26*crest, .41);
-      this.P(this.wash.gain, waterNear * Waves.foamAmount * (.073 + .35*swell) * (.085 + .94*crest**1.6), .16);
+      this.P(this.wash.gain, waterNear * Waves.foamAmount * (.073 + .35*swell) * (.085 + .94*crest**1.6) * (1-.74*quiet), .16);
       this.P(this.wash.filter.frequency, 340 + 1180*crest + 230*swell);
       this.P(this.wash.rate, .86 + .25*crest, .24);
       // Sound the parcel the transom just shed. Its on-screen track can linger after the ship stops.
@@ -589,7 +601,7 @@ const Snd = {
       // rigging, while longer gusts move the lower band around the listener.
       const eddy = vnJ(this.windTravel / 19, .011*(Waves.originX+x+z+Waves.originZ), 103);
       const gustFront = vnJ(this.windTravel / 47, .007*(Waves.originZ+z), 211);
-      const windBody = (.17*breeze + .29*gale) * (.32 + .55*gust + .58*gustFront) * (1-.23*shelter);
+      const windBody = (.17*breeze + .29*gale) * (.32 + .55*gust + .58*gustFront) * (1-.62*quiet);
       this.P(this.wind.gain, windBody * (.32 + .52*eddy));
       this.P(this.wind.filter.frequency, 420 + 640 * breeze + 980 * gale + (110 + 350 * gale) * eddy);
       this.P(this.wind.rate, .87 + .37*eddy, .23);
@@ -600,7 +612,7 @@ const Snd = {
       this.P(this.windRush.rate, .68+.18*gust+.24*gustFront, .33);
       const squall = smooth(18, 25, air), flutter = vnJ(this.windTravel/3.7, gustFront, 377);
       this.P(this.windBuffet.gain, gale*(.11 + .79*gust)*(.16 + .92*gustFront)
-        * lerp(1, .28 + 2.27*flutter, squall) * (1-.58*shelter), .17 - .12*squall);
+        * lerp(1, .28 + 2.27*flutter, squall) * (1-.58*roof), .17 - .12*squall);
       this.P(this.windBuffet.filter.frequency, 85 + 92*gust + 80*gale - 123*squall);
       this.P(this.windBuffet.rate, .57 + .23*gustFront, .33);
       this.P(this.windPan.pan, .55 * this.directionPan(-Boat.tw[0], -Boat.tw[1]) + .24*gale*(eddy-.5), .22);
@@ -616,7 +628,7 @@ const Snd = {
       this.P(this.rigWind.gain, (.34 + .75*singing) * smooth(4, 17, relativeWind) * near
         * (.12 + .92*smooth(.38,.76,eddy)) * (.43+.57*gust));
       this.P(this.rigWind.filter.frequency, (460 + 50 * relativeWind + 290 * eddy) * this.hullPitch(), .18);
-      this.mixRain(s.rain*(1-.42*shelter), gust, gale, eddy);
+      this.mixRain(s.rain, gust, gale, eddy);
       // Small laps carry only along the beach. Large breakers reach listeners farther offshore.
       const runup = smooth(.045, .55, H*.5);
       let coast = s.island ? runup*Math.exp(-Math.max(0, s.shore)/(14 + 145*runup)) : 0;
@@ -666,13 +678,11 @@ const Snd = {
       }
       this.surgeSoundActive = Boolean(Waves.surge);
       const submerged = Activity.temple;
-      const sheltered=Cabin.active && Cabin.interior;
-      this.P(this.medium.frequency, submerged ? 490 : sheltered ? 1850 : Math.min(18000, this.ctx.sampleRate * .45), .10);
-      this.P(this.cabinSend.gain,sheltered?1:0,.15);
+      this.P(this.medium.frequency, submerged ? 490 : openHz, .10);
       this.P(this.deep.gain, submerged ? .61 : 0, .27);
       this.P(this.deep.filter.frequency, 82 + 39*crest, .32);
     }
-    if (s.slam > 0) this.slap(s.slam, s.entry, s.impactSide, s.rain, s.contact);
+    if (s.contact) this.slap(s.contact, s.rain);
     if (s.gybe) this.gybeSnd();
     this.updateCanvas(dt);
     this.updateRigStrain();
@@ -696,7 +706,7 @@ const Snd = {
     const shift=RigStrain.offset(strain,y,mast.z);
     const [distance,pan]=this.location(...M4.xform(Boat.model,[shift[0],y,mast.z+shift[1]]));
     const level=.37*event.level/(1+(distance/12)**1.35);
-    const out=this.fxPan(pan,.04), t=this.ctx.currentTime, pitch=this.hullPitch();
+    const out=this.fxPan(pan, .04, this.exterior), t=this.ctx.currentTime, pitch=this.hullPitch();
     this.burst(this.pink,t,.093,750*pitch,1.4,level,'bandpass',out,.008,410*pitch,strain.random());
     const ring=this.tone(t+.011,.126,284*pitch,196*pitch,.22*level,out,'triangle',.004);
     ring.onended=()=>out.disconnect();
@@ -759,18 +769,18 @@ const Snd = {
     voice.start(t); voice.stop(t + dur + .012);
     return voice;
   },
-  slap(impact, entry = 0, side = 0, rain = 0, contact = null) {
-    const t = this.ctx.currentTime;
-    const [distance, pan] = contact ? this.location(contact.x, contact.y, contact.z)
-      : [0, .58 * side * this.directionPan(Boat.model[0], Boat.model[2])];
-    const pitch = contact?.landing ? clamp(1.35 / Math.sqrt(Math.cbrt(Boat.massKg / seaDensity)), .45, 1.25) : this.hullPitch();
+  slap({x, y, z, strength: impact, entry, side, landing}, rain) {
+    const [distance, bearing] = this.location(x, y, z);
+    const pan = bearing * (1-.66*smooth(10, 72, distance));
+    const t = this.ctx.currentTime + distance/343;
+    const pitch = landing ? clamp(1.35 / Math.sqrt(Math.cbrt(Boat.massKg / seaDensity)), .45, 1.25) : this.hullPitch();
     const weight = Math.pow(clamp(impact / 3, 0, 1), .62) / (1 + distance / 48);
     const speed = smooth(.3, 4.5, entry), hardHit = smooth(.75, 2.5, impact);
     const bed = this.weatherBed.gain;
     bed.cancelScheduledValues(t);
     bed.setTargetAtTime(1 - .32*weight*rain, t, .009);
     bed.setTargetAtTime(1, t+.095, .17);
-    const out = this.fxPan(pan);
+    const out = this.fxPan(pan, 0, this.exterior);
     const heavy = hardHit > .30;
     const recording = this.playFoley(heavy ? 'heavySplash' : 'lightSplash', t,
       clamp((.96+.20*speed)*Math.sqrt(pitch), .76, 1.30), weight*(.80+.34*hardHit), out);
@@ -1081,7 +1091,7 @@ const Snd = {
     const t = this.ctx.currentTime + wait, near = 1-smooth(.45, 3.65, delay);
     const mass = .79 + .50*audioRandom(), air = .34 + .66*near;
     let origin = direction()*.84;
-    const sky = this.fxPan(origin, .23 + .16*(1-near));
+    const sky = this.fxPan(origin, .23 + .16*(1-near), this.exterior);
     const drift = (audioRandom() < .5 ? -1 : 1)*(.18+.27*audioRandom());
     const rolling = kind === 'roll';
     const place = () => {
