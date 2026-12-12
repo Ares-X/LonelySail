@@ -1,0 +1,193 @@
+diff --git a/eslint.config.js b/eslint.config.js
+index b3b394b..81045b8 100644
+--- a/eslint.config.js
++++ b/eslint.config.js
+@@ -28,7 +28,7 @@ export default [{
+     ecmaVersion: 2022,
+     sourceType: 'module',
+     // Half-float texture uploads. Every browser with WebGPU has it; the lint's ES2022 set does not.
+-    globals: {...globals.browser, Float16Array: 'readonly', STORY_CONTENT: 'readonly'}
++    globals: {...globals.browser, Float16Array: 'readonly', STORY_CONTENT: 'readonly', SAURY_PLATE: 'readonly'}
+   },
+   rules: {
+     'no-undef': ['error', {typeof: true}],
+diff --git a/src/fishing/catch-journal.js b/src/fishing/catch-journal.js
+index 8095be4..843cc5f 100644
+--- a/src/fishing/catch-journal.js
++++ b/src/fishing/catch-journal.js
+@@ -14,6 +14,7 @@ import {
+   fishingGrounds, fishingHours, fishingLayers, fishingPeriods, fishingRarities, fishingWeathers
+ } from './grounds-and-gear.js';
+ import { Fishing, specimenVisualSeed } from './angling.js';
++import { drawSauryPlate, openSauryPlate, requestSauryPlate } from './saury-plate.js';
+ import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
+ import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
+ import { S } from '../voyage/state.js';
+@@ -28,9 +29,10 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
+   const rect=pixels || canvas.getBoundingClientRect(), dpr=pixels ? 1 : clamp(window.devicePixelRatio||1,1.5,2);
+   const w=Math.round(rect.width*dpr), h=Math.round(rect.height*dpr);
+   if (!w || !h) return;
+-  const key=[fish.id,unlocked,w,h,visualSeed].join('/');
++  const sidecar=SAURY_PLATE && fish.id==='pacific-saury' && drawSauryPlate();
++  const key=SAURY_PLATE && sidecar ? [fish.id,unlocked,w,h,visualSeed,'saury-v1'].join('/') : [fish.id,unlocked,w,h,visualSeed].join('/');
+   if (canvas.dataset.plate===key) return;
+-  const mesh=FishingVisual.buildFish(fish), pos=mesh.p, pattern=FishingVisual.skinPattern(fish);
++  const mesh=(SAURY_PLATE && sidecar) || FishingVisual.buildFish(fish), pos=mesh.p, pattern=FishingVisual.skinPattern(fish);
+   const marking=FishingVisual.skinMarking(visualSeed);
+   const xyz=new Float32Array(pos.length), tone=new Float32Array(pos.length);
+   const tilt=fish.shape==='flatfish'?1.40:fish.shape==='eel'?.96:fish.shape==='flying'?.54:.19;
+@@ -217,6 +219,7 @@ const FishGuide = {
+       !this.goalMet && fish.weight>this.targetWeight;
+   },
+   open() {
++    if (SAURY_PLATE) openSauryPlate();
+     Fishing.readLog();
+     byId('fish-specimen').value='';
+     const featured=Activity.fishing==='landed' ? Fishing.catchFish.species : this.target;
+@@ -281,6 +284,8 @@ const FishGuide = {
+   paint() {
+     const plate=byId('fish-plate');
+     if (this.selected && plate.clientWidth && byId('fish-book').open && !byId('fish-folio').hidden) {
++      if (SAURY_PLATE && this.selected.id==='pacific-saury')
++        requestSauryPlate(()=>{ if (this.selected?.id==='pacific-saury') this.paint(); });
+       drawFishPlate(plate,this.selected,!!Fishing.records[this.selected.id],specimenVisualSeed(this.specimen));
+     }
+   },
+diff --git a/src/fishing/saury-plate.js b/src/fishing/saury-plate.js
+new file mode 100644
+index 0000000..babfc00
+--- /dev/null
++++ b/src/fishing/saury-plate.js
+@@ -0,0 +1,63 @@
++// One versioned, static Pacific saury geometry. Keep the existing paper raster and per-specimen markings.
++const count=512,tris=838,size=count*37+tris*6;
++const keys='v,id,vertexCount,triangleCount,packed';
++const mime=t=>t.split(';',1)[0].trim().toLowerCase()==='application/json';
++const finite=x=>Number.isFinite(x);
++const displayHash=buf=>Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join('');
++async function decodePlate(blob,expected){
++  if(!blob||!mime(blob.type)||!Number.isSafeInteger(expected.bytes)||expected.bytes>36_000||blob.size!==expected.bytes)return null;
++  const bytes=await blob.arrayBuffer();
++  if(bytes.byteLength!==expected.bytes||displayHash(await crypto.subtle.digest('SHA-256',bytes))!==expected.sha256)return null;
++  const doc=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
++  if(!doc||Object.keys(doc).join(',')!==keys||doc.v!==1||doc.id!=='pacific-saury'||
++    doc.vertexCount!==count||doc.triangleCount!==tris||typeof doc.packed!=='string'||doc.packed.length!==4*Math.ceil(size/3))return null;
++  const raw=atob(doc.packed);
++  if(raw.length!==size||btoa(raw)!==doc.packed)return null;
++  const data=Uint8Array.from(raw,c=>c.charCodeAt(0)), view=new DataView(data.buffer);
++  let ptr=0;
++  const xyz=()=>{
++    const v=new Float32Array(3*count);
++    for(let i=0;i<v.length;i++,ptr+=4)v[i]=view.getFloat32(ptr,true);
++    return v;
++  };
++  const pos=xyz(),normal=xyz(),color=xyz();
++  if(!pos.every(x=>finite(x)&&Math.abs(x)<1)||!normal.every(x=>finite(x)&&Math.abs(x)<=1.01)||!color.every(x=>finite(x)&&x>=0&&x<=1))return null;
++  const mats=data.subarray(ptr,ptr+count);ptr+=count;
++  if(!mats.every(m=>m===1||m===2||m===3))return null;
++  const p=new Float32Array(tris*9), n=new Float32Array(tris*9),c=new Float32Array(tris*9),m=new Uint8Array(tris*3);
++  for(let i=0;i<m.length;i++,ptr+=2){
++    const j=view.getUint16(ptr,true);
++    if(j>=count)return null;
++    const begin=j*3;
++    p.set(pos.subarray(begin,begin+3),i*3);
++    n.set(normal.subarray(begin,begin+3),i*3);
++    c.set(color.subarray(begin,begin+3),i*3);
++    m[i]=mats[j];
++  }
++  return {p,n,c,m};
++}
++
++let mesh, request, retryOnOpen=false, failedReads=0;
++
++export function openSauryPlate() {
++  if (retryOnOpen && failedReads<2) {
++    retryOnOpen=false;
++    request=null;
++  }
++}
++
++export function drawSauryPlate() { return mesh; }
++
++export function requestSauryPlate(repaint) {
++  if (request) return;
++  const pending=window.LoneSailCover.readAssetFile(SAURY_PLATE.url);
++  if (!pending) return;
++  // The shared loader only forgets rejected reads. A bad fulfilled Blob remains
++  // in that document, so keep the stock plate instead of validating it repeatedly.
++  request=pending.then(blob=>decodePlate(blob,SAURY_PLATE).catch(()=>null)).then(value=>{
++    if (value) { mesh=value; repaint(); }
++  },()=>{
++    failedReads++;
++    retryOnOpen=true;
++  });
++}
+diff --git a/tools/build-game.cjs b/tools/build-game.cjs
+index bca88c6..0bda0cb 100644
+--- a/tools/build-game.cjs
++++ b/tools/build-game.cjs
+@@ -10,7 +10,7 @@ const {addGameSeo} = require('./web-seo.cjs');
+ const {webAnalytics} = require('./web-analytics.cjs');
+ const {websiteFiles} = require('./build-website.cjs');
+ const {addLocalCache} = require('./local-cache.cjs');
+-const {assetReader, prepareAssets} = require('./prepare-assets.cjs');
++const {assetReader, prepareAssets, preparedManifest} = require('./prepare-assets.cjs');
+ 
+ const root = path.resolve(__dirname, '..');
+ const src = path.join(root, 'src');
+@@ -97,7 +97,15 @@ function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRe
+ }
+ 
+ function renderBuild(online, options = {}) {
++  // Candidate media is outside web-entry/worker assets and the offline edition. Its pointer
++  // comes from the same immutable asset lock as other published media, not a guessed CDN URL.
++  const saury = online && preparedManifest(root).find(file => file.path === 'assets/wildlife/pacific-saury-plate.json');
++  const sauryPlate = saury && {
++    bytes: saury.bytes, sha256: saury.sha256,
++    url: new URL(saury.url, JSON.parse(fs.readFileSync(path.join(root,'assets.lock.json'),'utf8')).manifestUrl).href
++  };
+   const game = bundleGame(root, options);
++  const web = sauryPlate ? bundleGame(root, {...options, sauryPlate}) : game;
+   const shell = assemble();
+   const previewWebsite = online && (options.previewWebsite ?? (process.env.GITHUB_REF_NAME !== 'main'));
+   const observer = previewWebsite || options.checkSources ? bundleObserver() : null;
+@@ -105,7 +113,7 @@ function renderBuild(online, options = {}) {
+     if (game.sources.includes('src/startup/spectator.js') || observer.sources.includes('src/game-entry.js')) {
+       throw Error('The observer and player bundles must use separate entry points');
+     }
+-    const included = new Set([...game.sources, ...observer.sources, ...shell.styles, 'src/startup/spectator-cover.js',
++    const included = new Set([...game.sources, ...web.sources, ...observer.sources, ...shell.styles, 'src/startup/spectator-cover.js',
+       'src/startup/cover.js', 'src/startup/web-entry.js', 'src/startup/web-analytics.js', 'src/startup/departure-passages.js',
+       'src/story/preview.js' /* diagnostic builds only, see tools/qa-bundle.cjs */]);
+     for (const name of fs.readdirSync(src, {recursive: true})) {
+@@ -121,7 +129,7 @@ function renderBuild(online, options = {}) {
+   // A diagnostic run measures its own network requests and can publish a
+   // different bundle on the same fixture origin. Only player builds should
+   // install an origin-wide cache.
+-  const files = renderEdition(true, game.code, game.glsl, shell, previewSite, !options.diagnostics);
++  const files = renderEdition(true, web.code, game.glsl, shell, previewSite, !options.diagnostics);
+   files.set('download/lonelysail.html', offline.get('lonelysail.html'));
+   return files;
+ }
+diff --git a/tools/bundle-game.cjs b/tools/bundle-game.cjs
+index 42ba77b..a52d48f 100644
+--- a/tools/bundle-game.cjs
++++ b/tools/bundle-game.cjs
+@@ -10,7 +10,7 @@ const storyContent = require('./story-content.cjs');
+ // The bundle is built from a copy of the sources in which the WGSL modules are minified and, for an entry that draws
+ // only some of the shader programs (the website observer), limited to those: esbuild's synchronous API takes no plugins
+ // to do that on the way in. The copy sits inside the repository so package imports resolve as usual.
+-module.exports = function bundleGame(root, {diagnostics = false, entry, programs} = {}) {
++module.exports = function bundleGame(root, {diagnostics = false, entry, programs, sauryPlate = false} = {}) {
+   const license = fs.readFileSync(path.resolve(path.dirname(require.resolve('three')), '../LICENSE'), 'utf8');
+   const inkLicense = fs.readFileSync(path.resolve(path.dirname(require.resolve('inkjs')), '../LICENSE.md'), 'utf8');
+   fs.mkdirSync(path.join(root, 'output'), {recursive:true});
+@@ -26,7 +26,7 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
+       target: 'es2022',
+       charset: 'utf8',
+       loader: {'.wgsl': 'text'},
+-      define: {STORY_CONTENT: JSON.stringify(storyContent({test: diagnostics}))},
++      define: {STORY_CONTENT: JSON.stringify(storyContent({test: diagnostics})), SAURY_PLATE: JSON.stringify(sauryPlate)},
+       minify: true,
+       legalComments: 'eof',
+       banner: {js: '/*! Three.js\n' + license + '*/\n/*! inkjs\n' + inkLicense + '*/'},
