@@ -110,12 +110,14 @@ function skin(S,n,stations,{mouth,snout,beakSeat}){
   const u=stations[k][0],tip=after?[0,stations[k][4],.5-u]:(beakSeat??snout??mouth);
   const q=S.v(tip,ivory,uv(u,Math.PI*.5)),ring=rs[k];
   if(after || !snout){
+   if(!after && !beakSeat)S.mouthVertex=q;
    for(let i=0;i<n;i++)S.tri(q,ring[i],ring[i+1],!after);
    continue;
   }
   // The cheek plane joins the true lower edge of the upper jaw to the
   // rostrum. Moving the whole cap forward would erase this overhang.
   const lip=S.v(mouth,ivory,uv(u,Math.PI*.66));
+  S.mouthVertex=lip;
   const upper=i=>n<4*(i+.5) && 4*(i+.5)<3*n;
   for(let i=0;i<n;i++){
    const here=upper(i)?q:lip,prev=upper((i+n-1)%n)?q:lip;
@@ -302,7 +304,7 @@ return function buildBatches(near){
 };
 }
 
-const whiting=coastalSilverProfiles['sand-whiting'],whitingRecipe=silverRecipe(whiting),origin=whitingRecipe.anchors.mouth;
+const whiting=coastalSilverProfiles['sand-whiting'],whitingRecipe=silverRecipe(whiting);
 const whitingBatches=makeSilverBatches(whiting,whitingRecipe);
 const silverBuilders=new Map([['sand-whiting',whitingBatches]]);
 function silverBatches(id,near){
@@ -378,13 +380,20 @@ export function buildFightingWhiting(near){
  const p=new Float32Array(count*3),c=new Float32Array(count*3),m=new Float32Array(count);
  const index=new Uint16Array(batches.reduce((n,b)=>n+b.i.length,0)), paired=[];
  const materials=[8,2,3];
- let from=0,to=0;
+ let from=0,to=0,caudal;
  for(const [j,b] of batches.entries()){
   const {p:base,c:colors,g}=b.geometry(materials[j]),vertices=base.length/3;
   p.set(base,from*3);c.set(colors,from*3);m.fill(materials[j],from,from+vertices);
   for(const i of b.i)index[to++]=from+i;
-  for(const part of b.seg)if(part.name.endsWith('pectoral')||part.name.endsWith('pelvic')){
-   paired.push({start:from+part.start,end:from+part.end,root:part.pivot,side:Math.sign(part.pivot[0])});
+  for(const part of b.seg){
+   if(part.name.endsWith('pectoral')||part.name.endsWith('pelvic')){
+    paired.push({start:from+part.start,end:from+part.end,root:part.pivot,side:Math.sign(part.pivot[0])});
+   }else if(part.name==='Shallow emarginate tail'){
+    const start=from+part.start, n=(part.end-part.start)/4;
+    // Same canonical slots at either LOD: 11 rim nodes, then both ends of each inner row.
+    caudal=Uint16Array.of(...Array.from({length:11},(_,i)=>start+3*n+i*(n-1)/10),
+      start+n,start+2*n-1,start+2*n,start+3*n-1);
+   }
   }
   from+=vertices;
   g.dispose();
@@ -394,19 +403,31 @@ export function buildFightingWhiting(near){
  g.computeVertexNormals();
  const n=g.getAttribute('normal').array;
  const views=[p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data}));
- function pose(f,swim,amplitude){
+ // The body batch is first in the combined vertex buffer.
+ const mouth=batches[0].mouthVertex,sampled=new Uint8Array(count);
+ sampled[mouth]=1;
+ for(const i of caudal)sampled[i]=1;
+ function writeVertex(i,style,swim,amplitude,fin){
+  const z=base[i+2],tail=Math.max(.26-z,0);
+  // Same writer and Float32 buffer for the caudal receipt and eventual draw.
+  const [x,y,depth]=fishFightDetail(base[i],base[i+1],z,style,whitingFight,fin);
+  p[i]=x+amplitude*tail*tail*Math.sin(swim-8*z);p[i+1]=y;p[i+2]=depth;
+ }
+ function poseSurface(f,swim,amplitude){
   const style=fishFightStyle(f,whitingFight);
+  writeVertex(mouth*3,style,swim,amplitude,null);
+  for(const i of caudal)writeVertex(i*3,style,swim,amplitude,null);
+  return style;
+ }
+ function pose(swim,amplitude,style){
   let k=0;
   for(let i=0,j=0;i<p.length;i+=3,j++){
    while(k<paired.length && j>=paired[k].end)k++;
+   if(sampled[j])continue;
    const fin=k<paired.length && j>=paired[k].start?paired[k]:null;
-   const z=base[i+2],tail=Math.max(.26-z,0);
-   // Preserve the original inherited native tail rhythm; the shared profile
-   // adds the actual shoulders/body and paired-fin bracing on the CPU, once.
-   const [x,y,depth]=fishFightDetail(base[i],base[i+1],z,style,whitingFight,fin);
-   p[i]=x+amplitude*tail*tail*Math.sin(swim-8*z);p[i+1]=y;p[i+2]=depth;
+   writeVertex(i,style,swim,amplitude,fin);
   }
   g.computeVertexNormals();
  }
- return {index,views,lip:origin,pose};
+ return {index,views,mouth:{positions:p,vertices:[mouth]},pose,poseSurface,caudal};
 }
