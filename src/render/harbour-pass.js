@@ -1,7 +1,7 @@
 import { Boat } from '../vessels/boat-state.js';
 import { storageScale } from './context.js';
 import { Globe } from '../world/geography.js';
-import { M4 } from '../core/math.js';
+import { M4, smooth } from '../core/math.js';
 import { State, bindTexture, draw, setU } from './gpu.js';
 import { PR } from './programs.js';
 import { Waves } from '../world/waves.js';
@@ -15,6 +15,7 @@ import { HarbourScene, visibleHarbourPort, worldPropCollectors } from './harbour
 import { coastMaterials, reflectionTex, shadowTex } from './static-targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
+import { rainLighthouseTrial } from '../voyage/catalog.js';
 import { S } from '../voyage/state.js';
 import { boatCommon, dryWash, vesselLightVP, worksDepth, worksLightVP, worksReady, worksTexel } from './passes/vessels.js';
 import { noRelief } from './passes/surface-objects.js';
@@ -27,6 +28,21 @@ const unlitSecondLamp=[0,0,0,0];
 const unlitWorldProp={colour:towerLight,lamp:[0,0,0],intensity:0,secondLamp:unlitSecondLamp};
 
 function lightHarbourPort(object) {
+  if (rainLighthouseTrial && object.port.id==='cape') {
+    // One warm wick inside the existing seaward glass. Recompute from the
+    // socket for every pass so the water and the pier see the same flame.
+    const {light,model,work}=object, t=S.simT;
+    M4.xform(model,work.lamps[0],light.lamp);
+    const swing=.105*Math.sin(3.7*t)+.029*Math.sin(5.3*t);
+    light.lamp[0]+=swing;
+    light.lamp[1]+=swing*swing;
+    light.lamp[2]+=.052*Math.sin(3.7*t+.65);
+    const range=Math.hypot(Boat.x-model[12],Boat.z-model[14]);
+    light.colour=warmHarbourLight;
+    light.intensity=(1.22+.09*Math.sin(7.4*t)+.055*Math.sin(13.7*t))*smooth(275,145,range);
+    light.secondLamp[3]=0;
+    return;
+  }
   const floating=object.port.id==='home', fitted=!!Ledger.state?.freight?.lensInstalled;
   const escort=FogVoyage.live;
   // Before the signal lamps are fitted the escort can earn a single guiding oil wick.
@@ -110,7 +126,7 @@ function collectHarbourObjects(eye,vp,frameTime,lights=[],mirrored=true) {
   for (const beacon of lights) {
     if (beacon.harbour || beacon.vessel) continue;
     const [x,y,z]=beacon.p;
-    beacon.flame=1+.048*Math.sin(S.t*6.3+beacon.ph)+.019*Math.sin(S.t*10.7+beacon.ph);
+    beacon.flame=beacon.guide ? 0 : 1+.048*Math.sin(S.t*6.3+beacon.ph)+.019*Math.sin(S.t*10.7+beacon.ph);
     objects.push({key:beacon.key,name:'灯塔',mesh:lightMesh,model:M4.trs(beacon.p,0,0,0),
       light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*S.lanternOn*beacon.flame,secondLamp:unlitSecondLamp}});
   }

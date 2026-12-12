@@ -1,7 +1,7 @@
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
-import { inView, M4, TAU, add3, clamp, lerp, norm3, scale3 } from '../../core/math.js';
+import { inView, M4, TAU, add3, clamp, lerp, norm3, scale3, smooth } from '../../core/math.js';
 import { State, bindTexture, draw, drawPoints, fullscreen, makeTexture, setU } from '../gpu.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
@@ -30,7 +30,7 @@ import { common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { drawHarbourObjects } from '../harbour-pass.js';
-import { beamHeading, lighthouseBeacons } from '../lighthouse-beacons.js';
+import { beamHeading, guideFlash, lighthouseBeacons } from '../lighthouse-beacons.js';
 import { MailboatRenderer } from './mailboat.js';
 import { FogWater, CampLife, FogVoyage, Cabin, FishingVisual, SailTrial, EncounterVessel, ShoreSalvage, MailRelay, Anchorage, OffshoreMail } from '../../voyage/aboard.js';
 
@@ -319,6 +319,27 @@ function drawNavigationLights(W, lights, lanternPos) {
         setU(P,'uSize',clamp(4+focal*.86/Math.max(1,d),5,32));
         setU(P,'uCol',scale3(L.colour,L.intensity*2.8*Math.exp(-d*W.fog)));
         drawPoints(P,fullscreen,State.additiveTested,0,1);
+        continue;
+      }
+      if (L.guide) {
+        // Follow the sight line from the boat even when the distant camera
+        // orbits offshore. The depth test still catches intervening sails and waves.
+        const flash=guideFlash(S.simT);
+        if (!flash) continue;
+        const reach=Islands.vistaReach([Boat.x,4.5,Boat.z],L.guide);
+        const power=flash*smooth(.6,1,reach);
+        if (power>0) {
+          const d=Math.hypot(L.guide[0]-Cam.pos[0],L.guide[1]-Cam.pos[1],L.guide[2]-Cam.pos[2]);
+          const wick=scale3([1,.78,.42],4*power*Math.exp(-d*W.fog));
+          setU(P,'uP',L.guide);
+          setU(P,'uSize',Math.max(7,RT.h*.015));
+          setU(P,'uCol',wick);
+          drawPoints(P,fullscreen,State.additiveTested,0,1);
+          // A faint aureole in the rain, separate from the small white core.
+          setU(P,'uSize',RT.h*.083);
+          setU(P,'uCol',scale3(wick,.045*haze));
+          drawPoints(P,fullscreen,State.additiveTested,0,1);
+        }
         continue;
       }
       const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
