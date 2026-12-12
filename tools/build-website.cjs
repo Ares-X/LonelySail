@@ -9,6 +9,7 @@ const {webAnalytics} = require('./web-analytics.cjs');
 const {locales} = require('./website-locales.cjs');
 const {passages} = require('./website-passages.cjs');
 const albumTracks = require('../website/ost-tracks.json');
+const albumCues = require('../website/ost-cues.json');
 const {assetReader, prepareAssets} = require('./prepare-assets.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -52,27 +53,51 @@ function ostAudio(config = process.env.LONELYSAIL_OST_AUDIO_JSON) {
   return audio;
 }
 
-function renderAlbum(locale, page, covers, audio) {
+function ostCues(data, audio) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('Expected OST cues keyed by track ID.');
+  const tracks = new Map(albumTracks.map(track => [track.id, track]));
+  const playable = {};
+  for (const [id, entry] of Object.entries(data)) {
+    const track = tracks.get(id);
+    if (track?.kind !== 'vocal' || !entry || !/^[a-f0-9]{64}$/.test(entry.audioSha256) ||
+        !Array.isArray(entry.cues) || !entry.cues.length) throw Error('Invalid OST cue track: ' + id);
+    let previousEnd = 0;
+    for (const [i, cue] of entry.cues.entries()) {
+      if (!cue || !Number.isFinite(cue.start) || !Number.isFinite(cue.end) ||
+          cue.start < previousEnd || cue.start >= cue.end || cue.end > track.seconds ||
+          typeof cue.en !== 'string' || !cue.en.trim() || typeof cue.zh !== 'string' || !cue.zh.trim()) {
+        throw Error('Invalid OST cue: ' + id + ' #' + (i + 1));
+      }
+      previousEnd = cue.end;
+    }
+    // Timings describe these exact MP3 bytes, not future recordings with the same title.
+    if (audio && new URL(audio[id]).pathname.endsWith('/' + entry.audioSha256 + '.mp3')) playable[id] = entry.cues;
+  }
+  return playable;
+}
+
+function renderAlbum(locale, page, covers, audio, cues) {
   const album = page.album;
   const tracks = albumTracks.map((track, i) => {
     const number = String(i + 1).padStart(2, '0');
     const original = escapeText(track.title);
     const chinese = locale.lang === 'zh-CN';
-    const name = chinese ? escapeText(track.titleZh) : '<span lang="en">' + original + '</span>';
-    const otherName = chinese ? '<span class="album-track-original" lang="en">' + original + '</span>' : '';
-    const trackName = chinese ? track.titleZh : track.title;
-    const label = prefix => escapeText(prefix + trackName);
+    const name = '<span lang="en">' + original + '</span>' + (chinese
+      ? '<span class="album-track-original" lang="zh-Hans">' + escapeText(track.titleZh) + '</span>' : '');
+    const label = prefix => escapeText(prefix + track.title + (chinese ? '（' + track.titleZh + '）' : ''));
     const thumb = !covers ? '' : '<img class="album-thumb" src="' + escapeText(covers.tracks[track.motif ?? track.id]) +
       '" alt="" width="54" height="54" loading="lazy" decoding="async">';
     const lyrics = track.lyrics
       ? '<details class="album-lyrics"><summary>' + escapeText(album.lyricsLabel) + '</summary><div lang="en">' +
         track.lyrics.map(stanza => '<p>' + escapeText(stanza).replaceAll('\n', '<br>') + '</p>').join('') + '</div></details>'
-      : track.kind === 'vocal' ? '<p class="album-lyrics-missing">' + escapeText(album.lyricsMissing) + '</p>' : '';
+      : track.kind === 'vocal' ? '<p class="album-lyrics-missing">' +
+        escapeText(cues[track.id] ? album.syncedLyricsAvailable : album.lyricsMissing) + '</p>' : '';
     const play = !audio ? '' : '<button class="album-play" type="button" hidden aria-controls="album-player" aria-label="' +
-      label(album.playLabel) + '" data-track-audio="' + escapeText(audio[track.id]) + '" data-track-name="' + escapeText(trackName) +
+      label(album.playLabel) + '" data-track-id="' + escapeText(track.id) +
+      '" data-track-audio="' + escapeText(audio[track.id]) + '" data-track-name="' + original +
       '" data-play-label="' + label(album.playLabel) + '" data-pause-label="' + label(album.pauseLabel) + '"><span aria-hidden="true"></span></button>';
     return '<li id="' + track.id + '"><span class="album-position" aria-hidden="true">' + number + '</span>' + thumb +
-      '<div class="album-track-text"><h3><a href="#' + track.id + '">' + name + '</a>' + otherName +
+      '<div class="album-track-text"><h3><a href="#' + track.id + '">' + name + '</a>' +
       '</h3><p class="album-track-copy"><span class="album-track-kind">' + escapeText(album[track.kind]) + '</span>' +
       escapeText(track.note[locale.lang]) + '</p>' + lyrics +
       '</div><div class="album-track-control"><time class="album-track-time" datetime="PT' + track.seconds + 'S">' +
@@ -89,14 +114,33 @@ function renderAlbum(locale, page, covers, audio) {
     ? '<img class="album-cover" src="' + escapeText(covers.hero) + '" alt="' +
       escapeText(page.album.coverAlt) + '" width="640" height="640" fetchpriority="high">'
     : '<div class="album-chart" aria-hidden="true">' + read('ost-chart.svg') + '</div>';
-  const playbackModes = [['sequential', album.sequential], ['shuffle', album.shuffle], ['repeat-one', album.repeatOne]];
+  const playbackModes = [
+    ['sequential', album.sequential, 'M3 6h9M3 12h9M3 18h9m4-12 5 3-5 3V6Z'],
+    ['shuffle', album.shuffle, 'M3 6h3c4 0 7 12 11 12h4m-4-4 4 4-4 4M3 18h3c1 0 2-.8 3-2M14 8c1-1.2 2-2 3-2h4m-4-4 4 4-4 4'],
+    ['repeat-one', album.repeatOne, 'm17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15m-14 16-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3m8-7 1-1v4']
+  ];
+  const icon = (path, attributes = '') => '<svg ' + attributes +
+    ' aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+    ' stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg>';
+  const modeToggle = '<button class="album-mode-toggle" type="button" data-album-playback data-mode-label="' +
+    escapeText(album.playbackLabel) + '" aria-label="' + escapeText(album.playbackLabel + ': ' + album.sequential) +
+    '" aria-haspopup="menu" aria-expanded="false" aria-controls="album-playback-choices">' +
+    playbackModes.map(([key,,path], i) => icon(path, 'class="album-mode-icon" data-mode-icon="' + key + '"' + (i ? ' hidden' : ''))).join('') + '</button>';
+  const modeMenu = '<div id="album-playback-choices" class="album-mode-menu" role="menu" aria-label="' +
+    escapeText(album.playbackLabel) + '" hidden>' + playbackModes.map(([key,label,path], i) =>
+      '<button type="button" role="menuitemradio" aria-checked="' + String(!i) + '" tabindex="-1" data-mode-choice="' +
+      key + '">' + icon(path) + '<span>' + escapeText(label) + '</span></button>').join('') + '</div>';
   const player = !audio ? '' : '<section class="album-player" id="album-player" hidden aria-labelledby="album-current-title" data-error="' +
     escapeText(album.playError) + '"><div class="wrap album-player-inner"><div class="album-player-heading"><p>' +
-    escapeText(album.currentLabel) + '</p><h2 id="album-current-title" aria-live="polite"></h2></div><audio controls preload="none" aria-label="' +
-    escapeText(album.playerLabel) + '"></audio><label class="album-playback">' + escapeText(album.playbackLabel) +
-    '<select data-album-playback>' + playbackModes.map(([key, label]) => '<option value="' + key + '">' +
-      escapeText(label) + '</option>').join('') + '</select></label><button type="button" data-album-close aria-label="' + escapeText(album.closeLabel) +
-    '"><span aria-hidden="true">×</span></button><p class="album-player-status" role="status"></p></div></section>';
+    escapeText(album.currentLabel) + '</p><h2 id="album-current-title" lang="en" aria-live="polite"></h2></div>' +
+    '<div class="album-current-lyrics" role="region" aria-label="' + escapeText(album.syncedLyrics) +
+    '" aria-live="off" hidden data-album-lyrics' + (locale.lang === 'zh-CN' ? ' data-translation' : '') + '>' +
+    '<div class="album-cue-reserve" aria-hidden="true" data-album-cue-reserve></div><div class="album-cue-active" data-album-cue></div></div>' +
+    '<audio controls preload="none" aria-label="' +
+    escapeText(album.playerLabel) + '"></audio>' + modeToggle +
+    '<button class="album-player-close" type="button" data-album-close aria-label="' + escapeText(album.closeLabel) + '">' +
+    icon('M6 6l12 12M18 6 6 18') + '</button><p class="album-player-status" role="status"></p></div>' +
+    '<template data-album-cues>' + escapeText(JSON.stringify(cues)) + '</template></section>' + modeMenu;
   const markup = {TRACKS:tracks.join('\n'), COVER:cover, PLAYER:player};
   return read('ost.html').replace(/\{\{([A-Z_]+)\}\}/g, (mark, key) => markup[key] ?? escapeText(tokens[key]));
 }
@@ -107,6 +151,7 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
   const readAsset = assetReader(root);
   const covers = ostCovers();
   const audio = ostAudio();
+  const cues = ostCues(albumCues, audio);
   const mount = preview ? '/discover/' : '/';
   const targetGame = preview ? '/' : game;
   function asset(name, content) {
@@ -145,7 +190,7 @@ function websiteFiles(preview = false, observerBundle = bundleObserver()) {
     const switcher = '<details class="language"><summary aria-label="' + escapeText(locale.languageLabel) +
       '"><span aria-hidden="true">◎</span> <span>' + locale.short + '</span></summary><nav aria-label="' +
       escapeText(locale.languageLabel) + '">' + choices.join('') + '</nav></details>';
-    let content = album ? renderAlbum(locale, page, covers, audio) : read(locale.prefix + (slug || 'home') + '.html');
+    let content = album ? renderAlbum(locale, page, covers, audio, cues) : read(locale.prefix + (slug || 'home') + '.html');
     const stillText = passages[0].text[locale.lang];
     if (home) {
       const scenes = passages.map(({id, from, to, poster, replay, text}) => {
@@ -233,5 +278,5 @@ async function main() {
   console.log('已生成独立官网 dist-wiki/。');
 }
 
-module.exports = {websiteFiles, ostCovers, ostAudio};
+module.exports = {websiteFiles, ostCovers, ostAudio, ostCues};
 if (require.main === module) main();

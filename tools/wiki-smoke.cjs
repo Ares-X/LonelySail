@@ -77,7 +77,17 @@ async function main() {
       const player = document.querySelector('audio');
       return !player.paused && player.currentTime > 0;
     });
-    await page.locator('#album-player button').click();
+    const modeButton = page.locator('[data-album-playback]');
+    await modeButton.press('ArrowDown');
+    const menu = page.getByRole('menu', {name:'Playback mode'});
+    assert.equal(await menu.getByRole('menuitemradio').count(), 3);
+    assert.equal(await menu.getByRole('menuitemradio', {name:'In order'}).getAttribute('aria-checked'), 'true');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    assert.equal(await menu.isHidden(), true);
+    assert.equal(await modeButton.getAttribute('aria-label'), 'Playback mode: Repeat one');
+    assert.equal(await modeButton.evaluate(e => e === document.activeElement), true);
+    await page.locator('[data-album-close]').click();
     assert.deepEqual([...new Set(audioRequests)], [onlyTrack], 'Click plays only the chosen track');
     assert.equal(await page.locator('#album-player').isHidden(), true);
     assert.equal(await page.locator('audio').getAttribute('src'), null);
