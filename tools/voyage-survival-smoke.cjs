@@ -95,7 +95,7 @@ async function checkChart(page) {
   await page.evaluate(()=>sailQA.PortOffice.mark(sailQA.SeaRegions.places.find(place=>place.id==='squall-passage')));
   const route=await forecast.innerText();
   assert.match(route,/危险|深渊/);
-  assert.match(route,/III|Ⅲ|远洋|黑珍珠/);
+  assert.match(route,/III|Ⅲ|远洋|永夜/);
   await capture(page,'chart-risk');
   await page.keyboard.press('Escape');
 }
