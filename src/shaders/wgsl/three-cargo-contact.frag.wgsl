@@ -19,9 +19,9 @@ var<private> contact_1: vec2<f32>;
 fn main_1() {
     let _e7 = unnamed.sceneStorage;
     let _e9 = vec3((0.0001f * _e7));
-    let _e11 = contact_1[0u];
+    let _e11 = contact_1.x;
     let _e13 = unnamed.sceneFog;
-    let _e16 = contact_1[1u];
+    let _e16 = contact_1.y;
     pc_fragColor = vec4<f32>(_e9.x, _e9.y, _e9.z, (_e11 * exp((-(_e13) * _e16))));
     return;
 }

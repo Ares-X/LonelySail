@@ -16,17 +16,24 @@ const deadline = Date.now() + 10 * 60 * 1000;
 // Committed, uncommitted and new files since this branch left release/next.
 function changedFiles() {
   const git = (...command) => execFileSync('git', command, {cwd:root, encoding:'utf8'});
-  const base = git('merge-base', 'origin/release/next', 'HEAD').trim();
-  return (git('diff', '--name-only', '--no-renames', '-z', base) +
+  const base = (process.env.SMOKE_BASE || git('merge-base', 'origin/release/next', 'HEAD')).trim();
+  const files = (git('diff', '--name-only', '--no-renames', '-z', base) +
     git('ls-files', '--others', '--exclude-standard', '-z')).split('\0').filter(Boolean);
+  if (!files.includes('package.json')) return files;
+  const before = git('show', base + ':package.json');
+  const after = fs.readFileSync(path.join(root, 'package.json'), 'utf8');
+  return require('./smoke-selection.cjs').changedCheckPaths(files, before, after);
 }
 
 let runs;
 if (changedOnly) {
   const {run, skipped} = require('./smoke-selection.cjs').pickSmokes(changedFiles());
   runs = run.map(({name, group}) => ({name:name + '-smoke.cjs', group}))
-    .filter(({name}) => fs.existsSync(path.join(__dirname, name)));
-  if (skipped.length) console.log(`其余留给合入后的 CI：${skipped.join('、')}`);
+    .filter(({name}) => !filters.length || filters.some(filter => name.includes(filter)));
+  for (const {name} of runs) {
+    if (!fs.existsSync(path.join(__dirname, name))) throw Error('Missing selected smoke script: ' + name);
+  }
+  if (skipped.length) console.log(`其余用例需另跑；正式发布矩阵会运行其中已登记的用例：${skipped.join('、')}`);
   if (!runs.length) {
     console.log('这些改动没有对应的浏览器冒烟。');
     process.exit(0);
@@ -63,15 +70,19 @@ if (!Number.isSafeInteger(timeout) || timeout <= 0) {
 
 const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lonely-sail-smoke-'));
 let failures = 0;
-// The browser runs hold the GPU lock for at most ten minutes in all.
-const gpu = changedOnly ? require('./gpu-lock.cjs').acquireGpuLock('smoke:changed ' + path.basename(root)) : null;
-if (changedOnly) execFileSync(process.execPath, [path.join(__dirname, 'build-game.cjs')], {cwd:root, stdio:'inherit'});
+// Wiki only needs its own build and a DOM/media browser, never the game or GPU lock.
+let gpu;
+
 console.log(`运行 ${runs.length} 项本地检查。`);
 for (const {name, group} of runs) {
+  if (changedOnly && name !== 'wiki-smoke.cjs' && !gpu) {
+    gpu = require('./gpu-lock.cjs').acquireGpuLock('smoke:changed ' + path.basename(root));
+    execFileSync(process.execPath, [path.join(__dirname, 'build-game.cjs')], {cwd:root, stdio:'inherit'});
+  }
   if (gpu) gpu.touch();
   const args = [path.join(__dirname, name)];
   if (reviews.has(name)) args.push('--check');
-  const log = path.join(logDir, name + '.log');
+  const log = path.join(logDir, [name, group].filter(Boolean).join('.') + '.log');
   const fd = fs.openSync(log, 'w');
   const started = Date.now();
   process.stdout.write((group ? `${name} ${group}` : name).padEnd(38));
