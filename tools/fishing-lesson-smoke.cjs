@@ -129,7 +129,7 @@ async function oldSave(page) {
         const target=document.getElementById('fish-first-bite');
         window.lessonDisplays=0;
         new MutationObserver(records=>{
-          window.lessonDisplays+=records.filter(record=>record.oldValue!==null).length;
+          if (!target.hidden && records.some(record=>record.oldValue!==null)) window.lessonDisplays++;
         }).observe(target,{attributes:true,attributeOldValue:true,attributeFilter:['hidden']});
       });
       const taught=await swallow(page,true);
