@@ -22,7 +22,7 @@ import { Fishing } from './angling.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
-import { fishAppearance } from './fish-appearance.js';
+import { fishAppearance, gurnardPectoral } from './fish-appearance.js';
 import { fishCoat } from './fish-coat.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
@@ -400,12 +400,20 @@ const FishingVisual = {
     const warmTail=species.tailTint?(root,p)=>.72*smooth(.018,.145,root[2]-p[2])
       :lower?(root,p)=>lower.tail*smooth(.005,.071,root[1]-p[1]):null;
     // Part pigments stay on their own membranes; the root keeps its body tint.
-    const fin=(root,edge,col,warm,accent=gold)=>{
+    const fin=(root,edge,col,warm,accent=gold,fanCoat)=>{
       const tint=warm?(base,p)=>mix3(base,accent,warm(root,p)):null;
+      const tip=fanCoat&&((i,v)=>fanCoat(i/(edge.length-1),v).toArray());
+      const sharedRoot=tip?tip(0,0):null;
       for(let i=0;i<edge.length-1;i++){
         const a=edge[i],c=edge[i+1],rib=mix3(a,c,.105);
-        b.tri(root,a,rib,tint?[rayColor,tint(rayColor,a),tint(rayColor,rib)]:rayColor,2);
-        b.tri(root,rib,c,tint?[col,tint(col,rib),tint(col,c)]:col,2);
+        if(sharedRoot){
+          const ribTint=tip(i+.105,.89);
+          b.tri(root,a,rib,[sharedRoot,tip(i,1),ribTint],2);
+          b.tri(root,rib,c,[sharedRoot,ribTint,tip(i+1,1)],2);
+        }else{
+          b.tri(root,a,rib,tint?[rayColor,tint(rayColor,a),tint(rayColor,rib)]:rayColor,2);
+          b.tri(root,rib,c,tint?[col,tint(col,rib),tint(col,c)]:col,2);
+        }
       }
     };
     const caudal=[0,.012,-.305],tailFin=(y,z)=>[.012*(1-Math.abs(y)/fan),y+.012,z];
@@ -504,7 +512,9 @@ const FishingVisual = {
       }else if(shape==='gurnard'){
         const fan=[[.065,.18],[.14,.15],[.203,.074],[.236,-.012],[.219,-.107],[.158,-.165],[.097,-.113],[.066,-.005]];
         const edge=fan.map(([x,z])=>[s*x,root[1]-.016-.18*x,z]);
-        fin(root,edge,mix3(finColor,[.027,.13,.16],.75));
+        const pigment=gurnardPectoral[species.id];
+        const fanCoat=pigment?.stockFan?fishCoat.triglidFan(pigment):null;
+        fin(root,edge,mix3(finColor,[.027,.13,.16],.75),null,undefined,fanCoat);
         for(let j=0;j<3;j++){
           const from=[root[0],root[1]-.021,root[2]+.015*j],to=[s*(.125+.014*j),-.101,.08+.047*j];
           b.cyl(from,to,.004,.0023,5,rayColor,2);
