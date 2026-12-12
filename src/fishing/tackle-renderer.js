@@ -520,7 +520,7 @@ const FishingVisual = {
         const pigment=gurnardPectoral[species.id];
         const fanCoat=pigment?.stockFan?fishCoat.triglidFan(pigment):null;
         fin(root,edge,mix3(finColor,[.027,.13,.16],.75),null,undefined,fanCoat);
-        for(let j=0;j<3;j++){
+        for(let j=0;j<(pigment?.freeRays??3);j++){
           const from=[root[0],root[1]-.021,root[2]+.015*j],to=[s*(.125+.014*j),-.101,.08+.047*j];
           b.cyl(from,to,.004,.0023,5,rayColor,2);
         }
