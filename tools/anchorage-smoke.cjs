@@ -87,6 +87,28 @@ async function desktop(page) {
 
   await page.keyboard.press('f');
   assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
+  const rode=await page.evaluate(()=>{
+    const {Anchorage,Boat,Waves,Weather,Globe}=sailQA;
+    const point=Anchorage.point, reach=point.radius-Anchorage.bow;
+    // Place the existing anchor's fairlead inside its slack radius, then let the hull swing.
+    Boat.x=Globe.dx(point.x-Waves.originX)-Math.sin(Boat.heading)*Anchorage.bow;
+    Boat.z=point.z-Waves.originZ-Math.cos(Boat.heading)*Anchorage.bow;
+    Boat.u=.4; Boat.v=0;
+    const line=()=>Math.hypot(Globe.dx(Weather.absX()-point.x)+Math.sin(Boat.heading)*Anchorage.bow,
+      Weather.absZ()-point.z+Math.cos(Boat.heading)*Anchorage.bow);
+    const initial=line();
+    sailQA.warm(.3);
+    const slack=line();
+    let peak=slack;
+    for(let i=0;i<300;i++) {
+      sailQA.step(.05,0);
+      peak=Math.max(peak,line());
+    }
+    return {initial,slack,peak,reach,pointUnchanged:point===Anchorage.point,area:Boat.area};
+  });
+  console.log('Fishing at anchor',JSON.stringify(rode));
+  assert.ok(rode.pointUnchanged && rode.area===0 && rode.slack>rode.initial+.03 &&
+    rode.slack<rode.reach && rode.peak<rode.reach+.5,JSON.stringify(rode));
   await page.locator('#fish-sound').click();
   await page.evaluate(()=>sailQA.warm(.75));
   assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'sound');
