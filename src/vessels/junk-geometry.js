@@ -242,9 +242,11 @@ export function buildJunkGeometry(ship = junkSpecification) {
   const lantern = [.96, 1.28, roofEnd+.03];
   const lampPoint = dy => [lantern[0], lantern[1] + dy, lantern[2]];
   hull.cyl(lampPoint(.15), roof(1.17, roofEnd), .014, .014, 5, cord, 2);
+  const coverStart=hull.p.length/3;
   hull.cyl(lampPoint(-.16), lampPoint(-.1), .065, .132, 10, trim, 0);
   hull.cyl(lampPoint(-.1), lampPoint(.1), .132, .132, 10, [.62, .42, .19], 3);
   hull.cyl(lampPoint(.1), lampPoint(.16), .132, .065, 10, trim, 0);
+  const lanternCover=[coverStart,hull.p.length/3];
 
   const sails = [];
   // Battens fan out toward the peaked yard; only the cloth between them bellies in the wind.
@@ -351,7 +353,7 @@ export function buildJunkGeometry(ship = junkSpecification) {
   }
   rig(-.46,2.32,1.22,[.56,.146,.058],'main');
   rig(2.72,1.78,.81,[.48,.461,.396],'main');
-  return { hull, sails, lantern, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25],
+  return { hull, sails, lantern, lanternCover, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25],
     deckStations:{
       bow:deckStation(.59,fleetDeck(ship,3.65),3.65,.2),
       mast:deckStation(-.87,fleetDeck(ship,-.33),-.33,-1.1),
