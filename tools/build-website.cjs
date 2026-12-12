@@ -137,7 +137,7 @@ function renderAlbum(locale, page, covers, audio, cues) {
     '<div class="album-current-lyrics" role="region" aria-label="' + escapeText(album.syncedLyrics) +
     '" aria-live="off" hidden data-album-lyrics' + (locale.lang === 'zh-CN' ? ' data-translation' : '') + '>' +
     '<div class="album-cue-reserve" aria-hidden="true" data-album-cue-reserve></div><div class="album-cue-active" data-album-cue></div></div>' +
-    '<audio controls preload="none" aria-label="' +
+    '<audio controls preload="auto" aria-label="' +
     escapeText(album.playerLabel) + '"></audio>' + modeToggle +
     '<button class="album-player-close" type="button" data-album-close aria-label="' + escapeText(album.closeLabel) + '">' +
     icon('M6 6l12 12M18 6 6 18') + '</button><p class="album-player-status" role="status"></p></div>' +
