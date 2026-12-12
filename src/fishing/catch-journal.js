@@ -477,6 +477,8 @@ const FishGuide = {
       const bait=this.suggestBait(fish);
       return bait?'换用'+bait.name:'回港补充'+Fishing.baits.find(b=>b.id===fish.food[0]).name;
     }
+    const hookWarning=Fishing.wideHookBlocks(fish,fish.length[1],Fishing.method)
+      ? (Activity.fishing==='ready'?'宽门钩太大，先换标准钩':'宽门钩太大，下一竿换标准钩') : '';
     if (Fishing.method==='bottom') {
       if (!fish.substrate) return '这条鱼在水层里截食，可改用浮漂或路亚';
       let bed;
@@ -495,10 +497,10 @@ const FishGuide = {
         if (Fishing.bottomState==='sinking') return '铅坠还在下沉，等线停下来';
         bed=fishingBedAt(Fishing.target);
       }
-      return bed.kind===fish.substrate?'鱼口已开，钩饵落稳后看竿尖吃重':
+      return bed.kind===fish.substrate?(hookWarning || '鱼口已开，钩饵落稳后看竿尖吃重'):
         '这里是'+fishingBedNames[bed.kind]+'，它更常在'+fishingBedNames[fish.substrate]+'找食';
     }
-    return '鱼口已开，'+(Fishing.school?.predator===fish?'试投饵鱼群外缘':Fishing.school?.species===fish?'前方就是它的鱼群':'试投'+fish.habitat);
+    return hookWarning || '鱼口已开，'+(Fishing.school?.predator===fish?'试投饵鱼群外缘':Fishing.school?.species===fish?'前方就是它的鱼群':'试投'+fish.habitat);
   },
   updateNote(phase,here,conditions) {
     const d=Fishing.discovery, line=byId('fish-target-note');
