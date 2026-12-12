@@ -854,7 +854,7 @@ const FishingHUD = {
     const catchFish = Fishing.catchFish;
     const heavy = FishingStation.heavyFight;
     const title = landed && catchFish ? catchFish.species.name : heavy
-      ? (Fishing.fightClass === 'giant' ? '巨物拖舟' : '大鱼走水') : titles[display];
+      ? (Fishing.fightClass === 'giant' ? '巨物上钩' : '大鱼走水') : titles[display];
     byId('fish-tow').hidden = !heavy;
     if (heavy) {
       byId('fish-view').querySelector('.tool-label').textContent = FishingStation.chaseActive() ? '回到船舷' : '船尾视角';
