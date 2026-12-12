@@ -37,6 +37,24 @@ const yellowfinBream=Object.freeze({
  analSpines:[.026,.154,.105],caudalStretch:[.88,1.09],lowerFin:'#bba45b',
  palette:['#384240','#87918a','#c5c6ad','#535c54','#424b46','#696f63','#948750']});
 
+// Pagrus major: one continuous XII/10 dorsal, III/8 anal. Sections are
+// normalized author proportions (not the game's length/feeding data).
+const redBream=Object.freeze({
+ dorsal:[12,10],anal:[3,8],caudalStretch:[.98,1.04],analSpines:[.026,.084,.076],
+ stations:[
+  [.500,.007,.008,.005,.014],[.486,.019,.024,.011,.014],
+  [.462,.035,.055,.025,.014],[.425,.051,.089,.047,.015],
+  [.380,.065,.124,.077,.014],[.332,.075,.159,.113,.010],
+  [.279,.081,.183,.143,.007],[.225,.084,.195,.169,.004],
+  [.167,.083,.199,.183,.001],[.108,.080,.196,.187,-.001],
+  [.041,.075,.184,.184,-.002],[-.031,.067,.166,.171,-.001],
+  [-.105,.055,.142,.148,0],[-.178,.044,.114,.118,.001],
+  [-.247,.034,.085,.083,.002],[-.307,.026,.058,.051,.002],
+  [-.363,.020,.037,.034,.001],[-.412,.017,.030,.028,0],
+ ],
+ palette:['#914e48','#bd7770','#e9cec0','#9f6c66','#734948','#9e6059','#bc7771'],
+});
+
 function makeBreamFamily(PROFILE){
 const C=x=>new Color(x);
 const V=(x,y,z)=>new Vector3(x,y,z);
@@ -339,6 +357,6 @@ return function build(near){
 };
 }
 
-export const landedSparidProfiles=Object.freeze({'black-bream':blackBream,'yellowfin-seabream':yellowfinBream});
+export const landedSparidProfiles=Object.freeze({'black-bream':blackBream,'yellowfin-seabream':yellowfinBream,'red-bream':redBream});
 const landedSparids=new Map(Object.entries(landedSparidProfiles).map(([id,data])=>[id,makeBreamFamily(data)]));
 export const buildLandedSparid=(id,near)=>landedSparids.get(id)(near);
