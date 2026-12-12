@@ -19,6 +19,7 @@ import { Fishing } from './angling.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
+import { fishAppearance } from './fish-appearance.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
@@ -316,9 +317,7 @@ const FishingVisual = {
     return this.models.get(species.id);
   },
   skinPattern(species){
-    const marks={'star-trevally':6,skipjack:5,wahoo:8,haddock:11,saithe:12,'striped-knifejaw':13,bluefin:0,yellowtail:0,albacore:0};
-    return marks[species.id]??({mackerel:1,bream:2,bass:4,mahi:3,grouper:4,marlin:7,
-      flatfish:9,ribbon:10,pike:8,gurnard:4})[species.shape]??0;
+    return species.skinRecipe??fishAppearance(species.shape).recipe;
   },
   neutralMarking:[0,0,0,0],
   skinMarking(seed){
@@ -328,7 +327,9 @@ const FishingVisual = {
       ((seed>>>16&255)/255-.5)*.036,.032+(seed>>>24)/255*.019];
   },
   buildFish(species){
-    const shape=species.shape, b=new MeshBuilder(), back=scale3(this.color(species.color),.57), belly=scale3(this.color(species.belly),.83);
+    const shape=species.shape,b=new MeshBuilder(),appearance=fishAppearance(shape);
+    const back=scale3(this.color(species.color),appearance.backGain);
+    const belly=scale3(this.color(species.belly),appearance.bellyGain);
     if(shape==='eel') return this.eel(b,back,belly,species.id);
     if(shape==='flatfish') return this.flatfish(b,back,belly);
     const billed=shape==='swordfish'||shape==='marlin';
@@ -365,7 +366,7 @@ const FishingVisual = {
       rows.push(row);colors.push(tints);
     }
     b.grid(rows,colors,1);
-    const finColor=mix3(back,belly,.11),rayColor=mix3(finColor,belly,.21);
+    const finColor=mix3(back,belly,appearance.webBellyMix),rayColor=mix3(finColor,belly,appearance.rayBellyMix);
     // A fin consists of a thin fan, with a rib in the leading third of each web.
     const fin=(root,edge,col)=>{
       for(let i=0;i<edge.length-1;i++){
@@ -447,7 +448,7 @@ const FishingVisual = {
       fin(dorsal(.0,-.023),border,finColor);
       fin(dorsal(-.167,-.01),[dorsal(-.112,0),dorsal(-.127,.045),dorsal(-.181,.031),dorsal(-.224,-.004)],finColor);
     }
-    if(shape==='tuna'||shape==='mackerel')for(let i=0;i<4;i++){
+    for(let i=0;i<appearance.finlets;i++){
       const z=-.21-i*.029;fin(dorsal(z,-.003),[dorsal(z+.016,0),dorsal(z,.018),dorsal(z-.017,0)],rayColor);
     }
     function outside(p,side,amount=.002){return [p[0]+side*amount,p[1],p[2]];}
