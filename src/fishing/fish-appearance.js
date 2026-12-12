@@ -21,6 +21,11 @@ export const gurnardPectoral={
   'shorthorn-sculpin':{root:'#56483a',web:'#74634b',lower:'#a28b65',stockFan:true},
 };
 
+// Render-only upper body depth by the existing longitudinal station order.
+export const fishBodySilhouette={
+  mahi:{upperDepth:[1,1,.94,.74,.54,.535,.81,.85,1,1,1]},
+};
+
 const regular={
   recipe:fishSkinRecipe.plain,skinMaterial:1,backGain:.57,bellyGain:.83,webBellyMix:.11,rayBellyMix:.21,finlets:0
 };

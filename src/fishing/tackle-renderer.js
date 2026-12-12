@@ -22,7 +22,7 @@ import { Fishing } from './angling.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
-import { fishAppearance, gurnardPectoral } from './fish-appearance.js';
+import { fishAppearance, gurnardPectoral,fishBodySilhouette } from './fish-appearance.js';
 import { fishCoat } from './fish-coat.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
@@ -370,20 +370,23 @@ const FishingVisual = {
     }else if(shape==='grouper'||shape==='bass'){
       stations[7]=[.375,.78,.72];stations[8]=[.438,.54,.52];stations[9]=[.478,.33,.30];
     }
+    const dorsalDepth=fishBodySilhouette[species.id]?.upperDepth;
     const center=z=>(shape==='mahi'?.034:.014)*Math.sin((z+.345)/.84*Math.PI)+.008*(1-z);
     const section=(z,side,h)=>{
       let i=1;while(i<stations.length-1 && stations[i][0]<z)i++;
       const a=stations[i-1],c=stations[i],k=clamp((z-a[0])/(c[0]-a[0]),0,1);
-      return [side*width*lerp(a[1],c[1],k)*Math.sqrt(Math.max(.0,1-h*h)),center(z)+height*lerp(a[2],c[2],k)*h,z];
+      const up=dorsalDepth&&h>0?lerp(a[2]*dorsalDepth[i-1],c[2]*dorsalDepth[i],k):lerp(a[2],c[2],k);
+      return [side*width*lerp(a[1],c[1],k)*Math.sqrt(Math.max(.0,1-h*h)),center(z)+height*up*h,z];
     };
     const rows=[],colors=[],flank=paint?this.color(paint.palette[1]):mix3(back,belly,.22);
     const bodyCoat=paint?fishCoat.sparid(back,flank,belly):null;
     const flankBands=species.flankBands?fishCoat.stationFlankBands(species.flankBands):null;
-    for(const [z,w,h] of stations){
+    for(const [i,[z,w,h]] of stations.entries()){
+      const upper=dorsalDepth?h*dorsalDepth[i]:h;
       const row=[],tints=[];
       for(let j=0;j<=24;j++){
         const a=TAU*j/24, up=Math.cos(a);
-        row.push([width*w*Math.sin(a),height*h*up+center(z),z]);
+        row.push([width*w*Math.sin(a),height*(up>0?upper:h)*up+center(z),z]);
         if(bodyCoat)tints.push(bodyCoat(z,up).toArray());
         else {
           const pigment=mix3(belly,mix3(flank,back,smooth(.01,.66,up)),smooth(-.62,-.08,up));
