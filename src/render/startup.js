@@ -45,7 +45,8 @@ function startupPipelines(multisampled) {
     // The running rig is drawn solid only into single-sample targets; the main ×4 view draws it filtered.
     ...[...vessels,rig].map(mesh=>[PR.boat,scene,mesh,State.opaque]),
     ...terrain.flatMap(([mesh,shade,depth])=>[[PR.isl,scene,mesh,shade],[PR.islDepth,scene,mesh,depth],[PR.islResolve,sceneSamples,mesh,shade]]),
-    [PR.ocean,scene,sea,State.opaque], [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind], [PR.sky,image,fullscreen,State.overlay], [PR.skyUpsample,sceneSamples,fullscreen,State.behind], [PR.sky,sceneSamples,fullscreen,State.skySharp],
+    ...(PR.oceanDepth && !multisampled ? [[PR.oceanDepth,scene,sea,State.depthOnly],[PR.ocean,scene,sea,State.depthEqual]] : [[PR.ocean,scene,sea,State.opaque]]),
+    [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind], [PR.sky,image,fullscreen,State.overlay], [PR.skyUpsample,sceneSamples,fullscreen,State.behind], [PR.sky,sceneSamples,fullscreen,State.skySharp],
     [PR.reflection,image,fullscreen,State.overlay], [PR.bright,image,fullscreen,State.overlay], [PR.down,image,fullscreen,State.overlay],
     [PR.up,image,fullscreen,State.additive], [PR.comp,canvasTarget,fullscreen,State.overlay],
     ...vessels.map(mesh=>[PR.boat,sceneSamples,mesh,State.opaque]),

@@ -35,12 +35,13 @@ struct WindPatches {
 }
 
 struct gl_PerVertex {
-    @builtin(position) gl_Position: vec4<f32>,
+    @builtin(position) @invariant gl_Position: vec4<f32>,
     gl_PointSize: f32,
 }
 
+// Depth and colour must rasterize the same position even when the depth pipeline only reads vWorld.
 struct VertexOutput {
-    @builtin(position) gl_Position: vec4<f32>,
+    @builtin(position) @invariant gl_Position: vec4<f32>,
     @location(0) vPastCompression: vec2<f32>,
     @location(3) vShoreSwell: vec3<f32>,
     @location(2) vPassageFace: vec3<f32>,

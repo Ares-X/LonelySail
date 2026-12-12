@@ -3,8 +3,9 @@ import { Boat } from '../vessels/boat-state.js';
 import { byId, toast } from '../ui/dom.js';
 import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage } from '../voyage/catalog.js';
+import { sceneOrigin } from '../world/vantage-scenes.js';
 import { chooseRainStart, rainApproachHeading } from '../voyage/rain-lighthouse.js';
-import { DEPARTURE, Globe, HARBOURS, sleeperBank, templeSite } from '../world/geography.js';
+import { Globe, HARBOURS, sleeperBank } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
@@ -152,12 +153,11 @@ function startVoyage() {
   }
   const harbourPassage=beginDeparturePreview(resumeVoyage,companionDeparture);
   Anchorage.sync();
-  const station = voyage?.site === 'temple' ? templeSite : voyage?.site === 'sleeper' ? sleeperBank :
-    voyage?.waterMark || voyage?.mythSite || voyage?.region || Islands.landmarks.find(i => i.kind === voyage?.site) || DEPARTURE;
+  const origin = sceneOrigin(voyage);
   // Enter on the western shoulder of the swell, crossing the reef on a reach.
   const approachBearing = sleeperBank.yaw - 12 / 660;
-  Waves.originX = fromRlyeh ? sleeperBank.x + Math.sin(approachBearing)*660 : station.x + (voyage?.dx || 0);
-  Waves.originZ = fromRlyeh ? sleeperBank.z + Math.cos(approachBearing)*660 : station.z + (voyage?.dz || 0);
+  Waves.originX = fromRlyeh ? sleeperBank.x + Math.sin(approachBearing)*660 : origin.x;
+  Waves.originZ = fromRlyeh ? sleeperBank.z + Math.cos(approachBearing)*660 : origin.z;
   const rainCape=rainLighthouseTrial && HARBOURS.find(p=>p.id==='cape');
   if (rainCape && !resumeVoyage) {
     const start=chooseRainStart(rainCape,(...args)=>Globe.clearLeg(...args));
