@@ -30,6 +30,7 @@ export function makeSnapperProfiles(lods,spinedAnal){
   saddles:[],marbling:.05,
  };
  const bluestripe={
+  paper:true,
   lods,eye:[.151,.91,.0375,.033],lipCut:[.084,.0045],brow:[.099,.157,.212,.0008],
   operculum:[.283,.349,2,0,.012],crownCut:.0016,
   sections:[

@@ -21,7 +21,7 @@ import { fishSkinRecipe } from './fish-appearance.js';
 import { flatfishChartPixel, makeFlatfishPaperCoat } from './flatfish-paper-coat.js';
 import { buildFlatfishSurface, landedFlatfishProfiles } from './landed-flatfish-visual.js';
 import { WGSL } from '../shaders/wgsl/index.js';
-import { buildRockfishSurface, landedRockfishProfiles } from './landed-rockfish-visual.js';
+import { buildRockfishSurface, landedRockfishProfiles, landedSnapperProfiles } from './landed-rockfish-visual.js';
 import { buildTunaSurface, landedTunaProfiles } from './landed-tuna-visual.js';
 import { buildLandedCoastalSilver, landedSilverProfiles } from './sand-whiting-visual.js';
 import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
@@ -47,14 +47,15 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   const flatfish=Object.hasOwn(landedFlatfishProfiles,fish.id);
   const tuna=unlocked&&landedTunaProfiles[fish.id]?.paper===true;
   const coastal=unlocked&&landedSilverProfiles[fish.id]?.paper===true;
-  const key=[fish.id,unlocked,w,h,tuna || flatfish&&unlocked ? '' : visualSeed].join('/');
+  const snapper=unlocked&&landedSnapperProfiles[fish.id]?.paper===true;
+  const key=[fish.id,unlocked,w,h,tuna || snapper || flatfish&&unlocked ? '' : visualSeed].join('/');
   if (canvas.dataset.plate===key) return;
   const rockfish=Object.hasOwn(landedRockfishProfiles,fish.id);
   const mesh=flatfish ? buildFlatfishSurface(fish.id,true)
-    : rockfish ? buildRockfishSurface(fish.id,true)
+    : rockfish || snapper ? buildRockfishSurface(fish.id,!snapper)
     : tuna ? buildTunaSurface(fish.id,true)
     : coastal ? buildLandedCoastalSilver(new MeshGeometry(),fish.id,false) : FishingVisual.buildFish(fish);
-  const authored=rockfish||flatfish||tuna||coastal;
+  const authored=rockfish||flatfish||tuna||coastal||snapper;
   const pos=mesh.p, index=mesh.index, pattern=authored ? fishSkinRecipe.plain : FishingVisual.skinPattern(fish);
   const marking=authored ? FishingVisual.neutralMarking : FishingVisual.skinMarking(visualSeed);
   const sampleChart=flatfish&&unlocked
