@@ -364,7 +364,9 @@ const FishingVisual = {
       }
       rows.push(row);colors.push(tints);
     }
-    b.grid(rows,colors,1);
+    // A ribbonfish reflects from smooth skin, not the stock overlapping scale ridges.
+    const skinMaterial=shape==='ribbon'?8:1;
+    b.grid(rows,colors,skinMaterial);
     const finColor=mix3(back,belly,.11),rayColor=mix3(finColor,belly,.21);
     // A fin consists of a thin fan, with a rib in the leading third of each web.
     const fin=(root,edge,col)=>{
@@ -491,7 +493,7 @@ const FishingVisual = {
       let last=stroke(.274,.54);
       for(const [z,h] of [[.25,.32],[.245,.03],[.25,-.24],[.27,-.50],[.30,-.65]]){
         const next=stroke(z,h);
-        b.quad(last,next,[next[0],next[1],next[2]+.006],[last[0],last[1],last[2]+.006],mix3(flank,back,.65),1);last=next;
+        b.quad(last,next,[next[0],next[1],next[2]+.006],[last[0],last[1],last[2]+.006],mix3(flank,back,.65),skinMaterial);last=next;
       }
       const lip=stroke(.403,-.16);
       b.tri(lip,stroke(.489,-.15),stroke(.446,-.26),scale3(back,.37),2);
