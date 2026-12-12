@@ -138,6 +138,10 @@ fn flatfishCoat(chart: vec3<f32>, plaice: bool) -> vec3<f32> {
     return linear*vec3(.838799f, .775822f, .617207f)*chart.z;
 }
 
+fn catchBlotch(zy: vec2<f32>, ellipse: vec4<f32>) -> f32 {
+    return 1f - smoothstep(0.72f, 1f, length((zy - ellipse.xy) / ellipse.zw));
+}
+
 @fragment
 fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC: vec3<f32>, @location(4) @interpolate(flat) vM: f32, @location(3) vLocal: vec3<f32>) -> @location(0) vec4<f32> {
 
@@ -196,6 +200,19 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         if (unnamed.uPattern == 13f) {
             let band = smoothstep(-0.36f, 0.18f, cos((((49f * tailCoordinate) + (2.4f * sin((12f * verticalFin)))) + 1f)));
             albedo = (albedo * (1f - ((0.86f * band) * (1f - smoothstep(0.28f, 0.47f, abs((tailCoordinate - 0.04f)))))));
+        }
+        // Stock demersal markings follow fish-local coordinates, not the camera or waterline.
+        let ochre = vec3<f32>(0.57f, 0.36f, 0.079f);
+        if (unnamed.uPattern == 14f) {
+            let mark = catchBlotch(vLocal.zy, vec4<f32>(-0.083f, -0.026f, 0.060f, 0.031f));
+            let border = catchBlotch(vLocal.zy, vec4<f32>(-0.083f, -0.026f, 0.079f, 0.043f));
+            albedo = mix(albedo, ochre, vec3(0.34f * border * (1f - mark)));
+            albedo = (albedo * (1f - 0.70f * mark));
+        } else if (unnamed.uPattern == 15f) {
+            let mark = max(catchBlotch(vLocal.zy, vec4<f32>(0.208f, 0.122f, 0.062f, 0.031f)),
+                max(catchBlotch(vLocal.zy, vec4<f32>(0.015f, 0.126f, 0.067f, 0.030f)),
+                    catchBlotch(vLocal.zy, vec4<f32>(-0.164f, 0.080f, 0.057f, 0.026f))));
+            albedo = mix(albedo, ochre, vec3(0.56f * mark));
         }
         let rareCoat = (unnamed.uPattern == 11f);
         let bandedSpecies = rareCoat || (unnamed.uPattern == 12f);
@@ -301,7 +318,8 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     }
     let caughtFishMaterial = paintedCatchMaterial;
     // The ribbon-silver recipe has no dark specimen flecks, even on smooth skin.
-    let paintMarkings = caughtFishMaterial && (unnamed.uMarking.w > 0f) && (unnamed.uPattern != 10f);
+    let paintMarkings = caughtFishMaterial && (unnamed.uMarking.w > 0f) && (unnamed.uPattern != 10f)
+        && (unnamed.uPattern != 14f) && (unnamed.uPattern != 15f);
     if paintMarkings {
         if (unnamed.uPattern == 9f) {
             markedCoordinate = vLocal.x;

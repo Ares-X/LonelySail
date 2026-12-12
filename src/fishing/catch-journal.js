@@ -26,6 +26,12 @@ import { readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../sto
 // A mounted specimen uses the exact hull, fins, opercula and eyes of the fish
 // that was landed. Project just the selected specimen into paper and ink;
 // browsing the book does not allocate sailing meshes or touch the live GL state.
+// Paper version of catchBlotch in fishing-tackle.frag.wgsl.
+const fishPlateOchre=[200,159,79];
+function fishPlateBlotch(z,y,cz,cy,rz,ry) {
+  return 1-smooth(.72,1,Math.hypot((z-cz)/rz,(y-cy)/ry));
+}
+
 function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   const rect=pixels || canvas.getBoundingClientRect(), dpr=pixels ? 1 : clamp(window.devicePixelRatio||1,1.5,2);
   const w=Math.round(rect.width*dpr), h=Math.round(rect.height*dpr);
@@ -34,6 +40,7 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   if (canvas.dataset.plate===key) return;
   const mesh=FishingVisual.buildFish(fish), pos=mesh.p, pattern=FishingVisual.skinPattern(fish);
   const marking=FishingVisual.skinMarking(visualSeed);
+  const explicitBlotches=pattern===fishSkinRecipe.edgedFlankBlotch || pattern===fishSkinRecipe.goldenBackBlotches;
   const xyz=new Float32Array(pos.length), tone=new Float32Array(pos.length);
   const tilt=fish.shape==='flatfish'?1.40:fish.shape==='eel'?.96:fish.shape==='flying'?.54:.19;
   const ct=Math.cos(tilt), st=Math.sin(tilt), eel=fish.shape==='eel';
@@ -71,7 +78,7 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
       depth[idx]=near;rgba[out+3]=255;
       if (!unlocked) continue;
       const bodyZ=a*pos[i+2]+u*pos[i+5]+v*pos[i+8], z=bodyZ+marking[0], fy=a*pos[i+1]+u*pos[i+4]+v*pos[i+7];
-      let wash=1;
+      let wash=1,ochre=0;
       if (mat===1) {
         const flank=smooth(-.32,-.20,z)*(1-smooth(.23,.33,z));
         if (pattern===1 || pattern===2 || pattern===7 || pattern===8 || pattern===13) {
@@ -93,12 +100,21 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
           const spot=pattern===11?1-smooth(.65,1,Math.hypot((z-.17)/.041,(fy-.042)/.027)):0;
           wash+= (pattern===12?.17*line:-.62*Math.max(spot,.62*line))*flank;
         }
+        if (pattern===fishSkinRecipe.edgedFlankBlotch) {
+          const mark=fishPlateBlotch(bodyZ,fy,-.083,-.026,.060,.031);
+          const border=fishPlateBlotch(bodyZ,fy,-.083,-.026,.079,.043);
+          ochre=.34*border*(1-mark);
+          wash*=Math.pow(1-.70*mark,1/2.2);
+        } else if(pattern===fishSkinRecipe.goldenBackBlotches) {
+          ochre=.56*Math.max(fishPlateBlotch(bodyZ,fy,.208,.122,.062,.031),
+            fishPlateBlotch(bodyZ,fy,.015,.126,.067,.030),fishPlateBlotch(bodyZ,fy,-.164,.080,.057,.026));
+        }
         // Tiny overlapping scale arcs follow the long axis of the side.
         const row=Math.floor(fy*77), lx=z*88+(row%2)*.5, ly=fy*77-row;
         const arc=Math.abs(Math.hypot(lx-Math.floor(lx)-.5,(ly-.28)*.82)-.50);
         wash*=1+.11*flank*(1-smooth(.01,.13,arc))*smooth(145,390,scale);
       }
-      if ((mat===1 || mat===8) && marking[3]>0 && pattern!==fishSkinRecipe.ribbonSilver) {
+      if ((mat===1 || mat===8) && marking[3]>0 && pattern!==fishSkinRecipe.ribbonSilver && !explicitBlotches) {
         const qx=(bodyZ-marking[1])/marking[3];
         if (qx>=-1 && qx<2.2) {
           const height=pattern===9?a*pos[i]+u*pos[i+3]+v*pos[i+6]:fy;
@@ -107,7 +123,10 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
           wash*=Math.pow(1-.43*flecks*(pattern===9?smooth(0,.02,fy):1),1/2.2);
         }
       }
-      for(let c=0;c<3;c++) rgba[out+c]=(a*tone[i+c]+u*tone[i+3+c]+v*tone[i+6+c])*wash;
+      for(let c=0;c<3;c++) {
+        const pigment=(a*tone[i+c]+u*tone[i+3+c]+v*tone[i+6+c])*wash;
+        rgba[out+c]=ochre?lerp(pigment,fishPlateOchre[c],ochre):pigment;
+      }
     }
   }
   // On paper leave a fine continuous key line. Cross-hatching is anchored to

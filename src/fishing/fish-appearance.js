@@ -2,7 +2,7 @@
 export const fishSkinRecipe={
   plain:0,wavyBack:1,flankBars:2,blueSpots:3,mottledSpots:4,bellyBands:5,
   coolSpots:6,looseBars:7,angledBars:8,flatMottle:9,ribbonSilver:10,
-  shoulderMark:11,paleLateral:12,broadBars:13
+  shoulderMark:11,paleLateral:12,broadBars:13,edgedFlankBlotch:14,goldenBackBlotches:15
 };
 
 // The existing model and the generated landing model share these pigments.
