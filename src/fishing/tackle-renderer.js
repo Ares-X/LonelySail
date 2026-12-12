@@ -1177,7 +1177,7 @@ const FishingVisual = {
     const mesh=hookedSparid || hookedAxial ? landedFishMesh(recipe,false) : activeAxial && recipe.meshes[0];
     const position=mesh ? anchoredFishModel(mesh,pose.mouth,pose.yaw,pose.pitch,pose.roll,fish.length).slice(12,15) : pose.p;
     this.secured={fish,local:M4.xform(Boat.inv,position),yaw:pose.yaw-Boat.heading,
-      pitch:pose.pitch,roll:pose.roll,stroke};
+      pitch:pose.pitch,roll:pose.roll,stroke,wetNetTransfer:isFightingWhiting(Fishing,fish)};
   },
   transferPose(pose){
     const start=this.secured;
@@ -1358,12 +1358,14 @@ const FishingVisual = {
       const hookedSparid=mouth && isHookedSparid(f,fish,recipe);
       const hookedMesh=hookedSparid || hookedAxial ? landedFishMesh(recipe,false) : null;
       const hookedModel=hookedMesh ? anchoredFishModel(hookedMesh,mouth,yaw,pitch,roll,length) : null;
+      const wetNetTransfer=landedModel && f.age<LANDING_TRANSFER_SECONDS &&
+        this.secured?.fish===f.catchFish && this.secured.wetNetTransfer;
       const released=fish.releaseVisual;
       const authored=landedModel || stroke || activeAxial || hookedSparid || released?.authored;
       const pattern=authored ? 0 : this.skinPattern(s);
       setU(P,'uMarking',authored || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
       if(waterHeight!==undefined) setU(P,'uSkinWater',[0,0,waterHeight,3/length]);
-      else if(hookedModel || transferredAxial || fightingWhiting || released || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
+      else if(hookedModel || transferredAxial || wetNetTransfer || fightingWhiting || released || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         // The water plane follows the centre actually submitted for this short
         // hooked fish, not the uncorrected physical proxy or the viewport.
         const x=hookedModel?hookedModel[12]:pos[0],z=hookedModel?hookedModel[14]:pos[2];
