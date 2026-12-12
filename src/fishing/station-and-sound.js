@@ -160,12 +160,13 @@ const FishingStation = {
 
 const fishingSprayRandom = mulberry32(0x641bf85a);
 const fishingSoundRandom = mulberry32(0x506c6f70);
-function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle) {
+function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle, ringAt) {
   const x = worldX - Waves.originX, z = worldZ - Waves.originZ;
   const y = Waves.height(x,z), dx=Math.sin(heading), dz=Math.cos(heading);
   const size = clamp(strength, .12, 2);
   const soft=contact==='rail-brush' || contact==='net' || contact==='cradle';
-  Fish.surfaceRing(x,z,dx,dz,soft?0:1,S.simT,(soft?.33:.74)+size*.43);
+  // A visual tail receipt only locates this existing ring. Foam, sound and load keep their original point.
+  Fish.surfaceRing(ringAt?.[0]??x,ringAt?.[1]??z,dx,dz,soft?0:1,S.simT,(soft?.33:.74)+size*.43);
   const count = Math.ceil((soft?1:4)+(soft?5:13)*size);
   const sweep=contact==='rail-slap' ? .82*size : 0;
   for (let i = 0; i < count; i++) {
