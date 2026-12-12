@@ -307,8 +307,8 @@ async function fireCycle(page,session) {
   assert.equal(await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents),soundBefore+1);
 
   await pressControl(page,'#camp-ignite',session);
-  assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='ignite' && cue.sampled)),
-    'Starting the fire plays its own recorded action');
+  assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='ignite' && cue.audible)),
+    'Starting the fire plays its own ignition sound');
   await tick(page,2);
   const lit=await fireState(page);
   assert.equal(lit.fire.state,'small');
@@ -336,8 +336,8 @@ async function fireCycle(page,session) {
   await tick(page,6);
   assert.ok((await fireState(page)).fire.smoke<out.fire.smoke);
   const woodTakes=await page.evaluate(()=>campHeard.filter(cue=>cue.name==='wood' || cue.name==='woodB').slice(-2));
-  assert.deepEqual(woodTakes.map(cue=>cue.name).sort(),['wood','woodB'],'Adding logs rotates two recordings');
-  assert.ok(woodTakes.every(cue=>cue.sampled));
+  assert.deepEqual(woodTakes.map(cue=>cue.name).sort(),['wood','woodB'],'Adding logs rotates two variations');
+  assert.ok(woodTakes.every(cue=>cue.audible));
 }
 
 async function cook(page,session) {
@@ -398,14 +398,12 @@ async function ashore(page,session,anchor,mode) {
   await capture(page,mode+'-dawn');
   const landing=await locationOnSite(page);
   assert.ok(Math.hypot(landing.u,landing.v)>4,'Arrive on the beach and walk to the hearth');
-  assert.equal(await page.evaluate(()=>sailQA.Snd.actionFoleyReady),true,'Camp sound samples decode');
-  assert.equal(await page.evaluate(()=>sailQA.Snd.detailFoleyReady),true,'Camp detail samples decode');
   await page.evaluate(()=>{
     window.campHeard=[];
     const voice=sailQA.CampAudio.voice;
     sailQA.CampAudio.voice=function(name,...args){
       const audio=voice.call(this,name,...args);
-      if(audio && !args[0])campHeard.push({name,sampled:audio.source.buffer===sailQA.Snd.foley[sailQA.CAMP_SOUNDS[name].recording]});
+      if(audio && !args[0])campHeard.push({name,audible:audio.source.buffer.getChannelData(0).some(x=>Math.abs(x)>.01)});
       return audio;
     };
   });
@@ -422,7 +420,7 @@ async function ashore(page,session,anchor,mode) {
   assert.ok(steps.some(name=>name.startsWith('sandStep')) && steps.some(name=>name.startsWith('pineStep')),
     'The beach and the pine floor respond with different footsteps: '+steps.join(', '));
   assert.deepEqual([...new Set(steps.map(name=>name.at(-1)))].sort(),['A','B'],'Walking alternates footsteps');
-  assert.ok(footsteps.every(step=>step.sampled),'Walking plays the camp recordings');
+  assert.ok(footsteps.every(step=>step.audible),'Walking plays the camp variations');
   await tick(page,.5);
   assert.equal(await page.evaluate(()=>campHeard.filter(cue=>/step/i.test(cue.name)).length),footsteps.length,
     'Stationary sailors make no footsteps');

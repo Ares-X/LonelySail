@@ -2,7 +2,8 @@
 
 // Local browser probes can access these module bindings. The release build never imports this file.
 module.exports = {
-  "audio/camp-ambience.js": "CAMP_SOUNDS CampAudio",
+  "audio/camp-ambience.js": "CampAudio",
+  "audio/foley.js": "foleyBuffer",
   "audio/soundscape.js": "Snd",
   "camping/campfire.js": "CampfireSimulation createFireIllumination",
   "camping/cooking.js": "CampCooking",
