@@ -2,23 +2,28 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
-import { State, bindTexture, draw as drawMesh, setU } from '../render/gpu.js';
+import { State, bindTexture, draw as drawMesh, setU, updateBuffer } from '../render/gpu.js';
 import { PR } from '../render/programs.js';
 import { reflectionTex } from '../render/static-targets.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
+import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { Weather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
-import { RT } from '../render/targets.js';
+import { RT, renderProfiles } from '../render/targets.js';
+import { buildFightingWhiting } from './sand-whiting-visual.js';
+import { landedFishFor, landedFishMesh } from './landed-fish-models.js';
 import { MirrorView } from '../render/mirror-target.js';
 import { FLOAT_HOOK_DROP, FLOAT_TRIM } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
+import { fishAppearance } from './fish-appearance.js';
+import { fishCoat } from './fish-coat.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
@@ -279,6 +284,7 @@ const FishingVisual = {
       marlin:[.068,.119,.152,.110],swordfish:[.078,.144,.159,.112],pike:[.059,.081,.122,.079],
       eel:[.041,.039,0,0],cod:[.077,.119,.106,.027],ribbon:[.020,.087,.031,.014],needle:[.027,.044,.066,.036],gurnard:[.079,.110,.119,.051]},
   models:new Map(),
+  whitingFights:new Map(),
   buildTackle(){
     const B=new MeshBuilder();
     for(let i=0;i<20;i++){
@@ -311,14 +317,29 @@ const FishingVisual = {
     const rgb=parseInt(hex.slice(1),16);
     return [rgb>>16,(rgb>>8)&255,rgb&255].map(v=>Math.pow(v/255,2.2));
   },
-  fish(species){
+  fish(species,landedModel=false){
+    if(landedModel)return landedFishMesh(landedFishFor(species.id),RT.profile===renderProfiles.high);
     if(!this.models.has(species.id)) this.models.set(species.id,this.buildFish(species).build());
     return this.models.get(species.id);
   },
+  fightWhiting(fishing,swim,amplitude){
+    const near=RT.profile===renderProfiles.high;
+    let entry=this.whitingFights.get(near);
+    if(!entry){
+      const model=buildFightingWhiting(near);
+      entry={model,mesh:vesselMesh(model.views,model.index),fish:null,time:-1};
+      this.whitingFights.set(near,entry);
+    }
+    if(entry.fish!==fishing.catchFish || entry.time!==S.simT){
+      entry.model.pose(fishing,swim,amplitude);
+      // Main and reflection get the same arrays, never two updates in a submitted frame.
+      for(let i=0;i<2;i++)updateBuffer(entry.mesh.buffers[i],entry.model.views[i].data);
+      entry.fish=fishing.catchFish;entry.time=S.simT;
+    }
+    return entry;
+  },
   skinPattern(species){
-    const marks={'star-trevally':6,skipjack:5,wahoo:8,haddock:11,saithe:12,'striped-knifejaw':13,bluefin:0,yellowtail:0,albacore:0};
-    return marks[species.id]??({mackerel:1,bream:2,bass:4,mahi:3,grouper:4,marlin:7,
-      flatfish:9,ribbon:10,pike:8,gurnard:4})[species.shape]??0;
+    return species.skinRecipe??fishAppearance(species.shape).recipe;
   },
   neutralMarking:[0,0,0,0],
   skinMarking(seed){
@@ -328,7 +349,9 @@ const FishingVisual = {
       ((seed>>>16&255)/255-.5)*.036,.032+(seed>>>24)/255*.019];
   },
   buildFish(species){
-    const shape=species.shape, b=new MeshBuilder(), back=scale3(this.color(species.color),.57), belly=scale3(this.color(species.belly),.83);
+    const shape=species.shape,b=new MeshBuilder(),appearance=fishAppearance(shape),paint=species.sparidPaint;
+    const back=paint?this.color(paint.palette[0]):scale3(this.color(species.color),appearance.backGain);
+    const belly=paint?this.color(paint.palette[2]):scale3(this.color(species.belly),appearance.bellyGain);
     if(shape==='eel') return this.eel(b,back,belly,species.id);
     if(shape==='flatfish') return this.flatfish(b,back,belly);
     const billed=shape==='swordfish'||shape==='marlin';
@@ -353,31 +376,43 @@ const FishingVisual = {
       const a=stations[i-1],c=stations[i],k=clamp((z-a[0])/(c[0]-a[0]),0,1);
       return [side*width*lerp(a[1],c[1],k)*Math.sqrt(Math.max(.0,1-h*h)),center(z)+height*lerp(a[2],c[2],k)*h,z];
     };
-    const rows=[],colors=[];const flank=mix3(back,belly,.22);
+    const rows=[],colors=[],flank=paint?this.color(paint.palette[1]):mix3(back,belly,.22);
+    const bodyCoat=paint?fishCoat.sparid(back,flank,belly):null;
     for(const [z,w,h] of stations){
       const row=[],tints=[];
       for(let j=0;j<=24;j++){
         const a=TAU*j/24, up=Math.cos(a);
         row.push([width*w*Math.sin(a),height*h*up+center(z),z]);
-        const pigment=mix3(belly,mix3(flank,back,smooth(.01,.66,up)),smooth(-.62,-.08,up));
-        tints.push(mix3(pigment,belly,.32*(1-smooth(.01,.105,Math.abs(up+.11)))));
+        if(bodyCoat)tints.push(bodyCoat(z,up).toArray());
+        else {
+          const pigment=mix3(belly,mix3(flank,back,smooth(.01,.66,up)),smooth(-.62,-.08,up));
+          tints.push(mix3(pigment,belly,.32*(1-smooth(.01,.105,Math.abs(up+.11)))));
+        }
       }
       rows.push(row);colors.push(tints);
     }
-    b.grid(rows,colors,1);
-    const finColor=mix3(back,belly,.11),rayColor=mix3(finColor,belly,.21);
-    // A fin consists of a thin fan, with a rib in the leading third of each web.
-    const fin=(root,edge,col)=>{
+    b.grid(rows,colors,appearance.skinMaterial);
+    const finColor=mix3(back,belly,appearance.webBellyMix),rayColor=mix3(finColor,belly,appearance.rayBellyMix);
+    const lower=paint?.lowerFin, gold=lower?this.color(lower.colour):null;
+    const warmMembrane=lower?(root,p)=>lower.paired*smooth(.006,.065,
+      Math.hypot(p[0]-root[0],p[1]-root[1],p[2]-root[2])):null;
+    const tailTint=species.tailTint?this.color(species.tailTint):gold;
+    const warmTail=species.tailTint?(root,p)=>.72*smooth(.018,.145,root[2]-p[2])
+      :lower?(root,p)=>lower.tail*smooth(.005,.071,root[1]-p[1]):null;
+    // Part pigments stay on their own membranes; the root keeps its body tint.
+    const fin=(root,edge,col,warm,accent=gold)=>{
+      const tint=warm?(base,p)=>mix3(base,accent,warm(root,p)):null;
       for(let i=0;i<edge.length-1;i++){
         const a=edge[i],c=edge[i+1],rib=mix3(a,c,.105);
-        b.tri(root,a,rib,rayColor,2);b.tri(root,rib,c,col,2);
+        b.tri(root,a,rib,tint?[rayColor,tint(rayColor,a),tint(rayColor,rib)]:rayColor,2);
+        b.tri(root,rib,c,tint?[col,tint(col,rib),tint(col,c)]:col,2);
       }
     };
     const caudal=[0,.012,-.305],tailFin=(y,z)=>[.012*(1-Math.abs(y)/fan),y+.012,z];
     fin(caudal,[tailFin(fan*.27,-.363),tailFin(fan*.94,-.465),tailFin(fan,-.5),
       tailFin(fan*.68,-.508+fork*.38),tailFin(fan*.31,-.51+fork*.84),tailFin(0,-.512+fork),
       tailFin(-fan*.36,-.508+fork*.86),tailFin(-fan*.73,-.51+fork*.38),
-      tailFin(-fan*(shape==='flying'?1.26:.93),-.495),tailFin(-fan*.72,-.446),tailFin(-fan*.12,-.343)],finColor);
+      tailFin(-fan*(shape==='flying'?1.26:.93),-.495),tailFin(-fan*.72,-.446),tailFin(-fan*.12,-.343)],finColor,warmTail,tailTint);
     const dorsal=(z,h)=>{const p=section(z,1,1);return [0,p[1]+h,z];};
     if(billed||shape==='needle'){
       const blade=shape==='swordfish',jaw=shape==='needle';
@@ -447,7 +482,7 @@ const FishingVisual = {
       fin(dorsal(.0,-.023),border,finColor);
       fin(dorsal(-.167,-.01),[dorsal(-.112,0),dorsal(-.127,.045),dorsal(-.181,.031),dorsal(-.224,-.004)],finColor);
     }
-    if(shape==='tuna'||shape==='mackerel')for(let i=0;i<4;i++){
+    for(let i=0;i<appearance.finlets;i++){
       const z=-.21-i*.029;fin(dorsal(z,-.003),[dorsal(z+.016,0),dorsal(z,.018),dorsal(z-.017,0)],rayColor);
     }
     function outside(p,side,amount=.002){return [p[0]+side*amount,p[1],p[2]];}
@@ -477,21 +512,21 @@ const FishingVisual = {
       }else{
         const reach=billed?.162:shape==='tuna'?.12:shape==='needle'||shape==='ribbon'?.042:.085;
         fin(root,[outside(section(.12,s,-.20),s),[s*(width+reach*.58),root[1]-.055,-.006],
-          [s*(width+reach),root[1]-.070,-.11],[s*(width+reach*.48),root[1]-.008,.015],outside(section(.195,s,-.09),s)],finColor);
+          [s*(width+reach),root[1]-.070,-.11],[s*(width+reach*.48),root[1]-.008,.015],outside(section(.195,s,-.09),s)],finColor,warmMembrane);
       }
       if(shape==='cod'){
         const throat=section(.228,s,-.83);
         fin(throat,[section(.263,s,-.86),[s*(width+.009),throat[1]-.045,.152],section(.202,s,-.83)],rayColor);
       }else{
         const root2=section(-.08,s,-.85);
-        fin(root2,[section(-.012,s,-.88),[s*(width*.6),root2[1]-.047,-.176],section(-.156,s,-.74)],finColor);
+        fin(root2,[section(-.012,s,-.88),[s*(width*.6),root2[1]-.047,-.176],section(-.156,s,-.74)],finColor,warmMembrane);
       }
       const stroke=(z,h)=>outside(section(z,s,h),s,.0028);
       // Curved operculum and lip seam, fitted to the local cross section.
       let last=stroke(.274,.54);
       for(const [z,h] of [[.25,.32],[.245,.03],[.25,-.24],[.27,-.50],[.30,-.65]]){
         const next=stroke(z,h);
-        b.quad(last,next,[next[0],next[1],next[2]+.006],[last[0],last[1],last[2]+.006],mix3(flank,back,.65),1);last=next;
+        b.quad(last,next,[next[0],next[1],next[2]+.006],[last[0],last[1],last[2]+.006],mix3(flank,back,.65),appearance.skinMaterial);last=next;
       }
       const lip=stroke(.403,-.16);
       b.tri(lip,stroke(.489,-.15),stroke(.446,-.26),scale3(back,.37),2);
@@ -1140,18 +1175,31 @@ const FishingVisual = {
         draw(this.netHand,rig.grip,yaw,pitch,0,1,0,[0,0,1,0]);
       }
     };
-    const drawFish=(fish,pos,yaw,pitch,roll,length,swim,amplitude,waterHeight)=>{
-      const s=fish.species,pattern=this.skinPattern(s);
-      setU(P,'uMarking',this.skinMarking(fish.visualSeed));
+    const drawFish=(fish,pos,yaw,pitch,roll,length,swim,amplitude,waterHeight,mouth)=>{
+      const s=fish.species,landedModel=m==='landed' && !!landedFishFor(s.id);
+      // Float/bottom are the stock worm/shrimp rigs. A shoal fish of the same
+      // species is still a separate actor and must retain its existing path.
+      const fightingWhiting=mouth && fish===f.catchFish && s.id==='sand-whiting' && (f.method==='float' || f.method==='bottom');
+      const pattern=landedModel ? 0 : this.skinPattern(s);
+      setU(P,'uMarking',landedModel || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
       if(waterHeight!==undefined) setU(P,'uSkinWater',[0,0,waterHeight,3/length]);
-      else if(length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
+      else if(fightingWhiting || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         const [x,,z]=pos,d=Math.max(.15,length*.22),water=Waves.height(x,z);
         const dx=(Waves.height(x+d,z)-Waves.height(x-d,z))/(2*d);
         const dz=(Waves.height(x,z+d)-Waves.height(x,z-d))/(2*d);
         setU(P,'uSkinWater',[dx,dz,water-dx*x-dz*z,3/length]);
       }else setU(P,'uSkinWater',[0,0,0,0]);
+      if(fightingWhiting){
+        const entry=this.fightWhiting(f,swim,amplitude);
+        const offset=M4.xform(M4.trs([0,0,0],yaw,pitch,roll),scale3(entry.model.lip,length));
+        const centre=[mouth[0]-offset[0],mouth[1]-offset[1],mouth[2]-offset[2]];
+        // The line uses the stock mouth. Move only this model onto it, and
+        // disable the stock shader stroke because the mesh was already posed.
+        draw(entry.mesh,centre,yaw,pitch,roll,length,1,[0,swim,0,0],pattern);
+        return;
+      }
       const eel=s.shape==='eel';
-      draw(this.fish(s),pos,yaw,pitch,roll,length,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
+      draw(this.fish(s,landedModel),pos,yaw,pitch,roll,length,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
     };
     if(m!=='landed'){
       for(const fish of Schools.surfacing){
@@ -1199,7 +1247,7 @@ const FishingVisual = {
         pose=this.fightPose();
         if(f.rail && (f.rail.netAge<.85 || f.rail.stage==='settle' || f.rail.stage==='scoop'))gear(pose);
         drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
-          pose.swim,pose.amplitude);
+          pose.swim,pose.amplitude,undefined,pose.mouth);
         end=pose.mouth;
       }else{
 
