@@ -127,7 +127,7 @@ function program(wgsl, name, {unfilterable = [], present = false} = {}) {
   const P = {name, present, wgsl, u:{}, groups:[], modules:{}, pipelines:new Map()};
   for (const stage of ['vert', 'frag']) {
     const visibility = stage === 'vert' ? GPUShaderStage.VERTEX : GPUShaderStage.FRAGMENT, entries = [];
-    const group = {slots:{}, blocks:{}, block:null, resources:[], bound:null};
+    const group = {slots:{}, blocks:{}, block:null, resources:[], resourceGroups:new WeakMap(), bound:null};
     P.modules[stage] = device.createShaderModule({label:name + '.' + stage, code:wgsl[stage]});
     for (const b of reflect(wgsl[stage])) {
       if (b.members && b.type === 'gl_DefaultUniformBlock') {
@@ -172,10 +172,23 @@ function bindBlock(P, type, buffer) {
 function bindGroup(P, group) {
   if (!group.count) return emptyGroup;
   if (!group.bound) {
-    const entries = [];
-    group.resources.forEach((resource, binding) => entries.push({binding, resource}));
-    if (entries.length !== group.count) throw Error(`${P.name}: ${group.count - entries.length} texture or block binding(s) not set`);
-    group.bound = device.createBindGroup({label:P.name, layout:group.layout, entries});
+    // A draw can revisit textures used by another island or pass. The
+    // immutable group belongs to those resources, while uniforms still select
+    // their current arena offsets at draw time. Weak keys let retired views go.
+    let combinations = group.resourceGroups, combination;
+    for (const resource of group.resources) {
+      if (!resource) continue; // Binding numbers can have gaps.
+      combination = combinations.get(resource);
+      if (!combination) combinations.set(resource, combination = {next:new WeakMap(), group:null});
+      combinations = combination.next;
+    }
+    if (!combination?.group) {
+      const entries = [];
+      group.resources.forEach((resource, binding) => entries.push({binding, resource}));
+      if (entries.length !== group.count) throw Error(`${P.name}: ${group.count - entries.length} texture or block binding(s) not set`);
+      combination.group = device.createBindGroup({label:P.name, layout:group.layout, entries});
+    }
+    group.bound = combination.group;
   }
   return group.bound;
 }
