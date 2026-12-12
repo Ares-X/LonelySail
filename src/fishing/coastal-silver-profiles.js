@@ -225,6 +225,7 @@ const greatBarracuda=Object.freeze({origin:[0,-.001,.484],jawPivot:[0,-.020,.293
 // Clupea harengus: a fuller, shallow-sided herring with a slightly
 // projecting lower jaw, one short mid-body dorsal and a true fork.
 const atlanticHerring=Object.freeze({
+ paper:true,
  origin:[0,.006,.499],snout:[0,.012,.496],jawPivot:[0,-.016,.394],caudalPivot:[0,-.002,-.405],
  tailName:'Tapered peduncle and symmetric fork',eye:[.124,1.09,.023,.022],
  pectoralSeat:[.237,1.88],pelvicSeat:[.493,2.64],
