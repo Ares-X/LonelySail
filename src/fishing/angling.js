@@ -373,14 +373,17 @@ const Fishing = {
   },
   overWater(point) { return Islands.heightAt(Globe.dx(point.x-Waves.originX),point.z-Waves.originZ) < -.38; },
   exit() {
-    this.pendingCast=null;
-    FishingLead.stage=null;
-    FishingVisual.departing=null;
     FishingSound.play('stow');
     if (this.phase==='fight' && this.fightClass!=='small') {
       Boat.u=0; Boat.v=0; Boat.speed=0; Boat.yawRate=0;
     }
     FishingEcology.checkpoint();
+    this.clearSession();
+  },
+  clearSession() {
+    this.pendingCast=null;
+    FishingLead.stage=null;
+    FishingVisual.secured=FishingVisual.departing=null;
     this.held=false; this.school=null; this.shoals=[]; this.ground=null; this.target=null; this.catchFish=null;
     this.transition('off','');
   },

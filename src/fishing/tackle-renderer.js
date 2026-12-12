@@ -1363,7 +1363,7 @@ const FishingVisual = {
       const pattern=authored ? 0 : this.skinPattern(s);
       setU(P,'uMarking',authored || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
       if(waterHeight!==undefined) setU(P,'uSkinWater',[0,0,waterHeight,3/length]);
-      else if(hookedModel || transferredAxial || fightingWhiting || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
+      else if(hookedModel || transferredAxial || fightingWhiting || released || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         // The water plane follows the centre actually submitted for this short
         // hooked fish, not the uncorrected physical proxy or the viewport.
         const x=hookedModel?hookedModel[12]:pos[0],z=hookedModel?hookedModel[14]:pos[2];
