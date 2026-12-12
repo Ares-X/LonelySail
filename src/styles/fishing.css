@@ -19,7 +19,8 @@
 #fish-land[data-open=true]{color:#183639;background:#e4c896}
 #fish-land:disabled{color:#b0c0b7;border-color:#657f7b}
 @media(pointer:coarse){#fish-land{min-height:44px}#fish-land kbd{display:none}}
-#fish-message{font:12px/1.5 var(--sans);margin:3px 0 9px;color:#d6e2da}
+#fish-message,#fish-first-bite{font:12px/1.5 var(--sans);margin:3px 0 9px;color:#d6e2da}
+#fish-first-bite{color:#ffe1ab}
 .fish-controls{gap:8px;padding-top:6px;border-top:1px solid #b2bba82e}
 .fish-controls button,.fish-methods button{border:1px solid var(--line);border-radius:3px;background:transparent;font:500 13px var(--sans);min-height:38px;padding:0 10px}
 .fish-controls button:hover,.fish-methods button:hover{background:#25494a;border-color:var(--brass)}
@@ -38,8 +39,6 @@
 .fish-gauge-label{font:11px/1.3 var(--sans);color:#eddfbb}
 .fish-line-track{height:7px;position:relative;margin:5px 3px 0;border:1px solid #96a5978c;border-radius:1px;background:linear-gradient(to right,#567d83 0% 22%,#8aab8b 22% 68%,#d1ad74 68% 86%,#c57b62 86%)}
 .fish-line-track i{position:absolute;top:-3px;left:var(--load,0%);height:11px;width:3px;border-radius:1px;background:#fffbec;box-shadow:0 0 0 1px #273c3b}
-#fishing-hud[data-phase=bite]{border-top-color:#f4c67c}
-#fishing-hud[data-phase=bite] #fish-stage{color:#ffdc9d}
 #fish-book{pointer-events:auto;width:445px;background:#0b1f26f2;border:1px solid var(--hud-line);border-radius:8px;box-shadow:0 24px 60px #03101580}
 #fish-book:not(:has(#fish-folio:not([hidden])))[open]{display:flex;flex-direction:column;overflow:hidden}
 #fish-book .panel-head{flex:none;background:transparent;color:var(--hud-ink);padding:8px 10px 8px 18px;border-color:var(--hud-line)}

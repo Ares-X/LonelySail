@@ -248,7 +248,7 @@ function onHelmKeyDown(e) {
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
       const direction = e.code === 'ArrowLeft' ? -1 : 1;
       if (FishingStation.heavyFight) Fishing.dragIndex = clamp(Fishing.dragIndex + direction, 0, 2);
-      else if (Activity.fishing==='retrieve') Fishing.reelGear=clamp(Fishing.reelGear+direction,0,2);
+      else if (FishingHUD.canAdjustReelSpeed) Fishing.reelGear=clamp(Fishing.reelGear+direction,0,2);
       else FishingStation.adjustAim(direction * Math.PI / 24);
     } else if (Activity.fishing==='fight' && (e.code==='KeyA' || e.code==='KeyD')) {
       FishingHUD.sideKey(e.code,true);

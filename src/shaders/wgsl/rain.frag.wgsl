@@ -3,6 +3,7 @@
 diagnostic(off, derivative_uniformity);
 struct gl_DefaultUniformBlock {
     uCol: vec3<f32>,
+    uSnow: f32,
 }
 
 @group(1) @binding(0)
@@ -10,6 +11,12 @@ var<uniform> unnamed: gl_DefaultUniformBlock;
 
 @fragment
 fn main(@location(1) vDrop: vec2<f32>, @location(4) vFlash: f32, @location(2) vA: f32, @location(0) @interpolate(flat) vRainLight: vec3<f32>, @location(3) vBead: f32) -> @location(0) vec4<f32> {
+    if (unnamed.uSnow > 0.5f) {
+        let radius = length(vec2<f32>(vDrop.x, 2f * vDrop.y - 1f));
+        let opacity = min(0.58f, 1.9f * vA) * (1f - smoothstep(0.25f, 1f, radius));
+        let light = unnamed.uCol * vec3<f32>(1.76f, 1.87f, 2.03f) + vRainLight;
+        return vec4<f32>(light * opacity, opacity);
+    }
     let across = abs(vDrop.x);
     let along = vDrop.y;
     let core = 1f - smoothstep(0.03f, 1f, across);

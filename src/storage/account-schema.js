@@ -97,6 +97,7 @@ export const AccountSchema = {
     }
     for (const [id,fit] of Object.entries(saved.shipyard)) {
       if (!record(fit)) throw Error('船坞记录无效：'+id);
+      if (fit.sternLanternCover!==false || (id!=='sloop' && id!=='junk')) delete fit.sternLanternCover;
       if (Object.hasOwn(fit,'name')) {
         const name=shipRecord.cleanName(fit.name);
         if (name && [...name].length<=shipRecord.nameLimit) fit.name=name;
