@@ -25,6 +25,10 @@ node tools/webgpu/golden-scenes.cjs --plan
 
 把各行的前/后/差异图和 `report.md`、`results.json` 作为同一个产物上传，再把 Markdown 表贴到 PR。图片相对链接须指向上传后的同目录位置。不要提交 PNG，也不维护任何历史参考图在 Git 中。为了更新基准，只换 `--base` 的 SHA 后重跑。若画面变化是预期，可用 `--report-only` 产出对照；它不允许同提交不稳定、设备错误或启动失败通过。
 
+## 提交画面 PR
+
+改动 `src/shaders/`、`src/render/` 或 `src/gpu/` 时，把[画面回归小节](../PULL_REQUEST_TEMPLATE/rendering.md)贴进 PR。模板进默认分支后，也可在 GitHub 的新建 PR 地址加 `template=rendering.md`。仅跑部分场景、无 GPU 或运行中断时，注明实测范围并留空复选框；勾选表示跑完并核对，不代表零差异。非画面 PR 不用这一节，不新增 CI 门槛。
+
 ## 首批画面
 
 入口、档位、固定时刻和采样帧以 `--plan` 的输出为准。统一种子 9848、1280×720 画布和内部像素、独立诊断上下文；场景的天气、初始船只、视角和航线来自已注册入口，不猜造天气 API。除诊断机位和序章抵达位置之外，不修改游戏场景、不屏蔽渲染通道。

@@ -49,3 +49,18 @@ test('restoring an archive hands unfinished work to the new owner',async()=>{
   schema.releaseOwners(account,'restored');
   assert.deepEqual([account.freight.cargo.owner,account.mailRelay.active.owner,account.fogVoyage.active],['restored','restored',null]);
 });
+
+test('stern lantern covers retain only an explicit removal on supported hulls',async()=>{
+  const schema=await load(), old=schema.fresh();
+  old.shipyard={
+    sloop:{rig:2,dye:'indigo',sternLanternCover:false},
+    junk:{hull:1,dye:'madder',sternLanternCover:'missing'},
+    'black-pearl':{rig:1,sternLanternCover:false}
+  };
+  const restored=schema.readAccount(old);
+  assert.deepEqual(restored.shipyard,{
+    sloop:{rig:2,dye:'indigo',sternLanternCover:false},
+    junk:{hull:1,dye:'madder'},
+    'black-pearl':{rig:1}
+  });
+});

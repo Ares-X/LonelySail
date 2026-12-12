@@ -37,7 +37,10 @@ function join(tokens) {
   tokens.forEach((token, i) => {
     if (i) {
       tokenPattern.lastIndex = 0;
-      if (tokenPattern.exec(tokens[i - 1].text + token.text)[0] !== tokens[i - 1].text) out += ' ';
+      const previous = tokens[i - 1].text;
+      // A bare /* is not a complete comment for tokenPattern, but starts one in the emitted source.
+      if (previous === '/' && (token.text === '*' || token.text === '/') ||
+          tokenPattern.exec(previous + token.text)[0] !== previous) out += ' ';
     }
     out += token.text;
   });
