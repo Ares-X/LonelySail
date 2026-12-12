@@ -2,39 +2,9 @@ import {BufferAttribute,BufferGeometry,Color} from 'three';
 
 // Camera-visible landed fish only. Positions are normalized; FishingVisual
 // applies the actual individual length and its existing GPU tail motion.
-const whiting={
- origin:[0,-.009,.5],jawPivot:[0,-.021,.409],caudalPivot:[0,-.006,-.350],
- tailName:'Shallow emarginate tail',eye:[.127,1.02,.022,.019],pectoralSeat:[.228,1.43],pelvicSeat:[.275,2.83],
- paint:{body:'#ececdf',bone:'#acaca1',fin:'#766b4e',rays:'#a79c75',
-  base:[.728,.718,.656],backLoss:[.235,.242,.255],bellyLift:[.156,.149,.183],lineLoss:[.048,.048,.027]},
- jawInner:[[0,-.018,.455],[0,-.031,.438],.045,.062],
- rows:[
- [0,.010,.006,.009,-.009],[.022,.015,.011,.013,-.006],[.055,.021,.018,.017,-.005],
- [.082,.026,.027,.020,-.002],[.117,.031,.035,.024,-.001],[.153,.036,.045,.029,.000],
- [.195,.041,.055,.035,.002],[.242,.045,.061,.043,.002],[.295,.047,.065,.051,.001],
- [.350,.046,.069,.054,.000],[.418,.044,.067,.053,-.001],[.488,.040,.062,.049,-.002],
- [.550,.036,.056,.043,-.002],[.613,.031,.047,.038,-.003],[.672,.026,.041,.032,-.003],
- [.734,.021,.033,.028,-.003],[.782,.017,.025,.023,-.004],[.831,.014,.021,.018,-.005],
- [.875,.012,.017,.014,-.006],
-],
- slots:[
- ['Fore dorsal hard comb',.283,.486,1,[[0,.003],[.10,.070],[.22,.080],[.40,.068],[.58,.048],[.77,.026],[1,.001]],12],
- ['Rear long soft dorsal',.497,.815,1,[[0,.004],[.13,.051],[.29,.064],[.53,.048],[.76,.033],[.92,.018],[1,.001]],21],
- ['Anal long opposing soft membrane',.528,.812,-1,[[0,.003],[.16,.031],[.36,.037],[.58,.033],[.83,.019],[1,.001]],21],
-],
- jawOutline:[[-.012,-.019,.490],[.010,-.019,.490],[.019,-.022,.470],[.023,-.025,.443],
-  [.021,-.024,.419],[.001,-.023,.409],[-.019,-.023,.413],[-.022,-.025,.441],[-.019,-.022,.470]],
- tailRim:[
- [0,.056,-.481],[0,.047,-.495],[0,.030,-.500],[0,.016,-.493],[0,.005,-.489],[0,-.006,-.487],
- [0,-.019,-.488],[0,-.032,-.491],[0,-.046,-.498],[0,-.058,-.500],[0,-.066,-.490],
-],
- pectoral:[[.005,.008,-.011],[.019,.009,-.035],[.031,.008,-.065],[.036,.004,-.104],
-   [.032,-.008,-.089],[.027,-.018,-.078],[.024,-.028,-.064],
-   [.014,-.025,-.031],[.003,-.017,-.016]], pelvic:[[.003,-.008,-.012],[.022,-.033,-.039],[.020,-.028,-.076],
-   [.019,-.024,-.054],[.013,-.022,-.037],[.003,-.009,-.016]],
-};
+import {coastalSilverProfiles} from './coastal-silver-profiles.js';
 
-const profile=whiting;
+function makeSilverBatches(profile){
 const {rows,origin,jawPivot,caudalPivot,slots,tailRim}=profile;
 const C=h=>new Color(h);
 const clamp=t=>Math.max(0,Math.min(1,t)),lerp=(a,b,k)=>a+(b-a)*k,TAU=2*Math.PI;
@@ -57,11 +27,12 @@ const uv=(u,t)=>[.022+.955*u/rows.at(-1)[0],.5+t/TAU];
 function paintSkin(out,i,u,v){
  const s=(u-.022)/.955*rows.at(-1)[0],height=Math.cos((v-.5)*TAU);
  const back=smooth(.03,.90,height),belly=smooth(.05,-.76,height);
- const lineHeight=.065+.091*Math.sin(Math.PI*clamp((s-.14)/.72));
+ const lineHeight=profile.scuteRidge?lerp(.28,.022,smooth(.44,.63,s)):.065+.091*Math.sin(Math.PI*clamp((s-.14)/.72));
  const lateral=(1-smooth(.012,.061,Math.abs(height-lineHeight)))*smooth(.16,.245,s)*(1-smooth(.81,.875,s));
  const {base,backLoss,bellyLift,lineLoss}=profile.paint;
+ const shoulder=profile.scuteRidge ? .29*(1-smooth(.63,1.05,Math.hypot((s-.199)/.023,(height-.381)/.16))) : 0;
  for(let k=0;k<3;k++){
-  const c=clamp(base[k]-backLoss[k]*back+bellyLift[k]*belly-lineLoss[k]*lateral);
+  const c=clamp(base[k]-backLoss[k]*back+bellyLift[k]*belly-lineLoss[k]*lateral-shoulder);
   out[i*3+k]*=c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
  }
 }
@@ -210,6 +181,19 @@ function fan(F,name,pivot,rim,near,s){
   prev=[root,tip];
  }
 }
+function rowScutes(S,near,sign,st){
+ // Real raised lateral bony plates are needed on the scad, not the whiting.
+ // Close keeps more individual edges; the same patch narrows to a low ridge far.
+ S.part(sign<0?'Port lateral scute plates':'Starboard lateral scute plates');
+ const n=near?19:8,[start,end,height]=profile.scuteRidge;
+ for(let j=0;j<n;j++){
+  const f=j/n,u=lerp(start,end,f),next=lerp(start,end,(j+.96)/n),t=sign*lerp(1.28,1.551,smooth(.18,.51,f));
+  const at=(v,da,rise)=>{const q=cross(v,t+sign*da,st);q[0]+=sign*rise;return S.v(q,ivory,uv(v,t+sign*da));};
+  const drop=height*(.66+.30*smooth(.15,.65,f))*(1-.35*smooth(.82,1,f));
+  const a=at(u,-.108,.0002),b=at(u,.115,.0002),c=at(next,0,drop),d=at(next,-.080,.0001);
+  S.tri(a,b,c,sign<0);S.tri(a,c,d,sign<0);
+ }
+}
 function eyes(E,near,sg){
  E.part(sg<0?'Port ocular lens':'Starboard ocular lens');
  const [u,hardness,w,h]=profile.eye,[x,y,z]=cross(u,sg*hardness),base=[x,y,z],s=sg;
@@ -230,7 +214,7 @@ function eyes(E,near,sg){
   old=ring;
  }
 }
-function whitingBatches(near){
+return function buildBatches(near){
  const st=near?rows:rows.filter((_,j)=>[0,1,3,5,7,8,9,11,13,15,16,17,18].includes(j));
  const S=new Batch(),F=new Batch(),E=new Batch();
  skin(S,near?20:10,st);lowerJaw(S);for(const slot of slots)ribbon(F,st,slot,near);
@@ -238,16 +222,27 @@ function whitingBatches(near){
  for(const s of [-1,1]){
   const b=s<0?'Port':'Starboard';
   eyes(E,near,s);cheekLine(S,near?9:5,st,s);
+  if(profile.scuteRidge)rowScutes(S,near,s,st);
   const w=cross(profile.pectoralSeat[0],s*profile.pectoralSeat[1],st);w[0]-=s*.006;
   fan(F,b+' mobile pectoral',w,profile.pectoral.map(([x,y,z])=>[s*x,y,z]),near,s);
   const p=cross(profile.pelvicSeat[0],s*profile.pelvicSeat[1],st);p[1]+=.006;
   fan(F,b+' mobile pelvic',p,profile.pelvic.map(([x,y,z])=>[s*x,y,z]),near,s);
  }
  return [S,F,E];
+};
 }
 
-export function buildLandedWhiting(mesh,near){
- const [S,F,E]=whitingBatches(near);
+const whiting=coastalSilverProfiles['sand-whiting'],origin=whiting.origin;
+const whitingBatches=makeSilverBatches(whiting);
+const silverBuilders=new Map([['sand-whiting',whitingBatches]]);
+function silverBatches(id,near){
+ if(!silverBuilders.has(id))silverBuilders.set(id,makeSilverBatches(coastalSilverProfiles[id]));
+ return silverBuilders.get(id)(near);
+}
+
+export const hasLandedCoastalSilver=id=>Object.hasOwn(coastalSilverProfiles,id);
+export function buildLandedCoastalSilver(mesh,id,near){
+ const [S,F,E]=silverBatches(id,near);
  // Use the existing smooth, fin and eye tackle material lanes.
  S.finish(mesh,8);F.finish(mesh,2);E.finish(mesh,3);
  return mesh;
