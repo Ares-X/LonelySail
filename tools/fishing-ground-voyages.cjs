@@ -18,7 +18,8 @@ const voyages = [
   ['flying-fish', 'flying-fish', 'float', 'worm'],
   ['lantern-gyre', 'lanternbelly', 'float', 'shrimp'],
   ['squall-passage', 'atlantic-herring', 'float', 'worm'],
-  ['verdant-atoll', 'fusilier', 'float', 'shrimp'],
+  // Fusiliers take worms; the resident rainbow runners and honeycomb groupers do not.
+  ['verdant-atoll', 'fusilier', 'float', 'worm'],
   ['polar-drift', 'pacific-halibut', 'float', 'live-scad']
 ];
 
