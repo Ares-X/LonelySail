@@ -146,7 +146,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   if (!span && !cover) draw(P,parts.hull,render,0,hullCount);
   else {
     let first=0;
-    const omitted=span && cover ? [span,cover].sort((a,b)=>a[0]-b[0]) : [span || cover];
+    const omitted=span && cover ? [span,...cover].sort((a,b)=>a[0]-b[0]) : cover || [span];
     for (const [start,end] of omitted) {
       if (first<start) draw(P,parts.hull,render,first,start-first);
       first=end;
