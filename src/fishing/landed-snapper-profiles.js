@@ -2,6 +2,7 @@
 // are normalized by fork length; they are not photographic mesh data.
 export function makeSnapperProfiles(lods,spinedAnal){
  const crimson={
+  paper:true,
   lods,eye:[.145,.94,.0325,.030],lipCut:[.076,.016],brow:[.104,.153,.216,.0013],
   operculum:[.277,.365,1,0,.006],crownCut:.0011,
   sections:[
