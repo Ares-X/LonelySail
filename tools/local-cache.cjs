@@ -119,8 +119,12 @@ function worker(release, shellHash, entries, shaders, fingerprintSource, storage
       const previous = await Promise.all(older.map(key => caches.open(key)));
       // For a previous WebGL2 user, the new version must be able to reopen offline
       // as soon as it activates. Other browsers download shaders only on first use.
-      const needsShaders = shaders && await caches.match(shaderUseKey, {cacheName:ledgerName});
-      const installAssets = needsShaders ? [...assets, [new URL('/'+shaders[0], shell).href, shaders[1]]] : assets;
+      let installAssets = assets;
+      if (shaders && await caches.match(shaderUseKey, {cacheName:ledgerName})) {
+        const [path, digest] = shaders, url = new URL('/'+path, shell).href;
+        // On the first WebGL2 visit the page may have already saved this response.
+        if (!await cache.match(url, {ignoreVary:true})) installAssets = [...assets, [url, digest]];
+      }
       const missing = [];
       // A file with the same fingerprinted URL was verified when it was stored: copy it, download the rest.
       for (const [url, digest] of installAssets) {
