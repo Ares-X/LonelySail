@@ -268,7 +268,6 @@ const Snd = {
     this.harbourCreakAt = 0;
     this.harbourCreakIndex = 0;
     this.harbourKitchenAt = 0;
-    this.grillBuffer = grillSizzle(C, kitchenRandom);
     // Activating the device only connects clips already prepared for this voyage.
     this.prepareFoley();
     this.foleyReady = this.voyageBank.then(foley => {
@@ -288,6 +287,7 @@ const Snd = {
       return true;
     }).catch(() => false);
     const quietLocalVoices = () => {
+      this.stopGrill();
       CampAudio.leave(true);
       DeckFoley.cancelSteps();
     };
@@ -352,6 +352,7 @@ const Snd = {
     const wasMuted=!this.ambientLevel;
     this.ambientLevel=a;
     if(!a) {
+      this.stopGrill();
       CampAudio.leave(true);
       DeckFoley.cancelSteps();
     }
@@ -785,16 +786,45 @@ const Snd = {
     const ring=this.tone(t+.011,.126,284*pitch,196*pitch,.22*level,out,'triangle',.004);
     ring.onended=()=>out.disconnect();
   },
-  grillSpit(level) {
-    const ctx=this.ctx, source=ctx.createBufferSource(), gain=this.g(0);
-    const t=ctx.currentTime, duration=.29+.13*kitchenRandom();
-    source.buffer=this.grillBuffer;
-    source.connect(gain); gain.connect(this.amb);
-    gain.gain.setValueAtTime(0,t);
-    gain.gain.linearRampToValueAtTime(level,t+.027);
-    gain.gain.linearRampToValueAtTime(0,t+duration);
-    source.onended=()=>{source.disconnect(); gain.disconnect();};
-    source.start(t,kitchenRandom()*(source.buffer.duration-duration),duration);
+  updateGrill(round, heat, reach, pan, contact=false) {
+    if(contact)this.stopGrill();
+    if(!this.ready || !this.ambientLevel || document.hidden || this.ctx.state!=='running')return;
+    const ctx=this.ctx, now=ctx.currentTime;
+    const wet=1/(1+1.35*round.faces[round.side]);
+    let grill=this.grill;
+    if(!grill){
+      const gain=this.g(0), spatial=this.fxPan(pan);
+      gain.connect(spatial);
+      grill=this.grill={gain,spatial,next:now,sources:new Set()};
+    }
+    this.P(grill.spatial.pan,pan,.06);
+    this.P(grill.gain.gain,reach*(.13+.57*heat)*(.38+.62*wet),contact ? .009 : .10);
+    if(now+.30<grill.next)return;
+    // Only schedule the next overlap. A stalled frame never replays missed pops.
+    const source=ctx.createBufferSource();
+    const {buffer,stride}=grillSizzle(ctx,heat,wet,contact);
+    source.buffer=buffer;
+    source.connect(grill.gain);
+    grill.sources.add(source);
+    source.onended=()=>{
+      source.disconnect(); grill.sources.delete(source);
+      if(!grill.sources.size){
+        grill.gain.disconnect(); grill.spatial.disconnect();
+        if(this.grill===grill)this.grill=null;
+      }
+    };
+    const start=Math.max(now,grill.next);
+    source.start(start);
+    grill.next=start+stride;
+  },
+  stopGrill() {
+    const grill=this.grill;
+    if(!grill)return;
+    this.grill=null;
+    const now=this.ctx.currentTime;
+    grill.gain.gain.cancelAndHoldAtTime(now);
+    grill.gain.gain.linearRampToValueAtTime(0,now+.045);
+    for(const source of grill.sources)source.stop(now+.05);
   },
   cookware(level, pan=0, dest=this.amb) {
     if (!this.ready || this.ctx.state!=='running' || !this.ambientLevel) return;
