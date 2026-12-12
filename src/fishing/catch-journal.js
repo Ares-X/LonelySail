@@ -201,6 +201,14 @@ const FishGuide = {
   selected:null, target:null, targetGround:'', targetWeight:0, targetKey:voyageProgressPrefix()+'fishing-target',
   init() {
     const waters=byId('fish-waters'), rarity=byId('fish-rarity'), list=byId('fish-records');
+    if (!this.compactFolio) {
+      this.compactFolio=matchMedia('(max-width:680px)');
+      const revealIndex=()=>{
+        if (!this.compactFolio.matches && this.deferIndex && byId('fish-book').open && !byId('fish-folio').hidden) this.fill(true);
+      };
+      if (this.compactFolio.addEventListener) this.compactFolio.addEventListener('change',revealIndex);
+      else this.compactFolio.addListener(revealIndex);
+    }
     for (const [id,g] of Object.entries(fishingGrounds)) waters.add(new Option(g.name,id));
     for (const [id,label] of Object.entries(fishingRarities)) rarity.add(new Option(label,id));
     for (const id of ['fish-waters','fish-rarity','fish-collection-status']) byId(id).onchange=()=>this.fill(true);
@@ -218,6 +226,7 @@ const FishGuide = {
     };
     byId('fish-index-back').onclick=()=>{
       byId('fish-folio').dataset.page='list';
+      if (this.deferIndex) this.fill(true);
       list.querySelector('[aria-pressed=true]')?.focus();
     };
     byId('fish-track').onclick=()=>{
@@ -292,13 +301,20 @@ const FishGuide = {
       this.previousWater=''; this.selected=featured;
     }
     byId('fish-folio').dataset.page=featured?'detail':'list';
+    this.deferIndex=!!featured && this.compactFolio.matches;
     this.fill(true);
     if (featured) {
-      byId('fish-records').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+      if (!this.deferIndex) byId('fish-records').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
       byId('fish-name').focus({preventScroll:true});
     }
   },
   fill(resetScroll=false) {
+    byId('fish-guide-progress').textContent='已收录 '+Object.keys(Fishing.records).length+' / '+Fishing.species.length+' 种';
+    if (this.deferIndex && this.compactFolio.matches && byId('fish-folio').dataset.page==='detail') {
+      this.detail(); return;
+    }
+    const revealing=this.deferIndex;
+    this.deferIndex=false;
     const now=byId('fish-open-now').checked, waters=byId('fish-waters'), rarity=byId('fish-rarity').value;
     const status=byId('fish-collection-status').value, query=byId('fish-search').value.trim();
     const here=Fishing.location().id, conditions=fishingConditions();
@@ -318,21 +334,36 @@ const FishGuide = {
     const caught=kept.filter(f=>Fishing.records[f.id]), missing=kept.filter(f=>!Fishing.records[f.id]);
     const fish=kept.includes(this.selected) ? this.selected :
       (caught[0] || missing.find(f=>f.grounds[here] && openAt(f,here)) || missing[0]);
-    byId('fish-guide-progress').textContent='已收录 '+Object.keys(Fishing.records).length+' / '+Fishing.species.length+' 种';
     byId('fish-tally').textContent=ground || rarity || status || query ? '已获 '+caught.length+' / '+kept.length : '';
     byId('fish-empty').hidden=kept.length>0;
-    const rows=document.createDocumentFragment();
-    for (const f of [...caught,...missing]) {
-      const record=Fishing.records[f.id], row=document.createElement('li'), btn=document.createElement('button');
-      row.dataset.species=f.id; row.dataset.rarity=f.rarity; if(record) row.className='fish-caught';
-      btn.type='button'; btn.className='fish-leaf'; btn.setAttribute('aria-pressed',String(f===fish));
-      const grade=document.createElement('span'), count=document.createElement('small');
-      grade.className='fish-rarity-name'; grade.textContent=fishingRarities[f.rarity];
-      count.textContent=record?'已钓 '+record.count+' 尾':'待发现';
-      btn.append(f.name,grade,count); row.append(btn); rows.append(row);
+    const list=byId('fish-records'), focused=list.contains(document.activeElement), prevTop=list.scrollTop;
+    const entries=[...caught,...missing], countLabel=f=>Fishing.records[f.id]?'已钓 '+Fishing.records[f.id].count+' 尾':'待发现';
+    // A previously built directory may still match after a narrow detail view.
+    const reuse=revealing && entries.length===list.children.length && entries.every((f,i)=>{
+      const row=list.children[i];
+      return row.dataset.species===f.id && row.firstElementChild.lastElementChild.textContent===countLabel(f);
+    });
+    if (reuse) {
+      const previous=list.querySelector('[aria-pressed=true]');
+      const next=fish ? list.querySelector('[data-species="'+fish.id+'"] button') : null;
+      if (previous!==next) {
+        previous?.setAttribute('aria-pressed','false');
+        next?.setAttribute('aria-pressed','true');
+      }
+    } else {
+      const rows=document.createDocumentFragment();
+      for (const f of entries) {
+        const record=Fishing.records[f.id], row=document.createElement('li'), btn=document.createElement('button');
+        row.dataset.species=f.id; row.dataset.rarity=f.rarity; if(record) row.className='fish-caught';
+        btn.type='button'; btn.className='fish-leaf'; btn.setAttribute('aria-pressed',String(f===fish));
+        const grade=document.createElement('span'), count=document.createElement('small');
+        grade.className='fish-rarity-name'; grade.textContent=fishingRarities[f.rarity];
+        count.textContent=countLabel(f);
+        btn.append(f.name,grade,count); row.append(btn); rows.append(row);
+      }
+      list.replaceChildren(rows);
     }
-    const list=byId('fish-records'), focused=list.contains(document.activeElement);
-    const prevTop=list.scrollTop; list.replaceChildren(rows); list.scrollTop=resetScroll?0:prevTop;
+    list.scrollTop=resetScroll?0:prevTop;
     if (focused) list.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
     if (!fish) byId('fish-folio').dataset.page='list';
     this.selected=fish; this.detail();
