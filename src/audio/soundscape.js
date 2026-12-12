@@ -1,11 +1,12 @@
-import { rainSheet } from './weather-texture.js';
+import { sampleCanopy } from '../world/coastlines.js';
+import { rainSheet, rustle } from './weather-texture.js';
 import { Activity } from '../voyage/activity.js';
 import { Cabin, CampLife, EncounterVessel, input } from '../voyage/aboard.js';
 import { Boat } from '../vessels/boat-state.js';
 import { readAssetFile, takeEarlyVoyageAudio } from '../startup/cover-state.js';
 import { runtimeHalted, voyageStopSignal } from '../startup/runtime-status.js';
 import { Globe, homeBayBerth } from '../world/geography.js';
-import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
+import { M4, TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { SURGE_WAVE } from '../shaders/sky.js';
 import { junkShelter } from '../vessels/junk-geometry.js';
 import { Waves } from '../world/waves.js';
@@ -193,9 +194,12 @@ const Snd = {
       source.connect(sound.filter); source.start(0, phase * buffer.duration);
       return {...sound, rate: source.playbackRate};
     };
+    const texture = (buffer, type, hz, q, dest) => ({
+      ...layer(type, hz, q, dest), buffer, source: null, nextTake: 0
+    });
     this.rainLayers = [];
     const rainBed = (buffer, type, hz, q, dest) => {
-      const sound = {...layer(type, hz, q, dest), buffer, source: null, nextTake: 0};
+      const sound = texture(buffer, type, hz, q, dest);
       this.rainLayers.push(sound);
       return sound;
     };
@@ -237,6 +241,12 @@ const Snd = {
     this.shore = bed(this.pink, 'bandpass', 800, .68, this.shorePan, .73);
     this.backwash = bed(this.white, 'bandpass', 1600, .74, this.shorePan, .81);
     this.deep = bed(this.brown, 'bandpass', 104, 1.2);
+    const shoreRandom = this.shoreRandom = mulberry32(rainRandom()*0x100000000);
+    this.canopy = {};
+    this.treePan = this.fxPan(0, 0, this.weatherBed);
+    this.treeWind = texture(rustle(C, shoreRandom), 'bandpass', 1850, .59, this.treePan);
+    this.leafRain = texture(rainSheet(C, shoreRandom, 70, 'leaves'), 'lowpass', 4800, .65, this.treePan);
+    this.sandRain = texture(rainSheet(C, shoreRandom, 565, 'sand'), 'lowpass', 2700, .62, this.weatherBed);
     this.surgePan = this.fxPan(0, .18, this.exterior);
     this.surgeRumble = bed(this.brown, 'bandpass', 82, .86, this.exterior, .63);
     this.surgeWash = bed(this.pink, 'bandpass', 620, .66, this.surgePan, .83);
@@ -373,7 +383,42 @@ const Snd = {
       * (1-smooth(junkShelter.bow-.27, junkShelter.bow+.18, ear[2]))
       * (1-smooth(.65, 1.35, Math.abs(ear[0]))) * (1-smooth(1.93, 2.65, ear[1]));
   },
-  mixRain(amount, gust, gale, eddy) {
+  playTexture(sound, t, random) {
+    // Change to an independent stretch before the tap pattern repeats. A
+    // short overlap keeps the noise floor continuous, even on a slow frame.
+    if (sound.source && t < sound.nextTake) return;
+    const source = this.ctx.createBufferSource(), fade = this.g(0);
+    source.buffer = sound.buffer; source.loop = true;
+    if (sound.source) {
+      source.playbackRate.value = sound.source.playbackRate.value;
+      sound.fade.gain.setValueAtTime(1, t);
+      sound.fade.gain.linearRampToValueAtTime(0, t + .088);
+      sound.source.stop(t + .09);
+    }
+    source.connect(fade); fade.connect(sound.filter);
+    fade.gain.setValueAtTime(0, t); fade.gain.linearRampToValueAtTime(1, t + .088);
+    source.onended = () => { source.disconnect(); fade.disconnect(); };
+    source.start(t, random() * sound.buffer.duration);
+    sound.source = source; sound.fade = fade;
+    sound.nextTake = t + sound.buffer.duration * (.22 + .28 * random());
+  },
+  groundTexture(sound, level, hz, rate) {
+    const t = this.ctx.currentTime;
+    if (level > 0) {
+      this.playTexture(sound, t, this.shoreRandom);
+      this.P(sound.source.playbackRate, rate, .25);
+      this.P(sound.filter.frequency, hz, .18);
+      sound.last = t;
+    } else {
+      if (!sound.source) return;
+      if (t - sound.last > 1.2) {
+        sound.source.stop(t); sound.source = sound.fade = null;
+        return;
+      }
+    }
+    this.P(sound.gain, level, .16);
+  },
+  mixRain(amount, gust, gale, eddy, seaReach = 1, inland = 0) {
     const t = this.ctx.currentTime, wet = amount > .001;
     if (wet) this.lastRainTime = t;
     if (!wet && !this.rain.source) return;
@@ -383,44 +428,25 @@ const Snd = {
       }
       return;
     }
-    // Change to an independent stretch before the tap pattern repeats. A
-    // short overlap keeps the noise floor continuous, even on a slow frame.
-    if (wet) for (const sound of this.rainLayers) {
-      if (sound.source && t < sound.nextTake) continue;
-      const source = this.ctx.createBufferSource(), fade = this.g(0);
-      source.buffer = sound.buffer; source.loop = true;
-      if (sound.source) {
-        source.playbackRate.value = sound.source.playbackRate.value;
-        sound.fade.gain.setValueAtTime(1, t);
-        sound.fade.gain.linearRampToValueAtTime(0, t + .088);
-        sound.source.stop(t + .09);
-      }
-      source.connect(fade); fade.connect(sound.filter);
-      fade.gain.setValueAtTime(0, t); fade.gain.linearRampToValueAtTime(1, t + .088);
-      source.onended = () => { source.disconnect(); fade.disconnect(); };
-      source.start(t, rainRandom() * sound.buffer.duration);
-      sound.source = source; sound.fade = fade;
-      sound.nextTake = t + sound.buffer.duration * (.22 + .28 * rainRandom());
-    }
+    if (wet) for (const sound of this.rainLayers) this.playTexture(sound, t, rainRandom);
     const rain = wet ? clamp(amount, 0, 1) : 0, shower = smooth(.13, .82, rain);
     // Sparse drops arrive in pockets. A downpour fills in the spaces, but its
     // veil still passes across the sea in broad sheets.
     const pocket = vnJ(t * .38, this.windTravel * .031, 521);
     const sheet = lerp(.26, 1.19, smooth(.13, .85, pocket)) * (1 - .30*shower)
       + .30*shower + .12*(gust-.5);
-    // The deck is a finite emitter. The sea surrounds the listener even when
-    // the vessel is a distant silhouette or when the camera moves out fishing.
+    // The deck is a finite emitter. Sea patter recedes as the listener walks inland.
     const ship = Boat.ship, ear = M4.xform(Boat.inv, Cam.pos);
     const station = clamp(ear[2], -.46*ship.length, .46*ship.length);
     const side = Math.max(0, Math.abs(ear[0]) - fleetHalfBeam(ship, station) - ship.hullOffset);
     const distance = Math.hypot(side, ear[2]-station, ear[1]-fleetDeck(ship, station));
-    const deck = (Activity.temple ? .08 : 1) / (1 + (distance / 8)**1.55);
+    const deck = (1-inland) * (Activity.temple ? .08 : 1) / (1 + (distance / 8)**1.55);
     const sea = (1 - .46*deck) / (1 + Math.max(0, Cam.pos[1]-Boat.y-4)/42);
     const cabin = this.cabinCover(ear);
-    const open = sea * (1-.78*cabin);
+    const open = seaReach * sea * (1-.78*cabin);
     this.P(this.deckRainPan.pan, .62 * (1-deck) * this.directionPan(Boat.x-Cam.pos[0], Boat.z-Cam.pos[2]), .18);
     const showerStart = smooth(.15, .37, rain), film = smooth(.73, .98, rain);
-    const patter = showerStart * (1 - smooth(.53, .82, rain));
+    const patter = showerStart * (1 - .58*smooth(.53, .82, rain));
     const downpour = smooth(.32, .93, rain) * (.90+.10*gale);
     const drizzle = smooth(.018, .29, rain) * (1-.97*downpour);
     this.P(this.seaRainLight.gain, .69*drizzle*open*(.55+.45*sheet), .20);
@@ -579,7 +605,9 @@ const Snd = {
       // Leave the slow swell and local creaks audible at a quiet anchorage.
       const quiet = (s.anchored ? 1-smooth(-.14, -.04, s.sunHeight) : 0)
         * (1-smooth(CALM_WIND, 5.5, s.wind)) * (1-smooth(.005, .12, s.rain));
-      const waterNear = 1 / (1 + Math.max(0, Cam.pos[1]-surface-2) / 24);
+      const inland = smooth(0, 8, -s.shore);
+      const seaReach = 1 / (1 + (Math.min(0,s.shore)/11)**2);
+      const waterNear = Math.sqrt(seaReach) / (1 + Math.max(0, Cam.pos[1]-surface-2) / 24);
       // Long, unbroken swells make a soft low lap. Only breaking wind waves add hiss.
       this.P(this.ocean.gain, waterNear * .48*swell * (.18 + .86*crest));
       this.P(this.ocean.filter.frequency, 95 + 140*swell + 36*crest);
@@ -601,7 +629,14 @@ const Snd = {
       // rigging, while longer gusts move the lower band around the listener.
       const eddy = vnJ(this.windTravel / 19, .011*(Waves.originX+x+z+Waves.originZ), 103);
       const gustFront = vnJ(this.windTravel / 47, .007*(Waves.originZ+z), 211);
-      const windBody = (.17*breeze + .29*gale) * (.32 + .55*gust + .58*gustFront) * (1-.62*quiet);
+      const trees = this.canopy;
+      sampleCanopy(trees, s.island, s.shore, Waves.originX+x, Cam.pos[1], Waves.originZ+z);
+      const shelter = (1-.58*roof) * (1-.61*trees.cover);
+      const foliage = trees.reach*(1-.42*roof);
+      if (foliage) this.P(this.treePan.pan, (.87-.49*trees.cover)*this.directionPan(trees.dx,trees.dz), .15);
+      this.groundTexture(this.treeWind, foliage*(.17*breeze+.16*gale)*(.29+.48*eddy+.64*gustFront),
+        (s.island?.grove ? 1350 : 2020)+860*gust+580*gale, .71+.23*breeze+.21*eddy);
+      const windBody = shelter * (.17*breeze + .29*gale) * (.32 + .55*gust + .58*gustFront) * (1-.62*quiet);
       this.P(this.wind.gain, windBody * (.32 + .52*eddy));
       this.P(this.wind.filter.frequency, 420 + 640 * breeze + 980 * gale + (110 + 350 * gale) * eddy);
       this.P(this.wind.rate, .87 + .37*eddy, .23);
@@ -612,13 +647,13 @@ const Snd = {
       this.P(this.windRush.rate, .68+.18*gust+.24*gustFront, .33);
       const squall = smooth(18, 25, air), flutter = vnJ(this.windTravel/3.7, gustFront, 377);
       this.P(this.windBuffet.gain, gale*(.11 + .79*gust)*(.16 + .92*gustFront)
-        * lerp(1, .28 + 2.27*flutter, squall) * (1-.58*roof), .17 - .12*squall);
+        * lerp(1, .28 + 2.27*flutter, squall) * shelter, .17 - .12*squall);
       this.P(this.windBuffet.filter.frequency, 85 + 92*gust + 80*gale - 123*squall);
       this.P(this.windBuffet.rate, .57 + .23*gustFront, .33);
       this.P(this.windPan.pan, .55 * this.directionPan(-Boat.tw[0], -Boat.tw[1]) + .24*gale*(eddy-.5), .22);
       // With a sustained crosswind the shrouds sing. In broken squalls that
       // narrow resonance gives way to short, broad splutters at lower pitch.
-      const relativeWind = air > 0 ? Boat.aws : 0;
+      const relativeWind = air > 0 ? Boat.aws*(1-inland) : 0;
       const crosswind = Math.abs(Boat.apparent[0]);
       const singing = smooth(5, 13, crosswind) * smooth(10, 16, relativeWind) * (1-smooth(19, 25, relativeWind));
       this.P(this.shroud.filter.Q, 4+22*singing, .18);
@@ -629,21 +664,30 @@ const Snd = {
       this.P(this.rigWind.gain, (.34 + .75*singing) * smooth(4, 17, relativeWind) * near
         * (.12 + .92*smooth(.38,.76,eddy)) * (.43+.57*gust));
       this.P(this.rigWind.filter.frequency, (460 + 50 * relativeWind + 290 * eddy) * this.hullPitch(), .18);
-      this.mixRain(s.rain, gust, gale, eddy);
+      const beach = s.island?.sandCay || s.island?.kind === 'pines';
+      const strand = beach ? .46*(1-smooth(0,14,Math.hypot(s.shore,Cam.pos[1]))) : 0;
+      const sand = camp ? lerp(strand, camp.listener.sand, inland) : strand;
+      const damp = camp ? camp.listener.wetness : 1;
+      const patter = smooth(.01, .47, s.rain)*(.58+.42*eddy) + .58*smooth(.5,1,s.rain);
+      this.groundTexture(this.sandRain, 1.74*sand*patter*shelter*(.74+.33*damp),
+        2350+2600*damp, .56+.69*s.rain+.12*gust);
+      this.groundTexture(this.leafRain, 1.06*foliage*patter*(.63+.62*gustFront),
+        2400+3100*trees.reach, .52+.71*s.rain+.22*eddy);
+      this.mixRain(s.rain, gust, gale, eddy, seaReach*shelter, inland);
       // Small laps carry only along the beach. Large breakers reach listeners farther offshore.
       const runup = smooth(.045, .55, H*.5);
-      let coast = s.island ? runup*Math.exp(-Math.max(0, s.shore)/(14 + 145*runup)) : 0;
+      let coast = s.island ? runup*Math.exp(-Math.abs(s.shore)/(14 + 145*runup)) : 0;
       let breaker = 0, rock = 0;
       if (coast > .001) {
         const dx = s.island.x-Waves.originX-x, dz = s.island.z-Waves.originZ-z;
         const distance = Math.hypot(dx, dz) || 1, swellDir = Waves.dir[0];
         const facing = (dx*swellDir[0] + dz*swellDir[1])/distance;
         coast *= .30 + .70*smooth(-.65, .80, facing);
-        const reach = Math.max(0, s.shore) / distance;
+        const reach = s.shore / distance;
         const shoreHeight = Waves.height(x + dx*reach, z + dz*reach);
         rock = s.island.type === 1 || s.island.type === 3 ? 1 : 0;
         breaker = smooth(-.03, .33, shoreHeight / (.12+H)) ** (1 + rock);
-        this.P(this.shorePan.pan, .77*this.directionPan(dx,dz), .32);
+        this.P(this.shorePan.pan, .77*clamp(s.shore/3,-1,1)*this.directionPan(dx,dz), .32);
       }
       this.swash += (breaker-this.swash) * -Math.expm1(-elapsed / (breaker > this.swash ? .34 : 1.7));
       const drawdown = Math.max(0, this.swash-breaker);
