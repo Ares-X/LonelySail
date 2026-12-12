@@ -248,7 +248,7 @@ const FishGuide = {
     const kept=Fishing.species.filter(f=>{
       const found=!!Fishing.records[f.id];
       return (!ground || f.grounds[ground]) && (!rarity || f.rarity===rarity) && f.name.includes(query) &&
-        (!status || (status==='caught')===found) && (!now || (!empty && openAt(f,ground)));
+        (!status || (status==='caught')===found) && (!now || (!empty && openAt(f,ground) && !Fishing.wideHookBlocks(f,f.length[1])));
     });
     const caught=kept.filter(f=>Fishing.records[f.id]), missing=kept.filter(f=>!Fishing.records[f.id]);
     const fish=kept.includes(this.selected) ? this.selected :
@@ -351,9 +351,8 @@ const FishGuide = {
     },'image/png');
   },
   suggestBait(fish) {
-    const options=fish.food.map(id=>Fishing.baits.find(b=>b.id===id));
-    const stocked=b=>b.method==='lure' || Ledger.state?.fishMarket.bait[b.id]>0;
-    return options.find(b=>b===Fishing.bait && stocked(b)) || options.find(b=>Fishing.baitFits(b,Fishing.method) && stocked(b)) || options.find(stocked);
+    const options=fish.food.map(id=>Fishing.baits.find(b=>b.id===id)).filter(b=>Fishing.baitInStock(b));
+    return options.find(b=>b===Fishing.bait) || options.find(b=>Fishing.baitFits(b,Fishing.method)) || options[0];
   },
   preparation(fish) {
     if (!fish || Activity.fishing!=='ready' || Fishing.pendingCast) return null;
@@ -365,7 +364,7 @@ const FishGuide = {
     }
     if (fish.substrate && Fishing.method!=='bottom') {
       const natural=Fishing.baitFits(bait,'bottom') ? bait : Fishing.baits.find(b=>fish.food.includes(b.id) &&
-        Fishing.baitFits(b,'bottom') && Ledger.state?.fishMarket.bait[b.id]>0);
+        Fishing.baitFits(b,'bottom') && Fishing.baitInStock(b));
       if (natural) return {bait:natural,method:'bottom',label:'用'+natural.name+'沉底钓'};
     }
     return null;
@@ -388,7 +387,7 @@ const FishGuide = {
     const take=fishBehaviourNotes[n.takeKind]?.takeName;
     const response={'clear-cover':'反向侧牵，把鱼带离了礁坡','low-jump':'压低竿尖，接住了跃回水里的鱼','gather-slack':'鱼折回时收住了松线'}[n.response];
     const actions=[take && Number.isFinite(n.strikeDelay) ? take+'，吃牢后 '+n.strikeDelay.toFixed(1)+' 秒扬竿' : take,
-      response,Number.isFinite(n.tow) && n.tow>=1 ? '鱼拖船走了 '+n.tow+' 米' : ''].filter(Boolean);
+      response,Number.isFinite(n.tow) && n.tow>=1 ? '遛鱼位移记录 '+n.tow+' 米' : ''].filter(Boolean);
     const method={float:'浮漂',lure:'路亚',bottom:'沉底钓'}[n.method];
     const sinker=n.method==='bottom' && Number.isFinite(n.sinkerGrams)?'、'+n.sinkerGrams+' 克铅坠':'';
     const bed=n.method==='bottom' && ['rock','sand','silt'].includes(n.bedKind)?'，'+fishingBedNames[n.bedKind]:'';
@@ -445,10 +444,14 @@ const FishGuide = {
       const goal=this.targetWeight ? '超过 '+FishingHUD.weight(this.targetWeight) : '钓起第一尾';
       add('追钓目标',place+' · '+goal+(this.goalMet?' · 已达成':''));
     }
+    const choice=this.preparation(f);
+    if (Activity.fishing==='ready' && Fishing.wideHookBlocks(f,f.length[1],choice?.method ?? Fishing.method)) {
+      add('当前鱼钩','这种鱼的大个体也吞不下宽门钩。想钓它，请在钓具里换成标准钩。');
+    }
     facts.replaceChildren(rows);
     const track=byId('fish-track'); track.textContent=pinned?'取消追钓':this.bestFor(f,filter)?'挑战最重纪录':'追第一尾'; track.setAttribute('aria-pressed',String(pinned));
     byId('fish-repeat').hidden=!pinned || !this.goalMet;
-    const choice=this.preparation(f), prepare=byId('fish-prepare');
+    const prepare=byId('fish-prepare');
     prepare.hidden=!choice; if (choice) prepare.textContent=choice.label;
     const mark=byId('fish-mark-ground'), destination=this.markFor(home);
     mark.hidden=!['off','ready'].includes(Activity.fishing) || !!Fishing.pendingCast || Fishing.location().id===home;
@@ -710,6 +713,8 @@ const FishingHUD = {
       Fishing.actionDown(); Fishing.actionUp(true); this.update(0);
     };
     byId('fish-float-depth').onchange = e => { Fishing.floatSetting=Number(e.target.value); };
+    byId('fish-float-weight').onchange = e => { Fishing.heavyFloat=e.target.value==='heavy'; };
+    byId('fish-hook-size').onchange = e => { Fishing.wideHook=e.target.value==='wide'; };
     const assistKey=voyageProgressPrefix()+'fishing-line-assist';
     Fishing.lineAssist=readLocal(assistKey)==='on';
     byId('fish-line-assist').onchange=e=>{
@@ -764,10 +769,14 @@ const FishingHUD = {
     select('fish-rod', Fishing.rods.filter(rod=>!rod.price || Ledger.state?.fishMarket.rods.includes(rod.id)), Fishing.rodId);
     select('fish-bait', Fishing.baits.filter(bait => Fishing.baitFits(bait,Fishing.method)), Fishing.baitId);
     byId('fish-float-fitting').hidden=Fishing.method!=='float';
+    byId('fish-float-weight-fitting').hidden=Fishing.method!=='float';
+    byId('fish-float-weight').value=Fishing.heavyFloat?'heavy':'standard';
     byId('fish-float-depth').value=String(Fishing.floatSetting);
     byId('fish-line-assist').value=Fishing.lineAssist?'on':'off';
     byId('fish-bottom-fitting').hidden=Fishing.method!=='bottom';
     byId('fish-sinker').value=String(Fishing.sinkerGrams);
+    byId('fish-hook-fitting').hidden=Fishing.method==='lure' || !!FirstBiteLesson.session;
+    byId('fish-hook-size').value=Fishing.wideHook?'wide':'standard';
     byId('fish-rod-note').textContent = Fishing.rod.note;
     const bait = Fishing.bait;
     byId('fish-bait-note').textContent = (bait.method==='float' ? '随船 '+(Ledger.state?.fishMarket.bait[bait.id]??'…')+' 份，每抛用一份。' : '可重复使用。')+bait.note;
@@ -857,13 +866,13 @@ const FishingHUD = {
       byId('fish-heel').textContent = (heel > 0 ? '右倾 ' : heel < 0 ? '左倾 ' : '横倾 ') + Math.abs(heel) + '°';
     }
     const rail=phase==='fight' && Fishing.rail, land=byId('fish-land');
+    const netBusy=Number.isFinite(rail?.netAge), handling=rail && Fishing.alongside(catchFish);
     land.hidden=!rail;
     if (rail) {
-      const handling=Fishing.alongside(catchFish);
       land.querySelector('span').textContent=handling?'稳鱼':'抄网';
       land.title=handling?'在水中扶稳鱼身（N）':'把网口送到鱼头前（N）';
       land.dataset.open=String(Fishing.canLand);
-      land.disabled=Number.isFinite(rail.netAge) || rail.stage==='scoop';
+      land.disabled=netBusy || rail.stage==='scoop';
     }
     const stageTitle=phase==='sound'?'测铅探底':rail?'近舷搏鱼':title;
     const stage=byId('fish-stage');
@@ -916,12 +925,17 @@ const FishingHUD = {
       byId('fish-left').setAttribute('aria-pressed',String(Fishing.sideTarget<-.5));
       byId('fish-right').setAttribute('aria-pressed',String(Fishing.sideTarget>.5));
       const load = Math.round(Fishing.tension * 100), gauge = byId('fish-load').querySelector('[role=meter]');
+      const slack=Fishing.looseLine>0 && rail?.stage!=='scoop';
+      byId('fish-line-slack').hidden=!slack;
       gauge.style.setProperty('--load', load + '%'); gauge.setAttribute('aria-valuenow', String(load));
+      gauge.setAttribute('aria-valuetext',load+'%'+(slack?'，钓线已松':''));
       byId('fish-force').textContent = rail ? load+'%' : load+'% · 鱼力 '+Math.round(Fishing.stamina*100)+'%';
     }
     action.disabled = phase === 'cast' || !!Fishing.pendingCast || (empty && !Fishing.held);
     action.dataset.held = String(Fishing.held);
+    action.querySelector('kbd').hidden=netBusy;
     if (phase==='sound') { byId('fish-verb').textContent=FishingLead.stage==='haul'?'收铅中':'收回测铅'; action.disabled=FishingLead.stage==='haul'; }
+    else if (netBusy) byId('fish-verb').textContent=rail.stage==='scoop' ? (handling?'沿舷量鱼':'提网回舷') : (handling?'稳鱼中':'抄网中');
     else if (phase==='fight' && Fishing.assistSlipping) byId('fish-verb').textContent='辅助卸力中';
     else if (phase==='fight' && Fishing.lineAssist && Fishing.held && Fishing.windRate>0) byId('fish-verb').textContent='收线中';
     else byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[display];

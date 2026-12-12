@@ -12,12 +12,13 @@ const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 // Below one half the fish first runs to the side these trials steer against.
 const FIGHT_DRAW=.3;
 
-async function trial(page,id,play) {
+async function trial(page,id,play,rod='shore') {
   await page.goto(game.href+'?test&scene=flying-fish');
   await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
-  return page.evaluate(({id,play,draw})=>{
+  return page.evaluate(({id,play,draw,rod})=>{
     const f=sailQA.Fishing, dt=1/30;
+    f.rodId=rod;
     Math.random=sailQA.mulberry32(27);
     sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
     sailQA.Waves.setSea(sailQA.Weather.cur.wind,sailQA.Weather.cur.swell,sailQA.Weather.cur.chop,sailQA.Weather.cur.ripple);
@@ -61,6 +62,15 @@ async function trial(page,id,play) {
       key('Space',' ',false);
       return {phase:f.phase, before, after:f.lineOut, moved:(f.payoutRate-f.windRate)*step};
     }
+    if (play==='slack-jump') {
+      // A real jump simulation just after giving line: the line is loose before
+      // the rod's reading settles. Earlier damage must not grow in this frame.
+      f.runClock=f.runDuration*.48; f.age=1.5;
+      f.rodLift=f.liftTarget=1; f.tension=.8; f.hookWear=.995;
+      f.lineOut+=3;
+      sailQA.step(dt,0);
+      return {phase:f.phase,air:f.leap-f.fishDepth,loose:f.looseLine,pull:f.linePull,tension:f.tension,wear:f.hookWear};
+    }
     const cues=new Set(); let selected=0,elapsed=0,peakHold=0,peakWear=0,peakSide=0,slackFrames=0,readAt=null,openedSpool=false;
     const max=play==='deep'?2:32;
     for(let n=0;n<max/dt && f.phase==='fight';n++) {
@@ -94,14 +104,15 @@ async function trial(page,id,play) {
     return {id,play,phase:f.phase,message:f.message,response:f.fightResponse,
       note:f.voyageLog[id]?.heaviest?.response,book:f.records[id]?.heaviest?.response,elapsed,peakHold,peakWear,peakSide,slackFrames,
       cues:[...cues],bed,cover:cover && Math.hypot(cover.x-start.x,cover.z-start.z)};
-  },{id,play,draw:FIGHT_DRAW});
+  },{id,play,draw:FIGHT_DRAW,rod});
 }
 
-async function trophyFight(page,id) {
+async function trophyFight(page,id,slackWitness=false) {
   await page.goto(game.href+'?test&scene=flying-fish');
   await waitForVoyageFrame(page);
-  await page.locator('#fish-open').click();
-  return page.evaluate(({id,draw})=>{
+  if (slackWitness) await page.keyboard.press('f');
+  else await page.locator('#fish-open').click();
+  return page.evaluate(({id,draw,slackWitness})=>{
     const f=sailQA.Fishing, dt=1/30, species=f.species.find(s=>s.id===id);
     Math.random=sailQA.mulberry32(81);
     sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
@@ -113,7 +124,18 @@ async function trophyFight(page,id) {
     f.rodId='boat'; f.floatDepth=1.5; f.target=f.castPoint(sailQA.FishingStation.origin,sailQA.FishingStation.bearing,f.rod.range);
     f.catchFish={species,length:Math.cbrt(weight/species.mass),weight,
       bite:{...sailQA.fishingConditions(),ground:f.location().id,hour:12,rod:f.rodId,bait:f.baitId,method:'float'}};
+    if (slackWitness && f.phase!=='ready') throw Error('普通 F 键未打开钓鱼');
     f.transition('bite',''); f.setHook();
+    if (slackWitness) {
+      // Start a real hull step with inherited headway and a line that cannot
+      // reach tension. The boat should move, but not add fishing haul.
+      const boat=sailQA.Boat, x=boat.x,z=boat.z,haul=f.towedMetres;
+      boat.u=.8;
+      f.lineOut+=3;
+      sailQA.step(dt,0);
+      return {phase:f.phase,distance:Math.hypot(boat.x-x,boat.z-z),haul:f.towedMetres-haul,
+        loose:f.looseLine,pull:f.linePull,load:f.towLoad};
+    }
     const key=down=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',
       {code:'Space',key:' ',bubbles:true,cancelable:true}));
     let deepest=0,air=0,roll=0,steep=0,payout=0,travel=0,looseFrames=0,circleSweep=0;
@@ -142,9 +164,9 @@ async function trophyFight(page,id) {
         throw Error('线轮转速与实际米数不符');
     }
     key(false);
-    return {id,air,deepest,circleSweep,steep,roll,travel,payout,firstBreach,entry,looseFrames,
+    return {id,air,deepest,circleSweep,steep,roll,travel,haul:f.towedMetres,payout,firstBreach,entry,looseFrames,
       phase:f.phase,zero:!(f.linePull || f.towLoad || f.windRate || f.payoutRate)};
-  },{id,draw:FIGHT_DRAW});
+  },{id,draw:FIGHT_DRAW,slackWitness});
 }
 
 async function main(){
@@ -169,6 +191,12 @@ async function main(){
     assert.ok(high.phase==='lost' && high.message.includes('跃') && lower.phase==='landed' && lower.response==='low-jump','跃水随鱼降竿可保住鱼');
     assert.ok(lower.peakWear<high.peakWear);
     assert.ok(recoveredJump.phase==='landed' && recoveredJump.peakWear>lower.peakWear,'读到冲出水面约一秒时落竿可救鱼，已有钩伤仍然存在');
+    for (const rod of ['shore','deep']) {
+      const slackJump=await trial(page,'mahi','slack-jump',rod);
+      assert.ok(slackJump.phase==='fight' && slackJump.air>.55 && slackJump.loose>.08 && slackJump.tension>.32,
+        rod+' 的跃水负对照须有松线和残余竿身读数：'+JSON.stringify(slackJump));
+      assert.deepEqual([slackJump.pull,slackJump.wear],[0,.995],rod+' 松线不得继续撕扯鱼钩，也不抹去旧钩伤');
+    }
     assert.ok(shoal.phase==='landed' && glide.phase==='landed' && shoal.cues.includes('return') && !glide.cues.includes('return'));
     assert.ok(glide.elapsed>shoal.elapsed+1,'小群鱼与长身表层鱼的搏斗节奏有差异');
     assert.ok(gathered.phase==='landed' && gathered.response==='gather-slack' && gathered.slackFrames>0,'收回迎船游回时松出的钓线');
@@ -179,6 +207,10 @@ async function main(){
     assert.ok(tuna.circleSweep>.4 && !bill.circleSweep && !flat.circleSweep,'金枪鱼转入持续绕船');
     assert.ok(flat.deepest>tuna.deepest+1 && !flat.air,'大比目鱼在紧线下向深水扎');
     assert.ok([bill,tuna,flat].every(t=>t.travel>.5 && t.roll>1 && t.payout>.1 && t.phase==='landed' && t.zero));
+    assert.ok(tuna.haul>0,'绷线时顺牵引方向的实际位移应正常计数');
+    const slack=await trophyFight(page,'bluefin',true);
+    assert.ok(slack.phase==='fight' && slack.distance>.001 && slack.loose>.08,'松线负对照必须有船体惯性位移');
+    assert.deepEqual([slack.pull,slack.load,slack.haul],[0,0,0],'松线位移不能作为受拉位移');
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 }

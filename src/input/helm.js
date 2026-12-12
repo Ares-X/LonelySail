@@ -373,8 +373,9 @@ function onHelmPointerMove(e) {
     }
     else if (Activity.fishing==='bite' || Fishing.canTwitch) {
       if (!drag.flicked && pull>24) {
-        if (Activity.fishing==='bite') Fishing.setHook();
-        else Fishing.twitch();
+        if (Activity.fishing==='bite') {
+          Fishing.setHook(); FishingHUD.update(0);
+        } else Fishing.twitch();
         drag.flicked=true;
       }
       // One lift per stroke. Lowering the hand resets it for the next lift.
