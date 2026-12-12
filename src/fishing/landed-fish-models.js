@@ -1,4 +1,5 @@
 import { MeshBuilder } from '../vessels/geometry.js';
+import { RT } from '../render/targets.js';
 import { buildLandedCoastalSilver, landedSilverProfiles } from './sand-whiting-visual.js';
 import { buildLandedSparid, landedSparidProfiles } from './landed-sparid-visual.js';
 import { buildLandedRibbon, landedRibbonProfiles } from './landed-ribbon-visual.js';
@@ -18,7 +19,7 @@ for(const [profiles,build] of [
   [landedRockfishProfiles,buildLandedRockfish],
   [landedGrouperProfiles,buildLandedRockfish],
 ]){
-  for(const id of Object.keys(profiles))landed.set(id,{id,build,meshes:[],warming:false});
+  for(const [id,profile] of Object.entries(profiles))landed.set(id,{id,profile,build,meshes:[],warming:false});
 }
 
 export const landedFishFor=id=>landed.get(id);
@@ -28,14 +29,15 @@ export function landedFishMesh(recipe,near){
 
 export function prepareLandedFish(id){
   const recipe=landedFishFor(id);
-  if(!recipe || recipe.warming || (recipe.meshes[0] && recipe.meshes[1]))return;
+  if(!recipe || recipe.warming || (recipe.meshes[0] && (recipe.meshes[1] || RT.pixelLimit<Infinity)))return;
   recipe.warming=true;
   // Start only after a real strike. Spread the two one-time builds over
   // separate frames instead of blocking startup or building the whole roster.
   requestAnimationFrame(()=>{
     landedFishMesh(recipe,false);
     requestAnimationFrame(()=>{
-      landedFishMesh(recipe,true);
+      // A recovery pixel cap locks this page to low; only the far mesh can be drawn.
+      if(RT.pixelLimit===Infinity)landedFishMesh(recipe,true);
       recipe.warming=false;
     });
   });
