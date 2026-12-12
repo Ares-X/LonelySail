@@ -1,6 +1,7 @@
 // Catch and bait tables, free of scene modules so the account schema can read them.
 export const fishingSpecies = [
   // Lengths are fork-length metres. The mass coefficient and fight are specific to the body plan.
+  // hookGape is an opt-in gameplay ratio of usable mouth opening to length, not a weight or line rating.
   {id:'sardine',layer:'surface',name:'沙丁鱼',shape:'silver',color:'#5c878c',belly:'#e3e8d8',grounds:{coast:2,offshore:3,'cloud-mirror':3,'flying-fish':1,'lantern-gyre':2,'polar-drift':2},habitat:'近海潮线、静水与暖流',food:['shrimp','worm','spoon','feather'],length:[.18,.29],mass:11,fight:'school',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'scad',name:'竹荚鱼',shape:'silver',color:'#4c7773',belly:'#ece0b7',grounds:{coast:2,offshore:4,'cloud-mirror':3,'star-tide':2,'rose-swell':1,'squall-passage':2,'verdant-atoll':2},habitat:'近岸与清水潮线',food:['shrimp','worm','minnow','spoon','feather'],length:[.22,.42],mass:13,fight:'school',rarity:'common',periods:['dawn','dusk'],weather:['cloud','wind']},
   {id:'black-bream',substrate:'rock',layer:'bottom',name:'黑鲷',shape:'bream',color:'#4c626a',belly:'#d1cec5',grounds:{coast:5,'cloud-mirror':1,'rose-swell':1},habitat:'岛礁边缘、镜海浅水',food:['shrimp','worm','jig','clam'],length:[.26,.54],mass:23,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['cloud','rain']},
@@ -37,9 +38,9 @@ export const fishingSpecies = [
   {id:'capelin',layer:'surface',name:'毛鳞鱼',shape:'silver',color:'#708c75',belly:'#d1d9c0',grounds:{'polar-drift':6},habitat:'北冕外海，薄冰外侧的冷水',food:['shrimp','worm','spoon','feather'],length:[.13,.24],mass:8,fight:'school',rarity:'common',periods:['dawn','day'],weather:['cloud','fog']},
   {id:'pacific-halibut',substrate:'sand',layer:'bottom',name:'太平洋大比目鱼',shape:'flatfish',color:'#696c56',belly:'#dddcd0',grounds:{'polar-drift':2},habitat:'北冕外海，冰间水道的深槽',food:['live-scad','sardine','jig','squid'],length:[1.20,2.68],mass:15,fight:'dive',rarity:'rare',periods:['dawn','day'],weather:['fog','cloud'],trophy:true},
 // 近岸礁缘
-  {id:'sand-whiting',substrate:'sand',layer:'bottom',name:'多鳞鱚',shape:'silver',color:'#aa9c78',belly:'#eee5c7',grounds:{coast:5,'cloud-mirror':2},habitat:'浪花退去后，在礁脚外的白沙滩拱食小虫',food:['worm','shrimp'],length:[0.14,0.32],mass:8.8,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
+  {id:'sand-whiting',substrate:'sand',layer:'bottom',name:'多鳞鱚',shape:'silver',color:'#aa9c78',belly:'#eee5c7',grounds:{coast:5,'cloud-mirror':2},habitat:'浪花退去后，在礁脚外的白沙滩拱食小虫',food:['worm','shrimp'],length:[0.14,0.32],mass:8.8,hookGape:.05,fight:'dash',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'fat-greenling',substrate:'rock',behaviour:'reef',layer:'bottom',name:'大泷六线鱼',shape:'bass',color:'#756a45',belly:'#cabd88',grounds:{coast:4},habitat:'贴着褐藻根游动，伏在石缝口等小虾',food:['shrimp','worm','jig'],length:[0.2,0.52],mass:13,fight:'dive',rarity:'common',periods:['dawn','dusk'],weather:['cloud','wind']},
-  {id:'yellowfin-seabream',substrate:'sand',layer:'bottom',name:'黄鳍鲷',shape:'bream',color:'#a49563',belly:'#eee0aa',grounds:{coast:4,'verdant-atoll':2},habitat:'在碎贝滩翻找贝肉，黄鳍掠过潮沟边',food:['clam','shrimp','worm'],length:[0.21,0.48],mass:23,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','rain']},
+  {id:'yellowfin-seabream',substrate:'sand',layer:'bottom',name:'黄鳍鲷',shape:'bream',color:'#a49563',belly:'#eee0aa',grounds:{coast:4,'verdant-atoll':2},habitat:'在碎贝滩翻找贝肉，黄鳍掠过潮沟边',food:['clam','shrimp','worm'],length:[0.21,0.48],mass:23,hookGape:.08,fight:'dive',rarity:'common',periods:['day','dusk'],weather:['clear','rain']},
   {id:'sand-lance',behaviour:'glide',name:'玉筋鱼',shape:'needle',color:'#769277',belly:'#e2e3cb',grounds:{coast:4,offshore:2},habitat:'晴光下从细沙里钻出，结成细长鱼带',food:['feather','shrimp'],length:[0.11,0.22],mass:3.7,fight:'school',rarity:'common',periods:['dawn','day'],weather:['clear','cloud']},
   {id:'black-rockfish',substrate:'rock',behaviour:'reef',layer:'bottom',name:'许氏平鲉',shape:'grouper',color:'#4d5249',belly:'#a9ad96',grounds:{coast:3},habitat:'礁石背阳侧的暗缝，常从缝口短促扑饵',food:['squid','sardine','jig'],length:[0.23,0.55],mass:17,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','fog']},
   {id:'shortsnout-tonguesole',substrate:'silt',layer:'bottom',name:'短吻红舌鳎',shape:'flatfish',color:'#9b715b',belly:'#ead4ba',grounds:{coast:3,'rose-swell':1},habitat:'淤泥覆着碎贝的浅坪，贴底沿沟觅食',food:['worm','clam'],length:[0.22,0.48],mass:6.1,fight:'dive',rarity:'uncommon',periods:['dusk','night'],weather:['cloud','rain']},
@@ -150,7 +151,7 @@ export const fishingBaits = [
   {id:'squid',method:'float',packPrice:11,name:'鱿鱼条',note:'细长鱿鱼肉垂在钩下，流一走末端便晃动，夜里守大鱼好用。'},
   {id:'live-scad',method:'float',entryImpact:1,packPrice:18,name:'活竹荚鱼',note:'挂整尾活鱼守在受围的饵鱼群外侧。铜轮船竿适合承受大鱼的长冲。'},
   {id:'minnow',method:'lure',swimDepth:.20,restDepth:.012,restSpeed:.12,name:'浅潜米诺',note:'持续收线会左右摆泳，停顿时缓缓上浮。'},
-  {id:'spoon',method:'lure',windage:.50,swimDepth:.075,restDepth:2.5,restSpeed:.20,name:'锤纹亮片',note:'收线闪光，短停后飘落，青花鲭常在此时追咬。'},
+  {id:'spoon',method:'lure',windage:.50,swimDepth:.075,restDepth:2.5,restSpeed:.20,name:'锤纹亮片',note:'收线时闪光，短停后飘落。钓青花鲭时，先试匀收。'},
   {id:'popper',method:'lure',windage:1.25,name:'波爬',note:'凹口在水面撞出水花。短收、停一拍再轻抽，引表层掠食鱼追咬。'},
   {id:'feather',method:'lure',entryImpact:.50,windage:1.15,swimDepth:.20,restDepth:4,restSpeed:.30,name:'羽毛钩',note:'铅头带着羽束下沉。短收让它上挑，松线飘落时，留心竿尖。'},
   {id:'jig',method:'lure',entryImpact:1,windage:.32,swimDepth:.13,restDepth:6,restSpeed:.43,name:'沉水铁板',note:'短收后松手沉降，能诱出石斑与深处的鲷。'}
