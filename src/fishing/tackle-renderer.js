@@ -391,10 +391,7 @@ const FishingVisual = {
     const {mouth,yaw,pitch,roll,swim,amplitude}=pose, length=fish.length;
     const {model}=entry;
     entry.style=model.poseSurface(f,swim,amplitude);
-    const rotation=tackleModel([0,0,0],yaw,pitch,roll,length);
-    const [offset]=readFishMouthPoints(model.mouth,rotation);
-    const centre=[mouth[0]-offset[0],mouth[1]-offset[1],mouth[2]-offset[2]];
-    entry.matrix=tackleModel(centre,yaw,pitch,roll,length);
+    entry.matrix=anchoredFishModel(model,mouth,yaw,pitch,roll,length);
     entry.fish=fish;entry.time=time;entry.swim=swim;entry.amplitude=amplitude;
     entry.submitted=false;
     this.whitingFrame=entry;
