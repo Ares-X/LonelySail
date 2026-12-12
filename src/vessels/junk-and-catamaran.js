@@ -265,7 +265,22 @@ function buildCatamaran(ship) {
   const shaft=norm3([.51,.62,.60]), across=norm3(cross3([0,1,0],shaft)), over=cross3(shaft,across);
   const oarAt=(u,v,w)=>[0,1,2].map(i=>across[i]*u+over[i]*v+shaft[i]*w);
   const oarWood=[.131,.069,.027];
-  blade.cyl(oarAt(0,0,-1.83),oarAt(0,0,.43),.058,.033,10,oarWood,15,true);
+  // Bend the loom outboard around the crossbeam without moving the grip or paddle tang.
+  const loomStations=[-1.83,-1.57,-1.415,-1.255,-1.11,-.96,-.81,-.66,-.48,-.29,-.13,.43];
+  const offset=(w)=>-.13*smooth(-1.57,-1.11,w)*(1-smooth(-.96,-.13,w));
+  const axisAt=w=>norm3(add3(shaft,scale3(across,(offset(w+.0005)-offset(w-.0005))/.001)));
+  const rings=Array.from({length:11},(_,j)=>loomStations.map(w=>{
+    const axis=axisAt(w), t=norm3(cross3(axis,[0,1,0])), u=cross3(axis,t);
+    const a=TAU*(j%10)/10, d=add3(scale3(t,Math.cos(a)),scale3(u,Math.sin(a)));
+    const r=lerp(.058,.033,(w+1.83)/2.26);
+    return add3(oarAt(offset(w),0,w),scale3(d,r));
+  }));
+  blade.grid(rings,rings.map(stations=>stations.map(()=>oarWood)),15,false);
+  for(let j=0;j<10;j++){
+    const k=loomStations.length-1;
+    blade.tri(oarAt(0,0,-1.83),rings[j+1][0],rings[j][0],oarWood,15,scale3(shaft,-1));
+    blade.tri(oarAt(0,0,.43),rings[j][k],rings[j+1][k],oarWood,15,shaft);
+  }
   const stations=[[-1.64,.048],[-1.84,.085],[-2.17,.145],[-2.53,.158],[-2.86,.095],[-2.97,.016]];
   for (let j=1;j<stations.length;j++) {
     const [a,wa]=stations[j-1], [b,wb]=stations[j];
