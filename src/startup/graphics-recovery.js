@@ -1,6 +1,6 @@
 import { Activity } from '../voyage/activity.js';
 import { bootRoot, graphicsLossKey, graphicsRecoveryKey, graphicsRecoveryMode, savePendingDeparture, showError } from './cover-state.js';
-import { adapterInfo, canvas, deviceLost } from '../render/context.js';
+import { adapterInfo, canvas, device, deviceLost } from '../render/context.js';
 import { RT, RenderResolution } from '../render/targets.js';
 import { haltVoyage } from './runtime-status.js';
 import { VoyageLog } from '../journal/voyage-log.js';
@@ -66,11 +66,7 @@ function graphicsLossReport({reason,message}, renderer) {
 }
 // A lost device cannot be rebuilt in place: every texture, pipeline and bind group of the frame belongs to it. The
 // page halts with the retry and reloads, which asks for a new device.
-function watchGraphicsRecovery(){
-const renderer=[adapterInfo.vendor,adapterInfo.architecture,adapterInfo.description].filter(Boolean).join(' ');
-deviceLost.then(info => {
-  // device.destroy() is the page's own doing, not a loss.
-  if (info.reason==='destroyed') return;
+function recoverGraphics(info, renderer) {
   // What was drawing when it was lost, for the performance report of the safe-mode page that follows.
   writeSession(graphicsLossKey,JSON.stringify({atUptimeMs:Math.round(performance.now()),reason:info.reason,message:info.message,renderer,
     scenePresented,safeMode:graphicsRecoveryMode,canvas:[canvas.width,canvas.height],internal:[RT.w,RT.h],level:RenderResolution.level,
@@ -94,6 +90,27 @@ deviceLost.then(info => {
   // Only the first failure restarts the page automatically. Repeated resets
   // on an unstable driver leave the message and a user-controlled retry in place.
   if (!graphicsRecoveryMode) restartGraphics();
-});}
+}
+
+function watchGraphicsRecovery() {
+  const renderer=[adapterInfo.vendor,adapterInfo.architecture,adapterInfo.description].filter(Boolean).join(' ');
+  let destroyRequested=false, pageHide=null;
+  if (device) {
+    const destroy=device.destroy;
+    device.destroy=function(...args) {
+      const result=destroy.apply(this,args);
+      if (this===device) destroyRequested=true;
+      return result;
+    };
+  }
+  addEventListener('pagehide', event=>{pageHide=event;});
+  addEventListener('pageshow', ()=>{pageHide=null;});
+  deviceLost.then(info => {
+    // Safari can report "destroyed" for a live voyage without a script calling destroy().
+    if (destroyRequested && info.reason==='destroyed') return;
+    if (!pageHide) recoverGraphics(info,renderer);
+    else if (pageHide.persisted) addEventListener('pageshow', ()=>recoverGraphics(info,renderer), {once:true});
+  });
+}
 
 export { watchGraphicsRecovery };
