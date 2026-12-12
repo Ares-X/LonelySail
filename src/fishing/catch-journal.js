@@ -826,7 +826,13 @@ const FishingHUD = {
   },
   updateConditions() {
     const conditions=fishingConditions(), {period, weather}=conditions;
-    const sea = Fishing.location(), summary = sea.name + ' · ' + fishingPeriods[period] + ' · ' + fishingWeathers[weather];
+    let label=fishingWeathers[weather];
+    // Match the precipitation draw threshold for display, not the feeding or catch-history key.
+    if (Weather.cur.snow>.001) {
+      const precipitation=Weather.cur.rain>.001?'雨夹雪':'降雪';
+      label=weather==='rain' ? precipitation : label+' · '+precipitation;
+    }
+    const sea = Fishing.location(), summary = sea.name + ' · ' + fishingPeriods[period] + ' · ' + label;
     const display = fishingDisplayPhase(Activity.fishing), book=byId('fish-book');
     const spot=book.open && !byId('fish-folio').hidden ? FishGuide.spot() : null;
     FishGuide.updateNote(display,sea.id,conditions,spot);
