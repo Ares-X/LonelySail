@@ -269,6 +269,13 @@ async function main() {
       await findBite(angler, method);
       catches.push(await land(angler));
       await checkFrame(angler);
+      // The QA story subscribes to catch. Finish just its one-line notification as a player would.
+      const story=angler.locator('#story-dialogue:popover-open');
+      assert.equal(await story.locator('#story-line').innerText(),'测试：钓获。',
+        '本用例不应跳过其它剧情；若触发了专门过场，先查本次鱼种：'+catches.at(-1).id);
+      await story.getByRole('button',{name:'继续',exact:true}).click();
+      await story.waitFor({state:'hidden'});
+      assert.equal(await phase(angler),'landed','读完钓获提示仍停在鱼获，不自动抛竿');
       await angler.locator('#fish-action').click();
       assert.equal(await phase(angler), 'ready');
     }
