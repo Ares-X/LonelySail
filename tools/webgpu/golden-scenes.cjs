@@ -169,17 +169,34 @@ function show(out, name, {width,height,data}) {
   for (let i=0;i<width*height;i++) for (let c=0;c<3;c++) rgb[i*3+c]=data[i*4+c];
   fs.writeFileSync(path.join(out,name),png(width,height,rgb));
 }
-function repeated(a,b) {
+function repeated(a,b,onPixelMismatch) {
   try { assert.deepEqual(a.state,b.state); assert.deepEqual(a.adapter,b.adapter); }
   catch (error) { throw Error('Same-commit frame setup differs: ' + error.message.slice(0,640)); }
   const result = screens(a.grab,b.grab);
-  if (!result.exact) throw Error('Same-commit pixels differ: ' + result.differingRGBA + ' pixels (' + result.percent.toFixed(6) + '%)');
+  if (!result.exact) {
+    onPixelMismatch?.(a,b,result);
+    throw Error('Same-commit pixels differ: ' + result.differingRGBA + ' pixels (' + result.percent.toFixed(6) + '%)');
+  }
   return hash(a.grab.data);
+}
+function preserveRepeatFailure(out,row,side,sha,a,b,check) {
+  // These two valid frames disagree within one revision, not across revisions.
+  const prefix=row.id+'-'+side+'-repeat', files={
+    first:prefix+'-first.png', second:prefix+'-second.png', diff:prefix+'-diff-canvas.png'
+  };
+  screens(a.grab,b.grab,path.join(out,files.diff));
+  show(out,files.first,a.grab); show(out,files.second,b.grab);
+  row.repeatFailure={side,sha,check,files,firstSHA:hash(a.grab.data),secondSHA:hash(b.grab.data),state:a.state,adapter:a.adapter};
 }
 function report(out,status) {
   fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(status,null,2)+'\n');
   const rows=status.rows.map(row=>{
     const {id, route, tier, check} = row;
+    if (row.repeatFailure) {
+      const {side,sha,check:repeat,files}=row.repeatFailure;
+      const links=Object.entries(files).map(([tag,file])=>'['+tag+']('+file+')').join(' · ');
+      return '| '+id+' | '+route+' / '+tier+' | 复拍失败（'+side+' `'+sha+'`）：'+repeat.percent.toFixed(6)+'% ('+repeat.differingRGBA+') | '+links+' |';
+    }
     if (!check) return '| '+id+' | '+route+' / '+tier+' | '+(row.error ? '失败，见 results.json' : '未执行')+' | 不适用 |';
     const files=['before','after','diff'].map(tag=>'['+tag+']('+id+'-'+tag+(tag==='diff'?'-canvas':'')+'.png)').join(' · ');
     return '| '+id+' | '+route+' / '+tier+' | '+(check.exact?'逐字节一致':check.percent.toFixed(6)+'% ('+check.differingRGBA+')')+' | '+files+' |';
@@ -211,9 +228,10 @@ async function main(args) {
       lock.touch();
       try {
         const aa=await capture(browser,a,row), ab=await capture(browser,a,row);
-        const beforeSHA=repeated(aa,ab);
+        const beforeSHA=repeated(aa,ab,(...args)=>preserveRepeatFailure(out,row,'base',base,...args));
         const ba=base===candidate?ab:await capture(browser,b,row);
-        const afterSHA=base===candidate?beforeSHA:repeated(ba,await capture(browser,b,row));
+        const afterSHA=base===candidate?beforeSHA:repeated(ba,await capture(browser,b,row),
+          (...args)=>preserveRepeatFailure(out,row,'candidate',candidate,...args));
         const check=screens(aa.grab,ba.grab,path.join(out,row.id+'-diff-canvas.png'));
         show(out,row.id+'-before.png',aa.grab); show(out,row.id+'-after.png',ba.grab);
         row.check=check; row.repeat={beforeSHA,afterSHA}; row.state={before:aa.state,after:ba.state}; row.adapter={before:aa.adapter,after:ba.adapter};
@@ -253,8 +271,29 @@ function selfTest() {
   assert.equal(image.percent,100);assert.equal(image.exact,false);assert.equal(image.maxAlphaLevels,255);
   const state={t:10},adapter={architecture:'test'};
   assert.equal(repeated({grab:a,state,adapter},{grab:a,state,adapter}),hash(a.data));
-  assert.throws(()=>repeated({grab:a,state,adapter},{grab:b,state,adapter}),/Same-commit pixels differ/);
-  assert.throws(()=>repeated({grab:a,state,adapter},{grab:a,state:{t:11},adapter}),/frame setup differs/);
+  const failures=[], onMismatch=(...args)=>failures.push(args);
+  assert.throws(()=>repeated({grab:a,state,adapter},{grab:b,state,adapter},onMismatch),/Same-commit pixels differ/);
+  assert.throws(()=>repeated({grab:a,state,adapter},{grab:a,state:{t:11},adapter},onMismatch),/frame setup differs/);
+  assert.equal(failures.length,1);
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lonelysail-golden-self-test-'));
+  try {
+    const row={...matrix[0],error:'Same-commit pixels differ'};
+    const sha='b'.repeat(40);
+    preserveRepeatFailure(dir,row,'candidate',sha,...failures[0]);
+    report(dir,{base:'a'.repeat(40),candidate:sha,rows:[row]});
+    const {rows:[saved]}=JSON.parse(fs.readFileSync(path.join(dir,'results.json'),'utf8'));
+    assert.equal(saved.check,undefined);
+    assert.equal(saved.repeatFailure.sha,sha);
+    assert.equal(saved.repeatFailure.check.differingRGBA,2);
+    assert.equal(saved.repeatFailure.firstSHA,hash(a.data));
+    assert.equal(saved.repeatFailure.secondSHA,hash(b.data));
+    const reportText=fs.readFileSync(path.join(dir,'report.md'),'utf8');
+    assert.match(reportText,/复拍失败.*100\.000000%/);
+    for (const file of Object.values(saved.repeatFailure.files)) {
+      assert.ok(reportText.includes('('+file+')'));
+      assert.equal(fs.readFileSync(path.join(dir,file)).subarray(1,4).toString(),'PNG');
+    }
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
   for (const row of matrix) {
     const captured={scene:row.scene, seed:row.seed, clock:row.hour, lightHour:row.hour, clockHeld:true, weather:row.weather, tier:row.tier,
       size:[row.width,row.height,row.width,row.height], port:row.id==='working-harbour'?'home':'cape',
