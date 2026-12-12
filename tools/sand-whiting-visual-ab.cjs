@@ -11,7 +11,7 @@ const ID='sand-whiting', SEED=27, LENGTH=.23, SPECIMEN=0x26b52a1;
 const sha=v=>createHash('sha256').update(v).digest('hex');
 
 function paths(args){
-  if(args.length!==2)throw Error('Usage: LS_WHITING_GPU_DEVICE=<device> node tools/sand-whiting-visual-smoke.cjs BASE_QA_HTML CANDIDATE_QA_HTML');
+  if(args.length!==2)throw Error('Usage: LS_WHITING_GPU_DEVICE=<device> node tools/sand-whiting-visual-ab.cjs BASE_QA_HTML CANDIDATE_QA_HTML');
   const files=args.map(x=>fs.realpathSync(x));assert.notEqual(files[0],files[1]);
   const builds=files.map(f=>({file:f,sha256:sha(fs.readFileSync(f))}));assert.notEqual(builds[0].sha256,builds[1].sha256);
   return builds;
@@ -156,7 +156,10 @@ async function run(browser,file,profile,candidate,capture){
   const {waitForVoyageFrame}=require('./game-ready.cjs');
   const page=await browser.newPage({viewport:{width:1000,height:710},deviceScaleFactor:1});
   try{
-    const errors=[],externals=[]; page.on('pageerror',e=>errors.push(e.message));
+    const errors=[],externals=[];
+    page.on('framenavigated', f=>{ if(f===page.mainFrame())console.error('NAV',new URL(f.url()).search); });
+    page.on('console', m=>{ if(m.type()==='error' || m.text().startsWith('QA-GPU'))console.error('PAGE',m.type(),m.text()); });
+    page.on('crash',()=>console.error('PAGE_CRASH')); page.on('pageerror',e=>errors.push(e.message));
     page.on('request',r=>{if(/^https?:/.test(r.url()))externals.push(r.url());});
     await page.context().setOffline(true);
     await page.addInitScript(holdVoyageFrames,{slot:'whitingQAFrame',presentFirst:true});
@@ -172,14 +175,23 @@ async function run(browser,file,profile,candidate,capture){
       sailQA.resize();
       return !sailQA.RT.confirming && sailQA.RT.profile===sailQA.renderProfiles[profile];
     },profile,{timeout:90000});
-    await page.locator('#fish-open').click();
+    await page.evaluate(()=>{
+      sailQA.device.lost.then(x=>console.error('QA-GPU lost',x.reason,x.message));
+      sailQA.device.addEventListener('uncapturederror',x=>console.error('QA-GPU uncaptured',x.error.message));
+      console.log('QA-GPU backend',sailQA.graphics.api,sailQA.graphics.adapterInfo?.description);
+    });
+    console.error('QA_STAGE fishing entry',candidate,profile);
+    await page.keyboard.press('f');
+    assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready','Normal F key must open fishing');
     await page.evaluate(qaFixtures);
     const before=await page.evaluate(([id,length,seed])=>window.whitingQA.seed(id,length,seed),[ID,LENGTH,SPECIMEN]);
     await page.keyboard.press('Space');
     assert.equal(await page.evaluate(()=>window.whitingQA.phase()),'fight');
     await page.evaluate(()=>window.whitingQA.settledStart());
     const ready=await page.evaluate(()=>window.whitingQA.advance('window',240));
+    console.error('QA_STAGE fight near-rail',JSON.stringify(ready));
     const fight=await sample(page,'fight');
+    console.error('QA_STAGE fight display sampled');
     assert.ok(fight.first.length>0 && fight.first.every(x=>x.count>0 && !x.landed),'Fight must still choose the old model');
     await page.keyboard.press('n');
     const scoop=await page.evaluate(()=>window.whitingQA.advance('scoop',70));
@@ -189,6 +201,11 @@ async function run(browser,file,profile,candidate,capture){
       const got=window.whitingQA.tally(id);
       return got.guide===guide+1 && got.hold===hold+1;
     },{id:ID,...before},{timeout:10000});
+    await page.evaluate(()=>{
+      for(let i=0;i<70;i++)sailQA.step(1/60);
+      if(sailQA.Fishing.phase!=='landed' || sailQA.Fishing.catchFish?.species?.id!=='sand-whiting' || sailQA.Fishing.age<1.15)throw Error('Actual landing presentation not complete');
+    });
+    console.error('QA_STAGE landed presentation complete');
     const result=await sample(page,'landed');
     assert.deepEqual(result.before,result.after,'An A/mask/A read must not advance sim or move the camera');
     assert.equal(result.before.seed,SPECIMEN);assert.equal(result.before.length,LENGTH);
