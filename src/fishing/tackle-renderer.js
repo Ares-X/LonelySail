@@ -1201,7 +1201,7 @@ const FishingVisual = {
       line(tip,lead,FishingLead.stage==='cast'?.11:.025);
       return;
     }
-    let end,pose;
+    let end,pose,floatBiteDepth;
     const jig=f.baitId==='jig', spoon=f.baitId==='spoon', popper=f.baitId==='popper', feather=f.baitId==='feather';
     const pause=clamp(f.pauseAge||0,0,2.2);
     if(cast){
@@ -1215,9 +1215,10 @@ const FishingVisual = {
         end=pose.mouth;
       }else{
 
-        const [x,surface,z]=motion.waterPoint();
-        const dip=f.method==='float' ? FLOAT_TRIM+motion.floatHeave :
-          m==='bite'?-f.biteDepth:-f.hookDepth;
+        const waterPoint=motion.waterPoint(), [x,surface,z]=waterPoint;
+        const floating=f.method==='float';
+        if (floating && m==='bite') floatBiteDepth=f.biteDepthAt(waterPoint);
+        const dip=floating ? FLOAT_TRIM+motion.floatHeave : m==='bite'?-f.biteDepth:-f.hookDepth;
         end=[x,surface+dip,z];
       }
     }else{
@@ -1258,7 +1259,7 @@ const FishingVisual = {
       if(floating){
         if(!inWater)draw(this.rigs.get(f.baitId),end,a,pitch,roll,1,0,[0,0,1,0]);
         else{
-          const depth=m==='bite'?f.biteDepth:f.floatDepth;
+          const depth=m==='bite'?floatBiteDepth:f.floatDepth;
           const hook=Waves.height(end[0],end[2])-depth;
           const eye=M4.xform(rig,[0,-.179,0]);
           line(eye,[end[0],hook+FLOAT_HOOK_DROP-.179,end[2]],0);

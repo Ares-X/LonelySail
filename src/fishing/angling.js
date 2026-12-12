@@ -486,10 +486,14 @@ const Fishing = {
   get scopedLureWater() {
     return this.method==='lure' && (this.phase==='retrieve' || this.phase==='bite') && this.lureWater?.tick===S.t ? this.lureWater : null;
   },
-  get biteDepth() {
+  get biteDepth() { return this.biteDepthAt(); },
+  biteDepthAt(point) {
     const travel=smooth(0,.38,this.age)*(this.method==='bottom'?-.18:this.method==='float'?.27:.18);
     const depth=this.hookDepth+travel;
-    return Math.min(Math.max(0,(this.scopedLureWater?.column ?? this.waterColumn)-.10),this.method==='bottom'?Math.max(0,depth):depth);
+    // After a float slides sideways, the drawn hook and the strike share its real seabed.
+    const column=this.method==='float' && point ? point[1]-Islands.heightAt(point[0],point[2]) :
+      this.scopedLureWater?.column ?? this.waterColumn;
+    return Math.min(Math.max(0,column-.10),this.method==='bottom'?Math.max(0,depth):depth);
   },
   get strikeBlend() { return 1-smooth(0,1.2+.65*Math.max(0,this.strikeDepth-1),this.age); },
   setHook() {
@@ -501,9 +505,9 @@ const Fishing = {
     this.tension=.45; this.stamina=1; this.strain=0; this.slack=0; this.tailPhase=this.pursuit?.beat ?? 0;
     this.rodLift=0; this.liftTarget=0;
     this.dragIndex=1; this.towLoad=0; this.towedMetres=0;
-    const grip=FishingStation.grip, [x,water,z]=FishingRodMotion.waterPoint();
+    const grip=FishingStation.grip, point=FishingRodMotion.waterPoint(), [x,water,z]=point;
     this.hookAttitude=this.pursuit?{yaw:this.pursuit.yaw,pitch:this.pursuit.pitch,roll:this.pursuit.roll}:null;
-    this.strikeDepth=this.biteDepth;
+    this.strikeDepth=this.biteDepthAt(point);
     this.fishDepth=this.strikeDepth;
     // The fish starts from where it carried the tackle, including a sideways take.
     this.target={x:x+Waves.originX,z:z+Waves.originZ};
