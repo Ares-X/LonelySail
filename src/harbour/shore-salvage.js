@@ -25,8 +25,8 @@ function floatingPose(x,z,yaw) {
   return M4.trs([x,y,z],yaw,pitch,.10*Math.sin(S.simT*.87+x));
 }
 
-// Both forward cap rails support the box ahead of the deck station.
-const sloopBoxBerth=[.10,1.31645,2.838], boxYaw=-.30, boxPitch=-.175, boxRoll=.0522;
+// Offset the box to port on the forward cap rails to leave the bow view open.
+const sloopBoxBerth=[-.45,1.328249493,2.904], boxYaw=.22, boxPitch=-.16, boxRoll=-.03520323;
 const hoistHeight=1.50, hoistStation=2.42, clearSide=2.58;
 
 function floatingBoxPose(x,z,yaw) {
