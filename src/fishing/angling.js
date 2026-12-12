@@ -937,9 +937,9 @@ const Fishing = {
     // The working hand leaves the crank for the net or leader. The clutch
     // still pays out if the fish loads the held rod, including on a missed scoop.
     const holdingReel=this.held && !Number.isFinite(r?.netAge);
-    // Give line at high tension and wait for the rod to unload before winding again.
+    // The filtered load can still be high while a returning fish leaves slack to wind.
     const assistThreshold=this.assistSlipping ? .52 : .78;
-    this.assistSlipping=this.lineAssist && holdingReel && this.tension>=assistThreshold;
+    this.assistSlipping=this.lineAssist && holdingReel && span>this.lineOut && this.tension>=assistThreshold;
     const winding=holdingReel && !this.assistSlipping;
     const selectedDrag=towing ? this.dragIndex-1 : 0;
     const drag=this.assistSlipping ? -1 : selectedDrag;
