@@ -140,11 +140,19 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   const emptySeat=state===Boat && Activity.survival!=='aboard';
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
-  if (span) {
-    const [start,end]=span;
-    draw(P,parts.hull,render,0,start);
-    draw(P,parts.hull,render,end,hullCount-end);
-  } else draw(P,parts.hull,render,0,hullCount);
+  const fit=Shipyard.fit(state.ship.id);
+  const cover=parts.lanternCover && (state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false
+    ? parts.lanternCover : null;
+  if (!span && !cover) draw(P,parts.hull,render,0,hullCount);
+  else {
+    let first=0;
+    const omitted=span && cover ? [span,...cover].sort((a,b)=>a[0]-b[0]) : cover || [span];
+    for (const [start,end] of omitted) {
+      if (first<start) draw(P,parts.hull,render,first,start-first);
+      first=end;
+    }
+    if (first<hullCount) draw(P,parts.hull,render,first,hullCount-first);
+  }
   if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
@@ -167,7 +175,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
       setU(P,'uModel',model);draw(P,part.sleeve,render);
     }
   }
-  const dye=state.canvasDye || Shipyard.dyes[Shipyard.fit(state.ship.id).dye];
+  const dye=state.canvasDye || Shipyard.dyes[fit.dye];
   for (const [i,sail] of parts.sails.entries()) {
     // Take the upper canvas in first, leaving the courses drawing in a rising wind.
     const area = sailArea(sail,state);

@@ -189,7 +189,7 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, timer) {
 }
 
 function drawRainAndSpray(W, omit, lanternPos) {
-  if (W.rain > .001) {
+  if (W.rain > .001 || W.snow > .001) {
     const P=PR.rain;setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
     const camp=CampLife.sample(),sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
     setU(P,'uSheltered',camp?2:+!!sheltered);
@@ -198,12 +198,11 @@ function drawRainAndSpray(W, omit, lanternPos) {
       setU(P,'uCampOrigin',[camp.firePoint[0],camp.firePoint[2]]);setU(P,'uCampAxes',camp.roofAxes);
       setU(P,'uCampHeights',camp.roofHeights);setU(P,'uCampBounds',[r.uMin,r.uMax,r.vMin,r.vMax]);
     } else if(sheltered) setU(P,'uShelterFromWorld',Boat.inv);
-    setU(P,'uT',S.simT%256);setU(P,'uRain',W.rain);
+    setU(P,'uT',S.simT%256);
     setU(P,'uViewport',[RT.w,RT.h]);setU(P,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov));
     setU(P,'uTravel',[(S.windTravel[0]%4096)*4,(S.windTravel[1]%4096)*4]);
     setU(P,'uWindV',[Boat.tw[0]*.56,Boat.tw[1]*.56]);
     Waves.bind(P);
-    const count=13200*Math.pow(W.rain,.82)*RT.profile.rain;
     setU(P,'uCol',scale3(mix3(Sky.ambTop,Sky.fogCol,.55),1.22));
     setU(P,'uRainKey',mix3(Sky.sunDir,Sky.moonDir,Sky.night));
     setU(P,'uRainDirect',add3(Sky.sunCol,Sky.moonCol));
@@ -212,8 +211,16 @@ function drawRainAndSpray(W, omit, lanternPos) {
     setU(P,'uLantern',[...lanternPos,S.lanternOn]);
     const beacon=nearestBeacon(Cam.pos), turn=beamHeading();
     setU(P,'uBeacon',beacon ?? [0,0,0,0]); setU(P,'uBeaconTurn',[Math.sin(turn),Math.cos(turn)]);
-    setU(P,'uCount',count);
-    draw(P,stripQuad,State.blended,0,4,576+Math.ceil(count));
+    if (W.rain > .001) {
+      const count=13200*Math.pow(W.rain,.82)*RT.profile.rain;
+      setU(P,'uSnow',0); setU(P,'uRain',W.rain); setU(P,'uCount',count);
+      draw(P,stripQuad,State.blended,0,4,576+Math.ceil(count));
+    }
+    if (W.snow > .001) {
+      const count=7200*Math.pow(W.snow,.82)*RT.profile.rain;
+      setU(P,'uSnow',1); setU(P,'uRain',W.snow); setU(P,'uCount',count);
+      draw(P,stripQuad,State.blended,0,4,Math.ceil(count));
+    }
   }
   const bio = W.bio * smooth(-0.02, -0.12, Sky.sunDir[1]);
   const sprayDirect=scale3(add3(Sky.sunCol,Sky.moonCol),1-bio);
