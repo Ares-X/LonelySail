@@ -19,8 +19,9 @@
   let active = null;
   let attempt = 0;
   let failed = false;
-  let download = null;
-  let completeUrl = '';
+  const downloads = new Map();
+  const parallelDownloads = 3;
+  let downloading = 0;
   let restoreTime = null;
   let lines = [];
   let shown = null;
@@ -168,12 +169,8 @@
     refresh();
   }
 
-  function dropDownload() {
-    download?.abort();
-    download = null;
-    if (completeUrl) URL.revokeObjectURL(completeUrl);
-    completeUrl = '';
-    restoreTime = null;
+  function completeTrackUrl() {
+    return downloads.get(active)?.url || '';
   }
 
   function startPlayback() {
@@ -183,6 +180,7 @@
   }
 
   function useCompleteTrack(resume) {
+    const completeUrl = completeTrackUrl();
     if (!completeUrl || audio.src === completeUrl) return false;
     restoreTime = audio.currentTime;
     audio.src = completeUrl;
@@ -190,12 +188,22 @@
     return true;
   }
 
+  function pumpDownloads() {
+    // Prefer the selected song when a slot opens; never wait for this queue to play.
+    while (downloading < parallelDownloads) {
+      const button = active && !downloads.has(active) ? active : buttons.find(item => !downloads.has(item));
+      if (!button) break;
+      downloadTrack(button);
+    }
+  }
+
   function downloadTrack(button) {
-    if (download || completeUrl) return;
-    const controller = download = new AbortController();
-    // Native MP3 playback can start immediately but may stop buffering, even with preload=auto.
-    // Consume this separate response to EOF. Keep the live source unless it needs more bytes.
-    fetch(button.dataset.trackAudio, {signal:controller.signal, cache:'force-cache', priority:'low'})
+    const entry = {url:'', failed:false};
+    downloads.set(button, entry);
+    downloading++;
+    // Read every immutable MP3 to EOF in the background. Native audio remains
+    // a separate streaming source, so neither this song nor the album gates play().
+    fetch(button.dataset.trackAudio, {cache:'force-cache', priority:'low'})
       .then(response => {
         if (response.status !== 200 || !response.headers.get('content-type')?.startsWith('audio/mpeg')) {
           throw Error('Expected a complete OST MP3 response');
@@ -203,15 +211,20 @@
         return response.blob();
       })
       .then(blob => {
-        if (download !== controller) return;
-        completeUrl = URL.createObjectURL(blob);
-        if (!audio.paused && !audio.ended && audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+        // Retain compressed copies for the lifetime of this album page.
+        entry.url = URL.createObjectURL(blob);
+        if (active === button && !audio.paused && !audio.ended &&
+            audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
           useCompleteTrack(true);
         }
       })
       .catch(() => {
-        // A background CORS/network failure must not stop a working native stream.
-        if (download === controller) download = null;
+        // A failed prefetch does not interrupt native audio or block other songs.
+        entry.failed = true;
+      })
+      .finally(() => {
+        downloading--;
+        pumpDownloads();
       });
   }
 
@@ -221,7 +234,7 @@
     if (active !== button) {
       audio.pause();
       refresh();
-      dropDownload();
+      restoreTime = null;
       active = button;
       setLyrics(timelines[button.dataset.trackId] ?? []);
       title.textContent = button.dataset.trackName;
@@ -230,12 +243,16 @@
     }
     failed = false;
     status.textContent = '';
-    if (!useCompleteTrack(false) && replace) {
-      audio.src = completeUrl || button.dataset.trackAudio;
+    if (replace) {
+      restoreTime = null;
+      audio.src = completeTrackUrl() || button.dataset.trackAudio;
+    } else {
+      useCompleteTrack(false);
     }
     // Call inside the click handler, before awaiting anything, for Safari's user gesture.
     startPlayback();
-    downloadTrack(button);
+    if (downloads.get(button)?.failed) downloads.delete(button);
+    pumpDownloads();
   }
 
   for (const button of buttons) {
@@ -258,6 +275,7 @@
     if (!active || failed || !audio.ended || audio.currentSrc !== audio.src) return;
     if (playbackMode === 'repeat-one') {
       attempt++;
+      const completeUrl = completeTrackUrl();
       if (completeUrl && audio.src !== completeUrl) {
         // Start the full local copy at zero, not at the old stream's end position.
         audio.src = completeUrl;
@@ -282,6 +300,7 @@
   });
   audio.addEventListener('loadedmetadata', () => {
     // An event queued by the old stream must not consume the saved position.
+    const completeUrl = completeTrackUrl();
     if (restoreTime !== null && audio.src === completeUrl && audio.currentSrc === completeUrl) {
       audio.currentTime = restoreTime;
       restoreTime = null;
@@ -301,9 +320,12 @@
     setLyrics([]);
     audio.removeAttribute('src');
     audio.load();
-    dropDownload();
+    restoreTime = null;
     player.hidden = true;
     document.body.classList.remove('album-has-player');
     previous.focus();
   });
+
+  // Start the entire album automatically, without assigning a media source or autoplaying.
+  pumpDownloads();
 })();
