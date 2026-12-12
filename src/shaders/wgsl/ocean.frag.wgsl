@@ -194,25 +194,16 @@ var uWaveDetail_image: texture_2d<f32>;
 var uSeaFilm_sampler: sampler;
 @group(1) @binding(18) 
 var uSeaFilm_image: texture_2d<f32>;
-var<private> vWorld_1: vec3<f32>;
-var<private> vXZ_1: vec2<f32>;
-var<private> vH_1: f32;
-var<private> vWindPuff_1: f32;
-var<private> vShoreSwell_1: vec3<f32>;
-var<private> vSetSlope_1: vec2<f32>;
-var<private> vPassageFace_1: vec3<f32>;
 @group(1) @binding(14) 
 var uShoreSurvey_sampler: sampler;
 @group(1) @binding(13) 
 var uShoreSurvey_image: texture_2d_array<f32>;
-var<private> vPastCompression_1: vec2<f32>;
 @group(1) @binding(23) 
 var uSceneReflection_sampler: sampler;
 @group(1) @binding(22) 
 var uSceneReflection_image: texture_2d<f32>;
 @group(1) @binding(15) 
 var<uniform> unnamed_1: SchoolPoses;
-var<private> o_1: vec4<f32>;
 @group(1) @binding(24)
 var uRippleSlope_image: texture_2d<f32>;
 @group(1) @binding(25)
@@ -2771,30 +2762,76 @@ fn hullHB(z: f32) -> f32 {
     return sectionHalfBeam;
 }
 
-// Keep the material-space wave, shore and wake terms separate from view-space lighting. Their signs and footprints feed both foam and reflection.
-fn shadeOceanSurface() {
+// One section defines the waterline, contact shade and the cut under the coaming.
+struct HullContact {
+    inside: bool,
+    gap: f32,
+    top: f32,
+    shade: f32,
+}
+
+fn hullContact(localPos: vec3<f32>, bl: vec3<f32>) -> HullContact {
+    let outside = HullContact(false, 1000f, 0f, 0f);
+    if (abs(bl.z) >= 3.497f || bl.y >= 1.2f || abs(bl.x) >= 1.13f + 2.7f * unnamed.uHullSize.y / unnamed.uHullSize.x) {
+        return outside;
+    }
+    let t = bl.z / 3.5f;
+    let keel = -0.62f * (1f - pow(abs(bl.z) / 3.62f, 3f)) - 0.02f;
+    let deck = 0.62f + max(t, 0f) * max(t, 0f) * 0.36f + min(t, 0f) * min(t, 0f) * 0.08f + waistRiseAt(localPos.z) / unnamed.uHullSize.y;
+    if (bl.y <= keel || bl.y >= deck + unnamed.uCoaming) {
+        return outside;
+    }
+    let hullT = pow(clamp((bl.y - keel) / (deck - keel), 0f, 1f), 1.1764706f);
+    let beam = hullHB(bl.z) * pow(max(hullT * (2f - hullT), 0f), 0.3f);
+    let gap = max(0f, abs(bl.x) - beam) * unnamed.uHullSize.x;
+    let top = (deck + unnamed.uCoaming) * unnamed.uHullSize.y;
+    let height = max(0.001f, top - localPos.y);
+    let nearEnd = 1f - smoothstep(3.1f, 3.497f, abs(bl.z));
+    let immersion = smoothstep(0f, 0.13f, bl.y - keel);
+    let lateral = 1f - smoothstep(1.5f, 2.6f, gap / unnamed.uHullSize.y);
+    let shade = 0.5f * (1f - gap * inverseSqrt(gap * gap + height * height)) * nearEnd * immersion * lateral;
+    return HullContact(abs(bl.x) < beam * 0.977f, gap, top, shade);
+}
+
+fn hullSection(p: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(abs(p.x) - unnamed.uHullSize.w, p.yz) / unnamed.uHullSize.xyz;
+}
+
+@fragment
+fn waterDepth(@location(1) world: vec3<f32>) -> @location(0) vec4<f32> {
+    let localPos = (unnamed.uBoatInv * vec4<f32>(world, 1f)).xyz;
+    if (hullContact(localPos, hullSection(localPos)).inside) {
+        discard;
+    }
+    return vec4<f32>(0f);
+}
+
+struct OceanInput {
+    @location(1) vWorld: vec3<f32>,
+    @location(4) vXZ: vec2<f32>,
+    @location(6) vH: f32,
+    @location(7) vWindPuff: f32,
+    @location(3) vShoreSwell: vec3<f32>,
+    @location(5) vSetSlope: vec2<f32>,
+    @location(2) vPassageFace: vec3<f32>,
+    @location(0) vPastCompression: vec2<f32>,
+}
+
+fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
+    let vWorld_1 = input.vWorld;
+    let vXZ_1 = input.vXZ;
+    let vH_1 = input.vH;
+    let vWindPuff_1 = input.vWindPuff;
+    let vShoreSwell_1 = input.vShoreSwell;
+    let vSetSlope_1 = input.vSetSlope;
+    let vPassageFace_1 = input.vPassageFace;
+    let vPastCompression_1 = input.vPastCompression;
+
     // Keep the separate reads and writes in this path. Collapsing them across the
     // region and wake calls moved a final blue channel by one 8-bit step on Metal.
     // These locals follow the frozen material in use order, from the hull cut to haze.
     var V: vec3<f32>;
     var dist: f32;
-    var hullLocal: vec3<f32>;
-    var bl: vec3<f32>;
-    var insideHull: bool;
-    var blockedSky: f32;
-    var wallGap: f32;
-    var wallTop: f32;
-    var t: f32;
-    var keel: f32;
-    var deck: f32;
-    var waistRiseAtZ: f32;
-    var hullT: f32;
-    var beam: f32;
-    var hullHBZ: f32;
-    var height: f32;
-    var nearEnd: f32;
-    var immersion: f32;
-    var lateral: f32;
     var deckGap: vec2<f32>;
     var nearBridge: bool;
     var overhead: f32;
@@ -3798,9 +3835,6 @@ fn shadeOceanSurface() {
     var offshoreViewCol: vec3<f32>;
     var offshoreViewWater: f32;
     var localWriteDepthOrCoverage: f32;
-    var conditionAlongHullBelowHeightLimit: bool;
-    var conditionInsideHullEnvelope: bool;
-    var conditionLiesBetweenKeelAndCoaming: bool;
     var conditionNearBridgeDeck: bool;
     var conditionPassesLowerWakeBounds: bool;
     var conditionPassesUpperWakeBounds: bool;
@@ -3819,59 +3853,12 @@ fn shadeOceanSurface() {
     V = unnamed.uCamPos - vWorld_1;
     dist = length(V);
     V = V / vec3(dist);
-    let uBoatInvValue = unnamed.uBoatInv;
-    let vWorld1Value = vWorld_1;
-    // hide water inside hull
-    hullLocal = (uBoatInvValue * vec4<f32>(vWorld1Value.x, vWorld1Value.y, vWorld1Value.z, 1f)).xyz;
-    bl = vec3<f32>((abs(hullLocal.x) - unnamed.uHullSize.w) / unnamed.uHullSize.x, hullLocal.y / unnamed.uHullSize.y,
-        hullLocal.z / unnamed.uHullSize.z);
-    // Use the same heeled, immersed section for the contact shade and water cut.
-    // A vertical wall covers half the incident hemisphere at its foot.
-    insideHull = false;
-    blockedSky = 0f;
-    wallGap = 1000f;
-    wallTop = 0f;
-    let blValue = (abs(bl.z) < 3.497f);
-    conditionAlongHullBelowHeightLimit = blValue;
-    if blValue {
-        conditionAlongHullBelowHeightLimit = (bl.y < 1.2f);
-    }
-    let phiWithinLengthAndHeight = conditionAlongHullBelowHeightLimit;
-    conditionInsideHullEnvelope = phiWithinLengthAndHeight;
-    if phiWithinLengthAndHeight {
-        conditionInsideHullEnvelope = (abs(bl.x) < (1.13f + 2.7f * unnamed.uHullSize.y / unnamed.uHullSize.x));
-    }
-    if conditionInsideHullEnvelope {
-        t = bl.z / 3.5f;
-        keel = -0.62f * (1f - pow(abs(bl.z) / 3.62f, 3f)) - 0.02f;
-        let tValue = t;
-        let tValue2 = t;
-        let tValue3 = t;
-        let tValue4 = t;
-        waistRiseAtZ = hullLocal.z;
-        let waistRiseAtSample = waistRiseAt(waistRiseAtZ);
-        deck = 0.62f + max(tValue, 0f) * max(tValue2, 0f) * 0.36f + min(tValue3, 0f) * min(tValue4, 0f) * 0.08f + waistRiseAtSample
-            / unnamed.uHullSize.y;
-        let blValue2 = (bl.y > keel);
-        conditionLiesBetweenKeelAndCoaming = blValue2;
-        if blValue2 {
-            conditionLiesBetweenKeelAndCoaming = (bl.y < (deck + unnamed.uCoaming));
-        }
-        if conditionLiesBetweenKeelAndCoaming {
-            hullT = pow(clamp((bl.y - keel) / (deck - keel), 0f, 1f), 1.1764706f);
-            hullHBZ = bl.z;
-            let hullHBSample = hullHB(hullHBZ);
-            beam = hullHBSample * pow(max(hullT * (2f - hullT), 0f), 0.3f);
-            insideHull = (abs(bl.x) < (beam * 0.977f));
-            wallGap = max(0f, abs(bl.x) - beam) * unnamed.uHullSize.x;
-            wallTop = (deck + unnamed.uCoaming) * unnamed.uHullSize.y;
-            height = max(0.001f, wallTop - hullLocal.y);
-            nearEnd = 1f - smoothstep(3.1f, 3.497f, abs(bl.z));
-            immersion = smoothstep(0f, 0.13f, bl.y - keel);
-            lateral = 1f - smoothstep(1.5f, 2.6f, wallGap / unnamed.uHullSize.y);
-            blockedSky = 0.5f * (1f - wallGap * inverseSqrt(wallGap * wallGap + height * height)) * nearEnd * immersion * lateral;
-        }
-    }
+    let hullLocal = (unnamed.uBoatInv * vec4<f32>(vWorld_1, 1f)).xyz;
+    let bl = hullSection(hullLocal);
+    let hull = hullContact(hullLocal, bl);
+    var blockedSky = hull.shade;
+    let wallGap = hull.gap;
+    let wallTop = hull.top;
     // On a double canoe the spanned deck also screens skylight between the
     // floats. Its projected angular extent shrinks as the boat clears a trough.
     deckGap = max(vec2<f32>(abs(hullLocal.x) - unnamed.uBridgeDeck.x, max(unnamed.uBridgeDeck.z - hullLocal.z, hullLocal.z
@@ -5664,12 +5651,8 @@ fn shadeOceanSurface() {
         reach_10 = smoothstep(-0.012f, 0.085f, dot(N, unnamed.uMoonDir)) * (1f - cover) * (1f - foam);
         col = col + moonlight * (0.046f * glints * fresnel * reach_10 * glintVisibility.y);
     }
-    if insideHull {
-        if (unnamed.uSeaImage > 0f) {
-            o_1 = vec4<f32>(-1f, -1f, -1f, -dist);
-            return;
-        }
-        discard;
+    if (hull.inside) {
+        return vec4<f32>(-1f, -1f, -1f, -dist);
     }
     lv = unnamed.uLanternPos - vWorld_1;
     ld = length(lv);
@@ -5894,24 +5877,21 @@ fn shadeOceanSurface() {
     } else {
         localWriteDepthOrCoverage = 1f;
     }
-    o_1 = vec4<f32>(colValue.x, colValue.y, colValue.z, localWriteDepthOrCoverage);
-    return;
-
-
+    return vec4<f32>(colValue, localWriteDepthOrCoverage);
 }
 
 @fragment
-fn main(@location(1) vWorld: vec3<f32>, @location(4) vXZ: vec2<f32>, @location(6) vH: f32, @location(7) vWindPuff: f32, @location(3) vShoreSwell: vec3<f32>, @location(5) vSetSlope: vec2<f32>, @location(2) vPassageFace: vec3<f32>, @location(0) vPastCompression: vec2<f32>) -> @location(0) vec4<f32> {
-    vWorld_1 = vWorld;
-    vXZ_1 = vXZ;
-    vH_1 = vH;
-    vWindPuff_1 = vWindPuff;
-    vShoreSwell_1 = vShoreSwell;
-    vSetSlope_1 = vSetSlope;
-    vPassageFace_1 = vPassageFace;
-    vPastCompression_1 = vPastCompression;
-    shadeOceanSurface();
-    return o_1;
+fn waterColor(input: OceanInput) -> @location(0) vec4<f32> {
+    return shadeOceanSurface(input);
+}
 
-
+// The WebGL2 translation uses main alone. A single-sample target must still
+// reject the hull here, while a multisampled one rejects it during resolve.
+@fragment
+fn main(input: OceanInput) -> @location(0) vec4<f32> {
+    let color = shadeOceanSurface(input);
+    if (unnamed.uSeaImage == 0f && color.a < 0f) {
+        discard;
+    }
+    return color;
 }

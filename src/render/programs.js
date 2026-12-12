@@ -1,3 +1,4 @@
+import { graphics } from './context.js';
 import { program as wgslProgram } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
 
@@ -68,5 +69,11 @@ const PR = {
   cargoDepth: make('three-cargo-depth', 'cargo depth'),
   turtle: make('three-turtle', 'turtle', {unfilterable:['boneTexture']}),
 };
+
+// Both water pipelines use the same vertex displacement, uniforms and bind groups.
+if (graphics.api === 'webgpu') {
+  PR.ocean.fragmentEntry = 'waterColor';
+  PR.oceanDepth = {...PR.ocean, name:'ocean depth', fragmentEntry:'waterDepth', pipelines:new Map()};
+}
 
 export { PR };
