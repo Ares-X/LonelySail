@@ -111,6 +111,11 @@ function feedingWeight(species, ground, conditions=fishingConditions()) {
   const abundance=species.rarity==='rare' ? .26 : species.rarity==='uncommon' ? .61 : 1;
   return home*abundance*(active?1:.47)*(suited?1:.62);
 }
+function permitsShoalFeedingSign(species,point,water) {
+  const conditions=fishingConditions(Weather.hour,water);
+  return species.periods.includes(conditions.period) &&
+    feedingWeight(species,fishingGroundAt(point).id,conditions)>0;
+}
 // Feeding guilds respond differently to the same moving lure. These preferences
 // shape a cast within its eligible pool; they never open a closed feeding window.
 const lurePresentations={
@@ -148,8 +153,9 @@ function feedingFishLength(school,index) {
 function schoolProfile(ground, seed, hunting, scatter=false) {
   const random=mulberry32(seed), water=fishingGrounds[ground];
   const conditions=fishingConditions();
+  // This school track swims at the surface, not along the seabed.
   const forage=fishingSpecies.filter(f=>water.forage.includes(f.id) ||
-    (f.grounds[ground] && f.fight==='school' && f.length[1]<.85));
+    (f.grounds[ground] && f.layer!=='bottom' && f.fight==='school' && f.length[1]<.85));
   const species=pickFeedingFish(f=>feedingWeight(f,ground,conditions),random,forage);
   let predator=null;
   if (hunting) {
@@ -233,6 +239,6 @@ export {
   FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingTurn, feedingWeight, fishBehaviour,
   fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingBottomWeight,
   fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, fishingLayerWeight, fishingLayers,
-  fishingPeriods, fishingRarities, fishingWeathers, lurePresentations, pickFeedingFish,
+  fishingPeriods, fishingRarities, fishingWeathers, lurePresentations, permitsShoalFeedingSign, pickFeedingFish,
   schoolProfile
 };
