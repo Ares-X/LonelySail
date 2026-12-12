@@ -64,12 +64,6 @@ function currentBuild() {
 const snapshots = new Map();
 const all = [], seen = new Map(), agents = new Map(), locks = new Map();
 
-function pinBuild() {
-  const build = currentBuild();
-  snapshots.set(build.servedGameSha256, game.html);
-  return build;
-}
-
 function save(run) {
   const dir = path.join(out, run.id), file = path.join(dir, 'result.json');
   fs.mkdirSync(dir, {recursive:true});
@@ -127,8 +121,11 @@ const onConnect = process.env.LAB_ON_CONNECT === 'off' ? null : {scenarios:['cal
 
 function queue(devices, {scenarios:names, backends, seconds, query, repeat}) {
   const now = Date.now(), id = new Date(now).toISOString().replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
-  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, query, repeat, build:pinBuild(), now});
-  all.push(run); save(run);
+  const build = currentBuild();
+  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, query, repeat, build, now});
+  save(run);
+  all.push(run);
+  if (!runs.complete(run)) snapshots.set(build.servedGameSha256, game.html);
   return {id, passes:run.passes.length, devices, result:path.relative(root, path.join(out, id, 'result.json'))};
 }
 

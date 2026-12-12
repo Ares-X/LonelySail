@@ -121,6 +121,8 @@ test('the lab sends both devices the queued build bytes, even across an edit', a
       assert.deepEqual({head:build.head, raw:build.gameSha256, served:build.servedGameSha256}, exact);
   }
   rebuild('fixture-C', changeStamp);
+  await visit('/lab/runs', {devices:['rejected'], scenarios:['calm'], backends:null, seconds:10}, 400);
+  assert.equal(retained(), 2, 'a rejected queue request must not retain the new build');
   assert.match(String(await visit('/game')), /fixture-C/, 'same timestamp with a replaced file is still a new build');
   assert.deepEqual(await visit(late), first);
 
