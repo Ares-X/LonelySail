@@ -256,6 +256,7 @@ const atlanticHerring=Object.freeze({
 // Engraulis japonicus: the pointed rostrum is forward of the underslung
 // mouth. Pelvics start just ahead of its one dorsal; the anal starts aft.
 const japaneseAnchovy=Object.freeze({
+ paper:true,
  origin:[0,-.006,.485],snout:[0,.013,.500],jawPivot:[0,-.023,.333],caudalPivot:[0,-.002,-.403],
  tailName:'Slender peduncle and fine fork',eye:[.105,1.22,.027,.025],
  pectoralSeat:[.235,2.02],pelvicSeat:[.422,2.70],
