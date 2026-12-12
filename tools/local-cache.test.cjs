@@ -227,6 +227,17 @@ test('published WebGL2 GLSL is fetched only on use and matches data-glsl', async
   assert.equal(await (await loadShaders()).text(),files.get(shaders));
 });
 
+test('a first WebGL2 visit saves its shaders before the worker installs', async () => {
+  const e=environment(), build=fixture('v1','original');
+  e.deploy(build);
+  assert.deepEqual(await (await e.loadClient(build)()).json(),{revision:'original'});
+  const worker=e.load(build);
+  await worker.lifecycle('install'); await worker.lifecycle('activate');
+  assert.deepEqual(e.requests.filter(path=>path.startsWith('glsl.')),[build.shaders]);
+  e.setOffline(true);
+  assert.deepEqual(await (await worker.request('/'+build.shaders)).json(),{revision:'original'});
+});
+
 test('a WebGPU-only user upgrades without taking either version’s shaders', async () => {
   const e=environment(), before=fixture('v1','original'), after=fixture('v2','updated');
   e.deploy(before);
