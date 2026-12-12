@@ -711,6 +711,7 @@ const FishingHUD = {
     };
     byId('fish-float-depth').onchange = e => { Fishing.floatSetting=Number(e.target.value); };
     byId('fish-float-weight').onchange = e => { Fishing.heavyFloat=e.target.value==='heavy'; };
+    byId('fish-hook-size').onchange = e => { Fishing.wideHook=e.target.value==='wide'; };
     const assistKey=voyageProgressPrefix()+'fishing-line-assist';
     Fishing.lineAssist=readLocal(assistKey)==='on';
     byId('fish-line-assist').onchange=e=>{
@@ -771,6 +772,8 @@ const FishingHUD = {
     byId('fish-line-assist').value=Fishing.lineAssist?'on':'off';
     byId('fish-bottom-fitting').hidden=Fishing.method!=='bottom';
     byId('fish-sinker').value=String(Fishing.sinkerGrams);
+    byId('fish-hook-fitting').hidden=Fishing.method==='lure' || !!FirstBiteLesson.session;
+    byId('fish-hook-size').value=Fishing.wideHook?'wide':'standard';
     byId('fish-rod-note').textContent = Fishing.rod.note;
     const bait = Fishing.bait;
     byId('fish-bait-note').textContent = (bait.method==='float' ? '随船 '+(Ledger.state?.fishMarket.bait[bait.id]??'…')+' 份，每抛用一份。' : '可重复使用。')+bait.note;

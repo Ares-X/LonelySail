@@ -49,8 +49,11 @@ function newerFishSample(candidate,previous) {
     (candidate.at===previous.at && specimenVisualSeed(candidate)>specimenVisualSeed(previous)));
 }
 
+// Minimum mouth opening for the wide natural-bait hook in the game, in metres.
+const WIDE_HOOK_OPENING=.018;
+
 const Fishing = {
-  floatSetting:1.5, heavyFloat:false, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking', waterGearHint:'',
+  floatSetting:1.5, heavyFloat:false, wideHook:false, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking', waterGearHint:'',
   get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
   method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25, take:null, spookedUntil:0,
   castFraction:1, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
@@ -705,6 +708,12 @@ const Fishing = {
     // A long retrieve can cross a sea or weather boundary between touching and swallowing the bait.
     const take=this.take, {ground,conditions,pool}=this.feedingWindow(), {species,length,weight,kind}=take;
     if (!pool.includes(species)) { this.dismissPursuit(); this.take=null; this.interest=0; return; }
+    // The fish can touch a wide hook before discovering it cannot take it.
+    // Keep built-in lure hooks, the lesson and uncalibrated fish on stock rules.
+    if (this.wideHook && this.method!=='lure' && !FirstBiteLesson.session &&
+        species.hookGape!==undefined && length*species.hookGape<WIDE_HOOK_OPENING) {
+      this.take=null; this.interest=0; return;
+    }
     const floating=this.method==='float', depth=this.hookDepth;
     this.take.lastSide=this.takeCue().side;
     this.biteWindow=this.take.window;
