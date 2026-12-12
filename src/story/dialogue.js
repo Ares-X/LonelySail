@@ -15,16 +15,20 @@ const {people,pictures}=STORY_CONTENT;
 
 export const StoryDialogue={
   lines:[], index:0, choices:[], speaker:null, picture:null, answer:null, finish:null, wait:null,
-  init() {
+  init(canTalk) {
+    this.canTalk=canTalk;
     this.panel=byId('story-dialogue');
     byId('story-next').onclick=()=>this.next();
     byId('story-skip').onclick=()=>this.skip();
     addEventListener('keydown',event=>this.key(event),true);
     StoryPlaces.watch(()=>this.showPeople());
+    addEventListener('ledgerchange',()=>this.showPeople());
   },
   showPeople() {
     const here=StoryPlaces.here(), box=byId('story-people');
-    box.replaceChildren(...Object.entries(people).filter(([,person])=>person.at.some(id=>here.has(id))).map(([id,person])=>{
+    const available=Object.entries(people).filter(([id,person])=>person.at.some(place=>here.has(place)) && this.canTalk(id));
+    if (available.length===box.children.length && available.every(([id],i)=>box.children[i].dataset.person===id)) return;
+    box.replaceChildren(...available.map(([id,person])=>{
       const button=document.createElement('button');
       const label=document.createElement('span');
       button.type='button'; button.className='hud-button'; button.dataset.person=id;

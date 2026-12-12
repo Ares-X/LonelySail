@@ -5,6 +5,7 @@
 export const storyEvents={
   arrive:'place',     // the boat comes within a story place (content/story/world.json)
   leave:'place',      // and sails back out of it
+  prologue_berthed:null, // confirmed arrival in the formal rain prologue
   moor:'harbour',     // the boat enters a harbour's berth
   talk:'person',      // the captain talks to someone who is there (world.json `people`)
   refit:null,       // a shipyard job is paid for on the active hull
@@ -19,6 +20,7 @@ export const storyEvents={
 const listeners=[];
 
 export const StoryEvents={
+  prologueBerthed() { StoryEvents.emit('prologue_berthed'); },
   listen(listener) { listeners.push(listener); },
   emit(type,subject) {
     for (const listener of listeners) listener(type,subject);

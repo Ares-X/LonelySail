@@ -1,8 +1,20 @@
 {
   "places": [],
   "facts": {
-    "fishing_first_swallow": "鱼吞饵时的动静"
+    "fishing_first_swallow": "鱼吞饵时的动静",
+    "prologue_started": "开始雨夜序章",
+    "prologue_met_amos": "与阿莫斯进小屋",
+    "prologue_saw_watch_log": "见阿莫斯在值夜簿上写字",
+    "prologue_wrong_light": "灯不对。",
+    "prologue_finished": "离开灯岬小屋"
   },
   "claims": {},
-  "people": {}
+  "people": {
+    "amos": {
+      "name": "Amos",
+      "at": [
+        "cape"
+      ]
+    }
+  }
 }

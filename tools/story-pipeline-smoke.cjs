@@ -3,6 +3,7 @@
    twice, answers work by mouse, keys and touch, and free sailing keeps no story. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {ensureUnderway} = require('./fleet-fixture.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -42,6 +43,95 @@ const berth = page => page.evaluate(() => {
   sailQA.StoryPlaces.update(...at);
   return at;
 });
+
+// Drive the real place tracker and dialogue. Until #422 is connected, the
+// test supplies its two inputs at the same boundaries as the startup flow.
+async function prologue(browser, errors) {
+  const page=await browser.newPage({viewport:{width:1000,height:660},offline:true,reducedMotion:'reduce'});
+  page.on('pageerror',error=>errors.push(error.message));
+  const notify=()=>page.evaluate(()=>sailQA.StoryEvents.prologueBerthed());
+  const choose=async text=>page.locator('#story-choices button').filter({hasText:text}).click();
+  await enter(page);
+  await ensureUnderway(page);
+  await berth(page);
+  const place=(x,z)=>page.evaluate(([x,z])=>{
+    const {Boat,Waves,Globe,Weather}=sailQA;
+    Object.assign(Boat,{x:Globe.dx(x-Waves.originX),z:z-Waves.originZ,u:0,v:0,area:0});
+    Weather.lastSolarX=x;
+    sailQA.step(1/30);
+  },[x,z]);
+  const cape=await page.evaluate(()=>sailQA.HARBOURS.find(port=>port.id==='cape'));
+  await place(cape.x,cape.z);
+  await notify();
+  assert.deepEqual(await read(page),{lines:[],choices:[]},'old story accounts do not begin the prologue');
+  assert.equal(await page.locator('[data-person=amos]').count(),0);
+  await page.evaluate(()=>sailQA.Ledger.change(draft=>{
+    draft.story.facts.prologue_started={at:Date.now(),from:['startup:prologue']};
+  }));
+  await place(cape.x-90,cape.z);
+  await place(cape.x,cape.z);
+  assert.deepEqual(await read(page),{lines:[],choices:[]},'entering the port circle is too early');
+  await notify();
+  assert.deepEqual((await read(page)).lines,[
+    'A lantern hangs at the end of the pier, turning in the wind. Under it stands an old man in oilskins.',
+    'Line! Catch.'
+  ]);
+  await choose('Make fast.');
+  assert.deepEqual((await read(page)).lines,["Two turns round the post. ...That'll do.",'Just you?']);
+  await choose('Look back at the sea');
+  const hut=await read(page);
+  assert.ok(hut.lines.includes('Nothing out there but rain.'));
+  assert.ok(hut.lines.includes("Where'd you come from?"));
+  assert.ok((await story(page)).facts.prologue_met_amos);
+
+  await enter(page);
+  await ensureUnderway(page);
+  await berth(page);
+  await place(cape.x,cape.z);
+  await page.locator('[data-person=amos]').click();
+  assert.match((await read(page)).lines[0],/^The hut leans/);
+  await choose("I don't remember.");
+  assert.deepEqual((await read(page)).lines,["Don't remember where, or don't remember who?"]);
+  await choose('Either.');
+  assert.ok((await read(page)).lines.includes("...Then don't, for now. Drink."));
+  await choose('I saw a light. I followed it in.');
+  await page.waitForFunction(()=>document.querySelector('#story-line').textContent.includes('Amos stirs the fire.'));
+  while (await page.locator('#story-line').innerText()!=='灯不对。') await page.locator('#story-next').click();
+  assert.equal((await story(page)).facts.prologue_finished,undefined);
+  await page.locator('#story-next').click();
+  assert.equal(await page.locator('#story-line').innerText(),"Rain's stopped. I bailed your boat.");
+  if (process.env.PROLOGUE_CAPTURE) {
+    await page.evaluate(()=>{sailQA.warm(8); sailQA.render();});
+    await page.screenshot({path:process.env.PROLOGUE_CAPTURE,animations:'disabled'});
+  }
+  // Another berth observation during the same conversation must not replay it.
+  await notify();
+  assert.deepEqual((await read(page)).lines,[
+    "Rain's stopped. I bailed your boat.","Boat wants mending, see Shaw at the harbor. Hungry, Hattie's.",'...Go on.'
+  ]);
+  const completed=await story(page);
+  assert.ok(completed.facts.prologue_saw_watch_log && completed.facts.prologue_wrong_light && completed.facts.prologue_finished);
+  await enter(page);
+  await notify();
+  assert.deepEqual(await read(page),{lines:[],choices:[]});
+  assert.deepEqual(await story(page),completed);
+  await page.close();
+
+  const preview=await browser.newPage({offline:true});
+  preview.on('pageerror',error=>errors.push(error.message));
+  await enter(preview,'?test&story=prologue_morning');
+  assert.equal((await read(preview)).lines.at(-1),'...Go on.');
+  assert.deepEqual(await story(preview),{facts:{},claims:{}});
+  await preview.close();
+
+  const practice=await browser.newPage({offline:true});
+  practice.on('pageerror',error=>errors.push(error.message));
+  await enter(practice,'?test&practice=prologue&scene=rain-lighthouse');
+  await practice.evaluate(()=>sailQA.StoryEvents.prologueBerthed());
+  assert.equal(await practice.evaluate(()=>sailQA.StoryRunner.ink),null);
+  assert.deepEqual(await story(practice),{facts:{},claims:{}});
+  await practice.close();
+}
 
 (async () => {
   const browser = await launchBrowser();
@@ -166,6 +256,8 @@ const berth = page => page.evaluate(() => {
     assert.equal(await free.evaluate(() => sailQA.StoryRunner.ink), null);
     assert.equal(await free.locator('#story-people button').count(), 0);
     assert.deepEqual(await story(free), {facts: {}, claims: {}});
+    await free.close();
+    await prologue(browser,errors);
     assert.deepEqual(errors, []);
     console.log('测试剧本经对话框回应了每个事件；鼠标、键盘、触屏都能作答；事实、说法与奖励各记一次，刷新不重复，预览不存档，自由模式不记剧情。');
   } finally { await browser.close(); }
