@@ -979,8 +979,8 @@ const Fishing = {
     this.towLoad=towing?this.linePull*(.18+.82*this.burst):0;
     this.strain=this.tension>.91 ? this.strain+dt : Math.max(0,this.strain-dt*2);
     this.slack=this.tension<.23 && (!winding || looseLine>.6) ? this.slack+dt : Math.max(0,this.slack-dt*(winding?2:.24));
-    if (clear && this.fightStyle==='leap') {
-      // A tight line on a fish shaking its head above water tears at the hook.
+    if (stretch>0 && clear && this.fightStyle==='leap') {
+      // The rod's filtered tension can stay high briefly after the line goes slack.
       this.hookWear=Math.min(1,this.hookWear+dt*.73*smooth(.22,.82,this.rodLift)*smooth(.32,.78,this.tension)*smooth(.08,.55,this.leap-this.fishDepth));
       if (this.hookWear>=1) { this.lose('鱼跃出水面甩脱了钩。下次随它压低竿尖，给鱼头留一点余地。'); return; }
     }
