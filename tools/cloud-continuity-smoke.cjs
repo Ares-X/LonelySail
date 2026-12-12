@@ -25,14 +25,21 @@ fn main() -> FragmentOutput {
     return FragmentOutput(v * vec4<f32>(.8, .4, .2, 1.), v * vec4<f32>(.2, .3, .4, .5));
 }`;
 
-async function exercise(browser){
+async function exercise(browser,low){
   const page=await browser.newPage({viewport:{width:480,height:320}});
   const errors=[]; page.on('pageerror',e=>errors.push(e.message));
   try{
     await page.goto(url+'?test&scene=04');
     await page.waitForFunction(()=>window.sailQA?.rendererReady);
-    const result=await page.evaluate(async front=>{
-      const device=sailQA.device, width=sailQA.SHOWER_WIDTH, strips=sailQA.SHOWER_STRIPS, row=sailQA.showerLight.height>>1;
+    const setTier=async quality=>{
+      await page.evaluate(value=>{sailQA.RenderResolution.automatic=false;sailQA.RT.quality=value;},quality);
+      await page.waitForFunction(()=>{sailQA.resize();return !sailQA.RT.confirming && sailQA.RT.profile===sailQA.RenderResolution.profile();});
+    };
+    await setTier(low?.7:1);
+    const result=await page.evaluate(async ({front,low})=>{
+      const device=sailQA.device, width=sailQA.showerLight.width, strips=sailQA.SHOWER_STRIPS, row=sailQA.showerLight.height>>1;
+      const step=low?.07:.05;
+      const size=[sailQA.showerLight,sailQA.showerDepth].map(({width,height})=>[width,height]);
       device.pushErrorScope('validation');
       sailQA.render();
       const original=sailQA.PR.shower, saved={nearest:sailQA.Weather.nearestShower,mix:sailQA.Weather.skyMix[2],squall:sailQA.Sky.squall};
@@ -84,7 +91,7 @@ async function exercise(browser){
       const mirrorReady=()=>{const [{block,at}]=sailQA.PR.reflection.u.uShowerReady;return block.f32[at];};
       try{
         sailQA.PR.shower=fixture;reset(); const initial=await read();
-        sailQA.S.t+=.05;update();const first=await read();
+        sailQA.S.t+=step;update();const first=await read();
         const samples=[first], captureCounts=[captures];
         for(let i=0;i<6;i++){sailQA.S.t+=1/60;update();samples.push(await read());captureCounts.push(captures);}
         const before=await read(), drawBefore=captures;update();const paused=await read();
@@ -94,8 +101,8 @@ async function exercise(browser){
         const stripEdge=await edges([stripWidth-.5,stripWidth,stripWidth+.5]);
         const wrapEdge=await edges([width-.5,0,.5]);
         sailQA.S.t=999;update();const rollback=await read();
-        reset();sailQA.S.t+=.05;update();sailQA.S.t+=.06;update();const thirty=await read();
-        reset();sailQA.S.t+=.05;update();for(let i=0;i<3;i++){sailQA.S.t+=.02;update();}const fifty=await read();
+        reset();sailQA.S.t+=step;update();sailQA.S.t+=.06;update();const thirty=await read();
+        reset();sailQA.S.t+=step;update();for(let i=0;i<3;i++){sailQA.S.t+=.02;update();}const fifty=await read();
         // A change to the visible atlas must also reach the rough-water sky probe
         // in this frame. Drive both passes in the same order as drawVoyageFrame.
         reflect();
@@ -110,20 +117,22 @@ async function exercise(browser){
           [sailQA.Sky.sunDir[0],sailQA.Sky.sunDir[2]]=[-sun[2],sun[0]];
           reflect(counter);reflect(counter);
         }finally{for(let i=0;i<3;i++) sailQA.Sky.sunDir[i]=sun[i];}
-        reset();sailQA.S.t+=.05;update();sailQA.Cam.pos[0]+=100;sailQA.S.t+=.01;update();const relocated=await read();sailQA.Cam.pos[0]-=100;
-        reset();sailQA.S.t+=.05;update();sailQA.S.t+=.025;update();
+        reset();sailQA.S.t+=step;update();sailQA.Cam.pos[0]+=100;sailQA.S.t+=.01;update();const relocated=await read();sailQA.Cam.pos[0]-=100;
+        reset();sailQA.S.t+=step;update();sailQA.S.t+=.025;update();
         sailQA.S.t-=.01;update();const subStripRollback=await read();
         sailQA.PR.shower=original;
         sailQA.Weather.nearestShower=saved.nearest;sailQA.Weather.skyMix[2]=saved.mix;sailQA.Sky.squall=saved.squall;
         sailQA.showerCapture.ready=false;
         sailQA.render();
         await device.queue.onSubmittedWorkDone();
-        return {sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,fault:(await device.popErrorScope())?.message??null};
+        return {size,sunUpdates,mirrorHidden,mirrorResumed,subStripRollback,initial,first,samples,before,paused,repeatDraws,rollback,thirty,fifty,hidden,resumed,relocated,captureCounts,stripEdge,wrapEdge,fault:(await device.popErrorScope())?.message??null};
       }finally{
         GPUCommandEncoder.prototype.beginRenderPass=begin;
         sailQA.PR.shower=original;
       }
-    },FRONT);
+    },{front:FRONT,low});
+    const expected=low?[768,192]:[1536,384];
+    assert.deepEqual(result.size,[expected,expected]);
     assert.equal(result.fault,null,JSON.stringify(result));
     assert.equal(result.sunUpdates,1,'in-place sun rotation must refresh the probe exactly once at the same timestamp');
     assert.equal(result.mirrorHidden,0,'the water probe must drop hidden showers immediately');
@@ -150,11 +159,23 @@ async function exercise(browser){
       assert.notEqual(left[1],right[1]);
       for(let channel=0;channel<4;channel++)assert.ok(Math.abs(edge[channel]-(left[channel]+right[channel])/2)<=1);
     }
+    if(low){
+      await setTier(1);
+      const switched=await page.evaluate(async ()=>{
+        sailQA.device.pushErrorScope('validation');
+        const before=sailQA.showerCapture.ready;
+        sailQA.Weather.nearestShower=1500;sailQA.Weather.skyMix[2]=0;sailQA.Sky.squall=0;
+        sailQA.render();
+        return {before,after:sailQA.showerCapture.ready,width:sailQA.showerLight.width,
+          fault:(await sailQA.device.popErrorScope())?.message??null};
+      });
+      assert.deepEqual(switched,{before:false,after:true,width:1536,fault:null});
+    }
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify(result));
   }finally{await page.close();}
 }
 (async()=>{
   const browser=await launchBrowser({args:webgpuArgs()});
-  try{await exercise(browser);}finally{await browser.close();}
+  try{await exercise(browser,false);await exercise(browser,true);}finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -2,7 +2,7 @@ import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPointInstances, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
-import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
+import { SHOWER_STRIPS } from '../../shaders/sky.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { NightMeteors } from '../../world/night-meteors.js';
@@ -14,7 +14,7 @@ import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import {
   cloudNoise, pineShadowFBO, pineShadowTex, reflectionFBO, reflectionTex,
-  showerCapture, showerFBO
+  showerCapture, showerFBO, showerLight
 } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
@@ -40,12 +40,13 @@ function updateShowerAtlas(){
   cache.presentedAt=S.t;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
-  const width=SHOWER_WIDTH/SHOWER_STRIPS;
-  if(refresh || age>=.045){
+  const budget=RT.profile.shower;
+  if(refresh || age>=budget.interval){
+    const width=showerLight.width/SHOWER_STRIPS;
     const strip=cache.strip, layer=refresh?0:1-cache.layer[strip];
     // A strip redraws alone into its layer; a refresh redraws the whole layer.
-    const P=PR.shower; common(P);
-    beginPass(showerFBO[layer],{label:'shower atlas',scissor:refresh?undefined:[strip*width,0,width,SHOWER_HEIGHT]}); drawFullscreen(P); endPass();
+    const P=PR.shower; common(P); setU(P,'uMarchSteps',budget.steps);
+    beginPass(showerFBO[layer],{label:'shower atlas',scissor:refresh?undefined:[strip*width,0,width,showerLight.height]}); drawFullscreen(P); endPass();
     if(refresh){
       skyCapture.time=-Infinity;
       cache.layer.fill(0);
@@ -57,7 +58,7 @@ function updateShowerAtlas(){
     Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(strip+1)%SHOWER_STRIPS,ready:true});
   }
   // The fade finishes before the strip's shortest possible refresh cycle
-  // (.045 s × 16). Presentation reads the two captures directly.
+  // (at least .045 s × 16). Presentation reads the two captures directly.
   for(let strip=0;strip<SHOWER_STRIPS;strip++){
     const progress=smooth(0,.32,S.t-cache.changed[strip]);
     cache.blend[strip]=cache.layer[strip]?progress:1-progress;
