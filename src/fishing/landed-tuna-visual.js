@@ -36,7 +36,7 @@ const bluefin={
   paired:[
    {seat:[.284,1.68,.010,0],rim:[[.008,.011,-.017],[.032,.016,-.058],[.061,.002,-.117],
     [.080,-.017,-.162],[.052,-.031,-.131],[.028,-.037,-.080],[.014,-.026,-.036],[.001,-.018,-.017]]},
-   {seat:[.210,2.82,0,.004],rim:[[.003,-.008,-.012],[.022,-.033,-.039],
+   {seat:[.288,2.82,.003,.004],sharedSeat:true,rim:[[.003,-.008,-.012],[.022,-.033,-.039],
     [.020,-.028,-.076],[.019,-.024,-.054],[.013,-.022,-.037],[.003,-.009,-.016]]},
   ],
  },
@@ -91,7 +91,7 @@ export function buildTunaSurface(id,near){
  const [raw,rays,ochre,ivory]=profile.colours.map(s=>new Color(s)),ink=new Color('#394751');
  const skin=fishCoat.coastalSilver(profile.paint),colour=new Color();
  const z=u=>anchors.mouth[2]-u;
- const section=u=>sampleFishSection(sections,u);
+ const seatSections=near && fins.paired.some(fin=>fin.sharedSeat) ? buildFishSkeleton(profile,false).sections : sections;
  const last=sections.at(-1)[0];
  const p=[],c=[],m=[],indices=[];
  let lane=8;
@@ -99,8 +99,8 @@ export function buildTunaSurface(id,near){
  const tri=(a,b,d,flip=false)=>indices.push(a,flip?d:b,flip?b:d);
  const quad=(a,b,d,e,flip=false)=>{tri(a,b,d,flip);tri(a,d,e,flip);};
  const mix=(a,b,t)=>a.map((v,k)=>lerp(v,b[k],t));
- function surface(u,up,side){
-  const [,w,d,v,y]=section(u);
+ function surface(u,up,side,stations=sections){
+  const [,w,d,v,y]=sampleFishSection(stations,u);
   return [side*w*Math.sqrt(Math.max(0,1-up*up))*(1-profile.shoulders*up*up),y+up*(up>=0?d:v),z(u)];
  }
  const bands=profile.bands??[];
@@ -229,8 +229,8 @@ export function buildTunaSurface(id,near){
     prev=next;
    }
   }
-  for(const {seat:[u,angle,inset,yInset],rim} of fins.paired){
-   const pivot=surface(u,Math.cos(angle),side);
+  for(const {seat:[u,angle,inset,yInset],rim,sharedSeat} of fins.paired){
+   const pivot=surface(u,Math.cos(angle),side,sharedSeat?seatSections:sections);
    pivot[0]-=side*inset;pivot[1]+=yInset;
    const root=add(seatedFinRoot(pivot,u,side),raw);
    const edge=subdivide(rim,lod.blade);
