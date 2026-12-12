@@ -3,9 +3,9 @@ import { Activity } from '../voyage/activity.js';
 import { voyageLogRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
+import { DEPARTURE, Globe, SeaRegions, homeBayBerth } from '../world/geography.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
-import { clamp } from '../core/math.js';
+import { bearingDeg, clamp, compassPoint } from '../core/math.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { distanceText } from '../navigation/chart.js';
@@ -14,12 +14,15 @@ import { skyReading } from '../world/sky.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, resumeVoyage, scenePresented, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
-
+import { Anchorage, HomeBay } from '../voyage/aboard.js';
+import { storyPlaces } from '../story/places.js';
+import { StoryEvents } from '../story/events.js';
+import { crossedMidnight, recordDay } from './daily-log.js';
 
 /* One local history entry per continuous sail. IndexedDB writes are batched. */
 const VoyageLog = {
   ...voyageLogRecord,
-  id:null, pending:[], nextSample:0, lastWrite:-Infinity, savedDistance:0,
+  id:null, pending:[], samples:[], nextSample:0, lastWrite:-Infinity, savedDistance:0,
   port:null, portCandidate:null, portSince:0, weather:null, weatherCandidate:null, weatherSince:0, leg:0,
   position() {
     const x=Weather.absX(), z=Weather.absZ();
@@ -52,8 +55,24 @@ const VoyageLog = {
     this.pending.push({id,label,x:position.x,z:position.z,water:position.water,clock:position.clock});
     if (this.pending.length>this.eventLimit) this.pending.splice(1,1);
   },
-  update() {
-    if (!underway || !scenePresented || !VoyageSurvival.loaded || Activity.survival==='wrecked' || document.hidden || S.simT<this.nextSample || Ledger.restarting || runtimeHalted) return;
+  sample(port,event) {
+    const place=port?.name || (HomeBay.range<21 ? homeBayBerth.name : this.position().water);
+    const mark={time:S.wt,hour:Weather.hour,voyage:this.id,meter:S.dist,place,weather:this.weather,
+      course:compassPoint(bearingDeg(-Boat.heading)),held:!!Anchorage.point || HomeBay.held,port:!!port,
+      known:Object.keys(Ledger.state.story.facts),event};
+    this.lastSample=mark;
+    this.samples.push(mark);
+  },
+  update(force=false,event) {
+    if (!underway || !scenePresented || !VoyageSurvival.loaded || Activity.survival==='wrecked' || document.hidden || Ledger.restarting || runtimeHalted) return;
+    const previous=this.lastSample || Ledger.state.logbook.watch;
+    const midnight=crossedMidnight(previous,S.wt,Weather.hour);
+    // The ledger publishes a fresh object on commit. Take a reading when a new
+    // fact appears, even if the next regular sample would fall after midnight.
+    const story=Ledger.state.story;
+    const learned=previous && story!==this.story && Object.keys(story.facts).length>previous.known.length;
+    this.story=story;
+    if (!force && !midnight && !learned && S.simT<this.nextSample) return;
     this.begin();
     this.nextSample=S.simT+2;
     const port=harbourAt();
@@ -77,7 +96,8 @@ const VoyageLog = {
       this.weather=weather;
       this.add('weather:'+Date.now(),'海况转为'+weather);
     }
-    this.flush();
+    this.sample(port,event);
+    this.flush(force || midnight || learned);
   },
   snapshot(events=[]) {
     return {id:this.id,started:this.started,ship:Shipyard.displayName(Boat.ship),distance:Math.floor(S.dist),events};
@@ -99,14 +119,18 @@ const VoyageLog = {
   },
   flush(force=false) {
     if (this.writing) return force ? this.writing.then(()=>this.flush(true)) : this.writing;
-    if (!this.id || Ledger.restarting || (!this.pending.length && S.dist-this.savedDistance<25) ||
+    if (!this.id || Ledger.restarting || (!this.samples.length && !this.pending.length && S.dist-this.savedDistance<25) ||
         (!force && performance.now()-this.lastWrite<30000)) return;
-    const batch=this.pending.splice(0);
+    const batch=this.pending.splice(0), samples=this.samples.splice(0);
     const record=this.snapshot(batch);
     this.lastWrite=performance.now();
-    this.writing=Ledger.change(draft=>this.merge(draft.logbook,record)).then(()=>{
+    this.writing=Ledger.change(draft=>{
+      this.merge(draft.logbook,record);
+      for (const sample of samples) recordDay(draft.logbook,sample);
+    }).then(()=>{
       if (this.id===record.id) this.savedDistance=Math.max(this.savedDistance,record.distance);
     }).catch(error=>{
+      this.samples=samples.concat(this.samples);
       this.pending=batch.concat(this.pending).slice(-this.eventLimit);
       console.warn('航海日志',error);
       return false;
@@ -124,5 +148,12 @@ const VoyageLog = {
     return this.snapshot([{...p,id:'fish:'+key,label}]);
   }
 };
+
+const dayEvents={catch:'fish',salvage:'salvage',talk:'people'};
+StoryEvents.listen((type,id)=>{
+  if (dayEvents[type]) VoyageLog.update(true,{field:dayEvents[type],id});
+  else if (type==='arrive') VoyageLog.update(true,{field:'route',id:storyPlaces.find(place=>place.id===id).name});
+  else if (type==='moor') VoyageLog.update(true);
+});
 
 export { VoyageLog };
