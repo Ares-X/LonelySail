@@ -305,7 +305,7 @@ const FishGuide = {
       if (!note) continue;
       const same=choices.find(c=>c.note.at===note.at && c.note.length===note.length &&
         c.note.weight===note.weight && specimenVisualSeed(c.note)===specimenVisualSeed(note));
-      if (same) same.label+=' · '+label;
+      if (same) { same.label+=' · '+label; same.shared=true; }
       else choices.push({key,label,note});
     }
     let preferred=choices.find(c=>c.note===(record?.latest || record?.heaviest || record?.first));
@@ -439,6 +439,7 @@ const FishGuide = {
       add('个人纪录',r.count+' 尾 · 最长 '+Math.round(r.bestLength*100)+' 厘米 · 最重 '+FishingHUD.weight(r.bestWeight));
       if (filter && r.localBest[filter]) add('此海纪录',FishingHUD.weight(r.localBest[filter]));
       if (r.heaviest && (!r.first || r.heaviest.at!==r.first.at || r.heaviest.weight!==r.first.weight)) add('最重一尾',this.specimenNote(r.heaviest));
+      if (specimen?.key==='latest' && !specimen.shared) add('所选标本',this.specimenNote(sample));
       note.textContent=r.first?'首获笔记　'+this.specimenNote(r.first):'旧航程已有钓获，首获时的钓况未记载。';
     } else {
       add('渔人线索',f.habitat+'。');
