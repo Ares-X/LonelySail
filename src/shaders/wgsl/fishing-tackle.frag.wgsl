@@ -32,6 +32,27 @@ fn skyRadianceAt(uv: vec2<f32>, lod: f32) -> vec3<f32> {
     return reflectedRadiance.xyz;
 }
 
+// Coordinates are the undeformed mesh: both eyes are on local +Y even during a roll.
+fn flatfishEyeCoat(colour: vec3<f32>, local: vec3<f32>, orange: bool) -> vec3<f32> {
+    let ocular = smoothstep(0.004f, 0.030f, local.y);
+    let grain = sin(57f * local.x + 15f * local.z + sin(39f * local.z)) * sin(78f * local.z - 22f * local.x);
+    let base = colour * mix(1f, 0.83f + 0.29f * smoothstep(-0.5f, 0.8f, grain), ocular);
+    // Stagger varied markings rather than stamping a regular grid on the fish.
+    let grid = local.xz * vec2<f32>(23f, 21f);
+    let cell = floor(grid);
+    let hash = fract((7f * cell.x + 11f * cell.y + 3f * cell.x * cell.y) * 0.173f);
+    let phase = fract(hash * 17f + 0.37f);
+    let center = vec2<f32>(0.5f) + 0.43f * (vec2<f32>(hash, phase) - vec2<f32>(0.5f));
+    let radius = 0.12f + 0.10f * phase;
+    let markDistance = length((fract(grid) - center) * vec2<f32>(1f, 0.87f));
+    let footprint = max(fwidth(grid.x), fwidth(grid.y));
+    let fade = 1f - smoothstep(0.37f, 0.95f, footprint);
+    let face = smoothstep(-0.33f, -0.20f, local.z) * (1f - smoothstep(0.21f, 0.32f, local.z));
+    let mark = (1f - smoothstep(radius, radius + 0.08f, markDistance)) * smoothstep(0.19f, 0.48f, hash);
+    let tint = select(base * 0.64f, vec3<f32>(0.37f, 0.104f, 0.026f), orange);
+    return mix(base, tint, 0.72f * mark * ocular * face * fade);
+}
+
 @fragment
 fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC: vec3<f32>, @location(4) @interpolate(flat) vM: f32, @location(3) vLocal: vec3<f32>) -> @location(0) vec4<f32> {
 
@@ -54,6 +75,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         surfaceNormal = -(surfaceNormal);
     }
     var albedo = vC;
+    let splitFlatfish = unnamed.uPattern == 16f || unnamed.uPattern == 17f;
     var shine = 27f;
     var metal = 0.11f;
     let edge = (1f - max(0f, dot(surfaceNormal, V))) * (1f - max(0f, dot(surfaceNormal, V)));
@@ -83,6 +105,8 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         if (unnamed.uPattern == 9f) {
             let patches = sin((((57f * vLocal.x) + (15f * tailCoordinate)) + sin((39f * tailCoordinate)))) * sin(((78f * tailCoordinate) - (22f * vLocal.x)));
             albedo = (albedo * (0.78f + ((0.4f * smoothstep(-0.4f, 0.85f, patches)) * smoothstep(-0.01f, 0.045f, verticalFin))));
+        } else if splitFlatfish {
+            albedo = flatfishEyeCoat(albedo, vLocal, unnamed.uPattern == 16f);
         }
         if (unnamed.uPattern == 13f) {
             let band = smoothstep(-0.36f, 0.18f, cos((((49f * tailCoordinate) + (2.4f * sin((12f * verticalFin)))) + 1f)));
@@ -196,7 +220,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     let caughtFishMaterial = paintedCatchMaterial;
     let paintMarkings = caughtFishMaterial && (unnamed.uMarking.w > 0f);
     if paintMarkings {
-        if (unnamed.uPattern == 9f) {
+        if (unnamed.uPattern == 9f || splitFlatfish) {
             markedCoordinate = vLocal.x;
         } else {
             markedCoordinate = vLocal.y;
@@ -207,6 +231,8 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         var flecks = max((1f - smoothstep(0.4f, 1f, dot(fleckUV, fleckUV))), (0.76f * (1f - smoothstep(0.08f, 0.64f, dot((fleckUV - vec2<f32>(1.36f, 0.75f)), (fleckUV - vec2<f32>(1.36f, 0.75f)))))));
         if (unnamed.uPattern == 9f) {
             flecks = (flecks * smoothstep(0f, 0.02f, vLocal.y));
+        } else if splitFlatfish {
+            flecks *= smoothstep(0.004f, 0.030f, vLocal.y);
         }
         albedo = (albedo * (1f - (0.43f * flecks)));
     }
