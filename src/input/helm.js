@@ -359,6 +359,9 @@ function onHelmPointerMove(e) {
       drag.startX=drag.x; drag.startY=drag.y; drag.lift=Fishing.liftTarget; drag.side=Fishing.sideTarget;
     } else if (Activity.fishing==='bite' && (drag.phase==='wait' || drag.phase==='retrieve')) {
       if (drag.phase==='wait') drag.startY=drag.y;
+    } else if (Activity.fishing==='retrieve' && drag.phase==='bite' && Fishing.method==='lure') {
+      // The lure stays out after a miss. Only a fresh lift may twitch it.
+      drag.startY=e.clientY; drag.flicked=false;
     } else return;
     drag.phase=Activity.fishing;
   }
