@@ -395,6 +395,7 @@ const bonefish=Object.freeze({
 // Existing Konosirus R1 hull stations and closed jaw. Keep its one
 // filament on the posterior soft ray, never at an extra dorsal plate.
 const gizzardShad=Object.freeze({
+ paper:true,
  origin:[0,-.026,.486],snout:[0,-.009,.500],jawPivot:[0,-.038,.409],caudalPivot:[0,-.009,-.379],
  tailName:'Thin wrist into a deep fork',eye:[.112,1.10,.025,.026],pectoralSeat:[.249,1.62],pelvicSeat:[.472,2.51],
  paint:{body:'#dce7dc',bone:'#a8ad94',fin:'#82918a',rays:'#9faba9',
