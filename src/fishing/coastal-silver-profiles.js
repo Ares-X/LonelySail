@@ -326,6 +326,7 @@ const capelin=Object.freeze({
  origin:[0,.006,.498],jawPivot:[0,-.012,.390],caudalPivot:[0,-.005,-.406],
  tailName:'Lightly asymmetric fork',eye:[.118,1.10,.021,.021],
  pectoralSeat:[.230,1.87],pelvicSeat:[.533,2.72],
+ paper:true,
  paint:{body:'#ebefe0',bone:'#a6b095',fin:'#77816f',rays:'#a4aa95',
   base:[.651,.717,.647],backLoss:[.342,.337,.324],bellyLift:[.198,.143,.133],lineLoss:[.012,.008,.011]},
  rows:[
