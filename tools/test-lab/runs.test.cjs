@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const {createHash} = require('node:crypto'), {EventEmitter} = require('node:events'), vm = require('node:vm');
-const {createRun, nextPass, start, settle, expire, cancel, complete, offlineMs} = require('./runs.cjs');
+const {compareRuns, createRun, nextPass, start, settle, expire, cancel, complete, offlineMs} = require('./runs.cjs');
 
 const run = (id = 'r1') => createRun({id, devices:['razer', 'iphone'], scenarios:['calm', 'storm'], backends:['webgpu', 'webgl2'],
   seconds:10, build:null, now:0});
@@ -50,6 +50,8 @@ test('the lab sends both devices the queued build bytes, even across an edit', a
   t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
   const hubDir = path.join(dir, 'tools', 'test-lab'), qa = path.join(dir, 'game.html');
   const certDir = path.join(dir, 'output', 'test-lab', 'cert');
+  const baseRoot = path.join(dir, 'baseline'), baseQa = path.join(dir, 'base.html');
+  const baseSha = '0'.repeat(40);
   fs.mkdirSync(hubDir, {recursive:true}); fs.mkdirSync(certDir, {recursive:true});
   for (const name of ['game-runner.js', 'lab.html']) fs.writeFileSync(path.join(hubDir, name), 'fixture');
   for (const name of ['key.pem', 'cert-127.0.0.1.pem']) fs.writeFileSync(path.join(certDir, name), 'fixture, never a real key');
@@ -57,18 +59,20 @@ test('the lab sends both devices the queued build bytes, even across an edit', a
   const digest = bytes => createHash('sha256').update(bytes).digest('hex');
   let handler, tick, nonce = 0, head = 'fixture-A';
   fs.writeFileSync(qa, html(head));
+  fs.writeFileSync(baseQa, html('comparison base'));
   const stamp = new Date('2026-01-01T00:00:00Z');
   fs.utimesSync(qa, stamp, stamp);
   const localModule = {exports:{}};
   const stubs = {
     'node:https':{createServer(_options, serve){ handler = serve; return {listen(){}}; }},
-    'node:child_process':{execFileSync(_tool, args){ return args.at(-1) === 'HEAD' ? head : ''; }},
+    'node:child_process':{execFileSync(_tool, args, options){ return args.at(-1) === 'HEAD' ? (options.cwd === baseRoot ? baseSha : head) : ''; }},
     '../gpu-lock.cjs':{tryGpuLock:() => ({release(){}})},
     '../performance-baseline.cjs':{},
     '../performance-scenes.cjs':{captureSeed:31415, scenarios:{calm:{query:'scene=calm'}},
       seedGame(){},installFrameCapture(){},startFrameCapture(){},finishFrameCapture(){}},
     './devices.json':{}, './runs.cjs':require('./runs.cjs'),
-    [path.join(dir, 'tools', 'qa-build.cjs')]:{qaGamePath:() => qa}
+    [path.join(dir, 'tools', 'qa-build.cjs')]:{qaGamePath:() => qa},
+    [path.join(baseRoot, 'tools', 'qa-build.cjs')]:{qaGamePath:() => baseQa}
   };
   const importFixture = name => Object.hasOwn(stubs, name) ? stubs[name] : require(name);
   importFixture.main = localModule;
@@ -76,7 +80,7 @@ test('the lab sends both devices the queued build bytes, even across an edit', a
   math.random = () => ++nonce / 7;
   const context = vm.createContext({
     require:importFixture, module:localModule, __dirname:hubDir, URL, URLSearchParams, Buffer, Math:math,
-    process:{env:{LAB_HOST:'127.0.0.1', LAB_ON_CONNECT:'off', LAB_GAME_ROOT:dir}},
+    process:{env:{LAB_HOST:'127.0.0.1', LAB_ON_CONNECT:'off', LAB_GAME_ROOT:dir, LAB_BASE_ROOT:baseRoot}},
     setInterval(fn){ tick = fn; }
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, 'hub.cjs'), 'utf8'), context);
@@ -143,4 +147,42 @@ test('the lab sends both devices the queued build bytes, even across an edit', a
   assert.equal(retained(), 0, 'no finished run keeps its game bytes');
   await visit(shared, undefined, 410);
   t.diagnostic('live snapshot count after shared runs finish: ' + retained());
+  await visit('/lab/hello', {device:'comparison'});
+  const pairInput = {device:'comparison', base:baseSha, candidate:'worktree', scenario:'calm', backend:'webgpu', seconds:10, query:''};
+  await visit('/lab/compare', {...pairInput, base:'deadbeef'}, 400);
+  assert.equal(retained(), 0, 'a mismatching baseline must not queue a build');
+  const pair = JSON.parse(await visit('/lab/compare', pairInput));
+  assert.equal(retained(), 2);
+  const baseJob = await jobFor('comparison');
+  const baseBytes = await visit(baseJob);
+  assert.match(String(baseBytes), /comparison base/);
+  await visit('/game?lab=' + pair.id, undefined, 404);
+  await report(pair.id, 0);
+  tick();
+  rebuild('fixture-D', changeStamp);
+  assert.match(String(await visit('/game')), /fixture-D/);
+  const candidateJob = await jobFor('comparison');
+  const candidateBytes = await visit(candidateJob);
+  assert.match(String(candidateBytes), /fixture-C/);
+  assert.deepEqual(await visit(baseJob), baseBytes);
+  await report(pair.id, 1);
+  tick();
+  const paired = JSON.parse(fs.readFileSync(path.join(dir, 'output', 'test-lab', pair.id, 'result.json')));
+  assert.deepEqual(paired.passes.map(p=>p.variant), ['base', 'candidate']);
+  assert.deepEqual(paired.passes.map(p=>p.build.servedGameSha256), [digest(baseBytes), digest(candidateBytes)]);
+  assert.equal(retained(), 0);
+  await visit(candidateJob, undefined, 410);
+});
+
+
+test('compare reports submission deltas only for successful matching passes', () => {
+  const pass = (variant, p50) => ({variant, status:'pass', device:'mac', machine:'mac', scenario:'storm', backend:'webgpu', seconds:10,
+    result:{environment:{userAgent:'Chrome', viewport:[1280, 720]}, graphics:{actual:'webgpu'}, summary:{
+      dimensionsAndQualityFrames:{'1280x720@manual:1':100}, submissionIntervalMs:{p50, p95:20, p99:23}}}});
+  const base = pass('base', 16), candidate = pass('candidate', 15);
+  assert.deepEqual(compareRuns({passes:[base,candidate]}).map(v=>v.delta), [-1,0,0]);
+  assert.throws(()=>compareRuns({passes:[base,{...candidate,status:'blocked'}]}), /candidate: blocked/);
+  assert.throws(()=>compareRuns({passes:[base,{...candidate,machine:'other'}]}), /conditions differed/);
+  candidate.result.summary.dimensionsAndQualityFrames['800x450@manual:1'] = 1;
+  assert.throws(()=>compareRuns({passes:[base,candidate]}), /one measurable render size/);
 });
