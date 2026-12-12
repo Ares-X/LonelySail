@@ -2,7 +2,7 @@ import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { haltVoyage } from '../startup/runtime-status.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
 import { COLOR_FORMAT, DEPTH_FORMAT, adapterInfo, canvas, maxTextureSize, webkitEngine } from './context.js';
-import { canTimeFrames, linear, makeTarget, makeTexture, textureView, timeNextFrame, trilinear, watchAllocation } from './gpu.js';
+import { canTimeFrames, linear, makeTarget, makeTexture, resolveMirror, textureView, timeNextFrame, trilinear, watchAllocation } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
 const renderProfiles={
@@ -191,6 +191,8 @@ new ResizeObserver(([entry]) => {
 }).observe(canvas);
 
 function releaseSceneTargets() {
+  RT.mirrorTex?.mirrorSource?.texture.destroy();
+  RT.mirrorHalf?.tex.mirrorSource?.texture.destroy();
   for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','mistTex','skyHalf']) {
     RT[key]?.texture.destroy();
     RT[key]=null;
@@ -201,9 +203,14 @@ function releaseSceneTargets() {
   RT.bl=[];
   RT.w=RT.h=0;
 }
-// The mirrored scene is drawn into level 0; the water samples the whole chain once its mips are made.
+// The water always samples the same mip chain. Only WebKit WebGPU resolves into level 0 (#599).
 const mirrorColor=(label,w,h)=>makeTexture({label,size:[w,h],format:COLOR_FORMAT,mips:true,target:true,filter:trilinear});
-const mirrorTarget=(color,depth)=>makeTarget({color:[textureView(color)],depth});
+function mirrorTarget(color,depth) {
+  if (resolveMirror) {
+    color.mirrorSource=makeTexture({label:'倒影绘制',size:[color.width,color.height],format:color.format,target:true});
+  }
+  return makeTarget({color:[color.mirrorSource ?? textureView(color)],depth});
+}
 function allocateSceneTargets(w,h,profile) {
   // Shrink first when rotating the display. A wide width paired briefly with
   // the previous portrait height would otherwise create an oversized canvas.

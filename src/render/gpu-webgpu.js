@@ -2,7 +2,7 @@ import { reflect } from './wgsl-reflect.js';
 import { account, linear, observer, targetFormat, textureBytes, vertexLayout } from './gpu-common.js';
 
 // The GPU layer of src/render/gpu.js on WebGPU.
-export function webgpuBackend(device, canvasContext, canvasFormat) {
+export function webgpuBackend(device, canvasContext, canvasFormat, webkitEngine) {
 
 /* ---------------- commands ---------------- */
 // Uniform values of every draw in one submission, copied to the GPU together.
@@ -426,7 +426,18 @@ const mipShader = utility('mip level', `@group(0) @binding(0) var source: textur
 @fragment fn main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
   return textureSampleLevel(source, bilinear, at.xy / vec2<f32>(max(textureDimensions(source) / 2u, vec2<u32>(1u))), 0.0);
 }`);
-const mipDescriptor = format => ({fragment:{module:mipShader.modules.frag, entryPoint:'main', targets:[{format}]}});
+// STOP-GAP #599. On iPhone the mirror already contains NaNs before mip generation.
+// Skipping the land prepass and copying from a separate attachment both reproduced
+// the flash. The GPU write corruption remains unexplained. Use the original clear
+// value for a bad texel so the sea sees sky there, before filtering spreads it.
+const mirrorShader = webkitEngine && utility('mirror resolve', `@group(0) @binding(0) var source: texture_2d<f32>;
+@fragment fn main(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+  let colour = textureLoad(source, vec2<i32>(at.xy), 0);
+  let exponent = vec4<u32>(0x7f800000u);
+  let invalid = any((bitcast<vec4<u32>>(colour) & exponent) == exponent);
+  return select(colour, vec4<f32>(0.0), invalid);
+}`);
+const colourDescriptor = (P, format) => ({fragment:{module:P.modules.frag, entryPoint:'main', targets:[{format}]}});
 const depthDescriptor = format => ({fragment:{module:depthShader.modules.frag, entryPoint:'main', targets:[]},
   depthStencil:{format, depthWriteEnabled:true, depthCompare:'always'}});
 const utilityDescriptor = (P, descriptor) => ({label:P.name, layout:'auto', vertex:{module:P.modules.vert, entryPoint:'main'}, primitive:{topology:'triangle-list'}, ...descriptor});
@@ -441,7 +452,7 @@ function utilityPipeline(P, descriptor, key) {
 // label names its passes in GPU timings. The views and bind groups of each step are kept on the texture.
 function generateMips(texture, label) {
   if (!texture.mipSteps) {
-    const pipeline = utilityPipeline(mipShader, mipDescriptor(texture.format), texture.format);
+    const pipeline = utilityPipeline(mipShader, colourDescriptor(mipShader, texture.format), texture.format);
     texture.mipSteps = [];
     for (let level = 1; level < texture.levels; level++) for (let layer = 0; layer < texture.texture.depthOrArrayLayers; layer++) {
       const slice = baseMipLevel => texture.texture.createView({dimension:'2d', baseMipLevel, mipLevelCount:1, baseArrayLayer:layer, arrayLayerCount:1});
@@ -463,13 +474,23 @@ const depthShader = utility('depth resolve', `@group(0) @binding(0) var source: 
 // colour, baked and loaded 8-bit textures) and the depth resolve of scene depth. A format not listed compiles at its first
 // use, on the main thread; it is still made there, because a skipped mip chain or depth resolve would stay wrong.
 const utilitiesReady = Promise.all([
-  ...['rgba16float', 'rgba8unorm', 'rgba8unorm-srgb'].map(format => [mipShader, format, mipDescriptor(format)]),
+  ...['rgba16float', 'rgba8unorm', 'rgba8unorm-srgb'].map(format => [mipShader, format, colourDescriptor(mipShader, format)]),
+  ...(mirrorShader ? [[mirrorShader, 'rgba16float', colourDescriptor(mirrorShader, 'rgba16float')]] : []),
   ...['depth24plus'].map(format => [depthShader, format, depthDescriptor(format)])
 ].map(async ([P, format, descriptor]) => {
   const pipeline = await device.createRenderPipelineAsync(utilityDescriptor(P, descriptor))
     .catch(async error => { throw await pipelineFailure(P, format, error); });
   if (!P.pipelines.has(format)) P.pipelines.set(format, pipeline);
 }));
+function resolveMirror(to) {
+  const pipeline = utilityPipeline(mirrorShader, colourDescriptor(mirrorShader, to.format), to.format);
+  to.resolveGroup ??= device.createBindGroup({layout:pipeline.getBindGroupLayout(0), entries:[{binding:0, resource:to.mirrorSource.view}]});
+  to.baseView ??= textureView(to).view;
+  const resolve = beginRenderPass({colorAttachments:[{view:to.baseView, loadOp:'clear', storeOp:'store'}]}, 'sceneReflection resolve');
+  resolve.setPipeline(pipeline);
+  resolve.setBindGroup(0, to.resolveGroup);
+  resolve.draw(3); resolve.end();
+}
 // The bind group is kept on the source texture.
 function resolveDepth(from, to) {
   const pipeline = utilityPipeline(depthShader, depthDescriptor(to.format), to.format);
@@ -482,6 +503,7 @@ function resolveDepth(from, to) {
 
 return {
   beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, destroyAfterSubmit, draw, endOcclusion, endPass,
+  resolveMirror:webkitEngine ? resolveMirror : null,
   generateMips, makeBuffer, makeIndex, makeMesh, makeTexture, preparePipelines, program, readPixels, resolveDepth, sampler, submitCommands, textureView,
   timeNextFrame, updateBuffer, uploadImage, utilitiesReady, watchAllocation, withCommands, writeTexture
 };
