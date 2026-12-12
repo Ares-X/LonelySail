@@ -353,7 +353,7 @@ const FishingVisual = {
     const back=paint?this.color(paint.palette[0]):scale3(this.color(species.color),appearance.backGain);
     const belly=paint?this.color(paint.palette[2]):scale3(this.color(species.belly),appearance.bellyGain);
     if(shape==='eel') return this.eel(b,back,belly,species.id);
-    if(shape==='flatfish') return this.flatfish(b,back,belly);
+    if(shape==='flatfish') return this.flatfish(b,back,belly,fishCaudalSilhouette[species.id]);
     const billed=shape==='swordfish'||shape==='marlin';
     // Half-girth, half-depth, tail fan depth and fork depth. Rear-heavy groupers
     // carry a broad paddle, whereas tuna carry a narrow wrist and crescent tail.
@@ -622,7 +622,7 @@ const FishingVisual = {
     }
     return b;
   },
-  flatfish(b,back,belly){
+  flatfish(b,back,belly,tailOutline){
     // A flounder rests on its blind side. Both eyes sit on the sand-coloured upper surface.
     const profiles=[[-.37,.026,.015],[-.28,.077,.030],[-.16,.154,.050],[0,.186,.064],
       [.18,.167,.066],[.32,.123,.057],[.42,.066,.037],[.49,.012,.017]],rows=[],colors=[];
@@ -647,7 +647,14 @@ const FishingVisual = {
         }
       }
     }
-    b.quad([-.024,.0,-.345],[-.079,-.003,-.482],[.062,-.003,-.502],[.025,.0,-.346],mix3(back,belly,.24),2);
+    const tailColor=mix3(back,belly,.24);
+    if(tailOutline){
+      const root=[0,0,-.3455];
+      const rim=tailOutline.map(([x,z])=>[x*.079,-.003*smooth(.346,.465,-z),z]);
+      for(let i=0;i<rim.length-1;i++)b.tri(root,rim[i],rim[i+1],tailColor,2);
+    }else{
+      b.quad([-.024,.0,-.345],[-.079,-.003,-.482],[.062,-.003,-.502],[.025,.0,-.346],tailColor,2);
+    }
     for(const [x,y,z] of [[-.041,.055,.302],[.013,.051,.360]]){
       b.cyl([x,y-.012,z],[x,y+.006,z],.023,.017,12,back,1,true);
       b.cyl([x,y+.005,z],[x,y+.009,z],.015,.013,12,[.17,.14,.067],3,true);

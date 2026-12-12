@@ -27,8 +27,10 @@ export const fishBodySilhouette={
   mahi:{upperDepth:[1,1,.94,.74,.54,.535,.81,.85,1,1,1]},
 };
 
-// Stock caudal outline: fan-relative height and exact longitudinal station.
+// Stock caudal outline: transverse fan factor (Y upright, X flatfish) and longitudinal station.
 export const fishCaudalSilhouette={
+  'arctic-flounder':[[-.304,-.345],[-.57,-.419],[-.69,-.456],[-.54,-.480],[-.28,-.495],[0,-.502],
+    [.28,-.495],[.54,-.480],[.69,-.456],[.57,-.419],[.316,-.346]],
   'spear-goby':[[.27,-.337],[.49,-.372],[.60,-.409],[.56,-.445],[.34,-.475],
     [0,-.500],[-.34,-.475],[-.56,-.445],[-.60,-.409],[-.49,-.372],[-.27,-.337]],
 };
