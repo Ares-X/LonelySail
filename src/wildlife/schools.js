@@ -13,7 +13,7 @@ import { Birds } from './seabirds.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
-import { Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, schoolProfile, FishingEcology } from '../voyage/aboard.js';
+import { Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, permitsShoalFeedingSign, schoolProfile, FishingEcology } from '../voyage/aboard.js';
 
 /* ---------------- lantern jelly bloom ---------------- */
 // Each patch samples a submerged animal through its own piece of moving water.
@@ -229,32 +229,38 @@ const Schools = {
       if (!s.species || s.k<=.06 || Fishing.shoals.some(survey=>survey.source===s)) continue;
       // Near the boat, actual fins and bodies generate the short contacts.
       // Mid-distance shoals leave a few wider swirls without simulating every fin.
-      if (range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48) this.waterContacts(s,dt,false);
-      this.feedingSigns(s,W,range);
+      const contacts=range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48 ? this.waterContacts(s,dt,false) : 0;
+      this.feedingSigns(s,W,range,contacts);
     }
   },
-  feedingSigns(s,W,range) {
+  feedingSigns(s,W,range,contacts=0) {
     if (!s.schoolId || s.k<.25) return;
     const period=8.6+.40*s.seed;
     const window=Math.floor((s.t-5+s.seed*.52)/period);
     if (window<0 || window===s.lastFeedingWindow) return;
     s.lastFeedingWindow=window;
-    if (range<19 || range>145 || W.storm>.72 || s.boatAlarm>.42 || Sky.sunDir[1]<-.055) return;
+    if (range<19 || range>145 || W.storm>.72 || s.boatAlarm>.42) return;
+    if (!permitsShoalFeedingSign(s.species,{x:s.x+Waves.originX,z:s.z+Waves.originZ},W)) return;
     const directionX=Math.sin(s.heading),directionZ=Math.cos(s.heading);
     const radius=clamp(s.R*.40,2.6,4.5);
     const first=(Math.floor(s.seed*97)+window*3)%s.count;
-    let emitted=0;
-    for (let i=0;i<s.count && emitted<2;i++) {
-      const fish=feedingTurn(s,(first+i)%s.count,S.t,radius);
+    let sampled=0;
+    for (let i=0;i<s.count && sampled<2;i++) {
+      const member=(first+i)%s.count;
+      const fish=feedingTurn(s,member,S.t,radius);
       if (fish.depth>Math.max(.12,.56*fish.length) || Islands.heightAt(fish.x,fish.z)>-.40) continue;
-      Fish.surfaceRing(fish.x,fish.z,directionX,directionZ,2,s.seed+i,2.2,s.schoolId);
-      if (!emitted) s.feedingSign={window,time:s.t,dx:fish.x-s.x,dz:fish.z-s.z};
-      emitted++;
+      // A true shoulder crossing has already marked this member in this simulation step.
+      if (!(contacts & (1<<member)))
+        Fish.surfaceRing(fish.x,fish.z,directionX,directionZ,2,s.seed+i,2.2,s.schoolId);
+      // The daytime mark also guides the lead seabird; a night ripple does not.
+      if (!sampled && Sky.sunDir[1]>=-.055)
+        s.feedingSign={window,time:s.t,dx:fish.x-s.x,dz:fish.z-s.z};
+      sampled++;
     }
   },
   surfaceTracks:new WeakMap(),
   waterContacts(s,dt,angling) {
-    if(dt<=0 || !s.species) return;
+    if(dt<=0 || !s.species) return 0;
     let track=this.surfaceTracks.get(s);
     // Opening the tackle, changing school owners and unpausing start with a
     // fresh sample. A gap in observations is not a strike on the surface.
@@ -268,6 +274,7 @@ const Schools = {
     // The body is scaled to include the long snout on needlefish.
     let fore=.055, high=.99*form[1]+(shape==='mahi'?.034:.014)*.997+.008*(1-fore);
     if(shape==='needle') {fore=(fore-.065)/1.15;high/=1.15;}
+    let contacts=0;
     for(let i=0;i<s.count;i++) {
       const turn=feedingTurn(s,i,S.t,radius),length=turn.length;
       const bend=turn.amplitude*(.26-fore)**2*Math.sin(turn.swim-8*fore);
@@ -286,6 +293,7 @@ const Schools = {
         const since=gap/(gap-prev.gap);
         const hitX=x-since*Globe.dx(gx-prev.x),hitZ=z-since*(gz-prev.z);
         Fish.surfaceRing(hitX,hitZ,dx,dz,entry,s.seed+i,clamp(.34+.66*length,.40,.91),s.schoolId);
+        contacts|=1<<i;
         if(entry && speed>.12) {
           const effort=clamp(speed,.12,1.4);
           splash(hitX,hitZ,2+Math.ceil(effort*2),.28+.67*effort,
@@ -295,6 +303,7 @@ const Schools = {
       if(prev) {prev.x=gx;prev.z=gz;prev.gap=gap;}
       else track.points[i]={x:gx,z:gz,gap};
     }
+    return contacts;
   },
   prepareUniforms() {
     this.u.fill(0);
