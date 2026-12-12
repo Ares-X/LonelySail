@@ -449,7 +449,7 @@ const Fishing = {
         else { this.reset(); FishingSound.play('lift'); }
         return;
       }
-      this.lose(early?'提竿早了，钩从鱼嘴边滑过。':'提竿过早，鱼饵离开了鱼群。','lift');
+      this.lose(early?'提竿早了，钩从鱼嘴边滑过。':'收回了钓组。','lift');
     } else if (this.phase==='retrieve') {
       this.flash=this.pauseAge>.24 ? 1 : this.flash; this.reelAge=0; this.pauseAge=0;
     } else if (this.phase==='bite') {
