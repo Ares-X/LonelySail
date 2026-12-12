@@ -704,14 +704,17 @@ const Fishing = {
     FishingEcology.disturb(this.school,.20*this.nearness());
     this.dismissPursuit(); this.take=null; this.interest=0;
   },
+  wideHookBlocks(species,length,method=this.method) {
+    return this.wideHook && method!=='lure' && !FirstBiteLesson.session &&
+      species.hookGape!==undefined && length*species.hookGape<WIDE_HOOK_OPENING;
+  },
   commitTake() {
     // A long retrieve can cross a sea or weather boundary between touching and swallowing the bait.
     const take=this.take, {ground,conditions,pool}=this.feedingWindow(), {species,length,weight,kind}=take;
     if (!pool.includes(species)) { this.dismissPursuit(); this.take=null; this.interest=0; return; }
     // The fish can touch a wide hook before discovering it cannot take it.
     // Keep built-in lure hooks, the lesson and uncalibrated fish on stock rules.
-    if (this.wideHook && this.method!=='lure' && !FirstBiteLesson.session &&
-        species.hookGape!==undefined && length*species.hookGape<WIDE_HOOK_OPENING) {
+    if (this.wideHookBlocks(species,length)) {
       this.take=null; this.interest=0; return;
     }
     const floating=this.method==='float', depth=this.hookDepth;
