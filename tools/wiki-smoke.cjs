@@ -67,6 +67,7 @@ async function main() {
       return route.fulfill({status:range ? 206 : 200, headers, body:audio.subarray(from, to + 1)});
     });
     for (const [locale, prefix] of [['zh-CN',''], ['ja','ja/'], ['en','en/']]) {
+      await page.setViewportSize(locale === 'zh-CN' ? {width:390,height:844} : {width:1280,height:800});
       if (locale === 'en') {
         audioRequests.length = 0;
         prefetchGate = new Promise(resolve => { releasePrefetch = resolve; });
@@ -76,6 +77,18 @@ async function main() {
       const buttons = page.locator('[data-track-audio]');
       assert.equal(await buttons.count(), 14);
       await buttons.first().waitFor();
+      const details = page.locator('#tides-of-the-nameless .album-lyrics');
+      const summary = details.locator('summary');
+      const line = details.locator('p').first();
+      assert.equal(await line.isVisible(), false);
+      if (locale === 'en') await summary.press('Enter');
+      else await summary.click();
+      assert.equal(await line.isVisible(), true);
+      assert.equal(await line.locator('span').first().getAttribute('lang'), 'en');
+      assert.equal(await line.locator('[lang="zh-Hans"]').count(), locale === 'zh-CN' ? 1 : 0);
+      if (locale === 'en') await summary.press('Enter');
+      else await summary.click();
+      assert.equal(await line.isVisible(), false);
       assert.equal(await page.locator('audio').getAttribute('src'), null, 'Prefetch must not set the player source or autoplay');
     }
     // The queue begins before the first click, and native playback does not depend on EOF.
