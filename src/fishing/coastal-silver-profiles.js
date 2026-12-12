@@ -448,7 +448,8 @@ const haddock=Object.freeze({
  // Authored real short chin ray; welded to the lower-jaw surface, not a hook marker.
  chinFilament:{anchor:0,radius:.00315,curve:[[-.011,-.0019],[-.018,-.008]]},
  slots:[
-  ['Tall pointed first dorsal',.253,.386,1,[[0,0],[.24,.043],[.55,.098],[.72,.138],[.83,.061],[.94,.032],[1,0]],14],
+  // Keep the defining peak on the original sample shared by both meshes.
+  ['Tall pointed first dorsal',.253,.386,1,[[0,0],[.24,.043],[.55,.098],[.75,.138],[.83,.061],[.94,.032],[1,0]],14],
   ['Broad second dorsal',.418,.645,1,[[0,0],[.18,.035],[.37,.078],[.51,.083],[.74,.048],[.91,.023],[1,0]],15],
   ['Third soft dorsal',.682,.836,1,[[0,0],[.18,.026],[.42,.064],[.52,.058],[.77,.031],[.93,.014],[1,0]],12],
   ['First anal',.427,.666,-1,[[0,0],[.23,.029],[.43,.068],[.56,.072],[.77,.041],[.94,.021],[1,0]],14],
