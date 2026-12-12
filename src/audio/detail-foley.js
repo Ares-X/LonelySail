@@ -8,8 +8,6 @@ const DETAIL_FOLEY_CUES = {
   campSandStepB: [18.69100000, 0.36900000, 1],
   campLogB: [19.16500000, 0.60700000, 1],
   campIgnite: [19.87700000, 0.51800000, 1],
-  campGrillSet: [20.50000000, 0.55800000, 1],
-  campGrillTurn: [21.16300000, 0.57200000, 1],
   deckStepDryA: [26.02000000, 0.22700000, 1],
   deckStepDryB: [26.35200000, 0.29200000, 1],
   deckStepDryC: [26.74900000, 0.31700000, 1],

@@ -117,7 +117,7 @@ const CampLife = {
     const button=(id,label,action)=>{
       const b=document.createElement('button'); b.type='button'; b.id=id; b.textContent=label;
       b.onclick=()=>{
-        if(this.act(action) && action==='ignite')CampAudio.hearth('ignite',this.current);
+        if(this.act(action) && action==='ignite')CampAudio.ignite(this.current);
       };
       group.appendChild(b); return b;
     };
