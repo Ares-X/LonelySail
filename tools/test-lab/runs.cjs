@@ -60,4 +60,28 @@ function cancel(run, now) {
 
 const complete = run => run.passes.every(p => finished.has(p.status));
 
-module.exports = {createRun, nextPass, start, settle, expire, cancel, complete, offlineMs};
+function compareRuns(run) {
+  const [base, candidate] = run.passes;
+  if (run.passes.length !== 2 || base.variant !== 'base' || candidate.variant !== 'candidate')
+    throw Error('the hub did not return a paired comparison');
+  if (base.status !== 'pass' || candidate.status !== 'pass')
+    throw Error(`comparison did not complete successfully (base: ${base.status}, candidate: ${candidate.status})`);
+  const signature = pass => {
+    const {environment, graphics, summary, warnings} = pass.result;
+    const sizes = Object.keys(summary.dimensionsAndQualityFrames);
+    if (sizes.length !== 1 || warnings?.includes('software renderer') || !environment?.userAgent)
+      throw Error(`${pass.variant} did not keep one measurable render size and quality on the target GPU`);
+    return JSON.stringify([pass.device, pass.machine, pass.scenario, pass.backend, pass.seconds, pass.query,
+      graphics.actual, graphics.adapter, environment.userAgent, environment.webglRenderer, environment.devicePixelRatio,
+      environment.viewport, sizes[0]]);
+  };
+  if (signature(base) !== signature(candidate))
+    throw Error('comparison conditions differed (device, scene, sampler, renderer, viewport or render size/quality)');
+  return ['p50', 'p95', 'p99'].map(percentile => {
+    const a = base.result.summary.submissionIntervalMs?.[percentile], b = candidate.result.summary.submissionIntervalMs?.[percentile];
+    if (!Number.isFinite(a) || !Number.isFinite(b)) throw Error('both passes must provide submitted-frame intervals');
+    return {percentile, base:a, candidate:b, delta:b-a};
+  });
+}
+
+module.exports = {compareRuns, createRun, nextPass, start, settle, expire, cancel, complete, offlineMs};

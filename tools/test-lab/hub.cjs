@@ -20,7 +20,8 @@ const hardware = require('./devices.json');
 const root = path.resolve(__dirname, '../..');
 // LAB_GAME_ROOT serves another checkout's QA build (an open PR's worktree, a baseline) with this checkout's lab.
 const gameRoot = path.resolve(process.env.LAB_GAME_ROOT || root);
-const {qaGamePath} = require(path.join(gameRoot, 'tools/qa-build.cjs'));
+// Only the hub operator can configure a baseline checkout. Requests select it by commit, never by path.
+const baseRoot = process.env.LAB_BASE_ROOT && path.resolve(process.env.LAB_BASE_ROOT);
 const out = path.join(root, 'output', 'test-lab');
 const port = +(process.env.LAB_PORT || 38810);
 const lanIp = process.env.LAB_HOST || Object.values(os.networkInterfaces()).flat()
@@ -44,20 +45,30 @@ const supported = name => scenarios[name] && (!scenarios[name].action || scenari
 const runnerSource = [seedGame, installFrameCapture, startFrameCapture, finishFrameCapture].map(String).join('\n')
   + '\n' + fs.readFileSync(path.join(__dirname, 'game-runner.js'), 'utf8');
 
-let game = null;
-// Rebuild the QA game when the worktree changed (qaGamePath caches), and record what the run measured.
-function currentBuild() {
+const games = new Map();
+// Rebuild the QA game when its checkout changes (qaGamePath caches), and record the bytes the run will serve.
+function currentBuild(checkout = gameRoot, expected) {
+  const git = (...args) => execFileSync('git', args, {cwd:checkout, encoding:'utf8'}).trim();
+  const head = git('rev-parse', 'HEAD'), dirty = !!git('status', '--porcelain');
+  if (expected && (dirty || !head.startsWith(expected)))
+    throw Error('compare baseline must be a clean LAB_BASE_ROOT checkout at ' + expected);
+  const {qaGamePath} = require(path.join(checkout, 'tools/qa-build.cjs'));
   const file = qaGamePath(), {dev, ino, size, mtimeNs} = fs.statSync(file, {bigint:true});
   const stamp = [dev, ino, size, mtimeNs].join(':');
+  let game = games.get(checkout);
   if (game?.stamp !== stamp) {
     const bytes = fs.readFileSync(file);
     const html = Buffer.from(bytes.toString('utf8').replace(/<head[^>]*>/, m => `${m}<script>${runnerSource}</script>`));
     const hash = data => createHash('sha256').update(data).digest('hex');
     game = {stamp, html, sha256:hash(bytes), servedSha256:hash(html)};
+    games.set(checkout, game);
   }
-  const git = (...args) => execFileSync('git', args, {cwd:gameRoot, encoding:'utf8'}).trim();
-  return {checkout:gameRoot, head:git('rev-parse', 'HEAD'), branch:git('rev-parse', '--abbrev-ref', 'HEAD'), dirty:!!git('status', '--porcelain'),
-    gameSha256:game.sha256, servedGameSha256:game.servedSha256};
+  return {html:game.html, build:{checkout, head, branch:git('rev-parse', '--abbrev-ref', 'HEAD'), dirty,
+    gameSha256:game.sha256, servedGameSha256:game.servedSha256}};
+}
+
+function runHashes(run) {
+  return new Set([run.build.servedGameSha256, ...run.passes.map(pass => (pass.build ?? run.build).servedGameSha256)]);
 }
 
 // The exact response (including the runner) is shared by live runs using the same bytes.
@@ -71,8 +82,8 @@ function save(run) {
   fs.writeFileSync(file + '.tmp', JSON.stringify(view, null, 2) + '\n');
   fs.renameSync(file + '.tmp', file);
   if (view.complete) {
-    const hash = run.build.servedGameSha256;
-    if (!all.some(other => other.build.servedGameSha256 === hash && !runs.complete(other))) snapshots.delete(hash);
+    const active = new Set(all.filter(other => !runs.complete(other)).flatMap(other => [...runHashes(other)]));
+    for (const hash of runHashes(run)) if (!active.has(hash)) snapshots.delete(hash);
   }
 }
 function release(pass) { locks.get(pass)?.release(); locks.delete(pass); }
@@ -119,13 +130,22 @@ function devices() {
 // LAB_ON_CONNECT=off turns the arrival check off.
 const onConnect = process.env.LAB_ON_CONNECT === 'off' ? null : {scenarios:['calm', 'storm'], backends:['webgpu', 'webgl2'], seconds:20};
 
-function queue(devices, {scenarios:names, backends, seconds, query, repeat}) {
+function queue(devices, {scenarios:names, backends, seconds, query, repeat}, baseline) {
   const now = Date.now(), id = new Date(now).toISOString().replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
-  const build = currentBuild();
-  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, query, repeat, build, now});
+  const candidate = currentBuild();
+  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, query, repeat, build:candidate.build, now});
+  if (baseline) {
+    run.passes[0].variant = 'base';
+    run.passes[0].build = baseline.build;
+    run.passes[1].variant = 'candidate';
+    run.passes[1].build = candidate.build;
+  }
   save(run);
   all.push(run);
-  if (!runs.complete(run)) snapshots.set(build.servedGameSha256, game.html);
+  if (!runs.complete(run)) {
+    for (const entry of baseline ? [baseline, candidate] : [candidate])
+      snapshots.set(entry.build.servedGameSha256, entry.html);
+  }
   return {id, passes:run.passes.length, devices, result:path.relative(root, path.join(out, id, 'result.json'))};
 }
 
@@ -146,7 +166,8 @@ const routes = {
     const lock = next && tryGpuLock(`test-lab ${next.run.id} ${device}`, machine);
     if (lock) {
       const pass = next.run.passes[next.index], config = scenarios[pass.scenario];
-      pass.build = next.run.build;
+      pass.build ??= next.run.build;
+      if (pass.variant) pass.machine = machine;
       runs.start(pass, now); locks.set(pass, lock); next.run.dirty = running = true;
       const url = new URL('/game?' + config.query, hubUrl);
       for (const [k, v] of Object.entries({seed:captureSeed, seconds:pass.seconds, action:config.action ?? ''})) url.searchParams.set(k, v);
@@ -172,6 +193,17 @@ const routes = {
     if (!wanted.length) throw Error('no device is connected: open ' + hubUrl + '/lab on one');
     return queue(wanted, o);
   },
+  'POST /lab/compare': async request => {
+    const {device, base, candidate, scenario, backend, seconds, query} = await body(request);
+    if (typeof base !== 'string' || !/^[\da-f]{7,40}$/i.test(base) || candidate !== 'worktree')
+      throw Error('compare requires a base commit SHA and candidate worktree');
+    if (!baseRoot || baseRoot === gameRoot) throw Error('configure a separate LAB_BASE_ROOT checkout on this hub');
+    if (!devices().some(entry => entry.device === device && entry.online)) throw Error('compare requires one online device');
+    if (!supported(scenario) || !['webgpu', 'webgl2'].includes(backend) || !Number.isFinite(seconds) || seconds <= 0 || typeof query !== 'string')
+      throw Error('compare requires one supported scenario, one backend and a positive duration');
+    const baseline = currentBuild(baseRoot, base.toLowerCase());
+    return queue([device], {scenarios:[scenario], backends:[backend], seconds, query, repeat:2}, baseline);
+  },
   'GET /lab/devices': async () => devices()
 };
 
@@ -194,10 +226,11 @@ function serve() {
           const queued = all.find(r => r.id === id);
           if (!queued) return send(404, 'text/plain', 'test lab run not found');
           if (runs.complete(queued)) return send(410, 'text/plain', 'test lab run finished');
-          return send(200, 'text/html; charset=utf-8', snapshots.get(queued.build.servedGameSha256));
+          const index = url.searchParams.get('pass'), pass = queued.passes[index];
+          if (queued.passes[0]?.variant && !pass) return send(404, 'text/plain', 'test lab pass not found');
+          return send(200, 'text/html; charset=utf-8', snapshots.get((pass?.build ?? queued.build).servedGameSha256));
         }
-        currentBuild();
-        return send(200, 'text/html; charset=utf-8', game.html);
+        return send(200, 'text/html; charset=utf-8', currentBuild().html);
       }
       if (url.pathname === '/lab/cert.crt') return send(200, 'application/x-x509-ca-cert', fs.readFileSync(certPath));
       if (url.pathname === '/lab/windows.ps1') return send(200, 'text/plain; charset=utf-8', fs.readFileSync(path.join(__dirname, 'windows.ps1'), 'utf8').replaceAll('__HUB__', hubUrl));
