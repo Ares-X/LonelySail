@@ -1262,9 +1262,10 @@ const Fishing = {
       if (water===0) {
         // Count only wet approach time, and end any take already in progress.
         if (this.take) { this.take=null; this.interest=0; }
-        this.message='这里暂时没水，等浪回来。';
+        this.message=this.waterGearHint='这里暂时没水，等浪回来。';
         return;
       }
+      this.waterGearHint='';
       if (this.floatSetting>bottom && this.floatDepth>=bottom) this.message='钩饵贴近海床，留意漂尖的动静。';
       else if (this.floatDepth<this.floatSetting) this.message='钩饵沿浮漂下沉，先等漂站稳。';
       else this.message='钓棚已稳，等漂尖没入。';
