@@ -42,7 +42,9 @@ const scad=Object.freeze({origin:[0,.010,.500],jawPivot:[0,-.018,.384],caudalPiv
  tailName:'Deep forked tail',eye:[.147,1.07,.026,.024],pectoralSeat:[.253,1.53],pelvicSeat:[.320,2.73],
  scuteRidge:[.445,.869,.0048],
  paint:{body:'#edefec',bone:'#a6afad',fin:'#726850',rays:'#9b9770',
-  base:[.682,.735,.711],backLoss:[.30,.236,.205],bellyLift:[.177,.142,.139],lineLoss:[.053,.061,.050]},
+  base:[.682,.735,.711],backLoss:[.30,.236,.205],bellyLift:[.177,.142,.139],lineLoss:[.053,.061,.050],
+  sideLine:{height:[.28,.022],travel:[.44,.63]},
+  shoulderMark:{gain:.29,station:.199,height:.381,length:.023,width:.16}},
  rows:[
   [0,.013,.006,.008,.010],[.022,.021,.013,.016,.009],[.055,.029,.024,.020,.008],
   [.086,.036,.037,.029,.007],[.117,.041,.049,.035,.006],[.157,.049,.062,.048,.004],
