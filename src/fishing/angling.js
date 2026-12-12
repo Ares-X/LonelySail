@@ -441,11 +441,11 @@ const Fishing = {
       const early=!!this.take;
       if (early) this.spookTake();
       if (this.method==='bottom') {
-        if (early) this.lose('竿梢刚点就提，鱼松了口。等下一尾把竿尖持续压弯。','lift');
+        if (early) this.lose('提竿早了，鱼松了口。','lift');
         else { this.reset(); FishingSound.play('lift'); }
         return;
       }
-      this.lose(early?'钩从嘴边抽开了。再抛一竿，等浮漂持续吃水再扬竿。':'提竿过早，鱼饵离开了鱼群。','lift');
+      this.lose(early?'提竿早了，钩从鱼嘴边滑过。':'提竿过早，鱼饵离开了鱼群。','lift');
     } else if (this.phase==='retrieve') {
       this.flash=this.pauseAge>.24 ? 1 : this.flash; this.reelAge=0; this.pauseAge=0;
     } else if (this.phase==='bite') {
@@ -1283,7 +1283,7 @@ const Fishing = {
         this.catchFish=null;
         this.transition('retrieve',this.spookMessage);
         this.nextFeedCheck=0; this.spookedUntil=1.3;
-      } else this.lose('鱼吐出了饵。下一次漂没入或竿尖猛点时，立即扬竿。');
+      } else this.lose('错过了鱼口，鱼已吐饵。');
     } else if (this.phase==='fight') this.fight(dt);
     if (this.phase==='bite' && this.pursuit) this.swimPursuit(dt);
     if (this.phase==='wait' || this.phase==='retrieve' || this.phase==='bite') {
