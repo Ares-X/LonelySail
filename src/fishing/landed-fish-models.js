@@ -18,7 +18,7 @@ for(const [profiles,build] of [
   [landedTunaProfiles,buildLandedTuna],
   [landedRockfishProfiles,buildLandedRockfish],
 ]){
-  for(const id of Object.keys(profiles))landed.set(id,{id,build,meshes:[],warming:false});
+  for(const [id,profile] of Object.entries(profiles))landed.set(id,{id,profile,build,meshes:[],warming:false});
 }
 
 export const landedFishFor=id=>landed.get(id);
