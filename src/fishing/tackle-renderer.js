@@ -315,7 +315,7 @@ const FishingVisual = {
     this.rodSocket=holder.build();
     this.float=this.buildBait('float');
     this.lead=this.buildBait('lead');
-    this.rigs=new Map(Fishing.baits.map(b=>[b.id,this.buildBait(b.id)]));
+    this.rigs=new Map();
     this.wideRigs=new Map();
   },
   color(hex){
@@ -708,10 +708,9 @@ const FishingVisual = {
     this.models.set(key,mesh);return mesh;
   },
   baitRig(){
-    const id=Fishing.baitId;
-    if (!Fishing.usesWideHook()) return this.rigs.get(id);
-    if (!this.wideRigs.has(id)) this.wideRigs.set(id,this.buildBait(id,true));
-    return this.wideRigs.get(id);
+    const id=Fishing.baitId,wide=Fishing.usesWideHook(),cache=wide?this.wideRigs:this.rigs;
+    if (!cache.has(id)) cache.set(id,this.buildBait(id,wide));
+    return cache.get(id);
   },
   buildBait(kind,wideHook=false){
     const b=new MeshBuilder();
