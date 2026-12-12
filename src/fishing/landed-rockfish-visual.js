@@ -1,6 +1,7 @@
 import { BufferAttribute,BufferGeometry,Color } from 'three';
 import { clamp,lerp,smooth,TAU } from '../core/math.js';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
+import { retainFishMouth } from './fish-mesh-surface.js';
 import { fishCoat } from './fish-coat.js';
 import { makeSnapperProfiles } from './landed-snapper-profiles.js';
 import { buildFishSkeleton,sampleFishSection } from './fish-visual-skeleton.js';
@@ -86,6 +87,7 @@ function spinedAnal(span,hard,soft){
 }
 
 const redspotted={
+ visibleSlackEscape:true,
  lods,eye:[.157,1.02,.024,.024],brow:[.087,.145,.213,.0040],
  operculum:[.268,.358,3,0,.013],crownCut:.003,
  sections:[
@@ -151,7 +153,11 @@ const honeycomb={
 
 const C=s=>new Color(s);
 export const landedRockfishProfiles=Object.freeze({'marbled-rockfish':marbled,'black-rockfish':schlegelii});
-export const landedGrouperProfiles=Object.freeze({grouper:redspotted,'honeycomb-grouper':honeycomb});
+// Active binding belongs to these registered variants, not to a reusable geometry template.
+export const landedGrouperProfiles=Object.freeze({
+ grouper:{...redspotted,activeAxial:true},
+ 'honeycomb-grouper':{...honeycomb,activeAxial:true},
+});
 export const landedSnapperProfiles=makeSnapperProfiles(lods,spinedAnal);
 
 export function buildRockfishSurface(id,near){
@@ -204,7 +210,7 @@ export function buildRockfishSurface(id,near){
   }
   return tint;
  }
- let old=null,first=null;
+ let old=null,first=null,mouthVertex=null;
  // A few read stations anchor the saddle colour in both resolutions without
  // raising the whole body tessellation or changing the section envelope.
  const bodyStations=[...new Set([...sections.map(r=>r[0]),...recipe.saddles])].sort((a,b)=>a-b);
@@ -229,6 +235,7 @@ export function buildRockfishSurface(id,near){
  const end=sections.at(-1);
  for(const [ring,cap,front] of [[first,anchors.mouth,true],[old,[0,end[4],.5-end[0]],false]]){
   const q=add(cap,skin(.5-cap[2],Math.PI*.5));
+  if(front && recipe.activeAxial)mouthVertex=q;
   for(let j=1;j<around.length;j++)tri(q,ring[j-1],ring[j],front);
  }
  // Retain R1's closed lower jaw around its true hinge; no line or hook.
@@ -368,12 +375,14 @@ export function buildRockfishSurface(id,near){
  const g=new BufferGeometry();
  g.setAttribute('position',new BufferAttribute(positions,3));
  g.setIndex(new BufferAttribute(indices16,1));g.computeVertexNormals();
- const surface={p:positions,n:g.attributes.normal.array,c:colours,m:materials,index:indices16};
+ const surface={p:positions,n:g.attributes.normal.array,c:colours,m:materials,index:indices16,mouthVertex};
  g.dispose();
  return surface;
 }
 
 export function buildLandedRockfish(id,near){
- const {p,n,c,m,index}=buildRockfishSurface(id,near);
- return vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),index);
+ const {p,n,c,m,index,mouthVertex}=buildRockfishSurface(id,near);
+ const mesh=vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),index);
+ if(mouthVertex!==null)mesh.mouth=retainFishMouth(p,[mouthVertex]);
+ return mesh;
 }
