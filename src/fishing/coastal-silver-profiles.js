@@ -497,9 +497,45 @@ const atlanticWhiting=Object.freeze({
   [.016,-.032,-.049],[.009,-.017,-.022]],
 });
 
+// Ostorhinchus fasciatus: deep compressed body, two spaced dorsal fins and
+// a pale lower flank below the broad dark midline on both angular LODs.
+const stripedCardinalfish=Object.freeze({paper:true,
+ origin:[0,.010,.500],jawPivot:[0,-.048,.393],caudalPivot:[0,-.007,-.380],
+ tailName:'Short rounded wrist and shallow fork',eye:[.113,1.13,.042,.039],coatSideSample:.53,
+ pectoralSeat:[.253,1.76],pelvicSeat:[.335,2.63],
+ paint:{body:'#f0e3dc',bone:'#b9a7a4',fin:'#a88883',rays:'#ba9996',
+  base:[.761,.698,.686],backLoss:[.088,.080,.077],bellyLift:[.149,.177,.169],
+  lineLoss:[.43,.38,.37],sideLine:{height:[.309,.309],travel:[.09,.84],span:[.030,.106,.858,.934]},
+  shoulderMark:{height:.81,station:.42,length:.41,width:.16,gain:.185}},
+ rows:[
+  [.016,.014,.023,.020,.008],[.035,.022,.038,.029,.009],[.065,.033,.063,.046,.008],
+  [.097,.046,.084,.063,.005],[.133,.056,.104,.075,.004],[.175,.067,.125,.091,.001],
+  [.222,.076,.141,.108,-.004],[.273,.085,.155,.130,-.007],[.328,.090,.163,.151,-.010],
+  [.385,.092,.169,.166,-.011],[.445,.091,.163,.168,-.011],[.503,.083,.147,.155,-.011],
+  [.564,.068,.124,.132,-.010],[.627,.052,.099,.111,-.010],[.689,.038,.077,.083,-.008],
+  [.752,.028,.056,.062,-.008],[.808,.021,.040,.045,-.008],[.863,.015,.029,.033,-.007],
+  [.929,.011,.019,.022,-.006],
+ ],
+ jawInner:[[0,-.010,.460],[0,-.050,.426],.044,.077],
+ jawOutline:[[0,.001,.496],[.013,-.012,.490],[.025,-.024,.463],[.032,-.039,.428],
+  [.028,-.048,.402],[.016,-.052,.388],[-.016,-.052,.388],[-.028,-.048,.402],
+  [-.032,-.039,.428],[-.025,-.024,.463],[-.013,-.012,.490]],
+ slots:[
+  ['Fore dorsal spines',.304,.480,1,[[0,.002],[.15,.067],[.30,.099],[.48,.075],[.69,.049],[.85,.027],[1,.001]],7],
+  ['Rear soft dorsal',.536,.714,1,[[0,.002],[.16,.049],[.31,.068],[.52,.059],[.74,.035],[.90,.016],[1,.001]],9],
+  ['Short anal with leading spines',.521,.707,-1,[[0,.002],[.17,.040],[.33,.058],[.51,.048],[.73,.030],[.90,.012],[1,.001]],9],
+ ],
+ tailRim:[[0,.114,-.520],[0,.106,-.548],[0,.079,-.544],[0,.051,-.528],[0,.024,-.514],[0,-.007,-.500],
+  [0,-.034,-.511],[0,-.059,-.526],[0,-.083,-.541],[0,-.104,-.547],[0,-.112,-.519]],
+ pectoral:[[.005,.007,-.010],[.022,.009,-.038],[.041,.005,-.081],[.049,-.012,-.136],
+  [.036,-.028,-.116],[.021,-.025,-.066],[.004,-.011,-.018]],
+ pelvic:[[.004,-.007,-.013],[.017,-.024,-.039],[.028,-.031,-.083],
+  [.015,-.022,-.064],[.005,-.012,-.020]],
+});
+
 export const coastalSilverProfiles=Object.freeze({
  'sand-whiting':whiting,scad,sardine,'flathead-mullet':flatheadMullet,'japanese-barracuda':japaneseBarracuda,'great-barracuda':greatBarracuda,
  'bigeye-scad':bigeyeScad,'atlantic-herring':atlanticHerring,'japanese-anchovy':japaneseAnchovy,
  'silver-stripe-round-herring':roundHerring,capelin,bonefish,
- 'gizzard-shad':gizzardShad,haddock,whiting:atlanticWhiting,
+ 'gizzard-shad':gizzardShad,haddock,whiting:atlanticWhiting,'striped-cardinalfish':stripedCardinalfish,
 });
