@@ -544,6 +544,7 @@ const leadMarkDistance=(a,b)=>Math.hypot(Globe.dx(a.x-b.x),a.z-b.z);
 
 // The sounding lead can be recovered and cast again. Bearings are worked out
 // afresh from the rail, so a saved sounding denotes a place, not an aim angle.
+const soundingOnShore=Symbol('sounding-on-shore');
 const FishingLead={
   stage:null, marks:[], depth:0, elapsed:0,
   get progress() { return clamp(this.elapsed/this.duration,0,1); },
@@ -569,7 +570,7 @@ const FishingLead={
     const f=Fishing;
     if (f.phase!=='ready' || f.pendingCast || f.held) return;
     const mark=f.castPoint();
-    if (!f.overWater(mark)) { f.castError='测点在岸上。请把落点移到水面。'; FishingHUD.update(0); return; }
+    if (!f.overWater(mark)) { f.castError=soundingOnShore; FishingHUD.update(0); return; }
     this.mark=mark; this.depth=0; this.measured=false; this.bedY=null;
     this.chartBedY=Islands.chartDepth(mark.x,mark.z);
     f.castError=''; f.angle=FishingStation.bearing; f.target={...mark}; f.distance=f.plannedRange;
@@ -948,7 +949,10 @@ const FishingHUD = {
     }
     byId('fish-reading').textContent=reading;
     const empty=ready && Fishing.outOfBait;
-    const message = ready ? Fishing.castError || (Fishing.measuringCast ?
+    // A rejected sounding is about the planned point, not a persistent cast failure.
+    if (ready && Fishing.castError===soundingOnShore && Fishing.overWater(Fishing.castPoint())) Fishing.castError='';
+    const castError=Fishing.castError===soundingOnShore?'测点在岸上。请把落点移到水面。':Fishing.castError;
+    const message = ready ? castError || (Fishing.measuringCast ?
       '预计落点 '+Fishing.plannedRange.toFixed(1)+' 米 · 松手送竿' : empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : (display==='wait' || retrieving) ? fishingWaterMessage() : Fishing.message;
     byId('fish-message').textContent = S.clockSlowed ? message+' 帧率过低，动作暂时放慢。' : message;
     byId('fish-sound-row').hidden=!ready;
