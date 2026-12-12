@@ -771,7 +771,9 @@ const Fishing = {
     }
     if (this.method==='float' && !this.interest) this.message='等浮漂沉稳没入，再扬竿。';
     const near=this.nearness(), school=this.school;
-    const affinity=school?.species.food.includes(this.baitId) || (school?.predator && this.baitId==='live-scad') ? 1.20 : .90;
+    // Only boost the bite rate for nearby fish that can take the current bait.
+    const affinity=near>0 && (feed.pool.includes(school.species) || feed.pool.includes(school.predator))
+      ? lerp(.90,1.20,near) : .90;
     let attraction=this.method==='bottom' && this.bottomState==='rolling'?.56:1;
     if (this.method==='lure') {
       if (this.baitId==='popper') {
