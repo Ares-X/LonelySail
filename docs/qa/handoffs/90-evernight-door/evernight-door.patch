@@ -1,0 +1,216 @@
+diff --git a/src/render/passes/vessels.js b/src/render/passes/vessels.js
+--- a/src/render/passes/vessels.js
++++ b/src/render/passes/vessels.js
+@@ -8,8 +8,9 @@
+ import { Waves } from '../../world/waves.js';
+ import { Sky } from '../../world/sky.js';
+ import { MeshBuilder } from '../../vessels/geometry.js';
+ import { CabinFittings } from '../../vessels/cabin-fitout.js';
++import { currentCabinDoor } from '../../vessels/cabin-door.js';
+ import { Shipyard, drawRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
+ import { DeckWash } from '../../vessels/deck-wash.js';
+ import { RigStrain } from '../../vessels/rig-strain.js';
+ import { waterplanes } from '../../vessels/hull-dynamics.js';
+@@ -146,8 +147,15 @@
+     draw(P,parts.hull,render,end,hullCount-end);
+   } else draw(P,parts.hull,render,0,hullCount);
+   if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
+   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
++  if (parts.cabinDoor) {
++    const pose=currentCabinDoor(parts.cabinDoor,state);
++    // Rigid joinery, not a mast. Colour, mirrored and caster draws share the same pose.
++    setU(P,'uModel',pose.model);
++    draw(P,parts.cabinDoor.mesh,render);
++    setU(P,'uModel',model);
++  }
+   if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
+   const cargo=state===Boat && Ledger.state?.freight.cargo;
+   if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && Activity.survival!=='wrecked') {
+     const parcel=deckParcel(cargo.kind==='mail' || cargo.kind==='survey'?'mail':cargo.origin==='home'?'lens':'float');
+diff --git a/src/vessels/cabin-door.js b/src/vessels/cabin-door.js
+new file mode 100644
+--- /dev/null
++++ b/src/vessels/cabin-door.js
+@@ -0,0 +1,45 @@
++import { M4 } from '../core/math.js';
++
++// Pilot fit in ship-local metres. It is not the private V322 axis or an installed pin.
++const hinge = Object.freeze([-.53, 1.78, -6.94]);
++
++function finishCabinDoor(leaf) {
++  return Object.freeze({
++    id: 'cabin.door.port.leaf',
++    hinge,
++    mesh: leaf.build(),
++    positions: new Float32Array(leaf.p),
++  });
++}
++
++// Make one snapshot per supplied hull pose. Draw and collision consumers keep
++// this same value until the caller advances the hull or hinge simulation.
++function poseCabinDoor(part, hull, radians) {
++  let model = hull;
++  if (radians !== 0) {
++    const rotation = M4.trs([0,0,0],radians,0,0), shifted = M4.xdir(rotation,part.hinge);
++    for (let i=0;i<3;i++) rotation[12+i]=part.hinge[i]-shifted[i];
++    model=M4.mul(hull,rotation);
++  }
++  return Object.freeze({part,hull,radians,model});
++}
++
++function currentCabinDoor(part, state) {
++  const pose=state.cabinDoorPose;
++  // Never reuse world transforms from another part, preview, or hull revision.
++  return pose?.part===part && pose.hull===state.model ? pose : poseCabinDoor(part,state.model,0);
++}
++
++// Model seam for a future narrow phase, not an installed player controller.
++// The source positions have the same Float32 bytes as the mesh's location 0.
++function cabinDoorTriangles(pose) {
++  const {positions}=pose.part, triangles=[];
++  for (let i=0;i<positions.length;i+=9) {
++    const tri=[];
++    for (let j=i;j<i+9;j+=3) tri.push(M4.xform(pose.model,positions.subarray(j,j+3)));
++    triangles.push(tri);
++  }
++  return triangles;
++}
++
++export { cabinDoorTriangles, currentCabinDoor, finishCabinDoor, poseCabinDoor };
+diff --git a/src/vessels/square-riggers.js b/src/vessels/square-riggers.js
+--- a/src/vessels/square-riggers.js
++++ b/src/vessels/square-riggers.js
+@@ -3,8 +3,9 @@
+ import { pearlFinish, pearlGlass, pearlMastMaterial, pearlSideLamp, pearlYardZ } from '../shaders/vessels.js';
+ import { HULL, addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fleetDeck, fleetHalfBeam, fleetHullSection } from './hull-geometry.js';
+ import { MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel } from './geometry.js';
+ import { measureCanvas } from './sail-plan.js';
++import { finishCabinDoor } from './cabin-door.js';
+ 
+ function buildCorsair(ship) {
+   const B = new MeshBuilder(), sails = [];
+   const oak = [.156, .101, .066], tar = [.046, .040, .033], brass = [.32, .235, .135];
+@@ -253,9 +254,9 @@
+     {mesh: rudder.build(), pivot: rudderPivot, axis: 'rudder', gain: -1}
+   ]};
+ }
+ 
+-function addPearlGallery(B, ship, top) {
++function addPearlGallery(B, ship, top, cabinLeaf) {
+   const oak = [.049,.043,.038], pitch = [.024,.024,.023], carving = [.099,.078,.052];
+   const rubbed = [.173,.143,.099], iron = [.042,.045,.041], deck = [.174,.143,.108];
+   const cutWood=pearlFinish.carved;
+   const wood = vesselMaterial.planking, endwood = vesselMaterial.transom;
+@@ -355,15 +356,28 @@
+     const {length,at}=faces[i], rear=i===5, corner=i===4||i===6;
+     const quarter=i===3||i===7, bank=rear||corner||quarter;
+     const bottom=fleetDeck(ship,outline[i][1])-.085, end=fleetDeck(ship,outline[(i+1)%outline.length][1])-.085;
+     const siding=rear?endwood:wood;
+-    B.quad(at(0,bottom,-.085),at(length,end,-.085),at(length,top,-.085),at(0,top,-.085),oak,siding);
++    const opening=cabinLeaf && i===11;
++    const left=length/2-.63, right=length/2+.63;
++    if (opening) {
++      // Keep both the wall and its moulding out of the same true aperture.
++      const sill=fleetDeck(ship,-6.64)-.041, head=3.83;
++      for (const [a,b] of [[0,left],[right,length]]) {
++        B.quad(at(a,bottom,-.085),at(b,end,-.085),at(b,top,-.085),at(a,top,-.085),oak,siding);
++      }
++      B.quad(at(left,bottom,-.085),at(right,end,-.085),at(right,sill,-.085),at(left,sill,-.085),oak,siding);
++      B.quad(at(left,head,-.085),at(right,head,-.085),at(right,top,-.085),at(left,top,-.085),oak,siding);
++    } else {
++      B.quad(at(0,bottom,-.085),at(length,end,-.085),at(length,top,-.085),at(0,top,-.085),oak,siding);
++    }
+     const bands=bank?[[1.88,2.04,.17],[3.49,3.59,.15],[3.60,3.67,.23]]:[[3.56,3.65,.07]];
+-    for(const [lo,hi,d] of bands) {
+-      B.quad(at(0,lo,-.085),at(length,lo,-.085),at(length,lo,d*.70),at(0,lo,d*.70),pitch,siding);
+-      B.quad(at(0,lo,d*.70),at(length,lo,d*.70),at(length,hi-.035,d),at(0,hi-.035,d),carving,siding);
+-      B.quad(at(0,hi-.035,d),at(length,hi-.035,d),at(length,hi,d*.80),at(0,hi,d*.80),rubbed,siding);
+-      B.quad(at(0,hi,d*.80),at(length,hi,d*.80),at(length,hi,-.086),at(0,hi,-.086),oak,siding);
++    const spans=opening ? [[0,left],[right,length]] : [[0,length]];
++    for (const [a,b] of spans) for(const [lo,hi,d] of bands) {
++      B.quad(at(a,lo,-.085),at(b,lo,-.085),at(b,lo,d*.70),at(a,lo,d*.70),pitch,siding);
++      B.quad(at(a,lo,d*.70),at(b,lo,d*.70),at(b,hi-.035,d),at(a,hi-.035,d),carving,siding);
++      B.quad(at(a,hi-.035,d),at(b,hi-.035,d),at(b,hi,d*.80),at(a,hi,d*.80),rubbed,siding);
++      B.quad(at(a,hi,d*.80),at(b,hi,d*.80),at(b,hi,-.086),at(a,hi,-.086),oak,siding);
+     }
+     if(!bank) continue;
+     const sill=2.095,spring=3.10,crown=3.36;
+     if(!corner){
+@@ -470,17 +484,34 @@
+     B.cyl([railX,low+.86,-6.56],[railX,top+.70,-8.96],.063,.068,7,carving,15);
+   }
+   const fore=faces[11], center=fore.length/2, threshold=fleetDeck(ship,stations.at(-1)[0]);
+   const door=(x,y,d)=>fore.at(center+x,y,d);
+-  B.quad(door(-.59,threshold,-.03),door(.59,threshold,-.03),door(.59,4.07,-.03),door(-.59,4.07,-.03),pitch,15);
+-  for(let i=0;i<6;i++) {
+-    const x=-.53+i*.177;
+-    B.quad(door(x,threshold+.038,.006),door(x+.163,threshold+.038,.006),
+-      door(x+.163,3.93,.006),door(x,3.93,.006),i%2?carving:oak,endwood);
++  if (cabinLeaf) {
++    const slab=(lo,hi,y0,y1,outer,inner,col,mat)=>{
++      const face=d=>[door(lo,y0,d),door(hi,y0,d),door(hi,y1,d),door(lo,y1,d)];
++      const a=face(outer), b=face(inner);
++      cabinLeaf.quad(...a,col,mat); cabinLeaf.quad(...b.slice().reverse(),col,mat);
++      for(let i=0;i<4;i++){
++        const j=(i+1)%4;
++        cabinLeaf.quad(a[i],b[i],b[j],a[j],col,mat);
++      }
++    };
++    slab(-.555,.555,threshold+.048,3.768,-.030,-.050,pitch,15);
++    for(let i=0;i<6;i++) {
++      const x=-.53+i*.177;
++      slab(x*.95,(x+.163)*.95,threshold+.051,3.745,.006,-.033,i%2?carving:oak,endwood);
++    }
++  } else {
++    B.quad(door(-.59,threshold,-.03),door(.59,threshold,-.03),door(.59,4.07,-.03),door(-.59,4.07,-.03),pitch,15);
++    for(let i=0;i<6;i++) {
++      const x=-.53+i*.177;
++      B.quad(door(x,threshold+.038,.006),door(x+.163,threshold+.038,.006),
++        door(x+.163,3.93,.006),door(x,3.93,.006),i%2?carving:oak,endwood);
++    }
+   }
+   bead(fore.at,[[center-.66,threshold,.065],[center-.66,3.91,.065],[center-.45,4.11,.065],
+     [center+.45,4.11,.065],[center+.66,3.91,.065],[center+.66,threshold,.065]],.077,oak);
+-  for(const s of [-1,1]) B.cyl(door(s*.137,2.80,.011),door(s*.137,2.80,.099),.038,.052,7,rubbed,2,true);
++  for(const s of [-1,1]) (cabinLeaf || B).cyl(door(s*.137,2.80,.011),door(s*.137,2.80,.099),.038,.052,7,rubbed,2,true);
+ 
+   // A high, raked taffrail stands behind the helm. It is distinct from the
+   // broader window gallery below. Its cheeks sweep down to the quarterdeck.
+   const screen=(x,y,d=0)=>[x,y,-13.61-.235*(y-top)-d];
+@@ -1232,9 +1263,9 @@
+   }
+   const belay=[side*(shoulder(8.78)-.09),fleetDeck(ship,8.78)+1.14,8.78];
+   B.stay(belay,along(.83),.037,.034,7,hemp,2);
+ }
+-function buildBlackPearl(ship) {
++function buildBlackPearl(ship, previewCabin = false) {
+   const hull = new MeshBuilder(), rudder = new MeshBuilder();
+   const pitch=[.025,.028,.028], oak=[.064,.059,.052], edges=[.106,.098,.080];
+   const iron=[.049,.050,.052], bronze=[.146,.125,.084], shadow=[.008,.010,.011];
+   const deck=z=>fleetDeck(ship,z), half=z=>fleetHalfBeam(ship,z);
+@@ -1355,9 +1386,11 @@
+   for(const side of [-1,1]) hull.cyl([side*(half(10.37)+.035),deck(10.37)+.65,10.37],
+     spar(.84),.032,.025,6,iron,2);
+   addCapstan(hull,1.96,deck(1.96),oak,iron,bronze);
+   for(const side of [-1,1]) addPearlAnchor(hull,ship,side);
+-  const lantern=addPearlGallery(hull,ship,quarterLevel);
++  // This model contract has no official fleet/player caller. Stock stays fused.
++  const cabinLeaf=previewCabin===true && ship.id==='black-pearl' ? new MeshBuilder() : null;
++  const lantern=addPearlGallery(hull,ship,quarterLevel,cabinLeaf);
+   addPearlProw(hull,ship);
+   const {sails,flexMasts}=addPearlRig(hull,ship,tip);
+   const hub=[0,quarterLevel+.94,-8.4],pivot=[0,deck(-13)-.24,-13.09];
+   addWheelBitts(hull,hub,quarterLevel,oak,bronze);
+@@ -1365,9 +1398,10 @@
+   for(const y of [-.57,.22]){
+     hull.cyl([0,pivot[1]+y,-12.85],[0,pivot[1]+y,pivot[2]],.135,.12,8,iron,2);
+     rudder.box(-.153,y-.061,-.65,.153,y+.061,.09,iron,2);
+   }
+-  return {hull:hull.build(),sails,flexMasts,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
++  return {hull:hull.build(),sails,flexMasts,lantern,
++    ...(cabinLeaf ? {cabinDoor:finishCabinDoor(cabinLeaf)} : {}), cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
+     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
+     deckStations:{
+       bow:deckStation(1.24,deck(9.37)+forecastleRise,9.37,.17),
+       mast:deckStation(-1.37,deck(.22),.22,-1.07),
+
