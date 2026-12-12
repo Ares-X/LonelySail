@@ -2,6 +2,7 @@ import { MeshBuilder } from '../vessels/geometry.js';
 import { buildLandedCoastalSilver } from './sand-whiting-visual.js';
 import { coastalSilverProfiles } from './coastal-silver-profiles.js';
 import { buildLandedSparid, landedSparidProfiles } from './landed-sparid-visual.js';
+import { buildLandedFlatfish, landedFlatfishProfiles } from './landed-flatfish-visual.js';
 
 // Match actual species IDs, not their gameplay template. Adding a member of a
 // supported shape family is a data entry, not another branch in the renderer.
@@ -9,6 +10,7 @@ const landed=new Map();
 for(const [profiles,build] of [
   [coastalSilverProfiles,(id,near)=>buildLandedCoastalSilver(new MeshBuilder(),id,near).build()],
   [landedSparidProfiles,buildLandedSparid],
+  [landedFlatfishProfiles,buildLandedFlatfish],
 ]){
   for(const id of Object.keys(profiles))landed.set(id,{id,build,meshes:[],warming:false});
 }
