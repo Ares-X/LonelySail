@@ -3,7 +3,6 @@ const VOYAGE_FOLEY_CUES = {
   creakSoft: [0.12000000, 0.62000000, 1],
   creakLoad: [0.86000000, 0.75000000, 1],
   sailFlutter: [1.73000000, 0.34000000, 1],
-  sailFill: [2.19000000, 0.43500000, 1],
   lightSplash: [2.74500000, 0.54000000, 1],
   heavySplash: [3.40500000, 1.05500000, 1],
 };
