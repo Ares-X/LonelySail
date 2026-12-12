@@ -10,10 +10,8 @@ import { account, observer, textureBytes, vertexLayout } from './gpu-common.js';
    y-up window coordinates, WebGPU in y-down framebuffer ones, so every front face here is clockwise. The programs that
    draw to the canvas keep WebGPU's clip y (program() takes naga's flip out), so the picture is upright on GL's
    bottom-up default framebuffer; viewports and scissors on the canvas are flipped instead. */
-export function webgl2Backend(gl, shaders) {
+export function webgl2Backend({gl, glsl:shaders, floatTargets}) {
 const ext = name => gl.getExtension(name);
-// Half-float colour targets need one of these; a device with neither (none known since iOS 15) draws 8-bit targets.
-const floatTargets = !!(ext('EXT_color_buffer_float') || ext('EXT_color_buffer_half_float'));
 const floatLinear = !!ext('OES_texture_float_linear'), anisotropy = ext('EXT_texture_filter_anisotropic');
 const parallel = ext('KHR_parallel_shader_compile');
 gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -39,6 +37,7 @@ function sampler(descriptor) {
   const key = JSON.stringify(descriptor);
   if (!samplers.has(key)) {
     const s = gl.createSampler(), d = descriptor, linearMag = d.magFilter === 'linear', linearMin = d.minFilter === 'linear';
+    if (d.lodMinClamp !== undefined) gl.samplerParameterf(s, gl.TEXTURE_MIN_LOD, d.lodMinClamp);
     gl.samplerParameteri(s, gl.TEXTURE_MAG_FILTER, linearMag ? gl.LINEAR : gl.NEAREST);
     gl.samplerParameteri(s, gl.TEXTURE_MIN_FILTER, d.mipmapFilter === 'linear' ? (linearMin ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST_MIPMAP_LINEAR)
       : linearMin ? gl.LINEAR_MIPMAP_NEAREST : gl.NEAREST_MIPMAP_NEAREST);
@@ -186,7 +185,7 @@ function program(wgsl, name, {present = false} = {}) {
   const files = shaders.programs[wgsl.id], glsl = files && {vert:shaders.modules[files[0]], frag:shaders.modules[files[1]]}, flipped = 'gl_Position.yz = vec2(-gl_Position.y, gl_Position.z * 2.0 - gl_Position.w);';
   if (!glsl) throw Error(`${name}: no GLSL for shader program ${wgsl.id}`);
   if (present && !glsl.vert.includes(flipped)) throw Error(`${name}: naga's clip-space line not found`);
-  const P = {name, present, wgsl, u:{}, blocks:[], named:{}, units:{}, bound:[], handle:null,
+  const P = {name, present, wgsl, u:{}, blocks:[], named:{}, units:{}, unitCount:0, bound:[], handle:null,
     glsl:present ? {...glsl, vert:glsl.vert.replace(flipped, 'gl_Position.z = gl_Position.z * 2.0 - gl_Position.w;')} : glsl};
   for (const stage of ['vert', 'frag']) for (const b of reflect(wgsl[stage])) {
     const glslName = `_group_${b.group}_binding_${b.binding}_${stage === 'vert' ? 'vs' : 'fs'}`;
@@ -196,7 +195,8 @@ function program(wgsl, name, {present = false} = {}) {
       for (const member of b.members) (P.u[member.name] ??= []).push({block, at:member.offset >> 2, layout:member.layout});
       P.blocks.push(block);
     } else if (b.members) (P.named[b.type] ??= []).push({glslName, buffer:null});
-    else if (b.name.endsWith('_image')) (P.units[b.name.slice(0, -6)] ??= []).push({glslName});
+    // A draw can bind textures before the program finishes linking.
+    else if (b.name.endsWith('_image')) (P.units[b.name.slice(0, -6)] ??= []).push({glslName, unit:P.unitCount++});
   }
   return P;
 }
@@ -217,12 +217,11 @@ function finishLink(P) {
   }
   for (const s of P.shaders) gl.deleteShader(s);
   gl.useProgram(P.handle);
-  let point = 0, unit = 0;
+  let point = 0;
   const bindPoint = place => { place.point = point; gl.uniformBlockBinding(P.handle, gl.getUniformBlockIndex(P.handle, blockName(P, place.glslName)), point++); };
   P.blocks.forEach(bindPoint);
   for (const places of Object.values(P.named)) places.forEach(bindPoint);
   for (const places of Object.values(P.units)) for (const place of places) {
-    place.unit = unit++;
     gl.uniform1i(gl.getUniformLocation(P.handle, place.glslName), place.unit);
   }
   // std140 rounds a block up to 16 bytes, where WGSL's rule leaves a lone f32 at 4: the buffer takes GL's size.
@@ -232,7 +231,6 @@ function finishLink(P) {
     gl.bindBuffer(gl.UNIFORM_BUFFER, block.buffer);
     gl.bufferData(gl.UNIFORM_BUFFER, Math.max(size, block.bytes.byteLength), gl.DYNAMIC_DRAW);
   }
-  P.unitCount = unit;
   P.firstInstance = gl.getUniformLocation(P.handle, 'naga_vs_first_instance');
   P.linked = true;
 }
