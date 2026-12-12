@@ -105,6 +105,7 @@ function skin(S,n,stations,mouth){
  for(const [k,after] of [[0,false],[rs.length-1,true]]){
   const u=stations[k][0],tip=after?[0,stations[k][4],.5-u]:mouth;
   const q=S.v(tip,ivory,uv(u,Math.PI*.5)),ring=rs[k];
+  if(!after)S.mouthVertex=q;
   for(let i=0;i<n;i++)S.tri(q,ring[i],ring[i+1],!after);
  }
 }
@@ -244,7 +245,7 @@ return function buildBatches(near){
 };
 }
 
-const whiting=coastalSilverProfiles['sand-whiting'],whitingRecipe=silverRecipe(whiting),origin=whitingRecipe.anchors.mouth;
+const whiting=coastalSilverProfiles['sand-whiting'],whitingRecipe=silverRecipe(whiting);
 const whitingBatches=makeSilverBatches(whiting,whitingRecipe);
 const silverBuilders=new Map([['sand-whiting',whitingBatches]]);
 function silverBatches(id,near){
@@ -339,5 +340,6 @@ export function buildFightingWhiting(near){
   }
   g.computeVertexNormals();
  }
- return {index,views,lip:origin,pose};
+ // The body batch occupies the first indexed positions of the combined mesh.
+ return {index,views,mouth:batches[0].mouthVertex,pose};
 }
