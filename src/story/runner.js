@@ -9,6 +9,7 @@ import { StoryEvents } from './events.js';
 import { StoryDialogue } from './dialogue.js';
 import { StoryCutscene } from './cutscene.js';
 import { readTag } from './commands.js';
+import { toast } from '../ui/dom.js';
 import { Treasury } from '../harbour/treasury.js';
 
 // Runs story content (content/story/*.ink, compiled at build time). An event picks at most
@@ -47,7 +48,7 @@ export const StoryRunner={
     ink.BindExternalFunction('weather',()=>weatherWord(),true);
     ink.BindExternalFunction('ship',()=>Boat.ship.id,true);
     StoryEvents.listen((type,subject)=>this.hear(type,subject));
-    StoryDialogue.init();
+    StoryDialogue.init(id=>Ledger.loaded && Boolean(this.pick('talk',id)));
     if (this.preview) this.start(this.preview.knot);
   },
   // Events that arrive while a passage runs wait their turn, in order.
@@ -87,22 +88,25 @@ export const StoryRunner={
   async advance() {
     const run=this.run, lines=[], rewards=[];
     run.learned.clear(); run.heard.clear();
+    const finished=[];
     while (this.ink.canContinue) {
       const text=this.ink.Continue().trim(), commands=[];
       for (const tag of this.ink.currentTags) {
         const command=readTag(tag);
         if (!command) continue;
-        if (command.name==='reward') rewards.push(command); else commands.push(command);
+        if (command.name==='reward') rewards.push(command);
+        else if (command.name==='finish') finished.push(command.args[0]);
+        else commands.push(command);
       }
       lines.push({text,commands});
     }
     await this.commit(run,rewards);
-    this.present(lines,this.ink.currentChoices.map(choice=>choice.text));
+    this.present(lines,this.ink.currentChoices.map(choice=>choice.text),finished);
   },
   // A stretch with nothing to read (a hidden event that only records facts) shows nothing.
-  present(lines,choices) {
+  present(lines,choices,finished) {
     if (!choices.length && !lines.some(line=>line.text)) { this.end(); return; }
-    StoryDialogue.show(lines,choices,{answer:index=>this.choose(index),finish:()=>this.end(),
+    StoryDialogue.show(lines,choices,{answer:index=>this.choose(index),finish:()=>this.finish(finished),
       wait:(type,subject,resume)=>{ this.awaited={type,subject,resume}; }});
   },
   commit(run,rewards) {
@@ -119,6 +123,18 @@ export const StoryRunner={
   choose(index) {
     this.ink.ChooseChoiceIndex(index);
     return this.advance();
+  },
+  async finish(finished) {
+    const {knot}=this.run;
+    if (finished.length && !this.preview) {
+      StoryCutscene.restore();
+      try {
+        await Ledger.change(draft=>{
+          for (const fact of finished) storyRecord.learn(draft.story,fact,'ink:'+knot);
+        });
+      } catch (error) { toast('剧情未存档 · '+error.message); }
+    }
+    this.end();
   },
   end() {
     this.run=null; this.awaited=null; this.preview=null;

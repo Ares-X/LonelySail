@@ -6,6 +6,8 @@ export const storyCommands={
   // `# reward: coins 20 met_zhou` pays 20 silver the first time the captain learns met_zhou,
   // in the same transaction. The fact is the receipt: replaying the passage pays nothing.
   reward:['coins','amount','fact'],
+  // Record the fact once the player closes the last stretch.
+  finish:['fact'],
   // `# speaker: zhou` gives this line and the ones after it to a person in world.json, with
   // their portrait; `# speaker: -` returns to narration.
   speaker:['person'],

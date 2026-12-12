@@ -119,7 +119,7 @@ test('only the rehearsal started at the keeper uses the scripted scad cutscene',
 
 test('the game build does not compile the test script', () => {
   const game = storyContent();
-  assert.deepEqual(game.triggers, []);
+  assert.deepEqual(game.triggers.map(trigger=>trigger.knot), ['prologue_pier','prologue_resume_with_amos']);
   assert.deepEqual(game.places, []);
 });
 
