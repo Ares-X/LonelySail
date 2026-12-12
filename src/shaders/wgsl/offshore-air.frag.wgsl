@@ -13,6 +13,7 @@ struct gl_DefaultUniformBlock {
     uCloudWind: vec2<f32>,
     uNight: f32,
     uSkyFog: f32,
+    uMarchSteps: i32,
 }
 
 struct FragmentOutput {
@@ -181,7 +182,7 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
     rainLight = (((fill * vec3<f32>(0.072f, 0.086f, 0.105f)) + (unnamed.uFogCol * 0.13f)) + (direct * (0.01f + (0.17f * pow(max(0f, dot((*rayDirection), lightDir)), 5f)))));
     surfaceWind = min(length(unnamed.uCloudWind), 1.4f);
     // Fixed cell-local steps keep optical thickness independent of the cell radius.
-    stepLength = ((farT - nearT) / 56f);
+    stepLength = ((farT - nearT) / f32(unnamed.uMarchSteps));
     samplePoint = (eye + ((*rayDirection) * (nearT + (0.5f * stepLength))));
     stride = ((*rayDirection) * stepLength);
     let entryPlane = (basis * samplePoint.xz);
@@ -198,7 +199,7 @@ fn integrateRainCell(rayDirection: ptr<function, vec3<f32>>, showerCell: ptr<fun
     light = vec3<f32>(0f, 0f, 0f);
     sampleIndex = 0i;
     loop {
-        if (sampleIndex < 56i) {
+        if (sampleIndex < unnamed.uMarchSteps) {
             cloudBase = (0.66f + (0.1f * samplePoint.x));
             cloud = 0f;
             cloudDepth = 0f;
