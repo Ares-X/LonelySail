@@ -710,6 +710,7 @@ const FishingHUD = {
       Fishing.actionDown(); Fishing.actionUp(true); this.update(0);
     };
     byId('fish-float-depth').onchange = e => { Fishing.floatSetting=Number(e.target.value); };
+    byId('fish-float-weight').onchange = e => { Fishing.heavyFloat=e.target.value==='heavy'; };
     const assistKey=voyageProgressPrefix()+'fishing-line-assist';
     Fishing.lineAssist=readLocal(assistKey)==='on';
     byId('fish-line-assist').onchange=e=>{
@@ -764,6 +765,8 @@ const FishingHUD = {
     select('fish-rod', Fishing.rods.filter(rod=>!rod.price || Ledger.state?.fishMarket.rods.includes(rod.id)), Fishing.rodId);
     select('fish-bait', Fishing.baits.filter(bait => Fishing.baitFits(bait,Fishing.method)), Fishing.baitId);
     byId('fish-float-fitting').hidden=Fishing.method!=='float';
+    byId('fish-float-weight-fitting').hidden=Fishing.method!=='float';
+    byId('fish-float-weight').value=Fishing.heavyFloat?'heavy':'standard';
     byId('fish-float-depth').value=String(Fishing.floatSetting);
     byId('fish-line-assist').value=Fishing.lineAssist?'on':'off';
     byId('fish-bottom-fitting').hidden=Fishing.method!=='bottom';
