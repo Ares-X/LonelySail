@@ -1,6 +1,7 @@
 import {BufferGeometry, Color, Float32BufferAttribute, Group, Matrix3, Object3D, Vector3} from 'three';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { buildFishSkeleton } from './fish-visual-skeleton.js';
+import { fishCoat } from './fish-coat.js';
 
 const PI=Math.PI,TAU=2*PI;
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -25,11 +26,13 @@ const cutlassfish={
   anchors:{mouth:[0,0,.475],jaw:[0,-.017,.475-.092],tail:[0,0,-.525]},
   fins:{dorsal:{range:[.121,.956]},pectoral:{seat:[.167,1.69]}},
   tail:{midlineSteps:96},
+  paint:{pearl:'#82949b',exposed:'#587887',back:'#2c4658',sheen:'#b4c1c6'},
 };
 export const landedRibbonProfiles=Object.freeze({cutlassfish});
 
 export function buildLandedRibbon(id,near){
-const {sections:rows,lod,anchors,fins,tail}=buildFishSkeleton(landedRibbonProfiles[id],near);
+const recipe=landedRibbonProfiles[id],bodyCoat=fishCoat.ribbon(recipe.paint);
+const {sections:rows,lod,anchors,fins,tail}=buildFishSkeleton(recipe,near);
 const NOSE=anchors.mouth[2],[FIN0,FIN1]=fins.dorsal.range;
 // Ribbon stations use smooth monotone interpolation to preserve the long
 // taper, on the same section and LOD inputs the other strategies consume.
@@ -51,24 +54,6 @@ function section(u,angle){
   // Add an orbital recess on the lateral face, not an oversized spherical eye.
   const depression=.0022*(1-sstep(.59,1.12,insideEye(u,y)))*sstep(.67,.96,Math.abs(s));
   return [Math.sign(s)*Math.max(0,Math.abs(s)*w-depression),y,NOSE-u];
-}
-function skin(u,angle,y){
-  const q=Math.cos(angle), side=Math.abs(Math.sin(angle));
-  const pearl=new Color('#82949b'), steel=new Color('#2c4658'), exposed=new Color('#587887');
-  pearl.lerp(exposed,.75*sstep(-.91,-.13,q)).lerp(steel,.78*sstep(.21,.79,q));
-  // A narrow lateral gradient, kept secondary to the longitudinal specular response.
-  // It is present in linear vertex colour even if the native preview cannot use anisotropy.
-  const roll=q+.12+.035*Math.sin(5.6*u);
-  const coat=side*side*(1-sstep(.022,.193,Math.abs(roll)));
-  pearl.lerp(new Color('#b4c1c6'),.28*coat*sstep(.07,.20,u)*(1-.58*sstep(.75,.99,u)));
-  // This line starts above the gill, then turns down before running close to the belly.
-  const line=lerp(.49,-.70,sstep(.14,.272,u));
-  pearl.multiplyScalar(1-.16*side*(1-sstep(.022,.093,Math.abs(q-line)))*sstep(.126,.145,u)*(1-sstep(.92,.99,u)));
-  // Concave lower operculum, not a painted bright arc around the whole eye.
-  const gill=.154-.028*sstep(.14,-.79,q);
-  pearl.multiplyScalar(1-.31*side*(1-sstep(.0013,.0043,Math.abs(u-gill)))*sstep(-.9,-.62,q)*(1-sstep(.55,.80,q)));
-  if(u<.135) pearl.multiplyScalar(lerp(.75,1,sstep(.81,1.21,insideEye(u,y))));
-  return pearl;
 }
 // The author surface is kept indexed and folded into one native tackle
 // draw. No preview material, UV texture, or second Three render pass.
@@ -92,7 +77,10 @@ function body({rings,sides},place){
     const t=i/rings,u=lerp(p,1,t<.36?.58*t:.2088+(t-.36)*(.7912/.64));
     for(let j=0;j<sides;j++){
       const theta=j*TAU/sides,xyz=section(u,theta);
-      s.add(place(NOSE-xyz[2],xyz[0],xyz[1]),skin(u,theta,xyz[1]));
+      const tint=bodyCoat(u,Math.cos(theta),Math.abs(Math.sin(theta)));
+      // The orbital shadow follows the actual recessed eye geometry.
+      if(u<.135)tint.multiplyScalar(lerp(.75,1,sstep(.81,1.21,insideEye(u,xyz[1]))));
+      s.add(place(NOSE-xyz[2],xyz[0],xyz[1]),tint);
     }
   }
   // Close onto the real upper lip and the single pointed tail. Neither is
