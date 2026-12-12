@@ -1,0 +1,197 @@
+// Exercise the real lesson menu, cast and ledger with the browser's diagnostic clock.
+'use strict';
+const assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+const {resolve}=require('node:path');
+const {launchBrowser}=require('./browser.cjs');
+const {qaGamePath}=require('./qa-build.cjs');
+const {waitForVoyageFrame}=require('./game-ready.cjs');
+
+const base=pathToFileURL(resolve(process.argv[2] || qaGamePath())).href;
+const hint='#fish-first-bite';
+const entry='#fish-lesson-start';
+const learned=page=>page.evaluate(()=>!!sailQA.Ledger.state.story.facts.fishing_first_swallow);
+const selections={
+  float:{scene:'fishing-ledge',bait:'shrimp'},
+  lure:{scene:'flying-fish',bait:'spoon'},
+  bottom:{scene:'fishing-ledge',bait:'shrimp'}
+};
+
+async function open(page,method,flags='') {
+  await page.goto(base+'?scene='+selections[method].scene+'&seed=31'+flags);
+  await waitForVoyageFrame(page);
+  if (!await page.evaluate(()=>sailQA.underway)) await page.locator('#launch').click();
+  await page.evaluate(()=>{sailQA.running=false;return sailQA.Ledger.ready;});
+}
+async function guide(page) {
+  await page.keyboard.press('h');
+  await page.locator('#help-tabs [data-manual=living]').click();
+}
+async function rig(page,method,lesson) {
+  if (lesson) {await guide(page); await page.locator(entry).click();}
+  else await page.locator('#fish-open').click();
+  await page.locator('#fish-kit').click();
+  await page.locator('#fish-method-'+method).click();
+  await page.locator('#fish-bait').selectOption(selections[method].bait);
+  await page.locator('#fish-kit-done').click();
+  await page.evaluate(method=>{
+    if(method==='bottom') return;
+    sailQA.Weather.paused=true;
+    sailQA.Weather.hour=12.3;
+    sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风'));
+    sailQA.Fishing.findSchool();
+  },method);
+  if (method==='bottom') for(let i=0;i<6;i++) await page.locator('#fish-left').click();
+}
+async function contact(page,method,completed=false) {
+  await page.locator('#fish-action').click();
+  await page.waitForFunction(()=>sailQA.Fishing.phase==='cast' && !sailQA.Fishing.pendingCast);
+  const phase=await page.evaluate(()=>{
+    for(let i=0;i<150 && sailQA.Fishing.phase==='cast';i++) sailQA.step(1/30);
+    return sailQA.Fishing.phase;
+  });
+  assert.equal(phase,method==='lure'?'retrieve':'wait');
+  if(method==='bottom') {
+    assert.equal(await page.evaluate(()=>sailQA.Fishing.bottomState),'sinking');
+    assert.equal(await page.locator(hint).isVisible(),false,'沉铅不会触发教学');
+  }
+  if(method==='lure') {
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.down('Space');
+  }
+  const cue=await page.evaluate(()=>{
+    for(let i=0;i<1800 && !sailQA.Fishing.takeCue() && ['wait','retrieve'].includes(sailQA.Fishing.phase);i++) sailQA.step(1/30);
+    return sailQA.Fishing.takeCue();
+  });
+  assert.ok(cue && !cue.ready,method+' needs a real contact before the fish commits');
+  assert.equal(await page.locator(hint).isVisible(),false,'试饵不会显示教学提示');
+  assert.equal(await learned(page),completed);
+}
+async function swallow(page,duplicate=false) {
+  const bite=await page.evaluate(duplicate=>{
+    const f=sailQA.Fishing;
+    const commit=f.commitTake;
+    if(duplicate) f.commitTake=function(){commit.call(this);commit.call(this);};
+    try{
+      for(let i=0;i<150 && f.take && f.phase!=='bite';i++) sailQA.step(1/30);
+      return {phase:f.phase,method:f.catchFish?.bite.method,fish:f.catchFish?.species.name};
+    }finally{f.commitTake=commit;}
+  },duplicate);
+  assert.equal(bite.phase,'bite',JSON.stringify(bite));
+  return bite;
+}
+async function oldSave(page) {
+  await page.evaluate(async()=>{
+    const {Ledger}=sailQA;
+    await Ledger.change(draft=>{draft.coins=137;});
+    const saved=structuredClone(Ledger.state);
+    delete saved.story;
+    await new Promise((done,reject)=>{
+      const tx=Ledger.transaction('readwrite');
+      tx.objectStore('accounts').put(saved,'captain');
+      tx.oncomplete=done;tx.onabort=()=>reject(tx.error);
+    });
+  });
+}
+
+(async()=>{
+  const browser=await launchBrowser();
+  const errors=[];
+  const newPage=async()=>{
+    const page=await browser.newPage({viewport:{width:1000,height:680},offline:true});
+    page.on('pageerror',error=>errors.push(error.message));
+    return page;
+  };
+  try{
+    const results=[];
+    for(const method of Object.keys(selections)){
+      const page=await newPage();
+      await open(page,method);
+      if(method==='float'){
+        await oldSave(page);
+        await open(page,method,'&lang=en');
+        assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),137);
+      }
+      await rig(page,method,false);
+      await contact(page,method);
+      const ordinary=await swallow(page);
+      assert.equal(await page.locator(hint).isVisible(),false);
+      assert.equal(await learned(page),false);
+      await open(page,method);
+      await rig(page,method,true);
+      await contact(page,method);
+      await page.evaluate(()=>{
+        const target=document.getElementById('fish-first-bite');
+        window.lessonDisplays=0;
+        new MutationObserver(records=>{
+          window.lessonDisplays+=records.filter(record=>record.oldValue!==null).length;
+        }).observe(target,{attributes:true,attributeOldValue:true,attributeFilter:['hidden']});
+      });
+      const taught=await swallow(page,true);
+      await page.locator(hint).waitFor({state:'visible'});
+      await page.waitForFunction(()=>!!sailQA.Ledger.state.story.facts.fishing_first_swallow);
+      const text=await page.locator(hint).innerText();
+      assert.match(text,method==='float'?/漂尖/:method==='lure'?/拟饵/:/回弹/);
+      assert.equal(await page.evaluate(()=>window.lessonDisplays),1,'重复真咬只显示一次');
+      if(method==='float'){
+        await page.evaluate(()=>sailQA.warm(4));
+        await page.locator('#fish-action').click();
+        await contact(page,method,true);
+        await swallow(page);
+        assert.equal(await page.locator(hint).isVisible(),false);
+        assert.equal(await page.evaluate(()=>window.lessonDisplays),1,'同次教学再次吞饵也不展示');
+      }
+      await page.keyboard.press('Escape');
+      assert.equal(await page.locator(hint).isVisible(),false);
+      await open(page,method,'&lang=en');
+      await guide(page);
+      assert.ok(await page.locator(entry).isDisabled());
+      assert.equal(await page.locator(entry).innerText(),'已完成咬口教学');
+      results.push({method,ordinary,taught,text});
+      await page.close();
+    }
+    for(const flags of ['&practice=trial','&test']){
+      const page=await newPage();
+      for(const method of Object.keys(selections)){
+        await open(page,method,flags);
+        await guide(page);
+        assert.equal(await page.locator(entry).isVisible(),false);
+        await page.keyboard.press('Escape');
+        await rig(page,method,false);
+        await contact(page,method);
+        await swallow(page);
+        assert.equal(await page.locator(hint).isVisible(),false);
+        assert.equal(await learned(page),false);
+      }
+      await page.close();
+    }
+    const page=await newPage();
+    await open(page,'float');
+    await rig(page,'float',true);
+    await contact(page,'float');
+    await page.keyboard.press('Escape');
+    assert.equal(await learned(page),false);
+    await open(page,'float');
+    await rig(page,'float',true);
+    await contact(page,'float');
+    await page.evaluate(()=>{
+      const schema=sailQA.Ledger.schema, prepare=schema.prepareWrite;
+      schema.prepareWrite=function(draft,store){
+        if(draft.story.facts.fishing_first_swallow) throw Error('教学写入测试中断');
+        return prepare.call(this,draft,store);
+      };
+    });
+    await swallow(page);
+    await page.locator(hint).waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.getElementById('toast').textContent.includes('教学写入测试中断'));
+    assert.equal(await learned(page),false);
+    await open(page,'float');
+    await rig(page,'float',true);
+    await contact(page,'float');
+    await swallow(page);
+    await page.waitForFunction(()=>!!sailQA.Ledger.state.story.facts.fishing_first_swallow);
+    await page.close();
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify({methods:results,practiceAndTest:true,legacy:true,abortAndReentry:true}));
+  }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
