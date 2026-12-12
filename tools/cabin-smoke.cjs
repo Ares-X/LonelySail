@@ -39,7 +39,7 @@ async function lightSample(page){
     await enter(page);
     await page.waitForFunction(()=>sailQA.CabinFittings.lantern.mesh && sailQA.CabinFittings.spyglass.mesh);
     await page.waitForFunction(()=>sailQA.Snd.ctx?.state==='running');
-    assert.ok(await page.evaluate(()=>sailQA.Snd.detailFoleyReady),'the roof recording is available offline');
+    assert.ok(await page.evaluate(()=>sailQA.Snd.cabinRain.buffer.numberOfChannels===2),'stereo roof rain is available offline');
     const voyage=await page.evaluate(initial=>{
       const points=[];
       for(let i=0;i<65;i++){sailQA.step(1/60);points.push(sailQA.Cam.pos.slice());}
@@ -57,7 +57,7 @@ async function lightSample(page){
     assert.ok(voyage.local.every((v,i)=>Math.abs(v-voyage.desired[i])<.001));
     assert.ok(voyage.dx>.25 && voyage.progress>1 && voyage.rain>.8);
     assert.ok(voyage.furthestJump<1.8,JSON.stringify(voyage));
-    await page.waitForFunction(()=>sailQA.Snd.cabinRain.source?.buffer===sailQA.Snd.foley.rainCabin && sailQA.Snd.cabinRain.gain.value>.18);
+    await page.waitForFunction(()=>sailQA.Snd.cabinRain.source?.buffer===sailQA.Snd.cabinRain.buffer && sailQA.Snd.cabinRain.gain.value>.18);
     const lit=await lightSample(page);
     await page.locator('#cabin-lamp').click();
     const unlit=await lightSample(page);

@@ -13,12 +13,13 @@ async function hear({turnAt, kind}) {
   try {
     window.AudioContext=function(){return offline;};
     Snd.init();
-    if (!(await Snd.foleyReady) || !(await Snd.detailFoleyReady)) throw Error('thunder recordings did not decode');
+    // Weather is available even before unrelated ship recordings finish decoding.
   } finally { window.AudioContext=original; }
   Snd.setVol(0,.8);
   const eye=Storm.listener(), strike={x:eye.x+686,z:eye.z,delay,level:.9,kind,strokes:[[0,1]]};
   Cam.view[0]=1; Cam.view[8]=0;
-  if (kind) Storm.playThunder(strike,delay);
+  if (kind==='story') Snd.thunder(delay,.9,()=>0);
+  else if (kind) Storm.playThunder(strike,delay);
   // Pause the offline renderer at a known sample. The camera update is the same one Snd.update() consumes.
   const paused=offline.suspend(Math.abs(turnAt)), done=offline.startRendering();
   await paused;
@@ -68,7 +69,8 @@ async function go() {
     const roll=await sample('roll',-3);
     assert.ok(roll.headDb>4 && roll.lateDb< -4,
       'after turning during a sustained roll, the same lightning channel must sound on the other side');
-    for (const event of [...measurements,roll]) {
+    const story=await sample('story',1);
+    for (const event of [...measurements,roll,story]) {
       assert.deepEqual(event.draws,control.draws,'playing or steering thunder advanced the shared voyage sequence');
     }
     // The PCM probes need no visible controls; the interactive departure uses a real desktop viewport.
