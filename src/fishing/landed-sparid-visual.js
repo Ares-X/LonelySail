@@ -1,6 +1,7 @@
 import {BufferGeometry,Color,Float32BufferAttribute,Group,Matrix3,Object3D,SphereGeometry,Vector3} from 'three';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
 import {buildFishSkeleton, sampleFishSection} from './fish-visual-skeleton.js';
+import {fishCoat} from './fish-coat.js';
 // Two adult forks and a common continuous-dorsal hull; native landed view only.
 const blackStations=[
  // z, halfwidth, dorsal radius, ventral radius, axis y.
@@ -48,6 +49,7 @@ const lods=[
  {sides:12,jawSides:8,keep:(i,n)=>i<5||i===7||i===9||i===n-1||i%2===0},
 ];
 const [dark,flank,belly,gill,rayDark,dullFin,warmFin]=PROFILE.palette.map(C);
+const bodyCoat=fishCoat.sparid(dark,flank,belly);
 
 function skin(rows,z,t,out=0){
  const [,w,h,v,y]=sampleFishSection(rows,z), a=Math.sin(t),b=Math.cos(t);
@@ -90,12 +92,6 @@ function bindPelvicSocket(rows,nBody,g,z,phase){
   target.addScaledVector(normal.normalize(),-socketDepth);
  };
 }
-function fishPigment(z,t){
- const up=Math.cos(t),shoulder=smooth(.11,.30,z)*(1-smooth(.31,.44,z))*smooth(-.12,.30,up);
- return flank.clone().lerp(belly,1-smooth(-.96,-.14,up))
-  .lerp(dark,lerp(smooth(.035,.96,up),1,.15*shoulder));
-}
-
 function geom(p,i,c,uv,name){
  const g=new BufferGeometry();g.name=name;g.setAttribute('position',new Float32BufferAttribute(p,3));
  g.setAttribute('color',new Float32BufferAttribute(c,3));if(uv)g.setAttribute('uv',new Float32BufferAttribute(uv,2));
@@ -105,7 +101,8 @@ function body(rows,n,name,mouth=null){
  const p=[],c=[],uv=[],i=[];
  for(const [z] of rows)for(let j=0;j<n;j++){
   const t=j/n*tau;
-  p.push(...skin(rows,z,t));c.push(...fishPigment(z,t).toArray());uv.push((z+.412)/.912,.5+.5*Math.cos(t));
+  const up=Math.cos(t);
+  p.push(...skin(rows,z,t));c.push(...bodyCoat(z,up).toArray());uv.push((z+.412)/.912,.5+.5*up);
  }
  for(let r=0;r<rows.length-1;r++)for(let j=0;j<n;j++){
   const a=r*n+j,b=r*n+(j+1)%n;i.push(a,b,a+n,b,b+n,a+n);
@@ -282,7 +279,7 @@ return function build(near){
    // tracing an opaque constant-width stripe on top of the fish.
    for(const [d,h,shade] of [[.002+.008*wave,.0001,.98],[.0005,relief,1.014],[0,.00022,.93]]){
     ps.push(...flankOnBody(rows,nBody,z+d,t,h));
-    cl.push(...fishPigment(z+d,t).multiplyScalar(shade).toArray());
+    cl.push(...bodyCoat(z+d,Math.cos(t)).multiplyScalar(shade).toArray());
    }
    if(j)for(let k=0;k<2;k++){const i=(j-1)*3+k;is.push(i,i+1,i+3,i+1,i+4,i+3);}
   }
