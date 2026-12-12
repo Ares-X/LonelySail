@@ -34,7 +34,13 @@ function distribution({sites,phases,day}) {
     const daylight=phases.map(t=>{
       const w=Weather.forecastAt(x,z,t,12);
       let hours=0;
-      for(let i=0;i<96;i++){Sky.sampleSun(w,(i+.5)/4); if(Sky.sunDir[1]>0)hours+=.25;}
+      const skyWeather={...Weather.cur,solarSeason:w.solarSeason};
+      for(let i=0;i<96;i++){
+        Sky.update(skyWeather,(i+.5)/4);
+        // The higher body drives both the shadow map and the ocean highlights.
+        if(!(Sky.sunDir[1]*Sky.moonDir[1]<=0))throw Error(id+' inconsistent sun and moon at '+t+' / '+i);
+        if(Sky.sunDir[1]>0)hours+=.25;
+      }
       return hours;
     });
     let largestStep=0;
@@ -44,6 +50,7 @@ function distribution({sites,phases,day}) {
       largestStep=Math.max(largestStep,Math.abs(a.solarSeason-b.solarSeason));
     }
     Waves.originX=x0-Boat.x; Waves.originZ=z0-Boat.z; S.wt=wt;
+    Sky.update(Weather.cur,Weather.hour);
     let coastStep=0;
     for(let i=0;i<120;i++){
       const zz=z+(i-60)*64;
