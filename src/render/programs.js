@@ -1,4 +1,4 @@
-import { graphics } from './context.js';
+import { graphics, webkitEngine } from './context.js';
 import { program as wgslProgram } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
 
@@ -70,8 +70,9 @@ const PR = {
   turtle: make('three-turtle', 'turtle', {unfilterable:['boneTexture']}),
 };
 
-// Both water pipelines use the same vertex displacement, uniforms and bind groups.
-if (graphics.api === 'webgpu') {
+// On iOS WebKit the separate depth and equal-depth colour passes leave clear pixels in the sea (#633).
+// The default main entry shades and clips the hull in a single draw.
+if (graphics.api === 'webgpu' && !webkitEngine) {
   PR.ocean.fragmentEntry = 'waterColor';
   PR.oceanDepth = {...PR.ocean, name:'ocean depth', fragmentEntry:'waterDepth', pipelines:new Map()};
 }
