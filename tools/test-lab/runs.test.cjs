@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {createRun, nextPass, start, settle, expire, cancel, complete, offlineMs} = require('./runs.cjs');
+const {fixedRender, renderMismatch, createRun, nextPass, start, settle, expire, cancel, complete, offlineMs} = require('./runs.cjs');
 
 const run = (id = 'r1') => createRun({id, devices:['razer', 'iphone'], scenarios:['calm', 'storm'], backends:['webgpu', 'webgl2'],
   seconds:10, build:null, now:0});
@@ -39,4 +39,25 @@ test('a late report cannot overwrite a timeout or cancellation', () => {
   assert.equal(pass.status, 'cancelled');
   assert.equal(expire([r], seen, offlineMs * 10).length, 0);
   assert.ok(complete(r));
+});
+
+test('fixed resolution defaults to high, and invalid sizes or presets cannot queue', () => {
+  assert.equal(fixedRender(undefined, undefined), undefined);
+  assert.deepEqual(fixedRender(undefined, '3840x2160'), {profile:'high', scale:1, size:[3840, 2160]});
+  assert.deepEqual(fixedRender('medium'), {profile:'medium', scale:.9});
+  assert.throws(() => fixedRender('auto'), /quality/);
+  assert.throws(() => fixedRender('high', '3840x0'), /dimensions/);
+  assert.throws(() => fixedRender('high', '4K'), /WIDTHxHEIGHT/);
+});
+
+test('a fixed run detects lower targets and any drawn frame using other settings', () => {
+  const request = fixedRender('high', '2560x1440');
+  const render = {quality:'manual:1', profile:'high', canvas:[2560, 1440], targets:[2560, 1440]};
+  const sampled = {draws:1, width:2560, height:1440, quality:'manual:1'};
+  assert.deepEqual(renderMismatch(undefined, undefined, []), []);
+  assert.deepEqual(renderMismatch(request, render, [sampled]), []);
+  assert.match(renderMismatch(request, {...render, targets:[1280, 720]}, [sampled])[0], /targets were 1280×720/);
+  assert.match(renderMismatch(request, render, [sampled, {...sampled, width:1280}])[0], /during frame capture/);
+  assert.match(renderMismatch(request, {...render, profile:'low'}, [sampled])[0], /manual:1 \/ low/);
+  assert.match(renderMismatch(request, undefined, [])[0], /not reported/);
 });

@@ -1,7 +1,7 @@
 'use strict';
 // Agent side of the LAN test lab. Talks to the hub this Mac runs (npm run lab:serve).
 //   npm run lab -- devices
-//   npm run lab -- run [--device razer,iphone|all] [--scenario calm,storm] [--backend webgpu,webgl2] [--seconds 20] [--query graphics=safe] [--repeat 2] [--no-wait]
+//   npm run lab -- run [--device razer,iphone|all] [--scenario calm,storm] [--backend webgpu,webgl2] [--seconds 20] [--quality high] [--resolution 3840x2160] [--query graphics=safe] [--repeat 2] [--no-wait]
 //   npm run lab -- status <runId>
 //   npm run lab -- stop <runId>
 const https = require('node:https');
@@ -32,7 +32,8 @@ function table(run) {
   for (const p of run.passes) {
     const r = p.result ?? {}, s = r.summary, gpu = r.environment?.webglRenderer ?? '';
     console.log([p.device, p.scenario, p.backend + (p.query ? '?' + p.query : ''), p.status.padEnd(9), s ? `p50 ${fmt(s.frameIntervalMs?.p50)} p95 ${fmt(s.frameIntervalMs?.p95)} p99 ${fmt(s.frameIntervalMs?.p99)} ms, ${fmt(s.averageFps)} fps` : '',
-      r.render ? r.render.canvas.join('×') : '', gpu.slice(0, 60), (r.warnings ?? []).concat(r.error ?? [], r.errorText ?? []).join('; ').slice(0, 160)].filter(Boolean).join('  '));
+      p.render ? `requested ${p.render.profile}${p.render.size ? ' ' + p.render.size.join('×') : ''}` : '',
+      r.render ? r.render.canvas.join('×') + ' ' + r.render.quality : '', gpu.slice(0, 60), (r.warnings ?? []).concat(r.error ?? [], r.errorText ?? []).join('; ').slice(0, 160)].filter(Boolean).join('  '));
   }
 }
 
@@ -42,10 +43,14 @@ async function main() {
   if (command === 'devices') return console.table(await call('GET', '/lab/devices'));
   if (command === 'status') return table(await call('GET', '/lab/runs/' + rest[0]));
   if (command === 'stop') return console.log(await call('POST', `/lab/runs/${rest[0]}/stop`));
-  if (command !== 'run') throw Error('usage: npm run lab -- devices | run [--device a,b] [--scenario calm,storm] [--backend webgpu,webgl2] [--seconds 20] [--no-wait] | status <runId> | stop <runId>');
+  if (command !== 'run') throw Error('usage: npm run lab -- devices | run [--device a,b] [--scenario calm,storm] [--backend webgpu,webgl2] [--seconds 20] [--quality low|medium|high] [--resolution WIDTHxHEIGHT] [--no-wait] | status <runId> | stop <runId>');
+  for (const name of ['quality', 'resolution']) {
+    if (rest.includes('--' + name) && (!flag(name) || flag(name).startsWith('--'))) throw Error('--' + name + ' requires a value');
+  }
   const device = flag('device', 'all');
   const created = await call('POST', '/lab/runs', {devices:device === 'all' ? 'all' : device.split(','), scenarios:flag('scenario', 'calm,storm').split(','),
-    backends:flag('backend', 'webgpu,webgl2').split(','), seconds:+flag('seconds', 20), query:flag('query', ''), repeat:+flag('repeat', 1)});
+    backends:flag('backend', 'webgpu,webgl2').split(','), seconds:+flag('seconds', 20), query:flag('query', ''), repeat:+flag('repeat', 1),
+    quality:flag('quality'), resolution:flag('resolution')});
   console.log(`run ${created.id}: ${created.passes} passes on ${created.devices.join(', ')} → ${created.result}`);
   if (rest.includes('--no-wait')) return;
   for (let run; ; await new Promise(r => setTimeout(r, 3000))) {
