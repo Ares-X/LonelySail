@@ -40,6 +40,32 @@
 
 船名：长明号是 Everlight，永夜号是 Evernight。
 
+地名（作者 2026-12-13 定规则）：英文取意译，中文保留现有地名，不做音译。官网已用的英文名沿用；其余由 Claude 提名，作者可以改。
+
+| 中文 | 英文 | 来源 |
+| --- | --- | --- |
+| 鸬鹚灯岬、灯岬港 | Beacon Cape | 官网已用 |
+| 月门岩 | Moon Gate Arch | 官网已用 |
+| 风剪松岛 | Windswept Pine Island | 官网已用 |
+| 风暴海峡 | Storm Strait | 官网已用 |
+| 白沙浅湾 | Glass Lagoon | 官网已用 |
+| 双脊冰川 | Twin Ridge Glacier | 官网已用 |
+| 起航港 | Departure Harbor | 提名 |
+| 归帆湾 | Homeward Bay | 提名 |
+| 三针礁 | The Three Needles | 提名 |
+| 拉莱耶断城 | Broken R'lyeh | 提名 |
+| 达贡碑礁 | Dagon Stele Reef | 提名 |
+| 深渊独石 | The Abyssal Monolith | 提名 |
+| 魔鬼礁 | Devil Reef | 提名 |
+| 云镜海 | Cloudglass Sea | 提名 |
+| 北冕外海 | Northcrown Sea | 提名 |
+| 南回海盆 | Capricorn Basin | 提名 |
+| 回帆海盆 | Turnback Basin | 提名 |
+| 星潮海 | Startide Sea | 提名 |
+| 浮翠环礁 | Jadefloat Atoll | 提名 |
+| 长屿水道 | Long Isle Channel | 提名 |
+| 弦月列岛 | Crescent Isles | 提名 |
+
 ### 演出分工
 
 | 场合 | 做法 |
@@ -463,5 +489,4 @@
 
 ## 八、待作者决定
 
-- 地名的英文名与中文名。Claude 建议：英文取意译（如 Beacon Cape），中文沿用现有地名，像译本里的地名那样各自通顺，不做音译。
-- 其余暂无。下一批是第一章与前十小时四条支线（[#559](https://github.com/Ares-X/LonelySail/issues/559)）的剧情与对白。
+- 暂无。下一批是第一章与前十小时四条支线（[#559](https://github.com/Ares-X/LonelySail/issues/559)）的剧情与对白。
