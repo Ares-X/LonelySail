@@ -97,8 +97,74 @@ test('the build stops on each kind of mistake and names the file and line', () =
   }
 });
 
+test('only the rehearsal started at the keeper uses the scripted scad cutscene', () => {
+  const {Story} = require('inkjs');
+  const {ink, triggers} = globalThis.STORY_CONTENT;
+  const story = new Story(ink);
+  let talked = false;
+  story.BindExternalFunction('knows', id => id==='test_talked' && talked, true);
+  // Ink checks all external bindings before evaluating a condition. None of these
+  // may run here: selecting the rehearsal reads one existing fact and does nothing else.
+  for (const name of ['ship','weather','hour','learn','hear','heard'])
+    story.BindExternalFunction(name, () => assert.fail('unexpected story effect: '+name));
+  const catches = triggers.filter(trigger => trigger.on==='catch');
+  const passage = (species) => catches.filter(trigger =>
+    (trigger.subject===undefined || trigger.subject===species) &&
+    (!trigger.when || story.EvaluateFunction(trigger.when))).sort((a,b) => b.priority-a.priority)[0].knot;
+  assert.equal(passage('scad'), 'test_catch');
+  talked = true;
+  assert.equal(passage('scad'), 'test_cutscene');
+  assert.equal(passage('sardine'), 'test_catch');
+});
+
 test('the game build does not compile the test script', () => {
   const game = storyContent();
   assert.deepEqual(game.triggers, []);
   assert.deepEqual(game.places, []);
+});
+
+test('the night watch splits one leg, keeps only new facts and never repeats a restored midnight', async () => {
+  const {recordDay}=await import('../src/journal/daily-log.js');
+  const {AccountSchema}=await import('../src/storage/account-schema.js');
+  const account=AccountSchema.fresh(), book=account.logbook;
+  const watch={time:60,hour:23,voyage:'1-2-3',meter:300,place:'起航港',course:'东',weather:'微风',known:['before']};
+  recordDay(book,watch);
+  recordDay(book,{...watch,known:['before','met']});
+  const after={...watch,time:180,hour:1,meter:500,place:'公海',known:['before','met'],event:{field:'fish',id:'sardine'}};
+  recordDay(book,after);
+  recordDay(book,watch);
+  recordDay(book,after);
+  assert.equal(book.days.length,1);
+  assert.equal(book.days[0].distance,100);
+  assert.deepEqual(book.days[0].facts,['met']);
+  assert.deepEqual(book.days[0].fish,[]);
+  assert.equal(book.watch.page.distance,100);
+  assert.deepEqual(book.watch.page.fish,['sardine']);
+  recordDay(book,{...after,hour:23});
+  recordDay(book,after);
+  assert.equal(book.days.length,1,'a staged clock does not advance the voyage');
+  recordDay(book,{...after,time:1620,meter:515,held:true,event:null});
+  assert.equal(book.days[1].distance,100);
+  assert.deepEqual(book.days[1].facts,[]);
+  assert.equal(book.watch.page.sailed,false);
+  assert.deepEqual(AccountSchema.readAccount(structuredClone(account)).logbook,book);
+  book.days[0].note='x'.repeat(321);
+  assert.throws(()=>AccountSchema.readAccount(account),/每日日志/);
+});
+
+test('changing only the daily Ink rewords the same log and leaves missing events blank', () => {
+  const fs=require('node:fs'), path=require('node:path');
+  const {Story}=require('inkjs');
+  const dir=brokenContent(text=>text);
+  try {
+    const template=path.join(dir,'daily.ink');
+    const page=['起航港','','灯岬港','东北','169 米','微风'];
+    const read=()=>new Story(storyContent({dir}).daily).EvaluateFunction('sailed',page,true).output;
+    const before=read();
+    fs.writeFileSync(template,fs.readFileSync(template,'utf8').replace('{miles}','约{miles}'));
+    assert.ok(before.includes('169 米'));
+    assert.equal(read(),before.replace('169 米','约169 米'));
+    const ink=new Story(storyContent({dir}).daily);
+    assert.equal(ink.EvaluateFunction('encounters',['','','',''],true).output,'');
+  } finally {fs.rmSync(dir,{recursive:true});}
 });

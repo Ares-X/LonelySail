@@ -95,13 +95,13 @@ async function freeze(page, row) {
   await page.evaluate(finishCoastWork);
 }
 function screenState() {
-  const {canvas, RT, Boat, Cam, Weather, OVR, Sky, UI, TempleView, CampShore, harbourAt, renderProfiles, voyage, QS, MirrorView} = sailQA;
+  const {canvas, RT, S, Boat, Cam, Weather, OVR, Sky, UI, TempleView, CampShore, harbourAt, renderProfiles, voyage, QS, MirrorView} = sailQA;
   return {absolute:[Weather.absX(), Weather.absZ()], ship:Boat.ship.id, fov:Cam.fov, heading:Boat.heading,
     sail:Boat.area, prologueArrived:!!UI.rainArrived, port:harbourAt()?.id??null, scene:voyage?.id??null,
     clock:Weather.hour, lightHour:Sky.lightSample.hour, clockHeld:Weather.paused && Weather.hourTgt===null, weather:OVR[Weather.ovr]?.name??null,
     tier:Object.keys(renderProfiles).find(name=>RT.profile===renderProfiles[name]), quality:RT.quality,
     size:[canvas.width,canvas.height,RT.w,RT.h], seed:Number(QS.get('seed')),
-    camp:CampShore.active, undersea:TempleView.active, mirror:!!MirrorView.tex};
+    camp:CampShore.active, undersea:TempleView.active, mirror:!!MirrorView.tex, shipLantern:S.lanternOn};
 }
 function verifyFrame(row,state,programs) {
   if (state.scene!==row.scene || state.seed!==row.seed) throw Error('Wrong scene or seed');
@@ -111,7 +111,11 @@ function verifyFrame(row,state,programs) {
   if (state.size.some((value,i)=>value!==(i%2===0?row.width:row.height))) throw Error('Unexpected canvas/internal size '+state.size.join('×'));
   if (row.id==='working-harbour' && (state.port!=='home' || !Object.entries(programs).some(([name,count])=>count>0&&/^cargo m/.test(name)))) throw Error('Home harbour or its cargo did not draw');
   if (row.id==='prologue-arrival' && (state.port!=='cape'||!state.prologueArrived)) throw Error('Prologue did not take the real arrival branch');
-  if (row.id==='prologue-start' && state.prologueArrived) throw Error('Prologue unexpectedly started at the arrival cue');
+  if (row.id==='prologue-start') {
+    if (state.prologueArrived) throw Error('Prologue unexpectedly started at the arrival cue');
+    // Match the actual rain submission and the warm lantern branch in rain.vert.wgsl.
+    if (!(state.weatherInputs.rain > .001) || !(state.shipLantern > .001)) throw Error('Prologue rain or ship lantern is not active');
+  }
   if (row.id==='temple-silt' && !state.undersea) throw Error('Temple view is not active');
   if (row.id==='pine-campfire' && !state.camp) throw Error('Not ashore at the campfire');
   if (row.id==='still-reflection' && !state.mirror) throw Error('Reflection target missing');
@@ -141,20 +145,25 @@ async function frame() {
   if (window.__faults.length) throw Error(window.__faults.join('\\n'));
   return {adapter:{vendor:device.adapterInfo.vendor, architecture:device.adapterInfo.architecture}, programs};
 }
+function capturedState(setup,actual,programs) {
+  // The preset label and mirror-presence flag must not hide the sampled inputs and dimensions.
+  return {...setup, ...actual, weatherInputs:setup.weather, mirrorTarget:setup.mirror, programs};
+}
 async function capture(browser, file, row) {
   const {context, page, errors} = await open(browser,file,row.route,quality[row.tier],row.width,row.height,installMigration,undefined,{offline:true});
   try {
     await freeze(page,row);
     const {adapter,programs} = await page.evaluate(frame);
-    const actual = await page.evaluate(screenState), state = await page.evaluate(digest);
-    verifyFrame(row,actual,programs);
+    const actual = await page.evaluate(screenState), setup = await page.evaluate(digest);
+    const state = capturedState(setup,actual,programs);
+    verifyFrame(row,state,programs);
     const grab = await fetchGrab(page,'canvas');
     if (state.coastWork !== 0) throw Error('Coast work was not settled before capture');
     if (errors.length) throw Error(errors.join('\n'));
     if (grab.width !== row.width || grab.height !== row.height || grab.data.length !== row.width * row.height * 4) throw Error('Invalid canvas readback');
     const pixel = grab.data;
     if (!pixel.some((value,i) => i%4 !== 3 && value !== pixel[i%4])) throw Error('Blank or constant frame');
-    return {grab, state:{...state, ...actual, programs}, adapter};
+    return {grab, state, adapter};
   } finally { await context.close(); }
 }
 const hash = data => crypto.createHash('sha256').update(data).digest('hex');
@@ -297,7 +306,8 @@ function selfTest() {
   for (const row of matrix) {
     const captured={scene:row.scene, seed:row.seed, clock:row.hour, lightHour:row.hour, clockHeld:true, weather:row.weather, tier:row.tier,
       size:[row.width,row.height,row.width,row.height], port:row.id==='working-harbour'?'home':'cape',
-      prologueArrived:row.id==='prologue-arrival', undersea:true, camp:true, mirror:true};
+      prologueArrived:row.id==='prologue-arrival', undersea:true, camp:true, mirror:true,
+      weatherInputs:{rain:.2}, shipLantern:.8};
     const submitted=Object.fromEntries([...row.witnesses,'cargo mt'].map(label=>[label,1]));
     verifyFrame(row,captured,submitted);
     assert.throws(()=>verifyFrame(row,{...captured,clock:row.hour+.2},submitted),/Ship clock drifted/);
@@ -306,6 +316,21 @@ function selfTest() {
     assert.throws(()=>verifyFrame(row,{...captured,tier:'wrong'},submitted),/Wrong weather or active render tier/);
     for (const label of row.witnesses) assert.throws(()=>verifyFrame(row,captured,{...submitted,[label]:0}),/did not submit/);
     if (row.id==='working-harbour') assert.throws(()=>verifyFrame(row,captured,{harbour:1,'cargo depth':1}),/cargo did not draw/);
+    if (row.id==='prologue-start') {
+      const setup={weather:{rain:.2},mirror:[1,640,360]};
+      const snapshot=(digest=setup,witness=captured)=>({grab:a,state:capturedState(digest,witness,submitted),adapter});
+      const first=snapshot();
+      assert.equal(first.state.weather,row.weather);
+      assert.equal(first.state.mirror,true);
+      assert.equal(repeated(first,snapshot()),hash(a.data));
+      assert.throws(()=>repeated(first,snapshot({...setup,weather:{rain:.3}})),/frame setup differs/);
+      assert.throws(()=>repeated(first,snapshot({...setup,mirror:[1,320,360]})),/frame setup differs/);
+      assert.throws(()=>repeated(first,snapshot(setup,{...captured,shipLantern:.5})),/frame setup differs/);
+      for (const off of [0,.001,NaN]) {
+        assert.throws(()=>verifyFrame(row,{...captured,weatherInputs:{rain:off}},submitted),/rain or ship lantern/);
+        assert.throws(()=>verifyFrame(row,{...captured,shipLantern:off},submitted),/rain or ship lantern/);
+      }
+    }
   }
   console.log('Golden Scenes CPU self-test passed (15 route, clock, tier, native-draw and exact RGBA gates). No GPU frames claimed.');
 }
