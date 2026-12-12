@@ -1,4 +1,5 @@
 import { MeshBuilder } from '../vessels/geometry.js';
+import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { RT } from '../render/targets.js';
 import { retainFishMouth } from './fish-mesh-surface.js';
 import { buildLandedCoastalSilver, landedSilverProfiles } from './sand-whiting-visual.js';
@@ -15,8 +16,12 @@ import { buildLandedGurnard, landedGurnardProfiles } from './landed-gurnard-visu
 const landed=new Map();
 for(const [profiles,build] of [
   [landedSilverProfiles,(id,near)=>{
-    const source=buildLandedCoastalSilver(new MeshBuilder(),id,near),mesh=source.build();
-    if(source.mouthVertices)mesh.mouth=retainFishMouth(source.p,source.mouthVertices);
+    const source=buildLandedCoastalSilver(new MeshBuilder(),id,near);
+    const {p,n,c,m,indices}=source;
+    const mesh=indices ? vesselMesh([p,n,c,m].map((values,loc)=>({
+      loc,size:loc===3?1:3,data:Float32Array.from(values)
+    })),indices) : source.build();
+    if(source.mouthVertices)mesh.mouth=retainFishMouth(p,source.mouthVertices);
     return mesh;
   }],
   [landedSparidProfiles,buildLandedSparid],

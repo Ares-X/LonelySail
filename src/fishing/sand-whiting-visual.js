@@ -11,7 +11,7 @@ import {appendFinFilament} from './fish-fin-filament.js';
 export const landedSilverProfiles=Object.freeze({
  ...coastalSilverProfiles,...needleLandedProfiles,
  // The short upper lip agrees with the existing lure projection; other needle fish stay landed-only.
- halfbeak:{...needleLandedProfiles.halfbeak,activeAxial:'lure'},
+ halfbeak:{...needleLandedProfiles.halfbeak,activeAxial:'lure',indexedFar:true},
 });
 
 const silverLods=[
@@ -99,14 +99,22 @@ class Batch{
   if(material===8)for(let i=0;i<p.length/3;i++)paintSkin(c,i,this.uv[i*2],this.uv[i*2+1],this.coat);
   return {g,p,n,c};
  }
- finish(mesh,material){
+ finish(mesh,material,indices){
   const {g,p,n,c}=this.geometry(material);
+  // Keep the author's triangle stream, but upload referenced vertices once.
+  const indexMap=indices && new Int32Array(p.length/3).fill(-1);
   for(const j of this.i){
+   if(indexMap){
+    if(indexMap[j]>=0){indices.push(indexMap[j]);continue;}
+    indexMap[j]=mesh.p.length/3;
+    indices.push(indexMap[j]);
+   }
    const i=j*3;
    mesh.p.push(p[i],p[i+1],p[i+2]);mesh.n.push(n[i],n[i+1],n[i+2]);
    mesh.c.push(c[i],c[i+1],c[i+2]);mesh.m.push(material);
   }
   g.dispose();
+  return indexMap;
  }
 }
 function skin(S,sides,stations,{mouth,snout,beakSeat},sideSample){
@@ -340,11 +348,14 @@ function silverBatches(id,near){
 }
 
 export function buildLandedCoastalSilver(mesh,id,near){
- const [S,F,E]=silverBatches(id,near),start=mesh.p.length;
+ const [S,F,E]=silverBatches(id,near),start=mesh.p.length,profile=landedSilverProfiles[id];
+ const indices=!near && profile.indexedFar ? [] : null;
  // Use the existing smooth, fin and eye tackle material lanes.
- S.finish(mesh,8);F.finish(mesh,2);E.finish(mesh,3);
- if(landedSilverProfiles[id].activeAxial)
-  mesh.mouthVertices=[start/3+S.i.indexOf(S.mouthVertex)];
+ const skinMap=S.finish(mesh,8,indices);
+ F.finish(mesh,2,indices);E.finish(mesh,3,indices);
+ if(profile.activeAxial)
+  mesh.mouthVertices=[skinMap ? skinMap[S.mouthVertex] : start/3+S.i.indexOf(S.mouthVertex)];
+ if(indices)mesh.indices=Uint16Array.from(indices);
  if(Object.hasOwn(needleLandedProfiles,id)){
   // The catch records total length, not fork length. Measure the finished
   // mesh after its jaw pose and keep the true bill and tail in proportion.
