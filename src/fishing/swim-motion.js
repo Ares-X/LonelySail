@@ -6,6 +6,9 @@ const freeMotionProfiles = {
   bluefin: {
     state:'patrol', family:'axial', cadenceHz:.98, glideTime:.42
   },
+  yellowfin: {
+    state:'patrol', family:'axial', cadenceHz:1.15, glideTime:.50
+  },
   'striped-eel-catfish': {
     state:'escape', family:'continuous', neutral:.14,
     stroke:{ gain:.125, window:[.035,.22,.55,1.03] },
