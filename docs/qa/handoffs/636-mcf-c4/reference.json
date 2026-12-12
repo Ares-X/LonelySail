@@ -1,0 +1,21 @@
+{
+  "base": "c33475df74a1b98bc827370445f5fae5461c9a5a",
+  "baseTree": "91d71e1c0a3da7b03c65ebf0389298cfa1fee317",
+  "packageLock": "5f3c63ac11d9be5ebac65db6acbb39ecddc42c18557e6d42577ebcf6d0c95e7a",
+  "qaTrees": {
+    "A": "1b4900b0c08009cc06449aabf44b253723ba3675",
+    "B": "6f9d7257dc5479dbb8aa1c6ff8acd81c13a6a0e2"
+  },
+  "stockTools": {
+    "tools/browser.cjs": "2a6373fcefb0cf0b134768e029de27492aa936df6ac2d655f4a173d420c36676",
+    "tools/performance-scenes.cjs": "20a22c216113397e2f27ced1fb4c20961fb8951fd213a8628129cb8c8a06ce18",
+    "tools/webgpu/compare.cjs": "7e4688ee0467f4cc6e6ffc86f86fdaafcae5ca04f1b4f9d4020b8e2a5f7e7deb",
+    "tools/webgpu/run.cjs": "fc58e8c96cb745c27bfe5479f6caa75fe99c6f7d71f9cbf3d32ab0819af44af3",
+    "tools/webgpu/baseline.cjs": "a4b2726450370c8cd27577222c50166897b730bd08576b1a513b8b0f39fdadc6",
+    "tools/gpu-lock.cjs": "ea1083f62400167c4cc6803a9d19ab279bb9fbb1e5cafc6b2ddac7e43528f8ed",
+    "tools/game-ready.cjs": "1586330e4810872b2cafbf8a4e5b6ae9aa5b44001fd7e81c23502d6e918590ca",
+    "tools/qa-build.cjs": "f4c237236422ecbe52451d7f6266b5ba7b1796a3c80f3c24670ab0daabcfc2d8",
+    "tools/build-game.cjs": "b927d309b4684a357ca3a780d1128b75aa389a7f446709f9a177c8ac8a78a892"
+  },
+  "formalManifest": "6357f47e75f145b07c1f1b962c9300bf728686be264c369c352d7668e2290505"
+}

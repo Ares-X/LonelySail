@@ -1,0 +1,35 @@
+diff --git a/src/shaders/wgsl/qa-mcf-mirror.frag.wgsl b/src/shaders/wgsl/qa-mcf-mirror.frag.wgsl
+index 968c16ab3c574950975699bfa4842b522acf71a0..1c66e19679d50e21babe90991df28a0ed5156464 100644
+--- a/src/shaders/wgsl/qa-mcf-mirror.frag.wgsl
++++ b/src/shaders/wgsl/qa-mcf-mirror.frag.wgsl
+@@ -70,7 +70,6 @@
+     directionalLights: array<DirectionalLight, 2>,
+     pointLights: array<PointLight, 1>,
+     hemisphereLights: array<HemisphereLight, 1>,
+-    uReflectionPass: f32,
+ }
+ 
+ var<private> clearcoatSpecularDirect: vec3<f32>;
+@@ -851,9 +850,7 @@
+     vViewPosition_1 = vViewPosition;
+     vSceneNormal_1 = vSceneNormal;
+     main_1();
+-    if (unnamed.uReflectionPass > 0.5f) && (vSceneWorld.y < 0f) {
+-        discard;
+-    }
++    if vSceneWorld.y < 0f { discard; }
+     let _e13 = pc_fragColor;
+     return _e13;
+ }
+diff --git a/src/render/props.js b/src/render/props.js
+index cd3c92102c8fd712596a37d1a27ed3f5502f4d27..201f44ff85517943a0eff5b368933a94de43849f 100644
+--- a/src/render/props.js
++++ b/src/render/props.js
+@@ -253,7 +253,6 @@
+   }
+   // Opaque mcF compensates the same active reflected view used for its world-plane clip; old variants retain their historic parity.
+   const objectFlipped=material.side!==DoubleSide && object.matrixWorld.determinant()<0;
+-  if (mirrorMcf) setU(P, 'uReflectionPass', 1);
+   const state=objectFlipped!==mirrorMcf ? flippedCulled : KINDS[kind].state;
+   const mesh = propMesh(geometry, kind), {start, count: range} = geometry.drawRange, total = geometry.index ? geometry.index.count : geometry.getAttribute('position').count;
+   draw(P, mesh, state, start, Math.min(range, total - start));

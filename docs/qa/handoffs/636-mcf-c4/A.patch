@@ -1,0 +1,124 @@
+diff --git a/src/render/props.js b/src/render/props.js
+index 1b2f2ee97c688c35564a865af65b2b7dd4ea3aba..9e3442fb46b694bb88b224b7123cbb252af9592b 100644
+--- a/src/render/props.js
++++ b/src/render/props.js
+@@ -127,7 +127,7 @@ function prepareProps(root) {
+     for (const to of imageTargets) uses.set(`${program}|${mesh.key}|${to.key}`, [PR[program], to, mesh, state]);
+     if (kind.startsWith('cargo')) uses.set(`cargoDepth|${mesh.key}`, [PR.cargoDepth, shadowTarget, mesh, State.caster]);
+   }));
+-  preparePipelines([...uses.values()]);
++  return preparePipelines([...uses.values()]);
+ }
+ 
+ /* ---------------- lights ---------------- */
+@@ -271,3 +271,5 @@ function drawPropShadows(root, lightVP) {
+ }
+ 
+ export { drawProps, drawPropShadows, prepareProps, propPipelines };
++
++export { propKind };
+diff --git a/src/render/scene/qa-mcf.js b/src/render/scene/qa-mcf.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..b3eb5420da745e932d4c13e79ff1d447be4eafa9
+--- /dev/null
++++ b/src/render/scene/qa-mcf.js
+@@ -0,0 +1,87 @@
++// Private diagnostic module imported only by qa-bundle.cjs. It installs no game slot.
++import { Box3, Frustum, Group, Matrix4, Vector3 } from 'three';
++import { propKind, prepareProps } from '../props.js';
++import { loadVoyageGLTF, disposeVoyageObject } from './asset-gltf.js';
++import { harbourRenderer } from '../coordinator.js';
++import { mirrorProjectionScale } from '../frame.js';
++import { Cam } from '../../voyage/camera.js';
++
++const materials=new Map([
++  ['Paint_Hull_Tarred_Weathered_Wood','hull'],
++  ['Hull_Repair_Worn_Hand_Planed_Oak','hull'],
++  ['Hardware_Used_Oak_and_Rig','deck']
++]);
++export async function inspectMcf(dataURL) {
++  const {scene}=await loadVoyageGLTF(dataURL);
++  const parts=[];
++  scene.traverse(object=>{
++    if (!object.isMesh || !materials.has(object.material.name)) return;
++    const role=materials.get(object.material.name);
++    const inScope=role==='hull' ? object.name.startsWith('Hull_External_Wood') : object.name.startsWith('Deck_Cabin_Rig_Fixed');
++    if (!inScope) throw Error('Material on wrong original mesh: '+object.name);
++    let selection;
++    try { selection=propKind(object); }
++    catch(error) {
++      if (!/\(mcF\) is outside the variants/.test(error.message)) throw error;
++      selection='stock mcF reject';
++    }
++    parts.push({object,role,selection});
++  });
++  if(parts.length!==3 || parts.filter(part=>part.role==='hull').length!==2) throw Error('Expected two original hull primitives and one fixed deck primitive');
++  return {scene,parts,close(){disposeVoyageObject(scene);}};
++}
++
++export async function mountMcf(probe) {
++  const cargo=harbourRenderer.cargo, models=cargo.models;
++  if(cargo.assetState!=='ready'|| !models?.parent?.visible || models.children.length!==7)
++    throw Error('Existing berth not ready/visible');
++  if(!probe.parts.every(part=>part.selection==='qaMcf')) throw Error('Do not mount a rejected probe');
++  // Use the proven home-landing camera and the exact original geometry; place just off the dock on its near-water side.
++  // This is not a registered ship, never enters the actual casting list, and the stock berth retains its weather/light rig.
++  const x=models.matrix.elements[12]-4.5, z=models.matrix.elements[14]+4.25;
++  probe.scene.updateMatrixWorld(true);
++  const group=new Group(); group.name='QA opaque starter hull/deck only';
++  const look=(()=>{let value;models.getObjectByName('交接木箱')?.traverse(o=>{if(o.isMesh) value=o.material.userData.scene;});return value;})();
++  if (!look?.shadow) throw Error('The real cargo lighting is not applied');
++  for(const {object} of probe.parts) {
++    const original=object.matrixWorld.clone();
++    object.matrixAutoUpdate=false; object.matrix.copy(original);
++    object.renderOrder=models.renderOrder; object.material.userData.scene=look;
++    group.add(object);
++  }
++  // Full starter visual units are normalized. The hull is 3.6 m long in this fixed comparison, not a claim about the in-game vessel.
++  group.position.set(x,1.42,z); group.scale.setScalar(3.6); group.renderOrder=models.renderOrder;
++  const parent=models.parent;
++  function release() {
++    group.removeFromParent();
++    for(const {object} of probe.parts) probe.scene.add(object);
++    probe.close();
++  }
++  try {
++    await prepareProps(group);
++    parent.add(group);
++  } catch (error) {
++    release(); throw error;
++  }
++  return {
++    setMask(mask){group.visible=mask!=='none';for(const part of probe.parts) part.object.visible=mask==='all'||mask===part.role;},
++    frustum() {
++      const vp=new Matrix4().fromArray(Cam.vp), mirror=new Matrix4().makeScale(mirrorProjectionScale,mirrorProjectionScale,1)
++        .multiply(vp.clone().multiply(new Matrix4().makeScale(1,-1,1)));
++      group.updateWorldMatrix(true,true);
++      return Object.fromEntries([['scene',vp],['mirror',mirror]].map(([key,matrix])=>{
++        const f=new Frustum().setFromProjectionMatrix(matrix), mask=[];
++        const sceneBoxes=probe.parts.map(({object,role})=>{
++          const box=new Box3().setFromObject(object), corner=[];
++          for(const x of [box.min.x,box.max.x]) for(const y of [box.min.y,box.max.y]) for(const z of [box.min.z,box.max.z])
++            corner.push(new Vector3(x,y,z).applyMatrix4(matrix));
++          const extrema=axis=>[Math.min(...corner.map(p=>p[axis])),Math.max(...corner.map(p=>p[axis]))];
++          mask.push(...corner);
++          return {role,inside:f.intersectsObject(object),x:extrema('x'),y:extrema('y'),z:extrema('z')};
++        });
++        return [key,{boxes:sceneBoxes,x:[Math.min(...mask.map(p=>p.x)),Math.max(...mask.map(p=>p.x))],y:[Math.min(...mask.map(p=>p.y)),Math.max(...mask.map(p=>p.y))]}];
++      }));
++    },
++    close:release
++  };
++}
+diff --git a/tools/qa-bindings.cjs b/tools/qa-bindings.cjs
+index 692096db13caafa988316fe4eebdab39fbbf7278..dad52af4b9b8220a77b1b25e8726c816526c0fdb 100644
+--- a/tools/qa-bindings.cjs
++++ b/tools/qa-bindings.cjs
+@@ -53,6 +53,7 @@ module.exports = {
+   "render/passes/ocean.js": "oceanGridCenter",
+   "render/passes/surface-objects.js": "bindCampGround",
+   "render/passes/vessels.js": "worksFit",
++  "render/scene/qa-mcf.js": "inspectMcf mountMcf",
+   "render/programs.js": "PR",
+   "render/scene-resources.js": "currentOceanMesh drawReliefPatches vessel",
+   "render/mirror-target.js": "MirrorView",
