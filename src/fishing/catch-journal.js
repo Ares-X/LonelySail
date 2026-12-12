@@ -97,7 +97,7 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
         const arc=Math.abs(Math.hypot(lx-Math.floor(lx)-.5,(ly-.28)*.82)-.50);
         wash*=1+.11*flank*(1-smooth(.01,.13,arc))*smooth(145,390,scale);
       }
-      if ((mat===1 || mat===8) && marking[3]>0) {
+      if ((mat===1 || mat===8) && marking[3]>0 && pattern!==10) {
         const qx=(bodyZ-marking[1])/marking[3];
         if (qx>=-1 && qx<2.2) {
           const height=pattern===9?a*pos[i]+u*pos[i+3]+v*pos[i+6]:fy;
