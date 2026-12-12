@@ -88,11 +88,16 @@ function renderAlbum(locale, page, covers, audio, cues) {
     const label = prefix => escapeText(prefix + track.title + (chinese ? '（' + track.titleZh + '）' : ''));
     const thumb = !covers ? '' : '<img class="album-thumb" src="' + escapeText(covers.tracks[track.motif ?? track.id]) +
       '" alt="" width="54" height="54" loading="lazy" decoding="async">';
-    const lyrics = track.lyrics
-      ? '<details class="album-lyrics"><summary>' + escapeText(album.lyricsLabel) + '</summary><div lang="en">' +
-        track.lyrics.map(stanza => '<p>' + escapeText(stanza).replaceAll('\n', '<br>') + '</p>').join('') + '</div></details>'
-      : track.kind === 'vocal' ? '<p class="album-lyrics-missing">' +
-        escapeText(cues[track.id] ? album.syncedLyricsAvailable : album.lyricsMissing) + '</p>' : '';
+    // Transcripts can be read even when the matching recording is not configured.
+    const transcript = albumCues[track.id]?.cues;
+    const lyricBody = track.lyrics
+      ? '<div lang="en">' + track.lyrics.map(stanza => '<p>' + escapeText(stanza).replaceAll('\n', '<br>') + '</p>').join('') + '</div>'
+      : transcript ? '<div>' + transcript.map(({en, zh}) => '<p><span lang="en">' + escapeText(en) +
+        '</span>' + (chinese ? '<br><span lang="zh-Hans">' + escapeText(zh) + '</span>' : '') + '</p>').join('') + '</div>' : '';
+    const lyrics = lyricBody
+      ? '<details class="album-lyrics"><summary>' + escapeText(chinese && !track.lyrics ? album.bilingualLyricsLabel : album.lyricsLabel) +
+        '</summary>' + lyricBody + '</details>'
+      : track.kind === 'vocal' ? '<p class="album-lyrics-missing">' + escapeText(album.lyricsMissing) + '</p>' : '';
     const play = !audio ? '' : '<button class="album-play" type="button" hidden aria-controls="album-player" aria-label="' +
       label(album.playLabel) + '" data-track-id="' + escapeText(track.id) +
       '" data-track-audio="' + escapeText(audio[track.id]) + '" data-track-name="' + original +
