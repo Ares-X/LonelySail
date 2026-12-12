@@ -341,5 +341,5 @@ export function buildFightingWhiting(near){
   g.computeVertexNormals();
  }
  // The body batch occupies the first indexed positions of the combined mesh.
- return {index,views,mouth:batches[0].mouthVertex,pose};
+ return {index,views,mouth:{positions:p,vertices:[batches[0].mouthVertex]},pose};
 }
