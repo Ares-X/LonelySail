@@ -1150,7 +1150,7 @@ const FishingVisual = {
     return this.transferPose({p:this.landingPoint(),yaw:Boat.heading+.10,pitch:-.065,
       roll:fish.species.shape==='flatfish'?-.78:.32,species:fish.species,length:fish.length,visualSeed:fish.visualSeed});
   },
-  fightPose(){
+  fightPose(visual=false){
     const f=Fishing, motion=FishingRodMotion, [x,water,z]=motion.waterPoint();
     const strike=f.hookAttitude ? f.strikeBlend : 0;
     const twist=Math.sin(f.tailPhase)*f.burst*(1-strike);
@@ -1160,8 +1160,14 @@ const FishingVisual = {
     const forward=jaw*Math.cos(pitch), offset=[forward*Math.sin(yaw),-jaw*Math.sin(pitch),forward*Math.cos(yaw)];
     // On the strike the jaw is at the lure. Let the body take over as the first run develops.
     const p=add3([x,water+f.leap-f.fishDepth,z],scale3(offset,-f.strikeBlend));
-    const bank=clamp(angWrap(f.runHeading-yaw),-.80,.80)*f.burst;
-    const rail=f.rail, roll=lerp(.52*bank+.37*twist,f.hookAttitude?.roll ?? 0,strike)+(rail?.roll||0);
+    const rail=f.rail, gap=angWrap(f.runHeading-yaw), bankLimit=.80, reverse=Math.PI-bankLimit;
+    let bank=clamp(gap,-bankLimit,bankLimit)*f.burst;
+    // Use the ordinary pose for water/gear. Only smooth the open-water
+    // billfish draw while it still uses the existing unbound jaw endpoint.
+    if(visual && !rail && fish.species.shape==='marlin' && fish.species.fight==='jump' &&
+      Math.abs(gap)>reverse && !this.fish(fish.species).mouth)
+      bank*=1-smooth(reverse,Math.PI,Math.abs(gap));
+    const roll=lerp(.52*bank+.37*twist,f.hookAttitude?.roll ?? 0,strike)+(rail?.roll||0);
     if(rail?.stage==='scoop' && !f.alongside(fish))p[1]+=.24*smooth(.22,.85,rail.netAge);
     const straining=rail?.stage==='turn'?Math.min(1,Math.abs(roll)):0;
     return {p,yaw,pitch,roll,mouth:add3(p,offset),swim:f.tailPhase,
@@ -1385,7 +1391,7 @@ const FishingVisual = {
       end=motion.airborne(arm);
     }else if(inWater && f.target){
       if(m==='fight' && f.catchFish){
-        pose=this.fightPose();
+        pose=this.fightPose(true);
         if(f.rail && (f.rail.netAge<.85 || f.rail.stage==='settle' || f.rail.stage==='scoop'))gear(pose);
         const lips=drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
           pose.swim,pose.amplitude,undefined,pose.mouth);

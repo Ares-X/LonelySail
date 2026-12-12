@@ -128,9 +128,15 @@ const Fish = {
     }
   },
   surfaceRing(x,z,dx,dz,entry,seed,end,schoolId=null) {
-    if(this.rings.length === FISH_RINGS) this.rings.shift();
+    const at=S.t;
+    if(this.rings.length === FISH_RINGS) {
+      // Some contacts emit before Fish.update has expired this step's rings.
+      const expired=this.rings.findIndex(r=>at-r.at>=r.end);
+      if(expired<0)this.rings.shift();
+      else this.rings.splice(expired,1);
+    }
     // The voyage step clock does not jump when wave phase or the observer scene is reset.
-    const ring={x,z,dx,dz,at:S.t,age:0,entry:+entry,seed,end,schoolId};
+    const ring={x,z,dx,dz,at,age:0,entry:+entry,seed,end,schoolId};
     this.rings.push(ring);
     return ring;
   },
