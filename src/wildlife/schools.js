@@ -13,7 +13,7 @@ import { Birds } from './seabirds.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
-import { Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, schoolProfile, FishingEcology } from '../voyage/aboard.js';
+import { Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, permitsShoalFeedingSign, schoolProfile, FishingEcology } from '../voyage/aboard.js';
 
 /* ---------------- lantern jelly bloom ---------------- */
 // Each patch samples a submerged animal through its own piece of moving water.
@@ -239,7 +239,8 @@ const Schools = {
     const window=Math.floor((s.t-5+s.seed*.52)/period);
     if (window<0 || window===s.lastFeedingWindow) return;
     s.lastFeedingWindow=window;
-    if (range<19 || range>145 || W.storm>.72 || s.boatAlarm>.42 || Sky.sunDir[1]<-.055) return;
+    if (range<19 || range>145 || W.storm>.72 || s.boatAlarm>.42) return;
+    if (!permitsShoalFeedingSign(s.species,{x:s.x+Waves.originX,z:s.z+Waves.originZ},W)) return;
     const directionX=Math.sin(s.heading),directionZ=Math.cos(s.heading);
     const radius=clamp(s.R*.40,2.6,4.5);
     const first=(Math.floor(s.seed*97)+window*3)%s.count;
@@ -248,7 +249,9 @@ const Schools = {
       const fish=feedingTurn(s,(first+i)%s.count,S.t,radius);
       if (fish.depth>Math.max(.12,.56*fish.length) || Islands.heightAt(fish.x,fish.z)>-.40) continue;
       Fish.surfaceRing(fish.x,fish.z,directionX,directionZ,2,s.seed+i,2.2,s.schoolId);
-      if (!emitted) s.feedingSign={window,time:s.t,dx:fish.x-s.x,dz:fish.z-s.z};
+      // The daytime mark also guides the lead seabird; a night ripple does not.
+      if (!emitted && Sky.sunDir[1]>=-.055)
+        s.feedingSign={window,time:s.t,dx:fish.x-s.x,dz:fish.z-s.z};
       emitted++;
     }
   },
