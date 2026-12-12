@@ -39,6 +39,7 @@ function sampler(descriptor) {
   const key = JSON.stringify(descriptor);
   if (!samplers.has(key)) {
     const s = gl.createSampler(), d = descriptor, linearMag = d.magFilter === 'linear', linearMin = d.minFilter === 'linear';
+    if (d.lodMinClamp !== undefined) gl.samplerParameterf(s, gl.TEXTURE_MIN_LOD, d.lodMinClamp);
     gl.samplerParameteri(s, gl.TEXTURE_MAG_FILTER, linearMag ? gl.LINEAR : gl.NEAREST);
     gl.samplerParameteri(s, gl.TEXTURE_MIN_FILTER, d.mipmapFilter === 'linear' ? (linearMin ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST_MIPMAP_LINEAR)
       : linearMin ? gl.LINEAR_MIPMAP_NEAREST : gl.NEAREST_MIPMAP_NEAREST);
