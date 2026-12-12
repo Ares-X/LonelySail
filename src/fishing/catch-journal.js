@@ -14,6 +14,7 @@ import {
   fishingGrounds, fishingHours, fishingLayers, fishingPeriods, fishingRarities, fishingWeathers
 } from './grounds-and-gear.js';
 import { Fishing, specimenVisualSeed } from './angling.js';
+import { FirstBiteLesson } from './first-bite-lesson.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
 import { S } from '../voyage/state.js';
@@ -638,6 +639,7 @@ const FishingHUD = {
   init() {
     const action = byId('fish-action'), book = byId('fish-book');
     FishGuide.init();
+    FirstBiteLesson.init(toggleFishing);
     byId('fish-sound').onclick=()=>FishingLead.start();
     byId('fish-sound-marks').onchange=e=>{
       const mark=FishingLead.marks[Number(e.target.value)];
@@ -824,6 +826,7 @@ const FishingHUD = {
       nav.querySelector('.fish-nav-label').textContent = active ? '收竿返航' : '钓鱼';
       if (phase === 'ready') FishingStation.fightView = null;
       byId('fish-view').hidden = !FishingStation.heavyFight;
+      FirstBiteLesson.phaseChanged(phase);
       if (!active) {
         if (byId('fish-book').open) byId('fish-book').close();
         this.release(); return;
