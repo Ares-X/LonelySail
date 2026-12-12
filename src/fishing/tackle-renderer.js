@@ -15,22 +15,29 @@ import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { buildFightingWhiting } from './sand-whiting-visual.js';
-import { readFishSurfacePoint } from './fish-mesh-surface.js';
 import { landedFishFor, landedFishMesh } from './landed-fish-models.js';
 import { MirrorView } from '../render/mirror-target.js';
 import { FLOAT_HOOK_DROP, FLOAT_TRIM } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
+import { sampleRailCaudal } from './caudal-water.js';
+import { readFishSurfacePoint } from './fish-mesh-surface.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
+// Both the caudal observer and native draw use this same scaled world matrix.
 function tackleModel(pos,yaw,pitch,roll,scale) {
   const model=M4.trs(pos,yaw,pitch,roll);
   for(let j=0;j<12;j++)model[j]*=scale;
   return model;
 }
+function isFightingWhiting(f,fish) {
+  return f.phase==='fight' && fish===f.catchFish && fish?.species.id==='sand-whiting' &&
+    (f.method==='float' || f.method==='bottom');
+}
+const WHITING_TAIL_SLOTS=Symbol('whiting caudal layout');
 
 // Wrist and tip have different response times. Only the simulation clock advances
 // these modes. Reflection, colour and screenshot passes all read the same pose.
@@ -188,21 +195,22 @@ const FishingRodMotion = {
     }
     if(!cast)this.launch=null;
     this.lastPhase=phase;
-    if (fight && f.rail && dt>0) this.railWater(dt);
+    if (fight && f.rail && dt>0) this.railWater(dt,FishingVisual.whitingRailFrame(f));
     else if (!fight || !f.rail) this.waterRail=null;
   },
-  railWater(dt) {
+  railWater(dt, caudalFrame) {
     // Sample the rendered fish and tool poses after the rod/line and swimming posture
     // have advanced. Reflection and main draws must never emit a second contact.
     const rail=Fishing.rail;
     if (this.waterRail!==rail) {
       this.waterRail=rail;
-      this.tailSample=this.gearSample=null;
+      this.tailSample=this.gearSample=this.caudalSample=null;
     }
-    this.tailSample=this.sampleWater(FishingVisual.railTailPoint(),this.tailSample,dt,false);
+    this.caudalSample=sampleRailCaudal(this.caudalSample,caudalFrame,Fishing.catchFish,rail,S.simT,dt,Waves,Globe);
+    this.tailSample=this.sampleWater(FishingVisual.railTailPoint(),this.tailSample,dt,false,this.caudalSample?.ringAt);
     this.gearSample=this.sampleWater(FishingVisual.railGearPoint(),this.gearSample,dt,true);
   },
-  sampleWater(point,prior,dt,gear) {
+  sampleWater(point,prior,dt,gear,ringAt) {
     if (!point) return null;
     const [x,y,z]=point, gap=y-Waves.height(x,z);
     const wx=x+Waves.originX, wz=z+Waves.originZ;
@@ -216,7 +224,7 @@ const FishingRodMotion = {
     const kind=gear?(Fishing.alongside(fish)?'cradle':'net'):(pace>.65 && size>.34?'rail-slap':'rail-brush');
     const strength=gear?Math.min(.64,size):size;
     const heading=drift>.001 ? Math.atan2(dx,dz) : Fishing.angle;
-    fishingSplash(prior.x+t*dx,prior.z+t*dz,strength,kind,heading);
+    fishingSplash(prior.x+t*dx,prior.z+t*dz,strength,kind,heading,ringAt);
     if (!gear) {
       // The shock reaches the upper guides only while the same line carries load.
       const impulse={x:0,v:strength*Fishing.linePull};
@@ -327,19 +335,49 @@ const FishingVisual = {
     if(!this.models.has(species.id)) this.models.set(species.id,this.buildFish(species).build());
     return this.models.get(species.id);
   },
-  fightWhiting(fishing,swim,amplitude){
+  fightWhitingFrame(f,pose){
+    const fish=f.catchFish, time=S.simT, previous=this.whitingFrame;
+    if(previous?.fish===fish && previous.time===time)return previous;
     const near=RT.profile===renderProfiles.high;
     let entry=this.whitingFights.get(near);
     if(!entry){
-      const model=buildFightingWhiting(near);
-      entry={model,mesh:vesselMesh(model.views,model.index),fish:null,time:-1};
+      entry={model:buildFightingWhiting(near),mesh:null,
+        caudal:{continuity:WHITING_TAIL_SLOTS,xyz:new Float64Array(45)}};
       this.whitingFights.set(near,entry);
     }
-    if(entry.fish!==fishing.catchFish || entry.time!==S.simT){
-      entry.model.pose(fishing,swim,amplitude);
-      // Main and reflection get the same arrays, never two updates in a submitted frame.
-      for(let i=0;i<2;i++)updateBuffer(entry.mesh.buffers[i],entry.model.views[i].data);
-      entry.fish=fishing.catchFish;entry.time=S.simT;
+    const {mouth,yaw,pitch,roll,swim,amplitude}=pose, length=fish.length;
+    const {model}=entry;
+    entry.style=model.poseSurface(f,swim,amplitude);
+    const rotation=tackleModel([0,0,0],yaw,pitch,roll,length);
+    const offset=readFishSurfacePoint(model.views[0].data,model.mouth,rotation);
+    const centre=[mouth[0]-offset[0],mouth[1]-offset[1],mouth[2]-offset[2]];
+    entry.matrix=tackleModel(centre,yaw,pitch,roll,length);
+    entry.fish=fish;entry.time=time;entry.swim=swim;entry.amplitude=amplitude;
+    entry.submitted=false;
+    this.whitingFrame=entry;
+    return entry;
+  },
+  whitingRailFrame(f) {
+    const fish=f.catchFish;
+    if(!isFightingWhiting(f,fish))return null;
+    const entry=this.fightWhitingFrame(f,this.fightPose());
+    const {model,matrix,caudal}=entry, points=model.views[0].data, point=[0,0,0];
+    for(const [j,i] of model.caudal.entries()){
+      readFishSurfacePoint(points,i,matrix,point);
+      caudal.xyz.set(point,j*3);
+    }
+    caudal.fish=fish;caudal.rail=f.rail;caudal.simT=S.simT;
+    return caudal;
+  },
+  fightWhiting(f,pose){
+    const entry=this.fightWhitingFrame(f,pose), {model}=entry;
+    if(!entry.submitted){
+      // Intermediate steps wrote only the mouth and caudal samples.
+      // Normals and GPU upload still happen only for a presented step.
+      model.pose(entry.swim,entry.amplitude,entry.style);
+      if(entry.mesh)for(let i=0;i<2;i++)updateBuffer(entry.mesh.buffers[i],model.views[i].data);
+      else entry.mesh=vesselMesh(model.views,model.index);
+      entry.submitted=true;
     }
     return entry;
   },
@@ -1142,12 +1180,13 @@ const FishingVisual = {
     setU(P,'uDensity',Weather.cur.fog);setU(P,'uFog',Sky.fogCol);
     setU(P,'uSeaTint',mix3(scale3(Sky.ambTop,.26),Weather.cur.water,.32));
     const lamp=M4.xform(Boat.model,vessel.lantern);setU(P,'uLamp',[...lamp,S.lanternOn]);
-    const draw=(mesh,pos,yaw,pitch,roll,scale,kind,pose,pattern=0,count=mesh.count)=>{
-      const model=tackleModel(pos,yaw,pitch,roll,scale);
+    const drawModel=(mesh,model,kind,pose,pattern=0,count=mesh.count)=>{
       setU(P,'uModel',model);setU(P,'uKind',kind);setU(P,'uPose',pose);setU(P,'uPattern',pattern);
       drawMesh(P,mesh,State.opaque,0,count);
       return model;
     };
+    const draw=(mesh,pos,yaw,pitch,roll,scale,kind,pose,pattern,count)=>
+      drawModel(mesh,tackleModel(pos,yaw,pitch,roll,scale),kind,pose,pattern,count);
     const gear=pose=>{
       const rig=this.gearPose(pose);
       draw(rig.sling?this.sling:this.net,rig.centre,rig.yaw,rig.pitch,rig.roll,rig.scale,0,[0,0,1,0]);
@@ -1171,7 +1210,7 @@ const FishingVisual = {
       const s=fish.species,landedModel=m==='landed' && !!landedFishFor(s.id);
       // Float/bottom are the stock worm/shrimp rigs. A shoal fish of the same
       // species is still a separate actor and must retain its existing path.
-      const fightingWhiting=mouth && fish===f.catchFish && s.id==='sand-whiting' && (f.method==='float' || f.method==='bottom');
+      const fightingWhiting=mouth && isFightingWhiting(f,fish);
       const pattern=landedModel ? 0 : this.skinPattern(s);
       setU(P,'uMarking',landedModel || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
       if(waterHeight!==undefined) setU(P,'uSkinWater',[0,0,waterHeight,3/length]);
@@ -1182,13 +1221,10 @@ const FishingVisual = {
         setU(P,'uSkinWater',[dx,dz,water-dx*x-dz*z,3/length]);
       }else setU(P,'uSkinWater',[0,0,0,0]);
       if(fightingWhiting){
-        const entry=this.fightWhiting(f,swim,amplitude);
-        const model=tackleModel([0,0,0],yaw,pitch,roll,length);
-        const offset=readFishSurfacePoint(entry.model.views[0].data,entry.model.mouth,model);
-        const centre=[mouth[0]-offset[0],mouth[1]-offset[1],mouth[2]-offset[2]];
-        // The line uses the stock mouth. Move only this model onto it, and
-        // disable the stock shader stroke because the mesh was already posed.
-        draw(entry.mesh,centre,yaw,pitch,roll,length,1,[0,swim,0,0],pattern);
+        const entry=this.fightWhiting(f,{mouth,yaw,pitch,roll,swim,amplitude});
+        // The simulated tail and the render use one posed mesh/matrix. The
+        // stock line still ends at its mouth; there is no second shader stroke.
+        drawModel(entry.mesh,entry.matrix,1,[0,swim,0,0],pattern);
         return;
       }
       const eel=s.shape==='eel';
