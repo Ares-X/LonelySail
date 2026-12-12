@@ -105,7 +105,9 @@ const DriftIce = {
   draw(vp,eye,mirror){
     if(!this.drawCount)return;
     const P=PR.driftIce;Waves.bind(P);setU(P,'uVP',vp);setU(P,'uEye',eye);
-    setU(P,'uPack',[this.ox,this.oz,SeaRegions.weights[7]*(1-.38*Weather.cur.storm),S.simT]);
+    const W=Weather.cur, pack=SeaRegions.weights[7]*(1-.38*W.storm);
+    const summerMelt=.62*smooth(.06,1,W.iceSeason);
+    setU(P,'uPack',[this.ox,this.oz,pack*(1-summerMelt),S.simT]);
     setU(P,'uAmbient',Sky.ambTop);setU(P,'uDirect',Sky.sunCol);setU(P,'uSun',Sky.sunDir);
     setU(P,'uMoonlight',Sky.moonCol);setU(P,'uMoon',Sky.moonDir);setU(P,'uFog',Sky.fogCol);setU(P,'uFogDensity',Weather.cur.fog);
     bindTexture(P,'uGrain',seaFilm);

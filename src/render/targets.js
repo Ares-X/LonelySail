@@ -34,8 +34,10 @@ const tierPipelines = {
     return this.done.get(multisampled);
   }
 };
+// The multisampled scene resolves a shaded image whose alpha stores signed land and water distances.
+const signedSceneColor=COLOR_FORMAT==='rgba16float';
 const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 854*480 : Infinity,
-  profile:null, skipMSAA:recoveringGraphics || webkitEngine, settleUntil:0, bl:[],
+  profile:null, skipMSAA:recoveringGraphics || webkitEngine || !signedSceneColor, settleUntil:0, bl:[],
   // The scene targets were allocated and the device has not yet said whether it had the memory: nothing draws into them.
   confirming:false, allocationFailures:0 };
 // Sample an occasional sea frame only while cadence is low. Never wait for
@@ -258,8 +260,6 @@ function allocateSceneTargets(w,h,profile) {
     RT.shadedTex = makeTexture({label:'着色图像',size:[w,h],format:COLOR_FORMAT,target:true});
     RT.shadedFBO = makeTarget({color:[RT.shadedTex],depth:RT.sceneDepth});
   }
-  // The single-sample composite target can first carry the land shaded once per
-  // pixel. Its alpha then stores a distance, which needs the half-float format.
   RT.shadedImage=!!RT.ms;
   RT.w=w; RT.h=h; RT.profile=profile;
 }

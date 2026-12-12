@@ -37,7 +37,8 @@ async function openWebGPU() {
 async function readGLSL() {
   const inline=document.getElementById('voyage-glsl');
   if (inline) return JSON.parse(inline.textContent);
-  const response=await fetch(new URL(document.querySelector('script[data-glsl]').dataset.glsl,document.baseURI));
+  const path=document.querySelector('script[data-glsl]').dataset.glsl;
+  const response=await (window.lonelySailGLSL?.() ?? fetch(new URL(path,document.baseURI)));
   if (!response.ok) throw Error('GLSL '+response.status);
   return response.json();
 }

@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {renderBuild} = require('./build-game.cjs');
 const {preparedManifest} = require('./prepare-assets.cjs');
+const {chestPath,detailPaths,chestTextures} = require('./harbour-chest-textures.cjs');
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const catalog = require('../assets/catalog.json');
 
 // The same bytes must reach the browser from both entry points. A GLB with an
@@ -19,7 +21,7 @@ const shipped = formal.filter(file => file.path.endsWith('.glb')).map(file => fi
 assert.deepEqual(shipped.sort(), catalog.map(asset => asset.file).sort(), 'Each GLB under assets/ needs one entry in assets/catalog.json');
 for (const asset of catalog) {
   const bytes = fs.readFileSync(path.join(__dirname, '../assets', asset.file));
-  const hash = createHash('sha256').update(bytes).digest('hex');
+  const hash = digest(bytes);
   assert.equal(hash, asset.sha256, asset.id);
   assert.equal(bytes.length, asset.bytes, asset.id);
   assert.equal(bytes.toString('ascii', 0, 4), 'glTF', asset.id);
@@ -37,9 +39,31 @@ for (const asset of catalog) {
   assert.equal(triangles, asset.triangles, asset.id);
   assert.equal(primitives.length, asset.materialPrimitives, asset.id);
 
-  const webPath = 'assets/' + asset.file.replace(/\.glb$/, '.' + hash.slice(0, 16) + '.glb');
+  const assetPath = 'assets/' + asset.file;
+  let shippedBytes = bytes;
+  if (assetPath === chestPath) {
+    const chest = chestTextures(bytes);
+    shippedBytes = chest.get(chestPath);
+    const lowLength = shippedBytes.readUInt32LE(12), low = JSON.parse(shippedBytes.subarray(20,20+lowLength));
+    assert.deepEqual(low.meshes,data.meshes);
+    assert.deepEqual(low.materials,data.materials);
+    const replaced = new Set([data.materials[0].normalTexture,data.materials[0].pbrMetallicRoughness.metallicRoughnessTexture]
+      .map(({index})=>data.images[data.textures[index].source].bufferView));
+    const slice = (blob,view)=>blob.subarray(28+blob.readUInt32LE(12)+view.byteOffset,28+blob.readUInt32LE(12)+view.byteOffset+view.byteLength);
+    for (const [index, view] of data.bufferViews.entries()) if (!replaced.has(index))
+      assert.deepEqual(slice(shippedBytes,low.bufferViews[index]),slice(bytes,view));
+    for (const [index, detailPath] of detailPaths.entries()) {
+      const original = slice(bytes,data.bufferViews[[...replaced][index]]);
+      const url = detailPath.replace(/\.jpg$/, '.'+digest(original).slice(0,16)+'.jpg');
+      assert.deepEqual(online.get(url),original);
+      assert.ok(!online.get('sw.js').includes(url));
+      assert.ok(!online.get('index.html').includes(url));
+      assert.ok(offline.includes('data:image/jpeg;base64,'+original.toString('base64')));
+    }
+  }
+  const webPath = assetPath.replace(/\.glb$/, '.' + digest(shippedBytes).slice(0, 16) + '.glb');
   const served = online.get(webPath);
-  assert.ok(served && served.equals(bytes), (served ? 'Web model differs from the source: ' : 'Missing web model: ') + asset.id + ' (' + webPath + ')');
-  assert.ok(offline.includes('data:model/gltf-binary;base64,' + bytes.toString('base64')), 'Missing offline model ' + asset.id);
+  assert.ok(served && served.equals(shippedBytes), (served ? 'Web model differs from the source: ' : 'Missing web model: ') + asset.id + ' (' + webPath + ')');
+  assert.ok(offline.includes('data:model/gltf-binary;base64,' + shippedBytes.toString('base64')), 'Missing offline model ' + asset.id);
 }
 console.log('Verified ' + catalog.length + ' catalogued GLB asset(s) and matching self-contained web/offline builds.');

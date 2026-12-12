@@ -10,13 +10,26 @@ const {addGameSeo} = require('./web-seo.cjs');
 const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
 const {addLocalCache} = require('./local-cache.cjs');
+const {sceneCatalog, sceneOrigin} = require('../src/world/vantage-scenes.js');
+const {DEPARTURE, Globe} = require('../src/world/geography.js');
 const {assetReader, prepareAssets} = require('./prepare-assets.cjs');
+const {detailPaths, readChestAssets} = require('./harbour-chest-textures.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
 const read = file => fs.readFileSync(path.join(src, file), 'utf8');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 const mime = {'.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg'};
+
+// Restrict to ordinary chase-camera scenes. 2.5 km leaves >1 km past the
+// renderer's broad berth visibility even allowing scene warm-up and camera
+// offset; any scripted, alternate-view, saved or unclear entry uses the old queue.
+function farBerthEntry(scene) {
+  if (scene.view || scene.site === 'temple' || scene.mythSite ||
+      (scene.distance ?? 16) > 90 || Math.abs(scene.speed ?? 2.4) > 8) return false;
+  const {x,z}=sceneOrigin(scene);
+  return Math.hypot(Globe.dx(x-DEPARTURE.x),z-DEPARTURE.z)>2500;
+}
 
 function assemble() {
   const css = buildSync({
@@ -31,9 +44,8 @@ function assemble() {
   return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
 }
 
-function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRelease = false) {
-  const files = new Map(), media = new Map();
-  const readAsset = assetReader(root);
+function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSite, cacheRelease = false) {
+  const files = new Map(), media = new Map(), detail = new Set();
   function assetURL(file) {
     if (media.has(file)) return media.get(file);
     const bytes = readAsset(file);
@@ -42,6 +54,7 @@ function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRe
     const url = online ? file.slice(0, -ext.length) + '.' + digest(bytes) + ext
       : 'data:' + mime[ext] + ';base64,' + bytes.toString('base64');
     if (online) files.set(url, bytes);
+    if (detailPaths.includes(file)) detail.add(url);
     media.set(file, url);
     return url;
   }
@@ -57,7 +70,7 @@ function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRe
     .replace('<!-- departure-passages -->', () => '<script>\n' + read('startup/departure-passages.js') + '</script>');
   const gameScript = 'window.LoneSailCover.startGraphics(()=>{\n' + runtime + '\n});';
   // The shell retains only game resources, before adding social images or the preview website.
-  const assets = online ? [...files.keys()] : [];
+  const assets = online ? [...files.keys()].filter(url=>!detail.has(url)) : [];
   // On-demand files never hold back the helm; the shell streams them after the startup files.
   const assetData = " data-assets='" + JSON.stringify(assets) + "' data-models='" +
     JSON.stringify(modelFiles) + "' data-images='" + JSON.stringify(backgrounds) +
@@ -85,8 +98,9 @@ function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRe
     const shaders = 'glsl.' + digest(glsl) + '.json';
     files.set(shaders, glsl);
     html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="' + bundle + '">');
-    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '" data-glsl="' + shaders + '" data-game-bytes="' + Buffer.byteLength(gameScript) + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
-    if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets]);
+    const farBerthScenes = sceneCatalog.filter(farBerthEntry).map(scene=>scene.id);
+    html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '" data-glsl="' + shaders + '" data-game-bytes="' + Buffer.byteLength(gameScript) + '"' + assetData + " data-far-berth-scenes='" + JSON.stringify(farBerthScenes) + "'>\n" + read('startup/web-entry.js') + '</script>');
+    if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets], shaders);
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
@@ -99,6 +113,7 @@ function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRe
 function renderBuild(online, options = {}) {
   const game = bundleGame(root, options);
   const shell = assemble();
+  shell.readAsset = readChestAssets(assetReader(root));
   const previewWebsite = online && (options.previewWebsite ?? (process.env.GITHUB_REF_NAME !== 'main'));
   const observer = previewWebsite || options.checkSources ? bundleObserver() : null;
   if (options.checkSources) {
@@ -150,7 +165,7 @@ async function main() {
   if (fs.existsSync(record)) {
     // Remove only preview pages and fingerprinted assets recorded by the previous build.
     for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
-      if (!files.has(name) && /^(?:discover\/(?:(?:en|ja)\/)?(?:[a-z-]+\/)?index\.html|game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|css|mp4|mp3))$/.test(name)) {
+      if (!files.has(name) && /^(?:discover\/(?:(?:en|ja)\/)?(?:[a-z-]+\/)?index\.html|game\.[\da-f]{16}\.js|glsl\.[\da-f]{16}\.json|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|css|mp4|mp3))$/.test(name)) {
         fs.rmSync(path.join(pages, name), {force: true});
       }
     }
