@@ -445,10 +445,14 @@ const FishGuide = {
       const goal=this.targetWeight ? '超过 '+FishingHUD.weight(this.targetWeight) : '钓起第一尾';
       add('追钓目标',place+' · '+goal+(this.goalMet?' · 已达成':''));
     }
+    const choice=this.preparation(f);
+    if (Activity.fishing==='ready' && Fishing.wideHookBlocks(f,f.length[1],choice?.method ?? Fishing.method)) {
+      add('当前鱼钩','这种鱼的大个体也吞不下宽门钩。想钓它，请在钓具里换成标准钩。');
+    }
     facts.replaceChildren(rows);
     const track=byId('fish-track'); track.textContent=pinned?'取消追钓':this.bestFor(f,filter)?'挑战最重纪录':'追第一尾'; track.setAttribute('aria-pressed',String(pinned));
     byId('fish-repeat').hidden=!pinned || !this.goalMet;
-    const choice=this.preparation(f), prepare=byId('fish-prepare');
+    const prepare=byId('fish-prepare');
     prepare.hidden=!choice; if (choice) prepare.textContent=choice.label;
     const mark=byId('fish-mark-ground'), destination=this.markFor(home);
     mark.hidden=!['off','ready'].includes(Activity.fishing) || !!Fishing.pendingCast || Fishing.location().id===home;
