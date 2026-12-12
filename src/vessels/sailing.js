@@ -609,12 +609,12 @@ const Spray = {
       draw(P, fullscreen, State.blended, 0, BOW_SHEET_VERTS + burst.drops * 6);
     }
   },
-  emit(pos, vel, spread, life, g = 1, size = 0.15) {
+  emit(pos, vel, spread, life, g = 1, size = 0.15, random = voyageRandom) {
     const i = this.next; this.sz[i] = size; this.next = (this.next + 1) % SPRAY_N;
     this.pointSpan = Math.min(this.pointSpan + 1, SPRAY_N);
     this.p.set([pos[0], pos[1], pos[2], 1], i * 4);
-    this.v[i * 3] = vel[0] + (voyageRandom() - .5) * spread; this.v[i * 3 + 1] = vel[1] + (voyageRandom() - .5) * spread * 0.6; this.v[i * 3 + 2] = vel[2] + (voyageRandom() - .5) * spread;
-    this.life[i] = life * (0.7 + voyageRandom() * 0.6); this.g[i] = g;
+    this.v[i * 3] = vel[0] + (random() - .5) * spread; this.v[i * 3 + 1] = vel[1] + (random() - .5) * spread * 0.6; this.v[i * 3 + 2] = vel[2] + (random() - .5) * spread;
+    this.life[i] = life * (0.7 + random() * 0.6); this.g[i] = g;
   },
   update(dt, wind) {
     for (let i = this.sheetCount - 1; i >= 0; i--) {
@@ -645,10 +645,10 @@ const Spray = {
     for (const burst of this.deckBursts) { burst.origin[0] -= dx; burst.origin[2] -= dz; }
   }
 };
-function splash(x, z, n, up, spread, life, size = 0.15, school = null) {
+function splash(x, z, n, up, spread, life, size = 0.15, school = null, random = voyageRandom) {
   const h = Waves.height(x, z);
   if (Snd.ready) Snd.ripple(x, h, z, spread, up, school);
-  for (let i = 0; i < n; i++) Spray.emit([x + (voyageRandom() - .5) * spread, h, z + (voyageRandom() - .5) * spread], [0, up * (0.5 + voyageRandom()), 0], spread, life, 1, size * (0.6 + voyageRandom() * 0.8));
+  for (let i = 0; i < n; i++) Spray.emit([x + (random() - .5) * spread, h, z + (random() - .5) * spread], [0, up * (0.5 + random()), 0], spread, life, 1, size * (0.6 + random() * 0.8), random);
 }
 
 export { updateBoat, SPRAY_N, Spray, splash };

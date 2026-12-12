@@ -58,7 +58,7 @@ async function main() {
       sailQA.Fishing.findSchool();
       return sailQA.Fishing.shoals.map(s=>({id:s.schoolId,fish:s.species.id,x:s.anchorX,z:s.anchorZ}));
     });
-    assert.deepEqual(after,before,'same feeding window across a tide boundary');
+    assert.deepEqual(after,before,'same daytime feeding window across noon');
     await page.evaluate(()=>{
       const s=sailQA.Fishing.shoals[0], origin=sailQA.FishingStation.origin;
       const dx=s.x-origin.x,dz=s.z-origin.z;
