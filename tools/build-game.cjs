@@ -86,8 +86,7 @@ function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRe
     files.set(shaders, glsl);
     html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="' + bundle + '">');
     html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '" data-glsl="' + shaders + '" data-game-bytes="' + Buffer.byteLength(gameScript) + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
-    // The fallback is needed by an installed web release, not a cold WebGPU launch.
-    if (cacheRelease) html = addLocalCache(files, html, [bundle, shaders, ...assets]);
+    if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets], shaders);
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
