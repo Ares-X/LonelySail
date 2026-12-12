@@ -148,7 +148,7 @@ const Fishing = {
     if (phase==='retrieve') { this.lureDrive=0; this.jerkAge=1; }
     if (this.phase==='retrieve' || this.phase==='fight' || this.phase==='sound') FishingSound.stopSpool();
     if (this.phase!==phase) {
-      if(this.phase==='landed') FishingVisual.landedFrame=null;
+      if(this.phase==='landed') FishingVisual.landedFrame=FishingVisual.secured=null;
       this.windRate=this.payoutRate=0;
       this.assistSlipping=false;
       if (this.phase==='fight') {
