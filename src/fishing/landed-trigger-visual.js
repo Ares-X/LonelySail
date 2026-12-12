@@ -9,7 +9,7 @@ const lods=[
  {sides:12,spine:5,web:[0,.54,1],tail:8,eye:8,pectoral:7,keep:(i,n)=>i<4 || i===n-1 || i%2===0},
 ];
 const adult={
- lods,sections:[
+ lods,paper:true,sections:[
   [0,.012,.007,.010,-.067],[.018,.021,.018,.016,-.065],[.058,.028,.043,.031,-.055],
   [.111,.039,.078,.050,-.039],[.162,.049,.115,.084,-.014],[.221,.060,.150,.114,-.002],
   [.287,.068,.168,.144,.003],[.354,.074,.176,.171,.003],[.431,.076,.174,.169,.001],
@@ -30,7 +30,7 @@ const adult={
  mark:[.060,.071],scaleSpecks:{colour:'#b0bcb8',count:12,radius:[.0066,.0098],farMix:.00048},jawWidth:.028,
 };
 const filefish={
- lods,sections:[
+ lods,paper:true,sections:[
   [0,.008,.004,.006,-.082],[.023,.011,.013,.013,-.077],[.057,.016,.032,.025,-.067],
   [.103,.021,.054,.038,-.053],[.155,.027,.079,.054,-.034],[.203,.036,.106,.073,-.017],
   [.254,.045,.130,.107,-.008],[.316,.048,.143,.131,-.003],[.382,.049,.151,.158,0],
@@ -91,7 +91,7 @@ function saltScaleSpecks(p,n,c,m,idx,bodyEnd,{count,radius},colour){
  return output;
 }
 
-export function buildLandedTrigger(id,near){
+export function buildTriggerSurface(id,near){
  const recipe=landedTriggerProfiles[id],{sections,anchors,fins,tail,lod}=buildFishSkeleton(recipe,near);
  const [leather,dark,fin,edge,iris]=recipe.tones.map(x=>new Color(x)),shade=new Color(),coat=fishCoat.coastalSilver(recipe.coat);
  const specks=recipe.scaleSpecks,speckTint=specks&&new Color(specks.colour);
@@ -230,5 +230,10 @@ export function buildLandedTrigger(id,near){
   idx=new Uint16Array(saltScaleSpecks(p,paint,c,m,index,bodyEnd,specks,speckTint.toArray()));
   positions=new Float32Array(p);n=new Float32Array(paint);
  }
- return vesselMesh([positions,n,new Float32Array(c),new Float32Array(m)].map((data,loc)=>({loc,size:loc===3?1:3,data})),idx);
+ return {p:positions,n,c:new Float32Array(c),m:new Float32Array(m),index:idx};
+}
+
+export function buildLandedTrigger(id,near){
+ const {p,n,c,m,index}=buildTriggerSurface(id,near);
+ return vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),index);
 }

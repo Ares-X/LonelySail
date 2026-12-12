@@ -21,6 +21,7 @@ const stations=[
 // has the same semantic anchors and fins as the axial families, but not a
 // fork or a rigid caudal fin. No extra renderer path owns it.
 const cutlassfish={
+  paper:true,
   sections:stations,
   lods:[{rings:108,sides:28,dorsal:136,radial:16},{rings:48,sides:12,dorsal:44,radial:8}],
   anchors:{mouth:[0,0,.475],jaw:[0,-.017,.475-.092],tail:[0,0,-.525]},
@@ -30,7 +31,7 @@ const cutlassfish={
 };
 export const landedRibbonProfiles=Object.freeze({cutlassfish});
 
-export function buildLandedRibbon(id,near){
+export function buildRibbonSurface(id,near){
 const recipe=landedRibbonProfiles[id],bodyCoat=fishCoat.ribbon(recipe.paint);
 const {sections:rows,lod,anchors,fins,tail}=buildFishSkeleton(recipe,near);
 const NOSE=anchors.mouth[2],[FIN0,FIN1]=fins.dorsal.range;
@@ -273,5 +274,10 @@ function restSpine(){
     for(const v of g.index.array)index[to++]=base+v;
     base+=position.count;g.dispose();
   }
+  return {p,n,c,m,index};
+}
+
+export function buildLandedRibbon(id,near){
+  const {p,n,c,m,index}=buildRibbonSurface(id,near);
   return vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),index);
 }

@@ -23,7 +23,9 @@ import { buildFlatfishSurface, landedFlatfishProfiles } from './landed-flatfish-
 import { WGSL } from '../shaders/wgsl/index.js';
 import { buildRockfishSurface, landedRockfishProfiles, landedSnapperProfiles } from './landed-rockfish-visual.js';
 import { buildTunaSurface, landedTunaProfiles } from './landed-tuna-visual.js';
+import { buildTriggerSurface, landedTriggerProfiles } from './landed-trigger-visual.js';
 import { buildLandedCoastalSilver, landedSilverProfiles } from './sand-whiting-visual.js';
+import { buildRibbonSurface, landedRibbonProfiles } from './landed-ribbon-visual.js';
 import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
@@ -48,14 +50,18 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   const tuna=unlocked&&landedTunaProfiles[fish.id]?.paper===true;
   const coastal=unlocked&&landedSilverProfiles[fish.id]?.paper===true;
   const snapper=unlocked&&landedSnapperProfiles[fish.id]?.paper===true;
-  const key=[fish.id,unlocked,w,h,tuna || snapper || flatfish&&unlocked ? '' : visualSeed].join('/');
+  const trigger=unlocked&&landedTriggerProfiles[fish.id]?.paper===true;
+  const ribbon=unlocked&&landedRibbonProfiles[fish.id]?.paper===true;
+  const key=[fish.id,unlocked,w,h,tuna || snapper || trigger || ribbon || flatfish&&unlocked ? '' : visualSeed].join('/');
   if (canvas.dataset.plate===key) return;
   const rockfish=Object.hasOwn(landedRockfishProfiles,fish.id);
   const mesh=flatfish ? buildFlatfishSurface(fish.id,true)
     : rockfish || snapper ? buildRockfishSurface(fish.id,!snapper)
     : tuna ? buildTunaSurface(fish.id,true)
+    : trigger ? buildTriggerSurface(fish.id,false)
+    : ribbon ? buildRibbonSurface(fish.id,false)
     : coastal ? buildLandedCoastalSilver(new MeshGeometry(),fish.id,false) : FishingVisual.buildFish(fish);
-  const authored=rockfish||flatfish||tuna||coastal||snapper;
+  const authored=rockfish||flatfish||tuna||coastal||snapper||trigger||ribbon;
   const pos=mesh.p, index=mesh.index, pattern=authored ? fishSkinRecipe.plain : FishingVisual.skinPattern(fish);
   const marking=authored ? FishingVisual.neutralMarking : FishingVisual.skinMarking(visualSeed);
   const sampleChart=flatfish&&unlocked
