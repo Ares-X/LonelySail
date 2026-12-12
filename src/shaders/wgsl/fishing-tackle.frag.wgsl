@@ -32,6 +32,116 @@ fn skyRadianceAt(uv: vec2<f32>, lod: f32) -> vec3<f32> {
     return reflectedRadiance.xyz;
 }
 
+// The flatfish chart lives in aC, with X in authored body coordinates and
+// the blind page's nose-to-tail coordinate offset by two. No page interpolation
+// across the compressed edge: each half of the hull has its own vertices.
+struct FlatfishMark {
+    center: vec2<f32>,
+    radius: f32,
+    intensity: f32,
+    phase: f32,
+}
+// Fixed seed placements from the two authored sectional profiles. This stores
+// the position and shape parameters, not pixels or a sampled texture.
+const flatfishMarks = array<FlatfishMark, 66>(
+    FlatfishMark(vec2(.021187f, .848592f), .012192f, .856332f, .521953f), FlatfishMark(vec2(.009773f, .572924f), .017091f, .682757f, 2.61521f),
+    FlatfishMark(vec2(-.029197f, .742371f), .007517f, .880279f, .385082f), FlatfishMark(vec2(-.081369f, .253721f), .007875f, .475813f, 4.436393f),
+    FlatfishMark(vec2(-.02312f, .848036f), .007002f, .679547f, 2.942649f), FlatfishMark(vec2(.140953f, .268915f), .013254f, .612437f, 4.24378f),
+    FlatfishMark(vec2(.014833f, .471881f), .008517f, .976708f, 2.27187f), FlatfishMark(vec2(.002207f, .277298f), .014672f, .635628f, 2.487027f),
+    FlatfishMark(vec2(.003128f, .79428f), .009541f, .64477f, 5.123792f), FlatfishMark(vec2(.142877f, .590494f), .017315f, .591782f, .270786f),
+    FlatfishMark(vec2(.080352f, .342095f), .018099f, .929555f, 4.246461f), FlatfishMark(vec2(-.080377f, .612819f), .007051f, .46203f, 4.837552f),
+    FlatfishMark(vec2(.023133f, .513102f), .010533f, .688068f, 5.747985f), FlatfishMark(vec2(-.165575f, .459451f), .016855f, .710608f, 5.2163f),
+    FlatfishMark(vec2(-.004183f, .707085f), .012068f, .962003f, 4.657319f), FlatfishMark(vec2(-.17989f, .367072f), .007768f, .778308f, 3.265851f),
+    FlatfishMark(vec2(.067183f, .740437f), .008421f, .902384f, 2.978608f), FlatfishMark(vec2(.133645f, .486641f), .007439f, .468202f, 5.10075f),
+    FlatfishMark(vec2(.097453f, .207701f), .008992f, .390973f, 3.771415f), FlatfishMark(vec2(-.054201f, .57258f), .009813f, .638189f, 5.863823f),
+    FlatfishMark(vec2(.08945f, .709277f), .007138f, .510423f, 1.435633f), FlatfishMark(vec2(-.04532f, .239636f), .008498f, .611857f, 1.113174f),
+    FlatfishMark(vec2(-.134529f, .382987f), .007353f, .453303f, 4.248068f), FlatfishMark(vec2(-.115441f, .318682f), .008773f, .645788f, 4.41653f),
+    FlatfishMark(vec2(-.065572f, .197341f), .007078f, .939175f, .609637f), FlatfishMark(vec2(-.053146f, .525388f), .007001f, .517888f, 2.649741f),
+    FlatfishMark(vec2(.140677f, .452068f), .007485f, .553906f, 3.497708f), FlatfishMark(vec2(-.138105f, .24069f), .008444f, .507825f, .973817f),
+    FlatfishMark(vec2(.030299f, .40842f), .009395f, .985237f, .046829f), FlatfishMark(vec2(-.016383f, .197447f), .008017f, .644563f, 1.110751f),
+    FlatfishMark(vec2(-.005651f, .439569f), .00901f, .743222f, 5.104334f), FlatfishMark(vec2(.161809f, .531849f), .007145f, .729801f, 1.682654f),
+    FlatfishMark(vec2(.11696f, .523936f), .008418f, .543826f, 6.156711f), FlatfishMark(vec2(.019681f, .848592f), .012192f, .856332f, .521953f),
+    FlatfishMark(vec2(.009876f, .572924f), .017091f, .682757f, 2.61521f), FlatfishMark(vec2(-.024359f, .742371f), .007517f, .880279f, .385082f),
+    FlatfishMark(vec2(-.056079f, .253721f), .007875f, .475813f, 4.436393f), FlatfishMark(vec2(-.012605f, .507773f), .007198f, .965684f, 4.358042f),
+    FlatfishMark(vec2(.046378f, .432963f), .009314f, .723053f, 2.146087f), FlatfishMark(vec2(.069928f, .529185f), .009108f, .631452f, 5.00287f),
+    FlatfishMark(vec2(-.0327f, .433118f), .017437f, .740055f, 2.777712f), FlatfishMark(vec2(-.058518f, .612819f), .007051f, .46203f, 4.837552f),
+    FlatfishMark(vec2(.111115f, .517272f), .009118f, .432949f, 5.470624f), FlatfishMark(vec2(.075438f, .68904f), .010453f, .419076f, 1.682339f),
+    FlatfishMark(vec2(-.037834f, .195458f), .012268f, .707064f, 5.132225f), FlatfishMark(vec2(-.046076f, .507361f), .007187f, .617161f, 2.787154f),
+    FlatfishMark(vec2(-.039543f, .770902f), .007214f, .885204f, 3.978194f), FlatfishMark(vec2(.098502f, .450864f), .009297f, .860307f, 5.938417f),
+    FlatfishMark(vec2(-.12208f, .44225f), .009409f, .439012f, 2.102248f), FlatfishMark(vec2(-.103025f, .382987f), .007353f, .453303f, 4.248068f),
+    FlatfishMark(vec2(-.083551f, .318682f), .008773f, .645788f, 4.41653f), FlatfishMark(vec2(-.020654f, .682802f), .010415f, .622116f, 1.312497f),
+    FlatfishMark(vec2(-.140973f, .409359f), .007527f, .437328f, 5.656669f), FlatfishMark(vec2(.019237f, .250978f), .011998f, .89782f, 3.145174f),
+    FlatfishMark(vec2(.042852f, .471769f), .008772f, .946277f, 3.431124f), FlatfishMark(vec2(.121808f, .563541f), .008271f, .685326f, .514571f),
+    FlatfishMark(vec2(.132218f, .476901f), .007001f, .401165f, 2.559557f), FlatfishMark(vec2(-.025134f, .375209f), .007406f, .618364f, 3.077749f),
+    FlatfishMark(vec2(-.028266f, .832442f), .007334f, .701144f, 6.011111f), FlatfishMark(vec2(.130587f, .356478f), .007058f, .663737f, 1.668973f),
+    FlatfishMark(vec2(-.060178f, .671351f), .007108f, .649157f, 4.012413f), FlatfishMark(vec2(-.029053f, .30779f), .007f, .72836f, 3.969423f),
+    FlatfishMark(vec2(.031381f, .390472f), .007856f, .607993f, 6.227363f), FlatfishMark(vec2(.087649f, .339121f), .007931f, .608495f, 5.492228f),
+    FlatfishMark(vec2(.103652f, .269437f), .015026f, .650985f, 5.408343f), FlatfishMark(vec2(-.097732f, .486199f), .01239f, .649904f, 4.011521f),
+);
+// Ten longitudinal bins per profile bound each fragment to the overlapping
+// spots only. Indices in each bin retain the author's placement order.
+const flatfishMarkRanges = array<vec2<u32>, 20>(
+    vec2(0u, 0u), vec2(0u, 3u), vec2(3u, 11u), vec2(11u, 17u), vec2(17u, 24u),
+    vec2(24u, 33u), vec2(33u, 38u), vec2(38u, 43u), vec2(43u, 46u), vec2(46u, 46u),
+    vec2(46u, 46u), vec2(46u, 47u), vec2(47u, 52u), vec2(52u, 62u), vec2(62u, 74u),
+    vec2(74u, 82u), vec2(82u, 87u), vec2(87u, 91u), vec2(91u, 93u), vec2(93u, 93u),
+);
+const flatfishMarkIndices = array<u32, 93>(
+    18u, 24u, 29u, 3u, 5u, 7u, 18u, 21u, 24u, 27u, 29u, 7u, 10u, 15u, 22u,
+    23u, 28u, 6u, 12u, 13u, 17u, 26u, 28u, 30u, 1u, 9u, 11u, 12u, 17u, 19u,
+    25u, 31u, 32u, 1u, 9u, 11u, 14u, 20u, 2u, 8u, 14u, 16u, 20u, 0u, 4u,
+    8u, 44u, 36u, 44u, 53u, 61u, 64u, 40u, 49u, 50u, 52u, 57u, 59u, 61u, 62u,
+    63u, 64u, 37u, 38u, 40u, 42u, 45u, 47u, 48u, 52u, 54u, 56u, 62u, 65u, 34u,
+    37u, 39u, 41u, 42u, 45u, 55u, 65u, 34u, 41u, 43u, 51u, 60u, 35u, 43u, 46u,
+    51u, 33u, 58u,
+);
+fn flatfishCoat(chart: vec3<f32>, plaice: bool) -> vec3<f32> {
+    let eyeSide = chart.y < 1.5f;
+    let p = chart.x;
+    let u = chart.y - select(2f, 0f, eyeSide);
+    let pixel = max(fwidth(p), fwidth(u));
+    let m = 0.31f*sin(36f*p + 8f*sin(11f*u)) + 0.35f*sin(27f*u + 13f*p) + 0.24f*sin(85f*p + 67f*u);
+    let fine = sin(540f*p + 50f*u) * sin(359f*u + 10.5f*sin(280f*p));
+    let fleck = sin(128f*p + 14f*sin(22f*u)) * sin(94f*u + 25f*p);
+    let tint = 0.57f + 0.32f*m
+        + 0.07f*fine*(1f - smoothstep(0.001f, 0.005f, pixel))
+        + 0.10f*fleck*(1f - smoothstep(0.005f, 0.016f, pixel));
+    let blind = vec3(0.86f, 0.81f, 0.71f) + vec3(0.064f, 0.073f, 0.09f)*tint;
+    var colour = blind;
+    if eyeSide {
+        let olive = vec3(0.386f, 0.366f, 0.25f) + vec3(0.22f, 0.21f, 0.222f)*tint;
+        let brown = vec3(0.358f, 0.347f, 0.28f) + vec3(0.19f, 0.19f, 0.173f)*tint;
+        colour = select(brown, olive, plaice);
+        let range = flatfishMarkRanges[u32(clamp(floor(10f*u), 0f, 9f)) + select(10u, 0u, plaice)];
+        for (var i = range.x; i < range.y; i += 1u) {
+            let mark = flatfishMarks[flatfishMarkIndices[i]];
+            let q = (vec2(p, u) - mark.center) / mark.radius;
+            let delta = vec2(0.97f*q.x + 0.15f*q.y, 0.84f*q.y);
+            let distance2 = dot(delta, delta);
+            if distance2 >= 2.94f {
+                continue;
+            }
+            let a = atan2(q.y, q.x + select(0f, 0.000001f, distance2 == 0f));
+            let rim = 1f + 0.13f*sin(3f*a + mark.phase) + 0.10f*sin(5f*a - 2f*mark.phase);
+            let softness = min(0.27f, 0.5f*pixel/mark.radius);
+            let d = sqrt(distance2);
+            let core = 1f - smoothstep(0.72f*rim - softness, 0.99f*rim + softness, d);
+            let halo = smoothstep(0.69f*rim, 0.88f*rim, d) * (1f - smoothstep(rim, 1.39f*rim, d));
+            let gold = vec3(0.67f, 0.256f, 0.11f) + vec3(0.202f, 0.14f, 0.069f)*mark.intensity;
+            let clay = vec3(0.312f, 0.283f, 0.235f) + vec3(0.23f, 0.20f, 0.15f)*mark.intensity;
+            colour = mix(colour*(vec3(1f) - vec3(0.19f, 0.16f, 0.15f)*halo),
+                         select(clay, gold, plaice), vec3(0.95f, 0.91f, 0.89f)*core);
+        }
+    }
+    // The artist chart is sRGB before it is multiplied by the linen skin tint.
+    let linear = pow((max(colour, vec3(0f)) + vec3(0.055f)) / 1.055f, vec3(2.4f));
+    return linear*vec3(.838799f, .775822f, .617207f)*chart.z;
+}
+
+fn catchBlotch(zy: vec2<f32>, ellipse: vec4<f32>) -> f32 {
+    return 1f - smoothstep(0.72f, 1f, length((zy - ellipse.xy) / ellipse.zw));
+}
+
 @fragment
 fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC: vec3<f32>, @location(4) @interpolate(flat) vM: f32, @location(3) vLocal: vec3<f32>) -> @location(0) vec4<f32> {
 
@@ -54,6 +164,9 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         surfaceNormal = -(surfaceNormal);
     }
     var albedo = vC;
+    if vM == 11f || vM == 12f {
+        albedo = flatfishCoat(vC, vM == 11f);
+    }
     var shine = 27f;
     var metal = 0.11f;
     let edge = (1f - max(0f, dot(surfaceNormal, V))) * (1f - max(0f, dot(surfaceNormal, V)));
@@ -88,6 +201,19 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
             let band = smoothstep(-0.36f, 0.18f, cos((((49f * tailCoordinate) + (2.4f * sin((12f * verticalFin)))) + 1f)));
             albedo = (albedo * (1f - ((0.86f * band) * (1f - smoothstep(0.28f, 0.47f, abs((tailCoordinate - 0.04f)))))));
         }
+        // Stock demersal markings follow fish-local coordinates, not the camera or waterline.
+        let ochre = vec3<f32>(0.57f, 0.36f, 0.079f);
+        if (unnamed.uPattern == 14f) {
+            let mark = catchBlotch(vLocal.zy, vec4<f32>(-0.083f, -0.026f, 0.060f, 0.031f));
+            let border = catchBlotch(vLocal.zy, vec4<f32>(-0.083f, -0.026f, 0.079f, 0.043f));
+            albedo = mix(albedo, ochre, vec3(0.34f * border * (1f - mark)));
+            albedo = (albedo * (1f - 0.70f * mark));
+        } else if (unnamed.uPattern == 15f) {
+            let mark = max(catchBlotch(vLocal.zy, vec4<f32>(0.208f, 0.122f, 0.062f, 0.031f)),
+                max(catchBlotch(vLocal.zy, vec4<f32>(0.015f, 0.126f, 0.067f, 0.030f)),
+                    catchBlotch(vLocal.zy, vec4<f32>(-0.164f, 0.080f, 0.057f, 0.026f))));
+            albedo = mix(albedo, ochre, vec3(0.56f * mark));
+        }
         let rareCoat = (unnamed.uPattern == 11f);
         let bandedSpecies = rareCoat || (unnamed.uPattern == 12f);
         if bandedSpecies {
@@ -99,9 +225,6 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
             } else {
                 albedo = mix(albedo, vec3<f32>(0.49f, 0.48f, 0.39f), vec3(((0.65f * lateral) * side)));
             }
-        }
-        if (unnamed.uPattern == 10f) {
-            albedo = (albedo * (vec3<f32>(0.84f, 0.94f, 1.06f) * (0.93f + (0.07f * sin(((tailCoordinate * 172f) + (28f * verticalFin)))))));
         }
         if (unnamed.uPattern == 5f) {
             albedo = (albedo * (1f - (((0.36f * flank) * (1f - smoothstep(-0.07f, 0f, verticalFin))) * smoothstep(0.36f, 0.89f, cos(((126f * verticalFin) + (tailCoordinate * 5f)))))));
@@ -194,7 +317,9 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         paintedCatchMaterial = canMarkSkin;
     }
     let caughtFishMaterial = paintedCatchMaterial;
-    let paintMarkings = caughtFishMaterial && (unnamed.uMarking.w > 0f);
+    // The ribbon-silver recipe has no dark specimen flecks, even on smooth skin.
+    let paintMarkings = caughtFishMaterial && (unnamed.uMarking.w > 0f) && (unnamed.uPattern != 10f)
+        && (unnamed.uPattern != 14f) && (unnamed.uPattern != 15f);
     if paintMarkings {
         if (unnamed.uPattern == 9f) {
             markedCoordinate = vLocal.x;
