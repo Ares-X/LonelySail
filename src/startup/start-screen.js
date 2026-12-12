@@ -6,11 +6,15 @@ import { hasSave, markHardcoreDeath } from '../storage/slots.js';
 import { SaveArchive } from '../storage/save-archive.js';
 import { underway } from '../voyage/state.js';
 import { departureRecoveryKey } from './cover-state.js';
+import { offerStoryPrologue, storyPrologueCandidate } from './prologue.js';
 
 function slotURL(slot) {
   const url=new URL(location.href);
   for (const name of ['voyage','scene','encounter','mark']) url.searchParams.delete(name);
-  if (slot!=='story') url.searchParams.set('voyage',slot);
+  if (slot!=='story') {
+    url.searchParams.set('voyage',slot);
+    url.searchParams.delete('story-prologue');
+  }
   url.hash='';
   return url.href;
 }
@@ -27,7 +31,7 @@ async function startNewGame() {
   const url=slotURL('story');
   writeSession(departureRecoveryKey,url);
   if (url!==location.href) history.replaceState(history.state,'',url);
-  try { await SaveArchive.startOver(); }
+  try { await SaveArchive.startOver(storyPrologueCandidate?'rain':undefined); }
   catch (error) { writeSession(departureRecoveryKey,''); toast('没有开始新游戏 · '+error.message); }
 }
 
@@ -52,6 +56,7 @@ export async function openStartScreen() {
   // Two saves read as two parallel voyages, so neither button needs a caption to tell them apart.
   if (!underway) label(byId('launch'),!story ? '开始新游戏' : hardcore ? '继续剧情航程' : '继续游戏');
   if (hardcore) byId('hardcore-mode').querySelector('small').textContent='清空硬核档，从头再来';
+  offerStoryPrologue(!story);
   byId('new-game').hidden=!story;
   byId('continue-hardcore').hidden=!hardcore;
   byId('free-mode').hidden=byId('hardcore-mode').hidden=false;

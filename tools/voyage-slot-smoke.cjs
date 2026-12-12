@@ -68,9 +68,99 @@ async function freeSailing(page) {
   }
 }
 
+async function storyPrologue(browser) {
+  const context=await browser.newContext({viewport:{width:1024,height:640}});
+  try {
+    const query='?test&story-prologue=1';
+    let page;
+    async function freshVisit(address) {
+      if (page) await page.close();
+      page=await context.newPage();
+      page.on('pageerror', error=>errors.push(error.message));
+      await boot(page,address);
+    }
+    const state=()=>page.evaluate(()=>({slot:sailQA.Ledger.name,coins:sailQA.Ledger.state.coins,
+      stage:sailQA.Ledger.state.navigation.prologue,position:sailQA.Ledger.state.navigation.position}));
+    await freshVisit(query+'&practice=prologue&scene=rain-lighthouse');
+    assert.equal((await state()).slot,'lone-sail.preview.harbour');
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.coins=946;}));
+    await freshVisit(query);
+    await page.locator('#prologue-skip').waitFor();
+    await choose(page,'#launch');
+    await page.waitForFunction(()=>sailQA.Ledger.state.navigation.prologue==='rain');
+    assert.equal((await state()).slot,'lone-sail.harbour');
+    assert.equal((await state()).coins,120,'practice coins never enter the story');
+    assert.equal(await page.evaluate(()=>sailQA.Weather.hour),21);
+    const before=await page.evaluate(async()=>{
+      await sailQA.Ledger.change(draft=>{ draft.coins=831; });
+      sailQA.step(1/30);
+      await sailQA.VoyageSurvival.checkpoint(true);
+      return sailQA.Ledger.state.navigation.position;
+    });
+    await page.reload();
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+    const resumed=await state();
+    assert.equal(resumed.coins,831);
+    assert.equal(resumed.stage,'rain');
+    assert.ok(Math.hypot(resumed.position.x-before.x,resumed.position.z-before.z)<5);
+    const live=await page.evaluate(()=>sailQA.VoyageSurvival.position());
+    assert.ok(Math.hypot(live.x-before.x,live.z-before.z)<5,'the resumed hull uses the saved position');
+    await page.evaluate(()=>{
+      window.berths=[];
+      sailQA.StoryEvents.listen((type,subject)=>{
+        if (type==='prologue-berthed') window.berths.push([subject,sailQA.Ledger.state.navigation.prologue]);
+      });
+      const cape=sailQA.HARBOURS.find(port=>port.id==='cape');
+      sailQA.VoyageSurvival.applyPosition({...sailQA.VoyageSurvival.position(),x:cape.x,z:cape.z,u:0.1,v:0,area:.8,swimmer:null});
+      sailQA.StoryEvents.emit('moor','cape');
+      sailQA.advanceFrame(.001);
+    });
+    assert.equal((await state()).stage,'rain','the earlier moor event and entering under sail cannot advance the prologue');
+    await page.evaluate(()=>{
+      Object.assign(sailQA.Boat,{u:.1,v:0,area:.2});
+      sailQA.advanceFrame(.001);
+    });
+    await page.waitForFunction(()=>window.berths.length===1);
+    assert.deepEqual(await page.evaluate(()=>window.berths),[['cape','berthed']]);
+    await page.reload();
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    assert.equal((await state()).stage,'berthed');
+    assert.equal((await state()).coins,831);
+    assert.equal(await page.locator('#prologue-skip').count(),0);
+
+    // Starting over through the real confirmation backs up the official story before writing the next one.
+    await freshVisit(query);
+    await page.locator('#new-game').click();
+    await choose(page,'#decision-accept');
+    assert.equal((await state()).stage,'rain');
+    assert.equal((await state()).coins,120);
+    const backup=await page.evaluate(()=>sailQA.SaveArchive.previous());
+    assert.equal(backup.account.coins,831);
+    assert.equal(backup.account.navigation.prologue,'berthed');
+    await page.locator('#deck-tools-toggle').click();
+    await page.locator('#prologue-skip').click();
+    await choose(page,'#decision-accept');
+    assert.equal((await state()).stage,'skipped');
+    assert.equal(await page.locator('#prologue-skip').count(),0);
+    assert.equal((await page.evaluate(()=>sailQA.SaveArchive.previous())).account.coins,831);
+    await boot(page,query+'&practice=prologue&scene=rain-lighthouse');
+    assert.equal((await state()).slot,'lone-sail.preview.harbour');
+    assert.equal((await state()).stage,undefined);
+    assert.equal(await page.locator('#prologue-skip').count(),0);
+    await boot(page,query);
+    assert.equal((await state()).stage,'skipped');
+  } finally { await context.close(); }
+}
+
 async function main() {
   const browser=await launchBrowser();
   try {
+    if (process.env.STORY_PROLOGUE_SMOKE==='only') {
+      await storyPrologue(browser);
+      assert.deepEqual(errors,[]);
+      console.log('Verified the formal story prologue, continuation, berth and skip.');
+      return;
+    }
     const context=await browser.newContext({viewport:{width:1024,height:640}});
     let page=await context.newPage(), choices;
     const visit=async()=>{({page,choices}=await opening(context,page));return choices;};
@@ -149,6 +239,7 @@ async function main() {
     assert.equal(await coins(page),777,'the story save is untouched');
     await boot(page,'?test&voyage=hardcore');
     assert.equal(await coins(page),120,'the next hardcore voyage starts over');
+    await storyPrologue(browser);
     assert.deepEqual(errors,[]);
     console.log('Verified the four opening choices, separate slots, resume and new-game recovery, and one hardcore death removing its save.');
   } finally { await browser.close(); }

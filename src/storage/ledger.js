@@ -128,7 +128,8 @@ export const Ledger = {
             repair(raw,store); draft=this.schema.fresh(); replacingDamage=true;
           }
           if (!replacingDamage) this.checkArchive(draft);
-          result=edit(draft,store);
+          // Empty accounts read like a fresh draft, but creating a story must know whether a captain already exists.
+          result=edit(draft,store,raw!==undefined);
           this.schema.prepareWrite(draft,store);
           store.put(draft,'captain');
         } catch (err) {cause=err; tx.abort();}

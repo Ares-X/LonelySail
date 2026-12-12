@@ -2,7 +2,7 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, toast } from '../ui/dom.js';
 import { bootRoot, getModelFiles, isOnDemandModel, releaseLaunchListener, requestDeparture } from './cover-state.js';
-import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage } from '../voyage/catalog.js';
+import { QS, fromRlyeh, isVoyagePreview, rainLighthouse, rainLighthouseTrial, voyage } from '../voyage/catalog.js';
 import { sceneOrigin } from '../world/vantage-scenes.js';
 import { chooseRainStart, rainApproachHeading } from '../voyage/rain-lighthouse.js';
 import { Globe, HARBOURS, sleeperBank } from '../world/geography.js';
@@ -62,6 +62,9 @@ import { advanceSeaState } from '../voyage/sea-state.js';
 import { openStartScreen } from './start-screen.js';
 import { initFreeSail } from '../voyage/free-sail.js';
 import { StoryRunner } from '../story/runner.js';
+import { Ledger } from '../storage/ledger.js';
+import { launchStoryPrologue, storyPrologueCandidate } from './prologue.js';
+import { haltVoyage } from './runtime-status.js';
 
 let harbourReach;
 
@@ -89,6 +92,7 @@ function setSail(manual=false) {
     if (Snd.ctx?.state !== 'running') activateVoyageAudio(true);
     return;
   }
+  if (launchStoryPrologue()) return;
   // The harbour circuit can be on any tack when the player takes over.
   // Keep the hull's momentum and let the tiller come onto the clear outbound reach.
   const leavingCircuit=isDeparturePreview();
@@ -106,11 +110,24 @@ function setSail(manual=false) {
 }
 
 function startVoyage() {
+  if (!storyPrologueCandidate) { initializeVoyage(); return; }
+  openVoyageLedger();
+  Ledger.ready.then(initializeVoyage).catch(error=>haltVoyage('序章存档无法打开。',error));
+}
+
+function initializeVoyage() {
   installHelmInput();
   // The berth cargo is in the first frame. The camp, turtle, cabin and wreck models
   // parse when their scene first asks for them, from the file this document retained.
   const modelsReady=prepareVoyageModels(getModelFiles().filter(url=>!isOnDemandModel(url)));
   restoreVoyageEntry();
+  const storyRain=storyPrologueCandidate && Ledger.state.navigation.prologue==='rain';
+  const rainEntry=storyRain && !Ledger.state.navigation.position && !Ledger.state.navigation.casualty;
+  const opening=rainEntry ? rainLighthouse : voyage;
+  if (rainEntry) {
+    setUnderway(true);
+    bootRoot.setAttribute('data-direct-voyage','');
+  }
   Boat.ship=FLEET[0];
   initializeWaterplanes(FLEET);
   initializeSceneResources();
@@ -118,7 +135,8 @@ function startVoyage() {
   watchGraphicsRecovery();
   /* ---------- boot ---------- */
   Galley.init(); ShoreSalvage.init(); Archaeology.init(); Naturalist.init(); TempleView.init(); FishingEcology.init();
-  PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); StoryRunner.init(); openVoyageLedger();
+  PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); StoryRunner.init();
+  if (!storyPrologueCandidate) openVoyageLedger();
   byId('quay-deliver').onclick=async function() {
     const cargo=Freight.current();
     if (this.disabled || !cargo || document.querySelector('dialog[open]') || Activity.fishing!=='off' ||
@@ -151,21 +169,21 @@ function startVoyage() {
     bootRoot.setAttribute('data-direct-voyage','');
     Anchorage.point=savedAnchorage.point;
   }
-  const harbourPassage=beginDeparturePreview(resumeVoyage,companionDeparture);
+  const harbourPassage=beginDeparturePreview(resumeVoyage,companionDeparture,storyRain);
   Anchorage.sync();
-  const origin = sceneOrigin(voyage);
+  const origin = sceneOrigin(opening);
   // Enter on the western shoulder of the swell, crossing the reef on a reach.
   const approachBearing = sleeperBank.yaw - 12 / 660;
   Waves.originX = fromRlyeh ? sleeperBank.x + Math.sin(approachBearing)*660 : origin.x;
   Waves.originZ = fromRlyeh ? sleeperBank.z + Math.cos(approachBearing)*660 : origin.z;
-  const rainCape=rainLighthouseTrial && HARBOURS.find(p=>p.id==='cape');
-  if (rainCape && !resumeVoyage) {
+  const rainCape=(storyRain || rainLighthouseTrial) && HARBOURS.find(p=>p.id==='cape');
+  if ((rainEntry || rainLighthouseTrial) && !resumeVoyage) {
     const start=chooseRainStart(rainCape,(...args)=>Globe.clearLeg(...args));
     // If no long corridor passes the chart clearance check, retain the
     // existing Cape scene's short starting position and label it as such.
     if (start) {
       Waves.originX=start.x; Waves.originZ=start.z;
-    } else byId('rain-guide-title').textContent='雨中的灯塔 · 短程试航';
+    } else if (rainLighthouseTrial) byId('rain-guide-title').textContent='雨中的灯塔 · 短程试航';
   }
   if (resumeVoyage) {
     Waves.originX=resumeVoyage.x; Waves.originZ=resumeVoyage.z;
@@ -177,14 +195,14 @@ function startVoyage() {
     Waves.originZ=companionDeparture.z;
   }
   Islands.update(0);
-  Weather.hour = resumeVoyage?.hour ?? voyage?.hour ?? harbourPassage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
+  Weather.hour = resumeVoyage?.hour ?? opening?.hour ?? harbourPassage?.hour ?? (fromRlyeh ? 10.4 : 6.52);
   // The prologue is lit for one moment of the night; let the clock run and it drifts out of that look.
-  if (rainLighthouseTrial) Weather.paused=true;
+  if (storyRain || rainLighthouseTrial) Weather.paused=true;
   byId('practice-return').hidden=!isVoyagePreview();
-  openStartScreen();
+  const openingReady=openStartScreen();
   initFreeSail();
   const practiceWeather=!rainLighthouseTrial && QS.has('weather-practice') && isVoyagePreview() ? OVR[Number(QS.get('weather-practice'))] : null;
-  Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === (harbourPassage?.weather || voyage?.weather))));
+  Weather.init(practiceWeather || (resumeVoyage ? OVR[resumeVoyage.weather] : fromRlyeh ? rlyehFront : OVR.find(p => p.name === (harbourPassage?.weather || (storyRain ? rainLighthouse.weather : voyage?.weather)))));
   if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);
   initTelemetrySwitch(byId('telemetry-toggle'), byId('telemetry-corner'));
   byId('weather-mode').value = String(Weather.ovr);
@@ -211,17 +229,17 @@ function startVoyage() {
     Cam.yawRest=Cam.yawOff=38*radiansPerDegree;
     Cam.dist=14; Cam.pitch=.11;
   }
-  if (voyage) {
+  if (opening) {
     if (rainCape) Boat.heading=rainApproachHeading(Waves.originX,Waves.originZ,rainCape)+.24;
-    else if (voyage.course != null) Boat.heading = -voyage.course * Math.PI / 180;
-    Boat.u = voyage.speed ?? 2.4; Boat.area = voyage.area ?? 1;
+    else if (opening.course != null) Boat.heading = -opening.course * Math.PI / 180;
+    Boat.u = opening.speed ?? 2.4; Boat.area = opening.area ?? 1;
     if (!fromRlyeh) {
-      Cam.mode = voyage.view ?? 0;
-      Cam.yawRest = Cam.yawOff = (voyage.orbit ?? 24) * Math.PI / 180;
-      Cam.dist = voyage.distance ?? 16; Cam.pitch = voyage.pitch ?? .10;
-      Cam.frameX = voyage.frameX || 0; Cam.frameY = voyage.frameY || 0;
-      Cam.minFrameAspect = voyage.minFrameAspect;
-      Cam.vistaRange = voyage.vistaRange; Cam.vistaEye = voyage.vistaEye; Cam.deckEye = voyage.deckEye;
+      Cam.mode = opening.view ?? 0;
+      Cam.yawRest = Cam.yawOff = (opening.orbit ?? 24) * Math.PI / 180;
+      Cam.dist = opening.distance ?? 16; Cam.pitch = opening.pitch ?? .10;
+      Cam.frameX = opening.frameX || 0; Cam.frameY = opening.frameY || 0;
+      Cam.minFrameAspect = opening.minFrameAspect;
+      Cam.vistaRange = opening.vistaRange; Cam.vistaEye = opening.vistaEye; Cam.deckEye = opening.deckEye;
     }
   }
   if (resumeVoyage) {
@@ -256,7 +274,7 @@ function startVoyage() {
   // Scene links and the Rlyeh encounter open with the voyage already under way and never
   // pass through setSail(), so they get the same steady hand on the tiller. A scene that
   // opens at anchor does not: a hard-over rudder on a stopped boat only looks wrong.
-  if (!rainLighthouseTrial && !Anchorage.point && (resumeVoyage ? resumeVoyage.u>0 : fromRlyeh || (voyage && voyage.speed!==0))) steadyDeparture();
+  if (!storyRain && !rainLighthouseTrial && !Anchorage.point && (resumeVoyage ? resumeVoyage.u>0 : fromRlyeh || (voyage && voyage.speed!==0))) steadyDeparture();
   if (!savedAnchorage) {
     if (voyage?.site === 'temple') { TempleView.update(); TempleView.toggle(); Cam.update(0); }
     if (voyage?.id === '15') Whales.surfacePass();
@@ -275,11 +293,12 @@ function startVoyage() {
   }
   if (rainCape) {
     Chart.select(rainCape);
-    byId('rain-lighthouse-guide').hidden=false;
+    if (rainLighthouseTrial) byId('rain-lighthouse-guide').hidden=false;
   }
   observeVoyagePauses();
   bootRoot.setAttribute('data-controls-ready','');
-  startVoyageRenderer(modelsReady);
+  if (storyPrologueCandidate) openingReady.then(()=>startVoyageRenderer(modelsReady)).catch(error=>haltVoyage('启动页无法打开。',error));
+  else startVoyageRenderer(modelsReady);
 }
 
 export { setSail, startVoyage };

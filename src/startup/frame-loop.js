@@ -15,6 +15,7 @@ import { presentVoyage, simulateVoyage } from '../voyage/simulation.js';
 import { render } from '../render/coordinator.js';
 import { isDeparturePreview } from './departure-preview.js';
 import { Telemetry } from '../diagnostics/telemetry.js';
+import { observePrologueBerth } from './prologue.js';
 
 let last = null, running = true, faultStreak = 0;
 const ecoFrameInterval=1000/30;
@@ -70,6 +71,7 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
   // sky palette before thunder, meteors and the renderer consume it.
   if (simulated>0) Sky.updateLighting();
   presentVoyage(presentDt,elapsed);
+  observePrologueBerth();
   return underway && !Anchorage.point && !CampShore.active && Activity.survival==='aboard' ? advanced : 0;
 }
 function frame(now) {

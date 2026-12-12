@@ -55,10 +55,10 @@ function departureSailArea(wind) {
   return lerp(.8,.42,smooth(9,19,wind));
 }
 
-function beginDeparturePreview(resumeVoyage,companionDeparture) {
+function beginDeparturePreview(resumeVoyage,companionDeparture,storyRain) {
   // Saved voyages, shared destinations and invitations keep their own sky and position.
   harbourPassage=!underway && !resumeVoyage && !fromRlyeh && !companionDeparture &&
-    !isVoyagePreview() && !QS.has('mark') && !location.hash ? getDeparturePassage() : null;
+    !storyRain && !isVoyagePreview() && !QS.has('mark') && !location.hash ? getDeparturePassage() : null;
   if (harbourPassage) document.addEventListener('departurepassagechange',changePassage);
   else stopDeparturePassages();
   return harbourPassage;

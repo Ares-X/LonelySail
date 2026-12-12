@@ -123,6 +123,8 @@ export const AccountSchema = {
         throw Error('待打捞记录无效：'+id);
     }
     const nav=saved.navigation, position=nav.position;
+    if (nav.prologue!==undefined && !['rain','berthed','skipped'].includes(nav.prologue))
+      throw Error('序章记录无效。');
     if (!Number.isSafeInteger(nav.epoch) || nav.epoch<0 || !HARBOURS.some(port=>port.id===nav.berth) ||
         !Number.isSafeInteger(nav.cargoLoss) || nav.cargoLoss<0 || !Number.isFinite(nav.weatherTime) || nav.weatherTime<0 || nav.crests.length>32 ||
         nav.crests.some(id=>typeof id!=='string' && !Number.isSafeInteger(id)) ||
