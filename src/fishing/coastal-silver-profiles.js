@@ -108,6 +108,7 @@ const bigeyeScad=Object.freeze({origin:[0,.006,.500],jawPivot:[0,-.019,.390],cau
 });
 
 const sardine=Object.freeze({origin:[0,.003,.500],jawPivot:[0,-.019,.390],caudalPivot:[0,-.003,-.370],
+ paper:true,
  tailName:'Narrow deep-fork caudal',eye:[.145,1.15,.024,.024],pectoralSeat:[.238,1.98],pelvicSeat:[.510,2.89],
  paint:{body:'#ecede7',bone:'#acad9e',fin:'#827856',rays:'#a79876',
   base:[.657,.736,.717],backLoss:[.286,.26,.22],bellyLift:[.202,.157,.133],lineLoss:[.013,.016,.017]},
