@@ -146,7 +146,7 @@ const honeycomb={
  colours:['#ba9a78','#756350','#796448','#9b784d','#dfc5a2'],
  paint:{base:[.69,.55,.42],backLoss:[.091,.082,.056],bellyLift:[.20,.22,.21],lineLoss:[.012,.009,.006]},
  saddles:[],marbling:.10,
- spots:{along:11,around:9,radius:.43,strength:.61,colour:'#3f2b23'},
+ spots:{along:11,around:9,radius:.43,strength:.61,colour:'#3f2b23',tail:[[.48,.22],[.48,.56],[.48,.85],[.76,.11],[.76,.40],[.76,.72]]},
 };
 
 const C=s=>new Color(s);
@@ -300,13 +300,33 @@ export function buildRockfishSurface(id,near){
   addStrip(prev,row);prev=row;
  }
  prev=null;
+ const tailSpots=spots?.tail,tailRoot=tailSpots&&new Color(),coarseTail=recipe.lods[1].tail;
+ function tailGrain(u,f){
+  let coverage=0;
+  for(const [at,across] of tailSpots){
+   const radius=lerp(.235,.177,at);
+   const d=Math.hypot((u-at)/radius,(f-across)/(radius*.75));
+   coverage=Math.max(coverage,1-smooth(.40,1,d));
+  }
+  return coverage;
+ }
+ const caudalPaint=(u,f)=>{
+  if(!tailSpots)return fin(u,f);
+  // Carry the peduncle undertone across the joint. Sample common ray
+  // columns on both meshes; independent dots flicker at a tier change.
+  const root=tailRoot.copy(coat(.5-tail.root[2],2*f-1));
+  const base=fin(u,f).lerp(root,.15*(1-smooth(.04,.50,u)));
+  const column=f*coarseTail,lo=Math.floor(column);
+  const grain=lerp(tailGrain(u,lo/coarseTail),tailGrain(u,Math.min(coarseTail,lo+1)/coarseTail),column-lo);
+  return base.lerp(spotColour,grain*.48);
+ };
  for(const [u,w] of tail.rows){
   const row=[];
   for(let j=0;j<=lod.tail;j++){
    const f=j/lod.tail,q=2*f-1,[rise,power]=tail.curve;
    const rim=rise*u*u*Math.abs(q)**power;
    const v=[.0035*Math.sin(Math.PI*u)*Math.sin(f*Math.PI),tail.root[1]+q*w,lerp(tail.root[2],anchors.tail[2],u)+rim];
-   row.push(add(u===1 && j===lod.tail/2?anchors.tail:v,fin(u,f)));
+   row.push(add(u===1 && j===lod.tail/2?anchors.tail:v,caudalPaint(u,f)));
   }
   addStrip(prev,row);prev=row;
  }
