@@ -1,5 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe } from './geography.js';
+import { DEPARTURE, Globe, HARBOURS } from './geography.js';
 import { setU } from '../render/gpu.js';
 import { TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { BAKED_RIPPLES, ND, NW, RIPPLE_TILE, SURGE_WAVE, SWELL_BANDS, WIND_SET_END } from '../shaders/sky.js';
@@ -11,6 +11,16 @@ import { SeaRisk, Weather, ihash } from './weather.js';
 import { Islands, SleeperPassage } from './coastlines.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { S } from '../voyage/state.js';
+import { rainLighthouseTrial } from '../voyage/catalog.js';
+
+// Release each front once on the approach, leaving the final 100 m for berthing.
+// Offsets are relative to the bearing of the light at release, in radians.
+const rainFrontLife=18, rainFrontLead=10*PASSAGE_WAVE_SPEED;
+const rainCrests = [
+  {range:450, offset:0, amplitude:2.15},
+  {range:320, offset:.32, amplitude:2.4},
+  {range:190, offset:-.28, amplitude:2.6}
+];
 
 /* ---------------- Waves (shared CPU/GPU model) ---------------- */
 const Waves = {
@@ -31,6 +41,7 @@ const Waves = {
   passageCrestIds:new Float64Array(PASSAGE_FRONTS),
   passageHistory:Array.from({length:PASSAGE_FRONTS},()=>({id:NaN,x:0,z:0,vx:0,vz:0})),
   init(seed) {
+    if (rainLighthouseTrial) this.rainWave={cape:HARBOURS.find(p=>p.id==='cape'), number:0, born:-Infinity};
     const r = mulberry32(seed);
     // Neighbouring wavelengths and bearings build and release sets as each
     // component travels at its own deep-water speed. Nothing is tied to the camera.
@@ -150,6 +161,37 @@ const Waves = {
     this.dir[SURGE_WAVE] = [dx, dz];
     this.surge = {start: S.simT, anchor: dx*x + dz*z, peak: 1.3 + 2.7*Math.exp(-Math.max(shore.d, 0)/600)};
   },
+  // A detached front in slot zero has the same radius, profile and direction
+  // for the water mesh, the hull and the lookout. Fix its source on the chart
+  // at release so steering and floating-origin shifts cannot move the wave.
+  updateRainWave(t) {
+    const wave=this.rainWave, front=this.passageFront, water=this.passageWater;
+    if (t-wave.born>=rainFrontLife) {
+      water[2]=0;
+      const next=rainCrests[wave.number];
+      if (!next) return;
+      const x=Weather.absX(), z=Weather.absZ(), dx=Globe.dx(wave.cape.x-x), dz=wave.cape.z-z;
+      const range=Math.hypot(dx,dz);
+      if (range>next.range || range<=100) return;
+      const bearing=Math.atan2(dx,dz)+next.offset;
+      wave.born=t;
+      wave.number++;
+      const sx=Math.sin(bearing), sz=Math.cos(bearing);
+      wave.x=x+rainFrontLead*sx;
+      wave.z=z+rainFrontLead*sz;
+      this.passageAxis[0]=-sx;
+      this.passageAxis[1]=-sz;
+    }
+    const age=t-wave.born;
+    water[0]=front[0]=Globe.dx(wave.x-this.originX);
+    water[1]=front[1]=wave.z-this.originZ;
+    water[2]=1;
+    front[2]=age*PASSAGE_WAVE_SPEED;
+    front[3]=rainCrests[wave.number-1].amplitude*smooth(0,3,age)*(1-smooth(15,rainFrontLife,age));
+  },
+  get hasPassageCrests() {
+    return this.passageWater[2]>0 && (rainLighthouseTrial || SeaRisk.current?.level===4);
+  },
   updatePassage(t) {
     const source=SleeperPassage, water=this.passageWater;
     water[2]=source.strength>.001 ? source.strength : 0;
@@ -259,7 +301,7 @@ const Waves = {
       const id='swell:'+this.stormSwellKey+':'+i+':'+(this.stormSwellCycles[i]+cycle);
       found=this.readStormCrest(result,found,id,dx,dz,crest,reach,speed,height);
     }
-    if (!this.passageWater[2] || SeaRisk.current?.level!==4) return found ? result : null;
+    if (!this.hasPassageCrests) return found ? result : null;
     for (let i=0;i<PASSAGE_FRONTS;i++) {
       const k=i*4, packet=this.passageFront;
       const xFrom=x-packet[k],zFrom=z-packet[k+1],distance=Math.sqrt(xFrom*xFrom+zFrom*zFrom+16);
@@ -269,7 +311,7 @@ const Waves = {
       if (height<1.9) continue;
       const crest=distance-packet[k+2],speed=PASSAGE_WAVE_SPEED-dx*vx-dz*vz;
       const reach=.39*Boat.ship.length*Math.abs(dx*fwdX+dz*fwdZ)+3;
-      const id='abyss:'+this.passageCrestIds[i];
+      const id=rainLighthouseTrial ? 'rain-lighthouse:'+this.rainWave.number : 'abyss:'+this.passageCrestIds[i];
       found=this.readStormCrest(result,found,id,dx,dz,crest,reach,speed,height);
     }
     return found ? result : null;
@@ -294,8 +336,11 @@ const Waves = {
     return y;
   },
   update(t) {
-    this.updatePassage(t);
-    this.updateStormSwell(t);
+    if (rainLighthouseTrial) this.updateRainWave(t);
+    else {
+      this.updatePassage(t);
+      this.updateStormSwell(t);
+    }
     const age = this.surge ? t - this.surge.start : 0;
     if (this.surge && age >= 48) this.surge = null;
     this.A[SURGE_WAVE] = this.surge ? this.surge.peak * smooth(0, 7, age) * (1 - smooth(24, 48, age)) : 0;
