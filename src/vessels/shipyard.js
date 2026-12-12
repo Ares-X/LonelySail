@@ -474,7 +474,7 @@ const Shipyard = {
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
         Treasury.post(draft,-price,ship.name+' · '+name);
-      }).then(()=>StoryEvents.emit('refit',id)),ship.name+' · '+(id==='repair'?'船况修到 100%':name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
+      }).then(()=>{if (id!=='stern-lantern-cover') StoryEvents.emit('refit',id);}),ship.name+' · '+(id==='repair'?'船况修到 100%':id==='stern-lantern-cover'?name+buttonText:name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
       copy.append(title); if (detail) copy.append(note);
       entry.append(mark,copy,button); list.append(entry);
       return title;
@@ -539,6 +539,18 @@ const Shipyard = {
         pip.setAttribute('aria-hidden','true'); rank.append(pip);
       }
       rank.append(level+'/'+max); title.append(rank);
+    }
+    if (vessel.lanternCover) {
+      const covers=group('灯具','lantern');
+      const removed=fit.sternLanternCover===false;
+      row(covers,'stern-lantern-cover',officeIcon('repair'),'艉灯外罩',
+        '在港拆下外罩或装回原件。',removed?'装回':'拆下',0,true,current=>{
+          if ((current.sternLanternCover===false)!==removed) throw Error('灯具刚动过，刷新后再试。');
+          const next={...current};
+          if (removed) delete next.sternLanternCover;
+          else next.sternLanternCover=false;
+          return next;
+        });
     }
     const dyes=group('帆布装扮','dyes');
     const dyeNote=document.createElement('p'); dyeNote.textContent='主帆与前帆一并染制，购买后立即换装。已收入本船帆柜的颜色可在港免费更换，并计入本船总费用估值。';
