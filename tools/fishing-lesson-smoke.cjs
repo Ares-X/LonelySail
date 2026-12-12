@@ -72,16 +72,18 @@ async function contact(page,method,completed=false) {
   assert.equal(await page.locator(hint).isVisible(),false,'试饵不会显示教学提示');
   assert.equal(await learned(page),completed);
 }
-async function swallow(page,duplicate=false) {
-  const bite=await page.evaluate(duplicate=>{
+async function swallow(page,duplicate=false,exitBeforeWrite=false) {
+  const bite=await page.evaluate(({duplicate,exitBeforeWrite})=>{
     const f=sailQA.Fishing;
     const commit=f.commitTake;
     if(duplicate) f.commitTake=function(){commit.call(this);commit.call(this);};
     try{
       for(let i=0;i<150 && f.take && f.phase!=='bite';i++) sailQA.step(1/30);
-      return {phase:f.phase,method:f.catchFish?.bite.method,fish:f.catchFish?.species.name};
+      const result={phase:f.phase,method:f.catchFish?.bite.method,fish:f.catchFish?.species.name};
+      if(exitBeforeWrite) window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true}));
+      return result;
     }finally{f.commitTake=commit;}
-  },duplicate);
+  },{duplicate,exitBeforeWrite});
   assert.equal(bite.phase,'bite',JSON.stringify(bite));
   return bite;
 }
@@ -175,6 +177,13 @@ async function oldSave(page) {
     await rig(page,'float',true);
     await contact(page,'float');
     await page.keyboard.press('Escape');
+    assert.equal(await learned(page),false);
+    await open(page,'float');
+    await rig(page,'float',true);
+    await contact(page,'float');
+    await swallow(page,false,true);
+    assert.equal(await page.locator(hint).isVisible(),false);
+    assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'off');
     assert.equal(await learned(page),false);
     await open(page,'float');
     await rig(page,'float',true);
