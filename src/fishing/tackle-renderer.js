@@ -14,7 +14,7 @@ import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT } from '../render/targets.js';
 import { MirrorView } from '../render/mirror-target.js';
-import { FLOAT_HOOK_DROP, FLOAT_TRIM } from './grounds-and-gear.js';
+import { FLOAT_HOOK_DROP, FLOAT_TRIM, WIDE_HOOK_OPENING } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
@@ -68,27 +68,37 @@ const FishingRodMotion = {
     this.spring(this.yaw,this.yaw.x+angWrap(yaw-this.yaw.x),cast?27:16,.82,dt);
     const flex=rod.length*rod.flex/2.7;
     const cue=f.takeCue(), touch=cue?.strength || 0, across=cue?.side || 0;
+    // Heavy blanks transmit less of an exploratory small fish's movement.
+    // Do not attenuate the swallowed-bait signal or the float and line itself.
+    const biteGain=rod.smallBiteGain!==undefined && cue && !cue.ready && f.take ?
+      lerp(rod.smallBiteGain,1,smooth(.18,1.4,f.take.weight)) : 1;
+    const rodTouch=touch*biteGain;
     const floating=f.method==='float', lifted=cue?.kind==='bottom' && !cue.ready;
     const heave=cue?.ready?-.39:lifted?.13*touch:-.207*touch;
     const lean=lifted?.91*touch:.73*across-.28*touch;
-    this.floatHeave=lerp(this.floatHeave,heave,-Math.expm1(-dt*13));
-    this.floatLean=lerp(this.floatLean,lean,-Math.expm1(-dt*10));
+    // A heavier float moves less under a light exploratory pull. Leave the
+    // swallowed-bait cue, line motion and rod response on their own paths.
+    const floatGain=floating && f.heavyFloat && cue && !cue.ready ?
+      lerp(.42,1,smooth(.18,1.4,f.take.weight)) : 1;
+    this.floatHeave=lerp(this.floatHeave,heave*floatGain,-Math.expm1(-dt*13));
+    this.floatLean=lerp(this.floatLean,lean*floatGain,-Math.expm1(-dt*10));
     const nextSide=bottom?0:lerp(this.rigSide,across*(floating?1.1:.66),-Math.expm1(-dt*11));
     if (!across || f.overWater({x:f.target.x-Math.cos(f.angle)*nextSide,z:f.target.z+Math.sin(f.angle)*nextSide}))
       this.rigSide=nextSide;
     // A float dimples the water at the start of each pull. A submerged lure can
     // transmit a dry tick to the guides, even when the sea above it is undisturbed.
-    if (cue && !cue.ready && !this.touchLoaded && touch>.29) {
+    const contactTouch=floating && !lifted ? touch*floatGain : touch;
+    if (cue && !cue.ready && !this.touchLoaded && contactTouch>.29) {
       this.touchLoaded=true;
       if (floating && !lifted) {
         const [x,,z]=this.waterPoint();
         Fish.surfaceRing(x,z,Math.sin(f.angle),Math.cos(f.angle),0,S.simT,.40);
       } else if (!floating && !lifted) {
-        if (f.method==='lure') this.quiver.v-=touch*(cue.kind==='reef'?7:4.5);
+        if (f.method==='lure') this.quiver.v-=rodTouch*(cue.kind==='reef'?7:4.5);
         FishingSound.play('guide-touch');
       }
     }
-    if (touch<.14 || !cue) this.touchLoaded=false;
+    if (contactTouch<.14 || !cue) this.touchLoaded=false;
     // Once the lead takes bottom, the main line holds a slight set in the painted tip.
     // A rolling lead loads and releases it as the rig travels. A lift bite unloads it.
     let tipSet=0;
@@ -103,7 +113,7 @@ const FishingRodMotion = {
         this.bottomTravel+=Math.hypot(f.target.x-this.lastBottomX,f.target.z-this.lastBottomZ);
         tipSet-=.15*Math.max(0,Math.sin(this.bottomTravel*8)+.22*Math.sin(this.bottomTravel*21));
       }
-      tipSet+=cue?.ready?-.73*touch:touch*(lifted?.47:-.65);
+      tipSet+=cue?.ready?-.73*rodTouch:rodTouch*(lifted?.47:-.65);
       this.lastBottomX=f.target.x; this.lastBottomZ=f.target.z;
     }
     this.lastBottomState=bottomWait?f.bottomState:null;
@@ -123,7 +133,7 @@ const FishingRodMotion = {
         f.baitId==='spoon'?.075+.085*wobble:f.baitId==='popper'?.06+.23*f.lureStroke:.065;
       lurePull=drag*f.windRate+.14*stroke;
     }
-    const takePull=bottom?.16*touch:cue?.ready ? .44*touch : touch*(lifted?-.17:floating?.12:.34);
+    const takePull=bottom?.16*rodTouch:cue?.ready ? .44*rodTouch : rodTouch*(lifted?-.17:floating?.12:.34);
     // Resolve the taut line about the blank. A sounding fish bends the rod
     // down into the butt; a cross-run can bend it sideways even with a low tip.
     const relative=angWrap(f.angle-this.yaw.x), pitchAngle=this.pitch.x;
@@ -132,7 +142,7 @@ const FishingRodMotion = {
     const down=horizontal*Math.cos(relative)*Math.sin(pitchAngle)+slope*Math.cos(pitchAngle);
     const pull=fight?loadScale*down:lurePull+takePull;
     const sidePull=fight?loadScale*horizontal*Math.sin(relative):
-      -across*(floating?.09:.32)+(retrieve?lurePull*.14*wobble:0);
+      -across*biteGain*(floating?.09:.32)+(retrieve?lurePull*.14*wobble:0);
     const vertical=clamp(-.065-flex*pull-.13*flex*this.pitch.v,-1.61,1.26);
     const lateral=clamp(sidePull-.12*flex*this.yaw.v,-1.1,1.1);
     const frequency=22/Math.sqrt(flex);
@@ -306,6 +316,7 @@ const FishingVisual = {
     this.float=this.buildBait('float');
     this.lead=this.buildBait('lead');
     this.rigs=new Map(Fishing.baits.map(b=>[b.id,this.buildBait(b.id)]));
+    this.wideRigs=new Map();
   },
   color(hex){
     const rgb=parseInt(hex.slice(1),16);
@@ -696,7 +707,13 @@ const FishingVisual = {
     mesh.wheelParts=[spoolBegin,rotorBegin,crankBegin,bareRodCount];
     this.models.set(key,mesh);return mesh;
   },
-  buildBait(kind){
+  baitRig(){
+    const id=Fishing.baitId;
+    if (!Fishing.usesWideHook()) return this.rigs.get(id);
+    if (!this.wideRigs.has(id)) this.wideRigs.set(id,this.buildBait(id,true));
+    return this.wideRigs.get(id);
+  },
+  buildBait(kind,wideHook=false){
     const b=new MeshBuilder();
     if(kind==='lead'){
       // Pear lead, dark cast seam and a bronze through-eye. Its eye is the line endpoint.
@@ -723,9 +740,17 @@ const FishingVisual = {
     }else if(['shrimp','worm','sardine','live-scad','clam','squid'].includes(kind)){
       // The baited leader is visible below the stem while the rig hangs free.
       b.cyl([0,-.179,0],[0,-.305,0],.0014,.0014,4,[.54,.57,.51],0);
-      b.cyl([0,-.305,0],[0,-.347,.006],.0016,.0016,5,[.19,.18,.14],3);
-      b.cyl([0,-.347,.006],[0,-.350,.016],.0016,.0016,5,[.19,.18,.14],3);
-      b.cyl([0,-.350,.016],[0,-.340,.022],.0016,.0007,5,[.19,.18,.14],3);
+      const eye=[0,-.305,0], shank=[0,-.347,.006], bend=[0,-.350,.016], point=[0,-.340,.022];
+      const wire=.0016, pointRadius=.0007, steel=[.19,.18,.14];
+      if (wideHook) {
+        // Widen the open side of the bend without moving the eye, shank or bait.
+        const dy=eye[1]-shank[1], dz=shank[2]-eye[2];
+        const newPointZ=eye[2]+((WIDE_HOOK_OPENING+wire+pointRadius)*Math.hypot(dy,dz)-dz*(point[1]-eye[1]))/dy;
+        bend[2]+=newPointZ-point[2]; point[2]=newPointZ;
+      }
+      b.cyl(eye,shank,wire,wire,5,steel,3);
+      b.cyl(shank,bend,wire,wire,5,steel,3);
+      b.cyl(bend,point,wire,pointRadius,5,steel,3);
       if(kind==='live-scad'){
         const rows=[],colors=[];
         for(const [z,w,h] of [[-.085,.003,.005],[-.052,.012,.017],[.005,.019,.027],[.06,.015,.021],[.09,.003,.006]]){
@@ -1221,7 +1246,7 @@ const FishingVisual = {
       draw(this.lead,eye,a,0,0,size,0,[0,0,1,0]);
       line(knot,eye,0,0,.64);
       if (!pose) {
-        draw(this.rigs.get(f.baitId),[hook[0],hook[1]+FLOAT_HOOK_DROP,hook[2]],a,0,0,1,0,[0,0,1,0]);
+        draw(this.baitRig(),[hook[0],hook[1]+FLOAT_HOOK_DROP,hook[2]],a,0,0,1,0,[0,0,1,0]);
         line(knot,[hook[0],hook[1]+FLOAT_HOOK_DROP-.179,hook[2]],.012,0,.64);
       } else line(knot,hook,0,0,.64);
       end=knot;
@@ -1242,15 +1267,15 @@ const FishingVisual = {
         const knot=popper?.057:.044,yaw=a+dart,projected=knot*Math.cos(pitch);
         rigOrigin=[end[0]-projected*Math.sin(yaw),end[1]+knot*Math.sin(pitch),end[2]-projected*Math.cos(yaw)];
       }
-      const rig=draw(floating?this.float:this.rigs.get(f.baitId),rigOrigin,a+dart,pitch,roll,1,0,[0,0,1,0]);
+      const rig=draw(floating?this.float:this.baitRig(),rigOrigin,a+dart,pitch,roll,1,0,[0,0,1,0]);
       if(floating){
-        if(!inWater)draw(this.rigs.get(f.baitId),end,a,pitch,roll,1,0,[0,0,1,0]);
+        if(!inWater)draw(this.baitRig(),end,a,pitch,roll,1,0,[0,0,1,0]);
         else{
           const depth=m==='bite'?f.biteDepth:f.floatDepth;
           const hook=Waves.height(end[0],end[2])-depth;
           const eye=M4.xform(rig,[0,-.179,0]);
           line(eye,[end[0],hook+FLOAT_HOOK_DROP-.179,end[2]],0);
-          draw(this.rigs.get(f.baitId),[end[0],hook+FLOAT_HOOK_DROP,end[2]],a,0,0,1,0,[0,0,1,0]);
+          draw(this.baitRig(),[end[0],hook+FLOAT_HOOK_DROP,end[2]],a,0,0,1,0,[0,0,1,0]);
         }
       }
     }

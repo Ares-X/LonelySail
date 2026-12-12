@@ -22,6 +22,7 @@
 #fish-message,#fish-first-bite{font:12px/1.5 var(--sans);margin:3px 0 9px;color:#d6e2da}
 #fish-first-bite{color:#ffe1ab}
 .fish-controls{gap:8px;padding-top:6px;border-top:1px solid #b2bba82e}
+#fish-reel-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .fish-controls button,.fish-methods button{border:1px solid var(--line);border-radius:3px;background:transparent;font:500 13px var(--sans);min-height:38px;padding:0 10px}
 .fish-controls button:hover,.fish-methods button:hover{background:#25494a;border-color:var(--brass)}
 #fish-aim{display:flex}
