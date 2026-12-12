@@ -172,6 +172,43 @@ function addShorePennant(mesh,x,y,z,length,drop,colour) {
   mesh.grid(rows,colours,shoreCanvas,false);
   mesh.grid(rows,colours,shoreCanvas,true);
 }
+function addSpareSweep(B, deck, worn, timber) {
+  // A continuous ash sweep. The round loom eases into a beveled blade;
+  // the grip and the broad blade settle on the same local deck.
+  const sections=[
+    // z, centre, half-width, thickness above sole, sole clearance
+    [-4.58,.500,.030,.060,.006],[-4.68,.498,.035,.070,0],
+    [-5.06,.493,.035,.074,.002],[-5.71,.483,.038,.080,.006],
+    [-6.31,.475,.046,.091,.012],[-6.63,.469,.053,.089,.016],
+    [-6.76,.465,.061,.066,.013],[-7.01,.464,.085,.035,.006],
+    [-7.35,.462,.111,.024,.002],[-7.73,.459,.128,.019,0],
+    [-7.93,.459,.116,.014,.002],[-8.01,.460,.100,.012,.005]
+  ];
+  const rows=[],tones=[];
+  for(const [i,[z,x,w,h,foot]] of sections.entries()){
+    const blade=smooth(-6.57,-7.27,z),ring=[],ink=[];
+    for(let j=0;j<=8;j++){
+      const a=(j%8)*TAU/8, u=Math.cos(a),v=Math.sin(a);
+      const lat=Math.sign(u)*Math.abs(u)**(1-.18*blade);
+      ring.push([x+lat*w,deck+foot+h*(.5+.5*v),z]);
+      const atHeel=1-blade*.8, ash=mix3(worn,[.422,.287,.154],blade*.67);
+      const growth=.92+.055*Math.sin(8.3*lat+.49*i)+.038*Math.cos(j*1.66);
+      const edge=1-.10*blade*Math.abs(lat)**4;
+      ink.push(scale3(ash,growth*edge*(.92+.08*atHeel+.12*v)));
+    }
+    rows.push(ring);tones.push(ink);
+  }
+  B.grid(rows,tones,timber,false);
+  for(const [i,back] of [[0,false],[rows.length-1,true]]){
+    const [z,x,,h,foot]=sections[i], center=[x,deck+foot+.5*h,z], rim=rows[i];
+    const tone=back?[.284,.175,.085]:[.375,.249,.126];
+    for(let j=0;j<8;j++){
+      if(back) B.tri(center,rim[j+1],rim[j],tone,timber);
+      else B.tri(center,rim[j],rim[j+1],tone,timber);
+    }
+  }
+}
+
 function buildHarbourWorks(id) {
   const B=new MeshBuilder(), work=harbourWorks[id], {deck,halfWidth:w,halfLength:l}=work;
   const wood=[.31,.185,.087], worn=[.47,.319,.169], tar=[.045,.047,.039];
@@ -261,12 +298,7 @@ function buildHarbourWorks(id) {
     B.cyl([0,-.24,l-.07],[0,deck+.16,l+.055],.124,.092,8,worn,timber,true);
     // A spare sweep rests on the aft deck. Its broad blade and scarf joint
     // read from the side even when the berth is otherwise fully laden.
-    const sweepStart=[.50,deck+.095,-4.58], sweepNeck=[.47,deck+.092,-6.74];
-    B.cyl(sweepStart,sweepNeck,.035,.055,8,worn,timber,true);
-    B.quad([.42,deck+.099,-6.65],[.51,deck+.099,-6.65],
-      [.59,deck+.085,-7.74],[.33,deck+.085,-7.74],[.441,.296,.150],timber);
-    B.quad([.33,deck+.085,-7.74],[.59,deck+.085,-7.74],
-      [.56,deck+.080,-8.01],[.36,deck+.080,-8.01],[.309,.209,.106],timber);
+    addSpareSweep(B,deck,worn,timber);
     const canopy=[.302,.260,.206], binding=[.401,.368,.312], posts=[-4.9,.55];
     for(const z of posts){
       for(const x of [-1.73,1.73]) B.cyl([x,deck,z],[x,3.32,z],.076,.063,7,wood,timber);
