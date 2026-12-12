@@ -1088,6 +1088,15 @@ const FishingVisual = {
       filmOffset:frame && frame.y-Waves.height(x-Waves.originX,z-Waves.originZ),releaseVisual};
     fishingSplash(pose.p[0]+Waves.originX,pose.p[2]+Waves.originZ,Math.min(1.6,.55+.22*fish.length),'release');
   },
+  departOnSlack(fish, side){
+    const last=this.fightFrame;
+    if(last?.fish!==fish || Fishing.rail)return;
+    const water=Waves.height(last.x-Waves.originX,last.z-Waves.originZ);
+    const filmOffset=last.y-water;
+    if(filmOffset < -.55*fish.length)return;
+    this.departing={...last.pose,x:last.x,z:last.z,at:S.t,filmOffset,phase:'lost',turn:.59*side,
+      releaseVisual:{mesh:last.mesh,stroke:last.stroke,authored:true,simT:S.simT,rate:last.rate}};
+  },
   pursuitPose(){
     const f=Fishing,p=f.pursuit,fish=p.take;
     let mouth=[p.x-Waves.originX,p.y,p.z-Waves.originZ];
@@ -1108,9 +1117,9 @@ const FishingVisual = {
     if(Activity.fishing==='off')return null;
     if(Fishing.pursuit)return this.pursuitPose();
     if(this.departing){
-      const last=this.departing,t=S.t-last.at;
-      if(t<2.7 && Activity.fishing==='ready'){
-        const L=last.length,yaw=last.yaw+.59*smooth(.0,1.8,t),travel=L*(.28*t+.21*t*t);
+      const last=this.departing,t=S.t-last.at, duration=2.7;
+      if(t<duration && Activity.fishing===(last.phase ?? 'ready')){
+        const L=last.length,yaw=last.yaw+(last.turn??.59)*smooth(.0,1.8,t),travel=L*(.28*t+.21*t*t);
         const x=last.x-Waves.originX+Math.sin(yaw)*travel,z=last.z-Waves.originZ+Math.cos(yaw)*travel;
         const dive=smooth(0,2.5,t);
         let releaseVisual=last.releaseVisual;
@@ -1119,11 +1128,17 @@ const FishingVisual = {
           const [effort,swim,waveNumber,front]=releaseVisual.stroke;
           const wave=landedFishFor(last.species.id)?.profile.membraneStroke;
           const settled=waveNumber>1 ? wave.neutral+wave.gain*FREE_SWIM_EFFORT : FREE_SWIM_EFFORT;
-          const travelPhase=waveNumber===1 ? S.simT-releaseVisual.simT : 4.6*t;
+          const travelPhase=waveNumber===1 ? S.simT-releaseVisual.simT : (releaseVisual.rate??4.6)*t;
           releaseVisual={...releaseVisual,stroke:[lerp(effort,settled,smooth(0,.8,t)),swim+travelPhase,waveNumber,front]};
         }
-        return {...last,p:[x,Waves.height(x,z)+offset,z],yaw,releaseVisual,
+        const pose={...last,p:[x,Waves.height(x,z)+offset,z],yaw,releaseVisual,
           pitch:last.pitch+.30*smooth(.14,1.4,t),roll:last.roll*(1-smooth(0,1.2,t))};
+        // A submerged escape still casts an ocean silhouette after the mesh is occluded.
+        if(last.phase==='lost'){
+          pose.swim=releaseVisual.stroke[1];
+          pose.visibility=1-smooth(1.48,duration,t);
+        }
+        return pose;
       }
       this.departing=null;
     }
@@ -1362,7 +1377,7 @@ const FishingVisual = {
       const pattern=authored ? 0 : this.skinPattern(s);
       setU(P,'uMarking',authored || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
       if(waterHeight!==undefined) setU(P,'uSkinWater',[0,0,waterHeight,3/length]);
-      else if(hookedModel || transferredAxial || wetNetTransfer || fightingWhiting || released || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
+      else if(hookedModel || transferredAxial || wetNetTransfer || fightingWhiting || (released && m!=='lost') || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         // The water plane follows the centre actually submitted for this short
         // hooked fish, not the uncorrected physical proxy or the viewport.
         const x=hookedModel?hookedModel[12]:pos[0],z=hookedModel?hookedModel[14]:pos[2];
@@ -1399,7 +1414,15 @@ const FishingVisual = {
           swimPose=[stroke.neutral+stroke.gain*effort,swim,waveNumber,front];
         }
         drawModel(mesh,model,1,swimPose,pattern);
-        if(m==='fight')return readFishMouthPoints(mesh.mouth,model);
+        if(m==='fight'){
+          if(!mirrored && fish===f.catchFish && recipe.profile.visibleSlackEscape){
+            const last=this.fightFrame?.fish===fish ? this.fightFrame : null;
+            const rate=last && S.t>last.at ? (swimPose[1]-last.stroke[1])/(S.t-last.at) : last?.rate;
+            this.fightFrame={fish,mesh,stroke:swimPose,x:model[12]+Waves.originX,y:model[13],z:model[14]+Waves.originZ,at:S.t,rate,
+              pose:{yaw,pitch,roll,species:s,length,visualSeed:fish.visualSeed}};
+          }
+          return readFishMouthPoints(mesh.mouth,model);
+        }
         return;
       }
       const eel=s.shape==='eel';

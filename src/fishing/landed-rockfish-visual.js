@@ -87,6 +87,7 @@ function spinedAnal(span,hard,soft){
 }
 
 const redspotted={
+ visibleSlackEscape:true,
  lods,eye:[.157,1.02,.024,.024],brow:[.087,.145,.213,.0040],
  operculum:[.268,.358,3,0,.013],crownCut:.003,
  sections:[

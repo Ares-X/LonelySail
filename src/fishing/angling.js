@@ -149,9 +149,11 @@ const Fishing = {
     if (this.phase==='retrieve' || this.phase==='fight' || this.phase==='sound') FishingSound.stopSpool();
     if (this.phase!==phase) {
       if(this.phase==='landed') FishingVisual.landedFrame=FishingVisual.secured=null;
+      if(this.phase==='lost' && FishingVisual.departing?.phase==='lost') FishingVisual.departing=null;
       this.windRate=this.payoutRate=0;
       this.assistSlipping=false;
       if (this.phase==='fight') {
+        FishingVisual.fightFrame=null;
         this.lineSlope=this.linePull=this.looseLine=this.towLoad=0;
         this.fightRandom=null;
       }
@@ -994,7 +996,10 @@ const Fishing = {
       if (this.hookWear>=1) { this.lose('鱼跃出水面甩脱了钩。下次随它压低竿尖，给鱼头留一点余地。'); return; }
     }
     if (this.strain>.62) { this.lose('线绷断了。鱼冲刺时松手，让它带一段线。','snap'); return; }
-    if (this.slack>4.3) { this.lose('线松得太久，鱼甩头脱钩了。'); return; }
+    if (this.slack>4.3) {
+      FishingVisual.departOnSlack(fish,this.runSide);
+      this.lose('线松得太久，鱼甩头脱钩了。'); return;
+    }
     if (this.lineOut>this.lineCapacity) { this.lose('余线出尽了。趁鱼回头时收回一些线。'); return; }
 
     if (dt>0) FishingSound.spool(this.windRate,this.linePull,this.payoutRate);
