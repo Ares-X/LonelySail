@@ -257,22 +257,25 @@ fn blendShowerLayers(atlas_image: texture_2d_array<f32>, atlas_sampler: sampler,
 }
 
 fn sampleShowerAtlas(atlas_image: texture_2d_array<f32>, atlas_sampler: sampler, uv: vec2<f32>) -> vec4<f32> {
-    let x: f32 = uv.x * 1536f - 0.5f;
+    let atlasWidth = i32(textureDimensions(atlas_image, 0).x);
+    let atlasWidthF = f32(atlasWidth);
+    let stripWidth = atlasWidth / 16i;
+    let x: f32 = uv.x * atlasWidthF - 0.5f;
     let left: i32 = i32(floor(x));
     let right: i32 = left + 1i;
-    let leftValue = left + 1536i;
+    let leftValue = left + atlasWidth;
     // Wrap azimuth, including between the final and first strip. Interpolate
     // each neighbour at its own time before filtering across a strip boundary.
-    let leftStrip: i32 = (leftValue - i32(floor(f32(leftValue) / f32(1536i))) * 1536i) / 96i;
-    let rightValue = right + 1536i;
-    let rightStrip: i32 = (rightValue - i32(floor(f32(rightValue) / f32(1536i))) * 1536i) / 96i;
+    let leftStrip: i32 = (leftValue - i32(floor(f32(leftValue) / atlasWidthF)) * atlasWidth) / stripWidth;
+    let rightValue = right + atlasWidth;
+    let rightStrip: i32 = (rightValue - i32(floor(f32(rightValue) / atlasWidthF)) * atlasWidth) / stripWidth;
     let a: f32 = unnamed.uShowerBlend[leftStrip].value.x;
     let b: f32 = unnamed.uShowerBlend[rightStrip].value.x;
     if (a == b) {
         return blendShowerLayers(atlas_image, atlas_sampler, uv, a);
     }
-    let leftUV: vec2<f32> = vec2<f32>((f32(left) + 0.5f) / 1536f, uv.y);
-    let rightUV: vec2<f32> = vec2<f32>((f32(right) + 0.5f) / 1536f, uv.y);
+    let leftUV: vec2<f32> = vec2<f32>((f32(left) + 0.5f) / atlasWidthF, uv.y);
+    let rightUV: vec2<f32> = vec2<f32>((f32(right) + 0.5f) / atlasWidthF, uv.y);
     let blendShowerLayersSample = blendShowerLayers(atlas_image, atlas_sampler, leftUV, a);
     return mix(blendShowerLayersSample, blendShowerLayers(atlas_image, atlas_sampler, rightUV, b), vec4(fract(x)));
 }

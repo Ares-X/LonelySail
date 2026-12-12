@@ -153,8 +153,31 @@ const reflectionW = 512, reflectionH = 128;
 const shadowSize=512, pineShadowSize=192;
 let cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
   reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO;
+// The atlas changes with the quality tier, independently of the canvas size.
+function sizeShowerAtlas(scale) {
+  const width=SHOWER_WIDTH*scale, height=SHOWER_HEIGHT*scale;
+  if(showerLight?.width===width) return;
+  releaseShowerAtlas();
+  // A sailor can turn through 360 degrees between atmospheric updates. The two
+  // panoramic maps stay in world bearings. The sky, distant land and water
+  // sample the same light across the longitude seam.
+  const showerTarget=label=>makeTexture({label,size:[width,height,2],format:COLOR_FORMAT,view:'2d-array',target:true,
+    filter:{...linear,addressModeU:'repeat'}});
+  showerLight=showerTarget('雨幕光照');
+  showerDepth=showerTarget('雨幕距离');
+  // One target per layer, writing the light and the distance maps together.
+  showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(texture=>textureView(texture,{layer}))}));
+}
+
+function releaseShowerAtlas() {
+  showerLight?.texture.destroy();
+  showerDepth?.texture.destroy();
+  showerLight=showerDepth=showerFBO=null;
+  showerCapture.ready=false;
+}
+
 function initializeStaticTargets(){
-  ({cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
+  ({cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,
   reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO}=createStaticTargets());
 }
 
@@ -174,26 +197,18 @@ function createStaticTargets(){
   for(const layer of shadowLayers){ beginPass(layer,{depth:1,label:'shadow clear'}); endPass(); }
   submitCommands();
   const [shadowFBO, worksFBO]=shadowLayers;
-  // A sailor can turn through 360 degrees between atmospheric updates. The two
-  // panoramic maps stay in world bearings. The sky, distant land and water
-  // sample the same light across the longitude seam.
-  const showerTarget=label=>makeTexture({label,size:[SHOWER_WIDTH,SHOWER_HEIGHT,2],format:COLOR_FORMAT,view:'2d-array',target:true,
-    filter:{...linear,addressModeU:'repeat'}});
-  const showerLight=showerTarget('雨幕光照'), showerDepth=showerTarget('雨幕距离');
-  // One target per layer, writing the light and the distance maps together.
-  const showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(texture=>textureView(texture,{layer}))}));
   const reflectionTex=makeTexture({label:'天空倒影',size:[reflectionW,reflectionH],format:COLOR_FORMAT,mips:true,target:true,
     filter:{...trilinear,addressModeU:'repeat'}});
   const top=textureView(reflectionTex);
   const reflectionFBO=makeTarget({color:[top]});
   const pineShadowTex=makeTexture({label:'树影 RGBA8',size:[pineShadowSize,pineShadowSize],format:'rgba8unorm',target:true});
   const pineShadowFBO=makeTarget({color:[pineShadowTex]});
-  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
+  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,
     reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO};
 }
 
 export {
   bakeOceanTextures, cloudNoise, oceanBakePipelines, coastMaterials, initializeStaticTargets, pineShadowFBO,
   pineShadowTex, reflectionFBO, reflectionTex, seaFilm, shadowFBO, shadowSize,
-  shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
+  releaseShowerAtlas, sizeShowerAtlas, shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
 };
