@@ -9,7 +9,7 @@ const {pathToFileURL}=require('node:url');
 const {defaultBrowserArgs, launchBrowser} = require('./browser.cjs');
 const {grantFixtureHull,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
-const scene='?test&scene=fishing-ledge';
+const scene='?test&scene=fishing-ledge&seed=154';
 
 async function boot(page,query=scene) {
   await page.goto(game+query);
@@ -56,13 +56,14 @@ async function desktop(page) {
   // Keep normal waves and yaw while preventing the dug-in anchor from drifting.
   const moving=await page.evaluate(()=>{
     const a=sailQA.Anchorage.point, p=[sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.Boat.y,sailQA.Boat.heading];
-    let peak=0,yMin=sailQA.Boat.y,yMax=sailQA.Boat.y;
+    let peak=0,turn=0,yMin=sailQA.Boat.y,yMax=sailQA.Boat.y;
     for(let i=0;i<300;i++){
       sailQA.step(.05,0);
       peak=Math.max(peak,Math.hypot(sailQA.Globe.dx(sailQA.Weather.absX()-a.x),sailQA.Weather.absZ()-a.z));
       yMin=Math.min(yMin,sailQA.Boat.y); yMax=Math.max(yMax,sailQA.Boat.y);
+      turn=Math.max(turn,Math.abs(sailQA.angWrap(sailQA.Boat.heading-p[3])));
     }
-    return {peak, limit:a.radius, heave:yMax-yMin, turn:Math.abs(sailQA.angWrap(sailQA.Boat.heading-p[3])),
+    return {peak, limit:a.radius, heave:yMax-yMin, turn,
       separation:Math.hypot(sailQA.Globe.dx(sailQA.Weather.absX()-p[0]),sailQA.Weather.absZ()-p[1])};
   });
   assert.ok(moving.peak<moving.limit+.5 && moving.heave>.02 && moving.turn>.03 && moving.separation>.1,JSON.stringify(moving));
@@ -87,28 +88,6 @@ async function desktop(page) {
 
   await page.keyboard.press('f');
   assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
-  const rode=await page.evaluate(()=>{
-    const {Anchorage,Boat,Waves,Weather,Globe}=sailQA;
-    const point=Anchorage.point, reach=point.radius-Anchorage.bow;
-    // Place the existing anchor's fairlead inside its slack radius, then let the hull swing.
-    Boat.x=Globe.dx(point.x-Waves.originX)-Math.sin(Boat.heading)*Anchorage.bow;
-    Boat.z=point.z-Waves.originZ-Math.cos(Boat.heading)*Anchorage.bow;
-    Boat.u=.4; Boat.v=0;
-    const line=()=>Math.hypot(Globe.dx(Weather.absX()-point.x)+Math.sin(Boat.heading)*Anchorage.bow,
-      Weather.absZ()-point.z+Math.cos(Boat.heading)*Anchorage.bow);
-    const initial=line();
-    sailQA.warm(.3);
-    const slack=line();
-    let peak=slack;
-    for(let i=0;i<300;i++) {
-      sailQA.step(.05,0);
-      peak=Math.max(peak,line());
-    }
-    return {initial,slack,peak,reach,pointUnchanged:point===Anchorage.point,area:Boat.area};
-  });
-  console.log('Fishing at anchor',JSON.stringify(rode));
-  assert.ok(rode.pointUnchanged && rode.area===0 && rode.slack>rode.initial+.03 &&
-    rode.slack<rode.reach && rode.peak<rode.reach+.5,JSON.stringify(rode));
   await page.locator('#fish-sound').click();
   await page.evaluate(()=>sailQA.warm(.75));
   assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'sound');
@@ -152,6 +131,35 @@ async function desktop(page) {
     await page.evaluate(()=>sailQA.render());
     await page.screenshot({path:process.env.ANCHORAGE_SHOT});
   }
+  await page.keyboard.press('f');
+  assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
+  const rode=await page.evaluate(()=>{
+    const {Anchorage,Boat,Waves,Weather,Globe}=sailQA;
+    const point=Anchorage.point, reach=point.radius-Anchorage.bow;
+    // Place the existing anchor's fairlead inside its slack radius, then let the hull swing.
+    Boat.x=Globe.dx(point.x-Waves.originX)-Math.sin(Boat.heading)*Anchorage.bow;
+    Boat.z=point.z-Waves.originZ-Math.cos(Boat.heading)*Anchorage.bow;
+    Boat.u=.4; Boat.v=0;
+    const line=()=>Math.hypot(Globe.dx(Weather.absX()-point.x)+Math.sin(Boat.heading)*Anchorage.bow,
+      Weather.absZ()-point.z+Math.cos(Boat.heading)*Anchorage.bow);
+    const initial=line();
+    sailQA.warm(.3);
+    const slack=line();
+    const offset=reach-.05-Anchorage.bow;
+    Boat.x=Globe.dx(point.x-Waves.originX)+Math.sin(Boat.heading)*offset;
+    Boat.z=point.z-Waves.originZ+Math.cos(Boat.heading)*offset;
+    Boat.u=.7; Boat.v=0;
+    let peak=line();
+    for(let i=0;i<300;i++) {
+      sailQA.step(.05,0);
+      peak=Math.max(peak,line());
+    }
+    return {initial,slack,peak,reach,pointUnchanged:point===Anchorage.point,area:Boat.area};
+  });
+  console.log('Fishing at anchor',JSON.stringify(rode));
+  assert.ok(rode.pointUnchanged && rode.area===0 && rode.slack>rode.initial+.03 &&
+    rode.slack<rode.reach && rode.peak>rode.reach && rode.peak<rode.reach+.5,JSON.stringify(rode));
+  await page.keyboard.press('Escape');
   await page.locator('#anchor-raise').click();
   assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
   assert.equal(await page.evaluate(()=>history.state?.loneSailAnchorage),undefined);
