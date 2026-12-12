@@ -52,9 +52,9 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   const snapper=unlocked&&landedSnapperProfiles[fish.id]?.paper===true;
   const trigger=unlocked&&landedTriggerProfiles[fish.id]?.paper===true;
   const ribbon=unlocked&&landedRibbonProfiles[fish.id]?.paper===true;
-  const key=[fish.id,unlocked,w,h,tuna || snapper || trigger || ribbon || flatfish&&unlocked ? '' : visualSeed].join('/');
-  if (canvas.dataset.plate===key) return;
   const rockfish=Object.hasOwn(landedRockfishProfiles,fish.id);
+  const key=[fish.id,unlocked,w,h,tuna || snapper || trigger || ribbon || (flatfish||rockfish)&&unlocked ? '' : visualSeed].join('/');
+  if (canvas.dataset.plate===key) return;
   const mesh=flatfish ? buildFlatfishSurface(fish.id,true)
     : rockfish || snapper ? buildRockfishSurface(fish.id,!snapper)
     : tuna ? buildTunaSurface(fish.id,true)
