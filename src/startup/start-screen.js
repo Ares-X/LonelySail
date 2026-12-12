@@ -6,7 +6,7 @@ import { hasSave, markHardcoreDeath } from '../storage/slots.js';
 import { SaveArchive } from '../storage/save-archive.js';
 import { underway } from '../voyage/state.js';
 import { departureRecoveryKey } from './cover-state.js';
-import { offerStoryPrologue, storyPrologueCandidate } from './prologue.js';
+import { offerStoryPrologue, startStoryPrologue, storyPrologueCandidate } from './prologue.js';
 
 function slotURL(slot) {
   const url=new URL(location.href);
@@ -31,7 +31,7 @@ async function startNewGame() {
   const url=slotURL('story');
   writeSession(departureRecoveryKey,url);
   if (url!==location.href) history.replaceState(history.state,'',url);
-  try { await SaveArchive.startOver(storyPrologueCandidate?'rain':undefined); }
+  try { await SaveArchive.startOver(storyPrologueCandidate ? startStoryPrologue : undefined); }
   catch (error) { writeSession(departureRecoveryKey,''); toast('没有开始新游戏 · '+error.message); }
 }
 

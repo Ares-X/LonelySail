@@ -80,7 +80,24 @@ async function storyPrologue(browser) {
       await boot(page,address);
     }
     const state=()=>page.evaluate(()=>({slot:sailQA.Ledger.name,coins:sailQA.Ledger.state.coins,
-      stage:sailQA.Ledger.state.navigation.prologue,position:sailQA.Ledger.state.navigation.position}));
+      stage:sailQA.Ledger.state.navigation.prologue,position:sailQA.Ledger.state.navigation.position,
+      facts:sailQA.Ledger.state.story.facts}));
+    const finishFacts=['prologue_saw_watch_log','prologue_wrong_light','prologue_finished'];
+    const storyChoice=text=>page.locator('#story-choices button').filter({hasText:text}).click();
+    const storyLine=()=>page.locator('#story-line');
+    const next=()=>page.locator('#story-next').click();
+    async function readUntil(text) {
+      for (let i=0;i<14;i++) {
+        if (await storyLine().textContent()===text) return;
+        await next();
+      }
+      assert.fail('missing dialogue line: '+text);
+    }
+    async function reloadVoyage() {
+      await page.reload();
+      await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+      await page.evaluate(()=>sailQA.advanceFrame(.001));
+    }
     await freshVisit(query+'&practice=prologue&scene=rain-lighthouse');
     assert.equal((await state()).slot,'lone-sail.preview.harbour');
     await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.coins=946;}));
@@ -91,6 +108,7 @@ async function storyPrologue(browser) {
     assert.equal((await state()).slot,'lone-sail.harbour');
     assert.equal((await state()).coins,120,'practice coins never enter the story');
     assert.equal(await page.evaluate(()=>sailQA.Weather.hour),21);
+    assert.deepEqual((await state()).facts.prologue_started.from,['startup:prologue']);
     const before=await page.evaluate(async()=>{
       await sailQA.Ledger.change(draft=>{ draft.coins=831; });
       sailQA.step(1/30);
@@ -108,7 +126,8 @@ async function storyPrologue(browser) {
     await page.evaluate(()=>{
       window.berths=[];
       sailQA.StoryEvents.listen((type,subject)=>{
-        if (type==='prologue-berthed') window.berths.push([subject,sailQA.Ledger.state.navigation.prologue]);
+        if (type==='prologue_berthed') window.berths.push({subject,
+          stage:sailQA.Ledger.state.navigation.prologue,berth:sailQA.Ledger.state.navigation.berth});
       });
       const cape=sailQA.HARBOURS.find(port=>port.id==='cape');
       sailQA.VoyageSurvival.applyPosition({...sailQA.VoyageSurvival.position(),x:cape.x,z:cape.z,u:0.1,v:0,area:.8,swimmer:null});
@@ -116,17 +135,43 @@ async function storyPrologue(browser) {
       sailQA.advanceFrame(.001);
     });
     assert.equal((await state()).stage,'rain','the earlier moor event and entering under sail cannot advance the prologue');
+    assert.equal(await page.locator('#story-dialogue').isVisible(),false);
     await page.evaluate(()=>{
       Object.assign(sailQA.Boat,{u:.1,v:0,area:.2});
       sailQA.advanceFrame(.001);
     });
     await page.waitForFunction(()=>window.berths.length===1);
-    assert.deepEqual(await page.evaluate(()=>window.berths),[['cape','berthed']]);
-    await page.reload();
-    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    assert.deepEqual(await page.evaluate(()=>window.berths),[{subject:undefined,stage:'berthed',berth:'cape'}]);
+    await readUntil('Line! Catch.');
+    await reloadVoyage();
     assert.equal((await state()).stage,'berthed');
     assert.equal((await state()).coins,831);
     assert.equal(await page.locator('#prologue-skip').count(),0);
+
+    await readUntil('Line! Catch.');
+    await next();
+    await storyChoice('Make fast.');
+    await readUntil('Just you?');
+    await next();
+    await storyChoice('Nod');
+    await readUntil("Where'd you come from?");
+    await reloadVoyage();
+    await readUntil("Where'd you come from?");
+    await next();
+    await storyChoice('The sea.');
+    await readUntil('That boat of yours. Ribs done the old way. Nobody takes that trouble now.');
+    await next();
+    await storyChoice('I saw a light.');
+    await readUntil("Rain's stopped. I bailed your boat.");
+    await readUntil('...Go on.');
+    const stateFacts=(await state()).facts;
+    assert.deepEqual(finishFacts.map(id=>stateFacts[id]),[undefined,undefined,undefined]);
+    await next();
+    await page.waitForFunction(ids=>ids.every(id=>sailQA.Ledger.state.story.facts[id]),finishFacts);
+    const completed=(await state()).facts;
+    await reloadVoyage();
+    assert.deepEqual((await state()).facts,completed);
+    assert.equal(await page.locator('#story-dialogue').isVisible(),false,'a finished prologue does not replay');
 
     // Starting over through the real confirmation backs up the official story before writing the next one.
     await freshVisit(query);
@@ -134,9 +179,11 @@ async function storyPrologue(browser) {
     await choose(page,'#decision-accept');
     assert.equal((await state()).stage,'rain');
     assert.equal((await state()).coins,120);
+    assert.deepEqual(Object.keys((await state()).facts),['prologue_started']);
     const backup=await page.evaluate(()=>sailQA.SaveArchive.previous());
     assert.equal(backup.account.coins,831);
     assert.equal(backup.account.navigation.prologue,'berthed');
+    assert.deepEqual(backup.account.story.facts,completed);
     await page.locator('#deck-tools-toggle').click();
     await page.locator('#prologue-skip').click();
     await choose(page,'#decision-accept');
@@ -146,6 +193,7 @@ async function storyPrologue(browser) {
     await boot(page,query+'&practice=prologue&scene=rain-lighthouse');
     assert.equal((await state()).slot,'lone-sail.preview.harbour');
     assert.equal((await state()).stage,undefined);
+    assert.deepEqual((await state()).facts,{});
     assert.equal(await page.locator('#prologue-skip').count(),0);
     await boot(page,query);
     assert.equal((await state()).stage,'skipped');
@@ -158,7 +206,7 @@ async function main() {
     if (process.env.STORY_PROLOGUE_SMOKE==='only') {
       await storyPrologue(browser);
       assert.deepEqual(errors,[]);
-      console.log('Verified the formal story prologue, continuation, berth and skip.');
+      console.log('Verified the formal story prologue from launch through berth, dialogue, recovery and skip.');
       return;
     }
     const context=await browser.newContext({viewport:{width:1024,height:640}});

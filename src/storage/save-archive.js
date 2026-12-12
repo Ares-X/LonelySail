@@ -105,13 +105,13 @@ const SaveArchive = {
   // kept in the same database, in the backup format, until the next new story.
   previousKey:'backup:previous-story',
   progressKeys:['ship','fishing-log.','fishing-target','school-pressure','cabin-note'],
-  async startOver(prologue) {
+  async startOver(initializeAccount) {
     const previous=await this.snapshot();
     await Ledger.change((draft,store)=>store.put(previous,this.previousKey));
     const storage=Object.fromEntries(Object.entries(this.settings())
       .filter(([key])=>!this.progressKeys.some(name=>key.startsWith(slotPrefix('story')+name))));
     const account=AccountSchema.fresh();
-    if (prologue) account.navigation.prologue=prologue;
+    if (initializeAccount) initializeAccount(account);
     await this.apply({format:this.format,version:this.version,account,storage},true,'新的航程。');
   },
   async previous() {

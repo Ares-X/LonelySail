@@ -9,6 +9,7 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { harbourAt } from '../harbour/port.js';
 import { StoryEvents } from '../story/events.js';
+import { storyRecord } from '../story/facts.js';
 import { underway } from '../voyage/state.js';
 import { rainCue } from '../voyage/rain-lighthouse.js';
 import { VoyageSurvival } from '../voyage/survival.js';
@@ -18,8 +19,13 @@ import { Weather } from '../world/weather.js';
 export const storyPrologueCandidate=voyageSlot==='story' && QS.get('story-prologue')==='1' && !location.hash &&
   !['scene','encounter','mark','nostart'].some(key=>QS.has(key));
 
-let newStory=false, changing=false, berthing=false, berthAttempted=false;
+let newStory=false, changing=false, berthing=false, berthAttempted=false, berthReported=false;
 const stage=()=>Ledger.state.navigation.prologue;
+
+export function startStoryPrologue(account) {
+  account.navigation.prologue='rain';
+  storyRecord.learn(account.story,'prologue_started','startup:prologue');
+}
 
 export function offerStoryPrologue(fresh) {
   if (!storyPrologueCandidate) return;
@@ -52,7 +58,8 @@ async function changePrologue(next) {
       if (navigation.casualty || navigation.position?.swimmer) throw Error('请先处理当前海难。');
       if (!hasCaptain) draft.fleet=AccountSchema.fresh().fleet;
       draft.archiveId=archiveId;
-      navigation.prologue=next;
+      if (next==='rain') startStoryPrologue(draft);
+      else navigation.prologue='skipped';
       if (hasCaptain) Object.assign(navigation,{
         epoch:navigation.epoch+1,berth:'home',position:null,casualty:null,weatherTime:0
       });
@@ -72,8 +79,16 @@ export function launchStoryPrologue() {
   return true;
 }
 
+function reportBerth() {
+  if (berthReported || Ledger.state.story.facts.prologue_finished) return;
+  berthReported=true;
+  StoryEvents.prologueBerthed();
+}
+
 export function observePrologueBerth() {
-  if (!storyPrologueCandidate || stage()!=='rain' || changing || !underway || !VoyageSurvival.loaded) return;
+  if (!storyPrologueCandidate || changing || !underway || !VoyageSurvival.loaded) return;
+  if (stage()==='berthed') { reportBerth(); return; }
+  if (stage()!=='rain') return;
   const settled=Activity.survival==='aboard' && harbourAt()?.id==='cape' &&
     rainCue({range:0,inPort:true,speed:Math.hypot(Boat.u,Boat.v),area:Boat.area,
       danger:VoyageSurvival.danger>0 || !!VoyageSurvival.lookout})==='arrived';
@@ -94,6 +109,6 @@ export function observePrologueBerth() {
     byId('prologue-skip').hidden=true;
     const openingSkip=byId('prologue-skip-opening');
     if (openingSkip) openingSkip.hidden=true;
-    StoryEvents.emit('prologue-berthed','cape');
+    reportBerth();
   },error=>{berthing=false; toast(error.message);});
 }
