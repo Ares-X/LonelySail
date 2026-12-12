@@ -13,7 +13,7 @@ import { Birds } from './seabirds.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
-import { writeSubmergedSchoolMotion } from '../fishing/swim-motion.js';
+import { writeSubmergedSchoolMotion } from './submerged-school-motion.js';
 import { Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, schoolProfile, FishingEcology } from '../voyage/aboard.js';
 
 /* ---------------- lantern jelly bloom ---------------- */
