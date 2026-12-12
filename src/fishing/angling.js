@@ -13,6 +13,7 @@ import { Schools } from '../wildlife/schools.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 
 import { fishingBaits, fishingSpecies } from './species.js';
+import { prepareLandedFish } from './landed-fish-models.js';
 import {
   FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingWeight, fishBehaviour, fishBehaviourNotes,
   fishingBedAt, fishingBottomWeight, fishingConditions, fishingGroundAt, fishingGrounds,
@@ -511,6 +512,7 @@ const Fishing = {
     this.fightResponse=''; this.recoveringSlack=false;
     this.newRun();
     this.transition('fight','中鱼！按住收线，鱼冲时松手让线。');
+    prepareLandedFish(this.catchFish.species.id);
     // A submerged take still pulls the float through the surface on the strike.
     if (this.method==='float' || this.strikeDepth<.22)
       fishingSplash(this.target.x,this.target.z,this.strikeDepth<.22?.8:.38,'hook');
