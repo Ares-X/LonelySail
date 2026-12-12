@@ -486,9 +486,11 @@ const Fishing = {
   },
   get strikeBlend() { return 1-smooth(0,1.2+.65*Math.max(0,this.strikeDepth-1),this.age); },
   setHook() {
-    FishingEcology.disturb(this.school,.4*this.nearness());
-    this.catchFish.school=this.school;
-    this.catchFish.bite.strikeDelay=Math.round(this.age*100)/100;
+    const fish=this.catchFish, school=this.school, near=this.nearness();
+    FishingEcology.disturb(school,.4*near);
+    // Keep landing pressure with a matching school near the hook.
+    fish.school=near>0 && (fish.species===school.species || fish.species===school.predator) ? school : null;
+    fish.bite.strikeDelay=Math.round(this.age*100)/100;
     this.tension=.45; this.stamina=1; this.strain=0; this.slack=0; this.tailPhase=this.pursuit?.beat ?? 0;
     this.rodLift=0; this.liftTarget=0;
     this.dragIndex=1; this.towLoad=0; this.towedMetres=0;
