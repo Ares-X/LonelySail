@@ -630,6 +630,7 @@ function fishingWaterMessage() {
 
 const FishingHUD = {
   phase: 'off', timer: 0, pointer: null, sideKeys:new Set(),
+  get canAdjustReelSpeed() { return fishingDisplayPhase(Activity.fishing)==='retrieve'; },
   sideKey(code,down) {
     if (down) this.sideKeys.add(code); else this.sideKeys.delete(code);
     Fishing.sideTarget=Number(this.sideKeys.has('KeyD'))-Number(this.sideKeys.has('KeyA'));
@@ -864,7 +865,7 @@ const FishingHUD = {
     const stageTitle=phase==='sound'?'测铅探底':rail?'近舷搏鱼':title;
     const stage=byId('fish-stage');
     if (stage.textContent!==stageTitle) { stage.textContent=stageTitle; settle(stage); }
-    const retrieving=display==='retrieve', speedButton=byId('fish-speed'), twitch=byId('fish-twitch');
+    const retrieving=this.canAdjustReelSpeed, speedButton=byId('fish-speed'), twitch=byId('fish-twitch');
     speedButton.hidden=!retrieving; twitch.hidden=!Fishing.canTwitch;
     if (retrieving) speedButton.textContent='轮速 · '+['慢','中','快'][Fishing.reelGear];
     const stock=Ledger.state?.fishMarket.bait[Fishing.baitId];
