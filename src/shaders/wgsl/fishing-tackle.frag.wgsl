@@ -100,9 +100,6 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
                 albedo = mix(albedo, vec3<f32>(0.49f, 0.48f, 0.39f), vec3(((0.65f * lateral) * side)));
             }
         }
-        if (unnamed.uPattern == 10f) {
-            albedo = (albedo * (vec3<f32>(0.84f, 0.94f, 1.06f) * (0.93f + (0.07f * sin(((tailCoordinate * 172f) + (28f * verticalFin)))))));
-        }
         if (unnamed.uPattern == 5f) {
             albedo = (albedo * (1f - (((0.36f * flank) * (1f - smoothstep(-0.07f, 0f, verticalFin))) * smoothstep(0.36f, 0.89f, cos(((126f * verticalFin) + (tailCoordinate * 5f)))))));
         }
@@ -194,7 +191,8 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         paintedCatchMaterial = canMarkSkin;
     }
     let caughtFishMaterial = paintedCatchMaterial;
-    let paintMarkings = caughtFishMaterial && (unnamed.uMarking.w > 0f);
+    // Keep ribbonfish silver instead of adding the usual specimen flecks to its smooth skin.
+    let paintMarkings = caughtFishMaterial && (unnamed.uMarking.w > 0f) && (unnamed.uPattern != 10f);
     if paintMarkings {
         if (unnamed.uPattern == 9f) {
             markedCoordinate = vLocal.x;
