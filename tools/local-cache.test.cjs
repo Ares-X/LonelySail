@@ -25,7 +25,7 @@ function fixture(version, shaderRevision) {
 }
 
 function environment() {
-  const stores = new Map(), requests = [], pages = new Map();
+  const stores = new Map(), requests = [], pages = new Map(), warnings = [];
   let deployed, offline = false, corrupt, failedWrite, digests = 0;
   const key = input => typeof input === 'string' ? input : input.url;
   const caches = {
@@ -96,7 +96,7 @@ function environment() {
     window.top = window;
     vm.runInNewContext(script, {
       window, navigator:{serviceWorker:{}}, location:{origin}, document:{documentElement:{dataset:{boot:'loading'}}},
-      MutationObserver:class { observe() {} }, URL, crypto:webcrypto, caches, fetch
+      MutationObserver:class { observe() {} }, URL, Response, crypto:webcrypto, caches, fetch, console:{warn:message=>warnings.push(message)}
     });
     return window.lonelySailGLSL;
   }
@@ -106,7 +106,7 @@ function environment() {
     pages.set(id,{id, postMessage:data=>inbox.push(data)});
     return inbox;
   }
-  return {stores,requests,caches,load,loadClient,open,close:id=>pages.delete(id), get digests() {return digests;}, failWrite(path) {failedWrite=new URL(path,origin).href;}, deploy(build,bad) {deployed=build; corrupt=bad;},
+  return {stores,requests,warnings,caches,load,loadClient,open,close:id=>pages.delete(id), get digests() {return digests;}, failWrite(path) {failedWrite=path ? new URL(path,origin).href : null;}, deploy(build,bad) {deployed=build; corrupt=bad;},
     setOffline(value) {offline=value;}};
 }
 
@@ -227,7 +227,19 @@ test('published WebGL2 GLSL is fetched only on use and matches data-glsl', async
   assert.equal(await (await loadShaders()).text(),files.get(shaders));
 });
 
-test('GLSL is verified on use, reused only for the same digest, and cleaned up with its release', async () => {
+test('a WebGPU-only user upgrades without taking either version’s shaders', async () => {
+  const e=environment(), before=fixture('v1','original'), after=fixture('v2','updated');
+  e.deploy(before);
+  await e.load(before).lifecycle('install');
+  e.deploy(after);
+  const updated=e.load(after);
+  await updated.lifecycle('install'); await updated.lifecycle('activate');
+  assert.deepEqual(e.requests.filter(path=>path.startsWith('glsl.')),[]);
+  e.setOffline(true);
+  assert.equal(await (await updated.request('/',{mode:'navigate'})).text(),after.files.get('index.html'));
+});
+
+test('a WebGL2 user can go offline as soon as an upgraded shader digest activates', async () => {
   const e=environment(), first=fixture('v1','original'), same=fixture('v2','original'), changed=fixture('v3','updated');
   e.deploy(first,first.shaders);
   const v1=e.load(first);
@@ -248,22 +260,36 @@ test('GLSL is verified on use, reused only for the same digest, and cleaned up w
   e.open('at-sea');
   await v2.message({type:'lonelysail-client',release:secondRelease.slice(prefix.length)},'at-sea');
 
-  e.deploy(changed);
+  e.deploy(changed,changed.shaders);
+  await assert.rejects(e.load(changed).lifecycle('install'),/Invalid game asset/);
+  assert.deepEqual(releases(e),[secondRelease]);
+  e.deploy(changed); e.failWrite('/'+changed.shaders);
+  await assert.rejects(e.load(changed).lifecycle('install'),{name:'QuotaExceededError'});
+  assert.deepEqual(releases(e),[secondRelease]);
+
+  e.failWrite(null);
   const start=e.requests.length, v3=e.load(changed);
   await v3.lifecycle('install'); await v3.lifecycle('activate');
-  assert.deepEqual(e.requests.slice(start),['index.html',changed.game]);
+  assert.deepEqual(e.requests.slice(start).sort(),['index.html',changed.game,changed.shaders].sort());
   e.setOffline(true);
   assert.equal(await (await v3.request('/',{mode:'navigate'})).text(),changed.files.get('index.html'));
   assert.deepEqual(await (await v3.request('/'+same.shaders)).json(),{revision:'original'});
-  await assert.rejects(v3.request('/'+changed.shaders),/offline/);
+  assert.deepEqual(await (await v3.request('/'+changed.shaders)).json(),{revision:'updated'});
 
-  e.setOffline(false);
-  assert.deepEqual(await (await e.loadClient(changed)()).json(),{revision:'updated'});
   e.close('at-sea'); e.open('updated');
   const currentRelease=releases(e).find(key=>key!==secondRelease);
   await v3.message({type:'lonelysail-client',release:currentRelease.slice(prefix.length)},'updated');
   assert.deepEqual(releases(e),[currentRelease]);
-  e.setOffline(true);
   await assert.rejects(v3.request('/'+same.shaders),/offline/);
-  assert.deepEqual(await (await v3.request('/'+changed.shaders)).json(),{revision:'updated'});
+  assert.deepEqual(await (await e.loadClient(changed)()).json(),{revision:'updated'});
+});
+
+test('an optional GLSL cache write failure allows online use and warns about offline use', async () => {
+  const e=environment(), build=fixture('v1','original');
+  e.deploy(build);
+  const loadShaders=e.loadClient(build);
+  e.failWrite('/'+build.shaders);
+  assert.deepEqual(await (await loadShaders()).json(),{revision:'original'});
+  assert.ok(!await e.caches.match(origin+'/'+build.shaders));
+  assert.deepEqual(e.warnings,['Could not prepare WebGL2 shaders for offline use.']);
 });
