@@ -86,7 +86,7 @@ function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRe
     files.set(shaders, glsl);
     html = html.replace('<meta charset="utf-8">', tag => tag + '\n<link rel="preload" as="fetch" crossorigin fetchpriority="high" href="' + bundle + '">');
     html = html.replace('<!-- game -->', () => '<script data-game="' + bundle + '" data-glsl="' + shaders + '" data-game-bytes="' + Buffer.byteLength(gameScript) + '"' + assetData + '>\n' + read('startup/web-entry.js') + '</script>');
-    if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets]);
+    if (cacheRelease) html = addLocalCache(files, html, [bundle, ...assets], shaders);
   } else {
     html = html.replace(/^[ \t]*<!-- discover-link -->\n/m, '').replaceAll('data-coast-src=', 'src=');
     html = html.replace(/^<link rel="preload" as="image"[^>]*>\n/m, '')
@@ -150,7 +150,7 @@ async function main() {
   if (fs.existsSync(record)) {
     // Remove only preview pages and fingerprinted assets recorded by the previous build.
     for (const name of JSON.parse(fs.readFileSync(record, 'utf8'))) {
-      if (!files.has(name) && /^(?:discover\/(?:(?:en|ja)\/)?(?:[a-z-]+\/)?index\.html|game\.[\da-f]{16}\.js|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|css|mp4|mp3))$/.test(name)) {
+      if (!files.has(name) && /^(?:discover\/(?:(?:en|ja)\/)?(?:[a-z-]+\/)?index\.html|game\.[\da-f]{16}\.js|glsl\.[\da-f]{16}\.json|assets\/[\w-]+\/[\w-]+\.[\da-f]{16}\.(?:webp|jpg|png|woff2|glb|js|css|mp4|mp3))$/.test(name)) {
         fs.rmSync(path.join(pages, name), {force: true});
       }
     }
