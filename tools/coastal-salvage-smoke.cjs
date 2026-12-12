@@ -56,7 +56,8 @@ async function checkSloopNailChest(browser) {
         sailQA.VoyageSurvival.checkpoint(true);
         return Array.from(sailQA.M4.mul(sailQA.Boat.inv,window.chestPose));
       });
-      assert.ok(berth[13]>1.30 && berth[14]>2.82 && berth[14]<2.86,'The chest rests on the forward cap rails');
+      const [x,y,z]=berth.slice(12,15);
+      assert.ok(x<-.40 && y>1.30 && z>2.88 && z<2.94,'The chest rests left of center on the forward cap rails');
       await page.reload(); await waitForVoyageFrame(page);
       const restored=await page.evaluate(()=>{
         let berth;
