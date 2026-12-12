@@ -544,7 +544,7 @@ const Shipyard = {
       const covers=group('灯具','lantern');
       const removed=fit.sternLanternCover===false;
       row(covers,'stern-lantern-cover',officeIcon('repair'),'艉灯外罩',
-        '在港拆下外罩或装回原件。',removed?'装回':'拆下',0,true,current=>{
+        '在港拆装灯罩顶。灯体留在船上，仍可照常开关。',removed?'装回':'拆下',0,true,current=>{
           if ((current.sternLanternCover===false)!==removed) throw Error('灯具刚动过，刷新后再试。');
           const next={...current};
           if (removed) delete next.sternLanternCover;

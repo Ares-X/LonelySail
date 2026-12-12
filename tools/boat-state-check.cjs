@@ -41,3 +41,20 @@ test('hull waterline resolves tilted contacts and preserves matching material co
     assert.ok(r.materialError<=.0021 && r.sampleError<=.001 && r.calls<=4);
   }
 });
+
+test('the removable stern covers preserve emissive lantern geometry', async()=>{
+  const {buildSloopGeometry}=await import('../src/vessels/sloop-geometry.js');
+  const {buildJunkGeometry}=await import('../src/vessels/junk-geometry.js');
+  for (const [build,litFaces] of [[buildSloopGeometry,16],[buildJunkGeometry,20]]) {
+    const {hull,lanternCover}=build();
+    let previous=0;
+    for (const [start,end] of lanternCover) {
+      assert.ok(start>=previous && end>start && end<=hull.m.length);
+      assert.equal(start%3,0);
+      assert.equal(end%3,0);
+      assert.ok(hull.m.slice(start,end).every(material=>material!==3));
+      previous=end;
+    }
+    assert.equal(hull.m.filter(material=>material===3).length/3,litFaces);
+  }
+});
