@@ -39,6 +39,7 @@ struct gl_DefaultUniformBlock {
     uLantern: vec4<f32>,
     uBeacon: vec4<f32>,
     uBeaconTurn: vec2<f32>,
+    uSnow: f32,
 }
 
 struct gl_PerVertex {
@@ -883,8 +884,9 @@ fn main_1() {
     param_32 = (_e198 + 536u);
     let _e200 = rainUnit_u0028_u1_u003b((&param_32));
     vFlash = _e200;
+    let snow = unnamed.uSnow > 0.5f;
     let _e201 = i_4;
-    if (_e201 < 576i) {
+    if (_e201 < 576i && !snow) {
         let _e204 = unnamed.uCamPos;
         let _e208 = i_4;
         let _e218 = i_4;
@@ -986,9 +988,9 @@ fn main_1() {
         }
     } else {
         let _e378 = id;
-        id = (_e378 - 576u);
+        id = select(_e378 - 576u, _e378, snow);
         let _e380 = id;
-        param_39 = (_e380 + 65537u);
+        param_39 = (_e380 + select(65537u, 131071u, snow));
         let _e382 = rainHash_u0028_u1_u003b((&param_39));
         seed = _e382;
         let _e383 = id;
@@ -1025,7 +1027,8 @@ fn main_1() {
         let _e415 = calibre;
         let _e418 = B;
         let _e422 = B;
-        fall_1 = ((floor((((mix(3.2f, 9.6f, _e415) * 256f) / _e418) + 0.5f)) * _e422) / 256f);
+        let fallSpeed = select(mix(3.2f, 9.6f, _e415), mix(0.7f, 1.9f, _e415), snow);
+        fall_1 = ((floor((((fallSpeed * 256f) / _e418) + 0.5f)) * _e422) / 256f);
         let _e425 = seed;
         param_42 = (_e425 + 1u);
         let _e427 = rainUnit_u0028_u1_u003b((&param_42));
@@ -1060,6 +1063,10 @@ fn main_1() {
         let _e483 = unnamed.uCamPos;
         let _e485 = B;
         p_3 = (((_e475 - (floor((_e475 / _e477)) * _e477)) + _e483) - vec3((_e485 * 0.5f)));
+        if (snow) {
+            let flutter = unnamed.uT * 1.5707963f + 6.2831853f * _e427;
+            p_3 += vec3<f32>(sin(flutter), 0.22f * sin(2f * flutter), cos(flutter)) * 0.28f;
+        }
         let _e489 = p_3;
         let _e491 = unnamed.uCamPos;
         range = length((_e489 - _e491));
@@ -1104,6 +1111,9 @@ fn main_1() {
         let _e562 = calibre;
         let _e564 = tier;
         diameter = (mix(0.0024f, 0.0096f, _e562) * (1f + (0.54f * _e564)));
+        if (snow) {
+            diameter *= 2.35f;
+        }
         let _e568 = calibre;
         let _e570 = seed;
         param_46 = (_e570 + 6u);
@@ -1251,6 +1261,13 @@ fn main_1() {
     let _e788 = (_e786.xy + ((((_e768 * ((_e769 * _e771) * (1f - (0.33f * _e774)))) * _e780) * 2f) / _e784));
     clip.x = _e788.x;
     clip.y = _e788.y;
+    if (snow) {
+        // A compact flake retains its silhouette even if it drifts toward the eye.
+        let axis = vec2<f32>(side.y, -side.x);
+        let shape = side * vDrop.x + axis * (2f * vDrop.y - 1f);
+        let offset = shape * (0.65f + min(2.2f, 0.58f * px)) * head.w * 2f / unnamed.uViewport;
+        clip = vec4<f32>(head.xy + offset, head.zw);
+    }
     let _e793 = p_3;
     let _e795 = unnamed.uCamPos;
     let _e797 = range_1;

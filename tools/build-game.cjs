@@ -11,6 +11,7 @@ const {webAnalytics} = require('./web-analytics.cjs');
 const {websiteFiles} = require('./build-website.cjs');
 const {addLocalCache} = require('./local-cache.cjs');
 const {assetReader, prepareAssets} = require('./prepare-assets.cjs');
+const {detailPaths, readChestAssets} = require('./harbour-chest-textures.cjs');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src');
@@ -31,9 +32,8 @@ function assemble() {
   return {page, startup: read('startup/cover.js'), styles: Object.keys(css.metafile.inputs)};
 }
 
-function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRelease = false) {
-  const files = new Map(), media = new Map();
-  const readAsset = assetReader(root);
+function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSite, cacheRelease = false) {
+  const files = new Map(), media = new Map(), detail = new Set();
   function assetURL(file) {
     if (media.has(file)) return media.get(file);
     const bytes = readAsset(file);
@@ -42,6 +42,7 @@ function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRe
     const url = online ? file.slice(0, -ext.length) + '.' + digest(bytes) + ext
       : 'data:' + mime[ext] + ';base64,' + bytes.toString('base64');
     if (online) files.set(url, bytes);
+    if (detailPaths.includes(file)) detail.add(url);
     media.set(file, url);
     return url;
   }
@@ -57,7 +58,7 @@ function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRe
     .replace('<!-- departure-passages -->', () => '<script>\n' + read('startup/departure-passages.js') + '</script>');
   const gameScript = 'window.LoneSailCover.startGraphics(()=>{\n' + runtime + '\n});';
   // The shell retains only game resources, before adding social images or the preview website.
-  const assets = online ? [...files.keys()] : [];
+  const assets = online ? [...files.keys()].filter(url=>!detail.has(url)) : [];
   // On-demand files never hold back the helm; the shell streams them after the startup files.
   const assetData = " data-assets='" + JSON.stringify(assets) + "' data-models='" +
     JSON.stringify(modelFiles) + "' data-images='" + JSON.stringify(backgrounds) +
@@ -99,6 +100,7 @@ function renderEdition(online, code, glsl, {page, startup}, previewSite, cacheRe
 function renderBuild(online, options = {}) {
   const game = bundleGame(root, options);
   const shell = assemble();
+  shell.readAsset = readChestAssets(assetReader(root));
   const previewWebsite = online && (options.previewWebsite ?? (process.env.GITHUB_REF_NAME !== 'main'));
   const observer = previewWebsite || options.checkSources ? bundleObserver() : null;
   if (options.checkSources) {

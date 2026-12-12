@@ -32,6 +32,9 @@ function fbmJ(x, z, s, oct) {
   return t / n;
 }
 const SEED = 7;
+// Weather time advances by 60 units per ship-clock hour and already survives
+// mooring, pauses and old saves. Begin at the existing equinox-like climate.
+const SEASON_LENGTH = 48 * 24 * 60;
 const Field = {
   drift(t) { return [t * 8, t * 13]; },
   // In coordinates travelling with the air mass, a broad cloud shield wraps a narrower rain band.
@@ -189,7 +192,7 @@ const SeaRisk = {
 
 const SHELTER_WIND_MAX = 9.5;
 const CALM_WIND = .7; // m/s, upper bound of the calm weather reading
-const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'lightning', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'storm', 'fogA'];
+const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'snow', 'iceSeason', 'solarSeason', 'lightning', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'storm', 'fogA'];
 const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
 const mixClimate = (w, cold, temp, warm) => w < 0.5 ? mix3(cold, temp, w * 2) : mix3(temp, warm, (w - 0.5) * 2);
 const NATURAL_PREVIEW = {amount:0, cover:0, storm:0, fog:0, calm:0, windOffset:0, swellOffset:0, electric:0};
@@ -278,6 +281,19 @@ const Weather = {
       local.cover=Math.max(local.cover,.50*passage+.48*shield);
       local.calm*=1-passage;
     }
+    const latitude=Globe.latitude(z);
+    const season=Math.sin(2*Math.PI*(t % SEASON_LENGTH)/SEASON_LENGTH);
+    const monsoon=season*Math.max(atoll,.73*shoal,.60*tide)*(1-smooth(.31,.59,Math.abs(latitude)));
+    const wet=Math.max(0,monsoon), dry=Math.max(0,-monsoon);
+    // Moisture favours existing cloudy air. Wet months retain clear gaps,
+    // and the dangerous offshore fronts below still cross in either season.
+    const shower=smooth(.22,.68,local.cover);
+    local.storm=local.storm*(1-.57*dry)+wet*(.12+.31*shower);
+    local.cover=lerp(local.cover,.88,wet*(.28+.24*shower))*(1-.36*dry);
+    local.fog=lerp(local.fog,.52,.76*wet*(.35+.65*shower))*(1-.52*dry);
+    local.seasonDeck=Math.abs(monsoon)*.65;
+    local.iceSeason=season*smooth(.49,.71,latitude);
+    local.solarSeason=season;
     for (const bank of elderBanks) {
       const range=Math.hypot(Globe.dx(x-bank.x),z-bank.z);
       if (range<1190) {
@@ -361,7 +377,7 @@ const Weather = {
     m[0]+=free*(.58*mirror+.46*sunset+.83*tide+.55*shoal);
     m[1]+=free*(.58*.34*mirror+.46*.38*sunset+.83*.11*tide+.55*.22*shoal);
     // The deck and the sky see the same succession of local cloud shields.
-    const regionalCover=(1-m[0])*(weights[5]*.86+weights[6]*.82);
+    const regionalCover=(1-m[0])*Math.max(weights[5]*.86+weights[6]*.82,n.seasonDeck);
     m[0]+=regionalCover; m[1]+=regionalCover*n.cover;
     return { ...n, cover: n.cover*(1-m[0])+m[1], storm: n.storm*(1-p.amount)+p.storm,
       calm: n.calm*(1-p.amount)+p.calm, fog: n.fog*(1-p.amount)+p.fog };
@@ -379,7 +395,11 @@ const Weather = {
       o.swell=Math.min(o.swell,.55);
     }
     o.cloud = F.cover;
-    o.rain = smooth(.36, .93, s);
+    const precipitation = smooth(.36, .93, s);
+    o.iceSeason = F.iceSeason*(1-p.amount);
+    o.solarSeason = F.solarSeason*(1-p.amount);
+    o.snow = precipitation*smooth(.18,.86,-o.iceSeason);
+    o.rain = precipitation-o.snow;
     const chargedCloud = (1-p.amount)*smooth(.25,.70,F.frontSeverity)+p.electric;
     o.lightning = chargedCloud * smooth(.45,.92,s) * smooth(.24,.88,o.rain);
     const morning = smooth(4.3, 5.8, h) * smooth(9.8, 7.6, h);
