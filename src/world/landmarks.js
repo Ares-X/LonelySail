@@ -7,7 +7,7 @@ import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
 import { Waves } from './waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { fbmJ, vnJ } from './weather.js';
-import { Islands, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
+import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
 function buildWhale() {
@@ -466,7 +466,7 @@ function buildHarbourWorks(id) {
 }
 
 function buildCapeScenery(island) {
-  const basalt=island.kind==='needles', builder=new MeshBuilder();
+  const basalt=island.kind==='needles', builder=new WoodlandMesh();
   if (!basalt) {
     finishScenery(addIslandScrub(builder,island));
     addCapeRockfall(builder,island);
@@ -963,7 +963,7 @@ function* buildDagonTablet(I,detailed) {
 }
 
 function buildCoastalPines(I) {
-  const B=new MeshBuilder(), r=mulberry32(6831), bark=[.112,.085,.062];
+  const B=new WoodlandMesh(), r=mulberry32(6831), bark=[.112,.085,.062];
   // Two-metre cells store the actual shore and crown elevations for mist lighting.
   const size=PINE_HEIGHT_WIDTH/2, heights=new Uint8Array(size*size*2);
   for(let z=0;z<size;z++) for(let x=0;x<size;x++){
@@ -1000,6 +1000,7 @@ function buildCoastalPines(I) {
       if(y<1.45) continue;
       const h=(4.7+5.8*r()**1.6)*scale, lean=h*(.27+.25*r()), kink=(r()-.5)*h*.24;
       const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
+      B.crowns.push(tip[0],tip[1],tip[2],h*.43);
       B.cyl([x,y,z],fork,.039*h,.027*h,6,bark,7); B.cyl(fork,tip,.028*h,.008*h,5,bark,7);
       const phase=r()*TAU;
       for(let tier=0;tier<5;tier++){

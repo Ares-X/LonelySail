@@ -894,6 +894,17 @@ function buildIslandMesh(seg,rings,survey){
   return finishScenery(islandMeshRows(seg,rings,survey));
 }
 
+// Retain the centres and spread of actual crowns in island-local metres.
+// They follow the same lifetime as each streamed mesh, including seam images.
+class WoodlandMesh extends MeshBuilder {
+  crowns = [];
+  build() {
+    const mesh = super.build();
+    mesh.crowns = new Float32Array(this.crowns);
+    return mesh;
+  }
+}
+
 function coastalCrown(B,r,x,y,z,w,h,bearing,mat){
   const variation=r();
   for(let plane=0;plane<3;plane++){
@@ -942,6 +953,7 @@ function coastalTree(B,r,x,y,z,h,wind,exposed,conifer,tone){
   const foot=[x,y-.27,z],fork=[x+.29*lean*dx,y+h*(spreading?.17+.105*r():.26+.16*r()),z+.29*lean*dz];
   const leader=[x+lean*dx,y+h*(spreading?.73:.95),z+lean*dz],phase=r()*TAU;
   B.cyl(foot,fork,h*.042,h*.028,4,bark,7); B.cyl(fork,leader,h*.028,h*.008,4,bark,7);
+  B.crowns.push(leader[0],leader[1],leader[2],h*(conifer?.33:.46));
   const count=conifer?5:spreading?5:4;
   for(let limb=0;limb<count;limb++){
     const u=limb/(count-1),a=phase+limb*2.40+.62*(r()-.5);
@@ -1160,6 +1172,7 @@ function* addHillsideWoods(B,I,sector,count){
       const h=height*(.67+.77*r())*(1-.24*d/size),az=r()*Math.PI;
       const broad=r()<mixed,shade=broad?.73+.26*r():.05+.52*r();
       const span=h*(broad?.31+.16*r():.24+.12*r()),lean=(r()-.4)*h*.12;
+      B.crowns.push(tx+lean,base+.78*h,tz,span);
       const mat=coastMaterial.hillsideTrees;
       const uv=[[0,0,shade],[1,0,shade],[1,1,shade],[0,1,shade]];
       for(let k=0;k<2;k++){
@@ -1258,7 +1271,7 @@ function addCoastalBed(B,I,r,x,z,along,length,depth,relief,color){
   B.grid(faces,tones,coastMaterial.coastalBed,true);
 }
 function* buildMainlandBank(I,sector,count){
-  const B=new MeshBuilder(), seed=Math.floor(I.s[0]*8513), r=mulberry32(seed+sector*7919);
+  const B=new WoodlandMesh(), seed=Math.floor(I.s[0]*8513), r=mulberry32(seed+sector*7919);
   const granite=I.landGroup==='north-reach', arid=I.landGroup==='red-coast';
   const rock=scale3(I.bedrock,granite?.70:.74);
   for(let group=0;group<8;group++){
@@ -1338,6 +1351,36 @@ function* buildMainlandBank(I,sector,count){
 // Both render passes only request mesh data. Geometry is generated between
 // frames, in short steps shared with the coastal elevation streamer.
 const nearbyScenery=new Map(), pendingScenery=new Set();
+
+function gatherCrowns(out, mesh, x, y, z) {
+  const trees=mesh?.crowns;
+  if(!trees)return;
+  for(let i=0;i<trees.length;i+=4){
+    const dx=trees[i]-x,dz=trees[i+2]-z,flat=dx*dx+dz*dz;
+    if(flat>=40*40)continue;
+    const dy=trees[i+1]-y,r=trees[i+3],range=flat+dy*dy;
+    // Nearby crowns dominate. Blend their bearings instead of switching
+    // the stereo image abruptly when the closest tree changes.
+    const weight=(r*r/(4+range))**2*(1-smooth(24*24,40*40,range));
+    out.dx+=dx*weight; out.dz+=dz*weight; out.reach+=weight;
+    if(dy>0)out.cover=Math.max(out.cover,(1-smooth(.75*r,r+5,Math.sqrt(flat)))*smooth(0,r,dy));
+  }
+}
+
+export function sampleCanopy(out,I,shore,x,y,z){
+  out.dx=out.dz=out.reach=out.cover=0;
+  if(!I || shore>50)return;
+  x-=I.x; z-=I.z;
+  gatherCrowns(out,I.scenery || nearbyScenery.get(I.s)?.mesh,x,y,z);
+  if(I.landGroup && I.bedrock && I.R>1250){
+    const count=Math.ceil(TAU*I.R/270),mid=Math.floor(Math.atan2(z,x)*count/TAU);
+    for(let k=-1;k<=1;k++){
+      const key=I.id+'/'+((mid+count+k)%count);
+      gatherCrowns(out,nearbyScenery.get(key)?.mesh,x,y,z);
+    }
+  }
+  out.reach=-Math.expm1(-38*out.reach);
+}
 function requestScenery(key,x,z,keepRange,steps,immediate=false){
   const entry={x,z,keepRange,steps,mesh:null};
   nearbyScenery.set(key,entry);
@@ -1362,7 +1405,7 @@ function releaseDistantScenery(x,z){
   }
 }
 function* buildScrubMesh(I){
-  const b=new MeshBuilder();
+  const b=new WoodlandMesh();
   if(I.sandCay)yield* addCayStrand(b,I);
   else {
     if(I.type<3)yield* addIslandScrub(b,I);
@@ -1454,7 +1497,7 @@ function collectMainlandBanks(I,lx,lz,eye,vp,out){
 // Buttressed roots stand in actual ground. Each tree ends in several
 // overlapping broadleaf crowns; the navigable gap between islets is open sea.
 function buildAtollGrove(I) {
-  const branches=[], B=new MeshBuilder(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
+  const branches=[], B=new WoodlandMesh(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
   function branch(...cylinder){branches.push({cylinder});}
   // Three interlocking leaf sprays give each crown volume from the deck and
   // from above. The shared cutout material opens the perimeter into leaflets.
@@ -1462,6 +1505,7 @@ function buildAtollGrove(I) {
     const a=r()*TAU,dx=Math.cos(a),dz=Math.sin(a),splay=h*(.13+.08*r());
     const base=[x,ground-.38,z],fork=[x+splay*.24,ground+h*.40,z-splay*.11];
     const top=[x+dx*splay,ground+h*.76,z+dz*splay];
+    B.crowns.push(top[0],top[1],top[2],crownRadius);
     if(shoreline){
       branch(base,fork,h*.038,h*.030,6,bark,7); branch(fork,top,h*.030,h*.015,5,bark,7);
       // Prop roots arch away from the bole and enter the tidal bank. The
@@ -1549,4 +1593,4 @@ function* buildGroveWood(I,branches){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
