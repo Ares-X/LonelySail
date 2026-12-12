@@ -46,9 +46,11 @@ function canWarmNear(){
   return RT.pixelLimit===Infinity && (RenderResolution.automatic || RenderResolution.profile()===renderProfiles.high);
 }
 
-export function prepareLandedFish(id){
+export function prepareLandedFish(id, continuingFloat){
   const recipe=landedFishFor(id);
   if(!recipe || recipe.warming || (recipe.meshes[0] && (recipe.meshes[1] || !canWarmNear())))return;
+
+  const keepFar=recipe.profile.activeAxial==='hooked-float' && recipe.profile.keepHookedLandedFar;
   recipe.warming=true;
   // Start only after a real strike. Spread the two one-time builds over
   // separate frames instead of blocking startup or building the whole roster.
@@ -56,7 +58,8 @@ export function prepareLandedFish(id){
     landedFishMesh(recipe,false);
     requestAnimationFrame(()=>{
       // Fixed low/medium and recovery only draw far. A later upgrade still builds near on demand.
-      if(canWarmNear())landedFishMesh(recipe,true);
+      // Some tracked float catches keep the same far silhouette through the whole net landing.
+      if(canWarmNear() && !(keepFar && continuingFloat?.()))landedFishMesh(recipe,true);
       recipe.warming=false;
     });
   });
