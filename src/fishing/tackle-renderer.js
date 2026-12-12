@@ -316,7 +316,8 @@ const FishingVisual = {
     return this.models.get(species.id);
   },
   skinPattern(species){
-    const marks={'star-trevally':6,skipjack:5,wahoo:8,haddock:11,saithe:12,'striped-knifejaw':13,bluefin:0,yellowtail:0,albacore:0};
+    const marks={'star-trevally':6,skipjack:5,wahoo:8,haddock:11,saithe:12,'striped-knifejaw':13,bluefin:0,yellowtail:0,albacore:0,
+      'european-plaice':16,'japanese-flounder':17};
     return marks[species.id]??({mackerel:1,bream:2,bass:4,mahi:3,grouper:4,marlin:7,
       flatfish:9,ribbon:10,pike:8,gurnard:4})[species.shape]??0;
   },
