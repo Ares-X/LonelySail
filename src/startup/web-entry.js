@@ -94,10 +94,11 @@
     icons.get(url).push(link);
   }
   const fonts=Array.from(document.fonts || []);
-  const fontFiles=new Set([...files].filter(url=>url.endsWith('.woff2')));
+  const chartFont=fonts.find(face=>face.family.replace(/^(['"])(.*)\1$/,'$2')==='Sail Chart');
+  const startupFonts=fonts.filter(face=>face!==chartFont);
   const resources=new Set([...files,...images.keys(),...backgrounds]);
-  // The @font-face owns the decoded typeface and reuses it with HTTP caching disabled.
-  for (const url of fontFiles) resources.delete(url);
+  // Keep the fonts in the browser's font loader instead of fetching a second copy as a Blob.
+  for (const url of files) if (url.endsWith('.woff2')) resources.delete(url);
   const onDemand=new Set(JSON.parse(entry.dataset.onDemand || '[]'));
   const onDemandModels=new Set(JSON.parse(entry.dataset.onDemandModels || '[]'));
   const deferredModels=new Set();
@@ -118,7 +119,7 @@
   // needs the network, and a late one only waits for its own copy.
   const startup=[], later=[];
   for (const url of resources) if (!deferredModels.has(url)) (onDemand.has(url) ? later : startup).push(url);
-  const total=startup.length+fonts.length;
+  const total=startup.length+startupFonts.length;
   let done=0;
   function progress() {bootWork('files',done,total);}
   progress();
@@ -158,7 +159,7 @@
     return ready;
   });
   const ready=Promise.all([...preparation,
-    ...fonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
+    ...startupFonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
   // An on-demand file retries on its own. A reader that needs it first shares the
   // request, and one that comes after a failed attempt fetches it again.
   const retryAfter=[2000,8000,30000];
@@ -171,6 +172,8 @@
     }
   }
   ready.then(()=>{
+    // Warm the chart lettering for later use without making it a condition of sailing.
+    if (chartFont) chartFont.load().catch(error=>console.warn('海图字体未能载入，使用系统字体。',error));
     for (const url of later) {
       const pending=stream(url);
       for (const image of images.get(url) || []) imageRequests.set(image,pending);
