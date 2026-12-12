@@ -4,6 +4,7 @@ import {BufferAttribute,BufferGeometry,Color} from 'three';
 // applies the actual individual length and its existing GPU tail motion.
 import {coastalSilverProfiles} from './coastal-silver-profiles.js';
 import {buildFishSkeleton, sampleFishSection} from './fish-visual-skeleton.js';
+import {fishCoat} from './fish-coat.js';
 
 const silverLods=[
  {sides:20},
@@ -31,20 +32,15 @@ function cross(u,t,stations=rows){
  return [w*Math.sin(t)*(1-.046*n*n),y+n*(n>=0?d:v),.50-u];
 }
 const uv=(u,t)=>[.022+.955*u/rows.at(-1)[0],.5+t/TAU];
-// The author UV charts supply the same broad silver pigment without a
-// runtime texture or a shader variant. Keep the soft back and lateral line;
-// copying the authors' sub-pixel noise into vertex colors would alias.
+// Keep broad author pigment in vertex colours. Sub-pixel texture noise
+// would alias at vertex density; the shared sampler decodes the sRGB coating.
+const bodyCoat=fishCoat.coastalSilver(profile.paint);
 function paintSkin(out,i,u,v){
- const s=(u-.022)/.955*rows.at(-1)[0],height=Math.cos((v-.5)*TAU);
- const back=smooth(.03,.90,height),belly=smooth(.05,-.76,height);
- const lineHeight=profile.scuteRidge?lerp(.28,.022,smooth(.44,.63,s)):.065+.091*Math.sin(Math.PI*clamp((s-.14)/.72));
- const lateral=(1-smooth(.012,.061,Math.abs(height-lineHeight)))*smooth(.16,.245,s)*(1-smooth(.81,.875,s));
- const {base,backLoss,bellyLift,lineLoss}=profile.paint;
- const shoulder=profile.scuteRidge ? .29*(1-smooth(.63,1.05,Math.hypot((s-.199)/.023,(height-.381)/.16))) : 0;
- for(let k=0;k<3;k++){
-  const c=clamp(base[k]-backLoss[k]*back+bellyLift[k]*belly-lineLoss[k]*lateral-shoulder);
-  out[i*3+k]*=c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
- }
+ const station=(u-.022)/.955*rows.at(-1)[0],up=Math.cos((v-.5)*TAU);
+ const tint=bodyCoat(station,up),at=i*3;
+ out[at]*=tint.r;
+ out[at+1]*=tint.g;
+ out[at+2]*=tint.b;
 }
 
 class Batch{
