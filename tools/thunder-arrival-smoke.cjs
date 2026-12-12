@@ -7,18 +7,18 @@ const {launchBrowser} = require('./browser.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
 const {ensureUnderway} = require('./fleet-fixture.cjs');
 
-async function hear(turnAt) {
+async function hear({turnAt, kind}) {
   const {Cam,Snd,Storm}=sailQA, rate=24000, delay=2;
-  const offline=new OfflineAudioContext(2,rate*4,rate), original=window.AudioContext;
+  const offline=new OfflineAudioContext(2,rate*5,rate), original=window.AudioContext;
   try {
     window.AudioContext=function(){return offline;};
     Snd.init();
     if (!(await Snd.foleyReady) || !(await Snd.detailFoleyReady)) throw Error('thunder recordings did not decode');
   } finally { window.AudioContext=original; }
   Snd.setVol(0,.8);
-  const eye=Storm.listener(), strike={x:eye.x+686,z:eye.z,delay,level:.9,kind:'crack',strokes:[[0,1]]};
+  const eye=Storm.listener(), strike={x:eye.x+686,z:eye.z,delay,level:.9,kind,strokes:[[0,1]]};
   Cam.view[0]=1; Cam.view[8]=0;
-  Storm.playThunder(strike,delay);
+  if (kind) Storm.playThunder(strike,delay);
   // Pause the offline renderer at a known sample. The camera update is the same one Snd.update() consumes.
   const paused=offline.suspend(Math.abs(turnAt)), done=offline.startRendering();
   await paused;
@@ -35,7 +35,8 @@ async function hear(turnAt) {
     return 10*Math.log10(energy[1]/energy[0]);
   };
   const onset=channels[0].findIndex((left,i)=>Math.abs(left)+Math.abs(channels[1][i])>.0001);
-  return {onset:onset/rate,headDb:ratio(delay,delay+.12),tailDb:ratio(delay+.24,delay+.46)};
+  return {onset:onset/rate,headDb:ratio(delay,delay+.12),tailDb:ratio(delay+.24,delay+.46),
+    lateDb:ratio(delay+1.6,delay+2.3), draws:[sailQA.voyageRandom(),sailQA.voyageRandom()]};
 }
 
 async function go() {
@@ -50,18 +51,26 @@ async function go() {
       await page.waitForFunction(()=>window.sailQA?.Snd && window.sailQA?.Storm);
       return page;
     }
-    const measurements=[];
-    for(const at of [1,-1,-2.16]){
+    async function sample(kind,turnAt){
       const page=await scene({width:320,height:180});
-      const sample=await page.evaluate(hear,at);
-      console.log('arrival, turn at',at,'seconds:',JSON.stringify(sample));
-      measurements.push(sample);
+      const sample=await page.evaluate(hear,{kind,turnAt});
+      console.log(kind,turnAt,JSON.stringify(sample));
       await page.close();
+      return sample;
     }
+    const control=await sample(null,1);
+    const measurements=[];
+    for(const at of [1,-1,-2.16]) measurements.push(await sample('crack',at));
     const [still,early,late]=measurements;
     assert.ok(still.headDb>4 && early.headDb< -4,'a turn before arrival must reverse the dominant ear');
     assert.ok(still.onset>=2 && still.onset<2.01 && measurements.every(m=>Math.abs(m.onset-still.onset)<=1/24000),'sound onset moved');
     assert.ok(Math.abs(late.headDb-still.headDb)<.2 && Math.abs(late.tailDb-still.tailDb)<.2,'a late turn changed the already-arrived report');
+    const roll=await sample('roll',-3);
+    assert.ok(roll.headDb>4 && roll.lateDb< -4,
+      'after turning during a sustained roll, the same lightning channel must sound on the other side');
+    for (const event of [...measurements,roll]) {
+      assert.deepEqual(event.draws,control.draws,'playing or steering thunder advanced the shared voyage sequence');
+    }
     // The PCM probes need no visible controls; the interactive departure uses a real desktop viewport.
     const page=await scene({width:960,height:540});
     // ?test has no animation loop. Present its first real frame before attempting a voyage gesture.

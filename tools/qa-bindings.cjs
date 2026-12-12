@@ -13,6 +13,7 @@ module.exports = {
   "community/encounter-vessel.js": "EncounterVessel",
   "community/encounter-watch.js": "EncounterWatch",
   "core/math.js": "inView M4 TAU radiansPerDegree add3 angWrap clamp lerp mix3 mulberry32 norm3 smooth bearingDeg",
+  "core/voyage-seed.js": "voyageRandom",
   "diagnostics/report.js": "reportText",
   "diagnostics/telemetry.js": "Telemetry",
   "fishing/angling.js": "Fishing",
