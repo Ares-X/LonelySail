@@ -7,7 +7,7 @@ import { CampShore } from '../camping/shore.js';
 import { EncounterVessel } from '../community/encounter-vessel.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
-import { feedingCell, feedingTurn, fishingGroundAt, schoolProfile } from '../fishing/grounds-and-gear.js';
+import { feedingCell, feedingTurn, fishingGroundAt, permitsShoalFeedingSign, schoolProfile } from '../fishing/grounds-and-gear.js';
 import { FishingEcology } from '../fishing/school-ecology.js';
 import { FishingStation } from '../fishing/station-and-sound.js';
 import { FishingRodMotion, FishingVisual } from '../fishing/tackle-renderer.js';
@@ -52,6 +52,6 @@ export function boardVoyage() {
     PortOffice, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
-    refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
+    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
   });
 }
