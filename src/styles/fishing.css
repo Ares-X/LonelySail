@@ -19,7 +19,8 @@
 #fish-land[data-open=true]{color:#183639;background:#e4c896}
 #fish-land:disabled{color:#b0c0b7;border-color:#657f7b}
 @media(pointer:coarse){#fish-land{min-height:44px}#fish-land kbd{display:none}}
-#fish-message{font:12px/1.5 var(--sans);margin:3px 0 9px;color:#d6e2da}
+#fish-message,#fish-first-bite{font:12px/1.5 var(--sans);margin:3px 0 9px;color:#d6e2da}
+#fish-first-bite{color:#ffe1ab}
 .fish-controls{gap:8px;padding-top:6px;border-top:1px solid #b2bba82e}
 .fish-controls button,.fish-methods button{border:1px solid var(--line);border-radius:3px;background:transparent;font:500 13px var(--sans);min-height:38px;padding:0 10px}
 .fish-controls button:hover,.fish-methods button:hover{background:#25494a;border-color:var(--brass)}

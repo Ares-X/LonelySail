@@ -29,6 +29,7 @@ import { Ledger } from '../storage/ledger.js';
 import { localKeys, parseJSON, readLocal, voyageProgressPrefix } from '../storage/keys.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 import { StoryEvents } from '../story/events.js';
+import { FirstBiteLesson } from './first-bite-lesson.js';
 
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
 const fishingSkinRandom=sideRandom(0x749e3a2b);
@@ -700,7 +701,7 @@ const Fishing = {
   },
   commitTake() {
     // A long retrieve can cross a sea or weather boundary between touching and swallowing the bait.
-    const {ground,conditions,pool}=this.feedingWindow(), {species,length,weight,kind}=this.take;
+    const take=this.take, {ground,conditions,pool}=this.feedingWindow(), {species,length,weight,kind}=take;
     if (!pool.includes(species)) { this.dismissPursuit(); this.take=null; this.interest=0; return; }
     const floating=this.method==='float', depth=this.hookDepth;
     this.take.lastSide=this.takeCue().side;
@@ -715,6 +716,7 @@ const Fishing = {
     }
     if (floating) this.held=false;
     this.transition('bite',floating?'漂尖被拖进水里，扬竿！':'竿梢持续吃重，扬竿！');
+    FirstBiteLesson.committed(this.method,()=>this.take===take);
     if (floating || depth<.22) {
       const [x,,z]=FishingRodMotion.waterPoint();
       fishingSplash(x+Waves.originX,z+Waves.originZ,.42);
