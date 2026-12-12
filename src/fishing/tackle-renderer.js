@@ -934,8 +934,16 @@ const FishingVisual = {
     }
     const jaw=this.jawLength(fish),forward=jaw*Math.cos(p.pitch);
     const centre=[mouth[0]-forward*Math.sin(p.yaw),mouth[1]+jaw*Math.sin(p.pitch),mouth[2]-forward*Math.cos(p.yaw)];
-    return {p:centre,mouth,yaw:p.yaw,pitch:p.pitch,roll:p.roll,species:fish.species,length:fish.length,visualSeed:fish.visualSeed,swim:p.beat,
+    const pose={p:centre,mouth,yaw:p.yaw,pitch:p.pitch,roll:p.roll,species:fish.species,length:fish.length,visualSeed:fish.visualSeed,swim:p.beat,
       visibility:smooth(0,.42,p.age)*(1-smooth(1.48,2.2,p.away))};
+    if(fish.species.id==='striped-eel-catfish' && p.away && !f.take){
+      // The existing eel wave moves the skin and continuous median fin together.
+      // Start at the old vigor, push harder through the wheel and then coast.
+      const wheel=smooth(.035,.22,p.away)*(1-smooth(.55,1.03,p.away));
+      const coast=smooth(.50,1.20,p.away)*(1-smooth(1.82,2.17,p.away));
+      pose.amplitude=.14+.125*wheel-.092*coast;
+    }
+    return pose;
   },
   jawLength(fish){
     return (({swordfish:.251,marlin:.286,needle:.349})[fish.species.shape]||.475)*fish.length;
@@ -1161,7 +1169,7 @@ const FishingVisual = {
       if(m==='off')return;
       if(m!=='fight'){
         const fish=this.freeSwimmer();
-        if(fish)drawFish(fish,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,fish.swim ?? S.t*4.6,.14);
+        if(fish)drawFish(fish,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,fish.swim ?? S.t*4.6,fish.amplitude ?? .14);
       }
     }
     if(m==='landed' && f.catchFish){
