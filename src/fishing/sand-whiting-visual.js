@@ -1,0 +1,245 @@
+import {BufferAttribute,BufferGeometry,Color} from 'three';
+
+// Camera-visible landed fish only. Positions are normalized; FishingVisual
+// applies the actual individual length and its existing GPU tail motion.
+const whiting={
+ origin:[0,-.009,.5],jawPivot:[0,-.021,.409],caudalPivot:[0,-.006,-.350],
+ tailName:'Shallow emarginate tail',eye:[.127,1.02,.022,.019],pectoralSeat:[.228,1.43],pelvicSeat:[.275,2.83],
+ paint:{body:'#ececdf',bone:'#acaca1',fin:'#766b4e',rays:'#a79c75',
+  base:[.728,.718,.656],backLoss:[.235,.242,.255],bellyLift:[.156,.149,.183],lineLoss:[.048,.048,.027]},
+ jawInner:[[0,-.018,.455],[0,-.031,.438],.045,.062],
+ rows:[
+ [0,.010,.006,.009,-.009],[.022,.015,.011,.013,-.006],[.055,.021,.018,.017,-.005],
+ [.082,.026,.027,.020,-.002],[.117,.031,.035,.024,-.001],[.153,.036,.045,.029,.000],
+ [.195,.041,.055,.035,.002],[.242,.045,.061,.043,.002],[.295,.047,.065,.051,.001],
+ [.350,.046,.069,.054,.000],[.418,.044,.067,.053,-.001],[.488,.040,.062,.049,-.002],
+ [.550,.036,.056,.043,-.002],[.613,.031,.047,.038,-.003],[.672,.026,.041,.032,-.003],
+ [.734,.021,.033,.028,-.003],[.782,.017,.025,.023,-.004],[.831,.014,.021,.018,-.005],
+ [.875,.012,.017,.014,-.006],
+],
+ slots:[
+ ['Fore dorsal hard comb',.283,.486,1,[[0,.003],[.10,.070],[.22,.080],[.40,.068],[.58,.048],[.77,.026],[1,.001]],12],
+ ['Rear long soft dorsal',.497,.815,1,[[0,.004],[.13,.051],[.29,.064],[.53,.048],[.76,.033],[.92,.018],[1,.001]],21],
+ ['Anal long opposing soft membrane',.528,.812,-1,[[0,.003],[.16,.031],[.36,.037],[.58,.033],[.83,.019],[1,.001]],21],
+],
+ jawOutline:[[-.012,-.019,.490],[.010,-.019,.490],[.019,-.022,.470],[.023,-.025,.443],
+  [.021,-.024,.419],[.001,-.023,.409],[-.019,-.023,.413],[-.022,-.025,.441],[-.019,-.022,.470]],
+ tailRim:[
+ [0,.056,-.481],[0,.047,-.495],[0,.030,-.500],[0,.016,-.493],[0,.005,-.489],[0,-.006,-.487],
+ [0,-.019,-.488],[0,-.032,-.491],[0,-.046,-.498],[0,-.058,-.500],[0,-.066,-.490],
+],
+ pectoral:[[.005,.008,-.011],[.019,.009,-.035],[.031,.008,-.065],[.036,.004,-.104],
+   [.032,-.008,-.089],[.027,-.018,-.078],[.024,-.028,-.064],
+   [.014,-.025,-.031],[.003,-.017,-.016]], pelvic:[[.003,-.008,-.012],[.022,-.033,-.039],[.020,-.028,-.076],
+   [.019,-.024,-.054],[.013,-.022,-.037],[.003,-.009,-.016]],
+};
+
+const profile=whiting;
+const {rows,origin,jawPivot,caudalPivot,slots,tailRim}=profile;
+const C=h=>new Color(h);
+const clamp=t=>Math.max(0,Math.min(1,t)),lerp=(a,b,k)=>a+(b-a)*k,TAU=2*Math.PI;
+const smooth=(a,b,q)=>{let m=clamp((q-a)/(b-a));return m*m*(3-2*m);};
+const ivory=C(profile.paint.body),bone=C(profile.paint.bone),rawFin=C(profile.paint.fin),ribFin=C(profile.paint.rays);
+const shade=(a,b,k)=>a.clone().lerp(b,k);
+function hull(u,stations=rows){
+ let i=1;while(i<stations.length-1&&u>stations[i][0])i++;
+ const a=stations[i-1],b=stations[i],f=clamp((u-a[0])/(b[0]-a[0]));
+ return a.map((v,j)=>lerp(v,b[j],f));
+}
+function cross(u,t,stations=rows){
+ const [,w,d,v,y]=hull(u,stations),n=Math.cos(t);
+ return [w*Math.sin(t)*(1-.046*n*n),y+n*(n>=0?d:v),.50-u];
+}
+const uv=(u,t)=>[.022+.955*u/rows.at(-1)[0],.5+t/TAU];
+// The author UV charts supply the same broad silver pigment without a
+// runtime texture or a shader variant. Keep the soft back and lateral line;
+// copying the authors' sub-pixel noise into vertex colors would alias.
+function paintSkin(out,i,u,v){
+ const s=(u-.022)/.955*rows.at(-1)[0],height=Math.cos((v-.5)*TAU);
+ const back=smooth(.03,.90,height),belly=smooth(.05,-.76,height);
+ const lineHeight=.065+.091*Math.sin(Math.PI*clamp((s-.14)/.72));
+ const lateral=(1-smooth(.012,.061,Math.abs(height-lineHeight)))*smooth(.16,.245,s)*(1-smooth(.81,.875,s));
+ const {base,backLoss,bellyLift,lineLoss}=profile.paint;
+ for(let k=0;k<3;k++){
+  const c=clamp(base[k]-backLoss[k]*back+bellyLift[k]*belly-lineLoss[k]*lateral);
+  out[i*3+k]*=c<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+ }
+}
+
+class Batch{
+ constructor(){this.p=[];this.c=[];this.uv=[];this.i=[];this.seg=[];}
+ part(name,pivot=null){this.now={name,pivot,start:this.p.length/3,end:this.p.length/3};this.seg.push(this.now);}
+ v(p,c,tex=[0,0]){
+  const i=this.p.length/3;this.p.push(...p);this.c.push(c.r,c.g,c.b);this.uv.push(...tex);this.now.end=i+1;
+  return i;
+ }
+ tri(a,b,c,flip=false){this.i.push(a,flip?c:b,flip?b:c);}
+ quad(a,b,c,d,flip=false){this.tri(a,b,c,flip);this.tri(a,c,d,flip);}
+ finish(mesh,material){
+  const p=new Float32Array(this.p);
+  for(const {name,pivot,start,end} of this.seg){
+   if(!pivot)continue;
+   for(let i=start*3;i<end*3;i+=3){
+    if(name==='Hinged narrow lower jaw'){
+     const dt=p[i+2]-pivot[2],dy=p[i+1]-pivot[1];
+     p[i+1]=pivot[1]+dy*Math.cos(.009)+dt*Math.sin(.009);
+     p[i+2]=pivot[2]-dy*Math.sin(.009)+dt*Math.cos(.009);
+    }else if(name.endsWith('pectoral')||name.endsWith('pelvic')){
+     const angle=Math.sign(pivot[0])*(.15+(name.endsWith('pelvic')?.32:.80)*.30*.12);
+     const dx=p[i]-pivot[0],dz=p[i+2]-pivot[2];
+     p[i]=pivot[0]+dx*Math.cos(angle)+dz*Math.sin(angle);
+     p[i+2]=pivot[2]-dx*Math.sin(angle)+dz*Math.cos(angle);
+    }
+   }
+  }
+  // First generate shared normals on the indexed Three surface. The game's
+  // existing tackle pipeline wants one expanded p/n/c/m tuple per vertex.
+  const g=new BufferGeometry();
+  g.setIndex(this.i);g.setAttribute('position',new BufferAttribute(p,3));g.computeVertexNormals();
+  const n=g.getAttribute('normal').array,c=new Float32Array(this.c);
+  if(material===8)for(let i=0;i<p.length/3;i++)paintSkin(c,i,this.uv[i*2],this.uv[i*2+1]);
+  for(const j of this.i){
+   const i=j*3;
+   mesh.p.push(p[i],p[i+1],p[i+2]);mesh.n.push(n[i],n[i+1],n[i+2]);
+   mesh.c.push(c[i],c[i+1],c[i+2]);mesh.m.push(material);
+  }
+  g.dispose();
+ }
+}
+function skin(S,n,stations){
+ S.part('Body envelope');const rs=[];
+ for(const [u] of stations){
+  const ring=[];
+  for(let j=0;j<=n;j++){
+   const t=(j/n-.5)*TAU,geo=cross(u,t,stations);
+   ring.push(S.v(geo,shade(ivory,bone,.10+.16*smooth(.70,1,Math.cos(t))),uv(u,t)));
+  }
+  if(rs.length)for(let j=0;j<n;j++){const p=rs.at(-1);S.quad(p[j],ring[j],ring[j+1],p[j+1],true);}
+  rs.push(ring);
+ }
+ for(const [k,after] of [[0,false],[rs.length-1,true]]){
+  const u=stations[k][0],tip=after?[0,stations[k][4],.5-u]:origin;
+  const q=S.v(tip,ivory,uv(u,Math.PI*.5)),ring=rs[k];
+  for(let i=0;i<n;i++)S.tri(q,ring[i],ring[i+1],!after);
+ }
+}
+function cheekLine(S,n,st,sg){
+ S.part(sg<0?'Port cheek cover':'Starboard cheek cover');
+ let old=null;
+ for(let j=0;j<=n;j++){
+  const s=j/n,t=sg*(.59+1.97*s),u=.174+.075*Math.sin(Math.PI*s*.93);
+  const p=[];
+  for(const [d,extra,shadeV] of [[-.010,.0,1],[0,.0017,1.065],[.001,.0001,.91]]){
+   const q=cross(u+d,t,st);
+   const l=.30+Math.sin(Math.PI*s)*.70;
+   q[0]+=Math.sin(t)*extra*l;
+   q[1]+=Math.cos(t)*extra*l;
+   p.push(S.v(q,ivory.clone().multiplyScalar(shadeV),uv(u+d,t)));
+  }
+  if(old)for(let j=0;j<p.length-1;j++)S.quad(old[j],p[j],p[j+1],old[j+1],sg<0);
+  old=p;
+ }
+}
+function lowerJaw(S){
+ S.part('Hinged narrow lower jaw',jawPivot);
+ const cloud=profile.jawOutline;
+ const high=S.v(profile.jawInner[0],ivory,uv(profile.jawInner[2],Math.PI*.75)),low=S.v(profile.jawInner[1],bone,uv(profile.jawInner[3],Math.PI));
+ const v=cloud.map(p=>S.v(p,ivory,uv(.5-p[2],Math.sign(p[0])*Math.PI*.74)));
+ for(let j=0;j<v.length;j++){const k=(j+1)%v.length;S.tri(high,v[j],v[k]);S.tri(low,v[k],v[j]);}
+}
+function fluid(e,f){
+ const i=Math.min(e.length-2,Math.max(0,e.findIndex((p,j)=>j===e.length-1||e[j+1]?.[0]>=f)));
+ const a=e[i],b=e[i+1],h=b[0]-a[0],x=clamp((f-a[0])/h),d=(b[1]-a[1])/h;
+ const blend=(l,r)=>l*r>0?2*l*r/(l+r):0;
+ const m0=i?blend(d,(a[1]-e[i-1][1])/(a[0]-e[i-1][0])):d*.66;
+ const m1=i+2<e.length?blend(d,(e[i+2][1]-b[1])/(e[i+2][0]-b[0])):d*.45;
+ // Smooth the outline without overshooting through the marked first apex.
+ return a[1]+x*x*(3-2*x)*(b[1]-a[1])+h*x*(1-x)*((1-x)*m0-x*m1);
+}
+function ribbon(F,st,slot,near){
+ const [name,u0,u1,sg,pts,rayCount]=slot,first=name.startsWith('Fore dorsal');
+ F.part(name);
+ let prev=null;const N=near?2*rayCount:(first?rayCount:Math.ceil(rayCount*.55));
+ const rr=Array.from({length:N+1},(_,k)=>k/N);
+ for(let j=0;j<rr.length;j++){
+  const f=rr[j],u=lerp(u0,u1,f),bz=.5-u,[,,d,v,cy]=hull(u,st),rootY=cy+sg*(sg>0?d:v)-.005*sg;
+  const ext=.0033+fluid(pts,f)*(first&&near&&j%2?.84:1),current=[];
+  const panel=Math.sin(Math.PI*f),vein=.5+.5*Math.cos(f*rayCount*TAU);
+  for(const q of near?[0,.32,.67,1]:[0,.54,1]){
+   const arch=Math.sin(Math.PI*q),rootBlend=smooth(.09,.36,q);
+   const x=panel*arch*(.0046+.0020*vein)+.0028*panel*q*q*Math.sin(f*7-.8);
+   const y=rootY+sg*ext*q;
+   const z=bz-(first?.014:.025)*q*q*panel + (first?.0:.008)*arch*panel;
+   const tint=shade(rawFin,ribFin,.33+.20*panel-.18*q).multiplyScalar(.92+.12*vein*rootBlend+.11*arch);
+   current.push(F.v([x,y,z],tint));
+  }
+  if(prev)for(let i=0;i<current.length-1;i++)F.quad(prev[i],current[i],current[i+1],prev[i+1]);
+  prev=current;
+ }
+}
+function caudal(F,near){
+ F.part(profile.tailName,caudalPivot);
+ const steps=near?3:1,ends=tailRim.flatMap((p,j)=> j===tailRim.length-1?[p]:Array.from({length:steps},(_,k)=>p.map((v,ai)=>lerp(v,tailRim[j+1][ai],k/steps))));
+ let last=null;const n=ends.length;
+ for(const u of [0,.14,.46,1]){
+  const next=[];
+  for(let j=0;j<n;j++){
+   const a=j/(n-1),end=ends[j],p=caudalPivot.map((v,k)=>lerp(v,end[k],u)); 
+   if(!u)p[1]+=.007*(1-a*2);
+   else if(u<1)p[0]+=.0037*Math.sin(Math.PI*a)*Math.sin(Math.PI*u);
+   next.push(F.v(p,shade(rawFin,ribFin,.33+.22*(1-u)+.095*Math.cos(j*.85))));
+  }
+  if(last)for(let j=0;j<n-1;j++)F.quad(last[j],next[j],next[j+1],last[j+1]);
+  last=next;
+ }
+}
+function fan(F,name,pivot,rim,near,s){
+ F.part(name,pivot);
+ const steps=near?2:1,center=F.v(pivot,rawFin);
+ const points=rim.flatMap((p,j)=>j===rim.length-1?[p]:Array.from({length:steps},(_,i)=>p.map((v,k)=>lerp(v,rim[j+1][k],i/steps))));
+ let prev=null;for(let j=0;j<points.length;j++){
+  const p=points[j],f=j/(points.length-1),camber=Math.sin(Math.PI*f);
+  const ped=name.endsWith('pectoral');
+  const root=F.v(pivot.map((v,k)=>v+.55*p[k]+(k===0?(ped?.0104:.007)*camber*s:k===1&&ped?.0023*camber:0)),shade(rawFin,ribFin,.41+.11*Math.sin(j*2)));
+  const tip=F.v(p.map((v,k)=>v+pivot[k]),shade(rawFin,ribFin,.12+.19*camber));
+  if(prev){F.tri(center,prev[0],root);F.quad(prev[0],prev[1],tip,root);}
+  prev=[root,tip];
+ }
+}
+function eyes(E,near,sg){
+ E.part(sg<0?'Port ocular lens':'Starboard ocular lens');
+ const [u,hardness,w,h]=profile.eye,[x,y,z]=cross(u,sg*hardness),base=[x,y,z],s=sg;
+ const width=w,height=h;
+ const center=E.v([x+s*.0055,y,z],C('#151b18'));
+ let old=null,n=near?16:10;
+ for(const [r,c,seat] of [[.39,'#171e19',.0052],[.55,'#927c51',.0047],[.82,'#a99b72',.0020],[1,'#728479',-.005]]){
+  const ring=[];
+  for(let j=0;j<n;j++){
+   const t=j*TAU/n;
+   ring.push(E.v([base[0]+s*(seat+.002*r*Math.cos(t)+.001*Math.abs(Math.sin(t))**4),base[1]+r*height*Math.cos(t),base[2]+r*width*Math.sin(t)],
+    C(c).multiplyScalar(.88+.16*Math.sin(t+1.17)**2)));
+  }
+  for(let j=0;j<n;j++){const k=(j+1)%n;
+   if(old)E.quad(old[j],ring[j],ring[k],old[k],sg<0);
+   else E.tri(center,ring[j],ring[k],sg<0);
+  }
+  old=ring;
+ }
+}
+export function buildLandedWhiting(mesh,near){
+ const st=near?rows:rows.filter((_,j)=>[0,1,3,5,7,8,9,11,13,15,16,17,18].includes(j));
+ const S=new Batch(),F=new Batch(),E=new Batch();
+ skin(S,near?20:10,st);lowerJaw(S);for(const slot of slots)ribbon(F,st,slot,near);
+ caudal(F,near);
+ for(const s of [-1,1]){
+  const b=s<0?'Port':'Starboard';
+  eyes(E,near,s);cheekLine(S,near?9:5,st,s);
+  const w=cross(profile.pectoralSeat[0],s*profile.pectoralSeat[1],st);w[0]-=s*.006;
+  fan(F,b+' mobile pectoral',w,profile.pectoral.map(([x,y,z])=>[s*x,y,z]),near,s);
+  const p=cross(profile.pelvicSeat[0],s*profile.pelvicSeat[1],st);p[1]+=.006;
+  fan(F,b+' mobile pelvic',p,profile.pelvic.map(([x,y,z])=>[s*x,y,z]),near,s);
+ }
+ // Use the existing smooth, fin and eye tackle material lanes.
+ S.finish(mesh,8);F.finish(mesh,2);E.finish(mesh,3);
+ return mesh;
+}
