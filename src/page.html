@@ -175,11 +175,11 @@
   <div id="fish-sound-row"><label id="fish-range-control" for="fish-range"><span>抛距</span><input id="fish-range" type="range" min="5" step="1" aria-label="抛距，米"><output id="fish-range-read" for="fish-range"></output></label>
     <button type="button" id="fish-sound" title="朝落点投测深铅（P）" aria-keyshortcuts="P">探底</button></div>
   <p id="fish-sound-note" hidden></p>
-  <div id="fish-load" hidden><div class="fish-gauge-label"><span>线张力</span><span id="fish-force"></span></div>
-    <div class="fish-line-track" role="meter" aria-label="线张力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+  <div id="fish-load" hidden><div class="fish-gauge-label"><span title="竿上的相对负荷，不是钓线承重。">竿上负荷<span id="fish-line-slack" hidden> · 松线</span></span><span id="fish-force"></span></div>
+    <div class="fish-line-track" role="meter" aria-label="竿上负荷" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
   </div>
   <div id="fish-tow" hidden>
-    <div class="fish-gauge-label"><span>船已拖行 <b id="fish-haul">0 米</b></span><span id="fish-heel"></span></div>
+    <div class="fish-gauge-label"><span title="只计绷线时朝牵引方向移动的距离">受拉位移 <b id="fish-haul">0 米</b></span><span id="fish-heel"></span></div>
     <label for="fish-drag"><span title="调低可让鱼带线，调高更容易收线">线轮泄力</span><input id="fish-drag" type="range" min="0" max="2" step="1" value="1" aria-label="线轮泄力"><output for="fish-drag" id="fish-drag-read">中</output></label>
   </div>
   <div class="fish-controls">
