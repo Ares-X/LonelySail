@@ -3,19 +3,29 @@ import {BufferAttribute,BufferGeometry,Color} from 'three';
 // Camera-visible landed fish only. Positions are normalized; FishingVisual
 // applies the actual individual length and its existing GPU tail motion.
 import {coastalSilverProfiles} from './coastal-silver-profiles.js';
+import {buildFishSkeleton, sampleFishSection} from './fish-visual-skeleton.js';
 
-function makeSilverBatches(profile){
-const {rows,origin,jawPivot,caudalPivot,slots,tailRim}=profile;
+const silverLods=[
+ {sides:20},
+ {sides:10,keep:i=>[0,1,3,5,7,8,9,11,13,15,16,17,18].includes(i)},
+];
+function silverRecipe(profile){
+ return {
+  sections:profile.rows,lods:silverLods,
+  anchors:{mouth:profile.origin,jaw:profile.jawPivot,tail:profile.tailRim[5]},
+  fins:{median:profile.slots,pectoral:{seat:profile.pectoralSeat,rim:profile.pectoral},pelvic:{seat:profile.pelvicSeat,rim:profile.pelvic}},
+  tail:{name:profile.tailName,root:profile.caudalPivot,rim:profile.tailRim},
+ };
+}
+
+function makeSilverBatches(profile,recipe=silverRecipe(profile)){
+const rows=recipe.sections;
 const C=h=>new Color(h);
 const clamp=t=>Math.max(0,Math.min(1,t)),lerp=(a,b,k)=>a+(b-a)*k,TAU=2*Math.PI;
 const smooth=(a,b,q)=>{let m=clamp((q-a)/(b-a));return m*m*(3-2*m);};
 const ivory=C(profile.paint.body),bone=C(profile.paint.bone),rawFin=C(profile.paint.fin),ribFin=C(profile.paint.rays);
 const shade=(a,b,k)=>a.clone().lerp(b,k);
-function hull(u,stations=rows){
- let i=1;while(i<stations.length-1&&u>stations[i][0])i++;
- const a=stations[i-1],b=stations[i],f=clamp((u-a[0])/(b[0]-a[0]));
- return a.map((v,j)=>lerp(v,b[j],f));
-}
+const hull=(u,stations)=>sampleFishSection(stations,u);
 function cross(u,t,stations=rows){
  const [,w,d,v,y]=hull(u,stations),n=Math.cos(t);
  return [w*Math.sin(t)*(1-.046*n*n),y+n*(n>=0?d:v),.50-u];
@@ -81,7 +91,7 @@ class Batch{
   g.dispose();
  }
 }
-function skin(S,n,stations){
+function skin(S,n,stations,mouth){
  S.part('Body envelope');const rs=[];
  for(const [u] of stations){
   const ring=[];
@@ -93,7 +103,7 @@ function skin(S,n,stations){
   rs.push(ring);
  }
  for(const [k,after] of [[0,false],[rs.length-1,true]]){
-  const u=stations[k][0],tip=after?[0,stations[k][4],.5-u]:origin;
+  const u=stations[k][0],tip=after?[0,stations[k][4],.5-u]:mouth;
   const q=S.v(tip,ivory,uv(u,Math.PI*.5)),ring=rs[k];
   for(let i=0;i<n;i++)S.tri(q,ring[i],ring[i+1],!after);
  }
@@ -115,7 +125,7 @@ function cheekLine(S,n,st,sg){
   old=p;
  }
 }
-function lowerJaw(S){
+function lowerJaw(S,jawPivot){
  S.part('Hinged narrow lower jaw',jawPivot);
  const cloud=profile.jawOutline;
  const high=S.v(profile.jawInner[0],ivory,uv(profile.jawInner[2],Math.PI*.75)),low=S.v(profile.jawInner[1],bone,uv(profile.jawInner[3],Math.PI));
@@ -152,14 +162,15 @@ function ribbon(F,st,slot,near){
   prev=current;
  }
 }
-function caudal(F,near){
- F.part(profile.tailName,caudalPivot);
- const steps=near?3:1,ends=tailRim.flatMap((p,j)=> j===tailRim.length-1?[p]:Array.from({length:steps},(_,k)=>p.map((v,ai)=>lerp(v,tailRim[j+1][ai],k/steps))));
+function caudal(F,near,{name,root,rim},tip){
+ F.part(name,root);
+ const count=rim.length,tailRim=rim.map((p,i)=>i===(count-1)/2?tip:p);
+ const steps=near?3:1,ends=tailRim.flatMap((p,j)=> j===count-1?[p]:Array.from({length:steps},(_,k)=>p.map((v,ai)=>lerp(v,tailRim[j+1][ai],k/steps))));
  let last=null;const n=ends.length;
  for(const u of [0,.14,.46,1]){
   const next=[];
   for(let j=0;j<n;j++){
-   const a=j/(n-1),end=ends[j],p=caudalPivot.map((v,k)=>lerp(v,end[k],u));
+   const a=j/(n-1),end=ends[j],p=root.map((v,k)=>lerp(v,end[k],u));
    if(!u)p[1]+=.007*(1-a*2);
    else if(u<1)p[0]+=.0037*Math.sin(Math.PI*a)*Math.sin(Math.PI*u);
    next.push(F.v(p,shade(rawFin,ribFin,.33+.22*(1-u)+.095*Math.cos(j*.85))));
@@ -215,32 +226,32 @@ function eyes(E,near,sg){
  }
 }
 return function buildBatches(near){
- const st=near?rows:rows.filter((_,j)=>[0,1,3,5,7,8,9,11,13,15,16,17,18].includes(j));
+ const {sections:st,anchors,fins,tail,lod}=buildFishSkeleton(recipe,near);
  const S=new Batch(),F=new Batch(),E=new Batch();
- skin(S,near?20:10,st);lowerJaw(S);for(const slot of slots)ribbon(F,st,slot,near);
- caudal(F,near);
+ skin(S,lod.sides,st,anchors.mouth);lowerJaw(S,anchors.jaw);
+ for(const slot of fins.median)ribbon(F,st,slot,near);
+ caudal(F,near,tail,anchors.tail);
  for(const s of [-1,1]){
   const b=s<0?'Port':'Starboard';
   eyes(E,near,s);cheekLine(S,near?9:5,st,s);
   if(profile.scuteRidge)rowScutes(S,near,s,st);
-  const w=cross(profile.pectoralSeat[0],s*profile.pectoralSeat[1],st);w[0]-=s*.006;
-  fan(F,b+' mobile pectoral',w,profile.pectoral.map(([x,y,z])=>[s*x,y,z]),near,s);
-  const p=cross(profile.pelvicSeat[0],s*profile.pelvicSeat[1],st);p[1]+=.006;
-  fan(F,b+' mobile pelvic',p,profile.pelvic.map(([x,y,z])=>[s*x,y,z]),near,s);
+  const w=cross(fins.pectoral.seat[0],s*fins.pectoral.seat[1],st);w[0]-=s*.006;
+  fan(F,b+' mobile pectoral',w,fins.pectoral.rim.map(([x,y,z])=>[s*x,y,z]),near,s);
+  const p=cross(fins.pelvic.seat[0],s*fins.pelvic.seat[1],st);p[1]+=.006;
+  fan(F,b+' mobile pelvic',p,fins.pelvic.rim.map(([x,y,z])=>[s*x,y,z]),near,s);
  }
  return [S,F,E];
 };
 }
 
-const whiting=coastalSilverProfiles['sand-whiting'],origin=whiting.origin;
-const whitingBatches=makeSilverBatches(whiting);
+const whiting=coastalSilverProfiles['sand-whiting'],whitingRecipe=silverRecipe(whiting),origin=whitingRecipe.anchors.mouth;
+const whitingBatches=makeSilverBatches(whiting,whitingRecipe);
 const silverBuilders=new Map([['sand-whiting',whitingBatches]]);
 function silverBatches(id,near){
  if(!silverBuilders.has(id))silverBuilders.set(id,makeSilverBatches(coastalSilverProfiles[id]));
  return silverBuilders.get(id)(near);
 }
 
-export const hasLandedCoastalSilver=id=>Object.hasOwn(coastalSilverProfiles,id);
 export function buildLandedCoastalSilver(mesh,id,near){
  const [S,F,E]=silverBatches(id,near);
  // Use the existing smooth, fin and eye tackle material lanes.
@@ -254,12 +265,7 @@ const fade=(a,b,x)=>{const t=q01((x-a)/(b-a));return t*t*(3-2*t);};
 const span=(lo,hi,z)=>{const t=q01((z-lo)/(hi-lo));return 64*t*t*t*(1-t)*(1-t)*(1-t);};
 
 // These are authoring values, not fish spawn, stamina physics, or native rig constants.
-const whitingFight=Object.freeze({
-  strike:[.013,.055,.044,.008], turn:[.023,.019,.22,.008],
-  fatigueBand:[.14,.70], fatigueDetail:[.002,.005,.015,.0017],
-  strokeRate:1.13, settleRoll:[.19,.64,.63], fin:[.09,.16,-.115],
-  body:[-.305,.285], front:[-.098,.285], aft:[-.305,.118],
-});
+const whitingFight=whiting.fight;
 function fishFightStyle(frame,profile) {
   const {stamina,burst,tailPhase,strikeBlend,looseLine,rail}=frame;
   const t=tailPhase*profile.strokeRate, recovered=1-fade(.08,.52,looseLine);
