@@ -41,6 +41,7 @@ const whiting={
 const scad=Object.freeze({origin:[0,.010,.500],jawPivot:[0,-.018,.384],caudalPivot:[0,-.002,-.368],
  tailName:'Deep forked tail',eye:[.147,1.07,.026,.024],pectoralSeat:[.253,1.53],pelvicSeat:[.320,2.73],
  scuteRidge:[.445,.869,.0048],farAccentStation:.203,
+ paper:true,
  paint:{body:'#edefec',bone:'#a6afad',fin:'#726850',rays:'#9b9770',
   base:[.682,.735,.711],backLoss:[.30,.236,.205],bellyLift:[.177,.142,.139],lineLoss:[.053,.061,.050],
   sideLine:{height:[.28,.022],travel:[.44,.63]},
@@ -466,6 +467,7 @@ const haddock=Object.freeze({
 });
 
 const atlanticWhiting=Object.freeze({
+ paper:true,
  origin:[0,.002,.500],jawPivot:[0,-.020,.366],caudalPivot:[0,-.007,-.420],
  tailName:'Near-straight whiting tail edge',eye:[.121,1.16,.015,.015],
  pectoralSeat:[.248,1.70],pelvicSeat:[.223,2.59],coatSideSample:gadoidSideSample,
