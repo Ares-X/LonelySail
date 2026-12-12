@@ -13,6 +13,7 @@ import { Spray } from '../vessels/sailing.js';
 import { Cam } from '../voyage/camera.js';
 import { voyageRandom } from '../core/voyage-seed.js';
 import { Snd } from '../voyage/aboard.js';
+import { S } from '../voyage/state.js';
 
 /* dynamic triangle soup drawn with the boat shader */
 class Soup {
@@ -128,7 +129,10 @@ const Fish = {
   },
   surfaceRing(x,z,dx,dz,entry,seed,end,schoolId=null) {
     if(this.rings.length === FISH_RINGS) this.rings.shift();
-    this.rings.push({x,z,dx,dz,age:0,entry:+entry,seed,end,schoolId});
+    // The voyage step clock does not jump when wave phase or the observer scene is reset.
+    const ring={x,z,dx,dz,at:S.t,age:0,entry:+entry,seed,end,schoolId};
+    this.rings.push(ring);
+    return ring;
   },
   contact(F,entry) {
     const [x,y,z]=F.p,spd=Math.hypot(F.v[0],F.v[2]),dx=F.v[0]/spd,dz=F.v[2]/spd;
@@ -145,7 +149,12 @@ const Fish = {
     if(region<.045)this.passIn=.40;
     else if((this.passIn-=dt*region)<=0){this.spawn(region);this.passIn=5.8+voyageRandom()*3.2;}
     if(W.fish>.3 && Sky.sunDir[1]>.03 && W.wind>2 && voyageRandom()<dt*.03*W.fish*(1-region))this.spawn();
-    for(let i=this.rings.length-1;i>=0;i--){const ring=this.rings[i];ring.age+=dt;if(ring.age>=ring.end)this.rings.splice(i,1);}
+    // A ring emitted before this update is the same age as one emitted later in this step.
+    for(let i=this.rings.length-1;i>=0;i--){
+      const ring=this.rings[i];
+      ring.age=S.t-ring.at;
+      if(ring.age>=ring.end)this.rings.splice(i,1);
+    }
     this.count=0;
     for(let i=this.list.length-1;i>=0;i--){
       const F=this.list[i];F.t+=dt;if(F.t<0)continue;
