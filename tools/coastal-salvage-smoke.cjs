@@ -84,6 +84,7 @@ async function main() {
     const visit=async()=>{
       // The opening is one of seven live harbour passages; keep the same noon breeze each visit.
       await page.goto(pathToFileURL(qaGamePath()).href+'?test&seed=154');
+      await waitForVoyageFrame(page);
       await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
     };
     const action=key=>page.locator('[data-office-key=salvage-'+key+']');
