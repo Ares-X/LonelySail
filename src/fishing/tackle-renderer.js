@@ -12,7 +12,8 @@ import { Weather } from '../world/weather.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
-import { RT } from '../render/targets.js';
+import { RT, renderProfiles } from '../render/targets.js';
+import { buildLandedWhiting } from './sand-whiting-visual.js';
 import { MirrorView } from '../render/mirror-target.js';
 import { FLOAT_HOOK_DROP, FLOAT_TRIM } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
@@ -311,7 +312,12 @@ const FishingVisual = {
     const rgb=parseInt(hex.slice(1),16);
     return [rgb>>16,(rgb>>8)&255,rgb&255].map(v=>Math.pow(v/255,2.2));
   },
-  fish(species){
+  fish(species,landedWhiting=false){
+    if(landedWhiting){
+      const near=RT.profile===renderProfiles.high,key=near?'sand-whiting:landed:near':'sand-whiting:landed:far';
+      if(!this.models.has(key))this.models.set(key,buildLandedWhiting(new MeshBuilder(),near).build());
+      return this.models.get(key);
+    }
     if(!this.models.has(species.id)) this.models.set(species.id,this.buildFish(species).build());
     return this.models.get(species.id);
   },
@@ -1141,8 +1147,9 @@ const FishingVisual = {
       }
     };
     const drawFish=(fish,pos,yaw,pitch,roll,length,swim,amplitude,waterHeight)=>{
-      const s=fish.species,pattern=this.skinPattern(s);
-      setU(P,'uMarking',this.skinMarking(fish.visualSeed));
+      const s=fish.species,landedWhiting=m==='landed' && s.id==='sand-whiting';
+      const pattern=this.skinPattern(s);
+      setU(P,'uMarking',landedWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
       if(waterHeight!==undefined) setU(P,'uSkinWater',[0,0,waterHeight,3/length]);
       else if(length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         const [x,,z]=pos,d=Math.max(.15,length*.22),water=Waves.height(x,z);
@@ -1151,7 +1158,7 @@ const FishingVisual = {
         setU(P,'uSkinWater',[dx,dz,water-dx*x-dz*z,3/length]);
       }else setU(P,'uSkinWater',[0,0,0,0]);
       const eel=s.shape==='eel';
-      draw(this.fish(s),pos,yaw,pitch,roll,length,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
+      draw(this.fish(s,landedWhiting),pos,yaw,pitch,roll,length,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
     };
     if(m!=='landed'){
       for(const fish of Schools.surfacing){
