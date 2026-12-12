@@ -7,7 +7,7 @@ const fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
-  '?test&scene=glass-lagoon';
+  '?test&scene=glass-lagoon&seed=154';
 
 (async()=>{
   const browser=await launchBrowser();
@@ -61,6 +61,15 @@ const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
     const data=await page.evaluate(()=>sailQA.SaveArchive.snapshot());
     assert.deepEqual(data.account.homeBay,{owned:true,lit:true,ornament:'shell'});
     await page.locator('#home-bay-panel .panel-close').click();
+    await page.locator('#fish-open').click();
+    const tied=await page.evaluate(()=>{
+      const {Boat,Fishing,HomeBay,Weather}=sailQA;
+      const x=Weather.absX(), z=Weather.absZ();
+      sailQA.warm(2);
+      return {held:HomeBay.held,phase:Fishing.phase,travel:Math.hypot(Weather.absX()-x,Weather.absZ()-z),area:Boat.area};
+    });
+    assert.deepEqual(tied,{held:true,phase:'ready',travel:0,area:.02});
+    await page.keyboard.press('Escape');
     const lantern=await page.evaluate(()=>{
       const original=sailQA.HomeBay.collect;
       const glows=[];
@@ -95,6 +104,11 @@ const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
     await page.locator('#home-bay-panel .panel-close').click();
     await page.evaluate(()=>{
       sailQA.Boat.heading=Math.atan2(-.88,.46); sailQA.Boat.u=.1;
+      // Leave on the surveyed outbound reach with a repeatable beam wind.
+      const wind=sailQA.Boat.heading+Math.PI*.52;
+      sailQA.Weather.init(sailQA.OVR.find(preset=>preset.name==='晴朗'));
+      sailQA.Weather.windBearing=()=>wind;
+      sailQA.Waves.windAng=wind;
       sailQA.PassagePilot.departureHeading=sailQA.Boat.heading;
     });
     await page.keyboard.down('w');
@@ -104,6 +118,15 @@ const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
     });
     await page.keyboard.up('w');
     assert.ok(departing.sail>.5 && departing.dist>8 && departing.ground===0,JSON.stringify(departing));
+    await page.locator('#fish-open').click();
+    const free=await page.evaluate(()=>{
+      const {Boat,Fishing,HomeBay,Weather}=sailQA;
+      const x=Weather.absX(), z=Weather.absZ();
+      sailQA.warm(1);
+      return {held:HomeBay.held,phase:Fishing.phase,travel:Math.hypot(sailQA.Globe.dx(Weather.absX()-x),Weather.absZ()-z),area:Boat.area};
+    });
+    assert.ok(!free.held && free.phase==='ready' && free.travel>.15 && free.area===departing.sail,JSON.stringify(free));
+    await page.keyboard.press('Escape');
     await page.reload();
     await page.evaluate(()=>sailQA.Ledger.ready);
     assert.deepEqual(await page.evaluate(()=>sailQA.HomeBay.state),data.account.homeBay);
@@ -113,6 +136,6 @@ const href=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+
     },data);
     assert.deepEqual(await page.evaluate(()=>sailQA.HomeBay.state),data.account.homeBay);
     assert.deepEqual(errors,[]);
-    console.log({surveyed,arrived,lantern});
+    console.log({surveyed,arrived,lantern,tied,departing,free});
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

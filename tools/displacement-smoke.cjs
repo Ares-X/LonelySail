@@ -225,6 +225,15 @@ async function main() {
       assert.ok(contact.fender.deepest<.01,'grounded hull respects the fender '+id+' '+JSON.stringify(contact));
       assert.ok(contact.berthMargin>0,'charted Cape anchorage clears the keel at every tested heading');
       console.log('contact',id,JSON.stringify(contact));
+      if(id==='sloop') {
+        await page.locator('#fish-open').click();
+        assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
+        const fishingContact=await groundPass(page);
+        assert.ok(fishingContact.deep.speed>1 && fishingContact.shallow.speed<.5*fishingContact.deep.speed &&
+          fishingContact.fender.deepest<.01,'fishing hull still moves, grounds and respects the Cape fender '+JSON.stringify(fishingContact));
+        console.log('fishing contact',JSON.stringify(fishingContact));
+        await page.keyboard.press('Escape');
+      }
       const drawn=await drawnDisplacement(page);
       assert.ok(Math.abs(empty[id].mass-drawn*seawater)<.06*empty[id].mass,
         'design displacement agrees with the rendered hull geometry '+id+' '+drawn);

@@ -4,6 +4,7 @@ import { CALM_WIND, Weather, elderWeather } from './weather.js';
 import { S } from '../voyage/state.js';
 
 /* ---------------- Sky model (CPU) ---------------- */
+const HOME_SUN_ELEVATION = 62 * Math.PI / 180;
 const SKYKEYS = [
   { s: -0.40, zen: [0.0018, 0.0032, 0.0085], hor: [0.006, 0.0095, 0.019], glow: [0, 0, 0] },
   { s: -0.20, zen: [0.003, 0.0055, 0.016], hor: [0.014, 0.019, 0.04], glow: [0.01, 0.01, 0.02] },
@@ -24,19 +25,18 @@ const Sky = {
     this.updateLighting();
   },
   sampleSun(W, hour) {
-    const maxE = 62 * Math.PI / 180;
-    const e = maxE * Math.sin((hour - 6) / 12 * Math.PI);
+    const e = HOME_SUN_ELEVATION * Math.sin((hour - 6) / 12 * Math.PI);
     // In this world north is +Z and east is -X. The sun moves east to west.
     const az = Math.PI * (12 - hour) / 12 + 0.35 + Math.PI;
     const ce = Math.cos(e);
     this.sunDir = [ce * Math.sin(az), Math.sin(e), ce * Math.cos(az)];
-    // Outside the home archipelago, a low polar sun grazes the swells even
-    // at noon. Use a fixed northern spring declination for this voyage.
+    // Date changes the common sun vector used by the sky, shadows and water.
     const vesselX=Weather.absX(), vesselZ=Weather.absZ();
     const latitude=Globe.latitude(vesselZ);
     const highLat=smooth(.18,.61,Math.abs(latitude));
     if(highLat>0){
-      const lat=latitude*Math.PI/2, hourAngle=(hour-12)*Math.PI/12, dec=8*Math.PI/180;
+      const lat=latitude*Math.PI/2, hourAngle=(hour-12)*Math.PI/12;
+      const dec=(8+21*W.solarSeason)*Math.PI/180;
       const meridian=Math.cos(dec)*Math.cos(hourAngle);
       const solar=[Math.cos(dec)*Math.sin(hourAngle),
         Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*meridian,
@@ -142,10 +142,9 @@ const Sky = {
     sunI *= transmission * (1 - .5 * W.skyFog) * (1 - .66*this.stratus);
     this.sunCol = scale3(sun, sunI);
     this.sunDisk = scale3(sun, 26 * vis * transmission * (1 - .8 * W.skyFog));
-    // moon
-    // A low full-moon arc rises in the east, culminates over the southern
-    // sea near midnight and sets in the west. All passes share this direction.
-    const moonElevation=.32*Math.sin((hour-18)*Math.PI/12);
+    // Preserve the low full-moon arc at home, but rise at local sunset.
+    // Shadows and water choose the higher light, even during polar daylight.
+    const moonElevation=-.32*Math.asin(s)/HOME_SUN_ELEVATION;
     const moonAzimuth=az+Math.PI, moonHorizontal=Math.cos(moonElevation);
     this.moonDir=[moonHorizontal*Math.sin(moonAzimuth), Math.sin(moonElevation), moonHorizontal*Math.cos(moonAzimuth)];
     const mvis = smooth(-0.02, 0.08, this.moonDir[1]) * smooth(0.05, -0.12, s);
@@ -202,6 +201,7 @@ const Sky = {
 function skyReading(W, sunY=Sky.sunDir[1]) {
   if (W.lightning > .46) return ['storm','雷暴'];
   if (W.wind > 21) return ['tempest','风暴'];
+  if (W.snow > .05 && W.snow >= W.rain) return ['drizzle','飘雪'];
   if (W.rain > .90) return ['downpour','暴雨'];
   if (W.rain > .62) return ['heavyRain','大雨'];
   if (W.rain > .25) return ['rain','中雨'];
