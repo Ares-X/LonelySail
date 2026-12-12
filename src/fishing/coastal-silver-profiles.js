@@ -534,9 +534,46 @@ const stripedCardinalfish=Object.freeze({paper:true,
   [.015,-.022,-.064],[.005,-.012,-.020]],
 });
 
+// Gerres japonicus: the contracted mouth and a steep, single dorsal crown.
+// The protractile feeding stroke is not part of the landed or paper model.
+const japaneseSilverBiddy=Object.freeze({
+ paper:true,origin:[0,-.003,.500],jawPivot:[0,-.026,.391],caudalPivot:[0,-.003,-.382],
+ tailName:'Deeply forked gerreid tail',eye:[.123,1.18,.030,.029],
+ pectoralSeat:[.270,1.60],pelvicSeat:[.303,2.67],
+ paint:{body:'#eeeddf',bone:'#b4b6a4',fin:'#9d9271',rays:'#c3b89b',
+  base:[.723,.738,.717],backLoss:[.269,.259,.343],bellyLift:[.171,.139,.108],
+  lineLoss:[.052,.061,.058],sideLine:{height:[.417,.045],travel:[.30,.75],farFootprint:.107,farGain:.64}},
+ rows:[
+  [0,.007,.006,.005,-.003],[.019,.013,.017,.010,-.002],[.045,.019,.032,.017,.002],
+  [.078,.026,.055,.029,.007],[.113,.034,.079,.047,.009],[.154,.043,.105,.073,.009],
+  [.195,.051,.133,.102,.006],[.238,.056,.153,.128,.003],[.288,.059,.173,.145,0],
+  [.342,.060,.174,.147,-.003],[.411,.056,.165,.140,-.004],[.485,.050,.143,.123,-.004],
+  [.556,.042,.117,.101,-.005],[.620,.034,.089,.080,-.005],[.684,.027,.065,.057,-.006],
+  [.742,.019,.043,.039,-.006],[.794,.014,.030,.026,-.005],[.838,.011,.020,.018,-.004],
+  [.888,.010,.016,.015,-.003],
+ ],
+ jawInner:[[0,-.009,.468],[0,-.027,.441],.033,.063],
+ jawOutline:[[0,-.011,.497],[.009,-.013,.492],[.015,-.017,.476],[.021,-.025,.451],
+  [.024,-.030,.423],[0,-.035,.395],[-.024,-.030,.423],[-.021,-.025,.451],
+  [-.015,-.017,.476],[-.009,-.013,.492]],
+ slots:[
+  ['Fore dorsal ten spines and continuous nine-rayed membrane',.237,.816,1,
+   [[0,.007],[.056,.019],[.109,.107],[.17,.091],[.29,.062],[.42,.037],[.52,.020],
+    [.594,.041],[.69,.044],[.79,.033],[.91,.016],[1,0]],19,undefined,.009],
+  ['Small front anal spines and shorter seven-rayed membrane',.546,.805,-1,
+   [[0,.002],[.092,.010],[.20,.042],[.31,.048],[.47,.044],[.65,.032],[.86,.016],[1,0]],10,undefined,.020],
+ ],
+ tailRim:[[0,.016,-.393],[0,.079,-.537],[0,.102,-.592],[0,.061,-.553],[0,.025,-.515],
+  [0,-.003,-.500],[0,-.029,-.520],[0,-.064,-.557],[0,-.099,-.586],[0,-.079,-.549],[0,-.021,-.400]],
+ pectoral:[[.003,.007,-.009],[.018,.011,-.045],[.034,.009,-.093],[.045,-.009,-.170],
+  [.038,-.022,-.145],[.027,-.030,-.098],[.017,-.025,-.059],[.006,-.016,-.027]],
+ pelvic:[[.003,-.007,-.010],[.020,-.025,-.036],[.026,-.037,-.097],[.016,-.031,-.063],[.007,-.016,-.025]],
+});
+
 export const coastalSilverProfiles=Object.freeze({
  'sand-whiting':whiting,scad,sardine,'flathead-mullet':flatheadMullet,'japanese-barracuda':japaneseBarracuda,'great-barracuda':greatBarracuda,
  'bigeye-scad':bigeyeScad,'atlantic-herring':atlanticHerring,'japanese-anchovy':japaneseAnchovy,
  'silver-stripe-round-herring':roundHerring,capelin,bonefish,
  'gizzard-shad':gizzardShad,haddock,whiting:atlanticWhiting,'striped-cardinalfish':stripedCardinalfish,
+ 'japanese-silver-biddy':japaneseSilverBiddy,
 });
