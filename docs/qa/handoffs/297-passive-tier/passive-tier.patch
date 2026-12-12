@@ -1,0 +1,80 @@
+--- a/src/render/startup.js
++++ b/src/render/startup.js
+@@ -110,10 +110,9 @@
+   bakeOceanTextures();
+ }
+ 
+-// Pipelines compile off the main thread while the CPU builds the world. The tier compiled here is the one the first
+-// scene targets are allocated for; the other follows once the first frame can be drawn, so that a switch of tier finds its
+-// pipelines compiled (targets.js waits for them if it comes sooner).
+-function startRenderer(onReady) {
++// The startup tier matches the first scene's targets. A played voyage queues the other tier after its first submitted scene;
++// observers and manual diagnostic frames keep the original eager warm-up.
++function startRenderer(onReady, queueTierWarmup = warm => warm()) {
+   rememberRenderLevel();
+   const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample;
+   const uses=[...startupPipelines(multisampled),...oceanBakePipelines(),...ripplePipelines()], started=performance.now();
+@@ -128,7 +127,7 @@
+     finishStartupPrograms();
+     pipelinesReady=true;
+     onReady();
+-    if(!RT.skipMSAA) tierPipelines.prepare(!multisampled);
++    if(!RT.skipMSAA) queueTierWarmup(() => tierPipelines.prepare(!multisampled));
+     const sleeper=[...sleeperPipelines(multisampled),...(RT.skipMSAA ? [] : sleeperPipelines(!multisampled))];
+     preparePipelines(sleeper).then(()=>{ sleeperReady=true; },error=>{
+       if (!runtimeHalted) console.error(error);
+--- a/src/render/coordinator.js
++++ b/src/render/coordinator.js
+@@ -5,7 +5,7 @@
+ import { COLOR_FORMAT_NAME, adapterInfo, graphics } from './context.js';
+ import { byId } from '../ui/dom.js';
+ import { QS } from '../voyage/catalog.js';
+-import { resize } from './targets.js';
++import { RT, resize } from './targets.js';
+ import { showDockModels } from './passes/dock-preview.js';
+ import { startRenderer } from './startup.js';
+ import { createHarbourProps } from './scene/index.js';
+@@ -18,7 +18,7 @@
+ const harbourRenderer=createHarbourProps();
+ let rendererReady=false;
+ const rendererInfo=Object.freeze({actual:graphics.api, capabilities:Object.freeze({sceneColor:COLOR_FORMAT_NAME})});
+-let departureResourcesReady=false;
++let departureResourcesReady=false, warmOtherTier;
+ 
+ function finishVoyageStartup() {
+   if (!scenePresented || !departureResourcesReady || runtimeHalted || bootRoot.dataset.boot!=='loading') return;
+@@ -43,6 +43,13 @@
+   refreshDepartureWeather();
+   bootWork('frame',1,1);
+   finishVoyageStartup();
++  if (warmOtherTier) {
++    const warm=warmOtherTier;
++    warmOtherTier=null;
++    requestAnimationFrame(() => {
++      if (!runtimeHalted && !RT.skipMSAA) warm();
++    });
++  }
+ }
+ 
+ function render(omit, timer) {
+@@ -64,9 +71,10 @@
+   }).catch(error=>{
+     if (!runtimeHalted) haltVoyage('航行资源未能载入。请检查网络后刷新页面。', error);
+   });
++  const manual=QS.has('test');
+   startRenderer(() => {
+     if (byId('fleet').open) showDockModels();
+-    if (QS.has('test')) {
++    if (manual) {
+       stopAnimationLoop();
+       resize();
+       // Manual drivers take the helm after the same resources as an interactive voyage.
+@@ -79,7 +87,7 @@
+       rendererReady=true;
+       requestAnimationFrame(frame);
+     }
+-  });
++  }, manual ? undefined : warm => { warmOtherTier=warm; });
+ }
+ 
+ export { harbourRenderer, render, rendererInfo, rendererReady, startVoyageRenderer };
