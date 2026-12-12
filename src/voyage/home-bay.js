@@ -25,6 +25,33 @@ import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
 import { Anchorage } from './anchorage.js';
 
+// The existing mooring point has a real opening without changing the buoy height or water pose.
+function addHomeBayMooringEye(buoy) {
+  const muted=[.104,.086,.071], iron=[.073,.078,.067], lip=[.118,.122,.103];
+  buoy.box(-.098,.345,-.057,.098,.373,.057,muted,2);
+  for(const x of [-.071,.071]) {
+    buoy.box(x-.011,.372,-.031,x+.011,.382,-.008,lip,2);
+    buoy.box(x-.011,.372,.008,x+.011,.382,.031,lip,2);
+  }
+  buoy.box(-.047,.365,-.038,.047,.388,.038,iron,2);
+  const points=[], colours=[], tau=2*Math.PI;
+  for(let i=0;i<=32;i++) {
+    const a=tau*(i%32)/32,c=Math.cos(a),s=Math.sin(a);
+    const d=Math.hypot(c/.092,s/.090),nx=c/.092/d,ny=s/.090/d;
+    const row=[], tone=[];
+    for(let j=0;j<=8;j++) {
+      const v=tau*(j%8)/8,cv=Math.cos(v);
+      const dent=1-.032*Math.abs(Math.sin(3*a+.42))*(1-.4*cv);
+      const gauge=.020*(s>.98&&cv>.94?1:dent);
+      row.push([.092*c+nx*cv*gauge,.46+.090*s+ny*cv*gauge,Math.sin(v)*gauge*.64]);
+      tone.push(iron.map((u,h)=>u*(.82+.19*Math.cos(3*a+.32)+.08*Math.sin(v+a))+
+        .010*(.5+.5*Math.cos(4*a-v))*muted[h]));
+    }
+    points.push(row);colours.push(tone);
+  }
+  buoy.grid(points,colours,2,false);
+}
+
 const HomeBay={
   tiedShip:null, writing:false, bellWatch:-1,
   get state() { return Ledger.state?.homeBay; },
@@ -124,7 +151,7 @@ const HomeBay={
     buoy.cyl([0,-.28,0],[0,.36,0],.46,.36,10,wood,vesselMaterial.planking,true);
     for (const [y,r] of [[-.13,.441],[.20,.393]])
       buoy.cyl([0,y,0],[0,y+.052,0],r,r,10,iron,vesselMaterial.forgedIron);
-    buoy.cyl([0,.34,0],[0,.57,0],.08,.08,8,iron,2,true);
+    addHomeBayMooringEye(buoy);
     house.box(-4,-1,-2.9,4,3.1,2.9,weathered,15);
     const roof=[.205,.097,.074], door=[.063,.082,.073];
     house.quad([-4.3,3,-3.25],[-4.3,4.6,0],[4.3,4.6,0],[4.3,3,-3.25],roof,7);
