@@ -357,8 +357,8 @@ async function cook(page,session) {
     if(sailQA.CampCooking.round.faces[0]<.40) throw Error('First side failed to cook');
     sailQA.step(.05);
   });
-  assert.ok(await page.evaluate(()=>sailQA.CampAudio.loops.get('sizzle')?.source.buffer===sailQA.Snd.foley.campSizzle),
-    'Fish on the grill plays the sampled sizzle');
+  assert.ok(await page.evaluate(()=>sailQA.CampAudio.loops.get('sizzle')?.source.buffer===sailQA.Snd.grillBuffer),
+    'Fish on the grill plays the procedural sizzle');
   await pressControl(page,'#camp-turn',session);
   assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='grillTurn' && cue.sampled)),
     'Turning the fish plays a distinct recorded action');

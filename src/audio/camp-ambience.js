@@ -7,7 +7,7 @@ function makeCampSounds(ctx) {
   const rate=24000, random=mulberry32(163048);
   const buffer=seconds=>ctx.createBuffer(1,Math.round(seconds*rate),rate);
   const flame=buffer(4.71), embers=buffer(6.23), roof=buffer(4.37), wood=buffer(.43);
-  const sizzle=buffer(3.13), stepA=buffer(.30), stepB=buffer(.32);
+  const stepA=buffer(.30), stepB=buffer(.32);
   const fire=flame.getChannelData(0);
   let slow=0, fast=0;
   for (let i=0;i<fire.length;i++) {
@@ -41,9 +41,6 @@ function makeCampSounds(ctx) {
   grain(wood,0,162,.030,.58,.34);
   grain(wood,.038,285,.014,.25,.65);
   for(let i=0;i<12;i++)grain(wood,.062+random()*.24,800+random()*1600,.0012+random()*.003,.02+random()*.08,1.3);
-  for (let i=0;i<210;i++) {
-    grain(sizzle,random()*sizzle.duration,1250+random()*2800,.0015+.003*random(),.028+.12*random(),1.45);
-  }
   for (const [step,weight] of [[stepA,1],[stepB,.87]]) {
     grain(step,.008,185*weight,.017,.30*weight,1);
     for (let i=0;i<19;i++) {
@@ -56,13 +53,13 @@ function makeCampSounds(ctx) {
     grain(tarp,at,76+random()*95,.025+random()*.038,.06+random()*.16,1.4);
     grain(tarp,at+.04+random()*.12,178+random()*98,.018,.085,1.7);
   }
-  return {flame,embers,roof,wood,sizzle,stepA,stepB,tarp};
+  return {flame,embers,roof,wood,stepA,stepB,tarp};
 }
 
 const CAMP_SOUNDS={
   flame:{recording:'campFire',synth:'flame'}, embers:{synth:'embers'}, roof:{synth:'roof'},
   wood:{recording:'campLog',synth:'wood'}, woodB:{recording:'campLogB',alternate:'campLog',synth:'wood'},
-  sizzle:{recording:'campSizzle',synth:'sizzle'},
+  sizzle:{},
   stepA:{recording:'campStepA',synth:'stepA'}, stepB:{recording:'campStepB',synth:'stepB'},
   pineStepA:{recording:'campDryStepA',alternate:'campStepA',synth:'stepA'},
   pineStepB:{recording:'campDryStepB',alternate:'campStepB',synth:'stepB'},
@@ -83,7 +80,7 @@ const CampAudio = {
 
   voice(name,loop,level,pan,offset,rate=1) {
     const ctx=Snd.ctx, now=ctx.currentTime;
-    let buffer=this.recording(name);
+    let buffer=name==='sizzle' ? Snd.grillBuffer : this.recording(name);
     if (!buffer) {
       const {synth}=CAMP_SOUNDS[name];
       if(!synth)return;

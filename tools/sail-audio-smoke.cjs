@@ -17,6 +17,7 @@ async function main() {
     await ensureUnderway(page);
     await page.waitForFunction(() => sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');
     assert.ok(await page.evaluate(() => sailQA.Snd.foleyReady), 'offline sail recordings decode');
+    assert.equal(await page.evaluate(() => sailQA.Snd.foley.sailFill),undefined,'Canvas tension is synthesized');
     assert.ok(await page.evaluate(() => sailQA.Snd.detailFoleyReady), 'offline ship details decode');
     await page.keyboard.press('b');
     const ship = process.argv[3] || 'black-pearl';

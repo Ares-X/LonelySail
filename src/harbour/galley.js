@@ -48,7 +48,11 @@ const Galley = {
     };
     byId('galley-turn').onclick=()=>{
       const r=this.round;
-      if (r?.phase==='cooking') {r.side=1-r.side; r.nextSizzle=0; this.paint();}
+      if (r?.phase==='cooking') {
+        r.side=1-r.side; r.nextSizzle=0;
+        Snd.cookware(.38,.12);
+        this.paint();
+      }
     };
     byId('galley-zone').onclick=()=>{
       const r=this.round;
@@ -136,9 +140,8 @@ const Galley = {
       r.last=now;
       if (now>=r.nextSizzle && Snd.ready && Snd.ctx.state==='running') {
         // Wet skin spits as it meets the iron. On the cooler side the pops grow sparse.
-        const t=Snd.ctx.currentTime, strength=(r.hot ? .13 : .046)/(1+.8*r.faces[r.side]);
-        Snd.burst(Snd.white,t,.29,3650,.73,strength,'bandpass',Snd.amb,.016,1800);
-        Snd.burst(Snd.white,t+.07,.052,4600,1.1,strength*.76,'highpass',Snd.amb,.003);
+        const strength=(r.hot ? .52 : .18)/(1+.8*r.faces[r.side]);
+        Snd.grillSpit(strength);
         r.nextSizzle=now+(r.hot ? 430 : 1040)+sizzleRandom()*380;
       }
       this.paint();
@@ -242,7 +245,10 @@ const Galley = {
     }
     if (this.round!==r || !byId('galley').open) return;
     r.phase='done'; this.controls();
-    if (served && result.dish!=='回炉烤鱼') this.plate(result.dish);
+    if (served && result.dish!=='回炉烤鱼') {
+      this.plate(result.dish);
+      Snd.cookware(.68,-.14);
+    }
     byId('galley-sign').textContent=message;
     byId('galley-done').focus({preventScroll:true});
   }

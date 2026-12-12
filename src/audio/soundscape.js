@@ -1,4 +1,5 @@
 import { sampleCanopy } from '../world/coastlines.js';
+import { grillSizzle } from './scene-effects.js';
 import { rainSheet, rustle } from './weather-texture.js';
 import { Activity } from '../voyage/activity.js';
 import { Cabin, CampLife, EncounterVessel, input } from '../voyage/aboard.js';
@@ -56,6 +57,8 @@ const RHY = {
 
 // Sound synthesis and the score must not advance the gameplay random stream.
 const rainRandom = sideRandom(0x5241494e);
+const kitchenRandom = sideRandom(0x4b495443);
+const cabinRainRandom = sideRandom(0x524f4f46);
 const audioRandom = sideRandom(0x534f554e);
 
 const Snd = {
@@ -80,7 +83,9 @@ const Snd = {
       const x = (i / 1024 - 1) * 2, a = Math.abs(x);
       return Math.sign(x) * (a <= .68 ? a : .68 - .24 * Math.expm1(-((a - .68) / .24)));
     });
-    comp.connect(headroom); headroom.connect(ceiling); ceiling.connect(C.destination);
+    this.apparitionGate = this.g(1); this.apparitionQuiet = false;
+    comp.connect(headroom); headroom.connect(ceiling);
+    ceiling.connect(this.apparitionGate); this.apparitionGate.connect(C.destination);
     this.mus = this.g(0); this.mus.connect(this.master);
     this.amb = this.g(0); this.medium = this.flt('lowpass', Math.min(18000, sr * .45), .64);
     this.amb.connect(this.medium); this.medium.connect(this.master);
@@ -207,7 +212,7 @@ const Snd = {
     this.weatherBed = this.g(1); this.weatherBed.connect(this.thunderSpace);
     this.seaRainLight = rainBed(rainSheet(C, rainRandom, 105, 'sea'), 'lowpass', 4400, .65, this.weatherBed);
     this.seaRainHeavy = rainBed(rainSheet(C, rainRandom, 680, 'sea'), 'lowpass', 5300, .65, this.weatherBed);
-    this.cabinRain = rainBed(rainSheet(C, rainRandom, 245, 'roof'), 'lowpass', 2900, .65, this.amb);
+    this.cabinRain = rainBed(rainSheet(C, cabinRainRandom, 152, 'roof'), 'lowpass', 2900, .65, this.amb);
     // Three very short reflections soften the roof patter as the listener sits
     // under the shelter. The original weather sources never restart.
     this.cabinSend=this.g(0);
@@ -262,6 +267,8 @@ const Snd = {
     this.harbourLaps = null;
     this.harbourCreakAt = 0;
     this.harbourCreakIndex = 0;
+    this.harbourKitchenAt = 0;
+    this.grillBuffer = grillSizzle(C, kitchenRandom);
     // Activating the device only connects clips already prepared for this voyage.
     this.prepareFoley();
     this.foleyReady = this.voyageBank.then(foley => {
@@ -353,6 +360,13 @@ const Snd = {
     for (const [param, value] of [[this.mus.gain, this.musicOn ? m : 0], [this.amb.gain, a]]) {
       param.cancelScheduledValues(t); param.setTargetAtTime(value, t, .035);
     }
+  },
+  setApparitionQuiet(quiet) {
+    if (this.apparitionQuiet===quiet) return;
+    const gain=this.apparitionGate.gain, now=this.ctx.currentTime;
+    this.apparitionQuiet=quiet;
+    gain.cancelAndHoldAtTime(now);
+    gain.linearRampToValueAtTime(quiet ? 0 : 1, now+(quiet ? .012 : .32));
   },
   P(param, value, tc = .12) { param.setTargetAtTime(value, this.ctx.currentTime, tc); },
   directionPan(dx, dz) {
@@ -532,11 +546,10 @@ const Snd = {
     this.P(bed.rate, .82 + .041*wake.speed, .26);
     this.P(this.peerWakePan.pan, pan, .15);
   },
-  mixHarbour(waveH) {
+  mixHarbour(waveH, sunHeight) {
     const bed = this.harbourLaps;
-    if (!bed) return;
     const [x, y, z] = Cam.pos;
-    let nearest = null, distance = 72;
+    let nearest = null, nearestPort = null, distance = 72;
     if (!Activity.temple) for (const port of collisionPiers) {
       const pier = port === homeBayBerth ? homeBayPier : harbourWorks[port.id];
       const cx = Globe.dx(port.x - Waves.originX - x) + x + pier.x;
@@ -545,17 +558,33 @@ const Snd = {
       const pz = clamp(z, cz-pier.halfLength, cz+pier.halfLength);
       const d = Math.hypot(px-x, pz-z, y);
       if (d < distance) {
-        nearest = [px, pz];
+        nearest = [px, pz]; nearestPort = port;
         distance = d;
       }
     }
     if (!nearest) {
-      this.P(bed.gain, 0, .28);
+      this.harbourKitchenAt=0;
+      if (bed) this.P(bed.gain, 0, .28);
       return;
     }
     const [px, pz] = nearest, reach = 1-smooth(4, 72, distance);
     const lap = smooth(-.22, .36, Waves.height(px, pz)/(.23+waveH));
     const swell = smooth(.08, 2.2, waveH), now = this.ctx.currentTime;
+    // A working harbour carries a little crockery from the shore end of its pier at dusk.
+    if (nearestPort!==homeBayBerth && sunHeight<-.02 && distance<43 && this.ambientLevel) {
+      const pier=harbourWorks[nearestPort.id];
+      const xShore=Globe.dx(nearestPort.x-Waves.originX-x)+pier.x-pier.gangway;
+      const zShore=nearestPort.z-Waves.originZ-z+pier.z;
+      const level=.32*(1-smooth(4,50,Math.hypot(xShore,zShore,y)))*smooth(-.02,-.19,sunHeight);
+      if (level>0) {
+        if (!this.harbourKitchenAt) this.harbourKitchenAt=now+1.3+4*kitchenRandom();
+        if (now>=this.harbourKitchenAt) {
+          this.cookware(level,.78*this.directionPan(xShore,zShore),this.exterior);
+          this.harbourKitchenAt=now+8+17*kitchenRandom();
+        }
+      } else this.harbourKitchenAt=0;
+    } else this.harbourKitchenAt=0;
+    if (!bed) return;
     this.P(this.harbourPan.pan, .82*this.directionPan(px-x, pz-z), .19);
     this.P(bed.gain, .53*reach**2 * (.38+.38*lap+.24*swell), .18);
     this.P(bed.filter.frequency, 950+2600*reach, .25);
@@ -586,7 +615,7 @@ const Snd = {
       CampAudio.update(camp);
       this.mixDeckWater(Boolean(camp));
       this.mixPeerWake(Boolean(camp));
-      this.mixHarbour(H);
+      this.mixHarbour(H,s.sunHeight);
       const roof = camp?.listener.roof || 0;
       const cabin = this.cabinCover(M4.xform(Boat.inv, Cam.pos));
       const cover = Math.max(cabin, .38*roof);
@@ -755,6 +784,29 @@ const Snd = {
     this.burst(this.pink,t,.093,750*pitch,1.4,level,'bandpass',out,.008,410*pitch,strain.random());
     const ring=this.tone(t+.011,.126,284*pitch,196*pitch,.22*level,out,'triangle',.004);
     ring.onended=()=>out.disconnect();
+  },
+  grillSpit(level) {
+    const ctx=this.ctx, source=ctx.createBufferSource(), gain=this.g(0);
+    const t=ctx.currentTime, duration=.29+.13*kitchenRandom();
+    source.buffer=this.grillBuffer;
+    source.connect(gain); gain.connect(this.amb);
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(level,t+.027);
+    gain.gain.linearRampToValueAtTime(0,t+duration);
+    source.onended=()=>{source.disconnect(); gain.disconnect();};
+    source.start(t,kitchenRandom()*(source.buffer.duration-duration),duration);
+  },
+  cookware(level, pan=0, dest=this.amb) {
+    if (!this.ready || this.ctx.state!=='running' || !this.ambientLevel) return;
+    const t=this.ctx.currentTime, out=this.fxPan(pan,0,dest);
+    const metal=kitchenRandom()>.48;
+    const pitch=.88+.25*kitchenRandom(), gap=.062+.12*kitchenRandom();
+    this.burst(this.pink,t,.067,metal?1540:920,1.3,.21*level,'bandpass',out,.002);
+    this.tone(t+.003,metal?.34:.14,(metal?604:1210)*pitch,(metal?599:1208)*pitch,
+      .18*level,out,'sine',.001);
+    this.tone(t+.007,.15,(metal?1905:2470)*pitch,(metal?1890:2460)*pitch,.085*level,out,'sine',.002);
+    this.burst(this.brown,t+gap,.078,488,.9,.32*level,'lowpass',out,.003,220);
+    this.tone(t+gap,.30,800*pitch,791*pitch,.107*level,out,'sine',.002).onended=()=>out.disconnect();
   },
   resetDeckMotion() {
     this.deckShip = Boat.ship;
@@ -959,27 +1011,26 @@ const Snd = {
     const pressure = smooth(3, 95, Math.abs(panel.pressure));
     const fold = .5+.5*Math.sin(panel.twist*3 + panel.phase*.47);
     const pitch = clamp(1.75 / Math.sqrt(Math.max(.65, span)), .52, 1.75) * (.90+.18*pressure);
-    const recording = this.playFoley(fill ? 'sailFill' : 'sailFlutter', t,
-      clamp(Math.sqrt(pitch)*(.94+.12*fold), .87, 1.40),
-      level*(fill ? .90 : .64)*(.82+.18*pressure), out);
+    const recording = !fill && this.playFoley('sailFlutter', t,
+      clamp(Math.sqrt(pitch)*(.94+.12*fold), .87, 1.40), level*.64*(.82+.18*pressure), out);
     if (recording) {
-      if (fill && Boat.ship.id === 'junk') {
-        this.tone(t+.05, .043, 540*pitch, 405*pitch, .046*level*pressure, out, 'triangle', .009);
-      }
       recording.onended = () => out.disconnect();
       return;
     }
-    const duration = (fill ? .34-.055*pressure : .18+.09*fold) / Math.sqrt(pitch);
-    const body = this.burst(this.pink, t, duration, (fill ? 800 : 970)*pitch, .79,
-      level*(fill ? .89 : .57), 'bandpass', out, fill ? .033 : .029, (fill ? 225 : 1870)*pitch);
-    const flick = t + duration * (fill ? .14 : .36+.15*fold);
-    this.burst(this.white, flick, .069 / Math.sqrt(pitch), (fill ? 1380 : 2540)*pitch, .72,
-      level*(fill ? .16 : .23), 'bandpass', out, .013, 760*pitch);
+    const duration = (fill ? .21-.035*pressure : .18+.09*fold) / Math.sqrt(pitch);
+    const body = this.burst(this.pink, t, duration, (fill ? 690 : 970)*pitch, .79,
+      level*(fill ? .66 : .57), 'bandpass', out, fill ? .009 : .029, (fill ? 225 : 1870)*pitch);
     if (fill) {
-      this.burst(this.brown, t+.015, .16 / Math.sqrt(pitch), 192*pitch, .8,
-        .32*level, 'lowpass', out, .022, 83*pitch);
-      if (Boat.ship.id === 'junk') this.tone(flick, .043, 540*pitch, 405*pitch,
+      // The sheet checks the moving cloth in a single pressure stroke.
+      this.burst(this.brown, t, .046/Math.sqrt(pitch), 610*pitch, .79,
+        level*(.80+.22*pressure), 'lowpass', out, .002, 225*pitch);
+      this.burst(this.white, t+.005, .054/Math.sqrt(pitch), 1870*pitch, 1.25,
+        level*(.38+.24*pressure), 'bandpass', out, .002, 610*pitch);
+      if (Boat.ship.id === 'junk') this.tone(t+.03, .043, 540*pitch, 405*pitch,
         .046*level*pressure, out, 'triangle', .009);
+    } else {
+      this.burst(this.white, t+duration*(.36+.15*fold), .069/Math.sqrt(pitch), 2540*pitch, .72,
+        level*.23, 'bandpass', out, .013, 760*pitch);
     }
     body.s.onended = () => out.disconnect();
   },
