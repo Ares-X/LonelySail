@@ -120,7 +120,7 @@ function describe({envelope, bright, low, peak}) {
 }
 
 function writeListeningFile(file, sounds) {
-  const pieces = [], seconds = {crack:2, double:2.5, roll:5, peel:3.5};
+  const pieces = [], seconds = {crack:2, double:3, roll:8, peel:4};
   for (const seed of [seeds[0], seeds[2]]) {
     for (const kind of kinds) {
       const src = Buffer.from(sounds[kind][seed], 'base64');

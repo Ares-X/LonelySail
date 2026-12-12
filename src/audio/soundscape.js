@@ -619,7 +619,8 @@ const Snd = {
       // With a sustained crosswind the shrouds sing. In broken squalls that
       // narrow resonance gives way to short, broad splutters at lower pitch.
       const relativeWind = air > 0 ? Boat.aws : 0;
-      const singing = smooth(10, 16, relativeWind) * (1-smooth(19, 25, relativeWind));
+      const crosswind = Math.abs(Boat.apparent[0]);
+      const singing = smooth(5, 13, crosswind) * smooth(10, 16, relativeWind) * (1-smooth(19, 25, relativeWind));
       this.P(this.shroud.filter.Q, 4+22*singing, .18);
       this.P(this.shroud.filter.frequency, (245 + 31*relativeWind + 52*eddy)*this.hullPitch(), .26);
       this.P(this.shroud.gain, .92 * singing * near * (1-.78*s.rain)
