@@ -283,7 +283,7 @@ const Snd = {
     });
     document.addEventListener('visibilitychange',()=>{if(document.hidden)quietLocalVoices();});
     window.addEventListener('pagehide',quietLocalVoices);
-    this.approachingThunder = [];
+    this.thunderSources = [];
     this.ready = true;
   },
   prepareFoley() {
@@ -553,10 +553,11 @@ const Snd = {
     }
   },
   trackThunderHeads() {
-    for (let i = this.approachingThunder.length-1; i >= 0; i--) {
-      const head = this.approachingThunder[i];
-      if (this.ctx.currentTime >= head.arrives) this.approachingThunder.splice(i, 1);
-      else head.aim();
+    const now = this.ctx.currentTime;
+    for (let i = this.thunderSources.length-1; i >= 0; i--) {
+      const source = this.thunderSources[i];
+      if (now >= source.until) this.thunderSources.splice(i, 1);
+      else source.aim(now);
     }
   },
   update(dt, s) {
@@ -1093,20 +1094,22 @@ const Snd = {
     let origin = direction()*.84;
     const sky = this.fxPan(origin, .23 + .16*(1-near));
     const drift = (audioRandom() < .5 ? -1 : 1)*(.18+.27*audioRandom());
-    const rollEnd = t+(kind==='roll' ? 2.4 : 1.1)*mass;
+    const rolling = kind === 'roll';
     const place = () => {
       sky.pan.setValueAtTime(origin, t);
-      sky.pan.linearRampToValueAtTime(clamp(origin+drift,-.97,.97), rollEnd);
+      if (!rolling) sky.pan.linearRampToValueAtTime(clamp(origin+drift,-.97,.97), t+1.1*mass);
     };
     place();
-    // The audio clock owns the onset, even through a stalled frame. Before arrival
-    // a head turn replaces the two pan events at the same times; the roll then plays out.
-    this.approachingThunder.push({arrives:t, aim() {
+    // A short report commits at arrival. A cloud channel keeps radiating
+    // through later swells, even after the visible flash has died away.
+    const source = {until:t, aim(now) {
       const next = direction()*.84;
       if (next === origin) return;
       origin = next;
-      place();
-    }});
+      if (now < t) place();
+      else sky.pan.setTargetAtTime(origin, now, .045);
+    }};
+    this.thunderSources.push(source);
 
     const bed = this.thunderSpace.gain;
     bed.cancelScheduledValues(t);
@@ -1117,12 +1120,13 @@ const Snd = {
     // remains audible through rain, even for a listener with little bass response.
     const lowRoll = this.foley.thunderLow && (!this.foley.thunderRoll || near < .36 || (near < .70 && drift < 0));
     const rollName = lowRoll ? 'thunderLow' : 'thunderRoll';
-    const sampledRoll = kind === 'roll' && this.foley[rollName];
+    const sampledRoll = rolling && this.foley[rollName];
     if (sampledRoll) {
       const distance = this.flt('lowpass', lowRoll ? 360 + 1250*near : 445 + 1600*near, .68);
       distance.connect(sky);
       const roll = this.playFoley(rollName, t, (.94+.12*near)/mass,
         level*(lowRoll ? .66+.17*near : .70+.20*near), distance);
+      source.until = t + roll.buffer.duration / roll.playbackRate.value;
       roll.onended = () => distance.disconnect();
     }
     const cracks = ['thunderCrackA', 'thunderCrackB', 'thunderCrackC'].filter(name => this.foley[name]);
@@ -1158,6 +1162,7 @@ const Snd = {
       accent.start(at); accent.stop(at+length);
     };
     const rumble = (at, dur, weight, rise, hz) => {
+      if (rolling) source.until = Math.max(source.until, at+dur+.009);
       const band = hz*(.76+.24*near), onset = rise+.035*(1-near);
       const body = level * weight * (sampledRoll ? .48 : 1);
       this.burst(this.brown, at, dur, band*.52, .72, 1.38*body, 'lowpass', sky, onset, 65);
