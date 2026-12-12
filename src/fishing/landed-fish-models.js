@@ -1,6 +1,6 @@
 import { MeshBuilder } from '../vessels/geometry.js';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
-import { RT } from '../render/targets.js';
+import { RT, RenderResolution, renderProfiles } from '../render/targets.js';
 import { retainFishMouth } from './fish-mesh-surface.js';
 import { buildLandedCoastalSilver, landedSilverProfiles } from './sand-whiting-visual.js';
 import { buildLandedSparid, landedSparidProfiles } from './landed-sparid-visual.js';
@@ -42,17 +42,21 @@ export function landedFishMesh(recipe,near){
   return recipe.meshes[+near]??=recipe.build(recipe.id,near);
 }
 
+function canWarmNear(){
+  return RT.pixelLimit===Infinity && (RenderResolution.automatic || RenderResolution.profile()===renderProfiles.high);
+}
+
 export function prepareLandedFish(id){
   const recipe=landedFishFor(id);
-  if(!recipe || recipe.warming || (recipe.meshes[0] && (recipe.meshes[1] || RT.pixelLimit<Infinity)))return;
+  if(!recipe || recipe.warming || (recipe.meshes[0] && (recipe.meshes[1] || !canWarmNear())))return;
   recipe.warming=true;
   // Start only after a real strike. Spread the two one-time builds over
   // separate frames instead of blocking startup or building the whole roster.
   requestAnimationFrame(()=>{
     landedFishMesh(recipe,false);
     requestAnimationFrame(()=>{
-      // A recovery pixel cap locks this page to low; only the far mesh can be drawn.
-      if(RT.pixelLimit===Infinity)landedFishMesh(recipe,true);
+      // Fixed low/medium and recovery only draw far. A later upgrade still builds near on demand.
+      if(canWarmNear())landedFishMesh(recipe,true);
       recipe.warming=false;
     });
   });
