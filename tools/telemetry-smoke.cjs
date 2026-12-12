@@ -452,14 +452,15 @@ async function failureNotice(browser) {
   } finally { await context.close(); }
 }
 
+// The panel was left expanded last time, so it builds its full report while the game is still loading.
+const leftExpanded = () => localStorage.setItem('lone-sail.telemetry-open', '1');
 async function withoutTimestamps(browser) {
-  const {context, page, errors} = await open(browser, {query:'telemetry=1', init:[withoutTimestampQuery, countTimedFrames]});
+  const {context, page, errors} = await open(browser, {query:'telemetry=1', init:[withoutTimestampQuery, countTimedFrames, leftExpanded]});
   try {
     assert.equal(await page.evaluate(() => sailQA.canTimeFrames), false);
     await drive(page, 90);
     assert.match(await page.locator('.telemetry-compact').textContent(), /GPU N\/A ms$/);
-    await page.locator('.telemetry-ctl').click();
-    await drive(page, 10);
+    assert.equal(await page.locator('.telemetry-ctl').getAttribute('aria-expanded'), 'true');
     const text = await page.locator('.telemetry-body').innerText();
     assert.match(text, /GPU 整帧\s*N\/A\s*设备没有 timestamp-query/);
     assert.deepEqual(await page.locator('.pass-row:visible').count(), 0);

@@ -1,3 +1,4 @@
+import { VoyageLog } from './aboard.js';
 import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
@@ -116,6 +117,7 @@ const Anchorage = {
     if (this.exposed(survey)) { toast('这里风浪太大，找一处背风湾'); return; }
     PassagePilot.stop(); PassagePilot.departureHeading=null;
     resetInput();
+    VoyageLog.update(true);
     this.point=survey;
     this.motion={point:survey, started:S.simT, raising:false};
     Boat.area=0;
@@ -128,6 +130,7 @@ const Anchorage = {
     if (!this.point) return;
     if (CampShore.active) CampShore.returnToBoat();
     this.motion=quiet?null:{point:this.point, started:S.simT, raising:true};
+    VoyageLog.update(true);
     this.point=null;
     if (!quiet) {
       resetInput();
@@ -143,6 +146,7 @@ const Anchorage = {
     if (this.exposed(point)) { toast('风浪太大，眼下不宜休息'); return; }
     if (!await confirmAction('休息至清晨','留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
+    VoyageLog.update(true);
     const dawn=6.1;
     const hours=(dawn-Weather.hour+24)%24;
     S.wt+=60*hours;
@@ -153,6 +157,7 @@ const Anchorage = {
     WMap.build();
     Storm.pending=null; Storm.strike=null; Storm.flash=0; Storm.light[3]=0;
     showerCapture.ready=false; skyCapture.time=-Infinity;
+    VoyageLog.update(true);
     this.save();
     toast('清晨已到 · 船仍在锚位');
   },

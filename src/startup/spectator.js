@@ -1,5 +1,5 @@
 import { clamp } from '../core/math.js';
-import { device } from '../render/context.js';
+import { deviceLost } from '../render/context.js';
 import { drawVoyageFrame } from '../render/frame.js';
 import { initializeSceneResources } from '../render/scene-resources.js';
 import { startRenderer } from '../render/startup.js';
@@ -97,7 +97,7 @@ export function startSpectator(passages) {
       else schedule();
     }
   });
-  device.lost.then(({reason,message})=>{
+  deviceLost.then(({reason,message})=>{
     if (reason!=='destroyed') haltVoyage('观景画面已中断。',message);
   });
   document.addEventListener('visibilitychange',syncMotion);

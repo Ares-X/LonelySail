@@ -2,10 +2,11 @@ import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import {
   bootRoot, bootStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
 } from '../startup/cover-state.js';
-import { COLOR_FORMAT_NAME, adapter } from './context.js';
+import { COLOR_FORMAT_NAME, adapterInfo, graphics } from './context.js';
 import { byId } from '../ui/dom.js';
 import { QS } from '../voyage/catalog.js';
-import { resize } from './targets.js';
+import { Cam } from '../voyage/camera.js';
+import { RT, renderProfiles, resize } from './targets.js';
 import { showDockModels } from './passes/dock-preview.js';
 import { startRenderer } from './startup.js';
 import { createHarbourProps } from './scene/index.js';
@@ -17,12 +18,12 @@ import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, re
 // 营地的道具仍是 three 的场景图（载入与矩阵），由 render/props.js 绘制。
 const harbourRenderer=createHarbourProps();
 let rendererReady=false;
-const rendererInfo=Object.freeze({actual:'webgpu', capabilities:Object.freeze({sceneColor:COLOR_FORMAT_NAME})});
+const rendererInfo=Object.freeze({actual:graphics.api, capabilities:Object.freeze({sceneColor:COLOR_FORMAT_NAME})});
 let departureResourcesReady=false;
 
 function finishVoyageStartup() {
   if (!scenePresented || !departureResourcesReady || runtimeHalted || bootRoot.dataset.boot!=='loading') return;
-  window.recordLonelySailDevice?.(adapter.info.vendor+' '+adapter.info.description,graphicsRecoveryMode);
+  window.recordLonelySailDevice?.(adapterInfo.vendor+' '+adapterInfo.description,graphicsRecoveryMode);
   bootRoot.dataset.boot='ready';
   resetVoyageClock();
   if (recoveredVoyage) {
@@ -47,7 +48,11 @@ function markScenePresented() {
 
 function render(omit, timer) {
   const presented=drawVoyageFrame(omit,timer);
-  if (presented) markScenePresented();
+  if (presented) {
+    // Keep a texture decision between frames so the reflection and main view agree.
+    harbourRenderer.cargo.updateDetail(Cam,RT.h,RT.profile!==renderProfiles.low);
+    markScenePresented();
+  }
   return presented;
 }
 

@@ -1,7 +1,7 @@
 // Runs after the game's interface exists, before the main runtime. Retain each
 // game's file for this document: ordinary browser caches can be evicted mid-voyage.
 (() => {
-  const {bootRoot,bootWork,showError,installAssets}=window.LoneSailCover;
+  const {bootRoot,bootWork,showError,installAssets,isDepartureQueued,browserCall,departureRecoveryKey}=window.LoneSailCover;
   const entry=document.currentScript, bundle=entry.dataset.game;
   const modelFiles=JSON.parse(entry.dataset.models);
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
@@ -34,8 +34,17 @@
     }
     return downloads.get(url);
   }
-  if (bundle) {
-    bootRoot.setAttribute('data-entry-scheduled','');
+  if (bundle) bootRoot.setAttribute('data-entry-scheduled','');
+  // The published web page with its local cache compares its release with the server's before the program runs
+  // (tools/local-cache.cjs). It reloads into a newer release once that has installed: nothing has set sail yet.
+  const current=window.lonelySailRelease?.((done,total)=>bootWork('update',done,total));
+  (current || Promise.resolve(false)).then(updated=>{
+    if (!updated) { bootWork('update',1,1); if (bundle) startProgram(); return; }
+    // A departure asked for during the update casts off by itself in the new release (cover.js reads this key).
+    if (isDepartureQueued()) browserCall(()=>sessionStorage.setItem(departureRecoveryKey,location.href));
+    location.reload();
+  });
+  function startProgram() {
     const pendingBundle=setTimeout(()=>{ parallel=1; pumpDownloads(); },1200);
     const failed=()=>showError('航行程序下载失败。请检查网络后刷新页面。');
     const run=()=>{
@@ -45,7 +54,7 @@
       script.onload=()=>{
         clearTimeout(pendingBundle);
         parallel=6; pumpDownloads();
-        if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready') && !bootRoot.hasAttribute('data-graphics-pending'))
+        if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-program-started'))
           showError('航行程序未完整载入，请刷新页面。');
       };
       document.head.appendChild(script);

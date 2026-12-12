@@ -15,36 +15,64 @@ function browserCall(action,fallback=null) {
   catch { return fallback; }
 }
 graphicsRecoveryMode ||= browserCall(()=>sessionStorage.getItem(graphicsRecoveryKey))==='1';
-// WebGPU is the only renderer. The adapter and device are requested here, before the game
-// script runs, so its modules can create GPU resources as they load.
+// The device is opened here, before the game script runs, so its modules can create GPU resources as they load. WebGPU
+// first; where it is missing, offers no adapter or device, or rejected the startup pipelines earlier in this tab
+// (src/render/startup.js), the same game draws with WebGL2 and naga's GLSL translation of its shaders. ?gpu=webgl2 asks for it.
 let voyageGraphics;
+const graphicsApiKey=voyageStoragePrefix+'graphics-api';
 // What the browser offered, for the failure report when no device comes of it.
-const graphicsProbe={webgpu:!!navigator.gpu, adapter:null};
-async function openVoyageGraphics() {
+const graphicsProbe={webgpu:!!navigator.gpu, adapter:null, api:null, fallbackReason:null};
+async function openWebGPU() {
   if (!navigator.gpu) return {missing:'此浏览器没有 WebGPU。'};
   const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
   if (!adapter) return {missing:'浏览器没有提供可用的显卡（WebGPU adapter）。'};
   const {vendor,architecture,device:model,description}=adapter.info;
   graphicsProbe.adapter={vendor,architecture,device:model,description,fallback:!!adapter.info.isFallbackAdapter,features:[...adapter.features].sort()};
   // The frame timer uses timestamp queries where the adapter offers them.
-  const device=await adapter.requestDevice({requiredFeatures:['timestamp-query'].filter(feature=>adapter.features.has(feature))});
-  return {adapter,device};
+  const device=await adapter.requestDevice({requiredFeatures:['timestamp-query'].filter(feature=>adapter.features.has(feature))})
+    .catch(error=>({missing:'浏览器没能打开 WebGPU 设备：'+error.message}));
+  return device.missing ? device : {api:'webgpu',adapter,device};
+}
+// The GLSL ships beside the game: inline in the offline HTML, a file of its own on the web, fetched only here.
+async function readGLSL() {
+  const inline=document.getElementById('voyage-glsl');
+  if (inline) return JSON.parse(inline.textContent);
+  const path=document.querySelector('script[data-glsl]').dataset.glsl;
+  const response=await (window.lonelySailGLSL?.() ?? fetch(new URL(path,document.baseURI)));
+  if (!response.ok) throw Error('GLSL '+response.status);
+  return response.json();
+}
+async function openWebGL2(fallbackReason) {
+  const gl=document.getElementById('c').getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'high-performance'});
+  if (!gl) return {missing:'此浏览器也不能打开 WebGL2。'};
+  return {api:'webgl2',gl,glsl:await readGLSL(),fallbackReason};
+}
+async function openVoyageGraphics() {
+  const asked=bootQuery.get('gpu')==='webgl2' ? 'address' : browserCall(()=>sessionStorage.getItem(graphicsApiKey));
+  const webgpu=asked ? {missing:asked==='address' ? '网址要求 WebGL2。' : asked} : await openWebGPU();
+  const graphics=webgpu.device ? webgpu : await openWebGL2(webgpu.missing);
+  graphicsProbe.api=graphics.api ?? null; graphicsProbe.fallbackReason=webgpu.missing ?? null;
+  return graphics.missing ? {missing:webgpu.missing+graphics.missing} : graphics;
+}
+// WebGPU rejected what the voyage needs to start: this tab reloads on WebGL2. Returns false when it already draws with it.
+function retryOnWebGL2(cause) {
+  if (voyageGraphics?.api!=='webgpu' || !browserCall(()=>{ sessionStorage.setItem(graphicsApiKey,'WebGPU 未能编译启动管线：'+String(cause?.message ?? cause).slice(0,300)); return true; })) return false;
+  location.reload();
+  return true;
 }
 function startGraphics(start) {
   bootRoot.setAttribute('data-entry-scheduled','');
-  bootRoot.setAttribute('data-graphics-pending','');
-  // This is the game script's first call: the program is here.
+  // This is the game script's first call: the program is here. web-entry.js checks for it once the script has loaded.
+  bootRoot.setAttribute('data-program-started','');
   bootWork('program',1,1);
   bootWork('world',0,1);
   const unavailable=(reason,cause)=>{
-    bootRoot.removeAttribute('data-graphics-pending');
-    showError('孤帆需要 WebGPU 来绘制海面，这台设备或浏览器暂时不能提供。'+reason+
+    showError('孤帆需要 WebGPU 或 WebGL2 来绘制海面，这台设备或浏览器暂时不能提供。'+reason+
       '请换用新版 Chrome、Edge 或 Safari，并在浏览器设置里打开硬件加速。已保存的航簿不受影响。',cause);
   };
   openVoyageGraphics().then(graphics=>{
     if (bootRoot.dataset.boot!=='loading') return;
-    if (!graphics.device) { unavailable(graphics.missing); return; }
-    bootRoot.removeAttribute('data-graphics-pending');
+    if (graphics.missing) { unavailable(graphics.missing); return; }
     voyageGraphics=graphics;
     // An exception while the game script loads must reach the startup error handler, not this promise.
     setTimeout(start);
@@ -97,13 +125,17 @@ function bootStatus(text,completed,total) {
 }
 // The stages of a start in the order they hold up the helm, each with its share of the bar (they sum to 100). Several run
 // at once, so the bar adds up what each has finished and never goes back, and the line names the first unfinished one.
+// A fourth entry is the line while units are counted, followed by done/total.
 const bootStages=[
+  // A published page first compares its release with the server's (see web-entry.js). When they differ the changed
+  // files are fetched here and the page reloads into the new release, so every later stage belongs to that one.
+  ['update',10,'正在核对版本','正在更新'],
   ['program',15,'正在载入航行程序'],
   // One line for both: the world is built in a long task that begins as soon as the device arrives, before a new line
   // could be painted.
   ['world',10,'正在连接显卡、铺开海图'],
-  ['files',25,'正在载入航海资料',true],
-  ['renderer',40,'正在编译画面着色器',true],
+  ['files',20,'正在载入航海资料','正在载入航海资料'],
+  ['renderer',35,'正在编译画面着色器','正在编译画面着色器'],
   ['port',5,'正在装点港口与海岸'],
   ['frame',5,'正在绘制第一片海面']
 ];
@@ -116,7 +148,7 @@ function bootWork(stage,completed,total,fraction=completed/total) {
   for (const [name,share,text,counted] of bootStages) {
     const phase=bootPhases.get(name);
     value+=share*(phase?.fraction ?? 0);
-    if (!line && !(phase && phase.completed>=phase.total)) line=counted && phase ? text+' '+phase.completed+'/'+phase.total : text;
+    if (!line && !(phase && phase.completed>=phase.total)) line=counted && phase ? counted+' '+phase.completed+'/'+phase.total : text;
   }
   bootStatus(line ?? '海面就绪',value,100);
 }
@@ -223,7 +255,7 @@ return Object.freeze({
   imageFile:image=>voyageAssets.imageFile(image),
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsLossKey, graphicsRecoveryMode, browserCall, departureRecoveryKey,
   setReportSource:source=>{ reportSource=source; },
-  startGraphics, preparedGraphics:()=>voyageGraphics,
+  startGraphics, preparedGraphics:()=>voyageGraphics, retryOnWebGL2,
   savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
   takeEarlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
   requestDeparture,

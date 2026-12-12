@@ -20,6 +20,14 @@
 
 辉光顶点 `glow.vert.wgsl` 自灯塔光束（Issue #322）起直接维护：光束的点数 `BEAM_PUFFS` 要与 `src/render/passes/surface-objects.js` 的 `drawNavigationLights` 绘制的实例数一致。
 
+碎浪唇的两个阶段直接维护 WGSL；见[手写碎浪唇](porting.md#手写碎浪唇)。
+
+飞沫点的顶点和片元直接维护 WGSL；见[手写飞沫点](porting.md#手写飞沫点)。
+
+另见[共用的离屏全屏顶点](porting.md#共用的离屏全屏顶点)。
+
+闪电通道与营火的四份 WGSL 在源目录维护；程序与验证入口见[闪电与营火](porting.md#手写闪电与营火)。
+
 ## 文件
 
 | 路径 | 内容 |
@@ -63,3 +71,7 @@ node tools/webgpu/diagnose.cjs --run  # 生成 output/webgpu/shader-check.html�
 - `float`、`int`、`vec2` 的 uniform 数组：元素换成装着 vec4 的结构体 `Padded_<类型>`，读取处加 `.value.x` 或 `.value.xy`。WGSL 的基本规则要求 uniform 里数组步长是 16 的倍数，只有 `uniform_buffer_standard_layout` 这个语言特性放宽它，Safari 没有。`gpu.js` 的布局反射认得这个名字，`setU` 的用法不变。
 
 脚本对每个模块做两道检查，不过就报错：uniform 数组的步长必须是 16 的倍数；整个模块用 naga 按不带放宽的规则校验一遍。
+
+海洋生物的飞鱼本体及接触圈、鲸喷、灯笼水母、夜泳者和海雪已是手写 WGSL；见 porting.md 的对应测试入口。
+
+- [礁与浮冰的手写阶段与验收场景](porting.md#礁与浮冰手写源码)。
