@@ -19,6 +19,7 @@ import { Fishing } from './angling.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
+import { applyFreeFishMotion } from './swim-motion.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
@@ -934,8 +935,9 @@ const FishingVisual = {
     }
     const jaw=this.jawLength(fish),forward=jaw*Math.cos(p.pitch);
     const centre=[mouth[0]-forward*Math.sin(p.yaw),mouth[1]+jaw*Math.sin(p.pitch),mouth[2]-forward*Math.cos(p.yaw)];
-    return {p:centre,mouth,yaw:p.yaw,pitch:p.pitch,roll:p.roll,species:fish.species,length:fish.length,visualSeed:fish.visualSeed,swim:p.beat,
+    const pose={p:centre,mouth,yaw:p.yaw,pitch:p.pitch,roll:p.roll,species:fish.species,length:fish.length,visualSeed:fish.visualSeed,swim:p.beat,
       visibility:smooth(0,.42,p.age)*(1-smooth(1.48,2.2,p.away))};
+    return p.away && !f.take ? applyFreeFishMotion(pose,{kind:'escape',elapsed:p.away}) : pose;
   },
   jawLength(fish){
     return (({swordfish:.251,marlin:.286,needle:.349})[fish.species.shape]||.475)*fish.length;
@@ -958,14 +960,20 @@ const FishingVisual = {
     for(const school of Fishing.shoals){
       const species=school.predator;
       if(!species)continue;
-      const period=17,t=((S.t+school.seed%period)%period+period)%period;
-      if(t>4.8)continue;
+      const duration=4.8,period=17,t=((S.t+school.seed%period)%period+period)%period;
+      if(t>duration)continue;
       const length=lerp(species.length[0],species.length[1],.44);
-      const angle=school.heading+.63*t,r=school.radius*.85;
+      const rate=.63,angle=school.heading+rate*t,r=school.radius*.85;
       const x=school.x-Waves.originX+r*Math.cos(angle),z=school.z-Waves.originZ+r*Math.sin(angle);
-      const surfacing=Math.sin(Math.PI*t/4.8)**2;
-      return {p:[x,Waves.height(x,z)-length*(.10+.71*(1-surfacing)),z],
+      const arc=Math.PI*t/duration,surfacing=Math.sin(arc)**2;
+      const pose={p:[x,Waves.height(x,z)-length*(.10+.71*(1-surfacing)),z],
         yaw:-angle,pitch:.07*Math.sin(t*1.3),roll:.28*surfacing,species,length};
+      // The tangent is relative to the water and the school, without a wave sample
+      // or an extra motion step. The position stays on the stock feeding circle.
+      return applyFreeFishMotion(pose,{
+        kind:'patrol',elapsed:t,crest:duration*.5,seed:school.seed,
+        forwardRate:rate*r,riseRate:.71*length*Math.PI/duration*Math.sin(2*arc)
+      });
     }
     return null;
   },
@@ -1161,7 +1169,7 @@ const FishingVisual = {
       if(m==='off')return;
       if(m!=='fight'){
         const fish=this.freeSwimmer();
-        if(fish)drawFish(fish,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,fish.swim ?? S.t*4.6,.14);
+        if(fish)drawFish(fish,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,fish.swim ?? S.t*4.6,fish.amplitude ?? .14);
       }
     }
     if(m==='landed' && f.catchFish){
