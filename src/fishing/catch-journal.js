@@ -388,7 +388,7 @@ const FishGuide = {
     const take=fishBehaviourNotes[n.takeKind]?.takeName;
     const response={'clear-cover':'反向侧牵，把鱼带离了礁坡','low-jump':'压低竿尖，接住了跃回水里的鱼','gather-slack':'鱼折回时收住了松线'}[n.response];
     const actions=[take && Number.isFinite(n.strikeDelay) ? take+'，吃牢后 '+n.strikeDelay.toFixed(1)+' 秒扬竿' : take,
-      response,Number.isFinite(n.tow) && n.tow>=1 ? '鱼拖船走了 '+n.tow+' 米' : ''].filter(Boolean);
+      response,Number.isFinite(n.tow) && n.tow>=1 ? '遛鱼位移记录 '+n.tow+' 米' : ''].filter(Boolean);
     const method={float:'浮漂',lure:'路亚',bottom:'沉底钓'}[n.method];
     const sinker=n.method==='bottom' && Number.isFinite(n.sinkerGrams)?'、'+n.sinkerGrams+' 克铅坠':'';
     const bed=n.method==='bottom' && ['rock','sand','silt'].includes(n.bedKind)?'，'+fishingBedNames[n.bedKind]:'';
@@ -710,6 +710,8 @@ const FishingHUD = {
       Fishing.actionDown(); Fishing.actionUp(true); this.update(0);
     };
     byId('fish-float-depth').onchange = e => { Fishing.floatSetting=Number(e.target.value); };
+    byId('fish-float-weight').onchange = e => { Fishing.heavyFloat=e.target.value==='heavy'; };
+    byId('fish-hook-size').onchange = e => { Fishing.wideHook=e.target.value==='wide'; };
     const assistKey=voyageProgressPrefix()+'fishing-line-assist';
     Fishing.lineAssist=readLocal(assistKey)==='on';
     byId('fish-line-assist').onchange=e=>{
@@ -764,10 +766,14 @@ const FishingHUD = {
     select('fish-rod', Fishing.rods.filter(rod=>!rod.price || Ledger.state?.fishMarket.rods.includes(rod.id)), Fishing.rodId);
     select('fish-bait', Fishing.baits.filter(bait => Fishing.baitFits(bait,Fishing.method)), Fishing.baitId);
     byId('fish-float-fitting').hidden=Fishing.method!=='float';
+    byId('fish-float-weight-fitting').hidden=Fishing.method!=='float';
+    byId('fish-float-weight').value=Fishing.heavyFloat?'heavy':'standard';
     byId('fish-float-depth').value=String(Fishing.floatSetting);
     byId('fish-line-assist').value=Fishing.lineAssist?'on':'off';
     byId('fish-bottom-fitting').hidden=Fishing.method!=='bottom';
     byId('fish-sinker').value=String(Fishing.sinkerGrams);
+    byId('fish-hook-fitting').hidden=Fishing.method==='lure' || !!FirstBiteLesson.session;
+    byId('fish-hook-size').value=Fishing.wideHook?'wide':'standard';
     byId('fish-rod-note').textContent = Fishing.rod.note;
     const bait = Fishing.bait;
     byId('fish-bait-note').textContent = (bait.method==='float' ? '随船 '+(Ledger.state?.fishMarket.bait[bait.id]??'…')+' 份，每抛用一份。' : '可重复使用。')+bait.note;
@@ -916,7 +922,10 @@ const FishingHUD = {
       byId('fish-left').setAttribute('aria-pressed',String(Fishing.sideTarget<-.5));
       byId('fish-right').setAttribute('aria-pressed',String(Fishing.sideTarget>.5));
       const load = Math.round(Fishing.tension * 100), gauge = byId('fish-load').querySelector('[role=meter]');
+      const slack=Fishing.looseLine>0 && rail?.stage!=='scoop';
+      byId('fish-line-slack').hidden=!slack;
       gauge.style.setProperty('--load', load + '%'); gauge.setAttribute('aria-valuenow', String(load));
+      gauge.setAttribute('aria-valuetext',load+'%'+(slack?'，钓线已松':''));
       byId('fish-force').textContent = rail ? load+'%' : load+'% · 鱼力 '+Math.round(Fishing.stamina*100)+'%';
     }
     action.disabled = phase === 'cast' || !!Fishing.pendingCast || (empty && !Fishing.held);
