@@ -50,11 +50,27 @@ function makeCampSounds(ctx) {
       grain(step,.019+random()*.15,540+random()*1480,.002+.003*random(),.035+.10*random(),1.5);
     }
   }
-  return {flame,embers,roof,wood,sizzle,stepA,stepB};
+  // Needles rustle in broad gusts. Taut fabric flexes in brief, lower bursts.
+  const pines=buffer(6.71), tarp=buffer(5.87);
+  const leaves=pines.getChannelData(0);
+  let rustle=0, canopy=0;
+  for(let i=0;i<leaves.length;i++){
+    rustle+=.41*(random()*2-1-rustle);
+    canopy+=.08*(rustle-canopy);
+    const phase=2*Math.PI*i/leaves.length;
+    const gust=.35+.13*Math.sin(phase*3)+.09*Math.sin(phase*7)+.06*Math.sin(phase*16);
+    leaves[i]=(rustle-.72*canopy)*gust*Math.min(1,i/120,(leaves.length-1-i)/120);
+  }
+  for(let i=0;i<34;i++){
+    const at=random()*tarp.duration;
+    grain(tarp,at,76+random()*95,.025+random()*.038,.06+random()*.16,1.4);
+    grain(tarp,at+.04+random()*.12,178+random()*98,.018,.085,1.7);
+  }
+  return {flame,embers,roof,wood,sizzle,stepA,stepB,pines,tarp};
 }
 
 const CAMP_SOUNDS={
-  flame:{recording:'campFire',synth:'flame'}, embers:{synth:'embers'}, roof:{recording:'campRoof',synth:'roof'},
+  flame:{recording:'campFire',synth:'flame'}, embers:{synth:'embers'}, roof:{synth:'roof'},
   wood:{recording:'campLog',synth:'wood'}, woodB:{recording:'campLogB',alternate:'campLog',synth:'wood'},
   sizzle:{recording:'campSizzle',synth:'sizzle'},
   stepA:{recording:'campStepA',synth:'stepA'}, stepB:{recording:'campStepB',synth:'stepB'},
@@ -63,7 +79,7 @@ const CAMP_SOUNDS={
   sandStepA:{recording:'campSandStepA',alternate:'campStepA',synth:'stepA'},
   sandStepB:{recording:'campSandStepB',alternate:'campStepB',synth:'stepB'},
   ignite:{recording:'campIgnite'}, grillSet:{recording:'campGrillSet'}, grillTurn:{recording:'campGrillTurn'},
-  pines:{recording:'campPines'}, night:{recording:'campNight'}, tarp:{recording:'campTarpWind'}
+  pines:{synth:'pines'}, night:{recording:'campNight'}, tarp:{synth:'tarp'}
 };
 
 const CampAudio = {
@@ -165,7 +181,8 @@ const CampAudio = {
     const [pineDistance,pinePan]=Snd.location(...pinesPoint);
     const pineReach=1/(1+(pineDistance/15)**1.7);
     const breeze=smooth(1.3,13,wind);
-    this.bed('pines',.46*pineReach*breeze*(1-.35*listener.roof),pinePan,.95+.13*breeze,elapsed);
+    const gust=.81+.13*Math.sin(elapsed*1.54)+.09*Math.sin(elapsed*3.7);
+    this.bed('pines',.46*pineReach*breeze*gust*(1-.35*listener.roof),pinePan,.81+.21*breeze+.16*gust,elapsed);
 
     // The coast is quiet at dawn. Night insects carry from the brush when
     // neither the wind nor the rain drowns them out.
@@ -176,7 +193,7 @@ const CampAudio = {
     const [canvasDistance,canvasPan]=Snd.location(...canvasPoint);
     const clothReach=1/(1+(canvasDistance/4)**2);
     const flutter=smooth(4.4,15,wind);
-    this.bed('tarp',.42*clothReach*flutter*(.68+.32*listener.roof),canvasPan,.84+.24*flutter,elapsed);
+    this.bed('tarp',.42*clothReach*flutter*gust*(.68+.32*listener.roof),canvasPan,.75+.24*flutter+.14*gust,elapsed);
   },
 
   update(frame) {

@@ -178,7 +178,7 @@ async function main(){
       const farGain=sailQA.CampAudio.loops.get('flame').gain.gain.value;
       mark('进入天幕');frame.firePoint[0]=-1; frame.weather.rain=.79; frame.listener.roof=1;
       await run(230);
-      const sampledRoof=sailQA.CampAudio.loops.get('roof').source.buffer===sailQA.Snd.foley.campRoof;
+      const synthRoof=sailQA.CampAudio.loops.get('roof').source.buffer===sailQA.CampAudio.buffers.roof;
       const roof=await peak(sailQA.CampAudio.loops.get('roof'),340);
       mark('添柴'); fire.addWood(frame.elapsed); step();
       const woodVoice=[...sailQA.CampAudio.transients][0];
@@ -230,8 +230,8 @@ async function main(){
       Object.assign(frame.weather,{rain:0,windX:8,sunElevation:.3});
       await run(150);
       const scopedDay=[...sailQA.CampAudio.loops.keys()];
-      const sampledPines=sailQA.CampAudio.loops.get('pines')?.source.buffer===sailQA.Snd.foley.campPines;
-      const sampledTarp=sailQA.CampAudio.loops.get('tarp')?.source.buffer===sailQA.Snd.foley.campTarpWind;
+      const synthPines=sailQA.CampAudio.loops.get('pines')?.source.buffer===sailQA.CampAudio.buffers.pines;
+      const synthTarp=sailQA.CampAudio.loops.get('tarp')?.source.buffer===sailQA.CampAudio.buffers.tarp;
       Object.assign(frame.weather,{windX:2,sunElevation:-.3});
       await run(160);
       const sampledNight=sailQA.CampAudio.loops.get('night')?.source.buffer===sailQA.Snd.foley.campNight;
@@ -241,13 +241,13 @@ async function main(){
       const wetNight=sailQA.CampAudio.loops.has('night');
       audioCamp.ashore=false;step();
       await delay(150);
-      return {contexts:campAudioContexts,before,retiringFallback,sampledFire,sampledRoof,sampledLog,right,rightPan,left,closeGain,farGain,roof,wood,afterWood,repeated,
+      return {contexts:campAudioContexts,before,retiringFallback,sampledFire,synthRoof,sampledLog,right,rightPan,left,closeGain,farGain,roof,wood,afterWood,repeated,
         embers,emberOnly,extinguished,roofMuted,roofRestored,aboard,afterMute,hidden,afterResume,stale,afterStemMute,
-        maxLoops,maxTransients,scopedDay,sampledPines,sampledTarp,sampledNight,dryNight,wetNight,
+        maxLoops,maxTransients,scopedDay,synthPines,synthTarp,sampledNight,dryNight,wetNight,
         final:sailQA.CampAudio.stats(),connectedNodes:trackCampNodes.size,stages};
     });
     assert.equal(r.contexts,1);assert.equal(r.before,0);
-    assert.ok(r.retiringFallback && r.sampledFire && r.sampledRoof && r.sampledLog,'The live mixer fades the fallback into camp recordings');
+    assert.ok(r.retiringFallback && r.sampledFire && r.synthRoof && r.sampledLog,'The live mixer fades the fallback into camp recordings');
     assert.ok(r.right[1]>r.right[0]*1.2 && r.left[0]>r.left[1]*1.2 && r.rightPan>.3,'listener-relative stereo');
     assert.ok(r.closeGain>r.farGain*4,'distance attenuation');
     assert.ok(Math.max(...r.roof)>.01 && Math.max(...r.embers)>.001 && Math.max(...r.wood)>.02,'measurable independent stems and attack');
@@ -256,7 +256,7 @@ async function main(){
     assert.ok(r.emberOnly && r.roofMuted && r.roofRestored);
     assert.deepEqual(r.extinguished,['roof']);
     assert.ok(r.maxLoops<=7); assert.equal(r.maxTransients,2);
-    assert.ok(r.sampledPines && r.sampledTarp && !r.scopedDay.includes('night'),'Trees and canvas have distinct sounds in the wind');
+    assert.ok(r.synthPines && r.synthTarp && !r.scopedDay.includes('night'),'Trees and canvas have distinct sounds in the wind');
     assert.ok(r.sampledNight && r.dryNight>.01 && !r.wetNight,'Insects carry on calm nights and fade in rain');
     for(const phase of [r.aboard,r.hidden,r.final])assert.deepEqual([phase.loops,phase.transients,phase.nodes],[0,0,0]);
     assert.equal(r.connectedNodes,0);assert.deepEqual(errors,[]);
