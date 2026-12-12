@@ -60,9 +60,9 @@ const Fishing = {
   rods:[
     {id:'shore',name:'竹节矶竿',note:'竿梢柔韧，卸力顺手，最远抛 15 米。',length:2.7,color:'#9b7549',range:15,flex:1.18,reel:1.65},
     {id:'spinning',name:'海风纺车竿',note:'竿身轻快，收线较快，最远抛 18 米。',length:2.35,color:'#416d72',range:18,flex:.98,reel:2.15},
-    {id:'boat',name:'铜轮船竿',note:'短竿绞力足，适合遛大鱼，最远抛 12 米。',length:1.85,color:'#754a37',range:12,flex:1.34,reel:1.32},
+    {id:'boat',name:'铜轮船竿',note:'短竿绞力足，适合遛大鱼，最远抛 12 米。',length:1.85,color:'#754a37',range:12,flex:1.34,reel:1.32,smallBiteGain:.68},
     {id:'surf',name:'海燕远投竿',note:'长竿适合远投，最远 22 米，回收路亚更快。',price:68,length:3.1,color:'#496862',range:22,flex:1.13,reel:2.42},
-    {id:'deep',name:'深汐绞盘竿',note:'厚竿腰扛得住大鱼猛冲，最远抛 15 米。',price:94,length:2.05,color:'#805340',range:15,flex:1.52,reel:1.85}
+    {id:'deep',name:'深汐绞盘竿',note:'厚竿腰扛得住大鱼猛冲，最远抛 15 米。',price:94,length:2.05,color:'#805340',range:15,flex:1.52,reel:1.85,smallBiteGain:.46}
   ],
   baits:fishingBaits,
   species:fishingSpecies,
