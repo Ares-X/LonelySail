@@ -1,5 +1,6 @@
 import {BufferGeometry,Color,Float32BufferAttribute,Group,Matrix3,Object3D,SphereGeometry,Vector3} from 'three';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
+import {buildFishSkeleton, sampleFishSection} from './fish-visual-skeleton.js';
 // Two adult forks and a common continuous-dorsal hull; native landed view only.
 const blackStations=[
  // z, halfwidth, dorsal radius, ventral radius, axis y.
@@ -42,14 +43,14 @@ const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), lerp=(a,b,t)=>a+(b-a)*t;
 const smooth=(l,h,x)=>{const q=clamp((x-l)/(h-l));return q*q*(3-2*q);};
 const tau=Math.PI*2;
 const fork=[0,0,-.5],jawHinge=[0,-.022,.384];
+const lods=[
+ {sides:22,jawSides:14},
+ {sides:12,jawSides:8,keep:(i,n)=>i<5||i===7||i===9||i===n-1||i%2===0},
+];
 const [dark,flank,belly,gill,rayDark,dullFin,warmFin]=PROFILE.palette.map(C);
-const setZ=(rows,z)=>{
- let i=1;while(i<rows.length-1&&z<rows[i][0])i++;
- const q=clamp((rows[i-1][0]-z)/(rows[i-1][0]-rows[i][0]));
- return rows[i].map((v,k)=>lerp(rows[i-1][k],v,q));
-};
+
 function skin(rows,z,t,out=0){
- const [,w,h,v,y]=setZ(rows,z), a=Math.sin(t),b=Math.cos(t);
+ const [,w,h,v,y]=sampleFishSection(rows,z), a=Math.sin(t),b=Math.cos(t);
  const crest=smooth(.335,.395,z)*(1-smooth(.459,.492,z)); // Firm interorbital crest.
  const contour=1-.16*b*b+.10*crest*Math.cos(4*t);
  return [a*(w*contour+out),y+b*((b>=0?h:v)+out),z];
@@ -100,7 +101,7 @@ function geom(p,i,c,uv,name){
  g.setAttribute('color',new Float32BufferAttribute(c,3));if(uv)g.setAttribute('uv',new Float32BufferAttribute(uv,2));
  g.setIndex(i);g.computeVertexNormals();return g;
 }
-function body(rows,n,name){
+function body(rows,n,name,mouth=null){
  const p=[],c=[],uv=[],i=[];
  for(const [z] of rows)for(let j=0;j<n;j++){
   const t=j/n*tau;
@@ -110,7 +111,8 @@ function body(rows,n,name){
   const a=r*n+j,b=r*n+(j+1)%n;i.push(a,b,a+n,b,b+n,a+n);
  }
  for(const [isBack,k] of [0,rows.length-1].entries()){
-  const j=p.length/3, z=rows[k][0];p.push(0,rows[k][4],z);
+  const j=p.length/3,z=rows[k][0];
+  p.push(...(!isBack && mouth ? mouth : [0,rows[k][4],z]));
   c.push(...gill.toArray());uv.push((z+.412)/.912,.5);
   for(let t=0;t<n;t++){const q=k*n+t,r=k*n+(t+1)%n;i.push(...(isBack?[j,q,r]:[j,r,q]));}
  }
@@ -125,14 +127,13 @@ function makeMembrane(pairs,name){
  }
  return geom(p,i,c,uv,name);
 }
-function fins(upper,rows,near){
- const first=upper?PROFILE.dorsal[0]:PROFILE.anal[0], second=upper?PROFILE.dorsal[1]:PROFILE.anal[1], N=first+second;
- const zz=[upper?.268:-.042,upper?-.310:-.324],sg=upper?1:-1;
+function medianFin({upper,counts:[first,second],span:zz,spines},rows,near){
+ const N=first+second,sg=upper?1:-1;
  const pairs=[], rays=[];
  function pair(f,k,peak=true){
   const z=lerp(...zz,f), top=skin(rows,z,upper?0:Math.PI)[1], hard=k<first;
   const amp=upper?(hard?(.060+.031*Math.sin(clamp(f*2.2)*Math.PI)):(.062-.012*clamp((f-.5)*2))):
-    (hard?(PROFILE.analSpines??[.027,.078,.067])[k]:.057*(1-f*.36));
+    (hard?spines[k]:.057*(1-f*.36));
   const envelope=smooth(0,.079,f)*(1-smooth(.83,1,f));
   const h=.003+amp*envelope*(peak?1:hard?.57:.88), swept=upper?(hard?.012:.032):.032;
   return [[0,top-.009*sg,z],[0,top+sg*h,z-swept*Math.sin(Math.PI*f)],hard];
@@ -229,17 +230,10 @@ function add(parent,geometry,lane,pos=[0,0,0]){
  part.geometry=geometry;part.lane=lane;part.position.set(...pos);parent.add(part);
  return part;
 }
-return function build(near){
- // Retain one mean proportion per visual tier and apply the specimen’s
- // actual fork length via the existing draw transform, never the cache.
- const depth=PROFILE.relativeDepth ? lerp(...PROFILE.relativeDepth,.5) : 1;
- const stations=PROFILE.relativeDepth ? PROFILE.stations.map(([z,w,h,v,y])=>[z,w,h*depth,v*depth,y]) : PROFILE.stations;
- const rows=near?stations:stations.filter((_,i)=>i<5||i===7||i===9||i===stations.length-1||i%2===0);
- const root=new Group(),skinMaterial=1,finMaterial=2,eyeMaterial=3;
- const core=add(root,body(rows,near?22:12,'cast ellipsoidal hull'),skinMaterial);
- const d=fins(true,rows,near),a=fins(false,rows,near);
- add(root,d.mesh,finMaterial);add(root,a.mesh,finMaterial);
- add(root,cutBones([...d.rays,...a.rays],near),finMaterial);
+// Model a single mean proportional recipe per tier. The native draw
+// applies the actual player's fork length, never the cache.
+const depth=PROFILE.relativeDepth ? lerp(...PROFILE.relativeDepth,.5) : 1;
+const stations=PROFILE.relativeDepth ? PROFILE.stations.map(([z,w,h,v,y])=>[z,w,h*depth,v*depth,y]) : PROFILE.stations;
  const tailRim=[
   [0,.030,-.409],[.001,.073,-.452],[.0021,.105,-.518],[.003,.113,-.546],[.002,.104,-.554],
   [.001,.084,-.547],[0,.053,-.529],[0,.025,-.509],fork,
@@ -247,10 +241,30 @@ return function build(near){
   [-.002,-.109,-.544],[-.001,-.102,-.519],[0,-.077,-.46],[0,-.024,-.408],
  ];
  const caudal=PROFILE.caudalStretch ? tailRim.map(([x,y,z])=>[x,y,z<=-.5?-.5+(z+.5)*PROFILE.caudalStretch[y>=0?0:1]:z]) : tailRim;
- const tail=add(root,thinFin({name:'curved caudal membrane and actual fork',near,root:[0,0,-.403],rim:caudal}),finMaterial);
+const recipe={
+ sections:stations,lods,
+ anchors:{mouth:[0,stations[0][4],stations[0][0]],jaw:jawHinge,tail:fork},
+ fins:{
+  dorsal:{upper:true,counts:PROFILE.dorsal,span:[.268,-.310]},
+  anal:{upper:false,counts:PROFILE.anal,span:[-.042,-.324],spines:PROFILE.analSpines??[.027,.078,.067]},
+  pectoral:{seat:[.226,1.71,-.008]},pelvic:{seat:[.170,2.66]},
+ },
+ tail:{root:[0,0,-.403],rim:caudal},
+};
+
+return function build(near){
+ const {sections:rows,anchors,fins,tail:tailShape,lod}=buildFishSkeleton(recipe,near);
+ const root=new Group(),skinMaterial=1,finMaterial=2,eyeMaterial=3;
+ const core=add(root,body(rows,lod.sides,'cast ellipsoidal hull',anchors.mouth),skinMaterial);
+ const d=medianFin(fins.dorsal,rows,near),a=medianFin(fins.anal,rows,near);
+ add(root,d.mesh,finMaterial);add(root,a.mesh,finMaterial);
+ add(root,cutBones([...d.rays,...a.rays],near),finMaterial);
+
+ const rim=tailShape.rim.map((v,i)=>i===(tailShape.rim.length-1)/2?anchors.tail:v);
+ const tail=add(root,thinFin({name:'curved caudal membrane and actual fork',near,root:tailShape.root,rim}),finMaterial);
  const jr=[[.498,.012,.002,.010,.005],[.480,.021,.003,.014,.002],[.448,.031,.007,.019,-.006],[.416,.040,.017,.025,-.019],[.381,.043,.016,.021,-.025]];
- const jg=body(jr,near?14:8,'articulated lower jaw');jg.translate(...jawHinge.map(q=>-q));
- const jaw=add(root,jg,skinMaterial,jawHinge);jaw.rotation.x=-.065;
+ const jg=body(jr,lod.jawSides,'articulated lower jaw');jg.translate(...anchors.jaw.map(q=>-q));
+ const jaw=add(root,jg,skinMaterial,anchors.jaw);jaw.rotation.x=-.065;
  const fins2=[];
  for(const side of [-1,1]){
   const eyeG=new SphereGeometry(1,near?12:7,near?8:5),p=eyeG.attributes.position, Cs=[];
@@ -260,7 +274,7 @@ return function build(near){
   }
   eyeG.setAttribute('color',new Float32BufferAttribute(Cs,3));
   const eye=add(root,eyeG,eyeMaterial,skin(rows,.373,side*.985,.0006));eye.scale.set(.0088,.022,.024);
-  const ps=[],cl=[],is=[],N=near?14:8,nBody=near?22:12;
+  const ps=[],cl=[],is=[],N=near?14:8,nBody=lod.sides;
   for(let j=0;j<=N;j++){
    const f=j/N,t=side*(.47+1.99*f),z=.315-.047*Math.sin(Math.PI*.97*f);
    const wave=Math.sin(Math.PI*f), relief=.00025+.00130*wave**1.35;
@@ -273,7 +287,8 @@ return function build(near){
    if(j)for(let k=0;k<2;k++){const i=(j-1)*3+k;is.push(i,i+1,i+3,i+1,i+4,i+3);}
   }
   add(root,geom(ps,is,cl,null,'subtle relief follows the actual body facets'),finMaterial);
-  const pc=flankOnBody(rows,nBody,.226,side*1.71,-.008),pel=bindPelvicSocket(rows,nBody,core.geometry,.170,side*2.66);
+  const [px,pt,inset]=fins.pectoral.seat,[vx,vt]=fins.pelvic.seat;
+  const pc=flankOnBody(rows,nBody,px,side*pt,inset),pel=bindPelvicSocket(rows,nBody,core.geometry,vx,side*vt);
   const wing=add(root,thinFin({name:'paired rooted blade and curved membrane',near,normal:side,
    pectoral:true,root:[0,0,.009],rim:[
     [side*.008,.017,.010],[side*.024,.022,-.036],[side*.055,.015,-.089],[side*.079,.003,-.156],
@@ -327,9 +342,6 @@ return function build(near){
 };
 }
 
-const landedSparids=new Map([
- ['black-bream',makeBreamFamily(blackBream)],
- ['yellowfin-seabream',makeBreamFamily(yellowfinBream)],
-]);
-export const hasLandedSparid=id=>landedSparids.has(id);
+export const landedSparidProfiles=Object.freeze({'black-bream':blackBream,'yellowfin-seabream':yellowfinBream});
+const landedSparids=new Map(Object.entries(landedSparidProfiles).map(([id,data])=>[id,makeBreamFamily(data)]));
 export const buildLandedSparid=(id,near)=>landedSparids.get(id)(near);
