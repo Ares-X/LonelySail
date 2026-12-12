@@ -148,8 +148,9 @@ function feedingFishLength(school,index) {
 function schoolProfile(ground, seed, hunting, scatter=false) {
   const random=mulberry32(seed), water=fishingGrounds[ground];
   const conditions=fishingConditions();
+  // This school track swims at the surface, not along the seabed.
   const forage=fishingSpecies.filter(f=>water.forage.includes(f.id) ||
-    (f.grounds[ground] && f.fight==='school' && f.length[1]<.85));
+    (f.grounds[ground] && f.layer!=='bottom' && f.fight==='school' && f.length[1]<.85));
   const species=pickFeedingFish(f=>feedingWeight(f,ground,conditions),random,forage);
   let predator=null;
   if (hunting) {
