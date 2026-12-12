@@ -10,6 +10,7 @@ const {locales} = require('./website-locales.cjs');
 const {passages} = require('./website-passages.cjs');
 const albumTracks = require('../website/ost-tracks.json');
 const albumCues = require('../website/ost-cues.json');
+const {readChestAssets} = require('./harbour-chest-textures.cjs');
 const {assetReader, prepareAssets} = require('./prepare-assets.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -148,7 +149,7 @@ function renderAlbum(locale, page, covers, audio, cues) {
 function websiteFiles(preview = false, observerBundle = bundleObserver()) {
   const files = new Map();
   const media = new Map();
-  const readAsset = assetReader(root);
+  const readAsset = readChestAssets(assetReader(root));
   const covers = ostCovers();
   const audio = ostAudio();
   const cues = ostCues(albumCues, audio);
