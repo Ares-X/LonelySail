@@ -21,13 +21,14 @@ export const FirstBiteLesson={
       if (!available || entry.disabled || Activity.fishing!=='off') return;
       byId('help').close();
       enterFishing();
-      if (Activity.fishing==='ready') this.session={shown:false,writing:false};
+      if (Activity.fishing==='ready') this.session={shown:false,writing:false,readyAfterHint:false};
     };
     this.syncEntry();
     addEventListener('ledgerchange',()=>this.syncEntry());
   },
   syncEntry() {
     const entry=byId('fish-lesson-start'), completed=!!Ledger.state?.story.facts[fact];
+    if (completed && (this.session?.readyAfterHint || Activity.fishing==='ready')) this.session=null;
     entry.disabled=!Ledger.loaded || completed || Activity.fishing!=='off';
     setReadout(entry,completed?'已完成咬口教学':'开始咬口教学');
   },
@@ -35,6 +36,7 @@ export const FirstBiteLesson={
     const hint=byId('fish-first-bite');
     if (phase!=='bite' && !hint.hidden) hint.hidden=true;
     if (phase==='off') this.session=null;
+    else if (phase==='ready' && this.session?.shown) this.session.readyAfterHint=true;
     this.syncEntry();
   },
   committed(method,stillBiting) {
