@@ -374,9 +374,7 @@ const Fishing = {
     FishingLead.stage=null;
     FishingVisual.departing=null;
     FishingSound.play('stow');
-    if (this.phase==='fight' && this.fightClass!=='small') {
-      Boat.u=0; Boat.v=0; Boat.speed=0; Boat.yawRate=0;
-    }
+    // Stowing releases the fish's pull, not the hull's existing momentum.
     FishingEcology.checkpoint();
     this.held=false; this.school=null; this.shoals=[]; this.ground=null; this.target=null; this.catchFish=null;
     this.transition('off','');
