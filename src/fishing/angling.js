@@ -538,28 +538,30 @@ const Fishing = {
     const shoal=school?.species===species ? 1+12*feedingNear : school?.predator===species ? 1+feedingNear*(7+12*edge) : 1;
     const liveBait=species.trophy && this.baitId==='live-scad' ? 2.5 : 1;
     const response=motion && lurePresentations[this.baitId]?.[species.fight]===motion ? 2.75 : 1;
-    const layer=this.method==='bottom' ? fishingBottomWeight(species,bedKind) :
-      depth===undefined ? 1 : fishingLayerWeight(species,depth,column);
-    return feedingWeight(species,ground,conditions)*shoal*liveBait*response*layer;
+    const substrate=this.method==='bottom' ? fishingBottomWeight(species,bedKind) : 1;
+    const layer=depth===undefined ? 1 : fishingLayerWeight(species,depth,column);
+    return feedingWeight(species,ground,conditions)*shoal*liveBait*response*substrate*layer;
   },
-  feedingWindow() {
+  feedingWindow(bed=this.method==='bottom' ? fishingBedAt(this.target) : null) {
     // In a long drift or retrieve the hook can cross a boundary. Only rescan the
     // roster when the ground, tackle or feeding conditions actually change.
     const ground=fishingGroundAt(this.target), c=fishingConditions(), prev=this.currentFeed;
     this.waterGround=ground;
     this.nextFeedCheck=this.age+1;
-    const bedKind=this.method==='bottom' ? fishingBedAt(this.target).kind : null;
+    const bedKind=bed?.kind ?? null;
     if (prev && prev.ground===ground.id && prev.bait===this.baitId && prev.method===this.method && prev.bedKind===bedKind &&
         prev.conditions.period===c.period && prev.conditions.weather===c.weather) return prev;
     const pool=this.species.filter(f=>this.biteWeight(f,ground.id,c,null,0,0,'',undefined,undefined,bedKind)>0);
     return this.currentFeed={ground:ground.id,bait:this.baitId,method:this.method,bedKind,conditions:c,pool};
   },
   beginBite() {
-    const {ground,conditions,pool,bedKind}=this.feedingWindow(), school=this.school;
+    // At the hook, use one seabed sample for both substrate and water column.
+    const bed=this.method==='bottom' ? fishingBedAt(this.target) : null;
+    const {ground,conditions,pool,bedKind}=this.feedingWindow(bed), school=this.school;
     const near=this.nearness(), radius=school ? Math.hypot(school.x-this.target.x,school.z-this.target.z)/school.radius : 0;
     const edge=smooth(.12,.75,radius)*(1-smooth(1.1,2.15,radius));
     const motion=this.retrieveMotion;
-    const depth=this.hookDepth, column=this.waterColumn;
+    const depth=this.hookDepth, column=bed?.depth ?? this.waterColumn;
     const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion,depth,column,bedKind),voyageRandom,pool);
     if (!species) { this.interest=0; return; }
     const length=lerp(...species.length,voyageRandom()**1.32), weight=species.mass*length**3*(.92+voyageRandom()*.16);
