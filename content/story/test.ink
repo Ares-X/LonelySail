@@ -78,8 +78,10 @@ INCLUDE main.ink
     测试：旁白。 # speaker: -
     -> END
 
+// Only the story fixture speaks to the keeper before rehearsing this cutscene.
 === test_cutscene ===
 # on: catch scad
+# when: test_cutscene_rehearsal
 # priority: 1
 测试：过场开始。 # camera: vista
 测试：入夜，下雨。 # clock: 21 # weather: 小雨 # sound: thunder
@@ -87,3 +89,6 @@ INCLUDE main.ink
 测试：到浮标了。 # wait: arrive test_buoy
 测试：交还船舵。 # helm: return # picture: -
 -> END
+
+=== function test_cutscene_rehearsal ===
+~ return knows("test_talked")

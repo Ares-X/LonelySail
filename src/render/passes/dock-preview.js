@@ -17,7 +17,7 @@ import { noRelief } from './surface-objects.js';
 // A dry-dock view uses the sailing mesh and rig, with its own pose, lens and light.
 function drawDockedShip(ship, color, shadowLayers, shadowTex, width, height) {
   const parts = vesselMeshes(ship);
-  const state = {ship, model: M4.ident(), boom: -.25, jib: -.12, yard: -1.04,
+  const state = {ship, sternLanternCover:Shipyard.fit(ship.id).sternLanternCover, model: M4.ident(), boom: -.25, jib: -.12, yard: -1.04,
     area: 1, spill: 0, billow: ship.squareRig ? .42 : -.42, jibBillow: -.42, luff: 0, jibLuff: 0, rudder: -.16, aws: 5, apparent: [-3, 4]};
   const span = Math.max(11.45, ship.length * 1.18);
   const target = [0, Math.max(3.50, ship.length * .37), ship.length * .026];
@@ -62,12 +62,16 @@ function drawDockedShip(ship, color, shadowLayers, shadowTex, width, height) {
 // Render and transfer one card at a time without touching the voyage canvas. A card is drawn into a texture of its
 // own, copied to a buffer and read back into the 2D plate, so the card canvases and their crop stay as they were.
 let cancelDockModels;
+function appearanceKey(id) {
+  const fit=Shipyard.fit(id);
+  return fit.sternLanternCover===false ? fit.dye+'-uncovered' : fit.dye;
+}
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
 async function showDockModels() {
   if (runtimeHalted) return;
   const panel = byId('fleet');
   const cards = [...panel.querySelectorAll('canvas')].filter(card =>
-    card.dataset.drawn !== Shipyard.fit(card.parentNode.dataset.ship).dye);
+    card.dataset.drawn !== appearanceKey(card.parentNode.dataset.ship));
   cancelDockModels?.();
   if (!cards.length || !panel.open) return;
 
@@ -114,16 +118,16 @@ async function showDockModels() {
     while (cards.length) {
       await nextFrame();
       if (cancelled || !panel.open || runtimeHalted) break;
-      const card = cards[0], id = card.parentNode.dataset.ship, paintedDye = Shipyard.fit(id).dye;
+      const card = cards[0], id = card.parentNode.dataset.ship, appearance = appearanceKey(id);
       beginCommands();
       drawDockedShip(FLEET.find(ship => ship.id === id), target, shadowLayers, shadow, width, height);
       const read = readPixels(color);
       submitCommands();
       bytes.set(await read);
       if (cancelled) break;
-      if (paintedDye === Shipyard.fit(id).dye) {
+      if (appearance === appearanceKey(id)) {
         paintCard(card);
-        card.dataset.drawn = paintedDye;
+        card.dataset.drawn = appearance;
         cards.shift();
       }
     }
