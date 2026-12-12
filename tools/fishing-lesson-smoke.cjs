@@ -21,7 +21,12 @@ async function open(page,method,flags='') {
   await page.goto(base+'?scene='+selections[method].scene+'&seed=31'+flags);
   await waitForVoyageFrame(page);
   if (!await page.evaluate(()=>sailQA.underway)) await page.locator('#launch').click();
-  await page.evaluate(()=>{sailQA.running=false;return sailQA.Ledger.ready;});
+  await page.evaluate(()=>{
+    sailQA.running=false;
+    const locale=new URL(location.href).searchParams.get('lang');
+    if(locale) document.documentElement.lang=locale;
+    return sailQA.Ledger.ready;
+  });
 }
 async function guide(page) {
   await page.keyboard.press('h');
