@@ -1,12 +1,13 @@
 import { Globe, tabletSite } from './geography.js';
 import { fleetHalfBeam } from '../vessels/hull-geometry.js';
 
-// Convex outline of the isolated east toe of the tablet at y = 0.12 m.
+// Convex side projection of the east toe above y = 0.12 m.
 // Metres relative to the charted site, measured from the common [20.3, 4.1]
 // basal splinter in buildDagonTablet. This footprint does not flatten the seabed.
 const foot = [
-  [10.48,29.85], [12.76,29.34], [23.51,31.36], [27.36,32.63], [27.88,34.25],
-  [28.04,34.84], [26.59,35.86], [26.08,36.20], [19.49,35.36], [16.43,34.52], [11.09,33.04]
+  [10.485,29.850], [11.055,29.685], [12.761,29.335], [13.158,29.311], [23.568,31.256],
+  [24.041,31.371], [27.514,32.544], [28.198,34.704], [28.079,34.846], [26.158,36.200],
+  [26.081,36.200], [19.489,35.364], [16.434,34.518], [11.090,33.038]
 ];
 
 function edges(points) {
@@ -22,10 +23,13 @@ export function dagonFootContact(wx,wz,sinH,cosH,ship) {
   const reach=ship.length*.5+ship.beam+ship.hullOffset;
   if(x<10-reach || x>29+reach || z<29-reach || z>37+reach) return null;
 
-  // Use the existing hull's taper at the ends rather than a full-width box.
-  const half=ship.length*.5, stations=[half,half*.65,0,-half*.65,-half];
+  // Sample the narrowing planks near the bow as well as midships.
+  // The stem projects beyond the waterplane and the planking stands outside it.
+  const half=ship.length*.5;
+  const stations=[half*1.035,half*.99,half*.94,half*.86,half*.65,0,-half*.65,-half];
+  const widthAt=long=>long>half ? 0 : ship.hullOffset+fleetHalfBeam(ship,long)+ship.beam*.025;
   const side=sign=>stations.flatMap(long=>{
-    const width=ship.hullOffset+fleetHalfBeam(ship,long);
+    const width=widthAt(long);
     if(sign<0 && width===0)return [];
     return [[sinH*long+cosH*width*sign,cosH*long-sinH*width*sign]];
   });
