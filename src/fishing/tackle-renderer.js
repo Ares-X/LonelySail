@@ -247,13 +247,15 @@ const FishingRodMotion = {
     }
     this.caudalSample=sampleRailCaudal(this.caudalSample,caudalFrame,Fishing.catchFish,rail,S.simT,dt,Waves,Globe);
     this.tailSample=this.sampleWater(FishingVisual.railTailPoint(),this.tailSample,dt,false,this.caudalSample?.ringAt);
-    this.gearSample=this.sampleWater(FishingVisual.railGearPoint(),this.gearSample,dt,true);
+    const gear=FishingVisual.railGearContact();
+    this.gearSample=this.sampleWater(gear?.low,this.gearSample,dt,true,undefined,gear?.sling?gear:null);
   },
-  sampleWater(point,prior,dt,gear,ringAt) {
+  sampleWater(point,prior,dt,gear,ringAt,sling) {
     if (!point) return null;
     const [x,y,z]=point, gap=y-Waves.height(x,z);
     const wx=x+Waves.originX, wz=z+Waves.originZ;
     const sample={x:wx,z:wz,gap,armed:prior?.armed || gap>.012,wet:prior?.wet || false};
+    if(sling) sample.cloth=sling.lowLocal;
     if (!prior || !sample.armed || (gear && sample.wet) || prior.gap<0 || gap>=0) return sample;
     sample.armed=false; sample.wet=true;
     const drop=prior.gap-gap, t=prior.gap/drop;
@@ -263,7 +265,20 @@ const FishingRodMotion = {
     const kind=gear?(Fishing.alongside(fish)?'cradle':'net'):(pace>.65 && size>.34?'rail-slap':'rail-brush');
     const strength=gear?Math.min(.64,size):size;
     const heading=drift>.001 ? Math.atan2(dx,dz) : Fishing.angle;
-    fishingSplash(prior.x+t*dx,prior.z+t*dz,strength,kind,heading,ringAt);
+    let contactX=prior.x+t*dx, contactZ=prior.z+t*dz;
+    // As the cradle dips, the lowest world-y point can switch from one
+    // canvas strip to the other. If the previous cloth point also
+    // crosses, keep the authorized splash on that same physical point.
+    if(sling && prior.cloth && prior.cloth[2]!==sling.lowLocal[2]){
+      const [cx,cy,cz]=M4.xform(sling.model,scale3(prior.cloth,sling.scale));
+      const sameGap=cy-Waves.height(cx,cz);
+      if(sameGap<0){
+        const fraction=prior.gap/(prior.gap-sameGap);
+        contactX=prior.x+fraction*Globe.dx(cx+Waves.originX-prior.x);
+        contactZ=prior.z+fraction*(cz+Waves.originZ-prior.z);
+      }
+    }
+    fishingSplash(contactX,contactZ,strength,kind,heading,ringAt);
     if (!gear) {
       // The shock reaches the upper guides only while the same line carries load.
       const impulse={x:0,v:strength*Fishing.linePull};
@@ -1301,12 +1316,13 @@ const FishingVisual = {
     const butt=add3(joint,scale3(shaft,shaftLength/shaftSpan));
     const palm=add3(joint,scale3(shaft,Math.min(1,(shaftLength-.10)/shaftSpan)));
     // Sample the actual lowest vertex of the tilted hoop or canvas for water contact.
-    let low;
+    let low,lowLocal;
     if(sling){
       for(const along of [-.264,.204])for(let i=0;i<=16;i++){
         const theta=i*Math.PI/16;
-        const point=M4.xform(model,scale3([.20*Math.cos(theta),.082-.225*Math.sin(theta),along],scale));
-        if(!low || point[1]<low[1])low=point;
+        const local=[.20*Math.cos(theta),.082-.225*Math.sin(theta),along];
+        const point=M4.xform(model,scale3(local,scale));
+        if(!low || point[1]<low[1]){low=point;lowLocal=local;}
       }
     } else {
       const t=Math.atan2(-.57*model[9],-.34*model[1]);
@@ -1321,12 +1337,12 @@ const FishingVisual = {
     const crank=M4.xform(rodModel,[.08,-.12,.07]);
     const grip=mix3(crank,palm,moving),elbow=mix3(shoulder,grip,.46);
     elbow[1]-=.16;elbow[0]-=.14*fore[0];elbow[2]-=.14*fore[2];
-    return {centre,yaw,pitch,roll,scale,sling,joint,butt,low,shoulder,elbow,grip,moving};
+    return {centre,yaw,pitch,roll,scale,sling,joint,butt,low,lowLocal,model,shoulder,elbow,grip,moving};
   },
-  railGearPoint(){
+  railGearContact(){
     const f=Fishing;
     if(f.phase!=='fight' || !f.rail || !(f.rail.netAge<.85))return null;
-    return this.gearPose(this.fightPose()).low;
+    return this.gearPose(this.fightPose());
   },
   draw(mirrored,vp,eye){
     const f=Fishing,m=f.phase;
