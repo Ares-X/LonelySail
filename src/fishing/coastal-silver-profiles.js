@@ -325,6 +325,7 @@ const roundHerring=Object.freeze({
 // Mallotus villosus, non-spawning silhouette. One rayed dorsal plus a
 // much lower, longer-based adipose fold; no spawning male lateral keel.
 const capelin=Object.freeze({
+ activeAxial:'hooked-float',keepHookedLandedFar:true,
  origin:[0,.006,.498],jawPivot:[0,-.012,.390],caudalPivot:[0,-.005,-.406],
  tailName:'Lightly asymmetric fork',eye:[.118,1.10,.021,.021],
  pectoralSeat:[.230,1.87],pelvicSeat:[.533,2.72],
