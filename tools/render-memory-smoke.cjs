@@ -92,25 +92,40 @@ async function recoveredTab(browser) {
   } finally { await page.close(); }
 }
 // Issue #488 stop-gap: WebKit's WebGPU draws the high and medium tiers single-sample; Chromium keeps ×4. The engine is told by
-// navigator.vendor in one place (targets.js), so that is what the test emulates.
+// navigator.vendor in one place (context.js), so that is what the test emulates.
 async function webkitEngine(browser) {
   const seen={};
-  for (const [name,vendor] of [['Safari','Apple Computer, Inc.'],['Chrome',null]]) {
+  for (const [name,vendor,quality] of [['WebKit','Apple Computer, Inc.'],['Chrome',null],['Chrome low',null,'.65']]) {
     const page=await browser.newPage({viewport:{width:1280,height:720}});
     try {
-      if (vendor) await page.addInitScript(vendor=>Object.defineProperty(Navigator.prototype,'vendor',{get:()=>vendor}),vendor);
+      await page.addInitScript(({vendor,quality})=>{
+        if (vendor) Object.defineProperty(Navigator.prototype,'vendor',{get:()=>vendor});
+        if (quality) localStorage.setItem('lone-sail.quality',quality);
+      },{vendor,quality});
       await page.goto(url+'?test&scene=04&telemetry=1');
       await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.RT.w>0);
       seen[name]=await page.evaluate(()=>{
-        for(let i=0;i<3;i++){sailQA.step(1/30); sailQA.render();}
-        const t=sailQA.Telemetry.state?.config;
-        return {vendor:navigator.vendor,multisampled:!!sailQA.RT.ms,hud:t?.multisampled,tier:t?.tier,halted:sailQA.runtimeHalted};
+        const oceanPipelines=new Set();
+        const proto=GPURenderPassEncoder.prototype, setPipeline=proto.setPipeline;
+        proto.setPipeline=function(pipeline) {
+          if (['ocean','ocean depth','ocean resolve'].includes(pipeline.label)) oceanPipelines.add(pipeline.label);
+          return setPipeline.call(this,pipeline);
+        };
+        try {
+          for(let i=0;i<3;i++){sailQA.step(1/30); sailQA.render();}
+        } finally { proto.setPipeline=setPipeline; }
+        const {PR, RT, Telemetry, runtimeHalted, rendererInfo}=sailQA, t=Telemetry.state?.config;
+        return {api:rendererInfo.actual,multisampled:!!RT.ms,hud:t?.multisampled,tier:t?.tier,halted:runtimeHalted,
+          water:[PR.ocean.fragmentEntry ?? 'main',...oceanPipelines]};
       });
     } finally { await page.close(); }
   }
-  assert.deepEqual([seen.Safari.multisampled,seen.Safari.hud,seen.Safari.tier,seen.Safari.halted],[false,false,'high',false],JSON.stringify(seen));
-  assert.deepEqual([seen.Chrome.multisampled,seen.Chrome.hud,seen.Chrome.tier,seen.Chrome.halted],[true,true,'high',false],JSON.stringify(seen));
-  console.log('WebKit engine draws the high tier single-sample, Chromium keeps ×4',JSON.stringify(seen));
+  assert.deepEqual(seen,{
+    WebKit:{api:'webgpu',multisampled:false,hud:false,tier:'high',halted:false,water:['main','ocean']},
+    Chrome:{api:'webgpu',multisampled:true,hud:true,tier:'high',halted:false,water:['waterColor','ocean','ocean resolve']},
+    'Chrome low':{api:'webgpu',multisampled:false,hud:false,tier:'low',halted:false,water:['waterColor','ocean depth','ocean']}
+  });
+  console.log('WebKit draws water in one pass; Chromium keeps MSAA or its water depth prepass',JSON.stringify(seen));
 }
 (async()=>{
   const browser=await launchBrowser();

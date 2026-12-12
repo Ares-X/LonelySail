@@ -6,6 +6,8 @@ import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 // missing or failed. graphics: {api, ...} as the backend of src/render/gpu.js takes it, plus what the rest of the game
 // knows of the device whichever API draws: adapterInfo (vendor, architecture, device, description), maxTextureSize, and
 // deviceLost, a promise that settles with {reason, message} if the device is lost.
+// GPU adapter information identifies the hardware, while navigator.vendor identifies WebKit.
+const webkitEngine = navigator.vendor === 'Apple Computer, Inc.';
 const canvas = document.getElementById('c');
 const prepared = preparedGraphics();
 const graphics = prepared.api === 'webgl2' ? webgl2Graphics(prepared) : webgpuGraphics(prepared);
@@ -48,5 +50,5 @@ const storageScale = new Float32Array([1,1,1,0]);
 
 export {
   COLOR_FORMAT, COLOR_FORMAT_NAME, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT, adapterInfo, canvas, canvasContext, device, deviceLost, graphics,
-  maxTextureSize, storageScale
+  maxTextureSize, storageScale, webkitEngine
 };
