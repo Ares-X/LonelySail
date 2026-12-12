@@ -272,6 +272,14 @@ const FishingRodMotion = {
   }
 };
 
+// Keep floats and knots at the stock physical end. Only the final visible
+// leader chooses the side of the actual painted mouth facing its lead.
+function visibleMouthEnd(from,end,lips) {
+  if(!lips)return end;
+  const distance=p=>(p[0]-from[0])**2+(p[1]-from[1])**2+(p[2]-from[2])**2;
+  return distance(lips[0])<=distance(lips[1])?lips[0]:lips[1];
+}
+
 const FishingVisual = {
   forms:{silver:[.067,.113,.117,.074],bass:[.081,.136,.145,.040],bream:[.077,.174,.146,.074],
       mackerel:[.063,.092,.128,.080],tuna:[.084,.122,.158,.108],mahi:[.071,.136,.159,.094],
@@ -312,7 +320,11 @@ const FishingVisual = {
     return [rgb>>16,(rgb>>8)&255,rgb&255].map(v=>Math.pow(v/255,2.2));
   },
   fish(species){
-    if(!this.models.has(species.id)) this.models.set(species.id,this.buildFish(species).build());
+    if(!this.models.has(species.id)){
+      const source=this.buildFish(species),mesh=source.build();
+      mesh.lineLips=source.lineLips;
+      this.models.set(species.id,mesh);
+    }
     return this.models.get(species.id);
   },
   skinPattern(species){
@@ -493,8 +505,10 @@ const FishingVisual = {
         const next=stroke(z,h);
         b.quad(last,next,[next[0],next[1],next[2]+.006],[last[0],last[1],last[2]+.006],mix3(flank,back,.65),1);last=next;
       }
-      const lip=stroke(.403,-.16);
-      b.tri(lip,stroke(.489,-.15),stroke(.446,-.26),scale3(back,.37),2);
+      const lip=stroke(.403,-.16),lipTip=stroke(.489,-.15);
+      b.tri(lip,lipTip,stroke(.446,-.26),scale3(back,.37),2);
+      // The long-bill templates do not have reliable mouth geometry at this seam.
+      if(!billed && shape!=='needle')(b.lineLips??=[]).push(lipTip);
       const eyeZ=shape==='grouper'?.347:.361;
       // Conforming discs stay on the cheek even where the head narrows quickly.
       const disc=(r,col,lift,dy=0,dz=0)=>{
@@ -1151,7 +1165,11 @@ const FishingVisual = {
         setU(P,'uSkinWater',[dx,dz,water-dx*x-dz*z,3/length]);
       }else setU(P,'uSkinWater',[0,0,0,0]);
       const eel=s.shape==='eel';
-      draw(this.fish(s),pos,yaw,pitch,roll,length,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
+      const mesh=this.fish(s);
+      const model=draw(mesh,pos,yaw,pitch,roll,length,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
+      // These authored vertices are forward of the shader's tail flex and
+      // transform with the visible fish, including its turn and rail roll.
+      if(m==='fight' && fish===f.catchFish && mesh.lineLips)return mesh.lineLips.map(p=>M4.xform(model,p));
     };
     if(m!=='landed'){
       for(const fish of Schools.surfacing){
@@ -1189,7 +1207,7 @@ const FishingVisual = {
       line(tip,lead,FishingLead.stage==='cast'?.11:.025);
       return;
     }
-    let end,pose;
+    let end,pose,fishLips;
     const jig=f.baitId==='jig', spoon=f.baitId==='spoon', popper=f.baitId==='popper', feather=f.baitId==='feather';
     const pause=clamp(f.pauseAge||0,0,2.2);
     if(cast){
@@ -1198,7 +1216,7 @@ const FishingVisual = {
       if(m==='fight' && f.catchFish){
         pose=this.fightPose();
         if(f.rail && (f.rail.netAge<.85 || f.rail.stage==='settle' || f.rail.stage==='scoop'))gear(pose);
-        drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
+        fishLips=drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
           pose.swim,pose.amplitude);
         end=pose.mouth;
       }else{
@@ -1223,7 +1241,7 @@ const FishingVisual = {
       if (!pose) {
         draw(this.rigs.get(f.baitId),[hook[0],hook[1]+FLOAT_HOOK_DROP,hook[2]],a,0,0,1,0,[0,0,1,0]);
         line(knot,[hook[0],hook[1]+FLOAT_HOOK_DROP-.179,hook[2]],.012,0,.64);
-      } else line(knot,hook,0,0,.64);
+      } else line(knot,visibleMouthEnd(knot,hook,fishLips),0,0,.64);
       end=knot;
     } else if(!pose && m!=='lost'){
       const floating=f.method==='float';
@@ -1262,9 +1280,10 @@ const FishingVisual = {
         const standing=[end[0],end[1]+f.strikeDepth+FLOAT_TRIM+motion.floatHeave,end[2]];
         const float=mix3(standing,running,smooth(0,.65,f.age));
         draw(this.float,float,f.angle,-.15-.6*smooth(0,.65,f.age),0,1,0,[0,0,1,0]);
-        line(float,end,0);
+        line(float,visibleMouthEnd(float,end,fishLips),0);
         end=float;
       }
+      const lureLips=f.method==='lure'?fishLips:undefined;
       const span=Math.hypot(tip[0]-end[0],tip[2]-end[2]);
       const sag=Math.min(span*.13,motion.sag), drift=clamp(motion.drift,-span*.085,span*.085);
       // With a slack float rig the last length rests on the surface. As the
@@ -1288,8 +1307,8 @@ const FishingVisual = {
         contact=mix3(tip,end,t);
         contact[1]=Waves.height(contact[0],contact[2]);
         line(tip,contact,sag*t*t,drift*t,1);
-        line(contact,end,.10*sag*(1-t),0,.69);
-      }else line(tip,end,sag,drift);
+        line(contact,visibleMouthEnd(contact,end,lureLips),.10*sag*(1-t),0,.69);
+      }else line(tip,visibleMouthEnd(tip,end,lureLips),sag,drift);
     }
   }
 };
