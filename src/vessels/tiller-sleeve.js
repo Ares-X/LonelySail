@@ -1,6 +1,6 @@
-import { gl } from '../render/context.js';
 import { TAU, smooth } from '../core/math.js';
-import { makeVAO, updateBuffer } from '../render/webgl.js';
+import { updateBuffer } from '../render/gpu.js';
+import { vesselMesh } from './vessel-mesh.js';
 import { vesselMaterial } from './materials.js';
 
 // Two bones guide a continuous, creased sleeve. The shoulder lives in hull space;
@@ -21,8 +21,8 @@ export function uploadTillerSleeve({shoulder, wrist, oilskin}) {
     colors[v*3]=oilskin[0]*tint; colors[v*3+1]=oilskin[1]*tint; colors[v*3+2]=oilskin[2]*tint;
     uv[v*2]=.077*(sa[j]+.38*ca[j]); uv[v*2+1]=.012+.323*rings[i][0];
   }
-  const mesh=makeVAO([{loc:0,size:3,data:positions,usage:gl.DYNAMIC_DRAW},
-    {loc:1,size:3,data:normals,usage:gl.DYNAMIC_DRAW},{loc:2,size:3,data:colors},
+  const mesh=vesselMesh([{loc:0,size:3,data:positions},
+    {loc:1,size:3,data:normals},{loc:2,size:3,data:colors},
     {loc:3,size:1,data:materials},{loc:4,size:2,data:uv}],new Uint16Array(indices));
   const upper=.337, lower=.310;
   const taper=rings.map((r,i)=>{
@@ -30,7 +30,7 @@ export function uploadTillerSleeve({shoulder, wrist, oilskin}) {
     return (b[1]-a[1])/((b[0]-a[0])*(r[0]<=1?upper:lower));
   });
   let posed=NaN;
-  return {vao:mesh.vao,count:indices.length,pose(angle,helm){
+  return {...mesh,count:indices.length,pose(angle,helm){
     if(angle===posed) return;
     posed=angle;
     const wx=helm[12]+helm[0]*wrist[0]+helm[8]*wrist[2], wy=helm[13]+wrist[1];
@@ -62,7 +62,7 @@ export function uploadTillerSleeve({shoulder, wrist, oilskin}) {
         normals[k]=(nx-dr*tx)*invN;normals[k+1]=(ny-dr*ty)*invN;normals[k+2]=(nz-dr*tz)*invN;
       }
     }
-    updateBuffer(mesh.bufs[0],positions);
-    updateBuffer(mesh.bufs[1],normals);
+    updateBuffer(mesh.buffers[0],positions);
+    updateBuffer(mesh.buffers[1],normals);
   }};
 }

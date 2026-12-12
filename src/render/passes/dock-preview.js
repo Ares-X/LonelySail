@@ -1,20 +1,23 @@
-import { gl } from '../context.js';
+import { DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT } from '../context.js';
 import { runtimeHalted } from '../../startup/runtime-status.js';
 import { byId } from '../../ui/dom.js';
 import { M4, add3, norm3, scale3 } from '../../core/math.js';
-import { setU, startupPrograms } from '../webgl.js';
+import {
+  State, beginCommands, beginPass, bindTexture, endPass, linear, makeTarget, makeTexture, readPixels, setU, submitCommands, textureView
+} from '../gpu.js';
 import { FLEET } from '../../vessels/junk-and-catamaran.js';
 import { Shipyard } from '../../vessels/shipyard.js';
 import { PR } from '../programs.js';
 import { vesselMeshes } from '../scene-resources.js';
-import { reflectionTex, shadowFBO, shadowSize, shadowTex } from '../static-targets.js';
+import { coastMaterials, reflectionTex, shadowSize } from '../static-targets.js';
 import { inactiveStrike } from '../voyage-uniforms.js';
 import { drawVessel } from './vessels.js';
+import { noRelief } from './surface-objects.js';
 
 // A dry-dock view uses the sailing mesh and rig, with its own pose, lens and light.
-function drawDockedShip(ship, framebuffer, width, height) {
+function drawDockedShip(ship, color, shadowLayers, shadowTex, width, height) {
   const parts = vesselMeshes(ship);
-  const state = {ship, model: M4.ident(), boom: -.25, jib: -.12, yard: -1.04,
+  const state = {ship, sternLanternCover:Shipyard.fit(ship.id).sternLanternCover, model: M4.ident(), boom: -.25, jib: -.12, yard: -1.04,
     area: 1, spill: 0, billow: ship.squareRig ? .42 : -.42, jibBillow: -.42, luff: 0, jibLuff: 0, rudder: -.16, aws: 5, apparent: [-3, 4]};
   const span = Math.max(11.45, ship.length * 1.18);
   const target = [0, Math.max(3.50, ship.length * .37), ship.length * .026];
@@ -23,23 +26,22 @@ function drawDockedShip(ship, framebuffer, width, height) {
   const lightProj = M4.ident();
   lightProj[0] = lightProj[5] = 1 / span; lightProj[10] = -.04; lightProj[14] = -1;
   const lightVP = M4.mul(lightProj, M4.lookAt(add3(target, scale3(sun, 22)), target, [0, 1, 0]));
-  gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO); gl.viewport(0, 0, shadowSize, shadowSize);
-  gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
+  beginPass(shadowLayers[0], {depth: 1, label: 'dock shadow'});
   const caster = PR.shadow;
-  gl.useProgram(caster.p); setU(caster, 'uVP', lightVP); setU(caster, 'uCamXZ', [0, 0]); setU(caster, 'uT', 1.7);
-  drawVessel(caster, parts, state);
-  gl.disable(gl.POLYGON_OFFSET_FILL);
+  setU(caster, 'uVP', lightVP); setU(caster, 'uCamXZ', [0, 0]); setU(caster, 'uT', 1.7);
+  drawVessel(caster, parts, state, false, State.caster);
+  endPass();
+  // The card has its own light; the voyage's harbour shadow does not reach into it, so its layer stays empty.
+  beginPass(shadowLayers[1], {depth: 1, label: 'dock shadow clear'}); endPass();
 
-  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer); gl.viewport(0, 0, width, height);
-  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  beginPass(color, {clear: [0, 0, 0, 0], depth: 1, label: 'dock card'});
   const proj = M4.ident();
   // Leave room for yards and mastheads before fitting the finished silhouette into its card.
   const viewHeight=span*1.32;
   proj[0] = 2 * height / (width * viewHeight); proj[5] = -2 / viewHeight; proj[10] = -.04; proj[14] = -1; // top scanline first when read back
   const P = PR.boat;
-  gl.useProgram(P.p);
-  gl.uniform1i(P.u.uCoastSurface,6);
+  bindTexture(P, 'uCoastSurface', coastMaterials.texture); setU(P, 'uSurfaceReady', +coastMaterials.ready);
+  bindTexture(P, 'uIslandReliefMap', noRelief); bindTexture(P, 'uLastReliefMap', noRelief);
   setU(P, 'uVP', M4.mul(proj, M4.lookAt(eye, target, [0, 1, 0])));
   setU(P, 'uCamPos', eye); setU(P, 'uCamXZ', [eye[0], eye[2]]);
   setU(P, 'uSunDir', sun); setU(P, 'uSunCol', [1.03, .94, .83]);
@@ -50,22 +52,26 @@ function drawDockedShip(ship, framebuffer, width, height) {
   setU(P,'uStrike',inactiveStrike);
   setU(P, 'uCloudBase', 950); setU(P, 'uT', 1.7);
   for (const u of ['uReflectionPass', 'uFogDen', 'uFlash', 'uLanternOn', 'uWet', 'uBend', 'uFluke']) setU(P, u, 0);
-  gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, reflectionTex); gl.uniform1i(P.u.uSkyReflection, 4);
-  // The card has its own light; the voyage's harbour shadow does not reach into it.
-  gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D_ARRAY, shadowTex); gl.uniform1i(P.u.uBoatShadow, 5);
+  bindTexture(P, 'uSkyReflection', reflectionTex);
+  bindTexture(P, 'uBoatShadow', shadowTex);
   setU(P,'uWorksReady',0);
-  gl.activeTexture(gl.TEXTURE0);
   drawVessel(P, parts, state);
+  endPass();
 }
 
-// Render and transfer one card at a time without touching the voyage canvas.
+// Render and transfer one card at a time without touching the voyage canvas. A card is drawn into a texture of its
+// own, copied to a buffer and read back into the 2D plate, so the card canvases and their crop stay as they were.
 let cancelDockModels;
-function showDockModels() {
+function appearanceKey(id) {
+  const fit=Shipyard.fit(id);
+  return fit.sternLanternCover===false ? fit.dye+'-uncovered' : fit.dye;
+}
+const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+async function showDockModels() {
   if (runtimeHalted) return;
-  if (startupPrograms || gl.isContextLost()) return;
   const panel = byId('fleet');
   const cards = [...panel.querySelectorAll('canvas')].filter(card =>
-    card.dataset.drawn !== Shipyard.fit(card.parentNode.dataset.ship).dye);
+    card.dataset.drawn !== appearanceKey(card.parentNode.dataset.ship));
   cancelDockModels?.();
   if (!cards.length || !panel.open) return;
 
@@ -76,42 +82,16 @@ function showDockModels() {
   if (!plateCtx) return;
   const pixels = plateCtx.createImageData(width, height);
   const bytes = new Uint8Array(pixels.data.buffer);
-  let frame, fbo, color, depth, pack, fence, pendingSince, paintedDye;
+  const color = makeTexture({label: '船坞预览', size: [width, height], format: DOCK_COLOR_FORMAT, target: true});
+  const depth = makeTexture({label: '船坞预览深度', size: [width, height], format: DOCK_DEPTH_FORMAT, target: true});
+  const shadow = makeTexture({label: '船坞日影', size: [shadowSize, shadowSize, 2], format: DEPTH_FORMAT, view: '2d-array', target: true,
+    filter: {...linear, compare: 'less-equal'}});
+  const shadowLayers = [0, 1].map(layer => makeTarget({depth: textureView(shadow, {layer})}));
+  const target = makeTarget({color: [color], depth});
+  let cancelled = false;
+  const cancel = () => { cancelled = true; };
+  cancelDockModels = cancel;
 
-  function unbind() {
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
-    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-  }
-  function finish() {
-    cancelAnimationFrame(frame);
-    cancelDockModels = undefined;
-    if (gl.isContextLost()) return;
-    unbind();
-    if (fence) gl.deleteSync(fence);
-    if (pack) gl.deleteBuffer(pack);
-    if (depth) gl.deleteRenderbuffer(depth);
-    if (color) gl.deleteRenderbuffer(color);
-    if (fbo) gl.deleteFramebuffer(fbo);
-  }
-  function allocate() {
-    fbo = gl.createFramebuffer(); color = gl.createRenderbuffer();
-    depth = gl.createRenderbuffer(); pack = gl.createBuffer();
-    if (!fbo || !color || !depth || !pack) throw Error('船坞预览无法分配画布');
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    for (const [buffer, format, attachment] of [
-      [color, gl.SRGB8_ALPHA8, gl.COLOR_ATTACHMENT0],
-      [depth, gl.DEPTH_COMPONENT16, gl.DEPTH_ATTACHMENT],
-    ]) {
-      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
-      gl.renderbufferStorage(gl.RENDERBUFFER, format, width, height);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer);
-    }
-    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-    if (status !== gl.FRAMEBUFFER_COMPLETE) throw Error('船坞预览 framebuffer 0x' + status.toString(16));
-  }
   function paintCard(card) {
     // Find the two silhouette edges per row. Intervening pixels cannot change the crop.
     let left = width, right = -1, top = height, bottom = -1;
@@ -134,54 +114,29 @@ function showDockModels() {
     ctx.clearRect(0, 0, card.width, card.height); ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(plate, left, top, cropW, cropH, (card.width - w) / 2, (card.height - h) / 2, w, h);
   }
-  function next() {
-    if (!panel.open || !cards.length || runtimeHalted || gl.isContextLost()) { finish(); return; }
-    const card = cards[0], id = card.parentNode.dataset.ship;
-    try {
-      if (!fbo) allocate();
-      if (!fence) {
-        paintedDye = Shipyard.fit(id).dye;
-        drawDockedShip(FLEET.find(ship => ship.id === id), fbo, width, height);
-        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
-        // Respecify the store before each transfer to release Chrome's old readback shadow.
-        gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes.byteLength, gl.STREAM_READ);
-        // The offset overload queues a GPU transfer. Fence the transfer as well as the draw.
-        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
-        fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-        if (!fence) throw Error('船坞预览同步失败');
-        gl.flush();
-        pendingSince = performance.now();
-        unbind();
-      } else {
-        const status = gl.clientWaitSync(fence, 0, 0);
-        if (status === gl.WAIT_FAILED ||
-            (status === gl.TIMEOUT_EXPIRED && performance.now() - pendingSince > 30000)) {
-          throw Error('船坞预览同步失败');
-        }
-        if (status !== gl.TIMEOUT_EXPIRED) {
-          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
-          gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, bytes);
-          gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-          const error = gl.getError();
-          if (error) throw Error('船坞预览复制失败 0x' + error.toString(16));
-          gl.deleteSync(fence); fence = null;
-          if (paintedDye === Shipyard.fit(id).dye) {
-            paintCard(card);
-            card.dataset.drawn = paintedDye;
-            cards.shift();
-          }
-        }
+  try {
+    while (cards.length) {
+      await nextFrame();
+      if (cancelled || !panel.open || runtimeHalted) break;
+      const card = cards[0], id = card.parentNode.dataset.ship, appearance = appearanceKey(id);
+      beginCommands();
+      drawDockedShip(FLEET.find(ship => ship.id === id), target, shadowLayers, shadow, width, height);
+      const read = readPixels(color);
+      submitCommands();
+      bytes.set(await read);
+      if (cancelled) break;
+      if (appearance === appearanceKey(id)) {
+        paintCard(card);
+        card.dataset.drawn = appearance;
+        cards.shift();
       }
-    } catch (error) {
-      finish();
-      console.error('船坞预览', error);
-      return;
     }
-    if (cards.length) frame = requestAnimationFrame(next);
-    else finish();
+  } catch (error) {
+    console.error('船坞预览', error);
+  } finally {
+    if (cancelDockModels === cancel) cancelDockModels = undefined;
+    color.texture.destroy(); depth.texture.destroy(); shadow.texture.destroy();
   }
-  cancelDockModels = finish;
-  frame = requestAnimationFrame(next);
 }
 
 export { showDockModels };

@@ -67,7 +67,8 @@ jobs:
 
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Up to 10 minutes the first time naga is built, before its cache exists.
+    timeout-minutes: 15
     if: github.event_name != 'pull_request' || github.base_ref != 'main' || !github.event.pull_request.draft
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -78,11 +79,22 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/naga
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .cache/asset-blobs
+          key: formal-assets-${{ hashFiles('assets.lock.json') }}
+          restore-keys: formal-assets-
       - run: npm run check
+      - name: Smoke the affected standalone Wiki
+        if: github.event_name == 'pull_request'
+        env:
+          SMOKE_BASE: ${{ github.event.pull_request.base.sha }}
+        run: npm run smoke:changed -- wiki-smoke.cjs
       - name: Keep local captures and design drafts out of Git
         run: |
-          if [ -n "$(git ls-files -- lonelysail.html dist/ output/ 设计/)" ]; then
-            echo 'Generated builds, local captures and design drafts must stay out of Git.'
+          if [ -n "$(git ls-files -- lonelysail.html dist/ output/ 设计/ assets/ art/studio/ tools/asset-studio/)" ]; then
+            echo 'Generated builds, local captures, design drafts and external assets must stay out of Git.'
             exit 1
           fi
 
@@ -99,6 +111,12 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/naga
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .cache/asset-blobs
+          key: formal-assets-${{ hashFiles('assets.lock.json') }}
+          restore-keys: formal-assets-
       - run: npm run build
       - name: Start the web and offline editions
         env:

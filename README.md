@@ -2,15 +2,19 @@
 
 **English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md)
 
-**LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Take the helm, explore eight connected seas, and spend your voyages fishing, trading cargo, or carrying letters from port to port.
+**LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Leave familiar shores behind, sail between storms and starlight, discover lost ruins, or find a moment of peace on a quiet island.
 
 [**Play LonelySail in your browser**](https://lonelysail.app/) · [Game overview](https://wiki.lonelysail.app/en/) · [Offline HTML edition](https://lonelysail.app/download/lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
 
-[![A wooden sailboat with red and white sails crosses the sea at sunset in LonelySail](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
+[![A wooden sailboat with red and white sails crosses the sea at sunset in LonelySail](https://assets.lonelysail.app/media/c761e01d42766fbbd436.webp)](https://lonelysail.app/)
 
 > One sailor, one sailboat, and a seemingly endless sea.
 
-Leave the harbor behind and follow the wind. Cross the ocean in a thunderstorm, sail by moonlight, or drop anchor in a sheltered lagoon and cast a line. Explore the far side of the chart when you feel adventurous, or let the boat drift and watch the light fade.
+On charts drawn long ago are islands that no longer exist.
+
+Some say they sank beneath the waves; others insist they were never there. Now and then, sailors return from distant voyages with strange objects, but rarely speak of what they have seen.
+
+And now it is your turn to sail.
 
 ## Gameplay trailer and sailing clips
 
@@ -78,6 +82,29 @@ If you encounter repeated graphics interruptions or limited video memory, try th
 Download [lonelysail.html](https://lonelysail.app/download/lonelysail.html) and open it in a browser that supports WebGL 2. The file contains the game and its assets. Progress is saved in your browser. To move a voyage between devices or editions, export and import the save using the in-game sailing guide (**航海手册**).
 
 For more sailing tips, routes, harbor stories, and save migration instructions, see the [complete sailing guide (中文)](./docs/player-guide.md).
+
+<!-- lab-benchmarks:start -->
+## Real-device benchmark
+
+Measured with the LAN test lab (`npm run lab`): practice scenes, seed 9848, automatic render quality, 20 s after a 3 s warm-up. Frame time is the interval between presented frames. Build `07299486, befc9160` (WebGL2 fallback candidate, PR #606), measured 2026-12-11.
+
+| Device | Hardware | Browser | Scene | Backend | Render size | Frame time p50 / p95 / p99 | FPS | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | calm | webgpu | 1920×1080 @2x | 8.3 / 9.3 / 16.7 ms | 117.6 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | calm | webgl2 | 1920×1080 @2x | 8.4 / 17.5 / 25.1 ms | 83.6 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | storm | webgpu | 1920×1080 @2x | 8.3 / 16.7 / 17.3 ms | 106.8 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | storm | webgl2 | 1920×1080 @2x | 9.4 / 25.1 / 31.5 ms | 69.8 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | calm | webgpu | 570×993 @3x | 26.0 / 34.0 / 78.0 ms | 37.0 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | calm | webgl2 | 570×993 @3x | 51.0 / 56.0 / 63.0 ms | 19.5 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | storm | webgpu | 570×993 @3x | 34.0 / 79.0 / 104.0 ms | 27.0 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | storm | webgl2 | 570×993 @3x | 58.0 / 67.0 / 75.0 ms | 17.0 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | calm | webgpu | 1933×1072 @2x | 7.0 / 7.1 / 13.9 ms | 139.8 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | calm | webgl2 | 1933×1072 @2x | 7.0 / 7.1 / 7.4 ms | 143.0 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | storm | webgpu | 1933×1072 @2x | 7.0 / 7.6 / 14.0 ms | 135.9 | pass |
+| razer-igpu | Razer Blade 16, Intel(R) Graphics (integrated) | Edge 159 | calm | webgpu | 1284×717 @2x | 55.7 / 83.4 / 104.2 ms | 19.0 | pass |
+| razer-igpu | Razer Blade 16, integrated GPU | Edge 159 | calm | webgl2 | — | — | — | fail |
+| razer-igpu | Razer Blade 16, integrated GPU | Edge 159 | storm | webgl2 | — | — | — | fail |
+<!-- lab-benchmarks:end -->
 
 ## About the project
 

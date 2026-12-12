@@ -1,0 +1,298 @@
+'use strict';
+// Fixed native WebGPU visual witnesses for Issue #275. Never compares against WebGL2.
+const assert = require('node:assert/strict'), crypto = require('node:crypto'), fs = require('node:fs');
+const os = require('node:os'), path = require('node:path'), {execFileSync} = require('node:child_process');
+const {open, installMigration, settle, finishCoastWork, digest, fetchGrab, compare, png} = require('./compare.cjs');
+const {captureSeed, scenarios} = require('../performance-scenes.cjs');
+const root = path.resolve(__dirname, '../..'), size = [1280, 720];
+const quality = {high:1, low:.7};
+// The names and predicates here describe the frame we compare, not just a route URL.
+const matrix = [
+  ['offshore-day',     '11',              14.3,  'high', '晴朗'],
+  ['working-harbour',  'golden-harbour',   15,    'high', '微风', 'harbour'],
+  ['arch-sunset',      '06',              17.96, 'high', '晴朗', 'island'],
+  ['offshore-moon',    '13',               3.8,  'high', '晴朗'],
+  ['rainstorm-night',  'storm-night',     23,    'high', '暴雨', 'rain', 'low sea mist'],
+  ['lighthouse-fog',   '05',               6.52, 'high', '浓雾', 'low sea mist'],
+  ['lagoon-shallows',  'glass-lagoon',    13.30, 'high', '微风', 'island'],
+  ['pine-island',      '08',               6.41, 'high', '晨间薄雾', 'island'],
+  ['pine-campfire',    'pine-camp',        6.41, 'high', '晨间薄雾', 'camp flame and smoke', 'camp fire composite'],
+  ['still-reflection', 'calm',             6.52, 'high', '无风'],
+  ['prologue-start',   'prologue',        21,    'high', '大雨', 'rain'],
+  ['prologue-arrival', 'prologue-arrival',21,    'high', '小雨', 'harbour', 'rain'],
+  ['temple-silt',      '19',              12.6,  'high', '晴朗', 'water column', 'marine snow'],
+  ['calm-low',         'calm',             6.52, 'low',  '无风'],
+  ['rainstorm-low',    'storm-night',     23,    'low',  '暴雨', 'rain', 'low sea mist']
+].map(([id, route, hour, tier, weather, ...witnesses]) => ({
+  id, route, hour, tier, weather, witnesses:['comp', ...(id==='temple-silt' ? [] : ['sky','ocean']), ...witnesses],
+  scene:new URLSearchParams(scenarios[route.replace(/-night$/,'')].query).get('scene'),
+  width:size[0], height:size[1], frames:90, seed:captureSeed
+}));
+
+function cli(args) {
+  const values = {}, allowed = new Set(['base','candidate','scenes']);
+  for (const arg of args) {
+    if (['--plan','--self-test','--report-only'].includes(arg)) { values[arg.slice(2)] = true; continue; }
+    const match = /^--([a-z-]+)=(.+)$/.exec(arg);
+    if (!match || !allowed.has(match[1]) || values[match[1]] !== undefined) throw Error('Unknown or duplicate option: ' + arg);
+    values[match[1]] = match[2];
+  }
+  const selected = values.scenes?.split(',') ?? matrix.map(row => row.id);
+  if (new Set(selected).size !== selected.length) throw Error('Duplicate scene in --scenes');
+  return {...values, rows:selected.map(id => {
+    const row = matrix.find(item => item.id === id);
+    if (!row) throw Error('Unknown Golden Scene: ' + id);
+    return row;
+  })};
+}
+
+function runGit(args, cwd = root) { return execFileSync('git', args, {cwd, encoding:'utf8'}).trim(); }
+function resolveRef(ref) { return runGit(['rev-parse', '--verify', '--end-of-options', ref + '^{commit}']); }
+function copyAssets(dir) {
+  const file = 'assets.lock.json';
+  if (!fs.existsSync(path.join(root, 'assets')) ||
+      !fs.readFileSync(path.join(root, file)).equals(fs.readFileSync(path.join(dir, file)))) return;
+  fs.cpSync(path.join(root, 'assets'), path.join(dir, 'assets'), {recursive:true, mode:fs.constants.COPYFILE_FICLONE});
+  const cached = path.join(root, '.cache/asset-blobs');
+  if (fs.existsSync(cached)) {
+    const destination = path.join(dir, '.cache/asset-blobs');
+    fs.mkdirSync(destination, {recursive:true});
+    for (const name of fs.readdirSync(cached).filter(name => /^manifest-.*\.json$/.test(name))) fs.copyFileSync(path.join(cached, name), path.join(destination, name));
+  }
+}
+function buildRevision(parent, sha, checkouts) {
+  const dir = path.join(parent, sha);
+  runGit(['worktree','add','--detach',dir,sha]);
+  const checkout={dir, dependenciesLink:null}; checkouts.push(checkout);
+  const lock = 'package-lock.json';
+  if (fs.existsSync(path.join(root,'node_modules')) &&
+      fs.readFileSync(path.join(root,lock)).equals(fs.readFileSync(path.join(dir,lock)))) {
+    const link=path.join(dir,'node_modules');
+    fs.symlinkSync(fs.realpathSync(path.join(root,'node_modules')), link, 'junction');
+    checkout.dependenciesLink=link;
+  } else execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['ci','--ignore-scripts','--no-audit','--no-fund'], {cwd:dir,stdio:'inherit'});
+  copyAssets(dir);
+  return require(path.join(dir, 'tools/qa-build.cjs')).qaGamePath();
+}
+
+async function freeze(page, row) {
+  await page.evaluate(({id,hour,weather}) => {
+    const {Weather, OVR} = sailQA;
+    Weather.hour=hour; Weather.hourTgt=null; Weather.paused=true;
+    if (id==='working-harbour') {
+      // This is the normal game weather initializer; the practice route has no rotating preview.
+      const preset=OVR.find(item=>item.name===weather);
+      if (!preset) throw Error('Harbour weather preset is unavailable');
+      Weather.init(preset);
+    }
+  }, row);
+  await page.evaluate(finishCoastWork);
+  // Do not mistake repeated stale frames behind a paused menu for a settled scene.
+  const before=await page.evaluate(()=>sailQA.S.simT);
+  await page.evaluate(settle,row.frames);
+  const elapsed=await page.evaluate(start=>sailQA.S.simT-start,before);
+  if (Math.abs(elapsed-row.frames/30)>1e-8 || !Number.isFinite(elapsed)) throw Error('Simulation did not advance the fixed steps');
+  await page.evaluate(finishCoastWork);
+}
+function screenState() {
+  const {canvas, RT, S, Boat, Cam, Weather, OVR, Sky, UI, TempleView, CampShore, harbourAt, renderProfiles, voyage, QS, MirrorView} = sailQA;
+  return {absolute:[Weather.absX(), Weather.absZ()], ship:Boat.ship.id, fov:Cam.fov, heading:Boat.heading,
+    sail:Boat.area, prologueArrived:!!UI.rainArrived, port:harbourAt()?.id??null, scene:voyage?.id??null,
+    clock:Weather.hour, lightHour:Sky.lightSample.hour, clockHeld:Weather.paused && Weather.hourTgt===null, weather:OVR[Weather.ovr]?.name??null,
+    tier:Object.keys(renderProfiles).find(name=>RT.profile===renderProfiles[name]), quality:RT.quality,
+    size:[canvas.width,canvas.height,RT.w,RT.h], seed:Number(QS.get('seed')),
+    camp:CampShore.active, undersea:TempleView.active, mirror:!!MirrorView.tex, shipLantern:S.lanternOn};
+}
+function verifyFrame(row,state,programs) {
+  if (state.scene!==row.scene || state.seed!==row.seed) throw Error('Wrong scene or seed');
+  if (!state.clockHeld || Math.abs(state.clock-row.hour)>1e-8 || !Number.isFinite(state.clock)) throw Error('Ship clock drifted from the fixed hour');
+  if (!Number.isFinite(state.lightHour) || Math.abs(state.lightHour-row.hour)>1e-8) throw Error('Lighting was not sampled at the fixed hour');
+  if (state.weather!==row.weather || state.tier!==row.tier) throw Error('Wrong weather or active render tier');
+  if (state.size.some((value,i)=>value!==(i%2===0?row.width:row.height))) throw Error('Unexpected canvas/internal size '+state.size.join('×'));
+  if (row.id==='working-harbour' && (state.port!=='home' || !Object.entries(programs).some(([name,count])=>count>0&&/^cargo m/.test(name)))) throw Error('Home harbour or its cargo did not draw');
+  if (row.id==='prologue-arrival' && (state.port!=='cape'||!state.prologueArrived)) throw Error('Prologue did not take the real arrival branch');
+  if (row.id==='prologue-start') {
+    if (state.prologueArrived) throw Error('Prologue unexpectedly started at the arrival cue');
+    // Match the actual rain submission and the warm lantern branch in rain.vert.wgsl.
+    if (!(state.weatherInputs.rain > .001) || !(state.shipLantern > .001)) throw Error('Prologue rain or ship lantern is not active');
+  }
+  if (row.id==='temple-silt' && !state.undersea) throw Error('Temple view is not active');
+  if (row.id==='pine-campfire' && !state.camp) throw Error('Not ashore at the campfire');
+  if (row.id==='still-reflection' && !state.mirror) throw Error('Reflection target missing');
+  // A nonblank frame can still be the wrong effect. Check submissions made by this frame only.
+  for (const name of row.witnesses) if (!programs[name]) throw Error('Captured frame did not submit '+name);
+}
+async function frame() {
+  const {canvas, device} = sailQA;
+  const prototype=GPURenderPassEncoder.prototype, methods=['draw','drawIndexed'];
+  const initial=Object.fromEntries(['setPipeline',...methods].map(k=>[k,prototype[k]]));
+  const bound=new WeakMap(), programs=Object.create(null);
+  prototype.setPipeline=function(pipeline) {
+    bound.set(this,pipeline.label);return initial.setPipeline.apply(this,arguments);
+  };
+  for (const name of methods) prototype[name]=function(count,instances=1) {
+    const label=bound.get(this);
+    if (label && count>0 && instances>0) programs[label]=(programs[label]??0)+1;
+    return initial[name].apply(this,arguments);
+  };
+  try {
+    if (sailQA.rendererInfo.actual !== 'webgpu' || !sailQA.render()) throw Error('No native WebGPU game frame');
+    window.__grabs = {canvas:{width:canvas.width,height:canvas.height,format:'rgba8unorm',data:window.__canvasPixels()}};
+  } finally {
+    for (const [name,method] of Object.entries(initial)) prototype[name]=method;
+  }
+  await device.queue.onSubmittedWorkDone();
+  if (window.__faults.length) throw Error(window.__faults.join('\\n'));
+  return {adapter:{vendor:device.adapterInfo.vendor, architecture:device.adapterInfo.architecture}, programs};
+}
+function capturedState(setup,actual,programs) {
+  // The preset label and mirror-presence flag must not hide the sampled inputs and dimensions.
+  return {...setup, ...actual, weatherInputs:setup.weather, mirrorTarget:setup.mirror, programs};
+}
+async function capture(browser, file, row) {
+  const {context, page, errors} = await open(browser,file,row.route,quality[row.tier],row.width,row.height,installMigration,undefined,{offline:true});
+  try {
+    await freeze(page,row);
+    const {adapter,programs} = await page.evaluate(frame);
+    const actual = await page.evaluate(screenState), setup = await page.evaluate(digest);
+    const state = capturedState(setup,actual,programs);
+    verifyFrame(row,state,programs);
+    const grab = await fetchGrab(page,'canvas');
+    if (state.coastWork !== 0) throw Error('Coast work was not settled before capture');
+    if (errors.length) throw Error(errors.join('\n'));
+    if (grab.width !== row.width || grab.height !== row.height || grab.data.length !== row.width * row.height * 4) throw Error('Invalid canvas readback');
+    const pixel = grab.data;
+    if (!pixel.some((value,i) => i%4 !== 3 && value !== pixel[i%4])) throw Error('Blank or constant frame');
+    return {grab, state, adapter};
+  } finally { await context.close(); }
+}
+const hash = data => crypto.createHash('sha256').update(data).digest('hex');
+function screens(a,b,imageFile) {
+  assert.equal(a.width,b.width); assert.equal(a.height,b.height); assert.equal(a.format,b.format);
+  const metrics=compare(a,b,imageFile,true), pixels=a.width*a.height;
+  return {...metrics, differingRGBA:Math.round(metrics.differing*pixels), percent:100*metrics.differing,
+    exact:Buffer.from(a.data.buffer,a.data.byteOffset,a.data.byteLength).equals(Buffer.from(b.data.buffer,b.data.byteOffset,b.data.byteLength))};
+}
+function show(out, name, {width,height,data}) {
+  const rgb=Buffer.alloc(width*height*3);
+  for (let i=0;i<width*height;i++) for (let c=0;c<3;c++) rgb[i*3+c]=data[i*4+c];
+  fs.writeFileSync(path.join(out,name),png(width,height,rgb));
+}
+function repeated(a,b) {
+  try { assert.deepEqual(a.state,b.state); assert.deepEqual(a.adapter,b.adapter); }
+  catch (error) { throw Error('Same-commit frame setup differs: ' + error.message.slice(0,640)); }
+  const result = screens(a.grab,b.grab);
+  if (!result.exact) throw Error('Same-commit pixels differ: ' + result.differingRGBA + ' pixels (' + result.percent.toFixed(6) + '%)');
+  return hash(a.grab.data);
+}
+function report(out,status) {
+  fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(status,null,2)+'\n');
+  const rows=status.rows.map(row=>{
+    const {id, route, tier, check} = row;
+    if (!check) return '| '+id+' | '+route+' / '+tier+' | '+(row.error ? '失败，见 results.json' : '未执行')+' | 不适用 |';
+    const files=['before','after','diff'].map(tag=>'['+tag+']('+id+'-'+tag+(tag==='diff'?'-canvas':'')+'.png)').join(' · ');
+    return '| '+id+' | '+route+' / '+tier+' | '+(check.exact?'逐字节一致':check.percent.toFixed(6)+'% ('+check.differingRGBA+')')+' | '+files+' |';
+  });
+  fs.writeFileSync(path.join(out,'report.md'),[
+    '# Golden Scenes 画面回归','','基准：\`'+status.base+'\`；候选：\`'+status.candidate+'\`。','',
+    '同一提交先用独立上下文复拍；未证实重复一致的场景不会计入通过。黑色差异图表示一致，绿色表示仅 alpha 差异。','',
+    '| 场景 | 入口 / 档位 | RGBA 差异 | 图片 |','| --- | --- | --- | --- |',...rows,'',
+    ...(status.error ? ['执行中断：见 results.json。',''] : []),
+    '精确帧状态、GPU 识别、差异和失败原因见 results.json。未执行不等于通过。'
+  ].join('\n')+'\n');
+}
+async function main(args) {
+  const config=cli(args);
+  if (config.plan) { console.log(JSON.stringify(config.rows,null,2)); return; }
+  if (config['self-test']) { selfTest(); return; }
+  const base=resolveRef(config.base??'origin/release/next'), candidate=resolveRef(config.candidate??'HEAD');
+  const output=path.join(root,'output/webgpu/golden-scenes');
+  fs.mkdirSync(output,{recursive:true});
+  const out=fs.mkdtempSync(path.join(output,'run-')), temp=fs.mkdtempSync(path.join(os.tmpdir(),'lonelysail-golden-'));
+  const status={base,candidate,rows:config.rows.map(row=>({...row}))}, checkouts=[];
+  report(out,status);
+  let lock,browser;
+  try {
+    const a=buildRevision(temp,base,checkouts), b=base===candidate?a:buildRevision(temp,candidate,checkouts);
+    lock=require('../gpu-lock.cjs').acquireGpuLock('golden-scenes');
+    browser=await require('../browser.cjs').launchBrowser({args:require('./run.cjs').webgpuArgs()});
+    for (const row of status.rows) {
+      lock.touch();
+      try {
+        const aa=await capture(browser,a,row), ab=await capture(browser,a,row);
+        const beforeSHA=repeated(aa,ab);
+        const ba=base===candidate?ab:await capture(browser,b,row);
+        const afterSHA=base===candidate?beforeSHA:repeated(ba,await capture(browser,b,row));
+        const check=screens(aa.grab,ba.grab,path.join(out,row.id+'-diff-canvas.png'));
+        show(out,row.id+'-before.png',aa.grab); show(out,row.id+'-after.png',ba.grab);
+        row.check=check; row.repeat={beforeSHA,afterSHA}; row.state={before:aa.state,after:ba.state}; row.adapter={before:aa.adapter,after:ba.adapter};
+        console.log(row.id + ': ' + check.differingRGBA + ' different pixels (' + check.percent.toFixed(6) + '%)');
+        if (!check.exact && !config['report-only']) process.exitCode=1;
+      } catch (error) {
+        row.error=error.message; process.exitCode=1;
+        console.error(row.id+': '+error.message+'; remaining scenes not run');
+        break;
+      } finally { report(out,status); }
+    }
+  } catch (error) {
+    status.error=error.message; report(out,status); throw error;
+  } finally {
+    try { await browser?.close(); } finally { lock?.release(); }
+    // Only clean up detached checkouts that this command successfully registered.
+    try {
+      for (const {dir,dependenciesLink} of checkouts) {
+        if (dependenciesLink) fs.unlinkSync(dependenciesLink);
+        runGit(['worktree','remove',dir]);
+      }
+      fs.rmdirSync(temp);
+    } finally { console.log('Golden Scenes: '+path.relative(root,path.join(out,'report.md'))); }
+  }
+}
+function selfTest() {
+  assert(matrix.length>=12&&matrix.length<=16);
+  assert.equal(new Set(matrix.map(row=>row.id)).size,matrix.length);
+  assert(matrix.every(row=>scenarios[row.route.replace(/-night$/,'')]&&!row.id.includes('/')));
+  assert.deepEqual(new Set(matrix.map(row=>row.tier)),new Set(Object.keys(quality)));
+  assert.throws(()=>cli(['--scenes=invalid']),/Unknown Golden Scene/);
+  assert.throws(()=>cli(['--scenes=calm-low,calm-low']),/Duplicate scene/);
+  const a={width:2,height:1,format:'rgba8unorm',data:Uint8Array.from([5,4,3,255,0,0,0,255])};
+  const b={...a,data:Uint8Array.from([5,4,3,0,2,0,0,255])};
+  assert.equal(screens(a,a).differingRGBA,0);
+  const image=screens(a,b);
+  assert.equal(image.percent,100);assert.equal(image.exact,false);assert.equal(image.maxAlphaLevels,255);
+  const state={t:10},adapter={architecture:'test'};
+  assert.equal(repeated({grab:a,state,adapter},{grab:a,state,adapter}),hash(a.data));
+  assert.throws(()=>repeated({grab:a,state,adapter},{grab:b,state,adapter}),/Same-commit pixels differ/);
+  assert.throws(()=>repeated({grab:a,state,adapter},{grab:a,state:{t:11},adapter}),/frame setup differs/);
+  for (const row of matrix) {
+    const captured={scene:row.scene, seed:row.seed, clock:row.hour, lightHour:row.hour, clockHeld:true, weather:row.weather, tier:row.tier,
+      size:[row.width,row.height,row.width,row.height], port:row.id==='working-harbour'?'home':'cape',
+      prologueArrived:row.id==='prologue-arrival', undersea:true, camp:true, mirror:true,
+      weatherInputs:{rain:.2}, shipLantern:.8};
+    const submitted=Object.fromEntries([...row.witnesses,'cargo mt'].map(label=>[label,1]));
+    verifyFrame(row,captured,submitted);
+    assert.throws(()=>verifyFrame(row,{...captured,clock:row.hour+.2},submitted),/Ship clock drifted/);
+    assert.throws(()=>verifyFrame(row,{...captured,lightHour:row.hour+.2},submitted),/Lighting was not sampled/);
+    assert.throws(()=>verifyFrame(row,{...captured,scene:'wrong'},submitted),/Wrong scene/);
+    assert.throws(()=>verifyFrame(row,{...captured,tier:'wrong'},submitted),/Wrong weather or active render tier/);
+    for (const label of row.witnesses) assert.throws(()=>verifyFrame(row,captured,{...submitted,[label]:0}),/did not submit/);
+    if (row.id==='working-harbour') assert.throws(()=>verifyFrame(row,captured,{harbour:1,'cargo depth':1}),/cargo did not draw/);
+    if (row.id==='prologue-start') {
+      const setup={weather:{rain:.2},mirror:[1,640,360]};
+      const snapshot=(digest=setup,witness=captured)=>({grab:a,state:capturedState(digest,witness,submitted),adapter});
+      const first=snapshot();
+      assert.equal(first.state.weather,row.weather);
+      assert.equal(first.state.mirror,true);
+      assert.equal(repeated(first,snapshot()),hash(a.data));
+      assert.throws(()=>repeated(first,snapshot({...setup,weather:{rain:.3}})),/frame setup differs/);
+      assert.throws(()=>repeated(first,snapshot({...setup,mirror:[1,320,360]})),/frame setup differs/);
+      assert.throws(()=>repeated(first,snapshot(setup,{...captured,shipLantern:.5})),/frame setup differs/);
+      for (const off of [0,.001,NaN]) {
+        assert.throws(()=>verifyFrame(row,{...captured,weatherInputs:{rain:off}},submitted),/rain or ship lantern/);
+        assert.throws(()=>verifyFrame(row,{...captured,shipLantern:off},submitted),/rain or ship lantern/);
+      }
+    }
+  }
+  console.log('Golden Scenes CPU self-test passed (15 route, clock, tier, native-draw and exact RGBA gates). No GPU frames claimed.');
+}
+main(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});

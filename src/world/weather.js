@@ -1,12 +1,13 @@
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS, SeaRegions, elderBanks, inkSeaMark, sleeperBank } from './geography.js';
 import { glassLagoon, isVoyagePreview } from '../voyage/catalog.js';
-import { gl } from '../render/context.js';
+import { makeTexture, writeTexture } from '../render/gpu.js';
 import { angWrap, clamp, lerp, mix3, smooth, bearingDeg } from '../core/math.js';
 import { SHOWER_INV_WIDTH } from '../shaders/sky.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
 import { S } from '../voyage/state.js';
+import { OVR, rlyehFront } from './weather-presets.js';
 
 // A clear horizon contains only the charted reefs. Regional fog, downpours and
 // storm fronts uncover the offshore fields. This gate also drives the deep-water trace.
@@ -31,6 +32,9 @@ function fbmJ(x, z, s, oct) {
   return t / n;
 }
 const SEED = 7;
+// Weather time advances by 60 units per ship-clock hour and already survives
+// mooring, pauses and old saves. Begin at the existing equinox-like climate.
+const SEASON_LENGTH = 48 * 24 * 60;
 const Field = {
   drift(t) { return [t * 8, t * 13]; },
   // In coordinates travelling with the air mass, a broad cloud shield wraps a narrower rain band.
@@ -185,27 +189,10 @@ const SeaRisk = {
 };
 
 /* ---------------- Weather state ---------------- */
-const rlyehFront = { name: '雾海风涌', f: { storm: .47, cover: .96, fog: .97, calm: .66 } };
-const OVR = [
-  { name: '晴朗', f: { storm: 0, cover: 0.18, fog: 0, calm: 0 } },
-  { name: '无风', f: { storm: 0, cover: 0.35, fog: 0, calm: 1 } },
-  { name: '暴雨', f: { storm: 1, cover: 1, fog: 0, calm: 0, windOffset: -8 } },
-  { name: '浓雾', f: { storm: 0, cover: .52, fog: 1, calm: .27, swellOffset: .43 } },
-  { name: '阴天', f: { storm: .08, cover: .93, fog: 0, calm: 0 } },
-  rlyehFront,
-  { name: '小雨', f: { storm: .49, cover: .72, windOffset: -8 } },
-  { name: '中雨', f: { storm: .61, cover: .84, windOffset: -7.5 } },
-  { name: '大雨', f: { storm: .76, cover: .95, windOffset: -7 } },
-  { name: '雷暴', f: { storm: .86, cover: 1, windOffset: -3, electric: 1 } },
-  { name: '风暴', f: { storm: .64, cover: .96, windOffset: 9, swellOffset: 2.3 } },
-  { name: '大风', f: { storm: 0, cover: .42, windOffset: 11.5 } },
-  { name: '微风', f: { storm: 0, cover: .20, calm: .70 } },
-  { name: '晨间薄雾', f: { storm: 0, cover: .36, fog: .32, calm: .20 } },
-  { name: '雾中长涌', f: { storm:.13, cover:.76, fog:1, calm:.27, windOffset:1.7, swellOffset:.9 } },
-];
+
 const SHELTER_WIND_MAX = 9.5;
 const CALM_WIND = .7; // m/s, upper bound of the calm weather reading
-const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'lightning', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'storm', 'fogA'];
+const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'snow', 'iceSeason', 'solarSeason', 'lightning', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'storm', 'fogA'];
 const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
 const mixClimate = (w, cold, temp, warm) => w < 0.5 ? mix3(cold, temp, w * 2) : mix3(temp, warm, (w - 0.5) * 2);
 const NATURAL_PREVIEW = {amount:0, cover:0, storm:0, fog:0, calm:0, windOffset:0, swellOffset:0, electric:0};
@@ -294,6 +281,19 @@ const Weather = {
       local.cover=Math.max(local.cover,.50*passage+.48*shield);
       local.calm*=1-passage;
     }
+    const latitude=Globe.latitude(z);
+    const season=Math.sin(2*Math.PI*(t % SEASON_LENGTH)/SEASON_LENGTH);
+    const monsoon=season*Math.max(atoll,.73*shoal,.60*tide)*(1-smooth(.31,.59,Math.abs(latitude)));
+    const wet=Math.max(0,monsoon), dry=Math.max(0,-monsoon);
+    // Moisture favours existing cloudy air. Wet months retain clear gaps,
+    // and the dangerous offshore fronts below still cross in either season.
+    const shower=smooth(.22,.68,local.cover);
+    local.storm=local.storm*(1-.57*dry)+wet*(.12+.31*shower);
+    local.cover=lerp(local.cover,.88,wet*(.28+.24*shower))*(1-.36*dry);
+    local.fog=lerp(local.fog,.52,.76*wet*(.35+.65*shower))*(1-.52*dry);
+    local.seasonDeck=Math.abs(monsoon)*.65;
+    local.iceSeason=season*smooth(.49,.71,latitude);
+    local.solarSeason=season;
     for (const bank of elderBanks) {
       const range=Math.hypot(Globe.dx(x-bank.x),z-bank.z);
       if (range<1190) {
@@ -377,7 +377,7 @@ const Weather = {
     m[0]+=free*(.58*mirror+.46*sunset+.83*tide+.55*shoal);
     m[1]+=free*(.58*.34*mirror+.46*.38*sunset+.83*.11*tide+.55*.22*shoal);
     // The deck and the sky see the same succession of local cloud shields.
-    const regionalCover=(1-m[0])*(weights[5]*.86+weights[6]*.82);
+    const regionalCover=(1-m[0])*Math.max(weights[5]*.86+weights[6]*.82,n.seasonDeck);
     m[0]+=regionalCover; m[1]+=regionalCover*n.cover;
     return { ...n, cover: n.cover*(1-m[0])+m[1], storm: n.storm*(1-p.amount)+p.storm,
       calm: n.calm*(1-p.amount)+p.calm, fog: n.fog*(1-p.amount)+p.fog };
@@ -395,7 +395,11 @@ const Weather = {
       o.swell=Math.min(o.swell,.55);
     }
     o.cloud = F.cover;
-    o.rain = smooth(.36, .93, s);
+    const precipitation = smooth(.36, .93, s);
+    o.iceSeason = F.iceSeason*(1-p.amount);
+    o.solarSeason = F.solarSeason*(1-p.amount);
+    o.snow = precipitation*smooth(.18,.86,-o.iceSeason);
+    o.rain = precipitation-o.snow;
     const chargedCloud = (1-p.amount)*smooth(.25,.70,F.frontSeverity)+p.electric;
     o.lightning = chargedCloud * smooth(.45,.92,s) * smooth(.24,.88,o.rain);
     const morning = smooth(4.3, 5.8, h) * smooth(9.8, 7.6, h);
@@ -496,10 +500,7 @@ const WMap = {
     this.data = new Uint8Array(this.N * this.N * 4);
     this.airBytes = new Uint8Array(this.N * this.N * 2);
     this.builtAt = -Infinity;
-    this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, this.N, this.N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.tex = makeTexture({label:'天气图', size:[this.N, this.N], format:'rgba8unorm'});
   },
   build() {
     // Snap the background in air-mass space. Regional extreme fronts remain
@@ -540,8 +541,7 @@ const WMap = {
         D[o+3]=255;
       }
     }
-    gl.bindTexture(gl.TEXTURE_2D, this.tex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, D);
+    writeTexture(this.tex, D, [N, N]);
     this.builtAt=S.wt;
   },
   update() {

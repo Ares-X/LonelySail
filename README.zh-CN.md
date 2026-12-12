@@ -2,15 +2,19 @@
 
 [English](./README.md) · **简体中文** · [日本語](./README.ja.md)
 
-**《孤帆》（LonelySail）是一款可在浏览器免费游玩的 3D 航海游戏。** 你可以掌舵扬帆，自由探索八片相连的海域，在浅湾垂钓，或在港口之间运货、交易和送信。
+**《孤帆》（LonelySail）是一款可在浏览器免费游玩的 3D 航海游戏。** 驶离熟悉的海岸，在风雨与星辰之间自由航行，探索失落的遗迹，也可在无人岛上寻得片刻安宁。
 
 [**启航 · 在浏览器游玩**](https://lonelysail.app/) ｜ [游戏介绍](https://wiki.lonelysail.app/) ｜ [单文件离线版](https://lonelysail.app/download/lonelysail.html) ｜ [航海手册](https://wiki.lonelysail.app/guide/)
 
-[![《孤帆》中挂着红白两面帆的木船驶过落日下的海面](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
+[![《孤帆》中挂着红白两面帆的木船驶过落日下的海面](https://assets.lonelysail.app/media/c761e01d42766fbbd436.webp)](https://lonelysail.app/)
 
 > 一个人，一艘帆船，一片没有尽头般的海。
 
-驶离港口，把船交给风。你可以穿过风暴，在月色下独自远航，也可以在一片清澈的浅湾抛锚垂钓，听海浪拍打船舷，看天色一点点暗下来。
+那些年代久远的海图上，曾经标注着一些如今已不存在的岛屿。
+
+有人说它们沉入了海底，有人说它们从未存在。偶尔，远航归来的水手会带回几件奇怪的东西，却很少愿意讲述自己的经历。
+
+而你即将启航。
 
 ## 实机预告与航行片段
 
@@ -76,6 +80,29 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 下载 [lonelysail.html](https://lonelysail.app/download/lonelysail.html)，用支持 WebGL 2 的浏览器打开。游戏和素材都在这一份 HTML 文件里。进度保存在浏览器中。换设备或在网页版和离线版之间切换时，可通过游戏内的「航海手册」导出和导入存档。
 
 [完整航海手册](./docs/player-guide.md)收录了操船技巧、推荐航线、港口故事和存档迁移步骤。
+
+<!-- lab-benchmarks:start -->
+## 真机性能基准
+
+用局域网测试台（`npm run lab`）实测：练习场景，种子 9848，自动画质，预热 3 秒后采样 20 秒。帧时间是相邻两次出帧的间隔。构建 `07299486, befc9160`（WebGL2 后备候选，PR #606），实测于 2026-12-11。
+
+| 设备 | 硬件 | 浏览器 | 场景 | 后端 | 渲染尺寸 | 帧时间 p50 / p95 / p99 | 帧率 | 结果 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | calm | webgpu | 1920×1080 @2x | 8.3 / 9.3 / 16.7 ms | 117.6 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | calm | webgl2 | 1920×1080 @2x | 8.4 / 17.5 / 25.1 ms | 83.6 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | storm | webgpu | 1920×1080 @2x | 8.3 / 16.7 / 17.3 ms | 106.8 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | storm | webgl2 | 1920×1080 @2x | 9.4 / 25.1 / 31.5 ms | 69.8 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | calm | webgpu | 570×993 @3x | 26.0 / 34.0 / 78.0 ms | 37.0 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | calm | webgl2 | 570×993 @3x | 51.0 / 56.0 / 63.0 ms | 19.5 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | storm | webgpu | 570×993 @3x | 34.0 / 79.0 / 104.0 ms | 27.0 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | storm | webgl2 | 570×993 @3x | 58.0 / 67.0 / 75.0 ms | 17.0 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | calm | webgpu | 1933×1072 @2x | 7.0 / 7.1 / 13.9 ms | 139.8 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | calm | webgl2 | 1933×1072 @2x | 7.0 / 7.1 / 7.4 ms | 143.0 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | storm | webgpu | 1933×1072 @2x | 7.0 / 7.6 / 14.0 ms | 135.9 | pass |
+| razer-igpu | Razer Blade 16, Intel(R) Graphics (integrated) | Edge 159 | calm | webgpu | 1284×717 @2x | 55.7 / 83.4 / 104.2 ms | 19.0 | pass |
+| razer-igpu | Razer Blade 16, integrated GPU | Edge 159 | calm | webgl2 | — | — | — | fail |
+| razer-igpu | Razer Blade 16, integrated GPU | Edge 159 | storm | webgl2 | — | — | — | fail |
+<!-- lab-benchmarks:end -->
 
 ## 关于项目
 

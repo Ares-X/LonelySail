@@ -1,4 +1,4 @@
-import { gl } from './context.js';
+import { beginPass, endPass, generateMips } from './gpu.js';
 import { RT } from './targets.js';
 
 // The water never samples the mirrored scene sharper than the blur its
@@ -13,12 +13,12 @@ function beginMirror(blurLevels) {
   MirrorView.level = +half;
   MirrorView.fbo = half ? RT.mirrorHalf.fbo : RT.mirrorFBO; MirrorView.tex = half ? RT.mirrorHalf.tex : RT.mirrorTex;
   MirrorView.w = half ? RT.mirrorHalf.w : RT.mirrorW; MirrorView.h = half ? RT.mirrorHalf.h : RT.mirrorH;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, MirrorView.fbo); gl.viewport(0, 0, MirrorView.w, MirrorView.h);
+  beginPass(MirrorView.fbo, {clear:[0,0,0,0], depth:1, label:'sceneReflection'});
 }
 
 function finishMirror() {
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, MirrorView.tex); gl.generateMipmap(gl.TEXTURE_2D);
+  endPass();
+  generateMips(MirrorView.tex, 'sceneReflection mips');
 }
 
 export { MirrorView, beginMirror, finishMirror };

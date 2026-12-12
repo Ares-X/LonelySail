@@ -1,13 +1,13 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH || 'playwright');
+const {launchBrowser}=require('./browser.cjs');
 const {qaGamePath}=require('./qa-build.cjs');
 const {waitForVoyageFrame}=require('./game-ready.cjs');
 
 (async()=>{
   const url=pathToFileURL(qaGamePath()).href;
-  const browser=await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome'});
+  const browser=await launchBrowser();
   try {
     const modes=process.argv[2]==='normal' ? [false] : process.argv[2]==='safe' ? [true] : [true,false];
     for(const safe of modes) {
@@ -18,12 +18,12 @@ const {waitForVoyageFrame}=require('./game-ready.cjs');
         await page.goto(url+'?practice&scene=02&seed=9848'+(safe?'&graphics=safe':''),{waitUntil:'commit'});
         await waitForVoyageFrame(page);
         const result=await page.evaluate(()=>{
-          const {RT,gl,RenderResolution,S}=sailQA;
+          const {RT,S}=sailQA;
           sailQA.running=false;
           sailQA.resetVoyageClock();
           const frameStart=performance.now();
-          const live={width:RT.w,height:RT.h,msaa:!!RT.ms,beforeError:gl.getError()};
-          const render=sailQA.render, initial=S.simT, format=sailQA.HAS_FLOAT;
+          const live={width:RT.w,height:RT.h,msaa:!!RT.ms};
+          const render=sailQA.render, initial=S.simT;
           const trace={renders:0,timerProbes:0}, timer=sailQA.seaFrameTimer;
           const read=timer.read;
           sailQA.render=()=>{trace.renders++;};
@@ -34,11 +34,10 @@ const {waitForVoyageFrame}=require('./game-ready.cjs');
             sailQA.render=render;
             timer.read=read;
           }
-          return {...live,...trace,elapsedSimulation:S.simT-initial,format,error:gl.getError()};
+          return {...live,...trace,elapsedSimulation:S.simT-initial,halted:sailQA.runtimeHalted};
         });
         assert.deepEqual(errors,[]);
-        assert.equal(result.beforeError,0);
-        assert.equal(result.error,0);
+        assert.equal(result.halted,false);
         assert.ok(result.elapsedSimulation>.8 && result.elapsedSimulation<1.2,JSON.stringify(result));
         if (safe) {
           assert.ok(result.width*result.height<=854*480 && result.height>=475,JSON.stringify(result));

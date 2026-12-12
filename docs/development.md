@@ -21,11 +21,13 @@
 
 ## 本地检查与复现
 
-游戏源码在 `src/`，图片和字体在 `assets/`。网页与可下载的单文件离线版都由这些源文件生成。目录分工和发布方法见[项目架构](architecture.md)。
+游戏源码在 `src/`，构建从 `assets/` 读取图片、字体、模型和音频。网页与可下载的单文件离线版使用相同的素材。目录分工和发布方法见[项目架构](architecture.md)。
+
+游戏和官网构建根据 `assets.lock.json` 恢复 [LonelySail-Assets](https://github.com/Ares-X/LonelySail-Assets) 发布的正式素材。可提前运行 `npm run assets:prepare` 下载缺失的对象并核对 SHA-256。下载缓存位于 `.cache/asset-blobs/`，之后复用相同内容；恢复的 `assets/` 仅作为本地构建输入。候选素材在[工作室](https://assets.lonelysail.app/)审核。
 
 实机截图、录像和报告写入本地临时目录或 Git 忽略的 `output/`。验收后清理本次生成的文件，需长期参考的资料另存在仓库外。
 
-本地验收使用与 CI 相同的 Node.js 24，或支持内置 SQLite 和 ESM 的更新版本，以及已安装的 Google Chrome。
+本地验收使用与 CI 相同的 Node.js 24，或支持内置 SQLite 和 ESM 的更新版本，以及已安装的 Google Chrome。构建还需要 naga 30.0.2（`cargo install naga-cli --version 30.0.2 --locked`，或 Homebrew 的 `naga`）：它把 WGSL 翻译成 WebGL2 后端用的 GLSL ES 3.00，`npm run check` 同时检查每个模块都能翻译、不超出 WebGL2 保证的纹理数、uniform 块数和 16 KB 块大小。
 
 ```sh
 npm ci
@@ -39,11 +41,13 @@ npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 合入前在本机只跑和改动相关的冒烟：
 
 ```sh
-npm run smoke:changed              # 先构建，再跑最多三个脚本
+npm run smoke:changed              # 按改动构建对应入口，再跑最多三个脚本
 npm run smoke:changed -- --list    # 只看会跑哪些
 ```
 
-它比较当前工作树与分出 `release/next` 时的提交，用 CI 的选择规则（`.github/ci/select-gameplay.cjs`）挑脚本。需要全量时用 `npm run release:verify`。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留），`smoke:changed` 与 `release:verify` 自己取这把锁（目录内 `owner.json` 记录标签、pid、时间），持锁进程已退出或 20 分钟无更新即视为残留并自动清除，`smoke:changed` 总计最多占 10 分钟；手动启动其他浏览器脚本时，在同一条命令里先等：
+它比较当前工作树与分出 `release/next` 时的提交，用 `.github/ci/select-gameplay.cjs` 的选择规则挑脚本。纯 Wiki/OST 改动用独立的 `wiki-smoke.cjs`，不启动航行或观战、不占 GPU 锁；混合改动照跑 Wiki 和游戏，共享或未知路径保留启航用例。PR 的 Source checks 也按同样分流验证独立 Wiki。直接影响两边入口的构建器改动也保留游戏与观战的联动冒烟；正式发布矩阵仍全量检验。
+
+需要全量时用 `npm run release:verify`。`/tmp/lonelysail-gpu-quiet` 目录存在表示有人正在精确计时（超过 30 分钟的视为残留），`smoke:changed` 与 `release:verify` 自己取这把锁（目录内 `owner.json` 记录标签、pid、时间），持锁进程已退出或 20 分钟无更新即视为残留并自动清除，`smoke:changed` 总计最多占 10 分钟；手动启动其他浏览器脚本时，在同一条命令里先等：
 
 ```sh
 while [ -d /tmp/lonelysail-gpu-quiet ]; do sleep 30; done; npm test -- deck-cargo
@@ -79,7 +83,6 @@ node tools/sail-audio-smoke.cjs
 node tools/helm-trial-smoke.cjs
 node tools/directional-sailing-smoke.cjs
 node tools/gust-handling-smoke.cjs
-node tools/coastal-relief-smoke.cjs
 
 # 垂钓与港务
 node tools/fishing-smoke.cjs
@@ -105,13 +108,32 @@ node tools/shipyard-smoke.cjs
 node tools/naturalist-smoke.cjs
 ```
 
+### 局域网真机测试（Test Lab）
+
+在 Mac 上 `npm run lab:serve` 启动 hub。它把当前工作树（含未提交修改）的 QA 构建经局域网 https 提供给真机，不需要推送或部署。局域网不做任何鉴权；https 只因 WebGPU 需要安全上下文，证书在 `output/test-lab/cert/` 自动生成。
+
+设备各自只需设置一次：
+
+- Windows：PowerShell 运行 `iex (curl.exe -sk https://<Mac 的局域网 IP>:38810/lab/windows.ps1 | Out-String)`。脚本让本用户信任 lab 证书（Windows 会问一次），用独立配置启动 Chrome 打开接任务页；有 Edge 时同时用 Edge 以“节能”GPU 首选项打开 `<名字>-igpu`，测笔记本的核显；两个页面共用一把锁，不会同时测。先设 `$LabDevice='名字'` 可改设备名，设 `$LabAtLogon=1` 则登录时自动启动。
+- iPhone / Android：浏览器打开 `https://<Mac 的局域网 IP>:38810/lab?device=iphone`，越过证书提示后点“开始接任务”，屏幕保持常亮。
+
+Agent 自己调度：
+
+```bash
+npm run lab -- devices
+npm run lab -- run --device all --scenario calm,storm --backend webgpu,webgl2 --seconds 20
+npm run lab -- status <runId>
+npm run lab -- stop <runId>
+```
+
+设备首次连上或掉线后重新连上时，hub 自动给它排一轮 calm、storm × WebGPU、WebGL2 各 20 秒（`LAB_ON_CONNECT=off` 关闭）。每台设备同一时间只跑一项（按设备名取 `tools/gpu-lock.cjs` 的锁），不同设备并行。结果写到 `output/test-lab/<runId>/result.json`：构建 SHA、是否有未提交修改、QA 构建哈希，以及每项的设备、浏览器、请求与实际后端、GPU、渲染尺寸、启动与管线时间、帧间隔分布（与 `performance-baseline.cjs` 同一套采样和统计）和错误。实际后端与请求不符记 `blocked`，超时、掉线和取消各自标明，只有 `pass` 算通过。要测别的分支（如待合并 PR 的工作树），启动时设 `LAB_GAME_ROOT=<那个检出>`，hub 改用它的 QA 构建并记录它的 SHA。目前设备页能自行布置的场景是不需要键盘步骤的练习场景（如 `calm`、`storm`、`storm-night`）。
+
+
 ### 近岸涌浪与船体水高
 
 月门岩（航线 06）和三针礁（航线 07）的第一组长涌浪随海床变浅而减速、缩短波长，浪线绕向岬角两侧。两岛使用本身的测深数据。水面网格、反射法线、岸边白水、飞沫和船体共享变化后的水面。其他波组以及原有水平水粒子运动继续驱动船体和尾流。
 
 每处 64×64 的传播场以入射平面波为边界，解有限水深色散关系和二维首达相位。较浅水域的群速度决定浅化增益，前方浅滩限制可传递的振幅。越过岬角后，直达能量减弱，两侧早到的浪仍可进入背风水面。这是首达近似，未模拟干涉、反射和完整绕射。同一套场在沿岸流式任务的时间预算内逐行构建，海上航行期间重复使用，缓存固定为两个 CPU 场与一张双层 GPU 纹理。
-
-`npm test -- shore-propagation` 在离线入口检查两个地点的海面顶点、船体水高、浮动原点及三档实际水面网格。使用 `node tools/shore-propagation-profile.cjs --baseline=/绝对路径/main.html --site=arch --visuals`，可以固定机位对比两版正常游戏、记录逐帧时间并生成动态录像。候选版本默认从当前源码生成。基准文件可使用相同探针格式的独立诊断构建。旧版正式 HTML 请用其对应提交的取样工具。
 
 ### 深水破浪
 

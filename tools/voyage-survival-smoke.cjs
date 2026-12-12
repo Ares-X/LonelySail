@@ -227,6 +227,17 @@ async function warningAndCasualty(page,other,balance) {
   await page.evaluate(()=>sailQA.VoyageSurvival.refresh());
   assert.doesNotMatch(await page.locator('#voyage-danger').textContent(),/退出船钓/);
   await capture(page,'incoming-wave');
+  // A flooding hold can sink the ship, so it shares the urgent band and survives view mode.
+  const flooded=await page.evaluate(()=>{
+    const S=sailQA.VoyageSurvival, saved=S.flood;
+    S.flood=.3; sailQA.byId('hud').classList.add('hud-hidden'); S.refresh();
+    const band=sailQA.byId('voyage-danger'), shown={visible:!band.hidden,text:band.textContent,lines:band.dataset.lines,
+      gauge:sailQA.byId('voyage-waterline').textContent};
+    S.flood=saved; sailQA.byId('hud').classList.remove('hud-hidden'); S.refresh();
+    return shown;
+  });
+  assert.ok(flooded.visible && /船舱进水 30%/.test(flooded.text) && flooded.lines==='2' && !/进水/.test(flooded.gauge),
+    'Flooding joins the crest warning in the urgent band: '+JSON.stringify(flooded));
 
   const accident=await page.evaluate(()=>{
     const original=sailQA.SeaRisk.encounter;

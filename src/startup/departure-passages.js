@@ -8,10 +8,60 @@
     {hour:10.6,period:'上午',weather:'暴雨'}
   ];
   const formatDeparturePassage=passage=>passage.period+' · '+passage.weather;
+  const pick=items=>items[Math.floor(Math.random()*items.length)];
+  // Two shuffle bags, without repeats within a round or across its boundary.
+  const departureLines=[["岸上的灯火渐渐远去。","没有非去不可的地方，也不必急着归来。"],["海图上还有许多空白。","趁风还在，去看看远处的海。"],["海图上有些地方没有名字。","偶尔，归来的水手也不愿谈起它们。"],["远处的灯塔守着归港的船。","再往外，便是你未曾见过的海。"],["天地辽阔，此身如舟。"],["群星不知我们的命运。","不息之海上，仍有一盏孤灯。"]];
+  const loadingLines=["老水手说，有些岛屿只有在退潮时才能登上。","海上的夜晚，比陆地上的夜晚更长。","老水手从不凭一张海图判断一片陌生的海。","从远方看去，每一盏灯都像是故乡。","沉船上的钟，已经许多年没有响过。","暴风雨过后，岸边偶尔会出现一些不属于这里的东西。","有时，一封未能送达的信比一箱黄金更重要。","海风会吹散船上的盐霜，却吹不散远航的念头。","并非每一段航程都值得写进航海日志。","群星不知我们的命运，海上仍有一盏孤灯。"];
+  function copyRotation(lines, element) {
+    let remaining=[], last;
+    return ()=>{
+      if (!remaining.length) remaining=lines.slice();
+      last=pick(remaining.filter(line=>line!==last));
+      remaining=remaining.filter(line=>line!==last);
+      const span=document.createElement('span');
+      for (const [index,line] of (Array.isArray(last)?last:[last]).entries()) {
+        if (index) span.append(document.createElement('br'));
+        span.append(line);
+      }
+      element.replaceChildren(span);
+    };
+  }
+  const showIntro=copyRotation(departureLines,document.getElementById('departure-intro'));
+  const showLoading=copyRotation(loadingLines,document.getElementById('boot-quote'));
+  showIntro();
+  showLoading();
+
+  // The visible loading card can outlive the harbour preview (including direct
+  // scene links and early castoff). Never change weather or progress from this timer.
+  let copyTimer;
+  const loadingCard=()=>bootRoot.matches('[data-direct-voyage],[data-departing]');
+  function scheduleCopy() {
+    clearTimeout(copyTimer);
+    if (bootRoot.dataset.boot!=='loading') {
+      copyObserver.disconnect();
+      document.removeEventListener('visibilitychange',scheduleCopy);
+      window.removeEventListener('pagehide',pauseCopy);
+      window.removeEventListener('pageshow',restoreCopy);
+      return;
+    }
+    if (document.hidden || (!loadingCard() && bootRoot.hasAttribute('data-scene-presented'))) return;
+    copyTimer=setTimeout(()=>{
+      (loadingCard()?showLoading:showIntro)();
+      scheduleCopy();
+    },11000);
+  }
+  function pauseCopy() { clearTimeout(copyTimer); }
+  function restoreCopy(event) { if (event.persisted) scheduleCopy(); }
+  const copyObserver=new MutationObserver(scheduleCopy);
+  copyObserver.observe(bootRoot,{attributes:true,attributeFilter:['data-boot','data-departing','data-direct-voyage','data-scene-presented']});
+  document.addEventListener('visibilitychange',scheduleCopy);
+  window.addEventListener('pagehide',pauseCopy);
+  window.addEventListener('pageshow',restoreCopy);
+  scheduleCopy();
+
   if (bootRoot.hasAttribute('data-direct-voyage') || bootQuery.has('practice') || bootQuery.has('mark') || location.hash)
     return;
   const all=departurePassages.map((_,index)=>index);
-  const pick=items=>items[Math.floor(Math.random()*items.length)];
   const seed=bootQuery.get('seed'), seeded=seed!==null && /^\d{1,10}$/.test(seed) && Number(seed)<=0xffffffff;
   const key=voyageStoragePrefix+'departure-scenes';
   // A shared origin remembers openings across tabs. If storage is unavailable,
@@ -61,6 +111,7 @@
     remaining=remaining.filter(i=>i!==current);
     remember(readHistory().openings,current);
     show();
+    showIntro();
     document.dispatchEvent(new Event('departurepassagechange'));
     schedule();
   }

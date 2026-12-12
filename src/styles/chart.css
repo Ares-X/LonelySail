@@ -88,20 +88,18 @@
 #quay-reply small{display:block;color:#eed5a5;font:12px/1.45 var(--sans)}
 #hud.fishing-active #quay-reply{display:none}
 #sail-orders:has(#quay-deliver:not([hidden]),#quay-reply:not([hidden])) #toast[data-kind=landmark]{display:none}
-@media(max-width:760px), (max-height:440px){
-  #sail-orders:has(#quay-deliver:not([hidden]),#quay-reply:not([hidden])) #toast{position:static;transform:none;justify-self:start}
-}
-#help{width:min(760px,calc(100vw - 40px));height:min(600px,calc(100dvh - 58px));overflow:hidden;background:#f1ede1;color:#263f49;border-color:#758286}
+/* Same frame as the harbour office: dark instrument surround, the manual page is paper. */
+#help{width:min(780px,calc(100vw - 40px));height:min(620px,calc(100dvh - 58px));overflow:hidden;background:#0b1f26f2;color:#263f49;border:1px solid var(--hud-line);border-radius:8px;box-shadow:0 24px 60px #03101580}
 #help[open]{display:grid;grid-template:auto minmax(0,1fr) / 148px minmax(0,1fr)}
-#help .panel-head{grid-column:1/-1;background:#142d39;color:#f7edd8;padding:12px 18px;border:0}
-#help .panel-close,#fish-book .panel-close{width:42px;min-height:42px;color:#faf1df;border:1px solid #9ca8a766;border-radius:5px}
-#help-tabs{display:flex;flex-direction:column;gap:4px;padding:12px 10px;background:#1a323e;border-right:1px solid #11242f}
-#help-tabs button{display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 10px;border:1px solid transparent;border-radius:4px;background:transparent;color:#dfedef;font:550 14px var(--sans);text-align:left}
-#help-tabs button:hover{background:#263f4c}
-#help-tabs .icon{width:18px;height:18px;color:#a8bec1}
-#help-tabs button[aria-pressed=true]{color:#fff1c9;background:#314955;border-color:#b99e6a66;box-shadow:inset 2px 0 #e3bd7c}
-#help-tabs button[aria-pressed=true] .icon{color:#f4ce91}
-#help-body{min-height:0;padding:6px 22px 20px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;font:14px/1.65 var(--sans);background:linear-gradient(115deg,#f9f5e9,#f0eadb)}
+#help .panel-head{grid-column:1/-1;min-height:60px;padding:8px 10px 8px 20px;background:transparent;color:var(--hud-ink);border:0;border-bottom:1px solid var(--hud-line)}
+#help .panel-head h2{font:600 24px/1.2 var(--serif);letter-spacing:.08em;margin:0}
+#help-tabs{display:flex;flex-direction:column;gap:4px;padding:14px 10px;background:transparent}
+#help-tabs button{display:flex;align-items:center;gap:10px;min-height:40px;padding:7px 10px;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--hud-ink);font:500 14px var(--sans);text-align:left}
+#help-tabs button:hover{background:#f6efdf0f}
+#help-tabs .icon{width:18px;height:18px;color:var(--hud-dim)}
+#help-tabs button[aria-pressed=true]{color:var(--hud-brass);background:#f6efdf12;border-color:transparent;box-shadow:inset 2px 0 var(--hud-brass)}
+#help-tabs button[aria-pressed=true] .icon{color:var(--hud-brass)}
+#help-body{min-height:0;margin:10px 10px 10px 0;border-radius:4px;padding:6px 22px 20px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;font:14px/1.65 var(--sans);background:linear-gradient(115deg,#f9f5e9,#f0eadb)}
 #help h3{display:flex;align-items:center;gap:9px;margin:16px 0 6px;padding-top:12px;border-top:1px solid #d7cdb8;color:#263f49;font:600 17px/1.35 var(--serif)}
 #help h3:first-child,#help .manual-station+h3{border-top:0}
 #help h3 .icon{width:19px;height:19px;color:#84714a}
@@ -126,6 +124,8 @@
 #help .setting-row>select{grid-column:2/-1;width:100%}
 #camp-audio-options label{display:flex;align-items:center;gap:6px;font-weight:500;white-space:nowrap;justify-self:end}
 #music-toggle{width:100%}
+#help #music-toggle[aria-pressed=false]{background:transparent;color:#284c56;box-shadow:inset 0 0 0 1px #8a9a98}
+.setting-value{margin-left:10px;color:#6b6a5e;font:500 13px var(--sans);font-variant-numeric:tabular-nums}
 #qual:disabled{opacity:.45}
 #graphics-recovery-note{margin-top:12px!important;padding:10px 12px;border-left:3px solid #a6552c;background:#f4ded0;color:#6e3423}
 .manual-backup:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}#save-status:empty{display:none}
@@ -134,8 +134,9 @@
   #help[open]{grid-template:auto auto minmax(0,1fr) / minmax(0,1fr)}
   #help-tabs{flex-direction:row;gap:2px;padding:4px 6px;border:0}
   #help-tabs button{flex:1;min-width:0;min-height:44px;justify-content:center;gap:5px;padding:4px 2px;font-size:13px}
-  #help-tabs button[aria-pressed=true]{box-shadow:inset 0 -2px #e3bd7c}
-  #help-body{padding:2px 14px 15px}
+  #help-tabs button[aria-pressed=true]{box-shadow:inset 0 -2px var(--hud-brass)}
+  #help .panel-head{min-height:56px;padding:6px 8px 6px 16px}
+  #help-body{margin:0 6px 6px;padding:2px 14px 15px}
   .setting-row{grid-template-columns:minmax(0,1fr) minmax(0,150px)}
   .setting-row>#music-toggle{grid-column:2}
 }
@@ -175,12 +176,11 @@
   #chart-detail{padding-top:5px;margin-top:4px}#chart-detail h3{font-size:19px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-#fleet{width:860px;color:#253d44;background:#f2eee3;border:1px solid #748284;border-radius:9px;overflow:hidden}
+#fleet{width:860px;color:#253d44;background:#f2eee3;overflow:hidden}
 #fleet[open]{display:flex;flex-direction:column}
-#fleet .panel-head{flex:none;gap:10px;padding:10px 18px;background:#142d39;color:#f7efdc;border:0}
+#fleet .panel-head{flex:none;gap:10px;padding:10px 18px}
 #fleet .panel-head>.icon{width:26px;height:26px;color:#d9be87}
 #fleet .panel-head h2{flex:1;margin:0;font:600 22px/1.35 var(--serif);letter-spacing:.09em}
-#fleet .panel-close{min-height:44px;width:44px;border:1px solid #9ca8a766;color:#f4e9d3;border-radius:5px}
 #fleet-identity{flex:none;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto;align-items:end;gap:7px;padding:9px 14px;border-bottom:1px solid #c4c4b6;background:#e6ebe4}
 #fleet-identity label{display:grid;gap:3px;font:600 12px var(--sans)}
 #fleet-identity :is(input,select,button){width:100%;min-width:0;min-height:44px;padding:5px 8px;border:1px solid #899d97;border-radius:5px;background:#faf8ef;color:#253d44;font:500 14px var(--sans)}

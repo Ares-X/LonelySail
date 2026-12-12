@@ -1,0 +1,41 @@
+[
+  {"id": "sail-on-lone-sail", "title": "Sail On, Lone Sail", "seconds": 270.984, "note": {"zh-CN": "游戏主主题歌、最终章节、制作人员名单。", "en": "The main theme, final chapter and end credits.", "ja": "メインテーマ、最終章、スタッフロール。"}, "titleZh": "孤帆远航", "kind": "vocal", "motif": "sail-on-lone-sail",
+    "lyrics": [
+      "[Intro]",
+      "[Verse 1]\nI still hold your chart where the sea soaked the lines\nAll faded with salt and the years in my hand\nYou left on a tide when the fog hid the pines\nA white sail dissolving away from the land",
+      "[Chorus]\nSail on, lone sail, into the gray\nOld lighthouse burning by the foam\nSome wait on shore, some drift away\nWhere deep tides call the lost ones home\nThough fog may hide what lies before\nWe turn to the wind, and sail once more",
+      "[Verse 2]\nFar out past the reef where the sunken hulls lie\nWith no living tongue left to speak a lost name\nOld stars slip away from the edge of the sky\nAnd tides pull the keel that no compass can tame",
+      "[Chorus]\nSail on, lone sail, into the gray\nOld lighthouse burning by the foam\nSome wait on shore, some drift away\nWhere deep tides call the lost ones home\nThough fog may hide what lies before\nWe turn to the wind, and sail once more",
+      "[Interlude]",
+      "[Verse 3]\nWhen moonlight lies still on the glass of the deep\nA low whisper stirs in the dark far below\nOld currents keep watch over things in their sleep\nAnd sing through the oak of a world none can know",
+      "[Bridge]\nI know not what harbor awaits at the end\nNor if these cold waters will give back our dead\nYet open the canvas, let night breezes bend\nThe sea is our cradle, our grave, and our bed",
+      "[Chorus]\nSail on, lone sail, into the gray\nOld lighthouse burning by the foam\nSome wait on shore, some drift away\nWhere deep tides call the lost ones home\nThough fog may hide what lies before\nWe turn to the wind, and sail once more",
+      "[Outro]\nSail on, lone sail, into the gray\nOld lighthouse glowing by the foam\nI turn my helm and slip away\nTo follow the wind, and sail out alone"
+    ]
+  },
+  {"id": "sail-on-lone-sail-instrumental", "title": "Sail On, Lone Sail (Instrumental)", "titleZh": "孤帆远航·器乐版", "seconds": 272.904, "kind": "instrumental", "motif": "sail-on-lone-sail", "note": {"zh-CN": "游戏首页、序章、章节过渡。", "en": "Title screen, prologue and transitions between chapters.", "ja": "タイトル画面、序章、章と章のあいだ。"}},
+  {"id": "the-restless-main", "title": "The Restless Main", "seconds": 199.992, "titleZh": "不息之海", "note": {"zh-CN": "航海者情感、离别、雨中灯塔。", "en": "A sailor’s longing, a farewell and a lighthouse in the rain.", "ja": "船乗りの思い、別れ、雨の中の灯台。"}, "kind": "vocal",
+    "lyrics": [
+      "[Intro]",
+      "[Verse 1]\nThe oak keel has strained for the open sea\nTo cast off our lines in the bitter air\nUnfurl the tall sails where the night winds flee\nA compass of brass and a salt-woven prayer",
+      "[Chorus]\nYou call my name through the dawning\nCold taste of the brine, cedar and rain\nWhite canvas torn, dark waters storming\nOne lantern burns on the restless main",
+      "[Verse 2]\nThe gale I will ride through the blackened squall\nWith shrouds singing sharp as the timbers bend\nThough waves climb the prow like a freezing wall\nI hold to the helm till the wild skies mend",
+      "[Chorus]\nYou call my name through the dawning\nCold taste of the brine, cedar and rain\nWhite canvas torn, dark waters storming\nOne lantern burns on the restless main",
+      "[Interlude]",
+      "[Verse 3]\nNo star in the heavens can name our fate\nNor tell if the wind brings us home at last\nYet still for the gleam on the tide I wait\nWith a heart lashed fast to a weathered mast",
+      "[Chorus]\nYou call my name through the dawning\nCold taste of the brine, cedar and rain\nWhite canvas torn, dark waters storming\nOne lantern burns on the restless main",
+      "[Outro]\nOne lantern burns on the restless main\nCold taste of the brine, cedar and rain 这个能用吗？我朋友之前帮我做过一个"
+    ]
+  },
+  {"id": "tides-of-the-nameless", "title": "Tides of the Nameless", "seconds": 177.45, "titleZh": "无名之潮", "note": {"zh-CN": "克苏鲁主线、世界真相。", "en": "The Cthulhu storyline and the truths it uncovers.", "ja": "クトゥルフをめぐる物語と、明らかになる世界の真相。"}, "kind": "vocal"},
+  {"id": "salt-and-the-setting-sun", "title": "Salt and the Setting Sun", "seconds": 179.775, "titleZh": "海盐与落日", "note": {"zh-CN": "黄昏、海上落日。", "en": "Dusk and the sun setting over the sea.", "ja": "夕暮れ、海に沈む太陽。"}, "kind": "instrumental"},
+  {"id": "the-candlelit-cabin", "title": "The Candlelit Cabin", "seconds": 179.331, "titleZh": "烛光船舱", "note": {"zh-CN": "船舱、露营、休憩。", "en": "The cabin, camp and moments of rest.", "ja": "船室、野営、ひと息つく時間。"}, "kind": "instrumental"},
+  {"id": "stars-below-the-surface", "title": "Stars Below the Surface", "seconds": 180.532, "titleZh": "海下星辰", "note": {"zh-CN": "星空、极光、荧光海。", "en": "Starfields, auroras and bioluminescent seas.", "ja": "星空、オーロラ、青く光る海。"}, "kind": "instrumental"},
+  {"id": "the-bronze-beneath-the-tide", "title": "The Bronze Beneath the Tide", "seconds": 178.573, "titleZh": "潮下青铜", "note": {"zh-CN": "沉没神殿、远古遗迹。", "en": "A sunken temple and ancient ruins.", "ja": "海に沈んだ神殿、古代の遺跡。"}, "kind": "instrumental"},
+  {"id": "salt-and-splintered-wood", "title": "Salt and Splintered Wood", "seconds": 180.48, "titleZh": "海盐与碎木", "note": {"zh-CN": "极端风暴、绝境航行。", "en": "Extreme storms and voyages on the brink.", "ja": "猛烈な嵐、絶体絶命の航海。"}, "kind": "instrumental"},
+  {"id": "sails-against-the-horizon", "title": "Sails Against the Horizon", "seconds": 178.155, "titleZh": "向着天际扬帆", "note": {"zh-CN": "首次远洋、新海域探索。", "en": "The first open-ocean crossing and the discovery of new waters.", "ja": "初めての外洋航海、新たな海域の探索。"}, "kind": "instrumental"},
+  {"id": "rite-of-the-sunless-sea", "title": "Rite of the Sunless Sea", "seconds": 178.73, "titleZh": "无日之海的祭仪", "note": {"zh-CN": "古神降临、重大异常遭遇。", "en": "The arrival of an old god and encounters with the uncanny.", "ja": "古き神の降臨、重大な異変との遭遇。"}, "kind": "instrumental"},
+  {"id": "the-harbor-lantern", "title": "The Harbor Lantern", "seconds": 177.528, "titleZh": "港湾灯火", "note": {"zh-CN": "归港、久别重逢。", "en": "Returning to port and seeing someone after a long time.", "ja": "帰港、長い別れのあとの再会。"}, "kind": "instrumental"},
+  {"id": "anchor-at-daybreak", "title": "Anchor at Daybreak", "seconds": 181.995, "titleZh": "黎明之锚", "note": {"zh-CN": "日出、风暴后的放晴。", "en": "Sunrise and clear skies after a storm.", "ja": "日の出、嵐のあとの晴れ間。"}, "kind": "instrumental"},
+  {"id": "the-quiet-latitude", "title": "The Quiet Latitude", "seconds": 176.588, "titleZh": "静海纬线", "note": {"zh-CN": "特别远航、自由与宁静。", "en": "A rare cue for free voyages and the stillness of the open sea.", "ja": "特別な遠洋航海、自由と静けさ。"}, "kind": "instrumental"}
+]

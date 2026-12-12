@@ -2,14 +2,13 @@ import { Boat } from '../vessels/boat-state.js';
 import {
   Globe, SeaRegions, devilReef, distantSeaWeights, nearSeaWeights, sleeperBank, tabletSite
 } from '../world/geography.js';
-import { gl } from './context.js';
 import { smooth } from '../core/math.js';
-import { setU } from './webgl.js';
+import { bindBlock, bindTexture, makeBuffer, setU } from './gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { Field, WMap, Weather } from '../world/weather.js';
 import { PR } from './programs.js';
-import { showerCapture } from './static-targets.js';
+import { cloudNoise, reflectionTex, showerCapture, showerDepth, showerLight } from './static-targets.js';
 import { RT } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
@@ -36,10 +35,10 @@ function common(P, eye=Cam.pos) {
     setU(P,'uCloudAxes',[a[0],a[1],b[0],b[1]]);
   }
   setU(P, 'uStratus', Sky.stratus); setU(P,'uPineDawn',Sky.pineDawn);
-  if(P.u.uShower) gl.uniform4fv(P.u.uShower,Weather.showers);
-  if(P.u.uShowerLight){
-    gl.uniform1i(P.u.uShowerLight,12); gl.uniform1i(P.u.uShowerDepth,13);
-    gl.uniform1fv(P.u.uShowerBlend,showerCapture.blend);
+  setU(P,'uShower',Weather.showers);
+  if(P.u.uShowerBlend){
+    bindTexture(P,'uShowerLight',showerLight); bindTexture(P,'uShowerDepth',showerDepth);
+    setU(P,'uShowerBlend',showerCapture.blend);
     setU(P,'uShowerReady',+showerCapture.ready);
     const offset=Math.hypot(eye[0]-Boat.x,eye[2]-Boat.z);
     setU(P,'uNearestShower',Math.max(0,(Weather.nearestShower??32000)-offset));
@@ -65,9 +64,7 @@ function common(P, eye=Cam.pos) {
   setU(P, 'uCamMap', [ax-drift[0]-WMap.cx, az-drift[1]-WMap.cz]); setU(P, 'uMapSize', WMap.size);
   setU(P, 'uWeatherMix', Weather.skyMix); setU(P, 'uWeatherEye', [eye[0]-Boat.x, eye[1], eye[2]-Boat.z]);
   const PER = 32 * 1024; setU(P, 'uCloudOrigin', [((ax % PER) + PER) % PER, ((az % PER) + PER) % PER]);
-  if (P.u.uWMap) gl.uniform1i(P.u.uWMap, 3);
-  if (P.u.uSkyReflection) gl.uniform1i(P.u.uSkyReflection, 4);
-  if (P.u.uCloudNoise) gl.uniform1i(P.u.uCloudNoise, 7);
+  bindTexture(P,'uWMap',WMap.tex); bindTexture(P,'uSkyReflection',reflectionTex); bindTexture(P,'uCloudNoise',cloudNoise);
 }
 
 const BIO = [0.15, 0.75, 1.0];
@@ -78,12 +75,8 @@ function bindWindPatches(programs){
     const {base,shear}=windPatch(8*x,8*z,0);
     field[64*z+x]=(Math.round(32767*base)&65535)|(Math.round(32767*shear)<<16);
   }
-  const buffer=gl.createBuffer();
-  gl.bindBuffer(gl.UNIFORM_BUFFER,buffer);
-  gl.bufferData(gl.UNIFORM_BUFFER,field,gl.STATIC_DRAW);
-  for(const {p} of programs)gl.uniformBlockBinding(p,gl.getUniformBlockIndex(p,'WindPatches'),4);
-  gl.bindBufferBase(gl.UNIFORM_BUFFER,4,buffer);
-  gl.bindBuffer(gl.UNIFORM_BUFFER,null);
+  const buffer=makeBuffer(field,'uniform');
+  for(const P of programs)bindBlock(P,'WindPatches',buffer);
 }
 
 export { BIO, bindWindPatches, common, inactiveStrike };

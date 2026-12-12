@@ -1,66 +1,101 @@
 <header class="article-head">
   <h1>开发日志</h1>
-  <p>一条鱼的斑纹、一座岛的火光，还有点下「启航」的那一刻。这些细节是怎么做进《孤帆》的？</p>
+  <p>开发过程中的记录，新的在上。标“仅预生产”的内容还没有发到正式版。</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="webgpu">
+    <p class="article-meta"><time datetime="2026-12-10">2026 年 12 月 10 日</time> · 渲染 · 仅预生产</p>
+    <h2 id="webgpu">渲染迁到 WebGPU</h2>
+    <p>渲染整体换成了原生 WebGPU（<a href="https://github.com/Ares-X/LonelySail/pull/474">#474</a>）。57 个着色器程序全部改走 WebGPU，游戏里不再创建 WebGL 上下文。three.js 只留下读模型和数学库。</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/issues/152">#152</a> 原来的计划是留着 WebGL2 当回退，后来改为只保留一条渲染路径。不支持 WebGPU 的浏览器只会看到一段说明和刷新按钮，无法进入游戏。</p>
+    <p>着色器先用工具一次性从 GLSL 机器翻译成 WGSL（glslang → spirv-opt → naga，再打几处补丁），<code>src/shaders</code> 里的旧 GLSL 从 9433 行剩下 45 行。机器翻出来的代码基本没法读，所以接着把海面、天空、陆地、船、索具和后处理这几块改成手写维护的 WGSL（#492–#502）。</p>
+    <p>切换后最先遇到的问题是冷启动：新玩家第一次打开，要等约 14 秒才见到画面，进度条停在 95% 不动。查下来是一个异闻场景的三条管线，片元代码约 370 KB，每条要编 10 到 14 秒，其余一百来条加起来不到 3 秒。这三条只在那个场景用得到，就改成首帧之后在后台编，冷启动降到约 3 秒（<a href="https://github.com/Ares-X/LonelySail/pull/498">#498</a>）。</p>
+    <p>另外几项：自动画质记住每块显卡上次稳定在哪一档，启动不再从最高档一路往下试（#525）；云、大气和天光改成半分辨率计算，日月星和流星留在全分辨率，2K 高档整帧耗时变成原来的 0.85 到 0.93 倍（#527）。现在 2K 高档每帧 11 到 14 毫秒，大头还是像素着色（<a href="https://github.com/Ares-X/LonelySail/issues/521">#521</a>）。</p>
+    <p>尚未解决的问题：iOS 18.6.2 的 Safari 上，港口的片元着色器编译失败（<a href="https://github.com/Ares-X/LonelySail/issues/506">#506</a>）；Safari 开 4 倍多重采样时，船和天空两项就要约 30 毫秒（#488）；Windows 核显还没在报问题的那台机器上复测（<a href="https://github.com/Ares-X/LonelySail/issues/298">#298</a>）。核显验收通过前，这批改动不会发到正式版。</p>
+  </section>
+  <section aria-labelledby="prologue-night">
+    <p class="article-meta"><time datetime="2026-12-10">2026 年 12 月 10 日</time> · 序章 · 仅预生产</p>
+    <h2 id="prologue-night">序章的雨夜画面</h2>
+    <p>开场方向在 12 月 8 日定下：一条简陋的小木船，雨大风大，船晃得厉害，但还不到风暴。玩家自己掌舵，顶着浪往不远处的灯塔开，最后靠港。中间不给任务清单，灯塔本身就是目标（<a href="https://github.com/Ares-X/LonelySail/issues/322">#322</a>）。</p>
+    <p>画面分五步做：先把时间固定在雨夜，暴风雨的云底在夜里保留一点微光，避免全黑（#503）；大雨里有一半会带雷电（#505）；灯塔点灯后两道对开的光束 12 秒转一圈，雨雾里看得见，晴夜看不见（#509）；光束扫过时海面跟着亮，照出浪面、浪沫和一条通到灯塔的光路（#514）；最后让船灯和光束照亮穿过它们的雨丝和船头浪花（#531）。</p>
+    <p>光束一开始用 48 个点拼，从侧面看像一串珠子，加到 160 个点才连成一道光。总亮度按每个点占的长度分，所以点数变了亮度不变。</p>
+    <p>现在序章还是一个单独的试航页面，可以在<a href="https://lonelysail-staging.pages.dev/?practice=prologue&amp;scene=rain-lighthouse">预生产</a>上开。新存档还没接上它，靠港以后的剧情也还没写。</p>
+    <p>12 月 9 日还撤掉了一批之前批量生成的剧情任务：跑腿、定点采样、回港核档之类，对白也很生硬。这两个 PR（#365、#369）没有合入，已关闭。《第九盏灯》的故事骨架留着，剧情重新写。</p>
+  </section>
+  <section aria-labelledby="start-menu">
+    <p class="article-meta"><time datetime="2026-12-10">2026 年 12 月 10 日</time> · 启动页 · 仅预生产</p>
+    <h2 id="start-menu">启动页的四个入口</h2>
+    <p>以前只要有存档，打开游戏就直接开船，启动页没有机会出现。<a href="https://github.com/Ares-X/LonelySail/issues/422">#422</a> 把它改成四项：继续游戏、开始新游戏、自由模式、硬核模式。</p>
+    <p>第一步是分存档位（#517）。剧情、硬核、自由模式各用各的存档，互不影响。剧情档的库名和键名没动，旧存档不用迁移。硬核档沉船或落水就整份删掉，下次打开之前清干净，另一个开着的硬核标签页也会跟着退出。只有剧情档能导出备份。</p>
+    <p>第二步是启动页本身（#520）。开始新游戏之前，旧的剧情档会按备份格式存在本机，在手册「存档」页能找回来，只留最近一份。第三步是自由模式的面板（#523）：可以换任意船只、调整天气和时间，或在海图上选一处传送过去。</p>
+    <p>测过桌面、手机竖屏和横屏的布局。没测过：真机触屏、Safari、Firefox。硬核清档是用测试直接触发沉船来验证的，还没在真实风浪里沉过一次。</p>
+  </section>
+  <section aria-labelledby="ui-pass">
+    <p class="article-meta"><time datetime="2026-12-10">2026 年 12 月 10 日</time> · 界面 · 仅预生产</p>
+    <h2 id="ui-pass">航行提示与港务界面</h2>
+    <p>航行时，任务、危险、进水、锚泊、试航这几类提示以前各显示各的，赶在一起会叠在一起。现在统一按轻重排序（#528）。靠港时港务面板先打开有事可办的页签，页签上标出待办（#532）。港务的外框换成深色仪器风格，账本还是纸面（#534）。面板进场、按钮按下、提示浮现这几种动画，统一了缓动和时长（#536）。</p>
+  </section>
   <section aria-labelledby="hull-in-node">
-    <p class="article-meta"><time datetime="2026-12-10">2026 年 12 月 10 日</time> · 物理与存储</p>
-    <h2 id="hull-in-node">先让船体能在脱离画面的地方被量出来</h2>
-    <p>船体水动力从绘制代码里拆成无渲染的独立模块，用固定规则波在 Node 里量出迎浪、斜浪和横浪的横摇纵摇并锁住数值；拆分时还顺手修了船几乎离水时一个变量遮蔽导致的抛错。白鹭的横摇阻尼随后降低，横浪里终于能晃过波坡，但风暴里整条船不再离开浪面，越浪冒烟测试因此失败，经确认是真实退化，阻尼从 0.4 调到 0.55 恢复。另一项是海面在多重采样下只着色一次：先在单采样目标里着色，再用多重采样通道决定覆盖率。同批里 26 处吞掉错误的空 catch 被收进存储边界，清空了 ESLint 的例外名单。</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/402">船体水动力</a> · <a href="https://github.com/Ares-X/LonelySail/pull/417">越浪再入水</a> · <a href="https://github.com/Ares-X/LonelySail/pull/409">海面着色一次</a> · <a href="https://github.com/Ares-X/LonelySail/pull/428">存储边界</a></p>
+    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 物理</p>
+    <h2 id="hull-in-node">船体物理拆成独立模块</h2>
+    <p>船对浪的受力原来写在绘制代码里，只能开游戏目测。这次拆成不依赖画面的模块，在 Node 里用固定的规则波跑迎浪、斜浪、横浪三种情况，把横摇和纵摇的数值写进测试（<a href="https://github.com/Ares-X/LonelySail/pull/402">#402</a>）。拆的时候发现，船几乎整个离开水面时，一个被遮蔽的变量会让它直接报错，一起修了。</p>
+    <p>然后调白鹭。横摇阻尼调低以后，横浪里终于能摇过波面的坡度（#405），但风暴越浪的测试失败了：船贴在浪面上，不再被抛起。确认是真实的退化后，把阻尼从 0.4 改到 0.55，两项测试都通过（#417）。</p>
+    <p>同一天，开多重采样时远处海面改成每个像素只算一次颜色，1080p 高画质整帧大约省一成（#409）。代码里 26 处空 <code>catch</code> 把错误吞掉了，这次全收到存储读写那一层统一处理（#428）。存档格式没变，发布前拿旧版正式站存出来的真实存档放到预生产上试了升级，金币、船和航段都在。</p>
+  </section>
+  <section aria-labelledby="release-day">
+    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 发布</p>
+    <h2 id="release-day">12 月 9 日的四次发布</h2>
+    <p>12 月 9 日往正式版发了四次：11 点半一个大版本（新航行界面、船险，#349），12 点多一个补丁（#390），下午 1 点和 4 点各一个小版本（#401、#434）。</p>
+    <p>补丁里最主要的是显卡中断后的掌舵问题：自动恢复时航程已经在走，启动状态却还停在“载入中”，玩家按舵键被当成了“启航”。现在恢复的航程一画出海面就能掌舵（#383）。另一个是声音：音效和海况原来共用一条随机数序列，开不开声音会改变后面的结果，现在各用各的（#363）。这两处都是在浏览器回归里验证的，没在报问题的核显电脑上复现过。</p>
+    <p>发版前的浏览器回归原来在 CI 上跑，跑的时候谁也不能合 PR。改到本机跑以后，24 项大约 68 秒，发布不再挡别人合并（#393）。</p>
   </section>
   <section aria-labelledby="bucketed-stats">
-    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 性能与统计</p>
-    <h2 id="bucketed-stats">只记分档，不记型号</h2>
-    <p>测绘海岸的地形格网原来每块一次绘制，现在同尺寸的合成一次实例化绘制，近岸每帧约 970 次降到约 250 次；M3 上整帧只快约 5%，收益主要留给绘制开销更大的显卡。官网观景包同时移出全部玩法模块，体积减少 26%。统计沿用现有的分析服务，只增加分档字段：显卡厂商大类、帧率区间、中断次数和启动失败阶段；没有统计标识的构建（含离线版）不发送。同一批里还修好了一个让坐标格网比较永远通过的冒烟测试。</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/395">匿名统计</a> · <a href="https://github.com/Ares-X/LonelySail/pull/371">实例化海岸</a> · <a href="https://github.com/Ares-X/LonelySail/pull/392">观景包瘦身</a></p>
-  </section>
-  <section aria-labelledby="lost-helm">
-    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 恢复与随机数</p>
-    <h2 id="lost-helm">重启后丢掉的那一下舵</h2>
-    <p>显卡中断后的自动重启里，航程已经在走，启动状态却还停在「载入中」，舵键被当成启航请求。现在恢复的航程一画出海面就交出舵柄。另外，声音合成原先和海况共用一条随机序列，静音与否会改变后面的结果，现在各用各的。这些经浏览器回归验证，没有在报告问题的核显真机上复现过。</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/383">恢复后掌舵</a> · <a href="https://github.com/Ares-X/LonelySail/pull/363">音频随机流</a></p>
+    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 统计与性能</p>
+    <h2 id="bucketed-stats">分档匿名统计</h2>
+    <p>为了了解玩家实际使用的设备、帧率和启动失败的位置，统计沿用已有的分析服务，只加几个分档字段：显卡厂商大类、帧率区间、中断次数、启动失败的阶段（<a href="https://github.com/Ares-X/LonelySail/pull/395">#395</a>）。没配置统计标识的构建（包括离线版）什么都不发。</p>
+    <p>同一批：测绘过的海岸原来每块地形单独画一次，现在同尺寸的合成一次实例化绘制，近岸每帧从约 970 次降到约 250 次（#371）。M3 上整帧只快了约 5%，主要是给每次绘制开销更大的显卡用的。官网首页的航行画面把玩法模块全部拿掉，脚本小了 26%（#392）。</p>
   </section>
   <section aria-labelledby="hud">
-    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 航行界面</p>
-    <h2 id="hud">让海面占回屏幕</h2>
-    <p>原先的仪表是一组带框的面板和三只圆表盘，压住了不少海。这一版改成贴在上下两道淡影上的文字，航向、风和来浪合到一条航向带上。航向带只在读数变化时移动，不重建节点。检查了桌面、手机竖屏和横屏；还没有在真实 iPhone 上长时间航行过。</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/338">航行界面</a> · <a href="https://github.com/Ares-X/LonelySail/pull/340">任务短笺</a> · <a href="https://github.com/Ares-X/LonelySail/pull/348">手绘海图</a></p>
+    <p class="article-meta"><time datetime="2026-12-08">2026 年 12 月 8 日</time> · 航行界面</p>
+    <h2 id="hud">航行界面重做</h2>
+    <p>原来的航行界面是一组带框的面板加三只圆表盘，遮住了不少海面。重做后只留上下两道淡暗影，文字贴在上面，在亮水面、雪地和闪电里都看得清。三只表盘换成顶部一条航向带：金色是航线，青色是风，橙色是来浪，超出视野就停在带子边上（<a href="https://github.com/Ares-X/LonelySail/pull/338">#338</a>）。</p>
+    <p>之前的草稿（#286）只给旧面板换了颜色，没有解决遮挡，已关闭。测过桌面、手机竖屏和横屏；还没在真的 iPhone 上长时间开过。</p>
   </section>
   <section aria-labelledby="wreck">
-    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 船险与打捞</p>
-    <h2 id="wreck">沉船不该只有一种结局</h2>
-    <p>以前沉一次船，改装和货全没了。现在保单、待打捞记录和扣款在同一次账本事务里完成，停坞和看海不消耗保期。浏览器回归覆盖旧存档升级、并发投保、打捞、急救贷、放弃领残值和手机布局。</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/229">航海系统一期</a></p>
+    <p class="article-meta"><time datetime="2026-12-08">2026 年 12 月 8 日</time> · 船险</p>
+    <h2 id="wreck">船险与打捞</h2>
+    <p>以前沉一次船，改装和货就全没了。现在加了按船投保：一份保四次正式交单，看海和停坞不扣次数；投保的船沉了，支付总价的 30% 可以打捞回港（<a href="https://github.com/Ares-X/LonelySail/pull/229">#229</a>）。未投保的船沉没后永久失去。</p>
+    <p>保单、待打捞记录和扣款放在同一次账本写入里完成，不会出现扣了钱却没有打捞的情况。浏览器回归覆盖了旧存档升级、两个标签页同时投保、打捞、急救贷、放弃领残值，还有手机布局。</p>
   </section>
   <section aria-labelledby="boot">
-    <p class="article-meta"><time datetime="2026-12-09">2026 年 12 月 9 日</time> · 启动与画面</p>
-    <h2 id="boot">先接舵，其余边走边装</h2>
-    <p>启航只等首帧要画、要听的资源，其余随后下载；缓存按版本整套校验，失败就保留旧版。陆地在多重采样下每个像素只着色一次，远海岸按距离细分。帧耗时对比是在 M3 Max 上做的交替测量，弱机上的实际提升还要看反馈。</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/304">按需加载</a> · <a href="https://github.com/Ares-X/LonelySail/pull/241">离线缓存</a> · <a href="https://github.com/Ares-X/LonelySail/pull/330">陆地着色</a> · <a href="https://github.com/Ares-X/LonelySail/pull/331">海岸细分</a></p>
+    <p class="article-meta"><time datetime="2026-12-08">2026 年 12 月 8 日</time> · 加载</p>
+    <h2 id="boot">按需加载与离线缓存</h2>
+    <p>启动资源分成两档（<a href="https://github.com/Ares-X/LonelySail/pull/304">#304</a>）。第一帧会画到、启航头几秒会听到的，约 2.8 MB，必须先到齐：海岸材质、三段录音、泊位的货物模型、字体和图标。海图、港务图版、营地、海龟、沉船这些约 3.0 MB，等启动资源到齐后再下。按需的资源下载失败不再停航，隔 2 秒、8 秒、30 秒各重试一次。</p>
+    <p>离线缓存按版本整套装（#241）：每个文件校验 SHA-256，装不全就继续用旧版本，旧游戏标签页全部关掉以后才切到新版。存档不经过缓存，原样不动。</p>
   </section>
-  <section aria-labelledby="offline-chart">
-    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time></p>
-    <h2 id="offline-chart">让同一张海图随船离线</h2>
-    <p>在预生产站，我们实际驶出港口并转舵，又将下载版断网，驶离码头后打开海图。触屏回归还发现了登岛后偶尔点不动的按钮，修复后重新走完了登岸与返船。</p>
+  <section aria-labelledby="online">
+    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 联机</p>
+    <h2 id="online">双人偶遇与结伴</h2>
+    <p>游戏默认是单机。双人偶遇要在海图上自己打开，打开后用匿名签名换一张短期票据，由 Cloudflare Worker 配对，然后两边用 WebRTC 直连，每秒最多交换两次船位、航向、船型和帆（<a href="https://github.com/Ares-X/LonelySail/pull/191">#191</a>）。对方的船按本地的海浪浮沉。快航、循标或切走标签页时，偶遇先暂停。</p>
+    <p>传船位那部分代码直接复用了 LonelySky 里的（#197）。约朋友结伴先试直连，两边都连不上时才走免费的 ExpressTURN 中继（#225）。</p>
+    <p>测试用的是同一台电脑上的两个 Chrome，跨运营商、不同 NAT 和手机真机还没测。</p>
   </section>
   <section aria-labelledby="fish-patterns">
-    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 垂钓手记</p>
-    <h2 id="fish-patterns">认出刚才那条鱼</h2>
-    <p>鱼追饵时，最先看到的是水下侧身的一闪。等它到了船舷，身上的斑点和条纹本该能与那一眼对上。如果翻开鱼谱时花纹又变了，图上留下的就只是一条同种的鱼。</p>
-    <p>这套鱼纹先在试玩站验证，随后随 12 月 7 日的航海更新进入正式版。花纹跟着同一尾鱼走，从追饵、上钩一直到放流。鱼谱翻到某个物种时会画出最近钓获的个体，首获与最重纪录各自保留。旧笔记也能按已有资料重绘。</p>
-    <p>为了核对这件事，测试在八片海域里选饵、下竿和抄网，又用同一尾鱼回放了顺利抄起、断线和脱钩的几种结局。<a href="https://github.com/Ares-X/LonelySail/pull/198">鱼纹与实钓记录</a></p>
-  </section>
-  <section aria-labelledby="first-input">
-    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 启航界面</p>
-    <h2 id="first-input">让第一次点击就算数</h2>
-    <p>封面里的帆船已经看得见，海面还在准备。这中间玩家最想知道的，是刚才的「启航」到底有没有点上。游戏先记下这次操作，显示已收到指令，等海景就绪便驶出港口。那次点击也负责开启航行声音。</p>
-    <p>慢网测试还揭出了另一处等待。封面落后于航行程序时，海岸贴图可能在下载前就被要求解码。现在由海岸渲染器先请求六张贴图，再解码。开发时让封面刻意迟到，确认礁岸仍能显出应有的纹理。这项启动修复已进入正式游戏。<a href="https://github.com/Ares-X/LonelySail/pull/195">启航界面的改动与验证</a></p>
+    <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 钓鱼</p>
+    <h2 id="fish-patterns">鱼的个体花纹</h2>
+    <p>同一种鱼以前长得一模一样。现在一条鱼从追饵、上钩、到船边、放流，身上的斑纹都是同一套；鱼谱里画的是最近钓到的那一条，第一条和最重的另存（<a href="https://github.com/Ares-X/LonelySail/pull/198">#198</a>）。用的是已有的鱼体和材质，只换参数，离线版不用多下载东西。</p>
+    <p>验证时在八片海域各从场景入口开船、选饵、抛竿、抄鱼，在预生产上实抛 14 竿，上了 13 条，八个目标鱼都进了鱼谱。另外用同一条鱼、同一套操作，分别在 30、60、120 Hz 和一次 250 毫秒的卡顿下回放抄鱼、断线和脱钩，每条鱼只记账一次。</p>
   </section>
   <section aria-labelledby="camp">
     <p class="article-meta"><time datetime="2026-12-07">2026 年 12 月 7 日</time> · 风剪松岛</p>
-    <h2 id="camp">下船以后，海上的时间还在走</h2>
-    <p>林边营地从一处锚地开始。玩家把船泊在沙底，带一条鱼上岸，添柴、避雨，再沿小径回到原船。如果登岛后另起一场天气，刚才催人靠岸的那阵雨就失去了来由。</p>
-    <p>营地沿用海上的船钟和天气，烤鱼也从这趟航行的鱼舱取用。测试让五艘船分别从海上进湾，实际完成抛锚、登岸、返船和起锚。这个营地已经可以在正式游戏里探访。<a href="https://github.com/Ares-X/LonelySail/pull/170">风剪松岛的制作记录</a></p>
+    <h2 id="camp">风剪松岛营地</h2>
+    <p>在风剪松岛外的沙底收帆、抛锚，上岸走到林边，添柴点火，躲雨，烤自己钓的鱼，再回原来那条船上起航（<a href="https://github.com/Ares-X/LonelySail/pull/170">#170</a>）。岛上用的还是海上那套船钟和天气，烤的鱼从这趟的鱼舱里拿。</p>
+    <p>火塘的石圈用的是 Poly Haven 上 Sebastian Platen 的 Stone Fire Pit（CC0），约 3900 个三角形。火光是单独做的仿真，采样固定，每次结果一样，方便测（#166）。</p>
+  </section>
+  <section aria-labelledby="fishing-feel">
+    <p class="article-meta"><time datetime="2026-12-06">2026 年 12 月 6 日</time> · 钓鱼</p>
+    <h2 id="fishing-feel">钓鱼手感</h2>
+    <p>抛竿改成按住后摆、松手前送，横风会把轻饵吹偏；路亚有三档轮速和抽竿，浮钓可以选钓棚深度（#8）。鱼的反应跟着漂相、逃向走：石斑会往真实存在的浅礁里钻，连跳几次的鬼头刀在高竿硬顶时会挣脱（#11）。大鱼到船边会侧翻、再冲一次，等它侧身浮稳才抄得起来，出手早了会扑空（#47）。</p>
+    <p>验证办法是固定鱼、钓位和随机种子做对照：一直往错的方向压，石斑把线磨断；晚一秒纠正，还能入网。</p>
   </section>
 </div>

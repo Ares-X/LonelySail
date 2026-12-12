@@ -1,40 +1,56 @@
 <header class="article-head">
   <h1>Roadmap</h1>
-  <p class="article-meta">Updated <time datetime="2026-12-09">December 9, 2026</time></p>
-  <p>Every voyage begins with one sailor. We’re building on that foundation with more to discover offshore, more ways to earn a living in port, and new ways for boats to cross paths.</p>
+  <p class="article-meta">Updated <time datetime="2026-12-10">December 10, 2026</time></p>
+  <p>Items without a date haven’t been scheduled.</p>
 </header>
 <div class="article-body">
   <section aria-labelledby="already-sailing">
-    <p class="article-meta">Live game</p>
-    <h2 id="already-sailing">A sailor’s daily rounds</h2>
-    <p>Eight seas now share one continuous chart. Carry mail or freight between two ports, fish the shallows, or drop anchor at Windswept Pine Island and take your catch to the woodland fire. The single-file offline edition supports this whole voyage.</p>
-    <p>The December 7 update brought two-player encounters, anonymous messages in bottles, offshore weather surveys, and a fleet you can gradually buy into. Fish leave signs on the surface, and every catch has markings of its own. <a href="https://github.com/Ares-X/LonelySail/pull/202">Live release notes</a> · <a href="{{SITE}}guide/">Read the sailing guide</a></p>
-    <p>In the live game, you can preview the sea and choose the weather at the dock, then zoom in on the chart to find nearby islands and ports. <a href="https://github.com/Ares-X/LonelySail/pull/227">Live release notes</a></p>
-    <p>The December 9 release brought the new sailing view, per-boat insurance and salvage, offline launches from the browser cache, and a round of startup and graphics work. <a href="https://github.com/Ares-X/LonelySail/pull/390">Release notes</a></p>
+    <p class="article-meta">Live game · <a href="{{GAME}}">lonelysail.app</a></p>
+    <h2 id="already-sailing">In the live game</h2>
+    <ul>
+      <li>Eight seas on one chart that you can sail across without a break.</li>
+      <li>Carry mail and freight between two ports, and take offshore weather surveys.</li>
+      <li>Float fishing, lures and bottom fishing. Every fish has its own markings; the almanac keeps your latest, first and heaviest, and you can download a card.</li>
+      <li>Anchor at Windswept Pine Island, go ashore, light a fire, shelter from rain and cook fish.</li>
+      <li>A fleet that starts with the free Egret. Boats you buy can be insured and salvaged after sinking; uninsured ones are lost for good.</li>
+      <li>Share waypoints, drop messages in bottles, turn on two-player encounters, or send a friend a link to sail together.</li>
+      <li>The single-file offline edition has the same content as the web version, and the web version can start offline after one complete load.</li>
+    </ul>
+    <p>See the <a href="{{SITE}}changelog/">changelog</a> for what changed in each release.</p>
   </section>
   <section aria-labelledby="on-trial">
-    <p class="article-meta">Recently released</p>
-    <h2 id="on-trial">Bows meet the waves, the Egret rolls</h2>
-    <p>Done in this batch: hull hydrodynamics in waves, Egret roll and wave flight; cheaper sea shading at high quality; phone cabin and mail card fixes; save access in one place.</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/349">Release notes</a> · <a href="{{GAME}}">Play the game</a></p>
+    <p class="article-meta">Preview · <a href="https://lonelysail-staging.pages.dev/">lonelysail-staging.pages.dev</a> · saves are separate from the live game</p>
+    <h2 id="on-trial">Being tested on the preview site</h2>
+    <ul>
+      <li>Rendering on WebGPU. The first launch waits about 3 seconds instead of about 14. Browsers without WebGPU can’t run the game and only see an explanation.</li>
+      <li>A start screen with continue, new game, free mode and hardcore. A new game backs up your old save first; free mode lets you switch boats, set weather and time and teleport on the chart; in hardcore, sinking deletes the save.</li>
+      <li>The prologue: a small wooden boat heading for a lighthouse on a rainy night, its beams sweeping the sea and the rain. For now it is a separate <a href="https://lonelysail-staging.pages.dev/?practice=prologue&amp;scene=rain-lighthouse">practice page</a> and new saves don’t start with it.</li>
+      <li>Sailing prompts that show up together are ordered by importance; in port, the harbour office opens on a tab with something to do; the office has a dark frame.</li>
+      <li>A performance panel, switched on under Sound and graphics in the manual, showing frame time and quality tier, with a report you can copy. If you hit stutter or a lost picture, paste that report into an issue.</li>
+      <li>A slack anchor line no longer pushes the boat, and a taut one pulls from the bow. Thunder is placed by the direction you’re facing and keeps the delay of distant strikes.</li>
+    </ul>
   </section>
   <section aria-labelledby="preview-priorities">
     <p class="article-meta">Next</p>
-    <h2 id="preview-priorities">Steady departures on more machines</h2>
-    <p>Graphics interruptions on low-memory and integrated GPUs are not confirmed fixed and need reports from real devices. First-launch shader compilation still needs to get shorter.</p>
-    <p>The new interface style will move on to harbor and menu screens.</p>
-    <p>Later stages of the sailing systems include a supply store, buildable outposts, a departure board, regional goods and specialist fittings. None has a release date yet.</p>
-    <p><a href="{{SITE}}changelog/#rolling-seas">Read the changelog</a></p>
+    <h2 id="preview-priorities">Next</h2>
+    <ul>
+      <li>Release the preview batch to the live game. Before that, the WebGPU version has to pass on Windows integrated graphics (<a href="https://github.com/Ares-X/LonelySail/issues/298">#298</a>), and the harbour shader that fails to compile on iOS Safari needs fixing (<a href="https://github.com/Ares-X/LonelySail/issues/506">#506</a>).</li>
+      <li>Make the prologue the start of a new game: new saves open on the rainy night and other activities open up after making port. The story will be rewritten without errand quests (<a href="https://github.com/Ares-X/LonelySail/issues/322">#322</a>).</li>
+      <li>More performance work. A 2K high-quality frame takes 11 to 14 ms, mostly pixel shading; next is trimming sea shading per quality tier and skipping reflections offshore when they don’t show (<a href="https://github.com/Ares-X/LonelySail/issues/521">#521</a>, #326, #327).</li>
+      <li>The chart, fishing, shipyard and camp, journal and manual still use the old style and will be moved to the style of the sailing view one screen at a time (#289–#293).</li>
+    </ul>
   </section>
   <section aria-labelledby="in-discussion">
-    <p class="article-meta">Open proposals · No release dates yet</p>
-    <h2 id="in-discussion">Courses under discussion</h2>
+    <p class="article-meta">Not scheduled</p>
+    <h2 id="in-discussion">Under discussion</h2>
     <dl>
-      <dt>Invite a passenger aboard for a short crossing</dt>
-      <dd>Someone in the harbor is looking for a lift. The proposal gives you the choice to invite them aboard. They take a seat on deck, talk when you strike up a conversation, and say goodbye at the agreed port. <a href="https://github.com/Ares-X/LonelySail/issues/158">Short-passage companions</a></dd>
-      <dt>Recover your sailing identity on another device</dt>
-      <dd>You can already back up your local logbook by hand. The online roadmap explores an optional linked account so captains could recover their anonymous identity and manage their published messages. <a href="https://github.com/Ares-X/LonelySail/issues/134">Local-first online roadmap</a></dd>
+      <dt>Later phases of the voyage systems</dt>
+      <dd>Provisions and hot meals on board, outposts you can build offshore, taking a main and a side job in one departure, specialties and prices for each of the eight seas, and specialised upgrades. The design is in <a href="https://github.com/Ares-X/LonelySail/issues/211">#211</a>; work hasn’t started.</dd>
+      <dt>Short-trip passengers</dt>
+      <dd>Someone in port wants a ride. The player invites them, they take a fixed seat on deck, and they get off at the agreed port (<a href="https://github.com/Ares-X/LonelySail/issues/158">#158</a>).</dd>
+      <dt>Recovering your identity on another device</dt>
+      <dd>Saves stay on your device and can be exported by hand. An optional account may be added later to recover your identity on another device and manage the waypoints and bottles you’ve published (<a href="https://github.com/Ares-X/LonelySail/issues/134">#134</a>).</dd>
     </dl>
-    <p>Have a gameplay idea or a note from a playtest? Add it to the relevant discussion. <a href="https://github.com/Ares-X/LonelySail/issues">Browse open discussions</a></p>
+    <p>If you have thoughts on any of these, leave a comment on its issue. <a href="https://github.com/Ares-X/LonelySail/issues">All issues</a></p>
   </section>
 </div>

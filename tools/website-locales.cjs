@@ -28,7 +28,7 @@ const locales = [
       '': {
         name: '孤帆',
         title: '孤帆 · LonelySail — 自由航海游戏',
-        description: '驾一艘帆船穿过八片海域。看实机预告，选一处海湾、石拱或冰川启航，查阅航海指南与开发手记。'
+        description: '古老的海图上，曾有如今已不存在的岛屿。驶向未知的海，或在风雨之外寻得安宁。查看实机预告、航海指南与开发手记。'
       },
       guide: {
         name: '航海指南',
@@ -53,6 +53,42 @@ const locales = [
         title: '路线图 · 孤帆 LonelySail',
         description: '查看正式游戏已经上线的内容、正在试玩的改动，以及社区仍在讨论的提案。',
         alt: '绿光掠过双脊冰川上方的夜空。'
+      },
+      ost: {
+        name: '原声集',
+        title: '原声集 · 孤帆 LonelySail',
+        description: '《孤帆》原声集第一辑的 14 首曲目、已有歌词和在航程中的用途。',
+        alt: '暮色中，一艘红帆船驶近月门岩的石拱。',
+        album: {
+          heading: '孤帆原声集',
+          coverAlt: '《孤帆》主主题曲 Sail On, Lone Sail 的封面。',
+          edition: '第一辑 · 游戏原声',
+          previewEdition: '第一辑 · 曲目预览',
+          deck: '一盏舱灯，暴雨后的天光，一道没有名字的潮。十四首曲子，留给航程里那些不常遇见的时刻。',
+          tracklist: '曲目表',
+          about: '关于这张专辑',
+          countLabel: '曲目数',
+          durationLabel: '总时长',
+          scoreNote: '这辑收录主主题曲和特定场景的配乐。日常航行的音乐由游戏实时生成，不在这张曲目表里。',
+          previewNote: '此页仅展示曲目，暂不提供试听或下载。',
+          listenNote: '点击曲目旁的播放键试听。默认不会加载音频。',
+          vocal: '人声',
+          instrumental: '器乐',
+          lyricsLabel: '歌词（英文）',
+          syncedLyrics: '同步歌词',
+          syncedLyricsAvailable: '播放时显示同步歌词。',
+          lyricsMissing: '暂无已确认的歌词。',
+          playLabel: '播放：',
+          pauseLabel: '暂停：',
+          currentLabel: '当前曲目',
+          playerLabel: '原声集播放器',
+          playbackLabel: '播放模式',
+          sequential: '顺序',
+          shuffle: '随机',
+          repeatOne: '单曲循环',
+          closeLabel: '关闭播放器',
+          playError: '这首曲子暂时无法播放。请重试或选择另一首。'
+        }
       }
     }
   },
@@ -83,7 +119,7 @@ const locales = [
       '': {
         name: 'LonelySail',
         title: 'LonelySail — An open-sea sailing game',
-        description: 'Sail eight connected seas in your browser. Watch the gameplay trailer, set out for a lagoon, a rock arch or a glacier, and find your way with the sailing guide.'
+        description: 'On old charts are islands that no longer exist. Sail into unknown waters or find a quiet anchorage. Watch the trailer and explore the sailing guide and development notes.'
       },
       guide: {
         name: 'Guide',
@@ -108,6 +144,42 @@ const locales = [
         title: 'Roadmap · LonelySail',
         description: 'See what you can play today, what is in public testing and which ideas the community is still discussing.',
         alt: 'Green northern lights stretch across the night sky over Twin Ridge Glacier.'
+      },
+      ost: {
+        name: 'Soundtrack',
+        title: 'Original Soundtrack · LonelySail',
+        description: 'Explore the fourteen tracks of the first LonelySail soundtrack, with available lyrics and the scenes they were written for.',
+        alt: 'A red-sailed boat approaches Moon Gate Arch at dusk.',
+        album: {
+          heading: 'LonelySail Original Soundtrack',
+          coverAlt: 'Cover art for the LonelySail main theme, Sail On, Lone Sail.',
+          edition: 'First edition · Original score',
+          previewEdition: 'First edition · Tracklist preview',
+          deck: 'A lamp in the cabin. First light after a storm. A tide with no name. Fourteen pieces for the moments that stay with you after a voyage.',
+          tracklist: 'Tracklist',
+          about: 'About this album',
+          countLabel: 'Tracks',
+          durationLabel: 'Running time',
+          scoreNote: 'This collection brings together the main theme and pieces written for particular scenes. The game generates its everyday sailing music separately, so it isn’t included here.',
+          previewNote: 'This page is a tracklist only. Audio and downloads aren’t available here yet.',
+          listenNote: 'Use the play button beside a track to listen. Audio only loads when requested.',
+          vocal: 'Vocals',
+          instrumental: 'Instrumental',
+          lyricsLabel: 'Lyrics',
+          syncedLyrics: 'Synchronized lyrics',
+          syncedLyricsAvailable: 'Synchronized lyrics appear during playback.',
+          lyricsMissing: 'Lyrics are not available for this track yet.',
+          playLabel: 'Play: ',
+          pauseLabel: 'Pause: ',
+          currentLabel: 'Selected track',
+          playerLabel: 'Soundtrack player',
+          playbackLabel: 'Playback mode',
+          sequential: 'In order',
+          shuffle: 'Shuffle',
+          repeatOne: 'Repeat one',
+          closeLabel: 'Close player',
+          playError: 'This track couldn’t play. Try again or choose another track.'
+        }
       }
     }
   },
@@ -138,7 +210,7 @@ const locales = [
       '': {
         name: '孤帆',
         title: '孤帆 · LonelySail — 風にまかせて帆走するブラウザゲーム',
-        description: '帆船でめぐる、ひと続きの八つの海域。プレイ映像や航海ガイドを眺めたら、入り江や岩のアーチ、氷河へ出航しましょう。'
+        description: '古い海図に残る、今はもう存在しない島々。未知の海へ、あるいは静かな錨地へ。プレイ映像、航海ガイド、開発手記をご覧ください。'
       },
       guide: {
         name: '航海ガイド',
@@ -163,6 +235,42 @@ const locales = [
         title: 'ロードマップ · 孤帆 LonelySail',
         description: 'いま遊べること、公開テスト中の変更、コミュニティで話し合われている今後の提案を紹介します。',
         alt: '双稜氷河の上に緑色のオーロラが広がっている。'
+      },
+      ost: {
+        name: '音楽',
+        title: 'オリジナルサウンドトラック · 孤帆 LonelySail',
+        description: '「孤帆」サウンドトラック第1集の全14曲。公開済みの歌詞と、各曲を想定した航海の場面を紹介します。',
+        alt: '夕暮れの月門岩に、赤い帆を張った船が近づいている。',
+        album: {
+          heading: '孤帆 サウンドトラック',
+          coverAlt: '「孤帆」のメインテーマ、Sail On, Lone Sail のジャケット。',
+          edition: '第1集 · ゲーム音楽',
+          previewEdition: '第1集 · 曲目プレビュー',
+          deck: '船室の灯、嵐の後の光、名もない潮。航海が終わっても心に残る場面のための十四曲です。',
+          tracklist: '収録曲',
+          about: 'このアルバムについて',
+          countLabel: '曲数',
+          durationLabel: '総再生時間',
+          scoreNote: 'メインテーマと、特定の場面のために書いた曲を集めました。ふだんの帆走中に流れる音楽はゲーム内で生成されるため、ここには含まれません。',
+          previewNote: 'このページでは曲目のみを紹介しています。試聴とダウンロードにはまだ対応していません。',
+          listenNote: '曲の再生ボタンを押すと音源が読み込まれ、再生されます。',
+          vocal: 'ボーカル',
+          instrumental: 'インストゥルメンタル',
+          lyricsLabel: '歌詞（英語）',
+          syncedLyrics: '同期歌詞',
+          syncedLyricsAvailable: '再生中に同期歌詞を表示します。',
+          lyricsMissing: 'この曲の歌詞は未掲載です。',
+          playLabel: '再生：',
+          pauseLabel: '一時停止：',
+          currentLabel: '選択中の曲',
+          playerLabel: 'サウンドトラックプレーヤー',
+          playbackLabel: '再生モード',
+          sequential: '順番に再生',
+          shuffle: 'シャッフル',
+          repeatOne: '1曲リピート',
+          closeLabel: 'プレーヤーを閉じる',
+          playError: 'この曲を再生できませんでした。もう一度試すか、別の曲を選んでください。'
+        }
       }
     }
   }

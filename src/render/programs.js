@@ -1,44 +1,72 @@
-import { FS_BREATH, VS_BREATH } from '../shaders/whale-breath.js';
-import { program, sceneProgram } from './webgl.js';
-import {
-  FS_LIGHTNING, FS_OFFSHORE_ATLAS, FS_SKY, FS_SKY_REFLECTION, PREC, VS_FS, VS_LIGHTNING
-} from '../shaders/sky.js';
-import { FS_OCEAN, FS_OCEAN_RESOLVE, VS_OCEAN } from '../shaders/ocean.js';
-import { FS_DAGON, FS_PLANKTON, FS_RLYEH, FS_UNDERSEA, VS_PLANKTON, VS_VEIL } from '../shaders/undersea.js';
-import { FS_BOAT, FS_RIGGING, VS_BOAT, VS_RIGGING } from '../shaders/vessels.js';
-import {
-  FS_BOW_SHEET, FS_BOW_SPRAY, FS_PTS, FS_RAIN, FS_SPINDRIFT, VS_BOW_SHEET, VS_BOW_SPRAY, VS_PTS,
-  VS_RAIN, VS_SPINDRIFT
-} from '../shaders/weather.js';
-import {
-  FS_BRIGHT, FS_COMP, FS_DOWN, FS_GLOW, FS_MIST_UP, FS_PINE_SHADOW, FS_RETINA, FS_SEA_MIST, FS_UP,
-  VS_GLOW
-} from '../shaders/composite.js';
-import { FS_ISL, FS_ISL_DEPTH, FS_ISL_RESOLVE, VS_ISL } from '../shaders/shore.js';
+import { program as wgslProgram } from './gpu.js';
+import { WGSL } from '../shaders/wgsl/index.js';
+
+// A bundle may leave programs out (the website observer ships only the ones its shots draw, tools/game-runtime.cjs). Each
+// left out stands in as an object that says so when anything but startup, which skips it, tries to use it.
+const absent = name => new Proxy({}, {get(_, key) {
+  if (key === 'absent') return true;
+  throw Error(`The shader program "${name}" is not in this bundle (read ${String(key)})`);
+}});
+const make = (id, name, options) => WGSL[id] ? wgslProgram(WGSL[id], name, options) : absent(name);
 
 const PR = {
-  sky: sceneProgram(VS_FS, FS_SKY, 'sky'), ocean: sceneProgram(VS_OCEAN, FS_OCEAN, 'ocean'), boat: sceneProgram(VS_BOAT, FS_BOAT, 'boat'),
-  reflection: sceneProgram(VS_FS, FS_SKY_REFLECTION, 'sky reflection'),
-  lightning: sceneProgram(VS_LIGHTNING, FS_LIGHTNING, 'lightning channel'),
-  spindrift: sceneProgram(VS_SPINDRIFT, FS_SPINDRIFT, 'windblown sea spray'),
-  rigging: sceneProgram(VS_RIGGING, FS_RIGGING, 'filtered rigging'),
-  whaleBreath: sceneProgram(VS_BREATH, FS_BREATH, 'whale exhalation'),
-  sleeper: sceneProgram(VS_VEIL, FS_RLYEH, 'sleeper in fog'),
-  retina: program(VS_FS, FS_RETINA, 'retinal adaptation'),
-  deepOne: sceneProgram(VS_VEIL, FS_DAGON, 'reef apparition'),
-  undersea: sceneProgram(VS_FS, FS_UNDERSEA, 'water column'),
-  plankton: sceneProgram(VS_PLANKTON, FS_PLANKTON, 'marine snow'),
-  shadow: program(VS_BOAT, PREC + 'void main(){}', 'vessel shadow'),
-  islDepth: program(VS_ISL, FS_ISL_DEPTH, 'island depth'),
-  islResolve: program(VS_ISL, FS_ISL_RESOLVE, 'island resolve'),
-  oceanResolve: program(VS_OCEAN, FS_OCEAN_RESOLVE, 'ocean resolve'),
-  isl: sceneProgram(VS_ISL, FS_ISL, 'island'), glow: sceneProgram(VS_GLOW, FS_GLOW, 'glow'),
-  rain: sceneProgram(VS_RAIN, FS_RAIN, 'rain'), pts: sceneProgram(VS_PTS, FS_PTS, 'pts'), bowSheets: sceneProgram(VS_BOW_SHEET, FS_BOW_SHEET, 'bow sheets'),
-  overBow: sceneProgram(VS_BOW_SPRAY, FS_BOW_SPRAY, 'foredeck spray'),
-  pineShadow: program(VS_FS, FS_PINE_SHADOW, 'pine mist sunlight'),
-  shower: program(VS_FS, FS_OFFSHORE_ATLAS, 'offshore air'),
-  mist: sceneProgram(VS_FS, FS_SEA_MIST, 'low sea mist'), mistUp: program(VS_FS, FS_MIST_UP, 'sea mist depth resolve'),
-  bright: program(VS_FS, FS_BRIGHT, 'bright'), down: program(VS_FS, FS_DOWN, 'down'), up: program(VS_FS, FS_UP, 'up'), comp: program(VS_FS, FS_COMP, 'comp'),
+  sky: make('sky', 'sky'), skyUpsample: make('sky-upsample', 'sky upsample'), ocean: make('ocean', 'ocean'), boat: make('boat', 'boat'),
+  reflection: make('sky-reflection', 'sky reflection'),
+  lightning: make('lightning-channel', 'lightning channel'),
+  spindrift: make('windblown-sea-spray', 'windblown sea spray'),
+  breakerLips: make('breaking-wave-lips', 'breaking wave lips'),
+  breakerSpray: make('released-crest-droplets', 'released crest droplets'),
+  rigging: make('filtered-rigging', 'filtered rigging'),
+  whaleBreath: make('whale-exhalation', 'whale exhalation'),
+  sleeper: make('sleeper-in-fog', 'sleeper in fog'),
+  retina: make('retinal-adaptation', 'retinal adaptation'),
+  deepOne: make('reef-apparition', 'reef apparition'),
+  undersea: make('water-column', 'water column'),
+  plankton: make('marine-snow', 'marine snow'),
+  driftIce: make('drifting-sea-ice', 'drifting sea ice'),
+  tackle: make('fishing-tackle', 'fishing tackle'),
+  flyingFish: make('flying-fish', 'flying fish'),
+  flyingRings: make('flying-fish-surface-rings', 'flying fish surface rings'),
+  jellies: make('lantern-jellyfish', 'lantern jellyfish'),
+  nightSwimmers: make('night-swimmers', 'night swimmers'),
+  reefSkin: make('reef-swimmers', 'reef swimmers'),
+  reefWake: make('reef-swimmer-wakes', 'reef swimmer wakes'),
+  shadow: make('vessel-shadow', 'vessel shadow'),
+  islDepth: make('island-depth', 'island depth'),
+  islResolve: make('island-resolve', 'island resolve'),
+  oceanResolve: make('ocean-resolve', 'ocean resolve'),
+  isl: make('island', 'island'), glow: make('glow', 'glow'),
+  rain: make('rain', 'rain'), pts: make('pts', 'pts'), bowSheets: make('bow-sheets', 'bow sheets'),
+  overBow: make('foredeck-spray', 'foredeck spray'),
+  pineShadow: make('pine-mist-sunlight', 'pine mist sunlight'),
+  shower: make('offshore-air', 'offshore air'),
+  // The mist and the fire read the resolved depth as plain values.
+  mist: make('low-sea-mist', 'low sea mist', {unfilterable:['uDepth']}),
+  mistUp: make('sea-mist-depth-resolve', 'sea mist depth resolve', {unfilterable:['uDepth']}),
+  campFlame: make('camp-flame-and-smoke', 'camp flame and smoke', {unfilterable:['uDepth']}),
+  campFire: make('camp-fire-composite', 'camp fire composite', {unfilterable:['uDepth']}),
+  bright: make('bright', 'bright'), down: make('down', 'down'), up: make('up', 'up'),
+  // The composite reads the resolved depth as plain values and draws to the canvas.
+  comp: make('comp', 'comp', {unfilterable:['uDepth'], present:true}),
+  // The harbour's berths and lighthouses drew with three's own copy of the vessel shader and its depth stage (three-2, three-3,
+  // identical to boat and vessel shadow but for two #define lines). A program of their own keeps their uniforms apart.
+  harbour: make('boat', 'harbour'),
+  worksShadow: make('vessel-shadow', 'works shadow'),
+  // three's physical material, as the props use it: vertex colours, vertex colours and uv, and the mapped stone (src/render/props.js).
+  propColour: make('three', 'prop colour'),
+  propColourUv: make('three-4', 'prop colour uv'),
+  propMapped: make('three-5', 'prop mapped'),
+  // The harbour cargo's materials by the maps they carry (m base colour, a occlusion, n normal, r roughness, x metalness, c vertex colours,
+  // t alpha test), its contact shadow and the depth stage that casts it into the works' shadow; the sea turtle, skinned (src/render/props.js).
+  cargoMt: make('three-cargo-mt', 'cargo mt'),
+  cargoMa: make('three-cargo-ma', 'cargo ma'),
+  cargoMnrx: make('three-cargo-mnrx', 'cargo mnrx'),
+  cargoManc: make('three-cargo-manc', 'cargo manc'),
+  cargoManrx: make('three-cargo-manrx', 'cargo manrx'),
+  cargoManrxc: make('three-cargo-manrxc', 'cargo manrxc'),
+  cargoContact: make('three-cargo-contact', 'cargo contact'),
+  cargoDepth: make('three-cargo-depth', 'cargo depth'),
+  turtle: make('three-turtle', 'turtle', {unfilterable:['boneTexture']}),
 };
 
 export { PR };

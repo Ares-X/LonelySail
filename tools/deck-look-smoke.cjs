@@ -33,7 +33,7 @@ async function run() {
     await page.keyboard.press('c');
     await page.waitForFunction(()=>sailQA.Cam.mode===0 && !sailQA.Cam.atCrewEye);
     assert.ok(await page.evaluate(()=>Math.abs(sailQA.Cam.pitch)<.3));
-    assert.ok(await page.evaluate(()=>sailQA.S.dist>0 && !sailQA.gl.isContextLost()));
+    assert.ok(await page.evaluate(()=>sailQA.S.dist>0 && !sailQA.runtimeHalted));
 
     for(const id of ['04','09','15','18']) {
       await page.goto(game+'?test&practice&scene='+id);
@@ -49,11 +49,10 @@ async function run() {
           clearance=Math.min(clearance,sailQA.Cam.pos[1]-sailQA.Waves.height(sailQA.Cam.pos[0],sailQA.Cam.pos[2]));
         }
         sailQA.render();
-        return {mode:sailQA.Cam.mode,crew:sailQA.Cam.atCrewEye,lo,hi,clearance,gl:sailQA.gl.getError()};
+        return {mode:sailQA.Cam.mode,crew:sailQA.Cam.atCrewEye,lo,hi,clearance};
       });
       assert.equal(sample.mode,2);
       assert.equal(sample.crew,id!=='18');
-      assert.equal(sample.gl,0);
       assert.ok(Number.isFinite(sample.lo) && sample.clearance>0);
       if(id==='04') assert.ok(sample.hi-sample.lo>2 && sample.hi-sample.lo<25,JSON.stringify(sample));
       console.log(id,sample);

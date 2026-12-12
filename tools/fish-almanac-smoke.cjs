@@ -185,14 +185,14 @@ async function attempt(page, target, conditions, outcome) {
       sailQA.step(1/30);
     }
     window.dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space',bubbles:true,cancelable:true}));
-    sailQA.render();return {phase:sailQA.Fishing.phase,gl:sailQA.gl.getError(),msg:sailQA.Fishing.message,
+    sailQA.render();return {phase:sailQA.Fishing.phase,msg:sailQA.Fishing.message,
       discovery:sailQA.Fishing.discovery,record:sailQA.Fishing.records[sailQA.Fishing.catchFish.species.id]};
   });
-  assert.equal(finish.phase,'landed',finish.msg);assert.equal(finish.gl,0);
+  assert.equal(finish.phase,'landed',finish.msg);
   const record=finish.record;
   const {seed,skin,drawn}=await page.evaluate(()=>{
-    const {p,u}=sailQA.FishingVisual.shader, seed=sailQA.Fishing.catchFish.visualSeed;
-    return {seed,skin:sailQA.FishingVisual.skinMarking(seed).map(Math.fround),drawn:Array.from(sailQA.gl.getUniform(p,u.uMarking))};
+    const {block,at}=sailQA.PR.tackle.u.uMarking[0], seed=sailQA.Fishing.catchFish.visualSeed;
+    return {seed,skin:sailQA.FishingVisual.skinMarking(seed).map(Math.fround),drawn:Array.from(block.f32.subarray(at,at+4))};
   });
   assert.deepEqual(drawn,skin,'The landed fish renderer draws this individual’s markings');
   assert.ok(Number.isInteger(seed) && seed>=0 && seed<=0xffffffff,'Each landed fish has a uint32 marking seed');
@@ -497,7 +497,7 @@ async function checkFilters(page,t) {
 async function checkLureDepth(page,bait) {
   const depth=seconds=>page.evaluate(t=>{
     sailQA.warm(t); sailQA.render();
-    const shader=sailQA.FishingVisual.shader, [x,y,z]=sailQA.gl.getUniform(shader.p,shader.u.uLineB);
+    const {block,at}=sailQA.PR.tackle.u.uLineB[0], [x,y,z]=block.f32.subarray(at,at+3);
     return sailQA.Waves.height(x,z)-y;
   },seconds);
   const resting=await depth(1.8);
@@ -522,8 +522,8 @@ async function checkSubmergedStrike(page) {
     }
     if (sailQA.Fishing.phase!=='bite') throw Error('铁板未被咬住 · '+sailQA.Fishing.phase);
     const line=()=>{
-      sailQA.render(); const p=sailQA.FishingVisual.shader;
-      return Array.from(sailQA.gl.getUniform(p.p,p.u.uLineB));
+      sailQA.render(); const {block,at}=sailQA.PR.tackle.u.uLineB[0];
+      return Array.from(block.f32.subarray(at,at+3));
     };
     sailQA.warm(.2);
     const start=line(), depth=sailQA.Waves.height(start[0],start[2])-start[1], grip=sailQA.FishingStation.grip;
@@ -560,9 +560,9 @@ async function main() {
       if(method==='lure') await checkLureDepth(page,bait);
       const deployed=await page.evaluate(id=>{
         sailQA.warm(.25);sailQA.render();
-        return {phase:sailQA.Fishing.phase,count:sailQA.FishingVisual.rigs.get(id)?.count,error:sailQA.gl.getError()};
+        return {phase:sailQA.Fishing.phase,count:sailQA.FishingVisual.rigs.get(id)?.count};
       },bait);
-      assert.ok(deployed.count>0 && deployed.error===0 && deployed.phase===(method==='lure'?'retrieve':'wait'), JSON.stringify(deployed));
+      assert.ok(deployed.count>0 && deployed.phase===(method==='lure'?'retrieve':'wait'), JSON.stringify(deployed));
       if (bait==='jig') await checkSubmergedStrike(page);
       await page.keyboard.press('Escape');await page.locator('#fish-open').click();
     }

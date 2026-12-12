@@ -1,0 +1,62 @@
+// The opening page: continue, a new game, free sailing or a one-life hardcore voyage.
+// Each choice but continuing the story reloads into its own save slot and casts off.
+import { byId, confirmAction, toast } from '../ui/dom.js';
+import { voyageSlot, writeSession } from '../storage/keys.js';
+import { hasSave, markHardcoreDeath } from '../storage/slots.js';
+import { SaveArchive } from '../storage/save-archive.js';
+import { underway } from '../voyage/state.js';
+import { departureRecoveryKey } from './cover-state.js';
+
+function slotURL(slot) {
+  const url=new URL(location.href);
+  for (const name of ['voyage','scene','encounter','mark']) url.searchParams.delete(name);
+  if (slot!=='story') url.searchParams.set('voyage',slot);
+  url.hash='';
+  return url.href;
+}
+// The next document finds this and casts off without a second click.
+function sailAt(url) {
+  writeSession(departureRecoveryKey,url);
+  if (url===location.href) location.reload();
+  else location.assign(url);
+}
+const label=(button,text)=>{button.firstChild.textContent=text+' ';};
+
+async function startNewGame() {
+  if (!await confirmAction('开始新游戏','现在的剧情存档会先备份一份，可在航海手册的“存档”里找回；更早的备份会被它替换。','备份并开始')) return;
+  const url=slotURL('story');
+  writeSession(departureRecoveryKey,url);
+  if (url!==location.href) history.replaceState(history.state,'',url);
+  try { await SaveArchive.startOver(); }
+  catch (error) { writeSession(departureRecoveryKey,''); toast('没有开始新游戏 · '+error.message); }
+}
+
+async function startHardcore(alive) {
+  if (alive) {
+    if (!await confirmAction('重新开始硬核模式','现有的硬核航程会被清空。硬核存档没有备份，无法找回。','清空并开始')) return;
+    markHardcoreDeath();
+  }
+  sailAt(slotURL('hardcore'));
+}
+
+export async function openStartScreen() {
+  if (voyageSlot!=='story') {
+    if (voyageSlot!=='preview') {
+      const back=byId('practice-return');
+      back.hidden=false; back.textContent='启动页'; back.href=slotURL('story');
+    }
+    return;
+  }
+  // An unreadable story save is still a save: never offer to start over it silently.
+  const [story,hardcore]=await Promise.all([hasSave('story').catch(()=>true),hasSave('hardcore').catch(()=>false)]);
+  // Two saves read as two parallel voyages, so neither button needs a caption to tell them apart.
+  if (!underway) label(byId('launch'),!story ? '开始新游戏' : hardcore ? '继续剧情航程' : '继续游戏');
+  if (hardcore) byId('hardcore-mode').querySelector('small').textContent='清空硬核档，从头再来';
+  byId('new-game').hidden=!story;
+  byId('continue-hardcore').hidden=!hardcore;
+  byId('free-mode').hidden=byId('hardcore-mode').hidden=false;
+  byId('new-game').onclick=startNewGame;
+  byId('continue-hardcore').onclick=()=>sailAt(slotURL('hardcore'));
+  byId('free-mode').onclick=()=>sailAt(slotURL('free'));
+  byId('hardcore-mode').onclick=()=>startHardcore(hardcore);
+}

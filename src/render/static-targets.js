@@ -1,12 +1,14 @@
 import { graphicsRecoveryMode, imageFile, imageReady } from '../startup/cover-state.js';
-import { COLOR_FORMAT, COLOR_FORMAT_NAME, HAS_FLOAT, coastAnisotropy, gl } from './context.js';
+import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
 import { clamp, lerp, mulberry32, smooth } from '../core/math.js';
-import { checkFBO, makeFBO, makeTex, program } from './webgl.js';
-import { PREC, SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH, VS_FS } from '../shaders/sky.js';
+import {
+  State, beginCommands, beginPass, drawFS, endPass, fullscreen, generateMips, linear, makeTarget, makeTexture, program, repeat, submitCommands, targetFormat, textureView, trilinear, uploadImage, writeTexture
+} from './gpu.js';
+import { WGSL } from '../shaders/wgsl/index.js';
+import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../shaders/sky.js';
 import { shoreEncoding } from '../shaders/ocean.js';
 import { Islands, islHeightJ } from '../world/coastlines.js';
 import { ShorePropagation } from '../world/shore-propagation.js';
-import { drawFS } from './passes/composite.js';
 
 /* ---------- native WebGL textures retained across target resizes ---------- */
 // A periodic 3D lattice supplies the cloud volume without external assets.
@@ -41,157 +43,38 @@ function buildCloudVoxels() {
   return rgba;
 }
 // A 16 m surface patch stores short-wave slopes and foam coverage.
-const seaFilmProgram = program(VS_FS, PREC + `
-in vec2 vUv; out vec4 o;
-vec2 seed(vec2 p){
-  vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
-  h+=dot(h,h.yzx+33.33); return fract((h.xx+h.yz)*h.zy);
-}
-float noiseAt(vec2 uv,float cells){
-  vec2 p=uv*cells,i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-  return mix(mix(seed(mod(i,cells)).x,seed(mod(i+vec2(1,0),cells)).x,f.x),
-             mix(seed(mod(i+vec2(0,1),cells)).x,seed(mod(i+1.,cells)).x,f.x),f.y);
-}
-// A periodic directional gravity/capillary spectrum for the signed slopes in uSeaFilm.rg.
-vec2 surfaceSlopes(vec2 uv){
-  vec2 slope=vec2(0.);
-  for(int i=0;i<48;i++){
-    float band=float(i);
-    vec2 variation=seed(vec2(band+17.,band*.31+28.9));
-    float radius=exp2(mix(1.5,6.2,fract(band*.618034+.329)));
-    float angle=6.2831853*fract(band*.754878+.173)+.45*sin(6.2831853*(fract(band*.754878+.173)-.5))+(variation.x-.5)*.28;
-    vec2 wave=floor(radius*vec2(cos(angle),sin(angle))+.5);
-    float km=length(wave);
-    if(km<1.5){ wave=vec2(2.,1.); km=length(wave); }
-    vec2 direction=wave/km;
-    float spread=.40+.60*pow(abs(direction.x),1.25);
-    float amplitude=pow(km*.25,-.22)*(.66+.68*variation.y)*spread;
-    float phase=6.2831853*(dot(wave,uv)+variation.x);
-    float cs=cos(phase), sn=sin(phase);
-    slope+=direction*amplitude*(cs+.20*(cs*cs-sn*sn));
-  }
-  return slope*.092;
-}
-vec2 foamCells(vec2 uv,float n){
-  vec2 p=uv*n, i=floor(p),f=fract(p); float d1=5.,d2=5.;
-  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){
-    vec2 k=vec2(x,y),r=k+.06+.88*seed(mod(i+k,n))-f;
-    float d=dot(r,r);
-    d2=min(d2,max(d,d1)); d1=min(d1,d);
-  }
-  return vec2(sqrt(d1),sqrt(d2)-sqrt(d1));
-}
-void main(){
-  vec2 uv=vUv;
-  vec2 broad=vec2(noiseAt(uv,5.),noiseAt(uv+.41,7.))-.5;
-  float strands=noiseAt(uv+.027*broad,23.);
-  vec2 filmUV=uv+.061*broad+.017*vec2(strands,noiseAt(uv.yx+.27,27.))+.006*vec2(noiseAt(uv,54.),noiseAt(uv+.37,62.));
-  vec2 large=foamCells(filmUV,13.), small=foamCells(filmUV+vec2(.13,-.23),41.);
-  vec2 beads=foamCells(uv+.006*broad,89.);
-  float web=1.-smoothstep(.012,.108,large.y);
-  float beadsRim=1.-smoothstep(.035,.17,abs(beads.x-.28));
-  float fineWeb=1.-smoothstep(.015,.133,small.y);
-  float membranes=clamp(web*(.49+.48*strands)+fineWeb*(.18+.54*strands)+.27*beadsRim,0.,1.);
-  float islands=.43*noiseAt(filmUV,5.)+.27*noiseAt(filmUV,13.)+.17*strands+
-                .13*noiseAt(filmUV,49.);
-  float aeration=clamp(smoothstep(.37,.63,islands)+.38*fineWeb-.32*smoothstep(.21,.61,small.y),0.,1.);
-  vec2 slope=surfaceSlopes(uv);
-  o=vec4(clamp(.5+slope,0.,1.),membranes,aeration);
-}`, 'sea surface film');
-// Bake a high-precision two-band seamless Fourier ocean slope spectrum once at startup.
+const seaFilmProgram = program(WGSL['sea-surface-film'], 'sea surface film');
+// A high-precision two-band seamless Fourier ocean slope spectrum, baked once at startup.
 // RG holds 72 directional medium gravity-capillary modes (0.44m-8m) with Stokes crest advection;
 // BA holds 72 independent fine capillary micro-facet modes (0.075m-0.61m) advected onto crests.
-const waveDetailProgram = program(VS_FS, PREC + `
-in vec2 vUv; out vec4 o;
-vec2 seed(vec2 p){
-  vec3 h=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
-  h+=dot(h,h.yzx+33.33); return fract((h.xx+h.yz)*h.zy);
-}
-void main(){
-  vec2 uv=vUv;
-  vec2 disp=vec2(0.), sMed=vec2(0.), sCap=vec2(0.);
-  for(int i=0;i<24;i++){
-    float fi=float(i);
-    float u1=fract(fi*.61803398875+.071);
-    float u2=fract(fi*.75487766625+.193);
-    vec2 rnd=seed(vec2(fi+11.3,fi*.47+3.7));
-    float r=exp(mix(log(2.0),log(10.0),u1));
-    float ang=(u2-.5)*6.2831853+.56*sin((u2-.5)*6.2831853)+(rnd.x-.5)*.22;
-    vec2 kv=floor(r*vec2(cos(ang),sin(ang))+.5);
-    float km=length(kv);
-    if(km<1.8){ kv=vec2(2.,1.); km=length(kv); }
-    vec2 dir=kv/km;
-    float spread=.28+.72*pow(abs(dir.x),1.45);
-    float amp=pow(km/4.,-.26)*(.65+.70*rnd.y)*spread;
-    float ph=6.2831853*(dot(kv,uv)+rnd.x);
-    float cs=cos(ph), sn=sin(ph);
-    sMed+=dir*(amp*(cs+.28*(cs*cs-sn*sn)));
-    disp+=dir*((amp/km)*sn);
-  }
-  vec2 advMed=uv-disp*.020;
-  for(int i=0;i<48;i++){
-    float fi=float(i);
-    float u1=fract(fi*.61803398875+.317);
-    float u2=fract(fi*.75487766625+.611);
-    vec2 rnd=seed(vec2(fi+91.7,fi*.61+27.1));
-    float r=exp(mix(log(8.5),log(36.0),u1));
-    float ang=(u2-.5)*6.2831853+.54*sin((u2-.5)*6.2831853)+(rnd.x-.5)*.26;
-    vec2 kv=floor(r*vec2(cos(ang),sin(ang))+.5);
-    float km=length(kv);
-    if(km<4.){ kv=vec2(5.,3.); km=length(kv); }
-    vec2 dir=kv/km;
-    float spread=.32+.68*pow(abs(dir.x),1.35);
-    float amp=pow(km/8.,-.27)*(.62+.76*rnd.y)*spread;
-    float ph=6.2831853*(dot(kv,advMed)+rnd.x);
-    sMed+=dir*(amp*cos(ph));
-  }
-  vec2 advCap=uv-disp*.015;
-  for(int i=0;i<72;i++){
-    float fi=float(i);
-    float u1=fract(fi*.61803398875+.529);
-    float u2=fract(fi*.75487766625+.837);
-    vec2 rnd=seed(vec2(fi+317.3,fi*.73+89.5));
-    float r=exp(mix(log(26.0),log(210.0),u1));
-    float ang=(u2-.5)*6.2831853+.46*sin((u2-.5)*6.2831853)+(rnd.x-.5)*.30;
-    vec2 kv=floor(r*vec2(cos(ang),sin(ang))+.5);
-    float km=length(kv);
-    if(km<20.){ kv=vec2(23.,11.); km=length(kv); }
-    vec2 dir=kv/km;
-    float spread=.38+.62*pow(abs(dir.x),1.20);
-    float amp=pow(km/40.,-.22)*(.60+.80*rnd.y)*spread;
-    float ph=6.2831853*(dot(kv,advCap)+rnd.x);
-    sCap+=dir*(amp*cos(ph));
-  }
-  sMed*=.078;
-  sCap*=.068;
-  o=${HAS_FLOAT ? 'vec4(sMed,sCap)' : 'clamp(vec4(.5)+vec4(sMed,sCap)*.5,0.,1.)'};
-}`, 'ocean spectral detail');
+const waveDetailProgram = program(WGSL['ocean-spectral-detail'], 'ocean spectral detail');
+// Call between beginCommands and submitCommands.
 function bakeSurfaceTexture(material,format,label) {
   // Recovery keeps the same periodic spectra at a lower sampling density.
   // This cuts startup fragment work without changing simulation or normal quality.
-  const size=graphicsRecoveryMode ? 512 : 1024, tex=gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D,tex);
-  gl.texStorage2D(gl.TEXTURE_2D,Math.log2(size)+1,format,size,size);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  if(coastAnisotropy)gl.texParameterf(gl.TEXTURE_2D,coastAnisotropy.pname,coastAnisotropy.level);
-  const fbo=makeFBO(tex,label); gl.bindTexture(gl.TEXTURE_2D,null);
-  gl.viewport(0,0,size,size); gl.useProgram(material.p); drawFS();
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.bindTexture(gl.TEXTURE_2D,tex);
-  gl.generateMipmap(gl.TEXTURE_2D); gl.deleteFramebuffer(fbo);
-  gl.useProgram(null); gl.deleteProgram(material.p);
-  return tex;
+  const size=graphicsRecoveryMode ? 512 : 1024;
+  const texture=makeTexture({label,size:[size,size],format,mips:true,target:true,filter:{...trilinear,...repeat,maxAnisotropy:4}});
+  const top=textureView(texture);
+  beginPass(makeTarget({color:[top]}),{clear:[0,0,0,0],label:'surface bake'}); drawFS(material); endPass();
+  generateMips(texture,'surface mips');
+  return texture;
 }
 let seaFilm, waveDetail;
+// For the startup compile: the two bakes are drawn once, before the first frame.
+const oceanBakePipelines=()=>[[seaFilmProgram,targetFormat(['rgba8unorm']),fullscreen,State.overlay],[waveDetailProgram,targetFormat(['rgba16float']),fullscreen,State.overlay]];
 function bakeOceanTextures(){
-  seaFilm=bakeSurfaceTexture(seaFilmProgram,gl.RGBA8,'浪面纹理 RGBA8');
-  waveDetail=bakeSurfaceTexture(waveDetailProgram,HAS_FLOAT?gl.RGBA16F:gl.RGBA8,'海浪频谱');
+  beginCommands();
+  seaFilm=bakeSurfaceTexture(seaFilmProgram,'rgba8unorm','浪面纹理');
+  waveDetail=bakeSurfaceTexture(waveDetailProgram,'rgba16float','海浪频谱');
+  submitCommands();
 }
 
 // The coast uses the same six mipmapped scans in the web and offline builds.
 function loadCoastMaterials(){
   const images=Array.from(document.querySelectorAll('#coast-materials img'));
-  const surface={texture:gl.createTexture(),ready:false};
+  // Six 512×512 layers with a full mip chain; the layers upload when their images have decoded.
+  const surface={texture:makeTexture({label:'海岸材质',size:[512,512,6],format:'rgba8unorm',view:'2d-array',mips:true,target:true,
+    filter:{...trilinear,...repeat,maxAnisotropy:4}}),ready:false};
   // An ImageBitmap hands its decoded pixels to the driver directly. Uploading the
   // <img> instead makes the driver fetch the picture from the image cache and wait
   // for that readback, which holds a software or integrated GPU for many seconds.
@@ -204,16 +87,8 @@ function loadCoastMaterials(){
     try {
       if (bitmaps.length!==6 || !bitmaps.every(bitmap=>bitmap.width===512 && bitmap.height===512))
         throw Error('海岸材质的尺寸或图层数不正确');
-      const previous=gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY,surface.texture);
-      gl.texStorage3D(gl.TEXTURE_2D_ARRAY,10,gl.RGBA8,512,512,bitmaps.length);
-      bitmaps.forEach((bitmap,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,512,512,1,gl.RGBA,gl.UNSIGNED_BYTE,bitmap));
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-      // The limit was read when the context was created, before any work was queued.
-      if(coastAnisotropy)gl.texParameterf(gl.TEXTURE_2D_ARRAY,coastAnisotropy.pname,coastAnisotropy.level);
-      gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY,previous);
+      bitmaps.forEach((bitmap,layer)=>uploadImage(surface.texture,bitmap,layer));
+      beginCommands(); generateMips(surface.texture,'coast mips'); submitCommands();
       surface.ready=true;
     } finally { for (const bitmap of bitmaps) bitmap.close(); }
   }
@@ -261,15 +136,9 @@ function bakeShoreSurvey(){
       pixels[p+3]=Math.round(127.5*(1+gz/m));
     }
   });
-  const tex=gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY,tex);
-  gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RGBA8,n,n,islands.length,0,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY,null);
-  return tex;
+  const texture=makeTexture({label:'岸线测绘',size:[n,n,islands.length],format:'rgba8unorm',view:'2d-array'});
+  writeTexture(texture,pixels,[n,n,islands.length]);
+  return texture;
 }
 // Each strip alternates between the layers. Light and premultiplied distances
 // always share the same history and weight, including on the sRGB path.
@@ -290,67 +159,41 @@ function initializeStaticTargets(){
 }
 
 function createStaticTargets(){
-  const cloudNoise=gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_3D,cloudNoise);
-  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 32, 32, 32, 0, gl.RGBA, gl.UNSIGNED_BYTE, buildCloudVoxels());
-  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  const cloudNoise=makeTexture({label:'云体噪声',size:[32,32,32],format:'rgba8unorm',view:'3d',filter:{...linear,...repeat}});
+  writeTexture(cloudNoise,buildCloudVoxels(),[32,32,32]);
 
   const coastMaterials=loadCoastMaterials();
   const shoreSurvey=bakeShoreSurvey();
 
-  const shadowTex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY, shadowTex);
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT24, shadowSize, shadowSize, 2);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-  const shadowFBO = [0,1].map(layer=>{
-    const fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, shadowTex, 0, layer);
-    gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
-    checkFBO('日影 DEPTH_COMPONENT24 · ' + layer);
-    return fbo;
-  }), worksFBO = shadowFBO[1];
+  // Layer 0 is the vessel's shadow, drawn every frame the light is up; layer 1 the works', drawn when the light is up and
+  // a berth or lighthouse is near. Until then it is cleared to the far plane, which shades nothing.
+  const shadowTex=makeTexture({label:'日影',size:[shadowSize,shadowSize,2],format:DEPTH_FORMAT,view:'2d-array',target:true,
+    filter:{...linear,compare:'less-equal'}});
+  const shadowLayers=[0,1].map(layer=>makeTarget({depth:textureView(shadowTex,{layer})}));
+  beginCommands();
+  for(const layer of shadowLayers){ beginPass(layer,{depth:1,label:'shadow clear'}); endPass(); }
+  submitCommands();
+  const [shadowFBO, worksFBO]=shadowLayers;
   // A sailor can turn through 360 degrees between atmospheric updates. The two
   // panoramic maps stay in world bearings. The sky, distant land and water
   // sample the same light across the longitude seam.
-  const showerTarget=()=>{
-    const texture=gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY,texture);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,COLOR_FORMAT,SHOWER_WIDTH,SHOWER_HEIGHT,2);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-    return texture;
-  };
-  const showerLight=showerTarget(), showerDepth=showerTarget();
-  const showerFBO=[0,1].map(layer=>{
-    const fbo=gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
-    gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,showerLight,0,layer);
-    gl.framebufferTextureLayer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,showerDepth,0,layer);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
-    checkFBO('雨幕双颜色附件 ' + COLOR_FORMAT_NAME + '/' + layer);
-    return fbo;
-  });
-  const reflectionTex = makeTex(reflectionW, reflectionH, true);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-  const reflectionFBO = makeFBO(reflectionTex,'天空倒影');
-  const pineShadowTex=makeTex(pineShadowSize,pineShadowSize,false);
-  const pineShadowFBO=makeFBO(pineShadowTex,'树影 RGBA8');
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO:shadowFBO[0],worksFBO,showerLight,showerDepth,showerFBO,
+  const showerTarget=label=>makeTexture({label,size:[SHOWER_WIDTH,SHOWER_HEIGHT,2],format:COLOR_FORMAT,view:'2d-array',target:true,
+    filter:{...linear,addressModeU:'repeat'}});
+  const showerLight=showerTarget('雨幕光照'), showerDepth=showerTarget('雨幕距离');
+  // One target per layer, writing the light and the distance maps together.
+  const showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(texture=>textureView(texture,{layer}))}));
+  const reflectionTex=makeTexture({label:'天空倒影',size:[reflectionW,reflectionH],format:COLOR_FORMAT,mips:true,target:true,
+    filter:{...trilinear,addressModeU:'repeat'}});
+  const top=textureView(reflectionTex);
+  const reflectionFBO=makeTarget({color:[top]});
+  const pineShadowTex=makeTexture({label:'树影 RGBA8',size:[pineShadowSize,pineShadowSize],format:'rgba8unorm',target:true});
+  const pineShadowFBO=makeTarget({color:[pineShadowTex]});
+  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
     reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO};
 }
 
 export {
-  bakeOceanTextures, cloudNoise, coastMaterials, initializeStaticTargets, pineShadowFBO, pineShadowSize,
-  pineShadowTex, reflectionFBO, reflectionH, reflectionTex, reflectionW, seaFilm, shadowFBO, shadowSize,
+  bakeOceanTextures, cloudNoise, oceanBakePipelines, coastMaterials, initializeStaticTargets, pineShadowFBO,
+  pineShadowTex, reflectionFBO, reflectionTex, seaFilm, shadowFBO, shadowSize,
   shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
 };

@@ -1,66 +1,101 @@
 <header class="article-head">
   <h1>Dev journal</h1>
-  <p>The marks on a fish, the glow of an island campfire, the moment you press Set sail. Here are the stories behind those details in LonelySail.</p>
+  <p>Notes from development, newest first. Entries marked “preview only” have not reached the live game yet.</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="webgpu">
+    <p class="article-meta"><time datetime="2026-12-10">December 10, 2026</time> · Rendering · Preview only</p>
+    <h2 id="webgpu">Rendering moves to WebGPU</h2>
+    <p>All rendering now runs on native WebGPU (<a href="https://github.com/Ares-X/LonelySail/pull/474">#474</a>). Every one of the 57 shader programs goes through WebGPU, and the game no longer creates a WebGL context. Three.js is still used for loading models and for math, nothing else.</p>
+    <p>The plan in <a href="https://github.com/Ares-X/LonelySail/issues/152">#152</a> was to keep WebGL2 as a fallback. We later dropped that and kept a single rendering path. A browser without WebGPU now gets a short explanation and a reload button, and can’t start the game.</p>
+    <p>The shaders were first machine-translated from GLSL to WGSL in one pass (glslang → spirv-opt → naga, plus a few patches). The old GLSL in <code>src/shaders</code> went from 9,433 lines to 45. Translated code is close to unreadable, so the sea, sky, land, boats, rigging and post-processing were then rewritten as hand-maintained WGSL (#492–#502).</p>
+    <p>The first problem after the switch was cold start: a new player waited about 14 seconds for the first picture, with the progress bar stuck at 95%. Three pipelines for one apparition scene were the cause. Their fragment code is about 370 KB and each took 10 to 14 seconds to compile; the other hundred or so took under 3 seconds combined. Those three are only needed in that scene, so they now compile in the background after the first frame, and cold start is down to about 3 seconds (<a href="https://github.com/Ares-X/LonelySail/pull/498">#498</a>).</p>
+    <p>Smaller changes: automatic quality remembers the tier each GPU settled on last time instead of starting at the top and working down (#525). Clouds, air and sky light are computed at half resolution while the sun, moon, stars and meteors stay at full resolution, which brings a 2K high-quality frame to 0.85–0.93 of its previous cost (#527). A 2K high-quality frame now takes 11 to 14 ms, most of it pixel shading (<a href="https://github.com/Ares-X/LonelySail/issues/521">#521</a>).</p>
+    <p>Still open: on Safari in iOS 18.6.2 the harbour fragment shader fails to compile (<a href="https://github.com/Ares-X/LonelySail/issues/506">#506</a>); with 4× multisampling on Safari, boats and sky alone take about 30 ms (#488); and Windows integrated graphics haven’t been retested on the machine that reported the problem (<a href="https://github.com/Ares-X/LonelySail/issues/298">#298</a>). This batch won’t go to the live game until the integrated-graphics check passes.</p>
+  </section>
+  <section aria-labelledby="prologue-night">
+    <p class="article-meta"><time datetime="2026-12-10">December 10, 2026</time> · Prologue · Preview only</p>
+    <h2 id="prologue-night">The prologue’s rainy night</h2>
+    <p>The opening was settled on December 8: a small, plain wooden boat in heavy rain and wind, rolling hard but short of a full storm. The player steers into the waves toward a lighthouse not far off and makes port. There is no task list; the lighthouse is the goal (<a href="https://github.com/Ares-X/LonelySail/issues/322">#322</a>).</p>
+    <p>The night was built in five steps. The time is fixed to a rainy night, and the underside of storm clouds keeps a faint glow so the sky isn’t solid black (#503). Half of heavy rain comes with thunder and lightning (#505). Once lit, the lighthouse sends out two opposing beams that turn once every 12 seconds; they show in rain and haze but not on a clear night (#509). Where a beam sweeps, the sea brightens, picking out the wave faces, foam and a path of light leading to the lighthouse (#514). Last, the boat’s lantern and the beams light up the rain falling through them and the spray at the bow (#531).</p>
+    <p>The first beam was built from 48 points and looked like a string of beads from the side. At 160 points it reads as one beam. Brightness is shared out by the length each point covers, so the total doesn’t change with the count.</p>
+    <p>For now the prologue is a separate practice page you can open on the <a href="https://lonelysail-staging.pages.dev/?practice=prologue&amp;scene=rain-lighthouse">preview site</a>. New saves don’t start with it yet, and the story after making port hasn’t been written.</p>
+    <p>On December 9 we also dropped a batch of story quests that had been generated in bulk: errands, sampling at fixed spots, carrying files back to port, with stiff dialogue. The two pull requests (#365, #369) were closed without merging. The outline of The Ninth Light stays; the story will be rewritten.</p>
+  </section>
+  <section aria-labelledby="start-menu">
+    <p class="article-meta"><time datetime="2026-12-10">December 10, 2026</time> · Start screen · Preview only</p>
+    <h2 id="start-menu">Four ways to start</h2>
+    <p>Until now, having a save meant the game sailed off as soon as it opened, so a start screen never had a chance to appear. <a href="https://github.com/Ares-X/LonelySail/issues/422">#422</a> replaces that with four options: continue, new game, free mode and hardcore.</p>
+    <p>Step one was separate save slots (#517). Story, hardcore and free mode each keep their own save and don’t touch each other. The story save keeps its existing database and key names, so old saves need no migration. A hardcore save is deleted entirely when the boat sinks or the captain drowns, cleared before the next launch, and any other open hardcore tab exits as well. Only the story save can be exported.</p>
+    <p>Step two was the start screen (#520). Starting a new game first stores the old story save on the device in backup format; it can be restored from the saves page in the manual, and only the latest one is kept. Step three was the free-mode panel (#523): switch to any boat, set the weather and time, or pick a spot on the chart and teleport there.</p>
+    <p>Layouts were checked on desktop and in portrait and landscape phone sizes. Not yet tested: real touch devices, Safari and Firefox. Hardcore deletion was verified by triggering a sinking directly in a test; no boat has actually gone down in real weather in hardcore yet.</p>
+  </section>
+  <section aria-labelledby="ui-pass">
+    <p class="article-meta"><time datetime="2026-12-10">December 10, 2026</time> · Interface · Preview only</p>
+    <h2 id="ui-pass">Sailing prompts and the harbour office</h2>
+    <p>Prompts for tasks, danger, flooding, anchoring and practice used to appear independently and could pile on top of each other. They now share one priority order (#528). In port, the harbour office opens on a tab that has something to do, and tabs show what is waiting (#532). The office now has a dark instrument frame while the ledger stays on paper (#534). Panel entrances, button presses and prompt fades share the same easing and durations (#536).</p>
+  </section>
   <section aria-labelledby="hull-in-node">
-    <p class="article-meta"><time datetime="2026-12-10">December 10, 2026</time> · Physics and storage</p>
-    <h2 id="hull-in-node">Making the hull measurable away from the picture</h2>
-    <p>Hull hydrodynamics moved out of drawing code into a render-free module, so Node can measure roll and pitch in head, quartering and beam seas on fixed regular waves and lock the numbers. The split also fixed a shadowed variable that threw when the hull was nearly out of the water. Lowering the Egret’s roll damping then let it roll past the wave slope in beam seas, but in a storm the whole boat stopped leaving the surface and the wave-flight smoke test failed. That was a real regression, and raising damping from 0.4 to 0.55 restored it. Separately, the sea is shaded once under multisampling: shaded in a single-sample target first, with the multisample pass deciding coverage. And 26 empty catches that swallowed errors moved behind the storage boundary, emptying the lint exception list.</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/402">Hull hydrodynamics</a> · <a href="https://github.com/Ares-X/LonelySail/pull/417">Wave flight</a> · <a href="https://github.com/Ares-X/LonelySail/pull/409">Sea shaded once</a> · <a href="https://github.com/Ares-X/LonelySail/pull/428">Storage boundary</a></p>
+    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Physics</p>
+    <h2 id="hull-in-node">Hull physics as a separate module</h2>
+    <p>The forces between hull and waves used to live inside the drawing code, so the only way to check them was to run the game and watch. They are now a module that doesn’t depend on rendering. Node runs head, quartering and beam seas on fixed regular waves and the roll and pitch values are written into tests (<a href="https://github.com/Ares-X/LonelySail/pull/402">#402</a>). While splitting it out we found that a shadowed variable made the code throw when the boat was almost clear of the water, and fixed that too.</p>
+    <p>Then the Egret. With lower roll damping it finally rolled past the wave slope in a beam sea (#405), but the storm wave-flight test failed: the boat stayed glued to the surface and was no longer thrown clear. It was a real regression, so damping went from 0.4 to 0.55 and both tests pass (#417).</p>
+    <p>The same day, distant sea under multisampling was changed to compute colour once per pixel, saving about 10% of a 1080p high-quality frame (#409). Twenty-six empty <code>catch</code> blocks were swallowing errors; they now all go through the storage layer (#428). The save format didn’t change. Before release, a real save from the previous live version was loaded on the preview site to check the upgrade: money, boats and voyage legs were all intact.</p>
+  </section>
+  <section aria-labelledby="release-day">
+    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Releases</p>
+    <h2 id="release-day">Four releases on December 9</h2>
+    <p>December 9 saw four releases to the live game (times in UTC+8): a major release at 11:30 with the new sailing view and insurance (#349), a patch just after noon (#390), and minor releases at 1 p.m. and 4 p.m. (#401, #434).</p>
+    <p>The main fix in the patch concerned steering after a graphics reset. During automatic recovery the voyage was already running while startup still said “loading”, so a helm key was taken as a request to set sail. A recovered voyage now takes the helm as soon as the sea is drawn (#383). The other fix was sound: sound effects and sea state shared one random sequence, so turning sound on or off changed later outcomes; they now use separate sequences (#363). Both were verified with browser regression tests, not reproduced on the integrated-graphics machines that reported problems.</p>
+    <p>The pre-release browser regression run used to happen in CI and blocked everyone from merging while it ran. It now runs locally, 24 checks in about 68 seconds, and releases no longer hold up other pull requests (#393).</p>
   </section>
   <section aria-labelledby="bucketed-stats">
-    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Performance and counts</p>
-    <h2 id="bucketed-stats">Buckets, not models</h2>
-    <p>Surveyed coast terrain used one draw per tile; equal-sized tiles now merge into one instanced draw, taking nearshore frames from about 970 draws to about 250. On an M3 the whole frame is only about 5% faster, so the gain is mostly for GPUs where each draw costs more. The website viewer also dropped every gameplay module, 26% smaller. The counts reuse the existing analytics service and add only bucketed fields: GPU maker family, frame-rate range, loss counts and the failed startup stage. Builds without an analytics ID, including the offline edition, send nothing. The same batch fixed a smoke test whose terrain comparison could never fail.</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/395">Anonymous counts</a> · <a href="https://github.com/Ares-X/LonelySail/pull/371">Instanced coast</a> · <a href="https://github.com/Ares-X/LonelySail/pull/392">Viewer bundle</a></p>
-  </section>
-  <section aria-labelledby="lost-helm">
-    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Recovery and randomness</p>
-    <h2 id="lost-helm">The helm input lost after a restart</h2>
-    <p>After a graphics reset the restarted voyage was already moving while startup still read as loading, so helm keys counted as a request to depart. A recovered voyage now hands over the tiller as soon as its sea is drawn. Separately, sound synthesis shared one random sequence with the sea, so muting changed later outcomes; they now draw separately. Both are covered by browser regressions, not reproduced on the integrated-graphics machines that reported problems.</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/383">Helm after recovery</a> · <a href="https://github.com/Ares-X/LonelySail/pull/363">Audio random streams</a></p>
+    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Stats and performance</p>
+    <h2 id="bucketed-stats">Bucketed anonymous stats</h2>
+    <p>To learn which devices players actually use, what frame rates they get and where startup fails, the existing analytics service got a few bucketed fields: GPU vendor family, frame-rate range, number of graphics losses and the failed startup stage (<a href="https://github.com/Ares-X/LonelySail/pull/395">#395</a>). Builds without an analytics ID, including the offline edition, send nothing.</p>
+    <p>In the same batch, surveyed coastline stopped drawing each terrain tile separately: tiles of the same size are merged into one instanced draw, cutting nearshore draws from about 970 to about 250 per frame (#371). On an M3 the whole frame is only about 5% faster; the gain is mainly for GPUs where each draw costs more. The front-page sailing scene lost all gameplay modules and its script shrank by 26% (#392).</p>
   </section>
   <section aria-labelledby="hud">
-    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Sailing view</p>
-    <h2 id="hud">Giving the screen back to the sea</h2>
-    <p>The old instruments were framed panels and three round dials that covered a lot of water. They are now text over two light scrims, with heading, wind and waves on a single tape that moves without rebuilding its elements. We checked desktop and phone layouts in both orientations, but have not yet sailed long sessions on a real iPhone.</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/338">Sailing view</a> · <a href="https://github.com/Ares-X/LonelySail/pull/340">Task notes</a> · <a href="https://github.com/Ares-X/LonelySail/pull/348">Chart</a></p>
+    <p class="article-meta"><time datetime="2026-12-08">December 8, 2026</time> · Sailing view</p>
+    <h2 id="hud">Sailing view rebuilt</h2>
+    <p>The old sailing view was a set of framed panels and three round dials that covered a lot of the sea. The new one keeps two faint shaded bands at the top and bottom with text on them, readable over bright water, snow and lightning. The dials became a heading tape across the top: gold for the course, teal for the wind, orange for incoming waves, each pinned to the edge of the tape when out of view (<a href="https://github.com/Ares-X/LonelySail/pull/338">#338</a>).</p>
+    <p>An earlier draft (#286) only recoloured the old panels and didn’t fix how much they covered, so it was closed. Tested on desktop and in portrait and landscape on phones; not yet sailed for a long stretch on a real iPhone.</p>
   </section>
   <section aria-labelledby="wreck">
-    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Insurance and salvage</p>
-    <h2 id="wreck">A wreck can end more than one way</h2>
-    <p>Policies, salvage records and payments are written in a single ledger transaction, and sitting in port uses no cover. Browser tests exercise old-save upgrades, concurrent purchases, salvage, loans, abandonment and the phone layout.</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/229">Sailing systems, stage one</a></p>
+    <p class="article-meta"><time datetime="2026-12-08">December 8, 2026</time> · Insurance</p>
+    <h2 id="wreck">Insurance and salvage</h2>
+    <p>Sinking used to cost you every upgrade and all your cargo. Boats can now be insured one at a time: a policy covers four completed deliveries, and sightseeing or sitting in the shipyard doesn’t use any of them. An insured boat that sinks can be salvaged for 30% of its total price (<a href="https://github.com/Ares-X/LonelySail/pull/229">#229</a>). An uninsured boat that sinks is gone for good.</p>
+    <p>The policy, the pending-salvage record and the payment are written in a single ledger transaction, so you can’t be charged without the boat being salvaged. Browser regression tests cover old-save upgrades, insuring from two tabs at once, salvage, the salvage loan, taking the residual value instead, and the phone layout.</p>
   </section>
   <section aria-labelledby="boot">
-    <p class="article-meta"><time datetime="2026-12-09">December 9, 2026</time> · Startup and rendering</p>
-    <h2 id="boot">Take the helm, then load the rest</h2>
-    <p>Departure waits only for what the first frame draws and plays. The cache is verified as a complete version, and a failed update keeps the old one. Land is now shaded once per pixel under multisampling, and distant coasts are subdivided by distance. Frame-time comparisons were paired runs on an M3 Max; gains on slower machines still need confirming.</p>
-    <p><a href="https://github.com/Ares-X/LonelySail/pull/304">On-demand loading</a> · <a href="https://github.com/Ares-X/LonelySail/pull/241">Offline cache</a> · <a href="https://github.com/Ares-X/LonelySail/pull/330">Land shading</a> · <a href="https://github.com/Ares-X/LonelySail/pull/331">Coast detail</a></p>
+    <p class="article-meta"><time datetime="2026-12-08">December 8, 2026</time> · Loading</p>
+    <h2 id="boot">On-demand loading and offline cache</h2>
+    <p>Startup assets are now in two groups (<a href="https://github.com/Ares-X/LonelySail/pull/304">#304</a>). Anything drawn in the first frame or heard in the first seconds of sailing, about 2.8 MB, must arrive first: coastal materials, three recordings, cargo models at the berth, fonts and icons. The chart, harbour plates, camp, sea turtle and wreck, about 3.0 MB, download after that. If one of these fails, the voyage carries on and the download is retried after 2, 8 and 30 seconds.</p>
+    <p>The offline cache installs a whole version at a time (#241). Every file is checked against its SHA-256; if the set is incomplete, the old version stays in use, and the switch happens only after all old game tabs are closed. Saves don’t go through the cache.</p>
   </section>
-  <section aria-labelledby="offline-chart">
-    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time></p>
-    <h2 id="offline-chart">Taking the chart offline</h2>
-    <p>We left port and steered on staging, then disconnected the downloaded edition, sailed out and opened the chart. Touch testing also caught a shore button that could miss a tap. After the fix, we repeated the trip ashore and back aboard.</p>
+  <section aria-labelledby="online">
+    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · Online</p>
+    <h2 id="online">Encounters and sailing together</h2>
+    <p>The game is single-player by default. Encounters have to be switched on from the chart. When they are, an anonymous signature is exchanged for a short-lived ticket, a Cloudflare Worker pairs two players, and the two browsers connect directly over WebRTC, sending position, heading, boat type and sails at most twice a second (<a href="https://github.com/Ares-X/LonelySail/pull/191">#191</a>). The other boat rides on your local waves. Encounters pause during fast travel, autopilot or when the tab is hidden.</p>
+    <p>The position-sharing code was taken from LonelySky (#197). Sailing with a friend tries a direct connection first and only falls back to the free ExpressTURN relay when both sides fail to connect (#225).</p>
+    <p>Testing used two Chrome instances on one computer. Different carriers, different NATs and real phones haven’t been tested.</p>
   </section>
   <section aria-labelledby="fish-patterns">
-    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · Fishing notes</p>
-    <h2 id="fish-patterns">That flash beneath the surface</h2>
-    <p>When a fish chases your bait, the first thing you see is a flash of its flank. Haul it alongside the boat and the spots and stripes should match that glimpse. Open the almanac later and you should still recognize the fish you caught.</p>
-    <p>We tested individual markings on the playtest site before bringing them into the December 7 release. The pattern stays with each fish as it chases, takes the hook, and swims free. Open a species page and the almanac draws your most recent catch. It keeps separate records for your first and heaviest, and can redraw older entries from the details already in your log.</p>
-    <p>We selected bait, cast, and landed fish in all eight seas, then replayed encounters with the same individual to see its markings when it came to the net, broke the line, or slipped the hook. <a href="https://github.com/Ares-X/LonelySail/pull/198">Fish markings and field tests</a></p>
-  </section>
-  <section aria-labelledby="first-input">
-    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · At the harbor</p>
-    <h2 id="first-input">Making the first tap count</h2>
-    <p>The boat is already visible on the opening screen while the sea is still loading. If you tap Set sail, you want to know the game heard you. It now remembers the tap, acknowledges it on screen, and takes you out of harbor as soon as the water is ready. That first tap also turns on the sounds of sailing.</p>
-    <p>Slow connections revealed another timing problem. When the cover image lagged behind the game, the coast renderer could try to decode its textures before downloading them. It now requests all six textures first. We deliberately held back the cover and checked that the reefs and shoreline still drew correctly. The fix is in the live game. <a href="https://github.com/Ares-X/LonelySail/pull/195">Departure changes and tests</a></p>
+    <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · Fishing</p>
+    <h2 id="fish-patterns">Markings for each fish</h2>
+    <p>Every fish of a species used to look the same. Now one fish keeps the same markings from the chase to the hook, at the rail and on release, and the almanac draws the last one you caught, with your first and heaviest kept separately (<a href="https://github.com/Ares-X/LonelySail/pull/198">#198</a>). It reuses the existing fish bodies and materials with different parameters, so the offline edition doesn’t download anything new.</p>
+    <p>To verify it, a test sailed from each of eight scene entrances, chose bait, cast and landed fish. On the preview site, 14 casts landed 13 fish and all eight target species reached the almanac. The same fish and inputs were also replayed at 30, 60 and 120 Hz and with a single 250 ms stall, covering landing, line breaks and thrown hooks; each fish was recorded exactly once.</p>
   </section>
   <section aria-labelledby="camp">
     <p class="article-meta"><time datetime="2026-12-07">December 7, 2026</time> · Windswept Pine Island</p>
-    <h2 id="camp">The ship’s clock keeps time ashore</h2>
-    <p>The woodland camp began with an anchorage. Drop the hook over sand, bring a fish ashore, feed the fire, shelter from the rain, then follow the path back to your boat. A sudden change of weather on landing would make little sense when that same shower had just sent you looking for shelter.</p>
-    <p>The camp shares the ship’s clock and weather, and the fish you cook comes from your own hold. We sailed all five boats into the bay and took each one through anchoring, landing, returning aboard, and weighing anchor. You can now make the trip in the live game. <a href="https://github.com/Ares-X/LonelySail/pull/170">Making Windswept Pine Island</a></p>
+    <h2 id="camp">The camp on Windswept Pine Island</h2>
+    <p>Furl the sails and anchor over sand off Windswept Pine Island, walk to the edge of the woods, add wood, light the fire, shelter from rain, cook your own catch, then sail away in the same boat (<a href="https://github.com/Ares-X/LonelySail/pull/170">#170</a>). The island uses the same ship’s clock and weather as the sea, and the fish come out of this voyage’s hold.</p>
+    <p>The fire ring is Sebastian Platen’s Stone Fire Pit from Poly Haven (CC0), about 3,900 triangles. The firelight is a separate simulation with fixed sampling, so it gives the same result every time and can be tested (#166).</p>
+  </section>
+  <section aria-labelledby="fishing-feel">
+    <p class="article-meta"><time datetime="2026-12-06">December 6, 2026</time> · Fishing</p>
+    <h2 id="fishing-feel">How fishing feels</h2>
+    <p>Casting became hold to swing back, release to send it forward, and a crosswind blows light lures off line. Lure fishing got three retrieve speeds and rod jerks, and float fishing a choice of depth (#8). Fish react to drift and their escape direction: grouper dive into reefs that actually exist, and a mahi-mahi jumping repeatedly will throw the hook against a high, stiff rod (#11). Big fish roll at the rail and make one last run, and can only be netted once they lie steady on their side; net too early and you miss (#47).</p>
+    <p>These were checked by comparison with the same fish, spot and random seed: keep pulling the wrong way and the grouper cuts the line; correct one second late and it still reaches the net.</p>
   </section>
 </div>

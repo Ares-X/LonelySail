@@ -10,12 +10,12 @@
 | --- | --- |
 | 首屏航行、进度、提前启航与重试 | `src/page.html`、`src/startup/departure-passages.js`、`src/startup/cover.js` 和 `src/startup/web-entry.js` |
 | 手册、海图、港务和垂钓面板 | `src/views/` 保存 HTML，`src/styles/` 保存样式，`src/ui/` 管仪表 |
-| 海色、近岸光照和帆面 | `src/shaders/` 定义着色器；`src/render/` 负责网格、帧缓冲和每帧绘制 |
+| 海色、近岸光照和帆面 | `src/shaders/wgsl/` 是由冻结基线翻译出的 WGSL（脚本生成，不手改）；`src/shaders/*.js` 只留 CPU 与着色器共用的常量，以及还没移植的通道仍链接的 GLSL 片段；`src/render/` 负责网格、帧缓冲和每帧绘制 |
 | 风浪、岛岸、船体和生物 | `src/world/`、`src/vessels/`、`src/wildlife/`；`src/core/math.js` 提供共享数学函数 |
 | 航线、掌舵、镜头和海图 | `src/voyage/`、`src/input/`、`src/navigation/` |
 | 港务、鱼市、垂钓、相册及存档 | `src/harbour/`、`src/fishing/`、`src/journal/`、`src/storage/` |
 | 登岸、步行、营火与烤鱼 | `src/camping/` 定义营地位置、交互和燃烧状态，`src/voyage/anchorage.js` 判定泊位，`src/audio/camp-ambience.js` 处理营火和天幕雨声 |
-| 环境声、航行配乐和材质原图 | `src/audio/` 生成声音，`assets/` 保存游戏使用的图片和字体 |
+| 环境声、航行配乐和材质原图 | `src/audio/` 生成声音，`assets/` 恢复游戏锁定的正式素材 |
 
 ## 新增港务委托
 
@@ -29,6 +29,14 @@
 
 绘制、船体物理和生物读取玩法状态（钓鱼、营地、港务、声音等）时，从 [voyage/aboard.js](../src/voyage/aboard.js) 引入。官网观景页保留其中的空替身，只打包海面场景；游戏启动前由 [startup/aboard.js](../src/startup/aboard.js) 换成真实对象。新增这类读取时两处一起登记，替身只写观景页会读到的字段。`tools/observer-budget.test.cjs` 拒绝玩法模块进入观景包。
 
+## 剧情事实与事件
+
+剧情按“事实与事件”运行（[剧情设计](story-design.md)第二节）。事实和说法记在账本的 `story` 分节（[facts.js](../src/story/facts.js)）：事实记首次得知的时间和全部来源，说法按来源分开记。只在 `Ledger.change` 里写入，和教会它的那件事同一次提交。旧档升级后 `story` 为空；硬核档清档时整份账本连同 `story` 一起删除。
+
+事件由真正拥有该行为的模块发出（[events.js](../src/story/events.js) 的 `storyEvents` 是词表）：钓获在 `Fishing.finishLanding`，打捞在 `ShoreSalvage.hook`，邮班换袋在 `MailRelay.act`，船坞改装在船坞的付款按钮，登岸营地在 `CampShore.land`，查看鱼市在港务页。剧情地点写在内容文件 `content/story/world.json`，`StoryPlaces` 每个航行步按船位发出抵达和离开，进港发出 `moor`；开局所在的地点不算抵达，刷新不会重复。构建时 `tools/story-content.cjs` 读取内容并作为 `STORY_CONTENT` 常量写进程序；诊断构建改编 `test.ink` 并加上 `test-world.json`。新增事件只在确定要写的内容用得到时才加。
+
+剧本用 Ink 写，构建时用 inkjs 编译器编译（`tools/story-content.cjs`），段落开头的 `on`、`when`、`priority` 标签编成触发表。[运行器](../src/story/runner.js)只在剧情档和硬核档订阅事件：选出一个段落，从头运行，把一段文字里的事实、说法和奖励在显示前用一次 `Ledger.change` 提交，结束即丢弃运行状态。命令表在 [commands.js](../src/story/commands.js)。文字由[对话框](../src/story/dialogue.js)逐句显示（非模态的 popover，不暂停航行），人物与像素立绘写在 `world.json`，构建时内嵌为 data URL。过场命令由[编排](../src/story/cutscene.js)执行：镜头走 `Cam.selectView`，时钟走 `Weather.jumpHour` 并暂停，天气走 `Weather.setOverride`，接管船舵时模拟步把玩家的操舵输入清零、由辅助保持航向；段落结束时全部还原。写法见[写剧本](story-writing.md)。
+
 ## 两种构建
 
 在仓库根目录运行 `npm ci`、`npm run build`。esbuild 从 [游戏入口](../src/game-entry.js) 解析玩法与 Three 场景的静态依赖，同一份运行代码生成网页和单文件。网页按内容哈希加载程序和素材，离线版将所需字节内嵌。网页可用 `python3 -m http.server 8000 --directory dist` 试玩，本地离线版可直接双击根目录的 `lonelysail.html`。
@@ -41,9 +49,9 @@
 
 游戏模块通过具名 `import` / `export` 引用状态所有者。新增文件从实际使用处导入。入口保留启动时必须执行的步骤，样式的层叠顺序在 [game.css](../src/styles/game.css) 中声明。
 
-首屏和接舵后都由 `src/render/frame.js` 的 `drawVoyageFrame` 在同一张画布绘制。网页和离线版共用船模、海浪、云雨和闪电实现。清晨薄雾、午后微风、晴朗黄昏、小雨夜航、风暴、雷暴和暴雨每约 11 秒自动轮换，一轮内七种海况各出现一次。普通入口记住上次开场，再次打开从另一种海况开始。首屏只在 `src/startup/departure-passages.js` 指定时刻和游戏天气预设，点击启航即停止换景。提前点击启航会解锁声音并登记一次接舵请求，待启动文件载入、模型解析、海岸纹理及首个游戏画面就绪后执行；录音解码并行进行。海图和图鉴从已准备的资源中取图，离线版使用内嵌数据。
+首屏和接舵后都由 `src/render/frame.js` 的 `drawVoyageFrame` 在同一张画布绘制。网页和离线版共用船模、海浪、云雨和闪电实现。清晨薄雾、午后微风、晴朗黄昏、小雨夜航、风暴、雷暴和暴雨每约 11 秒自动轮换，一轮内七种海况各出现一次。普通入口记住上次开场，再次打开从另一种海况开始。首屏只在 `src/startup/departure-passages.js` 指定时刻和游戏天气预设，点击启航即停止换景。启动页（[start-screen.js](../src/startup/start-screen.js)）提供继续、新游戏、自由模式和硬核模式；新开页面时船停泊在存档位置，选继续才启航。其他选项换到对应存档位的页面并直接启航。换船或把航程挪到别处用 `VoyageSurvival.relocate`：写进账本后由恢复流程摆放船只，自由模式的换船和海图传送（[free-sail.js](../src/voyage/free-sail.js)）走这一个入口。提前点击启航会解锁声音并登记一次接舵请求，待启动文件载入、模型解析、海岸纹理及首个游戏画面就绪后执行；录音解码并行进行。海图和图鉴从已准备的资源中取图，离线版使用内嵌数据。
 
-航线入口继续使用 `?scene=13` 等参数，`?test` 供测试显式推进时间。`src/startup/voyage.js` 负责启航与恢复。`src/startup/frame-loop.js` 的 `frame` 先推进模拟，再通过 `src/render/coordinator.js` 绘制。物理更新在 `src/voyage/simulation.js`，风浪演化在 `sea-state.js`，浮动原点随模拟步移动，船位恢复在 `position.js`。两种交付共用这些代码，也沿用原有的 IndexedDB 库名和设置键。正式航程使用同一船长账本，读档时补齐船队记录；只有手册明确开启的试航（`?practice`）隔离进度。第 3 版备份包含船队与海难记录。
+航线入口继续使用 `?scene=13` 等参数，`?test` 供测试显式推进时间。`src/startup/voyage.js` 负责启航与恢复。`src/startup/frame-loop.js` 的 `frame` 先推进模拟，再通过 `src/render/coordinator.js` 绘制。物理更新在 `src/voyage/simulation.js`，风浪演化在 `sea-state.js`，浮动原点随模拟步移动，船位恢复在 `position.js`。两种交付共用这些代码，也沿用原有的 IndexedDB 库名和设置键。每个存档位有自己的账本与进度键（[keys.js](../src/storage/keys.js) 的 `voyageSlot`）：剧情、硬核（`?voyage=hardcore`）、自由（`?voyage=free`）和手册试航（`?practice`）互不读写，读档时补齐船队记录。只有剧情档能导出与恢复备份；硬核死亡先在本机记下标记，下次打开账本前删除整份存档（[hardcore.js](../src/storage/hardcore.js)）。第 3 版备份包含船队与海难记录。
 
 航行循环用浏览器提供的单调帧时间。前台出现长帧时，最多处理半秒墙上时间，手动 3× 最多用其中 0.25 秒推进航行。每帧最多推进 1.2 秒模拟时间，船体每步最多 20 毫秒。每批模拟结束后检查 7 毫秒的处理预算，剩余时间舍弃。连续两次帧间隔在 40–500 毫秒之间，且上一次游戏帧结束到本帧时间戳之间超过 16 毫秒时，可再用超出部分的四分之一，最多追加 9 毫秒。航行、测铅与任务按实际模拟时间推进，手舵和帆索按本帧处理的现实时间更新。页面隐藏、浏览器暂停和模态面板会停住模拟，恢复时从新的帧时间起算。
 
@@ -66,21 +74,21 @@
 
 ### 如何接入港口与岛岸内容
 
-正式游戏只有一个帧循环和一个 WebGL2 上下文。模拟步更新风浪、浮力、船位和相机。绘制阶段用 Three.js 管理港口场景，海面、天气、船帆和后处理使用专用 GLSL 通道。主画面与水中倒影各有自己的镜头和目标，同一物件在两个视图中使用同一姿态。网页、离线版和低显存画质运行这套相同的代码。[帧绘制顺序](../src/render/frame.js) · [Three 场景实现](../src/render/scene/index.js)
+正式游戏只有一个帧循环和一个 GPU 设备。模拟步更新风浪、浮力、船位和相机。绘制阶段的所有设备调用都经过 [gpu.js](../src/render/gpu.js)，它按页面外壳打开的设备选择后端：有 WebGPU 时用 [gpu-webgpu.js](../src/render/gpu-webgpu.js)；没有 WebGPU、拿不到适配器或设备、或本标签页的 WebGPU 编译启动管线失败时，[cover.js](../src/startup/cover.js) 改开 WebGL2，用 [gpu-webgl2.js](../src/render/gpu-webgl2.js)（`?gpu=webgl2` 可强制）。两个后端读同一批 WGSL；WebGL2 读的是构建时由 naga 翻译的 GLSL ES 3.00（[wgsl-glsl.cjs](../tools/wgsl-glsl.cjs)），网页版是单独的 `glsl.<hash>.json`，只在 WebGL2 路径下载，离线版内嵌。两个后端共用的渲染状态、目标描述和 uniform 写入在 [gpu-common.js](../src/render/gpu-common.js)。主画面与水中倒影各有自己的镜头和目标，同一物件在两个视图中使用同一姿态。网页、离线版和低显存画质运行这套相同的代码。[帧绘制顺序](../src/render/frame.js) · [Three 场景实现](../src/render/scene/index.js)
 
 以起航港的打捞物为例，航簿保存玩家归还了哪些物品。打捞模块从物品类型取得共享网格，按陈列位置生成稳定键，把局部姿态乘以当前浮驳的变换，再将实例交给港口场景。场景按键复用节点，依次提交至倒影与主画面，码头夜灯也照亮架上的物品。这个入口接受由 MeshBuilder 创建、使用船体材质的网格，几何资源与实例键分别管理。新增同类内容只需在玩法模块里组装实例，可沿用同一套相机、遮挡与资源释放流程。[已有物件示例](../src/harbour/shore-salvage.js) · [港口通道](../src/render/harbour-pass.js) · [灯岬实景](https://lonelysail.app/?scene=01)
 
-风剪松岛的「林边锚地」同时是海图航标和手册里的场景航线。船在沙底抛锚后，登岸按钮切换到步行镜头。营地直接使用海岛地形，`CampLife` 按航行时钟更新火势、风雨和遮蔽。近景物件、火焰通道、声音与烤鱼共用这份模拟状态。登岸时营地按需解析火塘 GLB，字节来自文档保留的文件。再次登岸可以从已保留的模型数据重建。返船时营地取消在途请求，释放自有几何、材质与纹理，移除火焰渲染目标和程序。[营地交互](../src/camping/shore.js) · [场景与资源生命周期](../src/render/scene/camp.js) · [素材来源](asset-library.md)
+风剪松岛的「林边锚地」同时是海图航标和手册里的场景航线。船在沙底抛锚后，登岸按钮切换到步行镜头。营地直接使用海岛地形，`CampLife` 按航行时钟更新火势、风雨和遮蔽。近景物件、火焰通道、声音与烤鱼共用这份模拟状态。登岸时营地按需解析火塘 GLB，字节来自文档保留的文件。再次登岸可以从已保留的模型数据重建。返船时营地取消在途请求，释放自有几何、材质与纹理，移除火焰渲染目标和程序。[营地交互](../src/camping/shore.js) · [场景与资源生命周期](../src/render/scene/camp.js) · [素材来源](https://github.com/Ares-X/LonelySail-Assets/blob/main/docs/asset-library.md)
 
 港口物件与灯塔的日照阴影和船影共用一张两层的 `TEXTURE_2D_ARRAY` 深度图（`render/static-targets.js`，各 512²）。第 0 层照旧只套住船体；第 1 层由 `drawWorksShadow` 套住离相机最近的一组港口物件或灯塔，船停靠在旁边时视野范围扩大到船体，船本身的投影仍只画在第 0 层。港口物件不会移动，第 1 层的深度和视野一直保留，直到光线转过不到一个纹素的角度、世界原点平移，停靠的船移出留有 5% 余量的范围，或泊位上投影的货具数量变化（模型载入完成、泊位进出视野）才重画。船体、港口、岛屿和海面着色器通过 `solidLightAt` 读取同一张图，所以浮驳的立柱、货箱和遮阳篷会在甲板与海面上留下影子，灯塔把影子铺到草坡上。接收面沿法线退后一个纹素，并按受光斜率加大深度偏置，圆柱形的塔身和竖直的板墙在受光面不再出现自阴影条纹。远海没有可投影的物件时第 1 层留空，`uWorksReady` 让所有着色器跳过取样。起航港泊位上的 GLTF 货具两头都接上这一层：木桶、果箱、船箱等在场景渲染器里用一层只写深度的材质补画进第 1 层（Three 的相机直接带上拟合好的光线矩阵，模型矩阵不用再传一套），它们的 PBR 材质经 `shadeVoyageObject` 用同一套 `solidLightAt` 读取两层，所以邻箱和遮阳篷的影子会落到货具上，货具也在甲板与海面上留影；缆绳、抄网这类细件的影子小于一个纹素，分辨不出。风剪松岛营地和漂流灯等世界物件保留各自的着色器，不参与这一层。第二层多占约 1 MiB。
 
-实体材质对天空的反射由 `envK` 统一分类：每种船体材质在 `src/shaders/vessels.js` 的材质分支里说明自己返回多少预过滤天空，分类表列出未自行说明的材质；没有列出的材质只保留原有的边缘光，不会扣减天空。新增材质 `towerPaint`（石灰浆与红丹分色的灯塔、灯廊下的锈迹与烟灰）、`paintedPlank`（油漆之下的浮驳壳板，水线以下保持湿润并积出盐线）和 `uprightBoard`（竖板货箱）。灯塔的灯廊、栏杆与顶盖改用 `forgedIron`。[阴影取样](../src/shaders/sky.js) · [物件阴影的拟合](../src/render/passes/vessels.js)
+实体材质对天空的反射由 `envK` 统一分类：每种船体材质在 `src/shaders/wgsl/` 里船体着色器的材质分支里说明自己返回多少预过滤天空，分类表列出未自行说明的材质；没有列出的材质只保留原有的边缘光，不会扣减天空。新增材质 `towerPaint`（石灰浆与红丹分色的灯塔、灯廊下的锈迹与烟灰）、`paintedPlank`（油漆之下的浮驳壳板，水线以下保持湿润并积出盐线）和 `uprightBoard`（竖板货箱）。灯塔的灯廊、栏杆与顶盖改用 `forgedIron`。[阴影取样](../src/shaders/sky.js) · [物件阴影的拟合](../src/render/passes/vessels.js)
 
 ## 显存与中断恢复
 
 `src/render/targets.js` 负责画面尺寸、抗锯齿和缓冲区寿命。调整窗口会合并相邻的重建请求。显存紧张时先保留必需的颜色和深度目标，申请失败才降低像素预算。首次上下文丢失后，本标签页会以低显存配置重启一次；再次中断会等待玩家手动重试。
 
-自由航行把中断时的绝对船位、航向和帆态临时放在当前浏览器历史条目，恢复首帧后消费。货运、邮班等任务沿用自己的航簿检查点。中断处理在 `src/render/webgl.js`、`src/startup/graphics-recovery.js`，船位的保存和恢复在 `src/voyage/position.js`。
+自由航行把中断时的绝对船位、航向和帆态临时放在当前浏览器历史条目，恢复首帧后消费。货运、邮班等任务沿用自己的航簿检查点。中断处理在 `src/startup/graphics-recovery.js`，船位的保存和恢复在 `src/voyage/position.js`。
 
 锚泊记录另存锚点，刷新时用当前船型和载荷复核水深与回转余量。从营地恢复会回到锚位，可再次登岸。自由航行和锚泊的船位检查点都携带本航次的日志标识和启航时间。日志正文、发现、归帆湾装饰和海图实测记录由 IndexedDB 航簿保存，随存档备份导出。[锚泊检查点](../src/voyage/anchorage.js) · [日志](../src/journal/voyage-log.js) · [航簿](../src/storage/ledger.js)
 
@@ -88,12 +96,14 @@
 
 ## 验证
 
-`npm test` 运行项目的航行和渲染检查。`npm test -- web-entry startup renderer-recovery render-memory` 检查网页入口、早点击、离线启动和显存不足后的恢复。涉及海面或船模时，固定船位、时刻和浪相对照原版；涉及存档时，加跑 `npm test -- save-archive save-album voyage-storage`。实机截图和性能报告保留在仓库外。网页入口测试操作正式产物的按钮、海图和下载文件。需要固定海况、推进模拟或读 GPU 计数器的检查使用单独的诊断构建，相应探针在 `tools/qa-bindings.cjs` 中声明。
+`npm test` 运行项目的航行和渲染检查。`npm test -- web-entry startup render-memory` 检查网页入口、早点击、离线启动和显存不足后的恢复；设备丢失另用 `node tools/webgpu/robustness.cjs --test=loss`。涉及海面或船模时，固定船位、时刻和浪相对照原版；涉及存档时，加跑 `npm test -- save-archive save-album voyage-storage`。实机截图和性能报告保留在仓库外。网页入口测试操作正式产物的按钮、海图和下载文件。需要固定海况、推进模拟或读 GPU 计数器的检查使用单独的诊断构建，相应探针在 `tools/qa-bindings.cjs` 中声明。
 
-`npm test -- cloud-continuity film-response` 检查云雨捕获之间的逐帧变化、半浮点/兼容路径的预乘距离、暂停/回退/迁移后的缓存，以及天空和海面读取的雨幕纹理。固定前沿回归可以证明不再硬切换，不能代替自然云运动的实机录像和性能对照。
+`npm test -- film-response` 检查最终合成的有限场景色、雨弓，以及暮光与风的逐帧连续。
 
 ## 海水与云光的实现参考
 
 - 岩岸浅水从 `uShoreSurvey` 读取船只测深所用的海床剖面。波面法线决定视线在水底的落点，阳光入水和海床反光返回水面的两段路径分别计算颜色衰减。[Tideline 的水下折射](https://github.com/ProfRino/tideline/blob/7999581dcd61e158e8277d9b54592b45c790e2b3/src/tideline.js#L713-L729)
 - 破浪会在退下去的水面留下残沫。海面顶点着色器用现有波速重建同一水团在两个较早时刻的挤压程度，片元着色器用它调整泡沫覆盖。[SeedOcean 的泡沫补充与消散](https://github.com/reed-soul/SeedOcean/blob/115e0ba0d79c46fcb1a0fe27df2046651aa2c103/src/core/fft/maps.js#L63-L86)
 - 层云和积云共用随透光率变化的间接散射近似。天空和海面倒影复用同一组云光函数，太阳移动时两者的受光方向一致。[Takram 的云内多次散射](https://github.com/takram-design-engineering/three-geospatial/blob/b012ad06d858fc035d88aacfd73f092f93c994e4/packages/clouds/src/shaders/clouds.frag#L397-L415)
+
+`src/diagnostics/` 是玩家可开关的性能诊断（#435）：`stats.js` 是无 DOM、无 GPU 的环形缓冲与百分位；`telemetry.js` 是只在开启时存在的采集器，由 `frame-loop.js` 每帧调用，并通过 `gpu.js` 的 `observeGpu` 接收提交计数；`report.js` 组装面板数字与本地 JSON 报告；`panel.js` 是设置开关与 DOM 面板。网站观景页的包不经过这个目录。说明见 `docs/performance.md`。

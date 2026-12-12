@@ -5,6 +5,8 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {webgpuArgs} = require('./webgpu/run.cjs');
+const {installReadback} = require('./qa-readback.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function verifyGame(browser){
@@ -12,12 +14,15 @@ async function verifyGame(browser){
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   try{
+    await installReadback(page);
     await page.addInitScript(()=>{
       let seed=0x51a17;
       Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
     });
     await page.goto(game+'?test&scene=18');
     await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    // WebGPU reports validation faults as events, where WebGL had getError().
+    await page.evaluate(()=>{window.gpuFaults=[];sailQA.device.onuncapturederror=event=>window.gpuFaults.push(event.error.message.slice(0,400));});
     const probe=await page.evaluate(()=>{
       const junk=sailQA.FLEET.find(ship=>ship.id==='junk');
       sailQA.UI.board(junk);
@@ -59,48 +64,45 @@ async function verifyGame(browser){
     assert.ok(probe.first[4]>.2 && probe.first[0]===0 && probe.first[1]===0);
     assert.ok(probe.after[4]<probe.first[4] && probe.after[2]+probe.after[3]>0);
 
-    const result=await page.evaluate(()=>{
-      const colors=sailQA.program(sailQA.VS_BOAT,sailQA.PREC+`in vec2 vWash; out vec4 o;
-        void main(){o=vec4(vWash,0.,1.);}`,'deck wash vertices');
-      const tex=sailQA.makeTex(1,1,false), fbo=sailQA.makeFBO(tex,'deck wash readout');
+    const result=await page.evaluate(async()=>{
+      // The game's own vessel vertex stage with a fragment stage that writes the interpolated wash out as colour.
+      const colors=sailQA.program({vert:sailQA.PR.boat.wgsl.vert,frag:`@fragment fn main(@location(4) vWash: vec2<f32>) -> @location(0) vec4<f32> { return vec4<f32>(vWash, 0.0, 1.0); }`},'deck wash vertices');
+      const tex=sailQA.makeTexture({label:'deck wash readout',size:[1,1],format:'rgba8unorm',target:true});
+      const target=sailQA.makeTarget({color:[tex]});
       const points=sailQA.DeckWash.rails.map(([x,,z])=>[x,z]).concat([[0,0]]);
       const expected=[];
       const read=[];
-      sailQA.gl.disable(sailQA.gl.DEPTH_TEST); sailQA.gl.disable(sailQA.gl.BLEND);
-      sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,fbo); sailQA.gl.viewport(0,0,1,1);
-      sailQA.gl.useProgram(colors.p);
-      sailQA.setU(colors,'uModel',sailQA.M4.ident());
-      sailQA.setU(colors,'uDeckWash',sailQA.DeckWash.packed);
       for(const [x,z] of points) {
-        const mesh=sailQA.makeVAO([
+        const mesh=sailQA.makeMesh([
           {loc:0,size:3,data:new Float32Array([x-.035,0,z-.035,x+.035,0,z-.035,x,0,z+.035])},
           {loc:1,size:3,data:new Float32Array([0,1,0,0,1,0,0,1,0])},
-          {loc:3,size:1,data:Float32Array.of(sailQA.vesselMaterial.washDeck,sailQA.vesselMaterial.washDeck,sailQA.vesselMaterial.washDeck)}
-        ]);
+          {loc:3,size:1,data:Float32Array.of(sailQA.vesselMaterial.washDeck,sailQA.vesselMaterial.washDeck,sailQA.vesselMaterial.washDeck)},
+          {loc:2,size:3,constant:[0,0,0]},{loc:4,size:2,constant:[0,0]},{loc:5,size:2,constant:[0,0]}
+        ],new Uint32Array([0,1,2]));
         const matrix=new Float32Array(16);
         matrix[0]=40; matrix[9]=40; matrix[12]=-40*x; matrix[13]=-40*z; matrix[15]=1;
+        sailQA.setU(colors,'uModel',sailQA.M4.ident());
+        sailQA.setU(colors,'uDeckWash',sailQA.DeckWash.packed);
         sailQA.setU(colors,'uVP',matrix);
-        sailQA.gl.bindVertexArray(mesh.vao); sailQA.gl.drawArrays(sailQA.gl.TRIANGLES,0,3);
-        const pixel=new Uint8Array(4);
-        sailQA.gl.readPixels(0,0,1,1,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,pixel);
-        read.push(Array.from(pixel).slice(0,2));
+        sailQA.withCommands(()=>{
+          sailQA.beginPass(target,{clear:[0,0,0,0],label:'deck wash readout'});
+          sailQA.draw(colors,mesh,sailQA.State.overlay);
+          sailQA.endPass();
+        });
+        read.push(Array.from(await readTexture(tex,0,0,1,1)).slice(0,2).map(v=>v*255));
         const fore=sailQA.clamp(z/sailQA.junkDeckWashSpan,-1,1), longitudinal=sailQA.smooth(0,1,Math.abs(fore));
         const bank=sailQA.smooth(-.7,.7,x), values=sailQA.DeckWash.packed, i=fore<0?0:8;
         expected.push([0,1].map(c=>sailQA.lerp(sailQA.lerp(values[6+c],values[i+2+c],longitudinal),
           sailQA.lerp(values[4+c],values[i+c],longitudinal),bank)));
-        sailQA.gl.deleteVertexArray(mesh.vao);
-        for(const buffer of Object.values(mesh.bufs)) sailQA.gl.deleteBuffer(buffer);
       }
-      sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,null);
-      sailQA.gl.deleteFramebuffer(fbo); sailQA.gl.deleteTexture(tex); sailQA.gl.deleteProgram(colors.p);
       sailQA.Cam.mode=3; sailQA.Cam.dbgFov=44;
       sailQA.Cam.dbgPos=sailQA.M4.xform(sailQA.Boat.model,[2.95,4.45,2.55]);
       sailQA.Cam.dbgTgt=sailQA.M4.xform(sailQA.Boat.model,[.16,.81,2.1]); sailQA.Cam.update(0);
       const snapshot=()=>{
         sailQA.render();
-        const data=new Uint8Array(sailQA.RT.w*sailQA.RT.h*4);
-        sailQA.gl.readPixels(0,0,sailQA.RT.w,sailQA.RT.h,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,data);
-        return data;
+        const {canvas}=sailQA, plate=new OffscreenCanvas(canvas.width,canvas.height).getContext('2d',{willReadFrequently:true});
+        plate.drawImage(canvas,0,0);
+        return plate.getImageData(0,0,canvas.width,canvas.height).data;
       };
       const wet=snapshot();
       sailQA.DeckWash.visible=false;
@@ -110,9 +112,10 @@ async function verifyGame(browser){
         if(Math.max(Math.abs(dry[i]-wet[i]),Math.abs(dry[i+1]-wet[i+1]),Math.abs(dry[i+2]-wet[i+2]))>=12) affected++;
       }
       sailQA.DeckWash.visible=true;
-      return {read,expected,affected,gl:sailQA.gl.getError()};
+      await sailQA.device.queue.onSubmittedWorkDone();
+      return {read,expected,affected,faults:window.gpuFaults};
     });
-    assert.equal(result.gl,0);
+    assert.deepEqual(result.faults,[]);
     assert.ok(result.affected>70,JSON.stringify(result));
     for(let i=0;i<result.read.length;i++)for(let c=0;c<2;c++)
       assert.ok(Math.abs(result.read[i][c]/255-result.expected[i][c])<1/255+1e-4,JSON.stringify(result));
@@ -122,7 +125,7 @@ async function verifyGame(browser){
         await page.screenshot({path:path.join(process.env.DECK_WASH_CAPTURE_DIR,(wet?'wet':'dry')+'.png')});
       }
     }
-    const reset=await page.evaluate(()=>{
+    const reset=await page.evaluate(async()=>{
       const original=Array.from(sailQA.DeckWash.packed);
       sailQA.Boat.x+=620; sailQA.Boat.model[12]=sailQA.Boat.x;
       sailQA.rebaseVoyage(null);
@@ -130,9 +133,9 @@ async function verifyGame(browser){
       const junk=sailQA.Boat.ship;
       sailQA.UI.board(sailQA.FLEET.find(ship=>ship.id==='sloop'));
       sailQA.UI.board(junk);
-      return {same,dry:sailQA.DeckWash.water.every(v=>v===0) && sailQA.DeckWash.wood.every(v=>v===0),gl:sailQA.gl.getError()};
+      return {same,dry:sailQA.DeckWash.water.every(v=>v===0) && sailQA.DeckWash.wood.every(v=>v===0),faults:await sailQA.device.queue.onSubmittedWorkDone().then(()=>window.gpuFaults)};
     });
-    assert.deepEqual(reset,{same:true,dry:true,gl:0});
+    assert.deepEqual(reset,{same:true,dry:true,faults:[]});
     await page.goto(game+'?test&scene=squall-passage');
     await page.waitForFunction(()=>window.sailQA?.rendererReady);
     const natural=await page.evaluate(()=>{
@@ -166,6 +169,6 @@ async function verifyGame(browser){
   } finally {await page.close();}
 }
 (async()=>{
-  const browser=await launchBrowser();
+  const browser=await launchBrowser({args:webgpuArgs()});
   try {await verifyGame(browser);} finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

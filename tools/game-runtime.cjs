@@ -37,9 +37,18 @@ function runtimeAssets(program, assetURL) {
   return {runtime, modelFiles};
 }
 
+// The shader programs the observer's five shots draw, from a sweep of every shot's hours and weather (tools/observer-smoke.cjs
+// --report prints what a run drew), plus the few that a shot can bring about by chance: the lightning, a rain shower, the
+// pine mist and flying fish. Anything else the frame code names is left out of the bundle and stands in as a program that
+// says so when it is drawn (src/render/programs.js).
+const observerPrograms = ['boat', 'bow-sheets', 'breaking-wave-lips', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
+  'flying-fish', 'flying-fish-surface-rings', 'foredeck-spray', 'glow', 'island', 'island-depth', 'island-resolve', 'lightning-channel',
+  'low-sea-mist', 'ocean', 'ocean-resolve', 'ocean-spectral-detail', 'offshore-air', 'pine-mist-sunlight', 'pts', 'rain',
+  'released-crest-droplets', 'ripple-bake', 'sea-mist-depth-resolve', 'sea-surface-film', 'sky', 'sky-reflection', 'sky-upsample', 'up', 'vessel-shadow', 'windblown-sea-spray'];
+
 function bundleObserver() {
   const shots = Object.fromEntries(passages.map(({id,shot}) => [id,shot]));
-  return bundleGame(path.dirname(source), {entry:{
+  return bundleGame(path.dirname(source), {programs:observerPrograms, entry:{
     sourcefile:'observer-entry.js',
     contents:"import {startSpectator} from './src/startup/spectator.js';\nstartSpectator("+JSON.stringify(shots)+");"
   }});
@@ -57,7 +66,7 @@ function observerPage(bundle, asset, mediaURL) {
     '<style>html,body,#c{margin:0;width:100%;height:100%;overflow:hidden;background:#112027}'+
     '#c{display:block;pointer-events:none}</style>\n'+
     '<script>\n'+read('startup/spectator-cover.js')+'</script></head>\n<body inert><canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>\n'+coast+'\n'+
-    '<script id="observer-runtime" data-models=\''+JSON.stringify(modelFiles)+'\' src="'+url+'"></script>\n</body></html>\n';
+    '<script id="observer-runtime" type="application/json" data-models=\''+JSON.stringify(modelFiles)+'\' data-src="'+url+'"></script>\n</body></html>\n';
 }
 
-module.exports = {bundleObserver, isOnDemand, mediaReference, observerPage, onDemandPrefixes, pageTemplate, runtimeAssets};
+module.exports = {bundleObserver, observerPrograms, isOnDemand, mediaReference, observerPage, onDemandPrefixes, pageTemplate, runtimeAssets};
