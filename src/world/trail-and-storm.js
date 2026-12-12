@@ -71,13 +71,16 @@ const Trail = {
       }
     }
     // Freeze the last emission when hove to. Old waves keep travelling by age.
-    this.n = this.head ? this.pts.length+1 : 0;
-    if (!this.n) return;
+    if (!this.head) { this.n=0; return; }
+    // A freshly recorded knot already is the live stern, including while stopped.
+    // Sending both copies would start the GPU track with a zero-length segment.
+    const headCount=this.pts.length && this.pts[0].t===this.head.t ? 0 : 1;
+    this.n=this.pts.length+headCount;
     // Include the bow crest where it passes outside the quarters of a long hull.
     const margin=ship.hullOffset+Math.max(ship.beam+4,.48*ship.length+.38*ship.beam+2);
     this.bounds.set([Infinity,Infinity,-Infinity,-Infinity]);
     for (let i=0; i<this.n; i++) {
-      const p=i===0?this.head:this.pts[i-1], o=4*i, age=t-p.t;
+      const p=i<headCount?this.head:this.pts[i-headCount], o=4*i, age=t-p.t;
       this.u[o]=p.x; this.u[o+1]=p.z; this.u[o+2]=age; this.u[o+3]=p.s;
       this.flow[i]=p.flow;
       const pad=margin+.45*p.s*age;
