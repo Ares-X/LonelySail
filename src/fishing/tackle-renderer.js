@@ -22,7 +22,7 @@ import { Fishing } from './angling.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
-import { fishAppearance, gurnardPectoral,fishBodySilhouette } from './fish-appearance.js';
+import { fishAppearance, gurnardPectoral,fishBodySilhouette,fishCaudalSilhouette } from './fish-appearance.js';
 import { fishCoat } from './fish-coat.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
@@ -422,7 +422,8 @@ const FishingVisual = {
       }
     };
     const caudal=[0,.012,-.305],tailFin=(y,z)=>[.012*(1-Math.abs(y)/fan),y+.012,z];
-    fin(caudal,[tailFin(fan*.27,-.363),tailFin(fan*.94,-.465),tailFin(fan,-.5),
+    const tailOutline=fishCaudalSilhouette[species.id];
+    fin(caudal,tailOutline ? tailOutline.map(([y,z])=>tailFin(fan*y,z)) : [tailFin(fan*.27,-.363),tailFin(fan*.94,-.465),tailFin(fan,-.5),
       tailFin(fan*.68,-.508+fork*.38),tailFin(fan*.31,-.51+fork*.84),tailFin(0,-.512+fork),
       tailFin(-fan*.36,-.508+fork*.86),tailFin(-fan*.73,-.51+fork*.38),
       tailFin(-fan*(shape==='flying'?1.26:.93),-.495),tailFin(-fan*.72,-.446),tailFin(-fan*.12,-.343)],finColor,warmTail,tailTint);
