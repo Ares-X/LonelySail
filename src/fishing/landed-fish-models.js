@@ -1,0 +1,42 @@
+import { MeshBuilder } from '../vessels/geometry.js';
+import { buildLandedCoastalSilver } from './sand-whiting-visual.js';
+import { coastalSilverProfiles } from './coastal-silver-profiles.js';
+import { buildLandedSparid, landedSparidProfiles } from './landed-sparid-visual.js';
+import { buildLandedRibbon, landedRibbonProfiles } from './landed-ribbon-visual.js';
+import { buildLandedFlatfish, landedFlatfishProfiles } from './landed-flatfish-visual.js';
+import { buildLandedTuna, landedTunaProfiles } from './landed-tuna-visual.js';
+import { buildLandedRockfish, landedRockfishProfiles } from './landed-rockfish-visual.js';
+
+// Match actual species IDs, not their gameplay template. Adding a member of a
+// supported shape family is a data entry, not another branch in the renderer.
+const landed=new Map();
+for(const [profiles,build] of [
+  [coastalSilverProfiles,(id,near)=>buildLandedCoastalSilver(new MeshBuilder(),id,near).build()],
+  [landedSparidProfiles,buildLandedSparid],
+  [landedRibbonProfiles,buildLandedRibbon],
+  [landedFlatfishProfiles,buildLandedFlatfish],
+  [landedTunaProfiles,buildLandedTuna],
+  [landedRockfishProfiles,buildLandedRockfish],
+]){
+  for(const id of Object.keys(profiles))landed.set(id,{id,build,meshes:[],warming:false});
+}
+
+export const landedFishFor=id=>landed.get(id);
+export function landedFishMesh(recipe,near){
+  return recipe.meshes[+near]??=recipe.build(recipe.id,near);
+}
+
+export function prepareLandedFish(id){
+  const recipe=landedFishFor(id);
+  if(!recipe || recipe.warming || (recipe.meshes[0] && recipe.meshes[1]))return;
+  recipe.warming=true;
+  // Start only after a real strike. Spread the two one-time builds over
+  // separate frames instead of blocking startup or building the whole roster.
+  requestAnimationFrame(()=>{
+    landedFishMesh(recipe,false);
+    requestAnimationFrame(()=>{
+      landedFishMesh(recipe,true);
+      recipe.warming=false;
+    });
+  });
+}
