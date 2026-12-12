@@ -131,6 +131,19 @@ async function desktop(page) {
     await page.evaluate(()=>sailQA.render());
     await page.screenshot({path:process.env.ANCHORAGE_SHOT});
   }
+  await page.locator('#anchor-raise').click();
+  assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
+  assert.equal(await page.evaluate(()=>history.state?.loneSailAnchorage),undefined);
+  await page.keyboard.down('w');
+  await page.evaluate(()=>sailQA.warm(.8));
+  await page.keyboard.up('w');
+  assert.ok(await page.evaluate(()=>sailQA.Boat.area>.15 && sailQA.Boat.u>.05));
+  console.log('Bay, bounded swing, anchorage UI, rest, sounding, refresh and raising:',moving);
+}
+async function fishingRode(page) {
+  await boot(page);
+  await drop(page);
+  assert.ok(await page.evaluate(()=>!!sailQA.Anchorage.point));
   await page.keyboard.press('f');
   assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
   const rode=await page.evaluate(()=>{
@@ -160,15 +173,8 @@ async function desktop(page) {
   assert.ok(rode.pointUnchanged && rode.area===0 && rode.slack>rode.initial+.03 &&
     rode.slack<rode.reach && rode.peak>rode.reach && rode.peak<rode.reach+.5,JSON.stringify(rode));
   await page.keyboard.press('Escape');
-  await page.locator('#anchor-raise').click();
-  assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
-  assert.equal(await page.evaluate(()=>history.state?.loneSailAnchorage),undefined);
-  await page.keyboard.down('w');
-  await page.evaluate(()=>sailQA.warm(.8));
-  await page.keyboard.up('w');
-  assert.ok(await page.evaluate(()=>sailQA.Boat.area>.15 && sailQA.Boat.u>.05));
-  console.log('Bay, bounded swing, anchorage UI, rest, sounding, refresh and raising:',moving);
 }
+
 async function waterAndHeavyHull(page) {
   await boot(page,'?test');
   await grantFixtureHull(page,'black-pearl');
@@ -236,7 +242,7 @@ async function waterAndHeavyHull(page) {
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
       try {
         if (mobile) await waterAndHeavyHull(page);
-        else await desktop(page);
+        else { await desktop(page); await fishingRode(page); }
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }
