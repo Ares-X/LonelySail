@@ -62,7 +62,7 @@ const flounder={
  innerJaw:[[.016,-.003,.431],[.013,-.029,.426]],
  bumps:[[-.004,.130,.015,.008]],eyes:[[-.026,.095,.020],[.023,.133,.019]],
  fins:{...pairedFins,dorsal:[.074,.809],anal:[.264,.816]},
- tail:{root:[0,0,-.330],inset:.048,width:.85},
+ tail:{root:[0,0,-.330],inset:.048,width:.85,rimPower:1},
 };
 
 const C=s=>new Color(s);
@@ -229,7 +229,7 @@ export function buildFlatfishSurface(id,near){
   for(const [v,breadth] of [[0,.021],[.155,.024],[.34,.035],[.60,.059],[1,.060]]){
    const next=[];
    for(let j=0;j<=n;j++){
-    const u=j/n,q=2*u-1,ray=.095*Math.cos(q*Math.PI*5),rim=tail.inset*v**2*Math.abs(q)**1.8;
+    const u=j/n,q=2*u-1,ray=.095*Math.cos(q*Math.PI*5),rim=tail.inset*v**2*Math.abs(q)**(tail.rimPower??1.8);
     const pos=[anchors.tail[0]+breadth*q*tail.width,.006*Math.sin(Math.PI*v)*(1-q*q)*(1+ray),lerp(tail.root[2],anchors.tail[2],v)+rim];
     const tone=peduncle.clone().lerp(paleFin,(.41+.20*(1-Math.abs(q)))*smooth(0,.57,v)).multiplyScalar(.98+ray*(near?1:.69)*smooth(.15,.62,v)-.14*v**3);
     next.push(s.v(pos,tone));
