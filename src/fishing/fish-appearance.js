@@ -16,7 +16,7 @@ export const sparidPaint={
 // Red form is Lepidotrigla-inspired, not a species claim; neither fish has a blue fringe.
 export const gurnardPectoral={
   gurnard:{root:'#844c41',web:'#a96554',lower:'#c2a18a',stockFan:true},
-  'grey-gurnard':{root:'#625d50',web:'#746f62',lower:'#9c927c'},
+  'grey-gurnard':{root:'#625d50',web:'#746f62',lower:'#9c927c',stockFan:true},
 };
 
 const regular={
