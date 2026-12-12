@@ -16,6 +16,7 @@ import {
 import { Fishing, specimenVisualSeed } from './angling.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
+import { fishSkinRecipe } from './fish-appearance.js';
 import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
@@ -97,7 +98,7 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
         const arc=Math.abs(Math.hypot(lx-Math.floor(lx)-.5,(ly-.28)*.82)-.50);
         wash*=1+.11*flank*(1-smooth(.01,.13,arc))*smooth(145,390,scale);
       }
-      if ((mat===1 || mat===8) && marking[3]>0) {
+      if ((mat===1 || mat===8) && marking[3]>0 && pattern!==fishSkinRecipe.ribbonSilver) {
         const qx=(bodyZ-marking[1])/marking[3];
         if (qx>=-1 && qx<2.2) {
           const height=pattern===9?a*pos[i]+u*pos[i+3]+v*pos[i+6]:fy;
