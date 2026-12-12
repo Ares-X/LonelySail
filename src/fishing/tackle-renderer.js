@@ -68,11 +68,20 @@ const FishingRodMotion = {
     this.spring(this.yaw,this.yaw.x+angWrap(yaw-this.yaw.x),cast?27:16,.82,dt);
     const flex=rod.length*rod.flex/2.7;
     const cue=f.takeCue(), touch=cue?.strength || 0, across=cue?.side || 0;
+    // Heavy blanks transmit less of an exploratory small fish's movement.
+    // Do not attenuate the swallowed-bait signal or the float and line itself.
+    const biteGain=rod.smallBiteGain!==undefined && cue && !cue.ready && f.take ?
+      lerp(rod.smallBiteGain,1,smooth(.18,1.4,f.take.weight)) : 1;
+    const rodTouch=touch*biteGain;
     const floating=f.method==='float', lifted=cue?.kind==='bottom' && !cue.ready;
     const heave=cue?.ready?-.39:lifted?.13*touch:-.207*touch;
     const lean=lifted?.91*touch:.73*across-.28*touch;
-    this.floatHeave=lerp(this.floatHeave,heave,-Math.expm1(-dt*13));
-    this.floatLean=lerp(this.floatLean,lean,-Math.expm1(-dt*10));
+    // A heavier float moves less under a light exploratory pull. Leave the
+    // swallowed-bait cue, line motion and rod response on their own paths.
+    const floatGain=floating && f.heavyFloat && cue && !cue.ready ?
+      lerp(.42,1,smooth(.18,1.4,f.take.weight)) : 1;
+    this.floatHeave=lerp(this.floatHeave,heave*floatGain,-Math.expm1(-dt*13));
+    this.floatLean=lerp(this.floatLean,lean*floatGain,-Math.expm1(-dt*10));
     const nextSide=bottom?0:lerp(this.rigSide,across*(floating?1.1:.66),-Math.expm1(-dt*11));
     if (!across || f.overWater({x:f.target.x-Math.cos(f.angle)*nextSide,z:f.target.z+Math.sin(f.angle)*nextSide}))
       this.rigSide=nextSide;
@@ -84,7 +93,7 @@ const FishingRodMotion = {
         const [x,,z]=this.waterPoint();
         Fish.surfaceRing(x,z,Math.sin(f.angle),Math.cos(f.angle),0,S.simT,.40);
       } else if (!floating && !lifted) {
-        if (f.method==='lure') this.quiver.v-=touch*(cue.kind==='reef'?7:4.5);
+        if (f.method==='lure') this.quiver.v-=rodTouch*(cue.kind==='reef'?7:4.5);
         FishingSound.play('guide-touch');
       }
     }
@@ -103,7 +112,7 @@ const FishingRodMotion = {
         this.bottomTravel+=Math.hypot(f.target.x-this.lastBottomX,f.target.z-this.lastBottomZ);
         tipSet-=.15*Math.max(0,Math.sin(this.bottomTravel*8)+.22*Math.sin(this.bottomTravel*21));
       }
-      tipSet+=cue?.ready?-.73*touch:touch*(lifted?.47:-.65);
+      tipSet+=cue?.ready?-.73*rodTouch:rodTouch*(lifted?.47:-.65);
       this.lastBottomX=f.target.x; this.lastBottomZ=f.target.z;
     }
     this.lastBottomState=bottomWait?f.bottomState:null;
@@ -123,7 +132,7 @@ const FishingRodMotion = {
         f.baitId==='spoon'?.075+.085*wobble:f.baitId==='popper'?.06+.23*f.lureStroke:.065;
       lurePull=drag*f.windRate+.14*stroke;
     }
-    const takePull=bottom?.16*touch:cue?.ready ? .44*touch : touch*(lifted?-.17:floating?.12:.34);
+    const takePull=bottom?.16*rodTouch:cue?.ready ? .44*rodTouch : rodTouch*(lifted?-.17:floating?.12:.34);
     // Resolve the taut line about the blank. A sounding fish bends the rod
     // down into the butt; a cross-run can bend it sideways even with a low tip.
     const relative=angWrap(f.angle-this.yaw.x), pitchAngle=this.pitch.x;
@@ -132,7 +141,7 @@ const FishingRodMotion = {
     const down=horizontal*Math.cos(relative)*Math.sin(pitchAngle)+slope*Math.cos(pitchAngle);
     const pull=fight?loadScale*down:lurePull+takePull;
     const sidePull=fight?loadScale*horizontal*Math.sin(relative):
-      -across*(floating?.09:.32)+(retrieve?lurePull*.14*wobble:0);
+      -across*biteGain*(floating?.09:.32)+(retrieve?lurePull*.14*wobble:0);
     const vertical=clamp(-.065-flex*pull-.13*flex*this.pitch.v,-1.61,1.26);
     const lateral=clamp(sidePull-.12*flex*this.yaw.v,-1.1,1.1);
     const frequency=22/Math.sqrt(flex);
