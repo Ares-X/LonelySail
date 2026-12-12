@@ -93,9 +93,22 @@ async function main() {
         sailQA.Trail.update(0, sailQA.S.simT); sailQA.render();
         return [...sailQA.Trail.sternHead];
       }
-      return {ahead:pressure(3), port:pressure(3,.25), starboard:pressure(3,-.25),
+      // Record a knot, advance the live stern, then freeze it on the next knot.
+      const trail=sailQA.Trail, boat=sailQA.Boat;
+      trail.reset();
+      boat.waterborne=true; boat.u=2; boat.yawRate=0;
+      const sample=(t,z)=>{
+        boat.model[14]=z;
+        trail.update(0,sailQA.S.simT+t);
+        return Array.from({length:trail.n},(_,i)=>trail.u[4*i+2]);
+      };
+      const ages=[sample(0,0),sample(.5,1),sample(.75,1.5),sample(1,2)];
+      boat.u=0;
+      ages.push(sample(1.25,2),sample(19,2));
+      return {ages,ahead:pressure(3), port:pressure(3,.25), starboard:pressure(3,-.25),
         stopped:pressure(0), backing:pressure(-2), dry:pressure(3,0,false)};
     });
+    assert.deepEqual(stern.ages,[[0],[0,.5],[0,.25,.75],[0,.5,1],[.25,.75,1.25],[]]);
     assert.ok(stern.ahead.every(head => head > 0) && stern.port[0] < stern.port[1]);
     assert.deepEqual(stern.port, stern.starboard.slice().reverse(), 'mirrored turns exchange stern loads');
     for (const state of ['stopped','backing','dry']) assert.deepEqual(stern[state], [0,0], state);
