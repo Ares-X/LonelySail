@@ -1178,14 +1178,17 @@ const Fishing = {
     FishingEcology.disturb(fish.school,.16);
     FishingVisual.secureAtRail();
     this.held=false; this.leap=0; this.burst=0;
-    this.transition('landed',this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，鱼获已记入图鉴。');
+    this.transition('landed',this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，正在保存鱼获。');
     StoryEvents.emit('catch',fish.species.id);
     const {key,note}=this.logCatch(fish), kept=!this.alongside(fish);
     fish.voyageReceipt=key;
     FishMarket.recordCatch(key,fish,note,kept).then(()=>{
       this.pendingNotes.delete(key); this.readLog();
       if (kept && this.catchFish===fish && this.phase==='landed') this.message='鱼已收入鱼舱。回港可卖给鱼贩或交给饭馆。';
-    }).catch(error=>toast('鱼获未能保存 · '+error.message));
+    }).catch(error=>{
+      if (kept && this.catchFish===fish && this.phase==='landed') this.message='抄网接住了鱼，航海存档尚未确认。';
+      toast('鱼获未能保存 · '+error.message);
+    });
   },
   updateBottom(dt) {
     this.waterGearHint='';
