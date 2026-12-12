@@ -254,7 +254,7 @@ function pipelineDescriptor(P, to, mesh, state) {
   return {
     label:P.name, layout:P.layout,
     vertex:{module:P.modules.vert, entryPoint:'main', buffers:mesh.layouts},
-    fragment:{module:P.modules.frag, entryPoint:'main', targets:to.colorFormats.map(format => ({format, blend:state.blend, writeMask:state.colorMask}))},
+    fragment:{module:P.modules.frag, entryPoint:P.fragmentEntry ?? 'main', targets:to.colorFormats.map(format => ({format, blend:state.blend, writeMask:state.colorMask}))},
     // The translated vertex stages negate clip Y for every target but the canvas, which mirrors the winding.
     primitive:{topology:mesh.topology ?? 'triangle-list', frontFace:P.present ? 'ccw' : 'cw', cullMode:state.cull},
     depthStencil:to.depthFormat ? {format:to.depthFormat, depthWriteEnabled:state.write, depthCompare:state.depth ?? 'always',

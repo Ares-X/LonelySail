@@ -106,7 +106,11 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   }else setU(P,'uHookFish',[0,0,0,0]);
   setU(P, 'uWhale', Whales.shadow());
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
-  oceanMesh.draw(P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
+  // WebGPU can reject hidden fragments before the expensive material when its
+  // colour stage never discards. MSAA already cuts the hull during resolve.
+  const prepass = !image && PR.oceanDepth;
+  if (prepass) oceanMesh.draw(prepass,State.depthOnly,oceanGridCenter[0],oceanGridCenter[1],Cam);
+  oceanMesh.draw(P,prepass ? State.depthEqual : State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
   timer?.end();
 }
 // Give the image drawn by drawOceanSurface its multisample coverage and depth.
