@@ -253,6 +253,7 @@ const atlanticHerring=Object.freeze({
 // Engraulis japonicus: the pointed rostrum is forward of the underslung
 // mouth. Pelvics start just ahead of its one dorsal; the anal starts aft.
 const japaneseAnchovy=Object.freeze({
+ activeAxial:'hooked-float',
  origin:[0,-.006,.485],snout:[0,.013,.500],jawPivot:[0,-.023,.333],caudalPivot:[0,-.002,-.403],
  tailName:'Slender peduncle and fine fork',eye:[.105,1.22,.027,.025],
  pectoralSeat:[.235,2.02],pelvicSeat:[.422,2.70],
@@ -388,6 +389,8 @@ const bonefish=Object.freeze({
 // Existing Konosirus R1 hull stations and closed jaw. Keep its one
 // filament on the posterior soft ray, never at an extra dorsal plate.
 const gizzardShad=Object.freeze({
+ activeAxial:'hooked-float',
+ keepHookedLandedFar:true, // The low-density fork membrane bends differently in silhouette.
  origin:[0,-.026,.486],snout:[0,-.009,.500],jawPivot:[0,-.038,.409],caudalPivot:[0,-.009,-.379],
  tailName:'Thin wrist into a deep fork',eye:[.112,1.10,.025,.026],pectoralSeat:[.249,1.62],pelvicSeat:[.472,2.51],
  paint:{body:'#dce7dc',bone:'#a8ad94',fin:'#82918a',rays:'#9faba9',
