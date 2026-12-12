@@ -1,6 +1,7 @@
 import {BufferGeometry, Color, Float32BufferAttribute, Group, Matrix3, Object3D, Vector3} from 'three';
 import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { buildFishSkeleton } from './fish-visual-skeleton.js';
+import { retainFishMouth } from './fish-mesh-surface.js';
 import { fishCoat } from './fish-coat.js';
 
 const PI=Math.PI,TAU=2*PI;
@@ -26,6 +27,8 @@ const cutlassfish={
   anchors:{mouth:[0,0,.475],jaw:[0,-.017,.475-.092],tail:[0,0,-.525]},
   fins:{dorsal:{range:[.121,.956]},pectoral:{seat:[.167,1.69]}},
   tail:{midlineSteps:96},
+  // Two crests run down the long sheet; leave the head and fin's leading base quiet.
+  membraneStroke:{waves:2.15,headMargin:.055,neutral:.020,gain:.106},
   paint:{pearl:'#82949b',exposed:'#587887',back:'#2c4658',sheen:'#b4c1c6'},
 };
 export const landedRibbonProfiles=Object.freeze({cutlassfish});
@@ -96,7 +99,7 @@ function body({rings,sides},place){
     }
     s.tri((rings-1)*sides+j,(rings-1)*sides+k,tail);
   }
-  return s.part('body-and-pointed-tail',8);
+  return {hull:s.part('body-and-pointed-tail',8),lip:head};
 }
 function dorsal({dorsal:n},place){
   const s=new Surface(),root=new Color('#4b5d64'),web=new Color('#687773'),ridge=new Color('#a0aa9b');
@@ -225,9 +228,8 @@ function jaw({sides}){
   pivot.add(s.part('protruding-lower-jaw',8));return pivot;
 }
 
-// The author’s closed, unloaded pose at t=0. This is generated once per
-// tier; ordinary net motion remains in the existing renderer. A later swim
-// or fight may evolve the same arc, but cannot use the old generic eel wave.
+// One authored rest hull for the net and the active membrane stroke. Pose
+// it once here; the tackle vertex stage adds the live wave to these vertices.
 function restSpine(){
   const n=tail.midlineSteps,x=new Float64Array(n+1),z=new Float64Array(n+1),angle=new Float64Array(n+1);
   const theta=u=>.037*sstep(.17,1,u)*Math.sin(u*8.7);
@@ -247,7 +249,7 @@ function restSpine(){
 }
 
   const q=lod,root=new Group(),place=restSpine();
-  const hull=body(q,place),sheet=dorsal(q,place),left=pectoral(1,q),right=pectoral(-1,q);
+  const {hull,lip}=body(q,place),sheet=dorsal(q,place),left=pectoral(1,q),right=pectoral(-1,q);
   right.rotation.z=-.18*Math.sin(.36);
   root.add(hull,sheet,left,right,jaw(q),eyes(q));root.updateMatrixWorld(true);
 
@@ -260,9 +262,10 @@ function restSpine(){
   const p=new Float32Array(count*3),n=new Float32Array(count*3),c=new Float32Array(count*3);
   const m=new Float32Array(count),index=new Uint16Array(triIndexCount);
   const vertex=new Vector3(),normal=new Vector3(),normalMatrix=new Matrix3();
-  let base=0,to=0;
+  let base=0,to=0,lipIndex;
   for(const part of surfaces){
     const g=part.geometry,{position,normal:direction,color}=g.attributes;
+    if(part===hull)lipIndex=base+lip;
     normalMatrix.getNormalMatrix(part.matrixWorld);
     for(let i=0;i<position.count;i++){
       const q=(base+i)*3;
@@ -273,5 +276,7 @@ function restSpine(){
     for(const v of g.index.array)index[to++]=base+v;
     base+=position.count;g.dispose();
   }
-  return vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),index);
+  const mesh=vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),index);
+  mesh.mouth=retainFishMouth(p,[lipIndex]);
+  return mesh;
 }
