@@ -74,13 +74,90 @@ const schlegelii={
  saddles:[],marbling:.24,
 };
 
+// Roundtails are measured at the real central caudal ray. These members
+// share the reef topology, not the cranial armature of Sebastes.
+function grouperAnal(span,hard,soft){
+ const rays=hard.length+soft.length;
+ const edge=[[0,0]];
+ for(const [i,h] of hard.entries())edge.push([(i+.5)/rays,.49*h],[(i+1)/rays,h]);
+ for(const [i,h] of soft.entries())edge.push([(i+1+hard.length)/rays,h]);
+ return {span,rays,hardRays:hard.length,edge};
+}
+
+const redspotted={
+ lods,eye:[.157,1.02,.024,.024],brow:[.087,.145,.213,.0040],
+ operculum:[.268,.358,3,0,.013],crownCut:.003,
+ sections:[
+  [0,.028,.013,.016,.006],[.030,.037,.030,.028,.008],[.070,.049,.053,.043,.013],
+  [.109,.060,.075,.061,.017],[.157,.071,.099,.078,.017],[.218,.079,.123,.099,.012],
+  [.285,.084,.144,.126,.005],[.343,.088,.148,.139,0],[.414,.086,.143,.145,-.004],
+  [.483,.080,.129,.130,-.005],[.559,.071,.108,.112,-.008],[.632,.060,.084,.089,-.009],
+  [.698,.049,.066,.069,-.011],[.752,.037,.051,.050,-.011],[.810,.027,.036,.036,-.011],
+  [.857,.023,.031,.032,-.010],
+ ],
+ anchors:{mouth:[0,.006,.500],jaw:[0,-.024,.306],tail:[0,-.010,-.500]},
+ jaw:{
+  inner:[[0,-.013,.410],[0,-.069,.366]],
+  rim:[[0,-.010,.492],[.022,-.012,.482],[.043,-.026,.442],[.048,-.041,.374],
+      [.045,-.045,.300],[0,-.050,.289],[-.044,-.045,.300],[-.048,-.041,.374],
+      [-.043,-.026,.442],[-.022,-.012,.482]],
+ },
+ fins:{
+  dorsal:{span:[.244,.823],spines:[.024,.063,.116,.127,.121,.118,.108,.097,.089,.082,.073],
+   soft:[16,.081,.031],notch:.60},
+  anal:grouperAnal([.613,.815],[.053,.090,.096],[.100,.098,.089,.075,.061,.048,.032,.008]),
+  pectoral:{seat:[.355,1.78,-.009,0],arc:[-.18,1.15],radius:.191,spread:.39},
+  pelvic:{seat:[.304,2.73,-.010,.004],arc:[.29,1.10],radius:.169,spread:.34},
+ },
+ tail:{root:[0,-.010,-.340],curve:[.045,2.9],rows:[[0,.032],[.19,.042],[.44,.069],[.74,.100],[1,.101]]},
+ colours:['#a88a75','#574447','#785552','#b35535','#dfc59e'],
+ paint:{base:[.60,.45,.38],backLoss:[.116,.096,.073],bellyLift:[.24,.24,.23],lineLoss:[.019,.017,.016]},
+ saddles:[.148,.274,.388,.497,.631,.749],marbling:.14,
+ spots:{along:13,around:9,radius:.27,strength:.57,colour:'#b6543c'},
+};
+
+const honeycomb={
+ lods,eye:[.140,.98,.025,.025],brow:[.078,.129,.198,.0041],
+ operculum:[.250,.348,2,0,.010],crownCut:.0026,
+ sections:[
+  [0,.026,.014,.017,.007],[.030,.034,.032,.029,.009],[.070,.044,.057,.041,.014],
+  [.109,.053,.079,.057,.017],[.154,.062,.102,.073,.016],[.212,.068,.119,.088,.010],
+  [.274,.073,.135,.113,.003],[.336,.075,.137,.132,-.003],[.405,.074,.136,.139,-.005],
+  [.474,.071,.125,.128,-.007],[.546,.063,.104,.109,-.008],[.619,.054,.084,.088,-.010],
+  [.686,.043,.064,.067,-.010],[.742,.034,.053,.054,-.011],[.795,.026,.046,.047,-.011],
+  [.840,.022,.044,.045,-.010],
+ ],
+ anchors:{mouth:[0,.007,.500],jaw:[0,-.027,.288],tail:[0,-.010,-.500]},
+ jaw:{
+  inner:[[0,-.014,.413],[0,-.068,.352]],
+  rim:[[0,-.010,.493],[.020,-.012,.483],[.037,-.026,.434],[.047,-.043,.354],
+      [.046,-.046,.285],[0,-.051,.277],[-.045,-.046,.285],[-.047,-.043,.354],
+      [-.037,-.026,.434],[-.020,-.012,.483]],
+ },
+ fins:{
+  dorsal:{span:[.228,.809],spines:[.021,.065,.109,.115,.115,.113,.114,.111,.113,.111,.109],
+   soft:[16,.090,.037],notch:.76},
+  anal:grouperAnal([.596,.799],[.051,.100,.101],[.104,.099,.084,.073,.061,.047,.031,.008]),
+  pectoral:{seat:[.336,1.85,-.009,0],arc:[-.17,1.17],radius:.204,spread:.44},
+  pelvic:{seat:[.276,2.70,-.010,.004],arc:[.26,1.13],radius:.171,spread:.37},
+ },
+ tail:{root:[0,-.010,-.316],curve:[.054,2.65],rows:[[0,.044],[.21,.049],[.48,.072],[.76,.103],[1,.107]]},
+ colours:['#ba9a78','#756350','#796448','#9b784d','#dfc5a2'],
+ paint:{base:[.69,.55,.42],backLoss:[.091,.082,.056],bellyLift:[.20,.22,.21],lineLoss:[.012,.009,.006]},
+ saddles:[],marbling:.10,
+ spots:{along:11,around:9,radius:.43,strength:.61,colour:'#3f2b23'},
+};
+
 const C=s=>new Color(s);
 export const landedRockfishProfiles=Object.freeze({'marbled-rockfish':marbled,'black-rockfish':schlegelii});
+export const landedGrouperProfiles=Object.freeze({grouper:redspotted,'honeycomb-grouper':honeycomb});
 
 export function buildRockfishSurface(id,near){
- const recipe=landedRockfishProfiles[id],{sections,anchors,fins,tail,lod}=buildFishSkeleton(recipe,near);
+ const recipe=landedRockfishProfiles[id]??landedGrouperProfiles[id];
+ const {sections,anchors,fins,tail,lod}=buildFishSkeleton(recipe,near);
  const [flesh,deep,finDark,ochre,cream]=recipe.colours.map(C);
- const coat=fishCoat.coastalSilver(recipe.paint),tint=new Color();
+ const coat=fishCoat.coastalSilver(recipe.paint),tint=new Color(),spots=recipe.spots;
+ const spotColour=spots&&C(spots.colour);
  const p=[],c=[],m=[],indices=[];
  let lane=8;
  const add=(point,rgb)=>{const i=m.length;p.push(...point);c.push(rgb.r,rgb.g,rgb.b);m.push(lane);return i;};
@@ -103,7 +180,15 @@ export function buildRockfishSurface(id,near){
    const dx=(u-x)/(.035+(j%2)*.006),dy=(up-(.69+.075*Math.sin(j*1.8)))/.21;
    saddle=Math.max(saddle,1-smooth(.55,1.28,Math.hypot(dx+.18*dy,dy)));
   }
-  return tint.lerp(ochre,.69*saddle*smooth(.38,.59,flank));
+  tint.lerp(ochre,.69*saddle*smooth(.38,.59,flank));
+  if(spots){
+   // Low-frequency, surface-space cells; dense skin grain is not geometry.
+   const v=spots.around*Math.abs(t)/Math.PI+.13*Math.sin(22*u);
+   const row=Math.round(v),a=spots.along*u+(row%2)*.5+.09*Math.sin(row*2.61);
+   const d=Math.hypot(a-Math.round(a),v-row);
+   tint.lerp(spotColour,(1-smooth(.63*spots.radius,spots.radius,d))*spots.strength*smooth(-.89,-.25,up));
+  }
+  return tint;
  }
  let old=null,first=null;
  // A few read stations anchor the saddle colour in both resolutions without
@@ -180,8 +265,14 @@ export function buildRockfishSurface(id,near){
   }
  }
  prev=null;const anal=fins.anal,n=anal.rays*(near?2:1);
- for(let j=0;j<=n;j++){
-  const q=j/n,u=lerp(...anal.span,q),root=flank(u,Math.PI),h=sampleFishSection(anal.edge,q)[1];
+ const rows=Array.from({length:n+1},(_,j)=>j/n);
+ // Resolve the membrane valleys between true hard rays on both meshes.
+ if(!near && anal.hardRays){
+  for(let j=0;j<anal.hardRays;j++)rows.push((j+.5)/anal.rays);
+  rows.sort((a,b)=>a-b);
+ }
+ for(const q of rows){
+  const u=lerp(...anal.span,q),root=flank(u,Math.PI),h=sampleFishSection(anal.edge,q)[1];
   root[1]+=.006;
   const row=[0,.53,1].map(v=>add([.002*Math.sin(v*Math.PI)*Math.sin(q*Math.PI),root[1]-v*(.004+h),root[2]-.026*v*Math.sin(q*Math.PI)],fin(q,v)));
   addStrip(prev,row);prev=row;

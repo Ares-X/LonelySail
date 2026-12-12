@@ -95,12 +95,19 @@ class Batch{
   g.dispose();
  }
 }
-function skin(S,n,stations,{mouth,snout,beakSeat}){
+function skin(S,sides,stations,{mouth,snout,beakSeat},sideSample){
+ const angles=Array.from({length:sides+1},(_,j)=>(j/sides-.5)*TAU);
+ // Only the marked profiles split a side strip; the original ring angles stay put.
+ if(sideSample!==undefined){
+  const t=Math.acos(sideSample);
+  angles.push(-t,t);angles.sort((a,b)=>a-b);
+ }
+ const n=angles.length-1;
  S.part('Body envelope');const rs=[];
  for(const [u] of stations){
   const ring=[];
   for(let j=0;j<=n;j++){
-   const t=(j/n-.5)*TAU,geo=cross(u,t,stations);
+   const t=angles[j],geo=cross(u,t,stations);
    ring.push(S.v(geo,shade(ivory,bone,.10+.16*smooth(.70,1,Math.cos(t))),uv(u,t)));
   }
   if(rs.length)for(let j=0;j<n;j++){const p=rs.at(-1);S.quad(p[j],ring[j],ring[j+1],p[j+1],true);}
@@ -116,7 +123,8 @@ function skin(S,n,stations,{mouth,snout,beakSeat}){
   // The cheek plane joins the true lower edge of the upper jaw to the
   // rostrum. Moving the whole cap forward would erase this overhang.
   const lip=S.v(mouth,ivory,uv(u,Math.PI*.66));
-  const upper=i=>n<4*(i+.5) && 4*(i+.5)<3*n;
+  const upper=i=>sideSample===undefined?n<4*(i+.5) && 4*(i+.5)<3*n
+   :Math.abs((angles[i]+angles[i+1])*.5)<Math.PI*.5;
   for(let i=0;i<n;i++){
    const here=upper(i)?q:lip,prev=upper((i+n-1)%n)?q:lip;
    S.tri(here,ring[i],ring[i+1],true);
@@ -172,6 +180,11 @@ function lowerJaw(S,jawPivot,near){
  const v=cloud.map(p=>S.v(p,ivory,uv(.5-p[2],Math.sign(p[0])*Math.PI*.74)));
  for(let j=0;j<v.length;j++){const k=(j+1)%v.length;S.tri(high,v[j],v[k]);S.tri(low,v[k],v[j]);}
  if(profile.beak)jawTube(S,profile.beak.lower,profile.beak.lowerTip,near);
+ if(profile.chinFilament){
+  const chin=v[profile.chinFilament.anchor],start=chin*3,root=S.p.slice(start,start+3);
+  appendFinFilament(chin,root,profile.chinFilament,near,(point,t)=>S.v(point,
+   shade(ivory,bone,.35+.41*t),uv(.5-point[2],Math.PI*.92)),(a,b,c)=>S.tri(a,b,c));
+ }
 }
 function fluid(e,f){
  const i=Math.min(e.length-2,Math.max(0,e.findIndex((p,j)=>j===e.length-1||e[j+1]?.[0]>=f)));
@@ -282,7 +295,7 @@ function eyes(E,near,sg){
 return function buildBatches(near){
  const {sections:st,anchors,fins,tail,lod}=buildFishSkeleton(recipe,near);
  const S=new Batch(near?bodyCoat:farCoat),F=new Batch(),E=new Batch();
- skin(S,lod.sides,st,anchors);
+ skin(S,lod.sides,st,anchors,profile.coatSideSample);
  if(profile.beak?.upper){S.part('Upper beak');jawTube(S,profile.beak.upper,anchors.mouth,near);}
  lowerJaw(S,anchors.jaw,near);
  for(const slot of fins.median)ribbon(F,st,slot,near);

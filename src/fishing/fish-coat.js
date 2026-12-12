@@ -21,12 +21,13 @@ export const fishCoat={
   coastalSilver({base,backLoss,bellyLift,lineLoss,sideLine,shoulderMark},lineFootprint=.061){
     // The author's colour chart is sRGB. Blend before decoding its multiplier.
     const tint=new Color();
+    const [lineStart,lineFull,lineFade,lineEnd]=sideLine?.span??[.16,.245,.81,.875];
     return (station,up)=>{
       const back=silverBands.back(up),belly=silverBands.belly(up);
       const lineHeight=sideLine
         ? lerp(sideLine.height[0],sideLine.height[1],smooth(sideLine.travel[0],sideLine.travel[1],station))
         : .065+.091*Math.sin(Math.PI*clamp((station-.14)/.72,0,1));
-      const lateral=(1-smooth(.012,lineFootprint,Math.abs(up-lineHeight)))*smooth(.16,.245,station)*(1-smooth(.81,.875,station));
+      const lateral=(1-smooth(.012,lineFootprint,Math.abs(up-lineHeight)))*smooth(lineStart,lineFull,station)*(1-smooth(lineFade,lineEnd,station));
       const shoulder=shoulderMark
         ? shoulderMark.gain*(1-smooth(.63,1.05,Math.hypot((station-shoulderMark.station)/shoulderMark.length,
             (up-shoulderMark.height)/shoulderMark.width)))

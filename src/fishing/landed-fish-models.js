@@ -4,7 +4,7 @@ import { buildLandedSparid, landedSparidProfiles } from './landed-sparid-visual.
 import { buildLandedRibbon, landedRibbonProfiles } from './landed-ribbon-visual.js';
 import { buildLandedFlatfish, landedFlatfishProfiles } from './landed-flatfish-visual.js';
 import { buildLandedTuna, landedTunaProfiles } from './landed-tuna-visual.js';
-import { buildLandedRockfish, landedRockfishProfiles } from './landed-rockfish-visual.js';
+import { buildLandedRockfish, landedGrouperProfiles, landedRockfishProfiles } from './landed-rockfish-visual.js';
 
 // Match actual species IDs, not their gameplay template. Adding a member of a
 // supported shape family is a data entry, not another branch in the renderer.
@@ -16,6 +16,7 @@ for(const [profiles,build] of [
   [landedFlatfishProfiles,buildLandedFlatfish],
   [landedTunaProfiles,buildLandedTuna],
   [landedRockfishProfiles,buildLandedRockfish],
+  [landedGrouperProfiles,buildLandedRockfish],
 ]){
   for(const id of Object.keys(profiles))landed.set(id,{id,build,meshes:[],warming:false});
 }
