@@ -1,9 +1,8 @@
 import { Color } from 'three';
 import { clamp,lerp,smooth } from '../core/math.js';
 
-// Both mesh families sample countershading at a body station and the
-// cosine of the cross-section angle (+1 faces the back). The returned linear colour is scratch;
-// the builders write its channels immediately into their own vertex buffer.
+// Mesh families sample countershading at a body station and the cosine of the
+// cross-section angle (+1 faces the back). Use the scratch colour immediately.
 function bands(dorsal,ventral,invertVentral=false){
   return {
     back:up=>smooth(dorsal[0],dorsal[1],up),
@@ -15,6 +14,7 @@ function bands(dorsal,ventral,invertVentral=false){
 }
 const silverBands=bands([.03,.90],[.05,-.76]);
 const sparidBands=bands([.035,.96],[-.96,-.14],true);
+const ribbonBands=bands([.21,.79],[-.91,-.13]);
 const rgb=['r','g','b'];
 
 export const fishCoat={
@@ -46,6 +46,22 @@ export const fishCoat={
       const shoulder=smooth(.11,.30,station)*(1-smooth(.31,.44,station))*smooth(-.12,.30,up);
       return tint.copy(flank).lerp(belly,sparidBands.belly(up))
         .lerp(dark,lerp(sparidBands.back(up),1,.15*shoulder));
+    };
+  },
+
+  ribbon({pearl,exposed,back,sheen}){
+    const tint=new Color(),core=new Color(pearl),ventral=new Color(exposed);
+    const dorsal=new Color(back),flank=new Color(sheen);
+    return (station,up,side)=>{
+      tint.copy(core).lerp(ventral,.75*ribbonBands.belly(up)).lerp(dorsal,.78*ribbonBands.back(up));
+      // Broad longitudinal sheen and a lateral line, not an overlapping scale pattern.
+      const roll=up+.12+.035*Math.sin(5.6*station);
+      const coat=side*side*(1-smooth(.022,.193,Math.abs(roll)));
+      tint.lerp(flank,.28*coat*smooth(.07,.20,station)*(1-.58*smooth(.75,.99,station)));
+      const line=lerp(.49,-.70,smooth(.14,.272,station));
+      tint.multiplyScalar(1-.16*side*(1-smooth(.022,.093,Math.abs(up-line)))*smooth(.126,.145,station)*(1-smooth(.92,.99,station)));
+      const gill=.154-.028*smooth(.14,-.79,up);
+      return tint.multiplyScalar(1-.31*side*(1-smooth(.0013,.0043,Math.abs(station-gill)))*smooth(-.9,-.62,up)*(1-smooth(.55,.80,up)));
     };
   },
 };
