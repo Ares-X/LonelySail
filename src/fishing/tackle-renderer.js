@@ -396,10 +396,12 @@ const FishingVisual = {
     const lower=paint?.lowerFin, gold=lower?this.color(lower.colour):null;
     const warmMembrane=lower?(root,p)=>lower.paired*smooth(.006,.065,
       Math.hypot(p[0]-root[0],p[1]-root[1],p[2]-root[2])):null;
-    const warmTail=lower?(root,p)=>lower.tail*smooth(.005,.071,root[1]-p[1]):null;
-    // Colour the lower membranes without tinting the roots or the upper tail.
-    const fin=(root,edge,col,warm)=>{
-      const tint=warm?(base,p)=>mix3(base,gold,warm(root,p)):null;
+    const tailTint=species.tailTint?this.color(species.tailTint):gold;
+    const warmTail=species.tailTint?(root,p)=>.72*smooth(.018,.145,root[2]-p[2])
+      :lower?(root,p)=>lower.tail*smooth(.005,.071,root[1]-p[1]):null;
+    // Part pigments stay on their own membranes; the root keeps its body tint.
+    const fin=(root,edge,col,warm,accent=gold)=>{
+      const tint=warm?(base,p)=>mix3(base,accent,warm(root,p)):null;
       for(let i=0;i<edge.length-1;i++){
         const a=edge[i],c=edge[i+1],rib=mix3(a,c,.105);
         b.tri(root,a,rib,tint?[rayColor,tint(rayColor,a),tint(rayColor,rib)]:rayColor,2);
@@ -410,7 +412,7 @@ const FishingVisual = {
     fin(caudal,[tailFin(fan*.27,-.363),tailFin(fan*.94,-.465),tailFin(fan,-.5),
       tailFin(fan*.68,-.508+fork*.38),tailFin(fan*.31,-.51+fork*.84),tailFin(0,-.512+fork),
       tailFin(-fan*.36,-.508+fork*.86),tailFin(-fan*.73,-.51+fork*.38),
-      tailFin(-fan*(shape==='flying'?1.26:.93),-.495),tailFin(-fan*.72,-.446),tailFin(-fan*.12,-.343)],finColor,warmTail);
+      tailFin(-fan*(shape==='flying'?1.26:.93),-.495),tailFin(-fan*.72,-.446),tailFin(-fan*.12,-.343)],finColor,warmTail,tailTint);
     const dorsal=(z,h)=>{const p=section(z,1,1);return [0,p[1]+h,z];};
     if(billed||shape==='needle'){
       const blade=shape==='swordfish',jaw=shape==='needle';

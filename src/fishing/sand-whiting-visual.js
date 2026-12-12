@@ -13,7 +13,7 @@ const silverLods=[
 function silverRecipe(profile){
  return {
   sections:profile.rows,lods:silverLods,
-  anchors:{mouth:profile.origin,jaw:profile.jawPivot,tail:profile.tailRim[5]},
+  anchors:{mouth:profile.origin,snout:profile.snout,jaw:profile.jawPivot,tail:profile.tailRim[5]},
   fins:{median:profile.slots,pectoral:{seat:profile.pectoralSeat,rim:profile.pectoral},pelvic:{seat:profile.pelvicSeat,rim:profile.pelvic}},
   tail:{name:profile.tailName,root:profile.caudalPivot,rim:profile.tailRim},
  };
@@ -87,7 +87,7 @@ class Batch{
   g.dispose();
  }
 }
-function skin(S,n,stations,mouth){
+function skin(S,n,stations,{mouth,snout}){
  S.part('Body envelope');const rs=[];
  for(const [u] of stations){
   const ring=[];
@@ -99,9 +99,21 @@ function skin(S,n,stations,mouth){
   rs.push(ring);
  }
  for(const [k,after] of [[0,false],[rs.length-1,true]]){
-  const u=stations[k][0],tip=after?[0,stations[k][4],.5-u]:mouth;
+  const u=stations[k][0],tip=after?[0,stations[k][4],.5-u]:(snout??mouth);
   const q=S.v(tip,ivory,uv(u,Math.PI*.5)),ring=rs[k];
-  for(let i=0;i<n;i++)S.tri(q,ring[i],ring[i+1],!after);
+  if(after || !snout){
+   for(let i=0;i<n;i++)S.tri(q,ring[i],ring[i+1],!after);
+   continue;
+  }
+  // The cheek plane joins the true lower edge of the upper jaw to the
+  // rostrum. Moving the whole cap forward would erase this overhang.
+  const lip=S.v(mouth,ivory,uv(u,Math.PI*.66));
+  const upper=i=>n<4*(i+.5) && 4*(i+.5)<3*n;
+  for(let i=0;i<n;i++){
+   const here=upper(i)?q:lip,prev=upper((i+n-1)%n)?q:lip;
+   S.tri(here,ring[i],ring[i+1],true);
+   if(here!==prev)S.tri(here,ring[i],prev);
+  }
  }
 }
 function cheekLine(S,n,st,sg){
@@ -224,7 +236,7 @@ function eyes(E,near,sg){
 return function buildBatches(near){
  const {sections:st,anchors,fins,tail,lod}=buildFishSkeleton(recipe,near);
  const S=new Batch(),F=new Batch(),E=new Batch();
- skin(S,lod.sides,st,anchors.mouth);lowerJaw(S,anchors.jaw);
+ skin(S,lod.sides,st,anchors);lowerJaw(S,anchors.jaw);
  for(const slot of fins.median)ribbon(F,st,slot,near);
  caudal(F,near,tail,anchors.tail);
  for(const s of [-1,1]){
