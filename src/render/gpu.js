@@ -7,7 +7,7 @@ import { webgpuBackend } from './gpu-webgpu.js';
 
 // The GPU layer every pass draws through, on the API the page shell opened (src/startup/cover.js): WebGPU, or WebGL2
 // where it has none. Both take the same WGSL modules; WebGL2 reads naga's GLSL translation of them.
-const backend = graphics.api === 'webgl2' ? webgl2Backend(graphics.gl, graphics.glsl) : webgpuBackend(graphics.device, graphics.canvasContext, graphics.canvasFormat);
+const backend = graphics.api === 'webgl2' ? webgl2Backend(graphics) : webgpuBackend(graphics.device, graphics.canvasContext, graphics.canvasFormat);
 export const {
   beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, destroyAfterSubmit, draw, endOcclusion, endPass,
   generateMips, makeBuffer, makeIndex, makeMesh, makeTexture, preparePipelines, program, readPixels, resolveDepth, sampler, submitCommands, textureView,
