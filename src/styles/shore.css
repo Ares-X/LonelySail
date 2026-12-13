@@ -47,6 +47,11 @@ html[data-ashore] #sail-orders > :not(#toast) {display:none}
   }
   #shore-move span {width:31%;aspect-ratio:1;border:1px solid #e9dfc4b3;border-radius:50%;
     background:#889795a6;transform:translate(var(--stick-x,0px),var(--stick-y,0px))}
+  /* Warmth changes the readout while a finger may still be on a control. */
+  #camp-turn:not([hidden]) ~ #camp-cook-status {min-height:3em}
   #shore-seat {bottom:calc(var(--camp-base) + 98px)}
   #camp-actions {max-width:min(395px,calc(100vw - 129px))}
+}
+@media (pointer:coarse) and (max-width:359px) {
+  #camp-turn:not([hidden]) ~ #camp-cook-status {min-height:4.5em}
 }
