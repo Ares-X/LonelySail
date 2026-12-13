@@ -21,7 +21,7 @@ const surfaces = {
   'shaders/sky.js': 'SHOWER_INV_WIDTH', 'world/sky.js': 'Sky', 'world/shore-propagation.js': 'ShorePropagation',
   'world/landmarks.js': 'addShoreBoulder buildDagonTablet placeShoreRocks', 'vessels/geometry.js': 'MeshBuilder',
   'vessels/helmsman-geometry.js': 'addSeatedHelmsman', 'vessels/sail-plan.js': 'measureCanvas',
-  'vessels/sailing.js': 'Spray', 'wildlife/flying-fish.js': 'Fish', 'wildlife/schools.js': 'Schools',
+  'vessels/sailing.js': 'Spray', 'wildlife/flying-fish.js': 'Fish', 'wildlife/schools.js': 'export const Schools={list:[]};',
   'journal/voyage-log.js': 'VoyageLog', 'fishing/school-ecology.js': 'FishingEcology',
   'harbour/fish-market.js': 'FishMarket', 'fishing/tackle-renderer.js': 'FishingRodMotion FishingVisual',
   'fishing/catch-journal.js': 'FishGuide FishingHUD FishingLead', 'storage/ledger.js': 'Ledger',

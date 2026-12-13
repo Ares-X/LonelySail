@@ -309,6 +309,23 @@ const Fishing = {
     // An adjacent school can feed without moving the physical target or its disturbance.
     return this.closestSchool(x,z,s=>eats(s) && this.nearness(s)>0);
   },
+  lateFeedingSchool(pool) {
+    // A visible roaming group may pass a waiting hook after the casting survey.
+    // Use it for this picker only: the physical school and water effects keep their owners.
+    if (this.take || this.pursuit || this.shoals.some(s=>this.nearness(s)>0)) return null;
+    let feeding=null, nearest=Infinity;
+    for (const s of Schools.list) {
+      if (!s.species || s.k<=.15 || this.shoals.some(known=>known.source===s) ||
+          (!pool.includes(s.species) && !pool.includes(s.predator))) continue;
+      const x=Globe.xNear(s.x+Waves.originX,this.target.x), z=s.z+Waves.originZ;
+      const radius=clamp(s.R*.40,2.6,4.5);
+      const distance=Math.hypot(x-this.target.x,z-this.target.z);
+      if (distance>=nearest || distance>=radius*2.5) continue;
+      feeding={x,z,radius,species:s.species,predator:s.predator};
+      nearest=distance;
+    }
+    return feeding;
+  },
   aimedSchool() {
     const p=this.castPoint();
     return this.closestSchool(p.x,p.z);
@@ -587,7 +604,8 @@ const Fishing = {
     const chart=this.method==='bottom' ? {} : null;
     const hookBed=chart && fishingBedAt(this.target,undefined,chart);
     const {ground,conditions,pool,bedKind}=this.feedingWindow(hookBed), school=this.school;
-    const near=this.nearness(), feeding=this.feedingSchool(pool) ?? school;
+    const near=this.nearness(), surveyed=this.feedingSchool(pool) ?? school;
+    const passing=this.lateFeedingSchool(pool), feeding=passing ?? surveyed;
     const feedingNear=feeding===school ? near : this.nearness(feeding);
     const radius=feeding ? Math.hypot(feeding.x-this.target.x,feeding.z-this.target.z)/feeding.radius : 0;
     const edge=smooth(.12,.75,radius)*(1-smooth(1.1,2.15,radius));
@@ -611,7 +629,7 @@ const Fishing = {
     const cross=school ? Math.cos(this.angle)*(this.target.x-school.x)-Math.sin(this.angle)*(this.target.z-school.z) : 0;
     const side=Math.abs(cross)>.12 ? -Math.sign(cross) : voyageRandom()<.5?-1:1;
     const take={species,length,weight,visualSeed:Math.floor(fishingSkinRandom()*4294967296),kind,side,elapsed:0,duration,window};
-    if (feeding!==school && (feeding.species===species || feeding.predator===species)) take.feedingSchool=feeding;
+    if (!passing && feeding!==school && (feeding.species===species || feeding.predator===species)) take.feedingSchool=feeding;
     if (this.method!=='lure') { this.take=take; return; }
     // Pursuit starts outside the lure's wake. Ambush feeders rise from below;
     // fast pelagics cut across it. Keep the same eligible individual through the strike.
