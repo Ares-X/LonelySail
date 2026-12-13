@@ -83,7 +83,7 @@ module.exports = {
   "vessels/cabin-fitout.js": "CabinFittings",
   "vessels/deck-wash.js": "DeckWash",
   "vessels/geometry.js": "MeshBuilder",
-  "vessels/hull-geometry.js": "fleetDeck fleetHullSection",
+  "vessels/hull-data.js": "hullData",
   "vessels/junk-geometry.js": "junkShelter",
   "vessels/materials.js": "vesselMaterial",
   "vessels/junk-and-catamaran.js": "FLEET",
