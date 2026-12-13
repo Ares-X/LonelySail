@@ -23,7 +23,7 @@
 
 游戏源码在 `src/`，构建从 `assets/` 读取图片、字体、模型和音频。网页与可下载的单文件离线版使用相同的素材。目录分工和发布方法见[项目架构](architecture.md)。
 
-游戏和官网构建根据 `assets.lock.json` 恢复 [LonelySail-Assets](https://github.com/Ares-X/LonelySail-Assets) 发布的正式素材。可提前运行 `npm run assets:prepare` 下载缺失的对象并核对 SHA-256。下载缓存位于 `.cache/asset-blobs/`，之后复用相同内容；恢复的 `assets/` 仅作为本地构建输入。候选素材在[工作室](https://assets.lonelysail.app/)审核。
+游戏和官网构建根据 `assets.lock.json` 恢复 [LonelySail-Assets](https://github.com/Ares-X/LonelySail-Assets) 发布的正式素材。可提前运行 `npm run assets:prepare` 下载缺失的对象并核对 SHA-256。下载缓存按 SHA-256 存在 Git 公共目录的 `.git/lonelysail-assets/`，同一克隆的所有工作树共用，新工作树不需要联网（旧的 `.cache/asset-blobs/` 可以删除）；恢复的 `assets/` 仅作为本地构建输入。候选素材在[工作室](https://assets.lonelysail.app/)审核。
 
 实机截图、录像和报告写入本地临时目录或 Git 忽略的 `output/`。验收后清理本次生成的文件，需长期参考的资料另存在仓库外。
 
