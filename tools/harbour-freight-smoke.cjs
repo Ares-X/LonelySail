@@ -175,7 +175,9 @@ async function main() {
     await other.evaluate(()=>{
       sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='晴朗'));
       sailQA.Weather.hour=21; sailQA.Weather.hourTgt=null; sailQA.Weather.paused=true; sailQA.warm(.3);
-      Object.assign(sailQA.Cam,{mode:3,dbgPos:[-146,6.1,72],dbgTgt:[-179,4.9,97],dbgFov:39}); sailQA.Cam.update(0);
+      // The lens stands just off the cape berth, across the bay from this tab's boat.
+      const cape=sailQA.HARBOURS.find(port=>port.id==='cape'), x=cape.x-sailQA.DEPARTURE.x, z=cape.z-sailQA.DEPARTURE.z;
+      Object.assign(sailQA.Cam,{mode:3,dbgPos:[x+4,6.1,z-2],dbgTgt:[x-29,4.9,z+23],dbgFov:39}); sailQA.Cam.update(0);
     });
     const darkPier=await pierView(other);
     await office(other);

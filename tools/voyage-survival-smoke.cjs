@@ -40,7 +40,8 @@ async function toPort(page,id) {
   if (await page.locator('#port-office').evaluate(el=>el.open)) await page.keyboard.press('Escape');
   await page.locator('#chart-open').click();
   await page.locator('#passage-start').click();
-  for (let batch=0;batch<30;batch++) {
+  // The cape lies across the bay: allow forty minutes under sail.
+  for (let batch=0;batch<240;batch++) {
     if (await page.evaluate(target=>{
       for (let i=0;i<300;i++) {
         sailQA.step(1/30,0);
