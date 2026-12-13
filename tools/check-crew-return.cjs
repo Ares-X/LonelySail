@@ -9,7 +9,9 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
     return {name:run.name,bait:run.bait,stock:sailQA.Ledger.state.fishMarket.bait[run.bait],ground:sailQA.fishingGroundAt(end).id,
       log:JSON.stringify(sailQA.FogVoyage.book.last)};
   },route);
-  assert.equal(scene.ground,route==='inner'?'coast':'offshore');
+  // Both runs stay in Cloud Mirror, the home sea (#732): the inner one on the reef edge.
+  const water=route==='inner'?'coast':'cloud-mirror';
+  assert.equal(scene.ground,water);
   await page.locator('#chart .panel-close').click();
   await action('follow');
   await page.waitForFunction(()=>sailQA.FogVoyage.live?.stage==='lead' && !sailQA.FogVoyage.busy);
@@ -104,7 +106,7 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
   assert.equal(received.stock,scene.stock+3);
   assert.equal(received.archived,scene.log);
   if(route==='outer') {
-    assert.deepEqual([received.phase,received.bait,received.ground],['ready',scene.bait,'offshore']);
+    assert.deepEqual([received.phase,received.bait,received.ground],['ready',scene.bait,water]);
     // The diagnostic build's test buoy lies on this water; read past its note as a player would.
     const story=page.locator('#story-dialogue:popover-open #story-skip');
     while (await page.waitForFunction(()=>sailQA.StoryRunner.idle || !!document.querySelector('#story-dialogue:popover-open'))

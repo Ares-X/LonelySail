@@ -17,7 +17,7 @@ import { ChartSurvey } from './chart-survey.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
 
 import { skyReading } from '../world/sky.js';
-import { fishingGrounds } from '../fishing/grounds-and-gear.js';
+import { fishingGrounds, tideLine } from '../fishing/grounds-and-gear.js';
 
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
@@ -462,7 +462,7 @@ const Chart = {
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
-    this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth];
+    this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine];
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();

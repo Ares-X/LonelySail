@@ -34,7 +34,9 @@ function chartedSea(id,name,dx,dz,inner,radius,aspect,angle,phase,description,sa
 // The two harmonics below describe the same boundary on the chart and on the water.
 const SeaRegions = {
   places:[
-    chartedSea('cloud-mirror','云镜海',-2350,1300,890,2170,.70,-.48,.58,'风停的时候，云影仿佛一直沉到水底。背风岸围住静水，起风后镜面才碎成细纹。',
+    // The home sea (#732): the departure quay, the cape across the bay, Moon Gate, the
+    // Needles and Wind-Pine Isle lie inside; the temple waits in the fog past the north rim.
+    chartedSea('cloud-mirror','云镜海',-800,1800,970,2550,.70,2.4,.58,'风停的时候，云影仿佛一直沉到水底。背风岸围住静水，起风后镜面才碎成细纹。',
       {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6}),
     chartedSea('rose-swell','回帆海盆',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
       {dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7}),

@@ -7,12 +7,15 @@ import { fishingBaits, fishingSpecies } from './species.js';
 import { S } from '../voyage/state.js';
 
 /* ---------- 船钓 · feeding grounds, tackle and line ---------- */
+// Cloud Mirror takes in the departure quay (#732); the open tide line begins just south of it.
+const tideLine={kind:'sounding',id:'tide-line',symbol:'fish-rod',name:'近海潮线',x:DEPARTURE.x-50,z:DEPARTURE.z-300,R:8,radius:40,
+  description:'出港往南几百米，云镜海的静水到此为止，外海的潮线带着浮沫贴过来。'};
 const fishingGrounds = {
   coast: {name:'近岸礁缘', berth:'cape', forage:['scad','sardine'], hunters:['giant-grouper'],
     hint:'礁边的沙蚕招牙鲆，石隙常藏菖鲉。活竹荚鱼守在散群外，可能引出龙趸。'},
-  offshore: {name:'近海潮线', berth:'home', forage:['mackerel','scad','sardine'], hunters:['bluefin'],
+  offshore: {name:'近海潮线', berth:'tide-line', reefEdge:'coast', forage:['mackerel','scad','sardine'], hunters:['bluefin'],
     hint:'浮沫下面有青花鲭和长鳍金枪鱼。把活竹荚鱼抛在挤紧的小鱼群外，留意蓝鳍金枪鱼。'},
-  'cloud-mirror': {name:'云镜海', forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
+  'cloud-mirror': {name:'云镜海', reefEdge:'coast', forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
     hint:'晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。'},
   'rose-swell': {name:'回帆海盆', forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish'],
     hint:'夕涌下铁板能探到真鲷和红娘鱼。黄昏在受惊的鱼群外放活竹荚鱼，等高体鰤或剑鱼。'},
@@ -85,9 +88,10 @@ function fishingBottomWeight(fish,kind) {
   // Sand borders both soft mud and rock. The two extremes share fewer foragers.
   return fish.substrate==='sand' || kind==='sand' ? .74 : .18;
 }
+// The sea sets the catch. Within reach of a shore, a sea with a reef edge fishes as that edge.
 function fishingGroundAt(point) {
-  let id=SeaRegions.at(point.x,point.z)?.id || 'offshore';
-  if (id === 'offshore' && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < 170) id = 'coast';
+  const sea=SeaRegions.at(point.x,point.z)?.id || 'offshore', reef=fishingGrounds[sea].reefEdge;
+  const id=reef && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < 170 ? reef : sea;
   return {id, ...fishingGrounds[id]};
 }
 // The ship clock already follows longitude. Read the water's current weather even
@@ -232,7 +236,7 @@ function feedingTurn(school,index,time,r=school.radius) {
 export {
   FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingTurn, feedingWeight, fishBehaviour,
   fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingBottomWeight,
-  fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, fishingLayerWeight, fishingLayers,
+  fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, tideLine, fishingLayerWeight, fishingLayers,
   fishingPeriods, fishingRarities, fishingWeathers, lurePresentations, pickFeedingFish,
   schoolProfile
 };
