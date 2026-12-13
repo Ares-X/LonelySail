@@ -145,7 +145,7 @@ function fishingConditionSummary(sea,{period,weather}) {
     const precipitation=Weather.cur.rain>.001?'雨夹雪':'降雪';
     label=weather==='rain' ? precipitation : label+' · '+precipitation;
   }
-  return sea.name + ' · ' + fishingPeriods[period] + ' · ' + label;
+  return sea.name + ' · ' + fishingPeriods[period] + ' · 船边海况：' + label;
 }
 
 // The catalogue reads the same species, bite windows and catch records as the rod.
