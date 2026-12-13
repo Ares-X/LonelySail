@@ -1,5 +1,6 @@
 // 流水线验收用的剧本，只编进诊断构建。覆盖每个事件、条件和命令；文字只为验收，不是剧情。
 INCLUDE main.ink
+INCLUDE prologue.ink
 
 === test_arrive ===
 # on: arrive test_buoy
