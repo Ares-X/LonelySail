@@ -406,7 +406,7 @@ const gizzardShad=Object.freeze({
  tailName:'Thin wrist into a deep fork',eye:[.112,1.10,.025,.026],pectoralSeat:[.249,1.62],pelvicSeat:[.472,2.51],
  paint:{body:'#dce7dc',bone:'#a8ad94',fin:'#82918a',rays:'#9faba9',
   base:[.72,.792,.805],backLoss:[.286,.262,.221],bellyLift:[.154,.122,.103],lineLoss:[.008,.009,.014],
-  shoulderMark:{gain:.27,station:.199,height:.295,length:.022,width:.18}},
+  shoulderMark:{gain:.27,station:.199,height:.295,length:.022,width:.18,farGain:.15}},
  rows:[
   [0,.008,.019,.007,-.009],[.029,.025,.044,.026,-.006],[.067,.034,.071,.051,-.001],
   [.105,.040,.095,.075,.002],[.151,.047,.112,.097,.002],[.205,.050,.128,.118,0],
