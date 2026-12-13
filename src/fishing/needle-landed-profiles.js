@@ -1,6 +1,7 @@
 // Recorded length includes the tip of the beak. +Z is forward; these
 // are normalized visual profiles, not changes to the game's species data.
 const halfbeak=Object.freeze({
+ paper:true,
  // The short upper jaw is the real front vertex of the body cap; only the
  // lower jaw projects into a narrow half-beak. No upper tube is emitted.
  origin:[0,.001,.353],jawPivot:[0,-.022,.239],caudalPivot:[0,-.004,-.411],
