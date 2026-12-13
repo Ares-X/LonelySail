@@ -137,6 +137,8 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
 }
 
 const exposedBottomHint='这里暂时没水，等浪回来';
+const knownBottomShort=(point,bed,reachable)=>bed?.depth>0 && bed.kind!=='deep' && bed.kind!=='dry' &&
+  !(reachable ?? Fishing.canReachBed(point,bed));
 
 function fishingConditionSummary(sea,{period,weather}) {
   let label=fishingWeathers[weather];
@@ -304,7 +306,7 @@ const FishGuide = {
     byId('fish-tally').textContent=ground || rarity || status || query ? '已获 '+caught.length+' / '+kept.length : '';
     const noMatch=!kept.length && !floatDry;
     const bottomShort=noMatch && now && spot.aiming && !empty && !status && !rarity && !query &&
-      bed && bed.kind!=='deep' && bed.kind!=='dry' && !reachable;
+      knownBottomShort(point,bed,reachable);
     byId('fish-bottom-short').hidden=!bottomShort;
     byId('fish-empty').hidden=!noMatch || !!bottomShort;
     const rows=document.createDocumentFragment();
@@ -506,7 +508,15 @@ const FishGuide = {
     const track=byId('fish-track'); track.textContent=pinned?'取消追钓':this.bestFor(f,filter)?'挑战最重纪录':'追第一尾'; track.setAttribute('aria-pressed',String(pinned));
     byId('fish-repeat').hidden=!pinned || !this.goalMet;
     const choice=this.preparation(f), prepare=byId('fish-prepare');
-    prepare.hidden=!choice; if (choice) prepare.textContent=choice.label;
+    prepare.hidden=!choice;
+    if (choice) {
+      prepare.textContent=choice.label;
+      if (choice.method==='bottom' && Fishing.method==='float' && choice.bait===Fishing.bait &&
+          byId('fish-book').open && !byId('fish-folio').hidden) {
+        const site=spot ?? this.spot(), bed=!site.shore && fishingBedAt(site.point);
+        if (knownBottomShort(site.point,bed)) prepare.textContent+='（预计触不到底）';
+      }
+    }
     const mark=byId('fish-mark-ground'), destination=this.markFor(home);
     mark.hidden=!['off','ready'].includes(Activity.fishing) || !!Fishing.pendingCast || Fishing.location().id===home;
     if (!mark.hidden) mark.textContent=(Activity.fishing==='ready'?'收竿标记':'海图标记')+destination.name;
