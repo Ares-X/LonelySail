@@ -23,6 +23,17 @@ export const gurnardPectoral={
 
 // Render-only upper body depth by the existing longitudinal station order.
 export const fishBodySilhouette={
+  // Sardine: one midbody dorsal and a short aft anal, sampled from the landing profile.
+  // Match the stock 36-face budget so the following attached parts keep their offsets.
+  sardine:{
+    medianFins:[
+      [1,.036,[[.134,-.004],[.124358,.0205],[.114715,.045],[.104057,.0585],[.0934,.072],
+            [.080205,.0695],[.06701,.067],[.041635,.0525],[.01626,.038],[-.0284,.021],
+            [-.0487,.0085],[-.069,-.004]]],
+      [-1,-.231,[[-.148,-.004],[-.16105,.012],[-.1741,.028],[-.2089,.032],[-.22891,.0255],
+            [-.24892,.019],[-.29068,.01],[-.322,-.004]]],
+    ],
+  },
   // Pacific chub-mackerel: the two narrow aft rings and only median fins.
   mackerel:{
     rearGirth:[.90,.94],
