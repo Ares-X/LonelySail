@@ -5,7 +5,8 @@ import { State, draw as drawGeometry, setU } from '../gpu.js';
 import { shoreCanvas } from '../../shaders/vessels.js';
 import { Waves } from '../../world/waves.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
-import { addFleetHull, fleetDeck } from '../../vessels/hull-geometry.js';
+import { addFleetHull } from '../../vessels/hull-geometry.js';
+import { hullData } from '../../vessels/hull-data.js';
 import { addSeatedHelmsman } from '../../vessels/helmsman-geometry.js';
 import { uploadTillerSleeve } from '../../vessels/tiller-sleeve.js';
 import { S } from '../../voyage/state.js';
@@ -150,7 +151,7 @@ const MailboatRenderer = (() => {
     if (!hullMesh) build();
     if (!packet && t.stage!=='search' && Math.hypot(Boat.x-eye[0],Boat.z-eye[2])<130) {
       const seatZ=Boat.ship.length*.20;
-      const aboard=M4.trs([Boat.ship.hullOffset || -Boat.ship.beam*.21,fleetDeck(Boat.ship,seatZ),seatZ],.7,0,0);
+      const aboard=M4.trs([Boat.ship.hullOffset || -Boat.ship.beam*.21,hullData(Boat.ship).deck(seatZ),seatZ],.7,0,0);
       drawCrew(P,M4.mul(Boat.model,aboard));
     }
     if (!seen) return;
@@ -167,7 +168,7 @@ const MailboatRenderer = (() => {
     if((packet || t.stage==='search') && Math.hypot(x-eye[0],z-eye[2])<140)
       drawCrew(P,M4.mul(model,M4.trs([.33,.57,.29],.7,0,0)));
     if(t.stage==='tow') {
-      const sternZ=-Boat.ship.length*.43, a=M4.xform(Boat.model,[0,fleetDeck(Boat.ship,sternZ),sternZ]);
+      const sternZ=-Boat.ship.length*.43, a=M4.xform(Boat.model,[0,hullData(Boat.ship).deck(sternZ),sternZ]);
       const b=M4.xform(model,[0,.80,MailboatWater.bowAttachmentZ]);
       const gap=Math.hypot(a[0]-b[0],a[2]-b[2]);
       drawLine(P,a,b,.10+.13*Math.max(0,(h.lineOut ?? MailboatWater.ropeLength(t.line))-gap));

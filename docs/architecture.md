@@ -25,7 +25,7 @@
 
 ## 船位、时钟和界面暂停
 
-读取船位、速度、航向或帆态时，直接从 [boat-state.js](../src/vessels/boat-state.js) 引入 `Boat`。每个物理子步由模拟器调用 [updateBoat](../src/vessels/sailing.js)，将船体、操舵输入和海况一起传入。航行、界面和音效从 [state.js](../src/voyage/state.js) 读取同一航行时钟，菜单与自动航线共用[暂停判断](../src/ui/voyage-pause.js)。船体状态、海区坐标和邮艇拖缆都可在 Node 中直接载入和测试。
+读取船位、速度、航向或帆态时，直接从 [boat-state.js](../src/vessels/boat-state.js) 引入 `Boat`。船宽、舷高、龙骨、船壳截面和可站立的甲板面从 [hullData(ship)](../src/vessels/hull-data.js) 读取；站位、视点、船灯、货位和钓位等挂点从船体几何返回的 `attach` 表读取，命名沿用序章小船 GLB 的 `anchor.*` 标记。每个物理子步由模拟器调用 [updateBoat](../src/vessels/sailing.js)，将船体、操舵输入和海况一起传入。航行、界面和音效从 [state.js](../src/voyage/state.js) 读取同一航行时钟，菜单与自动航线共用[暂停判断](../src/ui/voyage-pause.js)。船体状态、海区坐标和邮艇拖缆都可在 Node 中直接载入和测试。
 
 绘制、船体物理和生物读取玩法状态（钓鱼、营地、港务、声音等）时，从 [voyage/aboard.js](../src/voyage/aboard.js) 引入。官网观景页保留其中的空替身，只打包海面场景；游戏启动前由 [startup/aboard.js](../src/startup/aboard.js) 换成真实对象。新增这类读取时两处一起登记，替身只写观景页会读到的字段。`tools/observer-budget.test.cjs` 拒绝玩法模块进入观景包。
 
