@@ -1,10 +1,11 @@
 import { TAU, scale3 } from '../core/math.js';
-import { vesselMesh } from './vessel-mesh.js';
+import { destroyVesselMesh, vesselMesh } from './vessel-mesh.js';
 import { pearlHemp, wheelWood } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { solveHullWaterline } from './waterline.js';
 import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
+import { buildPartPlaceholderGeometry, measurePartGeometry, sanitizePartOverrides } from './part-contract.js';
 import { uploadTillerSleeve } from './tiller-sleeve.js';
 
 // One instanced screen footprint per physical span, twelve floats each. Keep the original tubes
@@ -39,12 +40,111 @@ function uploadVesselGeometry(geometry) {
 
 function uploadVessel(vessel) {
   vessel.hull = uploadVesselGeometry(vessel.hull);
+  if (vessel.staticParts) {
+    for (const part of vessel.staticParts) part.mesh = uploadVesselGeometry(part.mesh);
+  }
   for (const sail of vessel.sails) sail.mesh = uploadVesselGeometry(sail.mesh);
   for (const part of vessel.helmParts) {
     part.mesh = uploadVesselGeometry(part.mesh);
     if (part.sleeve) part.sleeve = uploadTillerSleeve(part.sleeve);
   }
+  if (vessel.partContract) {
+    const byStaticId = new Map((vessel.staticParts || []).map(part => [part.id, part]));
+    vessel.parts = {};
+    for (const [id, spec] of Object.entries(vessel.partContract)) {
+      const mesh = id === 'hull' ? vessel.hull
+        : id === 'sail' ? vessel.sails[0]?.mesh
+        : id === 'rudder' ? vessel.helmParts[0]?.mesh
+        : byStaticId.get(id)?.mesh;
+      vessel.parts[id] = {
+        spec,
+        defaultMesh: mesh,
+        mesh,
+        defaultHash: spec.hash,
+        hash: spec.hash,
+        defaultTriangles: spec.triangles,
+        triangles: spec.triangles,
+        replaced: false,
+        placeholderMesh: null,
+        placeholderHash: null,
+        placeholderTriangles: 0,
+      };
+    }
+  }
   return vessel;
+}
+
+function assignPartMesh(vessel, id, mesh) {
+  if (id === 'hull') vessel.hull = mesh;
+  else if (id === 'sail' && vessel.sails[0]) vessel.sails[0].mesh = mesh;
+  else if (id === 'rudder' && vessel.helmParts[0]) vessel.helmParts[0].mesh = mesh;
+  else if (vessel.staticParts) {
+    const slot = vessel.staticParts.find(part => part.id === id);
+    if (slot) slot.mesh = mesh;
+  }
+}
+
+function vesselPartSnapshot(vessel) {
+  if (!vessel?.parts) return null;
+  const out = {};
+  for (const [id, entry] of Object.entries(vessel.parts)) {
+    out[id] = {
+      id,
+      mountId: entry.spec.mountId,
+      materialChannel: entry.spec.materialChannel,
+      size: entry.spec.size,
+      orientation: entry.spec.orientation,
+      pivot: entry.spec.pivot,
+      replaced: entry.replaced,
+      hash: entry.hash,
+      triangles: entry.triangles,
+      triangleDelta: entry.triangles - entry.defaultTriangles,
+    };
+  }
+  return out;
+}
+
+function replaceVesselPart(vessel, partId, mode = 'placeholder') {
+  if (!vessel?.parts || !vessel.partContract) return {ok: false, reason: 'no-part-contract'};
+  const clean = sanitizePartOverrides({[partId]: mode}, vessel.partContract);
+  const nextMode = clean[partId];
+  if (!nextMode) return {ok: false, reason: 'invalid-part-or-mode'};
+  const entry = vessel.parts[partId];
+  if (nextMode === 'default') {
+    if (entry.replaced) {
+      assignPartMesh(vessel, partId, entry.defaultMesh);
+      if (entry.placeholderMesh) {
+        destroyVesselMesh(entry.placeholderMesh);
+        entry.placeholderMesh = null;
+      }
+      entry.mesh = entry.defaultMesh;
+      entry.hash = entry.defaultHash;
+      entry.triangles = entry.defaultTriangles;
+      entry.replaced = false;
+    }
+  } else if (nextMode === 'placeholder') {
+    if (!entry.placeholderMesh) {
+      const geo = buildPartPlaceholderGeometry(entry.spec);
+      const metrics = measurePartGeometry(geo);
+      entry.placeholderMesh = uploadVesselGeometry(geo);
+      entry.placeholderHash = metrics.hash;
+      entry.placeholderTriangles = metrics.triangles;
+    }
+    assignPartMesh(vessel, partId, entry.placeholderMesh);
+    entry.mesh = entry.placeholderMesh;
+    entry.hash = entry.placeholderHash;
+    entry.triangles = entry.placeholderTriangles;
+    entry.replaced = true;
+  }
+  return {
+    ok: true,
+    partId,
+    replaced: entry.replaced,
+    hash: entry.hash,
+    triangles: entry.triangles,
+    triangleDelta: entry.triangles - entry.defaultTriangles,
+    parts: vesselPartSnapshot(vessel),
+  };
 }
 
 class MeshBuilder extends MeshGeometry {
@@ -141,4 +241,4 @@ function addCapstan(B, capstanZ, capstanY, oak, tar, brass) {
     [.57, capstanY + .70, capstanZ + .46 * dx], .037, .037, 8, oak,15,true);
 }
 
-export { MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, hullWaterlineAt, uploadVessel, rigSpans };
+export { MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, hullWaterlineAt, replaceVesselPart, rigSpans, uploadVessel, vesselPartSnapshot };
