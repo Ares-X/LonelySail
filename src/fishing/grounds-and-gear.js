@@ -51,7 +51,7 @@ const fishingLayers={
   surface:'贴浪觅食，先试水面至水下半米。',
   midwater:'在水层中巡游，先从漂下 1.5 至 3 米试起。',
   deep:'守在饵鱼群下方，先探水下 3 至 6 米。',
-  bottom:'靠近海床觅食，选能把饵送到沙底或礁脚的浅坡。'
+  bottom:'多在近底觅食，先把饵送近海底。'
 };
 function fishingLayerWeight(species,depth,column) {
   const upper=1-smooth(.5,1.5,depth), lower=smooth(1.5,5,depth);

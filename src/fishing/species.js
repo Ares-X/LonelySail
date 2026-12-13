@@ -150,7 +150,7 @@ export const fishingBaits = [
   {id:'squid',method:'float',packPrice:11,name:'鱿鱼条',note:'细长鱿鱼肉垂在钩下，流一走末端便晃动，夜里守大鱼好用。'},
   {id:'live-scad',method:'float',entryImpact:1,packPrice:18,name:'活竹荚鱼',note:'挂整尾活鱼守在受围的饵鱼群外侧。铜轮船竿适合承受大鱼的长冲。'},
   {id:'minnow',method:'lure',swimDepth:.20,restDepth:.012,restSpeed:.12,name:'浅潜米诺',note:'持续收线会左右摆泳，停顿时缓缓上浮。'},
-  {id:'spoon',method:'lure',windage:.50,swimDepth:.075,restDepth:2.5,restSpeed:.20,name:'锤纹亮片',note:'收线闪光，短停后飘落，青花鲭常在此时追咬。'},
+  {id:'spoon',method:'lure',windage:.50,swimDepth:.075,restDepth:2.5,restSpeed:.20,name:'锤纹亮片',note:'收线时闪光，停顿后飘落。钓青花鲭，先试连续匀收。'},
   {id:'popper',method:'lure',windage:1.25,name:'波爬',note:'凹口在水面撞出水花。短收、停一拍再轻抽，引表层掠食鱼追咬。'},
   {id:'feather',method:'lure',entryImpact:.50,windage:1.15,swimDepth:.20,restDepth:4,restSpeed:.30,name:'羽毛钩',note:'铅头带着羽束下沉。短收让它上挑，松线飘落时，留心竿尖。'},
   {id:'jig',method:'lure',entryImpact:1,windage:.32,swimDepth:.13,restDepth:6,restSpeed:.43,name:'沉水铁板',note:'短收后松手沉降，能诱出石斑与深处的鲷。'}
