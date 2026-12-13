@@ -38,7 +38,23 @@ npm test                 # 顺序运行全部冒烟与航线检查（耗时长�
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```
 
-合入前在本机只跑和改动相关的冒烟：
+### 按改动选择检查
+
+`npm run check` 在 GitHub 上对每个 PR 与 `release/next` 的合并结果运行（约 1.5 分钟），合入后在 `release/next` 上再跑一次；完整浏览器矩阵在切发布分支时由 `npm run release:verify` 跑。所以本地只补 CI 跑不了的那部分：
+
+| 改了什么 | 本地跑什么 | 说明 |
+| --- | --- | --- |
+| 只有 Markdown（`AGENTS.md`、`docs/`、README、PR 模板） | 不跑 | 没有构建读取 Markdown；`smoke:changed` 也不会选中冒烟 |
+| 官网 `website/`、维基工具 | `npm run smoke:changed` | 只跑 `wiki-smoke.cjs`，不构建游戏、不占 GPU 锁，几秒 |
+| 一个玩法模块、工具或单测 | `npm run smoke:changed` | 最多三项冒烟，真 GPU，单模块实测约 1 分钟；需要快速反馈时再跑 `npm run check`（新工作树实测约 40 秒，不联网、不等锁） |
+| 着色器、渲染 | `npm run smoke:changed`，并按[短需求开发流程](agent-development-workflow.md)对比金帧 | WGSL→GLSL 编译检查在 `npm run check` 里，CI 必跑 |
+| 跨模块重构、构建器、`package.json` | `npm run smoke:changed`（会带上启航和维基）加 `npm run check` | 共享路径会选中启航用例 |
+
+存档读写与迁移的单测、WGSL/GLSL 编译门槛都在 `npm run check` 里，由 CI 必跑，不因分级省掉。新工作树先 `npm ci`（约 1 秒）；正式素材从同一克隆共用的缓存恢复，不需要联网。
+
+规则集要求 PR 跟上 `release/next` 才能合并。并入最新 `release/next` 后等 CI 变绿即可；只有并入时有冲突，或并入的提交改到 `npm run smoke:changed -- --list` 所选冒烟的源码，才在本地重跑 `smoke:changed`。
+
+本地冒烟按改动挑选：
 
 ```sh
 npm run smoke:changed              # 按改动构建对应入口，再跑最多三个脚本
