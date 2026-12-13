@@ -65,3 +65,35 @@ test('oblique input can skirt a canopy post without clipping or moving head-on',
   const open={u:-2.6,v:1.7};
   assert.equal(slideCampPostStep(roof,{u:-2.6,v:1.65},open),open);
 });
+
+test('shore touch cancellation only retires the owned button or visit',async t=>{
+  const {bindShoreButtonTouches}=await import('../src/camping/controls.js');
+  const handlers=new Map(), trace=[];
+  const panel={addEventListener:(type,fn)=>handlers.set(type,fn)};
+  const button={
+    disabled:false,closest(){return this;},contains(target){return target===this;},
+    focus(){trace.push('focus');},click(){trace.push('click');}
+  };
+  const otherButton={};
+  const previousDocument=globalThis.document;
+  globalThis.document={elementFromPoint:()=>button};
+  t.after(()=>{
+    if(previousDocument===undefined)delete globalThis.document;
+    else globalThis.document=previousDocument;
+  });
+  const cancel=bindShoreButtonTouches(panel);
+  const point={identifier:7,clientX:24,clientY:24};
+  const press=()=>handlers.get('touchstart')({
+    target:button,touches:[point],changedTouches:[point],cancelable:true,
+    preventDefault(){trace.push('own');}
+  });
+  const release=()=>handlers.get('touchend')({touches:[],changedTouches:[point]});
+  press(); cancel(otherButton); release();
+  assert.deepEqual(trace.splice(0),['own','focus','click'],'hiding a different action must not eat this tap');
+  press(); cancel(button); release();
+  assert.deepEqual(trace.splice(0),['own'],'a changed action must discard its old tap even on the same DOM target');
+  press(); cancel(); release();
+  assert.deepEqual(trace.splice(0),['own'],'returning to the boat must clear the old visit tap');
+  press(); release(); release();
+  assert.deepEqual(trace,['own','focus','click'],'a fresh visit can tap once');
+});
