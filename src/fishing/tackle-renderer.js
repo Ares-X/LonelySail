@@ -640,7 +640,7 @@ const FishingVisual = {
         const a=TAU*j/24,up=Math.cos(a);
         row.push(point(z,a));
         const base=mix3(belly,mix3(flank,back,smooth(.0,.72,up)),smooth(-.70,-.1,up));
-        const stripe=catfish?Math.max(1-smooth(.018,.135,Math.abs(up-.47)),1-smooth(.018,.13,Math.abs(up+.16))):0;
+        const stripe=catfish?Math.max(1-smooth(.018,.135,Math.abs(up-.47)),1-smooth(.018,.13,Math.abs(up+.259))):0;
         color.push(mix3(base,belly,.85*stripe));
       }
       rows.push(row);tints.push(color);
