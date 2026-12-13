@@ -1,0 +1,749 @@
+{
+  "schema": "storylets/bundle@2",
+  "boxes": [
+    {
+      "decks": [
+        {
+          "cards": [
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "and",
+                  [
+                    "sv",
+                    "world",
+                    "east"
+                  ],
+                  [
+                    "u",
+                    "not",
+                    [
+                      "sv",
+                      "world",
+                      "cable"
+                    ]
+                  ]
+                ],
+                "src": "@world.east and not @world.cable"
+              },
+              "gameId": "admit",
+              "id": "c_admit",
+              "outcomes": [],
+              "priority": 3,
+              "redraw": "always",
+              "title": "Admit"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "sv",
+                  "world",
+                  "freed"
+                ],
+                "src": "@world.freed"
+              },
+              "gameId": "logbook",
+              "id": "c_logbook",
+              "outcomes": [],
+              "priority": 2,
+              "redraw": "always",
+              "title": "Logbook"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "and",
+                  [
+                    "u",
+                    "not",
+                    [
+                      "sv",
+                      "world",
+                      "freed"
+                    ]
+                  ],
+                  [
+                    "sv",
+                    "world",
+                    "temple"
+                  ]
+                ],
+                "src": "not @world.freed and @world.temple"
+              },
+              "gameId": "mural",
+              "id": "c_mural",
+              "outcomes": [],
+              "priority": 1,
+              "redraw": "always",
+              "title": "Mural"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "and",
+                  [
+                    "sv",
+                    "world",
+                    "east"
+                  ],
+                  [
+                    "sv",
+                    "world",
+                    "cable"
+                  ]
+                ],
+                "src": "@world.east and @world.cable"
+              },
+              "gameId": "wary",
+              "id": "c_wary",
+              "outcomes": [],
+              "priority": 4,
+              "redraw": "always",
+              "title": "Wary"
+            }
+          ],
+          "gameId": "expedition",
+          "id": "d_expedition",
+          "properties": [],
+          "title": "Expedition"
+        },
+        {
+          "cards": [
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "and",
+                  [
+                    "u",
+                    "not",
+                    [
+                      "sv",
+                      "world",
+                      "confirmed"
+                    ]
+                  ],
+                  [
+                    "bin",
+                    "or",
+                    [
+                      "bin",
+                      "or",
+                      [
+                        "bin",
+                        "or",
+                        [
+                          "bin",
+                          "and",
+                          [
+                            "sv",
+                            "world",
+                            "photo"
+                          ],
+                          [
+                            "bin",
+                            "or",
+                            [
+                              "bin",
+                              "or",
+                              [
+                                "bin",
+                                "or",
+                                [
+                                  "sv",
+                                  "world",
+                                  "saul"
+                                ],
+                                [
+                                  "bin",
+                                  "and",
+                                  [
+                                    "sv",
+                                    "world",
+                                    "jonah"
+                                  ],
+                                  [
+                                    "sv",
+                                    "world",
+                                    "letter"
+                                  ]
+                                ]
+                              ],
+                              [
+                                "sv",
+                                "world",
+                                "ice"
+                              ]
+                            ],
+                            [
+                              "sv",
+                              "world",
+                              "note"
+                            ]
+                          ]
+                        ],
+                        [
+                          "bin",
+                          "and",
+                          [
+                            "sv",
+                            "world",
+                            "saul"
+                          ],
+                          [
+                            "bin",
+                            "or",
+                            [
+                              "bin",
+                              "or",
+                              [
+                                "bin",
+                                "and",
+                                [
+                                  "sv",
+                                  "world",
+                                  "jonah"
+                                ],
+                                [
+                                  "sv",
+                                  "world",
+                                  "letter"
+                                ]
+                              ],
+                              [
+                                "sv",
+                                "world",
+                                "ice"
+                              ]
+                            ],
+                            [
+                              "sv",
+                              "world",
+                              "note"
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "bin",
+                        "and",
+                        [
+                          "bin",
+                          "and",
+                          [
+                            "sv",
+                            "world",
+                            "jonah"
+                          ],
+                          [
+                            "sv",
+                            "world",
+                            "letter"
+                          ]
+                        ],
+                        [
+                          "bin",
+                          "or",
+                          [
+                            "sv",
+                            "world",
+                            "ice"
+                          ],
+                          [
+                            "sv",
+                            "world",
+                            "note"
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "bin",
+                      "and",
+                      [
+                        "sv",
+                        "world",
+                        "ice"
+                      ],
+                      [
+                        "sv",
+                        "world",
+                        "note"
+                      ]
+                    ]
+                  ]
+                ],
+                "src": "not @world.confirmed and ((@world.photo and (@world.saul or (@world.jonah and @world.letter) or @world.ice or @world.note)) or (@world.saul and ((@world.jonah and @world.letter) or @world.ice or @world.note)) or (@world.jonah and @world.letter and (@world.ice or @world.note)) or (@world.ice and @world.note))"
+              },
+              "gameId": "confirm",
+              "id": "c_confirm",
+              "outcomes": [],
+              "priority": 16,
+              "redraw": "always",
+              "title": "Confirm"
+            }
+          ],
+          "gameId": "identity",
+          "id": "d_identity",
+          "properties": [],
+          "title": "Identity deduction"
+        },
+        {
+          "cards": [
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "and",
+                  [
+                    "sv",
+                    "world",
+                    "mailbag"
+                  ],
+                  [
+                    "u",
+                    "not",
+                    [
+                      "sv",
+                      "world",
+                      "extraseen"
+                    ]
+                  ]
+                ],
+                "src": "@world.mailbag and not @world.extraSeen"
+              },
+              "gameId": "extra",
+              "id": "c_extra",
+              "outcomes": [],
+              "priority": 13,
+              "redraw": "always",
+              "title": "Extra"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "and",
+                  [
+                    "bin",
+                    "and",
+                    [
+                      "sv",
+                      "world",
+                      "wet"
+                    ],
+                    [
+                      "u",
+                      "not",
+                      [
+                        "sv",
+                        "world",
+                        "opened"
+                      ]
+                    ]
+                  ],
+                  [
+                    "u",
+                    "not",
+                    [
+                      "sv",
+                      "world",
+                      "kept"
+                    ]
+                  ]
+                ],
+                "src": "@world.wet and not @world.opened and not @world.kept"
+              },
+              "gameId": "keep",
+              "id": "c_keep",
+              "outcomes": [],
+              "priority": 7,
+              "redraw": "always",
+              "title": "Keep"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "and",
+                  [
+                    "bin",
+                    "and",
+                    [
+                      "sv",
+                      "world",
+                      "wet"
+                    ],
+                    [
+                      "u",
+                      "not",
+                      [
+                        "sv",
+                        "world",
+                        "opened"
+                      ]
+                    ]
+                  ],
+                  [
+                    "u",
+                    "not",
+                    [
+                      "sv",
+                      "world",
+                      "kept"
+                    ]
+                  ]
+                ],
+                "src": "@world.wet and not @world.opened and not @world.kept"
+              },
+              "gameId": "open",
+              "id": "c_open",
+              "outcomes": [],
+              "priority": 8,
+              "redraw": "always",
+              "title": "Open"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "sv",
+                  "world",
+                  "missing"
+                ],
+                "src": "@world.missing"
+              },
+              "gameId": "pip",
+              "id": "c_pip",
+              "outcomes": [],
+              "priority": 10,
+              "redraw": "always",
+              "title": "Pip"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "and",
+                  [
+                    "sv",
+                    "world",
+                    "mailbag"
+                  ],
+                  [
+                    "u",
+                    "not",
+                    [
+                      "sv",
+                      "world",
+                      "pouchseen"
+                    ]
+                  ]
+                ],
+                "src": "@world.mailbag and not @world.pouchSeen"
+              },
+              "gameId": "pouch",
+              "id": "c_pouch",
+              "outcomes": [],
+              "priority": 15,
+              "redraw": "always",
+              "title": "Pouch"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "or",
+                  [
+                    "sv",
+                    "world",
+                    "working"
+                  ],
+                  [
+                    "sv",
+                    "world",
+                    "missing"
+                  ]
+                ],
+                "src": "@world.working or @world.missing"
+              },
+              "gameId": "records",
+              "id": "c_records",
+              "outcomes": [],
+              "priority": 9,
+              "redraw": "always",
+              "title": "Records"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "sv",
+                  "world",
+                  "danger"
+                ],
+                "src": "@world.danger"
+              },
+              "gameId": "rescue",
+              "id": "c_rescue",
+              "outcomes": [],
+              "priority": 11,
+              "redraw": "always",
+              "title": "Rescue"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "sv",
+                  "world",
+                  "kept"
+                ],
+                "src": "@world.kept"
+              },
+              "gameId": "safe",
+              "id": "c_safe",
+              "outcomes": [],
+              "priority": 5,
+              "redraw": "always",
+              "title": "Safe"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "and",
+                  [
+                    "sv",
+                    "world",
+                    "opened"
+                  ],
+                  [
+                    "sv",
+                    "world",
+                    "delivered"
+                  ]
+                ],
+                "src": "@world.opened and @world.delivered"
+              },
+              "gameId": "sleepwalk",
+              "id": "c_sleepwalk",
+              "outcomes": [],
+              "priority": 6,
+              "redraw": "always",
+              "title": "Sleepwalk"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "and",
+                  [
+                    "sv",
+                    "world",
+                    "mailbag"
+                  ],
+                  [
+                    "u",
+                    "not",
+                    [
+                      "sv",
+                      "world",
+                      "pouchseen"
+                    ]
+                  ]
+                ],
+                "src": "@world.mailbag and not @world.pouchSeen"
+              },
+              "gameId": "stale",
+              "id": "c_stale",
+              "outcomes": [],
+              "priority": 14,
+              "redraw": "always",
+              "title": "Stale"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "sv",
+                  "world",
+                  "working"
+                ],
+                "src": "@world.working"
+              },
+              "gameId": "tess",
+              "id": "c_tess",
+              "outcomes": [],
+              "priority": 12,
+              "redraw": "always",
+              "title": "Tess"
+            }
+          ],
+          "gameId": "mail",
+          "id": "d_mail",
+          "properties": [],
+          "title": "Mail and route history"
+        }
+      ],
+      "fields": [],
+      "gameId": "world",
+      "handTemplates": [],
+      "hands": [],
+      "id": "b_world",
+      "properties": [],
+      "ranking": {
+        "specificity": true
+      },
+      "tagGroups": [],
+      "title": "World encounters"
+    }
+  ],
+  "content": {
+    "hash": "018t7cd",
+    "project": "world",
+    "version": "0.1.0"
+  },
+  "metadata": "full",
+  "scopeRegistry": {
+    "scopes": [
+      {
+        "declarations": [
+          {
+            "default": false,
+            "name": "photo",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "saul",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "jonah",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "letter",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "ice",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "note",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "confirmed",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "mailbag",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "pouchseen",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "extraseen",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "working",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "danger",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "missing",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "wet",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "opened",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "kept",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "delivered",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "east",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "cable",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "freed",
+            "type": "boolean",
+            "writable": false
+          },
+          {
+            "default": false,
+            "name": "temple",
+            "type": "boolean",
+            "writable": false
+          }
+        ],
+        "token": "world"
+      }
+    ],
+    "version": 1
+  },
+  "settings": {
+    "playAdvancesTurns": 1
+  },
+  "story": {
+    "properties": []
+  }
+}

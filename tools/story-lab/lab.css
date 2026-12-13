@@ -1,0 +1,29 @@
+#rain-lighthouse-guide,#practice-return,#music-toggle{display:none!important}
+#story-lab{position:fixed;inset:0;z-index:5000;pointer-events:none;color:#f6e8ca;font:16px/1.45 Georgia,serif}
+#story-lab [hidden]{display:none}
+#story-lab button,#lab-debug,#lab-caption{pointer-events:auto}
+#story-lab button{font:inherit;color:#ffe6ad;border:1px solid #b99967a6;background:#0d2026ed;border-radius:5px;padding:6px 14px;cursor:pointer}
+#story-lab button:hover{background:#304047}
+#story-lab button:disabled{opacity:.55}
+#lab-stage{position:absolute;inset:0}
+#lab-tools,#lab-skip,#lab-guide,#lab-caption,#lab-debug{position:absolute}
+#lab-tools{right:2%;top:16%;font:14px system-ui}
+#lab-skip{right:2%;bottom:4%}
+#lab-guide,#lab-caption{left:50%;transform:translateX(-50%);background:#0a181fec;border:1px solid #bea16a9c;border-radius:6px;box-shadow:0 5px 25px #0005}
+#lab-guide{top:12%;width:max-content;max-width:80%;font:14px/1.6 system-ui;padding:5px 12px;white-space:pre-wrap;text-align:center}
+#lab-caption{bottom:5%;width:min(80vw,615px);padding:16px 24px;font-size:clamp(17px,2vw,22px)}
+#lab-caption b{font:small-caps 600 16px Georgia;color:#e9b775;letter-spacing:.08em}
+#lab-caption p{margin:5px 0 13px}
+#lab-caption button{margin:4px;font-size:.85em}
+#lab-next{float:right}
+#lab-debug{top:23%;right:1%;width:min(350px,85%);max-height:66%;overflow:auto;background:#061820f5;padding:15px;font:12px/1.55 monospace;user-select:text}
+#lab-debug a{color:#efc988}
+#lab-debug pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){#lab-caption{bottom:4%;padding:12px}#lab-tools{top:22%}#lab-guide{top:13%;font-size:12px}}
+.lab-film #hud{display:none!important}
+
+.lab-story #archaeology-watch{display:none!important}
+#lab-start{padding:0;border:0;background:transparent;pointer-events:auto}
+#lab-start::backdrop{background:#030508}
+
+@media(max-width:600px){.lab-story #route{display:none!important}}

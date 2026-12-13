@@ -1,0 +1,1243 @@
+{
+  "schema": "storylets/bundle@2",
+  "boxes": [
+    {
+      "decks": [
+        {
+          "cards": [
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "from"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"from\") > 0"
+              },
+              "gameId": "answer",
+              "id": "c_answer",
+              "outcomes": [
+                {
+                  "changes": {
+                    "@story.reply": {
+                      "ast": [
+                        "s",
+                        "memory"
+                      ],
+                      "src": "\"memory\""
+                    }
+                  },
+                  "gameId": "memory",
+                  "id": "o_answer_memory",
+                  "title": "Memory"
+                },
+                {
+                  "changes": {
+                    "@story.reply": {
+                      "ast": [
+                        "s",
+                        "follow"
+                      ],
+                      "src": "\"follow\""
+                    }
+                  },
+                  "gameId": "follow",
+                  "id": "o_answer_follow",
+                  "title": "Follow"
+                }
+              ],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Answer"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "ribs"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"ribs\") > 0"
+              },
+              "gameId": "bed",
+              "id": "c_bed",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Bed"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "window"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"window\") > 0"
+              },
+              "gameId": "cape",
+              "id": "c_cape",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Cape"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "bed"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"bed\") > 0"
+              },
+              "gameId": "fade",
+              "id": "c_fade",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Fade"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "still"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"still\") > 0"
+              },
+              "gameId": "fire",
+              "id": "c_fire",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Fire"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "fire"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"fire\") > 0"
+              },
+              "gameId": "from",
+              "id": "c_from",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "From"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "inside"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"inside\") > 0"
+              },
+              "gameId": "lantern",
+              "id": "c_lantern",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Lantern"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "towel"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"towel\") > 0"
+              },
+              "gameId": "lift",
+              "id": "c_lift",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Lift"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "==",
+                  [
+                    "sv",
+                    "story",
+                    "reply"
+                  ],
+                  [
+                    "s",
+                    "follow"
+                  ]
+                ],
+                "src": "@story.reply == \"follow\""
+              },
+              "gameId": "light",
+              "id": "c_light",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Light"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "==",
+                  [
+                    "sv",
+                    "story",
+                    "reply"
+                  ],
+                  [
+                    "s",
+                    "memory"
+                  ]
+                ],
+                "src": "@story.reply == \"memory\""
+              },
+              "gameId": "nothing",
+              "id": "c_nothing",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Nothing"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "cape"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"cape\") > 0"
+              },
+              "gameId": "ribs",
+              "id": "c_ribs",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Ribs"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "lantern"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"lantern\") > 0"
+              },
+              "gameId": "soup",
+              "id": "c_soup",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Soup"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "lift"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"lift\") > 0"
+              },
+              "gameId": "still",
+              "id": "c_still",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Still"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "soup"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"soup\") > 0"
+              },
+              "gameId": "towel",
+              "id": "c_towel",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Towel"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  "or",
+                  [
+                    "bin",
+                    ">",
+                    [
+                      "call",
+                      "count_played",
+                      [
+                        "s",
+                        "nothing"
+                      ]
+                    ],
+                    [
+                      "n",
+                      0
+                    ]
+                  ],
+                  [
+                    "bin",
+                    ">",
+                    [
+                      "call",
+                      "count_played",
+                      [
+                        "s",
+                        "light"
+                      ]
+                    ],
+                    [
+                      "n",
+                      0
+                    ]
+                  ]
+                ],
+                "src": "count_played(\"nothing\") > 0 or count_played(\"light\") > 0"
+              },
+              "gameId": "window",
+              "id": "c_window",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Window"
+            }
+          ],
+          "gameId": "cabin",
+          "id": "d_cabin",
+          "properties": [],
+          "title": "Cabin"
+        },
+        {
+          "cards": [
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "tie"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"tie\") > 0"
+              },
+              "gameId": "aboard",
+              "id": "c_aboard",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Aboard"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "call"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"call\") > 0"
+              },
+              "gameId": "approach",
+              "id": "c_approach",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Approach"
+            },
+            {
+              "gameId": "black",
+              "id": "c_black",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Black"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "sail"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"sail\") > 0"
+              },
+              "gameId": "call",
+              "id": "c_call",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Call"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "black"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"black\") > 0"
+              },
+              "gameId": "hand",
+              "id": "c_hand",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Hand"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "aboard"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"aboard\") > 0"
+              },
+              "gameId": "inside",
+              "id": "c_inside",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Inside"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "approach"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"approach\") > 0"
+              },
+              "gameId": "line",
+              "id": "c_line",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Line"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "hand"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"hand\") > 0"
+              },
+              "gameId": "sail",
+              "id": "c_sail",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Sail"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "line"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"line\") > 0"
+              },
+              "gameId": "tie",
+              "id": "c_tie",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Tie"
+            }
+          ],
+          "gameId": "crossing",
+          "id": "d_crossing",
+          "properties": [],
+          "title": "Crossing and mooring"
+        },
+        {
+          "cards": [
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "wrong"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"wrong\") > 0"
+              },
+              "gameId": "bailed",
+              "id": "c_bailed",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Bailed"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "fog"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"fog\") > 0"
+              },
+              "gameId": "captain",
+              "id": "c_captain",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Captain"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "eight"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"eight\") > 0"
+              },
+              "gameId": "dark",
+              "id": "c_dark",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Dark"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "release"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"release\") > 0"
+              },
+              "gameId": "depart",
+              "id": "c_depart",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Depart"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "six"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"six\") > 0"
+              },
+              "gameId": "eight",
+              "id": "c_eight",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Eight"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "title"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"title\") > 0"
+              },
+              "gameId": "end",
+              "id": "c_end",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "End"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "log"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"log\") > 0"
+              },
+              "gameId": "fog",
+              "id": "c_fog",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Fog"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "shaw"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"shaw\") > 0"
+              },
+              "gameId": "hattie",
+              "id": "c_hattie",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Hattie"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "fade"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"fade\") > 0"
+              },
+              "gameId": "log",
+              "id": "c_log",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Log"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "ruth"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"ruth\") > 0"
+              },
+              "gameId": "message",
+              "id": "c_message",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Message"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "dark"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"dark\") > 0"
+              },
+              "gameId": "page",
+              "id": "c_page",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Page"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "message"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"message\") > 0"
+              },
+              "gameId": "release",
+              "id": "c_release",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Release"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "hattie"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"hattie\") > 0"
+              },
+              "gameId": "ruth",
+              "id": "c_ruth",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Ruth"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "bailed"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"bailed\") > 0"
+              },
+              "gameId": "shaw",
+              "id": "c_shaw",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Shaw"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "three"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"three\") > 0"
+              },
+              "gameId": "six",
+              "id": "c_six",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Six"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "captain"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"captain\") > 0"
+              },
+              "gameId": "three",
+              "id": "c_three",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Three"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "depart"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"depart\") > 0"
+              },
+              "gameId": "title",
+              "id": "c_title",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Title"
+            },
+            {
+              "condition": {
+                "ast": [
+                  "bin",
+                  ">",
+                  [
+                    "call",
+                    "count_played",
+                    [
+                      "s",
+                      "page"
+                    ]
+                  ],
+                  [
+                    "n",
+                    0
+                  ]
+                ],
+                "src": "count_played(\"page\") > 0"
+              },
+              "gameId": "wrong",
+              "id": "c_wrong",
+              "outcomes": [],
+              "priority": 0,
+              "redraw": "never",
+              "title": "Wrong"
+            }
+          ],
+          "gameId": "morning",
+          "id": "d_morning",
+          "properties": [],
+          "title": "Morning"
+        }
+      ],
+      "fields": [
+        {
+          "default": "",
+          "name": "beat",
+          "purpose": "Presentation cue when its ID differs from the card Game ID.",
+          "type": "string"
+        }
+      ],
+      "gameId": "prologue",
+      "handTemplates": [
+        {
+          "gameId": "scene-template",
+          "id": "t_scene",
+          "properties": [],
+          "slots": 1,
+          "title": "Story beat"
+        }
+      ],
+      "hands": [
+        {
+          "gameId": "scene",
+          "id": "h_scene",
+          "template": "t_scene",
+          "title": "Current story beat"
+        }
+      ],
+      "id": "b_prologue",
+      "properties": [],
+      "ranking": {
+        "specificity": true
+      },
+      "tagGroups": [],
+      "title": "Prologue"
+    }
+  ],
+  "content": {
+    "hash": "1w6xzay",
+    "project": "lonelysail",
+    "version": "0.1.0"
+  },
+  "metadata": "full",
+  "settings": {
+    "playAdvancesTurns": 1
+  },
+  "story": {
+    "properties": [
+      {
+        "default": "",
+        "name": "reply",
+        "purpose": "The reply chosen by the player in the cabin.",
+        "type": "string"
+      }
+    ]
+  }
+}

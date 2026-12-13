@@ -14,7 +14,7 @@ const writable = new Set([
 ]);
 
 // Bundles bundle-game.cjs's copy of the sources with each module's probes appended.
-module.exports = function bundleDiagnostics(copy, options) {
+module.exports = function bundleDiagnostics(copy, options, diagnostics) {
   const modules = Object.keys(bindings);
   for (const file of modules) {
     const names = bindings[file].split(' ');
@@ -25,7 +25,20 @@ module.exports = function bundleDiagnostics(copy, options) {
     fs.appendFileSync(path.join(copy, 'src', file),
       '\nexport const browserProbeBindings = {' + descriptors.join(',') + '};\nexport {' + checkedExports + '};');
   }
+  const lab = diagnostics === 'story-lab';
+  if (lab) {
+    fs.cpSync(path.join(__dirname,'story-lab'),path.join(copy,'tools/story-lab'),{recursive:true});
+    // The TS runner's public barrel imports React. Resolve its headless modules from this copy too.
+    const runner = 'node_modules/yarn-spinner-runner-ts/dist';
+    fs.cpSync(path.resolve(__dirname,'..',runner),path.join(copy,runner),{recursive:true});
+    const license=fs.readFileSync(path.resolve(__dirname,'../node_modules/@storylet-studio/runtime/LICENSE'),'utf8');
+    options.banner.js+='\n/*! @storylet-studio/runtime & dependencies, yarn-spinner-runner-ts (MIT)\n'+license+'*/';
+    const keys = path.join(copy,'src/storage/keys.js');
+    fs.writeFileSync(keys,fs.readFileSync(keys,'utf8').replace('return slotPrefix(voyageSlot);',
+      "return 'story-lab.' + QS.get('engine') + '.' + QS.get('act') + '.';"));
+  }
   const entry = [
+    ...(lab ? ['import "./tools/story-lab/lab.js";'] : []),
     'import "./src/story/preview.js";', // before the game boots and starts the story runner
     'import "./src/game-entry.js";',
     ...modules.map((file, i) => 'import {browserProbeBindings as probe' + i + '} from "./src/' + file + '";'),

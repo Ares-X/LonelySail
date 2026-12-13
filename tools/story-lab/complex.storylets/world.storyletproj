@@ -1,0 +1,148 @@
+{
+  schema: "storylets/project@0",
+  project: {
+    id: "world",
+    name: "LonelySail story lab",
+    version: "0.1.0",
+  },
+  export: {
+    bundle: "../complex-bundle.json",
+    metadata: "full",
+  },
+  scopeRegistry: {
+    scopes: [
+      {
+        declarations: [
+          {
+            default: false,
+            name: "photo",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "saul",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "jonah",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "letter",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "ice",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "note",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "confirmed",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "mailbag",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "pouchSeen",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "extraSeen",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "working",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "danger",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "missing",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "wet",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "opened",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "kept",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "delivered",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "east",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "cable",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "freed",
+            type: "boolean",
+            writable: false,
+          },
+          {
+            default: false,
+            name: "temple",
+            type: "boolean",
+            writable: false,
+          },
+        ],
+        token: "world",
+      },
+    ],
+    version: 1,
+  },
+}

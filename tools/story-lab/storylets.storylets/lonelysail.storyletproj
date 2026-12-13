@@ -1,0 +1,22 @@
+{
+  schema: "storylets/project@0",
+  project: {
+    id: "lonelysail",
+    name: "LonelySail story lab",
+    version: "0.1.0",
+  },
+  export: {
+    bundle: "../storylets-bundle.json",
+    metadata: "full",
+  },
+  story: {
+    properties: [
+      {
+        default: "",
+        name: "reply",
+        purpose: "The reply chosen by the player in the cabin.",
+        type: "string",
+      },
+    ],
+  },
+}

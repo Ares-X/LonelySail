@@ -1,0 +1,42 @@
+{
+  schema: "storylets/deck@0",
+  deck: {
+    gameId: "expedition",
+    id: "d_expedition",
+    title: "Expedition",
+  },
+  cards: [
+    {
+      condition: "@world.east and not @world.cable",
+      gameId: "admit",
+      id: "c_admit",
+      order: 1,
+      priority: 3,
+      title: "Admit",
+    },
+    {
+      condition: "@world.freed",
+      gameId: "logbook",
+      id: "c_logbook",
+      order: 2,
+      priority: 2,
+      title: "Logbook",
+    },
+    {
+      condition: "not @world.freed and @world.temple",
+      gameId: "mural",
+      id: "c_mural",
+      order: 3,
+      priority: 1,
+      title: "Mural",
+    },
+    {
+      condition: "@world.east and @world.cable",
+      gameId: "wary",
+      id: "c_wary",
+      order: 0,
+      priority: 4,
+      title: "Wary",
+    },
+  ],
+}

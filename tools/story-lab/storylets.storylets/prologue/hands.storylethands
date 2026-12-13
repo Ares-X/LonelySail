@@ -1,0 +1,19 @@
+{
+  schema: "storylets/hands@0",
+  hands: [
+    {
+      gameId: "scene",
+      id: "h_scene",
+      template: "t_scene",
+      title: "Current story beat",
+    },
+  ],
+  templates: [
+    {
+      gameId: "scene-template",
+      id: "t_scene",
+      slots: 1,
+      title: "Story beat",
+    },
+  ],
+}

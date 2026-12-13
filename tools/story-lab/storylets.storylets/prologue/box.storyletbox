@@ -1,0 +1,16 @@
+{
+  schema: "storylets/box@0",
+  box: {
+    fields: [
+      {
+        default: "",
+        name: "beat",
+        purpose: "Presentation cue when its ID differs from the card Game ID.",
+        type: "string",
+      },
+    ],
+    gameId: "prologue",
+    id: "b_prologue",
+    title: "Prologue",
+  },
+}

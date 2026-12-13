@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LonelySail · Story Lab</title>
+<style>
+body{background:radial-gradient(ellipse at 88% 12%,#23454e,transparent 58%),#091a22;color:#e8dcc5;font:16px/1.55 system-ui;margin:0}
+main{max-width:760px;margin:6vh auto;padding:24px}
+h1{font:normal clamp(34px,6vw,52px) Georgia;margin:18px 0 8px}
+small,summary,a{color:#edc889}small{letter-spacing:.2em}
+form{margin:30px 0;border-block:1px solid #48616a;padding:24px 0}
+select,button{font:inherit;color:inherit;background:#14323e;border:1px solid #587681;padding:10px 14px;border-radius:5px;margin:4px 0;cursor:pointer}
+select:first-child{width:100%;margin-bottom:12px}button:first-of-type{background:#edc889;color:#162931}
+p,details{color:#b9ccce;font-size:14px}summary{cursor:pointer}pre{white-space:pre-wrap}table{border-collapse:collapse}details{overflow:auto}td,th{text-align:left;padding:6px;border-bottom:1px solid #34505a}
+</style>
+<main><small>LONELYSAIL　/　STORY LAB</small>
+<h1>The Lighthouse in the Rain</h1>
+雨中的灯塔　·　Diagnostic preview
+<form action="play.html">
+<select name="engine" aria-label="Engine"><option value="ink">Ink / inkjs</option><option value="storylets">Storylet Studio</option><option value="yarn">Yarn Spinner · third-party TypeScript runner</option></select>
+<select name="act" aria-label="Act"><option value="1">01　Awakening · 醒来</option><option value="2">02　A Light in the Rain · 循灯</option><option value="3">03　The Keeper · 栈桥</option><option value="4">04　By the Hearth · 炉边</option><option value="5">05　The Keeper's Log · 值夜簿</option><option value="6">06　The Dream · 梦</option><option value="7">07　Morning · 清晨</option><option value="8">08　Departure · 离港</option></select>
+<select name="lang" aria-label="Language"><option value="en">English</option><option value="zh">中文</option></select>
+<br><button name="new" value="1">Start over · 重开</button> <button>Resume · 继续</button>
+<p>Separate practice save per engine and starting act. A/D steer, W/S adjust sail. Within 40 m, reduce sail to 30% and speed below 1.1 m/s to tie up. After casting off, raise sail above 30% and clear 85 m.</p>
+<p>各引擎与预览幕独立存档。A/D 转舵，W/S 升降帆。进入 40 米泊位后收帆至 30% 以下，船速低于 1.1 米/秒再系缆。解缆后升帆超过 30%，驶出 85 米。Lab 查看事件与账本。</p>
+</form>
+<p>Shared placeholders · 像素演出、人物、哼声与合成梦语均为共享占位。主题器乐需联网。游戏原生 HUD 沿用中文。</p>
+<details><summary>Tests &amp; measurements · 测试与测量</summary><pre><!-- results --></pre></details>
+<details><summary>Dialogue &amp; cue sheet · 台词与演出索引</summary><input type="search" placeholder="Search · 搜索"><table><thead><tr><th>Act</th><th>Cue</th><th>Who</th><th>English</th><th>中文</th><th>Wait / ms</th><th>Learn / hear</th><th>Next</th></tr></thead><!-- cues --></table></details>
+<script>document.querySelector('input').oninput=e=>{for(const row of document.querySelectorAll('tr'))row.hidden=!row.textContent.toLowerCase().includes(e.target.value.toLowerCase())}</script>
+</main></html>

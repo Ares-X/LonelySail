@@ -176,6 +176,10 @@ function serve() {
       if (run && match[2] && request.method === 'POST') { runs.cancel(run, Date.now()).forEach(release); save(run); return send(200, 'application/json', '{"ok":true}'); }
       if (run) return send(200, 'application/json', JSON.stringify({...run, complete:runs.complete(run)}));
       if (url.pathname === '/lab' || url.pathname === '/') return send(200, 'text/html; charset=utf-8', lab);
+      if (process.env.LAB_STORY === '1' && ['/story/','/story/index.html','/story/play.html'].includes(url.pathname)) {
+        const page = url.pathname.endsWith('/play.html') ? 'play.html' : 'index.html';
+        return send(200, 'text/html; charset=utf-8', fs.readFileSync(path.join(gameRoot,'output/story-lab',page)));
+      }
       if (url.pathname === '/game') { currentBuild(); return send(200, 'text/html; charset=utf-8', game.html); }
       if (url.pathname === '/lab/cert.crt') return send(200, 'application/x-x509-ca-cert', fs.readFileSync(certPath));
       if (url.pathname === '/lab/windows.ps1') return send(200, 'text/plain; charset=utf-8', fs.readFileSync(path.join(__dirname, 'windows.ps1'), 'utf8').replaceAll('__HUB__', hubUrl));

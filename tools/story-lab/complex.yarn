@@ -1,0 +1,72 @@
+title: Start
+---
+<<if $confirmed == false>>
+<<if $photo and $saul>>
+confirm
+<<elseif $photo and $jonah and $letter>>
+confirm
+<<elseif $photo and $ice>>
+confirm
+<<elseif $photo and $note>>
+confirm
+<<elseif $saul and $jonah and $letter>>
+confirm
+<<elseif $saul and $ice>>
+confirm
+<<elseif $saul and $note>>
+confirm
+<<elseif $jonah and $letter and $ice>>
+confirm
+<<elseif $jonah and $letter and $note>>
+confirm
+<<elseif $ice and $note>>
+confirm
+<<endif>>
+<<endif>>
+<<if $mailbag>>
+<<if $pouchSeen == false>>
+pouch
+stale
+<<endif>>
+<<endif>>
+<<if $mailbag>>
+<<if $extraSeen == false>>
+extra
+<<endif>>
+<<endif>>
+<<if $working>>
+tess
+<<elseif $danger>>
+rescue
+<<elseif $missing>>
+pip
+<<endif>>
+<<if $working or $missing>>
+records
+<<endif>>
+<<if $wet>>
+<<if $opened == false>>
+<<if $kept == false>>
+open
+keep
+<<endif>>
+<<endif>>
+<<endif>>
+<<if $opened and $delivered>>
+sleepwalk
+<<endif>>
+<<if $kept>>
+safe
+<<endif>>
+<<if $east and $cable>>
+wary
+<<elseif $east>>
+admit
+<<endif>>
+<<if $freed>>
+logbook
+<<elseif $temple>>
+mural
+<<endif>>
+done
+===

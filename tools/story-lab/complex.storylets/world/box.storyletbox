@@ -1,0 +1,8 @@
+{
+  schema: "storylets/box@0",
+  box: {
+    gameId: "world",
+    id: "b_world",
+    title: "World encounters",
+  },
+}

@@ -1,0 +1,47 @@
+2026-12-13 · eba759ab + experiment/story-comparison · local diagnostics
+npm run check     172 passed
+npm run smoke:changed     3 passed (wiki, web departure, website)
+npm run story:test     24 passed
+Chrome / WebGPU · 430×932 interactive
+AudioContext running · 463.31 → 461.20 m
+Legacy #731 reproduced · waiting=arrive, early=true
+
+RESTORE=1 node tools/story-lab/play.js
+Ink          PASS · 9 reloads · 7 direct previews · memory
+Storylet     PASS · 9 reloads · 7 direct previews · follow
+Yarn TS      PASS · 9 reloads · 7 direct previews · memory
+QA simulation · manual frames + real helm inputs, timed scenes skipped
+Storylet CLI · 20 runs · seed 322 · 42/42 cards dealt · 2/2 outcomes
+Phone hardware, Windows, production and listening acceptance untested.
+
+bench.js · ms [batch median, p95] · heap delta per retained VM (B)
+Apple M3 Max v26.5.0 Chrome 158.0.8127.108
+ink {"json":866,"bundle":129510,"gzip":32318,"buildMs":4.72,"parse":[0,0.005],"init":[0.01,0.03],"next":[0.00268,0.0039],"path":[0.11,0.16],"heldBytes":13274}
+storylets {"json":31904,"bundle":80730,"gzip":23875,"buildMs":95.91,"parse":[0.03,0.035],"init":[0.02,0.04],"next":[0.00854,0.01024],"path":[0.35,0.42],"heldBytes":23717}
+yarn {"json":2192,"bundle":20377,"gzip":6054,"buildMs":0.14,"parse":[0.005,0.01],"init":[0,0.01],"next":[0.00024,0.00049],"path":[0.01,0.02],"heldBytes":2582}
+✔ Ink T09 • every evidence order, duplicate and incomplete sources
+✔ Ink T10 • mailbag, priority, stale condition and replay
+✔ Ink T11 • Tess, interrupted service and Pip, independent access to records
+✔ Ink T12 • bag 47, one decision, delayed delivery and durable consequences
+✔ Ink T13 • east or west first, early north, sealed or free
+✔ Yarn T09 • every evidence order, duplicate and incomplete sources
+✔ Yarn T10 • mailbag, priority, stale condition and replay
+✔ Yarn T11 • Tess, interrupted service and Pip, independent access to records
+✔ Yarn T12 • bag 47, one decision, delayed delivery and durable consequences
+✔ Yarn T13 • east or west first, early north, sealed or free
+✔ Storylet T09 • every evidence order, duplicate and incomplete sources
+✔ Storylet T10 • mailbag, priority, stale condition and replay
+✔ Storylet T11 • Tess, interrupted service and Pip, independent access to records
+✔ Storylet T12 • bag 47, one decision, delayed delivery and durable consequences
+✔ Storylet T13 • east or west first, early north, sealed or free
+✔ ink T01–07 • exact routing, language, barriers, resume and preview
+✔ ink T08 • six shared edits in cues.json, isolated copies only
+✔ ink T08 • native extra option and conditional dialogue
+✔ storylets T01–07 • exact routing, language, barriers, resume and preview
+✔ storylets T08 • six shared edits in cues.json, isolated copies only
+✔ yarn T01–07 • exact routing, language, barriers, resume and preview
+✔ yarn T08 • six shared edits in cues.json, isolated copies only
+✔ yarn T08 • native extra option and conditional dialogue
+✔ Storylet prologue emits each cue and rejoins after either outcome
+ℹ pass 24
+ℹ fail 0

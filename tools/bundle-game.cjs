@@ -36,7 +36,7 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
     // naga's GLSL of the same modules, for the WebGL2 backend of the game: shipped beside the bundle, read only where
     // WebGPU is missing. The website observer draws with WebGPU only.
     const glsl = entry ? null : JSON.stringify(translate(path.join(root, 'src/shaders/wgsl'), programs));
-    if (diagnostics) return {...require('./qa-bundle.cjs')(copy, options), glsl};
+    if (diagnostics) return {...require('./qa-bundle.cjs')(copy, options, diagnostics), glsl};
     const build = buildSync(options);
     const [output] = Object.values(build.metafile.outputs);
     if (output.imports.length) throw Error('The voyage bundle must be self-contained');

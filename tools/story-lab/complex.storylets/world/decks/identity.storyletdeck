@@ -1,0 +1,17 @@
+{
+  schema: "storylets/deck@0",
+  deck: {
+    gameId: "identity",
+    id: "d_identity",
+    title: "Identity deduction",
+  },
+  cards: [
+    {
+      condition: "not @world.confirmed and ((@world.photo and (@world.saul or (@world.jonah and @world.letter) or @world.ice or @world.note)) or (@world.saul and ((@world.jonah and @world.letter) or @world.ice or @world.note)) or (@world.jonah and @world.letter and (@world.ice or @world.note)) or (@world.ice and @world.note))",
+      gameId: "confirm",
+      id: "c_confirm",
+      priority: 16,
+      title: "Confirm",
+    },
+  ],
+}
