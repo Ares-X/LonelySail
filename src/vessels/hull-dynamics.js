@@ -18,7 +18,7 @@ function hullHydrostatics(ship, sections) {
     const dz=ship.length*((stations[i+1]??fraction)-(stations[i-1]??fraction))*.5;
     const section=sections.findIndex(s=>Math.abs(s.z-z)<.0001);
     const index=fraction>.16?0:fraction<-.16?2:1;
-    const row={z,section,index,support:ship.hullOffset||half*.60,columns:[],port:0,star:0};
+    const row={z,section,index,support:ship.hullOffset||half*.60,columns:[],port:0,star:0,portV:0,starV:0};
     const columns=ship.hullOffset?5:9;
     for(const centre of (ship.hullOffset?[-ship.hullOffset,ship.hullOffset]:[0])){
       for(let j=0;j<columns;j++){
@@ -86,8 +86,10 @@ function hullHydrostatics(ship, sections) {
   const rollAdded=Math.max(0,rollK*(ship.motion.roll/TAU)**2-dryMassKg*rollRg2);
   return {rows,skin,designM3,dryMassKg,waterplaneM2,sectionVolume,cgZ,cgY,pitchK,rollK,pitchRg2,rollRg2,
     heaveAdded:Math.max(0,hm-dryMassKg),pitchAdded,rollAdded,
-    // Spread over the area that bears it at rest, so the hull floats with this damping.
-    dragPerArea:2*heaveDamping*Math.sqrt(Math.max(hm,dryMassKg)*seaDensity*gravity*waterplaneM2)/dampedM2};
+    // Spread over the area that bears it at rest, so the hull floats with this damping
+    // and the water it carries is pushed by the passing sea as the hull's own would be.
+    dragPerArea:2*heaveDamping*Math.sqrt(Math.max(hm,dryMassKg)*seaDensity*gravity*waterplaneM2)/dampedM2,
+    entrainedPerArea:Math.max(0,hm-dryMassKg)/dampedM2};
 }
 function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,verticalLoad){
   // Drift first so samples and contact events refer to the rendered end pose.
@@ -99,7 +101,7 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
   let hitWeight=0,hitX=0,hitZ=0,hitY=0,hitSide=0,hitSpeed=0;
   const entering=sameHull && (dryTime>=.05 || boat.reentryAge>=0);
   boat.sectionWet.fill(0);
-  function addWater(row,col,depth,middle,seaY,waterVelocity,surfaceY){
+  function addWater(row,col,depth,middle,seaY,waterVelocity,waterAcceleration,surfaceY){
     if(depth<=0) return;
     const displaced=col.area*depth;
     volume+=displaced; boat.sectionWet[row.index]+=displaced;
@@ -107,9 +109,12 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
     const armP=-cp*(row.z-h.cgZ)-sp*(sr*col.x+cr*(middle-h.cgY));
     const armR=cp*(cr*col.x-sr*(middle-h.cgY));
     const closing=waterVelocity-boat.vy-armP*boat.pv-armR*boat.rv;
-    // Water moving past the hull drives it fully; a light open hull sheds
-    // little of its own roll, so it builds up in a steep beam sea.
-    const drag=h.dragPerArea*immersion(ship,depth)*(closing+(1-ship.motion.rollDamping)*armR*boat.rv);
+    // The hull loses its own motion to the waves it makes, and the passing sea pushes on
+    // it as on the water it displaces: by that water's velocity through the damping and
+    // by its acceleration through the entrained mass (relative-motion strip theory).
+    // A light open hull sheds little of its own roll, so it builds up in a steep beam sea.
+    const drag=immersion(ship,depth)*(h.dragPerArea*(closing+(1-ship.motion.rollDamping)*armR*boat.rv)+
+      h.entrainedPerArea*waterAcceleration);
     const impact=.52*seaDensity*smooth(0,.12*ship.depth,depth)*
       (1-smooth(.28*ship.depth,.92*ship.depth,depth))*Math.max(0,closing)**2;
     const force=seaDensity*gravity*displaced+col.area*(drag+impact);
@@ -129,6 +134,7 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
     const offX=cosH*dx+sinH*dz, offZ=-sinH*dx+cosH*dz;
     const port=sea.height(midX+offX,midZ+offZ,null,bands),star=sea.height(midX-offX,midZ-offZ,null,bands);
     const portV=clamp((port-row.port)*invStep,-20,20),starV=clamp((star-row.star)*invStep,-20,20);
+    row.portA=(portV-row.portV)*invStep; row.starA=(starV-row.starV)*invStep;
     row.port=port; row.star=star; row.portV=portV; row.starV=starV;
     if(row.section>=0){
       const i=row.section, mean=(port+star)*.5;
@@ -143,7 +149,7 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
       const cut=clamp(reach,col.bottom,col.top);
       const depth=vertical>=0 ? cut-col.bottom : col.top-cut;
       const middle=vertical>=0 ? col.bottom+.5*depth : col.top-.5*depth;
-      addWater(row,col,depth,middle,seaY,lerp(starV,portV,across),cut);
+      addWater(row,col,depth,middle,seaY,lerp(starV,portV,across),lerp(row.starA,row.portA,across),cut);
     }
   }
   if(volume<.035*h.designM3){
@@ -170,7 +176,7 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
         const middle=fromBottom?col.bottom+depth*.5:col.top-depth*.5;
         const seaY=lerp(sea0,sea1,fromBottom?fraction:1-fraction);
         const across=.5+.5*col.x/n.support;
-        addWater(row,col,depth,middle,seaY,lerp(n.starV,n.portV,across),cut);
+        addWater(row,col,depth,middle,seaY,lerp(n.starV,n.portV,across),lerp(n.starA,n.portA,across),cut);
       }
     }
   }
