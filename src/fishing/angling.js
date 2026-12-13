@@ -1168,7 +1168,8 @@ const Fishing = {
     if (Number.isFinite(r.netAge)) return inWater?'顺着鱼身伸手稳鱼。':'网口入水，从鱼头下方兜过去。';
     if (r.stage==='turn') return '鱼在舷边翻出侧腹，尾巴还在蓄力。先稳住竿。';
     if (r.stage==='run') return '鱼甩尾冲离船舷！放低竿尖，顺着它让线。';
-    if (this.distance>this.landingReach || this.fishDepth>=.48) return '鱼的冲势缓了，收回余线，把鱼头领回工作舷水面。';
+    const lineTight=this.tension>=.82 && this.looseLine<1.05;
+    if (!lineTight && (this.distance>this.landingReach || this.fishDepth>=.48)) return '鱼的冲势缓了，收回余线，把鱼头领回工作舷水面。';
     if (this.looseLine>=1.05 || this.tension>=.82) return this.looseLine>=1.05?'线肚松开了。轻收余线，让鱼头朝向船舷。':'鱼线绷紧了。放低竿尖，等它侧过身。';
     if (this.canLand) return inWater?'鱼侧身浮稳了，现在可以沿舷稳鱼。':'鱼侧身浮稳了，现在可以迎着鱼头抄网。';
     return '鱼头已到舷边。留意侧腹露出、尾拍放缓的瞬间。';
