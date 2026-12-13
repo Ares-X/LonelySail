@@ -68,6 +68,7 @@ const FREE_SWIM_EFFORT=.14;
 // these modes. Reflection, colour and screenshot passes all read the same pose.
 const FishingRodMotion = {
   handleTurnsPerMetre:1.4, spoolRadius:.043, lureBeat:0, popperStroke:0, popperReturn:0,
+  featherTouchdown:false,
   active:false, pitch:{x:.32,v:0}, yaw:{x:0,v:0}, bend:{x:-.065,v:0}, side:{x:0,v:0},
   pendulum:{x:0,v:0}, sag:.008, drift:0, reelHand:0, blank:new Float32Array(17*3), crank:0, rotor:0, spool:0,
   quiver:{x:0,v:0}, bottomTravel:0, rigSide:0, floatHeave:0, floatLean:0, touchLoaded:false, swimYaw:0, swimPitch:0, lastSwimHeight:0,
@@ -82,7 +83,7 @@ const FishingRodMotion = {
   step(dt) {
     const f=Fishing, phase=f.phase, freeTailRing=this.freeTailRing;
     this.freeTailRing=null;
-    if(phase==='off'){this.active=false;this.freeCaudalSample=null;this.popperReturn=this.popperStroke=0;return}
+    if(phase==='off'){this.active=this.featherTouchdown=false;this.freeCaudalSample=null;this.popperReturn=this.popperStroke=0;return}
     const rod=f.rod, station=FishingStation.bearing;
     if(!this.active){
       this.active=true; this.pitch.x=.32; this.yaw.x=station+.105;
@@ -166,6 +167,9 @@ const FishingRodMotion = {
       this.popperReturn=Math.max(0,this.popperReturn-9*dt);
       this.popperStroke=Math.max(f.lureStroke,this.popperReturn);
     }else this.popperReturn=this.popperStroke=0;
+    // A first wet frame is the cast arriving, not a fish spitting the lure back out.
+    this.featherTouchdown=retrieve && f.baitId==='feather' &&
+      (this.lastPhase==='cast' || (this.lastPhase===phase && this.featherTouchdown));
     const wobble=Math.sin(this.lureBeat);
     let lurePull=0;
     if (retrieve) {
@@ -1602,7 +1606,8 @@ const FishingVisual = {
       end=knot;
     } else if(!pose && m!=='lost'){
       const floating=f.method==='float';
-      const a=(inWater||cast?f.angle:FishingStation.bearing)+((m==='retrieve' || m==='bite') && (popper||feather)?Math.PI:0);
+      const featherEntry=feather && m==='retrieve' && motion.featherTouchdown?smooth(0,.14,f.age):1;
+      const a=(inWater||cast?f.angle:FishingStation.bearing)+((m==='retrieve' || m==='bite') && (popper||feather)?Math.PI*featherEntry:0);
       const beat=(m==='retrieve' || m==='bite')?Math.sin(motion.lureBeat):Math.sin(S.t*(jig?4.5:spoon?9.1:12.5));
       const moving=m==='retrieve' && f.held;
       const floatPopper=popper && m==='retrieve' && f.lureDepth<=.02;
@@ -1612,7 +1617,10 @@ const FishingVisual = {
       if(floatPopper)end[1]+=.05*(visualStroke-stroke);
       let pitch=floating?-.065:jig?(moving?-.52:.94):spoon?.24:-.10;
       if(popper)pitch=m==='ready'? -1.15+.07*beat : .05-.30*visualStroke;
-      if(feather)pitch=(m==='retrieve' || m==='bite') ? (moving?.33-.93*f.lureStroke:.82) : cast?.26:-1.23+.08*beat;
+      if(feather){
+        pitch=(m==='retrieve' || m==='bite') ? (moving?.33-.93*f.lureStroke:.82) : cast?.26:-1.23+.08*beat;
+        if(featherEntry<1)pitch=lerp(.26,pitch,featherEntry);
+      }
       const roll=floating?.09*Math.sin(S.t*2.3)+motion.floatLean:
         spoon?(moving?1.65:.8*Math.exp(-pause))*beat:.11*beat;
       // The line leads to the cup or the weighted eye while the lure dangles and swims.
