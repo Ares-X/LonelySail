@@ -713,9 +713,8 @@ const FishingHUD = {
       if (Activity.fishing!=='fight') return;
       Fishing.liftTarget=Fishing.liftTarget>=.5?0:1; this.update(0); action.focus({preventScroll:true});
     };
-    // Browsers synthesize a click from the primary finger only. Let a second
-    // thumb change rod angle while the first keeps turning the reel.
-    pump.onclick=changeLift;
+    // The secondary touch already sets the angle on pointerdown, even if it also produces a click.
+    pump.onclick=e=>{if (e.pointerType!=='touch' || e.isPrimary!==false) changeLift();};
     pump.onpointerdown=e=>{if (e.pointerType==='touch' && !e.isPrimary) {e.preventDefault(); changeLift();}};
     byId('fish-drag').oninput = e => {
       Fishing.dragIndex = Number(e.target.value); this.update(0);
