@@ -1329,13 +1329,15 @@ const Fishing = {
         this.lureDepth=clamp(depth,0,Math.max(0,surface-bed-.10));
       }
       this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
-      if (this.distance<LURE_PICKUP_REACH) {
-        if (this.lureDepth<LURE_PICKUP_REACH) {
+      const atRail=this.distance<LURE_PICKUP_REACH, tooDeep=this.lureDepth>=LURE_PICKUP_REACH;
+      if (atRail) {
+        // The boat can drift to a still lure. Complete pickup only on an actual retrieve or twitch.
+        if (!tooDeep && (this.held || flick>0)) {
           this.lose('拟饵已回到船边，换个角度再抛。','lift',this.bait.method==='lure');
           return;
         }
-        // At the rail, keep bringing the lure up instead of reeling it under the boat.
-        this.lureHaul=true;
+        // At the rail, keep bringing a deep lure up without reeling it under the boat.
+        if (tooDeep) this.lureHaul=true;
         this.take=this.pursuit=null;
       }
       const woundLine=risingAtRail ? Math.max(0,beforeDepth-this.lureDepth) : Math.min(range,wound);
@@ -1352,7 +1354,7 @@ const Fishing = {
       else if (this.lureDepth>beforeDepth) this.message=feather?'羽毛钩正在下沉，短收提起铅头。':'金属饵正翻着光飘落，留心竿尖。';
       else this.message='拟饵沉稳，短收提起后可再让它飘落。';
       if (shore) { this.take=this.pursuit=null; this.interest=0; }
-      else if (!this.lureHaul) this.advanceFeed(dt);
+      else if (!atRail && !this.lureHaul) this.advanceFeed(dt);
     } else if (this.phase==='bite' && this.age>this.biteWindow) {
       if (this.method==='lure') {
         // A fish can spit the hook without taking the lure out of the water.
