@@ -34,6 +34,11 @@ const decapterusStockMedianFins=[
   [-1,-.333,[[-.326,-.004],[-.33491,.016],[-.342,-.004]]],
 ];
 
+// Pigment on the free upper part of the stock first dorsal, not the roots or the other fins.
+export const stockFirstDorsalMark={
+  'grey-gurnard':{colour:'#252829',station:.54,span:.20,height:.061,width:.031,gain:.86},
+};
+
 // Render-only upper body depth by the existing longitudinal station order.
 export const fishBodySilhouette={
   // Sardine: one midbody dorsal and a short aft anal, sampled from the landing profile.

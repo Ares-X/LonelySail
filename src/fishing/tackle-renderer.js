@@ -22,7 +22,7 @@ import { Fishing } from './angling.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishingLead } from './catch-journal.js';
 import { S } from '../voyage/state.js';
-import { fishAppearance, gurnardPectoral,fishOrbitScale,fishBodySilhouette,fishCaudalSilhouette } from './fish-appearance.js';
+import { fishAppearance, gurnardPectoral,fishOrbitScale,fishBodySilhouette,fishCaudalSilhouette,stockFirstDorsalMark } from './fish-appearance.js';
 import { fishCoat } from './fish-coat.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
@@ -502,7 +502,13 @@ const FishingVisual = {
         border.push(dorsal(z,.086-.005*i),dorsal(z-.011,spiny?.049-.005*i:.079-.005*i));
       }
       border.push(dorsal(-.103,-.006));
-      fin(dorsal(.0,-.023),border,finColor);
+      const mark=stockFirstDorsalMark[species.id];
+      const pigment=mark&&((_root,p)=>{
+        const front=border[0][2],station=(front-p[2])/(front-border.at(-1)[2]);
+        const height=p[1]-dorsal(p[2],0)[1];
+        return mark.gain*(1-smooth(.48,1,Math.hypot((station-mark.station)/mark.span,(height-mark.height)/mark.width)));
+      });
+      fin(dorsal(.0,-.023),border,finColor,pigment,mark?this.color(mark.colour):undefined);
       fin(dorsal(-.167,-.01),[dorsal(-.112,0),dorsal(-.127,.045),dorsal(-.181,.031),dorsal(-.224,-.004)],finColor);
     }
     if(finletRows){
