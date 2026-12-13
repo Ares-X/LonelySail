@@ -21,6 +21,9 @@ function parametricHull(ship) {
     return ship.waistRise ? sheer + ship.waistRise * smooth(waistStations[0], waistStations[1], z) * (1 - smooth(waistStations[2], waistStations[3], z)) : sheer;
   };
   const keel = z => SECTION.keel(z * 7 / ship.length) * ship.depth;
+  const deckSurface = z => deck(z) - .015;
+  // The well is open over the middle 80 % of the deck boards, which reach 98.5 % of the half-breadth.
+  const cockpit = ship.id === 'sloop' ? {from: -3.30, to: -.44, width: .8 * .985, sole: z => .503 + .009 * (z + 2.5) ** 2} : null;
   return {
     halfBeam,
     // Sheer height: the top of the shell, where the flush deck and the rails land.
@@ -36,8 +39,11 @@ function parametricHull(ship) {
     },
     // Walkable surfaces: flush planking just under the sheer and, on the fishing sloop, an open
     // cockpit between its end beams whose sole runs lower aft.
-    deckSurface: z => deck(z) - .015,
-    cockpit: ship.id === 'sloop' ? {from: -3.30, to: -.44, sole: z => .503 + .009 * (z + 2.5) ** 2} : null,
+    deckSurface,
+    cockpit,
+    // The deck a crewman stands on at (x, z): the cockpit sole inside the well, the flush planking elsewhere.
+    walkable: (x, z) => cockpit && z > cockpit.from && z < cockpit.to && Math.abs(x) < cockpit.width * halfBeam(z)
+      ? cockpit.sole(z) : deckSurface(z),
   };
 }
 
