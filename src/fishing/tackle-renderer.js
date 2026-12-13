@@ -407,6 +407,38 @@ const FishingVisual = {
     }
     return this.models.get(species.id);
   },
+  netPectorals(species, angle) {
+    let fold=this.bartailNetPectorals;
+    if (!fold) {
+      const source=this.buildFish(species);
+      const mesh=source.build();
+      mesh.mouth=this.fish(species).mouth;
+      const fins=source.netPectoralBands.map(({first,end,root,side})=>({
+        first, root, side, position:new Float32Array(source.p.slice(first,end)),
+        normal:new Float32Array(source.n.slice(first,end)), moved:new Float32Array(end-first)
+      }));
+      fold=this.bartailNetPectorals={mesh,fins,angle:0};
+    }
+    if (fold.angle===angle) return fold.mesh;
+    // A net-only mesh never changes the cached stock swimmer or its mouth.
+    // The angle is shared by all passes, so each moving fin uploads once per angle.
+    const c=Math.cos(angle), tilt=Math.sin(angle);
+    for (const {first,root,side,position,normal,moved} of fold.fins) {
+      const s=side*tilt, [rx,ry]=root;
+      for (let i=0;i<moved.length;i+=3) {
+        const x=position[i]-rx, y=position[i+1]-ry;
+        moved[i]=rx+c*x-s*y; moved[i+1]=ry+s*x+c*y; moved[i+2]=position[i+2];
+      }
+      updateBuffer(fold.mesh.buffers[0],moved,moved.length,0,first);
+      for (let i=0;i<moved.length;i+=3) {
+        const x=normal[i], y=normal[i+1];
+        moved[i]=c*x-s*y; moved[i+1]=s*x+c*y; moved[i+2]=normal[i+2];
+      }
+      updateBuffer(fold.mesh.buffers[1],moved,moved.length,0,first);
+    }
+    fold.angle=angle;
+    return fold.mesh;
+  },
   fightWhitingFrame(f,pose){
     const fish=f.catchFish, time=S.simT, previous=this.whitingFrame;
     if(previous?.fish===fish && previous.time===time)return previous;
@@ -670,7 +702,10 @@ const FishingVisual = {
         const edge=fan.map(([x,z])=>[s*x,root[1]-.016-.18*x,z]);
         const pigment=gurnardPectoral[species.id];
         const fanCoat=pigment?.stockFan?fishCoat.triglidFan(pigment):null;
+        const first=b.p.length;
         fin(root,edge,mix3(finColor,[.027,.13,.16],.75),null,undefined,fanCoat);
+        if (species.id==='bartail-flathead')
+          (b.netPectoralBands ??= []).push({first,end:b.p.length,root,side:s});
         for(let j=0;j<(pigment?.freeRays??3);j++){
           const from=[root[0],root[1]-.021,root[2]+.015*j],to=[s*(.125+.014*j),-.101,.08+.047*j];
           b.cyl(from,to,.004,.0023,5,rayColor,2);
@@ -1507,7 +1542,13 @@ const FishingVisual = {
         return;
       }
       const eel=s.shape==='eel';
-      const mesh=this.fish(s,landedModel);
+      let lift=0;
+      if (!landedModel && s.id==='bartail-flathead' && f.rail?.stage==='scoop' &&
+          (m==='landed' || (m==='fight' && fish===f.catchFish)) && !f.alongside(f.catchFish)) {
+        const support=m==='fight' ? smooth(.22,.46,f.rail.netAge) : 1-smooth(.16,.62,f.age);
+        lift=(14*Math.PI/180)*support;
+      }
+      const mesh=lift>0 ? this.netPectorals(s,lift) : this.fish(s,landedModel);
       const model=draw(mesh,pos,yaw,pitch,roll,length,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
       if(m==='fight' && fish===f.catchFish && mesh.mouth)return readFishMouthPoints(mesh.mouth,model);
     };
