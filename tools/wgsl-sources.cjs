@@ -15,13 +15,19 @@ function readIndex(dir) {
   return {files, programs};
 }
 
+// A module's text with each `//!include <file>` line replaced by that file of the same directory. WGSL has no imports;
+// this is how two modules share one function (hull-section.wgsl).
+function readModule(dir, file) {
+  return fs.readFileSync(path.join(dir, file), 'utf8').replace(/^\/\/!include (\S+)$/gm, (_, part) => readModule(dir, part));
+}
+
 // Every program's modules as shipped: {modules:{file:text}, programs:[{id, vert, frag}]} for the given program ids (all when omitted).
 function shippedPrograms(dir, ids) {
   const {programs} = readIndex(dir);
   const unknown = (ids ?? []).filter(id => !programs.some(program => program.id === id));
   if (unknown.length) throw Error('No such shader program: ' + unknown.join(', '));
   const chosen = ids ? programs.filter(program => ids.includes(program.id)) : programs, modules = {};
-  for (const program of chosen) for (const file of [program.vert, program.frag]) modules[file] ??= minify(fs.readFileSync(path.join(dir, file), 'utf8'));
+  for (const program of chosen) for (const file of [program.vert, program.frag]) modules[file] ??= minify(readModule(dir, file));
   return {modules, programs:chosen};
 }
 
@@ -36,4 +42,4 @@ function stageShaders(source, target, ids) {
     '\n\nexport const WGSL = {\n' + programs.map(({id, vert, frag}) => `  "${id}": {id:"${id}", vert:${names.get(vert)}, frag:${names.get(frag)}}`).join(',\n') + '\n};\n');
 }
 
-module.exports = {shippedPrograms, stageShaders};
+module.exports = {readModule, shippedPrograms, stageShaders};
