@@ -511,7 +511,8 @@ const FishingVisual = {
         return mark.gain*(1-smooth(.48,1,Math.hypot((station-mark.station)/mark.span,(height-mark.height)/mark.width)));
       });
       fin(dorsal(.0,-.023),border,finColor,pigment,mark?this.color(mark.colour):undefined);
-      fin(dorsal(-.167,-.01),[dorsal(-.112,0),dorsal(-.127,.045),dorsal(-.181,.031),dorsal(-.224,-.004)],finColor);
+      const softDorsalTint=species.flankBands?.dorsal?.softFin ? (base,p)=>flankBands(p[2],1,[...base]) : undefined;
+      fin(dorsal(-.167,-.01),[dorsal(-.112,0),dorsal(-.127,.045),dorsal(-.181,.031),dorsal(-.224,-.004)],finColor,null,undefined,undefined,softDorsalTint);
     }
     if(finletRows){
       for(const [side,start] of finletRows)for(let i=0;i<5;i++){
