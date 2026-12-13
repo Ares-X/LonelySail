@@ -642,7 +642,7 @@ function fishingWaterMessage() {
 
 const FishingHUD = {
   phase: 'off', timer: 0, pointer: null, sideKeys:new Set(),
-  reelDistance:'', assistWasSlipping:false,
+  reelDistance:'', assistWasSlipping:false, outsideDrag:null,
   get canAdjustReelSpeed() { return fishingDisplayPhase(Activity.fishing)==='retrieve'; },
   sideKey(code,down) {
     if (down) this.sideKeys.add(code); else this.sideKeys.delete(code);
@@ -843,6 +843,7 @@ const FishingHUD = {
     }
   },
   weight(kg) { return kg < 1 ? Math.round(kg * 1000) + ' 克' : +kg.toFixed(2) + ' 千克'; },
+  outsideLine() { return '在外 '+Fishing.lineOut.toFixed(1)+'/'+Fishing.lineCapacity+' 米'; },
   reelRate() {
     const {windRate,payoutRate}=Fishing, rate=payoutRate-windRate;
     if (rate>.16) return ' · '+(windRate>0?'净出线 ':'泄力出线 ')+rate.toFixed(1)+' 米/秒';
@@ -867,6 +868,10 @@ const FishingHUD = {
     }
     const slipping=phase==='fight' && Fishing.assistSlipping, slipChanged=this.assistWasSlipping!==slipping;
     this.assistWasSlipping=slipping;
+    // Refresh once after a fixed step actually applies the manual clutch setting.
+    const drag=FishingStation.heavyFight && !Fishing.rail && !slipping ? Fishing.appliedDrag : null;
+    const dragChanged=drag!==null && this.outsideDrag!==null && drag!==this.outsideDrag;
+    this.outsideDrag=drag;
     const action = byId('fish-action'), panel = byId('fishing-hud');
     if (changed) {
       const active = phase !== 'off', previous = this.phase;
@@ -904,9 +909,12 @@ const FishingHUD = {
     }
     this.timer -= dt;
     if (!changed && dt > 0 && this.timer > 0) {
-      if (slipChanged && !Number.isFinite(Fishing.rail?.netAge)) {
-        this.syncReelStatus(false);
-        if (FishingStation.heavyFight) byId('fish-reading').textContent=this.reelDistance+this.reelRate();
+      if ((slipChanged || dragChanged) && !Number.isFinite(Fishing.rail?.netAge)) {
+        if (slipChanged) this.syncReelStatus(false);
+        if (FishingStation.heavyFight) {
+          if (dragChanged) this.reelDistance=this.outsideLine();
+          byId('fish-reading').textContent=this.reelDistance+this.reelRate();
+        }
       }
       return;
     }
@@ -959,7 +967,7 @@ const FishingHUD = {
     }
     if (rail) reading='距舷 '+Fishing.distance.toFixed(1)+' 米';
     if (heavy) {
-      if (!rail) reading='在外 '+Fishing.lineOut.toFixed(1)+'/'+Fishing.lineCapacity+' 米';
+      if (!rail) reading=this.outsideLine();
       this.reelDistance=reading;
       reading+=this.reelRate();
     }
