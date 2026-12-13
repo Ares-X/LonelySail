@@ -152,7 +152,14 @@ async function attempt(page, target, conditions, outcome) {
     assert.equal(closed,true,'同一竿在鱼口开放前没有该鱼');
     if(outcome==='record'){
       await page.evaluate(()=>sailQA.warm(.2));
-      assert.match(await page.locator('#fish-target-note').innerText(),/鱼口已开/,'最后一份饵仍挂在钩上');
+      const {clue,...paid}=await page.evaluate(id=>{
+        const f=sailQA.Fishing;
+        return {phase:f.phase,method:f.method,bait:f.baitId,remaining:sailQA.Ledger.state.fishMarket.bait[f.baitId],
+          outOfBait:f.outOfBait,clue:'渔人线索：'+f.species.find(fish=>fish.id===id).habitat+'。'};
+      },target.id);
+      assert.deepEqual(paid,{phase:'wait',method:'float',bait,remaining:0,outOfBait:false},'最后一份饵已扣，仍随本次浮漂在水里');
+      const note=await page.locator('#fish-target-note').innerText();
+      assert.equal(note.split(' · ').at(-1),clue,'最后一份已付挂饵仍显示该鱼的渔人线索');
     }
   }
   const result=await page.evaluate(()=>{
