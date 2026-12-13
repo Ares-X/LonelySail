@@ -411,6 +411,9 @@ const FishGuide = {
     if (!fish || Activity.fishing!=='ready' || Fishing.pendingCast) return null;
     const bait=this.suggestBait(fish);
     if (!bait) return null;
+    // Fish with no substrate have zero eligibility on a bottom rig.
+    if (Fishing.method==='bottom' && !fish.substrate && bait.method==='float')
+      return {bait,method:'float',label:'用'+bait.name+'浮漂钓'};
     if (bait!==Fishing.bait) {
       const method=Fishing.baitFits(bait,Fishing.method)?Fishing.method:bait.method;
       return {bait,method,label:'换用'+bait.name};
