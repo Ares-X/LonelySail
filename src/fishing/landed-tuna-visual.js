@@ -29,7 +29,7 @@ const bluefin={
  fins:{
   median:[
    [1,.319,.506,0,[[0,.003],[.16,.051],[.30,.076],[.55,.052],[.78,.025],[1,.001]]],
-   [1,.528,.659,4.4,[[0,0],[.14,.071],[.25,.103],[.39,.062],[.54,.026],[.76,.012],[1,0]]],
+   [1,.528,.659,4.4,[[0,0],[.14,.071],[.25,.103],[.39,.062],[.54,.026],[.76,.012],[1,0]],['#805044',.72]],
    [-1,.587,.710,5.1,[[0,0],[.15,.060],[.26,.093],[.40,.055],[.56,.022],[.77,.010],[1,0]]],
   ],
   finlets:[[1,9,.668,.907,.0128,.0067],[-1,8,.719,.907,.0128,.0067]],
@@ -153,7 +153,8 @@ export function buildTunaSurface(id,near){
  for(let j=0;j<jaw.length;j++){const k=(j+1)%jaw.length;tri(crown,jaw[j],jaw[k]);tri(floor,jaw[k],jaw[j]);}
 
  lane=2;
- for(const [sg,from,to,sweep,outline] of fins.median){
+ for(const [sg,from,to,sweep,outline,paint] of fins.median){
+  const distal=paint && new Color(paint[0]);
   let prev=null;
   const knots=outline.flatMap(([x],i)=>i===outline.length-1?[x]:Array.from({length:lod.median},(_,j)=>lerp(x,outline[i+1][0],j/lod.median)));
   for(const [i,f] of knots.entries()){
@@ -162,7 +163,11 @@ export function buildTunaSurface(id,near){
    root[1]-=.006*sg;
    const points=[root,mix(root,[.006*bend,root[1]+sg*ext,root[2]-.006*bend-sweep*ext*ext],.55),
     [.002*bend,root[1]+sg*ext,root[2]-.011*bend-sweep*ext*ext]];
-   const row=points.map((v,j)=>add(v,colour.copy(raw).lerp(rays,.16+.18*bend+.12*j+.07*Math.sin(2.4*i))));
+   const row=points.map((v,j)=>{
+    colour.copy(raw).lerp(rays,.16+.18*bend+.12*j+.07*Math.sin(2.4*i));
+    if(distal && j>0)colour.lerp(distal,paint[1]*j*.5);
+    return add(v,colour);
+   });
    if(prev)for(let j=0;j<row.length-1;j++)quad(prev[j],row[j],row[j+1],prev[j+1],sg<0);
    prev=row;
   }
