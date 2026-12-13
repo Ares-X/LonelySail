@@ -21,6 +21,19 @@ export const gurnardPectoral={
   'shorthorn-sculpin':{root:'#56483a',web:'#74634b',lower:'#a28b65',stockFan:true,freeRays:0},
 };
 
+// Decapterus shares two principal dorsals and one finlet above and below the wrist.
+const decapterusStockMedianFins=[
+  [1,.131,[[.22,-.004],[.19648,.043],[.17296,.086],[.14944,.077],[.11584,.051],
+        [.0856,.021],[.052,-.004]]],
+  [1,-.151,[[.027,-.004],[.0118,.0265],[-.0034,.057],[-.02468,.0565],[-.04596,.056],
+        [-.07332,.0475],[-.10068,.039],[-.16452,.024],[-.19644,.019],[-.22836,.014],
+        [-.277,-.004]]],
+  [-1,-.145,[[-.019,-.004],[-.05845,.041],[-.08738,.048],[-.13998,.034],[-.18995,.024],
+        [-.24518,.013],[-.282,-.004]]],
+  [1,-.331,[[-.324,-.004],[-.33361,.018],[-.342,-.004]]],
+  [-1,-.333,[[-.326,-.004],[-.33491,.016],[-.342,-.004]]],
+];
+
 // Render-only upper body depth by the existing longitudinal station order.
 export const fishBodySilhouette={
   // Sardine: one midbody dorsal and a short aft anal, sampled from the landing profile.
@@ -97,17 +110,13 @@ export const fishBodySilhouette={
   },
   // Japanese round scad has one independent finlet above and one below the wrist.
   'round-scad':{
-    medianFins:[
-      [1,.131,[[.22,-.004],[.19648,.043],[.17296,.086],[.14944,.077],[.11584,.051],
-            [.0856,.021],[.052,-.004]]],
-      [1,-.151,[[.027,-.004],[.0118,.0265],[-.0034,.057],[-.02468,.0565],[-.04596,.056],
-            [-.07332,.0475],[-.10068,.039],[-.16452,.024],[-.19644,.019],[-.22836,.014],
-            [-.277,-.004]]],
-      [-1,-.145,[[-.019,-.004],[-.05845,.041],[-.08738,.048],[-.13998,.034],[-.18995,.024],
-            [-.24518,.013],[-.282,-.004]]],
-      [1,-.331,[[-.324,-.004],[-.33361,.018],[-.342,-.004]]],
-      [-1,-.333,[[-.326,-.004],[-.33491,.016],[-.342,-.004]]],
-    ],
+    medianFins:decapterusStockMedianFins,
+    finletRows:[],
+  },
+  // Mackerel scad uses the same median fin plan on a lower shoulder.
+  'mackerel-scad':{
+    upperDepth:[1,1,.94,.88,.79,.80,1,1,1,1,1],
+    medianFins:decapterusStockMedianFins,
     finletRows:[],
   },
   // Pacific chub-mackerel: the two narrow aft rings and only median fins.
