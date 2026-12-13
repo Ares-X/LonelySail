@@ -18,7 +18,7 @@ import { Keys, resetInput } from '../input/helm.js';
 
 
 import { CampLife } from './life.js';
-import { advanceShoreGait, bindShoreButtonTouches, SHORE_WALK_SPEED } from './controls.js';
+import { advanceShoreGait, bindShoreButtonTouches, blocksCampPostStep, SHORE_WALK_SPEED } from './controls.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
 import { voyagePosition } from '../voyage/position.js';
@@ -184,6 +184,7 @@ const CampShore = {
       p.u=.91*Math.sin(angle); p.v=.91*Math.cos(angle);
     }
     if (this.site.ground(p.u,p.v)<.65) return;
+    if (blocksCampPostStep(CampLife.roof,this.site.local(this.player.x,this.player.z),p)) return;
     this.player=this.site.world(p.u,p.v);
   },
   update(dt,viewDt) {
