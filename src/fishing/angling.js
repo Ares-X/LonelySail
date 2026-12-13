@@ -1347,7 +1347,7 @@ const Fishing = {
       else if (popper) this.message=this.held?'凹口正拨起水花，松手让波爬停在水面。':'波爬浮在水上，短收一下，让凹口击水。';
       else if (this.held) this.message=feather?'羽毛钩上挑，松手让它飘落。':'匀收引饵前游，留心线后的动静。';
       else if (this.baitId==='minnow') this.message=this.lureDepth>.016?'米诺慢慢上浮，留心停顿时的追口。':'米诺在表层，匀收可让它下潜。';
-      else if (water.column-this.lureDepth<.13) this.message=this.waterGearHint='饵碰底了，抽一下竿尖，让饵跳离海床。';
+      else if (water.column-this.lureDepth<.13) this.message=this.waterGearHint=water.column>0?'饵碰底了，抽一下竿尖，让饵跳离海床。':'这里暂时没水，继续收饵或等浪回来。';
       else if (this.lureDepth>beforeDepth) this.message=feather?'羽毛钩正在下沉，短收提起铅头。':'金属饵正翻着光飘落，留心竿尖。';
       else this.message='拟饵沉稳，短收提起后可再让它飘落。';
       if (water.column>0) this.advanceFeed(dt,water.point);
