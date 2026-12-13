@@ -384,6 +384,7 @@ const FishingVisual = {
     const rows=[],colors=[],flank=paint?this.color(paint.palette[1]):mix3(back,belly,.22);
     const bodyCoat=paint?fishCoat.sparid(back,flank,belly):null;
     const flankBands=species.flankBands?fishCoat.stationFlankBands(species.flankBands):null;
+    const ventralTint=species.stockVentralTint?scale3(this.color(species.stockVentralTint),appearance.bellyGain):null;
     for(const [i,[z,w,h]] of stations.entries()){
       const upper=dorsalDepth?h*dorsalDepth[i]:h;
       const row=[],tints=[];
@@ -394,7 +395,8 @@ const FishingVisual = {
         else {
           const pigment=mix3(belly,mix3(flank,back,smooth(.01,.66,up)),smooth(-.62,-.08,up));
           const base=mix3(pigment,belly,.32*(1-smooth(.01,.105,Math.abs(up+.11))));
-          tints.push(flankBands?flankBands(z,up,base):base);
+          const skin=ventralTint&&up<-.10?mix3(base,ventralTint,1-smooth(-.69,-.10,up)):base;
+          tints.push(flankBands?flankBands(z,up,skin):skin);
         }
       }
       rows.push(row);colors.push(tints);
