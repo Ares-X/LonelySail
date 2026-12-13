@@ -1,6 +1,6 @@
 import { COLOR_FORMAT, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
-import { bootWork } from '../startup/cover-state.js';
+import { bootWork, retryOnWebGL2 } from '../startup/cover-state.js';
 import { RT, RenderResolution, rememberRenderLevel, tierPipelines } from './targets.js';
 import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, utilitiesReady, vertexLayout } from './gpu.js';
 import { NW } from '../shaders/sky.js';
@@ -45,7 +45,8 @@ function startupPipelines(multisampled) {
     // The running rig is drawn solid only into single-sample targets; the main ×4 view draws it filtered.
     ...[...vessels,rig].map(mesh=>[PR.boat,scene,mesh,State.opaque]),
     ...terrain.flatMap(([mesh,shade,depth])=>[[PR.isl,scene,mesh,shade],[PR.islDepth,scene,mesh,depth],[PR.islResolve,sceneSamples,mesh,shade]]),
-    [PR.ocean,scene,sea,State.opaque], [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind], [PR.sky,image,fullscreen,State.overlay], [PR.skyUpsample,sceneSamples,fullscreen,State.behind], [PR.sky,sceneSamples,fullscreen,State.skySharp],
+    ...(PR.oceanDepth && !multisampled ? [[PR.oceanDepth,scene,sea,State.depthOnly],[PR.ocean,scene,sea,State.depthEqual]] : [[PR.ocean,scene,sea,State.opaque]]),
+    [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind], [PR.sky,image,fullscreen,State.overlay], [PR.skyUpsample,sceneSamples,fullscreen,State.behind], [PR.sky,sceneSamples,fullscreen,State.skySharp],
     [PR.reflection,image,fullscreen,State.overlay], [PR.bright,image,fullscreen,State.overlay], [PR.down,image,fullscreen,State.overlay],
     [PR.up,image,fullscreen,State.additive], [PR.comp,canvasTarget,fullscreen,State.overlay],
     ...vessels.map(mesh=>[PR.boat,sceneSamples,mesh,State.opaque]),
@@ -134,8 +135,9 @@ function startRenderer(onReady) {
       if (!runtimeHalted) console.error(error);
     });
   }).catch(error=>{
-    // A bad module or a lost device is reported before the pipelines reject, and names the cause.
-    if (!runtimeHalted) haltVoyage('海面未能启动。请刷新页面重试。',error);
+    // A bad module or a lost device is reported before the pipelines reject, and names the cause. WebGPU that cannot
+    // compile them hands the tab to WebGL2.
+    if (!runtimeHalted && !retryOnWebGL2(error)) haltVoyage('海面未能启动。请刷新页面重试。',error);
     console.error(error);
   });
 }

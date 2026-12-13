@@ -1,0 +1,6 @@
+{
+  "mac": {"model": "MacBook Pro", "chip": "Apple M3 Max", "memory": "64 GB unified"},
+  "razer": {"model": "Razer Blade 16", "gpu": "NVIDIA GeForce RTX 5080 Laptop GPU", "memory": "16 GB VRAM", "display": "4K"},
+  "razer-igpu": {"model": "Razer Blade 16", "gpu": "integrated GPU (Windows power-saving preference)", "display": "4K"},
+  "iphone": {"model": "iPhone 13 Pro Max", "chip": "Apple A15 Bionic", "memory": "6 GB"}
+}

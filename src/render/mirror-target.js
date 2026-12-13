@@ -1,4 +1,4 @@
-import { beginPass, endPass, generateMips } from './gpu.js';
+import { beginPass, endPass, generateMips, resolveMirror } from './gpu.js';
 import { RT } from './targets.js';
 
 // The water never samples the mirrored scene sharper than the blur its
@@ -18,6 +18,7 @@ function beginMirror(blurLevels) {
 
 function finishMirror() {
   endPass();
+  if (resolveMirror) resolveMirror(MirrorView.tex);
   generateMips(MirrorView.tex, 'sceneReflection mips');
 }
 

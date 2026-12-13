@@ -25,14 +25,15 @@ function shippedPrograms(dir, ids) {
   return {modules, programs:chosen};
 }
 
-// Writes the shipped modules and an index for them into `target` (a copy of the sources, not the repository's own).
+// Writes the shipped modules and an index for them into `target` (a copy of the sources, not the repository's own). Each
+// program carries its id, by which the WebGL2 backend finds its GLSL.
 function stageShaders(source, target, ids) {
   const {modules, programs} = shippedPrograms(source, ids), names = new Map();
   for (const [name, file] of Object.entries(readIndex(source).files)) if (modules[file]) names.set(file, name);
   for (const entry of fs.readdirSync(target)) if (entry.endsWith('.wgsl')) fs.rmSync(path.join(target, entry));
   for (const [file, text] of Object.entries(modules)) fs.writeFileSync(path.join(target, file), text);
   fs.writeFileSync(path.join(target, 'index.js'), [...names].map(([file, name]) => `import ${name} from './${file}';`).join('\n') +
-    '\n\nexport const WGSL = {\n' + programs.map(({id, vert, frag}) => `  "${id}": {vert:${names.get(vert)}, frag:${names.get(frag)}}`).join(',\n') + '\n};\n');
+    '\n\nexport const WGSL = {\n' + programs.map(({id, vert, frag}) => `  "${id}": {id:"${id}", vert:${names.get(vert)}, frag:${names.get(frag)}}`).join(',\n') + '\n};\n');
 }
 
 module.exports = {shippedPrograms, stageShaders};

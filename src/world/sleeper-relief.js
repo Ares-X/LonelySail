@@ -218,7 +218,7 @@ function bindSleeperRelief(prog) {
     }
   }
   for(const [name,packed] of [['MantleSegments',segments],['MantleGrid',grid]])
-    bindBlock(prog,name,makeBuffer(packed,GPUBufferUsage.UNIFORM));
+    bindBlock(prog,name,makeBuffer(packed,'uniform'));
 }
 
 // Signed, elliptical sculpt controls, grouped by anatomical region.
@@ -966,7 +966,7 @@ function bindMantleSculpt(prog){
     for(const id of ids){grid[432+(at>>>1)]|=id<<((at&1)*16);at++;}
   }
   for(const [name,packed] of [['SculptForms',forms],['SculptGrid',grid]])
-    bindBlock(prog,name,makeBuffer(packed,GPUBufferUsage.UNIFORM));
+    bindBlock(prog,name,makeBuffer(packed,'uniform'));
 }
 
 export { bindMantleSculpt, bindSleeperRelief };

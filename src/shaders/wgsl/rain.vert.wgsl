@@ -39,6 +39,7 @@ struct gl_DefaultUniformBlock {
     uLantern: vec4<f32>,
     uBeacon: vec4<f32>,
     uBeaconTurn: vec2<f32>,
+    uSnow: f32,
 }
 
 struct gl_PerVertex {
@@ -71,7 +72,7 @@ var<private> unnamed_1: gl_PerVertex = gl_PerVertex(vec4<f32>(0f, 0f, 0f, 1f), 1
 var<private> vRainLight: vec3<f32>;
 
 fn lightningIrradiance_u0028_vf3_u003b(delta: ptr<function, vec3<f32>>) -> f32 {
-    let _e7 = unnamed.uStrike[3u];
+    let _e7 = unnamed.uStrike.w;
     let _e8 = (*delta);
     let _e9 = (*delta);
     return (_e7 / (1f + (dot(_e8, _e9) * 0.00000625f)));
@@ -144,13 +145,13 @@ fn stormSwell_u0028_vf2_u003b_f1_u003b(p_1: ptr<function, vec2<f32>>, age: ptr<f
             let _e27 = i;
             let _e30 = unnamed.uStormSwell[_e27];
             train = _e30;
-            let _e32 = train[3u];
+            let _e32 = train.w;
             if (_e32 <= 0f) {
                 continue;
             }
             let _e34 = (*p_1);
             let _e35 = train;
-            let _e39 = train[2u];
+            let _e39 = train.z;
             let _e41 = (*age);
             let _e44 = (((dot(_e34, _e35.xy) + _e39) + (11.6f * _e41)) + 108f);
             phase = ((_e44 - (floor((_e44 / 216f)) * 216f)) - 108f);
@@ -164,20 +165,20 @@ fn stormSwell_u0028_vf2_u003b_f1_u003b(p_1: ptr<function, vec2<f32>>, age: ptr<f
             let _e57 = a_1;
             param = _e57;
             let _e58 = passageProfile_u0028_f1_u003b((&param));
-            let _e60 = train[3u];
+            let _e60 = train.w;
             profile = (_e58 * _e60);
-            let _e63 = profile[0u];
-            let _e65 = result[0u];
-            result[0u] = (_e65 + _e63);
-            let _e69 = profile[1u];
+            let _e63 = profile.x;
+            let _e65 = result.x;
+            result.x = (_e65 + _e63);
+            let _e69 = profile.y;
             let _e70 = train;
             let _e75 = result;
             let _e77 = (_e75.yz + ((_e70.xy * _e69) / vec2(14f)));
-            result[1u] = _e77.x;
-            result[2u] = _e77.y;
-            let _e83 = result[3u];
-            let _e85 = profile[0u];
-            result[3u] = max(_e83, (max(_e85, 0f) / 14f));
+            result.y = _e77.x;
+            result.z = _e77.y;
+            let _e83 = result.w;
+            let _e85 = profile.x;
+            result.w = max(_e83, (max(_e85, 0f) / 14f));
             continue;
         } else {
             break;
@@ -236,7 +237,7 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_2: ptr<function, vec2<f32>>, age_1: p
     param_2 = _e74;
     let _e75 = stormSwell_u0028_vf2_u003b_f1_u003b((&param_1), (&param_2));
     result_1 = _e75;
-    let _e78 = unnamed.uPassageWater[2u];
+    let _e78 = unnamed.uPassageWater.z;
     let _e79 = (_e78 <= 0f);
     phi_386_ = _e79;
     if !(_e79) {
@@ -252,8 +253,8 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_2: ptr<function, vec2<f32>>, age_1: p
     let _e92 = (*p_2);
     let _e94 = unnamed.uPassageWater;
     fromBody = (_e92 - _e94.xy);
-    let _e99 = unnamed.uPassageHull[1u];
-    let _e102 = unnamed.uPassageHull[0u];
+    let _e99 = unnamed.uPassageHull.y;
+    let _e102 = unnamed.uPassageHull.x;
     lateral = vec2<f32>(_e99, -(_e102));
     let _e105 = fromBody;
     let _e107 = unnamed.uPassageHull;
@@ -292,7 +293,7 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_2: ptr<function, vec2<f32>>, age_1: p
         let _e155 = tail;
         let _e157 = tail;
         follow = (1f - ((_e154 * _e155) * (3f - (2f * _e157))));
-        let _e164 = unnamed.uPassageHull[2u];
+        let _e164 = unnamed.uPassageHull.z;
         let _e165 = lead;
         let _e167 = follow;
         amplitude = ((_e164 * _e165) * _e167);
@@ -301,13 +302,13 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_2: ptr<function, vec2<f32>>, age_1: p
         let _e170 = passageProfile_u0028_f1_u003b((&param_3));
         profile_1 = _e170;
         let _e171 = amplitude;
-        let _e173 = profile_1[1u];
+        let _e173 = profile_1.y;
         let _e175 = width;
         slope = ((_e171 * _e173) / _e175);
         let _e177 = run;
         let _e180 = a_2;
         edgeSlope = ((0.48f - (0.00066f * _e177)) + (0.042f * _e180));
-        let _e185 = unnamed.uPassageHull[2u];
+        let _e185 = unnamed.uPassageHull.z;
         let _e186 = rise;
         let _e188 = rise;
         let _e191 = follow;
@@ -316,26 +317,26 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_2: ptr<function, vec2<f32>>, age_1: p
         let _e198 = tail;
         along = (_e185 * (((((6f * _e186) * (1f - _e188)) * _e191) / 70f) - ((((_e194 * 6f) * _e196) * (1f - _e198)) / 203f)));
         let _e204 = amplitude;
-        let _e206 = profile_1[0u];
-        let _e209 = result_1[0u];
-        result_1[0u] = (_e209 + (_e204 * _e206));
+        let _e206 = profile_1.x;
+        let _e209 = result_1.x;
+        result_1.x = (_e209 + (_e204 * _e206));
         let _e212 = across;
         let _e214 = lateral;
         let _e216 = slope;
         let _e219 = unnamed.uPassageHull;
         let _e221 = slope;
         let _e222 = edgeSlope;
-        let _e225 = profile_1[0u];
+        let _e225 = profile_1.x;
         let _e226 = along;
         let _e231 = result_1;
         let _e233 = (_e231.yz + (((_e214 * sign(_e212)) * _e216) + (_e219.xy * ((_e221 * _e222) - (_e225 * _e226)))));
-        result_1[1u] = _e233.x;
-        result_1[2u] = _e233.y;
-        let _e239 = result_1[3u];
+        result_1.y = _e233.x;
+        result_1.z = _e233.y;
+        let _e239 = result_1.w;
         let _e240 = amplitude;
-        let _e242 = profile_1[0u];
+        let _e242 = profile_1.x;
         let _e245 = width;
-        result_1[3u] = max(_e239, ((_e240 * max(_e242, 0f)) / _e245));
+        result_1.w = max(_e239, ((_e240 * max(_e242, 0f)) / _e245));
     }
     i_1 = 0i;
     loop {
@@ -347,7 +348,7 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_2: ptr<function, vec2<f32>>, age_1: p
             let _e255 = (*p_2);
             let _e256 = front;
             d = (_e255 - _e256.xy);
-            let _e260 = front[2u];
+            let _e260 = front.z;
             let _e261 = (*age_1);
             radius = (_e260 - (17.5f * _e261));
             let _e264 = radius;
@@ -380,22 +381,22 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_2: ptr<function, vec2<f32>>, age_1: p
             facing = dot(_e295, _e296);
             let _e298 = facing;
             spread = (0.5f + (0.5f * _e298));
-            let _e302 = front[3u];
+            let _e302 = front.w;
             let _e303 = spread;
             let _e305 = spread;
             amplitude_1 = (_e302 * (0.2f + ((0.8f * _e303) * _e305)));
             let _e309 = amplitude_1;
-            let _e311 = profile_2[1u];
+            let _e311 = profile_2.y;
             let _e313 = width_1;
             slope_1 = ((_e309 * _e311) / _e313);
             let _e315 = amplitude_1;
-            let _e317 = profile_2[0u];
-            let _e320 = result_1[0u];
-            result_1[0u] = (_e320 + (_e315 * _e317));
+            let _e317 = profile_2.x;
+            let _e320 = result_1.x;
+            result_1.x = (_e320 + (_e315 * _e317));
             let _e323 = slope_1;
             let _e324 = radial;
-            let _e327 = front[3u];
-            let _e329 = profile_2[0u];
+            let _e327 = front.w;
+            let _e329 = profile_2.x;
             let _e332 = spread;
             let _e334 = axis;
             let _e335 = facing;
@@ -403,13 +404,13 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_2: ptr<function, vec2<f32>>, age_1: p
             let _e340 = dist;
             let _e344 = result_1;
             let _e346 = (_e344.yz + ((_e324 * _e323) + (((_e334 - (_e336 * _e335)) * (((_e327 * _e329) * 0.8f) * _e332)) / vec2(_e340))));
-            result_1[1u] = _e346.x;
-            result_1[2u] = _e346.y;
-            let _e352 = result_1[3u];
+            result_1.y = _e346.x;
+            result_1.z = _e346.y;
+            let _e352 = result_1.w;
             let _e353 = amplitude_1;
-            let _e355 = profile_2[0u];
+            let _e355 = profile_2.x;
             let _e358 = width_1;
-            result_1[3u] = max(_e352, ((_e353 * max(_e355, 0f)) / _e358));
+            result_1.w = max(_e352, ((_e353 * max(_e355, 0f)) / _e358));
             continue;
         } else {
             break;
@@ -425,12 +426,12 @@ fn passageSwell_u0028_vf2_u003b_f1_u003b(p_2: ptr<function, vec2<f32>>, age_1: p
 
 fn boundSet_u0028_vf2_u003b(sc: ptr<function, vec2<f32>>) -> f32 {
     let _e7 = unnamed.uSetBound;
-    let _e9 = (*sc)[0u];
-    let _e11 = (*sc)[0u];
-    let _e14 = (*sc)[1u];
-    let _e16 = (*sc)[1u];
-    let _e21 = (*sc)[0u];
-    let _e24 = (*sc)[1u];
+    let _e9 = (*sc).x;
+    let _e11 = (*sc).x;
+    let _e14 = (*sc).y;
+    let _e16 = (*sc).y;
+    let _e21 = (*sc).x;
+    let _e24 = (*sc).y;
     return (_e7 * ((0.82f * ((_e9 * _e11) - (_e14 * _e16))) - ((1.36f * _e21) * _e24)));
 }
 
@@ -479,9 +480,9 @@ fn shoreSwellControl_u0028_vf2_u003b_vf2_u003b_f1_u003b(material: ptr<function, 
             region = _e33;
             let _e34 = (*material);
             let _e35 = region;
-            let _e39 = region[2u];
+            let _e39 = region.z;
             d_1 = ((_e34 - _e35.xy) * _e39);
-            let _e42 = region[3u];
+            let _e42 = region.w;
             let _e43 = (_e42 == 0f);
             phi_138_ = _e43;
             if !(_e43) {
@@ -495,11 +496,11 @@ fn shoreSwellControl_u0028_vf2_u003b_vf2_u003b_f1_u003b(material: ptr<function, 
             let _e51 = d_1;
             let _e52 = (*axis_1);
             let _e54 = d_1;
-            let _e56 = (*axis_1)[1u];
-            let _e58 = (*axis_1)[0u];
+            let _e56 = (*axis_1).y;
+            let _e58 = (*axis_1).x;
             uv = (vec2<f32>(dot(_e51, _e52), dot(_e54, vec2<f32>(_e56, -(_e58)))) + vec2(0.5f));
-            let _e66 = uv[0u];
-            let _e70 = uv[1u];
+            let _e66 = uv.x;
+            let _e70 = uv.y;
             edge = (0.5f - max(abs((_e66 - 0.5f)), abs((_e70 - 0.5f))));
             let _e75 = edge;
             if (_e75 <= 0.035f) {
@@ -510,12 +511,12 @@ fn shoreSwellControl_u0028_vf2_u003b_vf2_u003b_f1_u003b(material: ptr<function, 
             let _e82 = vec3<f32>(_e77.x, _e77.y, f32(_e78));
             let _e88 = textureSampleLevel(uShoreTravel_image, uShoreTravel_sampler, vec2<f32>(_e82.x, _e82.y), i32(_e82.z), 0f);
             field = _e88.xyz;
-            let _e91 = region[3u];
+            let _e91 = region.w;
             let _e92 = edge;
             weight = (_e91 * smoothstep(0.035f, 0.19f, _e92));
-            let _e96 = field[0u];
-            let _e98 = field[1u];
-            let _e100 = field[2u];
+            let _e96 = field.x;
+            let _e98 = field.y;
+            let _e100 = field.z;
             let _e101 = (*amplitude_2);
             let _e107 = weight;
             return (vec2<f32>(_e96, (min(_e98, (_e100 / max(0.00001f, _e101))) - 1f)) * _e107);
@@ -556,7 +557,7 @@ fn shoreSwell_u0028_vf2_u003b_f1_u003b_f1_u003b_f1_u003b(q: ptr<function, vec2<f
     param_5 = _e36;
     let _e37 = w;
     param_6 = _e37.xy;
-    let _e40 = w[3u];
+    let _e40 = w.w;
     param_7 = _e40;
     let _e41 = shoreSwellControl_u0028_vf2_u003b_vf2_u003b_f1_u003b((&param_5), (&param_6), (&param_7));
     field_1 = _e41;
@@ -564,20 +565,20 @@ fn shoreSwell_u0028_vf2_u003b_f1_u003b_f1_u003b_f1_u003b(q: ptr<function, vec2<f
     if all((_e42 == vec2<f32>(0f, 0f))) {
         return vec3<f32>(0f, 0f, 0f);
     }
-    let _e46 = w[2u];
+    let _e46 = w.z;
     let _e47 = w;
     let _e49 = (*q);
-    let _e53 = b_1[2u];
-    let _e56 = w[2u];
+    let _e53 = b_1.z;
+    let _e56 = w.z;
     let _e59 = (*age_2);
     phase_1 = (((_e46 * dot(_e47.xy, _e49)) + _e53) + (sqrt((9.81f * _e56)) * _e59));
     let _e62 = phase_1;
-    let _e64 = field_1[0u];
+    let _e64 = field_1.x;
     moved = (_e62 + _e64);
-    let _e67 = b_1[1u];
+    let _e67 = b_1.y;
     let _e68 = (*harmonic);
     shape_1 = (_e67 * _e68);
-    let _e71 = field_1[1u];
+    let _e71 = field_1.y;
     let _e73 = moved;
     let _e75 = moved;
     param_8 = sin(_e73);
@@ -594,7 +595,7 @@ fn shoreSwell_u0028_vf2_u003b_f1_u003b_f1_u003b_f1_u003b(q: ptr<function, vec2<f
     let _e86 = waveProfile_u0028_f1_u003b_f1_u003b_f1_u003b((&param_11), (&param_12), (&param_13));
     correction = (((1f + _e71) * _e78.x) - _e86.x);
     let _e89 = field_1;
-    let _e91 = w[3u];
+    let _e91 = w.w;
     let _e92 = (*lod);
     let _e94 = correction;
     return vec3<f32>(_e89.x, _e89.y, ((_e91 * _e92) * _e94));
@@ -654,26 +655,26 @@ fn nearWavePoint_u0028_vf2_u003b_f1_u003b(q_1: ptr<function, vec2<f32>>, age_3: 
             let _e67 = (_e66 == 16i);
             phi_938_ = _e67;
             if _e67 {
-                let _e69 = w_1[3u];
+                let _e69 = w_1.w;
                 phi_938_ = (_e69 == 0f);
             }
             let _e72 = phi_938_;
             if _e72 {
                 break;
             }
-            let _e74 = w_1[2u];
+            let _e74 = w_1.z;
             let _e75 = w_1;
             let _e77 = (*q_1);
-            let _e81 = b_2[2u];
-            let _e84 = w_1[2u];
+            let _e81 = b_2.z;
+            let _e84 = w_1.z;
             let _e87 = (*age_3);
             th = (((_e74 * dot(_e75.xy, _e77)) + _e81) + (sqrt((9.81f * _e84)) * _e87));
             let _e90 = th;
             s_1 = sin(_e90);
             let _e92 = th;
             c_1 = cos(_e92);
-            let _e95 = w_1[3u];
-            let _e97 = b_2[3u];
+            let _e95 = w_1.w;
+            let _e97 = b_2.w;
             a_4 = (_e95 * smoothstep(1f, 2f, _e97));
             let _e100 = i_3;
             param_18 = _e100;
@@ -685,14 +686,14 @@ fn nearWavePoint_u0028_vf2_u003b_f1_u003b(q_1: ptr<function, vec2<f32>>, age_3: 
                 let _e107 = packet;
                 packet = (_e107 + (vec2<f32>(_e103, _e104) * _e102));
             }
-            let _e110 = b_2[0u];
+            let _e110 = b_2.x;
             let _e111 = a_4;
             let _e113 = c_1;
             let _e115 = w_1;
             let _e118 = xz;
             xz = (_e118 + (_e115.xy * ((_e110 * _e111) * _e113)));
-            let _e121 = b_2[1u];
-            let _e123 = b_2[3u];
+            let _e121 = b_2.y;
+            let _e123 = b_2.w;
             shape_2 = (_e121 * smoothstep(2f, 4f, _e123));
             let _e126 = a_4;
             let _e127 = s_1;
@@ -713,7 +714,7 @@ fn nearWavePoint_u0028_vf2_u003b_f1_u003b(q_1: ptr<function, vec2<f32>>, age_3: 
             i_3 = (_e135 + 1i);
         }
     }
-    let _e138 = xz[0u];
+    let _e138 = xz.x;
     let _e139 = y;
     let _e140 = packet;
     param_22 = _e140;
@@ -723,7 +724,7 @@ fn nearWavePoint_u0028_vf2_u003b_f1_u003b(q_1: ptr<function, vec2<f32>>, age_3: 
     let _e144 = (*age_3);
     param_24 = _e144;
     let _e145 = passageSwell_u0028_vf2_u003b_f1_u003b((&param_23), (&param_24));
-    let _e149 = xz[1u];
+    let _e149 = xz.y;
     return vec3<f32>(_e138, ((_e139 + _e141) + _e145.x), _e149);
 }
 
@@ -753,8 +754,8 @@ fn rainStrike_u0028_vf2_u003b_f1_u003b_f1_u003b_u1_u003b(cell: ptr<function, vec
     let _e30 = (*period);
     let _e31 = vec2(_e30);
     c_2 = vec2<u32>((_e29 - (floor((_e29 / _e31)) * _e31)));
-    let _e38 = c_2[0u];
-    let _e40 = c_2[1u];
+    let _e38 = c_2.x;
+    let _e40 = c_2.y;
     let _e43 = (*salt);
     param_26 = ((_e38 + (4099u * _e40)) + _e43);
     let _e45 = rainHash_u0028_u1_u003b((&param_26));
@@ -883,8 +884,9 @@ fn main_1() {
     param_32 = (_e198 + 536u);
     let _e200 = rainUnit_u0028_u1_u003b((&param_32));
     vFlash = _e200;
+    let snow = unnamed.uSnow > 0.5f;
     let _e201 = i_4;
-    if (_e201 < 576i) {
+    if (_e201 < 576i && !snow) {
         let _e204 = unnamed.uCamPos;
         let _e208 = i_4;
         let _e218 = i_4;
@@ -897,16 +899,16 @@ fn main_1() {
         param_36 = 157u;
         let _e227 = rainStrike_u0028_vf2_u003b_f1_u003b_f1_u003b_u1_u003b((&param_33), (&param_34), (&param_35), (&param_36));
         hit = _e227;
-        let _e229 = hit[3u];
-        let _e232 = hit[0u];
+        let _e229 = hit.w;
+        let _e232 = hit.x;
         vFlash = ((0.64f * _e229) + (0.36f * _e232));
-        let _e236 = hit[2u];
+        let _e236 = hit.z;
         t = _e236;
-        let _e238 = hit[3u];
-        let _e241 = hit[3u];
+        let _e238 = hit.w;
+        let _e241 = hit.w;
         let _e245 = unnamed.uRain;
         alive = smoothstep((_e238 * 0.94f), ((_e241 * 0.94f) + 0.057f), _e245);
-        let _e248 = hit[3u];
+        let _e248 = hit.w;
         rebound = (0.105f + (0.08f * _e248));
         let _e251 = alive;
         let _e253 = t;
@@ -926,13 +928,13 @@ fn main_1() {
         let _e265 = nearWavePoint_u0028_vf2_u003b_f1_u003b((&param_37), (&param_38));
         contact = _e265;
         let _e267 = unnamed.uWindV;
-        let _e269 = hit[3u];
+        let _e269 = hit.w;
         impactWind = (_e267 * (0.79f + (0.28f * _e269)));
-        let _e274 = hit[3u];
+        let _e274 = hit.w;
         fall = (5.6f + (2.5f * _e274));
-        let _e278 = impactWind[0u];
+        let _e278 = impactWind.x;
         let _e279 = fall;
-        let _e282 = impactWind[1u];
+        let _e282 = impactWind.y;
         vel = vec3<f32>(_e278, -(_e279), _e282);
         let _e284 = contact;
         let _e286 = vel;
@@ -943,38 +945,38 @@ fn main_1() {
         let _e293 = unnamed.uCamPos;
         let _e300 = t;
         weight_1 = ((_e290 * (1f - smoothstep(7.1f, 9.2f, length((_e291 - _e293.xz))))) * smoothstep(-0.64f, -0.35f, _e300));
-        let _e304 = hit[3u];
+        let _e304 = hit.w;
         diameter = (0.0029f + (0.0024f * _e304));
         let _e308 = unnamed.uRain;
         shutter = (0.023f + (0.012f * _e308));
         let _e311 = t;
         if (_e311 >= 0f) {
-            let _e314 = hit[3u];
-            let _e317 = hit[0u];
+            let _e314 = hit.w;
+            let _e317 = hit.x;
             angle = (6.28318f * fract(((13.9f * _e314) + _e317)));
             let _e321 = impactWind;
             let _e323 = angle;
             let _e325 = angle;
-            let _e329 = hit[3u];
+            let _e329 = hit.w;
             scatter = ((_e321 * 0.1f) + (vec2<f32>(cos(_e323), sin(_e325)) * (0.34f + (0.4f * _e329))));
             let _e334 = rebound;
             v0_ = (5.7f * _e334);
             let _e336 = contact;
-            let _e338 = scatter[0u];
+            let _e338 = scatter.x;
             let _e339 = t;
             let _e341 = t;
             let _e342 = v0_;
             let _e343 = t;
-            let _e349 = scatter[1u];
+            let _e349 = scatter.y;
             let _e350 = t;
             p_3 = (_e336 + vec3<f32>((_e338 * _e339), (0.012f + (_e341 * (_e342 - (5.65f * _e343)))), (_e349 * _e350)));
-            let _e355 = scatter[0u];
+            let _e355 = scatter.x;
             let _e356 = v0_;
             let _e357 = t;
-            let _e361 = scatter[1u];
+            let _e361 = scatter.y;
             vel = vec3<f32>(_e355, (_e356 - (11.3f * _e357)), _e361);
             vBead = 1f;
-            let _e364 = hit[3u];
+            let _e364 = hit.w;
             diameter = (0.0075f + (0.005f * _e364));
             shutter = 0.013f;
             let _e367 = t;
@@ -986,9 +988,9 @@ fn main_1() {
         }
     } else {
         let _e378 = id;
-        id = (_e378 - 576u);
+        id = select(_e378 - 576u, _e378, snow);
         let _e380 = id;
-        param_39 = (_e380 + 65537u);
+        param_39 = (_e380 + select(65537u, 131071u, snow));
         let _e382 = rainHash_u0028_u1_u003b((&param_39));
         seed = _e382;
         let _e383 = id;
@@ -1025,7 +1027,8 @@ fn main_1() {
         let _e415 = calibre;
         let _e418 = B;
         let _e422 = B;
-        fall_1 = ((floor((((mix(3.2f, 9.6f, _e415) * 256f) / _e418) + 0.5f)) * _e422) / 256f);
+        let fallSpeed = select(mix(3.2f, 9.6f, _e415), mix(0.7f, 1.9f, _e415), snow);
+        fall_1 = ((floor((((fallSpeed * 256f) / _e418) + 0.5f)) * _e422) / 256f);
         let _e425 = seed;
         param_42 = (_e425 + 1u);
         let _e427 = rainUnit_u0028_u1_u003b((&param_42));
@@ -1036,17 +1039,17 @@ fn main_1() {
         param_44 = (_e431 + 3u);
         let _e433 = rainUnit_u0028_u1_u003b((&param_44));
         r = vec3<f32>(_e427, _e430, _e433);
-        let _e437 = unnamed.uTravel[0u];
+        let _e437 = unnamed.uTravel.x;
         let _e438 = slip;
         let _e440 = fall_1;
         let _e443 = unnamed.uT;
-        let _e447 = unnamed.uTravel[1u];
+        let _e447 = unnamed.uTravel.y;
         let _e448 = slip;
         drift = vec3<f32>((_e437 * _e438), (-(_e440) * _e443), (_e447 * _e448));
-        let _e453 = unnamed.uWindV[0u];
+        let _e453 = unnamed.uWindV.x;
         let _e454 = slip;
         let _e456 = fall_1;
-        let _e460 = unnamed.uWindV[1u];
+        let _e460 = unnamed.uWindV.y;
         let _e461 = slip;
         vel = vec3<f32>((_e453 * _e454), -(_e456), (_e460 * _e461));
         let _e464 = B;
@@ -1060,6 +1063,10 @@ fn main_1() {
         let _e483 = unnamed.uCamPos;
         let _e485 = B;
         p_3 = (((_e475 - (floor((_e475 / _e477)) * _e477)) + _e483) - vec3((_e485 * 0.5f)));
+        if (snow) {
+            let flutter = unnamed.uT * 1.5707963f + 6.2831853f * _e427;
+            p_3 += vec3<f32>(sin(flutter), 0.22f * sin(2f * flutter), cos(flutter)) * 0.28f;
+        }
         let _e489 = p_3;
         let _e491 = unnamed.uCamPos;
         range = length((_e489 - _e491));
@@ -1104,6 +1111,9 @@ fn main_1() {
         let _e562 = calibre;
         let _e564 = tier;
         diameter = (mix(0.0024f, 0.0096f, _e562) * (1f + (0.54f * _e564)));
+        if (snow) {
+            diameter *= 2.35f;
+        }
         let _e568 = calibre;
         let _e570 = seed;
         param_46 = (_e570 + 6u);
@@ -1123,13 +1133,13 @@ fn main_1() {
         let _e594 = offset;
         let _e596 = unnamed.uCampAxes;
         local_3 = vec2<f32>(dot(_e589, _e591.xy), dot(_e594, _e596.zw));
-        let _e601 = local_3[1u];
-        let _e604 = unnamed.uCampBounds[2u];
-        let _e608 = unnamed.uCampBounds[3u];
-        let _e611 = unnamed.uCampBounds[2u];
+        let _e601 = local_3.y;
+        let _e604 = unnamed.uCampBounds.z;
+        let _e608 = unnamed.uCampBounds.w;
+        let _e611 = unnamed.uCampBounds.z;
         front_1 = ((_e601 - _e604) / (_e608 - _e611));
-        let _e616 = unnamed.uCampHeights[0u];
-        let _e619 = unnamed.uCampHeights[1u];
+        let _e616 = unnamed.uCampHeights.x;
+        let _e619 = unnamed.uCampHeights.y;
         let _e620 = front_1;
         canopy = mix(_e616, _e619, clamp(_e620, 0f, 1f));
         let _e623 = local_3;
@@ -1144,7 +1154,7 @@ fn main_1() {
         let _e636 = phi_1771_;
         phi_1779_ = _e636;
         if _e636 {
-            let _e638 = p_3[1u];
+            let _e638 = p_3.y;
             let _e639 = canopy;
             phi_1779_ = (_e638 < (_e639 + 0.12f));
         }
@@ -1161,29 +1171,29 @@ fn main_1() {
             let _e652 = unnamed.uShelterFromWorld;
             let _e653 = p_3;
             local_4 = (_e652 * vec4<f32>(_e653.x, _e653.y, _e653.z, 1f)).xyz;
-            let _e661 = local_4[0u];
+            let _e661 = local_4.x;
             let _e663 = (abs(_e661) < 1.13f);
             phi_1816_ = _e663;
             if _e663 {
-                let _e665 = local_4[1u];
+                let _e665 = local_4.y;
                 phi_1816_ = (_e665 > 0.75f);
             }
             let _e668 = phi_1816_;
             phi_1823_ = _e668;
             if _e668 {
-                let _e670 = local_4[1u];
+                let _e670 = local_4.y;
                 phi_1823_ = (_e670 < 2.25f);
             }
             let _e673 = phi_1823_;
             phi_1830_ = _e673;
             if _e673 {
-                let _e675 = local_4[2u];
+                let _e675 = local_4.z;
                 phi_1830_ = (_e675 > -4.4f);
             }
             let _e678 = phi_1830_;
             phi_1837_ = _e678;
             if _e678 {
-                let _e680 = local_4[2u];
+                let _e680 = local_4.z;
                 phi_1837_ = (_e680 < -1.64f);
             }
             let _e683 = phi_1837_;
@@ -1207,8 +1217,8 @@ fn main_1() {
     let _e705 = shutter;
     let _e707 = (_e703 - (_e704 * _e705));
     tail_1 = (_e702 * vec4<f32>(_e707.x, _e707.y, _e707.z, 1f));
-    let _e714 = head[3u];
-    let _e716 = tail_1[3u];
+    let _e714 = head.w;
+    let _e716 = tail_1.w;
     let _e719 = weight_1;
     if ((min(_e714, _e716) < 0.23f) || (_e719 < 0.001f)) {
         vA = 0f;
@@ -1216,15 +1226,15 @@ fn main_1() {
         return;
     }
     let _e723 = tail_1;
-    let _e726 = tail_1[3u];
+    let _e726 = tail_1.w;
     let _e729 = head;
-    let _e732 = head[3u];
+    let _e732 = head.w;
     let _e738 = unnamed.uViewport;
     travel = ((((_e723.xy / vec2(_e726)) - (_e729.xy / vec2(_e732))) * 0.5f) * _e738);
     let _e740 = travel;
     if (length(_e740) > 0.01f) {
-        let _e744 = travel[1u];
-        let _e747 = travel[0u];
+        let _e744 = travel.y;
+        let _e747 = travel.x;
         local_5 = normalize(vec2<f32>(-(_e744), _e747));
     } else {
         local_5 = vec2<f32>(1f, 0f);
@@ -1233,24 +1243,31 @@ fn main_1() {
     side = _e750;
     let _e751 = diameter;
     let _e753 = unnamed.uFocal;
-    let _e756 = head[3u];
+    let _e756 = head.w;
     px = ((_e751 * _e753) / _e756);
     let _e758 = px;
     halfWidth = (0.64f + (0.48f * min(3.2f, _e758)));
     let _e762 = head;
     let _e763 = tail_1;
-    let _e765 = vDrop[1u];
+    let _e765 = vDrop.y;
     clip = mix(_e762, _e763, vec4(_e765));
     let _e768 = side;
     let _e769 = halfWidth;
-    let _e771 = vDrop[0u];
-    let _e774 = vDrop[1u];
-    let _e780 = clip[3u];
+    let _e771 = vDrop.x;
+    let _e774 = vDrop.y;
+    let _e780 = clip.w;
     let _e784 = unnamed.uViewport;
     let _e786 = clip;
     let _e788 = (_e786.xy + ((((_e768 * ((_e769 * _e771) * (1f - (0.33f * _e774)))) * _e780) * 2f) / _e784));
-    clip[0u] = _e788.x;
-    clip[1u] = _e788.y;
+    clip.x = _e788.x;
+    clip.y = _e788.y;
+    if (snow) {
+        // A compact flake retains its silhouette even if it drifts toward the eye.
+        let axis = vec2<f32>(side.y, -side.x);
+        let shape = side * vDrop.x + axis * (2f * vDrop.y - 1f);
+        let offset = shape * (0.65f + min(2.2f, 0.58f * px)) * head.w * 2f / unnamed.uViewport;
+        clip = vec4<f32>(head.xy + offset, head.zw);
+    }
     let _e793 = p_3;
     let _e795 = unnamed.uCamPos;
     let _e797 = range_1;
@@ -1264,7 +1281,7 @@ fn main_1() {
     let _e812 = direct;
     let _e814 = direct;
     vRainLight = (_e807 * (0.04f + ((((0.62f * _e808) * _e810) * _e812) * _e814)));
-    let _e820 = unnamed.uStrike[3u];
+    let _e820 = unnamed.uStrike.w;
     if (_e820 > 0.001f) {
         let _e822 = p_3;
         param_47 = _e822;

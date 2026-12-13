@@ -242,8 +242,8 @@ fn skyProbeUV_u0028_vf3_u003b(d: ptr<function, vec3<f32>>) -> vec2<f32> {
     let _e12 = (*d);
     let _e14 = (*d);
     if (dot(_e12.xz, _e14.xz) > 0.00000001f) {
-        let _e19 = (*d)[0u];
-        let _e21 = (*d)[2u];
+        let _e19 = (*d).x;
+        let _e21 = (*d).z;
         local = atan2(_e19, _e21);
     } else {
         local = 0f;
@@ -251,7 +251,7 @@ fn skyProbeUV_u0028_vf3_u003b(d: ptr<function, vec3<f32>>) -> vec2<f32> {
     let _e23 = local;
     az = _e23;
     let _e24 = az;
-    let _e28 = (*d)[1u];
+    let _e28 = (*d).y;
     return vec2<f32>(((_e24 / 6.2831855f) + 0.5f), (asin(clamp(_e28, 0f, 1f)) / 1.5707963f));
 }
 
@@ -467,8 +467,8 @@ fn deckTransmission_u0028_vf3_u003b_vf3_u003b_f1_u003b(rel: ptr<function, vec3<f
     var param_6: vec3<f32>;
 
     let _e13 = unnamed.uCloudBase;
-    let _e15 = (*rel)[1u];
-    let _e19 = (*key)[1u];
+    let _e15 = (*rel).y;
+    let _e19 = (*key).y;
     reach = (max(0f, (_e13 - _e15)) / max(_e19, 0.032f));
     let _e22 = (*rel);
     let _e23 = (*key);
@@ -492,7 +492,7 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
     var param_12: f32;
 
     vis = vec2<f32>(1f, 1f);
-    let _e19 = (*radiance_1)[0u];
+    let _e19 = (*radiance_1).x;
     if (_e19 > 0f) {
         let _e21 = (*rel_1);
         param_7 = _e21;
@@ -500,9 +500,9 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
         param_8 = _e22;
         param_9 = 1.6f;
         let _e23 = deckTransmission_u0028_vf3_u003b_vf3_u003b_f1_u003b((&param_7), (&param_8), (&param_9));
-        vis[0u] = mix(0.14f, 1f, _e23);
+        vis.x = mix(0.14f, 1f, _e23);
     }
-    let _e27 = (*radiance_1)[1u];
+    let _e27 = (*radiance_1).y;
     if (_e27 > 0f) {
         let _e29 = (*rel_1);
         param_10 = _e29;
@@ -510,7 +510,7 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
         param_11 = _e30;
         param_12 = 1.6f;
         let _e31 = deckTransmission_u0028_vf3_u003b_vf3_u003b_f1_u003b((&param_10), (&param_11), (&param_12));
-        vis[1u] = mix(0.14f, 1f, _e31);
+        vis.y = mix(0.14f, 1f, _e31);
     }
     let _e34 = vis;
     return _e34;
@@ -598,19 +598,19 @@ fn main_1() {
     let _e148 = campMetres_1;
     let _e149 = dpdy(_e148);
     footprint = max(length(_e146), length(_e149));
-    let _e153 = campMetres_1[0u];
+    let _e153 = campMetres_1.x;
     if (_e153 > 5f) {
-        let _e156 = campMetres_1[0u];
-        let _e159 = campMetres_1[1u];
+        let _e156 = campMetres_1.x;
+        let _e159 = campMetres_1.y;
         q = vec2<f32>((_e156 - 6f), _e159);
         let _e161 = q;
         radius = length((_e161 * vec2<f32>(1.06f, 0.91f)));
         let _e164 = radius;
-        let _e167 = q[0u];
-        let _e170 = q[1u];
+        let _e167 = q.x;
+        let _e170 = q.y;
         ring = (0.5f + (0.5f * sin(((_e164 * 151f) + (1.8f * sin(((_e167 * 24f) + (_e170 * 8f))))))));
-        let _e180 = q[1u];
-        let _e182 = q[0u];
+        let _e180 = q.y;
+        let _e182 = q.x;
         let _e185 = radius;
         split = abs(sin(((atan2(_e180, _e182) * 2.5f) + (3f * _e185))));
         let _e190 = ring;
@@ -618,15 +618,15 @@ fn main_1() {
         let _e197 = radius;
         let _e201 = diffuseColor_1;
         let _e203 = (_e201.xyz * ((0.82f + (0.26f * _e190)) - ((0.26f * (1f - smoothstep(0.015f, 0.09f, _e193))) * smoothstep(0.11f, 0.35f, _e197))));
-        diffuseColor_1[0u] = _e203.x;
-        diffuseColor_1[1u] = _e203.y;
-        diffuseColor_1[2u] = _e203.z;
+        diffuseColor_1.x = _e203.x;
+        diffuseColor_1.y = _e203.y;
+        diffuseColor_1.z = _e203.z;
     } else {
-        let _e211 = campMetres_1[0u];
+        let _e211 = campMetres_1.x;
         if (_e211 > 1.5f) {
-            let _e214 = campMetres_1[1u];
+            let _e214 = campMetres_1.y;
             along = _e214;
-            let _e216 = campMetres_1[0u];
+            let _e216 = campMetres_1.x;
             across = _e216;
             let _e217 = across;
             let _e219 = along;
@@ -638,7 +638,7 @@ fn main_1() {
             let _e238 = along;
             let _e241 = ridge;
             fine = sin((((881f * _e236) + (5f * _e238)) + (2f * _e241)));
-            let _e246 = campMetres_1[0u];
+            let _e246 = campMetres_1.x;
             strength = select(0.35f, 0.17f, (_e246 > 3.5f));
             let _e249 = strength;
             let _e250 = ridge;
@@ -646,20 +646,20 @@ fn main_1() {
             let _e256 = footprint;
             let _e261 = diffuseColor_1;
             let _e263 = (_e261.xyz * ((1f - (_e249 * smoothstep(0.16f, 1f, _e250))) + ((0.065f * _e254) * (1f - smoothstep(0.001f, 0.01f, _e256)))));
-            diffuseColor_1[0u] = _e263.x;
-            diffuseColor_1[1u] = _e263.y;
-            diffuseColor_1[2u] = _e263.z;
+            diffuseColor_1.x = _e263.x;
+            diffuseColor_1.y = _e263.y;
+            diffuseColor_1.z = _e263.z;
         } else {
             let _e270 = campMetres_1;
             thread = sin((_e270 * vec2<f32>(748f, 691f)));
-            let _e274 = thread[0u];
-            let _e277 = thread[1u];
+            let _e274 = thread.x;
+            let _e277 = thread.y;
             let _e279 = footprint;
             let _e284 = diffuseColor_1;
             let _e286 = (_e284.xyz * (1f - (((0.045f * _e274) * _e277) * (1f - smoothstep(0.001f, 0.007f, _e279)))));
-            diffuseColor_1[0u] = _e286.x;
-            diffuseColor_1[1u] = _e286.y;
-            diffuseColor_1[2u] = _e286.z;
+            diffuseColor_1.x = _e286.x;
+            diffuseColor_1.y = _e286.y;
+            diffuseColor_1.z = _e286.z;
         }
     }
     let _e294 = unnamed.roughness;
@@ -671,9 +671,9 @@ fn main_1() {
     let _e303 = unnamed.sceneWet;
     let _e306 = diffuseColor_1;
     let _e308 = (_e306.xyz * (1f - (0.25f * _e303)));
-    diffuseColor_1[0u] = _e308.x;
-    diffuseColor_1[1u] = _e308.y;
-    diffuseColor_1[2u] = _e308.z;
+    diffuseColor_1.x = _e308.x;
+    diffuseColor_1.y = _e308.y;
+    diffuseColor_1.z = _e308.z;
     let _e316 = unnamed.metalness;
     metalnessFactor = _e316;
     let _e317 = gl_FrontFacing_1;
@@ -697,9 +697,9 @@ fn main_1() {
     let _e339 = nonPerturbedNormal;
     let _e340 = dpdy(_e339);
     dxy = max(abs(_e337), abs(_e340));
-    let _e344 = dxy[0u];
-    let _e346 = dxy[1u];
-    let _e349 = dxy[2u];
+    let _e344 = dxy.x;
+    let _e346 = dxy.y;
+    let _e349 = dxy.z;
     geometryRoughness = max(max(_e344, _e346), _e349);
     let _e351 = roughnessFactor;
     material_4.roughness = max(_e351, 0.045f);
@@ -752,8 +752,8 @@ fn main_1() {
     let _e401 = dotNVms;
     let _e403 = textureSample(dfgLUT_image, dfgLUT_sampler, vec2<f32>(_e400, _e401));
     material_4.dfg = _e403.xy;
-    let _e408 = material_4.dfg[0u];
-    let _e411 = material_4.dfg[1u];
+    let _e408 = material_4.dfg.x;
+    let _e411 = material_4.dfg.y;
     EssMs = (_e408 + _e411);
     let _e414 = material_4.specularColorBlended;
     let _e415 = EssMs;
@@ -787,10 +787,10 @@ fn main_1() {
     let _e452 = param_19;
     directLight_1 = _e452;
     if true {
-        let _e454 = sceneBeam[0u];
+        let _e454 = sceneBeam.x;
         local_3 = _e454;
     } else {
-        let _e456 = sceneBeam[1u];
+        let _e456 = sceneBeam.y;
         local_3 = _e456;
     }
     let _e457 = local_3;
@@ -815,10 +815,10 @@ fn main_1() {
     let _e478 = param_21;
     directLight_1 = _e478;
     if false {
-        let _e480 = sceneBeam[0u];
+        let _e480 = sceneBeam.x;
         local_4 = _e480;
     } else {
-        let _e482 = sceneBeam[1u];
+        let _e482 = sceneBeam.y;
         local_4 = _e482;
     }
     let _e483 = local_4;
@@ -865,7 +865,7 @@ fn main_1() {
     param_26 = _e523;
     param_27 = mix(1.4f, 5f, sqrt(_e525));
     let _e528 = skyRadianceAt_u0028_vf2_u003b_f1_u003b((&param_26), (&param_27));
-    let _e531 = skyRay[1u];
+    let _e531 = skyRay.y;
     let _e535 = radiance_2;
     radiance_2 = (_e535 + ((_e528 * _e521) * mix(0.3f, 1f, smoothstep(-0.3f, 0.16f, _e531))));
     let _e537 = irradiance_5;
@@ -902,9 +902,9 @@ fn main_1() {
     let _e566 = totalSpecular;
     let _e568 = totalEmissiveRadiance;
     outgoingLight = ((_e565 + _e566) + _e568);
-    diffuseColor_1[3u] = 1f;
+    diffuseColor_1.w = 1f;
     let _e571 = outgoingLight;
-    let _e573 = diffuseColor_1[3u];
+    let _e573 = diffuseColor_1.w;
     pc_fragColor = vec4<f32>(_e571.x, _e571.y, _e571.z, _e573);
     let _e578 = pc_fragColor;
     let _e581 = unnamed.sceneFogColor;
@@ -912,9 +912,9 @@ fn main_1() {
     let _e585 = vViewPosition_1;
     let _e593 = unnamed.sceneStorage;
     let _e594 = (mix(_e578.xyz, _e581, vec3((1f - exp((-(_e583) * length(_e585)))))) * _e593);
-    pc_fragColor[0u] = _e594.x;
-    pc_fragColor[1u] = _e594.y;
-    pc_fragColor[2u] = _e594.z;
+    pc_fragColor.x = _e594.x;
+    pc_fragColor.y = _e594.y;
+    pc_fragColor.z = _e594.z;
     return;
 }
 
