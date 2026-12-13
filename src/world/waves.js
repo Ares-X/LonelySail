@@ -15,7 +15,7 @@ import { S } from '../voyage/state.js';
 
 /* ---------------- Waves (shared CPU/GPU model) ---------------- */
 const Waves = {
-  n: NW + ND, dir: [], k: [], L: [], om: [], phi0: [],
+  n: NW + ND, dir: [], bearing: [], k: [], L: [], om: [], phi0: [],
   A: new Float32Array(NW + ND), Q: new Float32Array(NW + ND), shape: new Float32Array(NW + ND),
   nearBand: [], nearBound: [], crossingBand: [], crestBand: [],
   uW: new Float32Array((NW + ND) * 4), uW2: new Float32Array((NW + ND) * 4),
@@ -72,8 +72,17 @@ const Waves = {
       this.crossingBand[i] = Math.exp(-.5 * (Math.log(L / 13) / .79) ** 2);
       this.crestBand[i] = smooth(1.8, 4.5, L) * (1 - smooth(22, 64, L));
       this.L[i] = L; this.k[i] = k; this.om[i] = Math.sqrt(9.81 * k) * (i < NW ? 1 : 1.0);
+      this.bearing[i] = a - this.windAng;
       this.dir[i] = [Math.sin(a), Math.cos(a)]; this.phi0[i] = i === SURGE_WAVE ? 0 : r() * TAU;
     }
+  },
+  // Swell and wind sea are laid out around the wind the voyage begins in, so a
+  // sailor heading into the wind also meets the sea. The baked ripples keep
+  // their tile and the surge takes its bearing from the shore when it starts.
+  aim(windAng) {
+    this.windAng = windAng; this.settled = false;
+    for (let i = 0; i < SURGE_WAVE; i++)
+      this.dir[i] = [Math.sin(windAng + this.bearing[i]), Math.cos(windAng + this.bearing[i])];
   },
   get breakingWind() { return Math.sqrt(Math.max(this.windSeaHeight - .015, 0) / .021); },
   get foamAmount() { return smooth(1.5, 7, this.breakingWind); },
@@ -100,7 +109,7 @@ const Waves = {
     const scale = targetHeight / Math.sqrt(8 * weightPower);
     this.steepness = immediate ? chop : lerp(this.steepness, chop, -Math.expm1(-dt / 5));
     let windPower = 0, swellPower = 0, compression = 0;
-    let setPower = 0, sumFourth = 0, boundCubic = 0;
+    let setPower = 0, setK = 0, sumFourth = 0, boundCubic = 0;
     for (let i = 0; i < this.n; i++) {
       if (i === SURGE_WAVE) continue;
       let target, growTime, decayTime;
@@ -126,7 +135,7 @@ const Waves = {
           : .28 * smooth(.42, .83, this.steepness) * smooth(.010, .083, ka);
         if (i >= SWELL_BANDS && i < WIND_SET_END) {
           const a2 = a*a;
-          setPower += a2; sumFourth += a2*a2; boundCubic += a2*a*this.shape[i];
+          setPower += a2; setK += a2*this.k[i]; sumFourth += a2*a2; boundCubic += a2*a*this.shape[i];
         }
         const power = a * a * (1 + 1.1348 * this.shape[i] ** 2);
         if (i < SWELL_BANDS) swellPower += power; else windPower += power;
@@ -135,8 +144,11 @@ const Waves = {
       }
     }
     if (compression > .92) for (let i = 0; i < NW; i++) this.Q[i] *= .92 / compression;
+    // The second-order Stokes wave of the set's mean wavenumber, k/2 on cos 2θ, carried by
+    // the leaning harmonic whose peak is 1.59. Its slope grows with the set's own steepness,
+    // so a gale sea keeps faces a boat can climb rather than walls.
+    this.setBound = setPower > 0 ? setK / setPower / (2 * 1.59) : 0;
     // Significant height is 4 × RMS displacement of the geometric spectrum.
-    this.setBound = (.24 + .73*smooth(.45, .83, this.steepness)) / (.35 + Math.sqrt(8*windPower));
     // Variance of the bound sum frequencies, including their overlap with each self harmonic.
     windPower += 1.1348 * this.setBound*(2*boundCubic + this.setBound*(2*setPower*setPower-sumFourth));
     this.windSeaHeight = Math.sqrt(8 * windPower);
