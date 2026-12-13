@@ -4,7 +4,7 @@
 
 ## 分支与发布
 
-- 从最新 `release/next` 开分支，PR 小而短命、目标 `release/next`。合并前先并入最新 `release/next` 再跑 `npm run check` 与 `npm run smoke:changed`（各自通过的两个 PR 合起来可能失败），并从实际界面验证改动的功能。用 `| tail` 截短输出时先 `set -o pipefail`，以末行“通过 X 项，失败 Y 项”为准。
+- 从最新 `release/next` 开分支，PR 小而短命、目标 `release/next`。`npm run check` 由 CI 在 PR 与 `release/next` 的合并结果上跑；本地只跑 CI 跑不了的、和改动有关的那部分，按[开发文档的检查分级](docs/development.md#按改动选择检查)：只改 Markdown 不跑本地检查，其余改动跑 `npm run smoke:changed`。规则集要求 PR 跟上 `release/next` 才能合并：并入后等 CI 变绿；只有并入时有冲突，或并入的改动碰到 `smoke:changed -- --list` 选中的同一批冒烟，才在本地重跑。改动的功能仍从实际界面验证。用 `| tail` 截短输出时先 `set -o pipefail`，以末行“通过 X 项，失败 Y 项”为准。
 - 生产发布把预生产一起验收过的改动组成一个大版本：从验收过的提交切 `release/<日期>`，跑 `npm run release:verify <sha>`，向 `main` 提发布 PR。发布分支不加提交，要补的修复先进 `release/next` 再重切，发布后删除分支。发布说明列出玩家可见变化、预生产验收结果和候选提交；更新记录写玩家看到的变化，开发日志写实现与验证，路线图写本批完成项与后续安排。
 - 需要真机证据（Windows 独显、iPhone）时用 `npm run lab` 自行调度局域网设备，不把“请作者测一下”当默认流程。
 - 在预生产验证网页入口和受影响的玩法；涉及存档时用测试账户验证升级与恢复，涉及离线版时从生成的 HTML 断网启动。交付时分别说明预生产和生产的实际版本。
