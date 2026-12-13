@@ -3,7 +3,7 @@ import { Activity } from '../voyage/activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { Boat } from '../vessels/boat-state.js';
+import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
@@ -30,7 +30,6 @@ import { HarbourContracts } from '../harbour/contracts.js';
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
 const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
 const distanceText = (m, precision=1) => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(precision) + ' 海里';
-const noGoAngle = ship => ship.squareRig ? .95 : .6;
 const harbourApproachRange=1800;
 // The frigate grounds in 3.72 m. Sound the centreline and both sides of a
 // turning ship, using the same seabed as the keel, including across 180°.
@@ -1467,4 +1466,4 @@ const Chart = {
   }
 };
 
-export { Chart, bearingText, courseTo, distanceText, noGoAngle, passageRoom };
+export { Chart, bearingText, courseTo, distanceText, passageRoom };
