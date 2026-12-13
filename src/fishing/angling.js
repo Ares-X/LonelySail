@@ -293,14 +293,21 @@ const Fishing = {
     this.shoals=shoals;
     this.school=this.aimedSchool();
   },
-  closestSchool(x,z) {
+  closestSchool(x,z,accept) {
     let closest=null, best=Infinity;
     for (const s of this.shoals) {
       if (s.source && (!Schools.list.includes(s.source) || s.source.k<=.06)) continue;
       const distance=Math.hypot(Globe.dx(s.x-x),s.z-z);
-      if (distance<best) { best=distance; closest=s; }
+      if (distance<best && (!accept || accept(s))) { best=distance; closest=s; }
     }
     return closest;
+  },
+  feedingSchool(pool) {
+    const school=this.school, eats=s=>pool.includes(s.species) || pool.includes(s.predator);
+    if (!school || eats(school)) return school;
+    const {x,z}=this.target;
+    // An adjacent school can feed without moving the physical target or its disturbance.
+    return this.closestSchool(x,z,s=>eats(s) && this.nearness(s)>0);
   },
   aimedSchool() {
     const p=this.castPoint();
@@ -506,6 +513,9 @@ const Fishing = {
     FishingEcology.disturb(school,.4*near);
     // Keep landing pressure with a matching school near the hook.
     fish.school=near>0 && (fish.species===school.species || fish.species===school.predator) ? school : null;
+    const feeding=this.take?.feedingSchool;
+    if (!fish.school && feeding && this.nearness(feeding)>0)
+      fish.school=this.closestSchool(this.target.x,this.target.z,s=>s===feeding);
     fish.bite.strikeDelay=Math.round(this.age*100)/100;
     this.tension=.45; this.stamina=1; this.strain=0; this.slack=0; this.tailPhase=this.pursuit?.beat ?? 0;
     this.rodLift=0; this.liftTarget=0;
@@ -577,14 +587,16 @@ const Fishing = {
     const chart=this.method==='bottom' ? {} : null;
     const hookBed=chart && fishingBedAt(this.target,undefined,chart);
     const {ground,conditions,pool,bedKind}=this.feedingWindow(hookBed), school=this.school;
-    const near=this.nearness(), radius=school ? Math.hypot(school.x-this.target.x,school.z-this.target.z)/school.radius : 0;
+    const near=this.nearness(), feeding=this.feedingSchool(pool) ?? school;
+    const feedingNear=feeding===school ? near : this.nearness(feeding);
+    const radius=feeding ? Math.hypot(feeding.x-this.target.x,feeding.z-this.target.z)/feeding.radius : 0;
     const edge=smooth(.12,.75,radius)*(1-smooth(1.1,2.15,radius));
     const motion=this.retrieveMotion;
     const depth=this.hookDepth, column=hookBed?.depth ?? this.waterColumn;
     // Probe value only; biological data establishes direction, not a game multiplier.
     const season=ground==='polar-drift' && chart?.site?.id==='charted-twin-ridge-glacier' &&
       bedKind==='sand' && depth>0 && Number.isFinite(S.wt) && S.wt>=0 ? seasonPhaseAt(S.wt) : 0;
-    const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion,depth,column,bedKind)*
+    const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,feeding,feedingNear,edge,motion,depth,column,bedKind)*
       (s.id==='european-plaice' ? 1+.15*season : 1),voyageRandom,pool);
     if (!species) { this.interest=0; return; }
     const length=lerp(...species.length,voyageRandom()**1.32), weight=species.mass*length**3*(.92+voyageRandom()*.16);
@@ -599,6 +611,7 @@ const Fishing = {
     const cross=school ? Math.cos(this.angle)*(this.target.x-school.x)-Math.sin(this.angle)*(this.target.z-school.z) : 0;
     const side=Math.abs(cross)>.12 ? -Math.sign(cross) : voyageRandom()<.5?-1:1;
     const take={species,length,weight,visualSeed:Math.floor(fishingSkinRandom()*4294967296),kind,side,elapsed:0,duration,window};
+    if (feeding!==school && (feeding.species===species || feeding.predator===species)) take.feedingSchool=feeding;
     if (this.method!=='lure') { this.take=take; return; }
     // Pursuit starts outside the lure's wake. Ambush feeders rise from below;
     // fast pelagics cut across it. Keep the same eligible individual through the strike.
@@ -760,9 +773,8 @@ const Fishing = {
     }
     FishingSound.play('bite');
   },
-  nearness() {
-    if (!this.school) return 0;
-    const s=this.school;
+  nearness(s=this.school) {
+    if (!s) return 0;
     return 1-smooth(s.radius*.55,s.radius*2.5,Math.hypot(s.x-this.target.x,s.z-this.target.z));
   },
   get lureStroke() {
