@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const {createHash} = require('node:crypto'), {EventEmitter} = require('node:events'), vm = require('node:vm');
 const {createRun, nextPass, start, settle, expire, cancel, complete, offlineMs} = require('./runs.cjs');
 
 const run = (id = 'r1') => createRun({id, devices:['razer', 'iphone'], scenarios:['calm', 'storm'], backends:['webgpu', 'webgl2'],
@@ -39,4 +41,106 @@ test('a late report cannot overwrite a timeout or cancellation', () => {
   assert.equal(pass.status, 'cancelled');
   assert.equal(expire([r], seen, offlineMs * 10).length, 0);
   assert.ok(complete(r));
+});
+
+
+test('the lab sends both devices the queued build bytes, even across an edit', async t => {
+  // Exercise the real route handler with ephemeral fixtures; do not listen or contact a device.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lonelysail-lab-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const hubDir = path.join(dir, 'tools', 'test-lab'), qa = path.join(dir, 'game.html');
+  const certDir = path.join(dir, 'output', 'test-lab', 'cert');
+  fs.mkdirSync(hubDir, {recursive:true}); fs.mkdirSync(certDir, {recursive:true});
+  for (const name of ['game-runner.js', 'lab.html']) fs.writeFileSync(path.join(hubDir, name), 'fixture');
+  for (const name of ['key.pem', 'cert-127.0.0.1.pem']) fs.writeFileSync(path.join(certDir, name), 'fixture, never a real key');
+  const html = marker => '<html><head></head><body>' + marker + '</body></html>';
+  const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+  let handler, tick, nonce = 0, head = 'fixture-A';
+  fs.writeFileSync(qa, html(head));
+  const stamp = new Date('2026-01-01T00:00:00Z');
+  fs.utimesSync(qa, stamp, stamp);
+  const localModule = {exports:{}};
+  const stubs = {
+    'node:https':{createServer(_options, serve){ handler = serve; return {listen(){}}; }},
+    'node:child_process':{execFileSync(_tool, args){ return args.at(-1) === 'HEAD' ? head : ''; }},
+    '../gpu-lock.cjs':{tryGpuLock:() => ({release(){}})},
+    '../performance-baseline.cjs':{},
+    '../performance-scenes.cjs':{captureSeed:31415, scenarios:{calm:{query:'scene=calm'}},
+      seedGame(){},installFrameCapture(){},startFrameCapture(){},finishFrameCapture(){}},
+    './devices.json':{}, './runs.cjs':require('./runs.cjs'),
+    [path.join(dir, 'tools', 'qa-build.cjs')]:{qaGamePath:() => qa}
+  };
+  const importFixture = name => Object.hasOwn(stubs, name) ? stubs[name] : require(name);
+  importFixture.main = localModule;
+  const math = Object.create(Math);
+  math.random = () => ++nonce / 7;
+  const context = vm.createContext({
+    require:importFixture, module:localModule, __dirname:hubDir, URL, URLSearchParams, Buffer, Math:math,
+    process:{env:{LAB_HOST:'127.0.0.1', LAB_ON_CONNECT:'off', LAB_GAME_ROOT:dir}},
+    setInterval(fn){ tick = fn; }
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'hub.cjs'), 'utf8'), context);
+  const retained = () => vm.runInContext('snapshots.size', context);
+  async function visit(url, data, expectedStatus=200) {
+    const req = new EventEmitter(); req.url = url; req.method = data === undefined ? 'GET' : 'POST';
+    let code, bytes;
+    const done = handler(req, {writeHead(status){ code = status; }, end(body){ bytes = body; }});
+    if (data !== undefined) { req.emit('data', JSON.stringify(data)); req.emit('end'); }
+    await done;
+    assert.equal(code, expectedStatus, String(bytes));
+    return bytes;
+  }
+  const runFor = async devices => JSON.parse(await visit('/lab/runs', {devices, scenarios:['calm'], backends:['webgpu'], seconds:10}));
+  const jobFor = async device => JSON.parse(await visit('/lab/hello', {device})).job.url;
+
+  const a = await runFor(['early', 'late']), early = await jobFor('early'), first = await visit(early);
+  assert.match(String(first), /fixture-A/);
+  head = 'fixture-B';
+  const changeStamp = new Date(stamp.getTime() + 1000);
+  const rebuild = (marker, time) => {
+    head = marker;
+    fs.writeFileSync(qa + '.new', html(head)); fs.utimesSync(qa + '.new', time, time); fs.renameSync(qa + '.new', qa);
+  };
+  rebuild('fixture-B', changeStamp);
+  const b = await runFor(['next']), late = await jobFor('late');
+  const delayed = await visit(late), reload = await visit(early), next = await visit(await jobFor('next'));
+  t.diagnostic('A first/late/reload: ' + [first, delayed, reload].map(digest).join(' ') + '; next B: ' + digest(next));
+  assert.match(String(next), /fixture-B/, 'a separate run must pick up the new worktree');
+  assert.deepEqual(delayed, first, 'a later device must get the bytes its run queued');
+  assert.deepEqual(reload, first);
+  assert.deepEqual(await visit('/game'), next, 'manual browsing without a run still uses the current worktree');
+  await visit('/game?lab=not-a-queued-run', undefined, 404);
+  const c = await runFor(['same-build']), shared = await jobFor('same-build');
+  assert.equal(retained(), 2, 'two active builds, shared by all runs of those bytes');
+  assert.deepEqual(await visit(shared), next);
+  for (const [id, expected, bytes] of [[a.id, 'fixture-A', first], [b.id, 'fixture-B', next]]) {
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, 'output', 'test-lab', id, 'result.json')));
+    const report = JSON.parse(await visit('/lab/runs/' + id));
+    const exact = {head:expected, raw:digest(html(expected)), served:digest(bytes)};
+    for (const build of [saved.build, report.build, ...report.passes.map(p => p.build)])
+      assert.deepEqual({head:build.head, raw:build.gameSha256, served:build.servedGameSha256}, exact);
+  }
+  rebuild('fixture-C', changeStamp);
+  await visit('/lab/runs', {devices:['rejected'], scenarios:['calm'], backends:null, seconds:10}, 400);
+  assert.equal(retained(), 2, 'a rejected queue request must not retain the new build');
+  assert.match(String(await visit('/game')), /fixture-C/, 'same timestamp with a replaced file is still a new build');
+  assert.deepEqual(await visit(late), first);
+
+  const report = (run, pass) => visit('/lab/report', {run, pass, status:'blocked', step:'fixture'});
+  await report(a.id, 0); tick();
+  assert.deepEqual(await visit(early), first, 'a retry while another device is active keeps the same bytes');
+  assert.equal(retained(), 2);
+  await report(a.id, 1); tick();
+  assert.equal(retained(), 1, 'an unreferenced snapshot is released when its result is saved');
+  await visit(late, undefined, 410);
+  const receipt = JSON.parse(fs.readFileSync(path.join(dir, 'output', 'test-lab', a.id, 'result.json')));
+  assert.equal(receipt.complete, true);
+  assert.equal(receipt.build.servedGameSha256, digest(first));
+  await visit('/lab/runs/' + b.id + '/stop', {});
+  assert.equal(retained(), 1, 'another unfinished run still uses this build');
+  assert.deepEqual(await visit(shared), next);
+  await visit('/lab/runs/' + c.id + '/stop', {});
+  assert.equal(retained(), 0, 'no finished run keeps its game bytes');
+  await visit(shared, undefined, 410);
+  t.diagnostic('live snapshot count after shared runs finish: ' + retained());
 });
