@@ -1579,7 +1579,9 @@ struct OceanInput {
     @location(0) vPastCompression: vec2<f32>,
 }
 
-fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
+// `trench` is a literal at each entry, so a compiler that inlines it drops the reef temple's trench from the plain entries.
+// That trench alone is a third of the shader, and FXC under WebGL2 on Windows did not finish the whole in 89 s (#611).
+fn shadeOceanSurface(input: OceanInput, trench: bool) -> vec4<f32> {
     let vWorld_1 = input.vWorld;
     let vXZ_1 = input.vXZ;
     let vH_1 = input.vH;
@@ -4109,29 +4111,31 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         body = mix(body, glacial * downLight, vec3(farSea.w * 0.93f));
         sss = mix(sss, sss * vec3<f32>(0.72f, 1.22f, 1.62f), vec3(farSea.w));
     }
-    let uTempleVisValue = (unnamed.uTempleVis > 0f);
-    conditionCloseToTemple = uTempleVisValue;
-    if uTempleVisValue {
-        conditionCloseToTemple = (distance(vWorld_1.xz, unnamed.uTempleXZ) < 76f);
-    }
-    let phiNearTempleFootprint = conditionCloseToTemple;
-    let nVValue = NV;
-    if (phiNearTempleFootprint && (nVValue > 0.1f)) {
-        localReefTempleOffset = vWorld_1.xz - unnamed.uTempleXZ;
-        ray_8 = refract(-V, normalize(mix(vec3<f32>(0f, 1f, 0f), N, vec3(0.7f))), 0.75f);
-        trenchRadianceRo = vec3<f32>(localReefTempleOffset.x, vWorld_1.y, localReefTempleOffset.y);
-        trenchRadianceRd = ray_8;
-        trenchRadianceTime = unnamed.uWorldT;
-        trenchRadianceDaylight = unnamed.uTrenchDay;
-        trenchRadianceWeather = unnamed.uElderWeather;
-        let trenchRadianceSample = trenchRadiance(trenchRadianceRo, trenchRadianceRd, trenchRadianceTime, trenchRadianceDaylight,
-            trenchRadianceWeather, &trenchRadianceVisibility, &trenchRadianceTravel);
-        clarity = trenchRadianceVisibility;
-        travel = trenchRadianceTravel;
-        bed_4 = trenchRadianceSample;
-        tr = clarity * unnamed.uTempleVis * (1f - smoothstep(49f, 76f, length(localReefTempleOffset))) * smoothstep(0.1f, 0.55f, NV);
-        body = mix(body, bed_4, vec3(tr));
-        sss = sss * (1f - tr * 0.74f);
+    if trench {
+        let uTempleVisValue = (unnamed.uTempleVis > 0f);
+        conditionCloseToTemple = uTempleVisValue;
+        if uTempleVisValue {
+            conditionCloseToTemple = (distance(vWorld_1.xz, unnamed.uTempleXZ) < 76f);
+        }
+        let phiNearTempleFootprint = conditionCloseToTemple;
+        let nVValue = NV;
+        if (phiNearTempleFootprint && (nVValue > 0.1f)) {
+            localReefTempleOffset = vWorld_1.xz - unnamed.uTempleXZ;
+            ray_8 = refract(-V, normalize(mix(vec3<f32>(0f, 1f, 0f), N, vec3(0.7f))), 0.75f);
+            trenchRadianceRo = vec3<f32>(localReefTempleOffset.x, vWorld_1.y, localReefTempleOffset.y);
+            trenchRadianceRd = ray_8;
+            trenchRadianceTime = unnamed.uWorldT;
+            trenchRadianceDaylight = unnamed.uTrenchDay;
+            trenchRadianceWeather = unnamed.uElderWeather;
+            let trenchRadianceSample = trenchRadiance(trenchRadianceRo, trenchRadianceRd, trenchRadianceTime, trenchRadianceDaylight,
+                trenchRadianceWeather, &trenchRadianceVisibility, &trenchRadianceTravel);
+            clarity = trenchRadianceVisibility;
+            travel = trenchRadianceTravel;
+            bed_4 = trenchRadianceSample;
+            tr = clarity * unnamed.uTempleVis * (1f - smoothstep(49f, 76f, length(localReefTempleOffset))) * smoothstep(0.1f, 0.55f, NV);
+            body = mix(body, bed_4, vec3(tr));
+            sss = sss * (1f - tr * 0.74f);
+        }
     }
     // Each submerged back follows the same fish as the feeding formation above the film.
     shoalInk = 0f;
@@ -4637,16 +4641,30 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
 
 @fragment
 fn waterColor(input: OceanInput) -> @location(0) vec4<f32> {
-    return shadeOceanSurface(input);
+    return shadeOceanSurface(input, false);
 }
 
-// The WebGL2 translation uses main alone. A single-sample target must still
-// reject the hull here, while a multisampled one rejects it during resolve.
 @fragment
-fn main(input: OceanInput) -> @location(0) vec4<f32> {
-    let color = shadeOceanSurface(input);
+fn waterColorTemple(input: OceanInput) -> @location(0) vec4<f32> {
+    return shadeOceanSurface(input, true);
+}
+
+// The WebGL2 translation uses main or mainTemple alone. A single-sample target must still
+// reject the hull here, while a multisampled one rejects it during resolve.
+fn clipHull(color: vec4<f32>) -> vec4<f32> {
     if (unnamed.uSeaImage == 0f && color.a < 0f) {
         discard;
     }
     return color;
+}
+
+@fragment
+fn main(input: OceanInput) -> @location(0) vec4<f32> {
+    return clipHull(shadeOceanSurface(input, false));
+}
+
+// The programs drawn near the reef temple, compiled after the first frame (src/render/startup.js).
+@fragment
+fn mainTemple(input: OceanInput) -> @location(0) vec4<f32> {
+    return clipHull(shadeOceanSurface(input, true));
 }
