@@ -99,7 +99,10 @@ jobs:
           path: .git/lonelysail-assets
           key: formal-assets-${{ hashFiles('assets.lock.json') }}
           restore-keys: formal-assets-
+      # On a pull request, the WebGL2 compile check runs only when one of its inputs changed; pushes run it always.
       - if: steps.scope.outputs.markdown != 'true'
+        env:
+          CHECK_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: npm run check
       - name: Smoke the affected standalone Wiki
         if: github.event_name == 'pull_request' && steps.scope.outputs.markdown != 'true'
