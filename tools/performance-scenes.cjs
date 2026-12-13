@@ -11,6 +11,8 @@ const scenarios = {
   'golden-harbour': {query:'practice&nostart',action:'home-landing',focused:true},
   calm: {query:'practice&scene=02'},
   storm: {query:'practice&scene=04'},
+  // Dense fog; as "fog-night" (tools/webgpu/ab.cjs) the lantern is lit, which is what the fog's lamplight costs.
+  fog: {query:'practice&scene=05'},
   // The storm course at 23:00: the heaviest frame the render work is judged on.
   'storm-night': {query:'practice&scene=04',action:'night',focused:true},
   'glass-lagoon': {query:'practice&scene=glass-lagoon'},

@@ -10,6 +10,7 @@ const {locales} = require('./website-locales.cjs');
 const {passages} = require('./website-passages.cjs');
 const albumTracks = require('../website/ost-tracks.json');
 const albumCues = require('../website/ost-cues.json');
+const {readChestAssets} = require('./harbour-chest-textures.cjs');
 const {assetReader, prepareAssets} = require('./prepare-assets.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -17,7 +18,7 @@ const read = name => fs.readFileSync(path.join(root, 'website', name), 'utf8');
 const official = 'https://wiki.lonelysail.app/';
 const game = 'https://lonelysail.app/';
 const images = {
-  '':passages[0].poster, guide:'assets/discover/glass-lagoon.webp',
+  '':passages[0].poster, guide:'assets/discover/glass-lagoon.webp', lore:'assets/discover/moon-arch.webp',
   journal:'assets/ui/port-office.webp', changelog:'assets/discover/moon-arch.webp',
   roadmap:'assets/discover/aurora-sailing.webp', ost:'assets/discover/moon-arch.webp'
 };
@@ -87,11 +88,16 @@ function renderAlbum(locale, page, covers, audio, cues) {
     const label = prefix => escapeText(prefix + track.title + (chinese ? '（' + track.titleZh + '）' : ''));
     const thumb = !covers ? '' : '<img class="album-thumb" src="' + escapeText(covers.tracks[track.motif ?? track.id]) +
       '" alt="" width="54" height="54" loading="lazy" decoding="async">';
-    const lyrics = track.lyrics
-      ? '<details class="album-lyrics"><summary>' + escapeText(album.lyricsLabel) + '</summary><div lang="en">' +
-        track.lyrics.map(stanza => '<p>' + escapeText(stanza).replaceAll('\n', '<br>') + '</p>').join('') + '</div></details>'
-      : track.kind === 'vocal' ? '<p class="album-lyrics-missing">' +
-        escapeText(cues[track.id] ? album.syncedLyricsAvailable : album.lyricsMissing) + '</p>' : '';
+    // Transcripts can be read even when the matching recording is not configured.
+    const transcript = albumCues[track.id]?.cues;
+    const lyricBody = track.lyrics
+      ? '<div lang="en">' + track.lyrics.map(stanza => '<p>' + escapeText(stanza).replaceAll('\n', '<br>') + '</p>').join('') + '</div>'
+      : transcript ? '<div>' + transcript.map(({en, zh}) => '<p><span lang="en">' + escapeText(en) +
+        '</span>' + (chinese ? '<br><span lang="zh-Hans">' + escapeText(zh) + '</span>' : '') + '</p>').join('') + '</div>' : '';
+    const lyrics = lyricBody
+      ? '<details class="album-lyrics"><summary>' + escapeText(chinese && !track.lyrics ? album.bilingualLyricsLabel : album.lyricsLabel) +
+        '</summary>' + lyricBody + '</details>'
+      : track.kind === 'vocal' ? '<p class="album-lyrics-missing">' + escapeText(album.lyricsMissing) + '</p>' : '';
     const play = !audio ? '' : '<button class="album-play" type="button" hidden aria-controls="album-player" aria-label="' +
       label(album.playLabel) + '" data-track-id="' + escapeText(track.id) +
       '" data-track-audio="' + escapeText(audio[track.id]) + '" data-track-name="' + original +
@@ -136,7 +142,7 @@ function renderAlbum(locale, page, covers, audio, cues) {
     '<div class="album-current-lyrics" role="region" aria-label="' + escapeText(album.syncedLyrics) +
     '" aria-live="off" hidden data-album-lyrics' + (locale.lang === 'zh-CN' ? ' data-translation' : '') + '>' +
     '<div class="album-cue-reserve" aria-hidden="true" data-album-cue-reserve></div><div class="album-cue-active" data-album-cue></div></div>' +
-    '<audio controls preload="none" aria-label="' +
+    '<audio controls preload="auto" aria-label="' +
     escapeText(album.playerLabel) + '"></audio>' + modeToggle +
     '<button class="album-player-close" type="button" data-album-close aria-label="' + escapeText(album.closeLabel) + '">' +
     icon('M6 6l12 12M18 6 6 18') + '</button><p class="album-player-status" role="status"></p></div>' +
@@ -148,7 +154,7 @@ function renderAlbum(locale, page, covers, audio, cues) {
 function websiteFiles(preview = false, observerBundle = bundleObserver()) {
   const files = new Map();
   const media = new Map();
-  const readAsset = assetReader(root);
+  const readAsset = readChestAssets(assetReader(root));
   const covers = ostCovers();
   const audio = ostAudio();
   const cues = ostCues(albumCues, audio);

@@ -94,6 +94,7 @@ const State = {
   // Casters into a shadow map: polygonOffset(1.5, 2).
   caster:renderState({depth:'less-equal', write:true, bias:{constant:2, slope:1.5}}),
   // The land: its depth first (no colour), and the relief patches, which cull the back face.
+  depthEqual:renderState({depth:'equal'}),
   depthOnly:renderState({depth:'less-equal', write:true, colorMask:0}),
   opaqueCulled:renderState({depth:'less-equal', write:true, cull:'back'}),
   depthOnlyCulled:renderState({depth:'less-equal', write:true, cull:'back', colorMask:0}),

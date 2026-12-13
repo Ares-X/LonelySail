@@ -1113,7 +1113,7 @@ const FishingVisual = {
     setU(P,'uMoonlight',Sky.moonCol);setU(P,'uAmbient',Sky.ambTop);setU(P,'uLower',Sky.ambBot);
     setU(P,'uDensity',Weather.cur.fog);setU(P,'uFog',Sky.fogCol);
     setU(P,'uSeaTint',mix3(scale3(Sky.ambTop,.26),Weather.cur.water,.32));
-    const lamp=M4.xform(Boat.model,vessel.lantern);setU(P,'uLamp',[...lamp,S.lanternOn]);
+    const lamp=M4.xform(Boat.model,vessel.attach['lamp.stern'].at);setU(P,'uLamp',[...lamp,S.lanternOn]);
     const draw=(mesh,pos,yaw,pitch,roll,scale,kind,pose,pattern=0,count=mesh.count)=>{
       const model=M4.trs(pos,yaw,pitch,roll);
       for(let j=0;j<12;j++)model[j]*=scale;
