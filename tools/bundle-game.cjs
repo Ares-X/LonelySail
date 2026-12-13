@@ -28,7 +28,8 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
       loader: {'.wgsl': 'text'},
       define: {
         STORY_CONTENT: JSON.stringify(storyContent({test: diagnostics})),
-        'globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__': String(diagnostics===true)
+        'globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__': String(diagnostics===true),
+        CAPE_SHORE_QA: String(diagnostics===true)
       },
       minify: true,
       legalComments: 'eof',

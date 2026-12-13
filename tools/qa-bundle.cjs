@@ -28,9 +28,14 @@ module.exports = function bundleDiagnostics(copy, options) {
   const entry = [
     'import "./src/story/preview.js";', // before the game boots and starts the story runner
     'import "./src/game-entry.js";',
+    'import {createCapeHalfRoom,capeHalfRoomCollector} from "./src/render/cape-half-room-native.js";',
+    'import {installCapeShore} from '+JSON.stringify(path.join(__dirname,'cape-shore-preview.mjs'))+';',
+    'import {installCapePainter} from '+JSON.stringify(path.join(__dirname,'cape-visual/present.mjs'))+';',
     ...modules.map((file, i) => 'import {browserProbeBindings as probe' + i + '} from "./src/' + file + '";'),
     'const diagnostics=Object.create(null);',
     ...modules.map((_, i) => 'Object.defineProperties(diagnostics,probe' + i + ');'),
+    'const capeShore = installCapeShore(diagnostics);',
+    'if (capeShore) { capeShore.bindNative(createCapeHalfRoom,capeHalfRoomCollector); Object.defineProperty(diagnostics,"capeShore",{value:capeShore}); const capeArt=installCapePainter(diagnostics,capeShore); if (capeArt) Object.defineProperty(diagnostics,"capeArt",{value:capeArt}); }',
     'Object.defineProperty(window,"sailQA",{value:Object.freeze(diagnostics)});'
   ].join('\n');
   const {entryPoints, ...shared} = options;

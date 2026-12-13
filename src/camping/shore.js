@@ -1,3 +1,4 @@
+/* global CAPE_SHORE_QA */
 import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -27,6 +28,7 @@ import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 import { underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
+
 import {
   canToggleWatchroom, harbourInteriorPreview, startWatchroom, stepWatchroom, stopWatchroom,
   toggleWatchroom, watchroomBlocksStep, watchroomFootY, watchroomMode
@@ -45,6 +47,7 @@ function syncWatchroomDoor(shore) {
 }
 
 // The ship remains under Anchorage.restrain while the player walks in chart metres.
+const capeQA=typeof CAPE_SHORE_QA!=='undefined'&&CAPE_SHORE_QA;
 const CampShore = {
   active:false, seated:false, site:PineCampSite, player:null, anchor:null,
   motion:matchMedia('(prefers-reduced-motion: reduce)'),
@@ -54,7 +57,7 @@ const CampShore = {
     this.controls=byId('shore-controls'); this.seatButton=byId('shore-seat');
     bindShoreButtonTouches(this.controls);
     this.landButton.onclick=()=>this.land();
-    byId('shore-return').onclick=()=>this.returnToBoat();
+    byId('shore-return').onclick=()=>this.returnToBoat(true);
     byId('shore-help').onclick=()=>UI.togglePanel('help');
     this.seatButton.onclick=()=>this.toggleSeat();
     if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) {
@@ -95,6 +98,7 @@ const CampShore = {
   canLand() {
     const point=Anchorage.point;
     return !this.active && point && this.nearWater(point,25) && this.idle() &&
+      (!capeQA || !this.cape || this.cape.accepts(point,Boat.ship)) &&
       Boat.area<=.08 && Math.hypot(Boat.u,Boat.v)<=.72 &&
       Anchorage.contains(point,Weather.absX(),Weather.absZ()) &&
       !Anchorage.exposed(point);
@@ -104,7 +108,7 @@ const CampShore = {
     const point=Anchorage.point;
     const can=!!(point && this.canLand());
     if (this.landButton.hidden===can) this.landButton.hidden=!can;
-    const nearby=!point && underway && this.nearWater({x:Weather.absX(),z:Weather.absZ()},72) && this.idle();
+    const nearby=(!capeQA || !this.cape) && !point && underway && this.nearWater({x:Weather.absX(),z:Weather.absZ()},72) && this.idle();
     if (this.approach.hidden===nearby) this.approach.hidden=!nearby;
   },
   land() {
@@ -114,28 +118,34 @@ const CampShore = {
     this.active=true; this.anchor=anchor; this.ship=Boat.ship;
     this.player={...this.site.landing}; this.seated=false; this.stride=0; this.gaitAmount=0; this.bob=0;
     this.stepDistance=0; this.rightStep=false;
-    const target=this.site.world(1.3,-.7);
+    const cape=capeQA && this.cape;
+    const target=cape ? this.site.look : this.site.world(1.3,-.7);
     this.face(target,-.12);
-    if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) startWatchroom(this.site,this.player,this.yaw);
+    if (!cape && globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) startWatchroom(this.site,this.player,this.yaw);
     this.crossing=this.motion.matches ? null :
       {x:Cam.pos[0]+Waves.originX,y:Cam.pos[1],z:Cam.pos[2]+Waves.originZ,t:0};
     for (const code of Object.keys(Keys)) if (Keys[code]) this.releasedOnBoat.add(code);
     closeDeckTools(); resetInput(); Cam.glanceUntil=0;
     document.documentElement.toggleAttribute('data-ashore',true);
     this.controls.hidden=false;
-    CampLife.enter(this.site);
-    StoryEvents.emit('camp',this.site.id);
+    if (cape) cape.enter(this);
+    else {
+      CampLife.enter(this.site);
+      StoryEvents.emit('camp',this.site.id);
+    }
     this.syncLanding(); this.syncSeat();
-    if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) syncWatchroomDoor(this);
+    if (!cape && globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) syncWatchroomDoor(this);
     Cam.update(0);
     canvas.focus({preventScroll:true});
     Anchorage.save();
     return true;
   },
-  returnToBoat() {
-    if (!this.active) return false;
+  returnToBoat(fromControl=false) {
+    if (!this.active || capeQA && this.cape && fromControl && !this.cape.canReturn(this)) return false;
     for (const key of this.held) this.releasedOnBoat.add(key);
-    CampLife.leave(); CampAudio.leave(); resetInput();
+    if (capeQA && this.cape) this.cape.leave();
+    else { CampLife.leave(); CampAudio.leave(); }
+    resetInput();
     this.active=false; this.player=this.anchor=this.ship=this.crossing=null; this.seated=false;
     if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) { stopWatchroom(); syncWatchroomDoor(this); }
     document.documentElement.removeAttribute('data-ashore');
@@ -162,12 +172,13 @@ const CampShore = {
     this.pitch=clamp(this.pitch-dy*.0035,-1.2,1.15);
   },
   syncSeat() {
+    if (capeQA && this.cape) return;
     const near=this.distanceTo(-1.3,2.25)<=2.4;
     if (this.seatButton.hidden===near) this.seatButton.hidden=!near;
     setReadout(this.seatButton,this.seated?'起身':'坐在木凳上');
   },
   toggleSeat() {
-    if (!this.active || this.distanceTo(-1.3,2.25)>2.4) return;
+    if (!this.active || capeQA && this.cape || this.distanceTo(-1.3,2.25)>2.4) return;
     this.seated=!this.seated; this.resetMovement();
     this.bob=this.gaitAmount=0;
     if (this.seated) { this.player=this.site.world(-1.3,2.25); this.face(this.site.fire,-.27); }
@@ -193,16 +204,22 @@ const CampShore = {
     if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.code)) {
       this.held.add(e.code); e.preventDefault();
     }
-    if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode && e.code==='KeyE' && !e.repeat) {
-      e.preventDefault(); useWatchroomDoor(this);
+    if (e.code==='KeyE' && !e.repeat) {
+      if (capeQA && this.cape) { if (this.cape.toggle()) e.preventDefault(); }
+      else if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) {
+        e.preventDefault(); useWatchroomDoor(this);
+      }
     }
-    if (e.code==='Escape' && !e.repeat) { e.preventDefault(); this.returnToBoat(); }
+    if (e.code==='Escape' && !e.repeat) { e.preventDefault(); this.returnToBoat(true); }
     return true;
   },
   releaseKey(code) {
     this.held.delete(code); this.releasedOnBoat.delete(code);
   },
   walk(dx,dz) {
+    if (capeQA && this.cape) {
+      this.player=this.cape.step(this.player,dx,dz); return;
+    }
     const p=this.site.local(this.player.x+dx,this.player.z+dz);
     p.u=clamp(p.u,-10,10); p.v=clamp(p.v,-9,8);
     const r=Math.hypot(p.u,p.v);
@@ -250,14 +267,17 @@ const CampShore = {
       this.syncSeat();
     }
     advanceShoreGait(this,this.crossing?0:distance,viewDt,this.motion.matches);
-    if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) {
-      stepWatchroom(this.site,this.player,this.yaw,distance>1e-5,viewDt);
-      syncWatchroomDoor(this);
-    }
-    CampLife.update(dt);
-    if(footfall) {
-      const {wetness,sand}=CampLife.sample().listener;
-      CampAudio.step(this.rightStep,Math.min(1,length),wetness,sand);
+    if (capeQA && this.cape) this.cape.update(this,viewDt);
+    else {
+      if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) {
+        stepWatchroom(this.site,this.player,this.yaw,distance>1e-5,viewDt);
+        syncWatchroomDoor(this);
+      }
+      CampLife.update(dt);
+      if(footfall) {
+        const {wetness,sand}=CampLife.sample().listener;
+        CampAudio.step(this.rightStep,Math.min(1,length),wetness,sand);
+      }
     }
   },
   camera(cam) {
@@ -266,7 +286,7 @@ const CampShore = {
     const ground=this.site.ground(uv.u,uv.v);
     let y=(globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode?watchroomFootY(uv.u,uv.v,ground):ground)+(this.seated?1.03:1.59)+this.bob;
     const roof=CampLife.roof;
-    if (uv.u>roof.uMin-.4 && uv.u<roof.uMax+.4 && uv.v>roof.vMin-.4 && uv.v<roof.vMax+.4) {
+    if ((!capeQA || !this.cape) && uv.u>roof.uMin-.4 && uv.u<roof.uMax+.4 && uv.v>roof.vMin-.4 && uv.v<roof.vMax+.4) {
       // Duck under the low rear edge, including the sag in the middle of the canvas.
       const t=clamp((uv.v-roof.vMin)/(roof.vMax-roof.vMin),0,1);
       const [front,back]=CampLife.sample().roofHeights;
@@ -282,6 +302,7 @@ const CampShore = {
     const level=Math.cos(this.pitch);
     cam.pos=[x,y,z]; cam.dir=[Math.sin(this.yaw)*level,Math.sin(this.pitch),Math.cos(this.yaw)*level];
     cam.tgt=add3(cam.pos,cam.dir); cam.up=[0,1,0]; cam.fov=65*Math.PI/180;
+    if (capeQA && this.cape) this.cape.frameView(cam);
   }
 };
 

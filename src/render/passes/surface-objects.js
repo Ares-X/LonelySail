@@ -1,3 +1,4 @@
+/* global CAPE_SHORE_QA */
 import { Activity } from '../../voyage/activity.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, tabletSite } from '../../world/geography.js';
@@ -321,6 +322,7 @@ function drawNavigationLights(W, lights, lanternPos) {
         drawPoints(P,fullscreen,State.additiveTested,0,1);
         continue;
       }
+      if (typeof CAPE_SHORE_QA!=='undefined' && CAPE_SHORE_QA && L.capeDark) continue;
       const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
       const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
       setU(P,'uP',add3(gp,scale3(towardEye,1.4)));

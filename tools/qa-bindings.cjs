@@ -47,6 +47,7 @@ module.exports = {
   "render/frame.js": "wildlifeFrameTime",
   "render/gpu.js": "State beginCommands beginPass bindBlock canTimeFrames draw endPass makeMesh makeTarget makeTexture program setU submitCommands timeNextFrame withCommands",
   "render/harbour-pass.js": "drawHarbourPass",
+  "render/harbour-scene.js": "HarbourScene",
   "render/harbour-interior-2d.js": "paintHarbourInterior2D",
   "render/passes/apparitions.js": "ElderGaze",
   "render/passes/atmosphere.js": "drawSpindrift updateShowerAtlas updateSkyReflection",
