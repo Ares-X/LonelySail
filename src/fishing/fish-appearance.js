@@ -166,6 +166,13 @@ export const fishBodySilhouette={
                [-.232,.026],[-.251,.016],[-.274,.008],[-.289,-.006]]],
     ],
   },
+  // Redspotted grouper: a long single dorsal with a rounded soft rear lobe.
+  grouper:{
+    medianFins:[[1,.149,[[.235,-.005],[.215,.022],[.200,.064],[.181,.105],[.164,.079],
+      [.145,.110],[.123,.083],[.104,.096],[.079,.073],[.052,.090],[.023,.059],
+      [-.021,.051],[-.065,.044],[-.107,.054],[-.153,.071],[-.203,.071],
+      [-.252,.050],[-.293,.023],[-.323,-.004]]]],
+  },
   // Black seabream: continuous spiny-to-soft dorsal with a low joining saddle.
   'black-bream':{
     medianFins:[[1,.110,[[.202,-.005],[.186,.017],[.169,.051],[.148,.082],[.132,.066],
