@@ -15,7 +15,7 @@ import { RigStrain } from '../../vessels/rig-strain.js';
 import { waterplanes } from '../../vessels/hull-dynamics.js';
 import { PR } from '../programs.js';
 import { vessel } from '../scene-resources.js';
-import { reflectionTex, shadowFBO, shadowSize, shadowTex, worksFBO } from '../static-targets.js';
+import { lanternShadowFBO, reflectionTex, shadowFBO, shadowSize, shadowTex, worksFBO } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
@@ -243,6 +243,18 @@ function drawVesselShadow(timer) {
   return lightVP;
 }
 
+// The vessel as her lantern sees her, looking from the wick at the rig: what the lit fog reads her shadow from.
+function drawLanternShadow(lantern) {
+  const rig=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z];
+  const lanternVP=M4.mul(M4.persp(2.2,1,.3,80),M4.lookAt(lantern,rig,[0,1,0]));
+  beginPass(lanternShadowFBO,{depth:1,label:'lantern shadow'});
+  const caster=PR.shadow;
+  setU(caster,'uVP',lanternVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',vesselAnimationTime(S.t));
+  drawVessel(caster,vessel,Boat,false,State.caster);
+  endPass();
+  return lanternVP;
+}
+
 let overboardBody;
 function drawOverboardSailor(P) {
   const crew=VoyageSurvival.swimmer;
@@ -265,7 +277,7 @@ function drawOverboardSailor(P) {
   draw(P,overboardBody,State.opaque);
 }
 
-export { boatCommon, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, dryWash, vesselAnimationTime };
+export { boatCommon, drawLanternShadow, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, dryWash, vesselAnimationTime };
 
 // The harbour works and lighthouses near the camera take the second shadow
 // layer. The fit follows the nearest group and holds the vessel while it lies
