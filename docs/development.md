@@ -122,10 +122,13 @@ Agent 自己调度：
 ```bash
 npm run lab -- devices
 npm run lab -- run --device all --scenario calm,storm --backend webgpu,webgl2 --seconds 20
+npm run lab -- run --device razer --scenario calm,storm --backend webgpu --quality high --resolution 3840x2160
 npm run lab -- status <runId>
 npm run lab -- stop <runId>
 npm run lab -- restart razer   # 关掉并重新打开这台 Windows 的实验浏览器
 ```
+
+`--quality low|medium|high` 固定游戏对应的画质档，关闭自动升降档。`--resolution WIDTHxHEIGHT` 固定画布与场景目标的像素尺寸，省略画质时用 `high`；两个参数都省略时沿用自动画质。设备页可缩放预览以适应屏幕，实测尺寸以 `result.json` 中的 `render.canvas` 和 `render.targets` 为准。结果同时记录请求的档位和实际档位，固定参数无法满足时标为 `blocked`。
 
 设备页报告浏览器没有可用的 WebGL2 或 WebGPU 时，先 `stop` 正在跑的那一轮，再 `restart` 那台机器，不用请作者到场。
 
