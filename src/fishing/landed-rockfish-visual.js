@@ -149,13 +149,46 @@ const honeycomb={
  spots:{along:11,around:9,radius:.43,strength:.61,colour:'#3f2b23',tail:[[.48,.22],[.48,.56],[.48,.85],[.76,.11],[.76,.40],[.76,.72]]},
 };
 
+// Threeline grunt (Haemulidae). Shared reef mesh, with faint adult-oriented colour and no paper/active routing.
+const threelineGrunt={
+ lods,eye:[.150,.92,.027,.026],brow:[.097,.151,.199,.0008],
+ operculum:[.260,.341,1,0,.008],crownCut:.0011,
+ sections:[
+   [0,.014,.017,.014,.010],[.024,.021,.034,.024,.013],[.061,.032,.053,.035,.015],
+   [.103,.039,.075,.049,.017],[.150,.050,.095,.065,.016],[.205,.061,.111,.080,.012],
+   [.272,.067,.122,.099,.007],[.333,.069,.124,.109,.001],[.401,.067,.122,.113,-.003],
+   [.476,.061,.112,.106,-.007],[.550,.053,.098,.093,-.009],[.627,.044,.080,.078,-.010],
+   [.703,.034,.061,.059,-.010],[.765,.026,.045,.045,-.010],[.817,.019,.033,.032,-.009],
+   [.860,.015,.025,.023,-.008],
+ ],
+ anchors:{mouth:[0,.010,.500],jaw:[0,-.022,.317],tail:[0,-.008,-.462]},
+ jaw:{
+   inner:[[0,-.006,.439],[0,-.028,.400]],
+   rim:[[0,.001,.497],[.014,.001,.491],[.022,-.006,.468],[.027,-.014,.428],[.025,-.020,.370],
+     [0,-.023,.348],[-.025,-.020,.370],[-.027,-.014,.428],[-.022,-.006,.468],[-.014,.001,.491]],
+ },
+ fins:{
+   dorsal:{span:[.254,.831],spines:[.018,.035,.050,.064,.072,.074,.073,.069,.064,.059,.054,.049,.044],
+     soft:[17,.042,.014],notch:.94},
+   anal:spinedAnal([.639,.809],[.019,.030,.040],[.041,.044,.041,.035,.030,.022,.014,.004]),
+   pectoral:{seat:[.336,1.72,-.010,0],arc:[-.095,.90],radius:.174,spread:.28},
+   pelvic:{seat:[.300,2.64,-.010,.001],arc:[.25,1.05],radius:.111,spread:.27},
+ },
+ tail:{root:[0,-.008,-.342],curve:[-.038,2.16],rows:[[0,.022],[.18,.031],[.40,.059],[.69,.085],[1,.101]]},
+ colours:['#9b8e73','#595343','#6a6655','#90805f','#d3c8a9'],
+ paint:{base:[.487,.465,.389],backLoss:[.259,.255,.227],bellyLift:[.224,.246,.273],lineLoss:[.018,.014,.010]},
+ saddles:[],marbling:.035,
+ stripes:{up:[.65,.42,.19],width:.016,colour:'#77745f',length:[.172,.779]},
+};
+
 const C=s=>new Color(s);
 export const landedRockfishProfiles=Object.freeze({'marbled-rockfish':marbled,'black-rockfish':schlegelii});
 export const landedGrouperProfiles=Object.freeze({grouper:redspotted,'honeycomb-grouper':honeycomb});
 export const landedSnapperProfiles=makeSnapperProfiles(lods,spinedAnal);
+export const landedGruntProfiles=Object.freeze({'threeline-grunt':threelineGrunt});
 
 export function buildRockfishSurface(id,near){
- const recipe=landedRockfishProfiles[id]??landedGrouperProfiles[id]??landedSnapperProfiles[id];
+ const recipe=landedRockfishProfiles[id]??landedGrouperProfiles[id]??landedSnapperProfiles[id]??landedGruntProfiles[id];
  const {sections,anchors,fins,tail,lod}=buildFishSkeleton(recipe,near);
  const [flesh,deep,finDark,ochre,cream]=recipe.colours.map(C),lipCut=recipe.lipCut;
  const coat=fishCoat.coastalSilver(recipe.paint),tint=new Color(),spots=recipe.spots;
