@@ -4,6 +4,7 @@
 //   npm run lab -- run [--device razer,iphone|all] [--scenario calm,storm] [--backend webgpu,webgl2] [--seconds 20] [--query graphics=safe] [--repeat 2] [--no-wait]
 //   npm run lab -- status <runId>
 //   npm run lab -- stop <runId>
+//   npm run lab -- restart <machine>   (restarts a Windows worker's lab browsers, e.g. after Chrome turned its GPU off)
 const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -42,7 +43,8 @@ async function main() {
   if (command === 'devices') return console.table(await call('GET', '/lab/devices'));
   if (command === 'status') return table(await call('GET', '/lab/runs/' + rest[0]));
   if (command === 'stop') return console.log(await call('POST', `/lab/runs/${rest[0]}/stop`));
-  if (command !== 'run') throw Error('usage: npm run lab -- devices | run [--device a,b] [--scenario calm,storm] [--backend webgpu,webgl2] [--seconds 20] [--no-wait] | status <runId> | stop <runId>');
+  if (command === 'restart') return console.log(await call('POST', '/lab/restart', {machine:rest[0]}));
+  if (command !== 'run') throw Error('usage: npm run lab -- devices | run [--device a,b] [--scenario calm,storm] [--backend webgpu,webgl2] [--seconds 20] [--no-wait] | status <runId> | stop <runId> | restart <machine>');
   const device = flag('device', 'all');
   const created = await call('POST', '/lab/runs', {devices:device === 'all' ? 'all' : device.split(','), scenarios:flag('scenario', 'calm,storm').split(','),
     backends:flag('backend', 'webgpu,webgl2').split(','), seconds:+flag('seconds', 20), query:flag('query', ''), repeat:+flag('repeat', 1)});

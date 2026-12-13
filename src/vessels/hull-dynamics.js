@@ -1,5 +1,5 @@
 import { TAU, clamp, lerp, smooth } from '../core/math.js';
-import { HULL, fleetDeck, fleetHalfBeam, fleetHullSection } from './hull-geometry.js';
+import { hullData } from './hull-data.js';
 
 /* Hull hydrostatics and wave loads. `sea` supplies the instantaneous surface:
    height(x,z,null,bands), prepareHeightBands() and per-band A, nearBand, dir, k, om, ph. */
@@ -11,7 +11,7 @@ function hullHydrostatics(ship, sections) {
   const stations=[-.5,-.45,-.3375,-.225,-.1125,0,.1125,.225,.3375,.45,.5];
   let designM3=0, waterplaneM2=0, firstZ=0, firstY=0;
   for(let i=0;i<stations.length;i++){
-    const fraction=stations[i], z=ship.length*fraction, half=fleetHalfBeam(ship,z);
+    const fraction=stations[i], z=ship.length*fraction, half=hullData(ship).halfBeam(z);
     if(half<.0001) continue;
     const dz=ship.length*((stations[i+1]??fraction)-(stations[i-1]??fraction))*.5;
     const section=sections.findIndex(s=>Math.abs(s.z-z)<.0001);
@@ -22,8 +22,8 @@ function hullHydrostatics(ship, sections) {
       for(let j=0;j<columns;j++){
         const offset=2*(j+.5)/columns-1;
         const s=2/Math.PI*Math.asin(Math.abs(offset)**(1/.6));
-        const [x,bottom]=fleetHullSection(ship,centre,z,s,Math.sign(offset),0);
-        const top=fleetDeck(ship,z), area=2*half*dz/columns;
+        const [x,bottom]=hullData(ship).section(centre,z,s,Math.sign(offset),0);
+        const top=hullData(ship).deck(z), area=2*half*dz/columns;
         const depth=clamp(waterline-bottom,0,top-bottom), volume=area*depth;
         designM3+=volume; firstZ+=volume*z; firstY+=volume*(bottom+.5*depth);
         if(depth>0) waterplaneM2+=area;
@@ -39,14 +39,14 @@ function hullHydrostatics(ship, sections) {
   for(let i=0;i<=44;i++){
     const z=ship.length*(i/44-.5), dz=ship.length/44*(i===0||i===44?.5:1);
     const nearest=rows.reduce((a,b)=>Math.abs(a.z-z)<=Math.abs(b.z-z)?a:b);
-    const half=fleetHalfBeam(ship,z), top=fleetDeck(ship,z);
-    const cellHalf=half || fleetHalfBeam(ship,z-.25*ship.length/44);
+    const half=hullData(ship).halfBeam(z), top=hullData(ship).deck(z);
+    const cellHalf=half || hullData(ship).halfBeam(z-.25*ship.length/44);
     const index=z>ship.length*.16?0:z<-.16*ship.length?2:1;
     const row={z,index,nearest,columns:[]};
-    const outerBottom=fleetHullSection(ship,0,z,7.5/8,1,0)[1];
+    const outerBottom=hullData(ship).section(0,z,7.5/8,1,0)[1];
     for(const centre of (ship.hullOffset?[-ship.hullOffset,ship.hullOffset]:[0])){
       for(let j=-8;j<=8;j++){
-        const [x,bottom]=fleetHullSection(ship,centre,z,Math.abs(j)/8,Math.sign(j),0);
+        const [x,bottom]=hullData(ship).section(centre,z,Math.abs(j)/8,Math.sign(j),0);
         const sideX=k=>Math.sign(k)*Math.sin(Math.abs(k)*Math.PI/16)**.6;
         const dx=.5*(sideX(Math.min(8,j+1))-sideX(Math.max(-8,j-1)));
         row.columns.push({x,bottom,top,area:dz*cellHalf*dx,edgeDepth:Math.abs(j)===8?top-outerBottom:0});
@@ -203,9 +203,9 @@ const waterplanes=new Map();
 function initializeWaterplanes(fleet){
   for(const ship of fleet){
   const sections = [.45, 0, -.45, .225, -.225].map(station => {
-    const z = ship.length * station, halfBeam = fleetHalfBeam(ship, z);
+    const z = ship.length * station, halfBeam = hullData(ship).halfBeam(z);
     return {z, support: ship.hullOffset || halfBeam * .60, edge: ship.hullOffset + halfBeam * .80,
-      draft: -HULL.keel(7 * station) * ship.depth, weight: halfBeam * (Math.abs(station) === .45 ? .1625 : .225)};
+      draft: -hullData(ship).keelAtStation(station), weight: halfBeam * (Math.abs(station) === .45 ? .1625 : .225)};
   });
   // Weighted best-fit plane through the actual sea heights. A narrow bow
   // contributes less rolling moment than the beamier midships section.
@@ -225,8 +225,8 @@ function initializeWaterplanes(fleet){
     const s=sections[i], centre=i===1?0:i===0?.3625:-.3625;
     s.flowZ=centre*ship.length;
     s.halfSpan=(i===1?.225:.1375)*ship.length;
-    s.halfBeam=fleetHalfBeam(ship,s.flowZ);
-    s.flowDraft=Math.max(.10,-HULL.keel(7*centre)*ship.depth+ship.loadDraft);
+    s.halfBeam=hullData(ship).halfBeam(s.flowZ);
+    s.flowDraft=Math.max(.10,-hullData(ship).keelAtStation(centre)+ship.loadDraft);
     s.massFraction=s.halfSpan*s.halfBeam*s.flowDraft;
     volume+=s.massFraction; firstMoment+=s.massFraction*s.flowZ;
   }

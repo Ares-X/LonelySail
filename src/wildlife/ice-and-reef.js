@@ -7,6 +7,8 @@ import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
+import { MeshGeometry } from '../vessels/mesh-geometry.js';
+import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { Weather } from '../world/weather.js';
 import { nearbyScenery, requestScenery } from '../world/coastlines.js';
 import { seaFilm } from '../render/static-targets.js';
@@ -103,7 +105,9 @@ const DriftIce = {
   draw(vp,eye,mirror){
     if(!this.drawCount)return;
     const P=PR.driftIce;Waves.bind(P);setU(P,'uVP',vp);setU(P,'uEye',eye);
-    setU(P,'uPack',[this.ox,this.oz,SeaRegions.weights[7]*(1-.38*Weather.cur.storm),S.simT]);
+    const W=Weather.cur, pack=SeaRegions.weights[7]*(1-.38*W.storm);
+    const summerMelt=.62*smooth(.06,1,W.iceSeason);
+    setU(P,'uPack',[this.ox,this.oz,pack*(1-summerMelt),S.simT]);
     setU(P,'uAmbient',Sky.ambTop);setU(P,'uDirect',Sky.sunCol);setU(P,'uSun',Sky.sunDir);
     setU(P,'uMoonlight',Sky.moonCol);setU(P,'uMoon',Sky.moonDir);setU(P,'uFog',Sky.fogCol);setU(P,'uFogDensity',Weather.cur.fog);
     bindTexture(P,'uGrain',seaFilm);
@@ -124,6 +128,85 @@ const wakeMesh=(()=>{
   }
   return makeMesh([{loc:0,size:2,data:new Float32Array(grid)}],new Uint16Array(indices));
 })();
+// This animal uses its existing surface grids as its topology. Output grows
+// in buckets; only the four attributes and the final Uint16 stream are kept.
+const reefIndexLimit=1<<16, reefIndexCorners=6*reefIndexLimit;
+const reefIndexOverflow=Symbol('reef Uint16 capacity');
+const reefBucket=(count,limit)=>Math.min(limit,2**Math.ceil(Math.log2(Math.max(256,count))));
+class ReefIndexedMesh extends MeshGeometry {
+  constructor(){
+    super();
+    this.vertices=this.corners=0;
+    this.position=new Float32Array(new ArrayBuffer(0,{maxByteLength:reefIndexLimit*12}));
+    this.normal=new Float32Array(new ArrayBuffer(0,{maxByteLength:reefIndexLimit*12}));
+    this.colour=new Float32Array(new ArrayBuffer(0,{maxByteLength:reefIndexLimit*12}));
+    this.material=new Float32Array(new ArrayBuffer(0,{maxByteLength:reefIndexLimit*4}));
+    this.index=new Uint16Array(new ArrayBuffer(0,{maxByteLength:reefIndexCorners*2}));
+  }
+  reserve(vertices,corners){
+    const nv=this.vertices+vertices, ni=this.corners+corners;
+    // 65,536 distinct vertices is legal: the highest encoded index is 65,535.
+    if(nv>reefIndexLimit || ni>reefIndexCorners) throw reefIndexOverflow;
+    if(nv>this.material.length){
+      const cap=reefBucket(nv,reefIndexLimit);
+      this.position.buffer.resize(cap*12);this.normal.buffer.resize(cap*12);
+      this.colour.buffer.resize(cap*12);this.material.buffer.resize(cap*4);
+    }
+    // Uint16 uploads have to end on a whole 32-bit word; the pad is never drawn.
+    const padded=ni+ni%2;
+    if(padded>this.index.length)this.index.buffer.resize(reefBucket(padded,reefIndexCorners)*2);
+  }
+  vertex(p,n,c,m){
+    const i=this.vertices++,a=i*3;
+    this.position[a]=p[0];this.position[a+1]=p[1];this.position[a+2]=p[2];
+    this.normal[a]=n[0];this.normal[a+1]=n[1];this.normal[a+2]=n[2];
+    this.colour[a]=c[0];this.colour[a+1]=c[1];this.colour[a+2]=c[2];this.material[i]=m;
+  }
+  face(a,b,c){this.index[this.corners++]=a;this.index[this.corners++]=b;this.index[this.corners++]=c;}
+  tri(a,b,c,col,mat,nrm){
+    this.reserve(3,3);
+    const n=nrm||norm3(cross3([b[0]-a[0],b[1]-a[1],b[2]-a[2]],[c[0]-a[0],c[1]-a[1],c[2]-a[2]]));
+    const smooth=Array.isArray(n[0]),shaded=Array.isArray(col[0]),i=this.vertices;
+    this.vertex(a,smooth?n[0]:n,shaded?col[0]:col,mat);
+    this.vertex(b,smooth?n[1]:n,shaded?col[1]:col,mat);
+    this.vertex(c,smooth?n[2]:n,shaded?col[2]:col,mat);
+    this.face(i,i+1,i+2);
+  }
+  *writeIndexedGrid(P,N,C,mat,flip){
+    const ni=P.length,nj=P[0].length,base=this.vertices;
+    if(nj<2){for(let i=0;i<ni-1;i++)yield;return;}
+    if(ni<2)return;
+    this.reserve(ni*nj,6*(ni-1)*(nj-1));
+    for(let i=0;i<ni-1;i++){
+      yield;
+      if(i===0)for(let j=0;j<nj;j++)this.vertex(P[0][j],N[0][j],C[0][j],mat);
+      for(let j=0;j<nj;j++)this.vertex(P[i+1][j],N[i+1][j],C[i+1][j],mat);
+      for(let j=0;j<nj-1;j++){
+        const a=base+i*nj+j,b=a+nj,c=b+1,d=a+1;
+        if(flip){this.face(a,c,b);this.face(a,d,c);}else{this.face(a,b,c);this.face(a,c,d);}
+      }
+    }
+  }
+  build(){
+    // End the resizable backing before it reaches either native upload API.
+    const attr=(loc,size,view)=>({loc,size,data:new Float32Array(view.buffer.transferToFixedLength(this.vertices*size*4))});
+    const index=new Uint16Array(this.index.buffer.transferToFixedLength((this.corners+this.corners%2)*2));
+    const m=vesselMesh([attr(0,3,this.position),attr(1,3,this.normal),attr(2,3,this.colour),attr(3,1,this.material)],index);
+    m.count=this.corners;
+    return m;
+  }
+}
+function* reefMeshRows(rows){
+  const buffers=ArrayBuffer.prototype;
+  if(typeof buffers.resize==='function' && typeof buffers.transferToFixedLength==='function'){
+    try{return yield* rows(new ReefIndexedMesh());}
+    catch(error){if(error!==reefIndexOverflow)throw error;}
+  }
+  // A larger future mesh or a legacy browser keeps the exact original geometry path.
+  return yield* rows(new MeshBuilder());
+}
+
+
 // The Devil Reef swimmers follow the outer soundings. Their eyes, gill covers
 // and occasional shoulder break the water in different phases of the stroke.
 const ReefSwimmers = {
@@ -131,8 +214,9 @@ const ReefSwimmers = {
   // radius, initial bearing, metres/second, breath phase, scale
   tracks:[[66.8,.264,-1.49,.27,1.55],[48,-.23,-1.06,2.1,1.02],[41,.04,-.87,4.8,.88],
           [38,-.46,-.98,1.28,.98],[49,.40,-1.14,3.86,1.08],[42,.68,-.81,5.36,.93],[57,-.55,-.96,.80,.99]],
-  *modelRows(){
-    const b=new MeshBuilder(), hide=[.104,.125,.107], folds=[.078,.076,.062];
+  *modelRows(){return yield* reefMeshRows(b=>this.emitModel(b));},
+  *emitModel(b){
+    const hide=[.104,.125,.107], folds=[.078,.076,.062];
     // Horizontal sections from the submerged lower back to the wedge of the snout.
     // The two masses that pierce the water are the cranial shield and the scapula.
     const stations=[[-2.01,-.22,.012,.018],[-1.82,-.12,.27,.15],[-1.63,-.035,.40,.25],

@@ -151,10 +151,10 @@ const reflectionW = 512, reflectionH = 128;
 // One depth array holds two sun shadows: layer 0 follows the vessel, layer 1 the
 // harbour works and lighthouses near the camera.
 const shadowSize=512, pineShadowSize=192;
-let cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
+let cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,lanternShadowFBO,showerLight,showerDepth,showerFBO,
   reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO;
 function initializeStaticTargets(){
-  ({cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
+  ({cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,lanternShadowFBO,showerLight,showerDepth,showerFBO,
   reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO}=createStaticTargets());
 }
 
@@ -166,14 +166,15 @@ function createStaticTargets(){
   const shoreSurvey=bakeShoreSurvey();
 
   // Layer 0 is the vessel's shadow, drawn every frame the light is up; layer 1 the works', drawn when the light is up and
-  // a berth or lighthouse is near. Until then it is cleared to the far plane, which shades nothing.
-  const shadowTex=makeTexture({label:'日影',size:[shadowSize,shadowSize,2],format:DEPTH_FORMAT,view:'2d-array',target:true,
+  // a berth or lighthouse is near; layer 2 the vessel as her own lantern sees her, drawn while the lantern burns in fog.
+  // Until then each is cleared to the far plane, which shades nothing.
+  const shadowTex=makeTexture({label:'日影',size:[shadowSize,shadowSize,3],format:DEPTH_FORMAT,view:'2d-array',target:true,
     filter:{...linear,compare:'less-equal'}});
-  const shadowLayers=[0,1].map(layer=>makeTarget({depth:textureView(shadowTex,{layer})}));
+  const shadowLayers=[0,1,2].map(layer=>makeTarget({depth:textureView(shadowTex,{layer})}));
   beginCommands();
   for(const layer of shadowLayers){ beginPass(layer,{depth:1,label:'shadow clear'}); endPass(); }
   submitCommands();
-  const [shadowFBO, worksFBO]=shadowLayers;
+  const [shadowFBO, worksFBO, lanternShadowFBO]=shadowLayers;
   // A sailor can turn through 360 degrees between atmospheric updates. The two
   // panoramic maps stay in world bearings. The sky, distant land and water
   // sample the same light across the longitude seam.
@@ -188,12 +189,12 @@ function createStaticTargets(){
   const reflectionFBO=makeTarget({color:[top]});
   const pineShadowTex=makeTexture({label:'树影 RGBA8',size:[pineShadowSize,pineShadowSize],format:'rgba8unorm',target:true});
   const pineShadowFBO=makeTarget({color:[pineShadowTex]});
-  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
+  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,lanternShadowFBO,showerLight,showerDepth,showerFBO,
     reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO};
 }
 
 export {
-  bakeOceanTextures, cloudNoise, oceanBakePipelines, coastMaterials, initializeStaticTargets, pineShadowFBO,
+  bakeOceanTextures, cloudNoise, oceanBakePipelines, coastMaterials, initializeStaticTargets, lanternShadowFBO, pineShadowFBO,
   pineShadowTex, reflectionFBO, reflectionTex, seaFilm, shadowFBO, shadowSize,
   shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
 };

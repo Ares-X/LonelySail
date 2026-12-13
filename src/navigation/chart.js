@@ -3,7 +3,7 @@ import { Activity } from '../voyage/activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { Boat } from '../vessels/boat-state.js';
+import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
@@ -30,7 +30,6 @@ import { HarbourContracts } from '../harbour/contracts.js';
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
 const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
 const distanceText = (m, precision=1) => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(precision) + ' 海里';
-const noGoAngle = ship => ship.squareRig ? .95 : .6;
 const harbourApproachRange=1800;
 // The frigate grounds in 3.72 m. Sound the centreline and both sides of a
 // turning ship, using the same seabed as the keel, including across 180°.
@@ -52,6 +51,13 @@ Globe.clearLeg = function(x, z, goalX, goalZ) {
   }
   return true;
 };
+
+// Water the helm keeps clear ahead of the hull. The passage pilot hands the
+// helm back when its track runs out of it, so a planned change of tack needs it
+// all round the turning point: a square rig wears through a full half circle.
+const helmRoom = speed => Math.max(16, Boat.ship.length*1.3, speed*7);
+const roomToTurn = (p, room) => Array.from({length:8}, (_,i) => i*TAU/8)
+  .every(a => Globe.clearLeg(p.x, p.z, p.x+room*Math.sin(a), p.z+room*Math.cos(a)));
 
 Globe.passage = function(x, z, goalX, goalZ) {
   if (!this.clearLeg(x,z,x,z) || !this.clearLeg(goalX,goalZ,goalX,goalZ)) return null;
@@ -812,8 +818,10 @@ const Chart = {
     // as it closes the harbour. The plotted laylines and steering share that change.
     const inshore=this.approachFromSea && nav.range<harbourApproachRange && !Boat.ship.squareRig && Ledger.loaded &&
       Freight.cargoKg<=Boat.massKg*.01 && !HarbourContracts.towing;
-    p.helmReach=inshore ? 1 : Math.max(noGoAngle(Boat.ship)+.48,1.17);
+    // The helm holds the track the laylines are drawn on. A wider hold made a
+    // square rig sail below its own plan, losing over half its ground to windward.
     const angle=Math.max(noGoAngle(Boat.ship)+.22,inshore ? .99 : 1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
+    p.helmReach=angle;
     const offset=angWrap(leg.bearing*radiansPerDegree-wind);
     if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
       this.tacking=null;this.firstTack=null;p.mode='direct';p.aim=leg.bearing;return p;
@@ -824,6 +832,7 @@ const Chart = {
     if (!tacks || tacks.next!==next || tacks.angle!==angle || Math.abs(angWrap(wind-tacks.wind))>.04 ||
         Math.hypot(Globe.dx(x-tacks.x),z-tacks.z)>22) {
       tacks=this.tacking={x,z,wind,angle,next,port:null,starboard:null};
+      const room=helmRoom(Math.hypot(Boat.u,Boat.v));
       for (const key of ['port','starboard']) {
         const side=key==='port'?1:-1, first=wind+side*angle;
         const total=leg.range*Math.cos(offset)/Math.cos(angle);
@@ -833,7 +842,7 @@ const Chart = {
           if (length<9) break;
           const turn={x:x-length*Math.sin(first),z:z+length*Math.cos(first)};
           const end={x:x+Globe.dx(next.x-x)*part,z:z+(next.z-z)*part};
-          if (Globe.clearLeg(x,z,turn.x,turn.z) && Globe.clearLeg(turn.x,turn.z,end.x,end.z)) {
+          if (Globe.clearLeg(x,z,turn.x,turn.z) && Globe.clearLeg(turn.x,turn.z,end.x,end.z) && roomToTurn(turn,room)) {
             tacks[key]={turn,end,short:part<1};break;
           }
         }
@@ -1467,4 +1476,4 @@ const Chart = {
   }
 };
 
-export { Chart, bearingText, courseTo, distanceText, noGoAngle, passageRoom };
+export { Chart, bearingText, courseTo, distanceText, helmRoom, passageRoom };

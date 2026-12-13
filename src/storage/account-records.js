@@ -26,6 +26,16 @@ export const voyageLogRecord={
   validate(book) {
     const text=(value,limit)=>typeof value==='string' && value.length<=limit;
     const stamp=value=>Number.isSafeInteger(value) && value>0 && value<=8640000000000000;
+    if (book.watch!==undefined || book.days!==undefined) {
+      const list=values=>Array.isArray(values) && values.every(value=>text(value,64));
+      const page=day=>day && list(day.route) && day.route.length && list(day.weather) && day.weather.length &&
+        typeof day.sailed==='boolean' && Number.isFinite(day.distance) && day.distance>=0 && list(day.courses) &&
+        list(day.fish) && list(day.salvage) && list(day.people) && list(day.facts) && text(day.note,this.noteLimit);
+      const w=book.watch;
+      if (!w || !this.validId(w.voyage) || !Number.isFinite(w.time) || w.time<0 || !Number.isFinite(w.hour) ||
+          w.hour<0 || w.hour>=24 || !Number.isFinite(w.meter) || w.meter<0 || !list(w.known) || !page(w.page) ||
+          !Array.isArray(book.days) || !book.days.every(page)) throw Error('每日日志格式无效。');
+    }
     const ids=new Set();
     if (book.voyages.length>this.voyageLimit) throw Error('航程日志数量超出上限。');
     for (const v of book.voyages) {
