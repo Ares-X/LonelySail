@@ -8,6 +8,12 @@
   sessionStorage.clear();
   sessionStorage.setItem('lab-started', '1');
   seedGame(+q.get('seed'));
+  // labcold: compile every WebGL2 shader as if the browser had never seen it. ANGLE and Chrome key their shader caches on
+  // the source, so a comment unique to this pass misses them all; the profile's cache directories stay as they are (#611).
+  if (q.has('labcold')) {
+    const {shaderSource} = WebGL2RenderingContext.prototype, nonce = `${run}-${pass}-${crypto.randomUUID()}`;
+    WebGL2RenderingContext.prototype.shaderSource = function(shader, source) { return shaderSource.call(this, shader, `${source}\n// labcold ${nonce}\n`); };
+  }
   // labshaders: time each WebGL2 program from linkProgram to the first completed status query, without changing the game.
   const shaders = q.has('labshaders') ? [] : null;
   if (shaders) {
