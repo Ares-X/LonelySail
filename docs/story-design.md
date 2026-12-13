@@ -658,7 +658,7 @@
 
 ### 三首歌与主线的对应
 
-主题歌《孤帆远航》（Sail On, Lone Sail）和《无名之潮》（Tides of the Nameless）是岸上等的人唱的；《不息之海》（The Restless Main）是海上的人唱的。合起来，正好是露丝和父亲。
+《无名之潮》（Tides of the Nameless）是岸上等的人唱的；《不息之海》（The Restless Main）是海上的人唱的。主题歌《孤帆远航》（Sail On, Lone Sail）两个声部都有：前半是等的人（“I still hold your chart”），结尾是离开的人（“I turn my helm and slip away”）。合起来，正好是露丝和父亲。原声集页上的用途说明按本节和下面“主题歌只在三处响起”写，不剧透（作者 2026-12-13 定）。
 
 | 歌词 | 主线里的对应 |
 | --- | --- |
