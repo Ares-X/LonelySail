@@ -341,7 +341,9 @@ const Fishing = {
     const scatter=school.scatter ? null : {age:0,dx:Math.sin(heading)*flight,dz:Math.cos(heading)*flight,
       splashX:-dx,splashZ:-dz,strength:startle};
     FishingEcology.disturb(school,.32*startle,scatter);
+    if (scatter && school.source) school.source.visibleScatter={...scatter,at:S.simT};
   },
+  scatterOffset(age) { return smooth(0,1.4,age)*(1-smooth(4,13,age)); },
   surveyOutdated(conditions=fishingConditions()) {
     const surveyed=this.surveyConditions, origin=this.surveyOrigin;
     return conditions.period!==surveyed.period || conditions.weather!==surveyed.weather ||
@@ -378,7 +380,7 @@ const Fishing = {
       if (s.scatter) {
         const flurry=s.scatter;
         flurry.age+=dt;
-        const drift=smooth(0,1.4,flurry.age)*(1-smooth(4,13,flurry.age));
+        const drift=this.scatterOffset(flurry.age);
         const x=s.x+flurry.dx*drift, z=s.z+flurry.dz*drift;
         if (this.overWater({x,z})) { s.x=x; s.z=z; }
         s.alarm=drift*flurry.strength;

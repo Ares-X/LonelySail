@@ -169,6 +169,26 @@ const Schools = {
     this.buffer=makeBuffer(this.poses,'uniform');
     bindBlock(ocean,'SchoolPoses',this.buffer);
   },
+  visiblePose(s,angling) {
+    const source=s.source || s, track=source.visibleScatter;
+    if (!track || source.k<.01) return s;
+    const age=S.simT-track.at;
+    if (age<0 || age>=13) return s;
+    // Both owners sample the old scatter from the same unshifted track.
+    const sample=(x,z,t)=>{
+      const drift=Fishing.scatterOffset(t), px=x+track.dx*drift, pz=z+track.dz*drift;
+      return Fishing.overWater({x:px,z:pz}) ? [px,pz] : [x,z];
+    };
+    const ox=Waves.originX, oz=Waves.originZ;
+    const ax=angling?Globe.xNear(source.x+ox,s.anchorX):s.x+ox, az=source.z+oz;
+    const [x,z]=sample(ax,az,age);
+    let vx=source.vx,vz=source.vz;
+    if (track.step>0) {
+      const [bx,bz]=sample(Globe.xNear(track.previousX+ox,ax),track.previousZ+oz,age-track.step);
+      vx=(x-bx)/track.step; vz=(z-bz)/track.step;
+    }
+    return {...s,source,x:angling?x:x-ox,z:angling?z:z-oz,heading:source.heading,vx,vz,scatter:{...track,age}};
+  },
   update(dt, W) {
     this.timer -= dt;
     const day = Sky.sunDir[1] > 0.02;
@@ -193,6 +213,13 @@ const Schools = {
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const s = this.list[i]; s.t += dt;
+      if (s.visibleScatter) {
+        if (S.simT-s.visibleScatter.at>=13) s.visibleScatter=null;
+        else if (dt>0) {
+          s.visibleScatter.previousX=s.x; s.visibleScatter.previousZ=s.z;
+          s.visibleScatter.step=dt;
+        }
+      }
       if(s.species){
         // Steer away from the nearest point on the moving hull and its approaching bow.
         const dx=s.x-Boat.x,dz=s.z-Boat.z,bx=Math.sin(Boat.heading),bz=Math.cos(Boat.heading);
@@ -229,7 +256,8 @@ const Schools = {
       if (!s.species || s.k<=.06 || Fishing.shoals.some(survey=>survey.source===s)) continue;
       // Near the boat, actual fins and bodies generate the short contacts.
       // Mid-distance shoals leave a few wider swirls without simulating every fin.
-      const contacts=range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48 ? this.waterContacts(s,dt,false) : 0;
+      const nearView=range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48;
+      const contacts=nearView ? this.waterContacts(s,dt,false,this.visiblePose(s,false)) : 0;
       this.feedingSigns(s,W,range,contacts);
     }
   },
@@ -259,7 +287,7 @@ const Schools = {
     }
   },
   surfaceTracks:new WeakMap(),
-  waterContacts(s,dt,angling) {
+  waterContacts(s,dt,angling,shown=s) {
     if(dt<=0 || !s.species) return 0;
     let track=this.surfaceTracks.get(s);
     // Opening the tackle, changing school owners and unpausing start with a
@@ -276,7 +304,7 @@ const Schools = {
     if(shape==='needle') {fore=(fore-.065)/1.15;high/=1.15;}
     let contacts=0;
     for(let i=0;i<s.count;i++) {
-      const turn=feedingTurn(s,i,S.t,radius),length=turn.length;
+      const turn=feedingTurn(shown,i,S.t,radius),length=turn.length;
       const bend=turn.amplitude*(.26-fore)**2*Math.sin(turn.swim-8*fore);
       const side=bend*Math.cos(turn.roll)-high*Math.sin(turn.roll);
       const up=bend*Math.sin(turn.roll)+high*Math.cos(turn.roll);
@@ -315,6 +343,7 @@ const Schools = {
     this.poses.fill(0);
     const write=(s,group,angling)=>{
       if (!s.species || (!angling && s.k<.01)) return;
+      s=this.visiblePose(s,angling);
       const originX=angling?Waves.originX:0, originZ=angling?Waves.originZ:0;
       const radius=angling?s.radius:clamp(s.R*.40,2.6,4.5);
       const flank=FishingVisual.color(s.species.color);
