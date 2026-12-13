@@ -3,6 +3,8 @@
 // rigs tack; square rigs wear. The passage pilot then beats toward a mark dead to
 // windward in open water and must hold the close-hauled track its laylines are drawn on.
 // In the channel west of Star Tide the largest ship must find water to wear in.
+// Every hull driven onto that channel's shoal at speed ploughs nearly to a stop, takes
+// one strike, and can bear away and work off again under sail.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
@@ -151,6 +153,42 @@ function narrowWater(page) {
   });
 }
 
+function grounding(page) {
+  return page.evaluate(() => {
+    const {Boat, Waves, Weather, S, Islands, Keys, Shipyard, angWrap} = sailQA, dt = 1 / 60, eye = Math.PI;
+    sailQA.returnToVoyage({...sailQA.voyagePosition(), x: Weather.absX() - 13116, z: Weather.absZ() - 2720,
+      heading: -308 * Math.PI / 180, u: 1.54, v: 0, area: 1, autoTrim: true});
+    Islands.timer = 0; Islands.update(0);
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0); Waves.surge = null;
+    Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 6; S.gust.k = 1; S.gust.dir = 0; };
+    Waves.setSea(); Waves.stormEncounter = () => null;
+    const strikes = [], strike = Shipyard.strike.bind(Shipyard);
+    Shipyard.strike = (id, closing) => { strikes.push(closing); return strike(id, closing); };
+    let impact = 0;
+    for (let t = 0; t < 60 && Boat.ground <= 0; t += dt) { impact = Math.hypot(Boat.u, Boat.v); sailQA.step(dt); }
+    const x0 = Weather.absX(), z0 = Weather.absZ();
+    for (let t = 0; t < 10; t += dt) sailQA.step(dt);
+    const settled = Math.hypot(Boat.u, Boat.v), ploughed = Math.hypot(Weather.absX() - x0, Weather.absZ() - z0);
+    // Bear away onto the beam toward deeper water, helm reversed while she gathers sternway.
+    const noGo = Boat.ship.squareRig ? .95 : .6, deep = b => -Islands.chartDepth(x0 + 40 * Math.sin(b), z0 + 40 * Math.cos(b));
+    const side = deep(eye + Math.PI / 2) > deep(eye - Math.PI / 2) ? 1 : -1, beam = eye + side * Math.PI / 2;
+    let off = null;
+    for (let t = 0; t < 300 && off === null; t += dt) {
+      const lying = angWrap(Boat.heading - eye);
+      let turn = Math.abs(lying) < noGo + .2 ? side : Math.sign(angWrap(beam - Boat.heading));
+      if (Boat.u - Boat.waterFlow[5] < 0) turn = -turn;
+      Keys.KeyA = turn > 0; Keys.KeyD = turn < 0;
+      sailQA.step(dt);
+      if (Boat.ground <= 0 && -Islands.chartDepth(Weather.absX(), Weather.absZ()) > Boat.ship.depth + 1 && Boat.u > .3 &&
+          Math.hypot(Weather.absX() - x0, Weather.absZ() - z0) > 20) off = t;
+    }
+    Keys.KeyA = Keys.KeyD = false;
+    return {impactKnots: +(impact * 1.944).toFixed(2), knotsAfter10s: +(settled * 1.944).toFixed(2),
+      ploughedMetres: +ploughed.toFixed(1), strikes: strikes.length, offAfter: off && +off.toFixed(1)};
+  });
+}
+
 async function main() {
   const browser = await launchBrowser();
   const errors = [];
@@ -178,6 +216,15 @@ async function main() {
       assert.ok(pilot.steering && pilot.mode === 'tack' && Math.abs(pilot.track - pilot.laylineAngle) < .1,
         ship + ' under the passage pilot holds its plotted close-hauled track: ' + JSON.stringify(pilot));
       assert.ok(pilot.vmg > .3, ship + ' gains ground to windward under the pilot: ' + JSON.stringify(pilot));
+      await page.goto(url + '&scene=star-tide');
+      await waitForVoyageFrame(page);
+      await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
+      const shoal = await grounding(page);
+      console.log(JSON.stringify(shoal));
+      assert.ok(shoal.impactKnots > 4 && shoal.knotsAfter10s < Math.min(1, shoal.impactKnots * .15) && shoal.ploughedMetres < 12,
+        ship + ' ploughs nearly to a stop on the shoal instead of sliding along it: ' + JSON.stringify(shoal));
+      assert.equal(shoal.strikes, 1, ship + ' takes one strike for one grounding: ' + JSON.stringify(shoal));
+      assert.ok(shoal.offAfter !== null, ship + ' can bear away and work off the shoal under sail: ' + JSON.stringify(shoal));
       if (ship === 'black-pearl') {
         await page.goto(url + '&scene=star-tide');
         await waitForVoyageFrame(page);
@@ -188,7 +235,7 @@ async function main() {
       }
     }
     assert.deepEqual(errors, []);
-    console.log('Every hull recovers from head to wind and works to windward, tacking or wearing, by hand and under the passage pilot, the largest ship through the Star Tide channel');
+    console.log('Every hull recovers from head to wind and works to windward, tacking or wearing, by hand and under the passage pilot, the largest ship through the Star Tide channel; each ploughs to a stop on its shoal and works off');
   } finally { await browser.close(); }
 }
 
