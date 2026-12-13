@@ -170,6 +170,10 @@ const CampShore = {
       if (!e.repeat) this.held.add(e.code);
       e.preventDefault();
     }
+    if (e.code==='KeyH') {
+      if (!e.repeat) byId('shore-help').click();
+      e.preventDefault();
+    }
     if (e.code==='Escape' && !e.repeat) { e.preventDefault(); this.returnToBoat(); }
     return true;
   },
