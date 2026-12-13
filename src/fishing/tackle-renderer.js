@@ -1291,7 +1291,7 @@ const FishingVisual = {
     const model=M4.trs(pose.p,pose.yaw,pose.pitch,pose.roll);
     return M4.xform(model,scale3([x,y,z],fish.length));
   },
-  gearPose(fishPose){
+  gearPose(fishPose,arm){
     const f=Fishing,fish=f.catchFish,rail=f.rail,landed=f.phase==='landed';
     const sling=f.alongside(fish), scale=sling?fish.length:Math.max(.55,fish.length*1.16);
     const [x,y,z]=fishPose.p, g=FishingStation.grip, a=Boat.heading;
@@ -1347,7 +1347,7 @@ const FishingVisual = {
     // Slide the support hand from the crank onto the butt. Once the fish settles the
     // net can rest at the gunwale while the angler still gathers line with the free hand.
     const moving=landed?1:active?smooth(0,.16,age):0;
-    const rod=FishingRodMotion.pose(),rodModel=M4.trs(rod.grip,rod.yaw,rod.pitch,rod.roll);
+    const rod=arm??FishingRodMotion.pose(),rodModel=M4.trs(rod.grip,rod.yaw,rod.pitch,rod.roll);
     const crank=M4.xform(rodModel,[.08,-.12,.07]);
     const grip=mix3(crank,palm,moving),elbow=mix3(shoulder,grip,.46);
     elbow[1]-=.16;elbow[0]-=.14*fore[0];elbow[2]-=.14*fore[2];
@@ -1378,8 +1378,8 @@ const FishingVisual = {
     };
     const draw=(mesh,pos,yaw,pitch,roll,scale,kind,pose,pattern,count)=>
       drawModel(mesh,tackleModel(pos,yaw,pitch,roll,scale),kind,pose,pattern,count);
-    const gear=pose=>{
-      const rig=this.gearPose(pose);
+    const gear=(pose,arm)=>{
+      const rig=this.gearPose(pose,arm);
       draw(rig.sling?this.sling:this.net,rig.centre,rig.yaw,rig.pitch,rig.roll,rig.scale,0,[0,0,1,0]);
       const segment=(mesh,start,end)=>{
         const d=end.map((v,i)=>v-start[i]),length=Math.hypot(...d);
@@ -1529,7 +1529,7 @@ const FishingVisual = {
     }else if(inWater && f.target){
       if(m==='fight' && f.catchFish){
         pose=this.fightPose(true);
-        if(f.rail && (f.rail.netAge<.85 || f.rail.stage==='settle' || f.rail.stage==='scoop'))gear(pose);
+        if(f.rail && (f.rail.netAge<.85 || f.rail.stage==='settle' || f.rail.stage==='scoop'))gear(pose,arm);
         const lips=drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
           pose.swim,pose.amplitude,undefined,pose.mouth);
         end=pose.mouth;
