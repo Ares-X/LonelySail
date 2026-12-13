@@ -101,7 +101,7 @@ async function trial(page,id,play,rod='shore') {
       peakSide=Math.max(peakSide,Math.abs(f.sidePressure)); peakHold=Math.max(peakHold,f.reefHold); peakWear=Math.max(peakWear,f.hookWear);
     }
     sailQA.render();
-    return {id,play,phase:f.phase,message:f.message,response:f.fightResponse,
+    return {id,play,phase:f.phase,title:sailQA.byId('fish-stage').textContent,message:f.message,response:f.fightResponse,
       note:f.voyageLog[id]?.heaviest?.response,book:f.records[id]?.heaviest?.response,elapsed,peakHold,peakWear,peakSide,slackFrames,
       cues:[...cues],bed,cover:cover && Math.hypot(cover.x-start.x,cover.z-start.z)};
   },{id,play,draw:FIGHT_DRAW,rod});
@@ -251,9 +251,11 @@ async function main(){
     assert.ok(follow.bed < -.5 && follow.cover>2 && follow.cover<5 && counter.cover===follow.cover);
     assert.ok(follow.peakSide>.70 && counter.peakSide>.70,'侧牵输入通过键盘平滑生效');
     assert.ok(follow.phase==='lost' && follow.message.includes('礁') && counter.phase==='landed' && counter.response==='clear-cover','同一礁坡可将鱼带回开水');
+    assert.equal(follow.title,'断线','礁缝磨断的结果不是空钩');
     assert.ok(recoveredReef.phase==='landed' && recoveredReef.peakHold>counter.peakHold,'读出礁坡约一秒后再侧牵，仍来得及解围');
     assert.ok(counter.peakHold<follow.peakHold && deep.cover===null && !deep.cues.includes('cover'));
     assert.ok(high.phase==='lost' && high.message.includes('跃') && lower.phase==='landed' && lower.response==='low-jump','跃水随鱼降竿可保住鱼');
+    assert.equal(high.title,'空钩','跃水甩脱而未断线时仍是空钩');
     assert.ok(lower.peakWear<high.peakWear);
     assert.ok(recoveredJump.phase==='landed' && recoveredJump.peakWear>lower.peakWear,'读到冲出水面约一秒时落竿可救鱼，已有钩伤仍然存在');
     for (const rod of ['shore','deep']) {
