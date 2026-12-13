@@ -34,6 +34,8 @@ import { FirstBiteLesson } from './first-bite-lesson.js';
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
 const fishingSkinRandom=sideRandom(0x749e3a2b);
 
+const LURE_PICKUP_REACH=1.4;
+
 function specimenVisualSeed(sample) {
   if (!sample) return undefined;
   if (Number.isInteger(sample.visualSeed) && sample.visualSeed>=0 && sample.visualSeed<=0xffffffff) return sample.visualSeed;
@@ -66,7 +68,7 @@ const Fishing = {
   ],
   baits:fishingBaits,
   species:fishingSpecies,
-  reelGear:1, lureDrive:0, jerkAge:1, pursuit:null, hookAttitude:null,
+  reelGear:1, lureDrive:0, jerkAge:1, pursuit:null, hookAttitude:null, lureHaul:false,
   get retrievePace() { return [.62,1,1.48][this.reelGear]; },
   get winding() { return this.held ? this.lureDrive : 0; },
   get jerkStroke() {
@@ -140,7 +142,7 @@ const Fishing = {
     return this.ground || fishingGroundAt({x:Weather.absX(),z:Weather.absZ()});
   },
   transition(phase,message) {
-    this.recoveredLure=false;
+    this.recoveredLure=this.lureHaul=false;
     if (phase!=='fight' && phase!=='landed') this.rail=null;
     if (phase!=='bite') this.take=null;
     if (phase!=='retrieve' && phase!=='bite') this.pursuit=null;
@@ -1275,7 +1277,8 @@ const Fishing = {
       const wound=dt*(.9+.16*this.rod.reel)*speed*this.lureDrive;
       // The outward wrist stroke pulls the lure once. Lowering the tip gives slack
       // for the fall, without rewinding the lure's path or turning the crank.
-      const travel=Math.min(range,wound+flick*this.rod.length*.12)/Math.max(.001,range);
+      const risingAtRail=this.lureHaul && range<LURE_PICKUP_REACH;
+      const travel=risingAtRail ? 0 : Math.min(range,wound+flick*this.rod.length*.12)/Math.max(.001,range);
       this.target.x-=dx*travel; this.target.z-=dz*travel;
       const x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ, bed=Islands.heightAt(x,z);
       if (bed>=-.38) { this.lose('拟饵擦上了岸礁。换一条收饵路线。'); return; }
@@ -1299,8 +1302,17 @@ const Fishing = {
         this.lureDepth=clamp(depth,0,Math.max(0,Waves.height(x,z)-bed-.10));
       }
       this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
-      if (this.distance<1.4) { this.lose('拟饵已回到船边，换个角度再抛。','lift',this.bait.method==='lure'); return; }
-      this.windRate=this.held && dt>0 ? Math.min(range,wound)/dt : 0;
+      if (this.distance<LURE_PICKUP_REACH) {
+        if (this.lureDepth<LURE_PICKUP_REACH) {
+          this.lose('拟饵已回到船边，换个角度再抛。','lift',this.bait.method==='lure');
+          return;
+        }
+        // At the rail, keep bringing the lure up instead of reeling it under the boat.
+        this.lureHaul=true;
+        this.take=this.pursuit=null;
+      }
+      const woundLine=risingAtRail ? Math.max(0,beforeDepth-this.lureDepth) : Math.min(range,wound);
+      this.windRate=this.held && dt>0 ? woundLine/dt : 0;
       FishingSound.spool(this.windRate,.13+.15*this.lureDepth);
       const motion=this.retrieveMotion;
       this.waterGearHint='';
@@ -1312,7 +1324,7 @@ const Fishing = {
       else if (Waves.height(x,z)-bed-this.lureDepth<.13) this.message=this.waterGearHint='饵碰底了，抽一下竿尖，让饵跳离海床。';
       else if (this.lureDepth>beforeDepth) this.message=feather?'羽毛钩正在下沉，短收提起铅头。':'金属饵正翻着光飘落，留心竿尖。';
       else this.message='拟饵沉稳，短收提起后可再让它飘落。';
-      this.advanceFeed(dt);
+      if (!this.lureHaul) this.advanceFeed(dt);
     } else if (this.phase==='bite' && this.age>this.biteWindow) {
       if (this.method==='lure') {
         // A fish can spit the hook without taking the lure out of the water.
