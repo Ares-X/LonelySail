@@ -13,7 +13,7 @@
       "[Outro]\nSail on, lone sail, into the gray\nOld lighthouse glowing by the foam\nI turn my helm and slip away\nTo follow the wind, and sail out alone"
     ]
   },
-  {"id": "sail-on-lone-sail-instrumental", "title": "Sail On, Lone Sail (Instrumental)", "titleZh": "孤帆远航·器乐版", "seconds": 272.904, "kind": "instrumental", "motif": "sail-on-lone-sail", "note": {"zh-CN": "序章结束、第一次驶出灯岬时响起。", "en": "Heard when you first sail out of Beacon Cape at the end of the prologue.", "ja": "序章の終わり、初めて灯岬から船を出すときに流れる。"}},
+  {"id": "sail-on-lone-sail-instrumental", "title": "Sail On, Lone Sail (Instrumental)", "titleZh": "孤帆远航·器乐版", "seconds": 272.904, "kind": "instrumental", "motif": "sail-on-lone-sail", "note": {"zh-CN": "游戏启动菜单；序章结束、第一次驶出灯岬时换一种编配再响一次。", "en": "The title menu, and again in a new arrangement when you first sail out of Beacon Cape at the end of the prologue.", "ja": "タイトルメニュー。序章の終わり、初めて灯岬から船を出すときにも、別の編曲で流れる。"}},
   {"id": "the-restless-main", "title": "The Restless Main", "seconds": 199.992, "titleZh": "不息之海", "note": {"zh-CN": "出海人的歌：雾里的一次相遇，和最后一个黎明。", "en": "A song for those at sea: an encounter in the fog, and the last dawn.", "ja": "海に出た者の歌。霧の中の出会いと、最後の夜明け。"}, "kind": "vocal",
     "lyrics": [
       "[Intro]",
