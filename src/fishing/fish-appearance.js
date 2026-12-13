@@ -333,6 +333,9 @@ export const fishCaudalSilhouette={
   // Bluestripe snapper: a shallow caudal notch, keeping the original lobe tips.
   'bluestripe-snapper':[[.38,-.363],[.94,-.465],[1,-.5],[.68,-.497],[.31,-.487],[0,-.481],
     [-.36,-.487],[-.73,-.495],[-.93,-.495],[-.72,-.446],[-.22,-.343]],
+  // White croaker: blunt diamond tail; retain both old corners and the water-sample vertex.
+  'white-croaker':[[.38,-.363],[.94,-.465],[1,-.5],[.70,-.502],[.34,-.505],[0,-.507],
+    [-.33,-.505],[-.68,-.501],[-.93,-.495],[-.72,-.446],[-.22,-.343]],
   'striped-knifejaw':[[.31,-.350],[.77,-.425],[1,-.5],[.68,-.496],[.35,-.489],
     [0,-.481],[-.35,-.487],[-.67,-.493],[-.93,-.495],[-.72,-.412],[-.41,-.352]],
   // Rock sole: a broad rounded fan with shallow shoulders; keep the stock tail-water point.
