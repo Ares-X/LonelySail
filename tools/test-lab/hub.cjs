@@ -93,7 +93,7 @@ function release(pass) { locks.get(pass)?.release(); locks.delete(pass); }
 // What a measured pass means: the shared baseline summary plus what this device actually ran.
 function judge(pass, report, agent) {
   const base = {device:pass.device, hardware:hardware[pass.device] ?? null, userAgent:report.environment?.userAgent ?? agent?.userAgent, environment:report.environment,
-    graphics:report.graphics, boot:report.boot, errors:report.errors ?? [], errorText:report.errorText ?? report.capture?.errorText ?? null, shaders:report.shaders ?? undefined, losses:report.losses ?? [], stalls:report.stalls ?? []};
+    graphics:report.graphics, boot:report.boot, errors:report.errors ?? [], errorText:report.errorText ?? report.capture?.errorText ?? null, shaders:report.shaders ?? undefined, frames:report.frames ?? undefined, losses:report.losses ?? [], stalls:report.stalls ?? []};
   if (report.status !== 'measured') return {status:report.status, result:{...base, step:report.step, error:report.error ?? null, target:report.target ?? null}};
   const {capture} = report, summary = summarize(capture.frames, capture.gpu, capture.wall), warnings = [];
   const actual = report.graphics?.actual;
@@ -192,6 +192,15 @@ const routes = {
   'POST /lab/report': async request => {
     const report = await body(request), run = all.find(r => r.id === report.run), pass = run?.passes[report.pass];
     if (!pass) return {ok:false};
+    // labframes (game-runner.js): the JPEGs go beside result.json, their names into it.
+    if (report.frames) {
+      fs.mkdirSync(path.join(out, run.id), {recursive:true});
+      report.frames = report.frames.map(({jpeg, ...frame}, i) => {
+        const file = `pass${report.pass}-${String(i).padStart(2, '0')}-${frame.label}-${frame.atMs}ms.jpg`;
+        fs.writeFileSync(path.join(out, run.id, file), Buffer.from(jpeg.split(',')[1], 'base64'));
+        return {...frame, file};
+      });
+    }
     const {status, result} = judge(pass, report, agents.get(pass.device));
     if (runs.settle(pass, status, result, Date.now())) { release(pass); run.dirty = true; }
     return {ok:true};

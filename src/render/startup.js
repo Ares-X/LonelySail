@@ -1,8 +1,8 @@
-import { COLOR_FORMAT, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT } from './context.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, DOCK_COLOR_FORMAT, DOCK_DEPTH_FORMAT, graphics } from './context.js';
 import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import { bootWork, retryOnWebGL2 } from '../startup/cover-state.js';
 import { RT, RenderResolution, rememberRenderLevel, tierPipelines } from './targets.js';
-import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, utilitiesReady, vertexLayout } from './gpu.js';
+import { State, canvasTarget, fullscreen, preparePipelines, setU, stripQuad, targetFormat, utilitiesReady, variant, vertexLayout } from './gpu.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
 import { Schools } from '../wildlife/schools.js';
@@ -103,6 +103,41 @@ function sleeperPipelines(multisampled) {
   return [[PR.sleeper,sceneSamples,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullFront], [PR.sleeper,scene,fullscreen,State.blendedCullBack]]
     .filter(([program])=>!program.absent);
 }
+// ANGLE on D3D11 compiles a WebGL2 program's HLSL with FXC when it links, and with none of them in the GPU's program
+// cache the five largest take FXC 30 s to 45 s together (#611). The cache's word is the only one that counts (it can
+// lose them after any visit), so startup first asks it for one of them: the sky's mirror, whose binary links within
+// PROBE_MS when it is there. When it is not, the frame draws lean variants of the five (the `rich…` overrides) from its
+// first frame, the full ones compile after it and take over through a dither in DISSOLVE_MS (gpu-webgl2.js), and the
+// water column, the temple's sea and the sleeper compile next.
+const LEAN_OVERRIDES={sky:'richSky', reflection:'richSky', ocean:'richSea', isl:'richLand', boat:'richVessel', harbour:'richVessel'};
+const PROBE_MS=250, DISSOLVE_MS=2000, deferredOnLeanStart=[PR.undersea];
+// The stand-ins of a WebGL2 visit without the programs cached, or none.
+async function leanStart() {
+  if (graphics.api!=='webgl2' || PR.reflection.absent) return null;
+  const cached=await Promise.race([preparePipelines([[PR.reflection]]).then(()=>true,()=>true),new Promise(resolve=>setTimeout(resolve,PROBE_MS,false))]);
+  if (cached) return null;
+  return Object.entries(LEAN_OVERRIDES).filter(([key])=>!PR[key].absent).map(([key,rich])=>{
+    const P=PR[key], stand={since:null, lean:variant(P,P.name+' lean',{constants:{[rich]:0}}),
+      share:()=>stand.since===null ? 1 : Math.max(0,1-(performance.now()-stand.since)/DISSOLVE_MS)};
+    P.standIn=stand;
+    return P;
+  });
+}
+// The programs a frame draws while the stand-ins stand: the lean ones in the full ones' place, the deferred ones left out.
+const standingUses=uses=>uses.filter(([P])=>!deferredOnLeanStart.includes(P)).map(([P,...rest])=>[P.standIn?.lean ?? P,...rest]);
+// After the first frame of a lean start: the full programs, their dissolve, then what waited for them. The page records
+// when the dissolve began (ms after the pipelines began compiling), as it does `pipelineMs`.
+function finishLeanStart(stands,started,later) {
+  preparePipelines(stands.map(P=>[P])).then(()=>{
+    const since=performance.now();
+    document.documentElement.dataset.dissolveMs=Math.round(since-started);
+    for (const P of stands) P.standIn.since=since;
+    setTimeout(()=>{ for (const P of stands) delete P.standIn; },DISSOLVE_MS);
+    return Promise.all([preparePipelines(deferredOnLeanStart.filter(P=>!P.absent).map(P=>[P])),later()]);
+  }).catch(error=>{
+    if (!runtimeHalted) console.error(error);
+  });
+}
 function finishStartupPrograms() {
   bindWindPatches([PR.ocean, PR.oceanResolve]);
   // Water parcels use the same dispersion as boat physics at both foam ages.
@@ -125,12 +160,17 @@ function finishStartupPrograms() {
 // pipelines compiled (targets.js waits for them if it comes sooner).
 function startRenderer(onReady) {
   rememberRenderLevel();
-  const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample;
-  const uses=[...startupPipelines(multisampled),...oceanBakePipelines(),...ripplePipelines()], started=performance.now();
-  tierPipelines.compile=tier=>preparePipelines(startupPipelines(tier));
-  bootWork('renderer',0,uses.length);
+  const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample, started=performance.now();
   bootWork('world',1,1);
-  const compiled=Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
+  let lean=null;
+  const tierUses=tier=>lean ? standingUses(startupPipelines(tier)) : startupPipelines(tier);
+  tierPipelines.compile=tier=>preparePipelines(tierUses(tier));
+  const compiled=leanStart().then(stands=>{
+    lean=stands;
+    const uses=[...tierUses(multisampled),...oceanBakePipelines(),...ripplePipelines()];
+    bootWork('renderer',0,uses.length);
+    return Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
+  });
   tierPipelines.begin(multisampled,compiled);
   compiled.then(()=>{
     if (runtimeHalted) return;
@@ -139,12 +179,13 @@ function startRenderer(onReady) {
     pipelinesReady=true;
     onReady();
     if(!RT.skipMSAA) tierPipelines.prepare(!multisampled);
-    const temple=[...templePipelines(multisampled),...(RT.skipMSAA ? [] : templePipelines(!multisampled))];
-    preparePipelines(temple).then(()=>{ templeReady=true; },error=>{
-      if (!runtimeHalted) console.error(error);
-    });
-    const sleeper=[...sleeperPipelines(multisampled),...(RT.skipMSAA ? [] : sleeperPipelines(!multisampled))];
-    preparePipelines(sleeper).then(()=>{ sleeperReady=true; },error=>{
+    const later=()=>{
+      const temple=[...templePipelines(multisampled),...(RT.skipMSAA ? [] : templePipelines(!multisampled))];
+      const sleeper=[...sleeperPipelines(multisampled),...(RT.skipMSAA ? [] : sleeperPipelines(!multisampled))];
+      return Promise.all([preparePipelines(temple).then(()=>{ templeReady=true; }),preparePipelines(sleeper).then(()=>{ sleeperReady=true; })]);
+    };
+    if (lean) finishLeanStart(lean,started,later);
+    else later().catch(error=>{
       if (!runtimeHalted) console.error(error);
     });
   }).catch(error=>{
