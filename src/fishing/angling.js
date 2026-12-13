@@ -1092,7 +1092,7 @@ const Fishing = {
         const tx=pose.p[0]-Math.sin(pose.yaw)*arm, tz=pose.p[2]-Math.cos(pose.yaw)*arm;
         const tailY=pose.p[1]+Math.sin(pose.pitch)*arm;
         if (tailY>=Waves.height(tx,tz)-(.14+.16*Math.min(3,fish.length))) {
-          const ring=fishingSplash(tx+Waves.originX,tz+Waves.originZ,.16+effort*(.48+.40*fish.length),'tail');
+          const ring=fishingSplash(tx+Waves.originX,tz+Waves.originZ,.16+effort*(.48+.40*fish.length),'tail',pose.yaw);
           FishingRodMotion.noteFreeTailRing(ring);
         }
       }
