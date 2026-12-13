@@ -1260,7 +1260,7 @@ const Fishing = {
         const entry=bottom?.50+.57*smooth(15,90,this.sinkerGrams):(this.bait.entryImpact ?? .74);
         const impact=entry*(.50+.50*this.throwLoad);
         this.splashSchool(impact);
-        fishingSplash(this.target.x,this.target.z,.29+.34*impact);
+        if (this.waterColumn>0) fishingSplash(this.target.x,this.target.z,.29+.34*impact);
       }
     } else if (this.phase==='wait' && this.method==='bottom') {
       this.updateBottom(dt);
