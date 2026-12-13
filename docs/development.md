@@ -23,7 +23,7 @@
 
 游戏源码在 `src/`，构建从 `assets/` 读取图片、字体、模型和音频。网页与可下载的单文件离线版使用相同的素材。目录分工和发布方法见[项目架构](architecture.md)。
 
-游戏和官网构建根据 `assets.lock.json` 恢复 [LonelySail-Assets](https://github.com/Ares-X/LonelySail-Assets) 发布的正式素材。可提前运行 `npm run assets:prepare` 下载缺失的对象并核对 SHA-256。下载缓存位于 `.cache/asset-blobs/`，之后复用相同内容；恢复的 `assets/` 仅作为本地构建输入。候选素材在[工作室](https://assets.lonelysail.app/)审核。
+游戏和官网构建根据 `assets.lock.json` 恢复 [LonelySail-Assets](https://github.com/Ares-X/LonelySail-Assets) 发布的正式素材。可提前运行 `npm run assets:prepare` 下载缺失的对象并核对 SHA-256。下载缓存按 SHA-256 存在 Git 公共目录的 `.git/lonelysail-assets/`，同一克隆的所有工作树共用，新工作树不需要联网（旧的 `.cache/asset-blobs/` 可以删除）；恢复的 `assets/` 仅作为本地构建输入。候选素材在[工作室](https://assets.lonelysail.app/)审核。
 
 实机截图、录像和报告写入本地临时目录或 Git 忽略的 `output/`。验收后清理本次生成的文件，需长期参考的资料另存在仓库外。
 
@@ -122,10 +122,13 @@ Agent 自己调度：
 ```bash
 npm run lab -- devices
 npm run lab -- run --device all --scenario calm,storm --backend webgpu,webgl2 --seconds 20
+npm run lab -- run --device razer --scenario calm,storm --backend webgpu --quality high --resolution 3840x2160
 npm run lab -- status <runId>
 npm run lab -- stop <runId>
 npm run lab -- restart razer   # 关掉并重新打开这台 Windows 的实验浏览器
 ```
+
+`--quality low|medium|high` 固定游戏对应的画质档，关闭自动升降档。`--resolution WIDTHxHEIGHT` 固定画布与场景目标的像素尺寸，省略画质时用 `high`；两个参数都省略时沿用自动画质。设备页可缩放预览以适应屏幕，实测尺寸以 `result.json` 中的 `render.canvas` 和 `render.targets` 为准。结果同时记录请求的档位和实际档位，固定参数无法满足时标为 `blocked`。
 
 设备页报告浏览器没有可用的 WebGL2 或 WebGPU 时，先 `stop` 正在跑的那一轮，再 `restart` 那台机器，不用请作者到场。
 
@@ -138,6 +141,18 @@ npm run lab -- restart razer   # 关掉并重新打开这台 Windows 的实验�
 
 设备首次连上或掉线后重新连上时，hub 自动给它排一轮 calm、storm × WebGPU、WebGL2 各 20 秒（`LAB_ON_CONNECT=off` 关闭）。每台设备同一时间只跑一项（按设备名取 `tools/gpu-lock.cjs` 的锁），不同设备并行。结果写到 `output/test-lab/<runId>/result.json`：构建 SHA、是否有未提交修改、QA 构建哈希，以及每项的设备、浏览器、请求与实际后端、GPU、渲染尺寸、启动与管线时间、帧间隔分布（与 `performance-baseline.cjs` 同一套采样和统计）和错误。实际后端与请求不符记 `blocked`，超时、掉线和取消各自标明，只有 `pass` 算通过。要测别的分支（如待合并 PR 的工作树），启动时设 `LAB_GAME_ROOT=<那个检出>`，hub 改用它的 QA 构建并记录它的 SHA。目前设备页能自行布置的场景是不需要键盘步骤的练习场景（如 `calm`、`storm`、`storm-night`）。
 
+每轮排队时固定实际交付的 QA HTML；之后改工作树只影响下一轮，迟到设备或刷新也不会换构建。报告同时记录原始构建 `gameSha256` 和注入测试运行器后交付的 `servedGameSha256`，同一份交付内容只在未完成的轮次需要时留在内存；轮次结束后保留结果和哈希，旧轮次链接不会改为最新构建。
+
+
+#### 同机对比两个构建
+
+把基线提交签出到独立且干净的工作树，按本页准备依赖与正式素材。启动支持 compare 的 Hub 时，设置 `LAB_BASE_ROOT=<基线检出>` 和 `LAB_GAME_ROOT=<候选检出>`（候选默认是 Hub 所在检出）。设备继续使用此 Hub 的同一张设备页。基线路径只由 Hub 操作者在本机配置。
+
+```bash
+npm run lab -- compare --device razer --base <基线SHA> --candidate worktree --scenario storm --backend webgpu --seconds 20
+```
+
+Hub 会固定两个 QA 构建，在同一设备上连续排队，并把两次实测和构建哈希写入同一个 `result.json`。CLI 输出已提交画面间隔的 p50、p95、p99，差值为候选减基线。任一任务失败，或设备、实际渲染后端、画质及尺寸不一致时，命令退出非零，结果仍可按运行编号查看。
 
 ### 近岸涌浪与船体水高
 
