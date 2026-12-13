@@ -81,6 +81,15 @@ export const fishBodySilhouette={
             [-.042342,.054],[-.110828,.03],[-.17988,.021],[-.276666,.017],[-.334,-.004]]],
     ],
   },
+  // Atlantic herring: one mid-body soft dorsal and a short aft anal.
+  'atlantic-herring':{
+    medianFins:[
+      [1,-.055,[[.027,-.004],[.014,.022],[.003,.045],[-.016,.064],[-.029,.061],
+        [-.049,.048],[-.080,.037],[-.105,.025],[-.128,.013],[-.151,-.004]]],
+      [-1,-.255,[[-.205,-.004],[-.220,.014],[-.230,.029],[-.247,.039],[-.260,.034],
+        [-.276,.027],[-.292,.021],[-.305,.013],[-.315,.007],[-.325,-.004]]],
+    ],
+  },
   // Japanese anchovy: a low crown, a short dorsal just aft of midbody and a separate anal.
   'japanese-anchovy':{
     upperDepth:[1,1,1,.91,.83,.84,1,1,1,1,1],
