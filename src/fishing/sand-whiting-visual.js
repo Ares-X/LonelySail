@@ -128,7 +128,7 @@ class Batch{
   g.setIndex(this.i);g.setAttribute('position',new BufferAttribute(p,3));g.computeVertexNormals();
   return {g,p,n:g.getAttribute('normal').array,c};
  }
- finish(mesh,material,indices){
+ finish(mesh,material,indices,drawMaterial=material){
   const {g,p,n,c}=this.geometry(material);
   // Keep the author's triangle stream, but upload referenced vertices once.
   const indexMap=indices && new Int32Array(p.length/3).fill(-1);
@@ -140,7 +140,7 @@ class Batch{
    }
    const i=j*3;
    mesh.p.push(p[i],p[i+1],p[i+2]);mesh.n.push(n[i],n[i+1],n[i+2]);
-   mesh.c.push(c[i],c[i+1],c[i+2]);mesh.m.push(material);
+   mesh.c.push(c[i],c[i+1],c[i+2]);mesh.m.push(drawMaterial);
   }
   g.dispose();
   return indexMap;
@@ -398,8 +398,8 @@ function silverBatches(id,near){
 export function buildLandedCoastalSilver(mesh,id,near){
  const [S,F,E]=silverBatches(id,near),start=mesh.p.length,profile=landedSilverProfiles[id];
  const indices=!near && profile.indexedFar ? [] : null;
- // Use the existing smooth, fin and eye tackle material lanes.
- const skinMap=S.finish(mesh,8,indices);
+ // Bake the shared body coat before selecting an optional stock draw lane.
+ const skinMap=S.finish(mesh,8,indices,profile.stockSkin===true?1:8);
  F.finish(mesh,2,indices);E.finish(mesh,3,indices);
  if(profile.activeAxial)
   mesh.mouthVertices=[skinMap ? skinMap[S.mouthVertex] : start/3+S.i.indexOf(S.mouthVertex)];

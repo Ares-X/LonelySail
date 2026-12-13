@@ -611,11 +611,47 @@ function decapterus(id,width,depth,pectoralReach,carryStockLandingStroke){
 const redtailScad=decapterus('redtail-scad',.91,.96,1.46,true);
 const mackerelScad=decapterus('mackerel-scad',.97,.77,.98,true);
 
+// Silver pomfret: round shoulder, compressed oval body, paired chest fins and no pelvic fins.
+const silverPomfret=Object.freeze({
+  origin:[0,-.020,.493],snout:[0,.010,.500],jawPivot:[0,-.029,.444],
+  caudalPivot:[0,-.012,-.340],tailName:'Deep unequal fork',eye:[.104,1.06,.022,.019],
+  rows:[
+   [.010,.010,.026,.026,-.004],[.027,.020,.051,.045,-.002],
+   [.063,.030,.086,.072,.001],[.105,.039,.123,.104,.003],
+   [.153,.046,.157,.137,.004],[.210,.053,.186,.167,.003],
+   [.278,.057,.204,.189,.001],[.352,.057,.209,.203,-.003],
+   [.429,.052,.192,.199,-.008],[.505,.047,.166,.175,-.011],
+   [.578,.040,.135,.141,-.012],[.652,.031,.101,.102,-.012],
+   [.721,.023,.067,.069,-.012],[.779,.017,.041,.042,-.011],
+   [.825,.012,.024,.027,-.011],[.859,.011,.021,.022,-.011],
+  ],
+  jawInner:[[0,-.018,.483],[0,-.038,.470],.027,.041],
+  jawOutline:[
+   [0,-.021,.490],[.007,-.023,.489],[.012,-.029,.483],[.015,-.033,.472],[.013,-.032,.459],
+   [0,-.034,.454],[-.013,-.032,.459],[-.015,-.033,.472],[-.012,-.029,.483],[-.007,-.023,.489],
+  ],
+  pectoralSeat:[.200,1.42],
+  pectoral:[[.001,-.006,-.013],[.012,.001,-.050],[.020,.020,-.090],
+   [.029,.046,-.132],[.032,.065,-.168],[.028,.037,-.141],
+   [.018,-.004,-.094],[.006,-.023,-.035]],
+  slots:[
+    ['Anterior-lobed dorsal',.279,.852,1,[[0,0],[.090,.009],[.169,.025],[.244,.053],[.308,.069],
+      [.367,.062],[.451,.039],[.580,.025],[.733,.018],[.876,.015],[1,0]],18,null,.053],
+    ['Anterior-lobed anal',.295,.861,-1,[[0,0],[.089,.009],[.172,.023],[.248,.045],[.317,.071],
+      [.375,.074],[.437,.054],[.558,.030],[.680,.021],[.851,.017],[1,0]],18,null,.061],
+  ],
+  tailRim:[[0,.117,-.461],[.003,.100,-.471],[.005,.079,-.471],[.004,.055,-.454],[.002,.025,-.429],
+   [0,-.009,-.405],[-.002,-.034,-.434],[-.004,-.065,-.468],[-.005,-.089,-.493],[-.004,-.113,-.499],[0,-.137,-.500]],
+  stockSkin:true,
+  carryStockLandingStroke:true,
+  paint:{stock:fishingSpecies.find(species=>species.id==='silver-pomfret')},
+ });
+
 export const coastalSilverProfiles=Object.freeze({
  'sand-whiting':whiting,scad,sardine,'flathead-mullet':flatheadMullet,'japanese-barracuda':japaneseBarracuda,'great-barracuda':greatBarracuda,
  'bigeye-scad':bigeyeScad,'atlantic-herring':atlanticHerring,'japanese-anchovy':japaneseAnchovy,
  'silver-stripe-round-herring':roundHerring,capelin,bonefish,
  'gizzard-shad':gizzardShad,haddock,whiting:atlanticWhiting,'striped-cardinalfish':stripedCardinalfish,
- 'japanese-silver-biddy':japaneseSilverBiddy,
+ 'japanese-silver-biddy':japaneseSilverBiddy,'silver-pomfret':silverPomfret,
  'redtail-scad':redtailScad,'mackerel-scad':mackerelScad,
 });

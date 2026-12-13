@@ -1437,8 +1437,10 @@ const FishingVisual = {
         this.secured?.fish===f.catchFish && this.secured.wetNetTransfer;
       const released=fish.releaseVisual;
       const authored=landedModel || stroke || activeAxial || hookedSparid || released?.authored;
-      const pattern=authored ? 0 : this.skinPattern(s);
-      setU(P,'uMarking',authored || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
+      const stockSkin=landedModel && recipe.profile.stockSkin===true;
+      const neutralSkin=authored && !stockSkin;
+      const pattern=neutralSkin ? 0 : this.skinPattern(s);
+      setU(P,'uMarking',neutralSkin || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
       if(waterHeight!==undefined) setU(P,'uSkinWater',[0,0,waterHeight,3/length]);
       else if(hookedModel || transferredAxial || wetNetTransfer || fightingWhiting || (released && m!=='lost') || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         // The water plane follows the centre actually submitted for this short
