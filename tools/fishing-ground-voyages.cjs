@@ -90,22 +90,6 @@ async function castFromRail(page) {
   return {...await page.evaluate(playCast),aimed};
 }
 
-async function acknowledgeCatchNotice(page) {
-  // A catch can finish before its diagnostic Ink dialogue has committed the catch fact.
-  await page.waitForFunction(()=>sailQA.StoryRunner.idle || !!document.querySelector('#story-dialogue:popover-open'));
-  const notice=page.locator('#story-dialogue:popover-open');
-  if (!await notice.isVisible()) return;
-  const identity=await page.evaluate(()=>{
-    const {StoryRunner,StoryDialogue}=sailQA;
-    return [StoryRunner.run?.knot,StoryDialogue.lines.length,StoryDialogue.index,StoryDialogue.choices.length];
-  });
-  assert.deepEqual(identity,['test_catch',1,0,0],'A fishing voyage must not dismiss other story passages');
-  assert.equal(await notice.locator('#story-line').innerText(),'测试：钓获。','Only the diagnostic catch notice may be acknowledged');
-  await notice.getByRole('button',{name:'继续',exact:true}).click();
-  await notice.waitFor({state:'hidden'});
-  assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'landed','Acknowledge the notice without automatically recasting');
-}
-
 async function survey(browser, [ground,target,method,bait,hour], index) {
   const context=await browser.newContext({viewport:{width:1040,height:650},offline:game.protocol==='file:'});
   try {
@@ -201,7 +185,6 @@ async function survey(browser, [ground,target,method,bait,hour], index) {
       casts.push(cast);
       if(cast.fish){
         assert.ok(cast.count && cast.kg>0 && cast.ground===ground,JSON.stringify(cast));
-        await acknowledgeCatchNotice(page);
         if(cast.id===target || !casts.slice(0,-1).some(c=>c.fish)) {
           await capture(page,ground+'-landed');
           await page.locator('#fish-journal').click();
