@@ -1,4 +1,4 @@
-import { graphics, webkitEngine } from './context.js';
+import { graphics } from './context.js';
 import { program as wgslProgram } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
 
@@ -70,9 +70,10 @@ const PR = {
   turtle: make('three-turtle', 'turtle', {unfilterable:['boneTexture']}),
 };
 
-// On iOS WebKit the separate depth and equal-depth colour passes leave clear pixels in the sea (#633).
-// The default main entry shades and clips the hull in a single draw.
-if (graphics.api === 'webgpu' && !webkitEngine) {
+// WebGPU shades the sea with an entry that never discards, so fragments behind the land are rejected before the material;
+// the resolve cuts the hull. The depth-only entry goes beneath a smaller sea image (frame.js). The WebGL2 translation has
+// main alone, which also cuts the hull when the sea is drawn straight into an 8-bit scene.
+if (graphics.api === 'webgpu') {
   PR.ocean.fragmentEntry = 'waterColor';
   PR.oceanDepth = {...PR.ocean, name:'ocean depth', fragmentEntry:'waterDepth', pipelines:new Map()};
 }
