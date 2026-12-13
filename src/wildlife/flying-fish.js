@@ -134,7 +134,10 @@ const Fish = {
     this.rings.push({x,z,dx,dz,age:0,entry:+entry,seed,end,schoolId});
   },
   contact(F,entry) {
-    const [x,y,z]=F.p,spd=Math.hypot(F.v[0],F.v[2]),dx=F.v[0]/spd,dz=F.v[2]/spd;
+    const [x,y,z]=F.p;
+    // A glide can end on a reef even when the shoal launched over open water.
+    if(y<=Islands.heightAt(x,z))return;
+    const spd=Math.hypot(F.v[0],F.v[2]),dx=F.v[0]/spd,dz=F.v[2]/spd;
     this.surfaceRing(x,z,dx,dz,entry,F.ph,(entry?1.68:1.22)*F.scale);
     for(let i=0;i<(entry?7:4);i++){
       const across=(flightSprayRandom()-.5)*.98,along=(entry?.95:-.72)+flightSprayRandom()*.75;
