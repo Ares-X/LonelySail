@@ -42,6 +42,7 @@ import { toggleFishing } from '../fishing/station-and-sound.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
 import { S, resumeVoyage, setUnderway, underway } from './state.js';
 import { Ledger } from '../storage/ledger.js';
+import { provisionsRecord } from '../storage/provisions-record.js';
 import { Freight } from '../harbour/freight.js';
 import { PortOffice } from '../harbour/port-office.js';
 import {
@@ -66,7 +67,7 @@ function leaveHardcore() {
 // before IndexedDB commits, the next tab can finish the same transaction.
 const VoyageSurvival = {
   get phase() { return Activity.survival; }, set phase(value) { Activity.survival=value; },
-  flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
+  flood:0, leakSealed:false, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
   berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
   moored:false, wreckKey:voyageProgressPrefix()+'wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0,
   init() {
@@ -234,6 +235,7 @@ const VoyageSurvival = {
     if (this.ship!==Boat.ship.id) {
       this.ship=Boat.ship.id;
       this.flood=this.tiltTime=this.practiceLoss=0;
+      this.leakSealed=false;
     }
     this.danger=Math.max(0,this.danger-dt);
     if (crest && !this.seen.has(crest.id)) {
@@ -261,7 +263,7 @@ const VoyageSurvival = {
     const condition=this.condition();
     const listing=Math.abs(Boat.roll);
     const floodLine=Shipyard.floodThreshold(Boat.ship.id);
-    if (condition<floodLine) this.flood=Math.min(1,this.flood+dt*(floodLine-condition)*.0013);
+    if (condition<floodLine && !this.leakSealed) this.flood=Math.min(1,this.flood+dt*(floodLine-condition)*.0013);
     else if (listing<.25) this.flood=Math.max(0,this.flood-dt*.005);
     const dangerousSea=SeaRisk.current?.level>=3 && Waves.Hs>=2.3;
     const canCapsize=dangerousSea || this.flood>=.45;
@@ -291,7 +293,7 @@ const VoyageSurvival = {
     this.reason=angle>Math.PI/3 && angle<2*Math.PI/3?'横浪拍上船舷':angle>=2*Math.PI/3?'尾浪冲偏船尾':'船首拍进浪里';
     Boat.rv+=Math.sign(yaw || Boat.roll || 1)*Math.min(2.4,.57*severity*beam);
     this.flood=clamp(this.flood+Math.max(0,severity-.85)*.22,0,1);
-    if (loss) this.damageHold(loss,severity,crest.id);
+    if (loss) { this.leakSealed=false; this.damageHold(loss,severity,crest.id); }
     if (severity>=2.7 && beam>.69) {
       this.lose('船身倾覆');
     } else if (this.phase==='aboard' && severity>=1.55 && (beam>.62 || fast>.63)) {
@@ -436,7 +438,7 @@ const VoyageSurvival = {
       casualty.journal=VoyageLog.snapshot(events);
     }
     this.pending=casualty;
-    this.phase='wrecked'; this.sinkTime=.01; this.swimmer=null; this.swimKeys.clear();
+    this.phase='wrecked'; this.leakSealed=false; this.sinkTime=.01; this.swimmer=null; this.swimKeys.clear();
     Anchorage.raise(true);
     this.wreckRoll=Math.sign(Boat.rv || Boat.roll || 1);
     Cam.mode=0; Cam.encounter=false; Cam.yawOff=.42;
@@ -490,7 +492,7 @@ const VoyageSurvival = {
       delete draft.fleet.owned[casualty.ship];
       delete draft.shipyard[casualty.ship];
       draft.fleet.owned.sloop=true; draft.fleet.active='sloop';
-      draft.freight.cargo=null; draft.fishMarket.hold={}; draft.salvage.aboard=false;
+      draft.freight.cargo=null; draft.fishMarket.hold={}; draft.provisions=provisionsRecord.fresh(); draft.salvage.aboard=false;
       draft.offshoreMail.active=null;
       draft.mailRelay.active=null;
       draft.fogVoyage.active=null;

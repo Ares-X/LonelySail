@@ -13,6 +13,7 @@ import { VoyageLog } from '../journal/voyage-log.js';
 import { VoyageJournal } from '../journal/voyage-journal.js';
 
 import { FishMarket } from './fish-market.js';
+import { Provisions } from './provisions.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Ledger } from '../storage/ledger.js';
 import { ShoreSalvage } from './shore-salvage.js';
@@ -126,7 +127,10 @@ const PortOffice = {
     if (!Ledger.loaded) {this.content.textContent=Ledger.error || '正在读取航海账本…'; return;}
     const contract=HarbourContracts.forTab(this.tab);
     if (this.tab==='market' && port && this.viewedMarket!==port.id) {this.viewedMarket=port.id; StoryEvents.emit('fishmarket',port.id);}
-    if (['market','fishhold','tackle'].includes(this.tab)) FishMarket.render(this.content,this.tab);
+    if (this.tab==='tackle') {
+      Provisions.render(this.content);
+      FishMarket.render(this.content,'tackle');
+    } else if (['market','fishhold'].includes(this.tab)) FishMarket.render(this.content,this.tab);
     else if (this.tab==='shipyard') Shipyard.render(this.content);
     else if (contract) contract.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
