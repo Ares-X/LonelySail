@@ -215,9 +215,10 @@ function harbourFairway(x,z,port,wind) {
   }
   return best && [best,port];
 }
-// An offshore skipper can make southing here before turning across the wind for either quay.
+// An offshore skipper can make southing here before turning across the wind
+// for the quay last marked. The roadstead keeps the same offset from either berth.
 const southernApproach={kind:'sounding',id:'south-roadstead',name:'南侧转舷处',x:DEPARTURE.x-1080,z:DEPARTURE.z-330,
-  R:8,radius:45,description:'灯岬北侧水浅。南面的开阔水域留得出转舷余地。到这里再看风向，从海域笔记改标收件港。'};
+  R:8,radius:45,description:'泊位附近水浅。南面的开阔水域留得出转舷余地。到这里再看风向，从海域笔记改标收件港。'};
 // A north-up survey in metres. Sampling the grounding surface also captures
 // intertidal cuts inside the nominal outline, including Moon Gate's channel.
 const beachPigment=[215,186,133];
@@ -747,6 +748,7 @@ const Chart = {
     byId('chart-share').hidden=!I || !this.places.includes(I);
     this.clearShareLink();
     if (I!==southernApproach) this.approachPort=I?.kind==='harbour' ? I : null;
+    if (this.approachPort) Object.assign(southernApproach,{x:this.approachPort.x-1080,z:this.approachPort.z-330});
     const detour=byId('southern-approach');
     detour.hidden=!this.approachPort;
     detour.textContent=I===southernApproach && this.approachPort ? '改标'+this.approachPort.name : '标出南侧转舷处';

@@ -2,10 +2,14 @@ import { TAU, bearingDeg, clamp, mulberry32, smooth } from '../core/math.js';
 
 // The charted group lies in the warm, open water used for departure.
 const DEPARTURE = { x: -275712, z: 54016 };
+// The keeper's headland stands across the home bay, 2.4 km north of the departure
+// quay (#732), so the pilot leaves the home pier to port. Its berth and Moon Gate
+// keep their old offsets from it.
+const CAPE = {x:DEPARTURE.x-120, z:DEPARTURE.z+2470};
 // Centres are navigable water alongside each berth, also used for trading and pilotage.
 const HARBOURS = [
   {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
-  {id:'cape', name:'灯岬港', x:DEPARTURE.x-150, z:DEPARTURE.z+74, description:'栈桥内侧水浅。大船可在灯塔外的航标处交接。'}
+  {id:'cape', name:'灯岬港', x:CAPE.x+88, z:CAPE.z-74, description:'栈桥内侧水浅。大船可在灯塔外的航标处交接。'}
 ].map(port=>({...port, kind:'harbour', R:8, radius:40}));
 
 // The shallow pier is on the beach; the separate berth leaves ample room for the frigate.
@@ -168,8 +172,8 @@ function buildWorldLand() {
 }
 
 const chartedLandmarks=[
-    chartedIsland('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上，入夜可循闪光辨向。', -238, 148, 1, 70, 24, 16),
-    chartedIsland('arch', '月门岩', '海风在浅色岩台上凿出一扇石门，近岸可透过拱洞望海。', 290, 520, 2, 63, 4.8, 31),
+    chartedIsland('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上，入夜可循闪光辨向。', CAPE.x-DEPARTURE.x, CAPE.z-DEPARTURE.z, 1, 70, 24, 16),
+    chartedIsland('arch', '月门岩', '海风在浅色岩台上凿出一扇石门，近岸可透过拱洞望海。', CAPE.x-DEPARTURE.x+528, CAPE.z-DEPARTURE.z+372, 2, 63, 4.8, 31),
     chartedIsland('needles', '三针礁', '同一片暗礁上，最高的玄武岩柱夹在一座断台与一道薄刃之间。', -570, 36, 3, 87, 70, 59, [2.734, 0.397, 3.814, 4.1]),
     chartedIsland('pines', '风剪松岛', '岛上的松树常年朝背风处倾斜。低岸露出灰白沙滩，林间有一块适合生火的空地。', 480, -300, 0, 85, 30, 74),
     chartedIsland('rlyeh', '拉莱耶断城', '晴时海面只有低礁，浓雾压来时，礁后却有比桅杆高出许多的灰影。远航归来的水手说，雨幕合拢前，那灰影曾缓缓低头。', -1190, -785, 2, 120, 9, 519),
@@ -195,11 +199,12 @@ const moonGateSight = {angle:.49, u:14, v:-40};
 
 const pineLandingWater={x:-275107.4,z:53682.6};
 
-// A submerged chart mark has no shoreline or collision surface.
+// A submerged chart mark has no shoreline or collision surface. It lies in the
+// first water north of the cape that its beam no longer reaches (#732).
 const templeSite = {
   kind: 'temple', id: 'sunken-temple', name: '沉没神殿',
-  description: '月门岩南侧的旧神殿已埋入泥沙，海床只留一道斜裂。潜望时看向断层深处，大雨过境时，裂口的微光有时会被截断。',
-  x: DEPARTURE.x + 298, z: DEPARTURE.z + 375, R: 65,
+  description: '灯岬的灯照到这里就尽了。旧神殿埋入泥沙，海床只留一道斜裂。潜望时看向断层深处，大雨过境时，裂口的微光有时会被截断。',
+  x: CAPE.x + 250, z: CAPE.z + 2480, R: 65,
 };
 
 // Range and true bearing from one point to another, taking the short way round the world.
