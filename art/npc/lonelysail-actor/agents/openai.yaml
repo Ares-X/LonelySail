@@ -1,0 +1,4 @@
+interface:
+  display_name: "孤帆 · 人物表演"
+  short_description: "按原型校准孤帆像素人物，编排表情与动作，离线检查转身和接触"
+  default_prompt: "用 $lonelysail-actor 调整阿莫斯的转身，保留认人停顿，提供多角度对照。"

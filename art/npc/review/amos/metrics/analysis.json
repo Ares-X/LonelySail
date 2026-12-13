@@ -1,0 +1,76 @@
+{
+  "python": "3.12.9",
+  "versions": {
+    "pyoxipng": "9.1.1",
+    "numpy": "2.5.5",
+    "Pillow": "13.0.0"
+  },
+  "source": {
+    "sha": "ce4d531af4d06e8471eb8f4100719700970e7de6d453a7c37c7e8471a007ad77",
+    "size": [
+      1672,
+      941
+    ],
+    "png": 2581625,
+    "oxipng": 2467885,
+    "seconds": 0.571,
+    "changed": 0
+  },
+  "sheet": {
+    "sha": "afe766ed765e839eb3682cb087188961c98e470c33f9fc934f87867cc8d22163",
+    "size": [
+      1254,
+      1254
+    ],
+    "png": 2598910,
+    "oxipng": 2321685,
+    "seconds": 0.846,
+    "changed": 0
+  },
+  "split": {
+    "pixels": 67600,
+    "mismatch": 0,
+    "bytes": [
+      82520,
+      82597
+    ]
+  },
+  "sam_head_vs_outline": {
+    "intersection_over_union": 0.8936,
+    "outside": 2547,
+    "missed": 1014
+  },
+  "raw_overlap_hand_bowl": 0,
+  "sam_roundtrip": {
+    "pixels": 1573352,
+    "mismatch": 0,
+    "bytes": [
+      25854,
+      33392,
+      86991,
+      2776196
+    ]
+  },
+  "sam_vs_matte": [
+    {
+      "intersection_over_union": 0.9587,
+      "outside": 4780,
+      "missed": 4559
+    },
+    {
+      "intersection_over_union": 0.9602,
+      "outside": 4524,
+      "missed": 4420
+    },
+    {
+      "intersection_over_union": 0.9615,
+      "outside": 5227,
+      "missed": 3072
+    },
+    {
+      "intersection_over_union": 0.954,
+      "outside": 6118,
+      "missed": 3505
+    }
+  ]
+}
