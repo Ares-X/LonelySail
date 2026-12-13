@@ -323,43 +323,20 @@ fn hash13(p3_: ptr<function, vec3<f32>>) -> f32 {
 }
 
 fn bankNoise(p_2: ptr<function, vec3<f32>>) -> f32 {
-    var i: vec3<f32>;
-    var f: vec3<f32>;
-    var lo: vec4<f32>;
-    var hash13P3: vec3<f32>;
-    var hash13P32: vec3<f32>;
-    var hash13P33: vec3<f32>;
-    var hash13P34: vec3<f32>;
-    var hi: vec4<f32>;
-    var hash13P35: vec3<f32>;
-    var hash13P36: vec3<f32>;
-    var hash13P37: vec3<f32>;
-    var hash13P38: vec3<f32>;
-    var v: vec4<f32>;
-    i = floor(*p_2);
-    f = fract(*p_2);
+    let i = floor(*p_2);
+    var f = fract(*p_2);
     f = f * f * (vec3(3f) - f * 2f);
-    hash13P3 = i;
-    let hash13Sample = hash13(&hash13P3);
-    hash13P32 = i + vec3<f32>(1f, 0f, 0f);
-    let hash13Sample2 = hash13(&hash13P32);
-    hash13P33 = i + vec3<f32>(0f, 1f, 0f);
-    let hash13Sample3 = hash13(&hash13P33);
-    hash13P34 = i + vec3<f32>(1f, 1f, 0f);
-    let hash13Sample4 = hash13(&hash13P34);
-    lo = vec4<f32>(hash13Sample, hash13Sample2, hash13Sample3, hash13Sample4);
-    hash13P35 = i + vec3<f32>(0f, 0f, 1f);
-    let hash13Sample5 = hash13(&hash13P35);
-    hash13P36 = i + vec3<f32>(1f, 0f, 1f);
-    let hash13Sample6 = hash13(&hash13P36);
-    hash13P37 = i + vec3<f32>(0f, 1f, 1f);
-    let hash13Sample7 = hash13(&hash13P37);
-    hash13P38 = i + vec3(1f);
-    let hash13Sample8 = hash13(&hash13P38);
-    hi = vec4<f32>(hash13Sample5, hash13Sample6, hash13Sample7, hash13Sample8);
-    v = mix(lo, hi, vec4(f.z));
+    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
+    // every call and this noise is inlined dozens of times (#611).
+    var lo = vec4(0f);
+    var hi = vec4(0f);
+    for (var k = 0u; k < 8u; k++) {
+        var corner = i + vec3(f32(k & 1u), f32((k >> 1u) & 1u), f32(k >> 2u));
+        let h = hash13(&corner);
+        if (k < 4u) { lo = vec4(lo.yzw, h); } else { hi = vec4(hi.yzw, h); }
+    }
+    let v = mix(lo, hi, vec4(f.z));
     return mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y);
-
 }
 
 fn bankHorizon(d_2: ptr<function, vec3<f32>>) -> vec3<f32> {
@@ -413,27 +390,17 @@ fn hash12(p_6: ptr<function, vec2<f32>>) -> f32 {
 }
 
 fn vnoise(p_7: ptr<function, vec2<f32>>) -> f32 {
-    var i_3: vec2<f32>;
-    var f_1: vec2<f32>;
-    var u: vec2<f32>;
-    var hash12P: vec2<f32>;
-    var hash12P2: vec2<f32>;
-    var hash12P3: vec2<f32>;
-    var hash12P4: vec2<f32>;
-    i_3 = floor(*p_7);
-    f_1 = fract(*p_7);
-    u = f_1 * f_1 * (vec2(3f) - f_1 * 2f);
-    hash12P = i_3;
-    let hash12Sample = hash12(&hash12P);
-    hash12P2 = i_3 + vec2<f32>(1f, 0f);
-    let hash12Sample2 = hash12(&hash12P2);
-    let u0uValue = u.x;
-    hash12P3 = i_3 + vec2<f32>(0f, 1f);
-    let hash12Sample3 = hash12(&hash12P3);
-    hash12P4 = i_3 + vec2(1f);
-    let hash12Sample4 = hash12(&hash12P4);
-    return mix(mix(hash12Sample, hash12Sample2, u0uValue), mix(hash12Sample3, hash12Sample4, u.x), u.y);
-
+    let i = floor(*p_7);
+    let f = fract(*p_7);
+    let u = f * f * (vec2(3f) - f * 2f);
+    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
+    // every call and this noise is inlined dozens of times (#611).
+    var h = vec4(0f);
+    for (var k = 0u; k < 4u; k++) {
+        var corner = i + vec2(f32(k & 1u), f32(k >> 1u));
+        h = vec4(h.yzw, hash12(&corner));
+    }
+    return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
 
 fn fbm3(p_8: ptr<function, vec2<f32>>) -> f32 {
@@ -909,26 +876,17 @@ fn stoneHash(p_19: ptr<function, vec2<f32>>) -> f32 {
 }
 
 fn stoneNoise(p_20: ptr<function, vec2<f32>>) -> f32 {
-    var cell_6: vec2<f32>;
-    var t_2: vec2<f32>;
-    var stoneHashP: vec2<f32>;
-    var stoneHashP2: vec2<f32>;
-    var stoneHashP3: vec2<f32>;
-    var stoneHashP4: vec2<f32>;
-    cell_6 = floor(*p_20);
-    t_2 = fract(*p_20);
-    t_2 = t_2 * t_2 * (vec2(3f) - t_2 * 2f);
-    stoneHashP = cell_6;
-    let stoneHashSample = stoneHash(&stoneHashP);
-    stoneHashP2 = cell_6 + vec2<f32>(1f, 0f);
-    let stoneHashSample2 = stoneHash(&stoneHashP2);
-    let t20uValue = t_2.x;
-    stoneHashP3 = cell_6 + vec2<f32>(0f, 1f);
-    let stoneHashSample3 = stoneHash(&stoneHashP3);
-    stoneHashP4 = cell_6 + vec2(1f);
-    let stoneHashSample4 = stoneHash(&stoneHashP4);
-    return mix(mix(stoneHashSample, stoneHashSample2, t20uValue), mix(stoneHashSample3, stoneHashSample4, t_2.x), t_2.y);
-
+    let i = floor(*p_20);
+    let f = fract(*p_20);
+    let u = f * f * (vec2(3f) - f * 2f);
+    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
+    // every call and this noise is inlined dozens of times (#611).
+    var h = vec4(0f);
+    for (var k = 0u; k < 4u; k++) {
+        var corner = i + vec2(f32(k & 1u), f32(k >> 1u));
+        h = vec4(h.yzw, stoneHash(&corner));
+    }
+    return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
 
 fn wetLedge(local_11: ptr<function, vec2<f32>>, height_4: ptr<function, f32>, up: ptr<function, f32>, grain_2: ptr<function, f32>) -> f32 {
