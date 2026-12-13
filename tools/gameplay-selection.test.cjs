@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {spawnSync} = require('node:child_process');
 const path = require('node:path');
 const test = require('node:test');
-const {pickSmokes} = require('./smoke-selection.cjs');
+const {changedCheckPaths, pickSmokes} = require('./smoke-selection.cjs');
 
 const selector = path.resolve(__dirname, '../.github/ci/select-gameplay.cjs');
 
@@ -42,16 +42,18 @@ test('chart style changes exercise entry and chart interaction', () => {
 
 test('mixed changes preserve independent website checks without duplicate groups', () => {
   assert.deepEqual(select(['src/audio/soundscape.js', 'website/en/index.html']),
-    ['bird-night-audio', 'sail-audio', 'web-entry / website']);
+    ['bird-night-audio', 'sail-audio', 'wiki']);
   const entry = select(['src/startup/web-entry.js']);
-  assert.deepEqual(select(['src/startup/web-entry.js', 'website/en/index.html']), entry);
+  assert.deepEqual(select(['src/startup/web-entry.js', 'website/en/index.html']), [...entry, 'wiki'].sort());
 });
 
 test('documentation and selector-test edits stay light; all release groups remain', () => {
   assert.deepEqual(select(['README.md', 'docs/performance.md', 'AGENTS.md']), []);
   assert.deepEqual(select(['tools/gameplay-selection.test.cjs']), []);
   const release = select([], 'main');
-  assert.equal(release.length, 25);
+  assert.equal(release.length, 26);
+  assert.ok(release.includes('wiki'));
+  assert.ok(release.includes('web-entry / website'));
   assert.ok(release.includes('local-cache'));
   assert.deepEqual(select(['src/game-entry.js']), release);
 });
@@ -66,11 +68,55 @@ test('shared browser harness and selector changes trigger the full matrix', () =
 test('a local change runs at most three of its most relevant smokes', () => {
   const names = files => pickSmokes(files).run.map(pick => pick.name);
   assert.deepEqual(names(['README.md']), []);
-  assert.deepEqual(names(['tools/run-all-smoke.cjs']), []);
+  assert.deepEqual(names(['tools/run-all-smoke.cjs']), ['wiki', 'web-entry']);
   assert.deepEqual(names(['src/wildlife/seabirds.js', 'src/audio/soundscape.js']),
     ['bird-night-audio', 'fish-take', 'sail-audio']);
-  assert.deepEqual(pickSmokes(['src/game-entry.js']).run, [{name:'web-entry', group:'departure'}]);
+  assert.deepEqual(pickSmokes(['src/game-entry.js']).run, [{name:'wiki'}, {name:'web-entry', group:'departure'}]);
   assert.deepEqual(names(['src/harbour/port-office.js', 'tools/school-sighting-smoke.cjs']),
     ['school-sighting', 'harbour-freight', 'weather-survey']);
   assert.equal(pickSmokes(['src/harbour/port-office.js']).skipped.length, 2);
+});
+
+
+test('Wiki-only OST player, templates, and unit tests never route to game entry', () => {
+  const files = ['tools/build-website.cjs', 'tools/website-locales.cjs', 'tools/website-ost.test.cjs',
+    'website/ost-player.js', 'website/ost.css'];
+  assert.deepEqual(select(files), ['wiki']);
+  assert.deepEqual(pickSmokes(files).run, [{name:'wiki'}]);
+});
+
+test('only Wiki unit-test registration can narrow an otherwise shared package.json change', () => {
+  const original = {scripts:{check:'node tools/website-check.cjs && node --test tools/other.test.cjs'}, dependencies:{three:'1'}};
+  const added = structuredClone(original);
+  added.scripts.check += ' tools/website-ost.test.cjs';
+  const files = ['package.json', 'website/ost-player.js'];
+  const diff = after => changedCheckPaths(files, JSON.stringify(original), JSON.stringify(after));
+  assert.deepEqual(pickSmokes(diff(added)).run, [{name:'wiki'}]);
+  added.dependencies.three = '2';
+  assert.deepEqual(diff(added), files);
+  added.dependencies.three = '1';
+  added.scripts.check += ' && node tools/build-game.cjs';
+  assert.deepEqual(diff(added), files);
+  assert.deepEqual(diff({...original, scripts:{...original.scripts, build:'node tools/build-game.cjs'}}), files);
+  const withoutPrior = structuredClone(original);
+  withoutPrior.scripts.check = 'node tools/website-check.cjs && node --test tools/website-ost.test.cjs';
+  assert.deepEqual(diff(withoutPrior), files, 'Removing an existing test is not registration');
+});
+
+test('known gameplay stays focused; shared and unknown paths always keep both independent lanes', () => {
+  assert.deepEqual(select(['src/ui/hud.js']), ['interface-input']);
+  for (const file of ['tools/minify-wgsl.cjs', 'tools/web-analytics.cjs', 'tools/story-content.cjs', '.github/cloudflare/_headers', 'src/future-new-domain/render.js', 'tools/new-bundler.cjs']) {
+    assert.deepEqual(select([file]), select([], 'main'), file);
+    const local = [{name:'wiki'}, {name:'web-entry', group:'departure'}];
+    if (file === 'tools/minify-wgsl.cjs') local.push({name:'observer'});
+    if (file === 'tools/story-content.cjs') local.push({name:'story-pipeline'});
+    if (file === '.github/cloudflare/_headers') local.push({name:'local-cache'});
+    assert.deepEqual(pickSmokes([file]).run, local, file);
+  }
+  const saturated = pickSmokes(['tools/build-game.cjs', 'website/ost.html',
+    'tools/castoff-smoke.cjs', 'tools/observer-smoke.cjs', 'tools/sail-audio-smoke.cjs']);
+  assert.deepEqual(saturated.run, [{name:'wiki'}, {name:'web-entry', group:'departure'}, {name:'web-entry', group:'website'}]);
+  assert.ok(saturated.skipped.includes('castoff'), 'An edited scenario displaced by the integration gate is reported');
+  const competing = pickSmokes(['tools/story-content.cjs', 'tools/build-game.cjs']);
+  assert.equal(competing.skipped[0], 'web-entry / website', 'A deferred group is named separately');
 });

@@ -104,7 +104,7 @@ fn main_1() {
     vTangent = normalize(_e98);
     let _e100 = vNormal;
     let _e101 = vTangent;
-    let _e104 = tangent_1[3u];
+    let _e104 = tangent_1.w;
     vBitangent = normalize((cross(_e100, _e101) * _e104));
     let _e107 = position_1;
     transformed = _e107;

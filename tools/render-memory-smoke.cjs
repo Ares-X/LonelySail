@@ -91,26 +91,83 @@ async function recoveredTab(browser) {
     console.log('Restored tab sails within a 480p pixel budget; manual preference retained.');
   } finally { await page.close(); }
 }
+// #599: write raw half-floats between the mirror draw and its resolve. Cover every finite
+// half (including signed zero and bright HDR) and every NaN/Inf encoding in each channel.
+async function mirrorResolve() {
+  const {device,MirrorView}=sailQA, width=256, height=94, bytesPerRow=width*8;
+  const input=new Uint16Array(width*height*4);
+  let n=0;
+  for(let bits=0;bits<65536;bits++) if((bits&0x7c00)!==0x7c00) input[n++]=bits;
+  const finite=n;
+  for(let bits=0;bits<65536;bits++) if((bits&0x7c00)===0x7c00) {
+    for(let channel=0;channel<4;channel++){
+      input.fill(0x3c00,n,n+4); input[n+channel]=bits; n+=4;
+    }
+  }
+  const upload=device.createBuffer({size:input.byteLength,usage:GPUBufferUsage.COPY_SRC,mappedAtCreation:true});
+  new Uint16Array(upload.getMappedRange()).set(input);
+  upload.unmap();
+  const proto=GPUCommandEncoder.prototype, begin=proto.beginRenderPass;
+  proto.beginRenderPass=function(desc) {
+    if(desc.label==='sceneReflection resolve') {
+      this.copyBufferToTexture({buffer:upload,bytesPerRow},{texture:MirrorView.tex.mirrorSource.texture},[width,height]);
+    }
+    return begin.call(this,desc);
+  };
+  try { sailQA.render(); } finally { proto.beginRenderPass=begin; upload.destroy(); }
+  const read=device.createBuffer({size:input.byteLength,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+  const encoder=device.createCommandEncoder();
+  encoder.copyTextureToBuffer({texture:MirrorView.tex.texture},{buffer:read,bytesPerRow},[width,height]);
+  device.queue.submit([encoder.finish()]);
+  await read.mapAsync(GPUMapMode.READ);
+  const actual=new Uint16Array(read.getMappedRange());
+  let changed=0, leaked=0;
+  for(let i=0;i<finite;i++) if(actual[i]!==input[i]) changed++;
+  for(let i=finite;i<n;i++) if(actual[i]!==0) leaked++;
+  read.destroy();
+  return {finite,invalidTexels:(n-finite)/4,changed,leaked};
+}
+
 // Issue #488 stop-gap: WebKit's WebGPU draws the high and medium tiers single-sample; Chromium keeps ×4. The engine is told by
-// navigator.vendor in one place (targets.js), so that is what the test emulates.
+// navigator.vendor in one place (context.js), so that is what the test emulates.
 async function webkitEngine(browser) {
   const seen={};
-  for (const [name,vendor] of [['Safari','Apple Computer, Inc.'],['Chrome',null]]) {
+  for (const [name,vendor,quality] of [['WebKit','Apple Computer, Inc.'],['Chrome',null],['Chrome low',null,'.65']]) {
     const page=await browser.newPage({viewport:{width:1280,height:720}});
     try {
-      if (vendor) await page.addInitScript(vendor=>Object.defineProperty(Navigator.prototype,'vendor',{get:()=>vendor}),vendor);
+      await page.addInitScript(({vendor,quality})=>{
+        if (vendor) Object.defineProperty(Navigator.prototype,'vendor',{get:()=>vendor});
+        if (quality) localStorage.setItem('lone-sail.quality',quality);
+      },{vendor,quality});
       await page.goto(url+'?test&scene=04&telemetry=1');
       await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.RT.w>0);
       seen[name]=await page.evaluate(()=>{
-        for(let i=0;i<3;i++){sailQA.step(1/30); sailQA.render();}
-        const t=sailQA.Telemetry.state?.config;
-        return {vendor:navigator.vendor,multisampled:!!sailQA.RT.ms,hud:t?.multisampled,tier:t?.tier,halted:sailQA.runtimeHalted};
+        const oceanPipelines=new Set();
+        const proto=GPURenderPassEncoder.prototype, setPipeline=proto.setPipeline;
+        proto.setPipeline=function(pipeline) {
+          if (['ocean','ocean depth','ocean resolve'].includes(pipeline.label)) oceanPipelines.add(pipeline.label);
+          return setPipeline.call(this,pipeline);
+        };
+        try {
+          for(let i=0;i<3;i++){sailQA.step(1/30); sailQA.render();}
+        } finally { proto.setPipeline=setPipeline; }
+        const {PR, RT, Telemetry, runtimeHalted, rendererInfo}=sailQA, t=Telemetry.state?.config;
+        return {api:rendererInfo.actual,multisampled:!!RT.ms,hud:t?.multisampled,tier:t?.tier,halted:runtimeHalted,
+          mirrorResolve:!!sailQA.MirrorView.tex.mirrorSource,water:[PR.ocean.fragmentEntry ?? 'main',...oceanPipelines]};
       });
+      if (vendor) {
+        const result=await page.evaluate(mirrorResolve);
+        assert.deepEqual(result,{finite:63488,invalidTexels:8192,changed:0,leaked:0});
+        console.log('WebKit mirror resolve',result);
+      }
     } finally { await page.close(); }
   }
-  assert.deepEqual([seen.Safari.multisampled,seen.Safari.hud,seen.Safari.tier,seen.Safari.halted],[false,false,'high',false],JSON.stringify(seen));
-  assert.deepEqual([seen.Chrome.multisampled,seen.Chrome.hud,seen.Chrome.tier,seen.Chrome.halted],[true,true,'high',false],JSON.stringify(seen));
-  console.log('WebKit engine draws the high tier single-sample, Chromium keeps ×4',JSON.stringify(seen));
+  assert.deepEqual(seen,{
+    WebKit:{api:'webgpu',multisampled:false,hud:false,tier:'high',halted:false,mirrorResolve:true,water:['main','ocean']},
+    Chrome:{api:'webgpu',multisampled:true,hud:true,tier:'high',halted:false,mirrorResolve:false,water:['waterColor','ocean','ocean resolve']},
+    'Chrome low':{api:'webgpu',multisampled:false,hud:false,tier:'low',halted:false,mirrorResolve:false,water:['waterColor','ocean depth','ocean']}
+  });
+  console.log('WebKit draws water in one pass; Chromium keeps MSAA or its water depth prepass',JSON.stringify(seen));
 }
 (async()=>{
   const browser=await launchBrowser();

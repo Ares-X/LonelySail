@@ -181,7 +181,7 @@ async function checkControls(context, base, record) {
   await waitForFixtureHull(free,startShip);
   await free.keyboard.press('w');
   assert.equal(await free.evaluate(()=>sailQA.Boat.ship.id),startShip);
-  record.push('船坞中切换至第五艘黑珍珠号，用 S / W 收帆再升帆，帆面积随之改变，并可切回原船。');
+  record.push('船坞中切换至第五艘永夜，用 S / W 收帆再升帆，帆面积随之改变，并可切回原船。');
   const controls = await free.evaluate(() => ({mode:sailQA.Cam.mode, rudder:sailQA.Boat.rudder, heading:sailQA.Boat.heading}));
   await free.keyboard.down('a');
   await progress(free, 1.5);

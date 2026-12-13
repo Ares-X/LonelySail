@@ -99,8 +99,8 @@ fn pointMain_u0028_() {
     r = (_e112.xz - _e115.xz);
     let _e118 = r;
     let _e119 = r;
-    let _e123 = p[1u];
-    p[1u] = (_e123 - (dot(_e118, _e119) * 0.00000007848f));
+    let _e123 = p.y;
+    p.y = (_e123 - (dot(_e118, _e119) * 0.00000007848f));
     let _e127 = unnamed.uVP;
     let _e128 = p;
     unnamed_1.gl_Position = (_e127 * vec4<f32>(_e128.x, _e128.y, _e128.z, 1f));
@@ -108,7 +108,7 @@ fn pointMain_u0028_() {
     if (_e135 > 0f) {
         let _e137 = width;
         let _e139 = unnamed.uFocal;
-        let _e143 = unnamed_1.gl_Position[3u];
+        let _e143 = unnamed_1.gl_Position.w;
         local = clamp(((_e137 * _e139) / max(_e143, 0.1f)), 1f, 160f);
     } else {
         let _e148 = unnamed.uSize;
@@ -118,7 +118,7 @@ fn pointMain_u0028_() {
     pointSize = _e149;
     let _e150 = width;
     if (_e150 > 0f) {
-        let _e154 = unnamed_1.gl_Position[3u];
+        let _e154 = unnamed_1.gl_Position.w;
         let _e156 = vScatter;
         vScatter = (_e156 * smoothstep(2f, 12f, _e154));
     }
@@ -149,13 +149,13 @@ fn main_1() {
     let _e43 = offset;
     let _e44 = pointSize;
     let _e48 = unnamed.uPointPixel;
-    let _e52 = unnamed_1.gl_Position[3u];
+    let _e52 = unnamed_1.gl_Position.w;
     let _e55 = unnamed_1.gl_Position;
     let _e57 = (_e55.xy + (((_e43 * clamp(_e44, 1f, 511f)) * _e48) * _e52));
-    unnamed_1.gl_Position[0u] = _e57.x;
-    unnamed_1.gl_Position[1u] = _e57.y;
-    let _e65 = offset[0u];
-    let _e67 = offset[1u];
+    unnamed_1.gl_Position.x = _e57.x;
+    unnamed_1.gl_Position.y = _e57.y;
+    let _e65 = offset.x;
+    let _e67 = offset.y;
     vPointCoord = ((vec2<f32>(_e65, -(_e67)) * 0.5f) + vec2(0.5f));
     return;
 }

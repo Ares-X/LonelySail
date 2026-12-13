@@ -1,17 +1,10 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { haltVoyage } from '../startup/runtime-status.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
-import { COLOR_FORMAT, DEPTH_FORMAT, adapter, canvas, device } from './context.js';
-import { canTimeFrames, linear, makeTarget, makeTexture, timeNextFrame, trilinear } from './gpu.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, adapterInfo, canvas, maxTextureSize, webkitEngine } from './context.js';
+import { canTimeFrames, linear, makeTarget, makeTexture, resolveMirror, textureView, timeNextFrame, trilinear, watchAllocation } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
-// STOP-GAP, Issue #488: WebKit's WebGPU (Safari, and every browser on iOS) does not draw the scene multisampled, so the high and
-// medium tiers run on the single-sample path. The root cause is not found: on Safari 27 the boat/harbour and sky fragment shaders
-// cost about 30 ms inside the ×4 pass, and the resolve and the rigging are innocent. adapter.info does not tell the engine: Chrome
-// on an Apple GPU reports vendor 'apple', architecture 'metal-3' and an empty description, which is what any browser on that GPU
-// can report, so navigator.vendor decides ('Apple Computer, Inc.' on WebKit, 'Google Inc.' on Chromium). This is the one place that
-// decides it (RT.skipMSAA, which the allocation, the tier switch and the start-up compile already read). Remove when #488 is fixed.
-const webkitEngine=navigator.vendor==='Apple Computer, Inc.';
 const renderProfiles={
   high:{sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
     multisample:true,halfSky:true,bloomLevels:6,bloomShift:1,aerosol:48,drops:132,rain:1},
@@ -34,8 +27,11 @@ const tierPipelines = {
     return this.done.get(multisampled);
   }
 };
+// The multisampled scene resolves a shaded image whose alpha stores signed land and water distances.
+const signedSceneColor=COLOR_FORMAT==='rgba16float';
+// WebKit's multisampled scene pass is costly (#488); use the single-sample path even at high and medium tiers.
 const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 854*480 : Infinity,
-  profile:null, skipMSAA:recoveringGraphics || webkitEngine, settleUntil:0, bl:[],
+  profile:null, skipMSAA:recoveringGraphics || webkitEngine || !signedSceneColor, settleUntil:0, bl:[],
   // The scene targets were allocated and the device has not yet said whether it had the memory: nothing draws into them.
   confirming:false, allocationFailures:0 };
 // Sample an occasional sea frame only while cadence is low. Never wait for
@@ -64,7 +60,7 @@ const seaFrameTimer = {
 };
 // The automatic level this GPU last settled on, saved whenever the page is hidden (which includes closing it). A session
 // starts there instead of stepping down from the top over its first seconds; it still rises when the GPU has room.
-const levelKey='lone-sail.render-level.'+[adapter.info.vendor,adapter.info.architecture,adapter.info.device,adapter.info.description].join('|');
+const levelKey='lone-sail.render-level.'+[adapterInfo.vendor,adapterInfo.architecture,adapterInfo.device,adapterInfo.description].join('|');
 const rememberedLevel=Number(readLocal(levelKey));
 const RenderResolution = {
   width: canvas.clientWidth, height: canvas.clientHeight,
@@ -195,6 +191,8 @@ new ResizeObserver(([entry]) => {
 }).observe(canvas);
 
 function releaseSceneTargets() {
+  RT.mirrorTex?.mirrorSource?.texture.destroy();
+  RT.mirrorHalf?.tex.mirrorSource?.texture.destroy();
   for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','mistTex','skyHalf']) {
     RT[key]?.texture.destroy();
     RT[key]=null;
@@ -205,9 +203,14 @@ function releaseSceneTargets() {
   RT.bl=[];
   RT.w=RT.h=0;
 }
-// The mirrored scene is drawn into level 0; the water samples the whole chain once its mips are made.
+// The water always samples the same mip chain. Only WebKit WebGPU resolves into level 0 (#599).
 const mirrorColor=(label,w,h)=>makeTexture({label,size:[w,h],format:COLOR_FORMAT,mips:true,target:true,filter:trilinear});
-const mirrorTarget=(color,depth)=>makeTarget({color:[{format:color.format,view:color.texture.createView({baseMipLevel:0,mipLevelCount:1})}],depth});
+function mirrorTarget(color,depth) {
+  if (resolveMirror) {
+    color.mirrorSource=makeTexture({label:'倒影绘制',size:[color.width,color.height],format:color.format,target:true});
+  }
+  return makeTarget({color:[color.mirrorSource ?? textureView(color)],depth});
+}
 function allocateSceneTargets(w,h,profile) {
   // Shrink first when rotating the display. A wide width paired briefly with
   // the previous portrait height would otherwise create an oversized canvas.
@@ -258,8 +261,6 @@ function allocateSceneTargets(w,h,profile) {
     RT.shadedTex = makeTexture({label:'着色图像',size:[w,h],format:COLOR_FORMAT,target:true});
     RT.shadedFBO = makeTarget({color:[RT.shadedTex],depth:RT.sceneDepth});
   }
-  // The single-sample composite target can first carry the land shaded once per
-  // pixel. Its alpha then stores a distance, which needs the half-float format.
   RT.shadedImage=!!RT.ms;
   RT.w=w; RT.h=h; RT.profile=profile;
 }
@@ -270,9 +271,9 @@ function haltTier(error) {
   haltVoyage('海面未能启动。请刷新页面重试。',error);
   console.error(error);
 }
-function confirmSceneTargets(w,h) {
+function confirmSceneTargets(w,h,allocated) {
   RT.confirming=true;
-  device.popErrorScope().then(error=>{
+  allocated.then(error=>{
     if (!error) { RT.confirming=false; RT.allocationFailures=0; return; }
     releaseSceneTargets();
     if (++RT.allocationFailures>=3 || w*h<=320*180) {
@@ -289,7 +290,7 @@ function confirmSceneTargets(w,h) {
 function resize() {
   if (RT.confirming || RT.w && performance.now()<RT.settleUntil) return false;
   RT.supportedSamples=RT.skipMSAA ? 0 : 4;
-  const limit=device.limits.maxTextureDimension2D;
+  const limit=maxTextureSize;
   const width=Math.max(1,RenderResolution.width), height=Math.max(1,RenderResolution.height);
   const requested=Math.min(RenderResolution.density(),limit/width,limit/height);
   const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)))*RenderResolution.measureScale;
@@ -304,9 +305,7 @@ function resize() {
     return false;
   }
   releaseSceneTargets();
-  device.pushErrorScope('out-of-memory');
-  allocateSceneTargets(w,h,profile);
-  confirmSceneTargets(w,h);
+  confirmSceneTargets(w,h,watchAllocation(()=>allocateSceneTargets(w,h,profile)));
   return true;
 }
 

@@ -270,8 +270,8 @@ fn skyProbeUV_u0028_vf3_u003b(d: ptr<function, vec3<f32>>) -> vec2<f32> {
     let _e12 = (*d);
     let _e14 = (*d);
     if (dot(_e12.xz, _e14.xz) > 0.00000001f) {
-        let _e19 = (*d)[0u];
-        let _e21 = (*d)[2u];
+        let _e19 = (*d).x;
+        let _e21 = (*d).z;
         local = atan2(_e19, _e21);
     } else {
         local = 0f;
@@ -279,7 +279,7 @@ fn skyProbeUV_u0028_vf3_u003b(d: ptr<function, vec3<f32>>) -> vec2<f32> {
     let _e23 = local;
     az = _e23;
     let _e24 = az;
-    let _e28 = (*d)[1u];
+    let _e28 = (*d).y;
     return vec2<f32>(((_e24 / 6.2831855f) + 0.5f), (asin(clamp(_e28, 0f, 1f)) / 1.5707963f));
 }
 
@@ -525,7 +525,7 @@ fn shadowLayer_u0028_vf3_u003b_i1_u003b_f1_u003b_f1_u003b(p: ptr<function, vec3<
                     let _e52 = (*radius);
                     let _e54 = (_e43.xy + ((vec2<f32>(f32(_e45), f32(_e47)) * _e50) * _e52));
                     let _e55 = (*layer);
-                    let _e58 = (*p)[2u];
+                    let _e58 = (*p).z;
                     let _e60 = (*slope);
                     let _e64 = vec4<f32>(_e54.x, _e54.y, f32(_e55), ((_e58 - 0.00035f) - _e60));
                     let _e71 = textureSampleCompare(uBoatShadow_image, uBoatShadow_sampler, vec2<f32>(_e64.x, _e64.y), i32(_e64.z), _e64.w);
@@ -550,10 +550,10 @@ fn shadowLayer_u0028_vf3_u003b_i1_u003b_f1_u003b_f1_u003b(p: ptr<function, vec3<
         }
     }
     let _e78 = vis;
-    let _e81 = (*p)[0u];
-    let _e83 = (*p)[0u];
-    let _e87 = (*p)[1u];
-    let _e89 = (*p)[1u];
+    let _e81 = (*p).x;
+    let _e83 = (*p).x;
+    let _e87 = (*p).y;
+    let _e89 = (*p).y;
     return mix(1f, (_e78 * 0.25f), smoothstep(0f, 0.07f, min(min(_e81, (1f - _e83)), min(_e87, (1f - _e89)))));
 }
 
@@ -570,8 +570,8 @@ fn worksLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf3_u003b(world: ptr<functio
     var local_1: vec2<f32>;
     var phi_422_: bool;
 
-    let _e26 = (*sun)[1u];
-    let _e28 = (*moon)[1u];
+    let _e26 = (*sun).y;
+    let _e28 = (*moon).y;
     contrast = smoothstep(0f, 0.046f, max(_e26, _e28));
     let _e31 = contrast;
     let _e32 = (_e31 == 0f);
@@ -585,8 +585,8 @@ fn worksLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf3_u003b(world: ptr<functio
         return vec2<f32>(1f, 1f);
     }
     let _e39 = (*normal_2);
-    let _e41 = (*sun)[1u];
-    let _e43 = (*moon)[1u];
+    let _e41 = (*sun).y;
+    let _e43 = (*moon).y;
     let _e45 = (*sun);
     let _e46 = (*moon);
     ndl = max(dot(_e39, select(_e46, _e45, vec3((_e41 >= _e43)))), 0f);
@@ -611,8 +611,8 @@ fn worksLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf3_u003b(world: ptr<functio
     let _e86 = shadowLayer_u0028_vf3_u003b_i1_u003b_f1_u003b_f1_u003b((&param_6), (&param_7), (&param_8), (&param_9));
     let _e87 = contrast;
     beam = mix(1f, _e86, _e87);
-    let _e90 = (*sun)[1u];
-    let _e92 = (*moon)[1u];
+    let _e90 = (*sun).y;
+    let _e92 = (*moon).y;
     if (_e90 >= _e92) {
         let _e94 = beam;
         local_1 = vec2<f32>(_e94, 1f);
@@ -633,8 +633,8 @@ fn vesselLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_f1_u003b(world_1: ptr<funct
     var param_13: f32;
     var local_2: vec2<f32>;
 
-    let _e20 = (*sun_1)[1u];
-    let _e22 = (*moon_1)[1u];
+    let _e20 = (*sun_1).y;
+    let _e22 = (*moon_1).y;
     contrast_1 = smoothstep(0f, 0.046f, max(_e20, _e22));
     let _e25 = contrast_1;
     if (_e25 == 0f) {
@@ -650,8 +650,8 @@ fn vesselLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_f1_u003b(world_1: ptr<funct
     let _e40 = shadowLayer_u0028_vf3_u003b_i1_u003b_f1_u003b_f1_u003b((&param_10), (&param_11), (&param_12), (&param_13));
     let _e41 = contrast_1;
     beam_1 = mix(1f, _e40, _e41);
-    let _e44 = (*sun_1)[1u];
-    let _e46 = (*moon_1)[1u];
+    let _e44 = (*sun_1).y;
+    let _e46 = (*moon_1).y;
     if (_e44 >= _e46) {
         let _e48 = beam_1;
         local_2 = vec2<f32>(_e48, 1f);
@@ -699,8 +699,8 @@ fn deckTransmission_u0028_vf3_u003b_vf3_u003b_f1_u003b(rel: ptr<function, vec3<f
     var param_22: vec3<f32>;
 
     let _e13 = unnamed.uCloudBase;
-    let _e15 = (*rel)[1u];
-    let _e19 = (*key)[1u];
+    let _e15 = (*rel).y;
+    let _e19 = (*key).y;
     reach = (max(0f, (_e13 - _e15)) / max(_e19, 0.032f));
     let _e22 = (*rel);
     let _e23 = (*key);
@@ -724,7 +724,7 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
     var param_28: f32;
 
     vis_1 = vec2<f32>(1f, 1f);
-    let _e19 = (*radiance_1)[0u];
+    let _e19 = (*radiance_1).x;
     if (_e19 > 0f) {
         let _e21 = (*rel_1);
         param_23 = _e21;
@@ -732,9 +732,9 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
         param_24 = _e22;
         param_25 = 1.6f;
         let _e23 = deckTransmission_u0028_vf3_u003b_vf3_u003b_f1_u003b((&param_23), (&param_24), (&param_25));
-        vis_1[0u] = mix(0.14f, 1f, _e23);
+        vis_1.x = mix(0.14f, 1f, _e23);
     }
-    let _e27 = (*radiance_1)[1u];
+    let _e27 = (*radiance_1).y;
     if (_e27 > 0f) {
         let _e29 = (*rel_1);
         param_26 = _e29;
@@ -742,7 +742,7 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
         param_27 = _e30;
         param_28 = 1.6f;
         let _e31 = deckTransmission_u0028_vf3_u003b_vf3_u003b_f1_u003b((&param_26), (&param_27), (&param_28));
-        vis_1[1u] = mix(0.14f, 1f, _e31);
+        vis_1.y = mix(0.14f, 1f, _e31);
     }
     let _e34 = vis_1;
     return _e34;
@@ -783,14 +783,14 @@ fn getTangentFrame_u0028_vf3_u003b_vf3_u003b_vf2_u003b(eye_pos: ptr<function, ve
     let _e31 = q0_;
     q0perp = cross(_e30, _e31);
     let _e33 = q1perp;
-    let _e35 = st0_[0u];
+    let _e35 = st0_.x;
     let _e37 = q0perp;
-    let _e39 = st1_[0u];
+    let _e39 = st1_.x;
     T = ((_e33 * _e35) + (_e37 * _e39));
     let _e42 = q1perp;
-    let _e44 = st0_[1u];
+    let _e44 = st0_.y;
     let _e46 = q0perp;
-    let _e48 = st1_[1u];
+    let _e48 = st1_.y;
     B = ((_e42 * _e44) + (_e46 * _e48));
     let _e51 = T;
     let _e52 = T;
@@ -902,7 +902,7 @@ fn main_1() {
     let _e132 = vRoughnessMapUv_1;
     let _e133 = textureSample(roughnessMap_image, roughnessMap_sampler, _e132);
     texelRoughness = _e133;
-    let _e135 = texelRoughness[1u];
+    let _e135 = texelRoughness.y;
     let _e136 = roughnessFactor;
     roughnessFactor = (_e136 * _e135);
     let _e138 = roughnessFactor;
@@ -912,15 +912,15 @@ fn main_1() {
     let _e146 = unnamed.sceneWet;
     let _e149 = diffuseColor_1;
     let _e151 = (_e149.xyz * (1f - (0.25f * _e146)));
-    diffuseColor_1[0u] = _e151.x;
-    diffuseColor_1[1u] = _e151.y;
-    diffuseColor_1[2u] = _e151.z;
+    diffuseColor_1.x = _e151.x;
+    diffuseColor_1.y = _e151.y;
+    diffuseColor_1.z = _e151.z;
     let _e159 = unnamed.metalness;
     metalnessFactor = _e159;
     let _e160 = vMetalnessMapUv_1;
     let _e161 = textureSample(metalnessMap_image, metalnessMap_sampler, _e160);
     texelMetalness = _e161;
-    let _e163 = texelMetalness[2u];
+    let _e163 = texelMetalness.z;
     let _e164 = metalnessFactor;
     metalnessFactor = (_e164 * _e163);
     let _e166 = gl_FrontFacing_1;
@@ -952,8 +952,8 @@ fn main_1() {
     let _e196 = unnamed.normalScale;
     let _e197 = mapN;
     let _e199 = (_e197.xy * _e196);
-    mapN[0u] = _e199.x;
-    mapN[1u] = _e199.y;
+    mapN.x = _e199.x;
+    mapN.y = _e199.y;
     let _e204 = tbn;
     let _e205 = mapN;
     normal_4 = normalize((_e204 * _e205));
@@ -969,9 +969,9 @@ fn main_1() {
     let _e222 = nonPerturbedNormal;
     let _e223 = dpdy(_e222);
     dxy = max(abs(_e220), abs(_e223));
-    let _e227 = dxy[0u];
-    let _e229 = dxy[1u];
-    let _e232 = dxy[2u];
+    let _e227 = dxy.x;
+    let _e229 = dxy.y;
+    let _e232 = dxy.z;
     geometryRoughness = max(max(_e227, _e229), _e232);
     let _e234 = roughnessFactor;
     material_4.roughness = max(_e234, 0.045f);
@@ -1035,8 +1035,8 @@ fn main_1() {
     let _e294 = dotNVms;
     let _e296 = textureSample(dfgLUT_image, dfgLUT_sampler, vec2<f32>(_e293, _e294));
     material_4.dfg = _e296.xy;
-    let _e301 = material_4.dfg[0u];
-    let _e304 = material_4.dfg[1u];
+    let _e301 = material_4.dfg.x;
+    let _e304 = material_4.dfg.y;
     EssMs = (_e301 + _e304);
     let _e307 = material_4.specularColorBlended;
     let _e308 = EssMs;
@@ -1070,10 +1070,10 @@ fn main_1() {
     let _e345 = param_42;
     directLight_1 = _e345;
     if true {
-        let _e347 = sceneBeam[0u];
+        let _e347 = sceneBeam.x;
         local_6 = _e347;
     } else {
-        let _e349 = sceneBeam[1u];
+        let _e349 = sceneBeam.y;
         local_6 = _e349;
     }
     let _e350 = local_6;
@@ -1098,10 +1098,10 @@ fn main_1() {
     let _e371 = param_44;
     directLight_1 = _e371;
     if false {
-        let _e373 = sceneBeam[0u];
+        let _e373 = sceneBeam.x;
         local_7 = _e373;
     } else {
-        let _e375 = sceneBeam[1u];
+        let _e375 = sceneBeam.y;
         local_7 = _e375;
     }
     let _e376 = local_7;
@@ -1148,7 +1148,7 @@ fn main_1() {
     param_49 = _e416;
     param_50 = mix(1.4f, 5f, sqrt(_e418));
     let _e421 = skyRadianceAt_u0028_vf2_u003b_f1_u003b((&param_49), (&param_50));
-    let _e424 = skyRay[1u];
+    let _e424 = skyRay.y;
     let _e428 = radiance_2;
     radiance_2 = (_e428 + ((_e421 * _e414) * mix(0.3f, 1f, smoothstep(-0.3f, 0.16f, _e424))));
     let _e430 = irradiance_5;
@@ -1185,9 +1185,9 @@ fn main_1() {
     let _e459 = totalSpecular;
     let _e461 = totalEmissiveRadiance;
     outgoingLight = ((_e458 + _e459) + _e461);
-    diffuseColor_1[3u] = 1f;
+    diffuseColor_1.w = 1f;
     let _e464 = outgoingLight;
-    let _e466 = diffuseColor_1[3u];
+    let _e466 = diffuseColor_1.w;
     pc_fragColor = vec4<f32>(_e464.x, _e464.y, _e464.z, _e466);
     let _e471 = pc_fragColor;
     let _e474 = unnamed.sceneFogColor;
@@ -1195,9 +1195,9 @@ fn main_1() {
     let _e478 = vViewPosition_1;
     let _e486 = unnamed.sceneStorage;
     let _e487 = (mix(_e471.xyz, _e474, vec3((1f - exp((-(_e476) * length(_e478)))))) * _e486);
-    pc_fragColor[0u] = _e487.x;
-    pc_fragColor[1u] = _e487.y;
-    pc_fragColor[2u] = _e487.z;
+    pc_fragColor.x = _e487.x;
+    pc_fragColor.y = _e487.y;
+    pc_fragColor.z = _e487.z;
     return;
 }
 
