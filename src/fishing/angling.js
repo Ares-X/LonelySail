@@ -318,13 +318,15 @@ const Fishing = {
       splashX:-dx,splashZ:-dz,strength:startle};
     FishingEcology.disturb(school,.32*startle,scatter);
   },
+  surveyOutdated(conditions=fishingConditions()) {
+    const surveyed=this.surveyConditions, origin=this.surveyOrigin;
+    return conditions.period!==surveyed.period || conditions.weather!==surveyed.weather ||
+      Math.hypot(Globe.dx(Weather.absX()-origin.x),Weather.absZ()-origin.z)>9;
+  },
   updateShoals(dt) {
-    // A towed boat can reach a new fishing ground. Resurvey after that fight,
-    // while ordinary casts keep the same migrating fish and fishing pressure.
     if (this.phase==='ready') {
-      const c=fishingConditions(), surveyed=this.surveyConditions;
-      if (c.period!==surveyed.period || c.weather!==surveyed.weather ||
-          Math.hypot(Globe.dx(Weather.absX()-this.surveyOrigin.x),Weather.absZ()-this.surveyOrigin.z)>9) this.findSchool();
+      const c=fishingConditions();
+      if (this.surveyOutdated(c)) this.findSchool();
       else if (S.simT>=this.nextPassingSchool) {
         this.nextPassingSchool=S.simT+2;
         const source=this.passingSchool(FishingStation.origin,FishingStation.bearing,c);
@@ -383,11 +385,14 @@ const Fishing = {
   },
   reset() {
     if (this.phase==='off' && !this.ground) return;
+    const afterResult=this.phase==='lost' || this.phase==='landed';
     this.held=false; this.catchFish=null; this.target=null;
     this.distance=0; this.tension=0; this.stamina=1; this.burst=0; this.leap=0; this.fishDepth=0; this.flight=0;
     this.lineOut=0; this.towLoad=0; this.towedMetres=0;
     this.castError='';
     this.transition('ready','朝水纹抛竿，落在鱼群外缘也有机会。');
+    // Ready input and its HUD can run before the next fixed step.
+    if (afterResult && this.surveyOutdated()) this.findSchool();
   },
   setMethod(method) {
     if (!['ready','off'].includes(this.phase) || this.pendingCast || !['float','lure','bottom'].includes(method) || method===this.method) return;
