@@ -1299,7 +1299,9 @@ const Fishing = {
       const travel=risingAtRail ? 0 : Math.min(range,wound+flick*this.rod.length*.12)/Math.max(.001,range);
       this.target.x-=dx*travel; this.target.z-=dz*travel;
       const x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ, bed=Islands.heightAt(x,z);
-      if (bed>=-.38) { this.lose('拟饵擦上了岸礁。换一条收饵路线。'); return; }
+      const shore=bed>=-.38, surface=shore || !popper ? Waves.height(x,z) : 0;
+      // A wet crest can let a lure clear the reef without making it fishable.
+      if (shore && surface-bed-Math.max(0,beforeDepth)<.10) { this.lose('拟饵擦上了岸礁。换一条收饵路线。'); return; }
       if (popper) {
         const riding=-.007-.05*this.lureStroke;
         this.lureDepth=this.lureDepth>.02?Math.max(riding,this.lureDepth-dt*.85):riding;
@@ -1317,7 +1319,7 @@ const Fishing = {
         const goal=this.held ? swim-strokeLift : bait.restDepth;
         const step=dt*(this.held ? (feather?1.1:.60)*this.lureDrive : bait.restSpeed);
         const depth=this.lureDepth+clamp(goal-this.lureDepth,-step,step)-flick*(minnow?.035:.26);
-        this.lureDepth=clamp(depth,0,Math.max(0,Waves.height(x,z)-bed-.10));
+        this.lureDepth=clamp(depth,0,Math.max(0,surface-bed-.10));
       }
       this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
       if (this.distance<LURE_PICKUP_REACH) {
@@ -1339,10 +1341,11 @@ const Fishing = {
       else if (popper) this.message=this.held?'凹口正拨起水花，松手让波爬停在水面。':'波爬浮在水上，短收一下，让凹口击水。';
       else if (this.held) this.message=feather?'羽毛钩上挑，松手让它飘落。':'匀收引饵前游，留心线后的动静。';
       else if (this.baitId==='minnow') this.message=this.lureDepth>.016?'米诺慢慢上浮，留心停顿时的追口。':'米诺在表层，匀收可让它下潜。';
-      else if (Waves.height(x,z)-bed-this.lureDepth<.13) this.message=this.waterGearHint='饵碰底了，抽一下竿尖，让饵跳离海床。';
+      else if (surface-bed-this.lureDepth<.13) this.message=this.waterGearHint='饵碰底了，抽一下竿尖，让饵跳离海床。';
       else if (this.lureDepth>beforeDepth) this.message=feather?'羽毛钩正在下沉，短收提起铅头。':'金属饵正翻着光飘落，留心竿尖。';
       else this.message='拟饵沉稳，短收提起后可再让它飘落。';
-      if (!this.lureHaul) this.advanceFeed(dt);
+      if (shore) { this.take=this.pursuit=null; this.interest=0; }
+      else if (!this.lureHaul) this.advanceFeed(dt);
     } else if (this.phase==='bite' && this.age>this.biteWindow) {
       if (this.method==='lure') {
         // A fish can spit the hook without taking the lure out of the water.
