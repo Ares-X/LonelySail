@@ -225,6 +225,7 @@ export function buildTunaSurface(id,near){
   return [side*Math.min(side*pivot[0],flank-.001),y,pivot[2]];
  }
  for(const side of [-1,1]){
+  lane=8; // Peduncle keels continue the skin, not the fin membrane.
   for(const [k,ext] of tail.keels.entries()){
    let prev=null;
    for(const [along,rise] of [[.90,.04],[.936,.35],[.974,1],[1,.62]]){
@@ -234,6 +235,7 @@ export function buildTunaSurface(id,near){
     prev=next;
    }
   }
+  lane=2;
   for(const {seat:[u,angle,inset,yInset],rim,sharedSeat} of fins.paired){
    const pivot=surface(u,Math.cos(angle),side,sharedSeat?seatSections:sections);
    pivot[0]-=side*inset;pivot[1]+=yInset;
