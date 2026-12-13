@@ -1,5 +1,5 @@
 import { Activity } from '../../voyage/activity.js';
-import { Boat } from '../../vessels/boat-state.js';
+import { Boat, yardAngle } from '../../vessels/boat-state.js';
 import { M4, TAU, add3, cross3, dot3, norm3, scale3 } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
@@ -181,7 +181,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     const area = sailArea(sail,state);
     const load = state.sailLoads?.[i];
     const jib = sail.rig === 'jib' || sail.rig === 'lateen', square = sail.rig === 'square';
-    const yaw = square ? state.yard : jib ? 0 : state.boom;
+    const yaw = square ? yardAngle(state, sail) : jib ? 0 : state.boom;
     const mast = M4.trs([0, 0, sail.z], yaw, 0, 0);
     if (mastCount) setU(P,'uRigFlexTransform',[mast[0],mast[8],sail.z,mastCount]);
     setU(P, 'uModel', M4.mul(model,mast));
