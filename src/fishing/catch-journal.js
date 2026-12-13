@@ -253,13 +253,14 @@ const FishGuide = {
     }
     return spot;
   },
+  boatPoint() { return {x:Weather.absX(),z:Weather.absZ()}; },
   spot(checkFloat=false) {
     const aiming=Activity.fishing==='ready';
-    const afterReturn=Activity.fishing==='lost';
+    const afterReturn=Activity.fishing==='lost', landed=Activity.fishing==='landed';
     const lastWet=afterReturn && Fishing.target && Fishing.overWater(Fishing.target);
-    const boatPoint=()=>({x:Weather.absX(),z:Weather.absZ()});
-    const point=aiming ? Fishing.castPoint() : (afterReturn && !lastWet ? boatPoint() : Fishing.target || boatPoint());
-    const siteLabel=lastWet ? '上回钓位' : afterReturn ? '船边水域' : aiming ? '预计落点' : '所在钓位';
+    const boatSide=landed || (afterReturn && !lastWet);
+    const point=aiming ? Fishing.castPoint() : (boatSide ? this.boatPoint() : Fishing.target || this.boatPoint());
+    const siteLabel=lastWet ? '上回钓位' : boatSide ? '船边水域' : aiming ? '预计落点' : '所在钓位';
     const shore=aiming && !Fishing.overWater(point);
     const bed=!shore && Fishing.method==='bottom' ? fishingBedAt(point) : null;
     const exposed=bed?.depth===0 && bed.kind!=='dry';
@@ -268,7 +269,7 @@ const FishGuide = {
       const x=point.x-Waves.originX,z=point.z-Waves.originZ;
       floatDry=Waves.height(x,z)<=Islands.heightAt(x,z);
     }
-    return {aiming,point,shore,bed,exposed,floatDry,siteLabel,sea:afterReturn ? fishingGroundAt(point) : null};
+    return {aiming,point,shore,bed,exposed,floatDry,siteLabel,sea:afterReturn || landed ? fishingGroundAt(point) : null};
   },
   syncSite(spot,summary) {
     const {siteLabel,shore,exposed,floatDry}=spot;
@@ -431,11 +432,12 @@ const FishGuide = {
     return Object.entries(fish.grounds).reduce((best,g)=>g[1]>best[1] ? g : best)[0];
   },
   pageGround(fish,spot) {
-    const here=(spot?.sea ?? (Activity.fishing==='lost' ? this.spot().sea : Fishing.location())).id;
-    const filter=byId('fish-waters').value;
+    const phase=Activity.fishing, filter=byId('fish-waters').value;
     if (fish.grounds[filter]) return filter;
-    if (Activity.fishing==='landed' && fish===Fishing.catchFish.species) return Fishing.catchFish.bite.ground;
+    if (phase==='landed' && fish===Fishing.catchFish.species) return Fishing.catchFish.bite.ground;
     if (fish===this.target && this.targetGround) return this.targetGround;
+    const here=(spot?.sea ?? (phase==='lost' ? this.spot().sea :
+      phase==='landed' ? fishingGroundAt(this.boatPoint()) : Fishing.location())).id;
     return fish.grounds[here] ? here : this.primaryGround(fish);
   },
   markFor(ground) {
