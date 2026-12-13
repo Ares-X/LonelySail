@@ -1283,8 +1283,10 @@ const FishingVisual = {
   },
   waterAnimal(){
     if(Activity.fishing==='fight'){
-      const fish=Fishing.catchFish;
-      return {...this.fightPose(),species:fish.species,length:fish.length,visualSeed:fish.visualSeed};
+      const fish=Fishing.catchFish,pose=this.fightPose(),rail=Fishing.rail;
+      if(rail?.stage==='turn' && rail.entryFlank!==undefined && rail.age<.18)
+        pose.roll=lerp(rail.entryFlank,pose.roll,smooth(0,.18,rail.age));
+      return {...pose,species:fish.species,length:fish.length,visualSeed:fish.visualSeed};
     }
     if(Activity.fishing==='landed' && Fishing.alongside(Fishing.catchFish))return this.specimenPose();
     return this.freeSwimmer();
@@ -1325,17 +1327,13 @@ const FishingVisual = {
     return this.transferPose({p:this.landingPoint(),yaw:Boat.heading+.10,pitch:-.065,
       roll:fish.species.shape==='flatfish'?-.78:.32,species:fish.species,length:fish.length,visualSeed:fish.visualSeed});
   },
-  fightPose(visual=false){
-    const f=Fishing, motion=FishingRodMotion, [x,water,z]=motion.waterPoint();
+  fightAttitude(visual=false){
+    const f=Fishing, motion=FishingRodMotion;
     const strike=f.hookAttitude ? f.strikeBlend : 0;
     const twist=Math.sin(f.tailPhase)*f.burst*(1-strike);
     const yaw=(motion.lastPhase==='fight'?motion.swimYaw:(f.hookAttitude?.yaw ?? f.runHeading))+.13*twist;
     const pitch=(motion.lastPhase==='fight'?motion.swimPitch:(f.hookAttitude?.pitch ?? 0))+.11*twist;
-    const fish=f.catchFish, jaw=this.jawLength(fish);
-    const forward=jaw*Math.cos(pitch), offset=[forward*Math.sin(yaw),-jaw*Math.sin(pitch),forward*Math.cos(yaw)];
-    // On the strike the jaw is at the lure. Let the body take over as the first run develops.
-    const p=add3([x,water+f.leap-f.fishDepth,z],scale3(offset,-f.strikeBlend));
-    const rail=f.rail, gap=angWrap(f.runHeading-yaw), bankLimit=.80, reverse=Math.PI-bankLimit;
+    const fish=f.catchFish, rail=f.rail, gap=angWrap(f.runHeading-yaw), bankLimit=.80, reverse=Math.PI-bankLimit;
     let bank=clamp(gap,-bankLimit,bankLimit)*f.burst;
     // Use the ordinary pose for water/gear. Only smooth the open-water
     // billfish draw while it still uses the existing unbound jaw endpoint.
@@ -1343,10 +1341,18 @@ const FishingVisual = {
       Math.abs(gap)>reverse && !this.fish(fish.species).mouth)
       bank*=1-smooth(reverse,Math.PI,Math.abs(gap));
     const roll=lerp(.52*bank+.37*twist,f.hookAttitude?.roll ?? 0,strike)+(rail?.roll||0);
+    return {yaw,pitch,roll};
+  },
+  fightPose(visual=false){
+    const f=Fishing, [x,water,z]=FishingRodMotion.waterPoint(), pose=this.fightAttitude(visual);
+    const {yaw,pitch,roll}=pose,fish=f.catchFish,rail=f.rail,jaw=this.jawLength(fish);
+    const forward=jaw*Math.cos(pitch), offset=[forward*Math.sin(yaw),-jaw*Math.sin(pitch),forward*Math.cos(yaw)];
+    // On the strike the jaw is at the lure. Let the body take over as the first run develops.
+    const p=add3([x,water+f.leap-f.fishDepth,z],scale3(offset,-f.strikeBlend));
     if(rail?.stage==='scoop' && !f.alongside(fish))p[1]+=.24*smooth(.22,.85,rail.netAge);
     const straining=rail?.stage==='turn'?Math.min(1,Math.abs(roll)):0;
-    const pose={p,yaw,pitch,roll,mouth:add3(p,offset),swim:f.tailPhase,
-      amplitude:.18+.22*f.burst+.33*straining};
+    pose.p=p; pose.mouth=add3(p,offset); pose.swim=f.tailPhase;
+    pose.amplitude=.18+.22*f.burst+.33*straining;
     // End the visual handoff with the strike gesture, not the depth-dependent line blend.
     const visualStrike=visual && f.hookAttitude ? strikeGesture(f.age) : 0;
     if(visualStrike)

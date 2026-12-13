@@ -1128,6 +1128,8 @@ const Fishing = {
       const strong=fish.length>=.8 || fish.weight>=4;
       r=this.rail={stage:strong?'turn':'settle',age:0,roll:0,sign:this.runSide,strong,
         runTime:1.50+.45*Math.min(2,fish.length),netAge:Infinity,missed:false};
+      // The flank light can remember the last bank as the fight changes its load.
+      if(strong) r.entryFlank=FishingVisual.fightAttitude().roll;
       this.inbound=this.circling=false; this.cover=null; this.reefHold=0;
     }
     if (!r) return null;
