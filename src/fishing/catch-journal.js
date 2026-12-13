@@ -961,6 +961,13 @@ const FishingHUD = {
     }
     if (phase==='sound') reading='放线 '+FishingLead.depth.toFixed(1)+' 米';
     byId('fish-reading').textContent=reading;
+    const shortage=Fishing.castBaitFailure;
+    if (ready && shortage?.bait===Fishing.bait && Fishing.castError===shortage.message &&
+        Ledger.state.archiveId===shortage.archiveId && Ledger.state.navigation.epoch===shortage.epoch &&
+        Ledger.state.revision>shortage.revision && Fishing.baitInStock(shortage.bait)) {
+      Fishing.castError='';
+      Fishing.castBaitFailure=null;
+    }
     const empty=ready && Fishing.outOfBait;
     const message = ready ? Fishing.castError || (Fishing.pendingCast ?
       '等待抛竿，本次落点已锁定（设定 '+Number(Fishing.pendingCast.range.toFixed(1))+' 米）。' : Fishing.measuringCast ?
