@@ -113,11 +113,18 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   oceanMesh.draw(P,prepass ? State.depthEqual : State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
   timer?.end();
 }
-// Give the image drawn by drawOceanSurface its multisample coverage and depth.
+// The sea's depth alone, with the uniforms drawOceanSurface left: keeps the bed beneath it out of the shaded image. WebGL2
+// has no depth-only entry (programs.js); there the bed is shaded and hidden by the copied sea.
+function drawOceanDepth() {
+  if (PR.oceanDepth) oceanMesh.draw(PR.oceanDepth,State.depthOnly,oceanGridCenter[0],oceanGridCenter[1],Cam);
+}
+// Give the image drawn by drawOceanSurface its multisample coverage and depth. A smaller sea image is sampled at
+// uSeaScale of each pixel's position.
 function copyOceanSurface() {
   const P = PR.oceanResolve;
-  placeSea(P); setU(P,'uCamPos',Cam.pos); bindTexture(P,'uShaded',RT.shadedTex);
+  placeSea(P); setU(P,'uCamPos',Cam.pos); bindTexture(P,'uShaded',RT.seaTex || RT.shadedTex);
+  setU(P,'uSeaScale',RT.seaTex ? [RT.seaTex.width/RT.w,RT.seaTex.height/RT.h] : [1,1]);
   oceanMesh.draw(P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
 }
 
-export { copyOceanSurface, drawOceanSurface, mirrorBlurLevels, oceanGridCenter };
+export { copyOceanSurface, drawOceanDepth, drawOceanSurface, mirrorBlurLevels, oceanGridCenter };
