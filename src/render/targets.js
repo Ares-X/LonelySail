@@ -27,6 +27,15 @@ const tierPipelines = {
     return this.done.get(multisampled);
   }
 };
+// The sea's per-pixel shading costs about as much as the rest of the frame (#630) and is filtered by its pixel footprint,
+// so a smaller image only softens it. It is shaded at no more than 1080p's pixels, in steps of half the pixel count:
+// 1080p and below whole, 1440p at 0.71 in each direction, 4K at 0.5.
+const seaPixels=1920*1080;
+function seaImageScale(w,h) {
+  let halvings=0;
+  while (w*h/2**halvings>seaPixels*1.001) halvings++;
+  return 2**(-halvings/2);
+}
 // The multisampled scene resolves a shaded image whose alpha stores signed land and water distances.
 const signedSceneColor=COLOR_FORMAT==='rgba16float';
 // WebKit's multisampled scene pass is costly (#488); use the single-sample path even at high and medium tiers.
@@ -193,13 +202,13 @@ new ResizeObserver(([entry]) => {
 function releaseSceneTargets() {
   RT.mirrorTex?.mirrorSource?.texture.destroy();
   RT.mirrorHalf?.tex.mirrorSource?.texture.destroy();
-  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','mistTex','skyHalf']) {
+  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','seaTex','seaDepth','mistTex','skyHalf']) {
     RT[key]?.texture.destroy();
     RT[key]=null;
   }
   if (RT.mirrorHalf) { RT.mirrorHalf.tex.texture.destroy(); RT.mirrorHalf.depth.texture.destroy(); }
   for (const b of RT.bl) b.t.texture.destroy();
-  for (const key of ['sceneFBO','shadedFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf','skyHalfFBO']) RT[key]=null;
+  for (const key of ['sceneFBO','shadedFBO','seaFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf','skyHalfFBO']) RT[key]=null;
   RT.bl=[];
   RT.w=RT.h=0;
 }
@@ -260,6 +269,13 @@ function allocateSceneTargets(w,h,profile) {
     // The scene pass resolves into the composite texture as it ends, so the image it copies from is a texture of its own.
     RT.shadedTex = makeTexture({label:'着色图像',size:[w,h],format:COLOR_FORMAT,target:true});
     RT.shadedFBO = makeTarget({color:[RT.shadedTex],depth:RT.sceneDepth});
+    const seaScale=seaImageScale(w,h);
+    if (seaScale<1) {
+      const size=[Math.ceil(w*seaScale),Math.ceil(h*seaScale)];
+      RT.seaTex = makeTexture({label:'海面图像',size,format:COLOR_FORMAT,target:true});
+      RT.seaDepth = makeTexture({label:'海面图像深度',size,format:DEPTH_FORMAT,target:true});
+      RT.seaFBO = makeTarget({color:[RT.seaTex],depth:RT.seaDepth});
+    }
   }
   RT.shadedImage=!!RT.ms;
   RT.w=w; RT.h=h; RT.profile=profile;
