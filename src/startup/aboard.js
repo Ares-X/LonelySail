@@ -4,6 +4,8 @@ import { Snd } from '../audio/soundscape.js';
 import { CampCooking } from '../camping/cooking.js';
 import { CampLife } from '../camping/life.js';
 import { CampShore } from '../camping/shore.js';
+import { harbourInteriorPreview, watchroomMode } from '../camping/watchroom.js';
+import { collectWatchroom } from '../render/harbour-interior-native.js';
 import { EncounterVessel } from '../community/encounter-vessel.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
@@ -45,6 +47,11 @@ import { StoryEvents } from '../story/events.js';
 import { StoryCutscene } from '../story/cutscene.js';
 
 export function boardVoyage() {
+  // Only the played diagnostic voyage gives the harbour this preview. The
+  // observer sees the ordinary CampShore stand-in through the same bridge.
+  if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) {
+    CampShore.harbourInterior={mode:watchroomMode,collect:collectWatchroom,snapshot:harbourInteriorPreview};
+  }
   comeAboard({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,

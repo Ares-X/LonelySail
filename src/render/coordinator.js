@@ -13,8 +13,7 @@ import { createHarbourProps } from './scene/index.js';
 import { drawVoyageFrame } from './frame.js';
 import { coastMaterials } from './static-targets.js';
 import { presentFirstFrame, scenePresented, recoveredVoyage, S } from '../voyage/state.js';
-import { harbourInteriorPreview, watchroomMode } from '../camping/watchroom.js';
-import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail, Snd } from '../voyage/aboard.js';
+import { CampShore, UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail, Snd } from '../voyage/aboard.js';
 
 // 营地的道具仍是 three 的场景图（载入与矩阵），由 render/props.js 绘制。
 const harbourRenderer=createHarbourProps();
@@ -26,7 +25,7 @@ let watchroomPresentation=null;
 // The optional 2D art lives in the diagnostics bundle. This never installs
 // listeners, pulls assets, takes input or starts a renderer of its own.
 function setHarbourInteriorPresentation(paint,media) {
-  if (watchroomMode!=='2d') return false;
+  if (CampShore.harbourInterior?.mode!=='2d') return false;
   if (watchroomPresentation) watchroomPresentation.paint(null,{canvas});
   watchroomPresentation=typeof paint==='function' && media ? {paint,media} : null;
   return !!watchroomPresentation;
@@ -65,7 +64,7 @@ function render(omit, timer) {
     markScenePresented();
     if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomPresentation) {
       const {paint,media}=watchroomPresentation;
-      paint(harbourInteriorPreview(),{canvas,media,seconds:S.simT,
+      paint(CampShore.harbourInterior?.snapshot() ?? null,{canvas,media,seconds:S.simT,
         reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches});
     }
   }
