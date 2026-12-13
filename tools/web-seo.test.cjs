@@ -47,7 +47,7 @@ test('all public and preview language pages share canonical localized cards and 
     const files = websiteFiles(preview);
     const urls = [];
     for (const [prefix,lang] of [['','zh-CN'],['en/','en'],['ja/','ja']]) {
-      for (const slug of ['', 'guide/', 'journal/', 'changelog/', 'roadmap/', 'ost/']) {
+      for (const slug of ['', 'guide/', 'lore/', 'journal/', 'changelog/', 'roadmap/', 'ost/']) {
         const canonical = wiki + prefix + slug;
         urls.push(canonical);
         const path = (preview ? 'discover/' : '') + prefix + slug + 'index.html';
