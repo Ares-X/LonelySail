@@ -114,7 +114,7 @@ node tools/naturalist-smoke.cjs
 
 设备各自只需设置一次：
 
-- Windows：PowerShell 运行 `iex (curl.exe -sk https://<Mac 的局域网 IP>:38810/lab/windows.ps1 | Out-String)`。脚本让本用户信任 lab 证书（Windows 会问一次），用独立配置启动 Chrome 打开接任务页；有 Edge 时同时用 Edge 以“节能”GPU 首选项打开 `<名字>-igpu`，测笔记本的核显；两个页面共用一把锁，不会同时测。先设 `$LabDevice='名字'` 可改设备名，设 `$LabAtLogon=1` 则登录时自动启动。
+- Windows：PowerShell 运行 `iex (curl.exe -sk https://<Mac 的局域网 IP>:38810/lab/windows.ps1 | Out-String)`。脚本让本用户信任 lab 证书（Windows 会问一次），用独立配置启动 Chrome 打开接任务页；有 Edge 时同时用 Edge 以“节能”GPU 首选项打开 `<名字>-igpu`，测笔记本的核显；两个页面共用一把锁，不会同时测。浏览器由脚本在后台起的守护循环（`worker.ps1`）打开，循环每 10 秒问一次 hub 要不要重启它们。浏览器的启动参数取消了 GPU 进程的重启次数上限，不会因为 GPU 进程连续崩溃而停用 WebGL2 和 WebGPU。先设 `$LabDevice='名字'` 可改设备名，设 `$LabAtLogon=1` 则登录时自动启动。
 - iPhone / Android：浏览器打开 `https://<Mac 的局域网 IP>:38810/lab?device=iphone`，越过证书提示后点“开始接任务”，屏幕保持常亮。
 
 Agent 自己调度：
@@ -124,7 +124,10 @@ npm run lab -- devices
 npm run lab -- run --device all --scenario calm,storm --backend webgpu,webgl2 --seconds 20
 npm run lab -- status <runId>
 npm run lab -- stop <runId>
+npm run lab -- restart razer   # 关掉并重新打开这台 Windows 的实验浏览器
 ```
+
+设备页报告浏览器没有可用的 WebGL2 或 WebGPU 时，先 `stop` 正在跑的那一轮，再 `restart` 那台机器，不用请作者到场。
 
 设备首次连上或掉线后重新连上时，hub 自动给它排一轮 calm、storm × WebGPU、WebGL2 各 20 秒（`LAB_ON_CONNECT=off` 关闭）。每台设备同一时间只跑一项（按设备名取 `tools/gpu-lock.cjs` 的锁），不同设备并行。结果写到 `output/test-lab/<runId>/result.json`：构建 SHA、是否有未提交修改、QA 构建哈希，以及每项的设备、浏览器、请求与实际后端、GPU、渲染尺寸、启动与管线时间、帧间隔分布（与 `performance-baseline.cjs` 同一套采样和统计）和错误。实际后端与请求不符记 `blocked`，超时、掉线和取消各自标明，只有 `pass` 算通过。要测别的分支（如待合并 PR 的工作树），启动时设 `LAB_GAME_ROOT=<那个检出>`，hub 改用它的 QA 构建并记录它的 SHA。目前设备页能自行布置的场景是不需要键盘步骤的练习场景（如 `calm`、`storm`、`storm-night`）。
 
