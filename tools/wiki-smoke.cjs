@@ -45,38 +45,65 @@ async function main() {
     const context = await browser.newContext({serviceWorkers:'block', reducedMotion:'reduce'});
     context.setDefaultTimeout(10000);
     const page = await context.newPage(), audioRequests = [], graphics = [], errors = [];
+    let releasePrefetch;
+    let prefetchGate = Promise.resolve();
     page.on('pageerror', error => errors.push(error.message));
-    await context.route('**/*', route => {
+    await context.route('**/*', async route => {
       const request = route.request(), requestUrl = request.url();
       if (requestUrl.startsWith(url)) {
         if (/^(?:game\.|observer\/|assets\/website\/observer\.)/.test(requestUrl.slice(url.length))) graphics.push(requestUrl);
         return route.continue();
       }
       if (!requestUrl.startsWith(audioOrigin)) return route.abort();
-      audioRequests.push(requestUrl);
+      const background = request.resourceType() === 'fetch';
+      audioRequests.push({url:requestUrl, background});
+      // Hold full background copies back until native playback has actually begun.
+      if (background) await prefetchGate;
       const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers().range || '');
       const from = range ? Number(range[1]) : 0;
       const to = range?.[2] ? Math.min(Number(range[2]), audio.length - 1) : audio.length - 1;
-      const headers = {'Content-Type':'audio/wav', 'Accept-Ranges':'bytes', 'Access-Control-Allow-Origin':'*'};
+      const headers = {'Content-Type':background ? 'audio/mpeg' : 'audio/wav', 'Accept-Ranges':'bytes', 'Access-Control-Allow-Origin':'*'};
       if (range) headers['Content-Range'] = 'bytes ' + from + '-' + to + '/' + audio.length;
       return route.fulfill({status:range ? 206 : 200, headers, body:audio.subarray(from, to + 1)});
     });
     for (const [locale, prefix] of [['zh-CN',''], ['ja','ja/'], ['en','en/']]) {
+      await page.setViewportSize(locale === 'zh-CN' ? {width:390,height:844} : {width:1280,height:800});
+      if (locale === 'en') {
+        audioRequests.length = 0;
+        prefetchGate = new Promise(resolve => { releasePrefetch = resolve; });
+      }
       await page.goto(url + prefix + 'ost/');
       assert.equal(await page.locator('html').getAttribute('lang'), locale);
       const buttons = page.locator('[data-track-audio]');
       assert.equal(await buttons.count(), 14);
       await buttons.first().waitFor();
-      assert.equal(await page.locator('audio').getAttribute('src'), null, 'Load no song before a choice');
+      const details = page.locator('#tides-of-the-nameless .album-lyrics');
+      const summary = details.locator('summary');
+      const line = details.locator('p').first();
+      assert.equal(await line.isVisible(), false);
+      if (locale === 'en') await summary.press('Enter');
+      else await summary.click();
+      assert.equal(await line.isVisible(), true);
+      assert.equal(await line.locator('span').first().getAttribute('lang'), 'en');
+      assert.equal(await line.locator('[lang="zh-Hans"]').count(), locale === 'zh-CN' ? 1 : 0);
+      if (locale === 'en') await summary.press('Enter');
+      else await summary.click();
+      assert.equal(await line.isVisible(), false);
+      assert.equal(await page.locator('audio').getAttribute('src'), null, 'Prefetch must not set the player source or autoplay');
     }
-    assert.deepEqual(audioRequests, [], 'No OST prefetch across three locales');
-    const first = page.locator('[data-track-audio]').first();
+    // The queue begins before the first click, and native playback does not depend on EOF.
+    await page.waitForFunction(() => true);
+    assert.equal(await page.locator('audio').evaluate(el => el.paused), true);
+    const first = page.locator('[data-track-audio]').last();
     const onlyTrack = await first.getAttribute('data-track-audio');
     await first.click();
     await page.waitForFunction(() => {
       const player = document.querySelector('audio');
       return !player.paused && player.currentTime > 0;
     });
+    assert.ok(audioRequests.some(request => request.url === onlyTrack && !request.background), 'Selected uncached track streamed natively');
+    assert.ok(audioRequests.some(request => request.background && request.url !== onlyTrack), 'Other songs are already prefetching');
+    releasePrefetch();
     const modeButton = page.locator('[data-album-playback]');
     await modeButton.press('ArrowDown');
     const menu = page.getByRole('menu', {name:'Playback mode'});
@@ -88,7 +115,12 @@ async function main() {
     assert.equal(await modeButton.getAttribute('aria-label'), 'Playback mode: Repeat one');
     assert.equal(await modeButton.evaluate(e => e === document.activeElement), true);
     await page.locator('[data-album-close]').click();
-    assert.deepEqual([...new Set(audioRequests)], [onlyTrack], 'Click plays only the chosen track');
+    // Allow all 14 full-file requests to be scheduled, including after the player closes.
+    const deadline = Date.now() + 10000;
+    while (new Set(audioRequests.filter(request => request.background).map(request => request.url)).size < tracks.length && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.equal(new Set(audioRequests.filter(request => request.background).map(request => request.url)).size, tracks.length);
     assert.equal(await page.locator('#album-player').isHidden(), true);
     assert.equal(await page.locator('audio').getAttribute('src'), null);
     await page.goto(url + 'ja/guide/?from=smoke#questions');
@@ -98,7 +130,7 @@ async function main() {
     assert.equal(await page.locator('html').getAttribute('lang'), 'en');
     assert.deepEqual(graphics, [], 'Independent Wiki routes do not start the game or observer');
     assert.deepEqual(errors, [], 'Wiki scripts actually run without page errors');
-    console.log('Verified standalone Wiki: three localized OST routes, no preload, actual selected audio playback, close, and chapter-preserving language switch.');
+    console.log('Verified standalone Wiki: three localized OST routes, bounded album prefetch, independent native playback, close, and chapter-preserving language switch.');
   } finally {
     try { await browser?.close(); }
     finally { await new Promise(resolve => server.close(resolve)); }

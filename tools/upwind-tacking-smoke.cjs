@@ -1,0 +1,242 @@
+// Every hull can recover from lying head to wind and work to windward, steered
+// through the ordinary tiller input on a flat sea in a steady breeze. Fore-and-aft
+// rigs tack; square rigs wear. The passage pilot then beats toward a mark dead to
+// windward in open water and must hold the close-hauled track its laylines are drawn on.
+// In the channel west of Star Tide the largest ship must find water to wear in.
+// Every hull driven onto that channel's shoal at speed ploughs nearly to a stop, takes
+// one strike, and can bear away and work off again under sail.
+'use strict';
+const {qaGamePath} = require('./qa-build.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
+const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage,openBreezeDeparture}=require('./fleet-fixture.cjs');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {pathToFileURL} = require('node:url');
+const {launchBrowser} = require('./browser.cjs');
+const file = path.resolve(process.argv[2] || qaGamePath());
+const url = pathToFileURL(file).href + '?test';
+// A light coaster, a junk, a square-rigged two-master and the largest ship.
+const ships = (process.env.SHIPS || 'sloop,junk,corsair,black-pearl').split(',');
+
+async function board(page, ship) {
+  await resetFixtureVoyage(page,url);
+  await openBreezeDeparture(page,url);
+  if (ship !== 'sloop') {
+    await grantFixtureHull(page,ship);
+    await page.keyboard.press('b');
+    await page.locator('[data-ship="' + ship + '"]').click();
+    await waitForFixtureHull(page,ship);
+  }
+  await page.locator('#launch').click();
+  await waitForVoyageFrame(page);
+}
+
+function trial(page) {
+  return page.evaluate(() => {
+    const {Boat, Waves, Weather, S, TouchHelm, PassagePilot, Islands, angWrap} = sailQA;
+    Islands.active = [];
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
+    Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 7; S.gust.k = 1; S.gust.dir = 0; };
+    Waves.setSea();
+    // Air moves toward windAng, so the bow points into the wind at windAng + π.
+    const eye = Math.PI;
+    Object.assign(Boat, {heading: eye, u: 0, v: 0, yawRate: 0, area: 1, autoTrim: true});
+    PassagePilot.departureHeading = null;
+    const noGo = Boat.ship.squareRig ? .95 : .6, dt = 1 / 60;
+    const off = () => Math.abs(angWrap(Boat.heading - eye));
+    // Steer for close-hauled on one tack with the passage pilot's tiller rule,
+    // reversed while the boat makes sternway, until the bow is off and the sail draws.
+    // Footing: from a standstill bear away to a close reach, pointing up as way gathers.
+    const beat = () => noGo + (Boat.ship.squareRig ? .1 : .3) + .4 * Math.max(0, Math.min(1, (1.2 - Boat.u) / .8));
+    // A square rig cannot carry its way through the 110° or more between
+    // close-hauled courses, so it wears: the bow turns away from the wind, the stern through it.
+    let wear = 0;
+    const helm = target => {
+      const astern = Boat.u - Boat.waterFlow[5] < 0 ? -1 : 1;
+      if (wear && off() > 2.8) wear = 0;
+      let error = angWrap(target - Boat.heading);
+      if (error * wear < 0) error += 2 * Math.PI * wear;
+      TouchHelm.axis = Math.max(-1, Math.min(1, 2.8 * error - 2.4 * Boat.yawRate)) * astern;
+      return error;
+    };
+    let recovered = null, maxOff = 0, maxU = 0;
+    const early = [];
+    for (let i = 0; i < 90 * 60 && recovered === null; i++) {
+      helm(eye + beat()); sailQA.step(dt);
+      if (i % 180 === 0) early.push([Math.round(angWrap(Boat.heading - eye) * 57.3), +Boat.u.toFixed(2), +Boat.sheet.toFixed(2), +Boat.boom.toFixed(2), +Boat.rudder.toFixed(2)]);
+      maxOff = Math.max(maxOff, off()); maxU = Math.max(maxU, Boat.u);
+      if (off() > noGo && Boat.u > .3) recovered = i * dt;
+    }
+    // Close-hauled on each tack, changing tack some six hull lengths off the wind's line.
+    const x0 = Weather.absX(), z0 = Weather.absZ();
+    let side = Math.sign(angWrap(Boat.heading - eye)) || 1, tacks = 0, turning = 0, longest = 0, stalls = 0;
+    const seconds = 360, leg = 6 * Boat.ship.length, trace = [];
+    let firstLeg = null;
+    for (let i = 0; i < seconds * 60; i++) {
+      const cross = Weather.absX() - x0; // heading eye + θ (side > 0) runs toward −x
+      if (!turning && -cross * side > leg) {
+        if (Boat.ship.squareRig) wear = side;
+        firstLeg ??= -(Weather.absZ() - z0) / (i * dt);
+        side = -side; turning = 1e-9;
+      }
+      const target = eye + side * beat();
+      const error = helm(target);
+      sailQA.step(dt);
+      if (i % 600 === 0) trace.push([Math.round(angWrap(Boat.heading - eye) * 57.3), +Boat.u.toFixed(2), Math.round(cross), +Boat.sheet.toFixed(2), +Boat.awa.toFixed(2)]);
+      if (turning) {
+        turning += dt;
+        if (Math.abs(error) < .2) { tacks++; longest = Math.max(longest, turning); turning = 0; }
+        else if (turning > 120) { stalls++; turning = 0; wear = 0; }
+      }
+    }
+    TouchHelm.axis = null;
+    const upwind = -(Weather.absZ() - z0); // toward the bow at eye = π
+    return {ship: Boat.ship.id, squareRig: !!Boat.ship.squareRig, recovered, maxOff, maxU, tacks, stalls, longest, vmg: upwind / seconds, firstLeg, early, trace, knots: Boat.u * 1.944};
+  });
+}
+
+// A mark three kilometres dead to windward: the first leg is longer than the run,
+// so the pilot holds one close-hauled course throughout.
+function pilotBeat(page) {
+  return page.evaluate(() => {
+    const {Boat, Waves, Weather, S, PassagePilot, Chart, angWrap} = sailQA;
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
+    Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 7; S.gust.k = 1; S.gust.dir = 0; };
+    Waves.setSea();
+    const eye = Math.PI;
+    Object.assign(Boat, {heading: eye + 1.3, u: 1.5, v: 0, yawRate: 0, area: 1, autoTrim: true});
+    PassagePilot.departureHeading = null;
+    const start = [Weather.absX(), Weather.absZ()];
+    if (!Chart.markSharedWaypoint(Math.round(start[0]), Math.round(start[1] - 3000))) return {error: 'mark'};
+    PassagePilot.start();
+    if (!PassagePilot.target) return {error: 'pilot'};
+    let from;
+    for (let i = 0; i < 450 * 30 && PassagePilot.target; i++) {
+      sailQA.step(1 / 30);
+      if (i === 150 * 30) from = [Weather.absX(), Weather.absZ()];
+    }
+    const dx = Weather.absX() - from[0], dz = from[1] - Weather.absZ();
+    // The chart draws the port layline at this bearing; the wind blows toward atan2(wx, -wz).
+    const plan = Chart.pilotage(), wind = Math.atan2(Boat.tw[0], -Boat.tw[1]);
+    return {ship: Boat.ship.id, steering: !!PassagePilot.target, mode: plan.mode,
+      laylineAngle: Math.abs(angWrap(plan.port * Math.PI / 180 - wind)), track: Math.atan2(Math.abs(dx), dz), vmg: dz / 300};
+  });
+}
+
+// The channel west of Star Tide, where the ocean circuit was handed back short of
+// a change of tack: the turning point lay closer to the shoal than the pilot's own
+// look-ahead. A light southerly, the hull already standing in toward that shore.
+function narrowWater(page) {
+  return page.evaluate(() => {
+    const {Boat, Waves, Weather, S, PassagePilot, Chart, Islands} = sailQA;
+    const x = Weather.absX(), z = Weather.absZ();
+    sailQA.returnToVoyage({...sailQA.voyagePosition(), x: x - 13352, z: z - 2905, heading: -308 * Math.PI / 180, u: 1.7, v: 0, area: 1, autoTrim: true});
+    Islands.timer = 0; Islands.update(0);
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
+    Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 5; S.gust.k = 1; S.gust.dir = 0; };
+    Waves.setSea();
+    Waves.stormEncounter = () => null; // A calm sea: no crest takes the helm back.
+    PassagePilot.departureHeading = null;
+    Chart.select(Chart.places.find(place => place.id === 'rose-swell'));
+    PassagePilot.start();
+    let seconds = 0, grounded = 0, shallowest = Infinity;
+    for (; seconds < 600 && PassagePilot.target; seconds += 1 / 30) {
+      sailQA.step(1 / 30);
+      if (Boat.ground > 0) grounded++;
+      shallowest = Math.min(shallowest, -Islands.chartDepth(Weather.absX(), Weather.absZ()));
+    }
+    return {steering: !!PassagePilot.target, seconds: Math.round(seconds), grounded, shallowest,
+      handedBack: document.querySelector('#toast')?.textContent.trim()};
+  });
+}
+
+function grounding(page) {
+  return page.evaluate(() => {
+    const {Boat, Waves, Weather, S, Islands, Keys, Shipyard, angWrap} = sailQA, dt = 1 / 60, eye = Math.PI;
+    sailQA.returnToVoyage({...sailQA.voyagePosition(), x: Weather.absX() - 13116, z: Weather.absZ() - 2720,
+      heading: -308 * Math.PI / 180, u: 1.54, v: 0, area: 1, autoTrim: true});
+    Islands.timer = 0; Islands.update(0);
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0); Waves.surge = null;
+    Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 6; S.gust.k = 1; S.gust.dir = 0; };
+    Waves.setSea(); Waves.stormEncounter = () => null;
+    const strikes = [], strike = Shipyard.strike.bind(Shipyard);
+    Shipyard.strike = (id, closing) => { strikes.push(closing); return strike(id, closing); };
+    let impact = 0;
+    for (let t = 0; t < 60 && Boat.ground <= 0; t += dt) { impact = Math.hypot(Boat.u, Boat.v); sailQA.step(dt); }
+    const x0 = Weather.absX(), z0 = Weather.absZ();
+    for (let t = 0; t < 10; t += dt) sailQA.step(dt);
+    const settled = Math.hypot(Boat.u, Boat.v), ploughed = Math.hypot(Weather.absX() - x0, Weather.absZ() - z0);
+    // Bear away onto the beam toward deeper water, helm reversed while she gathers sternway.
+    const noGo = Boat.ship.squareRig ? .95 : .6, deep = b => -Islands.chartDepth(x0 + 40 * Math.sin(b), z0 + 40 * Math.cos(b));
+    const side = deep(eye + Math.PI / 2) > deep(eye - Math.PI / 2) ? 1 : -1, beam = eye + side * Math.PI / 2;
+    let off = null;
+    for (let t = 0; t < 300 && off === null; t += dt) {
+      const lying = angWrap(Boat.heading - eye);
+      let turn = Math.abs(lying) < noGo + .2 ? side : Math.sign(angWrap(beam - Boat.heading));
+      if (Boat.u - Boat.waterFlow[5] < 0) turn = -turn;
+      Keys.KeyA = turn > 0; Keys.KeyD = turn < 0;
+      sailQA.step(dt);
+      if (Boat.ground <= 0 && -Islands.chartDepth(Weather.absX(), Weather.absZ()) > Boat.ship.depth + 1 && Boat.u > .3 &&
+          Math.hypot(Weather.absX() - x0, Weather.absZ() - z0) > 20) off = t;
+    }
+    Keys.KeyA = Keys.KeyD = false;
+    return {impactKnots: +(impact * 1.944).toFixed(2), knotsAfter10s: +(settled * 1.944).toFixed(2),
+      ploughedMetres: +ploughed.toFixed(1), strikes: strikes.length, offAfter: off && +off.toFixed(1)};
+  });
+}
+
+async function main() {
+  const browser = await launchBrowser();
+  const errors = [];
+  try {
+    const page = await browser.newPage({viewport: {width: 1280, height: 720}});
+    page.on('pageerror', e => errors.push(e.message));
+    const results = [];
+    for (const ship of ships) {
+      await board(page, ship);
+      const r = await trial(page);
+      console.log(JSON.stringify(r));
+      results.push(r);
+      assert.equal(r.ship, ship);
+      assert.ok(r.recovered !== null && r.recovered < 45, ship + ' falls off from head to wind and fills its sail within 45 s: ' + r.recovered);
+      const {early, trace, ...summary} = r;
+      assert.ok(r.tacks >= 1, ship + ' changes tack: ' + JSON.stringify(summary));
+      assert.ok(r.firstLeg > .2, ship + ' makes ground to windward close-hauled: ' + JSON.stringify(summary));
+      // Wearing gives back ground to leeward; only a tacking rig must gain it over the whole run.
+      if (!r.squareRig) assert.ok(r.vmg > .2, ship + ' beats to windward: ' + JSON.stringify(summary));
+      await page.goto(url + '&scene=star-tide');
+      await waitForVoyageFrame(page);
+      await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
+      const pilot = await pilotBeat(page);
+      console.log(JSON.stringify(pilot));
+      assert.ok(pilot.steering && pilot.mode === 'tack' && Math.abs(pilot.track - pilot.laylineAngle) < .1,
+        ship + ' under the passage pilot holds its plotted close-hauled track: ' + JSON.stringify(pilot));
+      assert.ok(pilot.vmg > .3, ship + ' gains ground to windward under the pilot: ' + JSON.stringify(pilot));
+      await page.goto(url + '&scene=star-tide');
+      await waitForVoyageFrame(page);
+      await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
+      const shoal = await grounding(page);
+      console.log(JSON.stringify(shoal));
+      assert.ok(shoal.impactKnots > 4 && shoal.knotsAfter10s < Math.min(1, shoal.impactKnots * .15) && shoal.ploughedMetres < 12,
+        ship + ' ploughs nearly to a stop on the shoal instead of sliding along it: ' + JSON.stringify(shoal));
+      assert.equal(shoal.strikes, 1, ship + ' takes one strike for one grounding: ' + JSON.stringify(shoal));
+      assert.ok(shoal.offAfter !== null, ship + ' can bear away and work off the shoal under sail: ' + JSON.stringify(shoal));
+      if (ship === 'black-pearl') {
+        await page.goto(url + '&scene=star-tide');
+        await waitForVoyageFrame(page);
+        await page.waitForFunction(() => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === 'black-pearl');
+        const channel = await narrowWater(page);
+        console.log(JSON.stringify(channel));
+        assert.ok(channel.steering && !channel.grounded, 'the pilot works the channel without handing back the helm: ' + JSON.stringify(channel));
+      }
+    }
+    assert.deepEqual(errors, []);
+    console.log('Every hull recovers from head to wind and works to windward, tacking or wearing, by hand and under the passage pilot, the largest ship through the Star Tide channel; each ploughs to a stop on its shoal and works off');
+  } finally { await browser.close(); }
+}
+
+main().catch(e => { console.error(e); process.exitCode = 1; });

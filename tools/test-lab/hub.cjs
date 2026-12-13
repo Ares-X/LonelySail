@@ -12,7 +12,7 @@ const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const {tryGpuLock} = require('../gpu-lock.cjs');
 const {summarize} = require('../performance-baseline.cjs');
-const {captureSeed, scenarios, seedGame, installFrameCapture, startFrameCapture, finishFrameCapture} = require('../performance-scenes.cjs');
+const {captureSeed, scenarios, seedGame, installFrameCapture, startFrameCapture, finishFrameCapture, applyFixedQuality} = require('../performance-scenes.cjs');
 const runs = require('./runs.cjs');
 // What a browser cannot tell us (model, memory): the lab's known devices, by device name.
 const hardware = require('./devices.json');
@@ -42,7 +42,7 @@ function certificate() {
 
 // The scenes a page can set up on its own (no keyboard or Playwright steps).
 const supported = name => scenarios[name] && (!scenarios[name].action || scenarios[name].action === 'night') && !scenarios[name].pine;
-const runnerSource = [seedGame, installFrameCapture, startFrameCapture, finishFrameCapture].map(String).join('\n')
+const runnerSource = [seedGame, installFrameCapture, startFrameCapture, finishFrameCapture, applyFixedQuality].map(String).join('\n')
   + '\n' + fs.readFileSync(path.join(__dirname, 'game-runner.js'), 'utf8');
 
 const games = new Map();
@@ -74,6 +74,8 @@ function runHashes(run) {
 // The exact response (including the runner) is shared by live runs using the same bytes.
 const snapshots = new Map();
 const all = [], seen = new Map(), agents = new Map(), locks = new Map();
+// Machines whose lab browsers the Windows worker loop restarts at its next poll (worker.ps1).
+const restarts = new Set();
 
 function save(run) {
   const dir = path.join(out, run.id), file = path.join(dir, 'result.json');
@@ -103,7 +105,9 @@ function judge(pass, report, agent) {
   if (base.stalls.length) warnings.push('simulation stalled: ' + base.stalls.map(x => `simT ${x.simT.toFixed(2)} halted=${x.halted} boot=${x.boot}`).join('; '));
   const runtimeError = !!(base.losses.length || summary.faultedFrames || capture.deviceLost || capture.halted || capture.errorText || base.errors.length);
   if (runtimeError) warnings.push('runtime error or device loss during capture');
-  const status = actual !== pass.backend ? 'blocked' : runtimeError || insufficient || capture.hidden ? 'fail' : 'pass';
+  const mismatch = runs.renderMismatch(pass.render, report.render, capture.frames);
+  warnings.push(...mismatch);
+  const status = actual !== pass.backend ? 'blocked' : runtimeError || insufficient || capture.hidden ? 'fail' : mismatch.length ? 'blocked' : 'pass';
   return {status, result:{...base, render:report.render, summary, warnings, initial:capture.initial, final:capture.final, deviceLost:capture.deviceLost}};
 }
 
@@ -130,10 +134,10 @@ function devices() {
 // LAB_ON_CONNECT=off turns the arrival check off.
 const onConnect = process.env.LAB_ON_CONNECT === 'off' ? null : {scenarios:['calm', 'storm'], backends:['webgpu', 'webgl2'], seconds:20};
 
-function queue(devices, {scenarios:names, backends, seconds, query, repeat}, baseline) {
+function queue(devices, {scenarios:names, backends, seconds, query, repeat, quality, resolution}, baseline) {
   const now = Date.now(), id = new Date(now).toISOString().replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
-  const candidate = currentBuild();
-  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, query, repeat, build:candidate.build, now});
+  const render = runs.fixedRender(quality, resolution), candidate = currentBuild();
+  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, query, repeat, build:candidate.build, render, now});
   if (baseline) {
     run.passes[0].variant = 'base';
     run.passes[0].build = baseline.build;
@@ -173,8 +177,15 @@ const routes = {
       for (const [k, v] of Object.entries({seed:captureSeed, seconds:pass.seconds, action:config.action ?? ''})) url.searchParams.set(k, v);
       if (pass.backend === 'webgl2') url.searchParams.set('gpu', 'webgl2');
       for (const [k, v] of new URLSearchParams(pass.query)) url.searchParams.set(k, v);
+      // These parameters are owned by the validated run settings.
+      url.searchParams.delete('labQuality');
+      url.searchParams.delete('labResolution');
+      if (pass.render) {
+        url.searchParams.set('labQuality', pass.render.scale);
+        if (pass.render.size) url.searchParams.set('labResolution', pass.render.size.join('x'));
+      }
       url.searchParams.set('lab', next.run.id); url.searchParams.set('pass', next.index);
-      job = {url:url.pathname + url.search, label:`${pass.scenario} · ${pass.backend}${pass.query ? ' · ' + pass.query : ''} · ${pass.seconds}s`};
+      job = {url:url.pathname + url.search, size:pass.render?.size, label:`${pass.scenario} · ${pass.backend}${pass.query ? ' · ' + pass.query : ''} · ${pass.seconds}s`};
     }
     return {job, running};
   },
@@ -204,7 +215,14 @@ const routes = {
     const baseline = currentBuild(baseRoot, base.toLowerCase());
     return queue([device], {scenarios:[scenario], backends:[backend], seconds, query, repeat:2}, baseline);
   },
-  'GET /lab/devices': async () => devices()
+  'GET /lab/devices': async () => devices(),
+  'POST /lab/restart': async request => {
+    const {machine} = await body(request);
+    if (![...agents.values()].some(agent => agent.machine === machine)) throw Error('no device has connected from machine ' + machine);
+    restarts.add(machine);
+    console.log(`${machine}: lab browsers restart at the worker's next poll`);
+    return {ok:true, machine};
+  }
 };
 
 function serve() {
@@ -233,7 +251,9 @@ function serve() {
         return send(200, 'text/html; charset=utf-8', currentBuild().html);
       }
       if (url.pathname === '/lab/cert.crt') return send(200, 'application/x-x509-ca-cert', fs.readFileSync(certPath));
-      if (url.pathname === '/lab/windows.ps1') return send(200, 'text/plain; charset=utf-8', fs.readFileSync(path.join(__dirname, 'windows.ps1'), 'utf8').replaceAll('__HUB__', hubUrl));
+      if (url.pathname === '/lab/windows.ps1' || url.pathname === '/lab/worker.ps1')
+        return send(200, 'text/plain; charset=utf-8', fs.readFileSync(path.join(__dirname, url.pathname.slice(5)), 'utf8').replaceAll('__HUB__', hubUrl));
+      if (url.pathname === '/lab/restart') return send(200, 'text/plain', restarts.delete(url.searchParams.get('machine')) ? 'restart' : 'none');
       // No service worker: every visit loads the build under test.
       send(404, 'text/plain', 'not found');
     } catch (error) { send(400, 'application/json', JSON.stringify({error:error.message})); }

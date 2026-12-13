@@ -1,7 +1,8 @@
 import { TAU, add3, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { pearlCordMaterial, pearlDeckMaterial, vesselMaterial } from './materials.js';
 import { pearlFinish, pearlGlass, pearlMastMaterial, pearlSideLamp, pearlYardZ } from '../shaders/vessels.js';
-import { HULL, addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fleetDeck, fleetHalfBeam, fleetHullSection } from './hull-geometry.js';
+import { addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fishingHand } from './hull-geometry.js';
+import { hullData } from './hull-data.js';
 import { MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel } from './geometry.js';
 import { measureCanvas } from './sail-plan.js';
 
@@ -13,8 +14,8 @@ function buildCorsair(ship) {
     bottom: [.083, .072, .057], side: [.172, .116, .080],
     sideAlt: [.20, .15, .112], deck: [.309, .250, .183], deckAlt: [.274, .222, .171]
   });
-  const deck = z => fleetDeck(ship, z);
-  const half = z => fleetHalfBeam(ship, z);
+  const deck = z => hullData(ship).deck(z);
+  const half = z => hullData(ship).halfBeam(z);
   const railHeight = z => .51 + .69 * smooth(2.9, 4.2, -z) + .24 * smooth(3.1, 5, z);
 
   // Shipwright's bulwark: strakes wrap both faces of a timber rail and meet a solid cap.
@@ -36,7 +37,7 @@ function buildCorsair(ship) {
       // Broad rubbing wales sit on the shell's actual curved half-breadth.
       for (const h of [.08,.38]) {
         const wale=(z,dy)=> {
-          const y=h+dy+.69*(deck(z)-deck(0)), keel=HULL.keel(z*7/ship.length)*ship.depth;
+          const y=h+dy+.69*(deck(z)-deck(0)), keel=hullData(ship).keel(z);
           const t=Math.pow(clamp((y-keel)/(deck(z)-keel),0,1),1/.85);
           return [sign*(half(z)*Math.pow(t*(2-t),.30)+.031),y,z];
         };
@@ -243,11 +244,13 @@ function buildCorsair(ship) {
   J.grid(P, UV, 1, false);
   sails.push({mesh:J.build(),plan:measureCanvas(false,J),z:tip[2],footY:tip[1],rig:'jib',headZ:jibHead[2]-tip[2],headY:jibHead[1],color:[.61,.564,.48]});
   addPennant(B,masts[1].z,masts[1].h,.98,.17,[.155,.111,.093],.36);
-  return {hull: B.build(), sails, lantern, cargoBed:[.91,cabinTop+.097,-4.02], eye: [.27, cabinTop + 1.64, -5.55],
-    deckStations:{
-      bow:deckStation(.63,deck(4.22),4.22,.18),
-      mast:deckStation(-.80,deck(1.57),1.57,-1.08),
-      stern:deckStation(-.37,cabinTop+.10,-5.35,-Math.PI+.26)
+  return {hull: B.build(), sails,
+    attach:{
+      eye:{at:[.27, cabinTop + 1.64, -5.55]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[.91,cabinTop+.097,-4.02]},
+      'crew.bow.feet':deckStation(.63,hullData(ship).walkable(.63,4.22),4.22,.18),
+      'crew.mast.feet':deckStation(-.80,hullData(ship).walkable(-.80,1.57),1.57,-1.08),
+      'crew.stern.feet':deckStation(-.37,cabinTop+.10,-5.35,-Math.PI+.26),
+      'fishing.hand':fishingHand(ship,-.32,1.06,1.42)
     }, helmParts: [
     {mesh: buildShipsWheel(oak, brass), pivot: wheelHub, axis: 'wheel', gain: -3.2},
     {mesh: rudder.build(), pivot: rudderPivot, axis: 'rudder', gain: -1}
@@ -354,7 +357,7 @@ function addPearlGallery(B, ship, top) {
   for(let i=0;i<faces.length;i++) {
     const {length,at}=faces[i], rear=i===5, corner=i===4||i===6;
     const quarter=i===3||i===7, bank=rear||corner||quarter;
-    const bottom=fleetDeck(ship,outline[i][1])-.085, end=fleetDeck(ship,outline[(i+1)%outline.length][1])-.085;
+    const bottom=hullData(ship).deck(outline[i][1])-.085, end=hullData(ship).deck(outline[(i+1)%outline.length][1])-.085;
     const siding=rear?endwood:wood;
     B.quad(at(0,bottom,-.085),at(length,end,-.085),at(length,top,-.085),at(0,top,-.085),oak,siding);
     const bands=bank?[[1.88,2.04,.17],[3.49,3.59,.15],[3.60,3.67,.23]]:[[3.56,3.65,.07]];
@@ -413,7 +416,7 @@ function addPearlGallery(B, ship, top) {
   const stern=-ship.length/2;
   for(let i=0;i<16;i++) {
     const u=i/8-1, v=(i+1)/8-1;
-    const cap=(s,z,h)=>[s*fleetHalfBeam(ship,z),fleetDeck(ship,z)+h,z];
+    const cap=(s,z,h)=>[s*hullData(ship).halfBeam(z),hullData(ship).deck(z)+h,z];
     B.quad(cap(u,stern,.086),cap(u,-12.01,.021),cap(v,-12.01,.021),cap(v,stern,.086),
       scale3(oak,.83+.13*Math.cos(i*2.3)),endwood);
     B.quad(cap(v,stern,.004),cap(u,stern,.004),cap(u,stern,.086),cap(v,stern,.086),carving,endwood);
@@ -423,7 +426,7 @@ function addPearlGallery(B, ship, top) {
   // The raked counter lands against the real transom at the rudder head,
   // leaving the overhanging cabin sill and the rudder on separate planes.
   const backFace=faces[5],counter=(u,t)=>{
-    const foot=[u*fleetHalfBeam(ship,stern)*.90,1.02+.21*u*u,stern-.012];
+    const foot=[u*hullData(ship).halfBeam(stern)*.90,1.02+.21*u*u,stern-.012];
     return mix3(foot,backFace.at((u+1)*backFace.length*.5,1.905,.058),t);
   };
   for(let j=0;j<18;j++) for(let row=0;row<3;row++){
@@ -459,7 +462,7 @@ function addPearlGallery(B, ship, top) {
   // A paired flight of companion ladders gives access beside the narrower
   // forward cabin wall. The coach door is tucked between their feet.
   for(const sign of [-1,1]) {
-    const xa=sign*1.97, xb=sign*2.61, low=fleetDeck(ship,-6.55)+.014;
+    const xa=sign*1.97, xb=sign*2.61, low=hullData(ship).deck(-6.55)+.014;
     const railX=sign*2.67;
     for(let j=0;j<10;j++) {
       const z=lerp(-6.52,-8.94,j/10), z1=z-.259, y=lerp(low,top,(j+1)/10);
@@ -469,7 +472,7 @@ function addPearlGallery(B, ship, top) {
     for(const x of [xa,xb]) B.cyl([x,low+.035,-6.58],[x,top-.08,-8.96],.095,.095,5,oak,15);
     B.cyl([railX,low+.86,-6.56],[railX,top+.70,-8.96],.063,.068,7,carving,15);
   }
-  const fore=faces[11], center=fore.length/2, threshold=fleetDeck(ship,stations.at(-1)[0]);
+  const fore=faces[11], center=fore.length/2, threshold=hullData(ship).deck(stations.at(-1)[0]);
   const door=(x,y,d)=>fore.at(center+x,y,d);
   B.quad(door(-.59,threshold,-.03),door(.59,threshold,-.03),door(.59,4.07,-.03),door(-.59,4.07,-.03),pitch,15);
   for(let i=0;i<6;i++) {
@@ -733,7 +736,7 @@ function addPearlProw(B, ship) {
   function rail(side,t,tier) {
     const z=lerp(-3.07,2.62,t), back=[2.53,3.33,4.16][tier], head=[2.98,3.65,4.45][tier];
     const y=lerp(back,head,t)-Math.sin(Math.PI*t)*[.92,1.20,1.55][tier];
-    const w=Math.max(fleetHalfBeam(ship,Math.min(stem,z+stem))+.09,
+    const w=Math.max(hullData(ship).halfBeam(Math.min(stem,z+stem))+.09,
       2.08*(1-t)+.11*t+.08*Math.sin(Math.PI*t));
     return [side*(w+(.060*tier)*Math.sin(Math.PI*t)),y,z];
   }
@@ -932,7 +935,7 @@ function addPearlRig(B, ship, tip) {
   const sails = [];
   const spar = [.135,.110,.084], wornWood = [.194,.157,.115], pitch = [.036,.033,.030];
   const standing = [.061,.058,.052], braid = [.143,.120,.090];
-  const deck = z => fleetDeck(ship,z), beam = z => fleetHalfBeam(ship,z);
+  const deck = z => hullData(ship).deck(z), beam = z => hullData(ship).halfBeam(z);
   const fore = {z:7.15, top:21.35, partners:deck(7.15), platform:10.89, radius:.27};
   const main = {z:-1.30, top:ship.rigHeight, partners:deck(-1.30), platform:12.22, radius:.315};
   const mizzen = {z:-7.25, top:17.15, partners:4.45, platform:11.08, radius:.215};
@@ -1206,8 +1209,8 @@ function addPearlRig(B, ship, tip) {
 function addPearlAnchor(B,ship,side) {
   const metal=vesselMaterial.forgedIron;
   const timber=[.104,.079,.055], band=[.041,.039,.032], iron=[.044,.045,.044], hemp=[.184,.145,.094];
-  const shoulder=z=>fleetHalfBeam(ship,z);
-  const tip=[side*(shoulder(10.38)+.85),fleetDeck(ship,10.38)+1.97,10.38];
+  const shoulder=z=>hullData(ship).halfBeam(z);
+  const tip=[side*(shoulder(10.38)+.85),hullData(ship).deck(10.38)+1.97,10.38];
   const heel=[side*(shoulder(10.04)-.69),tip[1]-.10,10.04];
   B.cyl(heel,tip,.153,.131,4,timber,15,true);
   B.cyl(mix3(heel,tip,.81),mix3(heel,tip,.89),.144,.141,4,band,metal);
@@ -1230,14 +1233,14 @@ function addPearlAnchor(B,ship,side) {
     const ridge=add3(palm,[side*.058,.025,.042*sign]);
     B.tri(left,ridge,point,iron,metal);B.tri(point,ridge,right,iron,metal);B.tri(left,right,ridge,band,metal);
   }
-  const belay=[side*(shoulder(8.78)-.09),fleetDeck(ship,8.78)+1.14,8.78];
+  const belay=[side*(shoulder(8.78)-.09),hullData(ship).deck(8.78)+1.14,8.78];
   B.stay(belay,along(.83),.037,.034,7,hemp,2);
 }
 function buildBlackPearl(ship) {
   const hull = new MeshBuilder(), rudder = new MeshBuilder();
   const pitch=[.025,.028,.028], oak=[.064,.059,.052], edges=[.106,.098,.080];
   const iron=[.049,.050,.052], bronze=[.146,.125,.084], shadow=[.008,.010,.011];
-  const deck=z=>fleetDeck(ship,z), half=z=>fleetHalfBeam(ship,z);
+  const deck=z=>hullData(ship).deck(z), half=z=>hullData(ship).halfBeam(z);
   const battery={centres:[-10.46,-7.89,-5.32,-2.75,-.18,2.39,4.96,7.53,10.10],halfWidth:.34,sill:.80,head:.94};
   addFleetHull(hull,ship,0,{tarred:true,bottom:[.048,.045,.036],side:[.048,.050,.047],sideAlt:[.028,.031,.034],
     deck:[.124,.109,.084],deckAlt:[.097,.083,.066]},battery);
@@ -1250,7 +1253,7 @@ function buildBlackPearl(ship) {
   for(const side of [-1,1]){
     // The topsides turn back inboard over the round of the bilge.
     const wall=(z,h,inset=0)=>[side*Math.max(0,half(z)-inset-.12*Math.max(0,h)),deck(z)+h,z];
-    const shell=(z,level,relief)=>fleetHullSection(ship,0,z,level,side,
+    const shell=(z,level,relief)=>hullData(ship).section(0,z,level,side,
       relief*smooth(0,.75,ship.length/2-Math.abs(z)));
     for(let j=0;j<54;j++){
       const z=ship.length*(j/54-.5),next=ship.length*((j+1)/54-.5);
@@ -1366,12 +1369,15 @@ function buildBlackPearl(ship) {
     hull.cyl([0,pivot[1]+y,-12.85],[0,pivot[1]+y,pivot[2]],.135,.12,8,iron,2);
     rudder.box(-.153,y-.061,-.65,.153,y+.061,.09,iron,2);
   }
-  return {hull:hull.build(),sails,flexMasts,lantern,cargoBed:[1.23,quarterLevel-.003,-7.37],eye:[.82,quarterLevel+1.64,-9.26],
+  return {hull:hull.build(),sails,flexMasts,
     sprayPlatform:[half(-10.0),quarterLevel,-13,-6.50],
-    deckStations:{
-      bow:deckStation(1.24,deck(9.37)+forecastleRise,9.37,.17),
-      mast:deckStation(-1.37,deck(.22),.22,-1.07),
-      stern:deckStation(-1.09,quarterLevel,-11.31,-Math.PI+.16)
+    attach:{
+      eye:{at:[.82,quarterLevel+1.64,-9.26]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[1.23,quarterLevel-.003,-7.37]},
+      'crew.bow.feet':deckStation(1.24,deck(9.37)+forecastleRise,9.37,.17),
+      'crew.mast.feet':deckStation(-1.37,hullData(ship).walkable(-1.37,.22),.22,-1.07),
+      'crew.stern.feet':deckStation(-1.09,quarterLevel,-11.31,-Math.PI+.16),
+      // Forward of the raised quarterdeck, with the hand at the higher rail.
+      'fishing.hand':fishingHand(ship,-.186,1.39,1.42)
     },
     helmParts:[{mesh:buildShipsWheel(oak,bronze),pivot:hub,axis:'wheel',gain:-4.2},
       {mesh:rudder.build(),pivot,axis:'rudder',gain:-1}]};

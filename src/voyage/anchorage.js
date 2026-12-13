@@ -1,3 +1,4 @@
+import { VoyageLog } from './aboard.js';
 import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
@@ -7,7 +8,7 @@ import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
-import { fleetDeck } from '../vessels/hull-geometry.js';
+import { hullData } from '../vessels/hull-data.js';
 import { holdAnchorRode } from '../vessels/anchor-rode.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { WMap, Weather } from '../world/weather.js';
@@ -116,6 +117,7 @@ const Anchorage = {
     if (this.exposed(survey)) { toast('这里风浪太大，找一处背风湾'); return; }
     PassagePilot.stop(); PassagePilot.departureHeading=null;
     resetInput();
+    VoyageLog.update(true);
     this.point=survey;
     this.motion={point:survey, started:S.simT, raising:false};
     Boat.area=0;
@@ -128,6 +130,7 @@ const Anchorage = {
     if (!this.point) return;
     if (CampShore.active) CampShore.returnToBoat();
     this.motion=quiet?null:{point:this.point, started:S.simT, raising:true};
+    VoyageLog.update(true);
     this.point=null;
     if (!quiet) {
       resetInput();
@@ -143,6 +146,7 @@ const Anchorage = {
     if (this.exposed(point)) { toast('风浪太大，眼下不宜休息'); return; }
     if (!await confirmAction('休息至清晨','留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
+    VoyageLog.update(true);
     const dawn=6.1;
     const hours=(dawn-Weather.hour+24)%24;
     S.wt+=60*hours;
@@ -153,6 +157,7 @@ const Anchorage = {
     WMap.build();
     Storm.pending=null; Storm.strike=null; Storm.flash=0; Storm.light[3]=0;
     showerCapture.ready=false; skyCapture.time=-Infinity;
+    VoyageLog.update(true);
     this.save();
     toast('清晨已到 · 船仍在锚位');
   },
@@ -164,7 +169,7 @@ const Anchorage = {
   play(raising) {
     if (!Snd.ready || Snd.ctx.state!=='running') return;
     const bow=this.bow;
-    const [distance,pan]=Snd.location(...M4.xform(Boat.model,[0,fleetDeck(Boat.ship,bow),bow]));
+    const [distance,pan]=Snd.location(...M4.xform(Boat.model,[0,hullData(Boat.ship).deck(bow),bow]));
     const reach=1/(1+(distance/20)**1.3);
     const t=Snd.ctx.currentTime, out=Snd.fxPan(pan,.06);
     const recording=Snd.playFoley(raising?'anchorRaise':'anchorDrop',t,1,.59*reach,out);
@@ -229,7 +234,7 @@ const Anchorage = {
     const point=this.point || active.point;
     const amount=elapsed>1.3?1: active.raising ? 1-smooth(0,1.3,elapsed) : smooth(0,1.3,elapsed);
     const bow=this.bow, ship=Boat.ship;
-    const start=M4.xform(Boat.model,[0,fleetDeck(ship,bow)+.03,bow]);
+    const start=M4.xform(Boat.model,[0,hullData(ship).deck(bow)+.03,bow]);
     const dx=Globe.dx(point.x-Waves.originX-start[0]), dz=point.z-Waves.originZ-start[2];
     const end=[start[0]+dx*amount,lerp(start[1]-.24,-point.depth,amount),start[2]+dz*amount];
     if (!this.chain) {
