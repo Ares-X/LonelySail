@@ -165,11 +165,23 @@ async function main() {
     assert.deepEqual(await assets(page),before);
 
     await page.goto(game.href+'?test&scene=flying-fish');
+    await waitForVoyageFrame(page);
+    // This linked voyage opens at speed. Furl before taking the rod, then coast in real simulation time.
+    await page.keyboard.down('s');
+    try {
+      await page.evaluate(()=>{for(let i=0;i<100;i++) sailQA.step(1/30);});
+    } finally {
+      await page.keyboard.up('s');
+    }
+    assert.equal(await page.evaluate(()=>sailQA.Boat.area),0,'先用原收帆键卸下船速');
+    await page.evaluate(()=>sailQA.warm(15));
     await page.locator('#fish-open').click();
     assert.deepEqual(await marks(page),[],'新航程从空测点表开始');
+    await aim(page,3,12);
     const deep=await sound(page);
     assert.equal(deep.mark.kind,'deep'); assert.match(deep.message,/绳已放尽.*未着底/);
     assert.equal(deep.reading,'探深 '+deep.depth.toFixed(1)+' 米 · 线长约 '+deep.straightLine.toFixed(1)+' 米');
+    await choose(page,deep.mark);
     assert.match(await page.locator('#fish-sound-note').innerText(),/下探.*仍未触底/);
     assert.equal((await marks(page)).length,1);
     assert.deepEqual(await assets(page),before,'测深全程不消耗饵料、不增加鱼舱或图鉴鱼获');
