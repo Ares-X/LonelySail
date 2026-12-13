@@ -483,12 +483,20 @@ const FishingVisual = {
       if(shape!=='needle')fin(dorsal(-.22,-.01),[dorsal(-.154,0),dorsal(-.20,.049),dorsal(-.28,.006)],finColor);
     }else if(shape==='mahi'){
       // Long dorsal membrane supported by fine, swept rays from nape to tail.
+      const pigment=species.longDorsalTint?this.color(species.longDorsalTint):null;
+      const ray=mix3(finColor,back,.50);
+      const darkRay=pigment&&mix3(ray,pigment,.72), darkFilm=pigment&&mix3(finColor,pigment,.76);
       for(let i=0;i<32;i++){
         const a=i/32,c=(i+1)/32,root=t=>dorsal(lerp(.37,-.26,t),-.006);
         const edge=t=>dorsal(lerp(.37,-.30,t),(.068+.027*(1-t))*smooth(0,.07,t)*(1-smooth(.78,1,t)));
         const r=root(a),next=root(c),tip=edge(a),end=edge(c),rib=mix3(tip,end,.14);
-        b.quad(r,tip,rib,next,mix3(finColor,back,.50),2);
-        b.quad(next,rib,end,root(c+.0005),finColor,2);
+        if(pigment){
+          b.tri(r,tip,rib,[ray,darkRay,darkRay],2);b.tri(r,rib,next,[ray,darkRay,ray],2);
+          b.tri(next,rib,end,[finColor,darkFilm,darkFilm],2);
+          b.tri(next,end,root(c+.0005),[finColor,darkFilm,finColor],2);
+        }else{
+          b.quad(r,tip,rib,next,ray,2);b.quad(next,rib,end,root(c+.0005),finColor,2);
+        }
       }
     }else if(medianFins){
       for(const [side,centre,rim] of medianFins){
