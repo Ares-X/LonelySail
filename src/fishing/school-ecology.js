@@ -95,12 +95,12 @@ const FishingEcology = {
       if (pressure>0) stored.set(id,{pressure,written:record.written});
       else stored.delete(id);
     }
-    const rows=[...stored].sort((a,b)=>b[1].written-a[1].written).slice(0,this.limit)
-      .map(([id,row])=>[id,row.pressure,row.written]);
+    const kept=new Map([...stored].sort((a,b)=>b[1].written-a[1].written).slice(0,this.limit));
+    const rows=[...kept].map(([id,row])=>[id,row.pressure,row.written]);
     if (!writeLocal(this.storageKey,JSON.stringify(rows))) return;
     for (const [id,record] of this.records) {
       record.dirty=false;
-      record.savedPressure=stored.get(id)?.pressure || 0;
+      record.savedPressure=kept.get(id)?.pressure || 0;
     }
   },
   checkpoint() {
