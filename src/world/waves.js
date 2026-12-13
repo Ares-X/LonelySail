@@ -15,7 +15,7 @@ import { S } from '../voyage/state.js';
 
 /* ---------------- Waves (shared CPU/GPU model) ---------------- */
 const Waves = {
-  n: NW + ND, dir: [], k: [], L: [], om: [], phi0: [],
+  n: NW + ND, dir: [], bearing: [], k: [], L: [], om: [], phi0: [],
   A: new Float32Array(NW + ND), Q: new Float32Array(NW + ND), shape: new Float32Array(NW + ND),
   nearBand: [], nearBound: [], crossingBand: [], crestBand: [],
   uW: new Float32Array((NW + ND) * 4), uW2: new Float32Array((NW + ND) * 4),
@@ -72,8 +72,17 @@ const Waves = {
       this.crossingBand[i] = Math.exp(-.5 * (Math.log(L / 13) / .79) ** 2);
       this.crestBand[i] = smooth(1.8, 4.5, L) * (1 - smooth(22, 64, L));
       this.L[i] = L; this.k[i] = k; this.om[i] = Math.sqrt(9.81 * k) * (i < NW ? 1 : 1.0);
+      this.bearing[i] = a - this.windAng;
       this.dir[i] = [Math.sin(a), Math.cos(a)]; this.phi0[i] = i === SURGE_WAVE ? 0 : r() * TAU;
     }
+  },
+  // Swell and wind sea are laid out around the wind the voyage begins in, so a
+  // sailor heading into the wind also meets the sea. The baked ripples keep
+  // their tile and the surge takes its bearing from the shore when it starts.
+  aim(windAng) {
+    this.windAng = windAng; this.settled = false;
+    for (let i = 0; i < SURGE_WAVE; i++)
+      this.dir[i] = [Math.sin(windAng + this.bearing[i]), Math.cos(windAng + this.bearing[i])];
   },
   get breakingWind() { return Math.sqrt(Math.max(this.windSeaHeight - .015, 0) / .021); },
   get foamAmount() { return smooth(1.5, 7, this.breakingWind); },
