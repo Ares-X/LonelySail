@@ -320,26 +320,19 @@ fn hash13(p3_: ptr<function, vec3<f32>>) -> f32 {
 }
 
 fn bankNoise(p: vec3<f32>) -> f32 {
-    let i: vec3<f32> = floor(p);
-    var f: vec3<f32> = fract(p);
+    let i = floor(p);
+    var f = fract(p);
     f = f * f * (vec3(3f) - f * 2f);
-    var hash13P3: vec3<f32> = i;
-    let hash13Sample = hash13(&hash13P3);
-    var hash13P32: vec3<f32> = i + vec3<f32>(1f, 0f, 0f);
-    let hash13Sample2 = hash13(&hash13P32);
-    var hash13P33: vec3<f32> = i + vec3<f32>(0f, 1f, 0f);
-    let hash13Sample3 = hash13(&hash13P33);
-    var hash13P34: vec3<f32> = i + vec3<f32>(1f, 1f, 0f);
-    let lo: vec4<f32> = vec4<f32>(hash13Sample, hash13Sample2, hash13Sample3, hash13(&hash13P34));
-    var hash13P35: vec3<f32> = i + vec3<f32>(0f, 0f, 1f);
-    let hash13Sample4 = hash13(&hash13P35);
-    var hash13P36: vec3<f32> = i + vec3<f32>(1f, 0f, 1f);
-    let hash13Sample5 = hash13(&hash13P36);
-    var hash13P37: vec3<f32> = i + vec3<f32>(0f, 1f, 1f);
-    let hash13Sample6 = hash13(&hash13P37);
-    var hash13P38: vec3<f32> = i + vec3(1f);
-    let hi: vec4<f32> = vec4<f32>(hash13Sample4, hash13Sample5, hash13Sample6, hash13(&hash13P38));
-    let v: vec4<f32> = mix(lo, hi, vec4(f.z));
+    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
+    // every call and this noise is inlined dozens of times (#611).
+    var lo = vec4(0f);
+    var hi = vec4(0f);
+    for (var k = 0u; k < 8u; k++) {
+        var corner = i + vec3(f32(k & 1u), f32((k >> 1u) & 1u), f32(k >> 2u));
+        let h = hash13(&corner);
+        if (k < 4u) { lo = vec4(lo.yzw, h); } else { hi = vec4(hi.yzw, h); }
+    }
+    let v = mix(lo, hi, vec4(f.z));
     return mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y);
 }
 
@@ -370,16 +363,21 @@ fn hash12(p: vec2<f32>) -> f32 {
 }
 
 fn pnoise(p: vec2<f32>, P: vec2<f32>) -> f32 {
-    let i: vec2<f32> = floor(p);
-    let f: vec2<f32> = fract(p);
-    let u: vec2<f32> = f * f * (vec2(3f) - f * 2f);
-    let a_2: vec2<f32> = i - floor(i / P) * P;
-    let iValue = i + vec2(1f);
-    let b: vec2<f32> = iValue - floor(iValue / P) * P;
-    let hash12Sample = hash12(a_2);
-    let hash12Sample2 = hash12(vec2<f32>(b.x, a_2.y));
-    let hash12Sample3 = hash12(vec2<f32>(a_2.x, b.y));
-    return mix(mix(hash12Sample, hash12Sample2, u.x), mix(hash12Sample3, hash12(b), u.x), u.y);
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (vec2(3f) - f * 2f);
+    let period = P;
+    let a = i - floor(i / period) * period;
+    let next = i + vec2(1f);
+    let b = next - floor(next / period) * period;
+    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
+    // every call and this noise is inlined dozens of times (#611).
+    var h = vec4(0f);
+    for (var k = 0u; k < 4u; k++) {
+        let corner = select(a, b, vec2((k & 1u) != 0u, k > 1u));
+        h = vec4(h.yzw, hash12(corner));
+    }
+    return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
 
 // The sky colour the distance haze fades to: the sky shader's skyCol with the sun disc, stars and cloud layers off,
@@ -494,13 +492,17 @@ fn trenchHash(p: vec2<f32>) -> f32 {
 }
 
 fn trenchNoise(p: vec2<f32>) -> f32 {
-    let i: vec2<f32> = floor(p);
-    var f: vec2<f32> = fract(p);
-    f = f * f * (vec2(3f) - f * 2f);
-    let trenchHashSample = trenchHash(i);
-    let trenchHashSample2 = trenchHash(i + vec2<f32>(1f, 0f));
-    let trenchHashSample3 = trenchHash(i + vec2<f32>(0f, 1f));
-    return mix(mix(trenchHashSample, trenchHashSample2, f.x), mix(trenchHashSample3, trenchHash(i + vec2(1f)), f.x), f.y);
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (vec2(3f) - f * 2f);
+    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
+    // every call and this noise is inlined dozens of times (#611).
+    var h = vec4(0f);
+    for (var k = 0u; k < 4u; k++) {
+        let corner = i + vec2(f32(k & 1u), f32(k >> 1u));
+        h = vec4(h.yzw, trenchHash(corner));
+    }
+    return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
 
 fn trenchShelf(p: vec2<f32>) -> f32 {
