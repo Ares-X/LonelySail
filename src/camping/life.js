@@ -130,8 +130,11 @@ const CampLife = {
     if (!this.controls) return;
     const c=this.controls, f=this.current.fire, cold=f.state==='out', near=this.current.listener.distance<=2.75;
     if(c.group.hidden===near) c.group.hidden=!near;
+    const unavailable=cold ? c.out : c.ignite;
+    if (!unavailable.hidden) CampShore.cancelButtonTouch(unavailable);
     if(c.ignite.hidden===cold) c.ignite.hidden=!cold;
     const banked=cold || f.state==='embers';
+    if (banked && !c.bank.hidden) CampShore.cancelButtonTouch(c.bank);
     if(c.bank.hidden!==banked) c.bank.hidden=banked;
     if(c.out.hidden!==cold) c.out.hidden=cold;
     const full=f.fuel>=.98 && f.addedLogs>=CAMPFIRE_LOG_SLOTS;
