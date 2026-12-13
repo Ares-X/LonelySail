@@ -1219,6 +1219,7 @@ const Fishing = {
   },
   update(dt) {
     if (this.phase==='off') return;
+    let pursuitAdvanced=false;
     this.age+=dt;
     if (this.phase==='ready' && this.held) this.castPressAge+=dt;
     this.updateShoals(dt);
@@ -1304,6 +1305,7 @@ const Fishing = {
       else if (Waves.height(x,z)-bed-this.lureDepth<.13) this.message=this.waterGearHint='饵碰底了，抽一下竿尖，让饵跳离海床。';
       else if (this.lureDepth>beforeDepth) this.message=feather?'羽毛钩正在下沉，短收提起铅头。':'金属饵正翻着光飘落，留心竿尖。';
       else this.message='拟饵沉稳，短收提起后可再让它飘落。';
+      pursuitAdvanced=!!this.pursuit;
       this.advanceFeed(dt);
     } else if (this.phase==='bite' && this.age>this.biteWindow) {
       if (this.method==='lure') {
@@ -1318,7 +1320,7 @@ const Fishing = {
         this.nextFeedCheck=0; this.spookedUntil=1.3;
       } else this.lose('错过了鱼口，鱼已吐饵。');
     } else if (this.phase==='fight') this.fight(dt);
-    if (this.phase==='bite' && this.pursuit) this.swimPursuit(dt);
+    if (!pursuitAdvanced && this.phase==='bite' && this.pursuit) this.swimPursuit(dt);
     if (this.phase==='wait' || this.phase==='retrieve' || this.phase==='bite') {
       const origin=FishingStation.origin;
       this.angle=Math.atan2(this.target.x-origin.x,this.target.z-origin.z);
