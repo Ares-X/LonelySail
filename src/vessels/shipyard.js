@@ -1,6 +1,6 @@
 import { harbourAt, requireHarbour } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
-import { Boat } from './boat-state.js';
+import { Boat, yardAngle } from './boat-state.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
 import { clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
@@ -657,7 +657,7 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
     }
   }
   for (const {sail,sailIndex,spars,deck,clawSpar=1,gaffHeadU,battenRakes,squareClew,stayClew,toYard} of rig.leads) {
-    const yaw = sail.rig === 'square' ? state.yard : state.boom;
+    const yaw = sail.rig === 'square' ? yardAngle(state, sail) : state.boom;
     const c = Math.cos(yaw), s = Math.sin(yaw), gathered = spars.length > 1;
     const hoist = squareClew ? .035+.965*sailArea(sail,state) : gathered || battenRakes ? .035+.965*state.area : 1;
     const sparPoint = ([x, y, z],i=0) => {
@@ -705,13 +705,13 @@ function drawRunningRig(P, parts, state, filtered, render = State.opaque) {
   const sagY=-state.model[5], sagZ=-state.model[9]+clamp(state.apparent[1]*windFactor,-1.1,1.1);
   const motion=RigStrain.enabled && state.airRig?.strain && !RigStrain.reducedMotion.matches ? (RT.profile===renderProfiles.low?.25:1) : 0;
   if (motion !== rig.motion || state.sailLoadRevision !== rig.sailLoadRevision || state.boom !== rig.boom || state.jib !== rig.jib ||
-      state.yard !== rig.yard || state.area !== rig.area || state.billow !== rig.billow ||
+      state.yard !== rig.yard || state.headYard !== rig.headYard || state.area !== rig.area || state.billow !== rig.billow ||
       state.spill !== rig.spill || sagX !== rig.sagX || sagY !== rig.sagY || sagZ !== rig.sagZ) {
     updateRunningRig(rig, state, sagX, sagY, sagZ,motion);
     rig.motion=motion;
     rig.sagX=sagX; rig.sagY=sagY; rig.sagZ=sagZ; rig.spill=state.spill;
     rig.sailLoadRevision=state.sailLoadRevision;
-    rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.area = state.area; rig.billow = state.billow;
+    rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.headYard = state.headYard; rig.area = state.area; rig.billow = state.billow;
   }
   if (filtered) return;
   setU(P, 'uModel', state.model);

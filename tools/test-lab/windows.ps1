@@ -1,8 +1,8 @@
 # 孤帆 Test Lab worker for a Windows gaming laptop. Served by the hub with its address filled in; run in PowerShell:
 #   iex (curl.exe -sk __HUB__/lab/windows.ps1 | Out-String)
-# Trusts the hub's LAN certificate for this Windows user (Windows asks once), then opens a dedicated Chrome profile on
-# the lab page, which keeps taking jobs. Set $LabDevice before running to change the device name; set $LabAtLogon = 1
-# to start it again whenever you sign in.
+# Trusts the hub's LAN certificate for this Windows user (Windows asks once), then starts the worker loop (worker.ps1),
+# which opens a dedicated Chrome profile on the lab page, where it keeps taking jobs, and restarts it when the hub asks.
+# Set $LabDevice before running to change the device name; set $LabAtLogon = 1 to start it again whenever you sign in.
 $ErrorActionPreference = 'Stop'
 $hub = '__HUB__'
 $device = if ($LabDevice) { $LabDevice } else { 'razer' }
@@ -23,18 +23,15 @@ $gpuPrefs = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 New-Item -Path $gpuPrefs -Force | Out-Null
 Set-ItemProperty -Path $gpuPrefs -Name $chrome -Value 'GpuPreference=2;'
 if (Test-Path $edge) { Set-ItemProperty -Path $gpuPrefs -Name $edge -Value 'GpuPreference=1;' }
-# Background throttling off so an unfocused window still runs at the display rate; high-performance GPU on hybrid laptops.
-$chromeArgs = @("--user-data-dir=$dir\profile", '--no-first-run', '--no-default-browser-check', '--start-maximized',
-  '--force-high-performance-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
-  '--disable-backgrounding-occluded-windows', "$hub/lab?device=$device&machine=$device&auto")
-Start-Process -FilePath $chrome -ArgumentList $chromeArgs
-if (Test-Path $edge) {
-  Start-Process -FilePath $edge -ArgumentList @("--user-data-dir=$dir\profile-igpu", '--no-first-run', '--no-default-browser-check', '--start-maximized',
-    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
-    "$hub/lab?device=$device-igpu&machine=$device&auto")
-}
+# The browsers run from a worker loop the hub can restart (worker.ps1); a second run of this script replaces the first's.
+$pidFile = Join-Path $dir 'worker.pid'
+if (Test-Path $pidFile) { Get-Process -Id (Get-Content $pidFile) -ErrorAction SilentlyContinue | Where-Object ProcessName -eq 'powershell' | Stop-Process -Force }
+$worker = Join-Path $dir 'worker.ps1'
+curl.exe -sk "$hub/lab/worker.ps1" -o $worker
+$workerArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', $worker, '-Device', $device)
+Start-Process -FilePath powershell -WindowStyle Hidden -ArgumentList $workerArgs
 if ($LabAtLogon) {
-  $action = New-ScheduledTaskAction -Execute $chrome -Argument ($chromeArgs -join ' ')
+  $action = New-ScheduledTaskAction -Execute powershell -Argument ($workerArgs -join ' ')
   Register-ScheduledTask -TaskName 'LonelySail Test Lab' -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME) -Force | Out-Null
 }
 Write-Host "Test lab worker '$device' is on $hub. Keep the Chrome window open; plug in the charger for performance runs."

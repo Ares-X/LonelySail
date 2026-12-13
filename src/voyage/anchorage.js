@@ -8,7 +8,7 @@ import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
-import { fleetDeck } from '../vessels/hull-geometry.js';
+import { hullData } from '../vessels/hull-data.js';
 import { holdAnchorRode } from '../vessels/anchor-rode.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { WMap, Weather } from '../world/weather.js';
@@ -169,7 +169,7 @@ const Anchorage = {
   play(raising) {
     if (!Snd.ready || Snd.ctx.state!=='running') return;
     const bow=this.bow;
-    const [distance,pan]=Snd.location(...M4.xform(Boat.model,[0,fleetDeck(Boat.ship,bow),bow]));
+    const [distance,pan]=Snd.location(...M4.xform(Boat.model,[0,hullData(Boat.ship).deck(bow),bow]));
     const reach=1/(1+(distance/20)**1.3);
     const t=Snd.ctx.currentTime, out=Snd.fxPan(pan,.06);
     const recording=Snd.playFoley(raising?'anchorRaise':'anchorDrop',t,1,.59*reach,out);
@@ -234,7 +234,7 @@ const Anchorage = {
     const point=this.point || active.point;
     const amount=elapsed>1.3?1: active.raising ? 1-smooth(0,1.3,elapsed) : smooth(0,1.3,elapsed);
     const bow=this.bow, ship=Boat.ship;
-    const start=M4.xform(Boat.model,[0,fleetDeck(ship,bow)+.03,bow]);
+    const start=M4.xform(Boat.model,[0,hullData(ship).deck(bow)+.03,bow]);
     const dx=Globe.dx(point.x-Waves.originX-start[0]), dz=point.z-Waves.originZ-start[2];
     const end=[start[0]+dx*amount,lerp(start[1]-.24,-point.depth,amount),start[2]+dz*amount];
     if (!this.chain) {
