@@ -518,6 +518,7 @@ const stripedCardinalfish=Object.freeze({paper:true,
  paint:{body:'#f0e3dc',bone:'#b9a7a4',fin:'#a88883',rays:'#ba9996',
   base:[.761,.698,.686],backLoss:[.088,.080,.077],bellyLift:[.149,.177,.169],
   lineLoss:[.43,.38,.37],sideLine:{height:[.309,.309],travel:[.09,.84],span:[.030,.106,.858,.934]},
+  stripeContinuation:{sample:.80,gain:.78,halfRays:1,fade:[.16,.46]},
   shoulderMark:{height:.81,station:.42,length:.41,width:.16,gain:.185}},
  rows:[
   [.016,.014,.023,.020,.008],[.035,.022,.038,.029,.009],[.065,.033,.063,.046,.008],
