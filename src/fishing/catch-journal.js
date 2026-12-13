@@ -418,7 +418,7 @@ const FishGuide = {
       return {bait,method:'float',label:'用'+bait.name+'浮漂钓'};
     if (bait!==Fishing.bait) {
       const method=Fishing.baitFits(bait,Fishing.method)?Fishing.method:bait.method;
-      return {bait,method,label:'换用'+bait.name};
+      return {bait,method,label:method==='lure' && Fishing.method!=='lure' ? '用'+bait.name+'路亚' : '换用'+bait.name};
     }
     if (fish.substrate && Fishing.method!=='bottom') {
       const natural=Fishing.baitFits(bait,'bottom') ? bait : Fishing.baits.find(b=>fish.food.includes(b.id) &&
