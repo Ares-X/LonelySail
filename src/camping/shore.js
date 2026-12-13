@@ -39,7 +39,10 @@ const CampShore = {
     this.cancelButtonTouch=bindShoreButtonTouches(this.controls);
     this.landButton.onclick=()=>this.land();
     byId('shore-return').onclick=()=>this.returnToBoat();
-    byId('shore-help').onclick=()=>UI.togglePanel('help');
+    byId('shore-help').onclick=()=>{
+      this.cancelButtonTouch();
+      UI.togglePanel('help');
+    };
     this.seatButton.onclick=()=>this.toggleSeat();
     this.seatButton.onkeydown=e=>{
       if (e.key==='Enter' && e.repeat) e.preventDefault();
