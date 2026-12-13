@@ -69,22 +69,24 @@ class Batch{
   const i=this.p.length/3;this.p.push(...p);this.c.push(c.r,c.g,c.b);this.uv.push(...tex);this.now.end=i+1;
   return i;
  }
+ point(i){return this.p.slice(i*3,i*3+3);}
  tri(a,b,c,flip=false){this.i.push(a,flip?c:b,flip?b:c);}
  quad(a,b,c,d,flip=false){this.tri(a,b,c,flip);this.tri(a,c,d,flip);}
  geometry(material){
   const p=new Float32Array(this.p);
-  for(const {name,pivot,start,end} of this.seg){
+  for(const {name,pivot:restPivot,paired,start,end} of this.seg){
+   const pivot=paired ? this.point(paired.center) : restPivot;
    if(!pivot)continue;
    for(let i=start*3;i<end*3;i+=3){
-    if(name==='Hinged narrow lower jaw'){
-     const dt=p[i+2]-pivot[2],dy=p[i+1]-pivot[1];
-     p[i+1]=pivot[1]+dy*Math.cos(.009)+dt*Math.sin(.009);
-     p[i+2]=pivot[2]-dy*Math.sin(.009)+dt*Math.cos(.009);
-    }else if(name.endsWith('pectoral')||name.endsWith('pelvic')){
-     const angle=Math.sign(pivot[0])*(.15+(name.endsWith('pelvic')?.32:.80)*.30*.12);
+    if(paired){
+     const angle=paired.side*(.15+(paired.kind==='pelvic'?.32:.80)*.30*.12);
      const dx=p[i]-pivot[0],dz=p[i+2]-pivot[2];
      p[i]=pivot[0]+dx*Math.cos(angle)+dz*Math.sin(angle);
      p[i+2]=pivot[2]-dx*Math.sin(angle)+dz*Math.cos(angle);
+    }else if(name==='Hinged narrow lower jaw'){
+     const dt=p[i+2]-pivot[2],dy=p[i+1]-pivot[1];
+     p[i+1]=pivot[1]+dy*Math.cos(.009)+dt*Math.sin(.009);
+     p[i+2]=pivot[2]-dy*Math.sin(.009)+dt*Math.cos(.009);
     }
    }
   }
@@ -263,13 +265,15 @@ function caudal(F,near,{name,root,rim},tip){
   last=next;
  }
 }
-function fan(F,name,pivot,rim,near,s){
- F.part(name,pivot);
+function fan(F,kind,pivot,rim,near,s){
+ const label=s<0?'Port':'Starboard';
+ F.part(label+' mobile '+kind);
  const steps=near?2:1,center=F.v(pivot,rawFin);
+ F.now.paired={kind,side:s,center};
+ const ped=kind==='pectoral';
  const points=rim.flatMap((p,j)=>j===rim.length-1?[p]:Array.from({length:steps},(_,i)=>p.map((v,k)=>lerp(v,rim[j+1][k],i/steps))));
  let prev=null;for(let j=0;j<points.length;j++){
   const p=points[j],f=j/(points.length-1),camber=Math.sin(Math.PI*f);
-  const ped=name.endsWith('pectoral');
   const root=F.v(pivot.map((v,k)=>v+.55*p[k]+(k===0?(ped?.0104:.007)*camber*s:k===1&&ped?.0023*camber:0)),shade(rawFin,ribFin,.41+.11*Math.sin(j*2)));
   const tip=F.v(p.map((v,k)=>v+pivot[k]),shade(rawFin,ribFin,.12+.19*camber));
   if(prev){F.tri(center,prev[0],root);F.quad(prev[0],prev[1],tip,root);}
@@ -318,14 +322,13 @@ return function buildBatches(near){
  for(const slot of fins.median)ribbon(F,st,slot,near);
  caudal(F,near,tail,anchors.tail);
  for(const s of [-1,1]){
-  const b=s<0?'Port':'Starboard';
   eyes(E,near,s);cheekLine(S,near?9:5,st,s);
   if(profile.scuteRidge)rowScutes(S,near,s,st);
   const w=cross(fins.pectoral.seat[0],s*fins.pectoral.seat[1],st);w[0]-=s*.006;
-  fan(F,b+' mobile pectoral',w,fins.pectoral.rim.map(([x,y,z])=>[s*x,y,z]),near,s);
+  fan(F,'pectoral',w,fins.pectoral.rim.map(([x,y,z])=>[s*x,y,z]),near,s);
   if(fins.pelvic){
    const p=cross(fins.pelvic.seat[0],s*fins.pelvic.seat[1],st);p[1]+=.006;
-   fan(F,b+' mobile pelvic',p,fins.pelvic.rim.map(([x,y,z])=>[s*x,y,z]),near,s);
+   fan(F,'pelvic',p,fins.pelvic.rim.map(([x,y,z])=>[s*x,y,z]),near,s);
   }
  }
  return [S,F,E];
@@ -413,8 +416,9 @@ export function buildFightingWhiting(near){
   const {p:base,c:colors,g}=b.geometry(materials[j]),vertices=base.length/3;
   p.set(base,from*3);c.set(colors,from*3);m.fill(materials[j],from,from+vertices);
   for(const i of b.i)index[to++]=from+i;
-  for(const part of b.seg)if(part.name.endsWith('pectoral')||part.name.endsWith('pelvic')){
-   paired.push({start:from+part.start,end:from+part.end,root:part.pivot,side:Math.sign(part.pivot[0])});
+  for(const part of b.seg)if(part.paired){
+   const {center,side}=part.paired;
+   paired.push({start:from+part.start,end:from+part.end,root:b.point(center),side});
   }
   from+=vertices;
   g.dispose();
