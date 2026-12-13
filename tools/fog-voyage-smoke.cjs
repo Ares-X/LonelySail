@@ -13,6 +13,8 @@ async function sailUntil(page, stage) {
   let elapsed=0, starts=0, chartedHandover=false;
   const fixes=[];
   while (elapsed<1800) {
+    // A button's ledger write resolves on the wall clock; the game advances a frame or so meanwhile, not a batch.
+    await page.waitForFunction(()=>!sailQA.FogVoyage.busy);
     const state=await page.evaluate(stage=>{
       const trip=sailQA.FogVoyage.live;
       const arrived=()=>stage==='out' ? sailQA.FogVoyage.sightLine() :
