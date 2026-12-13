@@ -278,7 +278,7 @@ const FishingRodMotion = {
     const pace=drop/dt, size=clamp((.16+.42*pace+.09*Math.min(3,drift/dt))*(.48+.64*scale),.12,1.85);
     const kind=gear?(Fishing.alongside(fish)?'cradle':'net'):(pace>.65 && size>.34?'rail-slap':'rail-brush');
     const strength=gear?Math.min(.64,size):size;
-    const heading=drift>.001 ? Math.atan2(dx,dz) : Fishing.angle;
+    let heading=drift>.001 ? Math.atan2(dx,dz) : Fishing.angle;
     let contactX=prior.x+t*dx, contactZ=prior.z+t*dz;
     // As the cradle dips, the lowest world-y point can switch from one
     // canvas strip to the other. If the previous cloth point also
@@ -288,8 +288,10 @@ const FishingRodMotion = {
       const sameGap=cy-Waves.height(cx,cz);
       if(sameGap<0){
         const fraction=prior.gap/(prior.gap-sameGap);
-        contactX=prior.x+fraction*Globe.dx(cx+Waves.originX-prior.x);
-        contactZ=prior.z+fraction*(cz+Waves.originZ-prior.z);
+        const sameX=Globe.dx(cx+Waves.originX-prior.x), sameZ=cz+Waves.originZ-prior.z;
+        contactX=prior.x+fraction*sameX;
+        contactZ=prior.z+fraction*sameZ;
+        heading=Math.hypot(sameX,sameZ)>.001 ? Math.atan2(sameX,sameZ) : Fishing.angle;
       }
     }
     fishingSplash(contactX,contactZ,strength,kind,heading,ringAt);
