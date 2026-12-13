@@ -169,9 +169,10 @@ function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle,
   const ring=Fish.surfaceRing(ringAt?.[0]??x,ringAt?.[1]??z,dx,dz,soft?0:1,S.simT,(soft?.33:.74)+size*.43);
   const count = Math.ceil((soft?1:4)+(soft?5:13)*size);
   const sweep=contact==='rail-slap' ? .82*size : 0;
+  const source=[x,y+.035,z];
   for (let i = 0; i < count; i++) {
     const ray = fishingSprayRandom() * TAU, speed = (.3 + fishingSprayRandom()) * size;
-    Spray.emit([x,y+.035,z],[Math.cos(ray)*speed+dx*sweep,(soft?.16:.42)+(.55+fishingSprayRandom())*size,Math.sin(ray)*speed+dz*sweep],
+    Spray.emit(source,[Math.cos(ray)*speed+dx*sweep,(soft?.16:.42)+(.55+fishingSprayRandom())*size,Math.sin(ray)*speed+dz*sweep],
       .16, .29 + size * .21, 1, (.024 + .046 * fishingSprayRandom()) * size);
   }
   if (contact) FishingSound.contact(contact,x,y,z,size,Fishing.catchFish);
