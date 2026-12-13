@@ -6,10 +6,12 @@ import { hullData } from './hull-data.js';
 // Longitudinal strips and vertical columns integrate the enclosed hull shell.
 // Twin canoes have separate columns, so the deck between them displaces no sea.
 const seaDensity = 1025, gravity = 9.81;
+// A shallow wet column bears only part of the water's resistance to moving through it.
+const immersion=(ship,depth)=>smooth(0,.54*ship.depth,depth);
 function hullHydrostatics(ship, sections) {
   const rows=[], waterline=.02+ship.loadDraft;
   const stations=[-.5,-.45,-.3375,-.225,-.1125,0,.1125,.225,.3375,.45,.5];
-  let designM3=0, waterplaneM2=0, firstZ=0, firstY=0;
+  let designM3=0, waterplaneM2=0, dampedM2=0, wetLength=0, firstZ=0, firstY=0;
   for(let i=0;i<stations.length;i++){
     const fraction=stations[i], z=ship.length*fraction, half=hullData(ship).halfBeam(z);
     if(half<.0001) continue;
@@ -27,9 +29,11 @@ function hullHydrostatics(ship, sections) {
         const depth=clamp(waterline-bottom,0,top-bottom), volume=area*depth;
         designM3+=volume; firstZ+=volume*z; firstY+=volume*(bottom+.5*depth);
         if(depth>0) waterplaneM2+=area;
+        dampedM2+=area*immersion(ship,depth);
         row.columns.push({x,bottom,top,area});
       }
     }
+    if(row.columns.some(c=>c.bottom<waterline)) wetLength+=dz;
     rows.push(row);
   }
   // Resolve grazing contact on the render mesh's 44 station spans. At other
@@ -72,11 +76,18 @@ function hullHydrostatics(ship, sections) {
   const pitchRg2=(.26*ship.length)**2+(.35*ship.depth)**2;
   const rollRg2=(.32*(ship.beam+2*ship.hullOffset))**2+(.38*ship.depth)**2;
   const hm=seaDensity*gravity*waterplaneM2*(ship.motion.heave/TAU)**2;
+  // Heave and pitch are damped by the waves the hull makes. A section of beam B and
+  // mean draft T heaving at k=ω²/g sends out waves of about kB·e^(-kT) its own
+  // amplitude (Haskind with the Froude–Krylov load), so the fraction of critical
+  // damping is (kB/2)·e^(-2kT): about a third for these small open hulls.
+  const k=(TAU/ship.motion.heave)**2/gravity, draft=designM3/waterplaneM2;
+  const beam=waterplaneM2/wetLength/(ship.hullOffset?2:1), heaveDamping=k*beam/2*Math.exp(-2*k*draft);
   const pitchAdded=Math.max(0,pitchK*(ship.motion.pitch/TAU)**2-dryMassKg*pitchRg2);
   const rollAdded=Math.max(0,rollK*(ship.motion.roll/TAU)**2-dryMassKg*rollRg2);
   return {rows,skin,designM3,dryMassKg,waterplaneM2,sectionVolume,cgZ,cgY,pitchK,rollK,pitchRg2,rollRg2,
     heaveAdded:Math.max(0,hm-dryMassKg),pitchAdded,rollAdded,
-    dragPerArea:2*ship.motion.damping*Math.sqrt(Math.max(hm,dryMassKg)*seaDensity*gravity*waterplaneM2)/waterplaneM2};
+    // Spread over the area that bears it at rest, so the hull floats with this damping.
+    dragPerArea:2*heaveDamping*Math.sqrt(Math.max(hm,dryMassKg)*seaDensity*gravity*waterplaneM2)/dampedM2};
 }
 function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,linePitch,lineRoll,verticalLoad){
   // Drift first so samples and contact events refer to the rendered end pose.
@@ -96,10 +107,9 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
     const armP=-cp*(row.z-h.cgZ)-sp*(sr*col.x+cr*(middle-h.cgY));
     const armR=cp*(cr*col.x-sr*(middle-h.cgY));
     const closing=waterVelocity-boat.vy-armP*boat.pv-armR*boat.rv;
-    const immersed=smooth(0,.54*ship.depth,depth);
     // Water moving past the hull drives it fully; a light open hull sheds
     // little of its own roll, so it builds up in a steep beam sea.
-    const drag=h.dragPerArea*immersed*(closing+(1-ship.motion.rollDamping)*armR*boat.rv);
+    const drag=h.dragPerArea*immersion(ship,depth)*(closing+(1-ship.motion.rollDamping)*armR*boat.rv);
     const impact=.52*seaDensity*smooth(0,.12*ship.depth,depth)*
       (1-smooth(.28*ship.depth,.92*ship.depth,depth))*Math.max(0,closing)**2;
     const force=seaDensity*gravity*displaced+col.area*(drag+impact);
