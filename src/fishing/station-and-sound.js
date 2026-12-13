@@ -3,7 +3,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
 import { M4, TAU, add3, angWrap, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
-import { fleetDeck, fleetHalfBeam } from '../vessels/hull-geometry.js';
+import { vessel } from '../render/scene-resources.js';
 import { Spray } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Snd } from '../audio/soundscape.js';
@@ -31,16 +31,8 @@ const FishingStation = {
     this.fightView = !this.chaseActive();
     Cam.first = true; Cam.update(0); FishingHUD.update(0);
   },
-  get bearing() { return Boat.heading + (Boat.ship.id === 'junk' ? 2.02 : 1.42) - this.aim; },
-  get grip() {
-    const ship = Boat.ship;
-    // Work aft of the junk’s broad battens and forward of the Pearl’s raised quarterdeck.
-    const station = ship.id === 'junk' ? -.44 : ship.id === 'black-pearl' ? -.186 : -.32;
-    const z = station * ship.length;
-    const rail = ship.hullOffset + fleetHalfBeam(ship, z);
-    const handHeight = ship.id === 'black-pearl' ? 1.39 : 1.06;
-    return M4.xform(Boat.model, [rail + .49, fleetDeck(ship, z) + handHeight, z]);
-  },
+  get bearing() { return Boat.heading + vessel.attach['fishing.hand'].yaw - this.aim; },
+  get grip() { return M4.xform(Boat.model, vessel.attach['fishing.hand'].at); },
   get origin() {
     const p = this.grip;
     return {x: p[0] + Waves.originX, z: p[2] + Waves.originZ};

@@ -8,13 +8,13 @@ const vm = require('node:vm');
 const {ostCues} = require('./build-website.cjs');
 const source = fs.readFileSync(require.resolve('../website/ost-player.js'), 'utf8');
 
-function fixture(random = () => .5, translate = true) {
+function fixture(random = () => .5, translate = true, ids = ['a', 'b', 'c']) {
   const node = dataset => Object.assign(new EventTarget(), {
     dataset, classList:{add(){}, remove(){}, toggle(_, playing){this.playing = playing;}}, setAttribute(){}, focus(){},
     click(){this.dispatchEvent(new Event('click'));},
     removeAttribute(){}, children:[], append(child){this.children.push(child);}, replaceChildren(...children){this.children = children;}
   });
-  const buttons = ['a', 'b', 'c'].map(id => node({trackId:id, trackAudio:id + '.mp3', trackName:id}));
+  const buttons = ids.map(id => node({trackId:id, trackAudio:id + '.mp3', trackName:id}));
   const player = node({error:'Could not play'}), close = node({}), title = {}, status = {};
   const modes = ['sequential', 'shuffle', 'repeat-one'].map(value => Object.assign(node({modeChoice:value}), {textContent:value}));
   const modeButton = Object.assign(node({modeLabel:'Playback mode'}), {querySelectorAll:() => []});
@@ -49,40 +49,63 @@ function fixture(random = () => .5, translate = true) {
     window:new EventTarget(),
     URL:{createObjectURL:blob => 'blob:' + blob, revokeObjectURL:url => released.push(url)},
     HTMLMediaElement:{HAVE_METADATA:1,HAVE_FUTURE_DATA:3}, AbortController, Math:{floor:Math.floor,random},
-    fetch:(url, {signal}) => new Promise(resolve => requests.push({url, signal, resolve}))
+    fetch:(url, options) => new Promise((resolve, reject) => requests.push({url, options, resolve, reject}))
   });
   return {player, close, audio, status, mode, title, lyrics, cueReserve, buttons, requests, released};
 }
 
 const mp3 = {status:200, headers:new Headers({'content-type':'audio/mpeg'}), blob:async () => 'complete-a'};
 
-test('only the selected OST track downloads to EOF while native playback is free to pause', async () => {
-  const {player, close, audio, buttons, requests, released} = fixture();
-  assert.equal(requests.length, 0);
-  buttons[0].click();
-  assert.equal(audio.paused, false);
-  assert.equal(audio.src, 'a.mp3');
-  assert.deepEqual(requests.map(r => r.url), ['a.mp3']);
-  audio.currentTime = 9;
-  buttons[0].click();
+test('album prefetch is bounded, prioritizes selected tracks, and never gates native playback', async () => {
+  const {player, close, audio, buttons, requests, released} = fixture(() => .5, true, ['a','b','c','d','e']);
+  assert.deepEqual(requests.map(r => r.url), ['a.mp3','b.mp3','c.mp3']);
+  assert.equal(audio.src, '');
   assert.equal(audio.paused, true);
-  assert.equal(requests[0].signal.aborted, false);
+  buttons[4].click();
+  assert.equal(audio.paused, false);
+  assert.equal(audio.src, 'e.mp3', 'play before even its background fetch starts');
+  assert.equal(requests.length, 3);
   requests[0].resolve(mp3);
   await new Promise(setImmediate);
-  assert.equal(audio.src, 'a.mp3', 'background completion does not restart paused playback');
+  assert.deepEqual(requests.map(r => r.url), ['a.mp3','b.mp3','c.mp3','e.mp3']);
+  audio.currentTime = 9;
   buttons[0].click();
-  assert.equal(requests.length, 1);
   assert.equal(audio.src, 'blob:complete-a');
-  audio.currentTime = 0;
-  audio.dispatchEvent(new Event('loadedmetadata'));
-  assert.equal(audio.currentTime, 9);
-  buttons[1].click();
-  assert.deepEqual(requests.map(r => r.url), ['a.mp3', 'b.mp3']);
-  assert.deepEqual(released, ['blob:complete-a']);
+  assert.equal(audio.currentTime, 0, 'new cached song starts at zero');
   close.click();
-  assert.equal(requests[1].signal.aborted, true);
   assert.equal(audio.src, '');
   assert.equal(player.hidden, true);
+  requests[1].reject(Error('Network failure'));
+  await new Promise(setImmediate);
+  assert.deepEqual(requests.map(r => r.url), ['a.mp3','b.mp3','c.mp3','e.mp3','d.mp3']);
+  requests[2].resolve(mp3);
+  requests[3].resolve({...mp3, blob:async () => 'complete-e'});
+  requests[4].resolve(mp3);
+  await new Promise(setImmediate);
+  buttons[4].click();
+  assert.equal(audio.src, 'blob:complete-e', 'closing did not cancel album downloads');
+  assert.deepEqual(released, []);
+  assert.equal(requests.length, 5);
+  buttons[1].click();
+  assert.equal(audio.src, 'b.mp3', 'failed prefetch can still stream');
+  assert.equal(requests.at(-1).url, 'b.mp3', 'selecting a failed prefetch retries it');
+});
+
+test('completion does not interrupt a healthy stream or paused track; resume reuses the full copy', async () => {
+  const {audio, buttons, requests} = fixture();
+  buttons[0].click();
+  assert.equal(audio.src, 'a.mp3');
+  audio.currentTime = 9;
+  buttons[0].click();
+  requests[0].resolve(mp3);
+  await new Promise(setImmediate);
+  assert.equal(audio.src, 'a.mp3');
+  assert.equal(audio.paused, true);
+  buttons[0].click();
+  assert.equal(audio.src, 'blob:complete-a');
+  audio.dispatchEvent(new Event('loadedmetadata'));
+  assert.equal(audio.currentTime, 9);
+  assert.equal(requests.length, 3);
 });
 
 test('an old native play rejection cannot override successful playback of the complete local copy', async () => {
@@ -131,16 +154,15 @@ test('a real failure from either active playback source is still shown', async (
 test('playback starts on a gesture, then advances only on natural end and wraps in order', () => {
   const {audio, buttons, requests, title, close} = fixture();
   audio.dispatchEvent(new Event('ended'));
-  assert.equal(requests.length, 0);
+  assert.equal(requests.length, 3);
   buttons[1].click();
   audio.dispatchEvent(new Event('ended'));
   assert.equal(title.textContent, 'b');
   audio.finish();
   assert.equal(title.textContent, 'c');
-  assert.equal(requests[0].signal.aborted, true);
   audio.finish();
   assert.equal(title.textContent, 'a');
-  assert.deepEqual(requests.map(r => r.url), ['b.mp3','c.mp3','a.mp3']);
+  assert.deepEqual(requests.map(r => r.url), ['a.mp3','b.mp3','c.mp3']);
   close.click();
   audio.finish();
   assert.equal(requests.length, 3);
@@ -153,13 +175,13 @@ test('shuffle excludes the current track, and a stale source must not advance', 
   audio.currentSrc = 'a.mp3';
   audio.finish();
   assert.equal(title.textContent, 'b');
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, 3);
   audio.currentSrc = 'b.mp3';
   audio.finish();
   assert.equal(title.textContent, 'a');
   audio.finish();
   assert.equal(title.textContent, 'c');
-  assert.deepEqual(requests.map(r => r.url), ['b.mp3','a.mp3','c.mp3']);
+  assert.deepEqual(requests.map(r => r.url), ['a.mp3','b.mp3','c.mp3']);
 });
 
 test('repeat-one restarts the selected stream while downloading, then reuses the full Blob', async () => {
@@ -170,7 +192,7 @@ test('repeat-one restarts the selected stream while downloading, then reuses the
   assert.equal(title.textContent, 'a');
   assert.equal(audio.src, 'a.mp3');
   assert.equal(audio.currentTime, 0);
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, 3);
   requests[0].resolve(mp3);
   await new Promise(setImmediate);
   assert.equal(audio.src, 'a.mp3');
@@ -182,13 +204,13 @@ test('repeat-one restarts the selected stream while downloading, then reuses the
   audio.finish();
   assert.equal(audio.src, 'blob:complete-a');
   assert.equal(audio.currentTime, 0);
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, 3);
   assert.deepEqual(released, []);
   mode.value = 'sequential';
   audio.finish();
   assert.equal(title.textContent, 'b');
-  assert.deepEqual(released, ['blob:complete-a']);
-  assert.deepEqual(requests.map(r => r.url), ['a.mp3', 'b.mp3']);
+  assert.deepEqual(released, []);
+  assert.deepEqual(requests.map(r => r.url), ['a.mp3','b.mp3','c.mp3']);
 });
 
 test('changing mode while paused or seeking does not play or fetch another track', () => {
@@ -201,9 +223,9 @@ test('changing mode while paused or seeking does not play or fetch another track
   audio.dispatchEvent(new Event('ended'));
   assert.equal(audio.paused, true);
   assert.equal(title.textContent, 'a');
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, 3);
   buttons[2].click();
-  assert.equal(requests[0].signal.aborted, true);
+  assert.equal(requests.length, 3);
   assert.equal(title.textContent, 'c');
 });
 
@@ -216,9 +238,9 @@ function tick(audio, time, event = 'timeupdate') {
 test('lyrics follow the media clock, show only one cue, keep gaps, and only add Chinese on the Chinese page', () => {
   for (const translated of [true, false]) {
     const {audio, lyrics, buttons, requests, close} = fixture(() => .5, translated);
-    assert.equal(requests.length, 0);
+    assert.equal(requests.length, 3);
     buttons[0].click();
-    assert.equal(requests.length, 1);
+    assert.equal(requests.length, 3);
     assert.equal(lyrics.hidden, false);
     assert.deepEqual(displayed(lyrics), []);
     tick(audio, 1);

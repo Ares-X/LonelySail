@@ -287,41 +287,19 @@ fn hash13(p3_: ptr<function, vec3<f32>>) -> f32 {
 }
 
 fn bankNoise(p_2: ptr<function, vec3<f32>>) -> f32 {
-    var i_1: vec3<f32>;
-    var f: vec3<f32>;
-    var lo: vec4<f32>;
-    var hash13P3: vec3<f32>;
-    var hash13P32: vec3<f32>;
-    var hash13P33: vec3<f32>;
-    var hash13P34: vec3<f32>;
-    var hi: vec4<f32>;
-    var hash13P35: vec3<f32>;
-    var hash13P36: vec3<f32>;
-    var hash13P37: vec3<f32>;
-    var hash13P38: vec3<f32>;
-    var v: vec4<f32>;
-    i_1 = floor(*p_2);
-    f = fract(*p_2);
+    let i = floor(*p_2);
+    var f = fract(*p_2);
     f = f * f * (vec3(3f) - f * 2f);
-    hash13P3 = i_1;
-    let hash13Sample = hash13(&hash13P3);
-    hash13P32 = i_1 + vec3<f32>(1f, 0f, 0f);
-    let hash13Sample2 = hash13(&hash13P32);
-    hash13P33 = i_1 + vec3<f32>(0f, 1f, 0f);
-    let hash13Sample3 = hash13(&hash13P33);
-    hash13P34 = i_1 + vec3<f32>(1f, 1f, 0f);
-    let hash13Sample4 = hash13(&hash13P34);
-    lo = vec4<f32>(hash13Sample, hash13Sample2, hash13Sample3, hash13Sample4);
-    hash13P35 = i_1 + vec3<f32>(0f, 0f, 1f);
-    let hash13Sample5 = hash13(&hash13P35);
-    hash13P36 = i_1 + vec3<f32>(1f, 0f, 1f);
-    let hash13Sample6 = hash13(&hash13P36);
-    hash13P37 = i_1 + vec3<f32>(0f, 1f, 1f);
-    let hash13Sample7 = hash13(&hash13P37);
-    hash13P38 = i_1 + vec3(1f);
-    let hash13Sample8 = hash13(&hash13P38);
-    hi = vec4<f32>(hash13Sample5, hash13Sample6, hash13Sample7, hash13Sample8);
-    v = mix(lo, hi, vec4(f.z));
+    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
+    // every call and this noise is inlined dozens of times (#611).
+    var lo = vec4(0f);
+    var hi = vec4(0f);
+    for (var k = 0u; k < 8u; k++) {
+        var corner = i + vec3(f32(k & 1u), f32((k >> 1u) & 1u), f32(k >> 2u));
+        let h = hash13(&corner);
+        if (k < 4u) { lo = vec4(lo.yzw, h); } else { hi = vec4(hi.yzw, h); }
+    }
+    let v = mix(lo, hi, vec4(f.z));
     return mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y);
 }
 
@@ -748,26 +726,17 @@ fn hash12(p_8: ptr<function, vec2<f32>>) -> f32 {
 }
 
 fn vnoise(p_9: ptr<function, vec2<f32>>) -> f32 {
-    var i_4: vec2<f32>;
-    var f_1: vec2<f32>;
-    var u: vec2<f32>;
-    var hash12P: vec2<f32>;
-    var hash12P2: vec2<f32>;
-    var hash12P3: vec2<f32>;
-    var hash12P4: vec2<f32>;
-    i_4 = floor(*p_9);
-    f_1 = fract(*p_9);
-    u = f_1 * f_1 * (vec2(3f) - f_1 * 2f);
-    hash12P = i_4;
-    let hash12Sample = hash12(&hash12P);
-    hash12P2 = i_4 + vec2<f32>(1f, 0f);
-    let hash12Sample2 = hash12(&hash12P2);
-    let u0uValue = u.x;
-    hash12P3 = i_4 + vec2<f32>(0f, 1f);
-    let hash12Sample3 = hash12(&hash12P3);
-    hash12P4 = i_4 + vec2(1f);
-    let hash12Sample4 = hash12(&hash12P4);
-    return mix(mix(hash12Sample, hash12Sample2, u0uValue), mix(hash12Sample3, hash12Sample4, u.x), u.y);
+    let i = floor(*p_9);
+    let f = fract(*p_9);
+    let u = f * f * (vec2(3f) - f * 2f);
+    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
+    // every call and this noise is inlined dozens of times (#611).
+    var h = vec4(0f);
+    for (var k = 0u; k < 4u; k++) {
+        var corner = i + vec2(f32(k & 1u), f32(k >> 1u));
+        h = vec4(h.yzw, hash12(&corner));
+    }
+    return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
 
 fn fbm3(p_10: ptr<function, vec2<f32>>) -> f32 {
@@ -802,34 +771,21 @@ fn cloudBounce(through: ptr<function, f32>) -> f32 {
 }
 
 fn pnoise(p_11: ptr<function, vec2<f32>>, P: ptr<function, vec2<f32>>) -> f32 {
-    var i_6: vec2<f32>;
-    var f_2: vec2<f32>;
-    var u_1: vec2<f32>;
-    var a_1: vec2<f32>;
-    var b: vec2<f32>;
-    var hash12P: vec2<f32>;
-    var hash12P2: vec2<f32>;
-    var hash12P3: vec2<f32>;
-    var hash12P4: vec2<f32>;
-    i_6 = floor(*p_11);
-    f_2 = fract(*p_11);
-    u_1 = f_2 * f_2 * (vec2(3f) - f_2 * 2f);
-    let i6Value = i_6;
-    let pValue = *P;
-    a_1 = i6Value - floor(i6Value / pValue) * pValue;
-    let i6Value2 = i_6 + vec2(1f);
-    let pValue2 = *P;
-    b = i6Value2 - floor(i6Value2 / pValue2) * pValue2;
-    hash12P = a_1;
-    let hash12Sample = hash12(&hash12P);
-    hash12P2 = vec2<f32>(b.x, a_1.y);
-    let hash12Sample2 = hash12(&hash12P2);
-    let u10uValue = u_1.x;
-    hash12P3 = vec2<f32>(a_1.x, b.y);
-    let hash12Sample3 = hash12(&hash12P3);
-    hash12P4 = b;
-    let hash12Sample4 = hash12(&hash12P4);
-    return mix(mix(hash12Sample, hash12Sample2, u10uValue), mix(hash12Sample3, hash12Sample4, u_1.x), u_1.y);
+    let i = floor(*p_11);
+    let f = fract(*p_11);
+    let u = f * f * (vec2(3f) - f * 2f);
+    let period = *P;
+    let a = i - floor(i / period) * period;
+    let next = i + vec2(1f);
+    let b = next - floor(next / period) * period;
+    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
+    // every call and this noise is inlined dozens of times (#611).
+    var h = vec4(0f);
+    for (var k = 0u; k < 4u; k++) {
+        var corner = select(a, b, vec2((k & 1u) != 0u, k > 1u));
+        h = vec4(h.yzw, hash12(&corner));
+    }
+    return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
 
 fn cloudForward(view: ptr<function, vec3<f32>>, source: ptr<function, vec3<f32>>) -> f32 {
@@ -3120,39 +3076,28 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
 }
 
 // Apply the myth-shoal sky last; cloud transmission fades with its coverage.
-fn skyOverShoals(d_12: ptr<function, vec3<f32>>, withSun_1: ptr<function, bool>) -> vec3<f32> {
-    var strength: f32;
-    var skyColD: vec3<f32>;
-    var skyColWithSun: bool;
-    var skyColWithClouds: bool;
-    var front_3: vec3<f32>;
-    var mythShoalSkyD: vec3<f32>;
-    var base_5: vec3<f32>;
-    var skyColD2: vec3<f32>;
-    var skyColWithSun2: bool;
-    var skyColWithClouds2: bool;
-    strength = unnamed.uMythBank.x;
+// The shoal sky over the plain one. skyCol has this single call site: a GPU compiler inlines every call, and skyCol is
+// most of this shader, so a second call doubled its compile time (#611).
+fn skyOverShoals(d: ptr<function, vec3<f32>>, withSun: ptr<function, bool>) -> vec3<f32> {
+    let strength = unnamed.uMythBank.x;
+    var front = vec3(0f);
+    if (strength > 0.0001f) {
+        var shoalD = *d;
+        front = mythShoalSky(&shoalD);
+        if (strength >= 0.9999f) {
+            clearSun = 0f;
+            return front;
+        }
+    }
+    var skyD = *d;
+    var skyWithSun = *withSun;
+    var withClouds = true;
+    let base = skyCol(&skyD, &skyWithSun, &withClouds);
     if (strength <= 0.0001f) {
-        skyColD = *d_12;
-        skyColWithSun = *withSun_1;
-        skyColWithClouds = true;
-        let skyColSample = skyCol(&skyColD, &skyColWithSun, &skyColWithClouds);
-        return skyColSample;
+        return base;
     }
-    mythShoalSkyD = *d_12;
-    let mythShoalSkySample = mythShoalSky(&mythShoalSkyD);
-    front_3 = mythShoalSkySample;
-    if (strength >= 0.9999f) {
-        clearSun = 0f;
-        return front_3;
-    }
-    skyColD2 = *d_12;
-    skyColWithSun2 = *withSun_1;
-    skyColWithClouds2 = true;
-    let skyColSample2 = skyCol(&skyColD2, &skyColWithSun2, &skyColWithClouds2);
-    base_5 = skyColSample2;
     clearSun = clearSun * (1f - strength);
-    return mix(base_5, front_3, vec3(strength));
+    return mix(base, front, vec3(strength));
 }
 
 // The vertical probe axis covers the upper hemisphere. Alpha is clear-sun transmission, not opacity.

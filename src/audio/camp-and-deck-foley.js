@@ -1,7 +1,6 @@
 // Edited from ElevenLabs Sound Effects takes for LonelySail. Offsets and lengths are in seconds.
 const CAMP_AND_DECK_FOLEY_CUES = {
   campFire: [0.12000000, 9.85000000, 1],
-  campRoof: [10.09000000, 8.81000000, 1],
   campSizzle: [19.02000000, 5.13000000, 1],
   campLog: [24.27000000, 0.63500000, 1],
   campStepA: [25.02500000, 0.31300000, 1],

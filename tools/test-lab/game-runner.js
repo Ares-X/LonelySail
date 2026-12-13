@@ -1,5 +1,5 @@
 // Injected at the top of <head> of the QA game the hub serves at /game (never in a release build). The hub
-// prepends seedGame, installFrameCapture, startFrameCapture and finishFrameCapture from performance-scenes.cjs,
+// prepends the shared scene and capture functions from performance-scenes.cjs,
 // so a phone measures exactly what performance-baseline.cjs measures on this Mac. One page load is one pass.
 (() => {
   const q = new URLSearchParams(location.search), run = q.get('lab'), pass = +q.get('pass'), seconds = +q.get('seconds'), warmup = 3;
@@ -8,6 +8,12 @@
   sessionStorage.clear();
   sessionStorage.setItem('lab-started', '1');
   seedGame(+q.get('seed'));
+  // labcold: compile every WebGL2 shader as if the browser had never seen it. ANGLE and Chrome key their shader caches on
+  // the source, so a comment unique to this pass misses them all; the profile's cache directories stay as they are (#611).
+  if (q.has('labcold')) {
+    const {shaderSource} = WebGL2RenderingContext.prototype, nonce = `${run}-${pass}-${crypto.randomUUID()}`;
+    WebGL2RenderingContext.prototype.shaderSource = function(shader, source) { return shaderSource.call(this, shader, `${source}\n// labcold ${nonce}\n`); };
+  }
   // labshaders: time each WebGL2 program from linkProgram to the first completed status query, without changing the game.
   const shaders = q.has('labshaders') ? [] : null;
   if (shaders) {
@@ -105,6 +111,7 @@
       }
     }
     if (!window.sailQA?.rendererReady) return send({status:'blocked', step:'boot', error:'served game has no QA probes', environment:environment(), errors});
+    if (q.has('labQuality')) applyFixedQuality({quality:+q.get('labQuality'), renderScale:q.has('labResolution') ? 1 : undefined});
     watchStalls();
     if (action === 'night') { sailQA.Weather.hour = 23; sailQA.Weather.hourTgt = null; }
     const scene = sailQA.RT;
@@ -112,9 +119,11 @@
     await sleep(warmup * 1000);
     startFrameCapture({gpuPasses:false});
     await sleep(seconds * 1000);
-    const capture = finishFrameCapture();
+    const capture = finishFrameCapture(), canvas = document.getElementById('c');
+    const profile = Object.keys(sailQA.renderProfiles).find(name => sailQA.renderProfiles[name] === scene.profile);
     await send({status:'measured', environment:environment(), graphics:graphics(), boot, errors,
-      render:{canvas:[scene.w, scene.h], quality:sailQA.RenderResolution.automatic ? 'auto:' + sailQA.RenderResolution.level : 'manual:' + scene.quality},
+      render:{canvas:[canvas.width, canvas.height], targets:[scene.w, scene.h], profile,
+        quality:sailQA.RenderResolution.automatic ? 'auto:' + sailQA.RenderResolution.level : 'manual:' + scene.quality},
       capture});
   }
   main().catch(error => send({status:'fail', step:'runner', error:String(error?.stack || error), errors}))
