@@ -2,10 +2,10 @@ import { TAU, bearingDeg, clamp, mulberry32, smooth } from '../core/math.js';
 
 // The charted group lies in the warm, open water used for departure.
 const DEPARTURE = { x: -275712, z: 54016 };
-// The keeper's headland stands across the home bay, 2.4 km north of the departure
-// quay (#732), so the pilot leaves the home pier to port. Its berth and Moon Gate
-// keep their old offsets from it.
-const CAPE = {x:DEPARTURE.x-120, z:DEPARTURE.z+2470};
+// The keeper's headland stands across Cloud Mirror, 2.4 km east-north-east of the
+// departure quay (#732). The offshore breeze from the south shore puts the crossing
+// on a reach both ways. Its berth and Moon Gate keep their old offsets from it.
+const CAPE = {x:DEPARTURE.x-2180, z:DEPARTURE.z+1260};
 // Centres are navigable water alongside each berth, also used for trading and pilotage.
 const HARBOURS = [
   {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
