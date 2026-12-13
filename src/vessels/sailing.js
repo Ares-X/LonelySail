@@ -7,7 +7,7 @@ import { CLAW_OPENING } from '../shaders/vessels.js';
 import { BOW_SHEET_VERTS } from '../shaders/weather.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
-import { HULL, fleetDeck, fleetHalfBeam } from './hull-geometry.js';
+import { hullData } from './hull-data.js';
 import { hullWaterlineAt } from './geometry.js';
 import { floatHull, gravity, keelDraft, sampleHullFlow, seaDensity, waterplanes } from './hull-dynamics.js';
 import { Shipyard, sailArea } from './shipyard.js';
@@ -434,7 +434,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     const mid=(row.port+row.star)*.5-boat.y-boat.model[9]*row.z;
     const across=(row.port-row.star)*.5*section.edge/row.support-boat.model[1]*section.edge;
     const station=Math.round(2+2*row.z/sections[0].z);
-    const bowWeight=Math.max(0,row.z/sections[0].z), rail=fleetDeck(ship,row.z)+.08;
+    const bowWeight=Math.max(0,row.z/sections[0].z), rail=hullData(ship).deck(row.z)+.08;
     for(let side=0;side<2;side++){
       const sign=side?-1:1, index=4*station+2*side;
       const water=(mid+sign*across)/Math.max(.28,boat.model[5]);
@@ -474,14 +474,14 @@ const Spray = {
     }
     if (!Boat.waterborne) { bowHead.fill(0); return; }
     const f = Boat.fwd(), fore = waterplanes.get(ship)[0].z, water=Boat.waterFlow;
-    const shoulderZ=.32*ship.length, shoulderX=ship.hullOffset || .66*fleetHalfBeam(ship,shoulderZ);
-    const shoulderKeel=HULL.keel(7*shoulderZ/ship.length)*ship.depth;
+    const shoulderZ=.32*ship.length, shoulderX=ship.hullOffset || .66*hullData(ship).halfBeam(shoulderZ);
+    const shoulderKeel=hullData(ship).keel(shoulderZ);
     const headLimit=.13+.12*ship.beam+.095*ship.depth;
     // Approximate the entry tangent by a secant of the actual hull. The
     // normal component of the relative water velocity supplies the bow head.
-    const entrySlope=(fleetHalfBeam(ship,fore-.025*ship.length)-fleetHalfBeam(ship,fore+.025*ship.length))/(.05*ship.length);
+    const entrySlope=(hullData(ship).halfBeam(fore-.025*ship.length)-hullData(ship).halfBeam(fore+.025*ship.length))/(.05*ship.length);
     const normalScale=1/Math.hypot(1,entrySlope);
-    const contactBeam=.66*fleetHalfBeam(ship,fore);
+    const contactBeam=.66*hullData(ship).halfBeam(fore);
     const crossSpeed=Boat.v+Boat.yawRate*fore-water[0];
     const lanes = ship.hullOffset ? 4 : 2;
     let shoulderWet=0;
@@ -509,8 +509,8 @@ const Spray = {
       this.bowClock[lane] = strike ? 0 : this.bowClock[lane] % 1;
 
       const z = fore - ship.length * (.017 + voyageRandom() * .051), center = half * ship.hullOffset;
-      const station = z * 7 / ship.length, keel = HULL.keel(station) * ship.depth;
-      const deck = fleetDeck(ship, z), beam = fleetHalfBeam(ship, z);
+      const keel = hullData(ship).keel(z);
+      const deck = hullData(ship).deck(z), beam = hullData(ship).halfBeam(z);
       // Intersect the heeled hull section with the sampled fore waterplane.
       const nearX = center + side * beam * .8;
       const foreY = (Boat.bowWater[sensor] - m[13] - m[1] * nearX - m[9] * z) / m[5];
@@ -528,7 +528,7 @@ const Spray = {
       // The detached sheet starts in the incident water and retains part
       // of the hull's impulse. Droplets inherit that same departure velocity.
       const retained=water[1]+.43*forward, lateral=water[0]+.32*crossSpeed;
-      const widening = (fleetHalfBeam(ship,z-span)-beam)*.78;
+      const widening = (hullData(ship).halfBeam(z-span)-beam)*.78;
       if (this.sheetCount < this.sheets.length / 16) {
         this.sheets.set([root[0],root[1],root[2],side, f[0],f[1],retained,lateral,
           outward,upward,span,widening,
