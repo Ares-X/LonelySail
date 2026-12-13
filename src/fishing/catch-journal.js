@@ -651,7 +651,9 @@ const FishingHUD = {
   init() {
     const action = byId('fish-action'), book = byId('fish-book');
     FishGuide.init();
-    FirstBiteLesson.init(toggleFishing);
+    FirstBiteLesson.init(toggleFishing,()=>{
+      if (book.open && !byId('fish-fitting').hidden) this.fillKit();
+    });
     byId('fish-sound').onclick=()=>FishingLead.start();
     byId('fish-sound-marks').onchange=e=>{
       const mark=FishingLead.marks[Number(e.target.value)];
