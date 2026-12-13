@@ -3,6 +3,7 @@ import { FLEET_SPECS, shipRecord } from '../vessels/fleet-catalog.js';
 import { fishingBaits } from '../fishing/species.js';
 import { contractBooks } from '../harbour/contract-books.js';
 import { storyRecord } from '../story/facts.js';
+import { provisionsRecord } from './provisions-record.js';
 import { archaeologyRoutes, fishRecord, homeBayOrnaments, surveyBytes, surveyRecord, voyageLogRecord } from './account-records.js';
 
 const classicHullIds=['sloop','corsair','junk','catamaran','black-pearl'];
@@ -50,6 +51,7 @@ export const AccountSchema = {
       salvage:{landed:0,aboard:false,tipped:false,returned:{},last:''},
       fishMarket:{bait:Object.fromEntries(fishingBaits.filter(b=>b.method==='float').map(b=>[b.id,fishRecord.packSize])),
         rods:[],hold:{},order:null},
+      provisions:provisionsRecord.fresh(),
       shipyard:{}, journal:{photos:[],discoveries:[]}, logbook:{voyages:[]},
       finance:{turn:0,debt:0,loanId:0,loan:null,income:0,expense:0,entries:[],share:null,noClaimStreak:0,claimPenalty:0},
       exploration:{cells:'',places:{}}, homeBay:{owned:false,lit:false,ornament:'none'}, archaeology:{finds:[]}, story:storyRecord.fresh()};
@@ -153,6 +155,7 @@ export const AccountSchema = {
       if (!Number.isSafeInteger(bait[id]) || bait[id]<0) throw Error('饵料库存无效：'+id);
     }
     for (const [id,lot] of Object.entries(saved.fishMarket.hold)) lot.kg=fishRecord.lotKg(id,lot);
+    provisionsRecord.validate(saved.provisions);
     validateHomeBay(saved.homeBay);
     validateSurvey(saved.exploration);
     storyRecord.validate(saved.story);

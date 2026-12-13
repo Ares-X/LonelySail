@@ -31,6 +31,7 @@ module.exports = {
   "harbour/offshore-mail.js": "Mailwatch OffshoreMail",
   "harbour/port-office.js": "PortOffice",
   "harbour/port.js": "harbourAt requireHarbour",
+  "harbour/provisions.js": "Provisions",
   "harbour/shore-salvage.js": "ShoreSalvage",
   "harbour/treasury.js": "Treasury",
   "harbour/weather-survey.js": "WeatherSurvey",

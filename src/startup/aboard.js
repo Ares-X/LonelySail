@@ -19,6 +19,7 @@ import { Freight } from '../harbour/freight.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { PortOffice } from '../harbour/port-office.js';
+import { Provisions } from '../harbour/provisions.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { Treasury } from '../harbour/treasury.js';
 import { Keys, input, keyHalyard, keyHelm } from '../input/helm.js';
@@ -49,7 +50,7 @@ export function boardVoyage() {
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
-    PortOffice, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
+    PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate

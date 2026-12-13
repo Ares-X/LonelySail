@@ -8,6 +8,8 @@ import { Weather } from '../world/weather.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { CampCooking } from './cooking.js';
+import { Ledger } from '../storage/ledger.js';
+import { toast } from '../ui/dom.js';
 import { S } from '../voyage/state.js';
 import { CampFirePass } from '../render/passes/camp-fire.js';
 import { CampShore } from './shore.js';
@@ -106,7 +108,38 @@ const CampLife = {
       if (changed && fire.state==='small') this.fire.setState('steady',S.simT);
       if (changed && fire.state==='steady') this.fire.setState('roaring',S.simT);
     }
-    if (action==='ignite' && fire.state==='out') changed=this.fire.setState('small',S.simT);
+    if (action==='ignite' && fire.state==='out') {
+      if (this.current.weather.rain>.05) {
+        if (this.igniting) return false;
+        if (!Ledger.loaded || (Ledger.state?.provisions?.firestarter || 0)<=0) {
+          this.igniteNote='雨天木柴潮湿，需要随船「干柴与火石」才能点火。';
+          toast(this.igniteNote);
+          this.syncControls();
+          return false;
+        }
+        const visit=this.current.visit, archiveId=Ledger.state.archiveId;
+        this.igniting=true;
+        Ledger.change(draft=>{
+          if (!this.current || this.current.visit!==visit || draft.archiveId!==archiveId) throw Error('已离开火塘，未消耗干柴与火石。');
+          if ((draft.provisions?.firestarter || 0)<1) throw Error('随船干柴与火石已用完。');
+          draft.provisions.firestarter--;
+        }).then(()=>{
+          if (!this.current || this.current.visit!==visit) return;
+          this.fire.setState('small',S.simT);
+          this.igniteNote='用干柴与火石在雨里引着了火。';
+          toast(this.igniteNote);
+          CampAudio.hearth('ignite',this.current);
+          this.refresh(0); CampCooking.update(0);
+        }).catch(error=>{
+          this.igniteNote=error.message;
+          toast(error.message);
+          this.syncControls();
+        }).finally(()=>{ this.igniting=false; });
+        return false;
+      }
+      changed=this.fire.setState('small',S.simT);
+      if (changed) this.igniteNote='';
+    }
     if (action==='bank' && fire.flame>0) changed=this.fire.setState('embers',S.simT);
     if (action==='extinguish' && fire.state!=='out') changed=this.fire.setState('out',S.simT);
     if (changed) { this.refresh(0); CampCooking.update(0); }
@@ -123,7 +156,11 @@ const CampLife = {
     };
     this.controls={group,add:button('camp-add-wood','添柴','add'),
       ignite:button('camp-ignite','点火','ignite'),bank:button('camp-bank','压成余烬','bank'),
-      out:button('camp-extinguish','熄火','extinguish')};
+      out:button('camp-extinguish','熄火','extinguish'),status:document.createElement('span')};
+    this.controls.status.id='camp-fire-status';
+    this.controls.status.setAttribute('role','status');
+    group.appendChild(this.controls.status);
+    this.igniteNote='';
     parent.appendChild(group); this.syncControls();
   },
   syncControls() {
@@ -136,6 +173,13 @@ const CampLife = {
     if(c.out.hidden!==cold) c.out.hidden=cold;
     const full=f.fuel>=.98 && f.addedLogs>=CAMPFIRE_LOG_SLOTS;
     if(c.add.disabled!==full) c.add.disabled=full;
+    if(c.status) {
+      const note=cold && this.current.weather.rain>.05
+        ? (this.igniteNote || ((Ledger.state?.provisions?.firestarter || 0)>0 ? '雨天点火将用去 1 份干柴与火石。' : '雨天木柴潮湿，需备干柴与火石方可点火。'))
+        : (this.igniteNote || '');
+      if (c.status.textContent!==note) c.status.textContent=note;
+      c.status.hidden=!note;
+    }
   },
   leave() {
     if (!this.current) return;

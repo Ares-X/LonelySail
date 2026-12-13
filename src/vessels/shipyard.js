@@ -15,7 +15,7 @@ import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { rigSpans } from './geometry.js';
 import { shipRecord } from './fleet-catalog.js';
-import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
+import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, Provisions, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
 
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
@@ -206,7 +206,8 @@ const Shipyard = {
     if (account.freight.cargo || account.offshoreMail.active || account.mailRelay.active || account.fogVoyage.active)
       return '先交接或撤销在途委托';
     if (account.fleet.salvage?.[ship.id]) return '该船待打捞';
-    if (FishMarket.holdKg(account.fishMarket)>ship.capacityKg) return '现有鱼获超过这艘船的装载上限';
+    if (FishMarket.holdKg(account.fishMarket)+Provisions.weightKg(account.provisions)>ship.capacityKg) return '现有鱼获与补给超过这艘船的装载上限';
+    if (Provisions.slotsUsed(account.provisions)>Provisions.slotCap(ship)) return '随船补给超过这艘船的补给格上限';
     return '';
   },
   // Claim the recorded boat and the contract in one transaction. The epoch
@@ -222,7 +223,8 @@ const Shipyard = {
       throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
     const b=trip.boat, ship=FLEET.find(hull=>hull.id===b?.ship);
     if (!ship || !account.fleet.owned[ship.id]) throw Error('这趟航程的原船不在船队里。');
-    if (!this.canLoad(ship,0,account)) throw Error('现有鱼获超过原船载重，先回港卸货。');
+    if (!this.canLoad(ship,0,account)) throw Error('现有鱼获与补给超过原船载重，先回港卸货。');
+    if (Provisions.slotsUsed(account.provisions)>Provisions.slotCap(ship)) throw Error('随船补给超过原船补给格上限，先回港整理。');
     const {x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt}=b;
     const position={...VoyageSurvival.position(),x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt,
       ship:ship.id,swimmer:null,flood:ship===Boat.ship ? VoyageSurvival.flood : b.flood ?? 0};
@@ -239,7 +241,7 @@ const Shipyard = {
     return structuredClone(trip);
   },
   canLoad(ship,amount,account=Ledger.state) {
-    return FishMarket.holdKg(account.fishMarket)+amount<=ship.capacityKg;
+    return FishMarket.holdKg(account.fishMarket)+Provisions.weightKg(account.provisions)+amount<=ship.capacityKg;
   },
   board(ship,purchase) {
     const port=harbourAt();

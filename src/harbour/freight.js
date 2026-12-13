@@ -20,6 +20,7 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
+import { provisionsRecord } from '../storage/provisions-record.js';
 import { PortOffice } from './port-office.js';
 
 const offshoreFreightMark={id:'offshore-freight',kind:'sounding',name:'云镜海口转运标',
@@ -71,7 +72,7 @@ const Freight = {
     // Ledger publishes a new snapshot after each committed load, sale or handover.
     if (this.weighedAccount !== Ledger.state) {
       const cargo=this.current();
-      this.loadedKg=FishMarket.holdKg(Ledger.state.fishMarket)+(cargo ? this.manifestKg(cargo) : 0);
+      this.loadedKg=FishMarket.holdKg(Ledger.state.fishMarket)+provisionsRecord.weightKg(Ledger.state.provisions)+(cargo ? this.manifestKg(cargo) : 0);
       this.weighedAccount=Ledger.state;
     }
     return this.loadedKg;
