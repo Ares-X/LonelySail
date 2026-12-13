@@ -63,6 +63,17 @@ export const fishBodySilhouette={
             [-.042342,.054],[-.110828,.03],[-.17988,.021],[-.276666,.017],[-.334,-.004]]],
     ],
   },
+  // Japanese anchovy: a low crown, a short dorsal just aft of midbody and a separate anal.
+  'japanese-anchovy':{
+    upperDepth:[1,1,1,.91,.83,.84,1,1,1,1,1],
+    medianFins:[
+      [1,-.027,[[.055,-.004],[.046,.020],[.036,.043],[.021,.056],[.008,.058],
+            [-.015,.046],[-.037,.032],[-.051,.022],[-.069,.014],[-.083,.009],
+            [-.095,.004],[-.106,-.004]]],
+      [-1,-.221,[[-.148,-.004],[-.172,.034],[-.201,.043],[-.226,.035],
+            [-.249,.024],[-.273,.014],[-.291,.006],[-.305,-.004]]],
+    ],
+  },
   // Gizzard shad: a fuller shoulder, one soft dorsal and a low single anal fin.
   // Its fine trailing ray stays on the existing landing mesh.
   'gizzard-shad':{
