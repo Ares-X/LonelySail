@@ -1648,8 +1648,8 @@ const FishingVisual = {
         const running=mix3(end,tip,factor);
         const standing=[end[0],end[1]+f.strikeDepth+FLOAT_TRIM+motion.floatHeave,end[2]];
         const float=mix3(standing,running,smooth(0,.65,f.age));
-        draw(this.float,float,f.angle,-.15-.6*smooth(0,.65,f.age),0,1,0,[0,0,1,0]);
-        line(float,drawnMouth,0);
+        const floatModel=draw(this.float,float,f.angle,-.15-.6*smooth(0,.65,f.age),0,1,0,[0,0,1,0]);
+        line(M4.xform(floatModel,[0,-.179,0]),drawnMouth,0);
         end=float;
       }
       const lineEnd=f.method==='lure' && pose ? drawnMouth : end;
