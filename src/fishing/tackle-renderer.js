@@ -6,6 +6,7 @@ import { State, bindTexture, draw as drawMesh, setU } from '../render/gpu.js';
 import { PR } from '../render/programs.js';
 import { reflectionTex } from '../render/static-targets.js';
 import { Waves } from '../world/waves.js';
+import { Islands } from '../world/coastlines.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
@@ -945,6 +946,32 @@ const FishingVisual = {
   departingAge(){
     return this.departing && Activity.fishing==='ready' ? S.t-this.departing.at : Infinity;
   },
+  huntPose(school,t){
+    const {predator:species,radius,heading}=school,ox=Waves.originX,oz=Waves.originZ;
+    const sx=school.x-ox,sz=school.z-oz,stamp=S.t;
+    const prev=this.huntSample;
+    if(prev && prev.stamp===stamp && prev.t===t && prev.ox===ox && prev.oz===oz && prev.sx===sx && prev.sz===sz &&
+        prev.radius===radius && prev.heading===heading && prev.species===species) return prev.pose;
+    const sample=this.huntSample={stamp,t,ox,oz,sx,sz,radius,heading,species,pose:null};
+    const length=lerp(species.length[0],species.length[1],.44);
+    const angle=heading+.63*t,r=radius*.85;
+    const x=school.x-ox+r*Math.cos(angle),z=school.z-oz+r*Math.sin(angle);
+    const surfacing=Math.sin(Math.PI*t/4.8)**2;
+    const yaw=-angle,pitch=.07*Math.sin(t*1.3),roll=.28*surfacing;
+    const surface=Waves.height(x,z), dx=.47*length*Math.sin(yaw),dz=.47*length*Math.cos(yaw);
+    // Leave room for the stock torso and tail across the hunting path, not just the centre.
+    const [width,depth,tail]=this.forms[species.shape] || this.forms.silver;
+    const clearance=length*(Math.max(depth,tail)+.05+width*Math.abs(Math.sin(roll))+.47*Math.abs(Math.sin(pitch)));
+    const floor=Math.max(Islands.heightAt(x,z),Islands.heightAt(x-dx,z-dz),Islands.heightAt(x+dx,z+dz))+clearance;
+    // Do not lift the hunter higher than the original top of the arc to squeeze it in.
+    const ceiling=surface-.10*length;
+    if(floor>=ceiling) return null;
+    const raw=surface-length*(.10+.71*(1-surfacing));
+    const ease=Math.min(.06*length,ceiling-floor);
+    const blend=Math.max(0,ease-Math.abs(raw-floor));
+    const y=Math.max(raw,floor)+blend*blend/(4*ease);
+    return sample.pose={p:[x,y,z],yaw,pitch,roll,species,length};
+  },
   schoolHunter(){
     if(!['ready','wait','retrieve','bite'].includes(Activity.fishing) ||
         Fishing.pursuit || this.departingAge()<2.7)return null;
@@ -953,7 +980,8 @@ const FishingVisual = {
       if(!school.predator)continue;
       const period=17,t=((S.t+school.seed%period)%period+period)%period;
       if(t>4.8)continue;
-      return {school,t};
+      const pose=this.huntPose(school,t);
+      return pose ? {school,t,pose} : null;
     }
     return null;
   },
@@ -970,17 +998,7 @@ const FishingVisual = {
       }
       this.departing=null;
     }
-    const hunter=this.schoolHunter();
-    if(hunter){
-      const {school,t}=hunter, species=school.predator;
-      const length=lerp(species.length[0],species.length[1],.44);
-      const angle=school.heading+.63*t,r=school.radius*.85;
-      const x=school.x-Waves.originX+r*Math.cos(angle),z=school.z-Waves.originZ+r*Math.sin(angle);
-      const surfacing=Math.sin(Math.PI*t/4.8)**2;
-      return {p:[x,Waves.height(x,z)-length*(.10+.71*(1-surfacing)),z],
-        yaw:-angle,pitch:.07*Math.sin(t*1.3),roll:.28*surfacing,species,length};
-    }
-    return null;
+    return this.schoolHunter()?.pose ?? null;
   },
   waterAnimal(){
     if(Activity.fishing==='fight'){
