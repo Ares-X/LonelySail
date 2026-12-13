@@ -14,6 +14,7 @@ async function openOffice(page,tab) {
 }
 async function load(page,scene='') {
   await page.goto(game+'?test'+scene);
+  await page.waitForFunction(()=>window.sailQA);
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
 }
 async function deliverMail(page,destination) {
