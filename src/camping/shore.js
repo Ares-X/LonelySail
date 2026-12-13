@@ -41,6 +41,9 @@ const CampShore = {
     byId('shore-return').onclick=()=>this.returnToBoat();
     byId('shore-help').onclick=()=>UI.togglePanel('help');
     this.seatButton.onclick=()=>this.toggleSeat();
+    this.seatButton.onkeydown=e=>{
+      if (e.key==='Enter' && e.repeat) e.preventDefault();
+    };
     this.pad=byId('shore-move');
     const move=e=>{
       if (this.stick.pointer!==e.pointerId) return;
