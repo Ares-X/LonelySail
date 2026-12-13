@@ -203,12 +203,15 @@ function chartApproaches(I,nav,x,z) {
     return chartLeg(x,z,centreX+r*Math.cos(a),I.z+r*Math.sin(a));
   }).sort((a,b)=>a.range-b.range);
 }
+// A quay that lies near the wind needs a fairway rather than a beat between its piers.
+function windwardQuay(x,z,port,wind) {
+  const approach=chartLeg(x,z,port.x,port.z);
+  return Math.abs(angWrap(approach.bearing*radiansPerDegree-wind))<Math.max(noGoAngle(Boat.ship)+.48,1.17);
+}
 // Leave room to turn under sail in deep water before the final reach to a windward quay.
 function harbourFairway(x,z,port,wind) {
   const offing=Math.min(800,60*Boat.ship.length);
-  const approach=chartLeg(x,z,port.x,port.z);
-  const closeHauled=Math.max(noGoAngle(Boat.ship)+.48,1.17);
-  if (approach.range<1.5*offing || Math.abs(angWrap(approach.bearing*radiansPerDegree-wind))>=closeHauled) return null;
+  if (!windwardQuay(x,z,port,wind)) return null;
   let best=null, shortest=Infinity;
   for (let sector=0;sector<24;sector++) {
     const outward=sector*TAU/24;
@@ -788,6 +791,10 @@ const Chart = {
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
     let plan=this.passage;
     if (checkFairway && !plan?.checkedFairway) plan=null;
+    // The fairway is laid for the breeze it was planned in. Once the wind has turned
+    // the last reach into a beat, lay it again from here.
+    if (plan && checkFairway && plan.points.length===1 && Math.abs(angWrap(wind-plan.wind))>.1 &&
+        windwardQuay(x,z,I,wind)) plan=null;
     const moved=plan ? Math.hypot(Globe.dx(x-plan.x),z-plan.z) : Infinity;
     if (plan && moved>65) {
       const next=plan.points[0];
@@ -802,7 +809,7 @@ const Chart = {
         const path=fairway || Globe.passage(x,z,goal.x,goal.z);
         if (path?.length) { points=path.slice(); break; }
       }
-      plan=this.passage={x,z,points,checkedFairway:checkFairway};this.tacking=null;
+      plan=this.passage={x,z,points,checkedFairway:checkFairway,wind};this.tacking=null;
     }
     const points=plan.points;
     if (!points.length) { p.mode='blocked'; return p; }
@@ -824,7 +831,9 @@ const Chart = {
     p.helmReach=angle;
     const offset=angWrap(leg.bearing*radiansPerDegree-wind);
     if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
-      this.tacking=null;this.firstTack=null;p.mode='direct';p.aim=leg.bearing;return p;
+      // Laying the mark is a commitment to the tack it lies on. A header while
+      // the bow comes through the wind keeps that tack close-hauled, not the old one.
+      this.tacking=null;this.firstTack=offset>0?'port':'starboard';p.mode='direct';p.aim=leg.bearing;return p;
     }
     // Each close-hauled leg must clear the same land and shoals as the voyage.
     // In a narrow passage, take a shorter pair of tacks along its safe axis.
