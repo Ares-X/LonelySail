@@ -31,6 +31,7 @@ import { applyFishMotion, strikeGesture } from './swim-motion.js';
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
 const LANDING_TRANSFER_SECONDS=1.15;
+const MINNOW_EYE=[0,.008,.083];
 function tackleModel(pos,yaw,pitch,roll,scale) {
   const model=M4.trs(pos,yaw,pitch,roll);
   for(let j=0;j<12;j++)model[j]*=scale;
@@ -1115,7 +1116,7 @@ const FishingVisual = {
       }else{
         const rows=[],colors=[];
         const profile=jig?[[-.105,.003],[-.071,.013],[-.015,.019],[.064,.014],[.102,.003]]:
-          [[-.092,.003],[-.060,.012],[.0,.022],[.052,.021],[.083,.008]];
+          [[-.092,.003],[-.060,.012],[.0,.022],[.052,.021],[MINNOW_EYE[2],MINNOW_EYE[1]]];
         for(const [z,r] of profile){
           const row=[],tint=[],sides=jig?4:12;
           for(let i=0;i<=sides;i++){
@@ -1614,7 +1615,7 @@ const FishingVisual = {
       return;
     }
     let end,pose,drawnMouth;
-    const jig=f.baitId==='jig', spoon=f.baitId==='spoon', popper=f.baitId==='popper', feather=f.baitId==='feather';
+    const jig=f.baitId==='jig', spoon=f.baitId==='spoon', popper=f.baitId==='popper', feather=f.baitId==='feather', minnow=f.baitId==='minnow';
     const pause=clamp(f.pauseAge||0,0,2.2);
     if(cast){
       end=motion.airborne(arm);
@@ -1657,7 +1658,7 @@ const FishingVisual = {
       end=knot;
     } else if(!pose && m!=='lost'){
       const floating=f.method==='float';
-      const forwardRetrieve=feather || f.baitId==='minnow';
+      const forwardRetrieve=feather || minnow;
       const entry=forwardRetrieve && m==='retrieve' && motion.lureTouchdown?smooth(0,.14,f.age):1;
       // These lures fly away from the rod, then swim head-first toward it.
       const a=(inWater||cast?f.angle:FishingStation.bearing)+((m==='retrieve' || m==='bite') && (popper||forwardRetrieve)?Math.PI*entry:0);
@@ -1692,7 +1693,7 @@ const FishingVisual = {
           line(eye,[end[0],hook+FLOAT_HOOK_DROP-.179,end[2]],0);
           draw(this.rigs.get(f.baitId),[end[0],hook+FLOAT_HOOK_DROP,end[2]],a,0,0,1,0,[0,0,1,0]);
         }
-      }
+      }else if(minnow && (m==='retrieve' || m==='bite'))end=mix3(end,M4.xform(rig,MINNOW_EYE),entry);
     }
     if(m!=='lost'){
       if(pose && f.method==='float'){
