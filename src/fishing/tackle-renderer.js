@@ -402,7 +402,7 @@ const FishingVisual = {
     const near=RT.profile===renderProfiles.high;
     let entry=this.whitingFights.get(near);
     if(!entry){
-      entry={model:buildFightingWhiting(near),mesh:null,
+      entry={model:buildFightingWhiting(near,true),mesh:null,
         caudal:{continuity:WHITING_TAIL_SLOTS,xyz:new Float64Array(45)}};
       this.whitingFights.set(near,entry);
     }

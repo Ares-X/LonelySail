@@ -462,7 +462,7 @@ function fishFightDetail(x,y,z,s,profile,paired=null) {
           sn*x+c*y+s.arch*span(...profile.body,z), z];
 }
 
-export function buildFightingWhiting(near){
+export function buildFightingWhiting(near,deferNormals=false){
  const batches=whitingBatches(near,true);
  const count=batches.reduce((n,b)=>n+b.p.length/3,0);
  const p=new Float32Array(count*3),c=new Float32Array(count*3),m=new Float32Array(count);
@@ -485,7 +485,9 @@ export function buildFightingWhiting(near){
  }
  const base=p.slice(),g=new BufferGeometry();
  g.setIndex(new BufferAttribute(index,1));g.setAttribute('position',new BufferAttribute(p,3));
- g.computeVertexNormals();
+ // Fixed steps need only mouth and tail positions; the first draw fills normals before upload.
+ if(deferNormals)g.setAttribute('normal',new BufferAttribute(new Float32Array(p.length),3));
+ else g.computeVertexNormals();
  const n=g.getAttribute('normal').array;
  const views=[p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data}));
  // The body batch is first in the combined vertex buffer.
