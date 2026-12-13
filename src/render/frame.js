@@ -17,12 +17,12 @@ import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
-import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
+import { drawFilteredRigging, drawLanternShadow, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
 import { collectHarbourObjects } from './harbour-pass.js';
 import { lighthouseBeacons } from './lighthouse-beacons.js';
 import { ElderGaze, drawUndersea, drawVeils } from './passes/apparitions.js';
 import {
-  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, seaMistWeather, updateShowerAtlas,
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, lampFog, seaMistWeather, updateShowerAtlas,
   updateSkyReflection
 } from './passes/atmosphere.js';
 import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objects.js';
@@ -81,7 +81,7 @@ function drawVoyageFrame(omit, timer) {
   const lightVP = drawVesselShadow(timer);
   const works=collectHarbourObjects(Cam.pos,null,coastFrameTime,lighthouseBeacons(Cam.pos,null));
   drawWorksShadow(timer, works);
-  const lanternPos = M4.xform(Boat.model, vessel.lantern);
+  const lanternPos = M4.xform(Boat.model, vessel.attach['lamp.stern'].at);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
   timer?.begin('sceneReflection');
@@ -147,7 +147,8 @@ function drawVoyageFrame(omit, timer) {
   if(resolved){
     endPass();
     resolveSceneDepth();
-    if(mist && sceneParts.mist) drawSeaMist(W, mist, timer);
+    const lanternVP = mist && sceneParts.mist && lampFog(W)>0 && drawLanternShadow(lanternPos);
+    if(mist && sceneParts.mist) drawSeaMist(W, mist, lanternPos, lanternVP, timer);
     if(fire && sceneParts.mist) CampFirePass.draw(fire, timer);
     beginPass(RT.sceneFBO,{label:'scene late'});
   }
