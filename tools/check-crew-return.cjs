@@ -57,13 +57,23 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
   let outcome;
   for (let batch=0;batch<20;batch++) {
     outcome=await page.evaluate(()=>{
+      let board=sailQA.angWrap(sailQA.Boat.heading-Math.atan2(-sailQA.Boat.tw[0],-sailQA.Boat.tw[1]))<0?-1:1;
       const t=sailQA.FogVoyage.live, crew=t.crew, end=sailQA.FogWater.fishingRuns[t.route].course.length;
       let ground=false;
       for(let i=0;i<500;i++) {
         const gap=sailQA.FogVoyage.range(crew);
         if(crew.leg===end && gap<24) break;
-        const aim=sailQA.courseTo(crew).bearing;
-        const e=sailQA.angWrap(-aim*sailQA.radiansPerDegree-sailQA.Boat.heading)-1.8*sailQA.Boat.yawRate;
+        // Head for her when she lies off the wind; when she is up to windward, beat:
+        // close-hauled on one board until she is well over the other bow, then tack.
+        const {Boat,angWrap}=sailQA, eye=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
+        let want=-sailQA.courseTo(crew).bearing*sailQA.radiansPerDegree;
+        const off=angWrap(want-eye);
+        if (Math.abs(off)<.99) {
+          board=-board*off>.45 ? -board : board;
+          want=eye+board*.99;
+        }
+        let e=angWrap(want-Boat.heading)-1.8*Boat.yawRate;
+        if (Boat.u-Boat.waterFlow[5]<0) e=-e;
         for (const [key,pressed] of [['KeyA',e>.055],['KeyD',e<-.055],['KeyW',sailQA.Boat.area<.9 && gap>25],['KeyS',sailQA.Boat.area>.32 && gap<18]]) {
           if (!!sailQA.Keys[key]!==pressed) dispatchEvent(new KeyboardEvent(pressed?'keydown':'keyup',{code:key,key:key[3].toLowerCase()}));
         }
