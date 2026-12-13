@@ -63,6 +63,15 @@ export const fishBodySilhouette={
       [1,-.333,[[-.284,-.004],[-.307,.009],[-.334,.015],[-.355,.013],[-.375,-.004]]],
     ],
   },
+  // Bonefish: a triangular soft dorsal and a separate short anal set far aft.
+  bonefish:{
+    medianFins:[
+      [1,-.041,[[.052,-.004],[.045,.023],[.035,.063],[.026,.088],[.009,.104],
+        [-.012,.078],[-.031,.061],[-.052,.045],[-.070,.034],[-.091,.018],[-.106,.008],[-.120,-.004]]],
+      [-1,-.282,[[-.231,-.004],[-.247,.025],[-.265,.034],[-.283,.027],
+        [-.302,.017],[-.314,.012],[-.324,.005],[-.337,-.004]]],
+    ],
+  },
   // Japanese horse mackerel: a short spinous dorsal and a longer rear soft dorsal.
   // The two rims follow the already registered scad profile; keep the stock fin budget.
   scad:{
