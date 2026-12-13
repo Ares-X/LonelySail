@@ -322,6 +322,8 @@ export const fishBodySilhouette={
     eelDorsal:{rearEnd:.018,front:[[.164,.002],[.188,.015],[.213,.032],[.233,.047],
       [.251,.051],[.267,.066],[.283,.013],[.307,.002]]},
   },
+  // Broader head stations on the stock sculpin, without changing its lips, fin fans or tail.
+  'shorthorn-sculpin':{rearGirth:[1,1,1,1,1,1,1,1.45,1.58]},
   'thumbprint-emperor':{upperDepth:[1,1,.95,.82,.69,.72,.89,1,1,1,1]},
   'bartail-flathead':{upperDepth:[1,1,1,1,1,.94,.76,.49,.47,.63,.90]},
   mahi:{upperDepth:[1,1,.94,.74,.54,.535,.81,.85,1,1,1]},
