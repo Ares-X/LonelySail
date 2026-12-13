@@ -244,7 +244,7 @@ function onHelmKeyDown(e) {
       if (!e.repeat) toggleFishing();
     } else if (e.code === 'Space') {
       if (e.target.closest?.('button') && e.target.id !== 'fish-action') return;
-      if (!e.repeat) Fishing.actionDown();
+      if (!e.repeat && (Activity.fishing!=='ready' || FishingHUD.pointer===null)) Fishing.actionDown();
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
       const direction = e.code === 'ArrowLeft' ? -1 : 1;
       if (FishingStation.heavyFight) Fishing.dragIndex = clamp(Fishing.dragIndex + direction, 0, 2);
