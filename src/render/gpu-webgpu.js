@@ -121,6 +121,8 @@ const textureKinds = {
   'texture_2d<f32>':['float', '2d'], 'texture_2d_array<f32>':['float', '2d-array'], 'texture_3d<f32>':['float', '3d'],
   'texture_depth_2d':['depth', '2d'], 'texture_depth_2d_array':['depth', '2d-array'], 'texture_depth_multisampled_2d':['depth', '2d']
 };
+// A program that draws with another fragment entry of P's module and shares P's uniforms and bindings.
+const variant = (P, name, entry) => ({...P, name, fragmentEntry:entry, pipelines:new Map()});
 // wgsl: {vert, frag}. Vertex resources sit in bind group 0, fragment resources in group 1.
 // unfilterable: samplers that read a depth texture without comparing.
 function program(wgsl, name, {unfilterable = [], present = false} = {}) {
@@ -505,6 +507,6 @@ return {
   beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, destroyAfterSubmit, draw, endOcclusion, endPass,
   resolveMirror:webkitEngine ? resolveMirror : null,
   generateMips, makeBuffer, makeIndex, makeMesh, makeTexture, preparePipelines, program, readPixels, resolveDepth, sampler, submitCommands, textureView,
-  timeNextFrame, updateBuffer, uploadImage, utilitiesReady, watchAllocation, withCommands, writeTexture
+  timeNextFrame, updateBuffer, uploadImage, utilitiesReady, variant, watchAllocation, withCommands, writeTexture
 };
 }

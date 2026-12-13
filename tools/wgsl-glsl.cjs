@@ -21,21 +21,28 @@ function nagaVersion() {
 
 // GLSL for the shipped modules of the given programs (all when omitted), as the WebGL2 backend reads it:
 // {modules:{file:glsl}, programs:{id:[vertex file, fragment file]}}. Indentation and blank lines go; naga's names stay,
-// as the backend binds by them.
+// as the backend binds by them. A fragment module's other `main…` entries (mainTemple) come out too, as `file:entry`,
+// for the programs that draw with them (variant in src/render/gpu-webgl2.js).
 function translate(dir, ids) {
   const version = nagaVersion();
   if (!version.endsWith(NAGA_VERSION)) throw Error(`naga ${NAGA_VERSION} is expected, found ${version}`);
   const {modules, programs} = shippedPrograms(dir, ids), work = fs.mkdtempSync(path.join(os.tmpdir(), 'wgsl-glsl-')), glsl = {};
+  const linked = Object.fromEntries(programs.map(({id, vert, frag}) => [id, [vert, frag]]));
   try {
     for (const [file, wgsl] of Object.entries(modules)) {
       const input = path.join(work, file), output = input.replace(/\.wgsl$/, '.' + file.split('.').at(-2));
       fs.writeFileSync(input, wgsl);
-      try { execFileSync('naga', [input, output, '--profile', 'es300', '--entry-point', 'main'], {stdio:'pipe'}); }
-      catch (error) { throw Error(`${file} does not translate to GLSL ES 3.00:\n${error.stderr}`); }
-      glsl[file] = fs.readFileSync(output, 'utf8').split('\n').map(line => line.trim()).filter(Boolean).join('\n');
+      const entries = ['main', ...[...wgsl.matchAll(/@fragment\s*fn\s*(main\w+)/g)].map(m => m[1])];
+      for (const entry of entries) {
+        const key = entry === 'main' ? file : `${file}:${entry}`;
+        try { execFileSync('naga', [input, output, '--profile', 'es300', '--entry-point', entry], {stdio:'pipe'}); }
+        catch (error) { throw Error(`${key} does not translate to GLSL ES 3.00:\n${error.stderr}`); }
+        glsl[key] = fs.readFileSync(output, 'utf8').split('\n').map(line => line.trim()).filter(Boolean).join('\n');
+        if (key !== file) for (const {id, vert, frag} of programs) if (frag === file) linked[`${id}:${entry}`] = [vert, key];
+      }
     }
   } finally { fs.rmSync(work, {recursive:true, force:true}); }
-  return {modules:glsl, programs:Object.fromEntries(programs.map(({id, vert, frag}) => [id, [vert, frag]]))};
+  return {modules:glsl, programs:linked};
 }
 
 // What each module asks of WebGL2, from its WGSL declarations.
