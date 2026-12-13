@@ -6,6 +6,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
+const {installCrestHelm}=require('./crest-helm.cjs');
 const {launchBrowser} = require('./browser.cjs');
 
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
@@ -47,6 +48,7 @@ async function toPort(page,id) {
   await closePanels(page);
   await page.locator('#chart-open').click();
   await page.locator('#passage-start').click();
+  await installCrestHelm(page);
   // The cape lies across the bay (#732): allow the urgent mail's full hour, in ten-second batches.
   const batches=6*await page.evaluate(()=>sailQA.Freight.mailMinutes);
   for (let batch=0;batch<batches;batch++) {
@@ -54,6 +56,7 @@ async function toPort(page,id) {
       for (let i=0;i<300;i++) {
         sailQA.step(1/30,0);
         if (sailQA.harbourAt()?.id===target) return true;
+        crestHelm();
       }
       return false;
     },id)) return;
