@@ -135,6 +135,20 @@ export const fishBodySilhouette={
     ],
     finletRows:[[1,-.204],[-1,-.211]],
   },
+  // Rainbow runner: short spiny dorsal, long soft dorsal, shorter anal and two isolated finlets.
+  'rainbow-runner':{
+    medianFins:[
+      [1,.184,[[.213,-.004],[.211,.01],[.198,.009],[.196,.02],[.189,.019],
+        [.182,.035],[.176,.024],[.167,.027],[.163,.02],[.152,.021],
+        [.15,.014],[.131,.015],[.116,-.004]]],
+      [1,.050,[[.110,-.004],[.083,.029],[.056,.058],[.022,.041],
+        [-.068,.026],[-.154,.014],[-.231,-.003]]],
+      [-1,-.087,[[-.019,-.004],[-.045,.039],[-.080,.025],[-.153,.014],[-.231,-.003]]],
+      [1,-.253,[[-.239,-.002],[-.254,.014],[-.275,-.002]]],
+      [-1,-.253,[[-.239,-.002],[-.256,.013],[-.275,-.002]]],
+    ],
+    finletRows:[],
+  },
   // Atlantic mackerel: shorter first dorsal base and a longer gap before the second.
   'atlantic-mackerel': {
     medianFins:[
