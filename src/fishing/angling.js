@@ -905,6 +905,7 @@ const Fishing = {
       if (r.netAge>=.85) this.finishLanding();
       return;
     }
+    const wasInRun=this.runClock<this.runDuration;
     this.runClock+=dt;
     if (!r && this.runClock>=this.runPeriod) this.newRun();
     const cycle=clamp(this.runClock/this.runDuration,0,1);
@@ -1083,7 +1084,8 @@ const Fishing = {
     const previousStroke=eel?stroke-4.5*dt:lastStroke+2.2;
     const atStroke=Math.floor(previousStroke/TAU)!==Math.floor(stroke/TAU);
     if (clear!==wasClear) {
-      if (wasClear && this.fightStyle==='leap' && this.rodLift<.32) this.fightResponse='low-jump';
+      // A finished run's sine can retain a tiny positive lift without being airborne.
+      if (wasClear && wasInRun && this.fightStyle==='leap' && this.rodLift<.32) this.fightResponse='low-jump';
       fishingSplash(this.target.x,this.target.z,(clear?.48:.86)+fish.length*.65,clear?'breach':'entry');
     } else if (!this.rail && atStroke && !clear && this.fishDepth-this.leap<.16+.19*Math.min(3,fish.length)) {
       const effort=(.15+.76*this.burst+.30*this.tension)*(.37+.63*this.stamina);
