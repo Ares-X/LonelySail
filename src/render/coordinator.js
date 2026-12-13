@@ -2,7 +2,7 @@ import { haltVoyage, runtimeHalted } from '../startup/runtime-status.js';
 import {
   bootRoot, bootStatus, graphicsRecoveryMode, bootWork, consumeRecoveredDeparture, getAssetsReady, isDepartureQueued, startupError
 } from '../startup/cover-state.js';
-import { COLOR_FORMAT_NAME, adapterInfo, graphics } from './context.js';
+import { COLOR_FORMAT_NAME, adapterInfo, canvas, graphics } from './context.js';
 import { byId } from '../ui/dom.js';
 import { QS } from '../voyage/catalog.js';
 import { Cam } from '../voyage/camera.js';
@@ -12,7 +12,8 @@ import { startRenderer } from './startup.js';
 import { createHarbourProps } from './scene/index.js';
 import { drawVoyageFrame } from './frame.js';
 import { coastMaterials } from './static-targets.js';
-import { presentFirstFrame, scenePresented, recoveredVoyage } from '../voyage/state.js';
+import { presentFirstFrame, scenePresented, recoveredVoyage, S } from '../voyage/state.js';
+import { harbourInteriorPreview, watchroomMode } from '../camping/watchroom.js';
 import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail, Snd } from '../voyage/aboard.js';
 
 // 营地的道具仍是 three 的场景图（载入与矩阵），由 render/props.js 绘制。
@@ -20,6 +21,16 @@ const harbourRenderer=createHarbourProps();
 let rendererReady=false;
 const rendererInfo=Object.freeze({actual:graphics.api, capabilities:Object.freeze({sceneColor:COLOR_FORMAT_NAME})});
 let departureResourcesReady=false;
+let watchroomPresentation=null;
+
+// The optional 2D art lives in the diagnostics bundle. This never installs
+// listeners, pulls assets, takes input or starts a renderer of its own.
+function setHarbourInteriorPresentation(paint,media) {
+  if (watchroomMode!=='2d') return false;
+  if (watchroomPresentation) watchroomPresentation.paint(null,{canvas});
+  watchroomPresentation=typeof paint==='function' && media ? {paint,media} : null;
+  return !!watchroomPresentation;
+}
 
 function finishVoyageStartup() {
   if (!scenePresented || !departureResourcesReady || runtimeHalted || bootRoot.dataset.boot!=='loading') return;
@@ -52,6 +63,11 @@ function render(omit, timer) {
     // Keep a texture decision between frames so the reflection and main view agree.
     harbourRenderer.cargo.updateDetail(Cam,RT.h,RT.profile!==renderProfiles.low);
     markScenePresented();
+    if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomPresentation) {
+      const {paint,media}=watchroomPresentation;
+      paint(harbourInteriorPreview(),{canvas,media,seconds:S.simT,
+        reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches});
+    }
   }
   return presented;
 }
@@ -87,4 +103,4 @@ function startVoyageRenderer(modelsReady) {
   });
 }
 
-export { harbourRenderer, render, rendererInfo, rendererReady, startVoyageRenderer };
+export { harbourRenderer, render, rendererInfo, rendererReady, setHarbourInteriorPresentation, startVoyageRenderer };

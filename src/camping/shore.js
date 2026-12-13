@@ -27,6 +27,22 @@ import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 import { underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
+import {
+  canToggleWatchroom, harbourInteriorPreview, startWatchroom, stepWatchroom, stopWatchroom,
+  toggleWatchroom, watchroomBlocksStep, watchroomFootY, watchroomMode
+} from './watchroom.js';
+
+// The practice button shares the real shore controls' mouse/touch and key path.
+function useWatchroomDoor(shore) {
+  if (!shore.active || shore.crossing || !toggleWatchroom()) return;
+  syncWatchroomDoor(shore);
+}
+function syncWatchroomDoor(shore) {
+  const button=shore.watchroomButton;
+  const near=shore.active && !shore.crossing && canToggleWatchroom();
+  button.hidden=!near;
+  if (near) setReadout(button,harbourInteriorPreview().door.targetOpen?'关门 · E':'开门 · E');
+}
 
 // The ship remains under Anchorage.restrain while the player walks in chart metres.
 const CampShore = {
@@ -41,6 +57,12 @@ const CampShore = {
     byId('shore-return').onclick=()=>this.returnToBoat();
     byId('shore-help').onclick=()=>UI.togglePanel('help');
     this.seatButton.onclick=()=>this.toggleSeat();
+    if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) {
+      const door=this.watchroomButton=document.createElement('button');
+      door.id='shore-watchroom-door'; door.type='button'; door.hidden=true; door.textContent='开门 · E';
+      door.onclick=()=>useWatchroomDoor(this);
+      this.seatButton.before(door);
+    }
     this.pad=byId('shore-move');
     const move=e=>{
       if (this.stick.pointer!==e.pointerId) return;
@@ -94,6 +116,7 @@ const CampShore = {
     this.stepDistance=0; this.rightStep=false;
     const target=this.site.world(1.3,-.7);
     this.face(target,-.12);
+    if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) startWatchroom(this.site,this.player,this.yaw);
     this.crossing=this.motion.matches ? null :
       {x:Cam.pos[0]+Waves.originX,y:Cam.pos[1],z:Cam.pos[2]+Waves.originZ,t:0};
     for (const code of Object.keys(Keys)) if (Keys[code]) this.releasedOnBoat.add(code);
@@ -102,7 +125,9 @@ const CampShore = {
     this.controls.hidden=false;
     CampLife.enter(this.site);
     StoryEvents.emit('camp',this.site.id);
-    this.syncLanding(); this.syncSeat(); Cam.update(0);
+    this.syncLanding(); this.syncSeat();
+    if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) syncWatchroomDoor(this);
+    Cam.update(0);
     canvas.focus({preventScroll:true});
     Anchorage.save();
     return true;
@@ -112,6 +137,7 @@ const CampShore = {
     for (const key of this.held) this.releasedOnBoat.add(key);
     CampLife.leave(); CampAudio.leave(); resetInput();
     this.active=false; this.player=this.anchor=this.ship=this.crossing=null; this.seated=false;
+    if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) { stopWatchroom(); syncWatchroomDoor(this); }
     document.documentElement.removeAttribute('data-ashore');
     this.controls.hidden=true;
     Cam.first=true; Cam.update(0); Anchorage.save(); this.syncLanding();
@@ -167,6 +193,9 @@ const CampShore = {
     if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.code)) {
       this.held.add(e.code); e.preventDefault();
     }
+    if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode && e.code==='KeyE' && !e.repeat) {
+      e.preventDefault(); useWatchroomDoor(this);
+    }
     if (e.code==='Escape' && !e.repeat) { e.preventDefault(); this.returnToBoat(); }
     return true;
   },
@@ -183,7 +212,8 @@ const CampShore = {
       const angle=Math.atan2(previous.u,previous.v);
       p.u=.91*Math.sin(angle); p.v=.91*Math.cos(angle);
     }
-    if (this.site.ground(p.u,p.v)<.65) return;
+    if (this.site.ground(p.u,p.v)<.65 || (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode &&
+        watchroomBlocksStep(this.site.local(this.player.x,this.player.z),p))) return;
     this.player=this.site.world(p.u,p.v);
   },
   update(dt,viewDt) {
@@ -220,6 +250,10 @@ const CampShore = {
       this.syncSeat();
     }
     advanceShoreGait(this,this.crossing?0:distance,viewDt,this.motion.matches);
+    if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode) {
+      stepWatchroom(this.site,this.player,this.yaw,distance>1e-5,viewDt);
+      syncWatchroomDoor(this);
+    }
     CampLife.update(dt);
     if(footfall) {
       const {wetness,sand}=CampLife.sample().listener;
@@ -229,7 +263,8 @@ const CampShore = {
   camera(cam) {
     let x=Globe.dx(this.player.x-Waves.originX), z=this.player.z-Waves.originZ;
     const uv=this.site.local(this.player.x,this.player.z);
-    let y=this.site.ground(uv.u,uv.v)+(this.seated?1.03:1.59)+this.bob;
+    const ground=this.site.ground(uv.u,uv.v);
+    let y=(globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ && watchroomMode?watchroomFootY(uv.u,uv.v,ground):ground)+(this.seated?1.03:1.59)+this.bob;
     const roof=CampLife.roof;
     if (uv.u>roof.uMin-.4 && uv.u<roof.uMax+.4 && uv.v>roof.vMin-.4 && uv.v<roof.vMax+.4) {
       // Duck under the low rear edge, including the sag in the middle of the canvas.

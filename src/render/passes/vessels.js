@@ -326,12 +326,14 @@ function drawWorksShadow(timer, works) {
   radius+=reach*.5;
   const dist=Math.max(35,along+4+reach*.6), range=Math.max(180,dist+along+reach);
   const cargo=harbourCargoCasters();
-  if (worksReady && worksFit.target===worksFBO && worksFit.cargo===cargo && worksFit.originX===Waves.originX && worksFit.originZ===Waves.originZ &&
+  const watchroom=globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ ? group.find(s=>s.object.shadowRevision!==undefined)?.object.shadowRevision ?? 0 : 0;
+  if (worksReady && worksFit.target===worksFBO && worksFit.cargo===cargo && (!globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__ || (worksFit.watchroom ?? 0)===watchroom) && worksFit.originX===Waves.originX && worksFit.originZ===Waves.originZ &&
     dot3(lightDir,worksFit.light)>1-2e-7 && radius<=worksFit.radius &&
     Math.hypot(centre[0]-worksFit.centre[0],centre[2]-worksFit.centre[2])<worksFit.radius-radius+.05*radius) return;
   // The fit keeps a margin so a vessel working at its moorings stays inside it.
   radius*=1.05;
   Object.assign(worksFit,{target:worksFBO,cargo,light:[...lightDir],centre,radius,originX:Waves.originX,originZ:Waves.originZ});
+  if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__) worksFit.watchroom=watchroom;
   const lightProj=M4.ident();
   lightProj[0]=lightProj[5]=1/radius; lightProj[10]=-2/range; lightProj[14]=-1;
   worksLightVP=M4.mul(lightProj,M4.lookAt(add3(centre,scale3(lightDir,dist)),centre,[0,1,0]));

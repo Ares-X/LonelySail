@@ -20,6 +20,7 @@ import { boatCommon, dryWash, vesselLightVP, worksDepth, worksLightVP, worksRead
 import { noRelief } from './passes/surface-objects.js';
 import { mirrorProjectionScale } from './frame.js';
 import { harbourRenderer } from './coordinator.js';
+import { collectWatchroom } from './harbour-interior-native.js';
 import { FogWater, CampLife, Ledger, Freight, FogVoyage } from '../voyage/aboard.js';
 
 const warmHarbourLight=[1,.59,.22], greenHarbourLight=[.19,1,.60], towerLight=[1,.79,.48];
@@ -114,6 +115,7 @@ function collectHarbourObjects(eye,vp,frameTime,lights=[],mirrored=true) {
     objects.push({key:beacon.key,name:'灯塔',mesh:lightMesh,model:M4.trs(beacon.p,0,0,0),
       light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*S.lanternOn*beacon.flame,secondLamp:unlitSecondLamp}});
   }
+  if (globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__) collectWatchroom(eye,objects);
   return objects;
 }
 

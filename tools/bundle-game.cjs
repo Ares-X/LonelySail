@@ -26,7 +26,10 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
       target: 'es2022',
       charset: 'utf8',
       loader: {'.wgsl': 'text'},
-      define: {STORY_CONTENT: JSON.stringify(storyContent({test: diagnostics}))},
+      define: {
+        STORY_CONTENT: JSON.stringify(storyContent({test: diagnostics})),
+        'globalThis.__LONELYSAIL_HARBOUR_INTERIOR_QA__': String(diagnostics===true)
+      },
       minify: true,
       legalComments: 'eof',
       banner: {js: '/*! Three.js\n' + license + '*/\n/*! inkjs\n' + inkLicense + '*/'},
