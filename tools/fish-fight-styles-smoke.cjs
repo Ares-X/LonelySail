@@ -169,9 +169,74 @@ async function trophyFight(page,id,slackWitness=false) {
   },{id,draw:FIGHT_DRAW,slackWitness});
 }
 
+// Recorded on the natural Rose Swell swordfish (seed 24, step 401) before any landing attempt.
+const tower={length:1.9479444968481419,weight:57.99262850590753,heading:4.4505895925855405,
+  pull:.75857466572674,load:.4707623246241917,slope:.32478582132181705,angle:-.42193812194963154};
+
+function towStep({capture,shipId,loaded}) {
+  const {Boat,Fishing,FLEET,UI,M4,Waves,Weather,OVR,updateBoat,Freight,Anchorage}=sailQA;
+  const ship=FLEET.find(row=>row.id===shipId);
+  UI.board(ship);
+  if (Freight.cargoKg || Anchorage.point) throw Error('the two hulls must both be free and empty');
+  Weather.init(OVR.find(row=>row.name==='无风'));
+  const weather=Weather.cur, gust={dir:0,k:1};
+  Waves.setSea(weather.wind,weather.swell,weather.chop,weather.ripple);
+  // Hold the comparison water still; the captured line force is the only changed input.
+  Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
+  Waves.surge=null; Waves.setBound=0;
+  Waves.stormSwell.fill(0); Waves.passageWater.fill(0);
+  Waves.update(0);
+  const controls={sail:0,steer:0,sheet:0,spill:true,ahead:false};
+  Object.assign(Boat,{x:0,z:0,heading:capture.heading,area:0,u:0,v:0,y:0,vy:0,pitch:0,pv:0,roll:0,rv:0,yawRate:0,spill:1,
+    waterShip:null});
+  Boat.model=M4.trs([Boat.x,Boat.y,Boat.z],Boat.heading,Boat.pitch,Boat.roll);
+  Boat.inv=M4.inv(Boat.model);
+  updateBoat(Boat,0,controls,weather,gust);
+  const species=Fishing.species.find(row=>row.id==='swordfish');
+  Object.assign(Fishing,{phase:'fight',catchFish:{species,length:capture.length,weight:capture.weight},towedMetres:0,
+    linePull:loaded?capture.pull:0,towLoad:loaded?capture.load:0,lineSlope:capture.slope,angle:capture.angle});
+  if (Fishing.fightClass!=='large' || !Boat.waterborne || Boat.ground) throw Error('invalid frozen tow start');
+  updateBoat(Boat,1/60,controls,weather,gust);
+  return {shipId,loaded,u:Boat.u,v:Boat.v,yawRate:Boat.yawRate,rv:Boat.rv,
+    haul:Fishing.towedMetres,afloat:Boat.waterborne && !Boat.ground};
+}
+
+function compareTow(rows) {
+  const delta=([loaded,free])=>{
+    assert.ok(loaded.loaded && !free.loaded && loaded.afloat && free.afloat);
+    assert.equal(loaded.shipId,free.shipId);
+    assert.equal(free.haul,0,'没有牵力的船不应累计受拉位移');
+    assert.ok(loaded.haul>0);
+    return Object.fromEntries(['u','v','yawRate','rv'].map(axis=>[axis,loaded[axis]-free[axis]]));
+  };
+  const [light,heavy]=rows.map(delta);
+  for (const axis of ['u','v','yawRate','rv']) {
+    assert.ok(Math.sign(light[axis])===Math.sign(heavy[axis]) && Math.abs(light[axis])>Math.abs(heavy[axis])
+      && Math.abs(heavy[axis])>1e-6,'同一线载下，白鹭 '+axis+' 的响应应比丹霞大');
+  }
+  return {light,heavy};
+}
+
+async function towPair(browser) {
+  const rows=[];
+  for (const shipId of ['sloop','junk']) {
+    const page=await browser.newPage({viewport:{width:920,height:620}}), pair=[];
+    try {
+      for (const loaded of [true,false]) {
+        await page.goto(game.href+'?test&practice&scene=rose-swell');
+        await waitForVoyageFrame(page);
+        pair.push(await page.evaluate(towStep,{capture:tower,shipId,loaded}));
+      }
+    } finally { await page.close(); }
+    rows.push(pair);
+  }
+  return compareTow(rows);
+}
+
 async function main(){
   const browser=await launchBrowser();
   try {
+    console.log('same swordfish load',JSON.stringify(await towPair(browser)));
     const page=await browser.newPage({viewport:{width:920,height:620}}),errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     const tightLine=await trial(page,'scad','tight-line');
