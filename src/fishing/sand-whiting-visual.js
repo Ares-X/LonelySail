@@ -76,7 +76,7 @@ class Batch{
  point(i){return this.p.slice(i*3,i*3+3);}
  tri(a,b,c,flip=false){this.i.push(a,flip?c:b,flip?b:c);}
  quad(a,b,c,d,flip=false){this.tri(a,b,c,flip);this.tri(a,c,d,flip);}
- geometry(material){
+ restData(material){
   const p=new Float32Array(this.p);
   for(const {name,pivot:restPivot,paired,start,end} of this.seg){
    const pivot=paired ? this.point(paired.center) : restPivot;
@@ -94,13 +94,16 @@ class Batch{
     }
    }
   }
-  // First generate shared normals on the indexed Three surface. The game's
-  // existing tackle pipeline wants one expanded p/n/c/m tuple per vertex.
+  const c=new Float32Array(this.c);
+  if(material===8)for(let i=0;i<p.length/3;i++)paintSkin(c,i,this.uv[i*2],this.uv[i*2+1],this.coat);
+  return {p,c};
+ }
+ geometry(material){
+  const {p,c}=this.restData(material);
+  // Static meshes expand the indexed Three surface after computing its normals.
   const g=new BufferGeometry();
   g.setIndex(this.i);g.setAttribute('position',new BufferAttribute(p,3));g.computeVertexNormals();
-  const n=g.getAttribute('normal').array,c=new Float32Array(this.c);
-  if(material===8)for(let i=0;i<p.length/3;i++)paintSkin(c,i,this.uv[i*2],this.uv[i*2+1],this.coat);
-  return {g,p,n,c};
+  return {g,p,n:g.getAttribute('normal').array,c};
  }
  finish(mesh,material,indices){
   const {g,p,n,c}=this.geometry(material);
@@ -443,7 +446,7 @@ export function buildFightingWhiting(near){
  const materials=[8,2,3];
  let from=0,to=0,caudal;
  for(const [j,b] of batches.entries()){
-  const {p:base,c:colors,g}=b.geometry(materials[j]),vertices=base.length/3;
+  const {p:base,c:colors}=b.restData(materials[j]),vertices=base.length/3;
   p.set(base,from*3);c.set(colors,from*3);m.fill(materials[j],from,from+vertices);
   for(const i of b.i)index[to++]=from+i;
   for(const part of b.seg){
@@ -455,7 +458,6 @@ export function buildFightingWhiting(near){
    }
   }
   from+=vertices;
-  g.dispose();
  }
  const base=p.slice(),g=new BufferGeometry();
  g.setIndex(new BufferAttribute(index,1));g.setAttribute('position',new BufferAttribute(p,3));
