@@ -92,7 +92,7 @@
     };
     const shot = document.createElement('canvas'), started = performance.now();
     const grab = label => {
-      const canvas = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      const canvas = document.getElementById('c');
       shot.width = 640; shot.height = Math.round(640 * canvas.height / canvas.width);
       shot.getContext('2d').drawImage(canvas, 0, 0, shot.width, shot.height);
       frames.push({label, atMs:Math.round(performance.now() - started), jpeg:shot.toDataURL('image/jpeg', 0.82)});
