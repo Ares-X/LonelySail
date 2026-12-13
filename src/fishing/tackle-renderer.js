@@ -32,6 +32,8 @@ import { applyFishMotion, strikeGesture } from './swim-motion.js';
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
 const LANDING_TRANSFER_SECONDS=1.15;
 const MINNOW_EYE=[0,.008,.083];
+const FLOAT_IDLE_PITCH=-.065;
+function floatIdleRoll(motion){return .09*Math.sin(S.t*2.3)+motion.floatLean;}
 function tackleModel(pos,yaw,pitch,roll,scale) {
   const model=M4.trs(pos,yaw,pitch,roll);
   for(let j=0;j<12;j++)model[j]*=scale;
@@ -1676,13 +1678,13 @@ const FishingVisual = {
       const dart=moving&&!jig&&!spoon ? (popper?.42*visualStroke:feather?.17:.64)*beat :
         floatPopper ? .42*motion.popperReturn*beat : 0;
       if(floatPopper)end[1]+=.05*(visualStroke-stroke);
-      let pitch=floating?-.065:jig?(moving?-.52:.94):spoon?.24:-.10;
+      let pitch=floating?FLOAT_IDLE_PITCH:jig?(moving?-.52:.94):spoon?.24:-.10;
       if(popper)pitch=m==='ready'? -1.15+.07*beat : .05-.30*visualStroke;
       if(feather){
         pitch=(m==='retrieve' || m==='bite') ? (moving?.33-.93*f.lureStroke:.82) : cast?.26:-1.23+.08*beat;
         if(entry<1)pitch=lerp(.26,pitch,entry);
       }
-      const roll=floating?.09*Math.sin(S.t*2.3)+motion.floatLean:
+      const roll=floating?floatIdleRoll(motion):
         spoon?(m==='retrieve'?(motion.spoonRoll??.8):.8*Math.exp(-pause))*beat:.11*beat;
       // The line leads to the cup or the weighted eye while the lure dangles and swims.
       let rigOrigin=end;
@@ -1708,8 +1710,12 @@ const FishingVisual = {
         const factor=clamp(f.floatDepth/span,0,.92);
         const running=mix3(end,tip,factor);
         const standing=[end[0],end[1]+f.strikeDepth+FLOAT_TRIM+motion.floatHeave,end[2]];
-        const float=mix3(standing,running,smooth(0,.65,f.age));
-        const floatModel=draw(this.float,float,f.angle,-.15-.6*smooth(0,.65,f.age),0,1,0,[0,0,1,0]);
+        const travel=smooth(0,.65,f.age),float=mix3(standing,running,travel);
+        // The strike leaves the float in the same water pose. It tips over
+        // with the existing transfer to the running line, not on the hook tick.
+        const pitch=lerp(FLOAT_IDLE_PITCH,-.75,travel);
+        const roll=travel<1?(1-travel)*floatIdleRoll(motion):0;
+        const floatModel=draw(this.float,float,f.angle,pitch,roll,1,0,[0,0,1,0]);
         line(M4.xform(floatModel,[0,-.179,0]),drawnMouth,0);
         end=float;
       }
