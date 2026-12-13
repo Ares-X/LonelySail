@@ -23,6 +23,17 @@ export const gurnardPectoral={
 
 // Render-only upper body depth by the existing longitudinal station order.
 export const fishBodySilhouette={
+  // Pacific chub-mackerel: the two narrow aft rings and only median fins.
+  mackerel:{
+    rearGirth:[.90,.94],
+    medianFins:[
+      [1,.173,[[.225,-.004],[.218,.012],[.209,.036],[.196,.054],[.184,.067],[.175,.060],
+              [.164,.050],[.148,.043],[.131,.031],[.110,.018],[.094,.008],[.086,-.004]]],
+      [1,-.095,[[-.041,-.005],[-.063,.024],[-.087,.031],[-.119,.017],[-.156,-.005]]],
+      [-1,-.118,[[-.081,-.004],[-.100,.022],[-.121,.027],[-.145,.014],[-.171,-.004]]],
+    ],
+    finletRows:[[1,-.204],[-1,-.211]],
+  },
   'thumbprint-emperor':{upperDepth:[1,1,.95,.82,.69,.72,.89,1,1,1,1]},
   'bartail-flathead':{upperDepth:[1,1,1,1,1,.94,.76,.49,.47,.63,.90]},
   mahi:{upperDepth:[1,1,.94,.74,.54,.535,.81,.85,1,1,1]},
