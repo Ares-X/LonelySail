@@ -6,7 +6,7 @@ import { Globe } from '../world/geography.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { fleetHalfBeam } from '../vessels/hull-geometry.js';
-import { Weather } from '../world/weather.js';
+import { Weather, seasonPhaseAt } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
@@ -574,13 +574,18 @@ const Fishing = {
   },
   beginBite() {
     // At the hook, use one seabed sample for both substrate and water column.
-    const hookBed=this.method==='bottom' ? fishingBedAt(this.target) : null;
+    const chart=this.method==='bottom' ? {} : null;
+    const hookBed=chart && fishingBedAt(this.target,undefined,chart);
     const {ground,conditions,pool,bedKind}=this.feedingWindow(hookBed), school=this.school;
     const near=this.nearness(), radius=school ? Math.hypot(school.x-this.target.x,school.z-this.target.z)/school.radius : 0;
     const edge=smooth(.12,.75,radius)*(1-smooth(1.1,2.15,radius));
     const motion=this.retrieveMotion;
     const depth=this.hookDepth, column=hookBed?.depth ?? this.waterColumn;
-    const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion,depth,column,bedKind),voyageRandom,pool);
+    // Probe value only; biological data establishes direction, not a game multiplier.
+    const season=ground==='polar-drift' && chart?.site?.id==='charted-twin-ridge-glacier' &&
+      bedKind==='sand' && depth>0 && Number.isFinite(S.wt) && S.wt>=0 ? seasonPhaseAt(S.wt) : 0;
+    const species=pickFeedingFish(s=>this.biteWeight(s,ground,conditions,school,near,edge,motion,depth,column,bedKind)*
+      (s.id==='european-plaice' ? 1+.15*season : 1),voyageRandom,pool);
     if (!species) { this.interest=0; return; }
     const length=lerp(...species.length,voyageRandom()**1.32), weight=species.mass*length**3*(.92+voyageRandom()*.16);
     const kind=fishBehaviour(species), profile=fishBehaviourNotes[kind];

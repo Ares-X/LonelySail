@@ -63,9 +63,8 @@ function fishingLayerWeight(species,depth,column) {
   }
 }
 const fishingBedNames={sand:'砂砾底',rock:'岩礁底',silt:'软泥底',deep:'未触底',dry:'岸石'};
-function fishingBedAt(point, surface=Waves.height(point.x-Waves.originX,point.z-Waves.originZ)) {
+function fishingBedAt(point, surface=Waves.height(point.x-Waves.originX,point.z-Waves.originZ), bed={}) {
   // The highest overlapping terrain surface carries both the seabed and the sounding lead.
-  const bed={};
   const y=Islands.chartDepth(point.x,point.z,bed);
   const depth=Math.max(0,surface-y);
   let kind='deep';
