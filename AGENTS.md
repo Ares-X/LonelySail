@@ -30,10 +30,8 @@
 
 ## Agent 来源与派单
 
-- 新建 PR 必须在标题开头写 `[agent]`，正文记录 `Agent`、`Model`、`Mode`、`Effort`、`Issue`、`Task type`、`Contributors`。来源使用 `claude-code`、`codex`、`dots`、`chatgpt-chat`、`antigravity`、`grok-chat`、`grok-build`；人工主作使用 `human`，纯自动化使用 `automation`，新增平台用稳定的小写连字符 ID。标题与 Agent 一致，记录实际主要执行者而不是 GitHub 账号或代提交者。Dots 的 Astra 子线程用 `dots` + `subthread` + 实际模型；若委托 Codex 实现，写 `codex`，并注明 Dots 的贡献。
-- 实际模型与平台分别记录，具体版本、推理强度或模式不能确认时写 `unknown`，没有关联 Issue 或其他实质贡献写 `none`。多个 Agent 参与时注明各自提供的设计、代码、素材、实质修改或验证；不同于执行者的提交者另记 `Submitted-by`。来源缺失或与事实不符的新 PR 评审时先补正再合入，不根据 GitHub 账号猜测。已有历史 PR 不强制补录；发布汇总 PR 标明组织发布的执行者并保留来源 PR 链接，不把整批成果归给发布者。
-- 主控按[任务路由与质量反馈](docs/agent-development-workflow.md#agent-任务路由与质量反馈)安排 Issue：看任务难点、工具与真实运行权限、已有上下文、可用额度和实际交付质量。机械、重复、边界明确的工作优先用低消耗模型或子 Agent；复杂架构、渲染攻坚与精细创作再使用高推理能力。主控结合真实 PR 评审、返工、回归与验收证据调整分工，不以品牌、综合跑分或代理自评代替事实。
-- 同一改动指定一个实现负责人；其他 Agent 独立研究、制备素材或复核，复用已有补丁和证据。来源标记不改变 `codex-ok` / `gpt-ok`、已有分支与发布权限，也不替代测试或审查。独立素材仓遵循同一来源格式。
+- PR 说明在四项之后写一行 `Agent: <来源> / <模型>`，记实际执行者，不是 GitHub 账号或代提交者；其他代理有实质贡献时一并注明。模型不确定写 `unknown`。
+- 同一改动只有一个实现负责人，其他代理做研究、素材或复核。给其他线程派活、改分工先经主控。分工依据见[任务路由](docs/agent-development-workflow.md#agent-任务路由与质量反馈)。
 
 ## 玩法与素材
 
