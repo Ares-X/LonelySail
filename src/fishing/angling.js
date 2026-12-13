@@ -1224,6 +1224,13 @@ const Fishing = {
       if (nextBed.kind!=='dry') { this.target=next; bed=nextBed; }
     }
     const surface=Waves.height(this.target.x-Waves.originX,this.target.z-Waves.originZ);
+    const [gx,gy,gz]=FishingStation.grip;
+    const dx=this.target.x-Waves.originX-gx, dz=this.target.z-Waves.originZ-gz;
+    // If the line cannot reach even the water, this is not a suspended lead.
+    if (Math.hypot(dx,Math.max(0,gy-surface),dz)>this.lineCapacity) {
+      this.lose('余线已放尽。重新备竿，换个近些的钓位。','lift');
+      return;
+    }
     const reach=this.bottomReach(this.target), reachable=this.canReachBed(this.target,bed,reach);
     const stop=surface-(reachable?bed.depth:reach);
     this.sinkerY=Math.max(stop,this.sinkerY-dt*1.82*Math.sqrt(mass/45));
