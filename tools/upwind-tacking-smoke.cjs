@@ -1,7 +1,8 @@
 // Every hull can recover from lying head to wind and work to windward, steered
 // through the ordinary tiller input on a flat sea in a steady breeze. Fore-and-aft
 // rigs tack; square rigs wear. The passage pilot then beats toward a mark dead to
-// windward in open water and must hold the close-hauled track its laylines are drawn on.
+// windward in open water, must hold the close-hauled track its laylines are drawn on, and
+// changes tack as the hand helm does.
 // In the channel west of Star Tide the largest ship must find water to wear in.
 // The pilot holds the tack it has laid and re-lays a harbour fairway as the wind turns.
 // Every hull driven onto that channel's shoal at speed ploughs nearly to a stop, takes
@@ -123,6 +124,37 @@ function pilotBeat(page) {
     const plan = Chart.pilotage(), wind = Math.atan2(Boat.tw[0], -Boat.tw[1]);
     return {ship: Boat.ship.id, steering: !!PassagePilot.target, mode: plan.mode,
       laylineAngle: Math.abs(angWrap(plan.port * Math.PI / 180 - wind)), track: Math.atan2(Math.abs(dx), dz), vmg: dz / 300};
+  });
+}
+
+// A mark 400 m dead to windward, the bow laid on port: the pilot must change tack to
+// fetch it. A fore-and-aft rig tacks through the wind, as the hand helm does; wearing
+// round sweeps the hull a turning circle downwind, which put it on the cape's shore
+// right after casting off and lost a beat its ground at the home fairway (#787).
+function pilotTack(page) {
+  return page.evaluate(() => {
+    const {Boat, Waves, Weather, S, PassagePilot, Chart, angWrap} = sailQA;
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
+    Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 7; S.gust.k = 1; S.gust.dir = 0; };
+    Waves.setSea();
+    Object.assign(Boat, {heading: Math.PI + 1.3, u: 1.5, v: 0, yawRate: 0, area: 1, autoTrim: true});
+    PassagePilot.departureHeading = null;
+    const start = [Weather.absX(), Weather.absZ()];
+    if (!Chart.markSharedWaypoint(Math.round(start[0]), Math.round(start[1] - 400))) return {error: 'mark'};
+    PassagePilot.start();
+    if (!PassagePilot.target) return {error: 'pilot'};
+    // Angle of the bow off the eye of the wind, and the side it lies on.
+    const offWind = () => angWrap(Boat.heading - Math.atan2(-Boat.tw[0], -Boat.tw[1]));
+    const first = Math.sign(offWind());
+    let changed = null, widest = 0;
+    for (let i = 0; i < 600 * 30 && PassagePilot.target && changed === null; i++) {
+      sailQA.step(1 / 30);
+      const off = offWind();
+      widest = Math.max(widest, Math.abs(off));
+      if (Math.sign(off) !== first && Math.abs(off) < 1.6) changed = i / 30;
+    }
+    return {ship: Boat.ship.id, squareRig: !!Boat.ship.squareRig, steering: !!PassagePilot.target, changed, widest: +widest.toFixed(2)};
   });
 }
 
@@ -269,6 +301,15 @@ async function main() {
       assert.ok(pilot.steering && pilot.mode === 'tack' && Math.abs(pilot.track - pilot.laylineAngle) < .1,
         ship + ' under the passage pilot holds its plotted close-hauled track: ' + JSON.stringify(pilot));
       assert.ok(pilot.vmg > .3, ship + ' gains ground to windward under the pilot: ' + JSON.stringify(pilot));
+      await page.goto(url + '&scene=star-tide');
+      await waitForVoyageFrame(page);
+      await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
+      const turn = await pilotTack(page);
+      console.log(JSON.stringify(turn));
+      assert.ok(turn.steering && turn.changed !== null, ship + ' changes tack under the pilot: ' + JSON.stringify(turn));
+      // Close-hauled lies about 1.1 rad off the wind; a wear passes the stern through it (pi).
+      assert.ok(turn.squareRig ? turn.widest > 2.6 : turn.widest < 1.6,
+        ship + (turn.squareRig ? ' wears' : ' tacks through the wind') + ' under the pilot: ' + JSON.stringify(turn));
       await page.goto(url + '&scene=star-tide');
       await waitForVoyageFrame(page);
       await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
