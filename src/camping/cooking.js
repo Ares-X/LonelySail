@@ -85,11 +85,13 @@ const CampCooking = {
     this.grill.disabled=!sample || !this.select.value;
     this.turn.hidden=this.serveButton.hidden=this.cancelButton.hidden=!r;
     this.turn.disabled=this.cancelButton.disabled=!!r?.serving;
-    this.serveButton.disabled=!r || r.serving || !Galley.cooked(r);
+    const ready=!!r && !r.serving && Galley.cooked(r);
+    this.serveButton.disabled=!ready;
     let text=this.message;
     if (r) {
       text=r.serving?'正在取鱼…':r.name+' · 贴火一面'+Galley.skin(r.faces[r.side])+'，另一面'+Galley.skin(r.faces[1-r.side])+
-        (r.core<.78?'，鱼心还透亮。':'，鱼心已白。');
+        (r.core<.78?'，鱼心还透亮。':ready?'，鱼心已白，可以取下。':
+          r.faces[r.side]<r.faces[1-r.side]?'，鱼心已白，这一面还要再烤一会。':'，鱼心已白。翻个面再烤一会。');
     } else if (!text) {
       if (!Ledger.loaded) text='正在读鱼舱。';
       else if (!this.select.value) text='鱼舱里没有可烤的鲜鱼。垂钓后留下鱼，饭馆预留的份额会保留。';
