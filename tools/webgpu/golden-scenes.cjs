@@ -60,13 +60,8 @@ function copyAssets(dir) {
   const file = 'assets.lock.json';
   if (!fs.existsSync(path.join(root, 'assets')) ||
       !fs.readFileSync(path.join(root, file)).equals(fs.readFileSync(path.join(dir, file)))) return;
+  // The revision worktree shares this clone's asset cache, manifest included (tools/prepare-assets.cjs).
   fs.cpSync(path.join(root, 'assets'), path.join(dir, 'assets'), {recursive:true, mode:fs.constants.COPYFILE_FICLONE});
-  const cached = path.join(root, '.cache/asset-blobs');
-  if (fs.existsSync(cached)) {
-    const destination = path.join(dir, '.cache/asset-blobs');
-    fs.mkdirSync(destination, {recursive:true});
-    for (const name of fs.readdirSync(cached).filter(name => /^manifest-.*\.json$/.test(name))) fs.copyFileSync(path.join(cached, name), path.join(destination, name));
-  }
 }
 function buildRevision(parent, sha, checkouts) {
   const dir = path.join(parent, sha);
