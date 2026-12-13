@@ -34,6 +34,17 @@ export const fishBodySilhouette={
             [-.24892,.019],[-.29068,.01],[-.322,-.004]]],
     ],
   },
+  // Japanese horse mackerel: a short spinous dorsal and a longer rear soft dorsal.
+  // The two rims follow the already registered scad profile; keep the stock fin budget.
+  scad:{
+    medianFins:[
+      [1,.131,[[.22,-.004],[.19648,.043],[.17296,.086],[.14944,.077],[.11584,.051],
+            [.0856,.021],[.052,-.004]]],
+      [1,-.196,[[.027,-.004],[.00915,.0265],[-.0087,.057],[-.03369,.0565],[-.05868,.056],
+            [-.09081,.0475],[-.12294,.039],[-.160425,.0315],[-.19791,.024],[-.235395,.019],
+            [-.27288,.014],[-.30144,.005],[-.33,-.004]]],
+    ],
+  },
   // Pacific chub-mackerel: the two narrow aft rings and only median fins.
   mackerel:{
     rearGirth:[.90,.94],
