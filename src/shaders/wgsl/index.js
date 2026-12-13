@@ -46,6 +46,7 @@ import retinalAdaptationFrag from './retinal-adaptation.frag.wgsl';
 import lowSeaMistFrag from './low-sea-mist.frag.wgsl';
 import pineMistSunlightFrag from './pine-mist-sunlight.frag.wgsl';
 import seaMistDepthResolveFrag from './sea-mist-depth-resolve.frag.wgsl';
+import lanternFogFrag from './lantern-fog.frag.wgsl';
 import campFireCompositeFrag from './camp-fire-composite.frag.wgsl';
 import campFlameAndSmokeFrag from './camp-flame-and-smoke.frag.wgsl';
 import breakingWaveLipsVert from './breaking-wave-lips.vert.wgsl';
@@ -128,6 +129,7 @@ export const WGSL = {
   "low-sea-mist": {vert:seaSurfaceFilmVert, frag:lowSeaMistFrag},
   "pine-mist-sunlight": {vert:seaSurfaceFilmVert, frag:pineMistSunlightFrag},
   "sea-mist-depth-resolve": {vert:seaSurfaceFilmVert, frag:seaMistDepthResolveFrag},
+  "lantern-fog": {vert:seaSurfaceFilmVert, frag:lanternFogFrag},
   "camp-fire-composite": {vert:seaSurfaceFilmVert, frag:campFireCompositeFrag},
   "camp-flame-and-smoke": {vert:seaSurfaceFilmVert, frag:campFlameAndSmokeFrag},
   "breaking-wave-lips": {vert:breakingWaveLipsVert, frag:breakingWaveLipsFrag},
