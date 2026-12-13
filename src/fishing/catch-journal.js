@@ -520,7 +520,7 @@ const FishGuide = {
 // The sounding lead can be recovered and cast again. Bearings are worked out
 // afresh from the rail, so a saved sounding denotes a place, not an aim angle.
 const FishingLead={
-  stage:null, marks:[], depth:0, elapsed:0,
+  stage:null, marks:[], depth:0, elapsed:0, retainedMark:null,
   get progress() { return clamp(this.elapsed/this.duration,0,1); },
   get winding() {
     // Match the eased haul path: the handle gathers speed and slows as the lead reaches the tip.
@@ -538,7 +538,7 @@ const FishingLead={
     if (f.phase!=='ready' || f.pendingCast || f.held) return;
     const mark=f.castPoint();
     if (!f.overWater(mark)) { f.castError='测点在岸上。请把落点移到水面。'; FishingHUD.update(0); return; }
-    this.mark=mark; this.depth=0; this.measured=false; this.bedY=null;
+    this.mark=mark; this.depth=0; this.measured=false; this.bedY=null; this.retainedMark=null;
     f.castError=''; f.angle=FishingStation.bearing; f.target={...mark}; f.distance=f.plannedRange;
     this.beginStage('cast',.84);
     f.transition('sound','测铅出手。'); FishingHUD.update(0);
@@ -577,9 +577,15 @@ const FishingLead={
       if (this.depth<Math.min(bed.depth,reach)) return;
       const sounded={...this.mark,depth:this.depth,kind:Fishing.canReachBed(this.mark,bed,reach)?bed.kind:'deep'};
       const old=this.readingAt(sounded);
-      if (old) this.marks.splice(this.marks.indexOf(old),1);
-      this.marks.unshift(sounded); if (this.marks.length>8) this.marks.pop();
-      this.measured=true;
+      // A shorter, inconclusive sounding cannot replace a known bed at the same point.
+      const shorter=old && old.kind!=='deep' && sounded.kind==='deep' && sounded.depth<old.depth &&
+        Globe.dx(sounded.x-old.x)===0 && sounded.z===old.z;
+      if (shorter) this.retainedMark=old;
+      else {
+        if (old) this.marks.splice(this.marks.indexOf(old),1);
+        this.marks.unshift(sounded); if (this.marks.length>8) this.marks.pop();
+        this.measured=true;
+      }
       if (sounded.kind!=='deep') {
         this.bedY=Waves.height(sounded.x-Waves.originX,sounded.z-Waves.originZ)-sounded.depth;
         FishingSound.play('lead-seat');
@@ -939,7 +945,10 @@ const FishingHUD = {
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
     const sounded=ready && FishingLead.readingAt(Fishing.castPoint()), note=byId('fish-sound-note');
     note.hidden=!sounded;
-    if (sounded) note.textContent='此处实测　'+FishingLead.describe(sounded);
+    if (sounded) {
+      const retained=sounded===FishingLead.retainedMark;
+      note.textContent=(retained?'此前实测　':'此处实测　')+FishingLead.describe(sounded)+(retained?'；上次未触底':'');
+    }
     byId('fish-range-control').hidden = !ready;
     if (ready) {
       const range = byId('fish-range');
