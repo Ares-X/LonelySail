@@ -26,6 +26,52 @@
 
 PR 说明开头用四项：**改了什么｜基线与候选 SHA｜实测证据｜没测什么**。证据只支持局部 Demo 时，不写「已接入」；还缺目标真机、离线或预生产验证时，按现有项目门槛处理。此流程不变更发布或合并授权。
 
+## Agent 任务路由与质量反馈
+
+来源是执行环境，模型是实际推理者，两者不能混用。主控（当前由制作人指定的 Claude/Claude Code 线程承担）维护架构和工作边界，不包办全部代码，也不自动取得发布权限。下表是初始派单假设，不是模型专项实测排名或固定职责；根据实际可用模型、上下文、工具和额度调整。
+
+| 来源 / 候选模型 | 优先尝试 | 重点复核 |
+| --- | --- | --- |
+| Claude Code / Opus | 架构取舍、跨模块重构、设计评审、分派任务 | 是否引入无收益的复杂度；简单工作交低消耗子代理 |
+| Claude Code / Fable | 精细建模、WGSL/海洋与天气渲染、物理模拟、复杂 GPU 根因 | 实际模型可用性、运行工具、同机位动态与性能对比；不能只凭生成图认定可用 |
+| Codex / Astra 或实际模型 | 存档迁移、任务进度与状态机、网络、后端、CI、明确验收的功能和测试 | 无效防御、重复校验、包装层、预留框架；只在真实边界防御 |
+| Antigravity / Gemini Neon（以实际显示名称为准）或其他模型 | HUD/交互、浏览器实机打磨、玩法和全栈接入；Gemini 参与自然对白与文本润色 | 使用的真实模型、体验与工程简洁度、实机证据；叙事符合孤帆文风 |
+| Dots / Astra 子线程 | 大规模源码阅读、长程研究、并行实验、素材生产、持续审计、可复用候选补丁 | 根据实际可用额度和工具分配，不假设无限 Token；注明实测与未测，复用已有成果 |
+| ChatGPT 聊天模式 | 产品设计、技术研究、独立审计、剧情设计、可交接代码与草稿 | 无运行证据不宣称验证完成，按现有授权交付 |
+| Grok Chat / Grok Build | 创意与反向质疑、独立复核、有明确边界的任务 | 区分聊天与 coding 环境；重大引擎改造先用小范围真实交付验证能力 |
+
+涉及明确模型版本的建议只在 Issue 写实际可用名称，不在项目规则中维护短期排行榜。综合 benchmark 只能帮助初筛，不能证明 3D、渲染、文学和本项目工程质量。没有同类样本时，以小而真实的任务试用。
+
+### Issue 派单
+
+沿用已有 Issue、标签和固定线程，不新建调度服务。需要分派的 Issue 补 `Task type`、`Preferred agent`（可附模型）、必要时 `Alternative`、`Review`，并给出已有证据、验收和工作边界。小修不另开任务单。任务按主要难点标记，例如 `architecture`、`rendering`、`modeling`、`simulation`、`backend`、`gameplay`、`ui`、`narrative`、`infra`、`research`、`audit`、`asset`、`docs`、`maintenance`；不确定可写准确的其他类型。
+
+主控优先派给能够完成实际验收且成本合理的执行者；把机械的文件整理、重复修改、批量转换和明确命令交给低消耗子 Agent。跨 Agent 交接给出最小可复用成果，不重复全仓扫描。多人并行时注明谁负责实现、谁制作素材或验证，不在同一文件上无协调地开发。
+
+### PR 来源
+
+保留上文四项 PR 说明，紧接着填写来源字段；用仓库 PR 模板即可。以下仅是格式示例（模型名与 Issue 不是实际任务记录）：
+
+```text
+Agent: codex
+Model: unknown
+Mode: coding
+Effort: unknown
+Issue: #123
+Task type: gameplay
+Contributors: dots / unknown / subthread — 候选 GLB 制作；claude-code / unknown — 接入设计
+```
+
+标题例如 `[codex] 接入候选船模`；Dots 自己实现用 `[dots]`，Mode 写 `subthread` 或实际工作模式。如果 Dots 仅委托 Codex 实现，不能把 Codex 的代码质量归给 Dots；代提交者可另写 `Submitted-by`。涉及实质后续修改的补充来源与分工，普通提示或例行评审不必列为共同作者。分辨不了的模型、强度和模式写 `unknown`；真实执行来源必须明确。纯人工和自动化同样标明来源；跨仓用完整 `owner/repo#编号` 关联源 PR/Issue。
+
+### 评审反馈与调整
+
+主控在已有评审和回归 Issue 中记录有价值的质量差异即可，不要求每个 PR 另写评分报告。重点看功能与根因、实现简洁度、实际测试/真机/画面证据、符合美术和文学风格、评审返工及合并后回归；耗时和额度仅在真实可知时比较。需要时在评审写一行 `Routing feedback: <任务类型、来源、表现与证据>`。
+
+下一次分派同类任务前复用相关 PR 与回归记录，定期按实际样本修正首选执行者。比较相似难度、相同验收条件、相近模型版本与实际贡献，不按 PR 数量、净增行数或单次失败排总榜。共同完成的 PR 按贡献分别归因，既不将测试者的贡献当成实现，也不把接入导致的回归归给无关的素材制作者。历史缺少可靠来源不补猜；样本不足保持试用。
+
+只使用现有 Issue、PR、评审与标签承载这些信息，不新增数据库、服务、评分系统或发布流程。
+
 ## 参考来源
 
 借鉴了[岸景提示词的技术审计、极端参数和连续帧验收](https://github.com/hajimetwi3/hajimetwi3-prompt-okiba/blob/3f983df4a2d34a8c4af74cd0dffd6c0c5361ce53/contents/demo/realtime_kaigan.txt#L648-L803)、[防灾模拟提示词的数值自测](https://github.com/hajimetwi3/hajimetwi3-prompt-okiba/blob/3f983df4a2d34a8c4af74cd0dffd6c0c5361ce53/contents/demo/bousai1.txt#L621-L667)和[树木提示词的制作—评价—修正循环](https://github.com/hajimetwi3/hajimetwi3-prompt-okiba/blob/3f983df4a2d34a8c4af74cd0dffd6c0c5361ce53/contents/demo/tree.txt)。两份岸景提示词的[并行策略](https://github.com/hajimetwi3/hajimetwi3-prompt-okiba/blob/3f983df4a2d34a8c4af74cd0dffd6c0c5361ce53/contents/demo/realtime_kaigan_subagent.txt#L1-L4)并不统一，所以不规定代理数量。只借鉴做法，不照搬 AAA 标签、完整交付物清单、第三方实现或防灾模型。
