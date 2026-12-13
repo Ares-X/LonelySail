@@ -767,9 +767,18 @@ const Fishing = {
     FishingEcology.disturb(this.school,.20*this.nearness());
     this.dismissPursuit(); this.take=null; this.interest=0;
   },
+  waitForFloatWater() {
+    // Count only wet approach time, and end any take already in progress.
+    if (this.take) { this.take=null; this.interest=0; }
+    this.message=this.waterGearHint='这里暂时没水，等浪回来。';
+  },
   commitTake() {
     // A retrieve or sideways take can cross the feeding ground before the bait is swallowed.
     const hook=(this.method==='float' || this.method==='lure') && FishingRodMotion.rigSide ? FishingRodMotion.waterPoint() : null;
+    if (this.method==='float' && hook && hook[1]<=Islands.heightAt(hook[0],hook[2])) {
+      this.waitForFloatWater();
+      return;
+    }
     const point=hook ? {x:hook[0]+Waves.originX,z:hook[2]+Waves.originZ} : this.target;
     const take=this.take, {ground,conditions,pool}=this.feedingWindow(undefined,point), {species,length,weight,kind}=take;
     if (!pool.includes(species)) {
@@ -1312,12 +1321,7 @@ const Fishing = {
       if (this.overWater(next)) this.target=next;
       const water=this.waterColumn, bottom=Math.max(0,water-.10);
       this.floatDepth=Math.min(this.floatSetting,bottom,this.floatDepth+.93*dt);
-      if (water===0) {
-        // Count only wet approach time, and end any take already in progress.
-        if (this.take) { this.take=null; this.interest=0; }
-        this.message=this.waterGearHint='这里暂时没水，等浪回来。';
-        return;
-      }
+      if (water===0) { this.waitForFloatWater(); return; }
       this.waterGearHint='';
       if (this.floatSetting>bottom && this.floatDepth>=bottom) this.message='钩饵贴近海床，留意漂尖的动静。';
       else if (this.floatDepth<this.floatSetting) this.message='钩饵沿浮漂下沉，先等漂站稳。';
