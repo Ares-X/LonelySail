@@ -5,7 +5,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
-import { fleetHalfBeam } from '../vessels/hull-geometry.js';
+import { hullData } from '../vessels/hull-data.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Fish } from '../wildlife/flying-fish.js';
@@ -1024,7 +1024,7 @@ const Fishing = {
     const rx=next.x-(Boat.x+Waves.originX), rz=next.z-(Boat.z+Waves.originZ);
     const fore=-sz*rx+sx*rz, across=sx*rx+sz*rz;
     if (Math.abs(fore)<Boat.ship.length*.5) {
-      const width=Boat.ship.hullOffset+fleetHalfBeam(Boat.ship,fore)+.14+.15*fish.length;
+      const width=Boat.ship.hullOffset+hullData(Boat.ship).halfBeam(fore)+.14+.15*fish.length;
       if (Math.abs(across)<width) {
         const oldAcross=across+(this.target.x-next.x)*sx+(this.target.z-next.z)*sz;
         const correction=(oldAcross<0?-width:width)-across;
