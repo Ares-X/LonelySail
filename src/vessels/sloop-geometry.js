@@ -336,10 +336,9 @@ export function buildSloopGeometry(ship = sloopSpecification) {
     flexMasts:[{z:mastZ,base:mastFoot,top:mastH}],
     attach:{
       eye:{at:eye}, 'crew.neck':{at:neck}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[-.36,.513,-1.19]},
-      'crew.bow.feet':deckStation(.29,hullData(ship).deck(2.20),2.20,.24),
-      'crew.mast.feet':deckStation(-.83,hullData(ship).deck(.66),.66,-1.10),
-      // Stands on the sheer height although the cockpit sole is lower here (see hullData().cockpit).
-      'crew.stern.feet':deckStation(.52,hullData(ship).deck(-2.83),-2.83,Math.PI-.2),
+      'crew.bow.feet':deckStation(.29,hullData(ship).walkable(.29,2.20),2.20,.24),
+      'crew.mast.feet':deckStation(-.83,hullData(ship).walkable(-.83,.66),.66,-1.10),
+      'crew.stern.feet':deckStation(.52,hullData(ship).walkable(.52,-2.83),-2.83,Math.PI-.2),
       'fishing.hand':fishingHand(ship,-.32,1.06,1.42)
     },
     helmParts:[{mesh:rudder,pivot:[0,stockY,stockZ],axis:'rudder',gain:-1,sleeve}],

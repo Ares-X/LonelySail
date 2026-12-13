@@ -247,8 +247,8 @@ function buildCorsair(ship) {
   return {hull: B.build(), sails,
     attach:{
       eye:{at:[.27, cabinTop + 1.64, -5.55]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[.91,cabinTop+.097,-4.02]},
-      'crew.bow.feet':deckStation(.63,deck(4.22),4.22,.18),
-      'crew.mast.feet':deckStation(-.80,deck(1.57),1.57,-1.08),
+      'crew.bow.feet':deckStation(.63,hullData(ship).walkable(.63,4.22),4.22,.18),
+      'crew.mast.feet':deckStation(-.80,hullData(ship).walkable(-.80,1.57),1.57,-1.08),
       'crew.stern.feet':deckStation(-.37,cabinTop+.10,-5.35,-Math.PI+.26),
       'fishing.hand':fishingHand(ship,-.32,1.06,1.42)
     }, helmParts: [
@@ -1374,7 +1374,7 @@ function buildBlackPearl(ship) {
     attach:{
       eye:{at:[.82,quarterLevel+1.64,-9.26]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[1.23,quarterLevel-.003,-7.37]},
       'crew.bow.feet':deckStation(1.24,deck(9.37)+forecastleRise,9.37,.17),
-      'crew.mast.feet':deckStation(-1.37,deck(.22),.22,-1.07),
+      'crew.mast.feet':deckStation(-1.37,hullData(ship).walkable(-1.37,.22),.22,-1.07),
       'crew.stern.feet':deckStation(-1.09,quarterLevel,-11.31,-Math.PI+.16),
       // Forward of the raised quarterdeck, with the hand at the higher rail.
       'fishing.hand':fishingHand(ship,-.186,1.39,1.42)
