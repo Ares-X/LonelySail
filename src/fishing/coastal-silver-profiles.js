@@ -197,6 +197,7 @@ const japaneseBarracuda=Object.freeze({origin:[0,-.001,.488],jawPivot:[0,-.016,.
 });
 
 const greatBarracuda=Object.freeze({origin:[0,-.001,.484],jawPivot:[0,-.020,.293],caudalPivot:[0,-.001,-.348],
+ paper:true,
  tailName:'Forked caudal with paired inward lobes',eye:[.205,1.14,.026,.024],pectoralSeat:[.249,1.54],pelvicSeat:[.355,2.79],
  paint:{body:'#e5e7e3',bone:'#a4aa9e',fin:'#5c6464',rays:'#9b9c82',
   base:[.659,.712,.686],backLoss:[.273,.231,.205],bellyLift:[.183,.150,.159],lineLoss:[.068,.058,.044]},
