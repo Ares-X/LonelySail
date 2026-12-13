@@ -143,6 +143,7 @@ const CampShore = {
   },
   toggleSeat() {
     if (!this.active || this.distanceTo(-1.3,2.25)>2.4) return;
+    this.cancelButtonTouch(this.seatButton);
     this.seated=!this.seated; this.resetMovement();
     this.bob=this.gaitAmount=0;
     if (this.seated) { this.player=this.site.world(-1.3,2.25); this.face(this.site.fire,-.27); }
@@ -205,6 +206,7 @@ const CampShore = {
     const length=Math.hypot(forward,right);
     let footfall=false, distance=0;
     if (length>.04) {
+      if (this.seated) this.cancelButtonTouch(this.seatButton);
       this.seated=false;
       const sn=Math.sin(this.yaw), cs=Math.cos(this.yaw), step=SHORE_WALK_SPEED*viewDt/Math.max(1,length);
       const previous=this.player;
