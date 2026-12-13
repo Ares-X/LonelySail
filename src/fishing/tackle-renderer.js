@@ -525,12 +525,12 @@ const FishingVisual = {
       fin(dorsal(-.167,-.01),[dorsal(-.112,0),dorsal(-.127,.045),dorsal(-.181,.031),dorsal(-.224,-.004)],finColor,null,undefined,undefined,softDorsalTint);
     }
     if(finletRows){
-      for(const [side,start] of finletRows)for(let i=0;i<5;i++){
-        const z=start-i*.028,up=.023-i*.0025;
+      for(const [side,start,count=5,step=.028] of finletRows)for(let i=0;i<count;i++){
+        const ratio=step/.028,z=start-i*step,up=(.023-i*.0025)*ratio;
         const root=u=>{
           const p=section(u,1,side);p[1]-=.004*side;return p;
         };
-        const a=root(z),end=root(z-.016),tip=section(z-.008,1,side);
+        const a=root(z),end=root(z-.016*ratio),tip=section(z-.008*ratio,1,side);
         tip[1]+=side*up;
         const emit=(p,q,r)=>b.tri(p,side>0?q:r,side>0?r:q,rayColor,2);
         if(i<2){
