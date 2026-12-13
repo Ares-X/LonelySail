@@ -7,7 +7,7 @@ import { isVoyagePreview, QS } from '../voyage/catalog.js';
 const fact='fishing_first_swallow';
 const advice={
   float:'鱼已吞饵，漂尖持续没入。按空格或点抛竿用的按钮扬竿。',
-  lure:'鱼已咬住拟饵，竿尖持续吃重。松开收线，再按空格或点操作按钮扬竿。',
+  lure:'鱼已咬住拟饵，竿尖持续吃重。若正按住收线，松开即可扬竿；已停收就按空格或点按钮。',
   bottom:'鱼已吞饵，竿尖持续下弯或明显回弹。按空格或点抛竿用的按钮扬竿。'
 };
 const available=!isVoyagePreview() && !QS.has('test') && !QS.has('story');
