@@ -786,7 +786,7 @@ const FishingHUD = {
     byId('fish-sinker').value=String(Fishing.sinkerGrams);
     byId('fish-hook-fitting').hidden=Fishing.method==='lure' || !!FirstBiteLesson.session;
     byId('fish-hook-size').value=Fishing.wideHook?'wide':'standard';
-    byId('fish-rod-note').textContent = Fishing.rod.note;
+    byId('fish-rod-note').textContent = Fishing.rod.note+' 总线长 '+Fishing.lineCapacity+' 米。';
     const bait = Fishing.bait;
     byId('fish-bait-note').textContent = (bait.method==='float' ? '随船 '+(Ledger.state?.fishMarket.bait[bait.id]??'…')+' 份，每抛用一份。' : '可重复使用。')+bait.note;
     const water = Fishing.location();
