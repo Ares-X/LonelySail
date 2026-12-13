@@ -3,6 +3,7 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
 import { Globe } from '../world/geography.js';
+import { Islands } from '../world/coastlines.js';
 import { canvas } from '../render/context.js';
 import { add3, angWrap, clamp, lerp, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -105,8 +106,24 @@ const CampShore = {
     this.stepDistance=0; this.rightStep=false;
     const target=this.site.world(1.3,-.7);
     this.face(target,-.12);
+    let cutLanding=false;
+    if (!this.motion.matches && Cam.mode===1) {
+      // A clear vista orbit can still cross land on its way to the beach.
+      const shoreEye={};
+      this.camera(shoreEye);
+      const from=Cam.pos, to=shoreEye.pos;
+      if (Islands.vistaReach(to,from,false)<1) {
+        const dx=Globe.dx(to[0]-from[0]), dz=to[2]-from[2];
+        const steps=Math.ceil(Math.hypot(dx,dz));
+        for (let i=1;i<steps;i++) {
+          const t=i/steps, x=from[0]+dx*t+Waves.originX, z=from[2]+dz*t+Waves.originZ;
+          if (Islands.chartDepth(x,z)>lerp(from[1],to[1],t)) { cutLanding=true; break; }
+        }
+      }
+    }
     this.crossing=this.motion.matches ? null :
       {x:Cam.pos[0]+Waves.originX,y:Cam.pos[1],z:Cam.pos[2]+Waves.originZ,t:0};
+    if (cutLanding) this.crossing.cut=true;
     for (const code of Object.keys(Keys)) if (Keys[code]) this.releasedOnBoat.add(code);
     closeDeckTools(); resetInput(); Cam.glanceUntil=0;
     document.documentElement.toggleAttribute('data-ashore',true);
@@ -260,7 +277,7 @@ const CampShore = {
       const edge=Math.min(uv.u-roof.uMin,roof.uMax-uv.u,uv.v-roof.vMin,roof.vMax-uv.v);
       y=lerp(y,Math.min(y,high),smooth(-.4,0,edge));
     }
-    if (this.crossing) {
+    if (this.crossing && !this.crossing.cut) {
       const c=this.crossing, t=smooth(0,1.2,c.t);
       x+=Globe.dx(c.x-this.player.x)*(1-t); z+=(c.z-this.player.z)*(1-t);
       y=lerp(c.y,y,t);
