@@ -159,7 +159,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   const cargo=state===Boat && Ledger.state?.freight.cargo;
   if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && Activity.survival!=='wrecked') {
     const parcel=deckParcel(cargo.kind==='mail' || cargo.kind==='survey'?'mail':cargo.origin==='home'?'lens':'float');
-    setU(P,'uModel',M4.mul(model,M4.trs(parts.cargoBed,0,0,0)));
+    setU(P,'uModel',M4.mul(model,M4.trs(parts.attach['cargo.bed'].at,0,0,0)));
     draw(P,parcel,render);
   }
   for (const part of parts.helmParts) {
