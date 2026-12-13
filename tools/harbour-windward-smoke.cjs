@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
 
 (async()=>{
   const browser=await launchBrowser();
@@ -93,5 +94,30 @@ const {launchBrowser} = require('./browser.cjs');
     await page.locator('#chart-steer').click();
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify(result));
+
+    // Cast off from the cape berth and come home across the bay under the pilot
+    // (#732). The berth must not point the bow at the pier, and the fairway's
+    // final reach must not cut through the home pier.
+    const crossing=await browser.newPage({viewport:{width:850,height:650}});
+    crossing.on('pageerror',e=>errors.push(e.message));
+    await crossing.goto(pathToFileURL(qaGamePath()).href+'?test&seed=1');
+    await waitForVoyageFrame(crossing);
+    await crossing.waitForFunction(()=>sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+    const home=await crossing.evaluate(()=>{
+      sailQA.VoyageSurvival.placeAtPort('cape');
+      sailQA.Weather.init(sailQA.OVR.find(preset=>preset.name==='晴朗'));
+      sailQA.Chart.select(sailQA.HARBOURS.find(port=>port.id==='home'));
+      let handedBack=null, seconds=0, grounded=false;
+      const stop=sailQA.PassagePilot.stop;
+      sailQA.PassagePilot.stop=function(reason) { handedBack??=reason ?? 'approach'; return stop.call(this,reason); };
+      sailQA.PassagePilot.start();
+      for (;sailQA.PassagePilot.target && seconds<3600;seconds+=.05) {
+        sailQA.step(.05,0); grounded ||= sailQA.Boat.ground>0;
+      }
+      return {berth:sailQA.harbourAt()?.id,handedBack,grounded,seconds:Math.round(seconds)};
+    });
+    assert.ok(home.berth==='home' && !home.grounded && /起航港/.test(home.handedBack),JSON.stringify(home));
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify(home));
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

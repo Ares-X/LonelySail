@@ -31,7 +31,7 @@ async function sail(page,destination) {
     await page.locator('#chart-open').click();
     await page.locator('#passage-start').click();
   }
-  for (let batch=0;batch<80;batch++) {
+  for (let batch=0;batch<40;batch++) {
     const reached=await page.evaluate(id=>{
       const cargo=sailQA.Freight.current(), clock=sailQA.S.simT, elapsed=cargo.elapsed;
       const completed=sailQA.Ledger.state.freight.completed, coins=sailQA.Ledger.state.coins;
@@ -46,9 +46,13 @@ async function sail(page,destination) {
         return slam;
       };
       try {
+        const roadstead=sailQA.byId('southern-approach'), pilot=sailQA.byId('passage-start');
         for (let i=0;i<100 && !arrived;i++) {
           sailQA.advanceFrame(intervals[i%intervals.length]);
           arrived=sailQA.harbourAt()?.id===id;
+          // Across the bay the quay can lie to windward. As a skipper would when the pilot
+          // hands back, stand out to the southern roadstead, then mark the quay again.
+          if (!arrived && !sailQA.PassagePilot.target && !roadstead.hidden) { roadstead.click(); pilot.click(); }
         }
       } finally { sailQA.updateBoat=update; }
       if (Math.abs((sailQA.S.simT-clock)-(cargo.elapsed-elapsed))>1e-6)
@@ -59,7 +63,7 @@ async function sail(page,destination) {
     },destination);
     if (reached) return;
   }
-  throw Error('未能按航标驶抵 '+destination+' · '+await page.locator('#route').innerText()+' · '+await page.evaluate(()=>sailQA.byId('toast').textContent+' '+JSON.stringify([sailQA.Weather.absX()-sailQA.DEPARTURE.x,sailQA.Weather.absZ()-sailQA.DEPARTURE.z].map(Math.round))));
+  throw Error('未能按航标驶抵 '+destination+' · '+await page.locator('#route').innerText());
 }
 async function pierView(page) {
   return page.evaluate(()=>{
