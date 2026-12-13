@@ -624,6 +624,7 @@ const FishingVisual = {
     return b;
   },
   eel(b,back,belly,id){
+    const dorsal=fishBodySilhouette[id]?.eelDorsal;
     const catfish=id==='striped-eel-catfish',dagger=id==='daggertooth-pike-conger';
     const girth=catfish?.055:.041, snout=dagger?.335:.385;
     const flank=mix3(back,belly,.22),web=mix3(back,belly,.42);
@@ -647,11 +648,20 @@ const FishingVisual = {
     b.grid(rows,tints,8);
     // The dorsal and anal membranes taper into the same pointed tail as the body.
     for(const side of [-1,1]){
-      const end=side>0?.27:-.055,root=z=>[0,side*.91*radius(z),z];
-      const rim=z=>[0,side*(.94*radius(z)+.035*smooth(-.505,-.27,z)*(1-smooth(end-.15,end,z))),z];
+      const end=side>0?.27:-.055,limit=side>0?(dorsal?.rearEnd??end):end;
+      const root=z=>[0,side*.91*radius(z),z];
+      const rim=z=>{
+        const rise=.035*smooth(-.505,-.27,z)*(1-smooth(end-.15,end,z));
+        return [0,side*(.94*radius(z)+(limit===end?rise:rise*(1-smooth(limit-.10,limit,z)))),z];
+      };
       for(let j=0;j<32;j++){
         const z=lerp(-.5,end,j/32),next=lerp(-.5,end,(j+1)/32);
-        b.quad(root(z),rim(z),rim(next),root(next),mix3(web,back,.17*(j%2)),2);
+        const c=mix3(web,back,.17*(j%2));
+        if(limit!==end && next>=limit){
+          b.tri(root(z),rim(z),root(limit),c,2);
+          break;
+        }
+        b.quad(root(z),rim(z),rim(next),root(next),c,2);
       }
     }
     for(const side of [-1,1]){
@@ -668,6 +678,13 @@ const FishingVisual = {
       if(catfish)for(let j=0;j<3;j++){
         const p=skin(.43+.012*j,-.004);
         b.cyl(p,[p[0]+side*(.044+.009*j),-.025-.013*j,.42-.025*j],.0018,.0005,5,web,2);
+      }
+    }
+    if(dorsal?.front){
+      const root=z=>[0,.91*radius(z),z],rim=([z,h])=>[0,.94*radius(z)+h,z];
+      for(let i=1;i<dorsal.front.length;i++){
+        const a=dorsal.front[i-1],c=dorsal.front[i];
+        b.quad(root(a[0]),rim(a),rim(c),root(c[0]),web,2);
       }
     }
     return b;
