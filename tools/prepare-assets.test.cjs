@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
+const {execFileSync} = require('node:child_process');
 const {assetReader, prepareAssets, preparedManifest} = require('./prepare-assets.cjs');
 
 const origin = 'https://assets.example.test';
@@ -77,6 +78,26 @@ test('fresh builds fetch only missing release objects, reuse a warm cache and ro
   const readAsset = assetReader(root);
   assert.equal(readAsset('assets/props/one.glb').toString(), 'one');
   assert.throws(() => readAsset(stale), /Unpinned formal asset/);
+});
+
+test('a fresh worktree restores from the clone-wide cache without the network', async t => {
+  const root = rootFor(t);
+  const git = (...args) => execFileSync('git', args, {cwd:root, stdio:'ignore'});
+  git('init', '-q');
+  const assets = {'assets/catalog.json':'[]', 'assets/props/one.glb':'one'};
+  const first = release(root, assets);
+  git('add', 'assets.lock.json');
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-qm', 'lock');
+  await prepareAssets(root, first.fetchAsset);
+  assert.equal(fs.existsSync(path.join(root, '.cache')), false);
+
+  const worktree = path.join(root, 'fresh');
+  git('worktree', 'add', '-q', '--detach', worktree);
+  first.requests.length = 0;
+  const fresh = await prepareAssets(worktree, first.fetchAsset);
+  assert.deepEqual(first.requests, []);
+  assert.equal(fresh.cacheHits, 2);
+  assert.deepEqual(preparedManifest(worktree), first.files);
 });
 
 test('tampered manifest or object cannot hydrate unverified bytes', async t => {
