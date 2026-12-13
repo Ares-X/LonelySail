@@ -1097,13 +1097,18 @@ const Fishing = {
         }
       }
     }
-    this.message=this.assistSlipping?'卷线器已松开，等竿身回弹再收线。':this.tension>.82?(this.rodLift>.24?'线吃紧了，落竿松手让线！':'竿尖压低，松手让线！'):
-      this.slack>1.6?'线肚松了，按住收紧。':this.fightCue()?.text || (liftStep<-.002?'竿尖正在落下，按住收回余线。':
-      this.rodLift>.5?'竿已抬高，落竿时收线。':this.tension<.24?'线肚松了，按住收紧。':'鱼在回头，可抬竿牵鱼。');
+    this.message=this.assistSlipping?'卷线器已松开，等竿身回弹再收线。':this.fightTensionHint ||
+      (this.slack>1.6?'线肚松了，按住收紧。':this.fightCue()?.text || (liftStep<-.002?'竿尖正在落下，按住收回余线。':
+      this.rodLift>.5?'竿已抬高，落竿时收线。':this.tension<.24?'线肚松了，按住收紧。':'鱼在回头，可抬竿牵鱼。'));
     if (r) {
       this.checkNetContact(r,dt);
       this.message=this.railMessage(r);
     }
+  },
+  get fightTensionHint() {
+    if (this.phase!=='fight' || this.rail || this.assistSlipping || this.tension<=.82) return '';
+    if (!this.held) return this.rodLift>.24 ? '压低竿尖，继续让线。' : '张力仍高，继续让线。';
+    return this.rodLift>.24 ? '线吃紧了，落竿松手让线！' : '竿尖压低，松手让线！';
   },
   get landingReach() {
     const fish=this.catchFish;
