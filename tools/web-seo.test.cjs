@@ -6,6 +6,7 @@ const {renderBuild} = require('./build-game.cjs');
 
 const homepage = 'https://lonelysail.app/';
 const {websiteFiles, ostCovers, ostAudio} = require('./build-website.cjs');
+const {locales} = require('./website-locales.cjs');
 const wiki = 'https://wiki.lonelysail.app/';
 
 function checkSharing(files, file, canonical, cover) {
@@ -47,7 +48,7 @@ test('all public and preview language pages share canonical localized cards and 
     const files = websiteFiles(preview);
     const urls = [];
     for (const [prefix,lang] of [['','zh-CN'],['en/','en'],['ja/','ja']]) {
-      for (const slug of ['', 'guide/', 'journal/', 'changelog/', 'roadmap/', 'ost/']) {
+      for (const slug of Object.keys(locales[0].pages).map(page => page && page + '/')) {
         const canonical = wiki + prefix + slug;
         urls.push(canonical);
         const path = (preview ? 'discover/' : '') + prefix + slug + 'index.html';
