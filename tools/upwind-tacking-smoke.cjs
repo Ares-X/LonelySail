@@ -2,6 +2,7 @@
 // through the ordinary tiller input on a flat sea in a steady breeze. Fore-and-aft
 // rigs tack; square rigs wear. The passage pilot then beats toward a mark dead to
 // windward in open water and must hold the close-hauled track its laylines are drawn on.
+// In the channel west of Star Tide the largest ship must find water to wear in.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
@@ -122,6 +123,34 @@ function pilotBeat(page) {
   });
 }
 
+// The channel west of Star Tide, where the ocean circuit was handed back short of
+// a change of tack: the turning point lay closer to the shoal than the pilot's own
+// look-ahead. A light southerly, the hull already standing in toward that shore.
+function narrowWater(page) {
+  return page.evaluate(() => {
+    const {Boat, Waves, Weather, S, PassagePilot, Chart, Islands} = sailQA;
+    const x = Weather.absX(), z = Weather.absZ();
+    sailQA.returnToVoyage({...sailQA.voyagePosition(), x: x - 13352, z: z - 2905, heading: -308 * Math.PI / 180, u: 1.7, v: 0, area: 1, autoTrim: true});
+    Islands.timer = 0; Islands.update(0);
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
+    Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 5; S.gust.k = 1; S.gust.dir = 0; };
+    Waves.setSea();
+    Waves.stormEncounter = () => null; // A calm sea: no crest takes the helm back.
+    PassagePilot.departureHeading = null;
+    Chart.select(Chart.places.find(place => place.id === 'rose-swell'));
+    PassagePilot.start();
+    let seconds = 0, grounded = 0, shallowest = Infinity;
+    for (; seconds < 600 && PassagePilot.target; seconds += 1 / 30) {
+      sailQA.step(1 / 30);
+      if (Boat.ground > 0) grounded++;
+      shallowest = Math.min(shallowest, -Islands.chartDepth(Weather.absX(), Weather.absZ()));
+    }
+    return {steering: !!PassagePilot.target, seconds: Math.round(seconds), grounded, shallowest,
+      handedBack: document.querySelector('#toast')?.textContent.trim()};
+  });
+}
+
 async function main() {
   const browser = await launchBrowser();
   const errors = [];
@@ -149,9 +178,17 @@ async function main() {
       assert.ok(pilot.steering && pilot.mode === 'tack' && Math.abs(pilot.track - pilot.laylineAngle) < .1,
         ship + ' under the passage pilot holds its plotted close-hauled track: ' + JSON.stringify(pilot));
       assert.ok(pilot.vmg > .3, ship + ' gains ground to windward under the pilot: ' + JSON.stringify(pilot));
+      if (ship === 'black-pearl') {
+        await page.goto(url + '&scene=star-tide');
+        await waitForVoyageFrame(page);
+        await page.waitForFunction(() => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === 'black-pearl');
+        const channel = await narrowWater(page);
+        console.log(JSON.stringify(channel));
+        assert.ok(channel.steering && !channel.grounded, 'the pilot works the channel without handing back the helm: ' + JSON.stringify(channel));
+      }
     }
     assert.deepEqual(errors, []);
-    console.log('Every hull recovers from head to wind and works to windward, tacking or wearing, by hand and under the passage pilot');
+    console.log('Every hull recovers from head to wind and works to windward, tacking or wearing, by hand and under the passage pilot, the largest ship through the Star Tide channel');
   } finally { await browser.close(); }
 }
 
