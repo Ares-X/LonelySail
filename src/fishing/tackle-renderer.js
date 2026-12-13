@@ -16,6 +16,7 @@ import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { buildFightingWhiting, landedSilverProfiles } from './sand-whiting-visual.js';
 import { landedFishFor, landedFishMesh } from './landed-fish-models.js';
+import { appendFinFilament } from './fish-fin-filament.js';
 import { MirrorView } from '../render/mirror-target.js';
 import { FLOAT_HOOK_DROP, FLOAT_TRIM } from './grounds-and-gear.js';
 import { Fishing } from './angling.js';
@@ -593,6 +594,16 @@ const FishingVisual = {
       disc(.019,[.20,.166,.068],.0039);
       disc(.0145,[.004,.009,.010],.0048);
       disc(.0028,[.50,.59,.58],.0058,.005,.004);
+    }
+    if(silhouette?.chinBarbels){
+      const {ring,splay,curve,radius}=silhouette.chinBarbels;
+      for(const side of [-1,1]){
+        // These are the actual paired shell vertices one ring point from the underside.
+        const root=rows[ring][side<0?13:11],points=[root];
+        appendFinFilament(0,root,{curve,radius},false,
+          (p,t)=>points.push([p[0]+side*splay*t,p[1],p[2]])-1,
+          (a,c,d)=>b.tri(points[a],points[c],points[d],belly,1));
+      }
     }
     // Recorded length includes the bill. Centre the finished animal and keep metre scale at the net.
     if(billed||shape==='needle'){

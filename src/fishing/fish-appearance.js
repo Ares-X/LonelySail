@@ -40,8 +40,12 @@ export const stockFirstDorsalMark={
   'grey-gurnard':{colour:'#252829',station:.54,span:.20,height:.061,width:.031,gain:.86},
 };
 
-// Render-only upper body depth by the existing longitudinal station order.
+const goatfishChin={curve:[[-.030,-.048],[-.061,-.139]],radius:.0044,splay:.019};
+
+// Render-only silhouette by the existing longitudinal station order.
 export const fishBodySilhouette={
+  'japanese-goatfish':{chinBarbels:{...goatfishChin,ring:8}},
+  'striped-goatfish':{chinBarbels:{...goatfishChin,ring:9}},
   // Sardine: one midbody dorsal and a short aft anal, sampled from the landing profile.
   // Match the stock 36-face budget so the following attached parts keep their offsets.
   sardine:{
