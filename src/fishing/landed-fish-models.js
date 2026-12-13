@@ -8,7 +8,7 @@ import { buildLandedRibbon, landedRibbonProfiles } from './landed-ribbon-visual.
 import { buildLandedFlatfish, landedFlatfishProfiles } from './landed-flatfish-visual.js';
 import { buildLandedTuna, landedTunaProfiles } from './landed-tuna-visual.js';
 import { buildLandedTrigger,landedTriggerProfiles } from './landed-trigger-visual.js';
-import { buildLandedRockfish, landedGrouperProfiles, landedRockfishProfiles, landedSnapperProfiles } from './landed-rockfish-visual.js';
+import { buildLandedRockfish, landedGrouperProfiles, landedGruntProfiles, landedRockfishProfiles, landedSnapperProfiles } from './landed-rockfish-visual.js';
 import { buildLandedGurnard, landedGurnardProfiles } from './landed-gurnard-visual.js';
 
 // Match actual species IDs, not their gameplay template. Adding a member of a
@@ -32,6 +32,7 @@ for(const [profiles,build] of [
   [landedRockfishProfiles,buildLandedRockfish],
   [landedGrouperProfiles,buildLandedRockfish],
   [landedSnapperProfiles,buildLandedRockfish],
+  [landedGruntProfiles,buildLandedRockfish],
   [landedGurnardProfiles,buildLandedGurnard],
 ]){
   for(const [id,profile] of Object.entries(profiles))landed.set(id,{id,profile,build,meshes:[],warming:false});

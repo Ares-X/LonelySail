@@ -470,7 +470,9 @@ const FishingVisual = {
     }else if(shape==='grouper'||shape==='bass'){
       stations[7]=[.375,.78,.72];stations[8]=[.438,.54,.52];stations[9]=[.478,.33,.30];
     }
-    const dorsalDepth=fishBodySilhouette[species.id]?.upperDepth;
+    const silhouette=fishBodySilhouette[species.id],dorsalDepth=silhouette?.upperDepth;
+    const {rearGirth,medianFins,finletRows}=silhouette??{};
+    if(rearGirth)for(const [i,gain] of rearGirth.entries())stations[i][1]*=gain;
     const center=z=>(shape==='mahi'?.034:.014)*Math.sin((z+.345)/.84*Math.PI)+.008*(1-z);
     const section=(z,side,h)=>{
       let i=1;while(i<stations.length-1 && stations[i][0]<z)i++;
@@ -600,6 +602,13 @@ const FishingVisual = {
         b.quad(r,tip,rib,next,mix3(finColor,back,.50),2);
         b.quad(next,rib,end,root(c+.0005),finColor,2);
       }
+    }else if(medianFins){
+      for(const [side,centre,rim] of medianFins){
+        const edge=(z,h)=>{
+          const p=section(z,1,side);p[1]+=side*h;return p;
+        };
+        fin(edge(centre,-.006),rim.map(([z,h])=>edge(z,h)),finColor);
+      }
     }else{
       const spiny=['bass','grouper','bream'].includes(shape);
       const border=[dorsal(.155,-.009)];
@@ -611,7 +620,20 @@ const FishingVisual = {
       fin(dorsal(.0,-.023),border,finColor);
       fin(dorsal(-.167,-.01),[dorsal(-.112,0),dorsal(-.127,.045),dorsal(-.181,.031),dorsal(-.224,-.004)],finColor);
     }
-    for(let i=0;i<appearance.finlets;i++){
+    if(finletRows){
+      for(const [side,start] of finletRows)for(let i=0;i<5;i++){
+        const z=start-i*.028,up=.023-i*.0025;
+        const root=u=>{
+          const p=section(u,1,side);p[1]-=.004*side;return p;
+        };
+        const a=root(z),end=root(z-.016),tip=section(z-.008,1,side);
+        tip[1]+=side*up;
+        const emit=(p,q,r)=>b.tri(p,side>0?q:r,side>0?r:q,rayColor,2);
+        if(i<2){
+          const mid=mix3(a,end,.5);emit(a,tip,mid);emit(mid,tip,end);
+        }else emit(a,tip,end);
+      }
+    }else for(let i=0;i<appearance.finlets;i++){
       const z=-.21-i*.029;fin(dorsal(z,-.003),[dorsal(z+.016,0),dorsal(z,.018),dorsal(z-.017,0)],rayColor);
     }
     function outside(p,side,amount=.002){return [p[0]+side*amount,p[1],p[2]];}

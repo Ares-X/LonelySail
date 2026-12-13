@@ -83,9 +83,26 @@ const bandedNeedlefish=Object.freeze({
   [.011,-.013,-.042],[.004,-.008,-.017]],
 });
 
+// Six separated leaflets per row, all built by the existing median-fin strip.
+// Three nominal subdivisions give the coarse strip a true midpoint.
+const finlets=(name,first,side)=>Array.from({length:6},(_,index)=>{
+ const u=first+.0235*index, h=.0165-.0015*index;
+ return [name+' '+(index+1),u,u+.012,side,
+  [[0,0],[.27,h*.80],[.50,h],[.78,h*.45],[1,0]],3,undefined,.0035];
+});
+
+// Short-jawed needle-form animals share the same closed jaw topology. Six
+// control points (profile plane -> outboard -> profile plane) become ten.
+function shortNeedleProfile({jawHalf,median,finletPair,...body}){
+ const reverse=jawHalf.slice(1,-1).reverse().map(([x,y,z])=>[-x,y,z]);
+ const rear=finletPair ? [...finlets('Dorsal finlet',finletPair[0],1),
+                         ...finlets('Anal finlet',finletPair[1],-1)] : [];
+ return Object.freeze({...body,jawOutline:[...jawHalf,...reverse],slots:[...median,...rear]});
+}
+
 // The two remaining stock needle IDs are not long-billed fish. Keep
 // their short real jaws, contrasting median fins and the same TL contract.
-const sandLance=Object.freeze({
+const sandLance=shortNeedleProfile({
  activeAxial:'hooked-float',origin:[0,.003,.494],snout:[0,.012,.492],jawPivot:[0,-.005,.415],caudalPivot:[0,0,-.430],
  tailName:'Deep-fork sand lance tail',eye:[.088,1.11,.0107,.0107],
  pectoralSeat:[.175,1.78],
@@ -103,10 +120,9 @@ const sandLance=Object.freeze({
   [.935,.0041,.0109,.0090,0],
  ],
  jawInner:[[0,-.0038,.471],[0,-.014,.437],.029,.063],
- jawOutline:[[0,-.0045,.500],[.0036,-.004,.485],[.0069,-.0076,.461],[.0113,-.012,.438],
-  [.0132,-.013,.413],[0,-.007,.411],[-.0132,-.013,.413],
-  [-.0113,-.012,.438],[-.0069,-.0076,.461],[-.0036,-.004,.485]],
- slots:[
+ jawHalf:[[0,-.0045,.500],[.0036,-.004,.485],[.0069,-.0076,.461],[.0113,-.012,.438],
+  [.0132,-.013,.413],[0,-.007,.411]],
+ median:[
   ['Long continuous soft dorsal',.236,.901,1,
    [[0,0],[.082,.018],[.27,.018],[.58,.015],[.83,.013],[.96,.004],[1,0]],55,undefined,.009],
   ['Long continuous soft anal',.602,.906,-1,
@@ -118,15 +134,7 @@ const sandLance=Object.freeze({
   [.020,-.028,-.064],[.013,-.024,-.054],[.006,-.014,-.031],[.003,-.008,-.014]],
 });
 
-// Six separated leaflets per row, all built by the existing median-fin strip.
-// Three nominal subdivisions give the coarse strip a true midpoint.
-const finlets=(name,first,side)=>Array.from({length:6},(_,index)=>{
- const u=first+.0235*index, h=.0165-.0015*index;
- return [name+' '+(index+1),u,u+.012,side,
-  [[0,0],[.27,h*.80],[.50,h],[.78,h*.45],[1,0]],3,undefined,.0035];
-});
-
-const pacificSaury=Object.freeze({
+const pacificSaury=shortNeedleProfile({
  origin:[0,.003,.478],jawPivot:[0,-.017,.373],caudalPivot:[0,-.002,-.420],
  tailName:'Symmetric deeply forked saury tail',eye:[.120,1.15,.0140,.0130],
  pectoralSeat:[.205,1.76],pelvicSeat:[.507,2.56],
@@ -143,14 +151,13 @@ const pacificSaury=Object.freeze({
   [.938,.006,.011,.010,-.002],
  ],
  jawInner:[[0,-.006,.449],[0,-.020,.419],.051,.081],
- jawOutline:[[0,-.006,.500],[.005,-.009,.481],[.010,-.012,.461],[.016,-.017,.436],
-  [.018,-.023,.406],[0,-.025,.373],[-.018,-.023,.406],
-  [-.016,-.017,.436],[-.010,-.012,.461],[-.005,-.009,.481]],
- slots:[
+ jawHalf:[[0,-.006,.500],[.005,-.009,.481],[.010,-.012,.461],[.016,-.017,.436],
+  [.018,-.023,.406],[0,-.025,.373]],
+ median:[
   ['Short rear dorsal',.702,.795,1,[[0,0],[.12,.034],[.29,.027],[.51,.016],[.81,.007],[1,.001]],11],
   ['Short rear anal',.670,.777,-1,[[0,0],[.13,.031],[.30,.028],[.54,.015],[.84,.005],[1,.001]],14],
-  ...finlets('Dorsal finlet',.805,1),...finlets('Anal finlet',.790,-1),
  ],
+ finletPair:[.805,.790],
  tailRim:[[0,.011,-.419],[0,.047,-.506],[0,.073,-.565],[0,.048,-.548],[0,.022,-.512],[0,-.002,-.500],
   [0,-.026,-.512],[0,-.052,-.548],[0,-.077,-.565],[0,-.051,-.506],[0,-.013,-.419]],
  pectoral:[[.003,.002,-.010],[.013,.004,-.034],[.023,-.002,-.055],
