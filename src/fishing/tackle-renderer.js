@@ -47,7 +47,8 @@ function useActiveAxial(recipe,method,hooked=false) {
 
 function anchoredFishModel(mesh,mouth,yaw,pitch,roll,length) {
   const model=tackleModel([0,0,0],yaw,pitch,roll,length);
-  const [offset]=readFishMouthPoints(mesh.mouth,model);
+  const {positions,vertices,bodyPlacementVertex=vertices[0]}=mesh.mouth;
+  const offset=readFishSurfacePoint(positions,bodyPlacementVertex,model);
   for(let i=0;i<3;i++)model[12+i]=mouth[i]-offset[i];
   return model;
 }
