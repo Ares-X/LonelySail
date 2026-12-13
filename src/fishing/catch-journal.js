@@ -261,6 +261,19 @@ const FishGuide = {
       if (Activity.fishing!=='off' || byId('fish-book').open) Fishing.readLog();
       if (byId('fish-book').open && !byId('fish-folio').hidden) this.fill();
     });
+    addEventListener('fish-record-discarded',event=>{
+      if (!byId('fish-book').open || byId('fish-folio').hidden) return;
+      if (this.selected?.id===event.detail.id) {
+        const select=byId('fish-specimen'), record=Fishing.records[this.selected.id];
+        if (this.specimen===event.detail.note) select.value='';
+        else {
+          // A surviving specimen can become the record's latest/first/heaviest alias.
+          const key=['latest','first','heaviest'].find(key=>record?.[key] && record[key]===this.specimen);
+          if (key) select.value=key;
+        }
+      }
+      this.fill();
+    });
     window.addEventListener('storage',e=>{
       if (e.key!==null && e.key!==this.targetKey && !e.key.startsWith(Fishing.logPrefix)) return;
       if (e.key!==this.targetKey) Fishing.readLog();
@@ -379,10 +392,15 @@ const FishGuide = {
     byId('fish-folio').dataset.page='detail'; this.selected=fish; this.detail(); detail.scrollTop=0;
     if (matchMedia('(max-width:680px)').matches) byId('fish-name').focus({preventScroll:true});
   },
+  currentSpecimen(species) {
+    const fish=Activity.fishing==='landed' ? Fishing.catchFish : null;
+    return fish?.species===species ? fish : null;
+  },
   paint() {
     const plate=byId('fish-plate');
     if (this.selected && plate.clientWidth && byId('fish-book').open && !byId('fish-folio').hidden) {
-      drawFishPlate(plate,this.selected,!!Fishing.records[this.selected.id],specimenVisualSeed(this.specimen));
+      const known=!!Fishing.records[this.selected.id] || !!this.currentSpecimen(this.selected);
+      drawFishPlate(plate,this.selected,known,specimenVisualSeed(this.specimen));
     }
   },
   chooseSpecimen(record) {
@@ -396,8 +414,8 @@ const FishGuide = {
       else choices.push({key,label,note});
     }
     let preferred=choices.find(c=>c.note===(record?.latest || record?.heaviest || record?.first));
-    const landed=Activity.fishing==='landed' && Fishing.catchFish;
-    if (landed && landed.species===this.selected) {
+    const landed=this.currentSpecimen(this.selected);
+    if (landed) {
       const seed=specimenVisualSeed(landed);
       const saved=choices.find(c=>specimenVisualSeed(c.note)===seed && c.note.weight===landed.weight &&
         c.note.length===landed.length && c.note.ground===landed.bite.ground && c.note.hour===landed.bite.hour);
@@ -503,8 +521,9 @@ const FishGuide = {
     const r=Fishing.records[f.id], found=!!r, home=this.pageGround(f), filter=byId('fish-waters').value;
     const pinned=this.target===f && (!filter || this.targetGround===filter);
     el.dataset.unlocked=String(found);
-    byId('fish-name').textContent=f.name; byId('fish-seal').textContent=found?'已入册':'待发现';
-    byId('fish-plate').setAttribute('aria-label',f.name+(found?'的彩色标本图':'的待发现轮廓'));
+    const preview=!found && this.currentSpecimen(f);
+    byId('fish-name').textContent=f.name; byId('fish-seal').textContent=found?'已入册':preview?'本次鱼获':'待发现';
+    byId('fish-plate').setAttribute('aria-label',f.name+(found || preview?'的彩色标本图':'的待发现轮廓'));
     const specimen=this.chooseSpecimen(r), sample=specimen?.note;
     byId('fish-caption').textContent=sample?specimen.label+' · '+fishingGrounds[sample.ground].name+
       ' · '+Math.round(sample.length*100)+' 厘米 · '+FishingHUD.weight(sample.weight):fishingRarities[f.rarity]+' · '+fishingGrounds[home].name;
@@ -531,7 +550,7 @@ const FishGuide = {
       add('渔人线索',f.habitat+'。');
       const when=fishingPeriods[f.periods[0]], sky=fishingWeathers[f.weather[0]], bait=baits[0];
       add('试钓一竿',sky+'的'+when+'，'+(bait.method==='lure'?'抛':'挂')+bait.name+'试试。');
-      note.textContent='把鱼遛到船边，便能为这一页补上色彩和首获笔记。';
+      note.textContent=preview?'鱼获尚未入册。':'把鱼遛到船边，便能为这一页补上色彩和首获笔记。';
     }
     add('觅食水层',fishingLayers[f.layer || 'midwater']);
     if (f.substrate) {

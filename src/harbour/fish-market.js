@@ -37,7 +37,16 @@ const FishMarket = {
         if (draft.archiveId!==slip.archiveId) return;
         this.credit(draft.fishMarket,slip,draft.navigation);
         if (log) VoyageLog.merge(draft.logbook,log);
-      },()=>Fishing.pendingNotes.delete(key));
+      },()=>Fishing.pendingNotes.delete(key)).catch(error=>{
+        // This route has no recoverable delivery slip. Remove just its optimistic record.
+        const discarded=Fishing.pendingNotes.get(key);
+        if (discarded) {
+          Fishing.pendingNotes.delete(key);
+          Fishing.readLog();
+          dispatchEvent(new CustomEvent('fish-record-discarded',{detail:discarded}));
+        }
+        throw error;
+      });
     }
     return Ledger.ready.then(()=>this.settle([key]));
   },
