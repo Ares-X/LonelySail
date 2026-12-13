@@ -304,7 +304,7 @@ const Fishing = {
   },
   feedingSchool(pool) {
     const school=this.school, eats=s=>pool.includes(s.species) || pool.includes(s.predator);
-    if (!school || eats(school)) return school;
+    if (!school || (eats(school) && this.nearness(school)>0)) return school;
     const {x,z}=this.target;
     // An adjacent school can feed without moving the physical target or its disturbance.
     return this.closestSchool(x,z,s=>eats(s) && this.nearness(s)>0);
