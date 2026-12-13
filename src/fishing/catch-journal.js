@@ -751,7 +751,7 @@ function fishingWaterMessage() {
 }
 
 const FishingHUD = {
-  phase: 'off', timer: 0, pointer: null, sideKeys:new Set(),
+  phase: 'off', timer: 0, pointer: null, releaseTap:null, sideKeys:new Set(),
   get canAdjustReelSpeed() { return fishingDisplayPhase(Activity.fishing)==='retrieve'; },
   sideKey(code,down) {
     if (down) this.sideKeys.add(code); else this.sideKeys.delete(code);
@@ -816,14 +816,27 @@ const FishingHUD = {
         if (Activity.fishing==='fight' && e.pointerType==='touch' && !e.isPrimary) { e.preventDefault(); moveRod(); }
       };
     }
+    const outsideTap=(e,tap)=>Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10;
     action.onpointerdown = e => {
-      if ((!e.isPrimary && !(e.pointerType==='touch' && Activity.fishing==='fight')) || e.button!==0 || this.pointer!==null || Fishing.held) return;
+      if (e.button!==0 || this.pointer!==null || Fishing.held) return;
+      const secondary=e.pointerType==='touch' && !e.isPrimary;
+      const releaseTap=secondary && Activity.fishing==='landed' && Fishing.alongside(Fishing.catchFish);
+      if (!e.isPrimary && !(secondary && (Activity.fishing==='fight' || releaseTap))) return;
       e.preventDefault(); action.focus(); action.setPointerCapture(e.pointerId);
       this.pointer = e.pointerId;
-      Fishing.actionDown(); this.update(0);
+      if (releaseTap) this.releaseTap={fish:Fishing.catchFish,x:e.clientX,y:e.clientY};
+      else Fishing.actionDown();
+      this.update(0);
+    };
+    action.onpointermove = e => {
+      if (e.pointerId===this.pointer && this.releaseTap && outsideTap(e,this.releaseTap)) this.releaseTap=null;
     };
     action.onlostpointercapture = action.onpointercancel = action.onpointerup = e => {
-      if (e.pointerId === this.pointer) this.release(e.type==='pointerup');
+      if (e.pointerId!==this.pointer) return;
+      const tap=this.releaseTap, up=e.type==='pointerup';
+      if (tap && up && !outsideTap(e,tap) && Activity.fishing==='landed' &&
+          Fishing.catchFish===tap.fish && action.contains(document.elementFromPoint(e.clientX,e.clientY))) Fishing.actionDown();
+      this.release(up);
     };
     // Keyboard Enter and assistive technology can activate without a pointer.
     action.onkeydown = e => {
@@ -857,7 +870,7 @@ const FishingHUD = {
   },
   release(playerRelease=false) {
     if (this.pointer === null) return;
-    this.pointer = null; Fishing.actionUp(playerRelease); this.update(0);
+    this.pointer = this.releaseTap = null; Fishing.actionUp(playerRelease); this.update(0);
   },
   closeBook() {
     byId('fish-book').close();
