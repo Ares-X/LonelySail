@@ -17,7 +17,11 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
   await snap('船主带路');
   await page.locator('#fog-glance').click();
 
-  // Stop to fish rather than following. She should wait even if the chart is closed.
+  // Stop to fish rather than following: take in the sail, then put out a line.
+  // She should wait even if the chart is closed.
+  await page.keyboard.down('s');
+  await page.evaluate(()=>{for (let i=0;i<200 && sailQA.Boat.area>0;i++) sailQA.step(.05,0);});
+  await page.keyboard.up('s');
   await page.keyboard.press('f');
   const stopped=await page.evaluate(()=>{
     for (let i=0;i<3600 && !sailQA.FogVoyage.live.crew.hoveTo;i++) sailQA.step(.05,0);
@@ -27,7 +31,8 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
     for (let i=0;i<140;i++) sailQA.step(.05,0);
     return {waiting:crew.hoveTo,moved:Math.hypot(crew.x-before.x,crew.z-before.z),gap:sailQA.FogVoyage.range(crew)};
   });
-  assert.ok(stopped.waiting && stopped.moved<.02 && stopped.gap>60,JSON.stringify(stopped));
+  // A furled boat still drifts; she lies to until it closes within 39 m.
+  assert.ok(stopped.waiting && stopped.moved<.02 && stopped.gap>39,JSON.stringify(stopped));
   await page.keyboard.press('f'); await page.evaluate(()=>sailQA.FogVoyage.hud());
   await action('regroup');
   assert.equal(await page.evaluate(()=>sailQA.Chart.target?.id),'crew-regroup');
@@ -100,6 +105,10 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
   assert.equal(received.archived,scene.log);
   if(route==='outer') {
     assert.deepEqual([received.phase,received.bait,received.ground],['ready',scene.bait,'offshore']);
+    // The diagnostic build's test buoy lies on this water; read past its note as a player would.
+    const story=page.locator('#story-dialogue:popover-open #story-skip');
+    while (await page.waitForFunction(()=>sailQA.StoryRunner.idle || !!document.querySelector('#story-dialogue:popover-open'))
+      && await story.isVisible()) await story.click();
     await page.locator('#fish-action').click();
     await page.waitForFunction(()=>sailQA.Fishing.phase==='cast' && !sailQA.Fishing.pendingCast);
     assert.equal(await page.evaluate(bait=>sailQA.Ledger.state.fishMarket.bait[bait],scene.bait),scene.stock+2);
