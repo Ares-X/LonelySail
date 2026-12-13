@@ -427,13 +427,27 @@ const Fishing = {
   requestCast() {
     if (this.pendingCast) return;
     this.castError='';
-    const bait=this.bait, angle=FishingStation.bearing, range=this.plannedRange;
-    const attempt={angle,range,startLoad:this.castLoad,quick:!this.measuringCast,point:this.castPoint(FishingStation.origin,angle,range)};
+    const bait=this.bait, origin=FishingStation.origin, angle=FishingStation.bearing, range=this.plannedRange;
+    const neutral=angle+FishingStation.aim;
+    const attempt={angle,range,startLoad:this.castLoad,quick:!this.measuringCast,point:this.castPoint(origin,angle,range)};
     if (bait.method==='lure') { this.beginCast(attempt); return; }
     this.pendingCast=attempt;
     Ledger.change(draft=>{
       if (this.pendingCast!==attempt || this.phase!=='ready' || this.bait!==bait) throw new Error('抛竿已取消。');
       if (!draft.fishMarket.bait[bait.id]) throw new Error(bait.name+'已用尽。可换路亚，或到港口补充真饵。');
+      const from=FishingStation.origin, heading=FishingStation.bearing+FishingStation.aim;
+      if (from.x!==origin.x || from.z!==origin.z || angWrap(heading-neutral)!==0) {
+        const dx=attempt.point.x-from.x, dz=attempt.point.z-from.z;
+        const metres=Math.round(Math.hypot(dx,dz));
+        const initialCourse=Math.atan2(attempt.point.x-origin.x,attempt.point.z-origin.z);
+        // Keep the accepted wind offset, and turn only as much as the fixed point moved off the working bearing.
+        const direction=angle+angWrap(Math.atan2(dx,dz)-initialCourse);
+        const aim=angWrap(heading-direction), limit=FishingStation.aimLimit;
+        // The hull transform is Float32; do not reject the edge for round-off.
+        if (metres<5 || metres>this.rod.range || Math.abs(aim)>limit+2**-20)
+          throw new Error('船偏了，原落点已够不到。这次没有用饵。');
+        attempt.angle=heading-clamp(aim,-limit,limit);
+      }
       // The accepted throw and its debit start together. While the store commits,
       // the line may fly but the hook cannot start fishing.
       draft.fishMarket.bait[bait.id]--;
