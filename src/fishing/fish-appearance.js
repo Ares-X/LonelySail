@@ -15,7 +15,7 @@ export const sparidPaint={
 };
 // Red form is Lepidotrigla-inspired, not a species claim; neither fish has a blue fringe.
 export const gurnardPectoral={
-  'striped-goatfish':{root:'#76664c',web:'#a09174',lower:'#b4aa8d',stockFan:true},
+  'striped-goatfish':{root:'#76664c',web:'#a09174',lower:'#b4aa8d',stockFan:true,freeRays:0},
   gurnard:{root:'#844c41',web:'#a96554',lower:'#c2a18a',stockFan:true},
   'grey-gurnard':{root:'#625d50',web:'#746f62',lower:'#9c927c',stockFan:true},
   'bartail-flathead':{root:'#685b42',web:'#806747',lower:'#b19468',stockFan:true,freeRays:0},
