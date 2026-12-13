@@ -987,7 +987,7 @@ const FishingHUD = {
     byId('fish-message').textContent = S.clockSlowed ? message+' 帧率过低，动作暂时放慢。' : message;
     byId('fish-sound-row').hidden=!ready;
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
-    const sounded=ready && FishingLead.readingAt(Fishing.castPoint()), note=byId('fish-sound-note');
+    const sounded=ready && FishingLead.readingAt(Fishing.pendingCast?.point ?? Fishing.castPoint()), note=byId('fish-sound-note');
     note.hidden=!sounded;
     if (sounded) {
       const retained=sounded===FishingLead.retainedMark;
