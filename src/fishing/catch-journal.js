@@ -446,7 +446,7 @@ const FishGuide = {
     }
     const choice=this.preparation(f);
     if (Activity.fishing==='ready' && Fishing.wideHookBlocks(f,f.length[1],choice?.method ?? Fishing.method)) {
-      add('当前鱼钩','这种鱼的大个体也吞不下宽门钩。想钓它，请在钓具里换成标准钩。');
+      add(Fishing.usesWideHook()?'当前鱼钩':'改用真饵后','这种鱼的大个体也吞不下宽门钩。想钓它，请在钓具里换成标准钩。');
     }
     facts.replaceChildren(rows);
     const track=byId('fish-track'); track.textContent=pinned?'取消追钓':this.bestFor(f,filter)?'挑战最重纪录':'追第一尾'; track.setAttribute('aria-pressed',String(pinned));
