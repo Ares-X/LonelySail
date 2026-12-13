@@ -718,7 +718,7 @@ const FishingHUD = {
     };
     // Keyboard Enter and assistive technology can activate without a pointer.
     action.onclick = e => {
-      if (e.detail !== 0 || Fishing.held) return;
+      if (e.detail !== 0 || Fishing.held || (Activity.fishing==='ready' && this.pointer!==null)) return;
       Fishing.actionDown(); Fishing.actionUp(true); this.update(0);
     };
     byId('fish-float-depth').onchange = e => { Fishing.floatSetting=Number(e.target.value); };
