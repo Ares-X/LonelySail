@@ -67,7 +67,7 @@ const FREE_SWIM_EFFORT=.14;
 // Wrist and tip have different response times. Only the simulation clock advances
 // these modes. Reflection, colour and screenshot passes all read the same pose.
 const FishingRodMotion = {
-  handleTurnsPerMetre:1.4, spoolRadius:.043, lureBeat:0,
+  handleTurnsPerMetre:1.4, spoolRadius:.043, lureBeat:0, popperStroke:0, popperReturn:0,
   active:false, pitch:{x:.32,v:0}, yaw:{x:0,v:0}, bend:{x:-.065,v:0}, side:{x:0,v:0},
   pendulum:{x:0,v:0}, sag:.008, drift:0, reelHand:0, blank:new Float32Array(17*3), crank:0, rotor:0, spool:0,
   quiver:{x:0,v:0}, bottomTravel:0, rigSide:0, floatHeave:0, floatLean:0, touchLoaded:false, swimYaw:0, swimPitch:0, lastSwimHeight:0,
@@ -82,7 +82,7 @@ const FishingRodMotion = {
   step(dt) {
     const f=Fishing, phase=f.phase, freeTailRing=this.freeTailRing;
     this.freeTailRing=null;
-    if(phase==='off'){this.active=false;this.freeCaudalSample=null;return}
+    if(phase==='off'){this.active=false;this.freeCaudalSample=null;this.popperReturn=this.popperStroke=0;return}
     const rod=f.rod, station=FishingStation.bearing;
     if(!this.active){
       this.active=true; this.pitch.x=.32; this.yaw.x=station+.105;
@@ -159,6 +159,13 @@ const FishingRodMotion = {
       const sinking=f.baitId==='spoon' && !f.held && f.hookDepth<f.waterColumn-.15;
       this.lureBeat=(this.lureBeat+dt*(cadence*f.windRate+(sinking?2.8:0)))%TAU;
     } else if (phase!=='bite') this.lureBeat=0;
+    if(retrieve && f.baitId==='popper' && f.lureDepth<=.02){
+      // Continue the visible cup and its line together briefly after releasing the crank.
+      // A chasing fish needs the real lure point as soon as it closes its mouth.
+      if(!f.pursuit && !f.held && f.pauseAge===dt && this.lastPhase===phase)this.popperReturn=this.popperStroke;
+      this.popperReturn=Math.max(0,this.popperReturn-9*dt);
+      this.popperStroke=Math.max(f.lureStroke,this.popperReturn);
+    }else this.popperReturn=this.popperStroke=0;
     const wobble=Math.sin(this.lureBeat);
     let lurePull=0;
     if (retrieve) {
@@ -1598,9 +1605,13 @@ const FishingVisual = {
       const a=(inWater||cast?f.angle:FishingStation.bearing)+((m==='retrieve' || m==='bite') && (popper||feather)?Math.PI:0);
       const beat=(m==='retrieve' || m==='bite')?Math.sin(motion.lureBeat):Math.sin(S.t*(jig?4.5:spoon?9.1:12.5));
       const moving=m==='retrieve' && f.held;
-      const dart=moving&&!jig&&!spoon ? (popper?.42*f.lureStroke:feather?.17:.64)*beat : 0;
+      const floatPopper=popper && m==='retrieve' && f.lureDepth<=.02;
+      const stroke=f.lureStroke, visualStroke=floatPopper?motion.popperStroke:stroke;
+      const dart=moving&&!jig&&!spoon ? (popper?.42*visualStroke:feather?.17:.64)*beat :
+        floatPopper ? .42*motion.popperReturn*beat : 0;
+      if(floatPopper)end[1]+=.05*(visualStroke-stroke);
       let pitch=floating?-.065:jig?(moving?-.52:.94):spoon?.24:-.10;
-      if(popper)pitch=m==='ready'? -1.15+.07*beat : .05-.30*f.lureStroke;
+      if(popper)pitch=m==='ready'? -1.15+.07*beat : .05-.30*visualStroke;
       if(feather)pitch=(m==='retrieve' || m==='bite') ? (moving?.33-.93*f.lureStroke:.82) : cast?.26:-1.23+.08*beat;
       const roll=floating?.09*Math.sin(S.t*2.3)+motion.floatLean:
         spoon?(moving?1.65:.8*Math.exp(-pause))*beat:.11*beat;
