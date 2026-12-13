@@ -35,6 +35,7 @@ const keyHelm = {
     return Number(!!(Keys.KeyA || Keys.ArrowLeft)) - Number(!!(Keys.KeyD || Keys.ArrowRight));
   },
   sample(dt) {
+    if (trollingShortcuts.size && !Fishing.towingHelm) releaseTrollingShortcuts();
     const side = this.pressedSide() || this.pending;
     this.pending = 0;
     if (TouchHelm.axis !== null || !side) {
@@ -73,6 +74,14 @@ const keyHalyard = {
 };
 // A shortcut, a focused button and multiple fingers can hold the same order.
 const sailingKeySources = new Map();
+const trollingShortcut=Symbol('trolling helm'), trollingShortcuts=new Set(), retiredTrollingKeys=new Set();
+function releaseTrollingShortcuts() {
+  for (const code of trollingShortcuts) {
+    retiredTrollingKeys.add(code);
+    releaseSailingKey(code,trollingShortcut);
+  }
+  trollingShortcuts.clear();
+}
 function pressSailingKey(code, source='shortcut') {
   if (helmKeys.has(code)) DeckWalk.takeHelm();
   let sources=sailingKeySources.get(code);
@@ -87,9 +96,10 @@ function pressSailingKey(code, source='shortcut') {
   Keys[code] = true;
   const after = keyHelm.pressedSide();
   const sailAfter=keyHalyard.side();
-  if (sailAfter!==sailBefore) keyHalyard.order(sailAfter);
+  // Troll steering is a held order, never a queued command after the angler takes over.
+  if (source!==trollingShortcut && sailAfter!==sailBefore) keyHalyard.order(sailAfter);
   if (after !== before) {
-    keyHelm.pending = after;
+    if (source!==trollingShortcut) keyHelm.pending = after;
     PassagePilot.departureHeading=null;
   }
 }
@@ -99,6 +109,7 @@ function releaseSailingKey(code, source='shortcut', cancelled=false) {
   sailingKeySources.delete(code);
   const rudderBefore=keyHelm.pressedSide(), before=keyHalyard.side();
   Keys[code]=false;
+  if (source===trollingShortcut) return;
   const after=keyHalyard.side();
   // When opposite orders overlap, the last key still held takes the line.
   if (!before && after) keyHalyard.order(after);
@@ -107,7 +118,7 @@ function releaseSailingKey(code, source='shortcut', cancelled=false) {
 }
 function cancelButtonOrder(code, keepPointers=false) {
   for (const source of sailingKeySources.get(code) || []) {
-    if (source==='shortcut' || (keepPointers && typeof source==='number')) continue;
+    if (source==='shortcut' || source===trollingShortcut || (keepPointers && typeof source==='number')) continue;
     releaseSailingKey(code,source,true);
   }
 }
@@ -203,6 +214,7 @@ const TouchHelm = {
 function resetInput() {
   CampShore.resetMovement();
   TouchHelm.release();
+  releaseTrollingShortcuts();
   sailingKeySources.clear(); VoyageSurvival.swimKeys.clear();
   for (const code in Keys) Keys[code] = false;
   keyHelm.side = keyHelm.held = keyHelm.pending = 0;
@@ -216,6 +228,11 @@ function resetInput() {
 }
 function onHelmKeyDown(e) {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
+  if (trollingShortcuts.size && !Fishing.towingHelm) releaseTrollingShortcuts();
+  if (retiredTrollingKeys.has(e.code)) {
+    if (e.repeat) { e.preventDefault(); return; }
+    retiredTrollingKeys.delete(e.code);
+  }
   // A recovered or linked voyage sails as soon as its sea is drawn, while the
   // rest of the startup files may still arrive. Its helm answers from then on.
   const sailingDrawn=underway && bootRoot.hasAttribute('data-scene-presented');
@@ -237,7 +254,8 @@ function onHelmKeyDown(e) {
   if (e.target.isContentEditable || e.target.closest?.('select, textarea, input:not([type=range]):not([type=button]):not([type=checkbox])')) return;
   if (byId('fish-book').open || byId('galley').open) return;
   if (PortOffice.panel.open && byId('chart').open && k !== 'g') return;
-  if (Activity.fishing !== 'off') {
+  const towing=Fishing.towingHelm && helmKeys.has(e.code);
+  if (Activity.fishing !== 'off' && !towing) {
     if (document.querySelector('dialog[open]')) return;
     if (['fish-range','fish-drag'].includes(e.target.id) && e.code.startsWith('Arrow')) return;
     if (k === 'f' || k === 'Escape') {
@@ -288,7 +306,8 @@ function onHelmKeyDown(e) {
   if (helmKeys.has(e.code)) {
     PassagePilot.stop('已接管船舵'); setSail(true);
   }
-  pressSailingKey(e.code);
+  if (towing) trollingShortcuts.add(e.code);
+  pressSailingKey(e.code,towing?trollingShortcut:'shortcut');
   if (e.repeat) return;
   if (k === 'p') { if (Activity.naturalist) Naturalist.capture(); else Naturalist.open(); }
   if (k === 'Escape' && Activity.naturalist) Naturalist.close();
@@ -318,6 +337,8 @@ function onHelmKeyDown(e) {
 function onHelmKeyUp(e) {
   CampShore.releaseKey(e.code);
   if (VoyageSurvival.keyboard(e,false)) return;
+  if (trollingShortcuts.delete(e.code)) releaseSailingKey(e.code,trollingShortcut);
+  retiredTrollingKeys.delete(e.code);
   releaseSailingKey(e.code);
   if (FishingHUD.sideKeys.has(e.code)) FishingHUD.sideKey(e.code,false);
   if (e.code === 'Space' && Activity.fishing !== 'off' && !document.querySelector('dialog[open]')) {
