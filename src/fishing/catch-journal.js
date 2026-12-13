@@ -833,7 +833,9 @@ const FishingHUD = {
           if (!fight) button.removeAttribute('aria-pressed');
         }
       }
-      byId('hud').classList.toggle('fishing-active', active);
+      const hud=byId('hud');
+      hud.classList.toggle('fishing-active', active);
+      if (this.trollTrialButton) hud.classList.toggle('fishing-tow-touch', Fishing.towingHelm);
       const nav = byId('fish-open');
       nav.setAttribute('aria-pressed', String(active)); nav.title = active ? '收竿返航（F）' : '船钓（F）';
       nav.querySelector('.fish-nav-label').textContent = active ? '收竿返航' : '钓鱼';
