@@ -22,8 +22,16 @@ async function advanceTo(page,stage) {
       sailQA.step(1/30);
     }
     sailQA.FishingHUD.update(0);
+    let straightLine;
+    if (goal==='read') {
+      const {FishingLead,FishingRodMotion,FishingStation,Globe}=sailQA;
+      const [x,y,z]=FishingLead.tipPoint(FishingRodMotion.pose());
+      const [gx,gy,gz]=FishingStation.grip;
+      straightLine=Math.hypot(Globe.dx(x-gx),y-gy,z-gz);
+    }
     return {stage:sailQA.FishingLead.stage,phase:sailQA.Fishing.phase,depth:sailQA.FishingLead.depth,
-      message:sailQA.byId('fish-message').textContent,mark:sailQA.FishingLead.marks[0],
+      message:sailQA.byId('fish-message').textContent,reading:sailQA.byId('fish-reading').textContent,
+      straightLine,mark:sailQA.FishingLead.marks[0],
       bed:sailQA.fishingBedAt(sailQA.FishingLead.mark),reach:sailQA.Fishing.bottomReach(sailQA.FishingLead.mark)};
   },stage);
   assert.equal(stage==='ready'?result.phase:result.stage,stage,JSON.stringify(result));
@@ -161,7 +169,8 @@ async function main() {
     assert.deepEqual(await marks(page),[],'新航程从空测点表开始');
     const deep=await sound(page);
     assert.equal(deep.mark.kind,'deep'); assert.match(deep.message,/绳已放尽.*未着底/);
-    assert.match(await page.locator('#fish-sound-note').innerText(),/放线.*仍未触底/);
+    assert.equal(deep.reading,'探深 '+deep.depth.toFixed(1)+' 米 · 线长约 '+deep.straightLine.toFixed(1)+' 米');
+    assert.match(await page.locator('#fish-sound-note').innerText(),/下探.*仍未触底/);
     assert.equal((await marks(page)).length,1);
     assert.deepEqual(await assets(page),before,'测深全程不消耗饵料、不增加鱼舱或图鉴鱼获');
     assert.deepEqual(errors,[]);

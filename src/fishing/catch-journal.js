@@ -525,7 +525,7 @@ const FishingLead={
     return this.marks.find(m=>Math.hypot(Globe.dx(m.x-point.x),m.z-point.z)<1.5);
   },
   describe(m) {
-    return m.kind==='deep'?'放线 '+m.depth.toFixed(1)+' 米仍未触底':m.depth.toFixed(1)+' 米 · '+fishingBedNames[m.kind];
+    return m.kind==='deep'?'下探 '+m.depth.toFixed(1)+' 米仍未触底':m.depth.toFixed(1)+' 米 · '+fishingBedNames[m.kind];
   },
   beginStage(stage,duration) { this.stage=stage; this.elapsed=0; this.duration=duration; },
   start() {
@@ -619,6 +619,14 @@ const FishingLead={
 // Reading a take belongs to the line, float and rod, not a change of HUD state.
 function fishingDisplayPhase(phase) {
   return phase==='bite' ? (Fishing.method==='lure' ? 'retrieve' : 'wait') : phase;
+}
+
+// The simulation budgets straight distance from the grip. Do not label
+// vertical depth or horizontal cast range as the paid-out line.
+function deployedLineLabel(point, y) {
+  const [x,gy,z]=FishingStation.grip;
+  const length=Math.hypot(Globe.dx(point.x-Waves.originX-x),gy-y,point.z-Waves.originZ-z);
+  return '线长约 '+length.toFixed(1)+' 米';
 }
 
 function fishingWaterMessage() {
@@ -880,7 +888,10 @@ const FishingHUD = {
     else if (!ready && !result) {
       reading=Math.round(Fishing.distance)+' 米';
       if (retrieving) reading+=' · '+(Fishing.lureDepth<.05?'表层':'饵深 '+Fishing.lureDepth.toFixed(1)+' 米');
-      if (display==='wait') reading+=' · 钩深 '+Fishing.hookDepth.toFixed(1)+' 米';
+      if (display==='wait') {
+        if (bottom) reading=deployedLineLabel(Fishing.target,Fishing.sinkerY);
+        reading+=' · 钩深 '+Fishing.hookDepth.toFixed(1)+' 米';
+      }
     }
     if (rail) reading='距舷 '+Fishing.distance.toFixed(1)+' 米';
     if (heavy) {
@@ -888,7 +899,14 @@ const FishingHUD = {
       if (Fishing.payoutRate>.16) reading+=' · 泄力出线 '+Fishing.payoutRate.toFixed(1)+' 米/秒';
       else if (Fishing.windRate>.16) reading+=' · 收线 '+Fishing.windRate.toFixed(1)+' 米/秒';
     }
-    if (phase==='sound') reading='放线 '+FishingLead.depth.toFixed(1)+' 米';
+    if (phase==='sound') {
+      const {stage,mark,bedY,depth}=FishingLead;
+      reading='探深 '+depth.toFixed(1)+' 米';
+      if (stage==='drop'||stage==='read') {
+        const y=bedY ?? Waves.height(mark.x-Waves.originX,mark.z-Waves.originZ)-depth;
+        reading+=' · '+deployedLineLabel(mark,y);
+      }
+    }
     byId('fish-reading').textContent=reading;
     const empty=ready && Fishing.outOfBait;
     const message = ready ? Fishing.castError || (Fishing.measuringCast ?
