@@ -37,6 +37,7 @@ test('bird scheduling and soundscape changes exercise actual seabird audio', () 
 
 test('chart style changes exercise entry and chart interaction', () => {
   assert.ok(select(['src/styles/chart.css']).includes('chart-share'));
+  assert.ok(select(['src/navigation/pilotage.js']).includes('upwind-tacking'));
   assert.ok(select(['src/styles/chart.css']).includes('web-entry / offline'));
 });
 
@@ -51,7 +52,7 @@ test('documentation and selector-test edits stay light; all release groups remai
   assert.deepEqual(select(['README.md', 'docs/performance.md', 'AGENTS.md']), []);
   assert.deepEqual(select(['tools/gameplay-selection.test.cjs']), []);
   const release = select([], 'main');
-  assert.equal(release.length, 26);
+  assert.equal(release.length, 27);
   assert.ok(release.includes('wiki'));
   assert.ok(release.includes('web-entry / website'));
   assert.ok(release.includes('local-cache'));

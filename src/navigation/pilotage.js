@@ -8,7 +8,7 @@ import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, courseTo, passageRoom } from './chart.js';
+import { Chart, courseTo, helmRoom, passageRoom } from './chart.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { input, keyHelm, keyHalyard } from '../input/helm.js';
@@ -143,7 +143,13 @@ const SailTrial = {
 
 // The pilot commands the same rudder, sheet and halyards as the helmsman.
 const PassagePilot = {
-  target:null, rate:8, effectiveRate:1, nextFix:0, nextTack:0, heading:0, departureHeading:null, turningOut:false,
+  target:null, rate:8, effectiveRate:1, nextFix:0, nextTack:0, heading:0, steadyCourse:null, turningOut:false,
+  // A scripted departure and an optional tiller hold share one steered course.
+  // Both yield to hand steering, but preferences only govern the player's hold.
+  get departureHeading() { return this.steadyCourse?.heading ?? null; },
+  set departureHeading(heading) {
+    this.steadyCourse = heading === null ? null : { heading, source: 'departure' };
+  },
   init() {
     this.button=byId('passage-start'); this.picker=byId('passage-rate');
     this.helm=byId('passage-helm');
@@ -312,7 +318,7 @@ const PassagePilot = {
       // Check the actual drift direction as well as the drawn route: a hull takes
       // time to answer the helm, and can make sternway during a change of tack.
       const track=Boat.heading+Math.atan2(Boat.v,Boat.u), dx=Math.sin(track), dz=Math.cos(track);
-      const clearance=Math.max(16,Boat.ship.length*1.3,speed*7);
+      const clearance=helmRoom(speed);
       const clear=distance=>Globe.clearLeg(x,z,x+dx*distance,z+dz*distance);
       if(Boat.ground>0 || !clear(clearance)) {this.stop('近岸浅水，请接管船舵');return;}
       if(p.mode==='tack' && S.simT>=this.nextTack && !clear(Math.max(200,speed*65))){
@@ -371,8 +377,8 @@ const HelmAssist = {
   canvas: 1, expect: null, goal: null, wind: 0, steered: false,
   set(key, on) {
     this[key] = on;
+    if (key === 'hold' && !on && PassagePilot.steadyCourse?.source === 'helm-hold') PassagePilot.departureHeading = null;
     // The passage pilot works the sheet until it hands back the player's choice.
-    if (key === 'hold' && !on) PassagePilot.departureHeading = null;
     if (key === 'trim') { if (PassagePilot.target) PassagePilot.savedTrim = on; else Boat.autoTrim = on; }
     writeLocal(storageKey, JSON.stringify({ trim: this.trim, reef: this.reef, hold: this.hold }));
   },
@@ -402,7 +408,7 @@ const HelmAssist = {
     this.expect = Math.min(1, Math.max(0, Boat.area + input.sail * dt * keyHalyard.rate));
     // Hold the bow where the player let go of the tiller, allowing for the swing still in the hull.
     if (this.hold && this.steered && !input.steer && PassagePilot.departureHeading === null && !PassagePilot.target) {
-      PassagePilot.departureHeading = Boat.heading + .6 * Boat.yawRate;
+      PassagePilot.steadyCourse = { heading: Boat.heading + .6 * Boat.yawRate, source: 'helm-hold' };
       PassagePilot.turningOut = false;
     }
     this.steered = !!input.steer;

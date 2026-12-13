@@ -1,6 +1,6 @@
 import { harbourAt, requireHarbour } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
-import { Boat } from './boat-state.js';
+import { Boat, yardAngle } from './boat-state.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
 import { clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
@@ -474,7 +474,7 @@ const Shipyard = {
         const current=this.fit(ship.id,draft.shipyard);
         draft.shipyard[ship.id]=change(current);
         Treasury.post(draft,-price,ship.name+' · '+name);
-      }).then(()=>StoryEvents.emit('refit',id)),ship.name+' · '+(id==='repair'?'船况修到 100%':name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
+      }).then(()=>{if (id!=='stern-lantern-cover') StoryEvents.emit('refit',id);}),ship.name+' · '+(id==='repair'?'船况修到 100%':id==='stern-lantern-cover'?name+buttonText:name+'装好了')+(price?'，付了 '+price+' 银币。':'。'));
       copy.append(title); if (detail) copy.append(note);
       entry.append(mark,copy,button); list.append(entry);
       return title;
@@ -539,6 +539,18 @@ const Shipyard = {
         pip.setAttribute('aria-hidden','true'); rank.append(pip);
       }
       rank.append(level+'/'+max); title.append(rank);
+    }
+    if (vessel.lanternCover) {
+      const covers=group('灯具','lantern');
+      const removed=fit.sternLanternCover===false;
+      row(covers,'stern-lantern-cover',officeIcon('repair'),'艉灯外罩',
+        '在港拆装灯罩顶。灯体留在船上，仍可照常开关。',removed?'装回':'拆下',0,true,current=>{
+          if ((current.sternLanternCover===false)!==removed) throw Error('灯具刚动过，刷新后再试。');
+          const next={...current};
+          if (removed) delete next.sternLanternCover;
+          else next.sternLanternCover=false;
+          return next;
+        });
     }
     const dyes=group('帆布装扮','dyes');
     const dyeNote=document.createElement('p'); dyeNote.textContent='主帆与前帆一并染制，购买后立即换装。已收入本船帆柜的颜色可在港免费更换，并计入本船总费用估值。';
@@ -645,7 +657,7 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
     }
   }
   for (const {sail,sailIndex,spars,deck,clawSpar=1,gaffHeadU,battenRakes,squareClew,stayClew,toYard} of rig.leads) {
-    const yaw = sail.rig === 'square' ? state.yard : state.boom;
+    const yaw = sail.rig === 'square' ? yardAngle(state, sail) : state.boom;
     const c = Math.cos(yaw), s = Math.sin(yaw), gathered = spars.length > 1;
     const hoist = squareClew ? .035+.965*sailArea(sail,state) : gathered || battenRakes ? .035+.965*state.area : 1;
     const sparPoint = ([x, y, z],i=0) => {
@@ -693,13 +705,13 @@ function drawRunningRig(P, parts, state, filtered, render = State.opaque) {
   const sagY=-state.model[5], sagZ=-state.model[9]+clamp(state.apparent[1]*windFactor,-1.1,1.1);
   const motion=RigStrain.enabled && state.airRig?.strain && !RigStrain.reducedMotion.matches ? (RT.profile===renderProfiles.low?.25:1) : 0;
   if (motion !== rig.motion || state.sailLoadRevision !== rig.sailLoadRevision || state.boom !== rig.boom || state.jib !== rig.jib ||
-      state.yard !== rig.yard || state.area !== rig.area || state.billow !== rig.billow ||
+      state.yard !== rig.yard || state.headYard !== rig.headYard || state.area !== rig.area || state.billow !== rig.billow ||
       state.spill !== rig.spill || sagX !== rig.sagX || sagY !== rig.sagY || sagZ !== rig.sagZ) {
     updateRunningRig(rig, state, sagX, sagY, sagZ,motion);
     rig.motion=motion;
     rig.sagX=sagX; rig.sagY=sagY; rig.sagZ=sagZ; rig.spill=state.spill;
     rig.sailLoadRevision=state.sailLoadRevision;
-    rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.area = state.area; rig.billow = state.billow;
+    rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.headYard = state.headYard; rig.area = state.area; rig.billow = state.billow;
   }
   if (filtered) return;
   setU(P, 'uModel', state.model);

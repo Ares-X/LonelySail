@@ -14,20 +14,16 @@ const delay = 1.2;
 const binSeconds = .01;
 const decibels = power => 10 * Math.log10(Math.max(1e-20, power));
 
-// Runs inside the game page. Keep the noise buffers and impulse response identical in
-// every render, then vary only the random stream used to synthesize the strike itself.
-async function render({kinds, seed, rate, delay, volume, strength = .9, audio}) {
+// The game seeds its private audio stream when the page loads.
+async function render({kinds, rate, delay, volume, strength = .9, audio}) {
   const ctx = new OfflineAudioContext(2, Math.ceil((delay + 10) * rate), rate);
-  const nativeContext = window.AudioContext, nativeRandom = Math.random;
+  const nativeContext = window.AudioContext;
   const recordings=[];
   try {
     window.AudioContext = function () { return ctx; };
-    Math.random = sailQA.mulberry32(718);
     const synth = {...sailQA.Snd, ready: false};
     synth.init();
-    if (!(await synth.foleyReady)) throw Error('Unable to decode the offline thunder recording');
-    if (!(await synth.detailFoleyReady) || !['thunderCrackA','thunderCrackB','thunderCrackC','thunderLow'].every(name=>synth.foley[name]))
-      throw Error('Unable to decode the offline thunder variations');
+    if (!(await synth.foleyReady && await synth.detailFoleyReady)) throw Error('Ship audio banks did not decode');
     const cues=new Map(Object.entries(synth.foley).map(([name,buffer])=>[buffer,name]));
     const createSource=ctx.createBufferSource.bind(ctx);
     ctx.createBufferSource=()=>{
@@ -41,11 +37,9 @@ async function render({kinds, seed, rate, delay, volume, strength = .9, audio}) 
     };
     // Leave the music return open so a misplaced reverb send fails the mute check.
     synth.setVol(1, volume);
-    Math.random = sailQA.mulberry32(seed);
     for (const kind of kinds) synth.thunder(delay, strength, () => 0, delay, kind);
   } finally {
     window.AudioContext = nativeContext;
-    Math.random = nativeRandom;
   }
   const buffer = await ctx.startRendering();
   // Second-order Butterworth filters measure the weight below 220 and above 1,500 Hz.
@@ -126,7 +120,7 @@ function describe({envelope, bright, low, peak}) {
 }
 
 function writeListeningFile(file, sounds) {
-  const pieces = [], seconds = {crack:2, double:2.5, roll:5, peel:3.5};
+  const pieces = [], seconds = {crack:2, double:3, roll:8, peel:4};
   for (const seed of [seeds[0], seeds[2]]) {
     for (const kind of kinds) {
       const src = Buffer.from(sounds[kind][seed], 'base64');
@@ -146,18 +140,15 @@ function writeListeningFile(file, sounds) {
 
 async function checkStormSelection(page) {
   const observations = await page.evaluate(() => {
-    const seen = [], nativeRandom = Math.random;
-    try {
-      Math.random = sailQA.mulberry32(853);
-      for (let i=0; i<48; i++) {
-        sailQA.Storm.timer = 0;
-        sailQA.Storm.update(.02, {lightning:1});
-        seen.push(sailQA.Storm.kind);
-        if (sailQA.Storm.pending?.kind!==sailQA.Storm.kind || sailQA.Storm.pending?.strokes!==sailQA.Storm.strike.strokes)
-          throw new Error('The pending sound lost its flash pattern');
-        if (seen.length>=24 && sailQA.Storm.pending.delay>2.5) break;
-      }
-    } finally { Math.random = nativeRandom; }
+    const seen = [];
+    for (let i=0; i<48; i++) {
+      sailQA.Storm.timer = 0;
+      sailQA.Storm.update(.02, {lightning:1});
+      seen.push(sailQA.Storm.kind);
+      if (sailQA.Storm.pending?.kind!==sailQA.Storm.kind || sailQA.Storm.pending?.strokes!==sailQA.Storm.strike.strokes)
+        throw new Error('The pending sound lost its flash pattern');
+      if (seen.length>=24 && sailQA.Storm.pending.delay>2.5) break;
+    }
     const play = sailQA.Snd.thunder;
     window.thunderCalls = [];
     sailQA.Snd.thunder = function(delay, level, pan, wait, kind, strokes) {
@@ -190,31 +181,35 @@ async function main() {
   const browser = await launchBrowser();
   try {
     const page = await browser.newPage();
-    await page.goto(pathToFileURL(file).href+'?test');
-    await page.waitForFunction(()=>typeof sailQA.Snd==='object');
+    async function listen(options) {
+      await page.goto(pathToFileURL(file).href+'?test&seed='+options.seed);
+      await page.waitForFunction(()=>typeof sailQA.Snd==='object');
+      return page.evaluate(render,options);
+    }
     const byKind = {}, clips = {};
     for (const kind of kinds) {
       byKind[kind] = []; clips[kind] = {};
       for (const seed of seeds) {
-        const result = await page.evaluate(render,{kinds:[kind],seed,rate,delay,volume:.85,audio:!!sample && (seed===seeds[0] || seed===seeds[2])});
+        const result = await listen({kinds:[kind],seed,rate,delay,volume:.85,audio:!!sample && (seed===seeds[0] || seed===seeds[2])});
         assert.equal(result.before,0,'Sound before the lightning travel time');
         assert.ok(result.peak>.03 && result.peak<1,kind+' peak '+result.peak);
-        if (kind!=='roll')
-          assert.ok(new Set(result.recordings.filter(name=>name.startsWith('thunderCrack'))).size>=2,kind+' uses more than one recorded attack');
+        assert.deepEqual(result.recordings,[],kind+' must use only generated sound');
         if (result.pcm) clips[kind][seed] = result.pcm;
         const summary = describe(result);
         byKind[kind].push(summary);
         console.log(kind,seed,JSON.stringify(summary,(_,v)=>typeof v==='number'?+v.toFixed(3):v));
       }
     }
-    const near = await page.evaluate(render,{kinds:['roll'],seed:seeds[0],rate,delay:.45,volume:.85});
-    const far = await page.evaluate(render,{kinds:['roll'],seed:seeds[0],rate,delay:3.8,volume:.85});
-    assert.ok(near.recordings.includes('thunderRoll') && far.recordings.includes('thunderLow'));
+    const near = await listen({kinds:['roll'],seed:seeds[0],rate,delay:.45,volume:.85});
+    const far = await listen({kinds:['roll'],seed:seeds[0],rate,delay:3.8,volume:.85});
+    assert.deepEqual([...near.recordings,...far.recordings],[]);
     const nearRoll = describe(near), farRoll = describe(far);
     console.log('Rolling thunder treble share, near/far',nearRoll.brightDb.toFixed(2),farRoll.brightDb.toFixed(2),'dB');
+    const energy = strike => strike.envelope.reduce((a,b)=>a+b,0);
+    assert.ok(energy(near)>2*energy(far),'Distant rolling thunder did not lose energy');
     assert.ok(farRoll.brightDb < nearRoll.brightDb - 1,'Distant rolling thunder kept all its treble');
-    const silent = await page.evaluate(render,{kinds,seed:seeds[0],rate,delay,volume:0});
-    const stack = await page.evaluate(render,{kinds,seed:seeds[0],rate,delay,volume:1,strength:1});
+    const silent = await listen({kinds,seed:seeds[0],rate,delay,volume:0});
+    const stack = await listen({kinds,seed:seeds[0],rate,delay,volume:1,strength:1});
     assert.equal(silent.peak,0,'Muted environment leaked thunder');
     assert.ok(stack.peak>.03 && stack.peak<1,'Four overlapping strikes clipped');
     console.log('Four simultaneous strikes',decibels(stack.peak**2).toFixed(2),'dBFS');
