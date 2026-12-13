@@ -1,6 +1,7 @@
 // Authoring only: normalized body stations, countable fins and tails.
 // The native catch still gets its length, behaviour, and eligibility from species.js.
 const whiting={
+ paper:true,
  fight:{
   strike:[.013,.055,.044,.008], turn:[.023,.019,.22,.008],
   fatigueBand:[.14,.70], fatigueDetail:[.002,.005,.015,.0017],
