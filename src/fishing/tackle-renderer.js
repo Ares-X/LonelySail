@@ -1316,7 +1316,7 @@ const FishingVisual = {
     const model=M4.trs(pose.p,pose.yaw,pose.pitch,pose.roll);
     return M4.xform(model,scale3([x,y,z],fish.length));
   },
-  gearPose(fishPose,arm){
+  gearPose(fishPose,arm,sampleSlingContact=true){
     const f=Fishing,fish=f.catchFish,rail=f.rail,landed=f.phase==='landed';
     const sling=f.alongside(fish), scale=sling?fish.length:Math.max(.55,fish.length*1.16);
     const [x,y,z]=fishPose.p, g=FishingStation.grip, a=Boat.heading;
@@ -1356,14 +1356,14 @@ const FishingVisual = {
     const palm=add3(joint,scale3(shaft,Math.min(1,(shaftLength-.10)/shaftSpan)));
     // Sample the actual lowest vertex of the tilted hoop or canvas for water contact.
     let low,lowLocal;
-    if(sling){
+    if(sling && sampleSlingContact){
       for(const along of [-.264,.204])for(let i=0;i<=16;i++){
         const theta=i*Math.PI/16;
         const local=[.20*Math.cos(theta),.082-.225*Math.sin(theta),along];
         const point=M4.xform(model,scale3(local,scale));
         if(!low || point[1]<low[1]){low=point;lowLocal=local;}
       }
-    } else {
+    } else if(!sling){
       const t=Math.atan2(-.57*model[9],-.34*model[1]);
       low=M4.xform(model,scale3([.34*Math.cos(t),.10,.57*Math.sin(t)],scale));
     }
@@ -1404,7 +1404,8 @@ const FishingVisual = {
     const draw=(mesh,pos,yaw,pitch,roll,scale,kind,pose,pattern,count)=>
       drawModel(mesh,tackleModel(pos,yaw,pitch,roll,scale),kind,pose,pattern,count);
     const gear=(pose,arm)=>{
-      const rig=this.gearPose(pose,arm);
+      // Colour passes don't consume the sampled point on the two straps.
+      const rig=this.gearPose(pose,arm,false);
       draw(rig.sling?this.sling:this.net,rig.centre,rig.yaw,rig.pitch,rig.roll,rig.scale,0,[0,0,1,0]);
       const segment=(mesh,start,end)=>{
         const d=end.map((v,i)=>v-start[i]),length=Math.hypot(...d);
