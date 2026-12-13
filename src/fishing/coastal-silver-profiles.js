@@ -604,6 +604,8 @@ function decapterus(id,width,depth,pectoralReach){
 }
 const redtailScad=decapterus('redtail-scad',.91,.96,1.46);
 const mackerelScad=decapterus('mackerel-scad',.97,.77,.98);
+// Japanese scad: deeper body and pectoral tip beyond the second dorsal root.
+const blueRoundScad=Object.freeze({...decapterus('round-scad',.99,1.36,1.58),stockSkin:true});
 
 // Silver pomfret: round shoulder, compressed oval body, paired chest fins and no pelvic fins.
 const silverPomfret=Object.freeze({
@@ -646,5 +648,5 @@ export const coastalSilverProfiles=Object.freeze({
  'silver-stripe-round-herring':roundHerring,capelin,bonefish,
  'gizzard-shad':gizzardShad,haddock,whiting:atlanticWhiting,'striped-cardinalfish':stripedCardinalfish,
  'japanese-silver-biddy':japaneseSilverBiddy,'silver-pomfret':silverPomfret,
- 'redtail-scad':redtailScad,'mackerel-scad':mackerelScad,
+ 'redtail-scad':redtailScad,'mackerel-scad':mackerelScad,'round-scad':blueRoundScad,
 });
