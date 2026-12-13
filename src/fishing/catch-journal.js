@@ -840,8 +840,9 @@ const FishingHUD = {
   },
   weight(kg) { return kg < 1 ? Math.round(kg * 1000) + ' 克' : +kg.toFixed(2) + ' 千克'; },
   reelRate() {
-    if (Fishing.payoutRate>.16) return ' · 泄力出线 '+Fishing.payoutRate.toFixed(1)+' 米/秒';
-    return Fishing.windRate>.16 ? ' · 收线 '+Fishing.windRate.toFixed(1)+' 米/秒' : '';
+    const {windRate,payoutRate}=Fishing, rate=payoutRate-windRate;
+    if (rate>.16) return ' · '+(windRate>0?'净出线 ':'泄力出线 ')+rate.toFixed(1)+' 米/秒';
+    return rate<-.16 ? ' · '+(payoutRate>0?'净收线 ':'收线 ')+(-rate).toFixed(1)+' 米/秒' : '';
   },
   syncReelStatus(netBusy) {
     const live=byId('fish-reel-status');
