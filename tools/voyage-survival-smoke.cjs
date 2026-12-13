@@ -47,8 +47,9 @@ async function toPort(page,id) {
   await closePanels(page);
   await page.locator('#chart-open').click();
   await page.locator('#passage-start').click();
-  // The cape lies across the bay: allow an hour and a half, beating home included.
-  for (let batch=0;batch<540;batch++) {
+  // The cape lies across the bay (#732): allow the urgent mail's full hour, in ten-second batches.
+  const batches=6*await page.evaluate(()=>sailQA.Freight.mailMinutes);
+  for (let batch=0;batch<batches;batch++) {
     if (await page.evaluate(target=>{
       for (let i=0;i<300;i++) {
         sailQA.step(1/30,0);
@@ -57,9 +58,7 @@ async function toPort(page,id) {
       return false;
     },id)) return;
   }
-  throw Error('The voyage did not reach '+id+' '+JSON.stringify(await page.evaluate(()=>({
-    at:[sailQA.Weather.absX()-sailQA.DEPARTURE.x,sailQA.Weather.absZ()-sailQA.DEPARTURE.z].map(Math.round),
-    pilot:!!sailQA.PassagePilot.target,mode:sailQA.Chart.pilotage().mode,notice:sailQA.byId('toast').textContent,route:sailQA.byId('route').innerText}))));
+  throw Error('The voyage did not reach '+id);
 }
 
 async function regionForecast(page) {

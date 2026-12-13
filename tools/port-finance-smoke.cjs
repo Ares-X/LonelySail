@@ -22,9 +22,13 @@ async function deliverMail(page,destination) {
   await mail.click();
   await page.locator('[data-office-key=pilot]').click();
   const landed=await page.evaluate(destination=>{
+    const roadstead=sailQA.byId('southern-approach'), pilot=sailQA.byId('passage-start');
     for (let t=0;t<sailQA.Freight.mailMinutes*60*30;t++) {
       sailQA.step(1/30,0);
       if (sailQA.harbourAt()?.id===destination) return true;
+      // Across the bay the quay can lie to windward. As a skipper would when the pilot
+      // hands back, stand out to the southern roadstead, then mark the quay again.
+      if (!sailQA.PassagePilot.target && !roadstead.hidden) { roadstead.click(); pilot.click(); }
     }
     return false;
   },destination);

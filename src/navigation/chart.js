@@ -798,11 +798,8 @@ const Chart = {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
-    // Check again on entering the approach: a leg that left on a reach can
-    // end with the quay to windward once the shore breeze takes over.
-    const fairwayCheck=checkFairway ? (nav.range<harbourApproachRange ? 'approach' : 'open') : null;
     let plan=this.passage;
-    if (fairwayCheck && plan?.fairwayCheck!==fairwayCheck && !plan?.fairway) plan=null;
+    if (checkFairway && !plan?.checkedFairway) plan=null;
     const moved=plan ? Math.hypot(Globe.dx(x-plan.x),z-plan.z) : Infinity;
     if (plan && moved>65) {
       const next=plan.points[0];
@@ -810,14 +807,14 @@ const Chart = {
       else { plan.x=x;plan.z=z; }
     }
     if (!plan) {
-      let points=[], fairway=null;
+      let points=[];
       for (const goal of chartApproaches(I,nav,x,z)) {
         if (!Globe.clearLeg(goal.x,goal.z,goal.x,goal.z)) continue;
-        fairway=checkFairway && harbourFairway(x,z,goal,wind);
+        const fairway=checkFairway && harbourFairway(x,z,goal,wind);
         const path=fairway || Globe.passage(x,z,goal.x,goal.z);
         if (path?.length) { points=path.slice(); break; }
       }
-      plan=this.passage={x,z,points,fairwayCheck,fairway:!!fairway};this.tacking=null;
+      plan=this.passage={x,z,points,checkedFairway:checkFairway};this.tacking=null;
     }
     const points=plan.points;
     if (!points.length) { p.mode='blocked'; return p; }
