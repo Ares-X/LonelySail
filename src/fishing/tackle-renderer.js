@@ -499,11 +499,12 @@ const FishingVisual = {
         }
       }
     }else if(medianFins){
-      for(const [side,centre,rim,rootDepth=-.006] of medianFins){
+      for(const [side,centre,rim,rootDepth=-.006,tailBlend] of medianFins){
         const edge=(z,h)=>{
           const p=section(z,1,side);p[1]+=side*h;return p;
         };
-        fin(edge(centre,rootDepth),rim.map(([z,h])=>edge(z,h)),finColor);
+        const tint=tailBlend ? (_root,p)=>tailBlend*smooth(.006,.092,side*(p[1]-section(p[2],1,side)[1])) : null;
+        fin(edge(centre,rootDepth),rim.map(([z,h])=>edge(z,h)),finColor,tint,tailTint);
       }
     }else{
       const spiny=['bass','grouper','bream'].includes(shape);
