@@ -202,6 +202,9 @@ export const fishBodySilhouette={
 
 // Stock caudal outline: transverse fan factor (Y upright, X flatfish) and longitudinal station.
 export const fishCaudalSilhouette={
+  // Rock sole: a broad rounded fan with shallow shoulders; keep the stock tail-water point.
+  'rock-sole':[[-.304,-.345],[-.70,-.422],[-1,-.470],[-.062/.079,-.502],
+    [0,-.496],[.062/.079,-.502],[.98,-.470],[.70,-.422],[.316,-.346]],
   'arctic-flounder':[[-.304,-.345],[-.57,-.419],[-.69,-.456],[-.54,-.480],[-.28,-.495],[0,-.502],
     [.28,-.495],[.54,-.480],[.69,-.456],[.57,-.419],[.316,-.346]],
   'spear-goby':[[.27,-.337],[.49,-.372],[.60,-.409],[.56,-.445],[.34,-.475],
