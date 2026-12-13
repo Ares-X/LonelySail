@@ -570,10 +570,10 @@ const Fishing = {
     const layer=depth===undefined ? 1 : fishingLayerWeight(species,depth,column);
     return feedingWeight(species,ground,conditions)*shoal*liveBait*response*substrate*layer;
   },
-  feedingWindow(bed=this.method==='bottom' ? fishingBedAt(this.target) : null) {
+  feedingWindow(bed=this.method==='bottom' ? fishingBedAt(this.target) : null, point=this.target) {
     // In a long drift or retrieve the hook can cross a boundary. Only rescan the
     // roster when the ground, tackle or feeding conditions actually change.
-    const ground=fishingGroundAt(this.target), c=fishingConditions(), prev=this.currentFeed;
+    const ground=fishingGroundAt(point), c=fishingConditions(), prev=this.currentFeed;
     this.waterGround=ground;
     this.nextFeedCheck=this.age+1;
     const bedKind=bed?.kind ?? null;
@@ -750,9 +750,15 @@ const Fishing = {
     this.dismissPursuit(); this.take=null; this.interest=0;
   },
   commitTake() {
-    // A long retrieve can cross a sea or weather boundary between touching and swallowing the bait.
-    const take=this.take, {ground,conditions,pool}=this.feedingWindow(), {species,length,weight,kind}=take;
-    if (!pool.includes(species)) { this.dismissPursuit(); this.take=null; this.interest=0; return; }
+    // A retrieve or sideways take can cross the feeding ground before the bait is swallowed.
+    const hook=(this.method==='float' || this.method==='lure') && FishingRodMotion.rigSide ? FishingRodMotion.waterPoint() : null;
+    const point=hook ? {x:hook[0]+Waves.originX,z:hook[2]+Waves.originZ} : this.target;
+    const take=this.take, {ground,conditions,pool}=this.feedingWindow(undefined,point), {species,length,weight,kind}=take;
+    if (!pool.includes(species)) {
+      this.dismissPursuit(); this.take=null; this.interest=0;
+      if (hook) this.nextFeedCheck=0;
+      return;
+    }
     const floating=this.method==='float', depth=this.hookDepth;
     this.take.lastSide=this.takeCue().side;
     this.biteWindow=this.take.window;
@@ -768,7 +774,7 @@ const Fishing = {
     this.transition('bite',floating?'漂尖被拖进水里，扬竿！':'竿梢持续吃重，扬竿！');
     FirstBiteLesson.committed(this.method,()=>this.take===take);
     if (floating || depth<.22) {
-      const [x,,z]=FishingRodMotion.waterPoint();
+      const [x,,z]=hook ?? FishingRodMotion.waterPoint();
       fishingSplash(x+Waves.originX,z+Waves.originZ,.42);
     }
     FishingSound.play('bite');
