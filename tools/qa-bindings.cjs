@@ -44,7 +44,7 @@ module.exports = {
   "render/context.js": "COLOR_FORMAT_NAME canvas canvasContext device graphics storageScale",
   "render/coordinator.js": "harbourRenderer render rendererInfo rendererReady",
   "render/frame.js": "wildlifeFrameTime",
-  "render/gpu.js": "State beginCommands beginPass bindBlock canTimeFrames draw endPass makeMesh makeTarget makeTexture program setU submitCommands timeNextFrame withCommands",
+  "render/gpu.js": "State beginCommands beginPass bindBlock canTimeFrames draw endPass makeMesh makeTarget makeTexture observeGpu observer program setU submitCommands timeNextFrame withCommands",
   "render/harbour-pass.js": "drawHarbourPass",
   "render/passes/apparitions.js": "ElderGaze",
   "render/passes/atmosphere.js": "drawSpindrift updateShowerAtlas updateSkyReflection",
