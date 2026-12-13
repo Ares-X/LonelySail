@@ -8,7 +8,7 @@ const {websiteFiles, ostCovers, ostAudio} = require('./build-website.cjs');
 const {pageTemplate} = require('./game-runtime.cjs');
 const {locales} = require('./website-locales.cjs');
 const official = 'https://wiki.lonelysail.app';
-const routes = ['', 'guide/', 'journal/', 'changelog/', 'roadmap/', 'ost/'];
+const routes = ['', 'guide/', 'lore/', 'journal/', 'changelog/', 'roadmap/', 'ost/'];
 const tracks = require('../website/ost-tracks.json');
 const cueTranscripts = require('../website/ost-cues.json');
 const hasLyrics = track => track.lyrics || cueTranscripts[track.id];

@@ -71,7 +71,7 @@ jobs:
         run: |
           [[ "$DEPLOYMENT_URL" == https://*.lonelysail-wiki.pages.dev ]]
           for lang in "" "en/" "ja/"; do
-            for path in "" "guide/" "journal/" "changelog/" "roadmap/" "ost/"; do
+            for path in "" "guide/" "lore/" "journal/" "changelog/" "roadmap/" "ost/"; do
               curl -fsSL --retry 4 --retry-all-errors "$DEPLOYMENT_URL/$lang$path" | cmp "dist-wiki/$lang${path}index.html" -
             done
           done
