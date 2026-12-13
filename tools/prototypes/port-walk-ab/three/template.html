@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN" data-harbor-3d data-backend="starting">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark"><meta name="referrer" content="no-referrer">
+<title>孤帆 · 雨后值班室 / 3D</title>
+<style>
+  :root{--ink:#f3e5cd;--quiet:#adbdc3;--line:#c2d7df29;--orange:#f2bd76;--glass:#0b151cdb;font-family:system-ui,-apple-system,"PingFang SC",sans-serif;}
+  *{box-sizing:border-box}body{margin:0;color:var(--ink);background:#14222b;overflow:hidden}
+  #view{position:fixed;inset:0;background:radial-gradient(ellipse at 52% 52%,#344d5d,#182b38 78%,#101c25)}
+  #view canvas{display:block;width:100%;height:100%}
+  #veil{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 51% 51%,transparent 59%,#0b131a55),linear-gradient(180deg,#0c172564,transparent 27%,transparent 80%,#10181b80)}
+  .top{position:fixed;inset:max(18px,env(safe-area-inset-top)) 0 auto 0;display:flex;justify-content:space-between;gap:14px;padding:0 clamp(15px,3vw,44px);pointer-events:none}
+  .identity{border-left:1px solid #d39b60;padding-left:15px;line-height:1.2;text-shadow:0 2px 16px #10161a}
+  h1{font:500 clamp(21px,3.2vw,38px)/1.2 ui-serif,Georgia,"Songti SC",serif;margin:6px 0 0;letter-spacing:.09em}
+  .kicker{font-weight:650;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--quiet)}
+  #status{margin-top:5px;color:var(--orange);font-size:12px;letter-spacing:.13em}
+  #backend{align-self:flex-start;white-space:nowrap;border:1px solid var(--line);background:#0e192299;padding:5px 9px;font-size:11px;letter-spacing:.08em;color:#c2ced0}
+  .task{position:fixed;left:clamp(15px,3vw,44px);bottom:max(25px,env(safe-area-inset-bottom));max-width:calc(100vw - 152px);pointer-events:none}
+  #request{font-size:13px;letter-spacing:.035em;padding:9px 11px;border:1px solid var(--line);background:var(--glass);line-height:1.42}
+  #prompt{margin-bottom:9px;color:#ffda9e;display:table;background:#2b231bdf;padding:7px 11px;border:1px solid #daa16b66;font-size:12px;letter-spacing:.08em}
+  #prompt[hidden],[hidden]{display:none!important}
+  .hint{margin-top:11px;color:#c0c8c4;font-size:11px;letter-spacing:.06em;text-shadow:0 1px 5px #111}
+  #controls{position:fixed;right:clamp(13px,3vw,40px);bottom:max(24px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:10px;touch-action:none}
+  #controls button{border:1px solid #bac8cd4f;border-radius:2px;background:#132230e0;color:var(--ink);padding:0;min-width:38px;height:37px;font:600 15px system-ui;touch-action:none;user-select:none;cursor:pointer}
+  #controls button:disabled{opacity:.44;cursor:default}
+  #controls button:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+  #controls button:active{background:#594936}
+  .keys{display:none;grid-template-columns:repeat(3,40px);gap:3px}
+  .actions{display:flex;gap:4px}.actions button{font-size:12px!important}
+  #failure{position:fixed;top:48%;left:50%;transform:translate(-50%,-50%);width:min(88vw,350px);line-height:1.55;border:1px solid #b18c5a65;background:#101c26ed;padding:20px}
+  @media (hover:none),(pointer:coarse){.hint{display:none}.keys{display:grid}#controls{gap:7px;align-items:end}.actions{flex-direction:column}.task{bottom:max(21px,env(safe-area-inset-bottom));max-width:calc(100vw - 197px)}#request{font-size:12px}}
+</style></head>
+<body>
+<main id="view" aria-label="雨后码头试玩"></main><div id="veil"></div>
+<header class="top"><div class="identity"><div class="kicker">LonelySail / 岸上对照</div><h1>雨后值班室</h1><div id="status">01 / 码头</div></div><div id="backend">启动中</div></header>
+<div class="task"><div id="prompt" aria-live="polite" hidden></div><div id="request" aria-live="polite">沿木桥去灯下的值班室。</div><div class="hint">WASD / 方向键 行走　·　E 门　·　Q / R 看一侧　·　0 还原</div></div>
+<div id="controls" aria-label="码头操作">
+ <div class="keys"><span></span><button data-key="KeyW" aria-label="向北">↑</button><span></span><button data-key="KeyA" aria-label="向西">←</button><button data-key="KeyS" aria-label="向南">↓</button><button data-key="KeyD" aria-label="向东">→</button></div>
+ <div class="actions"><button data-key="KeyQ" aria-label="向左转动视角">↶</button><button data-key="KeyR" aria-label="向右转动视角">↷</button><button data-key="KeyE" aria-label="开关门" disabled>门</button></div>
+</div>
+<div id="failure" role="alert" hidden></div>
+<!-- BUNDLE:INLINE -->
+</body></html>
