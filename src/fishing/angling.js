@@ -211,7 +211,9 @@ const Fishing = {
     const market=Ledger.state?.fishMarket;
     include(market?.log);
     for (const [key,{id,note}] of this.pendingNotes) {
-      if (!market?.receipts?.includes(key)) this.addSpecimen(totals,id,note);
+      // An observed receipt retires the optimistic note before the ledger trims old receipts.
+      if (market?.receipts?.includes(key)) this.pendingNotes.delete(key);
+      else this.addSpecimen(totals,id,note);
     }
     this.records=totals;
   },
