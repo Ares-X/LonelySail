@@ -95,7 +95,7 @@ const FishingRodMotion = {
         Fish.surfaceRing(x,z,Math.sin(f.angle),Math.cos(f.angle),0,S.simT,.40);
       } else if (!floating && !lifted) {
         if (f.method==='lure') this.quiver.v-=rodTouch*(cue.kind==='reef'?7:4.5);
-        FishingSound.play('guide-touch');
+        FishingSound.play('guide-touch',bottom?biteGain:1);
       }
     }
     if (contactTouch<.14 || !cue) this.touchLoaded=false;
