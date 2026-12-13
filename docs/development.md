@@ -33,7 +33,7 @@
 npm ci
 npm run build:wiki       # 独立静态官网写入 dist-wiki/
 npm run build            # 生成网页 dist/，与可下载的离线版，并在根目录生成本地试玩文件
-npm run check            # 从源码重新生成交付文件，检查脚本并运行单元测试
+npm run check            # 并行运行 check:steps 的各步：从源码重新生成交付文件，检查脚本并运行单元测试
 npm test                 # 顺序运行全部冒烟与航线检查（耗时长）
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```
@@ -46,7 +46,7 @@ npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 | --- | --- | --- |
 | 只有 Markdown（`AGENTS.md`、`docs/`、README、PR 模板） | 不跑 | 没有构建读取 Markdown；`smoke:changed` 也不会选中冒烟 |
 | 官网 `website/`、维基工具 | `npm run smoke:changed` | 只跑 `wiki-smoke.cjs`，不构建游戏、不占 GPU 锁，几秒 |
-| 一个玩法模块、工具或单测 | `npm run smoke:changed` | 最多三项冒烟，真 GPU，单模块实测约 1 分钟；需要快速反馈时再跑 `npm run check`（新工作树实测约 40 秒，不联网、不等锁） |
+| 一个玩法模块、工具或单测 | `npm run smoke:changed` | 最多三项冒烟，真 GPU，单模块实测约 1 分钟；需要快速反馈时再跑 `npm run check`（各步并行，实测约 20 秒，不联网、不等锁） |
 | 着色器、渲染 | `npm run smoke:changed`，并按[短需求开发流程](agent-development-workflow.md)对比金帧 | WGSL→GLSL 编译检查在 `npm run check` 里，CI 必跑 |
 | 跨模块重构、构建器、`package.json` | `npm run smoke:changed`（会带上启航和维基）加 `npm run check` | 共享路径会选中启航用例 |
 
