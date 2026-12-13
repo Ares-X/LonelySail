@@ -139,6 +139,10 @@ export const fishBodySilhouette={
     medianFins:decapterusStockMedianFins,
     finletRows:[],
   },
+  'redtail-scad':{
+    medianFins:decapterusStockMedianFins,
+    finletRows:[],
+  },
   // Mackerel scad uses the same median fin plan on a lower shoulder.
   'mackerel-scad':{
     upperDepth:[1,1,.94,.88,.79,.80,1,1,1,1,1],
