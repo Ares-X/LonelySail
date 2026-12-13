@@ -62,7 +62,11 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
     : ribbon ? buildRibbonSurface(fish.id,false)
     : coastal ? buildLandedCoastalSilver(new MeshGeometry(),fish.id,false) : FishingVisual.buildFish(fish);
   const authored=rockfish||flatfish||tuna||coastal||snapper||trigger||ribbon;
-  const pos=mesh.p, index=mesh.index, pattern=authored ? fishSkinRecipe.plain : FishingVisual.skinPattern(fish);
+  const pos=mesh.p;
+  const index=mesh.index===undefined && mesh.indices instanceof Uint16Array
+    && mesh.indices.length>0 && mesh.indices.length%3===0
+    && mesh.indices.every(i=>i<pos.length/3) ? mesh.indices : mesh.index;
+  const pattern=authored ? fishSkinRecipe.plain : FishingVisual.skinPattern(fish);
   const marking=authored ? FishingVisual.neutralMarking : FishingVisual.skinMarking(visualSeed);
   const sampleChart=flatfish&&unlocked
     ? (flatfishPaperCoat??=makeFlatfishPaperCoat(WGSL['fishing-tackle'].frag)) : null;
