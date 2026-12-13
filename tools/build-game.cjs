@@ -117,12 +117,16 @@ function renderBuild(online, options = {}) {
   const previewWebsite = online && (options.previewWebsite ?? (process.env.GITHUB_REF_NAME !== 'main'));
   const observer = previewWebsite || options.checkSources ? bundleObserver() : null;
   if (options.checkSources) {
-    if (game.sources.includes('src/startup/spectator.js') || observer.sources.includes('src/game-entry.js')) {
+    // QA uses a real additional entry. Count its sources without shipping its
+    // bundle or paying again to translate the unchanged shader modules.
+    const diagnostic = options.diagnostics ? game : bundleGame(root, {diagnostics:true, sourceInventory:true});
+    if (game.sources.includes('src/startup/spectator.js') || diagnostic.sources.includes('src/startup/spectator.js') ||
+        observer.sources.includes('src/game-entry.js') || !diagnostic.sources.includes('src/game-entry.js')) {
       throw Error('The observer and player bundles must use separate entry points');
     }
-    const included = new Set([...game.sources, ...observer.sources, ...shell.styles, 'src/startup/spectator-cover.js',
-      'src/startup/cover.js', 'src/startup/web-entry.js', 'src/startup/web-analytics.js', 'src/startup/departure-passages.js',
-      'src/story/preview.js' /* diagnostic builds only, see tools/qa-bundle.cjs */]);
+    const included = new Set([...game.sources, ...diagnostic.sources, ...observer.sources, ...shell.styles,
+      'src/startup/spectator-cover.js', 'src/startup/cover.js', 'src/startup/web-entry.js',
+      'src/startup/web-analytics.js', 'src/startup/departure-passages.js']);
     for (const name of fs.readdirSync(src, {recursive: true})) {
       const relative = 'src/' + name.split(path.sep).join('/');
       if (/\.(js|css)$/.test(relative) && !included.has(relative)) {
