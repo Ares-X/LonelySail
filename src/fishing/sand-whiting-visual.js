@@ -50,7 +50,8 @@ const uv=(u,t)=>[.022+.955*u/rows.at(-1)[0],.5+t/TAU];
 // Keep broad author pigment in vertex colours. Sub-pixel texture noise
 // would alias at vertex density; the shared sampler decodes the sRGB coating.
 const bodyCoat=fishCoat.coastalSilver(profile.paint);
-const {sideLine,shoulderMark:mark}=profile.paint,farFootprint=sideLine?.farFootprint;
+const {sideLine,shoulderMark:mark,stripeContinuation}=profile.paint,farFootprint=sideLine?.farFootprint;
+const stripeColour=stripeContinuation&&sideLine&&bodyCoat(stripeContinuation.sample,sideLine.height[1]).clone().multiply(ivory);
 let farPaint=profile.paint;
 // A coarse cell covers a larger area; soften the same mark rather than darkening a broader patch.
 if(mark?.farGain!==undefined)farPaint={...farPaint,shoulderMark:{...mark,gain:mark.farGain}};
@@ -264,7 +265,13 @@ function caudal(F,near,{name,root,rim},tip){
    const a=j/(n-1),end=ends[j],p=root.map((v,k)=>lerp(v,end[k],u));
    if(!u)p[1]+=.007*(1-a*2);
    else if(u<1)p[0]+=.0037*Math.sin(Math.PI*a)*Math.sin(Math.PI*u);
-   next.push(F.v(p,shade(rawFin,ribFin,.33+.22*(1-u)+.095*Math.cos(j*.85))));
+   const tint=shade(rawFin,ribFin,.33+.22*(1-u)+.095*Math.cos(j*.85));
+   if(stripeColour){
+    // Both tiers interpolate the same coarse central rays.
+    const ray=Math.abs(j-(n-1)*.5)/steps,band=clamp(1-ray/stripeContinuation.halfRays);
+    tint.lerp(stripeColour,stripeContinuation.gain*band*smooth(...stripeContinuation.fade,u));
+   }
+   next.push(F.v(p,tint));
   }
   if(last)for(let j=0;j<n-1;j++)F.quad(last[j],next[j],next[j+1],last[j+1]);
   last=next;
