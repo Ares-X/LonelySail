@@ -121,12 +121,12 @@ class Batch{
   if(material===8)for(let i=0;i<p.length/3;i++)paintSkin(c,i,this.uv[i*2],this.uv[i*2+1],this.coat);
   return {g,p,n,c};
  }
- finish(mesh,material){
+ finish(mesh,material,drawMaterial=material){
   const {g,p,n,c}=this.geometry(material);
   for(const j of this.i){
    const i=j*3;
    mesh.p.push(p[i],p[i+1],p[i+2]);mesh.n.push(n[i],n[i+1],n[i+2]);
-   mesh.c.push(c[i],c[i+1],c[i+2]);mesh.m.push(material);
+   mesh.c.push(c[i],c[i+1],c[i+2]);mesh.m.push(drawMaterial);
   }
   g.dispose();
  }
@@ -369,8 +369,8 @@ function silverBatches(id,near){
 
 export function buildLandedCoastalSilver(mesh,id,near){
  const [S,F,E]=silverBatches(id,near),start=mesh.p.length;
- // Use the existing smooth, fin and eye tackle material lanes.
- S.finish(mesh,8);F.finish(mesh,2);E.finish(mesh,3);
+ // Bake the shared body coat even when the display uses the stock surface lane.
+ S.finish(mesh,8,landedSilverProfiles[id].stockSkin===true?1:8);F.finish(mesh,2);E.finish(mesh,3);
  if(Object.hasOwn(needleLandedProfiles,id)){
   // The catch records total length, not fork length. Measure the finished
   // mesh after its jaw pose and keep the true bill and tail in proportion.

@@ -14,7 +14,7 @@ import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
-import { buildFightingWhiting } from './sand-whiting-visual.js';
+import { buildFightingWhiting, landedSilverProfiles } from './sand-whiting-visual.js';
 import { landedFishFor, landedFishMesh } from './landed-fish-models.js';
 import { MirrorView } from '../render/mirror-target.js';
 import { FLOAT_HOOK_DROP, FLOAT_TRIM } from './grounds-and-gear.js';
@@ -1225,8 +1225,10 @@ const FishingVisual = {
       // Float/bottom are the stock worm/shrimp rigs. A shoal fish of the same
       // species is still a separate actor and must retain its existing path.
       const fightingWhiting=mouth && fish===f.catchFish && s.id==='sand-whiting' && (f.method==='float' || f.method==='bottom');
-      const pattern=landedModel ? 0 : this.skinPattern(s);
-      setU(P,'uMarking',landedModel || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
+      const stockSkin=landedModel && landedSilverProfiles[s.id]?.stockSkin===true;
+      const neutralSkin=landedModel && !stockSkin;
+      const pattern=neutralSkin ? 0 : this.skinPattern(s);
+      setU(P,'uMarking',neutralSkin || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
       if(waterHeight!==undefined) setU(P,'uSkinWater',[0,0,waterHeight,3/length]);
       else if(fightingWhiting || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         const [x,,z]=pos,d=Math.max(.15,length*.22),water=Waves.height(x,z);
