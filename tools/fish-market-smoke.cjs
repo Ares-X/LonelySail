@@ -351,6 +351,8 @@ async function main() {
         // This voyage races the reopened tab to settle the same landed fish.
         await other.evaluate(()=>{window.settling=sailQA.FishMarket.restore()});
         await page.reload({waitUntil:'domcontentloaded'});
+        // The game script, and sailQA with it, runs after the startup shell; the ledger is still loading then.
+        await page.waitForFunction(()=>window.sailQA);
         await other.evaluate(()=>{window.holdAccount=false; return window.settling});
         assert.equal(await page.evaluate(async()=>{await sailQA.Ledger.ready; return sailQA.Ledger.state.fishMarket.hold.sardine?.count}),2,
           '航海账本就绪时已经加回待入舱鱼获');
