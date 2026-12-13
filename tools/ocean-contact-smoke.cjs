@@ -60,8 +60,8 @@ async function measure() {
           stern=Math.max(stern,Math.abs(pixels[n+1]));
           // Inside the open hull the drawn sea stops at the rail, however far the passing wave tops it.
           const local=y=>sailQA.M4.xform(sailQA.Boat.inv,[wx,y,wz]);
-          const inside=local(0), rail=sailQA.fleetDeck(ship,inside[2])+(ship.coaming||0)*ship.depth;
-          if(Math.abs(inside[2])<ship.length*.45 && Math.abs(inside[0])-ship.hullOffset<sailQA.fleetHullSection(ship,0,inside[2],1,1,0)[0]-.6){
+          const inside=local(0), rail=sailQA.hullData(ship).deck(inside[2])+(ship.coaming||0)*ship.depth;
+          if(Math.abs(inside[2])<ship.length*.45 && Math.abs(inside[0])-ship.hullOffset<sailQA.hullData(ship).section(0,inside[2],1,1,0)[0]-.6){
             if(local(pixels[n])[1]>rail)topped++;
             overRail=Math.max(overRail,local(pixels[n]+pixels[n+1])[1]-rail);
           }

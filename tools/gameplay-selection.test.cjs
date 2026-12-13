@@ -51,6 +51,8 @@ test('mixed changes preserve independent website checks without duplicate groups
 test('documentation and selector-test edits stay light; all release groups remain', () => {
   assert.deepEqual(select(['README.md', 'docs/performance.md', 'AGENTS.md']), []);
   assert.deepEqual(select(['tools/gameplay-selection.test.cjs']), []);
+  assert.deepEqual(select(['.github/pull_request_template.md', 'docs/PULL_REQUEST_TEMPLATE/release.md']), []);
+  assert.deepEqual(select(['tools/boat-state-check.cjs', 'tools/crest-lookout-check.cjs']), []);
   const release = select([], 'main');
   assert.equal(release.length, 27);
   assert.ok(release.includes('wiki'));

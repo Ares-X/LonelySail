@@ -37,7 +37,7 @@ const Freight = {
       difficulty:{level:2,tags:['涌浪 长涌','续航 近外海','货约 核对封条','船级 II+']},
       note:'云镜海口外还有船在等补给。绕过外海航标，在转运点验过封条，再将这批货送进收货港。'},
     survey:{name:'拉莱耶测绘',kg:12,grade:4,pay:680,minPay:680,
-      difficulty:{level:5,tags:['涌浪 深渊浪','能见 浓雾凝视','续航 远征','船级 IV']},
+      difficulty:{level:5,tags:['涌浪 深渊浪','能见 浓雾','续航 远征','船级 IV']},
       note:'旧海图在这里断了，几位制图师留下的水深记录也彼此矛盾。带测绘簿驶入拉莱耶外礁测深点，减速记下水深，再回港。'}
   },
   firstLightBonus:72,
@@ -61,7 +61,7 @@ const Freight = {
   },
   job(kind, origin) {
     if (this.routes[kind]) return this.routes[kind];
-    if (kind==='mail') return {name:'寄往邻港的信',kg:2,note:'有人托船捎来一封信，封蜡还没干透。收信的人正在邻港盼着回音。'+this.mailMinutes+' 分钟航行时间内送达可得全额邮资，迟到仍有保底邮资。'};
+    if (kind==='mail') return {name:'寄往邻港的信',kg:2,note:'开船前，有人送来一封刚封好的信，请你顺路带到邻港。'+this.mailMinutes+' 分钟航行时间内送达可获得全额邮资；超时送达仍有最低邮资。'};
     return origin==='home' ? {name:'引航灯',kg:140,note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留一箱备用灯。再遇到风雨，也好给夜里归港的船留着灯火。':'灯岬的栈桥还在等这箱灯。保住六成完好，两盏引航灯就能亮起来。'} :
       {name:'手工玻璃浮球',kg:85,note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
   },
@@ -396,7 +396,7 @@ function renderPartnership(details,account,port,wasOpen) {
       };
     } else {
       const shortfall=Math.max(0,share.capital-account.coins);
-      note.textContent='提前退伙返 '+share.early+' 银币。'+(shortfall?'钱包还差 '+shortfall+' 银币。':'');
+      note.textContent='提前退伙返 '+share.early+' 银币。'+(shortfall?'还差 '+shortfall+' 银币。':'');
       button.textContent='出资 '+share.capital; button.dataset.officeKey='share-buy-'+share.id;
       button.disabled=!port || shortfall>0;
       button.onclick=()=>PortOffice.run(()=>Treasury.subscribe(port.id,share.id));
@@ -445,7 +445,7 @@ function renderTreasury(root,shareOpen) {
     for (const amount of new Set([Math.min(20,debt),debt])) {
       const left=debt-amount, available=amount<=coins;
       option((left?'还款 ':'结清 ')+number(amount),'repay-'+amount,
-        available ? (left?'还后欠 '+number(left)+' 银币':'还后欠款归零') : '钱包还差 '+number(amount-coins)+' 银币',
+        available ? (left?'还后欠 '+number(left)+' 银币':'还后欠款归零') : '还差 '+number(amount-coins)+' 银币',
         available,()=>Treasury.repay(port.id,amount,finance.loanId,debt));
     }
   } else {

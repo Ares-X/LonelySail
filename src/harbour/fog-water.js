@@ -134,7 +134,7 @@ const FogWater = (() => {
       canvasDye:canvas,boom:-side*.62,jib:-side*.31,yard:0,area:.53+.37*smooth(0,1.8,speed),spill:0,
       billow:-side*.52,jibBillow:-side*.46,luff:0,jibLuff:0,rudder:0,aws:Weather.cur.wind,
       apparent:[side*Weather.cur.wind,Math.cos(Waves.windAng-ship.heading)*Weather.cur.wind-speed]};
-    const parts=vesselMeshes(junk), wick=M4.xform(state.model,parts.lantern);
+    const parts=vesselMeshes(junk), wick=M4.xform(state.model,parts.attach['lamp.stern'].at);
     const intensity=S.lanternOn, colour=[1,.55,.20];
     setU(P,'uLanternPos',wick); setU(P,'uLanternOn',intensity); setU(P,'uLanternCol',colour);
     drawVessel(P,parts,state,filtered);

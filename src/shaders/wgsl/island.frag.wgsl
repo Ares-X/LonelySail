@@ -86,8 +86,12 @@ struct gl_DefaultUniformBlock {
     uCampRoofY: vec2<f32>,
     uCamPos: vec3<f32>,
     uLandRange: f32,
+    uLeanShare: f32,
 }
 
+// False in the lean land drawn while this one compiles without a program cache (src/render/startup.js, #611): every
+// island in common rock and grass, without its own surface (sand cay, basalt, coast, outlet ice), camp, survey or offshore air.
+override richLand: bool = true;
 var<private> clearSun: f32;
 var<private> vH_1: f32;
 @group(1) @binding(0) 
@@ -2253,173 +2257,175 @@ fn shadeLand() {
     n3_ = vnoiseSample3;
     rock_1 = mix(vec3<f32>(0.11f, 0.105f, 0.1f), vec3<f32>(0.24f, 0.2f, 0.17f), vec3(unnamed.uWarm)) * (0.7f + 0.5f * n1_) * (0.85f
         + 0.3f * n2_);
-    if (unnamed.uIslType > 2.5f) {
-        weight_4 = N_2 * N_2;
-        weight_4 = weight_4 * weight_4;
-        weight_4 = weight_4 / vec3(dot(weight_4, vec3<f32>(1f, 1f, 1f)));
-        xFace = vec2<f32>(vLP_1.y + 0.13f * vH_1, vH_1);
-        zFace = vec2<f32>(vLP_1.x - 0.15f * vH_1, vH_1) + vec2(7f);
-        crown = mat2x2<f32>(vec2<f32>(0.89f, -0.456f), vec2<f32>(0.456f, 0.89f)) * vLP_1;
-        let weight40uValue = weight_4.x;
-        basaltFaceUv = xFace;
-        let basaltFaceSample = basaltFace(&basaltFaceUv);
-        let weight42uValue = weight_4.z;
-        basaltFaceUv2 = zFace;
-        let basaltFaceSample2 = basaltFace(&basaltFaceUv2);
-        let weight41uValue = weight_4.y;
-        basaltFaceUv3 = vec2<f32>(crown.x, 2.6f * crown.y);
-        let basaltFaceSample3 = basaltFace(&basaltFaceUv3);
-        planes = basaltFaceSample * weight40uValue + basaltFaceSample2 * weight42uValue + basaltFaceSample3 * weight41uValue;
-        luma = 0.48f;
-        grain_6 = 0.5f;
-        if (unnamed.uSurfaceReady != 0u) {
-            let xFaceValue = xFace / vec2(20.002f);
-            let rockXFaceCoords = vec3<f32>(xFaceValue.x, xFaceValue.y, 0f);
-            sx = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(rockXFaceCoords.x, rockXFaceCoords.y), i32(rockXFaceCoords.z)).xyz;
-            let zFaceValue = zFace / vec2(20.002f);
-            let sampleRockZFaceCoords = vec3<f32>(zFaceValue.x, zFaceValue.y, 0f);
-            sz = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleRockZFaceCoords.x, sampleRockZFaceCoords.y),
-                i32(sampleRockZFaceCoords.z)).xyz;
-            let crownValue = crown / vec2(20.002f);
-            let sample_crownRockCoords = vec3<f32>(crownValue.x, crownValue.y, 0f);
-            top_1 = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sample_crownRockCoords.x, sample_crownRockCoords.y),
-                i32(sample_crownRockCoords.z)).xyz;
-            stone = sx * weight_4.x + top_1 * weight_4.y + sz * weight_4.z;
-            luma = dot(stone, vec3<f32>(0.21f, 0.72f, 0.07f));
-            let crownValue2 = crown / vec2(6.8f);
-            let sample_crownSoilCoords = vec3<f32>(crownValue2.x, crownValue2.y, 2f);
-            grain_6 = dot(textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sample_crownSoilCoords.x, sample_crownSoilCoords.y),
-                i32(sample_crownSoilCoords.z)).xyz, vec3<f32>(0.21f, 0.72f, 0.07f));
-        }
-        joint_3 = planes.x;
-        mineral_1 = smoothstep(0.23f, 0.77f, 0.26f * planes.z + 0.52f * luma + 0.22f * n3_);
-        rock_1 = mix(vec3<f32>(0.037f, 0.047f, 0.054f), vec3<f32>(0.192f, 0.189f, 0.164f), vec3(mineral_1)) * (0.96f - 0.22f * joint_3);
-        moss = smoothstep(0.18f, 0.46f, grain_6) * smoothstep(0.39f, 0.74f, N_2.y) * smoothstep(0.36f, 0.67f, n3_);
-        rock_1 = mix(rock_1, vec3<f32>(0.13f, 0.129f, 0.071f) * (0.58f + 0.67f * n1_), vec3(0.46f * moss));
-        relief_5 = 0.19f * planes.y + 0.25f * luma - 0.08f * joint_3;
-        let uReliefSurvey0uValue = unnamed.uReliefSurvey.x;
-        let distValue = dist;
-        if ((uReliefSurvey0uValue > 0f) && (distValue < 1500f)) {
-            close_2 = 1f - smoothstep(750f, 1500f, dist);
-            bed_1 = vec2<f32>(crown.x * 0.027f + 0.011f * vH_1, crown.y * 0.021f - 0.015f * vH_1);
-            fbm3P = bed_1 + unnamed.uIslS.xy;
-            let fbm3Sample = fbm3(&fbm3P);
-            pocket = fbm3Sample;
-            talus = smoothstep(0.43f, 0.73f, pocket + 0.17f * (grain_6 - 0.5f)) * smoothstep(0.46f, 0.9f, N_2.y);
-            fracture_2 = smoothstep(0.58f, 0.78f, pocket + 0.17f * (n1_ - 0.5f)) * (0.17f + 0.66f * (1f - weight_4.y));
-            rockBed = vec2<f32>(crown.x * 0.39f + vH_1 * 0.12f, crown.y * 0.18f + vH_1 * 0.48f);
-            fbm3P2 = rockBed + vec2<f32>(2.8f * pocket, 1.9f * grain_6);
-            let fbm3Sample2 = fbm3(&fbm3P2);
-            flakes = fbm3Sample2;
-            vnoiseP4 = crown * 1.37f + vec2<f32>(0.28f * vH_1, 2.7f * flakes);
-            let vnoiseSample4 = vnoise(&vnoiseP4);
-            chips_2 = vnoiseSample4;
-            fbm3P3 = vec2<f32>(rockBed.x * 0.35f, rockBed.y * 1.85f) + vec2(3.2f * flakes);
-            let fbm3Sample3 = fbm3(&fbm3P3);
-            traces = fbm3Sample3;
-            seams = smoothstep(0.51f, 0.74f, traces) * smoothstep(0.33f, 0.65f, pocket);
-            lithology_1 = clamp(0.47f + 0.65f * (pocket - 0.5f) + 0.57f * (luma - 0.48f) + 0.8f * (flakes - 0.48f) + 0.32f * (chips_2
-                - 0.5f), 0f, 1f);
-            stone_1 = mix(vec3<f32>(0.023f, 0.035f, 0.042f), vec3<f32>(0.177f, 0.171f, 0.147f), vec3(lithology_1));
-            stone_1 = mix(stone_1, vec3<f32>(0.115f, 0.122f, 0.103f) * (0.52f + 0.66f * flakes + 0.28f * chips_2), vec3(talus * 0.45f));
-            stone_1 = stone_1 * (1f - 0.24f * joint_3 * fracture_2 - 0.32f * seams);
-            rock_1 = mix(rock_1, stone_1, vec3(close_2));
-            relief_5 = mix(relief_5, 0.16f * luma + 0.2f * flakes + 0.085f * chips_2 - 0.11f * seams + fracture_2 * (0.13f * planes.y
-                - 0.08f * joint_3), close_2);
-        }
-        if (unnamed.uNeedleCoast > 0.5f) {
-            run_2 = dot(vLP_1, vec2<f32>(0.77f, -0.639f));
-            crossRun = dot(vLP_1, vec2<f32>(0.639f, 0.77f));
-            let run2Value = run_2;
-            let crossRunValue = crossRun;
-            vnoiseP5 = vec2<f32>(0.06f * run_2, 0.02f * vH_1);
-            let vnoiseSample5 = vnoise(&vnoiseP5);
-            colCoord = run2Value * 0.27f + crossRunValue * 0.16f + 0.35f * vnoiseSample5;
-            colId = floor(colCoord);
-            colF = fract(colCoord);
-            colFacet = (colF - 0.5f) * 2f;
-            colGroove = 1f - smoothstep(0.02f, 0.13f + fwidth(colCoord), min(colF, 1f - colF));
-            hash12P = vec2<f32>(colId, 3.7f);
-            let hash12Sample = hash12(&hash12P);
-            colTone = hash12Sample;
-            let vH1Value = vH_1;
-            let run2Value2 = run_2;
-            vnoiseP6 = vec2<f32>(0.14f * run_2, 0.041f * vH_1);
-            let vnoiseSample6 = vnoise(&vnoiseP6);
-            vnoiseP7 = crown * 0.087f;
-            let vnoiseSample7 = vnoise(&vnoiseP7);
-            pitch = 0.136f * vH1Value + 0.062f * run2Value2 + 1.76f * vnoiseSample6 + 1.13f * vnoiseSample7;
-            slab = floor(pitch);
-            vnoiseP8 = vec2<f32>(0.27f * run_2, slab + 0.8f);
-            let vnoiseSample8 = vnoise(&vnoiseP8);
-            bend_2 = vnoiseSample8;
-            split_3 = abs(fract(pitch) - (0.34f + 0.22f * bend_2));
-            mouth = (1f - smoothstep(0.015f, 0.075f + fwidth(pitch), split_3)) * (1f - smoothstep(0.14f, 0.5f, fwidth(pitch)));
-            fbm3P4 = vec2<f32>(0.12f * run_2, 0.041f * vH_1) + vec2(2.1f * planes.z);
-            let fbm3Sample4 = fbm3(&fbm3P4);
-            across_2 = fbm3Sample4;
-            fbm3P5 = vec2<f32>(run_2 * 0.49f, vH_1 * 0.78f) + vec2<f32>(2.2f * across_2, 1.1f * bend_2);
-            let fbm3Sample5 = fbm3(&fbm3P5);
-            chips_3 = fbm3Sample5;
-            broken_1 = smoothstep(0.45f, 0.7f, 0.51f * across_2 + 0.36f * bend_2 + 0.13f * chips_3) * smoothstep(0.38f, 0.68f, planes.z);
-            plane = smoothstep(0.3f, 0.72f, 0.4f * planes.z + 0.3f * across_2 + 0.16f * chips_3 + 0.28f * colTone);
-            exposed_3 = smoothstep(0.2f, 0.66f, 1f - N_2.y) * smoothstep(1.2f, 7.5f, vH_1);
-            basalt = mix(vec3<f32>(0.022f, 0.032f, 0.042f), vec3<f32>(0.275f, 0.258f, 0.215f), vec3(0.14f + 0.7f * plane + 0.16f * luma));
-            basalt = basalt * ((0.68f + 0.34f * luma + 0.22f * chips_3 - 0.32f * mouth * broken_1) * (1f - 0.42f * colGroove));
-            basalt = mix(basalt, vec3<f32>(0.215f, 0.192f, 0.146f) * (0.64f + 0.48f * chips_3), vec3(0.36f * broken_1
-                * smoothstep(0.38f, 0.72f, grain_6)));
-            fbm3P6 = vec2<f32>(run_2 * 0.24f + 0.021f * vH_1 + 0.18f * sin(0.042f * vH_1), vH_1 * 0.024f);
-            let fbm3Sample6 = fbm3(&fbm3P6);
-            // The salt-rinsed foot is dense and dark. Above it, runoff follows
-            // individual cooling joints and weathering catches intermittent ledges.
-            runoff = fbm3Sample6;
-            wash = smoothstep(4.5f, 13.5f, vH_1 + 1.2f * chips_3 + 1.4f * across_2);
-            brow = smoothstep(0.24f, 0.7f, N_2.y) * smoothstep(0.32f, 0.66f, across_2 + 0.18f * chips_3);
-            skin_1 = mix(vec3<f32>(0.032f, 0.042f, 0.048f), vec3<f32>(0.27f, 0.245f, 0.185f), vec3(0.18f + 0.52f * across_2 + 0.3f
-                * runoff));
-            skin_1 = mix(skin_1, vec3<f32>(0.285f, 0.275f, 0.215f) * (0.68f + 0.56f * grain_6), vec3(0.48f * brow));
-            basalt = mix(basalt, skin_1, vec3(0.48f * wash));
-            basalt = basalt * (0.62f + 0.38f * wash - 0.15f * wash * smoothstep(0.55f, 0.75f, runoff) * (1f - brow));
-            rock_1 = mix(rock_1, basalt, vec3(exposed_3));
-            relief_5 = relief_5 + exposed_3 * (0.18f * across_2 + 0.1f * chips_3 + 0.22f * colFacet - 0.14f * colGroove - 0.04f * mouth
-                * broken_1 - 0.04f * runoff * wash);
-        }
-        dx_2 = dpdx(vW_1);
-        dy_2 = dpdy(vW_1);
-        tx_1 = cross(dy_2, N_2);
-        tz = cross(N_2, dx_2);
-        det_1 = dot(dx_2, tx_1);
-        gradient = (tx_1 * dpdx(relief_5) + tz * dpdy(relief_5)) * sign(det_1) / vec3(max(0.001f, abs(det_1)));
-        N_2 = normalize(N_2 - gradient / vec3(1f + 1.8f * length(gradient)));
-    } else {
-        let uIslTypeValue = (unnamed.uIslType > 0.5f);
-        conditionAIsTerracedIsland = uIslTypeValue;
-        if uIslTypeValue {
-            conditionAIsTerracedIsland = (unnamed.uIslType < 1.5f);
-        }
-        if conditionAIsTerracedIsland {
-            seam_1 = 0.5f + 0.5f * cos(vH_1 * 1.27f + dot(vLP_1, vec2<f32>(0.081f, 0.034f)) + 2.4f * n3_);
-            recess = smoothstep(0.77f, 0.97f, seam_1) * (1f - smoothstep(0.35f, 1.25f, fwidth(seam_1)));
-            rock_1 = mix(vec3<f32>(0.13f, 0.115f, 0.093f), vec3<f32>(0.34f, 0.285f, 0.21f), vec3(0.57f * n1_ + 0.43f * n2_)) * (0.99f
-                - 0.29f * recess);
+    if richLand {
+        if (unnamed.uIslType > 2.5f) {
+            weight_4 = N_2 * N_2;
+            weight_4 = weight_4 * weight_4;
+            weight_4 = weight_4 / vec3(dot(weight_4, vec3<f32>(1f, 1f, 1f)));
+            xFace = vec2<f32>(vLP_1.y + 0.13f * vH_1, vH_1);
+            zFace = vec2<f32>(vLP_1.x - 0.15f * vH_1, vH_1) + vec2(7f);
+            crown = mat2x2<f32>(vec2<f32>(0.89f, -0.456f), vec2<f32>(0.456f, 0.89f)) * vLP_1;
+            let weight40uValue = weight_4.x;
+            basaltFaceUv = xFace;
+            let basaltFaceSample = basaltFace(&basaltFaceUv);
+            let weight42uValue = weight_4.z;
+            basaltFaceUv2 = zFace;
+            let basaltFaceSample2 = basaltFace(&basaltFaceUv2);
+            let weight41uValue = weight_4.y;
+            basaltFaceUv3 = vec2<f32>(crown.x, 2.6f * crown.y);
+            let basaltFaceSample3 = basaltFace(&basaltFaceUv3);
+            planes = basaltFaceSample * weight40uValue + basaltFaceSample2 * weight42uValue + basaltFaceSample3 * weight41uValue;
+            luma = 0.48f;
+            grain_6 = 0.5f;
+            if (unnamed.uSurfaceReady != 0u) {
+                let xFaceValue = xFace / vec2(20.002f);
+                let rockXFaceCoords = vec3<f32>(xFaceValue.x, xFaceValue.y, 0f);
+                sx = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(rockXFaceCoords.x, rockXFaceCoords.y), i32(rockXFaceCoords.z)).xyz;
+                let zFaceValue = zFace / vec2(20.002f);
+                let sampleRockZFaceCoords = vec3<f32>(zFaceValue.x, zFaceValue.y, 0f);
+                sz = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleRockZFaceCoords.x, sampleRockZFaceCoords.y),
+                    i32(sampleRockZFaceCoords.z)).xyz;
+                let crownValue = crown / vec2(20.002f);
+                let sample_crownRockCoords = vec3<f32>(crownValue.x, crownValue.y, 0f);
+                top_1 = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sample_crownRockCoords.x, sample_crownRockCoords.y),
+                    i32(sample_crownRockCoords.z)).xyz;
+                stone = sx * weight_4.x + top_1 * weight_4.y + sz * weight_4.z;
+                luma = dot(stone, vec3<f32>(0.21f, 0.72f, 0.07f));
+                let crownValue2 = crown / vec2(6.8f);
+                let sample_crownSoilCoords = vec3<f32>(crownValue2.x, crownValue2.y, 2f);
+                grain_6 = dot(textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sample_crownSoilCoords.x, sample_crownSoilCoords.y),
+                    i32(sample_crownSoilCoords.z)).xyz, vec3<f32>(0.21f, 0.72f, 0.07f));
+            }
+            joint_3 = planes.x;
+            mineral_1 = smoothstep(0.23f, 0.77f, 0.26f * planes.z + 0.52f * luma + 0.22f * n3_);
+            rock_1 = mix(vec3<f32>(0.037f, 0.047f, 0.054f), vec3<f32>(0.192f, 0.189f, 0.164f), vec3(mineral_1)) * (0.96f - 0.22f * joint_3);
+            moss = smoothstep(0.18f, 0.46f, grain_6) * smoothstep(0.39f, 0.74f, N_2.y) * smoothstep(0.36f, 0.67f, n3_);
+            rock_1 = mix(rock_1, vec3<f32>(0.13f, 0.129f, 0.071f) * (0.58f + 0.67f * n1_), vec3(0.46f * moss));
+            relief_5 = 0.19f * planes.y + 0.25f * luma - 0.08f * joint_3;
+            let uReliefSurvey0uValue = unnamed.uReliefSurvey.x;
+            let distValue = dist;
+            if ((uReliefSurvey0uValue > 0f) && (distValue < 1500f)) {
+                close_2 = 1f - smoothstep(750f, 1500f, dist);
+                bed_1 = vec2<f32>(crown.x * 0.027f + 0.011f * vH_1, crown.y * 0.021f - 0.015f * vH_1);
+                fbm3P = bed_1 + unnamed.uIslS.xy;
+                let fbm3Sample = fbm3(&fbm3P);
+                pocket = fbm3Sample;
+                talus = smoothstep(0.43f, 0.73f, pocket + 0.17f * (grain_6 - 0.5f)) * smoothstep(0.46f, 0.9f, N_2.y);
+                fracture_2 = smoothstep(0.58f, 0.78f, pocket + 0.17f * (n1_ - 0.5f)) * (0.17f + 0.66f * (1f - weight_4.y));
+                rockBed = vec2<f32>(crown.x * 0.39f + vH_1 * 0.12f, crown.y * 0.18f + vH_1 * 0.48f);
+                fbm3P2 = rockBed + vec2<f32>(2.8f * pocket, 1.9f * grain_6);
+                let fbm3Sample2 = fbm3(&fbm3P2);
+                flakes = fbm3Sample2;
+                vnoiseP4 = crown * 1.37f + vec2<f32>(0.28f * vH_1, 2.7f * flakes);
+                let vnoiseSample4 = vnoise(&vnoiseP4);
+                chips_2 = vnoiseSample4;
+                fbm3P3 = vec2<f32>(rockBed.x * 0.35f, rockBed.y * 1.85f) + vec2(3.2f * flakes);
+                let fbm3Sample3 = fbm3(&fbm3P3);
+                traces = fbm3Sample3;
+                seams = smoothstep(0.51f, 0.74f, traces) * smoothstep(0.33f, 0.65f, pocket);
+                lithology_1 = clamp(0.47f + 0.65f * (pocket - 0.5f) + 0.57f * (luma - 0.48f) + 0.8f * (flakes - 0.48f) + 0.32f * (chips_2
+                    - 0.5f), 0f, 1f);
+                stone_1 = mix(vec3<f32>(0.023f, 0.035f, 0.042f), vec3<f32>(0.177f, 0.171f, 0.147f), vec3(lithology_1));
+                stone_1 = mix(stone_1, vec3<f32>(0.115f, 0.122f, 0.103f) * (0.52f + 0.66f * flakes + 0.28f * chips_2), vec3(talus * 0.45f));
+                stone_1 = stone_1 * (1f - 0.24f * joint_3 * fracture_2 - 0.32f * seams);
+                rock_1 = mix(rock_1, stone_1, vec3(close_2));
+                relief_5 = mix(relief_5, 0.16f * luma + 0.2f * flakes + 0.085f * chips_2 - 0.11f * seams + fracture_2 * (0.13f * planes.y
+                    - 0.08f * joint_3), close_2);
+            }
+            if (unnamed.uNeedleCoast > 0.5f) {
+                run_2 = dot(vLP_1, vec2<f32>(0.77f, -0.639f));
+                crossRun = dot(vLP_1, vec2<f32>(0.639f, 0.77f));
+                let run2Value = run_2;
+                let crossRunValue = crossRun;
+                vnoiseP5 = vec2<f32>(0.06f * run_2, 0.02f * vH_1);
+                let vnoiseSample5 = vnoise(&vnoiseP5);
+                colCoord = run2Value * 0.27f + crossRunValue * 0.16f + 0.35f * vnoiseSample5;
+                colId = floor(colCoord);
+                colF = fract(colCoord);
+                colFacet = (colF - 0.5f) * 2f;
+                colGroove = 1f - smoothstep(0.02f, 0.13f + fwidth(colCoord), min(colF, 1f - colF));
+                hash12P = vec2<f32>(colId, 3.7f);
+                let hash12Sample = hash12(&hash12P);
+                colTone = hash12Sample;
+                let vH1Value = vH_1;
+                let run2Value2 = run_2;
+                vnoiseP6 = vec2<f32>(0.14f * run_2, 0.041f * vH_1);
+                let vnoiseSample6 = vnoise(&vnoiseP6);
+                vnoiseP7 = crown * 0.087f;
+                let vnoiseSample7 = vnoise(&vnoiseP7);
+                pitch = 0.136f * vH1Value + 0.062f * run2Value2 + 1.76f * vnoiseSample6 + 1.13f * vnoiseSample7;
+                slab = floor(pitch);
+                vnoiseP8 = vec2<f32>(0.27f * run_2, slab + 0.8f);
+                let vnoiseSample8 = vnoise(&vnoiseP8);
+                bend_2 = vnoiseSample8;
+                split_3 = abs(fract(pitch) - (0.34f + 0.22f * bend_2));
+                mouth = (1f - smoothstep(0.015f, 0.075f + fwidth(pitch), split_3)) * (1f - smoothstep(0.14f, 0.5f, fwidth(pitch)));
+                fbm3P4 = vec2<f32>(0.12f * run_2, 0.041f * vH_1) + vec2(2.1f * planes.z);
+                let fbm3Sample4 = fbm3(&fbm3P4);
+                across_2 = fbm3Sample4;
+                fbm3P5 = vec2<f32>(run_2 * 0.49f, vH_1 * 0.78f) + vec2<f32>(2.2f * across_2, 1.1f * bend_2);
+                let fbm3Sample5 = fbm3(&fbm3P5);
+                chips_3 = fbm3Sample5;
+                broken_1 = smoothstep(0.45f, 0.7f, 0.51f * across_2 + 0.36f * bend_2 + 0.13f * chips_3) * smoothstep(0.38f, 0.68f, planes.z);
+                plane = smoothstep(0.3f, 0.72f, 0.4f * planes.z + 0.3f * across_2 + 0.16f * chips_3 + 0.28f * colTone);
+                exposed_3 = smoothstep(0.2f, 0.66f, 1f - N_2.y) * smoothstep(1.2f, 7.5f, vH_1);
+                basalt = mix(vec3<f32>(0.022f, 0.032f, 0.042f), vec3<f32>(0.275f, 0.258f, 0.215f), vec3(0.14f + 0.7f * plane + 0.16f * luma));
+                basalt = basalt * ((0.68f + 0.34f * luma + 0.22f * chips_3 - 0.32f * mouth * broken_1) * (1f - 0.42f * colGroove));
+                basalt = mix(basalt, vec3<f32>(0.215f, 0.192f, 0.146f) * (0.64f + 0.48f * chips_3), vec3(0.36f * broken_1
+                    * smoothstep(0.38f, 0.72f, grain_6)));
+                fbm3P6 = vec2<f32>(run_2 * 0.24f + 0.021f * vH_1 + 0.18f * sin(0.042f * vH_1), vH_1 * 0.024f);
+                let fbm3Sample6 = fbm3(&fbm3P6);
+                // The salt-rinsed foot is dense and dark. Above it, runoff follows
+                // individual cooling joints and weathering catches intermittent ledges.
+                runoff = fbm3Sample6;
+                wash = smoothstep(4.5f, 13.5f, vH_1 + 1.2f * chips_3 + 1.4f * across_2);
+                brow = smoothstep(0.24f, 0.7f, N_2.y) * smoothstep(0.32f, 0.66f, across_2 + 0.18f * chips_3);
+                skin_1 = mix(vec3<f32>(0.032f, 0.042f, 0.048f), vec3<f32>(0.27f, 0.245f, 0.185f), vec3(0.18f + 0.52f * across_2 + 0.3f
+                    * runoff));
+                skin_1 = mix(skin_1, vec3<f32>(0.285f, 0.275f, 0.215f) * (0.68f + 0.56f * grain_6), vec3(0.48f * brow));
+                basalt = mix(basalt, skin_1, vec3(0.48f * wash));
+                basalt = basalt * (0.62f + 0.38f * wash - 0.15f * wash * smoothstep(0.55f, 0.75f, runoff) * (1f - brow));
+                rock_1 = mix(rock_1, basalt, vec3(exposed_3));
+                relief_5 = relief_5 + exposed_3 * (0.18f * across_2 + 0.1f * chips_3 + 0.22f * colFacet - 0.14f * colGroove - 0.04f * mouth
+                    * broken_1 - 0.04f * runoff * wash);
+            }
+            dx_2 = dpdx(vW_1);
+            dy_2 = dpdy(vW_1);
+            tx_1 = cross(dy_2, N_2);
+            tz = cross(N_2, dx_2);
+            det_1 = dot(dx_2, tx_1);
+            gradient = (tx_1 * dpdx(relief_5) + tz * dpdy(relief_5)) * sign(det_1) / vec3(max(0.001f, abs(det_1)));
+            N_2 = normalize(N_2 - gradient / vec3(1f + 1.8f * length(gradient)));
         } else {
-            if (unnamed.uLimestone > 0.5f) {
-                rock_1 = mix(vec3<f32>(0.24f, 0.218f, 0.172f), vec3<f32>(0.54f, 0.5f, 0.401f), vec3(0.52f * n1_ + 0.48f * n2_));
-                limestoneBedsLocal = vLP_1;
-                limestoneBedsHeight = vH_1;
-                limestoneBedsNormal = N_2;
-                limestoneBedsAlbedo = rock_1;
-                let limestoneBedsSample = limestoneBeds(&limestoneBedsLocal, &limestoneBedsHeight, &limestoneBedsNormal,
-                    &limestoneBedsAlbedo);
-                rock_1 = limestoneBedsAlbedo;
-                relief_6 = limestoneBedsSample;
-                dx_3 = dpdx(vW_1);
-                dy_3 = dpdy(vW_1);
-                tx_2 = cross(dy_3, N_2);
-                ty_1 = cross(N_2, dx_3);
-                det_2 = dot(dx_3, tx_2);
-                reliefSlope = (tx_2 * dpdx(relief_6) + ty_1 * dpdy(relief_6)) * sign(det_2) / vec3(max(0.0001f, abs(det_2)));
-                N_2 = normalize(N_2 - reliefSlope / vec3(1f + 0.75f * length(reliefSlope)));
+            let uIslTypeValue = (unnamed.uIslType > 0.5f);
+            conditionAIsTerracedIsland = uIslTypeValue;
+            if uIslTypeValue {
+                conditionAIsTerracedIsland = (unnamed.uIslType < 1.5f);
+            }
+            if conditionAIsTerracedIsland {
+                seam_1 = 0.5f + 0.5f * cos(vH_1 * 1.27f + dot(vLP_1, vec2<f32>(0.081f, 0.034f)) + 2.4f * n3_);
+                recess = smoothstep(0.77f, 0.97f, seam_1) * (1f - smoothstep(0.35f, 1.25f, fwidth(seam_1)));
+                rock_1 = mix(vec3<f32>(0.13f, 0.115f, 0.093f), vec3<f32>(0.34f, 0.285f, 0.21f), vec3(0.57f * n1_ + 0.43f * n2_)) * (0.99f
+                    - 0.29f * recess);
+            } else {
+                if (unnamed.uLimestone > 0.5f) {
+                    rock_1 = mix(vec3<f32>(0.24f, 0.218f, 0.172f), vec3<f32>(0.54f, 0.5f, 0.401f), vec3(0.52f * n1_ + 0.48f * n2_));
+                    limestoneBedsLocal = vLP_1;
+                    limestoneBedsHeight = vH_1;
+                    limestoneBedsNormal = N_2;
+                    limestoneBedsAlbedo = rock_1;
+                    let limestoneBedsSample = limestoneBeds(&limestoneBedsLocal, &limestoneBedsHeight, &limestoneBedsNormal,
+                        &limestoneBedsAlbedo);
+                    rock_1 = limestoneBedsAlbedo;
+                    relief_6 = limestoneBedsSample;
+                    dx_3 = dpdx(vW_1);
+                    dy_3 = dpdy(vW_1);
+                    tx_2 = cross(dy_3, N_2);
+                    ty_1 = cross(N_2, dx_3);
+                    det_2 = dot(dx_3, tx_2);
+                    reliefSlope = (tx_2 * dpdx(relief_6) + ty_1 * dpdy(relief_6)) * sign(det_2) / vec3(max(0.0001f, abs(det_2)));
+                    N_2 = normalize(N_2 - reliefSlope / vec3(1f + 0.75f * length(reliefSlope)));
+                }
             }
         }
     }
@@ -2464,9 +2470,11 @@ fn shadeLand() {
         0.5f + unnamed.uWarm)));
     alb_2 = mix(rock_1, vc, vec3(veg_2));
     beach_1 = (1f - smoothstep(bermH - bermW * 1.15f, bermH + bermW * 0.55f, vH_1)) * (1f - smoothstep(0.15f, 0.5f, slope_6));
-    if (unnamed.uIslType > 2.5f) {
-        sand_1 = mix(rock_1, vec3<f32>(0.16f, 0.172f, 0.168f), vec3(0.36f));
-        beach_1 = beach_1 * 0.62f;
+    if richLand {
+        if (unnamed.uIslType > 2.5f) {
+            sand_1 = mix(rock_1, vec3<f32>(0.16f, 0.172f, 0.168f), vec3(0.36f));
+            beach_1 = beach_1 * 0.62f;
+        }
     }
     if (unnamed.uLimestone > 0.5f) {
         beach_1 = beach_1 * 0.27f;
@@ -2480,140 +2488,142 @@ fn shadeLand() {
         beach_1 = beach_1 * smoothstep(0.34f, 0.77f, n3_ * 0.64f + n1_ * 0.36f);
     }
     alb_2 = mix(alb_2, sand_1, vec3(beach_1));
-    if (unnamed.uSandCay > 0.5f) {
-        cayStrandAlb = alb_2;
-        cayStrandN = N_2;
-        cayStrand((&cayStrandAlb), (&cayStrandN), (&cayStrandVeg), (&cayStrandBeach));
-        alb_2 = cayStrandAlb;
-        N_2 = cayStrandN;
-        veg_2 = cayStrandVeg;
-        beach_1 = cayStrandBeach;
-    } else {
-        let uIslTypeValue3 = (unnamed.uIslType < 2.5f);
-        conditionCIslandHasBedrock = uIslTypeValue3;
-        if uIslTypeValue3 {
-            conditionCIslandHasBedrock = (unnamed.uBedrock.x > 0f);
-        }
-        let phaseTestIslandHasBedrock = conditionCIslandHasBedrock;
-        let uSurfaceReadyValue = unnamed.uSurfaceReady;
-        let sampleSurfaceAndBedrockReady = (phaseTestIslandHasBedrock && (uSurfaceReadyValue != 0u));
-        conditionDSurveyMaterialAvailable = sampleSurfaceAndBedrockReady;
-        if sampleSurfaceAndBedrockReady {
-            conditionDSurveyMaterialAvailable = (unnamed.uReliefSurvey.x > 0f);
-        }
-        if conditionDSurveyMaterialAvailable {
-            coastalSurfaceAlb = alb_2;
-            coastalSurfaceNormal = N_2;
-            coastalSurfaceVeg = veg_2;
-            coastalSurfaceSand = sand_1;
-            coastalSurface((&coastalSurfaceAlb), (&coastalSurfaceNormal), (&coastalSurfaceVeg), (&coastalSurfaceSand));
-            alb_2 = coastalSurfaceAlb;
-            N_2 = coastalSurfaceNormal;
-            veg_2 = coastalSurfaceVeg;
+    if richLand {
+        if (unnamed.uSandCay > 0.5f) {
+            cayStrandAlb = alb_2;
+            cayStrandN = N_2;
+            cayStrand((&cayStrandAlb), (&cayStrandN), (&cayStrandVeg), (&cayStrandBeach));
+            alb_2 = cayStrandAlb;
+            N_2 = cayStrandN;
+            veg_2 = cayStrandVeg;
+            beach_1 = cayStrandBeach;
         } else {
-            let uIslTypeValue4 = (unnamed.uIslType < 2.5f);
-            conditionEOutsideWorldCoast = uIslTypeValue4;
-            if uIslTypeValue4 {
-                conditionEOutsideWorldCoast = (unnamed.uWorldCoast < 0.5f);
+            let uIslTypeValue3 = (unnamed.uIslType < 2.5f);
+            conditionCIslandHasBedrock = uIslTypeValue3;
+            if uIslTypeValue3 {
+                conditionCIslandHasBedrock = (unnamed.uBedrock.x > 0f);
             }
-            let phaseATestOutsideWorldCoast = conditionEOutsideWorldCoast;
-            conditionOutsidePineCoast = phaseATestOutsideWorldCoast;
-            if phaseATestOutsideWorldCoast {
-                conditionOutsidePineCoast = (unnamed.uPineCoast < 0.5f);
+            let phaseTestIslandHasBedrock = conditionCIslandHasBedrock;
+            let uSurfaceReadyValue = unnamed.uSurfaceReady;
+            let sampleSurfaceAndBedrockReady = (phaseTestIslandHasBedrock && (uSurfaceReadyValue != 0u));
+            conditionDSurveyMaterialAvailable = sampleSurfaceAndBedrockReady;
+            if sampleSurfaceAndBedrockReady {
+                conditionDSurveyMaterialAvailable = (unnamed.uReliefSurvey.x > 0f);
             }
-            let phaseTestOutsidePineCoast = conditionOutsidePineCoast;
-            conditionOutsideSilt = phaseTestOutsidePineCoast;
-            if phaseTestOutsidePineCoast {
-                conditionOutsideSilt = (unnamed.uSilt < 0.5f);
-            }
-            let phaseTestOutsideSilt = conditionOutsideSilt;
-            condition_outsideLimestone = phaseTestOutsideSilt;
-            if phaseTestOutsideSilt {
-                condition_outsideLimestone = (unnamed.uLimestone < 0.5f);
-            }
-            if condition_outsideLimestone {
-                // Multi-scale coastal dune grass, wind-rippled coral sand, and scalloped berm transition
-                // when a relief survey tile is not active.
-                coastPx = sqrt(max(0.000001f, length(dpdx(vLP_1)) * length(dpdy(vLP_1))));
-                midVis = 1f - smoothstep(0.55f, 6f, coastPx);
-                fineVis = 1f - smoothstep(0.15f, 2.2f, coastPx);
-                gSlope = vec2<f32>(0f, 0f);
-                turfLuma = 0.52f;
-                if (unnamed.uSurfaceReady != 0u) {
-                    uv1_ = vLP_1 / vec2(15f) + vec2<f32>(clumpM, n3_) * 0.45f;
-                    uv2_ = vLP_1 / vec2(4.6f) + vec2<f32>(clumpF, -clumpM) * 0.38f;
-                    let uv1Value = uv1_;
-                    let sample_soilFirstCoords = vec3<f32>(uv1Value.x, uv1Value.y, 2f);
-                    t1_ = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sample_soilFirstCoords.x, sample_soilFirstCoords.y),
-                        i32(sample_soilFirstCoords.z)).xyz;
-                    let uv2Value = uv2_;
-                    let sample_soilSecondCoords = vec3<f32>(uv2Value.x, uv2Value.y, 2f);
-                    t2_ = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sample_soilSecondCoords.x, sample_soilSecondCoords.y),
-                        i32(sample_soilSecondCoords.z)).xyz;
-                    let uv1Value2 = uv1_;
-                    let sampledSlopeFirstCoords = vec3<f32>(uv1Value2.x, uv1Value2.y, 5f);
-                    s1_ = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampledSlopeFirstCoords.x, sampledSlopeFirstCoords.y),
-                        i32(sampledSlopeFirstCoords.z)).xy * 2f - vec2(1f);
-                    let uv2Value2 = uv2_;
-                    let sampledSlopeSecondCoords = vec3<f32>(uv2Value2.x, uv2Value2.y, 5f);
-                    s2_ = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampledSlopeSecondCoords.x, sampledSlopeSecondCoords.y),
-                        i32(sampledSlopeSecondCoords.z)).xy * 2f - vec2(1f);
-                    l1_ = dot(t1_, vec3<f32>(0.21f, 0.72f, 0.07f));
-                    l2_ = dot(t2_, vec3<f32>(0.21f, 0.72f, 0.07f));
-                    turfLuma = mix(l1_, l1_ * (0.48f + 1.22f * l2_), 0.75f * midVis);
-                    gSlope = s1_ * 0.52f + s2_ * (0.62f * midVis);
+            if conditionDSurveyMaterialAvailable {
+                coastalSurfaceAlb = alb_2;
+                coastalSurfaceNormal = N_2;
+                coastalSurfaceVeg = veg_2;
+                coastalSurfaceSand = sand_1;
+                coastalSurface((&coastalSurfaceAlb), (&coastalSurfaceNormal), (&coastalSurfaceVeg), (&coastalSurfaceSand));
+                alb_2 = coastalSurfaceAlb;
+                N_2 = coastalSurfaceNormal;
+                veg_2 = coastalSurfaceVeg;
+            } else {
+                let uIslTypeValue4 = (unnamed.uIslType < 2.5f);
+                conditionEOutsideWorldCoast = uIslTypeValue4;
+                if uIslTypeValue4 {
+                    conditionEOutsideWorldCoast = (unnamed.uWorldCoast < 0.5f);
                 }
-                scrubPatch = smoothstep(0.42f, 0.78f, clumpF + 0.34f * (tuftF - 0.45f));
-                dryMarram = smoothstep(0.46f, 0.8f, clumpM + 0.32f * (clumpF - 0.45f)) * (1f - smoothstep(2f, 16f, vH_1));
-                deepTurf = vc * (0.42f + 1.38f * turfLuma) * mix(vec3<f32>(0.78f, 0.86f, 0.74f), vec3<f32>(1.18f, 1.12f, 0.92f),
-                    vec3(scrubPatch));
-                richGrass = mix(deepTurf, vec3<f32>(0.165f, 0.15f, 0.066f) * (0.55f + 0.95f * turfLuma), vec3(0.46f * dryMarram));
-                loamy = smoothstep(0.14f, 0.42f, slope_6 + 0.18f * (clumpM - 0.5f));
-                richGrass = mix(richGrass, vec3<f32>(0.17f, 0.14f, 0.095f) * (0.64f + 0.68f * clumpF), vec3(0.4f * loamy));
-                ripArg = vH_1 * 3.8f + dot(vLP_1, vec2<f32>(0.1f, 0.07f)) + 1.6f * clumpM;
-                ripVis_1 = 1f - smoothstep(0.18f, 0.62f, fwidth(ripArg));
-                sandRip_1 = sin(6.2831855f * ripArg) * ripVis_1 * smoothstep(0.16f, 0.72f, vH_1);
-                sandGrain_1 = (tuftF - 0.5f) * fineVis;
-                wrackH = mix(0.56f, 1.05f, slopeScale) + 0.24f * (clumpM - 0.5f) + 0.1f * (clumpF - 0.5f);
-                wrackW = mix(0.1f, 0.26f, slopeScale);
-                wrackOffset = (vH_1 - wrackH) / wrackW;
-                driftLine = exp(-wrackOffset * wrackOffset) * smoothstep(0.34f, 0.74f, clumpM + 0.32f * (clumpF - 0.48f));
-                coralSand = mix(vec3<f32>(0.3f, 0.28f, 0.25f), vec3<f32>(0.57f, 0.52f, 0.4f), vec3(unnamed.uWarm)) * (0.78f + 0.26f
-                    * clumpM + 0.16f * (clumpF - 0.5f) + 0.065f * sandRip_1 + 0.075f * sandGrain_1);
-                coralSand = mix(coralSand, coralSand * vec3<f32>(0.62f, 0.56f, 0.44f), vec3(0.54f * driftLine));
-                berm_1 = smoothstep(0.02f, 0.48f, veg_2) * (1f - smoothstep(0.48f, 0.96f, veg_2));
-                pioneerTuft = smoothstep(0.34f, 0.72f, clumpF + 0.36f * (tuftF - 0.45f));
-                pionSand = mix(richGrass, mix(coralSand * 0.86f, vec3<f32>(0.13f, 0.135f, 0.06f), vec3(pioneerTuft)), vec3(0.48f * berm_1));
-                alb_2 = mix(mix(rock_1, pionSand, vec3(veg_2)), coralSand, vec3(beach_1));
-                if (length(N_2.xz) > 0.005f) {
-                    localShoreNormalXZ = normalize(N_2.xz);
-                } else {
-                    localShoreNormalXZ = vec2<f32>(1f, 0f);
+                let phaseATestOutsideWorldCoast = conditionEOutsideWorldCoast;
+                conditionOutsidePineCoast = phaseATestOutsideWorldCoast;
+                if phaseATestOutsideWorldCoast {
+                    conditionOutsidePineCoast = (unnamed.uPineCoast < 0.5f);
                 }
-                shoreDir = localShoreNormalXZ;
-                turfN = vec3<f32>(gSlope.x, 0f, -gSlope.y) * (0.72f * veg_2 * (1f - beach_1));
-                sandN_1 = vec3<f32>(shoreDir.x, 0f, shoreDir.y) * (0.11f * sandRip_1 * beach_1) + vec3<f32>(gSlope.x, 0f,
-                    -gSlope.y) * (0.09f * fineVis * beach_1);
-                N_2 = normalize(N_2 + turfN + sandN_1);
-                // Broad geological ridge-and-gully shading keeps distant mountain slopes
-                // legible through horizon haze instead of collapsing into flat triangles.
-                upland = smoothstep(10f, 42f, vH_1) * (1f - beach_1);
-                if (upland > 0.005f) {
-                    fbm3P9 = vLP_1 * 0.013f + unnamed.uIslS.xy;
-                    let fbm3Sample9 = fbm3(&fbm3P9);
-                    ridgeA_1 = fbm3Sample9;
-                    fbm3P10 = vLP_1 * 0.036f + vec2(1.8f * ridgeA_1) + unnamed.uIslS.zw;
-                    let fbm3Sample10 = fbm3(&fbm3P10);
-                    ridgeB_1 = fbm3Sample10;
-                    gully = smoothstep(0.24f, 0.78f, 0.58f * ridgeA_1 + 0.42f * ridgeB_1);
-                    alb_2 = alb_2 * mix(1f, 0.74f + 0.52f * gully, upland * 0.75f);
-                    rDx = dpdx(vW_1);
-                    rDy = dpdy(vW_1);
-                    rTx = cross(rDy, N_2);
-                    rTy = cross(N_2, rDx);
-                    rDet = dot(rDx, rTx);
-                    rGrad = (rTx * dpdx(gully) + rTy * dpdy(gully)) * sign(rDet) / vec3(max(0.005f, abs(rDet)));
-                    N_2 = normalize(N_2 - rGrad * (0.42f * upland) / vec3(1f + 1.4f * length(rGrad)));
+                let phaseTestOutsidePineCoast = conditionOutsidePineCoast;
+                conditionOutsideSilt = phaseTestOutsidePineCoast;
+                if phaseTestOutsidePineCoast {
+                    conditionOutsideSilt = (unnamed.uSilt < 0.5f);
+                }
+                let phaseTestOutsideSilt = conditionOutsideSilt;
+                condition_outsideLimestone = phaseTestOutsideSilt;
+                if phaseTestOutsideSilt {
+                    condition_outsideLimestone = (unnamed.uLimestone < 0.5f);
+                }
+                if condition_outsideLimestone {
+                    // Multi-scale coastal dune grass, wind-rippled coral sand, and scalloped berm transition
+                    // when a relief survey tile is not active.
+                    coastPx = sqrt(max(0.000001f, length(dpdx(vLP_1)) * length(dpdy(vLP_1))));
+                    midVis = 1f - smoothstep(0.55f, 6f, coastPx);
+                    fineVis = 1f - smoothstep(0.15f, 2.2f, coastPx);
+                    gSlope = vec2<f32>(0f, 0f);
+                    turfLuma = 0.52f;
+                    if (unnamed.uSurfaceReady != 0u) {
+                        uv1_ = vLP_1 / vec2(15f) + vec2<f32>(clumpM, n3_) * 0.45f;
+                        uv2_ = vLP_1 / vec2(4.6f) + vec2<f32>(clumpF, -clumpM) * 0.38f;
+                        let uv1Value = uv1_;
+                        let sample_soilFirstCoords = vec3<f32>(uv1Value.x, uv1Value.y, 2f);
+                        t1_ = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sample_soilFirstCoords.x, sample_soilFirstCoords.y),
+                            i32(sample_soilFirstCoords.z)).xyz;
+                        let uv2Value = uv2_;
+                        let sample_soilSecondCoords = vec3<f32>(uv2Value.x, uv2Value.y, 2f);
+                        t2_ = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sample_soilSecondCoords.x, sample_soilSecondCoords.y),
+                            i32(sample_soilSecondCoords.z)).xyz;
+                        let uv1Value2 = uv1_;
+                        let sampledSlopeFirstCoords = vec3<f32>(uv1Value2.x, uv1Value2.y, 5f);
+                        s1_ = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampledSlopeFirstCoords.x, sampledSlopeFirstCoords.y),
+                            i32(sampledSlopeFirstCoords.z)).xy * 2f - vec2(1f);
+                        let uv2Value2 = uv2_;
+                        let sampledSlopeSecondCoords = vec3<f32>(uv2Value2.x, uv2Value2.y, 5f);
+                        s2_ = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampledSlopeSecondCoords.x, sampledSlopeSecondCoords.y),
+                            i32(sampledSlopeSecondCoords.z)).xy * 2f - vec2(1f);
+                        l1_ = dot(t1_, vec3<f32>(0.21f, 0.72f, 0.07f));
+                        l2_ = dot(t2_, vec3<f32>(0.21f, 0.72f, 0.07f));
+                        turfLuma = mix(l1_, l1_ * (0.48f + 1.22f * l2_), 0.75f * midVis);
+                        gSlope = s1_ * 0.52f + s2_ * (0.62f * midVis);
+                    }
+                    scrubPatch = smoothstep(0.42f, 0.78f, clumpF + 0.34f * (tuftF - 0.45f));
+                    dryMarram = smoothstep(0.46f, 0.8f, clumpM + 0.32f * (clumpF - 0.45f)) * (1f - smoothstep(2f, 16f, vH_1));
+                    deepTurf = vc * (0.42f + 1.38f * turfLuma) * mix(vec3<f32>(0.78f, 0.86f, 0.74f), vec3<f32>(1.18f, 1.12f, 0.92f),
+                        vec3(scrubPatch));
+                    richGrass = mix(deepTurf, vec3<f32>(0.165f, 0.15f, 0.066f) * (0.55f + 0.95f * turfLuma), vec3(0.46f * dryMarram));
+                    loamy = smoothstep(0.14f, 0.42f, slope_6 + 0.18f * (clumpM - 0.5f));
+                    richGrass = mix(richGrass, vec3<f32>(0.17f, 0.14f, 0.095f) * (0.64f + 0.68f * clumpF), vec3(0.4f * loamy));
+                    ripArg = vH_1 * 3.8f + dot(vLP_1, vec2<f32>(0.1f, 0.07f)) + 1.6f * clumpM;
+                    ripVis_1 = 1f - smoothstep(0.18f, 0.62f, fwidth(ripArg));
+                    sandRip_1 = sin(6.2831855f * ripArg) * ripVis_1 * smoothstep(0.16f, 0.72f, vH_1);
+                    sandGrain_1 = (tuftF - 0.5f) * fineVis;
+                    wrackH = mix(0.56f, 1.05f, slopeScale) + 0.24f * (clumpM - 0.5f) + 0.1f * (clumpF - 0.5f);
+                    wrackW = mix(0.1f, 0.26f, slopeScale);
+                    wrackOffset = (vH_1 - wrackH) / wrackW;
+                    driftLine = exp(-wrackOffset * wrackOffset) * smoothstep(0.34f, 0.74f, clumpM + 0.32f * (clumpF - 0.48f));
+                    coralSand = mix(vec3<f32>(0.3f, 0.28f, 0.25f), vec3<f32>(0.57f, 0.52f, 0.4f), vec3(unnamed.uWarm)) * (0.78f + 0.26f
+                        * clumpM + 0.16f * (clumpF - 0.5f) + 0.065f * sandRip_1 + 0.075f * sandGrain_1);
+                    coralSand = mix(coralSand, coralSand * vec3<f32>(0.62f, 0.56f, 0.44f), vec3(0.54f * driftLine));
+                    berm_1 = smoothstep(0.02f, 0.48f, veg_2) * (1f - smoothstep(0.48f, 0.96f, veg_2));
+                    pioneerTuft = smoothstep(0.34f, 0.72f, clumpF + 0.36f * (tuftF - 0.45f));
+                    pionSand = mix(richGrass, mix(coralSand * 0.86f, vec3<f32>(0.13f, 0.135f, 0.06f), vec3(pioneerTuft)), vec3(0.48f * berm_1));
+                    alb_2 = mix(mix(rock_1, pionSand, vec3(veg_2)), coralSand, vec3(beach_1));
+                    if (length(N_2.xz) > 0.005f) {
+                        localShoreNormalXZ = normalize(N_2.xz);
+                    } else {
+                        localShoreNormalXZ = vec2<f32>(1f, 0f);
+                    }
+                    shoreDir = localShoreNormalXZ;
+                    turfN = vec3<f32>(gSlope.x, 0f, -gSlope.y) * (0.72f * veg_2 * (1f - beach_1));
+                    sandN_1 = vec3<f32>(shoreDir.x, 0f, shoreDir.y) * (0.11f * sandRip_1 * beach_1) + vec3<f32>(gSlope.x, 0f,
+                        -gSlope.y) * (0.09f * fineVis * beach_1);
+                    N_2 = normalize(N_2 + turfN + sandN_1);
+                    // Broad geological ridge-and-gully shading keeps distant mountain slopes
+                    // legible through horizon haze instead of collapsing into flat triangles.
+                    upland = smoothstep(10f, 42f, vH_1) * (1f - beach_1);
+                    if (upland > 0.005f) {
+                        fbm3P9 = vLP_1 * 0.013f + unnamed.uIslS.xy;
+                        let fbm3Sample9 = fbm3(&fbm3P9);
+                        ridgeA_1 = fbm3Sample9;
+                        fbm3P10 = vLP_1 * 0.036f + vec2(1.8f * ridgeA_1) + unnamed.uIslS.zw;
+                        let fbm3Sample10 = fbm3(&fbm3P10);
+                        ridgeB_1 = fbm3Sample10;
+                        gully = smoothstep(0.24f, 0.78f, 0.58f * ridgeA_1 + 0.42f * ridgeB_1);
+                        alb_2 = alb_2 * mix(1f, 0.74f + 0.52f * gully, upland * 0.75f);
+                        rDx = dpdx(vW_1);
+                        rDy = dpdy(vW_1);
+                        rTx = cross(rDy, N_2);
+                        rTy = cross(N_2, rDx);
+                        rDet = dot(rDx, rTx);
+                        rGrad = (rTx * dpdx(gully) + rTy * dpdy(gully)) * sign(rDet) / vec3(max(0.005f, abs(rDet)));
+                        N_2 = normalize(N_2 - rGrad * (0.42f * upland) / vec3(1f + 1.4f * length(rGrad)));
+                    }
                 }
             }
         }
@@ -2634,100 +2644,102 @@ fn shadeLand() {
         alb_2 = mix(sand_1, mix(litter, granite, vec3(outcrop_1)) * (0.78f + 0.4f * crust), vec3(smoothstep(0.45f, 2.15f, vH_1 + 0.52f
             * n1_)));
     }
-    if (unnamed.uWorldCoast > 0.5f) {
-        if (unnamed.uWorldCoast < 1.5f) {
-            shelf = smoothstep(0.7f, 4.6f, vH_1 + 0.9f * n1_);
-            fbm3P12 = vLP_1 * vec2<f32>(0.29f, 0.64f) + vec2(0.42f * n1_);
-            let fbm3Sample12 = fbm3(&fbm3P12);
-            marl_1 = fbm3Sample12;
-            talus_1 = mix(vec3<f32>(0.079f, 0.084f, 0.064f), vec3<f32>(0.39f, 0.343f, 0.23f), vec3(0.58f * n1_ + 0.42f * marl_1));
-            litter_1 = mix(vec3<f32>(0.025f, 0.05f, 0.026f), vec3<f32>(0.139f, 0.147f, 0.056f), vec3(smoothstep(0.31f, 0.74f, 0.58f
-                * n1_ + 0.42f * n3_)));
-            sand_2 = mix(vec3<f32>(0.31f, 0.306f, 0.212f), vec3<f32>(0.73f, 0.665f, 0.455f), vec3(0.45f * n2_ + 0.55f * marl_1));
-            alb_2 = mix(mix(sand_2, talus_1, vec3(smoothstep(0.11f, 0.37f, slope_6))), mix(litter_1, talus_1, vec3(smoothstep(0.16f,
-                0.55f, slope_6 + 0.2f * n1_))), vec3(shelf));
-        } else {
-            if (unnamed.uWorldCoast > 2.5f) {
-                outletIceGround = vLP_1;
-                outletIceH = vH_1;
-                outletIceN = N_2;
-                let outletIceSample = outletIce(&outletIceGround, &outletIceH, &outletIceN);
-                N_2 = outletIceN;
-                alb_2 = outletIceSample;
-                veg_2 = 0f;
+    if richLand {
+        if (unnamed.uWorldCoast > 0.5f) {
+            if (unnamed.uWorldCoast < 1.5f) {
+                shelf = smoothstep(0.7f, 4.6f, vH_1 + 0.9f * n1_);
+                fbm3P12 = vLP_1 * vec2<f32>(0.29f, 0.64f) + vec2(0.42f * n1_);
+                let fbm3Sample12 = fbm3(&fbm3P12);
+                marl_1 = fbm3Sample12;
+                talus_1 = mix(vec3<f32>(0.079f, 0.084f, 0.064f), vec3<f32>(0.39f, 0.343f, 0.23f), vec3(0.58f * n1_ + 0.42f * marl_1));
+                litter_1 = mix(vec3<f32>(0.025f, 0.05f, 0.026f), vec3<f32>(0.139f, 0.147f, 0.056f), vec3(smoothstep(0.31f, 0.74f, 0.58f
+                    * n1_ + 0.42f * n3_)));
+                sand_2 = mix(vec3<f32>(0.31f, 0.306f, 0.212f), vec3<f32>(0.73f, 0.665f, 0.455f), vec3(0.45f * n2_ + 0.55f * marl_1));
+                alb_2 = mix(mix(sand_2, talus_1, vec3(smoothstep(0.11f, 0.37f, slope_6))), mix(litter_1, talus_1, vec3(smoothstep(0.16f,
+                    0.55f, slope_6 + 0.2f * n1_))), vec3(shelf));
             } else {
-                southern = step(2.12f, unnamed.uWorldCoast);
-                a_6 = atan2(vLP_1.y, vLP_1.x);
-                // Overlap the two phase seams on opposite sides of the cape.
-                arc = (a_6 + step(a_6, 0f) * 6.2831855f) * unnamed.uIsl.z;
-                wrapped = a_6 * unnamed.uIsl.z;
-                fbm3P13 = vLP_1 * 0.0017f + unnamed.uIslS.xy;
-                let fbm3Sample13 = fbm3(&fbm3P13);
-                broad_2 = fbm3Sample13;
-                fbm3P14 = vec2<f32>(wrapped * 0.034f + 5f * broad_2, vH_1 * 0.011f);
-                let fbm3Sample14 = fbm3(&fbm3P14);
-                fbm3P15 = vec2<f32>(arc * 0.034f + 5f * broad_2, vH_1 * 0.011f);
-                let fbm3Sample15 = fbm3(&fbm3P15);
-                flutes = mix(fbm3Sample14, fbm3Sample15, smoothstep(-0.1f, 0.4f, -cos(a_6)));
-                bed_2 = vH_1 + 0.029f * vLP_1.x - 0.035f * vLP_1.y + 5.8f * sin(dot(vLP_1, vec2<f32>(0.007f, 0.005f))
-                    + unnamed.uIslS.z) + 3.7f * flutes;
-                ribbon = 1f - smoothstep(0.025f, 0.18f + fwidth(bed_2 * 0.063f), abs(fract(bed_2 * 0.063f) - 0.5f));
-                ribbon = ribbon * (1f - smoothstep(0.16f, 0.53f, fwidth(bed_2 * 0.063f)));
-                // Broad flutes carry metre-scale chips, broken shear cracks and the
-                // silty seams of compressed shelf ice. Project height onto both wall axes.
-                py = vec2<f32>(vLP_1.y + 0.17f * vLP_1.x, vH_1);
-                px = vec2<f32>(vLP_1.x - 0.21f * vLP_1.y, vH_1);
-                side_4 = smoothstep(0.13f, 0.89f, abs(sin(a_6)));
-                footprint = max(length(dpdx(vW_1)), length(dpdy(vW_1)));
-                plateWeight = 1f - smoothstep(1.5f, 5f, footprint);
-                plates_1 = 0.44f;
-                grit_2 = 0.44f;
-                split_5 = 0f;
-                if (plateWeight > 0f) {
-                    fbm3P16 = py * vec2<f32>(0.21f, 0.24f);
-                    let fbm3Sample16 = fbm3(&fbm3P16);
-                    fbm3P17 = px * vec2<f32>(0.21f, 0.24f) + vec2(7.4f);
-                    let fbm3Sample17 = fbm3(&fbm3P17);
-                    plates_1 = mix(0.44f, mix(fbm3Sample16, fbm3Sample17, side_4), plateWeight);
-                    grainWeight = 1f - smoothstep(0.33f, 1.5f, footprint);
-                    if (grainWeight > 0f) {
-                        fbm3P18 = py * vec2<f32>(0.73f, 0.94f) + vec2(plates_1);
-                        let fbm3Sample18 = fbm3(&fbm3P18);
-                        fbm3P19 = px * vec2<f32>(0.73f, 0.94f) - vec2(plates_1);
-                        let fbm3Sample19 = fbm3(&fbm3P19);
-                        grit_2 = mix(0.44f, mix(fbm3Sample18, fbm3Sample19, side_4), grainWeight);
+                if (unnamed.uWorldCoast > 2.5f) {
+                    outletIceGround = vLP_1;
+                    outletIceH = vH_1;
+                    outletIceN = N_2;
+                    let outletIceSample = outletIce(&outletIceGround, &outletIceH, &outletIceN);
+                    N_2 = outletIceN;
+                    alb_2 = outletIceSample;
+                    veg_2 = 0f;
+                } else {
+                    southern = step(2.12f, unnamed.uWorldCoast);
+                    a_6 = atan2(vLP_1.y, vLP_1.x);
+                    // Overlap the two phase seams on opposite sides of the cape.
+                    arc = (a_6 + step(a_6, 0f) * 6.2831855f) * unnamed.uIsl.z;
+                    wrapped = a_6 * unnamed.uIsl.z;
+                    fbm3P13 = vLP_1 * 0.0017f + unnamed.uIslS.xy;
+                    let fbm3Sample13 = fbm3(&fbm3P13);
+                    broad_2 = fbm3Sample13;
+                    fbm3P14 = vec2<f32>(wrapped * 0.034f + 5f * broad_2, vH_1 * 0.011f);
+                    let fbm3Sample14 = fbm3(&fbm3P14);
+                    fbm3P15 = vec2<f32>(arc * 0.034f + 5f * broad_2, vH_1 * 0.011f);
+                    let fbm3Sample15 = fbm3(&fbm3P15);
+                    flutes = mix(fbm3Sample14, fbm3Sample15, smoothstep(-0.1f, 0.4f, -cos(a_6)));
+                    bed_2 = vH_1 + 0.029f * vLP_1.x - 0.035f * vLP_1.y + 5.8f * sin(dot(vLP_1, vec2<f32>(0.007f, 0.005f))
+                        + unnamed.uIslS.z) + 3.7f * flutes;
+                    ribbon = 1f - smoothstep(0.025f, 0.18f + fwidth(bed_2 * 0.063f), abs(fract(bed_2 * 0.063f) - 0.5f));
+                    ribbon = ribbon * (1f - smoothstep(0.16f, 0.53f, fwidth(bed_2 * 0.063f)));
+                    // Broad flutes carry metre-scale chips, broken shear cracks and the
+                    // silty seams of compressed shelf ice. Project height onto both wall axes.
+                    py = vec2<f32>(vLP_1.y + 0.17f * vLP_1.x, vH_1);
+                    px = vec2<f32>(vLP_1.x - 0.21f * vLP_1.y, vH_1);
+                    side_4 = smoothstep(0.13f, 0.89f, abs(sin(a_6)));
+                    footprint = max(length(dpdx(vW_1)), length(dpdy(vW_1)));
+                    plateWeight = 1f - smoothstep(1.5f, 5f, footprint);
+                    plates_1 = 0.44f;
+                    grit_2 = 0.44f;
+                    split_5 = 0f;
+                    if (plateWeight > 0f) {
+                        fbm3P16 = py * vec2<f32>(0.21f, 0.24f);
+                        let fbm3Sample16 = fbm3(&fbm3P16);
+                        fbm3P17 = px * vec2<f32>(0.21f, 0.24f) + vec2(7.4f);
+                        let fbm3Sample17 = fbm3(&fbm3P17);
+                        plates_1 = mix(0.44f, mix(fbm3Sample16, fbm3Sample17, side_4), plateWeight);
+                        grainWeight = 1f - smoothstep(0.33f, 1.5f, footprint);
+                        if (grainWeight > 0f) {
+                            fbm3P18 = py * vec2<f32>(0.73f, 0.94f) + vec2(plates_1);
+                            let fbm3Sample18 = fbm3(&fbm3P18);
+                            fbm3P19 = px * vec2<f32>(0.73f, 0.94f) - vec2(plates_1);
+                            let fbm3Sample19 = fbm3(&fbm3P19);
+                            grit_2 = mix(0.44f, mix(fbm3Sample18, fbm3Sample19, side_4), grainWeight);
+                        }
+                        faults_1 = vec2<f32>(py.x, px.x) * 0.08f + sin(vec2(vH_1 * 0.067f) + vec2<f32>(0f, 2.1f)) * 0.32f + vec2(1.25f
+                            * flutes) + vec2(0.33f * plates_1);
+                        fw = fwidth(faults_1);
+                        cracks = (vec2(1f) - smoothstep(vec2<f32>(0.012f, 0.012f), vec2(0.082f) + fw, abs(fract(faults_1) - vec2(0.5f))))
+                            * (vec2(1f) - smoothstep(vec2<f32>(0.09f, 0.09f), vec2<f32>(0.46f, 0.46f), fw));
+                        split_5 = plateWeight * mix(cracks.x, cracks.y, side_4) * smoothstep(0.26f, 0.57f, plates_1 + 0.1f * grit_2);
                     }
-                    faults_1 = vec2<f32>(py.x, px.x) * 0.08f + sin(vec2(vH_1 * 0.067f) + vec2<f32>(0f, 2.1f)) * 0.32f + vec2(1.25f
-                        * flutes) + vec2(0.33f * plates_1);
-                    fw = fwidth(faults_1);
-                    cracks = (vec2(1f) - smoothstep(vec2<f32>(0.012f, 0.012f), vec2(0.082f) + fw, abs(fract(faults_1) - vec2(0.5f))))
-                        * (vec2(1f) - smoothstep(vec2<f32>(0.09f, 0.09f), vec2<f32>(0.46f, 0.46f), fw));
-                    split_5 = plateWeight * mix(cracks.x, cracks.y, side_4) * smoothstep(0.26f, 0.57f, plates_1 + 0.1f * grit_2);
+                    exposed_4 = 1f - smoothstep(0.4f, 0.86f, N_2.y + 0.24f * (flutes - 0.5f));
+                    rock_2 = southern * smoothstep(0.27f, 0.71f, broad_2 + 0.25f * (flutes - 0.5f)) * (1f - smoothstep(9f, 61f, vH_1 - 23f
+                        * broad_2));
+                    ice_1 = mix(vec3<f32>(0.048f, 0.134f, 0.19f), vec3<f32>(0.51f, 0.66f, 0.68f), vec3(smoothstep(0.19f, 0.72f, 0.75f
+                        * flutes + 0.25f * broad_2)));
+                    ice_1 = ice_1 * (1f - 0.16f * ribbon);
+                    till = mix(vec3<f32>(0.064f, 0.071f, 0.079f), vec3<f32>(0.23f, 0.22f, 0.21f), vec3(0.65f * flutes + 0.35f * broad_2))
+                        * (0.9f + 0.1f * ribbon);
+                    snowline = smoothstep(0.43f, 0.91f, N_2.y + 0.15f * n2_ - 0.18f * flutes) * smoothstep(1f, 7.5f, vH_1 + 2f * n3_);
+                    snow = mix(vec3<f32>(0.53f, 0.65f, 0.7f), vec3<f32>(0.84f, 0.89f, 0.9f), vec3(0.37f + 0.49f * broad_2 + 0.14f * n2_));
+                    ice_1 = ice_1 * (mix(0.64f, 1.23f, smoothstep(0.2f, 0.66f, 0.7f * plates_1 + 0.3f * grit_2)) * (1f - 0.36f * split_5));
+                    ice_1 = mix(ice_1, vec3<f32>(0.044f, 0.13f, 0.18f), vec3(0.36f * ribbon * smoothstep(0.25f, 0.61f, plates_1)));
+                    till = till * (0.58f + 0.78f * plates_1);
+                    snow = snow * (0.92f + 0.15f * grit_2);
+                    alb_2 = mix(mix(ice_1, till, vec3(rock_2)), snow, vec3(snowline * (1f - 0.28f * exposed_4)));
+                    relief_7 = exposed_4 * (0.75f * plates_1 + 0.2f * grit_2 - 0.42f * split_5 - 0.16f * ribbon);
+                    dx_4 = dpdx(vW_1);
+                    dy_4 = dpdy(vW_1);
+                    tx_3 = cross(dy_4, N_2);
+                    ty_2 = cross(N_2, dx_4);
+                    det_3 = dot(dx_4, tx_3);
+                    grad = (tx_3 * dpdx(relief_7) + ty_2 * dpdy(relief_7)) * sign(det_3) / vec3(max(0.001f, abs(det_3)));
+                    N_2 = normalize(N_2 - grad / vec3(1f + 0.7f * length(grad)));
+                    veg_2 = 0f;
                 }
-                exposed_4 = 1f - smoothstep(0.4f, 0.86f, N_2.y + 0.24f * (flutes - 0.5f));
-                rock_2 = southern * smoothstep(0.27f, 0.71f, broad_2 + 0.25f * (flutes - 0.5f)) * (1f - smoothstep(9f, 61f, vH_1 - 23f
-                    * broad_2));
-                ice_1 = mix(vec3<f32>(0.048f, 0.134f, 0.19f), vec3<f32>(0.51f, 0.66f, 0.68f), vec3(smoothstep(0.19f, 0.72f, 0.75f
-                    * flutes + 0.25f * broad_2)));
-                ice_1 = ice_1 * (1f - 0.16f * ribbon);
-                till = mix(vec3<f32>(0.064f, 0.071f, 0.079f), vec3<f32>(0.23f, 0.22f, 0.21f), vec3(0.65f * flutes + 0.35f * broad_2))
-                    * (0.9f + 0.1f * ribbon);
-                snowline = smoothstep(0.43f, 0.91f, N_2.y + 0.15f * n2_ - 0.18f * flutes) * smoothstep(1f, 7.5f, vH_1 + 2f * n3_);
-                snow = mix(vec3<f32>(0.53f, 0.65f, 0.7f), vec3<f32>(0.84f, 0.89f, 0.9f), vec3(0.37f + 0.49f * broad_2 + 0.14f * n2_));
-                ice_1 = ice_1 * (mix(0.64f, 1.23f, smoothstep(0.2f, 0.66f, 0.7f * plates_1 + 0.3f * grit_2)) * (1f - 0.36f * split_5));
-                ice_1 = mix(ice_1, vec3<f32>(0.044f, 0.13f, 0.18f), vec3(0.36f * ribbon * smoothstep(0.25f, 0.61f, plates_1)));
-                till = till * (0.58f + 0.78f * plates_1);
-                snow = snow * (0.92f + 0.15f * grit_2);
-                alb_2 = mix(mix(ice_1, till, vec3(rock_2)), snow, vec3(snowline * (1f - 0.28f * exposed_4)));
-                relief_7 = exposed_4 * (0.75f * plates_1 + 0.2f * grit_2 - 0.42f * split_5 - 0.16f * ribbon);
-                dx_4 = dpdx(vW_1);
-                dy_4 = dpdy(vW_1);
-                tx_3 = cross(dy_4, N_2);
-                ty_2 = cross(N_2, dx_4);
-                det_3 = dot(dx_4, tx_3);
-                grad = (tx_3 * dpdx(relief_7) + ty_2 * dpdy(relief_7)) * sign(det_3) / vec3(max(0.001f, abs(det_3)));
-                N_2 = normalize(N_2 - grad / vec3(1f + 0.7f * length(grad)));
-                veg_2 = 0f;
             }
         }
     }
@@ -2772,80 +2784,82 @@ fn shadeLand() {
     if uPineCoastValue {
         condition_pineCampPresent = (unnamed.uCampSite.w > 0.5f);
     }
-    if condition_pineCampPresent {
-        delta_4 = vW_1.xz - unnamed.uCampSite.xz;
-        uv_10 = vec2<f32>(dot(delta_4, unnamed.uCampAxes.xy), dot(delta_4, unnamed.uCampAxes.zw));
-        campArea = 1f - smoothstep(6f, 10f, length(uv_10));
-        if (campArea > 0f) {
-            a_7 = uv_10 - vec2<f32>(2.4f, -7f);
-            line = vec2<f32>(-2.65f, 7.2f);
-            path_1 = length(a_7 - line * clamp(dot(a_7, line) / dot(line, line), 0f, 1f));
-            traffic = 1f - smoothstep(0.36f, 0.82f + 0.18f * n2_, min(path_1, abs(length(uv_10) - 1f)));
-            inside = min(min(uv_10.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - uv_10.x), min(uv_10.y
-                - unnamed.uCampRoof.z, unnamed.uCampRoof.w - uv_10.y));
-            campRoof = smoothstep(-0.18f, 0.17f, inside);
-            if (unnamed.uSunDir.y > 0f) {
-                local_campLightDirection = unnamed.uSunDir;
-            } else {
-                local_campLightDirection = unnamed.uMoonDir;
-            }
-            sun_7 = local_campLightDirection;
-            sunUV = vec2<f32>(dot(sun_7.xz, unnamed.uCampAxes.xy), dot(sun_7.xz, unnamed.uCampAxes.zw));
-            span_5 = unnamed.uCampRoof.w - unnamed.uCampRoof.z;
-            slope_7 = (unnamed.uCampRoofY.y - unnamed.uCampRoofY.x) / span_5;
-            roofLine = unnamed.uCampRoofY.x + slope_7 * (uv_10.y - unnamed.uCampRoof.z);
-            t_3 = (roofLine - vW_1.y) / max(0.04f, sun_7.y - slope_7 * sunUV.y);
-            hit_1 = uv_10 + sunUV * t_3;
-            roofEdge = min(min(hit_1.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - hit_1.x), min(hit_1.y
-                - unnamed.uCampRoof.z, unnamed.uCampRoof.w - hit_1.y));
-            campShadow = smoothstep(-0.16f, 0.14f, roofEdge) * step(0f, t_3) * campArea;
-            wet_2 = mix(unnamed.uCampRain.x, unnamed.uCampRain.y, campRoof);
-            vnoiseP10 = vLP_1 * 14.2f + vec2(0.35f * n2_);
-            let vnoiseSample10 = vnoise(&vnoiseP10);
-            grit_3 = vnoiseSample10;
-            earth = mix(vec3<f32>(0.075f, 0.049f, 0.027f), vec3<f32>(0.29f, 0.221f, 0.126f), vec3(0.3f + 0.34f * n2_ + 0.3f * grit_3));
-            alb_2 = mix(alb_2, earth, vec3(campArea * (0.2f + 0.6f * traffic + 0.15f * campRoof)));
-            if (unnamed.uSurfaceReady != 0u) {
-                tex = mat2x2<f32>(vec2<f32>(0.88f, 0.47f), vec2<f32>(-0.47f, 0.88f)) * uv_10 / vec2(3.3f) + vec2<f32>(0.1f * n2_, 0.11f
-                    * n1_);
-                let texValue = tex;
-                let sampleCampColourCoords = vec3<f32>(texValue.x, texValue.y, 2f);
-                surface_3 = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleCampColourCoords.x, sampleCampColourCoords.y),
-                    i32(sampleCampColourCoords.z)).xyz;
-                scan_2 = dot(surface_3, vec3<f32>(0.21f, 0.72f, 0.07f));
-                let texValue2 = tex;
-                let sampleCampSlopeCoords = vec3<f32>(texValue2.x, texValue2.y, 5f);
-                slope_8 = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleCampSlopeCoords.x, sampleCampSlopeCoords.y),
-                    i32(sampleCampSlopeCoords.z)).xy * 2f - vec2(1f);
-                cover_2 = campArea * (0.43f + 0.5f * (1f - traffic));
-                alb_2 = alb_2 * mix(1f, clamp(0.47f + 1.5f * scan_2, 0.44f, 1.47f), cover_2);
-                alb_2 = mix(alb_2, alb_2 * vec3<f32>(0.75f, 0.88f, 0.62f), vec3(cover_2 * smoothstep(0.03f, 0.18f, surface_3.y
-                    - surface_3.x)));
-                N_2 = normalize(N_2 + vec3<f32>(slope_8.x, 0f, slope_8.y) * cover_2 * 0.27f);
-            }
-            alb_2 = alb_2 * (1f - campArea * (0.24f * wet_2 + 0.2f * campRoof));
-            campSoot = (1f - smoothstep(0.52f, 1.03f + 0.08f * n2_, length(uv_10))) * campArea;
-            alb_2 = mix(alb_2, vec3<f32>(0.035f, 0.025f, 0.019f) * (0.64f + 0.6f * grit_3), vec3(0.82f * campSoot));
-            bench = abs(uv_10 - vec2<f32>(-1.3f, 2.25f));
-            seatShade = (1f - smoothstep(0.8f, 1.2f, bench.x)) * (1f - smoothstep(0.05f, 0.51f, bench.y));
-            campContact = max(0.58f * seatShade, 0.77f * (1f - smoothstep(0.53f, 0.8f, length(uv_10))));
-            campPuddle = wet_2 * wet_2 * campArea * (1f - campRoof) * smoothstep(0.52f, 0.72f, n2_) * smoothstep(0.8f, 0.985f, N_2.y);
-            if (campPuddle > 0.005f) {
-                tiled = uv_10 * 2.7f;
-                id_3 = floor(tiled);
-                hash12P2 = id_3;
-                let hash12Sample2 = hash12(&hash12P2);
-                hash12P3 = id_3 + vec2(4.7f);
-                let hash12Sample3 = hash12(&hash12P3);
-                centre_2 = vec2(0.25f) + vec2<f32>(hash12Sample2, hash12Sample3) * 0.5f;
-                r_3 = fract(tiled) - centre_2;
-                let uCampRain3uValue = unnamed.uCampRain.w;
-                hash12P4 = id_3 + vec2(7.12f);
-                let hash12Sample4 = hash12(&hash12P4);
-                phase_4 = fract(uCampRain3uValue * 0.78f + hash12Sample4);
-                edge_1 = length(r_3) - phase_4 * 0.42f;
-                ring = sin(edge_1 * 115f) * exp(-abs(edge_1) * 40f) * (1f - phase_4) * unnamed.uCampRain.z;
-                N_2 = normalize(N_2 + vec3<f32>(r_3.x, 0f, r_3.y) * ring * 0.19f * campPuddle);
+    if richLand {
+        if condition_pineCampPresent {
+            delta_4 = vW_1.xz - unnamed.uCampSite.xz;
+            uv_10 = vec2<f32>(dot(delta_4, unnamed.uCampAxes.xy), dot(delta_4, unnamed.uCampAxes.zw));
+            campArea = 1f - smoothstep(6f, 10f, length(uv_10));
+            if (campArea > 0f) {
+                a_7 = uv_10 - vec2<f32>(2.4f, -7f);
+                line = vec2<f32>(-2.65f, 7.2f);
+                path_1 = length(a_7 - line * clamp(dot(a_7, line) / dot(line, line), 0f, 1f));
+                traffic = 1f - smoothstep(0.36f, 0.82f + 0.18f * n2_, min(path_1, abs(length(uv_10) - 1f)));
+                inside = min(min(uv_10.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - uv_10.x), min(uv_10.y
+                    - unnamed.uCampRoof.z, unnamed.uCampRoof.w - uv_10.y));
+                campRoof = smoothstep(-0.18f, 0.17f, inside);
+                if (unnamed.uSunDir.y > 0f) {
+                    local_campLightDirection = unnamed.uSunDir;
+                } else {
+                    local_campLightDirection = unnamed.uMoonDir;
+                }
+                sun_7 = local_campLightDirection;
+                sunUV = vec2<f32>(dot(sun_7.xz, unnamed.uCampAxes.xy), dot(sun_7.xz, unnamed.uCampAxes.zw));
+                span_5 = unnamed.uCampRoof.w - unnamed.uCampRoof.z;
+                slope_7 = (unnamed.uCampRoofY.y - unnamed.uCampRoofY.x) / span_5;
+                roofLine = unnamed.uCampRoofY.x + slope_7 * (uv_10.y - unnamed.uCampRoof.z);
+                t_3 = (roofLine - vW_1.y) / max(0.04f, sun_7.y - slope_7 * sunUV.y);
+                hit_1 = uv_10 + sunUV * t_3;
+                roofEdge = min(min(hit_1.x - unnamed.uCampRoof.x, unnamed.uCampRoof.y - hit_1.x), min(hit_1.y
+                    - unnamed.uCampRoof.z, unnamed.uCampRoof.w - hit_1.y));
+                campShadow = smoothstep(-0.16f, 0.14f, roofEdge) * step(0f, t_3) * campArea;
+                wet_2 = mix(unnamed.uCampRain.x, unnamed.uCampRain.y, campRoof);
+                vnoiseP10 = vLP_1 * 14.2f + vec2(0.35f * n2_);
+                let vnoiseSample10 = vnoise(&vnoiseP10);
+                grit_3 = vnoiseSample10;
+                earth = mix(vec3<f32>(0.075f, 0.049f, 0.027f), vec3<f32>(0.29f, 0.221f, 0.126f), vec3(0.3f + 0.34f * n2_ + 0.3f * grit_3));
+                alb_2 = mix(alb_2, earth, vec3(campArea * (0.2f + 0.6f * traffic + 0.15f * campRoof)));
+                if (unnamed.uSurfaceReady != 0u) {
+                    tex = mat2x2<f32>(vec2<f32>(0.88f, 0.47f), vec2<f32>(-0.47f, 0.88f)) * uv_10 / vec2(3.3f) + vec2<f32>(0.1f * n2_, 0.11f
+                        * n1_);
+                    let texValue = tex;
+                    let sampleCampColourCoords = vec3<f32>(texValue.x, texValue.y, 2f);
+                    surface_3 = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleCampColourCoords.x, sampleCampColourCoords.y),
+                        i32(sampleCampColourCoords.z)).xyz;
+                    scan_2 = dot(surface_3, vec3<f32>(0.21f, 0.72f, 0.07f));
+                    let texValue2 = tex;
+                    let sampleCampSlopeCoords = vec3<f32>(texValue2.x, texValue2.y, 5f);
+                    slope_8 = textureSample(uCoastSurface_image, uCoastSurface_sampler, vec2<f32>(sampleCampSlopeCoords.x, sampleCampSlopeCoords.y),
+                        i32(sampleCampSlopeCoords.z)).xy * 2f - vec2(1f);
+                    cover_2 = campArea * (0.43f + 0.5f * (1f - traffic));
+                    alb_2 = alb_2 * mix(1f, clamp(0.47f + 1.5f * scan_2, 0.44f, 1.47f), cover_2);
+                    alb_2 = mix(alb_2, alb_2 * vec3<f32>(0.75f, 0.88f, 0.62f), vec3(cover_2 * smoothstep(0.03f, 0.18f, surface_3.y
+                        - surface_3.x)));
+                    N_2 = normalize(N_2 + vec3<f32>(slope_8.x, 0f, slope_8.y) * cover_2 * 0.27f);
+                }
+                alb_2 = alb_2 * (1f - campArea * (0.24f * wet_2 + 0.2f * campRoof));
+                campSoot = (1f - smoothstep(0.52f, 1.03f + 0.08f * n2_, length(uv_10))) * campArea;
+                alb_2 = mix(alb_2, vec3<f32>(0.035f, 0.025f, 0.019f) * (0.64f + 0.6f * grit_3), vec3(0.82f * campSoot));
+                bench = abs(uv_10 - vec2<f32>(-1.3f, 2.25f));
+                seatShade = (1f - smoothstep(0.8f, 1.2f, bench.x)) * (1f - smoothstep(0.05f, 0.51f, bench.y));
+                campContact = max(0.58f * seatShade, 0.77f * (1f - smoothstep(0.53f, 0.8f, length(uv_10))));
+                campPuddle = wet_2 * wet_2 * campArea * (1f - campRoof) * smoothstep(0.52f, 0.72f, n2_) * smoothstep(0.8f, 0.985f, N_2.y);
+                if (campPuddle > 0.005f) {
+                    tiled = uv_10 * 2.7f;
+                    id_3 = floor(tiled);
+                    hash12P2 = id_3;
+                    let hash12Sample2 = hash12(&hash12P2);
+                    hash12P3 = id_3 + vec2(4.7f);
+                    let hash12Sample3 = hash12(&hash12P3);
+                    centre_2 = vec2(0.25f) + vec2<f32>(hash12Sample2, hash12Sample3) * 0.5f;
+                    r_3 = fract(tiled) - centre_2;
+                    let uCampRain3uValue = unnamed.uCampRain.w;
+                    hash12P4 = id_3 + vec2(7.12f);
+                    let hash12Sample4 = hash12(&hash12P4);
+                    phase_4 = fract(uCampRain3uValue * 0.78f + hash12Sample4);
+                    edge_1 = length(r_3) - phase_4 * 0.42f;
+                    ring = sin(edge_1 * 115f) * exp(-abs(edge_1) * 40f) * (1f - phase_4) * unnamed.uCampRain.z;
+                    N_2 = normalize(N_2 + vec3<f32>(r_3.x, 0f, r_3.y) * ring * 0.19f * campPuddle);
+                }
             }
         }
     }
@@ -2866,25 +2880,27 @@ fn shadeLand() {
     let solidLightAtSample = solidLightAt(&solidLightAtWorld, &solidLightAtNormal, &solidLightAtSun, &solidLightAtMoon);
     clouds = cloudLightAtSample * solidLightAtSample;
     skyVisibility = 1f;
-    if (unnamed.uReliefSurvey.x > 0f) {
-        moonlit = (unnamed.uMoonCol.x > unnamed.uSunCol.x);
-        if moonlit {
-            local_coastalLightDirection = unnamed.uMoonDir;
-        } else {
-            local_coastalLightDirection = unnamed.uSunDir;
+    if richLand {
+        if (unnamed.uReliefSurvey.x > 0f) {
+            moonlit = (unnamed.uMoonCol.x > unnamed.uSunCol.x);
+            if moonlit {
+                local_coastalLightDirection = unnamed.uMoonDir;
+            } else {
+                local_coastalLightDirection = unnamed.uSunDir;
+            }
+            coastalVisibilitySite = vLP_1;
+            coastalVisibilityHeight = vH_1;
+            coastalVisibilityLight = local_coastalLightDirection;
+            let coastalVisibilitySample = coastalVisibility(&coastalVisibilitySite, &coastalVisibilityHeight, &coastalVisibilityLight);
+            visibility = coastalVisibilitySample;
+            skyVisibility = visibility.x;
+            if moonlit {
+                local_sunMoonVisibility = vec2<f32>(1f, visibility.y);
+            } else {
+                local_sunMoonVisibility = vec2<f32>(visibility.y, 1f);
+            }
+            clouds = clouds * local_sunMoonVisibility;
         }
-        coastalVisibilitySite = vLP_1;
-        coastalVisibilityHeight = vH_1;
-        coastalVisibilityLight = local_coastalLightDirection;
-        let coastalVisibilitySample = coastalVisibility(&coastalVisibilitySite, &coastalVisibilityHeight, &coastalVisibilityLight);
-        visibility = coastalVisibilitySample;
-        skyVisibility = visibility.x;
-        if moonlit {
-            local_sunMoonVisibility = vec2<f32>(1f, visibility.y);
-        } else {
-            local_sunMoonVisibility = vec2<f32>(visibility.y, 1f);
-        }
-        clouds = clouds * local_sunMoonVisibility;
     }
     sunlight = unnamed.uSunCol * clouds.x * (1f - 0.84f * campShadow);
     moonlight = unnamed.uMoonCol * clouds.y * (1f - 0.84f * campShadow);
@@ -2989,9 +3005,11 @@ fn shadeLand() {
     offshoreViewFairCover = 0f;
     offshoreViewCol = col_4;
     offshoreViewWater = rainPath_1;
-    offshoreView((&offshoreViewD), (&offshoreViewRange), (&offshoreViewFairCover), (&offshoreViewCol), (&offshoreViewWater));
-    col_4 = offshoreViewCol;
-    rainPath_1 = offshoreViewWater;
+    if richLand {
+        offshoreView((&offshoreViewD), (&offshoreViewRange), (&offshoreViewFairCover), (&offshoreViewCol), (&offshoreViewWater));
+        col_4 = offshoreViewCol;
+        rainPath_1 = offshoreViewWater;
+    }
     let col4Value2 = col_4;
     o_1 = vec4<f32>(col4Value2.x, col4Value2.y, col4Value2.z, select(1f, dist, (unnamed.uLandRange > 0f)));
     return;
@@ -2999,7 +3017,13 @@ fn shadeLand() {
 }
 
 @fragment
-fn main(@location(3) vH: f32, @location(2) vLP: vec2<f32>, @location(0) vW: vec3<f32>, @location(1) vN: vec3<f32>) -> @location(0) vec4<f32> {
+fn main(@location(3) vH: f32, @location(2) vLP: vec2<f32>, @location(0) vW: vec3<f32>, @location(1) vN: vec3<f32>, @builtin(position) leanPixel: vec4<f32>) -> @location(0) vec4<f32> {
+    if richLand {
+    } else {
+        if leanDissolveCell(leanPixel.xy) >= unnamed.uLeanShare {
+            discard;
+        }
+    }
     vH_1 = vH;
     vLP_1 = vLP;
     vW_1 = vW;
@@ -3008,3 +3032,4 @@ fn main(@location(3) vH: f32, @location(2) vLP: vec2<f32>, @location(0) vW: vec3
     return o_1;
 
 }
+//!include lean-dissolve.wgsl
