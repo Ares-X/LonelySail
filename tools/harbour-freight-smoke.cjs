@@ -31,7 +31,7 @@ async function sail(page,destination) {
     await page.locator('#chart-open').click();
     await page.locator('#passage-start').click();
   }
-  for (let batch=0;batch<40;batch++) {
+  for (let batch=0;batch<80;batch++) {
     const reached=await page.evaluate(id=>{
       const cargo=sailQA.Freight.current(), clock=sailQA.S.simT, elapsed=cargo.elapsed;
       const completed=sailQA.Ledger.state.freight.completed, coins=sailQA.Ledger.state.coins;
@@ -59,7 +59,7 @@ async function sail(page,destination) {
     },destination);
     if (reached) return;
   }
-  throw Error('未能按航标驶抵 '+destination+' · '+await page.locator('#route').innerText());
+  throw Error('未能按航标驶抵 '+destination+' · '+await page.locator('#route').innerText()+' · '+await page.evaluate(()=>sailQA.byId('toast').textContent+' '+JSON.stringify([sailQA.Weather.absX()-sailQA.DEPARTURE.x,sailQA.Weather.absZ()-sailQA.DEPARTURE.z].map(Math.round))));
 }
 async function pierView(page) {
   return page.evaluate(()=>{

@@ -104,9 +104,11 @@ async function shot(page,id){
         snapshots[3]=await page.evaluate(()=>sailQA.SaveArchive.snapshot());
         // The temple lies a long crossing out. Arriving before dawn, wait for first light.
         await page.evaluate(()=>{
-          if (sailQA.Sky.sunDir[1]>.02) return;
-          sailQA.Weather.jumpHour(7.5);
-          for (let i=0;i<200;i++) sailQA.step(.05,0);
+          if (sailQA.Sky.sunDir[1]<=.02) {
+            sailQA.Weather.jumpHour(7.5);
+            for (let i=0;i<200;i++) sailQA.step(.05,0);
+          }
+          sailQA.Archaeology.hud();
         });
         await page.waitForFunction(()=>sailQA.Archaeology.condition(3)?.action==='surface');
       }

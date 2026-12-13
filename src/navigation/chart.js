@@ -44,12 +44,10 @@ Globe.clearLeg = function(x, z, goalX, goalZ) {
       deep(x,z-passageRoom) && deep(x,z+passageRoom);
   }
   const sideX = -passageRoom*dz/length, sideZ = passageRoom*dx/length;
-  const steps = Math.ceil(length/20), half = length/steps/2;
+  const steps = Math.ceil(length/20);
   for (let i=0;i<=steps;i++) {
     const atX=x+dx*i/steps, atZ=z+dz*i/steps;
     if (!deep(atX,atZ) || !deep(atX+sideX,atZ+sideZ) || !deep(atX-sideX,atZ-sideZ)) return false;
-    // A pier is narrower than the sounding interval: sweep the whole step past it.
-    if (i<steps && harbourContact(atX+dx*.5/steps,atZ+dz*.5/steps,dx/length,dz/length,half,passageRoom)) return false;
   }
   return true;
 };
@@ -198,6 +196,15 @@ function chartApproaches(I,nav,x,z) {
     return chartLeg(x,z,centreX+r*Math.cos(a),I.z+r*Math.sin(a));
   }).sort((a,b)=>a.range-b.range);
 }
+// Soundings fall every 20 m and can miss a pier on the final reach. Sweep it with
+// the full turning room, except alongside the quay itself.
+function pierAcross(gate,port) {
+  const leg=chartLeg(gate.x,gate.z,port.x,port.z), length=leg.range-passageRoom-8;
+  const sin=Globe.dx(port.x-gate.x)/leg.range, cos=(port.z-gate.z)/leg.range;
+  for (let along=10;along<length;along+=20)
+    if (harbourContact(gate.x+sin*along,gate.z+cos*along,sin,cos,10,passageRoom)) return true;
+  return false;
+}
 // Leave room to turn under sail in deep water before the final reach to a windward quay.
 function harbourFairway(x,z,port,wind) {
   const offing=Math.min(800,60*Boat.ship.length);
@@ -211,7 +218,8 @@ function harbourFairway(x,z,port,wind) {
     const gate={x:port.x-offing*Math.sin(outward),z:port.z+offing*Math.cos(outward)};
     const distance=Math.hypot(Globe.dx(gate.x-x),gate.z-z);
     if (distance>=shortest || !Globe.clearLeg(gate.x,gate.z,gate.x,gate.z) ||
-        !Globe.clearLeg(x,z,gate.x,gate.z) || !Globe.clearLeg(gate.x,gate.z,port.x,port.z)) continue;
+        !Globe.clearLeg(x,z,gate.x,gate.z) || !Globe.clearLeg(gate.x,gate.z,port.x,port.z) ||
+        pierAcross(gate,port)) continue;
     shortest=distance; best=gate;
   }
   return best && [best,port];
@@ -783,8 +791,11 @@ const Chart = {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
+    // Check again on entering the approach: a leg that left on a reach can
+    // end with the quay to windward once the shore breeze takes over.
+    const fairwayCheck=checkFairway ? (nav.range<harbourApproachRange ? 'approach' : 'open') : null;
     let plan=this.passage;
-    if (checkFairway && !plan?.checkedFairway) plan=null;
+    if (fairwayCheck && plan?.fairwayCheck!==fairwayCheck && !plan?.fairway) plan=null;
     const moved=plan ? Math.hypot(Globe.dx(x-plan.x),z-plan.z) : Infinity;
     if (plan && moved>65) {
       const next=plan.points[0];
@@ -792,14 +803,14 @@ const Chart = {
       else { plan.x=x;plan.z=z; }
     }
     if (!plan) {
-      let points=[];
+      let points=[], fairway=null;
       for (const goal of chartApproaches(I,nav,x,z)) {
         if (!Globe.clearLeg(goal.x,goal.z,goal.x,goal.z)) continue;
-        const fairway=checkFairway && harbourFairway(x,z,goal,wind);
+        fairway=checkFairway && harbourFairway(x,z,goal,wind);
         const path=fairway || Globe.passage(x,z,goal.x,goal.z);
         if (path?.length) { points=path.slice(); break; }
       }
-      plan=this.passage={x,z,points,checkedFairway:checkFairway};this.tacking=null;
+      plan=this.passage={x,z,points,fairwayCheck,fairway:!!fairway};this.tacking=null;
     }
     const points=plan.points;
     if (!points.length) { p.mode='blocked'; return p; }
@@ -911,7 +922,10 @@ const Chart = {
       }
       if (cargo && I.id===cargo.destination) {
         if (p.mode==='arrived') note='栈桥有人接货，回到船上即可交给对方。';
-        else if (cargo.kind==='mail') route+=cargo.elapsed<=180 ? ' · 急信余 '+Math.ceil(180-cargo.elapsed)+' 秒' : ' · 急信已逾时';
+        else if (cargo.kind==='mail') {
+          const left=Freight.mailMinutes*60-cargo.elapsed;
+          route+=left>=0 ? ' · 急信余 '+Math.ceil(left/60)+' 分钟' : ' · 急信已逾时';
+        }
         else if (cargo.clinkUntil>S.simT) route+=' · '+cargo.clinkHint;
         else route+=' · 货物完好 '+Math.round(cargo.condition*100)+'%';
       }
