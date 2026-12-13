@@ -8,32 +8,33 @@ import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { uploadTillerSleeve } from '../vessels/tiller-sleeve.js';
 import { S } from '../voyage/state.js';
 import { Islands } from '../world/coastlines.js';
-import { DEPARTURE, Globe, HARBOURS, moonGateIsland, moonGateSight } from '../world/geography.js';
+import { Globe, HARBOURS, moonGateIsland, moonGateSight } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
 
 // The same tidal cut, rear sight and sea-floor survey are used from the chart and the deck.
 const FogWater = (() => {
-  const point = (x,z,name) => ({x:DEPARTURE.x+x,z:DEPARTURE.z+z,name});
+  // Metres from the keeper's berth: the cut, the sight and both runs belong to the cape.
+  const cape=HARBOURS.find(port=>port.id==='cape');
+  const point = (x,z,name) => ({x:cape.x+x,z:cape.z+z,name});
   function onArch(u,v,name) {
     const c=Math.cos(moonGateSight.angle), s=Math.sin(moonGateSight.angle);
     return {x:moonGateIsland.x+c*u+s*v,z:moonGateIsland.z-s*u+c*v,name};
   }
   const look=onArch(-36,116,'月门岩北望位');
   const landmark=onArch(moonGateSight.u,moonGateSight.v,'拱后的白岩尖');
-  const meet=point(338,677,'收网的赭帆船');
-  const cape=HARBOURS.find(port=>port.id==='cape');
+  const meet=point(488,603,'收网的赭帆船');
   const routes={
-    inner:[point(243,634,'东湾口'),point(188,592,'东岸浅棚'),point(174,540,'贴岸弯'),point(161,489,'出湾角'),cape],
-    outer:[point(412,635,'外海转向处'),point(448,505,'迎涌水道'),point(410,401,'岩外宽水'),point(150,172,'灯岬外水'),cape]
+    inner:[point(393,560,'东湾口'),point(338,518,'东岸浅棚'),point(324,466,'贴岸弯'),point(311,415,'出湾角'),cape],
+    outer:[point(562,561,'外海转向处'),point(598,431,'迎涌水道'),point(560,327,'岩外宽水'),point(300,98,'灯岬外水'),cape]
   };
   // Both fishing runs leave the keeper's berth. The guide turns at the headland
   // and heaves to if her guest falls behind. The fishing ground itself stays on the chart.
   const fishingRuns={
     inner:{name:'塔背沙槽',bait:'worm',baitName:'沙蚕',fish:'牙鲆',
-      course:[point(-111,111),point(-108,190),point(-141,247)], invitation:'上回你贴岸领我回家。塔背有条沙槽，牙鲆伏在礁脚，我带你认认。'},
+      course:[point(39,37),point(42,116),point(9,173)], invitation:'上回你贴岸领我回家。塔背有条沙槽，牙鲆伏在礁脚，我带你认认。'},
     outer:{name:'岬外鲭线',bait:'sardine',baitName:'沙丁鱼片',fish:'青花鲭',
-      course:[point(-96,38),point(-47,-40),point(-51,-158)], invitation:'上回你肯绕外水等我。岬外两股水碰头，常有鲭鱼追小鱼，我们去看一眼。'}
+      course:[point(54,-36),point(103,-114),point(99,-232)], invitation:'上回你肯绕外水等我。岬外两股水碰头，常有鲭鱼追小鱼，我们去看一眼。'}
   };
   for (const [route,run] of Object.entries(fishingRuns)) {
     run.mark={...run.course.at(-1),kind:'sounding',id:'crew-fishing-'+route,R:8,radius:25,

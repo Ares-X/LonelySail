@@ -3,7 +3,7 @@ import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { archaeologyRoutes } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe, templeSite } from '../world/geography.js';
+import { DEPARTURE, Globe, HARBOURS, templeSite } from '../world/geography.js';
 import { byId, setReadout, toast } from '../ui/dom.js';
 import { inView, M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -31,6 +31,7 @@ const archaeologyMark=(id,name,dx,dz,radius,description)=>({
   id:'archaeology-'+id, name, x:DEPARTURE.x+dx, z:DEPARTURE.z+dz,
   kind:'sounding', R:8, radius, description, journalMark:true
 });
+const capeBerth=HARBOURS.find(port=>port.id==='cape');
 const Archaeology = {
   // Observe from surveyed water, while the masonry and the wreck sit on rock.
   sites:[
@@ -40,7 +41,7 @@ const Archaeology = {
   ],
   approaches:{
     2:archaeologyMark('north-offing','三针礁北外水',-850,270,36,'先从礁西驶过这片外水，再向东转回断桅。'),
-    3:archaeologyMark('cape-offing','灯岬北外水',-355,342,36,'从灯岬北面过。到外水再往月门岩南面的神殿标记。')
+    3:archaeologyMark('cape-offing','灯岬北外水',capeBerth.x-DEPARTURE.x-205,capeBerth.z-DEPARTURE.z+268,36,'从灯岬北面过。到外水再往北，神殿标记在灯照的尽头。')
   },
   props:{
     light:{x:DEPARTURE.x-946,z:DEPARTURE.z-314,yaw:.62},

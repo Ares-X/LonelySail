@@ -100,7 +100,7 @@ const SeaRisk = {
     const home=HARBOURS.find(port=>port.id==='home'), cape=HARBOURS.find(port=>port.id==='cape');
     const [mirror]=SeaRegions.places;
     const areas=[
-      circle('inner-harbour','两港内湾',(home.x+cape.x)*.5,(home.z+cape.z)*.5,375,1),
+      circle('inner-harbour','两港内湾',(home.x+cape.x)*.5,(home.z+cape.z)*.5,Math.hypot(cape.x-home.x,cape.z-home.z)*.5+375,1),
       {...mirror,id:'mirror-lee',name:'云镜海背风区',R:mirror.inner,level:1},
       circle('glass-lee','白沙浅湾',glassLagoon.x,glassLagoon.z,425,1),
       circle('abyss','拉莱耶雾海',sleeperBank.x,sleeperBank.z,1150,4),
