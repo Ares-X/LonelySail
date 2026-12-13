@@ -312,7 +312,7 @@ const Fishing = {
   lateFeedingSchool(pool) {
     // A visible roaming group may pass a waiting hook after the casting survey.
     // Use it for this picker only: the physical school and water effects keep their owners.
-    if (this.take || this.pursuit || this.shoals.some(s=>this.nearness(s)>0)) return null;
+    if (this.take || this.pursuit || this.closestSchool(this.target.x,this.target.z,s=>this.nearness(s)>0)) return null;
     let feeding=null, nearest=Infinity;
     for (const s of Schools.list) {
       if (!s.species || s.k<=.15 || this.shoals.some(known=>known.source===s) ||
