@@ -247,8 +247,10 @@ const FishingRodMotion = {
       this.tailSample=this.gearSample=this.caudalSample=null;
     }
     this.caudalSample=sampleRailCaudal(this.caudalSample,caudalFrame,Fishing.catchFish,rail,S.simT,dt,Waves,Globe);
-    this.tailSample=this.sampleWater(FishingVisual.railTailPoint(),this.tailSample,dt,false,this.caudalSample?.ringAt);
-    const gear=FishingVisual.railGearContact();
+    // The tail impulse changes the arm, not the fish pose. Rebuild the arm below.
+    const body=FishingVisual.fightPose();
+    this.tailSample=this.sampleWater(FishingVisual.railTailPoint(body),this.tailSample,dt,false,this.caudalSample?.ringAt);
+    const gear=FishingVisual.railGearContact(body);
     this.gearSample=this.sampleWater(gear?.low,this.gearSample,dt,true,undefined,gear?.sling?gear:null);
   },
   sampleWater(point,prior,dt,gear,ringAt,sling) {
@@ -1297,10 +1299,10 @@ const FishingVisual = {
       applyFishMotion(fish.species,pose,{kind:'strike',effort:FREE_SWIM_EFFORT,blend:visualStrike});
     return pose;
   },
-  railTailPoint(){
+  railTailPoint(body){
     const f=Fishing,fish=f.catchFish;
     if(!fish || !f.rail || f.phase!=='fight')return null;
-    const pose=this.fightPose(),shape=fish.species.shape,form=this.forms[shape]||this.forms.silver;
+    const pose=body??this.fightPose(),shape=fish.species.shape,form=this.forms[shape]||this.forms.silver;
     let z=-.5, y=.012+form[2], x=0;
     if(shape==='eel'){
       y=0;
@@ -1378,10 +1380,10 @@ const FishingVisual = {
     elbow[1]-=.16;elbow[0]-=.14*fore[0];elbow[2]-=.14*fore[2];
     return {centre,yaw,pitch,roll,scale,sling,joint,butt,low,lowLocal,model,shoulder,elbow,grip,moving};
   },
-  railGearContact(){
+  railGearContact(body){
     const f=Fishing;
     if(f.phase!=='fight' || !f.rail || !(f.rail.netAge<.85))return null;
-    return this.gearPose(this.fightPose());
+    return this.gearPose(body??this.fightPose());
   },
   draw(mirrored,vp,eye){
     const f=Fishing,m=f.phase;
