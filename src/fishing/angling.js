@@ -529,8 +529,12 @@ const Fishing = {
   get strikeBlend() { return 1-smooth(0,1.2+.65*Math.max(0,this.strikeDepth-1),this.age); },
   setHook() {
     const fish=this.catchFish, school=this.school, near=this.nearness();
-    FishingEcology.disturb(school,.4*near);
-    // Keep landing pressure with a matching school near the hook.
+    const point=FishingRodMotion.waterPoint(), [x,water,z]=point;
+    const strike={x:x+Waves.originX,z:z+Waves.originZ};
+    const displaced=strike.x!==this.target.x || strike.z!==this.target.z;
+    const startled=displaced ? this.closestSchool(strike.x,strike.z,s=>this.nearness(s,strike)>0) : school;
+    FishingEcology.disturb(startled,.4*(displaced ? this.nearness(startled,strike) : near));
+    // Keep landing pressure with a matching school from the original take.
     fish.school=near>0 && (fish.species===school.species || fish.species===school.predator) ? school : null;
     const feeding=this.take?.feedingSchool;
     if (!fish.school && feeding && this.nearness(feeding)>0)
@@ -539,12 +543,12 @@ const Fishing = {
     this.tension=.45; this.stamina=1; this.strain=0; this.slack=0; this.tailPhase=this.pursuit?.beat ?? 0;
     this.rodLift=0; this.liftTarget=0;
     this.dragIndex=1; this.towLoad=0; this.towedMetres=0;
-    const grip=FishingStation.grip, point=FishingRodMotion.waterPoint(), [x,water,z]=point;
+    const grip=FishingStation.grip;
     this.hookAttitude=this.pursuit?{yaw:this.pursuit.yaw,pitch:this.pursuit.pitch,roll:this.pursuit.roll}:null;
     this.strikeDepth=this.biteDepthAt(point);
     this.fishDepth=this.strikeDepth;
     // The fish starts from where it carried the tackle, including a sideways take.
-    this.target={x:x+Waves.originX,z:z+Waves.originZ};
+    this.target=strike;
     FishingRodMotion.rigSide=0;
     const origin=FishingStation.origin;
     this.angle=Math.atan2(this.target.x-origin.x,this.target.z-origin.z);
@@ -808,9 +812,9 @@ const Fishing = {
     }
     FishingSound.play('bite');
   },
-  nearness(s=this.school) {
+  nearness(s=this.school,point=this.target) {
     if (!s) return 0;
-    return 1-smooth(s.radius*.55,s.radius*2.5,Math.hypot(s.x-this.target.x,s.z-this.target.z));
+    return 1-smooth(s.radius*.55,s.radius*2.5,Math.hypot(s.x-point.x,s.z-point.z));
   },
   get lureStroke() {
     if (this.phase!=='retrieve') return 0;
