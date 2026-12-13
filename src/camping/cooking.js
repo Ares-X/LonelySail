@@ -20,7 +20,7 @@ const CampCooking = {
       '<button type="button" id="camp-turn">翻面</button> '+
       '<button type="button" id="camp-serve">取下烤鱼</button> '+
       '<button type="button" id="camp-cancel">收起烤架</button> '+
-      '<span id="camp-cook-status" role="status"></span>';
+      '<span id="camp-cook-status" role="status" tabindex="-1"></span>';
     actions.append(panel);
     this.panel=panel; this.select=byId('camp-fish'); this.grill=byId('camp-grill');
     this.turn=byId('camp-turn'); this.serveButton=byId('camp-serve');
@@ -46,7 +46,10 @@ const CampCooking = {
     return CampShore.active && CampLife.inReach() && sample?.fire.heat>0 && sample.fire.state!=='out' ? sample : null;
   },
   clear(message) {
+    const active=document.activeElement;
+    const restoreFocus=active===this.cancelButton || (this.round?.restoreFocus && active===this.status);
     this.round=null; this.message=message; this.market=null; this.update(0);
+    if (restoreFocus && !this.panel.hidden) (this.select.value ? this.select : this.status).focus({preventScroll:true});
   },
   start() {
     const sample=this.fire(), market=Ledger.state?.fishMarket;
@@ -97,6 +100,8 @@ const CampCooking = {
   async serve() {
     const r=this.round;
     if (!r || r.serving || !Galley.cooked(r) || this.fire()?.visit!==r.visit) return;
+    r.restoreFocus=document.activeElement===this.serveButton;
+    if (r.restoreFocus) this.status.focus({preventScroll:true});
     r.serving=true; this.update(0);
     try {
       await Ledger.change(draft=>{
