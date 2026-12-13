@@ -21,7 +21,9 @@ function nagaVersion() {
 
 // GLSL for the shipped modules of the given programs (all when omitted), as the WebGL2 backend reads it:
 // {modules:{file:glsl}, programs:{id:[vertex file, fragment file]}}. Indentation and blank lines go; naga's names stay,
-// as the backend binds by them.
+// as the backend binds by them. naga writes each bool `override` as a `const bool` line, and the backend makes a
+// program's variants by rewriting those lines (variant in src/render/gpu-webgl2.js): each override is translated once
+// more with its other value, and the rewrite must give the same text.
 function translate(dir, ids) {
   const version = nagaVersion();
   if (!version.endsWith(NAGA_VERSION)) throw Error(`naga ${NAGA_VERSION} is expected, found ${version}`);
@@ -30,9 +32,17 @@ function translate(dir, ids) {
     for (const [file, wgsl] of Object.entries(modules)) {
       const input = path.join(work, file), output = input.replace(/\.wgsl$/, '.' + file.split('.').at(-2));
       fs.writeFileSync(input, wgsl);
-      try { execFileSync('naga', [input, output, '--profile', 'es300', '--entry-point', 'main'], {stdio:'pipe'}); }
-      catch (error) { throw Error(`${file} does not translate to GLSL ES 3.00:\n${error.stderr}`); }
-      glsl[file] = fs.readFileSync(output, 'utf8').split('\n').map(line => line.trim()).filter(Boolean).join('\n');
+      const naga = (...extra) => {
+        try { execFileSync('naga', [input, output, '--profile', 'es300', '--entry-point', 'main', ...extra], {stdio:'pipe'}); }
+        catch (error) { throw Error(`${file} does not translate to GLSL ES 3.00:\n${error.stderr}`); }
+        return fs.readFileSync(output, 'utf8').split('\n').map(line => line.trim()).filter(Boolean).join('\n');
+      };
+      glsl[file] = naga();
+      for (const [, name, value] of wgsl.matchAll(/^override (\w+): bool = (true|false);$/gm)) {
+        const other = value === 'true' ? 'false' : 'true', rewritten = glsl[file].replace(`\nconst bool ${name} = ${value};\n`, `\nconst bool ${name} = ${other};\n`);
+        if (rewritten !== naga('--override', `${name}=${+(other === 'true')}`))
+          throw Error(`${file}: naga's GLSL with ${name} = ${other} is not the default's with its const line rewritten; use ${name} only as a plain condition`);
+      }
     }
   } finally { fs.rmSync(work, {recursive:true, force:true}); }
   return {modules:glsl, programs:Object.fromEntries(programs.map(({id, vert, frag}) => [id, [vert, frag]]))};

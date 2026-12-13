@@ -26,7 +26,7 @@ import {
   updateSkyReflection
 } from './passes/atmosphere.js';
 import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objects.js';
-import { copyOceanSurface, drawOceanSurface, mirrorBlurLevels, oceanGridCenter } from './passes/ocean.js';
+import { copyOceanSurface, drawOceanDepth, drawOceanSurface, mirrorBlurLevels, oceanGridCenter } from './passes/ocean.js';
 import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
 import { finishScene, resolveSceneDepth, sceneAir, scenePass } from './passes/composite.js';
@@ -106,10 +106,19 @@ function drawVoyageFrame(omit, timer) {
   if (sceneParts.sky) drawSkyBase(timer);
   if (sceneParts.ocean) bakeRipples(timer);
   if(shadedImage){
+    // Where the scene has more pixels than the sea is shaded at (targets.js), the sea goes into an image of its own.
+    const seaImage=RT.seaFBO && sceneParts.ocean;
+    if (seaImage) {
+      beginPass(RT.seaFBO,{clear:[0,0,0,0],depth:1,label:'sea image'});
+      landDepth();
+      drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
+      endPass();
+    }
     beginPass(RT.shadedFBO,{clear:[0,0,0,0],depth:1,label:'shaded image'});
     landDepth();
     // The opaque water goes first, so the bed beneath it is never shaded.
-    if (sceneParts.ocean) drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
+    if (seaImage) drawOceanDepth();
+    else if (sceneParts.ocean) drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
     if (sceneParts.land) drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'shade');
     endPass();
   }
