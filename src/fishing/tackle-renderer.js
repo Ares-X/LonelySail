@@ -287,7 +287,7 @@ const FishingRodMotion = {
       // The crossing can occur between samples. Advance the impulse for the
       // remainder of that frame so the guide starts to flex in the splash frame.
       this.spring(impulse,0,22/Math.sqrt(flex),.40,dt*(1-t));
-      const side=3.6*Math.sin(heading-this.yaw.x);
+      const side=3.6*Math.sin((kind==='rail-slap'?Fishing.angle:heading)-this.yaw.x);
       this.bend.x-=6*impulse.x; this.bend.v-=6*impulse.v;
       this.side.x+=side*impulse.x; this.side.v+=side*impulse.v;
     }
