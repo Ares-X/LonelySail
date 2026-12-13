@@ -1222,7 +1222,8 @@ const FishingVisual = {
     const hookedAxial=activeAxial && recipe.profile.activeAxial===HOOKED_FLOAT_AXIAL;
     const pose=this.fightPose(hookedSparid || hookedAxial);
     // Carry the pose only when both stages use the same stroke.
-    const stroke=recipe?.profile.membraneStroke || activeAxial || hookedSparid || (fish.species.shape!=='eel' && !recipe)
+    const stroke=recipe?.profile.membraneStroke || activeAxial || hookedSparid ||
+      (fish.species.shape!=='eel' && (!recipe || recipe.profile.carryStockLandingStroke))
       ? {phase:pose.swim,amplitude:pose.amplitude,rate:scoopTailRate} : null;
     // If the live fish was drawn, the landing camera starts at that actual mesh origin.
     const mesh=hookedSparid || hookedAxial ? landedFishMesh(recipe,false) : activeAxial && recipe.meshes[0];

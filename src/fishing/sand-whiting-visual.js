@@ -6,6 +6,8 @@ import {coastalSilverProfiles} from './coastal-silver-profiles.js';
 import {needleLandedProfiles} from './needle-landed-profiles.js';
 import {buildFishSkeleton, sampleFishSection} from './fish-visual-skeleton.js';
 import {fishCoat} from './fish-coat.js';
+import {fishAppearance} from './fish-appearance.js';
+import {smooth as stockSmooth} from '../core/math.js';
 import {appendFinFilament} from './fish-fin-filament.js';
 
 export const landedSilverProfiles=Object.freeze({
@@ -32,12 +34,33 @@ function silverRecipe(profile){
  };
 }
 
+
+function stockSilverPaint(species){
+ const appearance=fishAppearance(species.shape);
+ const rgb=hex=>{
+  const n=parseInt(hex.slice(1),16);
+  return new Color(...[n>>16,(n>>8)&255,n&255].map(v=>Math.pow(v/255,2.2)));
+ };
+ const back=rgb(species.color).multiplyScalar(appearance.backGain);
+ const belly=rgb(species.belly).multiplyScalar(appearance.bellyGain);
+ const flank=back.clone().lerp(belly,.22),fin=back.clone().lerp(belly,appearance.webBellyMix);
+ const edge=new Color(),tint=new Color();
+ return {neutral:new Color(1,1,1),fin,rays:fin.clone().lerp(belly,appearance.rayBellyMix),
+  tail:species.tailTint ? rgb(species.tailTint) : null,
+  // Preserve the stock countershade at the new ring angles; this is still a landed mesh.
+  coat:(_station,up)=>tint.copy(belly).lerp(edge.copy(flank).lerp(back,stockSmooth(.01,.66,up)),stockSmooth(-.62,-.08,up))
+   .lerp(belly,.32*(1-stockSmooth(.01,.105,Math.abs(up+.11)))),
+ };
+}
+
 function makeSilverBatches(profile,recipe=silverRecipe(profile)){
 const {sections:rows,sectionOriginZ}=recipe;
 const C=h=>new Color(h);
 const clamp=t=>Math.max(0,Math.min(1,t)),lerp=(a,b,k)=>a+(b-a)*k,TAU=2*Math.PI;
 const smooth=(a,b,q)=>{let m=clamp((q-a)/(b-a));return m*m*(3-2*m);};
-const ivory=C(profile.paint.body),bone=C(profile.paint.bone),rawFin=C(profile.paint.fin),ribFin=C(profile.paint.rays);
+const stock=profile.paint.stock&&stockSilverPaint(profile.paint.stock);
+const ivory=stock?.neutral??C(profile.paint.body),bone=stock?.neutral??C(profile.paint.bone);
+const rawFin=stock?.fin??C(profile.paint.fin),ribFin=stock?.rays??C(profile.paint.rays);
 const rearDorsalCap=profile.paint.rearDorsalCap;
 const capColour=rearDorsalCap&&C(rearDorsalCap.colour);
 const shade=(a,b,k)=>a.clone().lerp(b,k);
@@ -49,7 +72,7 @@ function cross(u,t,stations=rows){
 const uv=(u,t)=>[.022+.955*u/rows.at(-1)[0],.5+t/TAU];
 // Keep broad author pigment in vertex colours. Sub-pixel texture noise
 // would alias at vertex density; the shared sampler decodes the sRGB coating.
-const bodyCoat=fishCoat.coastalSilver(profile.paint);
+const bodyCoat=stock?.coat??fishCoat.coastalSilver(profile.paint);
 const {sideLine,shoulderMark:mark,stripeContinuation}=profile.paint,farFootprint=sideLine?.farFootprint;
 const stripeColour=stripeContinuation&&sideLine&&bodyCoat(stripeContinuation.sample,sideLine.height[1]).clone().multiply(ivory);
 let farPaint=profile.paint;
@@ -277,6 +300,7 @@ function caudal(F,near,{name,root,rim},tip,waterSlots){
    if(!u)p[1]+=.007*(1-a*2);
    else if(u<1)p[0]+=.0037*Math.sin(Math.PI*a)*Math.sin(Math.PI*u);
    const tint=shade(rawFin,ribFin,.33+.22*(1-u)+.095*Math.cos(j*.85));
+   if(stock?.tail)tint.lerp(stock.tail,.72*smooth(.018,.145,root[2]-p[2]));
    if(stripeColour){
     // Both tiers interpolate the same coarse central rays.
     const ray=Math.abs(j-(n-1)*.5)/steps,band=clamp(1-ray/stripeContinuation.halfRays);

@@ -1,5 +1,7 @@
 // Authoring only: normalized body stations, countable fins and tails.
 // The native catch still gets its length, behaviour, and eligibility from species.js.
+import { fishingSpecies } from './species.js';
+
 const whiting={
  paper:true,
  fight:{
@@ -589,10 +591,31 @@ const japaneseSilverBiddy=Object.freeze({
  pelvic:[[.003,-.007,-.010],[.020,-.025,-.036],[.026,-.037,-.097],[.016,-.031,-.063],[.007,-.016,-.025]],
 });
 
+
+// The two Decapterus bodies share the existing silver stations and fin writer.
+// Keep only the shared geometry seed, not scad's paper flag or scute/ink accents.
+const decapterusSlots=[
+ scad.slots[0],[...scad.slots[1].slice(0,2),.777,...scad.slots[1].slice(3)],
+ [...scad.slots[2].slice(0,2),.782,...scad.slots[2].slice(3)],
+ ['Dorsal finlet',.824,.855,1,[[0,0],[.31,.018],[.55,.012],[1,0]],3],
+ ['Anal finlet',.826,.853,-1,[[0,0],[.33,.016],[.61,.010],[1,0]],3],
+];
+function decapterus(id,width,depth,pectoralReach,carryStockLandingStroke){
+ const {origin,jawPivot,caudalPivot,tailName,eye,pectoralSeat,pelvicSeat,jawInner,jawOutline,tailRim,pelvic}=scad;
+ return Object.freeze({origin,jawPivot,caudalPivot,tailName,eye,pectoralSeat,pelvicSeat,jawInner,jawOutline,tailRim,pelvic,
+  rows:scad.rows.map(([u,w,d,v,y])=>[u,w*width,d*depth,v*depth,y]),
+  pectoral:scad.pectoral.map(([x,y,z])=>[x,y,z*pectoralReach]),slots:decapterusSlots,
+  paint:{stock:fishingSpecies.find(species=>species.id===id)},carryStockLandingStroke,
+ });
+}
+const redtailScad=decapterus('redtail-scad',.91,.96,1.46,true);
+const mackerelScad=decapterus('mackerel-scad',.97,.77,.98,true);
+
 export const coastalSilverProfiles=Object.freeze({
  'sand-whiting':whiting,scad,sardine,'flathead-mullet':flatheadMullet,'japanese-barracuda':japaneseBarracuda,'great-barracuda':greatBarracuda,
  'bigeye-scad':bigeyeScad,'atlantic-herring':atlanticHerring,'japanese-anchovy':japaneseAnchovy,
  'silver-stripe-round-herring':roundHerring,capelin,bonefish,
  'gizzard-shad':gizzardShad,haddock,whiting:atlanticWhiting,'striped-cardinalfish':stripedCardinalfish,
  'japanese-silver-biddy':japaneseSilverBiddy,
+ 'redtail-scad':redtailScad,'mackerel-scad':mackerelScad,
 });
