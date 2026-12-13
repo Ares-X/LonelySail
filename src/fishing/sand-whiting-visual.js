@@ -256,10 +256,16 @@ function ribbon(F,st,slot,near){
   appendFinFilament(tip,point,filament,near,(p,u)=>F.v(p,shade(ribFin,rawFin,.16+.32*u)),(a,b,c)=>F.tri(a,b,c));
  }
 }
-function caudal(F,near,{name,root,rim},tip){
+function caudal(F,near,{name,root,rim},tip,waterSlots){
  F.part(name,root);
  const count=rim.length,tailRim=rim.map((p,i)=>i===(count-1)/2?tip:p);
- const steps=near?3:1,ends=tailRim.flatMap((p,j)=> j===count-1?[p]:Array.from({length:steps},(_,k)=>p.map((v,ai)=>lerp(v,tailRim[j+1][ai],k/steps))));
+ const steps=near?3:1,knots=waterSlots ? [] : null,inner=waterSlots ? [] : null;
+ let cursor=0;
+ const ends=tailRim.flatMap((p,j)=>{
+  const row=j===count-1?[p]:Array.from({length:steps},(_,k)=>p.map((v,ai)=>lerp(v,tailRim[j+1][ai],k/steps)));
+  if(knots){knots.push(cursor);cursor+=row.length;}
+  return row;
+ });
  let last=null;const n=ends.length;
  for(const u of [0,.14,.46,1]){
   const next=[];
@@ -276,6 +282,11 @@ function caudal(F,near,{name,root,rim},tip){
    next.push(F.v(p,tint));
   }
   if(last)for(let j=0;j<n-1;j++)F.quad(last[j],next[j],next[j+1],last[j+1]);
+  if(knots){
+   if(u===.14||u===.46)inner.push(next[0],next.at(-1));
+   // Outer author knots first, then endpoints of the .14 and .46 rows.
+   if(u===1)F.now.caudal=[...knots.map(i=>next[i]),...inner];
+  }
   last=next;
  }
 }
@@ -327,14 +338,14 @@ function eyes(E,near,sg){
   old=ring;
  }
 }
-return function buildBatches(near){
+return function buildBatches(near,waterSlots=false){
  const {sections:st,anchors,fins,tail,lod}=buildFishSkeleton(recipe,near);
  const S=new Batch(near?bodyCoat:farCoat),F=new Batch(),E=new Batch();
  skin(S,lod.sides,st,anchors,profile.coatSideSample);
  if(profile.beak?.upper){S.part('Upper beak');jawTube(S,profile.beak.upper,anchors.mouth,near);}
  lowerJaw(S,anchors.jaw,near);
  for(const slot of fins.median)ribbon(F,st,slot,near);
- caudal(F,near,tail,anchors.tail);
+ caudal(F,near,tail,anchors.tail,waterSlots);
  for(const s of [-1,1]){
   eyes(E,near,s);cheekLine(S,near?9:5,st,s);
   if(profile.scuteRidge)rowScutes(S,near,s,st);
@@ -425,7 +436,7 @@ function fishFightDetail(x,y,z,s,profile,paired=null) {
 }
 
 export function buildFightingWhiting(near){
- const batches=whitingBatches(near);
+ const batches=whitingBatches(near,true);
  const count=batches.reduce((n,b)=>n+b.p.length/3,0);
  const p=new Float32Array(count*3),c=new Float32Array(count*3),m=new Float32Array(count);
  const index=new Uint16Array(batches.reduce((n,b)=>n+b.i.length,0)), paired=[];
@@ -439,11 +450,8 @@ export function buildFightingWhiting(near){
    if(part.paired){
     const {center,side}=part.paired;
     paired.push({start:from+part.start,end:from+part.end,root:b.point(center),side});
-   }else if(part.name==='Shallow emarginate tail'){
-    const start=from+part.start, n=(part.end-part.start)/4;
-    // Same canonical slots at either LOD: 11 rim nodes, then both ends of each inner row.
-    caudal=Uint16Array.of(...Array.from({length:11},(_,i)=>start+3*n+i*(n-1)/10),
-      start+n,start+2*n-1,start+2*n,start+3*n-1);
+   }else if(part.caudal){
+    caudal=Uint16Array.from(part.caudal,i=>from+i);
    }
   }
   from+=vertices;
