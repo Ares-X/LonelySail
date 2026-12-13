@@ -157,7 +157,7 @@ async function approach(page, session) {
   await pressControl(page,'#anchor-drop',session);
   assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null,'The approaching ship is too fast to anchor');
   if (session) await pressControl(page,'#rig-toggle',session);
-  await hold(page,session,'d',8.25);
+  await hold(page,session,'d',9.25);
   await tick(page,7.75);
   await hold(page,session,'s',5.5);
   // Sail down; allow hydrodynamic drag to carry the boat into the sandy berth.
