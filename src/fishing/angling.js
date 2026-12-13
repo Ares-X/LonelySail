@@ -832,13 +832,25 @@ const Fishing = {
     return this.reelAge>=.24 && this.pauseAge>=.12 && this.pauseAge<=1.55 ? 'pause' : '';
   },
   advanceFeed(dt,hookPoint) {
-    const feed=this.age>=this.nextFeedCheck ? this.feedingWindow() : this.currentFeed;
+    const refresh=this.age>=this.nextFeedCheck, feed=refresh ? this.feedingWindow() : this.currentFeed;
     const fish=this.take || this.pursuit?.take;
     if (fish && !this.pursuit?.away && !feed.pool.includes(fish.species)) {
-      this.dismissPursuit(); this.take=null; this.interest=0;
+      // A fish already holding a sideways bait can still be in its original grounds.
+      if (refresh) {
+        fish.sideFeed=null;
+        if (this.take && FishingRodMotion.rigSide && this.method==='float') {
+          const [x,y,z]=FishingRodMotion.waterPoint();
+          const ground=fishingGroundAt({x:x+Waves.originX,z:z+Waves.originZ}).id;
+          if (this.biteWeight(fish.species,ground,feed.conditions,null,0,0)>0 &&
+              y>Islands.heightAt(x,z)) fish.sideFeed=feed;
+        }
+      }
+      if (fish.sideFeed!==feed) {
+        this.dismissPursuit(); this.take=null; this.interest=0;
+      }
     }
     if (this.pursuit) this.swimPursuit(dt,hookPoint);
-    if (!feed.pool.length) {
+    if (!feed.pool.length && !this.take) {
       this.interest=0;
       this.message='眼下没有鱼吃这种饵。可收竿换饵，或等鱼情转变。';
       return;
