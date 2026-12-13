@@ -636,6 +636,7 @@ function fishingWaterMessage() {
 
 const FishingHUD = {
   phase: 'off', timer: 0, pointer: null, sideKeys:new Set(),
+  reelDistance:'', assistWasSlipping:false,
   get canAdjustReelSpeed() { return fishingDisplayPhase(Activity.fishing)==='retrieve'; },
   sideKey(code,down) {
     if (down) this.sideKeys.add(code); else this.sideKeys.delete(code);
@@ -808,12 +809,29 @@ const FishingHUD = {
     }
   },
   weight(kg) { return kg < 1 ? Math.round(kg * 1000) + ' 克' : +kg.toFixed(2) + ' 千克'; },
+  reelRate() {
+    if (Fishing.payoutRate>.16) return ' · 泄力出线 '+Fishing.payoutRate.toFixed(1)+' 米/秒';
+    return Fishing.windRate>.16 ? ' · 收线 '+Fishing.windRate.toFixed(1)+' 米/秒' : '';
+  },
+  syncReelStatus(netBusy) {
+    const live=byId('fish-reel-status');
+    const status=Fishing.held ? (Fishing.assistSlipping?'辅助卸力中':'收线键已按住') :
+      (live.textContent?'收线键已松开':'');
+    if (live.textContent!==status) live.textContent=status;
+    if (netBusy) return;
+    const button=byId('fish-verb');
+    const label=Fishing.assistSlipping ? '辅助卸力中' :
+      Fishing.lineAssist && Fishing.held && Fishing.windRate>0 ? '收线中' : '按住收线';
+    if (button.textContent!==label) button.textContent=label;
+  },
   update(dt) {
     const phase = Activity.fishing, changed = this.phase !== phase, display = fishingDisplayPhase(phase);
     if (!changed && phase === 'off') {
       if (byId('fish-book').open && (this.timer-=dt)<=0) { this.timer=.5; this.updateConditions(); }
       return;
     }
+    const slipping=phase==='fight' && Fishing.assistSlipping, slipChanged=this.assistWasSlipping!==slipping;
+    this.assistWasSlipping=slipping;
     const action = byId('fish-action'), panel = byId('fishing-hud');
     if (changed) {
       const active = phase !== 'off', previous = this.phase;
@@ -850,7 +868,13 @@ const FishingHUD = {
       if (previous === 'off') action.focus({preventScroll:true});
     }
     this.timer -= dt;
-    if (!changed && dt > 0 && this.timer > 0) return;
+    if (!changed && dt > 0 && this.timer > 0) {
+      if (slipChanged && !Number.isFinite(Fishing.rail?.netAge)) {
+        this.syncReelStatus(false);
+        if (FishingStation.heavyFight) byId('fish-reading').textContent=this.reelDistance+this.reelRate();
+      }
+      return;
+    }
     this.timer = .1;
     this.updateConditions();
     const ready = phase === 'ready', landed = phase === 'landed', result = landed || phase === 'lost';
@@ -901,8 +925,8 @@ const FishingHUD = {
     if (rail) reading='距舷 '+Fishing.distance.toFixed(1)+' 米';
     if (heavy) {
       if (!rail) reading='在外 '+Fishing.lineOut.toFixed(1)+'/'+Fishing.lineCapacity+' 米';
-      if (Fishing.payoutRate>.16) reading+=' · 泄力出线 '+Fishing.payoutRate.toFixed(1)+' 米/秒';
-      else if (Fishing.windRate>.16) reading+=' · 收线 '+Fishing.windRate.toFixed(1)+' 米/秒';
+      this.reelDistance=reading;
+      reading+=this.reelRate();
     }
     if (phase==='sound') reading='放线 '+FishingLead.depth.toFixed(1)+' 米';
     byId('fish-reading').textContent=reading;
@@ -941,18 +965,11 @@ const FishingHUD = {
     }
     action.disabled = phase === 'cast' || !!Fishing.pendingCast || (empty && !Fishing.held);
     action.dataset.held = String(Fishing.held);
-    if (phase==='fight') {
-      const live=byId('fish-reel-status');
-      const status=Fishing.held ? (Fishing.assistSlipping?'辅助卸力中':'收线键已按住') :
-        (live.textContent?'收线键已松开':'');
-      if (live.textContent!==status) live.textContent=status;
-    }
+    if (phase==='fight') this.syncReelStatus(netBusy);
     action.querySelector('kbd').hidden=netBusy;
     if (phase==='sound') { byId('fish-verb').textContent=FishingLead.stage==='haul'?'收铅中':'收回测铅'; action.disabled=FishingLead.stage==='haul'; }
     else if (netBusy) byId('fish-verb').textContent=rail.stage==='scoop' ? (handling?'沿舷量鱼':'提网回舷') : (handling?'稳鱼中':'抄网中');
-    else if (phase==='fight' && Fishing.assistSlipping) byId('fish-verb').textContent='辅助卸力中';
-    else if (phase==='fight' && Fishing.lineAssist && Fishing.held && Fishing.windRate>0) byId('fish-verb').textContent='收线中';
-    else byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[display];
+    else if (phase!=='fight') byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[display];
   }
 };
 
