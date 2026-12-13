@@ -8,7 +8,7 @@ import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, courseTo, passageRoom } from './chart.js';
+import { Chart, courseTo, helmRoom, passageRoom } from './chart.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { input, keyHelm, keyHalyard } from '../input/helm.js';
@@ -318,7 +318,7 @@ const PassagePilot = {
       // Check the actual drift direction as well as the drawn route: a hull takes
       // time to answer the helm, and can make sternway during a change of tack.
       const track=Boat.heading+Math.atan2(Boat.v,Boat.u), dx=Math.sin(track), dz=Math.cos(track);
-      const clearance=Math.max(16,Boat.ship.length*1.3,speed*7);
+      const clearance=helmRoom(speed);
       const clear=distance=>Globe.clearLeg(x,z,x+dx*distance,z+dz*distance);
       if(Boat.ground>0 || !clear(clearance)) {this.stop('近岸浅水，请接管船舵');return;}
       if(p.mode==='tack' && S.simT>=this.nextTack && !clear(Math.max(200,speed*65))){

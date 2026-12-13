@@ -21,7 +21,7 @@ import { PR } from '../render/programs.js';
 import { vessel } from '../render/scene-resources.js';
 import { reflectionTex } from '../render/static-targets.js';
 import { Cam } from '../voyage/camera.js';
-import { Boat } from './boat-state.js';
+import { Boat, yardAngle } from './boat-state.js';
 import { crewSheets } from './crew-sheets.js';
 import { S, underway } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
@@ -60,7 +60,7 @@ function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
   const wx=boat.pv*cr+boat.yawRate*cp*sr, wy=-boat.pv*sr+boat.yawRate*cp*cr, wz=boat.rv-boat.yawRate*sp;
   for(const p of rig.panels) {
     const s=p.sail, cut=p.plan, square=s.rig==='square', stays=s.rig==='jib'||s.rig==='lateen';
-    const yaw=square?boat.yard:stays?boat.jib*(s.sheetTravel??1):boat.boom;
+    const yaw=square?yardAngle(boat,s):stays?boat.jib*(s.sheetTravel??1):boat.boom;
     const cy=Math.cos(yaw), sy=Math.sin(yaw), area=sailArea(s,boat);
     let arm=cut.z, stayZ=0;
     // A jib gathers to its sloping stay, unlike a square sail hoisted to its yard.
@@ -236,6 +236,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     const tack=smooth(.014,.10,Math.abs(uF[0]));
     const yard=boat.aback ? turn*(Math.PI/2-1) : lee*tack*clamp(Math.PI/2-bFree,0,1.04);
     boat.yard+=(yard-boat.yard)*-Math.expm1(-dt*1.9);
+    boat.headYard+=((boat.aback ? -yard : yard)-boat.headYard)*-Math.expm1(-dt*1.9);
   }
   const rigForce=sailForces(boat,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt,vessel.flexMasts);
   const windage=.0011*aws*aws;
@@ -340,31 +341,32 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     if(!hit)continue;
     const stepReach = (Math.hypot(vx, vz) + Math.abs(boat.yawRate) * ship.length + .7) * dt;
     const closing = vx * hit.nx + vz * hit.nz + boat.yawRate * hit.lever;
-    if (closing > 0) {
+    if (boat.ground <= 0 && closing > .4) {
+      if (closing>1 && fit.condition>0 && !observer) Shipyard.strike(ship.id,closing);
+      if (Snd.ready) Snd.thud(Math.min(closing / 3, 1), Math.abs(vx*hit.nz-vz*hit.nx),
+        Snd.directionPan(hit.nx, hit.nz));
+      boat.ground = 1.2;
+    } else if (boat.ground > 0) boat.ground = Math.max(boat.ground, 2 * dt); // still ploughing: one strike
+    // A keel driven onto a sloping bed ploughs to a stop: the bed takes a share of the
+    // weight as the hull rides in, and that share drags every motion, so sail or helm can
+    // still work her off slowly. Only bed above the whole hull depth, and harbour
+    // structures, stand as a wall the hull is pushed back from.
+    const wall = surface===1 ? hit.depth : Math.max(0, hit.burial-ship.depth)*hit.depth/hit.burial;
+    if (wall > 0 && closing > 0) {
       const impulse = closing / (1 + hit.lever * hit.lever / yawInertia);
       vx -= hit.nx * impulse; vz -= hit.nz * impulse;
       boat.yawRate -= hit.lever * impulse / yawInertia;
-      if (boat.ground <= 0 && closing > .4) {
-        if (closing>1 && fit.condition>0 && !observer) Shipyard.strike(ship.id,closing);
-        if (Snd.ready) Snd.thud(Math.min(closing / 3, 1), Math.abs(vx*hit.nz-vz*hit.nx),
-          Snd.directionPan(hit.nx, hit.nz));
-        boat.ground = 1.2;
-      }
     }
-    if(hit.burial>0) {
-      // The fraction of weight borne by the bed arrests tangential slip;
-      // with a level bottom the whole horizontal velocity is tangential.
-      const load=clamp(hit.burial/ship.depth,0,1);
-      const normalSpeed=vx*hit.nx+vz*hit.nz;
-      const tx=vx-normalSpeed*hit.nx, tz=vz-normalSpeed*hit.nz;
-      const drag=Math.min(1,.48*gravity*load*dt/Math.max(.001,Math.hypot(tx,tz)));
-      vx-=tx*drag; vz-=tz*drag;
-      boat.yawRate*=Math.exp(-3*load*dt);
+    if (surface===0) {
+      // The bed takes a share of her weight as the keel rides in and that share ploughs,
+      // but she can still swing about the keel. Backing down the slope lifts the keel clear.
+      const plough = Math.exp(-3 * Math.min(hit.burial / ship.depth, 1) * dt);
+      const out = Math.min(0, vx * hit.nx + vz * hit.nz);
+      vx = (vx - out * hit.nx) * plough + out * hit.nx; vz = (vz - out * hit.nz) * plough + out * hit.nz;
     }
     // A newly exchanged, larger hull can already straddle a shoal.
     // Recover steadily while allowing motion along or away from the bank.
-    const correction = Math.min(hit.depth, stepReach);
-    nx -= hit.nx * correction; nz -= hit.nz * correction;
+    nx -= hit.nx * Math.min(wall, stepReach); nz -= hit.nz * Math.min(wall, stepReach);
   }
   if (towing) Fishing.towedMetres+=Math.hypot(nx-boat.x,nz-boat.z);
   boat.x = nx; boat.z = nz;

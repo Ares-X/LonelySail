@@ -52,6 +52,13 @@ Globe.clearLeg = function(x, z, goalX, goalZ) {
   return true;
 };
 
+// Water the helm keeps clear ahead of the hull. The passage pilot hands the
+// helm back when its track runs out of it, so a planned change of tack needs it
+// all round the turning point: a square rig wears through a full half circle.
+const helmRoom = speed => Math.max(16, Boat.ship.length*1.3, speed*7);
+const roomToTurn = (p, room) => Array.from({length:8}, (_,i) => i*TAU/8)
+  .every(a => Globe.clearLeg(p.x, p.z, p.x+room*Math.sin(a), p.z+room*Math.cos(a)));
+
 Globe.passage = function(x, z, goalX, goalZ) {
   if (!this.clearLeg(x,z,x,z) || !this.clearLeg(goalX,goalZ,goalX,goalZ)) return null;
   const goal = {x:this.xNear(goalX,x),z:goalZ};
@@ -840,6 +847,7 @@ const Chart = {
     if (!tacks || tacks.next!==next || tacks.angle!==angle || Math.abs(angWrap(wind-tacks.wind))>.04 ||
         Math.hypot(Globe.dx(x-tacks.x),z-tacks.z)>22) {
       tacks=this.tacking={x,z,wind,angle,next,port:null,starboard:null};
+      const room=helmRoom(Math.hypot(Boat.u,Boat.v));
       for (const key of ['port','starboard']) {
         const side=key==='port'?1:-1, first=wind+side*angle;
         const total=leg.range*Math.cos(offset)/Math.cos(angle);
@@ -849,7 +857,7 @@ const Chart = {
           if (length<9) break;
           const turn={x:x-length*Math.sin(first),z:z+length*Math.cos(first)};
           const end={x:x+Globe.dx(next.x-x)*part,z:z+(next.z-z)*part};
-          if (Globe.clearLeg(x,z,turn.x,turn.z) && Globe.clearLeg(turn.x,turn.z,end.x,end.z)) {
+          if (Globe.clearLeg(x,z,turn.x,turn.z) && Globe.clearLeg(turn.x,turn.z,end.x,end.z) && roomToTurn(turn,room)) {
             tacks[key]={turn,end,short:part<1};break;
           }
         }
@@ -1486,4 +1494,4 @@ const Chart = {
   }
 };
 
-export { Chart, bearingText, courseTo, distanceText, passageRoom };
+export { Chart, bearingText, courseTo, distanceText, helmRoom, passageRoom };
