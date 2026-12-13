@@ -38,6 +38,7 @@ const scenarios = {
     'src/startup/frame-loop.js', 'src/voyage/anchorage.js', 'src/navigation/pilotage.js'
   ],
   'chart-share': ['src/navigation/', 'src/views/chart.html', 'src/styles/chart.css'],
+  'upwind-tacking': ['src/navigation/chart.js', 'src/navigation/pilotage.js', 'src/vessels/sailing.js', 'src/vessels/crew-sheets.js'],
   'save-archive': ['src/storage/', 'src/journal/'],
   'fish-take': ['src/fishing/', 'src/wildlife/'],
   'harbour-freight': ['src/harbour/'],
