@@ -470,14 +470,12 @@ const Fishing = {
     if (this.phase==='ready') {
       this.castPressAge=0;
     } else if (this.phase==='wait') {
-      const early=!!this.take;
-      if (early) this.spookTake();
-      if (this.method==='bottom') {
-        if (early) this.lose('提竿早了，鱼松了口。','lift');
-        else { this.reset(); FishingSound.play('lift'); }
+      if (!this.take) {
+        this.reset(); FishingSound.play('lift');
         return;
       }
-      this.lose(early?'提竿早了，钩从鱼嘴边滑过。':'提竿过早，鱼饵离开了鱼群。','lift');
+      this.spookTake();
+      this.lose(this.method==='bottom'?'提竿早了，鱼松了口。':'提竿早了，钩从鱼嘴边滑过。','lift');
     } else if (this.phase==='retrieve') {
       this.flash=this.pauseAge>.24 ? 1 : this.flash; this.reelAge=0; this.pauseAge=0;
     } else if (this.phase==='bite') {
