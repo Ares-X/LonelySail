@@ -527,7 +527,8 @@ const Fishing = {
     this.transition('fight','中鱼！按住收线，鱼冲时松手让线。');
     const fish=this.catchFish;
     prepareLandedFish(fish.species.id,()=>this.catchFish===fish && this.method==='float' &&
-      (this.phase==='fight' || (this.phase==='landed' && FishingVisual.secured?.fish===fish && !!FishingVisual.secured.stroke)));
+      (this.phase==='fight' || (this.phase==='landed' && FishingVisual.secured?.fish===fish && !!FishingVisual.secured.stroke)),
+      ()=>this.phase!=='off');
     // A submerged take still pulls the float through the surface on the strike.
     if (this.method==='float' || this.strikeDepth<.22)
       fishingSplash(this.target.x,this.target.z,this.strikeDepth<.22?.8:.38,'hook');
