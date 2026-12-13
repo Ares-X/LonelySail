@@ -90,7 +90,7 @@ const Fishing = {
       this.spookedUntil=this.age+1.2;
     }
   },
-  dragIndex:1, lineAssist:false, assistSlipping:false,
+  dragIndex:1, appliedDrag:0, lineAssist:false, assistSlipping:false,
   lineOut:0, towLoad:0, towedMetres:0, runHeading:0, rodLift:0, liftTarget:0,
   linePull:0, lineSlope:0, looseLine:0, windRate:0, payoutRate:0,
   sideTarget:0, sidePressure:0, reefHold:0, hookWear:0, rail:null,
@@ -523,7 +523,7 @@ const Fishing = {
     this.catchFish.bite.strikeDelay=Math.round(this.age*100)/100;
     this.tension=.45; this.stamina=1; this.strain=0; this.slack=0; this.tailPhase=this.pursuit?.beat ?? 0;
     this.rodLift=0; this.liftTarget=0;
-    this.dragIndex=1; this.towLoad=0; this.towedMetres=0;
+    this.dragIndex=1; this.appliedDrag=0; this.towLoad=0; this.towedMetres=0;
     const grip=FishingStation.grip, [x,water,z]=FishingRodMotion.waterPoint();
     this.hookAttitude=this.pursuit?{yaw:this.pursuit.yaw,pitch:this.pursuit.pitch,roll:this.pursuit.roll}:null;
     this.strikeDepth=this.biteDepth;
@@ -980,6 +980,7 @@ const Fishing = {
     const winding=holdingReel && !this.assistSlipping;
     const selectedDrag=towing ? this.dragIndex-1 : 0;
     const drag=this.assistSlipping ? -1 : selectedDrag;
+    this.appliedDrag=drag;
     const gain=this.rod.reel*(1+.24*drag)*(1-.55*this.burst)/(1+.48*bulk);
     const previousLine=this.lineOut;
     // Turning the handle as the rod drops gathers unloaded line. Dropping
