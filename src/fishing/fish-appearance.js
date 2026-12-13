@@ -37,6 +37,7 @@ const decapterusStockMedianFins=[
 
 // Pigment on the free upper part of the stock first dorsal, not the roots or the other fins.
 export const stockFirstDorsalMark={
+  'striped-goatfish':{colour:'#302623',station:.29,span:.36,height:.075,width:.027,gain:.92},
   'grey-gurnard':{colour:'#252829',station:.54,span:.20,height:.061,width:.031,gain:.86},
 };
 
