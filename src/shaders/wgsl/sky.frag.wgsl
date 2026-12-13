@@ -3192,14 +3192,19 @@ fn skyOverShoals(d: ptr<function, vec3<f32>>) -> vec3<f32> {
 fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {
     let p = unnamed.uInvVP * vec4<f32>(vUv * 2f - vec2(1f), 1f, 1f);
     var d = normalize(p.xyz / vec3(p.w) - unnamed.uCamPos);
+    var base = vec3(0f);
+    if (unnamed.uSkyLayer <= 1.5f) {
+        clearSun = 1f;
+        skyT = 1f;
+        base = skyOverShoals(&d);
+        if (unnamed.uSkyLayer > 0.5f) {
+            return vec4<f32>(base, skyT);
+        }
+    }
+    // One call site, as for skyCol: layer 2 returns sharpSky alone, layer 0 adds it over the rest.
+    let sharp = sharpSky(d);
     if (unnamed.uSkyLayer > 1.5f) {
-        return vec4<f32>(sharpSky(d), 1f);
+        return vec4<f32>(sharp, 1f);
     }
-    clearSun = 1f;
-    skyT = 1f;
-    let base = skyOverShoals(&d);
-    if (unnamed.uSkyLayer > 0.5f) {
-        return vec4<f32>(base, skyT);
-    }
-    return vec4<f32>(base + skyT * sharpSky(d), 1f);
+    return vec4<f32>(base + skyT * sharp, 1f);
 }
