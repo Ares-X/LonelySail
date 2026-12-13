@@ -420,8 +420,10 @@ const FishGuide = {
       const saved=choices.find(c=>specimenVisualSeed(c.note)===seed && c.note.weight===landed.weight &&
         c.note.length===landed.length && c.note.ground===landed.bite.ground && c.note.hour===landed.bite.hour);
       preferred=saved || {key:'current',label:'本次鱼获',note:{...landed.bite,length:landed.length,weight:landed.weight,visualSeed:seed}};
-      if (saved) saved.label='本次鱼获 · '+saved.label;
-      else choices.unshift(preferred);
+      if (saved) {
+        saved.key='current';
+        saved.label='本次鱼获 · '+saved.label;
+      } else choices.unshift(preferred);
     }
     const select=byId('fish-specimen');
     const choice=select.dataset.species===this.selected.id && choices.find(c=>c.key===select.value) || preferred || choices[0];
