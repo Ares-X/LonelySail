@@ -1,5 +1,5 @@
 [
-  {"id": "sail-on-lone-sail", "title": "Sail On, Lone Sail", "seconds": 270.984, "note": {"zh-CN": "主主题歌：故事最后一个黎明与片尾。", "en": "The main theme: the story’s last dawn and the end credits.", "ja": "メインテーマ。物語の最後の夜明けとエンドロール。"}, "titleZh": "孤帆远航", "kind": "vocal", "motif": "sail-on-lone-sail",
+  {"id": "sail-on-lone-sail", "title": "Sail On, Lone Sail", "seconds": 270.984, "note": {"zh-CN": "主题歌，于故事最后一个黎明与片尾响起。", "en": "The main theme: the story’s last dawn and the end credits.", "ja": "メインテーマ。物語の最後の夜明けとエンドロール。"}, "titleZh": "孤帆远航", "kind": "vocal", "motif": "sail-on-lone-sail",
     "lyrics": [
       "[Intro]",
       "[Verse 1]\nI still hold your chart where the sea soaked the lines\nAll faded with salt and the years in my hand\nYou left on a tide when the fog hid the pines\nA white sail dissolving away from the land",
