@@ -499,11 +499,11 @@ const FishingVisual = {
         }
       }
     }else if(medianFins){
-      for(const [side,centre,rim] of medianFins){
+      for(const [side,centre,rim,rootDepth=-.006] of medianFins){
         const edge=(z,h)=>{
           const p=section(z,1,side);p[1]+=side*h;return p;
         };
-        fin(edge(centre,-.006),rim.map(([z,h])=>edge(z,h)),finColor);
+        fin(edge(centre,rootDepth),rim.map(([z,h])=>edge(z,h)),finColor);
       }
     }else{
       const spiny=['bass','grouper','bream'].includes(shape);
