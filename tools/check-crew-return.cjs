@@ -9,7 +9,9 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
     return {name:run.name,bait:run.bait,stock:sailQA.Ledger.state.fishMarket.bait[run.bait],ground:sailQA.fishingGroundAt(end).id,
       log:JSON.stringify(sailQA.FogVoyage.book.last)};
   },route);
-  assert.equal(scene.ground,route==='inner'?'coast':'offshore');
+  // Both runs stay in Cloud Mirror, the home sea (#732): the inner one on the reef edge.
+  const water=route==='inner'?'coast':'cloud-mirror';
+  assert.equal(scene.ground,water);
   await page.locator('#chart .panel-close').click();
   await action('follow');
   await page.waitForFunction(()=>sailQA.FogVoyage.live?.stage==='lead' && !sailQA.FogVoyage.busy);
@@ -104,7 +106,7 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
   assert.equal(received.stock,scene.stock+3);
   assert.equal(received.archived,scene.log);
   if(route==='outer') {
-    assert.deepEqual([received.phase,received.bait,received.ground],['ready',scene.bait,'offshore']);
+    assert.deepEqual([received.phase,received.bait,received.ground],['ready',scene.bait,water]);
     await page.locator('#fish-action').click();
     await page.waitForFunction(()=>sailQA.Fishing.phase==='cast' && !sailQA.Fishing.pendingCast);
     assert.equal(await page.evaluate(bait=>sailQA.Ledger.state.fishMarket.bait[bait],scene.bait),scene.stock+2);

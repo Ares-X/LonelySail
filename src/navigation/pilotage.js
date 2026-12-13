@@ -308,7 +308,7 @@ const PassagePilot = {
           this.stop(); // Keep the selected quay and hand its chart back to the skipper.
           if (!byId('chart').open) UI.togglePanel('chart');
           byId('chart-marginalia').open=true;
-          byId('chart-note').textContent='港外已经走了两公里多，泊位仍在原来的距离。灯岬北边浅，南侧留得出转舷余地。也可以接手船舵，或继续原航线。';
+          byId('chart-note').textContent='港外已经走了两公里多，泊位仍在原来的距离。泊位附近水浅，南侧留得出转舷余地。也可以接手船舵，或继续原航线。';
           byId('southern-approach').focus({preventScroll:true}); return;
         }
       }
