@@ -279,7 +279,8 @@ const CampShore = {
       const [front,back]=CampLife.sample().roofHeights;
       const high=lerp(front,back,t)-.43;
       const edge=Math.min(uv.u-roof.uMin,roof.uMax-uv.u,uv.v-roof.vMin,roof.vMax-uv.v);
-      y=lerp(y,Math.min(y,high),smooth(-.4,0,edge));
+      const lookDip=this.seated ? 0 : .02*smooth(.42,.72,this.pitch)*smooth(.8,1,edge);
+      y=lerp(y,Math.min(y,high-lookDip),smooth(-.4,0,edge));
     }
     if (this.crossing && !this.crossing.cut) {
       const c=this.crossing, t=smooth(0,1.2,c.t);
