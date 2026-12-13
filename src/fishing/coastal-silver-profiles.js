@@ -295,6 +295,7 @@ const japaneseAnchovy=Object.freeze({
 // Spratelloides gracilis: a near-round belly and a bright band through
 // the upper half of the mid-flank. 0.309 samples that band in both angular LODs.
 const roundHerring=Object.freeze({
+ paper:true,
  origin:[0,.004,.500],jawPivot:[0,-.011,.413],caudalPivot:[0,-.003,-.408],
  tailName:'Fine tail wrist and balanced fork',eye:[.116,1.19,.024,.023],
  pectoralSeat:[.235,1.83],pelvicSeat:[.497,2.68],
