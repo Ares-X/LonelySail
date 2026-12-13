@@ -35,7 +35,7 @@ module.exports = function bundleDiagnostics(copy, options, diagnostics) {
     options.banner.js+='\n/*! @storylet-studio/runtime & dependencies, yarn-spinner-runner-ts (MIT)\n'+license+'*/';
     const keys = path.join(copy,'src/storage/keys.js');
     fs.writeFileSync(keys,fs.readFileSync(keys,'utf8').replace('return slotPrefix(voyageSlot);',
-      "return 'story-lab.' + QS.get('engine') + '.' + QS.get('act') + '.';"));
+      "return 'story-lab.' + QS.get('engine') + '.' + QS.get('act') + (QS.has('cue') ? '.preview.' + QS.get('cue') : '') + '.';"));
   }
   const entry = [
     ...(lab ? ['import "./tools/story-lab/lab.js";'] : []),

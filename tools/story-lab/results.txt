@@ -1,24 +1,66 @@
-2026-12-13 · eba759ab + experiment/story-comparison · local diagnostics
-npm run check     172 passed
-npm run smoke:changed     3 passed (wiki, web departure, website)
-npm run story:test     24 passed
-Chrome / WebGPU · 430×932 interactive
-AudioContext running · 463.31 → 461.20 m
-Legacy #731 reproduced · waiting=arrive, early=true
+2026-12-13 · base c0797124 · experiment/story-comparison · local diagnostic build
+npm run story:test · 21 passed, 0 failed
+npm run check · 172 passed, 0 failed
+npm run smoke:changed · 3 passed, 0 failed (wiki, web departure, website)
+Inky 0.15.2 / Electron 30.0.4 · open, preview, follow, change, save/read, broken divert on line 45
+Storyletter 1.4.3 / Electron 42.11.16 · Node view, Find Property Usage, Replace and Coverage
+Storylet CLI 1.1.3 · seed 11, 30 × 60 · dealt 42/42, memory 14, follow 16, all 30 reached turn limit
+Storylet HTML Board · both paths to end · 41 cards each, 2 reloads
 
-RESTORE=1 node tools/story-lab/play.js
-Ink          PASS · 9 reloads · 7 direct previews · memory
-Storylet     PASS · 9 reloads · 7 direct previews · follow
-Yarn TS      PASS · 9 reloads · 7 direct previews · memory
-QA simulation · manual frames + real helm inputs, timed scenes skipped
-Storylet CLI · 20 runs · seed 322 · 42/42 cards dealt · 2/2 outcomes
-Phone hardware, Windows, production and listening acceptance untested.
+Chrome WebGPU · QA input and physical simulation, accelerated sailing
+RESTORE=1 · timed scenes skipped
+Ink memory, Storylet follow, Yarn TS memory · 3 passed · 27 reloads · 21 act previews
+FULL=1 · timed scenes not skipped
+Ink memory, Storylet follow, Yarn TS memory · 3 passed
+FULL=1 REVERSE=1 · timed scenes not skipped, with audio instrumentation
+Ink follow, Storylet memory, Yarn TS follow · 3 passed
+Each reverse run · speechSynthesis.speak at captain, three, six, eight · OST play and playing at title
+live.js · 430×932 Chrome, WebGPU, audio context running, steering 463.24 → 461.14 m
+PASS inspector, branch preview, Chinese dialogue, isolated ledger, reload and rejoin
+Legacy StoryRunner #731 reproduced · waiting=arrive, early=true
+No physical phone, Windows, subjective listening, staging or production acceptance.
 
-bench.js · ms [batch median, p95] · heap delta per retained VM (B)
+bench.js · ms [batch median, p95] · retained heap per VM (B)
 Apple M3 Max v26.5.0 Chrome 158.0.8127.108
-ink {"json":866,"bundle":129510,"gzip":32318,"buildMs":4.72,"parse":[0,0.005],"init":[0.01,0.03],"next":[0.00268,0.0039],"path":[0.11,0.16],"heldBytes":13274}
-storylets {"json":31904,"bundle":80730,"gzip":23875,"buildMs":95.91,"parse":[0.03,0.035],"init":[0.02,0.04],"next":[0.00854,0.01024],"path":[0.35,0.42],"heldBytes":23717}
-yarn {"json":2192,"bundle":20377,"gzip":6054,"buildMs":0.14,"parse":[0.005,0.01],"init":[0,0.01],"next":[0.00024,0.00049],"path":[0.01,0.02],"heldBytes":2582}
+ink {"json":4110,"bundle":133206,"gzip":33312,"buildMs":6.28,"parse":[0.01,0.015],"init":[0.03,0.07],"next":[0.00854,0.00976],"path":[0.35,0.4],"heldBytes":28172}
+storylets {"json":37696,"bundle":83221,"gzip":24594,"buildMs":102.93,"parse":[0.04,0.05],"init":[0.02,0.04],"next":[0.01,0.01146],"path":[0.41,0.47],"heldBytes":25246}
+yarn {"json":4267,"bundle":22846,"gzip":7035,"buildMs":0.45,"parse":[0.01,0.015],"init":[0,0.01],"next":[0.00049,0.00073],"path":[0.02,0.03],"heldBytes":1902}
+
+T08 · o200k_base · file and unified-diff counts, not model usage
+engine edit files lines inputTokens diffTokens checkMs paths result
+ink source tokens 765 zh 393
+ink 1 prologue.ink +1/-1 765 111 29.6 2 PASS
+ink 2 prologue.ink,zh.json +4/-1 1158 226 10.3 3 PASS
+ink 3 prologue.ink +1/-1 765 109 8.7 2 PASS
+ink 4 prologue.ink +1/-1 765 129 7.0 2 PASS
+ink 5 prologue.ink +1/-1 765 112 6.1 2 PASS
+ink 6 zh.json +2/-1 373 123 6.5 2 PASS
+ink 7 prologue.ink +1/-1 765 105 6.0 2 PASS
+ink 8 prologue.ink,zh.json +3/-1 1158 230 6.1 2 PASS
+storylets source tokens 3775 zh 393
+storylets 1 crossing.storyletdeck +1/-1 698 46 208.6 2 PASS
+storylets 2 cabin.storyletdeck,zh.json +11/-1 1663 199 198.9 3 PASS
+storylets 3 cabin.storyletdeck +1/-1 1270 46 199.1 2 PASS
+storylets 4 cabin.storyletdeck +1/-0 1270 38 220.8 2 PASS
+storylets 5 crossing.storyletdeck +1/-1 698 47 198.7 2 PASS
+storylets 6 zh.json +2/-1 373 123 201.5 2 PASS
+storylets 7 cabin.storyletdeck +1/-0 1270 37 199.2 2 PASS
+storylets 8 cabin.storyletdeck,zh.json +15/-2 1663 333 204.3 2 PASS
+yarn source tokens 734 zh 393
+yarn 1 prologue.yarn +1/-1 734 106 3.2 2 PASS
+yarn 2 prologue.yarn,zh.json +4/-1 1127 220 1.0 3 PASS
+yarn 3 prologue.yarn +1/-1 734 107 0.6 2 PASS
+yarn 4 prologue.yarn +1/-1 734 124 0.7 2 PASS
+yarn 5 prologue.yarn +1/-1 734 110 0.7 2 PASS
+yarn 6 zh.json +2/-1 373 123 0.6 2 PASS
+yarn 7 prologue.yarn +1/-1 734 104 0.7 2 PASS
+yarn 8 prologue.yarn,zh.json +3/-1 1127 225 0.5 2 PASS
+storylets broken link: validate OK, all 42 dealt, stuck 9 of 20 ; trace rejected after light
+storylets merge: both-changed cards[c_light].title
+ink broken divert: ERROR: line 45: Divert target not found: '-> MISSING'
+yarn #line:call: compiled, rejected by bilingual trace
+
+Node story:test
 ✔ Ink T09 • every evidence order, duplicate and incomplete sources
 ✔ Ink T10 • mailbag, priority, stale condition and replay
 ✔ Ink T11 • Tess, interrupted service and Pip, independent access to records
@@ -34,14 +76,9 @@ yarn {"json":2192,"bundle":20377,"gzip":6054,"buildMs":0.14,"parse":[0.005,0.01]
 ✔ Storylet T11 • Tess, interrupted service and Pip, independent access to records
 ✔ Storylet T12 • bag 47, one decision, delayed delivery and durable consequences
 ✔ Storylet T13 • east or west first, early north, sealed or free
+✔ All engines agree on 168 grouped states and simultaneous cross-group priority
 ✔ ink T01–07 • exact routing, language, barriers, resume and preview
-✔ ink T08 • six shared edits in cues.json, isolated copies only
-✔ ink T08 • native extra option and conditional dialogue
 ✔ storylets T01–07 • exact routing, language, barriers, resume and preview
-✔ storylets T08 • six shared edits in cues.json, isolated copies only
 ✔ yarn T01–07 • exact routing, language, barriers, resume and preview
-✔ yarn T08 • six shared edits in cues.json, isolated copies only
-✔ yarn T08 • native extra option and conditional dialogue
+✔ Original 44 cues and bilingual lines remain byte-for-byte equivalent after normalization
 ✔ Storylet prologue emits each cue and rejoins after either outcome
-ℹ pass 24
-ℹ fail 0

@@ -3,13 +3,13 @@
 <title>LonelySail · Story Lab</title>
 <style>
 body{background:radial-gradient(ellipse at 88% 12%,#23454e,transparent 58%),#091a22;color:#e8dcc5;font:16px/1.55 system-ui;margin:0}
-main{max-width:760px;margin:6vh auto;padding:24px}
+main{max-width:960px;margin:6vh auto;padding:24px}
 h1{font:normal clamp(34px,6vw,52px) Georgia;margin:18px 0 8px}
 small,summary,a{color:#edc889}small{letter-spacing:.2em}
 form{margin:30px 0;border-block:1px solid #48616a;padding:24px 0}
 select,button{font:inherit;color:inherit;background:#14323e;border:1px solid #587681;padding:10px 14px;border-radius:5px;margin:4px 0;cursor:pointer}
 select:first-child{width:100%;margin-bottom:12px}button:first-of-type{background:#edc889;color:#162931}
-p,details{color:#b9ccce;font-size:14px}summary{cursor:pointer}pre{white-space:pre-wrap}table{border-collapse:collapse}details{overflow:auto}td,th{text-align:left;padding:6px;border-bottom:1px solid #34505a}
+p,details{color:#b9ccce;font-size:14px}summary{cursor:pointer}pre{white-space:pre-wrap}table{border-collapse:collapse}details{overflow:auto;padding:10px 0}#states section{border-top:1px solid #34505a;padding-top:10px}label,summary{cursor:pointer}#states p{color:#edd5a6}td,th{text-align:left;padding:6px;border-bottom:1px solid #34505a}
 </style>
 <main><small>LONELYSAIL　/　STORY LAB</small>
 <h1>The Lighthouse in the Rain</h1>
@@ -24,6 +24,48 @@ p,details{color:#b9ccce;font-size:14px}summary{cursor:pointer}pre{white-space:pr
 </form>
 <p>Shared placeholders · 像素演出、人物、哼声与合成梦语均为共享占位。主题器乐需联网。游戏原生 HUD 沿用中文。</p>
 <details><summary>Tests &amp; measurements · 测试与测量</summary><pre><!-- results --></pre></details>
-<details><summary>Dialogue &amp; cue sheet · 台词与演出索引</summary><input type="search" placeholder="Search · 搜索"><table><thead><tr><th>Act</th><th>Cue</th><th>Who</th><th>English</th><th>中文</th><th>Wait / ms</th><th>Learn / hear</th><th>Next</th></tr></thead><!-- cues --></table></details>
-<script>document.querySelector('input').oninput=e=>{for(const row of document.querySelectorAll('tr'))row.hidden=!row.textContent.toLowerCase().includes(e.target.value.toLowerCase())}</script>
+<details id="states"><summary>World conditions · 世界状态与可用剧情</summary>
+<p>用三套运行时逐组枚举并核对结果。选择世界状态，查看候选及先后顺序。各组单独求值，另列一组并发样本。只读，不写存档。</p>
+<div></div><p id="mixed"></p>
+</details>
+<script>
+const matrix=/* state matrix */null;
+for (const {title,keys,rows} of matrix.cases) {
+  const section=document.createElement('section');
+  const heading=document.createElement('strong');
+  heading.textContent=title+' · '+rows.length;
+  section.append(heading,document.createElement('br'));
+  const result=document.createElement('p'),inputs=[];
+  const update=()=>{
+    const active=inputs.filter(el=>el.checked).map(el=>el.value);
+    const row=rows.find(row=>row.active.join()===active.join());
+    result.textContent=row?'→ '+(row.result.join(' → ')||'∅'):'Mutually exclusive · 状态互斥';
+  };
+  for (const key of keys) {
+    const label=document.createElement('label'),input=document.createElement('input');
+    input.type='checkbox';
+    input.value=key;
+    input.onchange=update;
+    inputs.push(input);
+    label.append(input,' '+key+'　');
+    section.append(label);
+  }
+  update();
+  section.append(result);
+  document.querySelector('#states div').append(section);
+}
+document.querySelector('#mixed').textContent='Cross-group sample · 并发样本　'+matrix.mixed.active.join(' + ')+' → '+matrix.mixed.result.join(' → ');
+</script>
+
+<details><summary>Dialogue &amp; cue sheet · 台词与演出索引</summary><p>▶ 以所选引擎和语言独立预览第 4–7 幕节点。航行与系缆请从幕首开始。</p><input type="search" placeholder="Search · 搜索"><table><thead><tr><th>▶</th><th>Act</th><th>Cue</th><th>Who</th><th>English</th><th>中文</th><th>Wait / ms</th><th>Learn / hear</th><th>Next</th><th>Asset / status</th><th>Routes</th></tr></thead><tbody><!-- cues --></tbody></table></details>
+<script>
+for (const link of document.querySelectorAll('tbody a')) {
+  const href=link.href;
+  link.onclick=()=>{
+    const url=new URL(href), form=new FormData(document.querySelector('form'));
+    for (const key of ['engine','lang']) url.searchParams.set(key,form.get(key));
+    link.href=url.href;
+  };
+}
+document.querySelector('input[type=search]').oninput=e=>{for(const row of document.querySelectorAll('tbody tr'))row.hidden=!row.textContent.toLowerCase().includes(e.target.value.toLowerCase())}</script>
 </main></html>

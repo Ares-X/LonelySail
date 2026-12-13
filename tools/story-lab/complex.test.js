@@ -1,32 +1,8 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {Compiler} from 'inkjs/full';
 import {AccountSchema} from '../../src/storage/account-schema.js';
 import {storyRecord} from '../../src/story/facts.js';
-import {storyletMatches} from './storylets-complex.js';
-
-import {compileYarn} from './yarn-compile.js';
-import {YarnRunner} from '../../node_modules/yarn-spinner-runner-ts/dist/runtime/runner.js';
-const program=compileYarn(readFileSync(new URL('complex.yarn',import.meta.url),'utf8'));
-function yarnMatches(variables) {
-  const runner=new YarnRunner(program,{startAt:'Start',variables}), ids=[];
-  while (runner.currentResult.text!=='done') {
-    ids.push(runner.currentResult.text);
-    assert.ok(runner.currentResult.text);
-    runner.advance();
-  }
-  return ids;
-}
-
-const ink=new Compiler(readFileSync(new URL('complex.ink',import.meta.url),'utf8')).Compile();
-let inputs;
-ink.BindExternalFunction('flag',key=>inputs[key],true);
-function inkMatches(flags) {
-  inputs=flags;
-  ink.ResetState();
-  return ink.ContinueMaximally().split('\n').map(id=>id.trim()).filter(Boolean);
-}
+import {matchers,matrix} from './matrix.js';
 
 // Reopen through the game's account reader, never restore the narrative VM.
 const reopen=story=>AccountSchema.readAccount(JSON.parse(JSON.stringify({...AccountSchema.fresh(),story}))).story;
@@ -43,7 +19,7 @@ function* orders(ids) {
   for (const id of ids) for (const tail of orders(ids.filter(other=>other!==id))) yield [id,...tail];
 }
 
-for (const [name,matches] of Object.entries({Ink:inkMatches,Yarn:yarnMatches,Storylet:storyletMatches})) {
+for (const [name,matches] of Object.entries(matchers)) {
   function actions({facts:f,claims:c},world={}) {
     return matches({
       photo:!!c.resembles, saul:Object.hasOwn(c.recognized??{},'saul'), jonah:Object.hasOwn(c.recognized??{},'jonah'),
@@ -145,3 +121,10 @@ for (const [name,matches] of Object.entries({Ink:inkMatches,Yarn:yarnMatches,Sto
     }
   });
 }
+
+test('All engines agree on 168 grouped states and simultaneous cross-group priority',()=>{
+  const {cases,actions,mixed}=matrix();
+  assert.equal(cases.flatMap(c=>c.rows).length,168);
+  assert.equal(actions.length,16);
+  assert.deepEqual(mixed.result,['confirm','pouch','stale','extra','pip','records','open','keep','mural']);
+});

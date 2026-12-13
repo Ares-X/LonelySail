@@ -1,3 +1,4 @@
+import {beat} from './lines.js';
 import {Engine} from '@storylet-studio/runtime';
 import compiledBundle from './storylets-bundle.json' with {type: 'json'};
 
@@ -19,9 +20,9 @@ export function createStorylets(data=compiledBundle) {
       card ??=flow.deal(hand)[0];
       if (!card) return null;
 
-      const id=card.fields?.beat || card.gameId;
-      choices=flow.outcomes(card.gameId,hand).filter(outcome=>outcome.available).map(outcome=>outcome.gameId);
-      return choices.length ? {id,choices:[...choices]} : {id};
+      const available=flow.outcomes(card.gameId,hand).filter(o=>o.available);
+      choices=available.map(o=>o.gameId);
+      return beat(card.gameId,card.title,card.fields,available.map(o=>({id:o.gameId,en:o.title})));
     }
   };
 }

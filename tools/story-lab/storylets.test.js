@@ -8,12 +8,12 @@ const morning='window cape ribs bed fade log fog captain three six eight dark pa
 test('Storylet prologue emits each cue and rejoins after either outcome',()=>{
   for (const [index,replyCue] of ['nothing','light'].entries()) {
     const story=createStorylets();
-    for (const id of arrival) assert.deepEqual(story.next(),{id});
-    const answer={id:'answer',choices:['memory','follow']};
+    for (const id of arrival) assert.equal(story.next().id,id);
+    const answer=story.next();
+    assert.deepEqual(answer.choices,['memory','follow']);
     assert.deepEqual(story.next(),answer);
-    assert.deepEqual(story.next(),answer);
-    assert.deepEqual(story.next(index),{id:replyCue});
-    for (const id of morning) assert.deepEqual(story.next(),{id});
+    assert.equal(story.next(index).id,replyCue);
+    for (const id of morning) assert.equal(story.next().id,id);
     assert.equal(story.next(),null);
   }
 });

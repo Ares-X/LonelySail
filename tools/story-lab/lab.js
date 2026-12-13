@@ -6,7 +6,7 @@ import {engines} from './engines.js';
 import {complete,seek} from './flow.js';
 import {createWorld} from './world.js';
 import {createStage} from './stage.js';
-import cues from './cues.json' with {type:'json'};
+import zh from './zh.json' with {type:'json'};
 
 const $=id=>document.getElementById('lab-'+id);
 const url=new URL(location.href), query=url.searchParams;
@@ -39,11 +39,14 @@ async function start() {
     history.replaceState(history.state,'',url);
   }
   const save=Ledger.state.story.lab;
-  const startId=save?.id ?? (act===8?'release':Object.keys(cues).find(k=>cues[k].act===act));
+  const preview=query.get('cue');
+  const startId=save?.id ?? preview ?? (act===8?'release':act);
   const startTime=performance.now(), engine=engines[name]();
-  let answer=save?.answer, node=seek(engine,startId,answer);
+  let answer=save?.answer ?? (preview?query.get('reply')||undefined:undefined);
+  let node=seek(engine,startId,answer);
+  if (!save && preview && (node.cue.act!==act || act<4 || act>7)) throw Error('Invalid scene preview');
   const initMs=performance.now()-startTime;
-  let cue=cues[node.id], events=save?.events ?? [], busy=false, status;
+  let cue={...node.cue,zh:zh[node.id]}, events=save?.events ?? [], busy=false, status;
   const world=createWorld(save?.world,cue.act), stage=createStage($('stage'));
   let since=performance.now()-(save?.elapsed||0), last=0, triggerMs=0;
   const elapsed=()=>Math.round(performance.now()-since);
@@ -73,7 +76,7 @@ async function start() {
       for (const [i,key] of (node.choices||[null]).entries()) {
         const b=document.createElement('button');
         b.id='lab-'+(key?'choice-'+i:'next');
-        b.textContent=key?cues[key][lang]:tr('Continue  ›','继续  ›');
+        b.textContent=key?(lang==='zh'?zh[key]:node.labels[i]):tr('Continue  ›','继续  ›');
         b.onclick=()=>advance(key?i:undefined);
         caption.append(b);
       }
@@ -101,7 +104,7 @@ async function start() {
       node=engine.next(index);
       triggerMs=performance.now()-t;
       events=[...events,cue.wait||previous.id];
-      cue=cues[node.id];
+      cue={...node.cue,zh:zh[node.id]};
       since=performance.now();
       const next=snapshot();
       await Ledger.change(draft=>{

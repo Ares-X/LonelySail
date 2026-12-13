@@ -1,0 +1,256 @@
+{
+  "nodes": [
+    {
+      "id": "c_answer",
+      "title": "answer",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_bed",
+      "title": "There's a bed in the back room. Clean blankets, too. Stay the night.",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_cape",
+      "title": "This is Beacon Cape. Setsail Harbor's just across the bay.",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_fade",
+      "title": "fade",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_fire",
+      "title": "fire",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_from",
+      "title": "Where've you come from?",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_lantern",
+      "title": "lantern",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_lift",
+      "title": "lift",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_light",
+      "title": "A light?",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_nothing",
+      "title": "Nothing at all?",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_ribs",
+      "title": "I had a look at your boat. Old-fashioned ribs. She's got a few years on her.",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_soup",
+      "title": "soup",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_still",
+      "title": "still",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_towel",
+      "title": "Have something hot. There's a towel on the chair.",
+      "deck": "Cabin"
+    },
+    {
+      "id": "c_window",
+      "title": "window",
+      "deck": "Cabin"
+    }
+  ],
+  "edges": [
+    {
+      "from": "c_answer",
+      "to": "c_light",
+      "cls": "disable",
+      "via": [
+        {
+          "property": "@story.reply",
+          "outcome": "memory"
+        }
+      ]
+    },
+    {
+      "from": "c_answer",
+      "to": "c_light",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "@story.reply",
+          "outcome": "follow"
+        }
+      ]
+    },
+    {
+      "from": "c_answer",
+      "to": "c_nothing",
+      "cls": "disable",
+      "via": [
+        {
+          "property": "@story.reply",
+          "outcome": "follow"
+        }
+      ]
+    },
+    {
+      "from": "c_answer",
+      "to": "c_nothing",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "@story.reply",
+          "outcome": "memory"
+        }
+      ]
+    },
+    {
+      "from": "c_bed",
+      "to": "c_fade",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"bed\")"
+        }
+      ]
+    },
+    {
+      "from": "c_cape",
+      "to": "c_ribs",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"cape\")"
+        }
+      ]
+    },
+    {
+      "from": "c_fire",
+      "to": "c_from",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"fire\")"
+        }
+      ]
+    },
+    {
+      "from": "c_from",
+      "to": "c_answer",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"from\")"
+        }
+      ]
+    },
+    {
+      "from": "c_lantern",
+      "to": "c_soup",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"lantern\")"
+        }
+      ]
+    },
+    {
+      "from": "c_lift",
+      "to": "c_still",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"lift\")"
+        }
+      ]
+    },
+    {
+      "from": "c_light",
+      "to": "c_window",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"light\")"
+        }
+      ]
+    },
+    {
+      "from": "c_nothing",
+      "to": "c_window",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"nothing\")"
+        }
+      ]
+    },
+    {
+      "from": "c_ribs",
+      "to": "c_bed",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"ribs\")"
+        }
+      ]
+    },
+    {
+      "from": "c_soup",
+      "to": "c_towel",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"soup\")"
+        }
+      ]
+    },
+    {
+      "from": "c_still",
+      "to": "c_fire",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"still\")"
+        }
+      ]
+    },
+    {
+      "from": "c_towel",
+      "to": "c_lift",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"towel\")"
+        }
+      ]
+    },
+    {
+      "from": "c_window",
+      "to": "c_cape",
+      "cls": "enable",
+      "via": [
+        {
+          "property": "count_played(\"window\")"
+        }
+      ]
+    }
+  ],
+  "outside": 2
+}

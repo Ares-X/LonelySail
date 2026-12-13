@@ -25,6 +25,9 @@
                 ],
                 "src": "count_played(\"from\") > 0"
               },
+              "fields": {
+                "act": "4"
+              },
               "gameId": "answer",
               "id": "c_answer",
               "outcomes": [
@@ -40,7 +43,7 @@
                   },
                   "gameId": "memory",
                   "id": "o_answer_memory",
-                  "title": "Memory"
+                  "title": "I… can't remember."
                 },
                 {
                   "changes": {
@@ -54,12 +57,12 @@
                   },
                   "gameId": "follow",
                   "id": "o_answer_follow",
-                  "title": "Follow"
+                  "title": "I followed a light in."
                 }
               ],
               "priority": 0,
               "redraw": "never",
-              "title": "Answer"
+              "title": "answer"
             },
             {
               "condition": {
@@ -81,12 +84,16 @@
                 ],
                 "src": "count_played(\"ribs\") > 0"
               },
+              "fields": {
+                "act": "4",
+                "speaker": "amos"
+              },
               "gameId": "bed",
               "id": "c_bed",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Bed"
+              "title": "There's a bed in the back room. Clean blankets, too. Stay the night."
             },
             {
               "condition": {
@@ -108,12 +115,16 @@
                 ],
                 "src": "count_played(\"window\") > 0"
               },
+              "fields": {
+                "act": "4",
+                "speaker": "amos"
+              },
               "gameId": "cape",
               "id": "c_cape",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Cape"
+              "title": "This is Beacon Cape. Setsail Harbor's just across the bay."
             },
             {
               "condition": {
@@ -135,12 +146,16 @@
                 ],
                 "src": "count_played(\"bed\") > 0"
               },
+              "fields": {
+                "act": "4",
+                "ms": "3000"
+              },
               "gameId": "fade",
               "id": "c_fade",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Fade"
+              "title": "fade"
             },
             {
               "condition": {
@@ -162,12 +177,16 @@
                 ],
                 "src": "count_played(\"still\") > 0"
               },
+              "fields": {
+                "act": "4",
+                "ms": "4000"
+              },
               "gameId": "fire",
               "id": "c_fire",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Fire"
+              "title": "fire"
             },
             {
               "condition": {
@@ -189,12 +208,16 @@
                 ],
                 "src": "count_played(\"fire\") > 0"
               },
+              "fields": {
+                "act": "4",
+                "speaker": "amos"
+              },
               "gameId": "from",
               "id": "c_from",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "From"
+              "title": "Where've you come from?"
             },
             {
               "condition": {
@@ -216,12 +239,16 @@
                 ],
                 "src": "count_played(\"inside\") > 0"
               },
+              "fields": {
+                "act": "3",
+                "ms": "2000"
+              },
               "gameId": "lantern",
               "id": "c_lantern",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Lantern"
+              "title": "lantern"
             },
             {
               "condition": {
@@ -243,12 +270,16 @@
                 ],
                 "src": "count_played(\"towel\") > 0"
               },
+              "fields": {
+                "act": "4",
+                "ms": "4000"
+              },
               "gameId": "lift",
               "id": "c_lift",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Lift"
+              "title": "lift"
             },
             {
               "condition": {
@@ -267,12 +298,16 @@
                 ],
                 "src": "@story.reply == \"follow\""
               },
+              "fields": {
+                "act": "4",
+                "speaker": "amos"
+              },
               "gameId": "light",
               "id": "c_light",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Light"
+              "title": "A light?"
             },
             {
               "condition": {
@@ -291,12 +326,16 @@
                 ],
                 "src": "@story.reply == \"memory\""
               },
+              "fields": {
+                "act": "4",
+                "speaker": "amos"
+              },
               "gameId": "nothing",
               "id": "c_nothing",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Nothing"
+              "title": "Nothing at all?"
             },
             {
               "condition": {
@@ -318,12 +357,17 @@
                 ],
                 "src": "count_played(\"cape\") > 0"
               },
+              "fields": {
+                "act": "4",
+                "claim": "amos_ribs_old_way",
+                "speaker": "amos"
+              },
               "gameId": "ribs",
               "id": "c_ribs",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Ribs"
+              "title": "I had a look at your boat. Old-fashioned ribs. She's got a few years on her."
             },
             {
               "condition": {
@@ -345,12 +389,16 @@
                 ],
                 "src": "count_played(\"lantern\") > 0"
               },
+              "fields": {
+                "act": "4",
+                "ms": "6000"
+              },
               "gameId": "soup",
               "id": "c_soup",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Soup"
+              "title": "soup"
             },
             {
               "condition": {
@@ -372,12 +420,16 @@
                 ],
                 "src": "count_played(\"lift\") > 0"
               },
+              "fields": {
+                "act": "4",
+                "ms": "2000"
+              },
               "gameId": "still",
               "id": "c_still",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Still"
+              "title": "still"
             },
             {
               "condition": {
@@ -399,12 +451,16 @@
                 ],
                 "src": "count_played(\"soup\") > 0"
               },
+              "fields": {
+                "act": "4",
+                "speaker": "amos"
+              },
               "gameId": "towel",
               "id": "c_towel",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Towel"
+              "title": "Have something hot. There's a towel on the chair."
             },
             {
               "condition": {
@@ -446,12 +502,16 @@
                 ],
                 "src": "count_played(\"nothing\") > 0 or count_played(\"light\") > 0"
               },
+              "fields": {
+                "act": "4",
+                "ms": "3000"
+              },
               "gameId": "window",
               "id": "c_window",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Window"
+              "title": "window"
             }
           ],
           "gameId": "cabin",
@@ -481,12 +541,16 @@
                 ],
                 "src": "count_played(\"tie\") > 0"
               },
+              "fields": {
+                "act": "3",
+                "speaker": "amos"
+              },
               "gameId": "aboard",
               "id": "c_aboard",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Aboard"
+              "title": "Anyone else aboard?"
             },
             {
               "condition": {
@@ -508,20 +572,28 @@
                 ],
                 "src": "count_played(\"call\") > 0"
               },
+              "fields": {
+                "act": "3",
+                "wait": "canTie"
+              },
               "gameId": "approach",
               "id": "c_approach",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Approach"
+              "title": "approach"
             },
             {
+              "fields": {
+                "act": "1",
+                "ms": "2000"
+              },
               "gameId": "black",
               "id": "c_black",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Black"
+              "title": "black"
             },
             {
               "condition": {
@@ -543,12 +615,16 @@
                 ],
                 "src": "count_played(\"sail\") > 0"
               },
+              "fields": {
+                "act": "3",
+                "speaker": "amos"
+              },
               "gameId": "call",
               "id": "c_call",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Call"
+              "title": "Over here!"
             },
             {
               "condition": {
@@ -570,12 +646,16 @@
                 ],
                 "src": "count_played(\"black\") > 0"
               },
+              "fields": {
+                "act": "1",
+                "ms": "4000"
+              },
               "gameId": "hand",
               "id": "c_hand",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Hand"
+              "title": "hand"
             },
             {
               "condition": {
@@ -597,12 +677,16 @@
                 ],
                 "src": "count_played(\"aboard\") > 0"
               },
+              "fields": {
+                "act": "3",
+                "speaker": "amos"
+              },
               "gameId": "inside",
               "id": "c_inside",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Inside"
+              "title": "Come inside. Stove's still warm."
             },
             {
               "condition": {
@@ -624,12 +708,16 @@
                 ],
                 "src": "count_played(\"approach\") > 0"
               },
+              "fields": {
+                "act": "3",
+                "speaker": "amos"
+              },
               "gameId": "line",
               "id": "c_line",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Line"
+              "title": "Here, take the line."
             },
             {
               "condition": {
@@ -651,12 +739,17 @@
                 ],
                 "src": "count_played(\"hand\") > 0"
               },
+              "fields": {
+                "act": "2",
+                "fact": "cape_arrival",
+                "wait": "arrived"
+              },
               "gameId": "sail",
               "id": "c_sail",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Sail"
+              "title": "sail"
             },
             {
               "condition": {
@@ -678,12 +771,17 @@
                 ],
                 "src": "count_played(\"line\") > 0"
               },
+              "fields": {
+                "act": "3",
+                "fact": "cape_moored",
+                "wait": "moored"
+              },
               "gameId": "tie",
               "id": "c_tie",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Tie"
+              "title": "tie"
             }
           ],
           "gameId": "crossing",
@@ -713,12 +811,16 @@
                 ],
                 "src": "count_played(\"wrong\") > 0"
               },
+              "fields": {
+                "act": "7",
+                "speaker": "amos"
+              },
               "gameId": "bailed",
               "id": "c_bailed",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Bailed"
+              "title": "Morning. I've bailed out your boat."
             },
             {
               "condition": {
@@ -740,12 +842,16 @@
                 ],
                 "src": "count_played(\"fog\") > 0"
               },
+              "fields": {
+                "act": "6",
+                "speaker": "voice"
+              },
               "gameId": "captain",
               "id": "c_captain",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Captain"
+              "title": "Captain."
             },
             {
               "condition": {
@@ -767,12 +873,16 @@
                 ],
                 "src": "count_played(\"eight\") > 0"
               },
+              "fields": {
+                "act": "6",
+                "ms": "2000"
+              },
               "gameId": "dark",
               "id": "c_dark",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Dark"
+              "title": "dark"
             },
             {
               "condition": {
@@ -794,12 +904,17 @@
                 ],
                 "src": "count_played(\"release\") > 0"
               },
+              "fields": {
+                "act": "8",
+                "fact": "cape_departure",
+                "wait": "departed"
+              },
               "gameId": "depart",
               "id": "c_depart",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Depart"
+              "title": "depart"
             },
             {
               "condition": {
@@ -821,12 +936,16 @@
                 ],
                 "src": "count_played(\"six\") > 0"
               },
+              "fields": {
+                "act": "6",
+                "speaker": "voice"
+              },
               "gameId": "eight",
               "id": "c_eight",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Eight"
+              "title": "Seven… eight."
             },
             {
               "condition": {
@@ -848,12 +967,15 @@
                 ],
                 "src": "count_played(\"title\") > 0"
               },
+              "fields": {
+                "act": "8"
+              },
               "gameId": "end",
               "id": "c_end",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "End"
+              "title": "end"
             },
             {
               "condition": {
@@ -875,12 +997,16 @@
                 ],
                 "src": "count_played(\"log\") > 0"
               },
+              "fields": {
+                "act": "6",
+                "ms": "6000"
+              },
               "gameId": "fog",
               "id": "c_fog",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Fog"
+              "title": "fog"
             },
             {
               "condition": {
@@ -902,12 +1028,16 @@
                 ],
                 "src": "count_played(\"shaw\") > 0"
               },
+              "fields": {
+                "act": "7",
+                "speaker": "amos"
+              },
               "gameId": "hattie",
               "id": "c_hattie",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Hattie"
+              "title": "Hattie's should be open by now, if you fancy some breakfast."
             },
             {
               "condition": {
@@ -929,12 +1059,16 @@
                 ],
                 "src": "count_played(\"fade\") > 0"
               },
+              "fields": {
+                "act": "5",
+                "ms": "9000"
+              },
               "gameId": "log",
               "id": "c_log",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Log"
+              "title": "log"
             },
             {
               "condition": {
@@ -956,12 +1090,16 @@
                 ],
                 "src": "count_played(\"ruth\") > 0"
               },
+              "fields": {
+                "act": "7",
+                "speaker": "amos"
+              },
               "gameId": "message",
               "id": "c_message",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Message"
+              "title": "If you see her, tell her I'm all right."
             },
             {
               "condition": {
@@ -983,12 +1121,16 @@
                 ],
                 "src": "count_played(\"dark\") > 0"
               },
+              "fields": {
+                "act": "6",
+                "ms": "4000"
+              },
               "gameId": "page",
               "id": "c_page",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Page"
+              "title": "page"
             },
             {
               "condition": {
@@ -1010,12 +1152,16 @@
                 ],
                 "src": "count_played(\"message\") > 0"
               },
+              "fields": {
+                "act": "7",
+                "wait": "released"
+              },
               "gameId": "release",
               "id": "c_release",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Release"
+              "title": "release"
             },
             {
               "condition": {
@@ -1037,12 +1183,17 @@
                 ],
                 "src": "count_played(\"hattie\") > 0"
               },
+              "fields": {
+                "act": "7",
+                "claim": "ruth_stranded",
+                "speaker": "amos"
+              },
               "gameId": "ruth",
               "id": "c_ruth",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Ruth"
+              "title": "Oh, Ruth's over at the harbor, too. Went to fetch a lens. The rain's done for her little boat."
             },
             {
               "condition": {
@@ -1064,12 +1215,16 @@
                 ],
                 "src": "count_played(\"bailed\") > 0"
               },
+              "fields": {
+                "act": "7",
+                "speaker": "amos"
+              },
               "gameId": "shaw",
               "id": "c_shaw",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Shaw"
+              "title": "There's a boatwright across the bay. Name's Shaw. He can mend that sail for you."
             },
             {
               "condition": {
@@ -1091,12 +1246,16 @@
                 ],
                 "src": "count_played(\"three\") > 0"
               },
+              "fields": {
+                "act": "6",
+                "speaker": "voice"
+              },
               "gameId": "six",
               "id": "c_six",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Six"
+              "title": "Four… five… six…"
             },
             {
               "condition": {
@@ -1118,12 +1277,16 @@
                 ],
                 "src": "count_played(\"captain\") > 0"
               },
+              "fields": {
+                "act": "6",
+                "speaker": "voice"
+              },
               "gameId": "three",
               "id": "c_three",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Three"
+              "title": "One… two… three…"
             },
             {
               "condition": {
@@ -1145,12 +1308,17 @@
                 ],
                 "src": "count_played(\"depart\") > 0"
               },
+              "fields": {
+                "act": "8",
+                "fact": "prologue_complete",
+                "ms": "10000"
+              },
               "gameId": "title",
               "id": "c_title",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Title"
+              "title": "LonelySail: The Ninth Light"
             },
             {
               "condition": {
@@ -1172,12 +1340,17 @@
                 ],
                 "src": "count_played(\"page\") > 0"
               },
+              "fields": {
+                "act": "6",
+                "fact": "log_wrong_light",
+                "ms": "2000"
+              },
               "gameId": "wrong",
               "id": "c_wrong",
               "outcomes": [],
               "priority": 0,
               "redraw": "never",
-              "title": "Wrong"
+              "title": "Wrong light."
             }
           ],
           "gameId": "morning",
@@ -1189,8 +1362,37 @@
       "fields": [
         {
           "default": "",
-          "name": "beat",
-          "purpose": "Presentation cue when its ID differs from the card Game ID.",
+          "name": "act",
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "ms",
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "speaker",
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "wait",
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "fact",
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "claim",
+          "type": "string"
+        },
+        {
+          "default": "",
+          "name": "asset",
           "type": "string"
         }
       ],
@@ -1222,7 +1424,7 @@
     }
   ],
   "content": {
-    "hash": "1w6xzay",
+    "hash": "0rcgli4",
     "project": "lonelysail",
     "version": "0.1.0"
   },

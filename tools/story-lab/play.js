@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import drive from './world-drive.cjs';
 const {sailToCape,leaveCape}=drive;
-import cues from './cues.json' with {type:'json'};
+import cues from './compiled-cues.json' with {type:'json'};
 const base=process.env.LAB_URL||'http://127.0.0.1:4179';
 gpu.acquireGpuLock("story-lab play.js");
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-webgpu']});
@@ -17,8 +17,27 @@ try {
     const page=await browser.newPage({viewport:{width:1120,height:700}});
     page.setDefaultTimeout(20000);
     const errors=[];
+    const voices=[],music=[];
+    if (process.env.FULL) {
+      await page.exposeFunction('recordLabSound',(type,id)=>{(type==='voice'?voices:music).push(id);});
+      await page.addInitScript(()=>{
+        const speak=speechSynthesis.speak.bind(speechSynthesis);
+        speechSynthesis.speak=utterance=>{
+          window.recordLabSound('voice',window.storyLab?.state.id);
+          speak(utterance);
+        };
+        const play=HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play=function() {
+          if(this.src.includes('/ost/')) {
+            this.addEventListener('playing',()=>console.info('OST playing',window.storyLab?.state.id),{once:true});
+            window.recordLabSound('ost',window.storyLab?.state.id);
+          }
+          return play.call(this);
+        };
+      });
+    }
     page.on('pageerror',e=>{if (!errors.length) console.error(e);errors.push(e.message);});
-    page.on('console',m=>{if (m.type()==='error' || m.text().startsWith('sail')) console.log(m.text().slice(0,180));});
+    page.on('console',m=>{if (m.type()==='error' || m.text().startsWith('sail') || m.text().startsWith('OST')) console.log(m.text().slice(0,180));});
     const read=()=>page.evaluate(()=>window.storyLab?.state);
     const wait=id=>page.waitForFunction(id=>window.storyLab && !storyLab.state.busy && storyLab.state.id===id,id);
     const shot=async id=>{
@@ -31,11 +50,11 @@ try {
       await ready.waitForVoyageFrame(page);
       await wait('black');
       await page.click('#lab-begin');
-      await page.click('#lab-skip');
+      if (!process.env.FULL) await page.click('#lab-skip');
       await wait('hand');
       await page.waitForTimeout(1250);
       await shot('hand');
-      await page.click('#lab-skip');
+      if (!process.env.FULL) await page.click('#lab-skip');
       await wait('sail');
       await shot('sail');
       console.log('Renderer',await page.evaluate(()=>[sailQA.rendererInfo.actual]));
@@ -76,9 +95,9 @@ try {
         }
         console.log(engine,id);
         if (['towel','still','log','captain','wrong','bailed','release'].includes(id)) await shot(id);
-        if(id==='answer') await page.click('#lab-choice-'+(engine==='storylets'?1:0));
+        if(id==='answer') await page.click('#lab-choice-'+(Number(engine==='storylets') ^ Number(!!process.env.REVERSE)));
         else if (id==='release') break;
-        else await page.click(cues[id].ms?'#lab-skip':'#lab-next');
+        else if (!process.env.FULL || !cues[id].ms) await page.click(cues[id].ms?'#lab-skip':'#lab-next');
         await page.waitForFunction(id=>!storyLab.state.busy && storyLab.state.id!==id,id);
       }
       await page.click('#lab-action');
@@ -91,11 +110,16 @@ try {
       await page.waitForTimeout(3000);
       await page.evaluate(()=>{for(let i=0;i<36;i++) sailQA.step(.04);});
       await shot('title');
-      await page.click('#lab-skip');
+      if (!process.env.FULL) await page.click('#lab-skip');
       await wait('end');
       assert.ok((await read()).facts.prologue_complete);
       assert.deepEqual(errors,[]);
       assert.equal(await page.evaluate(()=>sailQA.Weather.paused),false);
+      if(process.env.FULL) {
+        console.log('Audio calls',voices,music);
+        assert.deepEqual(voices,['captain','three','six','eight']);
+        assert.ok(music.length && music.every(id=>id==='title'));
+      }
       console.log('PASS',engine);
       if (process.env.RESTORE) for(const act of [2,3,4,5,6,7,8]) {
         await page.goto(base+'/play.html?test&new=1&engine='+engine+'&act='+act);

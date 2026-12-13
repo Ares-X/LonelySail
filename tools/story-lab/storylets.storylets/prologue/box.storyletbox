@@ -4,8 +4,37 @@
     fields: [
       {
         default: "",
-        name: "beat",
-        purpose: "Presentation cue when its ID differs from the card Game ID.",
+        name: "act",
+        type: "string",
+      },
+      {
+        default: "",
+        name: "ms",
+        type: "string",
+      },
+      {
+        default: "",
+        name: "speaker",
+        type: "string",
+      },
+      {
+        default: "",
+        name: "wait",
+        type: "string",
+      },
+      {
+        default: "",
+        name: "fact",
+        type: "string",
+      },
+      {
+        default: "",
+        name: "claim",
+        type: "string",
+      },
+      {
+        default: "",
+        name: "asset",
         type: "string",
       },
     ],

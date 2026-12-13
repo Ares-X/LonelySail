@@ -1,0 +1,4 @@
+write  @story.reply  outcome change: @story.reply ← "memory"  Prologue > Cabin > answer > I… can't remember.  (o_answer_memory)
+write  @story.reply  outcome change: @story.reply ← "follow"  Prologue > Cabin > answer > I followed a light in.  (o_answer_follow)
+read   @story.reply  When: @story.reply == "follow"  Prologue > Cabin > A light?  (c_light)
+read   @story.reply  When: @story.reply == "memory"  Prologue > Cabin > Nothing at all?  (c_nothing)
