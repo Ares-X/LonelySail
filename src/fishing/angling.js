@@ -1000,7 +1000,7 @@ const Fishing = {
       if (this.hookWear>=1) { this.lose('鱼跃出水面甩脱了钩。下次随它压低竿尖，给鱼头留一点余地。'); return; }
     }
     if (this.strain>.62) { this.lose('线绷断了。鱼冲刺时松手，让它带一段线。','snap'); return; }
-    if (this.slack>4.3) { this.lose('线松得太久，鱼甩头脱钩了。'); return; }
+    if (this.slack>4.3) { this.lose('钓线张力不足，鱼甩头脱钩了。'); return; }
     if (this.lineOut>this.lineCapacity) { this.lose('余线出尽了。趁鱼回头时收回一些线。'); return; }
 
     if (dt>0) FishingSound.spool(this.windRate,this.linePull,this.payoutRate);
@@ -1097,9 +1097,10 @@ const Fishing = {
         }
       }
     }
+    const slackHint=looseLine>0?'线肚松了，按住收紧。':'留意竿尖，稳住钓线。';
     this.message=this.assistSlipping?'卷线器已松开，等竿身回弹再收线。':this.fightTensionHint ||
-      (this.slack>1.6?'线肚松了，按住收紧。':this.fightCue()?.text || (liftStep<-.002?'竿尖正在落下，按住收回余线。':
-      this.rodLift>.5?'竿已抬高，落竿时收线。':this.tension<.24?'线肚松了，按住收紧。':'鱼在回头，可抬竿牵鱼。'));
+      (this.slack>1.6?slackHint:this.fightCue()?.text || (liftStep<-.002?'竿尖正在落下，按住收回余线。':
+      this.rodLift>.5?'竿已抬高，落竿时收线。':this.tension<.24?slackHint:'鱼在回头，可抬竿牵鱼。'));
     if (r) {
       this.checkNetContact(r,dt);
       this.message=this.railMessage(r);
