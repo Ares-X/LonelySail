@@ -41,8 +41,8 @@ const Freight = {
       note:'旧海图在这里断了，几位制图师留下的水深记录也彼此矛盾。带测绘簿驶入拉莱耶外礁测深点，减速记下水深，再回港。'}
   },
   firstLightBonus:72,
-  // The ports lie 2.4 km apart across the bay (#732): about half an hour under sail.
-  mailMinutes:40,
+  // The ports lie 2.4 km apart across the bay (#732): half an hour on a reach, an hour beating back.
+  mailMinutes:60,
   difficulty(kind) {
     if (this.routes[kind]) return this.routes[kind].difficulty;
     if (kind==='mail') return {level:1,tags:['涌浪 平缓','货约 '+this.mailMinutes+' 分钟急件']};

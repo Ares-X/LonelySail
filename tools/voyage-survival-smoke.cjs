@@ -36,12 +36,19 @@ async function takeCargo(page,kind) {
   await page.waitForFunction(expected=>sailQA.Ledger.state.freight.cargo?.kind===expected,kind);
 }
 
+// Chrome lets Escape close only one dialog between user activations; leave by the close button.
+async function closePanels(page) {
+  await page.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>{
+    const close=d.querySelector('.panel-close'); if (close) close.click(); else d.close();
+  }));
+}
+
 async function toPort(page,id) {
-  if (await page.locator('#port-office').evaluate(el=>el.open)) await page.keyboard.press('Escape');
+  await closePanels(page);
   await page.locator('#chart-open').click();
   await page.locator('#passage-start').click();
-  // The cape lies across the bay: allow forty minutes under sail.
-  for (let batch=0;batch<240;batch++) {
+  // The cape lies across the bay: allow an hour and a half, beating home included.
+  for (let batch=0;batch<540;batch++) {
     if (await page.evaluate(target=>{
       for (let i=0;i<300;i++) {
         sailQA.step(1/30,0);
@@ -50,7 +57,9 @@ async function toPort(page,id) {
       return false;
     },id)) return;
   }
-  throw Error('The voyage did not reach '+id);
+  throw Error('The voyage did not reach '+id+' '+JSON.stringify(await page.evaluate(()=>({
+    at:[sailQA.Weather.absX()-sailQA.DEPARTURE.x,sailQA.Weather.absZ()-sailQA.DEPARTURE.z].map(Math.round),
+    pilot:!!sailQA.PassagePilot.target,mode:sailQA.Chart.pilotage().mode,notice:sailQA.byId('toast').textContent,route:sailQA.byId('route').innerText}))));
 }
 
 async function regionForecast(page) {
@@ -98,7 +107,7 @@ async function checkChart(page) {
   assert.match(route,/危险|深渊/);
   assert.match(route,/III|Ⅲ|远洋|永夜/);
   await capture(page,'chart-risk');
-  await page.keyboard.press('Escape');
+  await closePanels(page);
 }
 
 async function checkPhysicalWave(page) {
@@ -139,7 +148,7 @@ async function earnAndBuy(page) {
   const danxia=page.locator('button[data-ship=junk]');
   assert.ok(await danxia.isDisabled(),'The starting 120 silver cannot buy 丹霞');
   assert.match(await danxia.innerText(),/340/);
-  await page.keyboard.press('Escape');
+  await closePanels(page);
 
   await office(page);
   await takeCargo(page,'glass');
@@ -154,7 +163,7 @@ async function earnAndBuy(page) {
   await office(page);
   await page.locator('[data-office-key=deliver]').click();
   await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===2);
-  await page.keyboard.press('Escape');
+  await closePanels(page);
   const before=await page.evaluate(()=>sailQA.Ledger.state.coins);
   assert.ok(before>=240,'Lens + first-light bonus + return mail affords voucher 丹霞: '+before);
 
@@ -163,19 +172,19 @@ async function earnAndBuy(page) {
   await danxia.click();
   await page.waitForFunction(()=>sailQA.Boat.ship.id==='junk' && sailQA.Ledger.state.fleet.owned.junk);
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),before-240);
-  if (await page.locator('#fleet').evaluate(panel=>panel.open)) await page.keyboard.press('Escape');
+  await closePanels(page);
   await page.keyboard.press('b');
   if (process.env.SURVIVAL_PHOTOS) {
     await page.waitForFunction(()=>document.querySelectorAll('#fleet canvas[data-drawn]').length===sailQA.FLEET.length);
   }
   await capture(page,'fleet-at-cape');
-  await page.keyboard.press('Escape');
+  await closePanels(page);
 
   await office(page);
   assert.ok(await page.locator('[data-office-key=accept-offshore]').isEnabled());
   assert.ok(await page.locator('[data-office-key=accept-survey]').isDisabled());
   await takeCargo(page,'glass');
-  await page.keyboard.press('Escape');
+  await closePanels(page);
   if (!await page.evaluate(()=>sailQA.underway)) await page.locator('#launch').click();
   await page.waitForFunction(()=>sailQA.underway && sailQA.VoyageSurvival.epoch===sailQA.Ledger.state.navigation.epoch);
   await page.evaluate(()=>{
@@ -186,7 +195,7 @@ async function earnAndBuy(page) {
   });
   await page.keyboard.press('b');
   assert.ok(await page.locator('button[data-ship=sloop]').isDisabled(),'A ship can only be changed while docked');
-  await page.keyboard.press('Escape');
+  await closePanels(page);
   return before-240;
 }
 
