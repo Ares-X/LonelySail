@@ -168,7 +168,7 @@ const FishGuide = {
       const choice=this.preparation(this.selected);
       if (!choice) return;
       Fishing.setMethod(choice.method);
-      Fishing.baitId=choice.bait.id; Fishing.castError='';
+      Fishing.chooseBait(choice.bait.id); Fishing.castError='';
       FishingHUD.closeBook(); FishingHUD.update(0);
     };
     byId('fish-mark-ground').onclick=()=>{
@@ -735,7 +735,7 @@ const FishingHUD = {
       Fishing.rodId = e.target.value; this.fillKit(); this.update(0);
     };
     byId('fish-bait').onchange = e => {
-      Fishing.castError=''; Fishing.baitId = e.target.value; this.fillKit(); this.update(0);
+      Fishing.castError=''; Fishing.chooseBait(e.target.value); this.fillKit(); this.update(0);
     };
   },
   release(playerRelease=false) {

@@ -52,7 +52,7 @@ function newerFishSample(candidate,previous) {
 const Fishing = {
   floatSetting:1.5, heavyFloat:false, wideHook:false, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking', waterGearHint:'',
   get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
-  method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25, take:null, spookedUntil:0,
+  method:'float', rodId:'shore', baitId:'shrimp', readyBaitChoices:{}, held:false, biteWindow:2.25, take:null, spookedUntil:0,
   castRangeSetting:null, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
   target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'',
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
@@ -371,6 +371,7 @@ const Fishing = {
   },
   overWater(point) { return Islands.heightAt(Globe.dx(point.x-Waves.originX),point.z-Waves.originZ) < -.38; },
   exit() {
+    this.readyBaitChoices={};
     this.pendingCast=null;
     FishingLead.stage=null;
     FishingVisual.departing=null;
@@ -388,12 +389,20 @@ const Fishing = {
     this.castError='';
     this.transition('ready','朝水纹抛竿，落在鱼群外缘也有机会。');
   },
+  chooseBait(id) {
+    if (this.phase!=='ready' || this.pendingCast || this.held) return;
+    const bait=this.baits.find(b=>b.id===id);
+    if (!bait || !this.baitFits(bait,this.method)) return;
+    this.baitId=id;
+    if (this.baitInStock(bait)) this.readyBaitChoices[bait.method]=bait;
+  },
   setMethod(method) {
     if (!['ready','off'].includes(this.phase) || this.pendingCast || !['float','lure','bottom'].includes(method) || method===this.method) return;
     this.method=method;
     if (!this.baitFits(this.bait,method)) {
       const compatible=this.baits.filter(b=>this.baitFits(b,method));
-      this.baitId=(compatible.find(b=>this.baitInStock(b)) ?? compatible[0]).id;
+      const remembered=compatible.find(b=>b===this.readyBaitChoices[b.method] && this.baitInStock(b));
+      this.baitId=(remembered ?? compatible.find(b=>this.baitInStock(b)) ?? compatible[0]).id;
     }
   },
   beginCast(attempt) {
@@ -1222,6 +1231,7 @@ const Fishing = {
       this.target.x=lerp(this.castFrom.x,this.castTo.x,this.flight); this.target.z=lerp(this.castFrom.z,this.castTo.z,this.flight);
       if (this.flight>=1 && !this.pendingCast) {
         if (!this.overWater(this.target)) { this.lose('饵落在岸石上。转向开阔水面再抛。'); return; }
+        this.readyBaitChoices={};
         const bottom=this.method==='bottom';
         this.transition(this.method==='lure'?'retrieve':'wait',bottom?'铅坠正在落底。':
           this.method==='float'?'等浮漂沉稳没入，再扬竿。':'按住收线，松手停顿，让拟饵游过鱼群。');
