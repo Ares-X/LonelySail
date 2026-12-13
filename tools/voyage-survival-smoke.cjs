@@ -200,8 +200,12 @@ async function earnAndBuy(page) {
 
 async function warningAndCasualty(page,other,balance) {
   await page.bringToFront();
+  // Start from calm water: whether a natural crest is near depends on the weather so far.
   const journal=await page.evaluate(async()=>{
-    sailQA.render(); sailQA.step(.04);
+    const original=sailQA.SeaRisk.encounter;
+    sailQA.SeaRisk.encounter=()=>null;
+    try { sailQA.render(); sailQA.step(.04); }
+    finally { sailQA.SeaRisk.encounter=original; }
     await sailQA.VoyageLog.flush(true);
     return sailQA.VoyageLog.id;
   });
