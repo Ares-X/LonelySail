@@ -58,6 +58,8 @@ function currentBuild() {
 }
 
 const all = [], seen = new Map(), agents = new Map(), locks = new Map();
+// Machines whose lab browsers the Windows worker loop restarts at its next poll (worker.ps1).
+const restarts = new Set();
 
 function save(run) {
   const dir = path.join(out, run.id), file = path.join(dir, 'result.json');
@@ -160,7 +162,14 @@ const routes = {
     if (!wanted.length) throw Error('no device is connected: open ' + hubUrl + '/lab on one');
     return queue(wanted, o);
   },
-  'GET /lab/devices': async () => devices()
+  'GET /lab/devices': async () => devices(),
+  'POST /lab/restart': async request => {
+    const {machine} = await body(request);
+    if (![...agents.values()].some(agent => agent.machine === machine)) throw Error('no device has connected from machine ' + machine);
+    restarts.add(machine);
+    console.log(`${machine}: lab browsers restart at the worker's next poll`);
+    return {ok:true, machine};
+  }
 };
 
 function serve() {
@@ -178,7 +187,9 @@ function serve() {
       if (url.pathname === '/lab' || url.pathname === '/') return send(200, 'text/html; charset=utf-8', lab);
       if (url.pathname === '/game') { currentBuild(); return send(200, 'text/html; charset=utf-8', game.html); }
       if (url.pathname === '/lab/cert.crt') return send(200, 'application/x-x509-ca-cert', fs.readFileSync(certPath));
-      if (url.pathname === '/lab/windows.ps1') return send(200, 'text/plain; charset=utf-8', fs.readFileSync(path.join(__dirname, 'windows.ps1'), 'utf8').replaceAll('__HUB__', hubUrl));
+      if (url.pathname === '/lab/windows.ps1' || url.pathname === '/lab/worker.ps1')
+        return send(200, 'text/plain; charset=utf-8', fs.readFileSync(path.join(__dirname, url.pathname.slice(5)), 'utf8').replaceAll('__HUB__', hubUrl));
+      if (url.pathname === '/lab/restart') return send(200, 'text/plain', restarts.delete(url.searchParams.get('machine')) ? 'restart' : 'none');
       // No service worker: every visit loads the build under test.
       send(404, 'text/plain', 'not found');
     } catch (error) { send(400, 'application/json', JSON.stringify({error:error.message})); }
