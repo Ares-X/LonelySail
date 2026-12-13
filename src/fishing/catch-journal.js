@@ -820,7 +820,11 @@ const FishingHUD = {
       this.phase = phase; panel.dataset.phase = display; panel.hidden = !active;
       if (active) closeDeckTools();
       if (phase!=='fight') this.sideKeys.clear();
-      if (previous==='fight') byId('fish-reel-status').textContent='';
+      if (previous==='fight') {
+        byId('fish-reel-status').textContent='';
+        // A lost fight ends the old press. Its eventual pointer-up must not cast a new rig.
+        if (phase==='lost') this.pointer=null;
+      }
       if (phase==='ready' || phase==='fight') {
         const fight=phase==='fight';
         byId('fish-aim').setAttribute('aria-label',fight?'侧向控竿':'抛投方向');
