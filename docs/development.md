@@ -175,3 +175,12 @@ node tools/breaker-lips-review.cjs --visual   # 侧视和低机位各 10 秒，�
 ```
 
 原始采样和画面写入 `output/wave-lips/`。对照仅在测试上下文内跳过新增水片和飞滴，正式航行由天气和画质决定。
+
+追尾镜头看不到船体水线。要查穿模，用固定机位在 Hs 7 m 的风暴海里拍船：正横低机位、正横眼高、船首和船尾斜后低机位，每 0.25 秒一帧。每帧记下横倾、纵倾，以及船首、船中、船尾三处船舷高出海面多少。
+
+```sh
+node tools/hull-waterline-review.cjs                      # sloop、catamaran、black-pearl，各 12 秒，需本机 ffmpeg
+node tools/hull-waterline-review.cjs sloop,junk 20        # 指定船和秒数
+```
+
+帧序列、视频、拼图和 `poses.json` 写入 `output/hull-waterline/<船>/<机位>/`。
