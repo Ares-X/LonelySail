@@ -1229,11 +1229,13 @@ const Fishing = {
     const roll=clamp((load/grip-1.05)*.43,0,.78);
     const fallDrift=wind*.011*Math.sqrt(45/mass);
     const speed=this.bottomState==='sinking'?fallDrift:this.bottomState==='short'?0:roll;
+    let shoreBlocked=false;
     if (speed>0) {
       const x=this.target.x+Math.sin(Waves.windAng)*speed*dt;
       const z=this.target.z+Math.cos(Waves.windAng)*speed*dt;
       const next={x,z}, nextBed=fishingBedAt(next);
       if (nextBed.kind!=='dry') { this.target=next; bed=nextBed; }
+      else shoreBlocked=true;
     }
     // The chart still calls this seabed sand or rock when a trough exposes it.
     this.bottomExposed=bed.depth===0;
@@ -1254,7 +1256,9 @@ const Fishing = {
       return;
     }
     this.bottomState=roll>0?'rolling':'holding';
-    this.waterGearHint=this.bottomState==='rolling'?'铅坠在海床上滚动。要守住这个落点，可以换重铅。':'';
+    this.waterGearHint=this.bottomState!=='rolling'?'':shoreBlocked
+      ? '岸边挡住了铅坠，风浪仍在拉线。'
+      : '铅坠在海床上滚动。要守住这个落点，可以换重铅。';
     this.message=this.waterGearHint || '铅坠已定底，留意竿梢。';
     this.advanceFeed(dt);
   },
