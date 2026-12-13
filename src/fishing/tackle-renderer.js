@@ -1160,7 +1160,7 @@ const FishingVisual = {
     const releaseVisual=frame && {mesh:frame.mesh,stroke:frame.stroke,authored:!!landedFishFor(fish.species.id),simT:S.simT};
     this.departing={...(frame?.pose ?? pose),x,z,at:S.t,
       filmOffset:(frame?.y ?? pose.p[1])-Waves.height(x-Waves.originX,z-Waves.originZ),releaseVisual};
-    fishingSplash(pose.p[0]+Waves.originX,pose.p[2]+Waves.originZ,Math.min(1.6,.55+.22*fish.length),'release');
+    fishingSplash(pose.p[0]+Waves.originX,pose.p[2]+Waves.originZ,Math.min(1.6,.55+.22*fish.length),'release',this.departing.yaw);
   },
   departOnSlack(fish, side){
     const last=this.fightFrame;
