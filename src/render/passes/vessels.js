@@ -138,10 +138,11 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   if(deckWet) setU(P,'uDeckWash',DeckWash.packed);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   const emptySeat=state===Boat && Activity.survival!=='aboard';
-  const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
+  const replacedHull=!!parts.parts?.hull?.replaced;
+  const span=replacedHull?null:emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
   const fit=Shipyard.fit(state.ship.id);
-  const cover=parts.lanternCover && (state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false
+  const cover=!replacedHull && parts.lanternCover && (state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false
     ? parts.lanternCover : null;
   if (!span && !cover) draw(P,parts.hull,render,0,hullCount);
   else {
@@ -152,6 +153,9 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
       first=end;
     }
     if (first<hullCount) draw(P,parts.hull,render,first,hullCount-first);
+  }
+  if (parts.staticParts) {
+    for (const part of parts.staticParts) draw(P,part.mesh,render);
   }
   if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
