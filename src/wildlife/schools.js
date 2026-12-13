@@ -253,7 +253,14 @@ const Schools = {
       s.k = smooth(0, 8, s.t) * smooth(s.life, s.life - 10, s.t);
       const range=Math.hypot(s.x-Boat.x,s.z-Boat.z);
       if (s.t>s.life || range>2500) { this.list.splice(i,1); continue; }
-      if (!s.species || s.k<=.06 || Fishing.shoals.some(survey=>survey.source===s)) continue;
+      if (!s.species || s.k<=.06) continue;
+      const survey=Fishing.shoals.find(near=>near.source===s);
+      if (survey) {
+        // The rod owns the shoulder contacts, not the roaming group's feeding window.
+        const track=this.surfaceTracks.get(survey);
+        this.feedingSigns(s,W,range,track?.time===S.t ? track.contacts : 0);
+        continue;
+      }
       // Near the boat, actual fins and bodies generate the short contacts.
       // Mid-distance shoals leave a few wider swirls without simulating every fin.
       const nearView=range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48;
@@ -333,6 +340,7 @@ const Schools = {
       if(prev) {prev.x=gx;prev.z=gz;prev.gap=gap;}
       else track.points[i]={x:gx,z:gz,gap};
     }
+    track.contacts=contacts;
     return contacts;
   },
   prepareUniforms() {
