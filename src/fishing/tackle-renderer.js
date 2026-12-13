@@ -714,6 +714,7 @@ const FishingVisual = {
   },
   buildBait(kind,wideHook=false){
     const b=new MeshBuilder();
+    let hookCount=0;
     if(kind==='lead'){
       // Pear lead, dark cast seam and a bronze through-eye. Its eye is the line endpoint.
       const steel=[.19,.22,.21],light=[.29,.31,.28], brass=[.49,.32,.13];
@@ -750,6 +751,7 @@ const FishingVisual = {
       b.cyl(eye,shank,wire,wire,5,steel,3);
       b.cyl(shank,bend,wire,wire,5,steel,3);
       b.cyl(bend,point,wire,pointRadius,5,steel,3);
+      hookCount=b.p.length/3;
       if(kind==='live-scad'){
         const rows=[],colors=[];
         for(const [z,w,h] of [[-.085,.003,.005],[-.052,.012,.017],[.005,.019,.027],[.06,.015,.021],[.09,.003,.006]]){
@@ -890,7 +892,9 @@ const FishingVisual = {
         b.cyl([x,-.039,z+dz],[x*1.2,-.023,z+dz*1.2],.002,.0005,4,[.14,.15,.13],3);
       }
     }
-    return b.build();
+    const mesh=b.build();
+    if(hookCount) mesh.hookCount=hookCount;
+    return mesh;
   },
   buildNet(){
     const b=new MeshBuilder(),edge=[.45,.30,.15];
@@ -1145,6 +1149,10 @@ const FishingVisual = {
       drawMesh(P,mesh,State.opaque,0,count);
       return model;
     };
+    const drawBait=(pos,yaw,pitch,roll)=>{
+      const mesh=this.baitRig();
+      draw(mesh,pos,yaw,pitch,roll,1,0,[0,0,1,0],0,m==='ready' && f.outOfBait?mesh.hookCount:mesh.count);
+    };
     const gear=pose=>{
       const rig=this.gearPose(pose);
       draw(rig.sling?this.sling:this.net,rig.centre,rig.yaw,rig.pitch,rig.roll,rig.scale,0,[0,0,1,0]);
@@ -1245,7 +1253,7 @@ const FishingVisual = {
       draw(this.lead,eye,a,0,0,size,0,[0,0,1,0]);
       line(knot,eye,0,0,.64);
       if (!pose) {
-        draw(this.baitRig(),[hook[0],hook[1]+FLOAT_HOOK_DROP,hook[2]],a,0,0,1,0,[0,0,1,0]);
+        drawBait([hook[0],hook[1]+FLOAT_HOOK_DROP,hook[2]],a,0,0);
         line(knot,[hook[0],hook[1]+FLOAT_HOOK_DROP-.179,hook[2]],.012,0,.64);
       } else line(knot,hook,0,0,.64);
       end=knot;
@@ -1268,7 +1276,7 @@ const FishingVisual = {
       }
       const rig=draw(floating?this.float:this.baitRig(),rigOrigin,a+dart,pitch,roll,1,0,[0,0,1,0]);
       if(floating){
-        if(!inWater)draw(this.baitRig(),end,a,pitch,roll,1,0,[0,0,1,0]);
+        if(!inWater)drawBait(end,a,pitch,roll);
         else{
           const depth=m==='bite'?f.biteDepth:f.floatDepth;
           const hook=Waves.height(end[0],end[2])-depth;
