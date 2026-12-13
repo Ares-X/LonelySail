@@ -1273,7 +1273,8 @@ const FishingVisual = {
       const x=school.x-Waves.originX+r*Math.cos(angle),z=school.z-Waves.originZ+r*Math.sin(angle);
       const arc=Math.PI*t/duration,surfacing=Math.sin(arc)**2;
       const pose={p:[x,Waves.height(x,z)-length*(.10+.71*(1-surfacing)),z],
-        yaw:-angle,pitch:.07*Math.sin(t*1.3),roll:.28*surfacing,species,length};
+        yaw:-angle,pitch:.07*Math.sin(t*1.3),roll:.28*surfacing,species,length,
+        visibility:smooth(0,.42,t)*(1-smooth(duration-.42,duration,t))};
       // The tangent is relative to the water and the school, without a wave sample
       // or an extra motion step. The position stays on the stock feeding circle.
       return applyFishMotion(species,pose,{
