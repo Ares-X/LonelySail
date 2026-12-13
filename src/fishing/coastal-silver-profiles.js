@@ -483,7 +483,7 @@ const atlanticWhiting=Object.freeze({
  paint:{body:'#eeede2',bone:'#b3ae94',fin:'#798275',rays:'#abb19c',
   base:[.678,.707,.694],backLoss:[.312,.285,.260],bellyLift:[.170,.142,.119],
   lineLoss:[.093,.113,.111],sideLine:{height:[.305,.286],travel:[.28,.83],span:[.184,.243,.885,.931],farGain:.76},
-  shoulderMark:{gain:.39,station:.252,height:.025,length:.025,width:.19}},
+  shoulderMark:{gain:.39,station:.252,height:.045,length:.025,width:.19}},
  rows:[
   [0,.004,.007,.004,.002],[.020,.009,.010,.007,.002],[.049,.019,.019,.013,.004],
   [.080,.027,.028,.021,.006],[.118,.034,.043,.032,.006],[.166,.042,.054,.043,.006],
