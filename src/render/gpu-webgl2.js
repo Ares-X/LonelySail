@@ -1,5 +1,5 @@
 import { reflect } from './wgsl-reflect.js';
-import { account, observer, textureBytes, vertexLayout } from './gpu-common.js';
+import { account, observer, setU, textureBytes, vertexLayout } from './gpu-common.js';
 
 /* The GPU layer of src/render/gpu.js on WebGL2, for devices without WebGPU. The shaders are the same WGSL modules,
    translated to GLSL ES 3.00 by naga at build time (tools/wgsl-glsl.cjs); their uniform blocks keep WGSL's layout, which
@@ -398,7 +398,19 @@ function endOcclusion() {
 
 /* ---------------- draws ---------------- */
 const topologies = {'triangle-list':F.TRIANGLES, 'triangle-strip':F.TRIANGLE_STRIP, 'line-list':F.LINES, 'line-strip':F.LINE_STRIP, 'point-list':F.POINTS};
-function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1, streamed = null, firstInstance = 0) {
+// On an uncached visit startup gives a full program a stand-in (src/render/startup.js, #611): its lean variant, drawn in
+// its place until it compiles, then over it on the lean share of the pixels (lean-dissolve.wgsl). Every state these
+// programs draw with tests depth less-equal or equal, so the lean pixels replace the full ones; the one that blends, the
+// sky's sharp layer, the lean sky draws the same, so the full sky draws it alone.
+function draw(P, ...args) {
+  const stand = P.standIn;
+  if (!stand) return drawProgram(P, ...args);
+  const share = stand.share(), [, state] = args;
+  setU(P, 'uLeanShare', share);
+  if (share < 1) drawProgram(P, ...args);
+  if (share === 1 || !state.blend) drawProgram(stand.lean, ...args);
+}
+function drawProgram(P, mesh, state, first = 0, count = mesh.count, instances = 1, streamed = null, firstInstance = 0) {
   observer.sink?.draw(count, instances, mesh.topology);
   if (!P.linked) linkNow(P);
   gl.useProgram(P.handle);

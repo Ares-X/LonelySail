@@ -81,7 +81,36 @@
   const tick = () => { window.labTick = {at:Date.now(), simT:window.sailQA?.S?.simT ?? null}; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
   const root = document.documentElement, sleep = ms => new Promise(r => setTimeout(r, ms));
-  const send = body => fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, losses, stalls, shaders:shaderReport(), ...body})});
+  // labframes: 640-pixel JPEGs of the canvas during a lean start (src/render/startup.js): a second after the scene shows, the last
+  // before the full programs dissolve in, and every 100 ms of the dissolve and a second after. The WebGL2 context keeps
+  // its drawing buffer for them (in these passes only). The hub saves them beside result.json.
+  const frames = q.has('labframes') ? [] : null;
+  if (frames) {
+    const {getContext} = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.getContext = function(type, attributes) {
+      return getContext.call(this, type, type === 'webgl2' ? {...attributes, preserveDrawingBuffer:true} : attributes);
+    };
+    const shot = document.createElement('canvas'), started = performance.now();
+    const grab = label => {
+      const canvas = [...document.querySelectorAll('canvas')].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+      shot.width = 640; shot.height = Math.round(640 * canvas.height / canvas.width);
+      shot.getContext('2d').drawImage(canvas, 0, 0, shot.width, shot.height);
+      frames.push({label, atMs:Math.round(performance.now() - started), jpeg:shot.toDataURL('image/jpeg', 0.82)});
+    };
+    let last = 0, dissolving = null;
+    const watch = () => {
+      const now = performance.now();
+      if (root.hasAttribute('data-scene-presented') && frames.length < 60) {
+        if (!frames.length) { if (!last) last = now; else if (now - last > 1000) { grab('lean'); last = now; } }
+        else if (!root.dataset.dissolveMs) {
+          if (now - last > 4000) { if (frames.at(-1).label === 'waiting') frames.pop(); grab('waiting'); last = now; }
+        } else if ((dissolving ??= now) && now - dissolving < 3000 && now - last > 100) { grab('dissolve'); last = now; }
+      }
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  }
+  const send = body => fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, losses, stalls, shaders:shaderReport(), frames, ...body})});
 
   // Read the GPU name twice: the WebGPU adapter (often terse, empty on Safari) and WebGL's unmasked renderer.
   function webglRenderer() {
@@ -119,6 +148,8 @@
     startFrameCapture({gpuPasses:false});
     await sleep(seconds * 1000);
     const capture = finishFrameCapture();
+    // When a lean start's full programs began to dissolve in (src/render/startup.js), if before the measurement ended.
+    boot.dissolveMs = +root.dataset.dissolveMs || null;
     await send({status:'measured', environment:environment(), graphics:graphics(), boot, errors,
       render:{canvas:[scene.w, scene.h], quality:sailQA.RenderResolution.automatic ? 'auto:' + sailQA.RenderResolution.level : 'manual:' + scene.quality},
       capture});
