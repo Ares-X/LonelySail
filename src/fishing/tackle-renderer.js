@@ -22,6 +22,7 @@ import { S } from '../voyage/state.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
+const leadEyeHeight=.083; // Eye height above the lowest point of the lead mesh.
 // Wrist and tip have different response times. Only the simulation clock advances
 // these modes. Reflection, colour and screenshot passes all read the same pose.
 const FishingRodMotion = {
@@ -706,7 +707,7 @@ const FishingVisual = {
         const a=i*TAU/9,c=(i+1)*TAU/9;
         b.cyl([.007*Math.sin(a),-.007+.007*Math.cos(a),0],[.007*Math.sin(c),-.007+.007*Math.cos(c),0],.0015,.0015,5,brass,3);
       }
-      const rings=[[-.012,.002],[-.022,.005],[-.046,.020],[-.068,.023],[-.078,.017],[-.083,.004]];
+      const rings=[[-.012,.002],[-.022,.005],[-.046,.020],[-.068,.023],[-.078,.017],[-leadEyeHeight,.004]];
       for(let i=1;i<rings.length;i++) {
         const [a,r0]=rings[i-1],[z,r1]=rings[i];
         b.cyl([0,a,0],[0,z,0],r0,r1,10,i===3?light:steel,3,true);
@@ -1196,7 +1197,8 @@ const FishingVisual = {
       drawMesh(P,this.line,State.opaque,0,this.line.count);
     };
     if (m==='sound') {
-      const lead=FishingLead.tipPoint(arm);
+      const toe=FishingLead.tipPoint(arm);
+      const lead=[toe[0],toe[1]+leadEyeHeight,toe[2]];
       draw(this.lead,lead,arm.yaw,0,0,1,0,[0,0,1,0]);
       line(tip,lead,FishingLead.stage==='cast'?.11:.025);
       return;
@@ -1230,7 +1232,7 @@ const FishingVisual = {
       const a=inWater||cast?f.angle:arm.yaw;
       const size=Math.cbrt(f.sinkerGrams/45), hook=end;
       const knot=[hook[0]+.11*Math.cos(a),hook[1]+.20,hook[2]-.11*Math.sin(a)];
-      const eye=[knot[0],hook[1]-.12+.083*size,knot[2]];
+      const eye=[knot[0],hook[1]-.12+leadEyeHeight*size,knot[2]];
       draw(this.lead,eye,a,0,0,size,0,[0,0,1,0]);
       line(knot,eye,0,0,.64);
       if (!pose) {
