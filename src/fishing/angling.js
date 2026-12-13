@@ -54,7 +54,7 @@ const Fishing = {
   get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
   method:'float', rodId:'shore', baitId:'shrimp', readyBaitChoices:{}, held:false, biteWindow:2.25, take:null, spookedUntil:0,
   castRangeSetting:null, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
-  target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'',
+  target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'', recoveredLure:false,
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
   logPrefix:voyageProgressPrefix()+'fishing-log.', voyageLog:{}, pendingNotes:new Map(), legacyLogs:new Map(), logId:randomId(4),
   rods:[
@@ -140,6 +140,7 @@ const Fishing = {
     return this.ground || fishingGroundAt({x:Weather.absX(),z:Weather.absZ()});
   },
   transition(phase,message) {
+    this.recoveredLure=false;
     if (phase!=='fight' && phase!=='landed') this.rail=null;
     if (phase!=='bite') this.take=null;
     if (phase!=='retrieve' && phase!=='bite') this.pursuit=null;
@@ -539,9 +540,9 @@ const Fishing = {
     }
     this.held=false; this.assistSlipping=false;
   },
-  lose(message,sound='lost') {
+  lose(message,sound='lost',recoveredLure=false) {
     this.held=false; this.burst=0; this.leap=0; this.tension=0;
-    this.transition('lost',message); FishingSound.play(sound);
+    this.transition('lost',message); this.recoveredLure=recoveredLure; FishingSound.play(sound);
   },
   biteWeight(species,ground,conditions,school,near,edge,motion='',depth,column,bedKind) {
     if (!species.food.includes(this.baitId)) return 0;
@@ -1298,7 +1299,7 @@ const Fishing = {
         this.lureDepth=clamp(depth,0,Math.max(0,Waves.height(x,z)-bed-.10));
       }
       this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
-      if (this.distance<1.4) { this.lose('拟饵已回到船边，换个角度再抛。','lift'); return; }
+      if (this.distance<1.4) { this.lose('拟饵已回到船边，换个角度再抛。','lift',this.bait.method==='lure'); return; }
       this.windRate=this.held && dt>0 ? Math.min(range,wound)/dt : 0;
       FishingSound.spool(this.windRate,.13+.15*this.lureDepth);
       const motion=this.retrieveMotion;
