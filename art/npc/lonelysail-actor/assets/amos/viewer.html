@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>孤帆 · 灯下</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0b0e;color:#c0b2a0;font:14px system-ui;min-height:100svh;display:grid;place-items:center}main{width:min(100vw,calc((100svh - 176px)*1.7778),1600px)}header,section,nav,footer{display:flex;align-items:center;gap:14px;margin:13px 1.5%}header{letter-spacing:.13em;color:#bba583}h1{margin:0 auto 0 0;font:500 20px Georgia,'Songti SC',serif;color:#ede0ca}canvas{display:block;width:100%;cursor:pointer;image-rendering:pixelated}button,select{font:inherit;border:0;color:inherit;background:transparent;cursor:pointer;padding:7px 8px}button:hover,select:hover{color:#ffcb87}#play{color:#21180e;background:#dbb581;border-radius:4px;min-width:60px}input{min-width:36px;flex:1;accent-color:#e6b979;cursor:pointer}output{font:13px ui-monospace,monospace;white-space:nowrap}nav{border-top:1px solid #312b26;color:#c9b79b;padding-top:6px;justify-content:space-between}small{color:#92877a;margin-left:auto}footer{font-size:12px;color:#958876}#label{min-width:5em;text-align:right}
+@media(max-width:760px),(max-height:520px){main{width:100vw}section,header,nav,footer{font-size:12px;gap:4px;margin:6px}h1{font-size:16px}button,select{padding:7px 4px}output{font-size:10px}small,footer{display:none}#play{min-width:48px}}
+@media(orientation:landscape) and (max-height:520px){header,nav{display:none}main{width:min(100vw,calc((100svh - 46px)*1.7778))}}
+</style>
+<main><header><h1>孤帆　·　灯下</h1>序章　小屋 <span id="label"></span></header>
+<canvas id="stage" width=1920 height=1080 aria-label="阿莫斯举灯辨认来客，停顿后回身拨火"></canvas>
+<audio id=audio preload=auto src="data:audio/mpeg;base64,AUDIO_HERE"></audio>
+<section><button id=play>播放</button><input aria-label="剧情时间" id=seek type=range min=0 max=240 step=1 value=0><output id=time></output>
+<select id=rate aria-label="播放速度"><option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option></select><button id=mute>静音</button></section>
+<nav><button data-frame=0>举灯</button><button data-frame=60>看清来客</button><button data-frame=96>停手</button><button data-frame=147>移开视线</button><button data-frame=190>转身</button><small>空格播放　← → 逐帧</small></nav>
+<footer>动作试演　·　24 帧 / 秒　·　头部由顶点着色网格实时绘制，眼睑、视线与灯光各自控制</footer></main>
+<script>JS_HERE</script></html>

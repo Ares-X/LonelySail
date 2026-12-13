@@ -1,0 +1,30 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>孤帆 · 阿莫斯转身对照</title><style>
+*{box-sizing:border-box}body{background:#101319;color:#e7ddcd;font:15px system-ui;margin:0}main{width:min(94vw,1170px,calc(172vh - 395px));min-width:min(94vw,690px);margin:3vh auto}header,nav,section,figcaption,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font:500 clamp(20px,3vw,32px) Georgia,'Songti SC',serif;margin:0}header{border-bottom:1px solid #38404a;padding-bottom:16px;margin-bottom:16px}small,p,output,footer{color:#b0a89d;font-size:13px}output{color:#ebc493;font:21px monospace}figure{flex:1;min-width:0;margin:0}figcaption{margin:0 2px 11px}canvas{width:100%;display:block;background:radial-gradient(ellipse at 47% 38%,#493831,#262325 55%,#16171d);image-rendering:pixelated;touch-action:none;cursor:ew-resize}nav{margin:15px 0;flex-wrap:wrap;justify-content:flex-start;gap:7px}button{background:#22242a;border:1px solid #46464a;color:#e7ddcd;font:inherit;border-radius:4px;padding:6px 14px;cursor:pointer}button:hover{border-color:#d8b07f}button.active,#play{background:#d9b078;color:#271c15;border-color:#d9b078}input{width:100%;accent-color:#e1b276}p{line-height:1.6}strong{font-weight:500;color:#debb8b}footer{border-top:1px solid #38404a;padding-top:11px}#message{margin-left:auto;font-size:13px;color:#bc9e79}
+@media(max-width:750px){small{display:none}body{font-size:13px}section{gap:5px}nav{gap:5px}button{padding:6px 9px}#message{margin:3px 0;width:100%}main{width:96vw}}</style>
+<main><header><h1>孤帆　·　阿莫斯</h1><small>转身研究　/　同角度实时绘制</small><output>45°</output></header>
+<section><figure><figcaption>02　单视角<small>原型 04</small></figcaption><canvas width=504 height=504></canvas></figure>
+<figure><figcaption><strong>03　四视角校准</strong><small>原型 04 ＋ 造型稿</small></figcaption><canvas width=504 height=504></canvas></figure></section>
+<nav><button id=play>播放转身</button><button data-a=0>正面</button><button data-a=45>斜侧</button><button data-a=73>小屋 73°</button><button data-a=90>正侧</button><button data-a=180>背面</button><button id=clay>查看形体</button><span id=message></span></nav>
+<input type=range min=0 max=180 step=1 value=45 aria-label=转头角度><p>左右拖动头像，或使用方向键逐度检查。小屋回身至约 73°。超过 74° 时，左侧显示旧模型超出设计范围的结果。两侧都由网格实时绘制，颈部仅用于检查遮挡。</p>
+<footer>人物模型测试　/　固定表情与光照 <span>灯岬小屋</span></footer></main>
+<script>/*BUNDLE*/</script><script>
+const $=s=>document.querySelector(s),cs=[...document.querySelectorAll('canvas')];
+let ang=45,clay=false,timer=0;
+function draw(a){
+ ang=Math.min(180,Math.max(0,Math.round(a)));
+ first.renderHead(cs[0],ang,{clay});next.renderHead(cs[1],ang,{clay});
+ $('output').textContent=ang+'°';$('input').value=ang;
+ document.querySelectorAll('[data-a]').forEach(b=>b.classList.toggle('active',+b.dataset.a===ang));
+ $('#message').textContent=ang>74?'02 已超出原有转角范围':'';
+}
+function stop(){cancelAnimationFrame(timer);timer=0;$('#play').textContent='播放转身'}
+$('#play').onclick=()=>{if(timer)return stop();const start=performance.now(),offset=Math.acos(1-ang/90);
+ $('#play').textContent='暂停';const frame=now=>{draw(90*(1-Math.cos(offset+Math.PI*(now-start)/5500)));timer=requestAnimationFrame(frame)};timer=requestAnimationFrame(frame)};
+$('input').oninput=e=>{stop();draw(+e.target.value)};
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{stop();draw(+b.dataset.a)});
+$('#clay').onclick=()=>{clay=!clay;$('#clay').classList.toggle('active',clay);draw(ang)};
+window.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){stop();e.preventDefault();draw(ang+(e.key==='ArrowLeft'?-1:1))}};
+document.onvisibilitychange=()=>{if(document.hidden)stop()};
+cs.forEach(c=>{let x,start;c.onpointerdown=e=>{stop();x=e.clientX;start=ang;c.setPointerCapture(e.pointerId)};c.onpointermove=e=>{if(c.hasPointerCapture(e.pointerId))draw(start+180*(e.clientX-x)/c.clientWidth)}});
+draw(45)
+</script></html>

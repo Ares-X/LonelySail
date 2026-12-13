@@ -1,0 +1,16 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>孤帆 · 阿莫斯造型检验</title>
+<style>
+*{box-sizing:border-box}body{background:#0e1115;color:#e5daca;font:14px/1.5 system-ui;margin:0}main{margin:3vh auto;max-width:1190px;width:93vw}header,nav,section{display:flex;align-items:center;gap:11px;flex-wrap:wrap}header{margin-bottom:16px;border-bottom:1px solid #38312a;padding:0 0 14px}h1{font:500 clamp(22px,3vw,32px) Georgia,'Songti SC',serif;margin:0 auto 0 0}small,p{color:#999993;font-size:13px}.faces{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:16px}canvas{display:block;width:100%;image-rendering:pixelated;background:#16181b}figure{margin:0}figcaption{display:flex;justify-content:space-between;margin-bottom:8px}button{border:1px solid #605441;background:#1c1c1d;border-radius:4px;color:#dcceba;padding:7px 11px;font:inherit;cursor:pointer}button:hover{background:#322922}button[aria-pressed=true],#play{background:#d4ae78;color:#22170e;border-color:#d4ae78}nav{margin:13px 0}nav span{flex:1}section{display:grid;grid-template-columns:1fr 1fr;gap:12px 28px;margin:19px 0 13px;padding-top:16px;border-top:1px solid #38312a}label{display:flex;align-items:center;gap:14px}input{flex:1;min-width:44px;accent-color:#d8b47c}output{min-width:42px;text-align:right;color:#cab793;font:14px ui-monospace,monospace}#pose{cursor:ew-resize;touch-action:none}p{margin:15px 0 0}#left{cursor:pointer}#frame{color:#d6be9a}
+@media(max-width:760px){.faces{gap:6px}main{margin:2vh auto;width:95vw}button{padding:6px 8px}small{display:none}section{grid-template-columns:1fr}figcaption{font-size:12px}nav{gap:6px}nav span{display:none}}
+@media(min-width:761px){main{max-width:min(1190px,calc((100svh - 295px)*2 + 30px));min-width:715px}}
+</style>
+<main><header><h1>孤帆　·　阿莫斯</h1><small>灯岬小屋　 /　造型检验 02</small><span id=frame></span></header>
+<div class=faces>
+<figure><figcaption><span id=which>原型 04</span><small>眼距对齐</small></figcaption><canvas id=left width=520 height=520></canvas></figure>
+<figure><figcaption><span id=what>实时模型</span><small>拖动画面可转头</small></figcaption><canvas id=pose width=520 height=520></canvas></figure>
+</div>
+<nav><button id=play>播放转身</button><button id=hold>认人姿势</button><button id=calm>平静</button><button id=avert>躲闪</button><button id=tired>疲惫</button><button id=blink>眨眼</button><button id=clay aria-pressed=false>查看形体</button><span></span><button id=old aria-pressed=false>对照早期版本</button></nav>
+<section><label>转头<input type=range min=-24 max=74 step=1 value=0 id=yaw><output id=yawV></output></label><label>低头<input type=range min=-9 max=20 value=0 id=pitch><output id=pitchV></output></label>
+<label>视线<input id=eyes type=range min=-3 max=3 value=-1.58 step=.01><output id=eyesV></output></label><label>眼睑<input id=lids type=range value=0 min=0 max=100><output id=lidsV></output></label></section>
+<p>左边为原型局部，可切换到早期手绘代码版。右边使用与小屋演出相同的头部模型。侧面根据原型推算，形体模式显示网格起伏，隐藏颜色与细发。转身按剧情节拍播放。</p>
+</main><script>/*CODE*/</script></html>
