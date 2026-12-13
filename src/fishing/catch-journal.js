@@ -915,7 +915,7 @@ const FishingHUD = {
     const ready = phase === 'ready', landed = phase === 'landed', result = landed || phase === 'lost';
     const bottom=Fishing.method==='bottom';
     const waiting=bottom?{sinking:'铅坠下沉',holding:'定底候口',rolling:'铅坠走底',short:'余线已尽'}[Fishing.bottomState]:'候漂';
-    const titles = {ready: bottom?'沉底钓':Fishing.method==='float'?'浮漂垂钓':'路亚抛投', cast:'抛竿入水', wait:waiting, retrieve:'引鱼追饵', fight:'遛鱼', lost:Fishing.recoveredLure?'拟饵已收回':'空钩'};
+    const titles = {ready: bottom?'沉底钓':Fishing.method==='float'?'浮漂垂钓':'路亚抛投', cast:'抛竿入水', wait:waiting, retrieve:'引鱼追饵', fight:'遛鱼', lost:Fishing.lineBroken?'断线':Fishing.recoveredLure?'拟饵已收回':'空钩'};
     const verbs = {ready:Fishing.held ? '松手抛竿' : '抛竿 · 可按住蓄力', cast:'出线中', wait:bottom && Fishing.bottomState==='short'?'收回换钓位':'提竿', retrieve:'按住收饵', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
     const catchFish = Fishing.catchFish;
     const heavy = FishingStation.heavyFight;

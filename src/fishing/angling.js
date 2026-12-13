@@ -56,7 +56,7 @@ const Fishing = {
   get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
   method:'float', rodId:'shore', baitId:'shrimp', readyBaitChoices:{}, held:false, biteWindow:2.25, take:null, spookedUntil:0,
   castRangeSetting:null, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
-  target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'', recoveredLure:false,
+  target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'', recoveredLure:false, lineBroken:false,
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
   logPrefix:voyageProgressPrefix()+'fishing-log.', voyageLog:{}, pendingNotes:new Map(), legacyLogs:new Map(), logId:randomId(4),
   rods:[
@@ -142,7 +142,7 @@ const Fishing = {
     return this.ground || fishingGroundAt({x:Weather.absX(),z:Weather.absZ()});
   },
   transition(phase,message) {
-    this.recoveredLure=this.lureHaul=false;
+    this.recoveredLure=this.lureHaul=this.lineBroken=false;
     if (phase!=='fight' && phase!=='landed') this.rail=null;
     if (phase!=='bite') this.take=null;
     if (phase!=='retrieve' && phase!=='bite') this.pursuit=null;
@@ -560,9 +560,10 @@ const Fishing = {
     }
     this.held=false; this.assistSlipping=false;
   },
-  lose(message,sound='lost',recoveredLure=false) {
+  lose(message,feedback='lost',recoveredLure=false) {
     this.held=false; this.burst=0; this.leap=0; this.tension=0;
-    this.transition('lost',message); this.recoveredLure=recoveredLure; FishingSound.play(sound);
+    this.transition('lost',message); this.recoveredLure=recoveredLure; this.lineBroken=feedback==='snap';
+    FishingSound.play(feedback);
   },
   biteWeight(species,ground,conditions,school,near,edge,motion='',depth,column,bedKind) {
     if (!species.food.includes(this.baitId)) return 0;
