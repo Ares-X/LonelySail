@@ -15,7 +15,9 @@ const {launchBrowser} = require('./browser.cjs');
     await page.goto(pathToFileURL(qaGamePath()).href+'?test');
     await page.evaluate(async()=>{
       await sailQA.Ledger.ready;
-      const boat={x:-277193.86557848833,z:55615.85441090777,heading:2.117106007433103,ship:'sloop',
+      const cape=sailQA.HARBOURS.find(port=>port.id==='cape');
+      // Two kilometres out from the cape berth, where the observer's return was replayed.
+      const boat={x:cape.x-1331.87,z:cape.z+1525.85,heading:2.117106007433103,ship:'sloop',
         u:.2656182130225595,v:-.08880865541425306,area:.94,sheet:.795908402108772,autoTrim:true,hour:22.43241248070278,hourTgt:null};
       await sailQA.Ledger.change(d=>{
         d.offshoreMail.active={id:'observatory-return',owner:'prior-watch',route:'squall',stage:'ride',rest:true,
