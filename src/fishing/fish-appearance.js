@@ -63,6 +63,17 @@ export const fishBodySilhouette={
             [-.042342,.054],[-.110828,.03],[-.17988,.021],[-.276666,.017],[-.334,-.004]]],
     ],
   },
+  // Gizzard shad: a fuller shoulder, one soft dorsal and a low single anal fin.
+  // Its fine trailing ray stays on the existing landing mesh.
+  'gizzard-shad':{
+    upperDepth:[1,1,1,1.09,1.22,1.24,1,1,1,1,1],
+    medianFins:[
+      [1,.052,[[.148,-.004],[.136,.022],[.115,.049],[.100,.090],[.086,.135],
+            [.072,.123],[.053,.109],[.024,.085],[0,.064],[-.042,.038],[-.061,.020],[-.074,-.004]]],
+      [-1,-.151,[[-.095,-.004],[-.109,.025],[-.129,.050],[-.159,.038],
+            [-.175,.035],[-.210,.021],[-.247,.010],[-.280,-.004]]],
+    ],
+  },
   // Japanese round scad has one independent finlet above and one below the wrist.
   'round-scad':{
     medianFins:[
