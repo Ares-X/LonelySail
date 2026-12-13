@@ -82,8 +82,13 @@ const CampShore = {
     const point=Anchorage.point;
     const can=!!(point && this.canLand());
     if (this.landButton.hidden===can) this.landButton.hidden=!can;
-    const nearby=!point && underway && this.nearWater({x:Weather.absX(),z:Weather.absZ()},72) && this.idle();
+    const nearby=underway && (point
+      ? !this.nearWater(point,25) && this.nearWater(point,72)
+      : this.nearWater({x:Weather.absX(),z:Weather.absZ()},72)) && this.idle();
     if (this.approach.hidden===nearby) this.approach.hidden=!nearby;
+    if (nearby) setReadout(this.approach,point
+      ? '锚已下水，但离登岸处还有一段。起锚后，驶近海图标出的林边锚地。'
+      : '林边有处营地。驶近海图标出的林边锚地，收帆减速，再在沙底抛锚。');
   },
   land() {
     if (!this.canLand()) return false;
