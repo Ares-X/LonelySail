@@ -1086,10 +1086,6 @@ fn waveProfile(s: f32, c: f32, shape: f32) -> vec2<f32> {
     return vec2<f32>(s + shape * (0.82f * (s * s - c * c) - 1.36f * s * c), c + shape * (3.28f * s * c - 1.36f * (c * c - s * s)));
 }
 
-fn waistRiseAt(z: f32) -> f32 {
-    return unnamed.uWaistRise * smoothstep(-6.55f, -3.8f, z) * (1f - smoothstep(7.4f, 10f, z));
-}
-
 fn wettedBeam(z: f32, y: f32, L: f32, halfBeam: f32) -> vec2<f32> {
     var localBeamSectionFactor: f32;
     let t: f32 = clamp(2f * z / L, -1f, 1f);
@@ -1513,17 +1509,6 @@ fn seaRegionAt(xz: ptr<function, vec2<f32>>) -> vec4<f32> {
 
 }
 
-fn hullHB(z: f32) -> f32 {
-    var sectionHalfBeam: f32;
-    let t: f32 = z / 3.5f;
-    if (z > 0f) {
-        sectionHalfBeam = 1.12f * pow(max(1f - t * t, 0f), 0.62f);
-    } else {
-        sectionHalfBeam = 1.12f * sqrt(max(1f - unnamed.uAftTaper * t * t, 0f));
-    }
-    return sectionHalfBeam;
-}
-
 // One section defines the waterline, contact shade and the cut under the coaming.
 struct HullContact {
     inside: bool,
@@ -1533,36 +1518,23 @@ struct HullContact {
 }
 
 fn hullContact(localPos: vec3<f32>, bl: vec3<f32>) -> HullContact {
-    let outside = HullContact(false, 1000f, 0f, 0f);
-    if (abs(bl.z) >= 3.497f || bl.y >= 1.2f || abs(bl.x) >= 1.13f + 2.7f * unnamed.uHullSize.y / unnamed.uHullSize.x) {
-        return outside;
+    let frame = hullFrame(localPos, bl);
+    if (!frame.within) {
+        return HullContact(false, 1000f, 0f, 0f);
     }
-    let t = bl.z / 3.5f;
-    let keel = -0.62f * (1f - pow(abs(bl.z) / 3.62f, 3f)) - 0.02f;
-    let deck = 0.62f + max(t, 0f) * max(t, 0f) * 0.36f + min(t, 0f) * min(t, 0f) * 0.08f + waistRiseAt(localPos.z) / unnamed.uHullSize.y;
-    if (bl.y <= keel || bl.y >= deck + unnamed.uCoaming) {
-        return outside;
-    }
-    let hullT = pow(clamp((bl.y - keel) / (deck - keel), 0f, 1f), 1.1764706f);
-    let beam = hullHB(bl.z) * pow(max(hullT * (2f - hullT), 0f), 0.3f);
-    let gap = max(0f, abs(bl.x) - beam) * unnamed.uHullSize.x;
-    let top = (deck + unnamed.uCoaming) * unnamed.uHullSize.y;
+    let gap = max(0f, abs(bl.x) - frame.beam) * unnamed.uHullSize.x;
+    let top = (frame.deck + unnamed.uCoaming) * unnamed.uHullSize.y;
     let height = max(0.001f, top - localPos.y);
     let nearEnd = 1f - smoothstep(3.1f, 3.497f, abs(bl.z));
-    let immersion = smoothstep(0f, 0.13f, bl.y - keel);
+    let immersion = smoothstep(0f, 0.13f, bl.y - frame.keel);
     let lateral = 1f - smoothstep(1.5f, 2.6f, gap / unnamed.uHullSize.y);
     let shade = 0.5f * (1f - gap * inverseSqrt(gap * gap + height * height)) * nearEnd * immersion * lateral;
-    return HullContact(abs(bl.x) < beam * 0.977f, gap, top, shade);
-}
-
-fn hullSection(p: vec3<f32>) -> vec3<f32> {
-    return vec3<f32>(abs(p.x) - unnamed.uHullSize.w, p.yz) / unnamed.uHullSize.xyz;
+    return HullContact(frame.inside, gap, top, shade);
 }
 
 @fragment
 fn waterDepth(@location(1) world: vec3<f32>) -> @location(0) vec4<f32> {
-    let localPos = (unnamed.uBoatInv * vec4<f32>(world, 1f)).xyz;
-    if (hullContact(localPos, hullSection(localPos)).inside) {
+    if (insideHull(world)) {
         discard;
     }
     return vec4<f32>(0f);
@@ -4668,3 +4640,5 @@ fn main(input: OceanInput) -> @location(0) vec4<f32> {
 fn mainTemple(input: OceanInput) -> @location(0) vec4<f32> {
     return clipHull(shadeOceanSurface(input, true));
 }
+
+//!include hull-section.wgsl
