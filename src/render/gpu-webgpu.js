@@ -368,7 +368,13 @@ function constantBuffer(values) {
 }
 // An index list that several meshes share: {buffer, format, count}.
 function makeIndex(data) {
-  return {buffer:makeBuffer(data, 'index'), format:data instanceof Uint16Array ? 'uint16' : 'uint32', count:data.length};
+  const uint16 = data instanceof Uint16Array;
+  let upload = data;
+  if (uint16 && (data.length & 1)) {
+    upload = new Uint16Array(data.length + 1);
+    upload.set(data);
+  }
+  return {buffer:makeBuffer(upload, 'index'), format:uint16 ? 'uint16' : 'uint32', count:data.length};
 }
 // index: a typed array, or a makeIndex result to share.
 function makeMesh(attributes, index, stream) {
