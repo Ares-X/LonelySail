@@ -45,8 +45,9 @@ const FishingStation = {
     const p = this.grip;
     return {x: p[0] + Waves.originX, z: p[2] + Waves.originZ};
   },
+  aimLimit:1.08,
   adjustAim(delta) {
-    if (Activity.fishing === 'ready') this.aim = clamp(this.aim + delta, -1.08, 1.08);
+    if (Activity.fishing === 'ready') this.aim = clamp(this.aim + delta, -this.aimLimit, this.aimLimit);
   },
   aimHint() {
     if (!Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，转向开阔水面或调整抛距。';
