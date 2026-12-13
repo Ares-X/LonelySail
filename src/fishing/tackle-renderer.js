@@ -1606,17 +1606,18 @@ const FishingVisual = {
       // With a slack float rig the last length rests on the surface. As the
       // fish pulls tight the wet section straightens, leaving the antenna clear.
       const lay=f.method==='float' && inWater?Math.min(span*.24,sag*8)*(pose?1-smooth(0,.55,f.age):1):0;
+      const endWater=inWater && f.method!=='float' ? Waves.height(end[0],end[2]) : undefined;
       if(lay>.045){
         const t=lay/span, curl=lay*(.085+drift);
         const x=lerp(end[0],tip[0],t)-Math.cos(f.angle)*curl, z=lerp(end[2],tip[2],t)+Math.sin(f.angle)*curl;
         const contact=[x,Waves.height(x,z)+.012,z];
         line(tip,contact,sag,drift);
         line(contact,end,0,curl*.42,.63);
-      }else if(inWater && f.method!=='float' && end[1]<Waves.height(end[0],end[2])-.10){
+      }else if(endWater!==undefined && end[1]<endWater-.10){
         // Split the leader where the bowed line enters the moving surface. Wind
         // pulls on the aerial section; the underwater leader runs finer and straighter.
         const clearance=tip[1]-Waves.height(tip[0],tip[2]);
-        const depth=Waves.height(end[0],end[2])-end[1];
+        const depth=endWater-end[1];
         let t=clamp(clearance/Math.max(.01,clearance+depth),0,1);
         let contact=mix3(tip,end,t);
         const error=contact[1]-4*t*(1-t)*sag-Waves.height(contact[0],contact[2]);
