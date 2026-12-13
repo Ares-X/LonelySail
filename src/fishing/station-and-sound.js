@@ -111,7 +111,7 @@ const FishingStation = {
       if (this.heavyFight) up = norm3(mix3(up, M4.xdir(Boat.model,[0,1,0]), .66));
       if (Activity.fishing === 'cast') focus = mix3(add3(eye, scale3(fore, 11)), focus, smooth(.06,.68,Fishing.flight));
     }
-    let atRail=0;
+    let atRail=0, tipBlend=1;
     if((Activity.fishing==='fight' || Activity.fishing==='landed') && Fishing.rail){
       // Settle against the working quarter. The fish and the tool share a frame;
       // backing out on the last run preserves the direction it broke away.
@@ -129,19 +129,24 @@ const FishingStation = {
       close[1]=Math.max(grip[1]+.54+.29*reach*(1+narrow),Waves.height(close[0],close[2])+1.10);
       atRail=1-smooth(3.5+fish.length,7+fish.length,span);
       if(r.stage==='turn')atRail*=smooth(0,.48,r.age);
+      if(Activity.fishing==='fight' && r.stage==='settle' && !r.strong && r.age<.20){
+        const enter=smooth(0,.20,r.age);
+        atRail*=enter;tipBlend=1-enter;
+      }
       if(alongside)atRail*=1-smooth(1.05,2.15,Fishing.age);
       desiredEye=mix3(desiredEye,close,atRail); focus=mix3(focus,aim,atRail);
       up=norm3(mix3(up,[0,1,0],atRail));
       fov=lerp(fov,2*Math.atan(Math.max(.46,(.36+.115*narrow)/aspect)),atRail);
     }
-    if (!this.chaseActive() && raised>0 && atRail<.01 && Activity.fishing!=='landed') {
+    const frameTip=atRail<.01?raised:tipBlend<1?raised*tipBlend:0;
+    if (!this.chaseActive() && frameTip>0 && Activity.fishing!=='landed') {
       // Share the framing between the top guide and the patch of water under it.
       // At the top of a cast the tip can pass overhead, but the horizon stays in view.
       const tip=FishingRodMotion.pose().tip;
       const reach=Math.max(.1,Math.hypot(focus[0]-eye[0],focus[2]-eye[2]));
       const looking=Math.atan2(focus[1]-eye[1],reach);
       const top=Math.atan2(tip[1]-eye[1],Math.hypot(tip[0]-eye[0],tip[2]-eye[2]))-.37*fov;
-      focus[1]=eye[1]+reach*Math.tan(looking+clamp(top-looking,0,.31)*raised);
+      focus[1]=eye[1]+reach*Math.tan(looking+clamp(top-looking,0,.31)*frameTip);
     }
     if (Activity.fishing === 'ready' && !Fishing.held && !Fishing.pendingCast && FishingVisual.departing) {
       const follow = 1 - smooth(.65, 1.9, S.t - FishingVisual.departing.at);
