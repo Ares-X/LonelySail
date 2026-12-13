@@ -42,6 +42,11 @@ export const stockFirstDorsalMark={
 
 const goatfishChin={curve:[[-.030,-.048],[-.061,-.139]],radius:.0044,splay:.019};
 
+const stockNonSpinyFirstDorsal=[1,0,[[.155,-.009],[.125,.086],[.114,.079],[.097,.081],[.086,.074],
+  [.069,.076],[.058,.069],[.041,.071],[.03,.064],[.013,.066],
+  [.002,.059],[-.015,.061],[-.026,.054],[-.043,.056],[-.054,.049],
+  [-.103,-.006]],-.023];
+
 // Render-only silhouette by the existing longitudinal station order.
 export const fishBodySilhouette={
   'japanese-goatfish':{chinBarbels:{...goatfishChin,ring:8}},
@@ -308,10 +313,7 @@ export const fishBodySilhouette={
   // Bluefin trevally retains the stock forward dorsal and has no finlets.
   'bluefin-trevally':{
     medianFins:[
-      [1,0,[[.155,-.009],[.125,.086],[.114,.079],[.097,.081],[.086,.074],
-          [.069,.076],[.058,.069],[.041,.071],[.03,.064],[.013,.066],
-          [.002,.059],[-.015,.061],[-.026,.054],[-.043,.056],[-.054,.049],
-          [-.103,-.006]],-.023],
+      stockNonSpinyFirstDorsal,
       [1,-.174,[[-.112,-.005],[-.119,.025],[-.129,.0952],[-.145,.14],[-.158,.1176],
           [-.178,.084],[-.199,.0546],[-.226,.0406],[-.255,.0294],[-.28,.0189],
           [-.302,.0098],[-.308,-.005]],-.006,.68],
@@ -324,6 +326,13 @@ export const fishBodySilhouette={
   },
   // Broader head stations on the stock sculpin, without changing its lips, fin fans or tail.
   'shorthorn-sculpin':{rearGirth:[1,1,1,1,1,1,1,1.45,1.58]},
+  // Arctic charr has one soft adipose fold, not a second rayed dorsal or separate finlets.
+  'arctic-char':{
+    medianFins:[stockNonSpinyFirstDorsal,
+      [1,-.264,[[-.229,-.006],[-.239,.005],[-.248,.015],[-.258,.023],[-.268,.028],
+        [-.277,.029],[-.285,.027],[-.292,.023],[-.298,.016],[-.302,.010],[-.305,.003],[-.308,-.005]]]],
+    finletRows:[],
+  },
   'thumbprint-emperor':{upperDepth:[1,1,.95,.82,.69,.72,.89,1,1,1,1]},
   'bartail-flathead':{upperDepth:[1,1,1,1,1,.94,.76,.49,.47,.63,.90]},
   mahi:{upperDepth:[1,1,.94,.74,.54,.535,.81,.85,1,1,1]},
