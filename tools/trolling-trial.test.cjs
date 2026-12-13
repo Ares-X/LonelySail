@@ -88,7 +88,7 @@ import {sceneCatalog,sceneOrigin} from './src/world/vantage-scenes.js';
 import {boardVoyage} from './src/startup/aboard.js';
 import {S,setUnderway,presentFirstFrame} from './src/voyage/state.js';
 import {Ledger} from './src/storage/ledger.js';
-import {installHelmInput,keyHalyard,keyHelm} from './src/input/helm.js';
+import {bindSailingButton,installHelmInput,keyHalyard,keyHelm,TouchHelm} from './src/input/helm.js';
 import {fishingBedAt} from './src/fishing/grounds-and-gear.js';
 import {Cam} from './src/voyage/camera.js';
 import {rebaseVoyage} from './src/voyage/simulation.js';
@@ -195,6 +195,33 @@ export async function run(c) {
  check(Fishing.overWater({x:land[0],z:land[1]}),'cast preview must be wet');
  hold('keydown','Space');hold('keyup','Space');await Promise.resolve();await Promise.resolve();await Promise.resolve();
  check(Fishing.phase==='cast','normal Space release must cast');
+ if(c.touch){
+   // This drives the registered touch handlers. It has no browser layout or hit-test engine.
+   function touchControl(id){
+     const element=gear(id), capture=new Set();
+     return Object.assign(element,{getBoundingClientRect:()=>({left:0,width:100}),
+       style:{setProperty(){}},setPointerCapture:id=>capture.add(id),
+       releasePointerCapture:id=>capture.delete(id),hasPointerCapture:id=>capture.has(id)});
+   }
+   const thumb=touchControl('helm-axis'), raise=touchControl('touch-raise');
+   touchControl('helm-rail');
+   raise.dataset.steer='KeyW';TouchHelm.init();bindSailingButton(raise);
+   const finger=pointerId=>({pointerId,pointerType:'touch',button:0,clientX:82,preventDefault(){}});
+   for(let k=0;k<538;k++)step();
+   check(Fishing.phase==='retrieve' && Fishing.towingHelm && Fishing.overWater(Fishing.target),'wet towing control');
+   thumb.onpointerdown(finger(20));raise.onpointerdown(finger(21));
+   const queued=keyHalyard.target;
+   raise.onlostpointercapture(finger(21));
+   const cancelled=[raise.hasPointerCapture(21),thumb.hasPointerCapture(20),keyHalyard.sample(dt)];
+   raise.onpointerdown(finger(22));
+   step();
+   const bite={phase:Fishing.phase,species:Fishing.catchFish?.species.id,steer:input.steer,sail:input.sail};
+   step();
+   const released=[thumb.hasPointerCapture(20),raise.hasPointerCapture(22),input.steer,input.sail,keyHalyard.target];
+   hold('keydown','KeyF');hold('keyup','KeyF');
+   raise.onpointerdown(finger(23));raise.onpointerup(finger(23));step();
+   return {queued,cancelled,bite,released,ordinaryOrder:keyHalyard.target,ordinarySail:input.sail};
+ }
  if(c.prepareKey){
    const key=c.prepareKey;
    check(Fishing.towingHelm,'actual outgoing cast owns the helm');
@@ -269,6 +296,7 @@ const preview='?practice=trolling&'+queryBase;
 const stock='?practice&'+queryBase;
 async function run(q, raw={}, names=new Map()){
   const env=host(q), nodes=new Map(), listeners=new Map();
+  if(raw.touch)env.matchMedia=env.window.matchMedia=q=>({matches:q==='(pointer:coarse)',addEventListener(){},removeEventListener(){}});
   const node=env.document.documentElement;
   Object.assign(node,{dataset:{boot:'ready'},hasAttribute(){return false;},setAttribute(){},removeAttribute(){},toggleAttribute(){}});
   env.document.getElementById=id=>{
@@ -411,4 +439,14 @@ test('a held aim or range key cannot recapture helm until released and pressed a
    const sign=i===0?-1:1;
    for(const p of [r.acquired,r.retained,r.reclaimed])assert.equal(Math.sign(p.command[i]),sign,keys[i]);
  }
+});
+test('trolling touch holds do not queue sails and end when a real bite takes the helm',async()=>{
+ const r=await run(preview,{trial:true,touch:true});
+ assert.equal(r.queued,null);
+ assert.deepEqual(r.cancelled,[false,true,0]);
+ assert.deepEqual([r.bite.phase,r.bite.species,r.bite.sail],['bite','scad',1]);
+ assert.ok(r.bite.steer<-.6);
+ assert.deepEqual(r.released,[false,false,0,0,null]);
+ assert.ok(r.ordinaryOrder>0);
+ assert.equal(r.ordinarySail,1);
 });

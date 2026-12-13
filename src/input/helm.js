@@ -35,7 +35,7 @@ const keyHelm = {
     return Number(!!(Keys.KeyA || Keys.ArrowLeft)) - Number(!!(Keys.KeyD || Keys.ArrowRight));
   },
   sample(dt) {
-    if (trollingShortcuts.size && !Fishing.towingHelm) releaseTrollingShortcuts();
+    releaseInactiveTrollingHelm();
     const side = this.pressedSide() || this.pending;
     this.pending = 0;
     if (TouchHelm.axis !== null || !side) {
@@ -75,12 +75,26 @@ const keyHalyard = {
 // A shortcut, a focused button and multiple fingers can hold the same order.
 const sailingKeySources = new Map();
 const trollingShortcut=Symbol('trolling helm'), trollingShortcuts=new Set(), retiredTrollingKeys=new Set();
-function releaseTrollingShortcuts() {
+const trollingPointers=new Map();
+const trollingHeld=source=>source===trollingShortcut || trollingPointers.has(source);
+const towingTouch=()=>Fishing.towingHelm && matchMedia('(pointer:coarse)').matches;
+function releaseTrollingPointer(pointer) {
+  const {button,code}=trollingPointers.get(pointer);
+  releaseSailingKey(code,pointer);
+  trollingPointers.delete(pointer);
+  if (button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
+}
+function releaseInactiveTrollingHelm() {
+  if ((trollingShortcuts.size || trollingPointers.size || TouchHelm.trolling) && !Fishing.towingHelm) releaseTrollingHelm();
+}
+function releaseTrollingHelm() {
   for (const code of trollingShortcuts) {
     retiredTrollingKeys.add(code);
     releaseSailingKey(code,trollingShortcut);
   }
   trollingShortcuts.clear();
+  for (const pointer of trollingPointers.keys()) releaseTrollingPointer(pointer);
+  if (TouchHelm.trolling) TouchHelm.release();
 }
 function pressSailingKey(code, source='shortcut') {
   if (helmKeys.has(code)) DeckWalk.takeHelm();
@@ -97,9 +111,9 @@ function pressSailingKey(code, source='shortcut') {
   const after = keyHelm.pressedSide();
   const sailAfter=keyHalyard.side();
   // Troll steering is a held order, never a queued command after the angler takes over.
-  if (source!==trollingShortcut && sailAfter!==sailBefore) keyHalyard.order(sailAfter);
+  if (!trollingHeld(source) && sailAfter!==sailBefore) keyHalyard.order(sailAfter);
   if (after !== before) {
-    if (source!==trollingShortcut) keyHelm.pending = after;
+    if (!trollingHeld(source)) keyHelm.pending = after;
     PassagePilot.departureHeading=null;
   }
 }
@@ -109,7 +123,7 @@ function releaseSailingKey(code, source='shortcut', cancelled=false) {
   sailingKeySources.delete(code);
   const rudderBefore=keyHelm.pressedSide(), before=keyHalyard.side();
   Keys[code]=false;
-  if (source===trollingShortcut) return;
+  if (trollingHeld(source)) return;
   const after=keyHalyard.side();
   // When opposite orders overlap, the last key still held takes the line.
   if (!before && after) keyHalyard.order(after);
@@ -119,7 +133,8 @@ function releaseSailingKey(code, source='shortcut', cancelled=false) {
 function cancelButtonOrder(code, keepPointers=false) {
   for (const source of sailingKeySources.get(code) || []) {
     if (source==='shortcut' || source===trollingShortcut || (keepPointers && typeof source==='number')) continue;
-    releaseSailingKey(code,source,true);
+    if (trollingPointers.has(source)) releaseTrollingPointer(source);
+    else releaseSailingKey(code,source,true);
   }
 }
 function cancelSailingButtons(group=document) {
@@ -134,11 +149,16 @@ function bindSailingButton(button) {
   };
   button.onpointerdown=e=>{
     if (e.button!==0) return;
+    if ((code==='KeyW' || code==='KeyS') && towingTouch()) trollingPointers.set(e.pointerId,{button,code});
     button.setPointerCapture(e.pointerId);
     press(e.pointerId);
   };
-  button.onpointerup=e=>releaseSailingKey(code,e.pointerId);
-  button.onpointercancel=button.onlostpointercapture=e=>releaseSailingKey(code,e.pointerId,true);
+  const release=(e,cancelled=false)=>{
+    if (trollingPointers.has(e.pointerId)) releaseTrollingPointer(e.pointerId);
+    else releaseSailingKey(code,e.pointerId,cancelled);
+  };
+  button.onpointerup=e=>release(e);
+  button.onpointercancel=button.onlostpointercapture=e=>release(e,true);
   const activation=e=>e.key===' ' || e.key==='Enter';
   button.onkeydown=e=>{
     if (!activation(e) || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -162,7 +182,7 @@ function bindSailingButton(button) {
   };
 }
 const TouchHelm = {
-  axis: null, pointer: null,
+  axis: null, pointer: null, trolling:false,
   set(fraction) {
     const thumb=byId('helm-axis'), value=clamp(fraction,-1,1), percent=Math.round(value*100);
     PassagePilot.departureHeading=null;
@@ -174,7 +194,7 @@ const TouchHelm = {
   release() {
     if(this.axis===null) return;
     const thumb=byId('helm-axis'), id=this.pointer;
-    this.pointer=null;
+    this.pointer=null; this.trolling=false;
     this.set(0); this.axis=null;
     if(id!==null && thumb.hasPointerCapture(id)) thumb.releasePointerCapture(id);
   },
@@ -189,7 +209,8 @@ const TouchHelm = {
       if(this.pointer!==null || e.button!==0) return;
       e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail(true);
       DeckWalk.takeHelm();
-      this.pointer=e.pointerId; thumb.setPointerCapture(e.pointerId); move(e);
+      this.pointer=e.pointerId; this.trolling=towingTouch();
+      thumb.setPointerCapture(e.pointerId); move(e);
     };
     thumb.onpointermove=move;
     thumb.onpointerup=thumb.onpointercancel=thumb.onlostpointercapture=e=>{
@@ -214,7 +235,7 @@ const TouchHelm = {
 function resetInput() {
   CampShore.resetMovement();
   TouchHelm.release();
-  releaseTrollingShortcuts();
+  releaseTrollingHelm();
   sailingKeySources.clear(); VoyageSurvival.swimKeys.clear();
   for (const code in Keys) Keys[code] = false;
   keyHelm.side = keyHelm.held = keyHelm.pending = 0;
@@ -228,7 +249,7 @@ function resetInput() {
 }
 function onHelmKeyDown(e) {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
-  if (trollingShortcuts.size && !Fishing.towingHelm) releaseTrollingShortcuts();
+  releaseInactiveTrollingHelm();
   if (retiredTrollingKeys.has(e.code)) {
     if (e.repeat) { e.preventDefault(); return; }
     retiredTrollingKeys.delete(e.code);
