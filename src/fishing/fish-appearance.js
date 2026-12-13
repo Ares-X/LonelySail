@@ -9,7 +9,7 @@ export const fishSkinRecipe={
 export const sparidPaint={
   blackBream:{palette:['#2d3a3d','#697a7d','#b7beb4','#3d4948','#354042','#53605c','#776858']},
   yellowfinBream:{palette:['#384240','#87918a','#c5c6ad','#535c54','#424b46','#696f63','#948750'],
-    lowerFin:{colour:'#bba45b',paired:.3264,tail:.68}},
+    lowerFin:{colour:'#bba45b',paired:.3264,tail:.68,anal:.62}},
   redBream:{palette:['#914e48','#bd7770','#e9cec0','#9f6c66','#734948','#9e6059','#bc7771'],
     caudalMargin:{colour:'#c5cfcb',strength:.25}},
 };

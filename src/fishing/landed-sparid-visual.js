@@ -291,7 +291,7 @@ return function build(near){
  const root=new Group(),skinMaterial=1,finMaterial=2,eyeMaterial=3;
  const core=add(root,body(rows,lod.sides,'cast ellipsoidal hull',anchors.mouth),skinMaterial);
  const d=medianFin(fins.dorsal,rows,near),a=medianFin(fins.anal,rows,near);
- add(root,d.mesh,finMaterial);add(root,a.mesh,finMaterial);
+ add(root,d.mesh,finMaterial);const anal=add(root,a.mesh,finMaterial);
  add(root,cutBones([...d.rays,...a.rays],near),finMaterial);
 
  const rim=tailShape.rim.map((v,i)=>i===(tailShape.rim.length-1)/2?anchors.tail:v);
@@ -355,12 +355,12 @@ return function build(near){
  const lower=PROFILE.paint.lowerFin;
  if(lower){
   const gold=C(lower.colour);
-  for(const part of [tail,...fins2]){
+  for(const part of [tail,...fins2,...(lower.anal ? [anal] : [])]){
    const {position:p,color:c,uv}=part.geometry.attributes;
    for(let i=0;i<p.count;i++){
     // Match the established material: roots, dorsal and upper tail stay
     // neutral; only the lower tail and paired-fin membranes take gold.
-    const tint=part===tail ? lower.tail*smooth(.005,.071,-p.getY(i)) : lower.paired*smooth(.08,.57,uv.getY(i));
+    const tint=part===tail ? lower.tail*smooth(.005,.071,-p.getY(i)) : (part===anal ? lower.anal : lower.paired)*smooth(.08,.57,uv.getY(i));
     const rgb=C(0).fromArray(c.array,3*i).lerp(gold,tint);
     c.setXYZ(i,rgb.r,rgb.g,rgb.b);
    }
