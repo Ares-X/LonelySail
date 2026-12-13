@@ -22,6 +22,7 @@ import { vessel } from '../render/scene-resources.js';
 import { reflectionTex } from '../render/static-targets.js';
 import { Cam } from '../voyage/camera.js';
 import { Boat } from './boat-state.js';
+import { crewSheets } from './crew-sheets.js';
 import { S, underway } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
 import { Snd, Fishing, Freight, FogVoyage, Anchorage, VoyageSurvival, HomeBay, keyHalyard, FishingStation } from '../voyage/aboard.js';
@@ -213,7 +214,8 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const massRatio = sections.hydro.dryMassKg / massKg;
   // controls
   boat.sheet = clamp(boat.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
-  boat.ideal = clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45);
+  const {turn, letRun} = crewSheets(boat, awa, input.steer);
+  boat.ideal = lerp(clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45), 1.45, letRun);
   if (boat.autoTrim) boat.sheet += (boat.ideal - boat.sheet) * (1 - Math.exp(-dt * 1.5));
   boat.area = anchored ? 0 : clamp(boat.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
   // boom: pushed to leeward, limited by sheet and by the wind itself
@@ -224,14 +226,15 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   boat.spill += clamp(spillTarget-boat.spill, -dt*spillRate, dt*spillRate);
   const workingSheet = ship.squareRig ? boat.sheet : lerp(boat.sheet,1.57,boat.spill);
   const bFree = Math.min(workingSheet, Math.max(awa - 0.02, 0.0));
-  const bT = -lee * bFree;
+  // A boom held aback on one side turns the bow toward the other.
+  const bT = boat.aback ? -turn * Math.min(workingSheet, 1) : -lee * bFree;
   const swing = Math.abs(bT - boat.boom) > 0.6;
   boat.boom += (bT - boat.boom) * (1 - Math.exp(-dt * (swing ? 2.6 : 4)));
   const jT = -lee * Math.min(boat.sheet * 0.72, Math.max(awa - 0.05, 0), 0.85);
   boat.jib += (jT - boat.jib) * (1 - Math.exp(-dt * 3));
   if(ship.squareRig) {
     const tack=smooth(.014,.10,Math.abs(uF[0]));
-    const yard=lee*tack*clamp(Math.PI/2-bFree,0,1.04);
+    const yard=boat.aback ? turn*(Math.PI/2-1) : lee*tack*clamp(Math.PI/2-bFree,0,1.04);
     boat.yard+=(yard-boat.yard)*-Math.expm1(-dt*1.9);
   }
   const rigForce=sailForces(boat,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt,vessel.flexMasts);
