@@ -22,7 +22,7 @@ async function deliverMail(page,destination) {
   await mail.click();
   await page.locator('[data-office-key=pilot]').click();
   const landed=await page.evaluate(destination=>{
-    for (let t=0;t<180*30;t++) {
+    for (let t=0;t<sailQA.Freight.mailMinutes*60*30;t++) {
       sailQA.step(1/30,0);
       if (sailQA.harbourAt()?.id===destination) return true;
     }
