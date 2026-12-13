@@ -286,6 +286,7 @@ function onHelmKeyDown(e) {
   }
   if (e.code.startsWith('Arrow')) e.preventDefault();
   if (helmKeys.has(e.code)) {
+    if (e.repeat && !sailingKeySources.get(e.code)?.has('shortcut')) return;
     PassagePilot.stop('已接管船舵'); setSail(true);
   }
   pressSailingKey(e.code);
