@@ -1148,7 +1148,7 @@ const FishingVisual = {
     const z=frame ? frame.z : pose.p[2]+Waves.originZ;
     const releaseVisual=frame && {mesh:frame.mesh,stroke:frame.stroke,authored:!!landedFishFor(fish.species.id),simT:S.simT};
     this.departing={...(frame?.pose ?? pose),x,z,at:S.t,
-      filmOffset:frame && frame.y-Waves.height(x-Waves.originX,z-Waves.originZ),releaseVisual};
+      filmOffset:(frame?.y ?? pose.p[1])-Waves.height(x-Waves.originX,z-Waves.originZ),releaseVisual};
     fishingSplash(pose.p[0]+Waves.originX,pose.p[2]+Waves.originZ,Math.min(1.6,.55+.22*fish.length),'release');
   },
   departOnSlack(fish, side){
@@ -1186,7 +1186,7 @@ const FishingVisual = {
         const x=last.x-Waves.originX+Math.sin(yaw)*travel,z=last.z-Waves.originZ+Math.cos(yaw)*travel;
         const dive=smooth(0,2.5,t);
         let releaseVisual=last.releaseVisual;
-        const offset=releaseVisual ? lerp(last.filmOffset,-.661*L,dive) : L*(-.021-.64*dive);
+        const offset=lerp(last.filmOffset,-.661*L,dive);
         if(releaseVisual){
           const [effort,swim,waveNumber,front]=releaseVisual.stroke;
           const wave=landedFishFor(last.species.id)?.profile.membraneStroke;
