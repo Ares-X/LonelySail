@@ -1250,8 +1250,10 @@ const FishingVisual = {
     // If the live fish was drawn, the landing camera starts at that actual mesh origin.
     const mesh=hookedSparid || hookedAxial ? landedFishMesh(recipe,false) : activeAxial && recipe.meshes[0];
     const position=mesh ? anchoredFishModel(mesh,pose.mouth,pose.yaw,pose.pitch,pose.roll,fish.length).slice(12,15) : pose.p;
+    // Bigeye scad changes mesh here: keep the beat, not the old fight effort.
+    const landingPhase=fish.species.id==='bigeye-scad' ? angWrap(pose.swim) : 0;
     this.secured={fish,local:M4.xform(Boat.inv,position),yaw:pose.yaw-Boat.heading,
-      pitch:pose.pitch,roll:pose.roll,stroke,wetNetTransfer:isFightingWhiting(Fishing,fish)};
+      pitch:pose.pitch,roll:pose.roll,stroke,landingPhase,wetNetTransfer:isFightingWhiting(Fishing,fish)};
   },
   transferPose(pose){
     const start=this.secured;
@@ -1518,6 +1520,9 @@ const FishingVisual = {
         const ramp=duration*u*u*u*(1-.5*u)+Math.max(0,age-duration);
         swim=phase+rate*age+(restRate-rate)*ramp;
         amplitude=lerp(from,amplitude,smooth(0,duration,age));
+      }else if(start?.fish===f.catchFish && start.landingPhase && age<LANDING_TRANSFER_SECONDS){
+        // Ease only the wrapped phase offset; a linear fade cannot reverse the rest stroke.
+        swim+=start.landingPhase*(1-age/LANDING_TRANSFER_SECONDS);
       }
       gear(fish);
       drawFish(fish,fish.p,fish.yaw,fish.pitch,fish.roll,fish.length,swim,amplitude);
