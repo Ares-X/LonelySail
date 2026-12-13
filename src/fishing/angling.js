@@ -664,7 +664,7 @@ const Fishing = {
     }
     p.away=.001;
   },
-  swimPursuit(dt, [lx,surface,lz]=FishingRodMotion.waterPoint()) {
+  swimPursuit(dt, [lx,surface,lz]=FishingRodMotion.waterPoint(), waterEffect=true) {
     const p=this.pursuit, fish=p.take, length=fish.length;
     let dx=lx-(p.x-Waves.originX), dz=lz-(p.z-Waves.originZ);
     const hookY=surface-this.hookDepth;
@@ -715,7 +715,7 @@ const Fishing = {
         this.take=fish;
     } else p.pitch=lerp(p.pitch,-.035,1-Math.exp(-dt*3));
     p.beat+=dt*(5.6+1.55*speed+(this.take?1.8:nearby))*Math.min(1.45,1.13/Math.sqrt(Math.max(.24,length)));
-    if (Math.floor(oldBeat/TAU)!==Math.floor(p.beat/TAU)) {
+    if (waterEffect && Math.floor(oldBeat/TAU)!==Math.floor(p.beat/TAU)) {
       const pose=FishingVisual.pursuitPose(), tail=.40*length;
       const tx=pose.p[0]-Math.sin(p.yaw)*tail,tz=pose.p[2]-Math.cos(p.yaw)*tail;
       const tailY=pose.p[1]+Math.sin(p.pitch)*tail;
@@ -1317,6 +1317,7 @@ const Fishing = {
     this.updateShoals(dt);
     if (this.phase==='bite' && this.method==='lure' && this.baitId!=='popper') this.lureWater=this.sampleLureWater();
     if (this.phase==='sound') { FishingLead.update(dt); return; }
+    if (this.phase==='lost' && this.pursuit?.away) this.swimPursuit(dt,undefined,false);
     if (this.phase==='cast') {
       const releaseAt=this.backTime+this.strokeTime, previousFlight=this.flight;
       this.flight=clamp((this.age-releaseAt)/this.flightTime,0,1);
@@ -1390,7 +1391,14 @@ const Fishing = {
         this.lureDepth=clamp(depth,0,Math.max(0,water.column-.10));
       }
       this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
-      if (this.distance<1.4) { this.lose('拟饵已回到船边，换个角度再抛。','lift'); return; }
+      if (this.distance<1.4) {
+        // Only normal retrieval hands the unhooked fish to its existing retreat.
+        const retreat=this.pursuit && !this.pursuit.away ? this.pursuit : null;
+        if (retreat) this.dismissPursuit();
+        this.lose('拟饵已回到船边，换个角度再抛。','lift');
+        if (retreat) this.pursuit=retreat;
+        return;
+      }
       this.windRate=this.held && dt>0 ? Math.min(range,wound)/dt : 0;
       FishingSound.spool(this.windRate,.13+.15*this.lureDepth);
       const motion=this.retrieveMotion;
