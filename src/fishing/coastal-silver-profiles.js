@@ -609,6 +609,7 @@ const blueRoundScad=Object.freeze({...decapterus('round-scad',.99,1.36,1.58),sto
 
 // Silver pomfret: round shoulder, compressed oval body, paired chest fins and no pelvic fins.
 const silverPomfret=Object.freeze({
+  paper:true,
   origin:[0,-.020,.493],snout:[0,.010,.500],jawPivot:[0,-.029,.444],
   caudalPivot:[0,-.012,-.340],tailName:'Deep unequal fork',eye:[.104,1.06,.022,.019],
   rows:[
