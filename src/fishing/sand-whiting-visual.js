@@ -25,7 +25,7 @@ function silverRecipe(profile){
   ...coarse,keep:i=>coarse.keep(i)||rows[i][0]===farAccentStation,
  }];
  return {
-  sections:rows,lods,
+  sections:rows,lods,sectionOriginZ:.5,
   anchors:{mouth:profile.origin,snout:profile.snout,beakSeat:profile.beakSeat,jaw:profile.jawPivot,tail:profile.tailRim[5]},
   fins:{median:profile.slots,pectoral:{seat:profile.pectoralSeat,rim:profile.pectoral},pelvic:profile.pelvic&&{seat:profile.pelvicSeat,rim:profile.pelvic}},
   tail:{name:profile.tailName,root:profile.caudalPivot,rim:profile.tailRim},
@@ -33,7 +33,7 @@ function silverRecipe(profile){
 }
 
 function makeSilverBatches(profile,recipe=silverRecipe(profile)){
-const rows=recipe.sections;
+const {sections:rows,sectionOriginZ}=recipe;
 const C=h=>new Color(h);
 const clamp=t=>Math.max(0,Math.min(1,t)),lerp=(a,b,k)=>a+(b-a)*k,TAU=2*Math.PI;
 const smooth=(a,b,q)=>{let m=clamp((q-a)/(b-a));return m*m*(3-2*m);};
@@ -44,7 +44,7 @@ const shade=(a,b,k)=>a.clone().lerp(b,k);
 const hull=(u,stations)=>sampleFishSection(stations,u);
 function cross(u,t,stations=rows){
  const [,w,d,v,y]=hull(u,stations),n=Math.cos(t);
- return [w*Math.sin(t)*(1-.046*n*n),y+n*(n>=0?d:v),.50-u];
+ return [w*Math.sin(t)*(1-.046*n*n),y+n*(n>=0?d:v),sectionOriginZ-u];
 }
 const uv=(u,t)=>[.022+.955*u/rows.at(-1)[0],.5+t/TAU];
 // Keep broad author pigment in vertex colours. Sub-pixel texture noise
@@ -142,7 +142,7 @@ function skin(S,sides,stations,{mouth,snout,beakSeat},sideSample){
   rs.push(ring);
  }
  for(const [k,after] of [[0,false],[rs.length-1,true]]){
-  const u=stations[k][0],tip=after?[0,stations[k][4],.5-u]:(beakSeat??snout??mouth);
+  const u=stations[k][0],tip=after?[0,stations[k][4],sectionOriginZ-u]:(beakSeat??snout??mouth);
   const q=S.v(tip,ivory,uv(u,Math.PI*.5)),ring=rs[k];
   if(after || !snout){
    if(!after && !beakSeat)S.mouthVertex=q;
@@ -184,7 +184,7 @@ function cheekLine(S,n,st,sg){
 function jawTube(S,stations,tip,near){
  const n=near?10:6,sections=[];
  for(const [z,w,h,y] of stations){
-  const s=.5-z,ring=[];
+  const s=sectionOriginZ-z,ring=[];
   for(let j=0;j<n;j++){
    const t=(j/n-.5)*TAU,up=Math.cos(t);
    ring.push(S.v([w*Math.sin(t),y+h*up,z],shade(ivory,bone,.17+.27*smooth(.10,.98,up)),uv(s,t)));
@@ -196,8 +196,8 @@ function jawTube(S,stations,tip,near){
   sections.push(ring);
  }
  const [start,,,y]=stations[0];
- const rear=S.v([0,y,start],bone,uv(.5-start,Math.PI*.5));
- const end=S.v(tip,ivory,uv(.5-tip[2],Math.PI*.5));
+ const rear=S.v([0,y,start],bone,uv(sectionOriginZ-start,Math.PI*.5));
+ const end=S.v(tip,ivory,uv(sectionOriginZ-tip[2],Math.PI*.5));
  const first=sections[0],last=sections.at(-1);
  for(let j=0;j<n;j++){
   const k=(j+1)%n;S.tri(rear,first[j],first[k]);S.tri(end,last[k],last[j]);
@@ -207,13 +207,13 @@ function lowerJaw(S,jawPivot,near){
  S.part('Hinged narrow lower jaw',jawPivot);
  const cloud=profile.jawOutline;
  const high=S.v(profile.jawInner[0],ivory,uv(profile.jawInner[2],Math.PI*.75)),low=S.v(profile.jawInner[1],bone,uv(profile.jawInner[3],Math.PI));
- const v=cloud.map(p=>S.v(p,ivory,uv(.5-p[2],Math.sign(p[0])*Math.PI*.74)));
+ const v=cloud.map(p=>S.v(p,ivory,uv(sectionOriginZ-p[2],Math.sign(p[0])*Math.PI*.74)));
  for(let j=0;j<v.length;j++){const k=(j+1)%v.length;S.tri(high,v[j],v[k]);S.tri(low,v[k],v[j]);}
  if(profile.beak)jawTube(S,profile.beak.lower,profile.beak.lowerTip,near);
  if(profile.chinFilament){
   const chin=v[profile.chinFilament.anchor],start=chin*3,root=S.p.slice(start,start+3);
   appendFinFilament(chin,root,profile.chinFilament,near,(point,t)=>S.v(point,
-   shade(ivory,bone,.35+.41*t),uv(.5-point[2],Math.PI*.92)),(a,b,c)=>S.tri(a,b,c));
+   shade(ivory,bone,.35+.41*t),uv(sectionOriginZ-point[2],Math.PI*.92)),(a,b,c)=>S.tri(a,b,c));
  }
 }
 function fluid(e,f){
@@ -234,7 +234,7 @@ function ribbon(F,st,slot,near){
  if(filament && !rr.includes(filament.at)){rr.push(filament.at);rr.sort((a,b)=>a-b);}
  let tip;
  for(let j=0;j<rr.length;j++){
-  const f=rr[j],u=lerp(u0,u1,f),bz=.5-u,bindRay=f===filament?.at;
+  const f=rr[j],u=lerp(u0,u1,f),bz=sectionOriginZ-u,bindRay=f===filament?.at;
   const [,,d,v,cy]=hull(u,bindRay?rows:st),rootY=cy+sg*(sg>0?d:v)-.005*sg;
   const ext=.0033+fluid(pts,f)*(first&&near&&j%2?.84:1),current=[];
   const panel=Math.sin(Math.PI*f),vein=.5+.5*Math.cos(f*rayCount*TAU);

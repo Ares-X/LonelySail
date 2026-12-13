@@ -1446,8 +1446,8 @@ const FishingVisual = {
         const model=hookedModel || (mouth ? anchoredFishModel(mesh,mouth,yaw,pitch,roll,length) : tackleModel(pos,yaw,pitch,roll,length));
         let swimPose=[amplitude,swim,0,0];
         if(stroke){
-          const {anchors,fins}=recipe.profile;
-          const front=anchors.mouth[2]-fins.dorsal.range[0]-stroke.headMargin;
+          const {sectionOriginZ,anchors,fins}=recipe.profile;
+          const front=sectionOriginZ-fins.dorsal.range[0]-stroke.headMargin;
           const waveNumber=TAU*stroke.waves/(front-anchors.tail[2]);
           // setHook begins with pursuit.beat; carry its effort before handing over to the fight load.
           const effort=m==='fight' ? lerp(amplitude,FREE_SWIM_EFFORT,f.strikeBlend) : amplitude;

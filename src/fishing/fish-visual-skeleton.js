@@ -14,5 +14,5 @@ export function buildFishSkeleton(recipe,near){
   const sections=lod.keep?recipe.sections.filter((_,i,rows)=>lod.keep(i,rows.length)):recipe.sections;
   // Each topology emits the named centers and fin seats as actual vertices
   // in its own hull/membranes. The anatomy is shared; not every tail is a fan.
-  return {sections,anchors:recipe.anchors,fins:recipe.fins,tail:recipe.tail,lod};
+  return {sections,sectionOriginZ:recipe.sectionOriginZ,anchors:recipe.anchors,fins:recipe.fins,tail:recipe.tail,lod};
 }

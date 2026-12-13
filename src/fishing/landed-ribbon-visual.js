@@ -23,7 +23,7 @@ const stations=[
 // fork or a rigid caudal fin. No extra renderer path owns it.
 const cutlassfish={
   paper:true,
-  sections:stations,
+  sections:stations,sectionOriginZ:.475,
   lods:[{rings:108,sides:28,dorsal:136,radial:16},{rings:48,sides:12,dorsal:44,radial:8}],
   anchors:{mouth:[0,0,.475],jaw:[0,-.017,.475-.092],tail:[0,0,-.525]},
   fins:{dorsal:{range:[.121,.956]},pectoral:{seat:[.167,1.69]}},
@@ -36,8 +36,8 @@ export const landedRibbonProfiles=Object.freeze({cutlassfish});
 
 export function buildRibbonSurface(id,near){
 const recipe=landedRibbonProfiles[id],bodyCoat=fishCoat.ribbon(recipe.paint);
-const {sections:rows,lod,anchors,fins,tail}=buildFishSkeleton(recipe,near);
-const NOSE=anchors.mouth[2],[FIN0,FIN1]=fins.dorsal.range;
+const {sections:rows,sectionOriginZ:NOSE,lod,anchors,fins,tail}=buildFishSkeleton(recipe,near);
+const [FIN0,FIN1]=fins.dorsal.range;
 // Ribbon stations use smooth monotone interpolation to preserve the long
 // taper, on the same section and LOD inputs the other strategies consume.
 function slope(i,j){
@@ -89,7 +89,7 @@ function body({rings,sides},place){
   }
   // Close onto the real upper lip and the single pointed tail. Neither is
   // an empty marker, a generic tail fan, or a vertex added to fake contact.
-  const head=s.add(place(0,anchors.mouth[0],anchors.mouth[1]),new Color('#5f6e77'));
+  const head=s.add(anchors.mouth,new Color('#5f6e77'));
   const tip=anchors.tail,tail=s.add(place(NOSE-tip[2],tip[0],tip[1]),new Color('#768891'));
   for(let j=0;j<sides;j++){
     const k=(j+1)%sides;
