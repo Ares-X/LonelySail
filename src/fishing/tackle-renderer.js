@@ -1408,7 +1408,8 @@ const FishingVisual = {
     const localX=toHand[0]*Math.cos(yaw)-toHand[2]*Math.sin(yaw);
     const localZ=toHand[0]*Math.sin(yaw)+toHand[2]*Math.cos(yaw);
     const angle=Math.atan2(localZ/.57,localX/.34);
-    const socket=sling?[localX<0?-.20:.20,.082,-.03]:[.34*Math.cos(angle),.10,.57*Math.sin(angle)];
+    // Keep the shaft on the rail it is mounted to when the sling is ready.
+    const socket=sling?[-.20,.082,-.03]:[.34*Math.cos(angle),.10,.57*Math.sin(angle)];
     const joint=M4.xform(model,scale3(socket,scale));
     // A fixed shaft slides through the free hand. Size it once in hull space so
     // the player can reach the water even from the higher deck of the Pearl.
