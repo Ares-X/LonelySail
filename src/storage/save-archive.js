@@ -190,7 +190,7 @@ const SaveArchive = {
       if (voyageSlot!=='story') throw Error('请在剧情航程恢复存档。');
       const text=await file.text(), parsed=this.parse(text);
       const album=parsed.albumComplete?'图册也会替换。':'这份旧备份缺少图册原图，保留本机图册。';
-      const settings=parsed.storage?'使用备份里的本机设置。':'这份旧备份没有设置，保留本机设置。';
+      const settings=parsed.storage?'使用备份里的本机设置。':'这份旧备份没有设置，保留本机设置；本机若有旧鱼谱记录，也会保留。';
       if (!await confirmAction('导入存档','将恢复银币、港务与图鉴。'+album+settings+'其他航程标签页也会刷新。','导入并刷新')) return;
       status.textContent='正在恢复存档…';
       await this.apply(text);
