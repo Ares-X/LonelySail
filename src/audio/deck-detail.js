@@ -94,7 +94,7 @@ const DeckFoley = {
 
   betweenStations(from, to) {
     const eye = vessel.attach.eye.at;
-    const foot = station => vessel.attach[`crew.${station}.feet`]?.at ?? [eye[0], hullData(Boat.ship).deck(eye[2]), eye[2]];
+    const foot = station => vessel.attach[`crew.${station}.feet`]?.at ?? [eye[0], hullData(Boat.ship).walkable(eye[0], eye[2]), eye[2]];
     this.cross(foot(from), foot(to));
   },
 
