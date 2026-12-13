@@ -166,6 +166,13 @@ export const fishBodySilhouette={
                [-.232,.026],[-.251,.016],[-.274,.008],[-.289,-.006]]],
     ],
   },
+  // Black seabream: continuous spiny-to-soft dorsal with a low joining saddle.
+  'black-bream':{
+    medianFins:[[1,.110,[[.202,-.005],[.186,.017],[.169,.051],[.148,.082],[.132,.066],
+      [.115,.090],[.098,.068],[.079,.083],[.060,.065],[.039,.068],[.015,.052],
+      [-.018,.041],[-.055,.030],[-.094,.030],[-.121,.037],[-.157,.045],
+      [-.193,.045],[-.240,.025],[-.278,-.004]]]],
+  },
   // Red seabream: a single membrane from the short forward spines to the soft aft edge.
   'red-bream':{
     medianFins:[[1,.142,[[.155,-.009],[.148,.014],[.137,.034],[.124,.086],[.116,.067],
