@@ -105,10 +105,6 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
   assert.equal(received.archived,scene.log);
   if(route==='outer') {
     assert.deepEqual([received.phase,received.bait,received.ground],['ready',scene.bait,'offshore']);
-    // The diagnostic build's test buoy lies on this water; read past its note as a player would.
-    const story=page.locator('#story-dialogue:popover-open #story-skip');
-    while (await page.waitForFunction(()=>sailQA.StoryRunner.idle || !!document.querySelector('#story-dialogue:popover-open'))
-      && await story.isVisible()) await story.click();
     await page.locator('#fish-action').click();
     await page.waitForFunction(()=>sailQA.Fishing.phase==='cast' && !sailQA.Fishing.pendingCast);
     assert.equal(await page.evaluate(bait=>sailQA.Ledger.state.fishMarket.bait[bait],scene.bait),scene.stock+2);
