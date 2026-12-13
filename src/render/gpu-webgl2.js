@@ -215,12 +215,18 @@ function variant(P, name, {fragmentEntry, constants}) {
 }
 // The GLSL interface block whose instance is `glslName`.
 const blockName = (P, glslName) => new RegExp(`uniform (\\w+) \\{ \\w+ ${glslName}; \\}`).exec(P.glsl.vert + P.glsl.frag)[1];
+// Programs with the same stages (the vessels' and the harbour's, two shadows) link once and keep their own uniform
+// buffers: ANGLE on D3D11 compiles a program's HLSL when it links, and that took FXC half a minute for the vessels (#611).
+const linkedStages = new Map();
 function compile(P) {
+  const key = P.glsl.vert + '\0' + P.glsl.frag, linked = linkedStages.get(key);
+  if (linked) { P.handle = linked.handle; P.shaders = linked.shaders; return; }
   const shader = (type, source) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); return s; };
   P.shaders = [shader(gl.VERTEX_SHADER, P.glsl.vert), shader(gl.FRAGMENT_SHADER, P.glsl.frag)];
   P.handle = gl.createProgram();
   for (const s of P.shaders) gl.attachShader(P.handle, s);
   gl.linkProgram(P.handle);
+  linkedStages.set(key, P);
 }
 // After linking: the blocks' binding points and the textures' units, set once.
 function finishLink(P) {
@@ -228,7 +234,7 @@ function finishLink(P) {
     const logs = P.shaders.map((s, i) => `${['vert', 'frag'][i]}: ${gl.getShaderInfoLog(s)}`).join('\n');
     throw Error(`${P.name}: GLSL program did not link\n${gl.getProgramInfoLog(P.handle)}\n${logs}`);
   }
-  for (const s of P.shaders) gl.deleteShader(s);
+  for (const s of P.shaders.splice(0)) gl.deleteShader(s);
   gl.useProgram(P.handle);
   let point = 0;
   const bindPoint = place => { place.point = point; gl.uniformBlockBinding(P.handle, gl.getUniformBlockIndex(P.handle, blockName(P, place.glslName)), point++); };
