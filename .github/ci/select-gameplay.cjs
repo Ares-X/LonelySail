@@ -26,7 +26,7 @@ const shared = ['src/game-entry.js', ...sharedWitnesses.keys(),
 const entry = ['src/page.html', 'src/startup/', 'src/styles/', 'src/views/',
   'tools/web-entry-smoke.cjs', 'tools/web-seo.cjs'];
 const wiki = ['website/', 'tools/build-website.cjs', 'tools/website-locales.cjs',
-  'tools/website-check.cjs', 'tools/website-ost.test.cjs', 'tools/wiki-smoke.cjs'];
+  'tools/website-check.cjs', 'tools/website-ost.test.cjs', 'tools/wiki-smoke.cjs', '.github/workflows/cloudflare-wiki.yml'];
 const noBrowser = file => file === 'AGENTS.md' || /^README(?:\.[a-zA-Z-]+)?\.md$/.test(file) ||
   /^docs\/.+\.md$/.test(file) || /\.test\.(?:cjs|mjs|js)$/.test(file);
 const matches = (file, input) => input.endsWith('/') ? file.startsWith(input) : file === input;
@@ -38,6 +38,7 @@ const scenarios = {
     'src/startup/frame-loop.js', 'src/voyage/anchorage.js', 'src/navigation/pilotage.js'
   ],
   'chart-share': ['src/navigation/', 'src/views/chart.html', 'src/styles/chart.css'],
+  'upwind-tacking': ['src/navigation/chart.js', 'src/navigation/pilotage.js', 'src/vessels/sailing.js', 'src/vessels/crew-sheets.js'],
   'save-archive': ['src/storage/', 'src/journal/'],
   'fish-take': ['src/fishing/', 'src/wildlife/'],
   'harbour-freight': ['src/harbour/'],
