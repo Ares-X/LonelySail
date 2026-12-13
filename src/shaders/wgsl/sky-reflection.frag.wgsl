@@ -3120,39 +3120,28 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
 }
 
 // Apply the myth-shoal sky last; cloud transmission fades with its coverage.
-fn skyOverShoals(d_12: ptr<function, vec3<f32>>, withSun_1: ptr<function, bool>) -> vec3<f32> {
-    var strength: f32;
-    var skyColD: vec3<f32>;
-    var skyColWithSun: bool;
-    var skyColWithClouds: bool;
-    var front_3: vec3<f32>;
-    var mythShoalSkyD: vec3<f32>;
-    var base_5: vec3<f32>;
-    var skyColD2: vec3<f32>;
-    var skyColWithSun2: bool;
-    var skyColWithClouds2: bool;
-    strength = unnamed.uMythBank.x;
+// The shoal sky over the plain one. skyCol has this single call site: a GPU compiler inlines every call, and skyCol is
+// most of this shader, so a second call doubled its compile time (#611).
+fn skyOverShoals(d: ptr<function, vec3<f32>>, withSun: ptr<function, bool>) -> vec3<f32> {
+    let strength = unnamed.uMythBank.x;
+    var front = vec3(0f);
+    if (strength > 0.0001f) {
+        var shoalD = *d;
+        front = mythShoalSky(&shoalD);
+        if (strength >= 0.9999f) {
+            clearSun = 0f;
+            return front;
+        }
+    }
+    var skyD = *d;
+    var skyWithSun = *withSun;
+    var withClouds = true;
+    let base = skyCol(&skyD, &skyWithSun, &withClouds);
     if (strength <= 0.0001f) {
-        skyColD = *d_12;
-        skyColWithSun = *withSun_1;
-        skyColWithClouds = true;
-        let skyColSample = skyCol(&skyColD, &skyColWithSun, &skyColWithClouds);
-        return skyColSample;
+        return base;
     }
-    mythShoalSkyD = *d_12;
-    let mythShoalSkySample = mythShoalSky(&mythShoalSkyD);
-    front_3 = mythShoalSkySample;
-    if (strength >= 0.9999f) {
-        clearSun = 0f;
-        return front_3;
-    }
-    skyColD2 = *d_12;
-    skyColWithSun2 = *withSun_1;
-    skyColWithClouds2 = true;
-    let skyColSample2 = skyCol(&skyColD2, &skyColWithSun2, &skyColWithClouds2);
-    base_5 = skyColSample2;
     clearSun = clearSun * (1f - strength);
-    return mix(base_5, front_3, vec3(strength));
+    return mix(base, front, vec3(strength));
 }
 
 // The vertical probe axis covers the upper hemisphere. Alpha is clear-sun transmission, not opacity.

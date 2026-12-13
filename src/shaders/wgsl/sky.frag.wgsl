@@ -3161,37 +3161,29 @@ fn sharpSky(d: vec3<f32>) -> vec3<f32> {
     return col;
 }
 
-fn skyOverShoals(d_12: ptr<function, vec3<f32>>) -> vec3<f32> {
-    var strength: f32;
-    var skyColD: vec3<f32>;
-    var skyColWithClouds: bool;
-    var front_3: vec3<f32>;
-    var mythShoalSkyD: vec3<f32>;
-    var base_5: vec3<f32>;
-    var skyColD2: vec3<f32>;
-    var skyColWithClouds2: bool;
-    strength = unnamed.uMythBank.x;
+// The shoal sky over the plain one. skyCol has this single call site: a GPU compiler inlines every call, and skyCol is
+// most of this shader, so a second call doubled its compile time (#611).
+fn skyOverShoals(d: ptr<function, vec3<f32>>) -> vec3<f32> {
+    let strength = unnamed.uMythBank.x;
+    var front = vec3(0f);
+    if (strength > 0.0001f) {
+        var shoalD = *d;
+        front = mythShoalSky(&shoalD);
+        if (strength >= 0.9999f) {
+            clearSun = 0f;
+            skyT = 0f;
+            return front;
+        }
+    }
+    var skyD = *d;
+    var withClouds = true;
+    let base = skyCol(&skyD, &withClouds);
     if (strength <= 0.0001f) {
-        skyColD = *d_12;
-        skyColWithClouds = true;
-        let skyColSample = skyCol(&skyColD, &skyColWithClouds);
-        return skyColSample;
+        return base;
     }
-    mythShoalSkyD = *d_12;
-    let mythShoalSkySample = mythShoalSky(&mythShoalSkyD);
-    front_3 = mythShoalSkySample;
-    if (strength >= 0.9999f) {
-        clearSun = 0f;
-        skyT = 0f;
-        return front_3;
-    }
-    skyColD2 = *d_12;
-    skyColWithClouds2 = true;
-    let skyColSample2 = skyCol(&skyColD2, &skyColWithClouds2);
-    base_5 = skyColSample2;
     clearSun = clearSun * (1f - strength);
     skyT = skyT * (1f - strength);
-    return mix(base_5, front_3, vec3(strength));
+    return mix(base, front, vec3(strength));
 }
 
 // The camera ray. uSkyLayer 0: the whole sky. 1: all but sharpSky's terms, with their weight in alpha (the half-resolution
