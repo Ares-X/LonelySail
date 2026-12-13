@@ -553,6 +553,7 @@ const japaneseSilverBiddy=Object.freeze({
  tailName:'Deeply forked gerreid tail',eye:[.123,1.18,.030,.029],
  pectoralSeat:[.270,1.60],pelvicSeat:[.303,2.67],
  paint:{body:'#eeeddf',bone:'#b4b6a4',fin:'#9d9271',rays:'#c3b89b',
+  rearDorsalCap:{colour:'#303633',fade:[.04,.095,.195,.255]},
   base:[.723,.738,.717],backLoss:[.269,.259,.343],bellyLift:[.171,.139,.108],
   lineLoss:[.052,.061,.058],sideLine:{height:[.417,.045],travel:[.30,.75],farFootprint:.107,farGain:.64}},
  rows:[
