@@ -110,11 +110,13 @@ function floatHull(boat,sections,sea,mass,dt,sinH,cosH,sameHull,sailMoment,lineP
     const armR=cp*(cr*col.x-sr*(middle-h.cgY));
     const closing=waterVelocity-boat.vy-armP*boat.pv-armR*boat.rv;
     // The hull loses its own motion to the waves it makes, and the passing sea pushes on
-    // it as on the water it displaces: by that water's velocity through the damping and
-    // by its acceleration through the entrained mass (relative-motion strip theory).
-    // A light open hull sheds little of its own roll, so it builds up in a steep beam sea.
-    const drag=immersion(ship,depth)*(h.dragPerArea*(closing+(1-ship.motion.rollDamping)*armR*boat.rv)+
-      h.entrainedPerArea*waterAcceleration);
+    // it as on the water it displaces: by that water's velocity through the damping and,
+    // in heave and pitch, by its acceleration through the entrained mass (relative-motion
+    // strip theory). A light open hull sheds little of its own roll, so it builds up in a
+    // steep beam sea.
+    const drag=h.dragPerArea*immersion(ship,depth)*(closing+(1-ship.motion.rollDamping)*armR*boat.rv);
+    const carried=col.area*h.entrainedPerArea*immersion(ship,depth)*waterAcceleration;
+    lift+=carried; pitchMoment+=armP*carried;
     const impact=.52*seaDensity*smooth(0,.12*ship.depth,depth)*
       (1-smooth(.28*ship.depth,.92*ship.depth,depth))*Math.max(0,closing)**2;
     const force=seaDensity*gravity*displaced+col.area*(drag+impact);
