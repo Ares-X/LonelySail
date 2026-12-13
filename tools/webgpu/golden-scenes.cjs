@@ -30,7 +30,7 @@ const matrix = [
 }));
 
 function cli(args) {
-  const values = {}, allowed = new Set(['base','candidate','scenes']);
+  const values = {}, allowed = new Set(['base','candidate','scenes','size']);
   for (const arg of args) {
     if (['--plan','--self-test','--report-only'].includes(arg)) { values[arg.slice(2)] = true; continue; }
     const match = /^--([a-z-]+)=(.+)$/.exec(arg);
@@ -39,10 +39,13 @@ function cli(args) {
   }
   const selected = values.scenes?.split(',') ?? matrix.map(row => row.id);
   if (new Set(selected).size !== selected.length) throw Error('Duplicate scene in --scenes');
+  // --size=2560x1440 shoots the same frames larger, for paths that only change above some resolution (#630).
+  const [width, height] = values.size ? values.size.split('x').map(Number) : size;
+  if (!(width > 0 && height > 0)) throw Error('--size must be <width>x<height>');
   return {...values, rows:selected.map(id => {
     const row = matrix.find(item => item.id === id);
     if (!row) throw Error('Unknown Golden Scene: ' + id);
-    return row;
+    return {...row, width, height};
   })};
 }
 
