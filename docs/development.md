@@ -46,7 +46,7 @@ npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 | --- | --- | --- |
 | 只有 Markdown（`AGENTS.md`、`docs/`、README、PR 模板） | 不跑 | 没有构建读取 Markdown；`smoke:changed` 也不会选中冒烟 |
 | 官网 `website/`、维基工具 | `npm run smoke:changed` | 只跑 `wiki-smoke.cjs`，不构建游戏、不占 GPU 锁，几秒 |
-| 一个玩法模块、工具或单测 | `npm run smoke:changed` | 最多三项冒烟，真 GPU，单模块实测约 1 分钟；需要快速反馈时再跑 `npm run check`（各步并行，实测约 20 秒，不联网、不等锁） |
+| 一个玩法模块、工具或单测 | `npm run smoke:changed` | 最多三项冒烟，真 GPU，并行，单模块实测约 45 秒；需要快速反馈时再跑 `npm run check`（各步并行，实测约 20 秒，不联网、不等锁） |
 | 着色器、渲染 | `npm run smoke:changed`，并按[短需求开发流程](agent-development-workflow.md)对比金帧 | WGSL→GLSL 编译检查在 `npm run check` 里，CI 必跑 |
 | 跨模块重构、构建器、`package.json` | `npm run smoke:changed`（会带上启航和维基）加 `npm run check` | 共享路径会选中启航用例 |
 
@@ -57,7 +57,7 @@ npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 本地冒烟按改动挑选：
 
 ```sh
-npm run smoke:changed              # 按改动构建对应入口，再跑最多三个脚本
+npm run smoke:changed              # 按改动构建对应入口，再在一次 GPU 锁内并行跑最多三个脚本
 npm run smoke:changed -- --list    # 只看会跑哪些
 ```
 
