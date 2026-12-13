@@ -26,6 +26,9 @@ const CampCooking = {
     this.turn=byId('camp-turn'); this.serveButton=byId('camp-serve');
     this.cancelButton=byId('camp-cancel'); this.status=byId('camp-cook-status');
     this.grill.onclick=()=>this.start();
+    this.turn.onkeydown=e=>{
+      if (e.key==='Enter' && e.repeat) e.preventDefault();
+    };
     this.turn.onclick=()=>{
       const r=this.round, sample=this.fire();
       if (r && !r.serving && sample?.visit===r.visit) {
