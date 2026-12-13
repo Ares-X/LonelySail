@@ -3,7 +3,7 @@
 import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,IcosahedronGeometry,
   Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3,DoubleSide} from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {campCanopyPosts} from '../../camping/controls.js';
+import {campCanopyPosts} from '../../world/camp-canopy-layout.js';
 
 function canvasGeometry(ground,roof) {
   const positions=[],colours=[],uvs=[],indices=[];

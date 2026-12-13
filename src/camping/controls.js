@@ -1,3 +1,5 @@
+import {campCanopyPosts} from '../world/camp-canopy-layout.js';
+
 // Shore controls use native buttons for mouse and keyboard activation.
 // A touch release can arrive without a browser-generated click after walking.
 export function bindShoreButtonTouches(panel) {
@@ -42,22 +44,6 @@ export function advanceShoreGait(state,distance,dt,reducedMotion=false) {
   const target=dt>0?Math.min(1,distance/(SHORE_WALK_SPEED*dt)):0;
   state.gaitAmount=target+(state.gaitAmount-target)*Math.exp(-12*dt);
   state.bob=reducedMotion?0:Math.sin(state.stride)*.022*state.gaitAmount;
-}
-
-const canopyPostCache=new WeakMap();
-
-/** The four authored support poles, in the same camp-local metres as the canopy. */
-export function campCanopyPosts(roof) {
-  const cached=canopyPostCache.get(roof);
-  if (cached) return cached;
-  const posts=[];
-  for (const u of [roof.uMin,roof.uMax]) for (const v of [roof.vMin,roof.vMax]) {
-    const front=v===roof.vMin, side=u===roof.uMin?-1:1;
-    posts.push(Object.freeze({u,v,footU:u-.10*side,footV:v+.12,front,side,radius:front?.042:.034,tipRadius:.029}));
-  }
-  Object.freeze(posts);
-  if (Object.isFrozen(roof)) canopyPostCache.set(roof,posts);
-  return posts;
 }
 
 function postGapSquared(pu,pv,au,av,bu,bv) {
