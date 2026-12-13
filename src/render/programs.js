@@ -71,13 +71,12 @@ const PR = {
 };
 
 // The sea near the reef temple, with its trench: the same shader and uniforms, compiled after the first frame (#611).
-PR.oceanTemple = PR.ocean.absent ? PR.ocean : variant(PR.ocean, 'ocean temple', 'mainTemple');
+PR.oceanTemple = PR.ocean.absent ? PR.ocean : variant(PR.ocean, 'ocean temple', {constants:{withTrench:1}});
 // On iOS WebKit the separate depth and equal-depth colour passes leave clear pixels in the sea (#633).
-// The default main entries shade and clip the hull in a single draw.
+// The default main entry shades and clips the hull in a single draw.
 if (graphics.api === 'webgpu' && !webkitEngine) {
-  PR.ocean.fragmentEntry = 'waterColor';
-  PR.oceanTemple.fragmentEntry = 'waterColorTemple';
-  PR.oceanDepth = variant(PR.ocean, 'ocean depth', 'waterDepth');
+  PR.ocean.fragmentEntry = PR.oceanTemple.fragmentEntry = 'waterColor';
+  PR.oceanDepth = variant(PR.ocean, 'ocean depth', {fragmentEntry:'waterDepth'});
 }
 
 export { PR };

@@ -159,6 +159,9 @@ struct SchoolPoses {
     uSchoolBelly: array<vec4<f32>, 6>,
 }
 
+// The reef temple's trench, a third of this shader, in the program drawn near the temple alone (PR.oceanTemple). A
+// compiler drops the branch where it is false, and FXC under WebGL2 on Windows did not finish the whole in 89 s (#611).
+override withTrench: bool = false;
 var<private> clearSun: f32;
 @group(1) @binding(1) 
 var uSkyReflection_sampler: sampler;
@@ -1551,9 +1554,7 @@ struct OceanInput {
     @location(0) vPastCompression: vec2<f32>,
 }
 
-// `trench` is a literal at each entry, so a compiler that inlines it drops the reef temple's trench from the plain entries.
-// That trench alone is a third of the shader, and FXC under WebGL2 on Windows did not finish the whole in 89 s (#611).
-fn shadeOceanSurface(input: OceanInput, trench: bool) -> vec4<f32> {
+fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let vWorld_1 = input.vWorld;
     let vXZ_1 = input.vXZ;
     let vH_1 = input.vH;
@@ -4083,7 +4084,7 @@ fn shadeOceanSurface(input: OceanInput, trench: bool) -> vec4<f32> {
         body = mix(body, glacial * downLight, vec3(farSea.w * 0.93f));
         sss = mix(sss, sss * vec3<f32>(0.72f, 1.22f, 1.62f), vec3(farSea.w));
     }
-    if trench {
+    if withTrench {
         let uTempleVisValue = (unnamed.uTempleVis > 0f);
         conditionCloseToTemple = uTempleVisValue;
         if uTempleVisValue {
@@ -4613,32 +4614,18 @@ fn shadeOceanSurface(input: OceanInput, trench: bool) -> vec4<f32> {
 
 @fragment
 fn waterColor(input: OceanInput) -> @location(0) vec4<f32> {
-    return shadeOceanSurface(input, false);
+    return shadeOceanSurface(input);
 }
 
-@fragment
-fn waterColorTemple(input: OceanInput) -> @location(0) vec4<f32> {
-    return shadeOceanSurface(input, true);
-}
-
-// The WebGL2 translation uses main or mainTemple alone. A single-sample target must still
+// The WebGL2 translation uses main alone. A single-sample target must still
 // reject the hull here, while a multisampled one rejects it during resolve.
-fn clipHull(color: vec4<f32>) -> vec4<f32> {
+@fragment
+fn main(input: OceanInput) -> @location(0) vec4<f32> {
+    let color = shadeOceanSurface(input);
     if (unnamed.uSeaImage == 0f && color.a < 0f) {
         discard;
     }
     return color;
-}
-
-@fragment
-fn main(input: OceanInput) -> @location(0) vec4<f32> {
-    return clipHull(shadeOceanSurface(input, false));
-}
-
-// The programs drawn near the reef temple, compiled after the first frame (src/render/startup.js).
-@fragment
-fn mainTemple(input: OceanInput) -> @location(0) vec4<f32> {
-    return clipHull(shadeOceanSurface(input, true));
 }
 
 //!include hull-section.wgsl
