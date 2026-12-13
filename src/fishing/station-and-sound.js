@@ -309,7 +309,7 @@ const FishingSound = {
   stopSpool() {
     this.quietWheel(this.windWheel); this.quietWheel(this.dragWheel);
   },
-  play(event) {
+  play(event, touchGain=1) {
     if (!Snd.ready || Snd.ctx.state!=='running' || document.hidden) return;
     const t=Snd.ctx.currentTime, [dist,pan]=Snd.location(...FishingStation.grip);
     const level=1/(1+Math.max(0,dist-1.5)*.032), pitch=Fishing.rodId==='boat' ? .83 : Fishing.rodId==='spinning' ? 1.12 : 1;
@@ -354,7 +354,7 @@ const FishingSound = {
       ring.onended=()=>gear.disconnect();
     } else if (event==='guide-touch') {
       const touch=Fishing.takeCue(), sharp=touch.kind==='shoal' || touch.kind==='reef';
-      const knock=level*(.70+.64*touch.strength);
+      const knock=level*(.70+.64*touch.strength)*touchGain;
       // A fin brushing a submerged lure is felt through the guide; it makes
       // a dry tick at the grip. A sideways draw tightens the line more softly.
       if (sharp) Snd.burst(Snd.pink,t,.018,2140*pitch,1.35,.17*knock,'bandpass',gear,.0014,890*pitch);
