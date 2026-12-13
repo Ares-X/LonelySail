@@ -279,6 +279,9 @@ export const fishBodySilhouette={
 
 // Stock caudal outline: transverse fan factor (Y upright, X flatfish) and longitudinal station.
 export const fishCaudalSilhouette={
+  // Barred knifejaw: a shallow caudal notch, preserving both old lobe tips.
+  'striped-knifejaw':[[.31,-.350],[.77,-.425],[1,-.5],[.68,-.496],[.35,-.489],
+    [0,-.481],[-.35,-.487],[-.67,-.493],[-.93,-.495],[-.72,-.412],[-.41,-.352]],
   // Rock sole: a broad rounded fan with shallow shoulders; keep the stock tail-water point.
   'rock-sole':[[-.304,-.345],[-.70,-.422],[-1,-.470],[-.062/.079,-.502],
     [0,-.496],[.062/.079,-.502],[.98,-.470],[.70,-.422],[.316,-.346]],
