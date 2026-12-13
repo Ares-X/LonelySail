@@ -389,6 +389,7 @@ const Fishing = {
     this.held=false; this.catchFish=null; this.target=null;
     this.distance=0; this.tension=0; this.stamina=1; this.burst=0; this.leap=0; this.fishDepth=0; this.flight=0;
     this.lineOut=0; this.towLoad=0; this.towedMetres=0;
+    this.castBaitFailure=null;
     this.castError='';
     this.transition('ready','朝水纹抛竿，落在鱼群外缘也有机会。');
   },
@@ -426,6 +427,7 @@ const Fishing = {
   },
   requestCast() {
     if (this.pendingCast) return;
+    this.castBaitFailure=null;
     this.castError='';
     const bait=this.bait, origin=FishingStation.origin, angle=FishingStation.bearing, range=this.plannedRange;
     const neutral=angle+FishingStation.aim;
@@ -434,7 +436,10 @@ const Fishing = {
     this.pendingCast=attempt;
     Ledger.change(draft=>{
       if (this.pendingCast!==attempt || this.phase!=='ready' || this.bait!==bait) throw new Error('抛竿已取消。');
-      if (!draft.fishMarket.bait[bait.id]) throw new Error(bait.name+'已用尽。可换路亚，或到港口补充真饵。');
+      if (!draft.fishMarket.bait[bait.id]) {
+        attempt.emptyBait={revision:draft.revision,archiveId:draft.archiveId,epoch:draft.navigation.epoch};
+        throw new Error(bait.name+'已用尽。可换路亚，或到港口补充真饵。');
+      }
       const from=FishingStation.origin, heading=FishingStation.bearing+FishingStation.aim;
       if (from.x!==origin.x || from.z!==origin.z || angWrap(heading-neutral)!==0) {
         const dx=attempt.point.x-from.x, dz=attempt.point.z-from.z;
@@ -456,6 +461,7 @@ const Fishing = {
       if (this.pendingCast===attempt) {
         if (this.phase==='cast') this.reset();
         this.castError=error.message;
+        if (attempt.emptyBait) this.castBaitFailure={...attempt.emptyBait,bait,message:this.castError};
       }
     }).finally(()=>{
       if (this.pendingCast===attempt) this.pendingCast=null;
