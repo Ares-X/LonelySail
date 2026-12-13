@@ -9,7 +9,7 @@ const source = path.resolve(__dirname, '../src');
 const read = file => fs.readFileSync(path.join(source, file), 'utf8');
 const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')])/g;
 
-// Files that no first frame draws or sounds: the chart, journal and office art,
+// Files that no first frame draws or sounds: the chart lettering, journal and office art,
 // and the models for the camp, the turtle, the cabin and the wreck. The shell
 // keeps them out of its startup gate and streams them once the voyage's own
 // files are in the document; each consumer awaits its copy, or keeps its
@@ -19,7 +19,10 @@ const onDemandPrefixes = [
   'assets/ui/cargo-plates', 'assets/ui/mail-boat', 'assets/camp/', 'assets/wildlife/', 'assets/vessels/cabin-',
   'assets/archaeology/'
 ];
-function isOnDemand(url) { return onDemandPrefixes.some(prefix => url.startsWith(prefix)); }
+function isOnDemand(url) {
+  return /^assets\/fonts\/sail-chart(?:\.[a-f0-9]{16})?\.woff2$/.test(url) ||
+    onDemandPrefixes.some(prefix => url.startsWith(prefix));
+}
 
 function pageTemplate() {
   return read('page.html').replace(/<!-- include (views\/[\w-]+\.html) -->/g,
@@ -42,7 +45,7 @@ function runtimeAssets(program, assetURL) {
 // pine mist and flying fish. Anything else the frame code names is left out of the bundle and stands in as a program that
 // says so when it is drawn (src/render/programs.js).
 const observerPrograms = ['boat', 'bow-sheets', 'breaking-wave-lips', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
-  'flying-fish', 'flying-fish-surface-rings', 'foredeck-spray', 'glow', 'island', 'island-depth', 'island-resolve', 'lightning-channel',
+  'flying-fish', 'flying-fish-surface-rings', 'foredeck-spray', 'glow', 'island', 'island-depth', 'island-resolve', 'lantern-fog', 'lightning-channel',
   'low-sea-mist', 'ocean', 'ocean-resolve', 'ocean-spectral-detail', 'offshore-air', 'pine-mist-sunlight', 'pts', 'rain',
   'released-crest-droplets', 'ripple-bake', 'sea-mist-depth-resolve', 'sea-surface-film', 'sky', 'sky-reflection', 'sky-upsample', 'up', 'vessel-shadow', 'windblown-sea-spray'];
 
