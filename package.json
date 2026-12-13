@@ -9,6 +9,8 @@
     "build:web": "node tools/build-game.cjs --web",
     "build:wiki": "node tools/build-website.cjs",
     "build:pages": "npm run build:web",
+    "story:desk": "node tools/story-desk/build.cjs",
+    "story:check": "node --test tools/story-desk/desk.test.cjs && node tools/story-desk/build.cjs --strict",
     "test": "node tools/run-all-smoke.cjs",
     "smoke:changed": "node tools/run-all-smoke.cjs --changed",
     "release:verify": "node tools/release-verify.cjs",

@@ -1,0 +1,159 @@
+{
+  "title": "序章 · 雨中的灯塔",
+  "entry": "wake",
+  "scenes": {
+    "wake": "醒来",
+    "signal": "雨中的灯火",
+    "pier": "守灯人",
+    "hearth": "炉边",
+    "remembered": "回答 · 记忆",
+    "followed": "回答 · 灯火",
+    "warmth": "炉边 · 汇合",
+    "logbook": "值夜簿",
+    "dream": "梦",
+    "morning": "雨过天晴",
+    "departure": "孤帆远航"
+  },
+  "facts": {
+    "cape_arrival": "抵达灯岬",
+    "cape_moored": "亲手系缆",
+    "log_wrong_light": "读到日志上的湿墨",
+    "cape_departure": "解缆并驶出灯岬",
+    "prologue_complete": "完整标题落幕"
+  },
+  "claims": {
+    "amos_ribs_old_way": "阿莫斯谈及船肋的做法",
+    "ruth_stranded": "阿莫斯提到露丝滞留对岸"
+  },
+  "tasks": [
+    {
+      "id": "berth",
+      "title": "循灯靠岸",
+      "scene": "signal",
+      "goals": [
+        "cape_arrival",
+        "cape_moored"
+      ]
+    },
+    {
+      "id": "ribs",
+      "title": "听阿莫斯谈船肋",
+      "scene": "warmth",
+      "after": [
+        "berth"
+      ],
+      "goals": [
+        "amos_ribs_old_way"
+      ]
+    },
+    {
+      "id": "ink",
+      "title": "醒来翻看日志",
+      "scene": "dream",
+      "after": [
+        "ribs"
+      ],
+      "goals": [
+        "log_wrong_light"
+      ]
+    },
+    {
+      "id": "message",
+      "title": "得知露丝近况",
+      "scene": "morning",
+      "after": [
+        "ink"
+      ],
+      "goals": [
+        "ruth_stranded"
+      ]
+    },
+    {
+      "id": "sail",
+      "title": "离开灯岬",
+      "scene": "departure",
+      "after": [
+        "message"
+      ],
+      "goals": [
+        "cape_departure",
+        "prologue_complete"
+      ]
+    }
+  ],
+  "clues": [
+    {
+      "setup": "ribs",
+      "payoff": "《那块船肋》",
+      "note": "船肋的做法"
+    },
+    {
+      "setup": "wrong",
+      "payoff": "船志与梦游信",
+      "note": "日志上的笔迹"
+    },
+    {
+      "setup": "ruth",
+      "payoff": "送灯回家",
+      "note": "透镜与小艇"
+    }
+  ],
+  "assets": [
+    {
+      "at": "wake",
+      "name": "雨中握舵",
+      "type": "像素",
+      "status": "占位"
+    },
+    {
+      "at": "signal",
+      "name": "雨中的灯塔",
+      "type": "镜头",
+      "status": "占位"
+    },
+    {
+      "at": "pier",
+      "name": "阿莫斯哼唱",
+      "type": "音效",
+      "status": "占位"
+    },
+    {
+      "at": "hearth",
+      "name": "小屋",
+      "type": "像素",
+      "status": "占位"
+    },
+    {
+      "at": "logbook",
+      "name": "值夜簿",
+      "type": "像素",
+      "status": "占位"
+    },
+    {
+      "at": "dream",
+      "name": "船尾三盏灯",
+      "type": "像素",
+      "status": "占位"
+    },
+    {
+      "at": "departure",
+      "name": "孤帆远航",
+      "type": "音乐",
+      "status": "占位"
+    }
+  ],
+  "routes": [
+    {
+      "choices": [
+        "memory"
+      ],
+      "end": "prologue_complete"
+    },
+    {
+      "choices": [
+        "follow"
+      ],
+      "end": "prologue_complete"
+    }
+  ]
+}
