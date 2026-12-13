@@ -132,7 +132,16 @@ async function checkBrowser(glsl) {
   } finally { await browser.close(); }
 }
 
-module.exports = {translate};
+// Everything the check's result depends on that lives in the repository: the WGSL tree (modules, index.js and the
+// `//!include` parts, which resolve inside it), the code that stages, minifies, translates, reflects and launches,
+// the pinned naga, the Playwright version in the lockfile, and the gate itself. Chrome comes from the machine, so every
+// release/next push and release cut runs the check whatever changed.
+const inputs = ['src/shaders/wgsl/', 'tools/wgsl-glsl.cjs', 'tools/wgsl-sources.cjs', 'tools/minify-wgsl.cjs',
+  'src/render/wgsl-reflect.js', 'tools/browser.cjs', '.github/actions/naga/', 'package.json', 'package-lock.json',
+  'tools/check.cjs', '.github/workflows/check.yml'];
+const affectsGlsl = files => files.some(file => inputs.some(input => input.endsWith('/') ? file.startsWith(input) : file === input));
+
+module.exports = {translate, affectsGlsl};
 
 if (require.main === module) (async () => {
   const dir = path.join(__dirname, '../src/shaders/wgsl'), glsl = translate(dir);

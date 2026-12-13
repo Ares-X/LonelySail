@@ -348,9 +348,11 @@ const PassagePilot = {
     if(Math.abs(target)<this.helmReach) target=Math.sign(target || current || 1)*this.helmReach;
     const drift=clamp(Math.atan2(this.slip,Math.max(.7,this.headway)),-.16,.16);
     let error=angWrap(target-current-drift);
-    // An unladen hull can wear through the lee. With a tow the long turn can
-    // stall broadside as the sail and rudder balance; take the shorter turn.
-    if(!towing && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
+    // A square rig changes tack by wearing through the lee; a fore-and-aft rig tacks
+    // through the wind, as the hand helm does. Wearing carries the hull a turning circle
+    // to leeward, lost ground off a lee shore or when beating up to a harbour gate (#787).
+    // With a tow the long turn can stall broadside as the sail and rudder balance.
+    if(Boat.ship.squareRig && !towing && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
     input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
     const keep=Math.min(this.sail,reefedArea(Boat.aws));
