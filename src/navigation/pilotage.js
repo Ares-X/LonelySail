@@ -8,7 +8,7 @@ import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, courseTo, helmRoom, passageRoom } from './chart.js';
+import { Chart, helmRoom, passageRoom } from './chart.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { input, keyHelm, keyHalyard } from '../input/helm.js';
@@ -300,7 +300,8 @@ const PassagePilot = {
         }
       }
       if (Chart.approachFromSea && this.target.kind==='harbour') {
-        const range=courseTo(this.target,x,z).range, watch=this.approachWatch;
+        // A fairway can lead past the quay to its gate; measure what remains of the route.
+        const range=p.nav.range, watch=this.approachWatch;
         if ((!watch && range<1100) || (watch && range<watch.range-90)) {
           this.approachWatch={range,distance:S.dist};
         } else if (watch && S.dist-watch.distance>2400 && !document.querySelector('dialog[open]:not(#chart)')) {
