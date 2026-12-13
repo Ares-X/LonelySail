@@ -45,6 +45,14 @@ export const fishBodySilhouette={
             [-.27288,.014],[-.30144,.005],[-.33,-.004]]],
     ],
   },
+  // Greenfin filefish: exposed first spine followed by opposing soft fins.
+  filefish:{
+    medianFins:[
+      [1,.248,[[.252,-.004],[.245,.029],[.232,.092],[.222,.117],[.218,.107],[.227,.049],[.235,-.004]]],
+      [1,-.134,[[-.006,-.004],[-.030,.058],[-.058,.101],[-.093,.105],[-.168,.070],[-.233,.030],[-.287,-.004]]],
+      [-1,-.120,[[-.012,-.004],[-.039,.059],[-.070,.101],[-.101,.105],[-.153,.076],[-.202,.034],[-.248,-.004]]],
+    ],
+  },
   // Pacific chub-mackerel: the two narrow aft rings and only median fins.
   mackerel:{
     rearGirth:[.90,.94],
