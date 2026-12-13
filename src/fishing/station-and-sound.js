@@ -143,7 +143,7 @@ const FishingStation = {
       const top=Math.atan2(tip[1]-eye[1],Math.hypot(tip[0]-eye[0],tip[2]-eye[2]))-.37*fov;
       focus[1]=eye[1]+reach*Math.tan(looking+clamp(top-looking,0,.31)*raised);
     }
-    if (Activity.fishing === 'ready' && FishingVisual.departing) {
+    if (Activity.fishing === 'ready' && !Fishing.held && !Fishing.pendingCast && FishingVisual.departing) {
       const follow = 1 - smooth(.65, 1.9, S.t - FishingVisual.departing.at);
       if (follow > 0) {
         const release = FishingVisual.trophyCamera(FishingVisual.freeSwimmer());
