@@ -281,7 +281,8 @@ const FishGuide = {
     const sea=Fishing.location(), here=sea.id, conditions=fishingConditions();
     // Checkbox changes can rebuild while the modal has paused the voyage HUD.
     if (visible) this.syncSite(spot,summary ?? fishingConditionSummary(sea,conditions));
-    const bedKind=bed && (!exposed && Fishing.canReachBed(point,bed)?bed.kind:'deep');
+    const reachable=bed && !exposed && Fishing.canReachBed(point,bed);
+    const bedKind=bed && (reachable?bed.kind:'deep');
     const openAt=(f,g)=>Fishing.biteWeight(f,g,conditions,null,0,0,'',undefined,undefined,bedKind)>0;
     waters.disabled=now;
     if (now) waters.value=here;
@@ -297,7 +298,11 @@ const FishGuide = {
       (caught[0] || missing.find(f=>f.grounds[here] && openAt(f,here)) || missing[0]);
     byId('fish-guide-progress').textContent='已收录 '+Object.keys(Fishing.records).length+' / '+Fishing.species.length+' 种';
     byId('fish-tally').textContent=ground || rarity || status || query ? '已获 '+caught.length+' / '+kept.length : '';
-    byId('fish-empty').hidden=kept.length>0 || floatDry;
+    const noMatch=!kept.length && !floatDry;
+    const bottomShort=noMatch && now && spot.aiming && !empty && !status && !rarity && !query &&
+      bed && bed.kind!=='deep' && bed.kind!=='dry' && !reachable;
+    byId('fish-bottom-short').hidden=!bottomShort;
+    byId('fish-empty').hidden=!noMatch || !!bottomShort;
     const rows=document.createDocumentFragment();
     for (const f of [...caught,...missing]) {
       const record=Fishing.records[f.id], row=document.createElement('li'), btn=document.createElement('button');
