@@ -165,7 +165,8 @@ const CampShore = {
     if (!this.active) return false;
     if (document.querySelector('dialog[open]') || e.target.closest?.('select,input,textarea')) return true;
     if (['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'].includes(e.code)) {
-      this.held.add(e.code); e.preventDefault();
+      if (!e.repeat) this.held.add(e.code);
+      e.preventDefault();
     }
     if (e.code==='Escape' && !e.repeat) { e.preventDefault(); this.returnToBoat(); }
     return true;
