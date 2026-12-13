@@ -255,16 +255,18 @@ const Schools = {
       if (s.t>s.life || range>2500) { this.list.splice(i,1); continue; }
       if (!s.species || s.k<=.06) continue;
       const survey=Fishing.shoals.find(near=>near.source===s);
-      if (survey) {
-        // The rod owns the shoulder contacts, not the roaming group's feeding window.
-        const track=this.surfaceTracks.get(survey);
-        this.feedingSigns(s,W,range,track?.time===S.t ? track.contacts : 0);
-        continue;
+      const track=survey && this.surfaceTracks.get(survey);
+      const sampled=track?.time===S.t;
+      let contacts=sampled?track.contacts:0;
+      // During flight and on touchdown the rod has not yet sampled this visible group.
+      const casting=Fishing.phase==='cast' || Fishing.phase==='wait' && Fishing.age===0;
+      if (!survey || (!sampled && casting)) {
+        // Near the boat, actual fins and bodies generate the short contacts.
+        // Mid-distance shoals leave wider swirls without simulating every fin.
+        const nearView=range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48;
+        if (nearView) contacts=survey ? this.waterContacts(survey,dt,true,survey,true) :
+          this.waterContacts(s,dt,false,this.visiblePose(s,false));
       }
-      // Near the boat, actual fins and bodies generate the short contacts.
-      // Mid-distance shoals leave a few wider swirls without simulating every fin.
-      const nearView=range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48;
-      const contacts=nearView ? this.waterContacts(s,dt,false,this.visiblePose(s,false)) : 0;
       this.feedingSigns(s,W,range,contacts);
     }
   },
@@ -294,7 +296,7 @@ const Schools = {
     }
   },
   surfaceTracks:new WeakMap(),
-  waterContacts(s,dt,angling,shown=s) {
+  waterContacts(s,dt,angling,shown=s,ambient=!angling) {
     if(dt<=0 || !s.species) return 0;
     let track=this.surfaceTracks.get(s);
     // Opening the tackle, changing school owners and unpausing start with a
@@ -331,8 +333,8 @@ const Schools = {
         contacts|=1<<i;
         if(entry && speed>.12) {
           const effort=clamp(speed,.12,1.4);
-          // Only the roaming school can be enabled by the camera: keep its spray off the voyage RNG.
-          const sprayRandom=angling?undefined:mulberry32(Math.floor(s.seed*0x10000000)^Math.imul(i+1,0x9e3779b1)^Math.round(S.t*1000));
+          // Ambient contacts can be enabled by the camera: keep their spray off the voyage RNG.
+          const sprayRandom=ambient?mulberry32(Math.floor(s.seed*0x10000000)^Math.imul(i+1,0x9e3779b1)^Math.round(S.t*1000)):undefined;
           splash(hitX,hitZ,2+Math.ceil(effort*2),.28+.67*effort,
             .08+.16*length,.26+.12*effort,.026+.036*effort,s.source||s,sprayRandom);
         }
