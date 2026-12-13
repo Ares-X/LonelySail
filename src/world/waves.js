@@ -8,6 +8,7 @@ import {
   STORM_WAVE_WIDTH
 } from '../shaders/ocean.js';
 import { SeaRisk, Weather, ihash } from './weather.js';
+import { readStormCrest } from './crest-lookout.js';
 import { Islands, SleeperPassage } from './coastlines.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { S } from '../voyage/state.js';
@@ -236,15 +237,6 @@ const Waves = {
     }
     return y;
   },
-  readStormCrest(result,found,id,dx,dz,crest,reach,speed,height) {
-    const seconds=Math.max(0,crest-reach)/Math.max(.8,speed);
-    const impact=crest>=-2 && crest<=reach;
-    if (crest<-2 || seconds>13) return found;
-    if (found && result.impact && (!impact || result.height>=height)) return true;
-    if (found && !impact && result.seconds<=seconds) return true;
-    Object.assign(result,{id,bearing:Math.atan2(-dx,-dz),seconds,height,impact});
-    return true;
-  },
   stormEncounter(result) {
     const x=Boat.x,z=Boat.z, fwdX=Math.sin(Boat.heading), fwdZ=Math.cos(Boat.heading);
     const vx=fwdX*Boat.u+fwdZ*Boat.v,vz=fwdZ*Boat.u-fwdX*Boat.v;
@@ -257,7 +249,7 @@ const Waves = {
       const crest=phase-cycle*STORM_WAVE_SPACING;
       const reach=.39*Boat.ship.length*Math.abs(dx*fwdX+dz*fwdZ)+2;
       const id='swell:'+this.stormSwellKey+':'+i+':'+(this.stormSwellCycles[i]+cycle);
-      found=this.readStormCrest(result,found,id,dx,dz,crest,reach,speed,height);
+      found=readStormCrest(result,found,id,dx,dz,crest,reach,speed,height);
     }
     if (!this.passageWater[2] || SeaRisk.current?.level!==4) return found ? result : null;
     for (let i=0;i<PASSAGE_FRONTS;i++) {
@@ -270,7 +262,7 @@ const Waves = {
       const crest=distance-packet[k+2],speed=PASSAGE_WAVE_SPEED-dx*vx-dz*vz;
       const reach=.39*Boat.ship.length*Math.abs(dx*fwdX+dz*fwdZ)+3;
       const id='abyss:'+this.passageCrestIds[i];
-      found=this.readStormCrest(result,found,id,dx,dz,crest,reach,speed,height);
+      found=readStormCrest(result,found,id,dx,dz,crest,reach,speed,height);
     }
     return found ? result : null;
   },

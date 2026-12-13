@@ -6,6 +6,8 @@ const {open, installMigration, settle, finishCoastWork, digest, fetchGrab, compa
 const {captureSeed, scenarios} = require('../performance-scenes.cjs');
 const root = path.resolve(__dirname, '../..'), size = [1280, 720];
 const quality = {high:1, low:.7};
+// Frames whose weather is set by name with the game's own initializer: the route has no such preset of its own.
+const namedWeather = new Set(['working-harbour', 'prologue-fog', 'prologue-dawn']);
 // The names and predicates here describe the frame we compare, not just a route URL.
 const matrix = [
   ['offshore-day',     '11',              14.3,  'high', '晴朗'],
@@ -20,6 +22,9 @@ const matrix = [
   ['still-reflection', 'calm',             6.52, 'high', '无风'],
   ['prologue-start',   'prologue',        21,    'high', '大雨', 'rain'],
   ['prologue-arrival', 'prologue-arrival',21,    'high', '小雨', 'harbour', 'rain'],
+  // The prologue's fog and dawn (#742) on the same route; the route itself only offers its rain night.
+  ['prologue-fog',     'prologue',        21,    'high', '雾中长涌', 'low sea mist'],
+  ['prologue-dawn',    'prologue',         6,    'high', '晨间薄雾'],
   ['temple-silt',      '19',              12.6,  'high', '晴朗', 'water column', 'marine snow'],
   ['calm-low',         'calm',             6.52, 'low',  '无风'],
   ['rainstorm-low',    'storm-night',     23,    'low',  '暴雨', 'rain', 'low sea mist']
@@ -79,16 +84,16 @@ function buildRevision(parent, sha, checkouts) {
 }
 
 async function freeze(page, row) {
-  await page.evaluate(({id,hour,weather}) => {
+  await page.evaluate(({hour,weather,named}) => {
     const {Weather, OVR} = sailQA;
     Weather.hour=hour; Weather.hourTgt=null; Weather.paused=true;
-    if (id==='working-harbour') {
+    if (named) {
       // This is the normal game weather initializer; the practice route has no rotating preview.
       const preset=OVR.find(item=>item.name===weather);
-      if (!preset) throw Error('Harbour weather preset is unavailable');
+      if (!preset) throw Error('Weather preset '+weather+' is unavailable');
       Weather.init(preset);
     }
-  }, row);
+  }, {...row, named:namedWeather.has(row.id)});
   await page.evaluate(finishCoastWork);
   // Do not mistake repeated stale frames behind a paused menu for a settled scene.
   const before=await page.evaluate(()=>sailQA.S.simT);
@@ -270,7 +275,7 @@ async function main(args) {
   }
 }
 function selfTest() {
-  assert(matrix.length>=12&&matrix.length<=16);
+  assert(matrix.length>=12&&matrix.length<=18);
   assert.equal(new Set(matrix.map(row=>row.id)).size,matrix.length);
   assert(matrix.every(row=>scenarios[row.route.replace(/-night$/,'')]&&!row.id.includes('/')));
   assert.deepEqual(new Set(matrix.map(row=>row.tier)),new Set(Object.keys(quality)));
@@ -335,6 +340,6 @@ function selfTest() {
       }
     }
   }
-  console.log('Golden Scenes CPU self-test passed (15 route, clock, tier, native-draw and exact RGBA gates). No GPU frames claimed.');
+  console.log('Golden Scenes CPU self-test passed ('+matrix.length+' route, clock, tier, native-draw and exact RGBA gates). No GPU frames claimed.');
 }
 main(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});
