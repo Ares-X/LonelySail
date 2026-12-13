@@ -475,7 +475,7 @@ const FishingVisual = {
         const a=j/n,c=(j+1)/n,r=root(a),next=root(c),first=top(a),end=top(c),rib=mix3(first,end,.12);
         b.tri(r,first,rib,rayColor,2);b.tri(r,rib,end,web,2);b.tri(r,end,next,web,2);
       }
-    }else if(shape==='swordfish'||shape==='pike'||shape==='needle'){
+    }else if(shape==='swordfish'||(shape==='pike'&&!medianFins)||shape==='needle'){
       const front=shape==='swordfish'?.20:shape==='pike'?.06:-.20;
       const high=shape==='swordfish'?.18:shape==='needle'?.042:.065;
       fin(dorsal(front-.03,-.016),[dorsal(front+.044,0),dorsal(front+.012,high*.59),
