@@ -74,6 +74,16 @@ export const fishBodySilhouette={
             [-.249,.024],[-.273,.014],[-.291,.006],[-.305,-.004]]],
     ],
   },
+  // Japanese silver-biddy: a tall front crest, a joined soft rear and a low anal.
+  'japanese-silver-biddy':{
+    medianFins:[
+      [1,.006,[[.263,-.004],[.231,.020],[.200,.107],[.164,.088],[.095,.060],
+            [.020,.036],[-.038,.023],[-.081,.041],[-.136,.043],
+            [-.201,.031],[-.264,.014],[-.316,-.004]]],
+      [-1,-.153,[[-.046,-.004],[-.071,.010],[-.098,.042],[-.126,.048],
+            [-.168,.044],[-.214,.032],[-.269,.016],[-.305,-.004]]],
+    ],
+  },
   // Gizzard shad: a fuller shoulder, one soft dorsal and a low single anal fin.
   // Its fine trailing ray stays on the existing landing mesh.
   'gizzard-shad':{
