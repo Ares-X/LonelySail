@@ -255,6 +255,8 @@ function onHelmKeyDown(e) {
   if (byId('fish-book').open || byId('galley').open) return;
   if (PortOffice.panel.open && byId('chart').open && k !== 'g') return;
   const towing=Fishing.towingHelm && helmKeys.has(e.code);
+  // A repeat may continue the towing order, but must not start one from the rod controls.
+  if (towing && e.repeat && !trollingShortcuts.has(e.code)) { e.preventDefault(); return; }
   if (Activity.fishing !== 'off' && !towing) {
     if (document.querySelector('dialog[open]')) return;
     if (['fish-range','fish-drag'].includes(e.target.id) && e.code.startsWith('Arrow')) return;

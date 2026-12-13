@@ -88,7 +88,7 @@ import {sceneCatalog,sceneOrigin} from './src/world/vantage-scenes.js';
 import {boardVoyage} from './src/startup/aboard.js';
 import {S,setUnderway,presentFirstFrame} from './src/voyage/state.js';
 import {Ledger} from './src/storage/ledger.js';
-import {installHelmInput,keyHelm} from './src/input/helm.js';
+import {installHelmInput,keyHalyard,keyHelm} from './src/input/helm.js';
 import {fishingBedAt} from './src/fishing/grounds-and-gear.js';
 import {Cam} from './src/voyage/camera.js';
 import {rebaseVoyage} from './src/voyage/simulation.js';
@@ -99,7 +99,7 @@ import {Snd} from './src/audio/soundscape.js';
 
 const dt=1/60, ship=FLEET[0];
 const check=(c,m)=>{if(!c)throw Error(m)};
-const hold=(kind,code)=>globalThis.testKey(kind,code);
+const hold=(kind,code,repeat=false)=>globalThis.testKey(kind,code,repeat);
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const XY=p=>[p.x,p.z];
 const sample=(k)=>{
@@ -123,6 +123,7 @@ function step() {
  advanceSeaState(dt,Weather.cur,Weather.windBearing(Weather.cur.storm),Weather.absX(),Weather.absZ());
  Waves.update(S.simT);Sky.sampleSun(Weather.cur,Weather.hour);
  input.steer=keyHelm.sample(dt);
+ input.sail=keyHalyard.sample(dt);
  updateBoat(Boat,dt,input,Weather.cur,S.gust,dt);
  Fishing.update(dt);
  FishingRodMotion.step(dt);
@@ -186,10 +187,32 @@ export async function run(c) {
    if(c.revert){gear('fish-method-lure').onclick();check(!Fishing.trollSelected,'ordinary lure click opts out');}
  }
  check(Fishing.baitFits(Fishing.bait,Fishing.method),'bait is legal for actual method');
+ const aim=()=>[FishingStation.aim,Fishing.castRange];
+ const ready=c.prepareKey && aim();
+ if(c.prepareKey)hold('keydown',c.prepareKey);
+ const adjusted=c.prepareKey && aim();
  const origin=XY(FishingStation.origin),land=XY(Fishing.castPoint());
  check(Fishing.overWater({x:land[0],z:land[1]}),'cast preview must be wet');
  hold('keydown','Space');hold('keyup','Space');await Promise.resolve();await Promise.resolve();await Promise.resolve();
  check(Fishing.phase==='cast','normal Space release must cast');
+ if(c.prepareKey){
+   const key=c.prepareKey;
+   check(Fishing.towingHelm,'actual outgoing cast owns the helm');
+   const read=()=>({phase:Fishing.phase,command:[input.steer,input.sail],rudder:Boat.rudder,area:Boat.area});
+   const repeat=()=>hold('keydown',key,true);
+   const before=read();
+   repeat();step();const cast=read();
+   for(let k=0;k<120 && Fishing.phase==='cast';k++)step();
+   check(Fishing.phase==='retrieve' && Fishing.towingHelm && Fishing.overWater(Fishing.target),'first real wet retrieve');
+   repeat();step();const retrieve=read();
+   hold('keyup',key);hold('keydown',key);step();const acquired=read();
+   repeat();step();const retained=read();
+   hold('keydown','KeyF');hold('keyup','KeyF');
+   repeat();step();const exited=read();
+   hold('keyup',key);hold('keydown',key);step();const reclaimed=read();
+   hold('keyup',key);
+   return {ready,adjusted,before,cast,retrieve,acquired,retained,exited,reclaimed};
+ }
  let entry=null, firstSteer=null, steering=null, tracks=[], firstHolding=null, afterWind=null, final=null,rebase=null;
  for(let k=1;k<=740;k++){
    step();
@@ -259,8 +282,8 @@ async function run(q, raw={}, names=new Map()){
   env.Option=class {constructor(text,value){this.text=text;this.value=value;}};
   env.document.querySelector=()=>null;
   env.addEventListener=(name,cb)=>listeners.set(name,cb);
-  env.testKey=(kind,code)=>listeners.get(kind)({code,key:code==='Space'?' ':code.slice(3).toLowerCase(),
-    repeat:false,target:{closest(){return null;},id:''},preventDefault(){},stopPropagation(){}});
+  env.testKey=(kind,code,repeat)=>listeners.get(kind)({code,key:code==='Space'?' ':code.startsWith('Key')?code.slice(3).toLowerCase():code,
+    repeat,target:{closest(){return null;},id:''},preventDefault(){},stopPropagation(){}});
   env.history={state:null};
   env.testLedgers=names;
   env.STORY_CONTENT=JSON.parse(source('content/story/world.json'));
@@ -374,4 +397,18 @@ test('trial eligibility, opt-out, slack/reverse and high-speed physical tow with
    assert.deepEqual([state.travel,state.drive],[0,0]);
  }
  assert.deepEqual(pure.trollMotion(1/60,3,2,15,12),{travel:.05,drive:0,reason:'fast'});
+});
+
+test('a held aim or range key cannot recapture helm until released and pressed again',async()=>{
+ const keys=['ArrowRight','ArrowUp'];
+ const arms=await Promise.all(keys.map(prepareKey=>run(preview,{trial:true,prepareKey})));
+ assert.deepEqual(arms.map(r=>[r.adjusted[0]!==r.ready[0],r.adjusted[1]!==r.ready[1]]),[[true,false],[false,true]]);
+ assert.deepEqual(arms.map(r=>[r.cast.phase,r.retrieve.phase,r.exited.phase]),
+   [['cast','retrieve','off'],['cast','retrieve','off']]);
+ assert.deepEqual(arms.map(r=>[r.cast.command,r.retrieve.command,r.exited.command]),
+   arms.map(()=>[[0,0],[0,0],[0,0]]));
+ for(const [i,r] of arms.entries()){
+   const sign=i===0?-1:1;
+   for(const p of [r.acquired,r.retained,r.reclaimed])assert.equal(Math.sign(p.command[i]),sign,keys[i]);
+ }
 });
