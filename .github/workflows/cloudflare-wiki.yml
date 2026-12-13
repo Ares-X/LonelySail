@@ -70,12 +70,10 @@ jobs:
           DEPLOYMENT_URL: ${{ steps.pages.outputs.deployment-url }}
         run: |
           [[ "$DEPLOYMENT_URL" == https://*.lonelysail-wiki.pages.dev ]]
-          for lang in "" "en/" "ja/"; do
-            for path in "" "guide/" "lore/" "journal/" "changelog/" "roadmap/" "ost/"; do
-              curl -fsSL --retry 4 --retry-all-errors "$DEPLOYMENT_URL/$lang$path" | cmp "dist-wiki/$lang${path}index.html" -
-            done
+          find dist-wiki -name index.html | while read -r page; do
+            path="${page#dist-wiki/}"
+            curl -fsSL --retry 4 --retry-all-errors "$DEPLOYMENT_URL/${path%index.html}" | cmp "$page" -
           done
-          curl -fsSL --retry 4 --retry-all-errors "$DEPLOYMENT_URL/observer/" | cmp dist-wiki/observer/index.html -
           for bundle in dist-wiki/assets/website/observer.*.js; do
             curl -fsSL --retry 4 --retry-all-errors "$DEPLOYMENT_URL/${bundle#dist-wiki/}" | cmp "$bundle" -
           done
