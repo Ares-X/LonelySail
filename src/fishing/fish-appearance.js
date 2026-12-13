@@ -17,7 +17,7 @@ export const sparidPaint={
 export const gurnardPectoral={
   gurnard:{root:'#844c41',web:'#a96554',lower:'#c2a18a',stockFan:true},
   'grey-gurnard':{root:'#625d50',web:'#746f62',lower:'#9c927c',stockFan:true},
-  'bartail-flathead':{root:'#685b42',web:'#806747',lower:'#b19468',stockFan:true},
+  'bartail-flathead':{root:'#685b42',web:'#806747',lower:'#b19468',stockFan:true,freeRays:0},
   'shorthorn-sculpin':{root:'#56483a',web:'#74634b',lower:'#a28b65',stockFan:true,freeRays:0},
 };
 
