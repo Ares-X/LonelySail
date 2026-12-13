@@ -442,25 +442,17 @@ fn stoneHash(p_3: ptr<function, vec2<f32>>) -> f32 {
 }
 
 fn stoneNoise(p_4: ptr<function, vec2<f32>>) -> f32 {
-    var cell_1: vec2<f32>;
-    var t: vec2<f32>;
-    var stoneHashP: vec2<f32>;
-    var stoneHashP2: vec2<f32>;
-    var stoneHashP3: vec2<f32>;
-    var stoneHashP4: vec2<f32>;
-    cell_1 = floor(*p_4);
-    t = fract(*p_4);
-    t = t * t * (vec2(3f) - t * 2f);
-    stoneHashP = cell_1;
-    let stoneHashSample = stoneHash(&stoneHashP);
-    stoneHashP2 = cell_1 + vec2<f32>(1f, 0f);
-    let stoneHashSample2 = stoneHash(&stoneHashP2);
-    let t0uValue = t.x;
-    stoneHashP3 = cell_1 + vec2<f32>(0f, 1f);
-    let stoneHashSample3 = stoneHash(&stoneHashP3);
-    stoneHashP4 = cell_1 + vec2(1f);
-    let stoneHashSample4 = stoneHash(&stoneHashP4);
-    return mix(mix(stoneHashSample, stoneHashSample2, t0uValue), mix(stoneHashSample3, stoneHashSample4, t.x), t.y);
+    let i = floor(*p_4);
+    let f = fract(*p_4);
+    let u = f * f * (vec2(3f) - f * 2f);
+    // The corners in one loop, x fastest: one hash call site instead of four or eight, since a GPU compiler inlines
+    // every call and this noise is inlined dozens of times (#611).
+    var h = vec4(0f);
+    for (var k = 0u; k < 4u; k++) {
+        var corner = i + vec2(f32(k & 1u), f32(k >> 1u));
+        h = vec4(h.yzw, stoneHash(&corner));
+    }
+    return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
 
 // Beds cross the crown, vault and low shelves at the same elevation.

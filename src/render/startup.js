@@ -16,7 +16,7 @@ import { bowSheetMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vess
 import { showerFBO } from './static-targets.js';
 import { islandAttributes, reliefInstances } from '../world/coastlines.js';
 
-let pipelinesReady=false, sleeperReady=false;
+let pipelinesReady=false, sleeperReady=false, templeReady=false;
 // Every pipeline of one tier's frame: with the scene drawn into a multisampled target (the high and medium tiers), or
 // without (the low tier and the safe mode, which draw every program into the single-sample target). Another combination
 // of program, target and state compiles when it is first drawn.
@@ -46,7 +46,7 @@ function startupPipelines(multisampled) {
     ...[...vessels,rig].map(mesh=>[PR.boat,scene,mesh,State.opaque]),
     ...terrain.flatMap(([mesh,shade,depth])=>[[PR.isl,scene,mesh,shade],[PR.islDepth,scene,mesh,depth],[PR.islResolve,sceneSamples,mesh,shade]]),
     // The sea's depth alone: before its colour in a single-sample scene, and in the shaded image beneath a smaller sea image.
-    ...(PR.oceanDepth ? [[PR.oceanDepth,scene,sea,State.depthOnly]] : []), [PR.ocean,scene,sea,PR.oceanDepth && !multisampled ? State.depthEqual : State.opaque],
+    ...(PR.oceanDepth ? [[PR.oceanDepth,scene,sea,State.depthOnly]] : []), oceanPipeline(PR.ocean,multisampled),
     [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind], [PR.sky,image,fullscreen,State.overlay], [PR.skyUpsample,sceneSamples,fullscreen,State.behind], [PR.sky,sceneSamples,fullscreen,State.skySharp],
     [PR.reflection,image,fullscreen,State.overlay], [PR.bright,image,fullscreen,State.overlay], [PR.down,image,fullscreen,State.overlay],
     [PR.up,image,fullscreen,State.additive], [PR.comp,canvasTarget,fullscreen,State.overlay],
@@ -87,6 +87,14 @@ function startupPipelines(multisampled) {
   ];
   return pipelines.filter(([program])=>!program.absent);
 }
+// The sea's colour pipeline of one tier, for the open sea (PR.ocean) or the reef temple's (PR.oceanTemple).
+function oceanPipeline(P,multisampled) {
+  return [P,targetFormat([COLOR_FORMAT],DEPTH_FORMAT),vertexLayout([{loc:0,size:3}]),PR.oceanDepth && !multisampled ? State.depthEqual : State.opaque];
+}
+// The sea near the reef temple adds its trench to the open sea's shader, which under WebGL2 on Windows took FXC longer
+// than the 89 s a cold start may (#611). Nothing near the start of a voyage shows it, so it compiles after the first frame,
+// for both tiers, and drawOceanSurface draws the open sea until `templeReady`.
+const templePipelines=multisampled=>PR.oceanTemple.absent ? [] : [oceanPipeline(PR.oceanTemple,multisampled)];
 // The sleeper's three pipelines take 10 to 14 s each to compile with a cold shader cache (370 KB of fragment WGSL), ten
 // times the other hundred together, so the first frame does not wait for them: they compile after it, for the tier it
 // draws and for the other, and drawVeils skips the sleeper until `sleeperReady` (its mirror and the low tier draw single-sample).
@@ -131,6 +139,10 @@ function startRenderer(onReady) {
     pipelinesReady=true;
     onReady();
     if(!RT.skipMSAA) tierPipelines.prepare(!multisampled);
+    const temple=[...templePipelines(multisampled),...(RT.skipMSAA ? [] : templePipelines(!multisampled))];
+    preparePipelines(temple).then(()=>{ templeReady=true; },error=>{
+      if (!runtimeHalted) console.error(error);
+    });
     const sleeper=[...sleeperPipelines(multisampled),...(RT.skipMSAA ? [] : sleeperPipelines(!multisampled))];
     preparePipelines(sleeper).then(()=>{ sleeperReady=true; },error=>{
       if (!runtimeHalted) console.error(error);
@@ -143,4 +155,4 @@ function startRenderer(onReady) {
   });
 }
 
-export { pipelinesReady, sleeperReady, startRenderer };
+export { pipelinesReady, sleeperReady, startRenderer, templeReady };

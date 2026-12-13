@@ -200,6 +200,13 @@ function program(wgsl, name, {present = false} = {}) {
   }
   return P;
 }
+// A program that draws with another `main…` fragment entry of P's module (tools/wgsl-glsl.cjs) and shares P's uniforms
+// and bindings: the uniform buffers are made by whichever of the two links first.
+function variant(P, name, entry) {
+  const frag = shaders.modules[`${shaders.programs[P.wgsl.id][1]}:${entry}`];
+  if (!frag) throw Error(`${name}: no GLSL for entry ${entry} of shader program ${P.wgsl.id}`);
+  return {...P, name, glsl:{...P.glsl, frag}, handle:null, shaders:null, linked:false};
+}
 // The GLSL interface block whose instance is `glslName`.
 const blockName = (P, glslName) => new RegExp(`uniform (\\w+) \\{ \\w+ ${glslName}; \\}`).exec(P.glsl.vert + P.glsl.frag)[1];
 function compile(P) {
@@ -225,7 +232,7 @@ function finishLink(P) {
     gl.uniform1i(gl.getUniformLocation(P.handle, place.glslName), place.unit);
   }
   // std140 rounds a block up to 16 bytes, where WGSL's rule leaves a lone f32 at 4: the buffer takes GL's size.
-  for (const block of P.blocks) {
+  for (const block of P.blocks) if (!block.buffer) {
     const size = gl.getActiveUniformBlockParameter(P.handle, gl.getUniformBlockIndex(P.handle, blockName(P, block.glslName)), gl.UNIFORM_BLOCK_DATA_SIZE);
     block.buffer = gl.createBuffer();
     gl.bindBuffer(gl.UNIFORM_BUFFER, block.buffer);
@@ -419,7 +426,7 @@ function destroyAfterSubmit(resource) { resource.destroy(); }
 return {
   beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames:false, canvasTarget, destroyAfterSubmit, draw, endOcclusion, endPass,
   generateMips, makeBuffer, makeIndex, makeMesh, makeTexture, preparePipelines, program, readPixels, resolveDepth, sampler, submitCommands, textureView,
-  timeNextFrame() { throw Error('WebGL2 has no GPU timestamps here'); }, updateBuffer, uploadImage, utilitiesReady:Promise.resolve(), watchAllocation,
-  withCommands, writeTexture
+  timeNextFrame() { throw Error('WebGL2 has no GPU timestamps here'); }, updateBuffer, uploadImage, utilitiesReady:Promise.resolve(), variant,
+  watchAllocation, withCommands, writeTexture
 };
 }
