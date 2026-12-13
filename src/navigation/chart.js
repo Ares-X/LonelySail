@@ -813,8 +813,10 @@ const Chart = {
     // as it closes the harbour. The plotted laylines and steering share that change.
     const inshore=this.approachFromSea && nav.range<harbourApproachRange && !Boat.ship.squareRig && Ledger.loaded &&
       Freight.cargoKg<=Boat.massKg*.01 && !HarbourContracts.towing;
-    p.helmReach=inshore ? 1 : Math.max(noGoAngle(Boat.ship)+.48,1.17);
+    // The helm holds the track the laylines are drawn on. A wider hold made a
+    // square rig sail below its own plan, losing over half its ground to windward.
     const angle=Math.max(noGoAngle(Boat.ship)+.22,inshore ? .99 : 1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
+    p.helmReach=angle;
     const offset=angWrap(leg.bearing*radiansPerDegree-wind);
     if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
       this.tacking=null;this.firstTack=null;p.mode='direct';p.aim=leg.bearing;return p;

@@ -1,6 +1,7 @@
 // Every hull can recover from lying head to wind and work to windward, steered
 // through the ordinary tiller input on a flat sea in a steady breeze. Fore-and-aft
-// rigs tack; square rigs wear.
+// rigs tack; square rigs wear. The passage pilot then beats toward a mark dead to
+// windward in open water and must hold the close-hauled track its laylines are drawn on.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
@@ -92,6 +93,35 @@ function trial(page) {
   });
 }
 
+// A mark three kilometres dead to windward: the first leg is longer than the run,
+// so the pilot holds one close-hauled course throughout.
+function pilotBeat(page) {
+  return page.evaluate(() => {
+    const {Boat, Waves, Weather, S, PassagePilot, Chart, angWrap} = sailQA;
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
+    Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 7; S.gust.k = 1; S.gust.dir = 0; };
+    Waves.setSea();
+    const eye = Math.PI;
+    Object.assign(Boat, {heading: eye + 1.3, u: 1.5, v: 0, yawRate: 0, area: 1, autoTrim: true});
+    PassagePilot.departureHeading = null;
+    const start = [Weather.absX(), Weather.absZ()];
+    if (!Chart.markSharedWaypoint(Math.round(start[0]), Math.round(start[1] - 3000))) return {error: 'mark'};
+    PassagePilot.start();
+    if (!PassagePilot.target) return {error: 'pilot'};
+    let from;
+    for (let i = 0; i < 450 * 30 && PassagePilot.target; i++) {
+      sailQA.step(1 / 30);
+      if (i === 150 * 30) from = [Weather.absX(), Weather.absZ()];
+    }
+    const dx = Weather.absX() - from[0], dz = from[1] - Weather.absZ();
+    // The chart draws the port layline at this bearing; the wind blows toward atan2(wx, -wz).
+    const plan = Chart.pilotage(), wind = Math.atan2(Boat.tw[0], -Boat.tw[1]);
+    return {ship: Boat.ship.id, steering: !!PassagePilot.target, mode: plan.mode,
+      laylineAngle: Math.abs(angWrap(plan.port * Math.PI / 180 - wind)), track: Math.atan2(Math.abs(dx), dz), vmg: dz / 300};
+  });
+}
+
 async function main() {
   const browser = await launchBrowser();
   const errors = [];
@@ -111,9 +141,17 @@ async function main() {
       assert.ok(r.firstLeg > .2, ship + ' makes ground to windward close-hauled: ' + JSON.stringify(summary));
       // Wearing gives back ground to leeward; only a tacking rig must gain it over the whole run.
       if (!r.squareRig) assert.ok(r.vmg > .2, ship + ' beats to windward: ' + JSON.stringify(summary));
+      await page.goto(url + '&scene=star-tide');
+      await waitForVoyageFrame(page);
+      await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
+      const pilot = await pilotBeat(page);
+      console.log(JSON.stringify(pilot));
+      assert.ok(pilot.steering && pilot.mode === 'tack' && Math.abs(pilot.track - pilot.laylineAngle) < .1,
+        ship + ' under the passage pilot holds its plotted close-hauled track: ' + JSON.stringify(pilot));
+      assert.ok(pilot.vmg > .3, ship + ' gains ground to windward under the pilot: ' + JSON.stringify(pilot));
     }
     assert.deepEqual(errors, []);
-    console.log('Every hull recovers from head to wind and works to windward, tacking or wearing');
+    console.log('Every hull recovers from head to wind and works to windward, tacking or wearing, by hand and under the passage pilot');
   } finally { await browser.close(); }
 }
 
