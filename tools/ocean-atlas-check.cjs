@@ -120,9 +120,31 @@ async function midnightAndNoon(page,id) {
   }
   // Use the same clock-speed control a player can use; never move the ship or assign the time.
   for(let i=0;i<5;i++) await page.keyboard.press(']');
-  return page.evaluate(()=>{
-    const {Weather,Sky,S,SeaRegions}=sailQA;
+  return page.evaluate(seamanship=>{
+    const {Weather,Sky,S,SeaRegions,Boat,VoyageSurvival,angWrap}=sailQA;
     let midnight,noon,elapsedHours=0;
+    // In the squall passage a hand keeps the watch as a player would: two seconds after the
+    // storm is first felt or a crest is called, reef to a scrap of canvas, keep the bow near
+    // the wind and turn it into each called crest. Correct handling must come through.
+    const start=S.simT,sighted=new Map(),warnings=[],held=new Set();
+    function hold(key,down){
+      if(held.has(key)===down) return;
+      dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{key,code:'Key'+key.toUpperCase(),bubbles:true}));
+      if(down) held.add(key); else held.delete(key);
+    }
+    function keepWatch(){
+      const t=S.simT-start, look=VoyageSurvival.lookout;
+      if(look && !look.impact && !sighted.has(look.id)){
+        sighted.set(look.id,t); warnings.push({seconds:look.seconds,height:look.height});
+      }
+      if(t<2) return;
+      const windFrom=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
+      let aim=windFrom+(angWrap(Boat.heading-windFrom)<0?-.15:.15);
+      if(look && !look.impact && t-sighted.get(look.id)>=2) aim=look.bearing;
+      // Going astern, the rudder turns the bow the other way.
+      const turn=(angWrap(aim-Boat.heading)-.9*Boat.yawRate)*(Boat.u-Boat.waterFlow[5]<0?-1:1);
+      hold('a',turn>.055); hold('d',turn<-.055); hold('s',Boat.area>.115);
+    }
     function observation() {
       const index=SeaRegions.weights.indexOf(Math.max(...SeaRegions.weights));
       return {hour:Weather.hour,sim:S.simT,x:Weather.absX(),z:Weather.absZ(),
@@ -130,16 +152,20 @@ async function midnightAndNoon(page,id) {
         rain:Weather.cur.rain,bio:Weather.cur.bio,water:Array.from(Weather.cur.water)};
     }
     for(let tick=0;tick<30*90;tick++){
+      if(seamanship) keepWatch();
       const previous=Weather.hour; sailQA.step(1/30);
       if(sailQA.VoyageSurvival.phase!=='aboard')
         throw Error(sailQA.voyage.id+' 跨日航行中断：'+sailQA.VoyageSurvival.phase+' · '+sailQA.VoyageSurvival.reason);
       elapsedHours+=(Weather.hour-previous+24)%24;
       if(!midnight && previous>23 && Weather.hour<1) {sailQA.render();midnight=observation();}
       if(midnight && !noon && previous<12 && Weather.hour>=12) {sailQA.render();noon=observation();}
-      if(noon && elapsedHours>=24) return {midnight,noon,elapsedHours};
+      if(noon && elapsedHours>=24){
+        for(const key of [...held]) hold(key,false);
+        return {midnight,noon,elapsedHours,warnings};
+      }
     }
     throw Error('同一航程未跨过午夜和次日正午');
-  });
+  },id==='squall-passage');
 }
 
 async function captureSea(page,id,stage) {
@@ -168,6 +194,12 @@ photo.save(sys.argv[1], quality=91, optimize=True, subsampling=0)`,target]);
   assert.equal(cycle.midnight.region,id); assert.equal(cycle.noon.region,id);
   assert.ok(cycle.midnight.sunY<0 && cycle.noon.sunY>0,id+' 日夜光照方向');
   assert.ok(cycle.noon.sim>cycle.midnight.sim && cycle.midnight.sim>snapshot.sim);
+  if(id==='squall-passage'){
+    // A called crest leaves two seconds to react and two more to bring the bow round.
+    assert.ok(cycle.warnings.length>0,id+' 瞭望未报来浪');
+    const late=cycle.warnings.filter(w=>w.seconds<4);
+    assert.deepEqual(late,[],id+' 来浪预警太晚');
+  }
   return {id,stepsAfterEntry:total,secondsAfterEntry:total/60,sha256:hash(await fs.readFile(target)),snapshot,cycle};
 }
 
