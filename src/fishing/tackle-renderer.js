@@ -980,6 +980,7 @@ const FishingVisual = {
       if(!school.predator)continue;
       const period=17,t=((S.t+school.seed%period)%period+period)%period;
       if(t>4.8)continue;
+      if(school.source && (school.source.k<=.01 || !Schools.list.includes(school.source)))return null;
       const pose=this.huntPose(school,t);
       return pose ? {school,t,pose} : null;
     }
