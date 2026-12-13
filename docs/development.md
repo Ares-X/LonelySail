@@ -27,7 +27,7 @@
 
 实机截图、录像和报告写入本地临时目录或 Git 忽略的 `output/`。验收后清理本次生成的文件，需长期参考的资料另存在仓库外。
 
-本地验收使用与 CI 相同的 Node.js 24，或支持内置 SQLite 和 ESM 的更新版本，以及已安装的 Google Chrome。构建还需要 naga 30.0.2（`cargo install naga-cli --version 30.0.2 --locked`，或 Homebrew 的 `naga`）：它把 WGSL 翻译成 WebGL2 后端用的 GLSL ES 3.00，`npm run check` 检查每个模块都能翻译、资源用量不超出 WebGL2 的保证，并在 Chrome WebGL2 实际编译构建输出的所有着色器、链接全部程序。本机和 CI 都在 ANGLE 的 SwiftShader 软件后端运行此检查，不占 GPU 锁；真机画面与性能仍由另行验收确认。
+本地验收使用与 CI 相同的 Node.js 24，或支持内置 SQLite 和 ESM 的更新版本，以及已安装的 Google Chrome。构建还需要 naga 30.0.2（`cargo install naga-cli --version 30.0.2 --locked`，或 Homebrew 的 `naga`）：它把 WGSL 翻译成 WebGL2 后端用的 GLSL ES 3.00，`npm run check` 检查每个模块都能翻译、资源用量不超出 WebGL2 的保证，并在 Chrome WebGL2 实际编译构建输出的所有着色器、链接全部程序。本机和 CI 都在 ANGLE 的 SwiftShader 软件后端运行此检查，不占 GPU 锁；PR 上的 CI 只在这项检查的输入（`tools/wgsl-glsl.cjs` 里的 `inputs`）有改动时才运行它，`release/next` 的每次推送、`release/<日期>` 与 `release:verify` 都完整运行；推送后这一项失败属于阻断问题，先修再合别的；真机画面与性能仍由另行验收确认。
 
 ```sh
 npm ci
