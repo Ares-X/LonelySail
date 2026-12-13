@@ -3,6 +3,7 @@
 // rigs tack; square rigs wear. The passage pilot then beats toward a mark dead to
 // windward in open water and must hold the close-hauled track its laylines are drawn on.
 // In the channel west of Star Tide the largest ship must find water to wear in.
+// The pilot holds the tack it has laid and re-lays a harbour fairway as the wind turns.
 // Every hull driven onto that channel's shoal at speed ploughs nearly to a stop, takes
 // one strike, and can bear away and work off again under sail.
 'use strict';
@@ -125,6 +126,58 @@ function pilotBeat(page) {
   });
 }
 
+// Two planning rules that took the pilot home to a windward berth across the bay (#787),
+// read straight from the chart's plan with the wind set by hand. Once the bow is laid
+// for the mark, a small header must keep it close-hauled on that same tack rather than
+// send it back through the wind. A harbour fairway is laid for the breeze it was
+// planned in: when the wind turns the last reach into a beat, or the boat is already
+// near a quay that now lies to windward, the plan gains an offing gate again.
+async function windwardPlanning(page) {
+  await page.evaluate(async () => {
+    const home = sailQA.HARBOURS.find(port => port.id === 'home');
+    await sailQA.VoyageSurvival.relocate({x: home.x, z: home.z - 2000, heading: 0});
+  });
+  await page.waitForFunction(() => {
+    const home = sailQA.HARBOURS.find(port => port.id === 'home');
+    return Math.abs(sailQA.Weather.absZ() - (home.z - 2000)) < 1;
+  });
+  return page.evaluate(() => {
+    const {Boat, Chart, HARBOURS, Weather, radiansPerDegree} = sailQA, home = HARBOURS.find(port => port.id === 'home');
+    // A 6 m/s wind from the given chart bearing (radians), as the plan reads it.
+    const blowFrom = wind => { Boat.tw = [6 * Math.sin(wind), -6 * Math.cos(wind)]; };
+    const x = Weather.absX(), z = Weather.absZ(), toQuay = sailQA.chartLeg(x, z, home.x, home.z).bearing * radiansPerDegree;
+    Chart.select(home);
+    // The quay abeam: the plan runs straight in. Then the wind backs until it lies dead to windward.
+    // The plan's own waypoints; a short tack may add its end to what the chart draws.
+    const planned = () => { Chart.pilotage(); return Chart.passage.points.length; };
+    blowFrom(toQuay + Math.PI / 2); Chart.passage = null;
+    const abeam = planned();
+    blowFrom(toQuay);
+    const turned = planned();
+    // The same windward quay seen from 450 m off, inside the old distance cut-off.
+    Chart.passage = null;
+    const near = {x: home.x, z: home.z - 450};
+    const saved = [Boat.x, Boat.z];
+    Boat.x += near.x - x; Boat.z += near.z - z;
+    const nearPlan = planned();
+    [Boat.x, Boat.z] = saved;
+    // Lay a mark just outside the port layline, then head the boat by seven degrees, as a long beat does, with the bow still on starboard.
+    Chart.passage = null;
+    const wind = toQuay;
+    blowFrom(wind);
+    // A mark dead to windward reads the close-hauled angle the helm will hold.
+    Chart.markSharedWaypoint(Math.round(x - 800 * Math.sin(wind)), Math.round(z + 800 * Math.cos(wind)));
+    const angle = Chart.pilotage().helmReach, mark = wind + angle + .03;
+    Chart.markSharedWaypoint(Math.round(x - 800 * Math.sin(mark)), Math.round(z + 800 * Math.cos(mark)));
+    Boat.heading = -(wind + angle);
+    const laid = Chart.pilotage().mode;
+    Boat.heading = -(wind - angle);
+    blowFrom(wind + .13);
+    const headed = Chart.pilotage();
+    return {abeam, turned, nearPlan, laid, headed: {mode: headed.mode, tack: headed.tack}};
+  });
+}
+
 // The channel west of Star Tide, where the ocean circuit was handed back short of
 // a change of tack: the turning point lay closer to the shoal than the pilot's own
 // look-ahead. A light southerly, the hull already standing in toward that shore.
@@ -234,6 +287,13 @@ async function main() {
         assert.ok(channel.steering && !channel.grounded, 'the pilot works the channel without handing back the helm: ' + JSON.stringify(channel));
       }
     }
+    await page.goto(url);
+    await waitForVoyageFrame(page);
+    await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+    const planning = await windwardPlanning(page);
+    console.log(JSON.stringify(planning));
+    assert.deepEqual(planning, {abeam: 1, turned: 2, nearPlan: 2, laid: 'direct', headed: {mode: 'tack', tack: 'port'}},
+      'the pilot keeps the tack it laid and re-lays the harbour fairway for the present wind: ' + JSON.stringify(planning));
     assert.deepEqual(errors, []);
     console.log('Every hull recovers from head to wind and works to windward, tacking or wearing, by hand and under the passage pilot, the largest ship through the Star Tide channel; each ploughs to a stop on its shoal and works off');
   } finally { await browser.close(); }
