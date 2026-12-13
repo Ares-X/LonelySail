@@ -36,6 +36,12 @@ const locales = [
         description: '从第一次启航学起，查阅操舵、海图、垂钓、靠岸露营、存档和离线游玩的操作。',
         alt: '浅湾里，帆船的影子落在沙底。'
       },
+      lore: {
+        name: '海志',
+        title: '海志 · 孤帆 LonelySail',
+        description: '从起航港旧档里抄下的海：八片海的方位与气质、海边的日子和老规矩、提灯船队的旧事，以及几条沿岸流传的传说。',
+        alt: '暮色中，一艘红帆船驶近月门岩的石拱。'
+      },
       journal: {
         name: '开发日志',
         title: '开发日志 · 孤帆 LonelySail',
@@ -127,6 +133,12 @@ const locales = [
         description: 'Prepare for your first voyage. Learn to steer, read the chart, fish, camp ashore, back up your save and play offline.',
         alt: 'A sailboat casts its shadow on the sandy bottom of a clear lagoon.'
       },
+      lore: {
+        name: 'Sea Lore',
+        title: 'Sea Lore · LonelySail',
+        description: 'Copied from the old ledgers of Setsail Harbor: the eight seas and their character, life and customs on the coast, the Lantern Fleet, and a few legends told along the shore.',
+        alt: 'A red-sailed boat approaches Moon Gate Arch at dusk.'
+      },
       journal: {
         name: 'Devlog',
         title: 'Development Journal · LonelySail',
@@ -216,6 +228,12 @@ const locales = [
         title: '航海ガイド · 孤帆 LonelySail',
         description: '初めての出航から、操舵、海図の読み方、釣り、島でのキャンプまで。セーブデータのバックアップとオフラインでの遊び方も紹介します。',
         alt: '澄んだ入り江の砂底に帆船の影が映っている。'
+      },
+      lore: {
+        name: '海誌',
+        title: '海誌 · 孤帆 LonelySail',
+        description: '起航港の古い帳面から書き写した海の話。八つの海の方角と気質、海辺の暮らしとしきたり、提灯船団の昔話、沿岸に伝わる言い伝え。',
+        alt: '夕暮れの月門岩に、赤い帆を張った船が近づいている。'
       },
       journal: {
         name: '開発日誌',
