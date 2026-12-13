@@ -53,6 +53,16 @@ export const fishBodySilhouette={
             [-.24892,.019],[-.29068,.01],[-.322,-.004]]],
     ],
   },
+  // Capelin: one mid-body soft dorsal, a separate anal and a low adipose fold.
+  capelin:{
+    medianFins:[
+      [1,-.079,[[-.017,-.004],[-.034,.039],[-.053,.056],[-.074,.043],
+        [-.095,.029],[-.116,.018],[-.136,.008],[-.149,-.004]]],
+      [-1,-.243,[[-.157,-.004],[-.184,.027],[-.218,.036],[-.257,.027],
+        [-.281,.019],[-.302,.012],[-.324,.005],[-.335,-.004]]],
+      [1,-.333,[[-.284,-.004],[-.307,.009],[-.334,.015],[-.355,.013],[-.375,-.004]]],
+    ],
+  },
   // Japanese horse mackerel: a short spinous dorsal and a longer rear soft dorsal.
   // The two rims follow the already registered scad profile; keep the stock fin budget.
   scad:{
