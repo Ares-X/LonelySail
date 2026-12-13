@@ -79,9 +79,10 @@ function hullHydrostatics(ship, sections) {
   // Heave and pitch are damped by the waves the hull makes. A section of beam B and
   // mean draft T heaving at k=ω²/g sends out waves of about kB·e^(-kT) its own
   // amplitude (Haskind with the Froude–Krylov load), so the fraction of critical
-  // damping is (kB/2)·e^(-2kT): about a third for these small open hulls.
+  // damping is (kB/2)·e^(-2kT): about a third for these small open hulls. Twin hulls
+  // far closer than a wavelength radiate in phase, so B is their combined waterplane beam.
   const k=(TAU/ship.motion.heave)**2/gravity, draft=designM3/waterplaneM2;
-  const beam=waterplaneM2/wetLength/(ship.hullOffset?2:1), heaveDamping=k*beam/2*Math.exp(-2*k*draft);
+  const beam=waterplaneM2/wetLength, heaveDamping=k*beam/2*Math.exp(-2*k*draft);
   const pitchAdded=Math.max(0,pitchK*(ship.motion.pitch/TAU)**2-dryMassKg*pitchRg2);
   const rollAdded=Math.max(0,rollK*(ship.motion.roll/TAU)**2-dryMassKg*rollRg2);
   return {rows,skin,designM3,dryMassKg,waterplaneM2,sectionVolume,cgZ,cgY,pitchK,rollK,pitchRg2,rollRg2,

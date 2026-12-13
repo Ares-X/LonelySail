@@ -90,7 +90,7 @@ test('a released hull bobs back through its rest line as a real boat does',async
   };
   const measured=FLEET_SPECS.map(ship=>({ship:ship.id,heave:damping(ship,'y',.15),pitch:damping(ship,'pitch',3.4*Math.PI/180)}));
   for(const m of measured){
-    assert.ok(m.heave>.12 && m.heave<.4,JSON.stringify(measured));
-    assert.ok(m.pitch>.1 && m.pitch<.35,JSON.stringify(measured));
+    assert.ok(m.heave>.2 && m.heave<.35,JSON.stringify(measured));
+    assert.ok(m.pitch>.15 && m.pitch<.3,JSON.stringify(measured));
   }
 });
