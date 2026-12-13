@@ -261,8 +261,10 @@ function onHelmKeyDown(e) {
     } else if (k==='j' && Fishing.canTwitch) {
       if (!e.repeat) Fishing.twitch();
     } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
-      if (Activity.fishing === 'ready') Fishing.setRange(Fishing.castRange + (e.code === 'ArrowUp' ? 1 : -1));
-      else if (Activity.fishing==='fight') Fishing.liftTarget=e.code==='ArrowUp'?1:0;
+      if (Activity.fishing === 'ready') {
+        const range=Fishing.castRange+(e.code==='ArrowUp'?1:-1);
+        if (range>=5 && range<=Fishing.rod.range) Fishing.setRange(range);
+      } else if (Activity.fishing==='fight') Fishing.liftTarget=e.code==='ArrowUp'?1:0;
     } else return;
     e.preventDefault(); FishingHUD.update(0); return;
   }
