@@ -39,3 +39,15 @@ test('shore gait follows accepted movement, settles at obstacles and respects re
   const {advanceShoreGait}=await import('../src/camping/controls.js');
   runGaitChecks(advanceShoreGait,(condition,message)=>assert.ok(condition,message));
 });
+
+test('shore walking cannot cross a canopy post and the middle stays open',async()=>{
+  const {blocksCampPostStep}=await import('../src/camping/controls.js');
+  // Windcut Pines canopy footprint, in camp-local metres.
+  const roof=Object.freeze({uMin:-3.7,uMax:-.5,vMin:1.85,vMax:4.65});
+  const a={u:-.90,v:1.91}, b={u:-.20,v:1.91};
+  assert.equal(blocksCampPostStep(roof,a,a),false,'the first endpoint is clear');
+  assert.equal(blocksCampPostStep(roof,b,b),false,'the other endpoint is clear');
+  assert.equal(blocksCampPostStep(roof,a,b),true,'the right-front post blocks the full step');
+  assert.equal(blocksCampPostStep(roof,b,a),true,'the reverse step is blocked too');
+  assert.equal(blocksCampPostStep(roof,{u:-2.60,v:1.45},{u:-2.60,v:3.20}),false,'the middle remains walkable');
+});
