@@ -49,6 +49,11 @@ const stockNonSpinyFirstDorsal=[1,0,[[.155,-.009],[.125,.086],[.114,.079],[.097,
   [-.103,-.006]],-.023];
 
 // Render-only silhouette by the existing longitudinal station order.
+// Brama pomfrets carry a single long, low dorsal with an anterior lobe.
+const bramaStockDorsal=[1,.018,[[.191,-.005],[.173,.032],[.153,.075],[.124,.103],
+  [.099,.099],[.068,.070],[.020,.044],[-.027,.031],[-.087,.025],
+  [-.147,.021],[-.194,.017],[-.231,.012],[-.264,.007],[-.288,-.005]]];
+
 export const fishBodySilhouette={
   'japanese-goatfish':{chinBarbels:{...goatfishChin,ring:8}},
   'striped-goatfish':{chinBarbels:{...goatfishChin,ring:9}},
@@ -111,6 +116,12 @@ export const fishBodySilhouette={
       [-1,-.105,[[-.034,-.004],[-.073,.058],[-.107,.084],[-.153,.058],
         [-.204,.044],[-.253,.023],[-.308,-.004]]],
     ],
+  },
+  'pacific-pomfret':{
+    medianFins:[bramaStockDorsal],
+  },
+  'atlantic-pomfret':{
+    medianFins:[bramaStockDorsal],
   },
   // Silver pomfret: a rounded crown and opposed anterior-lobed soft fins.
   'silver-pomfret':{
