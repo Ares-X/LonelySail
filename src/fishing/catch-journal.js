@@ -669,7 +669,31 @@ const FishingHUD = {
     byId('fish-speed').onclick = () => {
       Fishing.reelGear=(Fishing.reelGear+1)%3; action.focus({preventScroll:true}); this.update(0);
     };
-    byId('fish-twitch').onclick = () => { Fishing.twitch(); action.focus({preventScroll:true}); this.update(0); };
+    const twitch=byId('fish-twitch'), controls=twitch.parentElement;
+    const twitchRod=()=>{ Fishing.twitch(); action.focus({preventScroll:true}); this.update(0); };
+    twitch.onclick=twitchRod;
+    let twitchTap=null;
+    const moved=(e,tap)=>Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10;
+    twitch.onpointerdown=e=>{
+      if (e.pointerType!=='touch' || e.isPrimary || e.button!==0 || twitchTap || this.pointer===null ||
+          !Fishing.held || !Fishing.canTwitch) return;
+      e.preventDefault();
+      // Capturing on the non-button wrapper also targets any synthesized click there.
+      controls.setPointerCapture(e.pointerId);
+      twitchTap={id:e.pointerId,reel:this.pointer,phase:Activity.fishing,target:Fishing.target,x:e.clientX,y:e.clientY};
+    };
+    controls.addEventListener('pointermove',e=>{
+      if (e.pointerId===twitchTap?.id && moved(e,twitchTap)) twitchTap.cancelled=true;
+    });
+    for (const name of ['pointerup','pointercancel','lostpointercapture']) controls.addEventListener(name,e=>{
+      const tap=twitchTap;
+      if (e.pointerId===tap?.reel) tap.cancelled=true;
+      if (e.pointerId!==tap?.id) return;
+      twitchTap=null;
+      if (name==='pointerup' && !tap.cancelled && !moved(e,tap) && this.pointer===tap.reel &&
+          Fishing.held && Fishing.canTwitch && Activity.fishing===tap.phase && Fishing.target===tap.target &&
+          twitch.contains(document.elementFromPoint(e.clientX,e.clientY))) twitchRod();
+    });
     byId('fish-view').onclick = () => { FishingStation.toggleView(); action.focus(); };
     const pump=byId('fish-pump');
     const land=byId('fish-land');
