@@ -1639,7 +1639,10 @@ const FishingVisual = {
       const a=inWater||cast?f.angle:arm.yaw;
       const size=Math.cbrt(f.sinkerGrams/45), hook=end;
       const knot=[hook[0]+.11*Math.cos(a),hook[1]+.20,hook[2]-.11*Math.sin(a)];
-      const eye=[knot[0],hook[1]-.12+.083*size,knot[2]];
+      // A take can lift the bait before the player lifts the lead off the bed.
+      const lift=m==='bite' ? 0 : m==='fight' ? smooth(0,.24,f.age) : 1;
+      const leadY=lift<1 ? lerp(f.sinkerY,hook[1]-.12,lift) : hook[1]-.12;
+      const eye=[knot[0],leadY+.083*size,knot[2]];
       draw(this.lead,eye,a,0,0,size,0,[0,0,1,0]);
       line(knot,eye,0,0,.64);
       if (!pose) {
