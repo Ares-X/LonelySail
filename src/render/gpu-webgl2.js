@@ -200,11 +200,17 @@ function program(wgsl, name, {present = false} = {}) {
   }
   return P;
 }
-// A program that draws with another `main…` fragment entry of P's module (tools/wgsl-glsl.cjs) and shares P's uniforms
-// and bindings: the uniform buffers are made by whichever of the two links first.
-function variant(P, name, entry) {
-  const frag = shaders.modules[`${shaders.programs[P.wgsl.id][1]}:${entry}`];
-  if (!frag) throw Error(`${name}: no GLSL for entry ${entry} of shader program ${P.wgsl.id}`);
+// A program that shares P's uniforms and bindings and draws with other values of its fragment stage's `override`
+// constants: naga writes each as a `const bool` line, which tools/wgsl-glsl.cjs checks the rewrite below reproduces
+// exactly. The uniform buffers are made by whichever of the programs links first.
+function variant(P, name, {fragmentEntry, constants}) {
+  if (fragmentEntry) throw Error(`${name}: WebGL2 draws with each module's main entry alone`);
+  let frag = P.glsl.frag;
+  for (const [key, value] of Object.entries(constants)) {
+    const line = new RegExp(`^const bool ${key} = (true|false);$`, 'm');
+    if (!line.test(frag)) throw Error(`${name}: no override ${key} in shader program ${P.wgsl.id}`);
+    frag = frag.replace(line, `const bool ${key} = ${value ? 'true' : 'false'};`);
+  }
   return {...P, name, glsl:{...P.glsl, frag}, handle:null, shaders:null, linked:false};
 }
 // The GLSL interface block whose instance is `glslName`.

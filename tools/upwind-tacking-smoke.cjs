@@ -202,7 +202,7 @@ async function main() {
       console.log(JSON.stringify(r));
       results.push(r);
       assert.equal(r.ship, ship);
-      assert.ok(r.recovered !== null && r.recovered < 90, ship + ' falls off from head to wind and fills its sail');
+      assert.ok(r.recovered !== null && r.recovered < 45, ship + ' falls off from head to wind and fills its sail within 45 s: ' + r.recovered);
       const {early, trace, ...summary} = r;
       assert.ok(r.tacks >= 1, ship + ' changes tack: ' + JSON.stringify(summary));
       assert.ok(r.firstLeg > .2, ship + ' makes ground to windward close-hauled: ' + JSON.stringify(summary));
