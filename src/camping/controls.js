@@ -52,27 +52,52 @@ function postGapSquared(pu,pv,au,av,bu,bv) {
   return (dx-x*t)**2+(dz-z*t)**2;
 }
 
-export function blocksCampPostStep(roof,from,to) {
+const CAMP_POST_PLAYER_PAD=.12;
+
+function campPostStepBlocker(roof,from,to) {
   // Allow a small camera/player footprint and guard the segment rather than
   // only checking the endpoint. No collider away from the canopy's four poles.
-  const pad=.12,guard=.30;
+  const guard=.30;
   if (Math.max(from.u,to.u)<roof.uMin-guard || Math.min(from.u,to.u)>roof.uMax+guard ||
-      Math.max(from.v,to.v)<roof.vMin-guard || Math.min(from.v,to.v)>roof.vMax+guard) return false;
+      Math.max(from.v,to.v)<roof.vMin-guard || Math.min(from.v,to.v)>roof.vMax+guard) return null;
   const posts=campCanopyPosts(roof);
   for (let i=0; i<posts.length; i++) {
     const {u,v,footU,footV,radius}=posts[i];
-    const reach=(pad+radius)**2,
+    const reach=(CAMP_POST_PLAYER_PAD+radius)**2,
       old=postGapSquared(from.u,from.v,footU,footV,u,v),
       next=postGapSquared(to.u,to.v,footU,footV,u,v);
-    if (old<reach) { if (next<=old) return true; continue; } // Permit recovery from an existing overlap.
+    if (old<reach) { if (next<=old) return posts[i]; continue; } // Permit recovery from an existing overlap.
     if (Math.min(next,postGapSquared(footU,footV,from.u,from.v,to.u,to.v),
-      postGapSquared(u,v,from.u,from.v,to.u,to.v))<reach) return true;
+      postGapSquared(u,v,from.u,from.v,to.u,to.v))<reach) return posts[i];
     const dx=to.u-from.u,dz=to.v-from.v,x=u-footU,z=v-footV,a=footU-from.u,b=footV-from.v;
     const det=dx*z-dz*x;
     if (det!==0) {
       const t=(a*z-b*x)/det, q=(a*dz-b*dx)/det;
-      if (t>=0&&t<=1&&q>=0&&q<=1) return true;
+      if (t>=0&&t<=1&&q>=0&&q<=1) return posts[i];
     }
   }
-  return false;
+  return null;
+}
+
+export function blocksCampPostStep(roof,from,to) {
+  return campPostStepBlocker(roof,from,to)!==null;
+}
+
+export function slideCampPostStep(roof,from,to) {
+  const post=campPostStepBlocker(roof,from,to);
+  if(!post)return to;
+  // Preserve the tangent of the intended walk beside a pole. Recheck the
+  // entire adjusted segment: a slide may never enter any pole's footprint.
+  const {u,v,footU,footV}=post, x=u-footU,z=v-footV;
+  const t=Math.max(0,Math.min(1,((from.u-footU)*x+(from.v-footV)*z)/(x*x+z*z)));
+  const nx=from.u-footU-t*x,nz=from.v-footV-t*z;
+  const normalSquared=nx*nx+nz*nz;
+  // Keep the original recovery rule for a pre-existing overlap.
+  if(normalSquared<(CAMP_POST_PLAYER_PAD+post.radius)**2)return null;
+  const du=to.u-from.u,dv=to.v-from.v, normalComponent=(du*nx+dv*nz)/normalSquared;
+  if(normalComponent>=0)return null;
+  const tangentU=du-normalComponent*nx,tangentV=dv-normalComponent*nz;
+  if(Math.hypot(tangentU,tangentV)<1e-6)return null;
+  const slide={u:from.u+tangentU,v:from.v+tangentV};
+  return campPostStepBlocker(roof,from,slide)?null:slide;
 }

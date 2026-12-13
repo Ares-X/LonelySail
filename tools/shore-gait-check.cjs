@@ -51,3 +51,17 @@ test('shore walking cannot cross a canopy post and the middle stays open',async(
   assert.equal(blocksCampPostStep(roof,b,a),true,'the reverse step is blocked too');
   assert.equal(blocksCampPostStep(roof,{u:-2.60,v:1.45},{u:-2.60,v:3.20}),false,'the middle remains walkable');
 });
+
+test('oblique input can skirt a canopy post without clipping or moving head-on',async()=>{
+  const {blocksCampPostStep,slideCampPostStep}=await import('../src/camping/controls.js');
+  const roof=Object.freeze({uMin:-3.7,uMax:-.5,vMin:1.85,vMax:4.65});
+  const from={u:-.53,v:1.665},toward={u:-.52,v:1.692};
+  assert.equal(blocksCampPostStep(roof,from,toward),true);
+  const side=slideCampPostStep(roof,from,toward);
+  assert.ok(side && side.u>from.u);
+  assert.equal(blocksCampPostStep(roof,from,side),false);
+  assert.equal(slideCampPostStep(roof,{u:-.5,v:1.665},{u:-.5,v:1.694}),null);
+  assert.equal(slideCampPostStep(roof,{u:-.5,v:1.85},{u:-.5,v:1.85}),null);
+  const open={u:-2.6,v:1.7};
+  assert.equal(slideCampPostStep(roof,{u:-2.6,v:1.65},open),open);
+});
