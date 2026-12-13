@@ -33,6 +33,7 @@ import { FirstBiteLesson } from './first-bite-lesson.js';
 
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
 const fishingSkinRandom=sideRandom(0x749e3a2b);
+const bedLimitedDepth=(depth,column)=>Math.min(Math.max(0,column-.10),depth);
 
 function specimenVisualSeed(sample) {
   if (!sample) return undefined;
@@ -524,7 +525,7 @@ const Fishing = {
     // After a float slides sideways, the drawn hook and the strike share its real seabed.
     const column=this.method==='float' && point ? point[1]-Islands.heightAt(point[0],point[2]) :
       this.scopedLureWater?.column ?? this.waterColumn;
-    return Math.min(Math.max(0,column-.10),this.method==='bottom'?Math.max(0,depth):depth);
+    return bedLimitedDepth(this.method==='bottom'?Math.max(0,depth):depth,column);
   },
   get strikeBlend() { return 1-smooth(0,1.2+.65*Math.max(0,this.strikeDepth-1),this.age); },
   setHook() {
@@ -780,8 +781,10 @@ const Fishing = {
   },
   commitTake() {
     // A retrieve or sideways take can cross the feeding ground before the bait is swallowed.
-    const hook=(this.method==='float' || this.method==='lure') && FishingRodMotion.rigSide ? FishingRodMotion.waterPoint() : null;
-    if (this.method==='float' && hook && hook[1]<=Islands.heightAt(hook[0],hook[2])) {
+    const floating=this.method==='float';
+    const hook=(floating || this.method==='lure') && FishingRodMotion.rigSide ? FishingRodMotion.waterPoint() : null;
+    const sideWater=floating && hook ? hook[1]-Islands.heightAt(hook[0],hook[2]) : null;
+    if (sideWater!==null && sideWater<=0) {
       this.waitForFloatWater();
       return;
     }
@@ -792,12 +795,12 @@ const Fishing = {
       if (hook) this.nextFeedCheck=0;
       return;
     }
-    const floating=this.method==='float', depth=this.hookDepth;
+    const depth=this.hookDepth, recordedDepth=sideWater===null ? depth : bedLimitedDepth(depth,sideWater);
     this.take.lastSide=this.takeCue().side;
     this.biteWindow=this.take.window;
     this.catchFish={species,length,weight,visualSeed:specimenVisualSeed(this.take),
       bite:{ground,hour:Weather.hour,...conditions,bait:this.baitId,method:this.method,rod:this.rodId,takeKind:kind}};
-    this.catchFish.bite.depth=Math.max(0,Math.round(depth*100)/100);
+    this.catchFish.bite.depth=Math.max(0,Math.round(recordedDepth*100)/100);
     if (this.method==='bottom') {
       this.catchFish.bite.bedKind=fishingBedAt(this.target).kind;
       this.catchFish.bite.sinkerGrams=this.sinkerGrams;
