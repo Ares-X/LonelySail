@@ -1270,6 +1270,12 @@ const Fishing = {
       const drift=dt*.06;
       const next={x:this.target.x+Math.sin(Waves.windAng)*drift,z:this.target.z+Math.cos(Waves.windAng)*drift};
       if (this.overWater(next)) this.target=next;
+      const [gx,gy,gz]=FishingStation.grip, [x,water,z]=FishingRodMotion.waterPoint();
+      // Use the same working grip and floated line point as the hook.
+      if (Math.hypot(x-gx,water-gy,z-gz)>this.lineCapacity) {
+        this.lose('余线已放尽。重新备竿，换个近些的钓位。','lift');
+        return;
+      }
       const bottom=Math.max(0,this.waterColumn-.10);
       this.floatDepth=Math.min(this.floatSetting,bottom,this.floatDepth+.93*dt);
       if (this.floatSetting>bottom && this.floatDepth>=bottom) this.message='钩饵贴近海床，留意漂尖的动静。';
