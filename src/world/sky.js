@@ -130,7 +130,9 @@ const Sky = {
     }
     zen=mix3(zen,scale3([.047,.065,.073],this.cloudIllumination),this.squall*.88);
     hor=mix3(hor,scale3([.124,.167,.177],this.cloudIllumination),this.squall*.88);
-    const diffuse=mix3([.004,.008,.015],[.29,.331,.349],smooth(-.14,.27,s));
+    // Inside a marine layer the night is never black: the fog spreads what skylight there is into a cold grey
+    // that outlines whatever stands in it.
+    const diffuse=mix3([.021,.031,.046],[.29,.331,.349],smooth(-.14,.27,s));
     zen=mix3(zen,scale3(diffuse,.76),marineLayer*.96);
     hor=mix3(hor,diffuse,marineLayer*.98);
     glow=scale3(glow,1-.97*marineLayer);
