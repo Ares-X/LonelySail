@@ -77,23 +77,27 @@ const CampShore = {
       Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing' &&
       !FogVoyage.live && !MailRelay.live && !OffshoreMail.live && !document.querySelector('dialog[open]');
   },
+  readyAtAnchor(point) {
+    return !this.active && !!point && this.nearWater(point,25) && this.idle() &&
+      Boat.area<=.08 && Math.hypot(Boat.u,Boat.v)<=.72 &&
+      Anchorage.contains(point,Weather.absX(),Weather.absZ());
+  },
   canLand() {
     const point=Anchorage.point;
-    return !this.active && point && this.nearWater(point,25) && this.idle() &&
-      Boat.area<=.08 && Math.hypot(Boat.u,Boat.v)<=.72 &&
-      Anchorage.contains(point,Weather.absX(),Weather.absZ()) &&
-      !Anchorage.exposed(point);
+    return this.readyAtAnchor(point) && !Anchorage.exposed(point);
   },
   syncLanding() {
     if (!this.landButton) return;
-    const point=Anchorage.point;
-    const can=!!(point && this.canLand());
+    const point=Anchorage.point, ready=this.readyAtAnchor(point);
+    const exposed=ready && Anchorage.exposed(point), can=ready && !exposed;
     if (this.landButton.hidden===can) this.landButton.hidden=!can;
     const nearby=underway && (point
       ? !this.nearWater(point,25) && this.nearWater(point,72)
       : this.nearWater({x:Weather.absX(),z:Weather.absZ()},72)) && this.idle();
-    if (this.approach.hidden===nearby) this.approach.hidden=!nearby;
-    if (nearby) setReadout(this.approach,point
+    const hint=exposed || nearby;
+    if (this.approach.hidden===hint) this.approach.hidden=!hint;
+    if (exposed) setReadout(this.approach,'这里的风浪还不适合登岸。');
+    else if (nearby) setReadout(this.approach,point
       ? '锚已下水，但离登岸处还有一段。起锚后，驶近海图标出的林边锚地。'
       : '林边有处营地。驶近海图标出的林边锚地，收帆减速，再在沙底抛锚。');
   },
