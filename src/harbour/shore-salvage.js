@@ -284,7 +284,7 @@ const ShoreSalvage = {
       this.paint(P,kind,M4.mul(Boat.model,hoistBox(this.lift,s.landed)));
     } else if (s.aboard) {
       // The opposite side of the existing cargo bed stays clear of the freight parcel.
-      const [cx,cy,cz]=vessel.cargoBed, lift=this.lift;
+      const [cx,cy,cz]=vessel.attach['cargo.bed'].at, lift=this.lift;
       const t=lift?.n===s.landed && lift.local ? smooth(0,1.05,S.simT-lift.at) : 1;
       const deck=[-cx,cy+.20,cz], pos=t<1?deck.map((end,i)=>lerp(lift.local[i],end,t)):deck;
       pos[1]+=.9*Math.sin(Math.PI*t);

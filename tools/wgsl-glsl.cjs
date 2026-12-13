@@ -114,27 +114,22 @@ function checkGlCompiler({modules, programs}) {
 }
 
 async function checkBrowser(glsl) {
-  const {launchBrowser, defaultBrowserArgs} = require('./browser.cjs');
-  const {acquireGpuLock} = require('./gpu-lock.cjs');
-  // CI and clean Linux run exactly the same browser API using ANGLE's software adapter.
-  const args = process.platform === 'linux' ?
-    ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : defaultBrowserArgs();
-  const lock = acquireGpuLock('WGSL to WebGL2 compile check');
+  const {launchBrowser} = require('./browser.cjs');
+  // Every machine runs ANGLE's GLSL ES validator on its software adapter, exactly as CI does. It needs no GPU, so it
+  // never waits for the GPU lock that timing-sensitive browser jobs hold.
+  const browser = await launchBrowser({args:['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
   try {
-    const browser = await launchBrowser({args});
+    const page = await browser.newPage();
+    let timer;
     try {
-      const page = await browser.newPage();
-      let timer;
-      try {
-        return await Promise.race([
-          page.evaluate(checkGlCompiler, glsl),
-          new Promise((_, reject) => {
-            timer = setTimeout(() => reject(Error('WebGL2 compile/link check timed out after 120 seconds')), 120000);
-          })
-        ]);
-      } finally { clearTimeout(timer); }
-    } finally { await browser.close(); }
-  } finally { lock.release(); }
+      return await Promise.race([
+        page.evaluate(checkGlCompiler, glsl),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(Error('WebGL2 compile/link check timed out after 120 seconds')), 120000);
+        })
+      ]);
+    } finally { clearTimeout(timer); }
+  } finally { await browser.close(); }
 }
 
 module.exports = {translate};

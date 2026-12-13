@@ -26,7 +26,7 @@ const ported = {
   'sea-surface-film':{}, 'ocean-spectral-detail':{}, ocean:{}, 'ocean-resolve':{}, sky:{}, 'sky-reflection':{},
   bright:{}, down:{}, up:{}, comp:{present:'uScene_image'}, 'vessel-shadow':{}, boat:{}, island:{}, 'island-depth':{}, 'island-resolve':{}, 'filtered-rigging':{},
   pts:{points:true}, 'offshore-air':{}, rain:{}, 'bow-sheets':{}, 'foredeck-spray':{}, glow:{points:true}, 'lightning-channel':{}, 'retinal-adaptation':{},
-  'low-sea-mist':{}, 'pine-mist-sunlight':{}, 'sea-mist-depth-resolve':{}, 'camp-fire-composite':{}, 'camp-flame-and-smoke':{},
+  'low-sea-mist':{}, 'pine-mist-sunlight':{}, 'sea-mist-depth-resolve':{}, 'lantern-fog':{}, 'camp-fire-composite':{}, 'camp-flame-and-smoke':{},
   'breaking-wave-lips':{}, 'released-crest-droplets':{points:true}, 'windblown-sea-spray':{points:true}, 'sleeper-in-fog':{},
   'drifting-sea-ice':{}, 'fishing-tackle':{}, 'flying-fish':{}, 'flying-fish-surface-rings':{},
   'marine-snow':{points:true}, 'whale-exhalation':{points:true}, 'water-column':{}, 'reef-apparition':{},
@@ -282,7 +282,7 @@ function main() {
   const handwritten = new Set(['ocean.vert.wgsl', 'ocean.frag.wgsl', 'bright.frag.wgsl', 'down.frag.wgsl', 'up.frag.wgsl', 'retinal-adaptation.frag.wgsl', 'comp.vert.wgsl', 'comp.frag.wgsl', 'sea-surface-film.frag.wgsl', 'ocean-spectral-detail.frag.wgsl', 'ocean-resolve.frag.wgsl', 'sky.frag.wgsl', 'sky-reflection.frag.wgsl', 'island.vert.wgsl', 'island.frag.wgsl', 'island-depth.frag.wgsl', 'island-resolve.frag.wgsl', 'boat.frag.wgsl', 'vessel-shadow.vert.wgsl', 'filtered-rigging.vert.wgsl', 'filtered-rigging.frag.wgsl', 'glow.vert.wgsl', 'rain.vert.wgsl', 'water-column.frag.wgsl', 'breaking-wave-lips.vert.wgsl', 'breaking-wave-lips.frag.wgsl', 'bow-sheets.vert.wgsl', 'bow-sheets.frag.wgsl', 'pts.vert.wgsl', 'pts.frag.wgsl', 'sea-surface-film.vert.wgsl']);
   // Fog, light, depth-only vessel shadows and windblown spray are authored together.
   for (const file of [
-    'low-sea-mist.frag.wgsl', 'sea-mist-depth-resolve.frag.wgsl',
+    'low-sea-mist.frag.wgsl', 'sea-mist-depth-resolve.frag.wgsl', 'lantern-fog.frag.wgsl',
     'offshore-air.frag.wgsl', 'pine-mist-sunlight.frag.wgsl', 'glow.frag.wgsl',
     'vessel-shadow.frag.wgsl', 'windblown-sea-spray.vert.wgsl',
   ]) handwritten.add(file);

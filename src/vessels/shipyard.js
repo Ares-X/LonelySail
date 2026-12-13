@@ -130,7 +130,7 @@ const Shipyard = {
         {id:'hearth', label:'渔火', done:hearth.species>=10 || hearth.orders>=2,
           summary:'鱼谱 '+cap(hearth.species,10)+' 种，或饭馆交菜 '+cap(hearth.orders,2)+' 次'},
         {id:'lore', label:'博物', done:lore.photos>=2 || lore.salvageReturned>=2,
-          summary:'博物实拍 '+cap(lore.photos,2)+' 张，或归还失物 '+cap(lore.salvageReturned,2)+' 件'}
+          summary:'图册记录 '+cap(lore.photos,2)+' 幅，或归还失物 '+cap(lore.salvageReturned,2)+' 件'}
       ];
     } else if (ship.id==='catamaran') {
       paths=[
@@ -139,7 +139,7 @@ const Shipyard = {
         {id:'hearth', label:'渔火', done:hearth.species>=28,
           summary:'鱼谱 '+cap(hearth.species,28)+' 种'},
         {id:'lore', label:'博物', done:lore.weather || lore.whale,
-          summary:(lore.weather?'已完成外海测候':'待完成外海测候')+'，或拍到远洋过鲸'}
+          summary:(lore.weather?'已完成外海测候':'待完成外海测候')+'，或记录远洋过鲸'}
       ];
     } else if (ship.id==='corsair') {
       paths=[
@@ -391,8 +391,8 @@ const Shipyard = {
   ncdText(account=Ledger.state) {
     const streak=account.finance?.noClaimStreak || 0, penalty=account.finance?.claimPenalty || 0;
     const ncd=Math.min(35,streak*5);
-    if (penalty>0) return '出险加费 +20%（余 '+penalty+' 次投保）';
-    if (ncd>0) return '无赔款优待 −'+ncd+'%（连安 '+streak+' 单）';
+    if (penalty>0) return '出险后保费 +20%（剩余 '+penalty+' 次投保）';
+    if (ncd>0) return '无理赔折扣 −'+ncd+'%（连续 '+streak+' 单平安交付）';
     return '标准费率（平安交单每笔 −5%，最高 −35%）';
   },
   policyPips(policy) {
@@ -495,10 +495,10 @@ const Shipyard = {
     const val=this.valuation(ship);
     const insBox=document.createElement('section'); insBox.className='yard-policy-card';
     const insHead=document.createElement('header');
-    const insTitle=document.createElement('strong'); insTitle.textContent='按船船险与总费用估值';
+    const insTitle=document.createElement('strong'); insTitle.textContent='本船保险与总费用估值';
     const quote=this.insuranceQuote(ship,account);
     const policy=this.policyOf(ship.id);
-    insHead.append(insTitle, quote ? this.policyPips(policy) : Object.assign(document.createElement('span'),{className:'policy-free',textContent:'免费兜底船 · 免投保'}));
+    insHead.append(insTitle, quote ? this.policyPips(policy) : Object.assign(document.createElement('span'),{className:'policy-free',textContent:'免费备船 · 无需投保'}));
     const breakdown=document.createElement('p'); breakdown.className='yard-valuation';
     breakdown.textContent=quote
       ? '总费用 '+val.total+' 银币（船体 '+val.hull+' + 改装 '+val.fittings+' + 帆布 '+val.dyes+'） · 沉船打捞费 30% = '+val.salvageFee+' 银币'
@@ -552,8 +552,8 @@ const Shipyard = {
           return next;
         });
     }
-    const dyes=group('帆布装扮','dyes');
-    const dyeNote=document.createElement('p'); dyeNote.textContent='主帆与前帆一并染制，购买后立即换装。已收入本船帆柜的颜色可在港免费更换，并计入本船总费用估值。';
+    const dyes=group('帆色','dyes');
+    const dyeNote=document.createElement('p'); dyeNote.textContent='主帆与前帆一并染制，购买后立即更换帆色。已收入本船帆柜的颜色可在港免费更换，并计入本船总费用估值。';
     dyes.before(dyeNote);
     const mainSail=vessel.sails.find(s=>s.rig!=='jib' && s.rig!=='lateen') || vessel.sails[0];
     for (const [id,dye] of Object.entries(this.dyes)) {
