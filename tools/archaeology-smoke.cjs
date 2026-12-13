@@ -22,8 +22,9 @@ async function navigate(page,stage,approach){
   assert.ok(['arrived','direct','tack'].includes(plan),plan);
   if(plan==='arrived') await page.keyboard.press('Escape');
   else await pilot(page);
+  let state;
   for(let lap=0;lap<55;lap++){
-    const state=await page.evaluate(({stage,approach})=>{
+    state=await page.evaluate(({stage,approach})=>{
       let ground=false, reached=false, n=0;
       const dest=approach?sailQA.Archaeology.approaches[stage]:sailQA.Archaeology.mark(stage);
       for(;n<420;n++){
@@ -38,7 +39,8 @@ async function navigate(page,stage,approach){
       sailQA.resetInput();sailQA.step(.001);sailQA.Archaeology.hud();
       return {stage,approach,ground,reached,n,active:!!sailQA.PassagePilot.target,mode:sailQA.Chart.pilotage().mode,
         range:Math.round(sailQA.Archaeology.range(dest)),clock:sailQA.shipClock(),distance:Math.round(sailQA.S.dist),
-        region:sailQA.SeaRegions.at(sailQA.Weather.absX(),sailQA.Weather.absZ())?.name || '公海'};
+        region:sailQA.SeaRegions.at(sailQA.Weather.absX(),sailQA.Weather.absZ())?.name || '公海',
+        at:[sailQA.Weather.absX()-sailQA.DEPARTURE.x,sailQA.Weather.absZ()-sailQA.DEPARTURE.z].map(Math.round),notice:sailQA.byId('toast').textContent};
     },{stage,approach});
     assert.equal(state.ground,false,'Grounding on the archaeology passage '+JSON.stringify(state));
     if(state.reached){
@@ -49,7 +51,7 @@ async function navigate(page,stage,approach){
       await page.keyboard.press('g'); await pilot(page);
     } else if(!state.active && !state.n) throw Error('No route progress '+JSON.stringify(state));
   }
-  throw Error('Could not reach the archive leg '+stage+'/'+approach);
+  throw Error('Could not reach the archive leg '+stage+'/'+approach+' '+JSON.stringify(state));
 }
 
 async function shot(page,id){
@@ -100,6 +102,12 @@ async function shot(page,id){
       if(approach)continue;
       if(stage===3){
         snapshots[3]=await page.evaluate(()=>sailQA.SaveArchive.snapshot());
+        // The temple lies a long crossing out. Arriving before dawn, wait for first light.
+        await page.evaluate(()=>{
+          if (sailQA.Sky.sunDir[1]>.02) return;
+          sailQA.Weather.jumpHour(7.5);
+          for (let i=0;i<200;i++) sailQA.step(.05,0);
+        });
         await page.waitForFunction(()=>sailQA.Archaeology.condition(3)?.action==='surface');
       }
       await page.locator('#archaeology-act').click();

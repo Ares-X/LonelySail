@@ -41,7 +41,7 @@ const Archaeology = {
   ],
   approaches:{
     2:archaeologyMark('north-offing','三针礁北外水',-850,270,36,'先从礁西驶过这片外水，再向东转回断桅。'),
-    3:archaeologyMark('cape-offing','灯岬北外水',capeBerth.x-DEPARTURE.x-205,capeBerth.z-DEPARTURE.z+268,36,'从灯岬北面过。到外水再往北，神殿标记在灯照的尽头。')
+    3:archaeologyMark('cape-offing','灯岬北外水',capeBerth.x-DEPARTURE.x+100,capeBerth.z-DEPARTURE.z+330,36,'从灯岬和月门岩之间的外水过，再往北，神殿标记在灯照的尽头。')
   },
   props:{
     light:{x:DEPARTURE.x-946,z:DEPARTURE.z-314,yaw:.62},

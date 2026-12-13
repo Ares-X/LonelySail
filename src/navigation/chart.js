@@ -44,10 +44,12 @@ Globe.clearLeg = function(x, z, goalX, goalZ) {
       deep(x,z-passageRoom) && deep(x,z+passageRoom);
   }
   const sideX = -passageRoom*dz/length, sideZ = passageRoom*dx/length;
-  const steps = Math.ceil(length/20);
+  const steps = Math.ceil(length/20), half = length/steps/2;
   for (let i=0;i<=steps;i++) {
     const atX=x+dx*i/steps, atZ=z+dz*i/steps;
     if (!deep(atX,atZ) || !deep(atX+sideX,atZ+sideZ) || !deep(atX-sideX,atZ-sideZ)) return false;
+    // A pier is narrower than the sounding interval: sweep the whole step past it.
+    if (i<steps && harbourContact(atX+dx*.5/steps,atZ+dz*.5/steps,dx/length,dz/length,half,passageRoom)) return false;
   }
   return true;
 };

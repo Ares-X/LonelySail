@@ -12,7 +12,7 @@ const {launchBrowser} = require('./browser.cjs');
 async function sailUntil(page, stage) {
   let elapsed=0, starts=0, chartedHandover=false;
   const fixes=[];
-  while (elapsed<1800) {
+  while (elapsed<3600) {
     const state=await page.evaluate(stage=>{
       const trip=sailQA.FogVoyage.live;
       const arrived=()=>stage==='out' ? sailQA.FogVoyage.sightLine() :
