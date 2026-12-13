@@ -265,7 +265,7 @@ const CampShore = {
     CampLife.update(dt);
     if(footfall) {
       const {wetness,sand}=CampLife.sample().listener;
-      CampAudio.step(this.rightStep,Math.min(1,length),wetness,sand);
+      CampAudio.step(this.rightStep,Math.min(1,length,distance/(SHORE_WALK_SPEED*viewDt)),wetness,sand);
     }
   },
   camera(cam) {
