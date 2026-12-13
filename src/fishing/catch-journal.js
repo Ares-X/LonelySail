@@ -574,7 +574,7 @@ const FishGuide = {
       }
       return '鱼口已开，观察水面';
     }
-    return '鱼口已开，试投'+fish.habitat;
+    return '渔人线索：'+fish.habitat+'。';
   },
   updateNote(phase,here,conditions,spot) {
     const d=Fishing.discovery, line=byId('fish-target-note');
