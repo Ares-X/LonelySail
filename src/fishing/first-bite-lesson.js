@@ -18,7 +18,8 @@ export const FirstBiteLesson={
     const entry=byId('fish-lesson-start');
     entry.hidden=!available;
     entry.onclick=()=>{
-      if (!available || entry.disabled || Activity.fishing!=='off') return;
+      if (!available || entry.disabled || Activity.fishing!=='off' ||
+          document.documentElement.hasAttribute('data-ashore')) return;
       byId('help').close();
       enterFishing();
       if (Activity.fishing==='ready') this.session={shown:false,writing:false,readyAfterHint:false};
