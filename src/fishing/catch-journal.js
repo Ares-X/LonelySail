@@ -530,6 +530,7 @@ const FishGuide = {
     const {aiming,point,shore,bed:liveBed,exposed}=spot || this.spot();
     if (shore) return '落点在岸礁上，移开竿尖';
     if (exposed) return exposedBottomHint;
+    if (Fishing.phase==='wait' && Fishing.method==='float' && Fishing.waterGearHint) return Fishing.waterGearHint;
     if (fish.rarity!=='common' && !fish.periods.includes(c.period)) {
       const hour=Math.floor(Weather.hour);
       for (let delta=1;delta<=24;delta++) {
