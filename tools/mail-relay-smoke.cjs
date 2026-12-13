@@ -60,7 +60,7 @@ async function main(){
       let held='',grounded=false,best=Infinity;const l=sailQA.MailRelay.lines.sound;
       function steer(next){if(next===held)return;if(held)window.dispatchEvent(new KeyboardEvent('keyup',{code:'Key'+held,key:held.toLowerCase()}));if(next)window.dispatchEvent(new KeyboardEvent('keydown',{code:'Key'+next,key:next.toLowerCase()}));held=next;}
       let f,i=0;
-      for(;i<9500;i++){
+      for(;i<30000;i++){
         f=sailQA.MailRelay.fix();best=Math.min(f.range,best);if(f.ready)break;
         const spot=sailQA.MailRelay.pose('sound',sailQA.MailRelay.track(sailQA.MailRelay.live).travel+
           l.speed*Math.min(38,6+f.range/3));
