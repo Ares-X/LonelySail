@@ -33,6 +33,7 @@ export function bindShoreButtonTouches(panel) {
     start.button.focus({preventScroll:true});
     start.button.click();
   });
+  return cancel;
 }
 
 export const SHORE_WALK_SPEED=1.75;

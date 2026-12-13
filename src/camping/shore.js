@@ -36,7 +36,7 @@ const CampShore = {
   init() {
     this.landButton=byId('shore-land'); this.approach=byId('shore-approach');
     this.controls=byId('shore-controls'); this.seatButton=byId('shore-seat');
-    bindShoreButtonTouches(this.controls);
+    this.cancelButtonTouch=bindShoreButtonTouches(this.controls);
     this.landButton.onclick=()=>this.land();
     byId('shore-return').onclick=()=>this.returnToBoat();
     byId('shore-help').onclick=()=>UI.togglePanel('help');
@@ -109,6 +109,7 @@ const CampShore = {
   },
   returnToBoat() {
     if (!this.active) return false;
+    this.cancelButtonTouch();
     for (const key of this.held) this.releasedOnBoat.add(key);
     CampLife.leave(); CampAudio.leave(); resetInput();
     this.active=false; this.player=this.anchor=this.ship=this.crossing=null; this.seated=false;
