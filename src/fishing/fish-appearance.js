@@ -23,6 +23,7 @@ export const gurnardPectoral={
 
 // Render-only upper body depth by the existing longitudinal station order.
 export const fishBodySilhouette={
+  'thumbprint-emperor':{upperDepth:[1,1,.95,.82,.69,.72,.89,1,1,1,1]},
   'bartail-flathead':{upperDepth:[1,1,1,1,1,.94,.76,.49,.47,.63,.90]},
   mahi:{upperDepth:[1,1,.94,.74,.54,.535,.81,.85,1,1,1]},
 };
