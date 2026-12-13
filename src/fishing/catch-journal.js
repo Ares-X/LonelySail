@@ -697,13 +697,15 @@ const FishingHUD = {
     byId('fish-view').onclick = () => { FishingStation.toggleView(); action.focus(); };
     const pump=byId('fish-pump');
     const land=byId('fish-land');
-    const useLandingGear=()=>{
-      Fishing.tryLand(); this.update(0); action.focus({preventScroll:true});
+    const useLandingGear=(pointerId=null)=>{
+      // Route any later click from the consumed second touch to the parent, not the re-enabled button.
+      if (Fishing.tryLand() && pointerId!==null) land.parentElement.setPointerCapture(pointerId);
+      this.update(0); action.focus({preventScroll:true});
     };
-    land.onclick=useLandingGear;
+    land.onclick=()=>useLandingGear();
     // A second thumb can dip the net while the first keeps hold of the reel.
     land.onpointerdown=e=>{
-      if (e.pointerType==='touch' && !e.isPrimary) { e.preventDefault(); useLandingGear(); }
+      if (e.pointerType==='touch' && !e.isPrimary) { e.preventDefault(); useLandingGear(e.pointerId); }
     };
     const changeLift=()=>{
       if (Activity.fishing!=='fight') return;
