@@ -93,3 +93,46 @@ INCLUDE prologue.ink
 
 === function test_cutscene_rehearsal ===
 ~ return knows("test_talked")
+
+// Excerpts from story-design §7. Rehearse both answers without changing a save.
+=== test_amos ===
+# on: talk test_amos
+Line! Catch. # speaker: test_amos calm
+Just you?
+The lantern stands on the table. By its light Amos looks at you a while, longer than a man looks at a stranger. # speaker: -
+That boat of yours. Ribs done the old way. Nobody takes that trouble now. # speaker: test_amos
+* [I saw a light. I followed it in.]
+  Amos stirs the fire. # speaker: -
+  ...Good that you saw it. # speaker: test_amos averted
+* [Where is this?]
+  Beacon Cape. The harbor's half a day east. # speaker: test_amos
+- The girl who keeps the light went to the harbor two days back. Rain's kept her there. There's a bed in back. I'll keep watch. You sleep. # speaker: test_amos # sound: amosMatch
+He opens a thick ledger, dips the pen, writes a few lines, and stops. The nib hangs over the page a long time. # speaker: -
+Rain's stopped. I bailed your boat. # speaker: test_amos weary
+Boat wants mending, see Shaw at the harbor. Hungry, Hattie's.
+...Go on.
+-> END
+
+=== test_amos_hut ===
+# on: talk test_amos
+The hut leans on the foot of the tower. A tide table and a ring of keys hang on the wall. The stove is still lit. # speaker: - # action: amos_idle
+Wet things by the stove. Towel's dry. # speaker: test_amos
+He pours a bowl of ginger broth and pushes it across. He doesn't sit. # speaker: - # action: amos_broth
+Where'd you come from? # speaker: test_amos
+* [I don't remember.]
+  Don't remember where, or don't remember who?
+  ** [Either.]
+     ...Then don't, for now. Drink.
+* [The sea.]
+  I can see that.
+  He nudges the bowl closer. # speaker: - # action: amos_nudge
+- The lantern stands on the table. By its light Amos looks at you a while, longer than a man looks at a stranger. # speaker: - # action: amos_look
+That boat of yours. Ribs done the old way. Nobody takes that trouble now. # speaker: test_amos
+* [I saw a light. I followed it in.]
+  Amos stirs the fire. # speaker: - # action: amos_fire
+  ...Good that you saw it. # speaker: test_amos averted
+* [Where is this?]
+  Beacon Cape. The harbor's half a day east.
+- The girl who keeps the light went to the harbor two days back. Rain's kept her there. There's a bed in back. I'll keep watch. You sleep. # speaker: test_amos # sound: amosMatch
+He opens a thick ledger, dips the pen, writes a few lines, and stops. The nib hangs over the page a long time. # speaker: - # action: amos_ledger
+-> END

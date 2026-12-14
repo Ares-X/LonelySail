@@ -85,6 +85,11 @@ test('the build stops on each kind of mistake and names the file and line', () =
     [t => t.replace('# reward: coins 7 test_moored', '# reward: coins 7 test_unknown'), 'test_unknown', /事实“test_unknown”未在/],
     [t => t.replace('# reward: coins 7 test_moored', '# reward: coins -7 test_moored'), 'coins -7', /数额要写正整数/],
     [t => t.replace('测试：船坞改装。', '测试：船坞改装。 # portrait_x: someone'), 'portrait_x', /没有这条命令：portrait_x/],
+    [t => t.replace('test_amos averted', 'test_amos grin'), 'test_amos grin', /神态要写/],
+    [t => t.replace('test_amos averted', 'test_keeper averted'), 'test_keeper averted', /没有表演模型/],
+    [t => t.replace('test_amos averted', '- averted'), '- averted', /没有表演模型/],
+    [t => t.replace('amos_broth', 'unknown_action'), 'unknown_action', /没有动作/],
+    [t => t.replace('amosMatch', 'wrongCue'), 'wrongCue', /没有声音/],
     [t => t + '\n=== test_orphan ===\n测试：没人到得了。\n-> END\n', '=== test_orphan', /test_orphan 永远到达不了/],
     [t => t.replace('测试：钓获。', '测试：钓获。\n-> nowhere_knot'), 'nowhere_knot', /test\.ink:\d+: .*nowhere_knot/]
   ]) {
@@ -95,6 +100,18 @@ test('the build stops on each kind of mistake and names the file and line', () =
       return true;
     });
   }
+});
+
+test('the portrait rehearsal uses the procedural actor and the match cue', () => {
+  const {people, foley} = globalThis.STORY_CONTENT;
+  const person = people.test_amos;
+  assert.equal(person.actor, 'amos');
+  assert.equal(person.portrait, undefined);
+  assert.deepEqual(person.at, []);
+  assert.equal(people.test_keeper.actor, undefined);
+  assert.equal(foley, 'assets/story/amos-match.mp3');
+  const game = storyContent();
+  assert.equal(game.people.test_amos, undefined);
 });
 
 test('only the rehearsal started at the keeper uses the scripted scad cutscene', () => {
@@ -167,4 +184,136 @@ test('changing only the daily Ink rewords the same log and leaves missing events
     const ink=new Story(storyContent({dir}).daily);
     assert.equal(ink.EvaluateFunction('encounters',['','','',''],true).output,'');
   } finally {fs.rmSync(dir,{recursive:true});}
+});
+
+test('the bilingual hut is driven by Ink and only the light branch stirs the fire', () => {
+  const {Story}=require('inkjs');
+  const {ink,hut,subtitles}=globalThis.STORY_CONTENT;
+  assert.equal(hut,'assets/story/hut-ambience.mp3');
+  for (const memory of [0,1]) for (const light of [0,1]) {
+    const script=new Story(ink);
+    for (const name of ['ship','weather','hour','learn','knows','hear','heard'])
+      script.BindExternalFunction(name,()=>assert.fail('unexpected story effect: '+name));
+    script.ChoosePathString('test_amos_hut');
+    const actions=[],answers=memory ? [memory,light] : [memory,0,light];
+    for (;;) {
+      while (script.canContinue) {
+        const text=script.Continue().trim();
+        if (text) assert.ok(subtitles[text],text);
+        for (const tag of script.currentTags) if (tag.startsWith('action:')) actions.push(tag.slice(7).trim());
+      }
+      if (!script.currentChoices.length) break;
+      for (const choice of script.currentChoices) assert.ok(subtitles[choice.text],choice.text);
+      script.ChooseChoiceIndex(answers.shift());
+    }
+    assert.deepEqual(actions,['amos_idle','amos_broth',...(memory ? ['amos_nudge'] : []),'amos_look',...(light ? [] : ['amos_fire']),'amos_ledger']);
+  }
+});
+
+test('the bowl stays put across cuts, and the recognition arrests the hand for two seconds', () => {
+  const {score, sample} = require('../src/story/film/score.js');
+  const {storyFoley} = require('../src/story/commands.js');
+  const bowl = (key,t,offset) => {
+    const {bowlX,bowlY} = sample(key,t,t,offset);
+    return [bowlX,bowlY];
+  };
+  assert.deepEqual(bowl('amos_idle',4),bowl('amos_broth',0));
+  assert.deepEqual(bowl('amos_broth',5),bowl('amos_nudge',0));
+  assert.deepEqual(bowl('amos_nudge',2),bowl('amos_look',0,score.amos_nudge.nudge));
+  const start=score.amos_look.rise[1];
+  const pose=t=>{
+    const {hold,hx,hy,headX,tilt,blink}=sample('amos_look',t,t);
+    return {hold,hx,hy,headX,tilt,blink};
+  };
+  assert.equal(pose(start).hold,true);
+  assert.deepEqual(pose(start),pose(start+1.99));
+  assert.equal(pose(start+2).hold,false);
+  const {beatsFor}=require('../src/story/film/timeline.js');
+  for(const q of Object.values(score))for(const [at,key] of beatsFor(q)){
+    assert.ok(storyFoley[key]);
+    assert.ok(at>=0 && at<=q.length);
+  }
+});
+
+test('the lamp flickers independently of the pose and replays deterministically', () => {
+  const {lightAt} = require('../src/story/film/light.js');
+  assert.deepEqual(lightAt(1.8),lightAt(1.8));
+  const samples = Array.from({length:35},(_,i)=>lightAt(.72+i/18));
+  for (const key of ['power','lean','tip']) assert.ok(new Set(samples.map(s=>s[key])).size>30);
+});
+
+test('the cane plants without sliding, and the sound cues follow the number of steps',()=>{
+  const {walk}=require('../src/story/film/walk.js');
+  const {beatsFor}=require('../src/story/film/timeline.js');
+  const {amos_idle:q}=require('../src/story/film/score.js').score;
+  for(let steps=4;steps<=8;steps++){
+    const settings={...q.walk,steps};
+    const cues=beatsFor({...q,walk:settings});
+    assert.equal(cues.filter(([,key])=>key==='woodStep').length,steps);
+    assert.equal(cues.filter(([,key])=>key==='caneTap').length,Math.ceil(steps/2));
+    let prev;
+    for(let i=0;i<=600;i++){
+      const body=walk(settings.duration*i/600,settings);
+      if(prev?.caneY===482&&body.caneY===482)assert.ok(Math.abs(prev.cane-body.cane)<1e-6);
+      assert.ok(Math.abs(Math.hypot(body.cane-body.gripX,body.caneY-body.gripY)-230)<1e-6);
+      prev=body;
+    }
+    assert.ok(Math.abs(prev.x-settings.to)<1e-6);
+  }
+});
+test('the gaze leads the head and the hand releases the bowl, then the ink stops',()=>{
+  const {sample}=require('../src/story/film/score.js');
+  const look=t=>sample('amos_look',t,0);
+  assert.ok(look(.17).gaze<look(0).gaze);
+  assert.equal(look(.17).headX,look(0).headX);
+  assert.ok(look(3.6).hx>look(1).hx);
+  assert.equal(look(3.6).bowlX,look(1).bowlX);
+  for(const t of [2,2.13,2.25]){
+    const s=sample('amos_broth',t,t);
+    assert.ok(s.profile && s.hx>s.bowlX);
+  }
+  const book=t=>sample('amos_ledger',t,t);
+  assert.equal(book(1).page,1);
+  assert.equal(book(2).write,0);
+  assert.equal(book(3.9).write,1);
+  assert.equal(book(6).hover,1);
+});
+
+test('head leads both turns, with continuous facial projection, elbow and cane paths',()=>{
+  const {sample,score}=require('../src/story/film/score.js');
+  const {projection}=require('../src/story/film/profile.js');
+  const {joints}=require('../src/story/film/keeper.js');
+  for(const [name,sign] of [['amos_broth',1],['amos_fire',-1]]) {
+    const q=score[name];
+    const pose=t=>sample(name,t,t);
+    const start=pose(q.turn[0]);
+    assert.ok(sign*(start.headTurn-start.facing)>0);
+    let prev;
+    for(let i=0;i<=240;i++) {
+      const s=pose(q.turn[0]-q.lead+i/160);
+      const {ear,nose,temple,far}=projection(s.headTurn);
+      const {working,hinge,stick}=joints(s);
+      const marks=[ear,nose,temple,far*20,s.headX,s.hx,s.hy,...working,...hinge,...stick];
+      if(prev)marks.forEach((value,k)=>assert.ok(Math.abs(value-prev[k])<6,name+' joint '+k));
+      if(name==='amos_broth'&&s.contact===1)assert.ok(Math.abs(s.hx-s.bowlX-64)<=4);
+      prev=marks;
+    }
+  }
+});
+
+test('recognition has separate eye, lid and lip marks and a delayed blink on release',()=>{
+  const {score,sample}=require('../src/story/film/score.js');
+  for(const hold of [1,2,3.5]) {
+    const q={...score.amos_look,hold,length:1.65+hold};
+    const at=t=>sample('amos_look',t,t,0,{...score,amos_look:q});
+    const start=q.rise[1],end=start+hold;
+    assert.ok(at(.31).face.alert>at(start).face.alert);
+    assert.ok(at(start).face.lower>at(.31).face.lower);
+    assert.ok(at(start+hold*.6).face.press>at(start).face.press);
+    assert.ok(at(start+hold*.66).face.swallow>.95);
+    assert.equal(at(end-.01).blink,0);
+    assert.ok(at(end+.11).blink>.98);
+    assert.equal(at(end+.4).face.focus,0);
+    assert.equal(at(start).hy,at(end-.001).hy);
+  }
 });

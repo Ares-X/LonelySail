@@ -1,9 +1,11 @@
 <dialog id="story-dialogue" class="story-dialogue" popover="manual" aria-labelledby="story-speaker">
-  <img id="story-portrait" class="story-portrait" alt="" hidden>
+  <canvas id="story-action" width="960" height="540" hidden aria-hidden="true"></canvas>
+  <div class="story-portrait" hidden><canvas id="story-actor" role="img" width="192" height="256" hidden></canvas><img id="story-portrait" alt=""></div>
   <div class="story-words">
     <img id="story-picture" class="story-picture" alt="" hidden>
     <h2 id="story-speaker" class="story-speaker"></h2>
     <p id="story-line" class="story-line" aria-live="polite"></p>
+    <p id="story-zh" lang="zh-Hans"></p>
     <div id="story-choices" class="story-choices" role="group" aria-label="回答"></div>
     <footer class="story-controls">
       <button type="button" id="story-skip" class="story-skip" title="跳到选项或结尾（Esc）">跳过</button>

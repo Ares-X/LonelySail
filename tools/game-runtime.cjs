@@ -17,7 +17,7 @@ const mediaReference = /(?<=["'(])assets\/(?:[\w-]+\/)+[\w-]+\.[a-z0-9]+(?=["')]
 const onDemandPrefixes = [
   'assets/ui/favicon', 'assets/ui/chart-', 'assets/ui/logbook-paper', 'assets/ui/nature-site', 'assets/ui/port-office',
   'assets/ui/cargo-plates', 'assets/ui/mail-boat', 'assets/camp/', 'assets/wildlife/', 'assets/vessels/cabin-',
-  'assets/archaeology/'
+  'assets/archaeology/', 'assets/story/'
 ];
 function isOnDemand(url) {
   return /^assets\/fonts\/sail-chart(?:\.[a-f0-9]{16})?\.woff2$/.test(url) ||
