@@ -3,6 +3,7 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, settle, toast } from '../ui/dom.js';
 import { Globe } from '../world/geography.js';
+import { Islands } from '../world/coastlines.js';
 import { angWrap, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
@@ -512,6 +513,12 @@ const FishGuide = {
   }
 };
 
+const leadDropMessage='测铅正在下沉。';
+const leadExposedMessage='这里暂时没水，等浪回来，或收回测铅。';
+const leadDepthLabel=depth=>depth>0 && depth<.05 ? '不足 0.1 米' : depth.toFixed(1)+' 米';
+const leadMarkRadius=1.5;
+const leadMarkDistance=(a,b)=>Math.hypot(Globe.dx(a.x-b.x),a.z-b.z);
+
 // The sounding lead can be recovered and cast again. Bearings are worked out
 // afresh from the rail, so a saved sounding denotes a place, not an aim angle.
 const FishingLead={
@@ -522,10 +529,16 @@ const FishingLead={
     const t=this.progress; return 7*t*(1-t);
   },
   readingAt(point) {
-    return this.marks.find(m=>Math.hypot(Globe.dx(m.x-point.x),m.z-point.z)<1.5);
+    let closest, distance=leadMarkRadius;
+    for (const mark of this.marks) {
+      const d=leadMarkDistance(mark,point);
+      if (d<distance) { closest=mark; distance=d; }
+    }
+    return closest;
   },
   describe(m) {
-    return m.kind==='deep'?'放线 '+m.depth.toFixed(1)+' 米仍未触底':m.depth.toFixed(1)+' 米 · '+fishingBedNames[m.kind];
+    const depth=leadDepthLabel(m.depth);
+    return m.kind==='deep'?'下探 '+depth+'仍未触底':depth+' · '+fishingBedNames[m.kind];
   },
   beginStage(stage,duration) { this.stage=stage; this.elapsed=0; this.duration=duration; },
   start() {
@@ -533,16 +546,20 @@ const FishingLead={
     if (f.phase!=='ready' || f.pendingCast || f.held) return;
     const mark=f.castPoint();
     if (!f.overWater(mark)) { f.castError='测点在岸上。请把落点移到水面。'; FishingHUD.update(0); return; }
-    this.mark=mark; this.depth=0; this.measured=false; this.bedY=null;
+    this.mark=mark; this.depth=0; this.measured=false; this.bedY=null; this.sample=null;
+    this.chartBedY=Islands.chartDepth(mark.x,mark.z);
     f.castError=''; f.angle=FishingStation.bearing; f.target={...mark}; f.distance=f.plannedRange;
     this.beginStage('cast',.84);
     f.transition('sound','测铅出手。'); FishingHUD.update(0);
     byId('fish-action').focus({preventScroll:true});
   },
+  leadY(surface) {
+    const {x,z}=this.mark;
+    return Math.max(this.chartBedY,this.bedY ?? (surface ?? Waves.height(x-Waves.originX,z-Waves.originZ))-this.depth);
+  },
   tipPoint(arm) {
     const p=FishingRodMotion.hanging(arm), t=this.progress;
-    const x=this.mark.x-Waves.originX,z=this.mark.z-Waves.originZ;
-    const wet=[x,this.bedY ?? Waves.height(x,z)-this.depth,z];
+    const wet=[this.mark.x-Waves.originX,this.leadY(),this.mark.z-Waves.originZ];
     if (this.stage==='cast') {
       const a=smooth(.30,1,t), lead=mix3(p,wet,a);
       lead[1]+=3.2*a*(1-a); return lead;
@@ -563,22 +580,36 @@ const FishingLead={
   update(dt) {
     this.elapsed+=dt;
     if (this.stage==='cast' && this.progress>=1) {
-      fishingSplash(this.mark.x,this.mark.z,.34);
+      const {x,z}=this.mark, wet=Waves.height(x-Waves.originX,z-Waves.originZ)>this.chartBedY;
+      if (wet) fishingSplash(x,z,.34);
       this.beginStage('drop',Fishing.lineCapacity/3.6);
-      Fishing.message='放线探底，留意绳上米记。';
+      Fishing.message=wet?leadDropMessage:leadExposedMessage;
     } else if (this.stage==='drop') {
-      const bed=fishingBedAt(this.mark), reach=Fishing.bottomReach(this.mark);
+      const {x,z}=this.mark;
+      const surface=Waves.height(x-Waves.originX,z-Waves.originZ);
+      const bed=fishingBedAt(this.mark,surface);
+      // A trough can expose charted shallows. A dry lead has no water depth to record.
+      if (bed.depth===0) {
+        this.depth=0;
+        Fishing.message=leadExposedMessage;
+        return;
+      }
+      if (this.depth===0) Fishing.message=leadDropMessage;
+      const reach=Fishing.bottomReach(this.mark);
       this.depth=Math.min(this.depth+dt*3.6,bed.depth,reach);
+      this.dropY=this.leadY(surface);
       if (this.depth<Math.min(bed.depth,reach)) return;
       const sounded={...this.mark,depth:this.depth,kind:Fishing.canReachBed(this.mark,bed,reach)?bed.kind:'deep'};
-      const old=this.readingAt(sounded);
+      const old=this.marks.find(mark=>leadMarkDistance(mark,sounded)<leadMarkRadius);
       if (old) this.marks.splice(this.marks.indexOf(old),1);
       this.marks.unshift(sounded); if (this.marks.length>8) this.marks.pop();
       this.measured=true;
       if (sounded.kind!=='deep') {
-        this.bedY=Waves.height(sounded.x-Waves.originX,sounded.z-Waves.originZ)-sounded.depth;
+        this.bedY=surface-sounded.depth;
         FishingSound.play('lead-seat');
       }
+      // Keep the measurement, not the moving lead animation, during the haul.
+      this.sample={depth:sounded.depth,span:deployedLineSpan(sounded,this.dropY)};
       Fishing.message=sounded.kind==='deep'?'绳已放尽，测铅仍未着底。':
         {rock:'坠尖碰到硬面，轻提时敲了两下。',sand:'铅底擦过砂砾，提起时利落松开。',silt:'铅脚陷进软泥，提起来稍有黏滞。'}[sounded.kind];
       this.beginStage('read',1.35);
@@ -620,6 +651,15 @@ const FishingLead={
 function fishingDisplayPhase(phase) {
   return phase==='bite' ? (Fishing.method==='lure' ? 'retrieve' : 'wait') : phase;
 }
+
+// The simulation budgets straight distance from the grip. Do not label
+// vertical depth or horizontal cast range as the paid-out line.
+function deployedLineSpan(point, y) {
+  const [x,gy,z]=FishingStation.grip;
+  return Math.hypot(Globe.dx(point.x-Waves.originX-x),gy-y,point.z-Waves.originZ-z);
+}
+const deployedLineLabel=span=>'线长约 '+span.toFixed(1)+' 米';
+const soundingLineLabel=(depth,span)=>'探深 '+leadDepthLabel(depth)+' · '+deployedLineLabel(span);
 
 function fishingWaterMessage() {
   if (Fishing.method==='bottom' && Fishing.bottomState==='short') return '线已放尽，收回换钓位。';
@@ -880,7 +920,10 @@ const FishingHUD = {
     else if (!ready && !result) {
       reading=Math.round(Fishing.distance)+' 米';
       if (retrieving) reading+=' · '+(Fishing.lureDepth<.05?'表层':'饵深 '+Fishing.lureDepth.toFixed(1)+' 米');
-      if (display==='wait') reading+=' · 钩深 '+Fishing.hookDepth.toFixed(1)+' 米';
+      if (display==='wait') {
+        if (bottom) reading=deployedLineLabel(deployedLineSpan(Fishing.target,Fishing.sinkerY));
+        reading+=' · 钩深 '+Fishing.hookDepth.toFixed(1)+' 米';
+      }
     }
     if (rail) reading='距舷 '+Fishing.distance.toFixed(1)+' 米';
     if (heavy) {
@@ -888,7 +931,11 @@ const FishingHUD = {
       if (Fishing.payoutRate>.16) reading+=' · 泄力出线 '+Fishing.payoutRate.toFixed(1)+' 米/秒';
       else if (Fishing.windRate>.16) reading+=' · 收线 '+Fishing.windRate.toFixed(1)+' 米/秒';
     }
-    if (phase==='sound') reading='放线 '+FishingLead.depth.toFixed(1)+' 米';
+    if (phase==='sound') {
+      const {stage,mark,depth,dropY,sample}=FishingLead;
+      reading=sample ? soundingLineLabel(sample.depth,sample.span) :
+        stage==='drop' && depth>0 ? soundingLineLabel(depth,deployedLineSpan(mark,dropY)) : '';
+    }
     byId('fish-reading').textContent=reading;
     const empty=ready && Fishing.outOfBait;
     const message = ready ? Fishing.castError || (Fishing.measuringCast ?
