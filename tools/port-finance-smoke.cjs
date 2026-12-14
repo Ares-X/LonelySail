@@ -5,6 +5,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {installCrestHelm} = require('./crest-helm.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function openOffice(page,tab) {
@@ -13,18 +14,26 @@ async function openOffice(page,tab) {
 }
 async function load(page,scene='') {
   await page.goto(game+'?test'+scene);
+  await page.waitForFunction(()=>window.sailQA);
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
 }
 async function deliverMail(page,destination) {
+  await installCrestHelm(page);
   await openOffice(page,'freight');
   const mail=page.locator('[data-office-key=accept-mail]');
   if (!await mail.isVisible()) await page.locator('.freight-counter summary').click();
   await mail.click();
   await page.locator('[data-office-key=pilot]').click();
   const landed=await page.evaluate(destination=>{
-    for (let t=0;t<180*30;t++) {
+    const roadstead=sailQA.byId('southern-approach'), pilot=sailQA.byId('passage-start');
+    for (let t=0;t<sailQA.Freight.mailMinutes*60*30;t++) {
       sailQA.step(1/30,0);
       if (sailQA.harbourAt()?.id===destination) return true;
+      if (crestHelm()) continue;
+      // A called crest hands back the helm (crest-helm.cjs). Across the bay the quay can lie
+      // to windward: when the pilot hands back there, stand out to the southern roadstead,
+      // then mark the quay again.
+      if (!sailQA.PassagePilot.target && !roadstead.hidden) { roadstead.click(); pilot.click(); }
     }
     return false;
   },destination);

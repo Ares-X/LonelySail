@@ -89,6 +89,41 @@ async function classicFleetMigration(browser) {
   } finally {await context.close();}
 }
 
+// #732 moved the cape across the home bay. A captain moored at the old cape
+// berth reopens moored at the new one, and the chart keeps the cape revealed.
+async function capeLayoutMigration(browser) {
+  const context=await browser.newContext(), page=await voyage(context);
+  try {
+    await page.evaluate(async()=>{
+      const {DEPARTURE:D}=sailQA, account=structuredClone(sailQA.Ledger.state);
+      delete account.navigation.chartLayout;
+      account.navigation.berth='cape';
+      account.navigation.position={ship:'sloop',x:D.x-150,z:D.z+74,heading:1,u:0,v:0,area:0,sheet:.8,autoTrim:true,
+        hour:12,weatherTime:5,waveTime:5,flood:0,savedAt:Date.now()};
+      account.exploration={cells:btoa(String.fromCharCode(...new Uint8Array(4096))),places:{'charted-lighthouse':true,cape:true}};
+      await new Promise((resolve,reject)=>{
+        const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
+        tx.objectStore('accounts').put(account,'captain');
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+      });
+    });
+    await page.reload();
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    const after=await page.evaluate(()=>{
+      const {Ledger,HARBOURS,ChartSurvey,Weather,harbourAt}=sailQA, cape=HARBOURS.find(p=>p.id==='cape');
+      const nav=Ledger.state.navigation, light=sailQA.Islands.landmarks.find(I=>I.kind==='lighthouse');
+      ChartSurvey.load();
+      const id=ChartSurvey.row(light.z)*sailQA.surveyColumns+ChartSurvey.column(light.x);
+      return {layout:nav.chartLayout,saved:Math.hypot(nav.position.x-cape.x,nav.position.z-cape.z),
+        aboard:Math.hypot(Weather.absX()-cape.x,Weather.absZ()-cape.z),port:harbourAt()?.id,charted:ChartSurvey.has(id)};
+    });
+    assert.equal(after.layout,1);
+    assert.ok(after.saved<1e-6,'the ledger moves the old cape berth to the new one');
+    assert.ok(after.aboard<40 && after.port==='cape','the captain reopens in the new cape berth '+JSON.stringify(after));
+    assert.ok(after.charted,'the known cape is charted at its new place');
+  } finally {await context.close();}
+}
+
 async function failedWrites(page) {
   const result=await page.evaluate(async()=>{
     await sailQA.Ledger.change(d=>{d.coins=914;});
@@ -273,6 +308,7 @@ async function lostConnection(browser) {
   try {
     await unavailableDatabase(browser);
     await classicFleetMigration(browser);
+    await capeLayoutMigration(browser);
     const context=await browser.newContext({viewport:{width:800,height:600}}), page=await voyage(context);
     await failedWrites(page); await restoredTabs(context,page);
     await context.close(); await repairDamagedAccount(browser); await lostConnection(browser);

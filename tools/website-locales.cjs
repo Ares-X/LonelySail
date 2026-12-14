@@ -28,7 +28,7 @@ const locales = [
       '': {
         name: '孤帆',
         title: '孤帆 · LonelySail — 自由航海游戏',
-        description: '古老的海图上，曾有如今已不存在的岛屿。驶向未知的海，或在风雨之外寻得安宁。查看实机预告、航海指南与开发手记。'
+        description: '《孤帆》是一款免费的浏览器 3D 航海游戏。了解帆船航行、垂钓、海岛露营与海上探索，查看实机预告、航海指南、《海志》及开发日志。'
       },
       guide: {
         name: '航海指南',
@@ -36,10 +36,16 @@ const locales = [
         description: '从第一次启航学起，查阅操舵、海图、垂钓、靠岸露营、存档和离线游玩的操作。',
         alt: '浅湾里，帆船的影子落在沙底。'
       },
+      lore: {
+        name: '海志',
+        title: '海志 · 孤帆 LonelySail',
+        description: '从起航港旧档里抄下的海：八片海的方位与气质、海边的日子和老规矩、提灯船队的旧事，以及几条沿岸流传的传说。',
+        alt: '暮色中，一艘红帆船驶近月门岩的石拱。'
+      },
       journal: {
         name: '开发日志',
         title: '开发日志 · 孤帆 LonelySail',
-        description: '读《孤帆》的制作手记，了解鱼纹、首次启航界面和风剪松岛营地背后的设计。',
+        description: '《孤帆》开发日志：记录 WebGPU 渲染迁移、雨夜序章、船体物理、鱼类与岛屿营地等功能的设计、实现和测试。',
         alt: '木船停在海湾里，岸边立着一座灯塔。'
       },
       changelog: {
@@ -61,15 +67,15 @@ const locales = [
         alt: '暮色中，一艘红帆船驶近月门岩的石拱。',
         album: {
           heading: '孤帆原声集',
-          coverAlt: '《孤帆》主主题曲 Sail On, Lone Sail 的封面。',
+          coverAlt: '《孤帆》主题歌《Sail On, Lone Sail》的封面。',
           edition: '第一辑 · 游戏原声',
           previewEdition: '第一辑 · 曲目预览',
-          deck: '一盏舱灯，暴雨后的天光，一道没有名字的潮。十四首曲子，留给航程里那些不常遇见的时刻。',
+          deck: '夜航时的舱灯，雨过后的天光，深夜里的潮声。十四首曲子，伴随《孤帆》的航程。',
           tracklist: '曲目表',
           about: '关于这张专辑',
           countLabel: '曲目数',
           durationLabel: '总时长',
-          scoreNote: '这辑收录主主题曲和特定场景的配乐。日常航行的音乐由游戏实时生成，不在这张曲目表里。',
+          scoreNote: '这辑收录主题歌和特定场景的配乐。日常航行的音乐由游戏实时生成，不在这张曲目表里。',
           previewNote: '此页仅展示曲目，暂不提供试听或下载。',
           listenNote: '点击曲目旁的播放键试听。默认不会加载音频。',
           vocal: '人声',
@@ -119,7 +125,7 @@ const locales = [
       '': {
         name: 'LonelySail',
         title: 'LonelySail — An open-sea sailing game',
-        description: 'On old charts are islands that no longer exist. Sail into unknown waters or find a quiet anchorage. Watch the trailer and explore the sailing guide and development notes.'
+        description: 'LonelySail is a free 3D sailing game for your browser. Explore sailing, fishing, island camping and life at sea. Watch the trailer, read the sailing guide, lore and development journal.'
       },
       guide: {
         name: 'Guide',
@@ -127,10 +133,16 @@ const locales = [
         description: 'Prepare for your first voyage. Learn to steer, read the chart, fish, camp ashore, back up your save and play offline.',
         alt: 'A sailboat casts its shadow on the sandy bottom of a clear lagoon.'
       },
+      lore: {
+        name: 'Sea Lore',
+        title: 'Sea Lore · LonelySail',
+        description: 'Copied from the old ledgers of Setsail Harbor: the eight seas and their character, life and customs on the coast, the Lantern Fleet, and a few legends told along the shore.',
+        alt: 'A red-sailed boat approaches Moon Gate Arch at dusk.'
+      },
       journal: {
         name: 'Devlog',
         title: 'Development Journal · LonelySail',
-        description: 'Notes from the developers on giving each fish its own markings, getting the first voyage under way, and building a camp on Windswept Pine Island.',
+        description: 'The LonelySail development journal covers the WebGPU migration, rainy-night prologue, hull physics, fish and island camps, including their design and testing.',
         alt: 'A wooden boat rests in a harbor beneath a lighthouse.'
       },
       changelog: {
@@ -155,7 +167,7 @@ const locales = [
           coverAlt: 'Cover art for the LonelySail main theme, Sail On, Lone Sail.',
           edition: 'First edition · Original score',
           previewEdition: 'First edition · Tracklist preview',
-          deck: 'A lamp in the cabin. First light after a storm. A tide with no name. Fourteen pieces for the moments that stay with you after a voyage.',
+          deck: 'A cabin lamp on a night voyage, daylight after the rain, and the sound of the tide in the dark. Fourteen pieces to accompany a voyage in LonelySail.',
           tracklist: 'Tracklist',
           about: 'About this album',
           countLabel: 'Tracks',
@@ -209,7 +221,7 @@ const locales = [
       '': {
         name: '孤帆',
         title: '孤帆 · LonelySail — 風にまかせて帆走するブラウザゲーム',
-        description: '古い海図に残る、今はもう存在しない島々。未知の海へ、あるいは静かな錨地へ。プレイ映像、航海ガイド、開発手記をご覧ください。'
+        description: '『孤帆』はブラウザーで無料で遊べる 3D セーリングゲームです。帆走、釣り、島でのキャンプ、海の探索を紹介します。プレイ映像、航海ガイド、海志、開発日誌をご覧ください。'
       },
       guide: {
         name: '航海ガイド',
@@ -217,10 +229,16 @@ const locales = [
         description: '初めての出航から、操舵、海図の読み方、釣り、島でのキャンプまで。セーブデータのバックアップとオフラインでの遊び方も紹介します。',
         alt: '澄んだ入り江の砂底に帆船の影が映っている。'
       },
+      lore: {
+        name: '海誌',
+        title: '海誌 · 孤帆 LonelySail',
+        description: '起航港の古い帳面から書き写した海の話。八つの海の方角と気質、海辺の暮らしとしきたり、提灯船団の昔話、沿岸に伝わる言い伝え。',
+        alt: '夕暮れの月門岩に、赤い帆を張った船が近づいている。'
+      },
       journal: {
         name: '開発日誌',
         title: '開発日誌 · 孤帆 LonelySail',
-        description: '一匹ずつ異なる魚の模様、最初の出航画面、風に吹かれる松の島のキャンプ。開発者が制作の裏側を綴ります。',
+        description: '『孤帆』の開発日誌。WebGPU への移行、雨の夜の序章、船体の物理演算、魚や島のキャンプなどの設計と実装、テストの記録です。',
         alt: '灯台の立つ港に木造の船が浮かんでいる。'
       },
       changelog: {
@@ -245,7 +263,7 @@ const locales = [
           coverAlt: '「孤帆」のメインテーマ、Sail On, Lone Sail のジャケット。',
           edition: '第1集 · ゲーム音楽',
           previewEdition: '第1集 · 曲目プレビュー',
-          deck: '船室の灯、嵐の後の光、名もない潮。航海が終わっても心に残る場面のための十四曲です。',
+          deck: '夜の航海を照らす船室の灯、雨上がりの光、夜更けの潮騒。『孤帆』の航海に寄り添う十四曲です。',
           tracklist: '収録曲',
           about: 'このアルバムについて',
           countLabel: '曲数',

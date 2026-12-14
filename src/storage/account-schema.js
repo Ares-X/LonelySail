@@ -1,9 +1,9 @@
-import { HARBOURS } from '../world/geography.js';
+import { DEPARTURE, Globe, HARBOURS, chartedLandmarks, templeSite } from '../world/geography.js';
 import { FLEET_SPECS, shipRecord } from '../vessels/fleet-catalog.js';
 import { fishingBaits } from '../fishing/species.js';
 import { contractBooks } from '../harbour/contract-books.js';
 import { storyRecord } from '../story/facts.js';
-import { archaeologyRoutes, fishRecord, homeBayOrnaments, surveyBytes, surveyRecord, voyageLogRecord } from './account-records.js';
+import { archaeologyRoutes, fishRecord, homeBayOrnaments, surveyBytes, surveyColumns, surveyRecord, surveyRows, voyageLogRecord } from './account-records.js';
 
 const classicHullIds=['sloop','corsair','junk','catamaran','black-pearl'];
 const knownShip=id=>FLEET_SPECS.some(ship=>ship.id===id);
@@ -39,12 +39,56 @@ function validateSurvey({cells,places}) {
     throw Error('海图发现记录无效。');
 }
 
+// #732 moved the keeper's cape (berth, lighthouse and Moon Gate) 2.5 km across
+// the home bay and the temple to the edge of its light. Ledgers written before
+// carry no chartLayout. A ship at the old cape moves with it, one now caught on
+// the new headland is set off it, and the chart reveals the moved places it knew.
+const capeLight=chartedLandmarks.find(I=>I.kind==='lighthouse'), moonGate=chartedLandmarks.find(I=>I.kind==='arch');
+const capeShift={x:capeLight.x-(DEPARTURE.x-238), z:capeLight.z-(DEPARTURE.z+148)};
+const oldCape=[[DEPARTURE.x-150,DEPARTURE.z+74,110],[DEPARTURE.x-238,DEPARTURE.z+148,150],[DEPARTURE.x+290,DEPARTURE.z+520,150]];
+function shiftWithCape(point) { point.x+=capeShift.x; point.z+=capeShift.z; }
+function relocateNearCape(point) {
+  if (oldCape.some(([x,z,r])=>Math.hypot(Globe.dx(point.x-x),point.z-z)<r)) return shiftWithCape(point);
+  for (const I of [capeLight,moonGate]) {
+    const dx=Globe.dx(point.x-I.x), dz=point.z-I.z, range=Math.hypot(dx,dz), clear=2.5*I.R;
+    if (range<clear) { point.x=I.x+dx*clear/range; point.z=I.z+dz*clear/range; }
+  }
+}
+function migrateCapeLayout(saved) {
+  const nav=saved.navigation, fog=saved.fogVoyage.active;
+  // A fog watch is laid out from the cape berth, so all of it moves.
+  if (fog) {
+    // FogVoyage.validateWatch rejects an incomplete watch when it resumes; move what is there.
+    for (const point of [fog.boat,fog.crew,fog.log?.mark,...(fog.log?.player || []),...(fog.log?.follower || [])])
+      if (Number.isFinite(point?.x) && Number.isFinite(point.z)) shiftWithCape(point);
+    if (nav.position) shiftWithCape(nav.position);
+  } else if (nav.position) relocateNearCape(nav.position);
+  for (const point of [...nav.wrecks,...Object.values(saved.fleet.salvage)]) relocateNearCape(point);
+  for (const book of contractBooks) {
+    const boat=book.section!=='fogVoyage' && saved[book.section].active?.boat;
+    if (boat) relocateNearCape(boat);
+  }
+  const survey=saved.exploration;
+  if (!survey.cells) return;
+  const moved=[capeLight,moonGate,templeSite,HARBOURS.find(port=>port.id==='cape')].filter(place=>survey.places[place.id]);
+  if (!moved.length) return;
+  const bytes=Uint8Array.from(atob(survey.cells),c=>c.charCodeAt(0));
+  for (const place of moved) {
+    const col=surveyRecord.column(place.x), row=surveyRecord.row(place.z);
+    for (let j=Math.max(0,row-1);j<=Math.min(surveyRows-1,row+1);j++) for (let i=col-1;i<=col+1;i++) {
+      const id=j*surveyColumns+(i+surveyColumns)%surveyColumns;
+      bytes[id>>3]|=1<<(id&7);
+    }
+  }
+  survey.cells=btoa(String.fromCharCode(...bytes));
+}
+
 // The on-disk account, its legacy migrations and its related photo records.
 // Runs without a page: the caller supplies the pre-account ship preference.
 export const AccountSchema = {
   fresh() {
     const account={revision:0, coins:120,
-      navigation:{epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[], wrecks:[]},
+      navigation:{chartLayout:1, epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[], wrecks:[]},
       fleet:{active:'sloop', owned:{sloop:true}, salvage:{}},
       freight:{cargo:null, completed:0, lensInstalled:false, voyages:{}, tradeSeason:{index:0,small:0,large:0}},
       salvage:{landed:0,aboard:false,tipped:false,returned:{},last:''},
@@ -84,6 +128,7 @@ export const AccountSchema = {
     saved.revision ??= 0;
     if (!Number.isSafeInteger(saved.revision) || saved.revision<0) throw Error('账本修订号无效。');
 
+    const legacyLayout=saved.navigation?.chartLayout===undefined;
     const {coins,revision,...sections}=this.fresh();
     sections.finance.turn=saved.freight?.completed ?? 0;
     for (const [key,defaults] of Object.entries(sections)) {
@@ -123,7 +168,7 @@ export const AccountSchema = {
         throw Error('待打捞记录无效：'+id);
     }
     const nav=saved.navigation, position=nav.position;
-    if (!Number.isSafeInteger(nav.epoch) || nav.epoch<0 || !HARBOURS.some(port=>port.id===nav.berth) ||
+    if (nav.chartLayout!==1 || !Number.isSafeInteger(nav.epoch) || nav.epoch<0 || !HARBOURS.some(port=>port.id===nav.berth) ||
         !Number.isSafeInteger(nav.cargoLoss) || nav.cargoLoss<0 || !Number.isFinite(nav.weatherTime) || nav.weatherTime<0 || nav.crests.length>32 ||
         nav.crests.some(id=>typeof id!=='string' && !Number.isSafeInteger(id)) ||
         nav.wrecks.length>24 || nav.wrecks.some(w=>!record(w) || typeof w.id!=='string' || !w.id ||
@@ -156,6 +201,7 @@ export const AccountSchema = {
     validateHomeBay(saved.homeBay);
     validateSurvey(saved.exploration);
     storyRecord.validate(saved.story);
+    if (legacyLayout) migrateCapeLayout(saved);
     return saved;
   },
   prepareWrite(draft,store) {

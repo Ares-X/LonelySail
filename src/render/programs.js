@@ -1,5 +1,5 @@
 import { graphics, webkitEngine } from './context.js';
-import { program as wgslProgram } from './gpu.js';
+import { variant, program as wgslProgram } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
 
 // A bundle may leave programs out (the website observer ships only the ones its shots draw, tools/game-runtime.cjs). Each
@@ -44,6 +44,7 @@ const PR = {
   // The mist and the fire read the resolved depth as plain values.
   mist: make('low-sea-mist', 'low sea mist', {unfilterable:['uDepth']}),
   mistUp: make('sea-mist-depth-resolve', 'sea mist depth resolve', {unfilterable:['uDepth']}),
+  lanternFog: make('lantern-fog', 'lantern fog', {unfilterable:['uDepth']}),
   campFlame: make('camp-flame-and-smoke', 'camp flame and smoke', {unfilterable:['uDepth']}),
   campFire: make('camp-fire-composite', 'camp fire composite', {unfilterable:['uDepth']}),
   bright: make('bright', 'bright'), down: make('down', 'down'), up: make('up', 'up'),
@@ -70,11 +71,13 @@ const PR = {
   turtle: make('three-turtle', 'turtle', {unfilterable:['boneTexture']}),
 };
 
+// The sea near the reef temple, with its trench: the same shader and uniforms, compiled after the first frame (#611).
+PR.oceanTemple = PR.ocean.absent ? PR.ocean : variant(PR.ocean, 'ocean temple', {constants:{withTrench:1}});
 // On iOS WebKit the separate depth and equal-depth colour passes leave clear pixels in the sea (#633).
 // The default main entry shades and clips the hull in a single draw.
 if (graphics.api === 'webgpu' && !webkitEngine) {
-  PR.ocean.fragmentEntry = 'waterColor';
-  PR.oceanDepth = {...PR.ocean, name:'ocean depth', fragmentEntry:'waterDepth', pipelines:new Map()};
+  PR.ocean.fragmentEntry = PR.oceanTemple.fragmentEntry = 'waterColor';
+  PR.oceanDepth = variant(PR.ocean, 'ocean depth', {fragmentEntry:'waterDepth'});
 }
 
 export { PR };

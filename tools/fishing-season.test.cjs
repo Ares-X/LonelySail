@@ -11,6 +11,9 @@ const clock = { samples: [], draws: 0 };
 // Load the real fishing station, release clock, chart and angling loop without a GPU
 // or a saved voyage. External render/UI owners are not allowed to run in this test.
 const surfaces = {
+  'render/scene-resources.js': `import { fishingHand } from '../vessels/hull-geometry.js';
+    import { sloopSpecification } from '../vessels/sloop-geometry.js';
+    export const vessel={attach:{'fishing.hand':fishingHand(sloopSpecification,-.32,1.06,1.42)}};`,
   'world/waves.js': 'export const Waves={originX:0,originZ:0,windAng:0,height:()=>0};',
   'vessels/boat-state.js': 'export const Boat={x:0,z:0};',
   'startup/cover-state.js': 'export const bootQuery=new URLSearchParams();',

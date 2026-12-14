@@ -294,7 +294,7 @@ const FishGuide = {
     waters.disabled=now;
     if (now) waters.value=here;
     const ground=waters.value;
-    const empty=shore || exposed || floatDry || (Fishing.bait.method==='float' && Ledger.state?.fishMarket.bait[Fishing.baitId]===0);
+    const empty=shore || exposed || floatDry || Fishing.outOfBait;
     const kept=Fishing.species.filter(f=>{
       const found=!!Fishing.records[f.id];
       return (!ground || f.grounds[ground]) && (!rarity || f.rarity===rarity) && f.name.includes(query) &&
