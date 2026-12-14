@@ -26,6 +26,9 @@
   const q = new URLSearchParams(location.search), guess = /iPhone|iPad/.test(navigator.userAgent) ? 'iphone'
     : /Android/.test(navigator.userAgent) ? 'android' : /Windows/.test(navigator.userAgent) ? 'windows' : 'mac';
   const device = (q.get('device') || localStorage.getItem('lab-device') || guess).replace(/[^\w.-]/g, '_');
+  // The game clears sessionStorage between passes. Keep the ID on the parent browsing context.
+  if (!window.name.startsWith('lonelysail-lab:')) window.name = 'lonelysail-lab:' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+  const tabId = window.name;
   localStorage.setItem('lab-device', device);
   document.getElementById('device').textContent = device;
   const status = document.getElementById('status'), show = text => { status.textContent = new Date().toLocaleTimeString() + '  ' + text; };
@@ -35,13 +38,13 @@
   // How long since the game's last animation frame, and its simulation time then (null before the game script runs).
   function frameState() {
     if (!frame) return null;
-    try { const t = frame.contentWindow.labTick; return t ? {tickAgeMs:Date.now() - t.at, simT:t.simT} : {tickAgeMs:null}; }
+    try { const t = frame.contentWindow.labTick; return t ? {tickAgeMs:Date.now() - t.at, simT:t.simT, recoveryReloads:t.recoveryReloads, gpu:t.gpu} : {tickAgeMs:null}; }
     catch (error) { return {error:error.message}; }
   }
   // Where this page's load spent its time: a slow unload of the previous game shows up as a late fetchStart.
   function pageTiming() {
     const n = performance.getEntriesByType('navigation')[0];
-    return {ageMs:Math.round(performance.now()), scriptMs:scriptStart, type:n?.type, ...Object.fromEntries(['fetchStart', 'requestStart', 'responseStart', 'responseEnd', 'domInteractive', 'unloadEventEnd'].map(k => [k, Math.round(n?.[k] ?? -1)]))};
+    return {tabId, timeOrigin:performance.timeOrigin, ageMs:Math.round(performance.now()), scriptMs:scriptStart, type:n?.type, ...Object.fromEntries(['fetchStart', 'requestStart', 'responseStart', 'responseEnd', 'domInteractive', 'unloadEventEnd'].map(k => [k, Math.round(n?.[k] ?? -1)]))};
   }
   async function poll() {
     try {

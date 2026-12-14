@@ -74,6 +74,22 @@ async function watchPause(page) {
 }
 
 const crashGpu = session => session.send('Browser.crashGpuProcess');
+// Use the real device and renderer while supplying Safari's observed loss report.
+async function installDestroyedReport(page) {
+  await page.addInitScript(() => {
+    const request=GPUAdapter.prototype.requestDevice;
+    GPUAdapter.prototype.requestDevice=async function(...args) {
+      const device=await request.apply(this,args);
+      const nativeLoss=device.lost;
+      const loss=new Promise(resolve=>{
+        window.reportDestroyedDevice=()=>resolve({reason:'destroyed',message:''});
+        nativeLoss.then(resolve);
+      });
+      Object.defineProperty(device,'lost',{value:loss});
+      return device;
+    };
+  });
+}
 const ready = () => window.sailQA?.rendererReady && sailQA.Ledger.loaded && sailQA.bootRoot.dataset.boot === 'ready';
 
 async function recoverEarlyDeparture(page, {gpu}) {
@@ -183,9 +199,10 @@ async function deviceRestore(page, {gpu}) {
   } finally { await site.close(); }
 }
 
-async function underwayRestore(page, {gpu}) {
+async function underwayRestore(page) {
   const site = await serve(), nextPause = await watchPause(page);
   try {
+    await installDestroyedReport(page);
     await page.goto(site.origin + '?seed=154');
     await page.locator('#launch').click();
     await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready' && sailQA.underway && sailQA.Ledger.loaded);
@@ -221,8 +238,10 @@ async function underwayRestore(page, {gpu}) {
       ready.observe(document,{subtree:true,attributes:true,attributeFilter:['data-boot']});
     });
     const reload = site.hold();
-    await crashGpu(gpu);
-    assert.ok((await nextPause()).position,'free sailing has a tab-only position');
+    await page.evaluate(()=>window.reportDestroyedDevice());
+    const paused=await nextPause();
+    assert.ok(paused.position,'free sailing has a tab-only position');
+    assert.match(paused.report,/reason: destroyed/);
     await Promise.all([page.waitForEvent('load'),reload.release()]);
     await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready' && sailQA.underway && sailQA.Ledger.loaded && sailQA.VoyageLog.id);
     const restored=await page.evaluate(()=>{
@@ -254,7 +273,44 @@ async function underwayRestore(page, {gpu}) {
     assert.equal(restored.events.filter(id=>id==='departure').length,1);
     assert.equal(restored.events.filter(id=>id==='recovery-watch').length,1);
     await page.keyboard.down('d'); await page.waitForFunction(()=>Math.abs(sailQA.Boat.rudder)>.15); await page.keyboard.up('d');
+    await page.evaluate(()=>window.reportDestroyedDevice());
+    const again=await nextPause();
+    assert.deepEqual([again.second.halted,again.second.restarting,site.documents],[true,false,2]);
+    assert.match(again.report,/reason: destroyed/);
     console.log('Recovered free sailing '+sailed.toFixed(1)+' m offshore within '+firstDelta.toFixed(2)+' m on the first frame and '+delta.toFixed(2)+' m after ledger load, '+degrees.toFixed(2)+' degrees; odometer, helm and ledger checked.');
+  } finally { await site.close(); }
+}
+
+async function intentionalLoss(page) {
+  const site=await serve();
+  try {
+    await installDestroyedReport(page);
+    for (const mode of ['pagehide','cached','destroy']) {
+      await page.goto(site.origin+'?practice&scene=02&test');
+      await page.waitForFunction(()=>window.sailQA?.rendererReady);
+      await page.evaluate(()=>sailQA.render());
+      await page.waitForFunction(ready);
+      const documents=site.documents;
+      assert.deepEqual(await page.evaluate(async mode=>{
+        const {device}=sailQA;
+        if (mode==='destroy') device.destroy();
+        else {
+          dispatchEvent(new PageTransitionEvent('pagehide',{persisted:mode==='cached'}));
+          window.reportDestroyedDevice();
+        }
+        const {reason}=await device.lost;
+        return [reason,sailQA.runtimeHalted,sailQA.graphicsRestarting,history.state?.loneSailPosition ?? null];
+      },mode),['destroyed',false,false,null]);
+      assert.equal(site.documents,documents);
+      if (mode==='cached') {
+        const reload=page.waitForEvent('load');
+        await page.evaluate(()=>dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+        await reload;
+        assert.equal(new URL(page.url()).searchParams.get('graphics'),'safe');
+        await page.evaluate(()=>sessionStorage.removeItem('lone-sail.graphics-recovery'));
+      }
+    }
+    console.log('Explicit destroy and page exit avoid recovery. A cached page recovers on return.');
   } finally { await site.close(); }
 }
 
@@ -276,7 +332,7 @@ async function blockedSessionStorage(page, {gpu}) {
 }
 
 (async () => {
-  for (const check of [recoverEarlyDeparture,deviceRestore,underwayRestore,blockedSessionStorage]) {
+  for (const check of [recoverEarlyDeparture,deviceRestore,underwayRestore,intentionalLoss,blockedSessionStorage]) {
     // Chrome stops offering a WebGPU adapter once its GPU process has crashed twice, so each check gets its own browser.
     const browser = await launchBrowser({args:webgpuArgs()});
     try {

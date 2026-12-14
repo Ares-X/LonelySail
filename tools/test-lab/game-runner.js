@@ -1,12 +1,27 @@
 // Injected at the top of <head> of the QA game the hub serves at /game (never in a release build). The hub
 // prepends seedGame, installFrameCapture, startFrameCapture and finishFrameCapture from performance-scenes.cjs,
-// so a phone measures exactly what performance-baseline.cjs measures on this Mac. One page load is one pass.
+// so a phone measures exactly what performance-baseline.cjs measures on this Mac. A recovery reload stays in the same pass.
 (() => {
   const q = new URLSearchParams(location.search), run = q.get('lab'), pass = +q.get('pass'), seconds = +q.get('seconds'), warmup = 3;
+  const mark = (phase, detail) => {
+    if (run) navigator.sendBeacon?.('/lab/phase', JSON.stringify({run, pass, phase, timeOrigin:performance.timeOrigin, ...detail}));
+  };
+  mark('started');
   const action = q.get('action');
-  // Each pass starts clean: a recovery mode (low memory after a loss) is kept in sessionStorage and would carry over.
-  sessionStorage.clear();
-  sessionStorage.setItem('lab-started', '1');
+  if (q.has('labgpu')) installGpuLossProbe({run,pass});
+  const passKey = JSON.stringify([run, pass]), reloadKey = 'lab-recovery-reloads';
+  if (sessionStorage.getItem('lab-pass') !== passKey) {
+    // Fresh work starts clean. The replacement document of this pass keeps the recovery checkpoint.
+    sessionStorage.clear();
+    sessionStorage.setItem('lab-pass', passKey);
+    sessionStorage.setItem('lab-started', '1');
+  }
+  const recoveryReloads = Number(sessionStorage.getItem(reloadKey) ?? 0);
+  const restarting = () => window.sailQA?.graphicsRestarting;
+  addEventListener('pagehide', () => {
+    if (restarting() && !sailQA.graphicsRecoveryMode) sessionStorage.setItem(reloadKey, String(recoveryReloads+1));
+  });
+  // Math.random belongs to the new document. Reinstall the seed without clearing the voyage checkpoint.
   seedGame(+q.get('seed'));
   // labshaders: time each WebGL2 program from linkProgram to the first completed status query, without changing the game.
   const shaders = q.has('labshaders') ? [] : null;
@@ -72,10 +87,23 @@
     }, 500);
   }
   // The lab page reads this each poll, so a pass that never reports still says whether its frames kept coming.
-  const tick = () => { window.labTick = {at:Date.now(), simT:window.sailQA?.S?.simT ?? null}; requestAnimationFrame(tick); };
+  let lastGpuTick = -Infinity, gpuTick;
+  const tick = now => {
+    if (window.gpuLossProbe && now - lastGpuTick >= 500) {
+      gpuTick = window.gpuLossProbe.snapshot();
+      lastGpuTick = now;
+    }
+    window.labTick = {at:Date.now(), simT:window.sailQA?.S?.simT ?? null, recoveryReloads, gpu:gpuTick};
+    requestAnimationFrame(tick);
+  };
   requestAnimationFrame(tick);
   const root = document.documentElement, sleep = ms => new Promise(r => setTimeout(r, ms));
-  const send = body => fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, losses, stalls, shaders:shaderReport(), ...body})});
+  let reportStatus = null;
+  const send = body => {
+    if (restarting()) return;
+    reportStatus = body.status;
+    return fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, recoveryReloads, losses, stalls, shaders:shaderReport(), gpu:window.gpuLossProbe?.report(), ...body})});
+  };
 
   // Read the GPU name twice: the WebGPU adapter (often terse, empty on Safari) and WebGL's unmasked renderer.
   function webglRenderer() {
@@ -99,6 +127,7 @@
 
   async function main() {
     for (const started = performance.now(); root.dataset.boot !== 'ready'; await sleep(250)) {
+      if (restarting()) return;
       if (root.dataset.boot === 'error' || performance.now() - started > (+q.get('labboot') || 90) * 1000) {
         return send({status:'fail', step:'boot', target:targetSize(), boot:root.dataset.boot ?? null, environment:environment(), graphics:graphics(),
           errorText:document.getElementById('err')?.textContent?.slice(0, 3000) ?? null, errors});
@@ -106,10 +135,11 @@
     }
     if (!window.sailQA?.rendererReady) return send({status:'blocked', step:'boot', error:'served game has no QA probes', environment:environment(), errors});
     watchStalls();
-    if (action === 'night') { sailQA.Weather.hour = 23; sailQA.Weather.hourTgt = null; }
+    if (action === 'night' && !recoveryReloads) { sailQA.Weather.hour = 23; sailQA.Weather.hourTgt = null; }
     const scene = sailQA.RT;
     const boot = {readyMs:window.__sailPerf.readyMs, pipelineMs:+root.dataset.pipelineMs || null};
     await sleep(warmup * 1000);
+    if (restarting()) return;
     startFrameCapture({gpuPasses:false});
     await sleep(seconds * 1000);
     const capture = finishFrameCapture();
@@ -118,6 +148,10 @@
       capture});
   }
   main().catch(error => send({status:'fail', step:'runner', error:String(error?.stack || error), errors}))
-    // A fresh lab page per pass: contexts and memory from this game cannot affect the next one.
-    .finally(() => { sessionStorage.setItem('lab-started', '1'); parent.location.reload(); });
+    // Return to the idle lab after the pass ends.
+    .finally(() => {
+      if (restarting()) return;
+      mark('parentReload', {reportStatus});
+      parent.location.reload();
+    });
 })();

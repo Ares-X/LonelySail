@@ -1,6 +1,7 @@
 'use strict';
 // Agent side of the LAN test lab. Talks to the hub this Mac runs (npm run lab:serve).
 //   npm run lab -- devices
+//   npm run lab -- departure [--wait]   (local iPhone QA queue)
 //   npm run lab -- run [--device razer,iphone|all] [--scenario calm,storm] [--backend webgpu,webgl2] [--seconds 20] [--query graphics=safe] [--repeat 2] [--no-wait]
 //   npm run lab -- status <runId>
 //   npm run lab -- stop <runId>
@@ -36,13 +37,62 @@ function table(run) {
   }
 }
 
+// The top-level Safari run temporarily replaces /lab, so it has no parent heartbeat.
+async function departure(wait) {
+  const root = path.dirname(certs), dir = path.join(root,'departure-status');
+  const flag = path.join(root,'departure-once');
+  let current, last;
+  for (;;) {
+    const devices = await call('GET','/lab/devices');
+    const phone = devices.find(d=>d.device==='iphone');
+    const fresh = phone && phone.lastSeenSecondsAgo<=6;
+    if (!current && !fs.existsSync(flag) && fs.existsSync(dir)) {
+      const files=fs.readdirSync(dir).filter(name=>/^[a-f0-9]{32}\.json$/.test(name));
+      current=files.map(name=>JSON.parse(fs.readFileSync(path.join(dir,name),'utf8')))
+        .sort((a,b)=>b.stages.offered-a.stages.offered)[0]?.id;
+    }
+    let line;
+    if (!current) {
+      if (!fs.existsSync(flag)) throw Error('No local departure job');
+      line='queued '+fs.readFileSync(flag,'utf8').trim()+' · '+(fresh?'polling':'no fresh iPhone poll');
+    } else {
+      const job=await call('GET','/lab/departure/'+current+'/status');
+      const phase=Object.keys(job.stages).at(-1);
+      line=[current, job.mode, job.status, phase].join(' ');
+      if (job.status!=='running') {
+        console.log(line);
+        if (job.status!=='completed') { process.exitCode=1; return; }
+        const wake=['a','b'].includes(job.mode);
+        const {bundle,data}=JSON.parse(fs.readFileSync(path.join(root,(wake?'wake-':'departure-')+current+'.json'),'utf8'));
+        const count=wake?data.samples.length:data.colour?.frames.length;
+        console.log(bundle, data.backend, count, 'frames',wake?data.summary.decision:'');
+        if (!wake && count) {
+          const frames=data.colour.frames;
+          const sizes=new Set(frames.filter(f=>f.mirror).map(f=>f.mirror.width+'×'+f.mirror.height));
+          const bad=frames.filter(f=>f.mirror?.nan.some(n=>n>0)).length;
+          const green=frames.filter(f=>f.display?.green>0).length;
+          console.log('mirror', [...sizes].join(','), 'shift', data.colour.shiftPixels ?? 0, 'NaN frames', bad, 'frames with green samples', green, data.url.includes('graphics=safe')?'safe':'');
+        }
+        if (!count || data.failure || data.colour?.errors.length || wake && data.stop!=='complete') process.exitCode=1;
+        return;
+      }
+      if (Date.now()>job.deadline+4000) throw Error(line+' overdue without a terminal status');
+    }
+    if (line!==last) console.log(line);
+    if (!wait) return;
+    last=line;
+    await new Promise(resolve=>setTimeout(resolve,1500));
+  }
+}
+
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
   const flag = (name, fallback) => { const i = rest.indexOf('--' + name); return i < 0 ? fallback : rest[i + 1]; };
+  if (command === 'departure') return departure(rest.includes('--wait'));
   if (command === 'devices') return console.table(await call('GET', '/lab/devices'));
   if (command === 'status') return table(await call('GET', '/lab/runs/' + rest[0]));
   if (command === 'stop') return console.log(await call('POST', `/lab/runs/${rest[0]}/stop`));
-  if (command !== 'run') throw Error('usage: npm run lab -- devices | run [--device a,b] [--scenario calm,storm] [--backend webgpu,webgl2] [--seconds 20] [--no-wait] | status <runId> | stop <runId>');
+  if (command !== 'run') throw Error('usage: npm run lab -- devices | departure [--wait] | run [--device a,b] [--scenario calm,storm] [--backend webgpu,webgl2] [--seconds 20] [--no-wait] | status <runId> | stop <runId>');
   const device = flag('device', 'all');
   const created = await call('POST', '/lab/runs', {devices:device === 'all' ? 'all' : device.split(','), scenarios:flag('scenario', 'calm,storm').split(','),
     backends:flag('backend', 'webgpu,webgl2').split(','), seconds:+flag('seconds', 20), query:flag('query', ''), repeat:+flag('repeat', 1)});
