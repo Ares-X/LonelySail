@@ -64,3 +64,14 @@ node tools/webgpu/golden-scenes.cjs --plan
 ## 与现有性能验收的分工
 
 帧成本用 `node tools/webgpu/pass-cost.cjs --scenes=11,glass-lagoon,prologue-arrival`，它和本工具共享场景配置，但不把 GPU 计时附会为画面对错。动态轨迹、30 秒视频、ROI 和分设备预算继续由 #275 后续及现有 performance/smoke 工具验收，不用静态矩阵替代。
+
+## 原生动态黎明试验（等待硬件验收）
+
+暂不加入默认的 17 场静态矩阵。使用同一个 13 号真实外海航线，把船钟固定在 05:48 完成暖场，然后由游戏的 Weather.jumpHour(6.4) 自己推进。仅手动设起点和目标，不逐帧重写光照。用现有 30 Hz 模拟，检查起点与第 150 个实提交（5 秒，约 06:10:30），在独立从同样种子开始的诊断上下文各拍两次。漏提交、未推进、光照与船钟不一致、两端依旧同一张图以及任何同提交像素差都不通过。绘制前已有海岸工作仍按原门处理；动态图不在中途用额外帧钳平。
+
+~~~sh
+node tools/webgpu/golden-scenes.cjs --plan --scenes=dawn-transition-start,dawn-transition-mid
+node tools/webgpu/golden-scenes.cjs --base=HEAD --candidate=HEAD --scenes=dawn-transition-start,dawn-transition-mid
+~~~
+
+后者须真实 WebGPU。仅提供两个时间点，不是完整昼夜视频，不涵盖闪电、雨灯或破浪动态。
