@@ -12,7 +12,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {Compiler, CompilerOptions} = require('inkjs/full');
-const {storyCommands, storyWords, triggerTags} = require('../src/story/commands.js');
+const {storyCommands, storyFoley, storyWords, triggerTags} = require('../src/story/commands.js');
 const {storyEvents} = require('../src/story/events.js');
 const {HARBOURS} = require('../src/world/geography.js');
 const {fishingSpecies} = require('../src/fishing/species.js');
@@ -62,13 +62,14 @@ function outline(files) {
 
 function check(files, world, {knots, functions, targets}, read) {
   const errors = [], at = (file, line) => `content/story/${file}:${line}: `;
+  let foley = null, hut = null;
   const subjects = {
     place: world.places.map(place => place.id),
     harbour: HARBOURS.map(port => port.id),
     person: Object.keys(world.people),
     species: fishingSpecies.map(fish => fish.id)
   };
-  for (const id of subjects.person) if (!knots.some(knot => knot.tags.some(tag => tag.key === 'on' && tag.value === 'talk ' + id)))
+  for (const id of subjects.person) if (world.people[id].at?.length && !knots.some(knot => knot.tags.some(tag => tag.key === 'on' && tag.value === 'talk ' + id)))
     errors.push(`content/story/world.json: ${world.people[id].name}（${id}）没有段落回应交谈：写一段 # on: talk ${id}`);
   for (const knot of knots) {
     const tags = Object.fromEntries(knot.tags.map(tag => [tag.key, tag]));
@@ -94,10 +95,13 @@ function check(files, world, {knots, functions, targets}, read) {
     amount: value => /^[1-9]\d{0,5}$/.test(value) || `数额要写正整数：${value}`,
     fact: value => Object.hasOwn(world.facts, value) || `事实“${value}”未在 world.json 的 facts 登记`,
     person: value => value === '-' || Object.hasOwn(world.people, value) || `人物“${value}”未在 world.json 的 people 登记（旁白写 -）`,
+    expression: (value, id) => !world.people[id]?.actor ? `“${id}”没有表演模型` :
+      storyWords.expression.includes(value) || `神态要写 ${storyWords.expression.join('、')}：${value}`,
     view: value => storyWords.view.includes(value) || `镜头要写 ${storyWords.view.join('、')}：${value}`,
     hour: value => (/^\d{1,2}(\.\d+)?$/.test(value) && Number(value) < 24) || `时钟要写 0–23.99 的小时：${value}`,
     preset: value => OVR.some(preset => preset.name === value) || `没有天气“${value}”（可选：${OVR.map(preset => preset.name).join('、')}）`,
     helm: value => storyWords.helm.includes(value) || `helm 要写 take 或 return：${value}`,
+    action: value => storyWords.action.includes(value) || '没有动作 '+value,
     sound: value => storyWords.sound.includes(value) || `没有声音“${value}”（可选：${storyWords.sound.join('、')}）`,
     picture: value => value === '-' || pngFile(read, value) || `画面 ${value} 要是 content/story 下 256 KB 以内的 PNG`,
     event: value => Object.hasOwn(storyEvents, value) || `没有这个事件：${value}`
@@ -112,9 +116,16 @@ function check(files, world, {knots, functions, targets}, read) {
       const schema = storyCommands[name];
       if (!schema) { errors.push(here + `没有这条命令：${name}（见 src/story/commands.js）`); continue; }
       const values = args.trim() ? args.trim().split(/\s+/) : [];
-      if (values.length !== schema.length) { errors.push(here + `${name} 要 ${schema.length} 个参数：${schema.join(' ')}`); continue; }
-      schema.forEach((kind, k) => {
-        const verdict = kind === 'subject' ? waitSubject(values[0], values[k]) : argument[kind](values[k]);
+      const min = schema.length - Number(schema.at(-1).endsWith('?'));
+      if (values.length < min || values.length > schema.length) {
+        errors.push(here + `${name} 要 ${min === schema.length ? min : min + '–' + schema.length} 个参数：${schema.join(' ')}`);
+        continue;
+      }
+      if (name === 'action') hut = 'assets/story/hut-ambience.mp3';
+      if (name === 'action' || (name === 'sound' && Object.hasOwn(storyFoley, values[0]))) foley = 'assets/story/amos-match.mp3';
+      values.forEach((value, k) => {
+        const kind = schema[k].replace(/\?$/, '');
+        const verdict = kind === 'subject' ? waitSubject(values[0], value) : argument[kind](value, values[0]);
         if (verdict !== true) errors.push(here + verdict);
       });
     }
@@ -126,7 +137,7 @@ function check(files, world, {knots, functions, targets}, read) {
         errors.push(here + `${kind === 'fact' ? '事实' : '说法'}“${word}”未在 world.json 的 ${kind === 'fact' ? 'facts' : 'claims'} 登记`);
     }
   });
-  return errors;
+  return {errors, foley, hut};
 }
 
 function pngFile(read, file) {
@@ -140,14 +151,19 @@ function checkWorld(world, file, read, places) {
   const errors = [], ids = new Set();
   for (const [id, person] of Object.entries(world.people)) {
     const {name, at, portrait} = person, where = `content/story/${file}: 人物 ${id}`;
-    if (!identifier.test(id) || typeof name !== 'string' || !name || !Array.isArray(at) || !at.length)
+    // The diagnostic script can rehearse characters without adding talk buttons in a harbour.
+    if (!identifier.test(id) || typeof name !== 'string' || !name || !Array.isArray(at) || (!at.length && file === 'world.json'))
       errors.push(where + ' 要有 id（小写字母、数字、下划线）、name 和至少一处 at');
     else for (const place of at) if (!places.includes(place)) errors.push(where + ` 的所在地“${place}”既不是剧情地点也不是港口`);
+    if (person.actor !== undefined && (person.actor !== 'amos' || portrait !== undefined))
+      errors.push(where + ' 要指定有效角色，且不可同时使用立绘');
     if (portrait !== undefined) {
       let bytes = null;
-      try { bytes = read(portrait, null); } catch { errors.push(where + ` 的立绘 ${portrait} 不存在`); }
-      if (bytes && (bytes.length > 65536 || !bytes.subarray(0, 8).equals(pngSignature)))
+      try { bytes = read(portrait, null); } catch (error) { errors.push(where + ` 的立绘 ${portrait} 无法读取：${error.message}`); continue; }
+      if (bytes.length > 65536 || bytes.length < 24 || !bytes.subarray(0, 8).equals(pngSignature))
         errors.push(where + ` 的立绘 ${portrait} 要是 64 KB 以内的 PNG 像素图`);
+      // Only registered portraits travel inside this edition, including offline.
+      person.portrait = 'data:image/png;base64,' + bytes.toString('base64');
     }
   }
   for (const place of world.places) {
@@ -192,17 +208,17 @@ module.exports = function storyContent({test = false, dir = contentDir} = {}) {
   const placeIds = [...world.places.map(place => place.id), ...HARBOURS.map(port => port.id)];
   const files = sources(root), shape = outline(files), compiled = compile(read, root);
   const daily = compile(read, 'daily.ink');
-  const errors = [...daily.errors, ...compiled.errors, ...worldFiles.flatMap((file, i) => checkWorld(worlds[i], file, read, placeIds)), ...check(files, world, shape, read)];
+  const errors = [...daily.errors, ...compiled.errors, ...worldFiles.flatMap((file, i) => checkWorld(worlds[i], file, read, placeIds))];
+  const checked = check(files, world, shape, read);
+  errors.push(...checked.errors);
   if (errors.length) throw Error('剧本有误：\n' + errors.join('\n'));
   const triggers = shape.knots.filter(knot => knot.tags.some(tag => tag.key === 'on')).map(knot => {
     const value = key => knot.tags.find(tag => tag.key === key)?.value;
     const [on, subject] = value('on').split(/\s+/);
     return {knot: knot.name, on, subject, when: value('when'), priority: Number(value('priority') ?? 0)};
   });
-  // Portraits travel inside the program, so the offline file needs nothing else.
-  const people = Object.fromEntries(Object.entries(world.people).map(([id, {name, at, portrait}]) =>
-    [id, {name, at, ...portrait && {portrait: 'data:image/png;base64,' + read(portrait, null).toString('base64')}}]));
   const pictures = Object.fromEntries([...files.values()].flatMap(lines => lines.flatMap(line =>
     [...line.matchAll(/#\s*picture\s*:\s*(pictures\/[\w-]+\.png)/g)].map(([, file]) => [file, 'data:image/png;base64,' + read(file, null).toString('base64')]))));
-  return {ink: compiled.json, daily: daily.json, triggers, ...world, people, pictures};
+  const subtitles = checked.hut ? JSON.parse(read('hut.zh.json')) : {};
+  return {ink: compiled.json, daily: daily.json, triggers, ...world, pictures, foley: checked.foley, hut: checked.hut, subtitles};
 };

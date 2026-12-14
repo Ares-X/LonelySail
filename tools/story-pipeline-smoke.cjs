@@ -159,6 +159,51 @@ const berth = page => page.evaluate(() => {
     assert.deepEqual(await story(preview), {facts: {}, claims: {}});
     await preview.close();
 
+    // Rehearse all three expressions in a single procedurally drawn portrait.
+    const cast = await browser.newPage({viewport:{width:390,height:844}});
+    cast.on('pageerror', error => errors.push(error.message));
+    const nextLine = () => cast.locator('#story-next').click();
+    async function checkExpression(frame) {
+      assert.equal(await cast.locator('#story-speaker').innerText(), 'Amos Pell');
+      const actor = cast.locator('#story-actor');
+      assert.equal(await actor.getAttribute('data-expression'), String(frame));
+      assert.equal(await actor.evaluate(c => c.getContext('2d').getImageData(96,96,1,1).data[3]),255);
+    }
+    for (const light of [true, false]) {
+      await enter(cast, '?test&story=test_amos');
+      await cast.locator('#story-actor').waitFor();
+      await checkExpression(0);
+      await cast.keyboard.press('Escape');
+      await cast.locator('#story-choices button').nth(light ? 0 : 1).click();
+      if (light) {
+        await cast.getByText('Amos stirs the fire.').waitFor();
+        assert.equal(await cast.locator('#story-actor').isVisible(), false);
+        await nextLine();
+      } else await cast.getByText('Beacon Cape.', {exact:false}).first().waitFor();
+      await checkExpression(light ? 1 : 0);
+      await nextLine();
+      await checkExpression(0);
+      await cast.waitForFunction(() => sailQA.Snd.foley?.amosMatch?.duration > 1);
+      await cast.keyboard.press('Escape');
+      await checkExpression(2);
+      await cast.keyboard.press('Escape');
+      assert.equal(await cast.locator('#story-dialogue').isVisible(), false);
+      assert.deepEqual(await story(cast), {facts:{}, claims:{}});
+    }
+    await enter(cast, '?test&story=test_amos_hut');
+    const scene=cast.locator('#story-action');
+    await scene.waitFor();
+    await nextLine();
+    assert.equal(await cast.locator('#story-actor').isVisible(),false);
+    assert.equal(await cast.locator('#story-zh').innerText(),'湿衣裳搭灶边。毛巾是干的。');
+    await nextLine();
+    assert.equal(await scene.getAttribute('data-action'),'amos_broth');
+    await cast.keyboard.press('Escape');
+    assert.equal(await scene.isVisible(),false);
+    assert.equal(await cast.locator('#story-choices button').count(),2);
+    assert.deepEqual(await story(cast),{facts:{},claims:{}});
+    await cast.close();
+
     // Free sailing keeps no story.
     const free = await browser.newPage();
     await enter(free, '?test&voyage=free');

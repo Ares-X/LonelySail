@@ -3,6 +3,8 @@ import { byId, settle } from '../ui/dom.js';
 import { StoryEvents } from './events.js';
 import { StoryPlaces } from './places.js';
 import { StoryCutscene } from './cutscene.js';
+import { openHut, portraitActor } from './film/film.js';
+import { storyWords } from './commands.js';
 
 // The story dialogue: who speaks (a pixel portrait and a name), one line at a time, then the
 // answers. It does not pause the voyage. Mouse, touch and keys all work: the buttons take
@@ -11,7 +13,7 @@ import { StoryCutscene } from './cutscene.js';
 //
 // People are written in content (world.json `people`): where they can be found and their
 // portrait. A talk button for each one appears while the boat is there.
-const {people,pictures}=STORY_CONTENT;
+const {people,pictures,subtitles}=STORY_CONTENT;
 
 export const StoryDialogue={
   lines:[], index:0, choices:[], speaker:null, picture:null, answer:null, finish:null, wait:null,
@@ -47,12 +49,44 @@ export const StoryDialogue={
     if (!this.open) { this.speaker=this.picture=null; this.panel.showPopover(); }
     this.next();
   },
+  setSpeaker([id,expression='calm']) {
+    this.speaker=id==='-' ? null : id;
+    this.frame=storyWords.expression.indexOf(expression);
+  },
+  reduced() {
+    return document.documentElement.dataset.motion==='calm' || matchMedia('(prefers-reduced-motion:reduce)').matches;
+  },
+  act(name) {
+    const canvas=byId('story-action');
+    if (!this.scene) {
+      this.inHut=true;
+      this.panel.classList.add('story-film');
+      canvas.hidden=false;
+      const reduced=this.reduced();
+      this.scene=openHut(canvas,{reduced,sound:cue=>StoryCutscene.stage('sound',[cue])});
+      StoryCutscene.hutAudio();
+    }
+    canvas.dataset.action=name;
+    this.scene.act(name);
+  },
+  leaveScene() {
+    if (!this.scene) return;
+    this.scene.close();
+    this.scene=null;
+    StoryCutscene.leaveHut();
+    const canvas=byId('story-action');
+    canvas.hidden=true;
+    delete canvas.dataset.action;
+    this.panel.classList.remove('story-film');
+  },
   next() {
+    if (this.scene) StoryCutscene.hutAudio();
     while (++this.index<this.lines.length) {
       const {text,commands}=this.lines[this.index];
       let waiting=null;
       for (const {name,args} of commands) {
-        if (name==='speaker') this.speaker=args[0]==='-' ? null : args[0];
+        if (name==='speaker') this.setSpeaker(args);
+        else if (name==='action') this.act(args[0]);
         else if (name==='picture') this.picture=args[0]==='-' ? null : args[0];
         else if (name==='wait') waiting=args;
         else StoryCutscene.stage(name,args);
@@ -73,10 +107,12 @@ export const StoryDialogue={
   },
   // Esc: straight to the passage's last line and its answers; pressed on the last line, it closes.
   skip() {
+    this.leaveScene();
+    StoryCutscene.stopFoley();
     // The speaker of the last line skipped over is still the one being answered.
-    for (const {commands} of this.lines.slice(this.index+1))
-      for (const {name,args} of commands) if (name==='speaker') this.speaker=args[0]==='-' ? null : args[0];
     const last=this.lines.findLastIndex(line=>line.text), from=this.index;
+    for (const {commands} of this.lines.slice(from+1,last+1))
+      for (const {name,args} of commands) if (name==='speaker') this.setSpeaker(args);
     if (last>from) this.say(this.lines[last].text);
     this.index=this.lines.length-1;
     if (this.choices.length) this.offer();
@@ -87,9 +123,22 @@ export const StoryDialogue={
     picture.hidden=!this.picture;
     if (this.picture) picture.src=pictures[this.picture];
     byId('story-speaker').textContent=person?.name || '';
+    const frame=portrait.parentElement;
+    this.stopPortrait?.();
+    const actor=byId('story-actor');
+    frame.hidden=this.inHut || !(person?.portrait || person?.actor);
+    frame.classList.toggle('story-actor',!!person?.actor);
     portrait.hidden=!person?.portrait;
-    if (person?.portrait) { portrait.src=person.portrait; portrait.alt=person.name; }
+    actor.hidden=!person?.actor;
+    if (!frame.hidden && person.actor) {
+      actor.setAttribute('aria-label',person.name);
+      this.stopPortrait=portraitActor(actor,this.frame,this.reduced());
+    } else if (!frame.hidden) {
+      if (portrait.src!==person.portrait) portrait.src=person.portrait;
+      portrait.alt=person.name;
+    }
     byId('story-line').textContent=text;
+    byId('story-zh').textContent=this.inHut ? (subtitles[text] || '') : '';
     settle(byId('story-line'));
     byId('story-choices').replaceChildren();
     byId('story-next').hidden=false; byId('story-skip').hidden=false;
@@ -101,6 +150,11 @@ export const StoryDialogue={
       const button=document.createElement('button'), key=document.createElement('kbd');
       button.type='button'; button.dataset.choice=i; key.textContent=i+1;
       button.append(key,choice);
+      if (this.inHut) {
+        const zh=document.createElement('span');
+        zh.lang='zh-Hans'; zh.textContent=subtitles[choice];
+        button.append(zh);
+      }
       button.onclick=()=>this.choose(i);
       return button;
     });
@@ -110,11 +164,16 @@ export const StoryDialogue={
   },
   choose(i) {
     byId('story-choices').replaceChildren(); byId('story-line').textContent='';
+    byId('story-zh').textContent='';
     this.answer(i);
   },
   get open() { return this.panel.matches(':popover-open'); },
   get waiting() { return !this.open && !!this.wait && this.index<this.lines.length; },
   close() {
+    this.stopPortrait?.();
+    this.leaveScene();
+    this.inHut=false;
+    byId('story-zh').textContent='';
     if (this.open) this.panel.hidePopover();
     this.finish();
   },

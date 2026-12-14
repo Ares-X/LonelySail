@@ -33,6 +33,7 @@
     "amos_ribs_old_way": "序章草稿：阿莫斯说这条船的船肋是老做法"
   },
   "people": {
+    "test_amos": {"name": "Amos Pell", "at": [], "actor": "amos"},
     "test_keeper": {
       "name": "测试守灯人",
       "at": [
