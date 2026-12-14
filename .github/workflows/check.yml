@@ -104,6 +104,15 @@ jobs:
         env:
           CHECK_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: npm run check
+      - name: Self-test changed Golden Scenes diagnostics
+        if: github.event_name != 'workflow_dispatch' && steps.scope.outputs.markdown != 'true'
+        run: |
+          set -euo pipefail
+          golden=$(git diff --name-only --no-renames -z HEAD^1 HEAD | node .github/ci/select-gameplay.cjs --golden-tools)
+          if [[ "$golden" == true ]]; then
+            node --check tools/webgpu/compare.cjs
+            node tools/webgpu/golden-scenes.cjs --self-test
+          fi
       - name: Smoke the affected standalone Wiki
         if: github.event_name == 'pull_request' && steps.scope.outputs.markdown != 'true'
         # The checkout is GitHub's merge commit; its first parent is the base it was merged onto.
