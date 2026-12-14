@@ -37,6 +37,7 @@ test('bird scheduling and soundscape changes exercise actual seabird audio', () 
 
 test('chart style changes exercise entry and chart interaction', () => {
   assert.ok(select(['src/styles/chart.css']).includes('chart-share'));
+  assert.ok(select(['src/navigation/pilotage.js']).includes('upwind-tacking'));
   assert.ok(select(['src/styles/chart.css']).includes('web-entry / offline'));
 });
 
@@ -50,8 +51,10 @@ test('mixed changes preserve independent website checks without duplicate groups
 test('documentation and selector-test edits stay light; all release groups remain', () => {
   assert.deepEqual(select(['README.md', 'docs/performance.md', 'AGENTS.md']), []);
   assert.deepEqual(select(['tools/gameplay-selection.test.cjs']), []);
+  assert.deepEqual(select(['.github/pull_request_template.md', 'docs/PULL_REQUEST_TEMPLATE/release.md']), []);
+  assert.deepEqual(select(['tools/boat-state-check.cjs', 'tools/crest-lookout-check.cjs']), []);
   const release = select([], 'main');
-  assert.equal(release.length, 26);
+  assert.equal(release.length, 27);
   assert.ok(release.includes('wiki'));
   assert.ok(release.includes('web-entry / website'));
   assert.ok(release.includes('local-cache'));
@@ -86,20 +89,20 @@ test('Wiki-only OST player, templates, and unit tests never route to game entry'
 });
 
 test('only Wiki unit-test registration can narrow an otherwise shared package.json change', () => {
-  const original = {scripts:{check:'node tools/website-check.cjs && node --test tools/other.test.cjs'}, dependencies:{three:'1'}};
+  const original = {scripts:{'check:steps':'node tools/website-check.cjs && node --test tools/other.test.cjs'}, dependencies:{three:'1'}};
   const added = structuredClone(original);
-  added.scripts.check += ' tools/website-ost.test.cjs';
+  added.scripts['check:steps'] += ' tools/website-ost.test.cjs';
   const files = ['package.json', 'website/ost-player.js'];
   const diff = after => changedCheckPaths(files, JSON.stringify(original), JSON.stringify(after));
   assert.deepEqual(pickSmokes(diff(added)).run, [{name:'wiki'}]);
   added.dependencies.three = '2';
   assert.deepEqual(diff(added), files);
   added.dependencies.three = '1';
-  added.scripts.check += ' && node tools/build-game.cjs';
+  added.scripts['check:steps'] += ' && node tools/build-game.cjs';
   assert.deepEqual(diff(added), files);
   assert.deepEqual(diff({...original, scripts:{...original.scripts, build:'node tools/build-game.cjs'}}), files);
   const withoutPrior = structuredClone(original);
-  withoutPrior.scripts.check = 'node tools/website-check.cjs && node --test tools/website-ost.test.cjs';
+  withoutPrior.scripts['check:steps'] = 'node tools/website-check.cjs && node --test tools/website-ost.test.cjs';
   assert.deepEqual(diff(withoutPrior), files, 'Removing an existing test is not registration');
 });
 

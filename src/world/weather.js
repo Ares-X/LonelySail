@@ -100,8 +100,10 @@ const SeaRisk = {
     const circle=(id,name,x,z,R,level)=>({id,name,x,z,R,aspect:1,cos:1,sin:0,phase:0,level});
     const home=HARBOURS.find(port=>port.id==='home'), cape=HARBOURS.find(port=>port.id==='cape');
     const [mirror]=SeaRegions.places;
+    // The whole crossing between the quays is sheltered, with room to tack either side.
+    const dx=Globe.dx(cape.x-home.x), dz=cape.z-home.z, half=Math.hypot(dx,dz)/2, reach=half+375;
     const areas=[
-      circle('inner-harbour','两港内湾',(home.x+cape.x)*.5,(home.z+cape.z)*.5,375,1),
+      {...circle('inner-harbour','两港内湾',home.x+dx/2,home.z+dz/2,reach,1),aspect:800/reach,cos:dx/(2*half),sin:dz/(2*half)},
       {...mirror,id:'mirror-lee',name:'云镜海背风区',R:mirror.inner,level:1},
       circle('glass-lee','白沙浅湾',glassLagoon.x,glassLagoon.z,425,1),
       circle('abyss','拉莱耶雾海',sleeperBank.x,sleeperBank.z,1150,4),
@@ -425,7 +427,9 @@ const Weather = {
     o.cirrus = F.cirr * (1 - .83 * F.cover);
     // At full marine fog the near rigging retains contrast while the cape, a
     // few hundred metres away, becomes a soft silhouette against the horizon.
-    o.fog = .00001+.00370*Math.pow(fogA,1.5)+.00036*smooth(.71,.97,fogA)*(1-s)+s*.0011;
+    // Fog droplets scatter light to every side; rain murk dims the distance without glowing around a lamp.
+    o.mist = .00370*Math.pow(fogA,1.5)+.0040*smooth(.71,.97,fogA)*(1-s);
+    o.fog = .00001+o.mist+s*.0011;
     o.skyFog = Math.max(fogA * 0.92, s * 0.55);
     o.bio = F.bio;
     o.fish = smooth(0.4, 0.7, F.warm) * (1 - s);
