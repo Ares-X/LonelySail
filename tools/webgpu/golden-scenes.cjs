@@ -34,6 +34,13 @@ const matrix = [
   width:size[0], height:size[1], frames:90, seed:captureSeed
 }));
 
+// Do not put unverified motion witnesses into the existing static default.
+// Each sample enters the same seeded route and starts the normal game transition.
+const dawnStart=5.8, dawnTarget=6.4;
+const motionRows=[['dawn-transition-start',0],['dawn-transition-mid',150]].map(([id,steps])=>({
+  ...matrix.find(row=>row.id==='offshore-moon'), id, hour:dawnStart, motion:{target:dawnTarget,steps}
+}));
+
 function cli(args) {
   const values = {}, allowed = new Set(['base','candidate','scenes','size']);
   for (const arg of args) {
@@ -48,7 +55,7 @@ function cli(args) {
   const [width, height] = values.size ? values.size.split('x').map(Number) : size;
   if (!(width > 0 && height > 0)) throw Error('--size must be <width>x<height>');
   return {...values, rows:selected.map(id => {
-    const row = matrix.find(item => item.id === id);
+    const row = [...matrix,...motionRows].find(item => item.id === id);
     if (!row) throw Error('Unknown Golden Scene: ' + id);
     return {...row, width, height};
   })};
@@ -96,20 +103,55 @@ async function freeze(page, row) {
   const elapsed=await page.evaluate(start=>sailQA.S.simT-start,before);
   if (Math.abs(elapsed-row.frames/30)>1e-8 || !Number.isFinite(elapsed)) throw Error('Simulation did not advance the fixed steps');
   await page.evaluate(finishCoastWork);
+  if (!row.motion) return undefined;
+  const start=await page.evaluate(target=>{
+    const {S,Weather}=sailQA;
+    Weather.jumpHour(target);
+    return {clock:Weather.hour,simT:S.simT,rate:Weather.hourRate};
+  },row.motion.target);
+  const submitted=await page.evaluate(settle,row.motion.steps);
+  if (submitted!==row.motion.steps) throw Error('Dawn fixed steps did not all submit a real frame');
+  return {...start,submitted};
 }
-function screenState() {
+function screenState(moving) {
   const {canvas, RT, S, Boat, Cam, Weather, OVR, Sky, UI, TempleView, CampShore, harbourAt, renderProfiles, voyage, QS, MirrorView} = sailQA;
   return {absolute:[Weather.absX(), Weather.absZ()], ship:Boat.ship.id, fov:Cam.fov, heading:Boat.heading,
     sail:Boat.area, prologueArrived:!!UI.rainArrived, port:harbourAt()?.id??null, scene:voyage?.id??null,
     clock:Weather.hour, lightHour:Sky.lightSample.hour, clockHeld:Weather.paused && Weather.hourTgt===null, weather:OVR[Weather.ovr]?.name??null,
     tier:Object.keys(renderProfiles).find(name=>RT.profile===renderProfiles[name]), quality:RT.quality,
     size:[canvas.width,canvas.height,RT.w,RT.h], seed:Number(QS.get('seed')),
-    camp:CampShore.active, undersea:TempleView.active, mirror:!!MirrorView.tex, shipLantern:S.lanternOn};
+    camp:CampShore.active, undersea:TempleView.active, mirror:!!MirrorView.tex, shipLantern:S.lanternOn,
+    ...(moving?{dawnTick:{paused:Weather.paused,target:Weather.hourTgt,simT:S.simT}}:{})};
+}
+const nearly=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-8;
+function verifyMotionFrame(row,state){
+  const {steps,target}=row.motion, start=state.motionStart, end=state.dawnTick, elapsed=steps/30;
+  const rate=Math.max((target-row.hour)/8,.05);
+  if (!nearly(start?.clock,row.hour) || !nearly(start?.rate,rate) || start.submitted!==steps ||
+      !end?.paused || end.target!==target || !nearly(end.simT-start.simT,elapsed))
+    throw Error('Dawn motion did not follow the fixed native clock and submission schedule');
+  return row.hour+rate*elapsed;
+}
+function verifyMotionPair(rows){
+  const [a,b]=motionRows.map(scene=>rows.find(row=>row.id===scene.id));
+  if (!a?.check || !b?.check) return undefined;
+  for (const side of ['before','after']){
+    const first=a.state[side],last=b.state[side];
+    if (!nearly(first.dawnTick.simT,last.motionStart.simT) ||
+        !nearly(last.dawnTick.simT-first.dawnTick.simT,b.motion.steps/30) ||
+        nearly(first.clock,last.clock) ||
+        a.repeat[side+'SHA']===b.repeat[side+'SHA'])
+      throw Error('Dawn motion did not change the actual frame after the same seeded start');
+  }
+  return {start:a.id,end:b.id,frames:b.motion.steps,elapsedSeconds:b.motion.steps/30};
 }
 function verifyFrame(row,state,programs) {
   if (state.scene!==row.scene || state.seed!==row.seed) throw Error('Wrong scene or seed');
-  if (!state.clockHeld || Math.abs(state.clock-row.hour)>1e-8 || !Number.isFinite(state.clock)) throw Error('Ship clock drifted from the fixed hour');
-  if (!Number.isFinite(state.lightHour) || Math.abs(state.lightHour-row.hour)>1e-8) throw Error('Lighting was not sampled at the fixed hour');
+  const clock=row.motion?verifyMotionFrame(row,state):row.hour;
+  if ((!row.motion&&!state.clockHeld) || !nearly(state.clock,clock))
+    throw Error(row.motion?'Ship clock drifted during dawn motion':'Ship clock drifted from the fixed hour');
+  if (!nearly(state.lightHour,clock))
+    throw Error(row.motion?'Lighting drifted during dawn motion':'Lighting was not sampled at the fixed hour');
   if (state.weather!==row.weather || state.tier!==row.tier) throw Error('Wrong weather or active render tier');
   if (state.size.some((value,i)=>value!==(i%2===0?row.width:row.height))) throw Error('Unexpected canvas/internal size '+state.size.join('×'));
   if (row.id==='working-harbour' && (state.port!=='home' || !Object.entries(programs).some(([name,count])=>count>0&&/^cargo m/.test(name)))) throw Error('Home harbour or its cargo did not draw');
@@ -155,10 +197,11 @@ function capturedState(setup,actual,programs) {
 async function capture(browser, file, row) {
   const {context, page, errors} = await open(browser,file,row.route,quality[row.tier],row.width,row.height,installMigration,undefined,{offline:true});
   try {
-    await freeze(page,row);
+    const motionStart=await freeze(page,row);
     const {adapter,programs} = await page.evaluate(frame);
-    const actual = await page.evaluate(screenState), setup = await page.evaluate(digest);
+    const actual = await page.evaluate(screenState,!!row.motion), setup = await page.evaluate(digest);
     const state = capturedState(setup,actual,programs);
+    if (motionStart) state.motionStart=motionStart;
     verifyFrame(row,state,programs);
     const grab = await fetchGrab(page,'canvas');
     if (state.coastWork !== 0) throw Error('Coast work was not settled before capture');
@@ -217,6 +260,7 @@ function report(out,status) {
     '# Golden Scenes 画面回归','','基准：\`'+status.base+'\`；候选：\`'+status.candidate+'\`。','',
     '同一提交先用独立上下文复拍；未证实重复一致的场景不会计入通过。黑色差异图表示一致，绿色表示仅 alpha 差异。','',
     '| 场景 | 入口 / 档位 | RGBA 差异 | 图片 |','| --- | --- | --- | --- |',...rows,'',
+    ...(status.motion ? ['黎明两个取帧相隔 '+status.motion.frames+' 个实际提交，前后端点各自复拍一致。',''] : []),
     ...(status.error ? ['执行中断：见 results.json。',''] : []),
     '精确帧状态、GPU 识别、差异和失败原因见 results.json。未执行不等于通过。'
   ].join('\n')+'\n');
@@ -255,6 +299,8 @@ async function main(args) {
         break;
       } finally { report(out,status); }
     }
+    const motion=verifyMotionPair(status.rows);
+    if (motion) { status.motion=motion; report(out,status); }
   } catch (error) {
     status.error=error.message; report(out,status); throw error;
   } finally {
@@ -335,6 +381,23 @@ function selfTest() {
       }
     }
   }
-  console.log('Golden Scenes CPU self-test passed ('+matrix.length+' route, clock, tier, native-draw and exact RGBA gates). No GPU frames claimed.');
+  assert.equal(cli([]).rows.length,matrix.length);
+  assert.deepEqual(cli(['--scenes=dawn-transition-start,dawn-transition-mid']).rows.map(row=>row.motion.steps),[0,150]);
+  const makeMotion=(row,hashValue)=>{
+    const delta=row.motion.steps/30, rate=(row.motion.target-row.hour)/8;
+    const frame={clock:row.hour+rate*delta,lightHour:row.hour+rate*delta,clockHeld:false,
+      motionStart:{clock:row.hour,simT:11,rate,submitted:row.motion.steps},
+      dawnTick:{paused:true,target:row.motion.target,simT:11+delta},scene:row.scene,
+      seed:row.seed,weather:row.weather,tier:row.tier,size:[row.width,row.height,row.width,row.height]};
+    verifyFrame(row,frame,Object.fromEntries(row.witnesses.map(name=>[name,1])));
+    return {...row,check:{exact:true},state:{before:frame,after:frame},repeat:{beforeSHA:hashValue,afterSHA:hashValue}};
+  };
+  const [early,late]=motionRows.map((row,i)=>makeMotion(row,String(i)));
+  assert.equal(verifyMotionPair([early,late]).elapsedSeconds,5);
+  assert.equal(verifyMotionPair([early]),undefined);
+  assert.throws(()=>verifyMotionPair([early,{...late,repeat:early.repeat}]),/did not change/);
+  assert.throws(()=>verifyMotionFrame(late,{...late.state.before,motionStart:{...late.state.before.motionStart,submitted:149}}),/submission schedule/);
+  assert.throws(()=>verifyMotionFrame(late,{...late.state.before,dawnTick:{...late.state.before.dawnTick,simT:15}}),/submission schedule/);
+  console.log('Golden Scenes CPU self-test passed ('+matrix.length+' static scenes; opt-in dawn and exact RGBA gates). No GPU frames claimed.');
 }
 main(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});
