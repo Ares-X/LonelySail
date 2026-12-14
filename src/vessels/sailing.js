@@ -25,7 +25,7 @@ import { Boat, yardAngle } from './boat-state.js';
 import { crewSheets } from './crew-sheets.js';
 import { S, underway } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
-import { Snd, Fishing, Freight, FogVoyage, Anchorage, VoyageSurvival, HomeBay, keyHalyard, FishingStation } from '../voyage/aboard.js';
+import { Snd, Fishing, Freight, FogVoyage, Anchorage, VoyageSurvival, HomeBay, HarbourLanding, keyHalyard, FishingStation } from '../voyage/aboard.js';
 
 /* ---------------- Boat: sail aerodynamics + hull hydrodynamics ---------------- */
 function rigAirState(sails, ship, mastPlan) {
@@ -322,7 +322,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   if (harbourCircuit) {
     boat.u=1.65; boat.v=0; boat.yawRate=-boat.u/16;
   }
-  const moored=(!underway && !harbourCircuit && !observer) || HomeBay.held || (!anchored && !towing && FogVoyage.holding);
+  const moored=(!underway && !harbourCircuit && !observer) || HomeBay.held || HarbourLanding.held || (!anchored && !towing && FogVoyage.holding);
   if (anchored) Anchorage.restrain(boat,dt,f[0],f[1]);
   if (moored) { boat.u = 0; boat.v = 0; boat.yawRate = 0; }
   // Preserve earth-frame momentum through the turn. The keel then arrests

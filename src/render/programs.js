@@ -50,6 +50,8 @@ const PR = {
   bright: make('bright', 'bright'), down: make('down', 'down'), up: make('up', 'up'),
   // The composite reads the resolved depth as plain values and draws to the canvas.
   comp: make('comp', 'comp', {unfilterable:['uDepth'], present:true}),
+  // The harbour landing's dissolve: the composite's frame to the canvas in palette art pixels (passes/landing.js).
+  landing: make('landing-quantize', 'landing quantize', {present:true}),
   // The harbour's berths and lighthouses drew with three's own copy of the vessel shader and its depth stage (three-2, three-3,
   // identical to boat and vessel shadow but for two #define lines). A program of their own keeps their uniforms apart.
   harbour: make('boat', 'harbour'),

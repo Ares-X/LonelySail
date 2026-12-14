@@ -9,7 +9,7 @@ import { Islands } from '../world/coastlines.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT } from '../render/targets.js';
 import { underway } from './state.js';
-import { UI, TempleView, FogVoyage, Cabin, CampShore, MailRelay, OffshoreMail, VoyageSurvival, FishingStation, Naturalist, isDeparturePreview, DeckWalk, PassagePilot } from './aboard.js';
+import { UI, TempleView, FogVoyage, Cabin, CampShore, HarbourLanding, MailRelay, OffshoreMail, VoyageSurvival, FishingStation, Naturalist, isDeparturePreview, DeckWalk, PassagePilot } from './aboard.js';
 
 /* ---------- camera ---------- */
 const Cam = {
@@ -61,6 +61,7 @@ const Cam = {
       this.updateMatrices(aspect);
       return;
     }
+    if (HarbourLanding.phase!=='aboard') { HarbourLanding.camera(this,aspect); return; }
     // Some routes compose the boat and a landmark across the horizon.
     // On narrow displays open the vertical field to keep both.
     const fishing = Activity.fishing !== 'off';

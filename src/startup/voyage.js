@@ -48,6 +48,7 @@ import { Freight } from '../harbour/freight.js';
 import { PortOffice } from '../harbour/port-office.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
+import { HarbourLanding } from '../harbour/landing.js';
 import { watchGraphicsRecovery } from './graphics-recovery.js';
 import { observeVoyagePauses, resetVoyageClock } from './frame-loop.js';
 import { render, startVoyageRenderer } from '../render/coordinator.js';
@@ -136,6 +137,7 @@ function startVoyage() {
   HomeBay.init();
   Anchorage.init();
   CampShore.init();
+  HarbourLanding.init();
   const companionInvite=bootRoot.dataset.communityApi && QS.get('practice')==='companion' &&
     !voyage && !fromRlyeh && EncounterInvite.read(location.hash);
   const companionDeparture=companionInvite && EncounterInvite.departureNear(companionInvite);

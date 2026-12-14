@@ -15,6 +15,10 @@
 <body>
 <div id="err" role="alert"></div>
 <canvas id="c" tabindex="-1" aria-label="航行海景"></canvas>
+<canvas id="pier-scene" hidden aria-label="栈桥"></canvas>
+<div id="pier-ui"><p id="pier-hover" aria-live="polite"></p><p id="pier-hint">点画面里的人和东西查看 · 左下角或 Esc 下到泊位</p>
+  <div id="pier-caption" hidden><p id="pier-caption-text"></p><button id="pier-caption-next" type="button">继续</button></div>
+  <div id="pier-ab" role="group" aria-label="上岸切片对照" hidden><button id="pier-ab-person" type="button"></button><button id="pier-ab-light" type="button"></button><button id="pier-ab-rain" type="button"></button></div></div>
 <div id="deck-veil" aria-hidden="true"></div>
 <div id="hud">
   <section id="departure" aria-labelledby="departure-title">
@@ -81,6 +85,7 @@
     <section id="rain-lighthouse-guide" class="hud-card" aria-label="雨中的灯塔试航" hidden><strong id="rain-guide-title">雨中的灯塔 · 序章试航</strong><p id="rain-guide-words" role="status">看远处的灯塔。你可以随时结束独立试航。</p></section>
     <div id="quay-reply" class="hud-card" role="status" hidden><span></span><small></small></div>
     <section id="anchor-watch" class="hud-card" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="shore-land" type="button" hidden>登岸</button><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
+    <section id="harbour-berth" class="hud-card" aria-label="泊位" hidden><strong id="harbour-berth-note"></strong><div><button id="berth-tie" type="button">系缆</button><button id="berth-land" type="button" hidden>上岸</button></div></section>
     <p id="shore-approach" class="hud-card" hidden>林边有处营地。收帆减速，在沙底抛锚可登岸。</p>
     <section id="deck-controls" aria-label="甲板活动" hidden>
       <div role="group" aria-label="甲板位置">

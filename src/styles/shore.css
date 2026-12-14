@@ -50,3 +50,26 @@ html[data-ashore] #sail-orders > :not(#toast) {display:none}
   #shore-seat {bottom:calc(var(--camp-base) + 98px)}
   #camp-actions {max-width:min(395px,calc(100vw - 129px))}
 }
+/* The harbour pier: the pixel layer over the quantized game frame (harbour/pier-scene.js). */
+#harbour-berth[hidden],#berth-land[hidden],#pier-scene[hidden],#pier-caption[hidden],#pier-ab[hidden]{display:none}
+#pier-scene{position:fixed;left:0;top:0;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none}
+#pier-ui{display:none}
+#pier-scene:not([hidden]) ~ #pier-ui{display:block;position:fixed;inset:0;pointer-events:none;font:14px/1.6 var(--sans);color:var(--paper)}
+html[data-pier] #hud > :not(#sail-orders),html[data-pier] #sail-orders > :not(#toast){display:none}
+#pier-hover{position:absolute;left:50%;top:max(18px,env(safe-area-inset-top));transform:translateX(-50%);margin:0;
+  font:600 13px var(--sans);letter-spacing:.08em;color:#f2a444;text-shadow:0 1px 0 #0a1418,0 0 6px #0a1418}
+#pier-hint{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));margin:0;
+  font:12px var(--sans);color:#7fa9a4;text-shadow:0 1px 0 #0a1418}
+#pier-caption{position:absolute;left:50%;bottom:max(46px,env(safe-area-inset-bottom));transform:translateX(-50%);
+  width:min(640px,calc(100vw - 32px));display:flex;gap:14px;align-items:flex-end;padding:14px 16px;pointer-events:auto;
+  background:rgba(10,20,24,.94);border:1px solid #33606a;box-shadow:inset 0 0 0 1px #0a1418,0 6px 24px #0a141899}
+#pier-caption-text{flex:1;margin:0;font:15px/1.75 var(--serif);color:#ece0c2}
+#pier-caption-next{flex:none;min-height:34px;padding:0 12px;background:#1a3239;border:1px solid #4f8388;border-radius:3px;
+  color:#ece0c2;font:500 12px var(--sans);cursor:pointer}
+#pier-caption-next:is(:hover,:focus-visible){background:#24454c}
+/* The slice's A/B switches (?pierab), until the comparison is decided. */
+#pier-ab{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:flex;flex-direction:column;
+  gap:6px;pointer-events:auto}
+#pier-ab button{min-height:30px;padding:0 10px;background:rgba(10,20,24,.9);border:1px solid #33606a;border-radius:3px;color:#ece0c2;
+  font:500 12px var(--sans);cursor:pointer;text-align:left}
+#pier-ab button:is(:hover,:focus-visible){background:#1a3239}

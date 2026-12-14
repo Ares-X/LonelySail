@@ -88,7 +88,7 @@ function migrateCapeLayout(saved) {
 export const AccountSchema = {
   fresh() {
     const account={revision:0, coins:120,
-      navigation:{chartLayout:1, epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[], wrecks:[]},
+      navigation:{chartLayout:1, epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[], wrecks:[], landed:[]},
       fleet:{active:'sloop', owned:{sloop:true}, salvage:{}},
       freight:{cargo:null, completed:0, lensInstalled:false, voyages:{}, tradeSeason:{index:0,small:0,large:0}},
       salvage:{landed:0,aboard:false,tipped:false,returned:{},last:''},
@@ -175,6 +175,9 @@ export const AccountSchema = {
           !knownShip(w.ship) || typeof w.name!=='string' || typeof w.reason!=='string' ||
           !Number.isFinite(w.x) || !Number.isFinite(w.z)))
       throw Error('航程记录无效。');
+    // The harbours the captain has been ashore at: the first landing at each soaks in like ink (harbour/landing.js).
+    if (nav.landed.some((id,i)=>!HARBOURS.some(port=>port.id===id) || nav.landed.indexOf(id)!==i))
+      throw Error('上岸记录无效。');
     if (!Number.isSafeInteger(saved.finance.noClaimStreak) || saved.finance.noClaimStreak<0 ||
         !Number.isSafeInteger(saved.finance.claimPenalty) || saved.finance.claimPenalty<0)
       throw Error('船险优待记录无效。');

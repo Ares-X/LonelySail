@@ -1,12 +1,13 @@
 import { Activity } from '../../voyage/activity.js';
 import { scale3, smooth } from '../../core/math.js';
-import { State, beginPass, bindTexture, canvasTarget, drawFS as drawFullscreen, endPass, resolveDepth, setU } from '../gpu.js';
+import { State, beginPass, bindTexture, drawFS as drawFullscreen, endPass, resolveDepth, setU } from '../gpu.js';
 import { Sky } from '../../world/sky.js';
 import { PR } from '../programs.js';
 import { reflectionTex } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Cam } from '../../voyage/camera.js';
 import { ElderGaze } from './apparitions.js';
+import { LandingPass } from './landing.js';
 
 // The composite's air: the sun's shafts and haze, read from the resolved depth (zero where it is not drawn).
 function sceneAir(W) {
@@ -53,7 +54,9 @@ function finishScene(W) {
   }
   setU(P, 'uExpo', Sky.expo); setU(P, 'uBloomK', 0.06); setU(P, 'uSat', W.sat);
   setU(P, 'uLift', W.lift); setU(P, 'uGain', W.gain);
-  beginPass(canvasTarget,{label:'composite'}); drawFullscreen(P); endPass();
+  // During the harbour landing the composite goes to the dissolve's frame, which then reaches the canvas in art pixels.
+  beginPass(LandingPass.target(),{label:'composite'}); drawFullscreen(P); endPass();
+  LandingPass.draw();
 }
 
 export { finishScene, resolveSceneDepth, sceneAir, scenePass };

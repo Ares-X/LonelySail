@@ -12,6 +12,7 @@ import { FishingEcology } from '../fishing/school-ecology.js';
 import { FishingStation } from '../fishing/station-and-sound.js';
 import { FishingRodMotion, FishingVisual } from '../fishing/tackle-renderer.js';
 import { HarbourContracts } from '../harbour/contracts.js';
+import { HarbourLanding } from '../harbour/landing.js';
 import { FishMarket } from '../harbour/fish-market.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 import { FogWater } from '../harbour/fog-water.js';
@@ -48,7 +49,7 @@ export function boardVoyage() {
   comeAboard({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,
-    Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
+    Freight, HarbourContracts, HarbourLanding, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,

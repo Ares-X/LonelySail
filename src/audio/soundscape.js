@@ -1,7 +1,7 @@
 import { sampleCanopy } from '../world/coastlines.js';
 import { rainSheet, rustle } from './weather-texture.js';
 import { Activity } from '../voyage/activity.js';
-import { Cabin, CampLife, EncounterVessel, input } from '../voyage/aboard.js';
+import { Cabin, CampLife, EncounterVessel, HarbourLanding, input } from '../voyage/aboard.js';
 import { Boat } from '../vessels/boat-state.js';
 import { readAssetFile, takeEarlyVoyageAudio } from '../startup/cover-state.js';
 import { runtimeHalted, voyageStopSignal } from '../startup/runtime-status.js';
@@ -589,7 +589,8 @@ const Snd = {
       this.mixHarbour(H);
       const roof = camp?.listener.roof || 0;
       const cabin = this.cabinCover(M4.xform(Boat.inv, Cam.pos));
-      const cover = Math.max(cabin, .38*roof);
+      // Ashore at a harbour the sea is a little further off and duller.
+      const cover = Math.max(cabin, .38*roof, .3*HarbourLanding.muffle);
       const openHz = Math.min(18000, this.ctx.sampleRate * .45);
       this.P(this.exterior.frequency, lerp(openHz, 1150, cover), .12);
       this.P(this.exteriorLevel.gain, 1-.47*cover, .16);

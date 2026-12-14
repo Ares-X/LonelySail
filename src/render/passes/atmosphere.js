@@ -23,6 +23,7 @@ import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { CampLife, Cabin } from '../../voyage/aboard.js';
 import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
+import { LandingPass } from './landing.js';
 
 let pineShadowSun=[0,0,0];
 // Render the sky radiance field independently of display resolution or camera rotation.
@@ -206,7 +207,8 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, lanternPos, lanternVP
 }
 
 function drawRainAndSpray(W, omit, lanternPos) {
-  if (W.rain > .001 || W.snow > .001) {
+  // Ashore the pixel scene may draw its own rain in whole art pixels (harbour/pier-scene.js).
+  if ((W.rain > .001 || W.snow > .001) && !LandingPass.hideRain) {
     const P=PR.rain;setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
     const camp=CampLife.sample(),sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
     setU(P,'uSheltered',camp?2:+!!sheltered);

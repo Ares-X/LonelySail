@@ -2,6 +2,7 @@ import { Activity } from '../voyage/activity.js';
 import { Sky } from '../world/sky.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
+import { HarbourLanding } from '../harbour/landing.js';
 import { haltVoyage, runtimeHalted } from './runtime-status.js';
 import { bootRoot, graphicsRecoveryMode } from './cover-state.js';
 import { byId } from '../ui/dom.js';
@@ -104,11 +105,13 @@ function frame(now) {
       // Only the harbour preview moves before the player can take the helm.
       const eco=preview || graphicsRecoveryMode || RenderResolution.eco;
       const due=!eco || now>=nextEcoFrame-1;
+      HarbourLanding.frame(now);
       if ((advancing && due) || !scenePresented || resize() || faultStreak) {
         if (advancing && measure && (elapsed>RenderResolution.slowInterval() || RenderResolution.level<6)) seaFrameTimer.begin(now);
         const renderStart=probe ? performance.now() : 0;
         if (probe) Telemetry.timeFrame(now);
         drew=render();
+        if (drew) HarbourLanding.overlay(now);
         if (probe) submitMs=performance.now()-renderStart;
         // Align to the scheduled time on normal frames to avoid drifting to
         // 20–25 FPS on screens whose refresh rate is not a multiple of 30.

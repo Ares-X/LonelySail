@@ -20,6 +20,7 @@ import downFrag from './down.frag.wgsl';
 import upFrag from './up.frag.wgsl';
 import compVert from './comp.vert.wgsl';
 import compFrag from './comp.frag.wgsl';
+import landingQuantizeFrag from './landing-quantize.frag.wgsl';
 import vesselShadowVert from './vessel-shadow.vert.wgsl';
 import vesselShadowFrag from './vessel-shadow.frag.wgsl';
 import boatFrag from './boat.frag.wgsl';
@@ -112,6 +113,7 @@ export const WGSL = {
   "down": {vert:seaSurfaceFilmVert, frag:downFrag},
   "up": {vert:seaSurfaceFilmVert, frag:upFrag},
   "comp": {vert:compVert, frag:compFrag},
+  "landing-quantize": {vert:compVert, frag:landingQuantizeFrag},
   "vessel-shadow": {vert:vesselShadowVert, frag:vesselShadowFrag},
   "boat": {vert:vesselShadowVert, frag:boatFrag},
   "island": {vert:islandVert, frag:islandFrag},
