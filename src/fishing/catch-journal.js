@@ -218,9 +218,8 @@ const FishGuide = {
       if (byId('fish-book').open && !byId('fish-folio').hidden) this.fill();
     });
     window.addEventListener('storage',e=>{
-      if (e.key!==null && e.key!==this.targetKey && !e.key.startsWith(Fishing.logPrefix)) return;
-      if (e.key!==this.targetKey) Fishing.readLog();
-      if (e.key===null || e.key===this.targetKey) this.readTarget();
+      if (e.key!==null && e.key!==this.targetKey) return;
+      this.readTarget();
       FishingHUD.update(0);
       if (byId('fish-book').open && !byId('fish-folio').hidden) this.fill();
     });

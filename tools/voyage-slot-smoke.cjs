@@ -76,15 +76,10 @@ async function main() {
     const visit=async()=>{({page,choices}=await opening(context,page));return choices;};
     page.on('pageerror',error=>errors.push(error.message));
     assert.deepEqual(await visit(),['开始新游戏','自由模式','硬核模式']);
-    // A ledger from before fleets were recorded is still a story to continue.
-    await page.evaluate(()=>new Promise((resolve,reject)=>{
-      const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
-      tx.objectStore('accounts').put({revision:3,coins:777},'captain');
-      tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
-    }));
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.coins=777;}));
     assert.deepEqual(await visit(),['继续游戏','开始新游戏','自由模式','硬核模式']);
     await page.locator('#launch').click();
-    assert.equal(await coins(page),777,'an upgraded old save continues');
+    assert.equal(await coins(page),777,'the current story continues');
     await page.waitForFunction(()=>document.documentElement.hasAttribute('data-underway'));
     await page.evaluate(async()=>{
       for (let i=0;i<900;i++) sailQA.step(1/30);
@@ -103,6 +98,7 @@ async function main() {
     assert.equal(await coins(page),120);
     await freeSailing(page);
     await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.coins=999;}));
+    await assert.rejects(page.evaluate(()=>sailQA.SaveArchive.snapshot()),/剧情航程/,'free sailing stays outside story backup');
     await Promise.all([page.waitForEvent('load'),page.locator('#practice-return').click()]);
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     assert.equal(await coins(page),777,'free sailing leaves the story alone');
@@ -149,16 +145,19 @@ async function main() {
     assert.equal(await coins(page),777,'the story save is untouched');
     await boot(page,'?test&voyage=hardcore');
     assert.equal(await coins(page),120,'the next hardcore voyage starts over');
-    const corrupt={coins:19,revision:999,fleet:{active:'unknown',owned:{unknown:true}}};
     for (const slot of ['free','hardcore','story']) {
       const query=slot==='story' ? '?test' : '?test&voyage='+slot;
       await boot(page,query);
-      await page.evaluate(raw=>new Promise((resolve,reject)=>{
+      const corrupt=await page.evaluate(slot=>new Promise((resolve,reject)=>{
+        const raw=structuredClone(sailQA.Ledger.state);
+        if (slot==='hardcore') raw.coins=-1;
+        else delete raw.navigation.chartLayout;
         const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
         tx.objectStore('accounts').put(raw,'captain');
-        tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
-      }),corrupt);
+        tx.oncomplete=()=>resolve(raw); tx.onabort=()=>reject(tx.error);
+      }),slot);
       await page.reload();
+      await page.waitForFunction(()=>window.sailQA?.Ledger.damagedAccount);
       if (slot==='story') {
         await page.locator('#new-game').click();
         assert.ok(await page.locator('#launch').isHidden());
@@ -170,7 +169,9 @@ async function main() {
         await page.locator('#new-game').click();
       }
       await page.locator('#decision[open]').waitFor();
-      assert.match(await page.locator('#decision-title').textContent(),/存档不兼容/);
+      assert.match(await page.locator('#decision-title').textContent(),slot==='hardcore'
+        ? /这份存档无法读取|This save cannot be read|このセーブデータを読み込めません/
+        : /这个版本读不了旧存档|older saves|古いセーブ/);
       await choose(page,'#decision-accept');
       assert.equal(await coins(page),120);
       assert.equal(new URL(page.url()).searchParams.get('voyage') || 'story',slot);

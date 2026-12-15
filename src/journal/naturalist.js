@@ -33,10 +33,7 @@ const Naturalist = {
   get active() { return Activity.naturalist; }, set active(value) { Activity.naturalist=value; },
   zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0,
   ...albumRecord,
-  // Old saves embed photographs in captain. Move each image on the next successful
-  // ledger write, in the same transaction as its metadata.
   async readImage(entry,store) {
-    if (entry.image) return entry.image;
     store ??= Ledger.transaction().objectStore('accounts');
     const req=store.get('photo:'+entry.id);
     return new Promise((resolve,reject)=>{
@@ -46,9 +43,9 @@ const Naturalist = {
   // Backups carry the JPEGs inline. Normal checkpoints keep them in separate rows.
   async attachArchiveImages(journal,store) {
     await Promise.all(journal.photos.map(async entry=>{
-      if (entry && !entry.image) entry.image=await this.readImage(entry,store);
+      entry.image=await this.readImage(entry,store);
     }));
-    this.validateArchiveAlbum(journal,2);
+    this.validateArchiveAlbum(journal);
   },
   async verifyArchiveImages(journal) {
     for (const photo of journal.photos) {
@@ -58,11 +55,7 @@ const Naturalist = {
       catch { throw Error('备份的图册原图无法读取。'); }
     }
   },
-  restoreArchiveAlbum(next,current,store,complete) {
-    if (!complete) {
-      next.journal.photos=current.journal.photos;
-      return;
-    }
+  restoreArchiveAlbum(next,current,store) {
     const incoming=new Set(next.journal.photos.map(photo=>photo.id));
     for (const photo of current.journal.photos) {
       if (!incoming.has(photo.id)) store.delete('photo:'+photo.id);

@@ -26,7 +26,7 @@ import { FishingSound, FishingStation, fishingSplash } from './station-and-sound
 import { FishGuide, FishingHUD, FishingLead } from './catch-journal.js';
 import { S, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
-import { localKeys, parseJSON, readLocal, voyageProgressPrefix, voyageSlot } from '../storage/keys.js';
+import { voyageSlot } from '../storage/keys.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 import { StoryEvents } from '../story/events.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
@@ -64,7 +64,7 @@ const Fishing = {
   castRangeSetting:null, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
   target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'', recoveredLure:false, lineBroken:false,
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
-  logPrefix:voyageProgressPrefix()+'fishing-log.', voyageLog:{}, pendingNotes:new Map(), legacyLogs:new Map(), logId:randomId(4),
+  voyageLog:{}, pendingNotes:new Map(), logId:randomId(4),
   rods:[
     {id:'shore',name:'竹节矶竿',note:'竿梢柔韧，卸力顺手，最远抛 15 米。',length:2.7,color:'#9b7549',range:15,flex:1.18,reel:1.65},
     {id:'spinning',name:'海风纺车竿',note:'竿身轻快，收线较快，最远抛 18 米。',length:2.35,color:'#416d72',range:18,flex:.98,reel:2.15},
@@ -220,13 +220,6 @@ const Fishing = {
         total.count+=r.count; total.bestLength=Math.max(total.bestLength,r.bestLength); total.bestWeight=Math.max(total.bestWeight,r.bestWeight);
       }
     };
-    // Older tabs can still update their voyage keys. Keep their totals readable
-    // without parsing every unchanged log when the guide opens.
-    for (const key of localKeys(this.logPrefix)) {
-      const raw=readLocal(key);
-      if (this.legacyLogs.get(key)?.raw!==raw) this.legacyLogs.set(key,{raw,log:parseJSON(raw)});
-      include(this.legacyLogs.get(key).log);
-    }
     const market=Ledger.state?.fishMarket;
     include(market?.log);
     for (const [key,{id,note}] of this.pendingNotes) {
