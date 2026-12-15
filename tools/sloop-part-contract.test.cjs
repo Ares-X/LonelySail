@@ -3,14 +3,16 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 
-test('sloop exposes 6 independent addressable parts with stable mount IDs, bounds, orientation, and material channels', async () => {
+test('sloop exposes 8 independent addressable parts with stable mount IDs, bounds, orientation, and material channels', async () => {
   const {buildSloopGeometry, sloopSpecification} = await import('../src/vessels/sloop-geometry.js');
   const {SLOOP_PART_IDS, buildPartPlaceholderGeometry, measurePartGeometry} = await import('../src/vessels/part-contract.js');
 
   const built = buildSloopGeometry(sloopSpecification);
   assert.ok(built.partContract, 'sloop must publish partContract');
   assert.deepEqual(Object.keys(built.partContract), [...SLOOP_PART_IDS]);
-  assert.deepEqual(built.staticParts.map(p => p.id), ['deck', 'cabin', 'tackle']);
+  assert.deepEqual(SLOOP_PART_IDS, ['hull', 'deck', 'cabin', 'carvingWear', 'rudderTiller', 'mastSpars', 'hatch', 'lanternCover']);
+  assert.deepEqual(Object.values(built.partContract).map(p => p.label),
+    ['船壳', '甲板', '船舱', '雕刻与磨损', '舵与舵柄', '桅杆与帆桁', '舱口', '灯罩']);
 
   const mountIds = new Set();
   const channels = new Set();
@@ -19,6 +21,10 @@ test('sloop exposes 6 independent addressable parts with stable mount IDs, bound
     assert.equal(spec.id, id);
     assert.equal(spec.shipId, 'sloop');
     assert.equal(spec.mountId, `sloop.${id}`);
+    const mount = built.attach[spec.mountId];
+    assert.deepEqual(mount.at, spec.pivot);
+    assert.ok([...built.staticParts, ...built.helmParts].includes(mount));
+    assert.equal(spec.triangles, (mount.mesh.p.length + (mount.mesh.spars?.p.length || 0)) / 9);
     assert.ok(!mountIds.has(spec.mountId), `duplicate mountId ${spec.mountId}`);
     mountIds.add(spec.mountId);
     assert.ok(!channels.has(spec.materialChannel), `duplicate materialChannel ${spec.materialChannel}`);
@@ -31,7 +37,7 @@ test('sloop exposes 6 independent addressable parts with stable mount IDs, bound
     assert.ok(spec.size.some(v => v > 0.05), `${id} must have non-degenerate dimensions`);
   }
 
-  // Replacing one part with a placeholder produces a different hash and valid geometry without touching the other 5.
+  // Replacing one part with a placeholder produces a different hash and valid geometry without touching the other 7.
   const baseHashes = Object.fromEntries(SLOOP_PART_IDS.map(id => [id, built.partContract[id].hash]));
   for (const id of SLOOP_PART_IDS) {
     const placeholder = buildPartPlaceholderGeometry(built.partContract[id]);
@@ -50,8 +56,16 @@ test('sloop exposes 6 independent addressable parts with stable mount IDs, bound
   assert.equal(built.helmParts[0].axis, 'rudder');
   assert.equal(built.helmParts[0].gain, -1);
 
-  built.hull.appendStayTriangles();
-  assert.equal(built.partContract.hull.triangles, built.hull.p.length / 9);
+  assert.equal(built.helmParts[0], built.attach['sloop.rudderTiller']);
+  const mast = built.attach['sloop.mastSpars'];
+  assert.equal(built.sails[0].mast, mast);
+  assert.equal(built.sails[0].z, mast.at[2]);
+  assert.ok(mast.mesh.spars.p.length > 0);
+  assert.ok(mast.mesh.spars.m.every(material => material !== 1));
+  assert.ok(built.staticParts.includes(built.attach['fishing.tackle']));
+  assert.ok(built.attach['fishing.tackle'].mesh.p.length > 0);
+  assert.equal(built.attach['sloop.tackle'], undefined);
+  assert.equal(built.attach['sloop.sail'], undefined);
 });
 
 test('other fleet hulls are unaffected by the sloop staticParts split', async () => {

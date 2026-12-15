@@ -1,8 +1,4 @@
-// Diagnostic verification for #649 Gate 1 Step 1:
-// 1) Verifies all 6 sloop parts (hull, sail, rudder, deck, cabin, tackle) have stable mount IDs, size, orientation, material channels.
-// 2) Replaces each part one-by-one with a placeholder mesh in diagnostic mode, asserting the other 5 hashes stay unchanged and reporting triangle & draw call deltas.
-// 3) Restores and verifies same-camera, same-seed screenshot pixel diff === 0 against baseline.
-// 4) Verifies sailing.js sailForces and rudder angle stay identical before/during/after part split.
+// Verify the eight #649 mounts via real draw slots. The canvas and tackle stay in place.
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -10,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {finishCoastWork} = require('./webgpu/run.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
 
 const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
@@ -26,29 +23,14 @@ async function main() {
     await page.goto(url + '?test&scene=01&seed=7');
     await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.RT.w > 0 && sailQA.vessel?.partContract, null, {timeout: 90000});
 
-    // Freeze on one deterministic frame and let async terrain tiles/scenery finish streaming.
-    await page.evaluate(async () => {
-      sailQA.step(1 / 30);
-      const start = performance.now();
-      let stable = 0;
-      for (;;) {
-        sailQA.render();
-        let ready = typeof sailQA.coastMaterials === 'undefined' || sailQA.coastMaterials.ready;
-        if (typeof sailQA.pendingCoastalTiles !== 'undefined') {
-          ready = ready && !sailQA.pendingCoastalTiles.size &&
-            (typeof sailQA.pendingScenery === 'undefined' || !sailQA.pendingScenery.size);
-          for (const s of sailQA.coastalSurveys.values()) {
-            if (s.active && s.previous && s.active !== s.previous && performance.now() - s.changed < 400) {
-              ready = false;
-              break;
-            }
-          }
-        }
-        stable = ready ? stable + 1 : 0;
-        if (stable >= 3) break;
-        if (performance.now() - start > 40000) throw Error('terrain/scenery did not settle');
-        await new Promise(resolve => requestAnimationFrame(resolve));
-      }
+    // LOD transitions continue on the wall clock even with the simulation frozen.
+    await page.evaluate(() => sailQA.step(1 / 30));
+    await page.evaluate(finishCoastWork);
+    await page.waitForFunction(() => {
+      sailQA.render();
+      return sailQA.coastMaterials.ready && !window.__coastPending() &&
+        ![...sailQA.coastalSurveys.values()].some(s => s.previous && s.previous !== s.active &&
+          performance.now() - s.changed < 400);
     });
 
     const measureFrame = async () => page.evaluate(() => {
@@ -66,14 +48,31 @@ async function main() {
       return {draws, triangles};
     });
 
+    // sailForces mutates the boat and its air rig. Take the load sample on a copy so
+    // the screenshot still shows exactly the same wind and canvas as a normal frame.
+    const equipment = await page.evaluateHandle(() => ({
+      cloth: sailQA.vessel.sails[0].mesh,
+      tackle: sailQA.vessel.attach['fishing.tackle'].mesh,
+    }));
+    const sailing = () => page.evaluate(original => {
+      const {Boat, vessel} = sailQA;
+      return {
+        cloth: vessel.sails[0].mesh === original.cloth,
+        tackle: vessel.attach['fishing.tackle'].mesh === original.tackle,
+        rudder: Boat.rudder,
+        forces: sailQA.sailForces({...Boat, airRig: null}, vessel.sails, 4.5, -2, 1 / 60, vessel.flexMasts),
+      };
+    }, equipment);
+    const baselineSailing = await sailing();
+    assert.ok(Number.isFinite(baselineSailing.rudder) && baselineSailing.rudder !== 0);
+    assert.ok(Object.values(baselineSailing.forces).every(Number.isFinite));
+    assert.notEqual(baselineSailing.forces.drive, 0);
     const baselineSnap = await page.evaluate(() => ({
       ship: sailQA.Boat.ship.id,
       parts: sailQA.vesselPartSnapshot(sailQA.vessel),
-      rudder: sailQA.Boat.rudder,
-      forces: sailQA.sailForces(sailQA.Boat, sailQA.vessel.sails, 4.5, -2.0, 0, sailQA.vessel.flexMasts),
     }));
     assert.equal(baselineSnap.ship, 'sloop');
-    const partIds = ['hull', 'sail', 'rudder', 'deck', 'cabin', 'tackle'];
+    const partIds = ['hull', 'deck', 'cabin', 'carvingWear', 'rudderTiller', 'mastSpars', 'hatch', 'lanternCover'];
     assert.deepEqual(Object.keys(baselineSnap.parts), partIds);
 
     // Capture the rendered scene itself. HUD transitions can continue while simulation is paused.
@@ -103,12 +102,8 @@ async function main() {
       }
       const afterFrame = await measureFrame();
       assert.ok(afterFrame.draws > 0, `frame drew 0 calls during ${id} swap`);
-      const forcesDuring = await page.evaluate(() => ({
-        rudder: sailQA.Boat.rudder,
-        forces: sailQA.sailForces(sailQA.Boat, sailQA.vessel.sails, 4.5, -2.0, 0, sailQA.vessel.flexMasts),
-      }));
-      assert.equal(forcesDuring.rudder, baselineSnap.rudder, `rudder changed during ${id} swap`);
-      assert.deepEqual(forcesDuring.forces, baselineSnap.forces, `sailForces changed during ${id} swap`);
+      assert.ok(afterFrame.triangles < baselineFrame.triangles, `replacement of ${id} did not reach the renderer`);
+      assert.deepEqual(await sailing(), baselineSailing, `equipment or sailing changed during ${id} swap`);
 
       if (shotDir && id === 'cabin') {
         fs.writeFileSync(path.join(shotDir, 'sloop-cabin-placeholder.png'), await shot());
@@ -117,7 +112,7 @@ async function main() {
       const restored = await page.evaluate(partId => sailQA.replaceVesselPart(sailQA.vessel, partId, 'default'), id);
       assert.equal(restored.ok, true);
       assert.equal(restored.replaced, false);
-      assert.equal(restored.hash, baselineSnap.parts[id].hash);
+      assert.deepEqual(restored.parts, baselineSnap.parts);
 
       report.push({
         part: id,
@@ -125,7 +120,7 @@ async function main() {
         materialChannel: baselineSnap.parts[id].materialChannel,
         baseHash: baselineSnap.parts[id].hash,
         placeholderHash: swap.hash,
-        otherFiveUnchanged: true,
+        otherSevenUnchanged: true,
         baseTriangles: baselineSnap.parts[id].triangles,
         placeholderTriangles: swap.triangles,
         triangleDelta: swap.triangleDelta,
@@ -134,14 +129,15 @@ async function main() {
     }
 
     // Verify invalid input resilience at runtime.
-    for (const [id, mode] of [['nonexistent','placeholder'], ['__proto__','placeholder'], ['hull','hull-shell'], ['rudder',42]]) {
+    for (const [id, mode] of [['nonexistent','placeholder'], ['__proto__','placeholder'], ['hull','hull-shell'], ['rudderTiller',42]]) {
       assert.equal(await page.evaluate(([id, mode]) => sailQA.replaceVesselPart(sailQA.vessel, id, mode).ok, [id, mode]), false);
     }
 
-    // Same-camera, same-seed screenshot after restoring all 6 parts must be byte-identical (0 pixel diff).
+    // Same-camera, same-seed screenshot after restoring all 8 parts must be byte-identical (0 pixel diff).
     const restoredFrame = await measureFrame();
-    assert.equal(restoredFrame.draws, baselineFrame.draws, 'draw call count must return to baseline after restore');
+    assert.deepEqual(restoredFrame, baselineFrame, 'draw call count must return to baseline after restore');
     assert.deepEqual(await page.evaluate(() => sailQA.vesselPartSnapshot(sailQA.vessel)), baselineSnap.parts);
+    assert.deepEqual(await sailing(), baselineSailing);
     const restoredShot = await shot();
     if (shotDir) fs.writeFileSync(path.join(shotDir, 'sloop-restored.png'), restoredShot);
     assert.equal(Buffer.compare(baselineShot, restoredShot), 0, 'restored screenshot must have 0 byte/pixel diff vs baseline');
@@ -150,6 +146,7 @@ async function main() {
     assert.equal(errors.length, 0, `unexpected console/page errors: ${errors.join('; ')}`);
 
     console.log('SLOOP_PART_CONTRACT_REPORT', JSON.stringify({
+      baselineSailing,
       baselineFrame,
       restoredFrame,
       screenshotByteDiff: 0,
