@@ -1,6 +1,6 @@
 import { MeshGeometry } from './mesh-geometry.js';
 import { deckStation, fishingHand } from './hull-geometry.js';
-import { buildSloopHull } from './parts/sloop-hull.js';
+import { buildSloopHull, sloopStock } from './parts/sloop-hull.js';
 import { buildSloopDeck } from './parts/sloop-deck.js';
 import { hullData } from './hull-data.js';
 import { addSeatedHelmsman } from './helmsman-geometry.js';
@@ -20,29 +20,27 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   const shell = new MeshGeometry(), wear = new MeshGeometry(), hatchCover = new MeshGeometry();
   const mast = new MeshGeometry(), spars = new MeshGeometry(), lanternCover = new MeshGeometry();
   const sail = new MeshGeometry(), rudder = new MeshGeometry();
-  const oak = [.120,.078,.047], wornOak = [.223,.154,.094], tar = [.036,.030,.023];
-  const hemp = [.172,.139,.092], iron = [.088,.086,.073], flax = [.397,.393,.368];
   const mastZ = 1.04, mastH = 6.63, stern = -ship.length/2;
   const seatZ=-2.73, seatY=.88, lines=hullData(ship);
   buildSloopHull(shell,lines,ship);
   buildSloopDeck(deck,lines,{length:ship.length,seatY,seatZ});
-  const wood={oak,wornOak,tar,hemp,iron}, transomY=lines.deck(stern);
-  buildRailWear(wear,lines,ship,wood);
+  const transomY=lines.deck(stern);
+  buildRailWear(wear,lines,ship,sloopStock);
   hangFender(hull,lines,-1.96);
-  buildCuddy(cabin,wood);
-  buildHatch(hatchCover,wood);
-  const netMount=buildTackle(tackle,wood);
+  buildCuddy(cabin,sloopStock);
+  buildHatch(hatchCover,sloopStock);
+  const netMount=buildTackle(tackle,sloopStock);
   const stock=[0,transomY+.14,stern-.062];
-  const {tip,grip}=buildRudder(rudder,hull,stock,wood);
+  const {tip,grip}=buildRudder(rudder,hull,stock,sloopStock);
   // His grip turns with the tiller but stays on his wrist when the timber is replaced.
   const hand=new MeshGeometry(), crewStart=hull.m.length;
   const {eye,neck,sleeve,headSpan}=addSeatedHelmsman(hull,-.30,seatY,seatZ,hand,grip,tip);
   const crewSpan=[crewStart,hull.m.length];
 
   const lantern=[.63,1.13,stern+.27];
-  buildSternLantern(lanternCover,hull,lantern,transomY,wood);
+  buildSternLantern(lanternCover,hull,lantern,transomY,sloopStock);
   const mastFoot=roof(0,mastZ)+.04;
-  const {footY,tack,clew,throat,peak,leads}=buildGaffRig({mast,spars,sail,hull},lines,{mastZ,mastH,mastFoot},wood);
+  const {footY,tack,clew,throat,peak,leads}=buildGaffRig({mast,spars,sail,hull},lines,{mastZ,mastH,mastFoot},sloopStock);
   mast.spars=spars;
   const attach={
     'sloop.hull':{at:[0,0,0],mesh:shell},
@@ -68,7 +66,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
     headSpan, crewSpan, sprayPlatform:[.56,1.265,-.45,1.72],
     flexMasts:[{z:mastZ,base:mastFoot,top:mastH}],
     helmParts:[helm],
-    sails:[{mesh:sail,mast:mastMount,plan:measureCanvas(false,sail),z:mastMount.at[2],footY,rig:'gaff',color:flax,sheetLeads:leads,
+    sails:[{mesh:sail,mast:mastMount,plan:measureCanvas(false,sail),z:mastMount.at[2],footY,rig:'gaff',color:sloopStock.flax,sheetLeads:leads,
       foot:[tack[1],tack[2],clew[1],clew[2]],head:[throat[1],throat[2],peak[1],peak[2]]}]};
 }
 
