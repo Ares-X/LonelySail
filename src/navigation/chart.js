@@ -203,14 +203,13 @@ function chartApproaches(I,nav,x,z) {
     return chartLeg(x,z,centreX+r*Math.cos(a),I.z+r*Math.sin(a));
   }).sort((a,b)=>a.range-b.range);
 }
-// Soundings fall every 20 m and can miss a pier on the final reach. Sweep it with
-// the full turning room, except alongside the quay itself.
+// Check the entire final reach in one oriented strip. Rounding it to
+// 20 m soundings left a gap just before the berth on some approaches.
 function pierAcross(gate,port) {
-  const leg=chartLeg(gate.x,gate.z,port.x,port.z), length=leg.range-passageRoom-8;
+  const leg=chartLeg(gate.x,gate.z,port.x,port.z), half=(leg.range-passageRoom-8)/2;
+  if (half<=0) return false;
   const sin=Globe.dx(port.x-gate.x)/leg.range, cos=(port.z-gate.z)/leg.range;
-  for (let along=10;along<length;along+=20)
-    if (harbourContact(gate.x+sin*along,gate.z+cos*along,sin,cos,10,passageRoom)) return true;
-  return false;
+  return !!harbourContact(gate.x+sin*half,gate.z+cos*half,sin,cos,half,passageRoom);
 }
 // A quay that lies near the wind needs a fairway rather than a beat between its piers.
 function windwardQuay(x,z,port,wind) {
