@@ -1,0 +1,90 @@
+import {door, windowBay} from './houses.js';
+import {dark, timber, iron, lantern, brass} from './fittings.js';
+import {layDeck} from './boards.js';
+import {pi} from './kit.js';
+
+function towerEntrance(K, parent, [x, y, z]) {
+  const g = K.group(parent, '灯塔门廊', x, y, z - 2.28, pi);
+  const stone = 0xb3ab99;
+  K.box(g, 'rock', stone, 0, .093, .40, 1.76, .19, .68);
+  K.box(g, 'rock', stone, 0, .228, .21, 1.68, .12, .54);
+  K.box(g, 'plain', 0x35271e, 0, 1.31, .01, 1.36, 2.16, .19);
+  door(K, g, 0, 1.18, 2.08, .28, .145);
+  for (const side of [-1, 1]) {
+    K.box(g, 'rock', stone, side * .773, 1.22, -.073, .26, 2.39, .67);
+    K.box(g, 'rock', 0x988f81, side * .773, .234, -.04, .337, .46, .74);
+    const h = 1.32 + side * .711;
+    K.box(g, 'iron', iron, -.39, h, .264, .55, .064, .025);
+    for (const u of [-.59, -.22]) K.cyl(g, 'iron', iron, u, h, .284, .019, .019, .021, 6, [pi/2,0,0]);
+  }
+  K.box(g, 'rock', stone, 0, 2.568, -.09, 1.993, .27, .79);
+  K.box(g, 'rock', 0xbfb49d, 0, 2.74, -.056, 2.1, .117, .96);
+  K.box(g, 'iron', iron, .39, 1.31, .213, .137, .273, .048);
+  K.hoop(g, 'iron', brass, .39, 1.29, .265, .093, .017, [0, 0, 0]);
+  K.beam(g, iron, [.773, 2.24, .19], [.773, 2.24, .75], .051);
+  lantern(K, g, .773, 1.923, .639, .78);
+  const wing = K.group(parent, '侧屋', x + 3.71, y, z - 1.4, pi);
+  windowBay(K, wing, 0, 1.52, 1.06, 1.18, false, 3, true);
+  K.box(wing, 'oak', dark, 0, 2.8, .324, 3.84, .14, .13);
+  K.box(wing, 'rock', stone, -.09, .226, .041, 3.61, .47, .19);
+}
+
+function pierLayout(plan) {
+  const {points, width} = plan.walks[0];
+  const [[, y, z], [end]] = points;
+  // The walking surface starts at the landward edge of the unloading stage.
+  const start = -25.1;
+  const count = Math.ceil((start - end) / 3.75);
+  const step = (start - end) / count;
+  return {start, end, width, y, z, count, step};
+}
+
+export function pierSilhouette(kit, plan) {
+  const {start, end, width, y, z, count, step} = pierLayout(plan);
+  const oak = 0x72533e;
+  for (const side of [-1, 1]) {
+    const line = z + side * (width / 2 - .09);
+    kit.box(oak, (start + end) / 2, y + .82, line, start - end, .134, .119);
+    for (let i = 0; i <= count; i++) kit.box(oak, start - step * i, y + .5, line, .2, 1.03, .2);
+  }
+  kit.box(oak, -28, y + 1.47, z - width / 2, .173, 3.51, .173);
+  kit.box(oak, -28, y + 3.14, z - width / 2 + .247, .131, .129, .967);
+}
+
+export function capeLanding(K, parent, plan) {
+  const {start, end, width, y, z, count, step} = pierLayout(plan);
+  const deck = K.group(parent, '固定栈桥', (start + end) / 2, y + .035, z, pi / 2);
+  layDeck(K, deck, 0, 0, width, start - end, false, true);
+  for (const side of [-1, 1]) {
+    const line = z + side * (width / 2 - .09);
+    K.box(parent, 'oak', dark, (start + end) / 2, y - .049, line, start - end + .23, .161, .239);
+    for (let i = 0; i <= count; i++) {
+      const x = start - step * i;
+      K.box(parent, 'oak', dark, x, y + .43, line, .202, 1.107, .202);
+      K.box(parent, 'iron', iron, x, y + .137, line, .215, .13, .215);
+      K.box(parent, 'oak', timber, x, y + .974, line, .227, .088, .227);
+      K.cyl(parent, 'iron', iron, x, y + .817, line - .105 * side, .026, .024, .019, 7, [pi/2, 0, 0]);
+      if (i) K.box(parent, 'oak', timber, x + step / 2, y + .82, line, step - .188, .134, .119);
+    }
+  }
+  const pole = K.group(parent, '提灯架', -28, y, z - width / 2);
+  K.box(pole, 'oak', dark, 0, 1.47, 0, .173, 3.51, .173);
+  K.box(pole, 'oak', timber, 0, 3.14, .247, .131, .129, .967);
+  K.beam(pole, dark, [0, 2.61, 0], [0, 3.14, .394], .083);
+  K.box(pole, 'iron', iron, 0, .81, 0, .19, .156, .202);
+  K.rope(pole, iron, [[0, 3.12, .543], [0, 3.03, .543], [0, 2.978, .543]], .014, 4);
+  lantern(K, pole, 0, 2.57, .543, 1.02);
+  // Terminate the handrails at the head of the last flight.
+  const stairs = plan.walks[1];
+  const [x0, h0, z0] = stairs.points.at(-2), [x1, h, z1] = stairs.points.at(-1);
+  const head = K.group(parent, '梯口', x1, h, z1, Math.atan2(x1 - x0, z1 - z0));
+  const slope = (h - h0) / Math.hypot(x1 - x0, z1 - z0);
+  for (const side of [-1, 1]) {
+    const u = side * (stairs.width / 2 - .13);
+    K.beam(head, timber, [u, .961 - slope * 2, -2], [u, .961, 0], .114, .039);
+    K.box(head, 'oak', dark, u, .427, 0, .176, 1.093, .173);
+    K.box(head, 'rock', 0x9e927d, u, .13, 0, .347, .32, .317);
+    K.box(head, 'oak', timber, u, 1.012, 0, .214, .087, .217);
+  }
+  towerEntrance(K, parent, plan.tower);
+}

@@ -8,9 +8,9 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { localKeys, removeLocal, slotPrefix, voyageSlot, writeSession } from './keys.js';
 import { Ledger } from './ledger.js';
 import { AccountSchema } from './account-schema.js';
+import { SaveVersionError } from './save-messages.js';
 
 const SaveArchive = {
-  // Keep the format and storage keys stable for archives created before the rename.
   format:'lone-sail-save', version:3,
   isSetting(key) {
     // Other slots keep their progress to themselves: hardcore must not come back from a backup.
@@ -45,7 +45,7 @@ const SaveArchive = {
       req.onerror=()=>reject(req.error);
       req.onsuccess=async()=>{
         try {
-          const account=AccountSchema.readAccount(req.result,Ledger.legacyShip);
+          const account=AccountSchema.readAccount(req.result);
           Ledger.checkArchive(account);
           this.settledSlips(account.fishMarket);
           delete account.fishMarket.receipts;
@@ -60,20 +60,17 @@ const SaveArchive = {
   parse(text) {
     let data;
     try { data=JSON.parse(text); } catch { throw Error('这份存档文件读不开，格式不对。'); }
-    if (data?.format!==this.format || ![1,2,this.version].includes(data.version))
-      throw Error('这不是孤帆的存档备份。');
+    if (data?.format!==this.format) throw Error('这不是孤帆的存档备份。');
+    if (data.version!==this.version) throw new SaveVersionError();
     if (!data.account || Object.hasOwn(data.account,'__proto__')) throw Error('存档里缺了港务账本。');
-    const albumComplete=Naturalist.validateArchiveAlbum(data.account.journal,data.version);
-    if (data.version===3 && (!data.account.fleet || !data.account.navigation)) throw Error('备份缺少船队或航程记录。');
-    const account=AccountSchema.readAccount(data.account,data.storage?.['lone-sail.ship'] ?? null);
-    if (data.version!==1 || data.storage!==undefined) {
-      if (!data.storage || typeof data.storage!=='object' || Array.isArray(data.storage))
-        throw Error('存档里的本机设置读不出来。');
-      for (const [key,value] of Object.entries(data.storage)) {
-        if (!this.isSetting(key) || typeof value!=='string') throw Error('存档里的本机设置读不出来。');
-      }
+    const account=AccountSchema.readAccount(data.account,{archive:true});
+    Naturalist.validateArchiveAlbum(account.journal);
+    if (!data.storage || typeof data.storage!=='object' || Array.isArray(data.storage))
+      throw Error('存档里的本机设置读不出来。');
+    for (const [key,value] of Object.entries(data.storage)) {
+      if (!this.isSetting(key) || typeof value!=='string') throw Error('存档里的本机设置读不出来。');
     }
-    return {format:this.format,version:data.version,account,storage:data.storage,albumComplete};
+    return {format:this.format,version:data.version,account,storage:data.storage};
   },
   async exportFile() {
     const status=byId('save-status');
@@ -151,13 +148,12 @@ const SaveArchive = {
   async apply(data,reload=true,notice) {
     if (voyageSlot!=='story') throw Error('请在剧情航程恢复存档。');
     const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
-    if (parsed.albumComplete) await Naturalist.verifyArchiveImages(parsed.account.journal);
+    await Naturalist.verifyArchiveImages(parsed.account.journal);
     try {await Ledger.ready; await FishMarket.restore();}
     catch (err) {if (!Ledger.damagedAccount || !Ledger.db) throw err;}
     const archiveId=randomId(4);
     let damagedSlips;
     const repair=(raw,store)=>{
-      if (!parsed.albumComplete || !parsed.storage) throw Error('本机账本已损坏，请选择包含图册与设置的完整备份。');
       const prefix='recovery:'+archiveId+':';
       store.put(raw,prefix+'captain');
       // Keep unreadable records and any originals the restored album would
@@ -175,14 +171,16 @@ const SaveArchive = {
         next.fishMarket.receipts=damagedSlips || this.settledSlips(draft.fishMarket);
         next.archiveId=archiveId;
         AccountSchema.releaseOwners(next,archiveId);
-        Naturalist.restoreArchiveAlbum(next,draft,store,parsed.albumComplete);
+        Naturalist.restoreArchiveAlbum(next,draft,store);
         // The local counter outlives the restore; an imported revision is never used.
         const {revision}=draft;
         for (const key of Object.keys(draft)) delete draft[key];
         Object.assign(draft,next,{revision});
-        if (parsed.storage) this.replaceSettings(parsed.storage,undo);
+        this.replaceSettings(parsed.storage,undo);
       },()=>{
-        if (Ledger.damagedAccount) {Ledger.damagedAccount=false;Ledger.error='';Ledger.ready=Promise.resolve();}
+        if (Ledger.damagedAccount) {
+          Ledger.damagedAccount=Ledger.incompatibleAccount=false; Ledger.error=''; Ledger.ready=Promise.resolve();
+        }
         if (reload) Ledger.prepareArchiveReload();
       },repair);
     } catch (err) {
@@ -195,8 +193,7 @@ const SaveArchive = {
       throw err;
     }
     if (reload) {
-      writeSession('lone-sail.import-result',
-        notice ?? '存档已恢复。'+(parsed.albumComplete?'':'已保留本机图册。')+(parsed.storage?'':'已保留本机设置。'));
+      writeSession('lone-sail.import-result',notice ?? '存档已恢复。');
       location.reload();
     }
     return parsed;
@@ -205,10 +202,8 @@ const SaveArchive = {
     const status=byId('save-status');
     try {
       if (voyageSlot!=='story') throw Error('请在剧情航程恢复存档。');
-      const text=await file.text(), parsed=this.parse(text);
-      const album=parsed.albumComplete?'图册也会替换。':'这份旧备份缺少图册原图，保留本机图册。';
-      const settings=parsed.storage?'使用备份里的本机设置。':'这份旧备份没有设置，保留本机设置。';
-      if (!await confirmAction('导入存档','将恢复银币、港务与图鉴。'+album+settings+'其他航程标签页也会刷新。','导入并刷新')) return;
+      const text=await file.text(); this.parse(text);
+      if (!await confirmAction('导入存档','将恢复银币、港务、图鉴与图册，使用备份里的本机设置。其他航程标签页也会刷新。','导入并刷新')) return;
       status.textContent='正在恢复存档…';
       await this.apply(text);
     } catch (err) {
