@@ -15,7 +15,7 @@ node --test tools/beacon-cape/test.mjs
 node tools/beacon-cape/build.mjs
 ```
 
-直接打开 `output/beacon-cape/index.html`。首次准备复用仓库的 6 份正式素材，并将 14 个 World Kit 构件和 3 张 Poly Haven 木材贴图下载至被忽略的预览目录。下载和构建分别核验 SHA-256。哈希不符时先核对来源，清除对应的损坏缓存后重新准备。源码、构建和测试共用根依赖；单文件可离线复看，无参考原图、运行时外链或生产入口。工具测试独立于游戏 CI。
+直接打开 `output/beacon-cape/index.html`。首次准备复用仓库的 9 份正式素材，包含 3 张 Poly Haven 木材贴图。另将 14 个 World Kit 构件下载到被忽略的预览目录。下载和构建分别核验 SHA-256。哈希不符时先核对来源，清除对应的损坏缓存后重新准备。源码、构建和测试共用根依赖；单文件可离线复看，无参考原图、运行时外链或生产入口。工具测试独立于游戏 CI。
 
 | 入口参数 | 检查内容 |
 | --- | --- |
@@ -43,7 +43,8 @@ node tools/beacon-cape/build.mjs
 
 - [岸线](../../src/world/coastlines.js) 与海图共用岛址和房基地形。保留起航港浮驳、灯岬栈桥和原灯塔。近景按栋生成并合批，沿用游戏日夜、雾和降雨，远处用简化轮廓。
 - [上岸机位](../../src/harbour/shore-visit.js) 只改变观察位置。室内、角色对白和 Ink 剧情留给 #742。上岸期间只有画面时钟在走，雨、雾和港民照常运动，航行模拟保持暂停。
-- [游戏绘制通道](../../src/render/passes/shore.js) 在下雨时按板面高度重绘倒影，主画面用场景深度裁切灯雾，再绘制受灯光影响的雨丝。游戏与样板共用木板几何、码头接触阴影生成器、人物、衣饰和动作曲线。游戏着色器位于 [port-town](../../src/shaders/wgsl/port-town.frag.wgsl)、[port-mist](../../src/shaders/wgsl/port-mist.frag.wgsl) 和 [port-rain](../../src/shaders/wgsl/port-rain.vert.wgsl)。雨量与日夜由航行状态决定。样板的木材扫描贴图、独立天气和像素后处理仍限于工具。
+- [游戏绘制通道](../../src/render/passes/shore.js) 在下雨时按板面高度重绘倒影，主画面用场景深度裁切灯雾，再绘制受灯光影响的雨丝。游戏与样板共用木板几何、码头接触阴影生成器、人物、衣饰和动作曲线。游戏着色器位于 [port-town](../../src/shaders/wgsl/port-town.frag.wgsl)、[port-mist](../../src/shaders/wgsl/port-mist.frag.wgsl) 和 [port-rain](../../src/shaders/wgsl/port-rain.vert.wgsl)。雨量与日夜由航行状态决定。两港共用正式清单中的 1K 漫反射、OpenGL 法线和粗糙度。木纹沿原始 UV 采样，划痕和露木在照明前计算。雨夜将游戏天光与[样板参数](../../src/render/scene/port/grade.js)按雨量和夜色混合。
+- 上岸时，[辉光](../../src/shaders/wgsl/port-glow.frag.wgsl) 复用游戏的两张临时缓冲，[像素油画](../../src/shaders/wgsl/port-paint.frag.wgsl) 沿用样板模式 1 的 768 行网格、八点深度遮蔽、昼夜调色板和明暗描边。回船恢复航行合成。样板模式 0 和 2 留在工具中。
 - 起航港铺面前有搬鱼工、买家、摊主与背包客。前三人共用六个关节变换，背包客保持原样板定姿。灯岬保留序章的空栈桥。对照建议在起航港选大雨、傍晚 18:30，查看箱子、手指和脚的位置，再到饭馆门口观察玻璃与柜台视差。
 - 运行 `node tools/port-shores-smoke.cjs` 检查双向移动、回船、房基、台阶和航道，再用 `node tools/harbour-freight-smoke.cjs` 实航往返。独立样板的性能不能用于估算游戏开销。
 
@@ -111,5 +112,5 @@ dressedBox 在合批前为每个木件写入 cut 属性，保存该面局部坐�
 - 项目源码改编自 [LonelySail #846](https://github.com/Ares-X/LonelySail/pull/846) 的 ae41e174。昼夜色阶沿用本机上岸原型 56cdada6。未携带历史诊断材质。
 - [World Kit](https://github.com/iamnbutler/world-kit/blob/faab4cb65c8bc8b1ec8bf433990687529bd4990f/LICENSE-ASSETS) 的 export 目录模型为 CC0，仅使用导出物。
 - [Weathered Brown Planks](https://polyhaven.com/a/weathered_brown_planks) 来自 Poly Haven，CC0。使用 1K 基色、法线、粗糙度。
-- 《孤帆》现有资产来自 d0767f35 锁定清单，保留项目来源。木箱来自 James Ray Cock / Poly Haven，桶、提桶和盘绳来自 Tevy，按原始索引为 CC0。海岸材质沿用项目资产。
+- 《孤帆》现有资产来自 [素材仓 #15](https://github.com/Ares-X/LonelySail-Assets/pull/15) 的 c97accd1 锁定清单，保留项目来源。木箱来自 James Ray Cock / Poly Haven，桶、提桶和盘绳来自 Tevy，按原始索引为 CC0。海岸材质沿用项目资产。
 - Three.js 及其附属模块使用 MIT，见 THREE-LICENSE.txt。esbuild 仅用于构建。

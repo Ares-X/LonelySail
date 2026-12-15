@@ -8,64 +8,8 @@ import { gutterRain } from './quayside.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { V, seeded } from './kit.js';
 
-export const weather = {
-  rain: {
-    name: '雨夜',
-    fog: 0x405264,
-    sky: 0x101f30,
-    ground: 0x998e80,
-    hemi: 0xabccec,
-    fill: 1.36,
-    key: 0xaacef7,
-    sun: 1.59,
-    dir: [-8, 15, -14],
-    haze: 0.0185,
-    night: 1,
-    wet: 1,
-  },
-  mist: {
-    name: '晨雾',
-    fog: 0xc9d0cb,
-    sky: 0x728fa3,
-    ground: 0x967961,
-    hemi: 0xfffafa,
-    fill: 1.6,
-    key: 0xffe8ba,
-    sun: 2.1,
-    dir: [13, 10, -9],
-    haze: 0.014,
-    night: 0.31,
-    wet: 0.41,
-  },
-  day: {
-    name: '晴日',
-    fog: 0xc2dae7,
-    sky: 0x5a96bf,
-    ground: 0xa5967a,
-    hemi: 0xc6def7,
-    fill: 1.83,
-    key: 0xffecd1,
-    sun: 4.15,
-    dir: [14, 12, 8],
-    haze: 0.0034,
-    night: 0.025,
-    wet: 0,
-  },
-  dusk: {
-    name: '暮色',
-    fog: 0xd39a80,
-    sky: 0x584e74,
-    ground: 0x84594b,
-    hemi: 0xe0d4ff,
-    fill: 1.17,
-    key: 0xffb961,
-    sun: 3.4,
-    dir: [-18, 7, 4],
-    haze: 0.012,
-    night: 0.72,
-    wet: 0.27,
-  },
-};
+import { weather } from '../../../src/render/scene/port/grade.js';
+export { weather };
 const noise = `
 float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);

@@ -17,7 +17,7 @@ function roof(hip) {
 }
 const gable=roof(false), hipped=roof(true), foliage=new DodecahedronGeometry(.59,0);
 foliage.setIndex(Array.from({length:foliage.attributes.position.count},(_,i)=>i));
-function batch() {return {positions:[],normals:[],colours:[],surface:[],indices:[]};}
+function batch() {return {positions:[],normals:[],colours:[],surface:[],woodUV:[],indices:[]};}
 
 export function shoreKit() {
   const solid=batch(), lamps=batch(), colour=new Color();
@@ -37,6 +37,7 @@ export function shoreKit() {
       n.fromBufferAttribute(norm,i).applyNormalMatrix(normal);
       out.positions.push(p.x,p.y,p.z);
       out.surface.push(p.x+p.z,p.y,tint===null?3:h<.52&&w>1.9&&d>.4?2:0,0);
+      out.woodUV.push(0,0);
       out.normals.push(n.x,n.y,n.z);
       // Ground contact and a darker soffit. No screen-space grain.
       const ao=n.y<-.2?.49:position.getY(i)<0?.71:1;
@@ -44,14 +45,13 @@ export function shoreKit() {
     }
     for(const index of shape.index.array) out.indices.push(first+index);
   }
-  // Flatten the same geometry as the V6 study. Bake the exposed edge,
-  // shaded end grain and sill occlusion before discarding local cut coordinates.
+  // Keep V6 grain and cut coordinates local even after transforming the mesh.
   function include(root,actor=false) {
     root.updateMatrixWorld();
     root.traverse(node=>{
       if(!node.isMesh)return;
       const {geometry,material,matrixWorld}=node;
-      const {position,normal:norm,color,cut,opening,board}=geometry.attributes;
+      const {position,normal:norm,color,uv,cut,opening,board}=geometry.attributes;
       const kind=material.name, lit=kind==='pane'||kind==='fire';
       const out=lit?lamps:solid, first=out.positions.length/3;
       normal.getNormalMatrix(matrixWorld);
@@ -60,12 +60,7 @@ export function shoreKit() {
         n.fromBufferAttribute(norm,i).applyNormalMatrix(normal);
         colour.fromBufferAttribute(color,i);
         let shade=n.y<-.3?.38:1;
-        if(kind==='oak'||kind==='deck') {
-          const upright=norm.getY(i)>.5;
-          const age=.77+.17*Math.sin(p.x*4.8+p.y*7.1+p.z*1.8)+.06*Math.cos(p.z*17.3+p.y*3);
-          shade*=age*(upright?.68:.46);
-          if(cut && cut.getW(i)>0) shade*=cut.getY(i)<0?.76:1.13;
-        } else if(opening) {
+        if(opening) {
           colour.setHex(0x526264).multiplyScalar(.66+opening.getY(i)*.43);
         } else if(kind==='moss') shade*=.23;
         else if(kind==='rock') shade*=.63;
@@ -73,7 +68,9 @@ export function shoreKit() {
         // Negative Z records a plank length. W holds the V6 grain seed
         // on planks or the joint index on moving vertices. Glass starts at
         // 10, timber at 20, so long beams cannot alias the crew (6).
-        if(actor)out.surface.push(p.x+p.z,p.y,6,node.userData.joint??0);
+        if(cut||board)out.woodUV.push(uv.getX(i),uv.getY(i));
+        else out.woodUV.push(0,0);
+        if(actor)out.surface.push(cut?1:0,0,6,node.userData.joint??0);
         else if(board)out.surface.push(board.getX(i),board.getY(i),-board.getZ(i),board.getW(i));
         else if(cut)out.surface.push(cut.getX(i),cut.getY(i),20+cut.getZ(i),-1-cut.getW(i));
         else if(opening)out.surface.push(opening.getX(i),opening.getY(i),10+opening.getZ(i),opening.getW(i));
@@ -96,6 +93,7 @@ export function shoreKit() {
       geometry.setAttribute('position',new Float32BufferAttribute(part.positions,3));
       geometry.setAttribute('normal',new Float32BufferAttribute(part.normals,3));
       geometry.setAttribute('color',new Float32BufferAttribute(part.colours,3));
+      geometry.setAttribute('woodUV',new Float32BufferAttribute(part.woodUV,2));
       geometry.setAttribute('surface',new Float32BufferAttribute(part.surface,4));
       geometry.setIndex(part.indices);
       const lit=part===lamps;

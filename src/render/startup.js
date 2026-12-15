@@ -49,6 +49,7 @@ function startupPipelines(multisampled) {
     ...(PR.oceanDepth ? [[PR.oceanDepth,scene,sea,State.depthOnly]] : []), oceanPipeline(PR.ocean,multisampled),
     [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind], [PR.sky,image,fullscreen,State.overlay], [PR.skyUpsample,sceneSamples,fullscreen,State.behind], [PR.sky,sceneSamples,fullscreen,State.skySharp],
     [PR.reflection,image,fullscreen,State.overlay], [PR.bright,image,fullscreen,State.overlay], [PR.down,image,fullscreen,State.overlay],
+    [PR.portGlow,image,fullscreen,State.overlay], [PR.portPaint,canvasTarget,fullscreen,State.overlay],
     [PR.up,image,fullscreen,State.additive], [PR.comp,canvasTarget,fullscreen,State.overlay],
     ...vessels.map(mesh=>[PR.boat,sceneSamples,mesh,State.opaque]),
     ...[...vessels,rig].map(mesh=>[PR.shadow,shadow,mesh,State.caster]),

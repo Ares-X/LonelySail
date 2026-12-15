@@ -55,6 +55,8 @@ const PR = {
   harbour: make('boat', 'harbour'),
   worksShadow: make('vessel-shadow', 'works shadow'),
   // three's physical material, as the props use it: vertex colours, vertex colours and uv, and the mapped stone (src/render/props.js).
+  portGlow: make('port-glow', 'port glow'),
+  portPaint: make('port-paint', 'port paint', {unfilterable:['uDepth'], present:true}),
   shoreRain: make('port-rain', 'port rain'),
   shoreMist: make('port-mist', 'port mist', {unfilterable:['uDepth']}),
   shore: make('port-town', 'port town'),

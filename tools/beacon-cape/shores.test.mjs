@@ -99,11 +99,18 @@ function detailed(plan) {
 test('两港近景合批保留 V6 板长、横坐标与木纹种子',()=>{
   for(const plan of Object.values(shores)) {
     const group=detailed(plan);
-    const surface=group.children[0].geometry.attributes.surface;
+    const {surface,woodUV,normal}=group.children[0].geometry.attributes;
+    assert.equal(woodUV.count,surface.count);
     const seeds=new Set(), sides=new Set();
     for(let i=0;i<surface.count;i++) {
       if(surface.getZ(i)>=0)continue;
       assert.ok(surface.getX(i)>=0 && surface.getX(i)<=-surface.getZ(i)+.00001);
+      // The original metre-scale UVs survive the 90 degree turn at the cape.
+      if(normal.getY(i)>.9) {
+        assert.ok(Math.abs(woodUV.getX(i)-surface.getW(i)-surface.getX(i)/3.7)<1e-5);
+        const row=(woodUV.getY(i)-surface.getY(i)*.032)*13;
+        assert.ok(row>.99 && row<13 && Math.abs(row-Math.round(row))<1e-5);
+      }
       seeds.add(surface.getW(i));
       sides.add(surface.getY(i));
     }
@@ -116,12 +123,14 @@ test('两港近景合批保留 V6 板长、横坐标与木纹种子',()=>{
 test('港民在同一批次保留静止的双脚和三组独立的上身、头部动作',()=>{
   const group=detailed(shores.home);
   const {crew}=group.userData.look;
-  const {position,surface}=group.children[0].geometry.attributes;
+  const {position,surface,woodUV}=group.children[0].geometry.attributes;
+  const crateGrain=new Set();
   const joints=new Set(), boots=new Set(), vertex=new Vector3();
   const feet=Array.from({length:4},(_,j)=>new Vector3().fromArray(crew.feet,j*4));
   for(let i=0;i<position.count;i++) {
     if(surface.getZ(i)!==6)continue;
     const joint=surface.getW(i);
+    if(surface.getX(i)===1 && joint>0)crateGrain.add(woodUV.getX(i));
     joints.add(joint);
     vertex.fromBufferAttribute(position,i);
     for(let j=0;j<4;j++) {
@@ -132,6 +141,7 @@ test('港民在同一批次保留静止的双脚和三组独立的上身、头�
       }
     }
   }
+  assert.ok(crateGrain.size>1,'搬鱼工手里的木箱保留木纹');
   assert.equal(boots.size,4);
   assert.deepEqual([...joints].sort(),[0,1,2,3,4,5,6]);
   crew.update(.37);

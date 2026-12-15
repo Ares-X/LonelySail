@@ -14,12 +14,14 @@ struct VertexOutput {
     @location(3) colour: vec3<f32>,
     @location(4) ray: vec3<f32>,
     @location(5) screen: vec3<f32>,
+    @location(6) woodUV: vec2f,
     @builtin(position) clip: vec4<f32>,
 }
 
 @vertex
 fn main(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
-        @location(2) surface: vec4<f32>, @location(3) colour: vec3<f32>) -> VertexOutput {
+        @location(2) surface: vec4<f32>, @location(3) colour: vec3<f32>,
+        @location(4) woodUV: vec2f) -> VertexOutput {
     var local=vec4f(pos,1.0);
     var n=normal;
     if(surface.z==6.0 && surface.w>0.0) {
@@ -32,5 +34,5 @@ fn main(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
     clip.y=-clip.y;
     clip.z=(clip.z+clip.w)*0.5;
     let ray=unnamed.cameraPosition-(unnamed.modelMatrix*local).xyz;
-    return VertexOutput(local.xyz,n,surface,colour,ray,screen,clip);
+    return VertexOutput(local.xyz,n,surface,colour,ray,screen,woodUV,clip);
 }
