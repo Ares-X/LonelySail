@@ -48,6 +48,22 @@ printf '%s\n' "$out"
 30 岁形象、完整肖像/全身表演、真正三维手物、音效、演员宿主注册、
 游戏与设备性能均未验收。眼镜是拟合接触，手握是二维遮挡。
 
+## 可选：中途停笔
+
+传入停止时的原动作秒数与之后经过的秒数：
+`drawEliInkRelease(canvas, stoppedAt, elapsed, options)`。零时严格复用原帧，
+0.28 秒内沿原笔身姿态把笔和握笔手提离纸面或实际瓶口。只保留停止前已着纸的墨迹；
+不会沿旧时间轴继续写。已经离开接触范围的姿势不强制挪动。这是作者预览，
+不负责替宿主停钟、换角或停止声音，也不模拟真实笔尖或手指的动力学。
+
+```sh
+node --test "$eli/ink/ink-release.test.mjs"
+ELI_PROBE_RELEASE=1 node "$eli/ink/verify-ink.cpu.mjs" . "$eli/case" "$out/case" "$eli/cue" "$out/cue/cue-proof.json" "$out/ink-release"
+```
+
+可选验证在 `ink-release/release/` 留下瓶内、悬笔、原/双侧机位落笔和空瓶的
+起始、中间、提笔图。它也复跑旧开盒、编排、蘸墨，不改变原入口。
+
 ## 数据交接范围
 
 `cue/case-cue.mjs` 暴露 `createEliCaseCue`（秒），`ink/ink-stage.js`

@@ -96,4 +96,15 @@ export function inkSample(seconds,{inkPresent=true}={}){
   t<marks.overPaper?'carry':t<marks.firstPaper?'approach-paper':t<=marks.endDraw?'contact':'remove';
  return {t,phase,tip,axis,grip,tail,brace,wrist,elbowLeft,touch,inkPresent,inkLoaded,trace:inkTrace(t,{inkPresent})};
 }
+export const inkReleaseDuration=.28;
+// The author stops at the actual pose, not a later point in the writing beat.
+export function inkReleaseSample(stoppedAt,elapsed,{inkPresent=true}={}){
+ const time=finite(elapsed),start=inkSample(stoppedAt,{inkPresent});
+ const safeY=start.touch.withinMouth?well.rim+8:paper.origin[1]+12;
+ if(time<=0||start.tip[1]>=safeY)return start;
+ const dy=(safeY-start.tip[1])*smooth(time,0,inkReleaseDuration);
+ const up=([x,y,z])=>[x,y+dy,z],tip=up(start.tip);
+ return {...start,phase:'release',tip,grip:up(start.grip),tail:up(start.tail),wrist:up(start.wrist),
+  touch:contact(start.t,tip,start.axis,inkPresent)};
+}
 export const authorScore=Object.freeze({eli_dip_touch_lift:Object.freeze({length:duration,beats:Object.freeze([])})});
