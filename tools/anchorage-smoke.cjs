@@ -84,6 +84,7 @@ async function desktop(page) {
 
   // A dialog holds it just like existing harbour and manual modals.
   await page.locator('#anchor-rest').click();
+  assert.match(await page.locator('#decision-message').textContent(),/在船上醒来，船仍停在锚位/);
   const beforeDialog=await page.evaluate(()=>sailQA.S.simT);
   await page.evaluate(()=>sailQA.step(.1));
   assert.equal(await page.evaluate(()=>sailQA.S.simT),beforeDialog);
@@ -250,6 +251,43 @@ async function waterAndHeavyHull(page) {
   console.log('Shallow water, deep water, heavy-hull survey, floating origin and touch storm controls passed');
 }
 
+async function woodlandBerth(page) {
+  await boot(page,'?test&scene=pine-camp&seed=154');
+  // Start just inside the arrival circle. Let the hull coast beyond
+  // the chart radius while the anchor stays in the landing area.
+  const start=await page.evaluate(()=>{
+    const {Chart,Boat,Waves,markedWaters}=sailQA;
+    const mark=markedWaters.find(m=>m.voyageId==='pine-camp');
+    Chart.select(mark);
+    Boat.x=mark.x-Waves.originX; Boat.z=mark.z+14.85-Waves.originZ;
+    Boat.heading=0; Boat.u=.68; Boat.v=0;
+    return {range:Chart.pilotage().nav.range,radius:mark.radius};
+  });
+  assert.ok(start.range<start.radius);
+  await drop(page);
+  const drift=await page.evaluate(()=>{
+    sailQA.warm(1.6);
+    return {range:sailQA.Chart.pilotage().nav.range,landing:sailQA.CampShore.canLand()};
+  });
+  assert.ok(drift.range>start.radius && drift.landing,JSON.stringify({start,drift}));
+  await page.locator('#shore-land').click();
+  await page.locator('#shore-return').click();
+  await page.evaluate(()=>sailQA.Chart.updateRoute());
+  assert.match(await page.locator('#route').textContent(),/已锚泊.*起锚/);
+  const away=await page.evaluate(()=>{
+    const {Chart,markedWaters}=sailQA, berth=Chart.target;
+    Chart.select(markedWaters.find(m=>m!==berth));
+    const pilot=Chart.pilotage();
+    Chart.select(berth);
+    return pilot.anchored;
+  });
+  assert.equal(away,false);
+  await page.locator('#anchor-raise').click();
+  await page.evaluate(()=>sailQA.Chart.updateRoute());
+  assert.doesNotMatch(await page.locator('#route').textContent(),/已锚泊/);
+  console.log('Woodland berth',JSON.stringify({start,drift}));
+}
+
 async function leeTrial(browser,site) {
   const page=await browser.newPage({viewport:{width:960,height:600}});
   try {
@@ -329,7 +367,7 @@ async function islandShelter(browser) {
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
       try {
         if (mobile) await waterAndHeavyHull(page);
-        else { await desktop(page); await fishingRode(page); }
+        else { await desktop(page); await fishingRode(page); await woodlandBerth(page); }
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }
