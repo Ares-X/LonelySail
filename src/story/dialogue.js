@@ -15,12 +15,13 @@ const {people,pictures}=STORY_CONTENT;
 
 export const StoryDialogue={
   lines:[], index:0, choices:[], speaker:null, picture:null, answer:null, finish:null, wait:null,
-  init() {
+  init(stage) {
+    this.stage=stage;
     this.panel=byId('story-dialogue');
     byId('story-next').onclick=()=>this.next();
     byId('story-skip').onclick=()=>this.skip();
     addEventListener('keydown',event=>this.key(event),true);
-    StoryPlaces.watch(()=>this.showPeople());
+    if (!stage) StoryPlaces.watch(()=>this.showPeople());
   },
   showPeople() {
     const here=StoryPlaces.here(), box=byId('story-people');
@@ -40,7 +41,7 @@ export const StoryDialogue={
     // A passage told from inside a panel (the harbour office's fish market) waits until the
     // panel is closed: the panel holds the keys and leaves everything else inert.
     const panel=document.querySelector('dialog:modal');
-    if (panel) { panel.addEventListener('close',()=>this.show(lines,choices,handlers),{once:true}); return; }
+    if (panel && !panel.contains(this.panel)) { panel.addEventListener('close',()=>this.show(lines,choices,handlers),{once:true}); return; }
     const {answer,finish,wait}=handlers;
     this.lines=lines.filter(line=>line.text || line.commands.length);
     this.choices=choices; this.answer=answer; this.finish=finish; this.wait=wait; this.index=-1;
@@ -50,20 +51,23 @@ export const StoryDialogue={
   next() {
     while (++this.index<this.lines.length) {
       const {text,commands}=this.lines[this.index];
-      let waiting=null;
+      let waiting=null, act=null;
       for (const {name,args} of commands) {
         if (name==='speaker') this.speaker=args[0]==='-' ? null : args[0];
         else if (name==='picture') this.picture=args[0]==='-' ? null : args[0];
         else if (name==='wait') waiting=args;
+        else if (name==='act') act=args[0];
         else StoryCutscene.stage(name,args);
       }
-      if (waiting) {
+      if (waiting || act) {
         // The sea is the scene until it happens: the dialogue steps aside and comes back with the line.
         this.panel.hidePopover();
-        this.wait(waiting[0],waiting[1],()=>{
+        const resume=()=>{
           this.panel.showPopover();
           if (text) this.say(text); else this.next();
-        });
+        };
+        if (act) this.stage.play(act,resume);
+        else this.wait(waiting[0],waiting[1],resume);
         return;
       }
       if (text) { this.say(text); return; }
@@ -116,6 +120,7 @@ export const StoryDialogue={
   get waiting() { return !this.open && !!this.wait && this.index<this.lines.length; },
   close() {
     if (this.open) this.panel.hidePopover();
+    this.stage=null;
     this.finish();
   },
   key(event) {
