@@ -12,7 +12,7 @@ const cases = [
   ['european-plaice', .56, 'worm'], ['japanese-flounder', .69, 'shrimp'],
   ['black-bream', .47, 'shrimp'], ['sand-whiting', .30, 'worm'],
   ['cutlassfish', 1.12, 'shrimp'], ['sardine', .26, 'shrimp'], ['grouper', .58, 'shrimp'],
-  ['spear-goby', .25, 'worm']
+  ['spear-goby', .25, 'worm',true], ['swordfish',1.46,'squid',true], ['european-conger',.52,'worm',true]
 ];
 
 function strike([id,length,bait]) {
@@ -29,12 +29,12 @@ function strike([id,length,bait]) {
   f.actionUp(true);
 }
 
-function lipAtDraw(frame) {
+function lipAtDraw({frame,stock}) {
   const {Fishing:f, FishingVisual:visual, M4} = sailQA;
   if (f.phase !== 'fight') throw Error(f.phase);
   const caught = f.catchFish, moving = visual.whitingFrame;
   const {mouth,count} = moving?.fish === caught
-    ? {mouth:moving.model.mouth,count:moving.mesh.count} : visual.fish(caught.species,caught.species.id!=='spear-goby');
+    ? {mouth:moving.model.mouth,count:moving.mesh.count} : visual.fish(caught.species,!stock);
   const slot = mouth.vertices.length === 1 ? 0 : caught.visualMouthSlot;
   const start = 3 * mouth.vertices[slot], lip = mouth.positions.slice(start,start+3);
   const submitted = frame.fish.find(row => !row.mirror);
@@ -53,6 +53,15 @@ async function main() {
         await page.goto(url.href+'?test&scene=01&seed=7');
         await waitForVoyageFrame(page);
         await page.locator('#fish-open').click();
+        if(specimen===cases[0]){
+          // Stock models include compressed discs, eels and long bills. The
+          // selected lip must stay in the rigid section after normalisation.
+          const unbound = await page.evaluate(() => sailQA.Fishing.species.filter(species => {
+            const {p,mouthVertices} = sailQA.FishingVisual.buildFish(species);
+            return !mouthVertices?.length || mouthVertices.some(i=>!(p[3*i+2] >= (species.shape==='eel' ? .4 : .26)));
+          }).map(s=>s.id));
+          assert.deepEqual(unbound,[]);
+        }
         await page.evaluate(strike,specimen);
         let maxGap = 0, mirrors = 0;
         for (const steps of [1, 18, 32]) {
@@ -60,7 +69,7 @@ async function main() {
           const frame = await page.evaluate(sampleFishSubmissions);
           const main = frame.fish.find(row => !row.mirror);
           assert.ok(main && main.count > 0, specimen[0]);
-          const lip = await page.evaluate(lipAtDraw,frame);
+          const lip = await page.evaluate(lipAtDraw,{frame,stock:specimen[3]});
           for (const submission of frame.fish) {
             assert.deepEqual(submission.model,main.model);
             assert.deepEqual(submission.pose,main.pose);
