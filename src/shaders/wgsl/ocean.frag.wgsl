@@ -1326,11 +1326,13 @@ fn shadeTrack(h: ptr<function, SternTrack>, halfBeam: ptr<function, f32>, L: ptr
     // narrowing smoothly as 1/Fr for fast slender hulls (Rabaud & Moisy scaling).
     aperture = mix(0.3536f, 0.235f, smoothstep(0.32f, 0.85f, froude));
     // Eddy shear breaks up both arm edges on the same displaced parcels.
-    wing = abs(across + aged * swirl) - 0.58f * *halfBeam - aperture * travel;
+    let spread = min(2f, 0.22f * t);
+    wing = abs(across + aged * swirl) + spread * (0.5f - cover) - 0.58f * *halfBeam - aperture * travel;
     // Deep-water dispersion wavelengths: transverse lambda_T ~ 2*pi*U^2/g, divergent echelon wavelets.
     lambdaT = clamp(0.44f + 0.46f * (*h).speed * (*h).speed, 0.48f, 9.5f);
     lambdaD = clamp(0.3f + 0.22f * (*h).speed * (*h).speed, 0.34f, 4.2f) * (1f + 0.018f * travel);
-    strength = smoothstep(0.11f, 1.75f, (*h).speed) * emission;
+    // Spread the arm's energy over the widening front.
+    strength = smoothstep(0.11f, 1.75f, (*h).speed) * emission / (1f + spread);
     // Oblique echelon Kelvin divergent cusp wavelets tilted at ~35.3 deg (sin=0.577, cos=0.816)
     // marching diagonally across the 19.47 deg V-arms, steepened on the wind-opposed arm.
     kDivDir = normalize(normal * signX * 0.816f - (*h).aft * 0.577f);
@@ -1426,7 +1428,9 @@ fn closestEmission(best: ptr<function, SternTrack>, water: ptr<function, vec2<f3
         overrunAfterLastKnot = 0f;
     }
     endDistance = (localValue + overrunAfterLastKnot) * sqrt(len2_);
-    (*best).tip = 1f - smoothstep(0.02f, 0.41f + 0.16f * unnamed.uHullSize.x, endDistance);
+    // Once a knot is no longer fed, it disperses along the track as well as across it.
+    let endSpread = min(2f, 0.22f * (*best).age);
+    (*best).tip = 1f - smoothstep(0.02f, 0.41f + 0.16f * unnamed.uHullSize.x + endSpread, endDistance);
     return;
 
 
