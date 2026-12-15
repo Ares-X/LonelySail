@@ -4,7 +4,7 @@ import { retainFishMouth } from './fish-mesh-surface.js';
 import { buildLandedCoastalSilver, landedSilverProfiles } from './sand-whiting-visual.js';
 import { buildLandedSparid, landedSparidProfiles } from './landed-sparid-visual.js';
 import { buildLandedRibbon, landedRibbonProfiles } from './landed-ribbon-visual.js';
-import { buildLandedFlatfish, landedFlatfishProfiles } from './landed-flatfish-visual.js';
+import { buildFlatfishSurface, landedFlatfishProfiles } from './landed-flatfish-visual.js';
 import { buildLandedTuna, landedTunaProfiles } from './landed-tuna-visual.js';
 import { buildLandedTrigger,landedTriggerProfiles } from './landed-trigger-visual.js';
 import { buildLandedRockfish, landedGrouperProfiles, landedGruntProfiles, landedRockfishProfiles, landedSnapperProfiles } from './landed-rockfish-visual.js';
@@ -25,7 +25,12 @@ for(const [profiles,build] of [
   }],
   [landedSparidProfiles,buildLandedSparid],
   [landedRibbonProfiles,buildLandedRibbon],
-  [landedFlatfishProfiles,buildLandedFlatfish],
+  [landedFlatfishProfiles,(id,near)=>{
+    const {p,n,c,m,index,mouthVertex}=buildFlatfishSurface(id,near);
+    const mesh=vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),index);
+    mesh.mouth=retainFishMouth(p,[mouthVertex]);
+    return mesh;
+  }],
   [landedTunaProfiles,buildLandedTuna],
   [landedTriggerProfiles,buildLandedTrigger],
   [landedRockfishProfiles,buildLandedRockfish],

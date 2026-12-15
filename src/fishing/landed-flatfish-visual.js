@@ -1,7 +1,5 @@
 import { BufferAttribute,BufferGeometry,Color } from 'three';
 import { clamp,lerp,smooth,TAU } from '../core/math.js';
-import { retainFishMouth } from './fish-mesh-surface.js';
-import { vesselMesh } from '../vessels/vessel-mesh.js';
 import { buildFishSkeleton,sampleFishSection } from './fish-visual-skeleton.js';
 
 // Flatfish use the existing catch draw. +Y is the ocular face, -Y is blind;
@@ -156,11 +154,9 @@ export function buildFlatfishSurface(id,near){
  function jawAndCheek(s){
   // The closed lower jaw's tinted inner surfaces remain ordinary RGB.
   const blind=(tint,x,u)=>{
-   const m=.31*Math.sin(36*x+8*Math.sin(11*u))+.35*Math.sin(27*u+13*x)+.24*Math.sin(85*x+67*u);
-   const fine=Math.sin(540*x+50*u)*Math.sin(359*u+10.5*Math.sin(280*x));
-   const fleck=Math.sin(128*x+14*Math.sin(22*u))*Math.sin(94*u+25*x);
-   const t=.57+.32*m+.07*fine+.10*fleck;
-   return tint.multiply(new Color().setRGB(.86+.064*t,.81+.073*t,.71+.09*t,'srgb'));
+   const ink=[];
+   flatfishInk(x,2+u,0,false,ink,tint);
+   return tint.fromArray(ink);
   };
   s.lane=0;
   const low=profile.jaw;
@@ -250,17 +246,9 @@ export function buildFlatfishSurface(id,near){
  return surface.attributes();
 }
 
-export function buildLandedFlatfish(id,near){
- const {p,n,c,m,index,mouthVertex}=buildFlatfishSurface(id,near);
- const mesh=vesselMesh([p,n,c,m].map((data,loc)=>({loc,size:loc===3?1:3,data})),index);
- mesh.mouth=retainFishMouth(p,[mouthVertex]);
- return mesh;
-}
-
-
 // Paper projection uses the same ocular chart as the tackle shader.
 // Interpolate chart coordinates before shading, since they are not RGB.
-export function flatfishInk(x,page,pixel,plaice,out) {
+export function flatfishInk(x,page,pixel,plaice,out,base=white) {
   const ocular=page<1.5, u=ocular?page:page-2;
   const m=.31*Math.sin(36*x+8*Math.sin(11*u))+.35*Math.sin(27*u+13*x)+.24*Math.sin(85*x+67*u);
   const fine=Math.sin(540*x+50*u)*Math.sin(359*u+10.5*Math.sin(280*x));
@@ -279,7 +267,7 @@ export function flatfishInk(x,page,pixel,plaice,out) {
     g=lerp(plaice?.366+.21*t:.347+.19*t,plaice?.256+.14*phase:.212+.14*phase,.91*spot);
     b=lerp(plaice?.25+.222*t:.28+.173*t,plaice?.11+.069*phase:.16+.12*phase,.89*spot);
   }
-  out[0]=((r+.055)/1.055)**2.4*white.r;
-  out[1]=((g+.055)/1.055)**2.4*white.g;
-  out[2]=((b+.055)/1.055)**2.4*white.b;
+  out[0]=((r+.055)/1.055)**2.4*base.r;
+  out[1]=((g+.055)/1.055)**2.4*base.g;
+  out[2]=((b+.055)/1.055)**2.4*base.b;
 }

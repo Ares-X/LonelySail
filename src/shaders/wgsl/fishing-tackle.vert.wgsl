@@ -80,8 +80,9 @@ fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>) {
     } else {
         if (unnamed.uKind == 1f) {
             let tailLength = max((0.26f - position[2u]), 0f);
-            let disc = unnamed.uPose.z < 0f;
-            let frequency = select(-8f, 8f, disc);
+            // The local nose points towards +Z, so the wave moves to -Z.
+            let disc = unnamed.uPose.z == -1f;
+            let frequency = select(-8f, 8f, unnamed.uPose.z < 0f);
             let bendPhase = motion.y + frequency * position.z;
             let flex = motion.x * tailLength * tailLength * sin(bendPhase);
             let slope = motion.x * tailLength * (frequency * tailLength * cos(bendPhase) - 2f * sin(bendPhase));

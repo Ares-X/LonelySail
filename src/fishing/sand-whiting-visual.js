@@ -399,7 +399,7 @@ export function buildLandedCoastalSilver(mesh,id,near){
  const [S,F,E]=silverBatches(id,near),start=mesh.p.length,profile=landedSilverProfiles[id];
  const indices=!near && profile.indexedFar ? [] : null;
  // Bake the shared body coat before selecting an optional stock draw lane.
- const skinMap=S.finish(mesh,8,indices,profile.stockSkin===true?1:8);
+ const skinMap=S.finish(mesh,8,indices,profile.stockSkin || profile.scaledSkin ? 1 : 8);
  F.finish(mesh,2,indices);E.finish(mesh,3,indices);
  if(profile.activeAxial)
   mesh.mouthVertices=[skinMap ? skinMap[S.mouthVertex] : start/3+S.i.indexOf(S.mouthVertex)];
@@ -471,7 +471,7 @@ export function buildFightingWhiting(near,deferNormals=false){
  let from=0,to=0,caudal;
  for(const [j,b] of batches.entries()){
   const {p:base,c:colors}=b.restData(materials[j]),vertices=base.length/3;
-  p.set(base,from*3);c.set(colors,from*3);m.fill(materials[j],from,from+vertices);
+  p.set(base,from*3);c.set(colors,from*3);m.fill(j===0 ? 1 : materials[j],from,from+vertices);
   for(const i of b.i)index[to++]=from+i;
   for(const part of b.seg){
    if(part.paired){
@@ -498,7 +498,7 @@ export function buildFightingWhiting(near,deferNormals=false){
   const z=base[i+2],tail=Math.max(.26-z,0);
   // Same writer and Float32 buffer for the caudal receipt and eventual draw.
   const [x,y,depth]=fishFightDetail(base[i],base[i+1],z,style,whitingFight,fin);
-  p[i]=x+amplitude*tail*tail*Math.sin(swim-8*z);p[i+1]=y;p[i+2]=depth;
+  p[i]=x+amplitude*tail*tail*Math.sin(swim+8*z);p[i+1]=y;p[i+2]=depth;
  }
  function poseSurface(f,swim,amplitude){
   const style=fishFightStyle(f,whitingFight);
