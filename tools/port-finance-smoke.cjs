@@ -114,17 +114,9 @@ async function main() {
     const page=await context.newPage(), other=await context.newPage(), errors=[];
     for (const tab of [page,other]) tab.on('pageerror',error=>errors.push(error.message));
     await load(page);
-    // Seed the prior published schema directly in this temporary browser profile.
-    await page.evaluate(async()=>{
-      const legacy=sailQA.AccountSchema.fresh();
-      delete legacy.finance;
-      legacy.coins=73; legacy.freight.completed=3; legacy.fishMarket.bait.worm=17;
-      await new Promise((resolve,reject)=>{
-        const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
-        tx.objectStore('accounts').put(legacy,'captain');
-        tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
-      });
-    });
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{
+      draft.coins=73; draft.freight.completed=3; draft.finance.turn=3; draft.fishMarket.bait.worm=17;
+    }));
     await load(page); await load(other);
     assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.finance.turn,
       sailQA.Ledger.state.finance.debt,sailQA.Ledger.state.fishMarket.bait.worm,sailQA.Ledger.state.finance.entries.length]),[73,3,0,17,0]);

@@ -1,7 +1,7 @@
 import { toast } from '../ui/dom.js';
 import { Ledger } from '../storage/ledger.js';
 import { AccountSchema } from '../storage/account-schema.js';
-import { readLocal, voyageProgressPrefix, voyageSlot } from '../storage/keys.js';
+import { voyageProgressPrefix } from '../storage/keys.js';
 import { buryHardcoreVoyage } from '../storage/slots.js';
 import { FishMarket } from '../harbour/fish-market.js';
 import { PortOffice } from '../harbour/port-office.js';
@@ -21,7 +21,6 @@ function presentLedgerNotice({message,refresh}) {
 export function openVoyageLedger() {
   buryHardcoreVoyage();
   Ledger.open(voyageProgressPrefix()+'harbour',AccountSchema,{
-    legacyShip:voyageSlot==='story' ? readLocal('lone-sail.ship') : null,
     recoverPending:recoverFishReceipts,notify:presentLedgerNotice,beforeArchiveReload:clearGraphicsVoyage
   });
 }

@@ -5,6 +5,7 @@ import { voyageSlot, writeSession } from '../storage/keys.js';
 import { hasSave, markHardcoreDeath } from '../storage/slots.js';
 import { Ledger } from '../storage/ledger.js';
 import { SaveArchive } from '../storage/save-archive.js';
+import { saveMessage } from '../storage/save-messages.js';
 import { underway } from '../voyage/state.js';
 import { departureRecoveryKey } from './cover-state.js';
 
@@ -26,8 +27,8 @@ const label=(button,text)=>{button.firstChild.textContent=text+' ';};
 async function startNewGame() {
   const damaged=Ledger.damagedAccount;
   if (damaged) {
-    const slot=voyageSlot==='free' ? '自由模式' : voyageSlot==='hardcore' ? '硬核模式' : '剧情航程';
-    if (!await confirmAction('存档不兼容',slot+'的存档无法读取。开始新游戏会替换这份存档，其他模式的进度不变。','开始新游戏')) return;
+    const reason=saveMessage(Ledger.incompatibleAccount?'version':'unreadable');
+    if (!await confirmAction(reason,saveMessage('restart'),saveMessage('start'))) return;
   } else if (!await confirmAction('开始新游戏','现在的剧情存档会先备份一份，可在航海手册的“存档”里找回；更早的备份会被它替换。','备份并开始')) return;
   const url=slotURL(voyageSlot);
   writeSession(departureRecoveryKey,url);
@@ -53,7 +54,7 @@ export async function openStartScreen() {
     if (!Ledger.damagedAccount) return;
     if (voyageSlot!=='story' || underway) return startNewGame();
     byId('launch').hidden=true;
-    byId('new-game').querySelector('small').textContent='存档不兼容';
+    byId('new-game').querySelector('small').textContent=saveMessage(Ledger.incompatibleAccount?'version':'unreadable');
   });
   if (voyageSlot!=='story') {
     if (voyageSlot!=='preview') {
