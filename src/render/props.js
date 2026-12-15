@@ -293,7 +293,20 @@ function drawProp(object, camera, sky, gathered) {
   // A one-sided mesh whose matrix mirrors it winds the other way, which three answered with frontFace(CW).
   const state = material.side === DoubleSide || object.matrixWorld.determinant() >= 0 ? KINDS[kind].state : flippedCulled;
   const mesh = propMesh(geometry, kind), {start, count: range} = geometry.drawRange, total = geometry.index ? geometry.index.count : geometry.getAttribute('position').count;
-  draw(P, mesh, state, start, Math.min(range, total - start));
+  const blocks=geometry.userData.shoreBlocks;
+  if(!blocks)return draw(P, mesh, state, start, Math.min(range, total - start));
+  // Cull in berth coordinates, independently for the main view and each
+  // reflection. Keep neighbouring visible blocks in the same submission.
+  frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix,modelView));
+  let first=0, end=0;
+  for(const block of blocks) {
+    if(!frustum.intersectsBox(block.bounds)) {
+      if(end>first)draw(P, mesh, state, first, end-first);
+      first=block.end;
+    }
+    end=block.end;
+  }
+  if(end>first)draw(P, mesh, state, first, end-first);
 }
 
 /* Draws every visible mesh under `scene` as seen by `camera` (three's matrices, set by the caller) into the open pass.
