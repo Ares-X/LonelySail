@@ -45,8 +45,18 @@ async function helm(page, away, stopAt) {
     await page.goto(game);
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await page.keyboard.press('4');
+    await page.evaluate(()=>sailQA.warm(16));
+    // Start on a broad reach. On the initial heading a lamp off the port
+    // bow lies directly upwind in this basin, beyond the fog sighting window.
+    await page.keyboard.down('w');
+    await page.keyboard.down('d');
+    await page.evaluate(()=>{
+      const {Boat,Waves,angWrap}=sailQA;
+      for(let i=0;i<60*30 && Math.abs(angWrap(Boat.heading-Waves.windAng))>.75;i++) sailQA.step(1/30);
+    });
+    await page.keyboard.up('d');
+    await page.keyboard.up('w');
     const first=await page.evaluate(()=>{
-      sailQA.warm(16);
       const director=sailQA.VoyageEncounters;
       sailQA.S.dist=180;
       for (let time=78;time<1400;time+=6) {
