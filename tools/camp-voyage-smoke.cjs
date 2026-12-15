@@ -516,6 +516,10 @@ async function ashore(page,session,anchor,mode) {
   assert.ok(Math.abs(drying.after-drying.open*Math.exp(-12/180))<1e-10);
   assert.ok(drying.covered<drying.after && drying.roof>.99 && !drying.canFeed);
   assert.equal(drying.fireDelta,-256);
+  const standing=await locationOnSite(page);
+  await pressControl(page,'#shore-seat',session);
+  await pressControl(page,'#shore-seat',session);
+  assert.deepEqual(await locationOnSite(page),standing,'Standing restores a walkable spot outside the bench');
   await pressControl(page,'#shore-seat',session);
   assert.equal(await page.evaluate(()=>sailQA.CampShore.seated),true);
   await capture(page,mode+'-shelter-rain');
