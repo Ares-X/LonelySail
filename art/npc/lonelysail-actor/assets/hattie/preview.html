@@ -59,7 +59,10 @@ button.onclick=toggle;
 cloth.onclick=()=>{const at=playTime();disconnect(at);enabled=!enabled;soundLabel();if(enabled)void connect(version);};
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();toggle();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){const at=playTime();stop(at);render(at);}});
-window.addEventListener('pagehide',()=>{stop();void sound.close()?.catch(()=>{});},{once:true});
+window.addEventListener('pagehide',()=>{
+ const at=playTime();stop(at);void sound.close()?.catch(()=>{});
+ if(t!==at)render(at);
+});
 window.hattieAuthor={
  seek:(at,v=0)=>{stop(at);return render(at,v);},
  portrait:(at,v,warm=true)=>{stop();return HattieAuthor.drawHattie(stage,at,{yaw:v,headOnly:true,warm});},

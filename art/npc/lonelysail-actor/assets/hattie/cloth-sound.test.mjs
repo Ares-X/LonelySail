@@ -42,3 +42,17 @@ test('sound is prepared only on command; no old node survives a replay or stop',
  sound.stop();assert.equal(live.size,0);assert.equal(sound.start(duration),null);
  await sound.close();assert.equal(ctx.state,'closed');
 });
+test('leaving during audio setup discards the old context before replay',async()=>{
+ let release;
+ const pending=new Promise(done=>{release=done;});
+ const first={state:'suspended',sampleRate:22050,createBuffer(){return {copyToChannel(){}};},
+  resume(){if(this.state==='closed')throw Error('stale context');return pending;},
+  close(){this.state='closed';}};
+ const next={...first,state:'running'};
+ let made=0;
+ const sound=createClothSound(()=>++made===1?first:next);
+ const setup=sound.prepare();await sound.close();assert.equal(first.state,'closed');
+ await sound.prepare();assert.equal(made,2);
+ release();await assert.rejects(setup,/did not start/);
+ await sound.close();assert.equal(next.state,'closed');
+});
