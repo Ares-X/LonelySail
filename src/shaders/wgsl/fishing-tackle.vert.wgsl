@@ -8,6 +8,7 @@ struct gl_DefaultUniformBlock {
     uLineB: vec3<f32>,
     uPixels: vec2<f32>,
     uKind: f32,
+    uSchoolBatch: f32,
     uBlank: array<vec3<f32>, 17>,
     uTurns: vec3<f32>,
     uWheelParts: vec4<f32>,
@@ -44,11 +45,10 @@ var<private> clipVertex: gl_PerVertex = gl_PerVertex(vec4<f32>(0f, 0f, 0f, 1f), 
 var<private> vP: vec3<f32>;
 var<private> vN: vec3<f32>;
 
-fn eelWave(z: f32, time: f32, vigor: f32) -> vec2<f32> {
-    let tail = max(0f, (0.4f - z));
-    let phase = (12f * tail) - (4.5f * time);
-    let amplitude = 0.06f + (0.22f * vigor);
-    return vec2<f32>(((amplitude * tail) * sin(phase)), ((-(amplitude) * (sin(phase) + ((12f * tail) * cos(phase)))) * step(z, 0.4f)));
+fn membraneWave(z: f32, front: f32, waveNumber: f32, beat: f32, amplitude: f32) -> vec2<f32> {
+    let tail = max(0f, (front - z));
+    let phase = (waveNumber * tail) - beat;
+    return vec2<f32>(((amplitude * tail) * sin(phase)), ((-(amplitude) * (sin(phase) + ((waveNumber * tail) * cos(phase)))) * step(z, front)));
 }
 
 fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>) {
@@ -63,19 +63,32 @@ fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>) {
     vLocal = position;
     vM = meshMaterial;
     let isCatch = (unnamed.uKind == 1f);
-    let animateEel = isCatch && (unnamed.uPose.z > 0.5f);
-    // The eel undulates along the body; the other catches keep the flex at their tail.
-    if animateEel {
-        let wave = eelWave(position[2u], motion.y, motion.x);
+    let continuousMembrane = isCatch && (unnamed.uPose.z > 0.5f);
+    // Eel keeps the original world-clock stroke (z = 1); an authored ribbon
+    // supplies its own wave number, front and pursuit/fight phase. The skin
+    // and the connected fin both follow this one deformation.
+    if continuousMembrane {
+        let pose = unnamed.uPose;
+        let ribbon = pose.z > 1f;
+        let front = select(0.4f, pose.w, ribbon);
+        let waveNumber = select(12f, pose.z, ribbon);
+        let beat = select((4.5f * motion.y), motion.y, ribbon);
+        let amplitude = select((0.06f + (0.22f * motion.x)), motion.x, ribbon);
+        let wave = membraneWave(position[2u], front, waveNumber, beat, amplitude);
         position[0u] = (position[0u] + wave[0u]);
         normal[2u] = (normal[2u] - (normal[0u] * wave[1u]));
     } else {
         if (unnamed.uKind == 1f) {
             let tailLength = max((0.26f - position[2u]), 0f);
-            let bendPhase = motion.y - (8f * position[2u]);
-            let flex = ((motion.x * tailLength) * tailLength) * sin(bendPhase);
-            normal[2u] = (normal[2u] + ((normal[0u] * motion.x) * (((2f * tailLength) * sin(bendPhase)) + (((8f * tailLength) * tailLength) * cos(bendPhase)))));
-            position[0u] = (position[0u] + flex);
+            let disc = unnamed.uPose.z < 0f;
+            let frequency = select(-8f, 8f, disc);
+            let bendPhase = motion.y + frequency * position.z;
+            let flex = motion.x * tailLength * tailLength * sin(bendPhase);
+            let slope = motion.x * tailLength * (frequency * tailLength * cos(bendPhase) - 2f * sin(bendPhase));
+            let axis = select(vec2(1f, 0f), vec2(0f, 1f), disc);
+            normal.z -= dot(normal.xy, axis) * slope;
+            position.x += flex * axis.x;
+            position.y += flex * axis.y;
         } else {
             if (unnamed.uKind == 2f) {
                 let vertexId = f32(meshVertex);
@@ -200,7 +213,7 @@ fn main(@location(0) aP: vec3<f32>, @location(1) aN: vec3<f32>, @location(2) aC:
     var model = unnamed.uModel;
     var motion = unnamed.uPose.xy;
     var water = vec2<f32>(0f);
-    if (unnamed.uKind == 1f && unnamed.uPose.w > 0f) {
+    if (unnamed.uKind == 1f && unnamed.uSchoolBatch > 0.5f) {
         let at = gl_InstanceIndex * 5u;
         model = mat4x4<f32>(unnamed.uShoal[at], unnamed.uShoal[at+1u], unnamed.uShoal[at+2u], unnamed.uShoal[at+3u]);
         motion = unnamed.uShoal[at+4u].xy;

@@ -42,4 +42,40 @@ async function installBufferRecording(page) {
   await page.addInitScript(bufferRecorder);
 }
 
-module.exports = {installBufferRecording, installReadback};
+// For an isolated QA render, read the real tackle uniform block at the following draw.
+function sampleFishSubmissions() {
+  const {Fishing, PR, S, observeGpu, observer, render} = window.sailQA;
+  if (typeof observeGpu !== 'function' || !observer) throw Error('QA draw observer not bound');
+  const time = S.simT, previousSink = observer.sink;
+  const u = PR.tackle.u, pattern = Object.getOwnPropertyDescriptor(u, 'uPattern');
+  if (!pattern?.configurable || !pattern.value?.length) throw Error('Tackle uniforms not ready');
+  const read = name => {
+    const {block, at, layout} = (name === 'uPattern' ? pattern.value : u[name])[0];
+    return Array.from({length:(layout.columns ?? 1) * layout.count}, (_, i) =>
+      block.f32[at + (layout.columns ? Math.floor(i / layout.count) * (layout.stride >> 2) + i % layout.count : i)]);
+  };
+  const rows = [];
+  let fishNext = false;
+  Object.defineProperty(u, 'uPattern', {configurable:true, enumerable:pattern.enumerable, get() {
+    if (fishNext) throw Error('Previous fish uniforms were not consumed by a draw');
+    fishNext = read('uKind')[0] === 1;
+    return pattern.value;
+  }});
+  try {
+    observeGpu({pass(){}, texture(){}, draw(count) {
+      if (!fishNext) return;
+      if (read('uKind')[0] !== 1 || count <= 0) throw Error('Fish uniforms paired to a non-fish draw');
+      fishNext = false;
+      rows.push({mirror:read('uMirror')[0] === 1, count, model:read('uModel'), pose:read('uPose'),
+        skinWater:read('uSkinWater'), marking:read('uMarking'), pattern:read('uPattern')[0]});
+    }});
+    if (!render() || S.simT !== time) throw Error('No single, frozen game frame submitted');
+    if (fishNext || !rows.length) throw Error('No complete fish submission in this frame');
+    return {catchId:Fishing.catchFish?.species.id, phase:Fishing.phase, time, age:Fishing.age, rows};
+  } finally {
+    observeGpu(previousSink);
+    Object.defineProperty(u, 'uPattern', pattern);
+  }
+}
+
+module.exports = {installBufferRecording, installReadback, sampleFishSubmissions};
