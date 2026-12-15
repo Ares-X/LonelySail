@@ -15,7 +15,7 @@ async function verify(root,out){
   executablePath:process.env.CHROME_PATH||undefined,headless:true,
   args:['--disable-gpu','--disable-webgl','--disable-accelerated-2d-canvas','--disable-gpu-compositing','--no-sandbox']
  });
- const state={engine:browser.version(),build:buildReceipt,holding:[],poses:[],head:[],errors:[],external:[]};
+ const state={engine:browser.version(),build:buildReceipt,holding:[],poses:[],head:[],errors:[],external:[],release:[]};
  try{
   const ctx=await browser.newContext({viewport:{width:1000,height:776},offline:true,deviceScaleFactor:1});
   await ctx.route(/^https?:/,r=>{state.external.push(r.request().url());return r.abort();});
@@ -23,6 +23,27 @@ async function verify(root,out){
   page.on('pageerror',e=>state.errors.push(String(e)));
   page.on('console',m=>{if(m.type()==='error')state.errors.push(m.text());});
   await page.goto(pathToFileURL(file).href);await page.waitForFunction(()=>!!window.abnerAuthor);
+  // Compare tiny time steps across release onset, former outline switch and settling.
+  // Count only visible RGB changes around the real projected wrist, not subpixel noise.
+  for(const yaw of camera){
+   const rows=await page.evaluate(y=>{
+    const c=document.querySelector('canvas'),p=c.getContext('2d'),at=3.61811575;
+    return [[3.4298,3.4302],[at-.00035,at+.00035],[3.6698,3.6702]].map(([a,b])=>{
+     const take=t=>{
+      const pose=window.abnerAuthor.seek(t,y),[x,yPix]=Abner.project(pose.wrist,y).map(k=>Math.round(2*k));
+      return p.getImageData(x-39,yPix-34,78,68).data;
+     };
+     const before=take(a),after=take(b);
+     let visible=0;
+     for(let i=0;i<before.length;i+=4)
+      if(Math.max(Math.abs(before[i]-after[i]),Math.abs(before[i+1]-after[i+1]),Math.abs(before[i+2]-after[i+2]))>=12)visible++;
+     return {a,b,visible};
+    });
+   },yaw);
+   state.release.push({yaw,rows});
+   assert.ok(rows.every(r=>r.visible<=64),'Hand outline jumped across release at yaw '+yaw+': '+JSON.stringify(rows));
+  }
+  await page.evaluate(()=>window.abnerAuthor.seek(0,0));
   await page.locator('#toggle').click();
   await page.waitForFunction(()=>parseFloat(document.querySelector('#time').value)>.22);
   await page.locator('#toggle').click();
@@ -85,7 +106,7 @@ async function verify(root,out){
  }finally{await browser.close();}
  fs.writeFileSync(path.join(out,'capture.json'),JSON.stringify(state,null,2)+'\n');
  console.log(JSON.stringify({engine:state.engine,hardwareAccelerationDisabled:true,firstFrameReplay:state.holding,
-   poses:state.poses.length,heads:state.head.length,fullTimeline:state.fullTimeline,controls:'play, pause, scrub, camera',external:state.external.length},null,2));
+   poses:state.poses.length,heads:state.head.length,release:state.release,fullTimeline:state.fullTimeline,controls:'play, pause, scrub, camera',external:state.external.length},null,2));
 }
 const out=process.argv[2]?path.resolve(process.argv[2]):fs.mkdtempSync(path.join(os.tmpdir(),'abner-author-'));
 const flag=process.argv.indexOf('--game-root'),root=flag===-1?defaultRoot:path.resolve(process.argv[flag+1]);
