@@ -4,7 +4,7 @@ import { Boat, yardAngle } from './boat-state.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
 import { clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
-import { State, draw, setU, updateBuffer as updateMeshBuffer } from '../render/gpu.js';
+import { updateBuffer as updateMeshBuffer } from '../render/gpu.js';
 import { vesselMesh } from './vessel-mesh.js';
 import { CLAW_OPENING, pearlHemp, pearlSheetTone } from '../shaders/vessels.js';
 import { pearlCordMaterial } from './materials.js';
@@ -13,7 +13,7 @@ import { Weather } from '../world/weather.js';
 import { RigStrain } from './rig-strain.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
-import { rigSpans } from './geometry.js';
+import { RIG_SIDES, RIG_SPANS, rigSpans, runningRigLayout, sheetColor } from './geometry.js';
 import { shipRecord } from './fleet-catalog.js';
 import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, Provisions, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
 
@@ -573,35 +573,18 @@ const Shipyard = {
   }
 };
 
-// Four-sided ropes in boat space. The same moving geometry serves the sea,
-// shadow, reflection and boatyard passes.
-const RIG_SPANS = 7, RIG_SIDES = 4;
 function createRunningRig(parts, ship) {
-  const leads = [];
-  let count = 0;
-  for (const [sailIndex,sail] of parts.sails.entries()) for (const lead of sail.sheetLeads || []) {
-    leads.push({sail,sailIndex,...lead});
-    count += lead.spars.length + (lead.spars.length > 1 ? 1 : 0);
-  }
-  const ringVertices = (RIG_SPANS + 1) * RIG_SIDES;
-  const positions = new Float32Array(count * ringVertices * 3), normals = new Float32Array(positions.length);
-  const indices = [];
-  for (let rope = 0; rope < count; rope++) for (let row = 0; row < RIG_SPANS; row++) {
-    const first = rope * ringVertices + row * RIG_SIDES;
-    for (let side = 0; side < RIG_SIDES; side++) {
-      const a = first + side, b = first + (side + 1) % RIG_SIDES;
-      indices.push(a, b, b + RIG_SIDES, a, b + RIG_SIDES, a + RIG_SIDES);
-    }
-  }
+  const {leads,count,positions,normals,indices}=parts.rigLayout || runningRigLayout(parts);
   // Every rope of a ship has one fibre colour and material.
   const pearl = ship.id === 'black-pearl';
-  const mesh = vesselMesh([{loc: 0, size: 3, data: positions}, {loc: 1, size: 3, data: normals},
-    {loc: 2, size: 3, constant: pearl ? [-1, 0, pearlSheetTone] : [.24, .17, .102]},
-    {loc: 3, size: 1, constant: [pearl ? pearlCordMaterial : 2]}], new Uint16Array(indices));
+  const mesh = parts.rigLayout ? parts.hull : vesselMesh([{loc: 0, size: 3, data: positions}, {loc: 1, size: 3, data: normals},
+    {loc: 2, size: 3, constant: pearl ? [-1, 0, pearlSheetTone] : sheetColor},
+    {loc: 3, size: 1, constant: [pearl ? pearlCordMaterial : 2]}], indices);
   const spans = new Float32Array(count * RIG_SPANS * 12);
-  const fiber=ship.id==='black-pearl' ? scale3(pearlHemp,pearlSheetTone) : [.24,.17,.102];
+  const fiber=ship.id==='black-pearl' ? scale3(pearlHemp,pearlSheetTone) : sheetColor;
   for (let i=0;i<spans.length;i+=12) spans.set(fiber,i+8);
-  return {leads, positions, normals, mesh, count: indices.length, spans, strokes:rigSpans(spans)};
+  const expanded=parts.rigLayout ? new Float32Array(indices.length*3) : null;
+  return {leads, positions, normals, mesh, indices, expanded, spans, strokes:rigSpans(spans)};
 }
 // Lower the throat and ease the peak halyard while keeping the wooden gaff
 // its original length. These offsets also position the halyard attachment eyes.
@@ -696,10 +679,23 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
         .010+.093*slackSide+.067*(1-load),ripple,phase);
     }
   }
-  updateMeshBuffer(rig.mesh.buffers[0],rig.positions); updateMeshBuffer(rig.mesh.buffers[1],rig.normals);
+  // The batched hull uses triangle lists. Expand just the moving rope tips
+  // into their reserved tail, leaving the static hull and stays untouched.
+  if (rig.expanded) {
+    const {indices,expanded,mesh}=rig;
+    for (let attr=0;attr<2;attr++) {
+      const source=attr ? rig.normals : rig.positions;
+      for(let i=0;i<indices.length;i++){
+        const at=indices[i]*3;
+        expanded[i*3]=source[at]; expanded[i*3+1]=source[at+1]; expanded[i*3+2]=source[at+2];
+      }
+      updateMeshBuffer(mesh.buffers[attr],expanded,expanded.length,0,mesh.rigStart*3);
+    }
+  } else {
+    updateMeshBuffer(rig.mesh.buffers[0],rig.positions); updateMeshBuffer(rig.mesh.buffers[1],rig.normals);
+  }
 }
-// render: the render state of the pass, as for gpu.js draw.
-function drawRunningRig(P, parts, state, filtered, render = State.opaque) {
+function prepareRunningRig(parts, state) {
   const rig = parts.runningRig || (parts.runningRig = createRunningRig(parts,state.ship));
   // Cache the gravity and air deflection seen by the ropes in the hull's moving frame.
   const windFactor=.004*Math.min(18,state.aws);
@@ -715,9 +711,7 @@ function drawRunningRig(P, parts, state, filtered, render = State.opaque) {
     rig.sailLoadRevision=state.sailLoadRevision;
     rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.headYard = state.headYard; rig.area = state.area; rig.billow = state.billow;
   }
-  if (filtered) return;
-  setU(P, 'uModel', state.model);
-  draw(P, rig.mesh, render);
+  return rig;
 }
 
-export { Shipyard, drawRunningRig, gaffHeadShift, sailArea };
+export { Shipyard, prepareRunningRig, gaffHeadShift, sailArea };

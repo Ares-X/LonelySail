@@ -8,16 +8,48 @@ import { MeshGeometry } from './mesh-geometry.js';
 import { batchSloopGeometry, buildSloopGeometry } from './sloop-geometry.js';
 import { uploadTillerSleeve } from './tiller-sleeve.js';
 
+// Four-sided ropes in boat space. The same moving geometry serves the sea,
+// shadow, reflection and boatyard passes.
+const RIG_SPANS = 7, RIG_SIDES = 4;
+const sheetColor = [.24, .17, .102];
+function runningRigLayout(parts) {
+  const leads = [];
+  let count = 0;
+  for (const [sailIndex,sail] of parts.sails.entries()) for (const lead of sail.sheetLeads || []) {
+    leads.push({sail,sailIndex,...lead});
+    count += lead.spars.length + (lead.spars.length > 1 ? 1 : 0);
+  }
+  const ringVertices = (RIG_SPANS + 1) * RIG_SIDES;
+  const positions = new Float32Array(count * ringVertices * 3), normals = new Float32Array(positions.length);
+  const indices = [];
+  for (let rope = 0; rope < count; rope++) for (let row = 0; row < RIG_SPANS; row++) {
+    const first = rope * ringVertices + row * RIG_SIDES;
+    for (let side = 0; side < RIG_SIDES; side++) {
+      const a = first + side, b = first + (side + 1) % RIG_SIDES;
+      indices.push(a, b, b + RIG_SIDES, a, b + RIG_SIDES, a + RIG_SIDES);
+    }
+  }
+  return {leads,count,indices:new Uint16Array(indices),positions,normals};
+}
+
 // One instanced screen footprint per physical span, twelve floats each. Keep the original tubes
 // for depth maps, planar reflections and the independent dock camera.
 const rigSpans = data => ({data, count:data.length/12});
-function uploadVesselGeometry(geometry) {
+function uploadVesselGeometry(geometry, rigLayout) {
   const solidCount = geometry.p.length / 3;
   geometry.appendStayTriangles();
+  const rigStart=geometry.count;
+  if (rigLayout) {
+    for (let i=0;i<rigLayout.indices.length;i++) {
+      geometry.p.push(0,0,0); geometry.n.push(0,0,0);
+      geometry.c.push(...sheetColor); geometry.m.push(2);
+    }
+  }
   const attributes = [{ loc: 0, size: 3, data: new Float32Array(geometry.p) }, { loc: 1, size: 3, data: new Float32Array(geometry.n) },
   { loc: 2, size: 3, data: new Float32Array(geometry.c) }, { loc: 3, size: 1, data: new Float32Array(geometry.m) }];
   if (geometry.battens) attributes.push({ loc: 5, size: 2, data: geometry.battens });
   const m = {...vesselMesh(attributes), count:geometry.p.length / 3, solidCount};
+  if (rigLayout) m.rigStart=rigStart;
   // A sphere round the rest pose, in the mesh's own metres, lets the sun
   // shadow fit the harbour works and vessels that stand beside each other.
   let lo=[Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity];
@@ -39,12 +71,14 @@ function uploadVesselGeometry(geometry) {
 }
 
 function uploadVessel(vessel) {
-  if (vessel.partContract) batchSloopGeometry(vessel);
-  vessel.hull = uploadVesselGeometry(vessel.hull);
+  if (vessel.partContract) {
+    batchSloopGeometry(vessel);
+    vessel.rigLayout=runningRigLayout(vessel);
+  }
+  vessel.hull = uploadVesselGeometry(vessel.hull,vessel.rigLayout);
   for (const sail of vessel.sails) sail.mesh = uploadVesselGeometry(sail.mesh);
   for (const part of vessel.helmParts) {
-    part.mesh = uploadVesselGeometry(part.mesh);
-    if (part.sleeve) part.sleeve = uploadTillerSleeve(part.sleeve);
+    part.mesh = part.sleeve ? uploadTillerSleeve(part.sleeve, part.mesh) : uploadVesselGeometry(part.mesh);
   }
   return vessel;
 }
@@ -79,13 +113,14 @@ function replaceVesselPart(vessel, partId, mode = 'placeholder') {
     if (slot === vessel.helmParts[0]) {
       const helm = next.helmParts[0];
       const old = slot.mesh;
-      slot.mesh = uploadVesselGeometry(helm.mesh);
+      slot.mesh = uploadTillerSleeve(helm.sleeve, helm.mesh);
       slot.range = helm.range;
       Object.assign(slot.hand, helm.hand);
       destroyVesselMesh(old);
     } else {
       const old = vessel.hull;
-      vessel.hull = uploadVesselGeometry(next.hull);
+      vessel.hull = uploadVesselGeometry(next.hull,vessel.rigLayout);
+      vessel.runningRig = null;
       vessel.lanternCover = next.lanternCover;
       for (const [i, part] of vessel.staticParts.entries()) {
         Object.assign(part.range, next.staticParts[i].range);
@@ -191,4 +226,4 @@ function addCapstan(B, capstanZ, capstanY, oak, tar, brass) {
     [.57, capstanY + .70, capstanZ + .46 * dx], .037, .037, 8, oak,15,true);
 }
 
-export { MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, hullWaterlineAt, replaceVesselPart, rigSpans, uploadVessel, vesselPartSnapshot };
+export { RIG_SIDES, RIG_SPANS, runningRigLayout, sheetColor, MeshBuilder, addCapstan, addWheelBitts, buildShipsWheel, hullWaterlineAt, replaceVesselPart, rigSpans, uploadVessel, vesselPartSnapshot };
