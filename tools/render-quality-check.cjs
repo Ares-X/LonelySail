@@ -143,3 +143,12 @@ test('a session starts at the level this GPU last settled on, and ignores a dama
   assert.equal(controller(false,null,'4').level,4);
   for(const damaged of [null,'3','7','5.5','x'])assert.equal(controller(false,null,damaged).level,6);
 });
+
+test('a rejected tier uses its observed GPU cost, including the MSAA transition',()=>{
+  const r=controller(false,4);
+  const gpu=level=>level===4 ? .009 : .024;
+  const interval=level=>level===4?1/60:1/30;
+  assert.deepEqual(run(r,{interval,gpu,frames:60*150}),[4,5,4]);
+  // A substantially cheaper scene still gets the original quality back.
+  assert.deepEqual(run(r,{interval:()=>1/60,gpu:()=>.005,frames:60*90}),[4,5,6]);
+});
