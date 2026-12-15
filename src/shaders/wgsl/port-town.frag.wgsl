@@ -354,6 +354,14 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber || gritty);
     let fresnel=pow(1.0-clamp(dot(n,v),0.0,1.0),4.0);
     result+=pool*(.54+.46*key)*(.019+.058*fresnel)*(ambient+unnamed.uSky*0.17);
+    // Slabs at the water-side apron share the boardwalk reflection plane.
+    if(material==2.0 && n.y>.92 && abs(p.y-unnamed.uDeckY)<.05 && wet>0.0 && unnamed.uMirror>0.0) {
+        let pooled=smoothstep(.39,.73,.74*stain(p.xz*.89)+.19*patch+.07*wear);
+        let ring=rainRing(p.xz,unnamed.uTime)*smoothstep(.6,1.0,wet)*pooled;
+        let ripples=vec2f(.008*(wear-.5),.031*(patch-.5)+.014*ring);
+        let reflected=textureSampleLevel(uBoardMirror_image,uBoardMirror_sampler,screen.xy/screen.z*.5+.5+ripples,2.65-1.51*pooled);
+        result+=wet*(.05+.64*fresnel)*pooled*(reflected.rgb/unnamed.sceneStorage+.038*ring);
+    }
     if(lit>0.0 && range<110.0) {
         let fade=lit*(1.0-smoothstep(70.0,110.0,range));
         let broken=normalize(n+vec3f(patch-0.5,0.0,wear-0.5)*pool*0.26);
@@ -375,8 +383,15 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         result+=gold*lit*(0.09+flame*(0.45+patch*0.54));
     }
     else if(material==4.0) {
-        let core=pow(max(dot(v,n),0.0),4.0);
-        result+=vec3f(5.18,1.91,.37)*(.036+lit)*(.52+core);
+        // Clear glass reveals the wick through the centre. Keep the sky
+        // reflection on the curved edges, even when the burner is out.
+        let face=abs(dot(v,n));
+        let reflected=reflect(-v,n);
+        let highlight=pow(max(0.0, dot(reflected,vec3f(.6,0,-.8))),130.0);
+        if(face>.64+.37*smoothstep(0.0,.24,lit) && highlight<.42){discard;}
+        result=mix(result,unnamed.uSky,.08+.19*fresnel)+vec3f(.106,.129,.14)*(highlight+pow(1.0-face,2.0));
+        result+=unnamed.uSun*.54*pow(max(0.0,dot(reflected,unnamed.uSunDir)),32.0);
+        result+=vec3f(5.18,1.91,.37)*lit*(.52+pow(face,4.0));
     }
     if(board) {
         result=wetDeck(result,p,n,v,surface,screen,albedo.r,rough,visibility);

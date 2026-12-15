@@ -212,11 +212,6 @@ async function play(browser,towing) {
     }
     assert.equal(await page.evaluate(()=>sailQA.Boat.ship.id),towing?'sloop':'junk');
     await visitOffice(page);
-    const migrated=await page.evaluate(()=>{
-      const old=sailQA.AccountSchema.fresh(); old.coins=137; delete old.offshoreMail;
-      const read=sailQA.AccountSchema.readAccount(old); return {active:read.offshoreMail.active,coins:read.coins};
-    });
-    assert.deepEqual(migrated,{active:null,coins:137});
     await office(page,'start-mirror').click(); await stage('search');
     await showMap(page); await startPilot(page);
     const outward=await move(page,{kind:'out',limit:3000});

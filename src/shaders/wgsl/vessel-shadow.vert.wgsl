@@ -478,9 +478,10 @@ fn positionVessel() {
         vUV = local_7;
     }
     if (aMat_1 == 44f) {
-        let aPos1Value = (length(aPos_1.xz) < 2.6f);
-        let conditionValue20 = aPos1Value && (aPos_1.y > 0.2f);
-        if conditionValue20 {
+        // Only the round shaft has radial normals. Use the same projection
+        // on both edges of a course, including its foot at y=0 and the
+        // adjoining flat wall that passes inside the shaft's radius.
+        if distance(aPos_1.xz, aNor_1.xz * length(aPos_1.xz)) < .001f {
             local_9 = vec2<f32>(atan2(aPos_1.z, aPos_1.x) * 2.3f, aPos_1.y);
         } else {
             if (abs(aNor_1.y) > 0.6f) {

@@ -2512,7 +2512,7 @@ fn shadeVessel() {
             envK = mix(0.5f, 1f, paint);
         } else if (vM_1 == 44f) {
             uv_14 = vUV_1;
-            red = smoothstep(0.4f, 0.14f, vC_1.y);
+            red = 1f - smoothstep(0.14f, 0.4f, vC_1.y);
             stoneNoiseP64 = uv_14 * vec2<f32>(0.55f, 0.21f);
             let stoneNoiseSample64 = stoneNoise(&stoneNoiseP64);
             wash_1 = stoneNoiseSample64;
@@ -2548,7 +2548,15 @@ fn shadeVessel() {
             stoneNoiseP71 = mat2x2<f32>(vec2<f32>(0.42f, 0.91f), vec2<f32>(-0.91f, 0.42f)) * uv_14 * vec2<f32>(17f, 13f) + vec2(1.3f * trowel);
             let stoneNoiseSample71 = stoneNoise(&stoneNoiseP71);
             grit = stoneNoiseSample71;
-            cut_4 = 0.00045f * bloom_1 + 0.00035f * wash_1 + 0.0003f * trowel + 0.00012f * grit;
+            // Thin limewash follows the dressed stone. Rain exposes the
+            // joints near the foot, while salt leaves the top mottled.
+            let courses = uv_14 * vec2f(1.36, 3.0) + .037 * vec2f(trowel, bloom_1);
+            let course = vec2f(courses.x+.5*floor(courses.y), courses.y);
+            let joint = abs(fract(course)-.5);
+            let mortar = smoothstep(.463,.495,max(joint.x,joint.y))*(1.0-smoothstep(.04,.29,length(fwidth(uv_14))));
+            let exposed = .1+.73*foot+.17*wash_1;
+            alb_1 *= (.52+.29*bloom_1+.16*trowel+.085*grit)*(1.0-.37*exposed*mortar-.12*streak_1);
+            cut_4 = 0.0016f * bloom_1 + 0.001f * wash_1 + 0.0015f * trowel + 0.0007f * grit - .0025*exposed*mortar;
             dxT = dpdx(vW_1);
             dyT = dpdy(vW_1);
             txT = cross(dyT, N_2);

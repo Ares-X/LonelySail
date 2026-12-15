@@ -339,13 +339,12 @@ async function checkFishingDirections(page) {
   // habitat in the catalogue should keep pointing there on the next voyage.
   await enter(page,'coast',12,presets.clear);
   assert.match(await page.locator('#fish-target-note').innerText(),/回帆海盆/);
-  await page.evaluate(()=>{
-    // An older log does not locate every catch. Only its surviving note names a sea.
+  await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
+    // The surviving specimen notes can place a catch in a sea.
     const note={at:1733299200000,hour:6,ground:'coast',period:'dawn',weather:'clear',
       bait:'shrimp',method:'float',rod:'shore',weight:.75,length:.38};
-    localStorage.setItem(sailQA.Fishing.logPrefix+'coastal-trip',JSON.stringify({
-      'black-bream':{count:2,bestLength:.38,bestWeight:.75,first:note,heaviest:note}}));
-  });
+    (fishMarket.log ||= {})['black-bream']={count:2,bestLength:.38,bestWeight:.75,first:note,heaviest:note};
+  }));
   await enter(page,'coast',12,presets.clear);
   assert.deepEqual(await page.evaluate(()=>sailQA.Fishing.records['black-bream'].localBest),{coast:.75});
   assert.equal(await page.evaluate(()=>sailQA.FishGuide.goalMet),false,'别处的旧标本不能完成回帆海盆追钓');
@@ -435,12 +434,12 @@ async function checkBottomGuide(page) {
   await page.locator('#fish-kit-done').click(); await page.locator('#fish-range').press('Home');
   assert.match(await targetNote.innerText(),/这次余线更长，可以重新探底/);
   // A mixed log from another voyage must retain its old float entry as well as the new bottom record.
-  await page.evaluate(()=>{
+  await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
     const first={at:1733299200000,hour:6,ground:'coast',period:'dawn',weather:'clear',bait:'shrimp',
       method:'float',rod:'shore',depth:1.50,length:.29,weight:.42};
     const heaviest={...first,at:first.at+60000,method:'bottom',depth:4.63,sinkerGrams:90,bedKind:'rock',length:.44,weight:1.68};
-    localStorage.setItem(sailQA.Fishing.logPrefix+'mixed-rigs',JSON.stringify({grouper:{count:2,bestLength:.44,bestWeight:1.68,first,heaviest}}));
-  });
+    (fishMarket.log ||= {}).grouper={count:2,bestLength:.44,bestWeight:1.68,first,heaviest};
+  }));
   await page.locator('#fish-journal').click();
   const record=await page.evaluate(()=>sailQA.Fishing.records.grouper);
   assert.equal(record.first.method,'float'); assert.equal(record.heaviest.method,'bottom');
@@ -452,9 +451,10 @@ async function checkBottomGuide(page) {
 async function pursue(page,t) {
   await enter(page,t.ground,hours[t.period],presets[t.weather]);
   await page.evaluate(async bait=>{
-    localStorage.setItem(sailQA.Fishing.logPrefix+'old-atlas',JSON.stringify({scad:{count:3,bestLength:.32,bestWeight:.5}}));
     localStorage.setItem(sailQA.FishGuide.targetKey,'scad');
-    await sailQA.Ledger.change(draft=>{draft.fishMarket.bait[bait]=4});
+    await sailQA.Ledger.change(({fishMarket})=>{
+      fishMarket.bait[bait]=4; (fishMarket.log ||= {}).scad={count:3,bestLength:.32,bestWeight:.5};
+    });
   },t.bait);
   await enter(page,t.ground,hours[t.period],presets[t.weather]);
   assert.equal(await page.evaluate(()=>sailQA.FishGuide.targetWeight),.5,'旧追钓目标从已有最重纪录接续');
