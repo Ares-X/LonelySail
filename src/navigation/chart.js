@@ -831,23 +831,29 @@ const Chart = {
       else { plan.x=x;plan.z=z; }
     }
     if (!plan) {
-      let points=[];
+      let points=[], approaching=false;
       for (const goal of chartApproaches(I,nav,x,z)) {
         if (!Globe.clearLeg(goal.x,goal.z,goal.x,goal.z)) continue;
         const fairway=checkFairway && harbourFairway(x,z,goal,wind);
+        if (fairway) {
+          const toGate=chartLeg(x,z,fairway[0].x,fairway[0].z);
+          approaching=Math.cos((toGate.bearing-nav.bearing)*radiansPerDegree)>0;
+        }
         const path=fairway || Globe.passage(x,z,goal.x,goal.z);
         if (path?.length) { points=path.slice(); break; }
       }
-      plan=this.passage={x,z,points,checkedFairway:checkFairway,wind};this.tacking=null;
+      plan=this.passage={x,z,points,approaching,checkedFairway:checkFairway,wind};this.tacking=null;
     }
     const points=plan.points;
     if (!points.length) { p.mode='blocked'; return p; }
     if (points.length>1) {
       // Outside the fairway, only abandon a beat for a beam or following reach.
-      // Once inside, avoid tacking back to a gate when we can lay the quay.
-      const layQuay=checkFairway && points.length===2 && this.tacking &&
-        (closing ? !windwardQuay(x,z,I,wind) : Math.cos(nav.bearing*radiansPerDegree-wind)<=0);
-      const near=chartLeg(x,z,points[0].x,points[0].z).range;
+      // Inside, a gate we can reach without a tack may be leading us away
+      // from the quay. Leave it behind once the quay itself can be laid.
+      const {range:near,bearing}=chartLeg(x,z,points[0].x,points[0].z);
+      const passed=plan.approaching && Math.cos((bearing-nav.bearing)*radiansPerDegree)<=0;
+      const layQuay=checkFairway && points.length===2 && (this.tacking || passed) &&
+        (closing && this.tacking ? !windwardQuay(x,z,I,wind) : Math.cos(nav.bearing*radiansPerDegree-wind)<=0);
       // Don't cut an inside corner. In a narrow channel wait until we have
       // reached the planned turn before following the original corridor.
       const [turn,goal]=points;
