@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { compileFunction } from 'node:vm';
+import { transformSync } from 'esbuild';
 import { mulberry32 } from '../src/core/math.js';
 import { makeSeaEncounterDirector } from '../src/world/sea-encounter-director.js';
 
@@ -66,4 +69,67 @@ test('actor departure and disposal do not depend on accumulation of more sailing
   assert.equal(director.update(0,{simT:112}),null);
   director.end();
   assert.equal(ends,1);
+});
+
+// Keep the game modules intact. The small headless host supplies only values
+// the position install and ledger boundary need, not a second relocation path.
+function headless(path, host) {
+  const input=readFileSync(new URL('../src/'+path,import.meta.url),'utf8');
+  const {code}=transformSync(input,{format:'cjs'});
+  const module={exports:{}};
+  compileFunction(code,['module','require'],{filename:path})(module,()=>host);
+  return module.exports;
+}
+
+test('only a committed free-sailing relocation ends the current encounter',async()=>{
+  const noop=()=>{}, hull={id:'sloop'}, nextHull={id:'junk'};
+  const director=makeSeaEncounterDirector([{id:'flying-fish-pass',weight:()=>1}],()=>.5,{
+    begin:()=>({}), progress:()=>true, finish:noop
+  });
+  const event=director.update(100,{simT:100});
+  assert.equal(event?.id,'flying-fish-pass');
+  const state={fleet:{owned:{sloop:true},active:hull.id,salvage:{}},navigation:{epoch:1}};
+  const host={
+    FreeSeaEncounters:{enabled:true,end:director.end},
+    UI:{board:noop}, Activity:{survival:'aboard'}, S:{}, Boat:{ship:hull,x:42,z:11},
+    FLEET:[hull,nextHull], Shipyard:{active:()=>host.FLEET.find(s=>s.id===state.fleet.active)},
+    Waves:{originX:0,originZ:0}, Weather:{}, Globe:{dx:x=>x},
+    Anchorage:{raise:noop}, PassagePilot:{}, PortOffice:{panel:{}}, byId:()=>({}),
+    bootRoot:{setAttribute:noop}, setUnderway:noop, isVoyagePreview:()=>false, isDeparturePreview:()=>false,
+    finishDeparturePreview:noop, syncVoyageAudio:noop, manualPace:{sync:noop}, resetInput:noop,
+    Spray:{p:[],deckBursts:[]}, Fish:{list:[{}],rings:[]}, Schools:{list:[]},
+    Birds:{list:[],flocked:new Set()}, Whales:{list:[]}, Cam:{}, Trail:{reset:noop}, Islands:{update:noop},
+    Fishing:{phase:'off'}, voyageProgressPrefix:()=> 'test.', readLocalJSON:()=>null, seaEncounterText:{}
+  };
+  Object.assign(host,headless('world/voyage-encounters.js',host),headless('voyage/position.js',host),
+    headless('voyage/survival.js',host));
+  const {VoyageEncounters,VoyageSurvival,Boat,Fish}=host;
+  Object.assign(VoyageSurvival,{clearDeck:noop,refresh:noop,position:()=>({x:Boat.x,z:Boat.z})});
+  VoyageEncounters.active=event;
+  host.Ledger={state,change:async()=>{throw Error('write rejected');}};
+  await assert.rejects(VoyageSurvival.relocate({ship:nextHull.id,x:500,z:50}),/write rejected/);
+  assert.equal(VoyageEncounters.active,event);
+  assert.equal(state.navigation.epoch,1);
+  assert.equal(Boat.x,42);
+  assert.equal(Fish.list.length,1);
+
+  host.Ledger.change=async(edit,beforePublish)=>{
+    edit(state);
+    beforePublish();
+    VoyageSurvival.applyPosition(state.navigation.position);
+  };
+  // Ledger is read after import by the game; supply the same headless store.
+  await VoyageSurvival.relocate({ship:nextHull.id,x:500,z:50});
+  assert.equal(Boat.x,500);
+  assert.equal(state.navigation.epoch,2);
+  assert.equal(Fish.list.length,0);
+  assert.equal(VoyageEncounters.active,null);
+  assert.equal(director.update(0,{simT:100}),null);
+  for (let simT=101;simT<1300;simT++) assert.equal(director.update(1,{simT}),null);
+
+  host.FreeSeaEncounters.enabled=false;
+  VoyageEncounters.active=event;
+  host.returnToVoyage({ship:nextHull.id,x:600,z:60});
+  assert.equal(Boat.x,600);
+  assert.equal(VoyageEncounters.active,event);
 });
