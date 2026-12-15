@@ -16,6 +16,7 @@ import { S } from '../voyage/state.js';
 /* ---------------- Waves (shared CPU/GPU model) ---------------- */
 const Waves = {
   n: NW + ND, dir: [], bearing: [], k: [], L: [], om: [], phi0: [],
+  transmission:1, offshore:new Float32Array(NW + ND),
   A: new Float32Array(NW + ND), Q: new Float32Array(NW + ND), shape: new Float32Array(NW + ND),
   nearBand: [], nearBound: [], crossingBand: [], crestBand: [],
   uW: new Float32Array((NW + ND) * 4), uW2: new Float32Array((NW + ND) * 4),
@@ -88,8 +89,11 @@ const Waves = {
   get foamAmount() { return smooth(1.5, 7, this.breakingWind); },
   // Wind waves grow in the direction of the changing wind. Keep existing
   // crests travelling on their original bearings as the new waves build.
-  setSea(wind, swell, chop, ripple, dt) {
+  setSea(wind, swell, chop, ripple, dt, transmission=1) {
     const immediate = !this.settled || dt === undefined;
+    // Keep the offshore spectrum evolving independently while an island screens
+    // the berth. Ease into and out of the lee without restarting wave phases.
+    this.transmission=immediate ? transmission : lerp(this.transmission,transmission,-Math.expm1(-dt/2));
     const sheltered=Weather.sheltered();
     const peakLength = clamp(.78 * wind * wind, 3, 85);
     const targetHeight = Math.min(.021 * wind * wind, 5.2) + .015;
@@ -124,8 +128,10 @@ const Waves = {
         target = .075 / this.k[i] * ripple * (.6 + .4 * (i - NW) / ND);
         growTime = 1.4; decayTime = 3.2;
       }
-      const response = target > this.A[i] ? growTime : sheltered ? Math.min(decayTime,1.8) : decayTime;
-      const a = immediate ? target : lerp(this.A[i], target, -Math.expm1(-dt / response));
+      const response = target > this.offshore[i] ? growTime : sheltered ? Math.min(decayTime,1.8) : decayTime;
+      const open = immediate ? target : lerp(this.offshore[i], target, -Math.expm1(-dt / response));
+      this.offshore[i] = open;
+      const a = open * this.transmission;
       this.A[i] = a;
       if (i < NW) {
         const ka = this.k[i] * a;
