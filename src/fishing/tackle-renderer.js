@@ -495,7 +495,9 @@ const FishingVisual = {
     }
     return entry;
   },
-  skinPattern(species){
+  skinPattern(species, scene=false){
+    if(scene && species.id==='european-plaice')return 16;
+    if(scene && species.id==='japanese-flounder')return 17;
     const marks={'star-trevally':6,skipjack:5,wahoo:8,haddock:11,saithe:12,'striped-knifejaw':13,bluefin:0,yellowtail:0,albacore:0};
     return marks[species.id]??({mackerel:1,bream:2,bass:4,mahi:3,grouper:4,marlin:7,
       flatfish:9,ribbon:10,pike:8,gurnard:4})[species.shape]??0;
@@ -1492,7 +1494,7 @@ const FishingVisual = {
       const authored=landedModel || stroke || activeAxial || hookedSparid || released?.authored;
       const stockSkin=landedModel && recipe.profile.stockSkin===true;
       const neutralSkin=authored && !stockSkin;
-      const pattern=(landedModel || neutralSkin) ? 0 : this.skinPattern(s);
+      const pattern=(landedModel || neutralSkin) ? 0 : this.skinPattern(s,true);
       setU(P,'uMarking',neutralSkin || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
       if(hookedModel || transferredAxial || wetNetTransfer || fightingWhiting || (released && m!=='lost') || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         // The water plane follows the centre actually submitted for this short
@@ -1572,7 +1574,7 @@ const FishingVisual = {
           n++; first++;
         }
         setU(P,'uKind',1);setU(P,'uPose',[0,0,+eel,0]);setU(P,'uSchoolBatch',1);
-        setU(P,'uPattern',this.skinPattern(species));setU(P,'uMarking',this.skinMarking(visualSeed));
+        setU(P,'uPattern',this.skinPattern(species,true));setU(P,'uMarking',this.skinMarking(visualSeed));
         setU(P,'uShoal',poses.subarray(0,n*20));
         const mesh=this.fish(species);
         drawMesh(P,mesh,State.opaque,0,mesh.count,n);
