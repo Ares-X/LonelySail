@@ -77,6 +77,31 @@ fn bowShoulder(p: vec3<f32>, head: ptr<function, f32>, L: f32, halfBeam: f32) ->
         max(breakingTip(lip, envelope, width), breakingTip(rail, railHead, seamWidth)));
 }
 
+// A hull-length pressure pattern joins the bow shoulder to the existing
+// transom relief. Its wavelength grows with speed squared in deep water,
+// bounded by the loaded length. Use the same profile for height and slope.
+fn hullWave(p: vec3<f32>, bow: vec2<f32>, stern: f32, L: f32, halfBeam: f32) -> vec4<f32> {
+    var head = mix(bow.y, bow.x, smoothstep(-0.13f, 0.13f, p.x));
+    let shoulder = bowShoulder(p, &head, L, halfBeam);
+    if (stern <= 0f) {
+        return shoulder;
+    }
+    let span = L * mix(0.29f, 0.42f, smoothstep(0.03f, 0.34f, unnamed.uFroude * unnamed.uFroude));
+    let t = abs(p.z) / span;
+    if (t >= 1.5f) {
+        return shoulder;
+    }
+    let phase = 3.14159265f * t;
+    let fade = max(0f, 2f * (t - 1f));
+    let window = 1f - fade * fade * (3f - 2f * fade);
+    let profile = -cos(phase) * window;
+    let slope = (sin(phase) * 3.14159265f * window + cos(phase) * 12f * fade * (1f - fade)) * sign(p.z) / span;
+    let width = 0.28f + 0.62f * halfBeam;
+    let q = (abs(p.x) - halfBeam) / width;
+    let height = 0.43f * stern * exp(-q * q);
+    return shoulder + vec4<f32>(height * profile, -2f * q * height * profile * sign(p.x) / width, height * slope, 0f);
+}
+
 fn bowWave(p: vec3<f32>) -> vec4<f32> {
     let L: f32 = 7f * unnamed.uHullSize.z;
     let halfBeam: f32 = 1.12f * unnamed.uHullSize.x;
@@ -85,13 +110,10 @@ fn bowWave(p: vec3<f32>) -> vec4<f32> {
         return vec4<f32>(0f, 0f, 0f, 0f);
     }
     if (gap < 0.01f) {
-        var bowShoulderHead: f32 = mix(unnamed.uBowHead.y, unnamed.uBowHead.x, smoothstep(-0.13f, 0.13f, p.x));
-        return bowShoulder(p, &bowShoulderHead, L, halfBeam);
+        let stern = mix(unnamed.uSternHead.y, unnamed.uSternHead.x, smoothstep(-0.2f, 0.2f, p.x));
+        return hullWave(p, unnamed.uBowHead.xy, stern, L, halfBeam);
     }
-    let port: vec3<f32> = p - vec3<f32>(gap, 0f, 0f);
-    let star: vec3<f32> = p + vec3<f32>(gap, 0f, 0f);
-    var bowShoulderHead2: f32 = mix(unnamed.uBowHead.y, unnamed.uBowHead.x, smoothstep(-0.13f, 0.13f, port.x));
-    let bowShoulderSample = bowShoulder(port, &bowShoulderHead2, L, halfBeam);
-    var bowShoulderHead3: f32 = mix(unnamed.uBowHead.z, unnamed.uBowHead.w, smoothstep(-0.13f, 0.13f, star.x));
-    return bowShoulderSample + bowShoulder(star, &bowShoulderHead3, L, halfBeam);
+    let offset = vec3<f32>(gap, 0f, 0f);
+    return hullWave(p - offset, unnamed.uBowHead.xy, unnamed.uSternHead.x, L, halfBeam)
+        + hullWave(p + offset, unnamed.uBowHead.wz, unnamed.uSternHead.y, L, halfBeam);
 }
