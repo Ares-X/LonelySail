@@ -566,17 +566,6 @@ const FishGuide = {
       return bed.kind===fish.substrate?'鱼口已开，钩饵落稳后看竿尖吃重':
         (aiming?'附近上回测到':'这里是')+fishingBedNames[bed.kind]+'，它更常在'+fishingBedNames[fish.substrate]+'找食';
     }
-    const school=Fishing.school;
-    if (school && (school.predator===fish || school.species===fish)) {
-      if (Math.hypot(Globe.dx(school.x-point.x),school.z-point.z)<2.5*school.radius) {
-        const origin=FishingStation.origin;
-        const x=Globe.dx(school.x-origin.x), z=school.z-origin.z;
-        const offset=angWrap(Math.atan2(x,z)-FishingStation.bearing);
-        if (Math.abs(offset)<Math.atan2(school.radius*.7,Math.hypot(x,z)))
-          return '鱼口已开，'+(school.predator===fish?'试投饵鱼群外缘':'前方就是它的鱼群');
-      }
-      return '鱼口已开，观察水面';
-    }
     return '渔人线索：'+fish.habitat+'。';
   },
   updateNote(phase,here,conditions,spot) {

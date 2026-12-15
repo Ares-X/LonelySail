@@ -1,7 +1,7 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
-import { M4, TAU, add3, angWrap, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { vessel } from '../render/scene-resources.js';
 import { Spray } from '../vessels/sailing.js';
@@ -42,16 +42,7 @@ const FishingStation = {
   },
   aimHint() {
     if (!Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，转向开阔水面或调整抛距。';
-    const school = Fishing.school;
-    if (!school) return '观察水面';
-    const p = this.origin, dx = school.x - p.x, dz = school.z - p.z;
-    const distance = Math.hypot(dx, dz);
-    const offset = angWrap(Math.atan2(dx, dz) - this.bearing);
-    const direction = Math.abs(offset) < Math.atan2(school.radius * .7, distance)
-      ? '正前方' : offset > 0 ? '左侧' : '右侧';
-    const sign=school.alarm>.23?'正向外散开':{ball:'聚成密团',ribbon:'排成长列',scatter:'在水面散游'}[school.formation];
-    return direction + ' ' + Math.round(distance) + ' 米，' + school.species.name + sign +
-      (school.predator && FishingVisual.schoolHunter()?.school===school ? '，外缘有' + school.predator.name + '追猎。' : '。');
+    return Fishing.method==='bottom' ? '看水色找礁坡，先测深再下钩。' : '留意俯冲的海鸟，往水花外缘抛竿。';
   },
   camera(cam, dt) {
     const grip = this.grip, bearing = this.bearing;
