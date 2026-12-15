@@ -1,5 +1,5 @@
 import {
-  Box3,BoxGeometry,BufferGeometry,Color,CylinderGeometry,DodecahedronGeometry,Euler,Float32BufferAttribute,
+  Box3,BoxGeometry,BufferGeometry,Color,CylinderGeometry,Euler,Float32BufferAttribute,
   Group,Matrix3,Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3
 } from 'three';
 
@@ -15,8 +15,7 @@ function roof(hip) {
   shape.computeVertexNormals();
   return shape;
 }
-const gable=roof(false), hipped=roof(true), foliage=new DodecahedronGeometry(.59,0);
-foliage.setIndex(Array.from({length:foliage.attributes.position.count},(_,i)=>i));
+const gable=roof(false), hipped=roof(true);
 function batch() {return {positions:[],normals:[],colours:[],surface:[],woodUV:[],indices:[]};}
 
 export function shoreKit() {
@@ -91,7 +90,7 @@ export function shoreKit() {
         else if(board)out.surface.push(board.getX(i),board.getY(i),-board.getZ(i),board.getW(i));
         else if(cut)out.surface.push(cut.getX(i),cut.getY(i),20+cut.getZ(i),-1-cut.getW(i));
         else if(opening)out.surface.push(opening.getX(i),opening.getY(i),10+opening.getZ(i),opening.getW(i));
-        else out.surface.push(p.x+p.z,p.y,kind==='rock'?2:kind==='fire'?4:0,0);
+        else out.surface.push(p.x+p.z,p.y,kind==='rock'?2:kind==='fire'?4:0,node.userData.grit??0);
         out.normals.push(n.x,n.y,n.z);
         out.colours.push(colour.r*shade,colour.g*shade,colour.b*shade);
       }
@@ -130,6 +129,6 @@ export function shoreKit() {
     }
     return group;
   }
-  return {place,finish,include,get indexCount(){return solid.indices.length;},crown:stamp.bind(null,foliage),box:stamp.bind(null,cube),post:stamp.bind(null,round),
+  return {place,finish,include,get indexCount(){return solid.indices.length;},box:stamp.bind(null,cube),post:stamp.bind(null,round),
     roof:stamp.bind(null,gable),hip:stamp.bind(null,hipped)};
 }
