@@ -175,6 +175,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     setU(P, 'uModel', M4.mul(model, helm));
     draw(P,part.mesh,render);
     if(part.sleeve && !emptySeat){
+      draw(P,part.hand,render);
       part.sleeve.pose(angle,helm);
       setU(P,'uModel',model);draw(P,part.sleeve,render);
     }

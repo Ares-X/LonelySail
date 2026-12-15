@@ -47,7 +47,10 @@ function uploadVessel(vessel) {
   for (const sail of vessel.sails) sail.mesh = uploadVesselGeometry(sail.mesh);
   for (const part of vessel.helmParts) {
     part.mesh = uploadVesselGeometry(part.mesh);
-    if (part.sleeve) part.sleeve = uploadTillerSleeve(part.sleeve);
+    if (part.sleeve) {
+      part.hand = uploadVesselGeometry(part.hand);
+      part.sleeve = uploadTillerSleeve(part.sleeve);
+    }
   }
   if (vessel.partContract) {
     for (const spec of Object.values(vessel.partContract)) vessel.attach[spec.mountId].mesh.partHash = spec.hash;

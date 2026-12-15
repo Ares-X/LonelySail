@@ -222,8 +222,9 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   const heel=[0,.18,.40], tip=[.017,.28,1.17], grip=mix3(heel,tip,.625);
   rudder.cyl([0,.04,0],heel,.064,.045,9,oak,15,true);
   rudder.cyl(heel,tip,.046,.031,9,wornOak,15,true);
-  const crewStart=hull.m.length;
-  const {eye,neck,sleeve,headSpan}=addSeatedHelmsman(hull,-.30,seatY,seatZ,rudder,grip,tip);
+  // His grip turns with the tiller but stays on his wrist when the timber is replaced.
+  const hand=new MeshGeometry(), crewStart=hull.m.length;
+  const {eye,neck,sleeve,headSpan}=addSeatedHelmsman(hull,-.30,seatY,seatZ,hand,grip,tip);
   const crewSpan=[crewStart,hull.m.length];
 
   const lantern=[.63,1.13,stern+.27];
@@ -346,7 +347,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
     'sloop.deck':{at:[0,hullData(ship).deck(0),0],mesh:deck},
     'sloop.cabin':{at:[0,.625,cabinA],mesh:cabin},
     'sloop.carvingWear':{at:[0,transomY+.164,stern],mesh:wear},
-    'sloop.rudderTiller':{at:stock,mesh:rudder,pivot:stock,axis:'rudder',gain:-1,sleeve},
+    'sloop.rudderTiller':{at:stock,mesh:rudder,pivot:stock,axis:'rudder',gain:-1,hand,sleeve},
     'sloop.mastSpars':{at:[0,mastFoot,mastZ],mesh:mast},
     'sloop.hatch':{at:hatch(0,-.17,0),mesh:hatchCover},
     'sloop.lanternCover':{at:lantern,mesh:lanternCover},
