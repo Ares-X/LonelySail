@@ -94,6 +94,13 @@ const FishingStation = {
       // Look down with the line as the fish comes alongside.
       focus = [x, Waves.height(x, z) + .22, z];
       if (Activity.fishing==='fight') {
+        // Share the frame between the rod and a drifting fish. Keep the eye
+        // at the rail: orbiting around the grip can put the boom over the tip.
+        const span=Math.hypot(x-eye[0],z-eye[2]), brace=smooth(0,.30,Fishing.age);
+        const share=.39*brace*smooth(3,8,span)*(1-.6*narrow);
+        focus[0]=lerp(x,eye[0]+fore[0]*span,share);
+        focus[2]=lerp(z,eye[2]+fore[2]*span,share);
+        fov+=brace*(.12+.15*raised);
         // Follow a breaching fish above the line entry. For a dive, keep the
         // point where the line enters the sea visible from the working rail.
         focus[1]+=.72*Math.max(0,Fishing.leap-Fishing.fishDepth);
@@ -331,6 +338,18 @@ const FishingSound = {
       Snd.burst(Snd.white,t+.135,.033,2560*pitch,1.4,.22*level,'bandpass',gear,.0015,1350*pitch);
       Snd.burst(Snd.brown,t+.19,.09,820*pitch,.87,.56*level,'lowpass',gear,.003,260*pitch);
       Snd.tone(t+.19,.042,282*pitch,166*pitch,.064*level,gear,'triangle',.0018);
+    } else if (event==='taut' || event==='chafe') {
+      // A loaded guide sings higher as the line stretches. Rock rasps through it.
+      const strain=pitch*(.86+.34*Fishing.tension), scrape=event==='chafe';
+      Snd.burst(Snd.pink,t,.21,1120*strain,scrape?1.4:5,(scrape?.42:.19)*level,'bandpass',gear,.018,2410*strain);
+      const ring=Snd.tone(t,.28,710*strain,1190*strain,(scrape?.045:.082)*level,gear,'triangle',.026);
+      ring.onended=()=>gear.disconnect();
+    } else if (event==='slack') {
+      // Loose coils slap the blank twice, with a softer return stroke.
+      Snd.burst(Snd.pink,t,.054,910*pitch,1.3,.34*level,'bandpass',gear,.002,290*pitch);
+      Snd.tone(t,.088,370*pitch,164*pitch,.12*level,gear,'triangle',.003);
+      const echo=Snd.tone(t+.105,.094,309*pitch,126*pitch,.095*level,gear,'triangle',.003);
+      echo.onended=()=>gear.disconnect();
     } else if (event==='snap') {
       Snd.burst(Snd.white,t,.050,3290,1.15,.30*level,'bandpass',gear,.0015,1210);
     } else if (event==='lead-seat') {
