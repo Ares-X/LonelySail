@@ -83,6 +83,42 @@ async function checkLegacyDeckTools(browser) {
     assert.deepEqual(errors,[]);
   } finally {await page.close();}
 }
+// The first finger owns the look gesture until it lifts or is cancelled.
+// The browser may implicitly capture the second finger on the same element.
+async function checkShoreLook(page,client,scene) {
+  const send=(type,...touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+  const read=()=>page.evaluate(key=>{
+    const {yaw,pitch}=sailQA[key];
+    return [yaw,pitch];
+  },scene);
+  const second={x:265,y:320,id:2};
+  let first={x:110,y:320,id:1};
+  const turn=async()=>{
+    const [yaw,pitch]=await read();
+    first={...first,x:first.x+17,y:first.y+5};
+    await send('touchMove',first);
+    await page.waitForFunction(([key,yaw])=>sailQA[key].yaw!==yaw,[scene,yaw]);
+    const [a,b]=await read();
+    const tilt=scene==='CampShore'?-.0175:.02;
+    assert.ok(Math.abs(a-yaw+.068)<.001 && Math.abs(b-pitch-tilt)<.001,JSON.stringify({scene,yaw,pitch,a,b}));
+  };
+  await send('touchStart',first);
+  await turn();
+  await send('touchStart',second);
+  await turn();
+  const before=await read();
+  await send('touchMove',{...second,x:295});
+  await send('touchEnd',{...second,x:295});
+  assert.deepEqual(await read(),before);
+  await turn();
+  await send('touchStart',second);
+  const last=await read();
+  await send('touchCancel');
+  assert.deepEqual(await read(),last);
+  await send('touchStart',first);
+  await turn();
+  await send('touchEnd');
+}
 async function main() {
   const browser=await launchBrowser();
   try {
@@ -194,6 +230,18 @@ async function main() {
     assert.ok(await page.evaluate(()=>sailQA.TempleView.active));
     const temple=await page.evaluate(()=>[sailQA.TempleView.distance,sailQA.TempleView.yaw]);
     assert.ok(temple[0]<original[0]);assert.equal(temple[1],original[1]);
+    await openManualVoyage(page,'&seed=154&nostart');
+    await page.locator('#port-open').tap();
+    await page.locator('#shore-open').tap();
+    await checkShoreLook(page,client,'ShoreVisit');
+    await page.locator('#shore-back').tap();
+    await openManualVoyage(page,'&scene=pine-camp&seed=154');
+    await waitForVoyageFrame(page);
+    await menu.tap();
+    await page.locator('#anchor-drop').tap();
+    await page.locator('#shore-land').tap();
+    await checkShoreLook(page,client,'CampShore');
+    await page.locator('#shore-return').tap();
     // Verify the same pause boundary on the ordinary browser animation loop.
     await page.goto(url);
     await waitForVoyageFrame(page);

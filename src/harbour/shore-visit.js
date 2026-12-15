@@ -21,16 +21,16 @@ export const ShoreVisit={
     });
     let start;
     panel.onpointerdown=e=>{
-      if(e.target!==panel)return;
+      if(e.target!==panel || start)return;
       panel.setPointerCapture(e.pointerId);
-      start={x:e.clientX,y:e.clientY,yaw:this.yaw,pitch:this.pitch};
+      start={id:e.pointerId,x:e.clientX,y:e.clientY,yaw:this.yaw,pitch:this.pitch};
     };
     panel.onpointermove=e=>{
-      if(!panel.hasPointerCapture(e.pointerId)||!start)return;
+      if(start?.id!==e.pointerId)return;
       this.yaw=start.yaw+(start.x-e.clientX)*.004;
       this.pitch=clamp(start.pitch+(e.clientY-start.y)*.004,-1.1,1.3);
     };
-    panel.onlostpointercapture=()=>{start=null;};
+    panel.onlostpointercapture=e=>{if(start?.id===e.pointerId)start=null;};
   },
   prepare(port) {
     this.start=performance.now();
