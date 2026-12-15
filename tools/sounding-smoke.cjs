@@ -116,6 +116,28 @@ async function choose(page,mark) {
   return target;
 }
 
+// Change rods as soon as the 10 m sounding comes back. Both can reach
+// that exact setting. A later recall has to account for the boat's drift.
+async function checkRodSwap(page,nearMark) {
+  const count=(await marks(page)).length;
+  await choose(page,nearMark);
+  assert.equal(Number(await page.locator('#fish-range').inputValue()),10);
+  const fitRod=async id=>{
+    await page.locator('#fish-kit').click();
+    await page.locator('#fish-rod').selectOption(id);
+    await page.locator('#fish-kit-done').click();
+  };
+  await fitRod('boat');
+  assert.equal(Number(await page.locator('#fish-range').inputValue()),10,'换竿后应保留仍够得着的抛距');
+  assert.ok(distance(await page.evaluate(()=>sailQA.Fishing.castPoint()),nearMark)<.7,'换竿不应改变已选可达的实测点');
+  assert.equal(await page.locator('#fish-sound-note').isVisible(),true);
+  const afterSwap=await sound(page);
+  assert.ok(distance(afterSwap.mark,nearMark)<.7,'换竿后用真测铅复测仍命中原点');
+  assert.equal((await marks(page)).length,count,'重复测点不新建第二笔海图记录');
+  await fitRod('shore');
+  return afterSwap.mark;
+}
+
 async function main() {
   const browser=await launchBrowser();
   try {
@@ -165,29 +187,18 @@ async function main() {
       await aim(page,turn,range);
       const {mark}=await sound(page);
       assert.ok(visits.every(previous=>distance(previous,mark)>1.5),'每处测点必须独立');
-      visits.push(mark);
+      visits.push(range===10 ? await checkRodSwap(page,mark) : mark);
     }
     const remaining=await marks(page);
     assert.equal(remaining.length,8);
     assert.ok(!remaining.some(m=>distance(m,rock.mark)<1.5),'第九个独立测点淘汰最早的岩礁点');
     assert.deepEqual(remaining,[...visits].reverse(),'测点按最近实测排序');
-    // A measured cast within reach of both rods must not move when the rod changes.
-    const nearMark=visits[2]; // the actual 10 m sounding
+    // Recall the same mark after the boat has drifted. The chart stores a
+    // point on the bottom, not the range that first put it there.
+    const nearMark=visits[2];
+    const origin=await page.evaluate(()=>sailQA.FishingStation.origin);
     await choose(page,nearMark);
-    assert.equal(Number(await page.locator('#fish-range').inputValue()),10);
-    const fitRod=async id=>{
-      await page.locator('#fish-kit').click();
-      await page.locator('#fish-rod').selectOption(id);
-      await page.locator('#fish-kit-done').click();
-    };
-    await fitRod('boat');
-    assert.equal(Number(await page.locator('#fish-range').inputValue()),10,'换竿后应保留仍够得着的抛距');
-    assert.ok(distance(await page.evaluate(()=>sailQA.Fishing.castPoint()),nearMark)<.7,'换竿不应改变已选可达的实测点');
-    assert.equal(await page.locator('#fish-sound-note').isVisible(),true);
-    const afterSwap=await sound(page);
-    assert.ok(distance(afterSwap.mark,nearMark)<.7,'换竿后用真测铅复测仍命中原点');
-    assert.equal((await marks(page)).length,remaining.length,'重复测点不新建第二笔海图记录');
-    await fitRod('shore');
+    assert.equal(Number(await page.locator('#fish-range').inputValue()),Math.round(distance(origin,nearMark)));
     await choose(page,remaining[2]);
     assert.deepEqual(await assets(page),before);
 

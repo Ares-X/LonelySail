@@ -84,7 +84,7 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
 
     function rig(target, method='bottom') {
       const fish=Object.create(Fishing);
-      Object.assign(fish,{phase:'wait',age:0,method,rodId:'shore',baitId:'clam',sinkerGrams:45,floatDepth:1.5,castFraction:12/15});
+      Object.assign(fish,{phase:'wait',age:0,method,rodId:'shore',baitId:'clam',sinkerGrams:45,floatDepth:1.5,castRangeSetting:12});
       Object.assign(Boat,{heading,ship:sloopSpecification,model:M4.trs([0,0,0],heading,0,0)});
       Object.assign(Waves,{originX:target.x,originZ:target.z,windAng:FishingStation.bearing});
       const offset=fish.castPoint();
