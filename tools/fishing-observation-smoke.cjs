@@ -61,13 +61,25 @@ async function cast(page,frame) {
       for (let j=1;j<=count;j++) {
         step(1/30);
         if (f.phase==='bite') return {tick:j,fish:f.catchFish.species.id,layer:f.catchFish.species.layer,id:f.school?.schoolId};
+        // The drifting boat can run out of line before the 80 s observation ends.
+        // Count this as a miss only when the float is actually beyond reach.
+        if (f.phase==='lost' && f.method==='float' && f.message==='余线已放尽。重新备竿，换个近些的钓位。') {
+          const [gx,gy,gz]=sailQA.FishingStation.grip, [x,y,z]=sailQA.FishingRodMotion.waterPoint();
+          return {tick:j,span:Math.hypot(x-gx,y-gy,z-gz),capacity:f.lineCapacity};
+        }
         if (!['cast','wait'].includes(f.phase)) throw Error(f.message);
       }
     },count);
     if (frame) await frame();
     if (state) {
       const {tick,...bite}=state;
-      return {...bite,seconds:(i+tick)/30};
+      const seconds=(i+tick)/30;
+      if ('span' in bite) {
+        assert.equal(bite.capacity,65);
+        assert.ok(bite.span>bite.capacity,JSON.stringify(bite));
+        return {seconds:null,lineOutAt:seconds,...bite};
+      }
+      return {...bite,seconds};
     }
     i+=count;
   }
@@ -181,7 +193,7 @@ async function ledge(page,frame) {
   return {bed,bite,caught};
 }
 
-async function pair(page,follow) {
+async function pair(page,seed,follow) {
   const before=await page.evaluate(()=>{
     sailQA.render();
     return sailQA.Fishing.shoals.filter((s,i)=>sailQA.Schools.u[15+i*4]>0).map(s=>s.schoolId);
@@ -198,7 +210,9 @@ async function pair(page,follow) {
     return f.nearness(f.aimedSchool(),p);
   });
   assert.ok(follow ? near>.7 : near===0,JSON.stringify({follow,near,sign}));
-  return (await cast(page)).seconds;
+  const result=await cast(page);
+  if (result.lineOutAt) console.log('line limit',JSON.stringify({seed,follow,...result}));
+  return result.seconds;
 }
 
 async function main() {
@@ -217,7 +231,7 @@ async function main() {
     });
     const guided=[],blank=[];
     for (let seed=1;seed<=10;seed++) {
-      for (const rows of [guided,blank]) rows.push(await voyage(browser,'flying-fish',seed,null,p=>pair(p,rows===guided)));
+      for (const rows of [guided,blank]) rows.push(await voyage(browser,'flying-fish',seed,null,p=>pair(p,seed,rows===guided)));
     }
     const count=rows=>rows.filter(t=>t!==null && t<=30).length;
     console.log(JSON.stringify({guided,blank,guided30:count(guided),blank30:count(blank)}));
