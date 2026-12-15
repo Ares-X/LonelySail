@@ -93,3 +93,11 @@ separate from that score. This sample's beats are empty and the
 contact is an author receipt only. The historical Actor Desk cue
 registration/seek contract is not in this checkout. Nothing here is
 registered in that host, the game, the story, or audio.
+
+### 邮袋提带的接触顺序
+
+从递袋段本地时钟计：0.94 秒左手先碰到仍折平的提带，1.10 秒扣牢、
+提带完全抬起，1.18 秒后才提袋。3.83 秒袋底落桌，左手沿提带放至折平，
+3.99 秒再松开。袋体、投递路径、印纸和时间轴刻度不改；只修接触前后的手和提带。
+`tess.test.mjs` 对单独与接续两条入口验证同一锚点及连续性。
+这是同机位 2D 作者预览，不等同于手指碰撞、真实交割或正式播放接入。

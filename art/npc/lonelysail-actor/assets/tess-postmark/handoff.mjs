@@ -56,12 +56,18 @@ export function handoffSample(seconds,{fromPostmark=false,yaw}={}){
  const [shoeT,shoe]=lowestSupport(angle,scale,depth);
  const plane=deskDepth(x,depth),anchor=[x,plane-elevation-(shoe[1]-deskSlope(depth)*shoe[0])];
  const localToStage=p=>plus(anchor,stretch(p,angle,scale));
- const handleUp=ease(t,.55,.91)*(1-ease(t,4.03,4.33));
+ // The strap rests on the flap until the left hand reaches it. The
+ // established load/grasp and release beats stay fixed; fold it while
+ // the hand is still on it, after the bag has found the desk.
+ const touch=.94,{grasp,replace,release}=bagContact;
+ const handleUp=ease(t,touch,grasp)*(1-ease(t,replace,release));
  const handleLocal=[bagShape.handleX,lerp(bagShape.foldedY,bagShape.raisedY,handleUp)];
  const handle=localToStage(handleLocal),supported=plus(anchor,shoe);
- const gripped=t>=bagContact.grasp&&t<=bagContact.release;
- const reach=ease(t,.43,bagContact.grasp)*(1-ease(t,bagContact.release,4.53));
- const left=gripped?handle:pointMix(base.left,handle,reach);
+ const gripped=t>=grasp&&t<=release;
+ const letGo=1-ease(t,release,4.53);
+ const reach=ease(t,.43,grasp)*letGo;
+ const handReach=ease(t,.43,touch)*letGo;
+ const left=pointMix(base.left,handle,handReach);
  const stampToDesk=fromPostmark?ease(t,.01,.43):1;
  const stampFoot=pointMix(base.foot,[321,deskDepth(321,.32)],stampToDesk);
  const stampAngle=base.angle*(1-stampToDesk);
@@ -71,7 +77,7 @@ export function handoffSample(seconds,{fromPostmark=false,yaw}={}){
  const lean=reach*(1-extend),head=plus(base.head,[-10*lean+7*extend,4.4*lean-1.9*extend]);
  const shoulder=plus(base.shoulder,[-8*lean+5.5*extend,2*lean]);
  const sl=[shoulder[0]-46,shoulder[1]+4],sr=[shoulder[0]+44,shoulder[1]+3];
- const leftGripping=ease(t,1.025,bagContact.grasp)*(1-ease(t,bagContact.release,4.12));
+ const leftGripping=ease(t,touch,grasp)*(1-ease(t,release,4.12));
  const leftCuff=pointMix([left[0]-5,left[1]-4],left,leftGripping);
  // The active elbow stays below the shoulder. Foreshortening changes
  // projected arm length; do not reflect the elbow into the air behind
