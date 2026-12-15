@@ -24,6 +24,7 @@ import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { MirrorView } from '../mirror-target.js';
 import { FishingVisual } from '../../voyage/aboard.js';
 import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
+import { templeReady } from '../startup.js';
 
 function seaRoughness(W) { return 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind); }
 function daySeaLight(W) {
@@ -106,14 +107,25 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   }else setU(P,'uHookFish',[0,0,0,0]);
   setU(P, 'uWhale', Whales.shadow());
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
-  oceanMesh.draw(P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
+  // WebGPU can reject hidden fragments before the expensive material when its
+  // colour stage never discards. MSAA already cuts the hull during resolve.
+  const prepass = !image && PR.oceanDepth;
+  if (prepass) oceanMesh.draw(prepass,State.depthOnly,oceanGridCenter[0],oceanGridCenter[1],Cam);
+  oceanMesh.draw(templeVis>0 && templeReady ? PR.oceanTemple : P,prepass ? State.depthEqual : State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
   timer?.end();
 }
-// Give the image drawn by drawOceanSurface its multisample coverage and depth.
+// The sea's depth alone, with the uniforms drawOceanSurface left: keeps the bed beneath it out of the shaded image. WebGL2
+// has no depth-only entry (programs.js); there the bed is shaded and hidden by the copied sea.
+function drawOceanDepth() {
+  if (PR.oceanDepth) oceanMesh.draw(PR.oceanDepth,State.depthOnly,oceanGridCenter[0],oceanGridCenter[1],Cam);
+}
+// Give the image drawn by drawOceanSurface its multisample coverage and depth. A smaller sea image is sampled at
+// uSeaScale of each pixel's position.
 function copyOceanSurface() {
   const P = PR.oceanResolve;
-  placeSea(P); setU(P,'uCamPos',Cam.pos); bindTexture(P,'uShaded',RT.shadedTex);
+  placeSea(P); setU(P,'uCamPos',Cam.pos); bindTexture(P,'uShaded',RT.seaTex || RT.shadedTex);
+  setU(P,'uSeaScale',RT.seaTex ? [RT.seaTex.width/RT.w,RT.seaTex.height/RT.h] : [1,1]);
   oceanMesh.draw(P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
 }
 
-export { copyOceanSurface, drawOceanSurface, mirrorBlurLevels, oceanGridCenter };
+export { copyOceanSurface, drawOceanDepth, drawOceanSurface, mirrorBlurLevels, oceanGridCenter };

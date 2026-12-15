@@ -95,15 +95,15 @@ const Cabin = {
   camera(cam) {
     // The eye remains on the actual hull. Comfort mode stabilizes the view
     // roll without freezing the relative motion of the windows and horizon.
-    const local=this.interior ? junkShelter.eye : vessel.eye;
-    const yaw=this.lookYaw+(this.interior?0:(vessel.deckStations?.helm?.yaw??0));
+    const local=this.interior ? junkShelter.eye : vessel.attach.eye.at;
+    const yaw=this.lookYaw;
     const pitch=this.lookPitch;
     const aimed=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
     cam.pos=M4.xform(Boat.model,local);
     cam.up=norm3(mix3([0,1,0],M4.xdir(Boat.model,[0,1,0]),this.steady?.12:.88));
     cam.tgt=add3(cam.pos,M4.xdir(Boat.model,aimed));
     cam.fov=(this.interior?67:59)*Math.PI/180;
-    cam.atCrewEye=!this.interior && !!vessel.neck;
+    cam.atCrewEye=!this.interior && !!vessel.attach['crew.neck'];
   },
   animateCamera(cam,dt) {
     const shift=this.shift;
