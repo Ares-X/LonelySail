@@ -4,54 +4,46 @@ const assert=require('node:assert/strict');
 const {test}=require('node:test');
 const load=async()=>(await import('../src/storage/account-schema.js')).AccountSchema;
 
-test('a blank account reads back unchanged and takes a legacy ship preference',async()=>{
+test('empty storage starts fresh and a current captain round-trips without filling fields',async()=>{
+  const schema=await load(), account=schema.fresh();
+  assert.deepEqual(schema.readAccount(undefined),account);
+  account.coins=420;
+  account.navigation.berth='cape';
+  account.fishMarket.hold.sardine={count:4,value:16,kg:.76};
+  assert.deepEqual(schema.readAccount(JSON.parse(JSON.stringify(account))),account);
+});
+
+test('pre-layout accounts and incomplete current records are refused without modification',async()=>{
   const schema=await load();
-  assert.deepEqual(schema.readAccount(schema.fresh()),schema.fresh());
-  assert.deepEqual(schema.readAccount(undefined),schema.fresh());
-  const veteran=schema.readAccount(undefined,'junk');
-  assert.equal(veteran.fleet.active,'junk');
-  assert.deepEqual(Object.keys(veteran.fleet.owned),['sloop','corsair','junk','catamaran','black-pearl']);
+  const {SaveVersionError}=await import('../src/storage/save-messages.js');
+  const beforeCape=schema.fresh();
+  delete beforeCape.navigation.chartLayout;
+  const copy=structuredClone(beforeCape);
+  assert.throws(()=>schema.readAccount(beforeCape),SaveVersionError);
+  assert.deepEqual(beforeCape,copy);
+  assert.throws(()=>schema.readAccount({revision:3,coins:777}),SaveVersionError);
+  for(const mutate of [
+    a=>delete a.finance,
+    a=>delete a.navigation.wrecks,
+    a=>delete a.fleet.salvage,
+    a=>delete a.weatherSurvey.version,
+    a=>{a.fishMarket.hold.sardine={count:4,value:16};}
+  ]) {
+    const account=schema.fresh(); mutate(account);
+    const unchanged=structuredClone(account);
+    assert.throws(()=>schema.readAccount(account),/账本|鱼舱/);
+    assert.deepEqual(account,unchanged);
+  }
 });
 
-test('sections and fields added later are filled into an old account',async()=>{
-  const schema=await load(), old=schema.fresh();
-  old.coins=420; old.freight.completed=9;
-  old.fishMarket.hold={sardine:{count:4,value:16}};
-  for (const key of ['finance','fogVoyage','mailRelay','weatherSurvey','homeBay']) delete old[key];
-  delete old.fleet.salvage; delete old.navigation.wrecks;
-  const account=schema.readAccount(old);
-  assert.equal(account.coins,420);
-  assert.equal(account.finance.turn,9);
-  assert.deepEqual(account.fishMarket.hold.sardine,{count:4,value:16,kg:.25});
-  assert.deepEqual([account.fleet.salvage,account.navigation.wrecks,account.mailRelay],[{},[],{done:{},active:null}]);
-});
-
-test('a ledger from before #732 follows the cape across the bay',async()=>{
-  const schema=await load(), geo=await import('../src/world/geography.js'), records=await import('../src/storage/account-records.js');
-  const {DEPARTURE:D,HARBOURS,chartedLandmarks}=geo, cape=HARBOURS.find(p=>p.id==='cape');
-  const light=chartedLandmarks.find(I=>I.kind==='lighthouse');
-  const old=schema.fresh();
-  delete old.navigation.chartLayout;
-  old.navigation.berth='cape';
-  // Moored at the old cape berth, 150 m east of the departure quay.
-  old.navigation.position={ship:'sloop',x:D.x-150,z:D.z+74,heading:1,u:0,v:0,area:0,sheet:.8,hour:12,weatherTime:5,waveTime:5,flood:0};
-  old.navigation.wrecks=[
-    {id:'on-new-cape',ship:'junk',name:'丹霞',reason:'触礁',x:light.x+20,z:light.z},
-    {id:'home-water',ship:'junk',name:'丹霞',reason:'倾覆',x:D.x+60,z:D.z-200}];
-  const cells=new Uint8Array(records.surveyBytes);
-  old.exploration={cells:Buffer.from(cells).toString('base64'),places:{'charted-lighthouse':true}};
-  const account=schema.readAccount(structuredClone(old));
-  assert.equal(account.navigation.chartLayout,1);
-  const p=account.navigation.position;
-  assert.ok(Math.hypot(p.x-cape.x,p.z-cape.z)<1e-6,'a ship moored at the old cape is still at its berth');
-  const [caught,home]=account.navigation.wrecks;
-  assert.ok(Math.hypot(caught.x-light.x,caught.z-light.z)>=2.5*light.R-1e-6,'a wreck is set off the new headland');
-  assert.deepEqual([home.x,home.z],[D.x+60,D.z-200]);
-  const revealed=Buffer.from(account.exploration.cells,'base64');
-  const id=records.surveyRecord.row(light.z)*records.surveyColumns+records.surveyRecord.column(light.x);
-  assert.ok(revealed[id>>3]&(1<<(id&7)),'the known cape stays charted at its new place');
-  // Reading the migrated ledger again moves nothing.
-  assert.deepEqual(schema.readAccount(structuredClone(account)),account);
+test('old and unreadable save actions are localized in all three languages',async()=>{
+  const {saveMessage}=await import('../src/storage/save-messages.js');
+  const langs=['zh-CN','en-US','ja-JP'];
+  assert.deepEqual(langs.map(lang=>saveMessage('version',lang)),[
+    '这个版本读不了旧存档。','This version cannot read older saves.','このバージョンでは古いセーブデータを読み込めません。'
+  ]);
+  for(const key of ['unreadable','restart','start'])
+    assert.equal(new Set(langs.map(lang=>saveMessage(key,lang))).size,3);
 });
 
 test('damaged records are refused',async()=>{
@@ -62,7 +54,8 @@ test('damaged records are refused',async()=>{
     [a=>{a.navigation.berth='nowhere';},/航程/],
     [a=>{a.homeBay.lit=true;},/归帆湾/],
     [a=>{a.weatherSurvey.version=2;},/测候/],
-    [a=>{a.logbook.voyages=[{id:'x'}];},/航程日志/]
+    [a=>{a.logbook.voyages=[{id:'x'}];},/航程日志/],
+    [a=>{a.journal.photos=[{id:'old-inline',image:'old JPEG'}];},/航海图册/]
   ]) {
     const account=schema.fresh();
     damage(account);
@@ -93,17 +86,11 @@ test('stern lantern covers retain only an explicit removal on supported hulls',a
   });
 });
 
-test('provisions defaults, old-save migration, weight/slots, and damaged-record rejection',async()=>{
+test('provisions defaults, weight/slots, and damaged-record rejection',async()=>{
   const schema=await load();
   const {provisionsRecord}=await import('../src/storage/provisions-record.js');
   const fresh=schema.fresh();
   assert.deepEqual(fresh.provisions,{repairKit:0,firestarter:0,meals:[]});
-
-  // Old save without provisions migrates cleanly.
-  const old=schema.fresh();
-  delete old.provisions;
-  const migrated=schema.readAccount(old);
-  assert.deepEqual(migrated.provisions,{repairKit:0,firestarter:0,meals:[]});
 
   // Valid provisions round-trip and compute weight & slot caps by ship grade.
   const stocked=schema.fresh();

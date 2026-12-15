@@ -204,9 +204,6 @@ async function dailyLog(browser,anchored) {
 
     const persistence=await page.evaluate(async()=>{
       const book=sailQA.Ledger.state.logbook;
-      const old=sailQA.AccountSchema.fresh(); delete old.logbook;
-      const oldAccount=sailQA.AccountSchema.readAccount(old);
-      const legacyHasEntries=oldAccount.logbook.voyages.length;
       const backup=await sailQA.SaveArchive.snapshot();
       const parsed=sailQA.SaveArchive.parse(JSON.stringify(backup));
       // Simulate a fresh record batch and a replay of exactly that batch.
@@ -224,12 +221,11 @@ async function dailyLog(browser,anchored) {
       sailQA.Waves.originX-=sailQA.Globe.width;
       await sailQA.Ledger.change(draft=>{ draft.logbook.voyages[0].note='临时笔记'; });
       await sailQA.SaveArchive.apply(backup,false);
-      return {legacyHasEntries,note:parsed.account.logbook.voyages[0].note,
+      return {note:parsed.account.logbook.voyages[0].note,
         restored:sailQA.Ledger.state.logbook.voyages[0].note, voyages:capped.voyages.length,events:capped.voyages[0].events.length,
         originals:parsed.account.journal.photos[0].image.startsWith('data:image/jpeg;base64,'),
         dedup,wrapped:here.x===there.x && here.z===there.z};
     });
-    assert.equal(persistence.legacyHasEntries,0);
     assert.match(persistence.note,/清晨遇见鲸/);
     assert.equal(persistence.restored,persistence.note);
     assert.equal(persistence.voyages,24);
