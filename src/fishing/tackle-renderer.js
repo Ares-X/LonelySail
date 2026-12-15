@@ -1174,11 +1174,10 @@ const FishingVisual = {
         draw(this.netHand,rig.grip,yaw,pitch,0,1,0,[0,0,1,0]);
       }
     };
-    const drawFish=(fish,pos,yaw,pitch,roll,length,swim,amplitude,waterHeight)=>{
+    const drawFish=(fish,pos,yaw,pitch,roll,length,swim,amplitude)=>{
       const s=fish.species,pattern=this.skinPattern(s);
       setU(P,'uMarking',this.skinMarking(fish.visualSeed));
-      if(waterHeight!==undefined) setU(P,'uSkinWater',[0,0,waterHeight,3/length]);
-      else if(length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
+      if(length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         const [x,,z]=pos,d=Math.max(.15,length*.22),water=Waves.height(x,z);
         const dx=(Waves.height(x+d,z)-Waves.height(x-d,z))/(2*d);
         const dz=(Waves.height(x,z+d)-Waves.height(x,z-d))/(2*d);
@@ -1188,9 +1187,28 @@ const FishingVisual = {
       draw(this.fish(s),pos,yaw,pitch,roll,length,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
     };
     if(m!=='landed'){
-      for(const fish of Schools.surfacing){
-        const {x,y,z,turn,length}=fish;
-        drawFish(fish,[x,y,z],turn.yaw,turn.pitch,turn.roll,length,turn.swim,turn.amplitude,fish.water);
+      // Preserve draw order. Adjacent fish share a species mesh and skin, but
+      // each instance keeps its own model, tail phase and local waterline.
+      const school=Schools.surfacing;
+      for(let first=0;first<school.length;){
+        const {species,visualSeed}=school[first], eel=species.shape==='eel';
+        const poses=this.schoolPoses ||= new Float32Array(10*20);
+        let n=0;
+        while(first<school.length && n*20<poses.length){
+          const fish=school[first];
+          if(fish.species!==species || fish.visualSeed!==visualSeed)break;
+          const {x,y,z,turn,length,water}=fish, at=n*20;
+          const model=M4.trs([x,y,z],turn.yaw,turn.pitch,turn.roll);
+          for(let j=0;j<12;j++)model[j]*=length;
+          poses.set(model,at);
+          poses.set([turn.amplitude,eel?S.simT:turn.swim,water,3/length],at+16);
+          n++; first++;
+        }
+        setU(P,'uKind',1);setU(P,'uPose',[0,0,+eel,1]);
+        setU(P,'uPattern',this.skinPattern(species));setU(P,'uMarking',this.skinMarking(visualSeed));
+        setU(P,'uShoal',poses.subarray(0,n*20));
+        const mesh=this.fish(species);
+        drawMesh(P,mesh,State.opaque,0,mesh.count,n);
       }
       if(m==='off')return;
       if(m!=='fight'){

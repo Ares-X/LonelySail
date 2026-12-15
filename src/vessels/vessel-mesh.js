@@ -7,6 +7,7 @@ const vesselAttributes = attributes => [...attributes, ...unset.filter(a => !att
 const vesselLayout = attributes => vertexLayout(vesselAttributes(attributes));
 const vesselMesh = (attributes, index) => makeMesh(vesselAttributes(attributes), index);
 function destroyVesselMesh(mesh) {
+  if (mesh.index) destroyAfterSubmit(mesh.index);
   for (let i = 0; i < mesh.buffers.length; i++) {
     // Constant-attribute buffers (arrayStride === 0) are cached and shared across all vessel meshes.
     if (mesh.layouts[i].arrayStride) destroyAfterSubmit(mesh.buffers[i]);

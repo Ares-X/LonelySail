@@ -33,7 +33,7 @@ fn skyRadianceAt(uv: vec2<f32>, lod: f32) -> vec3<f32> {
 }
 
 @fragment
-fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC: vec3<f32>, @location(4) @interpolate(flat) vM: f32, @location(3) vLocal: vec3<f32>) -> @location(0) vec4<f32> {
+fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC: vec3<f32>, @location(4) @interpolate(flat) vM: f32, @location(3) vLocal: vec3<f32>, @location(5) @interpolate(flat) schoolWater: vec2<f32>) -> @location(0) vec4<f32> {
 
     var bodyZ: f32;
 
@@ -227,12 +227,13 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     if (vM == 6f) {
         shadedColor = (shadedColor + (vC * (0.3f + (0.45f * (1f - smoothstep(-0.08f, 0.08f, unnamed.uSun.y))))));
     }
+    let skinWater = select(unnamed.uSkinWater, vec4<f32>(0f, 0f, schoolWater), schoolWater.y > 0f);
     let canWet = (unnamed.uKind == 1f);
-    let applyWaterline = canWet && (unnamed.uSkinWater.w > 0f);
+    let applyWaterline = canWet && (skinWater.w > 0f);
     if applyWaterline {
-        let immersion = (dot(unnamed.uSkinWater.xy, vP.xz) + unnamed.uSkinWater.z) - vP.y;
+        let immersion = (dot(skinWater.xy, vP.xz) + skinWater.z) - vP.y;
         let wet = smoothstep(-0.009f, 0.02f, immersion);
-        let submerged = smoothstep(0f, 1f, (immersion * unnamed.uSkinWater.w));
+        let submerged = smoothstep(0f, 1f, (immersion * skinWater.w));
         shadedColor = mix(shadedColor, ((shadedColor * vec3<f32>(0.36f, 0.64f, 0.68f)) + (unnamed.uSeaTint * (0.36f + (submerged * 0.57f)))), vec3((wet * (0.81f + (0.19f * submerged)))));
         let skinPixel = fwidth(immersion);
         shadedColor = (shadedColor + ((unnamed.uAmbient * (1f - smoothstep(0f, (0.011f + skinPixel), abs(immersion)))) * 0.16f));
