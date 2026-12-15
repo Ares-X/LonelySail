@@ -155,7 +155,8 @@ async function main() {
           assert.ok(r.slipped>.4 && r.wound>.3,label+' clutch and reel both work');
         } else {
           assert.equal(r.phase,'lost',label);
-          assert.match(r.message,tactic==='overload'?/线绷断/:/线松.*脱钩/,label);
+          if (tactic==='overload') assert.match(r.message,/线绷断/,label);
+          else assert.equal(r.message,'钓线张力不足，鱼甩头脱钩了。',label);
         }
         runs.push(r);
       }

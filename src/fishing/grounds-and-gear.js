@@ -37,6 +37,7 @@ const fishingPeriods = {dawn:'清晨', day:'白昼', dusk:'黄昏', night:'夜�
 const fishingHours = {dawn:'05–08时', day:'08–17时', dusk:'17–20时', night:'20–05时'};
 const fishingWeathers = {clear:'普通海况', cloud:'阴云', wind:'大风', rain:'降雨', fog:'海雾', storm:'风暴'};
 const FLOAT_TRIM=.038, FLOAT_HOOK_DROP=.347; // Float centre above water and hook below the flying float, in metres.
+export const WIDE_HOOK_OPENING=.018; // Clear gap from hook point to shank, in metres.
 // Body motion drives the swim animation. A species can feed and escape differently
 // from others with the same swimming stroke (for example a scad and a saury).
 const defaultFishBehaviour={school:'shoal',dash:'run',dive:'bottom',jump:'leap'};
