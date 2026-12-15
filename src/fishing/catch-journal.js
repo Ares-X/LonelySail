@@ -702,6 +702,7 @@ const FishingLead={
     }
   },
   aimAt(mark) {
+    if (Fishing.trollSelected) return null; // The line goes astern rather than to a saved bearing.
     const origin=FishingStation.origin, dx=Globe.dx(mark.x-origin.x), dz=mark.z-origin.z;
     const range=Math.hypot(dx,dz);
     if (range<4.5 || range>Fishing.rod.range+.5) return null;
@@ -929,7 +930,9 @@ const FishingHUD = {
     byId('fish-hook-size').value=Fishing.wideHook?'wide':'standard';
     byId('fish-rod-note').textContent = Fishing.rod.note+' 总线长 '+Fishing.lineCapacity+' 米。';
     const bait = Fishing.bait;
-    byId('fish-bait-note').textContent = Fishing.trollSelected ? '浅潜米诺可重复使用，拖过鱼群引竹荚鱼等追饵。换饵改回路亚。' : (bait.method==='float' ? '随船 '+(Ledger.state?.fishMarket.bait[bait.id]??'…')+' 份，每抛用一份。' : '可重复使用。')+bait.note;
+    byId('fish-bait-note').textContent = Fishing.trollSelected ?
+      '浅潜米诺可重复使用。拖过鱼群，引竹荚鱼追饵。换饵改回路亚。' :
+      (bait.method==='float' ? '随船 '+(Ledger.state?.fishMarket.bait[bait.id]??'…')+' 份，每抛用一份。' : '可重复使用。')+bait.note;
     const water = Fishing.location();
     byId('fish-water-note').textContent = water.hint;
     FishingLead.fillMarks();

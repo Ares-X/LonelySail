@@ -1420,7 +1420,7 @@ const Fishing = {
   },
   trollStep(dt,range) {
     const [fx,fz]=Boat.fwd();
-    const x=Globe.dx(this.target.x-Weather.absX()),z=this.target.z-Weather.absZ();
+    const x=this.target.x-Weather.absX(),z=this.target.z-Weather.absZ();
     const abaft=-(x*fx+z*fz)-Boat.ship.length*.5;
     const motion=trollMotion(dt,Boat.u-Boat.waterFlow[3],abaft,range,this.troll.scope);
     this.troll.waterSpeed=motion.drive>0?motion.travel/dt:0;
@@ -1479,11 +1479,10 @@ const Fishing = {
       this.advanceFeed(dt,undefined,water);
     } else if (this.phase==='retrieve') {
       this.flash=Math.max(0,this.flash-dt*.55);
-      const origin=FishingStation.origin, deltaX=this.target.x-origin.x;
-      const dx=this.troll?Globe.dx(deltaX):deltaX, dz=this.target.z-origin.z, range=Math.hypot(dx,dz);
-      // Keep the entire wet line on the same copy of the world as the hull.
-      // Its renderer, fish survey, strike and final range all use this point.
-      if (this.troll && dx!==deltaX) this.target.x=origin.x+dx;
+      const origin=FishingStation.origin;
+      // Rendering, strike and final range all need the same world copy of the lure as the hull.
+      if (this.troll) this.target.x=Globe.xNear(this.target.x,origin.x);
+      const dx=this.target.x-origin.x, dz=this.target.z-origin.z, range=Math.hypot(dx,dz);
       const tow=this.troll && this.trollStep(dt,range);
       if (tow && range>this.lineCapacity) { this.lose('拖线已放尽，收竿换一个方向。'); return; }
       const drive=tow ? tow.drive : this.held ? this.retrievePace : 0;
