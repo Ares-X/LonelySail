@@ -47,12 +47,17 @@ function bottle(p,inkPresent){
  stroke(p,[sl,project(well.x-7.7,3.5,well.z+4.0)],'#87938c9d',.77);
  stroke(p,[project(well.x+7.2,6.3,well.z+3.4),project(well.x+5.5,2.7,well.z+5.82)],'#244135',.69);
 }
-function frontBottleLip(p){
- const inner=makeArc(well.mouth,well.rim,0,Math.PI),outer=makeArc(well.neck+.05,well.rim,0,Math.PI);
- poly(p,[...outer,...inner.slice().reverse()],'#697a6e');
- stroke(p,outer,'#9eab9799',.45);
+function clipBottleLip(p){
+ // Keep the existing lip pixels. Only the part of the nib behind the
+ // near half of this same opening is hidden as the pen enters the well.
+ const inner=makeArc(well.mouth+.3,well.rim,0,Math.PI),outer=makeArc(well.neck,well.rim,0,Math.PI);
+ const visible=new Path2D();visible.rect(0,0,W,H);
+ visible.addPath(new Path2D(fillPath([...outer,...inner.reverse()])));
+ p.clip(visible,'evenodd');
 }
 function drawPen(p,s){
+ p.save();
+ if(s.touch.withinMouth)clipBottleLip(p);
  const u=p2(s.tip),b=p2(s.tail),shaft=[b[0]-u[0],b[1]-u[1]];
  const d=Math.hypot(...shaft),v=shaft.map(x=>x/d),n=[-v[1],v[0]];
  const at=(dist,r=0)=>[u[0]+v[0]*dist+n[0]*r,u[1]+v[1]*dist+n[1]*r];
@@ -61,6 +66,7 @@ function drawPen(p,s){
  stroke(p,[at(nib+.65,.56),at(d-1.5,.56)],'#b09775',.57);
  path(p,fillPath([u,at(nib*.63,1.2),at(nib,1.09),at(nib,-1.09),at(nib*.47,-1.05)]),'#a8aba1','#394340',.52);
  if(s.inkLoaded)stroke(p,[u,at(nib*.37)],'#5a422e',.65);
+ p.restore();
 }
 function writingHand(p,grip,baseWrist){
  // Keep the V2 glove-free hand shape and colours. Rotate it to the
@@ -91,7 +97,6 @@ function paintInk(canvas,m,{yaw,scene=true}){
  shapedArm(c,[sx-46,sy+3],[sx-57,215],[holder[0]-3.8,holder[1]-3.5],false);
  shapedArm(c,[sx+46,sy+3],[sx+105-20*follow,192+18*follow],wrist,true);
  fingers(c,holder,'left',true);drawPen(c,m);
- if(m.touch.withinMouth)frontBottleLip(c);
  writingHand(c,grip,wrist);
  c.restore();return m;
 }

@@ -39,6 +39,27 @@ try{
   const make=(width,height)=>Object.assign(document.createElement('canvas'),{width,height});
   const c=make(880,664),h=make(320,320),png=c=>c.toDataURL('image/png').split(',')[1],a={},geom={},caseFrames={},cueFrames=[];
   const state=EliInk,gate=state.marks;
+
+  // Entering the well may hide part of the pen, but must not repaint the
+  // distant sides of the same fixed bottle lip.
+  const lipRim=[];
+  const p=c.getContext('2d'),rimX=684,rimY=472;
+  const mouthFrame=(t,yaw)=>{
+   const m=state.drawEliInk(c,t,{yaw});
+   return {inside:m.touch.withinMouth,pixels:p.getImageData(rimX-16,rimY-6,31,13).data};
+  };
+  for(const yaw of [-43,0,43])for(const at of [.56,.89858557]){
+   const a=mouthFrame(at-.00035,yaw),b=mouthFrame(at+.00035,yaw);
+   if(a.inside===b.inside)throw Error('Mouth gate was not sampled: '+at);
+   let distant=0;
+   for(let i=0;i<31*13;i++){
+    if(Math.abs(i%31-15.5)<6)continue;
+    const at=i*4;
+    if([0,1,2].some(rgb=>a.pixels[at+rgb]!==b.pixels[at+rgb]))distant++;
+   }
+   if(distant!==0)throw Error('Bottle lip repainted away from the nib: '+distant);
+   lipRim.push({yaw,at,distant});
+  }
   const events=[
    ['approach',0],['over-well',gate.overWell],['rim',gate.atRim],['dip',gate.firstInk],['loaded-air',1.18],
    ['hover-paper',gate.hover],['first-contact',gate.firstPaper],['mid-contact',2.57],['end-contact',gate.endDraw],
@@ -103,7 +124,7 @@ try{
     release.push({name,start,middle,end,stock,finish});
    }
   }
-  return {newFrames:a,caseFrames,cueFrames,geom,release,identicalAfterSeek:4};
+  return {newFrames:a,caseFrames,cueFrames,geom,release,lipRim,identicalAfterSeek:4};
  },{oldStages:old.stages,verifyRelease});
  assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
  const compare=(msg,got,expected)=>assert.equal(sha(Buffer.from(got,'base64')),expected,msg);
@@ -126,7 +147,7 @@ try{
  const result={browser:browser.version(),proof:'offline Chromium Canvas2D (existing V2 renderer and reusable parts)',
    requests:0,errors:0,images:Object.keys(hashes).length,oldDefaultSceneAndHeadsExact:Object.keys(proof.caseFrames).length,
    oldCueImagesExact:proof.cueFrames.length,
-   identicalAfterSeek:proof.identicalAfterSeek,hashes,poses:proof.geom};
+   identicalAfterSeek:proof.identicalAfterSeek,lipRim:proof.lipRim,hashes,poses:proof.geom};
  await fs.writeFile(path.join(out,'receipt.json'),JSON.stringify(result,null,2)+'\n');
  if(verifyRelease){
   assert.equal(proof.release.length,6);
@@ -147,6 +168,6 @@ try{
    exactFirstFrames:6,unchangedTraces:6,repeatMidFrames:6,checks,
   },null,2)+'\n');
  }
- console.log(JSON.stringify({browser:result.browser,newImages:result.images,oldSceneAndHeadExact:result.oldDefaultSceneAndHeadsExact,oldCueImagesExact:result.oldCueImagesExact},null,2));
+ console.log(JSON.stringify({browser:result.browser,newImages:result.images,oldSceneAndHeadExact:result.oldDefaultSceneAndHeadsExact,oldCueImagesExact:result.oldCueImagesExact,lipRim:proof.lipRim},null,2));
  await ctx.close();
 }finally{await browser.close()}
