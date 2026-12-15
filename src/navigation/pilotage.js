@@ -24,7 +24,7 @@ import { Freight } from '../harbour/freight.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { setSail, UI, resetVoyageClock } from '../voyage/aboard.js';
+import { departureSailArea, isDeparturePreview, setSail, UI, resetVoyageClock } from '../voyage/aboard.js';
 
 const broadReach=119*radiansPerDegree;
 
@@ -206,7 +206,8 @@ const PassagePilot = {
       // Keep the original camera and trim until the player actually takes over.
       if (!Chart.target || Boat.ship!==this.ship) {this.stop();return;}
       this.target=Chart.target;
-      this.nextFix=this.nextTack=0; this.approachWatch=this.towWatch=null;
+      this.nextFix=this.nextTack=0; this.approachWatch=this.towWatch=this.tackWatch=null;
+      this.departureTack=p.tack;
       this.entered=p.nav.inside; this.waiting=p.mode==='calm';
       if (!this.sync(p)) this.stop('前方无安全航线，改由手舵');
       return;
@@ -232,12 +233,15 @@ const PassagePilot = {
     const mail=OffshoreMail.live, relay=MailRelay.live;
     const returningCrew=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark;
     const returningBag=relay?.phase==='back' && Chart.target.id===MailRelay.letter(relay)[0];
-    this.sail=Boat.area>.12?Boat.area:1;
+    // The unattended harbour circuit reefs for its preview weather. Its
+    // temporary reef is not a sail limit set by the player for the voyage.
+    this.sail=isDeparturePreview() ? departureSailArea(0) : Boat.area>.12 ? Boat.area : 1;
     // Shake out the boarding reef when setting course for the receiving quay.
     if (mail?.stage==='tow' && Chart.target.kind==='harbour') this.sail=.82;
     else if (Chart.target.kind==='harbour' && (returningCrew || returningBag)) this.sail=.95;
     this.headway=Boat.u; this.slip=Boat.v;
-    this.approachWatch=this.towWatch=null;
+    this.approachWatch=this.towWatch=this.tackWatch=null;
+    this.departureTack=p.tack;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
     Boat.autoTrim=true; Cam.enterPassage();
     UI.leaveChart(); setSail(); this.sync();
@@ -287,7 +291,7 @@ const PassagePilot = {
         this.entered=true; toast('进'+this.target.name+'了，接着往近处靠');
       }
       if(p.mode==='calm') {
-        this.towWatch=null;
+        this.towWatch=this.tackWatch=null;
         this.waiting=true; this.effectiveRate=this.rate;
         if (!this.sync(p)) this.stop('风太轻，船舵交回给你');
         return;
@@ -319,8 +323,27 @@ const PassagePilot = {
           byId('southern-approach').focus({preventScroll:true}); return;
         }
       }
-      if(p.mode==='tack' && p.turn && S.simT>=this.nextTack && Math.hypot(Globe.dx(p.turn.x-x),p.turn.z-z)<Math.max(22,Boat.ship.length*2,speed*12)) {
-        Chart.firstTack=p.tack==='port'?'starboard':'port'; this.nextTack=S.simT+25; p=Chart.pilotage();
+      const alternate=p.tack==='port'?'starboard':'port';
+      const canTack=p.mode==='tack' && S.simT>=this.nextTack;
+      // Compare VMG toward the next safe mark at equal close-hauled speed.
+      // A tack in light air can cost 90 s of headway. At a gain of 0.6 boat
+      // speeds it takes 150 s to pay back. Leave the short harbour legs alone
+      // even in a lull (allow for 3 m/s when the breeze returns).
+      const vmg=side=>Math.cos((p[side]-p.nav.bearing)*radiansPerDegree);
+      // A planned opening leg may already take us away from the mark.
+      // Only a new disadvantage is a header worth reversing that plan for.
+      const losing=p.mode==='tack' && vmg(alternate)-vmg(p.tack)>=.6;
+      if (!losing || this.departureTack!==p.tack) this.departureTack=null;
+      if (!canTack || !losing || this.departureTack || towing || Boat.ship.squareRig ||
+          !p.options[alternate] || p.turn.range<Math.max(450,speed*150)) {
+        this.tackWatch=null;
+      } else if (this.tackWatch?.mark!==p.options.next || this.tackWatch.side!==alternate) {
+        this.tackWatch={mark:p.options.next,side:alternate,since:S.simT};
+      }
+      // Hold the advantage through the same 12 s look-ahead used for a planned turn.
+      if(canTack && (p.turn.range<Math.max(22,Boat.ship.length*2,speed*12) ||
+          (this.tackWatch && S.simT-this.tackWatch.since>=12))) {
+        Chart.firstTack=alternate; this.nextTack=S.simT+25; p=Chart.pilotage();
       }
       this.heading=-p.aim*radiansPerDegree; this.helmReach=p.helmReach;
       // Check the actual drift direction as well as the drawn route: a hull takes
@@ -330,8 +353,7 @@ const PassagePilot = {
       const clear=distance=>Globe.clearLeg(x,z,x+dx*distance,z+dz*distance);
       if(Boat.ground>0 || !clear(clearance)) {this.stop('近岸浅水，请接管船舵');return;}
       if(p.mode==='tack' && S.simT>=this.nextTack && !clear(Math.max(200,speed*65))){
-        const alternate=p.tack==='port'?'starboard':'port';
-        if(p.options?.[alternate]){
+        if(p.options[alternate]){
           Chart.firstTack=alternate; p=Chart.pilotage(); this.heading=-p.aim*radiansPerDegree;
           this.nextTack=S.simT+65;
         }
