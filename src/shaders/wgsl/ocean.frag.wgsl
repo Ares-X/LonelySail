@@ -1180,7 +1180,7 @@ fn bowWave(p: vec3<f32>) -> vec4<f32> {
     return bowShoulderSample + bowShoulder(star, &bowShoulderHead3, L, halfBeam);
 }
 
-fn shadeTrack(h: ptr<function, SternTrack>, halfBeam: ptr<function, f32>, L: ptr<function, f32>, eddy: ptr<function, f32>, grains: ptr<function, f32>, cells: ptr<function, f32>, fp: ptr<function, f32>, slope: ptr<function, vec2<f32>>, wake: ptr<function, f32>, core: ptr<function, f32>, foam: ptr<function, f32>, scar: ptr<function, f32>) {
+fn shadeTrack(h: ptr<function, SternTrack>, halfBeam: ptr<function, f32>, L: ptr<function, f32>, eddy: ptr<function, f32>, grains: ptr<function, f32>, cells: ptr<function, f32>, fp: ptr<function, f32>, slope: ptr<function, vec2<f32>>, wake: ptr<function, f32>, core: ptr<function, f32>, foam: ptr<function, f32>, scar: ptr<function, f32>, freshDye: ptr<function, f32>) {
     var normal: vec2<f32>;
     var across: f32;
     var travel: f32;
@@ -1358,12 +1358,23 @@ fn shadeTrack(h: ptr<function, SternTrack>, halfBeam: ptr<function, f32>, L: ptr
     (*foam) = 1f - (1f - *foam) * (1f - clamp(wash, 0f, 0.95f));
     (*core) = 1f - (1f - *core) * (1f - clamp(dye, 0f, 1f));
     // Aged central bubble scar damps fine wind-capillaries, leaving a silky wake ribbon.
-    scarCell = dye * smoothstep(0.45f, 2.4f, t) * (1f - 0.58f * seaTurb) * (1f - 0.65f * jetFoam);
+    let aged = smoothstep(0.45f, 2.4f, t);
+    // Keep the live dye in the original color mix; old dye must not brighten as foam clears.
+    (*freshDye) = 1f - (1f - *freshDye) * (1f - clamp(dye * (1f - aged), 0f, 1f));
+    scarCell = dye * aged * (1f - 0.58f * seaTurb) * (1f - 0.65f * jetFoam);
     (*scar) = max(*scar, clamp(scarCell, 0f, 1f));
     (*wake) = max(*wake, max(*core * young, train * 0.55f));
     return;
 
 
+}
+
+fn wakeTintFoam(core: f32, freshDye: f32, foam: f32) -> f32 {
+    // Only the old share keeps the original maximum-foam attenuation after drainage.
+    if (freshDye < core) {
+        return mix(1f, foam, freshDye / core);
+    }
+    return foam;
 }
 
 // The wake follows emitted knots in world space, not the current boat transform.
@@ -1603,6 +1614,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var hullLength: f32;
     var wake: f32;
     var wakeC: f32;
+    var wakeFreshC: f32;
     var wakeFoam: f32;
     var wakeScar: f32;
 
@@ -2648,6 +2660,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     hullLength = 7f * unnamed.uHullSize.z;
     wake = 0f;
     wakeC = 0f;
+    wakeFreshC = 0f;
     wakeFoam = 0f;
     wakeScar = 0f;
     waterDx = dpdx(vWorld_1.xz);
@@ -2772,7 +2785,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             shadeTrackFoam = wakeFoam;
             shadeTrackScar = wakeScar;
             shadeTrack((&shadeTrackH), (&shadeTrackHalfBeam), (&shadeTrackL), (&shadeTrackEddy), (&shadeTrackGrains), (&shadeTrackCells),
-                (&shadeTrackFp), (&shadeTrackSlope), (&shadeTrackWake), (&shadeTrackCore), (&shadeTrackFoam), (&shadeTrackScar));
+                (&shadeTrackFp), (&shadeTrackSlope), (&shadeTrackWake), (&shadeTrackCore), (&shadeTrackFoam), (&shadeTrackScar), (&wakeFreshC));
             wakeSlope = shadeTrackSlope;
             wake = shadeTrackWake;
             wakeC = shadeTrackCore;
@@ -2793,7 +2806,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 shadeTrackScar2 = wakeScar;
                 shadeTrack((&shadeTrackH2), (&shadeTrackHalfBeam2), (&shadeTrackL2), (&shadeTrackEddy2), (&shadeTrackGrains2),
                     (&shadeTrackCells2), (&shadeTrackFp2), (&shadeTrackSlope2), (&shadeTrackWake2), (&shadeTrackCore2), (&shadeTrackFoam2),
-                    (&shadeTrackScar2));
+                    (&shadeTrackScar2), (&wakeFreshC));
                 wakeSlope = shadeTrackSlope2;
                 wake = shadeTrackWake2;
                 wakeC = shadeTrackCore2;
@@ -3909,7 +3922,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     wakeTurq = mix(unnamed.uWaterCol * 1.25f + vec3<f32>(0.014f, 0.018f, 0.022f), mix(unnamed.uWaterCol * 1.65f, vec3<f32>(0.034f,
         0.16f, 0.175f), vec3(0.38f)), vec3(seaChroma));
     wakeLit = (amb * 0.68f + sunlight * max(0f, L.y) * 0.38f + moonlight * 0.16f) * mix(1f, 0.48f, inkWater);
-    body = body + wakeLit * wakeTurq * wakeC * (1f - 0.62f * wakeFoam) * (0.72f + 0.28f * ft);
+    body = body + wakeLit * wakeTurq * wakeC * (1f - 0.62f * wakeTintFoam(wakeC, wakeFreshC, wakeFoam)) * (0.72f + 0.28f * ft);
     if richSea {
         if (shallow > 0f) {
             pnoiseP19 = bedPoint * 0.063f;
