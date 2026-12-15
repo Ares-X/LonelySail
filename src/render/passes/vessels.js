@@ -141,8 +141,8 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
   const fit=Shipyard.fit(state.ship.id);
-  const cover=parts.lanternCover && (state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false
-    ? parts.lanternCover : null;
+  const coverOff=(state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false;
+  const cover=coverOff ? parts.lanternCover : null;
   if (!span && !cover) draw(P,parts.hull,render,0,hullCount);
   else {
     let first=0;
@@ -152,6 +152,10 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
       first=end;
     }
     if (first<hullCount) draw(P,parts.hull,render,first,hullCount-first);
+  }
+  if (parts.staticParts) {
+    const removed=coverOff && parts.attach[parts.partContract.lanternCover.mountId];
+    for (const part of parts.staticParts) if (part!==removed) draw(P,part.mesh,render);
   }
   if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
@@ -171,6 +175,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     setU(P, 'uModel', M4.mul(model, helm));
     draw(P,part.mesh,render);
     if(part.sleeve && !emptySeat){
+      draw(P,part.hand,render);
       part.sleeve.pose(angle,helm);
       setU(P,'uModel',model);draw(P,part.sleeve,render);
     }
@@ -201,6 +206,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     setU(P, 'uCanvasColor', (jib ? dye.jib : dye.cloth) || sail.color);
     setU(P, 'uClothSeed', sail.z*.91+sail.footY*.67);
     draw(P,sail.mesh,render);
+    if (sail.mast?.mesh.spars) draw(P,sail.mast.mesh.spars,render);
   }
   setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
   if (mastCount) setU(P,'uRigFlexTransform',[1,0,0,mastCount]);

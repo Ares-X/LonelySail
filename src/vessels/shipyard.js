@@ -542,7 +542,7 @@ const Shipyard = {
       }
       rank.append(level+'/'+max); title.append(rank);
     }
-    if (vessel.lanternCover) {
+    if (vessel.lanternCover || vessel.partContract?.lanternCover) {
       const covers=group('灯具','lantern');
       const removed=fit.sternLanternCover===false;
       row(covers,'stern-lantern-cover',officeIcon('repair'),'艉灯外罩',
