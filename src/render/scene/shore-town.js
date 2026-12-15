@@ -1,4 +1,5 @@
 import {shoreKit} from './shore-kit.js';
+import {pierSilhouette} from './port/cape.js';
 import {building,dockWorkers,hillside,quayDetails} from './shore-buildings.js';
 
 const oak=0x72533e, tar=0x43372f, stone=0x948c7d;
@@ -83,8 +84,8 @@ export function* buildTown(plan,look,detail) {
   // XYZ in berth space, W in relative lamp power. Static pools cost no
   // extra render pass. They share the voyage's dusk and rainfall.
   look.lights=cape ? [
-    -28,4.4,15,2, -48,3.75,22,3, -87.4,20.9,64,4, -84,21.6,64,2,
-    -76,21,62,1, -97,21,66,1, -56,3,17,1, -50,4,20,1
+    -28,4.33,15.403,2, -48,3.75,22,3, -87.4,20.9,64,4, -84,21.6,64,2,
+    -76.773,21.303,62.081,3.2, -97,21,66,1, -56,3,17,1, -50,4,20,1
   ] : [
     23.03,4.12,-51.16,4.25, 25.18,2.39,-53.98,2.31, 17.2,3.5,-65,8, 20.9,4,-65.6,6,
     30.4,4,-66.6,7, 27.7,4.1,-65,6, -8.81,4.02,-67.44,5.2, 51,4,-67,5
@@ -94,11 +95,12 @@ export function* buildTown(plan,look,detail) {
     road(kit,path,i===0,detail);
   }
   if(cape) {
-    kit.post(tar,-28,3.27,14.45,.16,3.15,.16);
-    kit.box(oak,-28,4.86,14.81,.14,.12,1.04);
-    const [x,y,z]=plan.tower;
-    kit.box(tar,x,y+1.12,z-2.26,1.31,2.35,.24);
-    kit.box(stone,x,y+.1,z-2.83,1.82,.25,1.32);
+    if(!detail) {
+      pierSilhouette(kit,plan);
+      const [x,y,z]=plan.tower;
+      kit.box(tar,x,y+1.12,z-2.26,1.31,2.35,.24);
+      kit.box(stone,x,y+.1,z-2.83,1.82,.25,1.32);
+    }
     kit.box(oak,-48,1.62,19,2.58,.31,6.1);
     kit.box(0x716c60,-82.3,19.31,61.5,18,.24,7.5);
   } else waterfront(kit,detail);
