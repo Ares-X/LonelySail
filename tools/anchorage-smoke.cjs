@@ -250,9 +250,80 @@ async function waterAndHeavyHull(page) {
   console.log('Shallow water, deep water, heavy-hull survey, floating origin and touch storm controls passed');
 }
 
+async function leeTrial(browser,site) {
+  const page=await browser.newPage({viewport:{width:960,height:600}});
+  try {
+    await boot(page,'?test&scene=pine-camp&seed=154');
+    const before=await page.evaluate(site=>{
+      const {Weather,Waves,Boat,Islands,Anchorage,PineCampSite}=sailQA;
+      const island=Islands.landmarks.find(i=>i.kind==='pines'), water=PineCampSite.landingWater;
+      const bearing=Math.atan2(water.x-island.x,water.z-island.z);
+      // Hold the offshore forcing constant, including its bearing. Aim the
+      // actual wave trains once, before either hull starts moving.
+      Weather.windBearing=()=>bearing;
+      Weather.paused=true;
+      Object.assign(Weather.cur,{wind:6,swell:2.30,chop:.5});
+      Weather.compute=()=>Weather.cur;
+      Waves.aim(bearing);
+      Waves.setSea(6,2.30,.5,Weather.cur.ripple);
+      const dx=Math.sin(bearing),dz=Math.cos(bearing);
+      let point=water;
+      if (site==='open') point={x:island.x-450*dx,z:island.z-450*dz};
+      if (site==='windward') {
+        for(let d=85;d<=160;d++) {
+          const p={x:island.x-d*dx,z:island.z-d*dz};
+          if(typeof Anchorage.survey(p,Boat.ship,0)==='object') { point=p; break; }
+        }
+        if (point===water) throw Error('No safe windward swing circle');
+      }
+      Boat.heading=bearing-Math.PI/2;
+      Boat.x=point.x-Waves.originX-Math.sin(Boat.heading)*Anchorage.bow;
+      Boat.z=point.z-Waves.originZ-Math.cos(Boat.heading)*Anchorage.bow;
+      Boat.u=Boat.v=Boat.yawRate=Boat.roll=Boat.rv=Boat.pitch=Boat.pv=Boat.vy=0;
+      Waves.update(sailQA.S.simT);
+      Boat.y=Waves.height(Boat.x,Boat.z);
+      return {bearing,offshore:Waves.Hs,point};
+    },site);
+    assert.ok(before.offshore>=3.45 && before.offshore<=3.5,JSON.stringify(before));
+    if (site!=='open') {
+      await drop(page);
+      const result=await page.evaluate(state);
+      if (site==='windward') {
+        assert.equal(result.point,null);
+        assert.match(result.toast,/风浪太大/);
+        return before;
+      }
+      assert.ok(result.point,result.toast);
+    }
+    const sea=await page.evaluate(()=>{
+      const {Waves,Boat,step}=sailQA;
+      let low=Infinity,high=-Infinity,height=0,wind=0;
+      for (let i=0;i<1500;i++) {
+        step(.05,0);
+        if (i<300) continue;
+        const roll=Boat.roll*180/Math.PI;
+        low=Math.min(low,roll); high=Math.max(high,roll);
+        height+=Waves.Hs; wind+=Math.hypot(...Boat.tw);
+      }
+      return {height:height/1200,roll:high-low,wind:wind/1200};
+    });
+    if (site==='lee') {
+      await page.evaluate(()=>sailQA.step(.001));
+      assert.ok(await page.evaluate(()=>!!sailQA.Anchorage.point && !sailQA.Anchorage.exposed(sailQA.Anchorage.point)));
+    }
+    return {...before,...sea};
+  } finally {await page.close();}
+}
+async function islandShelter(browser) {
+  const open=await leeTrial(browser,'open'), lee=await leeTrial(browser,'lee'), windward=await leeTrial(browser,'windward');
+  console.log('Pine roadstead, 60 s mean Hs (m), peak-to-peak roll (degrees), wind (m/s):',JSON.stringify({open,lee,windward}));
+  assert.ok(lee.height<=.6*open.height && lee.roll<=.6*open.roll && lee.wind<open.wind);
+}
+
 (async()=>{
   const browser=await launchBrowser({args:process.env.ANCHORAGE_SOFTWARE?['--use-angle=swiftshader','--enable-unsafe-swiftshader']:defaultBrowserArgs()});
   try {
+    await islandShelter(browser);
     for (const mobile of [false,true]) {
       const page=await browser.newPage(mobile?{viewport:{width:390,height:844},hasTouch:true,isMobile:true}:{viewport:{width:960,height:600}});
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
