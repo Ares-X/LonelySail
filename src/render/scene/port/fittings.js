@@ -8,10 +8,10 @@ export const timber = 0xe2c8a6,
 
 // A hanging and a standing fitting share the same cage and emitting origin.
 export function lantern(K, parent, x, y, z, s = 1, energy = 1) {
-  const { group, cyl, hoop, orb, beam, lightPoints, anchor } = K;
+  const { group, cyl, hoop, beam, lightPoints, anchor } = K;
   const g = group(parent, '黄铜风灯', x, y, z);
   g.scale.setScalar(s);
-  cyl(g, 'fire', 0xef9542, 0, 0, 0, 0.118, 0.117, 0.29, 12);
+  cyl(g, 'fire', 0x85958d, 0, 0, 0, 0.118, 0.117, 0.29, 18);
   for (const sign of [-1, 1]) {
     cyl(g, 'iron', iron, 0, 0.17 * sign, 0, 0.154, 0.158, 0.045);
     hoop(g, 'iron', brass, 0, 0.075 * sign, 0, 0.136, 0.011);
@@ -51,7 +51,9 @@ export function lantern(K, parent, x, y, z, s = 1, energy = 1) {
   cyl(g, 'iron', iron, 0, 0.305, 0, 0.055, 0.074, 0.075);
   cyl(g, 'iron', iron, 0, -0.22, 0, 0.153, 0.102, 0.059);
   hoop(g, 'iron', iron, 0, 0.401, 0, 0.068, 0.012, [0, 0, 0]);
-  orb(g, 'fire', 0xffe1ac, 0, 0.006, 0, 0.092, 0.123, 0.092);
+  cyl(g, 'iron', brass, 0, -.116, 0, .042, .097, .072);
+  cyl(g, 'iron', iron, 0, -.067, 0, .028, .034, .041);
+  cyl(g, 'plain', 0x271d17, 0, -.022, 0, .012, .017, .057, 7);
   if (energy) lightPoints.push({ at: anchor(g, '灯芯', 0, 0, 0), energy });
   return g;
 }
