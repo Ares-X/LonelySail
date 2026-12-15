@@ -48,15 +48,19 @@ async function returnTow(page, portId, weather) {
   await page.locator('#passage-start').click();
   const report = await page.evaluate(() => {
     const start=sailQA.S.simT, destination=sailQA.Chart.target, initial=sailQA.courseTo(destination).range;
-    let grounded=false, eased=false;
+    let grounded=false, eased=false, lastTack=null, replanned=start;
     // Only the pilot commands the helm and handles the loaded line.
     while (sailQA.S.simT-start<1400 && sailQA.PassagePilot.target && sailQA.OffshoreMail.live.stage==='tow' && !sailQA.OffshoreMail.fix().canLand) {
       sailQA.step(.05,0);
+      const {tacking}=sailQA.Chart;
+      if (tacking && tacking!==lastTack) replanned=sailQA.S.simT;
+      lastTack=tacking;
       grounded ||= sailQA.Boat.ground>0;
       eased ||= sailQA.OffshoreMail.strain>.55 && sailQA.input.spill;
     }
-    const trip=sailQA.OffshoreMail.live;
-    return {port:destination.id, stage:trip.stage, elapsed:Math.round(sailQA.S.simT-start), initial,
+    const trip=sailQA.OffshoreMail.live, lastProgress=sailQA.PassagePilot.towWatch.since;
+    return {stalled:sailQA.S.simT-lastProgress, replanned:replanned>lastProgress,
+      port:destination.id, radius:destination.radius, stage:trip.stage, elapsed:Math.round(sailQA.S.simT-start), initial,
       range:sailQA.courseTo(destination).range, water:sailQA.Islands.chartDepth(sailQA.Weather.absX(),sailQA.Weather.absZ()),
       towedWater:sailQA.Islands.chartDepth(trip.hull.x,trip.hull.z), pilot:!!sailQA.PassagePilot.target, grounded, eased,
       arrived:sailQA.OffshoreMail.fix().canLand, message:sailQA.byId('toast').textContent};
@@ -64,10 +68,16 @@ async function returnTow(page, portId, weather) {
   assert.equal(report.port, portId);
   assert.equal(report.stage, 'tow', JSON.stringify(report));
   assert.equal(report.grounded, false);
-  if (weather) {
+  if (weather==='微风') {
+    // The breeze shifts while the loaded hull is stalled. Replotting a turn
+    // alone must not restart the three-minute watch.
+    assert.ok(report.replanned && report.stalled>=180 && report.stalled<181, JSON.stringify(report));
     assert.match(report.message, /三分钟未能接近下一航标/);
     assert.ok(report.elapsed < 500, JSON.stringify(report));
   } else {
+    assert.ok(report.range<=report.radius, JSON.stringify(report));
+  }
+  if (!weather) {
     assert.ok(report.eased, 'The pilot must ease the sail under load without a manual spill input.');
     assert.ok(report.range < report.initial - 200, JSON.stringify(report));
   }
@@ -98,7 +108,7 @@ async function returnTow(page, portId, weather) {
 (async () => {
   const browser=await launchBrowser();
   try {
-    for (const [port, weather] of [['home'], ['cape'], ['home','晴朗']]) {
+    for (const [port, weather] of [['home'], ['cape'], ['home','晴朗'], ['home','微风']]) {
       const page=await browser.newPage({viewport:{width:950,height:680}});
       try { await returnTow(page,port,weather); } finally { await page.close(); }
     }

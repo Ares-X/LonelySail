@@ -1,5 +1,5 @@
-// On steep faces, a difference in vertex rounding between waterDepth and waterColor can leave the scene clear
-// colour visible through the sea. Compare against the one-draw entry on the same GPU after the mist and spray have tinted the gaps.
+// A lower-resolution sea image must still cover the steep faces that the single draw covered.
+// Compare on the same GPU, at the same simulation time, after mist and spray have tinted any gaps.
 'use strict';
 const assert = require('node:assert/strict');
 const {launchBrowser} = require('./browser.cjs');
@@ -14,12 +14,16 @@ async function main() {
     await page.evaluate(finishCoastWork);
     await page.evaluate(settle, 90);
     await page.evaluate(finishCoastWork);
-    assert.ok(await page.evaluate(() => !sailQA.RT.shadedImage && !!sailQA.PR.oceanDepth));
+    assert.deepEqual(await page.evaluate(() => {
+      const {RT} = sailQA;
+      return [RT.shadedImage, !!RT.seaFBO, RT.seaTex.width, RT.seaTex.height, RT.w, RT.h];
+    }), [false, true, 640, 360, 1280, 720]);
     await page.evaluate(captureMigration);
     const {data:water} = await fetchGrab(page, 'canvas');
     await page.evaluate(() => {
-      const {PR} = sailQA;
-      PR.oceanDepth = null;
+      // Bypass the image so the full-size reference clips the hull in the material itself.
+      const {PR, RT} = sailQA;
+      RT.seaFBO = null;
       PR.ocean = {...PR.ocean, fragmentEntry:'main', pipelines:new Map()};
     });
     await page.evaluate(captureMigration);
@@ -32,8 +36,8 @@ async function main() {
       if (drawn < 10 && lit - drawn > 20) holes++;
     }
     assert.deepEqual([...errors, ...await page.evaluate(() => window.__faults)], []);
-    assert.equal(holes, 0, 'Unshaded pixels behind ocean depth');
-    console.log('Storm water coverage matches the single-draw shader.');
+    assert.equal(holes, 0, 'Unshaded pixels after sea image resolve');
+    console.log('The low-tier storm sea resolve covers the single-draw reference.');
   } finally {
     await browser.close();
   }

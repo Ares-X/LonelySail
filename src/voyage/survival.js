@@ -251,13 +251,17 @@ const VoyageSurvival = {
         if (pilot && byId('chart').open) byId('chart').close();
       }
       this.danger=Math.max(this.danger,crest.seconds+4);
-      const notice=this.warned.get(crest.id) || 0;
+      // A boundary crossing can first expose a crest already inside the
+      // turn window. Treat that contact like an unannounced one. Keep the
+      // original judgement even if the player later turns away from it.
+      const notice=this.warned.get(crest.id) ?? {seconds:0,late:crest.seconds<crest.required};
       if (crest.impact) {
         this.seen.add(crest.id); this.warned.delete(crest.id);
         if (this.seen.size>32) this.seen.delete(this.seen.values().next().value);
-        this.strike(crest,notice);
+        this.strike(crest,notice.late ? 0 : notice.seconds);
       } else {
-        this.warned.set(crest.id,notice+dt);
+        notice.seconds+=dt;
+        this.warned.set(crest.id,notice);
         if (this.warned.size>8) this.warned.delete(this.warned.keys().next().value);
       }
     } else if (this.lookout) {

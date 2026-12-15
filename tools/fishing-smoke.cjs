@@ -110,6 +110,28 @@ async function checkFishingDrift(page) {
   assert.equal(await phase(page),'off');
 }
 
+// Estimate aim from the position of a visible group. The HUD no longer
+// identifies it or supplies the correct turn and throw distance.
+async function aimAtSchool(page,id) {
+  const sign=await page.evaluate(id=>{
+    const {Fishing:f,FishingStation:t,angWrap}=sailQA;
+    const origin=t.origin;
+    for (const s of f.shoals) {
+      if (id && s.schoolId!==id) continue;
+      const x=s.x-origin.x, z=s.z-origin.z, distance=Math.hypot(x,z);
+      const bearing=Math.atan2(x,z);
+      if (Math.abs(angWrap(bearing-t.bearing-t.aim))>1.08 || distance>f.rod.range+s.radius) continue;
+      return {id:s.schoolId,range:Math.round(distance),steps:Math.round(angWrap(bearing-t.bearing)*24/Math.PI)};
+    }
+  },id);
+  if (!sign) return null;
+  const slider=page.locator('#fish-range');
+  await slider.press('Home');
+  for (let i=5;i<sign.range;i++) await slider.press('ArrowRight');
+  for (let i=0;i<Math.abs(sign.steps);i++) await page.locator(sign.steps>0?'#fish-left':'#fish-right').click();
+  return sign;
+}
+
 async function cast(page, method) {
   assert.equal(await phase(page), 'ready');
   await page.locator('#fish-kit').click();
@@ -165,7 +187,7 @@ async function findBite(page, method) {
   assert.equal(await phase(page), 'bite', '收停拟饵引来追咬');
 }
 
-async function land(page) {
+async function land(page,frame) {
   if (await page.evaluate(()=>sailQA.Fishing.held)) await page.keyboard.up('Space');
   else await page.keyboard.press('Space');
   assert.equal(await phase(page), 'fight');
@@ -176,6 +198,7 @@ async function land(page) {
     if (!reeling && tension < .46) { await page.keyboard.down('Space'); reeling = true; }
     if (reeling && tension > .72) { await page.keyboard.up('Space'); reeling = false; }
     await advance(page, .25, 'fight');
+    if (frame) await frame();
   }
   if (reeling) await page.keyboard.up('Space');
   assert.equal(await phase(page), 'landed', await page.evaluate(() => sailQA.Fishing.message));
@@ -389,8 +412,13 @@ async function main() {
     assert.ok(await page.locator('[data-species="pacific-halibut"]').isVisible(), '寒流手记列出当地大比目鱼');
     assert.equal(await page.locator('[data-species="black-marlin"]').count(), 0, '长屿水道的黑枪鱼不列入寒流手记');
     for (const [scene,region] of [...waters.map(id => [id,id]), ['fishing-ledge','coast'], ['13','offshore']]) {
-      await page.goto(game.href + '?test&scene=' + scene);
+      await page.goto(game.href + '?test&seed=317&scene=' + scene);
       await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.VoyageSurvival.loaded);
+      // Sail until a resident predator is visible. Opening the rod in
+      // featureless water no longer produces one on demand.
+      await page.evaluate(()=>{
+        for (let i=0;i<60*24 && !sailQA.Fishing.shoals.some(s=>s.predator);i++) sailQA.step(1/24);
+      });
       await page.locator('#fish-open').click();
       const spot = await page.evaluate(() => {
         const id = sailQA.Fishing.location().id;
@@ -409,6 +437,7 @@ async function main() {
     mobile.on('pageerror', e => errors.push(e.message));
     await mobile.goto(game.href + '?test&seed=154');
     await mobile.locator('#launch').tap(); await mobile.locator('#fish-open').tap();
+    assert.ok(await aimAtSchool(mobile),'先把落点调到船边鱼群');
     await mobile.locator('#fish-action').tap();
     await mobile.waitForFunction(() => sailQA.Fishing.phase === 'cast');
     assert.equal(await advance(mobile, 4, 'cast'), 'wait');
@@ -435,5 +464,5 @@ async function main() {
   } finally { await browser.close(); }
 }
 
-module.exports = {cast, findBite, land};
+module.exports = {aimAtSchool, cast, findBite, land};
 if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });
