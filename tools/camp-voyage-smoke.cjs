@@ -180,6 +180,26 @@ async function approach(page, session) {
   });
   assert.ok(!leg.grounded && leg.range<4 && leg.speed<=.72 && leg.sailed-start.sailed>40,JSON.stringify({start,leg}));
   if (session) await pressControl(page,'#rig-toggle',session);
+  else {
+    // At the actual sandy berth, change only the direction and height of
+    // the swell. Advice and a real attempt must agree before the next step.
+    const original=await page.evaluate(()=>{
+      const {Waves,Islands,PineCampSite,Anchorage}=sailQA;
+      const water=PineCampSite.landingWater, island=Islands.landmarks.find(i=>i.kind==='pines');
+      const saved={windAng:Waves.windAng,Hs:Waves.Hs};
+      Waves.windAng=Math.atan2(island.x-water.x,island.z-water.z);
+      Waves.Hs=1.6;Anchorage.sync();
+      return saved;
+    });
+    const advice=await page.locator('#shore-approach').innerText();
+    assert.match(advice,/背风锚位/);
+    await pressControl(page,'#deck-tools-toggle');
+    await pressControl(page,'#anchor-drop');
+    assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
+    assert.ok(advice.includes(await page.locator('#toast').textContent()));
+    await page.evaluate(saved=>{Object.assign(sailQA.Waves,saved);sailQA.Anchorage.sync();},original);
+    assert.match(await page.locator('#shore-approach').innerText(),/抛锚，停稳后登岸/);
+  }
   await pressControl(page,'#deck-tools-toggle',session);
   await pressControl(page,'#anchor-drop',session);
   const anchor = await page.evaluate(()=>sailQA.Anchorage.point);
