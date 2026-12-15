@@ -3,7 +3,7 @@ import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
-import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
+import { M4, TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { hullData } from '../vessels/hull-data.js';
 import { Weather, seasonPhaseAt } from '../world/weather.js';
@@ -14,7 +14,7 @@ import { VoyageLog } from '../journal/voyage-log.js';
 
 import { fishingBaits, fishingSpecies } from './species.js';
 import {
-  FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingWeight, fishBehaviour, fishBehaviourNotes,
+  FLOAT_HOOK_DROP, FLOAT_TRIM, WIDE_HOOK_OPENING, feedingCell, feedingWeight, fishBehaviour, fishBehaviourNotes,
   fishingBedAt, fishingBottomWeight, fishingConditions, fishingGroundAt, fishingGrounds,
   fishingLayerWeight, fishingPeriods, fishingWeathers, lurePresentations,
   pickFeedingFish, schoolProfile
@@ -24,16 +24,23 @@ import { FishMarket } from '../harbour/fish-market.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingSound, FishingStation, fishingSplash } from './station-and-sound.js';
 import { FishGuide, FishingHUD, FishingLead } from './catch-journal.js';
-import { S } from '../voyage/state.js';
+import { S, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
-import { localKeys, parseJSON, readLocal, voyageProgressPrefix } from '../storage/keys.js';
+import { localKeys, parseJSON, readLocal, voyageProgressPrefix, voyageSlot } from '../storage/keys.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 import { StoryEvents } from '../story/events.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
+import { rainLighthouseTrial } from '../voyage/catalog.js';
+import { harbourAt } from '../harbour/port.js';
+import { Anchorage, FogVoyage, HomeBay } from '../voyage/aboard.js';
+import { trollMotion } from './trolling-minnow.js';
 
 // Fish pigmentation has its own stream so drawing a new animal never changes its bite or fight.
 const fishingSkinRandom=sideRandom(0x749e3a2b);
 const bedLimitedDepth=(depth,column)=>Math.min(Math.max(0,column-.10),depth);
+const SCOOP_TAIL_RATE=2;
+
+const LURE_PICKUP_REACH=1.4;
 
 function specimenVisualSeed(sample) {
   if (!sample) return undefined;
@@ -51,29 +58,35 @@ function newerFishSample(candidate,previous) {
 }
 
 const Fishing = {
-  floatSetting:1.5, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking', bottomExposed:false, waterGearHint:'',
+  floatSetting:1.5, heavyFloat:false, wideHook:false, floatDepth:0, sinkerGrams:45, sinkerY:0, bottomState:'sinking', bottomExposed:false, waterGearHint:'',
   get phase() { return Activity.fishing; }, set phase(value) { Activity.fishing=value; },
-  method:'float', rodId:'shore', baitId:'shrimp', held:false, biteWindow:2.25, take:null, spookedUntil:0,
-  castFraction:1, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
-  target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'',
+  method:'float', rodId:'shore', baitId:'shrimp', readyBaitChoices:{}, held:false, biteWindow:2.25, take:null, spookedUntil:0,
+  castRangeSetting:null, castPressAge:0, throwRange:0, flightTime:0, age:0, distance:0, tension:0, stamina:1, burst:0, flight:0, fishDepth:0, strikeDepth:0, leap:0,
+  target:null, school:null, shoals:[], ground:null, catchFish:null, records:{}, angle:0, message:'', recoveredLure:false, lineBroken:false,
   // Every open voyage owns one log entry. Simultaneous catches in two tabs cannot overwrite one another.
   logPrefix:voyageProgressPrefix()+'fishing-log.', voyageLog:{}, pendingNotes:new Map(), legacyLogs:new Map(), logId:randomId(4),
   rods:[
     {id:'shore',name:'竹节矶竿',note:'竿梢柔韧，卸力顺手，最远抛 15 米。',length:2.7,color:'#9b7549',range:15,flex:1.18,reel:1.65},
     {id:'spinning',name:'海风纺车竿',note:'竿身轻快，收线较快，最远抛 18 米。',length:2.35,color:'#416d72',range:18,flex:.98,reel:2.15},
-    {id:'boat',name:'铜轮船竿',note:'短竿绞力足，适合遛大鱼，最远抛 12 米。',length:1.85,color:'#754a37',range:12,flex:1.34,reel:1.32},
+    {id:'boat',name:'铜轮船竿',note:'短竿，收线比竹节矶竿慢，竿身缓冲更足。最远抛 12 米。',length:1.85,color:'#754a37',range:12,flex:1.34,reel:1.32,smallBiteGain:.68},
     {id:'surf',name:'海燕远投竿',note:'长竿适合远投，最远 22 米，回收路亚更快。',price:68,length:3.1,color:'#496862',range:22,flex:1.13,reel:2.42},
-    {id:'deep',name:'深汐绞盘竿',note:'厚竿腰扛得住大鱼猛冲，最远抛 15 米。',price:94,length:2.05,color:'#805340',range:15,flex:1.52,reel:1.85}
+    {id:'deep',name:'深汐绞盘竿',note:'大鱼猛冲时，竿身缓冲更足。最远抛 15 米。',price:94,length:2.05,color:'#805340',range:15,flex:1.52,reel:1.85,smallBiteGain:.46}
   ],
   baits:fishingBaits,
   species:fishingSpecies,
-  reelGear:1, lureDrive:0, jerkAge:1, pursuit:null, hookAttitude:null,
+  reelGear:1, lureDrive:0, jerkAge:1, pursuit:null, hookAttitude:null, lureHaul:false,
+  trollSelected:false, troll:null,
+  get offersTroll() { return voyageSlot!=='story' && !rainLighthouseTrial; },
+  get trollingWaterOpen() {
+    return underway && Activity.survival==='aboard' && !Boat.ground && !Anchorage.point && !HomeBay.held && !FogVoyage.holding && !harbourAt();
+  },
+  get towingHelm() { return !!this.troll && (this.phase==='cast' || this.phase==='retrieve'); },
   get retrievePace() { return [.62,1,1.48][this.reelGear]; },
   get winding() { return this.held ? this.lureDrive : 0; },
   get jerkStroke() {
     return smooth(0,.13,this.jerkAge)*(1-smooth(.13,.50,this.jerkAge));
   },
-  get canTwitch() { return this.phase==='retrieve' || (this.phase==='bite' && this.method==='lure'); },
+  get canTwitch() { return !this.troll && (this.phase==='retrieve' || (this.phase==='bite' && this.method==='lure')); },
   twitch() {
     if (!this.canTwitch) return;
     if (this.phase==='bite') { this.setHook(); return; }
@@ -89,8 +102,9 @@ const Fishing = {
       this.spookedUntil=this.age+1.2;
     }
   },
-  dragIndex:1, lineAssist:false, assistSlipping:false,
+  dragIndex:1, appliedDrag:0, lineAssist:false, assistSlipping:false,
   lineOut:0, towLoad:0, towedMetres:0, runHeading:0, rodLift:0, liftTarget:0,
+  lineWarning:null, warningAge:0, headShake:0,
   linePull:0, lineSlope:0, looseLine:0, windRate:0, payoutRate:0,
   sideTarget:0, sidePressure:0, reefHold:0, hookWear:0, rail:null,
   get rodLiftAngle() { return .54*this.rodLift; },
@@ -99,8 +113,8 @@ const Fishing = {
     return weight>=65 ? 'giant' : weight>=12 ? 'large' : 'small';
   },
   get rod() { return this.rods.find(r=>r.id===this.rodId); },
-  get castRange() { return clamp(Math.round(this.rod.range * this.castFraction), 5, this.rod.range); },
-  setRange(metres) { this.castFraction = clamp(metres, 5, this.rod.range) / this.rod.range; },
+  get castRange() { return clamp(Math.round(this.castRangeSetting ?? this.rod.range), 5, this.rod.range); },
+  setRange(metres) { this.castRangeSetting=clamp(metres, 5, this.rod.range); },
   // A tap throws to the set distance. After the short tap window the sailor
   // can feather the cast anywhere between the rail and that mark.
   get measuringCast() { return this.phase==='ready' && this.held && this.castPressAge>=.22; },
@@ -115,6 +129,7 @@ const Fishing = {
   get castSwing() { return this.phase==='cast' ? smooth(this.backTime,this.backTime+this.strokeTime,this.age) : 0; },
   get bait() { return this.baits.find(b=>b.id===this.baitId); },
   baitFits(bait,method) { return bait.method===(method==='bottom'?'float':method); },
+  baitInStock(bait) { return bait.method==='lure' || Ledger.state?.fishMarket.bait[bait.id]>0; },
   get outOfBait() { return ['off','ready','lost'].includes(this.phase) && this.bait.method==='float' && Ledger.state?.fishMarket.bait[this.baitId]===0; },
   get lineCapacity() { return this.rod.range+50; },
   bottomReach(point) {
@@ -140,6 +155,10 @@ const Fishing = {
     return this.ground || fishingGroundAt({x:Weather.absX(),z:Weather.absZ()});
   },
   transition(phase,message) {
+    if (phase==='off' || (this.troll && !['cast','retrieve','bite'].includes(phase))) {
+      this.troll=null; this.trollSelected=false;
+    }
+    this.recoveredLure=this.lureHaul=this.lineBroken=false;
     if (phase!=='fight' && phase!=='landed') this.rail=null;
     if (phase!=='bite') this.take=null;
     if (phase!=='retrieve' && phase!=='bite') this.pursuit=null;
@@ -147,10 +166,14 @@ const Fishing = {
     if (phase==='retrieve') { this.lureDrive=0; this.jerkAge=1; }
     if (this.phase==='retrieve' || this.phase==='fight' || this.phase==='sound') FishingSound.stopSpool();
     if (this.phase!==phase) {
+      if(this.phase==='landed') FishingVisual.landedFrame=FishingVisual.secured=null;
+      if(this.phase==='lost' && FishingVisual.departing?.phase==='lost') FishingVisual.departing=null;
       this.windRate=this.payoutRate=0;
       this.assistSlipping=false;
       if (this.phase==='fight') {
+        FishingVisual.fightFrame=null;
         this.lineSlope=this.linePull=this.looseLine=this.towLoad=0;
+        this.lineWarning=null; this.warningAge=this.headShake=0;
         this.fightRandom=null;
       }
     }
@@ -408,13 +431,12 @@ const Fishing = {
   },
   overWater(point) { return Islands.heightAt(Globe.dx(point.x-Waves.originX),point.z-Waves.originZ) < -.38; },
   exit() {
+    this.readyBaitChoices={};
     this.pendingCast=null;
     FishingLead.stage=null;
     FishingVisual.departing=null;
     FishingSound.play('stow');
-    if (this.phase==='fight' && this.fightClass!=='small') {
-      Boat.u=0; Boat.v=0; Boat.speed=0; Boat.yawRate=0;
-    }
+    // Stowing releases the fish's pull, not the hull's existing momentum.
     FishingEcology.checkpoint();
     this.held=false; this.school=null; this.ground=null; this.target=null; this.catchFish=null;
     this.transition('off','');
@@ -426,15 +448,36 @@ const Fishing = {
     this.held=false; this.catchFish=null; this.target=null;
     this.distance=0; this.tension=0; this.stamina=1; this.burst=0; this.leap=0; this.fishDepth=0; this.flight=0;
     this.lineOut=0; this.towLoad=0; this.towedMetres=0;
+    this.castBaitFailure=null;
     this.castError='';
     this.transition('ready','朝水纹抛竿，落在鱼群外缘也有机会。');
     // Ready input and its HUD can run before the next fixed step.
     if (afterResult && this.surveyOutdated()) this.findSchool();
   },
+  chooseBait(id) {
+    if (this.phase!=='ready' || this.pendingCast || this.held) return;
+    const bait=this.baits.find(b=>b.id===id);
+    if (!bait || !this.baitFits(bait,this.method)) return;
+    if (id!=='minnow') this.trollSelected=false;
+    this.baitId=id;
+    if (this.baitInStock(bait)) this.readyBaitChoices[bait.method]=bait;
+  },
   setMethod(method) {
-    if (!['ready','off'].includes(this.phase) || this.pendingCast || !['float','lure','bottom'].includes(method) || method===this.method) return;
+    if (!['ready','off'].includes(this.phase) || this.pendingCast || !['float','lure','bottom','troll'].includes(method) ||
+        (method==='troll' && (!this.offersTroll || this.held || this.phase!=='ready'))) return;
+    this.trollSelected=method==='troll';
+    if (this.trollSelected) {
+      this.method='lure';
+      this.chooseBait('minnow');
+      return;
+    }
+    if (method===this.method) return;
     this.method=method;
-    if (!this.baitFits(this.bait,method)) this.baitId=this.baits.find(b=>this.baitFits(b,method)).id;
+    if (!this.baitFits(this.bait,method)) {
+      const compatible=this.baits.filter(b=>this.baitFits(b,method));
+      const remembered=compatible.find(b=>b===this.readyBaitChoices[b.method] && this.baitInStock(b));
+      this.baitId=(remembered ?? compatible.find(b=>this.baitInStock(b)) ?? compatible[0]).id;
+    }
   },
   beginCast(attempt) {
     const {angle,range,startLoad,point,quick}=attempt;
@@ -454,14 +497,39 @@ const Fishing = {
   },
   requestCast() {
     if (this.pendingCast) return;
+    this.castBaitFailure=null;
     this.castError='';
-    const bait=this.bait, angle=FishingStation.bearing, range=this.plannedRange;
-    const attempt={angle,range,startLoad:this.castLoad,quick:!this.measuringCast,point:this.castPoint(FishingStation.origin,angle,range)};
+    const bait=this.bait, origin=FishingStation.origin, angle=FishingStation.bearing, range=this.plannedRange;
+    const neutral=angle+FishingStation.aim;
+    const attempt={angle,range,startLoad:this.castLoad,quick:!this.measuringCast,point:this.castPoint(origin,angle,range)};
+    if (this.trollSelected) {
+      if (!this.trollingWaterOpen || !this.overWater(attempt.point)) {
+        this.castError='先起锚驶出港湾，在船尾开阔水面放线。';
+        return;
+      }
+      this.troll={scope:0,waterSpeed:0};
+    }
     if (bait.method==='lure') { this.beginCast(attempt); return; }
     this.pendingCast=attempt;
     Ledger.change(draft=>{
       if (this.pendingCast!==attempt || this.phase!=='ready' || this.bait!==bait) throw new Error('抛竿已取消。');
-      if (!draft.fishMarket.bait[bait.id]) throw new Error(bait.name+'已用尽。可换路亚，或到港口补充真饵。');
+      if (!draft.fishMarket.bait[bait.id]) {
+        attempt.emptyBait={revision:draft.revision,archiveId:draft.archiveId,epoch:draft.navigation.epoch};
+        throw new Error(bait.name+'已用尽。可换路亚，或到港口补充真饵。');
+      }
+      const from=FishingStation.origin, heading=FishingStation.bearing+FishingStation.aim;
+      if (from.x!==origin.x || from.z!==origin.z || angWrap(heading-neutral)!==0) {
+        const dx=attempt.point.x-from.x, dz=attempt.point.z-from.z;
+        const metres=Math.round(Math.hypot(dx,dz));
+        const initialCourse=Math.atan2(attempt.point.x-origin.x,attempt.point.z-origin.z);
+        // Keep the accepted wind offset, and turn only as much as the fixed point moved off the working bearing.
+        const direction=angle+angWrap(Math.atan2(dx,dz)-initialCourse);
+        const aim=angWrap(heading-direction), limit=FishingStation.aimLimit;
+        // The hull transform is Float32; do not reject the edge for round-off.
+        if (metres<5 || metres>this.rod.range || Math.abs(aim)>limit+2**-20)
+          throw new Error('船偏了，原落点已够不到。这次没有用饵。');
+        attempt.angle=heading-clamp(aim,-limit,limit);
+      }
       // The accepted throw and its debit start together. While the store commits,
       // the line may fly but the hook cannot start fishing.
       draft.fishMarket.bait[bait.id]--;
@@ -470,6 +538,7 @@ const Fishing = {
       if (this.pendingCast===attempt) {
         if (this.phase==='cast') this.reset();
         this.castError=error.message;
+        if (attempt.emptyBait) this.castBaitFailure={...attempt.emptyBait,bait,message:this.castError};
       }
     }).finally(()=>{
       if (this.pendingCast===attempt) this.pendingCast=null;
@@ -479,19 +548,17 @@ const Fishing = {
   actionDown() {
     if (this.phase==='sound') { FishingLead.retrieve(); return; }
     if (this.phase==='off' || this.phase==='cast' || this.held || this.pendingCast ||
-        (this.phase==='ready' && this.outOfBait)) return;
+        (this.phase==='ready' && this.outOfBait) || (this.phase==='retrieve' && this.troll)) return;
     this.held=true;
     if (this.phase==='ready') {
       this.castPressAge=0;
     } else if (this.phase==='wait') {
-      const early=!!this.take;
-      if (early) this.spookTake();
-      if (this.method==='bottom') {
-        if (early) this.lose('提竿早了，鱼松了口。','lift');
-        else { this.reset(); FishingSound.play('lift'); }
+      if (!this.take) {
+        this.reset(); FishingSound.play('lift');
         return;
       }
-      this.lose(early?'提竿早了，钩从鱼嘴边滑过。':'收回了钓组。','lift');
+      this.spookTake();
+      this.lose(this.method==='bottom'?'提竿早了，鱼松了口。':'提竿早了，钩从鱼嘴边滑过。','lift');
     } else if (this.phase==='retrieve') {
       this.flash=this.pauseAge>.24 ? 1 : this.flash; this.reelAge=0; this.pauseAge=0;
     } else if (this.phase==='bite') {
@@ -553,7 +620,7 @@ const Fishing = {
     fish.bite.strikeDelay=Math.round(this.age*100)/100;
     this.tension=.45; this.stamina=1; this.strain=0; this.slack=0; this.tailPhase=this.pursuit?.beat ?? 0;
     this.rodLift=0; this.liftTarget=0;
-    this.dragIndex=1; this.towLoad=0; this.towedMetres=0;
+    this.dragIndex=1; this.appliedDrag=0; this.towLoad=0; this.towedMetres=0;
     const grip=FishingStation.grip;
     this.hookAttitude=this.pursuit?{yaw:this.pursuit.yaw,pitch:this.pursuit.pitch,roll:this.pursuit.roll}:null;
     this.strikeDepth=this.biteDepthAt(point);
@@ -572,7 +639,13 @@ const Fishing = {
     this.sideTarget=this.sidePressure=this.reefHold=this.hookWear=this.runNumber=0;
     this.fightResponse=''; this.recoveringSlack=false;
     this.newRun();
-    this.transition('fight','中鱼！按住收线，鱼冲时松手让线。');
+    // Bind the visible line once at the strike. A fish turning across the
+    // leader must not move a hook from one lip to the other.
+    const {yaw=this.runHeading,pitch=0,roll=0}=this.hookAttitude||{};
+    const [rightX,rightY,rightZ]=M4.trs([0,0,0],yaw,pitch,roll);
+    this.catchFish.visualMouthSlot=(grip[0]-x)*rightX+(grip[1]-water+this.strikeDepth)*rightY+
+      (grip[2]-z)*rightZ>0?1:0;
+    this.transition('fight',this.lineAssist?'中鱼！按住收线，吃紧时自动让线。':'中鱼！按住收线，鱼冲时松手让线。');
     // A submerged take still pulls the float through the surface on the strike.
     if (this.method==='float' || this.strikeDepth<.22)
       fishingSplash(this.target.x,this.target.z,this.strikeDepth<.22?.8:.38,'hook');
@@ -590,9 +663,10 @@ const Fishing = {
     }
     this.held=false; this.assistSlipping=false;
   },
-  lose(message,sound='lost') {
+  lose(message,feedback='lost',recoveredLure=false) {
     this.held=false; this.burst=0; this.leap=0; this.tension=0;
-    this.transition('lost',message); FishingSound.play(sound);
+    this.transition('lost',message); this.recoveredLure=recoveredLure; this.lineBroken=feedback==='snap';
+    FishingSound.play(feedback);
   },
   biteWeight(species,ground,conditions,school,near,edge,motion='',depth,column,bedKind) {
     if (!species.food.includes(this.baitId)) return 0;
@@ -784,6 +858,12 @@ const Fishing = {
     FishingEcology.disturb(this.school,.20*this.nearness());
     this.dismissPursuit(); this.take=null; this.interest=0;
   },
+  usesWideHook(method=this.method) {
+    return this.wideHook && method!=='lure' && !FirstBiteLesson.session;
+  },
+  wideHookBlocks(species,length,method=this.method) {
+    return this.usesWideHook(method) && species.hookGape!==undefined && length*species.hookGape<WIDE_HOOK_OPENING;
+  },
   waitForFloatWater() {
     // Count only wet approach time, and end any take already in progress.
     if (this.take) { this.take=null; this.interest=0; }
@@ -805,11 +885,17 @@ const Fishing = {
       if (hook) this.nextFeedCheck=0;
       return;
     }
+    // The fish can touch a wide hook before discovering it cannot take it.
+    // Keep built-in lure hooks, the lesson and uncalibrated fish on stock rules.
+    if (this.wideHookBlocks(species,length)) {
+      this.take=null; this.interest=0; return;
+    }
     const depth=this.hookDepth, recordedDepth=sideWater===null ? depth : bedLimitedDepth(depth,sideWater);
     this.take.lastSide=this.takeCue().side;
     this.biteWindow=this.take.window;
     this.catchFish={species,length,weight,visualSeed:specimenVisualSeed(this.take),
       bite:{ground,hour:Weather.hour,...conditions,bait:this.baitId,method:this.method,rod:this.rodId,takeKind:kind}};
+    if (this.troll) this.catchFish.bite.trolling=true;
     this.catchFish.bite.depth=Math.max(0,Math.round(recordedDepth*100)/100);
     if (this.method==='bottom') {
       this.catchFish.bite.bedKind=fishingBedAt(this.target).kind;
@@ -837,6 +923,7 @@ const Fishing = {
   },
   get retrieveMotion() {
     if (this.phase!=='retrieve') return '';
+    if (this.troll) return this.troll.waterSpeed>0?'swim':'';
     if (this.jerkAge>=.045 && this.jerkAge<.48) return 'twitch';
     if (this.held) {
       if (this.reelAge>=.6) return 'swim';
@@ -886,6 +973,7 @@ const Fishing = {
     const feedingNear=this.nearness(feeding);
     const affinity=lerp(.90,1.20,feedingNear);
     let attraction=this.method==='bottom' && this.bottomState==='rolling'?.56:1;
+    const drawing=this.troll ? this.troll.waterSpeed>0 : this.held;
     if (this.method==='lure') {
       if (this.baitId==='popper') {
         attraction=this.held ? .47+1.65*this.lureStroke+.35*this.flash :
@@ -895,23 +983,23 @@ const Fishing = {
           this.flash*(.8+1.15*smooth(.03,.34,this.lureDepth));
       } else {
         const tail=this.baitId==='jig' ? .94 : this.baitId==='spoon' ? .70 : .32;
-        attraction=this.held ? (this.baitId==='minnow'?1.28:.93)+.55*this.flash :
+        attraction=drawing ? (this.baitId==='minnow'?1.28:.93)+.55*this.flash :
           this.flash*(.5+tail)*Math.max(0,1-this.pauseAge/2.7);
       }
     }
     if (this.method==='lure') {
       attraction+=1.35*this.jerkStroke;
-      if (this.held) attraction*=.82+.18*this.lureDrive;
+      if (drawing) attraction*=.82+.18*this.lureDrive;
     }
     // A motionless float out over featureless water depends on a stray
     // feeder. Shallow banks, a worked lure and settled bottom bait offer cover
     // or movement even when the nearest shoal won't take this bait.
     const search=floatColumn>12 ? .09+.20*near : .46;
     this.interest+=dt*(search+feedingNear*.85)*affinity*attraction*(1-.32*Weather.cur.storm)*(1-.38*near*(school?.pressure||0));
-    if (this.method==='lure' && !this.held && this.pauseAge>2.5 && this.jerkAge>.7)
+    if (this.method==='lure' && !drawing && this.pauseAge>2.5 && this.jerkAge>.7)
       this.interest=Math.max(0,this.interest-.78*dt);
     if (this.pursuit && !this.pursuit.away) {
-      if (!this.held && this.pauseAge>3 && this.interest<this.threshold*.32) this.dismissPursuit();
+      if (!drawing && this.pauseAge>3 && this.interest<this.threshold*.32) this.dismissPursuit();
       else this.message=this.hookDepth<.55?'有鱼跟在饵后，留意它何时贴近。':'饵仍在水下，留意线上的触感。';
     }
     const lure=this.method==='lure';
@@ -985,6 +1073,15 @@ const Fishing = {
     if (this.cover) this.runHeading=Math.atan2(this.cover.x-this.target.x,this.cover.z-this.target.z);
     if (this.circling) this.runHeading=this.angle+this.runSide*1.36;
   },
+  get warningBeat() { return this.warningAge%.44; },
+  warnLine(kind,dt) {
+    // One pulse train in simulation time drives both the upper guides and the sound.
+    // Time starts on the first pulse, including when another danger takes priority.
+    const changed=kind!==this.lineWarning;
+    this.lineWarning=kind;
+    this.warningAge=changed || !kind ? 0 : this.warningAge+dt;
+    if (kind && (changed || this.warningBeat<dt)) FishingSound.play(kind);
+  },
   fight(dt) {
     const fish=this.catchFish, type=fish.species.fight, bulk=1-Math.exp(-fish.weight/66);
     const towing=this.fightClass!=='small';
@@ -996,10 +1093,11 @@ const Fishing = {
     const r=this.updateRail(dt,reach);
     if (r?.stage==='scoop') {
       const release=Math.exp(-dt*6);
+      this.warnLine(null,dt); this.headShake=0;
       this.burst*=release; this.tension*=release; this.linePull*=release; this.towLoad*=release;
       this.windRate=this.payoutRate=0;
       this.assistSlipping=false;
-      this.tailPhase+=dt*2;
+      this.tailPhase+=dt*SCOOP_TAIL_RATE;
       if (r.netAge>=.85) this.finishLanding();
       return;
     }
@@ -1023,6 +1121,8 @@ const Fishing = {
     const air=clamp((cycle-.14)/.54,0,1);
     const lift=towing?4*air*(1-air)*this.stamina:this.burst;
     this.leap=type==='jump' && !r ? lift*(.52+.75*fish.length)*smooth(.12,.28,this.stamina) : 0;
+    // The head swings from cheek to cheek without steering the whole run.
+    this.headShake=this.leap>0 ? this.burst*1.2*Math.sin(3*TAU*cycle) : 0;
     const wx=this.target.x-Waves.originX, wz=this.target.z-Waves.originZ, water=Waves.height(wx,wz);
     const bottom=Math.max(0,water-Islands.heightAt(wx,wz)-.10);
     const dive=this.cover?bottom:type==='dive'?1.4+2.1*bulk:type==='jump'?0:.34+.62*bulk;
@@ -1047,12 +1147,13 @@ const Fishing = {
     // The working hand leaves the crank for the net or leader. The clutch
     // still pays out if the fish loads the held rod, including on a missed scoop.
     const holdingReel=this.held && !Number.isFinite(r?.netAge);
-    // Give line at high tension and wait for the rod to unload before winding again.
+    // The filtered load can still be high while a returning fish leaves slack to wind.
     const assistThreshold=this.assistSlipping ? .52 : .78;
-    this.assistSlipping=this.lineAssist && holdingReel && this.tension>=assistThreshold;
+    this.assistSlipping=this.lineAssist && holdingReel && span>this.lineOut && this.tension>=assistThreshold;
     const winding=holdingReel && !this.assistSlipping;
     const selectedDrag=towing ? this.dragIndex-1 : 0;
     const drag=this.assistSlipping ? -1 : selectedDrag;
+    this.appliedDrag=drag;
     const gain=this.rod.reel*(1+.24*drag)*(1-.55*this.burst)/(1+.48*bulk);
     const previousLine=this.lineOut;
     // Turning the handle as the rod drops gathers unloaded line. Dropping
@@ -1087,15 +1188,28 @@ const Fishing = {
     this.tension=lerp(this.tension,clamp(load*resistance,0,1),-Math.expm1(-dt*3.4));
     this.linePull=smooth(.02,.52,stretch)*this.tension;
     this.towLoad=towing?this.linePull*(.18+.82*this.burst):0;
+    const loose=this.tension<.23 && (!winding || looseLine>.6);
     this.strain=this.tension>.91 ? this.strain+dt : Math.max(0,this.strain-dt*2);
-    this.slack=this.tension<.23 && (!winding || looseLine>.6) ? this.slack+dt : Math.max(0,this.slack-dt*(winding?2:.24));
-    if (clear && this.fightStyle==='leap') {
-      // A tight line on a fish shaking its head above water tears at the hook.
+    this.slack=loose ? this.slack+dt : Math.max(0,this.slack-dt*(winding?2:.24));
+    if (stretch>0 && clear && this.fightStyle==='leap') {
+      // The rod's filtered tension can stay high briefly after the line goes slack.
       this.hookWear=Math.min(1,this.hookWear+dt*.73*smooth(.22,.82,this.rodLift)*smooth(.32,.78,this.tension)*smooth(.08,.55,this.leap-this.fishDepth));
-      if (this.hookWear>=1) { this.lose('鱼跃出水面甩脱了钩。下次随它压低竿尖，给鱼头留一点余地。'); return; }
     }
-    if (this.strain>.62) { this.lose('线绷断了。鱼冲刺时松手，让它带一段线。','snap'); return; }
-    if (this.slack>4.3) { this.lose('线松得太久，鱼甩头脱钩了。'); return; }
+    // Give the hand time to react even to an abrupt spike. Releasing pressure
+    // ends the warning immediately, while wear and exposure recover as before.
+    const highHook=this.hookWear>0 && this.rodLift>.22 && stretch>0;
+    const tight=this.tension>.82 || highHook;
+    this.warnLine(this.reefHold>0?'chafe':tight?'taut':loose && this.slack>.45?'slack':null,dt);
+    if (this.warningAge>=1.32) {
+      if (this.lineWarning==='taut') {
+        if (clear && highHook && this.hookWear>=1) { this.lose('鱼跃出水面甩脱了钩。下次随它压低竿尖，给鱼头留一点余地。'); return; }
+        if (this.strain>.62 && this.tension>.91) { this.lose('线绷断了。鱼冲刺时松手，让它带一段线。','snap'); return; }
+      }
+      if (this.lineWarning==='slack' && this.slack>4.3) {
+        FishingVisual.departOnSlack(fish,this.runSide);
+        this.lose('钓线张力不足，鱼甩头脱钩了。'); return;
+      }
+    }
     if (this.lineOut>this.lineCapacity) { this.lose('余线出尽了。趁鱼回头时收回一些线。'); return; }
 
     if (dt>0) FishingSound.spool(this.windRate,this.linePull,this.payoutRate);
@@ -1135,8 +1249,11 @@ const Fishing = {
       pullX=(sx*acrossEnd-sz*alongEnd)/norm;
       pullZ=(sz*acrossEnd+sx*alongEnd)/norm;
     }
-    const next={x:this.target.x+dt*(Math.sin(this.runHeading)*swim+pullX*give-Math.cos(this.angle)*sideways),
-                z:this.target.z+dt*(Math.cos(this.runHeading)*swim+pullZ*give+Math.sin(this.angle)*sideways)};
+    // The jaw moves across the line. Rotating the entire thrust with the head
+    // would rob a breaching fish of its forward momentum.
+    const acrossLine=sideways-.42*swim*this.headShake;
+    const next={x:this.target.x+dt*(Math.sin(this.runHeading)*swim+pullX*give-Math.cos(this.angle)*acrossLine),
+                z:this.target.z+dt*(Math.cos(this.runHeading)*swim+pullZ*give+Math.sin(this.angle)*acrossLine)};
     // A fish returning towards the reel still has to pass outside the gunwale.
     const rx=next.x-(Boat.x+Waves.originX), rz=next.z-(Boat.z+Waves.originZ);
     const fore=-sz*rx+sx*rz, across=sx*rx+sz*rz;
@@ -1161,8 +1278,9 @@ const Fishing = {
       this.reefHold=clamp(this.reefHold+dt*(contact*.67-(1-contact)*.74),0,1);
       if (this.reefHold>=1) { this.lose('鱼贴进礁缝，钓线磨断了。下次趁它刚转向，把竿带向开水。','snap'); return; }
     } else this.reefHold=0;
-    const working=winding && this.tension>.26;
-    const pumpWork=Math.max(0,liftStep)*this.rod.length*.085*smooth(.12,.60,this.tension)*smooth(.88,.38,this.burst);
+    // The filtered rod load can outlast the taut line that transmits the angler's work.
+    const working=stretch>0 && winding && this.tension>.26;
+    const pumpWork=stretch>0 ? Math.max(0,liftStep)*this.rod.length*.085*smooth(.12,.60,this.tension)*smooth(.88,.38,this.burst) : 0;
     const endurance=this.fightStyle==='shoal'?.59+.37*smooth(.12,.5,fish.length):this.fightStyle==='glide'?1.14:1;
     const counter=Math.max(0,sideways*Math.sin(this.runHeading-this.angle))*this.burst;
     const fatigue=(working?.074:.003)+this.burst*(this.fightStyle==='shoal'?.065:.028)+counter*.017;
@@ -1187,17 +1305,24 @@ const Fishing = {
         const tx=pose.p[0]-Math.sin(pose.yaw)*arm, tz=pose.p[2]-Math.cos(pose.yaw)*arm;
         const tailY=pose.p[1]+Math.sin(pose.pitch)*arm;
         if (tailY>=Waves.height(tx,tz)-(.14+.16*Math.min(3,fish.length))) {
-          fishingSplash(tx+Waves.originX,tz+Waves.originZ,.16+effort*(.48+.40*fish.length),'tail');
+          const ring=fishingSplash(tx+Waves.originX,tz+Waves.originZ,.16+effort*(.48+.40*fish.length),'tail',pose.yaw);
+          FishingRodMotion.noteFreeTailRing(ring);
         }
       }
     }
-    this.message=this.assistSlipping?'卷线器已松开，等竿身回弹再收线。':this.tension>.82?(this.rodLift>.24?'线吃紧了，落竿松手让线！':'竿尖压低，松手让线！'):
-      this.slack>1.6?'线肚松了，按住收紧。':this.fightCue()?.text || (liftStep<-.002?'竿尖正在落下，按住收回余线。':
-      this.rodLift>.5?'竿已抬高，落竿时收线。':this.tension<.24?'线肚松了，按住收紧。':'鱼在回头，可抬竿牵鱼。');
+    const slackHint=looseLine>0?'线肚松了，按住收紧。':'留意竿尖，稳住钓线。';
+    this.message=this.assistSlipping?'卷线器已松开，等竿身回弹再收线。':this.fightTensionHint ||
+      (this.slack>1.6?slackHint:this.fightCue()?.text || (liftStep<-.002?'竿尖正在落下，按住收回余线。':
+      this.rodLift>.5?'竿已抬高，落竿时收线。':this.tension<.24?slackHint:'鱼在回头，可抬竿牵鱼。'));
     if (r) {
       this.checkNetContact(r,dt);
       this.message=this.railMessage(r);
     }
+  },
+  get fightTensionHint() {
+    if (this.phase!=='fight' || this.rail || this.assistSlipping || this.tension<=.82) return '';
+    if (!this.held) return this.rodLift>.24 ? '压低竿尖，继续让线。' : '张力仍高，继续让线。';
+    return this.rodLift>.24 ? '线吃紧了，落竿松手让线！' : '竿尖压低，松手让线！';
   },
   get landingReach() {
     const fish=this.catchFish;
@@ -1218,6 +1343,8 @@ const Fishing = {
       const strong=fish.length>=.8 || fish.weight>=4;
       r=this.rail={stage:strong?'turn':'settle',age:0,roll:0,sign:this.runSide,strong,
         runTime:1.50+.45*Math.min(2,fish.length),netAge:Infinity,missed:false};
+      // The flank light can remember the last bank as the fight changes its load.
+      if(strong) r.entryFlank=FishingVisual.fightAttitude().roll;
       this.inbound=this.circling=false; this.cover=null; this.reefHold=0;
     }
     if (!r) return null;
@@ -1268,7 +1395,7 @@ const Fishing = {
   finishLanding() {
     const fish=this.catchFish;
     FishingEcology.disturb(fish.school,.16);
-    FishingVisual.secureAtRail();
+    FishingVisual.secureAtRail(SCOOP_TAIL_RATE);
     this.held=false; this.leap=0; this.burst=0;
     this.transition('landed',this.alongside(fish)?'鱼已稳在船边，量毕可放流。':'抄网接住了鱼，正在保存鱼获。');
     StoryEvents.emit('catch',fish.species.id);
@@ -1310,6 +1437,13 @@ const Fishing = {
       return;
     }
     const surface=Waves.height(this.target.x-Waves.originX,this.target.z-Waves.originZ);
+    const [gx,gy,gz]=FishingStation.grip;
+    const dx=this.target.x-Waves.originX-gx, dz=this.target.z-Waves.originZ-gz;
+    // If the line cannot reach even the water, this is not a suspended lead.
+    if (Math.hypot(dx,Math.max(0,gy-surface),dz)>this.lineCapacity) {
+      this.lose('余线已放尽。重新备竿，换个近些的钓位。','lift');
+      return;
+    }
     const reach=this.bottomReach(this.target), reachable=this.canReachBed(this.target,bed,reach);
     const stop=surface-(reachable?bed.depth:reach);
     this.sinkerY=Math.max(stop,this.sinkerY-dt*1.82*Math.sqrt(mass/45));
@@ -1326,8 +1460,18 @@ const Fishing = {
     this.message=this.waterGearHint || '铅坠已定底，留意竿梢。';
     this.advanceFeed(dt);
   },
+  trollStep(dt,range) {
+    const [fx,fz]=Boat.fwd();
+    const x=this.target.x-Weather.absX(),z=this.target.z-Weather.absZ();
+    const abaft=-(x*fx+z*fz)-Boat.ship.length*.5;
+    const motion=trollMotion(dt,Boat.u-Boat.waterFlow[3],abaft,range,this.troll.scope);
+    this.troll.waterSpeed=motion.drive>0?motion.travel/dt:0;
+    return motion;
+  },
   update(dt) {
     if (this.phase==='off') return this.updateShoals(dt);
+    if (this.troll && !this.trollingWaterOpen) { this.lose('船已离开开阔水面，拖线收回。','lift',true); return; }
+    let pursuitAdvanced=false;
     this.age+=dt;
     if (this.phase==='ready' && this.held) this.castPressAge+=dt;
     this.updateShoals(dt);
@@ -1342,14 +1486,19 @@ const Fishing = {
       this.target.x=lerp(this.castFrom.x,this.castTo.x,this.flight); this.target.z=lerp(this.castFrom.z,this.castTo.z,this.flight);
       if (this.flight>=1 && !this.pendingCast) {
         if (!this.overWater(this.target)) { this.lose('饵落在岸石上。转向开阔水面再抛。'); return; }
+        if (this.troll) {
+          const grip=FishingStation.origin;
+          this.troll.scope=Math.hypot(Globe.dx(this.target.x-grip.x),this.target.z-grip.z);
+        }
+        this.readyBaitChoices={};
         const bottom=this.method==='bottom';
         this.transition(this.method==='lure'?'retrieve':'wait',bottom?'铅坠正在落底。':
-          this.method==='float'?'等浮漂沉稳没入，再扬竿。':'按住收线，松手停顿，让拟饵游过鱼群。');
+          this.method==='float'?'等浮漂沉稳没入，再扬竿。':this.troll?'前行带动米诺。':'按住收线，松手停顿，让拟饵游过鱼群。');
         this.feedingWindow();
         const entry=bottom?.50+.57*smooth(15,90,this.sinkerGrams):(this.bait.entryImpact ?? .74);
         const impact=entry*(.50+.50*this.throwLoad);
         this.splashSchool(impact);
-        fishingSplash(this.target.x,this.target.z,.29+.34*impact);
+        if (this.waterColumn>0) fishingSplash(this.target.x,this.target.z,.29+.34*impact);
       }
     } else if (this.phase==='wait' && this.method==='bottom') {
       this.updateBottom(dt);
@@ -1357,6 +1506,12 @@ const Fishing = {
       const drift=dt*.06;
       const next={x:this.target.x+Math.sin(Waves.windAng)*drift,z:this.target.z+Math.cos(Waves.windAng)*drift};
       if (this.overWater(next)) this.target=next;
+      const [gx,gy,gz]=FishingStation.grip, [x,y,z]=FishingRodMotion.waterPoint();
+      // Use the same working grip and floated line point as the hook.
+      if (Math.hypot(x-gx,y-gy,z-gz)>this.lineCapacity) {
+        this.lose('余线已放尽。重新备竿，换个近些的钓位。','lift');
+        return;
+      }
       const water=this.waterColumn, bottom=Math.max(0,water-.10);
       this.floatDepth=Math.min(this.floatSetting,bottom,this.floatDepth+.93*dt);
       if (water===0) { this.waitForFloatWater(); return; }
@@ -1367,25 +1522,33 @@ const Fishing = {
       this.advanceFeed(dt,undefined,water);
     } else if (this.phase==='retrieve') {
       this.flash=Math.max(0,this.flash-dt*.55);
-      const origin=FishingStation.origin, dx=this.target.x-origin.x, dz=this.target.z-origin.z, range=Math.hypot(dx,dz);
+      const origin=FishingStation.origin;
+      // Rendering, strike and final range all need the same world copy of the lure as the hull.
+      if (this.troll) this.target.x=Globe.xNear(this.target.x,origin.x);
+      const dx=this.target.x-origin.x, dz=this.target.z-origin.z, range=Math.hypot(dx,dz);
+      const tow=this.troll && this.trollStep(dt,range);
+      if (tow && range>this.lineCapacity) { this.lose('拖线已放尽，收竿换一个方向。'); return; }
+      const drive=tow ? tow.drive : this.held ? this.retrievePace : 0;
+      const drawing=tow ? tow.drive>0 : this.held;
       const popper=this.baitId==='popper', feather=this.baitId==='feather', lastStroke=this.lureStroke;
       const beforeDepth=this.lureDepth, beforeJerk=this.jerkStroke;
       this.jerkAge=Math.min(1,this.jerkAge+dt);
       const flick=Math.max(0,this.jerkStroke-beforeJerk);
-      this.lureDrive=lerp(this.lureDrive,this.held?this.retrievePace:0,-Math.expm1(-dt*(this.held?8:12)));
-      if (this.held) this.reelAge+=dt;
+      this.lureDrive=lerp(this.lureDrive,drive,-Math.expm1(-dt*(drawing?8:12)));
+      if (drawing) this.reelAge+=dt;
       else this.pauseAge+=dt;
       const stroke=this.lureStroke;
       const speed=popper?.38+1.85*stroke:feather?.74+.88*stroke:1;
-      const wound=dt*(.9+.16*this.rod.reel)*speed*this.lureDrive;
+      const wound=tow ? 0 : dt*(.9+.16*this.rod.reel)*speed*this.lureDrive;
       // The outward wrist stroke pulls the lure once. Lowering the tip gives slack
       // for the fall, without rewinding the lure's path or turning the crank.
-      const travel=Math.min(range,wound+flick*this.rod.length*.12)/Math.max(.001,range);
+      const risingAtRail=this.lureHaul && range<LURE_PICKUP_REACH;
+      const travel=risingAtRail ? 0 : (tow ? tow.travel : Math.min(range,wound+flick*this.rod.length*.12))/Math.max(.001,range);
       this.target.x-=dx*travel; this.target.z-=dz*travel;
       const x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ, bed=Islands.heightAt(x,z);
-      if (bed>=-.38) { this.lose('拟饵擦上了岸礁。换一条收饵路线。'); return; }
-      const water=this.sampleLureWater();
-      // Use the same displaced hook for the depth limit, pursuit and render in this step.
+      const water=this.sampleLureWater(), shore=bed>=-.38;
+      // A wet crest can clear the reef without making it a feeding ground.
+      if (shore && water.column-Math.max(0,beforeDepth)<.10) { this.lose('拟饵擦上了岸礁。换一条收饵路线。'); return; }
       if (!popper) this.lureWater=water;
       if (popper) {
         const riding=-.007-.05*this.lureStroke;
@@ -1401,25 +1564,34 @@ const Fishing = {
         const minnow=this.baitId==='minnow';
         // Diving lips pull a minnow deeper at speed; a metal lure planes upwards.
         const swim=minnow ? bait.swimDepth*this.lureDrive : bait.swimDepth/Math.max(.30,this.lureDrive);
-        const goal=this.held ? swim-strokeLift : bait.restDepth;
-        const step=dt*(this.held ? (feather?1.1:.60)*this.lureDrive : bait.restSpeed);
+        const goal=drawing ? swim-strokeLift : bait.restDepth;
+        const step=dt*(drawing ? (feather?1.1:.60)*this.lureDrive : bait.restSpeed);
         const depth=this.lureDepth+clamp(goal-this.lureDepth,-step,step)-flick*(minnow?.035:.26);
         this.lureDepth=clamp(depth,0,Math.max(0,water.column-.10));
       }
       this.distance=Math.hypot(this.target.x-origin.x,this.target.z-origin.z);
-      if (this.distance<1.4) {
-        // Only normal retrieval hands the unhooked fish to its existing retreat.
-        const retreat=this.pursuit && !this.pursuit.away ? this.pursuit : null;
-        if (retreat) this.dismissPursuit();
-        this.lose('拟饵已回到船边，换个角度再抛。','lift');
-        if (retreat) this.pursuit=retreat;
-        return;
+      const atRail=this.distance<LURE_PICKUP_REACH, tooDeep=this.lureDepth>=LURE_PICKUP_REACH;
+      if (atRail) {
+        // The boat can drift to a still lure. Complete pickup only on an actual retrieve or twitch.
+        if (!tooDeep && (tow || this.held || flick>0)) {
+          const retreat=!tow && this.pursuit && !this.pursuit.away ? this.pursuit : null;
+          if (retreat) this.dismissPursuit();
+          this.lose('拟饵已回到船边，换个角度再抛。','lift',this.bait.method==='lure');
+          if (retreat) this.pursuit=retreat;
+          return;
+        }
+        // At the rail, keep bringing a deep lure up without reeling it under the boat.
+        if (tooDeep) this.lureHaul=true;
+        this.take=this.pursuit=null;
       }
-      this.windRate=this.held && dt>0 ? Math.min(range,wound)/dt : 0;
+      const woundLine=risingAtRail ? Math.max(0,beforeDepth-this.lureDepth) : Math.min(range,wound);
+      this.windRate=this.held && dt>0 ? woundLine/dt : 0;
       FishingSound.spool(this.windRate,.13+.15*this.lureDepth);
       const motion=this.retrieveMotion;
       this.waterGearHint='';
-      if (motion==='twitch') this.message=popper?'短抽拨开一口水花，波爬向前一蹿。':
+      if (tow) this.message=this.waterGearHint=drawing?'米诺游动中，A / D 掌舵，W / S 调帆。':
+        tow.reason==='fast'?'船速过快，按 S 降帆。':'拖线未绷紧，按 W 升帆缓行。';
+      else if (motion==='twitch') this.message=popper?'短抽拨开一口水花，波爬向前一蹿。':
         feather?'短抽带起铅头，羽束猛地向上一蹿。':'短抽一下，拟饵突然向前蹿动。';
       else if (popper) this.message=this.held?'凹口正拨起水花，松手让波爬停在水面。':'波爬浮在水上，短收一下，让凹口击水。';
       else if (this.held) this.message=feather?'羽毛钩上挑，松手让它飘落。':'匀收引饵前游，留心线后的动静。';
@@ -1427,12 +1599,14 @@ const Fishing = {
       else if (water.column-this.lureDepth<.13) this.message=this.waterGearHint=water.column>0?'饵碰底了，抽一下竿尖，让饵跳离海床。':'这里暂时没水，继续收饵或等浪回来。';
       else if (this.lureDepth>beforeDepth) this.message=feather?'羽毛钩正在下沉，短收提起铅头。':'金属饵正翻着光飘落，留心竿尖。';
       else this.message='拟饵沉稳，短收提起后可再让它飘落。';
-      if (water.column>0) this.advanceFeed(dt,water.point);
-      else {
+      if (water.column<=0 || shore) {
         // Keep reeling, but close this encounter and read the wet site afresh when it returns.
-        if (this.pursuit && !this.pursuit.away) this.interest=0;
+        if (shore || (this.pursuit && !this.pursuit.away)) this.interest=0;
         this.pursuit=null; this.take=null;
         this.currentFeed=null; this.nextFeedCheck=0;
+      } else if (!atRail && !this.lureHaul) {
+        pursuitAdvanced=!!this.pursuit;
+        this.advanceFeed(dt,water.point);
       }
     } else if (this.phase==='bite' && this.age>this.biteWindow) {
       if (this.method==='lure') {
@@ -1447,7 +1621,7 @@ const Fishing = {
         this.nextFeedCheck=0; this.spookedUntil=1.3;
       } else this.lose('错过了鱼口，鱼已吐饵。');
     } else if (this.phase==='fight') this.fight(dt);
-    if (this.phase==='bite' && this.pursuit) this.swimPursuit(dt);
+    if (!pursuitAdvanced && this.phase==='bite' && this.pursuit) this.swimPursuit(dt);
     if (this.phase==='wait' || this.phase==='retrieve' || this.phase==='bite') {
       const origin=FishingStation.origin;
       this.angle=Math.atan2(this.target.x-origin.x,this.target.z-origin.z);

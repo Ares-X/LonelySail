@@ -30,9 +30,9 @@ const surfaces = {
   'fishing/catch-journal.js': 'FishGuide FishingHUD FishingLead', 'storage/ledger.js': 'Ledger',
   'audio/soundscape.js': 'Snd', 'render/targets.js': 'RT', 'voyage/camera.js': 'Cam', 'voyage/cabin.js': 'Cabin',
   'voyage/temple-view.js': 'TempleView', 'navigation/pilotage.js': 'PassagePilot SailTrial', 'input/helm.js': 'resetInput',
-  'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': 'setSail UI',
+  'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': 'setSail UI Anchorage FogVoyage HomeBay',
   'story/events.js': 'StoryEvents', 'fishing/first-bite-lesson.js': 'FirstBiteLesson',
-  'storage/keys.js': 'export const voyageProgressPrefix=()=>\'test.\', localKeys={}, parseJSON=JSON.parse, readLocal=()=>null;'
+  'storage/keys.js': 'export const voyageSlot=\'preview\', voyageProgressPrefix=()=>\'test.\', localKeys={}, parseJSON=JSON.parse, readLocal=()=>null;'
 };
 function loadFixture(url, context, nextLoad) {
   if (url === grounds) {
@@ -84,7 +84,7 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
 
     function rig(target, method='bottom') {
       const fish=Object.create(Fishing);
-      Object.assign(fish,{phase:'wait',age:0,method,rodId:'shore',baitId:'clam',sinkerGrams:45,floatDepth:1.5,castFraction:12/15});
+      Object.assign(fish,{phase:'wait',age:0,method,rodId:'shore',baitId:'clam',sinkerGrams:45,floatDepth:1.5,castRangeSetting:12});
       Object.assign(Boat,{heading,ship:sloopSpecification,model:M4.trs([0,0,0],heading,0,0)});
       Object.assign(Waves,{originX:target.x,originZ:target.z,windAng:FishingStation.bearing});
       const offset=fish.castPoint();

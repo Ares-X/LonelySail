@@ -18,6 +18,9 @@ import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawLanternShadow, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
+import { projectShore } from './passes/shore-shadows.js';
+import { reflectQuay, drawShoreMist, drawShoreRain } from './passes/shore.js';
+import { harbourRenderer } from './coordinator.js';
 import { collectHarbourObjects } from './harbour-pass.js';
 import { lighthouseBeacons } from './lighthouse-beacons.js';
 import { ElderGaze, drawUndersea, drawVeils } from './passes/apparitions.js';
@@ -59,7 +62,7 @@ function drawVoyageFrame(omit, timer) {
     drawUndersea(templeX,templeZ);
     endPass();
     timer?.begin('postProcess');
-    finishScene(W);
+    finishScene(W,shore);
     timer?.end();
     submitCommands();
     return true;
@@ -96,6 +99,9 @@ function drawVoyageFrame(omit, timer) {
   drawLightning(mirrorVP,mirrorEye,MirrorView.w,MirrorView.h,true);
   drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
   finishMirror();
+  const shore=sceneParts.land && Cam.shoreTime!==null && harbourRenderer.shore;
+  projectShore(shore);
+  if(shore && shore.wet>0 && Cam.pos[1]-shore.deckY<6)reflectQuay(harbourRenderer,shore);
   timer?.end();
   // Every land draw of this frame uses the same survey fade, geomorph and clip plane.
   const landDepth=()=>sceneParts.land && drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'depth');
@@ -123,7 +129,7 @@ function drawVoyageFrame(omit, timer) {
     endPass();
   }
   // The sea mist, the camp fire and the composite's air read the scene depth, which only the pass that draws it can store.
-  const mist=seaMistWeather(W), fire=CampFirePass.plan(), resolved=!!(mist || fire), readsDepth=resolved || sceneAir(W)>0;
+  const mist=seaMistWeather(W), fire=CampFirePass.plan(), resolved=!!(mist || fire || shore), readsDepth=resolved || sceneAir(W)>0;
   scenePass('scene',readsDepth,true);
   // Copy the opaque islands before the water or the overlapping ridges behind
   // them, including multisample coverage along the shoreline.
@@ -150,14 +156,16 @@ function drawVoyageFrame(omit, timer) {
     resolveSceneDepth();
     const lanternVP = mist && sceneParts.mist && lampFog(W)>0 && drawLanternShadow(lanternPos);
     if(mist && sceneParts.mist) drawSeaMist(W, mist, lanternPos, lanternVP, timer);
+    if(shore && sceneParts.mist) drawShoreMist(shore);
     if(fire && sceneParts.mist) CampFirePass.draw(fire, timer);
     beginPass(RT.sceneFBO,{label:'scene late'});
   }
   if (sceneParts.effects) {
-    drawSpindrift(W, timer);
+    drawSpindrift(W, timer, shore);
     breakerLips.drawSpray(W,timer);
     drawNavigationLights(W, lights, lanternPos);
-    drawRainAndSpray(W, omit, lanternPos);
+    if(shore && W.rain>.001)drawShoreRain(shore);
+    drawRainAndSpray(W, omit, lanternPos,shore);
   }
   endPass();
   if(!resolved && readsDepth) resolveSceneDepth();

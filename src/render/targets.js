@@ -80,7 +80,7 @@ const RenderResolution = {
   width: canvas.clientWidth, height: canvas.clientHeight,
   automatic: true, eco: false, level: Number.isInteger(rememberedLevel) && rememberedLevel>=4 && rememberedLevel<=6 ? rememberedLevel : 6, seconds: 0, frames: 0, fastSeconds: 0,
   slowFrames:0, cpuFrames:0, stalls:0, gpuSeconds:0, gpuSamples:0, trialCadence:0, unhelpfulCadence:0,
-  justRaised:false, rejectedLevel:0, raiseDelay:8,
+  justRaised:false, rejectedLevel:0, raiseDelay:8, beforeRaiseGpu:null, rejectedRatio:0,
   // The diagnostic breakdown holds the level while it draws partial frames, which would read as spare GPU time, and
   // scales the scene buffers (measureScale, linear) to tell the cost that follows the pixel count from the one that does not.
   held:false, measureScale:1,
@@ -124,6 +124,7 @@ const RenderResolution = {
       this.trialCadence=this.unhelpfulCadence=0;
       this.trialStartLevel=0; this.trialStartGpu=this.rejectedGpuTime=null;
       this.justRaised=false; this.rejectedLevel=0; this.raiseDelay=8;
+      this.beforeRaiseGpu=null; this.rejectedRatio=0;
       seaFrameTimer.reset();
       return;
     }
@@ -144,8 +145,11 @@ const RenderResolution = {
     // Where timers are unavailable, keep a lower level only if it helped.
     const spareGpuTime=gpuTime!==null && gpuTime<gpuBudget-.001;
     const gpuOverBudget=gpuTime!==null && gpuTime>=gpuBudget;
-    const roomToRaise=gpuTime!==null && gpuTime*((this.level+1)/this.level)**2<gpuBudget;
     const retrying=this.rejectedLevel===this.level+1;
+    // Enabling MSAA costs more than the increase in pixel area alone. After
+    // a failed probe use the measured ratio for that transition on this canvas.
+    const cost=Math.max(((this.level+1)/this.level)**2,retrying ? this.rejectedRatio : 0);
+    const roomToRaise=gpuTime!==null && gpuTime*cost<gpuBudget;
     const fastCadence=average<(this.eco ? 1/30+.001 : .019);
     const fast=gpuTime!==null && (retrying || this.eco) ? roomToRaise : (fastCadence || roomToRaise);
     this.fastSeconds=fast ? this.fastSeconds+this.seconds : 0;
@@ -169,6 +173,7 @@ const RenderResolution = {
         // seconds can churn hundreds of megabytes during an otherwise steady voyage.
         this.raiseDelay=this.rejectedLevel===this.level ? Math.min(64,this.raiseDelay*2) : 16;
         this.rejectedLevel=this.level;
+        this.rejectedRatio=gpuTime!==null && this.beforeRaiseGpu>0 ? gpuTime/this.beforeRaiseGpu : 0;
       }
       if (!this.trialStartLevel){ this.trialStartLevel=this.level; this.trialStartGpu=gpuTime; }
       this.trialCadence=average;
@@ -178,8 +183,9 @@ const RenderResolution = {
       if (raised && !slow && this.rejectedLevel===this.level) {
         this.rejectedLevel=0; this.raiseDelay=8;
       }
-      const delay=retrying && gpuTime===null ? this.raiseDelay : 8;
+      const delay=retrying ? this.raiseDelay : 8;
       if (this.level<6 && this.fastSeconds>=delay) {
+        this.beforeRaiseGpu=gpuTime;
         this.level++; this.justRaised=true;
         this.fastSeconds=0;
       }
@@ -205,6 +211,9 @@ new ResizeObserver(([entry]) => {
 }).observe(canvas);
 
 function releaseSceneTargets() {
+  RT.deckTex?.mirrorSource?.texture.destroy();
+  RT.deckTex?.texture.destroy();
+  RT.deckTex=RT.deckFBO=null;
   RT.mirrorTex?.mirrorSource?.texture.destroy();
   RT.mirrorHalf?.tex.mirrorSource?.texture.destroy();
   for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','seaTex','seaDepth','mistTex','skyHalf']) {
@@ -219,6 +228,14 @@ function releaseSceneTargets() {
 }
 // The water always samples the same mip chain. Only WebKit WebGPU resolves into level 0 (#599).
 const mirrorColor=(label,w,h)=>makeTexture({label,size:[w,h],format:COLOR_FORMAT,mips:true,target:true,filter:trilinear});
+// After the sea mirror has resolved, the wet deck can reuse its depth.
+export function deckTarget() {
+  if(!RT.deckTex) {
+    RT.deckTex=mirrorColor('栈桥倒影',RT.mirrorW,RT.mirrorH);
+    RT.deckFBO=mirrorTarget(RT.deckTex,RT.mirrorDepth);
+  }
+  return RT.deckFBO;
+}
 function mirrorTarget(color,depth) {
   if (resolveMirror) {
     color.mirrorSource=makeTexture({label:'倒影绘制',size:[color.width,color.height],format:color.format,target:true});

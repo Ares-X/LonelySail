@@ -1,3 +1,5 @@
+import { Cam } from '../voyage/camera.js';
+import { ShoreVisit } from '../harbour/shore-visit.js';
 import { Activity } from '../voyage/activity.js';
 import { Sky } from '../world/sky.js';
 import { Anchorage } from '../voyage/anchorage.js';
@@ -6,7 +8,7 @@ import { haltVoyage, runtimeHalted } from './runtime-status.js';
 import { bootRoot, graphicsRecoveryMode } from './cover-state.js';
 import { byId } from '../ui/dom.js';
 import { manualPace } from '../voyage/routes.js';
-import { RenderResolution, resize, seaFrameTimer } from '../render/targets.js';
+import { RT, RenderResolution, resize, seaFrameTimer } from '../render/targets.js';
 import { PassagePilot } from '../navigation/pilotage.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, scenePresented, underway } from '../voyage/state.js';
@@ -102,13 +104,14 @@ function frame(now) {
       }
       // A saved voyage can present its first frame while its assets are arriving.
       // Only the harbour preview moves before the player can take the helm.
-      const eco=preview || graphicsRecoveryMode || RenderResolution.eco;
+      const eco=ShoreVisit.panel.open || preview || graphicsRecoveryMode || RenderResolution.eco;
       const due=!eco || now>=nextEcoFrame-1;
-      if ((advancing && due) || !scenePresented || resize() || faultStreak) {
+      const ashore=ShoreVisit.panel.open;
+      if ((advancing && due) || !scenePresented || resize() || faultStreak || (ashore && due)) {
         if (advancing && measure && (elapsed>RenderResolution.slowInterval() || RenderResolution.level<6)) seaFrameTimer.begin(now);
         const renderStart=probe ? performance.now() : 0;
         if (probe) Telemetry.timeFrame(now);
-        drew=render();
+        drew=ashore ? ShoreVisit.draw(Cam,RT.w/RT.h,render,now) : render();
         if (probe) submitMs=performance.now()-renderStart;
         // Align to the scheduled time on normal frames to avoid drifting to
         // 20–25 FPS on screens whose refresh rate is not a multiple of 30.

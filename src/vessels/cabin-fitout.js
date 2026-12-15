@@ -38,7 +38,7 @@ const CabinFittings={
     for(const prop of [this.lantern,this.spyglass]){
       if(prop.pending) continue;
       prop.pose=M4.trs(prop.position,prop.yaw,0,0);
-      prop.pending=loadVoyageSolid(prop.url,name=>{
+      const pending=loadVoyageSolid(prop.url,name=>{
         if(/brass/i.test(name)) return vesselMaterial.cabinBrass;
         if(/iron/i.test(name)) return vesselMaterial.forgedIron;
         if(/walnut|wood/i.test(name)) return vesselMaterial.cabinTable;
@@ -46,7 +46,7 @@ const CabinFittings={
         if(/glass/i.test(name)) return vesselMaterial.cabinLens;
         return 0;
       }).then(({positions,normals,colors,materials,indices})=>{
-        if(runtimeHalted) return;
+        if(runtimeHalted || prop.pending!==pending) return;
         const mesh=vesselMesh([
           {loc:0,size:3,data:new Float32Array(positions)},
           {loc:1,size:3,data:new Float32Array(normals)},
@@ -54,7 +54,11 @@ const CabinFittings={
           {loc:3,size:1,data:new Float32Array(materials)}
         ],indices);
         prop.mesh={...mesh,count:indices.length};
-      }).catch(error=>console.warn('船舱道具未能载入',error));
+      }).catch(error=>{
+        if(prop.pending===pending) prop.pending=null;
+        console.warn('船舱道具未能载入',error);
+      });
+      prop.pending=pending;
     }
   },
   get wick(){return this.lantern.mesh ? M4.xform(this.lantern.pose,this.wickOffset) : junkShelter.wick;},

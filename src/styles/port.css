@@ -161,3 +161,35 @@
 @media(pointer:coarse){
   #office-tabs button,#port-office .panel-close,#port-office #office-content :is(button,select){min-width:44px;min-height:44px}
 }
+
+/* Keep the sea canvas visible behind the in-world port views. */
+body:has(#shore-visit[open]) #hud{visibility:hidden;opacity:0}
+#rain-land{pointer-events:auto;margin-top:6px}
+#rain-land,#shore-open,#shore-visit button{
+  min-height:44px;padding:6px 15px;color:var(--hud-brass);font:600 15px var(--serif);
+  background:#102429e8;border:1px solid #bfa57899;border-radius:5px;white-space:nowrap
+}
+#rain-land:hover,#shore-open:hover,#shore-visit button:hover{background:#384843;color:#fff0c9}
+#shore-visit{
+  width:100%;height:100%;max-width:none;max-height:none;inset:0;margin:0;
+  border:0;border-radius:0;padding:var(--hud-top) var(--hud-right) var(--hud-foot) var(--hud-left);
+  background:linear-gradient(#07141c59,transparent 18%,transparent 74%,#08151e91);
+  color:#f4e5be;box-shadow:none;touch-action:none;user-select:none;cursor:grab
+}
+#shore-visit[open]{display:flex;flex-direction:column;justify-content:space-between}
+#shore-visit::backdrop{background:transparent;backdrop-filter:none}
+#shore-visit header,#shore-ways{display:flex;align-items:center;gap:8px;pointer-events:none}
+#shore-visit header{justify-content:space-between;text-shadow:0 1px 4px #09141c;font:18px var(--serif)}
+#shore-ways{justify-content:center;flex-wrap:wrap}
+/* Scaling the pressed button would pull its fixed marker down to the footer. */
+#shore-visit #shore-ways button{scale:none}
+#shore-ways .shore-door{
+  position:fixed;width:44px;height:44px;pointer-events:auto;cursor:pointer;transform:translate(-50%,-50%);
+  border-radius:50%;background:radial-gradient(circle,#fff1b8 0 2px,#402006a8 3px 6px,#f5cc80 7px,transparent 8px)
+}
+#shore-ways button:is(:hover,:focus-visible) .shore-door{box-shadow:inset 0 0 13px #ffd58dbb}
+#shore-visit button{pointer-events:auto;cursor:pointer}
+@media(max-width:550px){
+  #port-office:has(#shore-open:not([hidden])) .office-purse{display:none}
+  #shore-visit button,#shore-open{padding-inline:10px;font-size:14px}
+}

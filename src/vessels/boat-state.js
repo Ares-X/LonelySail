@@ -7,8 +7,16 @@ export const noGoAngle = ship => ship.squareRig ? .95 : .6;
 // round against the after yards, so both ends of the rig swing the bow the same way.
 export const yardAngle = (state, sail) => sail.z > 0 ? state.headYard ?? state.yard : state.yard;
 
+// A three-master can back the mizzen against the jibs when boxing off.
+// Share the angle between the force calculation, cloth and running rigging.
+export function stayAngle(state, sail) {
+  const normal = state.jib * (sail.sheetTravel ?? 1);
+  if (sail.rig !== 'lateen' || !state.backMizzen) return normal;
+  return normal * (1 - Math.abs(state.backMizzen)) + .85 * state.backMizzen;
+}
+
 export const Boat = {
-  ship: null, yard: 0, headYard: 0,
+  ship: null, yard: 0, headYard: 0, backMizzen: 0,
   x: 0, z: 0, y: 0, vy: 0, heading: 0, u: 0, v: 0, speed: 0, yawRate: 0, pitch: 0, pv: 0, roll: 0, rv: 0,
   sheet: 0.7, area: 1, spill: 0, rudder: 0, boom: 0.6, jib: 0.4, billow: 0, luff: 0, jibBillow: 0, jibLuff: 0,
   airRig: null, sailLoadRevision: 0, lee: 1, aws: 0, awa: 0, alpha: 0,

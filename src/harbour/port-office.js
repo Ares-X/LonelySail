@@ -1,3 +1,4 @@
+import { ShoreVisit } from './shore-visit.js';
 import { harbourAt } from './port.js';
 import { Activity } from '../voyage/activity.js';
 import { HARBOURS, chartLeg } from '../world/geography.js';
@@ -32,6 +33,13 @@ const PortOffice = {
     this.panel=byId('port-office');
     this.content=byId('office-content');
     this.status=byId('office-status');
+    ShoreVisit.init(this);
+    byId('shore-open').onclick=byId('rain-land').onclick=()=>{
+      const port=harbourAt();
+      if(!port || !VoyageSurvival.canAct)return;
+      ShoreVisit.prepare(port);
+      UI.togglePanel('shore-visit');
+    };
     byId('port-open').onclick=()=>this.open();
     byId('keeper-call').onclick=()=>{this.open('freight',true); unfoldPaper(false,'letter');};
     this.panel.querySelector('.panel-close').onclick=()=>this.panel.close();
@@ -99,6 +107,7 @@ const PortOffice = {
     byId('keeper-call').hidden=underway || !Ledger.loaded || !this.keeperWaiting(port);
     if (!this.panel?.open || !Ledger.state) return;
     this.readLetter=!!(this.readLetter && this.tab==='freight' && this.keeperWaiting(port));
+    byId('shore-open').hidden=!port || this.readLetter;
     this.panel.classList.toggle('reading-letter',this.readLetter);
     this.panel.setAttribute('aria-labelledby',this.readLetter?'keeper-subject':'office-title');
     const close=this.panel.querySelector('.panel-close');
