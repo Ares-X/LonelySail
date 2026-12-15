@@ -187,8 +187,9 @@ const Anchorage = {
     const ashore=CampShore.active;
     if (ashore && (!CampLife.inReach() || CampLife.sample().fire.state==='out')) return;
     if (ashore && CampCooking.round) { toast('先收起烤架再休息'); return; }
+    const place=ashore ? '你会在岸边的营地醒来，船仍停在锚位。' : '你会在船上醒来，船仍停在锚位。';
     if (!await confirmAction(ashore?'在火边休息至清晨':'休息至清晨',
-      '留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
+      place+'船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
     if (ashore!==CampShore.active) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
     VoyageLog.update(true);
