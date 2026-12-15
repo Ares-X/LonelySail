@@ -104,3 +104,41 @@ test('batched sloop ranges preserve all vertex attributes and the moving hand an
   const cap = packed.attach['sloop.lanternCover'].range;
   assert.deepEqual(packed.lanternCover, [[cap.first, cap.first + cap.count]]);
 });
+
+test('moulded shell and deck have solid ends, outward winding and usable normals', async () => {
+  const {Ray,Vector3}=await import('three');
+  const {buildSloopGeometry,sloopSpecification}=await import('../src/vessels/sloop-geometry.js');
+  const {attach}=buildSloopGeometry();
+  const shell=attach['sloop.hull'].mesh,deck=attach['sloop.deck'].mesh;
+  const a=new Vector3(),b=new Vector3(),c=new Vector3(),hit=new Vector3(),normal=new Vector3();
+  const load=(mesh,i)=>{
+    a.fromArray(mesh.p,i); b.fromArray(mesh.p,i+3); c.fromArray(mesh.p,i+6);
+  };
+  for(const mesh of [shell,deck])for(let i=0;i<mesh.p.length;i+=9){
+    load(mesh,i);
+    const face=b.sub(a).cross(c.sub(a));
+    assert.ok(face.lengthSq()>0,'collapsed timber or fitting');
+    for(let j=0;j<9;j+=3){
+      normal.fromArray(mesh.n,i+j);
+      assert.ok(face.dot(normal)>0,'zero or inverted corner normal');
+    }
+  }
+
+  // Backface-cull real triangles. A ray through the bilge must hit the
+  // near transom, not escape through a gap or hit the far side of the hull.
+  function cast(mesh,origin,direction){
+    const ray=new Ray(new Vector3(...origin),new Vector3(...direction));
+    let distance=Infinity;
+    for(let i=0;i<mesh.p.length;i+=9){
+      load(mesh,i);
+      if(ray.intersectTriangle(a,b,c,true,hit)) distance=Math.min(distance,ray.origin.distanceTo(hit));
+    }
+    return distance;
+  }
+  for(const side of [-1,1]){
+    assert.ok(cast(shell,[side*2,.29,0],[-side,0,0])<2);
+    const aft=-sloopSpecification.length/2;
+    assert.ok(cast(shell,[side*.265,-.025,aft-1],[0,0,1])<1.01);
+  }
+  assert.ok(cast(deck,[.04,2,-1.5],[0,-1,0])<2);
+});
