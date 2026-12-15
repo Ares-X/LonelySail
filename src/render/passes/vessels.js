@@ -153,10 +153,6 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     }
     if (first<hullCount) draw(P,parts.hull,render,first,hullCount-first);
   }
-  if (parts.staticParts) {
-    const removed=coverOff && parts.attach[parts.partContract.lanternCover.mountId];
-    for (const part of parts.staticParts) if (part!==removed) draw(P,part.mesh,render);
-  }
   if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
@@ -173,9 +169,8 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
       ? [x + Math.sin(angle)*part.arm, y, z + (Math.cos(angle)-1)*part.arm] : part.pivot;
     const helm = M4.trs(pivot, part.axis === 'rudder' ? angle : 0, 0, part.axis === 'wheel' ? angle : 0);
     setU(P, 'uModel', M4.mul(model, helm));
-    draw(P,part.mesh,render);
+    draw(P,part.mesh,render,0,emptySeat && part.hand ? part.hand.first : part.mesh.count);
     if(part.sleeve && !emptySeat){
-      draw(P,part.hand,render);
       part.sleeve.pose(angle,helm);
       setU(P,'uModel',model);draw(P,part.sleeve,render);
     }
@@ -205,8 +200,8 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     setU(P, 'uCanvasMetres', sail.clothSize || plainCanvas);
     setU(P, 'uCanvasColor', (jib ? dye.jib : dye.cloth) || sail.color);
     setU(P, 'uClothSeed', sail.z*.91+sail.footY*.67);
-    draw(P,sail.mesh,render);
-    if (sail.mast?.mesh.spars) draw(P,sail.mast.mesh.spars,render);
+    const spars=sail.mast?.range.spars;
+    draw(P,sail.mesh,render,0,spars ? spars.first+spars.count : sail.mesh.count);
   }
   setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
   if (mastCount) setU(P,'uRigFlexTransform',[1,0,0,mastCount]);

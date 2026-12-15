@@ -78,3 +78,29 @@ test('other fleet hulls are unaffected by the sloop staticParts split', async ()
   assert.equal(junk.staticParts, undefined);
   assert.ok(junk.hull.p.length > 0);
 });
+
+test('batched sloop ranges preserve all vertex attributes and the moving hand and spars', async () => {
+  const {buildSloopGeometry, batchSloopGeometry} = await import('../src/vessels/sloop-geometry.js');
+  const raw = buildSloopGeometry();
+  const packed = batchSloopGeometry(buildSloopGeometry());
+  const check = (mesh, range, original) => {
+    assert.equal(range.count, original.count);
+    for (const key of ['p','n','c','m']) {
+      const step = key === 'm' ? 1 : 3;
+      assert.deepEqual(mesh[key].slice(range.first * step, (range.first + range.count) * step), original[key]);
+    }
+  };
+  let first = raw.hull.count;
+  for (const [i, part] of packed.staticParts.entries()) {
+    assert.equal(part.range.first, first);
+    check(packed.hull, part.range, raw.staticParts[i].mesh);
+    first += part.range.count;
+  }
+  assert.equal(first, packed.hull.count);
+  const helm = packed.helmParts[0], sail = packed.sails[0];
+  check(helm.mesh, helm.range, raw.helmParts[0].mesh);
+  check(helm.mesh, helm.hand, raw.helmParts[0].hand);
+  check(sail.mesh, sail.mast.range.spars, raw.sails[0].mast.mesh.spars);
+  const cap = packed.attach['sloop.lanternCover'].range;
+  assert.deepEqual(packed.lanternCover, [[cap.first, cap.first + cap.count]]);
+});
