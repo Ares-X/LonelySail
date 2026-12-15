@@ -1,4 +1,5 @@
-// Hand-maintained multisample ocean resolve. Frozen GLSL: 5d56a38, ocean-resolve.frag.
+// Hand-maintained ocean resolve: the sea image into the scene (multisampled, or single-sample beneath a smaller sea image).
+// Frozen GLSL: 5d56a38, ocean-resolve.frag.
 diagnostic(off, derivative_uniformity);
 struct gl_DefaultUniformBlock {
     uCamPos: vec3<f32>,
