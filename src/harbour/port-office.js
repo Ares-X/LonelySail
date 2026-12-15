@@ -213,7 +213,7 @@ const PortOffice = {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
       const mark=Freight.nextMark(cargo), station=mark.kind==='sounding';
       heading(cargo.kind==='trade'?'自购玻璃 · 在途':'在途运单','route');
-      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed)+' / 180 秒' : cargo.kind==='survey' ?
+      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed/60)+' / '+Freight.mailMinutes+' 分钟' : cargo.kind==='survey' ?
         (station?'待测深':'已记水深 '+cargo.station.depth+' 米') : '货物成色 '+Math.round(cargo.condition*100)+'%';
       const leg=from.name+' → '+(station?mark.name+' → ':'')+dest.name;
       parcel(root,cargo.kind,cargo.origin,leg+' · '+Freight.manifestKg(cargo)+' 公斤 · '+status,Freight.payment(cargo),

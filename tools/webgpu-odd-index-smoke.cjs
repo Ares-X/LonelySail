@@ -55,7 +55,6 @@ async function checkWebGPU(browser) {
       async function drawWithIndex(indexData) {
         const idx = sailQA.makeIndex(indexData);
         const tex = sailQA.makeTexture({label: 'odd-idx-test', size: [16, 16], format: 'rgba8unorm', target: true, copy: true});
-        let pixels;
         try {
           const enc = device.createCommandEncoder();
           const pass = enc.beginRenderPass({
@@ -66,15 +65,10 @@ async function checkWebGPU(browser) {
           pass.setIndexBuffer(idx.buffer, idx.format);
           if (idx.count > 0) pass.drawIndexed(idx.count);
           pass.end();
-          const read = device.createBuffer({size: 256 * 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
-          enc.copyTextureToBuffer({texture: tex.texture}, {buffer: read, bytesPerRow: 256}, [16, 16]);
           device.queue.submit([enc.finish()]);
-          await read.mapAsync(GPUMapMode.READ);
-          const mapped = new Uint8Array(read.getMappedRange());
-          pixels = new Uint8Array(16 * 16 * 4);
-          for (let y = 0; y < 16; y++) pixels.set(mapped.subarray(y * 256, y * 256 + 64), y * 64);
-          read.destroy();
-          return {format: idx.format, count: idx.count, pixels: Array.from(pixels)};
+          let read;
+          sailQA.withCommands(() => { read = sailQA.readPixels(tex); });
+          return {count: idx.count, pixels: Array.from(await read)};
         } finally {
           idx.buffer.destroy();
           tex.texture.destroy();
@@ -88,14 +82,10 @@ async function checkWebGPU(browser) {
       const oddSub = await drawWithIndex(new Uint16Array(backing.buffer, 2, 3));
       const evenSub = await drawWithIndex(new Uint16Array(backing.buffer, 2, 2)); // 2 indices (even, byteOffset=2)
 
-      // 6,897-index odd Uint16 (real black-porgy near LOD length) repeating valid triangle [0,1,2]
-      const fish6897 = new Uint16Array(6897);
-      for (let i = 0; i < 6897; i++) fish6897[i] = i % 3;
-      const oddFish = await drawWithIndex(fish6897);
-
-      const even2850 = new Uint16Array(2850);
-      for (let i = 0; i < 2850; i++) even2850[i] = i % 3;
-      const evenFish = await drawWithIndex(even2850);
+      const triangles = count => Uint16Array.from({length: count}, (_, i) => i % 3);
+      const oddFish = await drawWithIndex(triangles(6897));
+      const farFish = await drawWithIndex(triangles(2865));
+      const evenFish = await drawWithIndex(triangles(2850));
 
       const emptyU16 = await drawWithIndex(new Uint16Array(0));
 
@@ -110,12 +100,14 @@ async function checkWebGPU(browser) {
         diffOddVsRef: diff(oddU16.pixels, refU32.pixels),
         diffSubVsRef: diff(oddSub.pixels, refU32.pixels),
         diffFishVsRef: diff(oddFish.pixels, refU32.pixels),
+        diffFarVsRef: diff(farFish.pixels, refU32.pixels),
         diffEvenVsRef: diff(evenFish.pixels, refU32.pixels),
         counts: {
           oddU16: oddU16.count,
           oddSub: oddSub.count,
           evenSub: evenSub.count,
           oddFish: oddFish.count,
+          farFish: farFish.count,
           evenFish: evenFish.count,
           refU32: refU32.count,
           emptyU16: emptyU16.count
@@ -134,8 +126,9 @@ async function checkWebGPU(browser) {
     assert.equal(result.diffOddVsRef, 0, 'odd Uint16(3) pixels must match Uint32(3) reference');
     assert.equal(result.diffSubVsRef, 0, 'odd Uint16 subview pixels must match reference');
     assert.equal(result.diffFishVsRef, 0, 'odd Uint16(6897) pixels must match reference');
+    assert.equal(result.diffFarVsRef, 0, 'odd Uint16(2865) far LOD pixels must match reference');
     assert.equal(result.diffEvenVsRef, 0, 'even Uint16(2850) pixels must match reference');
-    assert.deepEqual(result.counts, {oddU16: 3, oddSub: 3, evenSub: 2, oddFish: 6897, evenFish: 2850, refU32: 3, emptyU16: 0});
+    assert.deepEqual(result.counts, {oddU16: 3, oddSub: 3, evenSub: 2, oddFish: 6897, farFish: 2865, evenFish: 2850, refU32: 3, emptyU16: 0});
     assert.equal(result.backingIntact, true);
     assert.equal(result.memDeltaBuffers, 0, 'gpuMemory buffer count must return to baseline');
     assert.equal(result.memDeltaBytes, 0, 'gpuMemory buffer bytes must return to baseline');

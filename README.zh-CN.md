@@ -1,6 +1,6 @@
 # 孤帆 · LonelySail｜开放世界 3D 帆船游戏
 
-[English](./README.md) · **简体中文** · [日本語](./README.ja.md)
+[English](./README.md) · **简体中文** · [日本語](./README.ja.md) &nbsp; [![Sponsor](https://img.shields.io/badge/Sponsor-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Ares-X)
 
 **《孤帆》（LonelySail）是一款可以在浏览器中免费游玩的 3D 航海游戏。** 驾驶帆船穿行于八片相连的海域，垂钓、送信、运送货物，或在岛上靠岸露营。你也可以循着旧海图留下的线索，寻找海上的遗迹，了解那些流传已久的异闻。
 

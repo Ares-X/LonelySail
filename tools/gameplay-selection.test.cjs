@@ -8,12 +8,16 @@ const {changedCheckPaths, pickSmokes} = require('./smoke-selection.cjs');
 
 const selector = path.resolve(__dirname, '../.github/ci/select-gameplay.cjs');
 
-function select(files, mode) {
+function selectorOutput(files, mode) {
   const result = spawnSync(process.execPath, [selector, ...(mode ? [mode] : [])], {
     input:files.map(file => file + '\0').join(''), encoding:'utf8'
   });
   assert.equal(result.status, 0, result.stderr);
-  const jobs = JSON.parse(result.stdout).include;
+  return JSON.parse(result.stdout);
+}
+
+function select(files, mode) {
+  const jobs = selectorOutput(files, mode).include;
   const labels = jobs.map(job => job.label);
   assert.equal(new Set(labels).size, labels.length, 'Each gameplay group runs at most once');
   return labels.sort();
@@ -104,6 +108,31 @@ test('only Wiki unit-test registration can narrow an otherwise shared package.js
   const withoutPrior = structuredClone(original);
   withoutPrior.scripts['check:steps'] = 'node tools/website-check.cjs && node --test tools/website-ost.test.cjs';
   assert.deepEqual(diff(withoutPrior), files, 'Removing an existing test is not registration');
+});
+
+test('only the two Golden diagnostics get a CPU check instead of unrelated browser smokes', () => {
+  for (const file of ['tools/webgpu/compare.cjs', 'tools/webgpu/golden-scenes.cjs']) {
+    assert.equal(selectorOutput([file], '--golden-tools'), true);
+    assert.deepEqual(select([file, 'docs/webgpu/golden-scenes.md']), []);
+    assert.deepEqual(pickSmokes([file]).run, []);
+  }
+  for (const file of ['docs/webgpu/golden-scenes.md', 'tools/webgpu/compare-copy.cjs', 'tools/wgsl-sources.cjs']) {
+    assert.equal(selectorOutput([file], '--golden-tools'), false);
+  }
+  assert.deepEqual(select(['tools/webgpu/compare-copy.cjs']), select([], 'main'));
+});
+
+test('Golden CPU checks add to mixed routes without taking away runtime or release coverage', () => {
+  const golden = 'tools/webgpu/golden-scenes.cjs';
+  for (const files of [['website/ost-player.js'], ['src/fishing/species.js'],
+    ['website/ost-player.js', 'src/fishing/species.js'], ['tools/minify-wgsl.cjs'],
+    ['src/unknown-new-domain/runtime.js']]) {
+    assert.equal(selectorOutput(files, '--golden-tools'), false);
+    assert.equal(selectorOutput([golden, ...files], '--golden-tools'), true);
+    assert.deepEqual(select([golden, ...files]), select(files));
+    assert.deepEqual(pickSmokes([golden, ...files]), pickSmokes(files));
+  }
+  assert.deepEqual(select([golden], 'main'), select([], 'main'));
 });
 
 test('known gameplay stays focused; shared and unknown paths always keep both independent lanes', () => {
