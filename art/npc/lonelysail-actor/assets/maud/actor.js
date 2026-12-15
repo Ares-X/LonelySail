@@ -227,7 +227,10 @@ export function drawMaud(canvas,seconds,{yaw=0,headOnly=false,grime=true,foldElb
  sleeve(p,...[[130+9*s.lean,158,-11],[160,225,12],offset(s.left,[-13,-2,-1])].map(P),'far');
  const near=rightSleeve(s),joint=foldElbow&&near.weight?{weight:near.weight,joint:P(near.joint)}:null;
  sleeve(p,...[near.shoulder,near.oldBend,near.wrist].map(P),'near',joint);
- oval(p,...P([s.center[0]+.8,deskY-.24,s.center[2]]),R+1.5,3.7,s.seated?'#3d3b2c8b':'#3e3c3051');
+ // Fade the desk contact shadow with the float's distance above the cradle.
+ const lifted=ease(rest[1]-s.center[1],0,R*.3);
+ const shadow='rgb('+(61+lifted)+' '+(59+lifted)+' '+(44+4*lifted)+' / '+(139-58*lifted)/255+')';
+ oval(p,...P([s.center[0]+.8,deskY-.24,s.center[2]]),R+1.5,3.7,shadow);
  glass(p,s,P,yaw,grime);
  netRest(p,P,true);
  fingers(p,P,s.left,true);
