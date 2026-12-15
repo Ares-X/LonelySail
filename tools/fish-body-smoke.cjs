@@ -11,7 +11,8 @@ const {qaGamePath} = require('./qa-build.cjs');
 const cases = [
   ['european-plaice', .56, 'worm'], ['japanese-flounder', .69, 'shrimp'],
   ['black-bream', .47, 'shrimp'], ['sand-whiting', .30, 'worm'],
-  ['cutlassfish', 1.12, 'shrimp'], ['sardine', .26, 'shrimp'], ['grouper', .58, 'shrimp']
+  ['cutlassfish', 1.12, 'shrimp'], ['sardine', .26, 'shrimp'], ['grouper', .58, 'shrimp'],
+  ['spear-goby', .25, 'worm']
 ];
 
 function strike([id,length,bait]) {
@@ -33,7 +34,7 @@ function lipAtDraw(frame) {
   if (f.phase !== 'fight') throw Error(f.phase);
   const caught = f.catchFish, moving = visual.whitingFrame;
   const {mouth,count} = moving?.fish === caught
-    ? {mouth:moving.model.mouth,count:moving.mesh.count} : visual.fish(caught.species,true);
+    ? {mouth:moving.model.mouth,count:moving.mesh.count} : visual.fish(caught.species,caught.species.id!=='spear-goby');
   const slot = mouth.vertices.length === 1 ? 0 : caught.visualMouthSlot;
   const start = 3 * mouth.vertices[slot], lip = mouth.positions.slice(start,start+3);
   const submitted = frame.fish.find(row => !row.mirror);
