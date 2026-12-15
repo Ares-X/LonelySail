@@ -1,5 +1,5 @@
 import {
-  BoxGeometry,BufferGeometry,Color,CylinderGeometry,DodecahedronGeometry,Euler,Float32BufferAttribute,
+  Box3,BoxGeometry,BufferGeometry,Color,CylinderGeometry,DodecahedronGeometry,Euler,Float32BufferAttribute,
   Group,Matrix3,Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3
 } from 'three';
 
@@ -45,8 +45,24 @@ export function shoreKit() {
     }
     for(const index of shape.index.array) out.indices.push(first+index);
   }
+  // The whole town shares a pair of meshes. A sphere around both the
+  // pier and the hillside reaches behind the camera even when we face out
+  // to sea. Keep contiguous ranges per building, street and dock crew.
+  const blocks=[];
+  let firstVertex=0;
+  function endBlock(actor=false) {
+    const end=solid.indices.length;
+    if(end===(blocks.at(-1)?.end??0))return;
+    const bounds=new Box3();
+    for(;firstVertex<solid.positions.length;firstVertex+=3)
+      bounds.expandByPoint(p.fromArray(solid.positions,firstVertex));
+    // Leave room for the crew's gestures and wind-blown washing.
+    bounds.expandByScalar(actor?1:.12);
+    blocks.push({bounds,end});
+  }
   // Keep V6 grain and cut coordinates local even after transforming the mesh.
   function include(root,actor=false) {
+    endBlock();
     root.updateMatrixWorld();
     root.traverse(node=>{
       if(!node.isMesh)return;
@@ -81,10 +97,14 @@ export function shoreKit() {
       }
       const index=geometry.index;
       for(let j=0;j<(index?index.count:position.count);j++)out.indices.push(first+(index?index.array[j]:j));
+      // A long jetty can straddle the view even when its far end cannot.
+      if(solid.indices.length-(blocks.at(-1)?.end??0)>=24576)endBlock(actor);
       geometry.dispose();
     });
+    endBlock(actor);
   }
   function finish(name,look) {
+    if(blocks.length)endBlock();
     const group=new Group();
     group.name=name;
     group.userData.look=look;
@@ -98,6 +118,7 @@ export function shoreKit() {
       geometry.setAttribute('surface',new Float32BufferAttribute(part.surface,4));
       geometry.setIndex(part.indices);
       const lit=part===lamps;
+      if(!lit && blocks.length)geometry.userData.shoreBlocks=blocks;
       if(!lit && look.localFirst!==undefined)look.caster=geometry;
       const material=new MeshStandardMaterial({vertexColors:true,roughness:lit?.24:.78,
         emissive:lit?0xffa54b:0,emissiveIntensity:0});
