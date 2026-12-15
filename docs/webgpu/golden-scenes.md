@@ -65,15 +65,15 @@ node tools/webgpu/golden-scenes.cjs --plan
 
 帧成本用 `node tools/webgpu/pass-cost.cjs --scenes=11,glass-lagoon,prologue-arrival`，它和本工具共享场景配置，但不把 GPU 计时附会为画面对错。动态轨迹、30 秒视频、ROI 和分设备预算继续由 #275 后续及现有 performance/smoke 工具验收，不用静态矩阵替代。
 
-## 原生动态黎明试验（等待硬件验收）
+## 在外海复拍黎明的两个时刻
 
-暂不加入默认的 17 场静态矩阵。使用同一个 13 号真实外海航线，把船钟固定在 05:48 完成暖场，然后由游戏的 Weather.jumpHour(6.4) 自己推进。仅手动设起点和目标，不逐帧重写光照。用现有 30 Hz 模拟，检查起点与第 150 个实提交（5 秒，约 06:10:30），在独立从同样种子开始的诊断上下文各拍两次。漏提交、未推进、光照与船钟不一致、两端依旧同一张图以及任何同提交像素差都不通过。绘制前已有海岸工作仍按原门处理；动态图不在中途用额外帧钳平。
+默认仍跑 17 个静态场景。下面的命令另选外海航线 13，在原生 WebGPU 下复拍 05:48 与 06:10:30。两个时刻都从同一种子开始，在 05:48 预先运行 90 帧并等待海岸准备完毕。工具核对两次起步时的机位、船位和船钟，再用游戏的 `Weather.jumpHour(6.4)` 推进时间。第一个时刻马上取样，第二个时刻按 30 Hz 模拟 5 秒，必须成功提交 150 帧。两次取样都要核对光照和船钟。
 
 ~~~sh
 node tools/webgpu/golden-scenes.cjs --plan --scenes=dawn-transition-start,dawn-transition-mid
 node tools/webgpu/golden-scenes.cjs --base=HEAD --candidate=HEAD --scenes=dawn-transition-start,dawn-transition-mid
 ~~~
 
-逐行的差异图仍是基准和候选在同一时间点的 RGBA 比较。报告另外链接同一版本从起点到结束点的时间差异图；若基准和候选是同一提交，两边共用一张图。仅 alpha 变化会在图中标绿，但不能证明可见的黎明画面发生变化；两端至少要有 RGB 差异。每个时间点两次抓取仍须 RGBA 逐字节一致，`--report-only` 不豁免这些门。
+报告逐行比较基准和候选在同一时刻的 RGBA。每个版本另有一张图比较两个时刻，基准和候选相同时共用这张图。仅 alpha 变化会标绿。两个时刻必须有 RGB 差异，每个时刻在独立浏览器上下文复拍两次的 RGBA 必须逐字节一致，`--report-only` 也保留这两项检查。
 
-后者须真实 WebGPU。仅提供两个时间点，不是完整昼夜视频，不涵盖闪电、雨灯或破浪动态。
+这两张图只验证黎明的两个时刻。完整昼夜视频、闪电、雨灯和破浪仍需分别验证。
