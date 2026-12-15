@@ -23,8 +23,8 @@ async function main() {
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
 
   try {
-    await page.goto(url + '?test&scene=01');
-    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.RT.w > 0 && sailQA.vessel?.parts, null, {timeout: 90000});
+    await page.goto(url + '?test&scene=01&seed=7');
+    await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.RT.w > 0 && sailQA.vessel?.partContract, null, {timeout: 90000});
 
     // Freeze on one deterministic frame and let async terrain tiles/scenery finish streaming.
     await page.evaluate(async () => {
@@ -76,8 +76,13 @@ async function main() {
     const partIds = ['hull', 'sail', 'rudder', 'deck', 'cabin', 'tackle'];
     assert.deepEqual(Object.keys(baselineSnap.parts), partIds);
 
+    // Capture the rendered scene itself. HUD transitions can continue while simulation is paused.
+    const shot = async () => Buffer.from(await page.evaluate(() => {
+      sailQA.render();
+      return document.querySelector('#c').toDataURL().split(',')[1];
+    }), 'base64');
     const baselineFrame = await measureFrame();
-    const baselineShot = await page.screenshot({type: 'png'});
+    const baselineShot = await shot();
     if (shotDir) {
       fs.mkdirSync(shotDir, {recursive: true});
       fs.writeFileSync(path.join(shotDir, 'sloop-baseline.png'), baselineShot);
@@ -88,6 +93,8 @@ async function main() {
       const swap = await page.evaluate(partId => sailQA.replaceVesselPart(sailQA.vessel, partId, 'placeholder'), id);
       assert.equal(swap.ok, true, `replace ${id} failed`);
       assert.equal(swap.replaced, true);
+      assert.notEqual(swap.hash, baselineSnap.parts[id].hash);
+      assert.equal(swap.triangleDelta, swap.triangles - baselineSnap.parts[id].triangles);
       for (const other of partIds) {
         if (other !== id) {
           assert.equal(swap.parts[other].hash, baselineSnap.parts[other].hash, `swapping ${id} mutated ${other} hash`);
@@ -104,7 +111,7 @@ async function main() {
       assert.deepEqual(forcesDuring.forces, baselineSnap.forces, `sailForces changed during ${id} swap`);
 
       if (shotDir && id === 'cabin') {
-        fs.writeFileSync(path.join(shotDir, 'sloop-cabin-placeholder.png'), await page.screenshot({type: 'png'}));
+        fs.writeFileSync(path.join(shotDir, 'sloop-cabin-placeholder.png'), await shot());
       }
 
       const restored = await page.evaluate(partId => sailQA.replaceVesselPart(sailQA.vessel, partId, 'default'), id);
@@ -127,26 +134,19 @@ async function main() {
     }
 
     // Verify invalid input resilience at runtime.
-    const invalid = await page.evaluate(() => sailQA.replaceVesselPart(sailQA.vessel, 'nonexistent', 'placeholder'));
-    assert.equal(invalid.ok, false);
+    for (const [id, mode] of [['nonexistent','placeholder'], ['__proto__','placeholder'], ['hull','hull-shell'], ['rudder',42]]) {
+      assert.equal(await page.evaluate(([id, mode]) => sailQA.replaceVesselPart(sailQA.vessel, id, mode).ok, [id, mode]), false);
+    }
 
     // Same-camera, same-seed screenshot after restoring all 6 parts must be byte-identical (0 pixel diff).
     const restoredFrame = await measureFrame();
     assert.equal(restoredFrame.draws, baselineFrame.draws, 'draw call count must return to baseline after restore');
-    const restoredShot = await page.screenshot({type: 'png'});
+    assert.deepEqual(await page.evaluate(() => sailQA.vesselPartSnapshot(sailQA.vessel)), baselineSnap.parts);
+    const restoredShot = await shot();
     if (shotDir) fs.writeFileSync(path.join(shotDir, 'sloop-restored.png'), restoredShot);
     assert.equal(Buffer.compare(baselineShot, restoredShot), 0, 'restored screenshot must have 0 byte/pixel diff vs baseline');
 
-    // Verify dock card independent appearance keys / per-ship tint isolation check (sloop vs junk).
-    const tintCheck = await page.evaluate(() => {
-      const dyes = sailQA.Shipyard.dyes;
-      return {
-        indigo: dyes.indigo.cloth,
-        madder: dyes.madder.cloth,
-        halted: sailQA.runtimeHalted,
-      };
-    });
-    assert.equal(tintCheck.halted, false);
+    assert.equal(await page.evaluate(() => sailQA.runtimeHalted), false);
     assert.equal(errors.length, 0, `unexpected console/page errors: ${errors.join('; ')}`);
 
     console.log('SLOOP_PART_CONTRACT_REPORT', JSON.stringify({

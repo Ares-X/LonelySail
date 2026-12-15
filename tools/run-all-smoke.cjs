@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 
 // These two review tools also exercise the game without producing a gallery.
 const reviews = new Set(['capture-scene-review.cjs', 'light-cycle-review.cjs']);
@@ -69,43 +69,56 @@ if (!Number.isSafeInteger(timeout) || timeout <= 0) {
 }
 
 const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lonely-sail-smoke-'));
-let failures = 0;
-// Wiki only needs its own build and a DOM/media browser, never the game or GPU lock.
-let gpu;
+// Wiki only needs its own build and a DOM/media browser, never the game or GPU lock. The few smokes picked for a
+// change run side by side under one hold of the lock, as release:verify runs its matrix; `npm test` runs one at a time.
+let gpu = null;
+if (changedOnly && runs.some(({name}) => name !== 'wiki-smoke.cjs')) {
+  gpu = require('./gpu-lock.cjs').acquireGpuLock('smoke:changed ' + path.basename(root));
+  execFileSync(process.execPath, [path.join(__dirname, 'build-game.cjs')], {cwd:root, stdio:'inherit'});
+}
+const heartbeat = gpu && setInterval(gpu.touch, 60000);
 
-console.log(`运行 ${runs.length} 项本地检查。`);
-for (const {name, group} of runs) {
-  if (changedOnly && name !== 'wiki-smoke.cjs' && !gpu) {
-    gpu = require('./gpu-lock.cjs').acquireGpuLock('smoke:changed ' + path.basename(root));
-    execFileSync(process.execPath, [path.join(__dirname, 'build-game.cjs')], {cwd:root, stdio:'inherit'});
-  }
-  if (gpu) gpu.touch();
+function runSmoke({name, group}) {
   const args = [path.join(__dirname, name)];
   if (reviews.has(name)) args.push('--check');
+  const label = group ? `${name} ${group}` : name;
   const log = path.join(logDir, [name, group].filter(Boolean).join('.') + '.log');
   const fd = fs.openSync(log, 'w');
   const started = Date.now();
-  process.stdout.write((group ? `${name} ${group}` : name).padEnd(38));
-  let result;
-  try {
-    // spawnSync waits for exit even after its timeout. A child may ignore SIGTERM.
-    result = spawnSync(process.execPath, args, { timeout: gpu ? Math.max(1000, Math.min(timeout, deadline - Date.now())) : timeout, killSignal:'SIGKILL', stdio: ['ignore', fd, fd],
-      env: group ? {...process.env, SMOKE_GROUP:group} : process.env });
-  } finally {
-    fs.closeSync(fd);
-  }
-  const seconds = ((Date.now() - started) / 1000).toFixed(1);
-  if (result.status === 0 && !result.error) {
-    console.log(`通过（${seconds} 秒）`);
-    fs.unlinkSync(log);
-    continue;
-  }
-  failures++;
-  const reason = result.error?.message || result.signal || `退出码 ${result.status}`;
-  console.error(`失败（${seconds} 秒，${reason}）\n${log}`);
-  console.error(fs.readFileSync(log, 'utf8').trimEnd().split('\n').slice(-25).join('\n'));
+  const limit = gpu ? Math.max(1000, Math.min(timeout, deadline - started)) : timeout;
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, args, {stdio:['ignore', fd, fd], env: group ? {...process.env, SMOKE_GROUP:group} : process.env});
+    // A child may ignore SIGTERM.
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, limit);
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      fs.closeSync(fd);
+      const seconds = ((Date.now() - started) / 1000).toFixed(1);
+      if (code === 0) {
+        console.log(`${label.padEnd(38)}通过（${seconds} 秒）`);
+        fs.unlinkSync(log);
+        return resolve(true);
+      }
+      const reason = timedOut ? 'ETIMEDOUT' : signal || `退出码 ${code}`;
+      console.log(`${label.padEnd(38)}失败（${seconds} 秒）`);
+      console.error(`${label} 失败（${seconds} 秒，${reason}）\n${log}`);
+      console.error(fs.readFileSync(log, 'utf8').trimEnd().split('\n').slice(-25).join('\n'));
+      resolve(false);
+    });
+  });
 }
 
-if (failures === 0) fs.rmdirSync(logDir);
-console.log(`通过 ${runs.length - failures} 项，失败 ${failures} 项。`);
-process.exitCode = failures ? 1 : 0;
+(async () => {
+  console.log(`运行 ${runs.length} 项本地检查。`);
+  const queue = [...runs], results = [];
+  await Promise.all(Array.from({length:changedOnly ? runs.length : 1}, async () => {
+    for (let run; (run = queue.shift());) results.push(await runSmoke(run));
+  }));
+  if (heartbeat) clearInterval(heartbeat);
+  gpu?.release();
+  const failures = results.filter(passed => !passed).length;
+  if (failures === 0) fs.rmdirSync(logDir);
+  console.log(`通过 ${runs.length - failures} 项，失败 ${failures} 项。`);
+  process.exitCode = failures ? 1 : 0;
+})();

@@ -1,6 +1,6 @@
 # LonelySail · 孤帆 — オープンワールドの 3D セーリングゲーム
 
-[English](./README.md) · [简体中文](./README.zh-CN.md) · **日本語**
+[English](./README.md) · [简体中文](./README.zh-CN.md) · **日本語** &nbsp; [![Sponsor](https://img.shields.io/badge/Sponsor-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Ares-X)
 
 **『LonelySail（孤帆）』は、ブラウザーで無料で遊べる 3D セーリングゲームです。** つながった八つの海を帆船で巡り、釣りや郵便、荷運びをしたり、島に上陸してキャンプをしたりできます。古い海図を手がかりに遺跡を探し、海辺に伝わる話をたどることもできます。
 

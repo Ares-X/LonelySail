@@ -7,14 +7,10 @@ const vesselAttributes = attributes => [...attributes, ...unset.filter(a => !att
 const vesselLayout = attributes => vertexLayout(vesselAttributes(attributes));
 const vesselMesh = (attributes, index) => makeMesh(vesselAttributes(attributes), index);
 function destroyVesselMesh(mesh) {
-  if (!mesh) return;
-  for (let i = 0; i < (mesh.buffers?.length || 0); i++) {
+  for (let i = 0; i < mesh.buffers.length; i++) {
     // Constant-attribute buffers (arrayStride === 0) are cached and shared across all vessel meshes.
-    if (mesh.layouts?.[i]?.arrayStride === 0) continue;
-    const buffer = mesh.buffers[i];
-    if (buffer?.destroy) destroyAfterSubmit(buffer);
+    if (mesh.layouts[i].arrayStride) destroyAfterSubmit(mesh.buffers[i]);
   }
-  if (mesh.index?.destroy) destroyAfterSubmit(mesh.index);
 }
 // The filtered rigging: six corners per physical span, whose three vec4 (start, end, fibre and run) step per instance.
 const rigSpanMesh = makeMesh([], null, [{loc:0, size:4}, {loc:1, size:4}, {loc:2, size:4}]);

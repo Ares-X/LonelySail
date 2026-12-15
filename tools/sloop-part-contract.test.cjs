@@ -5,7 +5,7 @@ const {test} = require('node:test');
 
 test('sloop exposes 6 independent addressable parts with stable mount IDs, bounds, orientation, and material channels', async () => {
   const {buildSloopGeometry, sloopSpecification} = await import('../src/vessels/sloop-geometry.js');
-  const {SLOOP_PART_IDS, buildPartPlaceholderGeometry, measurePartGeometry, sanitizePartOverrides} = await import('../src/vessels/part-contract.js');
+  const {SLOOP_PART_IDS, buildPartPlaceholderGeometry, measurePartGeometry} = await import('../src/vessels/part-contract.js');
 
   const built = buildSloopGeometry(sloopSpecification);
   assert.ok(built.partContract, 'sloop must publish partContract');
@@ -50,13 +50,8 @@ test('sloop exposes 6 independent addressable parts with stable mount IDs, bound
   assert.equal(built.helmParts[0].axis, 'rudder');
   assert.equal(built.helmParts[0].gain, -1);
 
-  // Corrupt or unknown part override payloads degrade safely.
-  assert.deepEqual(sanitizePartOverrides(null, built.partContract), {});
-  assert.deepEqual(sanitizePartOverrides(['bad'], built.partContract), {});
-  assert.deepEqual(
-    sanitizePartOverrides({hull: 'placeholder', unknown: 'placeholder', sail: 123, rudder: 'bogus', deck: 'default'}, built.partContract),
-    {hull: 'placeholder', deck: 'default'}
-  );
+  built.hull.appendStayTriangles();
+  assert.equal(built.partContract.hull.triangles, built.hull.p.length / 9);
 });
 
 test('other fleet hulls are unaffected by the sloop staticParts split', async () => {

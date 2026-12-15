@@ -138,7 +138,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   if(deckWet) setU(P,'uDeckWash',DeckWash.packed);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   const emptySeat=state===Boat && Activity.survival!=='aboard';
-  const replacedHull=!!parts.parts?.hull?.replaced;
+  const replacedHull=!!parts.hull.original;
   const span=replacedHull?null:emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
   const fit=Shipyard.fit(state.ship.id);

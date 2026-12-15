@@ -78,10 +78,9 @@ test('deck stations stand on the planking that is drawn beneath them', async()=>
   // The sloop's stern station stands in the sunken cockpit, 168 mm under the sheer.
   const {buildSloopGeometry}=await import('../src/vessels/sloop-geometry.js');
   const {buildJunkGeometry}=await import('../src/vessels/junk-geometry.js');
-  const {collectStaticPartGeometries}=await import('../src/vessels/part-contract.js');
   for (const build of [buildSloopGeometry,buildJunkGeometry]) {
     const built=build(), {attach}=built;
-    const geometries=collectStaticPartGeometries(built);
+    const geometries=[built.hull,...(built.staticParts || []).map(part=>part.mesh)];
     for (const station of ['bow','mast','stern']) {
       const [x,y,z]=attach[`crew.${station}.feet`].at;
       let top=-Infinity;

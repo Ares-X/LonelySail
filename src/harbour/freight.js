@@ -20,6 +20,7 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
+import { provisionsRecord } from '../storage/provisions-record.js';
 import { PortOffice } from './port-office.js';
 
 const offshoreFreightMark={id:'offshore-freight',kind:'sounding',name:'云镜海口转运标',
@@ -41,9 +42,11 @@ const Freight = {
       note:'旧海图在这里断了，几位制图师留下的水深记录也彼此矛盾。带测绘簿驶入拉莱耶外礁测深点，减速记下水深，再回港。'}
   },
   firstLightBonus:72,
+  // The ports lie 2.4 km apart across the bay (#732): half an hour on a reach, an hour beating back.
+  mailMinutes:60,
   difficulty(kind) {
     if (this.routes[kind]) return this.routes[kind].difficulty;
-    if (kind==='mail') return {level:1,tags:['涌浪 平缓','货约 180 秒急件']};
+    if (kind==='mail') return {level:1,tags:['涌浪 平缓','货约 '+this.mailMinutes+' 分钟急件']};
     if (kind==='trade') return {level:1,tags:['涌浪 平缓','货约 易碎自营']};
     return {level:1,tags:['涌浪 平缓','货约 易碎']};
   },
@@ -59,7 +62,7 @@ const Freight = {
   },
   job(kind, origin) {
     if (this.routes[kind]) return this.routes[kind];
-    if (kind==='mail') return {name:'寄往邻港的信',kg:2,note:'开船前，有人送来一封刚封好的信，请你顺路带到邻港。180 秒航行时间内送达可获得全额邮资；超时送达仍有最低邮资。'};
+    if (kind==='mail') return {name:'寄往邻港的信',kg:2,note:'开船前，有人送来一封刚封好的信，请你顺路带到邻港。'+this.mailMinutes+' 分钟航行时间内送达可获得全额邮资；超时送达仍有最低邮资。'};
     return origin==='home' ? {name:'引航灯',kg:140,note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留一箱备用灯。再遇到风雨，也好给夜里归港的船留着灯火。':'灯岬的栈桥还在等这箱灯。保住六成完好，两盏引航灯就能亮起来。'} :
       {name:'手工玻璃浮球',kg:85,note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
   },
@@ -71,7 +74,7 @@ const Freight = {
     // Ledger publishes a new snapshot after each committed load, sale or handover.
     if (this.weighedAccount !== Ledger.state) {
       const cargo=this.current();
-      this.loadedKg=FishMarket.holdKg(Ledger.state.fishMarket)+(cargo ? this.manifestKg(cargo) : 0);
+      this.loadedKg=FishMarket.holdKg(Ledger.state.fishMarket)+provisionsRecord.weightKg(Ledger.state.provisions)+(cargo ? this.manifestKg(cargo) : 0);
       this.weighedAccount=Ledger.state;
     }
     return this.loadedKg;
@@ -102,7 +105,7 @@ const Freight = {
     const route=this.routes[cargo.kind];
     if (route) return Math.round(lerp(route.minPay,route.pay,cargo.condition));
     if (cargo.kind==='trade') return this.proceeds(cargo.terms,cargo.condition).gross;
-    if (cargo.kind==='mail') return cargo.elapsed<=180 ? 36 : 20;
+    if (cargo.kind==='mail') return cargo.elapsed<=this.mailMinutes*60 ? 36 : 20;
     const base=16+Math.round(32*cargo.condition);
     const bonus=cargo.kind==='glass' && cargo.destination==='cape' && cargo.condition>=.60 && !account?.freight?.lensInstalled
       ? this.firstLightBonus : 0;
@@ -269,7 +272,7 @@ const Freight = {
       if (firstLight) words='阿岚点起引航灯。「朝栈桥看，我试两下灯。」';
       else if (saved.kind==='survey') words='制图员把水深添到雾海图上。「这页航海记录留在这里。」';
       else if (saved.kind==='offshore') words='伙计验过封条和转运记号，开始把补给抬下船。';
-      else if (saved.kind==='mail') words=live.elapsed<=180?'岸上的人接过信，当即拆开封蜡。「总算等到了。」':'收信人低头认了认封蜡，把信收进怀里。「还以为等不到了。」';
+      else if (saved.kind==='mail') words=live.elapsed<=this.mailMinutes*60?'岸上的人接过信，当即拆开封蜡。「总算等到了。」':'收信人低头认了认封蜡，把信收进怀里。「还以为等不到了。」';
       else if (trade) words=live.condition<.6?'货商拨开碎玻璃，逐件验了剩下的货。':'货商揭开草垫，招呼伙计把玻璃抬上岸。';
       else if (saved.destination==='cape') words=lit?'阿岚收好木箱。「这箱留着备用，下回起风我就放心了。」':'阿岚看了看摔裂的灯罩。「可惜，这次点不起来了。」';
       else words=live.condition<.6?'船具匠拣出完整的浮球，把碎片裹进草垫。':'船具匠托起浮球，朝船头扬了扬手。';
