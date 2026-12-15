@@ -553,6 +553,7 @@ const Fishing = {
     if (this.phase==='ready') {
       this.castPressAge=0;
     } else if (this.phase==='wait') {
+      if (this.method!=='bottom' || this.bottomState!=='short') FirstBiteLesson.emptyCast();
       if (!this.take) {
         this.reset(); FishingSound.play('lift');
         return;
@@ -904,7 +905,7 @@ const Fishing = {
     }
     if (floating) this.held=false;
     this.transition('bite',floating?'漂尖被拖进水里，扬竿！':'竿梢持续吃重，扬竿！');
-    FirstBiteLesson.committed(this.method,()=>this.take===take);
+    FirstBiteLesson.committed(this.method,()=>this.take===take,this.held);
     if (floating || depth<.22) {
       const [x,,z]=hook ?? FishingRodMotion.waterPoint();
       fishingSplash(x+Waves.originX,z+Waves.originZ,.42);
@@ -1576,6 +1577,7 @@ const Fishing = {
         if (!tooDeep && (tow || this.held || flick>0)) {
           const retreat=!tow && this.pursuit && !this.pursuit.away ? this.pursuit : null;
           if (retreat) this.dismissPursuit();
+          if (!tow) FirstBiteLesson.emptyCast();
           this.lose('拟饵已回到船边，换个角度再抛。','lift',this.bait.method==='lure');
           if (retreat) this.pursuit=retreat;
           return;
@@ -1619,7 +1621,10 @@ const Fishing = {
         this.catchFish=null;
         this.transition('retrieve',this.spookMessage);
         this.nextFeedCheck=0; this.spookedUntil=1.3;
-      } else this.lose('错过了鱼口，鱼已吐饵。');
+      } else {
+        FirstBiteLesson.emptyCast();
+        this.lose('错过了鱼口，鱼已吐饵。');
+      }
     } else if (this.phase==='fight') this.fight(dt);
     if (!pursuitAdvanced && this.phase==='bite' && this.pursuit) this.swimPursuit(dt);
     if (this.phase==='wait' || this.phase==='retrieve' || this.phase==='bite') {

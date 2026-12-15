@@ -767,6 +767,8 @@ function fishingWaterMessage() {
   }
   if (Fishing.waterGearHint) return Fishing.waterGearHint;
   if (Fishing.currentFeed?.pool.length===0) return '眼下没有鱼吃这种饵。可收竿换饵，或等鱼情转变。';
+  if (FirstBiteLesson.needsReminder) return Fishing.method==='float' ?
+    '漂尖轻点时先等，沉下去不再回浮时再扬竿。' : '竿尖轻颤时先等，持续吃重时再扬竿。';
   return Fishing.method==='float' ? '留意浮漂。' : Fishing.method==='bottom' ? '留意竿尖。' : '留意钓线与竿尖。';
 }
 
@@ -1056,7 +1058,8 @@ const FishingHUD = {
     const verbs = {ready:Fishing.held ? '松手抛竿' : '抛竿 · 可按住蓄力', cast:'出线中', wait:bottom && Fishing.bottomState==='short'?'收回换钓位':'提竿', retrieve:Fishing.troll?'吃重时扬竿':'按住收饵', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
     const catchFish = Fishing.catchFish;
     const heavy = FishingStation.heavyFight;
-    const title = landed && catchFish ? catchFish.species.name : heavy
+    const taught=phase==='bite' && !byId('fish-first-bite').hidden;
+    const title = taught ? '现在扬竿' : landed && catchFish ? catchFish.species.name : heavy
       ? (Fishing.fightClass === 'giant' ? '巨物上钩' : '大鱼走水') : titles[display];
     byId('fish-tow').hidden = !heavy;
     if (heavy) {
@@ -1120,7 +1123,7 @@ const FishingHUD = {
     // A rejected sounding is about the planned point, not a persistent cast failure.
     if (ready && Fishing.castError===soundingOnShore && Fishing.overWater(Fishing.castPoint())) Fishing.castError='';
     const castError=Fishing.castError===soundingOnShore?'测点在岸上。请把落点移到水面。':Fishing.castError;
-    const message = ready ? castError || (Fishing.pendingCast ?
+    const message = taught ? '' : ready ? castError || (Fishing.pendingCast ?
       '等待抛竿，本次落点已锁定（设定 '+Number(Fishing.pendingCast.range.toFixed(1))+' 米）。' : Fishing.measuringCast ?
       '预计落点 '+Fishing.plannedRange.toFixed(1)+' 米 · 松手送竿' : empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : Fishing.fightTensionHint || Fishing.message;
     byId('fish-message').textContent = S.clockSlowed ? message+' 帧率过低，动作暂时放慢。' : message;
@@ -1159,7 +1162,8 @@ const FishingHUD = {
     action.dataset.held = String(Fishing.held);
     if (phase==='fight') this.syncReelStatus(netBusy);
     action.querySelector('kbd').hidden=netBusy;
-    if (phase==='sound') { byId('fish-verb').textContent=FishingLead.stage==='haul'?'收铅中':'收回测铅'; action.disabled=FishingLead.stage==='haul'; }
+    if (taught) byId('fish-verb').textContent=Fishing.held?'松手扬竿':'扬竿';
+    else if (phase==='sound') { byId('fish-verb').textContent=FishingLead.stage==='haul'?'收铅中':'收回测铅'; action.disabled=FishingLead.stage==='haul'; }
     else if (netBusy) byId('fish-verb').textContent=rail.stage==='scoop' ? (handling?'沿舷量鱼':'提网回舷') : (handling?'稳鱼中':'抄网中');
     else if (phase!=='fight') byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[display];
   }
