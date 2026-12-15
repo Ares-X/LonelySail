@@ -232,21 +232,46 @@ function grasp(p,P,pt,near){
  p.save();p.translate(...P(pt));if(!near)p.scale(.92,.92);
  path(p,'M-8 -4Q-5 -8 1 -8L7 -7Q11 -6 11 -2L10 3Q9 5 6 5L2 3Q-2 5 -4 3L-8 2Z',
   ramp(p,-5,-8,4,6,near?['#c58d66','#d39c71','#aa7252','#855944']:['#a47d5b','#bd916a','#ad7956','#7f5846']),'#795540',.57);
+ gripCreases(p);
+ p.restore();
+}
+function gripCreases(p){
  for(let j=0;j<3;j++){
   const x=2+j*2.44;st(p,[[x,-4.9],[x+1.05,-1.73],[x+.75,3.36]],'#714d3ded',.66);
  }
  st(p,[[-3,-6],[0,-7],[3,-6]],'#edbd89a4',.6);
- p.restore();
 }
-function finger(p,P,s){
- const a=P(s.wrist),b=P(s.index),m=Math.hypot(b[0]-a[0],b[1]-a[1]),n=[-(b[1]-a[1])/m,(b[0]-a[0])/m];
+function reachingHand(p,P,s){
+ const a=P(s.wrist),b=P(s.index),m=Math.hypot(b[0]-a[0],b[1]-a[1]),n=[-(b[1]-a[1])/m,(b[0]-a[0])/m],open=s.release;
  const v=(p,k)=>[p[0]+n[0]*k,p[1]+n[1]*k];
- const shade=.94;
+ const spread=[v(a,-4.5),v(lerp(a,b,.35),-5.1),v(lerp(a,b,.70),-1.8),v(b,-1.34),v(b,1.32),v(lerp(a,b,.53),3.12),v(a,5.0)];
+ const highlights=()=>{
+  soft(p,[v(lerp(a,b,.62),-.81),v(lerp(a,b,.91),-.79)],'#e4b392',1.15*.94);
+  soft(p,[v(lerp(a,b,.32),2.2),v(lerp(a,b,.61),1.9)],'#80573c',.59);
+ };
+ p.save();p.globalAlpha*=open;
  soft(p,[v(a,1.8),v(lerp(a,b,.44),3),v(lerp(a,b,.69),3.8)],'#996748',5.9);
- poly(p,[v(a,-4.5),v(lerp(a,b,.35),-5.1),v(lerp(a,b,.70),-1.8),v(b,-1.34),v(b,1.32),v(lerp(a,b,.53),3.12),v(a,5.0)],
-  ramp(p,...v(a,-4.2),...v(a,5.4),['#d79b73','#bb855e','#976344']));
- soft(p,[v(lerp(a,b,.62),-.81),v(lerp(a,b,.91),-.79)],'#e4b392',1.15*shade);
- soft(p,[v(lerp(a,b,.32),2.2),v(lerp(a,b,.61),1.9)],'#80573c',.59);
+ p.restore();
+ if(open===1){
+  poly(p,spread,ramp(p,...v(a,-4.2),...v(a,5.4),['#d79b73','#bb855e','#976344']));
+  highlights();return;
+ }
+ // Open one continuous skin outline during the authored release. The
+ // wrist remains on the handle until the existing reach starts.
+ const closed=[[-8,-4],[1,-8],[7,-7],[11,-2],[10,3],[6,5],[2,3],[-4,3],[-8,2]];
+ const extended=[...spread.slice(0,6),lerp(spread[5],spread[6],.55),spread[6],lerp(spread[6],spread[0],.5)];
+ const world=([x,y])=>[a[0]+x,a[1]+y];
+ const knot=closed.map((point,i)=>q(lerp(world(point),extended[i],open)));
+ const bend=(i,xy)=>'Q'+q(lerp(world(xy),lerp(extended[i-1],extended[i],.5),open))+' '+knot[i];
+ const outline='M'+knot[0]+bend(1,[-5,-8])+'L'+knot[2]+bend(3,[11,-6])+
+  'L'+knot[4]+bend(5,[9,5])+'L'+knot[6]+bend(7,[-2,5])+'L'+knot[8]+'Z';
+ const tones=[[197,141,102],[211,156,113],[170,114,82],[133,89,68]],tip=[215,155,115],mid=[187,133,94],base=[151,99,68];
+ const tips=[tip,lerp(tip,mid,2/3),lerp(mid,base,1/3),base];
+ const from=lerp(world([-5,-8]),v(a,-4.2),open),to=lerp(world([4,6]),v(a,5.4),open);
+ const colors=tones.map((c,i)=>'rgb('+lerp(c,tips[i],open).join(' ')+')');
+ path(p,outline,ramp(p,...from,...to,colors),'rgb(121 85 64 / '+(1-open)+')',.57);
+ p.save();p.globalAlpha*=1-open;p.translate(...a);gripCreases(p);p.restore();
+ p.save();p.globalAlpha*=open;highlights();p.restore();
 }
 function neck(p,[x,y],[u,v]){
  const d='M'+q([x-19,y+23])+'L'+q([x+18,y+25])+' '+q([u+12,v+2])+' '+q([u-12,v+9])+'Z';
@@ -281,6 +306,6 @@ export function drawAbner(canvas,seconds,{yaw=0}={}){
  const nearStart=P([237+9*s.bend,151+4*s.bend,19]);
  const nearEnd=P([s.wrist[0]-5,s.wrist[1]-.7,s.wrist[2]+.7]);
  ribbon(p,nearStart,P([234+39*s.bend,199+5*s.gaze,27]),nearEnd,true);
- if(s.release>.88)finger(p,P,s);else grasp(p,P,s.wrist,true);
+ if(s.release>0)reachingHand(p,P,s);else grasp(p,P,s.wrist,true);
  p.restore();return s;
 }
