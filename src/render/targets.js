@@ -39,7 +39,11 @@ const signedSceneColor=COLOR_FORMAT==='rgba16float';
 const seaPixels=1920*1080;
 function seaImageScale(w,h,multisampled) {
   if (!multisampled && !signedSceneColor) return 1;
-  let halvings=multisampled ? 0 : 2;
+  // At the floor of automatic quality the controller can no longer shrink the
+  // main targets. Spend one fewer octave of pixel area on shading the sea;
+  // depth, hull clipping and the silhouette are resolved at the scene size.
+  const floor=RenderResolution.automatic && RenderResolution.level===4;
+  let halvings=multisampled ? 0 : floor ? 3 : 2;
   while (w*h/2**halvings>seaPixels*1.001) halvings++;
   return 2**(-halvings/2);
 }
