@@ -1,7 +1,7 @@
 import {drawEli,drawEliHead,eliSample,project,room,coat,neckcloth,table,shapedArm,fingers,duration as caseDuration,action as caseAction} from '#eli-v2';
 import {sculpt} from '#eli-sculpt';
 import {oval,path,poly,ramp,stroke} from '#actor-paint';
-import {inkSample,paperAt,paper,well,pen,duration,marks,authorScore} from './ink-pose.mjs';
+import {inkSample,inkReleaseSample,paperAt,paper,well,pen,duration,marks,authorScore} from './ink-pose.mjs';
 export {inkSample,duration,marks,authorScore,drawEli,drawEliHead};
 export const caseActor={eliSample,drawEli,duration:caseDuration,action:caseAction};
 const W=440,H=332;
@@ -71,8 +71,14 @@ function writingHand(p,grip,baseWrist){
   'Q'+qs([grip[0]+2.2,grip[1]+2.2])+' '+qs([grip[0]+5.8,grip[1]-.2])+'Q'+qs([baseWrist[0]-1,baseWrist[1]+3.5])+' '+qs([grip[0]-2.0,grip[1]+3.3])+'Z',
   '#ad8068','#624c43',.45);
 }
-export function drawEliInk(canvas,t,{yaw,inkPresent=true,scene=true}={}){
- const m=inkSample(t,{inkPresent}),focus=clock(m.t,.04,.41)*(1-clock(m.t,3.26,duration));
+export function drawEliInk(canvas,t,{inkPresent=true,...view}={}){
+ return paintInk(canvas,inkSample(t,{inkPresent}),view);
+}
+export function drawEliInkRelease(canvas,stoppedAt,elapsed,{inkPresent=true,...view}={}){
+ return paintInk(canvas,inkReleaseSample(stoppedAt,elapsed,{inkPresent}),view);
+}
+function paintInk(canvas,m,{yaw,scene=true}){
+ const focus=clock(m.t,.04,.41)*(1-clock(m.t,3.26,duration));
  const follow=clock(m.t,1.00,1.49),s=eliSample(.28+1.6*focus,{yaw:yaw??(14-19*follow)});
  s.expression.gaze=.50+.92*(1-follow);s.expression.gazeY=.85+.91*focus;
  const c=canvas.getContext('2d'),z=Math.min(canvas.width/W,canvas.height/H),[sx,sy]=s.shoulder;
@@ -81,7 +87,7 @@ export function drawEliInk(canvas,t,{yaw,inkPresent=true,scene=true}={}){
  c.translate((canvas.width-W*z)/2,(canvas.height-H*z)/2);c.scale(z,z);
  if(scene)room(c);coat(c,s);neckcloth(c,s);
  c.save();c.translate(...s.head);c.scale(.86,.86);sculpt(c,0,0,{...s.expression,lampY:146});c.restore();
- table(c);sheet(c,m.trace);bottle(c,inkPresent);
+ table(c);sheet(c,m.trace);bottle(c,m.inkPresent);
  shapedArm(c,[sx-46,sy+3],[sx-57,215],[holder[0]-3.8,holder[1]-3.5],false);
  shapedArm(c,[sx+46,sy+3],[sx+105-20*follow,192+18*follow],wrist,true);
  fingers(c,holder,'left',true);drawPen(c,m);
