@@ -295,7 +295,7 @@ async function checkPassages(browser) {
     const seen=[first.weather];
     const intro=page.locator('#departure-intro');
     const seenCopy=[await intro.textContent()];
-    const approvedCopy=["岸上的灯火渐渐远去。没有非去不可的地方，也不必急着归来。","海图上还有许多空白。趁风还在，去看看远处的海。","海图上有些地方没有名字。偶尔，归来的水手也不愿谈起它们。","远处的灯塔守着归港的船。再往外，便是你未曾见过的海。","天地辽阔，此身如舟。","群星不知我们的命运。不息之海上，仍有一盏孤灯。"];
+    const approvedCopy=["岸上的灯火渐渐远去。今夜不急着归航。","海图上还有许多空白。趁风还在，去看看远处的海。","海图上有些地方没有名字。归来的水手很少谈起那些地方。","远处的灯塔守着归港的船。再往外，便是你未曾见过的海。","天地辽阔，此身如舟。","夜色渐深，岸线已看不见了。远处还有一盏灯没有熄灭。"];
     assert.ok(approvedCopy.includes(seenCopy[0]));
     for(let i=0;i<7;i++) {
       await page.clock.fastForward(11000);
@@ -351,11 +351,23 @@ async function checkPassages(browser) {
 async function checkTempleEntry(browser) {
   const page=await browser.newPage({viewport:{width:720,height:480},offline:true});
   try {
+    // Keep the water column pending past the first playable frame, including on a fast GPU.
+    await page.addInitScript(()=>{
+      if (!navigator.gpu || location.search!=='?seed=4') return;
+      const create=GPUDevice.prototype.createRenderPipelineAsync;
+      const gate=new Promise(resolve=>{window.releaseWater=resolve;});
+      GPUDevice.prototype.createRenderPipelineAsync=function(options) {
+        const pipeline=create.call(this,options);
+        if (options.label!=='water column') return pipeline;
+        window.waterIssued=true;
+        return gate.then(()=>pipeline);
+      };
+    });
     // This departure's view holds the home berth, so its cargo is loaded and casting.
     await page.goto(game+'?seed=4');
     await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready');
     assert.ok(await page.evaluate(()=>sailQA.PR.undersea?.u.uEye && !!sailQA.PR.plankton?.u.uSite),
-      'The two underwater programs are linked before the helm is handed over');
+      'The two underwater programs have their uniforms at handover');
     // The berth's cargo casts a shadow. Leaving the berth within one frame frees its buffers, which must not
     // break the frame that is being recorded.
     await page.waitForFunction(()=>sailQA.harbourRenderer.cargoCasters>0);
@@ -366,6 +378,13 @@ async function checkTempleEntry(browser) {
     });
     assert.equal(await page.evaluate(()=>document.getElementById('err').textContent),'');
     await page.locator('#launch').click();
+    if (await page.evaluate(()=>sailQA.rendererInfo.actual==='webgpu')) {
+      assert.equal(await page.evaluate(()=>window.waterIssued),true);
+      assert.ok(await page.locator('#temple-look').isDisabled());
+      await page.keyboard.press('v');
+      assert.equal(await page.evaluate(()=>sailQA.TempleView.active),false);
+      await page.evaluate(()=>window.releaseWater());
+    }
     await page.locator('#temple-look').click();
     assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,sailQA.runtimeHalted]),[true,false]);
     await page.clock.install();
