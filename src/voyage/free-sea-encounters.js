@@ -70,7 +70,7 @@ function beginFeedingTerns(random) {
   const created=!school;
   if(created) school=makeRoamingSchool(spot[0],spot[1],random);
   const existing=Birds.list.filter(b=>b.school===school);
-  const birds=existing.length?existing:Birds.spawnHunters(school,random,62);
+  const birds=existing.length?existing:Birds.spawnHunters(school,{random,approach:62});
   if(!birds.length)return null;
   if(created) Schools.list.push(school);
   return {...absolute([school.x,school.z]),school,birds,ownedBirds:existing.length===0};
