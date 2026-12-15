@@ -172,3 +172,34 @@ test('handoff supports the actual curved bag on the tabletop and keys its grab t
  assert.deepEqual(handoffSample(0).bag.anchor,handoffSample(handoffDuration).bag.anchor);
  assert.throws(()=>handoffSample(NaN),/Finite/);
 });
+
+test('the mailbag loop only rises with the hand on it and folds before the hand leaves',async()=>{
+ const {handoffSample,bagContact,bagShape}=await import('./handoff.mjs');
+ const {grasp,replace,release}=bagContact;
+ for(const fromPostmark of [false,true]){
+  const sample=t=>handoffSample(t,{fromPostmark});
+  const touch=.94;
+  for(const t of [.55,.82,.91,touch-1e-5]) {
+   assert.equal(sample(t).bag.handleLocal[1],bagShape.foldedY);
+   assert.equal(sample(t).bag.elevation,0);
+  }
+  assert.deepEqual(sample(touch).left,sample(touch).bag.handle);
+  assert.equal(sample(grasp).bag.handleLocal[1],bagShape.raisedY);
+  assert.equal(sample(grasp).bag.elevation,0);
+  assert.equal(sample(replace).bag.handleUp,1);
+  assert.equal(sample(replace).bag.elevation,0);
+  assert.equal(sample(release).bag.handleLocal[1],bagShape.foldedY);
+  for(let i=0;i<=4580;i++){
+   const t=i/1000,s=sample(t);
+   if(s.bag.handleUp>0)assert.deepEqual(s.left,s.bag.handle);
+   if(t<touch||t>release)assert.equal(s.bag.handleUp,0);
+   if(t>=replace)assert.equal(s.bag.elevation,0);
+  }
+  for(const t of [touch,grasp,replace,release]){
+   const one=sample(t-1e-5),two=sample(t+1e-5);
+   for(const [a,b] of [[one.left,two.left],[one.bag.handle,two.bag.handle]]){
+    assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<.01);
+   }
+  }
+ }
+});
