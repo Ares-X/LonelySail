@@ -35,6 +35,7 @@ function uploadVesselGeometry(geometry) {
     geometry.p.length=geometry.n.length=geometry.c.length=solidCount*3;
     geometry.m.length=solidCount;
   }
+  if (geometry.spars) m.spars = uploadVesselGeometry(geometry.spars);
   return m;
 }
 
@@ -49,30 +50,18 @@ function uploadVessel(vessel) {
     if (part.sleeve) part.sleeve = uploadTillerSleeve(part.sleeve);
   }
   if (vessel.partContract) {
-    for (const [id, spec] of Object.entries(vessel.partContract)) {
-      const [owner, key] = partSlot(vessel, id);
-      owner[key].partHash = spec.hash;
-    }
+    for (const spec of Object.values(vessel.partContract)) vessel.attach[spec.mountId].mesh.partHash = spec.hash;
   }
   return vessel;
-}
-
-// Use the actual draw slots. The diagnostic replacement owns its original until restored.
-function partSlot(vessel, id) {
-  if (id === 'hull') return [vessel, 'hull'];
-  if (id === 'sail') return [vessel.sails[0], 'mesh'];
-  if (id === 'rudder') return [vessel.helmParts[0], 'mesh'];
-  return [vessel.staticParts.find(part => part.id === id), 'mesh'];
 }
 
 function vesselPartSnapshot(vessel) {
   if (!vessel.partContract) return null;
   const out = {};
   for (const [id, spec] of Object.entries(vessel.partContract)) {
-    const [owner, key] = partSlot(vessel, id);
-    const mesh = owner[key];
+    const {mesh} = vessel.attach[spec.mountId];
     const {mountId, materialChannel, size, orientation, pivot} = spec;
-    const triangles = mesh.count / 3;
+    const triangles = (mesh.count + (mesh.spars?.count || 0)) / 3;
     out[id] = {id, mountId, materialChannel, size, orientation, pivot, replaced: !!mesh.original,
       hash: mesh.partHash, triangles, triangleDelta: triangles - spec.triangles};
   }
@@ -83,17 +72,18 @@ function replaceVesselPart(vessel, partId, mode = 'placeholder') {
   if (!vessel.partContract) return {ok: false, reason: 'no-part-contract'};
   if (typeof partId !== 'string' || !Object.hasOwn(vessel.partContract, partId) ||
       (mode !== 'default' && mode !== 'placeholder')) return {ok: false, reason: 'invalid-part-or-mode'};
-  const [owner, key] = partSlot(vessel, partId);
-  const mesh = owner[key];
+  const spec = vessel.partContract[partId];
+  const slot = vessel.attach[spec.mountId];
+  const {mesh} = slot;
   if (mode === 'default' && mesh.original) {
-    owner[key] = mesh.original;
+    slot.mesh = mesh.original;
     destroyVesselMesh(mesh);
   } else if (mode === 'placeholder' && !mesh.original) {
-    const geometry = buildPartPlaceholderGeometry(vessel.partContract[partId]);
+    const geometry = buildPartPlaceholderGeometry(spec);
     const replacement = uploadVesselGeometry(geometry);
     replacement.partHash = measurePartGeometry(geometry).hash;
     replacement.original = mesh;
-    owner[key] = replacement;
+    slot.mesh = replacement;
   }
   const parts = vesselPartSnapshot(vessel);
   return {ok: true, ...parts[partId], parts};

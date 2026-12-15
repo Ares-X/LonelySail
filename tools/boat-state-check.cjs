@@ -46,9 +46,14 @@ test('the removable stern covers preserve emissive lantern geometry', async()=>{
   const {buildSloopGeometry}=await import('../src/vessels/sloop-geometry.js');
   const {buildJunkGeometry}=await import('../src/vessels/junk-geometry.js');
   for (const [build,litFaces] of [[buildSloopGeometry,16],[buildJunkGeometry,20]]) {
-    const {hull,lanternCover}=build();
+    const {hull,lanternCover,attach}=build();
+    if (build===buildSloopGeometry) {
+      const cap=attach['sloop.lanternCover'].mesh;
+      assert.equal(cap.m.length/3,168);
+      assert.ok(cap.m.every(material=>material!==3));
+    } else assert.ok(lanternCover.length>0);
     let previous=0;
-    for (const [start,end] of lanternCover) {
+    for (const [start,end] of lanternCover || []) {
       assert.ok(start>=previous && end>start && end<=hull.m.length);
       assert.equal(start%3,0);
       assert.equal(end%3,0);

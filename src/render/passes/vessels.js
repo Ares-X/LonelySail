@@ -138,12 +138,11 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   if(deckWet) setU(P,'uDeckWash',DeckWash.packed);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   const emptySeat=state===Boat && Activity.survival!=='aboard';
-  const replacedHull=!!parts.hull.original;
-  const span=replacedHull?null:emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
+  const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
   const fit=Shipyard.fit(state.ship.id);
-  const cover=!replacedHull && parts.lanternCover && (state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false
-    ? parts.lanternCover : null;
+  const coverOff=(state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false;
+  const cover=coverOff ? parts.lanternCover : null;
   if (!span && !cover) draw(P,parts.hull,render,0,hullCount);
   else {
     let first=0;
@@ -155,7 +154,8 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     if (first<hullCount) draw(P,parts.hull,render,first,hullCount-first);
   }
   if (parts.staticParts) {
-    for (const part of parts.staticParts) draw(P,part.mesh,render);
+    const removed=coverOff && parts.attach[parts.partContract.lanternCover.mountId];
+    for (const part of parts.staticParts) if (part!==removed) draw(P,part.mesh,render);
   }
   if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
@@ -205,6 +205,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     setU(P, 'uCanvasColor', (jib ? dye.jib : dye.cloth) || sail.color);
     setU(P, 'uClothSeed', sail.z*.91+sail.footY*.67);
     draw(P,sail.mesh,render);
+    if (sail.mast?.mesh.spars) draw(P,sail.mast.mesh.spars,render);
   }
   setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
   if (mastCount) setU(P,'uRigFlexTransform',[1,0,0,mastCount]);
