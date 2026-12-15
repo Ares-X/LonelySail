@@ -7,7 +7,7 @@ Refs [#833](https://github.com/Ares-X/LonelySail/issues/833)。这是一份供�
     npm ci
     node --test tools/cape-stage0-handoff/shelter.test.mjs
 
-用仓库锁定 Three.js 0.187.0、Node 24。测试用代码构造旧梁、三座支点、占位画布和完全合成的材质描述，不需要贴图、浏览器或 GPU。实际构建关闭/高/低三态，检查关旗不读场景、只退休六个旧对象、高档 5,240 个三角、低档确实保留原布高低边和 27 个接触采点、零图集越界并且新布只有一个 PBR owner；错误宿主不会被修改。合成测试与原港画面验收分开。此测试不是现有 check:steps 的自动项，请明确运行上面的 Node 命令。
+用仓库锁定 Three.js 0.187.0、Node 24。测试用代码构造旧梁、三座支点、占位画布和完全合成的材质描述，不需要贴图、浏览器或 GPU。实际构建关闭/高/低三态，检查关旗不读场景、只退休六个旧对象、高档 5,240 个三角、低档确实保留原布高低边和 27 个接触采点、零图集越界并且新布只有一个 PBR owner；已测试的三类错误（owner、chart、档位）均在修改宿主前拒绝；不保证任意无效宿主能事务回滚。合成测试与原港画面验收分开。此测试不是现有 check:steps 的自动项，请明确运行上面的 Node 命令。
 
 ## 下游怎么接
 
@@ -30,7 +30,7 @@ Refs [#833](https://github.com/Ares-X/LonelySail/issues/833)。这是一份供�
 - OFF：selected=false，什么也不读，保持现有宿主；历史 URL 省掉 left-shop-structure 或显式设为 off，再重载。
 - HIGH：detail 为 high；原套查验 URL 设 left-shop-structure=rebated-r80。
 - LOW：detail 为 low-physical-curvature；历史 URL 设 left-shop-structure=rebated-r80-low。
-- ON 只接受指定原左铺与原 chart 归属，不把原对象下标当跨镇 ID。现有已测 URL 保持 left-shop-awning=v3-closed-cloth。木棚模块不取灯、天气、海面和窗，也不写地理；未来若跨镇，需要下游先提供本地米制支撑适配。
+- ON 只接受指定原左铺与原 chart 归属。宿主须先提供 board.groups、board.rest（Map）、board.proof（含 originalArea、conservedArea、supportTriangles 三个可写对象）。例如缺 board.proof 可能在旧物件已有变更后报错；重建该诊断场景，不假定自动回滚。接入前的通用字段预检留给 Codex，不把原对象下标当跨镇 ID。现有已测 URL 保持 left-shop-awning=v3-closed-cloth。木棚模块不取灯、天气、海面和窗，也不写地理；未来若跨镇，需要下游先提供本地米制支撑适配。
 - 来源为本项目任务期间编写的原始诊断源（R79/R80/R81/R82，R87 提取、无第三方代码或素材副本）；合成夹具在本草稿新写。底景用到的 World Kit 不随本稿分发；其上游 [MIT 代码](https://github.com/iamnbutler/world-kit/blob/faab4cb65c8bc8b1ec8bf433990687529bd4990f/LICENSE) 与 [限定目录资产许可](https://github.com/iamnbutler/world-kit/blob/faab4cb65c8bc8b1ec8bf433990687529bd4990f/LICENSE-ASSETS) 不代替项目原图材质的授权。
 
 ## 正式素材与受控原生复跑
