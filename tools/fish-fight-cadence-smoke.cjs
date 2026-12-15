@@ -74,6 +74,15 @@ async function replay(browser, hz, stall, tactic, netTick) {
       const started=performance.now();
       const fightStartLine=f.lineOut;
       let slipped=0, wound=0;
+      let warning=null, pulses=0, firstPulse=null, warningStart=null, sag=0, bend=0;
+      const play=sailQA.FishingSound.play;
+      sailQA.FishingSound.play=function(event,...args) {
+        if (event==='taut' || event==='slack') {
+          pulses++;
+          firstPulse ??= tick/120;
+        }
+        return play.call(this,event,...args);
+      };
       const update=f.fight;
       f.fight=function(dt) {
         update.call(this,dt);
@@ -106,6 +115,13 @@ async function replay(browser, hz, stall, tactic, netTick) {
           const ticks=stall && tick===60?30:increment;
           sailQA.advanceFrame(ticks/120);
           tick+=ticks;
+          if (f.phase==='fight' && warning!==f.lineWarning) {
+            warning=f.lineWarning; warningStart=tick/120;
+          }
+          if (warning) {
+            const rod=sailQA.FishingRodMotion;
+            sag=Math.max(sag,rod.sag); bend=Math.max(bend,-rod.bend.x);
+          }
           if (tick<=360 && tick%60===0)
             samples.push({seconds:tick/120,line:f.lineOut,tension:f.tension,stamina:f.stamina});
           if (![f.lineOut,f.stamina,f.tension].every(Number.isFinite) || f.lineOut<0 || f.stamina<0)
@@ -115,9 +131,9 @@ async function replay(browser, hz, stall, tactic, netTick) {
         if (f.phase!=='fight') {
           for(let i=0;i<3;i++) {key('KeyN',true); key('KeyN',false); sailQA.advanceFrame(1/60);}
         }
-      } finally {performance.now=workClock; f.newRun=nextRun; f.fight=update;}
+      } finally {performance.now=workClock; f.newRun=nextRun; f.fight=update; sailQA.FishingSound.play=play;}
       sailQA.render();
-      return {hz,stall,tactic,missed,netTick,id,kg,before,samples,slipped,wound,startLine:fightStartLine,endLine:f.lineOut,
+      return {warning,warningStart,sag,bend,firstPulse,pulses,hz,stall,tactic,missed,netTick,id,kg,before,samples,slipped,wound,startLine:fightStartLine,endLine:f.lineOut,
         elapsed:tick/120,simulated:sailQA.S.simT-start-(f.phase==='fight'?0:.05),
         phase:f.phase,message:f.message,bundle:document.querySelector('script[data-game]')?.dataset.game || 'offline'};
     },{hz,stall,tactic,netTick});
@@ -155,7 +171,12 @@ async function main() {
           assert.ok(r.slipped>.4 && r.wound>.3,label+' clutch and reel both work');
         } else {
           assert.equal(r.phase,'lost',label);
-          assert.match(r.message,tactic==='overload'?/线绷断/:/线松.*脱钩/,label);
+          assert.equal(r.warning,tactic==='overload'?'taut':'slack',label);
+          assert.ok(r.elapsed-r.warningStart>=1 && r.pulses>=3 && r.elapsed-r.firstPulse>=1,label+' one second of visible and audible warning');
+          assert.ok(tactic==='overload'?r.bend>.7:r.sag>.15,label+' bent rod or slack line');
+          console.log(label,r.warning,(r.elapsed-r.warningStart).toFixed(3)+' s',r.pulses+' pulses');
+          if (tactic==='overload') assert.match(r.message,/线绷断/,label);
+          else assert.equal(r.message,'钓线张力不足，鱼甩头脱钩了。',label);
         }
         runs.push(r);
       }

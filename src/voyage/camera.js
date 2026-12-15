@@ -13,6 +13,7 @@ import { UI, TempleView, FogVoyage, Cabin, CampShore, MailRelay, OffshoreMail, V
 
 /* ---------- camera ---------- */
 const Cam = {
+  shoreTime:null,
   encounter: fromRlyeh, mode: 0, yawOff: 0.45, yawRest: 0.45, pitch: 0.1, dist: 16, idle: 10, pos: [0, 4, -15], tgt: [0, 2, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 52 * Math.PI / 180, ty: 0, cin: 0, first: true,
   helmFollow: 0, glanceUntil:0, lensScale:1,
   glanceAtCompanion(subject='fog') {

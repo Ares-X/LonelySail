@@ -53,7 +53,7 @@ test('moving a chart anchor moves only its dependants, not the world datum',()=>
     const capeFamily=new Set(['charted-lighthouse','cape','charted-arch','sunken-temple']);
     for (const {id} of places) {
       const p=before.get(id);
-      const [dx,dz]=capeFamily.has(id)?[13,-7]:id==='home'?[-9,5]:[0,0];
+      const [dx,dz]=capeFamily.has(id)?[13,-7]:id==='home'||id==='charted-setsail'?[-9,5]:[0,0];
       assert.deepEqual(placePoint(id),{x:p.x+dx,z:p.z+dz},id);
     }
     assert.deepEqual(worldDatum,{x:-275712,z:54016,width:76800,pole:19200});

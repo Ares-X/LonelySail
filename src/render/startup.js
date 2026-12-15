@@ -48,6 +48,7 @@ function startupPipelines(multisampled) {
     ...(multisampled && PR.oceanDepth ? [[PR.oceanDepth,scene,sea,State.depthOnly]] : []), [PR.ocean,scene,sea,State.opaque],
     [PR.oceanResolve,sceneSamples,sea,State.opaque], [PR.sky,sceneSamples,fullscreen,State.behind], [PR.sky,image,fullscreen,State.overlay], [PR.skyUpsample,sceneSamples,fullscreen,State.behind], [PR.sky,sceneSamples,fullscreen,State.skySharp],
     [PR.reflection,image,fullscreen,State.overlay], [PR.bright,image,fullscreen,State.overlay], [PR.down,image,fullscreen,State.overlay],
+    [PR.portGlow,image,fullscreen,State.overlay], [PR.portPaint,canvasTarget,fullscreen,State.overlay],
     [PR.up,image,fullscreen,State.additive], [PR.comp,canvasTarget,fullscreen,State.overlay],
     ...vessels.map(mesh=>[PR.boat,sceneSamples,mesh,State.opaque]),
     ...[...vessels,rig].map(mesh=>[PR.shadow,shadow,mesh,State.caster]),
@@ -58,10 +59,11 @@ function startupPipelines(multisampled) {
     [PR.lightning,sceneSamples,stripQuad,State.lightning], [PR.lightning,scene,stripQuad,State.blended],
     // The sea mist and camp fire: their own targets, and the composite onto the colour of the resolved scene.
     [PR.pineShadow,targetFormat(['rgba8unorm']),fullscreen,State.overlay], [PR.mist,image,fullscreen,State.overlay],
+    [PR.shoreMist,image,fullscreen,State.blended],
     [PR.mistUp,image,fullscreen,State.blended], [PR.lanternFog,image,fullscreen,State.additive], [PR.campFlame,image,fullscreen,State.overlay], [PR.campFire,image,fullscreen,State.blended],
     // The particles drawn after a mist or fire has resolved the scene go on the single-sample target; the low tier draws them there always.
     [PR.pts,scene,sprayPointMesh,State.blended],
-    [PR.rain,scene,stripQuad,State.blended], [PR.bowSheets,scene,bowSheetMesh,State.blended], [PR.overBow,scene,fullscreen,State.blended],
+    [PR.shoreRain,scene,stripQuad,State.blended], [PR.rain,scene,stripQuad,State.blended], [PR.bowSheets,scene,bowSheetMesh,State.blended], [PR.overBow,scene,fullscreen,State.blended],
     [PR.glow,scene,fullscreen,State.additiveTested],
     // Wave lips and the sea spray: in the scene pass, and the spray also after a resolve.
     [PR.breakerLips,sceneSamples,lip,State.blended],

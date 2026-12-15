@@ -140,6 +140,14 @@ function buildWorldLand() {
     group(side>0?'north-ice':'south-ice',side>0?'北冕冰原':'南冠极陆',
       '厚实的极地冰架横在海尽头，冰岬间能避风，没法再往里开。','ice',rows);
   }
+  // The harbour owns the chart label and navigation target. Its south bank
+  // is surveyed land, not a second destination at the same port.
+  const shore=placePoint('charted-setsail');
+  const town=islandAt('setsail','起航港岸','渔市倚着石砌岸墙，两条小巷通往坡顶墓园。',shore.x,shore.z,1,160,38,816);
+  town.a=[.04,.03,.02,.015];
+  town.bedrock=coastalBedrock.sandstone;
+  town.labelLand=false;
+  parts.push(town);
   return parts;
 }
 

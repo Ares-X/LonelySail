@@ -17,6 +17,7 @@ import {
 import { fishingBaits, fishingSpecies } from './species.js';
 import { Fishing, specimenVisualSeed } from './angling.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
+import { buildFlatfishSurface, flatfishInk, landedFlatfishProfiles } from './landed-flatfish-visual.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
 import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
 import { S } from '../voyage/state.js';
@@ -36,7 +37,9 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   if (!w || !h) return;
   const key=[fish.id,unlocked,w,h,visualSeed].join('/');
   if (canvas.dataset.plate===key) return;
-  const mesh=FishingVisual.buildFish(fish), pos=mesh.p, pattern=FishingVisual.skinPattern(fish);
+  const flat=unlocked && Object.hasOwn(landedFlatfishProfiles,fish.id);
+  const mesh=flat ? buildFlatfishSurface(fish.id,true) : FishingVisual.buildFish(fish);
+  const {p:pos,index}=mesh, pattern=FishingVisual.skinPattern(fish), chartRGB=[0,0,0];
   const marking=FishingVisual.skinMarking(visualSeed);
   const xyz=new Float32Array(pos.length), tone=new Float32Array(pos.length);
   const tilt=fish.shape==='flatfish'?1.40:fish.shape==='eel'?.96:fish.shape==='flying'?.54:.19;
@@ -51,7 +54,8 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
     x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);
     const nx=mesh.n[i], ny=mesh.n[i+1], nz=mesh.n[i+2];
     const light=.78+.29*Math.abs(.70*nx+.63*ny+.32*nz);
-    for(let c=0;c<3;c++) tone[i+c]=Math.pow(Math.min(1,mesh.c[i+c]*light),1/2.2)*255;
+    if (flat && mesh.m[i/3]>=11) tone[i]=light*mesh.c[i+2];
+    else for(let c=0;c<3;c++) tone[i+c]=Math.pow(Math.min(1,mesh.c[i+c]*light),1/2.2)*255;
   }
   const scale=Math.min(w*.91/(x1-x0),h*.84/(y1-y0));
   for(let i=0;i<xyz.length;i+=3) {
@@ -60,8 +64,12 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   canvas.width=w;canvas.height=h;
   const ctx=canvas.getContext('2d'), img=ctx.createImageData(w,h), rgba=img.data;
   const depth=new Float32Array(w*h).fill(-Infinity);
-  for(let i=0;i<xyz.length;i+=9) {
-    const ax=xyz[i],ay=xyz[i+1],bx=xyz[i+3],by=xyz[i+4],cx=xyz[i+6],cy=xyz[i+7];
+  const entries=index ? index.length : xyz.length/3;
+  for(let face=0;face<entries;face+=3) {
+    const i=3*(index ? index[face] : face);
+    const j=3*(index ? index[face+1] : face+1);
+    const k=3*(index ? index[face+2] : face+2);
+    const ax=xyz[i],ay=xyz[i+1],bx=xyz[j],by=xyz[j+1],cx=xyz[k],cy=xyz[k+1];
     const dx1=bx-ax,dy1=by-ay,dx2=cx-ax,dy2=cy-ay,det=dx1*dy2-dy1*dx2;
     if (Math.abs(det)<.00001) continue;
     const left=Math.max(0,Math.floor(Math.min(ax,bx,cx))),right=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx)));
@@ -70,11 +78,18 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
     for(let y=top;y<=bottom;y++) for(let x=left;x<=right;x++) {
       const u=((x+.5-ax)*dy2-(y+.5-ay)*dx2)/det, v=(dx1*(y+.5-ay)-dy1*(x+.5-ax))/det, a=1-u-v;
       if (Math.min(a,u,v)<-.00001) continue;
-      const idx=y*w+x, out=4*idx, near=a*xyz[i+2]+u*xyz[i+5]+v*xyz[i+8];
+      const idx=y*w+x, out=4*idx, near=a*xyz[i+2]+u*xyz[j+2]+v*xyz[k+2];
       if (near<=depth[idx]) continue;
       depth[idx]=near;rgba[out+3]=255;
       if (!unlocked) continue;
-      const bodyZ=a*pos[i+2]+u*pos[i+5]+v*pos[i+8], z=bodyZ+marking[0], fy=a*pos[i+1]+u*pos[i+4]+v*pos[i+7];
+      if(flat && (mat===11 || mat===12)) {
+        const col=mesh.c;
+        flatfishInk(a*col[i]+u*col[j]+v*col[k],a*col[i+1]+u*col[j+1]+v*col[k+1],1/scale,mat===11,chartRGB);
+        const light=a*tone[i]+u*tone[j]+v*tone[k];
+        for(let c=0;c<3;c++)rgba[out+c]=Math.pow(chartRGB[c]*light,1/2.2)*255;
+        continue;
+      }
+      const bodyZ=a*pos[i+2]+u*pos[j+2]+v*pos[k+2], z=bodyZ+marking[0], fy=a*pos[i+1]+u*pos[j+1]+v*pos[k+1];
       let wash=1;
       if (mat===1) {
         const flank=smooth(-.32,-.20,z)*(1-smooth(.23,.33,z));
@@ -84,7 +99,7 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
           const bars=smooth(-.26,.65,Math.sin(phase));
           wash-=bars*(pattern===13?.72*(1-smooth(.28,.47,Math.abs(z-.04))):.36*flank*(pattern===7?1:smooth(-.035,.055,fy)));
         } else if(pattern===9) {
-          const sx=a*pos[i]+u*pos[i+3]+v*pos[i+6];
+          const sx=a*pos[i]+u*pos[j]+v*pos[k];
           wash=.82+.30*smooth(-.5,.8,Math.sin(57*sx+15*z+Math.sin(39*z))*Math.sin(78*z-22*sx));
         } else if(pattern===3 || pattern===4 || pattern===6) {
           const row=Math.floor(fy*47), col=Math.floor(z*40+row*.44);
@@ -105,13 +120,13 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
       if ((mat===1 || mat===8) && marking[3]>0) {
         const qx=(bodyZ-marking[1])/marking[3];
         if (qx>=-1 && qx<2.2) {
-          const height=pattern===9?a*pos[i]+u*pos[i+3]+v*pos[i+6]:fy;
+          const height=pattern===9?a*pos[i]+u*pos[j]+v*pos[k]:fy;
           const qy=(height-marking[2])/(.22*marking[3])+qx*(.35+marking[0]*21);
           const flecks=Math.max(1-smooth(.40,1,qx*qx+qy*qy),.76*(1-smooth(.08,.64,(qx-1.36)**2+(qy-.75)**2)));
           wash*=Math.pow(1-.43*flecks*(pattern===9?smooth(0,.02,fy):1),1/2.2);
         }
       }
-      for(let c=0;c<3;c++) rgba[out+c]=(a*tone[i+c]+u*tone[i+3+c]+v*tone[i+6+c])*wash;
+      for(let c=0;c<3;c++) rgba[out+c]=(a*tone[i+c]+u*tone[j+c]+v*tone[k+c])*wash;
     }
   }
   // On paper leave a fine continuous key line. Cross-hatching is anchored to
@@ -187,7 +202,7 @@ const FishGuide = {
       const choice=this.preparation(this.selected);
       if (!choice) return;
       Fishing.setMethod(choice.method);
-      Fishing.baitId=choice.bait.id; Fishing.castError='';
+      Fishing.chooseBait(choice.bait.id); Fishing.castError='';
       FishingHUD.closeBook(); FishingHUD.update(0);
     };
     byId('fish-mark-ground').onclick=()=>{
@@ -298,7 +313,7 @@ const FishGuide = {
     const kept=Fishing.species.filter(f=>{
       const found=!!Fishing.records[f.id];
       return (!ground || f.grounds[ground]) && (!rarity || f.rarity===rarity) && f.name.includes(query) &&
-        (!status || (status==='caught')===found) && (!now || (!empty && openAt(f,ground)));
+        (!status || (status==='caught')===found) && (!now || (!empty && openAt(f,ground) && !Fishing.wideHookBlocks(f,f.length[1])));
     });
     const caught=kept.filter(f=>Fishing.records[f.id]), missing=kept.filter(f=>!Fishing.records[f.id]);
     const fish=kept.includes(this.selected) ? this.selected :
@@ -406,9 +421,8 @@ const FishGuide = {
     },'image/png');
   },
   suggestBait(fish) {
-    const options=fish.food.map(id=>Fishing.baits.find(b=>b.id===id));
-    const stocked=b=>b.method==='lure' || Ledger.state?.fishMarket.bait[b.id]>0;
-    return options.find(b=>b===Fishing.bait && stocked(b)) || options.find(b=>Fishing.baitFits(b,Fishing.method) && stocked(b)) || options.find(stocked);
+    const options=fish.food.map(id=>Fishing.baits.find(b=>b.id===id)).filter(b=>Fishing.baitInStock(b));
+    return options.find(b=>b===Fishing.bait) || options.find(b=>Fishing.baitFits(b,Fishing.method)) || options[0];
   },
   preparation(fish) {
     if (!fish || Activity.fishing!=='ready' || Fishing.pendingCast) return null;
@@ -423,7 +437,7 @@ const FishGuide = {
     }
     if (fish.substrate && Fishing.method!=='bottom') {
       const natural=Fishing.baitFits(bait,'bottom') ? bait : Fishing.baits.find(b=>fish.food.includes(b.id) &&
-        Fishing.baitFits(b,'bottom') && Ledger.state?.fishMarket.bait[b.id]>0);
+        Fishing.baitFits(b,'bottom') && Fishing.baitInStock(b));
       if (natural) return {bait:natural,method:'bottom',label:'用'+natural.name+'沉底钓'};
     }
     return null;
@@ -448,8 +462,8 @@ const FishGuide = {
     const take=fishBehaviourNotes[n.takeKind]?.takeName;
     const response={'clear-cover':'反向侧牵，把鱼带离了礁坡','low-jump':'压低竿尖，接住了跃回水里的鱼','gather-slack':'鱼折回时收住了松线'}[n.response];
     const actions=[take && Number.isFinite(n.strikeDelay) ? take+'，吃牢后 '+n.strikeDelay.toFixed(1)+' 秒扬竿' : take,
-      response,Number.isFinite(n.tow) && n.tow>=1 ? '鱼拖船走了 '+n.tow+' 米' : ''].filter(Boolean);
-    const method={float:'浮漂',lure:'路亚',bottom:'沉底钓'}[n.method];
+      response,Number.isFinite(n.tow) && n.tow>=1 ? '遛鱼位移记录 '+n.tow+' 米' : ''].filter(Boolean);
+    const method=n.trolling?'拖钓':{float:'浮漂',lure:'路亚',bottom:'沉底钓'}[n.method];
     const sinker=n.method==='bottom' && Number.isFinite(n.sinkerGrams)?'、'+n.sinkerGrams+' 克铅坠':'';
     const bed=n.method==='bottom' && ['rock','sand','silt'].includes(n.bedKind)?'，'+fishingBedNames[n.bedKind]:'';
     return fishingGrounds[n.ground].name+'，船钟 '+shipClock(n.hour)+'，'+fishingWeathers[n.weather]+'。'+
@@ -506,10 +520,14 @@ const FishGuide = {
       const goal=this.targetWeight ? '超过 '+FishingHUD.weight(this.targetWeight) : '钓起第一尾';
       add('追钓目标',place+' · '+goal+(this.goalMet?' · 已达成':''));
     }
+    const choice=this.preparation(f);
+    if (Activity.fishing==='ready' && Fishing.wideHookBlocks(f,f.length[1],choice?.method ?? Fishing.method)) {
+      add(Fishing.usesWideHook()?'当前鱼钩':'改用真饵后','这种鱼的大个体也吞不下宽门钩。想钓它，请在钓具里换成标准钩。');
+    }
     facts.replaceChildren(rows);
     const track=byId('fish-track'); track.textContent=pinned?'取消追钓':this.bestFor(f,filter)?'挑战最重纪录':'追第一尾'; track.setAttribute('aria-pressed',String(pinned));
     byId('fish-repeat').hidden=!pinned || !this.goalMet;
-    const choice=this.preparation(f), prepare=byId('fish-prepare');
+    const prepare=byId('fish-prepare');
     prepare.hidden=!choice;
     if (choice) {
       prepare.textContent=choice.label;
@@ -546,6 +564,8 @@ const FishGuide = {
       const bait=this.suggestBait(fish);
       return bait?'换用'+bait.name:'回港补充'+Fishing.baits.find(b=>b.id===fish.food[0]).name;
     }
+    const hookWarning=Fishing.wideHookBlocks(fish,fish.length[1],Fishing.method)
+      ? (Activity.fishing==='ready'?'宽门钩太大，先换标准钩':'宽门钩太大，下一竿换标准钩') : '';
     if (Fishing.method==='bottom') {
       if (!fish.substrate) return lureSpecies.has(fish) ? '这条鱼在水层里截食，可改用浮漂或路亚' :
         '可改用浮漂，把钩饵悬在图鉴所列的觅食水层';
@@ -563,10 +583,10 @@ const FishGuide = {
         if (Fishing.bottomState==='short') return '余线已尽，收回换个浅钓位';
         if (Fishing.bottomState==='sinking') return '铅坠还在下沉，等线停下来';
       }
-      return bed.kind===fish.substrate?'鱼口已开，钩饵落稳后看竿尖吃重':
+      return bed.kind===fish.substrate?(hookWarning || '鱼口已开，钩饵落稳后看竿尖吃重'):
         (aiming?'附近上回测到':'这里是')+fishingBedNames[bed.kind]+'，它更常在'+fishingBedNames[fish.substrate]+'找食';
     }
-    return '渔人线索：'+fish.habitat+'。';
+    return hookWarning || '渔人线索：'+fish.habitat+'。';
   },
   updateNote(phase,here,conditions,spot) {
     const d=Fishing.discovery, line=byId('fish-target-note');
@@ -593,7 +613,7 @@ const leadMarkDistance=(a,b)=>Math.hypot(Globe.dx(a.x-b.x),a.z-b.z);
 // afresh from the rail, so a saved sounding denotes a place, not an aim angle.
 const soundingOnShore=Symbol('sounding-on-shore');
 const FishingLead={
-  stage:null, marks:[], depth:0, elapsed:0,
+  stage:null, marks:[], depth:0, elapsed:0, retainedMark:null,
   get progress() { return clamp(this.elapsed/this.duration,0,1); },
   get winding() {
     // Match the eased haul path: the handle gathers speed and slows as the lead reaches the tip.
@@ -617,7 +637,7 @@ const FishingLead={
     if (f.phase!=='ready' || f.pendingCast || f.held) return;
     const mark=f.castPoint();
     if (!f.overWater(mark)) { f.castError=soundingOnShore; FishingHUD.update(0); return; }
-    this.mark=mark; this.depth=0; this.measured=false; this.bedY=null; this.sample=null;
+    this.mark=mark; this.depth=0; this.measured=false; this.bedY=null; this.sample=null; this.retainedMark=null;
     this.chartBedY=Islands.chartDepth(mark.x,mark.z);
     f.castError=''; f.angle=FishingStation.bearing; f.target={...mark}; f.distance=f.plannedRange;
     this.beginStage('cast',.84);
@@ -671,10 +691,16 @@ const FishingLead={
       this.dropY=this.leadY(surface);
       if (this.depth<Math.min(bed.depth,reach)) return;
       const sounded={...this.mark,depth:this.depth,kind:Fishing.canReachBed(this.mark,bed,reach)?bed.kind:'deep'};
-      const old=this.marks.find(mark=>leadMarkDistance(mark,sounded)<leadMarkRadius);
-      if (old) this.marks.splice(this.marks.indexOf(old),1);
-      this.marks.unshift(sounded); if (this.marks.length>8) this.marks.pop();
-      this.measured=true;
+      const old=this.readingAt(sounded);
+      // A shorter, inconclusive sounding cannot replace a known bed at the same point.
+      const shorter=old && old.kind!=='deep' && sounded.kind==='deep' && sounded.depth<old.depth &&
+        leadMarkDistance(old,sounded)===0;
+      if (shorter) this.retainedMark=old;
+      else {
+        if (old) this.marks.splice(this.marks.indexOf(old),1);
+        this.marks.unshift(sounded); if (this.marks.length>8) this.marks.pop();
+        this.measured=true;
+      }
       if (sounded.kind!=='deep') {
         this.bedY=surface-sounded.depth;
         FishingSound.play('lead-seat');
@@ -691,6 +717,7 @@ const FishingLead={
     }
   },
   aimAt(mark) {
+    if (Fishing.trollSelected) return null; // The line goes astern rather than to a saved bearing.
     const origin=FishingStation.origin, dx=Globe.dx(mark.x-origin.x), dz=mark.z-origin.z;
     const range=Math.hypot(dx,dz);
     if (range<4.5 || range>Fishing.rod.range+.5) return null;
@@ -702,7 +729,7 @@ const FishingLead={
       course+=angWrap(bearing-Math.atan2(p.x-origin.x,p.z-origin.z));
     }
     const aim=angWrap(neutral-course);
-    if (Math.abs(aim)>1.08) return null;
+    if (Math.abs(aim)>FishingStation.aimLimit) return null;
     return {aim,range:Math.round(range)};
   },
   fillMarks() {
@@ -745,7 +772,8 @@ function fishingWaterMessage() {
 
 const FishingHUD = {
   phase: 'off', timer: 0, pointer: null, sideKeys:new Set(),
-  get canAdjustReelSpeed() { return fishingDisplayPhase(Activity.fishing)==='retrieve'; },
+  reelDistance:'', assistWasSlipping:false, outsideDrag:null,
+  get canAdjustReelSpeed() { return !Fishing.troll && fishingDisplayPhase(Activity.fishing)==='retrieve'; },
   sideKey(code,down) {
     if (down) this.sideKeys.add(code); else this.sideKeys.delete(code);
     Fishing.sideTarget=Number(this.sideKeys.has('KeyD'))-Number(this.sideKeys.has('KeyA'));
@@ -753,7 +781,9 @@ const FishingHUD = {
   init() {
     const action = byId('fish-action'), book = byId('fish-book');
     FishGuide.init();
-    FirstBiteLesson.init(toggleFishing);
+    FirstBiteLesson.init(toggleFishing,()=>{
+      if (book.open && !byId('fish-fitting').hidden) this.fillKit();
+    });
     byId('fish-sound').onclick=()=>FishingLead.start();
     byId('fish-sound-marks').onchange=e=>{
       const mark=FishingLead.marks[Number(e.target.value)];
@@ -769,25 +799,50 @@ const FishingHUD = {
     byId('fish-speed').onclick = () => {
       Fishing.reelGear=(Fishing.reelGear+1)%3; action.focus({preventScroll:true}); this.update(0);
     };
-    byId('fish-twitch').onclick = () => { Fishing.twitch(); action.focus({preventScroll:true}); this.update(0); };
+    const twitch=byId('fish-twitch'), controls=twitch.parentElement;
+    const twitchRod=()=>{ Fishing.twitch(); action.focus({preventScroll:true}); this.update(0); };
+    twitch.onclick=twitchRod;
+    let twitchTap=null;
+    const moved=(e,tap)=>Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10;
+    twitch.onpointerdown=e=>{
+      if (e.pointerType!=='touch' || e.isPrimary || e.button!==0 || twitchTap || this.pointer===null ||
+          !Fishing.held || !Fishing.canTwitch) return;
+      e.preventDefault();
+      // Capturing on the non-button wrapper also targets any synthesized click there.
+      controls.setPointerCapture(e.pointerId);
+      twitchTap={id:e.pointerId,reel:this.pointer,phase:Activity.fishing,target:Fishing.target,x:e.clientX,y:e.clientY};
+    };
+    controls.addEventListener('pointermove',e=>{
+      if (e.pointerId===twitchTap?.id && moved(e,twitchTap)) twitchTap.cancelled=true;
+    });
+    for (const name of ['pointerup','pointercancel','lostpointercapture']) controls.addEventListener(name,e=>{
+      const tap=twitchTap;
+      if (e.pointerId===tap?.reel) tap.cancelled=true;
+      if (e.pointerId!==tap?.id) return;
+      twitchTap=null;
+      if (name==='pointerup' && !tap.cancelled && !moved(e,tap) && this.pointer===tap.reel &&
+          Fishing.held && Fishing.canTwitch && Activity.fishing===tap.phase && Fishing.target===tap.target &&
+          twitch.contains(document.elementFromPoint(e.clientX,e.clientY))) twitchRod();
+    });
     byId('fish-view').onclick = () => { FishingStation.toggleView(); action.focus(); };
     const pump=byId('fish-pump');
     const land=byId('fish-land');
-    const useLandingGear=()=>{
-      Fishing.tryLand(); this.update(0); action.focus({preventScroll:true});
+    const useLandingGear=(pointerId=null)=>{
+      // Route any later click from the consumed second touch to the parent, not the re-enabled button.
+      if (Fishing.tryLand() && pointerId!==null) land.parentElement.setPointerCapture(pointerId);
+      this.update(0); action.focus({preventScroll:true});
     };
-    land.onclick=useLandingGear;
+    land.onclick=()=>useLandingGear();
     // A second thumb can dip the net while the first keeps hold of the reel.
     land.onpointerdown=e=>{
-      if (e.pointerType==='touch' && !e.isPrimary) { e.preventDefault(); useLandingGear(); }
+      if (e.pointerType==='touch' && !e.isPrimary) { e.preventDefault(); useLandingGear(e.pointerId); }
     };
     const changeLift=()=>{
       if (Activity.fishing!=='fight') return;
       Fishing.liftTarget=Fishing.liftTarget>=.5?0:1; this.update(0); action.focus({preventScroll:true});
     };
-    // Browsers synthesize a click from the primary finger only. Let a second
-    // thumb change rod angle while the first keeps turning the reel.
-    pump.onclick=changeLift;
+    // The secondary touch already sets the angle on pointerdown, even if it also produces a click.
+    pump.onclick=e=>{if (e.pointerType!=='touch' || e.isPrimary!==false) changeLift();};
     pump.onpointerdown=e=>{if (e.pointerType==='touch' && !e.isPrimary) {e.preventDefault(); changeLift();}};
     byId('fish-drag').oninput = e => {
       Fishing.dragIndex = Number(e.target.value); this.update(0);
@@ -818,10 +873,12 @@ const FishingHUD = {
     };
     // Keyboard Enter and assistive technology can activate without a pointer.
     action.onclick = e => {
-      if (e.detail !== 0 || Fishing.held) return;
+      if (e.detail !== 0 || Fishing.held || (Activity.fishing==='ready' && this.pointer!==null)) return;
       Fishing.actionDown(); Fishing.actionUp(true); this.update(0);
     };
     byId('fish-float-depth').onchange = e => { Fishing.floatSetting=Number(e.target.value); };
+    byId('fish-float-weight').onchange = e => { Fishing.heavyFloat=e.target.value==='heavy'; };
+    byId('fish-hook-size').onchange = e => { Fishing.wideHook=e.target.value==='wide'; };
     const assistKey=voyageProgressPrefix()+'fishing-line-assist';
     Fishing.lineAssist=readLocal(assistKey)==='on';
     byId('fish-line-assist').onchange=e=>{
@@ -833,14 +890,15 @@ const FishingHUD = {
     byId('fish-journal').onclick = () => this.openBook(false);
     byId('fish-book-close').onclick = byId('fish-kit-done').onclick = () => this.closeBook();
     book.oncancel = e => { e.preventDefault(); this.closeBook(); };
-    for (const method of ['float','lure','bottom']) byId('fish-method-' + method).onclick = () => {
+    for (const method of ['float','lure','bottom','troll']) byId('fish-method-' + method).onclick = () => {
       Fishing.castError=''; Fishing.setMethod(method); this.fillKit(); this.update(0);
     };
+    byId('fish-method-troll').hidden=!Fishing.offersTroll;
     byId('fish-rod').onchange = e => {
       Fishing.rodId = e.target.value; this.fillKit(); this.update(0);
     };
     byId('fish-bait').onchange = e => {
-      Fishing.castError=''; Fishing.baitId = e.target.value; this.fillKit(); this.update(0);
+      Fishing.castError=''; Fishing.chooseBait(e.target.value); this.fillKit(); this.update(0);
     };
   },
   release(playerRelease=false) {
@@ -871,19 +929,25 @@ const FishingHUD = {
       el.replaceChildren(...list.map(item => new Option(item.name, item.id)));
       el.value = selected;
     };
-    for (const method of ['float','lure','bottom']) {
-      byId('fish-method-' + method).setAttribute('aria-pressed', String(Fishing.method === method));
+    for (const method of ['float','lure','bottom','troll']) {
+      byId('fish-method-' + method).setAttribute('aria-pressed', String((Fishing.trollSelected?'troll':Fishing.method) === method));
     }
     select('fish-rod', Fishing.rods.filter(rod=>!rod.price || Ledger.state?.fishMarket.rods.includes(rod.id)), Fishing.rodId);
     select('fish-bait', Fishing.baits.filter(bait => Fishing.baitFits(bait,Fishing.method)), Fishing.baitId);
     byId('fish-float-fitting').hidden=Fishing.method!=='float';
+    byId('fish-float-weight-fitting').hidden=Fishing.method!=='float';
+    byId('fish-float-weight').value=Fishing.heavyFloat?'heavy':'standard';
     byId('fish-float-depth').value=String(Fishing.floatSetting);
     byId('fish-line-assist').value=Fishing.lineAssist?'on':'off';
     byId('fish-bottom-fitting').hidden=Fishing.method!=='bottom';
     byId('fish-sinker').value=String(Fishing.sinkerGrams);
-    byId('fish-rod-note').textContent = Fishing.rod.note;
+    byId('fish-hook-fitting').hidden=Fishing.method==='lure' || !!FirstBiteLesson.session;
+    byId('fish-hook-size').value=Fishing.wideHook?'wide':'standard';
+    byId('fish-rod-note').textContent = Fishing.rod.note+' 总线长 '+Fishing.lineCapacity+' 米。';
     const bait = Fishing.bait;
-    byId('fish-bait-note').textContent = (bait.method==='float' ? '随船 '+(Ledger.state?.fishMarket.bait[bait.id]??'…')+' 份，每抛用一份。' : '可重复使用。')+bait.note;
+    byId('fish-bait-note').textContent = Fishing.trollSelected ?
+      '浅潜米诺可重复使用。拖过鱼群，引竹荚鱼追饵。换饵改回路亚。' :
+      (bait.method==='float' ? '随船 '+(Ledger.state?.fishMarket.bait[bait.id]??'…')+' 份，每抛用一份。' : '可重复使用。')+bait.note;
     const water = Fishing.location();
     byId('fish-water-note').textContent = water.hint;
     FishingLead.fillMarks();
@@ -905,18 +969,46 @@ const FishingHUD = {
     if (spot && FishGuide.syncSite(spot,folioSummary) && byId('fish-open-now').checked) FishGuide.fill(false,spot,folioSummary);
   },
   weight(kg) { return kg < 1 ? Math.round(kg * 1000) + ' 克' : +kg.toFixed(2) + ' 千克'; },
+  outsideLine() { return '在外 '+Fishing.lineOut.toFixed(1)+'/'+Fishing.lineCapacity+' 米'; },
+  reelRate() {
+    const {windRate,payoutRate}=Fishing, rate=payoutRate-windRate;
+    if (rate>.16) return ' · '+(windRate>0?'净出线 ':'泄力出线 ')+rate.toFixed(1)+' 米/秒';
+    return rate<-.16 ? ' · '+(payoutRate>0?'净收线 ':'收线 ')+(-rate).toFixed(1)+' 米/秒' : '';
+  },
+  syncReelStatus(netBusy) {
+    const live=byId('fish-reel-status');
+    const status=Fishing.held ? (Fishing.assistSlipping?'辅助卸力中':'收线键已按住') :
+      (live.textContent?'收线键已松开':'');
+    if (live.textContent!==status) live.textContent=status;
+    if (netBusy) return;
+    const button=byId('fish-verb');
+    const label=Fishing.assistSlipping ? '辅助卸力中' :
+      Fishing.lineAssist && Fishing.held && Fishing.windRate>0 ? '收线中' : '按住收线';
+    if (button.textContent!==label) button.textContent=label;
+  },
   update(dt) {
     const phase = Activity.fishing, changed = this.phase !== phase, display = fishingDisplayPhase(phase);
     if (!changed && phase === 'off') {
       if (byId('fish-book').open && (this.timer-=dt)<=0) { this.timer=.5; this.updateConditions(); }
       return;
     }
+    const slipping=phase==='fight' && Fishing.assistSlipping, slipChanged=this.assistWasSlipping!==slipping;
+    this.assistWasSlipping=slipping;
+    // Refresh once after a fixed step actually applies the manual clutch setting.
+    const drag=FishingStation.heavyFight && !Fishing.rail && !slipping ? Fishing.appliedDrag : null;
+    const dragChanged=drag!==null && this.outsideDrag!==null && drag!==this.outsideDrag;
+    this.outsideDrag=drag;
     const action = byId('fish-action'), panel = byId('fishing-hud');
     if (changed) {
       const active = phase !== 'off', previous = this.phase;
       this.phase = phase; panel.dataset.phase = display; panel.hidden = !active;
       if (active) closeDeckTools();
       if (phase!=='fight') this.sideKeys.clear();
+      if (previous==='fight') {
+        byId('fish-reel-status').textContent='';
+        // A lost fight ends the old press. Its eventual pointer-up must not cast a new rig.
+        if (phase==='lost') this.pointer=null;
+      }
       if (phase==='ready' || phase==='fight') {
         const fight=phase==='fight';
         byId('fish-aim').setAttribute('aria-label',fight?'侧向控竿':'抛投方向');
@@ -928,7 +1020,9 @@ const FishingHUD = {
           if (!fight) button.removeAttribute('aria-pressed');
         }
       }
-      byId('hud').classList.toggle('fishing-active', active);
+      const hud=byId('hud');
+      hud.classList.toggle('fishing-active', active);
+      hud.classList.toggle('fishing-tow-touch', Fishing.towingHelm);
       const nav = byId('fish-open');
       nav.setAttribute('aria-pressed', String(active)); nav.title = active ? '收竿返航（F）' : '船钓（F）';
       nav.querySelector('.fish-nav-label').textContent = active ? '收竿返航' : '钓鱼';
@@ -942,19 +1036,28 @@ const FishingHUD = {
       if (previous === 'off') action.focus({preventScroll:true});
     }
     this.timer -= dt;
-    if (!changed && dt > 0 && this.timer > 0) return;
+    if (!changed && dt > 0 && this.timer > 0) {
+      if ((slipChanged || dragChanged) && !Number.isFinite(Fishing.rail?.netAge)) {
+        if (slipChanged) this.syncReelStatus(false);
+        if (FishingStation.heavyFight) {
+          if (dragChanged) this.reelDistance=this.outsideLine();
+          byId('fish-reading').textContent=this.reelDistance+this.reelRate();
+        }
+      }
+      return;
+    }
     this.timer = .1;
     this.updateConditions();
     const ready = phase === 'ready', landed = phase === 'landed', result = landed || phase === 'lost';
     const bottom=Fishing.method==='bottom';
     const waiting=bottom ? (Fishing.bottomExposed ? '暂时露底' :
       {sinking:'铅坠下沉',holding:'定底候口',rolling:'铅坠走底',short:'余线已尽'}[Fishing.bottomState]) : '候漂';
-    const titles = {ready: bottom?'沉底钓':Fishing.method==='float'?'浮漂垂钓':'路亚抛投', cast:'抛竿入水', wait:waiting, retrieve:'引鱼追饵', fight:'遛鱼', lost:'空钩'};
-    const verbs = {ready:Fishing.held ? '松手抛竿' : '抛竿 · 可按住蓄力', cast:'出线中', wait:bottom && Fishing.bottomState==='short'?'收回换钓位':'提竿', retrieve:'按住收饵', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
+    const titles = {ready: Fishing.trollSelected?'船尾拖钓':bottom?'沉底钓':Fishing.method==='float'?'浮漂垂钓':'路亚抛投', cast:'抛竿入水', wait:waiting, retrieve:Fishing.troll?'船尾拖钓':'引鱼追饵', fight:'遛鱼', lost:Fishing.lineBroken?'断线':Fishing.recoveredLure?'拟饵已收回':'空钩'};
+    const verbs = {ready:Fishing.held ? '松手抛竿' : '抛竿 · 可按住蓄力', cast:'出线中', wait:bottom && Fishing.bottomState==='short'?'收回换钓位':'提竿', retrieve:Fishing.troll?'吃重时扬竿':'按住收饵', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
     const catchFish = Fishing.catchFish;
     const heavy = FishingStation.heavyFight;
     const title = landed && catchFish ? catchFish.species.name : heavy
-      ? (Fishing.fightClass === 'giant' ? '巨物拖舟' : '大鱼走水') : titles[display];
+      ? (Fishing.fightClass === 'giant' ? '巨物上钩' : '大鱼走水') : titles[display];
     byId('fish-tow').hidden = !heavy;
     if (heavy) {
       byId('fish-view').querySelector('.tool-label').textContent = FishingStation.chaseActive() ? '回到船舷' : '船尾视角';
@@ -966,13 +1069,13 @@ const FishingHUD = {
       byId('fish-heel').textContent = (heel > 0 ? '右倾 ' : heel < 0 ? '左倾 ' : '横倾 ') + Math.abs(heel) + '°';
     }
     const rail=phase==='fight' && Fishing.rail, land=byId('fish-land');
+    const netBusy=Number.isFinite(rail?.netAge), handling=rail && Fishing.alongside(catchFish);
     land.hidden=!rail;
     if (rail) {
-      const handling=Fishing.alongside(catchFish);
       land.querySelector('span').textContent=handling?'稳鱼':'抄网';
       land.title=handling?'在水中扶稳鱼身（N）':'把网口送到鱼头前（N）';
       land.dataset.open=String(Fishing.canLand);
-      land.disabled=Number.isFinite(rail.netAge) || rail.stage==='scoop';
+      land.disabled=netBusy || rail.stage==='scoop';
     }
     const stageTitle=phase==='sound'?'测铅探底':rail?'近舷搏鱼':title;
     const stage=byId('fish-stage');
@@ -988,7 +1091,7 @@ const FishingHUD = {
     else if (Fishing.measuringCast) reading='蓄力 '+Math.round(Fishing.chargeProgress*100)+'%';
     else if (!ready && !result) {
       reading=Math.round(Fishing.distance)+' 米';
-      if (retrieving) reading+=' · '+(Fishing.lureDepth<.05?'表层':'饵深 '+Fishing.lureDepth.toFixed(1)+' 米');
+      if (retrieving || Fishing.troll) reading+=' · '+(Fishing.lureDepth<.05?'表层':'饵深 '+Fishing.lureDepth.toFixed(1)+' 米');
       if (display==='wait') {
         if (bottom) reading=deployedLineLabel(deployedLineSpan(Fishing.target,Fishing.sinkerY));
         reading+=' · 钩深 '+Fishing.hookDepth.toFixed(1)+' 米';
@@ -996,9 +1099,9 @@ const FishingHUD = {
     }
     if (rail) reading='距舷 '+Fishing.distance.toFixed(1)+' 米';
     if (heavy) {
-      if (!rail) reading='在外 '+Fishing.lineOut.toFixed(1)+' 米';
-      if (Fishing.payoutRate>.16) reading+=' · 泄力出线 '+Fishing.payoutRate.toFixed(1)+' 米/秒';
-      else if (Fishing.windRate>.16) reading+=' · 收线 '+Fishing.windRate.toFixed(1)+' 米/秒';
+      if (!rail) reading=this.outsideLine();
+      this.reelDistance=reading;
+      reading+=this.reelRate();
     }
     if (phase==='sound') {
       const {stage,mark,depth,dropY,sample}=FishingLead;
@@ -1006,25 +1109,36 @@ const FishingHUD = {
         stage==='drop' && depth>0 ? soundingLineLabel(depth,deployedLineSpan(mark,dropY)) : '';
     }
     byId('fish-reading').textContent=reading;
+    const shortage=Fishing.castBaitFailure;
+    if (ready && shortage?.bait===Fishing.bait && Fishing.castError===shortage.message &&
+        Ledger.state.archiveId===shortage.archiveId && Ledger.state.navigation.epoch===shortage.epoch &&
+        Ledger.state.revision>shortage.revision && Fishing.baitInStock(shortage.bait)) {
+      Fishing.castError='';
+      Fishing.castBaitFailure=null;
+    }
     const empty=ready && Fishing.outOfBait;
     // A rejected sounding is about the planned point, not a persistent cast failure.
     if (ready && Fishing.castError===soundingOnShore && Fishing.overWater(Fishing.castPoint())) Fishing.castError='';
     const castError=Fishing.castError===soundingOnShore?'测点在岸上。请把落点移到水面。':Fishing.castError;
-    const message = ready ? castError || (Fishing.measuringCast ?
-      '预计落点 '+Fishing.plannedRange.toFixed(1)+' 米 · 松手送竿' : empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : (display==='wait' || retrieving) ? fishingWaterMessage() : Fishing.message;
+    const message = ready ? castError || (Fishing.pendingCast ?
+      '等待抛竿，本次落点已锁定（设定 '+Number(Fishing.pendingCast.range.toFixed(1))+' 米）。' : Fishing.measuringCast ?
+      '预计落点 '+Fishing.plannedRange.toFixed(1)+' 米 · 松手送竿' : empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : Fishing.fightTensionHint || Fishing.message;
     byId('fish-message').textContent = S.clockSlowed ? message+' 帧率过低，动作暂时放慢。' : message;
     byId('fish-sound-row').hidden=!ready;
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
-    const sounded=ready && FishingLead.readingAt(Fishing.castPoint()), note=byId('fish-sound-note');
+    const sounded=ready && FishingLead.readingAt(Fishing.pendingCast?.point ?? Fishing.castPoint()), note=byId('fish-sound-note');
     note.hidden=!sounded;
-    if (sounded) note.textContent='附近测点，上次实测　'+FishingLead.describe(sounded);
+    if (sounded) {
+      const retained=sounded===FishingLead.retainedMark;
+      note.textContent=(retained?'此前实测　':'附近测点，上次实测　')+FishingLead.describe(sounded)+(retained?'；上次未触底':'');
+    }
     byId('fish-range-control').hidden = !ready;
     if (ready) {
       const range = byId('fish-range');
       range.max = Fishing.rod.range; range.value = Fishing.castRange;
       byId('fish-range-read').value = Fishing.castRange + ' 米';
     }
-    byId('fish-aim').hidden=!(ready || phase==='fight');
+    byId('fish-aim').hidden=!((ready && !Fishing.trollSelected) || phase==='fight');
     byId('fish-kit').hidden = !ready; byId('fish-journal').hidden = !(ready || result);
     byId('fish-kit').disabled=byId('fish-journal').disabled=!!Fishing.pendingCast || (ready && Fishing.held);
     byId('fish-load').hidden = phase !== 'fight';
@@ -1035,15 +1149,19 @@ const FishingHUD = {
       byId('fish-left').setAttribute('aria-pressed',String(Fishing.sideTarget<-.5));
       byId('fish-right').setAttribute('aria-pressed',String(Fishing.sideTarget>.5));
       const load = Math.round(Fishing.tension * 100), gauge = byId('fish-load').querySelector('[role=meter]');
+      const slack=Fishing.looseLine>0 && rail?.stage!=='scoop';
+      byId('fish-line-slack').hidden=!slack;
       gauge.style.setProperty('--load', load + '%'); gauge.setAttribute('aria-valuenow', String(load));
+      gauge.setAttribute('aria-valuetext',load+'%'+(slack?'，钓线已松':''));
       byId('fish-force').textContent = rail ? load+'%' : load+'% · 鱼力 '+Math.round(Fishing.stamina*100)+'%';
     }
     action.disabled = phase === 'cast' || !!Fishing.pendingCast || (empty && !Fishing.held);
     action.dataset.held = String(Fishing.held);
+    if (phase==='fight') this.syncReelStatus(netBusy);
+    action.querySelector('kbd').hidden=netBusy;
     if (phase==='sound') { byId('fish-verb').textContent=FishingLead.stage==='haul'?'收铅中':'收回测铅'; action.disabled=FishingLead.stage==='haul'; }
-    else if (phase==='fight' && Fishing.assistSlipping) byId('fish-verb').textContent='辅助卸力中';
-    else if (phase==='fight' && Fishing.lineAssist && Fishing.held && Fishing.windRate>0) byId('fish-verb').textContent='收线中';
-    else byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[display];
+    else if (netBusy) byId('fish-verb').textContent=rail.stage==='scoop' ? (handling?'沿舷量鱼':'提网回舷') : (handling?'稳鱼中':'抄网中');
+    else if (phase!=='fight') byId('fish-verb').textContent = landed && Fishing.alongside(catchFish) ? '放流' : verbs[display];
   }
 };
 

@@ -1,7 +1,8 @@
 #shore-approach{margin:0}
 #shore-controls[hidden],#shore-controls [hidden],#shore-land[hidden],#shore-approach[hidden] {display:none}
 html[data-ashore] #hud > :is(#masthead,#compass,#actions,#deck-tools,#instruments,#sail-trim,#helm),
-html[data-ashore] #sail-orders > :not(#toast) {display:none}
+html[data-ashore] #sail-orders > :not(#toast),
+html[data-ashore] #fish-lesson-start {display:none}
 #shore-controls {
   position:absolute;inset:0;pointer-events:none;font:14px/1.4 var(--sans);
   --camp-edge:max(15px,env(safe-area-inset-left));--camp-rim:max(15px,env(safe-area-inset-right));

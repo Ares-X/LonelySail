@@ -72,9 +72,11 @@ function bakeOceanTextures(){
 // The coast uses the same six mipmapped scans in the web and offline builds.
 function loadCoastMaterials(){
   const images=Array.from(document.querySelectorAll('#coast-materials img'));
-  // Six 512×512 layers with a full mip chain; the layers upload when their images have decoded.
-  const surface={texture:makeTexture({label:'海岸材质',size:[512,512,6],format:'rgba8unorm',view:'2d-array',mips:true,target:true,
-    filter:{...trilinear,...repeat,maxAnisotropy:4}}),ready:false};
+  function layers(label,size) {
+    return makeTexture({label,size,format:'rgba8unorm',view:'2d-array',mips:true,target:true,
+      filter:{...trilinear,...repeat,maxAnisotropy:4}});
+  }
+  const surface={texture:layers('海岸材质',[512,512,6]),wood:layers('风化木板',[1024,1024,3]),ready:false};
   // An ImageBitmap hands its decoded pixels to the driver directly. Uploading the
   // <img> instead makes the driver fetch the picture from the image cache and wait
   // for that readback, which holds a software or integrated GPU for many seconds.
@@ -85,10 +87,14 @@ function loadCoastMaterials(){
   }
   function upload(bitmaps){
     try {
-      if (bitmaps.length!==6 || !bitmaps.every(bitmap=>bitmap.width===512 && bitmap.height===512))
-        throw Error('海岸材质的尺寸或图层数不正确');
-      bitmaps.forEach((bitmap,layer)=>uploadImage(surface.texture,bitmap,layer));
-      beginCommands(); generateMips(surface.texture,'coast mips'); submitCommands();
+      if (bitmaps.length!==9 || !bitmaps.every(({width,height},i)=>width===height && width===(i<6?512:1024)))
+        throw Error('海岸或港镇材质的尺寸或图层数不正确');
+      bitmaps.slice(0,6).forEach((bitmap,layer)=>uploadImage(surface.texture,bitmap,layer));
+      bitmaps.slice(6).forEach((bitmap,layer)=>uploadImage(surface.wood,bitmap,layer));
+      beginCommands();
+      generateMips(surface.texture,'coast mips');
+      generateMips(surface.wood,'timber mips');
+      submitCommands();
       surface.ready=true;
     } finally { for (const bitmap of bitmaps) bitmap.close(); }
   }

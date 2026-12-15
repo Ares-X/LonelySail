@@ -105,6 +105,22 @@ async function run(browser,touch) {
     assert.ok(wound.held && wound.crankMoved && wound.label==='收线中' && wound.drag===paid.drag && wound.tension<paid.tension);
     await page.evaluate(until,'pay'); await release();
     assert.deepEqual(await page.evaluate(()=>{sailQA.step(1/60); return [sailQA.Fishing.held,sailQA.Fishing.assistSlipping,sailQA.Fishing.windRate];}),[false,false,0]);
+    await page.evaluate(bite,'yellowfin'); await hold(); await page.evaluate(until,'pay');
+    const slack=await page.evaluate(()=>{
+      const f=sailQA.Fishing;
+      // Leave room as if the fish turned back, without releasing the real input.
+      f.lineOut+=3;
+      const before=f.lineOut;
+      sailQA.step(1/60); sailQA.FishingHUD.update(0);
+      return {phase:f.phase,held:f.held,loose:f.looseLine,tension:f.tension,pull:f.linePull,
+        slipping:f.assistSlipping,wound:before-f.lineOut,wind:f.windRate,payout:f.payoutRate,
+        label:sailQA.byId('fish-verb').textContent};
+    });
+    assert.ok(slack.phase==='fight' && slack.held && slack.loose>.08 && slack.tension>.52 && slack.pull===0,
+      '辅助负控必须真实松线、仍按收线且残余竿身读数高：'+JSON.stringify(slack));
+    assert.ok(!slack.slipping && slack.wound>0 && slack.wind>0 && slack.payout===0 && slack.label==='收线中',
+      '松线时辅助不得拦住收余线：'+JSON.stringify(slack));
+    await release();
     await page.evaluate(bite,'scad'); await hold(); await page.evaluate(until,'net');
     // Several usable net windows pass while the player holds only the reel.
     const rail=await page.evaluate(()=>{
