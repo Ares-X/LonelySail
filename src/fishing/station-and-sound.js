@@ -94,7 +94,7 @@ const FishingStation = {
       if (this.heavyFight) up = norm3(mix3(up, M4.xdir(Boat.model,[0,1,0]), .66));
       if (Activity.fishing === 'cast') focus = mix3(add3(eye, scale3(fore, 11)), focus, smooth(.06,.68,Fishing.flight));
     }
-    let atRail=0;
+    let atRail=0, tipBlend=1;
     if((Activity.fishing==='fight' || Activity.fishing==='landed') && Fishing.rail){
       // Settle against the working quarter. The fish and the tool share a frame;
       // backing out on the last run preserves the direction it broke away.
@@ -112,21 +112,26 @@ const FishingStation = {
       close[1]=Math.max(grip[1]+.54+.29*reach*(1+narrow),Waves.height(close[0],close[2])+1.10);
       atRail=1-smooth(3.5+fish.length,7+fish.length,span);
       if(r.stage==='turn')atRail*=smooth(0,.48,r.age);
+      if(Activity.fishing==='fight' && r.stage==='settle' && !r.strong && r.age<.20){
+        const enter=smooth(0,.20,r.age);
+        atRail*=enter;tipBlend=1-enter;
+      }
       if(alongside)atRail*=1-smooth(1.05,2.15,Fishing.age);
       desiredEye=mix3(desiredEye,close,atRail); focus=mix3(focus,aim,atRail);
       up=norm3(mix3(up,[0,1,0],atRail));
       fov=lerp(fov,2*Math.atan(Math.max(.46,(.36+.115*narrow)/aspect)),atRail);
     }
-    if (!this.chaseActive() && raised>0 && atRail<.01 && Activity.fishing!=='landed') {
+    const frameTip=atRail<.01?raised:tipBlend<1?raised*tipBlend:0;
+    if (!this.chaseActive() && frameTip>0 && Activity.fishing!=='landed') {
       // Share the framing between the top guide and the patch of water under it.
       // At the top of a cast the tip can pass overhead, but the horizon stays in view.
       const tip=FishingRodMotion.pose().tip;
       const reach=Math.max(.1,Math.hypot(focus[0]-eye[0],focus[2]-eye[2]));
       const looking=Math.atan2(focus[1]-eye[1],reach);
       const top=Math.atan2(tip[1]-eye[1],Math.hypot(tip[0]-eye[0],tip[2]-eye[2]))-.37*fov;
-      focus[1]=eye[1]+reach*Math.tan(looking+clamp(top-looking,0,.31)*raised);
+      focus[1]=eye[1]+reach*Math.tan(looking+clamp(top-looking,0,.31)*frameTip);
     }
-    if (Activity.fishing === 'ready' && FishingVisual.departing) {
+    if (Activity.fishing === 'ready' && !Fishing.held && !Fishing.pendingCast && FishingVisual.departing) {
       const follow = 1 - smooth(.65, 1.9, S.t - FishingVisual.departing.at);
       if (follow > 0) {
         const release = FishingVisual.trophyCamera(FishingVisual.freeSwimmer());
@@ -143,21 +148,24 @@ const FishingStation = {
 
 const fishingSprayRandom = mulberry32(0x641bf85a);
 const fishingSoundRandom = mulberry32(0x506c6f70);
-function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle) {
+function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle, ringAt) {
   const x = worldX - Waves.originX, z = worldZ - Waves.originZ;
   const y = Waves.height(x,z), dx=Math.sin(heading), dz=Math.cos(heading);
   const size = clamp(strength, .12, 2);
   const soft=contact==='rail-brush' || contact==='net' || contact==='cradle';
-  Fish.surfaceRing(x,z,dx,dz,soft?0:1,S.simT,(soft?.33:.74)+size*.43);
+  // A visual tail receipt only locates this existing ring. Foam, sound and load keep their original point.
+  const ring=Fish.surfaceRing(ringAt?.[0]??x,ringAt?.[1]??z,dx,dz,soft?0:1,S.simT,(soft?.33:.74)+size*.43);
   const count = Math.ceil((soft?1:4)+(soft?5:13)*size);
   const sweep=contact==='rail-slap' ? .82*size : 0;
+  const source=[x,y+.035,z];
   for (let i = 0; i < count; i++) {
     const ray = fishingSprayRandom() * TAU, speed = (.3 + fishingSprayRandom()) * size;
-    Spray.emit([x,y+.035,z],[Math.cos(ray)*speed+dx*sweep,(soft?.16:.42)+(.55+fishingSprayRandom())*size,Math.sin(ray)*speed+dz*sweep],
+    Spray.emit(source,[Math.cos(ray)*speed+dx*sweep,(soft?.16:.42)+(.55+fishingSprayRandom())*size,Math.sin(ray)*speed+dz*sweep],
       .16, .29 + size * .21, 1, (.024 + .046 * fishingSprayRandom()) * size);
   }
   if (contact) FishingSound.contact(contact,x,y,z,size,Fishing.catchFish);
   else if (Snd.ready) Snd.ripple(x,y,z,size);
+  return ring;
 }
 
 const FishingSound = {
