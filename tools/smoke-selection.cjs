@@ -31,7 +31,7 @@ function changedCheckPaths(files, before, after) {
   return files.map(file => file === 'package.json' ? 'tools/website-check.cjs' : file);
 }
 
-function pickSmokes(files) {
+function pickSmokes(files, matches = () => true) {
   const fullMatrix = select([], 'main').length;
   const picks = new Map();
   const edited = [];
@@ -80,7 +80,7 @@ function pickSmokes(files) {
     }
     fixed.push(...witnesses.values());
   }
-  return plan([...fixed, ...rank(picks)]);
+  return plan([...fixed, ...rank(picks)].filter(({name}) => matches(name + '-smoke.cjs')));
 }
 
 function rank(picks) {
