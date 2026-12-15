@@ -15,8 +15,13 @@ const rubbingBead=[[.006,0],[.022,0],[.038,.21],[.046,.52],[.037,.84],[.020,1],[
 const washboard=[[-.059,-.018],[.001,-.014],[.008,.160],[.004,.170],[-.058,.170]];
 const cap=[[-.079,.163],[.017,.163],[.023,.169],[.021,.191],[-.078,.196]];
 const railSection=[[0,-.034],[1,-.034],[1,-.006],[.965,.003],[.045,.003],[0,-.006]];
-const oak=[.120,.078,.047], tar=[.036,.030,.023], ash=[.251,.186,.116];
-const bottom=[.032,.037,.031], plank=[.111,.073,.043], smoke=[.060,.043,.030];
+// Linear albedo shared by the shell, deck, joinery and fittings.
+export const sloopStock={
+  oak:[.084,.058,.039], wornOak:[.159,.124,.090], tar:[.021,.019,.015],
+  hemp:[.125,.093,.058], iron:[.068,.061,.049], flax:[.383,.312,.192]
+};
+const {oak,tar}=sloopStock, ash=[.228,.172,.113];
+const bottom=[.017,.022,.017], plank=[.124,.091,.056], smoke=[.035,.028,.023];
 const white=[1,1,1];
 const frames=[-3.15,-2.62,-2.05,-1.47,-.87,-.30,.28,.86,1.44,2.02,2.60,3.08];
 // Rise, setback from the bow and radius of the apron, in metres.
@@ -32,14 +37,16 @@ function plankEnd(hull,z,s,side,offset) {
 
 function planking(mesh,hull,side,station) {
   for(let band=0;band<levels.length-1;band++){
-    const wood=mix3(smoke,plank,.5+.37*Math.sin(band*8.84+side*1.6));
+    const wood=mix3(smoke,plank,.45+.43*Math.sin(band*8.84+side*1.6));
     const board=shapedTimber({section:strake,steps:32,frame:(offset,f,t)=>{
       const z=station(t), s=lerp(levels[band],levels[band+1],f);
       const point=plankEnd(hull,z,s,side,offset);
       // Tar at the waterline gives way to bleached shoulders between the
       // laps. The shader lays the moving wash over that old tide mark.
-      const stock=mix3(bottom,wood,smooth(-.24,.20,point[1]));
-      const edge=f===0 ? .33 : f===1 ? .57 : f<.1 ? 1.27 : 1;
+      const tide=point[1]-.048*Math.sin(z*4.2+side)-.029*Math.sin(z*8.6);
+      const stain=smooth(-.11,.24,tide);
+      const stock=mix3(bottom,wood,stain*(.91+.09*Math.cos(6*z+band)));
+      const edge=f===0 ? .24 : f===1 ? .47 : f<.1 ? 1.36 : 1;
       return {point,tint:scale3(stock,edge)};
     }});
     addGeometry(mesh,board,white,vesselMaterial.planking);
@@ -49,7 +56,7 @@ function planking(mesh,hull,side,station) {
 function topsides(mesh,hull,side,station,length) {
   const bead=shapedTimber({section:rubbingBead,steps:34,frame:(proud,f,t)=>{
     const z=station(t),s=.903+.035*f;
-    const polish=smooth(.022,.043,proud)*(.35+.3*Math.cos(1.7*z+side));
+    const polish=smooth(.022,.043,proud)*(.58+.34*Math.cos(1.7*z+side));
     const tint=mix3(smoke,ash,polish);
     return {point:hull.section(0,z,s,side,proud*smooth(0,.6,hull.halfBeam(z))),tint};
   }});
