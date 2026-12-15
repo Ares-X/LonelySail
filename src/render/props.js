@@ -223,7 +223,7 @@ function boneTexture(skeleton) {
 const rain=weather.rain;
 const overcast={
   upper:scaled(new Color(rain.hemi),rain.fill), lower:scaled(new Color(rain.ground),rain.fill),
-  key:scaled(new Color(rain.key),rain.sun), direction:norm3(rain.dir), fog:new Color(rain.fog).toArray()
+  key:scaled(new Color(rain.key),rain.sun), direction:norm3(rain.dir)
 };
 function drawProp(object, camera, sky, gathered) {
   const {material, geometry} = object, kind = propKind(object), P = PR[KINDS[kind].program], own = material.userData.scene;
@@ -235,7 +235,6 @@ function drawProp(object, camera, sky, gathered) {
   setU(P, 'sceneStorage', own.storage); setU(P, 'sceneWet', own.wet); setU(P, 'sceneFog', own.fog); setU(P, 'sceneFogColor', own.fogColor);
   if (kind==='shore') {
     const storm=own.wet*own.night;
-    setU(P,'sceneFogColor',mix3(own.fogColor,overcast.fog,storm));
     setU(P,'uHaze',rain.haze);
     setU(P,'uSunDir',sky.sunDir);
     setU(P,'uSun',gathered.directional[0].color);

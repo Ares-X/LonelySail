@@ -53,7 +53,7 @@ const day=ramp(stops.day), rain=ramp(stops.rain), palette=new Float32Array(day.l
 // independent of the active quality tier's downsample factor.
 export function paintHarbour(shore) {
   const {night,storage}=shore;
-  const exposure=(.82+.11*night)/storage;
+  const exposure=(.78-.22*night*shore.wet)/storage;
   const [a,b]=RT.bl;
   const glow=PR.portGlow;
   function blur(source,target,x,y,bright) {
