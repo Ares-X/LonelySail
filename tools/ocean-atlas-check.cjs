@@ -127,19 +127,21 @@ async function midnightAndNoon(page,id) {
     // storm is first felt or a crest is called, reef to a scrap of canvas, keep the bow near
     // the wind and turn it into each called crest. Correct handling must come through.
     const start=S.simT,sighted=new Map(),warnings=[],held=new Set();
+    // Leave a quarter second between actual orders. Polling on a fixed
+    // quarter-second grid would hold the halyard past the requested reef.
+    let nextOrder=2;
     function hold(key,down){
       if(held.has(key)===down) return;
+      nextOrder=S.simT-start+.25;
       dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{key,code:'Key'+key.toUpperCase(),bubbles:true}));
       if(down) held.add(key); else held.delete(key);
     }
-    let nextOrder=2;
     function keepWatch(){
       const t=S.simT-start, look=VoyageSurvival.lookout;
       if(look && !look.impact && !sighted.has(look.id)){
-        sighted.set(look.id,t); warnings.push({id:look.id,seconds:look.seconds,height:look.height,required:look.required});
+        sighted.set(look.id,t); warnings.push({id:look.id,seconds:look.seconds,height:look.height,required:look.required,area:Boat.area});
       }
       if(t<nextOrder) return;
-      nextOrder=t+.25;
       const windFrom=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
       let aim=windFrom+(angWrap(Boat.heading-windFrom)<0?-.15:.15);
       if(look && !look.impact && t-sighted.get(look.id)>=2) aim=look.bearing;
@@ -200,6 +202,7 @@ photo.save(sys.argv[1], quality=91, optimize=True, subsampling=0)`,target]);
   if(id==='squall-passage'){
     // Keep two seconds for the hand on the keys and the full turn for this hull and heading.
     assert.ok(cycle.warnings.length>0,id+' 瞭望未报来浪');
+    console.log('来浪、所需反应时间和帆量',cycle.warnings);
     const late=cycle.warnings.filter(w=>!(w.seconds>=Math.max(4,w.required)));
     assert.deepEqual(late,[],id+' 来浪预警太晚');
   }
