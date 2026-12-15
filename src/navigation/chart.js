@@ -24,7 +24,7 @@ import { Ledger } from '../storage/ledger.js';
 import { Freight } from '../harbour/freight.js';
 
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { setSail, UI } from '../voyage/aboard.js';
+import { Anchorage, CampShore, setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
@@ -458,6 +458,7 @@ function drawChartLand(c,I,r,left,top,right,bottom) {
 const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
   ...v.waterMark, kind:'sounding', id:v.id, voyageId:v.id, R:8
 }));
+const woodlandAnchorage=markedWaters.find(m=>m.voyageId==='pine-camp');
 function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
 const Chart = {
   places: [],
@@ -793,10 +794,13 @@ const Chart = {
     const heading=bearingDeg(-Boat.heading);
     const p={mode:'free',nav,heading,windFrom,windSpeed,aim:null,turn:null,end:nav,tack:null,points:[]};
     if (!nav) return p;
+    // A boat swings around its anchor and can leave the chart mark's
+    // arrival circle. Do not plot another leg to the berth it occupies.
+    p.anchored=I===woodlandAnchorage && !!Anchorage.point && CampShore.nearLanding(Anchorage.point);
     const fixedPoint=I.kind==='harbour' || I.kind==='sounding' || I.kind==='waypoint';
     const closeEnough=I===templeSite ? TempleView.near : fixedPoint ? nav.range<=I.radius :
       I.kind!=='sea' && nav.range<islandSightRange(I);
-    if (nav.core || closeEnough) {
+    if (p.anchored || nav.core || closeEnough) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
@@ -914,7 +918,10 @@ const Chart = {
     }
     if (p.nav) {
       let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
-      if (p.mode === 'arrived') {
+      if (p.anchored) {
+        route='已锚泊 · 起锚后升帆';
+        note='船已停在林边锚地。要继续航行，先起锚，再升帆。';
+      } else if (p.mode === 'arrived') {
         route = p.nav.core ? '已到近处' : '已抵近 · ' + distanceText(p.nav.range);
         note = I.kind==='waypoint' ? '已抵达共享航点。' : I.kind==='sounding' ? I.description : p.nav.core ? '已驶入'+I.name+'近处。'+I.description : I.kind==='harbour' ? '靠稳泊位了，打开港务就能交货补给。' : I === templeSite ? '已到神殿上方，可潜入海底。' : '已望见' + I.name + '，近岸留意浅滩。';
       } else if (p.mode === 'blocked') {

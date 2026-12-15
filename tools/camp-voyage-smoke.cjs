@@ -435,6 +435,7 @@ async function nightAtHearth(page,session,mode) {
   for (const action of ['cancel','accept']) {
     await pressControl(page,'#camp-rest',session);
     const dialog=page.locator('#decision');
+    assert.match(await dialog.locator('#decision-message').textContent(),/在岸边的营地醒来，船仍停在锚位/);
     const result=await dialog.evaluateHandle(d=>({closed:new Promise(resolve=>
       d.addEventListener('close',()=>resolve(d.returnValue),{once:true}))}));
     await dialog.locator('button[value="'+action+'"]').click();
@@ -452,7 +453,9 @@ async function nightAtHearth(page,session,mode) {
     return {sim:navigation.position.waveTime,weather:navigation.position.weatherTime,cargo:freight.cargo.elapsed};
   });
   assert.deepEqual(checkpoint,{sim:dawn.sim,weather:dawn.weather,cargo:dawn.cargo});
-  assert.equal(await page.locator('#camp-rest').isVisible(),false);
+  assert.equal(await page.locator('#camp-rest').isVisible(),true);
+  assert.equal(await page.locator('#camp-rest').isDisabled(),true);
+  assert.match(await page.locator('#camp-fire-status').textContent(),/先点火/);
   await capture(page,mode+'-rest-dawn');
   console.log('Eight hours by the same fire:',JSON.stringify({night,dawn}));
   await page.evaluate(()=>{sailQA.Weather.paused=false;});
@@ -490,6 +493,8 @@ async function ashore(page,session,anchor,mode) {
   assert.equal(await page.evaluate(()=>campHeard.filter(cue=>/step/i.test(cue.name)).length),footsteps.length,
     'Stationary sailors make no footsteps');
   assert.equal(await page.evaluate(()=>sailQA.CampLife.inReach()),true);
+  assert.equal(await page.locator('#camp-rest').isVisible(),true);
+  assert.equal(await page.locator('#camp-rest').isDisabled(),true);
   await fireCycle(page,session);
   await cook(page,session);
   await fillHearth(page,session);
