@@ -279,7 +279,7 @@ function startVoyage() {
   }
   observeVoyagePauses();
   bootRoot.setAttribute('data-controls-ready','');
-  startVoyageRenderer(modelsReady);
+  startVoyageRenderer(modelsReady, TempleView);
 }
 
 export { setSail, startVoyage };

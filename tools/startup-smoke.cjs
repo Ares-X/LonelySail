@@ -351,11 +351,23 @@ async function checkPassages(browser) {
 async function checkTempleEntry(browser) {
   const page=await browser.newPage({viewport:{width:720,height:480},offline:true});
   try {
+    // Keep the water column pending past the first playable frame, including on a fast GPU.
+    await page.addInitScript(()=>{
+      if (!navigator.gpu || location.search!=='?seed=4') return;
+      const create=GPUDevice.prototype.createRenderPipelineAsync;
+      const gate=new Promise(resolve=>{window.releaseWater=resolve;});
+      GPUDevice.prototype.createRenderPipelineAsync=function(options) {
+        const pipeline=create.call(this,options);
+        if (options.label!=='water column') return pipeline;
+        window.waterIssued=true;
+        return gate.then(()=>pipeline);
+      };
+    });
     // This departure's view holds the home berth, so its cargo is loaded and casting.
     await page.goto(game+'?seed=4');
     await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready');
     assert.ok(await page.evaluate(()=>sailQA.PR.undersea?.u.uEye && !!sailQA.PR.plankton?.u.uSite),
-      'The two underwater programs are linked before the helm is handed over');
+      'The two underwater programs have their uniforms at handover');
     // The berth's cargo casts a shadow. Leaving the berth within one frame frees its buffers, which must not
     // break the frame that is being recorded.
     await page.waitForFunction(()=>sailQA.harbourRenderer.cargoCasters>0);
@@ -366,6 +378,13 @@ async function checkTempleEntry(browser) {
     });
     assert.equal(await page.evaluate(()=>document.getElementById('err').textContent),'');
     await page.locator('#launch').click();
+    if (await page.evaluate(()=>sailQA.rendererInfo.actual==='webgpu')) {
+      assert.equal(await page.evaluate(()=>window.waterIssued),true);
+      assert.ok(await page.locator('#temple-look').isDisabled());
+      await page.keyboard.press('v');
+      assert.equal(await page.evaluate(()=>sailQA.TempleView.active),false);
+      await page.evaluate(()=>window.releaseWater());
+    }
     await page.locator('#temple-look').click();
     assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,sailQA.runtimeHalted]),[true,false]);
     await page.clock.install();

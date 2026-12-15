@@ -158,16 +158,25 @@ function finishStartupPrograms() {
 // Pipelines compile off the main thread while the CPU builds the world. The tier compiled here is the one the first
 // scene targets are allocated for; the other follows once the first frame can be drawn, so that a switch of tier finds its
 // pipelines compiled (targets.js waits for them if it comes sooner).
-function startRenderer(onReady) {
+function startRenderer(onReady, templeView) {
   rememberRenderLevel();
   const multisampled=!RT.skipMSAA && RenderResolution.profile().multisample, started=performance.now();
   bootWork('world',1,1);
+  // At the temple the first frame (or a dive immediately after restoring a save) can need the
+  // water column. Elsewhere let the helm come up first. The other tier still waits for all its uses.
+  const deferWater=graphics.api==='webgpu' && templeView && !templeView.near;
+  const water=[];
   let lean=null;
   const tierUses=tier=>lean ? standingUses(startupPipelines(tier)) : startupPipelines(tier);
   tierPipelines.compile=tier=>preparePipelines(tierUses(tier));
   const compiled=leanStart().then(stands=>{
     lean=stands;
-    const uses=[...tierUses(multisampled),...oceanBakePipelines(),...ripplePipelines()];
+    const uses=[];
+    for (const use of tierUses(multisampled)) {
+      if (deferWater && use[0]===PR.undersea) water.push(use);
+      else uses.push(use);
+    }
+    uses.push(...oceanBakePipelines(),...ripplePipelines());
     bootWork('renderer',0,uses.length);
     return Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
   });
@@ -178,6 +187,9 @@ function startRenderer(onReady) {
     finishStartupPrograms();
     pipelinesReady=true;
     onReady();
+    if (water.length) templeView.prepareWater(preparePipelines(water)).catch(error=>{
+      if (!runtimeHalted) console.error(error);
+    });
     if(!RT.skipMSAA) tierPipelines.prepare(!multisampled);
     const later=()=>{
       const temple=[...templePipelines(multisampled),...(RT.skipMSAA ? [] : templePipelines(!multisampled))];
