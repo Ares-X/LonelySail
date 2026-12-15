@@ -58,7 +58,7 @@ function advanceFrame(elapsed, betweenFramesMs=0) {
     const dt=Math.min(remaining*rate, piloting && rate>1?.12:.04, 1.2-simulated);
     const wall=dt/rate;
     const inputDt=wall*inputScale;
-    simulateVoyage(dt,piloting ? dt : inputDt,inputDt);
+    simulateVoyage(dt,piloting ? dt : inputDt,inputDt,wall);
     simulated+=dt;
     remaining-=wall;
     if (remaining>1e-7 && performance.now()>=deadline) break;

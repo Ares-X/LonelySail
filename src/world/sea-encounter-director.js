@@ -1,0 +1,49 @@
+// The clock is seconds the player spends sailing, not wall time, render frames or the ship's hour.
+const SAME_KIND_SECONDS = 1200, FIRST_MIN = 88, FIRST_SPREAD = 20, BEAT_MIN = 306, BEAT_SPREAD = 18;
+const RETRY_SECONDS = 12, CUE_SECONDS = 9, MAX_EVENT_SECONDS = 156;
+
+function tryWeighted(kinds, sample, random, begin, last, now) {
+  const pool = kinds.filter(kind => now - (last.get(kind.id) ?? -Infinity) >= SAME_KIND_SECONDS)
+    .map(kind => ({kind, weight:kind.weight(sample)})).filter(x=>x.weight>0);
+  while (pool.length) {
+    let rank=random()*pool.reduce((sum, item)=>sum+item.weight,0);
+    const i=pool.findIndex(item=>(rank-=item.weight)<0);
+    const [{kind}]=pool.splice(i,1);
+    const event=begin(kind.id, sample, (random()*0x100000000)>>>0);
+    if(event) return {id:kind.id,...event};
+  }
+  return null;
+}
+
+export function makeSeaEncounterDirector(kinds, random, {begin, progress, finish}) {
+  let elapsed=0, examined=-1, physicalAt=-1, next=FIRST_MIN+Math.floor(random()*FIRST_SPREAD), active=null;
+  const last=new Map();
+  function end() {
+    if (!active) return;
+    const prior=active; active=null;
+    finish(prior);
+  }
+  function update(sailingSeconds, sample) {
+    if (Number.isFinite(sailingSeconds) && sailingSeconds>0) elapsed+=sailingSeconds;
+    else sailingSeconds=0;
+    const now=Math.floor(elapsed+1e-8);
+    const physicalSecond=Math.floor(sample.simT+1e-8);
+    if(active && physicalSecond!==physicalAt) {
+      physicalAt=physicalSecond;
+      const age=now-active.started;
+      if(age>=MAX_EVENT_SECONDS || !progress(active,sample,age)) end();
+      else if(active.phase==='cue' && age>=CUE_SECONDS) active.phase='passing';
+    }
+    if(now===examined) return active;
+    examined=now;
+    if(active || !sailingSeconds || now<next) return active;
+    const event=tryWeighted(kinds,sample,random,begin,last,now);
+    if(!event) { next=now+RETRY_SECONDS; return null; }
+    // Cool down from an actual appearance, never from a failed spawn. Time spent drifting or in a menu buys nothing.
+    last.set(event.id,now);
+    active={...event,started:now,phase:'cue'};
+    next=now+BEAT_MIN+Math.floor(random()*BEAT_SPREAD);
+    return active;
+  }
+  return {update,end};
+}

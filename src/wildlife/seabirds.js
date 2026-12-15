@@ -80,7 +80,7 @@ function buildGlidingBird(mesh, point, halfSpan, flap, wrist, t) {
 const Birds = {
   list: [], soup: null, albaT: 60, vT: 50, flocked: new Set(), callT: 3,
   init() { this.soup = new Soup(BIRD_MAX*20+4*238,coastMaterial.flightFeathers); },
-  add(o) { if (this.list.length >= BIRD_MAX) return null; const b = Object.assign({ ph: voyageRandom() * TAU, bank: 0, t: 0, flapK: 0, glide: 0 }, o); this.list.push(b); return b; },
+  add(o,random=voyageRandom) { if (this.list.length >= BIRD_MAX) return null; const b = Object.assign({ ph: random() * TAU, bank: 0, t: 0, flapK: 0, glide: 0 }, o); this.list.push(b); return b; },
   spawnAlbatross() {
     const f = Boat.fwd(), s = voyageRandom() < 0.5 ? 1 : -1;
     this.add({ kind: 'alba', mode: 'escort', p: [Boat.x - f[0] * 260 + f[1] * s * 90, 18, Boat.z - f[1] * 260 - f[0] * s * 90], v: [f[0] * 11, 0, f[1] * 11],
@@ -132,14 +132,15 @@ const Birds = {
         life:near?16:35, cBody:[.85,.83,.74], cWing:near?[.55,.54,.51]:[.66,.66,.66] });
     }
   },
-  spawnHunters(sc) {
-    const n=3+Math.floor(voyageRandom()*4);
+  spawnHunters(sc,random=voyageRandom,approach=165) {
+    const first=this.list.length,n=3+Math.floor(random()*4);
     for (let i = 0; i < n; i++) {
-      const a = voyageRandom() * TAU;
-      this.add({ kind: 'tern', mode: 'hunt', school: sc, rad: 10 + voyageRandom() * 15, alt: 10 + voyageRandom() * 10, ang: a, dirn: voyageRandom() < 0.5 ? 1 : -1,
-        p: [sc.x + Math.cos(a) * 165, 30, sc.z + Math.sin(a) * 165], v: [0, 0, 0], span: 0.95, spd: 9, life: sc.life,
-        leadHunter:i===0,dive:0,divePoint:null,cBody:[0.85,0.85,0.85],cWing:[0.7,0.7,0.72] });
+      const a=random()*TAU;
+      this.add({kind:'tern',mode:'hunt',school:sc,rad:10+random()*15,alt:10+random()*10,ang:a,dirn:random()<.5?1:-1,
+        p:[sc.x+Math.cos(a)*approach,30,sc.z+Math.sin(a)*approach],v:[0,0,0],span:.95,spd:9,life:sc.life,
+        leadHunter:i===0,dive:0,divePoint:null,cBody:[.85,.85,.85],cWing:[.7,.7,.72]},random);
     }
+    if(approach!==165)return this.list.slice(first);
   },
   update(dt, W) {
     const day = Sky.sunDir[1] > -0.02, sy = Sky.sunDir[1];
