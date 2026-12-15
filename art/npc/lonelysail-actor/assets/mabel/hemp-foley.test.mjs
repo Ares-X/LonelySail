@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {poseAt,duration,cues} from './pose.mjs';
-import {hempTrack,hempLevel} from './hemp-foley.mjs';
+import {hempTrack,hempLevel,createHempSound} from './hemp-foley.mjs';
 test('dry rope sounds only once while it is physically sliding against the one tensioned knot',()=>{
  for(const rate of [44100,48000]){
   const pcm=hempTrack(rate),a=pcm.findIndex(v=>v!==0),b=pcm.findLastIndex(v=>v!==0);
@@ -17,4 +17,18 @@ test('dry rope sounds only once while it is physically sliding against the one t
   assert.deepEqual(pcm,hempTrack(rate));
  }
  for(const t of [.20,cues.acquire,cues.give,cues.drawEnd,4.38,4.68,cues.tight,duration])assert.equal(hempLevel(t),0);
+});
+test('leaving during audio setup discards the old context before replay',async()=>{
+ let release;
+ const pending=new Promise(done=>{release=done;});
+ const first={state:'suspended',sampleRate:22050,createBuffer(){return {copyToChannel(){}};},
+  resume(){if(this.state==='closed')throw Error('stale context');return pending;},
+  close(){this.state='closed';}};
+ const next={...first,state:'running'};
+ let made=0;
+ const sound=createHempSound(()=>++made===1?first:next);
+ const setup=sound.prepare();await sound.close();assert.equal(first.state,'closed');
+ await sound.prepare();assert.equal(made,2);
+ release();await assert.rejects(setup,/did not start/);
+ await sound.close();assert.equal(next.state,'closed');
 });
