@@ -6,11 +6,8 @@ const root=path.resolve(__dirname,'..');
 const nothing='const noop=()=>{};\n';
 const standins={
  'src/voyage/catalog.js':"export const QS=new URLSearchParams('voyage=free'),isVoyagePreview=()=>false;",
- 'src/world/weather.js':"export const Weather=globalThis.__economyPosition,SeaRisk={at:()=>{throw Error('offshore survey is not in the first-hour policy');}};",
  'src/world/waves.js':"export const Waves={height:()=>0,originX:0,originZ:0};",
- 'src/world/coastlines.js':"export const Islands={};",
- 'src/world/landmarks.js':nothing+"export {noop as addShorePennant};",
- 'src/render/gpu.js':nothing+"export const State={},vertexLayout=a=>a;export {noop as draw,noop as setU,noop as updateBuffer,noop as destroyAfterSubmit,noop as makeMesh,noop as makeIndex};",
+ 'src/render/gpu.js':nothing+"export const State={},vertexLayout=a=>a;export {noop as draw,noop as setU,noop as updateBuffer,noop as destroyAfterSubmit,noop as makeMesh,noop as makeIndex,noop as bindTexture,noop as linear,noop as makeTexture,noop as writeTexture};",
  'src/render/scene-resources.js':"export const vessel={sails:[{rig:'gaff',color:[.5,.5,.5]}]};",
  'src/render/harbour-scene.js':"export const HarbourScene={};",
  'src/render/targets.js':"export const RT={},renderProfiles={};",
@@ -45,10 +42,9 @@ const entry=[
  ['voyage/state','S setUnderway'],['voyage/survival','VoyageSurvival'],['vessels/boat-state','Boat'],
  ['vessels/fleet-catalog','FLEET_SPECS'],['core/math','mulberry32 lerp'],
  ['world/weather','Weather'],['world/geography','HARBOURS Globe chartLeg'],
- ['fishing/grounds-and-gear','feedingWeight fishingConditions pickFeedingFish'],
+ ['fishing/grounds-and-gear','feedingWeight fishingBedAt fishingGroundAt fishingConditions pickFeedingFish'],
  ['fishing/species','fishingSpecies']
 ].map(([file,ids])=>"export {"+ids.replaceAll(' ',',')+"} from './src/"+file+".js';").join('\n');
-const spot={x:0,z:0,hour:0,cur:null,absX(){return this.x;},absZ(){return this.z;}};
 async function sourceHost(){
  const sourced=new Set();
  const result=await build({stdin:{contents:entry,resolveDir:root,sourcefile:'economy-node-entry.js'},
@@ -62,9 +58,7 @@ async function sourceHost(){
      });
    }}]});
  const mod={exports:{}};
- globalThis.__economyPosition=spot;
  vm.compileFunction(result.outputFiles[0].text,['module','exports'])(mod,mod.exports);
- delete globalThis.__economyPosition;
  return {...mod.exports,sourced:[...sourced].sort()};
 }
 // The real Ledger calls change/write/readAccount/prepareWrite/publish. Only the
@@ -154,7 +148,7 @@ async function run(e,kind,seed,exhausted=false){
  const balance=[], counts={helm:0,catches:0,freight:0,salvage:0,provisions:0,repairs:0,loans:0,denied:0};
  let t=0,firstUseful=null,firstEarned=null,firstPurchased=null,firstBoat=null,recovery=null,debtClearedAt=null,site=home,port=home,marks=0;
  const stroke=(a,b)=>lerp(a,b,random());
- const place=p=>{site=p;Weather.x=p.x;Weather.z=p.z;};
+ const place=p=>{site=p;Boat.x=p.x;Boat.z=p.z;};
  const watch=()=>{
    if(ledger().coins>=fit)firstUseful??=t;
    if(ledger().finance.income-ledger().finance.expense>=fit)firstEarned??=t;
@@ -194,12 +188,14 @@ async function run(e,kind,seed,exhausted=false){
  async function cast(){
    const bait='shrimp';
    if(!ledger().fishMarket.bait[bait])return false;
+   assert.notEqual(e.fishingBedAt(site).kind,'dry','first-hour fishing station is on land: '+JSON.stringify(site));
    if(!wait(stroke(...profile.cast)))return false;
    // A policy trial represents a cast that reached its soak. The real hook
    // timer is not simulated; subtract one from this already-released cast.
    await Ledger.change(d=>{d.fishMarket.bait[bait]--;});
    if(random()>profile.catchRate)return true;
-   const species=pickFeedingFish(s=>s.trophy||!s.food.includes(bait)?0:feedingWeight(s,'coast',fishingConditions()),random,fishingSpecies);
+   const ground=e.fishingGroundAt(site).id,conditions=fishingConditions();
+   const species=pickFeedingFish(s=>s.trophy||!s.food.includes(bait)?0:feedingWeight(s,ground,conditions),random,fishingSpecies);
    if(species){
      // Size chosen within authored fork-length range. Landing cadence and
      // length distribution are sensitivity inputs, never wildlife telemetry.
@@ -221,7 +217,10 @@ async function run(e,kind,seed,exhausted=false){
    if(!ledger().fishMarket.bait.shrimp){
      try{await FishMarket.buy('shrimp',port.id);}catch(e){if(!e.message.startsWith('银币不够'))throw e;counts.denied++;return false;}
    }
-   const departure=port, p={x:port.x-95,z:port.z+18};
+   // Keep the scenario's original sailing distance, but head out along the
+   // harbour leg: applying the same westward offset at Cape drove onto land.
+   const departure=port,to=other(),leg=chartLeg(port.x,port.z,to.x,to.z);
+   const f=Math.hypot(95,18)/leg.range,p={x:lerp(port.x,leg.x,f),z:lerp(port.z,leg.z,f)};
    if(!await cruise(p))return false;
    for(let i=0;i<4;i++){if(!await cast())break;}
    if(t>horizon||!await cruise(departure)||!wait(65))return false;
@@ -328,9 +327,9 @@ function summarise(rows){
    actions:Object.fromEntries(Object.keys(rows[0].counts).map(key=>[key,rows.reduce((sum,r)=>sum+r.counts[key],0)]))};
 }
 async function checkTransactions(e){
- const {Ledger,AccountSchema,Shipyard,Boat,FLEET_SPECS,HARBOURS,Provisions,VoyageSurvival,Treasury,Freight,Weather,PROVISIONS_REPAIR_DURATION}=e;
+ const {Ledger,AccountSchema,Shipyard,Boat,FLEET_SPECS,HARBOURS,Provisions,VoyageSurvival,Treasury,Freight,PROVISIONS_REPAIR_DURATION}=e;
  const state=AccountSchema.fresh(),home=HARBOURS.find(p=>p.id==='home'),cape=HARBOURS.find(p=>p.id==='cape');
- const applyPort=p=>{Weather.x=p.x;Weather.z=p.z;};
+ const applyPort=p=>{Boat.x=p.x;Boat.z=p.z;};
  const flush=memoryAccount(e,state);
  Object.assign(Boat,{ship:FLEET_SPECS[0],u:0,v:0});
  Object.assign(Provisions,{repair:null,repairButton:{},mealButton:{},repairCard:{},repairCancel:{},repairText:{}});
@@ -371,7 +370,7 @@ async function checkFirstSoup(e){
  Boat.ship=FLEET_SPECS[0];
  const sardine=fishingSpecies.find(f=>f.id==='sardine'), scad=fishingSpecies.find(f=>f.id==='scad');
  const soup=FishMarket.menu.find(f=>f.id==='soup');
- const fresh=port=>{memoryAccount(e,AccountSchema.fresh());spot.x=port.x;spot.z=port.z;};
+ const fresh=port=>{memoryAccount(e,AccountSchema.fresh());Boat.x=port.x;Boat.z=port.z;};
  const catchFish=(key,species,weight,kept=true)=>FishMarket.recordCatch(key,{species,weight},null,kept);
  const offer=portId=>FishMarket.firstSoupOffer(Ledger.state,portId);
  for(const port of HARBOURS){
@@ -428,7 +427,7 @@ async function specialtyTrials(e){
  initializeWaterplanes([ship]);
  const plane=waterplanes.get(ship).hydro.waterplaneM2;
  const origins=Object.fromEntries(HARBOURS.map(p=>[p.id,p]));
- const place=port=>{spot.x=port.x;spot.z=port.z;};
+ const place=port=>{Boat.x=port.x;Boat.z=port.z;};
  const rows=[];
  const outcomes={
    'lighthouse-glass':{pay:38,dt:120,roll:.57,ground:0,flood:0},
@@ -527,7 +526,7 @@ async function main(){
  console.log(JSON.stringify({seeds, specialty,transactionProbe,actualImports:e.sourced,openingCash:first.openingCash,firstUsefulPartCoins:first.usefulPartCoins,
    harbourRangeM:first.harbourRangeM,assumptions:{profiles,route:'chart chord divided by hull-speed factor; no sail/wave solver',
    hours:'6:31 at start, one in-game hour per simulated minute for tariff-free feeding scenario',
-   fishing:'controlled cast/landing rates; original bait prices, coastal feeding, species masses and market settlement',
+   fishing:'controlled cast/landing rates; feeding ground sampled at boat position (no drift or cast trajectory), original bait prices, species masses and market settlement',
    cash:'wallet at 10/30/60; gross and net are operating entries, exclude loan draw and principal repayments',
    useful:'first working helm upgrade; policy bought only once earned operating net can cover it, via actual workshop button; second vessel quote is checked, never bought',
    recovery:'at valid berth with zero cash/bait and outstanding loan; salvaging access not proof for every world state'},
