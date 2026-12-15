@@ -1,7 +1,8 @@
 import {
   DEPARTURE, SeaRegions, chartedLandmarks, chartedWorldLand, devilReef, inkSeaMark,
-  pineLandingWater, sleeperBank, tabletSite, templeSite, turtleHabitat
+  pineLandingWater, sleeperBank, tabletSite, templeSite
 } from './geography.js';
+import { placePoint } from './layout.js';
 
 /* ============================================================
    main: renderer, systems, input, HUD, loop
@@ -11,7 +12,7 @@ import {
 // The cape scenes look at the lighthouse from the bay, south-east of the tower.
 const capeCourse = { site:'lighthouse', dx:192, dz:-140, hour:14.25, course:94, orbit:22, distance:15 };
 const glassLagoon = {
-  name:'白沙浅湾', x:DEPARTURE.x-1712, z:DEPARTURE.z+6320, radius:25,
+  ...placePoint('home-bay-shore'), name:'白沙浅湾', radius:25,
   description:'航标在湾外六米多深的水道。朝南侧白沙滩靠近，俯看可见帆影落在沙上。'
 };
 const campRoadstead = {
@@ -19,7 +20,7 @@ const campRoadstead = {
   description:'松林下的背风沙底。收帆减速，抛锚后可从这里登岸，沿小径走到火塘。'
 };
 const turtleReef = {
-  x:turtleHabitat.x,z:turtleHabitat.z-5, name:'浮翠环礁 · 海龟浅沟',symbol:'verdant-atoll',radius:14,
+  ...placePoint('turtle-reef'), name:'浮翠环礁 · 海龟浅沟',symbol:'verdant-atoll',radius:14,
   description:'林岛外的浅沟。收帆减速，留意水面换气的绿海龟，用望远镜观察，把所见记入手记。'
 };
 const sceneCatalog = [
