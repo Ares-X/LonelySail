@@ -16,7 +16,7 @@ function controller(eco=false,level=6,remembered=null) {
     '../startup/cover-state.js':{graphicsRecoveryMode:false},
     './context.js':{canvas:{clientWidth:1920,clientHeight:1080},gl:{},adapterInfo:{vendor:'test'}},
     '../storage/keys.js':{readLocal:()=>remembered,writeLocal:()=>true},
-    '../startup/runtime-status.js':{}, './gpu.js':{canTimeFrames:false}
+    '../startup/runtime-status.js':{}, './static-targets.js':{}, './gpu.js':{canTimeFrames:false}
   };
   vm.runInNewContext(code,{
     module,exports:module.exports,require:name=>{

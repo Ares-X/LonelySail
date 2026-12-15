@@ -1,16 +1,18 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { haltVoyage } from '../startup/runtime-status.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
+import { releaseShowerAtlas, sizeShowerAtlas } from './static-targets.js';
 import { COLOR_FORMAT, DEPTH_FORMAT, adapterInfo, canvas, maxTextureSize, webkitEngine } from './context.js';
 import { canTimeFrames, linear, makeTarget, makeTexture, resolveMirror, textureView, timeNextFrame, trilinear, watchAllocation } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
+const fullShower={scale:1,steps:56,interval:.045};
 const renderProfiles={
-  high:{sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
+  high:{shower:fullShower,sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
     multisample:true,halfSky:true,bloomLevels:6,bloomShift:1,aerosol:48,drops:132,rain:1},
-  medium:{sectors:192,farSpacing:.051,mirrorScale:.38,mistScale:.21,mistLimit:264,
+  medium:{shower:fullShower,sectors:192,farSpacing:.051,mirrorScale:.38,mistScale:.21,mistLimit:264,
     multisample:true,halfSky:true,bloomLevels:5,bloomShift:1,aerosol:32,drops:80,rain:.75},
-  low:{sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
+  low:{shower:{scale:.5,steps:40,interval:.065},sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
     multisample:false,halfSky:false,bloomLevels:5,bloomShift:2,aerosol:20,drops:38,rain:.5}
 };
 // The pipelines of each tier's frame differ in whether the scene target is multisampled. startRenderer
@@ -224,6 +226,7 @@ function mirrorTarget(color,depth) {
   return makeTarget({color:[color.mirrorSource ?? textureView(color)],depth});
 }
 function allocateSceneTargets(w,h,profile) {
+  sizeShowerAtlas(profile.shower.scale);
   // Shrink first when rotating the display. A wide width paired briefly with
   // the previous portrait height would otherwise create an oversized canvas.
   if (h<canvas.height) canvas.height=h;
@@ -296,6 +299,7 @@ function confirmSceneTargets(w,h,allocated) {
   allocated.then(error=>{
     if (!error) { RT.confirming=false; RT.allocationFailures=0; return; }
     releaseSceneTargets();
+    releaseShowerAtlas();
     if (++RT.allocationFailures>=3 || w*h<=320*180) {
       haltVoyage('无法分配航行画面。可缩小窗口后重新加载。',error.message);
       return;
