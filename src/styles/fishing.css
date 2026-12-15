@@ -1,7 +1,7 @@
 /* The rod takes the helm's place while the player faces the water. */
 #hud.fishing-active :is(#compass,#instruments,#sail-trim,#helm,#route,#launch,#launch-hint,#toast),
 #hud.fishing-active #actions > :not(#fish-open):not(#fish-view),#fish-view[hidden]{display:none}
-/* Only a live practice tow can share the rod HUD with these coarse controls. */
+/* Only a live tow can share the rod HUD with these coarse controls. */
 @media(pointer:coarse){
   #hud.fishing-active.fishing-tow-touch #fishing-hud{bottom:calc(var(--hud-foot) + 56px)}
   #hud.fishing-active.fishing-tow-touch #helm{display:flex;width:min(clamp(176px,50vw,232px),calc(100vw - var(--hud-left) - var(--hud-right) - 148px))}
