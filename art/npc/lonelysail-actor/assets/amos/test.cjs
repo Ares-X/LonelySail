@@ -3,10 +3,11 @@ const esbuild=require(process.env.ESBUILD_PATH||'esbuild');
 const {outputFiles}=esbuild.buildSync({stdin:{resolveDir:process.cwd(),contents:`
 export {direct} from './director.js';
 export {joints} from './film/keeper.js';
+export {sample,score} from './film/score.js';
 `},bundle:true,write:false,format:'cjs',platform:'node'});
 const api={exports:{}};
 new Function('module','exports',outputFiles[0].text)(api,api.exports);
-const {direct,joints}=api.exports;
+const {direct,joints,sample,score}=api.exports;
 const reach=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const marks=require('./hut/marks.json');
 for(const [f,lid] of marks.Lids)assert.ok(direct(f/24).blink>=lid-1e-5,'lid cue '+f);
@@ -39,3 +40,15 @@ for(let f=0;f<=240;f++) {
  prior=wrist;
 }
 console.log('241 poses. Hand held to lamp until frame 190. Freeze 96–144. Maximum hand step',speed);
+
+const [start,end]=score.amos_broth.pour;
+const serving=t=>sample('amos_broth',t,t);
+assert.equal(serving(start-1e-4).bowlFill,0);
+assert.equal(serving(start).bowlFill,0);
+assert.equal(serving(start).stream,true);
+assert.ok(Math.abs(serving((start+end)/2).bowlFill-.5)<1e-12);
+assert.equal(serving(end).bowlFill,1);
+assert.equal(serving(end).stream,false);
+assert.equal(serving(score.amos_broth.length).bowlFill,1);
+assert.equal(Object.hasOwn(sample('amos_fire',1,1),'bowlFill'),false);
+console.log('Broth fill progresses in the original stream window; unrelated actions retain the original pose fields.');

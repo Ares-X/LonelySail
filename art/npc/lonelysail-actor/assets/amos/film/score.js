@@ -54,6 +54,8 @@ export function sample(action,t,clock,extra=0,script=score) {
   const open=serve?ease(t,q.grip[0],q.grip[1]):fire?1-ease(t,.86,1.16):idle?0:1;
   const hy=stoveY+(reachY-stoveY)*contact-12*Math.sin(Math.PI*contact);
   const glance=serve?ease(t,q.turn[0]-.24,q.turn[1]):fire?1-ease(t,.02,.72):facing;
+  // In the pouring beat, the painted pool rises only while the stream runs.
+  const bowlFill=serve?Math.min(1,Math.max(0,(t-q.pour[0])/(q.pour[1]-q.pour[0]))):undefined;
   const headX=x+30-40*headTurn+10*pivot-8*snap;
   const yaw=(1-headTurn)*.995-.16*headTurn*(1-snap);
   return {yaw,profile,headTurn,snap,park:q.park,pour:serve,face,open,contact,release,walk:q.walk&&t<q.length?q.walk:null,t,facing,filled:!idle&&(!serve||t>=q.pour[0]),action,pickup,fire,back,turn:pivot,x,y,headX,hx,hy,
@@ -62,6 +64,6 @@ export function sample(action,t,clock,extra=0,script=score) {
     gazeY:1.45-.87*face.focus+.37*face.lower+.25*face.swallow-.8*release,
     blink:face.blink,bend:recoil*14-12*slide,
     tx:fire?790+recoil*34:793-64*dip,ty:fire?274+recoil*5:196-29*dip,
-    bowlX,bowlY,stream:serve&&t>=q.pour[0]&&t<q.pour[1],bowl:true,
+    bowlX,bowlY,...(serve?{bowlFill}:{}),stream:serve&&t>=q.pour[0]&&t<q.pour[1],bowl:true,
     hold,zoom:channel(t,q.camera),phase:q.walk&&t<q.length?'walk':hold?'hold':back?(fire?'stir':'pour'):look?'look':'serve'};
 }
