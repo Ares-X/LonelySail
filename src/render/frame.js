@@ -62,7 +62,7 @@ function drawVoyageFrame(omit, timer) {
     drawUndersea(templeX,templeZ);
     endPass();
     timer?.begin('postProcess');
-    finishScene(W,shore);
+    finishScene(W);
     timer?.end();
     submitCommands();
     return true;
