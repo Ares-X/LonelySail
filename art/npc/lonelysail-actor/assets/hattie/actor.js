@@ -153,14 +153,35 @@ function arm(p,from,bend,to){
  st(p,[b.off(-1),b.off(1)],'#6e5553',.72);
 }
 function restingHand(p,P){
- const a=P(hand.palm),b=P(hand.index),c=P(hand.middle),d=P(hand.ring);
- const u=P([242,217.6,26]),v=P([250,215.3,22]),heel=P([239,220.3,24]);
- const shape='M'+q(heel)+'Q'+q(u)+' '+q(v)+'Q'+q(a)+' '+q(b)+'Q'+q(c)+' '+q(d)+'Q'+q(heel)+' '+q(heel)+'Z';
- st(p,[d,c,b],'#4e3529b6',2.1);
- path(p,shape,ramp(p,...v,...d,['#cf9471','#bd896b','#9d6e54']),'#805640',.59);
- for(const [r,k] of [[b,1],[c,0],[d,-1]]){
-  st(p,[[r[0]-3.49,r[1]-2.0],[r[0]-.8,r[1]-.26]],'#78523d',.62);
-  st(p,[[r[0]-2.71,r[1]-2.16],[r[0]-.65,r[1]-.77-k*.07]],'#deb2859e',.54);
+ const {palm,index,middle,ring}=hand;
+ const near=([x,y,z],dx,dy,dz)=>[x+dx,y+dy,z+dz];
+ const tip=(finger,dx,dy,dz)=>q(P(near(finger,dx,dy,dz)));
+ const wrist=q(P([238.6,220.5,23.1])),dorsal=P([249.8,215.5,22.7]);
+ // Treat each supported finger pad as an endpoint, not as a Bézier control
+ // point. All contour offsets are local to that same projected hand.
+ const shape=`M${wrist}Q${q(P([240.8,217.0,25.5]))} ${q(dorsal)}
+ C${tip(palm,2.35,-5.25,.40)} ${tip(index,-5.6,-5.1,-1.3)} ${tip(index,-4.6,-3.6,-1)}
+ Q${tip(index,-.8,-3.0,.3)} ${tip(index,1.15,-.95,.28)} Q${tip(index,1.84,-.35,.32)} ${q(P(index))}
+ Q${tip(index,-2.15,-.12,.46)} ${tip(index,-4.55,-1.56,.72)}
+ Q${tip(middle,4.0,-1.32,.28)} ${q(P(middle))}
+ Q${tip(middle,-1.52,-.05,-.25)} ${tip(middle,-3.18,-1.0,-.7)}
+ Q${tip(ring,2.55,-.86,.34)} ${q(P(ring))}
+ Q${tip(ring,-1.8,-.18,-.48)} ${tip(ring,-2.2,-1.38,-.97)}
+ Q${tip(ring,-3.07,-2.25,-2.07)} ${wrist}Z`;
+ // Each little occlusion lies on the table under its own pad. Never join
+ // them with a straight floating line as the table recedes in side views.
+ for(const [finger,width] of [[index,2.2],[middle,2.55],[ring,2.18]]){
+  const contact=P(near(finger,-.45,0,.6));
+  oval(p,...contact,width,1.13,'#4e352983');
+ }
+ path(p,shape,ramp(p,...dorsal,...P(ring),['#cf9471','#bd896b','#9d6e54']),'#805640',.55);
+ for(const [finger,dx] of [[index,-2.6],[middle,-2.8],[ring,-2.45]]){
+  const start=P(near(finger,dx,-1.60,-1.12)),end=P(near(finger,-.47,-.60,-.37));
+  st(p,[start,end],'#dcb088a3',.48);
+ }
+ for(const [finger,dx,dy] of [[index,-8,-3.35],[middle,-5.3,-2.95],[ring,-3.9,-2.55]]){
+  const a=P(near(finger,dx,dy,-1.32)),b=P(near(finger,dx+1.65,dy-.53,-.82));
+  st(p,[a,b],'#78523d86',.50);
  }
 }
 function eyeState(s,view,warm){
