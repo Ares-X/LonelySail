@@ -35,8 +35,11 @@ export const StoryRunner={
   // only the facts given there and saves nothing.
   preview:null,
   previewPassage(knot,facts) { this.preview={knot,facts:new Set(facts)}; },
-  init() {
-    if (voyageSlot!=='story' && voyageSlot!=='hardcore') return;
+  init(stage) {
+    // A staged practice starts once at the actor's door. It listens to no
+    // other events, and uses the preview's in-memory facts, never the ledger.
+    if (stage && voyageSlot!=='preview') return;
+    if (voyageSlot!=='story' && voyageSlot!=='hardcore' && !stage) return;
     const ink=this.ink=new Story(STORY_CONTENT.ink);
     const known=id=>(this.preview ? this.preview.facts.has(id) : !!Ledger.state.story.facts[id]) || !!this.run?.learned.has(id);
     ink.BindExternalFunction('knows',known,true);
@@ -46,9 +49,12 @@ export const StoryRunner={
     ink.BindExternalFunction('hour',()=>Math.floor(Weather.hour),true);
     ink.BindExternalFunction('weather',()=>weatherWord(),true);
     ink.BindExternalFunction('ship',()=>Boat.ship.id,true);
-    StoryEvents.listen((type,subject)=>this.hear(type,subject));
-    StoryDialogue.init();
-    if (this.preview) this.start(this.preview.knot);
+    if (!stage) StoryEvents.listen((type,subject)=>this.hear(type,subject));
+    StoryDialogue.init(stage);
+    if (stage) {
+      this.preview={facts:new Set(),stage};
+      this.start(this.pick('talk',stage.person));
+    } else if (this.preview) this.start(this.preview.knot);
   },
   // Events that arrive while a passage runs wait their turn, in order.
   hear(type,subject) {
@@ -121,6 +127,7 @@ export const StoryRunner={
     return this.advance();
   },
   end() {
+    this.preview?.stage?.close();
     this.run=null; this.awaited=null; this.preview=null;
     StoryCutscene.restore();
     const next=this.queue.shift();
