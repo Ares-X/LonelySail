@@ -760,6 +760,7 @@ const deployedLineLabel=span=>'线长约 '+span.toFixed(1)+' 米';
 const soundingLineLabel=(depth,span)=>'探深 '+leadDepthLabel(depth)+' · '+deployedLineLabel(span);
 
 function fishingWaterMessage() {
+  if (FishingStation.pierInSight) return '船和浮漂之间有码头。按 F 收竿，挪船后再抛。';
   if (Fishing.method==='bottom') {
     if (Fishing.bottomExposed) return exposedBottomHint;
     if (Fishing.bottomState==='short') return '线已放尽，收回换钓位。';
