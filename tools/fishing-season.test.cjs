@@ -30,9 +30,9 @@ const surfaces = {
   'fishing/catch-journal.js': 'FishGuide FishingHUD FishingLead', 'storage/ledger.js': 'Ledger',
   'audio/soundscape.js': 'Snd', 'render/targets.js': 'RT', 'voyage/camera.js': 'Cam', 'voyage/cabin.js': 'Cabin',
   'voyage/temple-view.js': 'TempleView', 'navigation/pilotage.js': 'PassagePilot SailTrial', 'input/helm.js': 'resetInput',
-  'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': 'setSail UI',
+  'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': 'setSail UI Anchorage FogVoyage HomeBay',
   'story/events.js': 'StoryEvents', 'fishing/first-bite-lesson.js': 'FirstBiteLesson',
-  'storage/keys.js': 'export const voyageProgressPrefix=()=>\'test.\', localKeys={}, parseJSON=JSON.parse, readLocal=()=>null;'
+  'storage/keys.js': 'export const voyageSlot=\'preview\', voyageProgressPrefix=()=>\'test.\', localKeys={}, parseJSON=JSON.parse, readLocal=()=>null;'
 };
 function loadFixture(url, context, nextLoad) {
   if (url === grounds) {

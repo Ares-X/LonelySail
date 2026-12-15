@@ -26,12 +26,11 @@ import { FishingSound, FishingStation, fishingSplash } from './station-and-sound
 import { FishGuide, FishingHUD, FishingLead } from './catch-journal.js';
 import { S, underway } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
-import { localKeys, parseJSON, readLocal, voyageProgressPrefix } from '../storage/keys.js';
+import { localKeys, parseJSON, readLocal, voyageProgressPrefix, voyageSlot } from '../storage/keys.js';
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 import { StoryEvents } from '../story/events.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
 import { rainLighthouseTrial } from '../voyage/catalog.js';
-import { voyageSlot } from '../storage/keys.js';
 import { harbourAt } from '../harbour/port.js';
 import { Anchorage, FogVoyage, HomeBay } from '../voyage/aboard.js';
 import { trollMotion } from './trolling-minnow.js';
