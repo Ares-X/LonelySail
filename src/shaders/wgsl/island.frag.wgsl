@@ -2931,7 +2931,12 @@ fn shadeLand() {
         toFire = unnamed.uCampFire.xyz - vW_1;
         d2_ = dot(toFire, toFire);
         fireLight = unnamed.uCampGlow.xyz * (unnamed.uCampFire.w + 0.14f * unnamed.uCampGlow.w) * campArea / vec3(1f + d2_);
-        col_4 = col_4 + alb_2 * fireLight * (0.12f + 0.76f * max(dot(N_2, toFire * inverseSqrt(max(0.01f, d2_))), 0f));
+        // The stone rim breaks up grazing light. Respect contact shade
+        // under the stones and seat even when the fire outshines the sky.
+        let bearing = normalize(uv_10 + vec2f(0.0001));
+        let breaks = 0.5 + 0.5 * sin(dot(bearing, vec2f(9.0, 6.0)) + 3.0 * n2_);
+        let bounce = mix(0.38, 0.69, breaks) * (1.0 - campContact);
+        col_4 = col_4 + alb_2 * fireLight * bounce * (0.11f + 0.64f * max(dot(N_2, toFire * inverseSqrt(max(0.01f, d2_))), 0f));
         if (campPuddle > 0.005f) {
             R = reflect(-V, N_2);
             fresnel = 0.035f + 0.42f * pow(1f - max(dot(N_2, V), 0f), 4f);
