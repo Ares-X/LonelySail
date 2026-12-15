@@ -1,6 +1,8 @@
 // The props the harbour scene still takes from three: the camp's furniture and stone fire pit, the berth's cargo and the sea turtle.
 // three keeps the scene graph, the glTF loader, the animation and the matrices; src/render/props.js draws them. The game owns the
 // textures, uniform values and passes.
+import {norm3,mix3} from '../../core/math.js';
+import {weather} from './port/grade.js';
 import {shores} from '../../world/port-shores.js';
 import {Globe,chartedLandmarks,chartedWorldLand} from '../../world/geography.js';
 import {Waves} from '../../world/waves.js';
@@ -18,6 +20,7 @@ import {createVoyageSkyRig,updateVoyageSky,voyageSky} from './scene-material.js'
 import {seaTurtleScene} from './sea-turtle.js';
 export {disposeVoyageObject,loadVoyageGLTF,loadVoyageSolid} from './asset-gltf.js';
 
+const rainDirection=norm3(weather.rain.dir);
 export function createHarbourProps() {
   const scene=new Scene(), camera=new PerspectiveCamera();
   const waterReflection=new Matrix4().makeScale(1,-1,1), mirrorLens=new Matrix4();
@@ -96,6 +99,8 @@ export function createHarbourProps() {
       // Quayside lamps also burn under a dark rain deck before sunset.
       // This only affects shore emitters, never the navigation lights or clock.
       look.lamp=look.night+(1-look.night)*look.wet*.78;
+      look.moonDir=norm3(mix3(sky.moonDir,rainDirection,look.night*look.wet));
+      look.keyDir=sky.sunDir[1]>0?sky.sunDir:look.moonDir;
       look.fog=Weather.cur.fog;
       look.fogColor=sky.fogCol;
       visible=true;

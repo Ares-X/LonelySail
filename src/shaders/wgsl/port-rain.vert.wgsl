@@ -5,7 +5,7 @@ struct gl_DefaultUniformBlock {
     uViewport: vec2<f32>,
     uCam: vec3<f32>,
     uEye: vec3<f32>,
-    uLights: array<vec4<f32>, 8>,
+    uLights: array<vec4<f32>, 12>,
     uWeather: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> unnamed: gl_DefaultUniformBlock;
@@ -67,7 +67,7 @@ fn main(@builtin(vertex_index) corner:u32,@builtin(instance_index) id:u32)->Drop
     let shift=vec2f(-axis.y,axis.x)/max(.001,length(axis))*side*clip.w*1.57/unnamed.uViewport;
     clip=vec4f(clip.x+shift.x,-clip.y-shift.y,(clip.z+clip.w)*.5,clip.w);
     var warm=0.0;
-    for(var i=0;i<8;i++) {
+    for(var i=0;i<12;i++) {
         let light=unnamed.uLights[i];
         let diff=p-light.xyz;
         let d2=dot(diff,diff);

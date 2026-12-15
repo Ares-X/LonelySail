@@ -71,6 +71,7 @@ export function shoreKit() {
         if(cut||board)out.woodUV.push(uv.getX(i),uv.getY(i));
         else out.woodUV.push(0,0);
         if(actor)out.surface.push(cut?1:0,0,6,node.userData.joint??0);
+        else if(node.userData.washing)out.surface.push(p.x,1-uv.getY(i),7,0);
         else if(board)out.surface.push(board.getX(i),board.getY(i),-board.getZ(i),board.getW(i));
         else if(cut)out.surface.push(cut.getX(i),cut.getY(i),20+cut.getZ(i),-1-cut.getW(i));
         else if(opening)out.surface.push(opening.getX(i),opening.getY(i),10+opening.getZ(i),opening.getW(i));
@@ -97,6 +98,7 @@ export function shoreKit() {
       geometry.setAttribute('surface',new Float32BufferAttribute(part.surface,4));
       geometry.setIndex(part.indices);
       const lit=part===lamps;
+      if(!lit && look.localFirst!==undefined)look.caster=geometry;
       const material=new MeshStandardMaterial({vertexColors:true,roughness:lit?.24:.78,
         emissive:lit?0xffa54b:0,emissiveIntensity:0});
       material.userData.scene=look;
@@ -107,6 +109,6 @@ export function shoreKit() {
     }
     return group;
   }
-  return {place,finish,include,crown:stamp.bind(null,foliage),box:stamp.bind(null,cube),post:stamp.bind(null,round),
+  return {place,finish,include,get indexCount(){return solid.indices.length;},crown:stamp.bind(null,foliage),box:stamp.bind(null,cube),post:stamp.bind(null,round),
     roof:stamp.bind(null,gable),hip:stamp.bind(null,hipped)};
 }

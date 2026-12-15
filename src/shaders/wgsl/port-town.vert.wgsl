@@ -3,6 +3,7 @@ struct gl_DefaultUniformBlock {
     modelViewMatrix: mat4x4<f32>,
     projectionMatrix: mat4x4<f32>,
     cameraPosition: vec3<f32>,
+    uWindTime: f32,
     uPose: array<mat4x4<f32>, 6>,
 }
 @group(0) @binding(0) var<uniform> unnamed: gl_DefaultUniformBlock;
@@ -28,6 +29,9 @@ fn main(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
         let pose=unnamed.uPose[u32(surface.w)-1u];
         local=pose*local;
         n=(pose*vec4f(n,0.0)).xyz;
+    }
+    if(surface.z==7.0) {
+        local.z+=.106*surface.y*surface.y*sin(unnamed.uWindTime*2.5+surface.x*2.8-surface.y);
     }
     var clip=unnamed.projectionMatrix*(unnamed.modelViewMatrix*local);
     let screen=clip.xyw;

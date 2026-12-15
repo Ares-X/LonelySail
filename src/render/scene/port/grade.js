@@ -33,6 +33,12 @@ export const stops = {
   ],
 };
 
+// Local light cameras are in metres in both hosts.
+export const portShadows = {
+  key: { left: -30, right: 30, top: 27, bottom: -27, near: .2, far: 95, size: 3072 },
+  lamp: { near: .47, far: 7.8, size: 512 },
+};
+
 export const weather = {
   rain: {
     name: '雨夜',

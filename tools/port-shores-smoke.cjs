@@ -10,6 +10,19 @@ const {finishCoastWork}=require('./webgpu/run.cjs');
 
 async function main() {
   const {shores}=await import('../src/world/port-shores.js');
+  const {first,run,lane,treads}=await import('../src/world/port-steps.js');
+  // Check the actual triangular heightfield at both edges of the bend,
+  // not just the analytical ramp at each end of the street.
+  const samples=[];
+  for(const {flight} of shores.home.walks)if(flight) {
+    const {origin,scale}=flight;
+    for(const [i,y] of treads.entries())for(const f of [.05,.5,.95]) {
+      const d=first+run*(i+f), {x,width}=lane(d);
+      for(const s of [-.95,0,.95])samples.push([
+        origin[0]+scale[0]*(x+s*width),origin[1]+scale[1]*y,origin[2]-scale[2]*d
+      ]);
+    }
+  }
   const browser=await launchBrowser();
   try {
     const page=await browser.newPage({viewport:{width:1280,height:720},offline:true});
@@ -18,7 +31,7 @@ async function main() {
     await page.goto(pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&seed=9848&nostart');
     await page.waitForFunction(()=>window.sailQA?.rendererReady);
     await page.evaluate(()=>sailQA.Ledger.ready);
-    const soundings=await page.evaluate(plans=>{
+    const soundings=await page.evaluate(({plans,samples})=>{
       const {Islands,harbourContact}=sailQA;
       const result=[];
       for(const [id,{origin,lots,walks}] of Object.entries(plans)) {
@@ -41,9 +54,11 @@ async function main() {
       let lip=-Infinity;
       for(let u=-90;u<=-74;u++)for(let v=-60;v<=-51;v++)
         lip=Math.max(lip,Islands.chartDepth(x+u,z+v));
-      return {result,lip,bridge:!!harbourContact(x+24,z-24,0,1,2,1),channel:!!harbourContact(x,z-24,0,1,2,1)};
-    },shores);
+      const intrusion=Math.max(...samples.map(([u,h,v])=>Islands.chartDepth(x+u,z+v)-h));
+      return {result,lip,intrusion,bridge:!!harbourContact(x+24,z-24,0,1,2,1),channel:!!harbourContact(x,z-24,0,1,2,1)};
+    },{plans:shores,samples});
     console.log(soundings);
+    assert.ok(soundings.intrusion<=0,'grass through a tread');
     assert.ok(soundings.lip<=-3,`return approach ${soundings.lip}`);
     assert.ok(soundings.bridge && !soundings.channel);
     const state=()=>page.evaluate(()=>[sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.S.simT,sailQA.Cam.pos,sailQA.Cam.shoreTime]);

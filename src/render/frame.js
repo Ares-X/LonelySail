@@ -18,6 +18,7 @@ import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { drawFilteredRigging, drawLanternShadow, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
+import { projectShore } from './passes/shore-shadows.js';
 import { reflectQuay, drawShoreMist, drawShoreRain } from './passes/shore.js';
 import { harbourRenderer } from './coordinator.js';
 import { collectHarbourObjects } from './harbour-pass.js';
@@ -99,6 +100,7 @@ function drawVoyageFrame(omit, timer) {
   drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
   finishMirror();
   const shore=sceneParts.land && Cam.shoreTime!==null && harbourRenderer.shore;
+  projectShore(shore);
   if(shore && shore.wet>0 && Cam.pos[1]-shore.deckY<6)reflectQuay(harbourRenderer,shore);
   timer?.end();
   // Every land draw of this frame uses the same survey fade, geomorph and clip plane.

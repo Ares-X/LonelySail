@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { createKit } from './kit.js';
-import { pine } from './island.js';
+import { pine, upperStreet } from '../../../src/render/scene/port/upper-street.js';
 import { house } from '../../../src/render/scene/port/houses.js';
 import { lantern, bollard, cargo, winch, timber, dark } from '../../../src/render/scene/port/fittings.js';
 import { fishBox } from '../../../src/render/scene/port/harvest.js';
@@ -46,9 +46,13 @@ function terrain(id, maps) {
   return surface;
 }
 
-function path(K, root, { name, points, width }, wood) {
+function path(K, root, { name, points, width, flight }, wood) {
   const g = K.group(root, name);
   for (let i = 1; i < points.length; i++) {
+    if(points[i]===flight?.end) {
+      upperStreet(K,g,flight);
+      continue;
+    }
     const [x, y, z] = points[i - 1],
       [a, b, c] = points[i];
     const len = Math.hypot(a - x, c - z);
@@ -130,10 +134,8 @@ function south(K, g) {
     const cleat = K.group(quay, '系船桩 ' + (i + 1), x, 0, -56);
     bollard(K, cleat, 0, 0);
   }
-  for (const x of [-54, -31, -15, 1, 17, 29, 43, 56, -29.5]) {
-    const slope = x === -29.5,
-      z = slope ? -107 : -57,
-      y = slope ? 5.6 : 2;
+  for (const x of [-54, -31, -15, 1, 17, 29, 43, 56]) {
+    const z = -57, y = 2;
     cyl(g, 'oak', dark, x, y + 1.31, z, 0.082, 0.13, 2.62);
     lantern(K, g, x, y + 2.89, z);
   }
@@ -225,7 +227,7 @@ export function buildShore(assets, id) {
     root = K.group(null, plan.title);
   for (const [i, lot] of plan.lots.entries()) {
     if (lot.kind === 'market') market(K, K.group(root, lot.name, ...lot.at));
-    else house(K, root, { ...lot, stone: id === 'cape' || i % 3 === 1, rise: lot.eaves > 5 ? 2.41 : 1.64 });
+    else house(K, root, { ...lot, stone: id === 'cape' || lot.stone || lot.name==='港务处', rise: lot.eaves > 5 ? 2.41 : 1.64 });
   }
   for (const [i, walk] of plan.walks.entries()) path(K, root, walk, i === 0);
   if (id === 'home') south(K, root);

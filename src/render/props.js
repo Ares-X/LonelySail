@@ -1,12 +1,12 @@
 import {
   Color, DoubleSide, Frustum, LinearFilter, Matrix3, Matrix4, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, SRGBColorSpace, Vector3
 } from 'three';
-import { mix3, norm3 } from '../core/math.js';
+import { mix3 } from '../core/math.js';
 import { weather } from './scene/port/grade.js';
 import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
 import { DFG_LUT } from './dfg-lut.js';
 import { PR } from './programs.js';
-import { coastMaterials, reflectionTex } from './static-targets.js';
+import { coastMaterials, reflectionTex, shadowTex } from './static-targets.js';
 import {
   State, bindTexture, destroyAfterSubmit, draw, generateMips, linear, makeMesh, makeTexture, preparePipelines, renderState, sampler, setU, targetFormat, trilinear, uploadImage, vertexLayout, withCommands, writeTexture
 } from './gpu.js';
@@ -52,7 +52,8 @@ const maps = {map:'mapTransform', aoMap:'aoMapTransform', normalMap:'normalMapTr
 // The pipelines of the camp's three variants in the given targets, for startup. The cargo's and the turtle's compile when their
 // models load (prepareProps).
 function propPipelines(...targets) {
-  return targets.flatMap(to => ['colour', 'colourUv', 'mapped', 'shore'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
+  const variants=targets.flatMap(to => ['colour', 'colourUv', 'mapped', 'shore'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
+  return [...variants,[PR.cargoDepth,shadowTarget,vertexLayout(KINDS.shore.attributes),State.caster]];
 }
 
 // The variant a mesh selects. Anything the baseline never drew is refused rather than drawn wrongly.
@@ -223,7 +224,7 @@ function boneTexture(skeleton) {
 const rain=weather.rain;
 const overcast={
   upper:scaled(new Color(rain.hemi),rain.fill), lower:scaled(new Color(rain.ground),rain.fill),
-  key:scaled(new Color(rain.key),rain.sun), direction:norm3(rain.dir)
+  key:scaled(new Color(rain.key),rain.sun)
 };
 function drawProp(object, camera, sky, gathered) {
   const {material, geometry} = object, kind = propKind(object), P = PR[KINDS[kind].program], own = material.userData.scene;
@@ -238,7 +239,7 @@ function drawProp(object, camera, sky, gathered) {
     setU(P,'uHaze',rain.haze);
     setU(P,'uSunDir',sky.sunDir);
     setU(P,'uSun',gathered.directional[0].color);
-    setU(P,'uMoonDir',norm3(mix3(sky.moonDir,overcast.direction,storm)));
+    setU(P,'uMoonDir',own.moonDir);
     setU(P,'uMoon',mix3(gathered.directional[1].color,overcast.key,storm));
     setU(P,'uSky',mix3(gathered.hemisphere[0].skyColor,overcast.upper,storm));
     setU(P,'uGround',mix3(gathered.hemisphere[0].groundColor,overcast.lower,storm));
@@ -246,8 +247,14 @@ function drawProp(object, camera, sky, gathered) {
     setU(P,'uLamp',own.lamp);
     setU(P,'uLights',own.lights);
     setU(P,'uTime',own.time);
+    setU(P,'uWindTime',own.time);
     setU(P,'uDeckY',own.deckY);
     setU(P,'uMirror',own.reflecting?-1:own.reflection?1:0);
+    setU(P,'uCasts',[+!!own.key,+!!own.point]);
+    bindTexture(P,'uKeyDepth',own.key?.map??shadowTex);
+    bindTexture(P,'uLampDepth',own.point?.map??shadowTex);
+    if(own.key)setU(P,'uKeyVP',own.key.matrices);
+    if(own.point)setU(P,'uLampVP',own.point.matrices);
     bindTexture(P,'uWood',coastMaterials.wood);
     bindTexture(P,'uBoardMirror',own.reflection||reflectionTex);
     setU(P,'uInhabitants',+!!own.crew);
@@ -301,6 +308,15 @@ function drawProps(scene, camera, sky, reflecting) {
   for (const {object} of items) {
     if (!reflecting || object.material.userData.scene===reflecting) drawProp(object, camera, sky, gathered);
   }
+}
+
+// Port vertices and the light cameras are already in berth coordinates.
+const identity=new Matrix4();
+export function castShoreDepth(geometry,vp,first) {
+  const P=PR.cargoDepth;
+  setU(P,'projectionMatrix',vp);
+  setU(P,'modelViewMatrix',identity.elements);
+  draw(P,propMesh(geometry,'shore'),State.caster,first,geometry.index.count-first);
 }
 
 // The meshes under `root` into a shadow map seen through `lightVP`: depth only, from their positions alone.

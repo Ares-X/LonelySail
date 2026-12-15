@@ -217,6 +217,8 @@ export function house(
     paint = 0xc0b5a0,
     kind = 'home',
     style = 0x746f71,
+    streetX = at[0],
+    canopy = false,
     lit = true,
     route = 'mix',
     stone = false,
@@ -307,7 +309,7 @@ export function house(
     if (h > 4.6) {
       for (const s of [-1, 1]) {
         const flank = group(g, '侧楼', s * half, 0, -d * 0.56, (s * pi) / 2);
-        windowBay(K, flank, 0, h - 1.34, 1.14, 1.19, s * at[0] > 0, 3, true);
+        windowBay(K, flank, 0, h - 1.34, 1.14, 1.19, s * streetX > 0, 3, true);
         box(flank, 'oak', dark, 0, 2.56, 0, d * 0.84, 0.155, 0.24);
       }
     }
@@ -379,10 +381,16 @@ export function house(
       }
   } else {
     door(K, g, -0.21 * w, 1.06, 2.1);
+    if (canopy) {
+      const porch = group(g, '门廊', -0.21*w, 0, 0);
+      awning(K, porch, 2.79);
+      lantern(K, porch, 1.08, 2.02, 1.56, .81, 0);
+      cargo(K, porch, -1.17, .09, .62, .08, 'code');
+    }
     windowBay(K, g, 0.204 * w, 1.56, 1.18, 1.07, lit, 3);
     if (h > 4.6)
       for (let s of [-1, 1])
-        windowBay(K, g, 0.218 * w * s, h - 1.08, 1.07, 1, lit && (s > 0 || Math.abs(at[0]) < 6), 3);
+        windowBay(K, g, 0.218 * w * s, h - 1.08, 1.07, 1, lit && (s > 0 || Math.abs(streetX) < 6), 3);
     if (rise > 1.59) windowBay(K, g, 0, h + rise * 0.29, 0.72, 0.77, lit, 2);
     box(g, 'rock', 0x9d998f, 0, 0.039, -d / 2, w + 0.22, 0.23, d + 0.28);
   }

@@ -18,7 +18,10 @@ struct gl_DefaultUniformBlock {
     uMirror: f32,
     uInhabitants: f32,
     uFeet: array<vec4<f32>, 4>,
-    uLights: array<vec4<f32>, 8>,
+    uLights: array<vec4<f32>, 12>,
+    uCasts: vec2<f32>,
+    uKeyVP: mat4x4<f32>,
+    uLampVP: array<mat4x4<f32>, 6>,
 }
 @group(1) @binding(0) var<uniform> unnamed: gl_DefaultUniformBlock;
 @group(1) @binding(1) var uBoardMirror_image: texture_2d<f32>;
@@ -28,6 +31,46 @@ struct gl_DefaultUniformBlock {
 
 @group(1) @binding(5) var uWood_image: texture_2d_array<f32>;
 @group(1) @binding(6) var uWood_sampler: sampler;
+@group(1) @binding(7) var uKeyDepth_image: texture_depth_2d_array;
+@group(1) @binding(8) var uKeyDepth_sampler: sampler_comparison;
+@group(1) @binding(9) var uLampDepth_image: texture_depth_2d_array;
+@group(1) @binding(10) var uLampDepth_sampler: sampler_comparison;
+
+fn keyVisibility(p:vec3f,n:vec3f)->f32 {
+    if(unnamed.uCasts.x<.5){return 1.0;}
+    let q=(unnamed.uKeyVP*vec4f(p+.018*n,1)).xyz*.5+.5;
+    let edge=max(abs(q.x-.5),abs(q.y-.5));
+    if(edge>.5 || q.z<=0.0 || q.z>=1.0){return 1.0;}
+    var sum=0.0;
+    for(var y=-1;y<=1;y++){
+        for(var x=-1;x<=1;x++){
+            let uv=q.xy+vec2f(f32(x),f32(y))*(1.62/f32(textureDimensions(uKeyDepth_image).x));
+            sum+=textureSampleCompareLevel(uKeyDepth_image,uKeyDepth_sampler,uv,0,q.z-.00016);
+        }
+    }
+    return mix(sum/9.0,1.0,smoothstep(.40,.50,edge));
+}
+
+fn lampVisibility(p:vec3f,n:vec3f)->f32 {
+    if(unnamed.uCasts.y<.5){return 1.0;}
+    let offset=p+.016*n;
+    let d=offset-unnamed.uLights[0].xyz;
+    let a=abs(d);
+    if(max(a.x,max(a.y,a.z))<.48 || dot(d,d)>60.84){return 1.0;}
+    var face=select(4,5,d.z<0.0);
+    if(a.x>=max(a.y,a.z)){face=select(0,1,d.x<0.0);}
+    else if(a.y>=a.z){face=select(2,3,d.y<0.0);}
+    let h=unnamed.uLampVP[face]*vec4f(offset,1);
+    let q=h.xyz/h.w*.5+.5;
+    var sum=0.0;
+    for(var y=-1;y<=1;y+=2){
+        for(var x=-1;x<=1;x+=2){
+            let uv=q.xy+vec2f(f32(x),f32(y))*(1.25/f32(textureDimensions(uLampDepth_image).x));
+            sum+=textureSampleCompareLevel(uLampDepth_image,uLampDepth_sampler,uv,face,q.z-.00085);
+        }
+    }
+    return mix(.09+.91*sum*.25,1.0,smoothstep(6.4,7.8,length(d)));
+}
 
 // Three's derivative tangent frame follows each member, including mirrored end grain.
 fn timberNormal(n:vec3f,p:vec3f,uv:vec2f,map:vec3f,strength:f32)->vec3f {
@@ -73,7 +116,7 @@ fn rainRing(p:vec2f,t:f32)->f32 {
     let band=1.0-smoothstep(.004,.038,abs(d-.204*age));
     return band*detailWeight(grid*7.0)*smoothstep(0.0,.09,age)*(1.0-age);
 }
-fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f32,rough:f32)->vec3f {
+fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f32,rough:f32,visibility:f32)->vec3f {
     var colour=light;
     let top=smoothstep(.4,.8,n.y);
     let wet=unnamed.sceneWet;
@@ -122,13 +165,13 @@ fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f
     let broken=.13+.98*smoothstep(.16,.85,.43*wash+.28*grain+.29*run+.37*relief)+.53*ring;
     var amber=0.0;
     let acrossView=vec2f(eye.z,-eye.x)/max(length(eye.xz),.0001);
-    for(var i=0;i<8;i++) {
+    for(var i=0;i<12;i++) {
         let lamp=unnamed.uLights[i];
         let delta=lamp.xyz-p;
         let halfV=normalize(eye+normalize(delta));
         let across=dot(halfV.xz,acrossView)+.031*(wash-.5)+.014*relief-.26*slope.x;
         let lobe=1.0+422.0*across*across+12.0*dot(halfV.xz,halfV.xz);
-        amber+=lamp.w/(lobe*lobe*(2.0+dot(delta,delta)));
+        amber+=lamp.w*select(1.0,visibility,i==0)/(lobe*lobe*(2.0+dot(delta,delta)));
     }
     let glint=vec3f(1,.414,.143)*amber*(11.4*broken)*unnamed.uLamp+vec3f(.045,.064,.081)*(f*.42*pool+.32*ring);
     let sky=vec3f(.011,.019,.034)*f*(pool*.41+.07+1.02*weathered);
@@ -289,27 +332,32 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let fill=select(1.0,.56-.34*wet,board);
     // Rain-darkened wood loses its warm dry cast between the lamps.
     if(wood) {base*=mix(vec3f(1),vec3f(.61,.82,.94),wet);}
-    var result=base*(ambient+.318*(sun+moon))*fill*(1.0-.29*wet);
+    // Wet canvas and rain-soaked masonry stay darker than the window light.
+    if(material==7.0){base*=1.0-.57*wet;}
+    if(material==2.0){base*=1.0-.27*wet;}
+    let key=keyVisibility(p,n);
+    let visibility=lampVisibility(p,n);
+    var result=base*(ambient*(.61+.39*key)+.318*(sun+moon)*key)*fill*(1.0-.29*wet);
     let gold=vec3f(1.0,0.374,0.109);
     let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber);
     let fresnel=pow(1.0-clamp(dot(n,v),0.0,1.0),4.0);
-    result+=pool*(.019+.058*fresnel)*(ambient+unnamed.uSky*0.17);
+    result+=pool*(.54+.46*key)*(.019+.058*fresnel)*(ambient+unnamed.uSky*0.17);
     if(lit>0.0 && range<110.0) {
         let fade=lit*(1.0-smoothstep(70.0,110.0,range));
         let broken=normalize(n+vec3f(patch-0.5,0.0,wear-0.5)*pool*0.26);
         let reflected=reflect(-v,broken);
-        for(var i=0;i<8;i++) {
+        for(var i=0;i<12;i++) {
             let lamp=unnamed.uLights[i];
             let delta=lamp.xyz-p;
             let d2=dot(delta,delta);
             let light=delta*inverseSqrt(d2+0.0001);
             let diffuse=(0.08+max(dot(light,n),0.0))/(1.0+1.6*d2);
             let glint=pow(max(0.0,dot(light,reflected)),mix(106.0,14.0,rough))*select(1.0,.13,material==2.0);
-            result+=gold*fade*lamp.w*(base*diffuse*select(.52,1.45,wood)+(pool+select(0.0,.092*(1.0-rough),timber))*glint*(0.36+wear*0.8)/(1.0+d2*0.26));
+            result+=gold*fade*lamp.w*select(1.0,visibility,i==0)*(base*diffuse*select(.52,1.45,wood)+(pool+select(0.0,.092*(1.0-rough),timber))*glint*(0.36+wear*0.8)/(1.0+d2*0.26));
         }
     }
     if(timber) { result+=sheen; }
-    else if(surface.z>10.0) { result=result*.42+glazing(p,n,v,surface); }
+    else if(surface.z>10.0) { result=result*.42+glazing(p,n,v,surface)*mix(vec3f(1),vec3f(1.08,.81,.58),night*wet); }
     else if(material==3.0) {
         let flame=exp(-4.5*dot(uv-0.46,uv-0.46));
         result+=gold*lit*(0.09+flame*(0.45+patch*0.54));
@@ -319,7 +367,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         result+=vec3f(5.18,1.91,.37)*(.036+lit)*(.52+core);
     }
     if(board) {
-        result=wetDeck(result,p,n,v,surface,screen,albedo.r,rough);
+        result=wetDeck(result,p,n,v,surface,screen,albedo.r,rough,visibility);
         if(unnamed.uInhabitants>0.0) {
             let footprint=(p.xz-vec2f(12,-66))/24.0;
             if(all(abs(footprint-.5)<vec2f(.499))) {
@@ -334,7 +382,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         }
     }
     // Match the island's fog colour at distance, keeping the V6 near falloff.
-    let haze=range*unnamed.uHaze;
+    let haze=range*unnamed.uHaze*(1.0+.14*smoothstep(24.0,56.0,range));
     let fog=1.0-mix(exp(-unnamed.sceneFog*range),exp(-haze*haze),night*wet);
     return vec4f(mix(result,unnamed.sceneFogColor,fog)*unnamed.sceneStorage,1.0);
 }
