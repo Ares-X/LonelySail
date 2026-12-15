@@ -53,9 +53,9 @@ const homes = [
 const east=stairFlight(-27,5.6,-107,14,-139,1.19);
 const west=stairFlight(24,2,-67,11.4,-106,1.4);
 const walk = (name, points, width = 2.6) => ({ name, points, width });
-function site(name, eye, target, inspect, exits, fov = 56) {
+function site(name, eye, target, inspect, exits, doors, fov = 56) {
   // Each destination is an edge exit. Inspection pins follow their 3D targets.
-  return { name, eye, target, fov, inspect, exits };
+  return { name, eye, target, fov, inspect, exits, doors };
 }
 
 export const shores = {
@@ -101,6 +101,7 @@ export const shores = {
           ['船屋', -48, 3.4, 22],
         ],
         ['cottage'],
+        {cottage:[-47,2.28,16]},
       ),
       cottage: site(
         '小屋门前',
@@ -111,6 +112,7 @@ export const shores = {
           ['门槛', -84.53, 19.58, 64.8],
         ],
         ['pier', 'tower'],
+        {tower:[tx-5.65,19.55,tz-.25]},
       ),
       tower: site(
         '塔下平台',
@@ -121,6 +123,7 @@ export const shores = {
           ['油料间', tx - 21, 20.58, tz + 2],
         ],
         ['cottage'],
+        {cottage:[tx-8.53,20.55,tz]},
         77,
       ),
     },
@@ -185,6 +188,7 @@ export const shores = {
           ['饭馆', 17.9, 6, -66],
         ],
         ['office', 'inn', 'yard'],
+        {inn:[19.98,3.25,-65.78]},
         47,
       ),
       office: site(
@@ -196,6 +200,7 @@ export const shores = {
           ['望楼', -8, 11.3, -72],
         ],
         ['pier', 'inn', 'lane'],
+        {counter:[-9.89,3.15,-68.85]},
         67,
       ),
       inn: site(
@@ -207,6 +212,7 @@ export const shores = {
           ['长凳', 18.3, 2.5, -64],
         ],
         ['office', 'pier', 'yard'],
+        {counter:[19.98,3.25,-65.78]},
       ),
       yard: site(
         '船匠铺',
@@ -217,6 +223,7 @@ export const shores = {
           ['船架', 53.9, 2.7, -64],
         ],
         ['inn', 'pier', 'lane'],
+        {counter:[51,3.14,-68]},
       ),
       lane: site(
         '坡上巷口',
@@ -227,6 +234,7 @@ export const shores = {
           ['路灯', -28.35, 8.76, -108.49],
         ],
         ['office', 'yard', 'cemetery'],
+        {cemetery:[-27.45,6.75,-110]},
       ),
       cemetery: site(
         '墓园',
@@ -237,6 +245,7 @@ export const shores = {
           ['风弯树', -65, 29, -184],
         ],
         ['lane'],
+        {lane:[-69,26,-166]},
       ),
     },
   },

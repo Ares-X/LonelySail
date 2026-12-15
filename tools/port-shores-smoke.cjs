@@ -6,6 +6,7 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser}=require('./browser.cjs');
 const {qaGamePath}=require('./qa-build.cjs');
+const {configureScene,gameURL}=require('./performance-scenes.cjs');
 const {finishCoastWork}=require('./webgpu/run.cjs');
 
 async function main() {
@@ -28,7 +29,8 @@ async function main() {
     const page=await browser.newPage({viewport:{width:1280,height:720},offline:true});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&seed=9848&nostart');
+    const file=process.argv[2] || qaGamePath();
+    await page.goto(pathToFileURL(path.resolve(file)).href+'?test&seed=9848&nostart');
     await page.waitForFunction(()=>window.sailQA?.rendererReady);
     await page.evaluate(()=>sailQA.Ledger.ready);
     const soundings=await page.evaluate(({plans,samples})=>{
@@ -103,10 +105,17 @@ async function main() {
         assert.equal(await page.locator('#err').textContent(),'');
       }
       if(id==='home') {
-        await page.locator('#shore-ways').getByText('哈蒂饭馆').click();
-        await page.getByText('进饭馆',{exact:true}).click();
-        assert.equal(await page.locator('[data-office=market]').getAttribute('aria-pressed'),'true');
-        await page.locator('#shore-open').click();
+        // Exercise the actual projected targets, including the press/release
+        // animation. A direct DOM click would miss a displaced hit target.
+        for(const [key,tab] of [['inn','market'],['office','freight'],['yard','shipyard']]) {
+          if(key==='inn')await page.locator('.shore-door').click();
+          else await page.locator('#shore-ways').getByText(plan.sites[key].name).click();
+          assert.equal(await page.locator('#shore-location').textContent(),plan.title+' · '+plan.sites[key].name);
+          await page.evaluate(()=>sailQA.frame(performance.now()+100));
+          await page.locator('.shore-door').click();
+          assert.equal(await page.locator('[data-office='+tab+']').getAttribute('aria-pressed'),'true');
+          await page.locator('#shore-open').click();
+        }
         await page.locator('#shore-back').click();
       } else await page.keyboard.press('Escape');
       assert.equal(await page.locator('#shore-visit').isVisible(),false);
@@ -117,6 +126,25 @@ async function main() {
       assert.ok(error<=.05,id+' foundation');
       assert.ok(stepError<=.25,id+' stairs');
     }
+    // The prologue uses the existing arrival fixture and the live HUD cue.
+    // Enter directly from the helm and leave the hull where it arrived.
+    const scenario='prologue-arrival';
+    await page.goto(gameURL({file},scenario,true));
+    await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await page.evaluate(()=>sailQA.Ledger.ready);
+    const land=page.locator('#rain-land');
+    assert.equal(await land.isVisible(),false);
+    await configureScene(page,{file},scenario);
+    const arrival=await state();
+    await land.click();
+    assert.equal(await page.locator('#shore-location').textContent(),'灯岬港 · 栈桥');
+    for(const [i,key] of ['cottage','tower','cottage'].entries()) {
+      await page.evaluate(i=>sailQA.frame(performance.now()+i*100),i+1);
+      await page.locator('.shore-door').click();
+      assert.equal(await page.locator('#shore-location').textContent(),'灯岬港 · '+shores.cape.sites[key].name);
+    }
+    await page.locator('#shore-back').click();
+    assert.deepEqual(await state(),arrival);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 }
