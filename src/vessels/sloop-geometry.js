@@ -1,3 +1,4 @@
+import { M4 } from '../core/math.js';
 import { MeshGeometry } from './mesh-geometry.js';
 import { deckStation, fishingHand } from './hull-geometry.js';
 import { buildSloopHull, sloopStock } from './parts/sloop-hull.js';
@@ -15,13 +16,23 @@ export const sloopSpecification = { id: 'sloop', name: '白鹭', handling: '灵�
     motion: {heave: 2.05, pitch: 2.20, roll: 2.85, rollDamping: .55},
     length: 7, beam: 2.24, loadDraft: .18, coaming: .193, sternTaper: .68, depth: 1, hullOffset: 0, inertia: 1, drive: 1, hullSpeed: 2.7, helm: 1, heel: 1 };
 
+const seatX=-.30, seatY=.88, seatZ=-2.73;
+// Slide on the thwart and lean from the hips to follow the long tiller.
+// The eye, sleeve and seated mesh all use the same rigid transform.
+function crewPose(rudder) {
+  const sweep=-Math.sin(rudder), pose=M4.trs([0,0,0],0,0,-.23*sweep);
+  pose[12]=seatX+.48*sweep-pose[0]*seatX-pose[4]*seatY;
+  pose[13]=seatY-pose[1]*seatX-pose[5]*seatY;
+  return pose;
+}
+
 export function buildSloopGeometry(ship = sloopSpecification) {
   const hull = new MeshGeometry(), deck = new MeshGeometry(), cabin = new MeshGeometry(), tackle = new MeshGeometry();
   const shell = new MeshGeometry(), wear = new MeshGeometry(), hatchCover = new MeshGeometry();
   const mast = new MeshGeometry(), spars = new MeshGeometry(), lanternCover = new MeshGeometry();
   const sail = new MeshGeometry(), rudder = new MeshGeometry();
   const mastZ = 1.04, mastH = 6.63, stern = -ship.length/2;
-  const seatZ=-2.73, seatY=.88, lines=hullData(ship);
+  const lines=hullData(ship);
   buildSloopHull(shell,lines,ship);
   buildSloopDeck(deck,lines,{length:ship.length,seatY,seatZ});
   const transomY=lines.deck(stern);
@@ -34,7 +45,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   const {tip,grip}=buildRudder(rudder,hull,stock,sloopStock);
   // His grip turns with the tiller but stays on his wrist when the timber is replaced.
   const hand=new MeshGeometry(), crewStart=hull.m.length;
-  const {eye,neck,sleeve,headSpan}=addSeatedHelmsman(hull,-.30,seatY,seatZ,hand,grip,tip);
+  const {eye,neck,sleeve,headSpan}=addSeatedHelmsman(hull,seatX,seatY,seatZ,hand,grip,tip);
   const crewSpan=[crewStart,hull.m.length];
 
   const lantern=[.63,1.13,stern+.27];
@@ -63,7 +74,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   const staticParts=Object.values(partContract).map(part=>attach[part.mountId]).filter(part=>part!==helm);
   staticParts.push(attach['fishing.tackle']);
   return {hull, staticParts, partContract, attach,
-    headSpan, crewSpan, sprayPlatform:[.56,1.265,-.45,1.72],
+    headSpan, crewSpan, crewPose, sprayPlatform:[.56,1.265,-.45,1.72],
     flexMasts:[{z:mastZ,base:mastFoot,top:mastH}],
     helmParts:[helm],
     sails:[{mesh:sail,mast:mastMount,plan:measureCanvas(false,sail),z:mastMount.at[2],footY,rig:'gaff',color:sloopStock.flax,sheetLeads:leads,

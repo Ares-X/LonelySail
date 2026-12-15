@@ -72,6 +72,23 @@ test('sloop exposes 8 independent addressable parts with stable mount IDs, bound
   assert.equal(built.attach['sloop.sail'], undefined);
 });
 
+test('the sloop helmsman can reach both locks without the grip crossing his body', async () => {
+  const {buildSloopGeometry} = await import('../src/vessels/sloop-geometry.js');
+  const {M4} = await import('../src/core/math.js');
+  const {crewPose,helmParts:[helm]} = buildSloopGeometry();
+  const {shoulder,wrist,upper,lower} = helm.sleeve;
+  assert.deepEqual(crewPose(0), M4.ident());
+  for (let i=-6;i<=6;i++) {
+    const rudder=i/10, pose=crewPose(rudder);
+    const hand=M4.xform(M4.trs(helm.pivot,rudder*helm.gain,0,0),wrist);
+    const arm=M4.xform(pose,shoulder), delta=hand.map((x,j)=>x-arm[j]);
+    const reach=Math.hypot(...delta);
+    assert.ok(reach < upper+lower && reach > Math.abs(upper-lower), 'elbow can bend at '+rudder);
+    // Measure outwards from the steering shoulder in the leaning torso frame.
+    assert.ok(delta[0]*pose[0]+delta[1]*pose[1]>0, 'wrist stays outside the coat at '+rudder);
+  }
+});
+
 test('other fleet hulls are unaffected by the sloop staticParts split', async () => {
   const {buildJunkGeometry} = await import('../src/vessels/junk-geometry.js');
   const junk = buildJunkGeometry();
