@@ -11,6 +11,7 @@ struct gl_DefaultUniformBlock {
     sceneWet: f32,
     sceneStorage: f32,
     uNight: f32,
+    uLamp: f32,
     uHaze: f32,
     uTime: f32,
     uDeckY: f32,
@@ -129,7 +130,7 @@ fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f
         let lobe=1.0+422.0*across*across+12.0*dot(halfV.xz,halfV.xz);
         amber+=lamp.w/(lobe*lobe*(2.0+dot(delta,delta)));
     }
-    let glint=vec3f(1,.414,.143)*amber*(11.4*broken)*unnamed.uNight+vec3f(.045,.064,.081)*(f*.42*pool+.32*ring);
+    let glint=vec3f(1,.414,.143)*amber*(11.4*broken)*unnamed.uLamp+vec3f(.045,.064,.081)*(f*.42*pool+.32*ring);
     let sky=vec3f(.011,.019,.034)*f*(pool*.41+.07+1.02*weathered);
     colour=colour*(1.0-wet*(.54-.16*pool))+top*(r*ref+wet*((.13+pool)*glint+sky));
     colour*=mix(.52,1.0,top)*(1.0-.84*crack)*(1.0-.61*seam*top)*(1.0-.84*nail);
@@ -174,7 +175,7 @@ fn glazing(p:vec3f,n:vec3f,v:vec3f,surface:vec4f)->vec3f {
     let grime=smoothstep(.0,.075,min(frame.x,frame.y)+.054*(drop-.5));
     let glass=(.44+.56*grime)*(.74+.33*salt+.11*drop);
     let sky=(1.0-facing)*(1.0-facing)+.07;
-    return vec3f(1.0,.365,.092)*flame*glass*unnamed.uNight*1.1+
+    return vec3f(1.0,.365,.092)*flame*glass*unnamed.uLamp+
            vec3f(.036,.072,.1)*sky*(.42+salt*.7+wet*.34*drop);
 }
 
@@ -254,6 +255,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let v=normalize(ray);
     let range=length(ray);
     let night=unnamed.uNight;
+    let lit=unnamed.uLamp;
     let wet=unnamed.sceneWet;
     let plane=select(vec2f(p.x+p.z,p.y),p.xz,abs(n.y)>0.65);
     let patch=stain(plane*1.9);
@@ -284,14 +286,16 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let moon=unnamed.uMoon*max(0.0,dot(n,unnamed.uMoonDir));
     // The rain key grazes the roofs. Sheltered boards pick up the cool
     // sky through wetDeck; direct fill there would wash out the mirror.
-    let fill=select(1.0,.64-.41*wet,board);
+    let fill=select(1.0,.56-.34*wet,board);
+    // Rain-darkened wood loses its warm dry cast between the lamps.
+    if(wood) {base*=mix(vec3f(1),vec3f(.61,.82,.94),wet);}
     var result=base*(ambient+.318*(sun+moon))*fill*(1.0-.29*wet);
     let gold=vec3f(1.0,0.374,0.109);
     let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber);
     let fresnel=pow(1.0-clamp(dot(n,v),0.0,1.0),4.0);
     result+=pool*(.019+.058*fresnel)*(ambient+unnamed.uSky*0.17);
-    if(night>0.0 && range<110.0) {
-        let fade=night*(1.0-smoothstep(70.0,110.0,range));
+    if(lit>0.0 && range<110.0) {
+        let fade=lit*(1.0-smoothstep(70.0,110.0,range));
         let broken=normalize(n+vec3f(patch-0.5,0.0,wear-0.5)*pool*0.26);
         let reflected=reflect(-v,broken);
         for(var i=0;i<8;i++) {
@@ -308,10 +312,12 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     else if(surface.z>10.0) { result=result*.42+glazing(p,n,v,surface); }
     else if(material==3.0) {
         let flame=exp(-4.5*dot(uv-0.46,uv-0.46));
-        result+=gold*night*(0.09+flame*(0.45+patch*0.54));
+        result+=gold*lit*(0.09+flame*(0.45+patch*0.54));
     }
-    else if(material==4.0) { let core=pow(max(dot(v,n),0.0),4.0);
-        result+=vec3f(5.18,1.91,.37)*(.036+night)*(.52+core); }
+    else if(material==4.0) {
+        let core=pow(max(dot(v,n),0.0),4.0);
+        result+=vec3f(5.18,1.91,.37)*(.036+lit)*(.52+core);
+    }
     if(board) {
         result=wetDeck(result,p,n,v,surface,screen,albedo.r,rough);
         if(unnamed.uInhabitants>0.0) {

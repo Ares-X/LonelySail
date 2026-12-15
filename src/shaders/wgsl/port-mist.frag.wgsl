@@ -6,6 +6,7 @@ struct gl_DefaultUniformBlock {
     uEye: vec3<f32>,
     uLights: array<vec4<f32>, 8>,
     uWeather: vec4<f32>,
+    uLamp: f32,
     uRainSky: vec3<f32>,
     uRainFog: vec3<f32>,
 }
@@ -67,7 +68,7 @@ fn main(@location(0) uv:vec2f)->@location(0) vec4f {
         haze+=light.w*visibility*lobe*(1.0-smoothstep(2.0,8.0,r2))*exp(-.041*max(t,0.0));
     }
     let mist=vec3f(.056,.092,.137)*(1.23-.38*air.z)*layer;
-    let lamps=vec3f(1.0,.408,.135)*haze*.021*(.28+.72*air.y)*(.87+.12*fog)*air.z;
+    let lamps=vec3f(1.0,.408,.135)*haze*.021*(.28+.72*air.y)*(.87+.12*fog)*unnamed.uLamp;
     let cover=select(0.0,.89*air.y*air.z,depth>=1.0 && dir.y>0.0);
     var background=vec3f(0);
     if(cover>0.0) {background=cloud(dir,air.x)*cover*(1.0-layer);}

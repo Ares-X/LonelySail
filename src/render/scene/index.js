@@ -93,6 +93,9 @@ export function createHarbourProps() {
       look.night=sky.night;
       look.storage=storageScale[0];
       look.wet=Math.min(1,Weather.cur.rain*1.24);
+      // Quayside lamps also burn under a dark rain deck before sunset.
+      // This only affects shore emitters, never the navigation lights or clock.
+      look.lamp=look.night+(1-look.night)*look.wet*.78;
       look.fog=Weather.cur.fog;
       look.fogColor=sky.fogCol;
       visible=true;

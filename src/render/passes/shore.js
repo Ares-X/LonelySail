@@ -24,7 +24,7 @@ export function drawShoreRain(shore) {
   setU(P,'uCam',Cam.pos);
   setU(P,'uEye',shore.eye);
   setU(P,'uLights',shore.lights);
-  setU(P,'uWeather',[shore.time,shore.wet,shore.night,shore.storage]);
+  setU(P,'uWeather',[shore.time,shore.wet,shore.lamp,shore.storage]);
   draw(P,stripQuad,State.blended,0,4,20800+(shore.crew?352:0));
 }
 
@@ -37,6 +37,7 @@ export function drawShoreMist(shore) {
   setU(P,'uEye',shore.eye);
   setU(P,'uLights',shore.lights);
   setU(P,'uWeather',[shore.time,shore.wet,shore.night,shore.storage]);
+  setU(P,'uLamp',shore.lamp);
   setU(P,'uRainSky',rainSky);
   setU(P,'uRainFog',rainFog);
   beginPass(RT.mistComposite,{label:'harbour lamp mist'});
@@ -53,7 +54,7 @@ const day=ramp(stops.day), rain=ramp(stops.rain), palette=new Float32Array(day.l
 // independent of the active quality tier's downsample factor.
 export function paintHarbour(shore) {
   const {night,storage}=shore;
-  const exposure=(.78-.22*night*shore.wet)/storage;
+  const exposure=(.78-.32*night*shore.wet)/storage;
   const [a,b]=RT.bl;
   const glow=PR.portGlow;
   function blur(source,target,x,y,bright) {

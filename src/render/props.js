@@ -243,6 +243,7 @@ function drawProp(object, camera, sky, gathered) {
     setU(P,'uSky',mix3(gathered.hemisphere[0].skyColor,overcast.upper,storm));
     setU(P,'uGround',mix3(gathered.hemisphere[0].groundColor,overcast.lower,storm));
     setU(P,'uNight',own.night);
+    setU(P,'uLamp',own.lamp);
     setU(P,'uLights',own.lights);
     setU(P,'uTime',own.time);
     setU(P,'uDeckY',own.deckY);
