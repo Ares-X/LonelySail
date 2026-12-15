@@ -191,15 +191,16 @@ const CampLife = {
     const c=this.controls, f=this.current.fire, cold=f.state==='out', near=this.current.listener.distance<=2.75;
     if(c.group.hidden===near) c.group.hidden=!near;
     if(c.ignite.hidden===cold) c.ignite.hidden=!cold;
-    if(c.rest.hidden!==cold) c.rest.hidden=cold;
+    if(c.rest.disabled!==cold) c.rest.disabled=cold;
     const banked=cold || f.state==='embers';
     if(c.bank.hidden!==banked) c.bank.hidden=banked;
     if(c.out.hidden!==cold) c.out.hidden=cold;
     const full=f.fuel>=.98 && f.addedLogs>=CAMPFIRE_LOG_SLOTS;
     if(c.add.disabled!==full) c.add.disabled=full;
-    const note=cold && this.current.weather.rain>.05
-      ? (Ledger.state?.provisions.firestarter ? '雨天点火将用去 1 份干柴与火石。' : '柴火湿了，点火需要干柴与火石。')
-      : '';
+    let note=cold ? '先点火，才能在火边过夜。' : '';
+    if (cold && this.current.weather.rain>.05) {
+      note+=Ledger.state?.provisions.firestarter ? '雨天点火将用去 1 份干柴与火石。' : '柴火湿了，点火需要干柴与火石。';
+    }
     if (c.status.textContent!==note) c.status.textContent=note;
     if (c.status.hidden===!!note) c.status.hidden=!note;
   },

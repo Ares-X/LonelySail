@@ -31,7 +31,7 @@ html[data-ashore] #fish-lesson-start {display:none}
   display:grid;gap:5px;max-width:min(395px,calc(100vw - 155px));
 }
 #camp-actions > div {display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:4px}
-#camp-actions #camp-cook-status {
+#camp-actions :is(#camp-cook-status,#camp-fire-status) {
   flex:1 0 100%;max-width:100%;text-align:right;color:#fff6e7;font-size:12px;line-height:1.5;
   text-shadow:0 1px 3px #001018,0 0 4px #001018
 }
