@@ -143,6 +143,7 @@ async function trophyFight(page,id,witness='') {
       {code:'Space',key:' ',bubbles:true,cancelable:true}));
     let deepest=0,air=0,roll=0,steep=0,payout=0,travel=0,looseFrames=0,circleSweep=0;
     let firstBreach=null,entry=null,alive=0,wasAirborne=false;
+    let shakeLeft=0,shakeRight=0,sprint=0;
     for(let i=0;i<30*85 && f.phase==='fight';i++) {
       if (f.canLand && !Number.isFinite(f.rail.netAge)) document.getElementById('fish-land').click();
       if(f.held && f.tension>.71) key(false);
@@ -161,6 +162,11 @@ async function trophyFight(page,id,witness='') {
         return {before,after,phase,pull,load,distance:Math.hypot(boat.x-x,boat.z-z)};
       }
       const above=f.leap-f.fishDepth;
+      if (above>0) {
+        shakeLeft=Math.min(shakeLeft,f.headShake);
+        shakeRight=Math.max(shakeRight,f.headShake);
+      }
+      if (f.runNumber===1) sprint=Math.max(sprint,f.payoutRate);
       if(above>0 && firstBreach===null) firstBreach=alive;
       if(above<=0 && wasAirborne && entry===null) entry=alive;
       wasAirborne=above>0;
@@ -177,7 +183,7 @@ async function trophyFight(page,id,witness='') {
         throw Error('线轮转速与实际米数不符');
     }
     key(false);
-    return {id,air,deepest,circleSweep,steep,roll,travel,haul:f.towedMetres,payout,firstBreach,entry,looseFrames,
+    return {id,shakeLeft,shakeRight,sprint,air,deepest,circleSweep,steep,roll,travel,haul:f.towedMetres,payout,firstBreach,entry,looseFrames,
       phase:f.phase,zero:!(f.linePull || f.towLoad || f.windRate || f.payoutRate)};
   },{id,draw:FIGHT_DRAW,witness});
 }
@@ -284,6 +290,8 @@ async function main(){
     const bill=await trophyFight(page,'black-marlin'), tuna=await trophyFight(page,'bluefin'), flat=await trophyFight(page,'pacific-halibut');
     console.log(JSON.stringify({bill,tuna,flat}));
     assert.ok(bill.firstBreach>0 && bill.entry>bill.firstBreach && bill.air>1,'枪鱼先加速出水，再落水');
+    assert.ok(bill.shakeLeft<-.5 && bill.shakeRight>.5 && !tuna.shakeLeft && !flat.shakeRight,'跳鱼出水时左右甩头');
+    assert.ok(tuna.sprint>flat.sprint,'金枪鱼第一轮向外冲，线轮出线比下潜的比目鱼快');
     assert.ok(tuna.circleSweep>.4 && !bill.circleSweep && !flat.circleSweep,'金枪鱼转入持续绕船');
     assert.ok(flat.deepest>tuna.deepest+1 && !flat.air,'大比目鱼在紧线下向深水扎');
     assert.ok([bill,tuna,flat].every(t=>t.travel>.5 && t.roll>1 && t.payout>.1 && t.phase==='landed' && t.zero));
