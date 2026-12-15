@@ -32,6 +32,9 @@ async function desktop(page) {
     account.freight.cargo={id:'anchorage-smoke',owner:sailQA.Freight.owner,kind:'mail',origin:'home',destination:'cape',
       x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),elapsed:0,condition:1};
   }));
+  // Open on a broad reach so the departure check measures sailing with
+  // the swell, independent of the fishing viewpoint's compass course.
+  await page.evaluate(()=>{sailQA.Boat.heading=sailQA.Waves.windAng+Math.PI/4;});
   await drop(page);
   const saved=await page.evaluate(state);
   assert.equal(saved.point.kind,'sand');
@@ -56,27 +59,28 @@ async function desktop(page) {
   // Keep normal waves and yaw while preventing the dug-in anchor from drifting.
   const moving=await page.evaluate(()=>{
     const {Boat,Anchorage,Globe,Waves,Weather}=sailQA;
-    const a=Anchorage.point, bow=Anchorage.bow;
-    // The current departure sea can leave the rode slack for the full trial.
-    // Start 5 cm inside its reach with a cross drift, as in fishingRode below.
-    const fx=Math.sin(Boat.heading),fz=Math.cos(Boat.heading),side=-(a.radius-bow-.05);
-    Boat.x=Globe.dx(a.x-Waves.originX)-fx*bow+fz*side;
-    Boat.z=a.z-Waves.originZ-fz*bow-fx*side;
-    Boat.v=-.4;
-    const p=[Weather.absX(),Weather.absZ(),Boat.y,Boat.heading];
+    const a=Anchorage.point, bow=Anchorage.bow, reach=a.radius-bow;
+    // Begin with the bow 5 cm inside the slack circle, drifting across it.
+    // A stationary drop can leave the rode unloaded for the full 15 seconds.
+    const fx=Math.sin(Boat.heading),fz=Math.cos(Boat.heading),side=reach-.05;
+    Boat.x=Globe.dx(a.x-Waves.originX)-fx*bow-fz*side;
+    Boat.z=a.z-Waves.originZ-fz*bow+fx*side;
+    Boat.u=0; Boat.v=-.4;
+    const x=Weather.absX(),z=Weather.absZ(),heading=Boat.heading;
     let span=0,peak=0,turn=0,yMin=Boat.y,yMax=Boat.y;
     for(let i=0;i<300;i++){
       sailQA.step(.05,0);
-      peak=Math.max(peak,Math.hypot(Globe.dx(Weather.absX()-a.x),Weather.absZ()-a.z));
-      span=Math.max(span,Math.hypot(Globe.dx(Weather.absX()-a.x)+Math.sin(Boat.heading)*bow,
-        Weather.absZ()-a.z+Math.cos(Boat.heading)*bow));
+      const dx=Globe.dx(Weather.absX()-a.x),dz=Weather.absZ()-a.z;
+      peak=Math.max(peak,Math.hypot(dx,dz));
+      span=Math.max(span,Math.hypot(dx+Math.sin(Boat.heading)*bow,dz+Math.cos(Boat.heading)*bow));
       yMin=Math.min(yMin,Boat.y); yMax=Math.max(yMax,Boat.y);
-      turn=Math.max(turn,Math.abs(sailQA.angWrap(Boat.heading-p[3])));
+      turn=Math.max(turn,Math.abs(sailQA.angWrap(Boat.heading-heading)));
     }
-    return {peak, span, reach:a.radius-bow, limit:a.radius, heave:yMax-yMin, turn,
-      separation:Math.hypot(Globe.dx(Weather.absX()-p[0]),Weather.absZ()-p[1])};
+    return {peak, span, reach, limit:a.radius, heave:yMax-yMin, turn,
+      separation:Math.hypot(Globe.dx(Weather.absX()-x),Weather.absZ()-z)};
   });
-  assert.ok(moving.span>moving.reach && moving.peak<moving.limit+.5 && moving.heave>.02 && moving.turn>.03 && moving.separation>.1,JSON.stringify(moving));
+  assert.ok(moving.span>moving.reach && moving.span<moving.reach+.5,JSON.stringify(moving));
+  assert.ok(moving.peak<moving.limit+.5 && moving.heave>.02 && moving.turn>.03 && moving.separation>.1,JSON.stringify(moving));
 
   // A dialog holds it just like existing harbour and manual modals.
   await page.locator('#anchor-rest').click();
@@ -144,14 +148,13 @@ async function desktop(page) {
   await page.locator('#anchor-raise').click();
   assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
   assert.equal(await page.evaluate(()=>history.state?.loneSailAnchorage),undefined);
+  const beforeHoist=await page.evaluate(()=>sailQA.Boat.u);
   await page.keyboard.down('w');
-  // Hoist the full sail to get under way against the morning swell.
-  await page.evaluate(()=>sailQA.warm(3.2));
+  await page.evaluate(()=>sailQA.warm(.8));
   await page.keyboard.up('w');
-  const departure=await page.evaluate(()=>({area:sailQA.Boat.area,u:sailQA.Boat.u,
-    heading:sailQA.Boat.heading,wind:sailQA.Waves.windAng}));
-  assert.ok(departure.area>.15 && departure.u>.05,JSON.stringify(departure));
-  console.log('Bay, bounded swing, anchorage UI, rest, sounding, refresh and raising:',moving);
+  const departure=await page.evaluate(()=>({area:sailQA.Boat.area,u:sailQA.Boat.u}));
+  assert.ok(departure.area>.15 && departure.u>.05 && departure.u>beforeHoist,JSON.stringify({beforeHoist,departure}));
+  console.log('Bay, bounded swing, anchorage UI, rest, sounding, refresh and raising:',moving,beforeHoist,departure);
 }
 async function fishingRode(page) {
   await boot(page);
