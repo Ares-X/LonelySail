@@ -35,6 +35,7 @@ const SEED = 7;
 // Weather time advances by 60 units per ship-clock hour and already survives
 // mooring, pauses and old saves. Begin at the existing equinox-like climate.
 const SEASON_LENGTH = 48 * 24 * 60;
+function seasonPhaseAt(time) { return Math.sin(2*Math.PI*(time % SEASON_LENGTH)/SEASON_LENGTH); }
 const Field = {
   drift(t) { return [t * 8, t * 13]; },
   // In coordinates travelling with the air mass, a broad cloud shield wraps a narrower rain band.
@@ -284,7 +285,7 @@ const Weather = {
       local.calm*=1-passage;
     }
     const latitude=Globe.latitude(z);
-    const season=Math.sin(2*Math.PI*(t % SEASON_LENGTH)/SEASON_LENGTH);
+    const season=seasonPhaseAt(t);
     const monsoon=season*Math.max(atoll,.73*shoal,.60*tide)*(1-smooth(.31,.59,Math.abs(latitude)));
     const wet=Math.max(0,monsoon), dry=Math.max(0,-monsoon);
     // Moisture favours existing cloudy air. Wet months retain clear gaps,
@@ -555,4 +556,4 @@ const WMap = {
   }
 };
 
-export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ, elderWeather };
+export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ, elderWeather, seasonPhaseAt };

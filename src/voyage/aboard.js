@@ -30,6 +30,7 @@ export let
   VoyageSurvival={phase:'aboard',flood:0,swimmer:null,shift:nothing},
   isDeparturePreview=()=>false,
   keyHalyard={rate:.3},
+  permitsShoalFeedingSign=()=>false,
   refreshDepartureWeather=nothing;
 // Only a played voyage reaches these.
 export let
@@ -46,6 +47,6 @@ export function comeAboard(crew) {
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
-    refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
+    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
   }=crew);
 }
