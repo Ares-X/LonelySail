@@ -163,7 +163,12 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   const mainFocalPixels=RT.h*viewScale, focalPixels=mirrored?MirrorView.h*.84*viewScale:mainFocalPixels;
   for (const I of Islands.active) {
     const lx=I.x-Waves.originX, lz=I.z-Waves.originZ;
-    if (!inView(vp,lx,lz,I.R*1.65+5,I.H*1.9+100)) continue;
+    // For a polar shelf, bound the radial mesh rather than the empty corners
+    // of a kilometre-wide box. Even the coarsest grid has a ring at 1.18 R.
+    // Beyond it polarShelfHeight is below the -2.5 m cut in all land passes.
+    const shelf=I.iceCap && !I.glacier;
+    const radius=shelf ? 1.18*I.R*(1+I.a.reduce((sum,a)=>sum+Math.abs(a),0)) : I.R*1.65;
+    if (!inView(vp,lx,lz,radius+5,I.H*1.9+100,0,shelf)) continue;
     const d=Math.hypot(lx-eye[0],lz-eye[2]);
     setU(P,'uSilt',I.silt ? 1 : 0);
     setU(P,'uSandCay',I.sandCay ? 1 : 0);
