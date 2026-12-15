@@ -178,8 +178,10 @@ body:has(#shore-visit[open]) #hud{visibility:hidden;opacity:0}
 }
 #shore-visit[open]{display:flex;flex-direction:column;justify-content:space-between}
 #shore-visit::backdrop{background:transparent;backdrop-filter:none}
-#shore-visit header,#shore-ways{display:flex;align-items:center;gap:8px;pointer-events:none}
+#shore-visit header,#shore-ways:not([hidden]){display:flex;align-items:center;gap:8px;pointer-events:none}
 #shore-visit header{justify-content:space-between;text-shadow:0 1px 4px #09141c;font:18px var(--serif)}
+#shore-visit header div{margin-right:auto}
+#shore-ahead{display:block;margin-top:5px;color:#fff5dc;font:14px var(--sans);text-shadow:0 1px 3px #07141c,0 0 6px #07141c}
 #shore-ways{justify-content:center;flex-wrap:wrap}
 /* Scaling the pressed button would pull its fixed marker down to the footer. */
 #shore-visit #shore-ways button{scale:none}
