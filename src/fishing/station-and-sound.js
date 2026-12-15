@@ -31,7 +31,11 @@ const FishingStation = {
     this.fightView = !this.chaseActive();
     Cam.first = true; Cam.update(0); FishingHUD.update(0);
   },
-  get bearing() { return Fishing.trollSelected ? Boat.heading+Math.PI : Boat.heading + vessel.attach['fishing.hand'].yaw - this.aim; },
+  get bearing() {
+    // The strike releases the helm, but the rod must still face the line off the stern.
+    const astern=Fishing.trollSelected || (Activity.fishing==='fight' && Fishing.catchFish?.bite?.trolling);
+    return Boat.heading + (astern ? Math.PI : vessel.attach['fishing.hand'].yaw - this.aim);
+  },
   get grip() { return M4.xform(Boat.model, vessel.attach['fishing.hand'].at); },
   get origin() {
     const p = this.grip;
