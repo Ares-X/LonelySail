@@ -203,7 +203,7 @@ const PortOffice = {
       const job=Freight.job(kind,origin), card=document.createElement('article');
       card.className='port-row cargo-offer';
       const art=document.createElement('span'), copy=document.createElement('div');
-      art.className='cargo-art'; art.dataset.goods=kind==='mail' || kind==='survey' ? 'mail' : origin==='home' ? 'lens' : 'float'; art.setAttribute('aria-hidden','true');
+      art.className='cargo-art'; art.dataset.goods=kind==='mail' || kind==='survey' ? 'mail' : kind==='glass' && origin==='cape' ? 'float' : 'lens'; art.setAttribute('aria-hidden','true');
       if (art.dataset.goods==='lens') art.append(officeIcon('crate'));
       const title=document.createElement('strong'), note=document.createElement('small');
       title.textContent=job.name; note.textContent=detail || (job.kg+' 公斤 · '+job.note);
@@ -229,7 +229,7 @@ const PortOffice = {
       const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed/60)+' / '+Freight.mailMinutes+' 分钟' : cargo.kind==='survey' ?
         (station?'待测深':'已记水深 '+cargo.station.depth+' 米') : '货物成色 '+Math.round(cargo.condition*100)+'%';
       const leg=from.name+' → '+(station?mark.name+' → ':'')+dest.name;
-      parcel(root,cargo.kind,cargo.origin,leg+' · '+Freight.manifestKg(cargo)+' 公斤 · '+status,Freight.payment(cargo),
+      parcel(root,cargo.kind,cargo.origin,leg+' · '+Number(Freight.manifestKg(cargo).toFixed(2))+' 公斤 · '+status,Freight.payment(cargo),
         button('deliver',cargo.kind==='survey'?'交测绘簿':'交货收款',()=>this.run(()=>Freight.deliver(cargo.id)),!live || port!==dest || station));
       if (cargo.kind==='trade') {
         const {cost,premium}=cargo.terms, {sale,claim,profit}=Freight.proceeds(cargo.terms,cargo.condition);
