@@ -510,7 +510,7 @@ const FishingVisual = {
   buildFish(species){
     const shape=species.shape, b=new MeshBuilder(), back=scale3(this.color(species.color),.57), belly=scale3(this.color(species.belly),.83);
     if(shape==='eel') return this.eel(b,back,belly,species.id);
-    if(shape==='flatfish') return this.flatfish(b,back,belly,species.id==='european-plaice');
+    if(shape==='flatfish') return this.flatfish(b,back,belly);
     const billed=shape==='swordfish'||shape==='marlin';
     const hairtailLip=species.id==='cutlassfish'?[0,0,.475]:null;
     // Half-girth, half-depth, tail fan depth and fork depth. Rear-heavy groupers
@@ -692,10 +692,10 @@ const FishingVisual = {
         b.quad(last,next,[next[0],next[1],next[2]+.006],[last[0],last[1],last[2]+.006],mix3(flank,back,.65),1);last=next;
       }
       if(!hairtailLip){
-        const lip=stroke(.403,-.16),lipTip=stroke(.489,-.15);
-        // Keep the second vertex of this lip triangle, not a separate point
-        // guessed from the fish's bounds. Unauthored long bills stay unbound.
-        if(!billed && shape!=='needle')(b.mouthVertices??=[]).push(b.p.length/3+1);
+        // The bill is part of the recorded length. Its mouth is at the
+        // root, beyond the flexing body even after rescaling the long sword.
+        const lip=stroke(.403,-.16),lipTip=stroke(billed?.502:.489,-.15);
+        (b.mouthVertices??=[]).push(b.p.length/3+1);
         b.tri(lip,lipTip,stroke(.446,-.26),scale3(back,.37),2);
       }
       const eyeZ=shape==='grouper'?.347:.361;
@@ -762,6 +762,8 @@ const FishingVisual = {
       b.quad(fin,[side*.074,-.019,.266],[side*.082,-.016,.226],skin(.272,-.013),web,2);
       b.cyl(skin(.314,.008),skin(.315,-.018),.0021,.0014,6,back,8);
       const lip=skin(.414,-.007);
+      // The third vertex of the first seam triangle lies on its tip ring.
+      (b.mouthVertices??=[]).push(b.p.length/3+2);
       b.cyl(lip,skin(.485,-.0012),.0024,.00055,6,scale3(back,.39),8);
       const eye=skin(.385,.009),disc=(inset,outset,r,c)=>{
         b.cyl([eye[0]+side*inset,eye[1],eye[2]],[eye[0]+side*outset,eye[1],eye[2]],r,r,14,c,3,true);
@@ -774,7 +776,7 @@ const FishingVisual = {
     }
     return b;
   },
-  flatfish(b,back,belly,plaiceMouth){
+  flatfish(b,back,belly){
     // A flounder rests on its blind side. Both eyes sit on the sand-coloured upper surface.
     const profiles=[[-.37,.026,.015],[-.28,.077,.030],[-.16,.154,.050],[0,.186,.064],
       [.18,.167,.066],[.32,.123,.057],[.42,.066,.037],[.49,.012,.017]],rows=[],colors=[];
@@ -789,22 +791,19 @@ const FishingVisual = {
       rows.push(row);colors.push(tints);
     }
     b.grid(rows,colors,1);
-    if(plaiceMouth){
-      // The authored plaice's fixed upper lip is off-centre, on its eyed
-      // face. Join its front ring to this mesh's existing open head.
-      const upperLip=[.005,.004,.5];
-      const ring=[],tints=[];
-      for(let j=0;j<=20;j++){
-        const a=TAU*j/20,x=Math.sin(a),up=Math.cos(a);
-        ring.push([upperLip[0]+x*(x<0?.012:.015),
-          Math.sign(up)*Math.abs(up)**.78*(up<0?.012:.013),upperLip[2]]);
-        tints.push(skinTone(up));
-      }
-      b.grid([rows.at(-1),ring],[colors.at(-1),tints],1);
-      b.mouthVertices=[b.p.length/3];
-      for(let j=0;j<20;j++)b.tri(upperLip,ring[j+1],ring[j],
-        [skinTone(upperLip[1]/.013),tints[j+1],tints[j]],1);
+    // Close the snout with a lip on the ocular face.
+    const upperLip=[.005,.004,.5];
+    const ring=[],tints=[];
+    for(let j=0;j<=20;j++){
+      const a=TAU*j/20,x=Math.sin(a),up=Math.cos(a);
+      ring.push([upperLip[0]+x*(x<0?.012:.015),
+        Math.sign(up)*Math.abs(up)**.78*(up<0?.012:.013),upperLip[2]]);
+      tints.push(skinTone(up));
     }
+    b.grid([rows.at(-1),ring],[colors.at(-1),tints],1);
+    b.mouthVertices=[b.p.length/3];
+    for(let j=0;j<20;j++)b.tri(upperLip,ring[j+1],ring[j],
+      [skinTone(upperLip[1]/.013),tints[j+1],tints[j]],1);
     for(const s of [-1,1]){
       for(let i=1;i<profiles.length-1;i++){
         const [z,w]=profiles[i-1],[z1,w1]=profiles[i];
@@ -1319,10 +1318,9 @@ const FishingVisual = {
     const pitch=(motion.lastPhase==='fight'?motion.swimPitch:(f.hookAttitude?.pitch ?? 0))+.11*twist;
     const fish=f.catchFish, rail=f.rail, gap=angWrap(f.runHeading-yaw), bankLimit=.80, reverse=Math.PI-bankLimit;
     let bank=clamp(gap,-bankLimit,bankLimit)*f.burst;
-    // Use the ordinary pose for water/gear. Only smooth the open-water
-    // billfish draw while it still uses the existing unbound jaw endpoint.
-    if(visual && !rail && fish.species.shape==='marlin' && fish.species.fight==='jump' &&
-      Math.abs(gap)>reverse && !this.fish(fish.species).mouth)
+    // At a full reversal the sign of the bank flips. Ease the open-water
+    // marlin through it without affecting the water and gear simulation.
+    if(visual && !rail && fish.species.shape==='marlin' && fish.species.fight==='jump' && Math.abs(gap)>reverse)
       bank*=1-smooth(reverse,Math.PI,Math.abs(gap));
     const roll=lerp(.52*bank+.37*twist,f.hookAttitude?.roll ?? 0,strike)+(rail?.roll||0);
     return {yaw,pitch,roll};
