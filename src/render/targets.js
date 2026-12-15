@@ -229,7 +229,7 @@ function mirrorTarget(color,depth) {
   }
   return makeTarget({color:[color.mirrorSource ?? textureView(color)],depth});
 }
-function allocateSceneTargets(w,h,profile) {
+function allocateSceneTargets(w,h,profile,multisampled,seaScale) {
   sizeShowerAtlas(profile.shower.scale);
   // Shrink first when rotating the display. A wide width paired briefly with
   // the previous portrait height would otherwise create an oversized canvas.
@@ -269,7 +269,6 @@ function allocateSceneTargets(w,h,profile) {
     const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,filter:linear});
     RT.bl.push({t,f:makeTarget({color:[t]}),w:bw,h:bh});
   }
-  const multisampled=!RT.skipMSAA && profile.multisample;
   if (multisampled) {
     RT.msC = makeTexture({label:'场景 ×4',size:[w,h],format:COLOR_FORMAT,samples:4,target:true});
     RT.msD = makeTexture({label:'场景深度 ×4',size:[w,h],format:DEPTH_FORMAT,samples:4,target:true});
@@ -278,7 +277,6 @@ function allocateSceneTargets(w,h,profile) {
     RT.shadedTex = makeTexture({label:'着色图像',size:[w,h],format:COLOR_FORMAT,target:true});
     RT.shadedFBO = makeTarget({color:[RT.shadedTex],depth:RT.sceneDepth});
   }
-  const seaScale=seaImageScale(w,h,multisampled);
   if (seaScale<1) {
     const size=[Math.ceil(w*seaScale),Math.ceil(h*seaScale)];
     RT.seaTex = makeTexture({label:'海面图像',size,format:COLOR_FORMAT,target:true});
@@ -286,7 +284,7 @@ function allocateSceneTargets(w,h,profile) {
     RT.seaFBO = makeTarget({color:[RT.seaTex],depth:RT.seaDepth});
   }
   RT.shadedImage=!!RT.ms;
-  RT.w=w; RT.h=h; RT.profile=profile;
+  RT.w=w; RT.h=h; RT.profile=profile; RT.seaScale=seaScale;
 }
 // The device reports a failed allocation to an error scope, and only asynchronously. Until it has answered, the
 // targets are not drawn into (drawVoyageFrame waits on RT.confirming). The baseline retried at once, up to three times,
@@ -321,16 +319,17 @@ function resize() {
   const scale=Math.min(requested,Math.sqrt(RT.pixelLimit/(width*height)))*RenderResolution.measureScale;
   const w=Math.max(16,Math.floor(width*scale)), h=Math.max(16,Math.floor(height*scale));
   const profile=RenderResolution.profile();
-  if (w===RT.w && h===RT.h && profile===RT.profile) return false;
+  const multisampled=!RT.skipMSAA && profile.multisample;
+  const seaScale=seaImageScale(w,h,multisampled);
+  if (w===RT.w && h===RT.h && profile===RT.profile && seaScale===RT.seaScale) return false;
   // The old targets keep drawing until the new tier's pipelines are compiled. The first allocation is of the tier
   // startRenderer compiles, and nothing draws before it is done.
-  const multisampled=!RT.skipMSAA && profile.multisample;
   if (RT.w && !tierPipelines.ready.has(multisampled)) {
     tierPipelines.prepare(multisampled).catch(haltTier);
     return false;
   }
   releaseSceneTargets();
-  confirmSceneTargets(w,h,watchAllocation(()=>allocateSceneTargets(w,h,profile)));
+  confirmSceneTargets(w,h,watchAllocation(()=>allocateSceneTargets(w,h,profile,multisampled,seaScale)));
   return true;
 }
 
