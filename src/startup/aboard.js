@@ -38,6 +38,7 @@ import { Anchorage } from '../voyage/anchorage.js';
 import { Cabin } from '../voyage/cabin.js';
 import { DeckWalk } from '../voyage/deck-walk.js';
 import { HomeBay } from '../voyage/home-bay.js';
+import { FreeSeaEncounters } from '../voyage/free-sea-encounters.js';
 import { clearGraphicsVoyage, readGraphicsVoyage } from '../voyage/position.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { TempleView } from '../voyage/temple-view.js';
@@ -48,7 +49,7 @@ import { StoryCutscene } from '../story/cutscene.js';
 export function boardVoyage() {
   comeAboard({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
-    Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,
+    Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
