@@ -288,12 +288,11 @@ const PassagePilot = {
       if(p.aim==null) {this.stop('前方无安全航线，改由手舵');return;}
       const x=Weather.absX(), z=Weather.absZ(), speed=Math.hypot(Boat.u,Boat.v);
       if (towing && this.target.kind==='harbour') {
-        // Read progress toward the next navigable waypoint. A crosswind leg
-        // can legitimately move away from the receiving quay.
-        const waypoint=p.points[0], range=chartLeg(x,z,waypoint.x,waypoint.z).range;
-        const watch=this.towWatch;
-        if (!watch || watch.x!==waypoint.x || watch.z!==waypoint.z || range<watch.range-Boat.ship.length) {
-          this.towWatch={x:waypoint.x,z:waypoint.z,range,since:S.simT};
+        // A beat can take us away from the quay. Compare both fixes to the
+        // same current turn so a new layline alone never buys another three minutes.
+        const watch=this.towWatch, leg=p.turn || chartLeg(x,z,p.end.x,p.end.z);
+        if (!watch || leg.range<chartLeg(watch.x,watch.z,leg.x,leg.z).range-Boat.ship.length) {
+          this.towWatch={x,z,since:S.simT};
         } else if (S.simT-watch.since>=180) {
           this.stop('拖艇三分钟未能接近下一航标，已交还船舵。拖缆仍在，可换舷或改标另一港。');
           return;
