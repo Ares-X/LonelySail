@@ -261,22 +261,22 @@ async function lightAirHeader(page) {
 // planned in: when the wind turns the last reach into a beat, or the boat is already
 // near a quay that now lies to windward, the plan gains an offing gate again.
 async function windwardPlanning(page) {
-  // The southern approach now crosses the town. Both fixes must be on
-  // the same unobstructed bearing so only the wind calls for a new gate.
-  const home = await page.evaluate(() => {
-    const {x, z} = sailQA.HARBOURS.find(port => port.id === 'home');
-    return {x, z};
+  // The south bank at the departure port now blocks this approach (#855).
+  // Keep the same distances, heading and wind changes in open water off the cape.
+  await page.evaluate(async () => {
+    const cape = sailQA.HARBOURS.find(port => port.id === 'cape');
+    await sailQA.VoyageSurvival.relocate({x: cape.x, z: cape.z - 2000, heading: 0});
   });
-  const offshore = range => ({x: home.x - range / Math.sqrt(5), z: home.z + 2 * range / Math.sqrt(5)});
-  const far = offshore(2000);
-  await page.evaluate(fix => sailQA.VoyageSurvival.relocate(fix), {...far, heading: 0});
-  await page.waitForFunction(({x, z}) => Math.hypot(sailQA.Weather.absX() - x, sailQA.Weather.absZ() - z) < 1, far);
-  return page.evaluate(near => {
-    const {Boat, Chart, HARBOURS, Weather, radiansPerDegree} = sailQA, home = HARBOURS.find(port => port.id === 'home');
+  await page.waitForFunction(() => {
+    const cape = sailQA.HARBOURS.find(port => port.id === 'cape');
+    return Math.abs(sailQA.Weather.absZ() - (cape.z - 2000)) < 1;
+  });
+  return page.evaluate(() => {
+    const {Boat, Chart, HARBOURS, Weather, radiansPerDegree} = sailQA, cape = HARBOURS.find(port => port.id === 'cape');
     // A 6 m/s wind from the given chart bearing (radians), as the plan reads it.
     const blowFrom = wind => { Boat.tw = [6 * Math.sin(wind), -6 * Math.cos(wind)]; };
-    const x = Weather.absX(), z = Weather.absZ(), toQuay = sailQA.chartLeg(x, z, home.x, home.z).bearing * radiansPerDegree;
-    Chart.select(home);
+    const x = Weather.absX(), z = Weather.absZ(), toQuay = sailQA.chartLeg(x, z, cape.x, cape.z).bearing * radiansPerDegree;
+    Chart.select(cape);
     // The quay abeam: the plan runs straight in. Then the wind backs until it lies dead to windward.
     // The plan's own waypoints; a short tack may add its end to what the chart draws.
     const planned = () => { Chart.pilotage(); return Chart.passage.points.length; };
@@ -286,6 +286,7 @@ async function windwardPlanning(page) {
     const turned = planned();
     // The same windward quay seen from 450 m off, inside the old distance cut-off.
     Chart.passage = null;
+    const near = {x: cape.x, z: cape.z - 450};
     const saved = [Boat.x, Boat.z];
     Boat.x += near.x - x; Boat.z += near.z - z;
     const nearPlan = planned();
@@ -304,7 +305,7 @@ async function windwardPlanning(page) {
     blowFrom(wind + .13);
     const headed = Chart.pilotage();
     return {abeam, turned, nearPlan, laid, headed: {mode: headed.mode, tack: headed.tack}};
-  }, offshore(450));
+  });
 }
 
 // The channel west of Star Tide, where the ocean circuit was handed back short of
