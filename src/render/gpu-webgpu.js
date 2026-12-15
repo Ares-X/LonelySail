@@ -354,9 +354,15 @@ const paddedSize = bytes => Math.max(4, Math.ceil(bytes / 4) * 4);
 // usage: 'vertex', 'index' or 'uniform'.
 const bufferUsage = {vertex:GPUBufferUsage.VERTEX, index:GPUBufferUsage.INDEX, uniform:GPUBufferUsage.UNIFORM};
 function makeBuffer(data, usage, capacity = data.byteLength) {
-  const buffer = device.createBuffer({size:paddedSize(capacity), usage:bufferUsage[usage] | GPUBufferUsage.COPY_DST});
-  account(buffer, 'buffers', paddedSize(capacity));
-  if (data.byteLength) updateBuffer(buffer, data);
+  const size = paddedSize(capacity);
+  const buffer = device.createBuffer({size, usage:bufferUsage[usage] | GPUBufferUsage.COPY_DST});
+  try {
+    if (data.byteLength) updateBuffer(buffer, data);
+  } catch (error) {
+    buffer.destroy();
+    throw error;
+  }
+  account(buffer, 'buffers', size);
   return buffer;
 }
 // Refresh `length` elements of a buffer from the same offset of its CPU copy;
@@ -371,8 +377,16 @@ function constantBuffer(values) {
   return constants.get(key);
 }
 // An index list that several meshes share: {buffer, format, count}.
+// GPUQueue.writeBuffer requires a 4-byte multiple, so an odd-length 16-bit index list uploads a
+// temporary +1 element copy padded with 0 while drawIndexed keeps the original element count.
 function makeIndex(data) {
-  return {buffer:makeBuffer(data, 'index'), format:data instanceof Uint16Array ? 'uint16' : 'uint32', count:data.length};
+  const uint16 = data instanceof Uint16Array;
+  let upload = data;
+  if (uint16 && (data.length & 1)) {
+    upload = new Uint16Array(data.length + 1);
+    upload.set(data);
+  }
+  return {buffer:makeBuffer(upload, 'index'), format:uint16 ? 'uint16' : 'uint32', count:data.length};
 }
 // index: a typed array, or a makeIndex result to share.
 function makeMesh(attributes, index, stream) {
