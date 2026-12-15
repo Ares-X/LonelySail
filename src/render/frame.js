@@ -2,7 +2,7 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { Globe, templeSite } from '../world/geography.js';
-import { M4 } from '../core/math.js';
+import { M4, dot3 } from '../core/math.js';
 import { beginCommands, beginPass, endPass, submitCommands } from './gpu.js';
 import { pipelinesReady } from './startup.js';
 import { Waves } from '../world/waves.js';
@@ -13,7 +13,7 @@ import { LanternJellies, Schools, StarTide } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { vessel } from './scene-resources.js';
 import { bakeRipples } from './passes/ripples.js';
-import { RT, resize } from './targets.js';
+import { RT, renderProfiles, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
@@ -39,6 +39,18 @@ function seaReflectionView(vp) {
   const flip=M4.ident(); flip[5]=-1;
   const wide=M4.ident(); wide[0]=wide[5]=mirrorProjectionScale;
   return M4.mul(wide,M4.mul(vp,flip));
+}
+
+// A rough sea already reads a blurred mirror. Keep its projection with its pixels
+// between captures, at most as long as the reflected sky. A new target, camera
+// cut, origin shift or lightning invalidates both together.
+let reflected;
+function reuseReflection(blur) {
+  if (RT.profile!==renderProfiles.low || blur<=1.12 || Storm.light[3]>.001 || !reflected) return false;
+  const age=S.t-reflected.time, [x,y,z]=reflected.eye;
+  return age>0 && age<1/12 && reflected.target===RT.mirrorTex && Cam.fov===reflected.fov &&
+    Math.hypot(Cam.pos[0]-x,Cam.pos[1]-y,Cam.pos[2]-z)<1 &&
+    dot3(Cam.dir,reflected.dir)>.998 && dot3(Cam.up,reflected.up)>.998;
 }
 
 // The parts of the scene pass a frame draws. The diagnostic breakdown (src/diagnostics/breakdown.js) turns one off at a time
@@ -82,21 +94,27 @@ function drawVoyageFrame(omit, timer) {
   const works=collectHarbourObjects(Cam.pos,null,coastFrameTime,lighthouseBeacons(Cam.pos,null));
   drawWorksShadow(timer, works);
   const lanternPos = M4.xform(Boat.model, vessel.attach['lamp.stern'].at);
-  const mirrorVP = seaReflectionView(Cam.vp);
+  const blur=mirrorBlurLevels(W), reuse=reuseReflection(blur);
+  const mirrorVP = reuse ? reflected.vp : seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
-  timer?.begin('sceneReflection');
-  beginMirror(mirrorBlurLevels(W));
-  const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
-  // Overlapping ridges and both faces of the clipped shore would each run the
-  // whole land shader. Their depth goes first, as it does for the main view.
-  drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true, undefined, 'depth');
-  drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
   DriftIce.prepare();
-  DriftIce.draw(mirrorVP,mirrorEye,true);
-  drawLightning(mirrorVP,mirrorEye,MirrorView.w,MirrorView.h,true);
-  drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
-  finishMirror();
-  timer?.end();
+  if (!reuse) {
+    timer?.begin('sceneReflection');
+    beginMirror(blur);
+    const mirrorEye=[Cam.pos[0],-Cam.pos[1],Cam.pos[2]];
+    // Overlapping ridges and both faces of the clipped shore would each run the
+    // whole land shader. Their depth goes first, as it does for the main view.
+    drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true, undefined, 'depth');
+    drawSurfaceObjects(mirrorVP, mirrorEye, lightVP, lanternPos, coastFrameTime, true);
+    DriftIce.draw(mirrorVP,mirrorEye,true);
+    drawLightning(mirrorVP,mirrorEye,MirrorView.w,MirrorView.h,true);
+    drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
+    finishMirror();
+    timer?.end();
+    reflected = RT.profile===renderProfiles.low && blur>1.12 && Storm.light[3]<=.001
+      ? {target:RT.mirrorTex,time:S.t,vp:mirrorVP,eye:Cam.pos.slice(),dir:Cam.dir.slice(),up:Cam.up.slice(),fov:Cam.fov}
+      : null;
+  }
   // Every land draw of this frame uses the same survey fade, geomorph and clip plane.
   const landDepth=()=>sceneParts.land && drawSurfaceObjects(Cam.vp,Cam.pos,lightVP,lanternPos,coastFrameTime,false,omit,'depth');
   // Multisampling resolves into the composite target only after the scene is
