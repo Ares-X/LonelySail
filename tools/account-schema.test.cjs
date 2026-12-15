@@ -92,3 +92,37 @@ test('stern lantern covers retain only an explicit removal on supported hulls',a
     'black-pearl':{rig:1}
   });
 });
+
+test('provisions defaults, old-save migration, weight/slots, and damaged-record rejection',async()=>{
+  const schema=await load();
+  const {provisionsRecord}=await import('../src/storage/provisions-record.js');
+  const fresh=schema.fresh();
+  assert.deepEqual(fresh.provisions,{repairKit:0,firestarter:0,meals:[]});
+
+  // Old save without provisions migrates cleanly.
+  const old=schema.fresh();
+  delete old.provisions;
+  const migrated=schema.readAccount(old);
+  assert.deepEqual(migrated.provisions,{repairKit:0,firestarter:0,meals:[]});
+
+  // Valid provisions round-trip and compute weight & slot caps by ship grade.
+  const stocked=schema.fresh();
+  stocked.provisions={repairKit:2,firestarter:1,meals:[{fish:'scad',kg:1.25,kind:'camp-roast'}]};
+  assert.deepEqual(schema.readAccount(stocked).provisions,stocked.provisions);
+  assert.equal(provisionsRecord.slotsUsed(stocked.provisions),3);
+  assert.equal(provisionsRecord.weightKg(stocked.provisions),22.25);
+  assert.deepEqual([1,2,3,4].map(grade=>provisionsRecord.slotCap({grade})),[4,6,8,12]);
+
+  for (const [damage,message] of [
+    [a=>{a.shipyard.sloop={leakSealed:'yes'};},/堵漏/],
+    [a=>{a.provisions.repairKit=13;},/补给库存/],
+    [a=>{a.provisions.repairKit=-1;},/补给库存/],
+    [a=>{a.provisions.firestarter=1.5;},/补给库存/],
+    [a=>{a.provisions.meals=Array.from({length:4},()=>({fish:'scad',kg:1,kind:'camp-roast'}));},/热食/],
+    [a=>{a.provisions.meals=[{fish:'scad',kg:-1,kind:'camp-roast'}];},/热食/],
+  ]) {
+    const broken=schema.fresh();
+    damage(broken);
+    assert.throws(()=>schema.readAccount(broken),message);
+  }
+});
