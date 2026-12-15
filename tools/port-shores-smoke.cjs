@@ -56,12 +56,17 @@ async function main() {
       let lip=-Infinity;
       for(let u=-90;u<=-74;u++)for(let v=-60;v<=-51;v++)
         lip=Math.max(lip,Islands.chartDepth(x+u,z+v));
+      // From the western shoulder to open water facing the Pine roadstead.
+      let west=-Infinity;
+      for(let u=125;u<=190;u++)for(let v=-225;v<=-180;v++)
+        west=Math.max(west,Islands.chartDepth(x+u,z+v));
       const intrusion=Math.max(...samples.map(([u,h,v])=>Islands.chartDepth(x+u,z+v)-h));
-      return {result,lip,intrusion,bridge:!!harbourContact(x+24,z-24,0,1,2,1),channel:!!harbourContact(x,z-24,0,1,2,1)};
+      return {result,lip,west,intrusion,bridge:!!harbourContact(x+24,z-24,0,1,2,1),channel:!!harbourContact(x,z-24,0,1,2,1)};
     },{plans:shores,samples});
     console.log(soundings);
     assert.ok(soundings.intrusion<=0,'grass through a tread');
     assert.ok(soundings.lip<=-3,`return approach ${soundings.lip}`);
+    assert.ok(soundings.west<=-3,`western bank ${soundings.west}`);
     assert.ok(soundings.bridge && !soundings.channel);
     const state=()=>page.evaluate(()=>[sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.S.simT,sailQA.Cam.pos,sailQA.Cam.shoreTime]);
     for(const [id,route] of [['home',['pier','office','inn','yard','lane','cemetery','lane','office','pier']],
