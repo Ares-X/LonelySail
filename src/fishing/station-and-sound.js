@@ -46,10 +46,7 @@ const FishingStation = {
     return Fishing.method==='bottom' ? '看水色找礁坡，先测深再下钩。' : '留意俯冲的海鸟，往水花外缘抛竿。';
   },
   camera(cam, dt) {
-    // After a long drift the cast bearing can be abeam of the fish. Stand
-    // behind the working line so the hand, reel and tip stay together in view.
-    const fighting=Activity.fishing==='fight';
-    const grip = this.grip, bearing = fighting ? Fishing.angle : this.bearing;
+    const grip = this.grip, bearing = this.bearing;
     const fore = [Math.sin(bearing), 0, Math.cos(bearing)];
     const right = [-fore[2], 0, fore[0]];
     const aspect=RT.w/RT.h, narrow=1-smooth(.60,1.18,aspect);
@@ -90,8 +87,14 @@ const FishingStation = {
       const x = target.x - Waves.originX, z = target.z - Waves.originZ;
       // Look down with the line as the fish comes alongside.
       focus = [x, Waves.height(x, z) + .22, z];
-      if (fighting) {
-        fov+=smooth(0,.30,Fishing.age)*(.12+.15*raised);
+      if (Activity.fishing==='fight') {
+        // Share the frame between the rod and a drifting fish. Keep the eye
+        // at the rail: orbiting around the grip can put the boom over the tip.
+        const span=Math.hypot(x-eye[0],z-eye[2]), brace=smooth(0,.30,Fishing.age);
+        const share=.39*brace*smooth(3,8,span)*(1-.6*narrow);
+        focus[0]=lerp(x,eye[0]+fore[0]*span,share);
+        focus[2]=lerp(z,eye[2]+fore[2]*span,share);
+        fov+=brace*(.12+.15*raised);
         // Follow a breaching fish above the line entry. For a dive, keep the
         // point where the line enters the sea visible from the working rail.
         focus[1]+=.72*Math.max(0,Fishing.leap-Fishing.fishDepth);
