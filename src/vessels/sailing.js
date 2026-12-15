@@ -21,7 +21,7 @@ import { PR } from '../render/programs.js';
 import { vessel } from '../render/scene-resources.js';
 import { reflectionTex } from '../render/static-targets.js';
 import { Cam } from '../voyage/camera.js';
-import { Boat, yardAngle } from './boat-state.js';
+import { Boat, stayAngle, yardAngle } from './boat-state.js';
 import { crewSheets } from './crew-sheets.js';
 import { S, underway } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
@@ -60,7 +60,7 @@ function sailForces(boat,sails,windX,windZ,dt,mastPlan) {
   const wx=boat.pv*cr+boat.yawRate*cp*sr, wy=-boat.pv*sr+boat.yawRate*cp*cr, wz=boat.rv-boat.yawRate*sp;
   for(const p of rig.panels) {
     const s=p.sail, cut=p.plan, square=s.rig==='square', stays=s.rig==='jib'||s.rig==='lateen';
-    const yaw=square?yardAngle(boat,s):stays?boat.jib*(s.sheetTravel??1):boat.boom;
+    const yaw=square?yardAngle(boat,s):stays?stayAngle(boat,s):boat.boom;
     const cy=Math.cos(yaw), sy=Math.sin(yaw), area=sailArea(s,boat);
     let arm=cut.z, stayZ=0;
     // A jib gathers to its sloping stay, unlike a square sail hoisted to its yard.
@@ -230,13 +230,24 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const bT = boat.aback ? -turn * Math.min(workingSheet, 1) : -lee * bFree;
   const swing = Math.abs(bT - boat.boom) > 0.6;
   boat.boom += (bT - boat.boom) * (1 - Math.exp(-dt * (swing ? 2.6 : 4)));
-  const jT = -lee * Math.min(boat.sheet * 0.72, Math.max(awa - 0.05, 0), 0.85);
+  // Hold the headsails across the wind while easing the mizzen opposite.
+  // On a shoal the keel cannot pivot freely. Keep the yards opposed to
+  // gather sternway off the bank before bracing round for the turn.
+  const boxing = boat.aback && ship.squareRig && !boat.ground;
+  const jT = boxing ? turn * Math.min(.45, boat.sheet * .72) : -lee * Math.min(boat.sheet * 0.72, Math.max(awa - 0.05, 0), 0.85);
   boat.jib += (jT - boat.jib) * (1 - Math.exp(-dt * 3));
   if(ship.squareRig) {
     const tack=smooth(.014,.10,Math.abs(uF[0]));
-    const yard=boat.aback ? turn*(Math.PI/2-1) : lee*tack*clamp(Math.PI/2-bFree,0,1.04);
-    boat.yard+=(yard-boat.yard)*-Math.expm1(-dt*1.9);
-    boat.headYard+=((boat.aback ? -yard : yard)-boat.headYard)*-Math.expm1(-dt*1.9);
+    boat.backMizzen += ((boxing ? -turn * Math.min(workingSheet, 1) : 0) - boat.backMizzen) * -Math.expm1(-dt * 3);
+    // As the bow falls off, brace the head yards further round and square the
+    // after yards to keep the pressure on opposite sides of the hull.
+    const backed = Math.PI / 2 - 1;
+    const yard = boat.aback ? turn * Math.max(0, backed - (boxing ? .4 * awa : 0))
+      : lee * tack * clamp(Math.PI / 2 - bFree, 0, 1.04);
+    const head = boxing ? -turn * Math.min(1.04, backed + .6 * awa) : boat.aback ? -yard : yard;
+    const haul = -Math.expm1(-dt * 1.9);
+    boat.yard += (yard - boat.yard) * haul;
+    boat.headYard += (head - boat.headYard) * haul;
   }
   const rigForce=sailForces(boat,vessel.sails,tw[0]*sx[0]+tw[1]*sx[1],tw[0]*f[0]+tw[1]*f[1],dt,vessel.flexMasts);
   const windage=.0011*aws*aws;

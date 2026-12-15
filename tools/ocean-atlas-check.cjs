@@ -132,12 +132,14 @@ async function midnightAndNoon(page,id) {
       dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{key,code:'Key'+key.toUpperCase(),bubbles:true}));
       if(down) held.add(key); else held.delete(key);
     }
+    let nextOrder=2;
     function keepWatch(){
       const t=S.simT-start, look=VoyageSurvival.lookout;
       if(look && !look.impact && !sighted.has(look.id)){
         sighted.set(look.id,t); warnings.push({id:look.id,seconds:look.seconds,height:look.height,required:look.required});
       }
-      if(t<2) return;
+      if(t<nextOrder) return;
+      nextOrder=t+.25;
       const windFrom=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
       let aim=windFrom+(angWrap(Boat.heading-windFrom)<0?-.15:.15);
       if(look && !look.impact && t-sighted.get(look.id)>=2) aim=look.bearing;
