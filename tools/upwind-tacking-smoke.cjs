@@ -160,10 +160,20 @@ function pilotTack(page) {
 
 // A storm on the start screen reefs the sail for the unattended circuit.
 // After the wind eases a player-set reef must still survive a new passage.
-async function departureReef(page) {
+async function departureReef(page, entry = 'chart') {
   await page.goto(url + '&seed=4');
   await waitForVoyageFrame(page);
   await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+  if (entry !== 'chart') {
+    await page.locator('#port-open').click();
+    await page.locator('[data-office=freight]').click();
+    await page.locator('[data-office-key=accept-glass]').click();
+    await page.waitForFunction(() => sailQA.underway);
+    if (entry === 'manual') {
+      await page.keyboard.press('s');
+      await page.evaluate(() => sailQA.warm(1));
+    }
+  }
   const preview = await page.evaluate(() => {
     sailQA.UI.locateOnChart(sailQA.HARBOURS.find(port => port.id === 'cape'));
     return sailQA.Boat.area;
@@ -173,6 +183,11 @@ async function departureReef(page) {
     for (let i = 0; i < 180 * 30; i++) sailQA.step(1 / 30, 0);
     return sailQA.Boat.area;
   });
+  if (entry === 'manual') {
+    console.log(JSON.stringify({entry, preview, running}));
+    assert.ok(preview < .4 && running <= preview, 'keep a hand reef set before the first pilot order');
+    return;
+  }
   await page.keyboard.press('s');
   const {manual, resumed} = await page.evaluate(() => {
     for (let i = 0; i < 30; i++) sailQA.step(1 / 30, 0);
@@ -183,7 +198,7 @@ async function departureReef(page) {
     if (!sailQA.PassagePilot.target) throw Error('pilot did not resume');
     return {manual, resumed: sailQA.Boat.area};
   });
-  const log = {preview, running, manual, resumed};
+  const log = {entry, preview, running, manual, resumed};
   console.log(JSON.stringify(log));
   assert.ok(running > preview && manual < running && resumed <= manual, JSON.stringify(log));
 }
@@ -399,6 +414,12 @@ async function main() {
     const page = await browser.newPage({viewport: {width: 1280, height: 720}});
     page.on('pageerror', e => errors.push(e.message));
     await departureReef(page);
+    for (const entry of ['lens', 'manual']) {
+      const firstTrip = await browser.newPage();
+      firstTrip.on('pageerror', e => errors.push(e.message));
+      await departureReef(firstTrip, entry);
+      await firstTrip.close();
+    }
     const header = await lightAirHeader(page);
     console.log(JSON.stringify(header));
     assert.ok(header.steering && header.first === 'starboard' && header.tack === 'port' &&
