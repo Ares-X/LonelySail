@@ -107,16 +107,24 @@ const Birds = {
         v: [dir[0]*13, 0, dir[1]*13], span: 1.6, spd: 13, life: 90, cBody: [.31,.29,.25], cWing: [.24,.23,.21] });
     }
   },
+  makeRoom(slots,coloniesOnly=false) {
+    const limit=BIRD_MAX-slots;
+    if(this.list.length<=limit)return;
+    const [x,y,z]=coloniesOnly?[Boat.x,Boat.y,Boat.z]:Cam.pos;
+    const range=b=>Math.hypot(b.p[0]-x,b.p[1]-y,b.p[2]-z);
+    // Island colonies can fill every slot before departure. Leave nearby birds and active hunts alone.
+    const candidates=coloniesOnly ? this.list.filter(b=>b.mode==='circle' && range(b)>650) : this.list;
+    candidates.sort((a,b)=>range(a)-range(b));
+    if(!coloniesOnly){this.list.length=limit;return;}
+    while(this.list.length>limit && candidates.length)this.list.splice(this.list.indexOf(candidates.pop()),1);
+  },
   morningPass() {
     // Start at the moment a local flock crosses the sail. From here each bird flies in world space.
     const slots = 9, cam = Cam.pos, fv = Cam.dir, view = Cam.view;
     const right = [view[0],view[4],view[8]], up = [view[1],view[5],view[9]];
     const tan = Math.tan(Cam.fov*.5), width = tan*RT.w/RT.h;
     this.list = this.list.filter(b => !b.pass);
-    if (this.list.length > BIRD_MAX-slots) {
-      const range = b => Math.hypot(b.p[0]-cam[0], b.p[1]-cam[1], b.p[2]-cam[2]);
-      this.list.sort((a,b) => range(a)-range(b)).length = BIRD_MAX-slots;
-    }
+    this.makeRoom(slots);
     for (let i=0;i<slots;i++) {
       const near = i===0, n = i-1, span = near?3.3:1.44+.13*Math.sin(i*4.17);
       // An albatross banks out across the bow. Gulls coming upwind behind
@@ -132,8 +140,11 @@ const Birds = {
         life:near?16:35, cBody:[.85,.83,.74], cWing:near?[.55,.54,.51]:[.66,.66,.66] });
     }
   },
-  spawnHunters(sc,random=voyageRandom,approach=165) {
-    const first=this.list.length,n=3+Math.floor(random()*4);
+  spawnHunters(sc,encounter) {
+    const {random=voyageRandom,approach=165}=encounter || {};
+    const n=3+Math.floor(random()*4);
+    if(encounter)this.makeRoom(n,true);
+    const first=this.list.length;
     for (let i = 0; i < n; i++) {
       const a=random()*TAU;
       this.add({kind:'tern',mode:'hunt',school:sc,rad:10+random()*15,alt:10+random()*10,ang:a,dirn:random()<.5?1:-1,
