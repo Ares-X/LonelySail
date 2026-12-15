@@ -1,4 +1,4 @@
-import {dark, hemp, iron, lantern, tar, timber} from './fittings.js';
+import {cargo, dark, hemp, iron, lantern, tar, timber} from './fittings.js';
 import {pi} from './kit.js';
 
 // Each worn board keeps its own cut coordinates when packed into the town.
@@ -65,4 +65,22 @@ export function timberStack(K, parent) {
     K.box(g, 'oak', timber, .424 * col, .227 + .177 * row, K.rand(-.14, .14),
       .391, .172, K.rand(4.72, 5.12), [0, K.rand(-.005, .005), 0], K.rand(.75, 1.12));
   }
+}
+
+export function handcart(K, parent, x, y, z) {
+  const g = K.group(parent, '候运车', x, y, z, .51);
+  K.cyl(g, 'iron', iron, 0, .32, -.13, .033, .033, 1.27, 9, [0, 0, pi/2]);
+  for (const side of [-1, 1]) {
+    const wheel = K.group(g, '车轮', .546 * side, .32, -.13, pi/2);
+    K.hoop(wheel, 'iron', iron, 0, 0, 0, .297, .025, [0, 0, 0], 20);
+    K.hoop(wheel, 'plain', 0x80583a, 0, 0, 0, .276, .024, [0, 0, 0], 20);
+    for (let i = 0; i < 5; i++) K.box(wheel, 'oak', timber, 0, 0, 0, .535, .027, .031, [0, 0, i*pi/5]);
+    K.cyl(wheel, 'iron', tar, 0, 0, 0, .075, .071, .148, 10, [pi/2, 0, 0]);
+    K.box(g, 'oak', dark, side * .371, .39, -.034, .078, .095, 1.42);
+    K.box(g, 'oak', dark, side * .371, .18, .52, .071, .38, .082);
+    K.beam(g, timber, [side * .371, .39, .41], [side * .321, .736, 1.32], .071);
+  }
+  for (let i = -3; i <= 3; i++) K.box(g, 'oak', timber, 0, .47, i * .172, .94, .071, .163);
+  cargo(K, g, 0, .506, -.19, 0, 'code', 'crate');
+  cargo(K, g, .046, .512, .36, -.1, 'code', 'coil');
 }
