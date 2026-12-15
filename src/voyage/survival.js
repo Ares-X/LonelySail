@@ -51,6 +51,9 @@ import {
 import { Anchorage } from './anchorage.js';
 import { CampShore } from '../camping/shore.js';
 
+// Only a locally requested, committed repositioning may stow a live rig here.
+const fishingRelocations=new WeakSet();
+
 // The one page of a hardcore voyage that outlives it.
 function epitaph(casualty) {
   const waters=new Set([...Ledger.state?.logbook.voyages.flatMap(voyage=>voyage.events) ?? [],...casualty.journal.events]
@@ -178,14 +181,14 @@ const VoyageSurvival = {
   // ledger and let restore() place the boat, so a reload and other tabs agree.
   async relocate({ship=Boat.ship.id,x=Weather.absX(),z=Weather.absZ(),heading=Boat.heading}) {
     if (!this.canAct) throw Error('请先回到船上。');
-    this.clearDeck(true);
+    this.clearDeck(true,{keepFishing:true});
     const position={...this.position(),ship,x,z,heading,v:0,swimmer:null};
     await Ledger.change(draft=>{
       draft.fleet.owned[ship]=true; draft.fleet.active=ship;
       delete draft.fleet.salvage[ship];
       draft.navigation.epoch++;
       draft.navigation.position=position;
-    });
+    },()=>fishingRelocations.add(position));
   },
   applyPosition(position,moored=false) {
     const ship=FLEET.find(hull=>hull.id===Ledger.state.fleet.active);
@@ -208,6 +211,11 @@ const VoyageSurvival = {
       this.swimmer.z+=Boat.z;
     }
     this.refresh();
+    // Ledger completion alone is not enough: the accepted position must apply.
+    if (fishingRelocations.delete(position) && Fishing.phase!=='off') {
+      Fishing.exit();
+      FishingHUD.update(0);
+    }
   },
   position() {
     return {...voyagePosition(),distance:S.dist,logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started},
@@ -333,11 +341,11 @@ const VoyageSurvival = {
     }).then(()=>{if (cargoLost && !this.pending) toast('破浪冲过甲板 · 货物已经落海');})
       .catch(error=>{if (Freight.lostCargoId===cargo?.id) Freight.lostCargoId=null; toast(error.message);});
   },
-  clearDeck(closePanels=false) {
+  clearDeck(closePanels=false,{keepFishing=false}={}) {
     if (CampShore.active) CampShore.returnToBoat();
     Cabin.close(); HomeBay.release();
     PassagePilot.stop(); PassagePilot.departureHeading=null; SailTrial.stop();
-    if (Fishing.phase!=='off') toggleFishing();
+    if (!keepFishing && Fishing.phase!=='off') toggleFishing();
     if (Naturalist.active) Naturalist.close();
     if (TempleView.active) TempleView.toggle();
     DeckWalk.close(); closeDeckTools();
