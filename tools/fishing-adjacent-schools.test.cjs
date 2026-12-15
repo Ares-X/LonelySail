@@ -90,6 +90,7 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
 
     Object.assign(Fishing,{phase:'ready',rodId:'shore',method:'float',baitId:'clam',floatDepth:.5,age:0});
     Fishing.setRange(9);
+    Fishing.residentSchools=require('./fishing-lagoon-fixture.cjs');
     Fishing.findSchool();
     FishingStation.adjustAim(.614);
     const hook=Fishing.castPoint(), surveyed=Fishing.shoals;

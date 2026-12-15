@@ -1,4 +1,4 @@
-import { VoyageLog } from './aboard.js';
+import { CampLife, CampCooking, VoyageLog } from './aboard.js';
 import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
@@ -172,7 +172,12 @@ const Anchorage = {
     const point=this.point;
     if (!point || !VoyageSurvival.canAct || modalPaused(PassagePilot.target)) return;
     if (this.exposed(point)) { toast('风浪太大，眼下不宜休息'); return; }
-    if (!await confirmAction('休息至清晨','留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
+    const ashore=CampShore.active;
+    if (ashore && (!CampLife.inReach() || CampLife.sample().fire.state==='out')) return;
+    if (ashore && CampCooking.round) { toast('先收起烤架再休息'); return; }
+    if (!await confirmAction(ashore?'在火边休息至清晨':'休息至清晨',
+      '留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
+    if (ashore!==CampShore.active) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
     VoyageLog.update(true);
     const dawn=6.1;
@@ -182,6 +187,7 @@ const Anchorage = {
     Weather.sampleNatural(); Weather.advancePreview(0);
     Object.assign(Weather.cur,Weather.compute(Weather.F));
     this.refreshDawnSky();
+    CampLife.rest(hours);
     VoyageLog.update(true);
     this.save();
     toast('清晨已到 · 船仍在锚位');
@@ -219,7 +225,7 @@ const Anchorage = {
     try {
       const state={...history.state}, point=this.point;
       if (point && Boat.area<=.08 && this.contains(point,Weather.absX(),Weather.absZ())) {
-        state.loneSailAnchorage={x:point.x,z:point.z,cargoKg:Freight.cargoKg,position:voyageCheckpoint()};
+        state.loneSailAnchorage={x:point.x,z:point.z,cargoKg:Freight.cargoKg,position:voyageCheckpoint(),fire:CampLife.saveFire()};
       } else {
         // An excursion beyond the swing circle cannot be restored. Retain the
         // last usable position for this berth until the crew weighs anchor.
@@ -246,7 +252,10 @@ const Anchorage = {
         const ship=FLEET.find(s=>s.id===position.ship);
         const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
         const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
-        if (typeof survey!=='string' && this.contains(survey,position.x,position.z)) return {position,point:survey,ship};
+        if (typeof survey!=='string' && this.contains(survey,position.x,position.z)) {
+          CampLife.restoreFire(saved.fire,position.waveTime);
+          return {position,point:survey,ship};
+        }
       }
       this.save();
       return null;

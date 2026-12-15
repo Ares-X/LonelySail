@@ -60,9 +60,11 @@ const FishingRodMotion = {
     const follow=cast?f.castSwing*(1-smooth(.12,.94,f.flight)):soundingStroke?
       smooth(.24,.53,FishingLead.progress)*(1-smooth(.56,1,FishingLead.progress)):0;
     const strike=fight?(1-smooth(.04,.46,f.age)):0;
-    const braced=fight?smooth(0,.12,f.age)*(.20+(f.rodLiftAngle||0)+.19*strike-.11*f.towLoad):0;
+    // A strike off the bow loads the same wrist in pitch and yaw.
+    const brace=fight?smooth(0,.12,f.age):0;
+    const braced=brace*(.20+(f.rodLiftAngle||0)+.19*strike-.11*f.towLoad);
     // Positive side pressure moves the hands to screen right, opposite positive world yaw.
-    const aim=fight?clamp(angWrap(f.angle-station),-1.16,1.16)*.72-.56*f.sidePressure:0;
+    const aim=brace*(clamp(angWrap(f.angle-station),-1.16,1.16)*.72-.56*f.sidePressure);
     const breath=.012*Math.sin(S.simT*1.63)+.005*Math.sin(.7+S.simT*.91);
     const pitch=.32+breath+(bottomWait || (bottom && phase==='bite')?.12:0)+.98*backswing-.19*follow+braced+.23*stroke;
     const yaw=station+.105+aim+.47*backswing-.085*follow-.12*stroke;
