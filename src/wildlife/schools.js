@@ -13,6 +13,7 @@ import { Birds } from './seabirds.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
+import { writeSubmergedSchoolMotion } from './submerged-school-motion.js';
 import { Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, permitsShoalFeedingSign, schoolProfile, FishingEcology } from '../voyage/aboard.js';
 
 /* ---------------- lantern jelly bloom ---------------- */
@@ -362,17 +363,18 @@ const Schools = {
       this.poses.set([...FishingVisual.color(s.species.belly),form[1]],(126+group)*4);
       const visibility=angling ? s.source?.k ?? 1 : s.k;
       const near=angling?visibility:visibility*(1-smooth(16,32,Math.hypot(s.x-Boat.x,s.z-Boat.z)));
+      const source=s.source||s;
       let extent=0;
       for(let i=0;i<s.count;i++){
         const turn=feedingTurn(s,i,S.t,radius),x=turn.x-originX,z=turn.z-originZ;
         const length=turn.length, slot=group*10+i;
         this.poses.set([x,z,turn.yaw,length*Math.cos(turn.pitch)],slot*4);
-        this.poses.set([turn.depth,turn.roll,turn.swim%TAU,turn.amplitude],(60+slot)*4);
         extent=Math.max(extent,Math.hypot(turn.x-s.x,turn.z-s.z)+1.5*length+3.3*Math.max(0,turn.depth));
         // A deep body is visible through refraction. Submit geometry when its fins
         // or pitched nose can actually cross the film near the viewer.
-        const crown=(Math.max(form[1],form[2])+.5*Math.abs(Math.sin(turn.pitch)))*length;
-        if(near>.01 && turn.depth<crown+.04){
+        const surfaceDepth=(Math.max(form[1],form[2])+.5*Math.abs(Math.sin(turn.pitch)))*length+.04;
+        writeSubmergedSchoolMotion(this.poses,(60+slot)*4,turn,s.species.id,source,surfaceDepth,S.t);
+        if(near>.01 && turn.depth<surfaceDepth){
           const water=Waves.height(x,z), y=water-turn.depth;
           this.surfacing.push({species:s.species,x,y,z,water,length,turn});
         }

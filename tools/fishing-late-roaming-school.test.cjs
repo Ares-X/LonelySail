@@ -21,7 +21,7 @@ const surfaces = {
       if (roll===null) throw Error('unexpected voyage draw');
       return roll;
     };`,
-  'ui/dom.js': 'export const byId=id=>globalThis.__floatTargetNodes.get(id),closeDeckTools=()=>{},settle=()=>{},toast=()=>{};', 'render/gpu.js': 'export const State={}, makeMesh=()=>({}), bindTexture=()=>{}, linear=()=>{}, makeIndex=()=>{}, makeTexture=()=>{}, setU=()=>{}, writeTexture=()=>{}, draw=()=>{}, beginPass=()=>{}, bindBlock=()=>{}, endPass=()=>{}, generateMips=()=>{}, makeBuffer=()=>{}, makeTarget=()=>{}, textureView=()=>{}, trilinear=()=>{}, updateBuffer=()=>{};',
+  'ui/dom.js': 'export const byId=id=>globalThis.__floatTargetNodes.get(id),closeDeckTools=()=>{},settle=()=>{},toast=()=>{};', 'render/gpu.js': 'export const State={}, destroyAfterSubmit=()=>{throw Error("unexpected GPU destruction during ecology fixture");}, makeMesh=()=>({}), vertexLayout=()=>{throw Error("unexpected GPU layout during ecology fixture");}, bindTexture=()=>{}, linear=()=>{}, makeIndex=()=>{}, makeTexture=()=>{}, setU=()=>{}, writeTexture=()=>{}, draw=()=>{}, beginPass=()=>{}, bindBlock=()=>{}, endPass=()=>{}, generateMips=()=>{}, makeBuffer=()=>{}, makeTarget=()=>{}, textureView=()=>{}, trilinear=()=>{}, updateBuffer=()=>{};',
   'shaders/undersea.js': 'sleeperEye sleeperNeck sleeperSight', 'shaders/vessels.js': 'coastMaterial',
   'shaders/sky.js': `const SWELL_BANDS = 3, WIND_SET_END = 12, SURGE_WAVE = 16, NW = SURGE_WAVE + 1, ND = 16; // surface waves, then normal-only detail
 const BAKED_RIPPLES = 12, RIPPLE_TILE = 32;
@@ -40,7 +40,7 @@ export {PASSAGE_FRONTS,PASSAGE_WAVE_SPEED,STORM_WAVE_SPACING,STORM_WAVE_SPEED,ST
     export const vessel={attach:{'fishing.hand':fishingHand(sloopSpecification,-.32,1.06,1.42)}};`,'render/mirror-target.js':'MirrorView',
   'storage/ledger.js': 'Ledger',
   'audio/soundscape.js': 'export const Snd={ready:false};',
-  'render/targets.js': 'RT', 'voyage/camera.js': 'export const Cam={pos:[0,2,0]};', 'voyage/cabin.js': 'Cabin',
+  'render/targets.js': 'export function RT(){throw Error("unexpected render target during ecology fixture");} export const renderProfiles=new Proxy({},{get(){throw Error("unexpected render quality during ecology fixture");}});', 'voyage/camera.js': 'export const Cam={pos:[0,2,0]};', 'voyage/cabin.js': 'Cabin',
   'voyage/temple-view.js': 'TempleView', 'navigation/pilotage.js': 'PassagePilot SailTrial', 'input/helm.js': 'resetInput shipClock', 'audio/voyage-audio.js': 'unfoldPaper', 'navigation/chart.js': 'Chart',
   'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': `export const setSail=()=>{}, UI={}, Anchorage={}, FogVoyage={}, HomeBay={};
     export {Fishing} from '../fishing/angling.js';
