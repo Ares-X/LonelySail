@@ -2,7 +2,7 @@ import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
-import { campBenchSeat } from '../world/camp-canopy-layout.js';
+import { campBenchSeat, campCanvasHeight } from '../world/camp-canopy-layout.js';
 import { Globe } from '../world/geography.js';
 import { canvas } from '../render/context.js';
 import { add3, angWrap, clamp, lerp, smooth } from '../core/math.js';
@@ -101,6 +101,7 @@ const CampShore = {
     closeDeckTools(); resetInput(); Cam.glanceUntil=0;
     document.documentElement.toggleAttribute('data-ashore',true);
     this.controls.hidden=false;
+    this.canvasHeight=campCanvasHeight(CampLife.roof,(u,v)=>this.site.ground(u,v));
     CampLife.enter(this.site);
     StoryEvents.emit('camp',this.site.id);
     this.syncLanding(); this.syncSeat(); Cam.update(0);
@@ -251,16 +252,17 @@ const CampShore = {
     const roof=CampLife.roof;
     if (uv.u>roof.uMin-.4 && uv.u<roof.uMax+.4 && uv.v>roof.vMin-.4 && uv.v<roof.vMax+.4) {
       // Duck under the low rear edge, including the sag in the middle of the canvas.
-      const t=clamp((uv.v-roof.vMin)/(roof.vMax-roof.vMin),0,1);
-      const [front,back]=CampLife.sample().roofHeights;
-      const high=lerp(front,back,t)-.43;
+      const u=clamp((uv.u-roof.uMin)/(roof.uMax-roof.uMin),0,1);
+      const v=clamp((uv.v-roof.vMin)/(roof.vMax-roof.vMin),0,1);
+      const high=this.canvasHeight(u,v)-.21;
       const edge=Math.min(uv.u-roof.uMin,roof.uMax-uv.u,uv.v-roof.vMin,roof.vMax-uv.v);
-      y=lerp(y,Math.min(y,high),smooth(-.4,0,edge));
+      y=lerp(y,Math.min(y,high),smooth(-.4,-.14,edge));
     }
     if (this.crossing) {
       const c=this.crossing, t=smooth(0,1.2,c.t);
       x+=Globe.dx(c.x-this.player.x)*(1-t); z+=(c.z-this.player.z)*(1-t);
-      y=lerp(c.y,y,t);
+      const beach=this.site.local(x+Waves.originX,z+Waves.originZ);
+      y=Math.max(lerp(c.y,y,t),this.site.ground(beach.u,beach.v)+.80);
     }
     const level=Math.cos(this.pitch);
     cam.pos=[x,y,z]; cam.dir=[Math.sin(this.yaw)*level,Math.sin(this.pitch),Math.cos(this.yaw)*level];

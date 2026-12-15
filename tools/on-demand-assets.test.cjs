@@ -64,6 +64,7 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
   function setup(reject = false, cleanupReject = false) {
     const mesh = () => new Mesh(new BoxGeometry(),new MeshStandardMaterial());
     const asset=new Group(), first=mesh(), second=mesh(), fallback=mesh(), furniture=mesh();
+    const sheltered=mesh();furniture.add(sheltered);
     asset.add(first,second);
     const released = Object.fromEntries(Object.entries({first,second,fallback,furniture}).map(([key,node])=>{
       const counts=[0,0];
@@ -86,7 +87,7 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
       three,
       '../props.js':{prepareProps},
       './camp-assets.js':{loadCampProps,disposeCampProps:disposeVoyageObject},
-      './camp-furniture.js':{makeCampFurniture:()=>({furniture,setLogCount(){}}),makeHearthFallback:()=>fallback},
+      './camp-furniture.js':{makeCampFurniture:()=>({furniture,sheltered,setLogCount(){}}),makeHearthFallback:()=>fallback},
       './scene-material.js':{TEXTURED_PROP_RENDER_ORDER:10000}
     };
     const module = {exports:{}};
@@ -97,8 +98,10 @@ test('camp keeps the fallback and releases decoded ownership after prepareProps 
     const scene=new Scene(), camp=module.exports.campScene(scene);
     assert.equal(camp.prepare(null),false);
     assert.equal(camp.prepare({site:{ground:()=>0},roof:{},storageScale:1,sky:{fogCol:[0,0,0]},
-      sample:{visit:1,roofAxes:[1,0,0,1],firePoint:[0,0,0],weather:{wetOpen:0,fog:0},
+      sample:{visit:1,roofAxes:[1,0,0,1],firePoint:[0,0,0],weather:{wetOpen:.5,wetCovered:.03,fog:0},
         light:{red:1,green:1,blue:1,localX:0,localY:0,localZ:0,intensity:0,coalHeat:0},fire:{addedLogs:0}}}),true);
+    assert.equal(sheltered.material.userData.scene.wet,.03);
+    assert.equal(furniture.material.userData.scene.wet,.5);
     return {camp,scene,fallback,asset,released,prepared,warnings,deliver};
   }
 
