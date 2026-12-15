@@ -836,11 +836,20 @@ const FishingHUD = {
     for (const method of ['float','lure','bottom']) byId('fish-method-' + method).onclick = () => {
       Fishing.castError=''; Fishing.setMethod(method); this.fillKit(); this.update(0);
     };
+    if (Fishing.trollingTrial) {
+      const button=document.createElement('button');
+      button.id='fish-troll-trial'; button.type='button'; button.textContent='拖钓试验';
+      button.onclick=()=>{Fishing.toggleTroll(); this.fillKit(); this.update(0);};
+      byId('fish-method-lure').after(button);
+      this.trollTrialButton=button;
+    }
     byId('fish-rod').onchange = e => {
       Fishing.rodId = e.target.value; this.fillKit(); this.update(0);
     };
     byId('fish-bait').onchange = e => {
-      Fishing.castError=''; Fishing.baitId = e.target.value; this.fillKit(); this.update(0);
+      Fishing.castError=''; Fishing.baitId = e.target.value;
+      if (Fishing.baitId!=='minnow') Fishing.trollSelected=false;
+      this.fillKit(); this.update(0);
     };
   },
   release(playerRelease=false) {
@@ -873,6 +882,10 @@ const FishingHUD = {
     };
     for (const method of ['float','lure','bottom']) {
       byId('fish-method-' + method).setAttribute('aria-pressed', String(Fishing.method === method));
+    }
+    if (this.trollTrialButton) {
+      this.trollTrialButton.disabled=!Fishing.trollSelected && !Fishing.canChooseTroll;
+      this.trollTrialButton.setAttribute('aria-pressed',String(Fishing.trollSelected));
     }
     select('fish-rod', Fishing.rods.filter(rod=>!rod.price || Ledger.state?.fishMarket.rods.includes(rod.id)), Fishing.rodId);
     select('fish-bait', Fishing.baits.filter(bait => Fishing.baitFits(bait,Fishing.method)), Fishing.baitId);
@@ -928,7 +941,9 @@ const FishingHUD = {
           if (!fight) button.removeAttribute('aria-pressed');
         }
       }
-      byId('hud').classList.toggle('fishing-active', active);
+      const hud=byId('hud');
+      hud.classList.toggle('fishing-active', active);
+      if (this.trollTrialButton) hud.classList.toggle('fishing-tow-touch', Fishing.towingHelm);
       const nav = byId('fish-open');
       nav.setAttribute('aria-pressed', String(active)); nav.title = active ? '收竿返航（F）' : '船钓（F）';
       nav.querySelector('.fish-nav-label').textContent = active ? '收竿返航' : '钓鱼';
