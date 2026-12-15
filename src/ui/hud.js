@@ -695,22 +695,22 @@ const UI = {
     guide.hidden=VoyageSurvival.phase!=='aboard' || Fishing.phase!=='off' ||
       TempleView.active || Naturalist.active || CampShore.active || Cabin.active;
     if (guide.hidden) return;
-    const cape=HARBOURS.find(p=>p.id==='cape');
-    const range=Math.hypot(Globe.dx(cape.x-Weather.absX()),cape.z-Weather.absZ());
+    const port=this.rainLeg?.port ?? HARBOURS.find(p=>p.id==='cape');
+    const range=Math.hypot(Globe.dx(port.x-Weather.absX()),port.z-Weather.absZ());
     // One gentle scripted weather transition in this practice only.
-    if (!this.rainEased && range<=85) {
+    if (port.id==='cape' && !this.rainEased && range<=85) {
       this.rainEased=true;
       Weather.setOverride(OVR.findIndex(p=>p.name==='小雨'));
       byId('weather-mode').value=String(Weather.ovr);
     }
-    const cue=rainCue({range,inPort:harbourAt()?.id===cape.id,
+    const cue=rainCue({range,inPort:harbourAt()?.id===port.id,
       speed:Math.hypot(Boat.u,Boat.v),area:Boat.area,roll:Boat.roll,
       heading:Boat.heading,windSeaAngle:Waves.windAng,
       danger:VoyageSurvival.danger>0 || !!VoyageSurvival.lookout});
     // Keep the trial completion flag, but don't offer landing after sailing away.
     byId('rain-land').hidden=cue!=='arrived';
     if (cue==='arrived') this.rainArrived=true;
-    setReadout(byId('rain-guide-words'),rainWords[cue]);
+    setReadout(byId('rain-guide-words'),this.rainLeg?.words[cue] ?? rainWords[cue]);
   },
   update(dt, W) {
     if (toastClock.left > 0) { toastClock.left -= dt; if (toastClock.left <= 0) byId('toast').style.opacity = 0; }

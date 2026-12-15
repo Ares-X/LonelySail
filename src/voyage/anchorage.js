@@ -39,6 +39,14 @@ import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 
 const Anchorage = {
+  // Both resting at anchor and waking ashore change the sky while the
+  // simulation is paused. Retire the previous night's rain and reflection too.
+  refreshDawnSky() {
+    Sky.update(Weather.cur,Weather.hour);
+    WMap.build();
+    Storm.pending=null; Storm.strike=null; Storm.flash=0; Storm.light[3]=0;
+    showerCapture.ready=false; skyCapture.time=-Infinity;
+  },
   point:null, motion:null,
   get bow() { return .38*Boat.ship.length; },
   init() {
@@ -173,10 +181,7 @@ const Anchorage = {
     Weather.hour=dawn; Weather.hourTgt=null; Weather.lastSolarX=Weather.absX();
     Weather.sampleNatural(); Weather.advancePreview(0);
     Object.assign(Weather.cur,Weather.compute(Weather.F));
-    Sky.update(Weather.cur,dawn);
-    WMap.build();
-    Storm.pending=null; Storm.strike=null; Storm.flash=0; Storm.light[3]=0;
-    showerCapture.ready=false; skyCapture.time=-Infinity;
+    this.refreshDawnSky();
     VoyageLog.update(true);
     this.save();
     toast('清晨已到 · 船仍在锚位');

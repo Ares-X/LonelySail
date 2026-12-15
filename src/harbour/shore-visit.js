@@ -37,15 +37,20 @@ export const ShoreVisit={
     this.plan=shores[port.id];
     this.go('pier');
   },
-  go(key) {
-    const site=this.site=this.plan.sites[key];
+  look(site) {
+    this.site=site;
+    this.doors=[];
     const [a,b,c]=site.eye, [x,y,z]=site.target;
     this.yaw=Math.atan2(x-a,c-z);
     this.pitch=Math.atan2(y-b,Math.hypot(x-a,z-c));
+  },
+  go(key) {
+    const site=this.plan.sites[key];
+    this.look(site);
     byId('shore-location').textContent=this.plan.title+' · '+site.name;
     const nav=byId('shore-ways');
     nav.replaceChildren();
-    const doors=this.doors=[];
+    const doors=this.doors;
     // The marker and the keyboard action share a single button. Off-screen
     // destinations remain available when turning away from an entrance.
     function action(key,name,fn) {
@@ -65,6 +70,7 @@ export const ShoreVisit={
       }
       nav.append(button);
     }
+    if(key==='cottage' && this.enterHut) action('hut','进小屋',this.enterHut);
     if(counters[key]) {
       const [name,tab]=counters[key];
       action('counter',name,()=>{this.panel.close();this.office.open(tab);});

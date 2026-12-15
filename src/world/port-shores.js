@@ -112,7 +112,7 @@ export const shores = {
           ['门槛', -84.53, 19.58, 64.8],
         ],
         ['pier', 'tower'],
-        {tower:[tx-5.65,19.55,tz-.25]},
+        {hut:[tx-8.53,20.55,tz],tower:[tx-5.65,19.55,tz-.25]},
       ),
       tower: site(
         '塔下平台',
