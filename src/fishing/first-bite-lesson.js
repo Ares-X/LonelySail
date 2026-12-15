@@ -7,27 +7,32 @@ import { isVoyagePreview, QS } from '../voyage/catalog.js';
 const fact='fishing_first_swallow';
 const advice={
   float:'鱼已吞饵，漂尖持续没入。按空格或点抛竿用的按钮扬竿。',
-  lure:'鱼已咬住拟饵，竿尖持续吃重。松开收线，再按空格或点操作按钮扬竿。',
+  lure:'鱼已咬住拟饵，竿尖持续吃重。若正按住收线，松开即可扬竿；已停收就按空格或点按钮。',
   bottom:'鱼已吞饵，竿尖持续下弯或明显回弹。按空格或点抛竿用的按钮扬竿。'
 };
 const available=!isVoyagePreview() && !QS.has('test') && !QS.has('story');
 
 export const FirstBiteLesson={
   session:null,
-  init(enterFishing) {
+  init(enterFishing,refreshTackle) {
+    this.refreshTackle=refreshTackle;
     const entry=byId('fish-lesson-start');
     entry.hidden=!available;
     entry.onclick=()=>{
-      if (!available || entry.disabled || Activity.fishing!=='off') return;
+      if (!available || entry.disabled || Activity.fishing!=='off' ||
+          document.documentElement.hasAttribute('data-ashore')) return;
       byId('help').close();
       enterFishing();
-      if (Activity.fishing==='ready') this.session={shown:false,writing:false};
+      if (Activity.fishing==='ready') this.session={shown:false,writing:false,readyAfterHint:false};
     };
     this.syncEntry();
     addEventListener('ledgerchange',()=>this.syncEntry());
   },
   syncEntry() {
     const entry=byId('fish-lesson-start'), completed=!!Ledger.state?.story.facts[fact];
+    const ready=Activity.fishing==='ready', failed=ready && this.session?.writeFailed;
+    if (failed || (completed && (this.session?.readyAfterHint || ready))) this.session=null;
+    if (failed) this.refreshTackle();
     entry.disabled=!Ledger.loaded || completed || Activity.fishing!=='off';
     setReadout(entry,completed?'已完成咬口教学':'开始咬口教学');
   },
@@ -35,6 +40,7 @@ export const FirstBiteLesson={
     const hint=byId('fish-first-bite');
     if (phase!=='bite' && !hint.hidden) hint.hidden=true;
     if (phase==='off') this.session=null;
+    else if (phase==='ready' && this.session?.shown) this.session.readyAfterHint=true;
     this.syncEntry();
   },
   committed(method,stillBiting) {
@@ -53,7 +59,13 @@ export const FirstBiteLesson={
       session.shown=true;
       storyRecord.learn(draft.story,fact,'tutorial:fishing');
     }).catch(error=>{
-      if (this.session===session) toast('咬口教学未存档 · '+error.message);
+      if (this.session!==session) return;
+      // A displayed hint ends its equipment exception when the player is safely ready.
+      if (session.shown) {
+        session.writeFailed=true;
+        this.syncEntry();
+      }
+      toast('咬口教学未存档 · '+error.message);
     }).finally(()=>{session.writing=false;});
   }
 };

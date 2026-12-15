@@ -2,6 +2,7 @@ import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
+import { campBenchSeat } from '../world/camp-canopy-layout.js';
 import { Globe } from '../world/geography.js';
 import { canvas } from '../render/context.js';
 import { add3, angWrap, clamp, lerp, smooth } from '../core/math.js';
@@ -18,7 +19,7 @@ import { Keys, resetInput } from '../input/helm.js';
 
 
 import { CampLife } from './life.js';
-import { advanceShoreGait, bindShoreButtonTouches, SHORE_WALK_SPEED } from './controls.js';
+import { advanceShoreGait, bindShoreButtonTouches, campPostStepBlocker, slideCampStep, SHORE_WALK_SPEED } from './controls.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
 import { voyagePosition } from '../voyage/position.js';
@@ -30,7 +31,7 @@ import { StoryEvents } from '../story/events.js';
 
 // The ship remains under Anchorage.restrain while the player walks in chart metres.
 const CampShore = {
-  active:false, seated:false, site:PineCampSite, player:null, anchor:null,
+  active:false, standing:null, site:PineCampSite, player:null, anchor:null,
   motion:matchMedia('(prefers-reduced-motion: reduce)'),
   held:new Set(), releasedOnBoat:new Set(), stick:{x:0,y:0,pointer:null},
   init() {
@@ -90,7 +91,7 @@ const CampShore = {
     const anchor=Anchorage.point;
     if (typeof Anchorage.survey(anchor,Boat.ship,Freight.cargoKg,voyagePosition())==='string') return false;
     this.active=true; this.anchor=anchor; this.ship=Boat.ship;
-    this.player={...this.site.landing}; this.seated=false; this.stride=0; this.gaitAmount=0; this.bob=0;
+    this.player={...this.site.landing}; this.stride=0; this.gaitAmount=0; this.bob=0;
     this.stepDistance=0; this.rightStep=false;
     const target=this.site.world(1.3,-.7);
     this.face(target,-.12);
@@ -111,7 +112,7 @@ const CampShore = {
     if (!this.active) return false;
     for (const key of this.held) this.releasedOnBoat.add(key);
     CampLife.leave(); CampAudio.leave(); resetInput();
-    this.active=false; this.player=this.anchor=this.ship=this.crossing=null; this.seated=false;
+    this.active=false; this.player=this.anchor=this.ship=this.crossing=this.standing=null;
     document.documentElement.removeAttribute('data-ashore');
     this.controls.hidden=true;
     Cam.first=true; Cam.update(0); Anchorage.save(); this.syncLanding();
@@ -135,17 +136,33 @@ const CampShore = {
     this.yaw=angWrap(this.yaw-dx*.004);
     this.pitch=clamp(this.pitch-dy*.0035,-1.2,1.15);
   },
+  get seated() { return !!this.standing; },
+  canSit() {
+    const from=this.site.local(this.player.x,this.player.z);
+    return Math.hypot(from.u-campBenchSeat.u,from.v-campBenchSeat.v)<=2.4 &&
+      !campPostStepBlocker(CampLife.roof,from,campBenchSeat);
+  },
   syncSeat() {
-    const near=this.distanceTo(-1.3,2.25)<=2.4;
+    const near=this.seated || this.canSit();
     if (this.seatButton.hidden===near) this.seatButton.hidden=!near;
     setReadout(this.seatButton,this.seated?'起身':'坐在木凳上');
   },
   toggleSeat() {
-    if (!this.active || this.distanceTo(-1.3,2.25)>2.4) return;
-    this.seated=!this.seated; this.resetMovement();
+    if (!this.active || (!this.seated && !this.canSit())) return;
+    this.resetMovement();
     this.bob=this.gaitAmount=0;
-    if (this.seated) { this.player=this.site.world(-1.3,2.25); this.face(this.site.fire,-.27); }
+    if (this.seated) this.stand();
+    else {
+      this.standing=this.player;
+      this.player=this.site.world(campBenchSeat.u,campBenchSeat.v);
+      this.face(this.site.fire,-.27);
+    }
     this.syncSeat(); Cam.update(0);
+  },
+  stand() {
+    // The last standing spot is clear. Never start a walking step inside the seat.
+    this.player=this.standing;
+    this.standing=null;
   },
   resetStick() {
     const id=this.stick.pointer;
@@ -183,8 +200,9 @@ const CampShore = {
       const angle=Math.atan2(previous.u,previous.v);
       p.u=.91*Math.sin(angle); p.v=.91*Math.cos(angle);
     }
-    if (this.site.ground(p.u,p.v)<.65) return;
-    this.player=this.site.world(p.u,p.v);
+    const next=slideCampStep(CampLife.roof,this.site.local(this.player.x,this.player.z),p);
+    if (!next || this.site.ground(next.u,next.v)<.65) return;
+    this.player=this.site.world(next.u,next.v);
   },
   update(dt,viewDt) {
     if (this.anchor!==Anchorage.point || this.ship!==Boat.ship ||
@@ -201,7 +219,7 @@ const CampShore = {
     const length=Math.hypot(forward,right);
     let footfall=false, distance=0;
     if (length>.04) {
-      this.seated=false;
+      if (this.seated) this.stand();
       const sn=Math.sin(this.yaw), cs=Math.cos(this.yaw), step=SHORE_WALK_SPEED*viewDt/Math.max(1,length);
       const previous=this.player;
       this.walk((sn*forward-cs*right)*step,(cs*forward+sn*right)*step);
@@ -223,7 +241,7 @@ const CampShore = {
     CampLife.update(dt);
     if(footfall) {
       const {wetness,sand}=CampLife.sample().listener;
-      CampAudio.step(this.rightStep,Math.min(1,length),wetness,sand);
+      CampAudio.step(this.rightStep,Math.min(1,length,distance/(SHORE_WALK_SPEED*viewDt)),wetness,sand);
     }
   },
   camera(cam) {
