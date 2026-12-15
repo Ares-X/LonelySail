@@ -5,9 +5,12 @@
 // vessel's shadow and the fog's own unevenness show. Each includes this text (tools/wgsl-sources.cjs) and declares
 // uEye, uForward and uInvRotationVP in its uniform block, and forwardDepth.
 
-// Radiant intensities at one metre: the ship's lantern, and a lighthouse's lens.
+// Radiant intensity at one metre from the ship's lantern.
 const LAMP = vec3<f32>(6.5f, 3.9f, 1.7f);
-const BEACON = vec3<f32>(5200f, 4470f, 3430f);
+// The rotating beams are drawn separately. Spread only their combined power
+// through the isotropic halo: two cones occupy 1 - cos(half-angle) of a sphere.
+// Use the same outer angle as the beam on the water in ocean.frag.wgsl.
+const BEACON = vec3<f32>(5200f, 4470f, 3430f) * (1f - 0.9975f);
 const LAMP_REACH = 22f;
 
 struct LampRay {
