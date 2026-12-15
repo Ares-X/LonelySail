@@ -24,6 +24,7 @@ import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { MirrorView } from '../mirror-target.js';
 import { FishingVisual } from '../../voyage/aboard.js';
 import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
+import { templeReady } from '../startup.js';
 
 function seaRoughness(W) { return 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind); }
 function daySeaLight(W) {
@@ -107,7 +108,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   }else setU(P,'uHookFish',[0,0,0,0]);
   setU(P, 'uWhale', Whales.shadow());
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
-  oceanMesh.draw(P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
+  oceanMesh.draw(templeVis>0 && templeReady ? PR.oceanTemple : P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
   timer?.end();
 }
 // The sea's depth alone, with the uniforms drawOceanSurface left: keeps the bed beneath it out of the shaded image. WebGL2

@@ -559,7 +559,7 @@ const VoyageSurvival = {
       return;
     }
     if (!ship.price) {
-      if (badge) { badge.hidden=false; badge.dataset.status='free'; badge.textContent='免费兜底船'; }
+      if (badge) { badge.hidden=false; badge.dataset.status='free'; badge.textContent='免费备船'; }
       byId('wreck-loss').textContent=`${name}与随船货物已损失。船坞备有一艘新的白鹭。`;
       return;
     }

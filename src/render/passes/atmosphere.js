@@ -14,7 +14,7 @@ import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import {
   cloudNoise, pineShadowFBO, pineShadowTex, reflectionFBO, reflectionTex,
-  showerCapture, showerFBO
+  shadowTex, showerCapture, showerFBO
 } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
@@ -149,8 +149,14 @@ function seaMistWeather(W) {
 
 // Call after the scene pass has ended and resolved. Draws the pine island's sunlight (when the sun moved), the
 // low-resolution mist, and its depth-aware composite onto the scene colour.
-function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, timer) {
+// The light a lamp's surroundings scatter per metre while the lamps burn: fog droplets, from where they are thick
+// enough for a glow to show.
+const lampFog = W => S.lanternOn*W.mist*smooth(.001,.002,W.mist);
+
+// lanternVP: the lantern's view of the vessel (drawLanternShadow), when lampFog is above zero.
+function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, lanternPos, lanternVP, timer) {
   timer?.begin('seaMist');
+  const droplets=lampFog(W), lantern=[...lanternPos,droplets];
   // A turn only moves the eye. Update the island's projected skyline when
   // the sun has moved by about one metre at the far edge of its shadow.
   if(Sky.pineDawn>.001 && dot3(Sky.sunDir,pineShadowSun)<.999994){
@@ -182,9 +188,20 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, timer) {
   setU(P,'uShade',add3(scale3(fog,.28),scale3(amb,.27)));
   setU(P,'uLit',add3(scale3(fog,.91),scale3(amb,1.05)));
   setU(P,'uStrike',Storm.light);
+  setU(P,'uLantern',lantern);
+  const beacon=nearestBeacon(Cam.pos);
+  setU(P,'uBeacon',beacon ? [beacon[0],beacon[1],beacon[2],droplets] : [0,0,0,0]);
   beginPass(RT.mistFBO,{label:'sea mist'}); drawFullscreen(P); endPass();
   P=PR.mistUp; bindTexture(P,'uDepth',RT.sceneDepth); setU(P,'uProjZ',clip); bindTexture(P,'uMistImage',RT.mistTex);
-  beginPass(RT.mistComposite,{label:'sea mist composite'}); drawFullscreen(P,State.blended); endPass();
+  beginPass(RT.mistComposite,{label:'sea mist composite'}); drawFullscreen(P,State.blended);
+  if(droplets>0){
+    P=PR.lanternFog; bindTexture(P,'uDepth',RT.sceneDepth); bindTexture(P,'uBoatShadow',shadowTex); bindTexture(P,'uNoise',cloudNoise);
+    setU(P,'uProjZ',clip); setU(P,'uInvRotationVP',Cam.invVProt); setU(P,'uEye',Cam.pos); setU(P,'uForward',Cam.dir);
+    setU(P,'uLantern',lantern); setU(P,'uLanternVP',lanternVP);
+    setU(P,'uDrift',[(Waves.originX%147456-S.windTravel[0])*.25,S.t*.03,(Waves.originZ%147456-S.windTravel[1])*.25]);
+    drawFullscreen(P,State.additive);
+  }
+  endPass();
   timer?.end();
 }
 
@@ -277,6 +294,6 @@ function drawLightning(vp, eye, width, height, mirrored) {
 }
 
 export {
-  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, seaMistWeather, skyCapture,
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, lampFog, seaMistWeather, skyCapture,
   updateShowerAtlas, updateSkyReflection
 };

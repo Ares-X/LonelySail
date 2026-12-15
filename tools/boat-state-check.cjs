@@ -72,3 +72,27 @@ test('the Dagon tablet toe blocks the bow locally without touching the adjacent 
   assert.ok(east && east.nx<0 && east.depth>0);
   assert.equal(hit(42,34,-Math.PI/2),null);
 });
+
+test('deck stations stand on the planking that is drawn beneath them', async()=>{
+  // Cast down from each foot into the built hull: the highest face below it must be within 2 mm.
+  // The sloop's stern station stands in the sunken cockpit, 168 mm under the sheer.
+  const {buildSloopGeometry}=await import('../src/vessels/sloop-geometry.js');
+  const {buildJunkGeometry}=await import('../src/vessels/junk-geometry.js');
+  for (const build of [buildSloopGeometry,buildJunkGeometry]) {
+    const {hull,attach}=build(), P=hull.p;
+    for (const station of ['bow','mast','stern']) {
+      const [x,y,z]=attach[`crew.${station}.feet`].at;
+      let top=-Infinity;
+      for (let i=0;i<P.length;i+=9) {
+        const [ax,ay,az,bx,by,bz,cx,cy,cz]=P.slice(i,i+9);
+        const d=(bz-cz)*(ax-cx)+(cx-bx)*(az-cz);
+        if (Math.abs(d)<1e-12) continue;
+        const u=((bz-cz)*(x-cx)+(cx-bx)*(z-cz))/d, v=((cz-az)*(x-cx)+(ax-cx)*(z-cz))/d;
+        if (u<0 || v<0 || u+v>1) continue;
+        const h=u*ay+v*by+(1-u-v)*cy;
+        if (h<=y+.1 && h>top) top=h;
+      }
+      assert.ok(Math.abs(y-top)<.002,`${build.name} ${station}: foot ${y.toFixed(4)} over deck ${top.toFixed(4)}`);
+    }
+  }
+});

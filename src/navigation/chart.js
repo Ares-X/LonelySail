@@ -17,7 +17,7 @@ import { ChartSurvey } from './chart-survey.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
 
 import { skyReading } from '../world/sky.js';
-import { fishingGrounds } from '../fishing/grounds-and-gear.js';
+import { fishingGrounds, tideLine } from '../fishing/grounds-and-gear.js';
 
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
@@ -203,12 +203,24 @@ function chartApproaches(I,nav,x,z) {
     return chartLeg(x,z,centreX+r*Math.cos(a),I.z+r*Math.sin(a));
   }).sort((a,b)=>a.range-b.range);
 }
+// Soundings fall every 20 m and can miss a pier on the final reach. Sweep it with
+// the full turning room, except alongside the quay itself.
+function pierAcross(gate,port) {
+  const leg=chartLeg(gate.x,gate.z,port.x,port.z), length=leg.range-passageRoom-8;
+  const sin=Globe.dx(port.x-gate.x)/leg.range, cos=(port.z-gate.z)/leg.range;
+  for (let along=10;along<length;along+=20)
+    if (harbourContact(gate.x+sin*along,gate.z+cos*along,sin,cos,10,passageRoom)) return true;
+  return false;
+}
+// A quay that lies near the wind needs a fairway rather than a beat between its piers.
+function windwardQuay(x,z,port,wind) {
+  const approach=chartLeg(x,z,port.x,port.z);
+  return Math.abs(angWrap(approach.bearing*radiansPerDegree-wind))<Math.max(noGoAngle(Boat.ship)+.48,1.17);
+}
 // Leave room to turn under sail in deep water before the final reach to a windward quay.
 function harbourFairway(x,z,port,wind) {
   const offing=Math.min(800,60*Boat.ship.length);
-  const approach=chartLeg(x,z,port.x,port.z);
-  const closeHauled=Math.max(noGoAngle(Boat.ship)+.48,1.17);
-  if (approach.range<1.5*offing || Math.abs(angWrap(approach.bearing*radiansPerDegree-wind))>=closeHauled) return null;
+  if (!windwardQuay(x,z,port,wind)) return null;
   let best=null, shortest=Infinity;
   for (let sector=0;sector<24;sector++) {
     const outward=sector*TAU/24;
@@ -216,14 +228,16 @@ function harbourFairway(x,z,port,wind) {
     const gate={x:port.x-offing*Math.sin(outward),z:port.z+offing*Math.cos(outward)};
     const distance=Math.hypot(Globe.dx(gate.x-x),gate.z-z);
     if (distance>=shortest || !Globe.clearLeg(gate.x,gate.z,gate.x,gate.z) ||
-        !Globe.clearLeg(x,z,gate.x,gate.z) || !Globe.clearLeg(gate.x,gate.z,port.x,port.z)) continue;
+        !Globe.clearLeg(x,z,gate.x,gate.z) || !Globe.clearLeg(gate.x,gate.z,port.x,port.z) ||
+        pierAcross(gate,port)) continue;
     shortest=distance; best=gate;
   }
   return best && [best,port];
 }
-// An offshore skipper can make southing here before turning across the wind for either quay.
+// An offshore skipper can make southing here before turning across the wind
+// for the quay last marked. The roadstead keeps the same offset from either berth.
 const southernApproach={kind:'sounding',id:'south-roadstead',name:'南侧转舷处',x:DEPARTURE.x-1080,z:DEPARTURE.z-330,
-  R:8,radius:45,description:'灯岬北侧水浅。南面的开阔水域留得出转舷余地。到这里再看风向，从海域笔记改标收件港。'};
+  R:8,radius:45,description:'泊位附近水浅。南面的开阔水域留得出转舷余地。到这里再看风向，从海域笔记改标收件港。'};
 // A north-up survey in metres. Sampling the grounding surface also captures
 // intertidal cuts inside the nominal outline, including Moon Gate's channel.
 const beachPigment=[215,186,133];
@@ -451,7 +465,7 @@ const Chart = {
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
-    this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth];
+    this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine];
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();
@@ -753,6 +767,7 @@ const Chart = {
     byId('chart-share').hidden=!I || !this.places.includes(I);
     this.clearShareLink();
     if (I!==southernApproach) this.approachPort=I?.kind==='harbour' ? I : null;
+    if (this.approachPort) Object.assign(southernApproach,{x:this.approachPort.x-1080,z:this.approachPort.z-330});
     const detour=byId('southern-approach');
     detour.hidden=!this.approachPort;
     detour.textContent=I===southernApproach && this.approachPort ? '改标'+this.approachPort.name : '标出南侧转舷处';
@@ -788,6 +803,10 @@ const Chart = {
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
     let plan=this.passage;
     if (checkFairway && !plan?.checkedFairway) plan=null;
+    // The fairway is laid for the breeze it was planned in. Once the wind has turned
+    // the last reach into a beat, lay it again from here.
+    if (plan && checkFairway && plan.points.length===1 && Math.abs(angWrap(wind-plan.wind))>.1 &&
+        windwardQuay(x,z,I,wind)) plan=null;
     const moved=plan ? Math.hypot(Globe.dx(x-plan.x),z-plan.z) : Infinity;
     if (plan && moved>65) {
       const next=plan.points[0];
@@ -802,7 +821,7 @@ const Chart = {
         const path=fairway || Globe.passage(x,z,goal.x,goal.z);
         if (path?.length) { points=path.slice(); break; }
       }
-      plan=this.passage={x,z,points,checkedFairway:checkFairway};this.tacking=null;
+      plan=this.passage={x,z,points,checkedFairway:checkFairway,wind};this.tacking=null;
     }
     const points=plan.points;
     if (!points.length) { p.mode='blocked'; return p; }
@@ -824,7 +843,9 @@ const Chart = {
     p.helmReach=angle;
     const offset=angWrap(leg.bearing*radiansPerDegree-wind);
     if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
-      this.tacking=null;this.firstTack=null;p.mode='direct';p.aim=leg.bearing;return p;
+      // Laying the mark is a commitment to the tack it lies on. A header while
+      // the bow comes through the wind keeps that tack close-hauled, not the old one.
+      this.tacking=null;this.firstTack=offset>0?'port':'starboard';p.mode='direct';p.aim=leg.bearing;return p;
     }
     // Each close-hauled leg must clear the same land and shoals as the voyage.
     // In a narrow passage, take a shorter pair of tacks along its safe axis.
@@ -915,7 +936,10 @@ const Chart = {
       }
       if (cargo && I.id===cargo.destination) {
         if (p.mode==='arrived') note='栈桥有人接货，回到船上即可交给对方。';
-        else if (cargo.kind==='mail') route+=cargo.elapsed<=180 ? ' · 急信余 '+Math.ceil(180-cargo.elapsed)+' 秒' : ' · 急信已逾时';
+        else if (cargo.kind==='mail') {
+          const left=Freight.mailMinutes*60-cargo.elapsed;
+          route+=left>=0 ? ' · 急信余 '+Math.ceil(left/60)+' 分钟' : ' · 急信已逾时';
+        }
         else if (cargo.clinkUntil>S.simT) route+=' · '+cargo.clinkHint;
         else route+=' · 货物完好 '+Math.round(cargo.condition*100)+'%';
       }
