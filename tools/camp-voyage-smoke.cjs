@@ -157,8 +157,10 @@ async function approach(page, session) {
   await pressControl(page,'#anchor-drop',session);
   assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null,'The approaching ship is too fast to anchor');
   if (session) await pressControl(page,'#rig-toggle',session);
-  await hold(page,session,'d',8.25);
-  await tick(page,7.75);
+  // With the swell aligned to the departure wind, release the helm later
+  // to compensate for northward drift. Keep the same 16 s to sail-down.
+  await hold(page,session,'d',9.6);
+  await tick(page,6.4);
   await hold(page,session,'s',5.5);
   // Sail down; allow hydrodynamic drag to carry the boat into the sandy berth.
   const leg = await page.evaluate(() => {
@@ -166,7 +168,8 @@ async function approach(page, session) {
     for(let i=0;i<1400;i++) {
       const x=sailQA.Weather.absX()+Math.sin(sailQA.Boat.heading)*sailQA.Anchorage.bow;
       const z=sailQA.Weather.absZ()+Math.cos(sailQA.Boat.heading)*sailQA.Anchorage.bow;
-      range=Math.hypot(sailQA.Globe.dx(x+275107.4),z-53682.6);
+      const water=sailQA.PineCampSite.landingWater;
+      range=Math.hypot(sailQA.Globe.dx(x-water.x),z-water.z);
       speed=Math.hypot(sailQA.Boat.u,sailQA.Boat.v);
       grounded ||= sailQA.Boat.ground>0;
       if(range<4 && speed<=.72 && sailQA.Boat.area<=.08) break;
