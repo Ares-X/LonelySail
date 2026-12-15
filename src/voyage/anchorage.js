@@ -92,15 +92,35 @@ const Anchorage = {
     }
     return {...point,...bed,radius};
   },
+  // Sample the angular height of the upwind skyline across a sector. A distant
+  // rock in one ray cannot screen the wind sea like a ridge across the bay.
+  transmission(point) {
+    const angle=Waves.windAng, cached=this.skyline;
+    if (cached?.point===point && Math.abs(cached.angle-angle)<.01) return cached.transmission;
+    let shade=0, ridge=0;
+    for (let i=-2;i<=2;i++) {
+      const a=angle+i*.24, dx=Math.sin(a), dz=Math.cos(a);
+      let slope=0;
+      for (let d=20;d<=245 && slope<.12;d+=15) {
+        slope=Math.max(slope,(Islands.chartDepth(point.x-d*dx,point.z-d*dz)-1)/d);
+      }
+      if (i===0) ridge=smooth(0,.03,slope);
+      shade+=(3-Math.abs(i))*smooth(0,.12,slope);
+    }
+    // A headland to one side cannot shelter a windward berth. Even a
+    // continuous ridge straight upwind transmits a third of the swell.
+    const transmission=1-2/3*ridge*shade/9;
+    this.skyline={point,angle,transmission};
+    return transmission;
+  },
   exposed(point) {
     const W=Weather.cur;
-    if (W.storm>.50 || Waves.Hs>2.3 || W.wind>15) return true;
-    if (W.wind<10 && Waves.Hs<1.45) return false;
-    const dx=Math.sin(Waves.windAng), dz=Math.cos(Waves.windAng);
-    for (let d=35;d<=245;d+=15) {
-      if (Islands.chartDepth(point.x-d*dx,point.z-d*dz)>1) return false;
-    }
-    return true;
+    if (W.storm>.50 || W.wind>15) return true;
+    const transmission=this.transmission(point);
+    // The renderer and hull already see the attenuation at the current berth.
+    const height=Waves.Hs*transmission/Waves.transmission;
+    if (height>2.3 || (Waves.surge && Waves.Hs>2.3)) return true;
+    return !(W.wind<10 && height<1.45) && transmission===1;
   },
   drop() {
     if (HomeBay.held) { toast('先解开归帆湾的缆绳'); return; }
