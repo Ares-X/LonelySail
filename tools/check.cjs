@@ -3,7 +3,7 @@
 // order there is just how they are listed; the formal assets that several of them read are restored once first.
 // Output is held per step and printed whole when it finishes, so parallel logs do not interleave.
 const path = require('node:path');
-const {execFileSync, spawn} = require('node:child_process');
+const {spawn} = require('node:child_process');
 const {prepareAssets} = require('./prepare-assets.cjs');
 
 const root = path.join(__dirname, '..');
@@ -11,12 +11,9 @@ let steps = require('../package.json').scripts['check:steps'].split(' && ');
 // A pull request in CI names its base (CHECK_BASE). The WebGL2 compile check is then left out when none of its inputs
 // changed: its result is the base's, which passed on release/next, where every push runs it in full.
 const base = process.env.CHECK_BASE;
-if (base) {
-  const changed = execFileSync('git', ['diff', '--name-only', base, 'HEAD'], {cwd:root, encoding:'utf8'}).split('\n').filter(Boolean);
-  if (!require('./wgsl-glsl.cjs').affectsGlsl(changed)) {
-    steps = steps.filter(step => step !== 'node tools/wgsl-glsl.cjs');
-    console.log('跳过 WGSL→GLSL 编译检查：本 PR 没有改动它的任何输入（见 tools/wgsl-glsl.cjs 的 inputs），结果与基准相同。');
-  }
+if (base && !require('./wgsl-glsl.cjs').affectsGlslSince(base, root)) {
+  steps = steps.filter(step => step !== 'node tools/wgsl-glsl.cjs');
+  console.log('跳过 WGSL→GLSL 编译检查：本 PR 没有改动它的任何输入（见 tools/wgsl-glsl.cjs 的 inputs），结果与基准相同。');
 }
 
 function run(command) {
