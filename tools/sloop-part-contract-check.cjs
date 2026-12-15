@@ -82,8 +82,18 @@ async function main() {
       sailQA.render();
       return document.querySelector('#c').toDataURL().split(',')[1];
     }), 'base64');
+    // With a cold coast cache a newly visible tile may settle one frame after
+    // the queues drain. Require two identical unmodified captures before swaps.
+    let previous = await shot(), baselineShot;
+    const deadline = Date.now() + 40000;
+    do {
+      baselineShot = await shot();
+      if (baselineShot.equals(previous)) break;
+      assert.ok(Date.now() < deadline, 'unmodified scene did not settle');
+      previous = baselineShot;
+    } while (true);
     const baselineFrame = await measureFrame();
-    const baselineShot = await shot();
+    assert.ok(baselineFrame.draws <= 189, `sloop scene exceeded 189 draws: ${baselineFrame.draws}`);
     if (shotDir) {
       fs.mkdirSync(shotDir, {recursive: true});
       fs.writeFileSync(path.join(shotDir, 'sloop-baseline.png'), baselineShot);
@@ -104,6 +114,9 @@ async function main() {
       }
       const afterFrame = await measureFrame();
       assert.ok(afterFrame.draws > 0, `frame drew 0 calls during ${id} swap`);
+      assert.equal(afterFrame.draws, baselineFrame.draws, `swapping ${id} split a batch`);
+      // The shadow, mirror and main view must each carry the exact geometry delta.
+      assert.equal(afterFrame.triangles - baselineFrame.triangles, 3 * swap.triangleDelta);
       assert.ok(afterFrame.triangles < baselineFrame.triangles, `replacement of ${id} did not reach the renderer`);
       assert.deepEqual(await sailing(), baselineSailing, `equipment or sailing changed during ${id} swap`);
 
@@ -128,6 +141,17 @@ async function main() {
         triangleDelta: swap.triangleDelta,
         frameDrawDelta: afterFrame.draws - baselineFrame.draws,
       });
+    }
+
+    // A shorter early piece moves every subsequent range. Keep the mast out
+    // while refitting the deck, then restore the stock and the spars separately.
+    for (const [id, mode] of [['mastSpars','placeholder'], ['rudderTiller','placeholder'],
+      ['deck','placeholder'], ['deck','default'], ['rudderTiller','default'], ['mastSpars','default']]) {
+      const swap = await page.evaluate(([part, action]) => sailQA.replaceVesselPart(sailQA.vessel, part, action), [id, mode]);
+      assert.equal(swap.ok, true);
+      assert.equal(swap.parts.mastSpars.replaced, id !== 'mastSpars' || mode === 'placeholder');
+      assert.equal((await measureFrame()).draws, baselineFrame.draws);
+      assert.deepEqual(await sailing(), baselineSailing);
     }
 
     // Verify invalid input resilience at runtime.
