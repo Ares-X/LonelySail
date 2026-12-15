@@ -18,10 +18,10 @@ test('facts keep their first time and every source; claims stay apart from facts
   storyRecord.validate(story);
 });
 
-test('an old account gains an empty story; damaged story records are refused', async () => {
+test('missing and damaged story records are refused', async () => {
   const {AccountSchema} = (await import('../src/storage/account-schema.js'));
-  const old = AccountSchema.fresh(); delete old.story;
-  assert.deepEqual(AccountSchema.readAccount(old).story, {facts: {}, claims: {}});
+  const incomplete = AccountSchema.fresh(); delete incomplete.story;
+  assert.throws(() => AccountSchema.readAccount(incomplete), /账本分节.*story/);
   for (const damage of [
     s => { s.facts.Bad = {at: 1, from: ['x']}; },
     s => { s.facts.ok = {at: -1, from: ['x']}; },

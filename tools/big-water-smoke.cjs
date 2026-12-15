@@ -8,7 +8,7 @@ const { pathToFileURL } = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 
 const game = pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
-const legacy = {count: 3, bestLength: .36, bestWeight: .51};
+const prior = {count: 3, bestLength: .36, bestWeight: .51};
 
 async function rig(page, ship, size) {
   const trophy = size !== 'small';
@@ -16,8 +16,8 @@ async function rig(page, ship, size) {
   await page.locator('#deck-tools-toggle').click();
   await page.locator('#fleet-open').click();
   await page.locator('[data-ship="' + ship + '"]').click();
-  await page.evaluate(({legacy, seed, target}) => {
-    localStorage.setItem(sailQA.Fishing.logPrefix+'older-voyage', JSON.stringify({scad: legacy}));
+  await page.evaluate(async ({prior, seed, target}) => {
+    await sailQA.Ledger.change(({fishMarket})=>{fishMarket.log={scad:prior};});
     const selectBite = sailQA.Fishing.beginBite;
     sailQA.Fishing.beginBite = function () {
       const previous=Math.random, draw=sailQA.pickFeedingFish;
@@ -31,7 +31,7 @@ async function rig(page, ship, size) {
       };
       try {return selectBite.call(this);} finally {Math.random=previous;sailQA.pickFeedingFish=draw;}
     };
-  }, {legacy, target:trophy?'black-marlin':'flying-fish',seed:{small:3,large:1,giant:111}[size]});
+  }, {prior, target:trophy?'black-marlin':'flying-fish',seed:{small:3,large:1,giant:111}[size]});
   await page.locator('#fish-open').click();
   // Keep the same midday, settled calm sea for the small fish, hull and brake trials.
   await page.evaluate(() => {
@@ -48,7 +48,7 @@ async function rig(page, ship, size) {
     log: sailQA.Fishing.records.scad
   }));
   assert.ok(first.sea.height<.6 && first.sea.wind<.7 && first.sea.storm<.01, JSON.stringify(first.sea));
-  assert.ok(first.log.count >= legacy.count && first.log.bestLength >= legacy.bestLength && first.log.bestWeight >= legacy.bestWeight,
+  assert.ok(first.log.count >= prior.count && first.log.bestLength >= prior.bestLength && first.log.bestWeight >= prior.bestWeight,
     '旧航程的竹荚鱼纪录可在新鱼谱读取');
   assert.ok(first.schools.length >= 2 && new Set(first.schools.map(s => s.formation)).size >= 2, '有不同队形的可钓鱼群');
   await page.evaluate(() => sailQA.warm(1));

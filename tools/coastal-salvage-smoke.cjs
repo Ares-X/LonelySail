@@ -195,12 +195,10 @@ async function main() {
     const saved=await page.evaluate(async()=>{
       let rejected=false;try {await sailQA.ShoreSalvage.land(0,'home',false);}catch {rejected=true;}
       return {coins:sailQA.Ledger.state.coins,rack:sailQA.Ledger.state.salvage.returned.home,rejected,
-        legacy:sailQA.AccountSchema.readAccount({coins:120,freight:{completed:0}}).salvage,
         safe:sailQA.ShoreSalvage.waters.every(([x,z])=>[-5,0,5].every(a=>[-5,0,5].every(b=>
           sailQA.Islands.chartDepth(sailQA.DEPARTURE.x+x+a,sailQA.DEPARTURE.z+z+b)<=-4 && !sailQA.harbourContact(sailQA.DEPARTURE.x+x+a,sailQA.DEPARTURE.z+z+b,0,1,3.5,1.2))))};
     });
     assert.equal(saved.coins,120); assert.deepEqual(saved.rack,['keepsake']); assert.ok(saved.rejected && saved.safe);
-    assert.equal(saved.legacy.landed,0);
     await visit(); await page.locator('#port-open').click();
     await action('listen').click(); await page.waitForFunction(()=>sailQA.Ledger.state.salvage.tipped);
     assert.ok(await page.evaluate(()=>sailQA.Ledger.state.salvage.returned.home.includes('keepsake') && sailQA.ShoreSalvage.find(1).kind==='reel' &&

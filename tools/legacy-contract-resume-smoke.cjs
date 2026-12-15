@@ -11,8 +11,10 @@ async function check(page) {
       crew:{x:2,z:3,speed:0,heading:.5},log:{player:[],follower:[],mark:null}};
     const mail={id:'mail',owner:'old-b',rest:true,seq:2,stage:'search',route:'mirror',boat:snapshot('sloop',-274972,54816)};
     const original=structuredClone(Ledger.state);
-    Object.assign(original,{coins:231,fleet:{active:'sloop',owned:{sloop:true,junk:true}},
-      shipyard:{junk:{name:'丹霞',dye:'indigo'}},fogVoyage:{active:fog}});
+    original.coins=231;
+    Object.assign(original.fleet.owned,{junk:true});
+    original.shipyard.junk={name:'丹霞',dye:'indigo'};
+    original.fogVoyage.active=fog;
     original.offshoreMail.active=mail;
     const account=()=>new Promise((resolve,reject)=>{
       const req=Ledger.db.transaction('accounts').objectStore('accounts').get('captain');

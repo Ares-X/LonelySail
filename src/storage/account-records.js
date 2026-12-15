@@ -58,25 +58,19 @@ export const voyageLogRecord={
 
 export const albumRecord={
   capacity:8,
-  validateArchiveAlbum(journal,version) {
-    if (version===1 && journal?.photos===undefined) return false;
+  validateArchiveAlbum(journal) {
     if (!Array.isArray(journal?.photos) || journal.photos.length>this.capacity) throw Error('备份的图册格式无效。');
     const ids=new Set(), prefix='data:image/jpeg;base64,';
-    let complete=true;
     for (const photo of journal.photos) {
       if (typeof photo?.id!=='string' || !photo.id.trim() || ids.has(photo.id)) throw Error('备份的图册记录编号无效或重复。');
       ids.add(photo.id);
-      if (photo.image==null) {
-        if (version!==1) throw Error('备份缺少图册原图。');
-        complete=false; continue;
-      }
+      if (photo.image==null) throw Error('备份缺少图册原图。');
       let jpeg='';
       if (typeof photo.image==='string' && photo.image.startsWith(prefix)) {
         try { jpeg=atob(photo.image.slice(prefix.length)); } catch { /* Not base64: the JPEG check below rejects it. */ }
       }
       if (!jpeg.startsWith('\xff\xd8\xff') || !jpeg.endsWith('\xff\xd9')) throw Error('备份的图册原图不是完整的 JPEG。');
     }
-    return complete;
   }
 };
 
