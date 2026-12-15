@@ -79,12 +79,13 @@ export function buildRudder(mesh,carrier,stock,{oak,wornOak,iron}) {
     const gudgeon=roundStock({from:[0,h-.055,0],to:[0,h+.051,0],radius:.066,open:true});
     addGeometry(mesh,gudgeon,iron,2);
   }
-  const heel=[0,.18,.40],tip=[.017,.28,1.17];
+  // Offset the grip to starboard so the shaft clears the seated helmsman's hip at full lock.
+  const heel=[0,.18,.40],tip=[.35,.32,1.16];
   addGeometry(mesh,roundStock({from:[0,.04,0],to:heel,radius:.064,tip:.045,sides:9}),oak,15);
   addGeometry(mesh,roundStock({from:heel,to:tip,radius:.046,tip:.031,sides:9}),wornOak,15);
   const strap=roundStock({from:[0,.172,.354],to:[0,.189,.449],radius:.053,tip:.05,sides:10});
   addGeometry(mesh,strap,iron,vesselMaterial.forgedIron);
-  return {tip,grip:mix3(heel,tip,.625)};
+  return {tip,grip:mix3(heel,tip,.8)};
 }
 
 /** The octagonal lantern remains lit on its carrier when the vented hood is removed. */
