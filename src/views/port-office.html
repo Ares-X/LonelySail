@@ -31,6 +31,10 @@
   </main>
 </dialog>
 <dialog id="shore-visit" aria-labelledby="shore-location">
-  <header><strong id="shore-location" aria-live="polite"></strong><button id="shore-back" type="button">回船</button></header>
+  <header>
+    <div><strong id="shore-location" aria-live="polite"></strong><small id="shore-ahead"></small></div>
+    <button id="shore-skip" type="button" hidden>跳过</button>
+    <button id="shore-back" type="button">回船</button>
+  </header>
   <nav id="shore-ways" aria-label="前往"></nav>
 </dialog>

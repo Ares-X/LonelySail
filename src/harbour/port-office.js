@@ -203,7 +203,7 @@ const PortOffice = {
       const job=Freight.job(kind,origin), card=document.createElement('article');
       card.className='port-row cargo-offer';
       const art=document.createElement('span'), copy=document.createElement('div');
-      art.className='cargo-art'; art.dataset.goods=kind==='mail' || kind==='survey' ? 'mail' : origin==='home' ? 'lens' : 'float'; art.setAttribute('aria-hidden','true');
+      art.className='cargo-art'; art.dataset.goods=kind==='mail' || kind==='survey' ? 'mail' : kind==='glass' && origin==='cape' ? 'float' : 'lens'; art.setAttribute('aria-hidden','true');
       if (art.dataset.goods==='lens') art.append(officeIcon('crate'));
       const title=document.createElement('strong'), note=document.createElement('small');
       title.textContent=job.name; note.textContent=detail || (job.kg+' 公斤 · '+job.note);
@@ -229,7 +229,7 @@ const PortOffice = {
       const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed/60)+' / '+Freight.mailMinutes+' 分钟' : cargo.kind==='survey' ?
         (station?'待测深':'已记水深 '+cargo.station.depth+' 米') : '货物成色 '+Math.round(cargo.condition*100)+'%';
       const leg=from.name+' → '+(station?mark.name+' → ':'')+dest.name;
-      parcel(root,cargo.kind,cargo.origin,leg+' · '+Freight.manifestKg(cargo)+' 公斤 · '+status,Freight.payment(cargo),
+      parcel(root,cargo.kind,cargo.origin,leg+' · '+Number(Freight.manifestKg(cargo).toFixed(2))+' 公斤 · '+status,Freight.payment(cargo),
         button('deliver',cargo.kind==='survey'?'交测绘簿':'交货收款',()=>this.run(()=>Freight.deliver(cargo.id)),!live || port!==dest || station));
       if (cargo.kind==='trade') {
         const {cost,premium}=cargo.terms, {sale,claim,profit}=Freight.proceeds(cargo.terms,cargo.condition);
@@ -265,22 +265,29 @@ const PortOffice = {
       if (letter) {
         const card=byId('keeper-letter').content.cloneNode(true);
         card.querySelector('footer small').prepend(Freight.job('glass',port.id).kg+' 公斤 · ');
-        card.querySelector('footer').append(button('accept-glass','带上引航灯，启航',()=>this.run(async()=>{
+        const launch=!underway;
+        card.querySelector('footer').append(button('accept-glass',launch?'带上引航灯，启航':'接下引航灯',()=>this.run(async()=>{
           // Open audio on the actual touch, before waiting on the cargo transaction.
-          activateVoyageAudio();
+          if (launch) activateVoyageAudio();
           await Freight.start('glass');
           if (!this.panel.open || this.tab!=='freight') return;
+          if (!launch) return '引航灯已装船。选“循标出港”前往灯岬港，或先上岸走走。';
           this.panel.close(); setSail();
           toast('灯已装船。朝罗盘金标航行，红白灯塔下就是栈桥。');
         })));
         root.append(card);
-        other=counter('急信、自购玻璃与泊位'); berths=other;
+        other=counter('急信、转运、自购玻璃与泊位'); berths=other;
       } else heading('发往'+dest.name,'crate');
       offers.className='freight-offers'; (other || root).append(offers);
       for (const kind of letter?['mail']:['mail','glass']) {
         const feeText=kind==='mail'?'20–36':(!ledger.lensInstalled && port.id==='home'?'16–48 (+72)':'16–48');
         parcel(offers,kind,port.id,'',feeText,
           button('accept-'+kind,kind==='mail'?'收下这封信':'接下货物',()=>this.run(()=>Freight.start(kind),kind==='mail'?'信已收好，收信港已标在罗盘上。':'货已装船，收货港已标在罗盘上。')));
+      }
+      for (const kind of HarbourContracts.freightOffers(port)) {
+        const job=Freight.job(kind,port.id), full=!Shipyard.canLoad(Boat.ship,job.kg);
+        parcel(offers,kind,port.id,'',job.pay,
+          button('accept-'+kind,full?'装载空间不足':'接下货物',()=>this.run(()=>Freight.start(kind),job.name+'已装船，收货港已标在罗盘上。'),full));
       }
       if (!this.readLetter) {
         heading('远航委托','compass');

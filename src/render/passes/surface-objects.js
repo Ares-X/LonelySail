@@ -282,7 +282,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   if (Birds.soup.count && omit!==Birds) draw(P,Birds.soup.mesh,State.opaque,0,Birds.soup.count);
   setU(P,'uWet',1);
   if (Activity.fishing !== 'off' || Schools.surfacing.length) FishingVisual.draw(mirrored,vp,eye);
-  if(Fish.count)Fish.draw(vp,eye,mirrored);
+  if(Fish.count && omit!==Fish)Fish.draw(vp,eye,mirrored);
   if(ReefSwimmers.bodies.length)ReefSwimmers.draw(vp,eye,mirrored);
   for (const whale of Whales.list) {
     if (whale===omit) continue;

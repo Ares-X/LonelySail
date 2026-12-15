@@ -11,6 +11,8 @@ import { Waves } from '../world/waves.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Birds } from '../wildlife/seabirds.js';
+import { Fish } from '../wildlife/flying-fish.js';
+import { seaEncounterText } from '../world/sea-encounter-text.js';
 import { Whales } from '../wildlife/whales.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
 import { DriftLantern } from '../world/drift-lantern.js';
@@ -131,7 +133,14 @@ const Naturalist = {
         }
       }
     }
-    for (const b of Birds.list) consider(Birds,'海鸟掠空',b.p,b.span);
+    for (const b of Birds.list) {
+      const sighting=VoyageEncounters.sightingObject(b);
+      consider(Birds,sighting?seaEncounterText[sighting].name:'海鸟掠空',b.p,b.span,sighting);
+    }
+    for (const fish of VoyageEncounters.active?.fish || []) {
+      const sighting=VoyageEncounters.sightingObject(fish);
+      if(sighting && Fish.list.includes(fish)) consider(Fish,seaEncounterText[sighting].name,fish.p,fish.scale*.8,sighting);
+    }
     const turtle=SeaTurtle.sighting();
     if (turtle) consider(SeaTurtle,'绿海龟换气',turtle,1.2);
     const lantern=VoyageEncounters.active;
@@ -139,7 +148,8 @@ const Naturalist = {
       const light=DriftLantern.sighting(lantern);
       if (light) consider(lantern,DriftLantern.name,light,2.5,lantern.id);
     }
-    return best && {omit:best.omit,title:best.title,encounter:best.encounter,patches:best.omit===Birds ? flock : [best]};
+    return best && {omit:best.omit,title:best.title,encounter:best.encounter,
+      patches:best.omit===Birds && !best.encounter ? flock : [best]};
   },
   async capture() {
     if (!rendererReady || !this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
