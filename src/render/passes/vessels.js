@@ -1,5 +1,5 @@
 import { Activity } from '../../voyage/activity.js';
-import { Boat } from '../../vessels/boat-state.js';
+import { Boat, yardAngle } from '../../vessels/boat-state.js';
 import { M4, TAU, add3, cross3, dot3, norm3, scale3 } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
@@ -15,7 +15,7 @@ import { RigStrain } from '../../vessels/rig-strain.js';
 import { waterplanes } from '../../vessels/hull-dynamics.js';
 import { PR } from '../programs.js';
 import { vessel } from '../scene-resources.js';
-import { reflectionTex, shadowFBO, shadowSize, shadowTex, worksFBO } from '../static-targets.js';
+import { lanternShadowFBO, reflectionTex, shadowFBO, shadowSize, shadowTex, worksFBO } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
 import { Cam } from '../../voyage/camera.js';
@@ -140,18 +140,26 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   const emptySeat=state===Boat && Activity.survival!=='aboard';
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
-  if (span) {
-    const [start,end]=span;
-    draw(P,parts.hull,render,0,start);
-    draw(P,parts.hull,render,end,hullCount-end);
-  } else draw(P,parts.hull,render,0,hullCount);
+  const fit=Shipyard.fit(state.ship.id);
+  const cover=parts.lanternCover && (state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false
+    ? parts.lanternCover : null;
+  if (!span && !cover) draw(P,parts.hull,render,0,hullCount);
+  else {
+    let first=0;
+    const omitted=span && cover ? [span,...cover].sort((a,b)=>a[0]-b[0]) : cover || [span];
+    for (const [start,end] of omitted) {
+      if (first<start) draw(P,parts.hull,render,first,start-first);
+      first=end;
+    }
+    if (first<hullCount) draw(P,parts.hull,render,first,hullCount-first);
+  }
   if(deckWet) setU(P,'uDeckWash',DeckWash.dry);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
   if(state.ship.id==='junk') CabinFittings.draw(P,state,render);
   const cargo=state===Boat && Ledger.state?.freight.cargo;
   if (cargo && cargo.id!==Freight.lostCargoId && cargo.owner===Freight.owner && Activity.survival!=='wrecked') {
     const parcel=deckParcel(cargo.kind==='mail' || cargo.kind==='survey'?'mail':cargo.origin==='home'?'lens':'float');
-    setU(P,'uModel',M4.mul(model,M4.trs(parts.cargoBed,0,0,0)));
+    setU(P,'uModel',M4.mul(model,M4.trs(parts.attach['cargo.bed'].at,0,0,0)));
     draw(P,parcel,render);
   }
   for (const part of parts.helmParts) {
@@ -167,13 +175,13 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
       setU(P,'uModel',model);draw(P,part.sleeve,render);
     }
   }
-  const dye=state.canvasDye || Shipyard.dyes[Shipyard.fit(state.ship.id).dye];
+  const dye=state.canvasDye || Shipyard.dyes[fit.dye];
   for (const [i,sail] of parts.sails.entries()) {
     // Take the upper canvas in first, leaving the courses drawing in a rising wind.
     const area = sailArea(sail,state);
     const load = state.sailLoads?.[i];
     const jib = sail.rig === 'jib' || sail.rig === 'lateen', square = sail.rig === 'square';
-    const yaw = square ? state.yard : jib ? 0 : state.boom;
+    const yaw = square ? yardAngle(state, sail) : jib ? 0 : state.boom;
     const mast = M4.trs([0, 0, sail.z], yaw, 0, 0);
     if (mastCount) setU(P,'uRigFlexTransform',[mast[0],mast[8],sail.z,mastCount]);
     setU(P, 'uModel', M4.mul(model,mast));
@@ -235,6 +243,18 @@ function drawVesselShadow(timer) {
   return lightVP;
 }
 
+// The vessel as her lantern sees her, looking from the wick at the rig: what the lit fog reads her shadow from.
+function drawLanternShadow(lantern) {
+  const rig=[Boat.x,Boat.y+Boat.ship.length*.48,Boat.z];
+  const lanternVP=M4.mul(M4.persp(2.2,1,.3,80),M4.lookAt(lantern,rig,[0,1,0]));
+  beginPass(lanternShadowFBO,{depth:1,label:'lantern shadow'});
+  const caster=PR.shadow;
+  setU(caster,'uVP',lanternVP); setU(caster,'uCamXZ',[Boat.x,Boat.z]); setU(caster,'uT',vesselAnimationTime(S.t));
+  drawVessel(caster,vessel,Boat,false,State.caster);
+  endPass();
+  return lanternVP;
+}
+
 let overboardBody;
 function drawOverboardSailor(P) {
   const crew=VoyageSurvival.swimmer;
@@ -257,7 +277,7 @@ function drawOverboardSailor(P) {
   draw(P,overboardBody,State.opaque);
 }
 
-export { boatCommon, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, dryWash, vesselAnimationTime };
+export { boatCommon, drawLanternShadow, drawWorksShadow, drawFilteredRigging, drawOverboardSailor, drawVessel, drawVesselShadow, dryWash, vesselAnimationTime };
 
 // The harbour works and lighthouses near the camera take the second shadow
 // layer. The fit follows the nearest group and holds the vessel while it lies

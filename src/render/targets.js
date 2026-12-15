@@ -2,17 +2,10 @@ import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { haltVoyage } from '../startup/runtime-status.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
 import { releaseShowerAtlas, sizeShowerAtlas } from './static-targets.js';
-import { COLOR_FORMAT, DEPTH_FORMAT, adapterInfo, canvas, maxTextureSize } from './context.js';
-import { canTimeFrames, linear, makeTarget, makeTexture, textureView, timeNextFrame, trilinear, watchAllocation } from './gpu.js';
+import { COLOR_FORMAT, DEPTH_FORMAT, adapterInfo, canvas, maxTextureSize, webkitEngine } from './context.js';
+import { canTimeFrames, linear, makeTarget, makeTexture, resolveMirror, textureView, timeNextFrame, trilinear, watchAllocation } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
-// STOP-GAP, Issue #488: WebKit's WebGPU (Safari, and every browser on iOS) does not draw the scene multisampled, so the high and
-// medium tiers run on the single-sample path. The root cause is not found: on Safari 27 the boat/harbour and sky fragment shaders
-// cost about 30 ms inside the ×4 pass, and the resolve and the rigging are innocent. adapter.info does not tell the engine: Chrome
-// on an Apple GPU reports vendor 'apple', architecture 'metal-3' and an empty description, which is what any browser on that GPU
-// can report, so navigator.vendor decides ('Apple Computer, Inc.' on WebKit, 'Google Inc.' on Chromium). This is the one place that
-// decides it (RT.skipMSAA, which the allocation, the tier switch and the start-up compile already read). Remove when #488 is fixed.
-const webkitEngine=navigator.vendor==='Apple Computer, Inc.';
 const fullShower={scale:1,steps:56,interval:.045};
 const renderProfiles={
   high:{shower:fullShower,sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
@@ -36,8 +29,20 @@ const tierPipelines = {
     return this.done.get(multisampled);
   }
 };
+// The sea's per-pixel shading costs about as much as the rest of the frame (#630) and is filtered by its pixel footprint,
+// so a smaller image only softens it. It is shaded at no more than 1080p's pixels, in steps of half the pixel count:
+// 1080p and below whole, 1440p at 0.71 in each direction, 4K at 0.5.
+const seaPixels=1920*1080;
+function seaImageScale(w,h) {
+  let halvings=0;
+  while (w*h/2**halvings>seaPixels*1.001) halvings++;
+  return 2**(-halvings/2);
+}
+// The multisampled scene resolves a shaded image whose alpha stores signed land and water distances.
+const signedSceneColor=COLOR_FORMAT==='rgba16float';
+// WebKit's multisampled scene pass is costly (#488); use the single-sample path even at high and medium tiers.
 const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 854*480 : Infinity,
-  profile:null, skipMSAA:recoveringGraphics || webkitEngine, settleUntil:0, bl:[],
+  profile:null, skipMSAA:recoveringGraphics || webkitEngine || !signedSceneColor, settleUntil:0, bl:[],
   // The scene targets were allocated and the device has not yet said whether it had the memory: nothing draws into them.
   confirming:false, allocationFailures:0 };
 // Sample an occasional sea frame only while cadence is low. Never wait for
@@ -197,19 +202,26 @@ new ResizeObserver(([entry]) => {
 }).observe(canvas);
 
 function releaseSceneTargets() {
-  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','mistTex','skyHalf']) {
+  RT.mirrorTex?.mirrorSource?.texture.destroy();
+  RT.mirrorHalf?.tex.mirrorSource?.texture.destroy();
+  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','seaTex','seaDepth','mistTex','skyHalf']) {
     RT[key]?.texture.destroy();
     RT[key]=null;
   }
   if (RT.mirrorHalf) { RT.mirrorHalf.tex.texture.destroy(); RT.mirrorHalf.depth.texture.destroy(); }
   for (const b of RT.bl) b.t.texture.destroy();
-  for (const key of ['sceneFBO','shadedFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf','skyHalfFBO']) RT[key]=null;
+  for (const key of ['sceneFBO','shadedFBO','seaFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf','skyHalfFBO']) RT[key]=null;
   RT.bl=[];
   RT.w=RT.h=0;
 }
-// The mirrored scene is drawn into level 0; the water samples the whole chain once its mips are made.
+// The water always samples the same mip chain. Only WebKit WebGPU resolves into level 0 (#599).
 const mirrorColor=(label,w,h)=>makeTexture({label,size:[w,h],format:COLOR_FORMAT,mips:true,target:true,filter:trilinear});
-const mirrorTarget=(color,depth)=>makeTarget({color:[textureView(color)],depth});
+function mirrorTarget(color,depth) {
+  if (resolveMirror) {
+    color.mirrorSource=makeTexture({label:'倒影绘制',size:[color.width,color.height],format:color.format,target:true});
+  }
+  return makeTarget({color:[color.mirrorSource ?? textureView(color)],depth});
+}
 function allocateSceneTargets(w,h,profile) {
   sizeShowerAtlas(profile.shower.scale);
   // Shrink first when rotating the display. A wide width paired briefly with
@@ -260,9 +272,14 @@ function allocateSceneTargets(w,h,profile) {
     // The scene pass resolves into the composite texture as it ends, so the image it copies from is a texture of its own.
     RT.shadedTex = makeTexture({label:'着色图像',size:[w,h],format:COLOR_FORMAT,target:true});
     RT.shadedFBO = makeTarget({color:[RT.shadedTex],depth:RT.sceneDepth});
+    const seaScale=seaImageScale(w,h);
+    if (seaScale<1) {
+      const size=[Math.ceil(w*seaScale),Math.ceil(h*seaScale)];
+      RT.seaTex = makeTexture({label:'海面图像',size,format:COLOR_FORMAT,target:true});
+      RT.seaDepth = makeTexture({label:'海面图像深度',size,format:DEPTH_FORMAT,target:true});
+      RT.seaFBO = makeTarget({color:[RT.seaTex],depth:RT.seaDepth});
+    }
   }
-  // The single-sample composite target can first carry the land shaded once per
-  // pixel. Its alpha then stores a distance, which needs the half-float format.
   RT.shadedImage=!!RT.ms;
   RT.w=w; RT.h=h; RT.profile=profile;
 }

@@ -26,6 +26,8 @@ struct gl_DefaultUniformBlock {
     uSwell2_: vec4<f32>,
     uPhase: vec3<f32>,
     uSea: f32,
+    uLantern: vec4<f32>,
+    uBeacon: vec4<f32>,
 }
 
 @group(1) @binding(1)
@@ -395,9 +397,17 @@ fn shadeSeaMist() {
     mistOutput = vec4<f32>(light.x, light.y, light.z, (1f - trans));
 }
 
+//!include lantern-in-fog.wgsl
+
 @fragment
 fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {
     mistUV = vUv;
     shadeSeaMist();
+    // uLantern and uBeacon: the ship's lantern and the nearest lighthouse, each with the scattering coefficient per
+    // metre of the fog droplets around it while it burns.
+    var glow = vec3<f32>(0f);
+    if (unnamed.uLantern.w > 0f) { glow += LAMP * lampGlow(vUv, unnamed.uLantern.xyz, LAMP_REACH, unnamed.uLantern.w); }
+    if (unnamed.uBeacon.w > 0f) { glow += BEACON * lampGlow(vUv, unnamed.uBeacon.xyz, 0f, unnamed.uBeacon.w); }
+    mistOutput = vec4<f32>(mistOutput.rgb + glow, mistOutput.a);
     return mistOutput;
 }

@@ -6,6 +6,8 @@ const {open, installMigration, settle, finishCoastWork, digest, fetchGrab, compa
 const {captureSeed, scenarios} = require('../performance-scenes.cjs');
 const root = path.resolve(__dirname, '../..'), size = [1280, 720];
 const quality = {high:1, low:.7};
+// Frames whose weather is set by name with the game's own initializer: the route has no such preset of its own.
+const namedWeather = new Set(['working-harbour', 'prologue-fog', 'prologue-dawn']);
 // The names and predicates here describe the frame we compare, not just a route URL.
 const matrix = [
   ['offshore-day',     '11',              14.3,  'high', '晴朗'],
@@ -20,6 +22,9 @@ const matrix = [
   ['still-reflection', 'calm',             6.52, 'high', '无风'],
   ['prologue-start',   'prologue',        21,    'high', '大雨', 'rain'],
   ['prologue-arrival', 'prologue-arrival',21,    'high', '小雨', 'harbour', 'rain'],
+  // The prologue's fog and dawn (#742) on the same route; the route itself only offers its rain night.
+  ['prologue-fog',     'prologue',        21,    'high', '雾中长涌', 'low sea mist'],
+  ['prologue-dawn',    'prologue',         6,    'high', '晨间薄雾'],
   ['temple-silt',      '19',              12.6,  'high', '晴朗', 'water column', 'marine snow'],
   ['calm-low',         'calm',             6.52, 'low',  '无风'],
   ['rainstorm-low',    'storm-night',     23,    'low',  '暴雨', 'rain', 'low sea mist']
@@ -30,7 +35,7 @@ const matrix = [
 }));
 
 function cli(args) {
-  const values = {}, allowed = new Set(['base','candidate','scenes']);
+  const values = {}, allowed = new Set(['base','candidate','scenes','size']);
   for (const arg of args) {
     if (['--plan','--self-test','--report-only'].includes(arg)) { values[arg.slice(2)] = true; continue; }
     const match = /^--([a-z-]+)=(.+)$/.exec(arg);
@@ -39,10 +44,13 @@ function cli(args) {
   }
   const selected = values.scenes?.split(',') ?? matrix.map(row => row.id);
   if (new Set(selected).size !== selected.length) throw Error('Duplicate scene in --scenes');
+  // --size=2560x1440 shoots the same frames larger, for paths that only change above some resolution (#630).
+  const [width, height] = values.size ? values.size.split('x').map(Number) : size;
+  if (!(width > 0 && height > 0)) throw Error('--size must be <width>x<height>');
   return {...values, rows:selected.map(id => {
     const row = matrix.find(item => item.id === id);
     if (!row) throw Error('Unknown Golden Scene: ' + id);
-    return row;
+    return {...row, width, height};
   })};
 }
 
@@ -52,13 +60,8 @@ function copyAssets(dir) {
   const file = 'assets.lock.json';
   if (!fs.existsSync(path.join(root, 'assets')) ||
       !fs.readFileSync(path.join(root, file)).equals(fs.readFileSync(path.join(dir, file)))) return;
+  // The revision worktree shares this clone's asset cache, manifest included (tools/prepare-assets.cjs).
   fs.cpSync(path.join(root, 'assets'), path.join(dir, 'assets'), {recursive:true, mode:fs.constants.COPYFILE_FICLONE});
-  const cached = path.join(root, '.cache/asset-blobs');
-  if (fs.existsSync(cached)) {
-    const destination = path.join(dir, '.cache/asset-blobs');
-    fs.mkdirSync(destination, {recursive:true});
-    for (const name of fs.readdirSync(cached).filter(name => /^manifest-.*\.json$/.test(name))) fs.copyFileSync(path.join(cached, name), path.join(destination, name));
-  }
 }
 function buildRevision(parent, sha, checkouts) {
   const dir = path.join(parent, sha);
@@ -76,16 +79,16 @@ function buildRevision(parent, sha, checkouts) {
 }
 
 async function freeze(page, row) {
-  await page.evaluate(({id,hour,weather}) => {
+  await page.evaluate(({hour,weather,named}) => {
     const {Weather, OVR} = sailQA;
     Weather.hour=hour; Weather.hourTgt=null; Weather.paused=true;
-    if (id==='working-harbour') {
+    if (named) {
       // This is the normal game weather initializer; the practice route has no rotating preview.
       const preset=OVR.find(item=>item.name===weather);
-      if (!preset) throw Error('Harbour weather preset is unavailable');
+      if (!preset) throw Error('Weather preset '+weather+' is unavailable');
       Weather.init(preset);
     }
-  }, row);
+  }, {...row, named:namedWeather.has(row.id)});
   await page.evaluate(finishCoastWork);
   // Do not mistake repeated stale frames behind a paused menu for a settled scene.
   const before=await page.evaluate(()=>sailQA.S.simT);
@@ -178,17 +181,34 @@ function show(out, name, {width,height,data}) {
   for (let i=0;i<width*height;i++) for (let c=0;c<3;c++) rgb[i*3+c]=data[i*4+c];
   fs.writeFileSync(path.join(out,name),png(width,height,rgb));
 }
-function repeated(a,b) {
+function repeated(a,b,onPixelMismatch) {
   try { assert.deepEqual(a.state,b.state); assert.deepEqual(a.adapter,b.adapter); }
   catch (error) { throw Error('Same-commit frame setup differs: ' + error.message.slice(0,640)); }
   const result = screens(a.grab,b.grab);
-  if (!result.exact) throw Error('Same-commit pixels differ: ' + result.differingRGBA + ' pixels (' + result.percent.toFixed(6) + '%)');
+  if (!result.exact) {
+    onPixelMismatch?.(a,b,result);
+    throw Error('Same-commit pixels differ: ' + result.differingRGBA + ' pixels (' + result.percent.toFixed(6) + '%)');
+  }
   return hash(a.grab.data);
+}
+function preserveRepeatFailure(out,row,side,sha,a,b,check) {
+  // These two valid frames disagree within one revision, not across revisions.
+  const prefix=row.id+'-'+side+'-repeat', files={
+    first:prefix+'-first.png', second:prefix+'-second.png', diff:prefix+'-diff-canvas.png'
+  };
+  screens(a.grab,b.grab,path.join(out,files.diff));
+  show(out,files.first,a.grab); show(out,files.second,b.grab);
+  row.repeatFailure={side,sha,check,files,firstSHA:hash(a.grab.data),secondSHA:hash(b.grab.data),state:a.state,adapter:a.adapter};
 }
 function report(out,status) {
   fs.writeFileSync(path.join(out,'results.json'),JSON.stringify(status,null,2)+'\n');
   const rows=status.rows.map(row=>{
     const {id, route, tier, check} = row;
+    if (row.repeatFailure) {
+      const {side,sha,check:repeat,files}=row.repeatFailure;
+      const links=Object.entries(files).map(([tag,file])=>'['+tag+']('+file+')').join(' · ');
+      return '| '+id+' | '+route+' / '+tier+' | 复拍失败（'+side+' `'+sha+'`）：'+repeat.percent.toFixed(6)+'% ('+repeat.differingRGBA+') | '+links+' |';
+    }
     if (!check) return '| '+id+' | '+route+' / '+tier+' | '+(row.error ? '失败，见 results.json' : '未执行')+' | 不适用 |';
     const files=['before','after','diff'].map(tag=>'['+tag+']('+id+'-'+tag+(tag==='diff'?'-canvas':'')+'.png)').join(' · ');
     return '| '+id+' | '+route+' / '+tier+' | '+(check.exact?'逐字节一致':check.percent.toFixed(6)+'% ('+check.differingRGBA+')')+' | '+files+' |';
@@ -220,9 +240,10 @@ async function main(args) {
       lock.touch();
       try {
         const aa=await capture(browser,a,row), ab=await capture(browser,a,row);
-        const beforeSHA=repeated(aa,ab);
+        const beforeSHA=repeated(aa,ab,(...args)=>preserveRepeatFailure(out,row,'base',base,...args));
         const ba=base===candidate?ab:await capture(browser,b,row);
-        const afterSHA=base===candidate?beforeSHA:repeated(ba,await capture(browser,b,row));
+        const afterSHA=base===candidate?beforeSHA:repeated(ba,await capture(browser,b,row),
+          (...args)=>preserveRepeatFailure(out,row,'candidate',candidate,...args));
         const check=screens(aa.grab,ba.grab,path.join(out,row.id+'-diff-canvas.png'));
         show(out,row.id+'-before.png',aa.grab); show(out,row.id+'-after.png',ba.grab);
         row.check=check; row.repeat={beforeSHA,afterSHA}; row.state={before:aa.state,after:ba.state}; row.adapter={before:aa.adapter,after:ba.adapter};
@@ -249,7 +270,7 @@ async function main(args) {
   }
 }
 function selfTest() {
-  assert(matrix.length>=12&&matrix.length<=16);
+  assert(matrix.length>=12&&matrix.length<=18);
   assert.equal(new Set(matrix.map(row=>row.id)).size,matrix.length);
   assert(matrix.every(row=>scenarios[row.route.replace(/-night$/,'')]&&!row.id.includes('/')));
   assert.deepEqual(new Set(matrix.map(row=>row.tier)),new Set(Object.keys(quality)));
@@ -262,8 +283,29 @@ function selfTest() {
   assert.equal(image.percent,100);assert.equal(image.exact,false);assert.equal(image.maxAlphaLevels,255);
   const state={t:10},adapter={architecture:'test'};
   assert.equal(repeated({grab:a,state,adapter},{grab:a,state,adapter}),hash(a.data));
-  assert.throws(()=>repeated({grab:a,state,adapter},{grab:b,state,adapter}),/Same-commit pixels differ/);
-  assert.throws(()=>repeated({grab:a,state,adapter},{grab:a,state:{t:11},adapter}),/frame setup differs/);
+  const failures=[], onMismatch=(...args)=>failures.push(args);
+  assert.throws(()=>repeated({grab:a,state,adapter},{grab:b,state,adapter},onMismatch),/Same-commit pixels differ/);
+  assert.throws(()=>repeated({grab:a,state,adapter},{grab:a,state:{t:11},adapter},onMismatch),/frame setup differs/);
+  assert.equal(failures.length,1);
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lonelysail-golden-self-test-'));
+  try {
+    const row={...matrix[0],error:'Same-commit pixels differ'};
+    const sha='b'.repeat(40);
+    preserveRepeatFailure(dir,row,'candidate',sha,...failures[0]);
+    report(dir,{base:'a'.repeat(40),candidate:sha,rows:[row]});
+    const {rows:[saved]}=JSON.parse(fs.readFileSync(path.join(dir,'results.json'),'utf8'));
+    assert.equal(saved.check,undefined);
+    assert.equal(saved.repeatFailure.sha,sha);
+    assert.equal(saved.repeatFailure.check.differingRGBA,2);
+    assert.equal(saved.repeatFailure.firstSHA,hash(a.data));
+    assert.equal(saved.repeatFailure.secondSHA,hash(b.data));
+    const reportText=fs.readFileSync(path.join(dir,'report.md'),'utf8');
+    assert.match(reportText,/复拍失败.*100\.000000%/);
+    for (const file of Object.values(saved.repeatFailure.files)) {
+      assert.ok(reportText.includes('('+file+')'));
+      assert.equal(fs.readFileSync(path.join(dir,file)).subarray(1,4).toString(),'PNG');
+    }
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
   for (const row of matrix) {
     const captured={scene:row.scene, seed:row.seed, clock:row.hour, lightHour:row.hour, clockHeld:true, weather:row.weather, tier:row.tier,
       size:[row.width,row.height,row.width,row.height], port:row.id==='working-harbour'?'home':'cape',
@@ -293,6 +335,6 @@ function selfTest() {
       }
     }
   }
-  console.log('Golden Scenes CPU self-test passed (15 route, clock, tier, native-draw and exact RGBA gates). No GPU frames claimed.');
+  console.log('Golden Scenes CPU self-test passed ('+matrix.length+' route, clock, tier, native-draw and exact RGBA gates). No GPU frames claimed.');
 }
 main(process.argv.slice(2)).catch(error=>{console.error(error);process.exitCode=1;});

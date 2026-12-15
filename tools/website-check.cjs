@@ -8,8 +8,10 @@ const {websiteFiles, ostCovers, ostAudio} = require('./build-website.cjs');
 const {pageTemplate} = require('./game-runtime.cjs');
 const {locales} = require('./website-locales.cjs');
 const official = 'https://wiki.lonelysail.app';
-const routes = ['', 'guide/', 'journal/', 'changelog/', 'roadmap/', 'ost/'];
+const routes = Object.keys(locales[0].pages).map(slug => slug && slug + '/');
 const tracks = require('../website/ost-tracks.json');
+const cueTranscripts = require('../website/ost-cues.json');
+const hasLyrics = track => track.lyrics || cueTranscripts[track.id];
 const covers = ostCovers(), audio = ostAudio();
 assert.equal(tracks.length, 14, 'First edition track count');
 assert.deepEqual(tracks.slice(0, 2).map(track => [track.id, track.motif]), [
@@ -85,15 +87,29 @@ for (const preview of [false, true]) {
         const players = [...html.matchAll(/<audio\b[^>]*>/g)].map(match => match[0]);
         assert.equal(players.length, audio ? 1 : 0);
         if (audio) {
-          assert.match(players[0], /controls preload="none"/);
+          assert.match(players[0], /controls preload="auto"/);
           assert.doesNotMatch(players[0], /\b(?:src|autoplay)=/);
           assert.match(html, /class="album-player" id="album-player" hidden/);
           assert.match(html, /class="album-play" type="button" hidden/);
         }
         assert.doesNotMatch(html, /<source\b[^>]*src="[^"]+\.mp3|\s(?:src|href)="[^"]+\.mp3/);
+        const restless = html.slice(html.indexOf('<li id="the-restless-main">')).split('</li>', 1)[0];
+        const original = restless.match(/<div lang="en">(.*?)<\/div><\/details>/s);
+        assert.ok(original, localPath);
+        assert.match(original[1], /Cold taste of the brine, cedar and rain<\/p>$/, localPath);
+        assert.doesNotMatch(original[1], /[\p{Script=Han}？]/u, localPath);
         const lyricControls = html.match(/<details class="album-lyrics">/g) || [];
-        assert.equal(lyricControls.length, tracks.filter(track => track.lyrics).length);
-        assert.equal((html.match(/class="album-lyrics-missing"/g) || []).length, tracks.filter(track => track.kind === 'vocal' && !track.lyrics).length);
+        assert.equal(lyricControls.length, tracks.filter(hasLyrics).length);
+        assert.equal((html.match(/class="album-lyrics-missing"/g) || []).length, tracks.filter(track => track.kind === 'vocal' && !hasLyrics(track)).length);
+        for (const track of tracks.filter(track => !track.lyrics && cueTranscripts[track.id])) {
+          const item = html.slice(html.indexOf('<li id="' + track.id + '">')).split('</li>', 1)[0];
+          const panel = item.match(/<details class="album-lyrics"><summary>[^<]+<\/summary><div>(.*?)<\/div><\/details>/s);
+          assert.ok(panel, 'Transcript can be opened without configured audio: ' + localPath);
+          const decode = value => value.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+          const rows = [...panel[1].matchAll(/<p><span lang="en">([^<]*)<\/span>(?:<br><span lang="zh-Hans">([^<]*)<\/span>)?<\/p>/g)];
+          assert.deepEqual(rows.map(([, en, zh]) => [decode(en), zh === undefined ? undefined : decode(zh)]),
+            cueTranscripts[track.id].cues.map(({en, zh}) => [en, locale.lang === 'zh-CN' ? zh : undefined]), localPath);
+        }
         const thumbTags = [...html.matchAll(/<img class="album-thumb" src="([^"]+)"[^>]*loading="lazy"/g)];
         assert.deepEqual(thumbTags.map(([, url]) => url), covers ? tracks.map(track => covers.tracks[track.motif ?? track.id]) : []);
         if (covers) assert.ok(html.includes('<img class="album-cover" src="' + covers.hero + '"'));

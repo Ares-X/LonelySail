@@ -1,7 +1,7 @@
 // Runs after the game's interface exists, before the main runtime. Retain each
 // game's file for this document: ordinary browser caches can be evicted mid-voyage.
 (() => {
-  const {bootRoot,bootWork,showError,installAssets,isDepartureQueued,browserCall,departureRecoveryKey}=window.LoneSailCover;
+  const {bootRoot,bootQuery,bootWork,showError,installAssets,isDepartureQueued,browserCall,departureRecoveryKey,graphicsRecoveryMode}=window.LoneSailCover;
   const entry=document.currentScript, bundle=entry.dataset.game;
   const modelFiles=JSON.parse(entry.dataset.models);
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
@@ -94,17 +94,32 @@
     icons.get(url).push(link);
   }
   const fonts=Array.from(document.fonts || []);
-  const fontFiles=new Set([...files].filter(url=>url.endsWith('.woff2')));
+  const chartFont=fonts.find(face=>face.family.replace(/^(['"])(.*)\1$/,'$2')==='Sail Chart');
+  const startupFonts=fonts.filter(face=>face!==chartFont);
   const resources=new Set([...files,...images.keys(),...backgrounds]);
-  // The @font-face owns the decoded typeface and reuses it with HTTP caching disabled.
-  for (const url of fontFiles) resources.delete(url);
+  // Keep the fonts in the browser's font loader instead of fetching a second copy as a Blob.
+  for (const url of files) if (url.endsWith('.woff2')) resources.delete(url);
   const onDemand=new Set(JSON.parse(entry.dataset.onDemand || '[]'));
+  const onDemandModels=new Set(JSON.parse(entry.dataset.onDemandModels || '[]'));
+  const deferredModels=new Set();
+  // Recognize only an ordinary far practice opened fresh. All near, unknown,
+  // mixed, and resumed entries keep the same queue order as the normal launch.
+  if (bundle && JSON.parse(entry.dataset.farBerthScenes || '[]').includes(bootQuery.get('scene')) &&
+      bootQuery.get('practice')==='' && !graphicsRecoveryMode && !isDepartureQueued() &&
+      browserCall(()=>history.state===null && !location.hash,false)) {
+    const keys=[...bootQuery.keys()];
+    if (keys.length===new Set(keys).size && keys.every(key=>key==='practice' || key==='scene' || key==='seed')) {
+      for (const [model,url] of Object.entries(modelFiles)) if (model.startsWith('assets/harbour/')) {
+        onDemandModels.add(model); deferredModels.add(url);
+      }
+    }
+  }
   // The helm waits for the startup files alone. The rest stream in once those
   // are in the document and are retained the same way, so a first use never
   // needs the network, and a late one only waits for its own copy.
   const startup=[], later=[];
-  for (const url of resources) (onDemand.has(url) ? later : startup).push(url);
-  const total=startup.length+fonts.length;
+  for (const url of resources) if (!deferredModels.has(url)) (onDemand.has(url) ? later : startup).push(url);
+  const total=startup.length+startupFonts.length;
   let done=0;
   function progress() {bootWork('files',done,total);}
   progress();
@@ -144,7 +159,7 @@
     return ready;
   });
   const ready=Promise.all([...preparation,
-    ...fonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
+    ...startupFonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
   // An on-demand file retries on its own. A reader that needs it first shares the
   // request, and one that comes after a failed attempt fetches it again.
   const retryAfter=[2000,8000,30000];
@@ -157,6 +172,8 @@
     }
   }
   ready.then(()=>{
+    // Warm the chart lettering for later use without making it a condition of sailing.
+    if (chartFont) chartFont.load().catch(error=>console.warn('海图字体未能载入，使用系统字体。',error));
     for (const url of later) {
       const pending=stream(url);
       for (const image of images.get(url) || []) imageRequests.set(image,pending);
@@ -166,7 +183,7 @@
   // game controls exist, its startup gate also stops the renderer on failure.
   installAssets({
     ready, modelFiles:Object.keys(modelFiles),
-    onDemandModels:new Set(JSON.parse(entry.dataset.onDemandModels || '[]')),
+    onDemandModels,
     readFile(url) {
       if (Object.hasOwn(modelFiles,url)) return readFile(modelFiles[url]);
       return bundle ? readFile(url) : null;
