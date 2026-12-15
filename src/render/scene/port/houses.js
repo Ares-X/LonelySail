@@ -6,7 +6,7 @@ import { linen } from './awning.js';
 import { pi } from './kit.js';
 import { timber, dark, tar, hemp, iron, lantern, fishRack, cargo } from './fittings.js';
 
-function windowBay(K, wall, x, y, w, h, lit = true, bars = 4, shutters = false) {
+export function windowBay(K, wall, x, y, w, h, lit = true, bars = 4, shutters = false) {
   const { group, box, rand } = K;
   const f = group(wall, '格窗', x, y, 0.014);
   box(f, 'oak', tar, 0, 0, 0.014, w + 0.25, h + 0.25, 0.17);
@@ -53,7 +53,7 @@ function windowBay(K, wall, x, y, w, h, lit = true, bars = 4, shutters = false) 
       );
     }
 }
-function door(K, g, x, w, h, y = 0, z = 0.07) {
+export function door(K, g, x, w, h, y = 0, z = 0.07) {
   const { box, beam, anchor } = K;
   for (let j = 0; j < 7; j++)
     box(

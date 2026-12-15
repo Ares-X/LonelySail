@@ -1,5 +1,5 @@
 import {harbourCrew} from './port/crew.js';
-import {bench,shipwright,timberStack} from './port/joinery.js';
+import {bench,handcart,shipwright,timberStack} from './port/joinery.js';
 import {churchyard} from './port/churchyard.js';
 import {house} from './port/houses.js';
 import {createParts,seeded} from './port/kit.js';
@@ -9,6 +9,7 @@ import {hangingNet,canvasLoad,tarpaulin} from './port/nets.js';
 import {upperStreet,pine} from './port/upper-street.js';
 import {ground} from '../../world/port-shores.js';
 import {thrift} from './port/patina.js';
+import {capeLanding} from './port/cape.js';
 import {layDeck} from './port/boards.js';
 
 const oak=0x74513a, trim=0x443935, stone=0x867e72, slate=0x414852;
@@ -73,6 +74,10 @@ export function building(kit,lot,i,detail,look) {
     const root=K.group(null,name);
     const front=house(K,root,{...lot,rise,style,route:'code',stone:lot.stone||name==='守灯人小屋'||name==='港务处'});
     if(kind==='shop')bench(K,front,.52,.096,2.27);
+    if(name==='港务处') {
+      bench(K,front,1.86,.06,.54);
+      handcart(K,front,2.58,.053,4.41);
+    }
     if(name==='守灯人小屋')bench(K,front,1.26,.07,1.05);
     if(name==='船匠铺') {
       K.lightPoints=[];
@@ -197,14 +202,7 @@ export function quayDetails(kit,plan) {
   K.lightPoints=[];
   const g=K.group(null,'码头');
   if(plan.tower) {
-    // Thin wet wearing course on the existing, surveyed gangway. Keep
-    // the original bearers, tidal piles, handrails and collision geometry.
-    const {points,width}=plan.walks[0];
-    const [[,y,z],[end]]=points;
-    const start=-25.1;
-    const deck=K.group(g,'栈桥面',(start+end)/2,y+.035,z,Math.PI/2);
-    layDeck(K,deck,0,0,width,start-end,false,true);
-    lantern(K,g,-28,4.41,15.11,1.09);
+    capeLanding(K,g,plan);
     cargo(K,g,-89,19.38,64,-.23,'code');
     cargo(K,g,-84,19.38,64,-.15,'code','bucket');
   } else {
