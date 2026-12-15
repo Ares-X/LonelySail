@@ -101,11 +101,20 @@ async function checkFishingDrift(page) {
   console.log('Fishing float',JSON.stringify(motion));
   assert.equal(motion.area,.4);
   assert.ok(motion.hull>.25 && motion.hook<.055 && motion.float<.12,'the cast stays in the water as the hull moves');
+  assert.equal(await page.evaluate(() => sailQA.Fishing.take), null, '尚无鱼试饵');
+  const readBait = () => page.evaluate(() => ({...sailQA.Ledger.state.fishMarket.bait}));
+  const beforeLift = await readBait();
   await page.locator('#fish-action').click();
-  assert.equal(await phase(page),'lost','提竿收回未咬钩的浮漂');
-  await page.locator('#fish-action').click();
-  assert.equal(await phase(page),'ready');
+  assert.equal(await phase(page),'ready','一次提竿收回未试饵浮漂，直接备竿');
+  assert.equal(await page.evaluate(() => sailQA.Fishing.target), null, '回备竿时已清除原钓组');
+  assert.deepEqual(await readBait(), beforeLift, '收回不续抛，也不改变原饵账');
+  await page.locator('#fish-kit').click();
+  await page.locator('#fish-bait').selectOption('worm');
+  await page.locator('#fish-kit-done').click();
+  assert.equal(await page.evaluate(() => sailQA.Fishing.baitId), 'worm');
+  assert.ok(beforeLift.worm > 0, '须有一份真沙蚕用于下一次抛竿');
   await toss();
+  assert.deepEqual(await readBait(), {...beforeLift, worm:beforeLift.worm-1}, '下一次实际投沙蚕只扣这一份');
   await page.keyboard.press('Escape');
   assert.equal(await phase(page),'off');
 }
