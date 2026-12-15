@@ -10,7 +10,7 @@ async function verify(root,out){
  const html=path.join(out,'maud.html'),proof=await build(root,html);
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,headless:true,
   args:['--disable-gpu','--disable-webgl','--disable-accelerated-2d-canvas','--disable-gpu-compositing','--no-sandbox']});
- const state={engine:browser.version(),proof,poses:[],heads:[],deltas:[],elbow:[],errors:[],external:[]};
+ const state={engine:browser.version(),proof,poses:[],heads:[],deltas:[],elbow:[],errors:[],external:[],cradleTransitions:[]};
  try{
   const ctx=await browser.newContext({viewport:{width:1000,height:776},offline:true,deviceScaleFactor:1});
   await ctx.route(/^https?:/i,r=>{state.external.push(r.request().url());return r.abort();});
@@ -18,6 +18,23 @@ async function verify(root,out){
   page.on('pageerror',e=>state.errors.push(String(e)));
   page.on('console',m=>{if(m.type()==='error')state.errors.push(m.text());});
   await page.goto(pathToFileURL(html).href);await page.waitForFunction(()=>!!window.maudAuthor);
+  for(const yaw of camera){
+   // The float and cloth move continuously at the lift/contact thresholds.
+   // Inspect the shadow across 0.8 ms, while it occupies the same desk pixels.
+   const transitions=await page.evaluate(y=>{
+    const c=document.querySelector('canvas'),p=c.getContext('2d');
+    const [x,z]=MaudAuthor.project([279.8,237.76,28],y).map(k=>Math.round(2*k));
+    const pixels=t=>{window.maudAuthor.still(t,y);return p.getImageData(x-47,z-11,94,22).data;};
+    return [.96,4.0].map(at=>{
+     const before=pixels(at-.0004),after=pixels(at+.0004);let visible=0;
+     for(let i=0;i<before.length;i+=4)
+      if(Math.max(Math.abs(before[i]-after[i]),Math.abs(before[i+1]-after[i+1]),Math.abs(before[i+2]-after[i+2]))>=8)visible++;
+     return {at,visible};
+    });
+   },yaw);
+   state.cradleTransitions.push({yaw,transitions});
+   assert.ok(transitions.every(v=>v.visible<=32),'Cradle shadow flashes during lift/landing at yaw '+yaw+': '+JSON.stringify(transitions));
+  }
   async function capture(name,t,yaw,options={}){
    const d=await page.evaluate(({t,yaw,options})=>{
     const s=window.maudAuthor.still(t,yaw,options),c=document.querySelector('canvas');
@@ -85,7 +102,7 @@ async function verify(root,out){
   assert.deepEqual(state.external,[]);assert.deepEqual(state.errors,[]);
   await ctx.close();
  }finally{await browser.close();}
- fs.writeFileSync(path.join(out,'receipt.json'),JSON.stringify(state,null,2)+'\n');console.log(JSON.stringify({engine:state.engine,poses:state.poses.length,heads:state.heads.length,deltas:state.deltas,timeline:state.timeline,external:state.external.length,errors:state.errors.length},null,2));
+ fs.writeFileSync(path.join(out,'receipt.json'),JSON.stringify(state,null,2)+'\n');console.log(JSON.stringify({engine:state.engine,poses:state.poses.length,heads:state.heads.length,deltas:state.deltas,cradleTransitions:state.cradleTransitions,timeline:state.timeline,external:state.external.length,errors:state.errors.length},null,2));
 }
 const output=process.argv[2],at=process.argv.indexOf('--game-root');
 if(!output){console.error('node verify.cpu.cjs /output [--game-root path]');process.exit(2);}
