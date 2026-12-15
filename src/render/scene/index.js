@@ -87,6 +87,13 @@ export function createHarbourProps() {
         look.island??=plan.tower?chartedLandmarks.find(i=>i.kind==='lighthouse'):chartedWorldLand.find(i=>i.kind==='setsail');
         look.eye=[eye[0]-x,eye[1],eye[2]-z];
       }
+      if(look.streetLights) {
+        look.lights=look.streetLights;
+        if(visited===look) {
+          if(eye[1]>24)look.lights=look.ridgeLights;
+          else if(Math.hypot(look.eye[0]-look.workLamp[0],look.eye[2]-look.workLamp[2])<12)look.lights=look.workLights;
+        }
+      }
       look.time=shoreTime??S.simT;
       if(mirrored)look.reflection=null;
       if(look.time!==look.lastPose) {

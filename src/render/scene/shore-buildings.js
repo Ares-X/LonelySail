@@ -1,4 +1,6 @@
 import {harbourCrew} from './port/crew.js';
+import {bench,shipwright,timberStack} from './port/joinery.js';
+import {churchyard} from './port/churchyard.js';
 import {house} from './port/houses.js';
 import {createParts,seeded} from './port/kit.js';
 import {bollard,cargo,fishRack,lantern,winch} from './port/fittings.js';
@@ -12,12 +14,6 @@ import {layDeck} from './port/boards.js';
 const oak=0x74513a, trim=0x443935, stone=0x867e72, slate=0x414852;
 // Material slots only. The voyage draws the packed geometry with its own sky.
 const slots=Object.fromEntries(['oak','deck','rock','moss','iron','plain','cloth','fire','pane'].map(name=>[name,{name}]));
-
-export function bench({box},x,y,z) {
-  for(const s of [-1,1])box(trim,x+s*.77,y+.24,z,.13,.48,.45);
-  box(oak,x,y+.5,z,2,.11,.5);
-  box(oak,x,y+.86,z-.22,2,.32,.1);
-}
 
 function market({box,hip,post},w,d,h,detail) {
   hip(slate,0,h+.9,-d/2,w+.84,1.8,d+.86);
@@ -63,7 +59,7 @@ function watch({box,hip,post},d,detail) {
     box(0xd5c298,x,y,.35,.32,.64,.03,r);
 }
 
-export function building(kit,lot,i,detail) {
+export function building(kit,lot,i,detail,look) {
   const {place,box,post}=kit;
   const {at:[x,y,z],width:w,depth:d,eaves:h,kind,yaw,name}=lot;
   place(x,y,z,yaw);
@@ -75,25 +71,21 @@ export function building(kit,lot,i,detail) {
     const K=createParts(slots,seeded(154+i));
     K.lightPoints=[];
     const root=K.group(null,name);
-    house(K,root,{...lot,rise,style,route:'code',stone:lot.stone||name==='守灯人小屋'||name==='港务处'});
+    const front=house(K,root,{...lot,rise,style,route:'code',stone:lot.stone||name==='守灯人小屋'||name==='港务处'});
+    if(kind==='shop')bench(K,front,.52,.096,2.27);
+    if(name==='守灯人小屋')bench(K,front,1.26,.07,1.05);
+    if(name==='船匠铺') {
+      K.lightPoints=[];
+      shipwright(K,front);
+      timberStack(K,root);
+    }
     kit.include(root);
+    if(name==='船匠铺')look.workLamp=lampPoints(K)[0];
   } else silhouette(kit,lot,rise,i%3===1?0x5b4840:slate);
   if(name==='港务处')watch(kit,d,detail);
   if(!detail)return;
-  if(kind==='shop')bench(kit,.52,0,2.27);
   if(name==='守灯人小屋') {
-    bench(kit,1.47,0,1.05);
     for(let j=0;j<12;j++)post(j%2?oak:trim,3-j%4*.22,.11+Math.floor(j/4)*.2,.85,.21,.98,.21,0,0,Math.PI/2);
-  }
-  if(name==='船匠铺') {
-    for(const v of [2.2,4.2]) {
-      box(trim,2.6,.28,v,3.3,.22,.24);
-      for(const s of [-1,1])box(oak,2.6+s*1.15,.71,v,.18,1.27,.21,-s*.48);
-    }
-    for(let j=0;j<7;j++) {
-      const t=(j-3)/3;
-      box(j%2?oak:0x926746,2.6,.92+.37*t*t,3.22+t*1.54,2.4-.99*t*t,.2,.46);
-    }
   }
 }
 
@@ -146,7 +138,14 @@ function terrace(K,g,{at:[x,y,z],width,yaw}) {
   cargo(K,sill,side*(w*.42),.06,.8,x*.17,'code',yaw>0?'barrel':'crate');
 }
 
-export function hillside(kit,plan,look) {
+function lampPoints(K) {
+  return K.lightPoints.filter(({energy})=>energy>2).map(({at,energy})=>{
+    const e=at.matrixWorld.elements;
+    return [e[12],e[13],e[14],energy];
+  });
+}
+
+export function* hillside(kit,plan,look) {
   const K=createParts(slots,seeded(834));
   const g=K.group(null,'坡镇');
   K.lightPoints=[];
@@ -178,12 +177,19 @@ export function hillside(kit,plan,look) {
     const side=j%2===1?1:-1;
     thrift(K,g,-27+side*K.rand(3.68,5.08),6.42,K.rand(-107.9,-107.17),K.rand(.18,.41),j+286);
   }
-  g.updateMatrixWorld();
-  for(const {at,energy} of K.lightPoints)if(energy>2) {
-    const e=at.matrixWorld.elements;
-    look.lights.push(e[12],e[13],e[14],energy);
-  }
   kit.include(g);
+  const street=lampPoints(K);
+  yield;
+  const ridge=K.group(null,'坡顶');
+  K.lightPoints=[];
+  churchyard(K,ridge);
+  kit.include(ridge);
+  // Keep the first eight quay lights. Only swap the distant stair lamps
+  // for lights at the visitor's feet. Use the actual wick positions.
+  look.ridgeLights=[...look.lights,...lampPoints(K).flat()];
+  look.lights.push(...street.flat());
+  look.streetLights=look.lights;
+  look.workLights=[...look.lights.slice(0,-4),...look.workLamp];
 }
 
 export function quayDetails(kit,plan) {

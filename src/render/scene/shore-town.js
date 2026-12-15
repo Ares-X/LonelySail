@@ -1,5 +1,5 @@
 import {shoreKit} from './shore-kit.js';
-import {bench,building,dockWorkers,hillside,quayDetails} from './shore-buildings.js';
+import {building,dockWorkers,hillside,quayDetails} from './shore-buildings.js';
 
 const oak=0x72533e, tar=0x43372f, stone=0x948c7d;
 
@@ -47,22 +47,6 @@ function road(kit,{points,width,flight},timber,detail) {
   place();
 }
 
-function churchyard({box,post,crown}) {
-  for(const s of [-1,1]) box(stone,-70+8*s,26.36,-181,.55,.94,15);
-  box(stone,-70,26.36,-188,16,.94,.55);
-  for(let i=0;i<20;i++) {
-    const h=.84+.21*Math.sin(i*21), x=-76+(i%5)*2, z=-186+Math.floor(i/5)*3;
-    box(i%3?stone:0x727570,x,26+h/2,z,.63,h,.23,.12*Math.sin(i*9));
-    box(stone,x,26.1,z,.81,.21,.49);
-  }
-  post(tar,-65,27.62,-184,.52,4,.52,-.35);
-  for(let i=0;i<8;i++) {
-    const a=i*2.4;
-    post(oak,-64+.5*Math.sin(a),29,-184+.51*Math.cos(a),.19,2.6,.19,-.69+.38*Math.sin(a),a);
-    crown(i%2?0x535e42:0x384d40,-63.6+1.25*Math.sin(a),30+.54*Math.cos(i*5),-184+Math.cos(a),2.3,1.51,2.26,.21,a,.25);
-  }
-}
-
 function waterfront(kit,detail) {
   const {box,post}=kit;
   box(0x69645d,0,-.5,-56,120,4.94,2.34);
@@ -83,9 +67,6 @@ function waterfront(kit,detail) {
     post(oak,u,2.52,-63+.36*Math.sin(u),.77,1,.77);
     for(const h of [2.2,2.83])post(tar,u,h,-63+.36*Math.sin(u),.81,.081,.81);
   }
-  for(let j=0;j<12;j++)box(j%2?oak:tar,44+j%3*.41,2.1+Math.floor(j/3)*.22,-66,.39,.21,5);
-  churchyard(kit);
-  bench(kit,-65,26,-180);
 }
 
 // Yield between lots so the near version can replace a complete silhouette
@@ -94,7 +75,7 @@ export function* buildTown(plan,look,detail) {
   const kit=shoreKit();
   look.deckY=plan.walks[0].points[1][1]+(plan.tower?.035:.025);
   for(const [i,lot] of plan.lots.entries()) {
-    building(kit,lot,i,detail);
+    building(kit,lot,i,detail,look);
     if(detail)yield;
   }
   kit.place();
@@ -124,7 +105,7 @@ export function* buildTown(plan,look,detail) {
   if(detail) {
     yield;
     if(!cape) {
-      hillside(kit,plan,look);
+      yield* hillside(kit,plan,look);
       yield;
       // Only the quay and its occupants are within the hanging lamp's reach.
       look.localFirst=kit.indexCount;
