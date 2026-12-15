@@ -3,6 +3,7 @@
 import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,IcosahedronGeometry,
   Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3,DoubleSide} from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {campBenchSeat,campCanopyPosts} from '../../world/camp-canopy-layout.js';
 
 function canvasGeometry(ground,roof) {
   const positions=[],colours=[],uvs=[],indices=[];
@@ -105,10 +106,9 @@ export function makeCampFurniture(ground,roof) {
   const foot=(x,z,h)=>new Vector3(x,ground(x,z)+h,z);
   const rope=(a,b,r=.009)=>rod(a,b,r,r,0xb2a389,5);
   parts.push(canvasGeometry(ground,roof));
-  for(const x of [roof.uMin,roof.uMax]) for(const z of [roof.vMin,roof.vMax]) {
-    const front=z===roof.vMin, side=x===roof.uMin?-1:1;
-    const top=foot(x,z,front?roof.frontHeight:roof.backHeight),post=foot(x-.10*side,z+.12,-.06);
-    rod(post,top.clone().add(new Vector3(0,.085,0)),front?.042:.034,.029,0x64533c);
+  for(const {u:x,v:z,footU,footV,front,side,radius,tipRadius} of campCanopyPosts(roof)) {
+    const top=foot(x,z,front?roof.frontHeight:roof.backHeight),post=foot(footU,footV,-.06);
+    rod(post,top.clone().add(new Vector3(0,.085,0)),radius,tipRadius,0x64533c);
     const peg=foot(x+side*.9,z+(front?-.74:.92),.11);
     rod(foot(peg.x+.035*side,peg.z,-.08),peg,.026,.021,0x5f422a);
     const mid=top.clone().lerp(peg,.55);mid.y-=.038;rope(top,mid);rope(mid,peg);
@@ -116,10 +116,10 @@ export function makeCampFurniture(ground,roof) {
   }
   // A split, bark-edged pine bench on two sleepers. The sitting height is
   // measured at the centre of the registered seat, facing the beach.
-  const seatX=-1.3,seatZ=2.25;
+  const {u:seatX,v:seatZ,boards}=campBenchSeat;
   for(const x of [seatX-.70,seatX+.70]) rod(foot(x,seatZ-.30,.08),foot(x,seatZ+.30,.09),.14,.13,0x594b3b,11);
-  for(const [z,r] of [[seatZ-.10,.106],[seatZ+.085,.117]]) {
-    rod(foot(seatX-.98,z,.43-r),foot(seatX+.98,z+.016,.43-r),r,r*.93,0x897450,14);
+  for(const {u,v,endU,endV,y,radius,tipRadius} of boards) {
+    rod(foot(u,v,y),foot(endU,endV,y),radius,tipRadius,0x897450,14);
   }
   // Twigs, gravel and salt-rounded chips interrupt the compacted track.
   // The scatter is fixed in site coordinates and thins near the fire basin.
