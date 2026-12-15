@@ -391,8 +391,8 @@ function buildHarbourWorks(id) {
       const x=landing+i*bay;
       B.box(x-.14,top-.45,-1.22,x+.14,top-.24,1.22,joist,timber);
       for(const z of [-1.05,1.05]){
-        pile(x,z,.155,deck+.92);
-        if(i<bays)B.cyl([x,deck+.82,z],[x+bay,deck+.82,z],.054,.054,8,worn,timber);
+        // The dressed timber posts and rail above deck travel with the town.
+        pile(x,z,.155,deck);
       }
     }
     const sandstone=[.163,.149,.113];
