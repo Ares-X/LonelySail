@@ -1342,23 +1342,26 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     let vnoiseSample = vnoise(&vnoiseP);
     fold_3 = vnoiseSample;
     slip_1 = vec2<f32>(mass_6, fold_3) - vec2(0.44f);
+    // The small cape has steep cuts beside the gangway. Keep its strata
+    // in metre space instead of stretching them across island-scale folds.
+    let warp = mix(1f, .13f, unnamed.uKeeperCape);
     p_21 = vec3<f32>(ground_1.x, vH_1, ground_1.y) / vec3(metres);
-    p_21 = p_21 + vec3<f32>(slip_1.x, slip_1.x * 0.29f + slip_1.y * 0.23f, slip_1.y) * 1.73f;
+    p_21 = p_21 + vec3<f32>(slip_1.x, slip_1.x * 0.29f + slip_1.y * 0.23f, slip_1.y) * (1.73f * warp);
     s_2 = mix(vec3<f32>(-1f, -1f, -1f), vec3<f32>(1f, 1f, 1f), step(vec3<f32>(0f, 0f, 0f), n_4));
     vnoiseP2 = p_21.xz * 0.46f + vec2(p_21.y * 0.17f);
     let vnoiseSample2 = vnoise(&vnoiseP2);
     vnoiseP3 = p_21.xz * 0.39f - vec2(p_21.y * 0.21f) + vec2(7f);
     let vnoiseSample3 = vnoise(&vnoiseP3);
     flex = vec2<f32>(vnoiseSample2, vnoiseSample3) - vec2(0.5f);
-    let pComponents = p_21.xz + flex * 0.71f;
+    let pComponents = p_21.xz + flex * (0.71f * warp);
     p_21.x = pComponents.x;
     p_21.z = pComponents.y;
-    p_21.y = p_21.y + 0.37f * flex.x;
+    p_21.y = p_21.y + 0.37f * flex.x * warp;
     uvX = vec2<f32>(-s_2.x * p_21.z, p_21.y);
     uvZ = vec2<f32>(s_2.z * p_21.x, p_21.y);
     // The weathered top exposes the jointed cap, even where the vertical
     // sandstone faces retain much finer bedding.
-    uvY = vec2<f32>(ground_1.x, -s_2.y * ground_1.y) / vec2(20.002f) + slip_1 + flex * 0.12f;
+    uvY = vec2<f32>(ground_1.x, -s_2.y * ground_1.y) / vec2(20.002f) + (slip_1 + flex * 0.12f) * warp;
     w_1 = n_4 * n_4;
     w_1 = w_1 * w_1;
     w_1 = w_1 / vec3(max(0.0001f, w_1.x + w_1.y + w_1.z));
@@ -1416,7 +1419,7 @@ fn coastalSurface(alb: ptr<function, vec3<f32>>, normal_6: ptr<function, vec3<f3
     turfPx = max(length(dpdx(ground_1)), length(dpdy(ground_1)));
     fineTurfVis = 1f - smoothstep(0.16f, 2.2f, turfPx);
     grainVis = 1f - smoothstep(0.05f, 0.38f, turfPx);
-    heathUV = vec2<f32>(ground_1.x, -ground_1.y) / vec2(15f) + slip_1 * 1.32f;
+    heathUV = vec2<f32>(ground_1.x, -ground_1.y) / vec2(15f) + slip_1 * (1.32f * warp);
     vnoiseP4 = heathUV * 0.45f;
     let vnoiseSample4 = vnoise(&vnoiseP4);
     vnoiseP5 = heathUV * 0.41f + vec2(8f);
