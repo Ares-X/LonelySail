@@ -706,7 +706,9 @@ const UI = {
     const cue=rainCue({range,inPort:harbourAt()?.id===cape.id,
       speed:Math.hypot(Boat.u,Boat.v),area:Boat.area,roll:Boat.roll,
       heading:Boat.heading,windSeaAngle:Waves.windAng,
-      danger:VoyageSurvival.danger>0 || !!VoyageSurvival.lookout,arrived:this.rainArrived});
+      danger:VoyageSurvival.danger>0 || !!VoyageSurvival.lookout});
+    // Keep the trial completion flag, but don't offer landing after sailing away.
+    byId('rain-land').hidden=cue!=='arrived';
     if (cue==='arrived') this.rainArrived=true;
     setReadout(byId('rain-guide-words'),rainWords[cue]);
   },

@@ -1,5 +1,5 @@
 import {byId} from '../ui/dom.js';
-import {clamp} from '../core/math.js';
+import {clamp,M4} from '../core/math.js';
 import {Globe} from '../world/geography.js';
 import {Waves} from '../world/waves.js';
 import {shores} from '../world/port-shores.js';
@@ -32,12 +32,10 @@ export const ShoreVisit={
     };
     panel.onlostpointercapture=()=>{start=null;};
   },
-  open(port) {
+  prepare(port) {
     this.start=performance.now();
     this.plan=shores[port.id];
-    this.office.panel.close();
     this.go('pier');
-    this.panel.showModal();
   },
   go(key) {
     const site=this.site=this.plan.sites[key];
@@ -47,18 +45,31 @@ export const ShoreVisit={
     byId('shore-location').textContent=this.plan.title+' · '+site.name;
     const nav=byId('shore-ways');
     nav.replaceChildren();
-    function action(name,fn) {
+    const doors=this.doors=[];
+    // The marker and the keyboard action share a single button. Off-screen
+    // destinations remain available when turning away from an entrance.
+    function action(key,name,fn) {
       const button=document.createElement('button');
       button.type='button';
       button.textContent=name;
       button.onclick=fn;
+      const point=site.doors[key];
+      if(point) {
+        const pin=document.createElement('span');
+        pin.className='shore-door';
+        pin.title=name;
+        pin.setAttribute('aria-hidden','true');
+        pin.hidden=true;
+        button.append(pin);
+        doors.push({pin,delta:point.map((v,i)=>v-site.eye[i])});
+      }
       nav.append(button);
     }
     if(counters[key]) {
       const [name,tab]=counters[key];
-      action(name,()=>{this.panel.close();this.office.open(tab);});
+      action('counter',name,()=>{this.panel.close();this.office.open(tab);});
     }
-    for(const next of site.exits) action(this.plan.sites[next].name,()=>this.go(next));
+    for(const next of site.exits) action(next,this.plan.sites[next].name,()=>this.go(next));
     if(this.panel.open)nav.firstElementChild.focus({preventScroll:true});
   },
   draw(cam,aspect,render,now) {
@@ -74,6 +85,15 @@ export const ShoreVisit={
       cam.near=.09;
       cam.fov=fov*Math.PI/180;
       cam.updateMatrices(aspect);
+      for(const {pin,delta} of this.doors) {
+        const [u,v,depth]=M4.xdir(cam.view,delta);
+        const left=.5-.5*u*cam.proj[0]/depth, top=.5+.5*v*cam.proj[5]/depth;
+        pin.hidden=depth>=-cam.near || left<.06 || left>.94 || top<.16 || top>.78;
+        if(!pin.hidden) {
+          pin.style.left=left*100+'%';
+          pin.style.top=top*100+'%';
+        }
+      }
       return render();
     } finally {
       Object.assign(cam,saved);

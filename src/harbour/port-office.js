@@ -34,9 +34,11 @@ const PortOffice = {
     this.content=byId('office-content');
     this.status=byId('office-status');
     ShoreVisit.init(this);
-    byId('shore-open').onclick=()=>{
+    byId('shore-open').onclick=byId('rain-land').onclick=()=>{
       const port=harbourAt();
-      if(port && VoyageSurvival.canAct) ShoreVisit.open(port);
+      if(!port || !VoyageSurvival.canAct)return;
+      ShoreVisit.prepare(port);
+      UI.togglePanel('shore-visit');
     };
     byId('port-open').onclick=()=>this.open();
     byId('keeper-call').onclick=()=>{this.open('freight',true); unfoldPaper(false,'letter');};
