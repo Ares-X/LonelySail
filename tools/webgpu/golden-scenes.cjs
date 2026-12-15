@@ -139,9 +139,8 @@ function verifyMotionPair(rows){
     const first=a.state[side],last=b.state[side];
     if (!nearly(first.dawnTick.simT,last.motionStart.simT) ||
         !nearly(last.dawnTick.simT-first.dawnTick.simT,b.motion.steps/30) ||
-        nearly(first.clock,last.clock) ||
-        a.repeat[side+'SHA']===b.repeat[side+'SHA'])
-      throw Error('Dawn motion did not change the actual frame after the same seeded start');
+        nearly(first.clock,last.clock))
+      throw Error('Dawn motion did not advance the clock after the same seeded start');
   }
   return {start:a.id,end:b.id,frames:b.motion.steps,elapsedSeconds:b.motion.steps/30};
 }
@@ -219,6 +218,24 @@ function screens(a,b,imageFile) {
   return {...metrics, differingRGBA:Math.round(metrics.differing*pixels), percent:100*metrics.differing,
     exact:Buffer.from(a.data.buffer,a.data.byteOffset,a.data.byteLength).equals(Buffer.from(b.data.buffer,b.data.byteOffset,b.data.byteLength))};
 }
+function writeMotionDiff(out,status,endpoints) {
+  const motion=verifyMotionPair(status.rows);
+  if (!motion) return;
+  status.motion={...motion,transition:{}};
+  const start=endpoints.get(motion.start), end=endpoints.get(motion.end);
+  const same=status.base===status.candidate;
+  for (const side of ['before','after']) {
+    if (same && side==='after') {
+      status.motion.transition.after=status.motion.transition.before;
+      continue;
+    }
+    const file='dawn-transition-'+(same?'same-revision':side)+'-diff-canvas.png';
+    const check=screens(start[side],end[side],path.join(out,file));
+    status.motion.transition[side]={file,check,visibleRGB:check.maxLevels>0};
+  }
+  const unchanged=Object.entries(status.motion.transition).filter(([,item])=>!item.visibleRGB).map(([side])=>side);
+  if (unchanged.length) throw Error('Dawn clock advanced, but rendered RGB did not change: '+unchanged.join(', '));
+}
 function show(out, name, {width,height,data}) {
   const rgb=Buffer.alloc(width*height*3);
   for (let i=0;i<width*height;i++) for (let c=0;c<3;c++) rgb[i*3+c]=data[i*4+c];
@@ -260,7 +277,12 @@ function report(out,status) {
     '# Golden Scenes 画面回归','','基准：\`'+status.base+'\`；候选：\`'+status.candidate+'\`。','',
     '同一提交先用独立上下文复拍；未证实重复一致的场景不会计入通过。黑色差异图表示一致，绿色表示仅 alpha 差异。','',
     '| 场景 | 入口 / 档位 | RGBA 差异 | 图片 |','| --- | --- | --- | --- |',...rows,'',
-    ...(status.motion ? ['黎明两个取帧相隔 '+status.motion.frames+' 个实际提交，前后端点各自复拍一致。',''] : []),
+    ...(status.motion ? [
+      '黎明两端相隔 '+status.motion.frames+' 个实际提交。下图比较同一版本的起点和结束点，不是跨版本差异。','',
+      ...Object.entries(status.motion.transition).map(([side,{file,check,visibleRGB}])=>
+        '- '+(side==='before'?'基准':'候选')+'时间差：'+check.differingRGBA+' 个 RGBA 像素，'+
+        (visibleRGB?'存在 RGB 变化':'无 RGB 变化')+' · [差异图]('+file+')'),''
+    ] : []),
     ...(status.error ? ['执行中断：见 results.json。',''] : []),
     '精确帧状态、GPU 识别、差异和失败原因见 results.json。未执行不等于通过。'
   ].join('\n')+'\n');
@@ -274,6 +296,7 @@ async function main(args) {
   fs.mkdirSync(output,{recursive:true});
   const out=fs.mkdtempSync(path.join(output,'run-')), temp=fs.mkdtempSync(path.join(os.tmpdir(),'lonelysail-golden-'));
   const status={base,candidate,rows:config.rows.map(row=>({...row}))}, checkouts=[];
+  const endpoints=new Map(), recordsMotion=motionRows.every(({id})=>status.rows.some(row=>row.id===id));
   report(out,status);
   let lock,browser;
   try {
@@ -291,6 +314,7 @@ async function main(args) {
         const check=screens(aa.grab,ba.grab,path.join(out,row.id+'-diff-canvas.png'));
         show(out,row.id+'-before.png',aa.grab); show(out,row.id+'-after.png',ba.grab);
         row.check=check; row.repeat={beforeSHA,afterSHA}; row.state={before:aa.state,after:ba.state}; row.adapter={before:aa.adapter,after:ba.adapter};
+        if (recordsMotion && row.motion) endpoints.set(row.id,{before:aa.grab,after:base===candidate?aa.grab:ba.grab});
         console.log(row.id + ': ' + check.differingRGBA + ' different pixels (' + check.percent.toFixed(6) + '%)');
         if (!check.exact && !config['report-only']) process.exitCode=1;
       } catch (error) {
@@ -299,8 +323,10 @@ async function main(args) {
         break;
       } finally { report(out,status); }
     }
-    const motion=verifyMotionPair(status.rows);
-    if (motion) { status.motion=motion; report(out,status); }
+    if (recordsMotion) {
+      writeMotionDiff(out,status,endpoints);
+      if (status.motion) report(out,status);
+    }
   } catch (error) {
     status.error=error.message; report(out,status); throw error;
   } finally {
@@ -395,7 +421,30 @@ function selfTest() {
   const [early,late]=motionRows.map((row,i)=>makeMotion(row,String(i)));
   assert.equal(verifyMotionPair([early,late]).elapsedSeconds,5);
   assert.equal(verifyMotionPair([early]),undefined);
-  assert.throws(()=>verifyMotionPair([early,{...late,repeat:early.repeat}]),/did not change/);
+  const makeEndpoints=(last,after=last)=>new Map([
+    [early.id,{before:a,after:a}],[late.id,{before:last,after}]
+  ]);
+  const dst=fs.mkdtempSync(path.join(os.tmpdir(),'lonelysail-golden-motion-report-'));
+  const same='c'.repeat(40), motionReport=(candidate=same)=>({base:same,candidate,rows:[early,late]});
+  try {
+    const success=motionReport();
+    writeMotionDiff(dst,success,makeEndpoints(b));
+    report(dst,success);
+    const {motion}=JSON.parse(fs.readFileSync(path.join(dst,'results.json'),'utf8'));
+    assert.equal(motion.transition.before.check.differingRGBA,2);
+    assert.equal(motion.transition.before.check.maxLevels,2);
+    assert.equal(motion.transition.before.check.maxAlphaLevels,255);
+    assert.equal(motion.transition.before.visibleRGB,true);
+    assert.equal(motion.transition.before.file,motion.transition.after.file);
+    const image=fs.readFileSync(path.join(dst,motion.transition.before.file));
+    assert.ok(image.equals(png(2,1,Buffer.from([0,255,0,255,231,0]))));
+    const alphaOnly={...a,data:Uint8Array.from([5,4,3,0,0,0,0,255])};
+    const failing=motionReport('d'.repeat(40));
+    assert.throws(()=>writeMotionDiff(dst,failing,makeEndpoints(b,alphaOnly)),/rendered RGB did not change: after/);
+    assert.equal(failing.motion.transition.after.check.differingRGBA,1);
+    assert.equal(failing.motion.transition.after.visibleRGB,false);
+    assert.throws(()=>writeMotionDiff(dst,motionReport(),makeEndpoints(a)),/rendered RGB did not change: before, after/);
+  } finally { fs.rmSync(dst,{recursive:true,force:true}); }
   assert.throws(()=>verifyMotionFrame(late,{...late.state.before,motionStart:{...late.state.before.motionStart,submitted:149}}),/submission schedule/);
   assert.throws(()=>verifyMotionFrame(late,{...late.state.before,dawnTick:{...late.state.before.dawnTick,simT:15}}),/submission schedule/);
   console.log('Golden Scenes CPU self-test passed ('+matrix.length+' static scenes; opt-in dawn and exact RGBA gates). No GPU frames claimed.');
