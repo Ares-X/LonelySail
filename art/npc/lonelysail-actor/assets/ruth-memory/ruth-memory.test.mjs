@@ -63,3 +63,24 @@ test('author bundle imports the stock actor raster, hand and lamp without adult 
  assert.ok(a.source.length>50000&&a.source.length<130000);
  assert.ok(a.source.includes('shipLanternLoop'));
 });
+
+test('the default early glance aims down at the actual carried flame, then the eyes lead the turn',()=>{
+ for(const t of [0,.16,.34,.47,.57]){
+  const s=samplePose(t),h=s.lantern;
+  const y=(324-h.bail[1])*h.scale;
+  const flame=[h.anchor[0]-y*Math.sin(h.rotation),h.anchor[1]+y*Math.cos(h.rotation)];
+  assert.ok(flame[1]-s.head[1]>100&&flame[0]>s.head[0]);
+  assert.ok(Math.abs(s.modelYaw-Math.atan2(flame[0]-s.head[0],flame[1]-s.head[1]))<1e-10);
+  assert.ok(s.pitch>.15&&s.gazeY>2.9);
+ }
+ const before=samplePose(.47),anticipation=samplePose(.62);
+ assert.equal(anticipation.modelYaw,before.modelYaw); // eyes leave before the neck turns
+ assert.equal(anticipation.pitch,before.pitch);
+ assert.ok(anticipation.gazeY<before.gazeY);
+ assert.equal(samplePose(.57).blink,1);
+ const endOffset=1.34,early=samplePose(endOffset-1e-6),end=samplePose(endOffset);
+ for(const k of ['modelYaw','pitch','gaze','gazeY'])assert.ok(Math.abs(early[k]-end[k])<1e-8,k);
+ const manual=samplePose(.34,{yaw:-43});
+ assert.equal(manual.modelYaw,-43/180*Math.PI);
+ assert.equal(manual.pitch,-.105);assert.equal(manual.gazeY,1.85);
+});

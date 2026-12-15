@@ -28,3 +28,12 @@ CHROME_BIN=/path/to/chromium node art/npc/lonelysail-actor/assets/ruth-memory/ve
 The CPU author harness uses the installed Chromium in an isolated offline context with GPU, accelerated Canvas and WebGL disabled. It writes 11 head views, 7 fixed actor-pose frames, transparent 96px avatar/192×256 bust and an image/hash receipt. It checks deterministic endpoint reseeking, 181 fixed pose samples, contact marker/foot marks, the center of the neck from skin to scarf on all seven pose stills, network requests and JS errors. The harness is a test, not a production loading path. Art approval, finger closure on the prop, leg/hand interaction with other actors, sounds, runtime hookup, target devices, performance and native game acceptance are not covered.
 
 Refs #805.
+
+### Opening glance
+
+The default clip begins with a small down-glance toward the stock lamp’s painted
+flame core under its existing hand transform. The eyes leave first (0.47 s),
+then the head follows (0.66 s); at 1.34 s the clip is back on the previous
+pose curve. This is a projected pose cue with an authored nod, not a 3D
+gaze solver. Set `yaw` for the unchanged explicit author inspection view.
+The lamp itself, both hands, feet, blinks, contact marker and clock are unchanged.
