@@ -104,6 +104,7 @@ async function freeze(page, row) {
   if (Math.abs(elapsed-row.frames/30)>1e-8 || !Number.isFinite(elapsed)) throw Error('Simulation did not advance the fixed steps');
   await page.evaluate(finishCoastWork);
   if (!row.motion) return undefined;
+  const anchor=await page.evaluate(digest);
   const start=await page.evaluate(target=>{
     const {S,Weather}=sailQA;
     Weather.jumpHour(target);
@@ -111,7 +112,7 @@ async function freeze(page, row) {
   },row.motion.target);
   const submitted=await page.evaluate(settle,row.motion.steps);
   if (submitted!==row.motion.steps) throw Error('Dawn fixed steps did not all submit a real frame');
-  return {...start,submitted};
+  return {...start,submitted,anchor};
 }
 function screenState(moving) {
   const {canvas, RT, S, Boat, Cam, Weather, OVR, Sky, UI, TempleView, CampShore, harbourAt, renderProfiles, voyage, QS, MirrorView} = sailQA;
@@ -128,6 +129,7 @@ function verifyMotionFrame(row,state){
   const {steps,target}=row.motion, start=state.motionStart, end=state.dawnTick, elapsed=steps/30;
   const rate=Math.max((target-row.hour)/8,.05);
   if (!nearly(start?.clock,row.hour) || !nearly(start?.rate,rate) || start.submitted!==steps ||
+      !nearly(start.anchor?.simT,start.simT) || !nearly(start.anchor.hour,row.hour) || start.anchor.coastWork!==0 ||
       !end?.paused || end.target!==target || !nearly(end.simT-start.simT,elapsed))
     throw Error('Dawn motion did not follow the fixed native clock and submission schedule');
   return row.hour+rate*elapsed;
@@ -137,6 +139,8 @@ function verifyMotionPair(rows){
   if (!a?.check || !b?.check) return undefined;
   for (const side of ['before','after']){
     const first=a.state[side],last=b.state[side];
+    assert.deepEqual(first.motionStart.anchor,last.motionStart.anchor,
+      'Dawn endpoints did not start from the same warmed frame: '+side);
     if (!nearly(first.dawnTick.simT,last.motionStart.simT) ||
         !nearly(last.dawnTick.simT-first.dawnTick.simT,b.motion.steps/30) ||
         nearly(first.clock,last.clock))
@@ -412,14 +416,20 @@ function selfTest() {
   const makeMotion=(row,hashValue)=>{
     const delta=row.motion.steps/30, rate=(row.motion.target-row.hour)/8;
     const frame={clock:row.hour+rate*delta,lightHour:row.hour+rate*delta,clockHeld:false,
-      motionStart:{clock:row.hour,simT:11,rate,submitted:row.motion.steps},
+      motionStart:{clock:row.hour,simT:11,rate,submitted:row.motion.steps,
+        anchor:{simT:11,hour:row.hour,eye:[0,1,0],vp:[1],boat:[0,0],coastWork:0}},
       dawnTick:{paused:true,target:row.motion.target,simT:11+delta},scene:row.scene,
       seed:row.seed,weather:row.weather,tier:row.tier,size:[row.width,row.height,row.width,row.height]};
     verifyFrame(row,frame,Object.fromEntries(row.witnesses.map(name=>[name,1])));
-    return {...row,check:{exact:true},state:{before:frame,after:frame},repeat:{beforeSHA:hashValue,afterSHA:hashValue}};
+    return {...row,check:{exact:true},state:{before:frame,after:structuredClone(frame)},repeat:{beforeSHA:hashValue,afterSHA:hashValue}};
   };
   const [early,late]=motionRows.map((row,i)=>makeMotion(row,String(i)));
   assert.equal(verifyMotionPair([early,late]).elapsedSeconds,5);
+  const shifted=structuredClone(late);
+  shifted.state.after.motionStart.anchor.eye[0]=.25;
+  assert.throws(()=>verifyMotionPair([early,shifted]),/same warmed frame: after/);
+  assert.throws(()=>verifyMotionFrame(late,{...late.state.before,
+    motionStart:{...late.state.before.motionStart,anchor:{...late.state.before.motionStart.anchor,simT:12}}}),/submission schedule/);
   assert.equal(verifyMotionPair([early]),undefined);
   const makeEndpoints=(last,after=last)=>new Map([
     [early.id,{before:a,after:a}],[late.id,{before:last,after}]
