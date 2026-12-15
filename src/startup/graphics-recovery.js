@@ -1,6 +1,6 @@
 import { Activity } from '../voyage/activity.js';
-import { bootRoot, graphicsRecoveryKey, graphicsRecoveryMode, savePendingDeparture, showError } from './cover-state.js';
-import { canvas, gl } from '../render/context.js';
+import { bootRoot, graphicsLossKey, graphicsRecoveryKey, graphicsRecoveryMode, savePendingDeparture, showError } from './cover-state.js';
+import { adapterInfo, canvas, device, deviceLost } from '../render/context.js';
 import { RT, RenderResolution } from '../render/targets.js';
 import { haltVoyage } from './runtime-status.js';
 import { VoyageLog } from '../journal/voyage-log.js';
@@ -51,23 +51,26 @@ function checkpointVoyageWrites() {
   })).catch(error=>console.warn('voyage checkpoint',error));
 }
 // A player can copy this from the notice. It stays on the page and names no person.
-function graphicsLossReport(event, renderer) {
+function graphicsLossReport({reason,message}, renderer) {
   const ms=Math.round(performance.now());
   return [
-    'WebGL context lost at '+(ms/1000).toFixed(1)+' s, '+location.host,
+    'GPU device lost at '+(ms/1000).toFixed(1)+' s, '+location.host,
     'renderer: '+renderer,
     'browser: '+navigator.userAgent,
     'startup: '+(bootRoot.dataset.boot||'')+(scenePresented?', scene presented':', before first scene')+(rendererReady?', renderer ready':''),
     'graphics: '+(graphicsRecoveryMode?'safe':'normal')+', canvas '+canvas.width+'×'+canvas.height+', dpr '+devicePixelRatio+
       ', level '+RenderResolution.level+(RT.pixelLimit<Infinity?', pixel limit '+RT.pixelLimit:''),
-    event.statusMessage ? 'status: '+event.statusMessage : ''
+    'reason: '+reason,
+    message ? 'status: '+message : ''
   ].filter(Boolean).join('\n');
 }
-function watchGraphicsRecovery(){
-// The renderer name is unavailable once the context is gone.
-const renderer=String(gl.getParameter(gl.RENDERER));
-canvas.addEventListener('webglcontextlost', event => {
-  event.preventDefault();
+// A lost device cannot be rebuilt in place: every texture, pipeline and bind group of the frame belongs to it. The
+// page halts with the retry and reloads, which asks for a new device.
+function recoverGraphics(info, renderer) {
+  // What was drawing when it was lost, for the performance report of the safe-mode page that follows.
+  writeSession(graphicsLossKey,JSON.stringify({atUptimeMs:Math.round(performance.now()),reason:info.reason,message:info.message,renderer,
+    scenePresented,safeMode:graphicsRecoveryMode,canvas:[canvas.width,canvas.height],internal:[RT.w,RT.h],level:RenderResolution.level,
+    devicePixelRatio}));
   // Remember the first failure before any reload, including a manual browser refresh.
   if (!writeSession(graphicsRecoveryKey,'1')) {
     const url=new URL(location.href);
@@ -78,14 +81,36 @@ canvas.addEventListener('webglcontextlost', event => {
   savePendingDeparture();
   const savedPosition=rendererReady && saveGraphicsVoyage();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  document.dispatchEvent(new Event('gpudevicelost'));
   const message=graphicsRecoveryMode ? '显卡再次中断了画面，航行已暂停。' :
     '显卡中断了画面，图形恢复后会自动重启一次。';
   const restartAt=savedPosition ? '低显存模式将从刚才的船位续航。' : '重新启航会打开当前航线。';
-  haltVoyage(message+restartAt+' 已写入航簿的进度会保留。',graphicsLossReport(event,renderer),restartGraphics);
-});
-// Only the first failure can restart the page automatically. Repeated resets
-// on an unstable driver leave the message and a user-controlled retry in place.
-canvas.addEventListener('webglcontextrestored', () => { if (!graphicsRecoveryMode) restartGraphics(); });
-canvas.addEventListener('webglcontextlost',checkpointVoyageWrites);}
+  haltVoyage(message+restartAt+' 已写入航簿的进度会保留。',graphicsLossReport(info,renderer),restartGraphics);
+  checkpointVoyageWrites();
+  // Only the first failure restarts the page automatically. Repeated resets
+  // on an unstable driver leave the message and a user-controlled retry in place.
+  if (!graphicsRecoveryMode) restartGraphics();
+}
+
+function watchGraphicsRecovery() {
+  const renderer=[adapterInfo.vendor,adapterInfo.architecture,adapterInfo.description].filter(Boolean).join(' ');
+  let destroyRequested=false, pageHide=null;
+  if (device) {
+    const destroy=device.destroy;
+    device.destroy=function(...args) {
+      const result=destroy.apply(this,args);
+      if (this===device) destroyRequested=true;
+      return result;
+    };
+  }
+  addEventListener('pagehide', event=>{pageHide=event;});
+  addEventListener('pageshow', ()=>{pageHide=null;});
+  deviceLost.then(info => {
+    // Safari can report "destroyed" for a live voyage without a script calling destroy().
+    if (destroyRequested && info.reason==='destroyed') return;
+    if (!pageHide) recoverGraphics(info,renderer);
+    else if (pageHide.persisted) addEventListener('pageshow', ()=>recoverGraphics(info,renderer), {once:true});
+  });
+}
 
 export { watchGraphicsRecovery };

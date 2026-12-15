@@ -1,7 +1,8 @@
 import { TAU, add3, cross3, dot3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { CLAW_OPENING } from '../shaders/vessels.js';
 import { vesselMaterial } from './materials.js';
-import { HULL, addFleetHull, deckStation, fleetDeck, fleetHalfBeam } from './hull-geometry.js';
+import { addFleetHull, deckStation, fishingHand } from './hull-geometry.js';
+import { hullData } from './hull-data.js';
 import { MeshBuilder, uploadVessel } from './geometry.js';
 import { buildBlackPearl, buildCorsair } from './square-riggers.js';
 import { buildJunkGeometry } from './junk-geometry.js';
@@ -22,7 +23,7 @@ function buildCatamaran(ship) {
   const heartwood = [.112,.063,.033], rubbed = [.198,.121,.061], coir = [.248,.157,.075], tar = [.049,.034,.021];
   const palette = {bottom:[.043,.028,.019], side:[.092,.051,.028],
     sideAlt:[.123,.071,.037], deck:[.106,.062,.033], deckAlt:[.087,.050,.029]};
-  const rim = z => fleetDeck(ship,z) + .24 + .34 * Math.pow(Math.abs(z/halfLength),3);
+  const rim = z => hullData(ship).deck(z) + .24 + .34 * Math.pow(Math.abs(z/halfLength),3);
   const spar = (a,b,r,tip,color) => hull.cyl(a,b,r,tip,8,color,15,true);
   // A bamboo cut shows a fibrous annulus around a recessed hollow septum.
   const culm=(a,b,base,tip,color)=>{
@@ -45,8 +46,8 @@ function buildCatamaran(ship) {
     addFleetHull(hull,ship,center,palette);
     for (const edge of [-1,1]) {
       const plank = (z,t,inner=false) => {
-        const breadth = fleetHalfBeam(ship,z) * (inner ? .79 : 1);
-        return [center + edge*breadth*(.99+.025*t),lerp(fleetDeck(ship,z)-.025,rim(z),t),z];
+        const breadth = hullData(ship).halfBeam(z) * (inner ? .79 : 1);
+        return [center + edge*breadth*(.99+.025*t),lerp(hullData(ship).deck(z)-.025,rim(z),t),z];
       };
       for (let j=0; j<28; j++) {
         const za=ship.length*(j/28-.5), zb=ship.length*((j+1)/28-.5);
@@ -78,7 +79,7 @@ function buildCatamaran(ship) {
     }
     // A carved counter continues the dugout behind its waterline and narrows
     // to a raised sternpost. The two hulls read as canoes from the helm camera.
-    const stern=-halfLength, beam=fleetHalfBeam(ship,stern), top=fleetDeck(ship,stern), keel=HULL.keel(-3.5)*ship.depth;
+    const stern=-halfLength, beam=hullData(ship).halfBeam(stern), top=hullData(ship).deck(stern), keel=hullData(ship).keelAtStation(-.5);
     for(const edge of [-1,1]){
       const counter=(t,v)=>{
         const below=Math.min(v/.77,1), fullness=Math.pow(Math.sin(below*Math.PI/2),.6);
@@ -404,12 +405,14 @@ function buildCatamaran(ship) {
     hull.cyl([x,lightY-.07,z],[x,lightY+.11,z],.012,.014,5,coir,0);
   }
   hull.cyl([lightX,lightY+.1,lightZ],[lightX,lightY+.145,lightZ],.144,.072,9,heartwood,0,true);
-  return {hull:hull.build(),sails,lantern,cargoBed:[.62,cargoY-.008,-1.03],eye:[-.69,beamY+1.38,-2.10],
+  return {hull:hull.build(),sails,
     sprayPlatform:[1.26,beamY+.23,aftBeam-.095,forwardBeam+.095],
-    deckStations:{
-      bow:deckStation(-.81,beamY+.24,1.95,-.21),
-      mast:deckStation(-.49,beamY+.24,.30,-1.1),
-      stern:deckStation(.42,beamY+.24,-2.73,Math.PI-.33)
+    attach:{
+      eye:{at:[-.69,beamY+1.38,-2.10]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[.62,cargoY-.008,-1.03]},
+      'crew.bow.feet':deckStation(-.81,beamY+.24,1.95,-.21),
+      'crew.mast.feet':deckStation(-.49,beamY+.24,.30,-1.1),
+      'crew.stern.feet':deckStation(.42,beamY+.24,-2.73,Math.PI-.33),
+      'fishing.hand':fishingHand(ship,-.32,1.06,1.42)
     },
     helmParts:[{mesh:blade.build(),pivot:stock,axis:'rudder',gain:-.46}]};
 }

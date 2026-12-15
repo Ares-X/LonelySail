@@ -7,12 +7,15 @@ import { fishingBaits, fishingSpecies } from './species.js';
 import { S } from '../voyage/state.js';
 
 /* ---------- 船钓 · feeding grounds, tackle and line ---------- */
+// Cloud Mirror takes in the departure quay (#732); the open tide line begins just south of it.
+const tideLine={kind:'sounding',id:'tide-line',symbol:'fish-rod',name:'近海潮线',x:DEPARTURE.x-50,z:DEPARTURE.z-300,R:8,radius:40,
+  description:'出港往南几百米，云镜海的静水到此为止，外海的潮线带着浮沫贴过来。'};
 const fishingGrounds = {
   coast: {name:'近岸礁缘', berth:'cape', forage:['scad','sardine'], hunters:['giant-grouper'],
     hint:'礁边的沙蚕招牙鲆，石隙常藏菖鲉。活竹荚鱼守在散群外，可能引出龙趸。'},
-  offshore: {name:'近海潮线', berth:'home', forage:['mackerel','scad','sardine'], hunters:['bluefin'],
+  offshore: {name:'近海潮线', berth:'tide-line', reefEdge:'coast', forage:['mackerel','scad','sardine'], hunters:['bluefin'],
     hint:'浮沫下面有青花鲭和长鳍金枪鱼。把活竹荚鱼抛在挤紧的小鱼群外，留意蓝鳍金枪鱼。'},
-  'cloud-mirror': {name:'云镜海', forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
+  'cloud-mirror': {name:'云镜海', reefEdge:'coast', forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
     hint:'晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。'},
   'rose-swell': {name:'回帆海盆', forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish'],
     hint:'夕涌下铁板能探到真鲷和红娘鱼。黄昏在受惊的鱼群外放活竹荚鱼，等高体鰤或剑鱼。'},
@@ -32,8 +35,9 @@ const fishingGrounds = {
 const fishingRarities = {common:'常见', uncommon:'少见', rare:'稀有'};
 const fishingPeriods = {dawn:'清晨', day:'白昼', dusk:'黄昏', night:'夜间'};
 const fishingHours = {dawn:'05–08时', day:'08–17时', dusk:'17–20时', night:'20–05时'};
-const fishingWeathers = {clear:'晴静', cloud:'阴云', wind:'大风', rain:'降雨', fog:'海雾', storm:'风暴'};
+const fishingWeathers = {clear:'普通海况', cloud:'阴云', wind:'大风', rain:'降雨', fog:'海雾', storm:'风暴'};
 const FLOAT_TRIM=.038, FLOAT_HOOK_DROP=.347; // Float centre above water and hook below the flying float, in metres.
+export const WIDE_HOOK_OPENING=.018; // Clear gap from hook point to shank, in metres.
 // Body motion drives the swim animation. A species can feed and escape differently
 // from others with the same swimming stroke (for example a scad and a saury).
 const defaultFishBehaviour={school:'shoal',dash:'run',dive:'bottom',jump:'leap'};
@@ -51,7 +55,7 @@ const fishingLayers={
   surface:'贴浪觅食，先试水面至水下半米。',
   midwater:'在水层中巡游，先从漂下 1.5 至 3 米试起。',
   deep:'守在饵鱼群下方，先探水下 3 至 6 米。',
-  bottom:'靠近海床觅食，选能把饵送到沙底或礁脚的浅坡。'
+  bottom:'多在近底觅食，先把饵送近海底。'
 };
 function fishingLayerWeight(species,depth,column) {
   const upper=1-smooth(.5,1.5,depth), lower=smooth(1.5,5,depth);
@@ -63,9 +67,8 @@ function fishingLayerWeight(species,depth,column) {
   }
 }
 const fishingBedNames={sand:'砂砾底',rock:'岩礁底',silt:'软泥底',deep:'未触底',dry:'岸石'};
-function fishingBedAt(point, surface=Waves.height(point.x-Waves.originX,point.z-Waves.originZ)) {
+function fishingBedAt(point, surface=Waves.height(point.x-Waves.originX,point.z-Waves.originZ), bed={}) {
   // The highest overlapping terrain surface carries both the seabed and the sounding lead.
-  const bed={};
   const y=Islands.chartDepth(point.x,point.z,bed);
   const depth=Math.max(0,surface-y);
   let kind='deep';
@@ -85,9 +88,10 @@ function fishingBottomWeight(fish,kind) {
   // Sand borders both soft mud and rock. The two extremes share fewer foragers.
   return fish.substrate==='sand' || kind==='sand' ? .74 : .18;
 }
+// The sea sets the catch. Within reach of a shore, a sea with a reef edge fishes as that edge.
 function fishingGroundAt(point) {
-  let id=SeaRegions.at(point.x,point.z)?.id || 'offshore';
-  if (id === 'offshore' && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < 170) id = 'coast';
+  const sea=SeaRegions.at(point.x,point.z)?.id || 'offshore', reef=fishingGrounds[sea].reefEdge;
+  const id=reef && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < 170 ? reef : sea;
   return {id, ...fishingGrounds[id]};
 }
 // The ship clock already follows longitude. Read the water's current weather even
@@ -110,6 +114,11 @@ function feedingWeight(species, ground, conditions=fishingConditions()) {
   if (!suited && species.rarity==='rare') return 0;
   const abundance=species.rarity==='rare' ? .26 : species.rarity==='uncommon' ? .61 : 1;
   return home*abundance*(active?1:.47)*(suited?1:.62);
+}
+function permitsShoalFeedingSign(species,point,water) {
+  const conditions=fishingConditions(Weather.hour,water);
+  return species.periods.includes(conditions.period) &&
+    feedingWeight(species,fishingGroundAt(point).id,conditions)>0;
 }
 // Feeding guilds respond differently to the same moving lure. These preferences
 // shape a cast within its eligible pool; they never open a closed feeding window.
@@ -148,8 +157,9 @@ function feedingFishLength(school,index) {
 function schoolProfile(ground, seed, hunting, scatter=false) {
   const random=mulberry32(seed), water=fishingGrounds[ground];
   const conditions=fishingConditions();
+  // This school track swims at the surface, not along the seabed.
   const forage=fishingSpecies.filter(f=>water.forage.includes(f.id) ||
-    (f.grounds[ground] && f.fight==='school' && f.length[1]<.85));
+    (f.grounds[ground] && f.layer!=='bottom' && f.fight==='school' && f.length[1]<.85));
   const species=pickFeedingFish(f=>feedingWeight(f,ground,conditions),random,forage);
   let predator=null;
   if (hunting) {
@@ -232,7 +242,7 @@ function feedingTurn(school,index,time,r=school.radius) {
 export {
   FLOAT_HOOK_DROP, FLOAT_TRIM, feedingCell, feedingTurn, feedingWeight, fishBehaviour,
   fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingBottomWeight,
-  fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, fishingLayerWeight, fishingLayers,
-  fishingPeriods, fishingRarities, fishingWeathers, lurePresentations, pickFeedingFish,
+  fishingConditions, fishingGroundAt, fishingGrounds, fishingHours, tideLine, fishingLayerWeight, fishingLayers,
+  fishingPeriods, fishingRarities, fishingWeathers, lurePresentations, permitsShoalFeedingSign, pickFeedingFish,
   schoolProfile
 };

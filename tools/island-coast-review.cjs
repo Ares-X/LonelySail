@@ -111,7 +111,7 @@ function setUp(route) {
       if(steps%180===0){
         sailQA.Cam.yawOff=sailQA.angWrap(headingToLand()-sailQA.Boat.heading)-.035; sailQA.Cam.pitch=.175; sailQA.Cam.update(0);
         sailQA.render(); rendered++;
-        if(sailQA.gl.getError()) throw Error('WebGL error en route to '+route.id);
+        if(sailQA.runtimeHalted) throw Error('Voyage halted en route to '+route.id);
         await new Promise(done=>setTimeout(done,4));
       }
       if(steps%5===0){
@@ -136,7 +136,7 @@ function setUp(route) {
     }
     if(!settled) throw Error('Terrain did not settle at '+route.id+' '+range+' m');
     const err=document.querySelector('#err').textContent;
-    if(err || sailQA.gl.getError() || sailQA.gl.isContextLost()) throw Error(err || 'Invalid WebGL frame');
+    if(err || sailQA.runtimeHalted) throw Error(err || 'Voyage halted');
     const result={range,travel:sailQA.S.dist,steps,rendered,world:[sailQA.Weather.absX(),sailQA.Weather.absZ()],
       depth:sailQA.Islands.chartDepth(sailQA.Weather.absX(),sailQA.Weather.absZ()),hour:sailQA.Weather.hour,eye:sailQA.Cam.pos.slice(),
       image:document.querySelector('#c').toDataURL('image/jpeg',.965).split(',')[1]};

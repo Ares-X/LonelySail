@@ -40,7 +40,7 @@ function addGameSeo(files, html, assetURL) {
   const image = homepage + assetURL('assets/ui/harbour-cover.webp');
   const home = {
     url: homepage, title: name + '｜帆船航海游戏', image,
-    description: '驾驶帆船穿过八片相连的海域，在港口送信，到浅湾垂钓，或在岛上抛锚露营。',
+    description: '在浏览器中驾驶帆船，穿行于八片海域，垂钓、送信、运送货物、登岛露营，探索海上的遗迹与传闻。',
   };
   const website = {
     '@type': 'WebSite', '@id': homepage + '#website', url: homepage, name, inLanguage: language,

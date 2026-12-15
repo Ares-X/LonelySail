@@ -5,6 +5,8 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
+const {waitForVoyageFrame}=require('./game-ready.cjs');
+const {openBreezeDeparture}=require('./fleet-fixture.cjs');
 const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(qaGamePath()).href;
 
@@ -29,6 +31,73 @@ async function refreshWhileEditing(page,selector,text) {
     focused:document.activeElement===input,
     selection:[input.selectionStart,input.selectionEnd,input.selectionDirection]
   })),{focused:true,selection:[2,5,'backward']},'editing can continue at the same selection');
+}
+
+async function dailyLog(browser,anchored) {
+  const page=await browser.newPage({viewport:{width:1024,height:690},offline:true});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  if (anchored) {
+    await page.goto(game+'?test&scene=fishing-ledge&seed=154');
+    await waitForVoyageFrame(page);
+    await page.locator('#deck-tools-toggle').click();
+    await page.locator('#anchor-drop').click();
+    for (let i=1;i<=3;i++) {
+      await page.evaluate(()=>sailQA.warm(.6));
+      await page.locator('#anchor-rest').click();
+      await page.locator('#decision-accept').click();
+      await page.waitForFunction(n=>sailQA.Ledger.state.logbook.days?.length===n,i);
+    }
+  } else {
+    await openBreezeDeparture(page,game+'?test');
+    await page.locator('#launch').click();
+    await page.evaluate(()=>sailQA.warm(.3));
+    await page.locator('[data-person=test_keeper]').click();
+    await page.locator('#story-next').click();
+    await page.locator('#story-next').click();
+    await page.locator('#story-choices button').first().click();
+    await page.locator('#story-next').click();
+    await page.waitForFunction(()=>sailQA.StoryRunner.idle);
+    await page.keyboard.down('w');
+    await page.evaluate(()=>sailQA.warm(28));
+    await page.keyboard.up('w');
+    await page.evaluate(()=>{sailQA.Weather.hour=23.93; sailQA.warm(9);});
+    await page.waitForFunction(()=>sailQA.Ledger.state.logbook.days.length===1);
+    await page.evaluate(()=>sailQA.VoyageSurvival.checkpoint(true));
+  }
+  const number=anchored?2:1, field='#voyage-note-day-'+number;
+  for (const reload of [false,true]) {
+    if (reload) {
+      await page.reload();
+      await waitForVoyageFrame(page);
+      await page.evaluate(()=>sailQA.warm(.3));
+    }
+    await log(page);
+    await page.getByRole('button',{name:'旧日志 · 后半本'}).click();
+    const row=page.locator('.voyage-log-history details');
+    assert.equal(await row.count(),1);
+    if (anchored) {
+      assert.match(await row.innerText(),/第1至3日.*未出海/);
+      await page.locator('#journal-day').selectOption('1');
+    } else {
+      const words=await row.locator('p').innerText();
+      for (const fact of ['起航港','公海','东','米','微风','测试守灯人']) assert.ok(words.includes(fact),words);
+      assert.doesNotMatch(await row.innerText(),/钓得|捞起/);
+    }
+    if (reload) assert.equal(await page.locator(field).inputValue(),'潮过了，灯还在。');
+    else {
+      await refreshWhileEditing(page,field,'潮过了，灯还在。');
+      await page.getByRole('button',{name:'保存笔记'}).click();
+      await page.waitForFunction(n=>sailQA.Ledger.state.logbook.days[n-1].note,number);
+    }
+  }
+  const saved=await page.evaluate(async()=>(await sailQA.SaveArchive.snapshot()).account.logbook.days);
+  assert.equal(saved.length,anchored?3:1);
+  assert.doesNotMatch(JSON.stringify(saved),/共行|未出海|见了测试/);
+  if (anchored) assert.deepEqual(saved.map(day=>day.note),['','潮过了，灯还在。','']);
+  else assert.deepEqual(saved[0].facts,['test_talked']);
+  assert.deepEqual(errors,[]);
+  await page.close();
 }
 
 (async()=>{
@@ -169,5 +238,7 @@ async function refreshWhileEditing(page,selector,text) {
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({photo:mark.name,postcardBytes:bytes.length,entries:2,persistence}));
     await context.close();
+    await dailyLog(browser,false);
+    await dailyLog(browser,true);
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

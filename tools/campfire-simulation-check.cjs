@@ -9,6 +9,30 @@ function stepFire(fire, duration, steps) {
   return fire.snapshot(duration);
 }
 
+test('anchorage preserves live fuel and transients, banked and roaring fires age through rest', () => {
+  const fire = new CampfireSimulation('roaring');
+  fire.addWood(8);
+  fire.advance(2,10);
+  const saved=fire.checkpoint();
+  const resumed=CampfireSimulation.restore(saved,10);
+  assert.deepEqual(resumed.checkpoint(),saved);
+  for (const invalid of [undefined, {...saved,fuel:Infinity}, {...saved,state:'fake'}, {...saved,feedTime:11}]) {
+    assert.equal(CampfireSimulation.restore(invalid,10),null);
+  }
+  resumed.rest(8*3600,10);
+  const cold=resumed.snapshot(10);
+  assert.equal(cold.state,'out');
+  assert.equal(cold.fuel,0);
+  assert.ok(cold.smoke<.001);
+  assert.equal(cold.feedAge,8*3600+2);
+  assert.deepEqual(CampfireSimulation.restore(resumed.checkpoint(),10).snapshot(10).smoke,cold.smoke);
+  fire.setState('embers',10);
+  fire.rest(8*3600,10);
+  const banked=fire.snapshot(10);
+  assert.equal(banked.state,'embers');
+  assert.ok(banked.fuel>0 && banked.fuel<saved.fuel);
+});
+
 test('a cold hearth caps logs and fuel, rejects further wood and stays unlit', () => {
   const fire = new CampfireSimulation('out');
   assert.equal(fire.snapshot(0).smoke, 0);

@@ -8,10 +8,11 @@ import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, courseTo, passageRoom } from './chart.js';
+import { Chart, helmRoom, passageRoom } from './chart.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { input, keyHelm } from '../input/helm.js';
+import { input, keyHelm, keyHalyard } from '../input/helm.js';
+import { readLocalJSON, writeLocal } from '../storage/keys.js';
 import { Fishing } from '../fishing/angling.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S } from '../voyage/state.js';
@@ -25,6 +26,14 @@ import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 import { setSail, UI, resetVoyageClock } from '../voyage/aboard.js';
 
+const broadReach=119*radiansPerDegree;
+
+// The square courses need the wind abaft the beam. On the other rigs keep the
+// original outbound reach, just to windward of the beam.
+function departureReach(wind,squareRig=false) {
+  return squareRig ? wind-Math.PI+broadReach : wind-Math.PI/2-.07;
+}
+
 // The trial is laid in surveyed water around the boat; its marks stay put as wind shifts.
 const SailTrial = {
   get phase() { return Activity.trial; }, set phase(value) { Activity.trial=value; },
@@ -35,13 +44,13 @@ const SailTrial = {
     const firstSide=Math.sin(Boat.heading)*crossX+Math.cos(Boat.heading)*crossZ>=0 ? 1 : -1;
     const reach=34+.55*ship.length, beat=43+.70*ship.length, run=1.26*beat;
     // Leave the square-riggers room for leeway on the windward leg.
-    const close=(ship.squareRig?66:55)*radiansPerDegree, broad=119*radiansPerDegree;
+    const close=(ship.squareRig?66:55)*radiansPerDegree;
     const half=6.5+.56*ship.length;
     for (const side of [firstSide,-firstSide]) {
       const cx=crossX*side, cz=crossZ*side;
       const point=(across,up)=>({x:x+cx*across+upX*up,z:z+cz*across+upZ*up});
       const windward=reach+beat*Math.sin(close), high=beat*Math.cos(close);
-      const finish=point(windward+run*Math.sin(broad),high+run*Math.cos(broad));
+      const finish=point(windward+run*Math.sin(broadReach),high+run*Math.cos(broadReach));
       const legs=[point(reach,0),point(windward,high),finish], gates=[];
       let from={x,z};
       for (const to of legs) {
@@ -142,7 +151,13 @@ const SailTrial = {
 
 // The pilot commands the same rudder, sheet and halyards as the helmsman.
 const PassagePilot = {
-  target:null, rate:8, effectiveRate:1, nextFix:0, nextTack:0, heading:0, departureHeading:null, turningOut:false,
+  target:null, rate:8, effectiveRate:1, nextFix:0, nextTack:0, heading:0, steadyCourse:null, turningOut:false,
+  // A scripted departure and an optional tiller hold share one steered course.
+  // Both yield to hand steering, but preferences only govern the player's hold.
+  get departureHeading() { return this.steadyCourse?.heading ?? null; },
+  set departureHeading(heading) {
+    this.steadyCourse = heading === null ? null : { heading, source: 'departure' };
+  },
   init() {
     this.button=byId('passage-start'); this.picker=byId('passage-rate');
     this.helm=byId('passage-helm');
@@ -191,7 +206,8 @@ const PassagePilot = {
       // Keep the original camera and trim until the player actually takes over.
       if (!Chart.target || Boat.ship!==this.ship) {this.stop();return;}
       this.target=Chart.target;
-      this.nextFix=this.nextTack=0; this.approachWatch=this.towWatch=null;
+      this.nextFix=this.nextTack=0; this.approachWatch=this.towWatch=this.tackWatch=null;
+      this.departureTack=p.tack;
       this.entered=p.nav.inside; this.waiting=p.mode==='calm';
       if (!this.sync(p)) this.stop('前方无安全航线，改由手舵');
       return;
@@ -217,15 +233,19 @@ const PassagePilot = {
     const mail=OffshoreMail.live, relay=MailRelay.live;
     const returningCrew=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark;
     const returningBag=relay?.phase==='back' && Chart.target.id===MailRelay.letter(relay)[0];
-    this.sail=Boat.area>.12?Boat.area:1;
+    this.headway=Boat.u; this.slip=Boat.v;
+    this.approachWatch=this.towWatch=this.tackWatch=null;
+    this.departureTack=p.tack;
+    this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
+    Boat.autoTrim=true; Cam.enterPassage();
+    UI.leaveChart(); setSail();
+    // Use the unreefed departure setting once, unless the player has worked the halyard.
+    this.sail=this.departureCanvas ?? (Boat.area>.12 ? Boat.area : 1);
+    this.departureCanvas=null;
     // Shake out the boarding reef when setting course for the receiving quay.
     if (mail?.stage==='tow' && Chart.target.kind==='harbour') this.sail=.82;
     else if (Chart.target.kind==='harbour' && (returningCrew || returningBag)) this.sail=.95;
-    this.headway=Boat.u; this.slip=Boat.v;
-    this.approachWatch=this.towWatch=null;
-    this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
-    Boat.autoTrim=true; Cam.enterPassage();
-    UI.leaveChart(); setSail(); this.sync();
+    this.sync();
     toast(this.waiting?'海面无风，守航等下一阵风':'循标前往'+this.target.name+' · 手舵可随时接管');
   },
   stop(reason) {
@@ -251,7 +271,10 @@ const PassagePilot = {
           input.ahead ||= this.turningOut;
         }
         const ahead=Boat.u-Boat.waterFlow[5];
-        input.steer=clamp(2.8*error-2.4*Boat.yawRate,-.55,.55)*(ahead<-.06?-1:1);
+        // A held tiller must cancel weather helm on either tack. Use the same
+        // rudder limit, but respond to smaller course errors than on departure.
+        const correction=2.8*error-2.4*Boat.yawRate;
+        input.steer=clamp(this.steadyCourse.source==='helm-hold'?2*correction:correction,-.55,.55)*(ahead<-.06?-1:1);
       }
     }
     if(!this.target) return;
@@ -272,7 +295,7 @@ const PassagePilot = {
         this.entered=true; toast('进'+this.target.name+'了，接着往近处靠');
       }
       if(p.mode==='calm') {
-        this.towWatch=null;
+        this.towWatch=this.tackWatch=null;
         this.waiting=true; this.effectiveRate=this.rate;
         if (!this.sync(p)) this.stop('风太轻，船舵交回给你');
         return;
@@ -281,42 +304,60 @@ const PassagePilot = {
       if(p.aim==null) {this.stop('前方无安全航线，改由手舵');return;}
       const x=Weather.absX(), z=Weather.absZ(), speed=Math.hypot(Boat.u,Boat.v);
       if (towing && this.target.kind==='harbour') {
-        // Read progress toward the next navigable waypoint. A crosswind leg
-        // can legitimately move away from the receiving quay.
-        const waypoint=p.points[0], range=chartLeg(x,z,waypoint.x,waypoint.z).range;
-        const watch=this.towWatch;
-        if (!watch || watch.x!==waypoint.x || watch.z!==waypoint.z || range<watch.range-Boat.ship.length) {
-          this.towWatch={x:waypoint.x,z:waypoint.z,range,since:S.simT};
+        // A beat can take us away from the quay. Compare both fixes to the
+        // same current turn so a new layline alone never buys another three minutes.
+        const watch=this.towWatch, leg=p.turn || chartLeg(x,z,p.end.x,p.end.z);
+        if (!watch || leg.range<chartLeg(watch.x,watch.z,leg.x,leg.z).range-Boat.ship.length) {
+          this.towWatch={x,z,since:S.simT};
         } else if (S.simT-watch.since>=180) {
           this.stop('拖艇三分钟未能接近下一航标，已交还船舵。拖缆仍在，可换舷或改标另一港。');
           return;
         }
       }
       if (Chart.approachFromSea && this.target.kind==='harbour') {
-        const range=courseTo(this.target,x,z).range, watch=this.approachWatch;
+        // A fairway can lead past the quay to its gate; measure what remains of the route.
+        const range=p.nav.range, watch=this.approachWatch;
         if ((!watch && range<1100) || (watch && range<watch.range-90)) {
           this.approachWatch={range,distance:S.dist};
         } else if (watch && S.dist-watch.distance>2400 && !document.querySelector('dialog[open]:not(#chart)')) {
           this.stop(); // Keep the selected quay and hand its chart back to the skipper.
           if (!byId('chart').open) UI.togglePanel('chart');
           byId('chart-marginalia').open=true;
-          byId('chart-note').textContent='港外已经走了两公里多，泊位仍在原来的距离。灯岬北边浅，南侧留得出转舷余地。也可以接手船舵，或继续原航线。';
+          byId('chart-note').textContent='港外已经走了两公里多，泊位仍在原来的距离。泊位附近水浅，南侧留得出转舷余地。也可以接手船舵，或继续原航线。';
           byId('southern-approach').focus({preventScroll:true}); return;
         }
       }
-      if(p.mode==='tack' && p.turn && S.simT>=this.nextTack && Math.hypot(Globe.dx(p.turn.x-x),p.turn.z-z)<Math.max(22,Boat.ship.length*2,speed*12)) {
-        Chart.firstTack=p.tack==='port'?'starboard':'port'; this.nextTack=S.simT+25; p=Chart.pilotage();
+      const alternate=p.tack==='port'?'starboard':'port';
+      const canTack=p.mode==='tack' && S.simT>=this.nextTack;
+      // Compare VMG toward the next safe mark at equal close-hauled speed.
+      // A tack in light air can cost 90 s of headway. At a gain of 0.6 boat
+      // speeds it takes 150 s to pay back. Leave the short harbour legs alone
+      // even in a lull (allow for 3 m/s when the breeze returns).
+      const vmg=side=>Math.cos((p[side]-p.nav.bearing)*radiansPerDegree);
+      // A planned opening leg may already take us away from the mark.
+      // Only a new disadvantage is a header worth reversing that plan for.
+      const losing=p.mode==='tack' && vmg(alternate)-vmg(p.tack)>=.6;
+      if (!losing || this.departureTack!==p.tack) this.departureTack=null;
+      if (!canTack || !losing || this.departureTack || towing || Boat.ship.squareRig ||
+          !p.options[alternate] || p.turn.range<Math.max(450,speed*150)) {
+        this.tackWatch=null;
+      } else if (this.tackWatch?.mark!==p.options.next || this.tackWatch.side!==alternate) {
+        this.tackWatch={mark:p.options.next,side:alternate,since:S.simT};
+      }
+      // Hold the advantage through the same 12 s look-ahead used for a planned turn.
+      if(canTack && (p.turn.range<Math.max(22,Boat.ship.length*2,speed*12) ||
+          (this.tackWatch && S.simT-this.tackWatch.since>=12))) {
+        Chart.firstTack=alternate; this.nextTack=S.simT+25; p=Chart.pilotage();
       }
       this.heading=-p.aim*radiansPerDegree; this.helmReach=p.helmReach;
       // Check the actual drift direction as well as the drawn route: a hull takes
       // time to answer the helm, and can make sternway during a change of tack.
       const track=Boat.heading+Math.atan2(Boat.v,Boat.u), dx=Math.sin(track), dz=Math.cos(track);
-      const clearance=Math.max(16,Boat.ship.length*1.3,speed*7);
+      const clearance=helmRoom(speed);
       const clear=distance=>Globe.clearLeg(x,z,x+dx*distance,z+dz*distance);
       if(Boat.ground>0 || !clear(clearance)) {this.stop('近岸浅水，请接管船舵');return;}
       if(p.mode==='tack' && S.simT>=this.nextTack && !clear(Math.max(200,speed*65))){
-        const alternate=p.tack==='port'?'starboard':'port';
-        if(p.options?.[alternate]){
+        if(p.options[alternate]){
           Chart.firstTack=alternate; p=Chart.pilotage(); this.heading=-p.aim*radiansPerDegree;
           this.nextTack=S.simT+65;
         }
@@ -340,14 +381,77 @@ const PassagePilot = {
     if(Math.abs(target)<this.helmReach) target=Math.sign(target || current || 1)*this.helmReach;
     const drift=clamp(Math.atan2(this.slip,Math.max(.7,this.headway)),-.16,.16);
     let error=angWrap(target-current-drift);
-    // An unladen hull can wear through the lee. With a tow the long turn can
-    // stall broadside as the sail and rudder balance; take the shorter turn.
-    if(!towing && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
+    // A square rig changes tack by wearing through the lee; a fore-and-aft rig tacks
+    // through the wind, as the hand helm does. Wearing carries the hull a turning circle
+    // to leeward, lost ground off a lee shore or when beating up to a harbour gate (#787).
+    // With a tow the long turn can stall broadside as the sail and rudder balance.
+    if(Boat.ship.squareRig && !towing && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
     input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
-    const keep=Math.min(this.sail,.95-.56*smooth(7,17,Boat.aws));
+    const keep=Math.min(this.sail,reefedArea(Boat.aws));
     if(Math.abs(Boat.area-keep)>.015) input.sail=Math.sign(keep-Boat.area);
   },
 };
 
-export { PassagePilot, SailTrial };
+// Canvas to carry at this apparent wind, for the passage pilot and the player's auto-reef.
+const reefedArea = aws => 1 - .6 * smooth(7, 17, aws);
+
+// The assist presets only decide who works the sheet, the halyard and the
+// tiller between orders. Every hull still answers through the same physics.
+const ASSIST_PRESETS = {
+  casual: { trim: true, reef: true, hold: true },
+  standard: { trim: true, reef: false, hold: false },
+  pro: { trim: false, reef: false, hold: false },
+};
+const storageKey = 'lone-sail.sail-assist';
+// A profile from before the presets has none saved and keeps the standard behaviour.
+const saved = readLocalJSON(storageKey);
+const stored = Object.fromEntries(['trim', 'reef', 'hold'].filter(key => typeof saved?.[key] === 'boolean').map(key => [key, saved[key]]));
+
+const HelmAssist = {
+  ...ASSIST_PRESETS.standard, ...stored,
+  canvas: 1, expect: null, goal: null, wind: 0, steered: false,
+  set(key, on) {
+    this[key] = on;
+    if (key === 'hold' && !on && PassagePilot.steadyCourse?.source === 'helm-hold') PassagePilot.departureHeading = null;
+    // The passage pilot works the sheet until it hands back the player's choice.
+    if (key === 'trim') { if (PassagePilot.target) PassagePilot.savedTrim = on; else Boat.autoTrim = on; }
+    writeLocal(storageKey, JSON.stringify({ trim: this.trim, reef: this.reef, hold: this.hold }));
+  },
+  preset() {
+    return Object.keys(ASSIST_PRESETS).find(id => ['trim', 'reef', 'hold'].every(key => ASSIST_PRESETS[id][key] === this[key])) || 'custom';
+  },
+  // Runs after the player's orders are sampled and before the pilot steers.
+  apply(dt) {
+    // Gusts pass in seconds; the reef answers the settled apparent wind.
+    this.wind += (Boat.aws - this.wind) * -Math.expm1(-dt / 3);
+    // Canvas set or furled by anything but the reef (orders, fishing, anchoring, a new voyage)
+    // becomes the level it may later shake back out to. It never makes sail on its own.
+    if (this.expect === null || Math.abs(Boat.area - this.expect) > .005) this.canvas = Boat.area;
+    if (input.sail || !this.reef || PassagePilot.target || input.spill) {
+      this.goal = null;
+      if (input.sail) {
+        PassagePilot.departureCanvas=null;
+        this.canvas = keyHalyard.target ?? Boat.area;
+      }
+    } else {
+      // Reef past the line in a freshening wind; shake out only once it has eased well below.
+      const keep = Math.min(this.canvas, reefedArea(this.wind));
+      // A shake-out follows the easing wind up to the set canvas; a reef stops at the line.
+      const travel = dt * keyHalyard.rate;
+      if (Boat.area > keep + .02) this.goal = 'reef';
+      else if (Boat.area < keep - .1) this.goal = 'shake';
+      if (this.goal) input.sail = Math.max(-1, Math.min(1, (keep - Boat.area) / travel));
+      if (Math.abs(keep - Boat.area) <= travel && (this.goal === 'reef' || keep >= this.canvas)) this.goal = null;
+    }
+    this.expect = Math.min(1, Math.max(0, Boat.area + input.sail * dt * keyHalyard.rate));
+    // Hold the heading at release. The steering controller already accounts for the remaining swing.
+    if (this.hold && this.steered && !input.steer && PassagePilot.departureHeading === null && !PassagePilot.target) {
+      PassagePilot.steadyCourse = { heading: Boat.heading, source: 'helm-hold' };
+      PassagePilot.turningOut = false;
+    }
+    this.steered = !!input.steer;
+  },
+};
+
+export { departureReach, PassagePilot, SailTrial, ASSIST_PRESETS, HelmAssist };

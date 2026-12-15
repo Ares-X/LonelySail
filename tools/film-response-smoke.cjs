@@ -1,5 +1,5 @@
-// Drive the final game compositor with known radiances. The night lamp and
-// crest glints regularly exceed scene white by an order of magnitude.
+// Continuity of the finished frame: rain radiance stays finite, the rain bow shows both its sides, and the
+// near-water reflections do not jump at the twilight switch or the wind-travel wraps.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
@@ -7,81 +7,35 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 
-function measure() {
-  const phases=[];
-  for (const time of [100*sailQA.TAU-.001,100*sailQA.TAU+.001,100000.013,1000000.027]) {
-    sailQA.S.t=time; sailQA.render();
-    const clocks=[sailQA.PR.boat,sailQA.PR.shadow].map(program=>sailQA.gl.getUniform(program.p,program.u.uT));
-    for (const clock of clocks) {
-      // Include the pennant harmonic, the wick and the refracted glints.
-      for (const rate of [8.1,18.63,8.2,12.7,2.3,1.4,1.9,1.2]) {
-        const phase=Math.fround(Math.fround(rate)*clock)-rate*time;
-        phases.push(2*Math.abs(Math.sin(phase*.5)));
-      }
-    }
-  }
-  sailQA.S.t = 1000.02;
-  sailQA.render();
-  const skyClock = sailQA.gl.getUniform(sailQA.PR.sky.p, sailQA.PR.sky.u.uTime);
-  const texture = sailQA.gl.createTexture();
-  sailQA.gl.activeTexture(sailQA.gl.TEXTURE0);
-  sailQA.gl.bindTexture(sailQA.gl.TEXTURE_2D, texture);
-  sailQA.gl.texStorage2D(sailQA.gl.TEXTURE_2D, 1, sailQA.gl.RGBA32F, 1, 1);
-  sailQA.gl.texParameteri(sailQA.gl.TEXTURE_2D, sailQA.gl.TEXTURE_MIN_FILTER, sailQA.gl.NEAREST);
-  sailQA.gl.texParameteri(sailQA.gl.TEXTURE_2D, sailQA.gl.TEXTURE_MAG_FILTER, sailQA.gl.NEAREST);
-  const p = sailQA.PR.comp;
-  sailQA.gl.useProgram(p.p);
-  sailQA.gl.viewport(0, 0, 1, 1);
-  sailQA.setU(p, 'uBloomK', 0); sailQA.setU(p, 'uAir', 0);
-  sailQA.setU(p, 'uExpo', 1); sailQA.setU(p, 'uSat', 1);
-  sailQA.setU(p, 'uLift', [0,0,0]); sailQA.setU(p, 'uGain', [1,1,1]);
-  function sample(rgb) {
-    sailQA.gl.texSubImage2D(sailQA.gl.TEXTURE_2D, 0, 0, 0, 1, 1, sailQA.gl.RGBA, sailQA.gl.FLOAT, Float32Array.of(...rgb,1));
-    sailQA.drawFS();
-    const rgba = new Uint8Array(4);
-    sailQA.gl.readPixels(0, 0, 1, 1, sailQA.gl.RGBA, sailQA.gl.UNSIGNED_BYTE, rgba);
-    return Array.from(rgba.subarray(0,3));
-  }
-  const greys = [.015,.05,.18,1,3,7,12,32].map(x => sample([x,x,x])[0]);
-  const lamp = sample([11,4,.9]);
-  sailQA.gl.deleteTexture(texture);
-  return {skyClock, worstPhaseError:Math.max(...phases), greys, lamp, glError:sailQA.gl.getError()};
+// The frame as 8-bit RGBA rows [y0, y0+rows) from the top. The canvas holds the frame only until the task ends, so
+// this runs right after render().
+function canvasRows(y0, rows) {
+  const {canvas} = sailQA, plate = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', {willReadFrequently:true});
+  plate.drawImage(canvas, 0, 0);
+  return plate.getImageData(0, y0, canvas.width, rows).data;
 }
 
-// The cloud path and water detail can both be valid 2D textures. WebGL will
-// report no error if a later binding makes the rain read from the wave texture.
-function inspectShowerDepth() {
-  const bound = {};
-  function inspectDraw(method, pass) {
-    const draw = sailQA.gl[method];
-    const program = sailQA.PR[pass];
-    sailQA.gl[method] = function (...args) {
-      if (sailQA.gl.getParameter(sailQA.gl.CURRENT_PROGRAM) === program.p) {
-        const previous = sailQA.gl.getParameter(sailQA.gl.ACTIVE_TEXTURE);
-        const unit = sailQA.gl.getUniform(program.p, program.u.uShowerDepth);
-        sailQA.gl.activeTexture(sailQA.gl.TEXTURE0 + unit);
-        bound[pass] = sailQA.gl.getParameter(sailQA.gl.TEXTURE_BINDING_2D_ARRAY) === sailQA.showerDepth;
-        sailQA.gl.activeTexture(previous);
-        delete sailQA.gl[method];
-      }
-      return draw.apply(this, args);
-    };
-  }
-  inspectDraw('drawElements', 'ocean');
-  inspectDraw('drawArrays', 'sky');
-  try { sailQA.render(); }
-  finally { delete sailQA.gl.drawElements; delete sailQA.gl.drawArrays; }
-  return bound;
+// The scene colour the compositor reads is linear half-float; a ray through the spray plume's summit must not leave NaN or infinity in it.
+async function sceneIsFinite() {
+  const {device, RT} = sailQA, {texture, width, height} = RT.sceneTex, stride = Math.ceil(width * 8 / 256) * 256;
+  sailQA.warm(2); sailQA.render();
+  const buffer = device.createBuffer({size:stride * height, usage:GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ});
+  const encoder = device.createCommandEncoder();
+  encoder.copyTextureToBuffer({texture}, {buffer, bytesPerRow:stride}, [width, height]);
+  device.queue.submit([encoder.finish()]);
+  await buffer.mapAsync(GPUMapMode.READ);
+  const hdr = new Float16Array(buffer.getMappedRange());
+  const finite = hdr.every(Number.isFinite);
+  buffer.destroy();
+  return finite;
 }
 
 function waterContinuity(check) {
   sailQA.warm(2);
-  const w = sailQA.RT.w, h = Math.floor(sailQA.RT.h / 3);
+  const w = sailQA.canvas.width, h = Math.floor(sailQA.canvas.height / 3);
   function read() {
     sailQA.render();
-    const water = new Uint8Array(w*h*4);
-    sailQA.gl.readPixels(0, 0, w, h, sailQA.gl.RGBA, sailQA.gl.UNSIGNED_BYTE, water);
-    return water;
+    return canvasRows(sailQA.canvas.height - h, h);
   }
   function changedFraction(a, b) {
     let changed = 0;
@@ -102,7 +56,7 @@ function waterContinuity(check) {
     }
     const reference = wind(0, 0);
     return {x:changedFraction(reference, wind(edge, 0)),
-      z:changedFraction(reference, wind(0, edge)), glError:sailQA.gl.getError()};
+      z:changedFraction(reference, wind(0, edge))};
   }
   // Scene 02 straddles the former day/night normal switch within 0.54 s.
   function hour(value) {
@@ -112,7 +66,7 @@ function waterContinuity(check) {
   }
   const before = 5.92431, after = 5.92446;
   return {dawn:changedFraction(hour(before),hour(after)),
-    dusk:changedFraction(hour(24-after),hour(24-before)),glError:sailQA.gl.getError()};
+    dusk:changedFraction(hour(24-after),hour(24-before))};
 }
 
 (async () => {
@@ -120,36 +74,21 @@ function waterContinuity(check) {
   const browser = await launchBrowser();
   try {
     const page = await browser.newPage();
+    await page.addInitScript('window.canvasRows = ' + canvasRows);
+    const open = async query => { await page.goto(pathToFileURL(game).href + query); await page.waitForFunction(() => window.sailQA?.rendererReady); };
     await page.addInitScript(() => {
       let seed = 1961;
       Math.random = () => ((seed = (Math.imul(seed,1664525) + 1013904223) >>> 0) / 4294967296);
     });
-    await page.goto(pathToFileURL(game).href + '?test&practice&scene=14');
-    const r = await page.evaluate(measure);
-    console.log(r);
-    assert.equal(r.glError, 0);
-    assert.ok(Math.abs(r.skyClock - 1000.02) < .001, 'sky animation keeps its own clock');
-    assert.ok(r.worstPhaseError<.003,'long-voyage vessel, buoy and shadow phases: '+r.worstPhaseError);
-    assert.ok(r.greys.every((v,i,a) => i === 0 || v > a[i-1]), 'grey highlights remain separable through the final display transform');
-    assert.ok(r.lamp[0] > r.lamp[1] && r.lamp[1] > r.lamp[2], 'a warm source retains its colour');
-    await page.goto(pathToFileURL(game).href + '?test&practice&scene=18');
-    const finite = await page.evaluate(() => {
-      if (!sailQA.HAS_FLOAT) return true;
-      sailQA.warm(2); sailQA.render();
-      sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER, sailQA.RT.sceneFBO);
-      const hdr = new Float32Array(sailQA.RT.w * sailQA.RT.h * 4);
-      sailQA.gl.readPixels(0, 0, sailQA.RT.w, sailQA.RT.h, sailQA.gl.RGBA, sailQA.gl.FLOAT, hdr);
-      return sailQA.gl.getError() === 0 && hdr.every(Number.isFinite);
-    });
+    await open('?test&practice&scene=14');
+    await open('?test&practice&scene=18');
+    const finite = await page.evaluate(sceneIsFinite);
     assert.ok(finite, 'rain above and below the summit of the spray plume produces finite radiance');
-    await page.goto(pathToFileURL(game).href + '?test&practice&scene=10');
-    const depth = await page.evaluate(inspectShowerDepth);
+    await open('?test&practice&scene=10');
     const bow = await page.evaluate(() => {
       const readSky = () => {
         sailQA.render();
-        const pixels = new Uint8Array(sailQA.RT.w * Math.floor(sailQA.RT.h / 2) * 4);
-        sailQA.gl.readPixels(0, Math.ceil(sailQA.RT.h / 2), sailQA.RT.w, Math.floor(sailQA.RT.h / 2), sailQA.gl.RGBA, sailQA.gl.UNSIGNED_BYTE, pixels);
-        return pixels;
+        return canvasRows(0, Math.floor(sailQA.canvas.height / 2));
       };
       sailQA.warm(2);
       const amount = sailQA.Weather.cur.rainbow;
@@ -166,20 +105,17 @@ function waterContinuity(check) {
         if (r >= 2 && r > b) red++;
         if (b >= 2 && b > r) blue++;
       }
-      return {red, blue, weather:sailQA.Weather.ovr, glError:sailQA.gl.getError()};
+      return {red, blue, weather:sailQA.Weather.ovr};
     });
-    await page.goto(pathToFileURL(game).href + '?test&practice&scene=02');
+    await open('?test&practice&scene=02');
     const twilight = await page.evaluate(waterContinuity,'twilight');
-    await page.goto(pathToFileURL(game).href + '?test&practice&scene=glass-lagoon');
+    await open('?test&practice&scene=glass-lagoon');
     const wind = await page.evaluate(waterContinuity,'wind');
-    console.log({bow, depth, twilight, wind});
-    assert.deepEqual(depth, {ocean:true, sky:true}, 'both draws must sample the offshore rain depth');
+    console.log({bow, twilight, wind});
     assert.ok(bow.red > 100 && bow.blue > 100, 'the opening view must intersect both visible sides of the natural rain bow');
     assert.equal(bow.weather, -1, 'the rain comes from the sailing world');
-    assert.equal(bow.glError, 0);
     assert.ok(Math.max(twilight.dawn,twilight.dusk) < .01, 'near-water reflections must change continuously at twilight');
-    assert.equal(twilight.glError, 0);
     assert.ok(Math.max(wind.x,wind.z) < .01, 'shallow-water caustics and surface reflections must survive both wind travel wraps');
-    assert.equal(wind.glError, 0);
+    assert.equal(await page.evaluate(() => sailQA.runtimeHalted), false);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode=1; });

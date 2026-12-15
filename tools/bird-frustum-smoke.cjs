@@ -33,8 +33,8 @@ const {launchBrowser} = require('./browser.cjs');
       sailQA.Cam.pos=eye;
       sailQA.Birds.list=[direct,edge,reflection,outside,back];
       let uploads=0;
-      const bufferSubData=sailQA.gl.bufferSubData;
-      sailQA.gl.bufferSubData=function(...args){uploads++;return bufferSubData.apply(this,args);};
+      const queue=sailQA.device.queue, writeBuffer=queue.writeBuffer;
+      queue.writeBuffer=function(...args){uploads++;return writeBuffer.apply(this,args);};
       try{
         const sameFrame=sailQA.S.simT;
         const counts=[];
@@ -51,8 +51,8 @@ const {launchBrowser} = require('./browser.cjs');
         build(reverse,sailQA.M4.mul(wide,sailQA.M4.mul(reverse,flip)));
         return {reflectionInDirect,reflectionInMirror,counts,visiblePositions,turnedZ,
           expectedX:[direct.p[0],edge.p[0],reflection.p[0]],repeatUploads,turnUploads,uploads,
-          sameSimulationTime:sailQA.S.simT===sameFrame,error:sailQA.gl.getError()};
-      }finally{sailQA.gl.bufferSubData=bufferSubData;}
+          sameSimulationTime:sailQA.S.simT===sameFrame};
+      }finally{queue.writeBuffer=writeBuffer;}
     });
     assert.equal(results.reflectionInDirect,false,'fixture must require the wider mirror view');
     assert.equal(results.reflectionInMirror,true);
@@ -69,7 +69,6 @@ const {launchBrowser} = require('./browser.cjs');
     assert.equal(results.turnUploads,6,'turning the camera rebuilds the visible subset');
     assert.equal(results.uploads,6,'no attribute uploads for an empty visible subset');
     assert.equal(results.sameSimulationTime,true);
-    assert.equal(results.error,0);
     assert.deepEqual(errors,[]);
     console.log('Bird mesh culling retained a viewport-edge bird and a reflected bird, refreshed on a same-tick turn, and skipped empty uploads.');
   }finally{await browser.close();}

@@ -56,6 +56,8 @@ export class MeshGeometry {
         return length ? scale3(sum,sign/length) : [0,sign,0];
       });
     }
+    // A mesh with explicit patch topology can write its own index order after the same normal accumulation.
+    if (this.writeIndexedGrid) return yield* this.writeIndexedGrid(P, N, C, mat, flip);
     for (let i = 0; i < ni - 1; i++) {
       yield;
       for (let j = 0; j < nj - 1; j++) {

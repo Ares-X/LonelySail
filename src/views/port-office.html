@@ -4,6 +4,7 @@
     <div class="office-heading"><div class="office-location"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-pin"/></svg><span id="office-place"></span></div>
       <h2 id="office-title">港务</h2>
     </div>
+    <button type="button" id="shore-open" hidden>上岸</button>
     <span class="office-purse"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-coin"/></svg><strong id="office-balance"></strong></span>
     <button type="button" class="panel-close" aria-label="回到船上"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-back"/></svg><span>回到船上</span></button>
   </header>
@@ -15,7 +16,7 @@
       <button type="button" data-office="fishhold" aria-label="鱼市收购" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-fish"/></svg><span class="station-name">鱼市</span><span class="station-full">鱼市收购</span></button>
     </div>
     <div class="office-stations" role="group" aria-label="整备"><h3>整备</h3>
-      <button type="button" data-office="tackle" aria-label="钓具与饵料" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-rod"/></svg><span class="station-name">钓具</span><span class="station-full">钓具与饵料</span></button>
+      <button type="button" data-office="tackle" aria-label="补给与钓具" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-rod"/></svg><span class="station-name">补给</span><span class="station-full">补给与钓具</span></button>
       <button type="button" data-office="shipyard" aria-label="船匠工坊" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-helm"/></svg><span class="station-name">船匠</span><span class="station-full">船匠工坊</span></button>
       <button type="button" data-office="finance" aria-label="港口钱庄" aria-controls="office-content"><svg class="office-icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#pi-coin"/></svg><span class="station-name">钱庄</span><span class="station-full">港口钱庄</span></button>
     </div>
@@ -28,4 +29,8 @@
     <div id="office-content"></div>
     <p id="office-status" role="status" aria-live="polite"></p>
   </main>
+</dialog>
+<dialog id="shore-visit" aria-labelledby="shore-location">
+  <header><strong id="shore-location" aria-live="polite"></strong><button id="shore-back" type="button">回船</button></header>
+  <nav id="shore-ways" aria-label="前往"></nav>
 </dialog>

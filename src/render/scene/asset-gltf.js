@@ -1,6 +1,7 @@
 import { readAssetFile } from '../../startup/cover-state.js';
 import {Matrix3,Vector3} from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {parseGLTF, disposeVoyageObject} from './gltf-resource.js';
+export {disposeVoyageObject} from './gltf-resource.js';
 
 const preparedModels=new Map();
 async function parseModel(url,signal) {
@@ -15,8 +16,11 @@ async function parseModel(url,signal) {
     if (!response.ok) throw Error('模型读取失败 ('+response.status+')');
     bytes=await response.arrayBuffer();
   }
-  return new GLTFLoader().parseAsync(bytes,'');
+  return parseGLTF(bytes);
 }
+
+// Models fetched and parsed ahead of their first user (the diagnostic panel shows how many are still waiting).
+export const preparedModelCount = () => preparedModels.size;
 
 export function prepareVoyageModels(urls) {
   for (const url of urls) preparedModels.set(url,parseModel(url));
@@ -35,27 +39,6 @@ export async function loadVoyageGLTF(url,signal) {
     throw signal.reason;
   }
   return asset;
-}
-
-export function disposeVoyageObject(group) {
-  const geometries=new Set(), materials=new Set(), textures=new Set(), images=new Set(), skeletons=new Set();
-  group.traverse(node=>{
-    if(node.geometry) geometries.add(node.geometry);
-    if(node.skeleton) skeletons.add(node.skeleton);
-    if(node.material) for(const material of Array.isArray(node.material)?node.material:[node.material])
-      materials.add(material);
-  });
-  for(const skeleton of skeletons) skeleton.dispose();
-  for(const geometry of geometries) geometry.dispose();
-  for(const material of materials) {
-    for(const value of Object.values(material)) if(value?.isTexture) textures.add(value);
-    material.dispose();
-  }
-  for(const texture of textures) {
-    if(texture.image?.close) images.add(texture.image);
-    texture.dispose();
-  }
-  for(const image of images) image.close();
 }
 
 // Pack static glTF geometry for props that use the voyage hull shader.

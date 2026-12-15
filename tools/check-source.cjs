@@ -11,7 +11,7 @@ function checkHTML(html, filename) {
   const scripts = Array.from(html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi));
   assert.ok(scripts.length, '游戏缺少启动脚本');
   for (const [, attributes, source] of scripts) {
-    if (/\btype=["']application\/ld\+json["']/i.test(attributes)) JSON.parse(source);
+    if (/\btype=["']application\/(ld\+)?json["']/i.test(attributes)) JSON.parse(source || 'null');
     else new Script(source, {filename});
   }
 }

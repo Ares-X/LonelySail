@@ -3,47 +3,61 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 
 // These two review tools also exercise the game without producing a gallery.
 const reviews = new Set(['capture-scene-review.cjs', 'light-cycle-review.cjs']);
 const args = process.argv.slice(2);
 const changedOnly = args.includes('--changed');
-const filters = args.filter(arg => !arg.startsWith('--'));
+const requested = args.filter(arg => !arg.startsWith('--'));
+const filters = requested.flatMap(arg => arg.split(/[\s,]+/).filter(Boolean));
+const matches = name => !filters.length || filters.some(filter => name.includes(filter));
 const root = path.join(__dirname, '..');
 const deadline = Date.now() + 10 * 60 * 1000;
 
 // Committed, uncommitted and new files since this branch left release/next.
 function changedFiles() {
   const git = (...command) => execFileSync('git', command, {cwd:root, encoding:'utf8'});
-  const base = git('merge-base', 'origin/release/next', 'HEAD').trim();
-  return (git('diff', '--name-only', '--no-renames', '-z', base) +
+  const base = (process.env.SMOKE_BASE || git('merge-base', 'origin/release/next', 'HEAD')).trim();
+  const files = (git('diff', '--name-only', '--no-renames', '-z', base) +
     git('ls-files', '--others', '--exclude-standard', '-z')).split('\0').filter(Boolean);
+  if (!files.includes('package.json')) return files;
+  const before = git('show', base + ':package.json');
+  const after = fs.readFileSync(path.join(root, 'package.json'), 'utf8');
+  return require('./smoke-selection.cjs').changedCheckPaths(files, before, after);
+}
+
+const available = !changedOnly || requested.length ? fs.readdirSync(__dirname)
+  .filter(name => name !== 'run-all-smoke.cjs' && (/-(smoke|check)\.cjs$/.test(name) || reviews.has(name))) : [];
+const unknown = filters.filter(filter => !available.some(name => name.includes(filter)));
+if (requested.length && (!filters.length || unknown.length)) {
+  console.error(unknown.length ? '未知的检查筛选名称：' + unknown.join('、') : '检查筛选项不能为空。');
+  process.exit(2);
 }
 
 let runs;
 if (changedOnly) {
-  const {run, skipped} = require('./smoke-selection.cjs').pickSmokes(changedFiles());
-  runs = run.map(({name, group}) => ({name:name + '-smoke.cjs', group}))
-    .filter(({name}) => fs.existsSync(path.join(__dirname, name)));
-  if (skipped.length) console.log(`其余留给合入后的 CI：${skipped.join('、')}`);
-  if (!runs.length) {
-    console.log('这些改动没有对应的浏览器冒烟。');
-    process.exit(0);
+  const {run, skipped} = require('./smoke-selection.cjs').pickSmokes(changedFiles(), matches);
+  runs = run.map(({name, group}) => ({name:name + '-smoke.cjs', group}));
+  for (const {name} of runs) {
+    if (!fs.existsSync(path.join(__dirname, name))) throw Error('Missing selected smoke script: ' + name);
   }
-  if (args.includes('--list')) {
-    for (const {name, group} of runs) console.log(group ? `${name}（${group}）` : name);
+  if (skipped.length) console.log(`其余用例需另跑；正式发布矩阵会运行其中已登记的用例：${skipped.join('、')}`);
+  if (!runs.length) {
+    console.log(filters.length ? '未运行：指定的冒烟不适用于这些改动。' : '这些改动没有对应的浏览器冒烟。');
     process.exit(0);
   }
 } else {
-  runs = fs.readdirSync(__dirname)
-    .filter(name => name !== 'run-all-smoke.cjs' && (/-(smoke|check)\.cjs$/.test(name) || reviews.has(name)))
-    .filter(name => !filters.length || filters.some(word => name.includes(word)))
-    .sort().map(name => ({name}));
+  runs = available.filter(matches).sort().map(name => ({name}));
   if (!runs.length) {
     console.error('没有匹配的检查。');
     process.exit(2);
   }
+}
+
+if (args.includes('--list')) {
+  for (const {name, group} of runs) console.log(group ? `${name}（${group}）` : name);
+  process.exit(0);
 }
 
 if (!process.env.PLAYWRIGHT_PATH) {
@@ -62,39 +76,56 @@ if (!Number.isSafeInteger(timeout) || timeout <= 0) {
 }
 
 const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lonely-sail-smoke-'));
-let failures = 0;
-// The browser runs hold the GPU lock for at most ten minutes in all.
-const gpu = changedOnly ? require('./gpu-lock.cjs').acquireGpuLock('smoke:changed ' + path.basename(root)) : null;
-if (changedOnly) execFileSync(process.execPath, [path.join(__dirname, 'build-game.cjs')], {cwd:root, stdio:'inherit'});
-console.log(`运行 ${runs.length} 项本地检查。`);
-for (const {name, group} of runs) {
-  if (gpu) gpu.touch();
+// Wiki only needs its own build and a DOM/media browser, never the game or GPU lock. The few smokes picked for a
+// change run side by side under one hold of the lock, as release:verify runs its matrix; `npm test` runs one at a time.
+let gpu = null;
+if (changedOnly && runs.some(({name}) => name !== 'wiki-smoke.cjs')) {
+  gpu = require('./gpu-lock.cjs').acquireGpuLock('smoke:changed ' + path.basename(root));
+  execFileSync(process.execPath, [path.join(__dirname, 'build-game.cjs')], {cwd:root, stdio:'inherit'});
+}
+const heartbeat = gpu && setInterval(gpu.touch, 60000);
+
+function runSmoke({name, group}) {
   const args = [path.join(__dirname, name)];
   if (reviews.has(name)) args.push('--check');
-  const log = path.join(logDir, name + '.log');
+  const label = group ? `${name} ${group}` : name;
+  const log = path.join(logDir, [name, group].filter(Boolean).join('.') + '.log');
   const fd = fs.openSync(log, 'w');
   const started = Date.now();
-  process.stdout.write((group ? `${name} ${group}` : name).padEnd(38));
-  let result;
-  try {
-    // spawnSync waits for exit even after its timeout. A child may ignore SIGTERM.
-    result = spawnSync(process.execPath, args, { timeout: gpu ? Math.max(1000, Math.min(timeout, deadline - Date.now())) : timeout, killSignal:'SIGKILL', stdio: ['ignore', fd, fd],
-      env: group ? {...process.env, SMOKE_GROUP:group} : process.env });
-  } finally {
-    fs.closeSync(fd);
-  }
-  const seconds = ((Date.now() - started) / 1000).toFixed(1);
-  if (result.status === 0 && !result.error) {
-    console.log(`通过（${seconds} 秒）`);
-    fs.unlinkSync(log);
-    continue;
-  }
-  failures++;
-  const reason = result.error?.message || result.signal || `退出码 ${result.status}`;
-  console.error(`失败（${seconds} 秒，${reason}）\n${log}`);
-  console.error(fs.readFileSync(log, 'utf8').trimEnd().split('\n').slice(-25).join('\n'));
+  const limit = gpu ? Math.max(1000, Math.min(timeout, deadline - started)) : timeout;
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, args, {stdio:['ignore', fd, fd], env: group ? {...process.env, SMOKE_GROUP:group} : process.env});
+    // A child may ignore SIGTERM.
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, limit);
+    child.on('close', (code, signal) => {
+      clearTimeout(timer);
+      fs.closeSync(fd);
+      const seconds = ((Date.now() - started) / 1000).toFixed(1);
+      if (code === 0) {
+        console.log(`${label.padEnd(38)}通过（${seconds} 秒）`);
+        fs.unlinkSync(log);
+        return resolve(true);
+      }
+      const reason = timedOut ? 'ETIMEDOUT' : signal || `退出码 ${code}`;
+      console.log(`${label.padEnd(38)}失败（${seconds} 秒）`);
+      console.error(`${label} 失败（${seconds} 秒，${reason}）\n${log}`);
+      console.error(fs.readFileSync(log, 'utf8').trimEnd().split('\n').slice(-25).join('\n'));
+      resolve(false);
+    });
+  });
 }
 
-if (failures === 0) fs.rmdirSync(logDir);
-console.log(`通过 ${runs.length - failures} 项，失败 ${failures} 项。`);
-process.exitCode = failures ? 1 : 0;
+(async () => {
+  console.log(`运行 ${runs.length} 项本地检查。`);
+  const queue = [...runs], results = [];
+  await Promise.all(Array.from({length:changedOnly ? runs.length : 1}, async () => {
+    for (let run; (run = queue.shift());) results.push(await runSmoke(run));
+  }));
+  if (heartbeat) clearInterval(heartbeat);
+  gpu?.release();
+  const failures = results.filter(passed => !passed).length;
+  if (failures === 0) fs.rmdirSync(logDir);
+  console.log(`通过 ${runs.length - failures} 项，失败 ${failures} 项。`);
+  process.exitCode = failures ? 1 : 0;
+})();

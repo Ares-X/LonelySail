@@ -6,9 +6,8 @@ import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { byId, officeIcon, toast } from '../ui/dom.js';
-import { gl } from '../render/context.js';
 import { M4, angWrap, clamp, lerp, bearingDeg } from '../core/math.js';
-import { setU } from '../render/webgl.js';
+import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
@@ -25,12 +24,16 @@ import { Freight, renderWaveDifficulty } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { FogVoyage } from './fog-voyage.js';
 import { MailboatRenderer } from '../render/passes/mailboat.js';
+import { StoryEvents } from '../story/events.js';
 
+// The cape run turns in the bay off the keeper's berth, on the home side.
+const capeBerth=HARBOURS.find(port=>port.id==='cape');
+const fromCape=(x,z)=>[capeBerth.x-DEPARTURE.x+x,capeBerth.z-DEPARTURE.z+z];
 const MailRelay = {
   ...mailRelayBook,
   lines:{
-    sound:{name:'岬南班',start:[-153,-35],end:[-337,-76],turn:24,speed:1.65,pay:48,
-      stops:['近灯折返点','西滩折返点'],letters:[
+    sound:{name:'岬南班',start:fromCape(294,-91),end:fromCape(110,-50),turn:24,speed:1.65,pay:48,
+      stops:['西滩折返点','近灯折返点'],letters:[
         ['cape','栈桥木匠','帆骨纸样','木匠把纸样压在船板上，用炭笔圈住要削薄的一截。'],
         ['home','禾婆婆','灯岬家书','禾婆婆把信念给饭馆的人听，末尾的两行留到回家再读。']]},
     mirror:{name:'镜海班',start:[-1550,805],end:[-1920,1010],turn:39,speed:2.05,pay:145,
@@ -173,12 +176,16 @@ const MailRelay = {
       }
       throw Error('这一步需要再看一眼班表。');
     });
-    if (key==='exchange') this.handAt={id:j.id,time:S.simT};
+    if (key==='exchange') {this.handAt={id:j.id,time:S.simT}; StoryEvents.emit('mailbag',j.line);}
     if (['exchange','cancel','deliver','resume'].includes(key) && /^(mail-relay-|relay-pickup$)/.test(Chart.target?.id||'')) {
       if (PassagePilot.target) PassagePilot.stop();
       Chart.select(null);Chart.updateRoute();
     }
     return result;
+  },
+  dueAt(port) {
+    const j=this.live;
+    return j?.phase==='back' && this.letter(j)[0]===port.id;
   },
   office(root,port) {
     if (!this.open(Ledger.state) || Ledger.state.offshoreMail.active) return;
@@ -209,7 +216,7 @@ const MailRelay = {
       }
       if (port) button('cancel','交回柜台');
     } else {
-      words.textContent=(b?.last?b.last.reply+' ':'蓝篷邮船又挂起了带红角的帆。')+'柜台收外发袋，途中换回袋，再送到信上写的港。';
+      words.textContent=(b?.last?b.last.reply+' ':'蓝篷邮船又挂起了带红角的帆。')+'邮栈有信托你带走。与班船并舷时换取回袋，再送往信封上写的港口。';
       for (const [line,l] of Object.entries(this.lines)) {
         const [dest,who]=l.letters[(b?.done?.[line]||0)%l.letters.length];
         const berth=HARBOURS.find(p=>p.id===dest);
@@ -273,7 +280,7 @@ const MailRelay = {
     const at=near.map((v,i)=>lerp(v,far[i],u));
     at[1]+=4*u*(1-u)*1.6;
     setU(P,'uModel',M4.trs(at,hull.heading+u*1.3,.25*Math.sin(Math.PI*u),0));
-    gl.bindVertexArray(this.bag.vao);gl.drawArrays(gl.TRIANGLES,0,this.bag.count);
+    draw(P,this.bag,State.opaque);
     return lamp;
   }
 };

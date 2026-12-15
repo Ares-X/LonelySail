@@ -1,0 +1,94 @@
+{
+  "bedrock-albedo.jpg": {
+    "sha256": "bcdc0f646f85e4e6539ed0e848772f33b164eddcd280a90b77cbbdf1a502a2b7",
+    "path": "assets/coast/bedrock-albedo.jpg"
+  },
+  "moss-albedo.jpg": {
+    "sha256": "52206a8c71b7666a8cb8911ae0b3894a45e17463ad85185e15068ccc8c1d62fb",
+    "path": "assets/coast/moss-albedo.jpg"
+  },
+  "coiled-rope.glb": {
+    "sha256": "1cf4d52d087c3094d2244700871f2400e11141bc6a4393c0472734824b2e8e86",
+    "path": "assets/harbour/coiled-rope.glb"
+  },
+  "delivery-crate.glb": {
+    "sha256": "92277c877f9a1564f2525ae6e36840ec28b478cea7974aaa70b20f96d5e283a8",
+    "path": "assets/harbour/delivery-crate.glb"
+  },
+  "oak-barrel.glb": {
+    "sha256": "28baeb9793f1e9ebeb0dccb4b7ca47809c62f5be11bb5fe386d9176c352f16cb",
+    "path": "assets/harbour/oak-barrel.glb"
+  },
+  "old-oak-bucket.glb": {
+    "sha256": "f974e115c1deaa8229c9f14e59a5f7b28da8045bcc6cdef701abcf88c576c8c6",
+    "path": "assets/harbour/old-oak-bucket.glb"
+  },
+  "awning_cloth_a.glb": {
+    "sha256": "b1c538c7b61f4a018417439263063b88f61c5702154c21875425e46c8a8c4635",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/attachments/awning_cloth_a.glb"
+  },
+  "barrel_a.glb": {
+    "sha256": "6366ca07a0d679b24acf7887c5bb60f0539dab6890c26951a5bcea5d3cc4ecab",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/props/barrel_a.glb"
+  },
+  "crane_quay_a.glb": {
+    "sha256": "94a3ddf1bf918d0b91f88c01d4da3b5e440686d1e5e78975c295b5f39fb923b5",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/props/crane_quay_a.glb"
+  },
+  "crate_a.glb": {
+    "sha256": "de52a481207c17f8729588e2f74ea2e28692d9e004df33e0e89daeef305346ad",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/props/crate_a.glb"
+  },
+  "creels_a.glb": {
+    "sha256": "7a7fcda48fa7207e73efff8b5a20fbd58c23adda8cf517e7947ad46a87a61438",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/props/creels_a.glb"
+  },
+  "dock_boat_row_a.glb": {
+    "sha256": "7c11781c0691d1322d07738283a58149c64237046c7206336416db058c8c624b",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/ground/dock_boat_row_a.glb"
+  },
+  "dock_span_a.glb": {
+    "sha256": "4aaf7cc2869c2c2ced08756f78e78a32d80101083882ad5cec4b667e0e358cb9",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/ground/dock_span_a.glb"
+  },
+  "net_heap_a.glb": {
+    "sha256": "4dfc2961123eaa57c29564a9d70e6e792a44eab2cada99432baddbe23a48eb68",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/props/net_heap_a.glb"
+  },
+  "net_rack_a.glb": {
+    "sha256": "a198d5d2fd4c47832aee919b1b89d1fbc3e02d4a33d1ff8fa71e12e7d0fee815",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/props/net_rack_a.glb"
+  },
+  "rope_coil_a.glb": {
+    "sha256": "652b927d7a8c6832d74e10369a6e6e3795717453b0a87da5cfd2b3452191d4e6",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/props/rope_coil_a.glb"
+  },
+  "shopfront_bay_a.glb": {
+    "sha256": "051badb53b54c3c929cb9b9801a22cb6125b16950ccc6d7f6833576c6f2e3c90",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/houses/shopfront_bay_a.glb"
+  },
+  "sign_trade_fish_a.glb": {
+    "sha256": "aaa24cca675806db24658f2ef9e1ee4d6f7cebfd28a91d0142119be7f2ac081f",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/attachments/sign_trade_fish_a.glb"
+  },
+  "stall_goods_fish_a.glb": {
+    "sha256": "1bedab26bf1d8927f204c620aabbaa9d3be281012b8e89d47ac18772ef18149e",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/props/stall_goods_fish_a.glb"
+  },
+  "wall_lantern_a.glb": {
+    "sha256": "88ae6baac617201ed5f026fa1ea8270371e116b0f525f5f58b220be001c75095",
+    "origin": "https://raw.githubusercontent.com/iamnbutler/world-kit/faab4cb65c8bc8b1ec8bf433990687529bd4990f/export/attachments/wall_lantern_a.glb"
+  },
+  "wood-diff.jpg": {
+    "sha256": "94833feda44e025a9139f7b5723ea84e4f0258d3b54939a79e1013c133085e29",
+    "path": "assets/harbour/wood-diff.jpg"
+  },
+  "wood-nor_gl.jpg": {
+    "sha256": "8d38f02f121c0e58eaedc19cd668faea21381ae3ff4d5332cd90de75e6683393",
+    "path": "assets/harbour/wood-nor_gl.jpg"
+  },
+  "wood-rough.jpg": {
+    "sha256": "b80c45969d8299ca5f21de969f0269138a5e3e78e51fc911af809683d99c5bc9",
+    "path": "assets/harbour/wood-rough.jpg"
+  }
+}

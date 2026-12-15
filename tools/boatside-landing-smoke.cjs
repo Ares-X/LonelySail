@@ -81,9 +81,9 @@ async function main(){
     assert.deepEqual(await count(page,giant.name),{guide:before.guide+1,hold:before.hold},'巨鱼只在水里完成称量');
     const markings=await page.evaluate(()=>{
       sailQA.render();
-      const shader=sailQA.FishingVisual.shader, seed=sailQA.Fishing.catchFish.visualSeed;
+      const seed=sailQA.Fishing.catchFish.visualSeed, {block,at,layout}=sailQA.PR.tackle.u.uMarking[0];
       return {seed,expected:Array.from(new Float32Array(sailQA.FishingVisual.skinMarking(seed))),
-        actual:Array.from(sailQA.gl.getUniform(shader.p,shader.u.uMarking))};
+        actual:Array.from(block.f32.subarray(at,at+layout.count))};
     });
     assert.ok(Number.isInteger(markings.seed));
     assert.deepEqual(markings.actual,markings.expected,'船舷称量时，鱼皮着色器使用这尾鱼的纹样');
@@ -91,8 +91,8 @@ async function main(){
     assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'ready');
     const released=await page.evaluate(()=>{
       sailQA.render();
-      const fish=sailQA.FishingVisual.freeSwimmer(), shader=sailQA.FishingVisual.shader;
-      return {seed:fish?.visualSeed,actual:Array.from(sailQA.gl.getUniform(shader.p,shader.u.uMarking))};
+      const fish=sailQA.FishingVisual.freeSwimmer(), {block,at,layout}=sailQA.PR.tackle.u.uMarking[0];
+      return {seed:fish?.visualSeed,actual:Array.from(block.f32.subarray(at,at+layout.count))};
     });
     assert.equal(released.seed,markings.seed);
     assert.deepEqual(released.actual,markings.actual,'游离船舷的鱼仍显示同一组花纹');
@@ -120,7 +120,7 @@ async function main(){
     assert.deepEqual(await count(phone,next.name),existing);
     assert.ok(await phone.evaluate(()=>sailQA.Fishing.phase==='ready' && sailQA.Fishing.rail===null && !sailQA.Fishing.canLand));
     assert.equal(await phone.locator('#fish-land').isVisible(),false);
-    assert.ok(await phone.evaluate(()=>sailQA.gl.getError()===0)); assert.deepEqual(errors,[]);
+    assert.equal(await phone.evaluate(()=>sailQA.runtimeHalted),false); assert.deepEqual(errors,[]);
     console.log(JSON.stringify({giant:giant.kg,small:small.kg,stages:ended.stages,runRange:first.runRange,
       payout:first.runPayout,pull:first.runPull,roll:first.turnRoll,smallStages:net.stages}));
   } finally {await browser.close();}

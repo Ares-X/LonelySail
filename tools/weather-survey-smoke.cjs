@@ -109,6 +109,7 @@ async function report() {
       sailQA.WeatherSurvey.active.reading.z)),true);
     assert.ok(await action(page,'deliver').isDisabled());
     await assert.rejects(page.evaluate(()=>sailQA.WeatherSurvey.observe('south-station')),/已经记下/);
+    assert.equal(await page.locator('#office-tabs [data-office=weather-survey]').getAttribute('data-due'),null,'Away from the home port the survey desk is not marked');
 
     // A fresh tab can take over the same record, invalidating the previous watch.
     const contender=await context.newPage();
@@ -124,6 +125,7 @@ async function report() {
     await contender.keyboard.press('Escape');
     await stationFixture(contender,'cape');
     await office(contender);
+    assert.equal(await contender.locator('#office-tabs [data-office=weather-survey]').getAttribute('data-due'),'','The home port marks the survey desk once the book can be handed in');
     const openVoyage=await contender.evaluate(()=>sailQA.SaveArchive.snapshot());
     await action(contender,'deliver').tap();
     await contender.waitForFunction(()=>sailQA.Ledger.state.weatherSurvey.receipt?.id);

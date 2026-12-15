@@ -1,5 +1,6 @@
+import { shores } from './port-shores.js';
 import { Globe, HARBOURS, homeBayBerth, moonGateSight } from './geography.js';
-import { gl } from '../render/context.js';
+import { makeTexture, writeTexture } from '../render/gpu.js';
 import { M4, TAU, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { coastMaterial, farPierLens, pearlFinish, shoreCanvas } from '../shaders/vessels.js';
 import { pearlDeckMaterial, vesselMaterial } from '../vessels/materials.js';
@@ -7,7 +8,7 @@ import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
 import { Waves } from './waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { fbmJ, vnJ } from './weather.js';
-import { Islands, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
+import { Islands, WoodlandMesh, addIslandScrub, finishScenery, islHeightJ, islShapeJ } from './coastlines.js';
 
 /* ---------------- Whale & lighthouse geometry ---------------- */
 function buildWhale() {
@@ -129,13 +130,21 @@ function harbourModel(x,z,floating,out=M4.ident()){
 const homeBayPier={x:46,z:-20,halfWidth:25,halfLength:1.55,gangway:0,
   fenders:[{x:0,z:0,width:25,length:1.55}]};
 const collisionPiers=[...HARBOURS,homeBayBerth];
+// The fixed bridge meets the moving lighter at its south end. Keep its
+// fender independent of the lighter mesh and of the harbour sound sources.
+const bridge=shores.home.walks[0];
+const [startX,,startZ]=bridge.points[0], endZ=bridge.points.at(-1)[2];
+const bridgePier={...shores.home.origin};
+const bridgeWork={x:startX,z:(startZ+endZ)/2,halfWidth:bridge.width/2,halfLength:(startZ-endZ)/2,gangway:0,
+  fenders:[{x:0,z:0,width:bridge.width/2,length:(startZ-endZ)/2}]};
+const contactPiers=[...collisionPiers,bridgePier];
 
 // Test the oriented waterline against each fender face. Chart soundings use
 // point probes here as well, so the pilot leaves the same structures clear.
 function harbourContact(wx,wz,sinH,cosH,halfLength,halfBeam){
   const reach=halfLength+halfBeam;
-  for(const port of collisionPiers){
-    const work=port===homeBayBerth?homeBayPier:harbourWorks[port.id];
+  for(const port of contactPiers){
+    const work=port===bridgePier?bridgeWork:port===homeBayBerth?homeBayPier:harbourWorks[port.id];
     const x=Globe.dx(wx-port.x)-work.x,z=wz-port.z-work.z;
     if(Math.abs(z)>work.halfLength+reach || x>work.halfWidth+reach || x < -Math.max(work.halfWidth,work.gangway)-reach) continue;
     for(const box of work.fenders){
@@ -466,7 +475,7 @@ function buildHarbourWorks(id) {
 }
 
 function buildCapeScenery(island) {
-  const basalt=island.kind==='needles', builder=new MeshBuilder();
+  const basalt=island.kind==='needles', builder=new WoodlandMesh();
   if (!basalt) {
     finishScenery(addIslandScrub(builder,island));
     addCapeRockfall(builder,island);
@@ -963,7 +972,7 @@ function* buildDagonTablet(I,detailed) {
 }
 
 function buildCoastalPines(I) {
-  const B=new MeshBuilder(), r=mulberry32(6831), bark=[.112,.085,.062];
+  const B=new WoodlandMesh(), r=mulberry32(6831), bark=[.112,.085,.062];
   // Two-metre cells store the actual shore and crown elevations for mist lighting.
   const size=PINE_HEIGHT_WIDTH/2, heights=new Uint8Array(size*size*2);
   for(let z=0;z<size;z++) for(let x=0;x<size;x++){
@@ -1000,6 +1009,7 @@ function buildCoastalPines(I) {
       if(y<1.45) continue;
       const h=(4.7+5.8*r()**1.6)*scale, lean=h*(.27+.25*r()), kink=(r()-.5)*h*.24;
       const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
+      B.crowns.push(tip[0],tip[1],tip[2],h*.43);
       B.cyl([x,y,z],fork,.039*h,.027*h,6,bark,7); B.cyl(fork,tip,.028*h,.008*h,5,bark,7);
       const phase=r()*TAU;
       for(let tier=0;tier<5;tier++){
@@ -1060,13 +1070,8 @@ function buildCoastalPines(I) {
       }
     }
   }
-  I.mistHeights=gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D,I.mistHeights);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,size,size,0,gl.RG,gl.UNSIGNED_BYTE,heights);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  I.mistHeights=makeTexture({label:'松林雾高度',size:[size,size],format:'rg8unorm'});
+  writeTexture(I.mistHeights,heights,[size,size]);
   return B.build();
 }
 

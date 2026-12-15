@@ -1,34 +1,21 @@
 import { TAU, lerp, mix3, scale3, smooth } from '../core/math.js';
 import { pearlDeckMaterial, vesselMaterial } from './materials.js';
+import { hullData } from './hull-data.js';
 
-const waistStations=[-6.55,-3.8,7.4,10.0];
-const HULL = {
-  len: 7, hb(z, sternTaper) { const t = z / 3.5; return z > 0 ? 1.12 * Math.pow(Math.max(1 - t * t, 0), 0.62) : 1.12 * Math.sqrt(Math.max(1 - sternTaper * t * t, 0)); },
-  deck(z) { const t = z / 3.5; return 0.62 + 0.36 * Math.pow(Math.max(t, 0), 2) + 0.08 * Math.pow(Math.max(-t, 0), 2); },
-  keel(z) { return -0.62 * (1 - Math.pow(Math.abs(z) / 3.62, 3)) - 0.02; },
-};
+// Attach points share one shape: a position in the hull frame and, where a crewman faces somewhere, a yaw.
 // Standing and seated eye heights are added above the same navigable deck point.
 function deckStation(x,y,z,yaw=0) {
-  return {foot:[x,y,z],yaw};
+  return {at:[x,y,z],yaw};
 }
-function fleetHalfBeam(ship, z) {
-  return HULL.hb(z * 7 / ship.length, ship.sternTaper) * ship.beam / 2.24;
+// The angler stands at a fraction of the length and holds the rod outboard of the starboard rail.
+function fishingHand(ship,station,handHeight,yaw) {
+  const z=station*ship.length, hull=hullData(ship);
+  return {at:[ship.hullOffset+hull.halfBeam(z)+.49,hull.deck(z)+handHeight,z],yaw};
 }
-function fleetDeck(ship, z) {
-  const deck=HULL.deck(z * 7 / ship.length) * ship.depth;
-  // The frigate's enclosed lower deck needs headroom through the waist.
-  // The offsets run fair into the original stem and quarter-gallery landings.
-  return ship.waistRise ? deck+ship.waistRise*smooth(waistStations[0],waistStations[1],z)*(1-smooth(waistStations[2],waistStations[3],z)) : deck;
-}
-function fleetHullSection(ship, centerX, z, s, side, relief) {
-  const keel = HULL.keel(z * 7 / ship.length) * ship.depth;
-  const x = fleetHalfBeam(ship, z) * Math.pow(Math.sin(s * Math.PI / 2), .6);
-  const y = lerp(keel, fleetDeck(ship, z), Math.pow(1 - Math.cos(s * Math.PI / 2), .85));
-  return [centerX + side * (x + relief), y, z];
-}
-function addFleetHull(B, ship, centerX, palette, battery) {
+function addFleetHull(B, ship, centerX, palette, battery, deckTarget = B) {
   const stations = 44, stern = -ship.length / 2, fishing = ship.id === 'sloop';
-  const section = (z,s,side,relief=0) => fleetHullSection(ship,centerX,z,s,side,relief);
+  const hull = hullData(ship), cockpit = hull.cockpit;
+  const section = (z,s,side,relief=0) => hull.section(centerX,z,s,side,relief);
   const stationsZ=Array.from({length:stations+1},(_,i)=>stern+ship.length*i/stations);
   const solidRuns=[];
   if(battery){
@@ -196,17 +183,16 @@ function addFleetHull(B, ship, centerX, palette, battery) {
     for(let j=0;j<levels.length-1;j++) B.quad(section(stern,levels[j],1),section(stern,levels[j],-1),
       section(stern,levels[j+1],-1),section(stern,levels[j+1],1),palette.bottom,endWood);
   }
-  const deckPoint=(z,f)=>[centerX+f*fleetHalfBeam(ship,z)*.985,fleetDeck(ship,z)-.015,z];
+  const deckPoint=(z,f)=>[centerX+f*hull.halfBeam(z)*.985,hull.deckSurface(z),z];
   const deckMaterial=ship.id==='junk' ? vesselMaterial.washDeck : 15;
-  const cockpitStart=-3.30, cockpitEnd=-.44;
   // Cut the deck around the after cockpit at the actual end beams.
   const cuts=Array.from({length:stations+1},(_,i)=>stern+ship.length*i/stations);
-  if(fishing) cuts.push(cockpitStart,cockpitEnd);
+  if(cockpit) cuts.push(cockpit.from,cockpit.to);
   cuts.sort((a,b)=>a-b);
   for(let i=0;i<cuts.length-1;i++){
-    const z0=cuts[i],z1=cuts[i+1], open=fishing && z0>=cockpitStart && z1<=cockpitEnd;
+    const z0=cuts[i],z1=cuts[i+1], open=cockpit && z0>=cockpit.from && z1<=cockpit.to;
     if(tarred){
-      B.quad(deckPoint(z0,1),deckPoint(z0,-1),deckPoint(z1,-1),deckPoint(z1,1),palette.deck,pearlDeckMaterial);
+      deckTarget.quad(deckPoint(z0,1),deckPoint(z0,-1),deckPoint(z1,-1),deckPoint(z1,1),palette.deck,pearlDeckMaterial);
       continue;
     }
     for(let p=0;p<10;p++){
@@ -215,37 +201,37 @@ function addFleetHull(B, ship, centerX, palette, battery) {
       const board=Math.floor((i+p*3+8)/16);
       const sap=.49+.27*Math.sin(2.83*p+5.07*board)+.18*Math.sin(1.32*p-2.17*board);
       const wood=mix3(palette.deckAlt,palette.deck,sap);
-      B.quad(deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z1,a+seam),deckPoint(z1,b),wood,deckMaterial);
-      if(seam) B.quad(deckPoint(z0,a+seam),deckPoint(z0,a),deckPoint(z1,a),deckPoint(z1,a+seam),stain,0);
+      deckTarget.quad(deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z1,a+seam),deckPoint(z1,b),wood,deckMaterial);
+      if(seam) deckTarget.quad(deckPoint(z0,a+seam),deckPoint(z0,a),deckPoint(z1,a),deckPoint(z1,a+seam),stain,0);
       if((i+p*3)%16===8){
         const joint=[deckPoint(z0,b),deckPoint(z0,a+seam),deckPoint(z0+.011,a+seam),deckPoint(z0+.011,b)];
         for(const point of joint)point[1]+=.002;
-        B.quad(...joint,stain,0);
+        deckTarget.quad(...joint,stain,0);
         // Flush oak plugs hold the board on either side of its butt joint.
         // Leave enough timber around each hole where boards narrow at the bow.
-        if(fishing && fleetHalfBeam(ship,z0)>.53){
+        if(cockpit && hull.halfBeam(z0)>.53){
           for(const [dz,f] of [[-.035,.32],[.045,.69]]){
             const center=deckPoint(z0+dz,lerp(a,b,f));
             const face=[center[0],center[1]+.0026,center[2]];
-            B.cyl(center,face,.009,.009,8,scale3(wood,.72),5,true);
+            deckTarget.cyl(center,face,.009,.009,8,scale3(wood,.72),5,true);
           }
         }
       }
     }
     if(!open)continue;
-    const sole=(z,f)=>[deckPoint(z,f)[0],.503+.009*(z+2.5)**2,z];
+    const sole=(z,f)=>[deckPoint(z,f)[0],cockpit.sole(z),z];
     for(const side of [-1,1]){
       const edge=.80*side;
-      B.quad(deckPoint(z0,edge),deckPoint(z1,edge),sole(z1,edge),sole(z0,edge),scale3(palette.side,.76),15);
+      deckTarget.quad(deckPoint(z0,edge),deckPoint(z1,edge),sole(z1,edge),sole(z0,edge),scale3(palette.side,.76),15);
     }
     for(let j=0;j<8;j++){
       const a=-.8+j*.2,b=a+.2;
       const wood=scale3(mix3(palette.deckAlt,palette.deck,.50+.38*Math.sin(2.72*j+.58)),.81);
-      B.quad(sole(z0,b),sole(z0,a+.008),sole(z1,a+.008),sole(z1,b),wood,15);
-      B.quad(sole(z0,a+.008),sole(z0,a),sole(z1,a),sole(z1,a+.008),stain,0);
+      deckTarget.quad(sole(z0,b),sole(z0,a+.008),sole(z1,a+.008),sole(z1,b),wood,15);
+      deckTarget.quad(sole(z0,a+.008),sole(z0,a),sole(z1,a),sole(z1,a+.008),stain,0);
     }
-    for(const z of [z0,z1]) if(z===cockpitStart || z===cockpitEnd)
-      B.quad(deckPoint(z,-.8),deckPoint(z,.8),sole(z,.8),sole(z,-.8),palette.sideAlt,vesselMaterial.transom);
+    for(const z of [z0,z1]) if(z===cockpit.from || z===cockpit.to)
+      deckTarget.quad(deckPoint(z,-.8),deckPoint(z,.8),sole(z,.8),sole(z,-.8),palette.sideAlt,vesselMaterial.transom);
   }
 }
 
@@ -278,20 +264,24 @@ function addPennant(mesh, z, top, length, height, color, notch) {
   }
 }
 
-function addPaneLantern(mesh, [x,y,z], size, brass, frame, pane) {
+function addPaneLantern(mesh, [x,y,z], size, brass, frame, pane, cover = mesh) {
   const point=(r,h,a=0)=>[x+size*r*Math.sin(a),y+size*h,z+size*r*Math.cos(a)];
   for(const [lo,hi,r0,r1,tone] of [
     [-.185,-.155,.077,.124,brass],[-.155,-.124,.124,.101,frame],
     [.130,.148,.142,.158,brass],[.148,.209,.158,.087,frame],
     [.209,.242,.082,.061,brass],[.253,.269,.081,.042,frame]
-  ]) mesh.cyl(point(0,lo),point(0,hi),r0*size,r1*size,8,tone,2,true);
+  ]) {
+    (lo < 0 ? mesh : cover).cyl(point(0,lo),point(0,hi),r0*size,r1*size,8,tone,2,true);
+  }
   for(let i=0;i<8;i++){
     const a=i*TAU/8, b=(i+1)*TAU/8;
     const low=point(.099,-.124,a), high=point(.14,.130,a);
     mesh.quad(low,point(.099,-.124,b),point(.14,.130,b),high,scale3(pane,.89+.09*Math.cos(i*2)),3);
     mesh.cyl(low,high,.009*size,.008*size,6,brass,2);
-    if(i%2===0) mesh.cyl(point(.055,.23,a),point(.055,.259,a),.008*size,.005*size,5,brass,2);
+    if(i%2===0) {
+      cover.cyl(point(.055,.23,a),point(.055,.259,a),.008*size,.005*size,5,brass,2);
+    }
   }
 }
 
-export { HULL, addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fleetDeck, fleetHalfBeam, fleetHullSection, waistStations };
+export { addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fishingHand };

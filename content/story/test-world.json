@@ -1,0 +1,45 @@
+{
+  "places": [
+    {
+      "id": "test_buoy",
+      "name": "测试浮标",
+      "x": -275787,
+      "z": 54053,
+      "radius": 25
+    },
+    {
+      "id": "prologue_open_sea",
+      "name": "序章 · 湾外雨夜（草稿）",
+      "x": -277168,
+      "z": 54566,
+      "radius": 30
+    }
+  ],
+  "facts": {
+    "test_fixture": "测试：本次航行是剧情流水线验收（冒烟开场写入）",
+    "test_buoy_seen": "测试：到过测试浮标",
+    "test_moored": "测试：靠过起航港",
+    "test_refitted": "测试：在船坞改装过",
+    "test_mail_swapped": "测试：换过邮袋",
+    "test_fish_caught": "测试：钓到过鱼",
+    "test_salvaged": "测试：打捞过失物",
+    "test_camped": "测试：在营地登岸过",
+    "test_market_seen": "测试：看过鱼市",
+    "test_talked": "测试：和守灯人说过话",
+    "log_wrong_light": "序章草稿：日志最后一页多了一行湿墨“灯不对”",
+    "ruth_stranded": "序章草稿：阿莫斯说露丝困在对岸"
+  },
+  "claims": {
+    "test_port_rumour": "测试：港口传闻",
+    "amos_ribs_old_way": "序章草稿：阿莫斯说这条船的船肋是老做法"
+  },
+  "people": {
+    "test_keeper": {
+      "name": "测试守灯人",
+      "at": [
+        "home"
+      ],
+      "portrait": "portraits/test_keeper.png"
+    }
+  }
+}

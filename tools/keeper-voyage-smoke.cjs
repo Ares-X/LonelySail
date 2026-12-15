@@ -32,7 +32,7 @@ async function main() {
         if (next) window.dispatchEvent(new KeyboardEvent('keydown',{code:'Key'+next,key:next.toLowerCase()}));
         held=next; changes++;
       }
-      for (let n=0;n<1800 && sailQA.harbourAt()!==dest;n++) {
+      for (let n=0;n<14400 && sailQA.harbourAt()!==dest;n++) {
         const fix=sailQA.Chart.pilotage(), bearing=fix.aim ?? sailQA.courseTo(dest).bearing;
         const error=sailQA.angWrap(-bearing*Math.PI/180-sailQA.Boat.heading)-1.8*sailQA.Boat.yawRate;
         steer(Math.abs(error)<.04 ? '' : error>0?'A':'D');

@@ -8,7 +8,7 @@ const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath()));
 
-async function contact(page,scene,id,bait,nextFish) {
+async function contact(page,scene,id,bait,nextFish,floatWeight) {
   await page.goto(game.href+'?test&scene='+scene+'&seed=31');
   await waitForVoyageFrame(page);
   // Each species/presentation case starts on an unworked patch. Miss and
@@ -21,6 +21,7 @@ async function contact(page,scene,id,bait,nextFish) {
   await page.locator('#fish-kit').click();
   if (lure) await page.locator('#fish-method-lure').click();
   await page.locator('#fish-bait').selectOption(bait);
+  if (floatWeight) await page.locator('#fish-float-weight').selectOption(floatWeight);
   await page.locator('#fish-kit-done').click();
   await page.evaluate(targets=>{
     sailQA.Weather.paused=true; sailQA.Weather.hour=12.3; sailQA.Weather.init(sailQA.OVR.find(w=>w.name==='无风'));
@@ -71,16 +72,51 @@ async function contact(page,scene,id,bait,nextFish) {
 const sample=page=>page.evaluate(()=>{
   const frames=[];
   for (let i=0;i<100 && sailQA.Fishing.takeCue() && !sailQA.Fishing.takeCue().ready;i++) {
-    frames.push({...sailQA.Fishing.takeCue(),heave:sailQA.FishingRodMotion.floatHeave,slip:sailQA.FishingRodMotion.rigSide});
+    const rod=sailQA.FishingRodMotion;
+    frames.push({...sailQA.Fishing.takeCue(),heave:rod.floatHeave,lean:rod.floatLean,slip:rod.rigSide});
     sailQA.step(1/30);
   }
-  return {frames,cue:sailQA.Fishing.takeCue(),id:sailQA.Fishing.catchFish?.species.id,window:sailQA.Fishing.biteWindow};
+  const {catchFish,heavyFloat,biteWindow:window}=sailQA.Fishing;
+  return {frames,cue:sailQA.Fishing.takeCue(),id:catchFish?.species.id,
+    length:catchFish?.length,weight:catchFish?.weight,heavyFloat,window};
 });
+
+function checkHeavyFloat(standard,heavy) {
+  assert.deepEqual([standard.heavyFloat,heavy.heavyFloat],[false,true],'两档必须由原钓具选择生效');
+  assert.ok(standard.id==='scad' && standard.weight>0 && standard.weight<1.4);
+  assert.deepEqual([heavy.id,heavy.length,heavy.weight],[standard.id,standard.length,standard.weight]);
+  const take=frames=>frames.map(({strength,side,ready,slip})=>[strength,side,ready,slip]);
+  assert.deepEqual(take(heavy.frames),take(standard.frames),'重漂不应改变试饵或钓线横移');
+  assert.deepEqual(heavy.cue,standard.cue);
+  assert.ok(heavy.cue?.ready && heavy.window===standard.window,'两档同一步真实吞饵，扬竿窗口不变');
+
+  const dip=arm=>-Math.min(...arm.frames.map(frame=>frame.heave));
+  const lean=arm=>Math.max(...arm.frames.map(frame=>Math.abs(frame.lean)));
+  const ramps=[{standard:dip(standard),heavy:dip(heavy)},{standard:lean(standard),heavy:lean(heavy)}];
+  assert.ok(ramps.every(({standard,heavy})=>standard>.04 && heavy>0 && heavy<.94*standard),
+    '重漂应减弱真实小鱼的点沉与倾摆，但不能压成静止：'+JSON.stringify(ramps));
+  return ramps;
+}
+
+async function heavyFloatPair(browser) {
+  const arms=[];
+  for (const weight of ['standard','heavy']) {
+    const page=await browser.newPage({viewport:{width:800,height:600}}), errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    try {
+      await contact(page,'fishing-ledge','scad','shrimp',null,weight);
+      arms.push(await sample(page));
+      assert.deepEqual(errors,[]);
+    } finally { await page.close(); }
+  }
+  return checkHeavyFloat(...arms);
+}
 
 async function main() {
   const browser=await launchBrowser();
   try {
-    const page=await browser.newPage({viewport:{width:800,height:600}}),errors=[],results={};
+    const results={heavyFloat:await heavyFloatPair(browser)};
+    const page=await browser.newPage({viewport:{width:800,height:600}}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await contact(page,'fishing-ledge','scad','shrimp');
     await page.evaluate(()=>sailQA.warm(.15)); await page.keyboard.press('Space');
@@ -92,6 +128,7 @@ async function main() {
       ['flying-fish','mahi','spoon','leap'],['flying-fish','rainbow-runner','spoon','run']];
     for (const [scene,id,bait,kind] of casts) {
       assert.equal((await contact(page,scene,id,bait)).kind,kind);
+      const twitchLabel=kind==='run'?await page.locator('#fish-twitch').innerText():null;
       const {frames,cue,id:caught,window}=await sample(page);
       assert.equal(caught,id); assert.ok(cue?.ready && cue.kind===kind);
       assert.ok(frames.every(c=>!c.ready && c.strength>=0 && c.strength<=1 && Math.abs(c.side)<=1 && c.text));
@@ -110,7 +147,8 @@ async function main() {
       await page.evaluate(()=>sailQA.warm(.3));
       if (kind==='leap') await page.keyboard.press('j');
       else if (kind==='run') {
-        assert.equal(await page.locator('#fish-twitch').innerText(),'扬竿');
+        assert.equal(twitchLabel,'抽竿');
+        assert.equal(await page.locator('#fish-twitch').innerText(),twitchLabel,'试饵与咬钩沿用同一按钮，点击仍然扬竿');
         await page.locator('#fish-twitch').click();
       } else await page.keyboard.press('Space');
       const strike=await page.evaluate(()=>({phase:sailQA.Fishing.phase,take:sailQA.Fishing.takeCue(),note:sailQA.Fishing.catchFish.bite}));

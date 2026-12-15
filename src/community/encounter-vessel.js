@@ -1,12 +1,11 @@
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
-import { gl } from '../render/context.js';
 import { inView, M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
-import { setU } from '../render/webgl.js';
+import { State, draw, setU } from '../render/gpu.js';
 import { shoreCanvas } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
-import { fleetDeck, fleetHullSection } from '../vessels/hull-geometry.js';
+import { hullData } from '../vessels/hull-data.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
 
@@ -31,7 +30,7 @@ function buildEncounterVessel(ship) {
       const z=ship.length*(i/stations-.5);
       const sheer=ship.id==='junk' ? .29*smooth(ship.length*.23,ship.length*.50,Math.abs(z)) : 0;
       return [-1,1].map(side=>levels.map(level=>{
-        const point=fleetHullSection(ship,center,z,level,side,0);
+        const point=hullData(ship).section(center,z,level,side,0);
         point[1]+=sheer*level;
         return point;
       }));
@@ -49,10 +48,10 @@ function buildEncounterVessel(ship) {
     for (let j=1;j<levels.length;j++) hull.quad(a[j-1],a[j],b[j],b[j-1],wood,timber);
   }
   if (ship.hullOffset) {
-    const width=ship.hullOffset+.19, y=fleetDeck(ship,0);
+    const width=ship.hullOffset+.19, y=hullData(ship).deck(0);
     hull.box(-width,y,-1.57,width,y+.18,1.57,deck,timber);
   } else if (ship.id==='junk' || ship.id==='black-pearl') {
-    const width=ship.beam*.32, rock=fleetDeck(ship,-ship.length*.31);
+    const width=ship.beam*.32, rock=hullData(ship).deck(-ship.length*.31);
     hull.box(-width,rock,-ship.length*.43,width,rock+ship.depth*.72,-ship.length*.21,wood,timber);
     hull.box(-width-.06,rock+ship.depth*.72,-ship.length*.45,width+.06,rock+ship.depth*.81,-ship.length*.19,deck,timber);
   }
@@ -68,7 +67,7 @@ function buildEncounterVessel(ship) {
     for (let i=0;i<4;i++) sails.tri(points[i],points[(i+1)%4],belly,tint,shoreCanvas);
   }
   for (const [z,top] of masts) {
-    hull.cyl([0,fleetDeck(ship,z),z],[0,top,z],ship.beam*.035,ship.beam*.017,6,deck,timber);
+    hull.cyl([0,hullData(ship).deck(z),z],[0,top,z],ship.beam*.035,ship.beam*.017,6,deck,timber);
     if (ship.squareRig) {
       for (const [start,end,width] of [[.40,.65,.84],[.67,.84,.66],[.86,.96,.45]]) {
         const span=ship.beam*width, foot=top*start, head=top*end;
@@ -170,15 +169,15 @@ const EncounterVessel = {
     const {hull,sails}=this.meshes.get(ship.id);
     setU(P,'uWet',Weather.cur.rain*.62);
     setU(P,'uModel',this.model);
-    gl.bindVertexArray(hull.vao); gl.drawArrays(gl.TRIANGLES,0,hull.count);
+    draw(P,hull,State.opaque);
     if (pose.sail>.015) {
-      const rig=this.model.slice(), fraction=lerp(.13,1,pose.sail), foot=fleetDeck(ship,0);
+      const rig=this.model.slice(), fraction=lerp(.13,1,pose.sail), foot=hullData(ship).deck(0);
       for (let i=0;i<3;i++) {
         rig[12+i]+=rig[4+i]*foot*(1-fraction);
         rig[4+i]*=fraction;
       }
       setU(P,'uModel',rig);
-      gl.bindVertexArray(sails.vao); gl.drawArrays(gl.TRIANGLES,0,sails.count);
+      draw(P,sails,State.opaque);
     }
     if (!mirrored) this.visible=true;
   }

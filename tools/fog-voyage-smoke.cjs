@@ -1,4 +1,4 @@
-/* Follow the charted water on both routes from the ordinary harbour. The clock advances
+/* Follow the charted water on both routes from the keeper's quay. The clock advances
    between inputs as it does in the simulation. Neither boat is inserted at a gate. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
@@ -12,7 +12,9 @@ const {launchBrowser} = require('./browser.cjs');
 async function sailUntil(page, stage) {
   let elapsed=0, starts=0, chartedHandover=false;
   const fixes=[];
-  while (elapsed<1800) {
+  while (elapsed<3600) {
+    // A button's ledger write resolves on the wall clock; the game advances a frame or so meanwhile, not a batch.
+    await page.waitForFunction(()=>!sailQA.FogVoyage.busy);
     const state=await page.evaluate(stage=>{
       const trip=sailQA.FogVoyage.live;
       const arrived=()=>stage==='out' ? sailQA.FogVoyage.sightLine() :
@@ -100,7 +102,11 @@ async function run(browser,route) {
   try {
     // The opening is one of seven live harbour passages; keep the same noon breeze on both routes.
     await page.goto(pathToFileURL(qaGamePath()).href+'?test&seed=154');
-    await ready(); await office(); await action('start');
+    await ready();
+    // Borrow the chart at the keeper's quay: the Moon Gate waters lie off the cape,
+    // across the bay from the departure quay (#732). harbour-windward sails that crossing.
+    await page.evaluate(()=>sailQA.VoyageSurvival.placeAtPort('cape'));
+    await office(); await action('start');
     await page.waitForFunction(()=>sailQA.FogVoyage.live?.stage==='out' && !sailQA.FogVoyage.busy);
     const outward=await sailUntil(page,'out');
     const originalView=await page.evaluate(()=>{

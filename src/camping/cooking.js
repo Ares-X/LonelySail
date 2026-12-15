@@ -1,10 +1,13 @@
 import { byId } from '../ui/dom.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { Fishing } from '../fishing/angling.js';
+import { Shipyard } from '../vessels/shipyard.js';
 import { Galley } from '../harbour/galley.js';
+import { PROVISIONS_MEAL_LIMIT } from '../storage/provisions-record.js';
 import { CampLife } from './life.js';
 import { Ledger } from '../storage/ledger.js';
 import { CampShore } from './shore.js';
+import { Freight } from '../voyage/aboard.js';
 
 // The camp never reserves or removes stock while the fish is cooking. Only a
 // completed serving goes through the same serialized fish-hold debit as Galley.
@@ -19,11 +22,13 @@ const CampCooking = {
       '<button type="button" id="camp-grill">烤鱼</button> '+
       '<button type="button" id="camp-turn">翻面</button> '+
       '<button type="button" id="camp-serve">取下烤鱼</button> '+
+      '<button type="button" id="camp-pack">油纸打包带船</button> '+
       '<button type="button" id="camp-cancel">收起烤架</button> '+
       '<span id="camp-cook-status" role="status"></span>';
     actions.append(panel);
     this.panel=panel; this.select=byId('camp-fish'); this.grill=byId('camp-grill');
     this.turn=byId('camp-turn'); this.serveButton=byId('camp-serve');
+    this.packButton=byId('camp-pack');
     this.cancelButton=byId('camp-cancel'); this.status=byId('camp-cook-status');
     this.grill.onclick=()=>this.start();
     this.turn.onclick=()=>{
@@ -34,7 +39,8 @@ const CampCooking = {
         this.update(0);
       }
     };
-    this.serveButton.onclick=()=>this.serve();
+    this.serveButton.onclick=()=>this.serve(false);
+    this.packButton.onclick=()=>this.serve(true);
     this.cancelButton.onclick=()=>this.clear('收好了，鱼还在舱里。');
     this.market=null; this.message=''; this.update(0);
   },
@@ -80,9 +86,11 @@ const CampCooking = {
     if (r && !r.serving && dt>0) Galley.advanceDoneness(r,dt,sample.fire.heat);
     this.grill.hidden=this.select.hidden=!!r;
     this.grill.disabled=!sample || !this.select.value;
-    this.turn.hidden=this.serveButton.hidden=this.cancelButton.hidden=!r;
+    this.turn.hidden=this.serveButton.hidden=this.packButton.hidden=this.cancelButton.hidden=!r;
     this.turn.disabled=this.cancelButton.disabled=!!r?.serving;
-    this.serveButton.disabled=!r || r.serving || !Galley.cooked(r);
+    const ready=!!r && !r.serving && Galley.cooked(r);
+    this.serveButton.disabled=!ready;
+    this.packButton.disabled=!ready || (Ledger.state?.provisions?.meals?.length || 0)>=PROVISIONS_MEAL_LIMIT;
     let text=this.message;
     if (r) {
       text=r.serving?'正在取鱼…':r.name+' · 贴火一面'+Galley.skin(r.faces[r.side])+'，另一面'+Galley.skin(r.faces[1-r.side])+
@@ -94,18 +102,29 @@ const CampCooking = {
     }
     if (this.status.textContent!==text) this.status.textContent=text;
   },
-  async serve() {
+  async serve(pack=false) {
     const r=this.round;
     if (!r || r.serving || !Galley.cooked(r) || this.fire()?.visit!==r.visit) return;
     r.serving=true; this.update(0);
     try {
       await Ledger.change(draft=>{
         if (this.round!==r || this.fire()?.visit!==r.visit || draft.archiveId!==r.archiveId) throw Error('烤制已取消，鱼还在舱里。');
+        if (pack && draft.provisions.meals.length>=PROVISIONS_MEAL_LIMIT) throw Error('船上最多带三份热食。');
         Galley.takePortion(draft.fishMarket,r.id,r.kg);
+        if (pack) {
+          draft.provisions.meals.push({fish:r.id, kg:+r.kg.toFixed(3), kind:'camp-roast'});
+          const ship=Shipyard.active(draft);
+          const freightKg=draft.freight.cargo ? Freight.manifestKg(draft.freight.cargo) : 0;
+          if (!Shipyard.canLoad(ship,freightKg,draft)) throw Error('超出本船的装载上限。');
+        }
         // Once the atomic debit has started, report its actual commit/abort.
         r.debitStarted=true;
       });
-      if (this.round===r) this.clear('烤好了'+r.name+'，已从鱼舱取用一尾。');
+      if (this.round===r) {
+        this.clear(pack
+          ? '已将烤'+r.name+'油纸打包带船（随船 '+Ledger.state.provisions.meals.length+'/'+PROVISIONS_MEAL_LIMIT+' 份）。'
+          : '烤好了'+r.name+'，已从鱼舱取用一尾。');
+      }
     } catch (error) {
       if (this.round===r) this.clear(error.message);
     }

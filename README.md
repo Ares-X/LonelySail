@@ -1,16 +1,18 @@
 # LonelySail · 孤帆 — Open-World 3D Sailing Game
 
-**English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md)
+**English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md) &nbsp; <a href="https://github.com/sponsors/Ares-X"><img align="absmiddle" src="https://img.shields.io/badge/Sponsor-444c56?style=flat&amp;logo=githubsponsors&amp;logoColor=ff80b5" alt="Sponsor"></a>
 
-**LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Take the helm, explore eight connected seas, and spend your voyages fishing, trading cargo, or carrying letters from port to port.
+**LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Sail across eight connected seas, fish, carry mail and cargo, or go ashore to camp. Follow the clues on old charts to look for ruins and learn the stories told along the coast.
 
 [**Play LonelySail in your browser**](https://lonelysail.app/) · [Game overview](https://wiki.lonelysail.app/en/) · [Offline HTML edition](https://lonelysail.app/download/lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
 
-[![A wooden sailboat with red and white sails crosses the sea at sunset in LonelySail](./assets/ui/harbour-cover.webp)](https://lonelysail.app/)
+[![A wooden sailboat with red and white sails crosses the sea at sunset in LonelySail](https://assets.lonelysail.app/media/c761e01d42766fbbd436.webp)](https://lonelysail.app/)
 
 > One sailor, one sailboat, and a seemingly endless sea.
 
-Leave the harbor behind and follow the wind. Cross the ocean in a thunderstorm, sail by moonlight, or drop anchor in a sheltered lagoon and cast a line. Explore the far side of the chart when you feel adventurous, or let the boat drift and watch the light fade.
+Several islands are still marked on the old charts, though no one can find them now. Some say they sank; others say the first chart makers were mistaken.
+
+Now and then a ship returns from a long voyage carrying an object or two of unknown origin. The crew seldom says where they found them.
 
 ## Gameplay trailer and sailing clips
 
@@ -22,29 +24,29 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 | --- | --- |
 | ![A sailboat and its shadow glide over a shallow sandbank](./docs/media/glass-lagoon.gif) | ![Lightning illuminates a sailboat and breaking waves](./docs/media/lightning-at-sea.gif) |
 
-[Moon Gate Arch at dusk](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [A whale breaches in the Southern Basin](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [Aurora over Twin Ridge Glacier](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [Cape downpour](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [Storm Strait](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
+[Moon Gate Arch at dusk](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [A whale breaches in the Capricorn Basin](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [Aurora over Twin Ridge Glacier](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [Cape downpour](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [Storm Strait](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
 
 ## Sailing, fishing, and life at sea
 
-- **Sail at your own pace** — Take the helm, raise your sails, trim the sheets, and feel how wind and swell shape your journey. Or follow a charted route and watch the coastline slip away.
-- **Chase the changing light** — Experience dawn, sunsets, moonlit waters, thick fog, and thunderstorms. Watch the ocean reflect the changing sky, with bioluminescent waters and the northern lights on night voyages.
-- **Explore eight connected seas** — Discover tropical atolls, glaciers, volcanic islands, and offshore storms across a world spanning 76.8 km east to west and 38.4 km north to south.
-- **Go fishing** — Try float fishing, lure fishing, and bottom fishing. Learn to cast, play, and land your catch as you discover 125 fish species and fill your fish almanac.
-- **Make a life on the water** — Deliver mail and cargo, trade goods, grill fish, and recover lost objects. Earn silver, purchase and outfit new vessels, and discover the people and stories of coastal ports.
-- **Remember your voyage** — Sail different vessels, observe whales and seabirds through a spyglass, and record what you see in your journal. Follow mysterious rumors into the fog to discover unusual ruins.
+- **Sailing** — Take the helm, raise or lower the sails, trim the sheets, and adjust your course as the wind changes. Or follow a charted route and watch the coast go by.
+- **Day, night, and weather** — From dawn to nightfall, the light, wind, and waves change. Sail through fog and thunderstorms; at night you may find glowing waters or the northern lights.
+- **Eight connected seas** — A continuous chart spanning 76.8 km east to west and 38.4 km north to south, from tropical atolls to drifting ice and volcanic waters.
+- **Fishing and the fish almanac** — Choose float, lure, or bottom fishing, cast in different waters, and record your catch. There are 125 fish species to find.
+- **Harbors and islands** — Deliver mail and cargo, recover lost objects, and sell your catch. Earn silver to buy and outfit boats, or go ashore on Windswept Pine Island, light a fire, and grill a fish.
+- **Boats and the voyage journal** — Unlock different boats, observe whales and seabirds through a spyglass, and keep a record of your voyage. Or follow old rumors into the fog in search of ruins.
 
 ## The eight seas
 
 | Sea region | What awaits |
 | --- | --- |
 | Cloudmirror Sea (云镜海) | Clouds reflected on calm waters |
-| Homeward Basin (回帆海盆) | Ocean swells and golden sunsets |
+| Turnsail Basin (回帆海盆) | Ocean swells and golden sunsets |
 | Startide Sea (星潮海) | Deep blue nights and glowing waters |
-| Long Isles Channel (长屿水道) | Turquoise currents and leaping flying fish |
-| Southern Basin (南回海盆) | Jellyfish, whales, and warm ocean eddies |
+| Longisle Channel (长屿水道) | Turquoise currents and leaping flying fish |
+| Capricorn Basin (南回海盆) | Jellyfish, whales, and warm ocean eddies |
 | Storm Strait (风暴海峡) | Sheets of rain, strong winds, and towering waves |
-| Emerald Atoll (浮翠环礁) | Tropical islands, mangroves, and clear shallows |
-| Northern Crown Sea (北冕外海) | Drifting ice, glaciers, and auroras |
+| Jadefloat Atoll (浮翠环礁) | Tropical islands, mangroves, and clear shallows |
+| Northcrown Reach (北冕外海) | Drifting ice, glaciers, and auroras |
 
 [Camp on Windswept Pine Island (风剪松岛)](https://lonelysail.app/?scene=pine-camp) · [Visit the glass lagoon (白沙浅湾)](https://lonelysail.app/?scene=glass-lagoon) · [Sail into the northern channel of the Crescent Isles (弦月列岛北槽)](https://lonelysail.app/?scene=ink-sea)
 
@@ -79,14 +81,34 @@ Download [lonelysail.html](https://lonelysail.app/download/lonelysail.html) and 
 
 For more sailing tips, routes, harbor stories, and save migration instructions, see the [complete sailing guide (中文)](./docs/player-guide.md).
 
+<!-- lab-benchmarks:start -->
+## Real-device benchmark
+
+Measured with the LAN test lab (`npm run lab`): practice scenes, seed 9848, automatic render quality, 20 s after a 3 s warm-up. Frame time is the interval between presented frames. Build `07299486, befc9160` (WebGL2 fallback candidate, PR #606), measured 2026-12-11.
+
+| Device | Hardware | Browser | Scene | Backend | Render size | Frame time p50 / p95 / p99 | FPS | Result |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | calm | webgpu | 1920×1080 @2x | 8.3 / 9.3 / 16.7 ms | 117.6 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | calm | webgl2 | 1920×1080 @2x | 8.4 / 17.5 / 25.1 ms | 83.6 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | storm | webgpu | 1920×1080 @2x | 8.3 / 16.7 / 17.3 ms | 106.8 | pass |
+| mac | MacBook Pro, Apple M3 Max, 64 GB unified | Chrome 158 | storm | webgl2 | 1920×1080 @2x | 9.4 / 25.1 / 31.5 ms | 69.8 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | calm | webgpu | 570×993 @3x | 26.0 / 34.0 / 78.0 ms | 37.0 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | calm | webgl2 | 570×993 @3x | 51.0 / 56.0 / 63.0 ms | 19.5 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | storm | webgpu | 570×993 @3x | 34.0 / 79.0 / 104.0 ms | 27.0 | pass |
+| iphone | iPhone 13 Pro Max, Apple A15 Bionic, 6 GB | Safari iOS 18.6.2 | storm | webgl2 | 570×993 @3x | 58.0 / 67.0 / 75.0 ms | 17.0 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | calm | webgpu | 1933×1072 @2x | 7.0 / 7.1 / 13.9 ms | 139.8 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | calm | webgl2 | 1933×1072 @2x | 7.0 / 7.1 / 7.4 ms | 143.0 | pass |
+| razer | Razer Blade 16, NVIDIA GeForce RTX 5080 Laptop GPU, 16 GB VRAM | Chrome 158 | storm | webgpu | 1933×1072 @2x | 7.0 / 7.6 / 14.0 ms | 135.9 | pass |
+| razer-igpu | Razer Blade 16, Intel(R) Graphics (integrated) | Edge 159 | calm | webgpu | 1284×717 @2x | 55.7 / 83.4 / 104.2 ms | 19.0 | pass |
+| razer-igpu | Razer Blade 16, integrated GPU | Edge 159 | calm | webgl2 | — | — | — | fail |
+| razer-igpu | Razer Blade 16, integrated GPU | Edge 159 | storm | webgl2 | — | — | — | fail |
+<!-- lab-benchmarks:end -->
+
 ## About the project
 
-LonelySail is meant to be a little world at sea that you can return to whenever you like — somewhere for both the adventure of a storm and the quiet pleasure of an ordinary voyage.
+Sometimes, we sail simply to spend an evening at sea.
 
 If you encounter a problem or have an idea for something you would love to do at sea, share it in [Issues](https://github.com/Ares-X/LonelySail/issues).
 
 LonelySail uses JavaScript, WebGL 2, and Three.js. [Source and architecture (中文)](./docs/architecture.md) · [Local builds, tests, and asset credits (中文)](./docs/development.md)
 
----
-
-May every voyage bring you something new to discover.

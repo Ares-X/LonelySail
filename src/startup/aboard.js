@@ -7,7 +7,7 @@ import { CampShore } from '../camping/shore.js';
 import { EncounterVessel } from '../community/encounter-vessel.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
-import { feedingCell, feedingTurn, fishingGroundAt, schoolProfile } from '../fishing/grounds-and-gear.js';
+import { feedingCell, feedingTurn, fishingGroundAt, permitsShoalFeedingSign, schoolProfile } from '../fishing/grounds-and-gear.js';
 import { FishingEcology } from '../fishing/school-ecology.js';
 import { FishingStation } from '../fishing/station-and-sound.js';
 import { FishingRodMotion, FishingVisual } from '../fishing/tackle-renderer.js';
@@ -19,6 +19,7 @@ import { Freight } from '../harbour/freight.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { PortOffice } from '../harbour/port-office.js';
+import { Provisions } from '../harbour/provisions.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { Treasury } from '../harbour/treasury.js';
 import { Keys, input, keyHalyard, keyHelm } from '../input/helm.js';
@@ -26,7 +27,7 @@ import { Archaeology } from '../journal/archaeology.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { ChartSurvey } from '../navigation/chart-survey.js';
-import { PassagePilot, SailTrial } from '../navigation/pilotage.js';
+import { HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import { advanceDepartureLight, departureSailArea, isDeparturePreview, refreshDepartureWeather } from './departure-preview.js';
 import { frame, resetVoyageClock, stopAnimationLoop, voyageRate } from './frame-loop.js';
 import { setSail } from './voyage.js';
@@ -40,15 +41,18 @@ import { HomeBay } from '../voyage/home-bay.js';
 import { clearGraphicsVoyage, readGraphicsVoyage } from '../voyage/position.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { TempleView } from '../voyage/temple-view.js';
+import { StoryPlaces } from '../story/places.js';
+import { StoryEvents } from '../story/events.js';
+import { StoryCutscene } from '../story/cutscene.js';
 
 export function boardVoyage() {
   comeAboard({
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,
-    Freight, HarbourContracts, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
-    PortOffice, SailTrial, ShoreSalvage, Snd, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
+    Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
+    PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
-    refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
+    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
   });
 }

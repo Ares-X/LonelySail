@@ -1,4 +1,4 @@
-// Test the ordinary voyage clock and the main WebGL sky pass in both formats.
+// Test the ordinary voyage clock and the main sky pass.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
@@ -7,22 +7,17 @@ const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
-async function verify(browser, compatibility){
+async function verify(browser){
   const page=await browser.newPage({viewport:{width:640,height:450},reducedMotion:'reduce'});
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   try {
-    await page.addInitScript(({compatibility})=>{
+    await page.addInitScript(()=>{
       let seed=403;
       Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-      if(!compatibility) return;
-      const get=WebGL2RenderingContext.prototype.getExtension;
-      WebGL2RenderingContext.prototype.getExtension=function(name){
-        return name==='EXT_color_buffer_float' ? null : get.call(this,name);
-      };
-    },{compatibility});
+    });
     await page.goto(game+'?test&scene=13');
-    await page.waitForFunction(()=>window.sailQA?.rendererReady && !sailQA.startupPrograms);
+    await page.waitForFunction(()=>window.sailQA?.rendererReady);
     await page.evaluate(()=>sailQA.render());
     const state=await page.evaluate(()=>{
       const meteor=sailQA.NightMeteors, clear={...sailQA.Weather.cur,cloud:.04,skyFog:.005,fogA:0,storm:0,rain:0,cirrus:0};
@@ -103,10 +98,9 @@ async function verify(browser, compatibility){
       sailQA.Cam.dbgTgt=sailQA.add3(sailQA.Cam.dbgPos,sailQA.norm3(sailQA.mix3(meteor.head,meteor.tail,.48)));
       sailQA.Cam.dbgFov=52; sailQA.Cam.update(0);
       return {hour:sailQA.Weather.hour,reproducible,warm:count(0),rest:count(360),moved,ended,paused,fast,
-        noBackfill,daylight,jumping,raining,skipped,shortInSlowClock,format:sailQA.COLOR_FORMAT_NAME,exposure:sailQA.Sky.expo};
+        noBackfill,daylight,jumping,raining,skipped,shortInSlowClock,exposure:sailQA.Sky.expo};
       function assertBrowser(condition,message) {if(!condition) throw Error(message);}
     });
-    assert.equal(state.format,compatibility?'SRGB8_ALPHA8':'RGBA16F');
     assert.ok(state.reproducible && state.warm>state.rest*2);
     assert.ok(state.moved>.015);
     for(const key of ['ended','paused','fast','noBackfill','daylight','jumping','raining','skipped','shortInSlowClock']) {
@@ -115,9 +109,9 @@ async function verify(browser, compatibility){
     const visible=await page.evaluate(()=>{
       const snapshot=()=>{
         sailQA.render();
-        const data=new Uint8Array(sailQA.RT.w*sailQA.RT.h*4);
-        sailQA.gl.readPixels(0,0,sailQA.RT.w,sailQA.RT.h,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,data);
-        return data;
+        const {canvas}=sailQA, plate=new OffscreenCanvas(canvas.width,canvas.height).getContext('2d',{willReadFrequently:true});
+        plate.drawImage(canvas,0,0);
+        return plate.getImageData(0,0,canvas.width,canvas.height).data;
       };
       const strength=sailQA.NightMeteors.head[3], on=snapshot();
       sailQA.NightMeteors.head[3]=0;
@@ -130,19 +124,19 @@ async function verify(browser, compatibility){
       }
       sailQA.NightMeteors.head[3]=strength;
       sailQA.render();
-      return {brighter,peak,pixels:sailQA.RT.w*sailQA.RT.h,error:sailQA.gl.getError(),exposure:sailQA.Sky.expo};
+      return {brighter,peak,pixels:sailQA.canvas.width*sailQA.canvas.height,halted:sailQA.runtimeHalted,exposure:sailQA.Sky.expo};
     });
-    assert.equal(visible.error,0);
+    assert.equal(visible.halted,false);
     assert.equal(visible.exposure,state.exposure,'a local event cannot change the sky exposure');
     assert.ok(visible.peak>=60 && visible.brighter>=9 && visible.brighter<visible.pixels*.02,JSON.stringify(visible));
     if(process.env.METEOR_CAPTURE_DIR)
-      await page.screenshot({path:path.join(process.env.METEOR_CAPTURE_DIR,state.format+'.png')});
+      await page.screenshot({path:path.join(process.env.METEOR_CAPTURE_DIR,'meteor.png')});
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({state,visible}));
   } finally {await page.close();}
 }
 (async()=>{
   const browser=await launchBrowser();
-  try {await verify(browser,false); await verify(browser,true);}
+  try {await verify(browser);}
   finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

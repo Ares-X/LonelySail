@@ -74,6 +74,48 @@ async function recordVoyage(browser,file,dir){
   }finally{await context.close();}
 }
 
+// Use the island mesh, shore material and camera from a playable landing.
+async function checkWeather(browser,file){
+  const {approach,tick,walkingAxes,walkTo,entry}=require('./camp-voyage-smoke.cjs');
+  const page=await browser.newPage({offline:true,viewport:{width:1000,height:640}});
+  try {
+    await page.goto(pathToFileURL(file).href+entry);
+    await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await page.evaluate(()=>sailQA.render());
+    await approach(page,null);
+    await page.locator('#shore-land').click(); await tick(page,1.5);
+    await page.evaluate(()=>{
+      const {Weather,OVR}=sailQA;
+      Weather.setOverride(OVR.findIndex(o=>o.name==='中雨'));
+      for(let i=0;i<240;i++)Weather.update(.5);
+    });
+    const read=()=>page.evaluate(async()=>{
+      const {Snd:s,step}=sailQA;
+      for(let i=0;i<18;i++){
+        step(.05);
+        await new Promise(resolve=>setTimeout(resolve,50));
+      }
+      return {sand:s.sandRain.gain.value,leaves:s.leafRain.gain.value,wind:s.treeWind.gain.value,
+        sea:s.seaRainLight.gain.value,deck:s.deckPatter.gain.value,pan:s.treePan.pan.value,
+        sources:[s.sandRain,s.leafRain,s.treeWind].filter(layer=>layer.source).length};
+    });
+    const beach=await read();
+    await walkTo(page,null,await walkingAxes(page,null),8.7,7.75);
+    const trees=await read();
+    assert.ok(beach.sand>.1 && trees.sand<.02 && trees.leaves>beach.leaves*5);
+    assert.ok(trees.wind>.01 && trees.sea<beach.sea*.5 && trees.deck<.001);
+    await page.evaluate(()=>sailQA.CampShore.look(Math.PI/.004,0));
+    const turned=await read();
+    assert.ok(trees.pan*turned.pan<0);
+    await page.locator('#shore-return').click(); await tick(page,1.5);
+    await page.evaluate(()=>sailQA.Cam.selectView(2));
+    await read();
+    const aboard=await read();
+    assert.ok(aboard.deck>.1 && aboard.sources===0);
+    return {beach,trees,turned,aboard};
+  } finally {await page.close();}
+}
+
 async function main(){
   const browser=await launchBrowser();
   try{
@@ -98,7 +140,7 @@ async function main(){
       // deterministically. Camp-voyage covers walking and boarding from the helm.
       const fire=new sailQA.CampfireSimulation('steady'), glow=sailQA.createFireIllumination('test-pines');
       const frame={visit:1,elapsed:0,firePoint:[1,.15,-2],canvasPoint:[1,1,-2],pinesPoint:[-2,2,-7],
-        weather:{rain:0,windX:0,windZ:0,sunElevation:.3},listener:{roof:0},light:glow.state};
+        weather:{rain:0,windX:0,windZ:0,sunElevation:.3},listener:{roof:0,sand:0,wetness:0},light:glow.state};
       const fixture=window.audioCamp={fire,frame,ashore:true};
       sailQA.CampLife.sample=()=>fixture.ashore?frame:null;
       sailQA.Cam.pos=[0,1.3,0]; sailQA.Cam.view=sailQA.M4.lookAt(sailQA.Cam.pos,[0,1.3,-1],[0,1,0]);
@@ -178,7 +220,7 @@ async function main(){
       const farGain=sailQA.CampAudio.loops.get('flame').gain.gain.value;
       mark('进入天幕');frame.firePoint[0]=-1; frame.weather.rain=.79; frame.listener.roof=1;
       await run(230);
-      const sampledRoof=sailQA.CampAudio.loops.get('roof').source.buffer===sailQA.Snd.foley.campRoof;
+      const synthRoof=sailQA.CampAudio.loops.get('roof').source.buffer===sailQA.CampAudio.buffers.roof;
       const roof=await peak(sailQA.CampAudio.loops.get('roof'),340);
       mark('添柴'); fire.addWood(frame.elapsed); step();
       const woodVoice=[...sailQA.CampAudio.transients][0];
@@ -230,8 +272,7 @@ async function main(){
       Object.assign(frame.weather,{rain:0,windX:8,sunElevation:.3});
       await run(150);
       const scopedDay=[...sailQA.CampAudio.loops.keys()];
-      const sampledPines=sailQA.CampAudio.loops.get('pines')?.source.buffer===sailQA.Snd.foley.campPines;
-      const sampledTarp=sailQA.CampAudio.loops.get('tarp')?.source.buffer===sailQA.Snd.foley.campTarpWind;
+      const synthTarp=sailQA.CampAudio.loops.get('tarp')?.source.buffer===sailQA.CampAudio.buffers.tarp;
       Object.assign(frame.weather,{windX:2,sunElevation:-.3});
       await run(160);
       const sampledNight=sailQA.CampAudio.loops.get('night')?.source.buffer===sailQA.Snd.foley.campNight;
@@ -241,13 +282,13 @@ async function main(){
       const wetNight=sailQA.CampAudio.loops.has('night');
       audioCamp.ashore=false;step();
       await delay(150);
-      return {contexts:campAudioContexts,before,retiringFallback,sampledFire,sampledRoof,sampledLog,right,rightPan,left,closeGain,farGain,roof,wood,afterWood,repeated,
+      return {contexts:campAudioContexts,before,retiringFallback,sampledFire,synthRoof,sampledLog,right,rightPan,left,closeGain,farGain,roof,wood,afterWood,repeated,
         embers,emberOnly,extinguished,roofMuted,roofRestored,aboard,afterMute,hidden,afterResume,stale,afterStemMute,
-        maxLoops,maxTransients,scopedDay,sampledPines,sampledTarp,sampledNight,dryNight,wetNight,
+        maxLoops,maxTransients,scopedDay,synthTarp,sampledNight,dryNight,wetNight,
         final:sailQA.CampAudio.stats(),connectedNodes:trackCampNodes.size,stages};
     });
     assert.equal(r.contexts,1);assert.equal(r.before,0);
-    assert.ok(r.retiringFallback && r.sampledFire && r.sampledRoof && r.sampledLog,'The live mixer fades the fallback into camp recordings');
+    assert.ok(r.retiringFallback && r.sampledFire && r.synthRoof && r.sampledLog,'The live mixer fades the fallback into camp recordings');
     assert.ok(r.right[1]>r.right[0]*1.2 && r.left[0]>r.left[1]*1.2 && r.rightPan>.3,'listener-relative stereo');
     assert.ok(r.closeGain>r.farGain*4,'distance attenuation');
     assert.ok(Math.max(...r.roof)>.01 && Math.max(...r.embers)>.001 && Math.max(...r.wood)>.02,'measurable independent stems and attack');
@@ -256,11 +297,12 @@ async function main(){
     assert.ok(r.emberOnly && r.roofMuted && r.roofRestored);
     assert.deepEqual(r.extinguished,['roof']);
     assert.ok(r.maxLoops<=7); assert.equal(r.maxTransients,2);
-    assert.ok(r.sampledPines && r.sampledTarp && !r.scopedDay.includes('night'),'Trees and canvas have distinct sounds in the wind');
+    assert.ok(r.synthTarp && !r.scopedDay.includes('night'),'Canvas flexes in the wind');
     assert.ok(r.sampledNight && r.dryNight>.01 && !r.wetNight,'Insects carry on calm nights and fade in rain');
     for(const phase of [r.aboard,r.hidden,r.final])assert.deepEqual([phase.loops,phase.transients,phase.nodes],[0,0,0]);
     assert.equal(r.connectedNodes,0);assert.deepEqual(errors,[]);
     await context.close();
+    r.weather=await checkWeather(browser,file);
     if(capture){
       await fs.mkdir(capture,{recursive:true});
       await recordVoyage(browser,file,capture);

@@ -1,6 +1,17 @@
 /* The rod takes the helm's place while the player faces the water. */
 #hud.fishing-active :is(#compass,#instruments,#sail-trim,#helm,#route,#launch,#launch-hint,#toast),
 #hud.fishing-active #actions > :not(#fish-open):not(#fish-view),#fish-view[hidden]{display:none}
+/* Only a live tow can share the rod HUD with these coarse controls. */
+@media(pointer:coarse){
+  #hud.fishing-active.fishing-tow-touch #fishing-hud{bottom:calc(var(--hud-foot) + 56px)}
+  #hud.fishing-active.fishing-tow-touch #helm{display:flex;width:min(clamp(176px,50vw,232px),calc(100vw - var(--hud-left) - var(--hud-right) - 148px))}
+  #hud.fishing-active.fishing-tow-touch #sail-trim{display:flex;gap:4px}
+  #hud.fishing-active.fishing-tow-touch #sail-trim :is(#gauge,#trim-read,#helm-read,#rig-read,#spill-wind,#rig-toggle span),
+  #hud.fishing-active.fishing-tow-touch #sheet-controls :is([data-steer=KeyQ],[data-steer=KeyE]){display:none}
+  #hud.fishing-active.fishing-tow-touch :is(#sail-hands,#sheet-controls){margin:0}
+  #hud.fishing-active.fishing-tow-touch #sheet-controls{grid-template-columns:repeat(2,44px);gap:4px}
+  #hud.fishing-active.fishing-tow-touch :is(#rig-toggle,#sheet-controls button){width:44px;padding:0}
+}
 #fishing-hud[hidden],#fishing-hud [hidden],#fish-book [hidden]{display:none}
 #fishing-hud{pointer-events:auto;position:absolute;bottom:max(20px,env(safe-area-inset-bottom));left:max(22px,env(safe-area-inset-left));width:min(345px,calc(100vw - 32px));padding:9px 15px 13px;border:1px solid #91a5a46b;border-radius:8px;background:linear-gradient(120deg,#102733f5,#193340f0);box-shadow:0 8px 24px #071c293d;color:#f8f0df}
 .fish-logline,.fish-gauge-label,.fish-heading,.fish-controls{display:flex;align-items:center}
@@ -19,8 +30,10 @@
 #fish-land[data-open=true]{color:#183639;background:#e4c896}
 #fish-land:disabled{color:#b0c0b7;border-color:#657f7b}
 @media(pointer:coarse){#fish-land{min-height:44px}#fish-land kbd{display:none}}
-#fish-message{font:12px/1.5 var(--sans);margin:3px 0 9px;color:#d6e2da}
+#fish-message,#fish-first-bite{font:12px/1.5 var(--sans);margin:3px 0 9px;color:#d6e2da}
+#fish-first-bite{color:#ffe1ab}
 .fish-controls{gap:8px;padding-top:6px;border-top:1px solid #b2bba82e}
+#fish-reel-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .fish-controls button,.fish-methods button{border:1px solid var(--line);border-radius:3px;background:transparent;font:500 13px var(--sans);min-height:38px;padding:0 10px}
 .fish-controls button:hover,.fish-methods button:hover{background:#25494a;border-color:var(--brass)}
 #fish-aim{display:flex}
@@ -38,11 +51,9 @@
 .fish-gauge-label{font:11px/1.3 var(--sans);color:#eddfbb}
 .fish-line-track{height:7px;position:relative;margin:5px 3px 0;border:1px solid #96a5978c;border-radius:1px;background:linear-gradient(to right,#567d83 0% 22%,#8aab8b 22% 68%,#d1ad74 68% 86%,#c57b62 86%)}
 .fish-line-track i{position:absolute;top:-3px;left:var(--load,0%);height:11px;width:3px;border-radius:1px;background:#fffbec;box-shadow:0 0 0 1px #273c3b}
-#fishing-hud[data-phase=bite]{border-top-color:#f4c67c}
-#fishing-hud[data-phase=bite] #fish-stage{color:#ffdc9d}
-#fish-book{pointer-events:auto;width:445px;background:#16313d;border-color:#78898a}
+#fish-book{pointer-events:auto;width:445px;background:#0b1f26f2;border:1px solid var(--hud-line);border-radius:8px;box-shadow:0 24px 60px #03101580}
 #fish-book:not(:has(#fish-folio:not([hidden])))[open]{display:flex;flex-direction:column;overflow:hidden}
-#fish-book .panel-head{flex:none;background:#142d39;padding:10px 17px;border-color:#84979055}
+#fish-book .panel-head{flex:none;background:transparent;color:var(--hud-ink);padding:8px 10px 8px 18px;border-color:var(--hud-line)}
 #fish-book #fish-fitting{background:#f2eee1;color:#263e47;overflow:auto;overscroll-behavior:contain}
 #fish-fitting .fish-methods{gap:4px;margin-bottom:15px}
 #fish-fitting .fish-methods button{color:#435963;border-color:#a7b3ab}

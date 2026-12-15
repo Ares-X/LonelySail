@@ -1,0 +1,400 @@
+diagnostic(off, derivative_uniformity);
+struct gl_DefaultUniformBlock {
+    uSunDir: vec3<f32>,
+    uSun: vec3<f32>,
+    uMoonDir: vec3<f32>,
+    uMoon: vec3<f32>,
+    uSky: vec3<f32>,
+    uGround: vec3<f32>,
+    sceneFogColor: vec3<f32>,
+    sceneFog: f32,
+    sceneWet: f32,
+    sceneStorage: f32,
+    uNight: f32,
+    uLamp: f32,
+    uHaze: f32,
+    uTime: f32,
+    uDeckY: f32,
+    uMirror: f32,
+    uInhabitants: f32,
+    uFeet: array<vec4<f32>, 4>,
+    uLights: array<vec4<f32>, 12>,
+    uCasts: vec2<f32>,
+    uKeyVP: mat4x4<f32>,
+    uLampVP: array<mat4x4<f32>, 6>,
+}
+@group(1) @binding(0) var<uniform> unnamed: gl_DefaultUniformBlock;
+@group(1) @binding(1) var uBoardMirror_image: texture_2d<f32>;
+@group(1) @binding(2) var uBoardMirror_sampler: sampler;
+@group(1) @binding(3) var uFootprint_image: texture_2d<f32>;
+@group(1) @binding(4) var uFootprint_sampler: sampler;
+
+@group(1) @binding(5) var uWood_image: texture_2d_array<f32>;
+@group(1) @binding(6) var uWood_sampler: sampler;
+@group(1) @binding(7) var uKeyDepth_image: texture_depth_2d_array;
+@group(1) @binding(8) var uKeyDepth_sampler: sampler_comparison;
+@group(1) @binding(9) var uLampDepth_image: texture_depth_2d_array;
+@group(1) @binding(10) var uLampDepth_sampler: sampler_comparison;
+
+fn keyVisibility(p:vec3f,n:vec3f)->f32 {
+    if(unnamed.uCasts.x<.5){return 1.0;}
+    let q=(unnamed.uKeyVP*vec4f(p+.018*n,1)).xyz*.5+.5;
+    let edge=max(abs(q.x-.5),abs(q.y-.5));
+    if(edge>.5 || q.z<=0.0 || q.z>=1.0){return 1.0;}
+    var sum=0.0;
+    for(var y=-1;y<=1;y++){
+        for(var x=-1;x<=1;x++){
+            let uv=q.xy+vec2f(f32(x),f32(y))*(1.62/f32(textureDimensions(uKeyDepth_image).x));
+            sum+=textureSampleCompareLevel(uKeyDepth_image,uKeyDepth_sampler,uv,0,q.z-.00016);
+        }
+    }
+    return mix(sum/9.0,1.0,smoothstep(.40,.50,edge));
+}
+
+fn lampVisibility(p:vec3f,n:vec3f)->f32 {
+    if(unnamed.uCasts.y<.5){return 1.0;}
+    let offset=p+.016*n;
+    let d=offset-unnamed.uLights[0].xyz;
+    let a=abs(d);
+    if(max(a.x,max(a.y,a.z))<.48 || dot(d,d)>60.84){return 1.0;}
+    var face=select(4,5,d.z<0.0);
+    if(a.x>=max(a.y,a.z)){face=select(0,1,d.x<0.0);}
+    else if(a.y>=a.z){face=select(2,3,d.y<0.0);}
+    let h=unnamed.uLampVP[face]*vec4f(offset,1);
+    let q=h.xyz/h.w*.5+.5;
+    var sum=0.0;
+    for(var y=-1;y<=1;y+=2){
+        for(var x=-1;x<=1;x+=2){
+            let uv=q.xy+vec2f(f32(x),f32(y))*(1.25/f32(textureDimensions(uLampDepth_image).x));
+            sum+=textureSampleCompareLevel(uLampDepth_image,uLampDepth_sampler,uv,face,q.z-.00085);
+        }
+    }
+    return mix(.09+.91*sum*.25,1.0,smoothstep(6.4,7.8,length(d)));
+}
+
+// Three's derivative tangent frame follows each member, including mirrored end grain.
+fn timberNormal(n:vec3f,p:vec3f,uv:vec2f,map:vec3f,strength:f32)->vec3f {
+    let a=cross(dpdy(p),n);
+    let b=cross(n,dpdx(p));
+    let t=a*dpdx(uv).x+b*dpdy(uv).x;
+    let s=a*dpdx(uv).y+b*dpdy(uv).y;
+    let scale=inverseSqrt(max(1e-18,max(dot(t,t),dot(s,s))));
+    return normalize((t*map.x+s*map.y)*(strength*scale)+n*map.z);
+}
+
+fn hashCell(p: vec2f) -> f32 {
+    let q = fract(vec3f(p.xyx) * vec3f(0.1031,0.103,0.0973));
+    let r = q + dot(q,q.yzx+33.33);
+    return fract((r.x+r.y)*r.z);
+}
+fn stain(p: vec2f) -> f32 {
+    let a=floor(p);
+    let t=fract(p);
+    let u=t*t*(3.0-2.0*t);
+    return mix(mix(hashCell(a),hashCell(a+vec2f(1,0)),u.x),
+               mix(hashCell(a+vec2f(0,1)),hashCell(a+vec2f(1,1)),u.x),u.y);
+}
+
+
+// V6 wet-deck.js. Preserve the sawn coordinates through batching; filter
+// subpixel fibres without letting them modulate the specular normal.
+fn detailWeight(uv:vec2f)->f32 {
+    let span=fwidth(uv);
+    return 1.0-smoothstep(.22,.86,max(span.x,span.y));
+}
+fn fibreNoise(uv:vec2f)->f32 {return mix(.5,stain(uv),detailWeight(uv));}
+fn turbulence(p:vec2f)->f32 {
+    return .52*stain(p)+.27*stain(p*2.26)+.14*stain(p*4.6)+.07*stain(p*8.5);
+}
+fn rainRing(p:vec2f,t:f32)->f32 {
+    let grid=mat2x2f(.8,.6,-.6,.8)*p*3.6;
+    let cell=floor(grid);
+    let id=hashCell(cell);
+    let age=fract(t*(.78+.57*id)+hashCell(cell+19.0));
+    let centre=.23+.54*vec2f(hashCell(cell+7.0),hashCell(cell-4.0));
+    let d=length(fract(grid)-centre);
+    let band=1.0-smoothstep(.004,.038,abs(d-.204*age));
+    return band*detailWeight(grid*7.0)*smoothstep(0.0,.09,age)*(1.0-age);
+}
+fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f,albedo:f32,rough:f32,visibility:f32)->vec3f {
+    var colour=light;
+    let top=smoothstep(.4,.8,n.y);
+    let wet=unnamed.sceneWet;
+    let l=cut.x;
+    let s=cut.y;
+    let seed=cut.w;
+    let end=min(l,-cut.z-l);
+    let key=seed+step(-cut.z*.5,l)*.394;
+    let along=l+seed*17.0;
+    let fibre=s+.068*sin(along*3.0)+.115*stain(vec2f(along*1.45,seed));
+    let grain=fibreNoise(vec2f(along*2.6,fibre*4.2+seed*31.0));
+    let pores=fibreNoise(vec2f(along*9.8,fibre*22.0));
+    let flake=smoothstep(.27,.77,.68*pores+.32*grain);
+    let margin=min((1.0-abs(s))*.127,end);
+    let wear=1.0-smoothstep(.002,.012+.033*flake,margin);
+    let span=clamp(fwidth(margin),.001,.081);
+    let seam=(1.0-smoothstep(0.0,.01+span*.58,margin))*.01/(.01+.58*span);
+    let split=abs(s-.54*sin(37.0*key)-.029*sin(end*26.0)-.048*grain);
+    let crack=detailWeight(vec2f(l,s)*7.0)*(1.0-smoothstep(.006,.038,split))*(1.0-smoothstep(.02,.18+.47*fract(29.0*key),end));
+    let pin=vec2f(end-.086-.018*sin(key*37.0+sign(s)),(abs(s)-.53-.069*sin(31.0*key))*.125);
+    let radius=length(pin);
+    let nail=1.0-smoothstep(.009,.014,radius);
+    let rust=1.0-smoothstep(.01,.036+.011*grain,radius);
+    let metal=detailWeight(pin*53.0)*(1.0-smoothstep(.002,.006,abs(radius-.009)))*smoothstep(-.004,.007,pin.y);
+    let weathered=wear*(.28+.62*flake);
+    colour*=mix(vec3f(1),vec3f(.6,.34,.24),rust)*(.89+.16*grain+.06*pores);
+    colour+=top*(weathered*(colour*.75+vec3f(.018,.014,.009))+.12*metal);
+
+    let relief=smoothstep(.044,.195,albedo)-.5;
+    let blot=turbulence(mat2x2f(.96,.28,-.28,.96)*p.xz*vec2f(1.31,2.07));
+    let wash=fibreNoise(vec2f(along*1.95,1.53*fibre+seed*29.0));
+    let run=fibreNoise(vec2f(along*6.6+fibre*.73,fibre*9.1+seed*72.0));
+    let height=unnamed.uDeckY+select(0.0,.075,p.z< -55.32);
+    let film=.61*blot+.22*wash+.17*grain-(p.y-height)*10.5;
+    let pool=smoothstep(.29,.71,film+.105*relief+.147*(run-.5));
+    let ring=rainRing(p.xz,unnamed.uTime)*smoothstep(.6,1.0,wet)*smoothstep(.25,.8,pool);
+    let slope=n.xz*(.87-.43*pool);
+    let uv=screen.xy/screen.z*.5+.5+slope*vec2f(.11,.33)
+           +vec2f(.009*(wash-.5),.046*(wash-.5)+.028*(blot-.5)+.016*ring+.028*(run-.5)+.012*relief);
+    var ref=vec3f(0);
+    if(unnamed.uMirror>0.0) {
+        ref=textureSampleLevel(uBoardMirror_image,uBoardMirror_sampler,uv,2.5-1.48*pool+.8*(rough-.58)).rgb/unnamed.sceneStorage;
+    }
+    let f=pow(max(0.0,1.0-abs(eye.y)),2.0);
+    let r=wet*(.075+.91*f)*(.052+pool*1.07);
+    let broken=.13+.98*smoothstep(.16,.85,.43*wash+.28*grain+.29*run+.37*relief)+.53*ring;
+    var amber=0.0;
+    let acrossView=vec2f(eye.z,-eye.x)/max(length(eye.xz),.0001);
+    for(var i=0;i<12;i++) {
+        let lamp=unnamed.uLights[i];
+        let delta=lamp.xyz-p;
+        let halfV=normalize(eye+normalize(delta));
+        let across=dot(halfV.xz,acrossView)+.031*(wash-.5)+.014*relief-.26*slope.x;
+        let lobe=1.0+422.0*across*across+12.0*dot(halfV.xz,halfV.xz);
+        amber+=lamp.w*select(1.0,visibility,i==0)/(lobe*lobe*(2.0+dot(delta,delta)));
+    }
+    let glint=vec3f(1,.414,.143)*amber*(11.4*broken)*unnamed.uLamp+vec3f(.045,.064,.081)*(f*.42*pool+.32*ring);
+    let sky=vec3f(.011,.019,.034)*f*(pool*.41+.07+1.02*weathered);
+    colour=colour*(1.0-wet*(.54-.16*pool))+top*(r*ref+wet*((.13+pool)*glint+sky));
+    colour*=mix(.52,1.0,top)*(1.0-.84*crack)*(1.0-.61*seam*top)*(1.0-.84*nail);
+    let rim=1.0-smoothstep(.002,.009+span,abs(margin-.014));
+    let lip=pow(max(0.0,1.0-abs(dot(eye,n))),3.0);
+    let catchLight=rim*(.009/(.009+span))*smoothstep(.27,.78,grain+.26*relief);
+    return colour+top*wet*(.09+lip)*vec3f(.046,.075,.11)*(weathered+2.35*catchLight);
+}
+
+// V6 glazing.js. Keep the light, interior shelves and the shopkeeper on
+// different planes, seen through the condensate on the outside of the pane.
+fn glazing(p:vec3f,n:vec3f,v:vec3f,surface:vec4f)->vec3f {
+    let size=surface.zw-vec2f(10,0);
+    let facing=max(.12,dot(n,v));
+    let slope=vec2f(dot(vec3f(n.z,0,-n.x),v),v.y)/facing;
+    let xy=surface.xy;
+    let metre=xy*size;
+    let seed=floor(dot(p,n)*5.0);
+    let salt=fibreNoise(metre*vec2f(47,2.5));
+    let wet=unnamed.sceneWet;
+    let drop=fibreNoise(metre*vec2f(121,12)+vec2f(0,.93*unnamed.uTime*wet));
+    let behind=xy-(slope*.29+vec2f(.013*(salt-.5),.008*drop))/size;
+    let side=select(.47+.18*sin(seed*27.0),.69,size.x>3.0);
+    let lamp=(behind-vec2f(side,.66))*size;
+    let r=dot(lamp,lamp);
+    var flame=.037+1.6/(1.0+5.3*r)+1.65*exp(-46.0*r);
+    let curtains=.38+.7*smoothstep(.19,.65,turbulence(behind*vec2f(3.5,1.36)+seed));
+    let t=behind.x*size.x*5.0;
+    let jars=hashCell(vec2f(floor(t),seed));
+    let shelf=1.0-smoothstep(.012,.029,abs(behind.y-.226));
+    let jar=(1.0-smoothstep(.24,.3,abs(fract(t)-.5)))*step(.226,behind.y)*step(behind.y,.25+.29*jars);
+    let neck=(1.0-smoothstep(.085,.12,abs(fract(t)-.5)))*step(.26,behind.y)*step(behind.y,.31+.29*jars);
+    flame*=curtains*mix(1.0,.12,max(shelf*.7,max(jar,neck)*step(.28,jars)));
+    if(size.x>3.0) {
+        let body=(xy-vec2f(.65,.37))*size-slope*.62;
+        let head=length((body-vec2f(.015,.09))*vec2f(1,.83))-.102;
+        let coat=length((body+vec2f(0,.22))*vec2f(.85,.73))-.204;
+        flame*=mix(.038,1.0,smoothstep(-.018,.014,min(head,coat)));
+        flame+=.065*turbulence(behind*6.0);
+    }
+    let frame=min(xy,1.0-xy);
+    let grime=smoothstep(.0,.075,min(frame.x,frame.y)+.054*(drop-.5));
+    let glass=(.44+.56*grime)*(.74+.33*salt+.11*drop);
+    let sky=(1.0-facing)*(1.0-facing)+.07;
+    return vec3f(1.0,.365,.092)*flame*glass*unnamed.uLamp+
+           vec3f(.036,.072,.1)*sky*(.42+salt*.7+wet*.34*drop);
+}
+
+
+// V6 timber.js. Wear follows each member's grain and the actual sawn edges.
+struct Timber {
+    diffuse: vec3f,
+    rough: f32,
+    sheen: vec3f,
+}
+fn oldTimber(colour:vec3f,pos:vec3f,n:vec3f,v:vec3f,cut:vec4f,seed:f32,rough:f32,teal:f32)->Timber {
+    let wet=unnamed.sceneWet;
+    let p=pos.xy+pos.z*vec2f(.655,.037);
+    let dims=vec2f(cut.z-20.0,-cut.w-1.0);
+    let gap=max(vec2f(0),dims-abs(cut.xy));
+    let end=gap.x;
+    let edge=gap.y;
+    let shaped=step(.003,dims.y);
+    var fibre=cut.xy+seed*vec2f(19,5);
+    fibre.y+=.006*stain(fibre*vec2f(5,9))+.004*sin(7.0*fibre.x);
+    let grain=fibreNoise(fibre*vec2f(5,162));
+    let ripple=fibreNoise(fibre*vec2f(27,336));
+    let salt=turbulence(fibre*vec2f(2.8,19));
+    let flake=smoothstep(.36,.72,.38*grain+.23*ripple+.39*salt);
+    let seam=1.0-smoothstep(.001,.008,min(edge,end));
+    let lip=(1.0-smoothstep(0.0,.014+.026*flake,min(edge,end)))*shaped;
+    let drops=stain(p*vec2f(23,1.4));
+    let damp=smoothstep(.26,.78,.65*turbulence(p*1.97)+.35*drops);
+    let scars=smoothstep(.56,.71,salt*.53+ripple*.21+grain*.26)*shaped;
+    let bare=max(.8*scars,smoothstep(.484,.678,.32*salt+.14*ripple+.13*grain+.22*lip+.19*damp+.086*teal)*shaped);
+    let runoff=smoothstep(.63,.86,drops*.62+stain(p*vec2f(5,.7))*.38);
+    let pin=vec2f(end-.107-.021*sin(seed*19.0),abs(cut.y)-dims.y*.48);
+    let hardware=smoothstep(.28,.52,dims.x)*smoothstep(.045,.075,dims.y)*(1.0-smoothstep(.16,.22,dims.y));
+    let pinhole=(1.0-smoothstep(.006,.012,length(pin)))*hardware;
+    let oxide=(1.0-smoothstep(.012,.068,length(pin*vec2f(1.8,.87))))*hardware;
+    let split=abs(cut.y+.53*dims.y*sin(seed*141.0)+.006*grain+.004*sin(17.0*end));
+    let crack=(1.0-smoothstep(.001,.004,split))*(1.0-smoothstep(.05,.45,end))*hardware;
+    let base=smoothstep(-.1,.56,pos.y-unnamed.uDeckY+.22*drops);
+    var c=colour*mix(vec3f(1.24,1.2,1.18),vec3f(.76,1.39,1.28),teal);
+    c=mix(c,vec3f(.27,.164,.092)*(.46+grain),bare*.86);
+    c*=mix(.43,1.0,base)*(.87+.28*grain-.26*runoff*wet);
+    c*=mix(vec3f(1),vec3f(.6,.32,.2),oxide)*(1.0-.7*max(crack,pinhole))*(1.0-.48*seam*shaped);
+    let up=smoothstep(.23,.78,n.y);
+    let moss=smoothstep(.53,.79,.74*damp+.26*salt)*max(up,1.0-base);
+    c*=mix(vec3f(1),vec3f(.36,.57,.26),.79*moss);
+    let rim=pow(clamp(1.0-dot(n,v),0.0,1.0),3.0);
+    let sheen=.21+.79*smoothstep(.23,.81,damp*.62+grain*.38);
+    let sky=smoothstep(-.12,.55,reflect(-v,n).y);
+    let rub=lip*(.16+flake)*(.35+.65*stain(fibre*vec2f(18,11)));
+    c*=(1.0+rub*.52)*(1.0-wet*.57*up*rim);
+    let bevel=rub*vec3f(.024,.017,.011)+wet*vec3f(.125,.19,.215)*rub*smoothstep(.5,.82,ripple)*(.14+.86*up);
+    let streak=wet*vec3f(.048,.079,.111)*sheen*((rim+.13)*sky+.22*rub+.15*runoff+.23*lip*step(.78,ripple));
+    return Timber(c,clamp(rough+.14-wet*(.13+.15*damp)+.11*bare,.365,.98),bevel+streak);
+}
+
+@fragment
+fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
+        @location(2) surface: vec4<f32>, @location(3) colour: vec3<f32>,
+        @location(4) ray: vec3<f32>, @location(5) screen: vec3<f32>,
+        @location(6) woodUV: vec2f) -> @location(0) vec4<f32> {
+    let board=surface.z<0.0;
+    if(unnamed.uMirror<0.0 && (board || p.y<unnamed.uDeckY+.035)) {discard;}
+    var n=normalize(normal);
+    let timber=surface.w<0.0;
+    var albedo=vec3f(1);
+    var rough=.75;
+    let wood=timber || board || (surface.z==6.0 && surface.x==1.0);
+    if(wood) {
+        // The browser uploads unflipped, unorm layers. Only diffuse is sRGB.
+        let st=vec2f(woodUV.x,1.0-woodUV.y);
+        let rgb=textureSample(uWood_image,uWood_sampler,st,0).rgb;
+        albedo=select(pow((rgb+.055)/1.055,vec3f(2.4)),rgb/12.92,rgb<=vec3f(.04045));
+        let bump=textureSample(uWood_image,uWood_sampler,st,1).rgb*2.0-1.0;
+        n=timberNormal(n,p,woodUV,bump,select(.56,.36-.115*unnamed.sceneWet,board));
+        rough=textureSample(uWood_image,uWood_sampler,st,2).g*select(1.07-.053*unnamed.sceneWet,.99-.1*unnamed.sceneWet,board);
+    }
+    let v=normalize(ray);
+    let range=length(ray);
+    let night=unnamed.uNight;
+    let lit=unnamed.uLamp;
+    let wet=unnamed.sceneWet;
+    let plane=select(vec2f(p.x+p.z,p.y),p.xz,abs(n.y)>0.65);
+    let patch=stain(plane*1.9);
+    let wear=stain(plane*8.0);
+    let uv=surface.xy;
+    let aa=length(fwidth(uv));
+    let detail=1.0-smoothstep(0.02,0.12,aa);
+    let material=round(surface.z);
+    var base=colour*select(vec3f(.63+.4*patch+.18*wear),albedo,wood);
+    // On unsawn surfaces W controls the strength of existing stain and grain.
+    // The same stains that break up the quay run down a headstone in the rain.
+    let gritty=material==0.0 && surface.w>0.0;
+    if(gritty) {
+        let grain=mat2x2f(.96,.28,-.28,.96)*plane;
+        let speck=fibreNoise(grain*32.0)+.47*fibreNoise(grain*79.0)-.735;
+        let runoff=stain(plane*vec2f(19,1.8));
+        let stainMask=smoothstep(.32,.76,.47*patch+.25*wear+.28*runoff);
+        base*=1.0+surface.w*(speck*.79-.28*stainMask*(.69+.31*wet));
+        let lichen=smoothstep(.63,.84,.46*stainMask+.39*wear+.14*speck);
+        base*=mix(vec3f(1),vec3f(.59,.78,.36),surface.w*lichen);
+    }
+    var sheen=vec3f(0);
+    if(timber) {
+        let aged=oldTimber(base,p,n,v,surface,woodUV.x-surface.x/3.7,rough,step(colour.r*1.62,colour.g));
+        base=aged.diffuse;
+        rough=aged.rough;
+        sheen=aged.sheen;
+    }
+    if(!timber && !board && material==2.0) {
+        let courses=(plane+0.018*vec2f(wear,patch))*vec2f(1.67,3.4);
+        let block=vec2f(courses.x+0.5*floor(courses.y),courses.y);
+        let joint=abs(fract(block)-0.5);
+        let edge=smoothstep(0.437,0.49,max(joint.x,joint.y));
+        base *= 0.43+0.42*hashCell(floor(block))-0.23*edge*(0.45+0.55*detail);
+    }
+    let skylight=mix(unnamed.uGround,unnamed.uSky,0.48+0.49*n.y);
+    let ambient=skylight*.318+vec3f(.042,.071,.114)*night*(1.0-wet)
+               +vec3f(.16,.19,.21)*(1.0-night)*(1.0-max(0.0,n.y));
+    let sun=unnamed.uSun*max(0.0,dot(n,unnamed.uSunDir));
+    let moon=unnamed.uMoon*max(0.0,dot(n,unnamed.uMoonDir));
+    // The rain key grazes the roofs. Sheltered boards pick up the cool
+    // sky through wetDeck; direct fill there would wash out the mirror.
+    let fill=select(1.0,.56-.34*wet,board);
+    // Rain-darkened wood loses its warm dry cast between the lamps.
+    if(wood) {base*=mix(vec3f(1),vec3f(.61,.82,.94),wet);}
+    // Wet canvas and rain-soaked masonry stay darker than the window light.
+    if(material==7.0){base*=1.0-.57*wet;}
+    if(material==2.0){base*=1.0-.27*wet;}
+    let key=keyVisibility(p,n);
+    let visibility=lampVisibility(p,n);
+    var result=base*(ambient*(.61+.39*key)+.318*(sun+moon)*key)*fill*(1.0-.29*wet);
+    let gold=vec3f(1.0,0.374,0.109);
+    let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber || gritty);
+    let fresnel=pow(1.0-clamp(dot(n,v),0.0,1.0),4.0);
+    result+=pool*(.54+.46*key)*(.019+.058*fresnel)*(ambient+unnamed.uSky*0.17);
+    if(lit>0.0 && range<110.0) {
+        let fade=lit*(1.0-smoothstep(70.0,110.0,range));
+        let broken=normalize(n+vec3f(patch-0.5,0.0,wear-0.5)*pool*0.26);
+        let reflected=reflect(-v,broken);
+        for(var i=0;i<12;i++) {
+            let lamp=unnamed.uLights[i];
+            let delta=lamp.xyz-p;
+            let d2=dot(delta,delta);
+            let light=delta*inverseSqrt(d2+0.0001);
+            let diffuse=(0.08+max(dot(light,n),0.0))/(1.0+1.6*d2);
+            let glint=pow(max(0.0,dot(light,reflected)),mix(106.0,14.0,rough))*select(1.0,.13,material==2.0);
+            result+=gold*fade*lamp.w*select(1.0,visibility,i==0)*(base*diffuse*select(.52,1.45,wood)+(pool+select(0.0,.092*(1.0-rough),timber))*glint*(0.36+wear*0.8)/(1.0+d2*0.26));
+        }
+    }
+    if(timber) { result+=sheen; }
+    else if(surface.z>10.0) { result=result*.42+glazing(p,n,v,surface)*mix(vec3f(1),vec3f(1.08,.81,.58),night*wet); }
+    else if(material==3.0) {
+        let flame=exp(-4.5*dot(uv-0.46,uv-0.46));
+        result+=gold*lit*(0.09+flame*(0.45+patch*0.54));
+    }
+    else if(material==4.0) {
+        let core=pow(max(dot(v,n),0.0),4.0);
+        result+=vec3f(5.18,1.91,.37)*(.036+lit)*(.52+core);
+    }
+    if(board) {
+        result=wetDeck(result,p,n,v,surface,screen,albedo.r,rough,visibility);
+        if(unnamed.uInhabitants>0.0) {
+            let footprint=(p.xz-vec2f(12,-66))/24.0;
+            if(all(abs(footprint-.5)<vec2f(.499))) {
+                result*=1.0-.87*textureSampleLevel(uFootprint_image,uFootprint_sampler,footprint,0).r;
+            }
+        }
+    }
+    if(unnamed.uInhabitants>0.0 && n.y>.4 && material!=6.0 && abs(p.y-unnamed.uDeckY)<.24) {
+        for(var i=0;i<4;i++) {
+            let delta=(p-unnamed.uFeet[i].xyz)*vec3f(2.65,1,3.36);
+            result*=1.0-.64*exp(-dot(delta,delta));
+        }
+    }
+    // Match the island's fog colour at distance, keeping the V6 near falloff.
+    let haze=range*unnamed.uHaze*(1.0+.14*smoothstep(24.0,56.0,range));
+    let fog=1.0-mix(exp(-unnamed.sceneFog*range),exp(-haze*haze),night*wet);
+    return vec4f(mix(result,unnamed.sceneFogColor,fog)*unnamed.sceneStorage,1.0);
+}

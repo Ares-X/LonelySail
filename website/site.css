@@ -112,7 +112,7 @@ button,a,summary { touch-action: manipulation; }
   .wordmark strong { font-size: 20px; }
   .wordmark i { font-size: 20px; }
   .mast-play { font-size: 13px; min-height: 44px; background: transparent; color: var(--ink); padding: 0 2px 0 10px; }
-  .chapters { order: 2; width: 100%; justify-content: space-between; border-top: 1px solid var(--line); gap: 4px; }
+  .chapters { order: 2; width: 100%; justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--line); gap: 0 4px; }
   .chapters a { font-size: 13px; min-width: 44px; }
   .language summary { padding-inline: 2px; }
 }
@@ -130,6 +130,7 @@ button,a,summary { touch-action: manipulation; }
 }
 @media(max-width:380px) {
   .mast-inner { column-gap: 6px; }
+  .chapters a { font-size: 12px; }
   .wordmark { gap: 5px; }
   .wordmark img { width: 26px; height: 26px; }
   .wordmark i,.wordmark strong { font-size: 18px; }
@@ -146,3 +147,24 @@ button,a,summary { touch-action: manipulation; }
 .article-head .article-meta { margin: 0 0 8px; }
 .article-body .article-meta + h2 { margin-top: 6px; }
 .article-body section { scroll-margin-top: 20px; }
+/* Motion, matching the game's vocabulary: arrive quickly, settle softly, never travel far.
+   No cross-document view transition: Chromium aborts it intermittently on language switches
+   and reports the abort as an uncaught page error. */
+:root { --ease-settle: cubic-bezier(.22,.8,.24,1); }
+@media(prefers-reduced-motion:no-preference) {
+  :root { interpolate-size: allow-keywords; }
+  a,button,summary { transition: color .16s var(--ease-settle), background-color .16s var(--ease-settle), text-decoration-color .16s var(--ease-settle), scale 90ms var(--ease-settle); }
+  :is(.mast-play,.album-play,button):active { scale: .97; transition-duration: 40ms; }
+  .language summary::after { transition: transform .16s var(--ease-settle); }
+  .language[open] nav { transition: opacity .16s var(--ease-settle), translate .16s var(--ease-settle); }
+  @starting-style { .language[open] nav { opacity: 0; translate: 0 -4px; } }
+  /* The contents marker slides to the section being read. */
+  .reader-index a { transition: color .2s var(--ease-settle), border-color .2s var(--ease-settle), border-left-width .2s var(--ease-settle), padding-left .2s var(--ease-settle); }
+  /* Folded answers open and close instead of snapping. */
+  :is(.article-body,.reader-index) details::details-content { height: 0; overflow: clip; transition: height .24s var(--ease-settle), content-visibility .24s allow-discrete; }
+  :is(.article-body,.reader-index) details[open]::details-content { height: auto; }
+}
+@media(hover:hover) {
+  .article-body a:hover { text-decoration-color: currentColor; }
+  .language summary:hover { color: var(--rust); }
+}

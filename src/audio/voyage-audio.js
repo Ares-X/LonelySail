@@ -33,7 +33,6 @@ function applyVolume() {
   Snd.setVol(+byId('volM').value, +byId('volA').value);
   const music=byId('music-toggle');
   music.setAttribute('aria-pressed',String(Snd.musicOn));
-  music.textContent=Snd.musicOn?'音乐开启':'音乐静音';
 }
 
 function activateVoyageAudio(castOff=false) {

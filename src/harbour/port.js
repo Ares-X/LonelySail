@@ -1,9 +1,9 @@
 // The harbour the ship lies in, if any: a position test, so gameplay can ask it without the port office.
-import { HARBOURS, chartLeg } from '../world/geography.js';
+import { harbourNear } from '../world/geography.js';
 import { Weather } from '../world/weather.js';
 
 function harbourAt() {
-  return HARBOURS.find(p=>chartLeg(Weather.absX(),Weather.absZ(),p.x,p.z).range<=p.radius) || null;
+  return harbourNear(Weather.absX(),Weather.absZ());
 }
 function requireHarbour(id) {
   const port=harbourAt();

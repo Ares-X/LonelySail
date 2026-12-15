@@ -7,105 +7,35 @@ const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const url = pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
-function installProbe({maxPixels,rgba8}) {
-  window.probe = {attempts:[],live:new Set(),released:0,limit:maxPixels};
-  const proto=WebGL2RenderingContext.prototype;
-  let allocating=false;
-  // Display allocation starts with the reflection's colour texture and depth
-  // renderbuffer. Other targets (e.g. the dock previews) use different attachments.
-  const attach=proto.framebufferRenderbuffer;
-  proto.framebufferRenderbuffer=function(target,attachment,storage,buffer) {
-    attach.apply(this,arguments);
-    if (this.canvas.id!=='c' || attachment!==this.DEPTH_ATTACHMENT || !buffer ||
-        this.getRenderbufferParameter(storage,this.RENDERBUFFER_INTERNAL_FORMAT)!==this.DEPTH_COMPONENT24 ||
-        this.getFramebufferAttachmentParameter(target,this.COLOR_ATTACHMENT0,this.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE)!==this.TEXTURE) return;
-    allocating=true;
-    probe.live.add(this.getParameter(this.FRAMEBUFFER_BINDING));
-    probe.live.add(this.getFramebufferAttachmentParameter(target,this.COLOR_ATTACHMENT0,this.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME));
-    probe.live.add(buffer);
-  };
-  const bind=proto.bindFramebuffer;
-  proto.bindFramebuffer=function(target,fbo) {
-    if (this.canvas.id==='c' && !fbo) allocating=false;
-    return bind.apply(this,arguments);
-  };
-  for (const kind of ['Texture','Framebuffer','Renderbuffer']) {
-    const create=proto['create'+kind], destroy=proto['delete'+kind];
-    proto['create'+kind]=function(...args){
-      const object=create.apply(this,args);
-      if(object && allocating && this.canvas.id==='c')probe.live.add(object);
-      return object;
-    };
-    proto['delete'+kind]=function(object){
-      if (probe.live.delete(object)) probe.released++;
-      return destroy.call(this,object);
-    };
-  }
-  const storage=proto.texStorage2D;
-  proto.texStorage2D=function(target,levels,format,w,h){
-    if (format===this.DEPTH_COMPONENT24 && w!==h) {
-      probe.attempts.push([w,h]);
-      if (w*h>probe.limit) return; // Leave a real incomplete depth attachment, like a rejected allocation.
-    }
-    return storage.apply(this,arguments);
-  };
-  if (rgba8) {
-    const get=proto.getExtension;
-    proto.getExtension=function(name){return name==='EXT_color_buffer_float' ? null : get.call(this,name);};
-  }
-}
-
-async function exercise(browser,mode) {
+// Allocation failure and quality-tier changes are exercised by tools/webgpu/robustness.cjs (oom, oom-floor, tier-*).
+// Here: rapid resizing coalesces into few scene-target allocations.
+async function resizeChurn(browser) {
   const page=await browser.newPage({viewport:{width:1366,height:768}});
   try {
-    await page.addInitScript(installProbe,mode);
     await page.goto(url+'?test&scene=04');
-    if (!mode.maxPixels) {
-      await page.locator('#err button').waitFor();
-      const terminal=await page.evaluate(()=>({count:probe.attempts.length,boot:document.documentElement.dataset.boot,
-        live:probe.live.size,released:probe.released,error:document.querySelector('#err').textContent}));
-      assert.equal(terminal.count,3);
-      assert.equal(terminal.boot,'error');
-      assert.ok(terminal.released>=terminal.count,'each unsuccessful depth allocation must release resources');
-      assert.equal(terminal.live,0,'terminal failure must delete all allocated GL objects');
-      assert.match(terminal.error,/无法分配航行画面/);
-      console.log('Terminal allocation failure', JSON.stringify({attempts:terminal.count,released:terminal.released,live:terminal.live}));
-      return;
-    }
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.RT.w>0);
-    const start=await page.evaluate(()=>{
-      sailQA.step(1/30);sailQA.render();
-      return {attempts:probe.attempts,kind:sailQA.COLOR_FORMAT_NAME,ms:!!sailQA.RT.ms,bloom:sailQA.RT.bl.length,
-        low:sailQA.RT.profile===sailQA.renderProfiles.low,halfMirror:!!sailQA.RT.mirrorHalf,depth:sailQA.gl.getContextAttributes().depth,live:probe.live.size,gl:sailQA.gl.getError()};
+    await page.evaluate(()=>{
+      const device=sailQA.device, create=device.createTexture;
+      window.depthAllocations=0;
+      device.createTexture=function(descriptor){
+        if(descriptor.label==='场景深度')depthAllocations++;
+        return create.call(this,descriptor);
+      };
     });
-    assert.equal(start.live,9+2*start.bloom+(start.ms?3:0)+(start.halfMirror?3:0),'failed allocations must release every target');
-    assert.equal(start.gl,0);
-    assert.equal(start.depth,false);
-    assert.equal(start.kind,mode.rgba8?'SRGB8_ALPHA8':'RGBA16F');
-    assert.deepEqual(start.attempts[0],[1366,768]);
-    assert.equal(start.attempts.length,mode.maxPixels<1366*768 ? 2 : 1);
-    if (start.attempts.length>1) {
-      assert.equal(start.ms,false);
-      assert.equal(start.low,true);
-    }
-    await page.evaluate(()=>{probe.attempts.length=0;});
     // Use the browser's resize notifications and give the renderer a turn during the drag.
     for(let i=0;i<9;i++) {
       await page.setViewportSize({width:1100+i*5,height:740-i*4});
       await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>{sailQA.resize();done();})));
     }
-    await page.waitForFunction(()=>{sailQA.resize();return sailQA.RenderResolution.width===1140 && performance.now()>sailQA.RT.settleUntil && probe.attempts.length>0;});
+    await page.waitForFunction(()=>{sailQA.resize();return sailQA.RenderResolution.width===1140 && performance.now()>sailQA.RT.settleUntil && depthAllocations>0;});
     const end=await page.evaluate(()=>{
       sailQA.step(1/30);sailQA.render();
-      const draw={w:sailQA.RT.w,h:sailQA.RT.h};
       for(let i=0;i<12;i++)sailQA.resize();
-      return {...draw,live:probe.live.size,count:probe.attempts.length,gl:sailQA.gl.getError()};
+      return {count:depthAllocations,halted:sailQA.runtimeHalted};
     });
-    assert.equal(end.live,start.live,'size-dependent allocation must release every replaced resource');
     assert.ok(end.count<9,'rapid resizing must coalesce allocations');
-    assert.ok(end.w*end.h<=mode.maxPixels);
-    assert.equal(end.gl,0);
-    console.log(start.kind,JSON.stringify({attempts:start.attempts,dragAllocations:end.count,live:end.live}));
+    assert.equal(end.halted,false);
+    console.log('Resize churn',JSON.stringify({dragAllocations:end.count}));
   } finally { await page.close(); }
 }
 async function stableVoyage(browser) {
@@ -113,25 +43,33 @@ async function stableVoyage(browser) {
   try {
     await page.goto(url+'?test&scene=04');
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.RT.w>0);
-    const runs=await page.evaluate(()=>[true,false].map(hasTimer=>{
-      const resolution=sailQA.RenderResolution;
-      resolution.observe(0); resolution.level=6; sailQA.resize();
-      let time=0, changes=0;
-      // This viewport just makes the display deadline at level 5, but misses
-      // it at 6. Count actual framebuffer rebuilds across three simulated minutes.
-      while(time<180){
-        const full=resolution.level===6, elapsed=full?.034:.0167;
-        time+=elapsed;
-        resolution.observe(elapsed,.003,hasTimer ? (full?.030:.014) : null);
-        if(sailQA.resize())changes++;
+    const runs=await page.evaluate(async()=>{
+      const runs=[];
+      for(const hasTimer of [true,false]){
+        const resolution=sailQA.RenderResolution;
+        resolution.observe(0); resolution.level=6; sailQA.resize();
+        let time=0, changes=0;
+        // This viewport just makes the display deadline at level 5, but misses
+        // it at 6. Count actual framebuffer rebuilds across three simulated minutes.
+        while(time<180){
+          const full=resolution.level===6, elapsed=full?.034:.0167;
+          time+=elapsed;
+          resolution.observe(elapsed,.003,hasTimer ? (full?.030:.014) : null);
+          if(sailQA.resize()){
+            changes++;
+            // The device answers an allocation asynchronously; nothing rebuilds until it has.
+            while(sailQA.RT.confirming)await new Promise(done=>setTimeout(done));
+          }
+        }
+        const last=resolution.level;
+        for(let i=0;i<4200;i++)resolution.observe(.0167,.003,hasTimer ? .006 : null);
+        sailQA.resize(); sailQA.render();
+        runs.push({hasTimer,changes,last,recovered:resolution.level,halted:sailQA.runtimeHalted});
       }
-      const last=resolution.level;
-      for(let i=0;i<4200;i++)resolution.observe(.0167,.003,hasTimer ? .006 : null);
-      sailQA.resize(); sailQA.render();
-      return {hasTimer,changes,last,recovered:resolution.level,gl:sailQA.gl.getError()};
-    }));
-    assert.deepEqual(runs[0],{hasTimer:true,changes:3,last:5,recovered:6,gl:0});
-    assert.ok(runs[1].changes<=11 && runs[1].last===5 && runs[1].recovered===6 && !runs[1].gl);
+      return runs;
+    });
+    assert.deepEqual(runs[0],{hasTimer:true,changes:3,last:5,recovered:6,halted:false});
+    assert.ok(runs[1].changes<=11 && runs[1].last===5 && runs[1].recovered===6 && !runs[1].halted);
     console.log('Stable marginal GPU for 180 seconds',runs);
   } finally { await page.close(); }
 }
@@ -145,21 +83,98 @@ async function recoveredTab(browser) {
     await page.goto(url+'?graphics=safe');
     await page.locator('#launch').click();
     await page.waitForFunction(()=>sailQA.S.dist>3 && document.documentElement.dataset.boot==='ready');
-    const safe=await page.evaluate(()=>[sailQA.RT.w,sailQA.RT.h,!!sailQA.RT.ms,sailQA.HAS_FLOAT,
-      localStorage.getItem('lone-sail.quality'),sailQA.RenderResolution.automatic,sailQA.gl.getError()]);
+    const safe=await page.evaluate(()=>[sailQA.RT.w,sailQA.RT.h,!!sailQA.RT.ms,
+      localStorage.getItem('lone-sail.quality'),sailQA.RenderResolution.automatic,sailQA.runtimeHalted]);
     const [width,height,...rest]=safe;
     assert.ok(width*height<=854*480 && height>=475,JSON.stringify(safe));
-    assert.deepEqual(rest,[false,true,'1.5',false,0]);
-    console.log('Restored tab sails within a 480p pixel budget with HDR; manual preference retained.');
+    assert.deepEqual(rest,[false,'1.5',false,false]);
+    console.log('Restored tab sails within a 480p pixel budget; manual preference retained.');
   } finally { await page.close(); }
+}
+// #599: write raw half-floats between the mirror draw and its resolve. Cover every finite
+// half (including signed zero and bright HDR) and every NaN/Inf encoding in each channel.
+async function mirrorResolve() {
+  const {device,MirrorView}=sailQA, width=256, height=94, bytesPerRow=width*8;
+  const input=new Uint16Array(width*height*4);
+  let n=0;
+  for(let bits=0;bits<65536;bits++) if((bits&0x7c00)!==0x7c00) input[n++]=bits;
+  const finite=n;
+  for(let bits=0;bits<65536;bits++) if((bits&0x7c00)===0x7c00) {
+    for(let channel=0;channel<4;channel++){
+      input.fill(0x3c00,n,n+4); input[n+channel]=bits; n+=4;
+    }
+  }
+  const upload=device.createBuffer({size:input.byteLength,usage:GPUBufferUsage.COPY_SRC,mappedAtCreation:true});
+  new Uint16Array(upload.getMappedRange()).set(input);
+  upload.unmap();
+  const proto=GPUCommandEncoder.prototype, begin=proto.beginRenderPass;
+  proto.beginRenderPass=function(desc) {
+    if(desc.label==='sceneReflection resolve') {
+      this.copyBufferToTexture({buffer:upload,bytesPerRow},{texture:MirrorView.tex.mirrorSource.texture},[width,height]);
+    }
+    return begin.call(this,desc);
+  };
+  try { sailQA.render(); } finally { proto.beginRenderPass=begin; upload.destroy(); }
+  const read=device.createBuffer({size:input.byteLength,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+  const encoder=device.createCommandEncoder();
+  encoder.copyTextureToBuffer({texture:MirrorView.tex.texture},{buffer:read,bytesPerRow},[width,height]);
+  device.queue.submit([encoder.finish()]);
+  await read.mapAsync(GPUMapMode.READ);
+  const actual=new Uint16Array(read.getMappedRange());
+  let changed=0, leaked=0;
+  for(let i=0;i<finite;i++) if(actual[i]!==input[i]) changed++;
+  for(let i=finite;i<n;i++) if(actual[i]!==0) leaked++;
+  read.destroy();
+  return {finite,invalidTexels:(n-finite)/4,changed,leaked};
+}
+
+// Issue #488 stop-gap: WebKit's WebGPU draws the high and medium tiers single-sample; Chromium keeps ×4. The engine is told by
+// navigator.vendor in one place (context.js), so that is what the test emulates.
+async function webkitEngine(browser) {
+  const seen={};
+  for (const [name,vendor,quality] of [['WebKit','Apple Computer, Inc.'],['Chrome',null],['Chrome low',null,'.65']]) {
+    const page=await browser.newPage({viewport:{width:1280,height:720}});
+    try {
+      await page.addInitScript(({vendor,quality})=>{
+        if (vendor) Object.defineProperty(Navigator.prototype,'vendor',{get:()=>vendor});
+        if (quality) localStorage.setItem('lone-sail.quality',quality);
+      },{vendor,quality});
+      await page.goto(url+'?test&scene=04&telemetry=1');
+      await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.RT.w>0);
+      seen[name]=await page.evaluate(()=>{
+        const oceanPipelines=new Set();
+        const proto=GPURenderPassEncoder.prototype, setPipeline=proto.setPipeline;
+        proto.setPipeline=function(pipeline) {
+          if (['ocean','ocean depth','ocean resolve'].includes(pipeline.label)) oceanPipelines.add(pipeline.label);
+          return setPipeline.call(this,pipeline);
+        };
+        try {
+          for(let i=0;i<3;i++){sailQA.step(1/30); sailQA.render();}
+        } finally { proto.setPipeline=setPipeline; }
+        const {PR, RT, Telemetry, runtimeHalted, rendererInfo}=sailQA, t=Telemetry.state?.config;
+        return {api:rendererInfo.actual,multisampled:!!RT.ms,hud:t?.multisampled,tier:t?.tier,halted:runtimeHalted,
+          mirrorResolve:!!sailQA.MirrorView.tex.mirrorSource,water:[PR.ocean.fragmentEntry ?? 'main',...oceanPipelines]};
+      });
+      if (vendor) {
+        const result=await page.evaluate(mirrorResolve);
+        assert.deepEqual(result,{finite:63488,invalidTexels:8192,changed:0,leaked:0});
+        console.log('WebKit mirror resolve',result);
+      }
+    } finally { await page.close(); }
+  }
+  assert.deepEqual(seen,{
+    WebKit:{api:'webgpu',multisampled:false,hud:false,tier:'high',halted:false,mirrorResolve:true,water:['main','ocean']},
+    Chrome:{api:'webgpu',multisampled:true,hud:true,tier:'high',halted:false,mirrorResolve:false,water:['waterColor','ocean','ocean resolve']},
+    'Chrome low':{api:'webgpu',multisampled:false,hud:false,tier:'low',halted:false,mirrorResolve:false,water:['waterColor','ocean depth','ocean']}
+  });
+  console.log('WebKit draws water in one pass; Chromium keeps MSAA or its water depth prepass',JSON.stringify(seen));
 }
 (async()=>{
   const browser=await launchBrowser();
   try {
-    await exercise(browser,{maxPixels:2e6,rgba8:false});
-    for(const rgba8 of [false,true])await exercise(browser,{maxPixels:650000,rgba8});
-    await exercise(browser,{maxPixels:0,rgba8:false});
+    await resizeChurn(browser);
     await recoveredTab(browser);
+    await webkitEngine(browser);
     await stableVoyage(browser);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

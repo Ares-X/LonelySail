@@ -67,22 +67,87 @@ jobs:
 
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Up to 10 minutes the first time naga is built, before its cache exists.
+    timeout-minutes: 15
     if: github.event_name != 'pull_request' || github.base_ref != 'main' || !github.event.pull_request.draft
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
+      # No build or check reads Markdown outside website/, so a change of only those files has nothing to build.
+      # PR checkout is a merge commit. A push can include multiple commits after its previous tip.
+      - name: Find whether only Markdown changed
+        id: scope
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          base=HEAD^1
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            base=$PUSH_BEFORE
+            if [[ ! "$base" =~ ^[0-9a-f]{40}$ || "$base" == 0000000000000000000000000000000000000000 ]]; then
+              echo 'No previous push commit; running source checks and Golden Scenes self-test.'
+              exit 0
+            fi
+            if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              if ! git fetch --no-tags --depth=1 origin "$base" || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+                echo 'Previous push commit unavailable; running source checks and Golden Scenes self-test.'
+                exit 0
+              fi
+            fi
+          fi
+          changed=$(git diff --name-only --no-renames "$base" HEAD)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          if [ -n "$changed" ] && ! grep -qv '\.md$' <<< "$changed" && ! grep -q '^website/' <<< "$changed"; then
+            echo 'Only Markdown changed:'; echo "$changed"; echo markdown=true >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.scope.outputs.markdown != 'true'
         with:
           node-version: '24'
           cache: npm
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run check
+      - if: steps.scope.outputs.markdown != 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - if: steps.scope.outputs.markdown != 'true'
+        uses: ./.github/actions/naga
+      - if: steps.scope.outputs.markdown != 'true'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .git/lonelysail-assets
+          key: formal-assets-${{ hashFiles('assets.lock.json') }}
+          restore-keys: formal-assets-
+      # On a pull request, the WebGL2 compile check runs only when one of its inputs changed; pushes run it always.
+      - if: steps.scope.outputs.markdown != 'true'
+        env:
+          CHECK_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: npm run check
+      - name: Self-test changed Golden Scenes diagnostics
+        if: github.event_name != 'workflow_dispatch' && steps.scope.outputs.markdown != 'true'
+        env:
+          GOLDEN_BASE: ${{ steps.scope.outputs.base }}
+        run: |
+          set -euo pipefail
+          # No verified base means we cannot safely rule out Golden tool changes.
+          golden=true
+          if [[ -n "$GOLDEN_BASE" ]]; then
+            golden=$(git diff --name-only --no-renames -z "$GOLDEN_BASE" HEAD | node .github/ci/select-gameplay.cjs --golden-tools)
+          fi
+          if [[ "$golden" == true ]]; then
+            node --check tools/webgpu/compare.cjs
+            node tools/webgpu/golden-scenes.cjs --self-test
+          fi
+      - name: Smoke the affected standalone Wiki
+        if: github.event_name == 'pull_request' && steps.scope.outputs.markdown != 'true'
+        # The checkout is GitHub's merge commit; its first parent is the base it was merged onto.
+        # pull_request.base.sha can be an older release/next commit that fetch-depth 2 does not have.
+        env:
+          SMOKE_BASE: HEAD^1
+        run: npm run smoke:changed -- wiki-smoke.cjs
       - name: Keep local captures and design drafts out of Git
         run: |
-          if [ -n "$(git ls-files -- lonelysail.html dist/ output/ 设计/)" ]; then
-            echo 'Generated builds, local captures and design drafts must stay out of Git.'
+          if [ -n "$(git ls-files -- lonelysail.html dist/ output/ 设计/ assets/ art/studio/ tools/asset-studio/)" ]; then
+            echo 'Generated builds, local captures, design drafts and external assets must stay out of Git.'
             exit 1
           fi
 
@@ -99,6 +164,12 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: ./.github/actions/naga
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .git/lonelysail-assets
+          key: formal-assets-${{ hashFiles('assets.lock.json') }}
+          restore-keys: formal-assets-
       - run: npm run build
       - name: Start the web and offline editions
         env:

@@ -1,5 +1,6 @@
 import { TAU, angWrap, lerp, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
+import { Anchorage } from './aboard.js';
 import { S } from './state.js';
 
 // The advected wind is periodic over 512 m. Its storm-dependent strength
@@ -25,7 +26,11 @@ function advanceSeaState(dt, weather, windBearing, absoluteX, absoluteZ, weather
   gust.dir = (.04 + .075 * weather.storm) * patch.turn;
   const localBearing = Waves.windAng + gust.dir, localWind = weather.wind * gust.k;
   const wind = [Math.sin(localBearing) * localWind, Math.cos(localBearing) * localWind];
-  Waves.setSea(lerp(weather.wind, localWind, .32), weather.swell, weather.chop, weather.ripple * gust.k + weather.rain * .7, weatherDt);
+  const transmission=Anchorage.point ? Anchorage.transmission(Anchorage.point) : 1;
+  Waves.setSea(lerp(weather.wind, localWind, .32), weather.swell, weather.chop, weather.ripple * gust.k + weather.rain * .7, weatherDt,transmission);
+  // The exposed wind still advects offshore clouds. Give the same sheltered
+  // gust to the rig, hull and soundscape.
+  gust.k *= Math.sqrt(Waves.transmission);
 
   // The long fog period is a multiple of the 4096 m near-field texture period.
   windTravel[0] = (windTravel[0] + wind[0] * .14 * dt) % 147456;
