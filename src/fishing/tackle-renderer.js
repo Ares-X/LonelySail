@@ -170,10 +170,11 @@ const FishingRodMotion = {
     this.spring(this.quiver,tipSet,24,.32,dt);
     // A swimming plug loads its lip twice per wobble. A fluttering spoon loads
     // the line on its broad face. Their cadence is driven by retrieved metres.
+    const lureSpeed=f.troll?.waterSpeed ?? f.windRate;
     if (retrieve) {
       const cadence=f.baitId==='spoon'?6:f.baitId==='jig'?4:10;
       const sinking=f.baitId==='spoon' && !f.held && f.hookDepth<f.waterColumn-.15;
-      this.lureBeat=(this.lureBeat+dt*(cadence*f.windRate+(sinking?2.8:0)))%TAU;
+      this.lureBeat=(this.lureBeat+dt*(cadence*lureSpeed+(sinking?2.8:0)))%TAU;
     } else if (phase!=='bite') this.lureBeat=0;
     if(retrieve && f.baitId==='popper' && f.lureDepth<=.02){
       // Continue the visible cup and its line together briefly after releasing the crank.
@@ -195,7 +196,7 @@ const FishingRodMotion = {
     if (retrieve) {
       const drag=f.baitId==='minnow'?.115+.075*wobble*wobble:
         f.baitId==='spoon'?.075+.085*wobble:f.baitId==='popper'?.06+.23*f.lureStroke:.065;
-      lurePull=drag*f.windRate+.14*stroke;
+      lurePull=drag*lureSpeed+.14*stroke;
     }
     const takePull=bottom?.16*rodTouch:cue?.ready ? .44*rodTouch : rodTouch*(lifted?-.17:floating?.12:.34);
     // Resolve the taut line about the blank. A sounding fish bends the rod
