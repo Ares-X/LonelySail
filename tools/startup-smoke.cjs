@@ -295,7 +295,7 @@ async function checkPassages(browser) {
     const seen=[first.weather];
     const intro=page.locator('#departure-intro');
     const seenCopy=[await intro.textContent()];
-    const approvedCopy=["岸上的灯火渐渐远去。没有非去不可的地方，也不必急着归来。","海图上还有许多空白。趁风还在，去看看远处的海。","海图上有些地方没有名字。偶尔，归来的水手也不愿谈起它们。","远处的灯塔守着归港的船。再往外，便是你未曾见过的海。","天地辽阔，此身如舟。","群星不知我们的命运。不息之海上，仍有一盏孤灯。"];
+    const approvedCopy=["岸上的灯火渐渐远去。今夜不急着归航。","海图上还有许多空白。趁风还在，去看看远处的海。","海图上有些地方没有名字。归来的水手很少谈起那些地方。","远处的灯塔守着归港的船。再往外，便是你未曾见过的海。","天地辽阔，此身如舟。","夜色渐深，岸线已看不见了。远处还有一盏灯没有熄灭。"];
     assert.ok(approvedCopy.includes(seenCopy[0]));
     for(let i=0;i<7;i++) {
       await page.clock.fastForward(11000);
