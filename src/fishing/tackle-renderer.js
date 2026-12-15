@@ -16,7 +16,7 @@ import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { buildFightingWhiting } from './sand-whiting-visual.js';
-import { readFishSurfacePoint, retainFishMouth } from './fish-mesh-surface.js';
+import { leaderTurns, readFishSurfacePoint, retainFishMouth } from './fish-mesh-surface.js';
 import { landedFishFor, landedFishMesh } from './landed-fish-models.js';
 import { MirrorView } from '../render/mirror-target.js';
 import { FLOAT_HOOK_DROP, FLOAT_TRIM, WIDE_HOOK_OPENING } from './grounds-and-gear.js';
@@ -1547,7 +1547,7 @@ const FishingVisual = {
         // The simulated tail and the render use one posed mesh/matrix. The
         // stock line still ends at its mouth; there is no second shader stroke.
         drawModel(entry.mesh,entry.matrix,1,[0,swim,0,0],pattern);
-        return;
+        return {mouth:entry.model.mouth,model:entry.matrix};
       }
       if(hookedMesh || carriedStroke || (landedModel && (stroke || recipe.profile.discStroke))){
         // Keep the same tier when the fish settles into the net.
@@ -1573,6 +1573,7 @@ const FishingVisual = {
           this.fightFrame={fish,mesh,stroke:swimPose,x:model[12]+Waves.originX,y:model[13],z:model[14]+Waves.originZ,at:S.t,rate,
             pose:{yaw,pitch,roll,species:s,length,visualSeed:fish.visualSeed}};
         }
+        if(hookedMesh)return {mouth:mesh.mouth,model};
         return;
       }
       const eel=s.shape==='eel';
@@ -1588,6 +1589,7 @@ const FishingVisual = {
       const model=mouth && mesh.mouth ? anchoredFishModel(mesh,mouth,yaw,pitch,roll,length,fish.visualMouthSlot)
         : tackleModel(pos,yaw,pitch,roll,length);
       drawModel(mesh,model,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
+      if(mouth)return {mouth:mesh.mouth,model};
     };
     if(m!=='landed'){
       // Preserve draw order. Adjacent fish share a species mesh and skin, but
@@ -1651,10 +1653,21 @@ const FishingVisual = {
     setU(P,'uBlank',motion.blank);setU(P,'uWheelParts',rodMesh.wheelParts);
     setU(P,'uTurns',[motion.spool,motion.rotor,motion.crank]);setU(P,'uPalm',[rodMesh.singleHandCount,motion.reelHand]);
     draw(rodMesh,arm.grip,arm.yaw,arm.pitch,arm.roll,1,2,[0,0,rod.length,+(f.method==='bottom')],0,chase?rodMesh.bareCount:motion.reelHand>.005 && !(f.rail?.netAge<.85)?rodMesh.count:rodMesh.singleHandCount);
+    let end,pose,floatBiteDepth,hooked;
     const line=(a,b,sag,side=0,width=1)=>{
-      setU(P,'uKind',3);setU(P,'uPose',[sag,side,width,0]);setU(P,'uLineA',a);setU(P,'uLineB',b);
+      const turns=hooked && b===pose.mouth
+        ? leaderTurns(hooked.mouth,hooked.model,f.catchFish.visualMouthSlot,a,b) : null;
+      const n=turns?.length??0;
+      if(n){
+        // The school and leader are separate draws. Reuse its vec4 array to
+        // instance the short contact spans without adding a draw per bend.
+        const points=this.linePoints??=new Float32Array(50*4);
+        for(let i=0;i<n;i++)points.set(turns[n-1-i],i*4);
+        setU(P,'uShoal',points.subarray(0,n*4));
+      }
+      setU(P,'uKind',3);setU(P,'uPose',[sag,side,width,n]);setU(P,'uLineA',a);setU(P,'uLineB',b);
       setU(P,'uPixels',mirrored?[MirrorView.w,MirrorView.h]:[RT.w,RT.h]);
-      drawMesh(P,this.line,State.opaque,0,this.line.count);
+      drawMesh(P,this.line,State.opaque,0,this.line.count,n+1);
     };
     if (m==='sound') {
       const toe=FishingLead.tipPoint(arm);
@@ -1663,7 +1676,6 @@ const FishingVisual = {
       line(tip,lead,FishingLead.stage==='cast'?.11:.025);
       return;
     }
-    let end,pose,floatBiteDepth;
     const jig=f.baitId==='jig', spoon=f.baitId==='spoon', popper=f.baitId==='popper', feather=f.baitId==='feather', minnow=f.baitId==='minnow';
     const pause=clamp(f.pauseAge||0,0,2.2);
     if(cast){
@@ -1672,7 +1684,7 @@ const FishingVisual = {
       if(m==='fight' && f.catchFish){
         pose=this.fightPose(true);
         if(f.rail && (f.rail.netAge<.85 || f.rail.stage==='settle' || f.rail.stage==='scoop'))gear(pose,arm);
-        drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
+        hooked=drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
           pose.swim,pose.amplitude,pose.mouth);
         end=pose.mouth;
       }else{

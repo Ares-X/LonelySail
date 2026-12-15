@@ -51,7 +51,7 @@ fn membraneWave(z: f32, front: f32, waveNumber: f32, beat: f32, amplitude: f32) 
     return vec2<f32>(((amplitude * tail) * sin(phase)), ((-(amplitude) * (sin(phase) + ((waveNumber * tail) * cos(phase)))) * step(z, front)));
 }
 
-fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>) {
+fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>, instance: u32) {
     var jointAngle: f32;
     var reelAngle: f32;
 
@@ -172,10 +172,16 @@ fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>) {
             } else {
                 if (unnamed.uKind == 3f) {
                     let lineFraction = meshPosition.z;
-                    let chord = unnamed.uLineB - unnamed.uLineA;
+                    // The free span bows under wind and slack. The spans
+                    // lying along the face stay taut up to the selected lip.
+                    var a = unnamed.uLineA;
+                    var b = unnamed.uLineB;
+                    if instance > 0u { a = unnamed.uShoal[instance-1u].xyz; }
+                    if instance < u32(unnamed.uPose.w) { b = unnamed.uShoal[instance].xyz; }
+                    let chord = b - a;
                     let side = vec2<f32>(chord[2u], -(chord[0u])) / vec2(max(0.001f, length(chord.xz)));
-                    let bow = vec3<f32>((side.x * unnamed.uPose.y), -(unnamed.uPose.x), (side.y * unnamed.uPose.y));
-                    position = (mix(unnamed.uLineA, unnamed.uLineB, vec3(lineFraction)) + (bow * ((4f * lineFraction) * (1f - lineFraction))));
+                    let bow = select(vec3(0f), vec3(side.x*motion.y, -motion.x, side.y*motion.y), instance == 0u);
+                    position = (mix(a, b, vec3(lineFraction)) + (bow * ((4f * lineFraction) * (1f - lineFraction))));
                     let tangent = chord + (bow * (4f * (1f - (2f * lineFraction))));
                     // Widen the projected fishing line in screen pixels rather than increasing its world-space size.
                     let lineWorld = position;
@@ -220,7 +226,7 @@ fn main(@location(0) aP: vec3<f32>, @location(1) aN: vec3<f32>, @location(2) aC:
         motion = unnamed.uShoal[at+4u].xy;
         water = unnamed.uShoal[at+4u].zw;
     }
-    positionFishingTackle(model, motion);
+    positionFishingTackle(model, motion, gl_InstanceIndex);
     clipVertex.gl_Position.y = -(clipVertex.gl_Position.y);
     clipVertex.gl_Position.z = (clipVertex.gl_Position.z + clipVertex.gl_Position.w) * 0.5;
     return VertexOutput(vC, vLocal, vM, water, clipVertex.gl_Position, vP, vN);

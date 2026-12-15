@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
-const {sampleFishSubmissions} = require('./qa-readback.cjs');
+const {installBufferRecording,sampleFishSubmissions} = require('./qa-readback.cjs');
 const {qaGamePath} = require('./qa-build.cjs');
 
 const cases = [
@@ -42,12 +42,54 @@ function lipAtDraw({frame,stock}) {
   return M4.xform(submitted.model, lip);
 }
 
+function submittedSurface(){
+  const mesh=sailQA.FishingVisual.fish(sailQA.Fishing.catchFish.species,true);
+  return {
+    points:Array.from(new Float32Array(window.bufferUploads.get(mesh.buffers[0]).buffer)),
+    indices:Array.from(new Uint16Array(window.bufferUploads.get(mesh.index).buffer,0,mesh.count))
+  };
+}
+
+// Intersect the actual float leader with the submitted mesh. Reproduce the
+// shader stroke before tracing, including vertical motion on the two discs.
+function checkLeader(id,{points,indices},frame,lip,{Ray,Vector3}){
+  const {model,pose}=frame.fish.find(r=>!r.mirror);
+  const world=[];
+  for(let i=0;i<points.length;i+=3){
+    let x=points[i],y=points[i+1];
+    const z=points[i+2],wave=pose[0]*Math.max(.26-z,0)**2*Math.sin(pose[1]+8*z);
+    if(pose[2]===-1)y+=wave;
+    else x+=wave;
+    world.push(new Vector3(...[0,1,2].map(k=>model[k]*x+model[4+k]*y+model[8+k]*z+model[12+k])));
+  }
+  const segments=frame.lines.filter(row=>!row.mirror);
+  const target=new Vector3(...lip), hit=new Vector3();
+  let j=segments.findIndex(s=>new Vector3(...s.end).distanceTo(target)<.00001);
+  assert.ok(j>=0,id+' missing leader');
+  for(;j>=0;j--){
+    const {start,end}=segments[j];
+    if(new Vector3(...end).distanceTo(target)>.00001)break;
+    const delta=new Vector3(...start).sub(target),length=delta.length();
+    const ray=new Ray(target,delta.normalize());
+    for(let i=0;i<indices.length;i+=3){
+      if(ray.intersectTriangle(world[indices[i]],world[indices[i+1]],world[indices[i+2]],false,hit)){
+        const distance=hit.distanceTo(target);
+        assert.ok(distance<.00001 || distance>length,id+' leader enters body at '+distance+' m');
+      }
+    }
+    target.set(...start);
+  }
+}
+
 async function main() {
+  const three=await import('three');
   const url = pathToFileURL(process.argv[2] || qaGamePath());
   const browser = await launchBrowser(), errors = [];
   try {
     for (const specimen of cases) {
       const page = await browser.newPage({viewport:{width:1024,height:576}});
+      const checkSurface=['black-bream','grouper','european-plaice','japanese-flounder'].includes(specimen[0]);
+      if(checkSurface)await installBufferRecording(page);
       page.on('pageerror',error => errors.push(error.message));
       try {
         await page.goto(url.href+'?test&scene=01&seed=7');
@@ -63,13 +105,17 @@ async function main() {
           assert.deepEqual(unbound,[]);
         }
         await page.evaluate(strike,specimen);
-        let maxGap = 0, mirrors = 0;
+        let maxGap = 0, mirrors = 0, surface;
         for (const steps of [1, 18, 32]) {
           await page.evaluate(n => { for (let i=0;i<n;i++) sailQA.step(1/30); },steps);
           const frame = await page.evaluate(sampleFishSubmissions);
           const main = frame.fish.find(row => !row.mirror);
           assert.ok(main && main.count > 0, specimen[0]);
           const lip = await page.evaluate(lipAtDraw,{frame,stock:specimen[3]});
+          if(checkSurface){
+            surface??=await page.evaluate(submittedSurface);
+            checkLeader(specimen[0],surface,frame,lip,three);
+          }
           for (const submission of frame.fish) {
             assert.deepEqual(submission.model,main.model);
             assert.deepEqual(submission.pose,main.pose);
