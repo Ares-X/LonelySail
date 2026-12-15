@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {placePoint,places,worldDatum} from '../src/world/layout.js';
+import {placePoint,places,weatherRiskOverlays,worldDatum} from '../src/world/layout.js';
 import {
   DEPARTURE,Globe,HARBOURS,SeaRegions,chartedLandmarks,homeBayBerth,homeBayShore,
   nearSeaBounds,distantSeaBounds,nearSeaWeights,distantSeaWeights,pineLandingWater,templeSite
@@ -79,4 +79,13 @@ test('the eight sea ids still feed the original near and distant uniform slots',
   assert.equal(nearSeaBounds.length,16);
   assert.equal(distantSeaBounds.length,16);
   assert.equal(distantSeaBounds.byteOffset,64);
+});
+
+test('weather risk masks and sea fronts keep their authored seed order',()=>{
+  const seas=places.filter(place=>place.kind==='sea');
+  assert.deepEqual(weatherRiskOverlays.map(({id,level,stormSeed})=>[id,level,stormSeed]),[
+    ['inner-harbour',1,1],['mirror-lee',1,2],['glass-lee',1,3],['abyss',4,4],['ink-channel',3,5]
+  ]);
+  assert.deepEqual(seas.map(({climate:{risk}})=>[risk.level,risk.stormSeed]),
+    [[2,6],[2,7],[2,8],[2,9],[2,10],[3,11],[2,12],[3,13]]);
 });

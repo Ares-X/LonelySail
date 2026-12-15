@@ -2,8 +2,8 @@
 // is not a port or a new voyage's starting place, even where coordinates coincide.
 const worldDatum={x:-275712,z:54016,width:76800,pole:19200};
 
-function sea(id,name,dx,dz,inner,R,aspect,angle,phase,description,sailing) {
-  return {id,kind:'sea',offsetM:[dx,dz],name,inner,R,aspect,angle,phase,description,sailing};
+function sea(id,name,dx,dz,inner,R,aspect,angle,phase,description,sailing,climate) {
+  return {id,kind:'sea',offsetM:[dx,dz],name,inner,R,aspect,angle,phase,description,sailing,climate};
 }
 function landmark(kind,name,description,dx,dz,type,R,H,seed,terrainSeeds,anchorId) {
   return {id:'charted-'+kind,kind:'landmark',offsetM:[dx,dz],anchorId,name,description,landform:kind,type,R,H,seed,terrainSeeds};
@@ -25,21 +25,31 @@ const places=[
   // The home sea (#732): the departure quay, the cape across the bay, Moon Gate, the
   // Needles and Wind-Pine Isle lie inside; the temple waits in the fog past the north rim.
   sea('cloud-mirror','云镜海',-800,1800,970,2550,.70,2.4,.58,'风停时，云影仿佛沉到了水底。背风的海湾平静如镜，起风后，水面才泛起细纹。',
-    {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6}),
+    {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6},
+    {risk:{level:2,stormSeed:6},fairWeatherTargets:{calm:.72,swellNoise:.13,windNoise:.27},
+      fairWeatherSky:{weight:.58,cloudTarget:.34}}),
   sea('rose-swell','回帆海盆',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
-    {dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7}),
+    {dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7},
+    {risk:{level:2,stormSeed:7},fairWeatherTargets:{swellNoise:.70},
+      fairWeatherSky:{weight:.46,cloudTarget:.38}}),
   sea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'晴夜可见银河倒影。鳐群翻身，或船尾划开海水时，深处便泛起幽蓝微光。',
-    {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4}),
+    {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4},
+    {risk:{level:2,stormSeed:8},fairWeatherSky:{weight:.83,cloudTarget:.11}}),
   sea('flying-fish','长屿水道',7000,1500,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
-    {dx:1400,dz:900,hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0}),
+    {dx:1400,dz:900,hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0},
+    {risk:{level:2,stormSeed:9},fairWeatherSky:{weight:.55,cloudTarget:.22}}),
   sea('lantern-gyre','南回海盆',15200,-7300,1600,4700,.78,-.55,1.83,'暖涡聚起透明水母，入夜能看清伞盖里的微光，有时鲸会在磷光间跃出。',
-    {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3}),
+    {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3},
+    {risk:{level:2,stormSeed:10}}),
   sea('squall-passage','风暴海峡',-26000,10000,2800,6950,.57,-.32,2.89,'这里很少有平静的日子。西风将雨幕推过岬角；即使出了海峡，外洋的长涌仍会追上一程。',
-    {hour:14.20,course:322,orbit:3,distance:14,pitch:.23,frameX:.19,speed:2.7}),
+    {hour:14.20,course:322,orbit:3,distance:14,pitch:.23,frameX:.19,speed:2.7},
+    {risk:{level:3,stormSeed:11}}),
   sea('verdant-atoll','浮翠环礁',20000,4900,1150,3350,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
-    {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1}),
+    {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1},
+    {risk:{level:2,stormSeed:12}}),
   sea('polar-drift','北冕外海',29200,14000,2150,6300,.50,.14,.72,'浮冰在长夜里缓缓漂移。沿水道向西北是双脊冰川，晴朗的夜晚，极光会照亮浪间的冰影。',
-    {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1}),
+    {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1},
+    {risk:{level:3,stormSeed:13}}),
 
   // The headland is across the bay; its berth and Moon Gate keep their offsets.
   landmark('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上，入夜可循闪光辨向。', -2180, 1260, 1, 70, 24, 16),
@@ -67,4 +77,14 @@ function placePoint(id) {
   return {x:x+dx,z:z+dz};
 }
 
-export {placePoint,places,worldDatum};
+// Risk overlays precede the eight sea regions. Within a risk level this
+// authored order breaks overlaps; storm seeds are independent of that order.
+const weatherRiskOverlays=[
+  {id:'inner-harbour',name:'两港内湾',crossing:['home','cape'],endPadding:375,halfWidth:800,level:1,stormSeed:1},
+  {id:'mirror-lee',name:'云镜海背风区',innerSea:'cloud-mirror',level:1,stormSeed:2,calmFloor:.47},
+  {id:'glass-lee',name:'白沙浅湾',anchorId:'home-bay-shore',radius:425,level:1,stormSeed:3,calmFloor:.47},
+  {id:'abyss',name:'拉莱耶雾海',anchorId:'sleeper-bank',radius:1150,level:4,stormSeed:4},
+  {id:'ink-channel',anchorId:'ink-sea',level:3,stormSeed:5}
+];
+
+export {placePoint,places,weatherRiskOverlays,worldDatum};
