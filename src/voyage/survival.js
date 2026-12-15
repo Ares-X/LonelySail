@@ -1,5 +1,5 @@
 import { harbourAt } from '../harbour/port.js';
-import { UI } from './aboard.js';
+import { Provisions, UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
@@ -66,8 +66,13 @@ function leaveHardcore() {
 // Irreversible loss is first recorded as a small receipt. If the page closes
 // before IndexedDB commits, the next tab can finish the same transaction.
 const VoyageSurvival = {
-  get phase() { return Activity.survival; }, set phase(value) { Activity.survival=value; },
-  flood:0, leakSealed:false, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
+  get phase() { return Activity.survival; },
+  set phase(value) {
+    Activity.survival=value;
+    // Harbour contracts stop ticking as soon as the skipper leaves the deck.
+    if (value!=='aboard' && Provisions?.repair) Provisions.cancelRepair();
+  },
+  flood:0, danger:0, tiltTime:0, sinkTime:0, nextSave:6, epoch:0,
   berth:'home', lookout:null, seen:new Set(), warned:new Map(), swimKeys:new Map(),
   moored:false, wreckKey:voyageProgressPrefix()+'wreck', departureKey:'lone-sail.departing-position', ship:null, pending:null, practiceLoss:0,
   init() {
@@ -235,7 +240,6 @@ const VoyageSurvival = {
     if (this.ship!==Boat.ship.id) {
       this.ship=Boat.ship.id;
       this.flood=this.tiltTime=this.practiceLoss=0;
-      this.leakSealed=false;
     }
     this.danger=Math.max(0,this.danger-dt);
     if (crest && !this.seen.has(crest.id)) {
@@ -274,6 +278,7 @@ const VoyageSurvival = {
     }
     if (this.phase==='overboard') this.updateSwimmer(dt);
   },
+  get leakSealed() { return Shipyard.fit(Boat.ship.id).leakSealed===true && !this.practiceLoss; },
   condition() { return Math.max(0,Shipyard.fit(Boat.ship.id).condition-this.practiceLoss); },
   strike(crest,notice) {
     const ship=Boat.ship;
@@ -293,7 +298,7 @@ const VoyageSurvival = {
     this.reason=angle>Math.PI/3 && angle<2*Math.PI/3?'横浪拍上船舷':angle>=2*Math.PI/3?'尾浪冲偏船尾':'船首拍进浪里';
     Boat.rv+=Math.sign(yaw || Boat.roll || 1)*Math.min(2.4,.57*severity*beam);
     this.flood=clamp(this.flood+Math.max(0,severity-.85)*.22,0,1);
-    if (loss) { this.leakSealed=false; this.damageHold(loss,severity,crest.id); }
+    if (loss) this.damageHold(loss,severity,crest.id);
     if (severity>=2.7 && beam>.69) {
       this.lose('船身倾覆');
     } else if (this.phase==='aboard' && severity>=1.55 && (beam>.62 || fast>.63)) {
@@ -316,7 +321,7 @@ const VoyageSurvival = {
       draft.navigation.crests.push(crestId);
       if (draft.navigation.crests.length>32) draft.navigation.crests.shift();
       const fit=Shipyard.fit(ship,draft.shipyard);
-      draft.shipyard[ship]={...fit,condition:Math.max(0,fit.condition-loss)};
+      draft.shipyard[ship]={...fit,leakSealed:false,condition:Math.max(0,fit.condition-loss)};
       if (cargo && draft.freight.cargo?.id===cargo.id) {
         if (cargoLost) draft.freight.cargo=null;
         else draft.freight.cargo.condition=Math.min(draft.freight.cargo.condition,condition);
@@ -438,7 +443,7 @@ const VoyageSurvival = {
       casualty.journal=VoyageLog.snapshot(events);
     }
     this.pending=casualty;
-    this.phase='wrecked'; this.leakSealed=false; this.sinkTime=.01; this.swimmer=null; this.swimKeys.clear();
+    this.phase='wrecked'; this.sinkTime=.01; this.swimmer=null; this.swimKeys.clear();
     Anchorage.raise(true);
     this.wreckRoll=Math.sign(Boat.rv || Boat.roll || 1);
     Cam.mode=0; Cam.encounter=false; Cam.yawOff=.42;
@@ -626,7 +631,7 @@ const VoyageSurvival = {
       lines.push(`巨浪 ${bearingText(degrees)} · 约 ${Math.ceil(a.seconds)} 秒 · ${action}`);
     }
     if (flooding) {
-      const rising=condition<Shipyard.floodThreshold(Boat.ship.id);
+      const rising=condition<Shipyard.floodThreshold(Boat.ship.id) && !this.leakSealed;
       lines.push(`船舱进水 ${Math.round(this.flood*100)}% · ${rising?'仍在上涨，进港修船':'正在排出'}`);
     }
     CompassTape.mark('wave-mark',crest?-(a.bearing-Boat.heading)/radiansPerDegree:null);

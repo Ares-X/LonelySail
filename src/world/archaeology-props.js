@@ -71,12 +71,24 @@ function buildArchaeologyProp(kind,wreckHull) {
         b.quad(octagon(j,r,y+.343),octagon(j+1,r,y+.343),octagon(j+1,r-.32,y+.367),octagon(j,r-.32,y+.367),tone,0);
       }
     }
-    b.box(-.67,.77,1.33,.67,1.62,1.73,wood,15);
+    // The navigation plate sits on the north octagon face, following its taper.
+    const plateStart=b.p.length, turn=TAU/16, pc=Math.cos(turn), ps=Math.sin(turn);
+    const taper=.064*pc/.37, faceOffset=2.05*pc+.45*taper+.014;
+    b.box(-.67,.77,1.64,.67,1.62,1.73,wood,15);
     b.box(-.57,.86,1.72,.57,1.50,1.765,tile,0);
     for(const sign of [-1,0,1])
       b.cyl([sign*.24,1.01,1.776],[sign*.24,1.39,1.776],.036,.036,6,tar,0);
     for(const offset of [-.23,.14])
       b.cyl([-.22,1.12+offset,1.784],[.24,1.12+offset,1.784],.049,.035,6,copper,0);
+
+    for(let i=plateStart;i<b.p.length;i+=3){
+      const [x,y,z]=[b.p[i],b.p[i+1],b.p[i+2]];
+      const depth=z-1.73+faceOffset-taper*y;
+      b.p[i]=pc*x+ps*depth; b.p[i+2]=-ps*x+pc*depth;
+      const [nx,ny,nz]=[b.n[i],b.n[i+1],b.n[i+2]];
+      const normal=norm3([pc*nx+ps*nz,ny+taper*nz,-ps*nx+pc*nz]);
+      b.n[i]=normal[0];b.n[i+1]=normal[1];b.n[i+2]=normal[2];
+    }
     b.cyl([-.30,5.16,-.63],[-.30,5.71,-.63],.24,.047,9,copper,0,true);
     b.cyl([-.67,5.09,-.69],[.15,5.09,-.69],.056,.039,7,tar,0);
   }else{

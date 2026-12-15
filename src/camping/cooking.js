@@ -1,10 +1,9 @@
 import { byId } from '../ui/dom.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { Fishing } from '../fishing/angling.js';
-import { FishMarket } from '../harbour/fish-market.js';
+import { Shipyard } from '../vessels/shipyard.js';
 import { Galley } from '../harbour/galley.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
-import { PROVISIONS_MEAL_LIMIT, provisionsRecord } from '../storage/provisions-record.js';
+import { PROVISIONS_MEAL_LIMIT } from '../storage/provisions-record.js';
 import { CampLife } from './life.js';
 import { Ledger } from '../storage/ledger.js';
 import { CampShore } from './shore.js';
@@ -114,10 +113,9 @@ const CampCooking = {
         Galley.takePortion(draft.fishMarket,r.id,r.kg);
         if (pack) {
           draft.provisions.meals.push({fish:r.id, kg:+r.kg.toFixed(3), kind:'camp-roast'});
-          const ship=FLEET.find(s=>s.id===draft.fleet.active);
+          const ship=Shipyard.active(draft);
           const freightKg=draft.freight.cargo ? Freight.manifestKg(draft.freight.cargo) : 0;
-          const postKg=FishMarket.holdKg(draft.fishMarket)+provisionsRecord.weightKg(draft.provisions)+freightKg;
-          if (ship && postKg>ship.capacityKg+1e-6) throw Error('超出本船的装载上限。');
+          if (!Shipyard.canLoad(ship,freightKg,draft)) throw Error('超出本船的装载上限。');
         }
         // Once the atomic debit has started, report its actual commit/abort.
         r.debitStarted=true;

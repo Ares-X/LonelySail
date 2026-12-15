@@ -6,7 +6,7 @@ export const PROVISIONS_ITEMS = Object.freeze({
     name: '堵漏修补包',
     price: 18,
     kg: 8,
-    note: '船速 ≤1.5 m/s 或锚泊时耗时 8 秒修 +22% 船况（野外上限 75%），并止住持续进水。',
+    note: '抛锚或船速不超过 1.5 m/s 时，花 8 秒堵漏。船况恢复 22 个百分点，最多修到 75%。',
   }),
   firestarter: Object.freeze({
     id: 'firestarter',
@@ -25,26 +25,19 @@ export const PROVISIONS_REPAIR_CAP = 75;
 export const PROVISIONS_REPAIR_MAX_SPEED = 1.5;
 
 export const provisionsRecord = {
+  section:'provisions',
   fresh() {
     return {repairKit: 0, firestarter: 0, meals: []};
   },
   slotCap(ship) {
-    return PROVISIONS_SLOT_CAPS[ship?.grade] || 4;
+    return PROVISIONS_SLOT_CAPS[ship.grade];
   },
-  slotsUsed(provisions) {
-    return (provisions?.repairKit || 0) + (provisions?.firestarter || 0);
+  slotsUsed({repairKit,firestarter}) {
+    return repairKit+firestarter;
   },
-  weightKg(provisions) {
-    if (!provisions) return 0;
-    const kits = (provisions.repairKit || 0) * PROVISIONS_ITEMS.repairKit.kg;
-    const tinder = (provisions.firestarter || 0) * PROVISIONS_ITEMS.firestarter.kg;
-    let meals = 0;
-    if (Array.isArray(provisions.meals)) {
-      for (const meal of provisions.meals) {
-        if (Number.isFinite(meal?.kg) && meal.kg > 0) meals += meal.kg;
-      }
-    }
-    return +(kits + tinder + meals).toFixed(3);
+  weightKg({repairKit,firestarter,meals}) {
+    return repairKit*PROVISIONS_ITEMS.repairKit.kg + firestarter*PROVISIONS_ITEMS.firestarter.kg +
+      meals.reduce((kg,meal)=>kg+meal.kg,0);
   },
   validate(provisions) {
     if (!Number.isSafeInteger(provisions.repairKit) || provisions.repairKit < 0) {
@@ -53,6 +46,7 @@ export const provisionsRecord = {
     if (!Number.isSafeInteger(provisions.firestarter) || provisions.firestarter < 0) {
       throw Error('补给库存无效：firestarter');
     }
+    if (this.slotsUsed(provisions)>PROVISIONS_SLOT_CAPS.at(-1)) throw Error('补给库存超过最大格数。');
     if (!Array.isArray(provisions.meals) || provisions.meals.length > PROVISIONS_MEAL_LIMIT) {
       throw Error('随船热食记录无效。');
     }

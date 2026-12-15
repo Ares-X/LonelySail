@@ -29,9 +29,11 @@ const wiki = ['website/', 'tools/build-website.cjs', 'tools/website-locales.cjs'
   'tools/website-check.cjs', 'tools/website-ost.test.cjs', 'tools/wiki-smoke.cjs', '.github/workflows/cloudflare-wiki.yml'];
 // Node unit tests that npm run check already runs, by name or as listed in its `node --test` step.
 const nodeTests = new Set(JSON.parse(fs.readFileSync(require.resolve('../../package.json'), 'utf8'))
-  .scripts.check.split(' && ').at(-1).split(' ').slice(2));
+  .scripts['check:steps'].split(' && ').at(-1).split(' ').slice(2));
+// These diagnostics ship nowhere; Source checks runs their CPU self-test instead of browser smokes.
+const goldenTools = new Set(['tools/webgpu/compare.cjs', 'tools/webgpu/golden-scenes.cjs']);
 // No build reads Markdown, so documentation and templates never need a browser.
-const noBrowser = file => /\.md$/.test(file) || /\.test\.(?:cjs|mjs|js)$/.test(file) || nodeTests.has(file);
+const noBrowser = file => goldenTools.has(file) || /\.md$/.test(file) || /\.test\.(?:cjs|mjs|js)$/.test(file) || nodeTests.has(file);
 const matches = (file, input) => input.endsWith('/') ? file.startsWith(input) : file === input;
 const scenarios = {
   'local-cache': ['tools/local-cache.cjs', 'tools/local-cache.test.cjs', 'tools/local-cache-smoke.cjs', 'src/startup/web-entry.js', '.github/cloudflare/_headers'],
@@ -92,5 +94,7 @@ function select(changed, mode) {
 module.exports = {select, sharedWitnesses};
 if (require.main === module) {
   const changed = fs.readFileSync(0, 'utf8').split('\0').filter(Boolean);
-  process.stdout.write(JSON.stringify({include:select(changed, process.argv[2])}));
+  const mode = process.argv[2];
+  process.stdout.write(JSON.stringify(mode === '--golden-tools'
+    ? changed.some(file => goldenTools.has(file)) : {include:select(changed, mode)}));
 }
