@@ -59,7 +59,10 @@ npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```sh
 npm run smoke:changed              # 按改动构建对应入口，再在一次 GPU 锁内并行跑最多三个脚本
 npm run smoke:changed -- --list    # 只看会跑哪些
+npm run smoke:changed -- renderer-recovery --list   # 只看这次改动是否会跑图形恢复检查
 ```
+
+指定文件名关键词时，先从这次改动适用的检查中筛选，再按原顺序取最多三项。多个关键词用空格或逗号分开，匹配其中任一个即可。名字拼错会报错并返回 2。名字有效但不适用时显示「未运行」。要单独强制验证图形恢复，可用 `node tools/renderer-recovery-smoke.cjs`，按下文约定等 GPU 空闲。
 
 它比较当前工作树与分出 `release/next` 时的提交，用 `.github/ci/select-gameplay.cjs` 的选择规则挑脚本。纯 Wiki/OST 改动用独立的 `wiki-smoke.cjs`，不启动航行或观战、不占 GPU 锁；混合改动照跑 Wiki 和游戏，共享或未知路径保留启航用例。PR 的 Source checks 也按同样分流验证独立 Wiki。直接影响两边入口的构建器改动也保留游戏与观战的联动冒烟；正式发布矩阵仍全量检验。
 

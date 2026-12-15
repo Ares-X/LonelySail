@@ -36,7 +36,16 @@ function buildCamp(frame) {
     const normal=new Vector3(ground(-.52,0)-ground(.52,0),1.04,ground(0,-.52)-ground(0,.52)).normalize();
     asset.quaternion.setFromUnitVectors(new Vector3(0,1,0),normal);
     asset.position.y=-.035;
-    asset.name='石圈火塘';prepare(asset);prepareProps(asset);props.remove(fallback);disposeCampProps(fallback);
+    asset.name='石圈火塘';
+    try {
+      prepare(asset);prepareProps(asset);
+    } catch(error) {
+      // The decoded asset is not yet owned by the scene; its prepared buffers belong to it.
+      try { disposeCampProps(asset); }
+      catch (cleanupError) { throw new AggregateError([error,cleanupError],'营地石圈安装后清理失败'); }
+      throw error;
+    }
+    props.remove(fallback);disposeCampProps(fallback);
     pit=asset;props.add(pit);assetState='ready';
   }).catch(error=>{
     if(controller.signal.aborted) return;
