@@ -35,6 +35,7 @@ async function board(page, ship) {
 
 function trial(page, byHand = false) {
   return page.evaluate(byHand => {
+    const step = window.helmStep || sailQA.step;
     const {Boat, Waves, Weather, S, TouchHelm, PassagePilot, Islands, angWrap} = sailQA;
     Islands.active = [];
     Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
@@ -43,7 +44,7 @@ function trial(page, byHand = false) {
     Waves.setSea();
     // Air moves toward windAng, so the bow points into the wind at windAng + π.
     const eye = Math.PI;
-    Object.assign(Boat, {heading: eye, u: 0, v: 0, yawRate: 0, area: 1, autoTrim: true});
+    Object.assign(Boat, {heading: eye, u: 0, v: 0, yawRate: 0, area: 1, autoTrim: sailQA.HelmAssist.trim});
     PassagePilot.departureHeading = null;
     const noGo = Boat.ship.squareRig ? .95 : .6, dt = 1 / 60;
     const off = () => Math.abs(angWrap(Boat.heading - eye));
@@ -71,7 +72,7 @@ function trial(page, byHand = false) {
     let recovered = null, maxOff = 0, maxU = 0;
     const early = [];
     for (let i = 0; i < 90 * 60 && recovered === null; i++) {
-      helm(eye + beat()); sailQA.step(dt);
+      helm(eye + beat()); step(dt);
       if (i % 180 === 0) early.push([Math.round(angWrap(Boat.heading - eye) * 57.3), +Boat.u.toFixed(2), +Boat.sheet.toFixed(2), +Boat.boom.toFixed(2), +Boat.rudder.toFixed(2)]);
       maxOff = Math.max(maxOff, off()); maxU = Math.max(maxU, Boat.u);
       if (off() > noGo && Boat.u > .3) recovered = i * dt;
@@ -90,7 +91,7 @@ function trial(page, byHand = false) {
       }
       const target = eye + side * beat();
       const error = helm(target);
-      sailQA.step(dt);
+      step(dt);
       if (i % 600 === 0) trace.push([Math.round(angWrap(Boat.heading - eye) * 57.3), +Boat.u.toFixed(2), Math.round(cross), +Boat.sheet.toFixed(2), +Boat.awa.toFixed(2)]);
       if (turning) {
         turning += dt;
@@ -332,9 +333,10 @@ function narrowWater(page) {
 
 function grounding(page) {
   return page.evaluate(async () => {
+    const step = window.helmStep || sailQA.step;
     const {Boat, Waves, Weather, S, Islands, Keys, Shipyard, angWrap} = sailQA, dt = 1 / 60, eye = Math.PI;
     sailQA.returnToVoyage({...sailQA.voyagePosition(), x: Weather.absX() - 13116, z: Weather.absZ() - 2720,
-      heading: -308 * Math.PI / 180, u: 1.54, v: 0, area: 1, autoTrim: true});
+      heading: -308 * Math.PI / 180, u: 1.54, v: 0, area: 1, autoTrim: sailQA.HelmAssist.trim});
     Islands.timer = 0; Islands.update(0);
     Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0); Waves.surge = null;
     Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
@@ -348,11 +350,11 @@ function grounding(page) {
       return applied;
     };
     let impact = 0;
-    for (let t = 0; t < 60 && Boat.ground <= 0; t += dt) { impact = Math.hypot(Boat.u, Boat.v); sailQA.step(dt); }
+    for (let t = 0; t < 60 && Boat.ground <= 0; t += dt) { impact = Math.hypot(Boat.u, Boat.v); step(dt); }
     const x0 = Weather.absX(), z0 = Weather.absZ();
-    for (let i = 0; i < 60; i++) sailQA.step(dt);
+    for (let i = 0; i < 60; i++) step(dt);
     const afterOne = Math.hypot(Boat.u, Boat.v);
-    for (let i = 60; i < 600; i++) sailQA.step(dt);
+    for (let i = 60; i < 600; i++) step(dt);
     const settled = Math.hypot(Boat.u, Boat.v), ploughed = Math.hypot(Weather.absX() - x0, Weather.absZ() - z0);
     // Bear away onto the beam toward deeper water, helm reversed while she gathers sternway.
     const noGo = Boat.ship.squareRig ? .95 : .6, deep = b => -Islands.chartDepth(x0 + 40 * Math.sin(b), z0 + 40 * Math.cos(b));
@@ -363,7 +365,7 @@ function grounding(page) {
       let turn = Math.abs(lying) < noGo + .2 ? side : Math.sign(angWrap(beam - Boat.heading));
       if (Boat.u - Boat.waterFlow[5] < 0) turn = -turn;
       Keys.KeyA = turn > 0; Keys.KeyD = turn < 0;
-      sailQA.step(dt);
+      step(dt);
       if (Boat.ground <= 0 && -Islands.chartDepth(Weather.absX(), Weather.absZ()) > Boat.ship.depth + 1 && Boat.u > .3 &&
           Math.hypot(Weather.absX() - x0, Weather.absZ() - z0) > 20) off = t;
     }
