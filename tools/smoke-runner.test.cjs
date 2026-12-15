@@ -42,7 +42,7 @@ test('a passing group does not overwrite or remove the same script’s failing g
     fs.copyFileSync(path.join(__dirname,'run-all-smoke.cjs'),runner);
     fs.writeFileSync(path.join(tools,'smoke-selection.cjs'),
       "exports.pickSmokes=()=>({run:[{name:'web-entry',group:'departure'},{name:'web-entry',group:'website'}],skipped:[]});");
-    fs.writeFileSync(path.join(tools,'gpu-lock.cjs'),"exports.acquireGpuLock=()=>({touch(){}});");
+    fs.writeFileSync(path.join(tools,'gpu-lock.cjs'),"exports.acquireGpuLock=()=>({touch(){},release(){}});");
     fs.writeFileSync(path.join(tools,'build-game.cjs'),'');
     fs.writeFileSync(path.join(tools,'web-entry-smoke.cjs'),
       "console.log(process.env.SMOKE_GROUP);process.exit(process.env.SMOKE_GROUP==='departure'?1:0);");

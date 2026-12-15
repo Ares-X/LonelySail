@@ -1,20 +1,21 @@
 import { TAU, add3, lerp, mix3, scale3, smooth } from '../core/math.js';
 import { MeshGeometry } from './mesh-geometry.js';
-import { addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fleetDeck, fleetHalfBeam } from './hull-geometry.js';
+import { addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fishingHand } from './hull-geometry.js';
+import { hullData } from './hull-data.js';
 import { addSeatedHelmsman } from './helmsman-geometry.js';
 import { pearlCordMaterial, vesselMaterial } from './materials.js';
 import { measureCanvas } from './sail-plan.js';
 
 export const sloopSpecification = { id: 'sloop', name: '白鹭', handling: '灵活转舵', type: '单桅斜桁渔船', note: '掌舵人坐在艉板上，一面补过的灰麻帆撑开两根木桁。船轻，遇短浪抬头快。',
     grade: 1, price: 0, directPrice: 0, capacityKg: 240, seaworthiness: 1,
-    motion: {heave: 2.05, pitch: 2.20, roll: 2.85, damping: .71, rollDamping: .55},
+    motion: {heave: 2.05, pitch: 2.20, roll: 2.85, rollDamping: .55},
     length: 7, beam: 2.24, loadDraft: .18, coaming: .193, sternTaper: .68, depth: 1, hullOffset: 0, inertia: 1, drive: 1, hullSpeed: 2.7, helm: 1, heel: 1 };
 
 function addCoirFender(hull,ship,station) {
   // A two-eyed rope fender is seized to adjacent frames, keeping it clear of the water.
   const middle=t=>{
     const z=station+(t-.5)*.59, sag=Math.sin(Math.PI*t);
-    return [-fleetHalfBeam(ship,z)-.042-.063*sag,fleetDeck(ship,z)+.08-.071*sag,z];
+    return [-hullData(ship).halfBeam(z)-.042-.063*sag,hullData(ship).deck(z)+.08-.071*sag,z];
   };
   const radius=t=>.025+.078*Math.pow(Math.max(0,Math.sin(Math.PI*t)),.62);
   const rings=10;
@@ -33,7 +34,7 @@ function addCoirFender(hull,ship,station) {
   }
   for(const t of [0,1]) {
     const [cx,cy,z]=middle(t), end=t?1:-1;
-    const railX=-fleetHalfBeam(ship,z), cap=fleetDeck(ship,z)+.218;
+    const railX=-hullData(ship).halfBeam(z), cap=hullData(ship).deck(z)+.218;
     const line=[[cx,cy,z],[cx+.006,cy+.045,z+end*.038],[railX-.029,cap,z+end*.064],
       [railX+.064,cap+.014,z+end*.074],[railX+.095,cap-.04,z+end*.069],[railX+.085,cap-.138,z+end*.024]];
     hull.cord(line,.012,.153);
@@ -54,7 +55,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
     sideAlt: [.052,.039,.030], deck: [.226,.176,.115], deckAlt: [.154,.114,.075]
   });
   // A cap rail, inner lining and sawn knees close the ends of the strakes.
-  const rail=(side,z,height,inset=0)=>[side*Math.max(0,fleetHalfBeam(ship,z)-inset),fleetDeck(ship,z)+height,z];
+  const rail=(side,z,height,inset=0)=>[side*Math.max(0,hullData(ship).halfBeam(z)-inset),hullData(ship).deck(z)+height,z];
   for (const side of [-1,1]) {
     for (let i=0;i<32;i++) {
       const z0=stern+ship.length*i/32,z1=stern+ship.length*(i+1)/32;
@@ -77,7 +78,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
     }
   }
   addCoirFender(hull,ship,-1.96);
-  const transomY=fleetDeck(ship,stern), sternBeam=fleetHalfBeam(ship,stern);
+  const transomY=hullData(ship).deck(stern), sternBeam=hullData(ship).halfBeam(stern);
   const back=(x,y)=>[x*sternBeam,y,stern-.014];
   hull.quad(back(-1,transomY-.015),back(1,transomY-.015),back(1,transomY+.178),back(-1,transomY+.178),oak,vesselMaterial.transom);
   hull.box(-sternBeam-.011,transomY+.164,stern-.041,sternBeam+.011,transomY+.200,stern+.054,wornOak,vesselMaterial.transom);
@@ -245,7 +246,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   // The forward shroud lands abreast of the mast, clear of the eased sail.
   // The after pair still carries the pull of the forestay.
   for(const side of [-1,1]) for(const z of [-.84,mastZ+.12]){
-    const x=side*(fleetHalfBeam(ship,z)+.021), y=fleetDeck(ship,z);
+    const x=side*(hullData(ship).halfBeam(z)+.021), y=hullData(ship).deck(z);
     // A tarred stay turns around the upper deadeye. Three short lanyard
     // passes run down to the strapped lower one and actually meet both discs.
     const eye=(dy,fore)=>[x-side*.061*dy,y+dy,z+fore];
@@ -331,12 +332,14 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   });
   leads.push({spars:[throat],gaffHeadU:0,deck:[0,mastH-.17,mastZ]},
     {spars:[mix3(throat,peak,.74)],gaffHeadU:.74,deck:[0,mastH-.08,mastZ]});
-  return {hull, lantern, lanternCover, cargoBed:[-.36,.513,-1.19],eye, neck, headSpan, crewSpan, sprayPlatform:[.56,1.265,-.45,1.72],
+  return {hull, lanternCover, headSpan, crewSpan, sprayPlatform:[.56,1.265,-.45,1.72],
     flexMasts:[{z:mastZ,base:mastFoot,top:mastH}],
-    deckStations:{
-      bow:deckStation(.29,fleetDeck(ship,2.20),2.20,.24),
-      mast:deckStation(-.83,fleetDeck(ship,.66),.66,-1.10),
-      stern:deckStation(.52,fleetDeck(ship,-2.83),-2.83,Math.PI-.2)
+    attach:{
+      eye:{at:eye}, 'crew.neck':{at:neck}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[-.36,.513,-1.19]},
+      'crew.bow.feet':deckStation(.29,hullData(ship).walkable(.29,2.20),2.20,.24),
+      'crew.mast.feet':deckStation(-.83,hullData(ship).walkable(-.83,.66),.66,-1.10),
+      'crew.stern.feet':deckStation(.52,hullData(ship).walkable(.52,-2.83),-2.83,Math.PI-.2),
+      'fishing.hand':fishingHand(ship,-.32,1.06,1.42)
     },
     helmParts:[{mesh:rudder,pivot:[0,stockY,stockZ],axis:'rudder',gain:-1,sleeve}],
     sails:[{mesh:sail,plan:measureCanvas(false,sail),z:mastZ,footY,rig:'gaff',color:flax,sheetLeads:leads,

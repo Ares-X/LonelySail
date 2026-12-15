@@ -597,10 +597,13 @@ const decapterusSlots=[
 ];
 function decapterus(id,width,depth,pectoralReach){
  const {origin,jawPivot,caudalPivot,tailName,eye,pectoralSeat,pelvicSeat,jawInner,jawOutline,tailRim,pelvic}=scad;
+ const stock=fishingSpecies.find(species=>species.id===id);
+ // The red tail is an author-model pigment, not a change to the live roster.
+ const paint=id==='redtail-scad'?{...stock,tailTint:'#ad5142'}:stock;
  return Object.freeze({origin,jawPivot,caudalPivot,tailName,eye,pectoralSeat,pelvicSeat,jawInner,jawOutline,tailRim,pelvic,
   rows:scad.rows.map(([u,w,d,v,y])=>[u,w*width,d*depth,v*depth,y]),
   pectoral:scad.pectoral.map(([x,y,z])=>[x,y,z*pectoralReach]),slots:decapterusSlots,
-  paint:{stock:fishingSpecies.find(species=>species.id===id)},
+  paint:{stock:paint},
  });
 }
 const redtailScad=decapterus('redtail-scad',.91,.96,1.46);

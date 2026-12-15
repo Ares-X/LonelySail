@@ -31,7 +31,7 @@ const cutlassfish={
 };
 export const landedRibbonProfiles=Object.freeze({cutlassfish});
 
-export function buildRibbonSurface(id,near){
+function buildRibbonSurface(id,near){
 const recipe=landedRibbonProfiles[id],bodyCoat=fishCoat.ribbon(recipe.paint);
 const {sections:rows,lod,anchors,fins,tail}=buildFishSkeleton(recipe,near);
 const NOSE=anchors.mouth[2],[FIN0,FIN1]=fins.dorsal.range;

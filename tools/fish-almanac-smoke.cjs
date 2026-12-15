@@ -152,7 +152,14 @@ async function attempt(page, target, conditions, outcome) {
     assert.equal(closed,true,'同一竿在鱼口开放前没有该鱼');
     if(outcome==='record'){
       await page.evaluate(()=>sailQA.warm(.2));
-      assert.match(await page.locator('#fish-target-note').innerText(),/鱼口已开/,'最后一份饵仍挂在钩上');
+      const {clue,...paid}=await page.evaluate(id=>{
+        const f=sailQA.Fishing;
+        return {phase:f.phase,method:f.method,bait:f.baitId,remaining:sailQA.Ledger.state.fishMarket.bait[f.baitId],
+          outOfBait:f.outOfBait,clue:'渔人线索：'+f.species.find(fish=>fish.id===id).habitat+'。'};
+      },target.id);
+      assert.deepEqual(paid,{phase:'wait',method:'float',bait,remaining:0,outOfBait:false},'最后一份饵已扣，仍随本次浮漂在水里');
+      const note=await page.locator('#fish-target-note').innerText();
+      assert.equal(note.split(' · ').at(-1),clue,'最后一份已付挂饵仍显示该鱼的渔人线索');
     }
   }
   const result=await page.evaluate(()=>{
@@ -316,7 +323,7 @@ async function checkSpecimenBackup(page,fish,hash,cardHash) {
 }
 
 async function checkFishingDirections(page) {
-  for (const [fish,ground,mark] of [['striped-knifejaw','coast','cape'],['bluefin','offshore','home'],
+  for (const [fish,ground,mark] of [['striped-knifejaw','coast','cape'],['bluefin','offshore','tide-line'],
                                     ['black-bream','rose-swell','rose-swell']]) {
     await enter(page,'flying-fish',12,presets.clear);
     await page.locator('#fish-journal').click();
@@ -347,16 +354,23 @@ async function checkFishingDirections(page) {
   assert.equal(await page.evaluate(()=>localStorage.getItem(sailQA.FishGuide.targetKey)),null,'可撤销已有目标');
   await page.locator('#fish-book-close').click();
 
-  // Boat just seaward of the reef boundary, with its rod pointing back towards shore.
+  // Boat just seaward of the cape's reef edge in Cloud Mirror (#732), with its rod
+  // pointing back towards shore. A short cast fishes the open sea, a long one the reef.
   await enter(page,'offshore',12,presets.clear);
   await page.evaluate(()=>{
-    sailQA.Boat.heading=-1.42-Math.PI/2; sailQA.Boat.x=sailQA.DEPARTURE.x-sailQA.Waves.originX-30; sailQA.Boat.z=sailQA.DEPARTURE.z-sailQA.Waves.originZ;
+    const {Boat,Islands,Waves}=sailQA, berth=sailQA.HARBOURS.find(port=>port.id==='cape');
+    const run=sailQA.FogWater.fishingRuns.outer.mark, length=Math.hypot(run.x-berth.x,run.z-berth.z);
+    const ux=(run.x-berth.x)/length, uz=(run.z-berth.z)/length;
+    let edge=0;
+    while (Islands.nearestShore(berth.x+ux*edge-Waves.originX,berth.z+uz*edge-Waves.originZ).d<170) edge++;
+    Boat.heading=Math.atan2(-ux,-uz)-Math.PI/2;
+    Boat.x=berth.x+ux*(edge+11)-Waves.originX; Boat.z=berth.z+uz*(edge+11)-Waves.originZ;
     sailQA.Boat.model=sailQA.M4.trs([sailQA.Boat.x,sailQA.Boat.y,sailQA.Boat.z],sailQA.Boat.heading,0,0);
     sailQA.Fishing.findSchool();
   });
   await page.locator('#fish-kit').click(); await page.locator('#fish-bait').selectOption('clam');
   await page.locator('#fish-kit-done').click();
-  for (const [end,ground,rows] of [['Home','offshore',0],['End','coast',1]]) {
+  for (const [end,ground,rows] of [['Home','cloud-mirror',0],['End','coast',1]]) {
     await page.locator('#fish-range').press(end);
     await page.locator('#fish-journal').click();
     await page.locator('#fish-open-now').check(); await page.locator('#fish-search').fill('条石鲷');
@@ -371,7 +385,8 @@ async function checkFishingDirections(page) {
 }
 
 async function checkBottomGuide(page) {
-  await page.goto(game.href+'?test&scene=19');
+  // The cape's reef slope: the temple now lies out in the fog past Cloud Mirror (#732).
+  await page.goto(game.href+'?test&scene=fishing-ledge');
   await waitForVoyageFrame(page);
   await page.locator('#fish-open').click();
   await page.evaluate(async ()=>{
@@ -413,7 +428,9 @@ async function checkBottomGuide(page) {
   });
   assert.equal(sounding.kind,'deep');
   const targetNote=page.locator('#fish-target-note');
-  assert.ok((await targetNote.innerText()).includes('上回放线 '+sounding.depth.toFixed(1)+' 米仍未触底'));
+  const previousSounding=await targetNote.innerText();
+  assert.ok(previousSounding.includes('上回下探 '+sounding.depth.toFixed(1)+' 米仍未触底'));
+  assert.doesNotMatch(previousSounding,/上回放线/);
   await page.locator('#fish-kit').click(); await page.locator('#fish-rod').selectOption('spinning');
   await page.locator('#fish-kit-done').click(); await page.locator('#fish-range').press('Home');
   assert.match(await targetNote.innerText(),/这次余线更长，可以重新探底/);

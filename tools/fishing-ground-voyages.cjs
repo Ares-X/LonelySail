@@ -8,13 +8,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {aimAtSchool} = require('./fishing-smoke.cjs');
 
 const game = new URL(process.argv[2] || pathToFileURL(qaGamePath()));
 const output = process.env.FISHING_VOYAGE_OUTPUT;
 const voyages = [
   ['cloud-mirror', 'halfbeak', 'float', 'shrimp', 6.25],
   ['rose-swell', 'red-bream', 'lure', 'jig'],
-  ['star-tide', 'star-trevally', 'lure', 'spoon'],
+  ['star-tide', 'star-trevally', 'lure', 'feather'],
   ['flying-fish', 'flying-fish', 'float', 'worm'],
   ['lantern-gyre', 'lanternbelly', 'float', 'shrimp'],
   ['squall-passage', 'atlantic-herring', 'float', 'worm'],
@@ -29,22 +30,11 @@ async function capture(page, name) {
   if (output) await page.screenshot({path:path.join(output, name+'.png')});
 }
 
-// Work from the same left/right and distance indications shown at the rail.
 async function aim(page) {
-  const message=page.locator('#fish-message');
-  const hint=await message.innerText();
-  const match=hint.match(/(正前方|左侧|右侧) (\d+) 米/);
-  assert.ok(match, hint);
-  const range=page.locator('#fish-range');
-  const metres=Math.min(Number(await range.getAttribute('max')),Number(match[2]));
-  await range.press('Home');
-  for (let i=5;i<metres;i++) await range.press('ArrowRight');
-  for (let i=0;i<10;i++) {
-    const direction=(await message.innerText()).match(/^(左侧|右侧)/)?.[1];
-    if (!direction) break;
-    await page.locator(direction==='左侧'?'#fish-left':'#fish-right').click();
-  }
-  return message.innerText();
+  const hint=await page.locator('#fish-message').innerText();
+  assert.doesNotMatch(hint,/(正前方|左侧|右侧) \d+ 米/);
+  const sign=await aimAtSchool(page);
+  return sign?.id ?? '未见鱼群';
 }
 
 function playCast() {
@@ -90,22 +80,6 @@ async function castFromRail(page) {
   return {...await page.evaluate(playCast),aimed};
 }
 
-async function acknowledgeCatchNotice(page) {
-  // A catch can finish before its diagnostic Ink dialogue has committed the catch fact.
-  await page.waitForFunction(()=>sailQA.StoryRunner.idle || !!document.querySelector('#story-dialogue:popover-open'));
-  const notice=page.locator('#story-dialogue:popover-open');
-  if (!await notice.isVisible()) return;
-  const identity=await page.evaluate(()=>{
-    const {StoryRunner,StoryDialogue}=sailQA;
-    return [StoryRunner.run?.knot,StoryDialogue.lines.length,StoryDialogue.index,StoryDialogue.choices.length];
-  });
-  assert.deepEqual(identity,['test_catch',1,0,0],'A fishing voyage must not dismiss other story passages');
-  assert.equal(await notice.locator('#story-line').innerText(),'测试：钓获。','Only the diagnostic catch notice may be acknowledged');
-  await notice.getByRole('button',{name:'继续',exact:true}).click();
-  await notice.waitFor({state:'hidden'});
-  assert.equal(await page.evaluate(()=>sailQA.Fishing.phase),'landed','Acknowledge the notice without automatically recasting');
-}
-
 async function survey(browser, [ground,target,method,bait,hour], index) {
   const context=await browser.newContext({viewport:{width:1040,height:650},offline:game.protocol==='file:'});
   try {
@@ -127,6 +101,17 @@ async function survey(browser, [ground,target,method,bait,hour], index) {
     await page.keyboard.up('w');
     const route=await page.evaluate(start=>{
       for(let n=0;n<30*14;n++) sailQA.step(1/30);
+      if (sailQA.voyage.id==='cloud-mirror') {
+        // Stay under sail until the calm morning surface shows a school.
+        const {Fishing:f,FishingStation:t,angWrap}=sailQA;
+        for(let n=0;n<30*90;n++) {
+          if (f.shoals.some(s=>{
+            const x=s.x-t.origin.x,z=s.z-t.origin.z;
+            return Math.hypot(x,z)<=f.rod.range && Math.abs(angWrap(Math.atan2(x,z)-t.bearing))<1;
+          })) break;
+          sailQA.step(1/30);
+        }
+      }
       return {route:sailQA.voyage.id,name:sailQA.voyage.region.name,hour:sailQA.Weather.hour,...sailQA.fishingConditions(),
         sailed:Math.hypot(sailQA.Globe.dx(sailQA.Weather.absX()-start.x),sailQA.Weather.absZ()-start.z),grounded:sailQA.Boat.ground,
         bundle:[...document.scripts].map(s=>s.src).find(s=>/game\.[a-f0-9]+\.js/.test(s))};
@@ -147,6 +132,7 @@ async function survey(browser, [ground,target,method,bait,hour], index) {
     await page.locator('#fish-method-'+method).click();
     await page.locator('#fish-rod').selectOption(method==='lure'?'spinning':ground==='polar-drift'?'boat':'shore');
     await page.locator('#fish-bait').selectOption(bait);
+    if(ground==='cloud-mirror') await page.locator('#fish-float-depth').selectOption('0.5');
     if(ground==='polar-drift') await page.locator('#fish-float-depth').selectOption('6');
     const water=await page.locator('#fish-water-note').innerText();
     await page.locator('#fish-kit-done').click();
@@ -201,7 +187,6 @@ async function survey(browser, [ground,target,method,bait,hour], index) {
       casts.push(cast);
       if(cast.fish){
         assert.ok(cast.count && cast.kg>0 && cast.ground===ground,JSON.stringify(cast));
-        await acknowledgeCatchNotice(page);
         if(cast.id===target || !casts.slice(0,-1).some(c=>c.fish)) {
           await capture(page,ground+'-landed');
           await page.locator('#fish-journal').click();

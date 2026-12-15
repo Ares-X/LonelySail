@@ -97,7 +97,7 @@ class FlatGeometry{
 }
 
 export const landedFlatfishProfiles=Object.freeze({'european-plaice':plaice,'japanese-flounder':flounder});
-export function buildFlatfishSurface(id,near){
+function buildFlatfishSurface(id,near){
  const profile=landedFlatfishProfiles[id],{sections,anchors,fins,tail,lod}=buildFishSkeleton(profile,near);
  const row=u=>sampleFishSection(profile.sections,u);
  const chart=(x,u,ocular)=>[x,ocular?u:2+u];

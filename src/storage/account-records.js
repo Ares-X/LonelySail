@@ -1,4 +1,5 @@
 import { DEPARTURE, Globe } from '../world/geography.js';
+import { clamp } from '../core/math.js';
 import { fishingSpecies } from '../fishing/species.js';
 
 // Stored-record rules that the account schema enforces and the owning feature
@@ -79,10 +80,17 @@ export const albumRecord={
   }
 };
 
-export const surveyCellSize=300;
+const surveyCellSize=300;
 export const surveyColumns=Globe.width/surveyCellSize, surveyRows=2*Globe.pole/surveyCellSize;
 export const surveyBytes=surveyColumns*surveyRows/8;
+// Saved cell indices run east and south from the chart's upper-left corner.
 export const surveyRecord={
+  column(x) {
+    return Math.floor((Globe.dx(DEPARTURE.x-x)+Globe.width/2)/surveyCellSize);
+  },
+  row(z) {
+    return clamp(Math.floor((DEPARTURE.z+Globe.pole-z)/surveyCellSize),0,surveyRows-1);
+  },
   validName(name) {
     return name===true || (typeof name==='string' && name.length<=24 && name.length>0 &&
       name.trim()===name && !/[\r\n\t]/.test(name));

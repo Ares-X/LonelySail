@@ -35,6 +35,7 @@ const SEED = 7;
 // Weather time advances by 60 units per ship-clock hour and already survives
 // mooring, pauses and old saves. Begin at the existing equinox-like climate.
 const SEASON_LENGTH = 48 * 24 * 60;
+function seasonPhaseAt(time) { return Math.sin(2*Math.PI*(time % SEASON_LENGTH)/SEASON_LENGTH); }
 const Field = {
   drift(t) { return [t * 8, t * 13]; },
   // In coordinates travelling with the air mass, a broad cloud shield wraps a narrower rain band.
@@ -99,8 +100,10 @@ const SeaRisk = {
     const circle=(id,name,x,z,R,level)=>({id,name,x,z,R,aspect:1,cos:1,sin:0,phase:0,level});
     const home=HARBOURS.find(port=>port.id==='home'), cape=HARBOURS.find(port=>port.id==='cape');
     const [mirror]=SeaRegions.places;
+    // The whole crossing between the quays is sheltered, with room to tack either side.
+    const dx=Globe.dx(cape.x-home.x), dz=cape.z-home.z, half=Math.hypot(dx,dz)/2, reach=half+375;
     const areas=[
-      circle('inner-harbour','两港内湾',(home.x+cape.x)*.5,(home.z+cape.z)*.5,375,1),
+      {...circle('inner-harbour','两港内湾',home.x+dx/2,home.z+dz/2,reach,1),aspect:800/reach,cos:dx/(2*half),sin:dz/(2*half)},
       {...mirror,id:'mirror-lee',name:'云镜海背风区',R:mirror.inner,level:1},
       circle('glass-lee','白沙浅湾',glassLagoon.x,glassLagoon.z,425,1),
       circle('abyss','拉莱耶雾海',sleeperBank.x,sleeperBank.z,1150,4),
@@ -181,7 +184,7 @@ const SeaRisk = {
     return {level,storm,...seaRiskLevels[level]};
   },
   encounter() {
-    if (Waves.stormSwell[3]<1.11 && Waves.stormSwell[7]<1.11 &&
+    if (!Waves.stormSwell[3] && !Waves.stormSwell[7] &&
         (!Waves.passageWater[2] || this.current?.level!==4)) return null;
     if (Weather.sheltered() || !isVoyagePreview() && this.at(Weather.absX(),Weather.absZ()).level===1) return null;
     return Waves.stormEncounter(this.encounterState);
@@ -282,7 +285,7 @@ const Weather = {
       local.calm*=1-passage;
     }
     const latitude=Globe.latitude(z);
-    const season=Math.sin(2*Math.PI*(t % SEASON_LENGTH)/SEASON_LENGTH);
+    const season=seasonPhaseAt(t);
     const monsoon=season*Math.max(atoll,.73*shoal,.60*tide)*(1-smooth(.31,.59,Math.abs(latitude)));
     const wet=Math.max(0,monsoon), dry=Math.max(0,-monsoon);
     // Moisture favours existing cloudy air. Wet months retain clear gaps,
@@ -424,7 +427,9 @@ const Weather = {
     o.cirrus = F.cirr * (1 - .83 * F.cover);
     // At full marine fog the near rigging retains contrast while the cape, a
     // few hundred metres away, becomes a soft silhouette against the horizon.
-    o.fog = .00001+.00370*Math.pow(fogA,1.5)+.00036*smooth(.71,.97,fogA)*(1-s)+s*.0011;
+    // Fog droplets scatter light to every side; rain murk dims the distance without glowing around a lamp.
+    o.mist = .00370*Math.pow(fogA,1.5)+.0040*smooth(.71,.97,fogA)*(1-s);
+    o.fog = .00001+o.mist+s*.0011;
     o.skyFog = Math.max(fogA * 0.92, s * 0.55);
     o.bio = F.bio;
     o.fish = smooth(0.4, 0.7, F.warm) * (1 - s);
@@ -551,4 +556,4 @@ const WMap = {
   }
 };
 
-export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ, elderWeather };
+export { CALM_WIND, Field, NATURAL_PREVIEW, OVR, SeaRisk, WMap, Weather, fbmJ, ihash, rlyehFront, vnJ, elderWeather, seasonPhaseAt };

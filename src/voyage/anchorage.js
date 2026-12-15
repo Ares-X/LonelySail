@@ -1,4 +1,4 @@
-import { VoyageLog } from './aboard.js';
+import { CampLife, CampCooking, VoyageLog } from './aboard.js';
 import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
@@ -8,7 +8,7 @@ import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
-import { fleetDeck } from '../vessels/hull-geometry.js';
+import { hullData } from '../vessels/hull-data.js';
 import { holdAnchorRode } from '../vessels/anchor-rode.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { WMap, Weather } from '../world/weather.js';
@@ -92,15 +92,35 @@ const Anchorage = {
     }
     return {...point,...bed,radius};
   },
+  // Sample the angular height of the upwind skyline across a sector. A distant
+  // rock in one ray cannot screen the wind sea like a ridge across the bay.
+  transmission(point) {
+    const angle=Waves.windAng, cached=this.skyline;
+    if (cached?.point===point && Math.abs(cached.angle-angle)<.01) return cached.transmission;
+    let shade=0, ridge=0;
+    for (let i=-2;i<=2;i++) {
+      const a=angle+i*.24, dx=Math.sin(a), dz=Math.cos(a);
+      let slope=0;
+      for (let d=20;d<=245 && slope<.12;d+=15) {
+        slope=Math.max(slope,(Islands.chartDepth(point.x-d*dx,point.z-d*dz)-1)/d);
+      }
+      if (i===0) ridge=smooth(0,.03,slope);
+      shade+=(3-Math.abs(i))*smooth(0,.12,slope);
+    }
+    // A headland to one side cannot shelter a windward berth. Even a
+    // continuous ridge straight upwind transmits a third of the swell.
+    const transmission=1-2/3*ridge*shade/9;
+    this.skyline={point,angle,transmission};
+    return transmission;
+  },
   exposed(point) {
     const W=Weather.cur;
-    if (W.storm>.50 || Waves.Hs>2.3 || W.wind>15) return true;
-    if (W.wind<10 && Waves.Hs<1.45) return false;
-    const dx=Math.sin(Waves.windAng), dz=Math.cos(Waves.windAng);
-    for (let d=35;d<=245;d+=15) {
-      if (Islands.chartDepth(point.x-d*dx,point.z-d*dz)>1) return false;
-    }
-    return true;
+    if (W.storm>.50 || W.wind>15) return true;
+    const transmission=this.transmission(point);
+    // The renderer and hull already see the attenuation at the current berth.
+    const height=Waves.Hs*transmission/Waves.transmission;
+    if (height>2.3 || (Waves.surge && Waves.Hs>2.3)) return true;
+    return !(W.wind<10 && height<1.45) && transmission===1;
   },
   drop() {
     if (HomeBay.held) { toast('先解开归帆湾的缆绳'); return; }
@@ -144,7 +164,12 @@ const Anchorage = {
     const point=this.point;
     if (!point || !VoyageSurvival.canAct || modalPaused(PassagePilot.target)) return;
     if (this.exposed(point)) { toast('风浪太大，眼下不宜休息'); return; }
-    if (!await confirmAction('休息至清晨','留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
+    const ashore=CampShore.active;
+    if (ashore && (!CampLife.inReach() || CampLife.sample().fire.state==='out')) return;
+    if (ashore && CampCooking.round) { toast('先收起烤架再休息'); return; }
+    if (!await confirmAction(ashore?'在火边休息至清晨':'休息至清晨',
+      '留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
+    if (ashore!==CampShore.active) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
     VoyageLog.update(true);
     const dawn=6.1;
@@ -157,6 +182,7 @@ const Anchorage = {
     WMap.build();
     Storm.pending=null; Storm.strike=null; Storm.flash=0; Storm.light[3]=0;
     showerCapture.ready=false; skyCapture.time=-Infinity;
+    CampLife.rest(hours);
     VoyageLog.update(true);
     this.save();
     toast('清晨已到 · 船仍在锚位');
@@ -169,7 +195,7 @@ const Anchorage = {
   play(raising) {
     if (!Snd.ready || Snd.ctx.state!=='running') return;
     const bow=this.bow;
-    const [distance,pan]=Snd.location(...M4.xform(Boat.model,[0,fleetDeck(Boat.ship,bow),bow]));
+    const [distance,pan]=Snd.location(...M4.xform(Boat.model,[0,hullData(Boat.ship).deck(bow),bow]));
     const reach=1/(1+(distance/20)**1.3);
     const t=Snd.ctx.currentTime, out=Snd.fxPan(pan,.06);
     const recording=Snd.playFoley(raising?'anchorRaise':'anchorDrop',t,1,.59*reach,out);
@@ -194,7 +220,7 @@ const Anchorage = {
     try {
       const state={...history.state}, point=this.point;
       if (point && Boat.area<=.08 && this.contains(point,Weather.absX(),Weather.absZ())) {
-        state.loneSailAnchorage={x:point.x,z:point.z,cargoKg:Freight.cargoKg,position:voyageCheckpoint()};
+        state.loneSailAnchorage={x:point.x,z:point.z,cargoKg:Freight.cargoKg,position:voyageCheckpoint(),fire:CampLife.saveFire()};
       } else {
         // An excursion beyond the swing circle cannot be restored. Retain the
         // last usable position for this berth until the crew weighs anchor.
@@ -221,7 +247,10 @@ const Anchorage = {
         const ship=FLEET.find(s=>s.id===position.ship);
         const point={x:Globe.xNear(saved.x,DEPARTURE.x),z:saved.z};
         const survey=this.survey(point,ship,Math.max(saved.cargoKg,Freight.cargoKg),position);
-        if (typeof survey!=='string' && this.contains(survey,position.x,position.z)) return {position,point:survey,ship};
+        if (typeof survey!=='string' && this.contains(survey,position.x,position.z)) {
+          CampLife.restoreFire(saved.fire,position.waveTime);
+          return {position,point:survey,ship};
+        }
       }
       this.save();
       return null;
@@ -234,7 +263,7 @@ const Anchorage = {
     const point=this.point || active.point;
     const amount=elapsed>1.3?1: active.raising ? 1-smooth(0,1.3,elapsed) : smooth(0,1.3,elapsed);
     const bow=this.bow, ship=Boat.ship;
-    const start=M4.xform(Boat.model,[0,fleetDeck(ship,bow)+.03,bow]);
+    const start=M4.xform(Boat.model,[0,hullData(ship).deck(bow)+.03,bow]);
     const dx=Globe.dx(point.x-Waves.originX-start[0]), dz=point.z-Waves.originZ-start[2];
     const end=[start[0]+dx*amount,lerp(start[1]-.24,-point.depth,amount),start[2]+dz*amount];
     if (!this.chain) {

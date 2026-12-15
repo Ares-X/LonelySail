@@ -24,25 +24,10 @@ for(const [profiles,build] of [
   [landedGruntProfiles,buildLandedRockfish],
   [landedGurnardProfiles,buildLandedGurnard],
 ]){
-  for(const id of Object.keys(profiles))landed.set(id,{id,build,meshes:[],warming:false});
+  for(const id of Object.keys(profiles))landed.set(id,{id,build,meshes:[]});
 }
 
 export const landedFishFor=id=>landed.get(id);
 export function landedFishMesh(recipe,near){
   return recipe.meshes[+near]??=recipe.build(recipe.id,near);
-}
-
-export function prepareLandedFish(id){
-  const recipe=landedFishFor(id);
-  if(!recipe || recipe.warming || (recipe.meshes[0] && recipe.meshes[1]))return;
-  recipe.warming=true;
-  // Start only after a real strike. Spread the two one-time builds over
-  // separate frames instead of blocking startup or building the whole roster.
-  requestAnimationFrame(()=>{
-    landedFishMesh(recipe,false);
-    requestAnimationFrame(()=>{
-      landedFishMesh(recipe,true);
-      recipe.warming=false;
-    });
-  });
 }
