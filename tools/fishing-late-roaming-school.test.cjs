@@ -21,7 +21,7 @@ const surfaces = {
       if (roll===null) throw Error('unexpected voyage draw');
       return roll;
     };`,
-  'ui/dom.js': 'export const byId=id=>globalThis.__floatTargetNodes.get(id),closeDeckTools=()=>{},settle=()=>{},toast=()=>{};', 'render/gpu.js': 'export const State={}, makeMesh=()=>({}), vertexLayout=()=>{throw Error("unexpected GPU layout during ecology fixture");}, bindTexture=()=>{}, linear=()=>{}, makeIndex=()=>{}, makeTexture=()=>{}, setU=()=>{}, writeTexture=()=>{}, draw=()=>{}, beginPass=()=>{}, bindBlock=()=>{}, endPass=()=>{}, generateMips=()=>{}, makeBuffer=()=>{}, makeTarget=()=>{}, textureView=()=>{}, trilinear=()=>{}, updateBuffer=()=>{};',
+  'ui/dom.js': 'export const byId=id=>globalThis.__floatTargetNodes.get(id),closeDeckTools=()=>{},settle=()=>{},toast=()=>{};', 'render/gpu.js': 'export const State={}, destroyAfterSubmit=()=>{throw Error("unexpected GPU destruction during ecology fixture");}, makeMesh=()=>({}), vertexLayout=()=>{throw Error("unexpected GPU layout during ecology fixture");}, bindTexture=()=>{}, linear=()=>{}, makeIndex=()=>{}, makeTexture=()=>{}, setU=()=>{}, writeTexture=()=>{}, draw=()=>{}, beginPass=()=>{}, bindBlock=()=>{}, endPass=()=>{}, generateMips=()=>{}, makeBuffer=()=>{}, makeTarget=()=>{}, textureView=()=>{}, trilinear=()=>{}, updateBuffer=()=>{};',
   'shaders/undersea.js': 'sleeperEye sleeperNeck sleeperSight', 'shaders/vessels.js': 'coastMaterial',
   'shaders/sky.js': `const SWELL_BANDS = 3, WIND_SET_END = 12, SURGE_WAVE = 16, NW = SURGE_WAVE + 1, ND = 16; // surface waves, then normal-only detail
 const BAKED_RIPPLES = 12, RIPPLE_TILE = 32;

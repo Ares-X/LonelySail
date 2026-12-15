@@ -1,5 +1,5 @@
 import { Activity } from '../../voyage/activity.js';
-import { Boat, yardAngle } from '../../vessels/boat-state.js';
+import { Boat, stayAngle, yardAngle } from '../../vessels/boat-state.js';
 import { M4, TAU, add3, cross3, dot3, norm3, scale3 } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
@@ -9,7 +9,7 @@ import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
-import { Shipyard, drawRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
+import { Shipyard, prepareRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
 import { DeckWash } from '../../vessels/deck-wash.js';
 import { RigStrain } from '../../vessels/rig-strain.js';
 import { waterplanes } from '../../vessels/hull-dynamics.js';
@@ -136,13 +136,14 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
   const deckWet=P.u.uDeckWash && state===Boat && state.ship.id==='junk' && DeckWash.visible;
   if(deckWet) setU(P,'uDeckWash',DeckWash.packed);
+  const rig=prepareRunningRig(parts,state);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   const emptySeat=state===Boat && Activity.survival!=='aboard';
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
   const fit=Shipyard.fit(state.ship.id);
-  const cover=parts.lanternCover && (state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false
-    ? parts.lanternCover : null;
+  const coverOff=(state===Boat ? fit.sternLanternCover : state.sternLanternCover)===false;
+  const cover=coverOff ? parts.lanternCover : null;
   if (!span && !cover) draw(P,parts.hull,render,0,hullCount);
   else {
     let first=0;
@@ -169,11 +170,8 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
       ? [x + Math.sin(angle)*part.arm, y, z + (Math.cos(angle)-1)*part.arm] : part.pivot;
     const helm = M4.trs(pivot, part.axis === 'rudder' ? angle : 0, 0, part.axis === 'wheel' ? angle : 0);
     setU(P, 'uModel', M4.mul(model, helm));
-    draw(P,part.mesh,render);
-    if(part.sleeve && !emptySeat){
-      part.sleeve.pose(angle,helm);
-      setU(P,'uModel',model);draw(P,part.sleeve,render);
-    }
+    if(part.sleeve && !emptySeat) part.mesh.pose(angle,helm);
+    draw(P,part.mesh,render,0,emptySeat && part.hand ? part.hand.first : part.mesh.count);
   }
   const dye=state.canvasDye || Shipyard.dyes[fit.dye];
   for (const [i,sail] of parts.sails.entries()) {
@@ -191,7 +189,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
       setU(P, 'uGaffFoot', sail.foot); setU(P, 'uGaffHead', sail.head);
       setU(P, 'uGaffShift', gaffHeadShift(sail, area));
     }
-    setU(P, 'uJib', jib ? [state.jib*(sail.sheetTravel ?? 1), sail.headZ, sail.headY] : [sail.tackZ || 0,0,0]);
+    setU(P, 'uJib', jib ? [stayAngle(state, sail), sail.headZ, sail.headY] : [sail.tackZ || 0,0,0]);
     setU(P, 'uBillow', (load?.billow ?? (jib ? state.jibBillow : state.billow)) * area);
     setU(P, 'uLuff', (load?.luff ?? (jib ? state.jibLuff : state.luff)) * area);
     setU(P, 'uSailFlow', load ? [load.twist*area,load.phase,load.crossFlow] : [0,0,0]);
@@ -200,11 +198,12 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     setU(P, 'uCanvasMetres', sail.clothSize || plainCanvas);
     setU(P, 'uCanvasColor', (jib ? dye.jib : dye.cloth) || sail.color);
     setU(P, 'uClothSeed', sail.z*.91+sail.footY*.67);
-    draw(P,sail.mesh,render);
+    const spars=sail.mast?.range.spars;
+    draw(P,sail.mesh,render,0,spars ? spars.first+spars.count : sail.mesh.count);
   }
   setU(P, 'uRigKind', -1); setU(P, 'uModel', model);
   if (mastCount) setU(P,'uRigFlexTransform',[1,0,0,mastCount]);
-  drawRunningRig(P,parts,state,filtered,render);
+  if (!filtered && rig.mesh!==parts.hull) draw(P,rig.mesh,render);
   if (mastCount) setU(P,'uRigFlexTransform',rigidSpars);
 }
 

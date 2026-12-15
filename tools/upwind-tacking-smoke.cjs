@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
-const file = path.resolve(process.argv[2] || qaGamePath());
+const file = path.resolve(require.main === module && process.argv[2] || qaGamePath());
 const url = pathToFileURL(file).href + '?test';
 // A light coaster, a junk, a square-rigged two-master and the largest ship.
 const ships = (process.env.SHIPS || 'sloop,junk,corsair,black-pearl').split(',');
@@ -33,8 +33,8 @@ async function board(page, ship) {
   await waitForVoyageFrame(page);
 }
 
-function trial(page) {
-  return page.evaluate(() => {
+function trial(page, byHand = false) {
+  return page.evaluate(byHand => {
     const {Boat, Waves, Weather, S, TouchHelm, PassagePilot, Islands, angWrap} = sailQA;
     Islands.active = [];
     Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
@@ -54,12 +54,18 @@ function trial(page) {
     // A square rig cannot carry its way through the 110° or more between
     // close-hauled courses, so it wears: the bow turns away from the wind, the stern through it.
     let wear = 0;
+    let nextAdjustment = 0;
     const helm = target => {
       const astern = Boat.u - Boat.waterFlow[5] < 0 ? -1 : 1;
       if (wear && off() > 2.8) wear = 0;
       let error = angWrap(target - Boat.heading);
       if (error * wear < 0) error += 2 * Math.PI * wear;
-      TouchHelm.axis = Math.max(-1, Math.min(1, 2.8 * error - 2.4 * Boat.yawRate)) * astern;
+      const order = Math.max(-1, Math.min(1, 2.8 * error - 2.4 * Boat.yawRate)) * astern;
+      if (!byHand) TouchHelm.axis = order;
+      else if (S.simT >= nextAdjustment) {
+        TouchHelm.set(-order);
+        nextAdjustment = S.simT + .25;
+      }
       return error;
     };
     let recovered = null, maxOff = 0, maxU = 0;
@@ -95,7 +101,7 @@ function trial(page) {
     TouchHelm.axis = null;
     const upwind = -(Weather.absZ() - z0); // toward the bow at eye = π
     return {ship: Boat.ship.id, squareRig: !!Boat.ship.squareRig, recovered, maxOff, maxU, tacks, stalls, longest, vmg: upwind / seconds, firstLeg, early, trace, knots: Boat.u * 1.944};
-  });
+  }, byHand);
 }
 
 // A mark three kilometres dead to windward: the first leg is longer than the run,
@@ -160,10 +166,20 @@ function pilotTack(page) {
 
 // A storm on the start screen reefs the sail for the unattended circuit.
 // After the wind eases a player-set reef must still survive a new passage.
-async function departureReef(page) {
+async function departureReef(page, entry = 'chart') {
   await page.goto(url + '&seed=4');
   await waitForVoyageFrame(page);
   await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+  if (entry !== 'chart') {
+    await page.locator('#port-open').click();
+    await page.locator('[data-office=freight]').click();
+    await page.locator('[data-office-key=accept-glass]').click();
+    await page.waitForFunction(() => sailQA.underway);
+    if (entry === 'manual') {
+      await page.keyboard.press('s');
+      await page.evaluate(() => sailQA.warm(1));
+    }
+  }
   const preview = await page.evaluate(() => {
     sailQA.UI.locateOnChart(sailQA.HARBOURS.find(port => port.id === 'cape'));
     return sailQA.Boat.area;
@@ -173,6 +189,11 @@ async function departureReef(page) {
     for (let i = 0; i < 180 * 30; i++) sailQA.step(1 / 30, 0);
     return sailQA.Boat.area;
   });
+  if (entry === 'manual') {
+    console.log(JSON.stringify({entry, preview, running}));
+    assert.ok(preview < .4 && running <= preview, 'keep a hand reef set before the first pilot order');
+    return;
+  }
   await page.keyboard.press('s');
   const {manual, resumed} = await page.evaluate(() => {
     for (let i = 0; i < 30; i++) sailQA.step(1 / 30, 0);
@@ -183,7 +204,7 @@ async function departureReef(page) {
     if (!sailQA.PassagePilot.target) throw Error('pilot did not resume');
     return {manual, resumed: sailQA.Boat.area};
   });
-  const log = {preview, running, manual, resumed};
+  const log = {entry, preview, running, manual, resumed};
   console.log(JSON.stringify(log));
   assert.ok(running > preview && manual < running && resumed <= manual, JSON.stringify(log));
 }
@@ -310,7 +331,7 @@ function narrowWater(page) {
 }
 
 function grounding(page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
     const {Boat, Waves, Weather, S, Islands, Keys, Shipyard, angWrap} = sailQA, dt = 1 / 60, eye = Math.PI;
     sailQA.returnToVoyage({...sailQA.voyagePosition(), x: Weather.absX() - 13116, z: Weather.absZ() - 2720,
       heading: -308 * Math.PI / 180, u: 1.54, v: 0, area: 1, autoTrim: true});
@@ -320,11 +341,18 @@ function grounding(page) {
     Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 6; S.gust.k = 1; S.gust.dir = 0; };
     Waves.setSea(); Waves.stormEncounter = () => null;
     const strikes = [], strike = Shipyard.strike.bind(Shipyard);
-    Shipyard.strike = (id, closing) => { strikes.push(closing); return strike(id, closing); };
+    const before = Shipyard.fit(Boat.ship.id).condition;
+    Shipyard.strike = (id, closing) => {
+      const applied = strike(id, closing);
+      strikes.push(applied);
+      return applied;
+    };
     let impact = 0;
     for (let t = 0; t < 60 && Boat.ground <= 0; t += dt) { impact = Math.hypot(Boat.u, Boat.v); sailQA.step(dt); }
     const x0 = Weather.absX(), z0 = Weather.absZ();
-    for (let t = 0; t < 10; t += dt) sailQA.step(dt);
+    for (let i = 0; i < 60; i++) sailQA.step(dt);
+    const afterOne = Math.hypot(Boat.u, Boat.v);
+    for (let i = 60; i < 600; i++) sailQA.step(dt);
     const settled = Math.hypot(Boat.u, Boat.v), ploughed = Math.hypot(Weather.absX() - x0, Weather.absZ() - z0);
     // Bear away onto the beam toward deeper water, helm reversed while she gathers sternway.
     const noGo = Boat.ship.squareRig ? .95 : .6, deep = b => -Islands.chartDepth(x0 + 40 * Math.sin(b), z0 + 40 * Math.cos(b));
@@ -340,7 +368,9 @@ function grounding(page) {
           Math.hypot(Weather.absX() - x0, Weather.absZ() - z0) > 20) off = t;
     }
     Keys.KeyA = Keys.KeyD = false;
-    return {impactKnots: +(impact * 1.944).toFixed(2), knotsAfter10s: +(settled * 1.944).toFixed(2),
+    await Promise.all(strikes);
+    return {loss: before - Shipyard.fit(Boat.ship.id).condition, knotsAfter1s: afterOne * 1.944,
+      impactKnots: +(impact * 1.944).toFixed(2), knotsAfter10s: +(settled * 1.944).toFixed(2),
       ploughedMetres: +ploughed.toFixed(1), strikes: strikes.length, offAfter: off && +off.toFixed(1)};
   });
 }
@@ -399,6 +429,12 @@ async function main() {
     const page = await browser.newPage({viewport: {width: 1280, height: 720}});
     page.on('pageerror', e => errors.push(e.message));
     await departureReef(page);
+    for (const entry of ['lens', 'manual']) {
+      const firstTrip = await browser.newPage();
+      firstTrip.on('pageerror', e => errors.push(e.message));
+      await departureReef(firstTrip, entry);
+      await firstTrip.close();
+    }
     const header = await lightAirHeader(page);
     console.log(JSON.stringify(header));
     assert.ok(header.steering && header.first === 'starboard' && header.tack === 'port' &&
@@ -464,4 +500,5 @@ async function main() {
   } finally { await browser.close(); }
 }
 
-main().catch(e => { console.error(e); process.exitCode = 1; });
+module.exports = {board, trial, grounding, url};
+if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; });

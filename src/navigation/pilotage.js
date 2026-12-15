@@ -24,7 +24,7 @@ import { Freight } from '../harbour/freight.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { departureSailArea, isDeparturePreview, setSail, UI, resetVoyageClock } from '../voyage/aboard.js';
+import { setSail, UI, resetVoyageClock } from '../voyage/aboard.js';
 
 const broadReach=119*radiansPerDegree;
 
@@ -233,18 +233,19 @@ const PassagePilot = {
     const mail=OffshoreMail.live, relay=MailRelay.live;
     const returningCrew=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark;
     const returningBag=relay?.phase==='back' && Chart.target.id===MailRelay.letter(relay)[0];
-    // The unattended harbour circuit reefs for its preview weather. Its
-    // temporary reef is not a sail limit set by the player for the voyage.
-    this.sail=isDeparturePreview() ? departureSailArea(0) : Boat.area>.12 ? Boat.area : 1;
-    // Shake out the boarding reef when setting course for the receiving quay.
-    if (mail?.stage==='tow' && Chart.target.kind==='harbour') this.sail=.82;
-    else if (Chart.target.kind==='harbour' && (returningCrew || returningBag)) this.sail=.95;
     this.headway=Boat.u; this.slip=Boat.v;
     this.approachWatch=this.towWatch=this.tackWatch=null;
     this.departureTack=p.tack;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
     Boat.autoTrim=true; Cam.enterPassage();
-    UI.leaveChart(); setSail(); this.sync();
+    UI.leaveChart(); setSail();
+    // Use the unreefed departure setting once, unless the player has worked the halyard.
+    this.sail=this.departureCanvas ?? (Boat.area>.12 ? Boat.area : 1);
+    this.departureCanvas=null;
+    // Shake out the boarding reef when setting course for the receiving quay.
+    if (mail?.stage==='tow' && Chart.target.kind==='harbour') this.sail=.82;
+    else if (Chart.target.kind==='harbour' && (returningCrew || returningBag)) this.sail=.95;
+    this.sync();
     toast(this.waiting?'海面无风，守航等下一阵风':'循标前往'+this.target.name+' · 手舵可随时接管');
   },
   stop(reason) {
@@ -270,7 +271,10 @@ const PassagePilot = {
           input.ahead ||= this.turningOut;
         }
         const ahead=Boat.u-Boat.waterFlow[5];
-        input.steer=clamp(2.8*error-2.4*Boat.yawRate,-.55,.55)*(ahead<-.06?-1:1);
+        // A held tiller must cancel weather helm on either tack. Use the same
+        // rudder limit, but respond to smaller course errors than on departure.
+        const correction=2.8*error-2.4*Boat.yawRate;
+        input.steer=clamp(this.steadyCourse.source==='helm-hold'?2*correction:correction,-.55,.55)*(ahead<-.06?-1:1);
       }
     }
     if(!this.target) return;
@@ -426,7 +430,10 @@ const HelmAssist = {
     if (this.expect === null || Math.abs(Boat.area - this.expect) > .005) this.canvas = Boat.area;
     if (input.sail || !this.reef || PassagePilot.target || input.spill) {
       this.goal = null;
-      if (input.sail) this.canvas = keyHalyard.target ?? Boat.area;
+      if (input.sail) {
+        PassagePilot.departureCanvas=null;
+        this.canvas = keyHalyard.target ?? Boat.area;
+      }
     } else {
       // Reef past the line in a freshening wind; shake out only once it has eased well below.
       const keep = Math.min(this.canvas, reefedArea(this.wind));
@@ -438,9 +445,9 @@ const HelmAssist = {
       if (Math.abs(keep - Boat.area) <= travel && (this.goal === 'reef' || keep >= this.canvas)) this.goal = null;
     }
     this.expect = Math.min(1, Math.max(0, Boat.area + input.sail * dt * keyHalyard.rate));
-    // Hold the bow where the player let go of the tiller, allowing for the swing still in the hull.
+    // Hold the heading at release. The steering controller already accounts for the remaining swing.
     if (this.hold && this.steered && !input.steer && PassagePilot.departureHeading === null && !PassagePilot.target) {
-      PassagePilot.steadyCourse = { heading: Boat.heading + .6 * Boat.yawRate, source: 'helm-hold' };
+      PassagePilot.steadyCourse = { heading: Boat.heading, source: 'helm-hold' };
       PassagePilot.turningOut = false;
     }
     this.steered = !!input.steer;

@@ -93,8 +93,11 @@ function setSail(manual=false) {
   // Keep the hull's momentum and let the tiller come onto the clear outbound reach.
   const leavingCircuit=isDeparturePreview();
   const departureHeading=leavingCircuit ? departureReach(harbourWind,Boat.ship.squareRig) : Boat.heading;
-  if (leavingCircuit) finishDeparturePreview();
-  else {
+  if (leavingCircuit) {
+    // The pilot may take the helm after casting off, e.g. with the first lens aboard.
+    PassagePilot.departureCanvas=departureSailArea(0);
+    finishDeparturePreview();
+  } else {
     Boat.u=manual ? 2.4 : 2;
     if (manual) Boat.area=.8;
   }

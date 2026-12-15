@@ -266,8 +266,13 @@ fn shadeSeaMist() {
             let top = ((2.2f + (9f * unnamed.uMist.y)) * (0.45f + (1.25f * ridge)));
             let inversion = (1f - smoothstep((top * 0.35f), (top + 1.5f), (z + (1.9f * (curl - 0.5f)))));
             let patchCover = smoothstep(0.31f, 0.63f, (billow + (0.17f * (curl - 0.5f))));
-            let shelf = ((((settledFog * inversion) * patchCover) * fetch) * (1f - unnamed.uPineMist.z));
-            density = (density + ((0.0024f * shelf) * smoothstep(-2f, 1f, z)));
+            // Let still fog gather just beyond the rig, with gaps between
+            // wind-blown folds. Rain and high scud retain their longer fetch.
+            let reach = mix(fetch, smoothstep(16f, 42f, t), unnamed.uCoastalFog.y);
+            let shelf = settledFog * inversion * patchCover * reach * (1f - unnamed.uPineMist.z);
+            let pockets = smoothstep(0.45f, 0.67f, folded);
+            let extinction = 0.0024f + 0.026f * pockets * unnamed.uCoastalFog.y;
+            density += extinction * shelf * smoothstep(-2f, 1f, z);
         }
         let coast = (samplePoint.xz - unnamed.uFogBank.xy);
         let foreground = smoothstep(25f, 135f, t);
