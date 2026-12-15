@@ -5,13 +5,13 @@ import { vesselMaterial } from './materials.js';
 
 // The hand and wrist are fixed to the tiller. Express the shoulder and the
 // elbow's preferred bend in that same frame, then stream just the sleeve.
-export function uploadTillerSleeve({shoulder, wrist, oilskin}, timber) {
+export function uploadTillerSleeve({shoulder, wrist, oilskin}, baseGeometry) {
   const rings = [[0,.066],[.08,.091],[.28,.096],[.48,.083],[.61,.079],[.68,.071],
     [.77,.080],[.92,.070],[1,.072],[1.14,.066],[1.20,.071],[1.32,.064],[1.58,.055],
     [1.69,.057],[1.77,.049],[1.82,.053],[1.87,.052],[1.88,.043],[2,.039]];
   const sides=14, size=sides*rings.length*3;
   const positions=new Float32Array(size), normals=new Float32Array(size), colors=new Float32Array(size);
-  const first=timber.count, indices=Array.from({length:first},(_,i)=>i);
+  const first=baseGeometry.count, indices=Array.from({length:first},(_,i)=>i);
   const uv=new Float32Array(2*(first+size/3));
   const ca=new Float32Array(sides), sa=new Float32Array(sides);
   for(let j=0;j<sides;j++){ca[j]=Math.cos(TAU*j/sides);sa[j]=Math.sin(TAU*j/sides);}
@@ -27,9 +27,9 @@ export function uploadTillerSleeve({shoulder, wrist, oilskin}, timber) {
     data.set(base); data.set(tail,base.length);
     return data;
   };
-  const mesh=vesselMesh([{loc:0,size:3,data:stream(timber.p,positions)},
-    {loc:1,size:3,data:stream(timber.n,normals)},{loc:2,size:3,data:stream(timber.c,colors)},
-    {loc:3,size:1,data:stream(timber.m,new Float32Array(size/3).fill(vesselMaterial.oilskin))},
+  const mesh=vesselMesh([{loc:0,size:3,data:stream(baseGeometry.p,positions)},
+    {loc:1,size:3,data:stream(baseGeometry.n,normals)},{loc:2,size:3,data:stream(baseGeometry.c,colors)},
+    {loc:3,size:1,data:stream(baseGeometry.m,new Float32Array(size/3).fill(vesselMaterial.oilskin))},
     {loc:4,size:2,data:uv}],new Uint16Array(indices));
   const upper=.337, lower=.310;
   const taper=rings.map((r,i)=>{

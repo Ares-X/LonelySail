@@ -149,6 +149,35 @@ async function main() {
     assert.equal(await coins(page),777,'the story save is untouched');
     await boot(page,'?test&voyage=hardcore');
     assert.equal(await coins(page),120,'the next hardcore voyage starts over');
+    const corrupt={coins:19,revision:999,fleet:{active:'unknown',owned:{unknown:true}}};
+    for (const slot of ['free','hardcore','story']) {
+      const query=slot==='story' ? '?test' : '?test&voyage='+slot;
+      await boot(page,query);
+      await page.evaluate(raw=>new Promise((resolve,reject)=>{
+        const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
+        tx.objectStore('accounts').put(raw,'captain');
+        tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
+      }),corrupt);
+      await page.reload();
+      if (slot==='story') {
+        await page.locator('#new-game').click();
+        assert.ok(await page.locator('#launch').isHidden());
+        await page.keyboard.press('Escape');
+        assert.deepEqual(await page.evaluate(()=>new Promise(resolve=>{
+          const req=sailQA.Ledger.transaction().objectStore('accounts').get('captain');
+          req.onsuccess=()=>resolve(req.result);
+        })),corrupt,'cancelling preserves the original');
+        await page.locator('#new-game').click();
+      }
+      await page.locator('#decision[open]').waitFor();
+      assert.match(await page.locator('#decision-title').textContent(),/存档不兼容/);
+      await choose(page,'#decision-accept');
+      assert.equal(await coins(page),120);
+      assert.equal(new URL(page.url()).searchParams.get('voyage') || 'story',slot);
+      await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.coins=131;}));
+      await boot(page,query);
+      assert.equal(await coins(page),131);
+    }
     assert.deepEqual(errors,[]);
     console.log('Verified the four opening choices, separate slots, resume and new-game recovery, and one hardcore death removing its save.');
   } finally { await browser.close(); }

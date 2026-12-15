@@ -71,9 +71,12 @@ const CampShore = {
       Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing' &&
       !FogVoyage.live && !MailRelay.live && !OffshoreMail.live && !document.querySelector('dialog[open]');
   },
+  nearLanding(point) {
+    return this.nearWater(point,25);
+  },
   canLand() {
     const point=Anchorage.point;
-    return !this.active && point && this.nearWater(point,25) && this.idle() &&
+    return !this.active && point && this.nearLanding(point) && this.idle() &&
       Boat.area<=.08 && Math.hypot(Boat.u,Boat.v)<=.72 &&
       Anchorage.contains(point,Weather.absX(),Weather.absZ()) &&
       !Anchorage.exposed(point);
@@ -83,8 +86,19 @@ const CampShore = {
     const point=Anchorage.point;
     const can=!!(point && this.canLand());
     if (this.landButton.hidden===can) this.landButton.hidden=!can;
-    const nearby=!point && underway && this.nearWater({x:Weather.absX(),z:Weather.absZ()},72) && this.idle();
-    if (this.approach.hidden===nearby) this.approach.hidden=!nearby;
+    let advice='';
+    if (!can && !this.active && underway && this.nearWater({x:Weather.absX(),z:Weather.absZ()},72) && this.idle()) {
+      if (point) {
+        advice=!this.nearLanding(point) ? '这里离登岸处还远，起锚后再靠近林边锚地' :
+          Anchorage.exposureWarning(point) || '等船在锚位停稳再登岸';
+      } else {
+        const result=Anchorage.dropSurvey();
+        if (typeof result==='string') advice=result;
+        else if (result) advice=this.nearLanding(result) ? '可在「航具」里抛锚，停稳后登岸' : '再靠近林边锚地，才能抛锚登岸';
+      }
+    }
+    if (advice) setReadout(this.approach,'林边营地 · '+advice+'。');
+    if (this.approach.hidden===!!advice) this.approach.hidden=!advice;
   },
   land() {
     if (!this.canLand()) return false;

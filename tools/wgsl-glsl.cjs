@@ -141,7 +141,13 @@ const inputs = ['src/shaders/wgsl/', 'tools/wgsl-glsl.cjs', 'tools/wgsl-sources.
   'tools/check.cjs', '.github/workflows/check.yml'];
 const affectsGlsl = files => files.some(file => inputs.some(input => input.endsWith('/') ? file.startsWith(input) : file === input));
 
-module.exports = {translate, affectsGlsl};
+function affectsGlslSince(base, cwd) {
+  // A rename may remove an input even when its destination is outside the shader tree.
+  const changed = execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', base, 'HEAD'], {cwd, encoding:'utf8'});
+  return affectsGlsl(changed.split('\0'));
+}
+
+module.exports = {translate, affectsGlsl, affectsGlslSince};
 
 if (require.main === module) (async () => {
   const dir = path.join(__dirname, '../src/shaders/wgsl'), glsl = translate(dir);
