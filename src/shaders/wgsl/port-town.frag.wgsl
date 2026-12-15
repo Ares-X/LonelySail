@@ -278,14 +278,18 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         base *= 0.43+0.42*hashCell(floor(block))-0.23*edge*(0.45+0.55*detail);
     }
     let skylight=mix(unnamed.uGround,unnamed.uSky,0.48+0.49*n.y);
-    let ambient=skylight*.318+night*(1.0-wet)*vec3f(.042,.071,.114);
+    let ambient=skylight*.318+vec3f(.042,.071,.114)*night*(1.0-wet)
+               +vec3f(.16,.19,.21)*(1.0-night)*(1.0-max(0.0,n.y));
     let sun=unnamed.uSun*max(0.0,dot(n,unnamed.uSunDir));
     let moon=unnamed.uMoon*max(0.0,dot(n,unnamed.uMoonDir));
-    var result=base*(ambient+0.32*(sun+moon))*(1.0-0.29*wet);
+    // The rain key grazes the roofs. Sheltered boards pick up the cool
+    // sky through wetDeck; direct fill there would wash out the mirror.
+    let fill=select(1.0,.64-.41*wet,board);
+    var result=base*(ambient+.318*(sun+moon))*fill*(1.0-.29*wet);
     let gold=vec3f(1.0,0.374,0.109);
     let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber);
     let fresnel=pow(1.0-clamp(dot(n,v),0.0,1.0),4.0);
-    result+=pool*(0.06+0.35*fresnel)*(ambient+unnamed.uSky*0.17);
+    result+=pool*(.019+.058*fresnel)*(ambient+unnamed.uSky*0.17);
     if(night>0.0 && range<110.0) {
         let fade=night*(1.0-smoothstep(70.0,110.0,range));
         let broken=normalize(n+vec3f(patch-0.5,0.0,wear-0.5)*pool*0.26);
@@ -306,7 +310,8 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         let flame=exp(-4.5*dot(uv-0.46,uv-0.46));
         result+=gold*night*(0.09+flame*(0.45+patch*0.54));
     }
-    else if(material==4.0) { result+=vec3f(5.18,2.94,1.76)*(.036+night); }
+    else if(material==4.0) { let core=pow(max(dot(v,n),0.0),4.0);
+        result+=vec3f(5.18,1.91,.37)*(.036+night)*(.52+core); }
     if(board) {
         result=wetDeck(result,p,n,v,surface,screen,albedo.r,rough);
         if(unnamed.uInhabitants>0.0) {
@@ -322,6 +327,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
             result*=1.0-.64*exp(-dot(delta,delta));
         }
     }
+    // Match the island's fog colour at distance, keeping the V6 near falloff.
     let haze=range*unnamed.uHaze;
     let fog=1.0-mix(exp(-unnamed.sceneFog*range),exp(-haze*haze),night*wet);
     return vec4f(mix(result,unnamed.sceneFogColor,fog)*unnamed.sceneStorage,1.0);
