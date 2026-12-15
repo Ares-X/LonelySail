@@ -1,0 +1,128 @@
+import {shoreKit} from './shore-kit.js';
+import {bench,building,quayDetails} from './shore-buildings.js';
+
+const oak=0x72533e, tar=0x43372f, stone=0x948c7d;
+
+function lamp({post,box},x,y,z) {
+  post(tar,x,y+1.6,z,.17,3.2,.17);
+  box(oak,x,y+3.12,z+.3,.13,.14,.95);
+  post(tar,x,y+2.99,z+.61,.39,.18,.39);
+  post(null,x,y+2.68,z+.61,.31,.48,.31);
+  post(tar,x,y+2.39,z+.61,.36,.11,.36);
+}
+
+function road(kit,{points,width},timber,detail) {
+  const {place,box,post}=kit;
+  for(let i=1;i<points.length;i++) {
+    const [x,y,z]=points[i-1], [a,b,c]=points[i];
+    const length=Math.hypot(a-x,c-z), rise=b-y;
+    place(x,y,z,Math.atan2(a-x,c-z));
+    const steps=detail?Math.ceil(Math.max(length/(timber?.34:1.32),rise/.17)):1;
+    const run=length/steps;
+    if(detail && timber && i===2) {
+      box(tar,0,-.18,length/2,width-.05,.2,length);
+    } else if(detail) {
+      for(let j=0;j<steps;j++) {
+        const wear=Math.sin(j*42.4);
+        box(timber?(wear>.4?0x89654a:oak):(wear>.48?stone:0x817a70),
+          .014*wear,rise*(j+1)/steps-(timber?.1:.17),(j+.5)*run,width,.5-(timber?.3:0),run-(timber?.008:0),.003*wear);
+      }
+    } else box(timber?oak:stone,0,rise/2-.22,length/2,width,.48,Math.hypot(length,rise),0,0,-Math.atan2(rise,length));
+    for(const s of [-1,1]) {
+      const rail=s*(width/2-.13);
+      if(timber)box(tar,rail,rise/2-.32,length/2,.22,.39,Math.hypot(length,rise),0,0,-Math.atan2(rise,length));
+      if(!detail || (!rise&&!timber))continue;
+      const count=Math.ceil(length/(timber?3.9:2.3));
+      for(let j=0;j<count;j++) {
+        if(timber && i===2 && j*length/count>46)continue;
+        const h=timber?4.88:1.45;
+        post(tar,rail,1.04+rise*j/count-h/2,j*length/count,timber?.28:.13,h,timber?.28:.13);
+        if(timber)post(oak,rail,.91+rise*j/count,j*length/count,.31,.14,.31);
+      }
+      box(oak,rail,.9+rise/2,length/2,.083,.092,Math.hypot(length,rise),0,0,-Math.atan2(rise,length));
+    }
+  }
+  place();
+}
+
+function churchyard({box,post,crown}) {
+  for(const s of [-1,1]) box(stone,-70+8*s,26.36,-181,.55,.94,15);
+  box(stone,-70,26.36,-188,16,.94,.55);
+  for(let i=0;i<20;i++) {
+    const h=.84+.21*Math.sin(i*21), x=-76+(i%5)*2, z=-186+Math.floor(i/5)*3;
+    box(i%3?stone:0x727570,x,26+h/2,z,.63,h,.23,.12*Math.sin(i*9));
+    box(stone,x,26.1,z,.81,.21,.49);
+  }
+  post(tar,-65,27.62,-184,.52,4,.52,-.35);
+  for(let i=0;i<8;i++) {
+    const a=i*2.4;
+    post(oak,-64+.5*Math.sin(a),29,-184+.51*Math.cos(a),.19,2.6,.19,-.69+.38*Math.sin(a),a);
+    crown(i%2?0x535e42:0x384d40,-63.6+1.25*Math.sin(a),30+.54*Math.cos(i*5),-184+Math.cos(a),2.3,1.51,2.26,.21,a,.25);
+  }
+}
+
+function waterfront(kit,detail) {
+  const {box,post}=kit;
+  box(0x69645d,0,-.5,-56,120,4.94,2.34);
+  for(let j=0;j<(detail?60:1);j++) {
+    const w=detail?2:120;
+    box(stone,(j+.5)*w-60,1.86,-55.46,w-.02,.31,1.52);
+  }
+  for(const x of [-53,-32,20,29,39,54]) {
+    post(tar,x,2.44,-55.91,.43,1.1,.43);
+    post(oak,x,2.86,-55.91,.48,.17,.48);
+  }
+  for(const x of [-54,-39,-21,-4,12,37,46,56])lamp(kit,x,2,-61);
+  if(!detail)return;
+  // Raised rough-set apron. Its upper face meets the stair and bridge lips.
+  box(0x605a52,0,1.93,-62.4,116,.24,12.4);
+  for(const x of [-45,-30,-17,4,38,44])for(let j=0;j<3;j++){
+    const u=x+j*.82;
+    post(oak,u,2.52,-63+.36*Math.sin(u),.77,1,.77);
+    for(const h of [2.2,2.83])post(tar,u,h,-63+.36*Math.sin(u),.81,.081,.81);
+  }
+  for(let j=0;j<12;j++)box(j%2?oak:tar,44+j%3*.41,2.1+Math.floor(j/3)*.22,-66,.39,.21,5);
+  lamp(kit,-29.5,5.6,-107);
+  churchyard(kit);
+  bench(kit,-65,26,-180);
+}
+
+// Yield between lots so the near version can replace a complete silhouette
+// without building the entire settlement during one sailing frame.
+export function* buildTown(plan,look,detail) {
+  const kit=shoreKit();
+  for(const [i,lot] of plan.lots.entries()) {
+    building(kit,lot,i,detail);
+    if(detail)yield;
+  }
+  kit.place();
+  const cape=!!plan.tower;
+  // XYZ in berth space, W in relative lamp power. Static pools cost no
+  // extra render pass. They share the voyage's dusk and rainfall.
+  look.lights=cape ? [
+    -28,4.4,15,2, -48,3.75,22,3, -87.4,20.9,64,4, -84,21.6,64,2,
+    -76,21,62,1, -97,21,66,1, -56,3,17,1, -50,4,20,1
+  ] : [
+    23.03,4.12,-51.16,3, 25.28,2.42,-52.92,1.3, 17.2,3.5,-65,6, 20.9,4,-65.6,3,
+    30.4,4,-66.6,5, 27.7,4.1,-65,3, -6.2,3.5,-68.4,4, 51,4,-67,5
+  ];
+  for(const [i,path] of plan.walks.entries()) {
+    if(cape&&i===0)continue; // The working pier follows the surveyed tidal bed.
+    road(kit,path,i===0,detail);
+  }
+  if(cape) {
+    kit.post(tar,-28,3.27,14.45,.16,3.15,.16);
+    kit.box(oak,-28,4.86,14.81,.14,.12,1.04);
+    const [x,y,z]=plan.tower;
+    kit.box(tar,x,y+1.12,z-2.26,1.31,2.35,.24);
+    kit.box(stone,x,y+.1,z-2.83,1.82,.25,1.32);
+    kit.box(oak,-48,1.62,19,2.58,.31,6.1);
+    kit.box(0x716c60,-82.3,19.31,61.5,18,.24,7.5);
+  } else waterfront(kit,detail);
+  if(detail) {
+    yield;
+    quayDetails(kit,plan);
+    yield;
+  }
+  return kit.finish(plan.title,look);
+}

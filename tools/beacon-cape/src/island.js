@@ -1,8 +1,8 @@
 import * as T from 'three';
 import { seeded, pi } from './kit.js';
-import { house } from './houses.js';
-import { lantern, timber, dark } from './fittings.js';
-import { thrift } from './patina.js';
+import { house } from '../../../src/render/scene/port/houses.js';
+import { lantern, timber, dark } from '../../../src/render/scene/port/fittings.js';
+import { thrift } from '../../../src/render/scene/port/patina.js';
 
 // d runs inland along -Z. Each plot describes the centre of the actual building,
 // not a grid cell. Yaw is measured from the downhill (+Z) direction.

@@ -2,7 +2,7 @@
 // Each row is [height, half width, half depth, sagittal offset].
 
 import { pi, V } from './kit.js';
-import { fishBox } from './harvest.js';
+import { fishBox } from '../../../src/render/scene/port/harvest.js';
 import { profile, limb, soften, cord, panel, sleeve } from './tailor.js';
 import { portrait } from './portrait.js';
 const boot = 0x392d27,

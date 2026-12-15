@@ -55,6 +55,7 @@ const PR = {
   harbour: make('boat', 'harbour'),
   worksShadow: make('vessel-shadow', 'works shadow'),
   // three's physical material, as the props use it: vertex colours, vertex colours and uv, and the mapped stone (src/render/props.js).
+  shore: make('port-town', 'port town'),
   propColour: make('three', 'prop colour'),
   propColourUv: make('three-4', 'prop colour uv'),
   propMapped: make('three-5', 'prop mapped'),

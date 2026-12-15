@@ -1,7 +1,7 @@
 import * as T from 'three';
-import { dark, hemp, tar, timber, iron } from './fittings.js';
-import { house } from './houses.js';
-import { layDeck } from './boards.js';
+import { dark, hemp, tar, timber, iron } from '../../../src/render/scene/port/fittings.js';
+import { house } from '../../../src/render/scene/port/houses.js';
+import { layDeck } from '../../../src/render/scene/port/boards.js';
 import { seeded } from './kit.js';
 
 // A storm fly tied to the lamp post. Both end battens follow the slope.

@@ -1,9 +1,9 @@
 import * as T from 'three';
 import { createKit } from './kit.js';
 import { pine } from './island.js';
-import { house } from './houses.js';
-import { lantern, bollard, cargo, winch, timber, dark } from './fittings.js';
-import { fishBox } from './harvest.js';
+import { house } from '../../../src/render/scene/port/houses.js';
+import { lantern, bollard, cargo, winch, timber, dark } from '../../../src/render/scene/port/fittings.js';
+import { fishBox } from '../../../src/render/scene/port/harvest.js';
 import { shores, ground } from './shores.js';
 
 function terrain(id, maps) {
@@ -126,12 +126,12 @@ function south(K, g) {
     for (let j = -60; j > z; j--) box(g, 'rock', 0xa99a80, x, 1.92, j, 2.15, 0.21, 0.97);
   }
   const quay = K.group(g, '系船桩', 0, 2, 0);
-  for (const [i, x] of [-49, -26, 14, 29, 41, 57].entries()) {
+  for (const [i, x] of [-53, -32, 20, 29, 39, 54].entries()) {
     const cleat = K.group(quay, '系船桩 ' + (i + 1), x, 0, -56);
     bollard(K, cleat, 0, 0);
   }
-  for (const x of [-54, -31, -15, 1, 17, 29, 43, 56, -28.35]) {
-    const slope = x === -28.35,
+  for (const x of [-54, -31, -15, 1, 17, 29, 43, 56, -29.5]) {
+    const slope = x === -29.5,
       z = slope ? -107 : -57,
       y = slope ? 5.6 : 2;
     cyl(g, 'oak', dark, x, y + 1.31, z, 0.082, 0.13, 2.62);
@@ -143,8 +143,8 @@ function south(K, g) {
   box(g, 'oak', dark, -8, 12.61, -72, 3, 0.27, 3);
   cyl(g, 'oak', timber, -8, 14, -72, 0.055, 0.071, 3.24);
   box(g, 'cloth', 0xa64c36, -7.13, 14.83, -72, 1.67, 0.82, 0.05);
-  bench(K, g, 6, 2, -65);
-  cargo(K, g, 10.56, 2, -65, 0, 'mix');
+  bench(K, g, 18.3, 2, -64);
+  cargo(K, g, 21, 2, -64, 0, 'mix');
   for (const dx of [-1, 1]) {
     beam(g, dark, [54 + dx * 0.79, 2, -64], [54 + dx * 0.79, 3, -64], 0.17, 0.17);
     beam(g, timber, [54, 2.2, -64], [54 + dx, 3, -64], 0.17, 0.17);
@@ -193,31 +193,31 @@ function headland(K, g) {
   cyl(g, 'iron', 0x374956, x, y + 19.5, z, 1.28, 1.28, 2.12, 12);
   cyl(g, 'iron', 0x493533, x, y + 21.12, z, 0.16, 1.63, 1.16, 12);
   box(g, 'oak', dark, x, y + 1.28, z - 2.22, 1.47, 2.56, 0.26);
-  box(g, 'iron', 0x504740, x - 10.16, 24.92, z - 5.18, 1.25, 2.19, 0.19);
+  box(g, 'iron', 0x504740, x - 21, y + 1.12, z + 1.82, 1.25, 2.19, 0.19);
   box(g, 'oak', timber, -22, 1.52, 16, 6.2, 0.48, 18.8);
   for (const dx of [-2.78, 2.78]) for (const dz of [-8, 0, 8]) bollard(K, g, -22 + dx, 16 + dz, 2.71);
   box(g, 'oak', dark, -28, 3.16, 14.84, 0.16, 2.83, 0.16);
   box(g, 'oak', timber, -28, 4.53, 15.16, 0.15, 0.17, 0.81);
   lantern(K, g, -28, 4.09, 15.28, 1.17);
-  bench(K, g, x + 10, 23.8, z - 8.3);
-  cargo(K, g, x + 15, 23.8, z - 9, 0.18, 'mix');
+  bench(K, g, x - 11.5, y, z - 1.3);
+  cargo(K, g, x - 7.5, y, z - 1.45, 0.18, 'mix');
   for (let i = 0; i < 12; i++)
     cyl(
       g,
       'oak',
       timber,
-      x + 8.98,
-      23.9 + 0.2 * Math.floor(i / 4),
-      z - 8 - (i % 4) * 0.22,
+      x - 12.87,
+      y + 0.1 + 0.2 * Math.floor(i / 4),
+      z - 0.9 - (i % 4) * 0.22,
       0.102,
       0.102,
       0.93,
       7,
       [0, 0, Math.PI / 2],
     );
-  for (let i = 0; i < 20; i++) box(g, 'oak', timber, -59, 1.697, 17.28 + 0.29 * i, 2.12, 0.18, 0.28);
-  for (const dx of [-0.93, 0.93]) cyl(g, 'oak', dark, -59 + dx, -0.22, 19, 0.115, 0.15, 4.47);
-  for (const dx of [-1, 1]) K.beam(g, dark, [-59, 2, 24], [-59 + dx, 2.8, 24], 0.14, 0.17);
+  for (let i = 0; i < 20; i++) box(g, 'oak', timber, -48, 1.697, 17.28 + 0.29 * i, 2.12, 0.18, 0.28);
+  for (const dx of [-0.93, 0.93]) cyl(g, 'oak', dark, -48 + dx, -0.22, 19, 0.115, 0.15, 4.47);
+  for (const dx of [-1, 1]) K.beam(g, dark, [-48, 2, 24], [-48 + dx, 2.8, 24], 0.14, 0.17);
 }
 export function buildShore(assets, id) {
   const plan = shores[id],

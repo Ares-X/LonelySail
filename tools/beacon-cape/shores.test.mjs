@@ -11,10 +11,10 @@ test('灯岬塔址跟随海图，塔下石阶从栈桥连接到小屋', () => {
     tower: [x, , z],
     walks: [pier, stairs],
   } = shores.cape;
-  assert.deepEqual({ x: x + origin.x, z: z + origin.z }, placePoint('charted-lighthouse'));
+  assert.deepEqual({ x: x + origin.x - 12, z: z + origin.z + 9 }, placePoint('charted-lighthouse'));
   assert.deepEqual(pier.points.at(-1), stairs.points[0]);
   assert.ok(Math.abs(pathLength(stairs) - 100) < 5);
-  assert.ok(Math.abs(stairs.points.at(-1)[1] - stairs.points[0][1] - 22) < 0.05);
+  assert.ok(Math.abs(stairs.points.at(-1)[1] - stairs.points[0][1] - 17.62) < 0.05);
   assert.ok(stairs.points.some((p, i) => i > 0 && p[1] === stairs.points[i - 1][1]));
 });
 

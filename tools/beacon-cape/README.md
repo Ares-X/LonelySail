@@ -28,21 +28,22 @@ node tools/beacon-cape/build.mjs
 
 ## 两岸交接
 
-[shores.js](src/shores.js) 是规划数据源，直接读取 [layout.js](../../src/world/layout.js) 的泊位和塔址。坐标为相对泊位的 [x, y, z] 米，+X 向西，+Z 向北，Y 为海拔。房屋原点是门面中心，+Z 为局部朝外方向。walks 记录净宽与折点。sites 保存眼点、目标、垂直视场、三维查看点与出口。地图和机位共用 [shore-model.js](src/shore-model.js) 建出的同一组构件。[shore-view.js](src/shore-view.js) 负责在屏幕投影查看按钮，不生成对白或日志。
+[port-shores.js](../../src/world/port-shores.js) 是游戏和规划共用的数据源，直接读取 [layout.js](../../src/world/layout.js) 的泊位和塔址。坐标为相对泊位的 [x, y, z] 米，+X 向西，+Z 向北，Y 为海拔。房屋原点是门面中心，+Z 为局部朝外方向。walks 记录净宽与折点。sites 保存眼点、目标、垂直视场、三维查看点与出口。地图和机位共用 [shore-model.js](src/shore-model.js) 建出的同一组构件。[shore-view.js](src/shore-view.js) 负责在屏幕投影查看按钮，不生成对白或日志。
 
 | 地点 | 布局与动线 | 机位 |
 | --- | --- | --- |
-| 灯岬港 cape | 保留海图塔址和固定栈桥，桥面 1.76 米。船屋在桥边，约 97 米折返石阶经歇脚台上升 22.04 米，到守灯人小屋、油料间和塔下平台 | pier 栈桥 ↔ cottage 小屋门前 ↔ tower 塔下平台 |
+| 灯岬港 cape | 保留海图塔址和固定栈桥，桥面 1.76 米。船屋在桥边，约 100 米折返石阶经歇脚台上升 17.62 米，到守灯人小屋、油料间和塔下平台 | pier 栈桥 ↔ cottage 小屋门前 ↔ tower 塔下平台 |
 | 起航港 home | 原货驳外接缓坡和约 50 米木桥。120 米岸墙后由东向西是鱼市棚、港务处、哈蒂饭馆、船具铺和船匠铺。15 栋民居分布在 5.6 米和 14 米台地。东西两巷通到东侧 26 米墓园 | pier 栈桥、office 港务处、inn 哈蒂饭馆、yard 船匠铺、lane 坡上巷口、cemetery 墓园 |
 
 序章在灯岬接船，小屋门口是进入室内演出的交接点。雨夜高处引航灯、阿莫斯接船、姜汤、梦境、日志和清晨离港后的片头交由剧情切片。次晨由玩家驾驶前往起航港，船匠和饭馆是第一篇的去向。露丝住址和墓碑身份未在规划中指定。
 
-### 正式接入顺序
+### 游戏内查看
 
-1. **地形和泊位**。将审核后的规划转入正式布局。对齐 [harbourWorks](../../src/world/landmarks.js#L113) 和 [港口绘制](../../src/render/harbour-scene.js)，保留 home 货驳的随浪姿态、cape 现有码头及 buildLighthouse。规划的桥、塔与驳船仅标尺寸。按正式海床重新求固定桥的入岸位置，给浮驳留活动接缝。规划测试采样自有地形，不代表真实水深、航道、浪线和碰撞已经通过。
-2. **先灯岬再南岸**。由正式地形统一提供岸墙、房基、石阶、碰撞和水深。先校验塔灭、窗亮、桥头挂灯，再移入起航港前排、巷道与墓园。移植几何时按 #833 将装饰替换为正式程序化材质与合批，保留港务、系缆、第三号桩和现有货运逻辑。这里的候选模型与贴图只参加预览。
-3. **上岸切片**。把查看点与出口接到上岸镜头的可见交互框，复验遮挡、小幅转头和双向返回。当前用边缘按钮核对出口连通性。正式模式按 #742 排期，室内、日夜、天气与 Ink 读取游戏状态。
-4. **验收**。从真实入口在晴日、晨雾、暮色和雨夜检查 60 米、300 米、对岸视线及九个固定机位；复测主画面、倒影、阴影、LOD 和 GPU 预算。离线样板帧率不可当作游戏性能。
+`npm run build` 后打开仓库根目录的 `lonelysail.html`。在起航港或灯岬港的泊位范围内打开「港务 → 上岸」。用下方地名移动，拖动或按左右方向键转头。按 Esc 或「回船」恢复航行视角。上岸沿用港务暂停，起航港的港务处、饭馆、船匠铺分别通往已有货运、市场和船坞面板。两港间仍需航行。
+
+- [岸线](../../src/world/coastlines.js) 与海图共用岛址和房基地形。保留起航港浮驳、灯岬栈桥和原灯塔。近景按栋生成并合批，沿用游戏日夜、雾和降雨，远处用简化轮廓。
+- [上岸机位](../../src/harbour/shore-visit.js) 只改变观察位置。室内、角色对白和 Ink 剧情留给 #742。样板的港民、景深、像素后处理和独立天气没有带进游戏。
+- 运行 `node tools/port-shores-smoke.cjs` 检查双向移动、回船、房基、台阶和航道，再用 `node tools/harbour-freight-smoke.cjs` 实航往返。独立样板的性能不能用于估算游戏开销。
 
 ## V6 美术样板操作
 
@@ -50,23 +51,25 @@ node tools/beacon-cape/build.mjs
 
 ## 修改和复用
 
+下表中 `port/` 指游戏与工具共用的 [src/render/scene/port/](../../src/render/scene/port/)，`src/` 指本工具目录下的源码。
+
 | 文件 | 内容 |
 | --- | --- |
 | src/kit.js | 米制、Y 朝上。共享材质、几何工厂、确定性变化、材质合批和顶点范围登记 |
-| src/houses.js | house 按铺面中心定位，局部 +Z 朝外。kind 取 shop、shed 或 home。width、depth、eaves、rise 控制外形，门窗布局随房型定制 |
-| src/awning.js | #846 双层缝布的本地坐标改造，支持改变跨度与进深 |
-| src/fittings.js、src/dressing.js | 马灯、缆桩、岸吊、晾鱼架、货物、鱼网、帆布、小艇和街景 |
+| port/houses.js | house 按铺面中心定位，局部 +Z 朝外。kind 取 shop、shed 或 home。width、depth、eaves、rise 控制外形，门窗布局随房型定制 |
+| port/awning.js | #846 双层缝布的本地坐标改造，支持改变跨度与进深 |
+| port/fittings.js、src/dressing.js | 马灯、缆桩、岸吊、晾鱼架、货物、鱼网、帆布、小艇和街景 |
 | src/crew.js、src/tailor.js | 港民装配、四肢和手部、衣褶、袖口、围裙及随身物 |
 | src/portrait.js | 头部截面、眉眼鼻唇、帽饰、发束和头巾 |
 | src/gesture.js | 合批时登记上身与头部顶点，按绝对时间更新承重、呼吸与交谈姿态 |
-| src/timber.js、src/repairs.js | 弯曲外墙板、木件表面坐标、木纹和磨损着色、门铰与修补构件 |
+| src/timber.js、port/repairs.js | 弯曲外墙板、木件表面坐标、木纹和磨损着色、门铰与修补构件 |
 | src/glazing.js | 窗格局部坐标、冷凝水、带视差的柜台和灯火 |
 | src/mist.js | 基于场景深度的薄雾与灯光散射，供 finish.js 调用 |
 | src/quayside.js | 前景防雨布、东侧泊位、吊篮和檐口滴水位置 |
-| src/harvest.js | 近景鱼箱和鲱鱼、绳笼玻璃网浮、标网浮子、黑尾鸥 |
-| src/patina.js | 盐鱼棚、瓦面苔斑、石地草丛 |
+| port/harvest.js | 近景鱼箱和鲱鱼、绳笼玻璃网浮、标网浮子、黑尾鸥 |
+| port/patina.js | 盐鱼棚、瓦面苔斑、石地草丛 |
 | src/island.js | 岬角和湾口、坡面、崖石、海松、十处房基、顺坡主街和支路 |
-| src/boards.js | 梁上拼缝、曲线板面、翘曲、崩边和沿木纹的局部坐标 |
+| port/boards.js | 梁上拼缝、曲线板面、翘曲、崩边和沿木纹的局部坐标 |
 | src/wet-deck.js | 木纹采样、缝隙与钉头、积水分布、灯光高光和局部雨圈 |
 | src/contact.js | 组装后从低处几何生成码头接触阴影贴图 |
 | src/cape.js | 临港双铺、灯塔、栈桥梁柱、活动船体和系缆 |
@@ -101,7 +104,7 @@ dressedBox 在合批前为每个木件写入 cut 属性，保存该面局部坐�
 
 ## 范围与来源
 
-独立构建，使用预览专用水面、天气、灯塔和镜头。没有复原 R28 的受控材质与宿主。规划读取正式海图锚点。场景未接入游戏地形、剧情、碰撞、导航、剧情 NPC 系统、存档或远近 LOD。背面与遮挡区按风格补建，坡屋和远船仍为背景构件。
+独立构建，使用预览专用水面、天气、灯塔和镜头。没有复原 R28 的受控材质与宿主。规划读取正式海图锚点。该独立预览不运行游戏地形、剧情、碰撞、导航、存档或远近 LOD。背面与遮挡区按风格补建，坡屋和远船仍为背景构件。
 
 - 项目源码改编自 [LonelySail #846](https://github.com/Ares-X/LonelySail/pull/846) 的 ae41e174。昼夜色阶沿用本机上岸原型 56cdada6。未携带历史诊断材质。
 - [World Kit](https://github.com/iamnbutler/world-kit/blob/faab4cb65c8bc8b1ec8bf433990687529bd4990f/LICENSE-ASSETS) 的 export 目录模型为 CC0，仅使用导出物。

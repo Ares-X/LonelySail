@@ -1,6 +1,13 @@
 // The props the harbour scene still takes from three: the camp's furniture and stone fire pit, the berth's cargo and the sea turtle.
 // three keeps the scene graph, the glTF loader, the animation and the matrices; src/render/props.js draws them. The game owns the
 // textures, uniform values and passes.
+import {shores} from '../../world/port-shores.js';
+import {Globe} from '../../world/geography.js';
+import {Waves} from '../../world/waves.js';
+import {Weather} from '../../world/weather.js';
+import {storageScale} from '../context.js';
+import {disposeVoyageObject} from './gltf-resource.js';
+import {buildTown} from './shore-town.js';
 import {Matrix4,PerspectiveCamera,Scene} from 'three';
 import {drawProps,drawPropShadows} from '../props.js';
 import {campScene} from './camp.js';
@@ -16,6 +23,59 @@ export function createHarbourProps() {
   camera.matrixWorldAutoUpdate=false;
   scene.name='Harbour';
   const skyRig=createVoyageSkyRig(scene), camp=campScene(scene), cargo=harbourCargoScene(scene), turtle=seaTurtleScene(scene);
+  // Port positions use the same rebased coordinates in both views. Retain
+  // only the current detail level, with a dead band for a boat in swell.
+  const towns=Object.values(shores).map(plan=>({plan,look:{}}));
+  function refine(town) {
+    const job=town.pending=buildTown(town.plan,town.look,true);
+    function advance() {
+      if(town.pending!==job)return;
+      const step=job.next();
+      if(!step.done) {
+        if(window.requestIdleCallback)window.requestIdleCallback(advance,{timeout:40});
+        else setTimeout(advance,8);
+        return;
+      }
+      town.pending=null;
+      town.ready=step.value;
+    }
+    setTimeout(advance,0);
+  }
+  function prepareTowns(eye,sky) {
+    let visible=false;
+    for (const town of towns) {
+      const {plan,look}=town;
+      const x=Globe.dx(plan.origin.x-Waves.originX),z=plan.origin.z-Waves.originZ;
+      const distance=Math.hypot(x-eye[0],z-eye[2]);
+      const near=distance<(town.detail || town.pending || town.ready ? 390:335);
+      if(!near) {
+        town.pending=null;
+        if(town.ready)disposeVoyageObject(town.ready);
+        town.ready=null;
+      }
+      if(town.group && (distance>2600 || town.ready || (!near && town.detail))) {
+        town.group.removeFromParent();
+        disposeVoyageObject(town.group);
+        town.group=null;
+      }
+      if(distance>2600)continue;
+      if(!town.group) {
+        town.detail=!!town.ready;
+        town.group=town.ready || buildTown(plan,look,false).next().value;
+        town.ready=null;
+        scene.add(town.group);
+      }
+      if(near && !town.detail && !town.pending)refine(town);
+      town.group.position.set(x,0,z);
+      look.night=sky.night;
+      look.storage=storageScale[0];
+      look.wet=Weather.cur.rain*.65;
+      look.fog=Weather.cur.fog;
+      look.fogColor=sky.fogCol;
+      visible=true;
+    }
+    return visible;
+  }
   return {
     camp, cargo, turtle,
     // How many models stand in the works' shadow layer; a change asks for a fresh cast.
@@ -31,11 +91,13 @@ export function createHarbourProps() {
     // skyProbe: the prefiltered sky the voyage draws each frame, [texture, storage scale, Sky].
     draw({campFrame, cargoFrame, turtleFrame, camera:source, mirrored, projectionScale, skyProbe}) {
       const hasCamp=camp.prepare(campFrame), hasCargo=cargo.prepare(cargoFrame), hasTurtle=turtle.prepare(turtleFrame,mirrored);
-      if (!hasCamp && !hasCargo && !hasTurtle) return false;
-      updateVoyageSky(...skyProbe());
+      const probe=skyProbe();
+      if (!prepareTowns(source.pos,probe[2]) && !hasCamp && !hasCargo && !hasTurtle) return false;
+      updateVoyageSky(...probe);
       if (hasCamp) skyRig.update(campFrame.sky,campFrame.sample.weather.flash);
       else if (hasCargo) skyRig.update(cargoFrame.sky,cargoFrame.flash);
-      else skyRig.update(turtleFrame.sky,turtleFrame.flash);
+      else if (hasTurtle) skyRig.update(turtleFrame.sky,turtleFrame.flash);
+      else skyRig.update(probe[2],Weather.cur.flash);
       camera.matrixWorldInverse.fromArray(source.view);
       camera.projectionMatrix.fromArray(source.proj);
       if (mirrored) {
