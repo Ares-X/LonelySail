@@ -1295,6 +1295,7 @@ const FishingVisual = {
       forwardRate:.63*school.radius*.85,riseRate:.71*pose.length*Math.PI/duration*Math.sin(2*arc)
     });
     if(swimming.pitch!==pose.pitch)swimming.pitch=clamp(swimming.pitch,-pose.patrolPitchLimit,pose.patrolPitchLimit);
+    if(pose.species.id==='japanese-flounder')swimming.patrolEyeCoat=true;
     return swimming;
   },
   waterAnimal(){
@@ -1532,7 +1533,8 @@ const FishingVisual = {
       const authored=landedModel || stroke || activeAxial || hookedSparid || released?.authored;
       const stockSkin=landedModel && recipe.profile.stockSkin===true;
       const neutralSkin=authored && !stockSkin;
-      const pattern=(landedModel || neutralSkin) && !recipe?.profile.flankPattern ? 0 : this.skinPattern(s);
+      const pattern=(landedModel || neutralSkin) && !recipe?.profile.flankPattern ? 0 :
+        fish.patrolEyeCoat ? 17 : this.skinPattern(s);
       setU(P,'uMarking',neutralSkin || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
       if(hookedModel || carriedStroke || fightingWhiting || (released && m!=='lost') || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         // The water plane follows the centre actually submitted for this short
