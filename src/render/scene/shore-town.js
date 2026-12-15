@@ -1,4 +1,5 @@
 import {shoreKit} from './shore-kit.js';
+import {pierSilhouette} from './port/cape.js';
 import {building,dockWorkers,hillside,quayDetails} from './shore-buildings.js';
 
 const oak=0x72533e, tar=0x43372f, stone=0x948c7d;
@@ -95,6 +96,7 @@ export function* buildTown(plan,look,detail) {
   }
   if(cape) {
     if(!detail) {
+      pierSilhouette(kit,plan);
       const [x,y,z]=plan.tower;
       kit.box(tar,x,y+1.12,z-2.26,1.31,2.35,.24);
       kit.box(stone,x,y+.1,z-2.83,1.82,.25,1.32);

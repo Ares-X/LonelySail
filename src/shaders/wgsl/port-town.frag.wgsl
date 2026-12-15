@@ -387,7 +387,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
         // reflection on the curved edges, even when the burner is out.
         let face=abs(dot(v,n));
         let reflected=reflect(-v,n);
-        let highlight=pow(max(0.0, dot(normalize(reflected.xz),vec2f(.6,-.8))),130.0);
+        let highlight=pow(max(0.0, dot(reflected,vec3f(.6,0,-.8))),130.0);
         if(face>.64+.37*smoothstep(0.0,.24,lit) && highlight<.42){discard;}
         result=mix(result,unnamed.uSky,.08+.19*fresnel)+vec3f(.106,.129,.14)*(highlight+pow(1.0-face,2.0));
         result+=unnamed.uSun*.54*pow(max(0.0,dot(reflected,unnamed.uSunDir)),32.0);

@@ -29,15 +29,32 @@ function towerEntrance(K, parent, [x, y, z]) {
   K.box(wing, 'rock', stone, -.09, .226, .041, 3.61, .47, .19);
 }
 
-export function capeLanding(K, parent, plan) {
+function pierLayout(plan) {
   const {points, width} = plan.walks[0];
   const [[, y, z], [end]] = points;
   // The walking surface starts at the landward edge of the unloading stage.
   const start = -25.1;
-  const deck = K.group(parent, '固定栈桥', (start + end) / 2, y + .035, z, pi / 2);
-  layDeck(K, deck, 0, 0, width, start - end, false, true);
   const count = Math.ceil((start - end) / 3.75);
   const step = (start - end) / count;
+  return {start, end, width, y, z, count, step};
+}
+
+export function pierSilhouette(kit, plan) {
+  const {start, end, width, y, z, count, step} = pierLayout(plan);
+  const oak = 0x72533e;
+  for (const side of [-1, 1]) {
+    const line = z + side * (width / 2 - .09);
+    kit.box(oak, (start + end) / 2, y + .82, line, start - end, .134, .119);
+    for (let i = 0; i <= count; i++) kit.box(oak, start - step * i, y + .5, line, .2, 1.03, .2);
+  }
+  kit.box(oak, -28, y + 1.47, z - width / 2, .173, 3.51, .173);
+  kit.box(oak, -28, y + 3.14, z - width / 2 + .247, .131, .129, .967);
+}
+
+export function capeLanding(K, parent, plan) {
+  const {start, end, width, y, z, count, step} = pierLayout(plan);
+  const deck = K.group(parent, '固定栈桥', (start + end) / 2, y + .035, z, pi / 2);
+  layDeck(K, deck, 0, 0, width, start - end, false, true);
   for (const side of [-1, 1]) {
     const line = z + side * (width / 2 - .09);
     K.box(parent, 'oak', dark, (start + end) / 2, y - .049, line, start - end + .23, .161, .239);
