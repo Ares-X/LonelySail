@@ -27,7 +27,7 @@ import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart } from '../navigation/chart.js';
 import { TempleView } from '../voyage/temple-view.js';
-import { HelmAssist, PassagePilot } from '../navigation/pilotage.js';
+import { departureReach, HelmAssist, PassagePilot } from '../navigation/pilotage.js';
 import { installHelmInput, resetInput } from '../input/helm.js';
 import { Naturalist } from '../journal/naturalist.js';
 import { Archaeology } from '../journal/archaeology.js';
@@ -63,7 +63,7 @@ import { openStartScreen } from './start-screen.js';
 import { initFreeSail } from '../voyage/free-sail.js';
 import { StoryRunner } from '../story/runner.js';
 
-let harbourReach;
+let harbourWind;
 
 function warm(sec) { for (let i = 0; i < sec * 30; i++) step(1 / 30); }
 
@@ -92,7 +92,7 @@ function setSail(manual=false) {
   // The harbour circuit can be on any tack when the player takes over.
   // Keep the hull's momentum and let the tiller come onto the clear outbound reach.
   const leavingCircuit=isDeparturePreview();
-  const departureHeading=leavingCircuit ? harbourReach : Boat.heading;
+  const departureHeading=leavingCircuit ? departureReach(harbourWind,Boat.ship.squareRig) : Boat.heading;
   if (leavingCircuit) finishDeparturePreview();
   else {
     Boat.u=manual ? 2.4 : 2;
@@ -190,8 +190,8 @@ function startVoyage() {
   byId('weather-mode').value = String(Weather.ovr);
   Waves.aim(Weather.windBearing(0));
   // Begin on a beam reach through the water between the light and the needles.
-  harbourReach=Waves.windAng-Math.PI/2-.07;
-  Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : harbourReach;
+  harbourWind=Waves.windAng;
+  Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : departureReach(harbourWind);
   if (companionDeparture) Boat.heading=companionDeparture.heading;
   if (fromRlyeh) Cam.yawOff = 0;
   Boat.u = 2; Boat.sheet = 0.9; Boat.autoTrim = HelmAssist.trim;
