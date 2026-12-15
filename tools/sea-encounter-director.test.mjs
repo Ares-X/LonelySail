@@ -67,3 +67,19 @@ test('actor departure and disposal do not depend on accumulation of more sailing
   director.end();
   assert.equal(ends,1);
 });
+
+test('ending a free encounter leaves its sailing clock and cooldown in place',()=>{
+  const starts=[], finished=[];
+  const director=makeSeaEncounterDirector([{id:'flying-fish-pass',weight:()=>1}],()=>.5,{
+    begin(id,{simT}) { starts.push([id,simT]); return {}; },
+    progress:()=>true,
+    finish(event) { finished.push(event.started); }
+  });
+  for (let simT=1;simT<=100;simT++) director.update(1,{simT});
+  director.end();
+  assert.equal(director.update(0,{simT:100}),null);
+  assert.deepEqual(finished,[98]);
+  for (let simT=101;simT<1298;simT++) assert.equal(director.update(1,{simT}),null);
+  for (let simT=1298;simT<=1320;simT++) director.update(1,{simT});
+  assert.deepEqual(starts,[['flying-fish-pass',98],['flying-fish-pass',1301]]);
+});
