@@ -3,7 +3,9 @@ import {oval,path,poly,rect,ramp,seed,stroke} from '../amos/film/paint.js';
 import {grip} from '../amos/film/hands.js';
 import {cast,guardSample,stampContact,duration,surfaceY,sleeveShape,offset,mid} from './pose.mjs';
 import {mixTessFace} from './affect.mjs';
+import {bagShape,handoffSample} from './handoff.mjs';
 export {cast,guardSample,stampContact,duration};
+export {bagContact,handoffDuration,handoffSample} from './handoff.mjs';
 export {tessAffects,tessFaceWeights,mixTessFace} from './affect.mjs';
 const width=440,height=332;
 
@@ -143,7 +145,7 @@ let mutedGrip;
 // Keep the source hand's knuckles, fingers and silhouette. Locally grade
 // its procedurally drawn pigment to the other hand's quieter quay light;
 // soften only granular pigment on opaque skin, never the alpha/edge.
-export function postalGrip(p,anchor,rotation){
+export function postalGrip(p,anchor,rotation,mirror=1){
  if(!mutedGrip){
   const c=Object.assign(document.createElement('canvas'),{width:92,height:80});
   const g=c.getContext('2d',{willReadFrequently:true});g.translate(46,40);
@@ -165,11 +167,11 @@ export function postalGrip(p,anchor,rotation){
   }
   g.putImageData(img,0,0);mutedGrip=c;
  }
- p.save();p.translate(...anchor);p.rotate(rotation);p.scale(.31,.31);p.drawImage(mutedGrip,-46,-40);p.restore();
+ p.save();p.translate(...anchor);p.rotate(rotation);p.scale(.31*mirror,.31);p.drawImage(mutedGrip,-46,-40);p.restore();
 }
 
-function satchel(p){
- oval(p,102,274,62,15,'#111b22b8');
+function satchel(p,{numbered=true,shadow=true,handle}={}){
+ if(shadow)oval(p,102,274,62,15,'#111b22b8');
  path(p,'M51 218Q75 202 100 209Q122 199 147 217L152 267Q111 285 55 268Z',
   ramp(p,49,224,148,266,['#363839','#606355','#545849','#424942','#263438']),'#221f27',2);
  path(p,'M57 216Q91 200 140 212L146 234Q90 246 52 237Z',
@@ -179,14 +181,24 @@ function satchel(p){
   path(p,`M${x-4} 213l10 -1 2 46 -9 4Z`,'#685249','#393238',1);
   rect(p,x-4,237,11,9,'#b79560');rect(p,x-1,239,5,5,'#3d3935');rect(p,x+3,237,1,7,'#dfbb7f');
  }
- path(p,'M96 239l15 -2 2 16 -14 2Z','#a38f6e','#5c5048',1);
- // No font/font fallback needed for the bag's existing number.
- stroke(p,[[100,243],[99,247],[104,246],[104,242],[105,251]],'#433e38',.8);
- stroke(p,[[106,242],[110,241],[108,249]],'#433e38',.8);
+ if(numbered){
+  path(p,'M96 239l15 -2 2 16 -14 2Z','#a38f6e','#5c5048',1);
+  // No font/font fallback needed for the bag's existing number.
+  stroke(p,[[100,243],[99,247],[104,246],[104,242],[105,251]],'#433e38',.8);
+  stroke(p,[[106,242],[110,241],[108,249]],'#433e38',.8);
+ }
+ if(handle&&handle[1]<212){
+  const [[a,b],[c,d]]=bagShape.hinges, [u,v]=handle;
+  const loop=`M${a} ${b}Q${a+1.4} ${v+1.25} ${u} ${v}Q${c-1.6} ${v+.28} ${c} ${d}`;
+  path(p,loop,null,'#362b29',5.1);
+  path(p,loop,null,'#826954',3);
+  path(p,`M${a+2.2} ${b-1.75}Q${a+3} ${v+.7} ${u} ${v-.55}Q${c-6} ${v-.4} ${c-3} ${d-4}`,null,'#b09371',.75);
+  for(const [x,y] of bagShape.hinges){oval(p,x,y-1,1.36,1.18,'#8b795d');oval(p,x,y-1,.65,.65,'#bb9d6e');}
+ }
  const r=seed(35);
  for(let i=0;i<79;i++)rect(p,56+r()*88,219+r()*47,1+2.8*r(),.65,i%3?'#272f326a':'#d8bea33d');
 }
-function desk(p,s){
+function desk(p,s,{bag=true,paper=true}={}){
  path(p,'M-10 251L436 247 459 295 -7 299Z',ramp(p,0,250,331,298,['#594939','#7f684e','#554438','#493b33']),'#252c31',1.15);
  poly(p,[[0,295],[442,291],[448,338],[-1,335]],ramp(p,0,292,300,330,['#4f3b32','#362d2c','#29252a']));
  for(const y of [260,277,292,309,320]){
@@ -196,7 +208,8 @@ function desk(p,s){
  const r=seed(4681);
  for(let i=0;i<239;i++){const x=r()*440,y=253+r()*76;rect(p,x,y,1+13*r(),.63,i%4?'#191c2943':'#ebbc7b51');}
  oval(p,s.foot[0]+5,surfaceY+1,21,4,`rgba(22,16,19,${.14+.30*s.bearing})`);
- satchel(p);
+ if(bag)satchel(p);
+ if(!paper)return;
  path(p,'M230 259l83 -4 19 20 -83 6Z',ramp(p,235,259,323,281,['#cfc09e','#c9b48d','#a89071']),'#665649',1.05);
  stroke(p,[[249,265],[276,265],[292,263]],'#9c866b',.93);
  stroke(p,[[256,271],[271,270]],'#9c866b',.7);
@@ -246,6 +259,40 @@ export function drawTess(canvas,t,{yaw,scene=true,face}={}){
  wristSkin(p,r);stamp(p,s);postalGrip(p,s.right,.03+s.angle);
  p.restore();return s;
 }
+// Optional authoring fragment. Exactly the stock closing stamp frame at
+// a joined t=0; afterwards only this clip decides its tabletop blocking.
+export function drawTessHandoff(canvas,t,{yaw,scene=true,fromPostmark=false,face}={}){
+ const s=handoffSample(t,{yaw,fromPostmark});
+ if(fromPostmark&&s.t===0){
+  drawTess(canvas,3.6,{yaw,scene,face});return s;
+ }
+ const p=canvas.getContext('2d'),zoom=Math.min(canvas.width/width,canvas.height/height),base=s.base;
+ p.save();p.resetTransform();p.clearRect(0,0,canvas.width,canvas.height);
+ p.translate((canvas.width-width*zoom)/2,(canvas.height-height*zoom)/2);p.scale(zoom,zoom);
+ if(scene)room(p);
+ body(p,s);neckAndScarf(p,s);
+ p.save();p.translate(...s.head);p.scale(.82,.82);sculpt(p,0,0,{...mixTessFace(base.expression,face),lampY:139});p.restore();
+ desk(p,{...base,...s.stamp,bearing:0},{bag:false,paper:fromPostmark});
+ const [x,y]=s.shoulder,{bag}=s;
+ const low=bag.elevation;
+ if(low===0&&bag.anchor[0]===bagShape.pivot[0])oval(p,102,274,62,15,'#111b22b8');
+ else oval(p,bag.anchor[0]-2,bag.supported[1]+low+2,53+low*.12,9+low*.12,`rgba(19,26,31,${.36-low*.0041})`);
+ const right=paintSleeve(p,[x+44,y+3],s.rightElbow,s.right,true);
+ wristSkin(p,right);stamp(p,s.stamp);
+ if(s.rightGripping>0){
+  p.save();p.globalAlpha=s.rightGripping;postalGrip(p,s.right,.03+s.stamp.angle);p.restore();
+ }
+ if(s.rightGripping<1){
+  p.save();p.globalAlpha=1-s.rightGripping;p.translate(...s.right);p.scale(-1,1);leftPress(p,[0,0]);p.restore();
+ }
+ const left=paintSleeve(p,[x-46,y+4],s.leftElbow,s.leftCuff,false);wristSkin(p,left);
+ p.save();p.translate(...bag.anchor);p.rotate(bag.angle);p.scale(bag.scale,bag.scale);
+ p.translate(-bagShape.pivot[0],-bagShape.pivot[1]);satchel(p,{numbered:fromPostmark,shadow:false,handle:bag.handleLocal});p.restore();
+ if(s.leftGripping<1){p.save();p.globalAlpha=1-s.leftGripping;leftPress(p,s.left);p.restore();}
+ if(s.leftGripping>0){p.save();p.globalAlpha=s.leftGripping;postalGrip(p,s.left,-.11+bag.angle,-1);p.restore();}
+ p.restore();return s;
+}
+
 export function drawTessHead(canvas,degrees,{seconds=1.1,face,blink,clay=false}={}){
  const s=guardSample(seconds,{yaw:degrees}),p=canvas.getContext('2d'),z=Math.min(canvas.width,canvas.height)/128;
  p.save();p.resetTransform();p.clearRect(0,0,canvas.width,canvas.height);p.translate(canvas.width*.50,canvas.height*.54);p.scale(z,z);

@@ -40,6 +40,12 @@ The author bundle still uses the exact stock head by default. `compileTess({head
 
 `verify-volume.cpu.mjs` compares the stock and optional work in one CPU session, at 0° and ±43°/±73° in both color and neutral depth shading, then compares seven scene poses. Its allowed screen region is projected from actual changed author vertices and touching triangle neighbors, with a five-pixel allowance for raster edge, clay normal sampling and the existing lip/cheek deformations. The separate `TESS_HEAD_DETAIL=lower-face-volume` expression check runs the same eyelid and cue guards on the optional mesh. The resulting depth/shadow improvements are narrow and are not close-up art approval.
 
+## Separate mailbag offer and return
+
+`drawTessHandoff(canvas, seconds, {fromPostmark: false})` runs an independent 4.58-second clip: settle at the table, grasp the attached handle, lift and offer, then put it back when nobody takes it. `handoff.mjs` holds the editable absolute times, actual prop-local handle, perspective-depth amount and supporting surface. The visible support is the low point of the original painted satchel's curved bottom on the authored tabletop plane. While raised, the grip and loop share one transform. No lifted bag is allowed before the grasp, and it must touch down before the hand lets go.
+
+For an author preview only, `fromPostmark: true` starts at exactly the final image of `drawTess(canvas, 3.6)`, keeps that tag and sets the stamp down before reaching. The standalone action shows an unnumbered oilcloth bag. Its premise comes from the existing `src/harbour/offshore-mail.js` oilcloth dispatch handoff, not from a new narrative event. It depicts an offer, not a second player, a transferred inventory item, a boat-to-boat crossing, a plot choice, or physical 3D collision.
+
 ## Local review
 
 From the repository root with locked Node dependencies (`npm ci`):
@@ -49,6 +55,7 @@ node --test art/npc/lonelysail-actor/assets/tess-postmark/tess.test.mjs
 CHROME_BIN=/path/to/chromium node art/npc/lonelysail-actor/assets/tess-postmark/verify-cpu.mjs /path/to/new-output-directory
 CHROME_BIN=/path/to/chromium node art/npc/lonelysail-actor/assets/tess-postmark/verify-affect.cpu.mjs /path/to/new-face-output-directory
 CHROME_BIN=/path/to/chromium node art/npc/lonelysail-actor/assets/tess-postmark/verify-volume.cpu.mjs /path/to/new-volume-output-directory
+CHROME_BIN=/path/to/chromium node art/npc/lonelysail-actor/assets/tess-postmark/verify-handoff.cpu.mjs /path/to/new-handoff-output-directory
 ```
 
 The author harness writes seven actual CPU Canvas2D scene poses, fifteen head-angle samples (including both sides), and an image-hash and contact receipt. It runs without external requests, with GPU/accelerated Canvas/WebGL disabled, and checks opaque output, exact reseek, and actual projected ink visibility before/contact/after. These images are local proof, not source deliverables. Actor Desk, true finger contact, performance, audio, full-body staging and formal game integration are not yet verified.
