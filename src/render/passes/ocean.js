@@ -45,6 +45,8 @@ function placeSea(P) {
   setU(P, 'uBoatInv', Boat.inv); setU(P, 'uBoatPos', [Boat.x, Boat.y, Boat.z]);
   setU(P,'uBowHead',bowHead);
   setU(P,'uSternHead',Trail.sternHead);
+  // Match Trail's longitudinal through-water speed at the transom.
+  setU(P,'uFroude',Math.max(0,Boat.u-Boat.waterFlow[5])/Math.sqrt(9.81*Boat.ship.length));
 }
 // image: shade into the image copyOceanSurface draws into the scene. Without one (an 8-bit WebGL2 scene, targets.js) the
 // sea is drawn into the scene and cuts the hull itself.
