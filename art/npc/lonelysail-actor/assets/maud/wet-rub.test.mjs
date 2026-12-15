@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {anchors,deskY,duration,poseAt,project,rightSleeve} from './pose.mjs';
 import {wetRubGain,wetRubTrack,createWetRub} from './wet-rub.mjs';
 const dist=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
@@ -53,3 +55,75 @@ test('audio context requires explicit prepare; overlapping restarts and repeated
  await sound.close();assert.equal(ctx.state,'closed');
 });
 function near(a,b){assert.ok(Math.abs(a-b)<1e-9,a+' != '+b);}
+test('preview restores wet rub at the departure playhead and cleans up every leave',async()=>{
+ const p=previewHost();
+ p.author.seek(2.01);
+ p.click('#rub');await settled();
+ p.click('#toggle');await settled();
+ assert.equal(p.author.playhead().master,'audio');
+ // Leave between frames, without relying on visibilitychange to save the clock.
+ p.contexts[0].currentTime=p.contexts[0].sources[0].when+.08;
+ near(p.author.playhead().seconds,2.09);
+ p.transition('pagehide');await settled();
+ const departed=p.author.playhead().seconds;
+ assert.equal(p.frames.size,0);
+ assert.equal(p.contexts[0].closed,1);
+ p.transition('pageshow');p.click('#toggle');await settled();
+ assert.equal(p.author.playhead().master,'audio');
+ assert.equal(p.contexts.length,2);
+ near(departed,2.09);
+ near(p.contexts[1].sources[0].offset,2.09);
+ p.transition('pagehide');await settled();
+ assert.equal(p.frames.size,0);
+ assert.equal(p.author.playhead().running,false);
+ assert.deepEqual(p.contexts.map(c=>[c.closed,c.sources.length,c.sources[0].stops,c.sources[0].disconnects]),[[1,1,1,1],[1,1,1,1]]);
+});
+test('a pending audio resume cannot reattach after the preview leaves',async()=>{
+ let finishResume;
+ const pending=new Promise(resolve=>{finishResume=resolve;});
+ const p=previewHost(pending);
+ p.author.seek(2.09);p.click('#rub');p.click('#toggle');
+ assert.equal(p.contexts.length,1);
+ assert.ok(p.contexts[0].resumed>0);
+ assert.equal(p.contexts[0].sources.length,0);
+ p.transition('pagehide');await settled();
+ p.transition('pageshow');p.click('#toggle');await settled();
+ finishResume();await settled();
+ assert.equal(p.author.playhead().master,'audio');
+ assert.deepEqual(p.contexts.map(c=>[c.closed,c.sources.length]),[[1,0],[0,1]]);
+ near(p.contexts[1].sources[0].offset,2.09);
+ p.transition('pagehide');await settled();
+ assert.equal(p.frames.size,0);
+ assert.deepEqual(p.contexts.map(c=>c.closed),[1,1]);
+ assert.equal(p.contexts[1].sources[0].stops,1);
+});
+function settled(){return new Promise(resolve=>setImmediate(resolve));}
+function previewHost(firstResume){
+ // Run the actual preview's controls, replacing only browser surfaces and the painter.
+ const html=readFileSync(new URL('./preview.html',import.meta.url),'utf8');
+ const script=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
+ const lifecycle=new EventTarget(), document=new EventTarget(), nodes=new Map();
+ const contexts=[],frames=new Set();let frame=0;
+ document.querySelector=key=>{
+  if(!nodes.has(key))nodes.set(key,{setAttribute(){}});
+  return nodes.get(key);
+ };
+ const window={addEventListener:lifecycle.addEventListener.bind(lifecycle)};
+ function context(){
+  const gate=contexts.length===0?firstResume:undefined;
+  const ctx={state:'suspended',sampleRate:44100,currentTime:3,destination:{},closed:0,resumed:0,sources:[],
+   createBuffer(){return {copyToChannel(){}};},
+   createBufferSource(){
+    const n={stops:0,disconnects:0,connect(){},start(when,offset){Object.assign(n,{when,offset});},
+     stop(){n.stops++;},disconnect(){n.disconnects++;}};
+    ctx.sources.push(n);return n;
+   },
+   async resume(){ctx.resumed++;if(gate)await gate;if(ctx.state==='closed')throw Error('Audio context is closed');ctx.state='running';},
+   async close(){ctx.closed++;ctx.state='closed';}};
+  contexts.push(ctx);return ctx;
+ }
+ runInNewContext(script,{window,document,MaudAuthor:{duration,drawMaud:(_canvas,t)=>poseAt(t),createWetRub:()=>createWetRub(context)},
+  performance:{now:()=>1000},requestAnimationFrame(){frames.add(++frame);return frame;},cancelAnimationFrame:id=>frames.delete(id)});
+ return {author:window.maudAuthor,contexts,frames,click:key=>nodes.get(key).onclick(),
+  transition:name=>lifecycle.dispatchEvent(Object.assign(new Event(name),{persisted:true}))};
+}

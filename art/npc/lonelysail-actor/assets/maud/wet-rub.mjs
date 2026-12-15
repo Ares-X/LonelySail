@@ -47,8 +47,9 @@ export function createWetRub(makeContext=()=>new AudioContext()){
     ctx=makeContext();const pcm=wetRubTrack(ctx.sampleRate);
     buffer=ctx.createBuffer(1,pcm.length,ctx.sampleRate);buffer.copyToChannel(pcm,0);
    }
-   if(ctx.state!=='running')await ctx.resume();
-   if(ctx.state!=='running')throw Error('Author audio context did not start');
+   const preparing=ctx;
+   if(preparing.state!=='running')await preparing.resume();
+   if(ctx!==preparing||preparing.state!=='running')throw Error('Author audio context did not start');
   },
   start(t){
    if(!Number.isFinite(t)||t<0||t>=duration||ctx?.state!=='running')return null;
@@ -60,6 +61,10 @@ export function createWetRub(makeContext=()=>new AudioContext()){
    return ()=>Math.min(duration,t+Math.max(0,ctx.currentTime-start));
   },
   stop,
-  close(){stop();if(ctx&&ctx.state!=='closed')return ctx.close();}
+  close(){
+   stop();
+   const closing=ctx; ctx=buffer=undefined;
+   if(closing&&closing.state!=='closed')return closing.close();
+  }
  };
 }
