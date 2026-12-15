@@ -271,7 +271,10 @@ const PassagePilot = {
           input.ahead ||= this.turningOut;
         }
         const ahead=Boat.u-Boat.waterFlow[5];
-        input.steer=clamp(2.8*error-2.4*Boat.yawRate,-.55,.55)*(ahead<-.06?-1:1);
+        // A held tiller must cancel weather helm on either tack. Use the same
+        // rudder limit, but respond to smaller course errors than on departure.
+        const correction=2.8*error-2.4*Boat.yawRate;
+        input.steer=clamp(this.steadyCourse.source==='helm-hold'?2*correction:correction,-.55,.55)*(ahead<-.06?-1:1);
       }
     }
     if(!this.target) return;
@@ -442,9 +445,9 @@ const HelmAssist = {
       if (Math.abs(keep - Boat.area) <= travel && (this.goal === 'reef' || keep >= this.canvas)) this.goal = null;
     }
     this.expect = Math.min(1, Math.max(0, Boat.area + input.sail * dt * keyHalyard.rate));
-    // Hold the bow where the player let go of the tiller, allowing for the swing still in the hull.
+    // Hold the heading at release. The steering controller already accounts for the remaining swing.
     if (this.hold && this.steered && !input.steer && PassagePilot.departureHeading === null && !PassagePilot.target) {
-      PassagePilot.steadyCourse = { heading: Boat.heading + .6 * Boat.yawRate, source: 'helm-hold' };
+      PassagePilot.steadyCourse = { heading: Boat.heading, source: 'helm-hold' };
       PassagePilot.turningOut = false;
     }
     this.steered = !!input.steer;
