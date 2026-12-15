@@ -5,7 +5,7 @@ import { Waves } from '../world/waves.js';
 import { solveHullWaterline } from './waterline.js';
 import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
-import { buildPartPlaceholderGeometry, measurePartGeometry } from './part-contract.js';
+import { batchSloopGeometry, buildSloopGeometry } from './sloop-geometry.js';
 import { uploadTillerSleeve } from './tiller-sleeve.js';
 
 // One instanced screen footprint per physical span, twelve floats each. Keep the original tubes
@@ -35,25 +35,16 @@ function uploadVesselGeometry(geometry) {
     geometry.p.length=geometry.n.length=geometry.c.length=solidCount*3;
     geometry.m.length=solidCount;
   }
-  if (geometry.spars) m.spars = uploadVesselGeometry(geometry.spars);
   return m;
 }
 
 function uploadVessel(vessel) {
+  if (vessel.partContract) batchSloopGeometry(vessel);
   vessel.hull = uploadVesselGeometry(vessel.hull);
-  if (vessel.staticParts) {
-    for (const part of vessel.staticParts) part.mesh = uploadVesselGeometry(part.mesh);
-  }
   for (const sail of vessel.sails) sail.mesh = uploadVesselGeometry(sail.mesh);
   for (const part of vessel.helmParts) {
     part.mesh = uploadVesselGeometry(part.mesh);
-    if (part.sleeve) {
-      part.hand = uploadVesselGeometry(part.hand);
-      part.sleeve = uploadTillerSleeve(part.sleeve);
-    }
-  }
-  if (vessel.partContract) {
-    for (const spec of Object.values(vessel.partContract)) vessel.attach[spec.mountId].mesh.partHash = spec.hash;
+    if (part.sleeve) part.sleeve = uploadTillerSleeve(part.sleeve);
   }
   return vessel;
 }
@@ -62,11 +53,11 @@ function vesselPartSnapshot(vessel) {
   if (!vessel.partContract) return null;
   const out = {};
   for (const [id, spec] of Object.entries(vessel.partContract)) {
-    const {mesh} = vessel.attach[spec.mountId];
+    const {range} = vessel.attach[spec.mountId];
     const {mountId, materialChannel, size, orientation, pivot} = spec;
-    const triangles = (mesh.count + (mesh.spars?.count || 0)) / 3;
-    out[id] = {id, mountId, materialChannel, size, orientation, pivot, replaced: !!mesh.original,
-      hash: mesh.partHash, triangles, triangleDelta: triangles - spec.triangles};
+    const triangles = (range.count + (range.spars?.count || 0)) / 3;
+    out[id] = {id, mountId, materialChannel, size, orientation, pivot, replaced: range.replaced,
+      hash: range.hash, triangles, triangleDelta: triangles - spec.triangles};
   }
   return out;
 }
@@ -75,18 +66,32 @@ function replaceVesselPart(vessel, partId, mode = 'placeholder') {
   if (!vessel.partContract) return {ok: false, reason: 'no-part-contract'};
   if (typeof partId !== 'string' || !Object.hasOwn(vessel.partContract, partId) ||
       (mode !== 'default' && mode !== 'placeholder')) return {ok: false, reason: 'invalid-part-or-mode'};
-  const spec = vessel.partContract[partId];
-  const slot = vessel.attach[spec.mountId];
-  const {mesh} = slot;
-  if (mode === 'default' && mesh.original) {
-    slot.mesh = mesh.original;
-    destroyVesselMesh(mesh);
-  } else if (mode === 'placeholder' && !mesh.original) {
-    const geometry = buildPartPlaceholderGeometry(spec);
-    const replacement = uploadVesselGeometry(geometry);
-    replacement.partHash = measurePartGeometry(geometry).hash;
-    replacement.original = mesh;
-    slot.mesh = replacement;
+  const slot = vessel.attach[vessel.partContract[partId].mountId];
+  const replace = mode === 'placeholder';
+  if (slot.range.replaced !== replace) {
+    // Regenerate only at a refit. No CPU copy of the vertex arrays stays in a
+    // voyage. Re-upload the edited frame, preserving the live sail and crew.
+    const changes = new Set(Object.values(vessel.partContract)
+      .filter(spec => vessel.attach[spec.mountId].range.replaced).map(spec => spec.id));
+    if (replace) changes.add(partId);
+    else changes.delete(partId);
+    const next = batchSloopGeometry(buildSloopGeometry(), changes);
+    if (slot === vessel.helmParts[0]) {
+      const helm = next.helmParts[0];
+      const old = slot.mesh;
+      slot.mesh = uploadVesselGeometry(helm.mesh);
+      slot.range = helm.range;
+      Object.assign(slot.hand, helm.hand);
+      destroyVesselMesh(old);
+    } else {
+      const old = vessel.hull;
+      vessel.hull = uploadVesselGeometry(next.hull);
+      vessel.lanternCover = next.lanternCover;
+      for (const [i, part] of vessel.staticParts.entries()) {
+        Object.assign(part.range, next.staticParts[i].range);
+      }
+      destroyVesselMesh(old);
+    }
   }
   const parts = vesselPartSnapshot(vessel);
   return {ok: true, ...parts[partId], parts};

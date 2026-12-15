@@ -4,7 +4,7 @@ import { addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, 
 import { hullData } from './hull-data.js';
 import { addSeatedHelmsman } from './helmsman-geometry.js';
 import { pearlCordMaterial, vesselMaterial } from './materials.js';
-import { buildSloopPartContract } from './part-contract.js';
+import { buildPartPlaceholderGeometry, buildSloopPartContract, measurePartGeometry } from './part-contract.js';
 import { measureCanvas } from './sail-plan.js';
 
 export const sloopSpecification = { id: 'sloop', name: '白鹭', handling: '灵活转舵', type: '单桅斜桁渔船', note: '掌舵人坐在艉板上，一面补过的灰麻帆撑开两根木桁。船轻，遇短浪抬头快。',
@@ -338,8 +338,8 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   });
   leads.push({spars:[throat],gaffHeadU:0,deck:[0,mastH-.17,mastZ]},
     {spars:[mix3(throat,peak,.74)],gaffHeadU:.74,deck:[0,mastH-.08,mastZ]});
-  // Fixed fittings, crew and stays remain on the carrier. Replaceable pieces are
-  // drawn directly from their mounts. Only the stock and the spars use moving frames.
+  // Fittings, crew and stays remain on the carrier. The stock and spars have
+  // their own moving frames, shared with the helmsman's hand and canvas.
   mast.spars=spars;
   const stock=[0,stockY,stockZ];
   const attach={
@@ -368,4 +368,39 @@ export function buildSloopGeometry(ship = sloopSpecification) {
     helmParts:[helm],
     sails:[{mesh:sail,mast:mastMount,plan:measureCanvas(false,sail),z:mastMount.at[2],footY,rig:'gaff',color:flax,sheetLeads:leads,
       foot:[tack[1],tack[2],clew[1],clew[2]],head:[throat[1],throat[2],peak[1],peak[2]]}]};
+}
+
+// One vertex stream per transform. Colour and material are vertex attributes,
+// so the GPU does not need a new draw for each mount on the same frame.
+function appendPieces(target, pieces) {
+  for (const key of ['p','n','c','m']) target[key]=target[key].concat(...pieces.map(piece=>piece[key]));
+}
+
+export function batchSloopGeometry(vessel, replacements = new Set()) {
+  const {partContract, attach, hull, staticParts, helmParts:[helm], sails:[sail]}=vessel;
+  for (const [id,spec] of Object.entries(partContract)) {
+    const slot=attach[spec.mountId], replaced=replacements.has(id);
+    if (replaced) slot.mesh=buildPartPlaceholderGeometry(spec);
+    const {mesh}=slot;
+    slot.range={first:0,count:mesh.count,replaced,hash:replaced ? measurePartGeometry(mesh).hash : spec.hash};
+  }
+  const tackle=attach['fishing.tackle'];
+  tackle.range={count:tackle.mesh.count};
+  let first=hull.count;
+  for (const part of staticParts) {
+    part.range.first=first;
+    first+=part.range.count;
+  }
+  appendPieces(hull,staticParts.map(part=>part.mesh));
+  const cap=attach[partContract.lanternCover.mountId].range;
+  vessel.lanternCover=[[cap.first,cap.first+cap.count]];
+  const {spars}=sail.mast.mesh;
+  for (const part of staticParts) part.mesh=part.range;
+  // Cloth keeps its original buffer when the mast is removed. Its trailing
+  // spars belong to that mount and are drawn only while it is equipped.
+  sail.mast.range.spars={first:sail.mesh.count,count:spars?.count || 0};
+  if (spars) appendPieces(sail.mesh,[spars]);
+  appendPieces(helm.mesh,[helm.hand]);
+  helm.hand={first:helm.range.count,count:helm.hand.count};
+  return vessel;
 }
