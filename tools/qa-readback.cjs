@@ -60,14 +60,23 @@ function sampleFishSubmissions() {
     return kind.value;
   }});
   try {
-    observeGpu({pass(){}, texture(){}, draw(count) {
+    observeGpu({pass(){}, texture(){}, draw(count,instances=1) {
       if (!tackleDraw) return;
       tackleDraw = false;
       const mirror = read('uMirror')[0] === 1;
       const type = read('uKind')[0];
       if (type === 1 && !read('uSchoolBatch')[0]) {
         fish.push({mirror,count,model:read('uModel'),pose:read('uPose')});
-      } else if (type === 3) lines.push({mirror,end:read('uLineB')});
+      } else if (type === 3) {
+        const {block,at}=u.uShoal[0], bends=read('uPose')[3];
+        if(instances!==bends+1)throw Error('Missing leader spans');
+        let start=read('uLineA');
+        for(let i=0;i<instances;i++){
+          const end=i===bends ? read('uLineB') : Array.from(block.f32.subarray(at+i*4,at+i*4+3));
+          lines.push({mirror,start,end});
+          start=end;
+        }
+      }
     }});
     render();
     if (S.simT !== time) throw Error('Fishing simulation advanced during draw');

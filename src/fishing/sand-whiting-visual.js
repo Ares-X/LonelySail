@@ -8,6 +8,7 @@ import {buildFishSkeleton, sampleFishSection} from './fish-visual-skeleton.js';
 import {fishCoat} from './fish-coat.js';
 import {fishAppearance} from './fish-appearance.js';
 import {smooth as stockSmooth} from '../core/math.js';
+import {fishHead} from './fish-mesh-surface.js';
 import {appendFinFilament} from './fish-fin-filament.js';
 
 export const landedSilverProfiles=Object.freeze({
@@ -516,5 +517,5 @@ export function buildFightingWhiting(near,deferNormals=false){
   }
   g.computeVertexNormals();
  }
- return {index,views,mouth:{positions:p,vertices:[mouth]},pose,poseSurface,caudal};
+ return {index,views,mouth:{positions:p,vertices:[mouth],head:fishHead(p)},pose,poseSurface,caudal};
 }
