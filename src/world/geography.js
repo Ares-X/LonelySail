@@ -1,58 +1,28 @@
 import { TAU, bearingDeg, clamp, mulberry32, smooth } from '../core/math.js';
+import { placePoint, places, worldDatum } from './layout.js';
 
-// The charted group lies in the warm, open water used for departure.
-const DEPARTURE = { x: -275712, z: 54016 };
-// The keeper's headland stands across Cloud Mirror, 2.4 km east-north-east of the
-// departure quay (#732). The offshore breeze from the south shore puts the crossing
-// on a reach both ways. Its berth and Moon Gate keep their old offsets from it.
-const CAPE = {x:DEPARTURE.x-2180, z:DEPARTURE.z+1260};
-// Centres are navigable water alongside each berth, also used for trading and pilotage.
-const HARBOURS = [
-  {id:'home', name:'起航港', x:DEPARTURE.x, z:DEPARTURE.z, description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
-  {id:'cape', name:'灯岬港', x:CAPE.x+88, z:CAPE.z-74, description:'栈桥内侧水浅。大船可在灯塔外的航标处交接。'}
-].map(port=>({...port, kind:'harbour', R:8, radius:40}));
-
-// The shallow pier is on the beach; the separate berth leaves ample room for the frigate.
-const homeBayShore={x:DEPARTURE.x-1712,z:DEPARTURE.z+6320};
-const homeBayBerth={id:'home-bay',kind:'sounding',symbol:'lighthouse',name:'归帆湾',
-  x:homeBayShore.x-24,z:homeBayShore.z-6,R:18,radius:12,
-  description:'白沙浅湾外有一处砂底泊位。沿南边木栈桥望见塔屋；入夜若见两次短闪，便知归帆湾就在眼前。'};
+// Retain the current startup and map interfaces. The harbour does not define the chart datum.
+const DEPARTURE=placePoint('home');
+const HARBOURS=places.filter(place=>place.kind==='harbour').map(({id,name,description})=>
+  ({id,name,...placePoint(id),description,kind:'harbour',R:8,radius:40}));
+const homeBayShore=placePoint('home-bay-shore');
+const bay=places.find(place=>place.id==='home-bay');
+const homeBayBerth={id:bay.id,kind:bay.kind,symbol:bay.symbol,name:bay.name,...placePoint(bay.id),
+  R:bay.R,radius:bay.radius,description:bay.description};
 
 // The navigation chart is an equidistant cylinder at game scale. The
 // simulation keeps continuous metres on deck; chart longitudes repeat.
 const Globe = {
-  width:76800, pole:19200,
+  width:worldDatum.width, pole:worldDatum.pole,
   dx(delta){return delta-this.width*Math.floor(delta/this.width+.5);},
   xNear(x,reference){return reference+this.dx(x-reference);},
-  latitude(z){return clamp((z-DEPARTURE.z)/this.pole,-1,1);}
+  latitude(z){return clamp((z-worldDatum.z)/this.pole,-1,1);}
 };
-function chartedSea(id,name,dx,dz,inner,radius,aspect,angle,phase,description,sailing){
-  return {id,name,kind:'sea',x:DEPARTURE.x+dx,z:DEPARTURE.z+dz,inner,R:radius,aspect,angle,phase,
-    cos:Math.cos(angle),sin:Math.sin(angle),description,sailing};
-}
 // Each shoal, front or gyre has its own extent across and along the current.
 // The two harmonics below describe the same boundary on the chart and on the water.
 const SeaRegions = {
-  places:[
-    // The home sea (#732): the departure quay, the cape across the bay, Moon Gate, the
-    // Needles and Wind-Pine Isle lie inside; the temple waits in the fog past the north rim.
-    chartedSea('cloud-mirror','云镜海',-800,1800,970,2550,.70,2.4,.58,'风停时，云影仿佛沉到了水底。背风的海湾平静如镜，起风后，水面才泛起细纹。',
-      {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6}),
-    chartedSea('rose-swell','回帆海盆',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
-      {dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7}),
-    chartedSea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'晴夜可见银河倒影。鳐群翻身，或船尾划开海水时，深处便泛起幽蓝微光。',
-      {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4}),
-    chartedSea('flying-fish','长屿水道',7000,1500,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
-      {dx:1400,dz:900,hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0}),
-    chartedSea('lantern-gyre','南回海盆',15200,-7300,1600,4700,.78,-.55,1.83,'暖涡聚起透明水母，入夜能看清伞盖里的微光，有时鲸会在磷光间跃出。',
-      {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3}),
-    chartedSea('squall-passage','风暴海峡',-26000,10000,2800,6950,.57,-.32,2.89,'这里很少有平静的日子。西风将雨幕推过岬角；即使出了海峡，外洋的长涌仍会追上一程。',
-      {hour:14.20,course:322,orbit:3,distance:14,pitch:.23,frameX:.19,speed:2.7}),
-    chartedSea('verdant-atoll','浮翠环礁',20000,4900,1150,3350,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
-      {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1}),
-    chartedSea('polar-drift','北冕外海',29200,14000,2150,6300,.50,.14,.72,'浮冰在长夜里缓缓漂移。沿水道向西北是双脊冰川，晴朗的夜晚，极光会照亮浪间的冰影。',
-      {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1})
-  ],
+  places:places.filter(place=>place.kind==='sea').map(({id,name,inner,R,aspect,angle,phase,description,sailing})=>
+    ({id,name,kind:'sea',...placePoint(id),inner,R,aspect,angle,phase,cos:Math.cos(angle),sin:Math.sin(angle),description,sailing})),
   weights:new Float32Array(8), bounds:new Float32Array(32), shapes:new Float32Array(32),
   edge(a,theta){return 1+.12*Math.sin(2*theta+a.phase)+.07*Math.sin(3*theta-a.phase);},
   metric(a,x,z){
@@ -91,12 +61,9 @@ for(const [i,a] of SeaRegions.places.entries()){
 }
 const nearSeaWeights=SeaRegions.weights.subarray(0,4), distantSeaWeights=SeaRegions.weights.subarray(4);
 const nearSeaBounds=SeaRegions.bounds.subarray(0,16), distantSeaBounds=SeaRegions.bounds.subarray(16);
-const turtleHabitat={x:DEPARTURE.x+20275,z:DEPARTURE.z+5100};
-const inkSeaMark={
-  x:DEPARTURE.x-23900,z:DEPARTURE.z+4900,name:'弦月列岛北槽',radius:90,
-  description:'弦月列岛北侧的深水槽。俯看船边，波谷呈墨蓝；迎向天际，薄浪脊仍映着云和月光。',
-  along:2100,across:820
-};
+const turtleHabitat=placePoint('turtle-habitat');
+const {name:inkName,radius:inkRadius,description:inkDescription,along,across}=places.find(place=>place.id==='ink-sea');
+const inkSeaMark={...placePoint('ink-sea'),name:inkName,radius:inkRadius,description:inkDescription,along,across};
 const coastalBedrock={
   shale:[.235,.245,.215], sandstone:[.37,.298,.204],
   'west-fells':[.34,.235,.14], 'red-coast':[.342,.174,.095],
@@ -104,12 +71,15 @@ const coastalBedrock={
   'basalt-chain':[.158,.166,.165], 'wind-chain':[.34,.302,.213],
 };
 function chartedIsland(kind, name, description, dx, dz, type, R, H, seed, terrainSeeds) {
+  return islandAt(kind,name,description,worldDatum.x+dx,worldDatum.z+dz,type,R,H,seed,terrainSeeds);
+}
+function islandAt(kind,name,description,x,z,type,R,H,seed,terrainSeeds) {
   const r = mulberry32(seed);
   return {
     id: 'charted-' + kind, kind, name, description, type, R, H,
     silt: ['dagon','rlyeh','dagon-tablet','devil-reef'].includes(kind),
     bedrock: kind==='lighthouse'?coastalBedrock.sandstone:null,
-    x: DEPARTURE.x + dx, z: DEPARTURE.z + dz,
+    x,z,
     a: [0.18, 0.12, 0.075, 0.035], p: Array.from({ length: 4 }, () => r() * TAU),
     s: terrainSeeds || Array.from({ length: 4 }, () => r() * TAU),
     warm: kind === 'pines' || kind === 'needles' ? 0.22 : 0.76,
@@ -173,16 +143,11 @@ function buildWorldLand() {
   return parts;
 }
 
-const chartedLandmarks=[
-    chartedIsland('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上，入夜可循闪光辨向。', CAPE.x-DEPARTURE.x, CAPE.z-DEPARTURE.z, 1, 70, 24, 16),
-    chartedIsland('arch', '月门岩', '海风在浅色岩台上凿出一扇石门，近岸可透过拱洞望海。', CAPE.x-DEPARTURE.x+528, CAPE.z-DEPARTURE.z+372, 2, 63, 4.8, 31),
-    chartedIsland('needles', '三针礁', '同一片暗礁上，最高的玄武岩柱夹在一座断台与一道薄刃之间。', -570, 36, 3, 87, 70, 59, [2.734, 0.397, 3.814, 4.1]),
-    chartedIsland('pines', '风剪松岛', '岛上的松树常年朝背风处倾斜。低岸露出灰白沙滩，林间有一块适合生火的空地。', 480, -300, 0, 85, 30, 74),
-    chartedIsland('rlyeh', '拉莱耶断城', '晴时海面只有低礁，浓雾压来时，礁石后隐约露出高过桅杆的灰影。远航归来的水手说，雨幕合拢前，那灰影曾缓缓低头。', -1190, -785, 2, 120, 9, 519),
-    chartedIsland('dagon', '达贡碑礁', '旧海图将这里记作碑礁。渔民很少在附近过夜。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', 860, -1030, 2, 55, 4, 721),
-    chartedIsland('dagon-tablet', '深渊独石', '漆黑的独石立在海中。斜光擦过潮痕，露出一头鲸；靠近才看清，鲸旁的手指之间连着蹼。', 3800, -3300, 2, 34, 2.4, 731),
-    chartedIsland('devil-reef', '魔鬼礁', '老水手入夜绕开这道黑礁。月下有几道水痕横穿波列，一前一后向礁外游去。', -4200, -2000, 2, 28, 3.0, 733),
-  ];
+const chartedLandmarks=places.filter(place=>place.kind==='landmark')
+  .map(({id,landform,name,description,type,R,H,seed,terrainSeeds})=>{
+    const {x,z}=placePoint(id);
+    return islandAt(landform,name,description,x,z,type,R,H,seed,terrainSeeds);
+  });
 const chartedWorldLand=buildWorldLand();
 
 const elderBanks = chartedLandmarks.filter(i=>i.kind==='dagon' || i.kind==='rlyeh').map(island=>{
@@ -199,15 +164,10 @@ const pineIsland=chartedLandmarks.find(site=>site.kind==='pines');
 const moonGateIsland=chartedLandmarks.find(site=>site.kind==='arch');
 const moonGateSight = {angle:.49, u:14, v:-40};
 
-const pineLandingWater={x:-275107.4,z:53682.6};
-
-// A submerged chart mark has no shoreline or collision surface. It lies in the
-// first water north of the cape that its beam no longer reaches (#732).
-const templeSite = {
-  kind: 'temple', id: 'sunken-temple', name: '沉没神殿',
-  description: '灯岬的灯照到这里就尽了。旧神殿埋入泥沙，海床只留一道斜裂。潜望时看向断层深处，大雨过境时，裂口的微光有时会被截断。',
-  x: CAPE.x + 250, z: CAPE.z + 2480, R: 65,
-};
+const pineLandingWater=placePoint('pine-landing-water');
+const temple=places.find(place=>place.id==='sunken-temple');
+const templeSite={kind:temple.kind,id:temple.id,name:temple.name,description:temple.description,
+  ...placePoint(temple.id),R:temple.R};
 
 // Range and true bearing from one point to another, taking the short way round the world.
 function chartLeg(x,z,toX,toZ) {
