@@ -246,52 +246,59 @@ const Fishing = {
       return feedingWeight(s.species,water,conditions)>0;
     });
   },
-  findSchool() {
-    const origin=FishingStation.origin, bearing=FishingStation.bearing;
-    this.surveyOrigin={x:Weather.absX(),z:Weather.absZ()};
-    this.ground=fishingGroundAt(origin);
+  // The same feeding grounds are visible under sail and at the rail. Occupancy
+  // depends on the chart cell, never the rod's aim, range or time of entry.
+  residentSchools(origin) {
+    const cx=Math.floor(origin.x/4), cz=Math.floor(origin.z/4), nearby=[];
+    for (let x=cx-5;x<=cx+5;x++) for (let z=cz-5;z<=cz+5;z++) {
+      // About one patch per 540 m² offshore, four times as many on the shelf.
+      const seed=feedingCell(x,z,4), density=Math.abs(seed)%67;
+      if (density>=8) continue;
+      const s=FishingEcology.localCell(x,z,seed);
+      const distance=Math.hypot(s.x-origin.x,s.z-origin.z);
+      if (distance<6 || distance>20) continue;
+      const bed=Islands.heightAt(s.x-Waves.originX,s.z-Waves.originZ);
+      if (bed>=-.38 || (bed < -12 && density>=2)) continue;
+      const clearance=s.radius*1.5+1;
+      if (![[1,0],[-1,0],[0,1],[0,-1]].every(([dx,dz])=>
+        this.overWater({x:s.x+dx*clearance,z:s.z+dz*clearance}))) continue;
+      nearby.push({s,distance});
+    }
+    const schools=[];
+    for (const {s} of nearby.sort((a,b)=>a.distance-b.distance)) {
+      if (schools.some(t=>Math.hypot(s.x-t.anchorX,s.z-t.anchorZ)<6)) continue;
+      const old=this.shoals.find(t=>t.anchorX===s.x && t.anchorZ===s.z);
+      if (old) schools.push(old);
+      else {
+        Object.assign(s,schoolProfile(fishingGroundAt(s).id,s.seed,Boolean(s.seed&2),Boolean(s.seed&1)));
+        FishingEcology.attach(s);
+        schools.push(s);
+      }
+      if (schools.length===3) break;
+    }
+    return schools;
+  },
+  leftSurvey(distance) {
+    const p=this.surveyOrigin;
+    return !p || Math.hypot(Weather.absX()-p.x,Weather.absZ()-p.z)>distance;
+  },
+  findSchool(sailing=false) {
+    if (this.leftSurvey(4)) this.surveyOrigin={x:Weather.absX(),z:Weather.absZ()};
     this.surveyConditions=fishingConditions();
+    const shoals=this.residentSchools(this.surveyOrigin);
+    this.shoals=shoals;
+    if (sailing) return;
+    const origin=FishingStation.origin;
+    this.ground=fishingGroundAt(origin);
     this.nextPassingSchool=S.simT+2;
-    const shoals=[], salt=feedingCell(Math.floor(origin.x/48),Math.floor(origin.z/48),48);
-    // Keep the same moving group once it enters the casting arc.
-    const source=this.passingSchool(origin,bearing,this.surveyConditions);
+    const source=this.passingSchool(origin,FishingStation.bearing,this.surveyConditions);
     if (source) {
       const x=Globe.xNear(source.x+Waves.originX,origin.x),z=source.z+Waves.originZ;
-      shoals.push({...source,source,x,z,anchorX:x,anchorZ:z,radius:clamp(source.R*.40,2.6,4.5)});
-    }
-    const huntingIndex=Math.abs(salt)%3, spreads=[0,-.74,.74];
-    for (let lane=0;lane<3 && shoals.length<3;lane++) {
-      const angle=bearing+spreads[lane], distance=lane===1?12.5:lane===2?15:8.5;
-      const gx=origin.x+Math.sin(angle)*distance, gz=origin.z+Math.cos(angle)*distance;
-      let best=null, score=Infinity;
-      for (let ix=-2;ix<=2;ix++) for (let iz=-2;iz<=2;iz++) {
-        const cx=Math.floor(gx/4)+ix,cz=Math.floor(gz/4)+iz;
-        const candidate=FishingEcology.localCell(cx,cz);
-        const {x,z,radius}=candidate;
-        const error=Math.hypot(x-gx,z-gz), range=Math.hypot(x-origin.x,z-origin.z);
-        if (error>=score || range<6 || range>17 || Math.abs(angWrap(Math.atan2(x-origin.x,z-origin.z)-bearing))>1.04 ||
-            shoals.some(s=>Math.hypot(s.x-x,s.z-z)<6)) continue;
-        const clearance=radius*1.5+1.0;
-        if (![[0,0],[1,0],[-1,0],[0,1],[0,-1]].every(([dx,dz])=>this.overWater({x:x+dx*clearance,z:z+dz*clearance}))) continue;
-        best=candidate; score=error;
-      }
-      if (best) {
-        best.schoolId=FishingEcology.identity('local',Math.floor(best.anchorX/4),Math.floor(best.anchorZ/4),4);
-        shoals.push(best);
-      }
-    }
-    const local=shoals.filter(s=>!s.source);
-    const hunting=source?.predator ? null : (local.length ? local[huntingIndex%local.length] : null);
-    for (const s of shoals) {
-      if (!s.source) {
-        const ground=fishingGroundAt(s).id;
-        // Group composition depends on its own habitat, not the order the
-        // surrounding schools happen to fall inside the player's casting arc.
-        Object.assign(s,schoolProfile(ground,s.seed,s===hunting,Boolean(s.seed&1)));
-      }
+      const s={...source,source,x,z,anchorX:x,anchorZ:z,radius:clamp(source.R*.40,2.6,4.5)};
       FishingEcology.attach(s);
+      shoals.unshift(s);
+      if (shoals.length>3) shoals.pop();
     }
-    this.shoals=shoals;
     this.school=this.aimedSchool();
   },
   closestSchool(x,z,accept) {
@@ -346,12 +353,13 @@ const Fishing = {
   },
   scatterOffset(age) { return smooth(0,1.4,age)*(1-smooth(4,13,age)); },
   surveyOutdated(conditions=fishingConditions()) {
-    const surveyed=this.surveyConditions, origin=this.surveyOrigin;
-    return conditions.period!==surveyed.period || conditions.weather!==surveyed.weather ||
-      Math.hypot(Globe.dx(Weather.absX()-origin.x),Weather.absZ()-origin.z)>9;
+    const surveyed=this.surveyConditions;
+    return conditions.period!==surveyed.period || conditions.weather!==surveyed.weather || this.leftSurvey(9);
   },
   updateShoals(dt) {
-    if (this.phase==='ready') {
+    if (this.phase==='off') {
+      if (this.leftSurvey(4)) this.findSchool(true);
+    } else if (this.phase==='ready') {
       const c=fishingConditions();
       if (this.surveyOutdated(c)) this.findSchool();
       else if (S.simT>=this.nextPassingSchool) {
@@ -392,7 +400,8 @@ const Fishing = {
         s.vx=hasVelocity?(s.x-previousX)/dt:0;
         s.vz=hasVelocity?(s.z-previousZ)/dt:0;
       }
-      if (['ready','wait','retrieve'].includes(this.phase)) Schools.waterContacts(s,dt,true);
+      if (this.phase==='off') Schools.waterContacts(s,dt,true,s,true);
+      else if (['ready','wait','retrieve'].includes(this.phase)) Schools.waterContacts(s,dt,true);
     }
     if (this.phase==='ready') this.school=this.aimedSchool();
     else if (['wait','retrieve'].includes(this.phase) && this.target) this.school=this.closestSchool(this.target.x,this.target.z);
@@ -407,8 +416,9 @@ const Fishing = {
       Boat.u=0; Boat.v=0; Boat.speed=0; Boat.yawRate=0;
     }
     FishingEcology.checkpoint();
-    this.held=false; this.school=null; this.shoals=[]; this.ground=null; this.target=null; this.catchFish=null;
+    this.held=false; this.school=null; this.ground=null; this.target=null; this.catchFish=null;
     this.transition('off','');
+    this.findSchool(true);
   },
   reset() {
     if (this.phase==='off' && !this.ground) return;
@@ -834,7 +844,7 @@ const Fishing = {
     }
     return this.reelAge>=.24 && this.pauseAge>=.12 && this.pauseAge<=1.55 ? 'pause' : '';
   },
-  advanceFeed(dt,hookPoint) {
+  advanceFeed(dt,hookPoint,floatColumn) {
     const refresh=this.age>=this.nextFeedCheck, feed=refresh ? this.feedingWindow() : this.currentFeed;
     const fish=this.take || this.pursuit?.take;
     if (fish && !this.pursuit?.away && !feed.pool.includes(fish.species)) {
@@ -870,8 +880,10 @@ const Fishing = {
     }
     if (this.method==='float' && !this.interest) this.message='等浮漂沉稳没入，再扬竿。';
     const near=this.nearness(), school=this.school;
-    // Only boost the bite rate for nearby fish that can take the current bait.
-    const feedingNear=near>0 && (feed.pool.includes(school.species) || feed.pool.includes(school.predator)) ? near : 0;
+    // Count the same eligible neighbours as the picker, including a group
+    // that swims up to a waiting hook after the initial survey.
+    const feeding=this.feedingSchool(feed.pool) || this.lateFeedingSchool(feed.pool);
+    const feedingNear=this.nearness(feeding);
     const affinity=lerp(.90,1.20,feedingNear);
     let attraction=this.method==='bottom' && this.bottomState==='rolling'?.56:1;
     if (this.method==='lure') {
@@ -891,7 +903,11 @@ const Fishing = {
       attraction+=1.35*this.jerkStroke;
       if (this.held) attraction*=.82+.18*this.lureDrive;
     }
-    this.interest+=dt*(.46+feedingNear*.85)*affinity*attraction*(1-.32*Weather.cur.storm)*(1-.38*near*(school?.pressure||0));
+    // A motionless float out over featureless water depends on a stray
+    // feeder. Shallow banks, a worked lure and settled bottom bait offer cover
+    // or movement even when the nearest shoal won't take this bait.
+    const search=floatColumn>12 ? .09+.20*near : .46;
+    this.interest+=dt*(search+feedingNear*.85)*affinity*attraction*(1-.32*Weather.cur.storm)*(1-.38*near*(school?.pressure||0));
     if (this.method==='lure' && !this.held && this.pauseAge>2.5 && this.jerkAge>.7)
       this.interest=Math.max(0,this.interest-.78*dt);
     if (this.pursuit && !this.pursuit.away) {
@@ -1311,7 +1327,7 @@ const Fishing = {
     this.advanceFeed(dt);
   },
   update(dt) {
-    if (this.phase==='off') return;
+    if (this.phase==='off') return this.updateShoals(dt);
     this.age+=dt;
     if (this.phase==='ready' && this.held) this.castPressAge+=dt;
     this.updateShoals(dt);
@@ -1348,7 +1364,7 @@ const Fishing = {
       if (this.floatSetting>bottom && this.floatDepth>=bottom) this.message='钩饵贴近海床，留意漂尖的动静。';
       else if (this.floatDepth<this.floatSetting) this.message='钩饵沿浮漂下沉，先等漂站稳。';
       else this.message='钓棚已稳，等漂尖没入。';
-      this.advanceFeed(dt);
+      this.advanceFeed(dt,undefined,water);
     } else if (this.phase==='retrieve') {
       this.flash=Math.max(0,this.flash-dt*.55);
       const origin=FishingStation.origin, dx=this.target.x-origin.x, dz=this.target.z-origin.z, range=Math.hypot(dx,dz);
