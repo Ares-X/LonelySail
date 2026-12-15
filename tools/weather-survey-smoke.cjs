@@ -36,14 +36,13 @@ async function report() {
   };
   try {
     await boot(page);
-    const legacy=await page.evaluate(async()=>{
+    const initial=await page.evaluate(async()=>{
       const backup=await sailQA.SaveArchive.snapshot();
-      delete backup.account.weatherSurvey;
       const account=sailQA.SaveArchive.parse(JSON.stringify(backup)).account;
       return {coins:account.coins,freight:account.freight,candidate:account.weatherSurvey};
     });
-    assert.equal(legacy.coins,120);
-    assert.deepEqual(legacy.candidate,{version:1,active:null,receipt:null});
+    assert.equal(initial.coins,120);
+    assert.deepEqual(initial.candidate,{version:1,active:null,receipt:null});
     await office(page);
     assert.equal(await action(page,'accept').isEnabled(),false);
     await page.keyboard.press('Escape');
@@ -133,8 +132,8 @@ async function report() {
       const backup=await sailQA.SaveArchive.snapshot();
       return sailQA.SaveArchive.parse(JSON.stringify(backup)).account;
     });
-    assert.equal(settlement.coins,legacy.coins+260);
-    assert.deepEqual(settlement.freight,legacy.freight);
+    assert.equal(settlement.coins,initial.coins+260);
+    assert.deepEqual(settlement.freight,initial.freight);
     assert.deepEqual(settlement.weatherSurvey.receipt,{id,port:'cape',reading:recorded,gross:260,net:260});
     await assert.rejects(contender.evaluate(()=>sailQA.WeatherSurvey.deliver()),/没有待办/);
     await page.waitForFunction(id=>sailQA.Ledger.state.weatherSurvey.receipt?.id===id,id);
@@ -147,7 +146,7 @@ async function report() {
       coins:sailQA.Ledger.state.coins,reading:sailQA.WeatherSurvey.active.reading
     }));
     assert.equal(restored.owner,restored.archiveId);
-    assert.equal(restored.coins,legacy.coins);
+    assert.equal(restored.coins,initial.coins);
     assert.equal(restored.id,id);
     assert.deepEqual(restored.reading,recorded);
     await assert.rejects(contender.evaluate(()=>sailQA.WeatherSurvey.deliver()),/状态已更新/);

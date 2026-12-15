@@ -112,7 +112,7 @@ async function environments(browser) {
             if(station!=='helm'){
               sailQA.DeckWalk.sitting=true;
               sailQA.step(1/30);
-              const point=sailQA.vessel.deckStations[station].foot;
+              const point=sailQA.vessel.attach[`crew.${station}.feet`].at;
               const [,deckY]=sailQA.M4.xform(sailQA.Boat.model,point);
               if(sailQA.Cam.pos[1]<deckY+.60) throw Error(hull.id+' '+station+' submerged');
             }

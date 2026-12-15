@@ -14,7 +14,7 @@ url.searchParams.set('scene', 'flying-fish');
 url.searchParams.set('test', '');
 const capture = process.env.FISH_CADENCE_CAPTURE;
 
-async function replay(browser, hz, stall, tactic) {
+async function replay(browser, hz, stall, tactic, netTick) {
   const page = await browser.newPage({viewport:{width:840,height:560}});
   try {
     if (url.protocol==='file:') await page.context().setOffline(true);
@@ -32,7 +32,7 @@ async function replay(browser, hz, stall, tactic) {
     // Test mode holds requestAnimationFrame until the first frame is drawn.
     await page.evaluate(() => sailQA.render());
     await page.locator('#fish-open').click();
-    const result = await page.evaluate(({hz,stall,tactic}) => {
+    const result = await page.evaluate(({hz,stall,tactic,netTick}) => {
       sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
       sailQA.Waves.setSea(sailQA.Weather.cur.wind,sailQA.Weather.cur.swell,sailQA.Weather.cur.chop,sailQA.Weather.cur.ripple);
       sailQA.warm(1.5);
@@ -67,13 +67,22 @@ async function replay(browser, hz, stall, tactic) {
         key('ArrowUp',true); key('ArrowUp',false);
         key('Space',true);
       }
-      let tick=0;
+      let tick=0, missed=false, sawOpen=false, sawClose=false;
       // Use integer ticks divisible by each cadence. The 250 ms gap replaces
       // ordinary frames between 0.50 and 0.75 s, when no input changes.
       const increment=120/hz, start=sailQA.S.simT, workClock=performance.now;
       const started=performance.now();
       const fightStartLine=f.lineOut;
       let slipped=0, wound=0;
+      let warning=null, pulses=0, firstPulse=null, warningStart=null, sag=0, bend=0;
+      const play=sailQA.FishingSound.play;
+      sailQA.FishingSound.play=function(event,...args) {
+        if (event==='taut' || event==='slack') {
+          pulses++;
+          firstPulse ??= tick/120;
+        }
+        return play.call(this,event,...args);
+      };
       const update=f.fight;
       f.fight=function(dt) {
         update.call(this,dt);
@@ -85,8 +94,20 @@ async function replay(browser, hz, stall, tactic) {
         performance.now=()=>started;
         const limit=tactic==='give-line'?3:20;
         while (tick<120*limit && f.phase==='fight') {
-          if (tactic==='land' && tick===120) key('Space',true);
-          if (tactic==='land' && tick===1200) {key('KeyN',true); key('KeyN',false);}
+          if (tactic==='land') {
+            if (tick===120) key('Space',true);
+            if (f.rail?.missed) missed=true;
+            // The first flash of the landing cue can be at the very edge of
+            // reach. Watch it close, then lead the next turn: the hand leaves
+            // the reel and the rim takes another 200 ms to enter the water.
+            // Only the reference reads the cue. Replay that tick at every rate.
+            if (missed && netTick===undefined && tick%4===0 && !Number.isFinite(f.rail.netAge)) {
+              if (sawClose && f.canLand) netTick=tick;
+              else if (sawOpen && !f.canLand) sawClose=true;
+              else if (f.canLand) sawOpen=true;
+            }
+            if (tick===1200 || tick===netTick) {key('KeyN',true); key('KeyN',false);}
+          }
           if (tactic==='give-line' && tick===120) {
             key('Space',false);
             key('ArrowDown',true); key('ArrowDown',false);
@@ -94,6 +115,13 @@ async function replay(browser, hz, stall, tactic) {
           const ticks=stall && tick===60?30:increment;
           sailQA.advanceFrame(ticks/120);
           tick+=ticks;
+          if (f.phase==='fight' && warning!==f.lineWarning) {
+            warning=f.lineWarning; warningStart=tick/120;
+          }
+          if (warning) {
+            const rod=sailQA.FishingRodMotion;
+            sag=Math.max(sag,rod.sag); bend=Math.max(bend,-rod.bend.x);
+          }
           if (tick<=360 && tick%60===0)
             samples.push({seconds:tick/120,line:f.lineOut,tension:f.tension,stamina:f.stamina});
           if (![f.lineOut,f.stamina,f.tension].every(Number.isFinite) || f.lineOut<0 || f.stamina<0)
@@ -103,12 +131,12 @@ async function replay(browser, hz, stall, tactic) {
         if (f.phase!=='fight') {
           for(let i=0;i<3;i++) {key('KeyN',true); key('KeyN',false); sailQA.advanceFrame(1/60);}
         }
-      } finally {performance.now=workClock; f.newRun=nextRun; f.fight=update;}
+      } finally {performance.now=workClock; f.newRun=nextRun; f.fight=update; sailQA.FishingSound.play=play;}
       sailQA.render();
-      return {hz,stall,tactic,id,kg,before,samples,slipped,wound,startLine:fightStartLine,endLine:f.lineOut,
+      return {warning,warningStart,sag,bend,firstPulse,pulses,hz,stall,tactic,missed,netTick,id,kg,before,samples,slipped,wound,startLine:fightStartLine,endLine:f.lineOut,
         elapsed:tick/120,simulated:sailQA.S.simT-start-(f.phase==='fight'?0:.05),
         phase:f.phase,message:f.message,bundle:document.querySelector('script[data-game]')?.dataset.game || 'offline'};
-    },{hz,stall,tactic});
+    },{hz,stall,tactic,netTick});
     if (result.phase==='landed') await page.waitForFunction(id=>sailQA.Ledger.state.fishMarket.hold[id]?.count>0,result.id);
     result.after=await page.evaluate(id=>({
       guide:sailQA.Fishing.records[id]?.count||0,hold:sailQA.Ledger.state.fishMarket.hold[id]?.count||0
@@ -129,12 +157,13 @@ async function main() {
     for (const tactic of ['land','overload','give-line','slack']) {
       const runs=[];
       for (const [hz,stall] of [[60,false],[30,false],[120,false],[60,true]]) {
-        const r=await replay(browser,hz,stall,tactic);
+        const r=await replay(browser,hz,stall,tactic,runs[0]?.netTick);
         const label=tactic+' at '+hz+' Hz'+(stall?' with 250 ms gap':'');
         assert.ok(Math.abs(r.elapsed-r.simulated)<1e-5,label+' ran at normal voyage speed');
         const landed=tactic==='land'?1:0;
         assert.deepEqual(r.after,{guide:r.before.guide+landed,hold:r.before.hold+landed},label+' settlement');
         if (tactic==='land') {
+          assert.ok(r.missed && r.netTick>1200,label+' missed the out-of-reach fish before a second scoop');
           assert.equal(r.phase,'landed',label);
           assert.ok(r.wound>8,label+' reels to the gunwale');
         } else if (tactic==='give-line') {
@@ -142,7 +171,12 @@ async function main() {
           assert.ok(r.slipped>.4 && r.wound>.3,label+' clutch and reel both work');
         } else {
           assert.equal(r.phase,'lost',label);
-          assert.match(r.message,tactic==='overload'?/线绷断/:/线松.*脱钩/,label);
+          assert.equal(r.warning,tactic==='overload'?'taut':'slack',label);
+          assert.ok(r.elapsed-r.warningStart>=1 && r.pulses>=3 && r.elapsed-r.firstPulse>=1,label+' one second of visible and audible warning');
+          assert.ok(tactic==='overload'?r.bend>.7:r.sag>.15,label+' bent rod or slack line');
+          console.log(label,r.warning,(r.elapsed-r.warningStart).toFixed(3)+' s',r.pulses+' pulses');
+          if (tactic==='overload') assert.match(r.message,/线绷断/,label);
+          else assert.equal(r.message,'钓线张力不足，鱼甩头脱钩了。',label);
         }
         runs.push(r);
       }

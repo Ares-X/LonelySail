@@ -1,10 +1,12 @@
 import {
-  DoubleSide, Frustum, LinearFilter, Matrix3, Matrix4, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, SRGBColorSpace, Vector3
+  Color, DoubleSide, Frustum, LinearFilter, Matrix3, Matrix4, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, SRGBColorSpace, Vector3
 } from 'three';
+import { mix3 } from '../core/math.js';
+import { weather } from './scene/port/grade.js';
 import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
 import { DFG_LUT } from './dfg-lut.js';
 import { PR } from './programs.js';
-import { reflectionTex } from './static-targets.js';
+import { coastMaterials, reflectionTex, shadowTex } from './static-targets.js';
 import {
   State, bindTexture, destroyAfterSubmit, draw, generateMips, linear, makeMesh, makeTexture, preparePipelines, renderState, sampler, setU, targetFormat, trilinear, uploadImage, vertexLayout, withCommands, writeTexture
 } from './gpu.js';
@@ -20,6 +22,7 @@ import {
 // (the shader declares it, the material has no use for it).
 const POSITION = {name:'position', loc:0, size:3}, NORMAL = {name:'normal', loc:1, size:3}, UV = {name:'uv', loc:2, size:2}, COLOUR = {name:'color', loc:3, size:3};
 const KINDS = {
+  shore:{program:'shore',state:State.opaque,attributes:[POSITION,NORMAL,{name:'surface',loc:2,size:4},COLOUR,{name:'woodUV',loc:4,size:2}]},
   // Vertex colours on a one-sided mesh (the hearth's fallback stones).
   colour:{program:'propColour', state:State.opaqueCulled, attributes:[POSITION, NORMAL, {loc:2, size:2, constant:[0, 0]}, COLOUR]},
   // Vertex colours on a two-sided mesh whose uv are the camp's metres (the furniture).
@@ -49,13 +52,15 @@ const maps = {map:'mapTransform', aoMap:'aoMapTransform', normalMap:'normalMapTr
 // The pipelines of the camp's three variants in the given targets, for startup. The cargo's and the turtle's compile when their
 // models load (prepareProps).
 function propPipelines(...targets) {
-  return targets.flatMap(to => ['colour', 'colourUv', 'mapped'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
+  const variants=targets.flatMap(to => ['colour', 'colourUv', 'mapped', 'shore'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
+  return [...variants,[PR.cargoDepth,shadowTarget,vertexLayout(KINDS.shore.attributes),State.caster]];
 }
 
 // The variant a mesh selects. Anything the baseline never drew is refused rather than drawn wrongly.
 const mapLetters = [['map', 'm'], ['aoMap', 'a'], ['normalMap', 'n'], ['roughnessMap', 'r'], ['metalnessMap', 'x']];
 function propKind({material, geometry, isSkinnedMesh}) {
   if (Array.isArray(material)) throw Error('A prop mesh with several materials is outside the variants');
+  if (geometry.hasAttribute('surface')) return 'shore';
   if (material.isMeshBasicMaterial && material.transparent) return 'contact';
   if (!material.isMeshStandardMaterial || material.transparent) throw Error('Prop material is outside the three variants: ' + material.type);
   const key = mapLetters.filter(([name]) => material[name]).map(([, letter]) => letter).join('') + (material.vertexColors ? 'c' : '') + (material.alphaTest > 0 ? 't' : '') +
@@ -105,6 +110,17 @@ function propTexture(texture) {
   const known = gpuTextures.get(texture);
   if (known) return known;
   const image = texture.image;
+  if (texture.isCanvasTexture) {
+    const size=[image.width,image.height];
+    const rgba=image.getContext('2d').getImageData(0,0,...size).data;
+    const uploaded=makeTexture({label:'栈桥接触阴影',size,format:'r8unorm',filter:linear});
+    const mask=new Uint8Array(size[0]*size[1]);
+    for(let i=0;i<mask.length;i++)mask[i]=rgba[i*4];
+    writeTexture(uploaded,mask,size);
+    gpuTextures.set(texture,uploaded);
+    texture.addEventListener('dispose',()=>{gpuTextures.delete(texture);destroyAfterSubmit(uploaded.texture);});
+    return uploaded;
+  }
   if (!(image instanceof ImageBitmap)) throw Error('Prop texture "' + texture.name + '" is not a decoded bitmap');
   const mipmapped = texture.generateMipmaps && texture.minFilter !== NearestFilter && texture.minFilter !== LinearFilter;
   const uploaded = makeTexture({label:texture.name || 'prop texture', size:[image.width, image.height], mips:mipmapped, target:true,
@@ -205,6 +221,11 @@ function boneTexture(skeleton) {
   return texture;
 }
 
+const rain=weather.rain;
+const overcast={
+  upper:scaled(new Color(rain.hemi),rain.fill), lower:scaled(new Color(rain.ground),rain.fill),
+  key:scaled(new Color(rain.key),rain.sun)
+};
 function drawProp(object, camera, sky, gathered) {
   const {material, geometry} = object, kind = propKind(object), P = PR[KINDS[kind].program], own = material.userData.scene;
   modelView.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
@@ -213,7 +234,36 @@ function drawProp(object, camera, sky, gathered) {
   setU(P, 'projectionMatrix', camera.projectionMatrix.elements); setU(P, 'viewMatrix', camera.matrixWorldInverse.elements);
   setU(P, 'cameraPosition', point.setFromMatrixPosition(camera.matrixWorld).toArray()); setU(P, 'isOrthographic', 0);
   setU(P, 'sceneStorage', own.storage); setU(P, 'sceneWet', own.wet); setU(P, 'sceneFog', own.fog); setU(P, 'sceneFogColor', own.fogColor);
-  if (kind !== 'contact') {
+  if (kind==='shore') {
+    const storm=own.wet*own.night;
+    setU(P,'uHaze',rain.haze);
+    setU(P,'uSunDir',sky.sunDir);
+    setU(P,'uSun',gathered.directional[0].color);
+    setU(P,'uMoonDir',own.moonDir);
+    setU(P,'uMoon',mix3(gathered.directional[1].color,overcast.key,storm));
+    setU(P,'uSky',mix3(gathered.hemisphere[0].skyColor,overcast.upper,storm));
+    setU(P,'uGround',mix3(gathered.hemisphere[0].groundColor,overcast.lower,storm));
+    setU(P,'uNight',own.night);
+    setU(P,'uLamp',own.lamp);
+    setU(P,'uLights',own.lights);
+    setU(P,'uTime',own.time);
+    setU(P,'uWindTime',own.time);
+    setU(P,'uDeckY',own.deckY);
+    setU(P,'uMirror',own.reflecting?-1:own.reflection?1:0);
+    setU(P,'uCasts',[+!!own.key,+!!own.point]);
+    bindTexture(P,'uKeyDepth',own.key?.map??shadowTex);
+    bindTexture(P,'uLampDepth',own.point?.map??shadowTex);
+    if(own.key)setU(P,'uKeyVP',own.key.matrices);
+    if(own.point)setU(P,'uLampVP',own.point.matrices);
+    bindTexture(P,'uWood',coastMaterials.wood);
+    bindTexture(P,'uBoardMirror',own.reflection||reflectionTex);
+    setU(P,'uInhabitants',+!!own.crew);
+    bindTexture(P,'uFootprint',own.contact?propTexture(own.contact):reflectionTex);
+    if(own.crew) {
+      setU(P,'uPose',own.crew.poses);
+      setU(P,'uFeet',own.crew.feet);
+    }
+  } else if (kind !== 'contact') {
     setLights(P, gathered);
     setU(P, 'diffuse', material.color.toArray()); setU(P, 'emissive', [material.emissive.r, material.emissive.g, material.emissive.b].map(c => c * material.emissiveIntensity));
     setU(P, 'roughness', material.roughness); setU(P, 'metalness', material.metalness); setU(P, 'opacity', material.opacity); setU(P, 'alphaTest', material.alphaTest);
@@ -243,19 +293,43 @@ function drawProp(object, camera, sky, gathered) {
   // A one-sided mesh whose matrix mirrors it winds the other way, which three answered with frontFace(CW).
   const state = material.side === DoubleSide || object.matrixWorld.determinant() >= 0 ? KINDS[kind].state : flippedCulled;
   const mesh = propMesh(geometry, kind), {start, count: range} = geometry.drawRange, total = geometry.index ? geometry.index.count : geometry.getAttribute('position').count;
-  draw(P, mesh, state, start, Math.min(range, total - start));
+  const blocks=geometry.userData.shoreBlocks;
+  if(!blocks)return draw(P, mesh, state, start, Math.min(range, total - start));
+  // Cull in berth coordinates, independently for the main view and each
+  // reflection. Keep neighbouring visible blocks in the same submission.
+  frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix,modelView));
+  let first=0, end=0;
+  for(const block of blocks) {
+    if(!frustum.intersectsBox(block.bounds)) {
+      if(end>first)draw(P, mesh, state, first, end-first);
+      first=block.end;
+    }
+    end=block.end;
+  }
+  if(end>first)draw(P, mesh, state, first, end-first);
 }
 
 /* Draws every visible mesh under `scene` as seen by `camera` (three's matrices, set by the caller) into the open pass.
    sky: the voyage's prefiltered sky and its light, {texture, scale, ready, cloudBase, sunDir, moonDir}.
    A material's own values are in material.userData.scene: storage, wet, fog and fogColor of the weather there, and optionally
    shadow() (the voyage's shadow layers: {shadow, vessel, works, ready, texel, depth}) and uniforms (more values by name). */
-function drawProps(scene, camera, sky) {
+function drawProps(scene, camera, sky, reflecting) {
   scene.updateMatrixWorld();
   const {lights, items} = collect(scene, camera);
   if (!items.length) return;
   const gathered = gatherLights(lights, camera.matrixWorldInverse);
-  for (const {object} of items) drawProp(object, camera, sky, gathered);
+  for (const {object} of items) {
+    if (!reflecting || object.material.userData.scene===reflecting) drawProp(object, camera, sky, gathered);
+  }
+}
+
+// Port vertices and the light cameras are already in berth coordinates.
+const identity=new Matrix4();
+export function castShoreDepth(geometry,vp,first) {
+  const P=PR.cargoDepth;
+  setU(P,'projectionMatrix',vp);
+  setU(P,'modelViewMatrix',identity.elements);
+  draw(P,propMesh(geometry,'shore'),State.caster,first,geometry.index.count-first);
 }
 
 // The meshes under `root` into a shadow map seen through `lightVP`: depth only, from their positions alone.

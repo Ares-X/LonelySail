@@ -6,6 +6,7 @@ import { PR } from '../programs.js';
 import { reflectionTex } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Cam } from '../../voyage/camera.js';
+import { paintHarbour } from './shore.js';
 import { ElderGaze } from './apparitions.js';
 
 // The composite's air: the sun's shafts and haze, read from the resolved depth (zero where it is not drawn).
@@ -26,7 +27,8 @@ function scenePass(label, readsDepth, occlusion = false) {
 // After the scene pass: the depth the sea mist, the camp fire and the composite's air read (WebGL blitted it, from the first sample).
 function resolveSceneDepth() { if (RT.ms) resolveDepth(RT.msD,RT.sceneDepth); }
 // Call after the scene pass has ended and, if anything read it, its depth is resolved.
-function finishScene(W) {
+function finishScene(W,shore) {
+  if(shore)return paintHarbour(shore);
   let P;
   const sun=Sky.sunDir, air=sceneAir(W);
   ElderGaze.remember();

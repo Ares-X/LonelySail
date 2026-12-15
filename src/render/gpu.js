@@ -11,7 +11,7 @@ const backend = graphics.api === 'webgl2' ? webgl2Backend(graphics) : webgpuBack
 export const {
   beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, destroyAfterSubmit, draw, endOcclusion, endPass,
   generateMips, makeBuffer, makeIndex, makeMesh, makeTexture, preparePipelines, program, readPixels, resolveDepth, resolveMirror, sampler, submitCommands, textureView,
-  timeNextFrame, updateBuffer, uploadImage, utilitiesReady, watchAllocation, withCommands, writeTexture
+  timeNextFrame, updateBuffer, uploadImage, utilitiesReady, variant, watchAllocation, withCommands, writeTexture
 } = backend;
 
 function drawFS(P, state = State.overlay) { draw(P, fullscreen, state); }

@@ -1,8 +1,8 @@
 # LonelySail · 孤帆 — Open-World 3D Sailing Game
 
-**English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md)
+**English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md) &nbsp; <a href="https://github.com/sponsors/Ares-X"><img align="absmiddle" src="https://img.shields.io/badge/Sponsor-444c56?style=flat&amp;logo=githubsponsors&amp;logoColor=ff80b5" alt="Sponsor"></a>
 
-**LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Leave familiar shores behind, sail between storms and starlight, discover lost ruins, or find a moment of peace on a quiet island.
+**LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Sail across eight connected seas, fish, carry mail and cargo, or go ashore to camp. Follow the clues on old charts to look for ruins and learn the stories told along the coast.
 
 [**Play LonelySail in your browser**](https://lonelysail.app/) · [Game overview](https://wiki.lonelysail.app/en/) · [Offline HTML edition](https://lonelysail.app/download/lonelysail.html) · [Sailing guide](https://wiki.lonelysail.app/en/guide/)
 
@@ -10,11 +10,9 @@
 
 > One sailor, one sailboat, and a seemingly endless sea.
 
-On charts drawn long ago are islands that no longer exist.
+Several islands are still marked on the old charts, though no one can find them now. Some say they sank; others say the first chart makers were mistaken.
 
-Some say they sank beneath the waves; others insist they were never there. Now and then, sailors return from distant voyages with strange objects, but rarely speak of what they have seen.
-
-And now it is your turn to sail.
+Now and then a ship returns from a long voyage carrying an object or two of unknown origin. The crew seldom says where they found them.
 
 ## Gameplay trailer and sailing clips
 
@@ -26,29 +24,29 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 | --- | --- |
 | ![A sailboat and its shadow glide over a shallow sandbank](./docs/media/glass-lagoon.gif) | ![Lightning illuminates a sailboat and breaking waves](./docs/media/lightning-at-sea.gif) |
 
-[Moon Gate Arch at dusk](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [A whale breaches in the Southern Basin](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [Aurora over Twin Ridge Glacier](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [Cape downpour](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [Storm Strait](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
+[Moon Gate Arch at dusk](https://github.com/user-attachments/assets/bb41845e-173e-4866-b183-7e7f36ffb113) · [A whale breaches in the Capricorn Basin](https://github.com/user-attachments/assets/bb9ada3a-6ca4-4ba3-abab-5ee94aee50c3) · [Aurora over Twin Ridge Glacier](https://github.com/user-attachments/assets/a26b0150-5def-48d7-ab0f-61311efc3e4b) · [Cape downpour](https://github.com/user-attachments/assets/a743b974-3a74-4b84-9729-c2c637ad1e2a) · [Storm Strait](https://github.com/user-attachments/assets/5666b65e-12ca-4f73-8656-df2da3a42b53)
 
 ## Sailing, fishing, and life at sea
 
-- **Sail at your own pace** — Take the helm, raise your sails, trim the sheets, and feel how wind and swell shape your journey. Or follow a charted route and watch the coastline slip away.
-- **Chase the changing light** — Experience dawn, sunsets, moonlit waters, thick fog, and thunderstorms. Watch the ocean reflect the changing sky, with bioluminescent waters and the northern lights on night voyages.
-- **Explore eight connected seas** — Discover tropical atolls, glaciers, volcanic islands, and offshore storms across a world spanning 76.8 km east to west and 38.4 km north to south.
-- **Go fishing** — Try float fishing, lure fishing, and bottom fishing. Learn to cast, play, and land your catch as you discover 125 fish species and fill your fish almanac.
-- **Make a life on the water** — Deliver mail and cargo, trade goods, grill fish, and recover lost objects. Earn silver, purchase and outfit new vessels, and discover the people and stories of coastal ports.
-- **Remember your voyage** — Sail different vessels, observe whales and seabirds through a spyglass, and record what you see in your journal. Follow mysterious rumors into the fog to discover unusual ruins.
+- **Sailing** — Take the helm, raise or lower the sails, trim the sheets, and adjust your course as the wind changes. Or follow a charted route and watch the coast go by.
+- **Day, night, and weather** — From dawn to nightfall, the light, wind, and waves change. Sail through fog and thunderstorms; at night you may find glowing waters or the northern lights.
+- **Eight connected seas** — A continuous chart spanning 76.8 km east to west and 38.4 km north to south, from tropical atolls to drifting ice and volcanic waters.
+- **Fishing and the fish almanac** — Choose float, lure, or bottom fishing, cast in different waters, and record your catch. There are 125 fish species to find.
+- **Harbors and islands** — Deliver mail and cargo, recover lost objects, and sell your catch. Earn silver to buy and outfit boats, or go ashore on Windswept Pine Island, light a fire, and grill a fish.
+- **Boats and the voyage journal** — Unlock different boats, observe whales and seabirds through a spyglass, and keep a record of your voyage. Or follow old rumors into the fog in search of ruins.
 
 ## The eight seas
 
 | Sea region | What awaits |
 | --- | --- |
 | Cloudmirror Sea (云镜海) | Clouds reflected on calm waters |
-| Homeward Basin (回帆海盆) | Ocean swells and golden sunsets |
+| Turnsail Basin (回帆海盆) | Ocean swells and golden sunsets |
 | Startide Sea (星潮海) | Deep blue nights and glowing waters |
-| Long Isles Channel (长屿水道) | Turquoise currents and leaping flying fish |
-| Southern Basin (南回海盆) | Jellyfish, whales, and warm ocean eddies |
+| Longisle Channel (长屿水道) | Turquoise currents and leaping flying fish |
+| Capricorn Basin (南回海盆) | Jellyfish, whales, and warm ocean eddies |
 | Storm Strait (风暴海峡) | Sheets of rain, strong winds, and towering waves |
-| Emerald Atoll (浮翠环礁) | Tropical islands, mangroves, and clear shallows |
-| Northern Crown Sea (北冕外海) | Drifting ice, glaciers, and auroras |
+| Jadefloat Atoll (浮翠环礁) | Tropical islands, mangroves, and clear shallows |
+| Northcrown Reach (北冕外海) | Drifting ice, glaciers, and auroras |
 
 [Camp on Windswept Pine Island (风剪松岛)](https://lonelysail.app/?scene=pine-camp) · [Visit the glass lagoon (白沙浅湾)](https://lonelysail.app/?scene=glass-lagoon) · [Sail into the northern channel of the Crescent Isles (弦月列岛北槽)](https://lonelysail.app/?scene=ink-sea)
 
@@ -108,12 +106,9 @@ Measured with the LAN test lab (`npm run lab`): practice scenes, seed 9848, auto
 
 ## About the project
 
-LonelySail is meant to be a little world at sea that you can return to whenever you like — somewhere for both the adventure of a storm and the quiet pleasure of an ordinary voyage.
+Sometimes, we sail simply to spend an evening at sea.
 
 If you encounter a problem or have an idea for something you would love to do at sea, share it in [Issues](https://github.com/Ares-X/LonelySail/issues).
 
 LonelySail uses JavaScript, WebGL 2, and Three.js. [Source and architecture (中文)](./docs/architecture.md) · [Local builds, tests, and asset credits (中文)](./docs/development.md)
 
----
-
-May every voyage bring you something new to discover.

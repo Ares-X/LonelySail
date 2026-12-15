@@ -35,6 +35,7 @@ const keyHelm = {
     return Number(!!(Keys.KeyA || Keys.ArrowLeft)) - Number(!!(Keys.KeyD || Keys.ArrowRight));
   },
   sample(dt) {
+    releaseInactiveTrollingHelm();
     const side = this.pressedSide() || this.pending;
     this.pending = 0;
     if (TouchHelm.axis !== null || !side) {
@@ -73,6 +74,28 @@ const keyHalyard = {
 };
 // A shortcut, a focused button and multiple fingers can hold the same order.
 const sailingKeySources = new Map();
+const trollingShortcut=Symbol('trolling helm'), trollingShortcuts=new Set(), retiredTrollingKeys=new Set();
+const trollingPointers=new Map();
+const trollingHeld=source=>source===trollingShortcut || trollingPointers.has(source);
+const towingTouch=()=>Fishing.towingHelm && matchMedia('(pointer:coarse)').matches;
+function releaseTrollingPointer(pointer) {
+  const {button,code}=trollingPointers.get(pointer);
+  releaseSailingKey(code,pointer);
+  trollingPointers.delete(pointer);
+  if (button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
+}
+function releaseInactiveTrollingHelm() {
+  if ((trollingShortcuts.size || trollingPointers.size || TouchHelm.trolling) && !Fishing.towingHelm) releaseTrollingHelm();
+}
+function releaseTrollingHelm() {
+  for (const code of trollingShortcuts) {
+    retiredTrollingKeys.add(code);
+    releaseSailingKey(code,trollingShortcut);
+  }
+  trollingShortcuts.clear();
+  for (const pointer of trollingPointers.keys()) releaseTrollingPointer(pointer);
+  if (TouchHelm.trolling) TouchHelm.release();
+}
 function pressSailingKey(code, source='shortcut') {
   if (helmKeys.has(code)) DeckWalk.takeHelm();
   let sources=sailingKeySources.get(code);
@@ -87,9 +110,10 @@ function pressSailingKey(code, source='shortcut') {
   Keys[code] = true;
   const after = keyHelm.pressedSide();
   const sailAfter=keyHalyard.side();
-  if (sailAfter!==sailBefore) keyHalyard.order(sailAfter);
+  // Troll steering is a held order, never a queued command after the angler takes over.
+  if (!trollingHeld(source) && sailAfter!==sailBefore) keyHalyard.order(sailAfter);
   if (after !== before) {
-    keyHelm.pending = after;
+    if (!trollingHeld(source)) keyHelm.pending = after;
     PassagePilot.departureHeading=null;
   }
 }
@@ -99,6 +123,7 @@ function releaseSailingKey(code, source='shortcut', cancelled=false) {
   sailingKeySources.delete(code);
   const rudderBefore=keyHelm.pressedSide(), before=keyHalyard.side();
   Keys[code]=false;
+  if (trollingHeld(source)) return;
   const after=keyHalyard.side();
   // When opposite orders overlap, the last key still held takes the line.
   if (!before && after) keyHalyard.order(after);
@@ -107,8 +132,9 @@ function releaseSailingKey(code, source='shortcut', cancelled=false) {
 }
 function cancelButtonOrder(code, keepPointers=false) {
   for (const source of sailingKeySources.get(code) || []) {
-    if (source==='shortcut' || (keepPointers && typeof source==='number')) continue;
-    releaseSailingKey(code,source,true);
+    if (source==='shortcut' || source===trollingShortcut || (keepPointers && typeof source==='number')) continue;
+    if (trollingPointers.has(source)) releaseTrollingPointer(source);
+    else releaseSailingKey(code,source,true);
   }
 }
 function cancelSailingButtons(group=document) {
@@ -123,11 +149,16 @@ function bindSailingButton(button) {
   };
   button.onpointerdown=e=>{
     if (e.button!==0) return;
+    if ((code==='KeyW' || code==='KeyS') && towingTouch()) trollingPointers.set(e.pointerId,{button,code});
     button.setPointerCapture(e.pointerId);
     press(e.pointerId);
   };
-  button.onpointerup=e=>releaseSailingKey(code,e.pointerId);
-  button.onpointercancel=button.onlostpointercapture=e=>releaseSailingKey(code,e.pointerId,true);
+  const release=(e,cancelled=false)=>{
+    if (trollingPointers.has(e.pointerId)) releaseTrollingPointer(e.pointerId);
+    else releaseSailingKey(code,e.pointerId,cancelled);
+  };
+  button.onpointerup=e=>release(e);
+  button.onpointercancel=button.onlostpointercapture=e=>release(e,true);
   const activation=e=>e.key===' ' || e.key==='Enter';
   button.onkeydown=e=>{
     if (!activation(e) || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -151,7 +182,7 @@ function bindSailingButton(button) {
   };
 }
 const TouchHelm = {
-  axis: null, pointer: null,
+  axis: null, pointer: null, trolling:false,
   set(fraction) {
     const thumb=byId('helm-axis'), value=clamp(fraction,-1,1), percent=Math.round(value*100);
     PassagePilot.departureHeading=null;
@@ -163,7 +194,7 @@ const TouchHelm = {
   release() {
     if(this.axis===null) return;
     const thumb=byId('helm-axis'), id=this.pointer;
-    this.pointer=null;
+    this.pointer=null; this.trolling=false;
     this.set(0); this.axis=null;
     if(id!==null && thumb.hasPointerCapture(id)) thumb.releasePointerCapture(id);
   },
@@ -178,7 +209,8 @@ const TouchHelm = {
       if(this.pointer!==null || e.button!==0) return;
       e.preventDefault(); PassagePilot.stop('已接管船舵'); setSail(true);
       DeckWalk.takeHelm();
-      this.pointer=e.pointerId; thumb.setPointerCapture(e.pointerId); move(e);
+      this.pointer=e.pointerId; this.trolling=towingTouch();
+      thumb.setPointerCapture(e.pointerId); move(e);
     };
     thumb.onpointermove=move;
     thumb.onpointerup=thumb.onpointercancel=thumb.onlostpointercapture=e=>{
@@ -203,6 +235,7 @@ const TouchHelm = {
 function resetInput() {
   CampShore.resetMovement();
   TouchHelm.release();
+  releaseTrollingHelm();
   sailingKeySources.clear(); VoyageSurvival.swimKeys.clear();
   for (const code in Keys) Keys[code] = false;
   keyHelm.side = keyHelm.held = keyHelm.pending = 0;
@@ -216,6 +249,11 @@ function resetInput() {
 }
 function onHelmKeyDown(e) {
   if (e.metaKey || e.altKey || e.ctrlKey || e.isComposing) return;
+  releaseInactiveTrollingHelm();
+  if (retiredTrollingKeys.has(e.code)) {
+    if (e.repeat) { e.preventDefault(); return; }
+    retiredTrollingKeys.delete(e.code);
+  }
   // A recovered or linked voyage sails as soon as its sea is drawn, while the
   // rest of the startup files may still arrive. Its helm answers from then on.
   const sailingDrawn=underway && bootRoot.hasAttribute('data-scene-presented');
@@ -237,14 +275,17 @@ function onHelmKeyDown(e) {
   if (e.target.isContentEditable || e.target.closest?.('select, textarea, input:not([type=range]):not([type=button]):not([type=checkbox])')) return;
   if (byId('fish-book').open || byId('galley').open) return;
   if (PortOffice.panel.open && byId('chart').open && k !== 'g') return;
-  if (Activity.fishing !== 'off') {
+  const towing=Fishing.towingHelm && helmKeys.has(e.code);
+  // A repeat may continue the towing order, but must not start one from the rod controls.
+  if (towing && e.repeat && !trollingShortcuts.has(e.code)) { e.preventDefault(); return; }
+  if (Activity.fishing !== 'off' && !towing) {
     if (document.querySelector('dialog[open]')) return;
     if (['fish-range','fish-drag'].includes(e.target.id) && e.code.startsWith('Arrow')) return;
     if (k === 'f' || k === 'Escape') {
       if (!e.repeat) toggleFishing();
     } else if (e.code === 'Space') {
       if (e.target.closest?.('button') && e.target.id !== 'fish-action') return;
-      if (!e.repeat) Fishing.actionDown();
+      if (!e.repeat && (Activity.fishing!=='ready' || FishingHUD.pointer===null)) Fishing.actionDown();
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
       const direction = e.code === 'ArrowLeft' ? -1 : 1;
       if (FishingStation.heavyFight) Fishing.dragIndex = clamp(Fishing.dragIndex + direction, 0, 2);
@@ -261,8 +302,10 @@ function onHelmKeyDown(e) {
     } else if (k==='j' && Fishing.canTwitch) {
       if (!e.repeat) Fishing.twitch();
     } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
-      if (Activity.fishing === 'ready') Fishing.setRange(Fishing.castRange + (e.code === 'ArrowUp' ? 1 : -1));
-      else if (Activity.fishing==='fight') Fishing.liftTarget=e.code==='ArrowUp'?1:0;
+      if (Activity.fishing === 'ready') {
+        const range=Fishing.castRange+(e.code==='ArrowUp'?1:-1);
+        if (range>=5 && range<=Fishing.rod.range) Fishing.setRange(range);
+      } else if (Activity.fishing==='fight') Fishing.liftTarget=e.code==='ArrowUp'?1:0;
     } else return;
     e.preventDefault(); FishingHUD.update(0); return;
   }
@@ -288,7 +331,8 @@ function onHelmKeyDown(e) {
   if (helmKeys.has(e.code)) {
     PassagePilot.stop('已接管船舵'); setSail(true);
   }
-  pressSailingKey(e.code);
+  if (towing) trollingShortcuts.add(e.code);
+  pressSailingKey(e.code,towing?trollingShortcut:'shortcut');
   if (e.repeat) return;
   if (k === 'p') { if (Activity.naturalist) Naturalist.capture(); else Naturalist.open(); }
   if (k === 'Escape' && Activity.naturalist) Naturalist.close();
@@ -318,6 +362,8 @@ function onHelmKeyDown(e) {
 function onHelmKeyUp(e) {
   CampShore.releaseKey(e.code);
   if (VoyageSurvival.keyboard(e,false)) return;
+  if (trollingShortcuts.delete(e.code)) releaseSailingKey(e.code,trollingShortcut);
+  retiredTrollingKeys.delete(e.code);
   releaseSailingKey(e.code);
   if (FishingHUD.sideKeys.has(e.code)) FishingHUD.sideKey(e.code,false);
   if (e.code === 'Space' && Activity.fishing !== 'off' && !document.querySelector('dialog[open]')) {
@@ -329,7 +375,7 @@ let drag = null;
 function onHelmPointerDown(e) {
   if (e.button !== 0) return;
   if (drag) {
-    if (drag.touch && e.pointerType==='touch' && !drag.second && drag.id!==e.pointerId) {
+    if (!CampShore.active && drag.touch && e.pointerType==='touch' && !drag.second && drag.id!==e.pointerId) {
       drag.second={id:e.pointerId,x:e.clientX,y:e.clientY};
       canvas.setPointerCapture(e.pointerId);
     }
@@ -359,6 +405,9 @@ function onHelmPointerMove(e) {
       drag.startX=drag.x; drag.startY=drag.y; drag.lift=Fishing.liftTarget; drag.side=Fishing.sideTarget;
     } else if (Activity.fishing==='bite' && (drag.phase==='wait' || drag.phase==='retrieve')) {
       if (drag.phase==='wait') drag.startY=drag.y;
+    } else if (Activity.fishing==='retrieve' && drag.phase==='bite' && Fishing.method==='lure') {
+      // The lure stays out after a miss. Only a fresh lift may twitch it.
+      drag.startY=e.clientY; drag.flicked=false;
     } else return;
     drag.phase=Activity.fishing;
   }
@@ -373,8 +422,9 @@ function onHelmPointerMove(e) {
     }
     else if (Activity.fishing==='bite' || Fishing.canTwitch) {
       if (!drag.flicked && pull>24) {
-        if (Activity.fishing==='bite') Fishing.setHook();
-        else Fishing.twitch();
+        if (Activity.fishing==='bite') {
+          Fishing.setHook(); FishingHUD.update(0);
+        } else Fishing.twitch();
         drag.flicked=true;
       }
       // One lift per stroke. Lowering the hand resets it for the next lift.

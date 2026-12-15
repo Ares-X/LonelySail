@@ -44,8 +44,8 @@ function runtimeAssets(program, assetURL) {
 // --report prints what a run drew), plus the few that a shot can bring about by chance: the lightning, a rain shower, the
 // pine mist and flying fish. Anything else the frame code names is left out of the bundle and stands in as a program that
 // says so when it is drawn (src/render/programs.js).
-const observerPrograms = ['boat', 'bow-sheets', 'breaking-wave-lips', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
-  'flying-fish', 'flying-fish-surface-rings', 'foredeck-spray', 'glow', 'island', 'island-depth', 'island-resolve', 'lightning-channel',
+const observerPrograms = ['three-cargo-depth', 'port-glow', 'port-paint', 'port-rain', 'port-mist', 'port-town', 'boat', 'bow-sheets', 'breaking-wave-lips', 'bright', 'comp', 'down', 'drifting-sea-ice', 'filtered-rigging',
+  'flying-fish', 'flying-fish-surface-rings', 'foredeck-spray', 'glow', 'island', 'island-depth', 'island-resolve', 'lantern-fog', 'lightning-channel',
   'low-sea-mist', 'ocean', 'ocean-resolve', 'ocean-spectral-detail', 'offshore-air', 'pine-mist-sunlight', 'pts', 'rain',
   'released-crest-droplets', 'ripple-bake', 'sea-mist-depth-resolve', 'sea-surface-film', 'sky', 'sky-reflection', 'sky-upsample', 'up', 'vessel-shadow', 'windblown-sea-spray'];
 

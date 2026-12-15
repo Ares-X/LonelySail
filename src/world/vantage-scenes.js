@@ -8,7 +8,8 @@ import {
    ============================================================ */
 // Coordinates are metres from a chart mark (or the departure point). Courses
 // are compass degrees, clockwise from north; orbit is relative to the hull.
-const capeCourse = { dx:-46, dz:8, hour:14.25, course:94, orbit:22, distance:15 };
+// The cape scenes look at the lighthouse from the bay, south-east of the tower.
+const capeCourse = { site:'lighthouse', dx:192, dz:-140, hour:14.25, course:94, orbit:22, distance:15 };
 const glassLagoon = {
   name:'白沙浅湾', x:DEPARTURE.x-1712, z:DEPARTURE.z+6320, radius:25,
   description:'航标在湾外六米多深的水道。朝南侧白沙滩靠近，俯看可见帆影落在沙上。'

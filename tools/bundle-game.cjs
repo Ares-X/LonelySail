@@ -10,7 +10,7 @@ const storyContent = require('./story-content.cjs');
 // The bundle is built from a copy of the sources in which the WGSL modules are minified and, for an entry that draws
 // only some of the shader programs (the website observer), limited to those: esbuild's synchronous API takes no plugins
 // to do that on the way in. The copy sits inside the repository so package imports resolve as usual.
-module.exports = function bundleGame(root, {diagnostics = false, entry, programs} = {}) {
+module.exports = function bundleGame(root, {diagnostics = false, entry, programs, rehearsal} = {}) {
   const license = fs.readFileSync(path.resolve(path.dirname(require.resolve('three')), '../LICENSE'), 'utf8');
   const inkLicense = fs.readFileSync(path.resolve(path.dirname(require.resolve('inkjs')), '../LICENSE.md'), 'utf8');
   fs.mkdirSync(path.join(root, 'output'), {recursive:true});
@@ -36,6 +36,7 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
     // naga's GLSL of the same modules, for the WebGL2 backend of the game: shipped beside the bundle, read only where
     // WebGPU is missing. The website observer draws with WebGPU only.
     const glsl = entry ? null : JSON.stringify(translate(path.join(root, 'src/shaders/wgsl'), programs));
+    if (rehearsal) rehearsal(copy, options);
     if (diagnostics) return {...require('./qa-bundle.cjs')(copy, options), glsl};
     const build = buildSync(options);
     const [output] = Object.values(build.metafile.outputs);

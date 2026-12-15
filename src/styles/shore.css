@@ -1,7 +1,8 @@
 #shore-approach{margin:0}
 #shore-controls[hidden],#shore-controls [hidden],#shore-land[hidden],#shore-approach[hidden] {display:none}
 html[data-ashore] #hud > :is(#masthead,#compass,#actions,#deck-tools,#instruments,#sail-trim,#helm),
-html[data-ashore] #sail-orders > :not(#toast) {display:none}
+html[data-ashore] #sail-orders > :not(#toast),
+html[data-ashore] #fish-lesson-start {display:none}
 #shore-controls {
   position:absolute;inset:0;pointer-events:none;font:14px/1.4 var(--sans);
   --camp-edge:max(15px,env(safe-area-inset-left));--camp-rim:max(15px,env(safe-area-inset-right));
@@ -30,7 +31,7 @@ html[data-ashore] #sail-orders > :not(#toast) {display:none}
   display:grid;gap:5px;max-width:min(395px,calc(100vw - 155px));
 }
 #camp-actions > div {display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:4px}
-#camp-actions #camp-cook-status {
+#camp-actions :is(#camp-cook-status,#camp-fire-status) {
   flex:1 0 100%;max-width:100%;text-align:right;color:#fff6e7;font-size:12px;line-height:1.5;
   text-shadow:0 1px 3px #001018,0 0 4px #001018
 }

@@ -1,5 +1,5 @@
 import { Globe, tabletSite } from './geography.js';
-import { fleetHalfBeam } from '../vessels/hull-geometry.js';
+import { hullData } from '../vessels/hull-data.js';
 
 // Convex side projection of the east toe above y = 0.12 m.
 // Metres relative to the charted site, measured from the common [20.3, 4.1]
@@ -27,7 +27,7 @@ export function dagonFootContact(wx,wz,sinH,cosH,ship) {
   // The stem projects beyond the waterplane and the planking stands outside it.
   const half=ship.length*.5;
   const stations=[half*1.035,half*.99,half*.94,half*.86,half*.65,0,-half*.65,-half];
-  const widthAt=long=>long>half ? 0 : ship.hullOffset+fleetHalfBeam(ship,long)+ship.beam*.025;
+  const widthAt=long=>long>half ? 0 : ship.hullOffset+hullData(ship).halfBeam(long)+ship.beam*.025;
   const side=sign=>stations.flatMap(long=>{
     const width=widthAt(long);
     if(sign<0 && width===0)return [];

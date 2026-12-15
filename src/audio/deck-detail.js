@@ -2,7 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { M4, clamp, lerp, mix3, mulberry32, smooth } from '../core/math.js';
 import { junkDeckWashSpan } from '../shaders/vessels.js';
 import { junkShelter } from '../vessels/junk-geometry.js';
-import { fleetDeck } from '../vessels/hull-geometry.js';
+import { hullData } from '../vessels/hull-data.js';
 import { DeckWash } from '../vessels/deck-wash.js';
 import { Snd } from './soundscape.js';
 import { vessel } from '../render/scene-resources.js';
@@ -77,15 +77,15 @@ const DeckFoley = {
   },
 
   betweenStations(from, to) {
-    const foot = station => vessel.deckStations[station]?.foot ??
-      [vessel.eye[0], fleetDeck(Boat.ship, vessel.eye[2]), vessel.eye[2]];
+    const eye = vessel.attach.eye.at;
+    const foot = station => vessel.attach[`crew.${station}.feet`]?.at ?? [eye[0], hullData(Boat.ship).walkable(eye[0], eye[2]), eye[2]];
     this.cross(foot(from), foot(to));
   },
 
   doorway(entering) {
     const z = junkShelter.doorway[2];
-    const outside = [0, fleetDeck(Boat.ship, z), z];
-    const inside = [junkShelter.eye[0], fleetDeck(Boat.ship, junkShelter.eye[2]), junkShelter.eye[2]+.34];
+    const outside = [0, hullData(Boat.ship).deck(z), z];
+    const inside = [junkShelter.eye[0], hullData(Boat.ship).deck(junkShelter.eye[2]), junkShelter.eye[2]+.34];
     this.cross(entering ? outside : inside, entering ? inside : outside, true);
   }
 };

@@ -12,7 +12,7 @@ const {execFileSync} = require('node:child_process');
 const {createHash} = require('node:crypto');
 const {tryGpuLock} = require('../gpu-lock.cjs');
 const {summarize} = require('../performance-baseline.cjs');
-const {captureSeed, scenarios, seedGame, installFrameCapture, startFrameCapture, finishFrameCapture} = require('../performance-scenes.cjs');
+const {captureSeed, scenarios, seedGame, installFrameCapture, startFrameCapture, finishFrameCapture, applyFixedQuality} = require('../performance-scenes.cjs');
 const runs = require('./runs.cjs');
 // What a browser cannot tell us (model, memory): the lab's known devices, by device name.
 const hardware = require('./devices.json');
@@ -20,7 +20,8 @@ const hardware = require('./devices.json');
 const root = path.resolve(__dirname, '../..');
 // LAB_GAME_ROOT serves another checkout's QA build (an open PR's worktree, a baseline) with this checkout's lab.
 const gameRoot = path.resolve(process.env.LAB_GAME_ROOT || root);
-const {qaGamePath} = require(path.join(gameRoot, 'tools/qa-build.cjs'));
+// Only the hub operator can configure a baseline checkout. Requests select it by commit, never by path.
+const baseRoot = process.env.LAB_BASE_ROOT && path.resolve(process.env.LAB_BASE_ROOT);
 const out = path.join(root, 'output', 'test-lab');
 const port = +(process.env.LAB_PORT || 38810);
 const lanIp = process.env.LAB_HOST || Object.values(os.networkInterfaces()).flat()
@@ -41,23 +42,40 @@ function certificate() {
 
 // The scenes a page can set up on its own (no keyboard or Playwright steps).
 const supported = name => scenarios[name] && (!scenarios[name].action || scenarios[name].action === 'night') && !scenarios[name].pine;
-const runnerSource = [seedGame, installFrameCapture, startFrameCapture, finishFrameCapture].map(String).join('\n')
+const runnerSource = [seedGame, installFrameCapture, startFrameCapture, finishFrameCapture, applyFixedQuality].map(String).join('\n')
   + '\n' + fs.readFileSync(path.join(__dirname, 'game-runner.js'), 'utf8');
 
-let game = null;
-// Rebuild the QA game when the worktree changed (qaGamePath caches), and record what the run measured.
-function currentBuild() {
-  const file = qaGamePath(), stat = fs.statSync(file);
-  if (game?.mtimeMs !== stat.mtimeMs) {
+const games = new Map();
+// Rebuild the QA game when its checkout changes (qaGamePath caches), and record the bytes the run will serve.
+function currentBuild(checkout = gameRoot, expected) {
+  const git = (...args) => execFileSync('git', args, {cwd:checkout, encoding:'utf8'}).trim();
+  const head = git('rev-parse', 'HEAD'), dirty = !!git('status', '--porcelain');
+  if (expected && (dirty || !head.startsWith(expected)))
+    throw Error('compare baseline must be a clean LAB_BASE_ROOT checkout at ' + expected);
+  const {qaGamePath} = require(path.join(checkout, 'tools/qa-build.cjs'));
+  const file = qaGamePath(), {dev, ino, size, mtimeNs} = fs.statSync(file, {bigint:true});
+  const stamp = [dev, ino, size, mtimeNs].join(':');
+  let game = games.get(checkout);
+  if (game?.stamp !== stamp) {
     const bytes = fs.readFileSync(file);
-    const html = bytes.toString('utf8').replace(/<head[^>]*>/, m => `${m}<script>${runnerSource}</script>`);
-    game = {mtimeMs:stat.mtimeMs, html:Buffer.from(html), sha256:createHash('sha256').update(bytes).digest('hex')};
+    const html = Buffer.from(bytes.toString('utf8').replace(/<head[^>]*>/, m => `${m}<script>${runnerSource}</script>`));
+    const hash = data => createHash('sha256').update(data).digest('hex');
+    game = {stamp, html, sha256:hash(bytes), servedSha256:hash(html)};
+    games.set(checkout, game);
   }
-  const git = (...args) => execFileSync('git', args, {cwd:gameRoot, encoding:'utf8'}).trim();
-  return {checkout:gameRoot, head:git('rev-parse', 'HEAD'), branch:git('rev-parse', '--abbrev-ref', 'HEAD'), dirty:!!git('status', '--porcelain'), gameSha256:game.sha256};
+  return {html:game.html, build:{checkout, head, branch:git('rev-parse', '--abbrev-ref', 'HEAD'), dirty,
+    gameSha256:game.sha256, servedGameSha256:game.servedSha256}};
 }
 
+function runHashes(run) {
+  return new Set([run.build.servedGameSha256, ...run.passes.map(pass => (pass.build ?? run.build).servedGameSha256)]);
+}
+
+// The exact response (including the runner) is shared by live runs using the same bytes.
+const snapshots = new Map();
 const all = [], seen = new Map(), agents = new Map(), locks = new Map();
+// Machines whose lab browsers the Windows worker loop restarts at its next poll (worker.ps1).
+const restarts = new Set();
 
 function save(run) {
   const dir = path.join(out, run.id), file = path.join(dir, 'result.json');
@@ -65,13 +83,17 @@ function save(run) {
   const view = {...run, complete:runs.complete(run), passes:run.passes.map(({deadline, ...p}) => ({...p, ...p.result && {result:p.result}}))};
   fs.writeFileSync(file + '.tmp', JSON.stringify(view, null, 2) + '\n');
   fs.renameSync(file + '.tmp', file);
+  if (view.complete) {
+    const active = new Set(all.filter(other => !runs.complete(other)).flatMap(other => [...runHashes(other)]));
+    for (const hash of runHashes(run)) if (!active.has(hash)) snapshots.delete(hash);
+  }
 }
 function release(pass) { locks.get(pass)?.release(); locks.delete(pass); }
 
 // What a measured pass means: the shared baseline summary plus what this device actually ran.
 function judge(pass, report, agent) {
   const base = {device:pass.device, hardware:hardware[pass.device] ?? null, userAgent:report.environment?.userAgent ?? agent?.userAgent, environment:report.environment,
-    graphics:report.graphics, boot:report.boot, errors:report.errors ?? [], errorText:report.errorText ?? report.capture?.errorText ?? null, shaders:report.shaders ?? undefined, losses:report.losses ?? [], stalls:report.stalls ?? []};
+    graphics:report.graphics, boot:report.boot, errors:report.errors ?? [], errorText:report.errorText ?? report.capture?.errorText ?? null, shaders:report.shaders ?? undefined, frames:report.frames ?? undefined, losses:report.losses ?? [], stalls:report.stalls ?? []};
   if (report.status !== 'measured') return {status:report.status, result:{...base, step:report.step, error:report.error ?? null, target:report.target ?? null}};
   const {capture} = report, summary = summarize(capture.frames, capture.gpu, capture.wall), warnings = [];
   const actual = report.graphics?.actual;
@@ -83,7 +105,9 @@ function judge(pass, report, agent) {
   if (base.stalls.length) warnings.push('simulation stalled: ' + base.stalls.map(x => `simT ${x.simT.toFixed(2)} halted=${x.halted} boot=${x.boot}`).join('; '));
   const runtimeError = !!(base.losses.length || summary.faultedFrames || capture.deviceLost || capture.halted || capture.errorText || base.errors.length);
   if (runtimeError) warnings.push('runtime error or device loss during capture');
-  const status = actual !== pass.backend ? 'blocked' : runtimeError || insufficient || capture.hidden ? 'fail' : 'pass';
+  const mismatch = runs.renderMismatch(pass.render, report.render, capture.frames);
+  warnings.push(...mismatch);
+  const status = actual !== pass.backend ? 'blocked' : runtimeError || insufficient || capture.hidden ? 'fail' : mismatch.length ? 'blocked' : 'pass';
   return {status, result:{...base, render:report.render, summary, warnings, initial:capture.initial, final:capture.final, deviceLost:capture.deviceLost}};
 }
 
@@ -110,10 +134,22 @@ function devices() {
 // LAB_ON_CONNECT=off turns the arrival check off.
 const onConnect = process.env.LAB_ON_CONNECT === 'off' ? null : {scenarios:['calm', 'storm'], backends:['webgpu', 'webgl2'], seconds:20};
 
-function queue(devices, {scenarios:names, backends, seconds, query, repeat}) {
+function queue(devices, {scenarios:names, backends, seconds, query, repeat, quality, resolution}, baseline) {
   const now = Date.now(), id = new Date(now).toISOString().replace(/\D/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
-  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, query, repeat, build:currentBuild(), now});
-  all.push(run); save(run);
+  const render = runs.fixedRender(quality, resolution), candidate = currentBuild();
+  const run = runs.createRun({id, devices, scenarios:names, backends, seconds, query, repeat, build:candidate.build, render, now});
+  if (baseline) {
+    run.passes[0].variant = 'base';
+    run.passes[0].build = baseline.build;
+    run.passes[1].variant = 'candidate';
+    run.passes[1].build = candidate.build;
+  }
+  save(run);
+  all.push(run);
+  if (!runs.complete(run)) {
+    for (const entry of baseline ? [baseline, candidate] : [candidate])
+      snapshots.set(entry.build.servedGameSha256, entry.html);
+  }
   return {id, passes:run.passes.length, devices, result:path.relative(root, path.join(out, id, 'result.json'))};
 }
 
@@ -134,20 +170,37 @@ const routes = {
     const lock = next && tryGpuLock(`test-lab ${next.run.id} ${device}`, machine);
     if (lock) {
       const pass = next.run.passes[next.index], config = scenarios[pass.scenario];
-      // The game is rebuilt when its checkout changes, so record the build each pass actually loads, not the one at queue time.
-      pass.build = currentBuild();
+      pass.build ??= next.run.build;
+      if (pass.variant) pass.machine = machine;
       runs.start(pass, now); locks.set(pass, lock); next.run.dirty = running = true;
       const url = new URL('/game?' + config.query, hubUrl);
-      for (const [k, v] of Object.entries({seed:captureSeed, lab:next.run.id, pass:next.index, seconds:pass.seconds, action:config.action ?? ''})) url.searchParams.set(k, v);
+      for (const [k, v] of Object.entries({seed:captureSeed, seconds:pass.seconds, action:config.action ?? ''})) url.searchParams.set(k, v);
       if (pass.backend === 'webgl2') url.searchParams.set('gpu', 'webgl2');
       for (const [k, v] of new URLSearchParams(pass.query)) url.searchParams.set(k, v);
-      job = {url:url.pathname + url.search, label:`${pass.scenario} · ${pass.backend}${pass.query ? ' · ' + pass.query : ''} · ${pass.seconds}s`};
+      // These parameters are owned by the validated run settings.
+      url.searchParams.delete('labQuality');
+      url.searchParams.delete('labResolution');
+      if (pass.render) {
+        url.searchParams.set('labQuality', pass.render.scale);
+        if (pass.render.size) url.searchParams.set('labResolution', pass.render.size.join('x'));
+      }
+      url.searchParams.set('lab', next.run.id); url.searchParams.set('pass', next.index);
+      job = {url:url.pathname + url.search, size:pass.render?.size, label:`${pass.scenario} · ${pass.backend}${pass.query ? ' · ' + pass.query : ''} · ${pass.seconds}s`};
     }
     return {job, running};
   },
   'POST /lab/report': async request => {
     const report = await body(request), run = all.find(r => r.id === report.run), pass = run?.passes[report.pass];
     if (!pass) return {ok:false};
+    // labframes (game-runner.js): the JPEGs go beside result.json, their names into it.
+    if (report.frames) {
+      fs.mkdirSync(path.join(out, run.id), {recursive:true});
+      report.frames = report.frames.map(({jpeg, ...frame}, i) => {
+        const file = `pass${report.pass}-${String(i).padStart(2, '0')}-${frame.label}-${frame.atMs}ms.jpg`;
+        fs.writeFileSync(path.join(out, run.id, file), Buffer.from(jpeg.split(',')[1], 'base64'));
+        return {...frame, file};
+      });
+    }
     const {status, result} = judge(pass, report, agents.get(pass.device));
     if (runs.settle(pass, status, result, Date.now())) { release(pass); run.dirty = true; }
     return {ok:true};
@@ -160,7 +213,25 @@ const routes = {
     if (!wanted.length) throw Error('no device is connected: open ' + hubUrl + '/lab on one');
     return queue(wanted, o);
   },
-  'GET /lab/devices': async () => devices()
+  'POST /lab/compare': async request => {
+    const {device, base, candidate, scenario, backend, seconds, query} = await body(request);
+    if (typeof base !== 'string' || !/^[\da-f]{7,40}$/i.test(base) || candidate !== 'worktree')
+      throw Error('compare requires a base commit SHA and candidate worktree');
+    if (!baseRoot || baseRoot === gameRoot) throw Error('configure a separate LAB_BASE_ROOT checkout on this hub');
+    if (!devices().some(entry => entry.device === device && entry.online)) throw Error('compare requires one online device');
+    if (!supported(scenario) || !['webgpu', 'webgl2'].includes(backend) || !Number.isFinite(seconds) || seconds <= 0 || typeof query !== 'string')
+      throw Error('compare requires one supported scenario, one backend and a positive duration');
+    const baseline = currentBuild(baseRoot, base.toLowerCase());
+    return queue([device], {scenarios:[scenario], backends:[backend], seconds, query, repeat:2}, baseline);
+  },
+  'GET /lab/devices': async () => devices(),
+  'POST /lab/restart': async request => {
+    const {machine} = await body(request);
+    if (![...agents.values()].some(agent => agent.machine === machine)) throw Error('no device has connected from machine ' + machine);
+    restarts.add(machine);
+    console.log(`${machine}: lab browsers restart at the worker's next poll`);
+    return {ok:true, machine};
+  }
 };
 
 function serve() {
@@ -176,9 +247,22 @@ function serve() {
       if (run && match[2] && request.method === 'POST') { runs.cancel(run, Date.now()).forEach(release); save(run); return send(200, 'application/json', '{"ok":true}'); }
       if (run) return send(200, 'application/json', JSON.stringify({...run, complete:runs.complete(run)}));
       if (url.pathname === '/lab' || url.pathname === '/') return send(200, 'text/html; charset=utf-8', lab);
-      if (url.pathname === '/game') { currentBuild(); return send(200, 'text/html; charset=utf-8', game.html); }
+      if (url.pathname === '/game') {
+        const id = url.searchParams.get('lab');
+        if (id !== null) {
+          const queued = all.find(r => r.id === id);
+          if (!queued) return send(404, 'text/plain', 'test lab run not found');
+          if (runs.complete(queued)) return send(410, 'text/plain', 'test lab run finished');
+          const index = url.searchParams.get('pass'), pass = queued.passes[index];
+          if (queued.passes[0]?.variant && !pass) return send(404, 'text/plain', 'test lab pass not found');
+          return send(200, 'text/html; charset=utf-8', snapshots.get((pass?.build ?? queued.build).servedGameSha256));
+        }
+        return send(200, 'text/html; charset=utf-8', currentBuild().html);
+      }
       if (url.pathname === '/lab/cert.crt') return send(200, 'application/x-x509-ca-cert', fs.readFileSync(certPath));
-      if (url.pathname === '/lab/windows.ps1') return send(200, 'text/plain; charset=utf-8', fs.readFileSync(path.join(__dirname, 'windows.ps1'), 'utf8').replaceAll('__HUB__', hubUrl));
+      if (url.pathname === '/lab/windows.ps1' || url.pathname === '/lab/worker.ps1')
+        return send(200, 'text/plain; charset=utf-8', fs.readFileSync(path.join(__dirname, url.pathname.slice(5)), 'utf8').replaceAll('__HUB__', hubUrl));
+      if (url.pathname === '/lab/restart') return send(200, 'text/plain', restarts.delete(url.searchParams.get('machine')) ? 'restart' : 'none');
       // No service worker: every visit loads the build under test.
       send(404, 'text/plain', 'not found');
     } catch (error) { send(400, 'application/json', JSON.stringify({error:error.message})); }

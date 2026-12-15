@@ -1,4 +1,5 @@
 import { DEPARTURE, Globe } from '../world/geography.js';
+import { clamp } from '../core/math.js';
 import { fishingSpecies } from '../fishing/species.js';
 
 // Stored-record rules that the account schema enforces and the owning feature
@@ -57,32 +58,33 @@ export const voyageLogRecord={
 
 export const albumRecord={
   capacity:8,
-  validateArchiveAlbum(journal,version) {
-    if (version===1 && journal?.photos===undefined) return false;
+  validateArchiveAlbum(journal) {
     if (!Array.isArray(journal?.photos) || journal.photos.length>this.capacity) throw Error('备份的图册格式无效。');
     const ids=new Set(), prefix='data:image/jpeg;base64,';
-    let complete=true;
     for (const photo of journal.photos) {
       if (typeof photo?.id!=='string' || !photo.id.trim() || ids.has(photo.id)) throw Error('备份的图册记录编号无效或重复。');
       ids.add(photo.id);
-      if (photo.image==null) {
-        if (version!==1) throw Error('备份缺少图册原图。');
-        complete=false; continue;
-      }
+      if (photo.image==null) throw Error('备份缺少图册原图。');
       let jpeg='';
       if (typeof photo.image==='string' && photo.image.startsWith(prefix)) {
         try { jpeg=atob(photo.image.slice(prefix.length)); } catch { /* Not base64: the JPEG check below rejects it. */ }
       }
       if (!jpeg.startsWith('\xff\xd8\xff') || !jpeg.endsWith('\xff\xd9')) throw Error('备份的图册原图不是完整的 JPEG。');
     }
-    return complete;
   }
 };
 
-export const surveyCellSize=300;
+const surveyCellSize=300;
 export const surveyColumns=Globe.width/surveyCellSize, surveyRows=2*Globe.pole/surveyCellSize;
 export const surveyBytes=surveyColumns*surveyRows/8;
+// Saved cell indices run east and south from the chart's upper-left corner.
 export const surveyRecord={
+  column(x) {
+    return Math.floor((Globe.dx(DEPARTURE.x-x)+Globe.width/2)/surveyCellSize);
+  },
+  row(z) {
+    return clamp(Math.floor((DEPARTURE.z+Globe.pole-z)/surveyCellSize),0,surveyRows-1);
+  },
   validName(name) {
     return name===true || (typeof name==='string' && name.length<=24 && name.length>0 &&
       name.trim()===name && !/[\r\n\t]/.test(name));

@@ -26,11 +26,14 @@ import { FogVoyage } from './fog-voyage.js';
 import { MailboatRenderer } from '../render/passes/mailboat.js';
 import { StoryEvents } from '../story/events.js';
 
+// The cape run turns in the bay off the keeper's berth, on the home side.
+const capeBerth=HARBOURS.find(port=>port.id==='cape');
+const fromCape=(x,z)=>[capeBerth.x-DEPARTURE.x+x,capeBerth.z-DEPARTURE.z+z];
 const MailRelay = {
   ...mailRelayBook,
   lines:{
-    sound:{name:'岬南班',start:[-153,-35],end:[-337,-76],turn:24,speed:1.65,pay:48,
-      stops:['近灯折返点','西滩折返点'],letters:[
+    sound:{name:'岬南班',start:fromCape(294,-91),end:fromCape(110,-50),turn:24,speed:1.65,pay:48,
+      stops:['西滩折返点','近灯折返点'],letters:[
         ['cape','栈桥木匠','帆骨纸样','木匠把纸样压在船板上，用炭笔圈住要削薄的一截。'],
         ['home','禾婆婆','灯岬家书','禾婆婆把信念给饭馆的人听，末尾的两行留到回家再读。']]},
     mirror:{name:'镜海班',start:[-1550,805],end:[-1920,1010],turn:39,speed:2.05,pay:145,

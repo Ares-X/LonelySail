@@ -18,7 +18,7 @@ const read = name => fs.readFileSync(path.join(root, 'website', name), 'utf8');
 const official = 'https://wiki.lonelysail.app/';
 const game = 'https://lonelysail.app/';
 const images = {
-  '':passages[0].poster, guide:'assets/discover/glass-lagoon.webp',
+  '':passages[0].poster, guide:'assets/discover/glass-lagoon.webp', lore:'assets/discover/moon-arch.webp',
   journal:'assets/ui/port-office.webp', changelog:'assets/discover/moon-arch.webp',
   roadmap:'assets/discover/aurora-sailing.webp', ost:'assets/discover/moon-arch.webp'
 };

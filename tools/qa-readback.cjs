@@ -42,4 +42,49 @@ async function installBufferRecording(page) {
   await page.addInitScript(bufferRecorder);
 }
 
-module.exports = {installBufferRecording, installReadback};
+// Read the live tackle uniforms immediately before each draw, after the
+// selected eye, actual mesh and leader endpoint have been supplied.
+function sampleFishSubmissions() {
+  const {PR, S, observeGpu, observer, render} = window.sailQA;
+  const time = S.simT, previousSink = observer.sink;
+  const u = PR.tackle.u, kind = Object.getOwnPropertyDescriptor(u, 'uKind');
+  const read = name => {
+    const {block, at, layout} = (name === 'uKind' ? kind.value : u[name])[0];
+    return Array.from({length:(layout.columns ?? 1) * layout.count}, (_, i) =>
+      block.f32[at + (layout.columns ? Math.floor(i / layout.count) * (layout.stride >> 2) + i % layout.count : i)]);
+  };
+  const fish = [], lines = [];
+  let tackleDraw = false;
+  Object.defineProperty(u, 'uKind', {configurable:true, enumerable:kind.enumerable, get() {
+    tackleDraw = true;
+    return kind.value;
+  }});
+  try {
+    observeGpu({pass(){}, texture(){}, draw(count,instances=1) {
+      if (!tackleDraw) return;
+      tackleDraw = false;
+      const mirror = read('uMirror')[0] === 1;
+      const type = read('uKind')[0];
+      if (type === 1 && !read('uSchoolBatch')[0]) {
+        fish.push({mirror,count,model:read('uModel'),pose:read('uPose')});
+      } else if (type === 3) {
+        const {block,at}=u.uShoal[0], bends=read('uPose')[3];
+        if(instances!==bends+1)throw Error('Missing leader spans');
+        let start=read('uLineA');
+        for(let i=0;i<instances;i++){
+          const end=i===bends ? read('uLineB') : Array.from(block.f32.subarray(at+i*4,at+i*4+3));
+          lines.push({mirror,start,end});
+          start=end;
+        }
+      }
+    }});
+    render();
+    if (S.simT !== time) throw Error('Fishing simulation advanced during draw');
+    return {fish,lines};
+  } finally {
+    observeGpu(previousSink);
+    Object.defineProperty(u, 'uKind', kind);
+  }
+}
+
+module.exports = {installBufferRecording, installReadback, sampleFishSubmissions};

@@ -1,6 +1,17 @@
 // The props the harbour scene still takes from three: the camp's furniture and stone fire pit, the berth's cargo and the sea turtle.
 // three keeps the scene graph, the glTF loader, the animation and the matrices; src/render/props.js draws them. The game owns the
 // textures, uniform values and passes.
+import {norm3,mix3} from '../../core/math.js';
+import {weather} from './port/grade.js';
+import {shores} from '../../world/port-shores.js';
+import {Globe,chartedLandmarks,chartedWorldLand} from '../../world/geography.js';
+import {Waves} from '../../world/waves.js';
+import {Weather} from '../../world/weather.js';
+import {S} from '../../voyage/state.js';
+import {storageScale} from '../context.js';
+import {disposeVoyageObject} from './gltf-resource.js';
+import {quayContact} from './port/contact.js';
+import {buildTown} from './shore-town.js';
 import {Matrix4,PerspectiveCamera,Scene} from 'three';
 import {drawProps,drawPropShadows} from '../props.js';
 import {campScene} from './camp.js';
@@ -9,6 +20,7 @@ import {createVoyageSkyRig,updateVoyageSky,voyageSky} from './scene-material.js'
 import {seaTurtleScene} from './sea-turtle.js';
 export {disposeVoyageObject,loadVoyageGLTF,loadVoyageSolid} from './asset-gltf.js';
 
+const rainDirection=norm3(weather.rain.dir);
 export function createHarbourProps() {
   const scene=new Scene(), camera=new PerspectiveCamera();
   const waterReflection=new Matrix4().makeScale(1,-1,1), mirrorLens=new Matrix4();
@@ -16,8 +28,104 @@ export function createHarbourProps() {
   camera.matrixWorldAutoUpdate=false;
   scene.name='Harbour';
   const skyRig=createVoyageSkyRig(scene), camp=campScene(scene), cargo=harbourCargoScene(scene), turtle=seaTurtleScene(scene);
+  // Port positions use the same rebased coordinates in both views. Retain
+  // only the current detail level, with a dead band for a boat in swell.
+  const towns=Object.values(shores).map(plan=>({plan}));
+  let visited=null;
+  function refine(town) {
+    const job=town.pending=buildTown(town.plan,{},true);
+    function advance() {
+      if(town.pending!==job)return;
+      const step=job.next();
+      if(!step.done) {
+        if(window.requestIdleCallback)window.requestIdleCallback(advance,{timeout:40});
+        else setTimeout(advance,8);
+        return;
+      }
+      town.pending=null;
+      town.ready=step.value;
+      const look=town.ready.userData.look;
+      if(look.crew) {
+        const contact=quayContact();
+        contact.bake(town.ready,24,2.10,-59);
+        look.contact=contact.texture;
+        town.ready.children[0].material.aoMap=look.contact;
+      }
+    }
+    setTimeout(advance,0);
+  }
+  function prepareTowns({pos:eye,shoreTime},sky,mirrored) {
+    visited=null;
+    let visible=false;
+    for (const town of towns) {
+      const {plan}=town;
+      const x=Globe.dx(plan.origin.x-Waves.originX),z=plan.origin.z-Waves.originZ;
+      const distance=Math.hypot(x-eye[0],z-eye[2]);
+      const near=distance<(town.detail || town.pending || town.ready ? 390:335);
+      if(!near) {
+        town.pending=null;
+        if(town.ready)disposeVoyageObject(town.ready);
+        town.ready=null;
+      }
+      if(town.group && (distance>2600 || town.ready || (!near && town.detail))) {
+        town.group.removeFromParent();
+        disposeVoyageObject(town.group);
+        town.group=null;
+      }
+      if(distance>2600)continue;
+      if(!town.group) {
+        town.detail=!!town.ready;
+        town.group=town.ready || buildTown(plan,{},false).next().value;
+        town.ready=null;
+        scene.add(town.group);
+      }
+      if(near && !town.detail && !town.pending)refine(town);
+      town.group.position.set(x,0,z);
+      const look=town.group.userData.look;
+      if(shoreTime!==null && distance<250) {
+        visited=look;
+        look.island??=plan.tower?chartedLandmarks.find(i=>i.kind==='lighthouse'):chartedWorldLand.find(i=>i.kind==='setsail');
+        look.eye=[eye[0]-x,eye[1],eye[2]-z];
+      }
+      if(look.streetLights) {
+        look.lights=look.streetLights;
+        if(visited===look) {
+          if(eye[1]>24)look.lights=look.ridgeLights;
+          else if(Math.hypot(look.eye[0]-look.workLamp[0],look.eye[2]-look.workLamp[2])<12)look.lights=look.workLights;
+        }
+      }
+      look.time=shoreTime??S.simT;
+      if(mirrored)look.reflection=null;
+      if(look.time!==look.lastPose) {
+        look.crew?.update(look.time);
+        look.lastPose=look.time;
+      }
+      look.night=sky.night;
+      look.storage=storageScale[0];
+      look.wet=Math.min(1,Weather.cur.rain*1.24);
+      // Quayside lamps also burn under a dark rain deck before sunset.
+      // This only affects shore emitters, never the navigation lights or clock.
+      look.lamp=look.night+(1-look.night)*look.wet*.78;
+      look.moonDir=norm3(mix3(sky.moonDir,rainDirection,look.night*look.wet));
+      look.keyDir=sky.sunDir[1]>0?sky.sunDir:look.moonDir;
+      look.fog=Weather.cur.fog;
+      look.fogColor=sky.fogCol;
+      visible=true;
+    }
+    return visible;
+  }
   return {
     camp, cargo, turtle,
+    get shore() {return visited;},
+    drawDeck(source) {
+      const flip=new Matrix4().makeScale(1,-1,1).setPosition(0,2*visited.deckY,0);
+      camera.matrixWorldInverse.fromArray(source.view).multiply(flip);
+      camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
+      camera.projectionMatrix.fromArray(source.proj);
+      visited.reflecting=true;
+      drawProps(scene,camera,voyageSky,visited);
+      visited.reflecting=false;
+    },
     // How many models stand in the works' shadow layer; a change asks for a fresh cast.
     get cargoCasters() {return cargo.casting;},
     // The cargo on the berth casts into the works' shadow layer: depth only, through the fitted light.
@@ -31,11 +139,13 @@ export function createHarbourProps() {
     // skyProbe: the prefiltered sky the voyage draws each frame, [texture, storage scale, Sky].
     draw({campFrame, cargoFrame, turtleFrame, camera:source, mirrored, projectionScale, skyProbe}) {
       const hasCamp=camp.prepare(campFrame), hasCargo=cargo.prepare(cargoFrame), hasTurtle=turtle.prepare(turtleFrame,mirrored);
-      if (!hasCamp && !hasCargo && !hasTurtle) return false;
-      updateVoyageSky(...skyProbe());
+      const probe=skyProbe();
+      if (!prepareTowns(source,probe[2],mirrored) && !hasCamp && !hasCargo && !hasTurtle) return false;
+      updateVoyageSky(...probe);
       if (hasCamp) skyRig.update(campFrame.sky,campFrame.sample.weather.flash);
       else if (hasCargo) skyRig.update(cargoFrame.sky,cargoFrame.flash);
-      else skyRig.update(turtleFrame.sky,turtleFrame.flash);
+      else if (hasTurtle) skyRig.update(turtleFrame.sky,turtleFrame.flash);
+      else skyRig.update(probe[2],Weather.cur.flash);
       camera.matrixWorldInverse.fromArray(source.view);
       camera.projectionMatrix.fromArray(source.proj);
       if (mirrored) {

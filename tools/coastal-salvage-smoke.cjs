@@ -48,8 +48,6 @@ async function checkSloopNailChest(browser) {
         sailQA.render();return window.chestPose;
       });
       assert.ok(first.every((v,i)=>Math.abs(v-approach.floating[i])<.0001),'First drawn pose inherits the floating pose');
-      const story=page.locator('#story-dialogue:popover-open #story-skip');
-      if(await story.isVisible()) await story.click();
       const berth=await page.evaluate(()=>{
         for(let i=0;i<58;i++) sailQA.step(1/30);
         sailQA.render();
@@ -134,9 +132,6 @@ async function main() {
       if(!carryMail) await photo('浮球靠舷');
       await page.locator('[data-hook='+approach.side+']').click();
       await page.waitForFunction(()=>sailQA.Ledger.state.salvage.aboard);
-      // The pickup story pauses simulation. Dismiss it before steering home.
-      const pickupStory=page.locator('#story-dialogue:popover-open #story-skip');
-      if(await pickupStory.isVisible()) await pickupStory.click();
       await page.evaluate(()=>['X','A','D'].forEach(k=>window.dispatchEvent(new KeyboardEvent('keyup',{code:'Key'+k,key:k.toLowerCase()}))));
       await page.locator('#port-open').click();
       assert.equal(await action('sell').count(),0);
@@ -200,12 +195,10 @@ async function main() {
     const saved=await page.evaluate(async()=>{
       let rejected=false;try {await sailQA.ShoreSalvage.land(0,'home',false);}catch {rejected=true;}
       return {coins:sailQA.Ledger.state.coins,rack:sailQA.Ledger.state.salvage.returned.home,rejected,
-        legacy:sailQA.AccountSchema.readAccount({coins:120,freight:{completed:0}}).salvage,
         safe:sailQA.ShoreSalvage.waters.every(([x,z])=>[-5,0,5].every(a=>[-5,0,5].every(b=>
           sailQA.Islands.chartDepth(sailQA.DEPARTURE.x+x+a,sailQA.DEPARTURE.z+z+b)<=-4 && !sailQA.harbourContact(sailQA.DEPARTURE.x+x+a,sailQA.DEPARTURE.z+z+b,0,1,3.5,1.2))))};
     });
     assert.equal(saved.coins,120); assert.deepEqual(saved.rack,['keepsake']); assert.ok(saved.rejected && saved.safe);
-    assert.equal(saved.legacy.landed,0);
     await visit(); await page.locator('#port-open').click();
     await action('listen').click(); await page.waitForFunction(()=>sailQA.Ledger.state.salvage.tipped);
     assert.ok(await page.evaluate(()=>sailQA.Ledger.state.salvage.returned.home.includes('keepsake') && sailQA.ShoreSalvage.find(1).kind==='reel' &&

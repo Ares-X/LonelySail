@@ -1,5 +1,5 @@
-import { graphics, webkitEngine } from './context.js';
-import { program as wgslProgram } from './gpu.js';
+import { graphics } from './context.js';
+import { variant, program as wgslProgram } from './gpu.js';
 import { WGSL } from '../shaders/wgsl/index.js';
 
 // A bundle may leave programs out (the website observer ships only the ones its shots draw, tools/game-runtime.cjs). Each
@@ -44,6 +44,7 @@ const PR = {
   // The mist and the fire read the resolved depth as plain values.
   mist: make('low-sea-mist', 'low sea mist', {unfilterable:['uDepth']}),
   mistUp: make('sea-mist-depth-resolve', 'sea mist depth resolve', {unfilterable:['uDepth']}),
+  lanternFog: make('lantern-fog', 'lantern fog', {unfilterable:['uDepth']}),
   campFlame: make('camp-flame-and-smoke', 'camp flame and smoke', {unfilterable:['uDepth']}),
   campFire: make('camp-fire-composite', 'camp fire composite', {unfilterable:['uDepth']}),
   bright: make('bright', 'bright'), down: make('down', 'down'), up: make('up', 'up'),
@@ -54,6 +55,11 @@ const PR = {
   harbour: make('boat', 'harbour'),
   worksShadow: make('vessel-shadow', 'works shadow'),
   // three's physical material, as the props use it: vertex colours, vertex colours and uv, and the mapped stone (src/render/props.js).
+  portGlow: make('port-glow', 'port glow'),
+  portPaint: make('port-paint', 'port paint', {unfilterable:['uDepth'], present:true}),
+  shoreRain: make('port-rain', 'port rain'),
+  shoreMist: make('port-mist', 'port mist', {unfilterable:['uDepth']}),
+  shore: make('port-town', 'port town'),
   propColour: make('three', 'prop colour'),
   propColourUv: make('three-4', 'prop colour uv'),
   propMapped: make('three-5', 'prop mapped'),
@@ -70,11 +76,14 @@ const PR = {
   turtle: make('three-turtle', 'turtle', {unfilterable:['boneTexture']}),
 };
 
-// On iOS WebKit the separate depth and equal-depth colour passes leave clear pixels in the sea (#633).
-// The default main entry shades and clips the hull in a single draw.
-if (graphics.api === 'webgpu' && !webkitEngine) {
-  PR.ocean.fragmentEntry = 'waterColor';
-  PR.oceanDepth = {...PR.ocean, name:'ocean depth', fragmentEntry:'waterDepth', pipelines:new Map()};
+// The sea near the reef temple, with its trench: the same shader and uniforms, compiled after the first frame (#611).
+PR.oceanTemple = PR.ocean.absent ? PR.ocean : variant(PR.ocean, 'ocean temple', {constants:{withTrench:1}});
+// WebGPU shades the sea with an entry that never discards, so fragments behind the land are rejected before the material;
+// the resolve cuts the hull. The depth-only entry goes beneath a smaller sea image (frame.js). The WebGL2 translation has
+// main alone, which also cuts the hull when the sea is drawn straight into an 8-bit scene.
+if (graphics.api === 'webgpu') {
+  PR.ocean.fragmentEntry = PR.oceanTemple.fragmentEntry = 'waterColor';
+  PR.oceanDepth = variant(PR.ocean, 'ocean depth', {fragmentEntry:'waterDepth'});
 }
 
 export { PR };

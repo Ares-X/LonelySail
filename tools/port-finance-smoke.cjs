@@ -5,7 +5,9 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
-const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
+const {installCrestHelm} = require('./crest-helm.cjs');
+const replay=process.argv.includes('--crest');
+const game=pathToFileURL(path.resolve(process.argv.slice(2).find(arg=>arg!=='--crest') || qaGamePath())).href;
 
 async function openOffice(page,tab) {
   if (!await page.locator('#port-office').evaluate(el=>el.open)) await page.locator('#port-open').click();
@@ -13,22 +15,56 @@ async function openOffice(page,tab) {
 }
 async function load(page,scene='') {
   await page.goto(game+'?test'+scene);
+  await page.waitForFunction(()=>window.sailQA);
   await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
 }
-async function deliverMail(page,destination) {
+async function deliverMail(page,destination,watchCrest=false) {
+  await installCrestHelm(page);
   await openOffice(page,'freight');
   const mail=page.locator('[data-office-key=accept-mail]');
   if (!await mail.isVisible()) await page.locator('.freight-counter summary').click();
   await mail.click();
   await page.locator('[data-office-key=pilot]').click();
-  const landed=await page.evaluate(destination=>{
-    for (let t=0;t<180*30;t++) {
+  const trip=await page.evaluate(({destination,watchCrest})=>{
+    const {Boat,S,VoyageSurvival,Weather,DEPARTURE,chartLeg,angWrap}=sailQA;
+    const log={};
+    // Record the actual first helm key following the handover. Do not
+    // replace the pilot, the weather or the answering helm in this replay.
+    if (watchCrest) addEventListener('keydown',e=>{
+      if (log.warning && ['KeyA','KeyD'].includes(e.code)) log.reaction??=S.simT-log.warning.time;
+    });
+    const roadstead=sailQA.byId('southern-approach'), pilot=sailQA.byId('passage-start');
+    for (let t=0;t<sailQA.Freight.mailMinutes*60*30;t++) {
       sailQA.step(1/30,0);
-      if (sailQA.harbourAt()?.id===destination) return true;
+      if (watchCrest) {
+        const w=VoyageSurvival.lookout;
+        if (w?.id==='abyss:470') {
+          const angle=Math.abs(angWrap(w.bearing-Boat.heading))*180/Math.PI;
+          if (!log.warning) {
+            const range=chartLeg(Weather.absX(),Weather.absZ(),DEPARTURE.x,DEPARTURE.z).range;
+            log.warning={time:S.simT,angle,range,speed:Boat.u,seconds:w.seconds,required:w.required};
+          }
+          if (w.impact) log.contact??={time:S.simT,angle,height:w.height,phase:VoyageSurvival.phase};
+        }
+      }
+      if (sailQA.harbourAt()?.id===destination) return {arrived:true,...log};
+      if (crestHelm()) continue;
+      // A called crest hands back the helm (crest-helm.cjs). Across the bay the quay can lie
+      // to windward: when the pilot hands back there, stand out to the southern roadstead,
+      // then mark the quay again.
+      if (!sailQA.PassagePilot.target && !roadstead.hidden) { roadstead.click(); pilot.click(); }
     }
-    return false;
-  },destination);
-  assert.ok(landed,'在急信限时内到达 '+destination);
+    return {...log,phase:VoyageSurvival.phase,reason:VoyageSurvival.reason,time:S.simT,position:[Weather.absX(),Weather.absZ()],speed:Boat.u};
+  },{destination,watchCrest});
+  if (watchCrest) {
+    console.log('灯岬返航 · abyss:470',trip);
+    const {warning,contact,reaction}=trip;
+    assert.ok(warning && warning.range>1250 && warning.range<1500 && warning.angle>70 && warning.angle<120,'原航线的横浪');
+    assert.ok(warning.seconds>=warning.required && warning.required>10,'须留足反应和转向时间');
+    assert.ok(reaction>=2,'接舵前至少等两秒');
+    assert.ok(contact && contact.phase==='aboard' && contact.angle<30,'迎浪通过并留在船上');
+  }
+  assert.ok(trip.arrived,'在急信限时内到达 '+destination+' · '+JSON.stringify(trip));
   await openOffice(page,'freight');
   await page.locator('[data-office-key=deliver]').click();
   await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo===null);
@@ -36,7 +72,7 @@ async function deliverMail(page,destination) {
 async function partnership(browser) {
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
   const page=await context.newPage();
-  await load(page); await openOffice(page,'finance');
+  await load(page,replay?'&seed=2':''); await openOffice(page,'finance');
   await page.locator('.treasury-share summary').click();
   const buy=page.locator('[data-office-key=share-buy-coaster]'), exit=page.locator('[data-office-key=share-exit]');
   assert.ok(await page.locator('[data-office-key=share-buy-fleet]').isDisabled());
@@ -50,7 +86,8 @@ async function partnership(browser) {
   await deliverMail(page,'cape');
   assert.ok(await page.evaluate(p=>sailQA.Treasury.redeem('cape',p.ticket,p.payout,p.dividend).then(()=>false,()=>true),pending),
     '待放弃的分红变化后需要重新确认退伙');
-  for (const dest of ['home','cape','home']) await deliverMail(page,dest);
+  for (const dest of ['home','cape']) await deliverMail(page,dest);
+  await deliverMail(page,'home',replay);
   await openOffice(page,'finance');
   await page.locator('[data-office-key=share-collect]').waitFor();
   assert.deepEqual(await page.evaluate(()=>{
@@ -72,21 +109,14 @@ async function partnership(browser) {
 async function main() {
   const browser=await launchBrowser();
   try {
+    if (replay) return await partnership(browser);
     const context=await browser.newContext({viewport:{width:1100,height:820}});
     const page=await context.newPage(), other=await context.newPage(), errors=[];
     for (const tab of [page,other]) tab.on('pageerror',error=>errors.push(error.message));
     await load(page);
-    // Seed the prior published schema directly in this temporary browser profile.
-    await page.evaluate(async()=>{
-      const legacy=sailQA.AccountSchema.fresh();
-      delete legacy.finance;
-      legacy.coins=73; legacy.freight.completed=3; legacy.fishMarket.bait.worm=17;
-      await new Promise((resolve,reject)=>{
-        const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
-        tx.objectStore('accounts').put(legacy,'captain');
-        tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
-      });
-    });
+    await page.evaluate(()=>sailQA.Ledger.change(draft=>{
+      draft.coins=73; draft.freight.completed=3; draft.finance.turn=3; draft.fishMarket.bait.worm=17;
+    }));
     await load(page); await load(other);
     assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.finance.turn,
       sailQA.Ledger.state.finance.debt,sailQA.Ledger.state.fishMarket.bait.worm,sailQA.Ledger.state.finance.entries.length]),[73,3,0,17,0]);

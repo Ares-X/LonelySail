@@ -12,6 +12,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const {minify} = require('../minify-wgsl.cjs');
+const {readModule, shippedPrograms} = require('../wgsl-sources.cjs');
 
 const dir = path.resolve(__dirname, '../../src/shaders/wgsl');
 const hash = (...parts) => crypto.createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 12);
@@ -94,7 +95,7 @@ function normalise(instructions) {
 }
 
 function checkModule(file, work) {
-  const original = fs.readFileSync(path.join(dir, file), 'utf8');
+  const original = readModule(dir, file);
   const a = normalise(disassemble(original, work)), b = normalise(disassemble(minify(original), work));
   if (JSON.stringify(a.variables) !== JSON.stringify(b.variables)) return 'the module-level variables differ';
   const at = a.items.findIndex((item, i) => item !== b.items[i]);
@@ -106,7 +107,7 @@ function main() {
   const filter = process.argv[2] ?? '', work = fs.mkdtempSync(path.join(os.tmpdir(), 'minify-check-'));
   let failed = 0, checked = 0;
   try {
-    for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.wgsl') && name.includes(filter))) {
+    for (const file of Object.keys(shippedPrograms(dir).modules).filter(name => name.includes(filter))) {
       const problem = checkModule(file, work);
       checked++;
       if (problem) { failed++; console.log(`${file}: ${problem}`); }

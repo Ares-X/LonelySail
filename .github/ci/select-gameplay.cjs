@@ -26,9 +26,14 @@ const shared = ['src/game-entry.js', ...sharedWitnesses.keys(),
 const entry = ['src/page.html', 'src/startup/', 'src/styles/', 'src/views/',
   'tools/web-entry-smoke.cjs', 'tools/web-seo.cjs'];
 const wiki = ['website/', 'tools/build-website.cjs', 'tools/website-locales.cjs',
-  'tools/website-check.cjs', 'tools/website-ost.test.cjs', 'tools/wiki-smoke.cjs'];
-const noBrowser = file => file === 'AGENTS.md' || /^README(?:\.[a-zA-Z-]+)?\.md$/.test(file) ||
-  /^docs\/.+\.md$/.test(file) || /\.test\.(?:cjs|mjs|js)$/.test(file);
+  'tools/website-check.cjs', 'tools/website-ost.test.cjs', 'tools/wiki-smoke.cjs', '.github/workflows/cloudflare-wiki.yml'];
+// Node unit tests that npm run check already runs, by name or as listed in its `node --test` step.
+const nodeTests = new Set(JSON.parse(fs.readFileSync(require.resolve('../../package.json'), 'utf8'))
+  .scripts['check:steps'].split(' && ').at(-1).split(' ').slice(2));
+// These diagnostics ship nowhere; Source checks runs their CPU self-test instead of browser smokes.
+const goldenTools = new Set(['tools/webgpu/compare.cjs', 'tools/webgpu/golden-scenes.cjs']);
+// No build reads Markdown, so documentation and templates never need a browser.
+const noBrowser = file => goldenTools.has(file) || /\.md$/.test(file) || /\.test\.(?:cjs|mjs|js)$/.test(file) || nodeTests.has(file);
 const matches = (file, input) => input.endsWith('/') ? file.startsWith(input) : file === input;
 const scenarios = {
   'local-cache': ['tools/local-cache.cjs', 'tools/local-cache.test.cjs', 'tools/local-cache-smoke.cjs', 'src/startup/web-entry.js', '.github/cloudflare/_headers'],
@@ -38,6 +43,7 @@ const scenarios = {
     'src/startup/frame-loop.js', 'src/voyage/anchorage.js', 'src/navigation/pilotage.js'
   ],
   'chart-share': ['src/navigation/', 'src/views/chart.html', 'src/styles/chart.css'],
+  'upwind-tacking': ['src/navigation/chart.js', 'src/navigation/pilotage.js', 'src/vessels/sailing.js', 'src/vessels/crew-sheets.js'],
   'save-archive': ['src/storage/', 'src/journal/'],
   'fish-take': ['src/fishing/', 'src/wildlife/'],
   'harbour-freight': ['src/harbour/'],
@@ -88,5 +94,7 @@ function select(changed, mode) {
 module.exports = {select, sharedWitnesses};
 if (require.main === module) {
   const changed = fs.readFileSync(0, 'utf8').split('\0').filter(Boolean);
-  process.stdout.write(JSON.stringify({include:select(changed, process.argv[2])}));
+  const mode = process.argv[2];
+  process.stdout.write(JSON.stringify(mode === '--golden-tools'
+    ? changed.some(file => goldenTools.has(file)) : {include:select(changed, mode)}));
 }

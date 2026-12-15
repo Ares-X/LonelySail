@@ -29,11 +29,17 @@ async function openVoyage(browser, {scene, quality, width, height, game = qaGame
 // and each swell field fades in over a second of simulation from the moment its bake ends. The polar and
 // glacier shelf meshes also morph between detail levels at a rate set by the wall-clock time between frames
 // (polarSceneryView), so a held frame is only reproducible once every such view has reached its goal level.
-// Let all of it finish before the steps that both sides must take identically; leaves window.__coastPending.
+// A view left out of the frame (beyond fog or range) keeps its level until it is drawn again, so only the views the
+// latest sailQA.render() drew count. Let all of it finish before the steps that both sides must take identically;
+// leaves window.__coastPending.
 async function finishCoastWork() {
   const deadline = performance.now() + 90000;
+  if (!window.__coastPending) {
+    const render = sailQA.render;
+    sailQA.render = function(...args) { window.__coastDrawnAt = performance.now(); return render.apply(this, args); };
+  }
   const pending = window.__coastPending = () => sailQA.pendingCoastalTiles.size + sailQA.pendingScenery.size + sailQA.pendingGroves.size + sailQA.ShorePropagation.jobs.length +
-    [...sailQA.nearbyScenery.values()].filter(entry => entry.view && entry.view.level !== entry.view.goal).length;
+    [...sailQA.nearbyScenery.values()].filter(({view}) => view && view.level !== view.goal && view.time >= window.__coastDrawnAt).length;
   for (;;) {
     sailQA.render();
     if (!pending()) return;

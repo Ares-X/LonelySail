@@ -1,6 +1,6 @@
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
-import { Boat } from '../vessels/boat-state.js';
+import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { CompassTape } from './compass-tape.js';
 import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } from '../voyage/catalog.js';
@@ -27,7 +27,7 @@ import { Cabin } from '../voyage/cabin.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { Fishing } from '../fishing/angling.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, bearingText, distanceText, noGoAngle } from '../navigation/chart.js';
+import { Chart, bearingText, distanceText } from '../navigation/chart.js';
 
 import { ASSIST_PRESETS, HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
@@ -499,7 +499,7 @@ const UI = {
         const items=[
           ['领航历', s.helm.turn+' 笔交割'+(s.helm.lens?' · 灯塔已亮':'')],
           ['渔火历', '鱼谱 '+s.hearth.species+' 种 · 交菜 '+s.hearth.orders+' 次'],
-          ['博物历', '实拍 '+s.lore.photos+' · 发现 '+s.lore.discoveries+(s.lore.weather?' · 已测候':'')],
+          ['博物历', '图册记录 '+s.lore.photos+' · 发现 '+s.lore.discoveries+(s.lore.weather?' · 已测候':'')],
           ['钱袋与船险', account.coins+' 银币'+(salvageCount?' · 待打捞 '+salvageCount:'')+(wrecks?' · 沉船标 '+wrecks:'')]
         ];
         for (const [label,val] of items) {
@@ -536,9 +536,9 @@ const UI = {
           addPill(policy?'已投保 · 余 '+policy.remaining+'/'+policy.total+' 期':'未投保 · 海难即失船', policy?'insured':'uninsured');
           addPill('总值 '+val.total+' · 捞 '+val.salvageFee,'value');
         } else if (owned && !ship.price) {
-          addPill('免费兜底船','free');
+          addPill('免费备船','free');
         } else if (ship.price>0) {
-          addPill(unlock.unlocked?'优待凭照已解锁':'可商行直购 · 免任务', unlock.unlocked?'voucher':'direct');
+          addPill(unlock.unlocked?'优待凭照已解锁':'可直接购买', unlock.unlocked?'voucher':'direct');
           if (!unlock.unlocked) addPill('优待价 '+unlock.price,'muted');
         }
       }
@@ -573,7 +573,7 @@ const UI = {
         } else {
           const details=document.createElement('details'); details.className='ship-unlock'; details.open=wasOpen;
           const summary=document.createElement('summary');
-          summary.textContent='任务解锁优待价 '+unlock.price+' 银币（省 '+(unlock.directPrice-unlock.price)+'，三线任一即可）';
+          summary.textContent='优待价 '+unlock.price+' 银币（省 '+(unlock.directPrice-unlock.price)+' 银币，满足任一海历条件）';
           const ul=document.createElement('ul'); ul.className='ship-unlock-list'; ul.setAttribute('role','list');
           for (const path of unlock.paths) {
             const li=document.createElement('li'); li.dataset.done=String(path.done);
@@ -590,7 +590,7 @@ const UI = {
         const info=document.createElement('small');
         const quote=Shipyard.insuranceQuote(ship,account);
         info.textContent=policy
-          ? '按船船险余 '+policy.remaining+'/'+policy.total+' 期 · 总费用 '+val.total+'（30% 打捞 '+val.salvageFee+'）'
+          ? '本船保险剩余 '+policy.remaining+'/'+policy.total+' 期 · 总费用 '+val.total+'（30% 打捞 '+val.salvageFee+'）'
           : '未投保 · 总费用 '+val.total+' 银币（投保 4 期需 '+quote.premium+' 银币，沉船可花 '+val.salvageFee+' 打捞）';
         bar.append(info);
         if (!policy || policy.remaining<=1) {
@@ -695,20 +695,22 @@ const UI = {
     guide.hidden=VoyageSurvival.phase!=='aboard' || Fishing.phase!=='off' ||
       TempleView.active || Naturalist.active || CampShore.active || Cabin.active;
     if (guide.hidden) return;
-    const cape=HARBOURS.find(p=>p.id==='cape');
-    const range=Math.hypot(Globe.dx(cape.x-Weather.absX()),cape.z-Weather.absZ());
+    const port=this.rainLeg?.port ?? HARBOURS.find(p=>p.id==='cape');
+    const range=Math.hypot(Globe.dx(port.x-Weather.absX()),port.z-Weather.absZ());
     // One gentle scripted weather transition in this practice only.
-    if (!this.rainEased && range<=85) {
+    if (port.id==='cape' && !this.rainEased && range<=85) {
       this.rainEased=true;
       Weather.setOverride(OVR.findIndex(p=>p.name==='小雨'));
       byId('weather-mode').value=String(Weather.ovr);
     }
-    const cue=rainCue({range,inPort:harbourAt()?.id===cape.id,
+    const cue=rainCue({range,inPort:harbourAt()?.id===port.id,
       speed:Math.hypot(Boat.u,Boat.v),area:Boat.area,roll:Boat.roll,
       heading:Boat.heading,windSeaAngle:Waves.windAng,
-      danger:VoyageSurvival.danger>0 || !!VoyageSurvival.lookout,arrived:this.rainArrived});
+      danger:VoyageSurvival.danger>0 || !!VoyageSurvival.lookout});
+    // Keep the trial completion flag, but don't offer landing after sailing away.
+    byId('rain-land').hidden=cue!=='arrived';
     if (cue==='arrived') this.rainArrived=true;
-    setReadout(byId('rain-guide-words'),rainWords[cue]);
+    setReadout(byId('rain-guide-words'),this.rainLeg?.words[cue] ?? rainWords[cue]);
   },
   update(dt, W) {
     if (toastClock.left > 0) { toastClock.left -= dt; if (toastClock.left <= 0) byId('toast').style.opacity = 0; }
