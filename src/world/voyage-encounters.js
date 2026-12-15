@@ -8,8 +8,9 @@ import { Weather, ihash } from './weather.js';
 import { Islands } from './coastlines.js';
 import { Whales } from '../wildlife/whales.js';
 import { DriftLantern } from './drift-lantern.js';
+import { seaEncounterText } from './sea-encounter-text.js';
 import { S, underway } from '../voyage/state.js';
-import { UI, Snd } from '../voyage/aboard.js';
+import { FreeSeaEncounters, UI, Snd } from '../voyage/aboard.js';
 
 /* Encounters use the voyage clock, independently of renderer cadence. */
 const VoyageEncounters = {
@@ -20,10 +21,10 @@ const VoyageEncounters = {
   short:{chance:.16, quiet:220},
   long:{chance:.075, quiet:430},
   active:null, lastWindow:-1, eligibleAt:75,
-  // Read on demand: the lantern may still be initializing when this module is.
-  get names() { return {'passing-whale':'远洋过鲸',[DriftLantern.id]:DriftLantern.name}; },
+  names:Object.fromEntries(Object.entries(seaEncounterText).map(([id,text])=>[id,text.name])),
   pace() { return S.dist<1800 ? this.short : this.long; },
-  update(W) {
+  update(W,travelDt) {
+    if (FreeSeaEncounters.enabled) { this.active=FreeSeaEncounters.update(W,travelDt); return; }
     if (!underway || document.hidden || Activity.temple || Activity.trial==='sailing') return;
     const time=S.simT, event=this.active;
     if (event?.id===DriftLantern.id) {
@@ -92,6 +93,7 @@ const VoyageEncounters = {
   },
   cue() {
     const event=this.active;
+    if (FreeSeaEncounters.enabled) { FreeSeaEncounters.cue(event); return; }
     if (!event || event.cued) return;
     event.cued=true;
     if (event.id===DriftLantern.id) {
@@ -106,6 +108,7 @@ const VoyageEncounters = {
   },
   cameraClue() {
     const event=this.active;
+    if (FreeSeaEncounters.enabled) return FreeSeaEncounters.clue(event);
     if (!event) return '';
     const from=this.bearing(event);
     if (event.id===DriftLantern.id) return from+'面有漂灯，靠近后可以记下这件旧物。';
@@ -115,7 +118,11 @@ const VoyageEncounters = {
     const event=this.active;
     return event?.whale===whale && this.range(event)<175 ? event.id : null;
   },
+  sightingObject(subject) {
+    return FreeSeaEncounters.enabled?FreeSeaEncounters.encounterFor(this.active,subject):null;
+  },
   end() {
+    if (FreeSeaEncounters.enabled) { FreeSeaEncounters.end(); this.active=null; return; }
     const whale=this.active?.whale;
     if (whale) {
       const at=Whales.list.indexOf(whale);

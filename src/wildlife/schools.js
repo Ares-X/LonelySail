@@ -190,6 +190,12 @@ const Schools = {
     }
     return {...s,source,x:angling?x:x-ox,z:angling?z:z-oz,heading:source.heading,vx,vz,scatter:{...track,age}};
   },
+  roamingProfile(x,z,random) {
+    const gx=x+Waves.originX,gz=z+Waves.originZ;
+    const ground=fishingGroundAt({x:gx,z:gz}).id;
+    const profile=schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),random()<.43);
+    return {...profile,course:profile.heading,schoolId:FishingEcology.roamingId(gx,gz)};
+  },
   update(dt, W) {
     this.timer -= dt;
     const day = Sky.sunDir[1] > 0.02;
@@ -202,11 +208,7 @@ const Schools = {
         const sc = { x: Boat.x + dir[0] * d, z: Boat.z + dir[1] * d, R: 9 + voyageRandom() * 14,
           cruise:.28+.35*voyageRandom(), weave:.18+.27*voyageRandom(), vx:0, vz:0, life:140+voyageRandom()*120, t:0, k:0 };
         if (Islands.heightAt(sc.x,sc.z)<-.38) {
-          const gx=sc.x+Waves.originX,gz=sc.z+Waves.originZ;
-          const ground=fishingGroundAt({x:gx,z:gz}).id;
-          Object.assign(sc,schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),voyageRandom()<.43));
-          sc.schoolId=FishingEcology.roamingId(gx,gz);
-          sc.course=sc.heading;
+          Object.assign(sc,this.roamingProfile(sc.x,sc.z,voyageRandom));
           this.list.push(sc);
           if (day && voyageRandom()<.7) Birds.spawnHunters(sc);
         }
