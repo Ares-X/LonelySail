@@ -19,6 +19,7 @@ struct gl_DefaultUniformBlock {
     uBoatInv: mat4x4<f32>,
     uHullSize: vec4<f32>,
     uBoatPos: vec3<f32>,
+    uFroude: f32,
     uBowHead: vec4<f32>,
     uAftTaper: f32,
     uCoaming: f32,
