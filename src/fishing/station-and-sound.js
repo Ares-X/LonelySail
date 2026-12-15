@@ -1,9 +1,9 @@
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId } from '../ui/dom.js';
-import { M4, TAU, add3, angWrap, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
-import { fleetDeck, fleetHalfBeam } from '../vessels/hull-geometry.js';
+import { vessel } from '../render/scene-resources.js';
 import { Spray } from '../vessels/sailing.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Snd } from '../audio/soundscape.js';
@@ -31,16 +31,8 @@ const FishingStation = {
     this.fightView = !this.chaseActive();
     Cam.first = true; Cam.update(0); FishingHUD.update(0);
   },
-  get bearing() { return Boat.heading + (Boat.ship.id === 'junk' ? 2.02 : 1.42) - this.aim; },
-  get grip() {
-    const ship = Boat.ship;
-    // Work aft of the junk’s broad battens and forward of the Pearl’s raised quarterdeck.
-    const station = ship.id === 'junk' ? -.44 : ship.id === 'black-pearl' ? -.186 : -.32;
-    const z = station * ship.length;
-    const rail = ship.hullOffset + fleetHalfBeam(ship, z);
-    const handHeight = ship.id === 'black-pearl' ? 1.39 : 1.06;
-    return M4.xform(Boat.model, [rail + .49, fleetDeck(ship, z) + handHeight, z]);
-  },
+  get bearing() { return Boat.heading + vessel.attach['fishing.hand'].yaw - this.aim; },
+  get grip() { return M4.xform(Boat.model, vessel.attach['fishing.hand'].at); },
   get origin() {
     const p = this.grip;
     return {x: p[0] + Waves.originX, z: p[2] + Waves.originZ};
@@ -50,16 +42,7 @@ const FishingStation = {
   },
   aimHint() {
     if (!Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，转向开阔水面或调整抛距。';
-    const school = Fishing.school;
-    if (!school) return '观察水面';
-    const p = this.origin, dx = school.x - p.x, dz = school.z - p.z;
-    const distance = Math.hypot(dx, dz);
-    const offset = angWrap(Math.atan2(dx, dz) - this.bearing);
-    const direction = Math.abs(offset) < Math.atan2(school.radius * .7, distance)
-      ? '正前方' : offset > 0 ? '左侧' : '右侧';
-    const sign=school.alarm>.23?'正向外散开':{ball:'聚成密团',ribbon:'排成长列',scatter:'在水面散游'}[school.formation];
-    return direction + ' ' + Math.round(distance) + ' 米，' + school.species.name + sign +
-      (school.predator ? '，外缘有' + school.predator.name + '追猎。' : '。');
+    return Fishing.method==='bottom' ? '看水色找礁坡，先测深再下钩。' : '留意俯冲的海鸟，往水花外缘抛竿。';
   },
   camera(cam, dt) {
     const grip = this.grip, bearing = this.bearing;

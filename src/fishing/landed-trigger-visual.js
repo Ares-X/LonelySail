@@ -91,7 +91,7 @@ function saltScaleSpecks(p,n,c,m,idx,bodyEnd,{count,radius},colour){
  return output;
 }
 
-export function buildTriggerSurface(id,near){
+function buildTriggerSurface(id,near){
  const recipe=landedTriggerProfiles[id],{sections,anchors,fins,tail,lod}=buildFishSkeleton(recipe,near);
  const [leather,dark,fin,edge,iris]=recipe.tones.map(x=>new Color(x)),shade=new Color(),coat=fishCoat.coastalSilver(recipe.coat);
  const specks=recipe.scaleSpecks,speckTint=specks&&new Color(specks.colour);

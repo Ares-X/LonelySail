@@ -59,14 +59,21 @@ export const fishCoat={
     };
   },
 
-  stationFlankBands({span:[start,full,fade,end],stripes}){
+  stationFlankBands({span:[start,full,fade,end],stripes,dorsal}){
     const pigments=stripes.map(([up,colour,gain])=>[up,new Color(colour),gain]);
+    const dorsalTint=dorsal?new Color(dorsal.colour):null;
     const tint=new Color();
     return (station,height,base)=>{
       tint.fromArray(base);
       const coverage=smooth(start,full,station)*(1-smooth(fade,end,station));
       for(const [up,colour,gain] of pigments)
         tint.lerp(colour,coverage*gain*(1-smooth(.06,.15,Math.abs(height-up))));
+      if(dorsalTint){
+        const [[tailZ,tailHeight],[frontZ,frontHeight]]=dorsal.edge;
+        const [lower,upper]=dorsal.softness;
+        const boundary=lerp(tailHeight,frontHeight,smooth(tailZ,frontZ,station));
+        tint.lerp(dorsalTint,coverage*dorsal.gain*smooth(boundary-lower,boundary+upper,height));
+      }
       return tint.toArray(base);
     };
   },

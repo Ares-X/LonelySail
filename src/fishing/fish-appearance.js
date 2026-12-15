@@ -1,5 +1,5 @@
 // These IDs are the existing shared WGSL and paper recipes, not species IDs.
-export const fishSkinRecipe={
+const fishSkinRecipe={
   plain:0,wavyBack:1,flankBars:2,blueSpots:3,mottledSpots:4,bellyBands:5,
   coolSpots:6,looseBars:7,angledBars:8,flatMottle:9,ribbonSilver:10,
   shoulderMark:11,paleLateral:12,broadBars:13,edgedFlankBlotch:14,goldenBackBlotches:15
@@ -15,50 +15,12 @@ export const sparidPaint={
 };
 // Red form is Lepidotrigla-inspired, not a species claim; neither fish has a blue fringe.
 export const gurnardPectoral={
+  'striped-goatfish':{root:'#76664c',web:'#a09174',lower:'#b4aa8d',stockFan:true,freeRays:0},
   gurnard:{root:'#844c41',web:'#a96554',lower:'#c2a18a',stockFan:true},
   'grey-gurnard':{root:'#625d50',web:'#746f62',lower:'#9c927c',stockFan:true},
-  'bartail-flathead':{root:'#685b42',web:'#806747',lower:'#b19468',stockFan:true},
+  'bartail-flathead':{root:'#685b42',web:'#806747',lower:'#b19468',stockFan:true,freeRays:0},
   'shorthorn-sculpin':{root:'#56483a',web:'#74634b',lower:'#a28b65',stockFan:true,freeRays:0},
 };
-
-// Render-only upper body depth by the existing longitudinal station order.
-export const fishBodySilhouette={
-  // Pacific chub-mackerel: the two narrow aft rings and only median fins.
-  mackerel:{
-    rearGirth:[.90,.94],
-    medianFins:[
-      [1,.173,[[.225,-.004],[.218,.012],[.209,.036],[.196,.054],[.184,.067],[.175,.060],
-              [.164,.050],[.148,.043],[.131,.031],[.110,.018],[.094,.008],[.086,-.004]]],
-      [1,-.095,[[-.041,-.005],[-.063,.024],[-.087,.031],[-.119,.017],[-.156,-.005]]],
-      [-1,-.118,[[-.081,-.004],[-.100,.022],[-.121,.027],[-.145,.014],[-.171,-.004]]],
-    ],
-    finletRows:[[1,-.204],[-1,-.211]],
-  },
-  // Atlantic mackerel: shorter first dorsal base and a longer gap before the second.
-  'atlantic-mackerel': {
-    medianFins:[
-     [1,.174,[[.232,-.004],[.225,.010],[.215,.030],[.204,.049],[.193,.060],[.181,.058],
-               [.168,.050],[.156,.040],[.145,.029],[.133,.017],[.121,.007],[.111,-.005]]],
-     [1,-.117,[[-.071,-.005],[-.090,.023],[-.113,.029],[-.137,.017],[-.163,-.005]]],
-     [-1,-.121,[[-.073,-.005],[-.092,.021],[-.117,.027],[-.142,.015],[-.170,-.005]]],
-    ],
-    finletRows:[[1,-.208],[-1,-.211]],
-  },
-  'thumbprint-emperor':{upperDepth:[1,1,.95,.82,.69,.72,.89,1,1,1,1]},
-  'bartail-flathead':{upperDepth:[1,1,1,1,1,.94,.76,.49,.47,.63,.90]},
-  mahi:{upperDepth:[1,1,.94,.74,.54,.535,.81,.85,1,1,1]},
-};
-
-// Stock caudal outline: transverse fan factor (Y upright, X flatfish) and longitudinal station.
-export const fishCaudalSilhouette={
-  'arctic-flounder':[[-.304,-.345],[-.57,-.419],[-.69,-.456],[-.54,-.480],[-.28,-.495],[0,-.502],
-    [.28,-.495],[.54,-.480],[.69,-.456],[.57,-.419],[.316,-.346]],
-  'spear-goby':[[.27,-.337],[.49,-.372],[.60,-.409],[.56,-.445],[.34,-.475],
-    [0,-.500],[-.34,-.475],[-.56,-.445],[-.60,-.409],[-.49,-.372],[-.27,-.337]],
-};
-
-// Scale the conforming stock eye as one part (rim, iris, pupil and glint).
-export const fishOrbitScale={'red-bigeye':1.92};
 
 const regular={
   recipe:fishSkinRecipe.plain,skinMaterial:1,backGain:.57,bellyGain:.83,webBellyMix:.11,rayBellyMix:.21,finlets:0

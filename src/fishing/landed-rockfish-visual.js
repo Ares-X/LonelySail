@@ -193,7 +193,7 @@ export const landedGrouperProfiles=Object.freeze({
 export const landedSnapperProfiles=makeSnapperProfiles(lods,spinedAnal);
 export const landedGruntProfiles=Object.freeze({'threeline-grunt':{...threelineGrunt,carryStockLandingStroke:true}});
 
-export function buildRockfishSurface(id,near){
+function buildRockfishSurface(id,near){
  const recipe=landedRockfishProfiles[id]??landedGrouperProfiles[id]??landedSnapperProfiles[id]??landedGruntProfiles[id];
  const {sections,anchors,fins,tail,lod}=buildFishSkeleton(recipe,near);
  const [flesh,deep,finDark,ochre,cream]=recipe.colours.map(C),lipCut=recipe.lipCut;

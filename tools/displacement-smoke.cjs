@@ -26,9 +26,9 @@ async function drawnDisplacement(page) {
     let volume=0;
     for(let i=0;i<160;i++){
       const z=dz*(i+.5)-ship.length/2;
-      let [lastX,lastY]=sailQA.fleetHullSection(ship,0,z,0,1,0);
+      let [lastX,lastY]=sailQA.hullData(ship).section(0,z,0,1,0);
       for(let j=1;j<=60 && lastY<draft;j++){
-        const [x,y]=sailQA.fleetHullSection(ship,0,z,j/60,1,0);
+        const [x,y]=sailQA.hullData(ship).section(0,z,j/60,1,0);
         const depth=Math.min(y,draft)-lastY;
         if(depth>0){
           const halfWidth=lastX+(x-lastX)*.5*depth/(y-lastY);
@@ -164,7 +164,7 @@ async function stormRun(page, id, seconds=100) {
     const hull=[];
     const strakes=[0,.095,.19,.32,.44,.55,.64,.72,.80,.873,.94,1];
     for(let i=0;i<=88;i++) for(const s of strakes) for(const side of [-1,1])
-      hull.push(sailQA.fleetHullSection(sailQA.Boat.ship,0,sailQA.Boat.ship.length*(i/88-.5),s,side,0));
+      hull.push(sailQA.hullData(sailQA.Boat.ship).section(0,sailQA.Boat.ship.length*(i/88-.5),s,side,0));
     let lastWet=sailQA.Boat.waterborne;
     const dt=1/60, steps=seconds*60;
     for(let i=0;i<steps;i++){

@@ -8,10 +8,12 @@ struct gl_DefaultUniformBlock {
     uLineB: vec3<f32>,
     uPixels: vec2<f32>,
     uKind: f32,
+    uSchoolBatch: f32,
     uBlank: array<vec3<f32>, 17>,
     uTurns: vec3<f32>,
     uWheelParts: vec4<f32>,
     uPalm: vec2<f32>,
+    uShoal: array<vec4<f32>, 50>,
 }
 
 struct gl_PerVertex {
@@ -23,6 +25,7 @@ struct VertexOutput {
     @location(2) color: vec3<f32>,
     @location(3) localPosition: vec3<f32>,
     @location(4) @interpolate(flat) material: f32,
+    @location(5) @interpolate(flat) schoolWater: vec2<f32>,
     @builtin(position) gl_Position: vec4<f32>,
     @location(0) worldPosition: vec3<f32>,
     @location(1) worldNormal: vec3<f32>,
@@ -48,7 +51,7 @@ fn membraneWave(z: f32, front: f32, waveNumber: f32, beat: f32, amplitude: f32) 
     return vec2<f32>(((amplitude * tail) * sin(phase)), ((-(amplitude) * (sin(phase) + ((waveNumber * tail) * cos(phase)))) * step(z, front)));
 }
 
-fn positionFishingTackle() {
+fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>) {
     var jointAngle: f32;
     var reelAngle: f32;
 
@@ -69,17 +72,17 @@ fn positionFishingTackle() {
         let ribbon = pose.z > 1f;
         let front = select(0.4f, pose.w, ribbon);
         let waveNumber = select(12f, pose.z, ribbon);
-        let beat = select((4.5f * pose.y), pose.y, ribbon);
-        let amplitude = select((0.06f + (0.22f * pose.x)), pose.x, ribbon);
+        let beat = select((4.5f * motion.y), motion.y, ribbon);
+        let amplitude = select((0.06f + (0.22f * motion.x)), motion.x, ribbon);
         let wave = membraneWave(position[2u], front, waveNumber, beat, amplitude);
         position[0u] = (position[0u] + wave[0u]);
         normal[2u] = (normal[2u] - (normal[0u] * wave[1u]));
     } else {
         if (unnamed.uKind == 1f) {
             let tailLength = max((0.26f - position[2u]), 0f);
-            let bendPhase = unnamed.uPose.y - (8f * position[2u]);
-            let flex = ((unnamed.uPose.x * tailLength) * tailLength) * sin(bendPhase);
-            normal[2u] = (normal[2u] + ((normal[0u] * unnamed.uPose.x) * (((2f * tailLength) * sin(bendPhase)) + (((8f * tailLength) * tailLength) * cos(bendPhase)))));
+            let bendPhase = motion.y - (8f * position[2u]);
+            let flex = ((motion.x * tailLength) * tailLength) * sin(bendPhase);
+            normal[2u] = (normal[2u] + ((normal[0u] * motion.x) * (((2f * tailLength) * sin(bendPhase)) + (((8f * tailLength) * tailLength) * cos(bendPhase)))));
             position[0u] = (position[0u] + flex);
         } else {
             if (unnamed.uKind == 2f) {
@@ -188,8 +191,7 @@ fn positionFishingTackle() {
         }
     }
     let modelPosition = position;
-    vP = (unnamed.uModel * vec4<f32>(modelPosition.x, modelPosition.y, modelPosition.z, 1f)).xyz;
-    let modelMatrix = unnamed.uModel;
+    vP = (modelMatrix * vec4<f32>(modelPosition.x, modelPosition.y, modelPosition.z, 1f)).xyz;
     vN = normalize((mat3x3<f32>(modelMatrix[0].xyz, modelMatrix[1].xyz, modelMatrix[2].xyz) * normal));
     let worldPosition = vP;
     clipVertex.gl_Position = (unnamed.uVP * vec4<f32>(worldPosition.x, worldPosition.y, worldPosition.z, 1f));
@@ -203,8 +205,17 @@ fn main(@location(0) aP: vec3<f32>, @location(1) aN: vec3<f32>, @location(2) aC:
     meshColor = aC;
     meshMaterial = aM;
     meshVertex = i32(gl_VertexIndex);
-    positionFishingTackle();
+    var model = unnamed.uModel;
+    var motion = unnamed.uPose.xy;
+    var water = vec2<f32>(0f);
+    if (unnamed.uKind == 1f && unnamed.uSchoolBatch > 0.5f) {
+        let at = gl_InstanceIndex * 5u;
+        model = mat4x4<f32>(unnamed.uShoal[at], unnamed.uShoal[at+1u], unnamed.uShoal[at+2u], unnamed.uShoal[at+3u]);
+        motion = unnamed.uShoal[at+4u].xy;
+        water = unnamed.uShoal[at+4u].zw;
+    }
+    positionFishingTackle(model, motion);
     clipVertex.gl_Position.y = -(clipVertex.gl_Position.y);
     clipVertex.gl_Position.z = (clipVertex.gl_Position.z + clipVertex.gl_Position.w) * 0.5;
-    return VertexOutput(vC, vLocal, vM, clipVertex.gl_Position, vP, vN);
+    return VertexOutput(vC, vLocal, vM, water, clipVertex.gl_Position, vP, vN);
 }

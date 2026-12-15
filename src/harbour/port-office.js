@@ -13,6 +13,7 @@ import { VoyageLog } from '../journal/voyage-log.js';
 import { VoyageJournal } from '../journal/voyage-journal.js';
 
 import { FishMarket } from './fish-market.js';
+import { Provisions } from './provisions.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Ledger } from '../storage/ledger.js';
 import { ShoreSalvage } from './shore-salvage.js';
@@ -126,7 +127,10 @@ const PortOffice = {
     if (!Ledger.loaded) {this.content.textContent=Ledger.error || '正在读取航海账本…'; return;}
     const contract=HarbourContracts.forTab(this.tab);
     if (this.tab==='market' && port && this.viewedMarket!==port.id) {this.viewedMarket=port.id; StoryEvents.emit('fishmarket',port.id);}
-    if (['market','fishhold','tackle'].includes(this.tab)) FishMarket.render(this.content,this.tab);
+    if (this.tab==='tackle') {
+      Provisions.render(this.content);
+      FishMarket.render(this.content,'tackle');
+    } else if (['market','fishhold'].includes(this.tab)) FishMarket.render(this.content,this.tab);
     else if (this.tab==='shipyard') Shipyard.render(this.content);
     else if (contract) contract.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
@@ -213,7 +217,7 @@ const PortOffice = {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
       const mark=Freight.nextMark(cargo), station=mark.kind==='sounding';
       heading(cargo.kind==='trade'?'自购玻璃 · 在途':'在途运单','route');
-      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed)+' / 180 秒' : cargo.kind==='survey' ?
+      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed/60)+' / '+Freight.mailMinutes+' 分钟' : cargo.kind==='survey' ?
         (station?'待测深':'已记水深 '+cargo.station.depth+' 米') : '货物成色 '+Math.round(cargo.condition*100)+'%';
       const leg=from.name+' → '+(station?mark.name+' → ':'')+dest.name;
       parcel(root,cargo.kind,cargo.origin,leg+' · '+Freight.manifestKg(cargo)+' 公斤 · '+status,Freight.payment(cargo),

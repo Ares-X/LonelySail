@@ -1,5 +1,5 @@
 [
-  {"id": "sail-on-lone-sail", "title": "Sail On, Lone Sail", "seconds": 270.984, "note": {"zh-CN": "游戏主主题歌、最终章节、制作人员名单。", "en": "The main theme, final chapter and end credits.", "ja": "メインテーマ、最終章、スタッフロール。"}, "titleZh": "孤帆远航", "kind": "vocal", "motif": "sail-on-lone-sail",
+  {"id": "sail-on-lone-sail", "title": "Sail On, Lone Sail", "seconds": 270.984, "note": {"zh-CN": "主题歌，于故事最后一个黎明与片尾响起。", "en": "The main theme: the story’s last dawn and the end credits.", "ja": "メインテーマ。物語の最後の夜明けとエンドロール。"}, "titleZh": "孤帆远航", "kind": "vocal", "motif": "sail-on-lone-sail",
     "lyrics": [
       "[Intro]",
       "[Verse 1]\nI still hold your chart where the sea soaked the lines\nAll faded with salt and the years in my hand\nYou left on a tide when the fog hid the pines\nA white sail dissolving away from the land",
@@ -13,8 +13,8 @@
       "[Outro]\nSail on, lone sail, into the gray\nOld lighthouse glowing by the foam\nI turn my helm and slip away\nTo follow the wind, and sail out alone"
     ]
   },
-  {"id": "sail-on-lone-sail-instrumental", "title": "Sail On, Lone Sail (Instrumental)", "titleZh": "孤帆远航·器乐版", "seconds": 272.904, "kind": "instrumental", "motif": "sail-on-lone-sail", "note": {"zh-CN": "游戏首页、序章、章节过渡。", "en": "Title screen, prologue and transitions between chapters.", "ja": "タイトル画面、序章、章と章のあいだ。"}},
-  {"id": "the-restless-main", "title": "The Restless Main", "seconds": 199.992, "titleZh": "不息之海", "note": {"zh-CN": "航海者情感、离别、雨中灯塔。", "en": "A sailor’s longing, a farewell and a lighthouse in the rain.", "ja": "船乗りの思い、別れ、雨の中の灯台。"}, "kind": "vocal",
+  {"id": "sail-on-lone-sail-instrumental", "title": "Sail On, Lone Sail (Instrumental)", "titleZh": "孤帆远航·器乐版", "seconds": 272.904, "kind": "instrumental", "motif": "sail-on-lone-sail", "note": {"zh-CN": "游戏启动菜单；序章结束、第一次驶出灯岬时换一种编配再响一次。", "en": "The title menu, and again in a new arrangement when you first sail out of Beacon Cape at the end of the prologue.", "ja": "タイトルメニュー。序章の終わり、初めて灯岬から船を出すときにも、別の編曲で流れる。"}},
+  {"id": "the-restless-main", "title": "The Restless Main", "seconds": 199.992, "titleZh": "不息之海", "note": {"zh-CN": "出海人的歌：雾里的一次相遇，和最后一个黎明。", "en": "A song for those at sea: an encounter in the fog, and the last dawn.", "ja": "海に出た者の歌。霧の中の出会いと、最後の夜明け。"}, "kind": "vocal",
     "lyrics": [
       "[Intro]",
       "[Verse 1]\nThe oak keel has strained for the open sea\nTo cast off our lines in the bitter air\nUnfurl the tall sails where the night winds flee\nA compass of brass and a salt-woven prayer",
@@ -27,7 +27,7 @@
       "[Outro]\nOne lantern burns on the restless main\nCold taste of the brine, cedar and rain"
     ]
   },
-  {"id": "tides-of-the-nameless", "title": "Tides of the Nameless", "seconds": 177.45, "titleZh": "无名之潮", "note": {"zh-CN": "克苏鲁主线、世界真相。", "en": "The Cthulhu storyline and the truths it uncovers.", "ja": "クトゥルフをめぐる物語と、明らかになる世界の真相。"}, "kind": "vocal"},
+  {"id": "tides-of-the-nameless", "title": "Tides of the Nameless", "seconds": 177.45, "titleZh": "无名之潮", "note": {"zh-CN": "岸上等的人的歌，只在最后一个黎明响起。", "en": "A song for those who wait on shore, heard only at the last dawn.", "ja": "岸で待つ者の歌。最後の夜明けにだけ流れる。"}, "kind": "vocal"},
   {"id": "salt-and-the-setting-sun", "title": "Salt and the Setting Sun", "seconds": 179.775, "titleZh": "海盐与落日", "note": {"zh-CN": "黄昏、海上落日。", "en": "Dusk and the sun setting over the sea.", "ja": "夕暮れ、海に沈む太陽。"}, "kind": "instrumental"},
   {"id": "the-candlelit-cabin", "title": "The Candlelit Cabin", "seconds": 179.331, "titleZh": "烛光船舱", "note": {"zh-CN": "船舱、露营、休憩。", "en": "The cabin, camp and moments of rest.", "ja": "船室、野営、ひと息つく時間。"}, "kind": "instrumental"},
   {"id": "stars-below-the-surface", "title": "Stars Below the Surface", "seconds": 180.532, "titleZh": "海下星辰", "note": {"zh-CN": "星空、极光、荧光海。", "en": "Starfields, auroras and bioluminescent seas.", "ja": "星空、オーロラ、青く光る海。"}, "kind": "instrumental"},

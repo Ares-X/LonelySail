@@ -3,75 +3,41 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, settle, toast } from '../ui/dom.js';
 import { Globe } from '../world/geography.js';
+import { Islands } from '../world/coastlines.js';
 import { angWrap, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
-import { MeshGeometry } from '../vessels/mesh-geometry.js';
 import { Weather } from '../world/weather.js';
 import { unfoldPaper } from '../audio/voyage-audio.js';
 import { Chart } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
 import {
   fishBehaviour, fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingConditions,
-  fishingGrounds, fishingHours, fishingLayers, fishingPeriods, fishingRarities, fishingWeathers
+  fishingGroundAt, fishingGrounds, fishingHours, fishingLayers, fishingPeriods, fishingRarities, fishingWeathers
 } from './grounds-and-gear.js';
+import { fishingBaits, fishingSpecies } from './species.js';
 import { Fishing, specimenVisualSeed } from './angling.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
 import { FishingRodMotion, FishingVisual } from './tackle-renderer.js';
-import { fishSkinRecipe } from './fish-appearance.js';
-import { flatfishChartPixel, makeFlatfishPaperCoat } from './flatfish-paper-coat.js';
-import { buildFlatfishSurface, landedFlatfishProfiles } from './landed-flatfish-visual.js';
-import { WGSL } from '../shaders/wgsl/index.js';
-import { buildRockfishSurface, landedRockfishProfiles, landedSnapperProfiles } from './landed-rockfish-visual.js';
-import { buildTunaSurface, landedTunaProfiles } from './landed-tuna-visual.js';
-import { buildTriggerSurface, landedTriggerProfiles } from './landed-trigger-visual.js';
-import { buildLandedCoastalSilver, landedSilverProfiles } from './sand-whiting-visual.js';
-import { buildRibbonSurface, landedRibbonProfiles } from './landed-ribbon-visual.js';
 import { FishingSound, FishingStation, fishingSplash, toggleFishing } from './station-and-sound.js';
 import { S } from '../voyage/state.js';
 import { Ledger } from '../storage/ledger.js';
 import { readLocal, removeLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 
 /* ---------- tackle, fishing controls and the catch journal ---------- */
-// Project the selected specimen into paper and ink. Rockfish and flatfish
-// use their authored landing surfaces. An unlocked author plate can also use the landed tuna or coastal profile.
-// Browsing the book never allocates a sailing mesh or touches the live GPU.
-// Paper version of catchBlotch in fishing-tackle.frag.wgsl.
-const fishPlateOchre=[200,159,79];
-let flatfishPaperCoat;
-function fishPlateBlotch(z,y,cz,cy,rz,ry) {
-  return 1-smooth(.72,1,Math.hypot((z-cz)/rz,(y-cy)/ry));
-}
+const lureBaitIds=new Set(fishingBaits.filter(bait=>bait.method==='lure').map(bait=>bait.id));
+const lureSpecies=new Set(fishingSpecies.filter(fish=>fish.food.some(id=>lureBaitIds.has(id))));
 
+// A mounted specimen uses the exact hull, fins, opercula and eyes of the fish
+// that was landed. Project just the selected specimen into paper and ink;
+// browsing the book does not allocate sailing meshes or touch the live GL state.
 function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   const rect=pixels || canvas.getBoundingClientRect(), dpr=pixels ? 1 : clamp(window.devicePixelRatio||1,1.5,2);
   const w=Math.round(rect.width*dpr), h=Math.round(rect.height*dpr);
   if (!w || !h) return;
-  const flatfish=Object.hasOwn(landedFlatfishProfiles,fish.id);
-  const tuna=unlocked&&landedTunaProfiles[fish.id]?.paper===true;
-  const coastal=unlocked&&landedSilverProfiles[fish.id]?.paper===true;
-  const snapper=unlocked&&landedSnapperProfiles[fish.id]?.paper===true;
-  const trigger=unlocked&&landedTriggerProfiles[fish.id]?.paper===true;
-  const ribbon=unlocked&&landedRibbonProfiles[fish.id]?.paper===true;
-  const rockfish=Object.hasOwn(landedRockfishProfiles,fish.id);
-  const key=[fish.id,unlocked,w,h,tuna || coastal || snapper || trigger || ribbon || (flatfish||rockfish)&&unlocked ? '' : visualSeed].join('/');
+  const key=[fish.id,unlocked,w,h,visualSeed].join('/');
   if (canvas.dataset.plate===key) return;
-  const mesh=flatfish ? buildFlatfishSurface(fish.id,true)
-    : rockfish || snapper ? buildRockfishSurface(fish.id,!snapper)
-    : tuna ? buildTunaSurface(fish.id,true)
-    : trigger ? buildTriggerSurface(fish.id,false)
-    : ribbon ? buildRibbonSurface(fish.id,false)
-    : coastal ? buildLandedCoastalSilver(new MeshGeometry(),fish.id,false) : FishingVisual.buildFish(fish);
-  const authored=rockfish||flatfish||tuna||coastal||snapper||trigger||ribbon;
-  const pos=mesh.p;
-  const index=mesh.index===undefined && mesh.indices instanceof Uint16Array
-    && mesh.indices.length>0 && mesh.indices.length%3===0
-    && mesh.indices.every(i=>i<pos.length/3) ? mesh.indices : mesh.index;
-  const pattern=authored ? fishSkinRecipe.plain : FishingVisual.skinPattern(fish);
-  const marking=authored ? FishingVisual.neutralMarking : FishingVisual.skinMarking(visualSeed);
-  const sampleChart=flatfish&&unlocked
-    ? (flatfishPaperCoat??=makeFlatfishPaperCoat(WGSL['fishing-tackle'].frag)) : null;
-  const chartRGB=sampleChart ? [0,0,0] : null;
-  const explicitBlotches=pattern===fishSkinRecipe.edgedFlankBlotch || pattern===fishSkinRecipe.goldenBackBlotches;
+  const mesh=FishingVisual.buildFish(fish), pos=mesh.p, pattern=FishingVisual.skinPattern(fish);
+  const marking=FishingVisual.skinMarking(visualSeed);
   const xyz=new Float32Array(pos.length), tone=new Float32Array(pos.length);
   const tilt=fish.shape==='flatfish'?1.40:fish.shape==='eel'?.96:fish.shape==='flying'?.54:.19;
   const ct=Math.cos(tilt), st=Math.sin(tilt), eel=fish.shape==='eel';
@@ -85,10 +51,7 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
     x0=Math.min(x0,px);x1=Math.max(x1,px);y0=Math.min(y0,py);y1=Math.max(y1,py);
     const nx=mesh.n[i], ny=mesh.n[i+1], nz=mesh.n[i+2];
     const light=.78+.29*Math.abs(.70*nx+.63*ny+.32*nz);
-    const lane=mesh.m[i/3];
-    // These faces need the light at the pixel, after sampling the author chart.
-    if(flatfish && (lane===11 || lane===12)) tone[i]=light;
-    else for(let c=0;c<3;c++) tone[i+c]=Math.pow(Math.min(1,mesh.c[i+c]*light),1/2.2)*255;
+    for(let c=0;c<3;c++) tone[i+c]=Math.pow(Math.min(1,mesh.c[i+c]*light),1/2.2)*255;
   }
   const scale=Math.min(w*.91/(x1-x0),h*.84/(y1-y0));
   for(let i=0;i<xyz.length;i+=3) {
@@ -97,37 +60,22 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   canvas.width=w;canvas.height=h;
   const ctx=canvas.getContext('2d'), img=ctx.createImageData(w,h), rgba=img.data;
   const depth=new Float32Array(w*h).fill(-Infinity);
-  const entries=index ? index.length : xyz.length/3;
-  for(let face=0;face<entries;face+=3) {
-    const i=3*(index ? index[face] : face);
-    const j=3*(index ? index[face+1] : face+1);
-    const k=3*(index ? index[face+2] : face+2);
-    const ax=xyz[i],ay=xyz[i+1],bx=xyz[j],by=xyz[j+1],cx=xyz[k],cy=xyz[k+1];
+  for(let i=0;i<xyz.length;i+=9) {
+    const ax=xyz[i],ay=xyz[i+1],bx=xyz[i+3],by=xyz[i+4],cx=xyz[i+6],cy=xyz[i+7];
     const dx1=bx-ax,dy1=by-ay,dx2=cx-ax,dy2=cy-ay,det=dx1*dy2-dy1*dx2;
     if (Math.abs(det)<.00001) continue;
     const left=Math.max(0,Math.floor(Math.min(ax,bx,cx))),right=Math.min(w-1,Math.ceil(Math.max(ax,bx,cx)));
     const top=Math.max(0,Math.floor(Math.min(ay,by,cy))),bottom=Math.min(h-1,Math.ceil(Math.max(ay,by,cy)));
-    const mat=mesh.m[i/3], chart=sampleChart && (mat===11 || mat===12);
-    const col=mesh.c;
-    const chartPixel=chart ? flatfishChartPixel(dx1,dy1,dx2,dy2,det,
-      col[j]-col[i],col[k]-col[i],col[j+1]-col[i+1],col[k+1]-col[i+1]) : 0;
+    const mat=mesh.m[i/3];
     for(let y=top;y<=bottom;y++) for(let x=left;x<=right;x++) {
       const u=((x+.5-ax)*dy2-(y+.5-ay)*dx2)/det, v=(dx1*(y+.5-ay)-dy1*(x+.5-ax))/det, a=1-u-v;
       if (Math.min(a,u,v)<-.00001) continue;
-      const idx=y*w+x, out=4*idx, near=a*xyz[i+2]+u*xyz[j+2]+v*xyz[k+2];
+      const idx=y*w+x, out=4*idx, near=a*xyz[i+2]+u*xyz[i+5]+v*xyz[i+8];
       if (near<=depth[idx]) continue;
       depth[idx]=near;rgba[out+3]=255;
       if (!unlocked) continue;
-      if(chart) {
-        // Signed author X and pageU are not RGB. Interpolate them before sampling.
-        sampleChart(a*col[i]+u*col[j]+v*col[k],a*col[i+1]+u*col[j+1]+v*col[k+1],
-          a*col[i+2]+u*col[j+2]+v*col[k+2],chartPixel,mat,chartRGB);
-        const light=a*tone[i]+u*tone[j]+v*tone[k];
-        for(let c=0;c<3;c++) rgba[out+c]=Math.pow(Math.min(1,chartRGB[c]*light),1/2.2)*255;
-        continue;
-      }
-      const bodyZ=a*pos[i+2]+u*pos[j+2]+v*pos[k+2], z=bodyZ+marking[0], fy=a*pos[i+1]+u*pos[j+1]+v*pos[k+1];
-      let wash=1,ochre=0;
+      const bodyZ=a*pos[i+2]+u*pos[i+5]+v*pos[i+8], z=bodyZ+marking[0], fy=a*pos[i+1]+u*pos[i+4]+v*pos[i+7];
+      let wash=1;
       if (mat===1) {
         const flank=smooth(-.32,-.20,z)*(1-smooth(.23,.33,z));
         if (pattern===1 || pattern===2 || pattern===7 || pattern===8 || pattern===13) {
@@ -136,7 +84,7 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
           const bars=smooth(-.26,.65,Math.sin(phase));
           wash-=bars*(pattern===13?.72*(1-smooth(.28,.47,Math.abs(z-.04))):.36*flank*(pattern===7?1:smooth(-.035,.055,fy)));
         } else if(pattern===9) {
-          const sx=a*pos[i]+u*pos[j]+v*pos[k];
+          const sx=a*pos[i]+u*pos[i+3]+v*pos[i+6];
           wash=.82+.30*smooth(-.5,.8,Math.sin(57*sx+15*z+Math.sin(39*z))*Math.sin(78*z-22*sx));
         } else if(pattern===3 || pattern===4 || pattern===6) {
           const row=Math.floor(fy*47), col=Math.floor(z*40+row*.44);
@@ -149,33 +97,21 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
           const spot=pattern===11?1-smooth(.65,1,Math.hypot((z-.17)/.041,(fy-.042)/.027)):0;
           wash+= (pattern===12?.17*line:-.62*Math.max(spot,.62*line))*flank;
         }
-        if (pattern===fishSkinRecipe.edgedFlankBlotch) {
-          const mark=fishPlateBlotch(bodyZ,fy,-.083,-.026,.060,.031);
-          const border=fishPlateBlotch(bodyZ,fy,-.083,-.026,.079,.043);
-          ochre=.34*border*(1-mark);
-          wash*=Math.pow(1-.70*mark,1/2.2);
-        } else if(pattern===fishSkinRecipe.goldenBackBlotches) {
-          ochre=.56*Math.max(fishPlateBlotch(bodyZ,fy,.208,.122,.062,.031),
-            fishPlateBlotch(bodyZ,fy,.015,.126,.067,.030),fishPlateBlotch(bodyZ,fy,-.164,.080,.057,.026));
-        }
         // Tiny overlapping scale arcs follow the long axis of the side.
         const row=Math.floor(fy*77), lx=z*88+(row%2)*.5, ly=fy*77-row;
         const arc=Math.abs(Math.hypot(lx-Math.floor(lx)-.5,(ly-.28)*.82)-.50);
         wash*=1+.11*flank*(1-smooth(.01,.13,arc))*smooth(145,390,scale);
       }
-      if ((mat===1 || mat===8) && marking[3]>0 && pattern!==fishSkinRecipe.ribbonSilver && !explicitBlotches) {
+      if ((mat===1 || mat===8) && marking[3]>0) {
         const qx=(bodyZ-marking[1])/marking[3];
         if (qx>=-1 && qx<2.2) {
-          const height=pattern===9?a*pos[i]+u*pos[j]+v*pos[k]:fy;
+          const height=pattern===9?a*pos[i]+u*pos[i+3]+v*pos[i+6]:fy;
           const qy=(height-marking[2])/(.22*marking[3])+qx*(.35+marking[0]*21);
           const flecks=Math.max(1-smooth(.40,1,qx*qx+qy*qy),.76*(1-smooth(.08,.64,(qx-1.36)**2+(qy-.75)**2)));
           wash*=Math.pow(1-.43*flecks*(pattern===9?smooth(0,.02,fy):1),1/2.2);
         }
       }
-      for(let c=0;c<3;c++) {
-        const pigment=(a*tone[i+c]+u*tone[j+c]+v*tone[k+c])*wash;
-        rgba[out+c]=ochre?lerp(pigment,fishPlateOchre[c],ochre):pigment;
-      }
+      for(let c=0;c<3;c++) rgba[out+c]=(a*tone[i+c]+u*tone[i+3+c]+v*tone[i+6+c])*wash;
     }
   }
   // On paper leave a fine continuous key line. Cross-hatching is anchored to
@@ -200,19 +136,29 @@ function drawFishPlate(canvas, fish, unlocked, visualSeed, pixels) {
   canvas.dataset.plate=key;
 }
 
+const exposedBottomHint='这里暂时没水，等浪回来';
+const knownBottomShort=(point,bed,reachable)=>bed?.depth>0 && bed.kind!=='deep' && bed.kind!=='dry' &&
+  !(reachable ?? Fishing.canReachBed(point,bed));
+
+function fishingConditionSummary(sea,{period,weather}) {
+  let label=fishingWeathers[weather];
+  // Match the precipitation draw threshold for display, not the feeding or catch-history key.
+  if (Weather.cur.snow>.001) {
+    const precipitation=Weather.cur.rain>.001?'雨夹雪':'降雪';
+    label=weather==='rain' ? precipitation : label+' · '+precipitation;
+  }
+  return sea.name + ' · ' + fishingPeriods[period] + ' · 船边海况：' + label;
+}
+
 // The catalogue reads the same species, bite windows and catch records as the rod.
 const FishGuide = {
   selected:null, target:null, targetGround:'', targetWeight:0, targetKey:voyageProgressPrefix()+'fishing-target',
   init() {
     const waters=byId('fish-waters'), rarity=byId('fish-rarity'), list=byId('fish-records');
-    if (!this.compactFolio) {
-      this.compactFolio=matchMedia('(max-width:680px)');
-      const revealIndex=()=>{
-        if (!this.compactFolio.matches && this.deferIndex && byId('fish-book').open && !byId('fish-folio').hidden) this.fill(true);
-      };
-      if (this.compactFolio.addEventListener) this.compactFolio.addEventListener('change',revealIndex);
-      else this.compactFolio.addListener(revealIndex);
-    }
+    this.compactFolio=matchMedia('(max-width:680px)');
+    this.compactFolio.addEventListener('change',({matches})=>{
+      if (!matches && this.deferIndex && byId('fish-book').open && !byId('fish-folio').hidden) this.fill(true);
+    });
     for (const [id,g] of Object.entries(fishingGrounds)) waters.add(new Option(g.name,id));
     for (const [id,label] of Object.entries(fishingRarities)) rarity.add(new Option(label,id));
     for (const id of ['fish-waters','fish-rarity','fish-collection-status']) byId(id).onchange=()=>this.fill(true);
@@ -319,30 +265,55 @@ const FishGuide = {
     }
     byId('fish-folio').dataset.page=featured?'detail':'list';
     this.deferIndex=!!featured && this.compactFolio.matches;
-    this.fill(true);
+    const spot=this.fill(true);
     if (featured) {
       if (!this.deferIndex) byId('fish-records').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
       byId('fish-name').focus({preventScroll:true});
     }
+    return spot;
   },
-  fill(resetScroll=false) {
-    byId('fish-guide-progress').textContent='已收录 '+Object.keys(Fishing.records).length+' / '+Fishing.species.length+' 种';
-    if (this.deferIndex && this.compactFolio.matches && byId('fish-folio').dataset.page==='detail') {
-      this.detail(); return;
+  boatPoint() { return {x:Weather.absX(),z:Weather.absZ()}; },
+  spot(checkFloat=false) {
+    const aiming=Activity.fishing==='ready';
+    const afterReturn=Activity.fishing==='lost', landed=Activity.fishing==='landed';
+    const lastWet=afterReturn && Fishing.target && Fishing.overWater(Fishing.target);
+    const boatSide=landed || (afterReturn && !lastWet);
+    const point=aiming ? Fishing.castPoint() : (boatSide ? this.boatPoint() : Fishing.target || this.boatPoint());
+    const siteLabel=lastWet ? '上回钓位' : boatSide ? '船边水域' : aiming ? '预计落点' : '所在钓位';
+    const shore=aiming && !Fishing.overWater(point);
+    const bed=!shore && Fishing.method==='bottom' ? fishingBedAt(point) : null;
+    const exposed=bed?.depth===0 && bed.kind!=='dry';
+    let floatDry=false;
+    if (checkFloat && aiming && !shore && Fishing.method==='float') {
+      const x=point.x-Waves.originX,z=point.z-Waves.originZ;
+      floatDry=Waves.height(x,z)<=Islands.heightAt(x,z);
     }
-    const revealing=this.deferIndex;
-    this.deferIndex=false;
+    return {aiming,point,shore,bed,exposed,floatDry,siteLabel,sea:afterReturn || landed ? fishingGroundAt(point) : null};
+  },
+  syncSite(spot,summary) {
+    const {siteLabel,shore,exposed,floatDry}=spot;
+    const here=byId('fish-folio-now'), line=floatDry ? '预计落点暂时没水，等浪回来。　'+summary :
+      siteLabel+'　'+summary+' · '+(shore?'岸礁':exposed?exposedBottomHint:Fishing.bait.name);
+    if (here.textContent===line) return false;
+    here.textContent=line;
+    return true;
+  },
+  fill(resetScroll=false, spot, summary) {
     const now=byId('fish-open-now').checked, waters=byId('fish-waters'), rarity=byId('fish-rarity').value;
+    const visible=byId('fish-book').open && !byId('fish-folio').hidden;
+    spot ??= this.spot(now && visible);
+    const {point,shore,bed,exposed,floatDry}=spot;
     const status=byId('fish-collection-status').value, query=byId('fish-search').value.trim();
-    const here=Fishing.location().id, conditions=fishingConditions();
-    const point=Activity.fishing==='ready'?Fishing.castPoint():Fishing.target || {x:Weather.absX(),z:Weather.absZ()};
-    const bed=Fishing.method==='bottom' ? fishingBedAt(point) : null;
-    const bedKind=bed && (Fishing.canReachBed(point,bed)?bed.kind:'deep');
+    const sea=spot.sea ?? Fishing.location(), here=sea.id, conditions=fishingConditions();
+    // Checkbox changes can rebuild while the modal has paused the voyage HUD.
+    if (visible) this.syncSite(spot,summary ?? fishingConditionSummary(sea,conditions));
+    const reachable=bed && !exposed && Fishing.canReachBed(point,bed);
+    const bedKind=bed && (reachable?bed.kind:'deep');
     const openAt=(f,g)=>Fishing.biteWeight(f,g,conditions,null,0,0,'',undefined,undefined,bedKind)>0;
     waters.disabled=now;
     if (now) waters.value=here;
     const ground=waters.value;
-    const empty=Fishing.outOfBait || (now && Activity.fishing==='ready' && !Fishing.overWater(point));
+    const empty=shore || exposed || floatDry || Fishing.outOfBait;
     const kept=Fishing.species.filter(f=>{
       const found=!!Fishing.records[f.id];
       return (!ground || f.grounds[ground]) && (!rarity || f.rarity===rarity) && f.name.includes(query) &&
@@ -351,39 +322,35 @@ const FishGuide = {
     const caught=kept.filter(f=>Fishing.records[f.id]), missing=kept.filter(f=>!Fishing.records[f.id]);
     const fish=kept.includes(this.selected) ? this.selected :
       (caught[0] || missing.find(f=>f.grounds[here] && openAt(f,here)) || missing[0]);
+    byId('fish-guide-progress').textContent='已收录 '+Object.keys(Fishing.records).length+' / '+Fishing.species.length+' 种';
     byId('fish-tally').textContent=ground || rarity || status || query ? '已获 '+caught.length+' / '+kept.length : '';
-    byId('fish-empty').hidden=kept.length>0;
-    const list=byId('fish-records'), focused=list.contains(document.activeElement), prevTop=list.scrollTop;
-    const entries=[...caught,...missing], countLabel=f=>Fishing.records[f.id]?'已钓 '+Fishing.records[f.id].count+' 尾':'待发现';
-    // A previously built directory may still match after a narrow detail view.
-    const reuse=revealing && entries.length===list.children.length && entries.every((f,i)=>{
-      const row=list.children[i];
-      return row.dataset.species===f.id && row.firstElementChild.lastElementChild.textContent===countLabel(f);
-    });
-    if (reuse) {
-      const previous=list.querySelector('[aria-pressed=true]');
-      const next=fish ? list.querySelector('[data-species="'+fish.id+'"] button') : null;
-      if (previous!==next) {
-        previous?.setAttribute('aria-pressed','false');
-        next?.setAttribute('aria-pressed','true');
-      }
-    } else {
-      const rows=document.createDocumentFragment();
-      for (const f of entries) {
-        const record=Fishing.records[f.id], row=document.createElement('li'), btn=document.createElement('button');
-        row.dataset.species=f.id; row.dataset.rarity=f.rarity; if(record) row.className='fish-caught';
-        btn.type='button'; btn.className='fish-leaf'; btn.setAttribute('aria-pressed',String(f===fish));
-        const grade=document.createElement('span'), count=document.createElement('small');
-        grade.className='fish-rarity-name'; grade.textContent=fishingRarities[f.rarity];
-        count.textContent=countLabel(f);
-        btn.append(f.name,grade,count); row.append(btn); rows.append(row);
-      }
-      list.replaceChildren(rows);
+    const noMatch=!kept.length && !floatDry;
+    const bottomShort=noMatch && now && spot.aiming && !empty && !status && !rarity && !query &&
+      knownBottomShort(point,bed,reachable);
+    byId('fish-bottom-short').hidden=!bottomShort;
+    byId('fish-empty').hidden=!noMatch || !!bottomShort;
+    // Keep the current water and specimen readouts; only skip the hidden index DOM.
+    if (this.deferIndex && visible && this.compactFolio.matches && fish && byId('fish-folio').dataset.page==='detail') {
+      this.selected=fish; this.detail(spot);
+      return spot;
     }
-    list.scrollTop=resetScroll?0:prevTop;
+    this.deferIndex=false;
+    const rows=document.createDocumentFragment();
+    for (const f of [...caught,...missing]) {
+      const record=Fishing.records[f.id], row=document.createElement('li'), btn=document.createElement('button');
+      row.dataset.species=f.id; row.dataset.rarity=f.rarity; if(record) row.className='fish-caught';
+      btn.type='button'; btn.className='fish-leaf'; btn.setAttribute('aria-pressed',String(f===fish));
+      const grade=document.createElement('span'), count=document.createElement('small');
+      grade.className='fish-rarity-name'; grade.textContent=fishingRarities[f.rarity];
+      count.textContent=record?'已钓 '+record.count+' 尾':'待发现';
+      btn.append(f.name,grade,count); row.append(btn); rows.append(row);
+    }
+    const list=byId('fish-records'), focused=list.contains(document.activeElement);
+    const prevTop=list.scrollTop; list.replaceChildren(rows); list.scrollTop=resetScroll?0:prevTop;
     if (focused) list.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
     if (!fish) byId('fish-folio').dataset.page='list';
-    this.selected=fish; this.detail();
+    this.selected=fish; this.detail(spot);
+    return spot;
   },
   showSpecies(fish) {
     for (const btn of byId('fish-records').querySelectorAll('[aria-pressed=true]')) btn.setAttribute('aria-pressed','false');
@@ -410,7 +377,7 @@ const FishGuide = {
       if (!note) continue;
       const same=choices.find(c=>c.note.at===note.at && c.note.length===note.length &&
         c.note.weight===note.weight && specimenVisualSeed(c.note)===specimenVisualSeed(note));
-      if (same) same.label+=' · '+label;
+      if (same) { same.label+=' · '+label; same.shared=true; }
       else choices.push({key,label,note});
     }
     let preferred=choices.find(c=>c.note===(record?.latest || record?.heaviest || record?.first));
@@ -479,9 +446,12 @@ const FishGuide = {
     if (!fish || Activity.fishing!=='ready' || Fishing.pendingCast) return null;
     const bait=this.suggestBait(fish);
     if (!bait) return null;
+    // Fish with no substrate have zero eligibility on a bottom rig.
+    if (Fishing.method==='bottom' && !fish.substrate && bait.method==='float')
+      return {bait,method:'float',label:'用'+bait.name+'浮漂钓'};
     if (bait!==Fishing.bait) {
       const method=Fishing.baitFits(bait,Fishing.method)?Fishing.method:bait.method;
-      return {bait,method,label:'换用'+bait.name};
+      return {bait,method,label:method==='lure' && Fishing.method!=='lure' ? '用'+bait.name+'路亚' : '换用'+bait.name};
     }
     if (fish.substrate && Fishing.method!=='bottom') {
       const natural=Fishing.baitFits(bait,'bottom') ? bait : Fishing.baits.find(b=>fish.food.includes(b.id) &&
@@ -493,11 +463,13 @@ const FishGuide = {
   primaryGround(fish) {
     return Object.entries(fish.grounds).reduce((best,g)=>g[1]>best[1] ? g : best)[0];
   },
-  pageGround(fish) {
-    const filter=byId('fish-waters').value, here=Fishing.location().id;
+  pageGround(fish,spot) {
+    const phase=Activity.fishing, filter=byId('fish-waters').value;
     if (fish.grounds[filter]) return filter;
-    if (Activity.fishing==='landed' && fish===Fishing.catchFish.species) return Fishing.catchFish.bite.ground;
+    if (phase==='landed' && fish===Fishing.catchFish.species) return Fishing.catchFish.bite.ground;
     if (fish===this.target && this.targetGround) return this.targetGround;
+    const here=(spot?.sea ?? (phase==='lost' ? this.spot().sea :
+      phase==='landed' ? fishingGroundAt(this.boatPoint()) : Fishing.location())).id;
     return fish.grounds[here] ? here : this.primaryGround(fish);
   },
   markFor(ground) {
@@ -517,10 +489,10 @@ const FishGuide = {
       (Number.isFinite(n.depth)?'，咬钩水深 '+n.depth.toFixed(1)+' 米':'')+'，'+Math.round(n.length*100)+' 厘米、'+FishingHUD.weight(n.weight)+'。'+
       (actions.length ? actions.join('。')+'。' : '');
   },
-  detail() {
+  detail(spot) {
     const f=this.selected, el=byId('fish-detail');
     el.hidden=!f; if (!f) return;
-    const r=Fishing.records[f.id], found=!!r, home=this.pageGround(f), filter=byId('fish-waters').value;
+    const r=Fishing.records[f.id], found=!!r, home=this.pageGround(f,spot), filter=byId('fish-waters').value;
     const pinned=this.target===f && (!filter || this.targetGround===filter);
     el.dataset.unlocked=String(found);
     const preview=!found && this.currentSpecimen(f);
@@ -547,6 +519,7 @@ const FishGuide = {
       add('个人纪录',r.count+' 尾 · 最长 '+Math.round(r.bestLength*100)+' 厘米 · 最重 '+FishingHUD.weight(r.bestWeight));
       if (filter && r.localBest[filter]) add('此海纪录',FishingHUD.weight(r.localBest[filter]));
       if (r.heaviest && (!r.first || r.heaviest.at!==r.first.at || r.heaviest.weight!==r.first.weight)) add('最重一尾',this.specimenNote(r.heaviest));
+      if (specimen?.key==='latest' && !specimen.shared) add('所选标本',this.specimenNote(sample));
       note.textContent=r.first?'首获笔记　'+this.specimenNote(r.first):'旧航程已有钓获，首获时的钓况未记载。';
     } else {
       add('渔人线索',f.habitat+'。');
@@ -570,18 +543,29 @@ const FishGuide = {
     const track=byId('fish-track'); track.textContent=pinned?'取消追钓':this.bestFor(f,filter)?'挑战最重纪录':'追第一尾'; track.setAttribute('aria-pressed',String(pinned));
     byId('fish-repeat').hidden=!pinned || !this.goalMet;
     const choice=this.preparation(f), prepare=byId('fish-prepare');
-    prepare.hidden=!choice; if (choice) prepare.textContent=choice.label;
+    prepare.hidden=!choice;
+    if (choice) {
+      prepare.textContent=choice.label;
+      if (choice.method==='bottom' && Fishing.method==='float' && choice.bait===Fishing.bait &&
+          byId('fish-book').open && !byId('fish-folio').hidden) {
+        const site=spot ?? this.spot(), bed=!site.shore && fishingBedAt(site.point);
+        if (knownBottomShort(site.point,bed)) prepare.textContent+='（预计触不到底）';
+      }
+    }
     const mark=byId('fish-mark-ground'), destination=this.markFor(home);
     mark.hidden=!['off','ready'].includes(Activity.fishing) || !!Fishing.pendingCast || Fishing.location().id===home;
     if (!mark.hidden) mark.textContent=(Activity.fishing==='ready'?'收竿标记':'海图标记')+destination.name;
     this.paint();
   },
-  targetHint(fish,here,c) {
+  targetHint(fish,here,c,spot) {
     if (!fish.grounds[here] || (this.targetGround && this.targetGround!==here)) {
-      const ground=this.targetGround || this.primaryGround(fish), spot=fishingGrounds[ground];
-      return '去'+(spot.berth ? this.markFor(ground).name+'附近的' : '')+spot.name+'找它';
+      const ground=this.targetGround || this.primaryGround(fish), water=fishingGrounds[ground];
+      return '去'+(water.berth ? this.markFor(ground).name+'附近的' : '')+water.name+'找它';
     }
-    if (Activity.fishing==='ready' && !Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，移开竿尖';
+    const {aiming,point,shore,bed:liveBed,exposed}=spot || this.spot();
+    if (shore) return '落点在岸礁上，移开竿尖';
+    if (exposed) return exposedBottomHint;
+    if (Fishing.phase==='wait' && Fishing.method==='float' && Fishing.waterGearHint) return Fishing.waterGearHint;
     if (fish.rarity!=='common' && !fish.periods.includes(c.period)) {
       const hour=Math.floor(Weather.hour);
       for (let delta=1;delta<=24;delta++) {
@@ -596,10 +580,10 @@ const FishGuide = {
       return bait?'换用'+bait.name:'回港补充'+Fishing.baits.find(b=>b.id===fish.food[0]).name;
     }
     if (Fishing.method==='bottom') {
-      if (!fish.substrate) return '这条鱼在水层里截食，可改用浮漂或路亚';
-      let bed;
-      if (Activity.fishing==='ready') {
-        const point=Fishing.castPoint();
+      if (!fish.substrate) return lureSpecies.has(fish) ? '这条鱼在水层里截食，可改用浮漂或路亚' :
+        '可改用浮漂，把钩饵悬在图鉴所列的觅食水层';
+      let bed=liveBed;
+      if (aiming) {
         bed=FishingLead.readingAt(point);
         if (!bed) return '先探预计落点，留意'+fishingBedNames[fish.substrate];
         const reach=Fishing.bottomReach(point);
@@ -607,18 +591,17 @@ const FishGuide = {
           const last='上回'+FishingLead.describe(bed);
           return reach>bed.depth+.25 ? last+'，这次余线更长，可以重新探底' : last+'，试试浅坡或换一支线更长的竿';
         }
-        if (!Fishing.canReachBed(point,bed,reach)) return '测过的海床有 '+bed.depth.toFixed(1)+' 米深，这支竿的余线够不到底';
+        if (!Fishing.canReachBed(point,bed,reach)) return '附近上回测得 '+bed.depth.toFixed(1)+' 米深，按这个读数，余线可能够不到底';
       } else {
         if (Fishing.bottomState==='short') return '余线已尽，收回换个浅钓位';
         if (Fishing.bottomState==='sinking') return '铅坠还在下沉，等线停下来';
-        bed=fishingBedAt(Fishing.target);
       }
       return bed.kind===fish.substrate?'鱼口已开，钩饵落稳后看竿尖吃重':
-        '这里是'+fishingBedNames[bed.kind]+'，它更常在'+fishingBedNames[fish.substrate]+'找食';
+        (aiming?'附近上回测到':'这里是')+fishingBedNames[bed.kind]+'，它更常在'+fishingBedNames[fish.substrate]+'找食';
     }
-    return '鱼口已开，'+(Fishing.school?.predator===fish?'试投饵鱼群外缘':Fishing.school?.species===fish?'前方就是它的鱼群':'试投'+fish.habitat);
+    return '渔人线索：'+fish.habitat+'。';
   },
-  updateNote(phase,here,conditions) {
+  updateNote(phase,here,conditions,spot) {
     const d=Fishing.discovery, line=byId('fish-target-note');
     let text='';
     if (phase==='landed' && d) {
@@ -627,14 +610,21 @@ const FishGuide = {
         '个人新纪录 · '+[d.lengthRecord?'最长':'',d.weightRecord?'最重':''].filter(Boolean).join('、'):''].filter(Boolean).join('　');
     } else if (this.target && ['ready','wait','retrieve'].includes(phase)) {
       text=this.goalMet ? this.target.name+' · 追钓目标已达成，可在图鉴挑战新纪录' :
-        '追钓'+this.target.name+(this.targetWeight?' · 超过 '+FishingHUD.weight(this.targetWeight):'')+' · '+this.targetHint(this.target,here,conditions);
+        '追钓'+this.target.name+(this.targetWeight?' · 超过 '+FishingHUD.weight(this.targetWeight):'')+' · '+this.targetHint(this.target,here,conditions,spot);
     }
     line.hidden=!text; if (line.textContent!==text) line.textContent=text;
   }
 };
 
+const leadDropMessage='测铅正在下沉。';
+const leadExposedMessage='这里暂时没水，等浪回来，或收回测铅。';
+const leadDepthLabel=depth=>depth>0 && depth<.05 ? '不足 0.1 米' : depth.toFixed(1)+' 米';
+const leadMarkRadius=1.5;
+const leadMarkDistance=(a,b)=>Math.hypot(Globe.dx(a.x-b.x),a.z-b.z);
+
 // The sounding lead can be recovered and cast again. Bearings are worked out
 // afresh from the rail, so a saved sounding denotes a place, not an aim angle.
+const soundingOnShore=Symbol('sounding-on-shore');
 const FishingLead={
   stage:null, marks:[], depth:0, elapsed:0,
   get progress() { return clamp(this.elapsed/this.duration,0,1); },
@@ -643,27 +633,37 @@ const FishingLead={
     const t=this.progress; return 7*t*(1-t);
   },
   readingAt(point) {
-    return this.marks.find(m=>Math.hypot(Globe.dx(m.x-point.x),m.z-point.z)<1.5);
+    let closest, distance=leadMarkRadius;
+    for (const mark of this.marks) {
+      const d=leadMarkDistance(mark,point);
+      if (d<distance) { closest=mark; distance=d; }
+    }
+    return closest;
   },
   describe(m) {
-    return m.kind==='deep'?'放线 '+m.depth.toFixed(1)+' 米仍未触底':m.depth.toFixed(1)+' 米 · '+fishingBedNames[m.kind];
+    const depth=leadDepthLabel(m.depth);
+    return m.kind==='deep'?'下探 '+depth+'仍未触底':depth+' · '+fishingBedNames[m.kind];
   },
   beginStage(stage,duration) { this.stage=stage; this.elapsed=0; this.duration=duration; },
   start() {
     const f=Fishing;
     if (f.phase!=='ready' || f.pendingCast || f.held) return;
     const mark=f.castPoint();
-    if (!f.overWater(mark)) { f.castError='测点在岸上。请把落点移到水面。'; FishingHUD.update(0); return; }
-    this.mark=mark; this.depth=0; this.measured=false; this.bedY=null;
+    if (!f.overWater(mark)) { f.castError=soundingOnShore; FishingHUD.update(0); return; }
+    this.mark=mark; this.depth=0; this.measured=false; this.bedY=null; this.sample=null;
+    this.chartBedY=Islands.chartDepth(mark.x,mark.z);
     f.castError=''; f.angle=FishingStation.bearing; f.target={...mark}; f.distance=f.plannedRange;
     this.beginStage('cast',.84);
     f.transition('sound','测铅出手。'); FishingHUD.update(0);
     byId('fish-action').focus({preventScroll:true});
   },
+  leadY(surface) {
+    const {x,z}=this.mark;
+    return Math.max(this.chartBedY,this.bedY ?? (surface ?? Waves.height(x-Waves.originX,z-Waves.originZ))-this.depth);
+  },
   tipPoint(arm) {
     const p=FishingRodMotion.hanging(arm), t=this.progress;
-    const x=this.mark.x-Waves.originX,z=this.mark.z-Waves.originZ;
-    const wet=[x,this.bedY ?? Waves.height(x,z)-this.depth,z];
+    const wet=[this.mark.x-Waves.originX,this.leadY(),this.mark.z-Waves.originZ];
     if (this.stage==='cast') {
       const a=smooth(.30,1,t), lead=mix3(p,wet,a);
       lead[1]+=3.2*a*(1-a); return lead;
@@ -684,22 +684,36 @@ const FishingLead={
   update(dt) {
     this.elapsed+=dt;
     if (this.stage==='cast' && this.progress>=1) {
-      fishingSplash(this.mark.x,this.mark.z,.34);
+      const {x,z}=this.mark, wet=Waves.height(x-Waves.originX,z-Waves.originZ)>this.chartBedY;
+      if (wet) fishingSplash(x,z,.34);
       this.beginStage('drop',Fishing.lineCapacity/3.6);
-      Fishing.message='放线探底，留意绳上米记。';
+      Fishing.message=wet?leadDropMessage:leadExposedMessage;
     } else if (this.stage==='drop') {
-      const bed=fishingBedAt(this.mark), reach=Fishing.bottomReach(this.mark);
+      const {x,z}=this.mark;
+      const surface=Waves.height(x-Waves.originX,z-Waves.originZ);
+      const bed=fishingBedAt(this.mark,surface);
+      // A trough can expose charted shallows. A dry lead has no water depth to record.
+      if (bed.depth===0) {
+        this.depth=0;
+        Fishing.message=leadExposedMessage;
+        return;
+      }
+      if (this.depth===0) Fishing.message=leadDropMessage;
+      const reach=Fishing.bottomReach(this.mark);
       this.depth=Math.min(this.depth+dt*3.6,bed.depth,reach);
+      this.dropY=this.leadY(surface);
       if (this.depth<Math.min(bed.depth,reach)) return;
       const sounded={...this.mark,depth:this.depth,kind:Fishing.canReachBed(this.mark,bed,reach)?bed.kind:'deep'};
-      const old=this.readingAt(sounded);
+      const old=this.marks.find(mark=>leadMarkDistance(mark,sounded)<leadMarkRadius);
       if (old) this.marks.splice(this.marks.indexOf(old),1);
       this.marks.unshift(sounded); if (this.marks.length>8) this.marks.pop();
       this.measured=true;
       if (sounded.kind!=='deep') {
-        this.bedY=Waves.height(sounded.x-Waves.originX,sounded.z-Waves.originZ)-sounded.depth;
+        this.bedY=surface-sounded.depth;
         FishingSound.play('lead-seat');
       }
+      // Keep the measurement, not the moving lead animation, during the haul.
+      this.sample={depth:sounded.depth,span:deployedLineSpan(sounded,this.dropY)};
       Fishing.message=sounded.kind==='deep'?'绳已放尽，测铅仍未着底。':
         {rock:'坠尖碰到硬面，轻提时敲了两下。',sand:'铅底擦过砂砾，提起时利落松开。',silt:'铅脚陷进软泥，提起来稍有黏滞。'}[sounded.kind];
       this.beginStage('read',1.35);
@@ -742,9 +756,21 @@ function fishingDisplayPhase(phase) {
   return phase==='bite' ? (Fishing.method==='lure' ? 'retrieve' : 'wait') : phase;
 }
 
+// The simulation budgets straight distance from the grip. Do not label
+// vertical depth or horizontal cast range as the paid-out line.
+function deployedLineSpan(point, y) {
+  const [x,gy,z]=FishingStation.grip;
+  return Math.hypot(Globe.dx(point.x-Waves.originX-x),gy-y,point.z-Waves.originZ-z);
+}
+const deployedLineLabel=span=>'线长约 '+span.toFixed(1)+' 米';
+const soundingLineLabel=(depth,span)=>'探深 '+leadDepthLabel(depth)+' · '+deployedLineLabel(span);
+
 function fishingWaterMessage() {
-  if (Fishing.method==='bottom' && Fishing.bottomState==='short') return '线已放尽，收回换钓位。';
-  if (Fishing.method==='bottom' && Fishing.bottomState==='sinking') return '铅坠仍在下沉。';
+  if (Fishing.method==='bottom') {
+    if (Fishing.bottomExposed) return exposedBottomHint;
+    if (Fishing.bottomState==='short') return '线已放尽，收回换钓位。';
+    if (Fishing.bottomState==='sinking') return '铅坠仍在下沉。';
+  }
   if (Fishing.waterGearHint) return Fishing.waterGearHint;
   if (Fishing.currentFeed?.pool.length===0) return '眼下没有鱼吃这种饵。可收竿换饵，或等鱼情转变。';
   return Fishing.method==='float' ? '留意浮漂。' : Fishing.method==='bottom' ? '留意竿尖。' : '留意钓线与竿尖。';
@@ -771,8 +797,6 @@ const FishingHUD = {
     };
     window.addEventListener('ledgerchange',()=>{
       if (book.open && !byId('fish-fitting').hidden) this.fillKit();
-      else if (book.open && byId('fish-open-now').checked) FishGuide.fill();
-      else if (book.open) FishGuide.detail();
       this.update(0);
     });
     byId('fish-speed').onclick = () => {
@@ -883,9 +907,10 @@ const FishingHUD = {
     byId('fish-book-title').textContent = tackle ? '随船钓具' : '鱼类图鉴';
     byId('fish-guide-progress').hidden=tackle;
     book.showModal();
+    let spot;
     if (tackle) this.fillKit();
-    else FishGuide.open();
-    this.updateConditions();
+    else spot=FishGuide.open();
+    this.updateConditions(spot);
     if (tackle) FishingSound.play('kit');
     else unfoldPaper(false,'folio');
   },
@@ -912,26 +937,21 @@ const FishingHUD = {
     byId('fish-water-note').textContent = water.hint;
     FishingLead.fillMarks();
   },
-  updateConditions() {
-    const conditions=fishingConditions(), {period, weather}=conditions;
-    const sea = Fishing.location(), summary = sea.name + ' · ' + fishingPeriods[period] + ' · ' + fishingWeathers[weather];
-    const display = fishingDisplayPhase(Activity.fishing);
-    FishGuide.updateNote(display,sea.id,conditions);
+  updateConditions(openedSpot) {
+    const conditions=fishingConditions(), sea=Fishing.location(), summary=fishingConditionSummary(sea,conditions);
+    const display = fishingDisplayPhase(Activity.fishing), book=byId('fish-book');
+    const spot=book.open && !byId('fish-folio').hidden ? openedSpot ?? FishGuide.spot(byId('fish-open-now').checked) : null;
+    FishGuide.updateNote(display,sea.id,conditions,spot);
     const reading = display === 'landed' ? sea.name + ' · ' + fishingRarities[Fishing.catchFish.species.rarity] + '鱼获' :
       ['ready','cast','wait','retrieve'].includes(display) ? summary : sea.name;
     const water = byId('fish-water');
     if (water.textContent !== reading) water.textContent = reading;
-    if (!byId('fish-book').open) return;
+    if (!book.open) return;
     const kit = byId('fish-water-title');
     if (!byId('fish-fitting').hidden && kit.textContent !== summary) kit.textContent = summary;
-    if (!byId('fish-folio').hidden) {
-      const aiming=Activity.fishing==='ready', dry=aiming && !Fishing.overWater(Fishing.castPoint());
-      const here=byId('fish-folio-now'), line=(aiming?'预计落点　':'所在钓位　')+summary+' · '+(dry?'岸礁':Fishing.bait.name);
-      if (here.textContent !== line) {
-        here.textContent = line;
-        if (byId('fish-open-now').checked) FishGuide.fill();
-      }
-    }
+    // Compare the wet/dry label, not changing wave depth, before refilling.
+    const folioSummary=spot?.sea ? fishingConditionSummary(spot.sea,conditions) : summary;
+    if (spot && FishGuide.syncSite(spot,folioSummary) && byId('fish-open-now').checked) FishGuide.fill(false,spot,folioSummary);
   },
   weight(kg) { return kg < 1 ? Math.round(kg * 1000) + ' 克' : +kg.toFixed(2) + ' 千克'; },
   update(dt) {
@@ -976,7 +996,8 @@ const FishingHUD = {
     this.updateConditions();
     const ready = phase === 'ready', landed = phase === 'landed', result = landed || phase === 'lost';
     const bottom=Fishing.method==='bottom';
-    const waiting=bottom?{sinking:'铅坠下沉',holding:'定底候口',rolling:'铅坠走底',short:'余线已尽'}[Fishing.bottomState]:'候漂';
+    const waiting=bottom ? (Fishing.bottomExposed ? '暂时露底' :
+      {sinking:'铅坠下沉',holding:'定底候口',rolling:'铅坠走底',short:'余线已尽'}[Fishing.bottomState]) : '候漂';
     const titles = {ready: bottom?'沉底钓':Fishing.method==='float'?'浮漂垂钓':'路亚抛投', cast:'抛竿入水', wait:waiting, retrieve:'引鱼追饵', fight:'遛鱼', lost:'空钩'};
     const verbs = {ready:Fishing.held ? '松手抛竿' : '抛竿 · 可按住蓄力', cast:'出线中', wait:bottom && Fishing.bottomState==='short'?'收回换钓位':'提竿', retrieve:'按住收饵', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
     const catchFish = Fishing.catchFish;
@@ -1017,7 +1038,10 @@ const FishingHUD = {
     else if (!ready && !result) {
       reading=Math.round(Fishing.distance)+' 米';
       if (retrieving) reading+=' · '+(Fishing.lureDepth<.05?'表层':'饵深 '+Fishing.lureDepth.toFixed(1)+' 米');
-      if (display==='wait') reading+=' · 钩深 '+Fishing.hookDepth.toFixed(1)+' 米';
+      if (display==='wait') {
+        if (bottom) reading=deployedLineLabel(deployedLineSpan(Fishing.target,Fishing.sinkerY));
+        reading+=' · 钩深 '+Fishing.hookDepth.toFixed(1)+' 米';
+      }
     }
     if (rail) reading='距舷 '+Fishing.distance.toFixed(1)+' 米';
     if (heavy) {
@@ -1025,17 +1049,24 @@ const FishingHUD = {
       if (Fishing.payoutRate>.16) reading+=' · 泄力出线 '+Fishing.payoutRate.toFixed(1)+' 米/秒';
       else if (Fishing.windRate>.16) reading+=' · 收线 '+Fishing.windRate.toFixed(1)+' 米/秒';
     }
-    if (phase==='sound') reading='放线 '+FishingLead.depth.toFixed(1)+' 米';
+    if (phase==='sound') {
+      const {stage,mark,depth,dropY,sample}=FishingLead;
+      reading=sample ? soundingLineLabel(sample.depth,sample.span) :
+        stage==='drop' && depth>0 ? soundingLineLabel(depth,deployedLineSpan(mark,dropY)) : '';
+    }
     byId('fish-reading').textContent=reading;
     const empty=ready && Fishing.outOfBait;
-    const message = ready ? Fishing.castError || (Fishing.measuringCast ?
+    // A rejected sounding is about the planned point, not a persistent cast failure.
+    if (ready && Fishing.castError===soundingOnShore && Fishing.overWater(Fishing.castPoint())) Fishing.castError='';
+    const castError=Fishing.castError===soundingOnShore?'测点在岸上。请把落点移到水面。':Fishing.castError;
+    const message = ready ? castError || (Fishing.measuringCast ?
       '预计落点 '+Fishing.plannedRange.toFixed(1)+' 米 · 松手送竿' : empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : (display==='wait' || retrieving) ? fishingWaterMessage() : Fishing.message;
     byId('fish-message').textContent = S.clockSlowed ? message+' 帧率过低，动作暂时放慢。' : message;
     byId('fish-sound-row').hidden=!ready;
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
     const sounded=ready && FishingLead.readingAt(Fishing.castPoint()), note=byId('fish-sound-note');
     note.hidden=!sounded;
-    if (sounded) note.textContent='此处实测　'+FishingLead.describe(sounded);
+    if (sounded) note.textContent='附近测点，上次实测　'+FishingLead.describe(sounded);
     byId('fish-range-control').hidden = !ready;
     if (ready) {
       const range = byId('fish-range');

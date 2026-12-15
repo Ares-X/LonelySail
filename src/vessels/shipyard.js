@@ -1,10 +1,10 @@
 import { harbourAt, requireHarbour } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
-import { Boat } from './boat-state.js';
+import { Boat, stayAngle, yardAngle } from './boat-state.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
 import { clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
-import { State, draw, setU, updateBuffer as updateMeshBuffer } from '../render/gpu.js';
+import { updateBuffer as updateMeshBuffer } from '../render/gpu.js';
 import { vesselMesh } from './vessel-mesh.js';
 import { CLAW_OPENING, pearlHemp, pearlSheetTone } from '../shaders/vessels.js';
 import { pearlCordMaterial } from './materials.js';
@@ -13,9 +13,9 @@ import { Weather } from '../world/weather.js';
 import { RigStrain } from './rig-strain.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
-import { rigSpans } from './geometry.js';
+import { RIG_SIDES, RIG_SPANS, rigSpans, runningRigLayout, sheetColor } from './geometry.js';
 import { shipRecord } from './fleet-catalog.js';
-import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
+import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, Provisions, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
 
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
@@ -130,7 +130,7 @@ const Shipyard = {
         {id:'hearth', label:'渔火', done:hearth.species>=10 || hearth.orders>=2,
           summary:'鱼谱 '+cap(hearth.species,10)+' 种，或饭馆交菜 '+cap(hearth.orders,2)+' 次'},
         {id:'lore', label:'博物', done:lore.photos>=2 || lore.salvageReturned>=2,
-          summary:'博物实拍 '+cap(lore.photos,2)+' 张，或归还失物 '+cap(lore.salvageReturned,2)+' 件'}
+          summary:'图册记录 '+cap(lore.photos,2)+' 幅，或归还失物 '+cap(lore.salvageReturned,2)+' 件'}
       ];
     } else if (ship.id==='catamaran') {
       paths=[
@@ -139,7 +139,7 @@ const Shipyard = {
         {id:'hearth', label:'渔火', done:hearth.species>=28,
           summary:'鱼谱 '+cap(hearth.species,28)+' 种'},
         {id:'lore', label:'博物', done:lore.weather || lore.whale,
-          summary:(lore.weather?'已完成外海测候':'待完成外海测候')+'，或拍到远洋过鲸'}
+          summary:(lore.weather?'已完成外海测候':'待完成外海测候')+'，或记录远洋过鲸'}
       ];
     } else if (ship.id==='corsair') {
       paths=[
@@ -206,7 +206,8 @@ const Shipyard = {
     if (account.freight.cargo || account.offshoreMail.active || account.mailRelay.active || account.fogVoyage.active)
       return '先交接或撤销在途委托';
     if (account.fleet.salvage?.[ship.id]) return '该船待打捞';
-    if (FishMarket.holdKg(account.fishMarket)>ship.capacityKg) return '现有鱼获超过这艘船的装载上限';
+    if (!this.canLoad(ship,0,account)) return '现有鱼获与补给超过这艘船的装载上限';
+    if (Provisions.slotsUsed(account.provisions)>Provisions.slotCap(ship)) return '随船补给超过这艘船的补给格上限';
     return '';
   },
   // Claim the recorded boat and the contract in one transaction. The epoch
@@ -222,7 +223,8 @@ const Shipyard = {
       throw Error('先收好当前的运单或海上活动，再回到记录的船位。');
     const b=trip.boat, ship=FLEET.find(hull=>hull.id===b?.ship);
     if (!ship || !account.fleet.owned[ship.id]) throw Error('这趟航程的原船不在船队里。');
-    if (!this.canLoad(ship,0,account)) throw Error('现有鱼获超过原船载重，先回港卸货。');
+    if (!this.canLoad(ship,0,account)) throw Error('现有鱼获与补给超过原船载重，先回港卸货。');
+    if (Provisions.slotsUsed(account.provisions)>Provisions.slotCap(ship)) throw Error('随船补给超过原船补给格上限，先回港整理。');
     const {x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt}=b;
     const position={...VoyageSurvival.position(),x,z,heading,u,v,area,sheet,autoTrim,hour,hourTgt,
       ship:ship.id,swimmer:null,flood:ship===Boat.ship ? VoyageSurvival.flood : b.flood ?? 0};
@@ -239,7 +241,7 @@ const Shipyard = {
     return structuredClone(trip);
   },
   canLoad(ship,amount,account=Ledger.state) {
-    return FishMarket.holdKg(account.fishMarket)+amount<=ship.capacityKg;
+    return FishMarket.holdKg(account.fishMarket)+Provisions.weightKg(account.provisions)+amount<=ship.capacityKg+1e-6;
   },
   board(ship,purchase) {
     const port=harbourAt();
@@ -299,7 +301,7 @@ const Shipyard = {
         loanNote='（含打捞急救贷 '+note.principal+' 银币，票费 '+note.fee+'）';
       }
       Treasury.post(draft,-record.fee,'打捞沉船 · '+name);
-      const restored={...this.standard, ...record.fit, condition:25, policy:null};
+      const restored={...this.standard, ...record.fit, leakSealed:false, condition:25, policy:null};
       draft.fleet.owned[shipId]=true;
       draft.shipyard[shipId]=restored;
       delete draft.fleet.salvage[shipId];
@@ -391,8 +393,8 @@ const Shipyard = {
   ncdText(account=Ledger.state) {
     const streak=account.finance?.noClaimStreak || 0, penalty=account.finance?.claimPenalty || 0;
     const ncd=Math.min(35,streak*5);
-    if (penalty>0) return '出险加费 +20%（余 '+penalty+' 次投保）';
-    if (ncd>0) return '无赔款优待 −'+ncd+'%（连安 '+streak+' 单）';
+    if (penalty>0) return '出险后保费 +20%（剩余 '+penalty+' 次投保）';
+    if (ncd>0) return '无理赔折扣 −'+ncd+'%（连续 '+streak+' 单平安交付）';
     return '标准费率（平安交单每笔 −5%，最高 −35%）';
   },
   policyPips(policy) {
@@ -426,7 +428,7 @@ const Shipyard = {
             (!isVoyagePreview() && draft.fleet.active!==shipId)) return false;
         const fit=this.fit(shipId,draft.shipyard);
         const loss=Math.ceil((closing-.8)*3*this.impactFactor(shipId,draft.shipyard));
-        draft.shipyard[shipId]={...fit, condition:Math.max(0,fit.condition-loss)};
+        draft.shipyard[shipId]={...fit, leakSealed:false, condition:Math.max(0,fit.condition-loss)};
         return true;
       });
       const ship=FLEET.find(vessel=>vessel.id===shipId);
@@ -486,7 +488,7 @@ const Shipyard = {
       '巨浪与触礁会伤船。低于七成降速，低于 '+floodLine+'% 开始持续进水。',
       repair?'修理 · '+repair+' 银币':'船况完好',repair,repair>0,current=>{
         if (current.condition!==fit.condition || !repair) throw Error('船况刚变了，重看一次报价。');
-        return {...current,condition:100};
+        return {...current,condition:100,leakSealed:false};
       });
     const meter=document.createElement('meter');
     meter.className='yard-condition'; meter.min=0; meter.max=100; meter.low=70; meter.optimum=100; meter.value=fit.condition;
@@ -495,10 +497,10 @@ const Shipyard = {
     const val=this.valuation(ship);
     const insBox=document.createElement('section'); insBox.className='yard-policy-card';
     const insHead=document.createElement('header');
-    const insTitle=document.createElement('strong'); insTitle.textContent='按船船险与总费用估值';
+    const insTitle=document.createElement('strong'); insTitle.textContent='本船保险与总费用估值';
     const quote=this.insuranceQuote(ship,account);
     const policy=this.policyOf(ship.id);
-    insHead.append(insTitle, quote ? this.policyPips(policy) : Object.assign(document.createElement('span'),{className:'policy-free',textContent:'免费兜底船 · 免投保'}));
+    insHead.append(insTitle, quote ? this.policyPips(policy) : Object.assign(document.createElement('span'),{className:'policy-free',textContent:'免费备船 · 无需投保'}));
     const breakdown=document.createElement('p'); breakdown.className='yard-valuation';
     breakdown.textContent=quote
       ? '总费用 '+val.total+' 银币（船体 '+val.hull+' + 改装 '+val.fittings+' + 帆布 '+val.dyes+'） · 沉船打捞费 30% = '+val.salvageFee+' 银币'
@@ -552,8 +554,8 @@ const Shipyard = {
           return next;
         });
     }
-    const dyes=group('帆布装扮','dyes');
-    const dyeNote=document.createElement('p'); dyeNote.textContent='主帆与前帆一并染制，购买后立即换装。已收入本船帆柜的颜色可在港免费更换，并计入本船总费用估值。';
+    const dyes=group('帆色','dyes');
+    const dyeNote=document.createElement('p'); dyeNote.textContent='主帆与前帆一并染制，购买后立即更换帆色。已收入本船帆柜的颜色可在港免费更换，并计入本船总费用估值。';
     dyes.before(dyeNote);
     const mainSail=vessel.sails.find(s=>s.rig!=='jib' && s.rig!=='lateen') || vessel.sails[0];
     for (const [id,dye] of Object.entries(this.dyes)) {
@@ -571,35 +573,18 @@ const Shipyard = {
   }
 };
 
-// Four-sided ropes in boat space. The same moving geometry serves the sea,
-// shadow, reflection and boatyard passes.
-const RIG_SPANS = 7, RIG_SIDES = 4;
 function createRunningRig(parts, ship) {
-  const leads = [];
-  let count = 0;
-  for (const [sailIndex,sail] of parts.sails.entries()) for (const lead of sail.sheetLeads || []) {
-    leads.push({sail,sailIndex,...lead});
-    count += lead.spars.length + (lead.spars.length > 1 ? 1 : 0);
-  }
-  const ringVertices = (RIG_SPANS + 1) * RIG_SIDES;
-  const positions = new Float32Array(count * ringVertices * 3), normals = new Float32Array(positions.length);
-  const indices = [];
-  for (let rope = 0; rope < count; rope++) for (let row = 0; row < RIG_SPANS; row++) {
-    const first = rope * ringVertices + row * RIG_SIDES;
-    for (let side = 0; side < RIG_SIDES; side++) {
-      const a = first + side, b = first + (side + 1) % RIG_SIDES;
-      indices.push(a, b, b + RIG_SIDES, a, b + RIG_SIDES, a + RIG_SIDES);
-    }
-  }
+  const {leads,count,positions,normals,indices}=parts.rigLayout || runningRigLayout(parts);
   // Every rope of a ship has one fibre colour and material.
   const pearl = ship.id === 'black-pearl';
-  const mesh = vesselMesh([{loc: 0, size: 3, data: positions}, {loc: 1, size: 3, data: normals},
-    {loc: 2, size: 3, constant: pearl ? [-1, 0, pearlSheetTone] : [.24, .17, .102]},
-    {loc: 3, size: 1, constant: [pearl ? pearlCordMaterial : 2]}], new Uint16Array(indices));
+  const mesh = parts.rigLayout ? parts.hull : vesselMesh([{loc: 0, size: 3, data: positions}, {loc: 1, size: 3, data: normals},
+    {loc: 2, size: 3, constant: pearl ? [-1, 0, pearlSheetTone] : sheetColor},
+    {loc: 3, size: 1, constant: [pearl ? pearlCordMaterial : 2]}], indices);
   const spans = new Float32Array(count * RIG_SPANS * 12);
-  const fiber=ship.id==='black-pearl' ? scale3(pearlHemp,pearlSheetTone) : [.24,.17,.102];
+  const fiber=ship.id==='black-pearl' ? scale3(pearlHemp,pearlSheetTone) : sheetColor;
   for (let i=0;i<spans.length;i+=12) spans.set(fiber,i+8);
-  return {leads, positions, normals, mesh, count: indices.length, spans, strokes:rigSpans(spans)};
+  const expanded=parts.rigLayout ? new Float32Array(indices.length*3) : null;
+  return {leads, positions, normals, mesh, indices, expanded, spans, strokes:rigSpans(spans)};
 }
 // Lower the throat and ease the peak halyard while keeping the wooden gaff
 // its original length. These offsets also position the halyard attachment eyes.
@@ -657,12 +642,12 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
     }
   }
   for (const {sail,sailIndex,spars,deck,clawSpar=1,gaffHeadU,battenRakes,squareClew,stayClew,toYard} of rig.leads) {
-    const yaw = sail.rig === 'square' ? state.yard : state.boom;
+    const yaw = sail.rig === 'square' ? yardAngle(state, sail) : state.boom;
     const c = Math.cos(yaw), s = Math.sin(yaw), gathered = spars.length > 1;
     const hoist = squareClew ? .035+.965*sailArea(sail,state) : gathered || battenRakes ? .035+.965*state.area : 1;
     const sparPoint = ([x, y, z],i=0) => {
       if (stayClew) {
-        const area=sailArea(sail,state), angle=state.jib*sail.sheetTravel, reach=z*area;
+        const area=sailArea(sail,state), angle=stayAngle(state, sail), reach=z*area;
         return [Math.sin(angle)*reach,lerp(sail.footY,y,area),sail.z+Math.cos(angle)*reach];
       }
       if (battenRakes) z*=Math.sqrt(1+battenRakes[i]**2*(1-hoist*hoist));
@@ -694,10 +679,23 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
         .010+.093*slackSide+.067*(1-load),ripple,phase);
     }
   }
-  updateMeshBuffer(rig.mesh.buffers[0],rig.positions); updateMeshBuffer(rig.mesh.buffers[1],rig.normals);
+  // The batched hull uses triangle lists. Expand just the moving rope tips
+  // into their reserved tail, leaving the static hull and stays untouched.
+  if (rig.expanded) {
+    const {indices,expanded,mesh}=rig;
+    for (let attr=0;attr<2;attr++) {
+      const source=attr ? rig.normals : rig.positions;
+      for(let i=0;i<indices.length;i++){
+        const at=indices[i]*3;
+        expanded[i*3]=source[at]; expanded[i*3+1]=source[at+1]; expanded[i*3+2]=source[at+2];
+      }
+      updateMeshBuffer(mesh.buffers[attr],expanded,expanded.length,0,mesh.rigStart*3);
+    }
+  } else {
+    updateMeshBuffer(rig.mesh.buffers[0],rig.positions); updateMeshBuffer(rig.mesh.buffers[1],rig.normals);
+  }
 }
-// render: the render state of the pass, as for gpu.js draw.
-function drawRunningRig(P, parts, state, filtered, render = State.opaque) {
+function prepareRunningRig(parts, state) {
   const rig = parts.runningRig || (parts.runningRig = createRunningRig(parts,state.ship));
   // Cache the gravity and air deflection seen by the ropes in the hull's moving frame.
   const windFactor=.004*Math.min(18,state.aws);
@@ -705,17 +703,15 @@ function drawRunningRig(P, parts, state, filtered, render = State.opaque) {
   const sagY=-state.model[5], sagZ=-state.model[9]+clamp(state.apparent[1]*windFactor,-1.1,1.1);
   const motion=RigStrain.enabled && state.airRig?.strain && !RigStrain.reducedMotion.matches ? (RT.profile===renderProfiles.low?.25:1) : 0;
   if (motion !== rig.motion || state.sailLoadRevision !== rig.sailLoadRevision || state.boom !== rig.boom || state.jib !== rig.jib ||
-      state.yard !== rig.yard || state.area !== rig.area || state.billow !== rig.billow ||
+      state.yard !== rig.yard || state.headYard !== rig.headYard || state.area !== rig.area || state.billow !== rig.billow ||
       state.spill !== rig.spill || sagX !== rig.sagX || sagY !== rig.sagY || sagZ !== rig.sagZ) {
     updateRunningRig(rig, state, sagX, sagY, sagZ,motion);
     rig.motion=motion;
     rig.sagX=sagX; rig.sagY=sagY; rig.sagZ=sagZ; rig.spill=state.spill;
     rig.sailLoadRevision=state.sailLoadRevision;
-    rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.area = state.area; rig.billow = state.billow;
+    rig.boom = state.boom; rig.jib = state.jib; rig.yard = state.yard; rig.headYard = state.headYard; rig.area = state.area; rig.billow = state.billow;
   }
-  if (filtered) return;
-  setU(P, 'uModel', state.model);
-  draw(P, rig.mesh, render);
+  return rig;
 }
 
-export { Shipyard, drawRunningRig, gaffHeadShift, sailArea };
+export { Shipyard, prepareRunningRig, gaffHeadShift, sailArea };

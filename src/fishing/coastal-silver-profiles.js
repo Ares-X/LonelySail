@@ -197,6 +197,7 @@ const japaneseBarracuda=Object.freeze({origin:[0,-.001,.488],jawPivot:[0,-.016,.
 });
 
 const greatBarracuda=Object.freeze({origin:[0,-.001,.484],jawPivot:[0,-.020,.293],caudalPivot:[0,-.001,-.348],
+ paper:true,
  tailName:'Forked caudal with paired inward lobes',eye:[.205,1.14,.026,.024],pectoralSeat:[.249,1.54],pelvicSeat:[.355,2.79],
  paint:{body:'#e5e7e3',bone:'#a4aa9e',fin:'#5c6464',rays:'#9b9c82',
   base:[.659,.712,.686],backLoss:[.273,.231,.205],bellyLift:[.183,.150,.159],lineLoss:[.068,.058,.044]},
@@ -307,7 +308,7 @@ const roundHerring=Object.freeze({
  pectoralSeat:[.235,1.83],pelvicSeat:[.497,2.68],
  paint:{body:'#f0f4ec',bone:'#a8b5b9',fin:'#809094',rays:'#b2bfb9',
   base:[.622,.704,.735],backLoss:[.337,.306,.243],bellyLift:[.202,.170,.139],
-  lineLoss:[-.155,-.163,-.159],sideLine:{height:[.309,.309],travel:[.26,.72]}},
+  lineLoss:[-.155,-.163,-.159],sideLine:{height:[.309,.309],travel:[.26,.72],farGain:.70}},
  rows:[
   [.015,.008,.008,.005,.003],[.029,.012,.015,.010,.002],[.057,.017,.023,.017,0],
   [.090,.023,.035,.024,-.003],[.135,.029,.044,.031,-.006],[.181,.035,.051,.037,-.009],
@@ -411,7 +412,7 @@ const gizzardShad=Object.freeze({
  tailName:'Thin wrist into a deep fork',eye:[.112,1.10,.025,.026],pectoralSeat:[.249,1.62],pelvicSeat:[.472,2.51],
  paint:{body:'#dce7dc',bone:'#a8ad94',fin:'#82918a',rays:'#9faba9',
   base:[.72,.792,.805],backLoss:[.286,.262,.221],bellyLift:[.154,.122,.103],lineLoss:[.008,.009,.014],
-  shoulderMark:{gain:.27,station:.199,height:.295,length:.022,width:.18}},
+  shoulderMark:{gain:.27,station:.199,height:.295,length:.022,width:.18,farGain:.15}},
  rows:[
   [0,.008,.019,.007,-.009],[.029,.025,.044,.026,-.006],[.067,.034,.071,.051,-.001],
   [.105,.040,.095,.075,.002],[.151,.047,.112,.097,.002],[.205,.050,.128,.118,0],
@@ -488,7 +489,7 @@ const atlanticWhiting=Object.freeze({
  paint:{body:'#eeede2',bone:'#b3ae94',fin:'#798275',rays:'#abb19c',
   base:[.678,.707,.694],backLoss:[.312,.285,.260],bellyLift:[.170,.142,.119],
   lineLoss:[.093,.113,.111],sideLine:{height:[.305,.286],travel:[.28,.83],span:[.184,.243,.885,.931],farGain:.76},
-  shoulderMark:{gain:.39,station:.252,height:.025,length:.025,width:.19}},
+  shoulderMark:{gain:.39,station:.252,height:.045,length:.025,width:.19}},
  rows:[
   [0,.004,.007,.004,.002],[.020,.009,.010,.007,.002],[.049,.019,.019,.013,.004],
   [.080,.027,.028,.021,.006],[.118,.034,.043,.032,.006],[.166,.042,.054,.043,.006],
@@ -602,10 +603,13 @@ const decapterusSlots=[
 ];
 function decapterus(id,width,depth,pectoralReach,carryStockLandingStroke){
  const {origin,jawPivot,caudalPivot,tailName,eye,pectoralSeat,pelvicSeat,jawInner,jawOutline,tailRim,pelvic}=scad;
+ const stock=fishingSpecies.find(species=>species.id===id);
+ // The red tail is an author-model pigment, not a change to the live roster.
+ const paint=id==='redtail-scad'?{...stock,tailTint:'#ad5142'}:stock;
  return Object.freeze({origin,jawPivot,caudalPivot,tailName,eye,pectoralSeat,pelvicSeat,jawInner,jawOutline,tailRim,pelvic,
   rows:scad.rows.map(([u,w,d,v,y])=>[u,w*width,d*depth,v*depth,y]),
   pectoral:scad.pectoral.map(([x,y,z])=>[x,y,z*pectoralReach]),slots:decapterusSlots,
-  paint:{stock:fishingSpecies.find(species=>species.id===id)},carryStockLandingStroke,
+  paint:{stock:paint},carryStockLandingStroke,
  });
 }
 const redtailScad=decapterus('redtail-scad',.91,.96,1.46,true);
@@ -615,6 +619,7 @@ const blueRoundScad=Object.freeze({...decapterus('round-scad',.99,1.36,1.58,true
 
 // Silver pomfret: round shoulder, compressed oval body, paired chest fins and no pelvic fins.
 const silverPomfret=Object.freeze({
+  paper:true,
   origin:[0,-.020,.493],snout:[0,.010,.500],jawPivot:[0,-.029,.444],
   caudalPivot:[0,-.012,-.340],tailName:'Deep unequal fork',eye:[.104,1.06,.022,.019],
   rows:[
