@@ -35,9 +35,12 @@ async function board(page, ship) {
 
 function trial(page, byHand = false) {
   return page.evaluate(byHand => {
-    const step = window.helmStep || sailQA.step;
-    const {Boat, Waves, Weather, S, TouchHelm, PassagePilot, Islands, angWrap} = sailQA;
-    Islands.active = [];
+    const advance = window.helmStep || sailQA.step;
+    const {Boat, Waves, Weather, S, TouchHelm, PassagePilot, angWrap} = sailQA;
+    const step = dt => {
+      advance(dt);
+      if (Boat.ground > 0) throw Error(Boat.ship.id + ' grounded during the open-water beat');
+    };
     Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
     Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
     Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 7; S.gust.k = 1; S.gust.dir = 0; };
@@ -445,6 +448,14 @@ async function main() {
     const results = [];
     for (const ship of ships) {
       await board(page, ship);
+      // Use the same open water for both helms. The home quay now has a
+      // south bank that intersects the first manual tack (#855).
+      const openWater = async () => {
+        await page.goto(url + '&scene=star-tide');
+        await waitForVoyageFrame(page);
+        await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
+      };
+      await openWater();
       const r = await trial(page);
       console.log(JSON.stringify(r));
       results.push(r);
@@ -455,26 +466,20 @@ async function main() {
       assert.ok(r.firstLeg > .2, ship + ' makes ground to windward close-hauled: ' + JSON.stringify(summary));
       // Wearing gives back ground to leeward; only a tacking rig must gain it over the whole run.
       if (!r.squareRig) assert.ok(r.vmg > .2, ship + ' beats to windward: ' + JSON.stringify(summary));
-      await page.goto(url + '&scene=star-tide');
-      await waitForVoyageFrame(page);
-      await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
+      await openWater();
       const pilot = await pilotBeat(page);
       console.log(JSON.stringify(pilot));
       assert.ok(pilot.steering && pilot.mode === 'tack' && Math.abs(pilot.track - pilot.laylineAngle) < .1,
         ship + ' under the passage pilot holds its plotted close-hauled track: ' + JSON.stringify(pilot));
       assert.ok(pilot.vmg > .3, ship + ' gains ground to windward under the pilot: ' + JSON.stringify(pilot));
-      await page.goto(url + '&scene=star-tide');
-      await waitForVoyageFrame(page);
-      await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
+      await openWater();
       const turn = await pilotTack(page);
       console.log(JSON.stringify(turn));
       assert.ok(turn.steering && turn.changed !== null, ship + ' changes tack under the pilot: ' + JSON.stringify(turn));
       // Close-hauled lies about 1.1 rad off the wind; a wear passes the stern through it (pi).
       assert.ok(turn.squareRig ? turn.widest > 2.6 : turn.widest < 1.6,
         ship + (turn.squareRig ? ' wears' : ' tacks through the wind') + ' under the pilot: ' + JSON.stringify(turn));
-      await page.goto(url + '&scene=star-tide');
-      await waitForVoyageFrame(page);
-      await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
+      await openWater();
       const shoal = await grounding(page);
       console.log(JSON.stringify(shoal));
       assert.ok(shoal.impactKnots > 4 && shoal.knotsAfter10s < Math.min(1, shoal.impactKnots * .15) && shoal.ploughedMetres < 12,
@@ -482,9 +487,7 @@ async function main() {
       assert.equal(shoal.strikes, 1, ship + ' takes one strike for one grounding: ' + JSON.stringify(shoal));
       assert.ok(shoal.offAfter !== null, ship + ' can bear away and work off the shoal under sail: ' + JSON.stringify(shoal));
       if (ship === 'black-pearl') {
-        await page.goto(url + '&scene=star-tide');
-        await waitForVoyageFrame(page);
-        await page.waitForFunction(() => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === 'black-pearl');
+        await openWater();
         const channel = await narrowWater(page);
         console.log(JSON.stringify(channel));
         assert.ok(channel.steering && !channel.grounded, 'the pilot works the channel without handing back the helm: ' + JSON.stringify(channel));
