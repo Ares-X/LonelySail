@@ -59,3 +59,37 @@ CHROME_BIN=/path/to/chromium node art/npc/lonelysail-actor/assets/tess-postmark/
 ```
 
 The author harness writes seven actual CPU Canvas2D scene poses, fifteen head-angle samples (including both sides), and an image-hash and contact receipt. It runs without external requests, with GPU/accelerated Canvas/WebGL disabled, and checks opaque output, exact reseek, and actual projected ink visibility before/contact/after. These images are local proof, not source deliverables. Actor Desk, true finger contact, performance, audio, full-body staging and formal game integration are not yet verified.
+
+### Optional cue-composition sample
+
+This connects the existing face envelopes, 3.60 s stamp and joined 4.58 s
+bag action into one 9.83 s author take. The shipped default never calls
+it. Edit the marks and run the sample from the repository root:
+
+    npm ci
+    d=art/npc/lonelysail-actor/assets/tess-postmark
+    node --test "$d/cue-check.test.mjs"
+    CHROME_BIN=/path/to/chromium node "$d/cue-preview.cpu.mjs" . ./tess-cue-out
+
+The session owns no wall clock. Seeking and cancel recovery emit no
+contact events. Forward playback can report one existing hit per take;
+explicit replay starts a fresh preview. Cancellation before 3.17 s
+returns unmarked. After the strike, the recovering pose preserves the
+impression and puts the stamp or bag on the existing table path. With no
+recipient the offer ends in a return, not a trade; a placeholder receiver
+cannot claim a transfer. Appreciation of the subtle facial beats is
+still an art-review question, not a story decision.
+
+Cloud CPU replay: 12 cue tests, 20 actual frames; the 77 previous V6 and
+25 V7 PNGs re-render byte-for-byte. The cut at 5.25 s matches the V7
+stamp tail exactly. At +10 µs the printed paper is still byte-exact and
+anchors are continuous, but 1,456 existing bag-edge pixels change
+(max channel 15). The two original paint paths have not been made byte-exact.
+
+The verified in-repo Amos score uses keyed entries with length in
+seconds and beats as [seconds, registered sound name] tuples.
+Its player exposes act and close; the 24 fps [frame, x, y] marks are
+separate from that score. This sample's beats are empty and the
+contact is an author receipt only. The historical Actor Desk cue
+registration/seek contract is not in this checkout. Nothing here is
+registered in that host, the game, the story, or audio.
