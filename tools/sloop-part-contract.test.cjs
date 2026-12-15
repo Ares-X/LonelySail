@@ -105,22 +105,28 @@ test('batched sloop ranges preserve all vertex attributes and the moving hand an
   assert.deepEqual(packed.lanternCover, [[cap.first, cap.first + cap.count]]);
 });
 
-test('moulded shell and deck have solid ends, outward winding and usable normals', async () => {
+test('moulded sloop parts have solid faces and open cabin lights', async () => {
   const {Ray,Vector3}=await import('three');
   const {buildSloopGeometry,sloopSpecification}=await import('../src/vessels/sloop-geometry.js');
-  const {attach}=buildSloopGeometry();
+  const {attach,partContract}=buildSloopGeometry();
   const shell=attach['sloop.hull'].mesh,deck=attach['sloop.deck'].mesh;
   const a=new Vector3(),b=new Vector3(),c=new Vector3(),hit=new Vector3(),normal=new Vector3();
   const load=(mesh,i)=>{
     a.fromArray(mesh.p,i); b.fromArray(mesh.p,i+3); c.fromArray(mesh.p,i+6);
   };
-  for(const mesh of [shell,deck])for(let i=0;i<mesh.p.length;i+=9){
+  const parts=Object.values(partContract).map(part=>attach[part.mountId].mesh);
+  parts.push(attach['sloop.mastSpars'].mesh.spars);
+  for(const mesh of parts)for(let i=0;i<mesh.p.length;i+=9){
     load(mesh,i);
     const face=b.sub(a).cross(c.sub(a));
     assert.ok(face.lengthSq()>0,'collapsed timber or fitting');
     for(let j=0;j<9;j+=3){
       normal.fromArray(mesh.n,i+j);
-      assert.ok(face.dot(normal)>0,'zero or inverted corner normal');
+      if(mesh===attach['sloop.mastSpars'].mesh && mesh.m[i/3]===14){
+        // The pennant stores the cloth coordinates here for wind deformation.
+        const {x:t,y:length,z:hem}=normal;
+        assert.ok(t>=0 && t<=1 && length>0 && hem>=0 && hem<=1);
+      }else assert.ok(face.dot(normal)>0,'zero or inverted corner normal');
     }
   }
 
@@ -136,6 +142,11 @@ test('moulded shell and deck have solid ends, outward winding and usable normals
     return distance;
   }
   for(const side of [-1,1]){
+    const cabin=attach['sloop.cabin'].mesh;
+    assert.ok(cast(cabin,[side*2,.72,0],[-side,0,0])<2);
+    for(const z of [0,.46,.93]){
+      assert.equal(cast(cabin,[side*2,.93,z],[-side,0,0]),Infinity);
+    }
     assert.ok(cast(shell,[side*2,.29,0],[-side,0,0])<2);
     const aft=-sloopSpecification.length/2;
     assert.ok(cast(shell,[side*.265,-.025,aft-1],[0,0,1])<1.01);
