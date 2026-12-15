@@ -93,6 +93,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         surfaceNormal = -(surfaceNormal);
     }
     var albedo = vC;
+    let patrolFlounder = unnamed.uPattern == 17f;
     if vM == 11f || vM == 12f {
         albedo = flatfishCoat(vC, vM == 11f);
     }
@@ -122,9 +123,14 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         if (unnamed.uPattern == 8f) {
             albedo = (albedo * (1f - (((0.42f * flank) * smoothstep(0.19f, 0.85f, cos(((78f * tailCoordinate) - (25f * verticalFin))))) * smoothstep(-0.066f, 0.058f, verticalFin))));
         }
-        if (unnamed.uPattern == 9f) {
+        if (unnamed.uPattern == 9f || patrolFlounder) {
             let patches = sin((((57f * vLocal.x) + (15f * tailCoordinate)) + sin((39f * tailCoordinate)))) * sin(((78f * tailCoordinate) - (22f * vLocal.x)));
             albedo = (albedo * (0.78f + ((0.4f * smoothstep(-0.4f, 0.85f, patches)) * smoothstep(-0.01f, 0.045f, verticalFin))));
+            if patrolFlounder {
+                // Use the author's flounder chart on the unbent ocular face only.
+                let eyeFace = smoothstep(0.004f, 0.030f, vLocal.y);
+                albedo = mix(albedo, flatfishCoat(vec3(vLocal.x, 0.5f - vLocal.z, 1f), false), eyeFace);
+            }
         }
         if (unnamed.uPattern == 13f) {
             let band = smoothstep(-0.36f, 0.18f, cos((((49f * tailCoordinate) + (2.4f * sin((12f * verticalFin)))) + 1f)));
@@ -246,7 +252,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     let caughtFishMaterial = paintedCatchMaterial;
     let paintMarkings = caughtFishMaterial && (unnamed.uMarking.w > 0f);
     if paintMarkings {
-        if (unnamed.uPattern == 9f) {
+        if (unnamed.uPattern == 9f || patrolFlounder) {
             markedCoordinate = vLocal.x;
         } else {
             markedCoordinate = vLocal.y;
@@ -255,7 +261,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         var fleckUV = vec2<f32>(((vLocal.z - unnamed.uMarking.y) / unnamed.uMarking.w), ((y_1 - unnamed.uMarking.z) / (0.22f * unnamed.uMarking.w)));
         fleckUV.y = (fleckUV.y + (fleckUV.x * (0.35f + (unnamed.uMarking.x * 21f))));
         var flecks = max((1f - smoothstep(0.4f, 1f, dot(fleckUV, fleckUV))), (0.76f * (1f - smoothstep(0.08f, 0.64f, dot((fleckUV - vec2<f32>(1.36f, 0.75f)), (fleckUV - vec2<f32>(1.36f, 0.75f)))))));
-        if (unnamed.uPattern == 9f) {
+        if (unnamed.uPattern == 9f || patrolFlounder) {
             flecks = (flecks * smoothstep(0f, 0.02f, vLocal.y));
         }
         albedo = (albedo * (1f - (0.43f * flecks)));
