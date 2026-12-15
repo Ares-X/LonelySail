@@ -204,8 +204,10 @@ const FishingRodMotion = {
     const slope=fight?f.lineSlope:0, horizontal=Math.sqrt(Math.max(0,1-slope*slope));
     const loadScale=fight?f.linePull*(1.65+1.95*(1-Math.exp(-f.catchFish.weight/35))):0;
     const down=horizontal*Math.cos(relative)*Math.sin(pitchAngle)+slope*Math.cos(pitchAngle);
-    const pull=fight?loadScale*down:lurePull+takePull;
-    const sidePull=fight?loadScale*horizontal*Math.sin(relative):
+    const beat=f.warningBeat;
+    const shiver=f.lineWarning && f.lineWarning!=='slack'?Math.sin(beat*37)*Math.exp(-beat*6):0;
+    const pull=fight?loadScale*down+.40*shiver:lurePull+takePull;
+    const sidePull=fight?loadScale*(horizontal*Math.sin(relative)+.26*f.headShake)+.28*shiver:
       -across*biteGain*(floating?.09:.32)+(retrieve?lurePull*.14*wobble:0);
     const vertical=clamp(-.065-flex*pull-.13*flex*this.pitch.v,-1.61,1.26);
     const lateral=clamp(sidePull-.12*flex*this.yaw.v,-1.1,1.1);
@@ -215,7 +217,7 @@ const FishingRodMotion = {
     this.spring(this.pendulum,clamp(.20*this.pitch.v,-.90,.84),6,.37,dt);
     if (fight) {
       const turningIn=smooth(.64,.15,f.stamina)*(1-f.burst);
-      const heading=f.runHeading+angWrap(f.angle+Math.PI-f.runHeading)*turningIn;
+      const heading=f.runHeading+f.headShake+angWrap(f.angle+Math.PI-f.runHeading)*turningIn;
       const fresh=this.lastPhase!=='fight';
       this.swimYaw=fresh?(f.hookAttitude?.yaw ?? heading):this.swimYaw+angWrap(heading-this.swimYaw)*(-Math.expm1(-dt*5));
       const height=f.leap-f.fishDepth;
@@ -234,7 +236,9 @@ const FishingRodMotion = {
     // Small-deflection arc excess is 8*sag²/(3*span). A fish swimming
     // toward the boat leaves a visible belly until the handle gathers it.
     const belly=fight?Math.sqrt(.375*f.distance*f.looseLine):0;
-    const slack=fight?.009+Math.min(1.15,belly):cast?.012+.24*Math.sin(Math.PI*f.flight):
+    // Wind can bow an unloaded line even before the fish swims back.
+    const flutter=f.lineWarning==='slack'?.24+.16*Math.cos(beat*TAU/.44):0;
+    const slack=fight?.009+Math.min(1.15,belly+flutter):cast?.012+.24*Math.sin(Math.PI*f.flight):
       retrieve?.025+.14*(1-clamp(f.winding||0,0,1))*(1-.7*stroke):
       bottomWait?(f.bottomState==='sinking'?.11:.025):phase==='wait'?.16:phase==='bite'?.04:.008;
     const settle=-Math.expm1(-dt*(slack<this.sag?12:5.5));
