@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFishMouthPoints, readFishSurfacePoint, retainFishMouth} from '../src/fishing/fish-mesh-surface.js';
 import {buildFightingWhiting} from '../src/fishing/sand-whiting-visual.js';
+import {buildFlatfishSurface, landedFlatfishProfiles} from '../src/fishing/landed-flatfish-visual.js';
 
 // Columns: turn the fish, scale it once, then place it at the draw position.
 const model=[0,0,-2,0, 0,2,0,0, 2,0,0,0, 10,-4,7,1];
@@ -42,5 +43,29 @@ test('the actual whiting fight keeps the same lip on its changing draw buffer at
     pose(3.1,.08,poseSurface(frame,3.1,.08));
     assert.notDeepEqual(Array.from(caudal,i=>draw[3*i]),tail,'the pose must actually move the tail');
     assert.deepEqual(readFishMouthPoints(mouth,model),lip,'the real mouth must stay at the anchor');
+  }
+});
+
+test('flatfish keep both eyes above the disc and separate the blind chart at either quality',()=>{
+  for(const [id,hand] of [['european-plaice',1],['japanese-flounder',-1]])for(const near of [false,true]){
+    const {p,c,m,index,mouthVertex}=buildFlatfishSurface(id,near);
+    const {anchors,eyes,skinLane}=landedFlatfishProfiles[id];
+    const [x,y,z]=anchors.mouth;
+    assert.deepEqual([...p.slice(3*mouthVertex,3*mouthVertex+3)],[hand*x,y,z].map(Math.fround));
+    assert.ok(index.includes(mouthVertex));
+    const eyePoints=[],pages=new Set();
+    for(let j=0;j<m.length;j++){
+      if(m[j]===3){
+        assert.ok(p[3*j+1]>0,'eye on blind face');
+        eyePoints.push([p[3*j],p[3*j+2]]);
+      }else if(m[j]===skinLane){
+        const ocular=c[3*j+1]<1.5;
+        pages.add(ocular);
+        if(p[3*j+2]<.49)assert.ok((ocular?1:-1)*p[3*j+1]>-1e-6);
+      }
+    }
+    assert.equal(pages.size,2);
+    for(const [lateral,back] of eyes)
+      assert.ok(eyePoints.some(([a,b])=>Math.hypot(a-hand*lateral,b-(.5-back))<1e-6));
   }
 });

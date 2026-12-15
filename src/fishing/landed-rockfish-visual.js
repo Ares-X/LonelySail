@@ -187,7 +187,7 @@ const C=s=>new Color(s);
 export const landedRockfishProfiles=Object.freeze({'marbled-rockfish':marbled,'black-rockfish':schlegelii});
 // Active binding belongs to these registered variants, not to a reusable geometry template.
 export const landedGrouperProfiles=Object.freeze({
- grouper:{...redspotted,activeAxial:true},
+ grouper:{...redspotted,activeAxial:true,flankPattern:true},
  'honeycomb-grouper':{...honeycomb,activeAxial:true},
 });
 export const landedSnapperProfiles=makeSnapperProfiles(lods,spinedAnal);
@@ -200,7 +200,7 @@ function buildRockfishSurface(id,near){
  const coat=fishCoat.coastalSilver(recipe.paint),tint=new Color(),spots=recipe.spots;
  const spotColour=spots&&C(spots.colour),stripes=recipe.stripes,stripeColour=stripes&&C(stripes.colour);
  const p=[],c=[],m=[],indices=[];
- let lane=8;
+ let lane=1;
  const add=(point,rgb)=>{const i=m.length;p.push(...point);c.push(rgb.r,rgb.g,rgb.b);m.push(lane);return i;};
  const tri=(a,b,d,flip=false)=>indices.push(a,flip?d:b,flip?b:d);
  const quad=(a,b,d,e,flip=false)=>{tri(a,b,d,flip);tri(a,d,e,flip);};
@@ -311,7 +311,7 @@ function buildRockfishSurface(id,near){
   const k=Math.min(spines-1,Math.floor(i));
   const h=hard?lerp(dorsal.spines[k],dorsal.spines[Math.min(spines-1,k+1)],i%1):
    (softHeight+softArc*Math.sin(Math.PI*clamp((i-spines+1)/soft,0,1)))*(1-smooth(.78,1,a));
-  tip[1]+=(i===spines?dorsal.notch:1)*(h*(between?(hard?.53:.84):1)+.002);
+  tip[1]+=(i===spines?dorsal.notch:1)*(h*(between?(hard?.76:.91):1)+.002);
   tip[2]-=(hard?.013:.026)*Math.sin(Math.PI*a);root[1]-=.006;
   return lod.web.map((v,k)=>{
    const p=mix(root,tip,v);p[0]+=.007*Math.sin(Math.PI*v)*Math.sin(Math.PI*a);
@@ -392,7 +392,7 @@ function buildRockfishSurface(id,near){
  const [u,angle,w,h]=recipe.eye;
  for(const side of [-1,1]){
   const [x,y,z]=flank(u,side*angle),centre=add([x+side*.0055,y+.003,z],C('#1d1512'));let old=null;
-  for(const [radius,offset,col] of [[.47,.006,'#1c1512'],[.63,.003,'#7b5331'],[.82,-.001,'#634c35'],[1,-.006,'#796150']]){
+  for(const [radius,offset,col] of [[.47,.006,'#1c1512'],[.63,.005,'#bd8951'],[.82,.002,'#805b3b'],[1,-.006,'#796150']]){
    const rgb=C(col),ring=Array.from({length:lod.eyeball},(_,j)=>{
     const t=TAU*j/lod.eyeball,dy=Math.sin(t);
     return add([x+side*(offset+.004*radius*dy),y+dy*h*radius,z+Math.cos(t)*w*radius],rgb);

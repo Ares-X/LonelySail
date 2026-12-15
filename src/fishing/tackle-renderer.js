@@ -1285,7 +1285,7 @@ const FishingVisual = {
     const activeAxial=useActiveAxial(recipe,Fishing.method,Fishing.phase==='fight'), hookedSparid=isHookedSparid(Fishing,fish,recipe);
     const pose=this.fightPose(true);
     // Carry the pose only when both stages use the same stroke.
-    const stroke=recipe?.profile.membraneStroke || activeAxial || hookedSparid ||
+    const stroke=recipe?.profile.membraneStroke || activeAxial || hookedSparid || isFightingWhiting(Fishing,fish) ||
       (fish.species.shape!=='eel' && (!recipe || recipe.profile.carryStockLandingStroke))
       ? {phase:pose.swim,amplitude:pose.amplitude,rate:scoopTailRate} : null;
     // If the live fish was drawn, the landing camera starts at that actual mesh origin.
@@ -1295,7 +1295,7 @@ const FishingVisual = {
     // Bigeye scad changes mesh here: keep the beat, not the old fight effort.
     const landingPhase=fish.species.id==='bigeye-scad' ? angWrap(pose.swim) : 0;
     this.secured={fish,local:M4.xform(Boat.inv,position),yaw:pose.yaw-Boat.heading,
-      pitch:pose.pitch,roll:pose.roll,stroke,landingPhase,wetNetTransfer:isFightingWhiting(Fishing,fish)};
+      pitch:pose.pitch,roll:pose.roll,stroke,landingPhase};
   },
   transferPose(pose){
     const start=this.secured;
@@ -1352,20 +1352,20 @@ const FishingVisual = {
       y=0;
       x=(.06+.22*pose.amplitude)*(.40-z)*Math.sin(12*(.40-z)-4.5*S.simT);
     }else{
-      const disc=landedFishFor(fish.species.id)?.profile.discStroke;
+      const recipe=landedFishFor(fish.species.id),disc=recipe?.profile.discStroke;
       if(disc){
-        const recipe=landedFishFor(fish.species.id),mesh=landedFishMesh(recipe,RT.profile===renderProfiles.high);
-        const model=anchoredFishModel(mesh,pose.mouth,pose.yaw,pose.pitch,pose.roll,fish.length);
-        const [tx,ty,tz]=recipe.profile.anchors.tail;
+        const {hand,anchors:{mouth:[mx,my,mz],tail:[tx,ty,tz]}}=recipe.profile;
+        const model=tackleModel(pose.mouth,pose.yaw,pose.pitch,pose.roll,fish.length);
         const wave=disc*pose.amplitude*(.26-tz)**2*Math.sin(pose.swim+8*tz);
-        return M4.xform(model,[tx,ty+wave,tz]);
+        return M4.xform(model,[hand*(tx-mx),ty+wave-my,tz-mz]);
       }
       if(shape==='flatfish'){ x=.062;y=-.003;z=-.502; }
       if(['marlin','swordfish','needle'].includes(shape)){
         const head=shape==='swordfish'?.82:shape==='marlin'?.73:.64;
         const span=head+.51;z=(z-(head-.51)*.5)/span;y/=span;
       }
-      x+=pose.amplitude*(.26-z)**2*Math.sin(pose.swim-8*z);
+      const authored=useActiveAxial(recipe,f.method,true) || isHookedSparid(f,fish,recipe) || isFightingWhiting(f,fish);
+      x+=pose.amplitude*(.26-z)**2*Math.sin(pose.swim+(authored?8:-8)*z);
     }
     const model=M4.trs(pose.p,pose.yaw,pose.pitch,pose.roll);
     return M4.xform(model,scale3([x,y,z],fish.length));
@@ -1485,8 +1485,7 @@ const FishingVisual = {
       const s=fish.species,recipe=landedFishFor(s.id),landedModel=m==='landed' && !!recipe;
       const stroke=(mouth || landedModel) && recipe?.profile.membraneStroke;
       const activeAxial=mouth && useActiveAxial(recipe,f.method,m==='fight' && fish===f.catchFish);
-      const transferredAxial=landedModel && recipe.profile.activeAxial===HOOKED_FLOAT_AXIAL &&
-        this.secured?.fish===f.catchFish && !!this.secured?.stroke && f.method==='float';
+      const carriedStroke=landedModel && this.secured?.fish===f.catchFish && this.secured.stroke;
       // Float/bottom are the stock worm/shrimp rigs. A shoal fish of the same
       // species is still a separate actor and must retain its existing path.
       const fightingWhiting=mouth && isFightingWhiting(f,fish);
@@ -1494,15 +1493,13 @@ const FishingVisual = {
       const hookedMesh=mouth && (hookedSparid || activeAxial || stroke)
         ? landedFishMesh(recipe,RT.profile===renderProfiles.high) : null;
       const hookedModel=hookedMesh ? anchoredFishModel(hookedMesh,mouth,yaw,pitch,roll,length) : null;
-      const wetNetTransfer=landedModel && f.age<LANDING_TRANSFER_SECONDS &&
-        this.secured?.fish===f.catchFish && this.secured.wetNetTransfer;
       const released=fish.releaseVisual;
       const authored=landedModel || stroke || activeAxial || hookedSparid || released?.authored;
       const stockSkin=landedModel && recipe.profile.stockSkin===true;
       const neutralSkin=authored && !stockSkin;
-      const pattern=(landedModel || neutralSkin) ? 0 : this.skinPattern(s);
+      const pattern=(landedModel || neutralSkin) && !recipe?.profile.flankPattern ? 0 : this.skinPattern(s);
       setU(P,'uMarking',neutralSkin || fightingWhiting?this.neutralMarking:this.skinMarking(fish.visualSeed));
-      if(hookedModel || transferredAxial || wetNetTransfer || fightingWhiting || (released && m!=='lost') || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
+      if(hookedModel || carriedStroke || fightingWhiting || (released && m!=='lost') || length>1 || (m==='landed' && Fishing.alongside(f.catchFish))){
         // The water plane follows the centre actually submitted for this short
         // hooked fish, not the uncorrected physical proxy or the viewport.
         const x=hookedModel?hookedModel[12]:pos[0],z=hookedModel?hookedModel[14]:pos[2];
@@ -1522,14 +1519,11 @@ const FishingVisual = {
         drawModel(entry.mesh,entry.matrix,1,[0,swim,0,0],pattern);
         return;
       }
-      if(hookedMesh || transferredAxial || (landedModel && (stroke || recipe.profile.discStroke))){
-        // Hold the submitted topology through the handoff. Profiles with a
-        // divergent fin silhouette keep it until this caught fish leaves view.
-        const near=landedModel && RT.profile===renderProfiles.high &&
-          (!transferredAxial || !recipe.profile.keepHookedLandedFar);
-        const mesh=hookedMesh || landedFishMesh(recipe,near);
+      if(hookedMesh || carriedStroke || (landedModel && (stroke || recipe.profile.discStroke))){
+        // Keep the same tier when the fish settles into the net.
+        const mesh=hookedMesh || landedFishMesh(recipe,RT.profile===renderProfiles.high);
         const model=hookedModel || tackleModel(pos,yaw,pitch,roll,length);
-        let swimPose=[amplitude,swim,0,0];
+        let swimPose=[amplitude,swim,-2,0];
         if(recipe.profile.discStroke){
           // Flatfish undulate across the thickness of the disc. The head,
           // eyes and lip stay rigid in front of the wave.

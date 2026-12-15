@@ -177,10 +177,8 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         let scaleRow = floor(scaleGrid.y);
         scaleGrid.x = (scaleGrid.x + ((scaleRow - (floor((scaleRow / 2f)) * 2f)) * 0.5f));
         let tile = fract(scaleGrid) - vec2(0.5f);
-        // Both derivatives stay in the original material path to retain its antialiasing.
-        let scalePixelX = fwidth(scaleGrid);
-        let scalePixelY = fwidth(scaleGrid);
-        let ridge = (1f - smoothstep(0.035f, 0.19f, abs((length((vec2<f32>(tile[0u], (tile[1u] * 0.83f)) + vec2<f32>(0f, 0.18f))) - 0.48f)))) * (1f - smoothstep(0.2f, 0.85f, max(scalePixelX.x, scalePixelY.y)));
+        let pixel = fwidth(scaleGrid);
+        let ridge = (1f - smoothstep(0.035f, 0.19f, abs((length((vec2<f32>(tile[0u], (tile[1u] * 0.83f)) + vec2<f32>(0f, 0.18f))) - 0.48f)))) * (1f - smoothstep(0.2f, 0.85f, max(pixel.x, pixel.y)));
         albedo = (albedo * (1f + ((0.16f * ridge) * flank)));
         shine = 74f;
         metal = 0.13f;
@@ -191,6 +189,16 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
             shine = 103f;
         } else {
             if (vM == 2f) {
+                // Fine ribs fan from the peduncle and run aft on fin webs.
+                // Fade them before a pair of rays is smaller than a pixel.
+                let aft = smoothstep(0.32f, 0.41f, -vLocal.z);
+                let fin = mix(vLocal.z - 0.22f*abs(vLocal.y), vLocal.y, aft);
+                let ray = 128f * fin;
+                let relief = pow(max(cos(6.283185f*ray), 0f), 4f);
+                let visible = 1f - smoothstep(0.24f, 0.60f, fwidth(ray));
+                if unnamed.uKind == 1f {
+                    albedo *= 1f + visible*(0.56f*relief - 0.12f);
+                }
                 metal = 0.18f;
                 shine = 21f;
             } else {

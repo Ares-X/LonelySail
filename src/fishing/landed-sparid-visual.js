@@ -20,7 +20,7 @@ const blackStations=[
 ];
 
 const blackBream=Object.freeze({
- dorsal:[11,11],anal:[3,8],stations:blackStations,paint:sparidPaint.blackBream,hookedMesh:true});
+ dorsal:[11,11],anal:[3,8],stations:blackStations,paint:sparidPaint.blackBream,hookedMesh:true,flankPattern:true});
 // Authoring dimensions based on the A. latus form, not fishing weights.
 // Near the adult end this profile loses relative depth while length grows.
 // The scale is modelling input, not an age assignment or wild estimate.
@@ -169,7 +169,7 @@ function medianFin({upper,counts:[first,second],span:zz,spines,filaments},rows,n
   const amp=upper?(hard?(.060+.031*Math.sin(clamp(f*2.2)*Math.PI)):(.062-.012*clamp((f-.5)*2))):
     (hard?spines[k]:.057*(1-f*.36));
   const envelope=smooth(0,.079,f)*(1-smooth(.83,1,f));
-  const h=.003+amp*envelope*(peak?1:hard?.57:.88), swept=upper?(hard?.012:.032):.032;
+  const h=.003+amp*envelope*(peak?1:hard?.78:.88), swept=upper?(hard?.012:.032):.032;
   return [[0,top-.009*sg,z],[0,top+sg*h,z-swept*Math.sin(Math.PI*f)],hard];
  }
  for(let j=0;j<=N;j++){
@@ -318,13 +318,13 @@ return function build(near){
  const jaw=add(root,jg,skinMaterial,anchors.jaw);jaw.rotation.x=-.065;
  const fins2=[];
  for(const side of [-1,1]){
-  const eyeG=new SphereGeometry(1,near?12:7,near?8:5),p=eyeG.attributes.position, Cs=[];
+  const eyeG=new SphereGeometry(1,near?18:9,near?12:6),p=eyeG.attributes.position, Cs=[];
   for(let i=0;i<p.count;i++){
-   const rad=Math.hypot(p.getY(i)+.07,p.getZ(i)-.036), pupil=C('#121919'),iris=C('#6c6b58'), edge=C('#333a38');
-   Cs.push(...pupil.lerp(iris,.68*smooth(.49,.76,rad)).lerp(edge,.83*smooth(.85,1,rad)).toArray());
+   const rad=Math.hypot(p.getY(i)+.07,p.getZ(i)-.036), pupil=C('#121919'),iris=C('#bc9b55'), edge=C('#333a38');
+   Cs.push(...pupil.lerp(iris,.92*smooth(.42,.59,rad)).lerp(edge,.83*smooth(.85,1,rad)).toArray());
   }
   eyeG.setAttribute('color',new Float32BufferAttribute(Cs,3));
-  const eye=add(root,eyeG,eyeMaterial,skin(rows,.373,side*.985,.0006));eye.scale.set(.0088,.022,.024);
+  const eye=add(root,eyeG,eyeMaterial,skin(rows,.373,side*.985,.0035));eye.scale.set(.0088,.022,.024);
   const ps=[],cl=[],is=[],N=near?14:8,nBody=lod.sides;
   for(let j=0;j<=N;j++){
    const f=j/N,t=side*(.47+1.99*f),z=.315-.047*Math.sin(Math.PI*.97*f);

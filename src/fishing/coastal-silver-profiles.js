@@ -3,7 +3,7 @@
 import { fishingSpecies } from './species.js';
 
 const whiting={
- paper:true,
+ paper:true,scaledSkin:true,
  fight:{
   strike:[.013,.055,.044,.008], turn:[.023,.019,.22,.008],
   fatigueBand:[.14,.70], fatigueDetail:[.002,.005,.015,.0017],
@@ -230,7 +230,7 @@ const greatBarracuda=Object.freeze({origin:[0,-.001,.484],jawPivot:[0,-.020,.293
 // projecting lower jaw, one short mid-body dorsal and a true fork.
 const atlanticHerring=Object.freeze({
  paper:true,
- activeAxial:'hooked-float',keepHookedLandedFar:true,
+ activeAxial:'hooked-float',
  origin:[0,.006,.499],snout:[0,.012,.496],jawPivot:[0,-.016,.394],caudalPivot:[0,-.002,-.405],
  tailName:'Tapered peduncle and symmetric fork',eye:[.124,1.09,.023,.022],
  pectoralSeat:[.237,1.88],pelvicSeat:[.493,2.64],
@@ -336,7 +336,7 @@ const roundHerring=Object.freeze({
 // Mallotus villosus, non-spawning silhouette. One rayed dorsal plus a
 // much lower, longer-based adipose fold; no spawning male lateral keel.
 const capelin=Object.freeze({
- activeAxial:'hooked-float',keepHookedLandedFar:true,
+ activeAxial:'hooked-float',
  origin:[0,.006,.498],jawPivot:[0,-.012,.390],caudalPivot:[0,-.005,-.406],
  tailName:'Lightly asymmetric fork',eye:[.118,1.10,.021,.021],
  pectoralSeat:[.230,1.87],pelvicSeat:[.533,2.72],
@@ -407,7 +407,6 @@ const bonefish=Object.freeze({
 const gizzardShad=Object.freeze({
  paper:true,
  activeAxial:'hooked-float',
- keepHookedLandedFar:true, // The low-density fork membrane bends differently in silhouette.
  origin:[0,-.026,.486],snout:[0,-.009,.500],jawPivot:[0,-.038,.409],caudalPivot:[0,-.009,-.379],
  tailName:'Thin wrist into a deep fork',eye:[.112,1.10,.025,.026],pectoralSeat:[.249,1.62],pelvicSeat:[.472,2.51],
  paint:{body:'#dce7dc',bone:'#a8ad94',fin:'#82918a',rays:'#9faba9',
