@@ -1,12 +1,19 @@
 /* Natural free-voyage casts. Same boat, patch, seed, rod and 12 m range; no forced draws or phase jumps. */
 'use strict';
 const assert=require('node:assert/strict');
+const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {qaGamePath}=require('./qa-build.cjs');
 const {ensureUnderway}=require('./fleet-fixture.cjs');
 const {launchBrowser}=require('./browser.cjs');
 const game=pathToFileURL(process.argv[2] || qaGamePath()).href+'?test&voyage=free&scene=fishing-ledge&seed=8';
 
+async function capture(page,method,stage) {
+  const folder=process.env.TROLLING_CAPTURE;
+  if (!folder) return;
+  await page.evaluate(()=>sailQA.render());
+  await page.screenshot({path:path.join(folder,method+'-'+stage+'.jpg'),quality:90});
+}
 async function step(page,n) {
   return page.evaluate(n=>{
     const {Fishing:f}=sailQA;
@@ -52,6 +59,7 @@ async function land(page,method) {
   let drawn=false,net=false,bit=0;
   for (let t=4;t<=3600;t+=4) {
     const s=await step(page,4);
+    if (t===240 || (bit && t===bit+120)) await capture(page,method,s.phase);
     if (troll && s.phase==='retrieve') {
       assert.ok(s.helm && s.range<20);
       if (s.speed>0 && s.depth>.02) drawn=true;
@@ -59,8 +67,10 @@ async function land(page,method) {
       assert.ok(!s.helm && !bit);
       bit=t;
       await step(page,16);
+      await capture(page,method,'strike');
       await key.down('Space');
     } else if (s.phase==='fight' && s.canLand && !net) {
+      await capture(page,method,'net');
       await key.press('n');
       net=true;
     } else if (s.phase==='landed' || s.phase==='lost') break;
