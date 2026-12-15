@@ -9,7 +9,9 @@ const { execFileSync, spawn } = require('node:child_process');
 const reviews = new Set(['capture-scene-review.cjs', 'light-cycle-review.cjs']);
 const args = process.argv.slice(2);
 const changedOnly = args.includes('--changed');
-const filters = args.filter(arg => !arg.startsWith('--'));
+const requested = args.filter(arg => !arg.startsWith('--'));
+const filters = requested.flatMap(arg => arg.split(/[\s,]+/).filter(Boolean));
+const matches = name => !filters.length || filters.some(filter => name.includes(filter));
 const root = path.join(__dirname, '..');
 const deadline = Date.now() + 10 * 60 * 1000;
 
@@ -25,32 +27,37 @@ function changedFiles() {
   return require('./smoke-selection.cjs').changedCheckPaths(files, before, after);
 }
 
+const available = !changedOnly || requested.length ? fs.readdirSync(__dirname)
+  .filter(name => name !== 'run-all-smoke.cjs' && (/-(smoke|check)\.cjs$/.test(name) || reviews.has(name))) : [];
+const unknown = filters.filter(filter => !available.some(name => name.includes(filter)));
+if (requested.length && (!filters.length || unknown.length)) {
+  console.error(unknown.length ? '未知的检查筛选名称：' + unknown.join('、') : '检查筛选项不能为空。');
+  process.exit(2);
+}
+
 let runs;
 if (changedOnly) {
-  const {run, skipped} = require('./smoke-selection.cjs').pickSmokes(changedFiles());
-  runs = run.map(({name, group}) => ({name:name + '-smoke.cjs', group}))
-    .filter(({name}) => !filters.length || filters.some(filter => name.includes(filter)));
+  const {run, skipped} = require('./smoke-selection.cjs').pickSmokes(changedFiles(), matches);
+  runs = run.map(({name, group}) => ({name:name + '-smoke.cjs', group}));
   for (const {name} of runs) {
     if (!fs.existsSync(path.join(__dirname, name))) throw Error('Missing selected smoke script: ' + name);
   }
   if (skipped.length) console.log(`其余用例需另跑；正式发布矩阵会运行其中已登记的用例：${skipped.join('、')}`);
   if (!runs.length) {
-    console.log('这些改动没有对应的浏览器冒烟。');
-    process.exit(0);
-  }
-  if (args.includes('--list')) {
-    for (const {name, group} of runs) console.log(group ? `${name}（${group}）` : name);
+    console.log(filters.length ? '未运行：指定的冒烟不适用于这些改动。' : '这些改动没有对应的浏览器冒烟。');
     process.exit(0);
   }
 } else {
-  runs = fs.readdirSync(__dirname)
-    .filter(name => name !== 'run-all-smoke.cjs' && (/-(smoke|check)\.cjs$/.test(name) || reviews.has(name)))
-    .filter(name => !filters.length || filters.some(word => name.includes(word)))
-    .sort().map(name => ({name}));
+  runs = available.filter(matches).sort().map(name => ({name}));
   if (!runs.length) {
     console.error('没有匹配的检查。');
     process.exit(2);
   }
+}
+
+if (args.includes('--list')) {
+  for (const {name, group} of runs) console.log(group ? `${name}（${group}）` : name);
+  process.exit(0);
 }
 
 if (!process.env.PLAYWRIGHT_PATH) {
