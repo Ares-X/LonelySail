@@ -274,13 +274,18 @@ const PortOffice = {
           toast('灯已装船。朝罗盘金标航行，红白灯塔下就是栈桥。');
         })));
         root.append(card);
-        other=counter('急信、自购玻璃与泊位'); berths=other;
+        other=counter('急信、转运、自购玻璃与泊位'); berths=other;
       } else heading('发往'+dest.name,'crate');
       offers.className='freight-offers'; (other || root).append(offers);
       for (const kind of letter?['mail']:['mail','glass']) {
         const feeText=kind==='mail'?'20–36':(!ledger.lensInstalled && port.id==='home'?'16–48 (+72)':'16–48');
         parcel(offers,kind,port.id,'',feeText,
           button('accept-'+kind,kind==='mail'?'收下这封信':'接下货物',()=>this.run(()=>Freight.start(kind),kind==='mail'?'信已收好，收信港已标在罗盘上。':'货已装船，收货港已标在罗盘上。')));
+      }
+      for (const kind of HarbourContracts.freightOffers(port)) {
+        const job=Freight.job(kind,port.id), full=!Shipyard.canLoad(Boat.ship,job.kg);
+        parcel(offers,kind,port.id,'',job.pay,
+          button('accept-'+kind,full?'装载空间不足':'接下货物',()=>this.run(()=>Freight.start(kind),job.name+'已装船，收货港已标在罗盘上。'),full));
       }
       if (!this.readLetter) {
         heading('远航委托','compass');
