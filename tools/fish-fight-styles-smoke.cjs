@@ -22,6 +22,9 @@ async function trial(page,id,play,rod='shore') {
     Math.random=sailQA.mulberry32(27);
     sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
     sailQA.Waves.setSea(sailQA.Weather.cur.wind,sailQA.Weather.cur.swell,sailQA.Weather.cur.chop,sailQA.Weather.cur.ripple);
+    // This fixture places the fish beside a reef or directly off the rail.
+    // Start the duel at rest, without flying-fish's full sail and inherited headway.
+    Object.assign(sailQA.Boat,{area:0,u:0,v:0,speed:0,yawRate:0});
     const species=f.species.find(s=>s.id===id);
     const length={grouper:.60,mahi:1.04,scad:.30,'pacific-saury':.30}[id];
     f.catchFish={species,length,weight:species.mass*length**3,
@@ -107,12 +110,12 @@ async function trial(page,id,play,rod='shore') {
   },{id,play,draw:FIGHT_DRAW,rod});
 }
 
-async function trophyFight(page,id,slackWitness=false) {
+async function trophyFight(page,id,witness='') {
   await page.goto(game.href+'?test&scene=flying-fish');
   await waitForVoyageFrame(page);
-  if (slackWitness) await page.keyboard.press('f');
+  if (witness) await page.keyboard.press('f');
   else await page.locator('#fish-open').click();
-  return page.evaluate(({id,draw,slackWitness})=>{
+  return page.evaluate(({id,draw,witness})=>{
     const f=sailQA.Fishing, dt=1/30, species=f.species.find(s=>s.id===id);
     Math.random=sailQA.mulberry32(81);
     sailQA.Weather.hour=12; sailQA.Weather.paused=true; sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='无风'));
@@ -124,9 +127,9 @@ async function trophyFight(page,id,slackWitness=false) {
     f.rodId='boat'; f.floatDepth=1.5; f.target=f.castPoint(sailQA.FishingStation.origin,sailQA.FishingStation.bearing,f.rod.range);
     f.catchFish={species,length:Math.cbrt(weight/species.mass),weight,
       bite:{...sailQA.fishingConditions(),ground:f.location().id,hour:12,rod:f.rodId,bait:f.baitId,method:'float'}};
-    if (slackWitness && f.phase!=='ready') throw Error('普通 F 键未打开钓鱼');
+    if (witness && f.phase!=='ready') throw Error('普通 F 键未打开钓鱼');
     f.transition('bite',''); f.setHook();
-    if (slackWitness) {
+    if (witness==='slack') {
       // Start a real hull step with inherited headway and a line that cannot
       // reach tension. The boat should move, but not add fishing haul.
       const boat=sailQA.Boat, x=boat.x,z=boat.z,haul=f.towedMetres;
@@ -148,6 +151,16 @@ async function trophyFight(page,id,slackWitness=false) {
       const lastLine=f.lineOut, azimuth=f.angle, x=sailQA.Boat.x,z=sailQA.Boat.z;
       sailQA.step(dt); alive+=dt;
       if (f.phase!=='fight') break;
+      if (witness==='stow' && f.linePull>0 && f.towLoad>0) {
+        const boat=sailQA.Boat, velocity=()=>[boat.u,boat.v,boat.speed,boat.yawRate];
+        const before=velocity();
+        window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyF',key:'f',bubbles:true,cancelable:true}));
+        window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyF',key:'f',bubbles:true,cancelable:true}));
+        const after=velocity(), phase=f.phase, pull=f.linePull, load=f.towLoad;
+        const x=boat.x,z=boat.z;
+        sailQA.step(dt,0);
+        return {before,after,phase,pull,load,distance:Math.hypot(boat.x-x,boat.z-z)};
+      }
       const above=f.leap-f.fishDepth;
       if (above>0) {
         shakeLeft=Math.min(shakeLeft,f.headShake);
@@ -172,7 +185,7 @@ async function trophyFight(page,id,slackWitness=false) {
     key(false);
     return {id,shakeLeft,shakeRight,sprint,air,deepest,circleSweep,steep,roll,travel,haul:f.towedMetres,payout,firstBreach,entry,looseFrames,
       phase:f.phase,zero:!(f.linePull || f.towLoad || f.windRate || f.payoutRate)};
-  },{id,draw:FIGHT_DRAW,slackWitness});
+  },{id,draw:FIGHT_DRAW,witness});
 }
 
 // Recorded on the natural Rose Swell swordfish (seed 24, step 401) before any landing attempt.
@@ -283,7 +296,12 @@ async function main(){
     assert.ok(flat.deepest>tuna.deepest+1 && !flat.air,'大比目鱼在紧线下向深水扎');
     assert.ok([bill,tuna,flat].every(t=>t.travel>.5 && t.roll>1 && t.payout>.1 && t.phase==='landed' && t.zero));
     assert.ok(tuna.haul>0,'绷线时顺牵引方向的实际位移应正常计数');
-    const slack=await trophyFight(page,'bluefin',true);
+    const stow=await trophyFight(page,'bluefin','stow');
+    assert.ok(stow.phase==='off' && stow.before[2]>0 && stow.distance>0,'大鱼牵船时按 F 收竿，船体继续移动');
+    assert.deepEqual(stow.after,stow.before,'收竿瞬间保留纵向、横向和转向速度');
+    assert.deepEqual([stow.pull,stow.load],[0,0],'收竿立即撤销钓线牵力');
+    console.log('stow',JSON.stringify(stow));
+    const slack=await trophyFight(page,'bluefin','slack');
     assert.ok(slack.phase==='fight' && slack.distance>.001 && slack.loose>.08,'松线负对照必须有船体惯性位移');
     assert.deepEqual([slack.pull,slack.load,slack.haul],[0,0,0],'松线位移不能作为受拉位移');
     assert.deepEqual(errors,[]);
