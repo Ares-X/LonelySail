@@ -3,7 +3,7 @@ import { sideRandom } from '../core/voyage-seed.js';
 import { voyageSlot } from '../storage/keys.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Activity } from './activity.js';
-import { Anchorage, CampShore, FishingEcology, FogVoyage, HomeBay, Snd, feedingCell, fishingGroundAt, schoolProfile } from './aboard.js';
+import { Anchorage, CampShore, FogVoyage, HomeBay, Snd } from './aboard.js';
 import { S, underway } from './state.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
@@ -59,10 +59,8 @@ function nearbySchool(x,z) {
   return Schools.list.find(s=>s.life-s.t>100 && Math.hypot(s.x-x,s.z-z)<80);
 }
 function makeRoamingSchool(x,z,random) {
-  const gx=x+Waves.originX,gz=z+Waves.originZ, ground=fishingGroundAt({x:gx,z:gz}).id;
-  const profile=schoolProfile(ground,feedingCell(Math.floor(gx),Math.floor(gz)),random()<.43);
-  return {...profile,x,z,R:9+14*random(),cruise:.28+.35*random(),weave:.18+.27*random(),
-    vx:0,vz:0,life:175+45*random(),t:0,k:0,course:profile.heading,schoolId:FishingEcology.roamingId(gx,gz)};
+  return {...Schools.roamingProfile(x,z,random),x,z,R:9+14*random(),cruise:.28+.35*random(),weave:.18+.27*random(),
+    vx:0,vz:0,life:175+45*random(),t:0,k:0};
 }
 function beginFeedingTerns(random) {
   const spot=waterAhead(random,96,44,-1);
@@ -111,7 +109,7 @@ function range(event) {
 function progress(event,{W,simT},age) {
   const gap=range(event);
   if(gap>650 || (event.whale && !Whales.list.includes(event.whale)) ||
-      (event.school && (!Schools.list.includes(event.school) || !event.birds.some(b=>Birds.list.includes(b)))) ||
+      (event.school && (!Schools.list.includes(event.school) || !event.birds.some(b=>b.school===event.school && Birds.list.includes(b)))) ||
       (event.id===driftId && (DriftLantern.mode==='off' || simT>=event.expiresAt && gap>95))) return false;
   const near=event.id===whaleId?175:event.id===fishId?85:95;
   if(gap<near && age>=9)event.phase='near';
