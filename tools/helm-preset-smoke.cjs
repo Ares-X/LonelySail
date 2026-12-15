@@ -14,7 +14,7 @@ async function selectPreset(page, mode) {
   assert.deepEqual(await page.evaluate(() => {
     const {HelmAssist: h, Boat} = sailQA;
     return [h.preset(), Boat.autoTrim, h.reef, h.hold];
-  }), [mode, true, true, true]);
+  }), [mode, true, mode === 'casual', mode === 'casual']);
 }
 
 // Steer for a beam reach before the timed turn. Use the touch rail at
@@ -24,7 +24,10 @@ function handle({turn, angle}) {
   const deg = 180 / Math.PI, dt = 1 / 60;
   const key = (name, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup',
     {key: name, code: 'Key' + name.toUpperCase(), bubbles: true}));
-  const course = angle ? Waves.windAng + Math.PI + angle / deg : Math.PI / 2;
+  // With no heading hold, mirror the beam reach for the same downwind
+  // test on either tack. The casual profile also tests turning to weather.
+  const tack = turn === 'a' && !sailQA.HelmAssist.hold ? -1 : 1;
+  const course = angle ? Waves.windAng + Math.PI + angle / deg : tack * Math.PI / 2;
   const result = {ship: Boat.ship.id, turn, angle};
   PassagePilot.departureHeading = null;
   if (!angle) {
@@ -117,11 +120,7 @@ async function pier(page) {
   });
 }
 
-async function main() {
-  const mode = process.argv[2] || 'casual';
-  assert.equal(mode, 'casual');
-  const browser = await launchBrowser();
-  try {
+async function run(browser, mode) {
     const page = await browser.newPage({viewport: {width: 1280, height: 720}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -146,7 +145,8 @@ async function main() {
         check(r.full <= 4 && r.one <= (square ? 8 : 5) && r.three <= (square ? 25 : 12) && r.knots >= 3, 'start', r);
         check(r.half <= .5 && r.ninety <= 1 && side * r.rate1 >= (square ? 1 : 3) &&
           side * r.sweep >= (square ? 7 : 18) && r.stop <= 3, 'response', r);
-        check(r.held && Math.abs(r.offset) <= 3 && r.manual, 'release and retake', r);
+        check(r.manual && (mode === 'casual' ? r.held && Math.abs(r.offset) <= 3 : !r.held),
+          'release and retake', r);
       }
       await starTide();
       const {recovered, tacks, firstLeg, vmg} = await trial(page, true);
@@ -154,6 +154,7 @@ async function main() {
       log(beating);
       check(recovered !== null && recovered < 45 && (square || recovered <= 25) &&
         tacks >= 1 && firstLeg > .2 && (square || vmg > .2), 'in irons', beating);
+      if (mode === 'standard' && square) check(recovered <= 30, 'square rig recovery', beating);
       await starTide();
       const bank = {ship, ...await grounding(page)};
       log(bank);
@@ -177,6 +178,16 @@ async function main() {
     assert.deepEqual(errors, []);
     assert.deepEqual(checks, []);
     console.log(mode + ': four hulls, both turns, tacks, groundings and both wave headings passed');
+    await page.close();
+}
+
+async function main() {
+  const modes = ['casual', 'standard'];
+  const requested = process.argv[2];
+  if (requested) assert.ok(modes.includes(requested));
+  const browser = await launchBrowser();
+  try {
+    for (const mode of requested ? [requested] : modes) await run(browser, mode);
   } finally { await browser.close(); }
 }
 

@@ -1,5 +1,5 @@
 import { Activity } from '../../voyage/activity.js';
-import { Boat, yardAngle } from '../../vessels/boat-state.js';
+import { Boat, stayAngle, yardAngle } from '../../vessels/boat-state.js';
 import { M4, TAU, add3, cross3, dot3, norm3, scale3 } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
@@ -189,7 +189,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
       setU(P, 'uGaffFoot', sail.foot); setU(P, 'uGaffHead', sail.head);
       setU(P, 'uGaffShift', gaffHeadShift(sail, area));
     }
-    setU(P, 'uJib', jib ? [state.jib*(sail.sheetTravel ?? 1), sail.headZ, sail.headY] : [sail.tackZ || 0,0,0]);
+    setU(P, 'uJib', jib ? [stayAngle(state, sail), sail.headZ, sail.headY] : [sail.tackZ || 0,0,0]);
     setU(P, 'uBillow', (load?.billow ?? (jib ? state.jibBillow : state.billow)) * area);
     setU(P, 'uLuff', (load?.luff ?? (jib ? state.jibLuff : state.luff)) * area);
     setU(P, 'uSailFlow', load ? [load.twist*area,load.phase,load.crossFlow] : [0,0,0]);
