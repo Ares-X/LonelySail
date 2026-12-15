@@ -825,7 +825,11 @@ const Chart = {
     }
     const points=plan.points;
     if (!points.length) { p.mode='blocked'; return p; }
-    if (points.length>1 && chartLeg(x,z,points[0].x,points[0].z).range<80 &&
+    // If reaching the gate itself takes a beat, a clear beam or following
+    // reach to the quay can replace it. Sweep for piers on that new reach.
+    const layQuay=checkFairway && points.length===2 && this.tacking &&
+      Math.cos(nav.bearing*radiansPerDegree-wind)<=0 && !pierAcross({x,z},I);
+    if (points.length>1 && (layQuay || chartLeg(x,z,points[0].x,points[0].z).range<80) &&
         Globe.clearLeg(x,z,points[1].x,points[1].z)) { points.shift();this.tacking=null; }
     const next=points[0], leg=chartLeg(x,z,next.x,next.z);
     p.points=points; p.end=next; p.nav={...nav,range:leg.range,bearing:leg.bearing};

@@ -158,6 +158,36 @@ function pilotTack(page) {
   });
 }
 
+// A storm on the start screen reefs the sail for the unattended circuit.
+// After the wind eases a player-set reef must still survive a new passage.
+async function departureReef(page) {
+  await page.goto(url + '&seed=4');
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+  const preview = await page.evaluate(() => {
+    sailQA.UI.locateOnChart(sailQA.HARBOURS.find(port => port.id === 'cape'));
+    return sailQA.Boat.area;
+  });
+  await page.locator('#passage-start').click();
+  const running = await page.evaluate(() => {
+    for (let i = 0; i < 180 * 30; i++) sailQA.step(1 / 30, 0);
+    return sailQA.Boat.area;
+  });
+  await page.keyboard.press('s');
+  const {manual, resumed} = await page.evaluate(() => {
+    for (let i = 0; i < 30; i++) sailQA.step(1 / 30, 0);
+    if (sailQA.PassagePilot.target) throw Error('manual reef did not take the helm');
+    const manual = sailQA.Boat.area;
+    sailQA.PassagePilot.start();
+    for (let i = 0; i < 30; i++) sailQA.step(1 / 30, 0);
+    if (!sailQA.PassagePilot.target) throw Error('pilot did not resume');
+    return {manual, resumed: sailQA.Boat.area};
+  });
+  const log = {preview, running, manual, resumed};
+  console.log(JSON.stringify(log));
+  assert.ok(running > preview && manual < running && resumed <= manual, JSON.stringify(log));
+}
+
 // At 3 m/s the first turn is still kilometres away. A short gust and a lasting
 // 30-degree header favour the same tack, but only the latter warrants a turn.
 async function lightAirHeader(page) {
@@ -345,7 +375,7 @@ async function capeDepartures(browser, errors) {
           sailQA.step(1 / 30, 0);
           grounded ||= Boat.ground > 0;
         }
-        return {wt, seconds: Math.round(i / 30), arrived: harbourAt() === home, handedBack, grounded};
+        return {wt, seconds: Math.round(i / 30), arrived: harbourAt() === home, phase: VoyageSurvival.phase, handedBack, grounded};
       }, wt);
       console.log(JSON.stringify(result));
       results.push(result);
@@ -356,6 +386,7 @@ async function capeDepartures(browser, errors) {
   const arrived = results.filter(r => r.arrived).length;
   console.log('Cape departures reaching home in one hour: ' + arrived + '/18');
   assert.ok(arrived > 14 && !results.some(r => r.grounded));
+  assert.ok(results.every(r => r.phase === 'aboard'));
   assert.ok(results.every(r => !r.handedBack || (r.wt === 3600 && /来浪/.test(r.handedBack))));
   assert.deepEqual(errors, []);
 }
@@ -367,6 +398,7 @@ async function main() {
     if (process.env.PILOT_REPLAY === '1') return await capeDepartures(browser, errors);
     const page = await browser.newPage({viewport: {width: 1280, height: 720}});
     page.on('pageerror', e => errors.push(e.message));
+    await departureReef(page);
     const header = await lightAirHeader(page);
     console.log(JSON.stringify(header));
     assert.ok(header.steering && header.first === 'starboard' && header.tack === 'port' &&
