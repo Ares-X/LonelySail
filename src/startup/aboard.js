@@ -7,7 +7,7 @@ import { CampShore } from '../camping/shore.js';
 import { EncounterVessel } from '../community/encounter-vessel.js';
 import { Fishing } from '../fishing/angling.js';
 import { FishingHUD } from '../fishing/catch-journal.js';
-import { feedingCell, feedingTurn, fishingGroundAt, schoolProfile } from '../fishing/grounds-and-gear.js';
+import { feedingCell, feedingTurn, fishingGroundAt, permitsShoalFeedingSign, schoolProfile } from '../fishing/grounds-and-gear.js';
 import { FishingEcology } from '../fishing/school-ecology.js';
 import { FishingStation } from '../fishing/station-and-sound.js';
 import { FishingRodMotion, FishingVisual } from '../fishing/tackle-renderer.js';
@@ -19,6 +19,7 @@ import { Freight } from '../harbour/freight.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { PortOffice } from '../harbour/port-office.js';
+import { Provisions } from '../harbour/provisions.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { Treasury } from '../harbour/treasury.js';
 import { Keys, input, keyHalyard, keyHelm } from '../input/helm.js';
@@ -49,9 +50,9 @@ export function boardVoyage() {
     Anchorage, Archaeology, Cabin, CampCooking, CampLife, CampShore, ChartSurvey, DeckWalk, EncounterVessel, FishMarket,
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
-    PortOffice, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
+    PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
     advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
-    refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
+    permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
   });
 }
