@@ -1,7 +1,8 @@
-import { BufferAttribute, CatmullRomCurve3, CircleGeometry, CylinderGeometry, LatheGeometry, TubeGeometry, Vector2, Vector3 } from 'three';
+import { CircleGeometry, CylinderGeometry, LatheGeometry, Vector2, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mix3, scale3, smooth } from '../../core/math.js';
-import { pearlCordMaterial, vesselMaterial } from '../materials.js';
+import { vesselMaterial } from '../materials.js';
+import { layCord } from './fittings.js';
 import { addGeometry } from './to-mesh.js';
 import { bevelledBeam, shapedTimber } from './timber.js';
 
@@ -95,16 +96,7 @@ function hitch(mesh,x,y,z) {
   }
   points.push(new Vector3(x-.047,y+.104,z+.046),new Vector3(x-.055,y+.047,z+.048),
     new Vector3(x-.058,y+.015,z-.09),new Vector3(x-.048,y+.012,z-.245));
-  const path=new CatmullRomCurve3(points), radius=.009, sides=6, segments=59;
-  const line=new TubeGeometry(path,segments,radius,sides);
-  // The cord shader takes radial phase, longitudinal turns and hemp tone.
-  const fibre=new BufferAttribute(new Float32Array(line.attributes.position.count*3),3);
-  const turns=path.getLength()/(4*radius);
-  for(let i=0;i<=segments;i++)for(let j=0;j<=sides;j++){
-    fibre.setXYZ(i*(sides+1)+j,j/sides,turns*i/segments,.218);
-  }
-  line.setAttribute('color',fibre);
-  addGeometry(mesh,line,natural,pearlCordMaterial);
+  layCord(mesh,{points,radius:.009,segments:59,tone:.218});
 }
 
 function mooringCleat(mesh,hull,side,z) {
