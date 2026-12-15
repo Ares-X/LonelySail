@@ -29,7 +29,7 @@ const SHOWER_INV_WIDTH=.435;
 export {BAKED_RIPPLES, ND, NW, RIPPLE_TILE, SURGE_WAVE, SWELL_BANDS, WIND_SET_END, SHOWER_INV_WIDTH};`, 'shaders/ocean.js': `const PASSAGE_FRONTS=6, PASSAGE_WAVE_SPEED=17.5;
 const STORM_WAVE_TRAINS=2, STORM_WAVE_SPACING=216, STORM_WAVE_WIDTH=14, STORM_WAVE_SPEED=11.6;
 export {PASSAGE_FRONTS,PASSAGE_WAVE_SPEED,STORM_WAVE_SPACING,STORM_WAVE_SPEED,STORM_WAVE_TRAINS,STORM_WAVE_WIDTH};`, 'world/sky.js': 'export const Sky={sunDir:[0,1,0]};', 'world/shore-propagation.js': 'export const ShorePropagation={correction:()=>0};',
-  'world/landmarks.js': 'addShoreBoulder buildDagonTablet placeShoreRocks', 'vessels/geometry.js': 'MeshBuilder',
+  'world/landmarks.js': 'addShoreBoulder buildDagonTablet harbourContact placeShoreRocks', 'vessels/geometry.js': 'MeshBuilder',
   'vessels/helmsman-geometry.js': 'addSeatedHelmsman', 'vessels/sail-plan.js': 'measureCanvas',
   'vessels/sailing.js': 'export const Spray={emit(){}}, splash=()=>{};',
   'wildlife/flying-fish.js': 'export const Fish={surfaceRing(){}};',
