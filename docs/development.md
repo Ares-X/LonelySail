@@ -27,13 +27,13 @@
 
 实机截图、录像和报告写入本地临时目录或 Git 忽略的 `output/`。验收后清理本次生成的文件，需长期参考的资料另存在仓库外。
 
-本地验收使用与 CI 相同的 Node.js 24，或支持内置 SQLite 和 ESM 的更新版本，以及已安装的 Google Chrome。构建还需要 naga 30.0.2（`cargo install naga-cli --version 30.0.2 --locked`，或 Homebrew 的 `naga`）：它把 WGSL 翻译成 WebGL2 后端用的 GLSL ES 3.00，`npm run check` 检查每个模块都能翻译、资源用量不超出 WebGL2 的保证，并在 Chrome WebGL2 实际编译构建输出的所有着色器、链接全部程序。本机和 CI 都在 ANGLE 的 SwiftShader 软件后端运行此检查，不占 GPU 锁；真机画面与性能仍由另行验收确认。
+本地验收使用与 CI 相同的 Node.js 24，或支持内置 SQLite 和 ESM 的更新版本，以及已安装的 Google Chrome。构建还需要 naga 30.0.2（`cargo install naga-cli --version 30.0.2 --locked`，或 Homebrew 的 `naga`）：它把 WGSL 翻译成 WebGL2 后端用的 GLSL ES 3.00，`npm run check` 检查每个模块都能翻译、资源用量不超出 WebGL2 的保证，并在 Chrome WebGL2 实际编译构建输出的所有着色器、链接全部程序。本机和 CI 都在 ANGLE 的 SwiftShader 软件后端运行此检查，不占 GPU 锁；PR 上的 CI 只在这项检查的输入（`tools/wgsl-glsl.cjs` 里的 `inputs`）有改动时才运行它，`release/next` 的每次推送、`release/<日期>` 与 `release:verify` 都完整运行；推送后这一项失败属于阻断问题，先修再合别的；真机画面与性能仍由另行验收确认。
 
 ```sh
 npm ci
 npm run build:wiki       # 独立静态官网写入 dist-wiki/
 npm run build            # 生成网页 dist/，与可下载的离线版，并在根目录生成本地试玩文件
-npm run check            # 从源码重新生成交付文件，检查脚本并运行单元测试
+npm run check            # 并行运行 check:steps 的各步：从源码重新生成交付文件，检查脚本并运行单元测试
 npm test                 # 顺序运行全部冒烟与航线检查（耗时长）
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```
@@ -46,18 +46,18 @@ npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 | --- | --- | --- |
 | 只有 Markdown（`AGENTS.md`、`docs/`、README、PR 模板） | 不跑 | 没有构建读取 Markdown；`smoke:changed` 也不会选中冒烟 |
 | 官网 `website/`、维基工具 | `npm run smoke:changed` | 只跑 `wiki-smoke.cjs`，不构建游戏、不占 GPU 锁，几秒 |
-| 一个玩法模块、工具或单测 | `npm run smoke:changed` | 最多三项冒烟，真 GPU，单模块实测约 1 分钟；需要快速反馈时再跑 `npm run check`（新工作树实测约 40 秒，不联网、不等锁） |
+| 一个玩法模块、工具或单测 | `npm run smoke:changed` | 最多三项冒烟，真 GPU，并行，单模块实测约 45 秒；需要快速反馈时再跑 `npm run check`（各步并行，实测约 20 秒，不联网、不等锁） |
 | 着色器、渲染 | `npm run smoke:changed`，并按[短需求开发流程](agent-development-workflow.md)对比金帧 | WGSL→GLSL 编译检查在 `npm run check` 里，CI 必跑 |
 | 跨模块重构、构建器、`package.json` | `npm run smoke:changed`（会带上启航和维基）加 `npm run check` | 共享路径会选中启航用例 |
 
 存档读写与迁移的单测、WGSL/GLSL 编译门槛都在 `npm run check` 里，由 CI 必跑，不因分级省掉。新工作树先 `npm ci`（约 1 秒）；正式素材从同一克隆共用的缓存恢复，不需要联网。
 
-规则集要求 PR 跟上 `release/next` 才能合并。并入最新 `release/next` 后等 CI 变绿即可；只有并入时有冲突，或并入的提交改到 `npm run smoke:changed -- --list` 所选冒烟的源码，才在本地重跑 `smoke:changed`。
+规则集不要求 PR 跟上 `release/next`，所以合并前不必并入最新 `release/next` 再等一轮 CI。PR 的 CI 变绿就合并，有冲突时先解决冲突；解决冲突的改动碰到 `npm run smoke:changed -- --list` 所选冒烟的源码时，再在本地重跑 `smoke:changed`。两个各自通过的 PR 合在一起出的问题，由合入后 `release/next` 推送上的 CI 发现。合入者要等这次结果出来再收尾；失败属于阻断问题，立即修复或回退，修好之前不合别的 PR。
 
 本地冒烟按改动挑选：
 
 ```sh
-npm run smoke:changed              # 按改动构建对应入口，再跑最多三个脚本
+npm run smoke:changed              # 按改动构建对应入口，再在一次 GPU 锁内并行跑最多三个脚本
 npm run smoke:changed -- --list    # 只看会跑哪些
 ```
 

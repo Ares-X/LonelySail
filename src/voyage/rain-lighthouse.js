@@ -1,8 +1,9 @@
 // #322: rules for an isolated practice using the real chart and hull.
 export function chooseRainStart(cape, clearLeg) {
-  // 480 m is a candidate distance, not a timed objective. Test the real
-  // seabed and harbour clearance before selecting a starting position.
-  for (const distance of [480,360]) {
+  // Start outside the bay mouth, south-west of the cape, and follow its light
+  // in (#732). 900 m is a candidate distance, not a timed objective. Test the
+  // real seabed and harbour clearance before selecting a starting position.
+  for (const distance of [900,600]) {
     for (const angle of [-Math.PI/4,-Math.PI/2,0,Math.PI/4,Math.PI/2,-3*Math.PI/4,3*Math.PI/4,Math.PI]) {
       const dx=Math.cos(angle), dz=Math.sin(angle);
       const x=cape.x+distance*dx, z=cape.z+distance*dz;

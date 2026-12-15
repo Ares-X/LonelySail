@@ -46,7 +46,6 @@ import { openVoyageLedger } from './ledger.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { Freight } from '../harbour/freight.js';
 import { PortOffice } from '../harbour/port-office.js';
-import { Provisions } from '../harbour/provisions.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { CampShore } from '../camping/shore.js';
 import { watchGraphicsRecovery } from './graphics-recovery.js';
@@ -119,7 +118,7 @@ function startVoyage() {
   watchGraphicsRecovery();
   /* ---------- boot ---------- */
   Galley.init(); ShoreSalvage.init(); Archaeology.init(); Naturalist.init(); TempleView.init(); FishingEcology.init();
-  PortOffice.init(); Provisions.init(); HarbourContracts.init(); DriftLantern.init(); StoryRunner.init(); openVoyageLedger();
+  PortOffice.init(); HarbourContracts.init(); DriftLantern.init(); StoryRunner.init(); openVoyageLedger();
   byId('quay-deliver').onclick=async function() {
     const cargo=Freight.current();
     if (this.disabled || !cargo || document.querySelector('dialog[open]') || Activity.fishing!=='off' ||

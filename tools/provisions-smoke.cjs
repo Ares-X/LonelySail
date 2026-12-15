@@ -125,7 +125,7 @@ async function main() {
     assert.equal(overweightErr.canLoad8, false);
     assert.match(overweightErr.msg || '', /装载上限/);
 
-    // 3c) Switching from corsair (6 slots, 5 provisions) down to sloop (4 slots) is blocked.
+    // 3c) Switching from corsair (8 slots, 5 provisions) down to sloop (4 slots) is blocked.
     const switchBlock = await page.evaluate(async () => {
       await sailQA.Ledger.change(draft => {
         draft.fishMarket.hold = {};
@@ -177,7 +177,6 @@ async function main() {
       sailQA.Islands.active = [];
       sailQA.Waves.A.fill(0); sailQA.Waves.Q.fill(0); sailQA.Waves.shape.fill(0);
       sailQA.VoyageSurvival.flood = 0.25;
-      sailQA.VoyageSurvival.leakSealed = false;
     });
 
     // 5a) Rejected at >1.5 m/s.
@@ -199,17 +198,31 @@ async function main() {
     });
     assert.deepEqual(canceled, {started: true, active: false, kits: 3});
 
-    // 5c) Full 8s repair at slow speed: condition 15 -> 37 (still < floodThreshold 50), flood -> 0, leakSealed -> true, stays 0!
-    const repairStarted = await page.evaluate(() => {
-      Object.assign(sailQA.Boat, {u: 0.3, v: 0, area: 0, roll: 0});
+    // No further harbour updates run while overboard, even if the skipper later climbs back.
+    assert.deepEqual(await page.evaluate(() => {
+      sailQA.Boat.u = 0;
       const started = sailQA.Provisions.startRepair();
-      for (let i = 0; i < 85; i++) {
-        sailQA.Boat.u = 0.3; sailQA.Boat.v = 0; sailQA.Boat.area = 0; sailQA.Boat.roll = 0;
-        sailQA.step(0.1, 0);
-      }
-      return started;
+      sailQA.VoyageSurvival.phase = 'overboard';
+      sailQA.VoyageSurvival.phase = 'aboard';
+      return [started, !!sailQA.Provisions.repair, document.querySelector('#provision-repair-card').hidden,
+        sailQA.Ledger.state.provisions.repairKit];
+    }), [true, false, true, 3]);
+
+    // Use the deck menu and advance the normal simulation at low speed.
+    await page.evaluate(() => {
+      Object.assign(sailQA.Boat, {u: 0.3, v: 0, area: 0, roll: 0});
+      sailQA.step(.05);
+      sailQA.render();
     });
-    assert.equal(repairStarted, true);
+    await page.locator('#deck-tools-toggle').click();
+    await page.locator('#provision-repair').click();
+    await page.locator('#provision-repair-card').waitFor({state:'visible'});
+    await page.evaluate(() => {
+      for (let i = 0; i < 85; i++) {
+        Object.assign(sailQA.Boat,{u:.3,v:0,area:0,roll:0});
+        sailQA.step(.1,0);
+      }
+    });
     await page.waitForFunction(() => sailQA.Ledger.state.provisions.repairKit === 2 && !sailQA.Provisions.repair);
     const afterRepair1 = await page.evaluate(() => {
       const cond = sailQA.Shipyard.fit('sloop').condition;
@@ -230,6 +243,16 @@ async function main() {
     assert.ok(afterRepair1.condition < afterRepair1.threshold, 'expected condition still below floodThreshold');
     assert.equal(afterRepair1.flood, 0);
     assert.equal(afterRepair1.leakSealed, true);
+
+    const restored = await context.newPage();
+    attachErrorWatch(restored);
+    await bootAtPort(restored);
+    assert.deepEqual(await restored.evaluate(() => [
+      sailQA.Ledger.state.provisions.repairKit, sailQA.Shipyard.fit('sloop').condition, sailQA.VoyageSurvival.leakSealed
+    ]), [2,32,true]);
+    await restored.close();
+    await page.evaluate(() => sailQA.Shipyard.strike('sloop',1.2));
+    assert.equal(await page.evaluate(() => sailQA.VoyageSurvival.leakSealed),false);
 
     // 5d) Field repair cap at 75%: set condition to 65 -> repair -> caps at exact 75.
     await page.evaluate(async () => {
@@ -410,7 +433,9 @@ async function main() {
     const ate = await mobile.evaluate(async () => {
       Object.defineProperty(sailQA.CampShore, 'active', {configurable: true, value: false});
       const before = sailQA.Freight.cargoKg;
+      sailQA.VoyageSurvival.flood=.2;
       const ok = await sailQA.Provisions.eatMeal();
+      if (sailQA.VoyageSurvival.flood!==.2) throw Error('吃鱼改变了船舱积水');
       return {ok, meals: sailQA.Ledger.state.provisions.meals.length, before, after: sailQA.Freight.cargoKg};
     });
     assert.equal(ate.ok, true);

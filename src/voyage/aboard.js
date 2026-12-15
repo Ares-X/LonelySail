@@ -21,7 +21,6 @@ export let
   Naturalist={active:false,zoom:1},
   OffshoreMail={live:null},
   PassagePilot={target:null},
-  Provisions={update:nothing,weightKg:()=>0,slotsUsed:()=>0,slotCap:()=>4},
   SailTrial={phase:'idle',currentGate:null},
   ShoreSalvage={draw:nothing},
   Snd={ready:false,ctx:null},
@@ -35,7 +34,7 @@ export let
 // Only a played voyage reaches these.
 export let
   Archaeology, CampCooking, ChartSurvey, FishMarket, FishingEcology, FishingHUD, FishingRodMotion, FishingStation,
-  HarbourContracts, HelmAssist, Keys, PortOffice, StoryEvents, StoryPlaces, Treasury, VoyageLog, advanceDepartureLight, clearGraphicsVoyage,
+  HarbourContracts, HelmAssist, Keys, PortOffice, Provisions, StoryEvents, StoryPlaces, Treasury, VoyageLog, advanceDepartureLight, clearGraphicsVoyage,
   departureSailArea, feedingCell, feedingTurn, fishingGroundAt, frame, input, keyHelm, modalPaused,
   readGraphicsVoyage, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate;
 
