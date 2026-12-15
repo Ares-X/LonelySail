@@ -30,7 +30,9 @@ import { localKeys, parseJSON, readLocal, voyageProgressPrefix } from '../storag
 import { sideRandom, voyageRandom } from '../core/voyage-seed.js';
 import { StoryEvents } from '../story/events.js';
 import { FirstBiteLesson } from './first-bite-lesson.js';
-import { QS } from '../voyage/catalog.js';
+import { rainLighthouseTrial } from '../voyage/catalog.js';
+import { voyageSlot } from '../storage/keys.js';
+import { harbourAt } from '../harbour/port.js';
 import { Anchorage, FogVoyage, HomeBay } from '../voyage/aboard.js';
 import { trollMotion } from './trolling-minnow.js';
 
@@ -74,27 +76,17 @@ const Fishing = {
   species:fishingSpecies,
   reelGear:1, lureDrive:0, jerkAge:1, pursuit:null, hookAttitude:null, lureHaul:false,
   trollSelected:false, troll:null,
-  get trollingTrial() { return QS.getAll('practice').length===1 && QS.get('practice')==='trolling'; },
+  get offersTroll() { return voyageSlot!=='story' && !rainLighthouseTrial; },
   get trollingWaterOpen() {
-    return underway && Activity.survival==='aboard' && !Anchorage.point && !HomeBay.held && !FogVoyage.holding;
-  },
-  get canChooseTroll() {
-    return this.trollingTrial && this.phase==='ready' && !this.pendingCast && !this.held &&
-      this.method==='lure' && this.baitId==='minnow' && this.trollingWaterOpen;
+    return underway && Activity.survival==='aboard' && !Boat.ground && !Anchorage.point && !HomeBay.held && !FogVoyage.holding && !harbourAt();
   },
   get towingHelm() { return !!this.troll && (this.phase==='cast' || this.phase==='retrieve'); },
-  toggleTroll() {
-    if (this.phase!=='ready' || (!this.trollSelected && !this.canChooseTroll)) return;
-    this.trollSelected=!this.trollSelected;
-    this.castError='';
-    this.message=this.trollSelected?'拖钓试验：向船尾放线，前行会带动米诺。':'已恢复普通拟饵。';
-  },
   get retrievePace() { return [.62,1,1.48][this.reelGear]; },
   get winding() { return this.held ? this.lureDrive : 0; },
   get jerkStroke() {
     return smooth(0,.13,this.jerkAge)*(1-smooth(.13,.50,this.jerkAge));
   },
-  get canTwitch() { return (this.phase==='retrieve' && !this.troll) || (this.phase==='bite' && this.method==='lure'); },
+  get canTwitch() { return !this.troll && (this.phase==='retrieve' || (this.phase==='bite' && this.method==='lure')); },
   twitch() {
     if (!this.canTwitch) return;
     if (this.phase==='bite') { this.setHook(); return; }
@@ -148,7 +140,7 @@ const Fishing = {
     return bed.kind!=='dry' && bed.kind!=='deep' && bed.depth<=reach;
   },
   alongside(fish) { return !!fish && (fish.length > 1.10 || fish.weight >= 14); },
-  castPoint(from=FishingStation.origin,angle=this.trollSelected?Boat.heading+Math.PI:FishingStation.bearing,range=this.plannedRange) {
+  castPoint(from=FishingStation.origin,angle=FishingStation.bearing,range=this.plannedRange) {
     const windage=this.bait.windage ?? .83;
     const crosswind=Math.sin(Waves.windAng-angle)*Weather.cur.wind;
     const course=angle+clamp(crosswind*.007*windage*Math.sqrt(range/12),-.18,.18);
@@ -461,12 +453,19 @@ const Fishing = {
     if (this.phase!=='ready' || this.pendingCast || this.held) return;
     const bait=this.baits.find(b=>b.id===id);
     if (!bait || !this.baitFits(bait,this.method)) return;
+    if (id!=='minnow') this.trollSelected=false;
     this.baitId=id;
     if (this.baitInStock(bait)) this.readyBaitChoices[bait.method]=bait;
   },
   setMethod(method) {
-    if (!['ready','off'].includes(this.phase) || this.pendingCast || !['float','lure','bottom'].includes(method)) return;
-    this.trollSelected=false;
+    if (!['ready','off'].includes(this.phase) || this.pendingCast || !['float','lure','bottom','troll'].includes(method) ||
+        (method==='troll' && (!this.offersTroll || this.held || this.phase!=='ready'))) return;
+    this.trollSelected=method==='troll';
+    if (this.trollSelected) {
+      this.method='lure';
+      this.chooseBait('minnow');
+      return;
+    }
     if (method===this.method) return;
     this.method=method;
     if (!this.baitFits(this.bait,method)) {
@@ -495,12 +494,12 @@ const Fishing = {
     if (this.pendingCast) return;
     this.castBaitFailure=null;
     this.castError='';
-    const bait=this.bait, origin=FishingStation.origin, angle=this.trollSelected ? Boat.heading+Math.PI : FishingStation.bearing, range=this.plannedRange;
+    const bait=this.bait, origin=FishingStation.origin, angle=FishingStation.bearing, range=this.plannedRange;
     const neutral=angle+FishingStation.aim;
     const attempt={angle,range,startLoad:this.castLoad,quick:!this.measuringCast,point:this.castPoint(origin,angle,range)};
     if (this.trollSelected) {
-      if (!this.trollingWaterOpen || this.method!=='lure' || bait.id!=='minnow' || !this.overWater(attempt.point)) {
-        this.castError='拖钓需未抛锚的航行船、浅潜米诺和船尾开阔水面。';
+      if (!this.trollingWaterOpen || !this.overWater(attempt.point)) {
+        this.castError='先起锚驶出港湾，在船尾开阔水面放线。';
         return;
       }
       this.troll={scope:0,waterSpeed:0};
@@ -885,6 +884,7 @@ const Fishing = {
     this.biteWindow=this.take.window;
     this.catchFish={species,length,weight,visualSeed:specimenVisualSeed(this.take),
       bite:{ground,hour:Weather.hour,...conditions,bait:this.baitId,method:this.method,rod:this.rodId,takeKind:kind}};
+    if (this.troll) this.catchFish.bite.trolling=true;
     this.catchFish.bite.depth=Math.max(0,Math.round(recordedDepth*100)/100);
     if (this.method==='bottom') {
       this.catchFish.bite.bedKind=fishingBedAt(this.target).kind;
@@ -1428,7 +1428,7 @@ const Fishing = {
   },
   update(dt) {
     if (this.phase==='off') return this.updateShoals(dt);
-    if (this.troll && !this.trollingWaterOpen) { this.reset(); return; }
+    if (this.troll && !this.trollingWaterOpen) { this.lose('船已离开开阔水面，拖线收回。','lift',true); return; }
     this.age+=dt;
     if (this.phase==='ready' && this.held) this.castPressAge+=dt;
     this.updateShoals(dt);
@@ -1450,7 +1450,7 @@ const Fishing = {
         this.readyBaitChoices={};
         const bottom=this.method==='bottom';
         this.transition(this.method==='lure'?'retrieve':'wait',bottom?'铅坠正在落底。':
-          this.method==='float'?'等浮漂沉稳没入，再扬竿。':'按住收线，松手停顿，让拟饵游过鱼群。');
+          this.method==='float'?'等浮漂沉稳没入，再扬竿。':this.troll?'前行带动米诺。':'按住收线，松手停顿，让拟饵游过鱼群。');
         this.feedingWindow();
         const entry=bottom?.50+.57*smooth(15,90,this.sinkerGrams):(this.bait.entryImpact ?? .74);
         const impact=entry*(.50+.50*this.throwLoad);
@@ -1547,7 +1547,8 @@ const Fishing = {
       FishingSound.spool(this.windRate,.13+.15*this.lureDepth);
       const motion=this.retrieveMotion;
       this.waterGearHint='';
-      if (tow) this.message=drawing?'船尾拖线已绷紧，留心竿梢。':tow.reason==='fast'?'船太快，减速后再让米诺游起来。':'米诺停在表层，平稳前行再让它游起来。';
+      if (tow) this.message=this.waterGearHint=drawing?'米诺游动中，A / D 掌舵，W / S 调帆。':
+        tow.reason==='fast'?'船速过快，按 S 降帆。':'拖线未绷紧，按 W 升帆缓行。';
       else if (motion==='twitch') this.message=popper?'短抽拨开一口水花，波爬向前一蹿。':
         feather?'短抽带起铅头，羽束猛地向上一蹿。':'短抽一下，拟饵突然向前蹿动。';
       else if (popper) this.message=this.held?'凹口正拨起水花，松手让波爬停在水面。':'波爬浮在水上，短收一下，让凹口击水。';

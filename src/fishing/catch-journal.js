@@ -448,7 +448,7 @@ const FishGuide = {
     const response={'clear-cover':'反向侧牵，把鱼带离了礁坡','low-jump':'压低竿尖，接住了跃回水里的鱼','gather-slack':'鱼折回时收住了松线'}[n.response];
     const actions=[take && Number.isFinite(n.strikeDelay) ? take+'，吃牢后 '+n.strikeDelay.toFixed(1)+' 秒扬竿' : take,
       response,Number.isFinite(n.tow) && n.tow>=1 ? '遛鱼位移记录 '+n.tow+' 米' : ''].filter(Boolean);
-    const method={float:'浮漂',lure:'路亚',bottom:'沉底钓'}[n.method];
+    const method=n.trolling?'拖钓':{float:'浮漂',lure:'路亚',bottom:'沉底钓'}[n.method];
     const sinker=n.method==='bottom' && Number.isFinite(n.sinkerGrams)?'、'+n.sinkerGrams+' 克铅坠':'';
     const bed=n.method==='bottom' && ['rock','sand','silt'].includes(n.bedKind)?'，'+fishingBedNames[n.bedKind]:'';
     return fishingGrounds[n.ground].name+'，船钟 '+shipClock(n.hour)+'，'+fishingWeathers[n.weather]+'。'+
@@ -757,7 +757,7 @@ function fishingWaterMessage() {
 const FishingHUD = {
   phase: 'off', timer: 0, pointer: null, sideKeys:new Set(),
   reelDistance:'', assistWasSlipping:false, outsideDrag:null,
-  get canAdjustReelSpeed() { return fishingDisplayPhase(Activity.fishing)==='retrieve'; },
+  get canAdjustReelSpeed() { return !Fishing.troll && fishingDisplayPhase(Activity.fishing)==='retrieve'; },
   sideKey(code,down) {
     if (down) this.sideKeys.add(code); else this.sideKeys.delete(code);
     Fishing.sideTarget=Number(this.sideKeys.has('KeyD'))-Number(this.sideKeys.has('KeyA'));
@@ -874,16 +874,10 @@ const FishingHUD = {
     byId('fish-journal').onclick = () => this.openBook(false);
     byId('fish-book-close').onclick = byId('fish-kit-done').onclick = () => this.closeBook();
     book.oncancel = e => { e.preventDefault(); this.closeBook(); };
-    for (const method of ['float','lure','bottom']) byId('fish-method-' + method).onclick = () => {
+    for (const method of ['float','lure','bottom','troll']) byId('fish-method-' + method).onclick = () => {
       Fishing.castError=''; Fishing.setMethod(method); this.fillKit(); this.update(0);
     };
-    if (Fishing.trollingTrial) {
-      const button=document.createElement('button');
-      button.id='fish-troll-trial'; button.type='button'; button.textContent='拖钓试验';
-      button.onclick=()=>{Fishing.toggleTroll(); this.fillKit(); this.update(0);};
-      byId('fish-method-lure').after(button);
-      this.trollTrialButton=button;
-    }
+    byId('fish-method-troll').hidden=!Fishing.offersTroll;
     byId('fish-rod').onchange = e => {
       Fishing.rodId = e.target.value; this.fillKit(); this.update(0);
     };
@@ -919,12 +913,8 @@ const FishingHUD = {
       el.replaceChildren(...list.map(item => new Option(item.name, item.id)));
       el.value = selected;
     };
-    for (const method of ['float','lure','bottom']) {
-      byId('fish-method-' + method).setAttribute('aria-pressed', String(Fishing.method === method));
-    }
-    if (this.trollTrialButton) {
-      this.trollTrialButton.disabled=!Fishing.trollSelected && !Fishing.canChooseTroll;
-      this.trollTrialButton.setAttribute('aria-pressed',String(Fishing.trollSelected));
+    for (const method of ['float','lure','bottom','troll']) {
+      byId('fish-method-' + method).setAttribute('aria-pressed', String((Fishing.trollSelected?'troll':Fishing.method) === method));
     }
     select('fish-rod', Fishing.rods.filter(rod=>!rod.price || Ledger.state?.fishMarket.rods.includes(rod.id)), Fishing.rodId);
     select('fish-bait', Fishing.baits.filter(bait => Fishing.baitFits(bait,Fishing.method)), Fishing.baitId);
@@ -939,7 +929,7 @@ const FishingHUD = {
     byId('fish-hook-size').value=Fishing.wideHook?'wide':'standard';
     byId('fish-rod-note').textContent = Fishing.rod.note+' 总线长 '+Fishing.lineCapacity+' 米。';
     const bait = Fishing.bait;
-    byId('fish-bait-note').textContent = (bait.method==='float' ? '随船 '+(Ledger.state?.fishMarket.bait[bait.id]??'…')+' 份，每抛用一份。' : '可重复使用。')+bait.note;
+    byId('fish-bait-note').textContent = Fishing.trollSelected ? '浅潜米诺可重复使用，拖过鱼群引竹荚鱼等追饵。换饵改回路亚。' : (bait.method==='float' ? '随船 '+(Ledger.state?.fishMarket.bait[bait.id]??'…')+' 份，每抛用一份。' : '可重复使用。')+bait.note;
     const water = Fishing.location();
     byId('fish-water-note').textContent = water.hint;
     FishingLead.fillMarks();
@@ -1014,7 +1004,7 @@ const FishingHUD = {
       }
       const hud=byId('hud');
       hud.classList.toggle('fishing-active', active);
-      if (this.trollTrialButton) hud.classList.toggle('fishing-tow-touch', Fishing.towingHelm);
+      hud.classList.toggle('fishing-tow-touch', Fishing.towingHelm);
       const nav = byId('fish-open');
       nav.setAttribute('aria-pressed', String(active)); nav.title = active ? '收竿返航（F）' : '船钓（F）';
       nav.querySelector('.fish-nav-label').textContent = active ? '收竿返航' : '钓鱼';
@@ -1044,8 +1034,8 @@ const FishingHUD = {
     const bottom=Fishing.method==='bottom';
     const waiting=bottom ? (Fishing.bottomExposed ? '暂时露底' :
       {sinking:'铅坠下沉',holding:'定底候口',rolling:'铅坠走底',short:'余线已尽'}[Fishing.bottomState]) : '候漂';
-    const titles = {ready: bottom?'沉底钓':Fishing.method==='float'?'浮漂垂钓':'路亚抛投', cast:'抛竿入水', wait:waiting, retrieve:'引鱼追饵', fight:'遛鱼', lost:Fishing.lineBroken?'断线':Fishing.recoveredLure?'拟饵已收回':'空钩'};
-    const verbs = {ready:Fishing.held ? '松手抛竿' : '抛竿 · 可按住蓄力', cast:'出线中', wait:bottom && Fishing.bottomState==='short'?'收回换钓位':'提竿', retrieve:'按住收饵', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
+    const titles = {ready: Fishing.trollSelected?'船尾拖钓':bottom?'沉底钓':Fishing.method==='float'?'浮漂垂钓':'路亚抛投', cast:'抛竿入水', wait:waiting, retrieve:Fishing.troll?'船尾拖钓':'引鱼追饵', fight:'遛鱼', lost:Fishing.lineBroken?'断线':Fishing.recoveredLure?'拟饵已收回':'空钩'};
+    const verbs = {ready:Fishing.held ? '松手抛竿' : '抛竿 · 可按住蓄力', cast:'出线中', wait:bottom && Fishing.bottomState==='short'?'收回换钓位':'提竿', retrieve:Fishing.troll?'吃重时扬竿':'按住收饵', fight:'按住收线', landed:'再钓一竿', lost:'重新备竿'};
     const catchFish = Fishing.catchFish;
     const heavy = FishingStation.heavyFight;
     const title = landed && catchFish ? catchFish.species.name : heavy
@@ -1083,7 +1073,7 @@ const FishingHUD = {
     else if (Fishing.measuringCast) reading='蓄力 '+Math.round(Fishing.chargeProgress*100)+'%';
     else if (!ready && !result) {
       reading=Math.round(Fishing.distance)+' 米';
-      if (retrieving) reading+=' · '+(Fishing.lureDepth<.05?'表层':'饵深 '+Fishing.lureDepth.toFixed(1)+' 米');
+      if (retrieving || Fishing.troll) reading+=' · '+(Fishing.lureDepth<.05?'表层':'饵深 '+Fishing.lureDepth.toFixed(1)+' 米');
       if (display==='wait') {
         if (bottom) reading=deployedLineLabel(deployedLineSpan(Fishing.target,Fishing.sinkerY));
         reading+=' · 钩深 '+Fishing.hookDepth.toFixed(1)+' 米';
@@ -1114,7 +1104,7 @@ const FishingHUD = {
     const castError=Fishing.castError===soundingOnShore?'测点在岸上。请把落点移到水面。':Fishing.castError;
     const message = ready ? castError || (Fishing.pendingCast ?
       '等待抛竿，本次落点已锁定（设定 '+Number(Fishing.pendingCast.range.toFixed(1))+' 米）。' : Fishing.measuringCast ?
-      '预计落点 '+Fishing.plannedRange.toFixed(1)+' 米 · 松手送竿' : empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : (display==='wait' || retrieving) ? fishingWaterMessage() : Fishing.fightTensionHint || Fishing.message;
+      '预计落点 '+Fishing.plannedRange.toFixed(1)+' 米 · 松手送竿' : empty?'这种饵已用尽。到港口补给，或在钓具里换饵、改用路亚。':FishingStation.aimHint()) : (display==='wait' || display==='retrieve') ? fishingWaterMessage() : Fishing.fightTensionHint || Fishing.message;
     byId('fish-message').textContent = S.clockSlowed ? message+' 帧率过低，动作暂时放慢。' : message;
     byId('fish-sound-row').hidden=!ready;
     byId('fish-sound').disabled=!!Fishing.pendingCast || Fishing.held;
@@ -1130,7 +1120,7 @@ const FishingHUD = {
       range.max = Fishing.rod.range; range.value = Fishing.castRange;
       byId('fish-range-read').value = Fishing.castRange + ' 米';
     }
-    byId('fish-aim').hidden=!(ready || phase==='fight');
+    byId('fish-aim').hidden=!((ready && !Fishing.trollSelected) || phase==='fight');
     byId('fish-kit').hidden = !ready; byId('fish-journal').hidden = !(ready || result);
     byId('fish-kit').disabled=byId('fish-journal').disabled=!!Fishing.pendingCast || (ready && Fishing.held);
     byId('fish-load').hidden = phase !== 'fight';

@@ -31,7 +31,7 @@ const FishingStation = {
     this.fightView = !this.chaseActive();
     Cam.first = true; Cam.update(0); FishingHUD.update(0);
   },
-  get bearing() { return Boat.heading + vessel.attach['fishing.hand'].yaw - this.aim; },
+  get bearing() { return Fishing.trollSelected ? Boat.heading+Math.PI : Boat.heading + vessel.attach['fishing.hand'].yaw - this.aim; },
   get grip() { return M4.xform(Boat.model, vessel.attach['fishing.hand'].at); },
   get origin() {
     const p = this.grip;
@@ -39,9 +39,11 @@ const FishingStation = {
   },
   aimLimit:1.08,
   adjustAim(delta) {
-    if (Activity.fishing === 'ready') this.aim = clamp(this.aim + delta, -this.aimLimit, this.aimLimit);
+    if (Activity.fishing === 'ready' && !Fishing.trollSelected) this.aim = clamp(this.aim + delta, -this.aimLimit, this.aimLimit);
   },
   aimHint() {
+    if (Fishing.trollSelected) return Fishing.trollingWaterOpen && Fishing.overWater(Fishing.castPoint())
+      ? '向船尾放线，缓行带动米诺。' : '先起锚驶出港湾，在船尾开阔水面放线。';
     if (!Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，转向开阔水面或调整抛距。';
     return Fishing.method==='bottom' ? '看水色找礁坡，先测深再下钩。' : '留意俯冲的海鸟，往水花外缘抛竿。';
   },
