@@ -74,4 +74,6 @@ node tools/webgpu/golden-scenes.cjs --plan --scenes=dawn-transition-start,dawn-t
 node tools/webgpu/golden-scenes.cjs --base=HEAD --candidate=HEAD --scenes=dawn-transition-start,dawn-transition-mid
 ~~~
 
+逐行的差异图仍是基准和候选在同一时间点的 RGBA 比较。报告另外链接同一版本从起点到结束点的时间差异图；若基准和候选是同一提交，两边共用一张图。仅 alpha 变化会在图中标绿，但不能证明可见的黎明画面发生变化；两端至少要有 RGB 差异。每个时间点两次抓取仍须 RGBA 逐字节一致，`--report-only` 不豁免这些门。
+
 后者须真实 WebGPU。仅提供两个时间点，不是完整昼夜视频，不涵盖闪电、雨灯或破浪动态。
