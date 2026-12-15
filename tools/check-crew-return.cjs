@@ -9,7 +9,9 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
     return {name:run.name,bait:run.bait,stock:sailQA.Ledger.state.fishMarket.bait[run.bait],ground:sailQA.fishingGroundAt(end).id,
       log:JSON.stringify(sailQA.FogVoyage.book.last)};
   },route);
-  assert.equal(scene.ground,route==='inner'?'coast':'offshore');
+  // Both runs stay in Cloud Mirror, the home sea (#732): the inner one on the reef edge.
+  const water=route==='inner'?'coast':'cloud-mirror';
+  assert.equal(scene.ground,water);
   await page.locator('#chart .panel-close').click();
   await action('follow');
   await page.waitForFunction(()=>sailQA.FogVoyage.live?.stage==='lead' && !sailQA.FogVoyage.busy);
@@ -17,7 +19,11 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
   await snap('船主带路');
   await page.locator('#fog-glance').click();
 
-  // Stop to fish rather than following. She should wait even if the chart is closed.
+  // Stop to fish rather than following: take in the sail, then put out a line.
+  // She should wait even if the chart is closed.
+  await page.keyboard.down('s');
+  await page.evaluate(()=>{for (let i=0;i<200 && sailQA.Boat.area>0;i++) sailQA.step(.05,0);});
+  await page.keyboard.up('s');
   await page.keyboard.press('f');
   const stopped=await page.evaluate(()=>{
     for (let i=0;i<3600 && !sailQA.FogVoyage.live.crew.hoveTo;i++) sailQA.step(.05,0);
@@ -27,7 +33,8 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
     for (let i=0;i<140;i++) sailQA.step(.05,0);
     return {waiting:crew.hoveTo,moved:Math.hypot(crew.x-before.x,crew.z-before.z),gap:sailQA.FogVoyage.range(crew)};
   });
-  assert.ok(stopped.waiting && stopped.moved<.02 && stopped.gap>60,JSON.stringify(stopped));
+  // A furled boat still drifts; she lies to until it closes within 39 m.
+  assert.ok(stopped.waiting && stopped.moved<.02 && stopped.gap>39,JSON.stringify(stopped));
   await page.keyboard.press('f'); await page.evaluate(()=>sailQA.FogVoyage.hud());
   await action('regroup');
   assert.equal(await page.evaluate(()=>sailQA.Chart.target?.id),'crew-regroup');
@@ -57,13 +64,23 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
   let outcome;
   for (let batch=0;batch<20;batch++) {
     outcome=await page.evaluate(()=>{
+      let board=sailQA.angWrap(sailQA.Boat.heading-Math.atan2(-sailQA.Boat.tw[0],-sailQA.Boat.tw[1]))<0?-1:1;
       const t=sailQA.FogVoyage.live, crew=t.crew, end=sailQA.FogWater.fishingRuns[t.route].course.length;
       let ground=false;
       for(let i=0;i<500;i++) {
         const gap=sailQA.FogVoyage.range(crew);
         if(crew.leg===end && gap<24) break;
-        const aim=sailQA.courseTo(crew).bearing;
-        const e=sailQA.angWrap(-aim*sailQA.radiansPerDegree-sailQA.Boat.heading)-1.8*sailQA.Boat.yawRate;
+        // Head for her when she lies off the wind; when she is up to windward, beat:
+        // close-hauled on one board until she is well over the other bow, then tack.
+        const {Boat,angWrap}=sailQA, eye=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
+        let want=-sailQA.courseTo(crew).bearing*sailQA.radiansPerDegree;
+        const off=angWrap(want-eye);
+        if (Math.abs(off)<.99) {
+          board=-board*off>.45 ? -board : board;
+          want=eye+board*.99;
+        }
+        let e=angWrap(want-Boat.heading)-1.8*Boat.yawRate;
+        if (Boat.u-Boat.waterFlow[5]<0) e=-e;
         for (const [key,pressed] of [['KeyA',e>.055],['KeyD',e<-.055],['KeyW',sailQA.Boat.area<.9 && gap>25],['KeyS',sailQA.Boat.area>.32 && gap<18]]) {
           if (!!sailQA.Keys[key]!==pressed) dispatchEvent(new KeyboardEvent(pressed?'keydown':'keyup',{code:key,key:key[3].toLowerCase()}));
         }
@@ -89,7 +106,7 @@ module.exports=async function checkCrewReturn(page,route,action,snap,ready) {
   assert.equal(received.stock,scene.stock+3);
   assert.equal(received.archived,scene.log);
   if(route==='outer') {
-    assert.deepEqual([received.phase,received.bait,received.ground],['ready',scene.bait,'offshore']);
+    assert.deepEqual([received.phase,received.bait,received.ground],['ready',scene.bait,water]);
     await page.locator('#fish-action').click();
     await page.waitForFunction(()=>sailQA.Fishing.phase==='cast' && !sailQA.Fishing.pendingCast);
     assert.equal(await page.evaluate(bait=>sailQA.Ledger.state.fishMarket.bait[bait],scene.bait),scene.stock+2);

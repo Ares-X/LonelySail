@@ -561,9 +561,8 @@ async function localizedChapter(page, site) {
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
 }
 
-// Observe real WebGPU presentation on the voyage canvas from outside the application.
+// Observe the browser API actually presenting the voyage, including the Linux WebGL2 fallback.
 function watchVoyageFrame() {
-  if (!navigator.gpu) return; // about:blank pages are not secure contexts and have no WebGPU to observe
   window.voyageDraws=0;
   window.renderSurfaces=new Map();
   window.deviceLost=null;
@@ -571,9 +570,28 @@ function watchVoyageFrame() {
   const get=HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext=function(type,...args) {
     const context=get.call(this,type,...args);
-    if (context && type==='webgpu') window.renderSurfaces.set(this,context);
+    if (context && (type==='webgpu' || type==='webgl2')) window.renderSurfaces.set(this,context);
     return context;
   };
+  // Offscreen passes alone do not put a frame on screen. Track the draw
+  // target without forcing a synchronous readback on every mesh.
+  const gl=WebGL2RenderingContext.prototype, offscreen=new WeakSet();
+  const bind=gl.bindFramebuffer;
+  gl.bindFramebuffer=function(target,buffer) {
+    bind.call(this,target,buffer);
+    if (target!==this.READ_FRAMEBUFFER) {
+      if (buffer) offscreen.add(this);
+      else offscreen.delete(this);
+    }
+  };
+  for (const method of ['drawArraysInstanced','drawElementsInstanced']) {
+    const draw=gl[method];
+    gl[method]=function(...args) {
+      draw.apply(this,args);
+      if (this.canvas.id==='c' && !offscreen.has(this)) window.voyageDraws++;
+    };
+  }
+  if (!navigator.gpu) return;
   const present=GPUCanvasContext.prototype.getCurrentTexture;
   GPUCanvasContext.prototype.getCurrentTexture=function() {
     if (this.canvas.id==='c') window.voyageDraws++;
@@ -591,7 +609,13 @@ function watchVoyageFrame() {
 async function checkScene(page) {
   assert.deepEqual(await page.evaluate(() => {
     const canvas=document.querySelector('#c');
-    return [window.voyageDraws > 0, window.renderSurfaces.size, window.renderSurfaces.get(canvas)?.canvas === canvas, window.deviceLost, window.gpuErrors.length,
+    const context=window.renderSurfaces.get(canvas);
+    if (context instanceof WebGL2RenderingContext) {
+      if (context.isContextLost()) window.deviceLost='webglcontextlost';
+      const error=context.getError();
+      if (error!==context.NO_ERROR) window.gpuErrors.push(error);
+    }
+    return [window.voyageDraws > 0, window.renderSurfaces.size, context?.canvas === canvas, window.deviceLost, window.gpuErrors.length,
       typeof window.sailQA, typeof window.GAME, typeof Boat, typeof Ledger];
   }), [true,1,true,null,0,'undefined','undefined','undefined','undefined']);
 }

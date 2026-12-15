@@ -11,7 +11,7 @@ import { M4, TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { SURGE_WAVE } from '../shaders/sky.js';
 import { junkShelter } from '../vessels/junk-geometry.js';
 import { Waves } from '../world/waves.js';
-import { fleetDeck, fleetHalfBeam } from '../vessels/hull-geometry.js';
+import { hullData } from '../vessels/hull-data.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { CALM_WIND, Weather, vnJ } from '../world/weather.js';
 import { collisionPiers, harbourWorks, homeBayPier } from '../world/landmarks.js';
@@ -400,8 +400,8 @@ const Snd = {
     // The deck is a finite emitter. Sea patter recedes as the listener walks inland.
     const ship = Boat.ship, ear = M4.xform(Boat.inv, Cam.pos);
     const station = clamp(ear[2], -.46*ship.length, .46*ship.length);
-    const side = Math.max(0, Math.abs(ear[0]) - fleetHalfBeam(ship, station) - ship.hullOffset);
-    const distance = Math.hypot(side, ear[2]-station, ear[1]-fleetDeck(ship, station));
+    const side = Math.max(0, Math.abs(ear[0]) - hullData(ship).halfBeam(station) - ship.hullOffset);
+    const distance = Math.hypot(side, ear[2]-station, ear[1]-hullData(ship).deck(station));
     const deck = (1-inland) * (Activity.temple ? .08 : 1) / (1 + (distance / 8)**1.55);
     const sea = (1 - .46*deck) / (1 + Math.max(0, Cam.pos[1]-Boat.y-4)/42);
     const cabin = this.cabinCover(ear);

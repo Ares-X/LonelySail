@@ -1,5 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
-import { inView, TAU, add3, angWrap, clamp, cross3, mix3, norm3, scale3, smooth } from '../core/math.js';
+import { inView, TAU, add3, angWrap, clamp, cross3, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -18,6 +18,9 @@ import { Snd } from '../voyage/aboard.js';
 const BIRD_MAX = 80;
 // A suppressed call must not change the random stream used by flight and fishing.
 const birdSoundRandom = sideRandom(0x25a9f348);
+// Opportunistic tern dives and their spray are visual, not voyage draws.
+const ternDiveRandom = mulberry32(0x5445524e);
+const ternSprayRandom = mulberry32(0x54535052);
 // A nearby albatross needs a neck, curved airfoils and dark primaries that survive a bank.
 // Positions are fractions of half-span in the bird's moving frame.
 function buildGlidingBird(mesh, point, halfSpan, flap, wrist, t) {
@@ -196,7 +199,7 @@ const Birds = {
           if (b.p[1] < h+.2) {
             const [x,,z]=b.p;
             if (Islands.heightAt(x,z)<-.4) {
-              splash(x,z,12,2.5,.5,.6,.3,sc);
+              splash(x,z,12,2.5,.5,.6,.3,sc,ternSprayRandom);
               Fish.surfaceRing(x,z,Math.sin(b.ang),Math.cos(b.ang),true,sc.seed,1.7,sc.schoolId);
             }
             b.dive=0; b.p[1]=h+.3; b.v[1]=4;
@@ -209,7 +212,7 @@ const Birds = {
               Math.hypot(b.p[0]-sc.x,b.p[2]-sc.z)<29) {
             b.lastFeedingWindow=sign.window;
             b.dive=3.2; b.divePoint=sign;
-          } else if (voyageRandom()<dt*.09) { b.dive=2; b.divePoint=null; }
+          } else if (ternDiveRandom()<dt*.09) { b.dive=2; b.divePoint=null; }
         }
       }
       if (tgt) {

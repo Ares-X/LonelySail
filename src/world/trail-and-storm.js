@@ -4,7 +4,7 @@ import { TAU, clamp, mulberry32, smooth } from '../core/math.js';
 import { LIGHTNING_BRANCH_SEGMENTS, LIGHTNING_SEGMENTS, LIGHTNING_TRUNK_SEGMENTS } from '../shaders/sky.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
-import { HULL, fleetHalfBeam } from '../vessels/hull-geometry.js';
+import { hullData } from '../vessels/hull-data.js';
 import { hullWaterlineAt } from '../vessels/geometry.js';
 import { OVR, Weather } from './weather.js';
 import { RT } from '../render/targets.js';
@@ -60,8 +60,8 @@ const Trail = {
     if (this.head && t - this.head.t >= 18) this.head = null;
     this.sternHead.fill(0);
     if (Boat.waterborne && Boat.u>.16 && forward>.12) {
-      const span = ship.hullOffset || .47*fleetHalfBeam(ship,z);
-      const keel = HULL.keel(z*7/ship.length)*ship.depth;
+      const span = ship.hullOffset || .47*hullData(ship).halfBeam(z);
+      const keel = hullData(ship).keel(z);
       // Intersect each transom's tilted section with its own patch of water.
       // Heel and a crossing wave can leave one canoe lightly loaded or airborne.
       const sternContact = (side, index) => {

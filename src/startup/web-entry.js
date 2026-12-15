@@ -7,6 +7,18 @@
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
   const backgrounds=JSON.parse(entry.dataset.images);
   const downloads=new Map(), images=new Map(), imageRequests=new WeakMap(), imageFiles=new WeakMap();
+  const spyglassURL=modelFiles['assets/vessels/cabin-spyglass.glb'];
+  // The published model URL carries the first 16 hex characters of its SHA-256.
+  // Leave embedded offline media and unfingerprinted URLs to their existing readers.
+  const spyglassDigest=bundle &&
+    /^assets\/vessels\/cabin-spyglass\.([a-f0-9]{16})\.glb$/.exec(spyglassURL)?.[1];
+  // A bad response gives the next cabin visit one fresh request. A second
+  // bad response must not renew it, even if the background stream also reads it.
+  let spyglassRetry='';
+  function rejectSpyglass() {
+    spyglassRetry||='available';
+    throw Error('船舱望远镜响应不完整或与发布指纹不符');
+  }
   // The game paints the first sea. Give its high-priority preload a head start,
   // then let one asset download alongside it if the runtime is still on its way.
   const waiting=[];
@@ -18,18 +30,33 @@
       active++;
       // A request that never finishes would hold the helm forever. Give up on it
       // so a startup file reaches the retry notice and an on-demand one retries.
-      fetch(url,{priority:'low',signal:AbortSignal.timeout(downloadTimeoutMs)}).then(response=>{
-        if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
-          throw Error('航行资源读取失败：'+url+' ('+response.status+')');
-        return response.blob();
-      }).then(resolve,reject).finally(()=>{ active--; pumpDownloads(); });
+      const reload=url===spyglassURL && spyglassRetry==='used';
+      fetch(url,{priority:'low',signal:AbortSignal.timeout(downloadTimeoutMs),...(reload ? {cache:'reload'} : {})})
+        .then(async response=>{
+          const checkSpyglass=url===spyglassURL && spyglassDigest;
+          if (checkSpyglass && response.status===206) rejectSpyglass();
+          if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
+            throw Error('航行资源读取失败：'+url+' ('+response.status+')');
+          const file=await response.blob();
+          if (!checkSpyglass) return file;
+          if (!file.size) rejectSpyglass();
+          if (globalThis.crypto?.subtle) {
+            const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+            const prefix=Array.from(new Uint8Array(hash,0,8),byte=>byte.toString(16).padStart(2,'0')).join('');
+            if (prefix!==spyglassDigest) rejectSpyglass();
+          }
+          return file;
+        }).then(resolve,reject).finally(()=>{ active--; pumpDownloads(); });
     }
   }
   function readFile(url) {
     if (!downloads.has(url)) {
-      // A failed request is not retained: the next reader, or the retry below, asks again.
-      downloads.set(url,new Promise((resolve,reject)=>{ waiting.push({url,resolve,reject}); })
-        .catch(error=>{ downloads.delete(url); throw error; }));
+      const pending=new Promise((resolve,reject)=>{ waiting.push({url,resolve,reject}); }).catch(error=>{
+        // Ordinary transport errors still use the shared retry schedule.
+        if (url!==spyglassURL || !spyglassRetry) downloads.delete(url);
+        throw error;
+      });
+      downloads.set(url,pending);
       pumpDownloads();
     }
     return downloads.get(url);
@@ -166,6 +193,7 @@
   async function stream(url,attempt=0) {
     try { await prepare(url,false); }
     catch (error) {
+      if (url===spyglassURL && spyglassRetry) return;
       for (const image of images.get(url) || []) imageRequests.delete(image);
       if (attempt<retryAfter.length) { setTimeout(()=>stream(url,attempt+1),retryAfter[attempt]); return; }
       console.warn('按需资源暂不可用，下次使用时再试：'+url,error);
@@ -185,7 +213,14 @@
     ready, modelFiles:Object.keys(modelFiles),
     onDemandModels,
     readFile(url) {
-      if (Object.hasOwn(modelFiles,url)) return readFile(modelFiles[url]);
+      if (Object.hasOwn(modelFiles,url)) {
+        const path=modelFiles[url];
+        if (path===spyglassURL && spyglassRetry==='available') {
+          spyglassRetry='used';
+          downloads.delete(path);
+        }
+        return readFile(path);
+      }
       return bundle ? readFile(url) : null;
     },
     imageReady:image=>imageRequests.get(image),

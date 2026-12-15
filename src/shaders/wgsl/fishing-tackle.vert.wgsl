@@ -8,10 +8,12 @@ struct gl_DefaultUniformBlock {
     uLineB: vec3<f32>,
     uPixels: vec2<f32>,
     uKind: f32,
+    uSchoolBatch: f32,
     uBlank: array<vec3<f32>, 17>,
     uTurns: vec3<f32>,
     uWheelParts: vec4<f32>,
     uPalm: vec2<f32>,
+    uShoal: array<vec4<f32>, 50>,
 }
 
 struct gl_PerVertex {
@@ -23,6 +25,7 @@ struct VertexOutput {
     @location(2) color: vec3<f32>,
     @location(3) localPosition: vec3<f32>,
     @location(4) @interpolate(flat) material: f32,
+    @location(5) @interpolate(flat) schoolWater: vec2<f32>,
     @builtin(position) gl_Position: vec4<f32>,
     @location(0) worldPosition: vec3<f32>,
     @location(1) worldNormal: vec3<f32>,
@@ -42,14 +45,13 @@ var<private> clipVertex: gl_PerVertex = gl_PerVertex(vec4<f32>(0f, 0f, 0f, 1f), 
 var<private> vP: vec3<f32>;
 var<private> vN: vec3<f32>;
 
-fn eelWave(z: f32, time: f32, vigor: f32) -> vec2<f32> {
-    let tail = max(0f, (0.4f - z));
-    let phase = (12f * tail) - (4.5f * time);
-    let amplitude = 0.06f + (0.22f * vigor);
-    return vec2<f32>(((amplitude * tail) * sin(phase)), ((-(amplitude) * (sin(phase) + ((12f * tail) * cos(phase)))) * step(z, 0.4f)));
+fn membraneWave(z: f32, front: f32, waveNumber: f32, beat: f32, amplitude: f32) -> vec2<f32> {
+    let tail = max(0f, (front - z));
+    let phase = (waveNumber * tail) - beat;
+    return vec2<f32>(((amplitude * tail) * sin(phase)), ((-(amplitude) * (sin(phase) + ((waveNumber * tail) * cos(phase)))) * step(z, front)));
 }
 
-fn positionFishingTackle() {
+fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>, instance: u32) {
     var jointAngle: f32;
     var reelAngle: f32;
 
@@ -61,19 +63,33 @@ fn positionFishingTackle() {
     vLocal = position;
     vM = meshMaterial;
     let isCatch = (unnamed.uKind == 1f);
-    let animateEel = isCatch && (unnamed.uPose.z > 0.5f);
-    // The eel undulates along the body; the other catches keep the flex at their tail.
-    if animateEel {
-        let wave = eelWave(position[2u], unnamed.uPose.y, unnamed.uPose.x);
+    let continuousMembrane = isCatch && (unnamed.uPose.z > 0.5f);
+    // Eel keeps the original world-clock stroke (z = 1); an authored ribbon
+    // supplies its own wave number, front and pursuit/fight phase. The skin
+    // and the connected fin both follow this one deformation.
+    if continuousMembrane {
+        let pose = unnamed.uPose;
+        let ribbon = pose.z > 1f;
+        let front = select(0.4f, pose.w, ribbon);
+        let waveNumber = select(12f, pose.z, ribbon);
+        let beat = select((4.5f * motion.y), motion.y, ribbon);
+        let amplitude = select((0.06f + (0.22f * motion.x)), motion.x, ribbon);
+        let wave = membraneWave(position[2u], front, waveNumber, beat, amplitude);
         position[0u] = (position[0u] + wave[0u]);
         normal[2u] = (normal[2u] - (normal[0u] * wave[1u]));
     } else {
         if (unnamed.uKind == 1f) {
             let tailLength = max((0.26f - position[2u]), 0f);
-            let bendPhase = unnamed.uPose.y - (8f * position[2u]);
-            let flex = ((unnamed.uPose.x * tailLength) * tailLength) * sin(bendPhase);
-            normal[2u] = (normal[2u] + ((normal[0u] * unnamed.uPose.x) * (((2f * tailLength) * sin(bendPhase)) + (((8f * tailLength) * tailLength) * cos(bendPhase)))));
-            position[0u] = (position[0u] + flex);
+            // The local nose points towards +Z, so the wave moves to -Z.
+            let disc = unnamed.uPose.z == -1f;
+            let frequency = select(-8f, 8f, unnamed.uPose.z < 0f);
+            let bendPhase = motion.y + frequency * position.z;
+            let flex = motion.x * tailLength * tailLength * sin(bendPhase);
+            let slope = motion.x * tailLength * (frequency * tailLength * cos(bendPhase) - 2f * sin(bendPhase));
+            let axis = select(vec2(1f, 0f), vec2(0f, 1f), disc);
+            normal.z -= dot(normal.xy, axis) * slope;
+            position.x += flex * axis.x;
+            position.y += flex * axis.y;
         } else {
             if (unnamed.uKind == 2f) {
                 let vertexId = f32(meshVertex);
@@ -156,10 +172,16 @@ fn positionFishingTackle() {
             } else {
                 if (unnamed.uKind == 3f) {
                     let lineFraction = meshPosition.z;
-                    let chord = unnamed.uLineB - unnamed.uLineA;
+                    // The free span bows under wind and slack. The spans
+                    // lying along the face stay taut up to the selected lip.
+                    var a = unnamed.uLineA;
+                    var b = unnamed.uLineB;
+                    if instance > 0u { a = unnamed.uShoal[instance-1u].xyz; }
+                    if instance < u32(unnamed.uPose.w) { b = unnamed.uShoal[instance].xyz; }
+                    let chord = b - a;
                     let side = vec2<f32>(chord[2u], -(chord[0u])) / vec2(max(0.001f, length(chord.xz)));
-                    let bow = vec3<f32>((side.x * unnamed.uPose.y), -(unnamed.uPose.x), (side.y * unnamed.uPose.y));
-                    position = (mix(unnamed.uLineA, unnamed.uLineB, vec3(lineFraction)) + (bow * ((4f * lineFraction) * (1f - lineFraction))));
+                    let bow = select(vec3(0f), vec3(side.x*motion.y, -motion.x, side.y*motion.y), instance == 0u);
+                    position = (mix(a, b, vec3(lineFraction)) + (bow * ((4f * lineFraction) * (1f - lineFraction))));
                     let tangent = chord + (bow * (4f * (1f - (2f * lineFraction))));
                     // Widen the projected fishing line in screen pixels rather than increasing its world-space size.
                     let lineWorld = position;
@@ -181,8 +203,7 @@ fn positionFishingTackle() {
         }
     }
     let modelPosition = position;
-    vP = (unnamed.uModel * vec4<f32>(modelPosition.x, modelPosition.y, modelPosition.z, 1f)).xyz;
-    let modelMatrix = unnamed.uModel;
+    vP = (modelMatrix * vec4<f32>(modelPosition.x, modelPosition.y, modelPosition.z, 1f)).xyz;
     vN = normalize((mat3x3<f32>(modelMatrix[0].xyz, modelMatrix[1].xyz, modelMatrix[2].xyz) * normal));
     let worldPosition = vP;
     clipVertex.gl_Position = (unnamed.uVP * vec4<f32>(worldPosition.x, worldPosition.y, worldPosition.z, 1f));
@@ -196,8 +217,17 @@ fn main(@location(0) aP: vec3<f32>, @location(1) aN: vec3<f32>, @location(2) aC:
     meshColor = aC;
     meshMaterial = aM;
     meshVertex = i32(gl_VertexIndex);
-    positionFishingTackle();
+    var model = unnamed.uModel;
+    var motion = unnamed.uPose.xy;
+    var water = vec2<f32>(0f);
+    if (unnamed.uKind == 1f && unnamed.uSchoolBatch > 0.5f) {
+        let at = gl_InstanceIndex * 5u;
+        model = mat4x4<f32>(unnamed.uShoal[at], unnamed.uShoal[at+1u], unnamed.uShoal[at+2u], unnamed.uShoal[at+3u]);
+        motion = unnamed.uShoal[at+4u].xy;
+        water = unnamed.uShoal[at+4u].zw;
+    }
+    positionFishingTackle(model, motion, gl_InstanceIndex);
     clipVertex.gl_Position.y = -(clipVertex.gl_Position.y);
     clipVertex.gl_Position.z = (clipVertex.gl_Position.z + clipVertex.gl_Position.w) * 0.5;
-    return VertexOutput(vC, vLocal, vM, clipVertex.gl_Position, vP, vN);
+    return VertexOutput(vC, vLocal, vM, water, clipVertex.gl_Position, vP, vN);
 }

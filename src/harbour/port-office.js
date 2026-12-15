@@ -1,3 +1,4 @@
+import { ShoreVisit } from './shore-visit.js';
 import { harbourAt } from './port.js';
 import { Activity } from '../voyage/activity.js';
 import { HARBOURS, chartLeg } from '../world/geography.js';
@@ -13,6 +14,7 @@ import { VoyageLog } from '../journal/voyage-log.js';
 import { VoyageJournal } from '../journal/voyage-journal.js';
 
 import { FishMarket } from './fish-market.js';
+import { Provisions } from './provisions.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { Ledger } from '../storage/ledger.js';
 import { ShoreSalvage } from './shore-salvage.js';
@@ -31,6 +33,13 @@ const PortOffice = {
     this.panel=byId('port-office');
     this.content=byId('office-content');
     this.status=byId('office-status');
+    ShoreVisit.init(this);
+    byId('shore-open').onclick=byId('rain-land').onclick=()=>{
+      const port=harbourAt();
+      if(!port || !VoyageSurvival.canAct)return;
+      ShoreVisit.prepare(port);
+      UI.togglePanel('shore-visit');
+    };
     byId('port-open').onclick=()=>this.open();
     byId('keeper-call').onclick=()=>{this.open('freight',true); unfoldPaper(false,'letter');};
     this.panel.querySelector('.panel-close').onclick=()=>this.panel.close();
@@ -98,6 +107,7 @@ const PortOffice = {
     byId('keeper-call').hidden=underway || !Ledger.loaded || !this.keeperWaiting(port);
     if (!this.panel?.open || !Ledger.state) return;
     this.readLetter=!!(this.readLetter && this.tab==='freight' && this.keeperWaiting(port));
+    byId('shore-open').hidden=!port || this.readLetter;
     this.panel.classList.toggle('reading-letter',this.readLetter);
     this.panel.setAttribute('aria-labelledby',this.readLetter?'keeper-subject':'office-title');
     const close=this.panel.querySelector('.panel-close');
@@ -126,7 +136,10 @@ const PortOffice = {
     if (!Ledger.loaded) {this.content.textContent=Ledger.error || '正在读取航海账本…'; return;}
     const contract=HarbourContracts.forTab(this.tab);
     if (this.tab==='market' && port && this.viewedMarket!==port.id) {this.viewedMarket=port.id; StoryEvents.emit('fishmarket',port.id);}
-    if (['market','fishhold','tackle'].includes(this.tab)) FishMarket.render(this.content,this.tab);
+    if (this.tab==='tackle') {
+      Provisions.render(this.content);
+      FishMarket.render(this.content,'tackle');
+    } else if (['market','fishhold'].includes(this.tab)) FishMarket.render(this.content,this.tab);
     else if (this.tab==='shipyard') Shipyard.render(this.content);
     else if (contract) contract.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
@@ -213,7 +226,7 @@ const PortOffice = {
       const dest=HARBOURS.find(p=>p.id===cargo.destination), from=HARBOURS.find(p=>p.id===cargo.origin);
       const mark=Freight.nextMark(cargo), station=mark.kind==='sounding';
       heading(cargo.kind==='trade'?'自购玻璃 · 在途':'在途运单','route');
-      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed)+' / 180 秒' : cargo.kind==='survey' ?
+      const status=cargo.kind==='mail' ? '已用 '+Math.floor(cargo.elapsed/60)+' / '+Freight.mailMinutes+' 分钟' : cargo.kind==='survey' ?
         (station?'待测深':'已记水深 '+cargo.station.depth+' 米') : '货物成色 '+Math.round(cargo.condition*100)+'%';
       const leg=from.name+' → '+(station?mark.name+' → ':'')+dest.name;
       parcel(root,cargo.kind,cargo.origin,leg+' · '+Freight.manifestKg(cargo)+' 公斤 · '+status,Freight.payment(cargo),

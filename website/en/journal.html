@@ -3,6 +3,15 @@
   <p>Notes from development, newest first. Entries marked “preview only” have not reached the live game yet.</p>
 </header>
 <div class="article-body">
+  <section aria-labelledby="harbour-views">
+    <p class="article-meta"><time datetime="2026-12-16">December 16, 2026</time> · Harbors</p>
+    <h2 id="harbour-views">The streets behind the camera</h2>
+    <p>Going ashore keeps the voyage paused just as the Harbor Office does. Following a sign moves the camera while the boat, cargo and voyage clock stay put. We matched viewpoints in rain at 18:54, then checked stone, wood grain and tree shadows in morning and afternoon light.</p>
+    <p>A single bounding sphere kept the whole town in view even when the camera faced out to sea. We now test each block separately for the main view and the water reflection. At the same mooring, each view submitted 16,572 triangles for the buildings and streets, down from 381,636. These counts cover only the town mesh. Frame time does not scale directly with them.</p>
+    <p>In the last few metres before a landing, the prompt and the anchor now check the same seabed under the bow, sea conditions and swinging room. We also started a fresh save at Setsail Harbor, caught and sold a fish, bought bait, loaded the pilot lamp and toured the town before returning aboard.</p>
+    <p>The December 10 entry describes the preview build at the time. WebGL2 fallback has since returned to both the web game and the offline file.</p>
+    <p><a href="https://github.com/Ares-X/LonelySail/issues/892#issuecomment-7743415880">Frame times and comparison shots</a></p>
+  </section>
   <section aria-labelledby="webgpu">
     <p class="article-meta"><time datetime="2026-12-10">December 10, 2026</time> · Rendering · Preview only</p>
     <h2 id="webgpu">Rendering moves to WebGPU</h2>

@@ -18,6 +18,12 @@ function sailLeg({start, width}) {
   const warnings = new Set();
   let reefedSeconds = 0;
 
+  const hand = window.helmWatch ??= {since: new Map(), next: 0, orders: new Set()};
+  function key(name, down) {
+    if (hand.orders.has(name) === down) return;
+    dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', {key:name, code:'Key' + name.toUpperCase(), bubbles:true}));
+    if (down) hand.orders.add(name); else hand.orders.delete(name);
+  }
   for (let i = 0; i < 2500; i++) {
     const x = sailQA.Weather.absX(), z = sailQA.Weather.absZ();
     const remaining = width - (x - start.x);
@@ -28,21 +34,35 @@ function sailLeg({start, width}) {
     const fairway = sailQA.DEPARTURE.z + 5100 + 2260 * sailQA.smooth(1600, 5700, straitDistance);
     const lane = start.z + (fairway - start.z) * sailQA.smooth(300, 3500, remaining - lookAhead);
     const lookout = sailQA.VoyageSurvival.lookout;
-    const facingCrest = lookout && !lookout.impact && lookout.seconds > 0;
-    if (facingCrest) warnings.add(lookout.id);
-    const desired = facingCrest ? lookout.bearing : Math.atan2(lookAhead, sailQA.clamp(lane - z, -620, 620));
+    const now = sailQA.S.simT, warned = lookout && !lookout.impact && lookout.seconds > 0;
+    if (warned && !hand.since.has(lookout.id)) {
+      hand.since.set(lookout.id, now);
+      warnings.add(lookout.id);
+    }
+    const facingCrest = warned && now - hand.since.get(lookout.id) >= 2;
+    const track = Math.atan2(lookAhead, sailQA.clamp(lane - z, -620, 620));
+    const wind = Math.atan2(-sailQA.Boat.tw[0], -sailQA.Boat.tw[1]);
+    const angle = sailQA.angWrap(track - wind);
+    // A square rig needs sea room to wear. Stay on one reach through gusts
+    // and put the wind on the other quarter when this tack loses ground.
+    if (Math.abs(angle) > .25 || !hand.tack) hand.tack = Math.sign(angle) || 1;
+    const reach = sailQA.Boat.u < .6 ? 1.35 : 1.12;
+    const desired = facingCrest ? lookout.bearing : Math.abs(angle) < reach ? wind + hand.tack * reach : track;
     const slip = sailQA.clamp(Math.atan2(sailQA.Boat.v, Math.max(1, sailQA.Boat.u)), -.14, .14);
     const turn = sailQA.angWrap(desired - sailQA.Boat.heading) - slip - sailQA.Boat.yawRate * .9;
     const helm = turn * (sailQA.Boat.u - sailQA.Boat.waterFlow[5] < -.06 ? -1 : 1);
-    sailQA.Keys.KeyA = helm > .055;
-    sailQA.Keys.KeyD = helm < -.055;
     const roughChannel = sailQA.SeaRisk.current.level >= 3 && sailQA.Waves.Hs >= 2;
     const cruisingSail = .95 - .56 * sailQA.smooth(7, 17, sailQA.Boat.aws);
     const maxSail = facingCrest ? .10 : roughChannel ? .35 : 1;
     const sail = Math.min(cruisingSail, maxSail);
     if (roughChannel && sailQA.Boat.area <= .37) reefedSeconds += dt;
-    sailQA.Keys.KeyW = sailQA.Boat.area < sail - .015;
-    sailQA.Keys.KeyS = sailQA.Boat.area > sail + .015;
+    if (now >= hand.next) {
+      // One tap orders a fifth of the canvas. Only change the order when
+      // the nearest available setting changes, and give the hand time to move.
+      hand.next = now + .45;
+      key('a', helm > .055); key('d', helm < -.055);
+      key('w', sailQA.Boat.area < sail - .10); key('s', sailQA.Boat.area > sail + .10);
+    }
     sailQA.step(dt);
     const nextX = sailQA.Weather.absX(), nextZ = sailQA.Weather.absZ();
     const advance = Math.hypot(nextX - x, nextZ - z);

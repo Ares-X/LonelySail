@@ -11,8 +11,8 @@ import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Spray } from '../vessels/sailing.js';
 import { Cam } from '../voyage/camera.js';
-import { voyageRandom } from '../core/voyage-seed.js';
 import { Snd } from '../voyage/aboard.js';
+import { S } from '../voyage/state.js';
 
 /* dynamic triangle soup drawn with the boat shader */
 class Soup {
@@ -50,6 +50,10 @@ class Soup {
 
 /* ---------------- flying fish ---------------- */
 const FISH_LIMIT=56, FISH_RINGS=44;
+// Background flights can be sampled at different frame cadences. Keep their
+// timing and spray out of the voyage stream used by casting and feeding.
+const flightRandom=mulberry32(0x464c4954);
+const flightSprayRandom=mulberry32(0x46535052);
 const Fish = {
   list:[], rings:[], passIn:.40, passes:0, count:0, drawn:0,
   poses:new Float32Array(FISH_LIMIT*12), contacts:new Float32Array(FISH_RINGS*8),
@@ -100,7 +104,7 @@ const Fish = {
     this.ringMesh=makeMesh([{loc:0,size:2,data:new Float32Array(points)}],new Uint16Array(indices),[{loc:1,size:4},{loc:2,size:4}]);
   },
   spawn(regional=0) {
-    const f=Boat.fwd(),rng=regional?mulberry32(3897+Math.floor(Weather.absX()/64)*487+Math.floor(Weather.absZ()/64)*431+this.passes++*7907):voyageRandom;
+    const f=Boat.fwd(),rng=regional?mulberry32(3897+Math.floor(Weather.absX()/64)*487+Math.floor(Weather.absZ()/64)*431+this.passes++*7907):flightRandom;
     const side=rng()<.5?-1:1, startAcross=regional?side*(8.3+4*rng()):side*(7+12*rng());
     const startAhead=regional?8.2+1.08*Math.max(Boat.u,0)+2.6*rng():22+23*rng();
     const cx=Boat.x+f[0]*startAhead+f[1]*startAcross,cz=Boat.z+f[1]*startAhead-f[0]*startAcross;
@@ -127,15 +131,27 @@ const Fish = {
     }
   },
   surfaceRing(x,z,dx,dz,entry,seed,end,schoolId=null) {
-    if(this.rings.length === FISH_RINGS) this.rings.shift();
-    this.rings.push({x,z,dx,dz,age:0,entry:+entry,seed,end,schoolId});
+    const at=S.t;
+    if(this.rings.length === FISH_RINGS) {
+      // Some contacts emit before Fish.update has expired this step's rings.
+      const expired=this.rings.findIndex(r=>at-r.at>=r.end);
+      if(expired<0)this.rings.shift();
+      else this.rings.splice(expired,1);
+    }
+    // The voyage step clock does not jump when wave phase or the observer scene is reset.
+    const ring={x,z,dx,dz,at,age:0,entry:+entry,seed,end,schoolId};
+    this.rings.push(ring);
+    return ring;
   },
   contact(F,entry) {
-    const [x,y,z]=F.p,spd=Math.hypot(F.v[0],F.v[2]),dx=F.v[0]/spd,dz=F.v[2]/spd;
+    const [x,y,z]=F.p;
+    // A glide can end on a reef even when the shoal launched over open water.
+    if(y<=Islands.heightAt(x,z))return;
+    const spd=Math.hypot(F.v[0],F.v[2]),dx=F.v[0]/spd,dz=F.v[2]/spd;
     this.surfaceRing(x,z,dx,dz,entry,F.ph,(entry?1.68:1.22)*F.scale);
     for(let i=0;i<(entry?7:4);i++){
-      const across=(voyageRandom()-.5)*.98,along=(entry?.95:-.72)+voyageRandom()*.75;
-      Spray.emit([x,y+.026,z],[dx*along+dz*across,.62+voyageRandom()*(entry?1.38:.90),dz*along-dx*across],.24,.38+.14*voyageRandom(),1,.033+.055*voyageRandom());
+      const across=(flightSprayRandom()-.5)*.98,along=(entry?.95:-.72)+flightSprayRandom()*.75;
+      Spray.emit([x,y+.026,z],[dx*along+dz*across,.62+flightSprayRandom()*(entry?1.38:.90),dz*along-dx*across],.24,.38+.14*flightSprayRandom(),1,.033+.055*flightSprayRandom(),flightSprayRandom);
     }
     if(F.lead && Snd.ready)Snd.ripple(x,y,z,(entry?.8:.52)*F.scale,Math.abs(F.v[1]));
   },
@@ -143,9 +159,14 @@ const Fish = {
     const day=smooth(-.10,.12,Sky.sunDir[1]),calm=1-smooth(.28,.76,Math.max(.93*W.rain,W.storm));
     const region=SeaRegions.weights[3]*calm*(.035+.965*day)*(1-.77*smooth(11,19,W.wind));
     if(region<.045)this.passIn=.40;
-    else if((this.passIn-=dt*region)<=0){this.spawn(region);this.passIn=5.8+voyageRandom()*3.2;}
-    if(W.fish>.3 && Sky.sunDir[1]>.03 && W.wind>2 && voyageRandom()<dt*.03*W.fish*(1-region))this.spawn();
-    for(let i=this.rings.length-1;i>=0;i--){const ring=this.rings[i];ring.age+=dt;if(ring.age>=ring.end)this.rings.splice(i,1);}
+    else if((this.passIn-=dt*region)<=0){this.spawn(region);this.passIn=5.8+flightRandom()*3.2;}
+    if(W.fish>.3 && Sky.sunDir[1]>.03 && W.wind>2 && flightRandom()<dt*.03*W.fish*(1-region))this.spawn();
+    // A ring emitted before this update is the same age as one emitted later in this step.
+    for(let i=this.rings.length-1;i>=0;i--){
+      const ring=this.rings[i];
+      ring.age=S.t-ring.at;
+      if(ring.age>=ring.end)this.rings.splice(i,1);
+    }
     this.count=0;
     for(let i=this.list.length-1;i>=0;i--){
       const F=this.list[i];F.t+=dt;if(F.t<0)continue;

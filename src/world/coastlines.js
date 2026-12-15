@@ -1,3 +1,4 @@
+import { ground, lighthouseFoot, shores } from './port-shores.js';
 import { Boat } from '../vessels/boat-state.js';
 import {
   DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
@@ -152,7 +153,7 @@ function coastalSurvey(I,visual=true){
     return s;
   }
   const seed=Math.floor(I.s[2]*17449)+73, rand=mulberry32(seed);
-  const cells=I.R>1250?384:192, span=3.36*I.R;
+  const cells=I.R>1250 || I.kind==='setsail'?384:192, span=3.36*I.R;
   const stations=Array.from({length:9},(_,i)=>{
     const at=(i-4)*.37, high=(i&1)?1.06+.52*rand():.34+.33*rand();
     return {offset:(rand()-.5)*.54,height:high*(1-.29*Math.min(1.6,Math.abs(at))),
@@ -191,7 +192,16 @@ function reliefAtNode(s,col,row){
   const radius=lerp(coastalRadius(s,ti),coastalRadius(s,ti+1),t);
   const edge=1-Math.hypot(x,z)/radius;
   let h=edge*I.R*.18-.3;
-  if(edge>0 && I.type===3){
+  if (I.kind==='setsail') {
+    const {origin}=shores.home;
+    const u=Globe.dx(I.x-origin.x)+x*I.R, v=I.z-origin.z+z*I.R;
+    // Include the submerged shelf outside the nominal radius. Otherwise
+    // the radial bed leaves a shallow rim around the cut-back western bank.
+    const town=h>-4 || v>-100 ? ground('home',u,v) : h;
+    // Cut back the waterfront even where the radial bed was still shallow.
+    const quay=smooth(66,58,Math.abs(u))*smooth(-80,-68,v);
+    h=town<0 ? Math.min(h,town) : lerp(h,town,Math.max(quay,smooth(.015,.135,edge)));
+  }else if(edge>0 && I.type===3){
     // Keel, shoreline and silhouette use the same eroded volcanic surface.
     h=legacyIslandHeight(I,x*I.R,z*I.R);
   }else if(edge>0){
@@ -299,6 +309,10 @@ function reliefAtNode(s,col,row){
       const tidal=legacyIslandHeight(I,x*I.R,z*I.R);
       h=lerp(tidal,high-.30,smooth(.005,.08,edge)*smooth(.14,1.3,tidal));
     }else h=high-.30;
+  }
+  if (I.kind==='lighthouse' && h>0) {
+    const {origin}=shores.cape;
+    h=ground('cape',Globe.dx(I.x-origin.x)+x*I.R,I.z-origin.z+z*I.R,h);
   }
   word=clamp(Math.round((h-s.floor)/s.range*65535),1,65535);
   if(s.heights)s.heights[index]=word;else s.soundings.set(index,word);
@@ -690,7 +704,7 @@ const Islands = {
 };
 {
   const headland = Islands.landmarks[0];
-  const lx = 12, lz = -9;
+  const [lx,lz] = lighthouseFoot;
   headland.light = { lx, lz, h: islHeightJ(headland, lx, lz) - 0.35, ph: -2.25 };
 }
 // The shoal is solid land. The apparition is offshore, too large to read

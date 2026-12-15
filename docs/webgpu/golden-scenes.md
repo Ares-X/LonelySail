@@ -47,11 +47,13 @@ node tools/webgpu/golden-scenes.cjs --plan
 | `still-reflection` | 灯岬无风，低角度水面倒影 |
 | `prologue-start` | 序章原版夜间起点，船与远处灯塔 |
 | `prologue-arrival` | 序章原路线港口内，真实抵达判定后的画面 |
+| `prologue-fog` | 序章起点改为雾中长涌，夜间灯塔与近海雾 |
+| `prologue-dawn` | 序章起点改为晨间薄雾、6 时，灯岬港湾全景 |
 | `temple-silt` | 沉没神殿水下，海床、光斑、海雪 |
 | `calm-low` | 无风低画质，与高档看同一构图 |
 | `rainstorm-low` | 暴雨夜低画质，检测常用低档路径 |
 
-港口基准走 `practice&nostart`，保留起航港机位与素材但不启动正式封面的 11 秒轮播，天气固定微风。拍照核对实际航线、船钟、天气档位、渲染配置和本帧真实提交的管线；暖场历史（例如此前点燃过营火）不能代替当前帧的绘制。提交记录只证明走了对应管线，不保证物体每个像素未被遮挡。
+港口基准走 `practice&nostart`，保留起航港机位与素材但不启动正式封面的 11 秒轮播，天气固定微风。序章的雾与黎明沿用序章起点，用游戏自己的天气初始化换成对应预设（#742）。拍照核对实际航线、船钟、天气档位、渲染配置和本帧真实提交的管线；暖场历史（例如此前点燃过营火）不能代替当前帧的绘制。提交记录只证明走了对应管线，不保证物体每个像素未被遮挡。
 
 序章抵达用诊断中的 `returnToVoyage` 把原船放在游戏检查过的进港线终点并收帆；仍要让真实进港探测和 HUD 判定“已抵达”，不会直接写成功标记。它测试抵达的那一帧，不等同于实航全过程。营火沿既有登岛、走近、点火路径，验收时必须有实际火焰通道。
 
@@ -62,3 +64,16 @@ node tools/webgpu/golden-scenes.cjs --plan
 ## 与现有性能验收的分工
 
 帧成本用 `node tools/webgpu/pass-cost.cjs --scenes=11,glass-lagoon,prologue-arrival`，它和本工具共享场景配置，但不把 GPU 计时附会为画面对错。动态轨迹、30 秒视频、ROI 和分设备预算继续由 #275 后续及现有 performance/smoke 工具验收，不用静态矩阵替代。
+
+## 在外海复拍黎明的两个时刻
+
+默认仍跑 17 个静态场景。下面的命令另选外海航线 13，在原生 WebGPU 下复拍 05:48 与 06:10:30。两个时刻都从同一种子开始，在 05:48 预先运行 90 帧并等待海岸准备完毕。工具核对两次起步时的机位、船位和船钟，再用游戏的 `Weather.jumpHour(6.4)` 推进时间。第一个时刻马上取样，第二个时刻按 30 Hz 模拟 5 秒，必须成功提交 150 帧。两次取样都要核对光照和船钟。
+
+~~~sh
+node tools/webgpu/golden-scenes.cjs --plan --scenes=dawn-transition-start,dawn-transition-mid
+node tools/webgpu/golden-scenes.cjs --base=HEAD --candidate=HEAD --scenes=dawn-transition-start,dawn-transition-mid
+~~~
+
+报告逐行比较基准和候选在同一时刻的 RGBA。每个版本另有一张图比较两个时刻，基准和候选相同时共用这张图。仅 alpha 变化会标绿。两个时刻必须有 RGB 差异，每个时刻在独立浏览器上下文复拍两次的 RGBA 必须逐字节一致，`--report-only` 也保留这两项检查。
+
+这两张图只验证黎明的两个时刻。完整昼夜视频、闪电、雨灯和破浪仍需分别验证。

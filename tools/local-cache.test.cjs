@@ -8,7 +8,7 @@ const {addLocalCache} = require('./local-cache.cjs');
 const origin = 'https://game.example';
 const prefix = 'lonelysail-web-v1-';
 
-function fixture(version, shaderRevision) {
+function fixture(version, shaderRevision, cabin = false) {
   const files = new Map();
   function resource(path, ext, bytes) {
     const name = path+'.'+createHash('sha256').update(bytes).digest('hex').slice(0,16)+'.'+ext;
@@ -20,8 +20,9 @@ function fixture(version, shaderRevision) {
   const shaders = shaderRevision ? resource('glsl','json',JSON.stringify({revision:shaderRevision})) : null;
   const reference = shaders ? '<script data-glsl="'+shaders+'"></script>' : '';
   const html = '<html data-boot="ready"><head></head><body>'+version+reference+'</body></html>';
-  files.set('index.html', addLocalCache(files,html,[game,shared],shaders));
-  return {files,game,shared,shaders};
+  const spyglass = cabin ? resource('assets/vessels/cabin-spyglass','glb','full spyglass bytes') : null;
+  files.set('index.html', addLocalCache(files,html,spyglass ? [game,shared,spyglass] : [game,shared],shaders));
+  return {files,game,shared,shaders,spyglass};
 }
 
 function environment() {
@@ -82,9 +83,9 @@ function environment() {
         events.get(name)({waitUntil:value=>{promise=value;}});
         return promise;
       },
-      request(path, {mode='cors',method='GET',headers={}}={}) {
+      request(path, {mode='cors',method='GET',headers={},cache='default'}={}) {
         let result;
-        events.get('fetch')({request:{url:new URL(path,origin).href,mode,method,headers:new Headers(headers)},
+        events.get('fetch')({request:{url:new URL(path,origin).href,mode,method,cache,headers:new Headers(headers)},
           respondWith:value=>{result=value;}});
         return result;
       }
@@ -303,4 +304,68 @@ test('an optional GLSL cache write failure allows online use and warns about off
   assert.deepEqual(await (await loadShaders()).json(),{revision:'original'});
   assert.ok(!await e.caches.match(origin+'/'+build.shaders));
   assert.deepEqual(e.warnings,['Could not prepare WebGL2 shaders for offline use.']);
+});
+
+test('the published telescope retries new bad bytes once, without bypassing an existing worker cache hit', async () => {
+  const {readFileSync} = require('node:fs');
+  const {join} = require('node:path');
+  const shell=readFileSync(join(__dirname,'../src/startup/web-entry.js'),'utf8');
+  const build=fixture('telescope',null,true), env=environment();
+  const {game,spyglass}=build, model='assets/vessels/cabin-spyglass.glb';
+  const fileURL=new URL(spyglass,origin).href;
+  env.deploy(build);
+  const worker=env.load(build);
+  await worker.lifecycle('install');
+  const [releaseCache]=[...env.stores.keys()].filter(name=>name.startsWith(prefix));
+  const storage=await env.caches.open(releaseCache);
+  const downloads=()=>env.requests.filter(path=>path===spyglass).length;
+  function openPage(){
+    let reader;
+    const requests=[];
+    const bootRoot={style:{},dataset:{boot:'ready'},setAttribute(){}};
+    vm.runInNewContext(shell,{
+      window:{LoneSailCover:{bootRoot,bootQuery:new URLSearchParams(),bootWork(){},showError:assert.fail,
+        installAssets(value){reader=value;}}},
+      document:{currentScript:{dataset:{game,gameBytes:String(Buffer.byteLength(build.files.get(game))),assets:JSON.stringify([spyglass]),images:'[]',
+        models:JSON.stringify({[model]:spyglass}),onDemand:JSON.stringify([spyglass])}},
+        querySelectorAll:()=>[],createElement:()=>({}),head:{appendChild(script){script.onload();}}},
+      crypto:webcrypto,URL,AbortSignal,setTimeout,clearTimeout,console,
+      fetch(url,{cache='default'}={}){
+        if(url===spyglass)requests.push(cache);
+        return worker.request(url,{cache});
+      }
+    });
+    return {reader,requests};
+  }
+
+  // An evicted entry: the Worker declines to store the first bad HTTP 200.
+  // The real page must not turn those bytes into a retained success.
+  await storage.delete(fileURL);
+  env.deploy(build,spyglass);
+  const networkBefore=downloads(), cold=openPage();
+  await assert.rejects(cold.reader.readFile(spyglass),/发布指纹不符/);
+  assert.equal(await storage.match(fileURL),undefined);
+  env.deploy(build);
+  // Another background read cannot spend the cabin's retry. Concurrent
+  // model readers must share it, including before it has resolved.
+  await assert.rejects(cold.reader.readFile(spyglass),/发布指纹不符/);
+  assert.equal(downloads(),networkBefore+1);
+  const retry=cold.reader.readFile(model);
+  assert.equal(cold.reader.readFile(model),retry);
+  const blob=await retry;
+  assert.equal(await blob.text(),build.files.get(spyglass));
+  assert.equal(await cold.reader.readFile(model),blob);
+  assert.deepEqual(cold.requests,['default','reload']);
+  assert.equal(downloads(),networkBefore+2);
+
+  // A pre-existing, deliberately poisoned worker entry still wins even with
+  // cache:reload. This fix must neither evict it nor keep retrying it.
+  await storage.put(fileURL,new Response('pre-existing bad bytes'));
+  const hit=openPage(), cachedBefore=downloads();
+  await assert.rejects(hit.reader.readFile(spyglass),/发布指纹不符/);
+  await assert.rejects(hit.reader.readFile(model),/发布指纹不符/);
+  await assert.rejects(hit.reader.readFile(model),/发布指纹不符/);
+  assert.deepEqual(hit.requests,['default','reload']);
+  assert.equal(downloads(),cachedBefore);
+  assert.equal(await (await storage.match(fileURL)).text(),'pre-existing bad bytes');
 });

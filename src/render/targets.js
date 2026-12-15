@@ -1,16 +1,18 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { haltVoyage } from '../startup/runtime-status.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
+import { releaseShowerAtlas, sizeShowerAtlas } from './static-targets.js';
 import { COLOR_FORMAT, DEPTH_FORMAT, adapterInfo, canvas, maxTextureSize, webkitEngine } from './context.js';
 import { canTimeFrames, linear, makeTarget, makeTexture, resolveMirror, textureView, timeNextFrame, trilinear, watchAllocation } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
+const fullShower={scale:1,steps:56,interval:.045};
 const renderProfiles={
-  high:{sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
+  high:{shower:fullShower,sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
     multisample:true,halfSky:true,bloomLevels:6,bloomShift:1,aerosol:48,drops:132,rain:1},
-  medium:{sectors:192,farSpacing:.051,mirrorScale:.38,mistScale:.21,mistLimit:264,
+  medium:{shower:fullShower,sectors:192,farSpacing:.051,mirrorScale:.38,mistScale:.21,mistLimit:264,
     multisample:true,halfSky:true,bloomLevels:5,bloomShift:1,aerosol:32,drops:80,rain:.75},
-  low:{sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
+  low:{shower:{scale:.5,steps:40,interval:.065},sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
     multisample:false,halfSky:false,bloomLevels:5,bloomShift:2,aerosol:20,drops:38,rain:.5}
 };
 // The pipelines of each tier's frame differ in whether the scene target is multisampled. startRenderer
@@ -29,6 +31,18 @@ const tierPipelines = {
 };
 // The multisampled scene resolves a shaded image whose alpha stores signed land and water distances.
 const signedSceneColor=COLOR_FORMAT==='rgba16float';
+// The sea's per-pixel shading costs about as much as the rest of the frame (#630) and is filtered by its pixel footprint,
+// so a smaller image only softens it. It is shaded at no more than 1080p's pixels, in steps of half the pixel count:
+// with multisampling, 1080p and below whole, 1440p at 0.71 in each direction, 4K at 0.5. A single-sample scene (the low
+// tier, WebKit) is drawn for weaker GPUs and shades its sea at half its size or less. Its resolve matches the image's
+// samples by the distance in their alpha, which needs a signed colour format; without one the sea is drawn whole.
+const seaPixels=1920*1080;
+function seaImageScale(w,h,multisampled) {
+  if (!multisampled && !signedSceneColor) return 1;
+  let halvings=multisampled ? 0 : 2;
+  while (w*h/2**halvings>seaPixels*1.001) halvings++;
+  return 2**(-halvings/2);
+}
 // WebKit's multisampled scene pass is costly (#488); use the single-sample path even at high and medium tiers.
 const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 854*480 : Infinity,
   profile:null, skipMSAA:recoveringGraphics || webkitEngine || !signedSceneColor, settleUntil:0, bl:[],
@@ -66,7 +80,7 @@ const RenderResolution = {
   width: canvas.clientWidth, height: canvas.clientHeight,
   automatic: true, eco: false, level: Number.isInteger(rememberedLevel) && rememberedLevel>=4 && rememberedLevel<=6 ? rememberedLevel : 6, seconds: 0, frames: 0, fastSeconds: 0,
   slowFrames:0, cpuFrames:0, stalls:0, gpuSeconds:0, gpuSamples:0, trialCadence:0, unhelpfulCadence:0,
-  justRaised:false, rejectedLevel:0, raiseDelay:8,
+  justRaised:false, rejectedLevel:0, raiseDelay:8, beforeRaiseGpu:null, rejectedRatio:0,
   // The diagnostic breakdown holds the level while it draws partial frames, which would read as spare GPU time, and
   // scales the scene buffers (measureScale, linear) to tell the cost that follows the pixel count from the one that does not.
   held:false, measureScale:1,
@@ -110,6 +124,7 @@ const RenderResolution = {
       this.trialCadence=this.unhelpfulCadence=0;
       this.trialStartLevel=0; this.trialStartGpu=this.rejectedGpuTime=null;
       this.justRaised=false; this.rejectedLevel=0; this.raiseDelay=8;
+      this.beforeRaiseGpu=null; this.rejectedRatio=0;
       seaFrameTimer.reset();
       return;
     }
@@ -130,8 +145,11 @@ const RenderResolution = {
     // Where timers are unavailable, keep a lower level only if it helped.
     const spareGpuTime=gpuTime!==null && gpuTime<gpuBudget-.001;
     const gpuOverBudget=gpuTime!==null && gpuTime>=gpuBudget;
-    const roomToRaise=gpuTime!==null && gpuTime*((this.level+1)/this.level)**2<gpuBudget;
     const retrying=this.rejectedLevel===this.level+1;
+    // Enabling MSAA costs more than the increase in pixel area alone. After
+    // a failed probe use the measured ratio for that transition on this canvas.
+    const cost=Math.max(((this.level+1)/this.level)**2,retrying ? this.rejectedRatio : 0);
+    const roomToRaise=gpuTime!==null && gpuTime*cost<gpuBudget;
     const fastCadence=average<(this.eco ? 1/30+.001 : .019);
     const fast=gpuTime!==null && (retrying || this.eco) ? roomToRaise : (fastCadence || roomToRaise);
     this.fastSeconds=fast ? this.fastSeconds+this.seconds : 0;
@@ -155,6 +173,7 @@ const RenderResolution = {
         // seconds can churn hundreds of megabytes during an otherwise steady voyage.
         this.raiseDelay=this.rejectedLevel===this.level ? Math.min(64,this.raiseDelay*2) : 16;
         this.rejectedLevel=this.level;
+        this.rejectedRatio=gpuTime!==null && this.beforeRaiseGpu>0 ? gpuTime/this.beforeRaiseGpu : 0;
       }
       if (!this.trialStartLevel){ this.trialStartLevel=this.level; this.trialStartGpu=gpuTime; }
       this.trialCadence=average;
@@ -164,8 +183,9 @@ const RenderResolution = {
       if (raised && !slow && this.rejectedLevel===this.level) {
         this.rejectedLevel=0; this.raiseDelay=8;
       }
-      const delay=retrying && gpuTime===null ? this.raiseDelay : 8;
+      const delay=retrying ? this.raiseDelay : 8;
       if (this.level<6 && this.fastSeconds>=delay) {
+        this.beforeRaiseGpu=gpuTime;
         this.level++; this.justRaised=true;
         this.fastSeconds=0;
       }
@@ -191,20 +211,31 @@ new ResizeObserver(([entry]) => {
 }).observe(canvas);
 
 function releaseSceneTargets() {
+  RT.deckTex?.mirrorSource?.texture.destroy();
+  RT.deckTex?.texture.destroy();
+  RT.deckTex=RT.deckFBO=null;
   RT.mirrorTex?.mirrorSource?.texture.destroy();
   RT.mirrorHalf?.tex.mirrorSource?.texture.destroy();
-  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','mistTex','skyHalf']) {
+  for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','seaTex','seaDepth','mistTex','skyHalf']) {
     RT[key]?.texture.destroy();
     RT[key]=null;
   }
   if (RT.mirrorHalf) { RT.mirrorHalf.tex.texture.destroy(); RT.mirrorHalf.depth.texture.destroy(); }
   for (const b of RT.bl) b.t.texture.destroy();
-  for (const key of ['sceneFBO','shadedFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf','skyHalfFBO']) RT[key]=null;
+  for (const key of ['sceneFBO','shadedFBO','seaFBO','ms','mistComposite','mistFBO','mirrorFBO','mistTex','mirrorHalf','skyHalfFBO']) RT[key]=null;
   RT.bl=[];
   RT.w=RT.h=0;
 }
 // The water always samples the same mip chain. Only WebKit WebGPU resolves into level 0 (#599).
 const mirrorColor=(label,w,h)=>makeTexture({label,size:[w,h],format:COLOR_FORMAT,mips:true,target:true,filter:trilinear});
+// After the sea mirror has resolved, the wet deck can reuse its depth.
+export function deckTarget() {
+  if(!RT.deckTex) {
+    RT.deckTex=mirrorColor('栈桥倒影',RT.mirrorW,RT.mirrorH);
+    RT.deckFBO=mirrorTarget(RT.deckTex,RT.mirrorDepth);
+  }
+  return RT.deckFBO;
+}
 function mirrorTarget(color,depth) {
   if (resolveMirror) {
     color.mirrorSource=makeTexture({label:'倒影绘制',size:[color.width,color.height],format:color.format,target:true});
@@ -212,6 +243,7 @@ function mirrorTarget(color,depth) {
   return makeTarget({color:[color.mirrorSource ?? textureView(color)],depth});
 }
 function allocateSceneTargets(w,h,profile) {
+  sizeShowerAtlas(profile.shower.scale);
   // Shrink first when rotating the display. A wide width paired briefly with
   // the previous portrait height would otherwise create an oversized canvas.
   if (h<canvas.height) canvas.height=h;
@@ -253,13 +285,21 @@ function allocateSceneTargets(w,h,profile) {
     const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,filter:linear});
     RT.bl.push({t,f:makeTarget({color:[t]}),w:bw,h:bh});
   }
-  if (!RT.skipMSAA && profile.multisample) {
+  const multisampled=!RT.skipMSAA && profile.multisample;
+  if (multisampled) {
     RT.msC = makeTexture({label:'场景 ×4',size:[w,h],format:COLOR_FORMAT,samples:4,target:true});
     RT.msD = makeTexture({label:'场景深度 ×4',size:[w,h],format:DEPTH_FORMAT,samples:4,target:true});
     RT.ms = makeTarget({color:[RT.msC],depth:RT.msD,samples:4});
     // The scene pass resolves into the composite texture as it ends, so the image it copies from is a texture of its own.
     RT.shadedTex = makeTexture({label:'着色图像',size:[w,h],format:COLOR_FORMAT,target:true});
     RT.shadedFBO = makeTarget({color:[RT.shadedTex],depth:RT.sceneDepth});
+  }
+  const seaScale=seaImageScale(w,h,multisampled);
+  if (seaScale<1) {
+    const size=[Math.ceil(w*seaScale),Math.ceil(h*seaScale)];
+    RT.seaTex = makeTexture({label:'海面图像',size,format:COLOR_FORMAT,target:true});
+    RT.seaDepth = makeTexture({label:'海面图像深度',size,format:DEPTH_FORMAT,target:true});
+    RT.seaFBO = makeTarget({color:[RT.seaTex],depth:RT.seaDepth});
   }
   RT.shadedImage=!!RT.ms;
   RT.w=w; RT.h=h; RT.profile=profile;
@@ -276,6 +316,7 @@ function confirmSceneTargets(w,h,allocated) {
   allocated.then(error=>{
     if (!error) { RT.confirming=false; RT.allocationFailures=0; return; }
     releaseSceneTargets();
+    releaseShowerAtlas();
     if (++RT.allocationFailures>=3 || w*h<=320*180) {
       haltVoyage('无法分配航行画面。可缩小窗口后重新加载。',error.message);
       return;

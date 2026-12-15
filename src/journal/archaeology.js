@@ -3,7 +3,7 @@ import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { archaeologyRoutes } from '../storage/account-records.js';
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe, templeSite } from '../world/geography.js';
+import { DEPARTURE, Globe, HARBOURS, templeSite } from '../world/geography.js';
 import { byId, setReadout, toast } from '../ui/dom.js';
 import { inView, M4 } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -31,6 +31,7 @@ const archaeologyMark=(id,name,dx,dz,radius,description)=>({
   id:'archaeology-'+id, name, x:DEPARTURE.x+dx, z:DEPARTURE.z+dz,
   kind:'sounding', R:8, radius, description, journalMark:true
 });
+const capeBerth=HARBOURS.find(port=>port.id==='cape');
 const Archaeology = {
   // Observe from surveyed water, while the masonry and the wreck sit on rock.
   sites:[
@@ -40,7 +41,7 @@ const Archaeology = {
   ],
   approaches:{
     2:archaeologyMark('north-offing','三针礁北外水',-850,270,36,'先从礁西驶过这片外水，再向东转回断桅。'),
-    3:archaeologyMark('cape-offing','灯岬北外水',-355,342,36,'从灯岬北面过。到外水再往月门岩南面的神殿标记。')
+    3:archaeologyMark('cape-offing','灯岬北外水',capeBerth.x-DEPARTURE.x+100,capeBerth.z-DEPARTURE.z+330,36,'从灯岬和月门岩之间的外水过，再往北，神殿标记在灯照的尽头。')
   },
   props:{
     light:{x:DEPARTURE.x-946,z:DEPARTURE.z-314,yaw:.62},
@@ -50,7 +51,7 @@ const Archaeology = {
     {title:'瓶中的值夜簿', action:'捞起青瓶', clue:'起航港东口漂着一只系麻绳的青瓶，船慢一点就够得到。'},
     {title:'南角残灯', action:'辨认旧引航牌', clue:'「南角的灯早不亮了。找最靠西的矮礁，从北面望，还能看见石塔墙上的牌。」灯岬港也留着一册那年的引航簿。'},
     {title:'礁畔的窑船', action:'比对船骨与袖图', clue:'旧牌上三根直线是一排黑石柱，凹口开向云镜海。先从礁西绕到北外水，再向东看那副横着搁在浅岸上的船骨。'},
-    {title:'沉没神殿下的回潮窑', action:'测记沉没神殿', clue:'断桅旁的船腹还扣着一枚白瓷印。半圈釉纹对着月门岩，另一半刻进了南边的石梁。从灯岬北外水绕过浅岸，等风浪稍缓时在神殿上方比对水下刻纹，也可开潜望镜看清。'},
+    {title:'沉没神殿下的回潮窑', action:'测记沉没神殿', clue:'断桅旁的船腹还扣着一枚白瓷印。半圈釉纹对着月门岩，另一半刻进了北边的石梁。从灯岬北外水绕过浅岸，等风浪稍缓时在神殿上方比对水下刻纹，也可开潜望镜看清。'},
   ],
   findings:[
     ['bottle','青瓶里是半张旧灯值夜簿。「替最后一趟窑船看着南角灯。牌上的缺口是北边，不是灯芯。」'],

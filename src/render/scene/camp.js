@@ -18,6 +18,7 @@ function buildCamp(frame) {
   group.add(fire);
   // What the props' shaders read of the weather here (src/render/props.js).
   const look={storage:1,wet:0,fog:0,fogColor:[0,0,0]};
+  const covered={...look};
   const controller=new AbortController(), camp=makeCampFurniture(ground,roof), fallback=makeHearthFallback(ground);
   let pit=fallback,assetState='loading';
   function prepare(object) {
@@ -29,14 +30,24 @@ function buildCamp(frame) {
     });
   }
   prepare(camp.furniture);prepare(fallback);props.add(camp.furniture,fallback);
+  camp.sheltered.material.userData.scene=covered;
   loadCampProps(controller.signal).then(asset=>{
     if(controller.signal.aborted) {disposeCampProps(asset);return;}
     // The excavated pit follows the sandy slope. Bed the scanned stone
     // bases into the survey so the downhill rim meets soil at grazing angles.
     const normal=new Vector3(ground(-.52,0)-ground(.52,0),1.04,ground(0,-.52)-ground(0,.52)).normalize();
     asset.quaternion.setFromUnitVectors(new Vector3(0,1,0),normal);
-    asset.position.y=-.035;
-    asset.name='石圈火塘';prepare(asset);prepareProps(asset);props.remove(fallback);disposeCampProps(fallback);
+    asset.position.y=-.106;
+    asset.name='石圈火塘';
+    try {
+      prepare(asset);prepareProps(asset);
+    } catch(error) {
+      // The decoded asset is not yet owned by the scene; its prepared buffers belong to it.
+      try { disposeCampProps(asset); }
+      catch (cleanupError) { throw new AggregateError([error,cleanupError],'营地石圈安装后清理失败'); }
+      throw error;
+    }
+    props.remove(fallback);disposeCampProps(fallback);
     pit=asset;props.add(pit);assetState='ready';
   }).catch(error=>{
     if(controller.signal.aborted) return;
@@ -50,9 +61,10 @@ function buildCamp(frame) {
       props.matrix.setPosition(firePoint[0],base,firePoint[2]);props.matrixWorldNeedsUpdate=true;
       fire.color.setRGB(light.red,light.green,light.blue);
       fire.position.set(firePoint[0]+light.localX,firePoint[1]+light.localY,firePoint[2]+light.localZ);
-      fire.intensity=(light.intensity+.14*light.coalHeat)*.8;
+      fire.intensity=(light.intensity+.14*light.coalHeat)*.42;
       look.storage=storageScale;look.wet=weather.wetOpen;
       look.fog=weather.fog;look.fogColor=sky.fogCol;
+      Object.assign(covered,look);covered.wet=weather.wetCovered;
       camp.setLogCount(sample.fire.addedLogs);
     },
     dispose() {

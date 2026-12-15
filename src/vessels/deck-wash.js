@@ -1,7 +1,7 @@
 import { clamp } from '../core/math.js';
 import { junkDeckWashSpan } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
-import { fleetDeck, fleetHalfBeam } from './hull-geometry.js';
+import { hullData } from './hull-data.js';
 import { junkBulwarkHeight } from './junk-geometry.js';
 
 import { createDeckWater } from './deck-water.js';
@@ -13,7 +13,7 @@ const DeckWash = {
   prepare(ship) {
     this.rails=[];
     for(const z of [-junkDeckWashSpan,0,junkDeckWashSpan]){
-      const x=fleetHalfBeam(ship,z)*1.015, y=fleetDeck(ship,z)-.04+junkBulwarkHeight(z)+.032;
+      const x=hullData(ship).halfBeam(z)*1.015, y=hullData(ship).deck(z)-.04+junkBulwarkHeight(z)+.032;
       this.rails.push([x,y,z],[-x,y,z]);
     }
   },

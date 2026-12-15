@@ -8,7 +8,7 @@
 <link rel="canonical" href="https://lonelysail.app/">
 <link rel="icon" type="image/png" sizes="180x180" href="assets/ui/favicon.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/ui/favicon.png">
-<meta name="description" content="《孤帆》是一款开放世界航海游戏。古老的海图、无名的岛屿与未曾归来的船；驶向未知的海，也可在风雨之外寻得安宁。">
+<meta name="description" content="在浏览器中驾驶帆船，穿行于八片海域，垂钓、送信、运送货物、登岛露营，探索海上的遗迹与传闻。">
 <!-- startup -->
 <!-- styles -->
 </head>
@@ -43,7 +43,7 @@
       <span id="boot-status" role="status" aria-live="polite" aria-atomic="true">正在读取航海资料</span>
       <span id="boot-percent" aria-hidden="true" hidden></span>
       <progress id="boot-progress" aria-label="海景准备进度"></progress>
-      <p id="boot-quote">从远方看去，每一盏灯都像是故乡。</p>
+      <p id="boot-quote">云散以后，桅杆上方露出一片星空。</p>
       <button id="boot-reload" type="button">重新加载</button>
     </div>
     <!-- discover-link -->
@@ -70,6 +70,8 @@
     <button type="button" id="fleet-open" class="hud-button" autofocus aria-haspopup="dialog" title="船坞（B）"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船坞</span> <kbd class="shortcut" aria-hidden="true">B</kbd></button>
     <button type="button" id="anchor-drop" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg><span>抛锚</span></button>
     <button type="button" id="deck-camera" class="hud-button"><svg class="icon" aria-hidden="true"><use href="#pi-zoom"/></svg><span class="tool-label">举起望远镜</span> <kbd class="shortcut" aria-hidden="true">P</kbd></button>
+    <button type="button" id="provision-repair" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-repair"/></svg><span class="tool-label">堵漏修补</span></button>
+    <button type="button" id="provision-meal" class="hud-button" hidden><svg class="icon" aria-hidden="true"><use href="#pi-soup"/></svg><span class="tool-label">吃烤鱼</span></button>
     <button type="button" id="home-bay-open" class="hud-button"><svg class="icon" aria-hidden="true"><use href="#i-lighthouse"/></svg>归帆湾</button>
     <button type="button" id="deck-walk" class="hud-button" aria-keyshortcuts="L"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg><span class="tool-label">甲板活动</span> <kbd class="shortcut" aria-hidden="true">L</kbd></button>
     <button type="button" id="cabin-open" class="hud-button" aria-controls="cabin-controls"><svg class="icon" aria-hidden="true"><use href="#pi-ship"/></svg><span class="tool-label">船上休息</span></button>
@@ -78,10 +80,11 @@
     <button type="button" id="help-open" class="hud-button" aria-haspopup="dialog" title="航海手册（H）"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span class="tool-label">航海手册</span> <kbd class="shortcut" aria-hidden="true">H</kbd></button>
   </div>
   <div id="sail-orders"><div id="route" class="hud-card" hidden><svg class="icon" aria-hidden="true"><use href="#i-course"/></svg><button id="passage-helm" type="button" hidden>接管船舵</button><button id="quay-deliver" type="button" hidden aria-keyshortcuts="J"><span></span> <kbd class="shortcut" aria-hidden="true">J</kbd></button><span></span></div>
-    <section id="rain-lighthouse-guide" class="hud-card" aria-label="雨中的灯塔试航" hidden><strong id="rain-guide-title">雨中的灯塔 · 序章试航</strong><p id="rain-guide-words" role="status">看远处的灯塔。你可以随时结束独立试航。</p></section>
+    <section id="rain-lighthouse-guide" class="hud-card" aria-label="雨中的灯塔试航" hidden><strong id="rain-guide-title">雨中的灯塔 · 序章试航</strong><p id="rain-guide-words" role="status">看远处的灯塔。你可以随时结束独立试航。</p><button id="rain-land" type="button" aria-haspopup="dialog" hidden>上岸</button></section>
     <div id="quay-reply" class="hud-card" role="status" hidden><span></span><small></small></div>
     <section id="anchor-watch" class="hud-card" aria-label="锚泊" hidden><strong id="anchor-holding"></strong><div><button id="shore-land" type="button" hidden>登岸</button><button id="anchor-raise" type="button">起锚</button><button id="anchor-rest" type="button" aria-haspopup="dialog">休息至清晨</button></div></section>
-    <p id="shore-approach" class="hud-card" hidden>林边有处营地。收帆减速，在沙底抛锚可登岸。</p>
+    <section id="provision-repair-card" class="hud-card" aria-label="海上修补" hidden><strong id="provision-repair-text" role="status"></strong><div><button id="provision-repair-cancel" type="button">收起</button></div></section>
+    <p id="shore-approach" class="hud-card" hidden></p>
     <section id="deck-controls" aria-label="甲板活动" hidden>
       <div role="group" aria-label="甲板位置">
         <button type="button" data-deck-station="helm">舵位</button>
@@ -175,11 +178,11 @@
   <div id="fish-sound-row"><label id="fish-range-control" for="fish-range"><span>抛距</span><input id="fish-range" type="range" min="5" step="1" aria-label="抛距，米"><output id="fish-range-read" for="fish-range"></output></label>
     <button type="button" id="fish-sound" title="朝落点投测深铅（P）" aria-keyshortcuts="P">探底</button></div>
   <p id="fish-sound-note" hidden></p>
-  <div id="fish-load" hidden><div class="fish-gauge-label"><span>线张力</span><span id="fish-force"></span></div>
-    <div class="fish-line-track" role="meter" aria-label="线张力" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+  <div id="fish-load" hidden><div class="fish-gauge-label"><span title="竿上的相对负荷，不是钓线承重。">竿上负荷<span id="fish-line-slack" hidden> · 松线</span></span><span id="fish-force"></span></div>
+    <div class="fish-line-track" role="meter" aria-label="竿上负荷" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
   </div>
   <div id="fish-tow" hidden>
-    <div class="fish-gauge-label"><span>船已拖行 <b id="fish-haul">0 米</b></span><span id="fish-heel"></span></div>
+    <div class="fish-gauge-label"><span title="只计绷线时朝牵引方向移动的距离">受拉位移 <b id="fish-haul">0 米</b></span><span id="fish-heel"></span></div>
     <label for="fish-drag"><span title="调低可让鱼带线，调高更容易收线">线轮泄力</span><input id="fish-drag" type="range" min="0" max="2" step="1" value="1" aria-label="线轮泄力"><output for="fish-drag" id="fish-drag-read">中</output></label>
   </div>
   <div class="fish-controls">
@@ -187,8 +190,9 @@
     <button type="button" id="fish-pump" hidden>抬竿 ↑</button>
     <button type="button" id="fish-speed" title="调整收线速度（← / →）" hidden>轮速 · 中</button>
     <button type="button" id="fish-twitch" title="抽动竿尖（J）" aria-keyshortcuts="J" hidden>抽竿</button>
-    <button type="button" id="fish-action"><span id="fish-verb"></span><kbd aria-hidden="true">空格</kbd></button>
+    <button type="button" id="fish-action" aria-keyshortcuts="Space"><span id="fish-verb"></span><kbd aria-hidden="true">空格</kbd></button>
   </div>
+  <span id="fish-reel-status" role="status"></span>
 </section>
 <!-- include views/shore.html -->
 <!-- include views/mail-paper.html -->
@@ -220,7 +224,7 @@
       <div><dt>未还欠款</dt><dd data-figure="debt"></dd></div>
       <div><dt>实余银币</dt><dd data-figure="net"></dd></div>
     </dl>
-    <small>钱包扣去欠款后剩的钱，合伙的本钱另算。</small>
+    <small>可用银币：钱袋余额减去欠款，合伙本钱另计。</small>
   </section>
   <section class="treasury-loan" aria-labelledby="treasury-loan-title">
     <header><h3 id="treasury-loan-title">港口船贷</h3><strong class="treasury-rank"></strong></header>
@@ -232,7 +236,7 @@
     <p class="treasury-offshore" hidden>海上能看账，回港才能借还。</p>
   </section>
   <section class="treasury-insurance" aria-labelledby="treasury-ins-title">
-    <header><h3 id="treasury-ins-title">按船船险与打捞</h3><small class="treasury-ncd"></small></header>
+    <header><h3 id="treasury-ins-title">本船保险与打捞</h3><small class="treasury-ncd"></small></header>
     <p class="treasury-ins-note">每艘自购船独立投保，每份保 4 次正式交单（自由看海与停坞不扣期数）。已投保海难保留改装与帆柜，付总费用 30% 打捞；未投保海难即失船。</p>
     <div class="treasury-salvage" hidden></div>
     <div class="treasury-policies"></div>
@@ -276,6 +280,9 @@
   <img alt="" data-layer="bedrock-normal" width="512" height="512" data-coast-src="assets/coast/bedrock-normal.jpg">
   <img alt="" data-layer="strata-normal" width="512" height="512" data-coast-src="assets/coast/strata-normal.jpg">
   <img alt="" data-layer="moss-normal" width="512" height="512" data-coast-src="assets/coast/moss-normal.jpg">
+  <img alt="" data-layer="wood-diff" width="1024" height="1024" data-coast-src="assets/harbour/wood-diff.jpg">
+  <img alt="" data-layer="wood-nor_gl" width="1024" height="1024" data-coast-src="assets/harbour/wood-nor_gl.jpg">
+  <img alt="" data-layer="wood-rough" width="1024" height="1024" data-coast-src="assets/harbour/wood-rough.jpg">
 </div>
 
 <dialog id="cabin-notebook" aria-labelledby="cabin-log-title">

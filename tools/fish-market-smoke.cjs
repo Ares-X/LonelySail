@@ -101,24 +101,20 @@ async function checkPrices(browser) {
   await page.locator('#market-deliver').click();
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.order);
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),before+36+60,'旧委托按原价交付');
-  const oldHold=await page.evaluate(async()=>{
-    await sailQA.Ledger.change(({fishMarket})=>{fishMarket.hold={sardine:{count:2,value:14}}});
-    const key=sailQA.FishMarket.receiptPrefix+'pre-weight';
-    localStorage.setItem(key,JSON.stringify({species:'sardine',value:5}));
+  const currentHold=await page.evaluate(async()=>{
+    await sailQA.Ledger.change(({fishMarket})=>{fishMarket.hold={sardine:{count:2,value:14,kg:1.5}}});
+    const key=sailQA.FishMarket.receiptPrefix+'weighed';
+    localStorage.setItem(key,JSON.stringify({species:'sardine',value:5,kg:.25}));
     await sailQA.FishMarket.restore();
     const market=sailQA.Ledger.state.fishMarket;
     return [market.hold.sardine,sailQA.FishMarket.holdKg(market),localStorage.getItem(key)];
   });
-  assert.deepEqual(oldHold,[{count:3,value:19,kg:1.75},1.75,null],'旧鱼舱和旧小票按原计价推算重量');
-  assert.equal(await page.evaluate(()=>{
-    const old=sailQA.AccountSchema.fresh(); old.fishMarket.hold={sardine:{count:4,value:16}};
-    return sailQA.FishMarket.holdKg(sailQA.AccountSchema.readAccount(old).fishMarket);
-  }),.25,'旧小鱼即使按底价计价也有重量');
+  assert.deepEqual(currentHold,[{count:3,value:19,kg:1.75},1.75,null],'小票与既有库存的实重相加');
   await page.close();
 }
 
-// Load through IndexedDB, including an account written before harbour subsections existed.
-async function checkLegacyAccount(browser) {
+// Partial but valid stocks and hull fittings persist through the actual IndexedDB path.
+async function checkCurrentAccount(browser) {
   const page=await browser.newPage();
   await page.goto(game.href+'?test&seed=154');
   const replaceAccount=async value=>{
@@ -130,7 +126,12 @@ async function checkLegacyAccount(browser) {
     await page.reload();
   };
   await page.evaluate(()=>sailQA.Ledger.ready);
-  await replaceAccount({coins:75,shipyard:{sloop:{rig:1}},fishMarket:{bait:{shrimp:0}}});
+  const current=await page.evaluate(()=>{
+    const account=sailQA.AccountSchema.fresh();
+    account.coins=75; account.shipyard.sloop={rig:1}; account.fishMarket.bait.shrimp=0;
+    return account;
+  });
+  await replaceAccount(current);
   await market(page,'tackle');
   assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.fishMarket.bait.clam,
     sailQA.Ledger.state.fishMarket.bait.shrimp,sailQA.Shipyard.fit('sloop').condition,sailQA.Shipyard.fit('sloop').rig]),[75,6,0,100,1]);
@@ -271,10 +272,11 @@ async function main() {
     const page=await context.newPage(), errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(game.href+'?test&seed=154');
-    await page.evaluate(()=>localStorage.setItem('lone-sail.fishing-log.legacy-test',
-      JSON.stringify({scad:{count:38,bestLength:.40,bestWeight:.74}})));
+    await page.evaluate(()=>sailQA.Ledger.change(({fishMarket})=>{
+      fishMarket.log={scad:{count:38,bestLength:.40,bestWeight:.74}};
+    }));
     await market(page);
-    assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold),{},'旧鱼谱不兑换成货物');
+    assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold),{},'鱼谱记录不兑换成货物');
     assert.match(await page.locator('.market-menu .market-row').first().innerText(),/给刚靠岸的船工煮锅热汤/);
     await page.locator('#market-order-soup').click();
     await page.waitForFunction(()=>sailQA.Ledger.state.fishMarket.order?.recipe==='soup');
@@ -336,6 +338,7 @@ async function main() {
       const draw=sailQA.pickFeedingFish;
       sailQA.pickFeedingFish=(weight,random,pool)=>draw(weight,()=>0,pool);
     });
+    const berth=await page.evaluate(()=>({x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),heading:sailQA.Boat.heading}));
     let caughtKg=0;
     for(let count=1;count<=2;count++) {
       await cast(page,'float');
@@ -351,6 +354,8 @@ async function main() {
         // This voyage races the reopened tab to settle the same landed fish.
         await other.evaluate(()=>{window.settling=sailQA.FishMarket.restore()});
         await page.reload({waitUntil:'domcontentloaded'});
+        // The game script, and sailQA with it, runs after the startup shell; the ledger is still loading then.
+        await page.waitForFunction(()=>window.sailQA);
         await other.evaluate(()=>{window.holdAccount=false; return window.settling});
         assert.equal(await page.evaluate(async()=>{await sailQA.Ledger.ready; return sailQA.Ledger.state.fishMarket.hold.sardine?.count}),2,
           '航海账本就绪时已经加回待入舱鱼获');
@@ -370,9 +375,16 @@ async function main() {
     await page.keyboard.press('Escape');
     const catchValue=await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold.sardine.value);
 
+    // An unanchored boat drifts while a fish is played (fishing-smoke checks that drift), and two fights carry it out
+    // of the harbour. Bring it back to the berth so both tabs can hand the same fish to the cook.
+    await page.evaluate(b=>{
+      sailQA.returnToVoyage({...b,ship:sailQA.Boat.ship.id,u:0,v:0,area:0,sheet:.8,autoTrim:true,hour:sailQA.Weather.hour,hourTgt:null});
+      sailQA.warm(.1);
+    },berth);
     await page.reload();
     await market(page);
     await market(other);
+    assert.deepEqual(await Promise.all([page,other].map(tab=>tab.evaluate(()=>sailQA.harbourAt()?.id))),['home','home'],'两个标签页都在起航港交鱼');
     // Both tabs can see the same ticket before either submits it. Keep the two
     // original buttons so a quick cross-tab refresh cannot replace the second click.
     const deliverButtons=await Promise.all([page,other].map(tab=>tab.locator('#market-deliver').elementHandle()));
@@ -420,11 +432,11 @@ async function main() {
     assert.deepEqual(layout,{overflow:0,tappable:true},'窄屏页签与钓具选择可点按');
     await phone.close();
     await checkPrices(browser);
-    await checkLegacyAccount(browser);
+    await checkCurrentAccount(browser);
     await checkSeasonalBuyer(browser);
     assert.deepEqual(errors,[]);
     console.log('已验两次收竿入舱、购竿补饵、离港限制与重载。两港批价、供给冲击与恢复、旧报价拒绝、签约锁价和旧单交付均通过。');
-    console.log(`两尾鱼实重 ${caughtKg.toFixed(4)} kg；双标签交餐后 ${(caughtKg/2).toFixed(4)} kg，售空 0 kg。旧鱼舱与旧票据合计 1.75 kg。`);
+    console.log(`两尾鱼实重 ${caughtKg.toFixed(4)} kg；双标签交餐后 ${(caughtKg/2).toFixed(4)} kg，售空 0 kg。鱼舱与新票据合计 1.75 kg。`);
   } finally { await browser.close(); }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

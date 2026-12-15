@@ -1,12 +1,13 @@
 import { TAU, lerp, mix3, scale3, smooth } from '../core/math.js';
 import { MeshGeometry } from './mesh-geometry.js';
-import { addFleetHull, addPennant, addRudderBlade, deckStation, fleetDeck, fleetHalfBeam } from './hull-geometry.js';
+import { addFleetHull, addPennant, addRudderBlade, deckStation, fishingHand } from './hull-geometry.js';
+import { hullData } from './hull-data.js';
 import { vesselMaterial } from './materials.js';
 import { measureCanvas } from './sail-plan.js';
 
 export const junkSpecification = { id: 'junk', name: '丹霞', handling: '横浪稳航', type: '中式硬帆船', note: '旧赭主帆补过几幅布，灰麻前帆张在竹骨上。宽木壳遇到横浪，摇得缓。',
     grade: 2, price: 240, directPrice: 340, capacityKg: 520, seaworthiness: 1.5,
-    motion: {heave: 3.00, pitch: 3.35, roll: 3.75, damping: .94, rollDamping: 1},
+    motion: {heave: 3.00, pitch: 3.35, roll: 3.75, rollDamping: 1},
     length: 9.4, beam: 3, loadDraft: 0, sternTaper: .3, depth: 1.2, hullOffset: 0, inertia: 1.28, drive: 1.06, hullSpeed: 2.9, helm: .86, heel: .67 };
 
 export const junkShelter = {stern:-4.40,bow:-1.64,wick:[-.76,1.47,-2.73],doorway:[0,1.94,-4.44],eye:[.08,1.57,-3.70],
@@ -62,8 +63,8 @@ export function buildJunkGeometry(ship = junkSpecification) {
 
   // Curved bulwarks sweep up into the stem and the high transom.
   const plank = (side, z, v, relief = 0) => [
-    side * (fleetHalfBeam(ship, z) * (.99 + .025 * v) + relief),
-    fleetDeck(ship, z) - .04 + v * junkBulwarkHeight(z), z,
+    side * (hullData(ship).halfBeam(z) * (.99 + .025 * v) + relief),
+    hullData(ship).deck(z) - .04 + v * junkBulwarkHeight(z), z,
   ];
   for (const side of [-1, 1]) {
     for (let i = 0; i < 28; i++) {
@@ -74,7 +75,7 @@ export function buildJunkGeometry(ship = junkSpecification) {
       band(0, .38, timber); band(.38, .415, trim); band(.415, .69, lacquer);
       band(.69, .72, trim); band(.72, 1, i % 11 < 5 ? timber : scale3(timber, 1.09));
       const outer0 = plank(side, z0, 1), outer1 = plank(side, z1, 1);
-      const inner = p => [p[0] - .076 * side * Math.min(1, fleetHalfBeam(ship,p[2]) / .18), p[1] - .012, p[2]];
+      const inner = p => [p[0] - .076 * side * Math.min(1, hullData(ship).halfBeam(p[2]) / .18), p[1] - .012, p[2]];
       hull.quad(outer0, outer1, inner(outer1), inner(outer0), worn, 15);
       hull.cyl(outer0, outer1, .032, .032, 6, trim, 0);
       if (i % 7 === 2 || i % 7 === 5) {
@@ -91,9 +92,9 @@ export function buildJunkGeometry(ship = junkSpecification) {
     };
     eyePatch(.27, .225, .021, trim); eyePatch(.221, .174, .032, [.53, .456, .341]); eyePatch(.088, .145, .041, [.059, .052, .041]);
   }
-  const stern = -ship.length / 2, transomTop = fleetDeck(ship, stern) + junkBulwarkHeight(stern);
-  const sternBeam = fleetHalfBeam(ship, stern);
-  const sill = fleetDeck(ship, stern) - .02;
+  const stern = -ship.length / 2, transomTop = hullData(ship).deck(stern) + junkBulwarkHeight(stern);
+  const sternBeam = hullData(ship).halfBeam(stern);
+  const sill = hullData(ship).deck(stern) - .02;
   hull.box(-sternBeam, sill, stern + .012, sternBeam, transomTop, stern + .09, trim, 0);
   for (let j = 0; j < 4; j++) {
     const y = lerp(sill,transomTop,j/4), h = (transomTop-sill)/4;
@@ -228,7 +229,7 @@ export function buildJunkGeometry(ship = junkSpecification) {
   for (const side of [-1, 1]) {
     const x=1.12*side;
     for (const z of [roofStart+.06,-3.54,-2.57,roofEnd-.06])
-      hull.cyl([x,fleetDeck(ship,z),z],roof(side*eave,z),.043,.045,7,timber,15,true);
+      hull.cyl([x,hullData(ship).deck(z),z],roof(side*eave,z),.043,.045,7,timber,15,true);
     hull.cyl(roof(side*eave,roofStart),roof(side*eave,roofEnd),.039,.039,7,bamboo,15,true);
   }
   // Slatted hatch and a hanging, faceted paper lantern.
@@ -253,7 +254,7 @@ export function buildJunkGeometry(ship = junkSpecification) {
   function rig(z, base, scale, color, rigType) {
     const cloth = new MeshGeometry(), repairs = new MeshGeometry(), rows = 6, across = 24;
     const mastTop = base + 5.53 * scale;
-    const deck = fleetDeck(ship,z);
+    const deck = hullData(ship).deck(z);
     hull.box(-.19,deck-.024,z-.21,.19,deck+.14,z+.21,trim,0);
     hull.cyl([0, deck, z], [0, mastTop, z], .106 * scale, .051 * scale, 10, timber, 0);
     hull.cyl([0, deck+.16, z], [0, deck+.25, z], .105*scale,.104*scale,10,cord,7);
@@ -353,11 +354,14 @@ export function buildJunkGeometry(ship = junkSpecification) {
   }
   rig(-.46,2.32,1.22,[.56,.146,.058],'main');
   rig(2.72,1.78,.81,[.48,.461,.396],'main');
-  return { hull, sails, lantern, lanternCover, cargoBed:[.94,fleetDeck(ship,-.71)-.017,-.71], eye: [1.23,2.25,-2.25],
-    deckStations:{
-      bow:deckStation(.59,fleetDeck(ship,3.65),3.65,.2),
-      mast:deckStation(-.87,fleetDeck(ship,-.33),-.33,-1.1),
-      stern:deckStation(1.30,fleetDeck(ship,-2.95),-2.95,Math.PI-.35)
+  return { hull, sails, lanternCover,
+    attach:{
+      eye:{at:[1.23,2.25,-2.25]}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[.94,hullData(ship).deck(-.71)-.017,-.71]},
+      'crew.bow.feet':deckStation(.59,hullData(ship).walkable(.59,3.65),3.65,.2),
+      'crew.mast.feet':deckStation(-.87,hullData(ship).walkable(-.87,-.33),-.33,-1.1),
+      'crew.stern.feet':deckStation(1.30,hullData(ship).walkable(1.30,-2.95),-2.95,Math.PI-.35),
+      // Aft of the broad battens, casting further round towards the beam.
+      'fishing.hand':fishingHand(ship,-.44,1.06,2.02)
     }, helmParts: [
     {mesh: sweep, pivot: [0, stockY, stockZ], axis: 'rudder', gain: -1}
   ] };

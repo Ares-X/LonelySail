@@ -29,7 +29,15 @@
   localStorage.setItem('lab-device', device);
   document.getElementById('device').textContent = device;
   const status = document.getElementById('status'), show = text => { status.textContent = new Date().toLocaleTimeString() + '  ' + text; };
-  let frame = null, lock = null, started = false;
+  let frame = null, frameSize = null, lock = null, started = false;
+  function fitFrame() {
+    if (!frameSize) return;
+    const [width, height] = frameSize;
+    const scale = Math.min(1, innerWidth / width, innerHeight / height);
+    Object.assign(frame.style, {width:width + 'px', height:height + 'px', transformOrigin:'top left',
+      left:(innerWidth - width * scale) / 2 + 'px', top:(innerHeight - height * scale) / 2 + 'px', transform:`scale(${scale})`});
+  }
+  addEventListener('resize', fitFrame);
   const wake = () => navigator.wakeLock?.request('screen').then(l => { lock = l; }, () => {});
   document.addEventListener('visibilitychange', () => { if (!document.hidden && started) wake(); });
   // How long since the game's last animation frame, and its simulation time then (null before the game script runs).
@@ -48,12 +56,15 @@
       const response = await fetch('/lab/hello', {method:'POST', body:JSON.stringify({device, machine:q.get('machine') || device, userAgent:navigator.userAgent, busy:!!frame, frame:frameState(), page:pageTiming()})});
       const {job, running} = await response.json();
       // The hub ended the pass (timeout, cancel): drop the game even if it never reported.
-      if (frame && !running) { frame.remove(); frame = null; show('上一项已被 hub 结束'); }
+      if (frame && !running) { frame.remove(); frame = frameSize = null; show('上一项已被 hub 结束'); }
       if (job && !frame) {
         show('运行 ' + job.label);
         frame = document.createElement('iframe');
         frame.src = job.url;
         frame.allow = 'fullscreen; autoplay';
+        // The game gets the requested layout viewport even when the lab only has room for a scaled preview.
+        frameSize = job.size;
+        fitFrame();
         document.body.append(frame);
       } else if (!frame) show('已连接，等待任务');
     } catch (error) { show('连不上 hub：' + error.message); }

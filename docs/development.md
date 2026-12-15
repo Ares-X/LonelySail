@@ -21,27 +21,46 @@
 
 游戏源码在 `src/`，构建从 `assets/` 读取图片、字体和模型。网页与可下载的单文件离线版使用相同的素材。目录分工和发布方法见[项目架构](architecture.md)。
 
-游戏和官网构建根据 `assets.lock.json` 恢复 [LonelySail-Assets](https://github.com/Ares-X/LonelySail-Assets) 发布的正式素材。可提前运行 `npm run assets:prepare` 下载缺失的对象并核对 SHA-256。下载缓存位于 `.cache/asset-blobs/`，之后复用相同内容；恢复的 `assets/` 仅作为本地构建输入。候选素材在[工作室](https://assets.lonelysail.app/)审核。
+游戏和官网构建根据 `assets.lock.json` 恢复 [LonelySail-Assets](https://github.com/Ares-X/LonelySail-Assets) 发布的正式素材。可提前运行 `npm run assets:prepare` 下载缺失的对象并核对 SHA-256。下载缓存按 SHA-256 存在 Git 公共目录的 `.git/lonelysail-assets/`，同一克隆的所有工作树共用，新工作树不需要联网（旧的 `.cache/asset-blobs/` 可以删除）；恢复的 `assets/` 仅作为本地构建输入。候选素材在[工作室](https://assets.lonelysail.app/)审核。
 
 实机截图、录像和报告写入本地临时目录或 Git 忽略的 `output/`。验收后清理本次生成的文件，需长期参考的资料另存在仓库外。
 
-本地验收使用与 CI 相同的 Node.js 24，或支持内置 SQLite 和 ESM 的更新版本，以及已安装的 Google Chrome。构建还需要 naga 30.0.2（`cargo install naga-cli --version 30.0.2 --locked`，或 Homebrew 的 `naga`）：它把 WGSL 翻译成 WebGL2 后端用的 GLSL ES 3.00，`npm run check` 检查每个模块都能翻译、资源用量不超出 WebGL2 的保证，并在 Chrome WebGL2 实际编译构建输出的所有着色器、链接全部程序。Linux 在 ANGLE 软件后端运行此检查；真机画面与性能仍由另行验收确认。
+本地验收使用与 CI 相同的 Node.js 24，或支持内置 SQLite 和 ESM 的更新版本，以及已安装的 Google Chrome。构建还需要 naga 30.0.2（`cargo install naga-cli --version 30.0.2 --locked`，或 Homebrew 的 `naga`）：它把 WGSL 翻译成 WebGL2 后端用的 GLSL ES 3.00，`npm run check` 检查每个模块都能翻译、资源用量不超出 WebGL2 的保证，并在 Chrome WebGL2 实际编译构建输出的所有着色器、链接全部程序。本机和 CI 都在 ANGLE 的 SwiftShader 软件后端运行此检查，不占 GPU 锁；PR 上的 CI 只在这项检查的输入（`tools/wgsl-glsl.cjs` 里的 `inputs`）有改动时才运行它，`release/next` 的每次推送、`release/<日期>` 与 `release:verify` 都完整运行；推送后这一项失败属于阻断问题，先修再合别的；真机画面与性能仍由另行验收确认。
 
 ```sh
 npm ci
 npm run build:wiki       # 独立静态官网写入 dist-wiki/
 npm run build            # 生成网页 dist/，与可下载的离线版，并在根目录生成本地试玩文件
-npm run check            # 从源码重新生成交付文件，检查脚本并运行单元测试
+npm run check            # 并行运行 check:steps 的各步：从源码重新生成交付文件，检查脚本并运行单元测试
 npm test                 # 顺序运行全部冒烟与航线检查（耗时长）
 npm test -- deck-cargo    # 按文件名筛选一项，多个关键词取并集
 ```
 
-合入前在本机只跑和改动相关的冒烟：
+### 按改动选择检查
+
+`npm run check` 在 GitHub 上对每个 PR 与 `release/next` 的合并结果运行（约 1.5 分钟），合入后在 `release/next` 上再跑一次；完整浏览器矩阵在切发布分支时由 `npm run release:verify` 跑。所以本地只补 CI 跑不了的那部分：
+
+| 改了什么 | 本地跑什么 | 说明 |
+| --- | --- | --- |
+| 只有 Markdown（`AGENTS.md`、`docs/`、README、PR 模板） | 不跑 | 没有构建读取 Markdown；`smoke:changed` 也不会选中冒烟 |
+| 官网 `website/`、维基工具 | `npm run smoke:changed` | 只跑 `wiki-smoke.cjs`，不构建游戏、不占 GPU 锁，几秒 |
+| 一个玩法模块、工具或单测 | `npm run smoke:changed` | 最多三项冒烟，真 GPU，并行，单模块实测约 45 秒；需要快速反馈时再跑 `npm run check`（各步并行，实测约 20 秒，不联网、不等锁） |
+| 着色器、渲染 | `npm run smoke:changed`，并按[短需求开发流程](agent-development-workflow.md)对比金帧 | WGSL→GLSL 编译检查在 `npm run check` 里，CI 必跑 |
+| 跨模块重构、构建器、`package.json` | `npm run smoke:changed`（会带上启航和维基）加 `npm run check` | 共享路径会选中启航用例 |
+
+存档读写与迁移的单测、WGSL/GLSL 编译门槛都在 `npm run check` 里，由 CI 必跑，不因分级省掉。新工作树先 `npm ci`（约 1 秒）；正式素材从同一克隆共用的缓存恢复，不需要联网。
+
+规则集不要求 PR 跟上 `release/next`，所以合并前不必并入最新 `release/next` 再等一轮 CI。PR 的 CI 变绿就合并，有冲突时先解决冲突；解决冲突的改动碰到 `npm run smoke:changed -- --list` 所选冒烟的源码时，再在本地重跑 `smoke:changed`。两个各自通过的 PR 合在一起出的问题，由合入后 `release/next` 推送上的 CI 发现。合入者要等这次结果出来再收尾；失败属于阻断问题，立即修复或回退，修好之前不合别的 PR。
+
+本地冒烟按改动挑选：
 
 ```sh
-npm run smoke:changed              # 按改动构建对应入口，再跑最多三个脚本
+npm run smoke:changed              # 按改动构建对应入口，再在一次 GPU 锁内并行跑最多三个脚本
 npm run smoke:changed -- --list    # 只看会跑哪些
+npm run smoke:changed -- renderer-recovery --list   # 只看这次改动是否会跑图形恢复检查
 ```
+
+指定文件名关键词时，先从这次改动适用的检查中筛选，再按原顺序取最多三项。多个关键词用空格或逗号分开，匹配其中任一个即可。名字拼错会报错并返回 2。名字有效但不适用时显示「未运行」。要单独强制验证图形恢复，可用 `node tools/renderer-recovery-smoke.cjs`，按下文约定等 GPU 空闲。
 
 它比较当前工作树与分出 `release/next` 时的提交，用 `.github/ci/select-gameplay.cjs` 的选择规则挑脚本。纯 Wiki/OST 改动用独立的 `wiki-smoke.cjs`，不启动航行或观战、不占 GPU 锁；混合改动照跑 Wiki 和游戏，共享或未知路径保留启航用例。PR 的 Source checks 也按同样分流验证独立 Wiki。直接影响两边入口的构建器改动也保留游戏与观战的联动冒烟；正式发布矩阵仍全量检验。
 
@@ -112,7 +131,7 @@ node tools/naturalist-smoke.cjs
 
 设备各自只需设置一次：
 
-- Windows：PowerShell 运行 `iex (curl.exe -sk https://<Mac 的局域网 IP>:38810/lab/windows.ps1 | Out-String)`。脚本让本用户信任 lab 证书（Windows 会问一次），用独立配置启动 Chrome 打开接任务页；有 Edge 时同时用 Edge 以“节能”GPU 首选项打开 `<名字>-igpu`，测笔记本的核显；两个页面共用一把锁，不会同时测。先设 `$LabDevice='名字'` 可改设备名，设 `$LabAtLogon=1` 则登录时自动启动。
+- Windows：PowerShell 运行 `iex (curl.exe -sk https://<Mac 的局域网 IP>:38810/lab/windows.ps1 | Out-String)`。脚本让本用户信任 lab 证书（Windows 会问一次），用独立配置启动 Chrome 打开接任务页；有 Edge 时同时用 Edge 以“节能”GPU 首选项打开 `<名字>-igpu`，测笔记本的核显；两个页面共用一把锁，不会同时测。浏览器由脚本在后台起的守护循环（`worker.ps1`）打开，循环每 10 秒问一次 hub 要不要重启它们。浏览器的启动参数取消了 GPU 进程的重启次数上限，不会因为 GPU 进程连续崩溃而停用 WebGL2 和 WebGPU。先设 `$LabDevice='名字'` 可改设备名，设 `$LabAtLogon=1` 则登录时自动启动。
 - iPhone / Android：浏览器打开 `https://<Mac 的局域网 IP>:38810/lab?device=iphone`，越过证书提示后点“开始接任务”，屏幕保持常亮。
 
 Agent 自己调度：
@@ -120,12 +139,37 @@ Agent 自己调度：
 ```bash
 npm run lab -- devices
 npm run lab -- run --device all --scenario calm,storm --backend webgpu,webgl2 --seconds 20
+npm run lab -- run --device razer --scenario calm,storm --backend webgpu --quality high --resolution 3840x2160
 npm run lab -- status <runId>
 npm run lab -- stop <runId>
+npm run lab -- restart razer   # 关掉并重新打开这台 Windows 的实验浏览器
 ```
+
+`--quality low|medium|high` 固定游戏对应的画质档，关闭自动升降档。`--resolution WIDTHxHEIGHT` 固定画布与场景目标的像素尺寸，省略画质时用 `high`；两个参数都省略时沿用自动画质。设备页可缩放预览以适应屏幕，实测尺寸以 `result.json` 中的 `render.canvas` 和 `render.targets` 为准。结果同时记录请求的档位和实际档位，固定参数无法满足时标为 `blocked`。
+
+设备页报告浏览器没有可用的 WebGL2 或 WebGPU 时，先 `stop` 正在跑的那一轮，再 `restart` 那台机器，不用请作者到场。
+
+`--query` 可以给游戏页加测量开关：
+
+- `labboot=<秒>`：放宽启动时限，默认 90 秒。
+- `labshaders=1`：记录每个 WebGL2 程序从链接到完成的时间。
+- `labcold=1`：让浏览器的着色器缓存全部失效，按完全冷启动编译。它会把缓存塞满一次性的条目，之后几轮不带它的测量也可能是冷的。
+- `labframes=1`：在没有缓存、先画简化画面的启动里截几张图，存在结果目录。截图包括画面出现一秒后、换成完整画面前，以及替换过程中每 100 毫秒一张。
 
 设备首次连上或掉线后重新连上时，hub 自动给它排一轮 calm、storm × WebGPU、WebGL2 各 20 秒（`LAB_ON_CONNECT=off` 关闭）。每台设备同一时间只跑一项（按设备名取 `tools/gpu-lock.cjs` 的锁），不同设备并行。结果写到 `output/test-lab/<runId>/result.json`：构建 SHA、是否有未提交修改、QA 构建哈希，以及每项的设备、浏览器、请求与实际后端、GPU、渲染尺寸、启动与管线时间、帧间隔分布（与 `performance-baseline.cjs` 同一套采样和统计）和错误。实际后端与请求不符记 `blocked`，超时、掉线和取消各自标明，只有 `pass` 算通过。要测别的分支（如待合并 PR 的工作树），启动时设 `LAB_GAME_ROOT=<那个检出>`，hub 改用它的 QA 构建并记录它的 SHA。目前设备页能自行布置的场景是不需要键盘步骤的练习场景（如 `calm`、`storm`、`storm-night`）。
 
+每轮排队时固定实际交付的 QA HTML；之后改工作树只影响下一轮，迟到设备或刷新也不会换构建。报告同时记录原始构建 `gameSha256` 和注入测试运行器后交付的 `servedGameSha256`，同一份交付内容只在未完成的轮次需要时留在内存；轮次结束后保留结果和哈希，旧轮次链接不会改为最新构建。
+
+
+#### 同机对比两个构建
+
+把基线提交签出到独立且干净的工作树，按本页准备依赖与正式素材。启动支持 compare 的 Hub 时，设置 `LAB_BASE_ROOT=<基线检出>` 和 `LAB_GAME_ROOT=<候选检出>`（候选默认是 Hub 所在检出）。设备继续使用此 Hub 的同一张设备页。基线路径只由 Hub 操作者在本机配置。
+
+```bash
+npm run lab -- compare --device razer --base <基线SHA> --candidate worktree --scenario storm --backend webgpu --seconds 20
+```
+
+Hub 会固定两个 QA 构建，在同一设备上连续排队，并把两次实测和构建哈希写入同一个 `result.json`。CLI 输出已提交画面间隔的 p50、p95、p99，差值为候选减基线。任一任务失败，或设备、实际渲染后端、画质及尺寸不一致时，命令退出非零，结果仍可按运行编号查看。
 
 ### 近岸涌浪与船体水高
 
@@ -148,3 +192,12 @@ node tools/breaker-lips-review.cjs --visual   # 侧视和低机位各 10 秒，�
 ```
 
 原始采样和画面写入 `output/wave-lips/`。对照仅在测试上下文内跳过新增水片和飞滴，正式航行由天气和画质决定。
+
+追尾镜头看不到船体水线。要查穿模，用固定机位在 Hs 7 m 的风暴海里拍船：正横低机位、正横眼高、船首和船尾斜后低机位，每 0.25 秒一帧。每帧记下横倾、纵倾，以及船首、船中、船尾三处船舷高出海面多少。
+
+```sh
+node tools/hull-waterline-review.cjs                      # sloop、catamaran、black-pearl，各 12 秒，需本机 ffmpeg
+node tools/hull-waterline-review.cjs sloop,junk 20        # 指定船和秒数
+```
+
+帧序列、视频、拼图和 `poses.json` 写入 `output/hull-waterline/<船>/<机位>/`。

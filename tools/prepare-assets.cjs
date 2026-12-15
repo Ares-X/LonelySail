@@ -3,9 +3,20 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash, randomUUID} = require('node:crypto');
+const {execFileSync} = require('node:child_process');
 
 const lockFile = 'assets.lock.json';
-const cacheDirectory = '.cache/asset-blobs';
+// Every worktree of a clone shares one content-addressed cache in the Git common directory (as Git LFS does),
+// so a fresh worktree restores the formal assets without the network. Outside Git the cache stays in the root.
+function cacheRoot(root) {
+  try {
+    const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+      {cwd:root, encoding:'utf8', stdio:['ignore', 'pipe', 'ignore']}).trim();
+    return path.join(common, 'lonelysail-assets');
+  } catch {
+    return path.join(root, '.cache/asset-blobs');
+  }
+}
 const sha256 = /^[a-f0-9]{64}$/;
 const assetPath = /^assets\/(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.[a-z\d]+$/;
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -83,7 +94,7 @@ function writeBytes(root, relative, bytes) {
 }
 
 const matches = (bytes, file) => bytes && bytes.length === file.bytes && digest(bytes) === file.sha256;
-const cachedManifest = lock => cacheDirectory + '/manifest-' + lock.hash + '.json';
+const cachedManifest = lock => 'manifest-' + lock.hash + '.json';
 
 async function download(url, fetchAsset) {
   const response = await fetchAsset(url, {redirect:'error', signal:AbortSignal.timeout(60000)});
@@ -93,7 +104,7 @@ async function download(url, fetchAsset) {
 
 function preparedManifest(root) {
   const lock = readLock(root);
-  const bytes = readBytes(root, cachedManifest(lock));
+  const bytes = readBytes(cacheRoot(root), cachedManifest(lock));
   if (!bytes) throw Error('Run npm run assets:prepare before checking the formal assets.');
   return parseManifest(bytes, lock);
 }
@@ -107,31 +118,31 @@ function assetReader(root) {
 }
 
 async function prepareAssets(root, fetchAsset = fetch) {
-  const lock = readLock(root);
+  const lock = readLock(root), cache = cacheRoot(root);
+  fs.mkdirSync(cache, {recursive:true});
   const summary = {manifestGETs:0, objectGETs:0, bytes:0, cacheHits:0, alreadyRestored:0, restored:0};
   const manifestCache = cachedManifest(lock);
-  let manifestBytes = readBytes(root, manifestCache);
+  let manifestBytes = readBytes(cache, manifestCache);
   if (!manifestBytes || digest(manifestBytes) !== lock.hash) {
     manifestBytes = await download(lock.url, fetchAsset);
     summary.manifestGETs++;
   }
   const files = parseManifest(manifestBytes, lock);
-  if (summary.manifestGETs) writeBytes(root, manifestCache, manifestBytes);
+  if (summary.manifestGETs) writeBytes(cache, manifestCache, manifestBytes);
 
   for (const file of files) {
     if (matches(readBytes(root, file.path), file)) {
       summary.alreadyRestored++;
       continue;
     }
-    const objectCache = cacheDirectory + '/' + file.sha256;
-    let bytes = readBytes(root, objectCache);
+    let bytes = readBytes(cache, file.sha256);
     if (matches(bytes, file)) {
       summary.cacheHits++;
     } else {
       const url = new URL(file.url, lock.url.origin);
       bytes = await download(url, fetchAsset);
       if (!matches(bytes, file)) throw Error('Asset size or SHA-256 mismatch: ' + file.path);
-      writeBytes(root, objectCache, bytes);
+      writeBytes(cache, file.sha256, bytes);
       summary.objectGETs++;
       summary.bytes += bytes.length;
     }

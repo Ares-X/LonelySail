@@ -67,7 +67,7 @@ const DeckWalk = {
   arrive(station) {
     this.station=station; this.sitting=this.spyglass=false;
     this.eyeHeight=1.52;
-    Cam.yawOff=vessel.deckStations[station]?.yaw ?? 0;
+    Cam.yawOff=vessel.attach[`crew.${station}.feet`]?.yaw ?? 0;
     Cam.pitch=station==='bow' ? -.12 : station==='helm' ? .1 : .02;
     Cam.idle=0; Cam.lensScale=1; Cam.first=true;
     this.sync();
@@ -127,9 +127,9 @@ const DeckWalk = {
     this.light.textContent='船灯 · '+(this.lantern===null?'自动':this.lantern?'亮':'灭');
   },
   eye(dt) {
-    const point=vessel.deckStations[this.station];
-    if(!point) return vessel.eye;
-    const {foot}=point, height=this.sitting ? .94 : 1.52;
+    const point=vessel.attach[`crew.${this.station}.feet`];
+    if(!point) return vessel.attach.eye.at;
+    const foot=point.at, height=this.sitting ? .94 : 1.52;
     this.eyeHeight=this.motion.matches ? height : lerp(this.eyeHeight,height,-Math.expm1(-9*dt));
     return [foot[0],foot[1]+this.eyeHeight,foot[2]];
   }

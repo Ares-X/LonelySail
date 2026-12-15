@@ -22,8 +22,14 @@ const TempleView = {
     if (!this.near && this.active) this.toggle();
     byId('temple-look').hidden = !this.near;
   },
+  async prepareWater(compiled) {
+    const toggle=byId('temple-look');
+    toggle.disabled=true;
+    await compiled;
+    toggle.disabled=false;
+  },
   toggle() {
-    if (!this.near && !this.active) return;
+    if (!this.active && (!this.near || byId('temple-look').disabled)) return;
     Cabin.close();
     this.active = !this.active;
     if (this.active) { SailTrial.stop(); this.yaw = .16; this.distance = 29; }

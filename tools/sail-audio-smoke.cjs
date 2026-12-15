@@ -71,7 +71,7 @@ async function main() {
         await new Promise(done => setTimeout(done, 600));
         return {wood: sailQA.Snd.heavyDrops.gain.value, sea: sailQA.Snd.waterDrops.gain.value};
       }
-      const near = await rainAt([0, sailQA.fleetDeck(sailQA.Boat.ship, 0) + 1.6, 0]);
+      const near = await rainAt([0, sailQA.hullData(sailQA.Boat.ship).deck(0) + 1.6, 0]);
       const far = await rainAt([120, 8, 0]);
       async function seaRainMix(amount, gale) {
         sailQA.Snd.mixRain(amount, .5, gale, .5);

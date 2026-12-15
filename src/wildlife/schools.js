@@ -13,7 +13,8 @@ import { Birds } from './seabirds.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
-import { Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, schoolProfile, FishingEcology } from '../voyage/aboard.js';
+import { writeSubmergedSchoolMotion } from './submerged-school-motion.js';
+import { Fishing, FishingVisual, feedingCell, feedingTurn, fishingGroundAt, permitsShoalFeedingSign, schoolProfile, FishingEcology } from '../voyage/aboard.js';
 
 /* ---------------- lantern jelly bloom ---------------- */
 // Each patch samples a submerged animal through its own piece of moving water.
@@ -169,6 +170,26 @@ const Schools = {
     this.buffer=makeBuffer(this.poses,'uniform');
     bindBlock(ocean,'SchoolPoses',this.buffer);
   },
+  visiblePose(s,angling) {
+    const source=s.source || s, track=source.visibleScatter;
+    if (!track || source.k<.01) return s;
+    const age=S.simT-track.at;
+    if (age<0 || age>=13) return s;
+    // Both owners sample the old scatter from the same unshifted track.
+    const sample=(x,z,t)=>{
+      const drift=Fishing.scatterOffset(t), px=x+track.dx*drift, pz=z+track.dz*drift;
+      return Fishing.overWater({x:px,z:pz}) ? [px,pz] : [x,z];
+    };
+    const ox=Waves.originX, oz=Waves.originZ;
+    const ax=angling?Globe.xNear(source.x+ox,s.anchorX):s.x+ox, az=source.z+oz;
+    const [x,z]=sample(ax,az,age);
+    let vx=source.vx,vz=source.vz;
+    if (track.step>0) {
+      const [bx,bz]=sample(Globe.xNear(track.previousX+ox,ax),track.previousZ+oz,age-track.step);
+      vx=(x-bx)/track.step; vz=(z-bz)/track.step;
+    }
+    return {...s,source,x:angling?x:x-ox,z:angling?z:z-oz,heading:source.heading,vx,vz,scatter:{...track,age}};
+  },
   update(dt, W) {
     this.timer -= dt;
     const day = Sky.sunDir[1] > 0.02;
@@ -193,6 +214,13 @@ const Schools = {
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const s = this.list[i]; s.t += dt;
+      if (s.visibleScatter) {
+        if (S.simT-s.visibleScatter.at>=13) s.visibleScatter=null;
+        else if (dt>0) {
+          s.visibleScatter.previousX=s.x; s.visibleScatter.previousZ=s.z;
+          s.visibleScatter.step=dt;
+        }
+      }
       if(s.species){
         // Steer away from the nearest point on the moving hull and its approaching bow.
         const dx=s.x-Boat.x,dz=s.z-Boat.z,bx=Math.sin(Boat.heading),bz=Math.cos(Boat.heading);
@@ -226,35 +254,51 @@ const Schools = {
       s.k = smooth(0, 8, s.t) * smooth(s.life, s.life - 10, s.t);
       const range=Math.hypot(s.x-Boat.x,s.z-Boat.z);
       if (s.t>s.life || range>2500) { this.list.splice(i,1); continue; }
-      if (!s.species || s.k<=.06 || Fishing.shoals.some(survey=>survey.source===s)) continue;
-      // Near the boat, actual fins and bodies generate the short contacts.
-      // Mid-distance shoals leave a few wider swirls without simulating every fin.
-      if (range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48) this.waterContacts(s,dt,false);
-      this.feedingSigns(s,W,range);
+      if (!s.species || s.k<=.06) continue;
+      const survey=Fishing.shoals.find(near=>near.source===s);
+      const track=survey && this.surfaceTracks.get(survey);
+      const sampled=track?.time===S.t;
+      let contacts=sampled?track.contacts:0;
+      // During flight and on touchdown the rod has not yet sampled this visible group.
+      const casting=Fishing.phase==='cast' || Fishing.phase==='wait' && Fishing.age===0;
+      if (!survey || (!sampled && casting)) {
+        // Near the boat, actual fins and bodies generate the short contacts.
+        // Mid-distance shoals leave wider swirls without simulating every fin.
+        const nearView=range<48 || Math.hypot(s.x-Cam.pos[0],s.z-Cam.pos[2])<48;
+        if (nearView) contacts=survey ? this.waterContacts(survey,dt,true,survey,true) :
+          this.waterContacts(s,dt,false,this.visiblePose(s,false));
+      }
+      this.feedingSigns(s,W,range,contacts);
     }
   },
-  feedingSigns(s,W,range) {
+  feedingSigns(s,W,range,contacts=0) {
     if (!s.schoolId || s.k<.25) return;
     const period=8.6+.40*s.seed;
     const window=Math.floor((s.t-5+s.seed*.52)/period);
     if (window<0 || window===s.lastFeedingWindow) return;
     s.lastFeedingWindow=window;
-    if (range<19 || range>145 || W.storm>.72 || s.boatAlarm>.42 || Sky.sunDir[1]<-.055) return;
+    if (range<19 || range>145 || W.storm>.72 || s.boatAlarm>.42) return;
+    if (!permitsShoalFeedingSign(s.species,{x:s.x+Waves.originX,z:s.z+Waves.originZ},W)) return;
     const directionX=Math.sin(s.heading),directionZ=Math.cos(s.heading);
     const radius=clamp(s.R*.40,2.6,4.5);
     const first=(Math.floor(s.seed*97)+window*3)%s.count;
-    let emitted=0;
-    for (let i=0;i<s.count && emitted<2;i++) {
-      const fish=feedingTurn(s,(first+i)%s.count,S.t,radius);
+    let sampled=0;
+    for (let i=0;i<s.count && sampled<2;i++) {
+      const member=(first+i)%s.count;
+      const fish=feedingTurn(s,member,S.t,radius);
       if (fish.depth>Math.max(.12,.56*fish.length) || Islands.heightAt(fish.x,fish.z)>-.40) continue;
-      Fish.surfaceRing(fish.x,fish.z,directionX,directionZ,2,s.seed+i,2.2,s.schoolId);
-      if (!emitted) s.feedingSign={window,time:s.t,dx:fish.x-s.x,dz:fish.z-s.z};
-      emitted++;
+      // A true shoulder crossing has already marked this member in this simulation step.
+      if (!(contacts & (1<<member)))
+        Fish.surfaceRing(fish.x,fish.z,directionX,directionZ,2,s.seed+i,2.2,s.schoolId);
+      // The daytime mark also guides the lead seabird; a night ripple does not.
+      if (!sampled && Sky.sunDir[1]>=-.055)
+        s.feedingSign={window,time:s.t,dx:fish.x-s.x,dz:fish.z-s.z};
+      sampled++;
     }
   },
   surfaceTracks:new WeakMap(),
-  waterContacts(s,dt,angling) {
-    if(dt<=0 || !s.species) return;
+  waterContacts(s,dt,angling,shown=s,ambient=!angling) {
+    if(dt<=0 || !s.species) return 0;
     let track=this.surfaceTracks.get(s);
     // Opening the tackle, changing school owners and unpausing start with a
     // fresh sample. A gap in observations is not a strike on the surface.
@@ -268,8 +312,9 @@ const Schools = {
     // The body is scaled to include the long snout on needlefish.
     let fore=.055, high=.99*form[1]+(shape==='mahi'?.034:.014)*.997+.008*(1-fore);
     if(shape==='needle') {fore=(fore-.065)/1.15;high/=1.15;}
+    let contacts=0;
     for(let i=0;i<s.count;i++) {
-      const turn=feedingTurn(s,i,S.t,radius),length=turn.length;
+      const turn=feedingTurn(shown,i,S.t,radius),length=turn.length;
       const bend=turn.amplitude*(.26-fore)**2*Math.sin(turn.swim-8*fore);
       const side=bend*Math.cos(turn.roll)-high*Math.sin(turn.roll);
       const up=bend*Math.sin(turn.roll)+high*Math.cos(turn.roll);
@@ -286,15 +331,20 @@ const Schools = {
         const since=gap/(gap-prev.gap);
         const hitX=x-since*Globe.dx(gx-prev.x),hitZ=z-since*(gz-prev.z);
         Fish.surfaceRing(hitX,hitZ,dx,dz,entry,s.seed+i,clamp(.34+.66*length,.40,.91),s.schoolId);
+        contacts|=1<<i;
         if(entry && speed>.12) {
           const effort=clamp(speed,.12,1.4);
+          // Ambient contacts can be enabled by the camera: keep their spray off the voyage RNG.
+          const sprayRandom=ambient?mulberry32(Math.floor(s.seed*0x10000000)^Math.imul(i+1,0x9e3779b1)^Math.round(S.t*1000)):undefined;
           splash(hitX,hitZ,2+Math.ceil(effort*2),.28+.67*effort,
-            .08+.16*length,.26+.12*effort,.026+.036*effort,s.source||s);
+            .08+.16*length,.26+.12*effort,.026+.036*effort,s.source||s,sprayRandom);
         }
       }
       if(prev) {prev.x=gx;prev.z=gz;prev.gap=gap;}
       else track.points[i]={x:gx,z:gz,gap};
     }
+    track.contacts=contacts;
+    return contacts;
   },
   prepareUniforms() {
     this.u.fill(0);
@@ -304,6 +354,7 @@ const Schools = {
     this.poses.fill(0);
     const write=(s,group,angling)=>{
       if (!s.species || (!angling && s.k<.01)) return;
+      s=this.visiblePose(s,angling);
       const originX=angling?Waves.originX:0, originZ=angling?Waves.originZ:0;
       const radius=angling?s.radius:clamp(s.R*.40,2.6,4.5);
       const flank=FishingVisual.color(s.species.color);
@@ -312,17 +363,18 @@ const Schools = {
       this.poses.set([...FishingVisual.color(s.species.belly),form[1]],(126+group)*4);
       const visibility=angling ? s.source?.k ?? 1 : s.k;
       const near=angling?visibility:visibility*(1-smooth(16,32,Math.hypot(s.x-Boat.x,s.z-Boat.z)));
+      const source=s.source||s;
       let extent=0;
       for(let i=0;i<s.count;i++){
         const turn=feedingTurn(s,i,S.t,radius),x=turn.x-originX,z=turn.z-originZ;
         const length=turn.length, slot=group*10+i;
         this.poses.set([x,z,turn.yaw,length*Math.cos(turn.pitch)],slot*4);
-        this.poses.set([turn.depth,turn.roll,turn.swim%TAU,turn.amplitude],(60+slot)*4);
         extent=Math.max(extent,Math.hypot(turn.x-s.x,turn.z-s.z)+1.5*length+3.3*Math.max(0,turn.depth));
         // A deep body is visible through refraction. Submit geometry when its fins
         // or pitched nose can actually cross the film near the viewer.
-        const crown=(Math.max(form[1],form[2])+.5*Math.abs(Math.sin(turn.pitch)))*length;
-        if(near>.01 && turn.depth<crown+.04){
+        const surfaceDepth=(Math.max(form[1],form[2])+.5*Math.abs(Math.sin(turn.pitch)))*length+.04;
+        writeSubmergedSchoolMotion(this.poses,(60+slot)*4,turn,s.species.id,source,surfaceDepth,S.t);
+        if(near>.01 && turn.depth<surfaceDepth){
           const water=Waves.height(x,z), y=water-turn.depth;
           this.surfacing.push({species:s.species,x,y,z,water,length,turn});
         }

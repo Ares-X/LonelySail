@@ -28,6 +28,7 @@ struct gl_DefaultUniformBlock {
     uDropStart: f32,
     uFocal: f32,
     uAspect: f32,
+    uPortSurvey: vec4<f32>,
 }
 
 struct gl_PerVertex {
@@ -48,6 +49,8 @@ var<uniform> unnamed: gl_DefaultUniformBlock;
 var uShoreTravel_sampler: sampler;
 @group(0) @binding(1)
 var uShoreTravel_image: texture_2d_array<f32>;
+@group(0) @binding(3) var uPortBed_image: texture_2d<f32>;
+@group(0) @binding(4) var uPortBed_sampler: sampler;
 var<private> instanceIndex: i32;
 var<private> vertexIndex: i32;
 var<private> vSpray: vec4<f32>;
@@ -285,6 +288,18 @@ fn emitCrestSpray() {
     let crosswind = vec2<f32>(unnamed.uWind.y, -(unnamed.uWind.x));
     let crestSpan = mix(3.2f, 6.8f, random.y);
     let source = ((site + ((crosswind * (((crestFraction - 0.5f) * crestSpan) + ((family - 0.5f) * 0.85f))) * scale)) + ((unnamed.uWind * ((0.38f * sin(((crestFraction * 5f) + (6.28f * random.y)))) + (family * 0.46f))) * scale));
+    // Reject inland origins, not spray drifting in from open water.
+    let survey=unnamed.uPortSurvey;
+    if (survey.z>0.0) {
+        let uv=(source-survey.xy)*survey.z;
+        if(all(abs(uv)<vec2f(.5))) {
+            let bed=textureSampleLevel(uPortBed_image,uPortBed_sampler,uv+.5,0.0).xy;
+            if(dot(bed,vec2f(.99610895,.0038910506))>=survey.w) {
+                sprayVertex.gl_Position=vec4f(2,2,2,1);
+                return;
+            }
+        }
+    }
     var offset: vec2<f32> = vec2<f32>(0f, 0f);
     var packet: vec2<f32> = vec2<f32>(0f, 0f);
     var elevation: f32 = 0f;

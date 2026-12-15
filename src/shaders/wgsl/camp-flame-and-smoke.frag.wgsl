@@ -27,38 +27,42 @@ var uNoise_sampler: sampler;
 var uNoise_image: texture_3d<f32>;
 
 // Metres in the moving air above the hearth; all variation follows simulation time.
-fn tongue(p: vec2f, y: f32, root: vec2f, lean: vec2f, span: f32, phase: f32, eddy: vec2f) -> f32 {
-    let wave = sin(unnamed.uTime * 3.7 + phase);
-    let tip = span * (0.88 + 0.12 * wave);
-    let h = y / max(0.001, tip);
-    let curl = vec2f(sin(phase + h * 7.0 - unnamed.uTime * 3.1), sin(h * 9.0 + phase + unnamed.uTime * 2.6));
-    let axis = root + lean * h + (curl * 0.035 + eddy * 0.06) * h;
-    let width = (0.096 + 0.035 * smoothstep(0.0, 0.28, h)) * (1.0 - smoothstep(0.20, 1.08, h));
-    let d = (p - axis) / max(0.009, width);
-    return (1.0 - smoothstep(0.25, 1.13, length(d * vec2f(0.86, 1.12))))
-        * (1.0 - smoothstep(0.65, 1.0, h)) * smoothstep(-0.035, 0.09, y);
+// Each root draws air towards the same rising core. Hot pockets advect up
+// through the tip, so a broken tip drifts away rather than oscillating in place.
+fn tongue(p: vec2f, h: f32, root: vec2f, span: f32, phase: f32) -> f32 {
+    let t = h / span;
+    let a = t * 8.3 - unnamed.uTime * 5.6 + phase;
+    let axis = root * (1.0 - smoothstep(0.0, 1.0, t) * 0.87)
+        + vec2f(sin(a), cos(a * 1.27 + phase)) * (0.019 + 0.055 * t);
+    let width = 0.156 * (1.0 - smoothstep(0.1, 1.21, t)) + 0.018;
+    return (1.0 - smoothstep(0.08, 1.0, length(p - axis) / width))
+        * (1.0 - smoothstep(0.52, 1.06, t));
 }
 
 fn density(p: vec3f) -> vec4f {
     let y = max(0.0, p.y);
     let centre = unnamed.uWind * y * y / (1.0 + y) + unnamed.uGlow.zw * y;
     let q = vec3f(p.x - centre.x, p.y, p.z - centre.y);
-    let noise = textureSampleLevel(uNoise_image, uNoise_sampler,
-        q * 0.24 + vec3f(0.21, -unnamed.uTime * 0.195, 0.67), 0.0);
-    let curl = (noise.rg - vec2f(0.5)) * (0.07 + 0.15 * min(y, 1.0));
-    let radius = length(q.xz + curl);
+    let time = unnamed.uTime;
     let height = max(0.001, unnamed.uFire.x);
     let h = y / height;
-    let curled = q.xz + curl;
-    var licks = 0.0;
-    if (unnamed.uFire.y > 0.001 && y < height * 1.17) {
-        licks = tongue(curled, y, vec2f(-0.16, -0.21), vec2f(0.085, 0.048), height * 1.16, 0.5, curl)
-            + tongue(curled, y, vec2f(0.20, 0.008), vec2f(-0.065, 0.043), height * 0.77, 3.6, curl)
-            + tongue(curled, y, vec2f(0.015, 0.225), vec2f(0.048, -0.070), height * 0.96, 1.8, curl);
+    if (dot(q.xz, q.xz) > pow(0.49 + y * 0.23, 2.0)) { return vec4f(0.0); }
+    let noise = textureSampleLevel(uNoise_image, uNoise_sampler,
+        q * vec3f(0.24, 0.18, 0.24) + vec3f(0.21, -time * 0.143, 0.67), 0.0);
+    let curl = (noise.gb - vec2f(0.50, 0.57)) * (0.12 + 0.57 * min(y, 1.6));
+    let swirl = vec2f(sin(y * 8.1 - time * 6.0), cos(y * 6.0 - time * 4.1)) * min(0.12, y * 0.065);
+    let air = q.xz + curl + swirl;
+    var body = 0.0;
+    if (unnamed.uFire.y > 0.001 && h < 1.22) {
+        let flow = air + (noise.ra - vec2f(0.5)) * 0.063;
+        let licks = tongue(flow, h, vec2f(-0.12, -0.16), 1.12, 0.5)
+            + tongue(flow, h, vec2f(0.16, 0.00), 0.65, 3.6)
+            + tongue(flow, h, vec2f(0.015, 0.17), 0.81, 1.8)
+            + tongue(flow, h, vec2f(-0.12, 0.03), 0.59, 4.1);
+        let pockets = smoothstep(0.12, 0.75, noise.r + 0.38 - h * 0.53);
+        body = min(1.0, licks) * pockets * smoothstep(-0.035, 0.075, y);
     }
-    let pulse = sin(q.x * 21.0 + q.z * 18.0 + y * 22.0 - unnamed.uTime * 7.0 + 3.0 * noise.g);
-    let body = min(1.0, licks) * (0.76 + 0.24 * pulse);
-    let flame = body * (4.0 + 2.0 * noise.r) * min(1.0, unnamed.uFire.y);
+    let flame = body * 5.5 * min(1.0, unnamed.uFire.y);
 
     // The coal bed stays low: scattered embers appear in cracks between the logs.
     var coal = 0.0;
@@ -70,12 +74,15 @@ fn density(p: vec3f) -> vec4f {
         coal = unnamed.uGlow.y * (1.0 - smoothstep(0.23, 0.43, length(p.xz)))
             * exp(-abs(p.y + 0.043) * 40.0) * broken * 7.0;
     }
-    let plume = (1.0 - smoothstep(0.10 + 0.09 * y, 0.29 + 0.18 * y, radius))
-        * smoothstep(0.15, 0.62, y) * (1.0 - smoothstep(1.3, 2.45, y));
-    let smoke = unnamed.uFire.z * 0.31 * plume * smoothstep(0.23, 0.76, noise.g + 0.16 * pulse);
-    let fireColor = mix(vec3f(1.45, 0.115, 0.010), vec3f(3.8, 3.8, 1.32) * unnamed.uTint,
-        body * (1.0 - smoothstep(0.15, 0.80, h))) * (0.86 + 0.17 * unnamed.uGlow.x);
-    return vec4f(flame * fireColor + coal * vec3f(1.65, 0.145, 0.014) + smoke * unnamed.uSmokeColor,
+    // Newly fed logs produce a dense warm billow, then the wind takes
+    // cooler wisps away. A cold hearth emits no light, even during tail smoke.
+    let plume = (1.0 - smoothstep(0.055 + 0.055 * y, 0.25 + 0.18 * y, length(air)))
+        * smoothstep(0.08, 0.47 + 0.12 * height, y) * (1.0 - smoothstep(1.35, 2.43, y));
+    let smoke = unnamed.uFire.z * 1.44 * plume * smoothstep(0.2, 0.77, noise.b + 0.24 * (noise.r - 0.5));
+    let scattering = unnamed.uSmokeColor * 1.38 + unnamed.uTint * unnamed.uFire.y * 0.041 / (1.0 + 3.5 * y * y);
+    let fireColor = mix(vec3f(1.54, 0.16, 0.014), vec3f(3.75, 1.42, 0.29),
+        smoothstep(0.07, 0.97, body * (1.0 - smoothstep(0.16, 0.9, h)))) * (0.83 + 0.14 * unnamed.uGlow.x);
+    return vec4f(flame * fireColor + coal * vec3f(1.65, 0.145, 0.014) + smoke * scattering,
         flame + coal + smoke);
 }
 

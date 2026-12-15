@@ -121,10 +121,14 @@ const textureKinds = {
   'texture_2d<f32>':['float', '2d'], 'texture_2d_array<f32>':['float', '2d-array'], 'texture_3d<f32>':['float', '3d'],
   'texture_depth_2d':['depth', '2d'], 'texture_depth_2d_array':['depth', '2d-array'], 'texture_depth_multisampled_2d':['depth', '2d']
 };
+// A program that shares P's uniforms and bindings and draws with another fragment entry of its module, or other values
+// of its `override` constants (bools as 0 or 1).
+const variant = (P, name, {fragmentEntry = P.fragmentEntry, constants = {}}) =>
+  ({...P, name, fragmentEntry, constants:{...P.constants, ...constants}, pipelines:new Map()});
 // wgsl: {vert, frag}. Vertex resources sit in bind group 0, fragment resources in group 1.
 // unfilterable: samplers that read a depth texture without comparing.
 function program(wgsl, name, {unfilterable = [], present = false} = {}) {
-  const P = {name, present, wgsl, u:{}, groups:[], modules:{}, pipelines:new Map()};
+  const P = {name, present, wgsl, u:{}, groups:[], modules:{}, constants:{}, pipelines:new Map()};
   for (const stage of ['vert', 'frag']) {
     const visibility = stage === 'vert' ? GPUShaderStage.VERTEX : GPUShaderStage.FRAGMENT, entries = [];
     const group = {slots:{}, blocks:{}, block:null, resources:[], bound:null};
@@ -254,7 +258,7 @@ function pipelineDescriptor(P, to, mesh, state) {
   return {
     label:P.name, layout:P.layout,
     vertex:{module:P.modules.vert, entryPoint:'main', buffers:mesh.layouts},
-    fragment:{module:P.modules.frag, entryPoint:P.fragmentEntry ?? 'main', targets:to.colorFormats.map(format => ({format, blend:state.blend, writeMask:state.colorMask}))},
+    fragment:{module:P.modules.frag, entryPoint:P.fragmentEntry ?? 'main', constants:P.constants, targets:to.colorFormats.map(format => ({format, blend:state.blend, writeMask:state.colorMask}))},
     // The translated vertex stages negate clip Y for every target but the canvas, which mirrors the winding.
     primitive:{topology:mesh.topology ?? 'triangle-list', frontFace:P.present ? 'ccw' : 'cw', cullMode:state.cull},
     depthStencil:to.depthFormat ? {format:to.depthFormat, depthWriteEnabled:state.write, depthCompare:state.depth ?? 'always',
@@ -350,9 +354,15 @@ const paddedSize = bytes => Math.max(4, Math.ceil(bytes / 4) * 4);
 // usage: 'vertex', 'index' or 'uniform'.
 const bufferUsage = {vertex:GPUBufferUsage.VERTEX, index:GPUBufferUsage.INDEX, uniform:GPUBufferUsage.UNIFORM};
 function makeBuffer(data, usage, capacity = data.byteLength) {
-  const buffer = device.createBuffer({size:paddedSize(capacity), usage:bufferUsage[usage] | GPUBufferUsage.COPY_DST});
-  account(buffer, 'buffers', paddedSize(capacity));
-  if (data.byteLength) updateBuffer(buffer, data);
+  const size = paddedSize(capacity);
+  const buffer = device.createBuffer({size, usage:bufferUsage[usage] | GPUBufferUsage.COPY_DST});
+  try {
+    if (data.byteLength) updateBuffer(buffer, data);
+  } catch (error) {
+    buffer.destroy();
+    throw error;
+  }
+  account(buffer, 'buffers', size);
   return buffer;
 }
 // Refresh `length` elements of a buffer from the same offset of its CPU copy;
@@ -367,8 +377,16 @@ function constantBuffer(values) {
   return constants.get(key);
 }
 // An index list that several meshes share: {buffer, format, count}.
+// GPUQueue.writeBuffer requires a 4-byte multiple, so an odd-length 16-bit index list uploads a
+// temporary +1 element copy padded with 0 while drawIndexed keeps the original element count.
 function makeIndex(data) {
-  return {buffer:makeBuffer(data, 'index'), format:data instanceof Uint16Array ? 'uint16' : 'uint32', count:data.length};
+  const uint16 = data instanceof Uint16Array;
+  let upload = data;
+  if (uint16 && (data.length & 1)) {
+    upload = new Uint16Array(data.length + 1);
+    upload.set(data);
+  }
+  return {buffer:makeBuffer(upload, 'index'), format:uint16 ? 'uint16' : 'uint32', count:data.length};
 }
 // index: a typed array, or a makeIndex result to share.
 function makeMesh(attributes, index, stream) {
@@ -505,6 +523,6 @@ return {
   beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames, canvasTarget, destroyAfterSubmit, draw, endOcclusion, endPass,
   resolveMirror:webkitEngine ? resolveMirror : null,
   generateMips, makeBuffer, makeIndex, makeMesh, makeTexture, preparePipelines, program, readPixels, resolveDepth, sampler, submitCommands, textureView,
-  timeNextFrame, updateBuffer, uploadImage, utilitiesReady, watchAllocation, withCommands, writeTexture
+  timeNextFrame, updateBuffer, uploadImage, utilitiesReady, variant, watchAllocation, withCommands, writeTexture
 };
 }

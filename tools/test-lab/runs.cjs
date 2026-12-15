@@ -11,10 +11,42 @@ const offlineMs = (+process.env.LAB_OFFLINE_SECONDS || 90) * 1000;
 const bootBudgetMs = 150_000;
 const finished = new Set(['pass', 'fail', 'blocked', 'timeout', 'offline', 'cancelled']);
 
-function createRun({id, devices, scenarios, backends, seconds, query = '', repeat = 1, build, now}) {
+const qualityScales = {low:.7, medium:.9, high:1};
+
+function fixedRender(quality, resolution) {
+  if (quality === undefined && resolution === undefined) return;
+  const profile = quality === undefined ? 'high' : quality;
+  if (typeof profile !== 'string' || !Object.hasOwn(qualityScales, profile)) throw Error('quality must be low, medium or high');
+  let size;
+  if (resolution !== undefined) {
+    if (typeof resolution !== 'string' || !/^\d{1,5}x\d{1,5}$/i.test(resolution))
+      throw Error('resolution must be WIDTHxHEIGHT in pixels');
+    size = resolution.toLowerCase().split('x').map(Number);
+    if (size.some(value => value < 16 || value > 16384)) throw Error('resolution dimensions must be between 16 and 16384 pixels');
+  }
+  return {profile, scale:qualityScales[profile], ...(size && {size})};
+}
+
+function renderMismatch(request, render, frames) {
+  if (!request) return [];
+  if (!render) return ['fixed render settings were not reported'];
+  const {profile, scale, size} = request, quality = 'manual:' + scale;
+  const {canvas = [], targets = []} = render;
+  const sameSize = (width, height) => !size || width === size[0] && height === size[1];
+  const warnings = [];
+  if (render.quality !== quality || render.profile !== profile)
+    warnings.push(`requested fixed ${profile} but the game ran ${render.quality} / ${render.profile}`);
+  if (!sameSize(...canvas) || !sameSize(...targets))
+    warnings.push(`requested ${size.join('×')} but canvas was ${canvas.join('×') || 'unreported'} and targets were ${targets.join('×') || 'unreported'}`);
+  if (frames.some(frame => frame.draws > 0 && (frame.quality !== quality || !sameSize(frame.width, frame.height))))
+    warnings.push('render settings differed from the request during frame capture');
+  return warnings;
+}
+
+function createRun({id, devices, scenarios, backends, seconds, query = '', repeat = 1, build, render, now}) {
   const passes = [];
   for (const device of devices) for (const scenario of scenarios) for (const backend of backends) for (let i = 0; i < repeat; i++)
-    passes.push({device, scenario, backend, seconds, query, status:'queued'});
+    passes.push({device, scenario, backend, seconds, query, ...(render && {render}), status:'queued'});
   return {id, createdAt:new Date(now).toISOString(), build, passes};
 }
 
@@ -60,4 +92,28 @@ function cancel(run, now) {
 
 const complete = run => run.passes.every(p => finished.has(p.status));
 
-module.exports = {createRun, nextPass, start, settle, expire, cancel, complete, offlineMs};
+function compareRuns(run) {
+  const [base, candidate] = run.passes;
+  if (run.passes.length !== 2 || base.variant !== 'base' || candidate.variant !== 'candidate')
+    throw Error('the hub did not return a paired comparison');
+  if (base.status !== 'pass' || candidate.status !== 'pass')
+    throw Error(`comparison did not complete successfully (base: ${base.status}, candidate: ${candidate.status})`);
+  const signature = pass => {
+    const {environment, graphics, summary, warnings} = pass.result;
+    const sizes = Object.keys(summary.dimensionsAndQualityFrames);
+    if (sizes.length !== 1 || warnings?.includes('software renderer') || !environment?.userAgent)
+      throw Error(`${pass.variant} did not keep one measurable render size and quality on the target GPU`);
+    return JSON.stringify([pass.device, pass.machine, pass.scenario, pass.backend, pass.seconds, pass.query,
+      graphics.actual, graphics.adapter, environment.userAgent, environment.webglRenderer, environment.devicePixelRatio,
+      environment.viewport, sizes[0]]);
+  };
+  if (signature(base) !== signature(candidate))
+    throw Error('comparison conditions differed (device, scene, sampler, renderer, viewport or render size/quality)');
+  return ['p50', 'p95', 'p99'].map(percentile => {
+    const a = base.result.summary.submissionIntervalMs?.[percentile], b = candidate.result.summary.submissionIntervalMs?.[percentile];
+    if (!Number.isFinite(a) || !Number.isFinite(b)) throw Error('both passes must provide submitted-frame intervals');
+    return {percentile, base:a, candidate:b, delta:b-a};
+  });
+}
+
+module.exports = {compareRuns, fixedRender, renderMismatch, createRun, nextPass, start, settle, expire, cancel, complete, offlineMs};

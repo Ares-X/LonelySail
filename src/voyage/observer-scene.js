@@ -47,7 +47,7 @@ export function createObserverScene(passages) {
       }
       Weather.hour=(hour%24+24)%24; Weather.hourTgt=null; Weather.init(this.preset);
       Sky.update(Weather.cur,Weather.hour); WMap.build();
-      Waves.windAng=Weather.windBearing(Weather.cur.storm); Waves.settled=false;
+      Waves.aim(Weather.windBearing(Weather.cur.storm));
       advanceSeaState(0,Weather.cur,Waves.windAng,Weather.absX(),Weather.absZ()); Waves.update(S.simT);
       Boat.y=Waves.height(0,0);
       this.shotTime=0; this.phase=phase;

@@ -120,9 +120,35 @@ async function midnightAndNoon(page,id) {
   }
   // Use the same clock-speed control a player can use; never move the ship or assign the time.
   for(let i=0;i<5;i++) await page.keyboard.press(']');
-  return page.evaluate(()=>{
-    const {Weather,Sky,S,SeaRegions}=sailQA;
+  return page.evaluate(seamanship=>{
+    const {Weather,Sky,S,SeaRegions,Boat,VoyageSurvival,angWrap}=sailQA;
     let midnight,noon,elapsedHours=0;
+    // In the squall passage a hand keeps the watch as a player would: two seconds after the
+    // storm is first felt or a crest is called, reef to a scrap of canvas, keep the bow near
+    // the wind and turn it into each called crest. Correct handling must come through.
+    const start=S.simT,sighted=new Map(),warnings=[],held=new Set();
+    // Leave a quarter second between actual orders. Polling on a fixed
+    // quarter-second grid would hold the halyard past the requested reef.
+    let nextOrder=2;
+    function hold(key,down){
+      if(held.has(key)===down) return;
+      nextOrder=S.simT-start+.25;
+      dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{key,code:'Key'+key.toUpperCase(),bubbles:true}));
+      if(down) held.add(key); else held.delete(key);
+    }
+    function keepWatch(){
+      const t=S.simT-start, look=VoyageSurvival.lookout;
+      if(look && !look.impact && !sighted.has(look.id)){
+        sighted.set(look.id,t); warnings.push({id:look.id,seconds:look.seconds,height:look.height,required:look.required,area:Boat.area});
+      }
+      if(t<nextOrder) return;
+      const windFrom=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
+      let aim=windFrom+(angWrap(Boat.heading-windFrom)<0?-.15:.15);
+      if(look && !look.impact && t-sighted.get(look.id)>=2) aim=look.bearing;
+      // Going astern, the rudder turns the bow the other way.
+      const turn=(angWrap(aim-Boat.heading)-.9*Boat.yawRate)*(Boat.u-Boat.waterFlow[5]<0?-1:1);
+      hold('a',turn>.055); hold('d',turn<-.055); hold('s',Boat.area>.115);
+    }
     function observation() {
       const index=SeaRegions.weights.indexOf(Math.max(...SeaRegions.weights));
       return {hour:Weather.hour,sim:S.simT,x:Weather.absX(),z:Weather.absZ(),
@@ -130,20 +156,25 @@ async function midnightAndNoon(page,id) {
         rain:Weather.cur.rain,bio:Weather.cur.bio,water:Array.from(Weather.cur.water)};
     }
     for(let tick=0;tick<30*90;tick++){
+      if(seamanship) keepWatch();
       const previous=Weather.hour; sailQA.step(1/30);
       if(sailQA.VoyageSurvival.phase!=='aboard')
         throw Error(sailQA.voyage.id+' 跨日航行中断：'+sailQA.VoyageSurvival.phase+' · '+sailQA.VoyageSurvival.reason);
       elapsedHours+=(Weather.hour-previous+24)%24;
       if(!midnight && previous>23 && Weather.hour<1) {sailQA.render();midnight=observation();}
       if(midnight && !noon && previous<12 && Weather.hour>=12) {sailQA.render();noon=observation();}
-      if(noon && elapsedHours>=24) return {midnight,noon,elapsedHours};
+      if(noon && elapsedHours>=24){
+        for(const key of [...held]) hold(key,false);
+        return {midnight,noon,elapsedHours,warnings};
+      }
     }
     throw Error('同一航程未跨过午夜和次日正午');
-  });
+  },id==='squall-passage');
 }
 
 async function captureSea(page,id,stage) {
   await page.goto(game+'?test&practice&scene='+id);
+  await page.waitForFunction(()=>window.sailQA?.rendererReady);
   // The whale clears the surface at 8.5 s. In the strait the hull clears the foreground wave on entry.
   const total=({'flying-fish':20,'lantern-gyre':510,'squall-passage':0})[id] ?? 120;
   const jpeg=await page.evaluate(total=>{
@@ -168,31 +199,52 @@ photo.save(sys.argv[1], quality=91, optimize=True, subsampling=0)`,target]);
   assert.equal(cycle.midnight.region,id); assert.equal(cycle.noon.region,id);
   assert.ok(cycle.midnight.sunY<0 && cycle.noon.sunY>0,id+' 日夜光照方向');
   assert.ok(cycle.noon.sim>cycle.midnight.sim && cycle.midnight.sim>snapshot.sim);
+  if(id==='squall-passage'){
+    // Keep two seconds for the hand on the keys and the full turn for this hull and heading.
+    assert.ok(cycle.warnings.length>0,id+' 瞭望未报来浪');
+    console.log('来浪、所需反应时间和帆量',cycle.warnings);
+    const late=cycle.warnings.filter(w=>!(w.seconds>=Math.max(4,w.required)));
+    assert.deepEqual(late,[],id+' 来浪预警太晚');
+  }
   return {id,stepsAfterEntry:total,secondsAfterEntry:total/60,sha256:hash(await fs.readFile(target)),snapshot,cycle};
 }
 
-// Sail out of the ordinary harbor, passing north of the lighthouse before making
-// for the basin. The test sends helm keys to the game's normal event handlers.
+// The home quay lies inside Cloud Mirror (#788). Sail beyond the charted
+// rim before measuring the blend and distance of the entry into the basin.
 function harborPassage(){
-  const {Boat,Weather,S,SeaRegions,Islands,Globe}=sailQA;
+  const {Boat,Weather,S,SeaRegions,Islands,Globe,Chart,courseTo,southernApproach,harbourAt}=sailQA;
   const sea=SeaRegions.places.find(p=>p.id==='cloud-mirror'), index=SeaRegions.places.indexOf(sea);
+  // Split the two southern marks to avoid beating straight upwind to the
+  // tide line or turning back over the Needles from the roadstead.
+  const tide=Chart.places.find(p=>p.id==='tide-line');
+  const outward={x:tide.x+Globe.dx(southernApproach.x-tide.x)/2,z:(tide.z+southernApproach.z)/2};
   function position(){return {x:Weather.absX(),z:Weather.absZ(),hour:Weather.hour,sim:S.simT,
     sailed:S.dist,heading:Boat.heading,weight:SeaRegions.weights[index]};}
-  const start=position(),track=[start],origin=performance.timeOrigin,url=location.href;
-  let clearingCape=true,held='',helmChanges=0,peakRudder=0,highestBottom=-Infinity;
+  const departure={...position(),harbour:harbourAt()?.id};
+  const track=[departure],origin=performance.timeOrigin,url=location.href;
+  let start,held='',helmChanges=0,peakRudder=0,highestBottom=-Infinity;
+  function press(key,down){
+    dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{key,code:'Key'+key.toUpperCase(),bubbles:true}));
+  }
   function steer(key){
     if(key===held)return;
-    if(held)dispatchEvent(new KeyboardEvent('keyup',{key:held,code:'Key'+held.toUpperCase(),bubbles:true}));
-    if(key)dispatchEvent(new KeyboardEvent('keydown',{key,code:'Key'+key.toUpperCase(),bubbles:true}));
+    if(held)press(held,false);
+    if(key)press(key,true);
     held=key;helmChanges++;
   }
   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
   try{
     for(let sec=0;sec<2400;sec++){
       const x=Weather.absX(),z=Weather.absZ();
-      if(z>start.z+370)clearingCape=false;
-      const aimX=clearingCape?start.x+55:sea.x, aimZ=clearingCape?start.z+435:sea.z;
-      let course=Math.atan2(Globe.dx(aimX-x),aimZ-z);
+      const entry=courseTo(sea,x,z);
+      if(!start && !entry.inside){
+        // Shake out the departure reef for the sheltered run into the basin.
+        press('w',true);
+        start=position();track.push(start);
+        helmChanges=0;peakRudder=0;
+      }
+      const aim=start?entry:outward;
+      let course=Math.atan2(Globe.dx(aim.x-x),aim.z-z);
       const windFrom=Math.atan2(-Boat.tw[0],-Boat.tw[1]),angle=wrap(course-windFrom);
       if(Math.abs(angle)<.76)course=windFrom+(angle<0?-.76:.76);
       const error=wrap(course-Boat.heading)-1.6*Boat.yawRate;
@@ -201,14 +253,14 @@ function harborPassage(){
       peakRudder=Math.max(peakRudder,Math.abs(Boat.rudder));
       highestBottom=Math.max(highestBottom,Islands.chartDepth(Weather.absX(),Weather.absZ()));
       if((sec+1)%60===0)track.push(position());
-      if(SeaRegions.weights[index]>.6){
+      if(start && courseTo(sea).core){
         sailQA.render();const finish=position();track.push(finish);
-        return {start,finish,track,helmChanges,peakRudder,highestBottom,stepSeconds:1/30,
+        return {departure,start,finish,track,helmChanges,peakRudder,highestBottom,stepSeconds:1/30,
           sameDocument:performance.timeOrigin===origin && url===location.href,sceneInUrl:new URL(url).searchParams.get('scene')};
       }
     }
     throw Error('港口至云镜海未抵达：'+JSON.stringify(position())+' 上个轨迹 '+JSON.stringify(track.slice(-3)));
-  }finally{steer('');}
+  }finally{steer('');if(start)press('w',false);}
 }
 
 async function writeGallery(stage,places) {
@@ -263,9 +315,11 @@ async function realEntrances(page,gallery) {
   await seaMark(links[0].name).click();
   await page.locator('#chart .panel-close').click();
   const passage=await page.evaluate(harborPassage);
+  assert.equal(passage.departure.harbour,'home');
   assert.ok(passage.sameDocument && passage.sceneInUrl===null && passage.start.weight<.1 && passage.finish.weight>.6);
   assert.ok(passage.finish.sailed>passage.start.sailed+1000 && passage.peakRudder>.1 && passage.helmChanges>1);
-  console.log('普通港口连续驶入云镜海',Math.round(passage.finish.sailed-passage.start.sailed),'米',passage.finish.weight);
+  console.log('起航港出海后连续驶回云镜海内圈',Math.round(passage.finish.sailed-passage.start.sailed),'米',
+    passage.start.weight,'→',passage.finish.weight);
   const realtime=[];
   for(const l of links){
     await page.goto(gallery); await page.locator('a.depart[href$="?scene='+l.id+'"]').click();

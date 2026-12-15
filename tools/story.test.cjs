@@ -18,10 +18,10 @@ test('facts keep their first time and every source; claims stay apart from facts
   storyRecord.validate(story);
 });
 
-test('an old account gains an empty story; damaged story records are refused', async () => {
+test('missing and damaged story records are refused', async () => {
   const {AccountSchema} = (await import('../src/storage/account-schema.js'));
-  const old = AccountSchema.fresh(); delete old.story;
-  assert.deepEqual(AccountSchema.readAccount(old).story, {facts: {}, claims: {}});
+  const incomplete = AccountSchema.fresh(); delete incomplete.story;
+  assert.throws(() => AccountSchema.readAccount(incomplete), /账本分节.*story/);
   for (const damage of [
     s => { s.facts.Bad = {at: 1, from: ['x']}; },
     s => { s.facts.ok = {at: -1, from: ['x']}; },
@@ -97,12 +97,12 @@ test('the build stops on each kind of mistake and names the file and line', () =
   }
 });
 
-test('only the rehearsal started at the keeper uses the scripted scad cutscene', () => {
+test('the test script answers catches only for the story fixture, and its cutscene only after the keeper', () => {
   const {Story} = require('inkjs');
   const {ink, triggers} = globalThis.STORY_CONTENT;
   const story = new Story(ink);
-  let talked = false;
-  story.BindExternalFunction('knows', id => id==='test_talked' && talked, true);
+  let fixture = false, talked = false;
+  story.BindExternalFunction('knows', id => id==='test_fixture' ? fixture : id==='test_talked' && talked, true);
   // Ink checks all external bindings before evaluating a condition. None of these
   // may run here: selecting the rehearsal reads one existing fact and does nothing else.
   for (const name of ['ship','weather','hour','learn','hear','heard'])
@@ -110,7 +110,10 @@ test('only the rehearsal started at the keeper uses the scripted scad cutscene',
   const catches = triggers.filter(trigger => trigger.on==='catch');
   const passage = (species) => catches.filter(trigger =>
     (trigger.subject===undefined || trigger.subject===species) &&
-    (!trigger.when || story.EvaluateFunction(trigger.when))).sort((a,b) => b.priority-a.priority)[0].knot;
+    (!trigger.when || story.EvaluateFunction(trigger.when))).sort((a,b) => b.priority-a.priority)[0]?.knot;
+  // Other smokes share the diagnostic build and catch fish; the script stays silent for them.
+  assert.equal(passage('scad'), undefined);
+  fixture = true;
   assert.equal(passage('scad'), 'test_catch');
   talked = true;
   assert.equal(passage('scad'), 'test_cutscene');

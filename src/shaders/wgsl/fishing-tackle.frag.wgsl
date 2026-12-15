@@ -32,8 +32,47 @@ fn skyRadianceAt(uv: vec2<f32>, lod: f32) -> vec3<f32> {
     return reflectedRadiance.xyz;
 }
 
+// The unbent chart carries handedness. Both the paper plate and the
+// moving fish scatter spots in these cells, never across the blind side.
+fn flatfishCoat(chart: vec3<f32>, plaice: bool) -> vec3<f32> {
+    let eyeSide = chart.y < 1.5f;
+    let p = chart.x;
+    let u = chart.y - select(2f, 0f, eyeSide);
+    let pixel = max(fwidth(p), fwidth(u));
+    let m = 0.31f*sin(36f*p + 8f*sin(11f*u)) + 0.35f*sin(27f*u + 13f*p) + 0.24f*sin(85f*p + 67f*u);
+    let fine = sin(540f*p + 50f*u) * sin(359f*u + 10.5f*sin(280f*p));
+    let fleck = sin(128f*p + 14f*sin(22f*u)) * sin(94f*u + 25f*p);
+    let tint = 0.57f + 0.32f*m
+        + 0.07f*fine*(1f - smoothstep(0.001f, 0.005f, pixel))
+        + 0.10f*fleck*(1f - smoothstep(0.005f, 0.016f, pixel));
+    let blind = vec3(0.86f, 0.81f, 0.71f) + vec3(0.064f, 0.073f, 0.09f)*tint;
+    var colour = blind;
+    if eyeSide {
+        let olive = vec3(0.386f, 0.366f, 0.25f) + vec3(0.22f, 0.21f, 0.222f)*tint;
+        let brown = vec3(0.358f, 0.347f, 0.28f) + vec3(0.19f, 0.19f, 0.173f)*tint;
+        colour = select(brown, olive, plaice);
+        let grid = vec2(p, u) * vec2(15f, 14f);
+        let cell = floor(grid);
+        let hash = fract((7f * cell.x + 11f * cell.y + 3f * cell.x * cell.y) * 0.173f);
+        let phase = fract(hash * 17f + 0.37f);
+        let centre = vec2(0.5f) + 0.43f * (vec2(hash, phase) - vec2(0.5f));
+        let radius = 0.10f + 0.11f * phase;
+        let distance = length((fract(grid) - centre) * vec2(1f, 0.87f));
+        let softness = 0.04f + min(0.18f, 7f * pixel);
+        let face = smoothstep(0.1f, 0.20f, u) * (1f - smoothstep(0.75f, 0.86f, u));
+        let spot = (1f - smoothstep(radius - softness, radius + softness, distance))
+            * smoothstep(0.16f, 0.44f, hash) * face * (1f - smoothstep(0.024f, 0.063f, pixel));
+        let gold = vec3(0.67f, 0.256f, 0.11f) + vec3(0.202f, 0.14f, 0.069f)*phase;
+        let clay = vec3(0.23f, 0.212f, 0.16f) + vec3(0.16f, 0.14f, 0.12f)*phase;
+        colour = mix(colour, select(clay, gold, plaice), vec3(0.95f, 0.91f, 0.89f)*spot);
+    }
+    // The artist chart is sRGB before it is multiplied by the linen skin tint.
+    let linear = pow((max(colour, vec3(0f)) + vec3(0.055f)) / 1.055f, vec3(2.4f));
+    return linear*vec3(.838799f, .775822f, .617207f)*chart.z;
+}
+
 @fragment
-fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC: vec3<f32>, @location(4) @interpolate(flat) vM: f32, @location(3) vLocal: vec3<f32>) -> @location(0) vec4<f32> {
+fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC: vec3<f32>, @location(4) @interpolate(flat) vM: f32, @location(3) vLocal: vec3<f32>, @location(5) @interpolate(flat) schoolWater: vec2<f32>) -> @location(0) vec4<f32> {
 
     var bodyZ: f32;
 
@@ -54,6 +93,10 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         surfaceNormal = -(surfaceNormal);
     }
     var albedo = vC;
+    let patrolFlounder = unnamed.uPattern == 17f;
+    if vM == 11f || vM == 12f {
+        albedo = flatfishCoat(vC, vM == 11f);
+    }
     var shine = 27f;
     var metal = 0.11f;
     let edge = (1f - max(0f, dot(surfaceNormal, V))) * (1f - max(0f, dot(surfaceNormal, V)));
@@ -80,9 +123,14 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         if (unnamed.uPattern == 8f) {
             albedo = (albedo * (1f - (((0.42f * flank) * smoothstep(0.19f, 0.85f, cos(((78f * tailCoordinate) - (25f * verticalFin))))) * smoothstep(-0.066f, 0.058f, verticalFin))));
         }
-        if (unnamed.uPattern == 9f) {
+        if (unnamed.uPattern == 9f || patrolFlounder) {
             let patches = sin((((57f * vLocal.x) + (15f * tailCoordinate)) + sin((39f * tailCoordinate)))) * sin(((78f * tailCoordinate) - (22f * vLocal.x)));
             albedo = (albedo * (0.78f + ((0.4f * smoothstep(-0.4f, 0.85f, patches)) * smoothstep(-0.01f, 0.045f, verticalFin))));
+            if patrolFlounder {
+                // Use the author's flounder chart on the unbent ocular face only.
+                let eyeFace = smoothstep(0.004f, 0.030f, vLocal.y);
+                albedo = mix(albedo, flatfishCoat(vec3(vLocal.x, 0.5f - vLocal.z, 1f), false), eyeFace);
+            }
         }
         if (unnamed.uPattern == 13f) {
             let band = smoothstep(-0.36f, 0.18f, cos((((49f * tailCoordinate) + (2.4f * sin((12f * verticalFin)))) + 1f)));
@@ -135,10 +183,8 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         let scaleRow = floor(scaleGrid.y);
         scaleGrid.x = (scaleGrid.x + ((scaleRow - (floor((scaleRow / 2f)) * 2f)) * 0.5f));
         let tile = fract(scaleGrid) - vec2(0.5f);
-        // Both derivatives stay in the original material path to retain its antialiasing.
-        let scalePixelX = fwidth(scaleGrid);
-        let scalePixelY = fwidth(scaleGrid);
-        let ridge = (1f - smoothstep(0.035f, 0.19f, abs((length((vec2<f32>(tile[0u], (tile[1u] * 0.83f)) + vec2<f32>(0f, 0.18f))) - 0.48f)))) * (1f - smoothstep(0.2f, 0.85f, max(scalePixelX.x, scalePixelY.y)));
+        let pixel = fwidth(scaleGrid);
+        let ridge = (1f - smoothstep(0.035f, 0.19f, abs((length((vec2<f32>(tile[0u], (tile[1u] * 0.83f)) + vec2<f32>(0f, 0.18f))) - 0.48f)))) * (1f - smoothstep(0.2f, 0.85f, max(pixel.x, pixel.y)));
         albedo = (albedo * (1f + ((0.16f * ridge) * flank)));
         shine = 74f;
         metal = 0.13f;
@@ -149,6 +195,16 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
             shine = 103f;
         } else {
             if (vM == 2f) {
+                // Fine ribs fan from the peduncle and run aft on fin webs.
+                // Fade them before a pair of rays is smaller than a pixel.
+                let aft = smoothstep(0.32f, 0.41f, -vLocal.z);
+                let fin = mix(vLocal.z - 0.22f*abs(vLocal.y), vLocal.y, aft);
+                let ray = 128f * fin;
+                let relief = pow(max(cos(6.283185f*ray), 0f), 4f);
+                let visible = 1f - smoothstep(0.24f, 0.60f, fwidth(ray));
+                if unnamed.uKind == 1f {
+                    albedo *= 1f + visible*(0.56f*relief - 0.12f);
+                }
                 metal = 0.18f;
                 shine = 21f;
             } else {
@@ -196,7 +252,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     let caughtFishMaterial = paintedCatchMaterial;
     let paintMarkings = caughtFishMaterial && (unnamed.uMarking.w > 0f);
     if paintMarkings {
-        if (unnamed.uPattern == 9f) {
+        if (unnamed.uPattern == 9f || patrolFlounder) {
             markedCoordinate = vLocal.x;
         } else {
             markedCoordinate = vLocal.y;
@@ -205,7 +261,7 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
         var fleckUV = vec2<f32>(((vLocal.z - unnamed.uMarking.y) / unnamed.uMarking.w), ((y_1 - unnamed.uMarking.z) / (0.22f * unnamed.uMarking.w)));
         fleckUV.y = (fleckUV.y + (fleckUV.x * (0.35f + (unnamed.uMarking.x * 21f))));
         var flecks = max((1f - smoothstep(0.4f, 1f, dot(fleckUV, fleckUV))), (0.76f * (1f - smoothstep(0.08f, 0.64f, dot((fleckUV - vec2<f32>(1.36f, 0.75f)), (fleckUV - vec2<f32>(1.36f, 0.75f)))))));
-        if (unnamed.uPattern == 9f) {
+        if (unnamed.uPattern == 9f || patrolFlounder) {
             flecks = (flecks * smoothstep(0f, 0.02f, vLocal.y));
         }
         albedo = (albedo * (1f - (0.43f * flecks)));
@@ -227,12 +283,13 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     if (vM == 6f) {
         shadedColor = (shadedColor + (vC * (0.3f + (0.45f * (1f - smoothstep(-0.08f, 0.08f, unnamed.uSun.y))))));
     }
+    let skinWater = select(unnamed.uSkinWater, vec4<f32>(0f, 0f, schoolWater), schoolWater.y > 0f);
     let canWet = (unnamed.uKind == 1f);
-    let applyWaterline = canWet && (unnamed.uSkinWater.w > 0f);
+    let applyWaterline = canWet && (skinWater.w > 0f);
     if applyWaterline {
-        let immersion = (dot(unnamed.uSkinWater.xy, vP.xz) + unnamed.uSkinWater.z) - vP.y;
+        let immersion = (dot(skinWater.xy, vP.xz) + skinWater.z) - vP.y;
         let wet = smoothstep(-0.009f, 0.02f, immersion);
-        let submerged = smoothstep(0f, 1f, (immersion * unnamed.uSkinWater.w));
+        let submerged = smoothstep(0f, 1f, (immersion * skinWater.w));
         shadedColor = mix(shadedColor, ((shadedColor * vec3<f32>(0.36f, 0.64f, 0.68f)) + (unnamed.uSeaTint * (0.36f + (submerged * 0.57f)))), vec3((wet * (0.81f + (0.19f * submerged)))));
         let skinPixel = fwidth(immersion);
         shadedColor = (shadedColor + ((unnamed.uAmbient * (1f - smoothstep(0f, (0.011f + skinPixel), abs(immersion)))) * 0.16f));

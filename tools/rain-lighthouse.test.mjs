@@ -10,8 +10,8 @@ test('select a real accepted corridor ending within berth radius',()=>{
   let calls=0;
   const start=chooseRainStart(cape,()=>++calls===3);
   assert.equal(calls,3);
-  assert.equal(start.distance,480);
-  assert.ok(Math.abs(Math.hypot(start.x-cape.x,start.z-cape.z)-480)<1e-8);
+  assert.equal(start.distance,900);
+  assert.ok(Math.abs(Math.hypot(start.x-cape.x,start.z-cape.z)-900)<1e-8);
   assert.ok(Math.hypot(start.endX-cape.x,start.endZ-cape.z)<cape.radius);
   assert.ok(Math.abs(rainApproachHeading(start.x,start.z,cape)+Math.PI/2)<1e-8);
 });
@@ -20,7 +20,7 @@ test('reject unsafe candidates; bounded search returns no corridor',()=>{
   assert.equal(chooseRainStart(cape,()=>{calls++;return false}),null);
   assert.equal(calls,16);
   calls=0;
-  assert.equal(chooseRainStart(cape,()=>++calls===9).distance,360);
+  assert.equal(chooseRainStart(cape,()=>++calls===9).distance,600);
 });
 test('beam hint needs both roll and wind-sea orientation',()=>{
   assert.equal(cue({roll:.4,heading:Math.PI/2}),'beam');

@@ -1,3 +1,4 @@
+import { shores } from './port-shores.js';
 import { Globe, HARBOURS, homeBayBerth, moonGateSight } from './geography.js';
 import { makeTexture, writeTexture } from '../render/gpu.js';
 import { M4, TAU, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
@@ -129,13 +130,21 @@ function harbourModel(x,z,floating,out=M4.ident()){
 const homeBayPier={x:46,z:-20,halfWidth:25,halfLength:1.55,gangway:0,
   fenders:[{x:0,z:0,width:25,length:1.55}]};
 const collisionPiers=[...HARBOURS,homeBayBerth];
+// The fixed bridge meets the moving lighter at its south end. Keep its
+// fender independent of the lighter mesh and of the harbour sound sources.
+const bridge=shores.home.walks[0];
+const [startX,,startZ]=bridge.points[0], endZ=bridge.points.at(-1)[2];
+const bridgePier={...shores.home.origin};
+const bridgeWork={x:startX,z:(startZ+endZ)/2,halfWidth:bridge.width/2,halfLength:(startZ-endZ)/2,gangway:0,
+  fenders:[{x:0,z:0,width:bridge.width/2,length:(startZ-endZ)/2}]};
+const contactPiers=[...collisionPiers,bridgePier];
 
 // Test the oriented waterline against each fender face. Chart soundings use
 // point probes here as well, so the pilot leaves the same structures clear.
 function harbourContact(wx,wz,sinH,cosH,halfLength,halfBeam){
   const reach=halfLength+halfBeam;
-  for(const port of collisionPiers){
-    const work=port===homeBayBerth?homeBayPier:harbourWorks[port.id];
+  for(const port of contactPiers){
+    const work=port===bridgePier?bridgeWork:port===homeBayBerth?homeBayPier:harbourWorks[port.id];
     const x=Globe.dx(wx-port.x)-work.x,z=wz-port.z-work.z;
     if(Math.abs(z)>work.halfLength+reach || x>work.halfWidth+reach || x < -Math.max(work.halfWidth,work.gangway)-reach) continue;
     for(const box of work.fenders){
@@ -382,8 +391,8 @@ function buildHarbourWorks(id) {
       const x=landing+i*bay;
       B.box(x-.14,top-.45,-1.22,x+.14,top-.24,1.22,joist,timber);
       for(const z of [-1.05,1.05]){
-        pile(x,z,.155,deck+.92);
-        if(i<bays)B.cyl([x,deck+.82,z],[x+bay,deck+.82,z],.054,.054,8,worn,timber);
+        // The dressed timber posts and rail above deck travel with the town.
+        pile(x,z,.155,deck);
       }
     }
     const sandstone=[.163,.149,.113];

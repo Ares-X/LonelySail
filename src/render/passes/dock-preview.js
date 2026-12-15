@@ -47,7 +47,7 @@ function drawDockedShip(ship, color, shadowLayers, shadowTex, width, height) {
   setU(P, 'uSunDir', sun); setU(P, 'uSunCol', [1.03, .94, .83]);
   setU(P, 'uMoonDir', norm3([-.62, .45, .83])); setU(P, 'uMoonCol', [.24, .29, .34]);
   setU(P, 'uAmbTop', [.57, .60, .62]); setU(P, 'uAmbBot', [.24, .26, .28]);
-  setU(P, 'uLightVP', lightVP); setU(P, 'uLanternPos', parts.lantern);
+  setU(P, 'uLightVP', lightVP); setU(P, 'uLanternPos', parts.attach['lamp.stern'].at);
   setU(P, 'uHorizonBias', [0,0,0]); setU(P,'uSecondLamp',[0,0,0,0]);
   setU(P,'uStrike',inactiveStrike);
   setU(P, 'uCloudBase', 950); setU(P, 'uT', 1.7);

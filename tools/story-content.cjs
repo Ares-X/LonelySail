@@ -60,7 +60,7 @@ function outline(files) {
   return {knots, functions, targets};
 }
 
-function check(files, world, {knots, functions, targets}, read) {
+function check(files, world, {knots, functions, targets}, read, acts) {
   const errors = [], at = (file, line) => `content/story/${file}:${line}: `;
   const subjects = {
     place: world.places.map(place => place.id),
@@ -90,6 +90,7 @@ function check(files, world, {knots, functions, targets}, read) {
   const triggerLines = new Set(knots.flatMap(knot => knot.tags.map(tag => knot.file + ':' + tag.line)));
   const registered = {fact: world.facts, claim: world.claims};
   const argument = {
+    act: value => acts.includes(value) || `没有这段演出：${value}`,
     coins: value => value === 'coins' || 'reward 的第一个参数是 coins',
     amount: value => /^[1-9]\d{0,5}$/.test(value) || `数额要写正整数：${value}`,
     fact: value => Object.hasOwn(world.facts, value) || `事实“${value}”未在 world.json 的 facts 登记`,
@@ -109,7 +110,7 @@ function check(files, world, {knots, functions, targets}, read) {
         if (!triggerLines.has(file + ':' + (i + 1))) errors.push(here + `# ${name} 只能写在段落开头`);
         continue;
       }
-      const schema = storyCommands[name];
+      const schema = name === 'act' && acts.length ? ['act'] : storyCommands[name];
       if (!schema) { errors.push(here + `没有这条命令：${name}（见 src/story/commands.js）`); continue; }
       const values = args.trim() ? args.trim().split(/\s+/) : [];
       if (values.length !== schema.length) { errors.push(here + `${name} 要 ${schema.length} 个参数：${schema.join(' ')}`); continue; }
@@ -178,7 +179,7 @@ function compile(read, root) {
   return {json: errors.length ? null : story.ToJson(), errors: located};
 }
 
-module.exports = function storyContent({test = false, dir = contentDir} = {}) {
+module.exports = function storyContent({test = false, dir = contentDir, acts = []} = {}) {
   const {read, sources} = reader(dir);
   const root = test ? 'test.ink' : 'main.ink';
   const worldFiles = test ? ['world.json', 'test-world.json'] : ['world.json'];
@@ -192,7 +193,7 @@ module.exports = function storyContent({test = false, dir = contentDir} = {}) {
   const placeIds = [...world.places.map(place => place.id), ...HARBOURS.map(port => port.id)];
   const files = sources(root), shape = outline(files), compiled = compile(read, root);
   const daily = compile(read, 'daily.ink');
-  const errors = [...daily.errors, ...compiled.errors, ...worldFiles.flatMap((file, i) => checkWorld(worlds[i], file, read, placeIds)), ...check(files, world, shape, read)];
+  const errors = [...daily.errors, ...compiled.errors, ...worldFiles.flatMap((file, i) => checkWorld(worlds[i], file, read, placeIds)), ...check(files, world, shape, read, acts)];
   if (errors.length) throw Error('剧本有误：\n' + errors.join('\n'));
   const triggers = shape.knots.filter(knot => knot.tags.some(tag => tag.key === 'on')).map(knot => {
     const value = key => knot.tags.find(tag => tag.key === key)?.value;

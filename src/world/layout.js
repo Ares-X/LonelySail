@@ -1,0 +1,90 @@
+// Authored chart locations in metres: +X west, +Z north. The fixed chart datum
+// is not a port or a new voyage's starting place, even where coordinates coincide.
+const worldDatum={x:-275712,z:54016,width:76800,pole:19200};
+
+function sea(id,name,dx,dz,inner,R,aspect,angle,phase,description,sailing,climate) {
+  return {id,kind:'sea',offsetM:[dx,dz],name,inner,R,aspect,angle,phase,description,sailing,climate};
+}
+function landmark(kind,name,description,dx,dz,type,R,H,seed,terrainSeeds,anchorId) {
+  return {id:'charted-'+kind,kind:'landmark',offsetM:[dx,dz],anchorId,name,description,landform:kind,type,R,H,seed,terrainSeeds};
+}
+
+// With no anchorId, the offset is from the datum. Otherwise it is measured in
+// the same world axes from the named place, not from a ship or along its heading.
+const places=[
+  // These two points are navigable water alongside the quays, not their land.
+  {id:'home',kind:'harbour',offsetM:[0,0],name:'起航港',description:'离港锚地，船具铺与沿岸饭馆在此收货。'},
+  {id:'cape',kind:'harbour',anchorId:'charted-lighthouse',offsetM:[88,-74],name:'灯岬港',
+    description:'栈桥内侧水浅。大船可在灯塔外的航标处交接。'},
+  // The shallow pier and frigate berth are separate points.
+  {id:'home-bay-shore',kind:'point',offsetM:[-1712,6320]},
+  {id:'home-bay',kind:'sounding',anchorId:'home-bay-shore',offsetM:[-24,-6],symbol:'lighthouse',name:'归帆湾',
+    R:18,radius:12,description:'白沙浅湾外有一处砂底泊位。沿南边木栈桥望见塔屋；入夜若见两次短闪，便知归帆湾就在眼前。'},
+
+  // Keep the sea order: this is also the order of the renderer's two vec4s.
+  // The home sea (#732): the departure quay, the cape across the bay, Moon Gate, the
+  // Needles and Wind-Pine Isle lie inside; the temple waits in the fog past the north rim.
+  sea('cloud-mirror','云镜海',-800,1800,970,2550,.70,2.4,.58,'风停时，云影仿佛沉到了水底。背风的海湾平静如镜，起风后，水面才泛起细纹。',
+    {hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6},
+    {risk:{level:2,stormSeed:6},fairWeatherTargets:{calm:.72,swellNoise:.13,windNoise:.27},
+      fairWeatherSky:{weight:.58,cloudTarget:.34}}),
+  sea('rose-swell','回帆海盆',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
+    {dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7},
+    {risk:{level:2,stormSeed:7},fairWeatherTargets:{swellNoise:.70},
+      fairWeatherSky:{weight:.46,cloudTarget:.38}}),
+  sea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'晴夜可见银河倒影。鳐群翻身，或船尾划开海水时，深处便泛起幽蓝微光。',
+    {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4},
+    {risk:{level:2,stormSeed:8},fairWeatherSky:{weight:.83,cloudTarget:.11}}),
+  sea('flying-fish','长屿水道',7000,1500,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
+    {dx:1400,dz:900,hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0},
+    {risk:{level:2,stormSeed:9},fairWeatherSky:{weight:.55,cloudTarget:.22}}),
+  sea('lantern-gyre','南回海盆',15200,-7300,1600,4700,.78,-.55,1.83,'暖涡聚起透明水母，入夜能看清伞盖里的微光，有时鲸会在磷光间跃出。',
+    {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3},
+    {risk:{level:2,stormSeed:10}}),
+  sea('squall-passage','风暴海峡',-26000,10000,2800,6950,.57,-.32,2.89,'这里很少有平静的日子。西风将雨幕推过岬角；即使出了海峡，外洋的长涌仍会追上一程。',
+    {hour:14.20,course:322,orbit:3,distance:14,pitch:.23,frameX:.19,speed:2.7},
+    {risk:{level:3,stormSeed:11}}),
+  sea('verdant-atoll','浮翠环礁',20000,4900,1150,3350,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
+    {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1},
+    {risk:{level:2,stormSeed:12}}),
+  sea('polar-drift','北冕外海',29200,14000,2150,6300,.50,.14,.72,'浮冰在长夜里缓缓漂移。沿水道向西北是双脊冰川，晴朗的夜晚，极光会照亮浪间的冰影。',
+    {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1},
+    {risk:{level:3,stormSeed:13}}),
+
+  // The headland is across the bay; its berth and Moon Gate keep their offsets.
+  landmark('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上，入夜可循闪光辨向。', -2180, 1260, 1, 70, 24, 16),
+  landmark('arch', '月门岩', '海风在浅色岩台上凿出一扇石门，近岸可透过拱洞望海。', 528, 372, 2, 63, 4.8, 31, undefined, 'charted-lighthouse'),
+  landmark('needles', '三针礁', '同一片暗礁上，最高的玄武岩柱夹在一座断台与一道薄刃之间。', -570, 36, 3, 87, 70, 59, [2.734, 0.397, 3.814, 4.1]),
+  landmark('pines', '风剪松岛', '岛上的松树常年朝背风处倾斜。低岸露出灰白沙滩，林间有一块适合生火的空地。', 480, -300, 0, 85, 30, 74),
+  landmark('rlyeh', '拉莱耶断城', '晴时海面只有低礁，浓雾压来时，礁石后隐约露出高过桅杆的灰影。远航归来的水手说，雨幕合拢前，那灰影曾缓缓低头。', -1190, -785, 2, 120, 9, 519),
+  landmark('dagon', '达贡碑礁', '旧海图将这里记作碑礁。渔民很少在附近过夜。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', 860, -1030, 2, 55, 4, 721),
+  landmark('dagon-tablet', '深渊独石', '漆黑的独石立在海中。斜光擦过潮痕，露出一头鲸；靠近才看清，鲸旁的手指之间连着蹼。', 3800, -3300, 2, 34, 2.4, 731),
+  {id:'charted-setsail',kind:'point',anchorId:'home',offsetM:[0,-195]},
+  landmark('devil-reef', '魔鬼礁', '老水手入夜绕开这道黑礁。月下有几道水痕横穿波列，一前一后向礁外游去。', -4200, -2000, 2, 28, 3.0, 733),
+
+  {id:'turtle-habitat',kind:'point',offsetM:[20275,5100]},
+  {id:'ink-sea',kind:'point',offsetM:[-23900,4900],name:'弦月列岛北槽',radius:90,
+    description:'弦月列岛北侧的深水槽。俯看船边，波谷呈墨蓝；迎向天际，薄浪脊仍映着云和月光。',along:2100,across:820},
+  {id:'pine-landing-water',kind:'point',anchorId:'charted-pines',offsetM:[124.6,-33.4]},
+  // This chart mark denotes a submerged site, not a shore or collision surface.
+  {id:'sunken-temple',kind:'temple',anchorId:'charted-lighthouse',offsetM:[250,2480],name:'沉没神殿',
+    description:'灯岬的灯照到这里就尽了。旧神殿埋入泥沙，海床只留一道斜裂。潜望时看向断层深处，大雨过境时，裂口的微光有时会被截断。',R:65}
+];
+const byId=new Map(places.map(place=>[place.id,place]));
+function placePoint(id) {
+  const {anchorId,offsetM:[dx,dz]}=byId.get(id);
+  const {x,z}=anchorId ? placePoint(anchorId) : worldDatum;
+  return {x:x+dx,z:z+dz};
+}
+
+// Risk overlays precede the eight sea regions. Within a risk level this
+// authored order breaks overlaps; storm seeds are independent of that order.
+const weatherRiskOverlays=[
+  {id:'inner-harbour',name:'两港内湾',crossing:['home','cape'],endPadding:375,halfWidth:800,level:1,stormSeed:1},
+  {id:'mirror-lee',name:'云镜海背风区',innerSea:'cloud-mirror',level:1,stormSeed:2,calmFloor:.47},
+  {id:'glass-lee',name:'白沙浅湾',anchorId:'home-bay-shore',radius:425,level:1,stormSeed:3,calmFloor:.47},
+  {id:'abyss',name:'拉莱耶雾海',anchorId:'sleeper-bank',radius:1150,level:4,stormSeed:4},
+  {id:'ink-channel',anchorId:'ink-sea',level:3,stormSeed:5}
+];
+
+export {placePoint,places,weatherRiskOverlays,worldDatum};

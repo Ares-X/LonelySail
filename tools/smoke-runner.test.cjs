@@ -42,7 +42,7 @@ test('a passing group does not overwrite or remove the same script’s failing g
     fs.copyFileSync(path.join(__dirname,'run-all-smoke.cjs'),runner);
     fs.writeFileSync(path.join(tools,'smoke-selection.cjs'),
       "exports.pickSmokes=()=>({run:[{name:'web-entry',group:'departure'},{name:'web-entry',group:'website'}],skipped:[]});");
-    fs.writeFileSync(path.join(tools,'gpu-lock.cjs'),"exports.acquireGpuLock=()=>({touch(){}});");
+    fs.writeFileSync(path.join(tools,'gpu-lock.cjs'),"exports.acquireGpuLock=()=>({touch(){},release(){}});");
     fs.writeFileSync(path.join(tools,'build-game.cjs'),'');
     fs.writeFileSync(path.join(tools,'web-entry-smoke.cjs'),
       "console.log(process.env.SMOKE_GROUP);process.exit(process.env.SMOKE_GROUP==='departure'?1:0);");
@@ -207,4 +207,102 @@ test('the entry smoke server serves the fallback shaders advertised by the built
   const {modules, programs} = await response.json();
   assert.ok(Object.keys(modules).length && Object.keys(programs).length);
   assert.equal((await fetch(new URL('missing-fallback.json',url))).status, 404);
+});
+
+test('explicit smoke keywords select before the local cap without silently accepting typos',{timeout:3000},async()=>{
+  const {EventEmitter}=require('node:events');
+  const vm=require('node:vm');
+  const selection=require('./smoke-selection.cjs');
+  const source=fs.readFileSync(path.join(__dirname,'run-all-smoke.cjs'),'utf8');
+  // These are #858's actual merge paths; renderer-recovery is eligible but not in the default three.
+  const graphics=['src/render/coordinator.js','src/render/startup.js','src/startup/voyage.js',
+    'src/voyage/temple-view.js','tools/startup-smoke.cjs'];
+  const inventory=['startup-smoke.cjs','castoff-smoke.cjs','harbour-scene-smoke.cjs',
+    'observer-smoke.cjs','renderer-recovery-smoke.cjs','webgl2-fallback-smoke.cjs',
+    'web-entry-smoke.cjs','wiki-smoke.cjs','render-quality-check.cjs','deck-cargo-smoke.cjs','light-cycle-review.cjs'];
+  const root=path.join(__dirname,'fixture'), tools=path.join(root,'tools');
+  async function invoke(args,files=graphics,failed=[]) {
+    const stop={}, log=[], children=[], automatic=[];
+    let finish;
+    const finished=new Promise(resolve=>{finish=resolve;});
+    const proc={argv:[process.execPath,path.join(tools,'run-all-smoke.cjs'),...args],
+      execPath:process.execPath,env:{SMOKE_BASE:'fixture',PLAYWRIGHT_PATH:'fixture',CHROME_CHANNEL:'chrome-beta'},
+      exit(code){finish(code);throw stop;},set exitCode(code){finish(code);}};
+    const host={
+      './smoke-selection.cjs':selection,
+      './gpu-lock.cjs':{acquireGpuLock(){automatic.push('lock');return{touch(){},release(){}};}},
+      'node:child_process':{
+        execFileSync(command,[verb]){
+          if(command==='git'){
+            if(verb==='diff')return files.join('\0');
+            assert.equal(verb,'ls-files');return '';
+          }
+          assert.equal(command,process.execPath);assert.equal(path.basename(verb),'build-game.cjs');automatic.push('build');
+          return '';
+        },
+        spawn(command,[script],options){
+          assert.equal(command,process.execPath);const name=path.basename(script);
+          children.push([name,options.env.SMOKE_GROUP??null,options.env.CHROME_CHANNEL]);
+          const child=new EventEmitter();
+          setImmediate(()=>child.emit('close',failed.includes(name)?13:0,null));
+          return child;
+        }
+      },
+      'node:fs':{
+        readdirSync:()=>inventory,existsSync:name=>inventory.includes(path.basename(name)),
+        mkdtempSync:()=>path.join(root,'logs'),openSync:()=>1,closeSync(){},unlinkSync(){},rmdirSync(){},
+        readFileSync:()=>'fixture failure'
+      }
+    };
+    try {
+      vm.runInNewContext(source,{
+        require:name=>host[name]??require(name),process:proc,__dirname:tools,
+        console:{log:line=>log.push(line),error:line=>log.push(line)},setTimeout,clearTimeout,setInterval,clearInterval
+      });
+    } catch(error) {if(error!==stop)throw error;}
+    return {status:await finished,children,automatic,log};
+  }
+
+  const explicit=await invoke(['--changed','renderer-recovery'],graphics,['renderer-recovery-smoke.cjs']);
+  assert.equal(explicit.status,1);
+  assert.deepEqual(explicit.children,[['renderer-recovery-smoke.cjs',null,'chrome-beta']]);
+  assert.deepEqual(explicit.automatic,['lock','build']);
+  assert.match(explicit.log.join('\n'),/退出码 13[\s\S]*通过 0 项，失败 1 项/);
+
+  const normal=await invoke(['--changed']);
+  assert.deepEqual(normal.children.map(([name])=>name),['startup-smoke.cjs','castoff-smoke.cjs','harbour-scene-smoke.cjs']);
+  const choose=['renderer-recovery, startup','harbour-scene','webgl2-fallback'];
+  const selected=await invoke(['--changed',...choose]);
+  assert.deepEqual(selected.children.map(([name,group])=>[name,group]),[
+    ['startup-smoke.cjs',null],['harbour-scene-smoke.cjs','web'],['renderer-recovery-smoke.cjs',null]
+  ]);
+  const list=await invoke(['--changed','--list',...choose]);
+  assert.equal(list.status,0);assert.deepEqual([list.children,list.automatic],[[],[]]);
+  assert.match(list.log.join('\n'),/renderer-recovery-smoke\.cjs/);
+  assert.match(list.log.join('\n'),/其余用例需另跑.*webgl2-fallback/);
+
+  for(const spelling of [['renderer-recoverry'],['renderer-recovery','startup-typo'],[',']]){
+    const miss=await invoke(['--changed',...spelling]);
+    assert.equal(miss.status,2);assert.deepEqual([miss.children,miss.automatic],[[],[]]);
+  }
+  const wiki=await invoke(['--changed','wiki-smoke.cjs']);
+  assert.equal(wiki.status,0);assert.deepEqual([wiki.children,wiki.automatic],[[],[]]);
+  assert.match(wiki.log.join('\n'),/未运行.*不适用/);
+  const wikiOnly=await invoke(['--changed','wiki'],['website/ost-player.js']);
+  assert.deepEqual([wikiOnly.status,wikiOnly.automatic,wikiOnly.children[0][0]],[0,[],'wiki-smoke.cjs']);
+  const empty=await invoke(['--changed'],[]);
+  assert.deepEqual([empty.status,empty.children,empty.automatic,empty.log],[0,[],[],['这些改动没有对应的浏览器冒烟。']]);
+
+  const nothingExplicit=await invoke(['--changed','renderer-recovery'],[]);
+  assert.deepEqual([nothingExplicit.status,nothingExplicit.children,nothingExplicit.automatic],[0,[],[]]);
+  assert.match(nothingExplicit.log.join('\n'),/未运行.*不适用/);
+
+  const all=await invoke([]);
+  assert.deepEqual([all.status,all.automatic,all.children.map(([name])=>name)],[0,[],inventory.slice().sort()]);
+  const full=await invoke(['deck-cargo render-quality','light-cycle-review']);
+  assert.equal(full.status,0);assert.deepEqual(full.automatic,[]);
+  assert.deepEqual(full.children.map(([name])=>name),['deck-cargo-smoke.cjs','light-cycle-review.cjs','render-quality-check.cjs']);
+  const listAll=await invoke(['--list']);
+  assert.equal(listAll.status,0);assert.deepEqual([listAll.children,listAll.automatic],[[],[]]);
+  assert.ok(listAll.log.includes('deck-cargo-smoke.cjs'));
 });

@@ -1,5 +1,5 @@
 // Sail the last leg of published route 08 under normal helm and halyard input.
-// Only the simulation clock and the previously retained sardine are fixtures.
+// Clock, retained sardine and timed mail are fixtures. Use the voyage controls for every action.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
@@ -157,8 +157,10 @@ async function approach(page, session) {
   await pressControl(page,'#anchor-drop',session);
   assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null,'The approaching ship is too fast to anchor');
   if (session) await pressControl(page,'#rig-toggle',session);
-  await hold(page,session,'d',8.25);
-  await tick(page,7.75);
+  // With the swell aligned to the departure wind, release the helm later
+  // to compensate for northward drift. Keep the same 16 s to sail-down.
+  await hold(page,session,'d',9.6);
+  await tick(page,6.4);
   await hold(page,session,'s',5.5);
   // Sail down; allow hydrodynamic drag to carry the boat into the sandy berth.
   const leg = await page.evaluate(() => {
@@ -166,7 +168,8 @@ async function approach(page, session) {
     for(let i=0;i<1400;i++) {
       const x=sailQA.Weather.absX()+Math.sin(sailQA.Boat.heading)*sailQA.Anchorage.bow;
       const z=sailQA.Weather.absZ()+Math.cos(sailQA.Boat.heading)*sailQA.Anchorage.bow;
-      range=Math.hypot(sailQA.Globe.dx(x+275107.4),z-53682.6);
+      const water=sailQA.PineCampSite.landingWater;
+      range=Math.hypot(sailQA.Globe.dx(x-water.x),z-water.z);
       speed=Math.hypot(sailQA.Boat.u,sailQA.Boat.v);
       grounded ||= sailQA.Boat.ground>0;
       if(range<4 && speed<=.72 && sailQA.Boat.area<=.08) break;
@@ -177,6 +180,26 @@ async function approach(page, session) {
   });
   assert.ok(!leg.grounded && leg.range<4 && leg.speed<=.72 && leg.sailed-start.sailed>40,JSON.stringify({start,leg}));
   if (session) await pressControl(page,'#rig-toggle',session);
+  else {
+    // At the actual sandy berth, change only the direction and height of
+    // the swell. Advice and a real attempt must agree before the next step.
+    const original=await page.evaluate(()=>{
+      const {Waves,Islands,PineCampSite,Anchorage}=sailQA;
+      const water=PineCampSite.landingWater, island=Islands.landmarks.find(i=>i.kind==='pines');
+      const saved={windAng:Waves.windAng,Hs:Waves.Hs};
+      Waves.windAng=Math.atan2(island.x-water.x,island.z-water.z);
+      Waves.Hs=1.6;Anchorage.sync();
+      return saved;
+    });
+    const advice=await page.locator('#shore-approach').innerText();
+    assert.match(advice,/背风锚位/);
+    await pressControl(page,'#deck-tools-toggle');
+    await pressControl(page,'#anchor-drop');
+    assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
+    assert.ok(advice.includes(await page.locator('#toast').textContent()));
+    await page.evaluate(saved=>{Object.assign(sailQA.Waves,saved);sailQA.Anchorage.sync();},original);
+    assert.match(await page.locator('#shore-approach').innerText(),/抛锚，停稳后登岸/);
+  }
   await pressControl(page,'#deck-tools-toggle',session);
   await pressControl(page,'#anchor-drop',session);
   const anchor = await page.evaluate(()=>sailQA.Anchorage.point);
@@ -390,6 +413,54 @@ async function fillHearth(page,session) {
   assert.equal(await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents),audio);
 }
 
+async function nightAtHearth(page,session,mode) {
+  await page.evaluate(async()=>{
+    const {Weather,Ledger,Freight}=sailQA;
+    await Ledger.change(account=>{
+      account.freight.cargo={id:'camp-mail',owner:Freight.owner,kind:'mail',origin:'home',destination:'cape',
+        x:Weather.absX(),z:Weather.absZ(),elapsed:1,condition:1};
+    });
+    Weather.paused=true; Weather.hour=22.1; Weather.hourTgt=null;
+    sailQA.step(.05);
+  });
+  const read=()=>page.evaluate(()=>{
+    const {Weather,S,Freight,CampShore,CampLife,Anchorage}=sailQA;
+    return {hour:Weather.hour,weather:S.wt,sim:S.simT,cargo:Freight.current().elapsed,anchor:Anchorage.point,
+      seated:CampShore.seated,fire:CampLife.sample().fire.state,fuel:CampLife.sample().fire.fuel};
+  });
+  const night=await read();
+  assert.ok(night.seated && night.fire==='roaring' && night.cargo>0,JSON.stringify(night));
+  await capture(page,mode+'-rest-night');
+  // Wait for the native close event before opening the confirmation again.
+  for (const action of ['cancel','accept']) {
+    await pressControl(page,'#camp-rest',session);
+    const dialog=page.locator('#decision');
+    assert.match(await dialog.locator('#decision-message').textContent(),/在岸边的营地醒来，船仍停在锚位/);
+    const result=await dialog.evaluateHandle(d=>({closed:new Promise(resolve=>
+      d.addEventListener('close',()=>resolve(d.returnValue),{once:true}))}));
+    await dialog.locator('button[value="'+action+'"]').click();
+    assert.equal(await result.evaluate(r=>r.closed),action);
+    await result.dispose();
+    if (action==='cancel') assert.deepEqual(await read(),night);
+  }
+  const dawn=await read();
+  assert.ok(Math.abs(dawn.weather-night.weather-480)<1e-8);
+  assert.deepEqual(dawn,{...night,hour:6.1,weather:dawn.weather,fire:'out',fuel:0});
+  assert.equal(await page.evaluate(()=>history.state.loneSailAnchorage.fire.state),dawn.fire);
+  await page.waitForFunction(()=>sailQA.Ledger.state.navigation.position?.weatherTime===sailQA.S.wt);
+  const checkpoint=await page.evaluate(()=>{
+    const {navigation,freight}=sailQA.Ledger.state;
+    return {sim:navigation.position.waveTime,weather:navigation.position.weatherTime,cargo:freight.cargo.elapsed};
+  });
+  assert.deepEqual(checkpoint,{sim:dawn.sim,weather:dawn.weather,cargo:dawn.cargo});
+  assert.equal(await page.locator('#camp-rest').isVisible(),true);
+  assert.equal(await page.locator('#camp-rest').isDisabled(),true);
+  assert.match(await page.locator('#camp-fire-status').textContent(),/先点火/);
+  await capture(page,mode+'-rest-dawn');
+  console.log('Eight hours by the same fire:',JSON.stringify({night,dawn}));
+  await page.evaluate(()=>{sailQA.Weather.paused=false;});
+}
+
 async function ashore(page,session,anchor,mode) {
   await pressControl(page,'#shore-land',session);
   await page.waitForFunction(()=>sailQA.CampShore.active,null,{polling:100});
@@ -425,6 +496,8 @@ async function ashore(page,session,anchor,mode) {
   assert.equal(await page.evaluate(()=>campHeard.filter(cue=>/step/i.test(cue.name)).length),footsteps.length,
     'Stationary sailors make no footsteps');
   assert.equal(await page.evaluate(()=>sailQA.CampLife.inReach()),true);
+  assert.equal(await page.locator('#camp-rest').isVisible(),true);
+  assert.equal(await page.locator('#camp-rest').isDisabled(),true);
   await fireCycle(page,session);
   await cook(page,session);
   await fillHearth(page,session);
@@ -471,6 +544,10 @@ async function ashore(page,session,anchor,mode) {
   assert.ok(Math.abs(drying.after-drying.open*Math.exp(-12/180))<1e-10);
   assert.ok(drying.covered<drying.after && drying.roof>.99 && !drying.canFeed);
   assert.equal(drying.fireDelta,-256);
+  const standing=await locationOnSite(page);
+  await pressControl(page,'#shore-seat',session);
+  await pressControl(page,'#shore-seat',session);
+  assert.deepEqual(await locationOnSite(page),standing,'Standing restores a walkable spot outside the bench');
   await pressControl(page,'#shore-seat',session);
   assert.equal(await page.evaluate(()=>sailQA.CampShore.seated),true);
   await capture(page,mode+'-shelter-rain');
@@ -480,6 +557,7 @@ async function ashore(page,session,anchor,mode) {
   await page.locator('#weather-mode').selectOption({label:'晨间薄雾'});
   await tick(page,28);
   for(let i=0;i<22 && await page.evaluate(()=>sailQA.Anchorage.exposed(sailQA.Anchorage.point));i++) await tick(page,8);
+  await nightAtHearth(page,session,mode);
   return {landing,flame,roof:inside.listener.roof,rain:inside.seaRain};
 }
 
@@ -519,6 +597,9 @@ async function repeatedVisits(page) {
     const ground=await page.evaluate(()=>({time:sailQA.S.simT,wet:sailQA.CampLife.lastGround.open,
       departed:sailQA.CampLife.lastGround.time,visit:sailQA.CampLife.visit,rain:sailQA.Weather.cur.rain}));
     await pressControl(page,'#shore-land');
+    const hearth=(await fireState(page)).fire;
+    if (n===0) assert.deepEqual([hearth.state,hearth.fuel],['out',0]);
+    else assert.ok(hearth.state==='small' && hearth.fuel>0 && hearth.fuel<.12,JSON.stringify(hearth));
     const entered=await page.evaluate(()=>({visit:sailQA.CampLife.sample().visit,wet:sailQA.CampLife.sample().weather.wetOpen}));
     const expected=ground.rain+(ground.wet-ground.rain)*Math.exp(-(ground.time-ground.departed)/(ground.rain>ground.wet?25:180));
     assert.equal(entered.visit,ground.visit+1);
@@ -529,7 +610,7 @@ async function repeatedVisits(page) {
       await waitForProps(page);
       const axes=await walkingAxes(page,null);
       await walkTo(page,null,axes,1.3,-.8);
-      await pressControl(page,'#camp-ignite');
+      if (n===0) await pressControl(page,'#camp-ignite');
       await tick(page,2);
       const active=await page.evaluate(()=>{
         const before=sailQA.CampFirePass.stats.draws;
@@ -603,7 +684,13 @@ async function run(browser,site,mobile) {
       await waitForProps(page,'fallback');
       assert.ok(await page.evaluate(()=>sailQA.harbourRenderer.camp.group.children.length>0));
       await capture(page,'desktop-missing-asset');
+      const burning=(await fireState(page)).fire;
       await restoreAtAnchor(page);
+      await pressControl(page,'#shore-land');
+      const resumed=(await fireState(page)).fire;
+      assert.equal(resumed.state,'small');
+      assert.ok(Math.abs(resumed.fuel-burning.fuel)<.001,'Reload must retain the burning logs');
+      await pressControl(page,'#shore-return');
     }
     const restored=await page.evaluate(()=>({ship:sailQA.Boat.ship.id,anchor:sailQA.Anchorage.point}));
     assert.equal(restored.ship,leg.start.ship);
@@ -615,7 +702,8 @@ async function run(browser,site,mobile) {
       assert.equal(await page.locator('#rig-toggle').getAttribute('aria-expanded'),'true');
       assert.ok(await page.locator('#rig-controls').isVisible());
     }
-    await hold(page,session,'w',1.8);
+    // At dawn the wind has shifted. Hoist the full sail before steering.
+    await hold(page,session,'w',3.2);
     await hold(page,session,'a',1);
     const sailing=await page.evaluate(()=>({area:sailQA.Boat.area,u:sailQA.Boat.u,rudder:sailQA.Boat.rudder,halted:sailQA.runtimeHalted}));
     assert.ok(sailing.area>.2 && sailing.u>.05 && sailing.rudder>.15 && !sailing.halted,JSON.stringify(sailing));

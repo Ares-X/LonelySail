@@ -8,11 +8,11 @@ const {select, sharedWitnesses} = require('../.github/ci/select-gameplay.cjs');
 // gameplay, unlike changing the rest of package.json or the lockfile.
 function packageCheck(json) {
   const value = JSON.parse(json);
-  if (typeof value.scripts?.check !== 'string') return null;
-  const steps = value.scripts.check.split(' && ');
+  if (typeof value.scripts?.['check:steps'] !== 'string') return null;
+  const steps = value.scripts['check:steps'].split(' && ');
   const command = steps.pop();
   if (!/^node --test(?: [\w./-]+)+$/.test(command)) return null;
-  value.scripts.check = steps.join(' && ');
+  value.scripts['check:steps'] = steps.join(' && ');
   return {value, tests:command.slice('node --test '.length).split(' ')};
 }
 
@@ -31,7 +31,7 @@ function changedCheckPaths(files, before, after) {
   return files.map(file => file === 'package.json' ? 'tools/website-check.cjs' : file);
 }
 
-function pickSmokes(files) {
+function pickSmokes(files, matches = () => true) {
   const fullMatrix = select([], 'main').length;
   const picks = new Map();
   const edited = [];
@@ -80,7 +80,7 @@ function pickSmokes(files) {
     }
     fixed.push(...witnesses.values());
   }
-  return plan([...fixed, ...rank(picks)]);
+  return plan([...fixed, ...rank(picks)].filter(({name}) => matches(name + '-smoke.cjs')));
 }
 
 function rank(picks) {

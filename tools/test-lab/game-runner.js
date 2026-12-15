@@ -1,5 +1,5 @@
 // Injected at the top of <head> of the QA game the hub serves at /game (never in a release build). The hub
-// prepends seedGame, installFrameCapture, startFrameCapture and finishFrameCapture from performance-scenes.cjs,
+// prepends the shared scene and capture functions from performance-scenes.cjs,
 // so a phone measures exactly what performance-baseline.cjs measures on this Mac. One page load is one pass.
 (() => {
   const q = new URLSearchParams(location.search), run = q.get('lab'), pass = +q.get('pass'), seconds = +q.get('seconds'), warmup = 3;
@@ -8,6 +8,12 @@
   sessionStorage.clear();
   sessionStorage.setItem('lab-started', '1');
   seedGame(+q.get('seed'));
+  // labcold: compile every WebGL2 shader as if the browser had never seen it. ANGLE and Chrome key their shader caches on
+  // the source, so a comment unique to this pass misses them all; the profile's cache directories stay as they are (#611).
+  if (q.has('labcold')) {
+    const {shaderSource} = WebGL2RenderingContext.prototype, nonce = `${run}-${pass}-${crypto.randomUUID()}`;
+    WebGL2RenderingContext.prototype.shaderSource = function(shader, source) { return shaderSource.call(this, shader, `${source}\n// labcold ${nonce}\n`); };
+  }
   // labshaders: time each WebGL2 program from linkProgram to the first completed status query, without changing the game.
   const shaders = q.has('labshaders') ? [] : null;
   if (shaders) {
@@ -75,7 +81,36 @@
   const tick = () => { window.labTick = {at:Date.now(), simT:window.sailQA?.S?.simT ?? null}; requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
   const root = document.documentElement, sleep = ms => new Promise(r => setTimeout(r, ms));
-  const send = body => fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, losses, stalls, shaders:shaderReport(), ...body})});
+  // labframes: 640-pixel JPEGs of the canvas during a lean start (src/render/startup.js): a second after the scene shows, the last
+  // before the full programs dissolve in, and every 100 ms of the dissolve and a second after. The WebGL2 context keeps
+  // its drawing buffer for them (in these passes only). The hub saves them beside result.json.
+  const frames = q.has('labframes') ? [] : null;
+  if (frames) {
+    const {getContext} = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.getContext = function(type, attributes) {
+      return getContext.call(this, type, type === 'webgl2' ? {...attributes, preserveDrawingBuffer:true} : attributes);
+    };
+    const shot = document.createElement('canvas'), started = performance.now();
+    const grab = label => {
+      const canvas = document.getElementById('c');
+      shot.width = 640; shot.height = Math.round(640 * canvas.height / canvas.width);
+      shot.getContext('2d').drawImage(canvas, 0, 0, shot.width, shot.height);
+      frames.push({label, atMs:Math.round(performance.now() - started), jpeg:shot.toDataURL('image/jpeg', 0.82)});
+    };
+    let last = 0, dissolving = null;
+    const watch = () => {
+      const now = performance.now();
+      if (root.hasAttribute('data-scene-presented') && frames.length < 60) {
+        if (!frames.length) { if (!last) last = now; else if (now - last > 1000) { grab('lean'); last = now; } }
+        else if (!root.dataset.dissolveMs) {
+          if (now - last > 4000) { if (frames.at(-1).label === 'waiting') frames.pop(); grab('waiting'); last = now; }
+        } else if ((dissolving ??= now) && now - dissolving < 3000 && now - last > 100) { grab('dissolve'); last = now; }
+      }
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  }
+  const send = body => fetch('/lab/report', {method:'POST', body:JSON.stringify({run, pass, losses, stalls, shaders:shaderReport(), frames, ...body})});
 
   // Read the GPU name twice: the WebGPU adapter (often terse, empty on Safari) and WebGL's unmasked renderer.
   function webglRenderer() {
@@ -105,6 +140,7 @@
       }
     }
     if (!window.sailQA?.rendererReady) return send({status:'blocked', step:'boot', error:'served game has no QA probes', environment:environment(), errors});
+    if (q.has('labQuality')) applyFixedQuality({quality:+q.get('labQuality'), renderScale:q.has('labResolution') ? 1 : undefined});
     watchStalls();
     if (action === 'night') { sailQA.Weather.hour = 23; sailQA.Weather.hourTgt = null; }
     const scene = sailQA.RT;
@@ -112,9 +148,13 @@
     await sleep(warmup * 1000);
     startFrameCapture({gpuPasses:false});
     await sleep(seconds * 1000);
-    const capture = finishFrameCapture();
+    const capture = finishFrameCapture(), canvas = document.getElementById('c');
+    const profile = Object.keys(sailQA.renderProfiles).find(name => sailQA.renderProfiles[name] === scene.profile);
+    // When a lean start's full programs began to dissolve in (src/render/startup.js), if before the measurement ended.
+    boot.dissolveMs = +root.dataset.dissolveMs || null;
     await send({status:'measured', environment:environment(), graphics:graphics(), boot, errors,
-      render:{canvas:[scene.w, scene.h], quality:sailQA.RenderResolution.automatic ? 'auto:' + sailQA.RenderResolution.level : 'manual:' + scene.quality},
+      render:{canvas:[canvas.width, canvas.height], targets:[scene.w, scene.h], profile,
+        quality:sailQA.RenderResolution.automatic ? 'auto:' + sailQA.RenderResolution.level : 'manual:' + scene.quality},
       capture});
   }
   main().catch(error => send({status:'fail', step:'runner', error:String(error?.stack || error), errors}))

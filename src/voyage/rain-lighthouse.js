@@ -1,8 +1,9 @@
 // #322: rules for an isolated practice using the real chart and hull.
 export function chooseRainStart(cape, clearLeg) {
-  // 480 m is a candidate distance, not a timed objective. Test the real
-  // seabed and harbour clearance before selecting a starting position.
-  for (const distance of [480,360]) {
+  // Start outside the bay mouth, south-west of the cape, and follow its light
+  // in (#732). 900 m is a candidate distance, not a timed objective. Test the
+  // real seabed and harbour clearance before selecting a starting position.
+  for (const distance of [900,600]) {
     for (const angle of [-Math.PI/4,-Math.PI/2,0,Math.PI/4,Math.PI/2,-3*Math.PI/4,3*Math.PI/4,Math.PI]) {
       const dx=Math.cos(angle), dz=Math.sin(angle);
       const x=cape.x+distance*dx, z=cape.z+distance*dz;
@@ -34,10 +35,10 @@ export function rainCue({range,inPort,speed,area,roll,heading,windSeaAngle,dange
 export const rainWords=Object.freeze({
   arrived:'已抵达灯岬。',
   danger:'留意巨浪，收帆迎浪。',
-  slow:'靠近港湾了。按 S 或降帆控制减速，留意浅水和礁石。',
+  slow:'靠近港湾了。按 S 或通过「帆装」降帆减速，留意浅水和礁石。',
   berth:'慢慢驶进灯岬港的航标范围，收帆稳住船。',
   beam:'船身横摇明显。转舵，让船头斜迎来浪，避免持续横受风浪。',
-  reef:'横摇较大，按 S 或降帆控制收帆。',
+  reef:'船身摇晃剧烈。按 S 或通过「帆装」收一点帆。',
   raise:'船速较慢。适当升帆，调整航向借风，不要硬顶逆风。',
   light:'看远处的灯塔与罗盘金标。A/D 或触屏舵柄掌舵，W/S 或帆装控制升降帆。'
 });

@@ -56,7 +56,7 @@ function render(omit, timer) {
   return presented;
 }
 
-function startVoyageRenderer(modelsReady) {
+function startVoyageRenderer(modelsReady, templeView) {
   let placed=0;
   bootWork('port',0,2);
   const port=[modelsReady, coastMaterials.prepared].map(ready=>ready.then(()=>bootWork('port',++placed,2)));
@@ -82,7 +82,7 @@ function startVoyageRenderer(modelsReady) {
       rendererReady=true;
       requestAnimationFrame(frame);
     }
-  });
+  }, templeView);
 }
 
 export { harbourRenderer, render, rendererInfo, rendererReady, startVoyageRenderer };

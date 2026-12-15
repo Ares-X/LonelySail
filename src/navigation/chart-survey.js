@@ -1,7 +1,6 @@
-import { surveyBytes, surveyCellSize, surveyColumns, surveyRecord, surveyRows } from '../storage/account-records.js';
+import { surveyBytes, surveyColumns, surveyRecord, surveyRows } from '../storage/account-records.js';
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
 import { byId, toast } from '../ui/dom.js';
-import { clamp } from '../core/math.js';
 import { Weather } from '../world/weather.js';
 import { Islands, islandSightRange } from '../world/coastlines.js';
 import { Chart } from './chart.js';
@@ -61,12 +60,6 @@ const ChartSurvey={
     };
     addEventListener('ledgerchange',()=>this.load());
     if (Ledger.loaded) this.load();
-  },
-  column(x) {
-    return Math.floor((Globe.dx(DEPARTURE.x-x)+Globe.width/2)/surveyCellSize);
-  },
-  row(z) {
-    return clamp(Math.floor((DEPARTURE.z+Globe.pole-z)/surveyCellSize),0,surveyRows-1);
   },
   has(id) { return !!(this.cells[id>>3] & (1<<(id&7))); },
   knows(place) { return !this.enabled || !!this.places[place.id] || place===Chart.target; },

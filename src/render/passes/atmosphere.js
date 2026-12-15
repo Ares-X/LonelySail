@@ -2,7 +2,8 @@ import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPointInstances, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
-import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
+import { SHOWER_STRIPS } from '../../shaders/sky.js';
+import { coastalSurvey } from '../../world/coastlines.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { NightMeteors } from '../../world/night-meteors.js';
@@ -14,7 +15,7 @@ import { Whales } from '../../wildlife/whales.js';
 import { PR } from '../programs.js';
 import {
   cloudNoise, pineShadowFBO, pineShadowTex, reflectionFBO, reflectionTex,
-  showerCapture, showerFBO
+  shadowTex, showerCapture, showerFBO, showerLight
 } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { Storm } from '../../world/trail-and-storm.js';
@@ -40,12 +41,13 @@ function updateShowerAtlas(){
   cache.presentedAt=S.t;
   // Natural motion is a few metres between strips. A new voyage, a jump in
   // the clock, or a changed eye position rebuilds all bearings immediately.
-  const width=SHOWER_WIDTH/SHOWER_STRIPS;
-  if(refresh || age>=.045){
+  const budget=RT.profile.shower;
+  if(refresh || age>=budget.interval){
+    const width=showerLight.width/SHOWER_STRIPS;
     const strip=cache.strip, layer=refresh?0:1-cache.layer[strip];
     // A strip redraws alone into its layer; a refresh redraws the whole layer.
-    const P=PR.shower; common(P);
-    beginPass(showerFBO[layer],{label:'shower atlas',scissor:refresh?undefined:[strip*width,0,width,SHOWER_HEIGHT]}); drawFullscreen(P); endPass();
+    const P=PR.shower; common(P); setU(P,'uMarchSteps',budget.steps);
+    beginPass(showerFBO[layer],{label:'shower atlas',scissor:refresh?undefined:[strip*width,0,width,showerLight.height]}); drawFullscreen(P); endPass();
     if(refresh){
       skyCapture.time=-Infinity;
       cache.layer.fill(0);
@@ -57,7 +59,7 @@ function updateShowerAtlas(){
     Object.assign(cache,{time:S.t,x,z,y:Cam.pos[1],sun:Sky.sunDir.slice(),strip:refresh?0:(strip+1)%SHOWER_STRIPS,ready:true});
   }
   // The fade finishes before the strip's shortest possible refresh cycle
-  // (.045 s × 16). Presentation reads the two captures directly.
+  // (at least .045 s × 16). Presentation reads the two captures directly.
   for(let strip=0;strip<SHOWER_STRIPS;strip++){
     const progress=smooth(0,.32,S.t-cache.changed[strip]);
     cache.blend[strip]=cache.layer[strip]?progress:1-progress;
@@ -108,7 +110,7 @@ function drawVoyageSky() {
   drawFullscreen(setViewSky(2), State.skySharp);
 }
 
-function drawSpindrift(W, timer) {
+function drawSpindrift(W, timer, shore) {
   const dryWind=smooth(7.8,14.3,W.wind);
   const stormWind=smooth(6.8,11.25,W.wind)*Math.max(smooth(.16,.61,W.rain),smooth(.36,.75,W.storm),smooth(.33,.65,W.fogA));
   const saltation=Math.max(.035*smooth(6.3,8.8,W.wind)+.965*dryWind*dryWind,stormWind);
@@ -116,6 +118,12 @@ function drawSpindrift(W, timer) {
   if (strength < .008) return;
   timer?.begin('spindrift');
   const P = PR.spindrift;
+  // Use the resident island survey. This pass never requests new coast tiles.
+  const island=shore && shore.island;
+  const bed=island && coastalSurvey(island);
+  const tile=bed && bed.active;
+  bindTexture(P,'uPortBed',tile ? tile.texture : reflectionTex);
+  setU(P,'uPortSurvey',tile ? [Globe.dx(island.x-Waves.originX),island.z-Waves.originZ,tile.uv,-bed.floor/bed.range] : [0,0,0,0]);
   Waves.bind(P);
   setU(P,'uVP',Cam.vp); setU(P,'uCamPos',Cam.pos);
   // Keep sub-metre release positions precise even far from the departure port.
@@ -149,8 +157,14 @@ function seaMistWeather(W) {
 
 // Call after the scene pass has ended and resolved. Draws the pine island's sunlight (when the sun moved), the
 // low-resolution mist, and its depth-aware composite onto the scene colour.
-function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, timer) {
+// The light a lamp's surroundings scatter per metre while the lamps burn: fog droplets, from where they are thick
+// enough for a glow to show.
+const lampFog = W => S.lanternOn*W.mist*smooth(.001,.002,W.mist);
+
+// lanternVP: the lantern's view of the vessel (drawLanternShadow), when lampFog is above zero.
+function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, lanternPos, lanternVP, timer) {
   timer?.begin('seaMist');
+  const droplets=lampFog(W), lantern=[...lanternPos,droplets];
   // A turn only moves the eye. Update the island's projected skyline when
   // the sun has moved by about one metre at the far edge of its shadow.
   if(Sky.pineDawn>.001 && dot3(Sky.sunDir,pineShadowSun)<.999994){
@@ -182,13 +196,24 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, timer) {
   setU(P,'uShade',add3(scale3(fog,.28),scale3(amb,.27)));
   setU(P,'uLit',add3(scale3(fog,.91),scale3(amb,1.05)));
   setU(P,'uStrike',Storm.light);
+  setU(P,'uLantern',lantern);
+  const beacon=nearestBeacon(Cam.pos);
+  setU(P,'uBeacon',beacon ? [beacon[0],beacon[1],beacon[2],droplets] : [0,0,0,0]);
   beginPass(RT.mistFBO,{label:'sea mist'}); drawFullscreen(P); endPass();
   P=PR.mistUp; bindTexture(P,'uDepth',RT.sceneDepth); setU(P,'uProjZ',clip); bindTexture(P,'uMistImage',RT.mistTex);
-  beginPass(RT.mistComposite,{label:'sea mist composite'}); drawFullscreen(P,State.blended); endPass();
+  beginPass(RT.mistComposite,{label:'sea mist composite'}); drawFullscreen(P,State.blended);
+  if(droplets>0){
+    P=PR.lanternFog; bindTexture(P,'uDepth',RT.sceneDepth); bindTexture(P,'uBoatShadow',shadowTex); bindTexture(P,'uNoise',cloudNoise);
+    setU(P,'uProjZ',clip); setU(P,'uInvRotationVP',Cam.invVProt); setU(P,'uEye',Cam.pos); setU(P,'uForward',Cam.dir);
+    setU(P,'uLantern',lantern); setU(P,'uLanternVP',lanternVP);
+    setU(P,'uDrift',[(Waves.originX%147456-S.windTravel[0])*.25,S.t*.03,(Waves.originZ%147456-S.windTravel[1])*.25]);
+    drawFullscreen(P,State.additive);
+  }
+  endPass();
   timer?.end();
 }
 
-function drawRainAndSpray(W, omit, lanternPos) {
+function drawRainAndSpray(W, omit, lanternPos, shore) {
   if (W.rain > .001 || W.snow > .001) {
     const P=PR.rain;setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
     const camp=CampLife.sample(),sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
@@ -198,7 +223,7 @@ function drawRainAndSpray(W, omit, lanternPos) {
       setU(P,'uCampOrigin',[camp.firePoint[0],camp.firePoint[2]]);setU(P,'uCampAxes',camp.roofAxes);
       setU(P,'uCampHeights',camp.roofHeights);setU(P,'uCampBounds',[r.uMin,r.uMax,r.vMin,r.vMax]);
     } else if(sheltered) setU(P,'uShelterFromWorld',Boat.inv);
-    setU(P,'uT',S.simT%256);
+    setU(P,'uT',(Cam.shoreTime??S.simT)%256);
     setU(P,'uViewport',[RT.w,RT.h]);setU(P,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov));
     setU(P,'uTravel',[(S.windTravel[0]%4096)*4,(S.windTravel[1]%4096)*4]);
     setU(P,'uWindV',[Boat.tw[0]*.56,Boat.tw[1]*.56]);
@@ -211,7 +236,7 @@ function drawRainAndSpray(W, omit, lanternPos) {
     setU(P,'uLantern',[...lanternPos,S.lanternOn]);
     const beacon=nearestBeacon(Cam.pos), turn=beamHeading();
     setU(P,'uBeacon',beacon ?? [0,0,0,0]); setU(P,'uBeaconTurn',[Math.sin(turn),Math.cos(turn)]);
-    if (W.rain > .001) {
+    if (!shore && W.rain > .001) {
       const count=13200*Math.pow(W.rain,.82)*RT.profile.rain;
       setU(P,'uSnow',0); setU(P,'uRain',W.rain); setU(P,'uCount',count);
       draw(P,stripQuad,State.blended,0,4,576+Math.ceil(count));
@@ -277,6 +302,6 @@ function drawLightning(vp, eye, width, height, mirrored) {
 }
 
 export {
-  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, seaMistWeather, skyCapture,
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, lampFog, seaMistWeather, skyCapture,
   updateShowerAtlas, updateSkyReflection
 };

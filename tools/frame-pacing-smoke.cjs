@@ -205,11 +205,16 @@ async function stalledSounding(page) {
       depths.push(sailQA.FishingLead.depth);
     }
     return {depths,seconds:sailQA.S.simT-before,reading:sailQA.byId('fish-reading').textContent,message:sailQA.byId('fish-message').textContent,
-      stage:sailQA.FishingLead.stage,marks:sailQA.FishingLead.marks.length,halted:sailQA.runtimeHalted};
+      sample:sailQA.FishingLead.sample,stage:sailQA.FishingLead.stage,marks:sailQA.FishingLead.marks.length,halted:sailQA.runtimeHalted};
   });
   assert.ok(result.depths.at(-1)>0 && result.depths.some((depth,i)=>depth>0 && depth>result.depths[i-1]),JSON.stringify(result));
   assert.ok(result.seconds>0 && result.seconds<=3.500001 && result.marks<=1,JSON.stringify(result));
-  assert.match(result.reading,/放线 [1-9]\d*\.\d 米/);
+  // In this oblique cast the deployed line exceeds the depth. During retrieval the HUD keeps the measured span (#853).
+  const reading=/^探深 ([1-9]\d*\.\d) 米 · 线长约 ([1-9]\d*\.\d) 米$/.exec(result.reading);
+  assert.ok(reading,JSON.stringify(result));
+  assert.equal(reading[1],result.depths.at(-1).toFixed(1));
+  assert.ok(Number(reading[2])>Number(reading[1]),result.reading);
+  if(result.stage==='read' || result.stage==='haul') assert.equal(reading[2],result.sample.span.toFixed(1));
   assert.match(result.message,/帧率过低，动作暂时放慢/);
   assert.equal(result.halted,false);
   console.log('sounding with 5.5 s frames:',result.depths.map(d=>d.toFixed(2)).join(' → '),'m');

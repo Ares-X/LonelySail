@@ -49,6 +49,8 @@ const berth = page => page.evaluate(() => {
     const page = await browser.newPage({viewport: {width: 1000, height: 660}}), errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await enter(page);
+    // The test script answers events only for a captain who opted in; other smokes share the build.
+    await page.evaluate(() => sailQA.Ledger.change(draft => { draft.story.facts.test_fixture = {at: Date.now(), from: ['qa:story-pipeline']}; }));
     const buoy = await page.evaluate(() => sailQA.storyPlaces.find(place => place.id === 'test_buoy'));
     const coins = await page.evaluate(() => sailQA.Ledger.state.coins);
     const home = await berth(page);
@@ -121,7 +123,7 @@ const berth = page => page.evaluate(() => {
     assert.deepEqual(await staging(), before, 'skipping hands everything back too');
 
     const learned = await story(page);
-    assert.deepEqual(Object.keys(learned.facts).sort(), ['test_buoy_seen', 'test_camped', 'test_fish_caught', 'test_mail_swapped',
+    assert.deepEqual(Object.keys(learned.facts).sort(), ['test_buoy_seen', 'test_camped', 'test_fish_caught', 'test_fixture', 'test_mail_swapped',
       'test_market_seen', 'test_moored', 'test_refitted', 'test_salvaged', 'test_talked']);
     assert.deepEqual(learned.facts.test_moored.from, ['ink:test_moor']);
     assert.deepEqual(Object.keys(learned.claims.test_port_rumour), ['ink:test_moor']);

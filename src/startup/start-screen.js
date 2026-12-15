@@ -3,7 +3,9 @@
 import { byId, confirmAction, toast } from '../ui/dom.js';
 import { voyageSlot, writeSession } from '../storage/keys.js';
 import { hasSave, markHardcoreDeath } from '../storage/slots.js';
+import { Ledger } from '../storage/ledger.js';
 import { SaveArchive } from '../storage/save-archive.js';
+import { saveMessage } from '../storage/save-messages.js';
 import { underway } from '../voyage/state.js';
 import { departureRecoveryKey } from './cover-state.js';
 
@@ -23,11 +25,18 @@ function sailAt(url) {
 const label=(button,text)=>{button.firstChild.textContent=text+' ';};
 
 async function startNewGame() {
-  if (!await confirmAction('开始新游戏','现在的剧情存档会先备份一份，可在航海手册的“存档”里找回；更早的备份会被它替换。','备份并开始')) return;
-  const url=slotURL('story');
+  const damaged=Ledger.damagedAccount;
+  if (damaged) {
+    const reason=saveMessage(Ledger.incompatibleAccount?'version':'unreadable');
+    if (!await confirmAction(reason,saveMessage('restart'),saveMessage('start'))) return;
+  } else if (!await confirmAction('开始新游戏','现在的剧情存档会先备份一份，可在航海手册的“存档”里找回；更早的备份会被它替换。','备份并开始')) return;
+  const url=slotURL(voyageSlot);
   writeSession(departureRecoveryKey,url);
   if (url!==location.href) history.replaceState(history.state,'',url);
-  try { await SaveArchive.startOver(); }
+  try {
+    if (damaged) await SaveArchive.restartUnreadable();
+    else await SaveArchive.startOver();
+  }
   catch (error) { writeSession(departureRecoveryKey,''); toast('没有开始新游戏 · '+error.message); }
 }
 
@@ -40,6 +49,13 @@ async function startHardcore(alive) {
 }
 
 export async function openStartScreen() {
+  if (voyageSlot!=='preview') Ledger.ready.catch(()=>{
+    // Storage denial and a blocked database are not invalid saves.
+    if (!Ledger.damagedAccount) return;
+    if (voyageSlot!=='story' || underway) return startNewGame();
+    byId('launch').hidden=true;
+    byId('new-game').querySelector('small').textContent=saveMessage(Ledger.incompatibleAccount?'version':'unreadable');
+  });
   if (voyageSlot!=='story') {
     if (voyageSlot!=='preview') {
       const back=byId('practice-return');

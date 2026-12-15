@@ -4,8 +4,9 @@ import { fishingBaits } from '../fishing/species.js';
 import { contractBooks } from '../harbour/contract-books.js';
 import { storyRecord } from '../story/facts.js';
 import { archaeologyRoutes, fishRecord, homeBayOrnaments, surveyBytes, surveyRecord, voyageLogRecord } from './account-records.js';
+import { SaveVersionError } from './save-messages.js';
 
-const classicHullIds=['sloop','corsair','junk','catamaran','black-pearl'];
+const chartLayout=1;
 const knownShip=id=>FLEET_SPECS.some(ship=>ship.id===id);
 
 function validateDiscoveries(discoveries) {
@@ -39,12 +40,11 @@ function validateSurvey({cells,places}) {
     throw Error('海图发现记录无效。');
 }
 
-// The on-disk account, its legacy migrations and its related photo records.
-// Runs without a page: the caller supplies the pre-account ship preference.
+// The account shape written by every current voyage slot.
 export const AccountSchema = {
   fresh() {
     const account={revision:0, coins:120,
-      navigation:{epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[], wrecks:[]},
+      navigation:{chartLayout, epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[], wrecks:[]},
       fleet:{active:'sloop', owned:{sloop:true}, salvage:{}},
       freight:{cargo:null, completed:0, lensInstalled:false, voyages:{}, tradeSeason:{index:0,small:0,large:0}},
       salvage:{landed:0,aboard:false,tipped:false,returned:{},last:''},
@@ -62,41 +62,27 @@ export const AccountSchema = {
       if (voyage?.owner) voyage.owner=archiveId;
     }
   },
-  readAccount(saved,legacyShip=null) {
+  readAccount(saved,{archive=false}={}) {
+    if (saved===undefined) return this.fresh();
     const record=value=>value!==null && typeof value==='object' && Object.getPrototypeOf(value)===Object.prototype;
-    if (saved!==undefined && !record(saved)) throw Error('港务账本不是存档格式。');
-    if (saved?.fleet===undefined) {
-      if (!saved && !classicHullIds.includes(legacyShip)) return this.fresh();
-      if (saved?.navigation!==undefined) throw Error('航程缺少船队记录。');
-      saved ??= this.fresh();
-      // A voyage checkpoint records the actual hull, including ships chosen by
-      // an authored scene. The old ship preference only tracked manual changes.
-      const watches=[saved.offshoreMail?.active,saved.fogVoyage?.active].filter(watch=>classicHullIds.includes(watch?.boat?.ship));
-      const underway=watches.filter(watch=>!watch.rest);
-      const ships=(underway.length?underway:watches).map(watch=>watch.boat.ship);
-      const selected=ships.find(id=>id===legacyShip) ?? ships[0] ?? (classicHullIds.includes(legacyShip)?legacyShip:'junk');
-      saved.fleet={active:selected,
-        owned:Object.fromEntries(classicHullIds.map(id=>[id,true]))};
-    }
-    if (!record(saved.fleet) || !record(saved.fleet.owned) || typeof saved.fleet.active!=='string')
-      throw Error('船队记录无效。');
+    if (!record(saved)) throw Error('港务账本不是存档格式。');
+    if (saved.navigation?.chartLayout!==chartLayout) throw new SaveVersionError();
     if (!Number.isSafeInteger(saved.coins) || saved.coins<0) throw Error('银币余额无效。');
-    saved.revision ??= 0;
     if (!Number.isSafeInteger(saved.revision) || saved.revision<0) throw Error('账本修订号无效。');
 
     const {coins,revision,...sections}=this.fresh();
-    sections.finance.turn=saved.freight?.completed ?? 0;
     for (const [key,defaults] of Object.entries(sections)) {
-      const section=saved[key] ??= defaults;
+      const section=saved[key];
       if (!record(section)) throw Error('账本分节格式无效：'+key);
       for (const [field,initial] of Object.entries(defaults)) {
-        if (section[field]===undefined) section[field]=initial;
-        if ((Array.isArray(initial) && !Array.isArray(section[field])) || (record(initial) && !record(section[field])))
+        if (!Object.hasOwn(section,field) ||
+            (Array.isArray(initial) && !Array.isArray(section[field])) || (record(initial) && !record(section[field])))
           throw Error('账本字段格式无效：'+key+'.'+field);
       }
     }
     for (const [id,fit] of Object.entries(saved.shipyard)) {
       if (!record(fit)) throw Error('船坞记录无效：'+id);
+      if (fit.leakSealed!==undefined && typeof fit.leakSealed!=='boolean') throw Error('船体堵漏记录无效。');
       if (fit.sternLanternCover!==false || (id!=='sloop' && id!=='junk')) delete fit.sternLanternCover;
       if (Object.hasOwn(fit,'name')) {
         const name=shipRecord.cleanName(fit.name);
@@ -108,6 +94,8 @@ export const AccountSchema = {
           !Number.isSafeInteger(fit.policy.total) || fit.policy.total<fit.policy.remaining))
         throw Error('船险保单无效：'+id);
     }
+    if (!archive && saved.journal.photos.some(photo=>!record(photo) || Object.hasOwn(photo,'image')))
+      throw Error('航海图册记录无效。');
     validateDiscoveries(saved.journal.discoveries);
     validateArchaeology(saved.archaeology);
     voyageLogRecord.validate(saved.logbook);
@@ -148,11 +136,12 @@ export const AccountSchema = {
         !Number.isFinite(nav.casualty.weatherTime))) throw Error('海难记录无效。');
     for (const book of contractBooks) book.validate?.(saved[book.section]);
     const bait=saved.fishMarket.bait;
-    for (const [id,amount] of Object.entries(sections.fishMarket.bait)) {
-      if (bait[id]===undefined) bait[id]=amount;
+    for (const id of Object.keys(sections.fishMarket.bait)) {
       if (!Number.isSafeInteger(bait[id]) || bait[id]<0) throw Error('饵料库存无效：'+id);
     }
-    for (const [id,lot] of Object.entries(saved.fishMarket.hold)) lot.kg=fishRecord.lotKg(id,lot);
+    for (const [id,lot] of Object.entries(saved.fishMarket.hold)) {
+      if (!record(lot) || !Number.isFinite(lot.kg) || lot.kg<0) throw Error('鱼舱重量记录无效：'+id);
+    }
     validateHomeBay(saved.homeBay);
     validateSurvey(saved.exploration);
     storyRecord.validate(saved.story);

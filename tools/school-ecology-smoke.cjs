@@ -53,12 +53,17 @@ async function main() {
       return sailQA.Fishing.shoals.map(s=>({id:s.schoolId,fish:s.species.id,x:s.anchorX,z:s.anchorZ}));
     });
     assert.ok(before.length>=2);
-    const after=await page.evaluate(()=>{
-      sailQA.Weather.hour=12.1;
-      sailQA.Fishing.findSchool();
-      return sailQA.Fishing.shoals.map(s=>({id:s.schoolId,fish:s.species.id,x:s.anchorX,z:s.anchorZ}));
+    const {after, site}=await page.evaluate(()=>{
+      const {Boat, Fishing, FishingStation, Waves, Weather}=sailQA;
+      Weather.hour=12.1;
+      Fishing.findSchool();
+      return {
+        after:Fishing.shoals.map(s=>({id:s.schoolId,fish:s.species.id,x:s.anchorX,z:s.anchorZ})),
+        site:{x:Boat.x,z:Boat.z,heading:Boat.heading,model:[...Boat.model],inv:[...Boat.inv],
+          originX:Waves.originX,originZ:Waves.originZ,grip:FishingStation.grip,bearing:FishingStation.bearing}
+      };
     });
-    assert.deepEqual(after,before,'same feeding window across a tide boundary');
+    assert.deepEqual(after,before,'same daytime feeding window across noon');
     await page.evaluate(()=>{
       const s=sailQA.Fishing.shoals[0], origin=sailQA.FishingStation.origin;
       const dx=s.x-origin.x,dz=s.z-origin.z;
@@ -79,21 +84,39 @@ async function main() {
     if (process.env.ECOLOGY_CAPTURES) await page.screenshot({path:path.join(process.env.ECOLOGY_CAPTURES,'cast.png')});
 
     await page.locator('#fish-open').click();
-    const startingX=await page.evaluate(()=>sailQA.Waves.originX);
-    await page.evaluate(()=>{ sailQA.Waves.originX+=480; sailQA.Islands.update(0); });
+    const awayX=await page.evaluate(()=>{
+      const {Waves, Islands}=sailQA;
+      Waves.originX+=480; Islands.update(0);
+      return Waves.originX;
+    });
+    assert.equal(awayX,site.originX+480);
     await page.locator('#fish-open').click();
     assert.ok(await page.evaluate(id=>!sailQA.Fishing.shoals.some(s=>s.schoolId===id),cast.id));
     await page.locator('#fish-open').click();
-    await page.evaluate(x=>{
-      // A full lap uses a different absolute image of the same patch of ocean.
-      sailQA.Waves.originX=x+sailQA.Globe.width; sailQA.Islands.update(0);
-      sailQA.Weather.hour=12.1;
-    },startingX);
+    await page.evaluate(saved=>{
+      const {Boat, Waves, Islands, Globe, Weather}=sailQA;
+      // The actual cast drifted the hull. Resurvey the original casting arc
+      // in the next world copy without resetting time or school memory.
+      Boat.x=saved.x; Boat.z=saved.z; Boat.heading=saved.heading;
+      Boat.model.set(saved.model); Boat.inv.set(saved.inv);
+      Waves.originX=saved.originX+Globe.width; Waves.originZ=saved.originZ;
+      Islands.update(0);
+      Weather.hour=12.1;
+    },site);
     await page.locator('#fish-open').click();
     const returned=await page.evaluate(id=>{
-      const s=sailQA.Fishing.shoals.find(s=>s.schoolId===id);
-      return {species:s?.species.id,pressure:s?.pressure,scene:sailQA.Weather.absX()};
+      const {Fishing, FishingStation, Waves, Globe, Weather}=sailQA;
+      const s=Fishing.shoals.find(s=>s.schoolId===id);
+      return {id:s?.schoolId,species:s?.species.id,pressure:s?.pressure,width:Globe.width,
+        origin:[Waves.originX,Waves.originZ],boat:[Weather.absX(),Weather.absZ()],
+        rail:FishingStation.origin,bearing:FishingStation.bearing};
     },cast.id);
+    const wrappedX=site.originX+returned.width;
+    assert.deepEqual(returned.origin,[wrappedX,site.originZ]);
+    assert.deepEqual(returned.boat,[wrappedX+site.x,site.originZ+site.z]);
+    assert.deepEqual(returned.rail,{x:wrappedX+site.grip[0],z:site.originZ+site.grip[2]});
+    assert.equal(returned.bearing,site.bearing,'same casting half-plane on return');
+    assert.equal(returned.id,cast.id,'same surveyed school ID on return');
     assert.equal(returned.species,cast.fish);
     assert.ok(Math.abs(returned.pressure-cast.pressure)<.02);
     let samples=await page.evaluate(id=>{

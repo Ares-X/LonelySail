@@ -82,7 +82,7 @@ function renderEdition(online, code, glsl, {page, startup, readAsset}, previewSi
     }
     html = addGameSeo(files, html, assetURL).replace('</head>', () => webAnalytics() + '</head>');
     const websiteURL = previewSite ? '/discover/' : 'https://wiki.lonelysail.app/';
-    html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="' + websiteURL + '">认识孤帆 <span aria-hidden="true">↗</span></a>');
+    html = html.replace('<!-- discover-link -->', '<a id="discover-link" href="' + websiteURL + '">关于孤帆 <span aria-hidden="true">↗</span></a>');
     const configuredApi = process.env.LONELYSAIL_COMMUNITY_API;
     if (configuredApi) {
       const api = new URL(configuredApi);
