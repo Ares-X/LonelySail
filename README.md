@@ -1,6 +1,6 @@
 # LonelySail · 孤帆 — Open-World 3D Sailing Game
 
-**English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md) &nbsp; [![Sponsor](https://img.shields.io/badge/Sponsor-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Ares-X)
+**English** · [简体中文](./README.zh-CN.md) · [日本語](./README.ja.md) &nbsp; <a href="https://github.com/sponsors/Ares-X"><img align="absmiddle" src="https://img.shields.io/badge/Sponsor-444c56?style=flat&amp;logo=githubsponsors&amp;logoColor=ff80b5" alt="Sponsor"></a>
 
 **LonelySail (孤帆) is a free 3D sailing game you can play in your browser.** Sail across eight connected seas, fish, carry mail and cargo, or go ashore to camp. Follow the clues on old charts to look for ruins and learn the stories told along the coast.
 
