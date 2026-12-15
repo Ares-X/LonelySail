@@ -1,10 +1,12 @@
 import {
-  DoubleSide, Frustum, LinearFilter, Matrix3, Matrix4, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, SRGBColorSpace, Vector3
+  Color, DoubleSide, Frustum, LinearFilter, Matrix3, Matrix4, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, SRGBColorSpace, Vector3
 } from 'three';
+import { mix3, norm3 } from '../core/math.js';
+import { weather } from './scene/port/grade.js';
 import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
 import { DFG_LUT } from './dfg-lut.js';
 import { PR } from './programs.js';
-import { reflectionTex } from './static-targets.js';
+import { coastMaterials, reflectionTex } from './static-targets.js';
 import {
   State, bindTexture, destroyAfterSubmit, draw, generateMips, linear, makeMesh, makeTexture, preparePipelines, renderState, sampler, setU, targetFormat, trilinear, uploadImage, vertexLayout, withCommands, writeTexture
 } from './gpu.js';
@@ -20,7 +22,7 @@ import {
 // (the shader declares it, the material has no use for it).
 const POSITION = {name:'position', loc:0, size:3}, NORMAL = {name:'normal', loc:1, size:3}, UV = {name:'uv', loc:2, size:2}, COLOUR = {name:'color', loc:3, size:3};
 const KINDS = {
-  shore:{program:'shore',state:State.opaque,attributes:[POSITION,NORMAL,{name:'surface',loc:2,size:4},COLOUR]},
+  shore:{program:'shore',state:State.opaque,attributes:[POSITION,NORMAL,{name:'surface',loc:2,size:4},COLOUR,{name:'woodUV',loc:4,size:2}]},
   // Vertex colours on a one-sided mesh (the hearth's fallback stones).
   colour:{program:'propColour', state:State.opaqueCulled, attributes:[POSITION, NORMAL, {loc:2, size:2, constant:[0, 0]}, COLOUR]},
   // Vertex colours on a two-sided mesh whose uv are the camp's metres (the furniture).
@@ -218,6 +220,11 @@ function boneTexture(skeleton) {
   return texture;
 }
 
+const rain=weather.rain;
+const overcast={
+  upper:scaled(new Color(rain.hemi),rain.fill), lower:scaled(new Color(rain.ground),rain.fill),
+  key:scaled(new Color(rain.key),rain.sun), direction:norm3(rain.dir), fog:new Color(rain.fog).toArray()
+};
 function drawProp(object, camera, sky, gathered) {
   const {material, geometry} = object, kind = propKind(object), P = PR[KINDS[kind].program], own = material.userData.scene;
   modelView.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
@@ -227,17 +234,21 @@ function drawProp(object, camera, sky, gathered) {
   setU(P, 'cameraPosition', point.setFromMatrixPosition(camera.matrixWorld).toArray()); setU(P, 'isOrthographic', 0);
   setU(P, 'sceneStorage', own.storage); setU(P, 'sceneWet', own.wet); setU(P, 'sceneFog', own.fog); setU(P, 'sceneFogColor', own.fogColor);
   if (kind==='shore') {
+    const storm=own.wet*own.night;
+    setU(P,'sceneFogColor',mix3(own.fogColor,overcast.fog,storm));
+    setU(P,'uHaze',rain.haze);
     setU(P,'uSunDir',sky.sunDir);
     setU(P,'uSun',gathered.directional[0].color);
-    setU(P,'uMoonDir',sky.moonDir);
-    setU(P,'uMoon',gathered.directional[1].color);
-    setU(P,'uSky',gathered.hemisphere[0].skyColor);
-    setU(P,'uGround',gathered.hemisphere[0].groundColor);
+    setU(P,'uMoonDir',norm3(mix3(sky.moonDir,overcast.direction,storm)));
+    setU(P,'uMoon',mix3(gathered.directional[1].color,overcast.key,storm));
+    setU(P,'uSky',mix3(gathered.hemisphere[0].skyColor,overcast.upper,storm));
+    setU(P,'uGround',mix3(gathered.hemisphere[0].groundColor,overcast.lower,storm));
     setU(P,'uNight',own.night);
     setU(P,'uLights',own.lights);
     setU(P,'uTime',own.time);
     setU(P,'uDeckY',own.deckY);
     setU(P,'uMirror',own.reflecting?-1:own.reflection?1:0);
+    bindTexture(P,'uWood',coastMaterials.wood);
     bindTexture(P,'uBoardMirror',own.reflection||reflectionTex);
     setU(P,'uInhabitants',+!!own.crew);
     bindTexture(P,'uFootprint',own.contact?propTexture(own.contact):reflectionTex);

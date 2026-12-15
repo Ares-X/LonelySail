@@ -6,6 +6,8 @@ struct gl_DefaultUniformBlock {
     uEye: vec3<f32>,
     uLights: array<vec4<f32>, 8>,
     uWeather: vec4<f32>,
+    uRainSky: vec3<f32>,
+    uRainFog: vec3<f32>,
 }
 @group(1) @binding(0) var uDepth_image: texture_2d<f32>;
 @group(1) @binding(1) var uDepth_sampler: sampler;
@@ -22,6 +24,16 @@ fn vapour(p:vec2f)->f32 {
     let f=u*u*(3.0-2.0*u);
     return mix(mix(scatterHash(q),scatterHash(q+vec2f(1,0)),f.x),
                mix(scatterHash(q+vec2f(0,1)),scatterHash(q+1.0),f.x),f.y);
+}
+// The study's cloud field, confined to the rain sky behind the surveyed island.
+fn turbulence(p:vec2f)->f32 {
+    return .52*vapour(p)+.27*vapour(p*2.26)+.14*vapour(p*4.6)+.07*vapour(p*8.5);
+}
+fn cloud(ray:vec3f,time:f32)->vec3f {
+    let p=ray.xz/(abs(ray.y)+.175)*1.63+time*.006;
+    let wave=turbulence(p)+.29*turbulence(p*3.15)+.14*turbulence(p*6.8);
+    let sky=smoothstep(0.0,.61,ray.y+.32*(wave-.6))*smoothstep(-.001,.111,ray.y);
+    return mix(unnamed.uRainFog,unnamed.uRainSky,sky)*mix(1.0,.29+1.52*smoothstep(.38,1.0,wave),smoothstep(.012,.16,ray.y));
 }
 @fragment
 fn main(@location(0) uv:vec2f)->@location(0) vec4f {
@@ -56,5 +68,8 @@ fn main(@location(0) uv:vec2f)->@location(0) vec4f {
     }
     let mist=vec3f(.056,.092,.137)*(1.23-.38*air.z)*layer;
     let lamps=vec3f(1.0,.408,.135)*haze*.021*(.28+.72*air.y)*(.87+.12*fog)*air.z;
-    return vec4f((mist+lamps)*air.w,layer);
+    let cover=select(0.0,.89*air.y*air.z,depth>=1.0 && dir.y>0.0);
+    var background=vec3f(0);
+    if(cover>0.0) {background=cloud(dir,air.x)*cover*(1.0-layer);}
+    return vec4f((background+mist+lamps)*air.w,layer+cover*(1.0-layer));
 }

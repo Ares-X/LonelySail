@@ -1,39 +1,6 @@
 import * as T from 'three';
 import { scattering } from './mist.js';
-// Ink and ochre stops from the project's local landing study 56cdada6.
-// The painted grade interpolates the ramps and preserves lamp highlights.
-const stops = {
-  rain: [
-    '0a1418',
-    '11232a',
-    '1a3239',
-    '24454c',
-    '33606a',
-    '4f8388',
-    '7fa9a4',
-    '2b1f17',
-    '4a3526',
-    '74563a',
-    'a58058',
-    'cfb185',
-    'ece0c2',
-  ],
-  day: [
-    '152429',
-    '22383f',
-    '304d55',
-    '43666c',
-    '628787',
-    '93aeaa',
-    'c3d0cb',
-    '3b2b1f',
-    '5e4632',
-    '876a48',
-    'b39470',
-    'd8c3a0',
-    'f2ead6',
-  ],
-};
+import { stops } from '../../../src/render/scene/port/grade.js';
 const colors = (keys) => keys.map((k) => new T.Color('#' + k).convertLinearToSRGB());
 const rain = colors(stops.rain),
   day = colors(stops.day);

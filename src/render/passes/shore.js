@@ -1,5 +1,7 @@
+import {Color} from 'three';
+import {stops, weather} from '../scene/port/grade.js';
 import {Cam} from '../../voyage/camera.js';
-import {State, beginPass, bindTexture, draw, stripQuad, drawFS, endPass, generateMips, resolveMirror, setU} from '../gpu.js';
+import {State, canvasTarget, beginPass, bindTexture, draw, stripQuad, drawFS, endPass, generateMips, resolveMirror, setU} from '../gpu.js';
 import {RT, deckTarget} from '../targets.js';
 import {PR} from '../programs.js';
 
@@ -35,7 +37,47 @@ export function drawShoreMist(shore) {
   setU(P,'uEye',shore.eye);
   setU(P,'uLights',shore.lights);
   setU(P,'uWeather',[shore.time,shore.wet,shore.night,shore.storage]);
+  setU(P,'uRainSky',rainSky);
+  setU(P,'uRainFog',rainFog);
   beginPass(RT.mistComposite,{label:'harbour lamp mist'});
   drawFS(P,State.blended);
+  endPass();
+}
+
+const rainSky=new Color(weather.rain.sky).toArray();
+const rainFog=new Color(weather.rain.fog).toArray();
+const ramp=keys=>keys.flatMap(key=>[...new Color('#'+key).convertLinearToSRGB().toArray(),0]);
+const day=ramp(stops.day), rain=ramp(stops.rain), palette=new Float32Array(day.length);
+
+// Reuse the voyage bloom targets. The spacing is in full-resolution pixels,
+// independent of the active quality tier's downsample factor.
+export function paintHarbour(shore) {
+  const {night,storage}=shore;
+  const exposure=(.82+.11*night)/storage;
+  const [a,b]=RT.bl;
+  const glow=PR.portGlow;
+  function blur(source,target,x,y,bright) {
+    bindTexture(glow,'uTex',source);
+    setU(glow,'uAxis',[x,y]);
+    setU(glow,'uBright',bright);
+    setU(glow,'uExposure',bright?exposure:1);
+    beginPass(target.f,{label:'harbour glow'});
+    drawFS(glow);
+    endPass();
+  }
+  blur(RT.sceneTex,a,4.8/RT.w,0,1);
+  blur(a.t,b,0,4.8/RT.h,0);
+  const P=PR.portPaint;
+  for(let i=0;i<palette.length;i++)palette[i]=day[i]+night*(rain[i]-day[i]);
+  setU(P,'uPalette',palette);
+  setU(P,'uNight',night);
+  setU(P,'uExposure',exposure);
+  setU(P,'uProjZ',[Cam.proj[10],Cam.proj[14]]);
+  setU(P,'uRes',[RT.w,RT.h]);
+  bindTexture(P,'uScene',RT.sceneTex);
+  bindTexture(P,'uBloom',b.t);
+  bindTexture(P,'uDepth',RT.sceneDepth);
+  beginPass(canvasTarget,{label:'harbour paint'});
+  drawFS(P);
   endPass();
 }
