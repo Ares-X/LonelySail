@@ -13,3 +13,13 @@ export function campCanopyPosts(roof) {
   if (Object.isFrozen(roof)) canopyPostCache.set(roof,posts);
   return posts;
 }
+
+const benchU=-1.3, benchV=2.25;
+export const campBenchSeat=Object.freeze({
+  u:benchU,v:benchV,
+  boards:Object.freeze([[-.10,.106],[.085,.117]].map(([offset,radius])=>{
+    const v=benchV+offset;
+    return Object.freeze({u:benchU-.98,v,endU:benchU+.98,endV:v+.016,
+      y:.43-radius,radius,tipRadius:radius*.93});
+  }))
+});

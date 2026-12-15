@@ -3,7 +3,7 @@
 import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,IcosahedronGeometry,
   Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3,DoubleSide} from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {campCanopyPosts} from '../../world/camp-canopy-layout.js';
+import {campBenchSeat,campCanopyPosts} from '../../world/camp-canopy-layout.js';
 
 function canvasGeometry(ground,roof) {
   const positions=[],colours=[],uvs=[],indices=[];
@@ -116,10 +116,10 @@ export function makeCampFurniture(ground,roof) {
   }
   // A split, bark-edged pine bench on two sleepers. The sitting height is
   // measured at the centre of the registered seat, facing the beach.
-  const seatX=-1.3,seatZ=2.25;
+  const {u:seatX,v:seatZ,boards}=campBenchSeat;
   for(const x of [seatX-.70,seatX+.70]) rod(foot(x,seatZ-.30,.08),foot(x,seatZ+.30,.09),.14,.13,0x594b3b,11);
-  for(const [z,r] of [[seatZ-.10,.106],[seatZ+.085,.117]]) {
-    rod(foot(seatX-.98,z,.43-r),foot(seatX+.98,z+.016,.43-r),r,r*.93,0x897450,14);
+  for(const {u,v,endU,endV,y,radius,tipRadius} of boards) {
+    rod(foot(u,v,y),foot(endU,endV,y),radius,tipRadius,0x897450,14);
   }
   // Twigs, gravel and salt-rounded chips interrupt the compacted track.
   // The scatter is fixed in site coordinates and thins near the fire basin.

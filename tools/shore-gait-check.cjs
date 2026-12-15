@@ -97,3 +97,40 @@ test('shore touch cancellation only retires the owned button or visit',async t=>
   press(); release(); release();
   assert.deepEqual(trace,['own','focus','click'],'a fresh visit can tap once');
 });
+
+test('the camp bench blocks normal walks and pole slides',async()=>{
+  const {blocksCampPostStep,slideCampPostStep}=await import('../src/camping/controls.js');
+  const roof=Object.freeze({uMin:-3.7,uMax:-.5,vMin:1.85,vMax:4.65});
+  const before={u:-1.3,v:1.82}, after={u:-1.3,v:2.64};
+  assert.equal(slideCampPostStep(roof,before,after),null,'cannot skip across both boards');
+  assert.equal(slideCampPostStep(roof,after,before),null,'cannot cross in reverse');
+  assert.equal(slideCampPostStep(roof,{u:-1.3,v:1.89},{u:-1.3,v:1.94}),null,'blocks a short step inward');
+  const bypass={u:-2.6,v:2.64};
+  assert.equal(slideCampPostStep(roof,{u:-2.6,v:1.82},bypass),bypass);
+  const fromPost={u:-.3525,v:1.9175}, intoPost={u:-.3731239477846076,v:1.9381239477846077};
+  assert.ok(blocksCampPostStep(roof,fromPost,intoPost),'the original pole still requires a tangent slide');
+  assert.equal(slideCampPostStep(roof,fromPost,intoPost),null,'the pole tangent would enter the seat');
+});
+
+test('standing can leave across the seat, but cannot walk along its timbers',async()=>{
+  const {slideCampPostStep}=await import('../src/camping/controls.js');
+  const {campBenchSeat:{u,v,boards}}=await import('../src/world/camp-canopy-layout.js');
+  const roof=Object.freeze({uMin:-3.7,uMax:-.5,vMin:1.85,vMax:4.65});
+  const a=boards[0], x=a.endU-a.u,z=a.endV-a.v, length=Math.hypot(x,z);
+  for (const hz of [60,120]) {
+    const step=1.75/hz, alongU=x/length*step, alongV=z/length*step;
+    const sit={u,v};
+    for (const sign of [1,-1]) {
+      assert.equal(slideCampPostStep(roof,sit,{u:u+sign*alongU,v:v+sign*alongV}),null,'no stride along the occupied seat');
+      let p=sit;
+      for (let frame=0;frame<hz/2;frame++) {
+        const to={u:p.u-sign*alongV,v:p.v+sign*alongU};
+        p=slideCampPostStep(roof,p,to);
+        assert.ok(p,'can leave through either side');
+        assert.ok(Math.hypot(p.u-to.u,p.v-to.v)<1e-10,'keep the normal displacement');
+      }
+      const along={u:p.u+alongU,v:p.v+alongV};
+      assert.equal(slideCampPostStep(roof,p,along),along,'moves freely along dry ground again');
+    }
+  }
+});
