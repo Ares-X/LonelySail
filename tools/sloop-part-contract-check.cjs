@@ -51,12 +51,14 @@ async function main() {
     // sailForces mutates the boat and its air rig. Take the load sample on a copy so
     // the screenshot still shows exactly the same wind and canvas as a normal frame.
     const equipment = await page.evaluateHandle(() => ({
+      hand: sailQA.vessel.helmParts[0].hand,
       cloth: sailQA.vessel.sails[0].mesh,
       tackle: sailQA.vessel.attach['fishing.tackle'].mesh,
     }));
     const sailing = () => page.evaluate(original => {
       const {Boat, vessel} = sailQA;
       return {
+        hand: vessel.helmParts[0].hand === original.hand,
         cloth: vessel.sails[0].mesh === original.cloth,
         tackle: vessel.attach['fishing.tackle'].mesh === original.tackle,
         rudder: Boat.rudder,

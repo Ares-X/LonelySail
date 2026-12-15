@@ -7,6 +7,7 @@ test('sloop exposes 8 independent addressable parts with stable mount IDs, bound
   const {buildSloopGeometry, sloopSpecification} = await import('../src/vessels/sloop-geometry.js');
   const {SLOOP_PART_IDS, buildPartPlaceholderGeometry, measurePartGeometry} = await import('../src/vessels/part-contract.js');
 
+  const {vesselMaterial} = await import('../src/vessels/materials.js');
   const built = buildSloopGeometry(sloopSpecification);
   assert.ok(built.partContract, 'sloop must publish partContract');
   assert.deepEqual(Object.keys(built.partContract), [...SLOOP_PART_IDS]);
@@ -57,6 +58,9 @@ test('sloop exposes 8 independent addressable parts with stable mount IDs, bound
   assert.equal(built.helmParts[0].gain, -1);
 
   assert.equal(built.helmParts[0], built.attach['sloop.rudderTiller']);
+  const {mesh, hand} = built.helmParts[0];
+  assert.ok(hand.m.length > 0 && hand.m.every(m => m === vesselMaterial.skin));
+  assert.ok(!mesh.m.includes(vesselMaterial.skin));
   const mast = built.attach['sloop.mastSpars'];
   assert.equal(built.sails[0].mast, mast);
   assert.equal(built.sails[0].z, mast.at[2]);
