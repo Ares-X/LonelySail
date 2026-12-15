@@ -66,12 +66,15 @@ const FishingEcology = {
   },
   disturb(s,amount,scatter) {
     if (!s || (!(amount>0) && !scatter)) return;
-    const pressure=Math.min(1,(s.pressure || 0)+amount);
+    const state=s.schoolId ? (this.records ??= this.load()) : null;
+    const other=state?.get(s.schoolId);
+    // A storage event can refresh the record before the local school is surveyed again.
+    const current=Math.max(s.pressure || 0,other ? this.pressure(other) : 0);
+    const pressure=Math.min(1,current+amount);
     s.pressure=pressure;
     if (scatter) s.scatter=scatter;
     // A debug or pre-existing fixture can still be startled without a world identity.
-    if (!s.schoolId) return;
-    const state=this.records ??= this.load(), other=state.get(s.schoolId);
+    if (!state) return;
     const record={pressure,written:Date.now(),at:S.simT,dirty:true};
     if (scatter) {
       record.scatter={...scatter}; record.scatterAt=S.simT;
@@ -92,12 +95,12 @@ const FishingEcology = {
       if (pressure>0) stored.set(id,{pressure,written:record.written});
       else stored.delete(id);
     }
-    const rows=[...stored].sort((a,b)=>b[1].written-a[1].written).slice(0,this.limit)
-      .map(([id,row])=>[id,row.pressure,row.written]);
+    const kept=new Map([...stored].sort((a,b)=>b[1].written-a[1].written).slice(0,this.limit));
+    const rows=[...kept].map(([id,row])=>[id,row.pressure,row.written]);
     if (!writeLocal(this.storageKey,JSON.stringify(rows))) return;
     for (const [id,record] of this.records) {
       record.dirty=false;
-      record.savedPressure=stored.get(id)?.pressure || 0;
+      record.savedPressure=kept.get(id)?.pressure || 0;
     }
   },
   checkpoint() {

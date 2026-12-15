@@ -22,8 +22,16 @@ async function advanceTo(page,stage) {
       sailQA.step(1/30);
     }
     sailQA.FishingHUD.update(0);
+    let straightLine;
+    if (goal==='read' || goal==='drop') {
+      const {FishingLead,FishingRodMotion,FishingStation,Globe}=sailQA;
+      const [x,y,z]=FishingLead.tipPoint(FishingRodMotion.pose());
+      const [gx,gy,gz]=FishingStation.grip;
+      straightLine=Math.hypot(Globe.dx(x-gx),y-gy,z-gz);
+    }
     return {stage:sailQA.FishingLead.stage,phase:sailQA.Fishing.phase,depth:sailQA.FishingLead.depth,
-      message:sailQA.byId('fish-message').textContent,mark:sailQA.FishingLead.marks[0],
+      message:sailQA.byId('fish-message').textContent,reading:sailQA.byId('fish-reading').textContent,
+      straightLine,mark:sailQA.FishingLead.marks[0],
       bed:sailQA.fishingBedAt(sailQA.FishingLead.mark),reach:sailQA.Fishing.bottomReach(sailQA.FishingLead.mark)};
   },stage);
   assert.equal(stage==='ready'?result.phase:result.stage,stage,JSON.stringify(result));
@@ -71,14 +79,17 @@ async function sound(page,key=false) {
   await start(page,key);
   await advanceTo(page,'drop');
   const result=await advanceTo(page,'read');
+  assert.match(result.reading,/^探深 (?:不足 0\.1|\d+\.\d) 米 · 线长约 \d+\.\d 米$/);
   assert.ok(Number.isFinite(result.mark.depth) && result.mark.depth>0);
+  const depth=result.depth<.05?'不足 0.1':result.depth.toFixed(1);
+  assert.equal(result.reading,'探深 '+depth+' 米 · 线长约 '+result.straightLine.toFixed(1)+' 米');
   if (result.mark.kind==='deep') {
     assert.ok(result.reach<result.bed.depth && Math.abs(result.mark.depth-result.reach)<.02);
   } else {
     assert.equal(result.mark.kind,result.bed.kind);
     assert.ok(Math.abs(result.mark.depth-result.bed.depth)<.02);
   }
-  await advanceTo(page,'haul');
+  assert.equal((await advanceTo(page,'haul')).reading,result.reading,'收回时保留同次探深和估算线长');
   await advanceTo(page,'ready');
   return result;
 }
@@ -121,8 +132,15 @@ async function main() {
     await start(page,true); await advanceTo(page,'drop');
     await page.evaluate(()=>sailQA.warm(.2));
     assert.ok(await page.evaluate(()=>sailQA.FishingLead.depth>0 && !sailQA.FishingLead.measured));
+    const partial=await advanceTo(page,'drop');
+    const partialDepth=partial.depth<.05?'不足 0.1':partial.depth.toFixed(1);
+    assert.equal(partial.reading,'探深 '+partialDepth+' 米 · 线长约 '+partial.straightLine.toFixed(1)+' 米');
     await page.locator('#fish-action').click();
     assert.equal(await page.evaluate(()=>sailQA.FishingLead.stage),'haul');
+    assert.deepEqual(await page.evaluate(()=>{
+      sailQA.FishingHUD.update(0);
+      return {stage:sailQA.FishingLead.stage,reading:sailQA.byId('fish-reading').textContent};
+    }),{stage:'haul',reading:''});
     const haulPeak=await checkHaulAudio(page,false); assert.deepEqual(await marks(page),[]);
     await start(page); await advanceTo(page,'drop'); await page.locator('#fish-action').click();
     const interruptedPeak=await checkHaulAudio(page,true);
@@ -157,11 +175,23 @@ async function main() {
     assert.deepEqual(await assets(page),before);
 
     await page.goto(game.href+'?test&scene=flying-fish');
+    await waitForVoyageFrame(page);
+    // This linked voyage opens at speed. Furl before taking the rod, then coast in real simulation time.
+    await page.keyboard.down('s');
+    try {
+      await page.evaluate(()=>{for(let i=0;i<100;i++) sailQA.step(1/30);});
+    } finally {
+      await page.keyboard.up('s');
+    }
+    assert.equal(await page.evaluate(()=>sailQA.Boat.area),0,'先用原收帆键卸下船速');
+    await page.evaluate(()=>sailQA.warm(15));
     await page.locator('#fish-open').click();
     assert.deepEqual(await marks(page),[],'新航程从空测点表开始');
+    await aim(page,3,12);
     const deep=await sound(page);
     assert.equal(deep.mark.kind,'deep'); assert.match(deep.message,/绳已放尽.*未着底/);
-    assert.match(await page.locator('#fish-sound-note').innerText(),/放线.*仍未触底/);
+    await choose(page,deep.mark);
+    assert.match(await page.locator('#fish-sound-note').innerText(),/下探.*仍未触底/);
     assert.equal((await marks(page)).length,1);
     assert.deepEqual(await assets(page),before,'测深全程不消耗饵料、不增加鱼舱或图鉴鱼获');
     assert.deepEqual(errors,[]);
