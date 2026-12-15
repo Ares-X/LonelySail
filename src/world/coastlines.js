@@ -1,4 +1,4 @@
-import { ground, lighthouseFoot, shores } from './port-shores.js';
+import { ground, lighthouseFoot, nearestLane, shores } from './port-shores.js';
 import { Boat } from '../vessels/boat-state.js';
 import {
   DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
@@ -1069,6 +1069,8 @@ function* addCayStrand(B,I){
 }
 
 function* addIslandScrub(B,I){
+  const town=I.kind==='setsail'?'home':I.kind==='lighthouse'?'cape':null;
+  const origin=town && shores[town].origin;
   const seed=Math.floor(I.p[2]*7919),r=mulberry32(seed),groups=Math.min(112,Math.ceil(I.R*.63));
   const wind=I.s[1]+.45,conifer=I.warm<.55,woodland=I.R>250;
   for(let i=0;i<groups;i++){
@@ -1087,11 +1089,15 @@ function* addIslandScrub(B,I){
       if(y<2.2 || (I.light && Math.hypot(x-I.light.lx,z-I.light.lz)<8))continue;
       const grade=Math.hypot(islHeightJ(I,x+1,z)-y,islHeightJ(I,x,z+1)-y);
       if(grade>.94)continue;
+      // Keep branches off the steps. Still draw the same random numbers for
+      // the trimmed plants, so every other patch stays where it was.
+      const onLane=town && nearestLane(town,Globe.dx(I.x-origin.x)+x,I.z-origin.z+z).nearest<4;
+      const patch=onLane ? new WoodlandMesh() : B;
       if(j<(woodland?3:2) && grade<.70 && y>3.5 && lee+.60*inland>(woodland?.53:.67)){
-        coastalTree(B,r,x,y,z,height*(.63+.47*r()),wind+.31*(r()-.5),1-lee,conifer,tone);
+        coastalTree(patch,r,x,y,z,height*(.63+.47*r()),wind+.31*(r()-.5),1-lee,conifer,tone);
       }else{
         const w=(1.3+2.3*r())*scale*(.75+.60*lee)*(woodland?1.22:scrubHeight);
-        coastalThicket(B,r,x,y-.10*w,z,w,wind,tone+.05);
+        coastalThicket(patch,r,x,y-.10*w,z,w,wind,tone+.05);
       }
     }
   }
