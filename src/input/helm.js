@@ -375,7 +375,7 @@ let drag = null;
 function onHelmPointerDown(e) {
   if (e.button !== 0) return;
   if (drag) {
-    if (drag.touch && e.pointerType==='touch' && !drag.second && drag.id!==e.pointerId) {
+    if (!CampShore.active && drag.touch && e.pointerType==='touch' && !drag.second && drag.id!==e.pointerId) {
       drag.second={id:e.pointerId,x:e.clientX,y:e.clientY};
       canvas.setPointerCapture(e.pointerId);
     }
