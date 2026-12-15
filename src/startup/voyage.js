@@ -188,7 +188,7 @@ function startVoyage() {
   if (resumeVoyage?.hourTgt!=null) Weather.jumpHour(resumeVoyage.hourTgt);
   initTelemetrySwitch(byId('telemetry-toggle'), byId('telemetry-corner'));
   byId('weather-mode').value = String(Weather.ovr);
-  Waves.windAng = Weather.windBearing(0);
+  Waves.aim(Weather.windBearing(0));
   // Begin on a beam reach through the water between the light and the needles.
   harbourReach=Waves.windAng-Math.PI/2-.07;
   Boat.heading = fromRlyeh ? sleeperBank.yaw + Math.PI + .24 : harbourReach;

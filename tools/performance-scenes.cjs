@@ -11,6 +11,8 @@ const scenarios = {
   'golden-harbour': {query:'practice&nostart',action:'home-landing',focused:true},
   calm: {query:'practice&scene=02'},
   storm: {query:'practice&scene=04'},
+  // Dense fog; as "fog-night" (tools/webgpu/ab.cjs) the lantern is lit, which is what the fog's lamplight costs.
+  fog: {query:'practice&scene=05'},
   // The storm course at 23:00: the heaviest frame the render work is judged on.
   'storm-night': {query:'practice&scene=04',action:'night',focused:true},
   'glass-lagoon': {query:'practice&scene=glass-lagoon'},
@@ -268,15 +270,7 @@ async function configureScene(page,o,name){
     await page.keyboard.press('f');
     await page.waitForFunction(()=>sailQA.Fishing.phase!=='off');
   }
-  if(o.quality)await page.evaluate(({quality,renderScale})=>{
-    sailQA.RenderResolution.automatic=false;
-    sailQA.RT.quality=quality;
-    sailQA.RenderResolution.observe(0);
-    if(renderScale!=null){
-      sailQA.RenderResolution.density=()=>renderScale;
-      sailQA.resize();
-    }
-  },{quality:o.quality,renderScale:o.renderScale});
+  if(o.quality)await page.evaluate(applyFixedQuality,{quality:o.quality,renderScale:o.renderScale});
   // A change of tier waits for its pipelines and the device's answer on the new targets, none of which a synchronous
   // frame loop would ever see: let them arrive before the first frame.
   if(o.quality)await page.waitForFunction(()=>{sailQA.resize();return !sailQA.RT.confirming && sailQA.RT.profile===sailQA.RenderResolution.profile();},null,{timeout:60000});
@@ -343,4 +337,14 @@ async function captureVisuals(browser,o,scenario){
   }finally{await context.close();}
 }
 
-module.exports={installFrameCapture,startFrameCapture,finishFrameCapture,captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,frameHomeLanding,captureVisuals,pineDrawCensus};
+function applyFixedQuality({quality, renderScale}) {
+  sailQA.RenderResolution.automatic=false;
+  sailQA.RT.quality=quality;
+  sailQA.RenderResolution.observe(0);
+  if (renderScale!=null) {
+    sailQA.RenderResolution.density=()=>renderScale;
+    sailQA.resize();
+  }
+}
+
+module.exports={applyFixedQuality,installFrameCapture,startFrameCapture,finishFrameCapture,captureSeed,scenarios,seedGame,readRenderer,gameURL,configureScene,frameHomeLanding,captureVisuals,pineDrawCensus};

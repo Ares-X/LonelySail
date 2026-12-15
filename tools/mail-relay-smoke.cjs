@@ -56,6 +56,12 @@ async function main(){
     await p.locator('#chart .panel-close').click();
     await p.keyboard.press('Escape');await p.locator('#launch').click();
     assert.ok(await p.evaluate(async()=>{try{await sailQA.MailRelay.act('exchange');return false;}catch{return true;}}),'在远处不能换袋');
+    // The cape run turns across the bay. Pilot to its marked turn, then take the helm alongside.
+    await p.keyboard.press('g');await p.locator('#passage-start').click();
+    await p.evaluate(()=>{
+      for(let i=0;i<40000 && sailQA.PassagePilot.target && sailQA.MailRelay.fix().range>120;i++) sailQA.step(.1,0);
+      sailQA.PassagePilot.stop();
+    });
     const approach=await p.evaluate(()=>{
       let held='',grounded=false,best=Infinity;const l=sailQA.MailRelay.lines.sound;
       function steer(next){if(next===held)return;if(held)window.dispatchEvent(new KeyboardEvent('keyup',{code:'Key'+held,key:held.toLowerCase()}));if(next)window.dispatchEvent(new KeyboardEvent('keydown',{code:'Key'+next,key:next.toLowerCase()}));held=next;}

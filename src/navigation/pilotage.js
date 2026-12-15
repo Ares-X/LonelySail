@@ -8,7 +8,7 @@ import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { Cam } from '../voyage/camera.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, courseTo, helmRoom, passageRoom } from './chart.js';
+import { Chart, helmRoom, passageRoom } from './chart.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { input, keyHelm, keyHalyard } from '../input/helm.js';
@@ -300,14 +300,15 @@ const PassagePilot = {
         }
       }
       if (Chart.approachFromSea && this.target.kind==='harbour') {
-        const range=courseTo(this.target,x,z).range, watch=this.approachWatch;
+        // A fairway can lead past the quay to its gate; measure what remains of the route.
+        const range=p.nav.range, watch=this.approachWatch;
         if ((!watch && range<1100) || (watch && range<watch.range-90)) {
           this.approachWatch={range,distance:S.dist};
         } else if (watch && S.dist-watch.distance>2400 && !document.querySelector('dialog[open]:not(#chart)')) {
           this.stop(); // Keep the selected quay and hand its chart back to the skipper.
           if (!byId('chart').open) UI.togglePanel('chart');
           byId('chart-marginalia').open=true;
-          byId('chart-note').textContent='港外已经走了两公里多，泊位仍在原来的距离。灯岬北边浅，南侧留得出转舷余地。也可以接手船舵，或继续原航线。';
+          byId('chart-note').textContent='港外已经走了两公里多，泊位仍在原来的距离。泊位附近水浅，南侧留得出转舷余地。也可以接手船舵，或继续原航线。';
           byId('southern-approach').focus({preventScroll:true}); return;
         }
       }
@@ -347,9 +348,11 @@ const PassagePilot = {
     if(Math.abs(target)<this.helmReach) target=Math.sign(target || current || 1)*this.helmReach;
     const drift=clamp(Math.atan2(this.slip,Math.max(.7,this.headway)),-.16,.16);
     let error=angWrap(target-current-drift);
-    // An unladen hull can wear through the lee. With a tow the long turn can
-    // stall broadside as the sail and rudder balance; take the shorter turn.
-    if(!towing && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
+    // A square rig changes tack by wearing through the lee; a fore-and-aft rig tacks
+    // through the wind, as the hand helm does. Wearing carries the hull a turning circle
+    // to leeward, lost ground off a lee shore or when beating up to a harbour gate (#787).
+    // With a tow the long turn can stall broadside as the sail and rudder balance.
+    if(Boat.ship.squareRig && !towing && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
     input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
     const keep=Math.min(this.sail,reefedArea(Boat.aws));

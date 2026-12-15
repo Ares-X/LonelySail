@@ -1,5 +1,5 @@
 import { reflect } from './wgsl-reflect.js';
-import { account, observer, textureBytes, vertexLayout } from './gpu-common.js';
+import { account, observer, setU, textureBytes, vertexLayout } from './gpu-common.js';
 
 /* The GPU layer of src/render/gpu.js on WebGL2, for devices without WebGPU. The shaders are the same WGSL modules,
    translated to GLSL ES 3.00 by naga at build time (tools/wgsl-glsl.cjs); their uniform blocks keep WGSL's layout, which
@@ -200,14 +200,33 @@ function program(wgsl, name, {present = false} = {}) {
   }
   return P;
 }
+// A program that shares P's uniforms and bindings and draws with other values of its fragment stage's `override`
+// constants: naga writes each as a `const bool` line, which tools/wgsl-glsl.cjs checks the rewrite below reproduces
+// exactly. The uniform buffers are made by whichever of the programs links first.
+function variant(P, name, {fragmentEntry, constants}) {
+  if (fragmentEntry) throw Error(`${name}: WebGL2 draws with each module's main entry alone`);
+  let frag = P.glsl.frag;
+  for (const [key, value] of Object.entries(constants)) {
+    const line = new RegExp(`^const bool ${key} = (true|false);$`, 'm');
+    if (!line.test(frag)) throw Error(`${name}: no override ${key} in shader program ${P.wgsl.id}`);
+    frag = frag.replace(line, `const bool ${key} = ${value ? 'true' : 'false'};`);
+  }
+  return {...P, name, glsl:{...P.glsl, frag}, handle:null, shaders:null, linked:false};
+}
 // The GLSL interface block whose instance is `glslName`.
 const blockName = (P, glslName) => new RegExp(`uniform (\\w+) \\{ \\w+ ${glslName}; \\}`).exec(P.glsl.vert + P.glsl.frag)[1];
+// Programs with the same stages (the vessels' and the harbour's, two shadows) link once and keep their own uniform
+// buffers: ANGLE on D3D11 compiles a program's HLSL when it links, and that took FXC half a minute for the vessels (#611).
+const linkedStages = new Map();
 function compile(P) {
+  const key = P.glsl.vert + '\0' + P.glsl.frag, linked = linkedStages.get(key);
+  if (linked) { P.handle = linked.handle; P.shaders = linked.shaders; return; }
   const shader = (type, source) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); return s; };
   P.shaders = [shader(gl.VERTEX_SHADER, P.glsl.vert), shader(gl.FRAGMENT_SHADER, P.glsl.frag)];
   P.handle = gl.createProgram();
   for (const s of P.shaders) gl.attachShader(P.handle, s);
   gl.linkProgram(P.handle);
+  linkedStages.set(key, P);
 }
 // After linking: the blocks' binding points and the textures' units, set once.
 function finishLink(P) {
@@ -215,7 +234,7 @@ function finishLink(P) {
     const logs = P.shaders.map((s, i) => `${['vert', 'frag'][i]}: ${gl.getShaderInfoLog(s)}`).join('\n');
     throw Error(`${P.name}: GLSL program did not link\n${gl.getProgramInfoLog(P.handle)}\n${logs}`);
   }
-  for (const s of P.shaders) gl.deleteShader(s);
+  for (const s of P.shaders.splice(0)) gl.deleteShader(s);
   gl.useProgram(P.handle);
   let point = 0;
   const bindPoint = place => { place.point = point; gl.uniformBlockBinding(P.handle, gl.getUniformBlockIndex(P.handle, blockName(P, place.glslName)), point++); };
@@ -225,7 +244,7 @@ function finishLink(P) {
     gl.uniform1i(gl.getUniformLocation(P.handle, place.glslName), place.unit);
   }
   // std140 rounds a block up to 16 bytes, where WGSL's rule leaves a lone f32 at 4: the buffer takes GL's size.
-  for (const block of P.blocks) {
+  for (const block of P.blocks) if (!block.buffer) {
     const size = gl.getActiveUniformBlockParameter(P.handle, gl.getUniformBlockIndex(P.handle, blockName(P, block.glslName)), gl.UNIFORM_BLOCK_DATA_SIZE);
     block.buffer = gl.createBuffer();
     gl.bindBuffer(gl.UNIFORM_BUFFER, block.buffer);
@@ -379,7 +398,19 @@ function endOcclusion() {
 
 /* ---------------- draws ---------------- */
 const topologies = {'triangle-list':F.TRIANGLES, 'triangle-strip':F.TRIANGLE_STRIP, 'line-list':F.LINES, 'line-strip':F.LINE_STRIP, 'point-list':F.POINTS};
-function draw(P, mesh, state, first = 0, count = mesh.count, instances = 1, streamed = null, firstInstance = 0) {
+// On an uncached visit startup gives a full program a stand-in (src/render/startup.js, #611): its lean variant, drawn in
+// its place until it compiles, then over it on the lean share of the pixels (lean-dissolve.wgsl). Every state these
+// programs draw with tests depth less-equal or equal, so the lean pixels replace the full ones; the one that blends, the
+// sky's sharp layer, the lean sky draws the same, so the full sky draws it alone.
+function draw(P, ...args) {
+  const stand = P.standIn;
+  if (!stand) return drawProgram(P, ...args);
+  const share = stand.share(), [, state] = args;
+  setU(P, 'uLeanShare', share);
+  if (share < 1) drawProgram(P, ...args);
+  if (share === 1 || !state.blend) drawProgram(stand.lean, ...args);
+}
+function drawProgram(P, mesh, state, first = 0, count = mesh.count, instances = 1, streamed = null, firstInstance = 0) {
   observer.sink?.draw(count, instances, mesh.topology);
   if (!P.linked) linkNow(P);
   gl.useProgram(P.handle);
@@ -419,7 +450,7 @@ function destroyAfterSubmit(resource) { resource.destroy(); }
 return {
   beginCommands, beginOcclusion, beginPass, bindBlock, bindTexture, canTimeFrames:false, canvasTarget, destroyAfterSubmit, draw, endOcclusion, endPass,
   generateMips, makeBuffer, makeIndex, makeMesh, makeTexture, preparePipelines, program, readPixels, resolveDepth, sampler, submitCommands, textureView,
-  timeNextFrame() { throw Error('WebGL2 has no GPU timestamps here'); }, updateBuffer, uploadImage, utilitiesReady:Promise.resolve(), watchAllocation,
-  withCommands, writeTexture
+  timeNextFrame() { throw Error('WebGL2 has no GPU timestamps here'); }, updateBuffer, uploadImage, utilitiesReady:Promise.resolve(), variant,
+  watchAllocation, withCommands, writeTexture
 };
 }
