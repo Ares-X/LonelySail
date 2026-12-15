@@ -93,6 +93,7 @@ const Fishing = {
   },
   dragIndex:1, appliedDrag:0, lineAssist:false, assistSlipping:false,
   lineOut:0, towLoad:0, towedMetres:0, runHeading:0, rodLift:0, liftTarget:0,
+  lineWarning:null, warningAge:0, headShake:0,
   linePull:0, lineSlope:0, looseLine:0, windRate:0, payoutRate:0,
   sideTarget:0, sidePressure:0, reefHold:0, hookWear:0, rail:null,
   get rodLiftAngle() { return .54*this.rodLift; },
@@ -155,6 +156,7 @@ const Fishing = {
       this.assistSlipping=false;
       if (this.phase==='fight') {
         this.lineSlope=this.linePull=this.looseLine=this.towLoad=0;
+        this.lineWarning=null; this.warningAge=this.headShake=0;
         this.fightRandom=null;
       }
     }
@@ -1029,6 +1031,15 @@ const Fishing = {
     if (this.cover) this.runHeading=Math.atan2(this.cover.x-this.target.x,this.cover.z-this.target.z);
     if (this.circling) this.runHeading=this.angle+this.runSide*1.36;
   },
+  get warningBeat() { return this.warningAge%.44; },
+  warnLine(kind,dt) {
+    // One pulse train in simulation time drives both the upper guides and the sound.
+    // Time starts on the first pulse, including when another danger takes priority.
+    const changed=kind!==this.lineWarning;
+    this.lineWarning=kind;
+    this.warningAge=changed || !kind ? 0 : this.warningAge+dt;
+    if (kind && (changed || this.warningBeat<dt)) FishingSound.play(kind);
+  },
   fight(dt) {
     const fish=this.catchFish, type=fish.species.fight, bulk=1-Math.exp(-fish.weight/66);
     const towing=this.fightClass!=='small';
@@ -1040,6 +1051,7 @@ const Fishing = {
     const r=this.updateRail(dt,reach);
     if (r?.stage==='scoop') {
       const release=Math.exp(-dt*6);
+      this.warnLine(null,dt); this.headShake=0;
       this.burst*=release; this.tension*=release; this.linePull*=release; this.towLoad*=release;
       this.windRate=this.payoutRate=0;
       this.assistSlipping=false;
@@ -1067,6 +1079,9 @@ const Fishing = {
     const air=clamp((cycle-.14)/.54,0,1);
     const lift=towing?4*air*(1-air)*this.stamina:this.burst;
     this.leap=type==='jump' && !r ? lift*(.52+.75*fish.length)*smooth(.12,.28,this.stamina) : 0;
+    // Breaching fish throw their weight from cheek to cheek. Turn the swim
+    // vector itself so a shake crosses the line and actually moves the fish.
+    this.headShake=this.leap>0 ? this.burst*1.2*Math.sin(3*TAU*cycle) : 0;
     const wx=this.target.x-Waves.originX, wz=this.target.z-Waves.originZ, water=Waves.height(wx,wz);
     const bottom=Math.max(0,water-Islands.heightAt(wx,wz)-.10);
     const dive=this.cover?bottom:type==='dive'?1.4+2.1*bulk:type==='jump'?0:.34+.62*bulk;
@@ -1132,15 +1147,25 @@ const Fishing = {
     this.tension=lerp(this.tension,clamp(load*resistance,0,1),-Math.expm1(-dt*3.4));
     this.linePull=smooth(.02,.52,stretch)*this.tension;
     this.towLoad=towing?this.linePull*(.18+.82*this.burst):0;
+    const loose=this.tension<.23 && (!winding || looseLine>.6);
     this.strain=this.tension>.91 ? this.strain+dt : Math.max(0,this.strain-dt*2);
-    this.slack=this.tension<.23 && (!winding || looseLine>.6) ? this.slack+dt : Math.max(0,this.slack-dt*(winding?2:.24));
+    this.slack=loose ? this.slack+dt : Math.max(0,this.slack-dt*(winding?2:.24));
     if (stretch>0 && clear && this.fightStyle==='leap') {
       // The rod's filtered tension can stay high briefly after the line goes slack.
       this.hookWear=Math.min(1,this.hookWear+dt*.73*smooth(.22,.82,this.rodLift)*smooth(.32,.78,this.tension)*smooth(.08,.55,this.leap-this.fishDepth));
-      if (this.hookWear>=1) { this.lose('鱼跃出水面甩脱了钩。下次随它压低竿尖，给鱼头留一点余地。'); return; }
     }
-    if (this.strain>.62) { this.lose('线绷断了。鱼冲刺时松手，让它带一段线。','snap'); return; }
-    if (this.slack>4.3) { this.lose('钓线张力不足，鱼甩头脱钩了。'); return; }
+    // Give the hand time to react even to an abrupt spike. Releasing pressure
+    // ends the warning immediately, while wear and exposure recover as before.
+    const highHook=this.hookWear>0 && this.rodLift>.22 && stretch>0;
+    const tight=this.tension>.82 || highHook;
+    this.warnLine(this.reefHold>0?'chafe':tight?'taut':loose && this.slack>.45?'slack':null,dt);
+    if (this.warningAge>=1.32) {
+      if (this.lineWarning==='taut') {
+        if (clear && highHook && this.hookWear>=1) { this.lose('鱼跃出水面甩脱了钩。下次随它压低竿尖，给鱼头留一点余地。'); return; }
+        if (this.strain>.62 && this.tension>.91) { this.lose('线绷断了。鱼冲刺时松手，让它带一段线。','snap'); return; }
+      }
+      if (this.lineWarning==='slack' && this.slack>4.3) { this.lose('钓线张力不足，鱼甩头脱钩了。'); return; }
+    }
     if (this.lineOut>this.lineCapacity) { this.lose('余线出尽了。趁鱼回头时收回一些线。'); return; }
 
     if (dt>0) FishingSound.spool(this.windRate,this.linePull,this.payoutRate);
@@ -1180,8 +1205,9 @@ const Fishing = {
       pullX=(sx*acrossEnd-sz*alongEnd)/norm;
       pullZ=(sz*acrossEnd+sx*alongEnd)/norm;
     }
-    const next={x:this.target.x+dt*(Math.sin(this.runHeading)*swim+pullX*give-Math.cos(this.angle)*sideways),
-                z:this.target.z+dt*(Math.cos(this.runHeading)*swim+pullZ*give+Math.sin(this.angle)*sideways)};
+    const heading=this.runHeading+this.headShake;
+    const next={x:this.target.x+dt*(Math.sin(heading)*swim+pullX*give-Math.cos(this.angle)*sideways),
+                z:this.target.z+dt*(Math.cos(heading)*swim+pullZ*give+Math.sin(this.angle)*sideways)};
     // A fish returning towards the reel still has to pass outside the gunwale.
     const rx=next.x-(Boat.x+Waves.originX), rz=next.z-(Boat.z+Waves.originZ);
     const fore=-sz*rx+sx*rz, across=sx*rx+sz*rz;
