@@ -33,6 +33,7 @@ module.exports = {
   "harbour/port.js": "harbourAt requireHarbour",
   "harbour/provisions.js": "Provisions",
   "harbour/shore-salvage.js": "ShoreSalvage",
+  "harbour/shore-visit.js": "ShoreVisit",
   "harbour/treasury.js": "Treasury",
   "harbour/weather-survey.js": "WeatherSurvey",
   "input/helm.js": "Keys TouchHelm drag input keyHalyard keyHelm resetInput shipClock",
