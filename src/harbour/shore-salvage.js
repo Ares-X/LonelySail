@@ -53,6 +53,9 @@ function hoistBox(lift,n) {
   return M4.trs(pos,yaw+angWrap(boxYaw-yaw)*rise,lerp(pitch,boxPitch,rise),lerp(roll,boxRoll,rise));
 }
 
+// Metres from the departure quay; the cape's waters follow the keeper's berth.
+const capeBerth=HARBOURS.find(port=>port.id==='cape');
+const fromCape=(x,z)=>[capeBerth.x-DEPARTURE.x+x,capeBerth.z-DEPARTURE.z+z];
 const ShoreSalvage = {
   finds:[
     {kind:'keepsake',name:'刻了「禾」字的玻璃浮球',owner:'home',who:'禾婆婆',price:26,sign:'找浪里一截红布，底下系着青色玻璃。',
@@ -70,9 +73,9 @@ const ShoreSalvage = {
   ],
   waters:[
     [-88,-6,'从起航港往东出港约百米。'],
-    [-110,30,'从起航港驶向灯岬港，在两港之间偏灯岬的水面上找。'],
-    [-105,69,'从灯岬港向西，出泊位后放慢一点。'],
-    [-156,0,'到灯岬港以南，与起航港齐平的水面上找。'],
+    [-110,30,'从起航港往东出港，偏北一点的水面上找。'],
+    [...fromCape(45,-5),'从灯岬港向西，出泊位后放慢一点。'],
+    [...fromCape(-6,-74),'到灯岬港以南，栈桥外的水面上找。'],
     [-62,75,'从起航港向东北，注意散在水面上的软木片。']
   ],
   find(n) { return this.finds[n===0?0:1+(n-1)%(this.finds.length-1)]; },
@@ -281,7 +284,7 @@ const ShoreSalvage = {
       this.paint(P,kind,M4.mul(Boat.model,hoistBox(this.lift,s.landed)));
     } else if (s.aboard) {
       // The opposite side of the existing cargo bed stays clear of the freight parcel.
-      const [cx,cy,cz]=vessel.cargoBed, lift=this.lift;
+      const [cx,cy,cz]=vessel.attach['cargo.bed'].at, lift=this.lift;
       const t=lift?.n===s.landed && lift.local ? smooth(0,1.05,S.simT-lift.at) : 1;
       const deck=[-cx,cy+.20,cz], pos=t<1?deck.map((end,i)=>lerp(lift.local[i],end,t)):deck;
       pos[1]+=.9*Math.sin(Math.PI*t);

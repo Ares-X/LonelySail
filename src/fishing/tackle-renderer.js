@@ -6,6 +6,7 @@ import { State, bindTexture, draw as drawMesh, setU } from '../render/gpu.js';
 import { PR } from '../render/programs.js';
 import { reflectionTex } from '../render/static-targets.js';
 import { Waves } from '../world/waves.js';
+import { Islands } from '../world/coastlines.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
@@ -22,6 +23,7 @@ import { S } from '../voyage/state.js';
 
 /* Tackle, shoal flashes and the fish in the landing net share the light of the voyage.
    Mesh coordinates are metres for gear and fractions of fork length for animals. */
+const leadEyeHeight=.083; // Eye height above the lowest point of the lead mesh.
 // Wrist and tip have different response times. Only the simulation clock advances
 // these modes. Reflection, colour and screenshot passes all read the same pose.
 const FishingRodMotion = {
@@ -58,9 +60,11 @@ const FishingRodMotion = {
     const follow=cast?f.castSwing*(1-smooth(.12,.94,f.flight)):soundingStroke?
       smooth(.24,.53,FishingLead.progress)*(1-smooth(.56,1,FishingLead.progress)):0;
     const strike=fight?(1-smooth(.04,.46,f.age)):0;
-    const braced=fight?smooth(0,.12,f.age)*(.20+(f.rodLiftAngle||0)+.19*strike-.11*f.towLoad):0;
+    // A strike off the bow loads the same wrist in pitch and yaw.
+    const brace=fight?smooth(0,.12,f.age):0;
+    const braced=brace*(.20+(f.rodLiftAngle||0)+.19*strike-.11*f.towLoad);
     // Positive side pressure moves the hands to screen right, opposite positive world yaw.
-    const aim=fight?clamp(angWrap(f.angle-station),-1.16,1.16)*.72-.56*f.sidePressure:0;
+    const aim=brace*(clamp(angWrap(f.angle-station),-1.16,1.16)*.72-.56*f.sidePressure);
     const breath=.012*Math.sin(S.simT*1.63)+.005*Math.sin(.7+S.simT*.91);
     const pitch=.32+breath+(bottomWait || (bottom && phase==='bite')?.12:0)+.98*backswing-.19*follow+braced+.23*stroke;
     const yaw=station+.105+aim+.47*backswing-.085*follow-.12*stroke;
@@ -220,8 +224,9 @@ const FishingRodMotion = {
     }
     return sample;
   },
-  waterPoint() {
-    const f=Fishing;
+  waterPoint(sameStep=true) {
+    const f=Fishing, sampled=sameStep && f.scopedLureWater;
+    if (sampled) return sampled.point;
     const x=f.target.x-Waves.originX-Math.cos(f.angle)*this.rigSide;
     const z=f.target.z-Waves.originZ+Math.sin(f.angle)*this.rigSide;
     return [x,Waves.height(x,z),z];
@@ -705,7 +710,7 @@ const FishingVisual = {
         const a=i*TAU/9,c=(i+1)*TAU/9;
         b.cyl([.007*Math.sin(a),-.007+.007*Math.cos(a),0],[.007*Math.sin(c),-.007+.007*Math.cos(c),0],.0015,.0015,5,brass,3);
       }
-      const rings=[[-.012,.002],[-.022,.005],[-.046,.020],[-.068,.023],[-.078,.017],[-.083,.004]];
+      const rings=[[-.012,.002],[-.022,.005],[-.046,.020],[-.068,.023],[-.078,.017],[-leadEyeHeight,.004]];
       for(let i=1;i<rings.length;i++) {
         const [a,r0]=rings[i-1],[z,r1]=rings[i];
         b.cyl([0,a,0],[0,z,0],r0,r1,10,i===3?light:steel,3,true);
@@ -940,12 +945,55 @@ const FishingVisual = {
   jawLength(fish){
     return (({swordfish:.251,marlin:.286,needle:.349})[fish.species.shape]||.475)*fish.length;
   },
+  departingAge(){
+    return this.departing && Activity.fishing==='ready' ? S.t-this.departing.at : Infinity;
+  },
+  huntPose(school,t){
+    const {predator:species,radius,heading}=school,ox=Waves.originX,oz=Waves.originZ;
+    const sx=school.x-ox,sz=school.z-oz,stamp=S.t;
+    const prev=this.huntSample;
+    if(prev && prev.stamp===stamp && prev.t===t && prev.ox===ox && prev.oz===oz && prev.sx===sx && prev.sz===sz &&
+        prev.radius===radius && prev.heading===heading && prev.species===species) return prev.pose;
+    const sample=this.huntSample={stamp,t,ox,oz,sx,sz,radius,heading,species,pose:null};
+    const length=lerp(species.length[0],species.length[1],.44);
+    const angle=heading+.63*t,r=radius*.85;
+    const x=school.x-ox+r*Math.cos(angle),z=school.z-oz+r*Math.sin(angle);
+    const surfacing=Math.sin(Math.PI*t/4.8)**2;
+    const yaw=-angle,pitch=.07*Math.sin(t*1.3),roll=.28*surfacing;
+    const surface=Waves.height(x,z), dx=.47*length*Math.sin(yaw),dz=.47*length*Math.cos(yaw);
+    // Leave room for the stock torso and tail across the hunting path, not just the centre.
+    const [width,depth,tail]=this.forms[species.shape] || this.forms.silver;
+    const clearance=length*(Math.max(depth,tail)+.05+width*Math.abs(Math.sin(roll))+.47*Math.abs(Math.sin(pitch)));
+    const floor=Math.max(Islands.heightAt(x,z),Islands.heightAt(x-dx,z-dz),Islands.heightAt(x+dx,z+dz))+clearance;
+    // Do not lift the hunter higher than the original top of the arc to squeeze it in.
+    const ceiling=surface-.10*length;
+    if(floor>=ceiling) return null;
+    const raw=surface-length*(.10+.71*(1-surfacing));
+    const ease=Math.min(.06*length,ceiling-floor);
+    const blend=Math.max(0,ease-Math.abs(raw-floor));
+    const y=Math.max(raw,floor)+blend*blend/(4*ease);
+    return sample.pose={p:[x,y,z],yaw,pitch,roll,species,length};
+  },
+  schoolHunter(){
+    if(!['ready','wait','retrieve','bite'].includes(Activity.fishing) ||
+        Fishing.pursuit || this.departingAge()<2.7)return null;
+    // Keep the render selection and ready hint on the same school object.
+    for(const school of Fishing.shoals){
+      if(!school.predator)continue;
+      const period=17,t=((S.t+school.seed%period)%period+period)%period;
+      if(t>4.8)continue;
+      if(school.source && (school.source.k<=.01 || !Schools.list.includes(school.source)))return null;
+      const pose=this.huntPose(school,t);
+      return pose ? {school,t,pose} : null;
+    }
+    return null;
+  },
   freeSwimmer(){
     if(Activity.fishing==='off')return null;
     if(Fishing.pursuit)return this.pursuitPose();
     if(this.departing){
-      const last=this.departing,t=S.t-last.at;
-      if(t<2.7 && Activity.fishing==='ready'){
+      const last=this.departing,t=this.departingAge();
+      if(t<2.7){
         const L=last.length,yaw=last.yaw+.59*smooth(.0,1.8,t),travel=L*(.28*t+.21*t*t);
         const x=last.x-Waves.originX+Math.sin(yaw)*travel,z=last.z-Waves.originZ+Math.cos(yaw)*travel;
         return {...last,p:[x,Waves.height(x,z)+L*(-.021-.64*smooth(.0,2.5,t)),z],yaw,
@@ -953,21 +1001,7 @@ const FishingVisual = {
       }
       this.departing=null;
     }
-    // A solitary hunter occasionally follows a short arc at the edge of its own bait school.
-    if(!['ready','wait','retrieve','bite'].includes(Activity.fishing))return null;
-    for(const school of Fishing.shoals){
-      const species=school.predator;
-      if(!species)continue;
-      const period=17,t=((S.t+school.seed%period)%period+period)%period;
-      if(t>4.8)continue;
-      const length=lerp(species.length[0],species.length[1],.44);
-      const angle=school.heading+.63*t,r=school.radius*.85;
-      const x=school.x-Waves.originX+r*Math.cos(angle),z=school.z-Waves.originZ+r*Math.sin(angle);
-      const surfacing=Math.sin(Math.PI*t/4.8)**2;
-      return {p:[x,Waves.height(x,z)-length*(.10+.71*(1-surfacing)),z],
-        yaw:-angle,pitch:.07*Math.sin(t*1.3),roll:.28*surfacing,species,length};
-    }
-    return null;
+    return this.schoolHunter()?.pose ?? null;
   },
   waterAnimal(){
     if(Activity.fishing==='fight'){
@@ -1113,7 +1147,7 @@ const FishingVisual = {
     setU(P,'uMoonlight',Sky.moonCol);setU(P,'uAmbient',Sky.ambTop);setU(P,'uLower',Sky.ambBot);
     setU(P,'uDensity',Weather.cur.fog);setU(P,'uFog',Sky.fogCol);
     setU(P,'uSeaTint',mix3(scale3(Sky.ambTop,.26),Weather.cur.water,.32));
-    const lamp=M4.xform(Boat.model,vessel.lantern);setU(P,'uLamp',[...lamp,S.lanternOn]);
+    const lamp=M4.xform(Boat.model,vessel.attach['lamp.stern'].at);setU(P,'uLamp',[...lamp,S.lanternOn]);
     const draw=(mesh,pos,yaw,pitch,roll,scale,kind,pose,pattern=0,count=mesh.count)=>{
       const model=M4.trs(pos,yaw,pitch,roll);
       for(let j=0;j<12;j++)model[j]*=scale;
@@ -1184,12 +1218,13 @@ const FishingVisual = {
       drawMesh(P,this.line,State.opaque,0,this.line.count);
     };
     if (m==='sound') {
-      const lead=FishingLead.tipPoint(arm);
+      const toe=FishingLead.tipPoint(arm);
+      const lead=[toe[0],toe[1]+leadEyeHeight,toe[2]];
       draw(this.lead,lead,arm.yaw,0,0,1,0,[0,0,1,0]);
       line(tip,lead,FishingLead.stage==='cast'?.11:.025);
       return;
     }
-    let end,pose;
+    let end,pose,floatBiteDepth;
     const jig=f.baitId==='jig', spoon=f.baitId==='spoon', popper=f.baitId==='popper', feather=f.baitId==='feather';
     const pause=clamp(f.pauseAge||0,0,2.2);
     if(cast){
@@ -1203,9 +1238,10 @@ const FishingVisual = {
         end=pose.mouth;
       }else{
 
-        const [x,surface,z]=motion.waterPoint();
-        const dip=f.method==='float' ? FLOAT_TRIM+motion.floatHeave :
-          m==='bite'?-f.biteDepth:-f.hookDepth;
+        const waterPoint=motion.waterPoint(), [x,surface,z]=waterPoint;
+        const floating=f.method==='float';
+        if (floating && m==='bite') floatBiteDepth=f.biteDepthAt(waterPoint);
+        const dip=floating ? FLOAT_TRIM+motion.floatHeave : m==='bite'?-f.biteDepth:-f.hookDepth;
         end=[x,surface+dip,z];
       }
     }else{
@@ -1217,7 +1253,7 @@ const FishingVisual = {
       const a=inWater||cast?f.angle:arm.yaw;
       const size=Math.cbrt(f.sinkerGrams/45), hook=end;
       const knot=[hook[0]+.11*Math.cos(a),hook[1]+.20,hook[2]-.11*Math.sin(a)];
-      const eye=[knot[0],hook[1]-.12+.083*size,knot[2]];
+      const eye=[knot[0],hook[1]-.12+leadEyeHeight*size,knot[2]];
       draw(this.lead,eye,a,0,0,size,0,[0,0,1,0]);
       line(knot,eye,0,0,.64);
       if (!pose) {
@@ -1246,7 +1282,7 @@ const FishingVisual = {
       if(floating){
         if(!inWater)draw(this.rigs.get(f.baitId),end,a,pitch,roll,1,0,[0,0,1,0]);
         else{
-          const depth=m==='bite'?f.biteDepth:f.floatDepth;
+          const depth=m==='bite'?floatBiteDepth:f.floatDepth;
           const hook=Waves.height(end[0],end[2])-depth;
           const eye=M4.xform(rig,[0,-.179,0]);
           line(eye,[end[0],hook+FLOAT_HOOK_DROP-.179,end[2]],0);

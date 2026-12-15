@@ -151,10 +151,33 @@ const reflectionW = 512, reflectionH = 128;
 // One depth array holds two sun shadows: layer 0 follows the vessel, layer 1 the
 // harbour works and lighthouses near the camera.
 const shadowSize=512, pineShadowSize=192;
-let cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
+let cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,lanternShadowFBO,showerLight,showerDepth,showerFBO,
   reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO;
+// The atlas changes with the quality tier, independently of the canvas size.
+function sizeShowerAtlas(scale) {
+  const width=SHOWER_WIDTH*scale, height=SHOWER_HEIGHT*scale;
+  if(showerLight?.width===width) return;
+  releaseShowerAtlas();
+  // A sailor can turn through 360 degrees between atmospheric updates. The two
+  // panoramic maps stay in world bearings. The sky, distant land and water
+  // sample the same light across the longitude seam.
+  const showerTarget=label=>makeTexture({label,size:[width,height,2],format:COLOR_FORMAT,view:'2d-array',target:true,
+    filter:{...linear,addressModeU:'repeat'}});
+  showerLight=showerTarget('雨幕光照');
+  showerDepth=showerTarget('雨幕距离');
+  // One target per layer, writing the light and the distance maps together.
+  showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(texture=>textureView(texture,{layer}))}));
+}
+
+function releaseShowerAtlas() {
+  showerLight?.texture.destroy();
+  showerDepth?.texture.destroy();
+  showerLight=showerDepth=showerFBO=null;
+  showerCapture.ready=false;
+}
+
 function initializeStaticTargets(){
-  ({cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
+  ({cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,lanternShadowFBO,
   reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO}=createStaticTargets());
 }
 
@@ -166,34 +189,27 @@ function createStaticTargets(){
   const shoreSurvey=bakeShoreSurvey();
 
   // Layer 0 is the vessel's shadow, drawn every frame the light is up; layer 1 the works', drawn when the light is up and
-  // a berth or lighthouse is near. Until then it is cleared to the far plane, which shades nothing.
-  const shadowTex=makeTexture({label:'日影',size:[shadowSize,shadowSize,2],format:DEPTH_FORMAT,view:'2d-array',target:true,
+  // a berth or lighthouse is near; layer 2 the vessel as her own lantern sees her, drawn while the lantern burns in fog.
+  // Until then each is cleared to the far plane, which shades nothing.
+  const shadowTex=makeTexture({label:'日影',size:[shadowSize,shadowSize,3],format:DEPTH_FORMAT,view:'2d-array',target:true,
     filter:{...linear,compare:'less-equal'}});
-  const shadowLayers=[0,1].map(layer=>makeTarget({depth:textureView(shadowTex,{layer})}));
+  const shadowLayers=[0,1,2].map(layer=>makeTarget({depth:textureView(shadowTex,{layer})}));
   beginCommands();
   for(const layer of shadowLayers){ beginPass(layer,{depth:1,label:'shadow clear'}); endPass(); }
   submitCommands();
-  const [shadowFBO, worksFBO]=shadowLayers;
-  // A sailor can turn through 360 degrees between atmospheric updates. The two
-  // panoramic maps stay in world bearings. The sky, distant land and water
-  // sample the same light across the longitude seam.
-  const showerTarget=label=>makeTexture({label,size:[SHOWER_WIDTH,SHOWER_HEIGHT,2],format:COLOR_FORMAT,view:'2d-array',target:true,
-    filter:{...linear,addressModeU:'repeat'}});
-  const showerLight=showerTarget('雨幕光照'), showerDepth=showerTarget('雨幕距离');
-  // One target per layer, writing the light and the distance maps together.
-  const showerFBO=[0,1].map(layer=>makeTarget({color:[showerLight,showerDepth].map(texture=>textureView(texture,{layer}))}));
+  const [shadowFBO, worksFBO, lanternShadowFBO]=shadowLayers;
   const reflectionTex=makeTexture({label:'天空倒影',size:[reflectionW,reflectionH],format:COLOR_FORMAT,mips:true,target:true,
     filter:{...trilinear,addressModeU:'repeat'}});
   const top=textureView(reflectionTex);
   const reflectionFBO=makeTarget({color:[top]});
   const pineShadowTex=makeTexture({label:'树影 RGBA8',size:[pineShadowSize,pineShadowSize],format:'rgba8unorm',target:true});
   const pineShadowFBO=makeTarget({color:[pineShadowTex]});
-  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,showerLight,showerDepth,showerFBO,
+  return {cloudNoise,coastMaterials,shoreSurvey,shadowTex,shadowFBO,worksFBO,lanternShadowFBO,
     reflectionTex,reflectionFBO,pineShadowTex,pineShadowFBO};
 }
 
 export {
-  bakeOceanTextures, cloudNoise, oceanBakePipelines, coastMaterials, initializeStaticTargets, pineShadowFBO,
+  bakeOceanTextures, cloudNoise, oceanBakePipelines, coastMaterials, initializeStaticTargets, lanternShadowFBO, pineShadowFBO,
   pineShadowTex, reflectionFBO, reflectionTex, seaFilm, shadowFBO, shadowSize,
-  shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
+  releaseShowerAtlas, sizeShowerAtlas, shadowTex, shoreSurvey, showerCapture, showerDepth, showerFBO, showerLight, waveDetail, worksFBO
 };

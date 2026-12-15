@@ -48,8 +48,6 @@ async function checkSloopNailChest(browser) {
         sailQA.render();return window.chestPose;
       });
       assert.ok(first.every((v,i)=>Math.abs(v-approach.floating[i])<.0001),'First drawn pose inherits the floating pose');
-      const story=page.locator('#story-dialogue:popover-open #story-skip');
-      if(await story.isVisible()) await story.click();
       const berth=await page.evaluate(()=>{
         for(let i=0;i<58;i++) sailQA.step(1/30);
         sailQA.render();
@@ -134,9 +132,6 @@ async function main() {
       if(!carryMail) await photo('浮球靠舷');
       await page.locator('[data-hook='+approach.side+']').click();
       await page.waitForFunction(()=>sailQA.Ledger.state.salvage.aboard);
-      // The pickup story pauses simulation. Dismiss it before steering home.
-      const pickupStory=page.locator('#story-dialogue:popover-open #story-skip');
-      if(await pickupStory.isVisible()) await pickupStory.click();
       await page.evaluate(()=>['X','A','D'].forEach(k=>window.dispatchEvent(new KeyboardEvent('keyup',{code:'Key'+k,key:k.toLowerCase()}))));
       await page.locator('#port-open').click();
       assert.equal(await action('sell').count(),0);

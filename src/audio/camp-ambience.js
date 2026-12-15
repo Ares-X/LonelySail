@@ -133,21 +133,6 @@ const CampAudio = {
     this.transient(name,reach*level,pan);
   },
 
-  feedWood({visit,fire,firePoint}) {
-    // An accepted foreground control can be heard even if the next mix runs late.
-    if(this.visit!==visit || fire.feedId<=this.lastFeed || !this.isAudible() || !this.fireOn)return;
-    this.lastFeed=fire.feedId;
-    const [distance,pan]=Snd.location(...firePoint);
-    this.playWood(fire,1/(1+(distance/4)**1.7),pan,0);
-  },
-
-  playWood(fire,reach,pan,offset) {
-    if(reach<=.006)return;
-    const name=fire.feedId%2 ? 'woodB' : 'wood';
-    this.transient(name,reach*(.53+.26*fire.heat),pan,offset);
-    this.woodEvents++;
-  },
-
   quiet(voice,immediate) {
     if(immediate){voice.finish(true);return;}
     if(voice.stopping)return;
@@ -224,7 +209,11 @@ const CampAudio = {
     const cookingHeat=cooking?.visit===visit && !cooking.serving ? fire.heat : 0;
     const sizzle=cookingHeat>0 ? .44*reach*cookingHeat/(1+.9*cooking.faces[cooking.side]) : 0;
     this.bed('sizzle',sizzle,pan,.84+.24*cookingHeat,elapsed);
-    if(newLog)this.playWood(fire,fireReach,pan,fire.feedAge);
+    if(newLog && fireReach>.006) {
+      const name=fire.feedId%2 ? 'woodB' : 'wood';
+      this.transient(name,fireReach*(.53+.26*fire.heat),pan,fire.feedAge);
+      this.woodEvents++;
+    }
   },
 
   setEnabled(layer,on) {

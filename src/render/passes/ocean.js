@@ -24,6 +24,7 @@ import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { MirrorView } from '../mirror-target.js';
 import { FishingVisual } from '../../voyage/aboard.js';
 import { beamHeading, nearestBeacon } from '../lighthouse-beacons.js';
+import { templeReady } from '../startup.js';
 
 function seaRoughness(W) { return 0.02 * smooth(1, 8, W.wind) + W.rain * 0.06 + 0.04 * smooth(10, 18, W.wind); }
 function daySeaLight(W) {
@@ -45,7 +46,8 @@ function placeSea(P) {
   setU(P,'uBowHead',bowHead);
   setU(P,'uSternHead',Trail.sternHead);
 }
-// image: shade into the single-sample image for copyOceanSurface.
+// image: shade into the image copyOceanSurface draws into the scene. Without one (an 8-bit WebGL2 scene, targets.js) the
+// sea is drawn into the scene and cuts the hull itself.
 function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, image) {
   const W = Weather.cur;
   const templeX = Globe.dx(templeSite.x-Waves.originX), templeZ = templeSite.z-Waves.originZ;
@@ -106,11 +108,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   }else setU(P,'uHookFish',[0,0,0,0]);
   setU(P, 'uWhale', Whales.shadow());
   setU(P,'uWhaleGlow',Whales.nearGlow);setU(P,'uWhaleImpact',Whales.impact);
-  // WebGPU can reject hidden fragments before the expensive material when its
-  // colour stage never discards. MSAA already cuts the hull during resolve.
-  const prepass = !image && PR.oceanDepth;
-  if (prepass) oceanMesh.draw(prepass,State.depthOnly,oceanGridCenter[0],oceanGridCenter[1],Cam);
-  oceanMesh.draw(P,prepass ? State.depthEqual : State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
+  oceanMesh.draw(templeVis>0 && templeReady ? PR.oceanTemple : P,State.opaque,oceanGridCenter[0],oceanGridCenter[1],Cam);
   timer?.end();
 }
 // The sea's depth alone, with the uniforms drawOceanSurface left: keeps the bed beneath it out of the shaded image. WebGL2
@@ -118,8 +116,8 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
 function drawOceanDepth() {
   if (PR.oceanDepth) oceanMesh.draw(PR.oceanDepth,State.depthOnly,oceanGridCenter[0],oceanGridCenter[1],Cam);
 }
-// Give the image drawn by drawOceanSurface its multisample coverage and depth. A smaller sea image is sampled at
-// uSeaScale of each pixel's position.
+// Draw the image drawn by drawOceanSurface into the scene, with its depth and, in a multisampled scene, its coverage. A
+// smaller sea image is sampled at uSeaScale of each pixel's position.
 function copyOceanSurface() {
   const P = PR.oceanResolve;
   placeSea(P); setU(P,'uCamPos',Cam.pos); bindTexture(P,'uShaded',RT.seaTex || RT.shadedTex);

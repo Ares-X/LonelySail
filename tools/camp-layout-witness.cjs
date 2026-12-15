@@ -134,13 +134,14 @@ function roofAt(p,u,v,hi=32*32*6,lo=0) {
  }
  return Number.isFinite(y)?y:null;
 }
-export function run(){
+export async function run(){
  boardVoyage();setUnderway(true);presentFirstFrame();RT.w=1280;RT.h=720;
  const ship=FLEET.find(f=>f.id==='sloop');
  initializeWaterplanes(FLEET);Boat.ship=ship;selectVesselMesh(ship);
  S.wt=200;S.t=S.simT=0;S.windTravel=[0,0];S.cloudOff=[0,0];S.gust={dir:0,k:1};
  Weather.hour=9;Weather.paused=true;
- Ledger.open=(name,schema)=>{Ledger.name=name;Ledger.state=schema.fresh();Ledger.ready=Promise.resolve();};
+ // The CPU host starts with a loaded ledger instead of opening IndexedDB.
+ Ledger.open=(name,schema)=>{Ledger.name=name;Ledger.state=schema.fresh();Ledger.loaded=true;Ledger.ready=Promise.resolve();};
  Ledger.change=async edit=>edit(Ledger.state);
  PortOffice.panel=byId('port-office');
  openVoyageLedger();
@@ -184,8 +185,18 @@ export function run(){
  must(CampLife.sample().fire.state==='out','out-of-range button bypassed physics');
  walkMark(3.8,-2);walkMark(1.3,-.8);
  must(!CampLife.controls.group.hidden,'fire never became reachable');
- fireButton('camp-ignite').onclick();tick(15);
- must(CampLife.sample().fire.state==='small','legal ignite did not consume true button');
+ // In real mid-rain, zero stock must not ignite or start a debit.
+ must(Ledger.state.provisions.firestarter===0,'fresh voyage must have no staged dry kindling');
+ fireButton('camp-ignite').onclick();
+ must(CampLife.sample().fire.state==='out'&&!CampLife.igniting,'rain ignition bypassed dry kindling');
+ // Stage one existing consumable only in this CPU fixture's ledger.
+ await Ledger.change(draft=>{draft.provisions.firestarter=1;});
+ fireButton('camp-ignite').onclick();
+ must(CampLife.igniting,'legal rain ignition did not start the original debit');
+ for(let i=0;i<8&&CampLife.igniting;i++)await Promise.resolve();
+ must(!CampLife.igniting&&Ledger.state.provisions.firestarter===0&&CampLife.sample().fire.state==='small',
+   'legal rain ignition did not consume one dry kindling and light the hearth');
+ tick(15);
  added.onclick();tick(15);
  const hot=track('lit fire');
  must(hot.heat>0&&hot.fire!=='out','real fuel/hearth missing');
@@ -217,7 +228,7 @@ export function run(){
  must(byId('shore-return').onclick()&&Anchorage.point===anchor&&Boat.ship===ship&&!CampShore.active&&!CampLife.sample()&&CampLife.lastGround.site===site,'normal return did not clear camp / keep boat and same anchor');
  geom.dispose();
  return {fixture:'Pine actual controls, 60 Hz, stock map and Three, CPU browser boundary; stationary anchor approach, no UI/GPU smoke',
-   anchor:{x:anchor.x,z:anchor.z,depth:anchor.depth,radius:anchor.radius},water:{time:S.simT,h:Waves.Hs},records,posts,returnedSameHullAndAnchor:true};
+   anchor:{x:anchor.x,z:anchor.z,depth:anchor.depth,radius:anchor.radius},water:{time:S.simT,h:Waves.Hs},records,posts,rainIgnition:{emptyStockRejected:true,consumed:1},returnedSameHullAndAnchor:true};
 }
 `;
 async function main(){
@@ -255,6 +266,6 @@ async function main(){
      },
    });
    vm.runInNewContext(payload.outputFiles[0].text,h,{filename:'real-camp-layout-compiled.cjs'});
- process.stdout.write(JSON.stringify(h.module.exports.run(),null,2)+'\n');
+ process.stdout.write(JSON.stringify(await h.module.exports.run(),null,2)+'\n');
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

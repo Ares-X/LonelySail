@@ -17,12 +17,12 @@ import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
-import { drawFilteredRigging, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
+import { drawFilteredRigging, drawLanternShadow, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
 import { collectHarbourObjects } from './harbour-pass.js';
 import { lighthouseBeacons } from './lighthouse-beacons.js';
 import { ElderGaze, drawUndersea, drawVeils } from './passes/apparitions.js';
 import {
-  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, seaMistWeather, updateShowerAtlas,
+  drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, lampFog, seaMistWeather, updateShowerAtlas,
   updateSkyReflection
 } from './passes/atmosphere.js';
 import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objects.js';
@@ -81,7 +81,7 @@ function drawVoyageFrame(omit, timer) {
   const lightVP = drawVesselShadow(timer);
   const works=collectHarbourObjects(Cam.pos,null,coastFrameTime,lighthouseBeacons(Cam.pos,null));
   drawWorksShadow(timer, works);
-  const lanternPos = M4.xform(Boat.model, vessel.lantern);
+  const lanternPos = M4.xform(Boat.model, vessel.attach['lamp.stern'].at);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
   timer?.begin('sceneReflection');
@@ -105,15 +105,15 @@ function drawVoyageFrame(omit, timer) {
   const shadedImage=RT.shadedImage;
   if (sceneParts.sky) drawSkyBase(timer);
   if (sceneParts.ocean) bakeRipples(timer);
+  // Where the scene has more pixels than the sea is shaded at (targets.js), the sea goes into an image of its own.
+  const seaImage=RT.seaFBO && sceneParts.ocean;
+  if (seaImage) {
+    beginPass(RT.seaFBO,{clear:[0,0,0,0],depth:1,label:'sea image'});
+    landDepth();
+    drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
+    endPass();
+  }
   if(shadedImage){
-    // Where the scene has more pixels than the sea is shaded at (targets.js), the sea goes into an image of its own.
-    const seaImage=RT.seaFBO && sceneParts.ocean;
-    if (seaImage) {
-      beginPass(RT.seaFBO,{clear:[0,0,0,0],depth:1,label:'sea image'});
-      landDepth();
-      drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, true);
-      endPass();
-    }
     beginPass(RT.shadedFBO,{clear:[0,0,0,0],depth:1,label:'shaded image'});
     landDepth();
     // The opaque water goes first, so the bed beneath it is never shaded.
@@ -132,7 +132,8 @@ function drawVoyageFrame(omit, timer) {
     if (sceneParts.ocean) copyOceanSurface();
   }else{
     landDepth();
-    if (sceneParts.ocean) drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
+    if (seaImage) copyOceanSurface();
+    else if (sceneParts.ocean) drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, false);
   }
   if (sceneParts.effects) { DriftIce.draw(Cam.vp,Cam.pos,false); LanternJellies.draw(W); }
   const lights = sceneParts.land ? drawSurfaceObjects(Cam.vp, Cam.pos, lightVP, lanternPos, coastFrameTime, false, omit, shadedImage ? 'objects' : undefined) : [];
@@ -147,7 +148,8 @@ function drawVoyageFrame(omit, timer) {
   if(resolved){
     endPass();
     resolveSceneDepth();
-    if(mist && sceneParts.mist) drawSeaMist(W, mist, timer);
+    const lanternVP = mist && sceneParts.mist && lampFog(W)>0 && drawLanternShadow(lanternPos);
+    if(mist && sceneParts.mist) drawSeaMist(W, mist, lanternPos, lanternVP, timer);
     if(fire && sceneParts.mist) CampFirePass.draw(fire, timer);
     beginPass(RT.sceneFBO,{label:'scene late'});
   }

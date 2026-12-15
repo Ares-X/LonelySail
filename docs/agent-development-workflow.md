@@ -26,6 +26,22 @@
 
 PR 说明开头用四项：**改了什么｜基线与候选 SHA｜实测证据｜没测什么**。证据只支持局部 Demo 时，不写「已接入」；还缺目标真机、离线或预生产验证时，按现有项目门槛处理。此流程不变更发布或合并授权。
 
+## Agent 任务路由与质量反馈
+
+主控（制作人指定的 Claude Code 线程）维护架构与工作边界、派活、评审、合入和发布，按制作人给的授权执行。下表是按本仓已有交付整理的起点，不是模型排行；同类任务再派前，先看相关 PR 的评审、返工和回归。
+
+| 来源 / 模型 | 适合 | 派活时注意 |
+| --- | --- | --- |
+| Claude Code / Opus | 架构取舍、跨模块重构、真机验收、评审与合入 | 机械活交给低消耗子代理 |
+| Claude Code / Fable | 制作人点名的难题：复杂渲染或物理根因 | 不作默认执行者 |
+| Codex | 写明验收命令的功能、测试、CI、存档迁移（`codex-ok`） | 防御只放在真实边界，不加包装层 |
+| Dots / GPT Astra | 大批量、长时间的苦力活：批量改造、素材、持续审计、并行实验 | 先合入主控做的样板再派（`dots-ok`）；一个能单独验收的功能一个 PR，不拆碎；先复用已有补丁 |
+| Antigravity / Gemini Neon | 界面与交互的浏览器实机打磨、叙事草稿与文案润色 | 叙事稿由主控按《孤帆》文风筛选后入库 |
+| ChatGPT 聊天 | 产品设计、调研、独立审计、剧情设计 | 没有运行证据，交付标明“未运行”（`gpt-ok`） |
+| Grok Chat / Grok Build | 独立复核、反向质疑、边界明确的小任务 | 先用小而真实的任务验证能力 |
+
+派活沿用已有 Issue 和标签：写明证据、验收命令、工作边界和实现负责人，不另建调度系统或评分表。评审中发现值得记住的质量差异时，写一行 `Routing feedback: <任务类型、来源、表现与证据>`，下次同类派活前参考。
+
 ## 参考来源
 
 借鉴了[岸景提示词的技术审计、极端参数和连续帧验收](https://github.com/hajimetwi3/hajimetwi3-prompt-okiba/blob/3f983df4a2d34a8c4af74cd0dffd6c0c5361ce53/contents/demo/realtime_kaigan.txt#L648-L803)、[防灾模拟提示词的数值自测](https://github.com/hajimetwi3/hajimetwi3-prompt-okiba/blob/3f983df4a2d34a8c4af74cd0dffd6c0c5361ce53/contents/demo/bousai1.txt#L621-L667)和[树木提示词的制作—评价—修正循环](https://github.com/hajimetwi3/hajimetwi3-prompt-okiba/blob/3f983df4a2d34a8c4af74cd0dffd6c0c5361ce53/contents/demo/tree.txt)。两份岸景提示词的[并行策略](https://github.com/hajimetwi3/hajimetwi3-prompt-okiba/blob/3f983df4a2d34a8c4af74cd0dffd6c0c5361ce53/contents/demo/realtime_kaigan_subagent.txt#L1-L4)并不统一，所以不规定代理数量。只借鉴做法，不照搬 AAA 标签、完整交付物清单、第三方实现或防灾模型。

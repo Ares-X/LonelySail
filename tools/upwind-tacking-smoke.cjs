@@ -1,8 +1,12 @@
 // Every hull can recover from lying head to wind and work to windward, steered
 // through the ordinary tiller input on a flat sea in a steady breeze. Fore-and-aft
 // rigs tack; square rigs wear. The passage pilot then beats toward a mark dead to
-// windward in open water and must hold the close-hauled track its laylines are drawn on.
+// windward in open water, must hold the close-hauled track its laylines are drawn on, and
+// changes tack as the hand helm does.
 // In the channel west of Star Tide the largest ship must find water to wear in.
+// The pilot holds the tack it has laid and re-lays a harbour fairway as the wind turns.
+// Every hull driven onto that channel's shoal at speed ploughs nearly to a stop, takes
+// one strike, and can bear away and work off again under sail.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
@@ -123,6 +127,160 @@ function pilotBeat(page) {
   });
 }
 
+// A mark 400 m dead to windward, the bow laid on port: the pilot must change tack to
+// fetch it. A fore-and-aft rig tacks through the wind, as the hand helm does; wearing
+// round sweeps the hull a turning circle downwind, which put it on the cape's shore
+// right after casting off and lost a beat its ground at the home fairway (#787).
+function pilotTack(page) {
+  return page.evaluate(() => {
+    const {Boat, Waves, Weather, S, PassagePilot, Chart, angWrap} = sailQA;
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
+    Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 7; S.gust.k = 1; S.gust.dir = 0; };
+    Waves.setSea();
+    Object.assign(Boat, {heading: Math.PI + 1.3, u: 1.5, v: 0, yawRate: 0, area: 1, autoTrim: true});
+    PassagePilot.departureHeading = null;
+    const start = [Weather.absX(), Weather.absZ()];
+    if (!Chart.markSharedWaypoint(Math.round(start[0]), Math.round(start[1] - 400))) return {error: 'mark'};
+    PassagePilot.start();
+    if (!PassagePilot.target) return {error: 'pilot'};
+    // Angle of the bow off the eye of the wind, and the side it lies on.
+    const offWind = () => angWrap(Boat.heading - Math.atan2(-Boat.tw[0], -Boat.tw[1]));
+    const first = Math.sign(offWind());
+    let changed = null, widest = 0;
+    for (let i = 0; i < 600 * 30 && PassagePilot.target && changed === null; i++) {
+      sailQA.step(1 / 30);
+      const off = offWind();
+      widest = Math.max(widest, Math.abs(off));
+      if (Math.sign(off) !== first && Math.abs(off) < 1.6) changed = i / 30;
+    }
+    return {ship: Boat.ship.id, squareRig: !!Boat.ship.squareRig, steering: !!PassagePilot.target, changed, widest: +widest.toFixed(2)};
+  });
+}
+
+// A storm on the start screen reefs the sail for the unattended circuit.
+// After the wind eases a player-set reef must still survive a new passage.
+async function departureReef(page) {
+  await page.goto(url + '&seed=4');
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+  const preview = await page.evaluate(() => {
+    sailQA.UI.locateOnChart(sailQA.HARBOURS.find(port => port.id === 'cape'));
+    return sailQA.Boat.area;
+  });
+  await page.locator('#passage-start').click();
+  const running = await page.evaluate(() => {
+    for (let i = 0; i < 180 * 30; i++) sailQA.step(1 / 30, 0);
+    return sailQA.Boat.area;
+  });
+  await page.keyboard.press('s');
+  const {manual, resumed} = await page.evaluate(() => {
+    for (let i = 0; i < 30; i++) sailQA.step(1 / 30, 0);
+    if (sailQA.PassagePilot.target) throw Error('manual reef did not take the helm');
+    const manual = sailQA.Boat.area;
+    sailQA.PassagePilot.start();
+    for (let i = 0; i < 30; i++) sailQA.step(1 / 30, 0);
+    if (!sailQA.PassagePilot.target) throw Error('pilot did not resume');
+    return {manual, resumed: sailQA.Boat.area};
+  });
+  const log = {preview, running, manual, resumed};
+  console.log(JSON.stringify(log));
+  assert.ok(running > preview && manual < running && resumed <= manual, JSON.stringify(log));
+}
+
+// At 3 m/s the first turn is still kilometres away. A short gust and a lasting
+// 30-degree header favour the same tack, but only the latter warrants a turn.
+async function lightAirHeader(page) {
+  await page.goto(url + '&scene=star-tide&seed=1');
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(() => sailQA.VoyageSurvival.loaded);
+  await page.evaluate(() => {
+    const {Boat, Waves, Weather, S, PassagePilot, Chart} = sailQA;
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
+    Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    const start = S.simT;
+    Waves.setSea = () => {
+      const t = S.simT - start;
+      const shift = t >= 30 && t < 38 ? 1 : Math.min(1, Math.max(0, (t - 60) / 30));
+      Waves.windAng = shift * Math.PI / 6;
+      Weather.cur.wind = 3; S.gust.k = 1; S.gust.dir = 0;
+    };
+    Waves.setSea();
+    Object.assign(Boat, {heading: Math.PI + 1.3, u: 1, v: 0, tw: [0, 3], yawRate: 0, area: 1, autoTrim: true});
+    PassagePilot.departureHeading = null;
+    Chart.markSharedWaypoint(Math.round(Weather.absX()), Math.round(Weather.absZ() - 3000));
+    sailQA.UI.locateOnChart(Chart.target);
+  });
+  await page.locator('#passage-start').click();
+  return page.evaluate(() => {
+    const {Boat, Chart, PassagePilot, angWrap} = sailQA;
+    const first = Chart.firstTack, turns = [];
+    let tack = first;
+    for (let i = 0; i < 180 * 30 && PassagePilot.target; i++) {
+      sailQA.step(1 / 30, 0);
+      if (tack !== Chart.firstTack) {
+        turns.push(i / 30);
+        tack = Chart.firstTack;
+      }
+    }
+    const plan = Chart.pilotage(), course = -Boat.heading - Math.atan2(Boat.v, Boat.u);
+    const vmg = Math.hypot(Boat.u, Boat.v) * Math.cos(angWrap(course - plan.nav.bearing * Math.PI / 180));
+    return {first, tack, turns, steering: !!PassagePilot.target, vmg};
+  });
+}
+
+// Two planning rules that took the pilot home to a windward berth across the bay (#787),
+// read straight from the chart's plan with the wind set by hand. Once the bow is laid
+// for the mark, a small header must keep it close-hauled on that same tack rather than
+// send it back through the wind. A harbour fairway is laid for the breeze it was
+// planned in: when the wind turns the last reach into a beat, or the boat is already
+// near a quay that now lies to windward, the plan gains an offing gate again.
+async function windwardPlanning(page) {
+  await page.evaluate(async () => {
+    const home = sailQA.HARBOURS.find(port => port.id === 'home');
+    await sailQA.VoyageSurvival.relocate({x: home.x, z: home.z - 2000, heading: 0});
+  });
+  await page.waitForFunction(() => {
+    const home = sailQA.HARBOURS.find(port => port.id === 'home');
+    return Math.abs(sailQA.Weather.absZ() - (home.z - 2000)) < 1;
+  });
+  return page.evaluate(() => {
+    const {Boat, Chart, HARBOURS, Weather, radiansPerDegree} = sailQA, home = HARBOURS.find(port => port.id === 'home');
+    // A 6 m/s wind from the given chart bearing (radians), as the plan reads it.
+    const blowFrom = wind => { Boat.tw = [6 * Math.sin(wind), -6 * Math.cos(wind)]; };
+    const x = Weather.absX(), z = Weather.absZ(), toQuay = sailQA.chartLeg(x, z, home.x, home.z).bearing * radiansPerDegree;
+    Chart.select(home);
+    // The quay abeam: the plan runs straight in. Then the wind backs until it lies dead to windward.
+    // The plan's own waypoints; a short tack may add its end to what the chart draws.
+    const planned = () => { Chart.pilotage(); return Chart.passage.points.length; };
+    blowFrom(toQuay + Math.PI / 2); Chart.passage = null;
+    const abeam = planned();
+    blowFrom(toQuay);
+    const turned = planned();
+    // The same windward quay seen from 450 m off, inside the old distance cut-off.
+    Chart.passage = null;
+    const near = {x: home.x, z: home.z - 450};
+    const saved = [Boat.x, Boat.z];
+    Boat.x += near.x - x; Boat.z += near.z - z;
+    const nearPlan = planned();
+    [Boat.x, Boat.z] = saved;
+    // Lay a mark just outside the port layline, then head the boat by seven degrees, as a long beat does, with the bow still on starboard.
+    Chart.passage = null;
+    const wind = toQuay;
+    blowFrom(wind);
+    // A mark dead to windward reads the close-hauled angle the helm will hold.
+    Chart.markSharedWaypoint(Math.round(x - 800 * Math.sin(wind)), Math.round(z + 800 * Math.cos(wind)));
+    const angle = Chart.pilotage().helmReach, mark = wind + angle + .03;
+    Chart.markSharedWaypoint(Math.round(x - 800 * Math.sin(mark)), Math.round(z + 800 * Math.cos(mark)));
+    Boat.heading = -(wind + angle);
+    const laid = Chart.pilotage().mode;
+    Boat.heading = -(wind - angle);
+    blowFrom(wind + .13);
+    const headed = Chart.pilotage();
+    return {abeam, turned, nearPlan, laid, headed: {mode: headed.mode, tack: headed.tack}};
+  });
+}
+
 // The channel west of Star Tide, where the ocean circuit was handed back short of
 // a change of tack: the turning point lay closer to the shoal than the pilot's own
 // look-ahead. A light southerly, the hull already standing in toward that shore.
@@ -151,12 +309,101 @@ function narrowWater(page) {
   });
 }
 
+function grounding(page) {
+  return page.evaluate(() => {
+    const {Boat, Waves, Weather, S, Islands, Keys, Shipyard, angWrap} = sailQA, dt = 1 / 60, eye = Math.PI;
+    sailQA.returnToVoyage({...sailQA.voyagePosition(), x: Weather.absX() - 13116, z: Weather.absZ() - 2720,
+      heading: -308 * Math.PI / 180, u: 1.54, v: 0, area: 1, autoTrim: true});
+    Islands.timer = 0; Islands.update(0);
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0); Waves.surge = null;
+    Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 6; S.gust.k = 1; S.gust.dir = 0; };
+    Waves.setSea(); Waves.stormEncounter = () => null;
+    const strikes = [], strike = Shipyard.strike.bind(Shipyard);
+    Shipyard.strike = (id, closing) => { strikes.push(closing); return strike(id, closing); };
+    let impact = 0;
+    for (let t = 0; t < 60 && Boat.ground <= 0; t += dt) { impact = Math.hypot(Boat.u, Boat.v); sailQA.step(dt); }
+    const x0 = Weather.absX(), z0 = Weather.absZ();
+    for (let t = 0; t < 10; t += dt) sailQA.step(dt);
+    const settled = Math.hypot(Boat.u, Boat.v), ploughed = Math.hypot(Weather.absX() - x0, Weather.absZ() - z0);
+    // Bear away onto the beam toward deeper water, helm reversed while she gathers sternway.
+    const noGo = Boat.ship.squareRig ? .95 : .6, deep = b => -Islands.chartDepth(x0 + 40 * Math.sin(b), z0 + 40 * Math.cos(b));
+    const side = deep(eye + Math.PI / 2) > deep(eye - Math.PI / 2) ? 1 : -1, beam = eye + side * Math.PI / 2;
+    let off = null;
+    for (let t = 0; t < 300 && off === null; t += dt) {
+      const lying = angWrap(Boat.heading - eye);
+      let turn = Math.abs(lying) < noGo + .2 ? side : Math.sign(angWrap(beam - Boat.heading));
+      if (Boat.u - Boat.waterFlow[5] < 0) turn = -turn;
+      Keys.KeyA = turn > 0; Keys.KeyD = turn < 0;
+      sailQA.step(dt);
+      if (Boat.ground <= 0 && -Islands.chartDepth(Weather.absX(), Weather.absZ()) > Boat.ship.depth + 1 && Boat.u > .3 &&
+          Math.hypot(Weather.absX() - x0, Weather.absZ() - z0) > 20) off = t;
+    }
+    Keys.KeyA = Keys.KeyD = false;
+    return {impactKnots: +(impact * 1.944).toFixed(2), knotsAfter10s: +(settled * 1.944).toFixed(2),
+      ploughedMetres: +ploughed.toFixed(1), strikes: strikes.length, offAfter: off && +off.toFixed(1)};
+  });
+}
+
+// PILOT_REPLAY=1: replay the eighteen #821 departures without ledger or
+// simulation clocks carrying over from a previous crossing.
+async function capeDepartures(browser, errors) {
+  const times = Array.from({length: 18}, (_, i) => i * 400);
+  const results = [];
+  async function cross() {
+    while (times.length) {
+      const wt = times.shift();
+      const page = await browser.newPage({viewport: {width: 850, height: 650}});
+      page.on('pageerror', e => errors.push(e.message));
+      await page.goto(url + '&seed=1');
+      await waitForVoyageFrame(page);
+      await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+      const result = await page.evaluate(wt => {
+        const {Boat, Chart, PassagePilot, S, VoyageSurvival, HARBOURS, harbourAt} = sailQA;
+        S.wt = wt;
+        VoyageSurvival.placeAtPort('cape');
+        const home = HARBOURS.find(port => port.id === 'home');
+        Chart.select(home);
+        let handedBack = null, grounded = false, i = 0;
+        const stop = PassagePilot.stop;
+        PassagePilot.stop = function(reason) {
+          handedBack ??= reason || 'approach';
+          return stop.call(this, reason);
+        };
+        PassagePilot.start();
+        for (; i < 3600 * 30 && PassagePilot.target && harbourAt() !== home; i++) {
+          sailQA.step(1 / 30, 0);
+          grounded ||= Boat.ground > 0;
+        }
+        return {wt, seconds: Math.round(i / 30), arrived: harbourAt() === home, phase: VoyageSurvival.phase, handedBack, grounded};
+      }, wt);
+      console.log(JSON.stringify(result));
+      results.push(result);
+      await page.close();
+    }
+  }
+  await Promise.all([cross(), cross(), cross()]);
+  const arrived = results.filter(r => r.arrived).length;
+  console.log('Cape departures reaching home in one hour: ' + arrived + '/18');
+  assert.ok(arrived > 14 && !results.some(r => r.grounded));
+  assert.ok(results.every(r => r.phase === 'aboard'));
+  assert.ok(results.every(r => !r.handedBack || (r.wt === 3600 && /来浪/.test(r.handedBack))));
+  assert.deepEqual(errors, []);
+}
+
 async function main() {
   const browser = await launchBrowser();
   const errors = [];
   try {
+    if (process.env.PILOT_REPLAY === '1') return await capeDepartures(browser, errors);
     const page = await browser.newPage({viewport: {width: 1280, height: 720}});
     page.on('pageerror', e => errors.push(e.message));
+    await departureReef(page);
+    const header = await lightAirHeader(page);
+    console.log(JSON.stringify(header));
+    assert.ok(header.steering && header.first === 'starboard' && header.tack === 'port' &&
+      header.turns.length === 1 && header.turns[0] > 90 && header.turns[0] < 130 && header.vmg > .3,
+      'the pilot ignores the gust, then tacks into a lasting lift on the other side: ' + JSON.stringify(header));
     const results = [];
     for (const ship of ships) {
       await board(page, ship);
@@ -164,7 +411,7 @@ async function main() {
       console.log(JSON.stringify(r));
       results.push(r);
       assert.equal(r.ship, ship);
-      assert.ok(r.recovered !== null && r.recovered < 90, ship + ' falls off from head to wind and fills its sail');
+      assert.ok(r.recovered !== null && r.recovered < 45, ship + ' falls off from head to wind and fills its sail within 45 s: ' + r.recovered);
       const {early, trace, ...summary} = r;
       assert.ok(r.tacks >= 1, ship + ' changes tack: ' + JSON.stringify(summary));
       assert.ok(r.firstLeg > .2, ship + ' makes ground to windward close-hauled: ' + JSON.stringify(summary));
@@ -178,6 +425,24 @@ async function main() {
       assert.ok(pilot.steering && pilot.mode === 'tack' && Math.abs(pilot.track - pilot.laylineAngle) < .1,
         ship + ' under the passage pilot holds its plotted close-hauled track: ' + JSON.stringify(pilot));
       assert.ok(pilot.vmg > .3, ship + ' gains ground to windward under the pilot: ' + JSON.stringify(pilot));
+      await page.goto(url + '&scene=star-tide');
+      await waitForVoyageFrame(page);
+      await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
+      const turn = await pilotTack(page);
+      console.log(JSON.stringify(turn));
+      assert.ok(turn.steering && turn.changed !== null, ship + ' changes tack under the pilot: ' + JSON.stringify(turn));
+      // Close-hauled lies about 1.1 rad off the wind; a wear passes the stern through it (pi).
+      assert.ok(turn.squareRig ? turn.widest > 2.6 : turn.widest < 1.6,
+        ship + (turn.squareRig ? ' wears' : ' tacks through the wind') + ' under the pilot: ' + JSON.stringify(turn));
+      await page.goto(url + '&scene=star-tide');
+      await waitForVoyageFrame(page);
+      await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
+      const shoal = await grounding(page);
+      console.log(JSON.stringify(shoal));
+      assert.ok(shoal.impactKnots > 4 && shoal.knotsAfter10s < Math.min(1, shoal.impactKnots * .15) && shoal.ploughedMetres < 12,
+        ship + ' ploughs nearly to a stop on the shoal instead of sliding along it: ' + JSON.stringify(shoal));
+      assert.equal(shoal.strikes, 1, ship + ' takes one strike for one grounding: ' + JSON.stringify(shoal));
+      assert.ok(shoal.offAfter !== null, ship + ' can bear away and work off the shoal under sail: ' + JSON.stringify(shoal));
       if (ship === 'black-pearl') {
         await page.goto(url + '&scene=star-tide');
         await waitForVoyageFrame(page);
@@ -187,8 +452,15 @@ async function main() {
         assert.ok(channel.steering && !channel.grounded, 'the pilot works the channel without handing back the helm: ' + JSON.stringify(channel));
       }
     }
+    await page.goto(url);
+    await waitForVoyageFrame(page);
+    await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+    const planning = await windwardPlanning(page);
+    console.log(JSON.stringify(planning));
+    assert.deepEqual(planning, {abeam: 1, turned: 2, nearPlan: 2, laid: 'direct', headed: {mode: 'tack', tack: 'port'}},
+      'the pilot keeps the tack it laid and re-lays the harbour fairway for the present wind: ' + JSON.stringify(planning));
     assert.deepEqual(errors, []);
-    console.log('Every hull recovers from head to wind and works to windward, tacking or wearing, by hand and under the passage pilot, the largest ship through the Star Tide channel');
+    console.log('Every hull recovers from head to wind and works to windward, tacking or wearing, by hand and under the passage pilot, the largest ship through the Star Tide channel; each ploughs to a stop on its shoal and works off');
   } finally { await browser.close(); }
 }
 
