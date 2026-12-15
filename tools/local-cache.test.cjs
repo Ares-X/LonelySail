@@ -306,7 +306,6 @@ test('an optional GLSL cache write failure allows online use and warns about off
   assert.deepEqual(e.warnings,['Could not prepare WebGL2 shaders for offline use.']);
 });
 
-
 test('the published telescope retries new bad bytes once, without bypassing an existing worker cache hit', async () => {
   const {readFileSync} = require('node:fs');
   const {join} = require('node:path');
@@ -347,7 +346,13 @@ test('the published telescope retries new bad bytes once, without bypassing an e
   await assert.rejects(cold.reader.readFile(spyglass),/发布指纹不符/);
   assert.equal(await storage.match(fileURL),undefined);
   env.deploy(build);
-  const blob=await cold.reader.readFile(model);
+  // Another background read cannot spend the cabin's retry. Concurrent
+  // model readers must share it, including before it has resolved.
+  await assert.rejects(cold.reader.readFile(spyglass),/发布指纹不符/);
+  assert.equal(downloads(),networkBefore+1);
+  const retry=cold.reader.readFile(model);
+  assert.equal(cold.reader.readFile(model),retry);
+  const blob=await retry;
   assert.equal(await blob.text(),build.files.get(spyglass));
   assert.equal(await cold.reader.readFile(model),blob);
   assert.deepEqual(cold.requests,['default','reload']);
