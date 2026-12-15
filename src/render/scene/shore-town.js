@@ -1,5 +1,5 @@
 import {shoreKit} from './shore-kit.js';
-import {bench,building,quayDetails} from './shore-buildings.js';
+import {bench,building,dockWorkers,quayDetails} from './shore-buildings.js';
 
 const oak=0x72533e, tar=0x43372f, stone=0x948c7d;
 
@@ -32,14 +32,15 @@ function road(kit,{points,width},timber,detail) {
       const rail=s*(width/2-.13);
       if(timber)box(tar,rail,rise/2-.32,length/2,.22,.39,Math.hypot(length,rise),0,0,-Math.atan2(rise,length));
       if(!detail || (!rise&&!timber))continue;
-      const count=Math.ceil(length/(timber?3.9:2.3));
+      // The last bays have wrapped bollards and sagging lines instead.
+      const railed=timber && i===2?41.65:length;
+      const count=Math.ceil(railed/(timber?3.9:2.3));
       for(let j=0;j<count;j++) {
-        if(timber && i===2 && j*length/count>46)continue;
         const h=timber?4.88:1.45;
-        post(tar,rail,1.04+rise*j/count-h/2,j*length/count,timber?.28:.13,h,timber?.28:.13);
-        if(timber)post(oak,rail,.91+rise*j/count,j*length/count,.31,.14,.31);
+        post(tar,rail,1.04+rise*j/count-h/2,j*railed/count,timber?.28:.13,h,timber?.28:.13);
+        if(timber)post(oak,rail,.91+rise*j/count,j*railed/count,.31,.14,.31);
       }
-      box(oak,rail,.9+rise/2,length/2,.083,.092,Math.hypot(length,rise),0,0,-Math.atan2(rise,length));
+      box(oak,rail,.9+rise/2,railed/2,.083,.092,Math.hypot(railed,rise),0,0,-Math.atan2(rise,length));
     }
   }
   place();
@@ -91,6 +92,7 @@ function waterfront(kit,detail) {
 // without building the entire settlement during one sailing frame.
 export function* buildTown(plan,look,detail) {
   const kit=shoreKit();
+  look.deckY=plan.walks[0].points[1][1]+(plan.tower?.035:.025);
   for(const [i,lot] of plan.lots.entries()) {
     building(kit,lot,i,detail);
     if(detail)yield;
@@ -103,8 +105,8 @@ export function* buildTown(plan,look,detail) {
     -28,4.4,15,2, -48,3.75,22,3, -87.4,20.9,64,4, -84,21.6,64,2,
     -76,21,62,1, -97,21,66,1, -56,3,17,1, -50,4,20,1
   ] : [
-    23.03,4.12,-51.16,3, 25.28,2.42,-52.92,1.3, 17.2,3.5,-65,6, 20.9,4,-65.6,3,
-    30.4,4,-66.6,5, 27.7,4.1,-65,3, -6.2,3.5,-68.4,4, 51,4,-67,5
+    23.03,4.12,-51.16,4.25, 25.18,2.39,-53.98,2.31, 17.2,3.5,-65,8, 20.9,4,-65.6,6,
+    30.4,4,-66.6,7, 27.7,4.1,-65,6, -6.2,3.5,-68.4,4, 51,4,-67,5
   ];
   for(const [i,path] of plan.walks.entries()) {
     if(cape&&i===0)continue; // The working pier follows the surveyed tidal bed.
@@ -121,6 +123,10 @@ export function* buildTown(plan,look,detail) {
   } else waterfront(kit,detail);
   if(detail) {
     yield;
+    if(!cape) {
+      dockWorkers(kit,look);
+      yield;
+    }
     quayDetails(kit,plan);
     yield;
   }

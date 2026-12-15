@@ -20,7 +20,7 @@ import {
 // (the shader declares it, the material has no use for it).
 const POSITION = {name:'position', loc:0, size:3}, NORMAL = {name:'normal', loc:1, size:3}, UV = {name:'uv', loc:2, size:2}, COLOUR = {name:'color', loc:3, size:3};
 const KINDS = {
-  shore:{program:'shore',state:State.opaque,attributes:[POSITION,NORMAL,{name:'surface',loc:2,size:3},COLOUR]},
+  shore:{program:'shore',state:State.opaque,attributes:[POSITION,NORMAL,{name:'surface',loc:2,size:4},COLOUR]},
   // Vertex colours on a one-sided mesh (the hearth's fallback stones).
   colour:{program:'propColour', state:State.opaqueCulled, attributes:[POSITION, NORMAL, {loc:2, size:2, constant:[0, 0]}, COLOUR]},
   // Vertex colours on a two-sided mesh whose uv are the camp's metres (the furniture).
@@ -107,6 +107,17 @@ function propTexture(texture) {
   const known = gpuTextures.get(texture);
   if (known) return known;
   const image = texture.image;
+  if (texture.isCanvasTexture) {
+    const size=[image.width,image.height];
+    const rgba=image.getContext('2d').getImageData(0,0,...size).data;
+    const uploaded=makeTexture({label:'栈桥接触阴影',size,format:'r8unorm',filter:linear});
+    const mask=new Uint8Array(size[0]*size[1]);
+    for(let i=0;i<mask.length;i++)mask[i]=rgba[i*4];
+    writeTexture(uploaded,mask,size);
+    gpuTextures.set(texture,uploaded);
+    texture.addEventListener('dispose',()=>{gpuTextures.delete(texture);destroyAfterSubmit(uploaded.texture);});
+    return uploaded;
+  }
   if (!(image instanceof ImageBitmap)) throw Error('Prop texture "' + texture.name + '" is not a decoded bitmap');
   const mipmapped = texture.generateMipmaps && texture.minFilter !== NearestFilter && texture.minFilter !== LinearFilter;
   const uploaded = makeTexture({label:texture.name || 'prop texture', size:[image.width, image.height], mips:mipmapped, target:true,
@@ -224,6 +235,16 @@ function drawProp(object, camera, sky, gathered) {
     setU(P,'uGround',gathered.hemisphere[0].groundColor);
     setU(P,'uNight',own.night);
     setU(P,'uLights',own.lights);
+    setU(P,'uTime',own.time);
+    setU(P,'uDeckY',own.deckY);
+    setU(P,'uMirror',own.reflecting?-1:own.reflection?1:0);
+    bindTexture(P,'uBoardMirror',own.reflection||reflectionTex);
+    setU(P,'uInhabitants',+!!own.crew);
+    bindTexture(P,'uFootprint',own.contact?propTexture(own.contact):reflectionTex);
+    if(own.crew) {
+      setU(P,'uPose',own.crew.poses);
+      setU(P,'uFeet',own.crew.feet);
+    }
   } else if (kind !== 'contact') {
     setLights(P, gathered);
     setU(P, 'diffuse', material.color.toArray()); setU(P, 'emissive', [material.emissive.r, material.emissive.g, material.emissive.b].map(c => c * material.emissiveIntensity));
@@ -261,12 +282,14 @@ function drawProp(object, camera, sky, gathered) {
    sky: the voyage's prefiltered sky and its light, {texture, scale, ready, cloudBase, sunDir, moonDir}.
    A material's own values are in material.userData.scene: storage, wet, fog and fogColor of the weather there, and optionally
    shadow() (the voyage's shadow layers: {shadow, vessel, works, ready, texel, depth}) and uniforms (more values by name). */
-function drawProps(scene, camera, sky) {
+function drawProps(scene, camera, sky, reflecting) {
   scene.updateMatrixWorld();
   const {lights, items} = collect(scene, camera);
   if (!items.length) return;
   const gathered = gatherLights(lights, camera.matrixWorldInverse);
-  for (const {object} of items) drawProp(object, camera, sky, gathered);
+  for (const {object} of items) {
+    if (!reflecting || object.material.userData.scene===reflecting) drawProp(object, camera, sky, gathered);
+  }
 }
 
 // The meshes under `root` into a shadow map seen through `lightVP`: depth only, from their positions alone.

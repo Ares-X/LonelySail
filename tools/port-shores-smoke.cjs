@@ -46,7 +46,7 @@ async function main() {
     console.log(soundings);
     assert.ok(soundings.lip<=-3,`return approach ${soundings.lip}`);
     assert.ok(soundings.bridge && !soundings.channel);
-    const state=()=>page.evaluate(()=>[sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.S.simT,sailQA.Cam.pos]);
+    const state=()=>page.evaluate(()=>[sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.S.simT,sailQA.Cam.pos,sailQA.Cam.shoreTime]);
     for(const [id,route] of [['home',['pier','office','inn','yard','lane','cemetery','lane','office','pier']],
       ['cape',['pier','cottage','tower','cottage','pier']]]) {
       await page.evaluate(id=>{
@@ -55,8 +55,8 @@ async function main() {
         Boat.x=port.x-Waves.originX;Boat.z=port.z-Waves.originZ;
         Boat.u=Boat.v=Boat.area=Islands.timer=0;
         Islands.update(0);
-        Weather.init(OVR.find(p=>p.name==='晴朗'));
-        Weather.hour=14;Weather.hourTgt=null;Weather.paused=true;
+        Weather.init(OVR.find(p=>p.name==='大雨'));
+        Weather.hour=18.54;Weather.hourTgt=null;Weather.paused=true;
         sailQA.warm(.15);
       },id);
       await page.locator('#port-open').click();
@@ -68,7 +68,22 @@ async function main() {
         if(i) await page.locator('#shore-ways').getByText(site.name,{exact:true}).click();
         assert.equal(await page.locator('#shore-location').textContent(),plan.title+' · '+site.name);
         await page.evaluate(()=>{sailQA.advanceFrame(.5);sailQA.frame(performance.now());});
-        if(!i)await page.evaluate(finishCoastWork);
+        if(!i) {
+          await page.evaluate(finishCoastWork);
+          await page.evaluate(async()=>{
+            for(let j=0;j<8;j++) {
+              sailQA.frame(performance.now());
+              await new Promise(resolve=>setTimeout(resolve,40));
+            }
+          });
+          assert.deepEqual(await state(),before,'rain and shore animations must not advance the voyage');
+          await page.evaluate(()=>{
+            const {Weather,OVR,Sky}=sailQA;
+            Weather.init(OVR.find(p=>p.name==='晴朗'));
+            Weather.hour=14;Weather.hourTgt=null;Weather.paused=true;
+            Sky.updateLighting();
+          });
+        }
         assert.deepEqual(await state(),before);
         assert.equal(await page.locator('#err').textContent(),'');
       }

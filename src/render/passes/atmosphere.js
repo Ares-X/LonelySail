@@ -3,6 +3,7 @@ import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geograph
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
 import { State, beginPass, bindTexture, draw, drawFS as drawFullscreen, drawPointInstances, drawPoints, endPass, generateMips, setU, stripQuad } from '../gpu.js';
 import { SHOWER_HEIGHT, SHOWER_STRIPS, SHOWER_WIDTH } from '../../shaders/sky.js';
+import { coastalSurvey } from '../../world/coastlines.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { NightMeteors } from '../../world/night-meteors.js';
@@ -108,7 +109,7 @@ function drawVoyageSky() {
   drawFullscreen(setViewSky(2), State.skySharp);
 }
 
-function drawSpindrift(W, timer) {
+function drawSpindrift(W, timer, shore) {
   const dryWind=smooth(7.8,14.3,W.wind);
   const stormWind=smooth(6.8,11.25,W.wind)*Math.max(smooth(.16,.61,W.rain),smooth(.36,.75,W.storm),smooth(.33,.65,W.fogA));
   const saltation=Math.max(.035*smooth(6.3,8.8,W.wind)+.965*dryWind*dryWind,stormWind);
@@ -116,6 +117,12 @@ function drawSpindrift(W, timer) {
   if (strength < .008) return;
   timer?.begin('spindrift');
   const P = PR.spindrift;
+  // Use the resident island survey. This pass never requests new coast tiles.
+  const island=shore && shore.island;
+  const bed=island && coastalSurvey(island);
+  const tile=bed && bed.active;
+  bindTexture(P,'uPortBed',tile ? tile.texture : reflectionTex);
+  setU(P,'uPortSurvey',tile ? [Globe.dx(island.x-Waves.originX),island.z-Waves.originZ,tile.uv,-bed.floor/bed.range] : [0,0,0,0]);
   Waves.bind(P);
   setU(P,'uVP',Cam.vp); setU(P,'uCamPos',Cam.pos);
   // Keep sub-metre release positions precise even far from the departure port.
@@ -205,7 +212,7 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, lanternPos, lanternVP
   timer?.end();
 }
 
-function drawRainAndSpray(W, omit, lanternPos) {
+function drawRainAndSpray(W, omit, lanternPos, shore) {
   if (W.rain > .001 || W.snow > .001) {
     const P=PR.rain;setU(P,'uVP',Cam.vp);setU(P,'uCamPos',Cam.pos);
     const camp=CampLife.sample(),sheltered=Boat.ship.id==='junk' && (Cabin.active || Cabin.shift);
@@ -215,7 +222,7 @@ function drawRainAndSpray(W, omit, lanternPos) {
       setU(P,'uCampOrigin',[camp.firePoint[0],camp.firePoint[2]]);setU(P,'uCampAxes',camp.roofAxes);
       setU(P,'uCampHeights',camp.roofHeights);setU(P,'uCampBounds',[r.uMin,r.uMax,r.vMin,r.vMax]);
     } else if(sheltered) setU(P,'uShelterFromWorld',Boat.inv);
-    setU(P,'uT',S.simT%256);
+    setU(P,'uT',(Cam.shoreTime??S.simT)%256);
     setU(P,'uViewport',[RT.w,RT.h]);setU(P,'uFocal',.5*RT.h/Math.tan(.5*Cam.fov));
     setU(P,'uTravel',[(S.windTravel[0]%4096)*4,(S.windTravel[1]%4096)*4]);
     setU(P,'uWindV',[Boat.tw[0]*.56,Boat.tw[1]*.56]);
@@ -228,7 +235,7 @@ function drawRainAndSpray(W, omit, lanternPos) {
     setU(P,'uLantern',[...lanternPos,S.lanternOn]);
     const beacon=nearestBeacon(Cam.pos), turn=beamHeading();
     setU(P,'uBeacon',beacon ?? [0,0,0,0]); setU(P,'uBeaconTurn',[Math.sin(turn),Math.cos(turn)]);
-    if (W.rain > .001) {
+    if (!shore && W.rain > .001) {
       const count=13200*Math.pow(W.rain,.82)*RT.profile.rain;
       setU(P,'uSnow',0); setU(P,'uRain',W.rain); setU(P,'uCount',count);
       draw(P,stripQuad,State.blended,0,4,576+Math.ceil(count));

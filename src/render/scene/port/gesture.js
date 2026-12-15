@@ -31,10 +31,15 @@ export function gesture(K, body, head, role) {
       });
     }
   }
-  head.removeFromParent();
-  capture(body, false);
-  body.add(head);
-  capture(head, true);
+  // The game keeps static buffers and uploads the same two joint transforms
+  // per actor. The study applies them in-place to its merged Three geometry.
+  const applyPose = K.bindPose?.(body, head);
+  if (!applyPose) {
+    head.removeFromParent();
+    capture(body, false);
+    body.add(head);
+    capture(head, true);
+  }
   const tilt = new T.Quaternion(),
     look = new T.Quaternion(),
     q = new T.Quaternion();
@@ -62,6 +67,7 @@ export function gesture(K, body, head, role) {
     look.setFromAxisAngle(up, (carrying ? 0.089 : 0.117) * Math.sin(beat));
     look.multiply(q.setFromAxisAngle(right, (carrying ? 0.074 : 0.125) * nod));
     around(gaze, neck, look).premultiply(chest);
+    if (applyPose) return applyPose(chest, gaze);
     for (const { position, normal, isHead, p, n, offset, length } of parts) {
       const m = (isHead ? gaze : chest).elements;
       const out = position.array,

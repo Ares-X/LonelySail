@@ -24,7 +24,7 @@ node tools/beacon-cape/build.mjs
 | `?plan=home` | 对岸全图，检查货驳接桥、五处前排、两条上坡巷和墓园 |
 | `?plan=home&site=inn` | 饭馆门前，点招牌查看相对坐标，沿出口去船匠铺 |
 
-总图的琥珀线标出主通道。点建筑标记进入机位，底部出口双向切换，可随时回全图。在栈桥切换对岸落到另一端栈桥，仅方便评审。上方可切晨夜、全分辨率和 360 行最近邻（16:9 时为 640×360）。布局用简化的海面、灯光和地形，固定第一人称取景，无剧情或自由行走。美术样板的天气、像素量化和角色只供视觉对照。
+总图的琥珀线标出主通道。点建筑标记进入机位，底部出口双向切换，可随时回全图。在栈桥切换对岸落到另一端栈桥，仅方便评审。上方可切晨夜、全分辨率和 360 行最近邻（16:9 时为 640×360）。布局用简化的海面、灯光和地形，固定第一人称取景，无剧情或自由行走。美术规划视图不运行实时天气和人物动作，检查这两项请从游戏港务进入。
 
 ## 两岸交接
 
@@ -42,7 +42,9 @@ node tools/beacon-cape/build.mjs
 `npm run build` 后打开仓库根目录的 `lonelysail.html`。在起航港或灯岬港的泊位范围内打开「港务 → 上岸」。用下方地名移动，拖动或按左右方向键转头。按 Esc 或「回船」恢复航行视角。上岸沿用港务暂停，起航港的港务处、饭馆、船匠铺分别通往已有货运、市场和船坞面板。两港间仍需航行。
 
 - [岸线](../../src/world/coastlines.js) 与海图共用岛址和房基地形。保留起航港浮驳、灯岬栈桥和原灯塔。近景按栋生成并合批，沿用游戏日夜、雾和降雨，远处用简化轮廓。
-- [上岸机位](../../src/harbour/shore-visit.js) 只改变观察位置。室内、角色对白和 Ink 剧情留给 #742。样板的港民、景深、像素后处理和独立天气没有带进游戏。
+- [上岸机位](../../src/harbour/shore-visit.js) 只改变观察位置。室内、角色对白和 Ink 剧情留给 #742。上岸期间只有画面时钟在走，雨、雾和港民照常运动，航行模拟保持暂停。
+- [游戏绘制通道](../../src/render/passes/shore.js) 在下雨时按板面高度重绘倒影，主画面用场景深度裁切灯雾，再绘制受灯光影响的雨丝。游戏与样板共用木板几何、码头接触阴影生成器、人物、衣饰和动作曲线。游戏着色器位于 [port-town](../../src/shaders/wgsl/port-town.frag.wgsl)、[port-mist](../../src/shaders/wgsl/port-mist.frag.wgsl) 和 [port-rain](../../src/shaders/wgsl/port-rain.vert.wgsl)。雨量与日夜由航行状态决定。样板的木材扫描贴图、独立天气和像素后处理仍限于工具。
+- 起航港铺面前有搬鱼工、买家、摊主与背包客。前三人共用六个关节变换，背包客保持原样板定姿。灯岬保留序章的空栈桥。对照建议在起航港选大雨、傍晚 18:30，查看箱子、手指和脚的位置，再到饭馆门口观察玻璃与柜台视差。
 - 运行 `node tools/port-shores-smoke.cjs` 检查双向移动、回船、房基、台阶和航道，再用 `node tools/harbour-freight-smoke.cjs` 实航往返。独立样板的性能不能用于估算游戏开销。
 
 ## V6 美术样板操作
@@ -58,20 +60,20 @@ node tools/beacon-cape/build.mjs
 | src/kit.js | 米制、Y 朝上。共享材质、几何工厂、确定性变化、材质合批和顶点范围登记 |
 | port/houses.js | house 按铺面中心定位，局部 +Z 朝外。kind 取 shop、shed 或 home。width、depth、eaves、rise 控制外形，门窗布局随房型定制 |
 | port/awning.js | #846 双层缝布的本地坐标改造，支持改变跨度与进深 |
-| port/fittings.js、src/dressing.js | 马灯、缆桩、岸吊、晾鱼架、货物、鱼网、帆布、小艇和街景 |
-| src/crew.js、src/tailor.js | 港民装配、四肢和手部、衣褶、袖口、围裙及随身物 |
-| src/portrait.js | 头部截面、眉眼鼻唇、帽饰、发束和头巾 |
-| src/gesture.js | 合批时登记上身与头部顶点，按绝对时间更新承重、呼吸与交谈姿态 |
+| port/fittings.js、port/nets.js、src/dressing.js | 马灯、缆桩、岸吊、晾鱼架、货物、鱼网、帆布、小艇和街景 |
+| port/crew.js、port/tailor.js | 港民装配、四肢和手部、衣褶、袖口、围裙及随身物 |
+| port/portrait.js | 头部截面、眉眼鼻唇、帽饰、发束和头巾 |
+| port/gesture.js | 合批时登记上身与头部顶点，按绝对时间更新承重、呼吸与交谈姿态 |
 | src/timber.js、port/repairs.js | 弯曲外墙板、木件表面坐标、木纹和磨损着色、门铰与修补构件 |
 | src/glazing.js | 窗格局部坐标、冷凝水、带视差的柜台和灯火 |
 | src/mist.js | 基于场景深度的薄雾与灯光散射，供 finish.js 调用 |
-| src/quayside.js | 前景防雨布、东侧泊位、吊篮和檐口滴水位置 |
+| src/quayside.js | 东侧泊位、吊篮和檐口滴水位置 |
 | port/harvest.js | 近景鱼箱和鲱鱼、绳笼玻璃网浮、标网浮子、黑尾鸥 |
 | port/patina.js | 盐鱼棚、瓦面苔斑、石地草丛 |
 | src/island.js | 岬角和湾口、坡面、崖石、海松、十处房基、顺坡主街和支路 |
 | port/boards.js | 梁上拼缝、曲线板面、翘曲、崩边和沿木纹的局部坐标 |
 | src/wet-deck.js | 木纹采样、缝隙与钉头、积水分布、灯光高光和局部雨圈 |
-| src/contact.js | 组装后从低处几何生成码头接触阴影贴图 |
+| port/contact.js | 组装后从低处几何生成码头接触阴影贴图 |
 | src/cape.js | 临港双铺、灯塔、栈桥梁柱、活动船体和系缆 |
 | src/weather.js、src/finish.js | 风雨、烟、灯光、水面、倒影以及像素后处理 |
 | media-sources.json | 23 个输入文件的来源与 SHA-256 |

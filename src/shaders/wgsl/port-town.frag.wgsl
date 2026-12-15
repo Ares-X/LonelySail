@@ -1,3 +1,4 @@
+diagnostic(off, derivative_uniformity);
 struct gl_DefaultUniformBlock {
     uSunDir: vec3<f32>,
     uSun: vec3<f32>,
@@ -10,9 +11,18 @@ struct gl_DefaultUniformBlock {
     sceneWet: f32,
     sceneStorage: f32,
     uNight: f32,
+    uTime: f32,
+    uDeckY: f32,
+    uMirror: f32,
+    uInhabitants: f32,
+    uFeet: array<vec4<f32>, 4>,
     uLights: array<vec4<f32>, 8>,
 }
 @group(1) @binding(0) var<uniform> unnamed: gl_DefaultUniformBlock;
+@group(1) @binding(1) var uBoardMirror_image: texture_2d<f32>;
+@group(1) @binding(2) var uBoardMirror_sampler: sampler;
+@group(1) @binding(3) var uFootprint_image: texture_2d<f32>;
+@group(1) @binding(4) var uFootprint_sampler: sampler;
 
 fn hashCell(p: vec2f) -> f32 {
     let q = fract(vec3f(p.xyx) * vec3f(0.1031,0.103,0.0973));
@@ -27,10 +37,188 @@ fn stain(p: vec2f) -> f32 {
                mix(hashCell(a+vec2f(0,1)),hashCell(a+vec2f(1,1)),u.x),u.y);
 }
 
+
+// V6 wet-deck.js. Preserve the sawn coordinates through batching; filter
+// subpixel fibres without letting them modulate the specular normal.
+fn detailWeight(uv:vec2f)->f32 {
+    let span=fwidth(uv);
+    return 1.0-smoothstep(.22,.86,max(span.x,span.y));
+}
+fn fibreNoise(uv:vec2f)->f32 {return mix(.5,stain(uv),detailWeight(uv));}
+fn turbulence(p:vec2f)->f32 {
+    return .52*stain(p)+.27*stain(p*2.26)+.14*stain(p*4.6)+.07*stain(p*8.5);
+}
+fn rainRing(p:vec2f,t:f32)->f32 {
+    let grid=mat2x2f(.8,.6,-.6,.8)*p*3.6;
+    let cell=floor(grid);
+    let id=hashCell(cell);
+    let age=fract(t*(.78+.57*id)+hashCell(cell+19.0));
+    let centre=.23+.54*vec2f(hashCell(cell+7.0),hashCell(cell-4.0));
+    let d=length(fract(grid)-centre);
+    let band=1.0-smoothstep(.004,.038,abs(d-.204*age));
+    return band*detailWeight(grid*7.0)*smoothstep(0.0,.09,age)*(1.0-age);
+}
+fn wetDeck(light:vec3f,p:vec3f,n:vec3f,eye:vec3f,cut:vec4f,screen:vec3f)->vec3f {
+    var colour=light*(.68+.31*stain(p.xz*vec2f(3,47)));
+    let top=smoothstep(.4,.8,n.y);
+    let wet=unnamed.sceneWet;
+    let l=cut.x;
+    let s=cut.y;
+    let seed=cut.w;
+    let end=min(l,-cut.z-l);
+    let key=seed+step(-cut.z*.5,l)*.394;
+    let along=l+seed*17.0;
+    let fibre=s+.068*sin(along*3.0)+.115*stain(vec2f(along*1.45,seed));
+    let grain=fibreNoise(vec2f(along*2.6,fibre*4.2+seed*31.0));
+    let pores=fibreNoise(vec2f(along*9.8,fibre*22.0));
+    let flake=smoothstep(.27,.77,.68*pores+.32*grain);
+    let margin=min((1.0-abs(s))*.127,end);
+    let wear=1.0-smoothstep(.002,.012+.033*flake,margin);
+    let span=clamp(fwidth(margin),.001,.081);
+    let seam=(1.0-smoothstep(0.0,.01+span*.58,margin))*.01/(.01+.58*span);
+    let split=abs(s-.54*sin(37.0*key)-.029*sin(end*26.0)-.048*grain);
+    let crack=detailWeight(vec2f(l,s)*7.0)*(1.0-smoothstep(.006,.038,split))*(1.0-smoothstep(.02,.18+.47*fract(29.0*key),end));
+    let pin=vec2f(end-.086-.018*sin(key*37.0+sign(s)),(abs(s)-.53-.069*sin(31.0*key))*.125);
+    let radius=length(pin);
+    let nail=1.0-smoothstep(.009,.014,radius);
+    let rust=1.0-smoothstep(.01,.036+.011*grain,radius);
+    let metal=detailWeight(pin*53.0)*(1.0-smoothstep(.002,.006,abs(radius-.009)))*smoothstep(-.004,.007,pin.y);
+    let weathered=wear*(.28+.62*flake);
+    colour*=mix(vec3f(1),vec3f(.6,.34,.24),rust)*(.89+.16*grain+.06*pores);
+    colour+=top*(weathered*(colour*.75+vec3f(.018,.014,.009))+.12*metal);
+
+    let relief=fibreNoise(vec2f(along*4.1,fibre*12.0+seed*10.0))-.5;
+    let blot=turbulence(mat2x2f(.96,.28,-.28,.96)*p.xz*vec2f(1.31,2.07));
+    let wash=fibreNoise(vec2f(along*1.95,1.53*fibre+seed*29.0));
+    let run=fibreNoise(vec2f(along*6.6+fibre*.73,fibre*9.1+seed*72.0));
+    let height=unnamed.uDeckY+select(0.0,.075,p.z< -55.32);
+    let film=.61*blot+.22*wash+.17*grain-(p.y-height)*10.5;
+    let pool=smoothstep(.29,.71,film+.105*relief+.147*(run-.5));
+    let ring=rainRing(p.xz,unnamed.uTime)*smoothstep(.6,1.0,wet)*smoothstep(.25,.8,pool);
+    let slope=n.xz*(.87-.43*pool);
+    let uv=screen.xy/screen.z*.5+.5+slope*vec2f(.11,.33)
+           +vec2f(.009*(wash-.5),.046*(wash-.5)+.028*(blot-.5)+.016*ring+.028*(run-.5)+.012*relief);
+    var ref=vec3f(0);
+    if(unnamed.uMirror>0.0) {
+        ref=textureSampleLevel(uBoardMirror_image,uBoardMirror_sampler,uv,2.5-1.48*pool).rgb/unnamed.sceneStorage;
+    }
+    let f=pow(max(0.0,1.0-abs(eye.y)),2.0);
+    let r=wet*(.075+.91*f)*(.052+pool*1.07);
+    let broken=.13+.98*smoothstep(.16,.85,.43*wash+.28*grain+.29*run+.37*relief)+.53*ring;
+    var amber=0.0;
+    let acrossView=vec2f(eye.z,-eye.x)/max(length(eye.xz),.0001);
+    for(var i=0;i<8;i++) {
+        let lamp=unnamed.uLights[i];
+        let delta=lamp.xyz-p;
+        let halfV=normalize(eye+normalize(delta));
+        let across=dot(halfV.xz,acrossView)+.031*(wash-.5)+.014*relief-.26*slope.x;
+        let lobe=1.0+422.0*across*across+12.0*dot(halfV.xz,halfV.xz);
+        amber+=lamp.w/(lobe*lobe*(2.0+dot(delta,delta)));
+    }
+    let glint=vec3f(1,.414,.143)*amber*(11.4*broken)*unnamed.uNight+vec3f(.045,.064,.081)*(f*.42*pool+.32*ring);
+    let sky=vec3f(.011,.019,.034)*f*(pool*.41+.07+1.02*weathered);
+    colour=colour*(1.0-wet*(.54-.16*pool))+top*(r*ref+wet*((.13+pool)*glint+sky));
+    colour*=mix(.52,1.0,top)*(1.0-.84*crack)*(1.0-.61*seam*top)*(1.0-.84*nail);
+    let rim=1.0-smoothstep(.002,.009+span,abs(margin-.014));
+    let lip=pow(max(0.0,1.0-abs(dot(eye,n))),3.0);
+    let catchLight=rim*(.009/(.009+span))*smoothstep(.27,.78,grain+.26*relief);
+    return colour+top*wet*(.09+lip)*vec3f(.046,.075,.11)*(weathered+2.35*catchLight);
+}
+
+// V6 glazing.js. Keep the light, interior shelves and the shopkeeper on
+// different planes, seen through the condensate on the outside of the pane.
+fn glazing(p:vec3f,n:vec3f,v:vec3f,surface:vec4f)->vec3f {
+    let size=surface.zw-vec2f(10,0);
+    let facing=max(.12,dot(n,v));
+    let slope=vec2f(dot(vec3f(n.z,0,-n.x),v),v.y)/facing;
+    let xy=surface.xy;
+    let metre=xy*size;
+    let seed=floor(dot(p,n)*5.0);
+    let salt=fibreNoise(metre*vec2f(47,2.5));
+    let wet=unnamed.sceneWet;
+    let drop=fibreNoise(metre*vec2f(121,12)+vec2f(0,.93*unnamed.uTime*wet));
+    let behind=xy-(slope*.29+vec2f(.013*(salt-.5),.008*drop))/size;
+    let side=select(.47+.18*sin(seed*27.0),.69,size.x>3.0);
+    let lamp=(behind-vec2f(side,.66))*size;
+    let r=dot(lamp,lamp);
+    var flame=.037+1.6/(1.0+5.3*r)+1.65*exp(-46.0*r);
+    let curtains=.38+.7*smoothstep(.19,.65,turbulence(behind*vec2f(3.5,1.36)+seed));
+    let t=behind.x*size.x*5.0;
+    let jars=hashCell(vec2f(floor(t),seed));
+    let shelf=1.0-smoothstep(.012,.029,abs(behind.y-.226));
+    let jar=(1.0-smoothstep(.24,.3,abs(fract(t)-.5)))*step(.226,behind.y)*step(behind.y,.25+.29*jars);
+    let neck=(1.0-smoothstep(.085,.12,abs(fract(t)-.5)))*step(.26,behind.y)*step(behind.y,.31+.29*jars);
+    flame*=curtains*mix(1.0,.12,max(shelf*.7,max(jar,neck)*step(.28,jars)));
+    if(size.x>3.0) {
+        let body=(xy-vec2f(.65,.37))*size-slope*.62;
+        let head=length((body-vec2f(.015,.09))*vec2f(1,.83))-.102;
+        let coat=length((body+vec2f(0,.22))*vec2f(.85,.73))-.204;
+        flame*=mix(.038,1.0,smoothstep(-.018,.014,min(head,coat)));
+        flame+=.065*turbulence(behind*6.0);
+    }
+    let frame=min(xy,1.0-xy);
+    let grime=smoothstep(.0,.075,min(frame.x,frame.y)+.054*(drop-.5));
+    let glass=(.44+.56*grime)*(.74+.33*salt+.11*drop);
+    let sky=(1.0-facing)*(1.0-facing)+.07;
+    return vec3f(1.0,.365,.092)*flame*glass*unnamed.uNight*1.1+
+           vec3f(.036,.072,.1)*sky*(.42+salt*.7+wet*.34*drop);
+}
+
+
+// V6 timber.js. Wear follows each member's grain and the actual sawn edges.
+fn oldTimber(colour:vec3f,pos:vec3f,n:vec3f,v:vec3f,cut:vec4f)->vec3f {
+    let wet=unnamed.sceneWet;
+    let p=pos.xy+pos.z*vec2f(.655,.037);
+    let dims=vec2f(cut.z-20.0,-cut.w-1.0);
+    let gap=max(vec2f(0),dims-abs(cut.xy));
+    let end=gap.x;
+    let edge=gap.y;
+    let shaped=step(.003,dims.y);
+    let seed=fract(dims.x*21.7+dims.y*33.2+dot(pos,n)*.25);
+    var fibre=cut.xy+seed*vec2f(19,5);
+    fibre.y+=.006*stain(fibre*vec2f(5,9))+.004*sin(7.0*fibre.x);
+    let grain=fibreNoise(fibre*vec2f(5,162));
+    let ripple=fibreNoise(fibre*vec2f(27,336));
+    let salt=turbulence(fibre*vec2f(2.8,19));
+    let flake=smoothstep(.36,.72,.38*grain+.23*ripple+.39*salt);
+    let seam=1.0-smoothstep(.001,.008,min(edge,end));
+    let lip=(1.0-smoothstep(0.0,.014+.026*flake,min(edge,end)))*shaped;
+    let drops=stain(p*vec2f(23,1.4));
+    let damp=smoothstep(.26,.78,.65*turbulence(p*1.97)+.35*drops);
+    let teal=step(colour.r*1.62,colour.g);
+    let scars=smoothstep(.56,.71,salt*.53+ripple*.21+grain*.26)*shaped;
+    let bare=max(.8*scars,smoothstep(.484,.678,.32*salt+.14*ripple+.13*grain+.22*lip+.19*damp+.086*teal)*shaped);
+    let runoff=smoothstep(.63,.86,drops*.62+stain(p*vec2f(5,.7))*.38);
+    let pin=vec2f(end-.107-.021*sin(seed*19.0),abs(cut.y)-dims.y*.48);
+    let hardware=smoothstep(.28,.52,dims.x)*smoothstep(.045,.075,dims.y)*(1.0-smoothstep(.16,.22,dims.y));
+    let pinhole=(1.0-smoothstep(.006,.012,length(pin)))*hardware;
+    let oxide=(1.0-smoothstep(.012,.068,length(pin*vec2f(1.8,.87))))*hardware;
+    let split=abs(cut.y+.53*dims.y*sin(seed*141.0)+.006*grain+.004*sin(17.0*end));
+    let crack=(1.0-smoothstep(.001,.004,split))*(1.0-smoothstep(.05,.45,end))*hardware;
+    let base=smoothstep(-.1,.56,pos.y-unnamed.uDeckY+.22*drops);
+    var c=colour*mix(vec3f(1.08,1.02,.98),vec3f(.76,1.26,1.14),teal);
+    c=mix(c,vec3f(.13,.076,.045)*(.46+grain),bare*.86);
+    c*=mix(.43,1.0,base)*(.87+.28*grain-.26*runoff*wet);
+    c*=mix(vec3f(1),vec3f(.6,.32,.2),oxide)*(1.0-.7*max(crack,pinhole))*(1.0-.48*seam*shaped);
+    let up=smoothstep(.23,.78,n.y);
+    let moss=smoothstep(.53,.79,.74*damp+.26*salt)*max(up,1.0-base);
+    c*=mix(vec3f(1),vec3f(.36,.57,.26),.79*moss);
+    let rim=pow(clamp(1.0-dot(n,v),0.0,1.0),3.0);
+    let sheen=.21+.79*smoothstep(.23,.81,damp*.62+grain*.38);
+    let sky=smoothstep(-.12,.55,reflect(-v,n).y);
+    let rub=lip*(.16+flake)*(.35+.65*stain(fibre*vec2f(18,11)));
+    c+=rub*(.32*c+vec3f(.012,.008,.005));
+    c*=1.0-wet*.57*up*rim;
+    c+=wet*vec3f(.045,.076,.092)*rub*smoothstep(.5,.82,ripple)*(.14+.86*up);
+    return c+wet*vec3f(.021,.036,.056)*sheen*((rim+.13)*sky+.22*rub+.15*runoff+.23*lip*step(.78,ripple));
+}
+
 @fragment
 fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
-        @location(2) surface: vec3<f32>, @location(3) colour: vec3<f32>,
-        @location(4) ray: vec3<f32>) -> @location(0) vec4<f32> {
+        @location(2) surface: vec4<f32>, @location(3) colour: vec3<f32>,
+        @location(4) ray: vec3<f32>, @location(5) screen: vec3<f32>) -> @location(0) vec4<f32> {
+    let board=surface.z<0.0;
+    if(unnamed.uMirror<0.0 && (board || p.y<unnamed.uDeckY+.035)) {discard;}
     let n=normalize(normal);
     let v=normalize(ray);
     let range=length(ray);
@@ -43,21 +231,9 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let aa=length(fwidth(uv));
     let detail=1.0-smoothstep(0.02,0.12,aa);
     let material=round(surface.z);
-    let timber=material==1.0 || material==5.0;
+    let timber=surface.w<0.0;
     var base=colour*(0.63+0.4*patch+0.18*wear);
-    if(timber) {
-        let fibre=stain(vec2f(uv.x*3.6,uv.y*71.0+patch*1.4));
-        let bleaching=stain(uv*vec2f(1.4,14.0));
-        base *= 0.49+bleaching*0.57+detail*(fibre-0.5)*0.52;
-        if(material==5.0) {
-            // Cupped board edges dry first. Darken the split and leave
-            // a worn shoulder alongside it, softened as the board recedes.
-            let edge=abs(uv.y)*8.0;
-            base*=1.0+detail*(0.24*smoothstep(0.74,0.94,edge)-0.66*smoothstep(0.93,1.0,edge));
-        }
-        base=mix(base,vec3f(0.29,0.26,0.21),0.14*smoothstep(0.58,0.88,bleaching));
-    }
-    if(material==2.0) {
+    if(!timber && !board && material==2.0) {
         let courses=(plane+0.018*vec2f(wear,patch))*vec2f(1.67,3.4);
         let block=vec2f(courses.x+0.5*floor(courses.y),courses.y);
         let joint=abs(fract(block)-0.5);
@@ -69,9 +245,8 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let sun=unnamed.uSun*max(0.0,dot(n,unnamed.uSunDir));
     let moon=unnamed.uMoon*max(0.0,dot(n,unnamed.uMoonDir));
     var result=base*(ambient+0.32*(sun+moon))*(1.0-0.29*wet);
-    let gold=vec3f(1.0,0.456,0.145);
-    let film=select(0.36+0.67*patch,0.24+0.54*patch-0.17*abs(uv.y)*8.0,material==5.0);
-    let pool=(0.04+wet)*smoothstep(0.52,0.94,n.y)*film;
+    let gold=vec3f(1.0,0.374,0.109);
+    let pool=select((0.04+wet)*smoothstep(0.52,0.94,n.y)*(0.36+0.67*patch),0.0,board);
     let fresnel=pow(1.0-clamp(dot(n,v),0.0,1.0),4.0);
     result+=pool*(0.06+0.35*fresnel)*(ambient+unnamed.uSky*0.17);
     if(night>0.0 && range<110.0) {
@@ -84,15 +259,24 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
             let d2=dot(delta,delta);
             let light=delta*inverseSqrt(d2+0.0001);
             let diffuse=(0.08+max(dot(light,n),0.0))/(1.0+1.6*d2);
-            let glint=pow(max(0.0,dot(light,reflected)),18.0+patch*36.0);
-            result+=gold*fade*lamp.w*(base*diffuse*0.41+pool*glint*(0.36+wear*0.8)/(1.0+d2*0.26));
+            let glint=pow(max(0.0,dot(light,reflected)),18.0+patch*36.0)*select(1.0,.13,material==2.0);
+            result+=gold*fade*lamp.w*(base*diffuse*0.57+pool*glint*(0.36+wear*0.8)/(1.0+d2*0.26));
         }
     }
-    if(material==3.0) {
+    if(timber) { result=oldTimber(result,p,n,v,surface); }
+    else if(surface.z>10.0) { result=result*.42+glazing(p,n,v,surface); }
+    else if(material==3.0) {
         let flame=exp(-4.5*dot(uv-0.46,uv-0.46));
         result+=gold*night*(0.09+flame*(0.45+patch*0.54));
     }
-    if(material==4.0) { result+=gold*(0.36+night*3.4); }
+    else if(material==4.0) { result+=vec3f(1,.244,.034)*(.25+night*5.4); }
+    if(board) { result=wetDeck(result,p,n,v,surface,screen); }
+    if(unnamed.uInhabitants>0.0 && n.y>.4 && material!=6.0 && abs(p.y-unnamed.uDeckY)<.24) {
+        for(var i=0;i<4;i++) {
+            let delta=(p-unnamed.uFeet[i].xyz)*vec3f(2.65,1,3.36);
+            result*=1.0-.64*exp(-dot(delta,delta));
+        }
+    }
     let fog=1.0-exp(-unnamed.sceneFog*range);
     return vec4f(mix(result,unnamed.sceneFogColor,fog)*unnamed.sceneStorage,1.0);
 }

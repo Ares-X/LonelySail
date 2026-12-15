@@ -36,7 +36,7 @@ export function shoreKit() {
       p.fromBufferAttribute(position,i).applyMatrix4(transform);
       n.fromBufferAttribute(norm,i).applyNormalMatrix(normal);
       out.positions.push(p.x,p.y,p.z);
-      out.surface.push(p.x+p.z,p.y,tint===null?3:h<.52&&w>1.9&&d>.4?2:0);
+      out.surface.push(p.x+p.z,p.y,tint===null?3:h<.52&&w>1.9&&d>.4?2:0,0);
       out.normals.push(n.x,n.y,n.z);
       // Ground contact and a darker soffit. No screen-space grain.
       const ao=n.y<-.2?.49:position.getY(i)<0?.71:1;
@@ -46,7 +46,7 @@ export function shoreKit() {
   }
   // Flatten the same geometry as the V6 study. Bake the exposed edge,
   // shaded end grain and sill occlusion before discarding local cut coordinates.
-  function include(root) {
+  function include(root,actor=false) {
     root.updateMatrixWorld();
     root.traverse(node=>{
       if(!node.isMesh)return;
@@ -70,10 +70,14 @@ export function shoreKit() {
         } else if(kind==='moss') shade*=.23;
         else if(kind==='rock') shade*=.63;
         out.positions.push(p.x,p.y,p.z);
-        if(board)out.surface.push(board.getX(i)+board.getW(i)*5,board.getY(i)*.125,5);
-        else if(cut)out.surface.push(cut.getX(i),cut.getY(i),1);
-        else if(opening)out.surface.push(opening.getX(i),opening.getY(i),3);
-        else out.surface.push(p.x+p.z,p.y,kind==='rock'?2:kind==='fire'?4:0);
+        // Negative Z records a plank length. W holds the V6 grain seed
+        // on planks or the joint index on moving vertices. Glass starts at
+        // 10, timber at 20, so long beams cannot alias the crew (6).
+        if(actor)out.surface.push(p.x+p.z,p.y,6,node.userData.joint??0);
+        else if(board)out.surface.push(board.getX(i),board.getY(i),-board.getZ(i),board.getW(i));
+        else if(cut)out.surface.push(cut.getX(i),cut.getY(i),20+cut.getZ(i),-1-cut.getW(i));
+        else if(opening)out.surface.push(opening.getX(i),opening.getY(i),10+opening.getZ(i),opening.getW(i));
+        else out.surface.push(p.x+p.z,p.y,kind==='rock'?2:kind==='fire'?4:0,0);
         out.normals.push(n.x,n.y,n.z);
         out.colours.push(colour.r*shade,colour.g*shade,colour.b*shade);
       }
@@ -85,13 +89,14 @@ export function shoreKit() {
   function finish(name,look) {
     const group=new Group();
     group.name=name;
+    group.userData.look=look;
     for(const part of [solid,lamps]) {
       if(!part.indices.length)continue;
       const geometry=new BufferGeometry();
       geometry.setAttribute('position',new Float32BufferAttribute(part.positions,3));
       geometry.setAttribute('normal',new Float32BufferAttribute(part.normals,3));
       geometry.setAttribute('color',new Float32BufferAttribute(part.colours,3));
-      geometry.setAttribute('surface',new Float32BufferAttribute(part.surface,3));
+      geometry.setAttribute('surface',new Float32BufferAttribute(part.surface,4));
       geometry.setIndex(part.indices);
       const lit=part===lamps;
       const material=new MeshStandardMaterial({vertexColors:true,roughness:lit?.24:.78,
