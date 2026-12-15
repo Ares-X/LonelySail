@@ -6,8 +6,21 @@ export const Ledger = {
     this.notify=notify;
     this.beforeArchiveReload=beforeArchiveReload;
     this.state=schema.fresh();
-    this.ready=new Promise((resolve,reject)=>{
-      const req=indexedDB.open(name,1);
+    this.name=name;
+    this.start(async()=>{
+      await recoverPending();
+      await this.reload();
+    });
+    if (typeof BroadcastChannel==='function') {
+      this.channel=new BroadcastChannel(name);
+      this.channel.onmessage=()=>this.sync();
+    }
+    addEventListener('focus',()=>this.sync());
+    document.addEventListener('visibilitychange',()=>{if (!document.hidden) this.sync();});
+  },
+  connect() {
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open(this.name,1);
       let reminder;
       req.onblocked=()=>{
         this.showNotice('请关闭其他孤帆标签页，以便升级航海存档。');
@@ -34,22 +47,20 @@ export const Ledger = {
           this.restarting=true;
           this.showNotice('另一标签页正在更改航海存档。请刷新并使用新版孤帆继续。');
         };
+        // The browser can drop the connection by itself (storage process
+        // restart). It fires close, not versionchange, and every later
+        // transaction() throws InvalidStateError on the dead handle.
+        this.db.onclose=()=>{this.db=null; this.start(()=>this.reload());};
         resolve();
       };
-    }).then(async()=>{
-      await recoverPending();
-      await this.reload();
     });
+  },
+  start(work) {
+    this.ready=this.connect().then(work);
     this.ready.catch(err=>{
       this.error='账本打不开 · '+err.message;
       this.notify({refresh:true});
     });
-    if (typeof BroadcastChannel==='function') {
-      this.channel=new BroadcastChannel(name);
-      this.channel.onmessage=()=>this.sync();
-    }
-    addEventListener('focus',()=>this.sync());
-    document.addEventListener('visibilitychange',()=>{if (!document.hidden) this.sync();});
   },
   showNotice(message) {
     this.error=message;

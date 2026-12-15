@@ -1,12 +1,11 @@
-import { surveyBytes, surveyCellSize, surveyColumns, surveyRecord, surveyRows } from '../storage/account-records.js';
+import { surveyBytes, surveyColumns, surveyRecord, surveyRows } from '../storage/account-records.js';
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
 import { byId, toast } from '../ui/dom.js';
-import { clamp } from '../core/math.js';
 import { Weather } from '../world/weather.js';
 import { Islands, islandSightRange } from '../world/coastlines.js';
 import { Chart } from './chart.js';
 
-import { readLocal, writeLocal } from '../storage/keys.js';
+import { readLocal, voyageSlot, writeLocal } from '../storage/keys.js';
 import { Ledger } from '../storage/ledger.js';
 import { underway } from '../voyage/state.js';
 
@@ -46,7 +45,9 @@ const ChartSurvey={
     byId('chart-survey-alias-form').onsubmit=event=>{event.preventDefault();this.rename();};
     byId('chart-survey-coordinate').onfocus=event=>event.target.select();
     byId('chart-survey-card').onclick=()=>this.postcard();
-    this.enabled=readLocal('lone-sail.chart-survey')==='1';
+    // Free sailing keeps the whole chart open.
+    this.button.hidden=voyageSlot==='free';
+    this.enabled=voyageSlot!=='free' && readLocal('lone-sail.chart-survey')==='1';
     this.button.setAttribute('aria-pressed',String(this.enabled));
     this.button.onclick=()=>{
       this.enabled=!this.enabled;
@@ -59,12 +60,6 @@ const ChartSurvey={
     };
     addEventListener('ledgerchange',()=>this.load());
     if (Ledger.loaded) this.load();
-  },
-  column(x) {
-    return Math.floor((Globe.dx(DEPARTURE.x-x)+Globe.width/2)/surveyCellSize);
-  },
-  row(z) {
-    return clamp(Math.floor((DEPARTURE.z+Globe.pole-z)/surveyCellSize),0,surveyRows-1);
   },
   has(id) { return !!(this.cells[id>>3] & (1<<(id&7))); },
   knows(place) { return !this.enabled || !!this.places[place.id] || place===Chart.target; },

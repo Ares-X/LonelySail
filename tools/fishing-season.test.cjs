@@ -1,0 +1,164 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { registerHooks } = require('node:module');
+const { test } = require('node:test');
+const { pathToFileURL } = require('node:url');
+const path = require('node:path');
+
+const src = pathToFileURL(path.resolve(__dirname, '../src') + path.sep).href;
+const grounds = src + 'fishing/grounds-and-gear.js';
+const clock = { samples: [], draws: 0 };
+// Load the real fishing station, release clock, chart and angling loop without a GPU
+// or a saved voyage. External render/UI owners are not allowed to run in this test.
+const surfaces = {
+  'render/scene-resources.js': `import { fishingHand } from '../vessels/hull-geometry.js';
+    import { sloopSpecification } from '../vessels/sloop-geometry.js';
+    export const vessel={attach:{'fishing.hand':fishingHand(sloopSpecification,-.32,1.06,1.42)}};`,
+  'world/waves.js': 'export const Waves={originX:0,originZ:0,windAng:0,height:()=>0};',
+  'vessels/boat-state.js': 'export const Boat={x:0,z:0};',
+  'startup/cover-state.js': 'export const bootQuery=new URLSearchParams();',
+  'core/voyage-seed.js': `import {mulberry32} from './math.js';
+    export const sideRandom=mulberry32, voyageRandom=()=>{++globalThis.__seasonProbe.draws; throw Error('test attempted a voyage draw');};`,
+  'ui/dom.js': 'toast byId', 'render/gpu.js': 'bindTexture linear makeIndex makeMesh makeTexture setU writeTexture',
+  'shaders/undersea.js': 'sleeperEye sleeperNeck sleeperSight', 'shaders/vessels.js': 'coastMaterial',
+  'shaders/sky.js': 'SHOWER_INV_WIDTH', 'world/sky.js': 'Sky', 'world/shore-propagation.js': 'ShorePropagation',
+  'world/landmarks.js': 'addShoreBoulder buildDagonTablet harbourContact placeShoreRocks', 'vessels/geometry.js': 'MeshBuilder',
+  'vessels/helmsman-geometry.js': 'addSeatedHelmsman', 'vessels/sail-plan.js': 'measureCanvas',
+  'vessels/sailing.js': 'Spray', 'wildlife/flying-fish.js': 'Fish', 'wildlife/schools.js': 'export const Schools={list:[]};',
+  'journal/voyage-log.js': 'VoyageLog', 'fishing/school-ecology.js': 'FishingEcology',
+  'harbour/fish-market.js': 'FishMarket', 'fishing/tackle-renderer.js': 'FishingRodMotion FishingVisual',
+  'fishing/catch-journal.js': 'FishGuide FishingHUD FishingLead', 'storage/ledger.js': 'Ledger',
+  'audio/soundscape.js': 'Snd', 'render/targets.js': 'RT', 'voyage/camera.js': 'Cam', 'voyage/cabin.js': 'Cabin',
+  'voyage/temple-view.js': 'TempleView', 'navigation/pilotage.js': 'PassagePilot SailTrial', 'input/helm.js': 'resetInput',
+  'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': 'setSail UI Anchorage FogVoyage HomeBay',
+  'story/events.js': 'StoryEvents', 'fishing/first-bite-lesson.js': 'FirstBiteLesson',
+  'storage/keys.js': 'export const voyageSlot=\'preview\', voyageProgressPrefix=()=>\'test.\', localKeys={}, parseJSON=JSON.parse, readLocal=()=>null;'
+};
+function loadFixture(url, context, nextLoad) {
+  if (url === grounds) {
+    // Observe the actual selection closure, but do not choose/force a specimen.
+    return {format:'module', shortCircuit:true, source:`
+      export * from '${grounds}?source';
+      export function pickFeedingFish(weight, random, pool) {
+        globalThis.__seasonProbe.samples.push(Object.fromEntries(pool.map(fish=>[fish.id,weight(fish)])));
+        return null;
+      }`};
+  }
+  const stub = surfaces[url.slice(src.length)];
+  if (stub === undefined) return nextLoad(url, context);
+  const source = /^(export|import) /.test(stub) ? stub : stub.split(' ').map(name =>
+    `export function ${name}(){throw Error("unexpected headless dependency: ${name}");}`).join('\n');
+  return {format:'module', shortCircuit:true, source};
+}
+
+test('one seasonal weight at the northern glacier sand station, not eligibility', () => {
+  globalThis.__seasonProbe = clock;
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const { Fishing }=require('../src/fishing/angling.js');
+    const { FishingStation }=require('../src/fishing/station-and-sound.js');
+    const { fishingBedAt, fishingConditions, fishingGroundAt }=require('../src/fishing/grounds-and-gear.js');
+    const { Islands }=require('../src/world/coastlines.js');
+    const { NATURAL_PREVIEW, Weather }=require('../src/world/weather.js');
+    const { Globe, SeaRegions }=require('../src/world/geography.js');
+    const { Waves }=require('../src/world/waves.js');
+    const { Boat }=require('../src/vessels/boat-state.js');
+    const { sloopSpecification }=require('../src/vessels/sloop-geometry.js');
+    const { M4 }=require('../src/core/math.js');
+    const { S }=require('../src/voyage/state.js');
+    const { OVR }=require('../src/world/weather-presets.js');
+
+    const day=1440, cycle=48*day, id='european-plaice';
+    const point={x:-246183.14721306655,z:68364.25720336962}; // charted twin-ridge shelf
+    const heading=5.515240436302081, hour=12;
+    const region=SeaRegions.sample(point.x,point.z,new Float32Array(SeaRegions.places.length));
+    const preset={...NATURAL_PREVIEW,...OVR.find(p=>p.name==='阴天').f,amount:1};
+    const natural=Weather.naturalAt(point.x,point.z,12*day,region);
+    Weather.hour=hour;
+    Weather.cur=Weather.conditions(Weather.mixField(natural,region,preset,[0,0,0,0]),region,preset,hour,0,false);
+    assert.deepEqual(fishingConditions(),{period:'day',weather:'cloud'});
+    Islands.prepareChart();
+    const chartDepth=Islands.chartDepth;
+    let reads=0;
+    Islands.chartDepth=function(...args){reads++;return chartDepth.apply(this,args);};
+
+    function rig(target, method='bottom') {
+      const fish=Object.create(Fishing);
+      Object.assign(fish,{phase:'wait',age:0,method,rodId:'shore',baitId:'clam',sinkerGrams:45,floatDepth:1.5,castRangeSetting:12});
+      Object.assign(Boat,{heading,ship:sloopSpecification,model:M4.trs([0,0,0],heading,0,0)});
+      Object.assign(Waves,{originX:target.x,originZ:target.z,windAng:FishingStation.bearing});
+      const offset=fish.castPoint();
+      Waves.originX+=target.x-offset.x; Waves.originZ+=target.z-offset.z;
+      const actual=fish.castPoint();
+      assert.ok(Math.hypot(actual.x-target.x,actual.z-target.z)<1e-7, 'real 12 m predicted point');
+      fish.target=actual;
+      const chart={}, bedY=Islands.chartDepth(actual.x,actual.z,chart);
+      const bed=fishingBedAt(actual);
+      assert.equal(fishingGroundAt(actual).id,'polar-drift');
+      assert.ok(fish.overWater(actual) && chartDepth.call(Islands,Waves.originX,Waves.originZ)<-.5);
+      assert.ok(fish.baitFits(fish.bait,fish.method));
+      Object.assign(fish,{
+        bottomState:fish.canReachBed(actual,bed)?'holding':'short',
+        sinkerY:fish.canReachBed(actual,bed)?bedY:-fish.bottomReach(actual)
+      });
+      return {fish,bed,site:chart.site?.id};
+    }
+    function inspect(fish, when) {
+      S.wt=when;
+      clock.samples.length=0;
+      fish.advanceFeed=()=>{
+        const start=reads;
+        fish.beginBite();
+        assert.equal(reads-start,1,'one chart query during selection');
+      };
+      if (fish.method==='bottom') fish.updateBottom(1/60);
+      else fish.advanceFeed();
+      assert.equal(clock.samples.length,1,'one original selection call');
+      assert.equal(clock.draws,0);
+      assert.equal(fish.take,null);
+      return clock.samples[0];
+    }
+
+    const sand=rig(point);
+    assert.equal(sand.site,'charted-twin-ridge-glacier');
+    assert.equal(sand.bed.kind,'sand');
+    assert.ok(sand.bed.depth>5 && sand.bed.depth<6);
+    const equal=inspect(sand.fish,0);
+    const feed=sand.fish.currentFeed;
+    const warm=inspect(sand.fish,12*day), cold=inspect(sand.fish,36*day);
+    assert.equal(sand.fish.bottomState,'holding');
+    assert.equal(sand.fish.currentFeed,feed,'do not rebuild the eligibility cache on season change');
+    assert.ok(equal[id]>0 && equal['rock-sole']>0,'both flatfish genuinely feed here');
+    for (const row of [warm,cold]) {
+      assert.deepEqual(Object.keys(row),Object.keys(equal));
+      for (const species of Object.keys(equal)) if(species!==id) assert.equal(row[species],equal[species]);
+    }
+    const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} should be close to ${b}`);
+    near(warm[id]/equal[id],1.15); near(cold[id]/equal[id],.85);
+    assert.deepEqual(inspect(sand.fish,NaN),equal);
+    assert.deepEqual(inspect(sand.fish,cycle),equal);
+    const before=inspect(sand.fish,cycle-1)[id], after=inspect(sand.fish,cycle+1)[id];
+    assert.ok(before<equal[id] && after>equal[id] && after-before<.001,'smooth wrap of the 48-day clock');
+    assert.deepEqual(inspect(rig({x:point.x+Globe.width,z:point.z}).fish,12*day),warm);
+
+    const rock=rig({x:point.x,z:point.z+4});
+    assert.equal(rock.site,sand.site);
+    assert.equal(rock.bed.kind,'rock');
+    const rockEqual=inspect(rock.fish,0);
+    assert.ok(rockEqual[id]>0);
+    assert.deepEqual(inspect(rock.fish,12*day),rockEqual);
+    const floating=rig(point,'float').fish;
+    const floatEqual=inspect(floating,0);
+    assert.ok(floatEqual[id]>0);
+    assert.deepEqual(inspect(floating,12*day),floatEqual);
+
+    const offshore=SeaRegions.places.find(place=>place.id==='polar-drift');
+    const short=rig(offshore).fish;
+    short.advanceFeed=()=>assert.fail('short line reached the picker');
+    short.updateBottom(1/60);
+    assert.equal(short.bottomState,'short');
+  } finally {
+    hook.deregister();
+    delete globalThis.__seasonProbe;
+  }
+});

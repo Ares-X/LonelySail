@@ -8,9 +8,12 @@ import { Weather } from '../world/weather.js';
 import { CampAudio } from '../audio/camp-ambience.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { CampCooking } from './cooking.js';
+import { Ledger } from '../storage/ledger.js';
+import { toast } from '../ui/dom.js';
 import { S } from '../voyage/state.js';
 import { CampFirePass } from '../render/passes/camp-fire.js';
 import { CampShore } from './shore.js';
+import { Anchorage } from '../voyage/anchorage.js';
 import { harbourRenderer } from '../render/coordinator.js';
 
 // The simulation owns time. Rendering, sound and cooking all borrow this step's sample.
@@ -23,11 +26,37 @@ const CampLife = {
   },
   sample() { return this.current; },
   inReach() { return !!this.site && CampShore.distanceTo(0,0)<=2.75; },
+  // This is the single hearth on Wind-Pine Isle. Off shore, catch up only
+  // when it is visited, saved or rested beside. No graphics stay allocated.
+  advanceFire() {
+    if (!this.fire) return;
+    // A navigation restore can move the voyage clock back, as for ground moisture.
+    this.fire.advance(Math.max(0,S.simT-this.fireTime),S.simT);
+    this.fireTime=S.simT;
+  },
+  saveFire() {
+    this.advanceFire();
+    return this.fire?.checkpoint();
+  },
+  restoreFire(saved,time) {
+    this.fire=CampfireSimulation.restore(saved,time);
+    this.fireTime=time;
+  },
+  rest(hours) {
+    if (!this.fire) return;
+    this.advanceFire();
+    this.fire.rest(hours*3600,S.simT);
+    if (this.current) { this.refresh(0); CampCooking.update(0); }
+  },
   enter(site) {
     if (this.site===site) return;
     if (this.site) this.leave();
     this.site=site;
-    this.fire=new CampfireSimulation('out');
+    if (!this.fire) {
+      this.fire=new CampfireSimulation('out');
+      this.fireTime=S.simT;
+    }
+    this.advanceFire();
     this.illumination=createFireIllumination(site.id);
     const origin=site.world(0,0), u=site.world(1,0), v=site.world(0,1), r=this.roof;
     this.origin=origin;
@@ -93,12 +122,12 @@ const CampLife = {
   },
   update(dt) {
     if (!this.current) return;
-    this.fire.advance(dt,S.simT);
+    this.advanceFire();
     this.refresh(dt);
     CampCooking.update(dt);
   },
   act(action) {
-    if (!this.inReach()) return false;
+    if (!this.inReach() || this.igniting) return false;
     const fire=this.current.fire;
     let changed=false;
     if (action==='add') {
@@ -106,7 +135,34 @@ const CampLife = {
       if (changed && fire.state==='small') this.fire.setState('steady',S.simT);
       if (changed && fire.state==='steady') this.fire.setState('roaring',S.simT);
     }
-    if (action==='ignite' && fire.state==='out') changed=this.fire.setState('small',S.simT);
+    if (action==='ignite' && fire.state==='out') {
+      if (this.current.weather.rain>.05) {
+        if (!Ledger.loaded || (Ledger.state?.provisions?.firestarter || 0)<=0) {
+          toast('雨天木柴潮湿，需要随船「干柴与火石」才能点火。');
+          this.syncControls();
+          return false;
+        }
+        const visit=this.current.visit, archiveId=Ledger.state.archiveId;
+        this.igniting=true;
+        Ledger.change(draft=>{
+          if (this.current?.visit!==visit || !this.inReach() || this.current.fire.state!=='out' || draft.archiveId!==archiveId) throw Error('已离开火塘，未消耗干柴与火石。');
+          if ((draft.provisions?.firestarter || 0)<1) throw Error('随船干柴与火石已用完。');
+          draft.provisions.firestarter--;
+        }).then(()=>{
+          if (!this.current || this.current.visit!==visit) return;
+          this.fire.setState('small',S.simT);
+          toast('用干柴与火石在雨里引着了火。');
+          CampAudio.hearth('ignite',this.current);
+          this.refresh(0); CampCooking.update(0);
+        }).catch(error=>{
+          if (this.current?.visit!==visit) return;
+          toast(error.message);
+          this.syncControls();
+        }).finally(()=>{ this.igniting=false; });
+        return false;
+      }
+      changed=this.fire.setState('small',S.simT);
+    }
     if (action==='bank' && fire.flame>0) changed=this.fire.setState('embers',S.simT);
     if (action==='extinguish' && fire.state!=='out') changed=this.fire.setState('out',S.simT);
     if (changed) { this.refresh(0); CampCooking.update(0); }
@@ -116,14 +172,18 @@ const CampLife = {
     const group=document.createElement('div');
     const button=(id,label,action)=>{
       const b=document.createElement('button'); b.type='button'; b.id=id; b.textContent=label;
-      b.onclick=()=>{
+      b.onclick=action==='rest' ? ()=>Anchorage.rest() : ()=>{
         if(this.act(action) && action==='ignite')CampAudio.hearth('ignite',this.current);
       };
       group.appendChild(b); return b;
     };
-    this.controls={group,add:button('camp-add-wood','添柴','add'),
+    this.controls={group,rest:button('camp-rest','在火边休息至清晨','rest'),
+      add:button('camp-add-wood','添柴','add'),
       ignite:button('camp-ignite','点火','ignite'),bank:button('camp-bank','压成余烬','bank'),
-      out:button('camp-extinguish','熄火','extinguish')};
+      out:button('camp-extinguish','熄火','extinguish'),status:document.createElement('span')};
+    this.controls.status.id='camp-fire-status';
+    this.controls.status.setAttribute('role','status');
+    group.appendChild(this.controls.status);
     parent.appendChild(group); this.syncControls();
   },
   syncControls() {
@@ -131,11 +191,18 @@ const CampLife = {
     const c=this.controls, f=this.current.fire, cold=f.state==='out', near=this.current.listener.distance<=2.75;
     if(c.group.hidden===near) c.group.hidden=!near;
     if(c.ignite.hidden===cold) c.ignite.hidden=!cold;
+    if(c.rest.disabled!==cold) c.rest.disabled=cold;
     const banked=cold || f.state==='embers';
     if(c.bank.hidden!==banked) c.bank.hidden=banked;
     if(c.out.hidden!==cold) c.out.hidden=cold;
     const full=f.fuel>=.98 && f.addedLogs>=CAMPFIRE_LOG_SLOTS;
     if(c.add.disabled!==full) c.add.disabled=full;
+    let note=cold ? '先点火，才能在火边过夜。' : '';
+    if (cold && this.current.weather.rain>.05) {
+      note+=Ledger.state?.provisions.firestarter ? '雨天点火将用去 1 份干柴与火石。' : '柴火湿了，点火需要干柴与火石。';
+    }
+    if (c.status.textContent!==note) c.status.textContent=note;
+    if (c.status.hidden===!!note) c.status.hidden=!note;
   },
   leave() {
     if (!this.current) return;
@@ -145,7 +212,7 @@ const CampLife = {
     this.lastGround={site:this.site,time:S.simT,open:this.current.weather.wetOpen,covered:this.current.weather.wetCovered};
     CampFirePass.release();
     harbourRenderer?.camp.release();
-    this.site=this.current=this.fire=this.illumination=null;
+    this.site=this.current=this.illumination=null;
   }
 };
 

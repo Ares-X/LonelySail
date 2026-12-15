@@ -10,6 +10,7 @@
   --hud-shadow:0 1px 2px #05141acc,0 0 14px #05141a99;
   --hud-line:#f6efdf3d;
   --hud-glass:#08191f59;
+  --band-top:62px;--band-drop:42px;
 }
 #hud.underway::before{content:"";pointer-events:none;position:absolute;inset:0;z-index:-1;
   background:linear-gradient(180deg,#06151b8c 0,#06151b38 8%,transparent 17%),linear-gradient(0deg,#06151b94 0,#06151b38 10%,transparent 22%)}
@@ -53,7 +54,6 @@
 #deck-tools.menu-open{display:grid;z-index:4}
 #deck-tools .hud-button{justify-content:flex-start;gap:12px;min-height:44px;padding:0 12px;border:0;border-radius:4px;background:transparent;box-shadow:none;color:inherit;text-align:left;font:500 14px var(--sans)}
 #deck-tools .hud-button:is(:hover,:focus-visible){background:#f6efdf14;color:#fff}
-#deck-tools .hud-button[hidden]{display:none}
 #deck-tools .icon{width:18px;height:18px;color:var(--hud-dim)}
 #deck-tools .shortcut{margin-left:auto;padding:0;border:0;color:var(--hud-dim);font:11px var(--mono)}
 
@@ -103,20 +103,37 @@
 #toast[data-kind=danger]{color:#ffe1cc;background:radial-gradient(closest-side,#2d140fcc,#2d140f00)}
 #toast[data-kind=danger]::before{content:"✕" / "危险：";color:#fff3ea;background:var(--hud-alert)}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
-#voyage-danger{position:fixed;z-index:3;top:calc(var(--hud-top) + 62px);left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);padding:7px 14px;
-  border-left:3px solid var(--hud-alert);border-radius:2px;background:#2d140fd9;color:#ffe1cc;font:600 13px/1.4 var(--sans);letter-spacing:.04em;text-align:center;pointer-events:none}
-body:has(>#voyage-danger:not([hidden])) #sail-orders{top:calc(var(--hud-top) + 104px)}
-body:has(>#voyage-danger:not([hidden])) #toast{position:static;transform:none;justify-self:start}
+#voyage-danger{position:fixed;z-index:3;top:calc(var(--hud-top) + var(--band-top));left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 28px);padding:7px 14px;
+  border-left:3px solid var(--hud-alert);border-radius:2px;background:#2d140fd9;color:#ffe1cc;font:600 13px/1.4 var(--sans);letter-spacing:.04em;text-align:center;white-space:pre-line;pointer-events:none}
+body:has(>#voyage-danger[data-lines="2"]:not([hidden])){--band-drop:60px}
 
-/* Task cards share one quiet surface; the left rule says what kind of note it is.
-   Order inside #sail-orders: active work first, navigation next, passing notes last. */
+/* One priority rule for everything that talks to the helm.
+   0 Urgent band (#voyage-danger): what can sink the ship, an incoming crest and a
+     flooding hold. Above everything, kept in view mode (U) and while fishing,
+     never clickable, gone as soon as the state clears.
+   1 Active work with its own controls: trial, anchor watch, missions at sea.
+   2 Navigation: the plotted course and quay replies.
+   3 Chance finds: approach notes, clues, encounters.
+   4 Passing note (#toast): times out after 2.4 s, 3.6 s (warn) or 5 s (danger).
+   Cards follow state and leave the moment it ends. While the urgent band is up,
+   every lower tier recedes and moves below it. */
 .hud-card{box-sizing:border-box;max-width:min(300px,calc(100vw - 32px));padding:9px 12px 9px 13px;color:var(--hud-ink);
   background:linear-gradient(90deg,#08191fdb,#08191fa8);border:0;border-left:2px solid var(--hud-brass);border-radius:2px;box-shadow:none;text-shadow:none;font:13px/1.45 var(--sans)}
 :is(#fog-watch,#mail-watch,#relay-watch,#shore-watch,#archaeology-watch){width:min(290px,calc(100vw - 32px))}
 :is(#route,#quay-reply){border-left-color:var(--hud-wind)}
 :is(#anchor-watch,#shore-approach,#archaeology-watch,#encounter-watch){border-left-color:var(--hud-line)}
-#route,#quay-reply,#archaeology-watch,#encounter-watch{order:1}
-#toast{order:2}
+#sail-orders>*{order:1}
+#route,#quay-reply{order:2}
+#shore-approach,#archaeology-watch,#encounter-watch{order:3}
+#toast{order:4;text-wrap:balance}
+body:has(>#voyage-danger:not([hidden])) #sail-orders{top:calc(var(--hud-top) + var(--band-top) + var(--band-drop))}
+body:has(>#voyage-danger:not([hidden])) #sail-orders>:not(#toast){opacity:.6;transition:opacity .3s}
+body:has(>#voyage-danger:not([hidden])) #sail-orders>:not(#toast):is(:hover,:focus-within){opacity:1}
+/* Where a centred note could run into the card column, it joins the column instead. */
+body:has(>#voyage-danger:not([hidden])) #toast,#hud:has(#deck-controls:not([hidden])) #toast{position:static;transform:none;justify-self:start;text-align:left;padding-inline:0 12px}
+@media(max-width:1100px),(max-height:440px){
+  #sail-orders:has(.hud-card:not([hidden])) #toast{position:static;transform:none;justify-self:start;text-align:left;max-width:min(300px,calc(100vw - 32px));padding-inline:0 12px}
+}
 
 /* View mode (U): everything but urgent warnings fades; a faint control brings it back. */
 #hud.hud-hidden~#deck-show-hud{display:inline-flex;position:fixed;top:var(--hud-top);right:var(--hud-right);min-height:44px;padding:0 14px;border:1px solid var(--hud-line);border-radius:22px;
@@ -151,18 +168,17 @@ body:has(>#voyage-danger:not([hidden])) #toast{position:static;transform:none;ju
 
 /* Short landscape screens: shrink the numerals and keep the top row on one line. */
 @media(max-height:500px) and (min-width:561px){
-  :root{--hud-top:max(10px,env(safe-area-inset-top));--hud-foot:max(10px,env(safe-area-inset-bottom))}
+  :root{--hud-top:max(10px,env(safe-area-inset-top));--hud-foot:max(10px,env(safe-area-inset-bottom));--band-top:54px}
   #deck-location{font-size:17px}
   #compass{width:clamp(180px,28vw,300px)}
   #speed-read{font-size:32px}
   #sail-orders{top:calc(var(--hud-top) + 50px);gap:3px}
-  #voyage-danger{top:calc(var(--hud-top) + 54px)}
   #sail-trim{grid-template-columns:auto 46px}#gauge{width:46px;height:45px}
 }
 
 /* Narrow portrait: the compass drops to a second row under the masthead and tools. */
 @media(max-width:620px){
-  :root{--hud-edge:12px;--hud-top:max(12px,env(safe-area-inset-top))}
+  :root{--hud-edge:12px;--hud-top:max(12px,env(safe-area-inset-top));--band-top:104px}
   #masthead{max-width:44vw}
   #deck-location{font-size:17px}
   #deck-log{font-size:11px}
@@ -172,8 +188,6 @@ body:has(>#voyage-danger:not([hidden])) #toast{position:static;transform:none;ju
   #actions .hud-button:not([hidden])~.hud-button::before{display:none}
   #actions .icon{display:block;width:18px;height:18px}
   #sail-orders{top:calc(var(--hud-top) + 112px)}
-  #voyage-danger{top:calc(var(--hud-top) + 104px)}
-  body:has(>#voyage-danger:not([hidden])) #sail-orders{top:calc(var(--hud-top) + 148px)}
   #deck-tools{inset:calc(var(--hud-top) + 46px) var(--hud-right) auto auto}
   #speed-read{font-size:32px}
   #status{max-width:52vw;font-size:11px}

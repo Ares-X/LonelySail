@@ -1,33 +1,29 @@
 // At a fixed camera, switching tessellation may not move the skyline or
-// change the lighting on a slope. Render the actual terrain vertex shader
-// on both sides of each switch after the elevation survey is available.
+// change the lighting on a slope. Draw the actual terrain vertex stage on
+// both sides of each switch after the elevation survey is available.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {webgpuArgs} = require('./webgpu/run.cjs');
+const {installReadback} = require('./qa-readback.cjs');
 
 async function checkTransitions() {
   const width=960,height=540;
-  const P=sailQA.program(sailQA.VS_ISL,sailQA.PREC+`
-    in vec3 vN; in float vH; out vec4 colour;
-    void main(){if(vH<0.)discard;colour=vec4(normalize(vN)*.5+.5,1.);}`,'coast distance');
-  const colour=sailQA.gl.createTexture(),depth=sailQA.gl.createRenderbuffer(),frame=sailQA.gl.createFramebuffer();
-  sailQA.gl.bindTexture(sailQA.gl.TEXTURE_2D,colour);
-  sailQA.gl.texStorage2D(sailQA.gl.TEXTURE_2D,1,sailQA.gl.RGBA8,width,height);
-  sailQA.gl.bindRenderbuffer(sailQA.gl.RENDERBUFFER,depth);
-  sailQA.gl.renderbufferStorage(sailQA.gl.RENDERBUFFER,sailQA.gl.DEPTH_COMPONENT24,width,height);
-  sailQA.gl.bindFramebuffer(sailQA.gl.FRAMEBUFFER,frame);
-  sailQA.gl.framebufferTexture2D(sailQA.gl.FRAMEBUFFER,sailQA.gl.COLOR_ATTACHMENT0,sailQA.gl.TEXTURE_2D,colour,0);
-  sailQA.gl.framebufferRenderbuffer(sailQA.gl.FRAMEBUFFER,sailQA.gl.DEPTH_ATTACHMENT,sailQA.gl.RENDERBUFFER,depth);
-  sailQA.gl.viewport(0,0,width,height);sailQA.gl.disable(sailQA.gl.BLEND);sailQA.gl.disable(sailQA.gl.CULL_FACE);
-  sailQA.gl.enable(sailQA.gl.DEPTH_TEST);sailQA.gl.depthMask(true);sailQA.gl.clearColor(0,0,0,0);sailQA.gl.useProgram(P.p);
-  // This probe program uses the same sampler bindings as the live terrain.
-  sailQA.gl.uniform1i(P.u.uIslandReliefMap,14);
-  sailQA.gl.uniform1i(P.u.uLastReliefMap,15);
+  // The game's island vertex stage with a fragment stage that writes the surface normal.
+  const P=sailQA.program({vert:sailQA.PR.isl.wgsl.vert,frag:`
+    @fragment fn main(@location(1) vN: vec3<f32>, @location(3) vH: f32) -> @location(0) vec4<f32> {
+      if (vH < 0.0) { discard; }
+      return vec4<f32>(normalize(vN) * 0.5 + 0.5, 1.0);
+    }`},'coast distance');
+  const colour=sailQA.makeTexture({label:'coast distance',size:[width,height],format:'rgba8unorm',target:true});
+  const depth=sailQA.makeTexture({label:'coast distance depth',size:[width,height],format:'depth24plus',target:true});
+  const target=sailQA.makeTarget({color:[colour],depth});
   const results=[];
   sailQA.Islands.prepareChart();
+  sailQA.device.pushErrorScope('validation');
   for(const I of [sailQA.Islands.worldLand.find(i=>i.landGroup==='north-reach'),sailQA.Islands.allSites.find(i=>i.id==='-87,18')]){
     sailQA.bindCoastalSurvey(P,I,0);
     while(sailQA.pendingCoastalTiles.size)await new Promise(done=>setTimeout(done,10));
@@ -44,20 +40,22 @@ async function checkTransitions() {
       const nearest=k=>Math.hypot(Math.max(1.47*I.R*k-half,0),Math.max(2.1*I.R*k-half,0));
       let low=0,high=64;
       for(let i=0;i<60;i++){const middle=(low+high)/2; if(nearest(middle)<range)low=middle;else high=middle;}
-      function pixels(k) {
+      async function pixels(k) {
         const eye=[I.R*1.47*k,4+I.H*.2,-I.R*2.1*k], distance=Math.hypot(eye[0],eye[2]);
         // The lattice is chosen for the game's lens. A longer one keeps the island
         // filling the frame, which magnifies any disagreement near the horizon.
         const vp=sailQA.M4.mul(sailQA.M4.persp(Math.min(.63,2*Math.atan(.9*I.R/distance)),width/height,Math.max(.3,distance*.05),2*distance+4*I.R),
           sailQA.M4.lookAt(eye,[0,I.H*.43,0],[0,1,0]));
         sailQA.setU(P,'uVP',vp);sailQA.setU(P,'uCamXZ',[eye[0],eye[2]]);
-        sailQA.gl.clear(sailQA.gl.COLOR_BUFFER_BIT|sailQA.gl.DEPTH_BUFFER_BIT);
-        sailQA.drawReliefPatches(P,I,0,0,vp,eye,focalPixels);
-        const bytes=new Uint8Array(width*height*4);
-        sailQA.gl.readPixels(0,0,width,height,sailQA.gl.RGBA,sailQA.gl.UNSIGNED_BYTE,bytes);
-        return bytes;
+        sailQA.withCommands(()=>{
+          sailQA.beginPass(target,{clear:[0,0,0,0],depth:1,label:'coast distance'});
+          // Unculled, as the mirror draws it: both faces of every triangle count.
+          sailQA.drawReliefPatches(P,sailQA.State.opaque,I,0,0,vp,eye,focalPixels);
+          sailQA.endPass();
+        });
+        return Float32Array.from(await readTexture(colour,0,0,width,height),v=>Math.round(v*255));
       }
-      const a=pixels(low*.999999),b=pixels(high*1.000001);
+      const a=await pixels(low*.999999),b=await pixels(high*1.000001);
       let covered=0,changedCoverage=0,changedNormals=0;
       for(let i=0;i<a.length;i+=4){
         if(a[i+3]!==b[i+3])changedCoverage++;
@@ -66,22 +64,26 @@ async function checkTransitions() {
           if(Math.abs(a[i]-b[i])>2 || Math.abs(a[i+1]-b[i+1])>2 || Math.abs(a[i+2]-b[i+2])>2)changedNormals++;
         }
       }
-      results.push({id:I.id,boundary,covered,changedCoverage,changedNormals,glError:sailQA.gl.getError()});
+      results.push({id:I.id,boundary,covered,changedCoverage,changedNormals});
     }
   }
-  sailQA.gl.deleteFramebuffer(frame);sailQA.gl.deleteRenderbuffer(depth);sailQA.gl.deleteTexture(colour);sailQA.gl.deleteProgram(P.p);
-  return results;
+  const error=await sailQA.device.popErrorScope();
+  colour.texture.destroy();depth.texture.destroy();
+  return {results,error:error?.message ?? null};
 }
 (async()=>{
-  const browser=await launchBrowser();
+  const browser=await launchBrowser({args:webgpuArgs()});
   try{
     const page=await browser.newPage();
+    await installReadback(page);
     const gameFile=path.resolve(process.argv[2]||qaGamePath());
     await page.goto(pathToFileURL(gameFile).href+'?test&scene=01');
-    const results=await page.evaluate(checkTransitions);
+    await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
+    const {results,error}=await page.evaluate(checkTransitions);
     console.table(results);
+    assert.equal(error,null);
     for(const r of results){
-      assert.equal(r.glError,0);assert(r.covered>1500,r.id);
+      assert(r.covered>1500,r.id);
       // Allow subpixel rasterization and curved-world depth rounding.
       assert(r.changedCoverage<=4 && r.changedNormals<=15,JSON.stringify(r));
     }

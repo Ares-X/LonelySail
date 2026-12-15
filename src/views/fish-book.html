@@ -1,12 +1,14 @@
 <dialog id="fish-book" aria-labelledby="fish-book-title">
   <header class="panel-head"><h2 id="fish-book-title">随船钓具</h2><span id="fish-guide-progress" hidden></span><button type="button" id="fish-book-close" class="panel-close" aria-label="关闭钓具或图鉴">×</button></header>
   <div id="fish-fitting">
-    <div class="fish-methods" role="group" aria-label="钓法"><button id="fish-method-float" type="button">浮漂垂钓</button><button id="fish-method-lure" type="button">路亚抛投</button><button id="fish-method-bottom" type="button">沉底钓</button></div>
+    <div class="fish-methods" role="group" aria-label="钓法"><button id="fish-method-float" type="button">浮漂垂钓</button><button id="fish-method-lure" type="button">路亚抛投</button><button id="fish-method-bottom" type="button">沉底钓</button><button id="fish-method-troll" type="button" hidden>拖钓</button></div>
     <div class="fish-fit-row"><label for="fish-rod">钓竿</label><div><select id="fish-rod" aria-describedby="fish-rod-note"></select><p id="fish-rod-note"></p></div></div>
     <div class="fish-fit-row"><label for="fish-bait">钓饵</label><div><select id="fish-bait" aria-describedby="fish-bait-note"></select><p id="fish-bait-note"></p></div></div>
     <div class="fish-fit-row"><label for="fish-line-assist">辅助控线</label><div><select id="fish-line-assist" aria-describedby="fish-line-assist-note"><option value="off">关闭</option><option value="on">开启</option></select><p id="fish-line-assist-note">中鱼后按住收线，线绷紧时卷线器会卸力，拉力减小后继续收线。扬竿和抄鱼由你掌握。</p></div></div>
     <div class="fish-fit-row" id="fish-float-fitting"><label for="fish-float-depth">钓棚</label><div><select id="fish-float-depth" aria-describedby="fish-float-note"><option value="0.5">0.5 米</option><option value="1.5" selected>1.5 米</option><option value="3">3 米</option><option value="6">6 米</option></select><p id="fish-float-note">浮漂到钩饵的距离。饵会逐渐下沉，在浅水处贴近海床。</p></div></div>
-    <div class="fish-fit-row" id="fish-bottom-fitting" hidden><label for="fish-sinker">铅坠</label><div><select id="fish-sinker" aria-describedby="fish-sinker-note"><option value="15">轻铅 · 15 克</option><option value="45" selected>中铅 · 45 克</option><option value="90">重铅 · 90 克</option></select><p id="fish-sinker-note">轻铅适合缓水。急流里加重能定住钩饵，入水声也更大。落底后看竿梢的红白目。</p></div></div>
+    <div class="fish-fit-row" id="fish-float-weight-fitting"><label for="fish-float-weight">浮漂</label><div><select id="fish-float-weight" aria-describedby="fish-float-weight-note"><option value="standard">标准漂</option><option value="heavy">重漂</option></select><p id="fish-float-weight-note">重漂减弱小鱼试饵时的起伏和倾摆，仍可能横移；钓棚仍决定饵深。</p></div></div>
+    <div class="fish-fit-row" id="fish-bottom-fitting" hidden><label for="fish-sinker">铅坠</label><div><select id="fish-sinker" aria-describedby="fish-sinker-note"><option value="15">轻铅 · 15 克</option><option value="45" selected>中铅 · 45 克</option><option value="90">重铅 · 90 克</option></select><p id="fish-sinker-note">轻铅适合风浪小的时候。风浪拖着铅坠在海床上走时，可以换重铅。重铅入水声也更大。落底后看竿梢的红白目。</p></div></div>
+    <div class="fish-fit-row" id="fish-hook-fitting"><label for="fish-hook-size">鱼钩</label><div><select id="fish-hook-size" aria-describedby="fish-hook-note"><option value="standard">标准钩</option><option value="wide">宽门钩</option></select><p id="fish-hook-note">宽门钩可筛掉一部分小口鱼。鱼还会试饵，但嘴太小就吞不下带钩的饵。</p></div></div>
     <div class="fish-fit-row" id="fish-sound-log" hidden><label for="fish-sound-marks">测过的点</label><div><select id="fish-sound-marks"></select></div></div>
     <div class="fish-water-note"><strong id="fish-water-title"></strong><span id="fish-water-note"></span></div>
     <button type="button" class="hud-button" id="fish-kit-done"><svg class="icon" aria-hidden="true"><use href="#pi-rod"/></svg>拿起钓竿</button>
@@ -21,6 +23,7 @@
       </div>
       <div class="fish-folio-meta"><label><input id="fish-open-now" type="checkbox">此刻可钓</label><p id="fish-tally" role="status"></p></div>
       <ul id="fish-records"></ul><p id="fish-empty" hidden>没有相符的鱼种。试试其他海域或收录状态。</p>
+      <p id="fish-bottom-short" hidden>预计落点太深，这支竿的余线够不到底。试试较浅的钓位，或换一种合适的钓法。</p>
       <p id="fish-folio-now"></p>
     </section>
     <article id="fish-detail" aria-labelledby="fish-name">

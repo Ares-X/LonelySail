@@ -46,6 +46,26 @@ async function checkControls(page) {
   assert.ok(await readings.isHidden());
 }
 
+// The lamp scatters off mist, not the rain included in the total extinction.
+// Keep the same voyage alive: reinitializing the weather would hide a stale coefficient.
+async function checkLampMist(page) {
+  await page.goto(url+'&practice&scene=09');
+  await waitForVoyageFrame(page);
+  const mist=()=>page.evaluate(()=>sailQA.Weather.cur.mist);
+  const clear=await mist();
+  for (const key of ['4','1']) {
+    const before=await mist();
+    await page.keyboard.press(key);
+    assert.equal(await mist(),before,'No jump when selecting a new weather front');
+    const [mid,end]=await page.evaluate(()=>[10,30].map(seconds=>{
+      for(let i=0;i<seconds*4;i++) sailQA.Weather.update(.25);
+      return sailQA.Weather.cur.mist;
+    }));
+    assert.ok(key==='4' ? clear<mid && mid<end : before>mid && mid>end,
+      'Lamp scattering must follow both the arrival and retreat of fog');
+  }
+}
+
 async function checkForecast(page) {
   const result=await page.evaluate(()=>{
     const strait=sailQA.SeaRegions.places[5], polar=sailQA.SeaRegions.places[7], seam=sailQA.DEPARTURE.x+sailQA.Globe.width/2;
@@ -81,7 +101,7 @@ async function checkForecast(page) {
 // jumping the clock, and a storm clearing must also match a freshly built map.
 async function checkWeatherMap(page) {
   const result=await page.evaluate(()=>{
-    const {Boat,Globe,SeaRisk,S,Waves,WMap,gl}=sailQA;
+    const {Boat,Globe,SeaRisk,S,Waves,WMap}=sailQA;
     const fresh={...WMap};
     fresh.init();
     const area=SeaRisk.regions().find(region=>region.id==='abyss');
@@ -97,10 +117,10 @@ async function checkWeatherMap(page) {
       if(!WMap.data.every((v,i)=>v===fresh.data[i]))throw Error('Weather cache differs from a full rebuild');
       frames.push(WMap.data.slice());
     }
-    gl.deleteTexture(fresh.tex);
-    return {stormCleared:frames[0].some((v,i)=>i%4===1 && v>frames[1][i]),error:gl.getError()};
+    fresh.tex.texture.destroy();
+    return {stormCleared:frames[0].some((v,i)=>i%4===1 && v>frames[1][i])};
   });
-  assert.deepEqual(result,{stormCleared:true,error:0});
+  assert.deepEqual(result,{stormCleared:true});
 }
 
 (async()=>{
@@ -111,7 +131,7 @@ async function checkWeatherMap(page) {
       const errors=[];page.on('pageerror',error=>errors.push(error.message));
       try {
         await checkControls(page);
-        if (viewport.width>400) {await checkForecast(page); await checkWeatherMap(page);}
+        if (viewport.width>400) {await checkForecast(page); await checkWeatherMap(page); await checkLampMist(page);}
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }

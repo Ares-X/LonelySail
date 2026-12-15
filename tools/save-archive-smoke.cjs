@@ -26,6 +26,9 @@ async function unavailableDatabase(browser) {
   let downloaded=false;
   page.on('download',()=>{downloaded=true;});
   await page.goto(game);
+  // The document can load before the GPU opens and starts the game. A
+  // denied database never reaches Ledger.loaded, so wait for the rejection.
+  await page.waitForFunction(()=>window.sailQA?.Ledger.error);
   await page.evaluate(()=>sailQA.SaveArchive.exportFile());
   assert.match(await page.locator('#save-status').textContent(),/导出失败.*access denied/);
   await assert.rejects(page.evaluate(()=>sailQA.SaveArchive.apply({
@@ -86,6 +89,41 @@ async function classicFleetMigration(browser) {
     delete current.account.fleet;
     await assert.rejects(page.evaluate(data=>sailQA.SaveArchive.apply(data,false),current),/船队/);
     assert.deepEqual(await fleet(),{...expected,active:'catamaran'});
+  } finally {await context.close();}
+}
+
+// #732 moved the cape across the home bay. A captain moored at the old cape
+// berth reopens moored at the new one, and the chart keeps the cape revealed.
+async function capeLayoutMigration(browser) {
+  const context=await browser.newContext(), page=await voyage(context);
+  try {
+    await page.evaluate(async()=>{
+      const {DEPARTURE:D}=sailQA, account=structuredClone(sailQA.Ledger.state);
+      delete account.navigation.chartLayout;
+      account.navigation.berth='cape';
+      account.navigation.position={ship:'sloop',x:D.x-150,z:D.z+74,heading:1,u:0,v:0,area:0,sheet:.8,autoTrim:true,
+        hour:12,weatherTime:5,waveTime:5,flood:0,savedAt:Date.now()};
+      account.exploration={cells:btoa(String.fromCharCode(...new Uint8Array(4096))),places:{'charted-lighthouse':true,cape:true}};
+      await new Promise((resolve,reject)=>{
+        const tx=sailQA.Ledger.db.transaction('accounts','readwrite');
+        tx.objectStore('accounts').put(account,'captain');
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+      });
+    });
+    await page.reload();
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    const after=await page.evaluate(()=>{
+      const {Ledger,HARBOURS,ChartSurvey,Weather,harbourAt}=sailQA, cape=HARBOURS.find(p=>p.id==='cape');
+      const nav=Ledger.state.navigation, light=sailQA.Islands.landmarks.find(I=>I.kind==='lighthouse');
+      ChartSurvey.load();
+      const id=ChartSurvey.row(light.z)*sailQA.surveyColumns+ChartSurvey.column(light.x);
+      return {layout:nav.chartLayout,saved:Math.hypot(nav.position.x-cape.x,nav.position.z-cape.z),
+        aboard:Math.hypot(Weather.absX()-cape.x,Weather.absZ()-cape.z),port:harbourAt()?.id,charted:ChartSurvey.has(id)};
+    });
+    assert.equal(after.layout,1);
+    assert.ok(after.saved<1e-6,'the ledger moves the old cape berth to the new one');
+    assert.ok(after.aboard<40 && after.port==='cape','the captain reopens in the new cape berth '+JSON.stringify(after));
+    assert.ok(after.charted,'the known cape is charted at its new place');
   } finally {await context.close();}
 }
 
@@ -219,7 +257,7 @@ async function repairDamagedAccount(browser) {
     });
     return archive;
   });
-  await page.reload(); await page.waitForFunction(()=>sailQA.Ledger.damagedAccount);
+  await page.reload(); await page.waitForFunction(()=>window.sailQA?.Ledger.damagedAccount);
   await assert.rejects(page.evaluate(b=>sailQA.SaveArchive.apply({version:1,format:b.format,account:{coins:45}},false),backup),/完整备份/);
   await page.locator('#save-import-file').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
   await confirmArchiveImport(page);
@@ -237,14 +275,46 @@ async function repairDamagedAccount(browser) {
   await context.close();
 }
 
+async function lostConnection(browser) {
+  const context=await browser.newContext();
+  // Chrome starts the reopen while its own clear is still tearing the origin down and
+  // fails it with "connection was closed". Hold the reopen until the clear has finished.
+  await context.addInitScript(()=>{
+    const open=IDBFactory.prototype.open;
+    IDBFactory.prototype.open=function(...args) {
+      if (!window.holdOpen) return open.apply(this,args);
+      const req={};
+      setTimeout(()=>{
+        const real=open.apply(this,args);
+        for (const type of ['blocked','upgradeneeded','error','success'])
+          real['on'+type]=event=>{req.result=real.result; req.error=real.error; req['on'+type]?.(event);};
+      },500);
+      return req;
+    };
+  });
+  const page=await voyage(context);
+  try {
+    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.coins=641;}));
+    // Chrome has no switch that drops one connection and keeps the data, so clearing the
+    // origin's IndexedDB is how the browser is made to close the ledger's connection.
+    await page.evaluate(()=>{window.holdOpen=true;});
+    await (await context.newCDPSession(page)).send('Storage.clearDataForOrigin',{origin:'file://',storageTypes:'indexeddb'});
+    await page.evaluate(()=>sailQA.Ledger.change(d=>{d.coins=777;}));
+    await page.reload();
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),777,'A write after the browser closed the connection survives a reload');
+  } finally {await context.close();}
+}
+
 (async()=>{
   const browser=await launchBrowser();
   try {
     await unavailableDatabase(browser);
     await classicFleetMigration(browser);
+    await capeLayoutMigration(browser);
     const context=await browser.newContext({viewport:{width:800,height:600}}), page=await voyage(context);
     await failedWrites(page); await restoredTabs(context,page);
-    await context.close(); await repairDamagedAccount(browser);
-    console.log('Verified database denial, damaged account repair, rollback after storage failures, fish receipts and active voyages across restored tabs.');
+    await context.close(); await repairDamagedAccount(browser); await lostConnection(browser);
+    console.log('Verified database denial, damaged account repair, rollback after storage failures, fish receipts, active voyages across restored tabs and a ledger the browser closed.');
   } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

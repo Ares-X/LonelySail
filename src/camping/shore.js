@@ -2,6 +2,7 @@ import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout } from '../ui/dom.js';
+import { campBenchSeat, campCanvasHeight } from '../world/camp-canopy-layout.js';
 import { Globe } from '../world/geography.js';
 import { canvas } from '../render/context.js';
 import { add3, angWrap, clamp, lerp, smooth } from '../core/math.js';
@@ -18,7 +19,7 @@ import { Keys, resetInput } from '../input/helm.js';
 
 
 import { CampLife } from './life.js';
-import { advanceShoreGait, bindShoreButtonTouches, SHORE_WALK_SPEED } from './controls.js';
+import { advanceShoreGait, bindShoreButtonTouches, campPostStepBlocker, slideCampStep, SHORE_WALK_SPEED } from './controls.js';
 import { MailRelay } from '../harbour/mail-relay.js';
 import { Freight } from '../harbour/freight.js';
 import { voyagePosition } from '../voyage/position.js';
@@ -26,10 +27,11 @@ import { Anchorage } from '../voyage/anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 import { underway } from '../voyage/state.js';
+import { StoryEvents } from '../story/events.js';
 
 // The ship remains under Anchorage.restrain while the player walks in chart metres.
 const CampShore = {
-  active:false, seated:false, site:PineCampSite, player:null, anchor:null,
+  active:false, standing:null, site:PineCampSite, player:null, anchor:null,
   motion:matchMedia('(prefers-reduced-motion: reduce)'),
   held:new Set(), releasedOnBoat:new Set(), stick:{x:0,y:0,pointer:null},
   init() {
@@ -69,9 +71,12 @@ const CampShore = {
       Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing' &&
       !FogVoyage.live && !MailRelay.live && !OffshoreMail.live && !document.querySelector('dialog[open]');
   },
+  nearLanding(point) {
+    return this.nearWater(point,25);
+  },
   canLand() {
     const point=Anchorage.point;
-    return !this.active && point && this.nearWater(point,25) && this.idle() &&
+    return !this.active && point && this.nearLanding(point) && this.idle() &&
       Boat.area<=.08 && Math.hypot(Boat.u,Boat.v)<=.72 &&
       Anchorage.contains(point,Weather.absX(),Weather.absZ()) &&
       !Anchorage.exposed(point);
@@ -81,15 +86,26 @@ const CampShore = {
     const point=Anchorage.point;
     const can=!!(point && this.canLand());
     if (this.landButton.hidden===can) this.landButton.hidden=!can;
-    const nearby=!point && underway && this.nearWater({x:Weather.absX(),z:Weather.absZ()},72) && this.idle();
-    if (this.approach.hidden===nearby) this.approach.hidden=!nearby;
+    let advice='';
+    if (!can && !this.active && underway && this.nearWater({x:Weather.absX(),z:Weather.absZ()},72) && this.idle()) {
+      if (point) {
+        advice=!this.nearLanding(point) ? '这里离登岸处还远，起锚后再靠近林边锚地' :
+          Anchorage.exposureWarning(point) || '等船在锚位停稳再登岸';
+      } else {
+        const result=Anchorage.dropSurvey();
+        if (typeof result==='string') advice=result;
+        else if (result) advice=this.nearLanding(result) ? '可在「航具」里抛锚，停稳后登岸' : '再靠近林边锚地，才能抛锚登岸';
+      }
+    }
+    if (advice) setReadout(this.approach,'林边营地 · '+advice+'。');
+    if (this.approach.hidden===!!advice) this.approach.hidden=!advice;
   },
   land() {
     if (!this.canLand()) return false;
     const anchor=Anchorage.point;
     if (typeof Anchorage.survey(anchor,Boat.ship,Freight.cargoKg,voyagePosition())==='string') return false;
     this.active=true; this.anchor=anchor; this.ship=Boat.ship;
-    this.player={...this.site.landing}; this.seated=false; this.stride=0; this.gaitAmount=0; this.bob=0;
+    this.player={...this.site.landing}; this.stride=0; this.gaitAmount=0; this.bob=0;
     this.stepDistance=0; this.rightStep=false;
     const target=this.site.world(1.3,-.7);
     this.face(target,-.12);
@@ -99,7 +115,9 @@ const CampShore = {
     closeDeckTools(); resetInput(); Cam.glanceUntil=0;
     document.documentElement.toggleAttribute('data-ashore',true);
     this.controls.hidden=false;
+    this.canvasHeight=campCanvasHeight(CampLife.roof,(u,v)=>this.site.ground(u,v));
     CampLife.enter(this.site);
+    StoryEvents.emit('camp',this.site.id);
     this.syncLanding(); this.syncSeat(); Cam.update(0);
     canvas.focus({preventScroll:true});
     Anchorage.save();
@@ -109,7 +127,7 @@ const CampShore = {
     if (!this.active) return false;
     for (const key of this.held) this.releasedOnBoat.add(key);
     CampLife.leave(); CampAudio.leave(); resetInput();
-    this.active=false; this.player=this.anchor=this.ship=this.crossing=null; this.seated=false;
+    this.active=false; this.player=this.anchor=this.ship=this.crossing=this.standing=null;
     document.documentElement.removeAttribute('data-ashore');
     this.controls.hidden=true;
     Cam.first=true; Cam.update(0); Anchorage.save(); this.syncLanding();
@@ -133,17 +151,33 @@ const CampShore = {
     this.yaw=angWrap(this.yaw-dx*.004);
     this.pitch=clamp(this.pitch-dy*.0035,-1.2,1.15);
   },
+  get seated() { return !!this.standing; },
+  canSit() {
+    const from=this.site.local(this.player.x,this.player.z);
+    return Math.hypot(from.u-campBenchSeat.u,from.v-campBenchSeat.v)<=2.4 &&
+      !campPostStepBlocker(CampLife.roof,from,campBenchSeat);
+  },
   syncSeat() {
-    const near=this.distanceTo(-1.3,2.25)<=2.4;
+    const near=this.seated || this.canSit();
     if (this.seatButton.hidden===near) this.seatButton.hidden=!near;
     setReadout(this.seatButton,this.seated?'起身':'坐在木凳上');
   },
   toggleSeat() {
-    if (!this.active || this.distanceTo(-1.3,2.25)>2.4) return;
-    this.seated=!this.seated; this.resetMovement();
+    if (!this.active || (!this.seated && !this.canSit())) return;
+    this.resetMovement();
     this.bob=this.gaitAmount=0;
-    if (this.seated) { this.player=this.site.world(-1.3,2.25); this.face(this.site.fire,-.27); }
+    if (this.seated) this.stand();
+    else {
+      this.standing=this.player;
+      this.player=this.site.world(campBenchSeat.u,campBenchSeat.v);
+      this.face(this.site.fire,-.27);
+    }
     this.syncSeat(); Cam.update(0);
+  },
+  stand() {
+    // The last standing spot is clear. Never start a walking step inside the seat.
+    this.player=this.standing;
+    this.standing=null;
   },
   resetStick() {
     const id=this.stick.pointer;
@@ -181,8 +215,9 @@ const CampShore = {
       const angle=Math.atan2(previous.u,previous.v);
       p.u=.91*Math.sin(angle); p.v=.91*Math.cos(angle);
     }
-    if (this.site.ground(p.u,p.v)<.65) return;
-    this.player=this.site.world(p.u,p.v);
+    const next=slideCampStep(CampLife.roof,this.site.local(this.player.x,this.player.z),p);
+    if (!next || this.site.ground(next.u,next.v)<.65) return;
+    this.player=this.site.world(next.u,next.v);
   },
   update(dt,viewDt) {
     if (this.anchor!==Anchorage.point || this.ship!==Boat.ship ||
@@ -199,7 +234,7 @@ const CampShore = {
     const length=Math.hypot(forward,right);
     let footfall=false, distance=0;
     if (length>.04) {
-      this.seated=false;
+      if (this.seated) this.stand();
       const sn=Math.sin(this.yaw), cs=Math.cos(this.yaw), step=SHORE_WALK_SPEED*viewDt/Math.max(1,length);
       const previous=this.player;
       this.walk((sn*forward-cs*right)*step,(cs*forward+sn*right)*step);
@@ -221,7 +256,7 @@ const CampShore = {
     CampLife.update(dt);
     if(footfall) {
       const {wetness,sand}=CampLife.sample().listener;
-      CampAudio.step(this.rightStep,Math.min(1,length),wetness,sand);
+      CampAudio.step(this.rightStep,Math.min(1,length,distance/(SHORE_WALK_SPEED*viewDt)),wetness,sand);
     }
   },
   camera(cam) {
@@ -231,16 +266,17 @@ const CampShore = {
     const roof=CampLife.roof;
     if (uv.u>roof.uMin-.4 && uv.u<roof.uMax+.4 && uv.v>roof.vMin-.4 && uv.v<roof.vMax+.4) {
       // Duck under the low rear edge, including the sag in the middle of the canvas.
-      const t=clamp((uv.v-roof.vMin)/(roof.vMax-roof.vMin),0,1);
-      const [front,back]=CampLife.sample().roofHeights;
-      const high=lerp(front,back,t)-.43;
+      const u=clamp((uv.u-roof.uMin)/(roof.uMax-roof.uMin),0,1);
+      const v=clamp((uv.v-roof.vMin)/(roof.vMax-roof.vMin),0,1);
+      const high=this.canvasHeight(u,v)-.21;
       const edge=Math.min(uv.u-roof.uMin,roof.uMax-uv.u,uv.v-roof.vMin,roof.vMax-uv.v);
-      y=lerp(y,Math.min(y,high),smooth(-.4,0,edge));
+      y=lerp(y,Math.min(y,high),smooth(-.4,-.14,edge));
     }
     if (this.crossing) {
       const c=this.crossing, t=smooth(0,1.2,c.t);
       x+=Globe.dx(c.x-this.player.x)*(1-t); z+=(c.z-this.player.z)*(1-t);
-      y=lerp(c.y,y,t);
+      const beach=this.site.local(x+Waves.originX,z+Waves.originZ);
+      y=Math.max(lerp(c.y,y,t),this.site.ground(beach.u,beach.v)+.80);
     }
     const level=Math.cos(this.pitch);
     cam.pos=[x,y,z]; cam.dir=[Math.sin(this.yaw)*level,Math.sin(this.pitch),Math.cos(this.yaw)*level];

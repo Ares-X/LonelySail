@@ -1,12 +1,24 @@
 // Runs after the game's interface exists, before the main runtime. Retain each
 // game's file for this document: ordinary browser caches can be evicted mid-voyage.
 (() => {
-  const {bootRoot,bootWork,showError,installAssets}=window.LoneSailCover;
+  const {bootRoot,bootQuery,bootWork,showError,installAssets,isDepartureQueued,browserCall,departureRecoveryKey,graphicsRecoveryMode}=window.LoneSailCover;
   const entry=document.currentScript, bundle=entry.dataset.game;
   const modelFiles=JSON.parse(entry.dataset.models);
   const files=new Set(JSON.parse(entry.dataset.assets || '[]'));
   const backgrounds=JSON.parse(entry.dataset.images);
   const downloads=new Map(), images=new Map(), imageRequests=new WeakMap(), imageFiles=new WeakMap();
+  const spyglassURL=modelFiles['assets/vessels/cabin-spyglass.glb'];
+  // The published model URL carries the first 16 hex characters of its SHA-256.
+  // Leave embedded offline media and unfingerprinted URLs to their existing readers.
+  const spyglassDigest=bundle &&
+    /^assets\/vessels\/cabin-spyglass\.([a-f0-9]{16})\.glb$/.exec(spyglassURL)?.[1];
+  // A bad response gives the next cabin visit one fresh request. A second
+  // bad response must not renew it, even if the background stream also reads it.
+  let spyglassRetry='';
+  function rejectSpyglass() {
+    spyglassRetry||='available';
+    throw Error('船舱望远镜响应不完整或与发布指纹不符');
+  }
   // The game paints the first sea. Give its high-priority preload a head start,
   // then let one asset download alongside it if the runtime is still on its way.
   const waiting=[];
@@ -18,35 +30,77 @@
       active++;
       // A request that never finishes would hold the helm forever. Give up on it
       // so a startup file reaches the retry notice and an on-demand one retries.
-      fetch(url,{priority:'low',signal:AbortSignal.timeout(downloadTimeoutMs)}).then(response=>{
-        if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
-          throw Error('航行资源读取失败：'+url+' ('+response.status+')');
-        return response.blob();
-      }).then(resolve,reject).finally(()=>{ active--; pumpDownloads(); });
+      const reload=url===spyglassURL && spyglassRetry==='used';
+      fetch(url,{priority:'low',signal:AbortSignal.timeout(downloadTimeoutMs),...(reload ? {cache:'reload'} : {})})
+        .then(async response=>{
+          const checkSpyglass=url===spyglassURL && spyglassDigest;
+          if (checkSpyglass && response.status===206) rejectSpyglass();
+          if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
+            throw Error('航行资源读取失败：'+url+' ('+response.status+')');
+          const file=await response.blob();
+          if (!checkSpyglass) return file;
+          if (!file.size) rejectSpyglass();
+          if (globalThis.crypto?.subtle) {
+            const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+            const prefix=Array.from(new Uint8Array(hash,0,8),byte=>byte.toString(16).padStart(2,'0')).join('');
+            if (prefix!==spyglassDigest) rejectSpyglass();
+          }
+          return file;
+        }).then(resolve,reject).finally(()=>{ active--; pumpDownloads(); });
     }
   }
   function readFile(url) {
     if (!downloads.has(url)) {
-      // A failed request is not retained: the next reader, or the retry below, asks again.
-      downloads.set(url,new Promise((resolve,reject)=>{ waiting.push({url,resolve,reject}); })
-        .catch(error=>{ downloads.delete(url); throw error; }));
+      const pending=new Promise((resolve,reject)=>{ waiting.push({url,resolve,reject}); }).catch(error=>{
+        // Ordinary transport errors still use the shared retry schedule.
+        if (url!==spyglassURL || !spyglassRetry) downloads.delete(url);
+        throw error;
+      });
+      downloads.set(url,pending);
       pumpDownloads();
     }
     return downloads.get(url);
   }
-  if (bundle) {
-    bootRoot.setAttribute('data-entry-scheduled','');
+  if (bundle) bootRoot.setAttribute('data-entry-scheduled','');
+  // The published web page with its local cache compares its release with the server's before the program runs
+  // (tools/local-cache.cjs). It reloads into a newer release once that has installed: nothing has set sail yet.
+  const current=window.lonelySailRelease?.((done,total)=>bootWork('update',done,total));
+  (current || Promise.resolve(false)).then(updated=>{
+    if (!updated) { bootWork('update',1,1); if (bundle) startProgram(); return; }
+    // A departure asked for during the update casts off by itself in the new release (cover.js reads this key).
+    if (isDepartureQueued()) browserCall(()=>sessionStorage.setItem(departureRecoveryKey,location.href));
+    location.reload();
+  });
+  function startProgram() {
     const pendingBundle=setTimeout(()=>{ parallel=1; pumpDownloads(); },1200);
-    const script=document.createElement('script');
-    script.src=bundle; script.fetchPriority='high';
-    script.onerror=()=>showError('航行程序下载失败。请检查网络后刷新页面。');
-    script.onload=()=>{
-      clearTimeout(pendingBundle);
-      parallel=6; pumpDownloads();
-      if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready') && !bootRoot.hasAttribute('data-graphics-pending'))
-        showError('航行程序未完整载入，请刷新页面。');
+    const failed=()=>showError('航行程序下载失败。请检查网络后刷新页面。');
+    const run=()=>{
+      const script=document.createElement('script');
+      script.src=bundle; script.fetchPriority='high';
+      script.onerror=failed;
+      script.onload=()=>{
+        clearTimeout(pendingBundle);
+        parallel=6; pumpDownloads();
+        if (bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-program-started'))
+          showError('航行程序未完整载入，请刷新页面。');
+      };
+      document.head.appendChild(script);
     };
-    document.head.appendChild(script);
+    // A script element reports no progress, so the program is first read as a stream (the build wrote its size) and then
+    // run from the HTTP cache. Its own URL keeps Chrome's compiled-code cache across visits.
+    const size=+entry.dataset.gameBytes;
+    let received=0;
+    bootWork('program',0,size);
+    fetch(bundle,{priority:'high'}).then(async response=>{
+      if (!response.ok || response.headers.get('content-type')?.includes('text/html')) throw Error(response.status);
+      const reader=response.body.getReader();
+      for (let part; !(part=await reader.read()).done;) {
+        received+=part.value.length;
+        // Completed only once the script has run (startGraphics).
+        bootWork('program',Math.min(received,size-1),size);
+      }
+      run();
+    }).catch(failed);
   }
 
   // Include image sources held in templates, which the browser only displays
@@ -67,19 +121,34 @@
     icons.get(url).push(link);
   }
   const fonts=Array.from(document.fonts || []);
-  const fontFiles=new Set([...files].filter(url=>url.endsWith('.woff2')));
+  const chartFont=fonts.find(face=>face.family.replace(/^(['"])(.*)\1$/,'$2')==='Sail Chart');
+  const startupFonts=fonts.filter(face=>face!==chartFont);
   const resources=new Set([...files,...images.keys(),...backgrounds]);
-  // The @font-face owns the decoded typeface and reuses it with HTTP caching disabled.
-  for (const url of fontFiles) resources.delete(url);
+  // Keep the fonts in the browser's font loader instead of fetching a second copy as a Blob.
+  for (const url of files) if (url.endsWith('.woff2')) resources.delete(url);
   const onDemand=new Set(JSON.parse(entry.dataset.onDemand || '[]'));
+  const onDemandModels=new Set(JSON.parse(entry.dataset.onDemandModels || '[]'));
+  const deferredModels=new Set();
+  // Recognize only an ordinary far practice opened fresh. All near, unknown,
+  // mixed, and resumed entries keep the same queue order as the normal launch.
+  if (bundle && JSON.parse(entry.dataset.farBerthScenes || '[]').includes(bootQuery.get('scene')) &&
+      bootQuery.get('practice')==='' && !graphicsRecoveryMode && !isDepartureQueued() &&
+      browserCall(()=>history.state===null && !location.hash,false)) {
+    const keys=[...bootQuery.keys()];
+    if (keys.length===new Set(keys).size && keys.every(key=>key==='practice' || key==='scene' || key==='seed')) {
+      for (const [model,url] of Object.entries(modelFiles)) if (model.startsWith('assets/harbour/')) {
+        onDemandModels.add(model); deferredModels.add(url);
+      }
+    }
+  }
   // The helm waits for the startup files alone. The rest stream in once those
   // are in the document and are retained the same way, so a first use never
   // needs the network, and a late one only waits for its own copy.
   const startup=[], later=[];
-  for (const url of resources) (onDemand.has(url) ? later : startup).push(url);
-  const total=startup.length+fonts.length;
+  for (const url of resources) if (!deferredModels.has(url)) (onDemand.has(url) ? later : startup).push(url);
+  const total=startup.length+startupFonts.length;
   let done=0;
-  function progress() {bootWork('files','正在准备航行资源',done,total);}
+  function progress() {bootWork('files',done,total);}
   progress();
   async function prepare(url,count) {
     const targets=images.get(url) || [], background=backgrounds.indexOf(url);
@@ -117,19 +186,22 @@
     return ready;
   });
   const ready=Promise.all([...preparation,
-    ...fonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
+    ...startupFonts.map(face=>face.load().then(()=>{done++;progress();}))]).then(()=>{});
   // An on-demand file retries on its own. A reader that needs it first shares the
   // request, and one that comes after a failed attempt fetches it again.
   const retryAfter=[2000,8000,30000];
   async function stream(url,attempt=0) {
     try { await prepare(url,false); }
     catch (error) {
+      if (url===spyglassURL && spyglassRetry) return;
       for (const image of images.get(url) || []) imageRequests.delete(image);
       if (attempt<retryAfter.length) { setTimeout(()=>stream(url,attempt+1),retryAfter[attempt]); return; }
       console.warn('按需资源暂不可用，下次使用时再试：'+url,error);
     }
   }
   ready.then(()=>{
+    // Warm the chart lettering for later use without making it a condition of sailing.
+    if (chartFont) chartFont.load().catch(error=>console.warn('海图字体未能载入，使用系统字体。',error));
     for (const url of later) {
       const pending=stream(url);
       for (const image of images.get(url) || []) imageRequests.set(image,pending);
@@ -139,9 +211,16 @@
   // game controls exist, its startup gate also stops the renderer on failure.
   installAssets({
     ready, modelFiles:Object.keys(modelFiles),
-    onDemandModels:new Set(JSON.parse(entry.dataset.onDemandModels || '[]')),
+    onDemandModels,
     readFile(url) {
-      if (Object.hasOwn(modelFiles,url)) return readFile(modelFiles[url]);
+      if (Object.hasOwn(modelFiles,url)) {
+        const path=modelFiles[url];
+        if (path===spyglassURL && spyglassRetry==='available') {
+          spyglassRetry='used';
+          downloads.delete(path);
+        }
+        return readFile(path);
+      }
       return bundle ? readFile(url) : null;
     },
     imageReady:image=>imageRequests.get(image),

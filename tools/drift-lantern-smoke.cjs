@@ -115,11 +115,10 @@ async function helm(page, away, stopAt) {
     await page.waitForFunction(()=>!sailQA.Naturalist.saving);
     const recorded=await page.evaluate(async()=>{
       const snapshot=sailQA.SaveArchive.parse(JSON.stringify(await sailQA.SaveArchive.snapshot())).account.journal;
-      return {discoveries:snapshot.discoveries,photos:snapshot.photos.map(photo=>photo.title),error:sailQA.gl.getError()};
+      return {discoveries:snapshot.discoveries,photos:snapshot.photos.map(photo=>photo.title)};
     });
     assert.deepEqual(recorded.discoveries.map(entry=>entry.id),['unmoored-lantern']);
     assert.deepEqual(recorded.photos,['无主漂灯','无主漂灯']);
-    assert.equal(recorded.error,0);
 
     await page.keyboard.press('Escape');
     await helm(page,true);

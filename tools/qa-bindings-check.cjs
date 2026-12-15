@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const {Linter} = require('eslint');
 const modules = require('./qa-bindings.cjs');
 
-const names = new Set([...Object.values(modules).flatMap(list => list.split(' ')), 'RenderPassProfiler']);
+const names = new Set(Object.values(modules).flatMap(list => list.split(' ')));
 const isNamespace = node => node?.type === 'Identifier' && node.name === 'sailQA' ||
   node?.type === 'MemberExpression' && node.object.name === 'window' && node.property.name === 'sailQA';
 
@@ -37,7 +37,7 @@ for (const file of fs.readdirSync(__dirname).filter(file => file.endsWith('.cjs'
   if (!/sailQA|playwright|\.(?:evaluate|waitForFunction)\(/.test(source) ||
       ['qa-bindings-check.cjs','web-entry-smoke.cjs'].includes(file)) continue;
   // The light-cycle comparison also opens unmodified, archived classic-script editions.
-  const restricted = [...names].filter(name => file!=='light-cycle-review.cjs' || !['HAS_FLOAT','Storm'].includes(name));
+  const restricted = [...names].filter(name => file!=='light-cycle-review.cjs' || !['Storm'].includes(name));
   const reports = linter.verify(source,[{
     files:['**/*.cjs'],
     // Disable comments here belong to the project lint, not to this scan.

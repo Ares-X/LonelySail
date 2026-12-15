@@ -6,6 +6,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs/promises');
 const {pathToFileURL}=require('node:url');
+const {installCrestHelm}=require('./crest-helm.cjs');
 const {launchBrowser} = require('./browser.cjs');
 
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
@@ -36,15 +37,26 @@ async function takeCargo(page,kind) {
   await page.waitForFunction(expected=>sailQA.Ledger.state.freight.cargo?.kind===expected,kind);
 }
 
+// Chrome lets Escape close only one dialog between user activations; leave by the close button.
+async function closePanels(page) {
+  await page.evaluate(()=>document.querySelectorAll('dialog[open]').forEach(d=>{
+    const close=d.querySelector('.panel-close'); if (close) close.click(); else d.close();
+  }));
+}
+
 async function toPort(page,id) {
-  if (await page.locator('#port-office').evaluate(el=>el.open)) await page.keyboard.press('Escape');
+  await closePanels(page);
   await page.locator('#chart-open').click();
   await page.locator('#passage-start').click();
-  for (let batch=0;batch<30;batch++) {
+  await installCrestHelm(page);
+  // The cape lies across the bay (#732): allow the urgent mail's full hour, in ten-second batches.
+  const batches=6*await page.evaluate(()=>sailQA.Freight.mailMinutes);
+  for (let batch=0;batch<batches;batch++) {
     if (await page.evaluate(target=>{
       for (let i=0;i<300;i++) {
         sailQA.step(1/30,0);
         if (sailQA.harbourAt()?.id===target) return true;
+        crestHelm();
       }
       return false;
     },id)) return;
@@ -95,9 +107,9 @@ async function checkChart(page) {
   await page.evaluate(()=>sailQA.PortOffice.mark(sailQA.SeaRegions.places.find(place=>place.id==='squall-passage')));
   const route=await forecast.innerText();
   assert.match(route,/危险|深渊/);
-  assert.match(route,/III|Ⅲ|远洋|黑珍珠/);
+  assert.match(route,/III|Ⅲ|远洋|永夜/);
   await capture(page,'chart-risk');
-  await page.keyboard.press('Escape');
+  await closePanels(page);
 }
 
 async function checkPhysicalWave(page) {
@@ -138,7 +150,7 @@ async function earnAndBuy(page) {
   const danxia=page.locator('button[data-ship=junk]');
   assert.ok(await danxia.isDisabled(),'The starting 120 silver cannot buy 丹霞');
   assert.match(await danxia.innerText(),/340/);
-  await page.keyboard.press('Escape');
+  await closePanels(page);
 
   await office(page);
   await takeCargo(page,'glass');
@@ -153,7 +165,7 @@ async function earnAndBuy(page) {
   await office(page);
   await page.locator('[data-office-key=deliver]').click();
   await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===2);
-  await page.keyboard.press('Escape');
+  await closePanels(page);
   const before=await page.evaluate(()=>sailQA.Ledger.state.coins);
   assert.ok(before>=240,'Lens + first-light bonus + return mail affords voucher 丹霞: '+before);
 
@@ -162,19 +174,19 @@ async function earnAndBuy(page) {
   await danxia.click();
   await page.waitForFunction(()=>sailQA.Boat.ship.id==='junk' && sailQA.Ledger.state.fleet.owned.junk);
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),before-240);
-  if (await page.locator('#fleet').evaluate(panel=>panel.open)) await page.keyboard.press('Escape');
+  await closePanels(page);
   await page.keyboard.press('b');
   if (process.env.SURVIVAL_PHOTOS) {
     await page.waitForFunction(()=>document.querySelectorAll('#fleet canvas[data-drawn]').length===sailQA.FLEET.length);
   }
   await capture(page,'fleet-at-cape');
-  await page.keyboard.press('Escape');
+  await closePanels(page);
 
   await office(page);
   assert.ok(await page.locator('[data-office-key=accept-offshore]').isEnabled());
   assert.ok(await page.locator('[data-office-key=accept-survey]').isDisabled());
   await takeCargo(page,'glass');
-  await page.keyboard.press('Escape');
+  await closePanels(page);
   if (!await page.evaluate(()=>sailQA.underway)) await page.locator('#launch').click();
   await page.waitForFunction(()=>sailQA.underway && sailQA.VoyageSurvival.epoch===sailQA.Ledger.state.navigation.epoch);
   await page.evaluate(()=>{
@@ -185,14 +197,18 @@ async function earnAndBuy(page) {
   });
   await page.keyboard.press('b');
   assert.ok(await page.locator('button[data-ship=sloop]').isDisabled(),'A ship can only be changed while docked');
-  await page.keyboard.press('Escape');
+  await closePanels(page);
   return before-240;
 }
 
 async function warningAndCasualty(page,other,balance) {
   await page.bringToFront();
+  // Start from calm water: whether a natural crest is near depends on the weather so far.
   const journal=await page.evaluate(async()=>{
-    sailQA.render(); sailQA.step(.04);
+    const original=sailQA.SeaRisk.encounter;
+    sailQA.SeaRisk.encounter=()=>null;
+    try { sailQA.render(); sailQA.step(.04); }
+    finally { sailQA.SeaRisk.encounter=original; }
     await sailQA.VoyageLog.flush(true);
     return sailQA.VoyageLog.id;
   });
@@ -227,6 +243,17 @@ async function warningAndCasualty(page,other,balance) {
   await page.evaluate(()=>sailQA.VoyageSurvival.refresh());
   assert.doesNotMatch(await page.locator('#voyage-danger').textContent(),/退出船钓/);
   await capture(page,'incoming-wave');
+  // A flooding hold can sink the ship, so it shares the urgent band and survives view mode.
+  const flooded=await page.evaluate(()=>{
+    const S=sailQA.VoyageSurvival, saved=S.flood;
+    S.flood=.3; sailQA.byId('hud').classList.add('hud-hidden'); S.refresh();
+    const band=sailQA.byId('voyage-danger'), shown={visible:!band.hidden,text:band.textContent,lines:band.dataset.lines,
+      gauge:sailQA.byId('voyage-waterline').textContent};
+    S.flood=saved; sailQA.byId('hud').classList.remove('hud-hidden'); S.refresh();
+    return shown;
+  });
+  assert.ok(flooded.visible && /船舱进水 30%/.test(flooded.text) && flooded.lines==='2' && !/进水/.test(flooded.gauge),
+    'Flooding joins the crest warning in the urgent band: '+JSON.stringify(flooded));
 
   const accident=await page.evaluate(()=>{
     const original=sailQA.SeaRisk.encounter;
@@ -419,6 +446,14 @@ async function compareSameCrest(browser) {
         const crest={id:'identical-crest',height:6,bearing,seconds:0,impact:true};
         sailQA.VoyageSurvival.observe({...crest,id:'late-crest'},.02);
         if (sailQA.VoyageSurvival.phase!=='aboard') throw Error('An unannounced crest immediately caused a casualty');
+        if (ship==='sloop' && bearing===Math.PI/2) {
+          calls.length=0;
+          const boundary={...crest,id:'boundary',required:10.8};
+          sailQA.VoyageSurvival.observe({...boundary,seconds:4.4,impact:false},4.4);
+          sailQA.VoyageSurvival.observe(boundary,.02);
+          if (sailQA.VoyageSurvival.phase!=='aboard' || !(calls[0]?.loss>0))
+            throw Error('A late boundary crest must damage the hull without capsizing it outright');
+        }
         calls.length=0; sailQA.VoyageSurvival.flood=0;
         sailQA.VoyageSurvival.observe({...crest,seconds:5,impact:false},4);
         sailQA.VoyageSurvival.observe(crest,.02);

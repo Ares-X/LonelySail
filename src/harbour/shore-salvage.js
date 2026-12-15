@@ -3,9 +3,8 @@ import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { byId, officeIcon, toast } from '../ui/dom.js';
-import { gl } from '../render/context.js';
-import { M4, TAU, lerp, scale3, smooth } from '../core/math.js';
-import { setU } from '../render/webgl.js';
+import { M4, TAU, angWrap, lerp, scale3, smooth } from '../core/math.js';
+import { State, draw, setU } from '../render/gpu.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import { Waves } from '../world/waves.js';
 import { MeshBuilder } from '../vessels/geometry.js';
@@ -13,18 +12,50 @@ import { Weather } from '../world/weather.js';
 import { addShorePennant } from '../world/landmarks.js';
 import { vessel } from '../render/scene-resources.js';
 import { HarbourScene } from '../render/harbour-scene.js';
-
-
-
-
-
 import { S, underway } from '../voyage/state.js';
 import { Treasury } from './treasury.js';
 import { Ledger } from '../storage/ledger.js';
 import { Freight } from './freight.js';
 import { PortOffice } from './port-office.js';
 import { FogVoyage } from './fog-voyage.js';
+import { StoryEvents } from '../story/events.js';
 
+function floatingPose(x,z,yaw) {
+  const y=Waves.height(x,z), pitch=-Math.atan((Waves.height(x,z+.7)-Waves.height(x,z-.7))/1.4)*.65;
+  return M4.trs([x,y,z],yaw,pitch,.10*Math.sin(S.simT*.87+x));
+}
+
+// Offset the box to port on the forward cap rails to leave the bow view open.
+const sloopBoxBerth=[-.45,1.328249493,2.904], boxYaw=.22, boxPitch=-.16, boxRoll=-.03520323;
+const hoistHeight=1.50, hoistStation=2.42, clearSide=2.58;
+
+function floatingBoxPose(x,z,yaw) {
+  const cos=Math.cos(Boat.heading), sin=Math.sin(Boat.heading);
+  const lateral=(x-Boat.x)*cos-(z-Boat.z)*sin, fore=(x-Boat.x)*sin+(z-Boat.z)*cos;
+  // The drift point still governs reach. Keep the visible chest beside the
+  // planking when a very close pass would otherwise put it inside the hull.
+  const space=clearSide*(1-smooth(4.2,5.4,Math.abs(fore)));
+  const out=(lateral<0?-1:1)*Math.max(0,space-Math.abs(lateral));
+  return floatingPose(x+out*cos,z-out*sin,yaw);
+}
+
+function hoistBox(lift,n) {
+  if (lift?.n!==n || !lift.pose) return M4.trs(sloopBoxBerth,boxYaw,boxPitch,boxRoll);
+  const t=S.simT-lift.at, from=lift.pose;
+  const rise=smooth(0,.72,t), board=smooth(.72,1.42,t), lower=smooth(1.42,1.85,t);
+  const outside=(from[12]<0?-1:1)*Math.max(Math.abs(from[12]),clearSide);
+  // Turn and raise the box outside the hull, swing over the foredeck and set it down.
+  const pos=[lerp(lerp(from[12],outside,rise),sloopBoxBerth[0],board),
+    lerp(lerp(from[13],hoistHeight,rise),sloopBoxBerth[1],lower),
+    lerp(lerp(from[14],hoistStation,rise),sloopBoxBerth[2],lower)];
+  const yaw=Math.atan2(from[8],from[10]), pitch=Math.atan2(-from[9],Math.hypot(from[8],from[10]));
+  const roll=Math.atan2(from[1],from[5]);
+  return M4.trs(pos,yaw+angWrap(boxYaw-yaw)*rise,lerp(pitch,boxPitch,rise),lerp(roll,boxRoll,rise));
+}
+
+// Metres from the departure quay; the cape's waters follow the keeper's berth.
+const capeBerth=HARBOURS.find(port=>port.id==='cape');
+const fromCape=(x,z)=>[capeBerth.x-DEPARTURE.x+x,capeBerth.z-DEPARTURE.z+z];
 const ShoreSalvage = {
   finds:[
     {kind:'keepsake',name:'刻了「禾」字的玻璃浮球',owner:'home',who:'禾婆婆',price:26,sign:'找浪里一截红布，底下系着青色玻璃。',
@@ -42,9 +73,9 @@ const ShoreSalvage = {
   ],
   waters:[
     [-88,-6,'从起航港往东出港约百米。'],
-    [-110,30,'从起航港驶向灯岬港，在两港之间偏灯岬的水面上找。'],
-    [-105,69,'从灯岬港向西，出泊位后放慢一点。'],
-    [-156,0,'到灯岬港以南，与起航港齐平的水面上找。'],
+    [-110,30,'从起航港往东出港，偏北一点的水面上找。'],
+    [...fromCape(45,-5),'从灯岬港向西，出泊位后放慢一点。'],
+    [...fromCape(-6,-74),'到灯岬港以南，栈桥外的水面上找。'],
     [-62,75,'从起航港向东北，注意散在水面上的软木片。']
   ],
   find(n) { return this.finds[n===0?0:1+(n-1)%(this.finds.length-1)]; },
@@ -66,6 +97,7 @@ const ShoreSalvage = {
     if (this.busy) return;
     this.busy=true;
     try {
+      const item=this.find(expected), bowBox=Boat.ship.id==='sloop' && item.kind==='box';
       const msg=await Ledger.change(draft=>{
         const s=draft.salvage, f=this.fix(expected);
         if (s.landed!==expected || s.aboard) throw Error('这件失物已被收起。');
@@ -73,11 +105,28 @@ const ShoreSalvage = {
         if (!f.slow) throw Error('绳结擦过钩尖。按住卸风减到 3.6 节以内，再兜回来。');
         if (side!==f.side) throw Error('钩子伸错了舷，绳尾还漂在另一侧。');
         s.aboard=true;
-        return '已捞起'+this.find(expected).name+'。回港可找失主，也可出售。';
-      });
-      const at=this.point(expected), x=Globe.dx(at.x-Waves.originX), z=at.z-Waves.originZ;
-      this.lift={n:expected,at:S.simT,local:M4.xform(Boat.inv,[x,Waves.height(x,z),z])};
+        return '已捞起'+item.name+'。回港可找失主，也可出售。';
+      },bowBox ? ()=>{
+        // IndexedDB can finish after another frame. Inherit the last visible
+        // pose and express it in the hull frame before publishing the catch.
+        const previous=this.floatingBox;
+        let pose;
+        if (previous?.n===expected) {
+          pose=previous.model.slice();
+          pose[12]=Globe.dx(pose[12]+previous.x-Waves.originX);
+          pose[14]+=previous.z-Waves.originZ;
+        } else {
+          const at=this.point(expected);
+          pose=floatingBoxPose(Globe.dx(at.x-Waves.originX),at.z-Waves.originZ,.76+.2*Math.sin(S.simT*.21));
+        }
+        this.lift={n:expected,at:S.simT,pose:M4.mul(Boat.inv,pose)};
+      } : undefined);
+      if (!bowBox) {
+        const at=this.point(expected), x=Globe.dx(at.x-Waves.originX), z=at.z-Waves.originZ;
+        this.lift={n:expected,at:S.simT,local:M4.xform(Boat.inv,[x,Waves.height(x,z),z])};
+      }
       toast(msg);
+      StoryEvents.emit('salvage',item.kind);
     } catch(error) { toast(error.message); }
     finally {this.busy=false; this.hud();}
   },
@@ -218,27 +267,29 @@ const ShoreSalvage = {
   },
   paint(P,kind,model) {
     const mesh=this.mesh(kind);
-    setU(P,'uModel',model); gl.bindVertexArray(mesh.vao); gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+    setU(P,'uModel',model); draw(P,mesh,State.opaque);
   },
   draw(P) {
     const s=Ledger.state?.salvage;
     if (!s) return;
     const p=this.point(s.landed), x=Globe.dx(p.x-Waves.originX), z=p.z-Waves.originZ;
+    const {kind}=this.find(s.landed), bowBox=Boat.ship.id==='sloop' && kind==='box';
     if (!s.aboard && Math.hypot(x-Boat.x,z-Boat.z)<500) {
-      const floating=(kind,x,z,yaw)=>{
-        const y=Waves.height(x,z), pitch=-Math.atan((Waves.height(x,z+.7)-Waves.height(x,z-.7))/1.4)*.65;
-        this.paint(P,kind,M4.trs([x,y,z],yaw,pitch,.10*Math.sin(S.simT*.87+x)));
-      };
-      floating(this.find(s.landed).kind,x,z,.76+.2*Math.sin(S.simT*.21));
-      floating('cork',x+3.8,z+1.6,.8); floating('cork',x+8.6,z+2.1,1.4);
+      const yaw=.76+.2*Math.sin(S.simT*.21), model=bowBox?floatingBoxPose(x,z,yaw):floatingPose(x,z,yaw);
+      if (bowBox) this.floatingBox={n:s.landed,model,x:Waves.originX,z:Waves.originZ};
+      this.paint(P,kind,model);
+      this.paint(P,'cork',floatingPose(x+3.8,z+1.6,.8));
+      this.paint(P,'cork',floatingPose(x+8.6,z+2.1,1.4));
+    } else if (s.aboard && bowBox) {
+      this.paint(P,kind,M4.mul(Boat.model,hoistBox(this.lift,s.landed)));
     } else if (s.aboard) {
       // The opposite side of the existing cargo bed stays clear of the freight parcel.
-      const [cx,cy,cz]=vessel.cargoBed, lift=this.lift;
-      const t=lift?.n===s.landed?smooth(0,1.05,S.simT-lift.at):1;
+      const [cx,cy,cz]=vessel.attach['cargo.bed'].at, lift=this.lift;
+      const t=lift?.n===s.landed && lift.local ? smooth(0,1.05,S.simT-lift.at) : 1;
       const deck=[-cx,cy+.20,cz], pos=t<1?deck.map((end,i)=>lerp(lift.local[i],end,t)):deck;
       pos[1]+=.9*Math.sin(Math.PI*t);
       const local=M4.trs(pos,-.4*t,.92*t,0);
-      this.paint(P,this.find(s.landed).kind,M4.mul(Boat.model,local));
+      this.paint(P,kind,M4.mul(Boat.model,local));
     }
   },
   racks:{},

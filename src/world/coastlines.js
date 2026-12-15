@@ -1,11 +1,11 @@
+import { ground, lighthouseFoot, shores } from './port-shores.js';
 import { Boat } from '../vessels/boat-state.js';
 import {
   DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
   sleeperBank, tabletSite
 } from './geography.js';
-import { gl } from '../render/context.js';
 import { inView, TAU, add3, angWrap, clamp, cross3, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
-import { makeVAO, setU } from '../render/webgl.js';
+import { bindTexture, linear, makeIndex, makeMesh, makeTexture, setU, writeTexture } from '../render/gpu.js';
 import { sleeperEye, sleeperNeck, sleeperSight } from '../shaders/undersea.js';
 import { coastMaterial } from '../shaders/vessels.js';
 import { Waves } from './waves.js';
@@ -153,7 +153,7 @@ function coastalSurvey(I,visual=true){
     return s;
   }
   const seed=Math.floor(I.s[2]*17449)+73, rand=mulberry32(seed);
-  const cells=I.R>1250?384:192, span=3.36*I.R;
+  const cells=I.R>1250 || I.kind==='setsail'?384:192, span=3.36*I.R;
   const stations=Array.from({length:9},(_,i)=>{
     const at=(i-4)*.37, high=(i&1)?1.06+.52*rand():.34+.33*rand();
     return {offset:(rand()-.5)*.54,height:high*(1-.29*Math.min(1.6,Math.abs(at))),
@@ -174,10 +174,8 @@ function coastalSurvey(I,visual=true){
 function releaseDistantSurveys(x,z,reach){
   for(const [key,s] of coastalSurveys){
     if(Math.hypot(Globe.dx(s.I.x-x),s.I.z-z)<reach+s.I.R*1.65)continue;
-    for(const tile of s.tiles)if(tile){
-      pendingCoastalTiles.delete(tile);
-      if(tile.texture)gl.deleteTexture(tile.texture);
-    }
+    // Their textures go with the last reference: the GPU may still be reading one in this frame's commands.
+    for(const tile of s.tiles)if(tile)pendingCoastalTiles.delete(tile);
     coastalSurveys.delete(key);
   }
 }
@@ -194,7 +192,16 @@ function reliefAtNode(s,col,row){
   const radius=lerp(coastalRadius(s,ti),coastalRadius(s,ti+1),t);
   const edge=1-Math.hypot(x,z)/radius;
   let h=edge*I.R*.18-.3;
-  if(edge>0 && I.type===3){
+  if (I.kind==='setsail') {
+    const {origin}=shores.home;
+    const u=Globe.dx(I.x-origin.x)+x*I.R, v=I.z-origin.z+z*I.R;
+    // Include the submerged shelf outside the nominal radius. Otherwise
+    // the radial bed leaves a shallow rim around the cut-back western bank.
+    const town=h>-4 || v>-100 ? ground('home',u,v) : h;
+    // Cut back the waterfront even where the radial bed was still shallow.
+    const quay=smooth(66,58,Math.abs(u))*smooth(-80,-68,v);
+    h=town<0 ? Math.min(h,town) : lerp(h,town,Math.max(quay,smooth(.015,.135,edge)));
+  }else if(edge>0 && I.type===3){
     // Keel, shoreline and silhouette use the same eroded volcanic surface.
     h=legacyIslandHeight(I,x*I.R,z*I.R);
   }else if(edge>0){
@@ -303,6 +310,10 @@ function reliefAtNode(s,col,row){
       h=lerp(tidal,high-.30,smooth(.005,.08,edge)*smooth(.14,1.3,tidal));
     }else h=high-.30;
   }
+  if (I.kind==='lighthouse' && h>0) {
+    const {origin}=shores.cape;
+    h=ground('cape',Globe.dx(I.x-origin.x)+x*I.R,I.z-origin.z+z*I.R,h);
+  }
   word=clamp(Math.round((h-s.floor)/s.range*65535),1,65535);
   if(s.heights)s.heights[index]=word;else s.soundings.set(index,word);
   return word;
@@ -398,15 +409,8 @@ function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
     if(tile.row<tile.n){setU(P,'uReliefSurvey',[0,0,0,0]);return false;}
   }
   if(!tile.texture){
-    gl.activeTexture(gl.TEXTURE14);
-    tile.texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tile.texture);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,tile.n,tile.n,0,gl.RG,gl.UNSIGNED_BYTE,tile.bytes);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);tile.bytes=null;
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    tile.texture=makeTexture({label:'岸线地形',size:[tile.n,tile.n],format:'rg8unorm',filter:{...linear}});
+    writeTexture(tile.texture,tile.bytes,[tile.n,tile.n]);tile.bytes=null;
   }
   // A second tile can finish during the first fade on a fast approach.
   if(s.previous!==s.active && frameTime-s.changed<380)tile=s.active;
@@ -414,8 +418,7 @@ function bindCoastalSurvey(P,I,lod,frameTime=performance.now()){
     s.previous=s.active || tile; s.active=tile; s.changed=frameTime;
   }
   const blend=s.previous===tile?1:smooth(0,380,frameTime-s.changed);
-  gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,s.previous.texture);
-  gl.activeTexture(gl.TEXTURE14);gl.bindTexture(gl.TEXTURE_2D,tile.texture);
+  bindTexture(P,'uLastReliefMap',s.previous.texture); bindTexture(P,'uIslandReliefMap',tile.texture);
   const spacing=s.span/s.cells*lerp(s.previous.step,tile.step,blend);
   setU(P,'uReliefSurvey',[tile.uv,spacing,s.floor,s.range]);
   setU(P,'uReliefBlend',[s.previous.uv,blend]);
@@ -701,7 +704,7 @@ const Islands = {
 };
 {
   const headland = Islands.landmarks[0];
-  const lx = 12, lz = -9;
+  const [lx,lz] = lighthouseFoot;
   headland.light = { lx, lz, h: islHeightJ(headland, lx, lz) - 0.35, ph: -2.25 };
 }
 // The shoal is solid land. The apparition is offshore, too large to read
@@ -794,8 +797,15 @@ function* iceShelfSamples(I,seg,pos,front){
   }
   return samples;
 }
+// The island vertex shader reads six attributes. A mesh without one of them reads WebGL's constant default (0, 0, 0, 1).
+// Relief patches carry their placement and geomorph (locations 4 and 5) per instance.
+const reliefInstances=[{loc:4,size:4},{loc:5,size:4}];
+function islandAttributes(attributes,relief=false){
+  const slots=[[1,4],[2,2],[3,4],...relief?[]:[[4,4],[5,4]]];
+  return [...attributes,...slots.filter(([loc])=>!attributes.some(a=>a.loc===loc)).map(([loc,size])=>({loc,size,constant:[0,0,0,1].slice(0,size)}))];
+}
 // The shoreline and slope attributes are local to each island, but every grid
-// with the same ring and sector counts joins exactly the same triangles.
+// with the same ring and sector counts joins exactly the same triangles: one shared index list per count, kept for good.
 const islandTopologies = new Map();
 function* islandMeshRows(seg, rings, survey, parent=null, retainGrid=false) {
   const rho = [];
@@ -883,14 +893,8 @@ function* islandMeshRows(seg, rings, survey, parent=null, retainGrid=false) {
   }
   // Another island may have finished streaming this topology during a yield.
   let topology=islandTopologies.get(key);
-  const m=makeVAO(attributes,topology?null:indices,topology?.buffer);
-  if(!topology){
-    topology={key,buffer:m.ib,users:0};
-    islandTopologies.set(key,topology);
-  }
-  topology.users++;
-  m.topology=topology; m.count=count;
-  m.indexType=narrow?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT;
+  if(!topology)islandTopologies.set(key,topology=makeIndex(indices));
+  const m=makeMesh(islandAttributes(attributes),topology);
   if(retainGrid) m.iceGrid={seg,rows,inlandRows,offshoreStart,pos:attributes[0].data,samples:attributes[1].data};
   return m;
 }
@@ -902,6 +906,17 @@ function finishScenery(steps){
 }
 function buildIslandMesh(seg,rings,survey){
   return finishScenery(islandMeshRows(seg,rings,survey));
+}
+
+// Retain the centres and spread of actual crowns in island-local metres.
+// They follow the same lifetime as each streamed mesh, including seam images.
+class WoodlandMesh extends MeshBuilder {
+  crowns = [];
+  build() {
+    const mesh = super.build();
+    mesh.crowns = new Float32Array(this.crowns);
+    return mesh;
+  }
 }
 
 function coastalCrown(B,r,x,y,z,w,h,bearing,mat){
@@ -952,6 +967,7 @@ function coastalTree(B,r,x,y,z,h,wind,exposed,conifer,tone){
   const foot=[x,y-.27,z],fork=[x+.29*lean*dx,y+h*(spreading?.17+.105*r():.26+.16*r()),z+.29*lean*dz];
   const leader=[x+lean*dx,y+h*(spreading?.73:.95),z+lean*dz],phase=r()*TAU;
   B.cyl(foot,fork,h*.042,h*.028,4,bark,7); B.cyl(fork,leader,h*.028,h*.008,4,bark,7);
+  B.crowns.push(leader[0],leader[1],leader[2],h*(conifer?.33:.46));
   const count=conifer?5:spreading?5:4;
   for(let limb=0;limb<count;limb++){
     const u=limb/(count-1),a=phase+limb*2.40+.62*(r()-.5);
@@ -1170,6 +1186,7 @@ function* addHillsideWoods(B,I,sector,count){
       const h=height*(.67+.77*r())*(1-.24*d/size),az=r()*Math.PI;
       const broad=r()<mixed,shade=broad?.73+.26*r():.05+.52*r();
       const span=h*(broad?.31+.16*r():.24+.12*r()),lean=(r()-.4)*h*.12;
+      B.crowns.push(tx+lean,base+.78*h,tz,span);
       const mat=coastMaterial.hillsideTrees;
       const uv=[[0,0,shade],[1,0,shade],[1,1,shade],[0,1,shade]];
       for(let k=0;k<2;k++){
@@ -1268,7 +1285,7 @@ function addCoastalBed(B,I,r,x,z,along,length,depth,relief,color){
   B.grid(faces,tones,coastMaterial.coastalBed,true);
 }
 function* buildMainlandBank(I,sector,count){
-  const B=new MeshBuilder(), seed=Math.floor(I.s[0]*8513), r=mulberry32(seed+sector*7919);
+  const B=new WoodlandMesh(), seed=Math.floor(I.s[0]*8513), r=mulberry32(seed+sector*7919);
   const granite=I.landGroup==='north-reach', arid=I.landGroup==='red-coast';
   const rock=scale3(I.bedrock,granite?.70:.74);
   for(let group=0;group<8;group++){
@@ -1348,6 +1365,36 @@ function* buildMainlandBank(I,sector,count){
 // Both render passes only request mesh data. Geometry is generated between
 // frames, in short steps shared with the coastal elevation streamer.
 const nearbyScenery=new Map(), pendingScenery=new Set();
+
+function gatherCrowns(out, mesh, x, y, z) {
+  const trees=mesh?.crowns;
+  if(!trees)return;
+  for(let i=0;i<trees.length;i+=4){
+    const dx=trees[i]-x,dz=trees[i+2]-z,flat=dx*dx+dz*dz;
+    if(flat>=40*40)continue;
+    const dy=trees[i+1]-y,r=trees[i+3],range=flat+dy*dy;
+    // Nearby crowns dominate. Blend their bearings instead of switching
+    // the stereo image abruptly when the closest tree changes.
+    const weight=(r*r/(4+range))**2*(1-smooth(24*24,40*40,range));
+    out.dx+=dx*weight; out.dz+=dz*weight; out.reach+=weight;
+    if(dy>0)out.cover=Math.max(out.cover,(1-smooth(.75*r,r+5,Math.sqrt(flat)))*smooth(0,r,dy));
+  }
+}
+
+export function sampleCanopy(out,I,shore,x,y,z){
+  out.dx=out.dz=out.reach=out.cover=0;
+  if(!I || shore>50)return;
+  x-=I.x; z-=I.z;
+  gatherCrowns(out,I.scenery || nearbyScenery.get(I.s)?.mesh,x,y,z);
+  if(I.landGroup && I.bedrock && I.R>1250){
+    const count=Math.ceil(TAU*I.R/270),mid=Math.floor(Math.atan2(z,x)*count/TAU);
+    for(let k=-1;k<=1;k++){
+      const key=I.id+'/'+((mid+count+k)%count);
+      gatherCrowns(out,nearbyScenery.get(key)?.mesh,x,y,z);
+    }
+  }
+  out.reach=-Math.expm1(-38*out.reach);
+}
 function requestScenery(key,x,z,keepRange,steps,immediate=false){
   const entry={x,z,keepRange,steps,mesh:null};
   nearbyScenery.set(key,entry);
@@ -1367,22 +1414,12 @@ function releaseDistantScenery(x,z){
   for(const [key,entry] of nearbyScenery){
     if(Math.hypot(Globe.dx(entry.x-x),entry.z-z)<entry.keepRange)continue;
     pendingScenery.delete(entry);
-    const m=entry.mesh;
-    if(m){
-      gl.deleteVertexArray(m.vao);
-      for(const buffer of Object.values(m.bufs))gl.deleteBuffer(buffer);
-      if(m.topology){
-        if(--m.topology.users===0){
-          gl.deleteBuffer(m.ib);
-          islandTopologies.delete(m.topology.key);
-        }
-      }else if(m.ib)gl.deleteBuffer(m.ib);
-    }
+    // The mesh's buffers go with its last reference; the GPU may still be reading them.
     nearbyScenery.delete(key);
   }
 }
 function* buildScrubMesh(I){
-  const b=new MeshBuilder();
+  const b=new WoodlandMesh();
   if(I.sandCay)yield* addCayStrand(b,I);
   else {
     if(I.type<3)yield* addIslandScrub(b,I);
@@ -1474,7 +1511,7 @@ function collectMainlandBanks(I,lx,lz,eye,vp,out){
 // Buttressed roots stand in actual ground. Each tree ends in several
 // overlapping broadleaf crowns; the navigable gap between islets is open sea.
 function buildAtollGrove(I) {
-  const branches=[], B=new MeshBuilder(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
+  const branches=[], B=new WoodlandMesh(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
   function branch(...cylinder){branches.push({cylinder});}
   // Three interlocking leaf sprays give each crown volume from the deck and
   // from above. The shared cutout material opens the perimeter into leaflets.
@@ -1482,6 +1519,7 @@ function buildAtollGrove(I) {
     const a=r()*TAU,dx=Math.cos(a),dz=Math.sin(a),splay=h*(.13+.08*r());
     const base=[x,ground-.38,z],fork=[x+splay*.24,ground+h*.40,z-splay*.11];
     const top=[x+dx*splay,ground+h*.76,z+dz*splay];
+    B.crowns.push(top[0],top[1],top[2],crownRadius);
     if(shoreline){
       branch(base,fork,h*.038,h*.030,6,bark,7); branch(fork,top,h*.030,h*.015,5,bark,7);
       // Prop roots arch away from the bole and enter the tidal bank. The
@@ -1566,4 +1604,7 @@ function* buildGroveWood(I,branches){
   return I.groveWood;
 }
 
-export { ISL_CELL, Islands, SleeperPassage, addIslandScrub, bindCoastalSurvey, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+// Queued and resident coastal work, for the diagnostic panel (#435).
+const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
+  shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
+export { WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

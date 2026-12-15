@@ -336,6 +336,7 @@ async function main() {
       const draw=sailQA.pickFeedingFish;
       sailQA.pickFeedingFish=(weight,random,pool)=>draw(weight,()=>0,pool);
     });
+    const berth=await page.evaluate(()=>({x:sailQA.Weather.absX(),z:sailQA.Weather.absZ(),heading:sailQA.Boat.heading}));
     let caughtKg=0;
     for(let count=1;count<=2;count++) {
       await cast(page,'float');
@@ -351,6 +352,8 @@ async function main() {
         // This voyage races the reopened tab to settle the same landed fish.
         await other.evaluate(()=>{window.settling=sailQA.FishMarket.restore()});
         await page.reload({waitUntil:'domcontentloaded'});
+        // The game script, and sailQA with it, runs after the startup shell; the ledger is still loading then.
+        await page.waitForFunction(()=>window.sailQA);
         await other.evaluate(()=>{window.holdAccount=false; return window.settling});
         assert.equal(await page.evaluate(async()=>{await sailQA.Ledger.ready; return sailQA.Ledger.state.fishMarket.hold.sardine?.count}),2,
           '航海账本就绪时已经加回待入舱鱼获');
@@ -370,9 +373,16 @@ async function main() {
     await page.keyboard.press('Escape');
     const catchValue=await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold.sardine.value);
 
+    // An unanchored boat drifts while a fish is played (fishing-smoke checks that drift), and two fights carry it out
+    // of the harbour. Bring it back to the berth so both tabs can hand the same fish to the cook.
+    await page.evaluate(b=>{
+      sailQA.returnToVoyage({...b,ship:sailQA.Boat.ship.id,u:0,v:0,area:0,sheet:.8,autoTrim:true,hour:sailQA.Weather.hour,hourTgt:null});
+      sailQA.warm(.1);
+    },berth);
     await page.reload();
     await market(page);
     await market(other);
+    assert.deepEqual(await Promise.all([page,other].map(tab=>tab.evaluate(()=>sailQA.harbourAt()?.id))),['home','home'],'两个标签页都在起航港交鱼');
     // Both tabs can see the same ticket before either submits it. Keep the two
     // original buttons so a quick cross-tab refresh cannot replace the second click.
     const deliverButtons=await Promise.all([page,other].map(tab=>tab.locator('#market-deliver').elementHandle()));

@@ -59,9 +59,9 @@ async function passage(page, ship, hold, auto, windAngle = 65) {
   const free = await advance(page, 9);
   const error = await page.evaluate(() => {
     sailQA.render();
-    return [sailQA.gl.getError(), sailQA.gl.isContextLost(), document.querySelector('#err').textContent.trim()];
+    return [sailQA.runtimeHalted, document.querySelector('#err').textContent.trim()];
   });
-  assert.deepEqual(error, [0, false, '']);
+  assert.deepEqual(error, [false, '']);
   return {entry, gust, held, free};
 }
 
@@ -74,10 +74,13 @@ async function crossPatch(page, dx, dz) {
     sailQA.Boat.heading = sailQA.Waves.windAng + Math.PI - 1.6;
     sailQA.Boat.u = 2; sailQA.Boat.sheet = .85; sailQA.Boat.autoTrim = false;
     sailQA.warm(1); sailQA.render();
-    const [offsetX, offsetZ, storm, visible] = sailQA.gl.getUniform(sailQA.PR.ocean.p, sailQA.PR.ocean.u.uGustWater);
+    // The ocean pass sets uGustWater from these values.
+    const W = sailQA.Weather.cur, smooth = sailQA.smooth;
+    const offsetX = sailQA.Waves.originX % 512 - sailQA.S.gust.shiftX, offsetZ = sailQA.Waves.originZ % 512 - sailQA.S.gust.shiftZ;
+    const storm = W.storm, visible = smooth(.8, 4.2, W.wind) * (1 - .43 * smooth(11, 24, W.wind));
     const patch = sailQA.windPatch(sailQA.Boat.x + offsetX, sailQA.Boat.z + offsetZ, storm);
     return {surface: patch.base + storm * patch.shear, visible, wind: Math.hypot(...sailQA.Boat.tw),
-      drive: sailQA.Boat.drive, speed: sailQA.Boat.u, grounded: sailQA.Boat.ground, gl: sailQA.gl.getError()};
+      drive: sailQA.Boat.drive, speed: sailQA.Boat.u, grounded: sailQA.Boat.ground};
   }, {dx, dz});
 }
 
@@ -160,7 +163,7 @@ async function main() {
     const lull = await crossPatch(page, -20, -56), puff = await crossPatch(page, 60, 40);
     assert.ok(lull.visible > .5 && puff.visible > .5 && lull.surface < -.7 && puff.surface > .7);
     assert.ok(puff.wind > lull.wind + 1 && puff.drive > lull.drive && puff.speed > lull.speed);
-    assert.deepEqual([lull.grounded, puff.grounded, lull.gl, puff.gl], [0, 0, 0, 0]);
+    assert.deepEqual([lull.grounded, puff.grounded], [0, 0]);
     console.log('Adjacent wind patches (m/s)', lull.wind.toFixed(2), puff.wind.toFixed(2));
     await touchRecovery(browser);
     assert.deepEqual(errors, []);

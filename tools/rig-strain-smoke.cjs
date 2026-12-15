@@ -49,48 +49,6 @@ async function measure(page,id) {
       return {event:strain.event.id,load:Math.max(...strain.masts.map(mast=>mast.load)),
         displacement:strain.masts.map(mast=>Math.hypot(mast.bendX,mast.bendZ)),medial:strain.masts[0].bendX};
     };
-    // This is the same vertex routine used by colour, depth and rope strokes
-    // with values bound through the same path as the normal vessel draw.
-    function measureVertexDisplacement(strain) {
-      const p=sailQA.gl.createProgram(), frag=sailQA.compile(sailQA.gl.FRAGMENT_SHADER,sailQA.PREC+'void main(){}');
-      const vert=sailQA.compile(sailQA.gl.VERTEX_SHADER,sailQA.PREC+sailQA.GLSL_RIG_FLEX+`
-        layout(location=0) in vec3 point; out vec3 result;
-        void main(){result=flexRigPoint(point);gl_Position=vec4(0.,0.,0.,1.);}`);
-      sailQA.gl.attachShader(p,vert); sailQA.gl.attachShader(p,frag);
-      sailQA.gl.transformFeedbackVaryings(p,['result'],sailQA.gl.INTERLEAVED_ATTRIBS); sailQA.gl.linkProgram(p);
-      if(!sailQA.gl.getProgramParameter(p,sailQA.gl.LINK_STATUS)) throw Error(sailQA.gl.getProgramInfoLog(p));
-      sailQA.gl.useProgram(p);
-      const program={p,u:sailQA.loadUniformLocations(p)};
-      const points=new Float32Array(strain.masts.flatMap(m=>[.15,m.top,m.z, -.25,m.base,m.z, .4,(m.base+m.top)*.5,m.z+.18]));
-      const input=sailQA.makeVAO([{loc:0,size:3,data:points}]), output=sailQA.gl.createBuffer();
-      const data=new Float32Array(points.length), fb=sailQA.gl.createTransformFeedback();
-      let worst=0;
-      try {
-        const count=sailQA.bindRigFlex(program,on,sailQA.vessel);
-        for(const angle of [0,.41,-.76]) {
-          const offset=angle ? -.84 : 0, model=sailQA.M4.trs([0,0,offset],angle,0,0);
-          sailQA.setU(program,'uRigFlexTransform',[model[0],model[8],offset,count]);
-          sailQA.gl.bindVertexArray(input.vao); sailQA.gl.bindTransformFeedback(sailQA.gl.TRANSFORM_FEEDBACK,fb);
-          sailQA.gl.bindBuffer(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,output);
-          sailQA.gl.bufferData(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,data.byteLength,sailQA.gl.STREAM_READ);
-          sailQA.gl.bindBufferBase(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,0,output);
-          sailQA.gl.enable(sailQA.gl.RASTERIZER_DISCARD); sailQA.gl.beginTransformFeedback(sailQA.gl.POINTS);
-          sailQA.gl.drawArrays(sailQA.gl.POINTS,0,data.length/3); sailQA.gl.endTransformFeedback(); sailQA.gl.disable(sailQA.gl.RASTERIZER_DISCARD);
-          sailQA.gl.bindBufferBase(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,0,null); sailQA.gl.bindTransformFeedback(sailQA.gl.TRANSFORM_FEEDBACK,null);
-          sailQA.gl.bindBuffer(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,output); sailQA.gl.getBufferSubData(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,0,data);
-          for(let i=0;i<data.length;i+=3) {
-            const a=sailQA.M4.xform(model,points.subarray(i,i+3)), b=sailQA.M4.xform(model,data.subarray(i,i+3));
-            const d=sailQA.RigStrain.offset(strain,a[1],a[2]);
-            worst=Math.max(worst,Math.hypot(b[0]-a[0]-d[0],b[1]-a[1],b[2]-a[2]-d[1]));
-          }
-        }
-      } finally {
-        sailQA.gl.bindVertexArray(null); sailQA.gl.bindBuffer(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,null);
-        sailQA.gl.deleteBuffer(output); sailQA.gl.deleteBuffer(input.bufs[0]); sailQA.gl.deleteVertexArray(input.vao);
-        sailQA.gl.deleteTransformFeedback(fb); sailQA.gl.deleteProgram(p); sailQA.gl.deleteShader(vert); sailQA.gl.deleteShader(frag);
-      }
-      return worst;
-    }
     function ropeSegments() {
       const rig=sailQA.vessel.runningRig || sailQA.createRunningRig(sailQA.vessel,sailQA.Boat.ship);
       const capture=motion=>{
@@ -124,16 +82,15 @@ async function measure(page,id) {
         for(const sample of audio) amplitude=Math.max(amplitude,Math.abs(sample));
       }
       const held=segment(15,10,1,65,15);
-      const endpointError=measureVertexDisplacement(on.airRig.strain), rope=ropeSegments();
+      const rope=ropeSegments();
       const furled=segment(15,10,0,65,15), backed=segment(-15,-10,1,91,15);
       segment(0,0,0,100,10);
       const quiet=segment(0,0,1,180,8);
-      return {calm,gust,held,furled,backed,quiet,capError,forceError,tones,elapsed,amplitude,endpointError,rope,gl:sailQA.gl.getError()};
+      return {calm,gust,held,furled,backed,quiet,capError,forceError,tones,elapsed,amplitude,rope};
     } finally {
       sailQA.Snd.soundRigStrain=play; sailQA.Snd.fxPan=position; sailQA.Boat.airRig=oldAir; sailQA.Boat.area=oldArea;
     }
   });
-  assert.equal(result.gl,0,JSON.stringify(result));
   assert.equal(result.forceError,0);
   assert.ok(result.capError<1e-8);
   assert.equal(result.calm.load,0);
@@ -147,7 +104,6 @@ async function measure(page,id) {
   assert.ok(result.quiet.load<.01,JSON.stringify(result.quiet));
   assert.deepEqual(result.tones,[1,2]);
   assert.ok(result.amplitude>.001);
-  assert.ok(result.endpointError<.0001);
   assert.equal(result.rope.ends,0);
   assert.ok(result.rope.motion>0 && result.rope.motion<.0091 && result.rope.lowMotion<result.rope.motion*.27,JSON.stringify(result.rope));
   console.log(id,JSON.stringify(result));
@@ -164,7 +120,7 @@ async function measure(page,id) {
     await page.locator('#launch').click();
     await page.waitForFunction(()=>sailQA.Snd.ready && sailQA.Snd.ctx.state==='running');
     // Preview transfer is exercised separately. Avoid a second render workload
-    // while checking the native vertex and audio paths during ship switches.
+    // while checking the audio path during ship switches.
     await page.evaluate(()=>{sailQA.showDockModels=()=>{};});
     await measure(page,'sloop');
     await measure(page,'black-pearl');

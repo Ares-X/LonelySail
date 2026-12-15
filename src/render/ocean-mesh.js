@@ -1,9 +1,8 @@
 import { Boat } from '../vessels/boat-state.js';
 import { NW } from '../shaders/sky.js';
 import { Waves } from '../world/waves.js';
-import { gl } from './context.js';
 import { TAU, angWrap, clamp, lerp } from '../core/math.js';
-import { makeVAO } from './webgl.js';
+import { destroyAfterSubmit, draw, makeBuffer, makeMesh, updateBuffer } from './gpu.js';
 
 /* ---------------- Ocean mesh ---------------- */
 const OCEAN_WEDGES=16;
@@ -18,8 +17,6 @@ function buildOcean(sectors, farSpacing) {
   // 0xffff is reserved for primitive restart. Keep the smaller tiers in
   // 16-bit indices, with the same indexed contact replacement as the high tier.
   const IndexArray=vertexCount<=65535 ? Uint16Array : Uint32Array;
-  const indexBytes=IndexArray.BYTES_PER_ELEMENT;
-  const indexType=indexBytes===2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
   const vertices=new Float32Array(3*vertexCount), indices=new IndexArray(sectors*(3+6*(radii.length-2)));
   vertices[2]=.4;
   const cos=new Float64Array(sectors), sin=new Float64Array(sectors);
@@ -53,29 +50,31 @@ function buildOcean(sectors, farSpacing) {
   }
   addRings(1,nearRing,0,sectors);
   for(let j=0;j<sectors;j+=wedgeWidth)addRings(nearRing,radii.length-1,j,j+wedgeWidth);
-  const mesh=makeVAO([{loc:0,size:3,data:vertices}],indices);
-  mesh.vertexCount=vertexCount; mesh.count=indices.length;
-  const patch=makeVAO([{loc:0,size:3,data:new Float32Array(0)}],new Uint32Array(0));
+  const mesh=makeMesh([{loc:0,size:3,data:vertices}],indices);
+  mesh.vertexCount=vertexCount;
+  const patch=makeMesh([{loc:0,size:3,data:new Float32Array(0)}],new Uint32Array(0));
   const scratch={cells:new Uint8Array(radii.length*sectors),ordered:[]};
-  const capacities={};
-  function upload(target, slot, data) {
-    if (data.byteLength>(capacities[slot] || 0)) {
+  const capacities={vertices:0,indices:0};
+  // A buffer cannot grow: replace it when the contact patch needs more room.
+  function upload(slot, data, usage) {
+    if (data.byteLength>capacities[slot]) {
       capacities[slot]=data.buffer.byteLength;
-      gl.bufferData(target,capacities[slot],gl.DYNAMIC_DRAW);
-    }
-    gl.bufferSubData(target,0,data);
+      const buffer=makeBuffer(data,usage,capacities[slot]);
+      if (slot==='vertices') { destroyAfterSubmit(patch.buffers[0]); patch.buffers[0]=buffer; }
+      else { destroyAfterSubmit(patch.index); patch.index=buffer; }
+    } else updateBuffer(slot==='vertices' ? patch.buffers[0] : patch.index,data);
   }
   // Cells under the hull stay in the index buffer as zero-area triangles, so
   // the sea is the near disk and at most one index range per wedge.
   const blank=new IndexArray(6*sectors);
   function rewrite(runs, source) {
-    for (const [first,count] of runs)
-      gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,first*indexBytes,source,source===blank?0:first,count);
+    for (const [first,count] of runs) updateBuffer(mesh.index,source,count,source===blank?0:first,first);
   }
   const visibleEnds=new Int32Array(OCEAN_WEDGES);
   const lengths=new Int32Array(OCEAN_WEDGES+1),starts=new Int32Array(OCEAN_WEDGES+1);
-  let x=Infinity,z=Infinity,heading=0,length=0,beam=0,hidden=[],patchCount=0,patchType;
-  mesh.draw=(cx,cz,camera)=>{
+  let x=Infinity,z=Infinity,heading=0,length=0,beam=0,hidden=[];
+  // Refit the cutout under the hull. Buffer writes reach the GPU before the draws recorded in this frame.
+  function place(cx,cz){
     const bx=Boat.x-cx,bz=Boat.z-cz,ship=Boat.ship;
     // Leave a guard beyond the hull and recent tail so a turn or translation
     // can reuse the same cutout for several metres.
@@ -83,20 +82,19 @@ function buildOcean(sectors, farSpacing) {
        Math.abs(angWrap(Boat.heading-heading))*ship.length>1.5){
       x=bx; z=bz; heading=Boat.heading; length=ship.length; beam=ship.beam;
       const cut=oceanContactCells(vertices,radii,sectors,wedgeWidth,nearRing,scratch,x,z,heading,length,beam);
-      gl.bindVertexArray(mesh.vao);
       rewrite(hidden,indices);
       hidden=cut.runs;
       rewrite(hidden,blank);
-      patchCount=cut.indices.length;
-      if(patchCount){
-        patchType=cut.indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT;
-        gl.bindVertexArray(patch.vao);
-        gl.bindBuffer(gl.ARRAY_BUFFER,patch.bufs[0]);
-        upload(gl.ARRAY_BUFFER,'vertices',cut.positions);
-        upload(gl.ELEMENT_ARRAY_BUFFER,'indices',cut.indices);
+      patch.count=cut.indices.length;
+      if(patch.count){
+        patch.indexFormat=cut.indices instanceof Uint16Array ? 'uint16' : 'uint32';
+        upload('vertices',cut.positions,'vertex');
+        upload('indices',cut.indices,'index');
       }
     }
-    gl.bindVertexArray(mesh.vao);
+  }
+  mesh.draw=(P,state,cx,cz,camera)=>{
+    place(cx,cz);
     let n=1;
     starts[0]=0; lengths[0]=mesh.count;
     if(camera && oceanVisibleEnds(camera,cx,cz,radii,cos,sin,nearRing,wedgeWidth,wedgeSize,visibleEnds)){
@@ -105,15 +103,12 @@ function buildOcean(sectors, farSpacing) {
       for(let w=0;w<OCEAN_WEDGES;w++){
         if(!visibleEnds[w])continue;
         const begin=nearSize+w*wedgeSize;
-        if(starts[n-1]/indexBytes+lengths[n-1]===begin)lengths[n-1]+=visibleEnds[w];
-        else{starts[n]=begin*indexBytes;lengths[n++]=visibleEnds[w];}
+        if(starts[n-1]+lengths[n-1]===begin)lengths[n-1]+=visibleEnds[w];
+        else{starts[n]=begin;lengths[n++]=visibleEnds[w];}
       }
     }
-    for(let i=0;i<n;i++)gl.drawElements(gl.TRIANGLES,lengths[i],indexType,starts[i]);
-    if(patchCount){
-      gl.bindVertexArray(patch.vao);
-      gl.drawElements(gl.TRIANGLES,patchCount,patchType,0);
-    }
+    for(let i=0;i<n;i++)draw(P,mesh,state,starts[i],lengths[i]);
+    if(patch.count)draw(P,patch,state,0,patch.count);
   };
   return mesh;
 }

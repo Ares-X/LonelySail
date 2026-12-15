@@ -60,7 +60,7 @@ async function main() {
         route.hidden=false;
         route.lastElementChild.textContent='循标远航 · 灯岬港 · 2.8 海里';
         mission.hidden=false;
-        mission.querySelector('strong').textContent='雾里回灯岬';
+        mission.querySelector('strong').textContent='雾里的赭帆';
         mission.querySelector('p').textContent='跟着同行渔船，从薄雾里返回灯岬。';
         const r=route.getBoundingClientRect(), m=mission.getBoundingClientRect(),
           w=alert.getBoundingClientRect(), t=toast.getBoundingClientRect();
@@ -71,6 +71,15 @@ async function main() {
       // Active work, then navigation, then the passing note (#340).
       assert.ok(orders.missionTop-orders.warningBottom>=6 && orders.routeTop>=orders.missionBottom &&
         orders.toastTop>=orders.routeBottom && orders.toastBottom<=orders.viewportBottom,JSON.stringify({width,height,...orders}));
+      // A second urgent line (flooding) pushes the card column down with it.
+      const twoLines=await page.evaluate(()=>{
+        const alert=document.querySelector('#voyage-danger'), mission=document.querySelector('#fog-watch');
+        alert.textContent+='\n船舱进水 34% · 仍在上涨，进港修船'; alert.dataset.lines='2'; mission.hidden=false;
+        const w=alert.getBoundingClientRect(), m=mission.getBoundingClientRect();
+        mission.hidden=true; alert.textContent=alert.textContent.split('\n')[0]; alert.dataset.lines='1';
+        return {warningBottom:w.bottom,warningHeight:w.height,missionTop:m.top};
+      });
+      assert.ok(twoLines.missionTop-twoLines.warningBottom>=6 && twoLines.warningHeight>40,JSON.stringify({width,height,...twoLines}));
       await page.evaluate(()=>{
         const hud=document.querySelector('#hud');
         hud.classList.add('hud-hidden');

@@ -1,40 +1,40 @@
 import { inView, M4, TAU, angWrap, clamp, lerp, smooth } from '../core/math.js';
-import { gl } from '../render/context.js';
 import { drawVessel } from '../render/passes/vessels.js';
 import { vesselMeshes } from '../render/scene-resources.js';
-import { setU } from '../render/webgl.js';
+import { State, draw as drawGeometry, setU } from '../render/gpu.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { addSeatedHelmsman } from '../vessels/helmsman-geometry.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { uploadTillerSleeve } from '../vessels/tiller-sleeve.js';
 import { S } from '../voyage/state.js';
 import { Islands } from '../world/coastlines.js';
-import { DEPARTURE, Globe, HARBOURS, moonGateIsland, moonGateSight } from '../world/geography.js';
+import { Globe, HARBOURS, moonGateIsland, moonGateSight } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
 
 // The same tidal cut, rear sight and sea-floor survey are used from the chart and the deck.
 const FogWater = (() => {
-  const point = (x,z,name) => ({x:DEPARTURE.x+x,z:DEPARTURE.z+z,name});
+  // Metres from the keeper's berth: the cut, the sight and both runs belong to the cape.
+  const cape=HARBOURS.find(port=>port.id==='cape');
+  const point = (x,z,name) => ({x:cape.x+x,z:cape.z+z,name});
   function onArch(u,v,name) {
     const c=Math.cos(moonGateSight.angle), s=Math.sin(moonGateSight.angle);
     return {x:moonGateIsland.x+c*u+s*v,z:moonGateIsland.z-s*u+c*v,name};
   }
   const look=onArch(-36,116,'月门岩北望位');
   const landmark=onArch(moonGateSight.u,moonGateSight.v,'拱后的白岩尖');
-  const meet=point(338,677,'收网的赭帆船');
-  const cape=HARBOURS.find(port=>port.id==='cape');
+  const meet=point(488,603,'收网的赭帆船');
   const routes={
-    inner:[point(243,634,'东湾口'),point(188,592,'东岸浅棚'),point(174,540,'贴岸弯'),point(161,489,'出湾角'),cape],
-    outer:[point(412,635,'外海转向处'),point(448,505,'迎涌水道'),point(410,401,'岩外宽水'),point(150,172,'灯岬外水'),cape]
+    inner:[point(393,560,'东湾口'),point(338,518,'东岸浅棚'),point(324,466,'贴岸弯'),point(311,415,'出湾角'),cape],
+    outer:[point(562,561,'外海转向处'),point(598,431,'迎涌水道'),point(560,327,'岩外宽水'),point(300,98,'灯岬外水'),cape]
   };
   // Both fishing runs leave the keeper's berth. The guide turns at the headland
   // and heaves to if her guest falls behind. The fishing ground itself stays on the chart.
   const fishingRuns={
     inner:{name:'塔背沙槽',bait:'worm',baitName:'沙蚕',fish:'牙鲆',
-      course:[point(-111,111),point(-108,190),point(-141,247)], invitation:'上回你贴岸领我回家。塔背有条沙槽，牙鲆伏在礁脚，我带你认认。'},
+      course:[point(39,37),point(42,116),point(9,173)], invitation:'上回你贴岸领我回家。塔背有条沙槽，牙鲆伏在礁脚，我带你认认。'},
     outer:{name:'岬外鲭线',bait:'sardine',baitName:'沙丁鱼片',fish:'青花鲭',
-      course:[point(-96,38),point(-47,-40),point(-51,-158)], invitation:'上回你肯绕外水等我。岬外两股水碰头，常有鲭鱼追小鱼，我们去看一眼。'}
+      course:[point(54,-36),point(103,-114),point(99,-232)], invitation:'上回你肯绕外水等我。岬外两股水碰头，常有鲭鱼追小鱼，我们去看一眼。'}
   };
   for (const [route,run] of Object.entries(fishingRuns)) {
     run.mark={...run.course.at(-1),kind:'sounding',id:'crew-fishing-'+route,R:8,radius:25,
@@ -107,7 +107,6 @@ const FogWater = (() => {
     if(fisher) return fisher;
     const b=new MeshBuilder(),grip=[.12,1.28,1.53],tip=[.13,1.32,1.67];
     const {sleeve:attachment}=addSeatedHelmsman(b,-.18,.93,1.19,b,grip,tip);
-    const sleeve=uploadTillerSleeve(attachment);
     b.cyl([.10,1.22,1.33],tip,.017,.013,7,[.39,.25,.11],15,true);
     // Mesh net laid across the foredeck, with corks tied to its top rope.
     for(let i=0;i<=8;i++){
@@ -116,8 +115,8 @@ const FogWater = (() => {
       b.cyl([.22+.27*u,.83,1.73+.52*u],[.78+.19*u,.83,1.73+.52*u],.007,.007,4,[.17,.16,.09],0);
       if(i%2===0)b.cyl([.21+.56*u,.866,1.73],[.25+.56*u,.866,1.73],.027,.024,6,[.40,.245,.11],15,true);
     }
-    sleeve.pose(0,M4.ident());
-    fisher={body:b.build(),sleeve};
+    fisher=uploadTillerSleeve(attachment,b);
+    fisher.pose(0,M4.ident());
     return fisher;
   }
   function draw(P,vp,eye,ship,filtered){
@@ -134,14 +133,13 @@ const FogWater = (() => {
       canvasDye:canvas,boom:-side*.62,jib:-side*.31,yard:0,area:.53+.37*smooth(0,1.8,speed),spill:0,
       billow:-side*.52,jibBillow:-side*.46,luff:0,jibLuff:0,rudder:0,aws:Weather.cur.wind,
       apparent:[side*Weather.cur.wind,Math.cos(Waves.windAng-ship.heading)*Weather.cur.wind-speed]};
-    const parts=vesselMeshes(junk), wick=M4.xform(state.model,parts.lantern);
+    const parts=vesselMeshes(junk), wick=M4.xform(state.model,parts.attach['lamp.stern'].at);
     const intensity=S.lanternOn, colour=[1,.55,.20];
     setU(P,'uLanternPos',wick); setU(P,'uLanternOn',intensity); setU(P,'uLanternCol',colour);
     drawVessel(P,parts,state,filtered);
     if(Math.hypot(x-eye[0],z-eye[2])<180){
-      const {body,sleeve}=netMender();setU(P,'uModel',state.model);
-      gl.bindVertexArray(body.vao);gl.drawArrays(gl.TRIANGLES,0,body.count);
-      gl.bindVertexArray(sleeve.vao);gl.drawElements(gl.TRIANGLES,sleeve.count,gl.UNSIGNED_SHORT,0);
+      setU(P,'uModel',state.model);
+      drawGeometry(P,netMender(),State.opaque);
     }
     return {vessel:true,p:wick,colour,intensity};
   }

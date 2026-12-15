@@ -1,13 +1,15 @@
-// A slow shader link must leave the launch controls available and render once the driver is ready.
+// A slow pipeline compile must leave the launch controls available and render once the driver is ready.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const http=require('node:http');
 const {observeBrowserAudio}=require('./observe-browser-audio.cjs');
+const {observeBoot,assertBootProgress}=require('./observe-boot.cjs');
 const path=require('node:path');
 const {fileURLToPath,pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {ensureUnderway}=require('./fleet-fixture.cjs');
 const game=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href;
 
 async function checkDownload(browser) {
@@ -42,7 +44,7 @@ async function checkDownload(browser) {
     assert.deepEqual(await page.evaluate(()=>[sailQA.underway,sailQA.Snd.ctx===gestureContext]),[true,true]);
     await page.goto('http://127.0.0.1:'+server.address().port+'/partial');
     assert.equal(await page.locator('html').getAttribute('data-boot'),'error');
-    assert.ok(await page.locator('#err button').isVisible());
+    assert.ok(await page.locator('#err-retry').isVisible());
     assert.match(await page.locator('#err').textContent(),/未完整载入/);
   } finally {
     finishDownload?.();
@@ -55,69 +57,46 @@ async function check(browser,mode) {
   const page=await browser.newPage({viewport:{width:900,height:600}});
   try {
     await page.addInitScript(mode=>{
-      const api=WebGL2RenderingContext.prototype;
-      const getExt=api.getExtension, query=api.getProgramParameter, link=api.linkProgram;
-      const probe=window.bootProbe={links:0,firstCheck:0,polls:0,allowed:0,release:false};
-      const order=new WeakMap();
-      if(mode==='no-webgl'){
-        const getContext=HTMLCanvasElement.prototype.getContext;
-        HTMLCanvasElement.prototype.getContext=function(name,...args){
-          return name==='webgl2'?null:getContext.call(this,name,...args);
-        };
-      }
-      api.getExtension=function(name) {
-        if (name==='KHR_parallel_shader_compile' && mode==='fallback') return null;
-        return getExt.call(this,name);
-      };
-      api.linkProgram=function(p) { order.set(p,++probe.links); return link.call(this,p); };
-      api.getProgramParameter=function(p,parameter) {
-        if (parameter===this.LINK_STATUS && !probe.firstCheck) probe.firstCheck=probe.links;
-        if (parameter===0x91B1 && mode==='parallel') { // COMPLETION_STATUS_KHR
-          probe.polls++;
-          if (!probe.release && order.get(p)>probe.allowed) return false;
-        }
-        return query.call(this,p,parameter);
-      };
-      if (mode==='invalid') {
-        const source=api.shaderSource;
-        api.shaderSource=function(shader,text) {
-          return source.call(this,shader,!probe.links?text+'\n#error startup_regression\n':text);
+      const probe=window.bootProbe={started:0,allowed:0,release:false};
+      if(mode==='gated'){
+        // Hold every pipeline past the first `allowed` ones, as a slow driver would. The mip and depth-resolve pipelines
+        // gpu.js compiles as it loads are not steps of the boot progress, and pass.
+        const compile=GPUDevice.prototype.createRenderPipelineAsync;
+        GPUDevice.prototype.createRenderPipelineAsync=async function(descriptor) {
+          if(descriptor.label==='mip level' || descriptor.label==='depth resolve') return compile.call(this,descriptor);
+          const order=++probe.started;
+          while(order>probe.allowed && !probe.release) await new Promise(resolve=>setTimeout(resolve,20));
+          return compile.call(this,descriptor);
         };
       }
     },mode);
+    await page.addInitScript(observeBoot);
     await page.goto(game);
-    if (mode==='invalid' || mode==='no-webgl') {
-      const detail=page.locator('#err');
-      await detail.waitFor({state:'visible'});
-      assert.match(await detail.textContent(),mode==='invalid'?/Shader sky\.(vs|fs)/:/WebGL ?2/);
-      assert.ok(await detail.getByRole('button',{name:'刷新页面'}).isVisible());
-      assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,document.documentElement.dataset.boot]),[false,'error']);
-      return;
-    }
-    if (mode==='parallel') {
-      const native=await page.evaluate(()=>!!sailQA.parallelCompile);
-      if(native) {
-        await page.waitForFunction(()=>bootProbe.polls>0);
-        await page.evaluate(()=>{bootProbe.allowed=3;});
-        await page.waitForFunction(()=>document.querySelector('#boot-progress').value===3);
-        assert.equal(await page.locator('#boot-percent').textContent(),await page.locator('#boot-progress').evaluate(bar=>Math.round(bar.value/bar.max*100)+'%'));
-        assert.equal(await page.locator('html').getAttribute('data-boot'),'loading');
-        await page.locator('#launch').click();
-        assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,sailQA.underway,document.documentElement.hasAttribute('data-departing')]),[false,false,true]);
-        await page.evaluate(()=>{bootProbe.release=true;});
-        await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready' && sailQA.underway);
-        await page.keyboard.press('h');
-        await page.locator('#help[open]').waitFor();
-        const stopped=await page.evaluate(()=>sailQA.S.simT);
-        await page.setViewportSize({width:720,height:480});
-        await page.waitForFunction(()=>sailQA.canvas.width===720 && sailQA.canvas.height===480);
-        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-        assert.equal(await page.evaluate(()=>sailQA.S.simT),stopped);
-        await page.keyboard.press('Escape');
-      }
+    if (mode==='gated') {
+      await page.waitForFunction(()=>bootProbe.started>3);
+      await page.evaluate(()=>{bootProbe.allowed=3;});
+      await page.waitForFunction(()=>/^正在编译画面着色器 [1-9]\d*\/\d+$/.test(document.querySelector('#boot-status').textContent));
+      // Other stages may still be moving the bar, so both are read in one call.
+      assert.ok(await page.evaluate(()=>{
+        const bar=document.querySelector('#boot-progress');
+        return document.querySelector('#boot-percent').textContent===Math.floor(bar.value/bar.max*100)+'%';
+      }));
+      assert.equal(await page.locator('html').getAttribute('data-boot'),'loading');
+      await page.locator('#launch').click();
+      assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,sailQA.underway,document.documentElement.hasAttribute('data-departing')]),[false,false,true]);
+      await page.evaluate(()=>{bootProbe.release=true;});
+      await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready' && sailQA.underway);
+      await page.keyboard.press('h');
+      await page.locator('#help[open]').waitFor();
+      const stopped=await page.evaluate(()=>sailQA.S.simT);
+      await page.setViewportSize({width:720,height:480});
+      await page.waitForFunction(()=>sailQA.canvas.width===720 && sailQA.canvas.height===480);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert.equal(await page.evaluate(()=>sailQA.S.simT),stopped);
+      await page.keyboard.press('Escape');
     }
     await page.waitForFunction(()=>!!window.sailQA?.rendererReady);
-    if(mode==='fallback'){
+    if(mode==='idle'){
       await page.waitForFunction(()=>document.documentElement.dataset.boot==='ready');
       const idle=await page.evaluate(async()=>{
         const draw=sailQA.render, start=[sailQA.Boat.x,sailQA.Boat.z], time=sailQA.S.simT, distance=sailQA.S.dist, started=performance.now();
@@ -134,11 +113,143 @@ async function check(browser,mode) {
     const last=await page.evaluate(()=>sailQA.S.simT);
     await page.waitForFunction(t=>sailQA.S.simT>t,last);
     await page.waitForFunction(()=>sailQA.coastMaterials.ready);
-    const result=await page.evaluate(()=>({firstCheck:bootProbe.firstCheck,error:sailQA.gl.getError(),message:document.getElementById('err').textContent}));
-    assert.ok(result.firstCheck>=20,JSON.stringify(result));
-    assert.equal(result.error,0); assert.equal(result.message,'');
+    await assertBootProgress(page);
+    const result=await page.evaluate(()=>({halted:sailQA.runtimeHalted,message:document.getElementById('err').textContent}));
+    assert.equal(result.halted,false); assert.equal(result.message,'');
   } finally { await page.close(); }
 }
+// Use the same standalone QA input as the rest of this smoke. Serve it from an isolated,
+// stable origin so a native and a recovered voyage read the same real IndexedDB account.
+async function checkGraphicsFallback(browser) {
+  const html=await fs.readFile(fileURLToPath(game));
+  const server=http.createServer((req,res)=>{
+    if (new URL(req.url,'http://localhost').pathname!=='/') return res.writeHead(404).end();
+    res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}).end(html);
+  });
+  await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+  const url='http://127.0.0.1:'+server.address().port+'/?test&nostart&voyage=free#helm';
+  let context;
+  const state=page=>page.evaluate(()=>({boot:document.documentElement.dataset.boot, error:document.querySelector('#err').textContent}));
+  const faultKey='qa-startup-required-shader', marker='startup_required_sky_regression', stage='sky.vert';
+  try {
+    context=await browser.newContext({viewport:{width:900,height:600},serviceWorkers:'block'});
+    const origin=new URL(url).origin;
+    await context.route('**/*',route=>{
+      const address=new URL(route.request().url());
+      return address.origin===origin||address.protocol==='data:' ? route.continue() : route.abort();
+    });
+    const native=await context.newPage();
+    let saved;
+    try {
+      await native.goto(url,{waitUntil:'commit'});
+      await ensureUnderway(native);
+      saved=await native.evaluate(async()=>{
+        const {Ledger, VoyageSurvival, Weather, rendererInfo}=sailQA;
+        if (rendererInfo.actual!=='webgpu') throw Error('No WebGPU for healthy control');
+        const before=VoyageSurvival.position(), coins=Ledger.state.coins+17;
+        await VoyageSurvival.relocate({x:before.x+240,z:before.z-230});
+        await Ledger.change(draft=>{draft.coins=coins;});
+        const {x,z,ship,heading}=Ledger.state.navigation.position;
+        if (Math.hypot(Weather.absX()-x,Weather.absZ()-z)>3) throw Error('Fixture save was not applied to the live voyage');
+        return {id:Ledger.state.archiveId,x,z,ship,heading,coins,fromX:before.x,fromZ:before.z};
+      });
+      assert.ok(Math.hypot(saved.x-saved.fromX,saved.z-saved.fromZ)>250);
+    } finally { await native.close(); }
+    for (const mode of ['invalid','no-webgpu','both-disabled']) {
+      const page=await context.newPage(), navigations=[], errors=[];
+      page.on('framenavigated',frame=>{if(frame===page.mainFrame())navigations.push(frame.url());});
+      page.on('pageerror',error=>errors.push(error.message));
+      try {
+        await page.addInitScript(({mode,faultKey,marker,stage})=>{
+          if (mode!=='invalid') Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});
+          if (mode==='invalid') {
+            // A real required startup pipeline from programs.js / startup.js, not the first arbitrary utility module.
+            const create=GPUDevice.prototype.createShaderModule;
+            GPUDevice.prototype.createShaderModule=function(descriptor) {
+              if (descriptor.label===stage && !sessionStorage.getItem(faultKey)) {
+                sessionStorage.setItem(faultKey,stage);
+                descriptor={...descriptor,code:descriptor.code+'\n'+marker+'\n'};
+              }
+              return create.call(this,descriptor);
+            };
+          }
+          if (mode==='both-disabled') {
+            const getContext=HTMLCanvasElement.prototype.getContext;
+            HTMLCanvasElement.prototype.getContext=function(type,...rest) {
+              return type==='webgl2' ? null : getContext.call(this,type,...rest);
+            };
+            Object.defineProperty(navigator,'clipboard',{value:{async writeText(text){window.bootReport=JSON.parse(text);}},configurable:true});
+          }
+        },{mode,faultKey,marker,stage});
+        await page.goto(url,{waitUntil:'commit'});
+        if (mode==='both-disabled') {
+          const detail=page.locator('#err');
+          await detail.waitFor({state:'visible'});
+          assert.match(await detail.textContent(),/没有 WebGPU[^]*不能打开 WebGL2/);
+          assert.ok(await detail.getByRole('button',{name:'刷新页面'}).isVisible());
+          assert.deepEqual(await page.evaluate(()=>[!!window.sailQA?.rendererReady,document.documentElement.dataset.boot]),[false,'error']);
+          await page.locator('#err-report').click();
+          await page.waitForFunction(()=>window.bootReport?.schema==='lonelysail-failure/1');
+          const {graphics}=await page.evaluate(()=>window.bootReport);
+          assert.equal(graphics.api,null);
+          assert.equal(graphics.webgpu,false);
+          assert.match(graphics.fallbackReason,/没有 WebGPU/);
+          assert.deepEqual(navigations,[url]);
+          assert.deepEqual(errors,[]);
+          continue;
+        }
+        await page.waitForFunction(()=>{
+          const root=document.documentElement;
+          return ['ready','error'].includes(root.dataset.boot)||root.hasAttribute('data-manual-frames');
+        });
+        const boot=await state(page);
+        assert.notEqual(boot.boot,'error',boot.error);
+        await ensureUnderway(page);
+        const result=await page.evaluate(faultKey=>{
+          const {Boat,Ledger,Weather,Telemetry,graphics,rendererInfo}=sailQA;
+          Telemetry.start();
+          sailQA.render();
+          const video=document.createElement('canvas');
+          video.width=48; video.height=27;
+          const context=video.getContext('2d');
+          context.drawImage(sailQA.canvas,0,0,48,27);
+          const {data}=context.getImageData(0,0,48,27);
+          let lo=765, hi=0;
+          for(let i=0;i<data.length;i+=4){const luma=data[i]+data[i+1]+data[i+2];lo=Math.min(lo,luma);hi=Math.max(hi,luma);}
+          const {backend}=JSON.parse(sailQA.reportText()), {x,z}=Ledger.state.navigation.position;
+          return {api:graphics.api, renderer:rendererInfo.actual, diagnostic:backend.api, reason:graphics.fallbackReason, diagnosticReason:backend.fallbackReason,
+            boot:document.documentElement.dataset.boot, halted:sailQA.runtimeHalted, under:sailQA.underway, spread:hi-lo, fault:sessionStorage.getItem(faultKey),
+            id:Ledger.state.archiveId, coins:Ledger.state.coins, ship:Boat.ship.id, x,z, boatX:Weather.absX(),boatZ:Weather.absZ(), rudder:Boat.rudder};
+        },faultKey);
+        assert.deepEqual([result.api,result.renderer,result.diagnostic,result.boot,result.halted,result.under],['webgl2','webgl2','webgl2','ready',false,true]);
+        assert.equal(result.diagnosticReason,result.reason);
+        assert.match(result.reason,mode==='invalid'?/未能编译启动管线[^]*(?:sky\.vert|startup_required_sky_regression)/:/没有 WebGPU/);
+        assert.equal(result.fault,mode==='invalid'?stage:null);
+        assert.deepEqual(navigations,mode==='invalid'?[url,url]:[url]);
+        assert.equal(page.url(),url);
+        assert.ok(result.spread>50,'fallback did not paint a nonblank frame');
+        assert.deepEqual([result.id,result.coins,result.ship,result.x,result.z],[saved.id,saved.coins,saved.ship,saved.x,saved.z]);
+        assert.ok(Math.hypot(result.boatX-saved.x,result.boatZ-saved.z)<3,'fallback boat is not at the saved position');
+        await page.keyboard.down('ArrowRight');
+        try {
+          const turn=await page.evaluate(()=>{
+            const before=sailQA.S.simT;
+            for(let i=0;i<60;i++)sailQA.step(1/60);
+            return {pressed:sailQA.Keys.ArrowRight===true, rudder:sailQA.Boat.rudder, advanced:sailQA.S.simT-before};
+          });
+          assert.ok(turn.pressed&&turn.advanced>.5&&turn.rudder<-.08&&turn.rudder<result.rudder-.07,JSON.stringify(turn));
+        } finally { await page.keyboard.up('ArrowRight'); }
+        assert.deepEqual(errors,[]);
+        await page.evaluate(({x,z,heading})=>sailQA.VoyageSurvival.relocate({x,z,heading}),saved);
+      } finally { await page.close(); }
+    }
+    console.log('Required shader and absent WebGPU recover to WebGL2 on the same saved voyage; both APIs absent give an error.');
+  } finally {
+    await context?.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
+}
+
 async function checkPassages(browser) {
   const page=await browser.newPage({viewport:{width:920,height:620},offline:true});
   try {
@@ -171,7 +282,7 @@ async function checkPassages(browser) {
     const label=page.locator('#departure-weather');
     await label.waitFor();
     const firstCanvas=await page.locator('#c').elementHandle();
-    assert.equal(await page.evaluate(c=>sailQA.gl.canvas===c && sailQA.harbourRenderer.renderer.getContext()===sailQA.gl,firstCanvas),true);
+    assert.equal(await page.evaluate(c=>sailQA.canvas===c,firstCanvas),true);
     assert.ok(await label.evaluate(el=>el.tabIndex<0 && !el.matches('button,a,input,[role=button]')));
     const read=()=>page.evaluate(()=>({
       weather:sailQA.OVR[sailQA.Weather.ovr].name,selection:sailQA.harbourPassage.weather,
@@ -182,6 +293,10 @@ async function checkPassages(browser) {
     await label.evaluate(el=>el.click());
     assert.deepEqual(await read(),first,'The weather description is passive');
     const seen=[first.weather];
+    const intro=page.locator('#departure-intro');
+    const seenCopy=[await intro.textContent()];
+    const approvedCopy=["岸上的灯火渐渐远去。今夜不急着归航。","海图上还有许多空白。趁风还在，去看看远处的海。","海图上有些地方没有名字。归来的水手很少谈起那些地方。","远处的灯塔守着归港的船。再往外，便是你未曾见过的海。","天地辽阔，此身如舟。","夜色渐深，岸线已看不见了。远处还有一盏灯没有熄灭。"];
+    assert.ok(approvedCopy.includes(seenCopy[0]));
     for(let i=0;i<7;i++) {
       await page.clock.fastForward(11000);
       const sample=await read();
@@ -191,9 +306,22 @@ async function checkPassages(browser) {
       assert.ok(Math.abs(hour-sample.hour)<.1,`The ship clock reached ${hour} for ${sample.weather} at ${sample.hour}`);
       assert.notEqual(sample.weather,seen.at(-1));
       seen.push(sample.weather);
+      const copy=await intro.textContent();
+      assert.ok(approvedCopy.includes(copy),copy);
+      assert.notEqual(copy,seenCopy.at(-1),'Cover copy does not repeat on adjacent scenes');
+      seenCopy.push(copy);
     }
     assert.deepEqual(seen.slice(0,7).sort(),['晨间薄雾','微风','晴朗','小雨','风暴','雷暴','暴雨'].sort());
     console.log('Automatic first-screen passages:',seen.join(', '));
+    // A slow startup can consume part of a copy round before the first frame.
+    for (let i=0;i<5;i++) {
+      await page.clock.fastForward(11000);
+      const copy=await intro.textContent();
+      assert.ok(approvedCopy.includes(copy),copy);
+      assert.notEqual(copy,seenCopy.at(-1));
+      seenCopy.push(copy);
+    }
+    assert.deepEqual([...new Set(seenCopy)].sort(),approvedCopy.sort(),'All approved cover lines appear');
     const passage=await page.evaluate(()=>{
       const before={x:sailQA.Boat.x,z:sailQA.Boat.z,heading:sailQA.Boat.heading,hour:sailQA.Weather.hour};
       const waiting=!sailQA.underway;
@@ -202,14 +330,16 @@ async function checkPassages(browser) {
         turn:sailQA.Boat.heading-before.heading,clockShift:sailQA.Weather.hour-before.hour};
     });
     assert.ok(passage.waiting && passage.underway);
-    assert.equal(await page.evaluate(c=>document.querySelector('#c')===c && sailQA.gl.canvas===c,firstCanvas),true);
+    assert.equal(await page.evaluate(c=>document.querySelector('#c')===c && sailQA.canvas===c,firstCanvas),true);
     await firstCanvas.dispose();
     assert.deepEqual([passage.positionShift,passage.turn,passage.clockShift],[0,0,0],'Castoff inherits the displayed vessel and clock');
     await page.evaluate(()=>{
       window.latePassages=0;
       document.addEventListener('departurepassagechange',()=>window.latePassages++);
     });
+    const castoffCopy=await intro.textContent();
     await page.clock.fastForward(22500);
+    assert.equal(await intro.textContent(),castoffCopy,'Cover text stops at castoff');
     assert.deepEqual(await page.evaluate(()=>[window.latePassages,sailQA.Weather.ovr,sailQA.underway]),[0,-1,true]);
     await page.goto(game+'?test');
     await page.waitForFunction(()=>window.sailQA?.rendererReady && document.documentElement.hasAttribute('data-manual-frames'));
@@ -221,17 +351,42 @@ async function checkPassages(browser) {
 async function checkTempleEntry(browser) {
   const page=await browser.newPage({viewport:{width:720,height:480},offline:true});
   try {
-    await page.goto(game);
+    // Keep the water column pending past the first playable frame, including on a fast GPU.
+    await page.addInitScript(()=>{
+      if (!navigator.gpu || location.search!=='?seed=4') return;
+      const create=GPUDevice.prototype.createRenderPipelineAsync;
+      const gate=new Promise(resolve=>{window.releaseWater=resolve;});
+      GPUDevice.prototype.createRenderPipelineAsync=function(options) {
+        const pipeline=create.call(this,options);
+        if (options.label!=='water column') return pipeline;
+        window.waterIssued=true;
+        return gate.then(()=>pipeline);
+      };
+    });
+    // This departure's view holds the home berth, so its cargo is loaded and casting.
+    await page.goto(game+'?seed=4');
     await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready');
     assert.ok(await page.evaluate(()=>sailQA.PR.undersea?.u.uEye && !!sailQA.PR.plankton?.u.uSite),
-      'The two underwater programs are linked before the helm is handed over');
-    await page.locator('#launch').click();
-    await page.evaluate(()=>{
+      'The two underwater programs have their uniforms at handover');
+    // The berth's cargo casts a shadow. Leaving the berth within one frame frees its buffers, which must not
+    // break the frame that is being recorded.
+    await page.waitForFunction(()=>sailQA.harbourRenderer.cargoCasters>0);
+    await page.evaluate(async()=>{
       sailQA.Waves.originX=sailQA.templeSite.x+18; sailQA.Waves.originZ=sailQA.templeSite.z;
-      sailQA.Boat.x=sailQA.Boat.z=0; sailQA.TempleView.update();
+      sailQA.Boat.x=sailQA.Boat.z=0; sailQA.TempleView.update(); sailQA.render();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     });
+    assert.equal(await page.evaluate(()=>document.getElementById('err').textContent),'');
+    await page.locator('#launch').click();
+    if (await page.evaluate(()=>sailQA.rendererInfo.actual==='webgpu')) {
+      assert.equal(await page.evaluate(()=>window.waterIssued),true);
+      assert.ok(await page.locator('#temple-look').isDisabled());
+      await page.keyboard.press('v');
+      assert.equal(await page.evaluate(()=>sailQA.TempleView.active),false);
+      await page.evaluate(()=>window.releaseWater());
+    }
     await page.locator('#temple-look').click();
-    assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,sailQA.gl.getError()]),[true,0]);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,sailQA.runtimeHalted]),[true,false]);
     await page.clock.install();
     await page.addInitScript(()=>{
       window.passageChanges=0;
@@ -239,8 +394,8 @@ async function checkTempleEntry(browser) {
     });
     await page.goto(game+'?scene=19');
     await page.waitForFunction(()=>sailQA.bootRoot.dataset.boot==='ready');
-    assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,!!sailQA.PR.undersea.u.uEye,!!sailQA.PR.plankton.u.uSite,sailQA.gl.getError()]),
-      [true,true,true,0]);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.TempleView.active,!!sailQA.PR.undersea.u.uEye,!!sailQA.PR.plankton.u.uSite,sailQA.runtimeHalted]),
+      [true,true,true,false]);
     await page.clock.fastForward(22500);
     assert.deepEqual(await page.evaluate(()=>[sailQA.underway,sailQA.TempleView.active,window.passageChanges]),[true,true,0]);
   } finally {await page.close();}
@@ -252,8 +407,9 @@ async function checkTempleEntry(browser) {
     await checkDownload(browser);
     await checkPassages(browser);
     await checkTempleEntry(browser);
-    for (const mode of ['parallel','fallback','invalid','no-webgl']) await check(browser,mode);
+    for (const mode of ['gated','idle']) await check(browser,mode);
+    await checkGraphicsFallback(browser);
   }
   finally { await browser.close(); }
-  console.log('Streamed launch and audio, real shader progress, first frame, fallback and error recovery passed.');
+  console.log('Streamed launch and audio, real pipeline progress, first frame, idle harbour and error recovery passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

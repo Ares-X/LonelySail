@@ -1,7 +1,6 @@
 // Edited from ElevenLabs Sound Effects for the game. Cue offsets and lengths are in seconds.
 // The hosted and offline editions share these recordings.
 const DETAIL_FOLEY_CUES = {
-  campPines: [0.12000000, 8.44000000, 1],
   campNight: [8.66500000, 8.51000000, 1],
   campDryStepA: [17.28000000, 0.30600000, 1],
   campDryStepB: [17.69100000, 0.38500000, 1],
@@ -11,7 +10,6 @@ const DETAIL_FOLEY_CUES = {
   campIgnite: [19.87700000, 0.51800000, 1],
   campGrillSet: [20.50000000, 0.55800000, 1],
   campGrillTurn: [21.16300000, 0.57200000, 1],
-  campTarpWind: [21.84000000, 4.07500000, 1],
   deckStepDryA: [26.02000000, 0.22700000, 1],
   deckStepDryB: [26.35200000, 0.29200000, 1],
   deckStepDryC: [26.74900000, 0.31700000, 1],
@@ -25,18 +23,9 @@ const DETAIL_FOLEY_CUES = {
   rigEaseB: [30.07700000, 0.32300000, 1],
   moorReleaseA: [30.50500000, 0.73000000, 1],
   moorReleaseB: [31.34000000, 0.73800000, 1],
-  rainSeaLight: [32.18300000, 6.67000000, 1],
-  rainSeaHeavy: [38.95800000, 8.09000000, 1],
-  rainCabin: [47.15300000, 7.37000000, 1],
-  thunderCrackA: [54.62800000, 0.23200000, 1],
-  thunderCrackB: [54.96500000, 0.27600000, 1],
-  thunderCrackC: [55.34600000, 0.29200000, 1],
-  thunderLow: [55.74300000, 6.95600000, 1],
   quayWater: [62.80400000, 6.78300000, 1],
   quayWoodA: [69.69200000, 0.55300000, 1],
   quayWoodB: [70.35000000, 0.93000000, 1],
-  sandWash: [71.38500000, 7.03000000, 1],
-  rockWash: [78.52000000, 7.35000000, 1],
   bottleLift: [85.97500000, 1.46100000, 1],
 };
 

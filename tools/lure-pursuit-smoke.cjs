@@ -110,8 +110,8 @@ async function testCase(browser,options) {
     assert.ok(await page.evaluate(()=>sailQA.Fishing.sideTarget>0 && sailQA.Fishing.liftTarget>0),'抽饵、扬竿和侧牵只用一次触摸');
     await heldTouch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   } else await page.keyboard.press('j');
-  const hit=await page.evaluate(()=>({phase:sailQA.Fishing.phase,visualSeed:sailQA.Fishing.catchFish.visualSeed,pose:sailQA.FishingVisual.fightPose(),wakes:window.followWakes,gl:sailQA.gl.getError()}));
-  assert.equal(hit.phase,'fight');assert.equal(hit.gl,0);assert.equal(hit.visualSeed,seed,'跟饵的鱼保留身上的花纹');
+  const hit=await page.evaluate(()=>({phase:sailQA.Fishing.phase,visualSeed:sailQA.Fishing.catchFish.visualSeed,pose:sailQA.FishingVisual.fightPose(),wakes:window.followWakes}));
+  assert.equal(hit.phase,'fight');assert.equal(hit.visualSeed,seed,'跟饵的鱼保留身上的花纹');
   assert.ok(Math.hypot(...hit.pose.mouth.map((v,i)=>v-bite.mouth[i]))<.03);
   assert.ok(Math.hypot(...hit.pose.p.map((v,i)=>v-bite.p[i]))<.04,'扬竿时同一尾鱼不跳位');
   assert.ok(hit.wakes.every(r=>r.clearance<.035+.09*r.length+.001));

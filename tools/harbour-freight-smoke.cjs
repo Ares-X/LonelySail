@@ -9,6 +9,11 @@ const {pathToFileURL}=require('node:url');
 const {launchBrowser} = require('./browser.cjs');
 const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&seed=9848';
 
+// The game script starts once the GPU device is open, so sailQA appears a moment after load.
+async function ledgerReady(page) {
+  await page.waitForFunction(()=>window.sailQA?.Ledger);
+  await page.evaluate(()=>sailQA.Ledger.ready);
+}
 async function office(page) {
   await page.locator('#port-open').click();
   await page.locator('[data-office=freight]').click();
@@ -41,9 +46,13 @@ async function sail(page,destination) {
         return slam;
       };
       try {
+        const roadstead=sailQA.byId('southern-approach'), pilot=sailQA.byId('passage-start');
         for (let i=0;i<100 && !arrived;i++) {
           sailQA.advanceFrame(intervals[i%intervals.length]);
           arrived=sailQA.harbourAt()?.id===id;
+          // Across the bay the quay can lie to windward. As a skipper would when the pilot
+          // hands back, stand out to the southern roadstead, then mark the quay again.
+          if (!arrived && !sailQA.PassagePilot.target && !roadstead.hidden) { roadstead.click(); pilot.click(); }
         }
       } finally { sailQA.updateBoat=update; }
       if (Math.abs((sailQA.S.simT-clock)-(cargo.elapsed-elapsed))>1e-6)
@@ -59,9 +68,7 @@ async function sail(page,destination) {
 async function pierView(page) {
   return page.evaluate(()=>{
     sailQA.render();
-    const gl=document.querySelector('#c').getContext('webgl2');
-    if (gl.getError()!==gl.NO_ERROR) throw Error('栈桥渲染错误');
-    const canvas=gl.canvas, sample=document.createElement('canvas');
+    const canvas=sailQA.canvas, sample=document.createElement('canvas');
     sample.width=canvas.width; sample.height=canvas.height;
     const ctx=sample.getContext('2d'); ctx.drawImage(canvas,0,0);
     const lamps=[.334,.7].map(x=>{
@@ -97,13 +104,16 @@ async function merchantTrips(page,other,opening) {
   }),'任何完好度下故意增加货损都无法多领银币');
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),opening-terms.cost);
   await page.reload();
-  await page.evaluate(()=>sailQA.Ledger.ready);
+  await ledgerReady(page);
   await office(page);
   await page.getByRole('button',{name:'接续运单'}).click();
   await page.waitForFunction(()=>!!sailQA.Freight.current());
   assert.deepEqual(await page.evaluate(()=>sailQA.Freight.current().terms),terms,'重开后保留锁定的买价与收购价');
   await sail(page,'cape');
-  await office(page);
+  // Arriving with cargo for this quay opens the office on the freight page, marked as business.
+  await page.locator('#port-open').click();
+  assert.deepEqual(await page.locator('[data-office=freight]').evaluate(b=>[b.getAttribute('aria-pressed'),b.hasAttribute('data-due')]),['true',true]);
+  await page.locator('[data-office=freight]').click();
   const first=await page.evaluate(()=>sailQA.Freight.proceeds(sailQA.Freight.current().terms,sailQA.Freight.current().condition));
   await page.getByRole('button',{name:'交货收款'}).click();
   await page.waitForFunction(()=>sailQA.Ledger.state.finance.turn===3);
@@ -160,7 +170,7 @@ async function main() {
       // The second tab watches the pier through a fixed lens from a voyage already
       // at sea. Keep the departure cover's offset composition on the departing tab.
       await tab.goto(tab===other ? url+'&nostart' : url);
-      await tab.evaluate(()=>sailQA.Ledger.ready);
+      await ledgerReady(tab);
     }
     await office(page);
     await loadCargo(page,'glass');
@@ -169,7 +179,9 @@ async function main() {
     await other.evaluate(()=>{
       sailQA.Weather.init(sailQA.OVR.find(p=>p.name==='晴朗'));
       sailQA.Weather.hour=21; sailQA.Weather.hourTgt=null; sailQA.Weather.paused=true; sailQA.warm(.3);
-      Object.assign(sailQA.Cam,{mode:3,dbgPos:[-146,6.1,72],dbgTgt:[-179,4.9,97],dbgFov:39}); sailQA.Cam.update(0);
+      // The lens stands just off the cape berth, across the bay from this tab's boat.
+      const cape=sailQA.HARBOURS.find(port=>port.id==='cape'), x=cape.x-sailQA.DEPARTURE.x, z=cape.z-sailQA.DEPARTURE.z;
+      Object.assign(sailQA.Cam,{mode:3,dbgPos:[x+4,6.1,z-2],dbgTgt:[x-29,4.9,z+23],dbgFov:39}); sailQA.Cam.update(0);
     });
     const darkPier=await pierView(other);
     await office(other);
@@ -214,18 +226,18 @@ async function main() {
     await page.getByRole('button',{name:'交货收款'}).click();
     await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===2);
     await page.reload();
-    await page.evaluate(()=>sailQA.Ledger.ready);
+    await ledgerReady(page);
     const coins=await page.evaluate(()=>sailQA.Ledger.state.coins);
     assert.equal(coins,120+lens.fee+mail.fee);
 
     await office(page);
     await loadCargo(page,'mail');
     await page.reload();
-    await page.evaluate(()=>sailQA.Ledger.ready);
+    await ledgerReady(page);
     await office(page);
     await page.getByRole('button',{name:'接续运单'}).click();
     await page.waitForFunction(()=>!!sailQA.Freight.current());
-    assert.equal(await page.evaluate(()=>sailQA.Freight.payment({...sailQA.Freight.current(),elapsed:181})),20);
+    assert.equal(await page.evaluate(()=>sailQA.Freight.payment({...sailQA.Freight.current(),elapsed:sailQA.Freight.mailMinutes*60+1})),20);
     await page.getByRole('button',{name:'撤单',exact:true}).click();
     await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo===null);
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),coins);

@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {placePoint,places,weatherRiskOverlays,worldDatum} from '../src/world/layout.js';
+import {
+  DEPARTURE,Globe,HARBOURS,SeaRegions,chartedLandmarks,homeBayBerth,homeBayShore,
+  nearSeaBounds,distantSeaBounds,nearSeaWeights,distantSeaWeights,pineLandingWater,templeSite
+} from '../src/world/geography.js';
+
+test('authored place ids are unique and all offsets resolve without a cycle',()=>{
+  const byId=new Map(places.map(place=>[place.id,place]));
+  assert.equal(byId.size,places.length);
+  for (const place of places) {
+    assert.match(place.id,/^[a-z][a-z0-9-]*$/);
+    assert.equal(place.offsetM.length,2,place.id);
+    assert.ok(place.offsetM.every(Number.isFinite),place.id);
+    const seen=new Set([place.id]);
+    for (let next=place.anchorId;next;next=byId.get(next).anchorId) {
+      assert.ok(byId.has(next),`${place.id}: missing ${next}`);
+      assert.ok(!seen.has(next),`${place.id}: cycle at ${next}`);
+      seen.add(next);
+    }
+    const {x,z}=placePoint(place.id);
+    assert.ok(Number.isFinite(x) && Number.isFinite(z),place.id);
+  }
+});
+
+test('published port, landmark and chart-mark coordinates do not move',()=>{
+  const home={x:-275712,z:54016}, cape={x:-277804,z:55202};
+  assert.deepEqual(worldDatum,{...home,width:76800,pole:19200});
+  assert.deepEqual(DEPARTURE,home);
+  assert.deepEqual(HARBOURS.map(({id,x,z})=>[id,{x,z}]),[['home',home],['cape',cape]]);
+  const byId=new Map(chartedLandmarks.map(landmark=>[landmark.id,landmark]));
+  const point=({x,z})=>({x,z});
+  assert.deepEqual(point(byId.get('charted-lighthouse')),{x:-277892,z:55276});
+  assert.deepEqual(point(byId.get('charted-arch')),{x:-277364,z:55648});
+  assert.deepEqual(point(templeSite),{x:-277642,z:57756});
+  assert.deepEqual(homeBayShore,{x:-277424,z:60336});
+  assert.deepEqual(point(homeBayBerth),{x:-277448,z:60330});
+  assert.deepEqual(pineLandingWater,{x:-275107.4,z:53682.6});
+  assert.equal(Globe.dx(38400),-38400);
+  assert.equal(Globe.dx(-38400),-38400);
+  assert.equal(Globe.latitude(54016+9600),.5);
+});
+
+test('moving a chart anchor moves only its dependants, not the world datum',()=>{
+  const lighthouse=places.find(place=>place.id==='charted-lighthouse');
+  const home=places.find(place=>place.id==='home');
+  const before=new Map(places.map(({id})=>[id,placePoint(id)]));
+  const lighthouseOffset=lighthouse.offsetM, homeOffset=home.offsetM;
+  try {
+    lighthouse.offsetM=[lighthouseOffset[0]+13,lighthouseOffset[1]-7];
+    home.offsetM=[homeOffset[0]-9,homeOffset[1]+5];
+    const capeFamily=new Set(['charted-lighthouse','cape','charted-arch','sunken-temple']);
+    for (const {id} of places) {
+      const p=before.get(id);
+      const [dx,dz]=capeFamily.has(id)?[13,-7]:id==='home'||id==='charted-setsail'?[-9,5]:[0,0];
+      assert.deepEqual(placePoint(id),{x:p.x+dx,z:p.z+dz},id);
+    }
+    assert.deepEqual(worldDatum,{x:-275712,z:54016,width:76800,pole:19200});
+    assert.equal(Globe.latitude(54016),0);
+  } finally {
+    lighthouse.offsetM=lighthouseOffset;
+    home.offsetM=homeOffset;
+  }
+});
+
+test('the eight sea ids still feed the original near and distant uniform slots',()=>{
+  assert.deepEqual(SeaRegions.places.map(({id})=>id),
+    ['cloud-mirror','rose-swell','star-tide','flying-fish','lantern-gyre','squall-passage','verdant-atoll','polar-drift']);
+  const {x,z}=placePoint('cloud-mirror');
+  assert.equal(SeaRegions.at(x,z).id,'cloud-mirror');
+  assert.deepEqual(SeaRegions.sample(x,z),new Float32Array([1,0,0,0,0,0,0,0]));
+  assert.deepEqual(SeaRegions.sample(x+Globe.width,z),new Float32Array([1,0,0,0,0,0,0,0]));
+  assert.equal(nearSeaWeights.length,4);
+  assert.equal(distantSeaWeights.length,4);
+  assert.equal(nearSeaWeights.buffer,SeaRegions.weights.buffer);
+  assert.equal(distantSeaWeights.buffer,SeaRegions.weights.buffer);
+  assert.equal(distantSeaWeights.byteOffset,16);
+  assert.equal(nearSeaBounds.length,16);
+  assert.equal(distantSeaBounds.length,16);
+  assert.equal(distantSeaBounds.byteOffset,64);
+});
+
+test('weather risk masks and sea fronts keep their authored seed order',()=>{
+  const seas=places.filter(place=>place.kind==='sea');
+  assert.deepEqual(weatherRiskOverlays.map(({id,level,stormSeed})=>[id,level,stormSeed]),[
+    ['inner-harbour',1,1],['mirror-lee',1,2],['glass-lee',1,3],['abyss',4,4],['ink-channel',3,5]
+  ]);
+  assert.deepEqual(seas.map(({climate:{risk}})=>[risk.level,risk.stormSeed]),
+    [[2,6],[2,7],[2,8],[2,9],[2,10],[3,11],[2,12],[3,13]]);
+});

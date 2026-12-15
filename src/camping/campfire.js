@@ -63,6 +63,33 @@ export class CampfireSimulation {
     this.#embers = lerp(this.#embers, level.embers * fuelResponse, approach);
   }
 
+  // Rest advances only the fire. Rebase the two transient effects onto the
+  // unchanged voyage clock so smoke and fresh wood don't replay at dawn.
+  rest(seconds, elapsed) {
+    this.advance(seconds, elapsed + seconds);
+    if (this.#feedTime !== null) this.#feedTime -= seconds;
+    if (this.#extinguishedAt !== null) this.#extinguishedAt -= seconds;
+  }
+
+  checkpoint() {
+    return {state:this.#state, fuel:this.#fuel, addedLogs:this.#addedLogs, feedId:this.#feedId,
+      flame:this.#flame, heat:this.#heat, embers:this.#embers,
+      feedTime:this.#feedTime, extinguishedAt:this.#extinguishedAt};
+  }
+
+  static restore(saved, elapsed) {
+    if (!saved || typeof saved.state !== 'string' || !Object.hasOwn(CAMPFIRE_LEVELS, saved.state) ||
+        ![saved.fuel,saved.flame,saved.heat,saved.embers].every(v=>Number.isFinite(v) && v>=0 && v<=1) ||
+        !Number.isInteger(saved.addedLogs) || saved.addedLogs<0 || saved.addedLogs>CAMPFIRE_LOG_SLOTS ||
+        !Number.isSafeInteger(saved.feedId) || saved.feedId<saved.addedLogs ||
+        ![saved.feedTime,saved.extinguishedAt].every(t=>t===null || (Number.isFinite(t) && t<=elapsed))) return null;
+    const fire=new CampfireSimulation(saved.state);
+    fire.#fuel=saved.fuel; fire.#addedLogs=saved.addedLogs; fire.#feedId=saved.feedId;
+    fire.#flame=saved.flame; fire.#heat=saved.heat; fire.#embers=saved.embers;
+    fire.#feedTime=saved.feedTime; fire.#extinguishedAt=saved.extinguishedAt;
+    return fire;
+  }
+
   setState(state, elapsed, immediate = false) {
     if (typeof state !== 'string' || !Object.hasOwn(CAMPFIRE_LEVELS, state)) return false;
     checkCampfireTime(elapsed);

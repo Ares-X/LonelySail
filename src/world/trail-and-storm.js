@@ -4,7 +4,7 @@ import { TAU, clamp, mulberry32, smooth } from '../core/math.js';
 import { LIGHTNING_BRANCH_SEGMENTS, LIGHTNING_SEGMENTS, LIGHTNING_TRUNK_SEGMENTS } from '../shaders/sky.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
-import { HULL, fleetHalfBeam } from '../vessels/hull-geometry.js';
+import { hullData } from '../vessels/hull-data.js';
 import { hullWaterlineAt } from '../vessels/geometry.js';
 import { OVR, Weather } from './weather.js';
 import { RT } from '../render/targets.js';
@@ -13,13 +13,37 @@ import { voyageRandom } from '../core/voyage-seed.js';
 import { Snd } from '../voyage/aboard.js';
 
 // Times and relative strengths of the return strokes, shared by the flash and the sound.
-function lightningStrokes(kind) {
-  if (kind === 'double') return [[0, .84], [.40+.33*voyageRandom(), 1]];
-  if (kind === 'peel') return [[0, .88], [.23+.10*voyageRandom(), .56], [.61+.23*voyageRandom(), 1]];
+function lightningStrokes(kind, random = voyageRandom) {
+  if (kind === 'double') return [[0, .84], [.40+.33*random(), 1]];
+  if (kind === 'peel') return [[0, .88], [.23+.10*random(), .56], [.61+.23*random(), 1]];
   return [[0, 1]];
 }
 
 /* ---------- small systems ---------- */
+// Match the f32 positions and packed stern offsets used by closestEmission.
+const f32=Math.fround;
+function trailSegmentSides(a,b,hullOffset) {
+  const ax=f32(a.x), az=f32(a.z), bx=f32(b.x), bz=f32(b.z);
+  const usable=(x0,z0,x1,z1)=>{
+    const dx=f32(x1-x0), dz=f32(z1-z0);
+    return f32(f32(dx*dx)+f32(dz*dz))>=f32(.000064);
+  };
+  if (f32(hullOffset)<=f32(.01)) return Number(usable(ax,az,bx,bz));
+  const scale=f32(f32(1.5*f32(hullOffset))/127);
+  const offset=(flow,shift)=>f32((((flow>>>shift)&255)-128)*scale);
+  const apx=offset(a.flow,0), apz=offset(a.flow,8), bpx=offset(b.flow,0), bpz=offset(b.flow,8);
+  const port=usable(f32(ax+apx),f32(az+apz),f32(bx+bpx),f32(bz+bpz));
+  const star=usable(f32(ax-apx),f32(az-apz),f32(bx-bpx),f32(bz-bpz));
+  return Number(port) | (Number(star)<<1);
+}
+
+function canFoldWakeHead(head,knot,older,t,hullOffset) {
+  const continuous=(a,b)=>f32(f32(t-b.t)-f32(t-a.t))<=f32(1.1);
+  if (!continuous(head,knot) || trailSegmentSides(head,knot,hullOffset)) return false;
+  return !older || continuous(head,older) &&
+    trailSegmentSides(head,older,hullOffset)===trailSegmentSides(knot,older,hullOffset);
+}
+
 const Trail = {
   sternHead: new Float32Array(2),
   pts: [], head: null, u: new Float32Array(160), flow: new Uint32Array(40), bounds: new Float32Array(4), n: 0,
@@ -36,8 +60,8 @@ const Trail = {
     if (this.head && t - this.head.t >= 18) this.head = null;
     this.sternHead.fill(0);
     if (Boat.waterborne && Boat.u>.16 && forward>.12) {
-      const span = ship.hullOffset || .47*fleetHalfBeam(ship,z);
-      const keel = HULL.keel(z*7/ship.length)*ship.depth;
+      const span = ship.hullOffset || .47*hullData(ship).halfBeam(z);
+      const keel = hullData(ship).keel(z);
       // Intersect each transom's tilted section with its own patch of water.
       // Heel and a crossing wave can leave one canoe lightly loaded or airborne.
       const sternContact = (side, index) => {
@@ -71,15 +95,26 @@ const Trail = {
       }
     }
     // Freeze the last emission when hove to. Old waves keep travelling by age.
-    this.n = this.head ? this.pts.length+1 : 0;
-    if (!this.n) return;
-    // Include the bow crest where it passes outside the quarters of a long hull.
+    if (!this.head) { this.n=0; return; }
+    // A freshly recorded knot already is the live stern, including while stopped.
+    // Sending both copies would start the GPU track with a zero-length segment.
+    const [latest,older]=this.pts;
+    const headCount=latest?.t===this.head.t ? 0 : 1;
+    // Refs #633. An invalid first segment can suppress the wake for a frame on iOS.
+    // Keep the live stern for this upload and retain the knot for the next update.
+    const fold=headCount===1 && latest!==undefined && canFoldWakeHead(this.head,latest,older,t,ship.hullOffset);
+    const pointCount=this.pts.length+headCount;
+    this.n=pointCount-Number(fold);
+    // Include the bow crest outside the quarters and keep folded knots in the culling bounds.
     const margin=ship.hullOffset+Math.max(ship.beam+4,.48*ship.length+.38*ship.beam+2);
     this.bounds.set([Infinity,Infinity,-Infinity,-Infinity]);
-    for (let i=0; i<this.n; i++) {
-      const p=i===0?this.head:this.pts[i-1], o=4*i, age=t-p.t;
-      this.u[o]=p.x; this.u[o+1]=p.z; this.u[o+2]=age; this.u[o+3]=p.s;
-      this.flow[i]=p.flow;
+    for (let i=0, slot=0; i<pointCount; i++) {
+      const p=i<headCount?this.head:this.pts[i-headCount], age=t-p.t;
+      if (!fold || i!==1) {
+        const o=4*slot;
+        this.u[o]=p.x; this.u[o+1]=p.z; this.u[o+2]=age; this.u[o+3]=p.s;
+        this.flow[slot++]=p.flow;
+      }
       const pad=margin+.45*p.s*age;
       this.bounds[0]=Math.min(this.bounds[0],p.x-pad); this.bounds[1]=Math.min(this.bounds[1],p.z-pad);
       this.bounds[2]=Math.max(this.bounds[2],p.x+pad); this.bounds[3]=Math.max(this.bounds[3],p.z+pad);
@@ -148,9 +183,11 @@ const Storm = {
     return {x:Waves.originX+Cam.pos[0], y:Cam.pos[1], z:Waves.originZ+Cam.pos[2]};
   },
   playThunder(strike, wait) {
-    const eye=this.listener();
-    const pan=Snd.directionPan(Globe.dx(strike.x-eye.x),strike.z-eye.z);
-    Snd.thunder(strike.delay,strike.level,pan,wait,strike.kind,strike.strokes);
+    const direction=()=>{
+      const eye=this.listener();
+      return Snd.directionPan(Globe.dx(strike.x-eye.x),strike.z-eye.z);
+    };
+    Snd.thunder(strike.delay,strike.level,direction,wait,strike.kind,strike.strokes);
   },
   resumeThunder() {
     const strike=this.pending;

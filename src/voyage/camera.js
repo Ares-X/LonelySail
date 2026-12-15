@@ -13,6 +13,7 @@ import { UI, TempleView, FogVoyage, Cabin, CampShore, MailRelay, OffshoreMail, V
 
 /* ---------- camera ---------- */
 const Cam = {
+  shoreTime:null,
   encounter: fromRlyeh, mode: 0, yawOff: 0.45, yawRest: 0.45, pitch: 0.1, dist: 16, idle: 10, pos: [0, 4, -15], tgt: [0, 2, 0], dir: [0, 0, 1], up: [0, 1, 0], fov: 52 * Math.PI / 180, ty: 0, cin: 0, first: true,
   helmFollow: 0, glanceUntil:0, lensScale:1,
   glanceAtCompanion(subject='fog') {
@@ -196,12 +197,12 @@ const Cam = {
     } else {
       const m = Boat.model;
       const yaw = Boat.heading + this.yawOff, p = this.pitch - 0.12;
-      let eye=deck ? DeckWalk.eye(helmDt) : this.deckEye || vessel.eye;
-      this.atCrewEye=!!vessel.neck && !this.deckEye && (!deck || DeckWalk.station==='helm');
+      let eye=deck ? DeckWalk.eye(helmDt) : this.deckEye || vessel.attach.eye.at;
+      this.atCrewEye=!!vessel.attach['crew.neck'] && !this.deckEye && (!deck || DeckWalk.station==='helm');
       if(this.atCrewEye) {
         // Turn about the nape. When glancing down the eyes move forward over
         // the collar, rather than pivoting in place inside the coat.
-        const joint=vessel.neck, height=eye[1]-joint[1];
+        const joint=vessel.attach['crew.neck'].at, height=eye[1]-joint[1];
         const reach=Math.hypot(eye[0]-joint[0],eye[2]-joint[2]);
         const bend=clamp(-.58*p,-.49,.75), c=Math.cos(bend), s=Math.sin(bend);
         const offset=reach*c+height*s;

@@ -1,0 +1,106 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const {test} = require('node:test');
+
+test('sloop exposes 8 independent addressable parts with stable mount IDs, bounds, orientation, and material channels', async () => {
+  const {buildSloopGeometry, sloopSpecification} = await import('../src/vessels/sloop-geometry.js');
+  const {SLOOP_PART_IDS, buildPartPlaceholderGeometry, measurePartGeometry} = await import('../src/vessels/part-contract.js');
+
+  const {vesselMaterial} = await import('../src/vessels/materials.js');
+  const built = buildSloopGeometry(sloopSpecification);
+  assert.ok(built.partContract, 'sloop must publish partContract');
+  assert.deepEqual(Object.keys(built.partContract), [...SLOOP_PART_IDS]);
+  assert.deepEqual(SLOOP_PART_IDS, ['hull', 'deck', 'cabin', 'carvingWear', 'rudderTiller', 'mastSpars', 'hatch', 'lanternCover']);
+  assert.deepEqual(Object.values(built.partContract).map(p => p.label),
+    ['船壳', '甲板', '船舱', '雕刻与磨损', '舵与舵柄', '桅杆与帆桁', '舱口', '灯罩']);
+
+  const mountIds = new Set();
+  const channels = new Set();
+  for (const id of SLOOP_PART_IDS) {
+    const spec = built.partContract[id];
+    assert.equal(spec.id, id);
+    assert.equal(spec.shipId, 'sloop');
+    assert.equal(spec.mountId, `sloop.${id}`);
+    const mount = built.attach[spec.mountId];
+    assert.deepEqual(mount.at, spec.pivot);
+    assert.ok([...built.staticParts, ...built.helmParts].includes(mount));
+    assert.equal(spec.triangles, (mount.mesh.p.length + (mount.mesh.spars?.p.length || 0)) / 9);
+    assert.ok(!mountIds.has(spec.mountId), `duplicate mountId ${spec.mountId}`);
+    mountIds.add(spec.mountId);
+    assert.ok(!channels.has(spec.materialChannel), `duplicate materialChannel ${spec.materialChannel}`);
+    channels.add(spec.materialChannel);
+    assert.deepEqual(spec.orientation.forward, [0, 0, 1]);
+    assert.deepEqual(spec.orientation.up, [0, 1, 0]);
+    assert.ok(spec.triangles > 0, `${id} must contain triangles`);
+    assert.match(spec.hash, /^[0-9a-f]{8}$/);
+    assert.equal(spec.size.length, 3);
+    assert.ok(spec.size.some(v => v > 0.05), `${id} must have non-degenerate dimensions`);
+  }
+
+  // Replacing one part with a placeholder produces a different hash and valid geometry without touching the other 7.
+  const baseHashes = Object.fromEntries(SLOOP_PART_IDS.map(id => [id, built.partContract[id].hash]));
+  for (const id of SLOOP_PART_IDS) {
+    const placeholder = buildPartPlaceholderGeometry(built.partContract[id]);
+    const metrics = measurePartGeometry(placeholder);
+    assert.ok(metrics.triangles > 0, `placeholder for ${id} must have triangles`);
+    assert.notEqual(metrics.hash, baseHashes[id], `placeholder hash for ${id} should differ from original`);
+    for (const other of SLOOP_PART_IDS) {
+      if (other !== id) assert.equal(built.partContract[other].hash, baseHashes[other]);
+    }
+  }
+
+  // Sail plan & rudder pivot remain driven by the procedural sailing contract.
+  assert.equal(built.sails.length, 1);
+  assert.ok(built.sails[0].plan.area > 1, 'sloop sail plan area must remain intact');
+  assert.equal(built.helmParts.length, 1);
+  assert.equal(built.helmParts[0].axis, 'rudder');
+  assert.equal(built.helmParts[0].gain, -1);
+
+  assert.equal(built.helmParts[0], built.attach['sloop.rudderTiller']);
+  const {mesh, hand} = built.helmParts[0];
+  assert.ok(hand.m.length > 0 && hand.m.every(m => m === vesselMaterial.skin));
+  assert.ok(!mesh.m.includes(vesselMaterial.skin));
+  const mast = built.attach['sloop.mastSpars'];
+  assert.equal(built.sails[0].mast, mast);
+  assert.equal(built.sails[0].z, mast.at[2]);
+  assert.ok(mast.mesh.spars.p.length > 0);
+  assert.ok(mast.mesh.spars.m.every(material => material !== 1));
+  assert.ok(built.staticParts.includes(built.attach['fishing.tackle']));
+  assert.ok(built.attach['fishing.tackle'].mesh.p.length > 0);
+  assert.equal(built.attach['sloop.tackle'], undefined);
+  assert.equal(built.attach['sloop.sail'], undefined);
+});
+
+test('other fleet hulls are unaffected by the sloop staticParts split', async () => {
+  const {buildJunkGeometry} = await import('../src/vessels/junk-geometry.js');
+  const junk = buildJunkGeometry();
+  assert.equal(junk.staticParts, undefined);
+  assert.ok(junk.hull.p.length > 0);
+});
+
+test('batched sloop ranges preserve all vertex attributes and the moving hand and spars', async () => {
+  const {buildSloopGeometry, batchSloopGeometry} = await import('../src/vessels/sloop-geometry.js');
+  const raw = buildSloopGeometry();
+  const packed = batchSloopGeometry(buildSloopGeometry());
+  const check = (mesh, range, original) => {
+    assert.equal(range.count, original.count);
+    for (const key of ['p','n','c','m']) {
+      const step = key === 'm' ? 1 : 3;
+      assert.deepEqual(mesh[key].slice(range.first * step, (range.first + range.count) * step), original[key]);
+    }
+  };
+  let first = raw.hull.count;
+  for (const [i, part] of packed.staticParts.entries()) {
+    assert.equal(part.range.first, first);
+    check(packed.hull, part.range, raw.staticParts[i].mesh);
+    first += part.range.count;
+  }
+  assert.equal(first, packed.hull.count);
+  const helm = packed.helmParts[0], sail = packed.sails[0];
+  check(helm.mesh, helm.range, raw.helmParts[0].mesh);
+  check(helm.mesh, helm.hand, raw.helmParts[0].hand);
+  check(sail.mesh, sail.mast.range.spars, raw.sails[0].mast.mesh.spars);
+  const cap = packed.attach['sloop.lanternCover'].range;
+  assert.deepEqual(packed.lanternCover, [[cap.first, cap.first + cap.count]]);
+});

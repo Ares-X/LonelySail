@@ -1,4 +1,7 @@
-import { UI } from '../voyage/aboard.js';
+/* global STORY_CONTENT */
+import { Story } from 'inkjs';
+import { fishingSpecies } from '../fishing/species.js';
+import { UI, ShoreSalvage } from '../voyage/aboard.js';
 import { distanceText } from '../navigation/chart.js';
 import { Naturalist } from './naturalist.js';
 import { VoyageLog } from './voyage-log.js';
@@ -7,14 +10,105 @@ import { PortOffice } from '../harbour/port-office.js';
 
 const VoyageJournal = {
   search:'', selected:null, photo:null, drafts:new Map(), postcardDraft:null,
+  daily:false, day:null,
+  note(key,label,saved,find) {
+    const note=document.createElement('textarea');
+    note.id='voyage-note-'+key; note.rows=3; note.maxLength=VoyageLog.noteLimit;
+    note.value=this.drafts.get(key) ?? saved; note.placeholder='留一句话';
+    note.oninput=()=>this.drafts.set(key,note.value);
+    note.setAttribute('aria-label','为'+label+'写笔记');
+    const save=document.createElement('button');
+    save.type='button'; save.className='nature-action'; save.textContent='保存笔记';
+    save.onclick=async()=>{
+      save.disabled=true;
+      const text=note.value;
+      try {
+        await Ledger.change(draft=>{
+          const row=find(draft.logbook);
+          if (!row) throw Error('这次航程已滚出日志。');
+          row.note=text.trim();
+        });
+        if (this.drafts.get(key)===text) this.drafts.delete(key);
+        PortOffice.status.textContent='笔记已保存。';
+      } catch (err) { PortOffice.status.textContent=err.message; }
+      finally {save.disabled=false;}
+    };
+    return [note,save];
+  },
+  renderDays(root) {
+    const pages=Ledger.state.logbook.days || [];
+    if (!pages.length) {
+      const empty=document.createElement('p');
+      empty.textContent='船钟过了午夜，这一日的见闻便记在这里。';
+      root.append(empty);
+      return;
+    }
+    const history=document.createElement('div');
+    history.className='voyage-log-history';
+    root.append(history);
+    const ink=new Story(STORY_CONTENT.daily);
+    const read=(name,...args)=>ink.EvaluateFunction(name,args,true).output.trim();
+    const names=(ids,name)=>ids.map(name).filter(Boolean).join('、');
+    const selected=this.day ?? pages.length-1;
+    for (let end=pages.length-1;end>=0;) {
+      let start=end;
+      while (start>0 && !pages[start].sailed && !pages[start-1].sailed) start--;
+      const details=document.createElement('details'), summary=document.createElement('summary');
+      details.name='daily-log';
+      const page=pages[end], place=page.route.at(-1);
+      const stayedHere=!page.sailed && pages.slice(start,end+1).every(day=>day.route.every(stop=>stop===place));
+      summary.textContent=(start===end?'第'+(end+1)+'日':'第'+(start+1)+'至'+(end+1)+'日')+' · '+
+        (page.sailed ? (page.route.length===1 ? place : page.route[0]+' — '+place) : read('stayed',stayedHere ? place : ''));
+      details.append(summary);
+      const first=start, last=end;
+      const show=index=>{
+        const day=pages[index], route=day.route;
+        details.replaceChildren(summary);
+        if (first!==last) {
+          const pick=document.createElement('select');
+          pick.id='journal-day';
+          pick.setAttribute('aria-label','选择写笔记的日子');
+          for (let i=first;i<=last;i++) pick.add(new Option('第'+(i+1)+'日'+(pages[i].note?' · 有笔记':''),i,false,i===index));
+          pick.onchange=()=>{this.day=Number(pick.value); show(this.day);};
+          details.append(pick);
+        }
+        const text=document.createElement('p');
+        const travel=day.sailed ? read('sailed',route[0],route.slice(1,-1).join('、'),route.at(-1),
+          day.courses.join('、'),distanceText(day.distance,2),day.weather.join('、')) : '';
+        text.textContent=travel+read('encounters',
+          names(day.fish,id=>fishingSpecies.find(f=>f.id===id)?.name),
+          names(day.salvage,id=>ShoreSalvage.finds.find(f=>f.kind===id)?.name),
+          names(day.people,id=>STORY_CONTENT.people[id]?.name),
+          names(day.facts,id=>STORY_CONTENT.facts[id]));
+        if (text.textContent) details.append(text);
+        details.append(...this.note('day-'+(index+1),'第'+(index+1)+'日',day.note,book=>book.days[index]));
+      };
+      summary.onclick=()=>{
+        if (!details.open) {this.day=last; show(last);}
+      };
+      details.ontoggle=()=>{if (!details.open) details.replaceChildren(summary);};
+      history.append(details);
+      if (selected>=first && selected<=last) { details.open=true; show(selected); }
+      end=start-1;
+    }
+  },
   render(root) {
     const title=document.createElement('h3');
-    title.textContent='航海日志';
+    title.textContent=this.daily?'旧日志 · 后半本':'航海日志';
+    const switchBook=document.createElement('button');
+    switchBook.type='button'; switchBook.className='nature-action';
+    switchBook.textContent=this.daily?'航程记录':'旧日志 · 后半本';
+    switchBook.onclick=()=>{this.daily=!this.daily; this.day=null; this.render(root);};
     const album=document.createElement('button');
     album.type='button'; album.className='nature-action';
     album.textContent='航海图册'; album.onclick=()=>PortOffice.visit('journal');
     const head=document.createElement('div');
-    head.className='nature-head'; head.append(title,album);
+    head.className='nature-head'; head.append(title,switchBook,album);
+    if (this.daily) {
+      root.replaceChildren(head);
+      this.renderDays(root);
+      return;
+    }
     const search=document.createElement('input');
     search.id='voyage-log-search'; search.type='search'; search.placeholder='查找船名、海域或笔记';
     search.setAttribute('aria-label','查找航海日志'); search.value=this.search;
@@ -48,28 +142,8 @@ const VoyageJournal = {
             description:e.water+' · '+VoyageLog.coordinates(e.x,e.z)});
           item.append(stamp,label,map); timeline.append(item);
         }
-        const note=document.createElement('textarea');
-        note.id='voyage-note-'+v.id; note.rows=3; note.maxLength=VoyageLog.noteLimit;
-        note.value=this.drafts.get(v.id) ?? v.note; note.placeholder='为这次航程留一句话';
-        note.oninput=()=>this.drafts.set(v.id,note.value);
-        note.setAttribute('aria-label','为'+time+'的航程写笔记');
-        const save=document.createElement('button');
-        save.type='button'; save.className='nature-action'; save.textContent='保存笔记';
-        save.onclick=async()=>{
-          save.disabled=true;
-          const text=note.value;
-          try {
-            await Ledger.change(draft=>{
-              const row=draft.logbook.voyages.find(x=>x.id===v.id);
-              if (!row) throw Error('这次航程已滚出日志。');
-              row.note=text.trim();
-            });
-            if (this.drafts.get(v.id)===text) this.drafts.delete(v.id);
-            PortOffice.status.textContent='笔记已保存。';
-          } catch (err) { PortOffice.status.textContent=err.message; }
-          finally {save.disabled=false;}
-        };
-        details.append(summary,timeline,note,save); history.append(details);
+        details.append(summary,timeline,...this.note(v.id,time+'的航程',v.note,book=>book.voyages.find(x=>x.id===v.id)));
+        history.append(details);
       }
       if (!match.length) {
         const empty=document.createElement('p');

@@ -1,0 +1,13 @@
+#shore-visit.in-hut { background:#090f14; cursor:auto }
+#shore-visit:is(.in-hut,.at-dawn)>:is(header,nav) { display:none }
+#shore-visit #amos-hut {
+  position:absolute; inset:0; width:100%; height:100%; object-fit:contain;
+  image-rendering:pixelated; transition:opacity .5s;
+}
+#shore-visit #amos-hut.dream { opacity:0 }
+#shore-visit #hut-skip { position:absolute; right:var(--hud-right); top:var(--hud-top) }
+#shore-visit #story-dialogue button { white-space:normal }
+#shore-visit #story-next { color:#0b1f26; background:var(--hud-brass) }
+@media (max-aspect-ratio:1/1) {
+  #shore-visit #amos-hut { height:70%; object-position:center 70% }
+}

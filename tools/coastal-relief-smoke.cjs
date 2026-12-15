@@ -1,4 +1,4 @@
-// Compare the WebGL height sampler used by the mainland mesh with the keel's
+// Compare the WebGPU height sampler used by the mainland mesh with the keel's
 // soundings. Include the waterline, both sides of an LOD blend and cache eviction.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
@@ -6,40 +6,44 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {launchBrowser} = require('./browser.cjs');
+const {webgpuArgs} = require('./webgpu/run.cjs');
+const {installReadback} = require('./qa-readback.cjs');
 
 async function probe() {
-  const {Islands} = sailQA;
+  const {Islands} = sailQA, ROW = 2048;
   Islands.prepareChart();
   const sites = [Islands.landmarks.find(i=>i.kind==='lighthouse'),
     ...['-87,18','-89,19','-92,13'].map(id=>Islands.allSites.find(i=>i.id===id)),
     ...['north-reach','west-fells'].map(id=>Islands.worldLand.find(i=>i.landGroup===id))];
-  // Evaluate the triangle that the GPU rasterizes at a sounding position,
-  // including interpolation between its three displaced vertices.
-  const vs = sailQA.compile(sailQA.gl.VERTEX_SHADER,sailQA.PREC+sailQA.GLSL_ISLAND_RELIEF+`
-    layout(location=0) in vec2 pos; uniform vec2 uLattice; out float h;
-    void main(){
-      vec2 cell=(pos/uLattice.x+.5)*uLattice.y, f=fract(cell);
-      vec2 corner=(floor(cell)/uLattice.y-.5)*uLattice.x;
-      float stepM=uLattice.x/uLattice.y;
-      vec4 corners=vec4(islandReliefHeight(corner),islandReliefHeight(corner+vec2(stepM,0.)),
-        islandReliefHeight(corner+vec2(0.,stepM)),islandReliefHeight(corner+stepM));
-      bool diagonal=mod(dot(floor(cell),vec2(1.)),2.)<.5;
-      float d=diagonal?min(f.x,f.y):max(0.,f.x+f.y-1.);
-      h=dot(corners,vec4(1.-f.x-f.y+d,f.x-d,f.y-d,d));gl_Position=vec4(0.);
-    }`,'relief probe');
-  const fs = sailQA.compile(sailQA.gl.FRAGMENT_SHADER,sailQA.PREC+'out vec4 o;void main(){o=vec4(0.);}','probe output');
-  const program=sailQA.gl.createProgram();
-  sailQA.gl.attachShader(program,vs); sailQA.gl.attachShader(program,fs);
-  sailQA.gl.transformFeedbackVaryings(program,['h'],sailQA.gl.INTERLEAVED_ATTRIBS); sailQA.gl.linkProgram(program);
-  if(!sailQA.gl.getProgramParameter(program,sailQA.gl.LINK_STATUS))throw Error(sailQA.gl.getProgramInfoLog(program));
-  const P={p:program,u:{}};
-  for(const name of ['uIslandReliefMap','uLastReliefMap','uReliefBlend','uReliefSurvey','uLattice'])
-    P.u[name]=sailQA.gl.getUniformLocation(program,name);
-  sailQA.gl.useProgram(program);
-  // This probe has its own program, so mirror the live startup sampler units.
-  sailQA.gl.uniform1i(P.u.uIslandReliefMap,14);
-  sailQA.gl.uniform1i(P.u.uLastReliefMap,15);
-  const results=[];
+  // The island vertex stage's own height sampler (the translated islandReliefHeight, which reads both survey tiles and
+  // blends them) and nothing else of it: its entry point is replaced by one that evaluates the triangle the GPU rasterizes
+  // at a sounding position, including interpolation between its three displaced vertices, and writes the result to the
+  // pixel numbered by the vertex index. WebGPU has no transform feedback; a point per sounding takes its place.
+  // The shipped module is minified, so the sampler is found by what it reads: the function that blends the two survey tiles.
+  const source = sailQA.PR.isl.wgsl.vert;
+  const sampler = /fn (\w+)\(/.exec(source.slice(source.lastIndexOf('fn ', source.indexOf('textureSampleLevel(uLastReliefMap_image'))))[1];
+  const probeVert = source.replace(/@vertex\s*fn main\(/, '@vertex fn island(')
+    .replace(/(uSurveyArrival: f32,\n)\}/, '$1    uLattice: vec2<f32>,\n}') + `
+struct ProbeVertex { @builtin(position) position: vec4<f32>, @location(0) h: f32 }
+fn height(p: vec2<f32>) -> f32 { var at = p; return ${sampler}(&at); }
+@vertex fn main(@location(0) pos: vec2<f32>, @builtin(vertex_index) index: u32) -> ProbeVertex {
+  let lattice = unnamed.uLattice;
+  let cell = (pos / lattice.x + vec2<f32>(0.5)) * lattice.y;
+  let f = fract(cell);
+  let corner = (floor(cell) / lattice.y - vec2<f32>(0.5)) * lattice.x;
+  let stepM = lattice.x / lattice.y;
+  let corners = vec4<f32>(height(corner), height(corner + vec2<f32>(stepM, 0.0)), height(corner + vec2<f32>(0.0, stepM)), height(corner + vec2<f32>(stepM)));
+  let parity = floor(cell).x + floor(cell).y;
+  let diagonal = parity - 2.0 * floor(parity / 2.0) < 0.5;
+  let d = select(max(0.0, f.x + f.y - 1.0), min(f.x, f.y), diagonal);
+  let column = f32(index % ${ROW}u);
+  let row = f32(index / ${ROW}u);
+  return ProbeVertex(vec4<f32>((column + 0.5) / ${ROW}.0 * 2.0 - 1.0, 1.0 - (row + 0.5) * 2.0 / ROWS, 0.0, 1.0),
+    dot(corners, vec4<f32>(1.0 - f.x - f.y + d, f.x - d, f.y - d, d)));
+}`;
+  const frag = '@fragment fn main(@location(0) h: f32) -> @location(0) vec4<f32> { return vec4<f32>(h, 0.0, 0.0, 1.0); }';
+  const results = [];
+  sailQA.device.pushErrorScope('validation');
   for(const I of sites){
     const points=[], soundings=[];
     for(let i=0;i<4096;i++){
@@ -60,16 +64,20 @@ async function probe() {
         if(Math.max(Math.abs(x),Math.abs(z))<=1.68*I.R){points.push(x,z);soundings.push(sailQA.islHeightJ(I,x,z));}
       }
     }
-    const positions=sailQA.makeVAO([{loc:0,size:2,data:new Float32Array(points)}]);
-    const buffer=sailQA.gl.createBuffer(), values=new Float32Array(soundings.length);
-    sailQA.gl.bindVertexArray(positions.vao);sailQA.gl.bindBuffer(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,buffer);
-    sailQA.gl.bufferData(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,values.byteLength,sailQA.gl.STREAM_READ);
-    sailQA.gl.bindBufferBase(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,0,buffer);
-    function sample(){
-      sailQA.gl.enable(sailQA.gl.RASTERIZER_DISCARD);sailQA.gl.beginTransformFeedback(sailQA.gl.POINTS);
-      sailQA.gl.drawArrays(sailQA.gl.POINTS,0,values.length);sailQA.gl.endTransformFeedback();
-      sailQA.gl.disable(sailQA.gl.RASTERIZER_DISCARD);sailQA.gl.getBufferSubData(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,0,values);
-      return values.slice();
+    const count=soundings.length, rows=Math.ceil(count/ROW);
+    const P=sailQA.program({vert:probeVert.replace('ROWS',rows+'.0'),frag},'relief probe');
+    const mesh={...sailQA.makeMesh([{loc:0,size:2,data:new Float32Array(points)}]),topology:'point-list'};
+    const output=sailQA.makeTexture({label:'relief probe',size:[ROW,rows],format:'rgba32float',target:true});
+    const target=sailQA.makeTarget({color:[output]});
+    async function sample(){
+      sailQA.withCommands(()=>{
+        sailQA.beginPass(target,{clear:[0,0,0,0],label:'relief probe'});
+        sailQA.draw(P,mesh,sailQA.State.overlay,0,count);
+        sailQA.endPass();
+      });
+      const texels=await readTexture(output,0,0,ROW,rows), values=new Float32Array(count);
+      for(let i=0;i<count;i++)values[i]=texels[4*i];
+      return values;
     }
     // Begin from the horizon survey even if the launch view previously visited this coast.
     sailQA.releaseDistantSurveys(I.x+sailQA.Globe.width*.43,I.z+32000,100);
@@ -80,17 +88,17 @@ async function probe() {
     while(sailQA.pendingCoastalTiles.size)await new Promise(r=>setTimeout(r,10));
     sailQA.bindCoastalSurvey(P,I,2);
     const survey=sailQA.coastalSurvey(I);sailQA.setU(P,'uLattice',[survey.span,survey.cells]);
-    const coarse=sample();
+    const coarse=await sample();
     sailQA.bindCoastalSurvey(P,I,0);
     while(sailQA.pendingCoastalTiles.size)await new Promise(r=>setTimeout(r,10));
     sailQA.bindCoastalSurvey(P,I,0);
     const state=sailQA.coastalSurvey(I);
     sailQA.setU(P,'uReliefBlend',[state.previous.uv,0]);
-    const start=sample();
+    const start=await sample();
     sailQA.setU(P,'uReliefBlend',[state.previous.uv,.5]);
-    const half=sample();
+    const half=await sample();
     sailQA.setU(P,'uReliefBlend',[state.previous.uv,1]);
-    const fine=sample();
+    const fine=await sample();
     let maxDepthError=0,crossings=0,maxBlendError=0,submerged=0;
     for(let i=0;i<fine.length;i++){
       const h=soundings[i];if(h<0)submerged++;
@@ -100,29 +108,30 @@ async function probe() {
       if(Math.abs(h)>.1 && h*fine[i]<0)crossings++;
       maxBlendError=Math.max(maxBlendError,Math.abs(coarse[i]-start[i]),Math.abs((coarse[i]+fine[i])*.5-half[i]));
     }
-    const texture=state.active.texture;
     sailQA.releaseDistantSurveys(I.x+sailQA.Globe.width*.43,I.z+32000,100);
-    const released=!sailQA.gl.isTexture(texture) && !sailQA.coastalSurveys.has(I.s) && !sailQA.pendingCoastalTiles.size;
-    results.push({id:I.id,n:values.length,submerged,maxDepthError,crossings,maxBlendError,released,glError:sailQA.gl.getError()});
-    sailQA.gl.bindBufferBase(sailQA.gl.TRANSFORM_FEEDBACK_BUFFER,0,null);sailQA.gl.deleteBuffer(buffer);
-    sailQA.gl.deleteVertexArray(positions.vao);sailQA.gl.deleteBuffer(positions.bufs[0]);
+    // The survey textures have no explicit lifetime on WebGPU: they go with the last reference, which the release drops.
+    const released=!sailQA.coastalSurveys.has(I.s) && !sailQA.pendingCoastalTiles.size;
+    results.push({id:I.id,n:fine.length,submerged,maxDepthError,crossings,maxBlendError,released});
+    output.texture.destroy();
   }
-  sailQA.gl.deleteProgram(program);sailQA.gl.deleteShader(vs);sailQA.gl.deleteShader(fs);
-  return results;
+  const error=await sailQA.device.popErrorScope();
+  return {results,error:error?.message ?? null};
 }
 (async()=>{
   const file=process.argv[2]||qaGamePath();
-  const browser=await launchBrowser();
+  const browser=await launchBrowser({args:webgpuArgs()});
   try{
     const p=await browser.newPage();
+    await installReadback(p);
     await p.goto(pathToFileURL(path.resolve(file)).href+'?test&scene=01');
     await p.waitForFunction(()=>!!window.sailQA?.rendererReady);
-    const results=await p.evaluate(probe);
+    const {results,error}=await p.evaluate(probe);
     console.table(results);
+    assert.equal(error,null);
     for(const r of results){
       assert(r.submerged>35 && r.n-r.submerged>900,r.id);
       assert(r.maxDepthError<.025 && !r.crossings && r.maxBlendError<.002,r.id);
-      assert(r.released && r.glError===0,r.id);
+      assert(r.released,r.id);
     }
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
