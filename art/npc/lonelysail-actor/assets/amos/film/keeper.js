@@ -111,6 +111,23 @@ export function keeper(p,s) {
   if(s.lookRight){
     p.save();p.translate(headX,y);p.globalAlpha=s.lookRight;
     path(p,'M-50 -45Q-30 -10 -73 8L-36 34 2 41 26 13 17 -23Z',ramp(p,-46,0,10,-8,['#211720','#53332c','#91492f','#321b1d']));
+    // The outer wool roll lies over the mid-cowl, not the full shoulder.
+    // Project that sewn span against the same rigid turn as the 3D neck.
+    const yaw=s.modelYaw??(s.yaw<0?s.yaw*1.36:s.yaw*1.28);
+    const turning=ease(yaw,.80,1.24);
+    if(turning>0){
+      const pitch=s.pitch??(.12*(1-s.snap)+.07*s.lookRight);
+      const cy=Math.cos(yaw),sy=Math.sin(yaw),ca=Math.cos(s.tilt),sa=Math.sin(s.tilt);
+      const sp=Math.sin(pitch),cp=Math.cos(pitch);
+      const lateral=cy*ca+sy*sp*sa,depth=sy*ca-cy*sp*sa;
+      // y=54 is the middle roll: follow the r/depth profile from sculpt.cjs.
+      const rise=(54-38)/27,r=26+14*rise,d=24+12*rise;
+      const rear=9*depth+54*cp*sa+Math.hypot(r*lateral,d*depth)+4;
+      const stitch=6,flat=stitch+83;
+      const width=Math.min(1,(stitch+rear)/flat);
+      // Hold the neck-side stitch; all five worn stripes and their clip move together.
+      p.translate(stitch,0);p.scale(1-(1-width)*turning,1);p.translate(-stitch,0);
+    }
     path(p,'M-83 6Q-44 19 10 11L6 50Q-43 56 -83 6Z',ramp(p,-30,6,-25,52,['#1b1520','#36292a','#1c1822','#533c2c']));
     const rand=seed(611);
     p.clip(new Path2D('M-83 6Q-44 19 10 11L6 50Q-43 56 -83 6Z'));
