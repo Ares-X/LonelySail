@@ -6,20 +6,24 @@ import { junkBulwarkHeight } from './junk-geometry.js';
 
 import { createDeckWater } from './deck-water.js';
 
-/* Water over the junk's rails. Three local stations, positive-X side first. */
+/* Three stations matched to the washDeck shader, positive-X side first. */
 const DeckWash = {
   ...createDeckWater(),
   rails:null,
   prepare(ship) {
+    this.reset();
+    this.ship=ship;
     this.rails=[];
+    const lines=hullData(ship), sloop=ship.id==='sloop';
     for(const z of [-junkDeckWashSpan,0,junkDeckWashSpan]){
-      const x=hullData(ship).halfBeam(z)*1.015, y=hullData(ship).deck(z)-.04+junkBulwarkHeight(z)+.032;
+      const x=sloop?lines.halfBeam(z)+.021:lines.halfBeam(z)*1.015;
+      const y=lines.deck(z)+(sloop?ship.coaming:junkBulwarkHeight(z)-.008);
       this.rails.push([x,y,z],[-x,y,z]);
     }
   },
   update(boat, dt, wind) {
-    if(!(dt>0) || boat.ship.id!=='junk') return;
-    if(!this.rails) this.prepare(boat.ship);
+    if(!(dt>0) || (boat.ship.id!=='junk' && boat.ship.id!=='sloop')) return;
+    if(this.ship!==boat.ship) this.prepare(boat.ship);
     this.influx.fill(0);
     const m=boat.model;
     if(boat.waterborne) {
