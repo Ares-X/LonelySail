@@ -1,16 +1,18 @@
 import { graphicsRecoveryMode } from '../startup/cover-state.js';
 import { haltVoyage } from '../startup/runtime-status.js';
 import { readLocal, writeLocal } from '../storage/keys.js';
+import { releaseShowerAtlas, sizeShowerAtlas } from './static-targets.js';
 import { COLOR_FORMAT, DEPTH_FORMAT, adapterInfo, canvas, maxTextureSize, webkitEngine } from './context.js';
 import { canTimeFrames, linear, makeTarget, makeTexture, resolveMirror, textureView, timeNextFrame, trilinear, watchAllocation } from './gpu.js';
 
 const recoveringGraphics=typeof graphicsRecoveryMode!=='undefined' && graphicsRecoveryMode;
+const fullShower={scale:1,steps:56,interval:.045};
 const renderProfiles={
-  high:{sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
+  high:{shower:fullShower,sectors:320,farSpacing:.034,mirrorScale:.5,mistScale:.26,mistLimit:320,
     multisample:true,halfSky:true,bloomLevels:6,bloomShift:1,aerosol:48,drops:132,rain:1},
-  medium:{sectors:192,farSpacing:.051,mirrorScale:.38,mistScale:.21,mistLimit:264,
+  medium:{shower:fullShower,sectors:192,farSpacing:.051,mirrorScale:.38,mistScale:.21,mistLimit:264,
     multisample:true,halfSky:true,bloomLevels:5,bloomShift:1,aerosol:32,drops:80,rain:.75},
-  low:{sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
+  low:{shower:{scale:.5,steps:40,interval:.065},sectors:128,farSpacing:.068,mirrorScale:.28,mistScale:.17,mistLimit:208,
     multisample:false,halfSky:false,bloomLevels:5,bloomShift:2,aerosol:20,drops:38,rain:.5}
 };
 // The pipelines of each tier's frame differ in whether the scene target is multisampled. startRenderer
@@ -27,17 +29,20 @@ const tierPipelines = {
     return this.done.get(multisampled);
   }
 };
+// The multisampled scene resolves a shaded image whose alpha stores signed land and water distances.
+const signedSceneColor=COLOR_FORMAT==='rgba16float';
 // The sea's per-pixel shading costs about as much as the rest of the frame (#630) and is filtered by its pixel footprint,
 // so a smaller image only softens it. It is shaded at no more than 1080p's pixels, in steps of half the pixel count:
-// 1080p and below whole, 1440p at 0.71 in each direction, 4K at 0.5.
+// with multisampling, 1080p and below whole, 1440p at 0.71 in each direction, 4K at 0.5. A single-sample scene (the low
+// tier, WebKit) is drawn for weaker GPUs and shades its sea at half its size or less. Its resolve matches the image's
+// samples by the distance in their alpha, which needs a signed colour format; without one the sea is drawn whole.
 const seaPixels=1920*1080;
-function seaImageScale(w,h) {
-  let halvings=0;
+function seaImageScale(w,h,multisampled) {
+  if (!multisampled && !signedSceneColor) return 1;
+  let halvings=multisampled ? 0 : 2;
   while (w*h/2**halvings>seaPixels*1.001) halvings++;
   return 2**(-halvings/2);
 }
-// The multisampled scene resolves a shaded image whose alpha stores signed land and water distances.
-const signedSceneColor=COLOR_FORMAT==='rgba16float';
 // WebKit's multisampled scene pass is costly (#488); use the single-sample path even at high and medium tiers.
 const RT = { w:0, h:0, quality:1, pixelLimit:recoveringGraphics ? 854*480 : Infinity,
   profile:null, skipMSAA:recoveringGraphics || webkitEngine || !signedSceneColor, settleUntil:0, bl:[],
@@ -221,6 +226,7 @@ function mirrorTarget(color,depth) {
   return makeTarget({color:[color.mirrorSource ?? textureView(color)],depth});
 }
 function allocateSceneTargets(w,h,profile) {
+  sizeShowerAtlas(profile.shower.scale);
   // Shrink first when rotating the display. A wide width paired briefly with
   // the previous portrait height would otherwise create an oversized canvas.
   if (h<canvas.height) canvas.height=h;
@@ -262,20 +268,21 @@ function allocateSceneTargets(w,h,profile) {
     const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,filter:linear});
     RT.bl.push({t,f:makeTarget({color:[t]}),w:bw,h:bh});
   }
-  if (!RT.skipMSAA && profile.multisample) {
+  const multisampled=!RT.skipMSAA && profile.multisample;
+  if (multisampled) {
     RT.msC = makeTexture({label:'场景 ×4',size:[w,h],format:COLOR_FORMAT,samples:4,target:true});
     RT.msD = makeTexture({label:'场景深度 ×4',size:[w,h],format:DEPTH_FORMAT,samples:4,target:true});
     RT.ms = makeTarget({color:[RT.msC],depth:RT.msD,samples:4});
     // The scene pass resolves into the composite texture as it ends, so the image it copies from is a texture of its own.
     RT.shadedTex = makeTexture({label:'着色图像',size:[w,h],format:COLOR_FORMAT,target:true});
     RT.shadedFBO = makeTarget({color:[RT.shadedTex],depth:RT.sceneDepth});
-    const seaScale=seaImageScale(w,h);
-    if (seaScale<1) {
-      const size=[Math.ceil(w*seaScale),Math.ceil(h*seaScale)];
-      RT.seaTex = makeTexture({label:'海面图像',size,format:COLOR_FORMAT,target:true});
-      RT.seaDepth = makeTexture({label:'海面图像深度',size,format:DEPTH_FORMAT,target:true});
-      RT.seaFBO = makeTarget({color:[RT.seaTex],depth:RT.seaDepth});
-    }
+  }
+  const seaScale=seaImageScale(w,h,multisampled);
+  if (seaScale<1) {
+    const size=[Math.ceil(w*seaScale),Math.ceil(h*seaScale)];
+    RT.seaTex = makeTexture({label:'海面图像',size,format:COLOR_FORMAT,target:true});
+    RT.seaDepth = makeTexture({label:'海面图像深度',size,format:DEPTH_FORMAT,target:true});
+    RT.seaFBO = makeTarget({color:[RT.seaTex],depth:RT.seaDepth});
   }
   RT.shadedImage=!!RT.ms;
   RT.w=w; RT.h=h; RT.profile=profile;
@@ -292,6 +299,7 @@ function confirmSceneTargets(w,h,allocated) {
   allocated.then(error=>{
     if (!error) { RT.confirming=false; RT.allocationFailures=0; return; }
     releaseSceneTargets();
+    releaseShowerAtlas();
     if (++RT.allocationFailures>=3 || w*h<=320*180) {
       haltVoyage('无法分配航行画面。可缩小窗口后重新加载。',error.message);
       return;

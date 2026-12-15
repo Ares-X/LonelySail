@@ -12,10 +12,10 @@ const FishingEcology = {
     const wrapped=Globe.xNear(cx*cellSize,DEPARTURE.x)/cellSize;
     return kind+':'+wrapped+':'+cz;
   },
-  localCell(cx,cz) {
-    const seed=feedingCell(cx,cz,4), random=mulberry32(seed);
+  localCell(cx,cz,seed=feedingCell(cx,cz,4)) {
+    const random=mulberry32(seed);
     const x=(cx+.2+.6*random())*4, z=(cz+.2+.6*random())*4;
-    return {seed,x,z,anchorX:x,anchorZ:z,radius:2.1+random()*.7};
+    return {schoolId:this.identity('local',cx,cz,4),seed,x,z,anchorX:x,anchorZ:z,radius:2.1+random()*.7};
   },
   roamingId(x,z) {
     return this.identity('roaming',Math.floor(x/8),Math.floor(z/8),8)+':'+Math.floor(S.simT/24);

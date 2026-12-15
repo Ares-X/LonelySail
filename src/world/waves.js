@@ -7,15 +7,28 @@ import {
   PASSAGE_FRONTS, PASSAGE_WAVE_SPEED, STORM_WAVE_SPACING, STORM_WAVE_SPEED, STORM_WAVE_TRAINS,
   STORM_WAVE_WIDTH
 } from '../shaders/ocean.js';
-import { SeaRisk, Weather, ihash } from './weather.js';
+import { SeaRisk, Weather, elderWeather, ihash } from './weather.js';
 import { readStormCrest } from './crest-lookout.js';
 import { Islands, SleeperPassage } from './coastlines.js';
 import { ShorePropagation } from './shore-propagation.js';
 import { S } from '../voyage/state.js';
 
+function rollSlot(id) {
+  return ((id%PASSAGE_FRONTS)+PASSAGE_FRONTS)%PASSAGE_FRONTS;
+}
+
+function swellAmplitude(height,severity,level,train) {
+  return height*smooth(.24,.78,severity)*(train===0 ? 1 : smooth(2,4,level)*.68);
+}
+
+function rollAmplitude(amplitude,age) {
+  return amplitude*smooth(0,3.7,age)*(1-smooth(69,80,age))/Math.sqrt(1+age*PASSAGE_WAVE_SPEED/180);
+}
+
 /* ---------------- Waves (shared CPU/GPU model) ---------------- */
 const Waves = {
   n: NW + ND, dir: [], bearing: [], k: [], L: [], om: [], phi0: [],
+  transmission:1, offshore:new Float32Array(NW + ND),
   A: new Float32Array(NW + ND), Q: new Float32Array(NW + ND), shape: new Float32Array(NW + ND),
   nearBand: [], nearBound: [], crossingBand: [], crestBand: [],
   uW: new Float32Array((NW + ND) * 4), uW2: new Float32Array((NW + ND) * 4),
@@ -88,8 +101,11 @@ const Waves = {
   get foamAmount() { return smooth(1.5, 7, this.breakingWind); },
   // Wind waves grow in the direction of the changing wind. Keep existing
   // crests travelling on their original bearings as the new waves build.
-  setSea(wind, swell, chop, ripple, dt) {
+  setSea(wind, swell, chop, ripple, dt, transmission=1) {
     const immediate = !this.settled || dt === undefined;
+    // Keep the offshore spectrum evolving independently while an island screens
+    // the berth. Ease into and out of the lee without restarting wave phases.
+    this.transmission=immediate ? transmission : lerp(this.transmission,transmission,-Math.expm1(-dt/2));
     const sheltered=Weather.sheltered();
     const peakLength = clamp(.78 * wind * wind, 3, 85);
     const targetHeight = Math.min(.021 * wind * wind, 5.2) + .015;
@@ -124,8 +140,10 @@ const Waves = {
         target = .075 / this.k[i] * ripple * (.6 + .4 * (i - NW) / ND);
         growTime = 1.4; decayTime = 3.2;
       }
-      const response = target > this.A[i] ? growTime : sheltered ? Math.min(decayTime,1.8) : decayTime;
-      const a = immediate ? target : lerp(this.A[i], target, -Math.expm1(-dt / response));
+      const response = target > this.offshore[i] ? growTime : sheltered ? Math.min(decayTime,1.8) : decayTime;
+      const open = immediate ? target : lerp(this.offshore[i], target, -Math.expm1(-dt / response));
+      this.offshore[i] = open;
+      const a = open * this.transmission;
       this.A[i] = a;
       if (i < NW) {
         const ka = this.k[i] * a;
@@ -180,8 +198,7 @@ const Waves = {
     if(launchAt(latest)>t)latest--;
     for(let i=0;i<PASSAGE_FRONTS;i++){
       const id=latest-i, launch=launchAt(id), age=t-launch;
-      const slot=((id%PASSAGE_FRONTS)+PASSAGE_FRONTS)%PASSAGE_FRONTS;
-      const origin=this.passageHistory[slot];
+      const origin=this.passageHistory[rollSlot(id)];
       if(origin.id!==id){
         source.track(launch,origin);origin.id=id;
         const speed=Math.hypot(origin.vx,origin.vz), side=id%2===0?1:-1;
@@ -195,7 +212,7 @@ const Waves = {
       this.passageFront[k]=Globe.dx(origin.x-this.originX);
       this.passageFront[k+1]=origin.z-this.originZ;
       this.passageFront[k+2]=radius;
-      this.passageFront[k+3]=origin.amplitude*water[2]*smooth(0,3.7,age)*(1-smooth(69,80,age))/Math.sqrt(1+radius/180);
+      this.passageFront[k+3]=rollAmplitude(origin.amplitude*water[2],age);
       this.passageAxis[2*i]=origin.axisX; this.passageAxis[2*i+1]=origin.axisZ;
     }
   },
@@ -214,7 +231,6 @@ const Waves = {
     }
     const slot=Math.floor(S.wt/SeaRisk.window), seed=area.seed ?? 97;
     const waveHeight=practice>0 ? 3.35 : area.crest;
-    const amplitude=waveHeight*smooth(.24,.78,severity);
     const anchorX=area.x ?? DEPARTURE.x, anchorZ=area.z ?? DEPARTURE.z;
     const x=Globe.dx(this.originX-anchorX), z=this.originZ-anchorZ;
     const passage=area.id==='squall-passage';
@@ -229,7 +245,7 @@ const Waves = {
       swell[k]=dx;
       swell[k+1]=dz;
       swell[k+2]=position-cycle*STORM_WAVE_SPACING;
-      swell[k+3]=amplitude*(i===0 ? 1 : smooth(2,4,area.level)*.68);
+      swell[k+3]=swellAmplitude(waveHeight,severity,area.level,i);
     }
   },
   stormPhase(k,x,z) {
@@ -255,13 +271,20 @@ const Waves = {
     let found=false;
     for (let i=0;i<STORM_WAVE_TRAINS;i++) {
       const k=i*4,wave=this.stormSwell,height=1.48*wave[k+3];
-      if (height<1.65) continue;
+      if (!height) continue;
       const dx=wave[k],dz=wave[k+1],speed=STORM_WAVE_SPEED-dx*vx-dz*vz;
       const phase=this.stormPhase(k,x,z),cycle=Math.floor((phase+2)/STORM_WAVE_SPACING);
       const crest=phase-cycle*STORM_WAVE_SPACING;
       const reach=.39*Boat.ship.length*Math.abs(dx*fwdX+dz*fwdZ)+2;
       const id='swell:'+this.stormSwellKey+':'+i+':'+(this.stormSwellCycles[i]+cycle);
-      found=readStormCrest(result,found,id,dx,dz,crest,reach,speed,height);
+      found=readStormCrest(result,found,id,dx,dz,crest,reach,speed,height,Boat,1.65,eta=>{
+        const sx=this.originX+x+vx*eta,sz=this.originZ+z+vz*eta;
+        const t=S.wt+(Weather.paused ? 0 : eta*Weather.timeFlow*60);
+        const area=SeaRisk.current;
+        if (SeaRisk.at(sx,sz)!==area || Math.floor(t/SeaRisk.window)!==Math.floor(S.wt/SeaRisk.window)) return 0;
+        const severity=SeaRisk.forecast(sx,sz,t,area)*(1-Weather.preview.amount);
+        return 1.48*swellAmplitude(area.crest,severity,area.level,i);
+      });
     }
     if (!this.passageWater[2] || SeaRisk.current?.level!==4) return found ? result : null;
     for (let i=0;i<PASSAGE_FRONTS;i++) {
@@ -270,11 +293,19 @@ const Waves = {
       const dx=xFrom/distance,dz=zFrom/distance;
       const spread=.5+.5*(dx*this.passageAxis[2*i]+dz*this.passageAxis[2*i+1]);
       const height=1.48*packet[k+3]*(.20+.80*spread*spread);
-      if (height<1.9) continue;
       const crest=distance-packet[k+2],speed=PASSAGE_WAVE_SPEED-dx*vx-dz*vz;
       const reach=.39*Boat.ship.length*Math.abs(dx*fwdX+dz*fwdZ)+3;
-      const id='abyss:'+this.passageCrestIds[i];
-      found=readStormCrest(result,found,id,dx,dz,crest,reach,speed,height);
+      const front=this.passageCrestIds[i], id='abyss:'+front;
+      found=readStormCrest(result,found,id,dx,dz,crest,reach,speed,height,Boat,1.9,eta=>{
+        // The mist can thicken as a ring travels. Sample it at the projected meeting point.
+        const px=xFrom+vx*eta,pz=zFrom+vz*eta;
+        const sx=this.originX+x+vx*eta,sz=this.originZ+z+vz*eta;
+        const hours=Weather.paused ? 0 : eta*Weather.timeFlow;
+        const strength=elderWeather(Weather.forecastAt(sx,sz,S.wt+60*hours,(Weather.hour+hours)%24));
+        const origin=this.passageHistory[rollSlot(front)];
+        const ahead=.5+.5*(px*origin.axisX+pz*origin.axisZ)/Math.hypot(px,pz,4);
+        return 1.48*rollAmplitude(origin.amplitude*strength,packet[k+2]/PASSAGE_WAVE_SPEED+eta)*(.20+.80*ahead*ahead);
+      });
     }
     return found ? result : null;
   },

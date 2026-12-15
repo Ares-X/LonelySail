@@ -99,6 +99,7 @@ test('late roaming groups inform only the next ordinary fish picker',()=>{
  S.t=S.simT=15; Waves.update(S.t); Islands.prepareChart();
  Object.assign(Fishing,{phase:'ready',rodId:'shore',method:'float',baitId:'shrimp',floatSetting:.5,floatDepth:.5,age:0,take:null,threshold:100,interest:0});
  FishingStation.aim=0;
+ Fishing.residentSchools=require('./fishing-lagoon-fixture.cjs');
  Fishing.findSchool();
 
  FishingStation.aim=-1.08; Fishing.setRange(5);
