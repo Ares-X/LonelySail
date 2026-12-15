@@ -1079,8 +1079,7 @@ const Fishing = {
     const air=clamp((cycle-.14)/.54,0,1);
     const lift=towing?4*air*(1-air)*this.stamina:this.burst;
     this.leap=type==='jump' && !r ? lift*(.52+.75*fish.length)*smooth(.12,.28,this.stamina) : 0;
-    // Breaching fish throw their weight from cheek to cheek. Turn the swim
-    // vector itself so a shake crosses the line and actually moves the fish.
+    // The head swings from cheek to cheek without steering the whole run.
     this.headShake=this.leap>0 ? this.burst*1.2*Math.sin(3*TAU*cycle) : 0;
     const wx=this.target.x-Waves.originX, wz=this.target.z-Waves.originZ, water=Waves.height(wx,wz);
     const bottom=Math.max(0,water-Islands.heightAt(wx,wz)-.10);
@@ -1205,9 +1204,11 @@ const Fishing = {
       pullX=(sx*acrossEnd-sz*alongEnd)/norm;
       pullZ=(sz*acrossEnd+sx*alongEnd)/norm;
     }
-    const heading=this.runHeading+this.headShake;
-    const next={x:this.target.x+dt*(Math.sin(heading)*swim+pullX*give-Math.cos(this.angle)*sideways),
-                z:this.target.z+dt*(Math.cos(heading)*swim+pullZ*give+Math.sin(this.angle)*sideways)};
+    // The jaw moves across the line. Rotating the entire thrust with the head
+    // would rob a breaching fish of its forward momentum.
+    const acrossLine=sideways-.42*swim*this.headShake;
+    const next={x:this.target.x+dt*(Math.sin(this.runHeading)*swim+pullX*give-Math.cos(this.angle)*acrossLine),
+                z:this.target.z+dt*(Math.cos(this.runHeading)*swim+pullZ*give+Math.sin(this.angle)*acrossLine)};
     // A fish returning towards the reel still has to pass outside the gunwale.
     const rx=next.x-(Boat.x+Waves.originX), rz=next.z-(Boat.z+Waves.originZ);
     const fore=-sz*rx+sx*rz, across=sx*rx+sz*rz;
