@@ -1,0 +1,81 @@
+<!doctype html><meta charset="utf-8">
+<title>孤帆 · 艾布纳·肖：旧船肋制作样段</title>
+<style>
+:root{background:#151518;color:#e5d9c7;font:16px system-ui}body{max-width:960px;margin:16px auto;padding:0 14px}
+canvas{width:100%;aspect-ratio:960/636;display:block}h1{font-size:1.1rem;margin:0 0 10px;font-weight:600}
+section{display:flex;gap:12px;align-items:center;margin:10px 0}input{flex:1}button,select{font:inherit;background:#302a27;color:inherit;border:1px solid #675749;border-radius:4px;padding:4px 10px}
+small{color:#b1a79a}
+</style>
+<h1>艾布纳·肖：刨木与认出旧刻痕</h1>
+<canvas width="960" height="636" aria-label="艾布纳在船匠工作台前推刨，两趟后停手" id="stage"></canvas>
+<section><button id="toggle">播放</button><input id="seek" aria-label="进度" type="range" min="0" step="0.01" value="0">
+<output id="time"></output><button id="foley" type="button" aria-pressed="false">刨木声：关</button><select id="camera" aria-label="机位"><option value="-21">左斜侧</option><option selected value="0">固定机位</option><option value="21">右斜侧</option></select></section>
+<small>可编辑的 2D 作者样段 · 仅两次推刨有拟音，默认关闭；无对白或游戏触发 · 空格播放／暂停</small>
+<script>/*ABNER_SOURCE*/</script>
+<script>
+const stage=document.querySelector('#stage'),slider=document.querySelector('#seek'),chooser=document.querySelector('#camera'),button=document.querySelector('#toggle'),time=document.querySelector('#time'),soundButton=document.querySelector('#foley');
+const sound=Abner.createPlaneSound();
+let t=0,raf=0,epoch=0,view=0,running=false,enabled=false,audioClock=null,version=0;
+slider.max=Abner.duration;
+function paint(at,angle=view){
+ t=at;view=angle;chooser.value=String(angle);slider.value=String(at);
+ const label=at.toFixed(2);
+ time.value=(at<Abner.duration&&Number(label)===Abner.duration?(Abner.duration-.01).toFixed(2):label)+' s';
+ return Abner.drawAbner(stage,at,{yaw:angle});
+}
+function filmTime(){
+ if(!running)return t;
+ return Math.min(Abner.duration,Math.max(t,audioClock?audioClock():(performance.now()-epoch)/1000));
+}
+function markSound(message=''){
+ soundButton.setAttribute('aria-pressed',String(enabled));
+ soundButton.textContent=message||(enabled?'刨木声：开':'刨木声：关');
+}
+function freezeAudio(at){
+ ++version;sound.stop();audioClock=null;epoch=performance.now()-at*1000;
+}
+function halt(at=filmTime()){
+ cancelAnimationFrame(raf);raf=0; running=false;freezeAudio(at);button.textContent='播放';
+}
+async function connectAudio(ticket){
+ try{
+  await sound.prepare(); // from a real gesture; never on page load or seek
+  if(ticket!==version||!enabled||!running)return;
+  const at=filmTime();
+  if(at<Abner.duration)audioClock=sound.start(at);
+ }catch{
+  if(ticket!==version)return;
+  const at=filmTime();enabled=false;freezeAudio(at);markSound('刨木声不可用');
+ }
+}
+function toggle(){
+ if(running){const now=filmTime();halt(now);paint(now);return}
+ if(t>=Abner.duration)t=0;
+ epoch=performance.now()-1000*t;
+ running=true;button.textContent='暂停';
+ const ticket=++version;
+ if(enabled)void connectAudio(ticket);
+ function frame(){const at=filmTime();paint(at);if(at>=Abner.duration)halt(at);else raf=requestAnimationFrame(frame);}
+ raf=requestAnimationFrame(frame);
+}
+function toggleSound(){
+ const at=filmTime();
+ freezeAudio(at);enabled=!enabled;markSound();
+ if(enabled)void connectAudio(version);
+}
+slider.oninput=()=>{const at=Number(slider.value);halt(at);paint(at);};
+chooser.onchange=()=>paint(filmTime(),Number(chooser.value));
+button.onclick=toggle;soundButton.onclick=toggleSound;
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();toggle();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){const at=filmTime();halt(at);paint(at);}});
+window.addEventListener('pagehide',()=>{
+ const at=filmTime();halt(at);void sound.close()?.catch(()=>{});
+ if(t!==at)paint(at);
+});
+window.abnerAuthor={
+ seek:(at,angle=0)=>{halt(at);return paint(at,angle);},
+ head:(angle,t,clay=false)=>{halt();return Abner.drawHead(stage,angle,{seconds:t,clay});},
+ playhead:()=>({seconds:filmTime(),running,enabled,master:audioClock?'audio':'wall'})
+};
+paint(0);
+</script>
