@@ -12,10 +12,12 @@
   // Leave embedded offline media and unfingerprinted URLs to their existing readers.
   const spyglassDigest=bundle &&
     /^assets\/vessels\/cabin-spyglass\.([a-f0-9]{16})\.glb$/.exec(spyglassURL)?.[1];
-  let invalidSpyglass, invalidSpyglassRead, reloadedSpyglass=false;
+  // A bad response gives the next cabin visit one fresh request. A second
+  // bad response must not renew it, even if the background stream also reads it.
+  let spyglassRetry='';
   function rejectSpyglass() {
-    invalidSpyglass??=Error('船舱望远镜响应不完整或与发布指纹不符');
-    throw invalidSpyglass;
+    spyglassRetry||='available';
+    throw Error('船舱望远镜响应不完整或与发布指纹不符');
   }
   // The game paints the first sea. Give its high-priority preload a head start,
   // then let one asset download alongside it if the runtime is still on its way.
@@ -28,33 +30,30 @@
       active++;
       // A request that never finishes would hold the helm forever. Give up on it
       // so a startup file reaches the retry notice and an on-demand one retries.
-      const reload=url===spyglassURL && reloadedSpyglass;
+      const reload=url===spyglassURL && spyglassRetry==='used';
       fetch(url,{priority:'low',signal:AbortSignal.timeout(downloadTimeoutMs),...(reload ? {cache:'reload'} : {})})
-        .then(response=>{
+        .then(async response=>{
           const checkSpyglass=url===spyglassURL && spyglassDigest;
           if (checkSpyglass && response.status===206) rejectSpyglass();
           if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
             throw Error('航行资源读取失败：'+url+' ('+response.status+')');
-          if (!checkSpyglass) return response.blob();
-          return response.blob().then(async file=>{
-            if (!file.size) rejectSpyglass();
-            if (globalThis.crypto?.subtle) {
-              const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
-              const prefix=Array.from(new Uint8Array(hash,0,8),byte=>byte.toString(16).padStart(2,'0')).join('');
-              if (prefix!==spyglassDigest) rejectSpyglass();
-            }
-            return file;
-          });
+          const file=await response.blob();
+          if (!checkSpyglass) return file;
+          if (!file.size) rejectSpyglass();
+          if (globalThis.crypto?.subtle) {
+            const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+            const prefix=Array.from(new Uint8Array(hash,0,8),byte=>byte.toString(16).padStart(2,'0')).join('');
+            if (prefix!==spyglassDigest) rejectSpyglass();
+          }
+          return file;
         }).then(resolve,reject).finally(()=>{ active--; pumpDownloads(); });
     }
   }
   function readFile(url) {
     if (!downloads.has(url)) {
       const pending=new Promise((resolve,reject)=>{ waiting.push({url,resolve,reject}); }).catch(error=>{
-        // Keep only the rejection, never the mismatched Blob. A model reader
-        // may replace this exact record once; the background streamer may not.
-        if (url===spyglassURL && invalidSpyglass && error===invalidSpyglass) invalidSpyglassRead=pending;
-        else if (!(url===spyglassURL && reloadedSpyglass)) downloads.delete(url);
+        // Ordinary transport errors still use the shared retry schedule.
+        if (url!==spyglassURL || !spyglassRetry) downloads.delete(url);
         throw error;
       });
       downloads.set(url,pending);
@@ -194,7 +193,7 @@
   async function stream(url,attempt=0) {
     try { await prepare(url,false); }
     catch (error) {
-      if (url===spyglassURL && (reloadedSpyglass || (invalidSpyglass && error===invalidSpyglass))) return;
+      if (url===spyglassURL && spyglassRetry) return;
       for (const image of images.get(url) || []) imageRequests.delete(image);
       if (attempt<retryAfter.length) { setTimeout(()=>stream(url,attempt+1),retryAfter[attempt]); return; }
       console.warn('按需资源暂不可用，下次使用时再试：'+url,error);
@@ -216,11 +215,9 @@
     readFile(url) {
       if (Object.hasOwn(modelFiles,url)) {
         const path=modelFiles[url];
-        if (invalidSpyglassRead && path===spyglassURL && !reloadedSpyglass &&
-            downloads.get(path)===invalidSpyglassRead) {
-          reloadedSpyglass=true;
+        if (path===spyglassURL && spyglassRetry==='available') {
+          spyglassRetry='used';
           downloads.delete(path);
-          invalidSpyglassRead=null;
         }
         return readFile(path);
       }
