@@ -56,8 +56,9 @@ export function createPlaneSound(makeContext=()=>new AudioContext()){
      const pcm=planingTrack(ctx.sampleRate);
      buffer=ctx.createBuffer(1,pcm.length,ctx.sampleRate);buffer.copyToChannel(pcm,0);
     }
-    if(ctx.state!=='running')await ctx.resume();
-    if(ctx.state!=='running')throw Error('Author audio did not start');
+    const preparing=ctx;
+    if(preparing.state!=='running')await preparing.resume();
+    if(preparing!==ctx||preparing.state!=='running')throw Error('Author audio did not start');
    },
    start(offset){
     if(!Number.isFinite(offset)||offset<0||offset>=duration||ctx?.state!=='running')return null;
@@ -74,6 +75,10 @@ export function createPlaneSound(makeContext=()=>new AudioContext()){
     return clock;
    },
    stop,
-   close(){stop();if(ctx&&ctx.state!=='closed')return ctx.close();}
+   close(){
+    stop();
+    const closing=ctx;ctx=buffer=undefined;
+    if(closing&&closing.state!=='closed')return closing.close();
+   }
  };
 }
