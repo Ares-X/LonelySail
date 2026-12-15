@@ -206,8 +206,8 @@ const Cam = {
         const reach=Math.hypot(eye[0]-joint[0],eye[2]-joint[2]);
         const bend=clamp(-.58*p,-.49,.75), c=Math.cos(bend), s=Math.sin(bend);
         const offset=reach*c+height*s;
-        eye=[joint[0]+Math.sin(this.yawOff)*offset, joint[1]+height*c-reach*s,
-          joint[2]+Math.cos(this.yawOff)*offset];
+        eye=M4.xform(vessel.crewPose(Boat.rudder),[joint[0]+Math.sin(this.yawOff)*offset, joint[1]+height*c-reach*s,
+          joint[2]+Math.cos(this.yawOff)*offset]);
       }
       this.pos = M4.xform(m,eye);
       if (deck) this.pos[1]=Math.max(this.pos[1],Waves.height(this.pos[0],this.pos[2])+.42);
