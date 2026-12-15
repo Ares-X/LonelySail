@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { buildTown } from '../../src/render/scene/shore-town.js';
+import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { placePoint } from '../../src/world/layout.js';
 import { HARBOURS, chartedLandmarks } from '../../src/world/geography.js';
 import { shores, ground, pathLength } from './src/shores.js';
@@ -87,3 +88,60 @@ for (const [id, { origin, sites, lots, walks }] of Object.entries(shores)) {
     assert.equal(seen.size, id === 'home' ? 6 : 3);
   });
 }
+
+function detailed(plan) {
+  const build=buildTown(plan,{},true);
+  let item;
+  do item=build.next(); while(!item.done);
+  return item.value;
+}
+
+test('两港近景合批保留 V6 板长、横坐标与木纹种子',()=>{
+  for(const plan of Object.values(shores)) {
+    const group=detailed(plan);
+    const surface=group.children[0].geometry.attributes.surface;
+    const seeds=new Set(), sides=new Set();
+    for(let i=0;i<surface.count;i++) {
+      if(surface.getZ(i)>=0)continue;
+      assert.ok(surface.getX(i)>=0 && surface.getX(i)<=-surface.getZ(i)+.00001);
+      seeds.add(surface.getW(i));
+      sides.add(surface.getY(i));
+    }
+    assert.ok(seeds.size>50,plan.title);
+    assert.ok(sides.has(1) && sides.has(-1) && sides.has(0));
+    if(plan.tower)assert.equal(group.userData.look.crew,undefined);
+  }
+});
+
+test('港民在同一批次保留静止的双脚和三组独立的上身、头部动作',()=>{
+  const group=detailed(shores.home);
+  const {crew}=group.userData.look;
+  const {position,surface}=group.children[0].geometry.attributes;
+  const joints=new Set(), boots=new Set(), vertex=new Vector3();
+  const feet=Array.from({length:4},(_,j)=>new Vector3().fromArray(crew.feet,j*4));
+  for(let i=0;i<position.count;i++) {
+    if(surface.getZ(i)!==6)continue;
+    const joint=surface.getW(i);
+    joints.add(joint);
+    vertex.fromBufferAttribute(position,i);
+    for(let j=0;j<4;j++) {
+      const foot=feet[j];
+      if(vertex.y<foot.y+.16 && foot.distanceTo(vertex)<.45) {
+        assert.equal(joint,0);
+        boots.add(j);
+      }
+    }
+  }
+  assert.equal(boots.size,4);
+  assert.deepEqual([...joints].sort(),[0,1,2,3,4,5,6]);
+  crew.update(.37);
+  const rest=crew.poses.slice();
+  crew.update(2.41);
+  for(let i=0;i<6;i++) {
+    const pose=new Matrix4().fromArray(crew.poses,16*i);
+    assert.ok(Math.abs(pose.determinant()-1)<.00001);
+    assert.notDeepEqual(crew.poses.slice(i*16,i*16+16),rest.slice(i*16,i*16+16));
+  }
+  crew.update(.37);
+  assert.deepEqual(crew.poses,rest);
+});

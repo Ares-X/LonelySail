@@ -1,6 +1,7 @@
 import { drift, layDeck } from '../../../src/render/scene/port/boards.js';
-import { tarpaulin, farWharf } from './quayside.js';
-import { harbourCrew } from './crew.js';
+import { tarpaulin } from '../../../src/render/scene/port/nets.js';
+import { farWharf } from './quayside.js';
+import { harbourCrew } from '../../../src/render/scene/port/crew.js';
 import { fishBox, glassFloat, gull } from '../../../src/render/scene/port/harvest.js';
 import { island, stairStreet } from './island.js';
 import { washingLine, dory, hangingNet, canvasLoad, street } from './dressing.js';

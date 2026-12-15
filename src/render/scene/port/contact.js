@@ -17,26 +17,32 @@ export function quayContact() {
   texture.flipY = false;
   texture.generateMipmaps = false;
   texture.minFilter = T.LinearFilter;
-  function bake(root) {
+  function bake(root, x=0, y=0, z=0) {
     mask.clearRect(0, 0, size, size);
     mask.save();
     mask.scale(resolution, resolution);
-    mask.translate(12, 7);
+    mask.translate(12-x, 7-z);
     mask.lineWidth = 0.025;
     mask.lineJoin = 'round';
     mask.fillStyle = mask.strokeStyle = 'white';
     for (const mesh of root.children) {
       if (!mesh.isMesh || mesh.material.name === 'deck') continue;
       const p = mesh.geometry.attributes.position.array;
-      // Packed root geometry is non-indexed and already in pier space.
-      for (let i = 0; i < p.length; i += 9) {
-        const low = Math.min(p[i + 1], p[i + 4], p[i + 7]);
-        const high = Math.max(p[i + 1], p[i + 4], p[i + 7]);
-        if (low > 0.18 || high < 0.015 || p[i + 2] < -6 || Math.abs(p[i]) > 12) continue;
+      const indices=mesh.geometry.index?.array, cut=mesh.geometry.attributes.surface;
+      // The study is non-indexed, the voyage uses indexed berth coordinates.
+      for(let j=0;j<(indices?indices.length:p.length/3);j+=3) {
+        const i=indices?indices[j]*3:j*3;
+        if(p[i+2]<z-6 || p[i+2]>z+17 || Math.abs(p[i]-x)>12)continue;
+        const kind=cut?.getZ(i/3);
+        if(kind<0 || kind===6)continue;
+        const b=indices?indices[j+1]*3:i+3, c=indices?indices[j+2]*3:i+6;
+        const low=Math.min(p[i+1],p[b+1],p[c+1])-y;
+        const high=Math.max(p[i+1],p[b+1],p[c+1])-y;
+        if(low>.18 || high<.015)continue;
         mask.beginPath();
-        mask.moveTo(p[i], p[i + 2]);
-        mask.lineTo(p[i + 3], p[i + 5]);
-        mask.lineTo(p[i + 6], p[i + 8]);
+        mask.moveTo(p[i], p[i+2]);
+        mask.lineTo(p[b], p[b+2]);
+        mask.lineTo(p[c], p[c+2]);
         mask.closePath();
         mask.fill();
         mask.stroke();

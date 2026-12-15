@@ -1,7 +1,7 @@
 import { weatherDeck } from './wet-deck.js';
 import { glazing } from './glazing.js';
 import { weatherTimber } from './timber.js';
-import { quayContact } from './contact.js';
+import { quayContact } from '../../../src/render/scene/port/contact.js';
 import { coastalField } from './island.js';
 import * as T from 'three';
 import { gutterRain } from './quayside.js';

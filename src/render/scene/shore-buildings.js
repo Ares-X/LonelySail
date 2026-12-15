@@ -1,8 +1,9 @@
+import {harbourCrew} from './port/crew.js';
 import {house} from './port/houses.js';
 import {createParts,seeded} from './port/kit.js';
 import {bollard,cargo,lantern,winch} from './port/fittings.js';
-import {glassFloat,fishBox} from './port/harvest.js';
-import {hangingNet,canvasLoad} from './port/nets.js';
+import {glassFloat,fishBox,gull} from './port/harvest.js';
+import {hangingNet,canvasLoad,tarpaulin} from './port/nets.js';
 import {layDeck} from './port/boards.js';
 
 const oak=0x74513a, trim=0x443935, stone=0x867e72, slate=0x414852;
@@ -93,47 +94,90 @@ export function building(kit,lot,i,detail) {
   }
 }
 
+// Both poses are relative to the berth, like the baked points. The head
+// overrides its parent's joint, while boots and the climber stay planted.
+export function dockWorkers(kit,look) {
+  const K=createParts(slots,seeded(472));
+  K.animated=[];
+  const poses=new Float32Array(6*16);
+  K.bindPose=(body,head)=>{
+    const joint=K.animated.length*2;
+    body.traverse(o=>{o.userData.joint=joint+1;});
+    head.traverse(o=>{o.userData.joint=joint+2;});
+    return (chest,gaze)=>{
+      chest.toArray(poses,joint*16);
+      gaze.toArray(poses,(joint+1)*16);
+    };
+  };
+  const root=K.group(null,'岸上');
+  const crew=harbourCrew(K,root,{
+    porter:[23.04,2.10,-55.65],buyer:[26.16,2.10,-60.1],
+    vendor:[27.29,2.10,-60.49],climber:[23.16,2.09,-66.5]
+  });
+  const feet=crew.children.map(o=>[o.position.x,o.position.y,o.position.z,1]).flat();
+  kit.include(root,true);
+  // Only keep the animation curves and matrices, not the source meshes.
+  const animate=K.animated;
+  look.crew={poses,feet,update:t=>{for(const fn of animate)fn(t);}};
+}
+
 export function quayDetails(kit,plan) {
   const K=createParts(slots,seeded(642));
   K.lightPoints=[];
   const g=K.group(null,'码头');
   if(plan.tower) {
+    // Thin wet wearing course on the existing, surveyed gangway. Keep
+    // the original bearers, tidal piles, handrails and collision geometry.
+    const {points,width}=plan.walks[0];
+    const [[,y,z],[end]]=points;
+    const start=-25.1;
+    const deck=K.group(g,'栈桥面',(start+end)/2,y+.035,z,Math.PI/2);
+    layDeck(K,deck,0,0,width,start-end,false,true);
     lantern(K,g,-28,4.41,15.11,1.09);
     cargo(K,g,-89,19.38,64,-.23,'code');
     cargo(K,g,-84,19.38,64,-.15,'code','bucket');
   } else {
     const bridge=plan.walks[0];
-    const [x,y,start]=bridge.points[1], end=bridge.points[2][2];
+    const [x,y,start]=bridge.points[1];
     const deck=K.group(g,'接桥',x,y+.025,0);
-    layDeck(K,deck,0,(start+end)/2,bridge.width,start-end,false,true);
+    const lip=-55.32;
+    layDeck(K,deck,0,(start+lip)/2,bridge.width,start-lip,false,true);
+    const apron=K.group(g,'铺前木台',x,y+.10,0);
+    layDeck(K,apron,0,(lip-65.12)/2,21,lip+65.12,false,true);
     for(const u of [-1,1]) {
-      for(let j=0;j<4;j++){
-        const z=-53.5-j*2.34;
-        bollard(K,deck,u*1.44,z,1.02);
-        if(j)K.rope(deck,0x99734e,[[u*1.44,.81,z],[u*1.44,.56,z+1.16],[u*1.44,.81,z+2.34]],.034);
+      const posts=[-47.65,-50.34,-53.1,-55.67,-58.16,-60.5];
+      for(const [j,z] of posts.entries()) {
+        const q=u*1.44;
+        bollard(K,deck,q,z,1.02);
+        if(j)K.rope(deck,0x99734e,[[q,.81,z],[q,.56,(z+posts[j-1])/2],[q,.81,posts[j-1]]],.034);
       }
     }
     const hook=K.group(deck,'挂灯架',-1.46,0,-51.16);
     K.box(hook,'oak',0xa48866,0,1.33,0,.16,2.9,.16);
     K.box(hook,'oak',0x9c876f,.35,2.55,0,1.13,.13,.13);
     K.beam(hook,0x9a8366,[0,1.98,0],[.49,2.53,0],.086);
+    const fly=K.group(hook,'防雨篷',0,0,0);
+    fly.scale.set(.69,.72,.79);
+    tarpaulin(K,fly);
     hangingNet(K,hook,.01,2.27,.113,.32,.35);
     K.rope(hook,0x97754c,[[.33,2.27,.16],[.32,2.47,.092],[.31,2.61,0]],.011);
     for(let j=0;j<5;j++)K.hoop(hook,'plain',0x917451,0,1.77+.025*j,0,.116,.016);
-    lantern(K,hook,.49,2.09,0,.93);
-    K.rope(hook,0x514339,[[.49,2.46,0],[.47,2.51,0],[.49,2.57,0]],.018);
-    cargo(K,deck,-1.11,.02,-51.86,.12,'code','crate');
-    fishBox(K,deck,-1.05,.48,-51.86,.13);
+    lantern(K,hook,.49,2.09,0,.72);
+    K.rope(hook,0x514339,[[.49,2.38,0],[.47,2.51,0],[.49,2.57,0]],.018);
+    cargo(K,deck,-1.11,.02,-51.86,.12,'code','crate').scale.setScalar(.79);
+    fishBox(K,deck,-1.13,.38,-51.86,.13).scale.setScalar(.74);
     cargo(K,deck,-1.14,.01,-52.72,.24,'code');
-    glassFloat(K,deck,-1.14,1.12,-52.72);
+    glassFloat(K,deck,-1.14,1.12,-52.72,.18);
     cargo(K,deck,-.82,.02,-51.19,.15,'code','coil');
     K.rope(deck,0x99734e,[[-.82,.12,-51.19],[-.53,.04,-51.01],[-.36,.04,-51.36],[-.57,.04,-51.72]],.021);
-    K.box(deck,'oak',0x694732,1.28,.06,-52.92,.42,.11,.43);
-    lantern(K,deck,1.28,.39,-52.92,1);
-    cargo(K,deck,1.08,.02,-54.24,.04,'code','coil');
+    K.box(deck,'oak',0x694732,1.18,.06,-53.98,.42,.11,.43);
+    lantern(K,deck,1.18,.36,-53.98,.8);
+    cargo(K,deck,.94,.02,-55.11,.04,'code','coil');
+    bollard(K,deck,3.47,-56.28,1.07);
+    gull(K,deck,3.47,1.07,-56.28);
     winch(K,g,28.1,2,-56,.12);
     hangingNet(K,g,19.1,4.72,-62.8,2.7,1.04);
-    canvasLoad(K,g,21,2.13,-57.46);
+    canvasLoad(K,g,21,2.11,-57.46);
     glassFloat(K,g,21.36,3,-57.56);
     fishBox(K,g,21.47,2.15,-56.56,.15);
     for(const [j,u] of [15,20,22,27,32,35,46].entries()) {

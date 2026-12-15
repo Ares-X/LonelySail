@@ -111,7 +111,7 @@ function frame(now) {
         if (advancing && measure && (elapsed>RenderResolution.slowInterval() || RenderResolution.level<6)) seaFrameTimer.begin(now);
         const renderStart=probe ? performance.now() : 0;
         if (probe) Telemetry.timeFrame(now);
-        drew=ashore ? ShoreVisit.draw(Cam,RT.w/RT.h,render) : render();
+        drew=ashore ? ShoreVisit.draw(Cam,RT.w/RT.h,render,now) : render();
         if (probe) submitMs=performance.now()-renderStart;
         // Align to the scheduled time on normal frames to avoid drifting to
         // 20–25 FPS on screens whose refresh rate is not a multiple of 30.

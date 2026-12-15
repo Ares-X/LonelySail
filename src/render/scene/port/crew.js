@@ -2,7 +2,7 @@
 // Each row is [height, half width, half depth, sagittal offset].
 
 import { pi, V } from './kit.js';
-import { fishBox } from '../../../src/render/scene/port/harvest.js';
+import { fishBox } from './harvest.js';
 import { profile, limb, soften, cord, panel, sleeve } from './tailor.js';
 import { portrait } from './portrait.js';
 const boot = 0x392d27,
@@ -468,11 +468,11 @@ function worker(K, parent, role, x, y, z, yaw, scale, coat, trousers) {
   if (!walker) gesture(K, g, head, role);
   return g;
 }
-export function harbourCrew(K, root) {
+export function harbourCrew(K, root, berths = {}) {
   const g = K.group(root, '港民');
-  worker(K, g, 'porter', -1.331, 0.005, 3.214, -0.214, 1, 0x605b52, 0x525154);
-  worker(K, g, 'buyer', 1.952, 0.005, -0.325, 2.105, 0.956, 0x40484c, 0x524637);
-  worker(K, g, 'vendor', 3.079, 0.005, -0.72, -1.07, 0.899, 0x674639, 0x393c3c);
-  worker(K, g, 'climber', -0.831, 0.184, -4.911, pi + 0.28, 0.97, 0x4c5449, 0x383b3c);
+  worker(K, g, 'porter', ...(berths.porter ?? [-1.331, 0.005, 3.214]), -0.214, 1, 0x605b52, 0x525154);
+  worker(K, g, 'buyer', ...(berths.buyer ?? [1.952, 0.005, -0.325]), 2.105, 0.956, 0x40484c, 0x524637);
+  worker(K, g, 'vendor', ...(berths.vendor ?? [3.079, 0.005, -0.72]), -1.07, 0.899, 0x674639, 0x393c3c);
+  worker(K, g, 'climber', ...(berths.climber ?? [-0.831, 0.184, -4.911]), pi + 0.28, 0.97, 0x4c5449, 0x383b3c);
   return g;
 }

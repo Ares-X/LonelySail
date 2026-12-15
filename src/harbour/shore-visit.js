@@ -33,6 +33,7 @@ export const ShoreVisit={
     panel.onlostpointercapture=()=>{start=null;};
   },
   open(port) {
+    this.start=performance.now();
     this.plan=shores[port.id];
     this.office.panel.close();
     this.go('pier');
@@ -60,10 +61,11 @@ export const ShoreVisit={
     for(const next of site.exits) action(this.plan.sites[next].name,()=>this.go(next));
     if(this.panel.open)nav.firstElementChild.focus({preventScroll:true});
   },
-  draw(cam,aspect,render) {
+  draw(cam,aspect,render,now) {
     const {eye:[x,y,z],fov}=this.site, {origin}=this.plan;
     const saved={...cam};
     try {
+      cam.shoreTime=(now-this.start)*.001;
       cam.pos=[Globe.dx(origin.x-Waves.originX)+x,y,origin.z-Waves.originZ+z];
       const c=Math.cos(this.pitch);
       cam.dir=[Math.sin(this.yaw)*c,Math.sin(this.pitch),-Math.cos(this.yaw)*c];

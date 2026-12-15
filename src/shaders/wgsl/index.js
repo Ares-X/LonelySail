@@ -1,4 +1,7 @@
 // Written by tools/webgpu/translate.cjs from the WebGL2 baseline 5d56a38.
+import portRainVert from './port-rain.vert.wgsl';
+import portRainFrag from './port-rain.frag.wgsl';
+import portMistFrag from './port-mist.frag.wgsl';
 import portVert from './port-town.vert.wgsl';
 import portFrag from './port-town.frag.wgsl';
 import threeVert from './three.vert.wgsl';
@@ -99,6 +102,8 @@ import threeTurtleVert from './three-turtle.vert.wgsl';
 import threeTurtleFrag from './three-turtle.frag.wgsl';
 
 export const WGSL = {
+  "port-rain": {vert:portRainVert, frag:portRainFrag},
+  "port-mist": {vert:seaSurfaceFilmVert, frag:portMistFrag},
   "port-town": {vert:portVert, frag:portFrag},
   "three": {vert:threeVert, frag:threeFrag},
   "three-4": {vert:three4Vert, frag:three4Frag},
