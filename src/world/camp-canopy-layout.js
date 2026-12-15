@@ -23,3 +23,17 @@ export const campBenchSeat=Object.freeze({
       y:.43-radius,radius,tipRadius:radius*.93});
   }))
 });
+
+// Same bias-cut canvas for the eye and the visible mesh. Sample the four
+// anchors once, then evaluate the sag and creases in normalised coordinates.
+export function campCanvasHeight(roof,ground) {
+  const leftFront=ground(roof.uMin,roof.vMin),rightFront=ground(roof.uMax,roof.vMin);
+  const leftBack=ground(roof.uMin,roof.vMax),rightBack=ground(roof.uMax,roof.vMax);
+  return (u,v)=>{
+    const front=(1-u)*leftFront+u*rightFront+roof.frontHeight;
+    const back=(1-u)*leftBack+u*rightBack+roof.backHeight;
+    const span=Math.sin(Math.PI*u), belly=span*(.115+.19*Math.sin(Math.PI*v));
+    const crease=.018*Math.sin(37*v+9*u)*(1-span)**3*Math.sin(Math.PI*v);
+    return front*(1-v)+back*v-belly+crease;
+  };
+}
