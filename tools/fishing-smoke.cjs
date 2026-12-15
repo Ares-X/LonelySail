@@ -35,6 +35,39 @@ async function advance(page, seconds, from) {
   }, {seconds, from});
 }
 
+async function checkFloatView(page) {
+  await page.goto(game.href+'?test&seed=154');
+  await ensureUnderway(page);
+  await page.evaluate(()=>{
+    const {Boat,Waves,vessel,HARBOURS,harbourWorks}=sailQA;
+    const home=HARBOURS.find(p=>p.id==='home'), dock=harbourWorks.home;
+    Object.assign(Boat,{x:home.x+dock.x-Waves.originX-10,z:home.z+dock.z-Waves.originZ+2,
+      heading:Math.PI/2-vessel.attach['fishing.hand'].yaw,area:0,speed:0,u:0,v:0,yawRate:0});
+    sailQA.warm(.8);
+  });
+  async function readFloat(short) {
+    await page.keyboard.press('f');
+    if (short) await page.locator('#fish-range').press('Home');
+    await page.locator('#fish-action').click();
+    await page.waitForFunction(()=>sailQA.Fishing.phase==='cast' && !sailQA.Fishing.pendingCast);
+    assert.equal(await advance(page,2.6),'wait');
+    return page.locator('#fish-message').textContent();
+  }
+  assert.match(await readFloat(false),/收竿.*挪船/,'浮漂在码头对面');
+  await page.keyboard.press('f');
+  assert.doesNotMatch(await readFloat(true),/挪船/,'短抛到码头近侧');
+  const [clear,under,back]=await page.evaluate(()=>{
+    const {Boat,Cam,M4}=sailQA;
+    return [.46,-.46,.46].map(angle=>{
+      Boat.boom=angle;
+      Cam.first=true; Cam.update(0);
+      return M4.xform(Boat.inv,Cam.pos);
+    });
+  });
+  assert.ok(under[1]<clear[1] && under[2]<clear[2],'帆桁转到持竿侧时，视点压低并后移');
+  assert.deepEqual(back,clear,'帆桁转开后恢复原机位');
+}
+
 async function checkFishingDrift(page) {
   const cases = [
     {name:'wind with sails', sail:.8, wind:9, swell:.8},
@@ -360,6 +393,8 @@ async function main() {
     const desktop = await browser.newContext({viewport: {width: 1000, height: 680}});
     const page = await desktop.newPage();
     page.on('pageerror', e => errors.push(e.message));
+    const view=await browser.newPage();
+    try { await checkFloatView(view); } finally { await view.close(); }
     await checkFishingDrift(page);
     await page.goto(game.href+'?seed=154');
     await page.locator('#launch').click();

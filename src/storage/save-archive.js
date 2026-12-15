@@ -5,7 +5,7 @@ import { Naturalist } from '../journal/naturalist.js';
 import { VoyageLog } from '../journal/voyage-log.js';
 import { FishMarket } from '../harbour/fish-market.js';
 import { VoyageSurvival } from '../voyage/survival.js';
-import { slotPrefix, voyageSlot, writeSession } from './keys.js';
+import { localKeys, removeLocal, slotPrefix, voyageSlot, writeSession } from './keys.js';
 import { Ledger } from './ledger.js';
 import { AccountSchema } from './account-schema.js';
 
@@ -105,6 +105,23 @@ const SaveArchive = {
   // kept in the same database, in the backup format, until the next new story.
   previousKey:'backup:previous-story',
   progressKeys:['ship','fishing-log.','fishing-target','school-pressure','cabin-note'],
+  async restartUnreadable() {
+    // Only replace the unreadable record. Another tab may have restored a valid
+    // account while the player was deciding. Keep the last good backup intact.
+    const archiveId=randomId(4), prefix=slotPrefix(voyageSlot);
+    let damaged=false;
+    await Ledger.write(draft=>{
+      if (!damaged) throw Error('存档已更新，请刷新后再试。');
+      draft.archiveId=archiveId;
+    },()=>Ledger.prepareArchiveReload(),(raw,store)=>{
+      store.put(raw,'recovery:'+archiveId+':captain');
+      damaged=true;
+    });
+    for (const name of [...this.progressKeys,'wreck']) {
+      for (const key of localKeys(prefix+name)) removeLocal(key);
+    }
+    location.reload();
+  },
   async startOver() {
     const previous=await this.snapshot();
     await Ledger.change((draft,store)=>store.put(previous,this.previousKey));

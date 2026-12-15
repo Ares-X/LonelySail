@@ -121,28 +121,40 @@ const Anchorage = {
     this.skyline={point,angle,transmission};
     return transmission;
   },
-  exposed(point) {
+  exposureWarning(point) {
     const W=Weather.cur;
-    if (W.storm>.50 || W.wind>15) return true;
+    if (W.storm>.50 || W.wind>15) return '风浪太大，等风势减弱、浪小些再试';
     const transmission=this.transmission(point);
     // The renderer and hull already see the attenuation at the current berth.
     const height=Waves.Hs*transmission/Waves.transmission;
-    if (height>2.3 || (Waves.surge && Waves.Hs>2.3)) return true;
-    return !(W.wind<10 && height<1.45) && transmission===1;
+    if (height>2.3 || (Waves.surge && Waves.Hs>2.3)) return '风浪太大，等浪小些再试';
+    if (transmission===1 && !(W.wind<10 && height<1.45)) return '这里风浪太大，等风浪减弱或换到背风锚位';
+    return '';
   },
-  drop() {
-    if (HomeBay.held) { toast('先解开归帆湾的缆绳'); return; }
+  exposed(point) {
+    return !!this.exposureWarning(point);
+  },
+  // Shared by the approach card and the click. Re-sound at the bow on
+  // every attempt: the hull can drift between HUD updates.
+  dropSurvey() {
+    if (HomeBay.held) return '先解开归帆湾的缆绳';
     if (!VoyageSurvival.canAct || VoyageSurvival.forcedPace) return;
     if (!underway || this.point || modalPaused(PassagePilot.target) || Activity.fishing!=='off' || Activity.naturalist || Activity.temple) return;
     if (Activity.trial==='sailing' || FogVoyage.live || OffshoreMail.live || MailRelay.live) {
-      toast('先结束正在进行的试航或外海任务'); return;
+      return '先结束正在进行的试航或外海任务';
     }
-    if (Boat.area>.08 || Math.hypot(Boat.u,Boat.v)>.72) { toast('先收帆，等船慢下来再抛锚'); return; }
+    if (Boat.area>.08) return '先收帆，等船慢下来再抛锚';
+    if (Math.hypot(Boat.u,Boat.v)>.72) return '帆已收好，等船慢下来再抛锚';
     const fx=Math.sin(Boat.heading), fz=Math.cos(Boat.heading);
     const point={x:Globe.xNear(Weather.absX()+fx*this.bow,DEPARTURE.x),z:Weather.absZ()+fz*this.bow};
     const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
+    if (typeof survey==='string') return survey;
+    return this.exposureWarning(survey) || survey;
+  },
+  drop() {
+    const survey=this.dropSurvey();
+    if (!survey) return;
     if (typeof survey==='string') { toast(survey); return; }
-    if (this.exposed(survey)) { toast('这里风浪太大，找一处背风湾'); return; }
     PassagePilot.stop(); PassagePilot.departureHeading=null;
     resetInput();
     VoyageLog.update(true);
@@ -175,8 +187,9 @@ const Anchorage = {
     const ashore=CampShore.active;
     if (ashore && (!CampLife.inReach() || CampLife.sample().fire.state==='out')) return;
     if (ashore && CampCooking.round) { toast('先收起烤架再休息'); return; }
+    const place=ashore ? '你会在岸边的营地醒来，船仍停在锚位。' : '你会在船上醒来，船仍停在锚位。';
     if (!await confirmAction(ashore?'在火边休息至清晨':'休息至清晨',
-      '留在当前锚位，船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
+      place+'船钟和海况转至清晨。货运只计实际航行与停泊时间。','休息')) return;
     if (ashore!==CampShore.active) return;
     if (point!==this.point || !VoyageSurvival.canAct || this.exposed(point)) return;
     VoyageLog.update(true);

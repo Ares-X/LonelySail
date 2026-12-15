@@ -1,5 +1,5 @@
 import {
-  BoxGeometry,BufferGeometry,Color,CylinderGeometry,DodecahedronGeometry,Euler,Float32BufferAttribute,
+  Box3,BoxGeometry,BufferGeometry,Color,CylinderGeometry,Euler,Float32BufferAttribute,
   Group,Matrix3,Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3
 } from 'three';
 
@@ -15,8 +15,7 @@ function roof(hip) {
   shape.computeVertexNormals();
   return shape;
 }
-const gable=roof(false), hipped=roof(true), foliage=new DodecahedronGeometry(.59,0);
-foliage.setIndex(Array.from({length:foliage.attributes.position.count},(_,i)=>i));
+const gable=roof(false), hipped=roof(true);
 function batch() {return {positions:[],normals:[],colours:[],surface:[],woodUV:[],indices:[]};}
 
 export function shoreKit() {
@@ -45,8 +44,24 @@ export function shoreKit() {
     }
     for(const index of shape.index.array) out.indices.push(first+index);
   }
+  // The whole town shares a pair of meshes. A sphere around both the
+  // pier and the hillside reaches behind the camera even when we face out
+  // to sea. Keep contiguous ranges per building, street and dock crew.
+  const blocks=[];
+  let firstVertex=0;
+  function endBlock(actor=false) {
+    const end=solid.indices.length;
+    if(end===(blocks.at(-1)?.end??0))return;
+    const bounds=new Box3();
+    for(;firstVertex<solid.positions.length;firstVertex+=3)
+      bounds.expandByPoint(p.fromArray(solid.positions,firstVertex));
+    // Leave room for the crew's gestures and wind-blown washing.
+    bounds.expandByScalar(actor?1:.12);
+    blocks.push({bounds,end});
+  }
   // Keep V6 grain and cut coordinates local even after transforming the mesh.
   function include(root,actor=false) {
+    endBlock();
     root.updateMatrixWorld();
     root.traverse(node=>{
       if(!node.isMesh)return;
@@ -75,16 +90,20 @@ export function shoreKit() {
         else if(board)out.surface.push(board.getX(i),board.getY(i),-board.getZ(i),board.getW(i));
         else if(cut)out.surface.push(cut.getX(i),cut.getY(i),20+cut.getZ(i),-1-cut.getW(i));
         else if(opening)out.surface.push(opening.getX(i),opening.getY(i),10+opening.getZ(i),opening.getW(i));
-        else out.surface.push(p.x+p.z,p.y,kind==='rock'?2:kind==='fire'?4:0,0);
+        else out.surface.push(p.x+p.z,p.y,kind==='rock'?2:kind==='fire'?4:0,node.userData.grit??0);
         out.normals.push(n.x,n.y,n.z);
         out.colours.push(colour.r*shade,colour.g*shade,colour.b*shade);
       }
       const index=geometry.index;
       for(let j=0;j<(index?index.count:position.count);j++)out.indices.push(first+(index?index.array[j]:j));
+      // A long jetty can straddle the view even when its far end cannot.
+      if(solid.indices.length-(blocks.at(-1)?.end??0)>=24576)endBlock(actor);
       geometry.dispose();
     });
+    endBlock(actor);
   }
   function finish(name,look) {
+    if(blocks.length)endBlock();
     const group=new Group();
     group.name=name;
     group.userData.look=look;
@@ -98,6 +117,7 @@ export function shoreKit() {
       geometry.setAttribute('surface',new Float32BufferAttribute(part.surface,4));
       geometry.setIndex(part.indices);
       const lit=part===lamps;
+      if(!lit && blocks.length)geometry.userData.shoreBlocks=blocks;
       if(!lit && look.localFirst!==undefined)look.caster=geometry;
       const material=new MeshStandardMaterial({vertexColors:true,roughness:lit?.24:.78,
         emissive:lit?0xffa54b:0,emissiveIntensity:0});
@@ -109,6 +129,6 @@ export function shoreKit() {
     }
     return group;
   }
-  return {place,finish,include,get indexCount(){return solid.indices.length;},crown:stamp.bind(null,foliage),box:stamp.bind(null,cube),post:stamp.bind(null,round),
+  return {place,finish,include,get indexCount(){return solid.indices.length;},box:stamp.bind(null,cube),post:stamp.bind(null,round),
     roof:stamp.bind(null,gable),hip:stamp.bind(null,hipped)};
 }

@@ -308,6 +308,18 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let detail=1.0-smoothstep(0.02,0.12,aa);
     let material=round(surface.z);
     var base=colour*select(vec3f(.63+.4*patch+.18*wear),albedo,wood);
+    // On unsawn surfaces W controls the strength of existing stain and grain.
+    // The same stains that break up the quay run down a headstone in the rain.
+    let gritty=material==0.0 && surface.w>0.0;
+    if(gritty) {
+        let grain=mat2x2f(.96,.28,-.28,.96)*plane;
+        let speck=fibreNoise(grain*32.0)+.47*fibreNoise(grain*79.0)-.735;
+        let runoff=stain(plane*vec2f(19,1.8));
+        let stainMask=smoothstep(.32,.76,.47*patch+.25*wear+.28*runoff);
+        base*=1.0+surface.w*(speck*.79-.28*stainMask*(.69+.31*wet));
+        let lichen=smoothstep(.63,.84,.46*stainMask+.39*wear+.14*speck);
+        base*=mix(vec3f(1),vec3f(.59,.78,.36),surface.w*lichen);
+    }
     var sheen=vec3f(0);
     if(timber) {
         let aged=oldTimber(base,p,n,v,surface,woodUV.x-surface.x/3.7,rough,step(colour.r*1.62,colour.g));
@@ -339,7 +351,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     let visibility=lampVisibility(p,n);
     var result=base*(ambient*(.61+.39*key)+.318*(sun+moon)*key)*fill*(1.0-.29*wet);
     let gold=vec3f(1.0,0.374,0.109);
-    let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber);
+    let pool=select((.04+wet)*smoothstep(.52,.94,n.y)*(.36+.67*patch),0.0,board || timber || gritty);
     let fresnel=pow(1.0-clamp(dot(n,v),0.0,1.0),4.0);
     result+=pool*(.54+.46*key)*(.019+.058*fresnel)*(ambient+unnamed.uSky*0.17);
     if(lit>0.0 && range<110.0) {

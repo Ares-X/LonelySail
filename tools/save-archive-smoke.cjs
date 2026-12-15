@@ -26,6 +26,9 @@ async function unavailableDatabase(browser) {
   let downloaded=false;
   page.on('download',()=>{downloaded=true;});
   await page.goto(game);
+  // The document can load before the GPU opens and starts the game. A
+  // denied database never reaches Ledger.loaded, so wait for the rejection.
+  await page.waitForFunction(()=>window.sailQA?.Ledger.error);
   await page.evaluate(()=>sailQA.SaveArchive.exportFile());
   assert.match(await page.locator('#save-status').textContent(),/导出失败.*access denied/);
   await assert.rejects(page.evaluate(()=>sailQA.SaveArchive.apply({
@@ -254,7 +257,7 @@ async function repairDamagedAccount(browser) {
     });
     return archive;
   });
-  await page.reload(); await page.waitForFunction(()=>sailQA.Ledger.damagedAccount);
+  await page.reload(); await page.waitForFunction(()=>window.sailQA?.Ledger.damagedAccount);
   await assert.rejects(page.evaluate(b=>sailQA.SaveArchive.apply({version:1,format:b.format,account:{coins:45}},false),backup),/完整备份/);
   await page.locator('#save-import-file').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
   await confirmArchiveImport(page);
