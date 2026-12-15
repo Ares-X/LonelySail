@@ -257,37 +257,11 @@ function ramp(v, a, b) {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
 }
-export function ground(id, x, z, natural) {
-  const { lots, walks } = shores[id];
-  const d = -z;
-  let h;
-  if (id === 'home') {
-    const bank = 55 + Math.max(0, Math.abs(x) - 60) * (0.72 + 0.14 * Math.sin(x * 0.09));
-    if (d < bank) return Math.min(-4, (d - bank) * 0.45);
-    const ridge = 3 * Math.sin(x * 0.128) + 1.4 * Math.cos(x * 0.34);
-    h = 2 + 3.6 * ramp(d + ridge, 80, 92) + 8.4 * ramp(d + ridge, 111, 128) + 12 * ramp(d + ridge, 146, 171);
-    h += ramp(d, 192, 258) * (10 + 8 * Math.sin(x * 0.062) + 3 * Math.sin(z * 0.14));
-    h += ramp(Math.abs(x), 98, 140) * ramp(d, bank, bank + 52) * (6 + 4 * Math.sin(z * 0.18));
-    // Beyond the last house, descend to a low western spit. Extending the
-    // high town terrace to the island rim sheltered Pine's windward berth.
-    h += (-4 - h) * ramp(x + 5 * Math.sin(d * .067), 64, 116);
-  } else if (natural !== undefined) {
-    h = natural;
-  } else {
-    const r = Math.hypot(x - tx + lighthouseFoot[0], z - tz + lighthouseFoot[1]);
-    h = -4 + 23.38 * ramp(71 - r + 2 * Math.sin(x * 0.37 + z * 0.21), 0, 54);
-    h +=
-      ramp(r, 17, 33) *
-      ramp(r, 69, 50) *
-      (1.7 * Math.sin(z * 0.38 + x * 0.19) +
-        1.55 * Math.cos(x * 0.31 - z * 0.24) +
-        1.1 * Math.sin(x * 0.17 + z * 0.11));
-
-  }
+export function nearestLane(id,x,z,bed=0) {
+  const {walks}=shores[id];
   // Grade the nearest section only so a switchback doesn't pull down its neighbour.
   let channel=0;
-  let nearest = 6,
-    bed = h;
+  let nearest=6;
   for (let k = id === 'home' ? 2 : 1; k < walks.length; k++) {
     const { points,flight } = walks[k];
     for (let i = 1; i < points.length; i++) {
@@ -316,6 +290,36 @@ export function ground(id, x, z, natural) {
       }
     }
   }
+  return {channel,nearest,bed};
+}
+export function ground(id, x, z, natural) {
+  const { lots } = shores[id];
+  const d = -z;
+  let h;
+  if (id === 'home') {
+    const bank = 55 + Math.max(0, Math.abs(x) - 60) * (0.72 + 0.14 * Math.sin(x * 0.09));
+    if (d < bank) return Math.min(-4, (d - bank) * 0.45);
+    const ridge = 3 * Math.sin(x * 0.128) + 1.4 * Math.cos(x * 0.34);
+    h = 2 + 3.6 * ramp(d + ridge, 80, 92) + 8.4 * ramp(d + ridge, 111, 128) + 12 * ramp(d + ridge, 146, 171);
+    h += ramp(d, 192, 258) * (10 + 8 * Math.sin(x * 0.062) + 3 * Math.sin(z * 0.14));
+    h += ramp(Math.abs(x), 98, 140) * ramp(d, bank, bank + 52) * (6 + 4 * Math.sin(z * 0.18));
+    // Beyond the last house, descend to a low western spit. Extending the
+    // high town terrace to the island rim sheltered Pine's windward berth.
+    h += (-4 - h) * ramp(x + 5 * Math.sin(d * .067), 64, 116);
+  } else if (natural !== undefined) {
+    h = natural;
+  } else {
+    const r = Math.hypot(x - tx + lighthouseFoot[0], z - tz + lighthouseFoot[1]);
+    h = -4 + 23.38 * ramp(71 - r + 2 * Math.sin(x * 0.37 + z * 0.21), 0, 54);
+    h +=
+      ramp(r, 17, 33) *
+      ramp(r, 69, 50) *
+      (1.7 * Math.sin(z * 0.38 + x * 0.19) +
+        1.55 * Math.cos(x * 0.31 - z * 0.24) +
+        1.1 * Math.sin(x * 0.17 + z * 0.11));
+
+  }
+  const {channel,nearest,bed}=nearestLane(id,x,z,h);
   h += (bed - h) * Math.max(channel,ramp(nearest, 6, 2.2));
   if (id === 'home' && x >= -79 && x <= -62 && d >= 171 && d <= 190) h = 26;
   // Only the closest plot can flatten this point. Applying every blend in
