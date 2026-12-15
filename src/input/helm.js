@@ -285,7 +285,7 @@ function onHelmKeyDown(e) {
       if (!e.repeat) toggleFishing();
     } else if (e.code === 'Space') {
       if (e.target.closest?.('button') && e.target.id !== 'fish-action') return;
-      if (!e.repeat) Fishing.actionDown();
+      if (!e.repeat && (Activity.fishing!=='ready' || FishingHUD.pointer===null)) Fishing.actionDown();
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
       const direction = e.code === 'ArrowLeft' ? -1 : 1;
       if (FishingStation.heavyFight) Fishing.dragIndex = clamp(Fishing.dragIndex + direction, 0, 2);
@@ -302,8 +302,10 @@ function onHelmKeyDown(e) {
     } else if (k==='j' && Fishing.canTwitch) {
       if (!e.repeat) Fishing.twitch();
     } else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
-      if (Activity.fishing === 'ready') Fishing.setRange(Fishing.castRange + (e.code === 'ArrowUp' ? 1 : -1));
-      else if (Activity.fishing==='fight') Fishing.liftTarget=e.code==='ArrowUp'?1:0;
+      if (Activity.fishing === 'ready') {
+        const range=Fishing.castRange+(e.code==='ArrowUp'?1:-1);
+        if (range>=5 && range<=Fishing.rod.range) Fishing.setRange(range);
+      } else if (Activity.fishing==='fight') Fishing.liftTarget=e.code==='ArrowUp'?1:0;
     } else return;
     e.preventDefault(); FishingHUD.update(0); return;
   }
@@ -403,6 +405,9 @@ function onHelmPointerMove(e) {
       drag.startX=drag.x; drag.startY=drag.y; drag.lift=Fishing.liftTarget; drag.side=Fishing.sideTarget;
     } else if (Activity.fishing==='bite' && (drag.phase==='wait' || drag.phase==='retrieve')) {
       if (drag.phase==='wait') drag.startY=drag.y;
+    } else if (Activity.fishing==='retrieve' && drag.phase==='bite' && Fishing.method==='lure') {
+      // The lure stays out after a miss. Only a fresh lift may twitch it.
+      drag.startY=e.clientY; drag.flicked=false;
     } else return;
     drag.phase=Activity.fishing;
   }
@@ -417,8 +422,9 @@ function onHelmPointerMove(e) {
     }
     else if (Activity.fishing==='bite' || Fishing.canTwitch) {
       if (!drag.flicked && pull>24) {
-        if (Activity.fishing==='bite') Fishing.setHook();
-        else Fishing.twitch();
+        if (Activity.fishing==='bite') {
+          Fishing.setHook(); FishingHUD.update(0);
+        } else Fishing.twitch();
         drag.flicked=true;
       }
       // One lift per stroke. Lowering the hand resets it for the next lift.

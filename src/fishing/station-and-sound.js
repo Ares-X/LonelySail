@@ -37,8 +37,9 @@ const FishingStation = {
     const p = this.grip;
     return {x: p[0] + Waves.originX, z: p[2] + Waves.originZ};
   },
+  aimLimit:1.08,
   adjustAim(delta) {
-    if (Activity.fishing === 'ready') this.aim = clamp(this.aim + delta, -1.08, 1.08);
+    if (Activity.fishing === 'ready') this.aim = clamp(this.aim + delta, -this.aimLimit, this.aimLimit);
   },
   aimHint() {
     if (!Fishing.overWater(Fishing.castPoint())) return '落点在岸礁上，转向开阔水面或调整抛距。';
@@ -292,7 +293,7 @@ const FishingSound = {
   stopSpool() {
     this.quietWheel(this.windWheel); this.quietWheel(this.dragWheel);
   },
-  play(event) {
+  play(event, touchGain=1) {
     if (!Snd.ready || Snd.ctx.state!=='running' || document.hidden) return;
     const t=Snd.ctx.currentTime, [dist,pan]=Snd.location(...FishingStation.grip);
     const level=1/(1+Math.max(0,dist-1.5)*.032), pitch=Fishing.rodId==='boat' ? .83 : Fishing.rodId==='spinning' ? 1.12 : 1;
@@ -337,7 +338,7 @@ const FishingSound = {
       ring.onended=()=>gear.disconnect();
     } else if (event==='guide-touch') {
       const touch=Fishing.takeCue(), sharp=touch.kind==='shoal' || touch.kind==='reef';
-      const knock=level*(.70+.64*touch.strength);
+      const knock=level*(.70+.64*touch.strength)*touchGain;
       // A fin brushing a submerged lure is felt through the guide; it makes
       // a dry tick at the grip. A sideways draw tightens the line more softly.
       if (sharp) Snd.burst(Snd.pink,t,.018,2140*pitch,1.35,.17*knock,'bandpass',gear,.0014,890*pitch);
