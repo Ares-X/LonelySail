@@ -1,12 +1,12 @@
-import { drift, layDeck } from './boards.js';
+import { drift, layDeck } from '../../../src/render/scene/port/boards.js';
 import { tarpaulin, farWharf } from './quayside.js';
 import { harbourCrew } from './crew.js';
-import { fishBox, glassFloat, gull } from './harvest.js';
+import { fishBox, glassFloat, gull } from '../../../src/render/scene/port/harvest.js';
 import { island, stairStreet } from './island.js';
 import { washingLine, dory, hangingNet, canvasLoad, street } from './dressing.js';
 import { createKit, pi, V } from './kit.js';
-import { house } from './houses.js';
-import { bollard, cargo, winch, timber, dark, hemp, iron, lantern } from './fittings.js';
+import { house } from '../../../src/render/scene/port/houses.js';
+import { bollard, cargo, winch, timber, dark, hemp, iron, lantern } from '../../../src/render/scene/port/fittings.js';
 
 function lighthouse(K, root) {
   const { group, cyl, hoop, box, anchor } = K;

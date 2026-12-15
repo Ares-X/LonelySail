@@ -1,0 +1,109 @@
+import {
+  BoxGeometry,BufferGeometry,Color,CylinderGeometry,DodecahedronGeometry,Euler,Float32BufferAttribute,
+  Group,Matrix3,Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3
+} from 'three';
+
+// Bake repeated Three primitives once per detail level. Keep the window panes
+// separate so dusk can light a whole street without a light per window.
+const cube=new BoxGeometry(), round=new CylinderGeometry(.5,.52,1,9);
+function roof(hip) {
+  const shape=cube.clone(), p=shape.attributes.position;
+  for(let i=0;i<p.count;i++) if(p.getY(i)>0) {
+    p.setX(i,p.getX(i)*.018);
+    p.setZ(i,p.getZ(i)*(hip?.36:1));
+  }
+  shape.computeVertexNormals();
+  return shape;
+}
+const gable=roof(false), hipped=roof(true), foliage=new DodecahedronGeometry(.59,0);
+foliage.setIndex(Array.from({length:foliage.attributes.position.count},(_,i)=>i));
+function batch() {return {positions:[],normals:[],colours:[],surface:[],indices:[]};}
+
+export function shoreKit() {
+  const solid=batch(), lamps=batch(), colour=new Color();
+  const base=new Matrix4(), transform=new Matrix4(), normal=new Matrix3();
+  const p=new Vector3(), n=new Vector3(), scale=new Vector3(), q=new Quaternion(), angles=new Euler();
+  function place(x=0,y=0,z=0,yaw=0) {
+    base.makeRotationY(yaw).setPosition(x,y,z);
+  }
+  function stamp(shape,tint,x,y,z,w,h,d,roll=0,yaw=0,pitch=0) {
+    const out=tint===null?lamps:solid, first=out.positions.length/3;
+    transform.compose(p.set(x,y,z),q.setFromEuler(angles.set(pitch,yaw,roll,'YXZ')),scale.set(w,h,d)).premultiply(base);
+    normal.getNormalMatrix(transform);
+    colour.setHex(tint??0x7b9898);
+    const {position,normal:norm}=shape.attributes;
+    for(let i=0;i<position.count;i++) {
+      p.fromBufferAttribute(position,i).applyMatrix4(transform);
+      n.fromBufferAttribute(norm,i).applyNormalMatrix(normal);
+      out.positions.push(p.x,p.y,p.z);
+      out.surface.push(p.x+p.z,p.y,tint===null?3:h<.52&&w>1.9&&d>.4?2:0);
+      out.normals.push(n.x,n.y,n.z);
+      // Ground contact and a darker soffit. No screen-space grain.
+      const ao=n.y<-.2?.49:position.getY(i)<0?.71:1;
+      out.colours.push(colour.r*ao,colour.g*ao,colour.b*ao);
+    }
+    for(const index of shape.index.array) out.indices.push(first+index);
+  }
+  // Flatten the same geometry as the V6 study. Bake the exposed edge,
+  // shaded end grain and sill occlusion before discarding local cut coordinates.
+  function include(root) {
+    root.updateMatrixWorld();
+    root.traverse(node=>{
+      if(!node.isMesh)return;
+      const {geometry,material,matrixWorld}=node;
+      const {position,normal:norm,color,cut,opening,board}=geometry.attributes;
+      const kind=material.name, lit=kind==='pane'||kind==='fire';
+      const out=lit?lamps:solid, first=out.positions.length/3;
+      normal.getNormalMatrix(matrixWorld);
+      for(let i=0;i<position.count;i++) {
+        p.fromBufferAttribute(position,i).applyMatrix4(matrixWorld);
+        n.fromBufferAttribute(norm,i).applyNormalMatrix(normal);
+        colour.fromBufferAttribute(color,i);
+        let shade=n.y<-.3?.38:1;
+        if(kind==='oak'||kind==='deck') {
+          const upright=norm.getY(i)>.5;
+          const age=.77+.17*Math.sin(p.x*4.8+p.y*7.1+p.z*1.8)+.06*Math.cos(p.z*17.3+p.y*3);
+          shade*=age*(upright?.68:.46);
+          if(cut && cut.getW(i)>0) shade*=cut.getY(i)<0?.76:1.13;
+        } else if(opening) {
+          colour.setHex(0x526264).multiplyScalar(.66+opening.getY(i)*.43);
+        } else if(kind==='moss') shade*=.23;
+        else if(kind==='rock') shade*=.63;
+        out.positions.push(p.x,p.y,p.z);
+        if(board)out.surface.push(board.getX(i)+board.getW(i)*5,board.getY(i)*.125,5);
+        else if(cut)out.surface.push(cut.getX(i),cut.getY(i),1);
+        else if(opening)out.surface.push(opening.getX(i),opening.getY(i),3);
+        else out.surface.push(p.x+p.z,p.y,kind==='rock'?2:kind==='fire'?4:0);
+        out.normals.push(n.x,n.y,n.z);
+        out.colours.push(colour.r*shade,colour.g*shade,colour.b*shade);
+      }
+      const index=geometry.index;
+      for(let j=0;j<(index?index.count:position.count);j++)out.indices.push(first+(index?index.array[j]:j));
+      geometry.dispose();
+    });
+  }
+  function finish(name,look) {
+    const group=new Group();
+    group.name=name;
+    for(const part of [solid,lamps]) {
+      if(!part.indices.length)continue;
+      const geometry=new BufferGeometry();
+      geometry.setAttribute('position',new Float32BufferAttribute(part.positions,3));
+      geometry.setAttribute('normal',new Float32BufferAttribute(part.normals,3));
+      geometry.setAttribute('color',new Float32BufferAttribute(part.colours,3));
+      geometry.setAttribute('surface',new Float32BufferAttribute(part.surface,3));
+      geometry.setIndex(part.indices);
+      const lit=part===lamps;
+      const material=new MeshStandardMaterial({vertexColors:true,roughness:lit?.24:.78,
+        emissive:lit?0xffa54b:0,emissiveIntensity:0});
+      material.userData.scene=look;
+      const mesh=new Mesh(geometry,material);
+      mesh.name=lit?'窗与马灯':'建筑与街道';
+
+      group.add(mesh);
+    }
+    return group;
+  }
+  return {place,finish,include,crown:stamp.bind(null,foliage),box:stamp.bind(null,cube),post:stamp.bind(null,round),
+    roof:stamp.bind(null,gable),hip:stamp.bind(null,hipped)};
+}

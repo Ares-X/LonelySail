@@ -2,7 +2,7 @@ import test from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { files, readMedia } from './media.mjs';
-import { linen } from './src/awning.js';
+import { linen } from '../../src/render/scene/port/awning.js';
 import { buildCape } from './src/cape.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Texture } from 'three';
@@ -122,7 +122,7 @@ test('三位前景港民上身参与回放，鞋底固定，重复求值无漂�
   assert.deepEqual(render(0.3), first);
 });
 import { coastalField, shore, elevation, lane, plotDistance, plots } from './src/island.js';
-import { drift, layDeck } from './src/boards.js';
+import { drift, layDeck } from '../../src/render/scene/port/boards.js';
 import { createKit } from './src/kit.js';
 
 test('坡屋的基础覆盖四角，石阶不穿墙，街道沿坡回转', () => {
@@ -189,7 +189,7 @@ test('栈桥逐板起伏，落钉局部坐标和朝上法线在合批后保留',
   assert.ok(board.array.every(Number.isFinite));
 });
 import { Vector3 } from 'three';
-import { dressedBox } from './src/timber.js';
+import { dressedBox } from '../../src/render/scene/port/timber.js';
 test('横板与竖板的长轴、边距和翘曲不受合批与旋转影响', () => {
   for (const [w, h] of [
     [4, 0.17],

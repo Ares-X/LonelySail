@@ -1,0 +1,93 @@
+// Exercise the actual port panel and paused voyage renderer. The jump between
+// berths is a fixture only. harbour-freight-smoke sails the connecting route.
+'use strict';
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {launchBrowser}=require('./browser.cjs');
+const {qaGamePath}=require('./qa-build.cjs');
+const {finishCoastWork}=require('./webgpu/run.cjs');
+
+async function main() {
+  const {shores}=await import('../src/world/port-shores.js');
+  const browser=await launchBrowser();
+  try {
+    const page=await browser.newPage({viewport:{width:1280,height:720},offline:true});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?test&seed=9848&nostart');
+    await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await page.evaluate(()=>sailQA.Ledger.ready);
+    const soundings=await page.evaluate(plans=>{
+      const {Islands,harbourContact}=sailQA;
+      const result=[];
+      for(const [id,{origin,lots,walks}] of Object.entries(plans)) {
+        const height=(x,z)=>Islands.chartDepth(origin.x+x,origin.z+z);
+        let shallow=-Infinity, error=0, worst='', stepError=0;
+        for(let x=-40;x<=40;x++)for(let z=-40;z<=40;z++)
+          if(x*x+z*z<=1600)shallow=Math.max(shallow,height(x,z));
+        for(const {at:[x,y,z],yaw,width,depth,name} of lots) {
+          for(const u of [-width/2,width/2])for(const v of [-depth,0]) {
+            const h=height(x+u*Math.cos(yaw)+v*Math.sin(yaw),z+v*Math.cos(yaw)-u*Math.sin(yaw));
+            if(Math.abs(h-y)>error){error=Math.abs(h-y);worst=name;}
+          }
+        }
+        for(const walk of walks.slice(1)) for(const [x,y,z] of walk.points)
+          stepError=Math.max(stepError,Math.abs(height(x,z)-y));
+        result.push({id,shallow,error,worst,stepError});
+      }
+      const {x,z}=plans.home.origin;
+      // The turning ship's keel used to cross a lip just outside the home quay.
+      let lip=-Infinity;
+      for(let u=-90;u<=-74;u++)for(let v=-60;v<=-51;v++)
+        lip=Math.max(lip,Islands.chartDepth(x+u,z+v));
+      return {result,lip,bridge:!!harbourContact(x+24,z-24,0,1,2,1),channel:!!harbourContact(x,z-24,0,1,2,1)};
+    },shores);
+    console.log(soundings);
+    assert.ok(soundings.lip<=-3,`return approach ${soundings.lip}`);
+    assert.ok(soundings.bridge && !soundings.channel);
+    const state=()=>page.evaluate(()=>[sailQA.Weather.absX(),sailQA.Weather.absZ(),sailQA.S.simT,sailQA.Cam.pos]);
+    for(const [id,route] of [['home',['pier','office','inn','yard','lane','cemetery','lane','office','pier']],
+      ['cape',['pier','cottage','tower','cottage','pier']]]) {
+      await page.evaluate(id=>{
+        const {Boat,Waves,Islands,HARBOURS,Weather,OVR}=sailQA;
+        const port=HARBOURS.find(p=>p.id===id);
+        Boat.x=port.x-Waves.originX;Boat.z=port.z-Waves.originZ;
+        Boat.u=Boat.v=Boat.area=Islands.timer=0;
+        Islands.update(0);
+        Weather.init(OVR.find(p=>p.name==='晴朗'));
+        Weather.hour=14;Weather.hourTgt=null;Weather.paused=true;
+        sailQA.warm(.15);
+      },id);
+      await page.locator('#port-open').click();
+      const before=await state();
+      await page.locator('#shore-open').click();
+      const plan=shores[id];
+      for(const [i,key] of route.entries()) {
+        const site=plan.sites[key];
+        if(i) await page.locator('#shore-ways').getByText(site.name,{exact:true}).click();
+        assert.equal(await page.locator('#shore-location').textContent(),plan.title+' · '+site.name);
+        await page.evaluate(()=>{sailQA.advanceFrame(.5);sailQA.frame(performance.now());});
+        if(!i)await page.evaluate(finishCoastWork);
+        assert.deepEqual(await state(),before);
+        assert.equal(await page.locator('#err').textContent(),'');
+      }
+      if(id==='home') {
+        await page.locator('#shore-ways').getByText('哈蒂饭馆').click();
+        await page.getByText('进饭馆',{exact:true}).click();
+        assert.equal(await page.locator('[data-office=market]').getAttribute('aria-pressed'),'true');
+        await page.locator('#shore-open').click();
+        await page.locator('#shore-back').click();
+      } else await page.keyboard.press('Escape');
+      assert.equal(await page.locator('#shore-visit').isVisible(),false);
+      assert.deepEqual(await state(),before);
+    }
+    for(const {id,shallow,error,stepError} of soundings.result) {
+      if(id==='home')assert.ok(shallow<=-3);
+      assert.ok(error<=.05,id+' foundation');
+      assert.ok(stepError<=.25,id+' stairs');
+    }
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

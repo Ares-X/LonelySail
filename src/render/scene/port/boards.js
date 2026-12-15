@@ -97,7 +97,7 @@ function plank(rand, lo, hi, origin, back, front, detail) {
   return geo;
 }
 
-export function layDeck(K, deck, x, z, w, l, bend = false) {
+export function layDeck(K, deck, x, z, w, l, bend = false, detail = bend) {
   const rand = seeded(4317 + Math.round(z * 173 + x * 331));
   const n = Math.round(l / 0.258),
     widths = Array.from({ length: n }, () => rand(0.76, 1.26));
@@ -118,7 +118,7 @@ export function layDeck(K, deck, x, z, w, l, bend = false) {
         );
     const cuts = [-ends + rand(-0.038, 0.059), ...joints, ends + rand(-0.059, 0.042)];
     for (let k = 1; k < cuts.length; k++) {
-      const geo = plank(rand, cuts[k - 1] + 0.004, cuts[k] - 0.004, center, back, front, bend);
+      const geo = plank(rand, cuts[k - 1] + 0.004, cuts[k] - 0.004, center, back, front, detail);
       K.mesh(deck, geo, 'deck', timber, 0, 0, 0, null, rand(0.68, 1.36));
     }
     back = front;

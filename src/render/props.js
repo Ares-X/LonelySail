@@ -20,6 +20,7 @@ import {
 // (the shader declares it, the material has no use for it).
 const POSITION = {name:'position', loc:0, size:3}, NORMAL = {name:'normal', loc:1, size:3}, UV = {name:'uv', loc:2, size:2}, COLOUR = {name:'color', loc:3, size:3};
 const KINDS = {
+  shore:{program:'shore',state:State.opaque,attributes:[POSITION,NORMAL,{name:'surface',loc:2,size:3},COLOUR]},
   // Vertex colours on a one-sided mesh (the hearth's fallback stones).
   colour:{program:'propColour', state:State.opaqueCulled, attributes:[POSITION, NORMAL, {loc:2, size:2, constant:[0, 0]}, COLOUR]},
   // Vertex colours on a two-sided mesh whose uv are the camp's metres (the furniture).
@@ -49,13 +50,14 @@ const maps = {map:'mapTransform', aoMap:'aoMapTransform', normalMap:'normalMapTr
 // The pipelines of the camp's three variants in the given targets, for startup. The cargo's and the turtle's compile when their
 // models load (prepareProps).
 function propPipelines(...targets) {
-  return targets.flatMap(to => ['colour', 'colourUv', 'mapped'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
+  return targets.flatMap(to => ['colour', 'colourUv', 'mapped', 'shore'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
 }
 
 // The variant a mesh selects. Anything the baseline never drew is refused rather than drawn wrongly.
 const mapLetters = [['map', 'm'], ['aoMap', 'a'], ['normalMap', 'n'], ['roughnessMap', 'r'], ['metalnessMap', 'x']];
 function propKind({material, geometry, isSkinnedMesh}) {
   if (Array.isArray(material)) throw Error('A prop mesh with several materials is outside the variants');
+  if (geometry.hasAttribute('surface')) return 'shore';
   if (material.isMeshBasicMaterial && material.transparent) return 'contact';
   if (!material.isMeshStandardMaterial || material.transparent) throw Error('Prop material is outside the three variants: ' + material.type);
   const key = mapLetters.filter(([name]) => material[name]).map(([, letter]) => letter).join('') + (material.vertexColors ? 'c' : '') + (material.alphaTest > 0 ? 't' : '') +
@@ -213,7 +215,16 @@ function drawProp(object, camera, sky, gathered) {
   setU(P, 'projectionMatrix', camera.projectionMatrix.elements); setU(P, 'viewMatrix', camera.matrixWorldInverse.elements);
   setU(P, 'cameraPosition', point.setFromMatrixPosition(camera.matrixWorld).toArray()); setU(P, 'isOrthographic', 0);
   setU(P, 'sceneStorage', own.storage); setU(P, 'sceneWet', own.wet); setU(P, 'sceneFog', own.fog); setU(P, 'sceneFogColor', own.fogColor);
-  if (kind !== 'contact') {
+  if (kind==='shore') {
+    setU(P,'uSunDir',sky.sunDir);
+    setU(P,'uSun',gathered.directional[0].color);
+    setU(P,'uMoonDir',sky.moonDir);
+    setU(P,'uMoon',gathered.directional[1].color);
+    setU(P,'uSky',gathered.hemisphere[0].skyColor);
+    setU(P,'uGround',gathered.hemisphere[0].groundColor);
+    setU(P,'uNight',own.night);
+    setU(P,'uLights',own.lights);
+  } else if (kind !== 'contact') {
     setLights(P, gathered);
     setU(P, 'diffuse', material.color.toArray()); setU(P, 'emissive', [material.emissive.r, material.emissive.g, material.emissive.b].map(c => c * material.emissiveIntensity));
     setU(P, 'roughness', material.roughness); setU(P, 'metalness', material.metalness); setU(P, 'opacity', material.opacity); setU(P, 'alphaTest', material.alphaTest);
