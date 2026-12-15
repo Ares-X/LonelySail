@@ -1,6 +1,6 @@
 import { harbourAt, requireHarbour } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
-import { Boat, yardAngle } from './boat-state.js';
+import { Boat, stayAngle, yardAngle } from './boat-state.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
 import { clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
@@ -647,7 +647,7 @@ function updateRunningRig(rig, state, sagX, sagY, sagZ, motion=0) {
     const hoist = squareClew ? .035+.965*sailArea(sail,state) : gathered || battenRakes ? .035+.965*state.area : 1;
     const sparPoint = ([x, y, z],i=0) => {
       if (stayClew) {
-        const area=sailArea(sail,state), angle=state.jib*sail.sheetTravel, reach=z*area;
+        const area=sailArea(sail,state), angle=stayAngle(state, sail), reach=z*area;
         return [Math.sin(angle)*reach,lerp(sail.footY,y,area),sail.z+Math.cos(angle)*reach];
       }
       if (battenRakes) z*=Math.sqrt(1+battenRakes[i]**2*(1-hoist*hoist));
