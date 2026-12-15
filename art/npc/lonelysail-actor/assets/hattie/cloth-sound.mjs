@@ -39,8 +39,9 @@ export function createClothSound(makeContext=()=>new AudioContext()){
     const samples=clothTrack(ctx.sampleRate);
     buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate);buffer.copyToChannel(samples,0);
    }
-   if(ctx.state!=='running')await ctx.resume();
-   if(ctx.state!=='running')throw Error('Author audio did not start');
+   const preparing=ctx;
+   if(preparing.state!=='running')await preparing.resume();
+   if(preparing!==ctx||preparing.state!=='running')throw Error('Author audio did not start');
   },
   start(offset){
    if(!Number.isFinite(offset)||offset<0||offset>=duration||ctx?.state!=='running')return null;
@@ -53,6 +54,10 @@ export function createClothSound(makeContext=()=>new AudioContext()){
    return ()=>Math.min(duration,offset+Math.max(0,ctx.currentTime-origin));
   },
   stop,
-  close(){stop();if(ctx&&ctx.state!=='closed')return ctx.close();}
+  close(){
+   stop();
+   const closing=ctx;ctx=buffer=undefined;
+   if(closing&&closing.state!=='closed')return closing.close();
+  }
  };
 }
