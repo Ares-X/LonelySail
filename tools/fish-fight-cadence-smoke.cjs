@@ -67,7 +67,7 @@ async function replay(browser, hz, stall, tactic, netTick) {
         key('ArrowUp',true); key('ArrowUp',false);
         key('Space',true);
       }
-      let tick=0, missed=false, lastRoll=0;
+      let tick=0, missed=false, sawOpen=false, sawClose=false;
       // Use integer ticks divisible by each cadence. The 250 ms gap replaces
       // ordinary frames between 0.50 and 0.75 s, when no input changes.
       const increment=120/hz, start=sailQA.S.simT, workClock=performance.now;
@@ -87,14 +87,16 @@ async function replay(browser, hz, stall, tactic, netTick) {
         while (tick<120*limit && f.phase==='fight') {
           if (tactic==='land') {
             if (tick===120) key('Space',true);
-            // The ten-second scoop misses. With the hand off the reel, the rim
-            // takes 200 ms to enter the water. Lead the next opening flank.
             if (f.rail?.missed) missed=true;
-            // Pick one shared tick on the 60 Hz reference, then replay it verbatim.
-            const roll=Math.abs(f.rail?.roll || 0);
-            if (missed && netTick===undefined && tick%4===0 && f.canLand &&
-                !Number.isFinite(f.rail.netAge) && roll>lastRoll) netTick=tick;
-            lastRoll=roll;
+            // The first flash of the landing cue can be at the very edge of
+            // reach. Watch it close, then lead the next turn: the hand leaves
+            // the reel and the rim takes another 200 ms to enter the water.
+            // Only the reference reads the cue. Replay that tick at every rate.
+            if (missed && netTick===undefined && tick%4===0 && !Number.isFinite(f.rail.netAge)) {
+              if (sawClose && f.canLand) netTick=tick;
+              else if (sawOpen && !f.canLand) sawClose=true;
+              else if (f.canLand) sawOpen=true;
+            }
             if (tick===1200 || tick===netTick) {key('KeyN',true); key('KeyN',false);}
           }
           if (tactic==='give-line' && tick===120) {
