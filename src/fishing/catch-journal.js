@@ -713,7 +713,7 @@ const FishingLead={
       course+=angWrap(bearing-Math.atan2(p.x-origin.x,p.z-origin.z));
     }
     const aim=angWrap(neutral-course);
-    if (Math.abs(aim)>1.08) return null;
+    if (Math.abs(aim)>FishingStation.aimLimit) return null;
     return {aim,range:Math.round(range)};
   },
   fillMarks() {
