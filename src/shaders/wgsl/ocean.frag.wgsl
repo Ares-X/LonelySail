@@ -4656,8 +4656,8 @@ fn waterColor(input: OceanInput) -> @location(0) vec4<f32> {
     return shadeOceanSurface(input);
 }
 
-// The WebGL2 translation uses main alone. A single-sample target must still
-// reject the hull here, while a multisampled one rejects it during resolve.
+// The WebGL2 translation uses main alone. An 8-bit scene has no sea image and
+// must reject the hull here; elsewhere the resolve rejects it.
 @fragment
 fn main(input: OceanInput, @builtin(position) leanPixel: vec4<f32>) -> @location(0) vec4<f32> {
     if richSea {

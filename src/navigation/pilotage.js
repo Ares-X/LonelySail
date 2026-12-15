@@ -26,6 +26,14 @@ import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
 import { setSail, UI, resetVoyageClock } from '../voyage/aboard.js';
 
+const broadReach=119*radiansPerDegree;
+
+// The square courses need the wind abaft the beam. On the other rigs keep the
+// original outbound reach, just to windward of the beam.
+function departureReach(wind,squareRig=false) {
+  return squareRig ? wind-Math.PI+broadReach : wind-Math.PI/2-.07;
+}
+
 // The trial is laid in surveyed water around the boat; its marks stay put as wind shifts.
 const SailTrial = {
   get phase() { return Activity.trial; }, set phase(value) { Activity.trial=value; },
@@ -36,13 +44,13 @@ const SailTrial = {
     const firstSide=Math.sin(Boat.heading)*crossX+Math.cos(Boat.heading)*crossZ>=0 ? 1 : -1;
     const reach=34+.55*ship.length, beat=43+.70*ship.length, run=1.26*beat;
     // Leave the square-riggers room for leeway on the windward leg.
-    const close=(ship.squareRig?66:55)*radiansPerDegree, broad=119*radiansPerDegree;
+    const close=(ship.squareRig?66:55)*radiansPerDegree;
     const half=6.5+.56*ship.length;
     for (const side of [firstSide,-firstSide]) {
       const cx=crossX*side, cz=crossZ*side;
       const point=(across,up)=>({x:x+cx*across+upX*up,z:z+cz*across+upZ*up});
       const windward=reach+beat*Math.sin(close), high=beat*Math.cos(close);
-      const finish=point(windward+run*Math.sin(broad),high+run*Math.cos(broad));
+      const finish=point(windward+run*Math.sin(broadReach),high+run*Math.cos(broadReach));
       const legs=[point(reach,0),point(windward,high),finish], gates=[];
       let from={x,z};
       for (const to of legs) {
@@ -288,12 +296,11 @@ const PassagePilot = {
       if(p.aim==null) {this.stop('前方无安全航线，改由手舵');return;}
       const x=Weather.absX(), z=Weather.absZ(), speed=Math.hypot(Boat.u,Boat.v);
       if (towing && this.target.kind==='harbour') {
-        // Read progress toward the next navigable waypoint. A crosswind leg
-        // can legitimately move away from the receiving quay.
-        const waypoint=p.points[0], range=chartLeg(x,z,waypoint.x,waypoint.z).range;
-        const watch=this.towWatch;
-        if (!watch || watch.x!==waypoint.x || watch.z!==waypoint.z || range<watch.range-Boat.ship.length) {
-          this.towWatch={x:waypoint.x,z:waypoint.z,range,since:S.simT};
+        // A beat can take us away from the quay. Compare both fixes to the
+        // same current turn so a new layline alone never buys another three minutes.
+        const watch=this.towWatch, leg=p.turn || chartLeg(x,z,p.end.x,p.end.z);
+        if (!watch || leg.range<chartLeg(watch.x,watch.z,leg.x,leg.z).range-Boat.ship.length) {
+          this.towWatch={x,z,since:S.simT};
         } else if (S.simT-watch.since>=180) {
           this.stop('拖艇三分钟未能接近下一航标，已交还船舵。拖缆仍在，可换舷或改标另一港。');
           return;
@@ -418,4 +425,4 @@ const HelmAssist = {
   },
 };
 
-export { PassagePilot, SailTrial, ASSIST_PRESETS, HelmAssist };
+export { departureReach, PassagePilot, SailTrial, ASSIST_PRESETS, HelmAssist };
