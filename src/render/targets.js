@@ -211,6 +211,9 @@ new ResizeObserver(([entry]) => {
 }).observe(canvas);
 
 function releaseSceneTargets() {
+  RT.deckTex?.mirrorSource?.texture.destroy();
+  RT.deckTex?.texture.destroy();
+  RT.deckTex=RT.deckFBO=null;
   RT.mirrorTex?.mirrorSource?.texture.destroy();
   RT.mirrorHalf?.tex.mirrorSource?.texture.destroy();
   for (const key of ['sceneTex','sceneDepth','mirrorTex','mirrorDepth','msC','msD','shadedTex','seaTex','seaDepth','mistTex','skyHalf']) {
@@ -225,6 +228,14 @@ function releaseSceneTargets() {
 }
 // The water always samples the same mip chain. Only WebKit WebGPU resolves into level 0 (#599).
 const mirrorColor=(label,w,h)=>makeTexture({label,size:[w,h],format:COLOR_FORMAT,mips:true,target:true,filter:trilinear});
+// After the sea mirror has resolved, the wet deck can reuse its depth.
+export function deckTarget() {
+  if(!RT.deckTex) {
+    RT.deckTex=mirrorColor('栈桥倒影',RT.mirrorW,RT.mirrorH);
+    RT.deckFBO=mirrorTarget(RT.deckTex,RT.mirrorDepth);
+  }
+  return RT.deckFBO;
+}
 function mirrorTarget(color,depth) {
   if (resolveMirror) {
     color.mirrorSource=makeTexture({label:'倒影绘制',size:[color.width,color.height],format:color.format,target:true});
