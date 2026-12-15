@@ -68,7 +68,15 @@ function installMigration() {
 // The same simulation steps and draws on both sides. Each frame is waited for: the answers to the game's own
 // asynchronous queries (the gaze's occlusion test, WebGL's query result, WebGPU's buffer map) only arrive
 // when the page yields, and a loop that never yields leaves each side with the answers of its last pause.
-async function settle(frames) { for (let i = 0; i < frames; i++) { sailQA.step(1 / 30); sailQA.render(); await window.__sync(); } }
+async function settle(frames) {
+  let submitted=0;
+  for (let i = 0; i < frames; i++) {
+    sailQA.step(1 / 30);
+    if (sailQA.render()===true) submitted++;
+    await window.__sync();
+  }
+  return submitted;
+}
 function installTimer() {
   let tick = 0;
   const base = sailQA.S.t;
