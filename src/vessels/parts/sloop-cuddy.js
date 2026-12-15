@@ -151,6 +151,6 @@ export function buildTackle(mesh,{wornOak,hemp,tar}) {
     const t=i*.43;
     return new Vector3(.36+(.107+.004*t)*Math.cos(t),.528+.004*t/Math.PI,-1.24+.185*Math.sin(t));
   });
-  layCord(mesh,{points,radius:.014,segments:50,sides:5,tone:.197});
+  layCord(mesh,{points,radius:.014,segments:50,sides:5,tone:.248});
   return net(0,0);
 }

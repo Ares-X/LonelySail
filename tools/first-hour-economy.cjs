@@ -15,7 +15,7 @@ const standins={
  'src/render/harbour-scene.js':"export const HarbourScene={};",
  'src/render/targets.js':"export const RT={},renderProfiles={};",
  'src/vessels/rig-strain.js':"export const RigStrain={};",
- 'src/vessels/tiller-sleeve.js':nothing+"export {noop as uploadTillerSleeve};",
+ 'src/vessels/tiller-sleeve.js':nothing+"export {noop as poseSeatedCrew,noop as uploadTillerSleeve};",
  'src/ui/dom.js':nothing+"export const byId=()=>({});export {noop as officeIcon,noop as setReadout,noop as toast,noop as closeDeckTools,noop as confirmAction};",
  'src/audio/soundscape.js':nothing+"export const Snd={glassTap:noop};",
  'src/navigation/chart.js':nothing+"export const Chart={updateRoute:noop},courseTo=()=>{throw Error('not a survey route');},distanceText=noop;",
@@ -38,7 +38,7 @@ const standins={
 };
 const entry=[
  ['harbour/freight','Freight SpecialtyFreight'],['harbour/fish-market','FishMarket'],['harbour/provisions','Provisions'],
- ['harbour/contracts','HarbourContracts'],['harbour/specialty-cargo','specialtyCargo specialtyMass'],['vessels/hull-dynamics','initializeWaterplanes waterplanes seaDensity'],
+ ['harbour/contracts','HarbourContracts'],['harbour/specialty-cargo','specialtyCargo'],['vessels/hull-dynamics','initializeWaterplanes waterplanes seaDensity'],
  ['harbour/shore-salvage','ShoreSalvage'],['harbour/treasury','Treasury'],['vessels/shipyard','Shipyard'],
  ['storage/ledger','Ledger'],['storage/account-schema','AccountSchema'],
  ['storage/provisions-record','PROVISIONS_ITEMS PROVISIONS_REPAIR_DURATION'],
@@ -366,6 +366,57 @@ async function checkTransactions(e){
  return 'loan/duplicate loan, paid supplies, early/fast repair guards, real workshop, wrong-port freight, withheld debt, duplicate freight, repayment';
 }
 
+async function checkFirstSoup(e){
+ const {Ledger,AccountSchema,FishMarket,Boat,FLEET_SPECS,HARBOURS,fishingSpecies}=e;
+ Boat.ship=FLEET_SPECS[0];
+ const sardine=fishingSpecies.find(f=>f.id==='sardine'), scad=fishingSpecies.find(f=>f.id==='scad');
+ const soup=FishMarket.menu.find(f=>f.id==='soup');
+ const fresh=port=>{memoryAccount(e,AccountSchema.fresh());spot.x=port.x;spot.z=port.z;};
+ const catchFish=(key,species,weight,kept=true)=>FishMarket.recordCatch(key,{species,weight},null,kept);
+ const offer=portId=>FishMarket.firstSoupOffer(Ledger.state,portId);
+ for(const port of HARBOURS){
+   fresh(port);
+   assert.equal(offer(port.id),null);
+   await catchFish('thrown-back',sardine,.125,false);
+   assert.equal(offer(port.id),null);
+   await catchFish('kept-sardine',sardine,.125);
+   await catchFish('kept-scad',scad,.375);
+   const quote=offer(port.id), account=Ledger.state;
+   assert.deepEqual(quote,{id:sardine.id,quote:18});
+   assert.equal(offer(undefined),null);
+   assert.equal(offer('unknown-berth'),null);
+   const old={...account,fishMarket:{...account.fishMarket,ordersCompleted:0,lastDish:{[port.id]:'首份汤'}}};
+   assert.equal(FishMarket.firstSoupOffer(old,port.id),null);
+   const lot=account.fishMarket.hold[quote.id], grade=FishMarket.grade(quote.id);
+   const bid=FishMarket.bid(account,port.id,grade,lot), before=account.coins;
+   if(port.id==='home'){
+     const season=FishMarket.season(account);
+     assert.equal(season.port,port.id);
+     assert.ok(FishMarket.seasonQuote(account,season,grade,lot));
+     const spent={...account,fishMarket:{...account.fishMarket,lastSeasonSale:season.index}};
+     assert.deepEqual(FishMarket.firstSoupOffer(spent,port.id),quote);
+     const terms=FishMarket.terms(account,port.id,soup), fish=FishMarket.ingredients(soup,account.fishMarket.hold);
+     await FishMarket.accept(soup,port.id,terms);
+     assert.equal(offer(port.id),null);
+     const ticket=Ledger.state.fishMarket.order.ticket;
+     await FishMarket.finish(ticket,true,fish);
+     assert.equal(offer(port.id),null);
+     assert.equal(Ledger.state.coins,before+quote.quote);
+     await assert.rejects(FishMarket.finish(ticket,true,fish),/已结束/);
+     assert.equal(Ledger.state.coins,before+quote.quote);
+     assert.equal(Ledger.state.finance.turn,1);
+   }else{
+     assert.equal(bid,7);
+     await FishMarket.sell(quote.id,lot,bid,port.id);
+     assert.equal(Ledger.state.coins,before+7);
+     assert.equal(Ledger.state.finance.turn,0);
+     assert.notEqual(offer(port.id)?.id,quote.id);
+     await assert.rejects(FishMarket.sell(quote.id,lot,bid,port.id),/鱼舱或收购价已有变动/);
+     assert.equal(Ledger.state.coins,before+7);
+   }
+ }
+}
+
 async function specialtyTrials(e){
  const {Ledger,AccountSchema,FLEET_SPECS,HARBOURS,Boat,VoyageSurvival,Freight,FishMarket,fishingSpecies,SpecialtyFreight,HarbourContracts,
    Shipyard,Provisions,S,specialtyCargo,initializeWaterplanes,waterplanes,seaDensity}=e;
@@ -380,10 +431,10 @@ async function specialtyTrials(e){
  const place=port=>{spot.x=port.x;spot.z=port.z;};
  const rows=[];
  const outcomes={
-   'lighthouse-glass':{dt:120,roll:.57,ground:0,flood:0},
-   'sea-salt':{dt:350,roll:0,ground:0,flood:.20},
-   obsidian:{dt:30,roll:0,ground:1,flood:0},
-   'glacier-ice':{dt:1800,roll:0,ground:0,flood:0}
+   'lighthouse-glass':{pay:38,dt:120,roll:.57,ground:0,flood:0},
+   'sea-salt':{pay:38,dt:350,roll:0,ground:0,flood:.20},
+   obsidian:{pay:41,dt:30,roll:0,ground:1,flood:0},
+   'glacier-ice':{pay:39,dt:1800,roll:0,ground:0,flood:0}
  };
  for(const [id,spec] of Object.entries(specialtyCargo))for(const washed of [false,true]){
    const state=AccountSchema.fresh(), flush=memoryAccount(e,state);
@@ -409,11 +460,12 @@ async function specialtyTrials(e){
    assert.equal(Freight.cargoKg,kg);
    if(washed){assert.ok(inHold.condition<1);assert.equal(inHold.damageCause,spec.cause);}
    else assert.equal(inHold.condition,1);
-   if(washed&&id==='glacier-ice')assert.ok(kg<spec.kg);
+   if(washed&&id==='glacier-ice')assert.ok(Math.abs(kg-113.1)<1e-8);
    else assert.equal(kg,spec.kg);
    await assert.rejects(Freight.deliver(before.id),/收货港/);
    place(there);
-   const expected=Freight.payment(inHold), startCash=Ledger.state.coins;
+   const expected=washed?o.pay:spec.pay, startCash=Ledger.state.coins;
+   assert.equal(Freight.payment(inHold),expected);
    const text=await Freight.deliver(before.id);
    assert.equal(Ledger.state.coins,startCash+expected);
    assert.equal(Ledger.state.freight.cargo,null);
@@ -422,7 +474,8 @@ async function specialtyTrials(e){
    assert.equal(Ledger.state.navigation.berth,there.id);
    assert.equal(Ledger.state.finance.entries[0].amount,expected);
    assert.equal(Ledger.state.finance.turn,1);
-   if(washed){assert.ok(text.includes(spec.cause));assert.ok(text.includes('货损少付 '+(spec.pay-expected)+' 银币'));}
+   assert.ok(text.includes('交货收入 '+expected+' 银币'));
+   if(washed){assert.ok(text.includes('原运费 '+spec.pay+' 银币'));assert.ok(text.includes(spec.cause));assert.ok(text.includes('货损少付 '+(spec.pay-expected)+' 银币'));}
    else assert.doesNotMatch(text,/货损少付/);
    await assert.rejects(Freight.deliver(before.id),/收货港/);
    assert.equal(Ledger.state.coins,startCash+expected);
@@ -434,7 +487,7 @@ async function specialtyTrials(e){
  for(let i=0;i<3;i++)await Provisions.buy('repairKit','cape');
  assert.ok(!Shipyard.canLoad(ship,specialtyCargo.obsidian.kg));
  await assert.rejects(Freight.start('obsidian'),/装载上限/);
- assert.equal(Ledger.state.freight.cargo,null); 
+ assert.equal(Ledger.state.freight.cargo,null);
  const fishControl=AccountSchema.fresh();
  memoryAccount(e,fishControl);place(origins.home);
  const specimen=fishingSpecies.find(s=>s.id==='sardine');
@@ -455,6 +508,7 @@ async function main(){
  const seeds=check?4:Number(process.argv.find(x=>x.startsWith('--seeds='))?.slice(8)??200);
  assert.ok(Number.isSafeInteger(seeds)&&seeds>=1&&seeds<=1000);
  const e=await sourceHost(), results={};const transactionProbe=await checkTransactions(e);const specialty=await specialtyTrials(e);
+ if(check)await checkFirstSoup(e);
  if(process.argv.includes('--goods-only')){console.log(JSON.stringify({transactionProbe,specialty,actualImports:e.sourced},null,2));return;}
  let first;
  for(const k of Object.keys(profiles)){

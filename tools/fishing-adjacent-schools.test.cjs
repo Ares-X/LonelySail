@@ -190,6 +190,37 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
       assert.equal(strike(),second);
     });
 
+    await t.test('cooling a saved school cannot recreate a removed receipt',()=>{
+      const key='lone-sail.school-pressure', other='lone-sail.free.school-pressure';
+      const schoolId=first.schoolId, written=Date.now()-1000, simT=S.simT;
+      const free=JSON.stringify([[schoolId,.28,written]]), entries=new Map([[other,free]]);
+      probe.storage={get:key=>entries.get(key),set(key,value){entries.set(key,value);return true;}};
+      function checkpoint(remove) {
+        entries.set(key,JSON.stringify([[schoolId,.60,written]]));
+        const ecology={...FishingEcology,storageKey:key,persists:true,records:null};
+        S.simT=100;
+        const school={schoolId};
+        ecology.attach(school);
+        assert.equal(school.pressure,.60);
+        S.simT=110;
+        if (remove) entries.delete(key);
+        ecology.checkpoint(); // The same operation the game runs on pagehide.
+      }
+      try {
+        checkpoint(false);
+        const [id,pressure,revision]=JSON.parse(entries.get(key))[0];
+        assert.equal(id,schoolId);
+        close(pressure,.56);
+        assert.equal(revision,written,'cooling does not create a new disturbance');
+        checkpoint(true);
+        assert.equal(entries.get(key),undefined,'a passive exit must not restore the old .56 receipt');
+        assert.equal(entries.get(other),free);
+      } finally {
+        delete probe.storage;
+        S.simT=simT;
+      }
+    });
+
     await t.test('splash still disturbs the physical school, not a feeding substitute',()=>{
       FishingEcology.records=new Map();
       Object.assign(Fishing,{target:hook,shoals:surveyed}); first.pressure=0;

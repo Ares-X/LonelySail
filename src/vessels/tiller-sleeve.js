@@ -1,11 +1,38 @@
-import { TAU, smooth } from '../core/math.js';
+import { M4, TAU, smooth } from '../core/math.js';
 import { updateBuffer } from '../render/gpu.js';
 import { vesselMesh } from './vessel-mesh.js';
 import { vesselMaterial } from './materials.js';
 
+// Keep the seated figure in the hull batch. Only its position and normal
+// ranges change, once per rudder angle for all shadow, reflection and colour passes.
+export function poseSeatedCrew({hull,crewSpan:[start,end],crewPose},mesh) {
+  const rest=[hull.p,hull.n].map(a=>new Float32Array(a.slice(start*3,end*3)));
+  const data=new Float32Array(rest[0].length);
+  // Keep both boots on the sole. The knees take up the change in seat position.
+  const knee=new Float32Array(end-start);
+  for(let i=0;i<knee.length;i++) knee[i]=smooth(.7,.97,rest[0][3*i+1]);
+  let current=0, pose=crewPose(0);
+  return function(rudder) {
+    if(current===rudder) return pose;
+    current=rudder;
+    pose=crewPose(rudder);
+    for(let j=0;j<2;j++){
+      const from=rest[j], dx=j?0:pose[12], dy=j?0:pose[13];
+      for(let i=0;i<from.length;i+=3){
+        const weight=knee[i/3], x=from[i], y=from[i+1];
+        data[i]=x+weight*((pose[0]-1)*x+pose[4]*y+dx);
+        data[i+1]=y+weight*(pose[1]*x+(pose[5]-1)*y+dy);
+        data[i+2]=from[i+2];
+      }
+      updateBuffer(mesh.buffers[j],data,data.length,0,start*3);
+    }
+    return pose;
+  };
+}
+
 // The hand and wrist are fixed to the tiller. Express the shoulder and the
 // elbow's preferred bend in that same frame, then stream just the sleeve.
-export function uploadTillerSleeve({shoulder, wrist, oilskin}, baseGeometry) {
+export function uploadTillerSleeve({shoulder, wrist, oilskin, upper, lower}, baseGeometry) {
   const rings = [[0,.066],[.08,.091],[.28,.096],[.48,.083],[.61,.079],[.68,.071],
     [.77,.080],[.92,.070],[1,.072],[1.14,.066],[1.20,.071],[1.32,.064],[1.58,.055],
     [1.69,.057],[1.77,.049],[1.82,.053],[1.87,.052],[1.88,.043],[2,.039]];
@@ -31,18 +58,18 @@ export function uploadTillerSleeve({shoulder, wrist, oilskin}, baseGeometry) {
     {loc:1,size:3,data:stream(baseGeometry.n,normals)},{loc:2,size:3,data:stream(baseGeometry.c,colors)},
     {loc:3,size:1,data:stream(baseGeometry.m,new Float32Array(size/3).fill(vesselMaterial.oilskin))},
     {loc:4,size:2,data:uv}],new Uint16Array(indices));
-  const upper=.337, lower=.310;
   const taper=rings.map((r,i)=>{
     const a=rings[Math.max(0,i-1)], b=rings[Math.min(i+1,rings.length-1)];
     return (b[1]-a[1])/((b[0]-a[0])*(r[0]<=1?upper:lower));
   });
   let posed=NaN;
-  return {...mesh,count:indices.length,pose(angle,helm){
+  return {...mesh,count:indices.length,pose(angle,helm,crew){
     if(angle===posed) return;
     posed=angle;
     const [wx,wy,wz]=wrist;
-    const x=shoulder[0]-helm[12], z=shoulder[2]-helm[14];
-    const sx=helm[0]*x+helm[2]*z, sy=shoulder[1]-helm[13], sz=helm[8]*x+helm[10]*z;
+    const arm=crew ? M4.xform(crew,shoulder) : shoulder;
+    const x=arm[0]-helm[12], z=arm[2]-helm[14];
+    const sx=helm[0]*x+helm[2]*z, sy=arm[1]-helm[13], sz=helm[8]*x+helm[10]*z;
     const dx=wx-sx, dy=wy-sy, dz=wz-sz, reach=Math.hypot(dx,dy,dz);
     const ax=dx/reach, ay=dy/reach, az=dz/reach;
     // The bent elbow points outboard and aft, clearing the fisher's back.

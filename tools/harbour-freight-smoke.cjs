@@ -163,6 +163,16 @@ async function merchantTrips(page,other,opening) {
 async function main() {
   const browser=await launchBrowser();
   try {
+    // The same letter in a free voyage must leave the choice of departure to the skipper.
+    const free=await browser.newPage();
+    await free.goto(url+'&voyage=free&nostart');
+    await ledgerReady(free);
+    await office(free);
+    await loadCargo(free,'glass');
+    await free.locator('#port-office[open] [data-office-key=pilot]').waitFor();
+    assert.ok(await free.locator('#shore-open').isVisible());
+    await free.close();
+
     const context=await browser.newContext({viewport:{width:1080,height:720}});
     const page=await context.newPage(), other=await context.newPage(), errors=[];
     for (const tab of [page,other]) {

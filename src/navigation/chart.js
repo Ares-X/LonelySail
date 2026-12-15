@@ -928,11 +928,7 @@ const Chart = {
     const unload=byId('quay-deliver'), reply=byId('quay-reply');
     const arrived=sailing && cargo && berth?.id===cargo.destination && Freight.nextMark(cargo)===berth;
     unload.toggleAttribute('hidden', !arrived);
-    if (arrived) {
-      const label=Freight.handoverLabel(cargo) || {mail:'递交急信',trade:'卸下玻璃',offshore:'交接补给',survey:'交测绘簿'}[cargo.kind] ||
-        (cargo.origin==='home'?'递上引航灯':'递上浮球');
-      setReadout(unload.firstElementChild, label);
-    }
+    if (arrived) setReadout(unload.firstElementChild,Freight.handoverLabel(cargo));
     reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);
     el.toggleAttribute('hidden', (!I && !arrived) || !reply.hidden || Activity.trial==='sailing');
     CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);

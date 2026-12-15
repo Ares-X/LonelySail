@@ -33,7 +33,7 @@ function quarterKnees(mesh,lines,stern,beam,y,oak) {
 }
 
 /** Worn rail caps, clinched roves and stem shoe. Length and coaming in metres. */
-export function buildRailWear(mesh,lines,{length,coaming},{wornOak,tar,iron}) {
+export function buildRailWear(mesh,lines,{length,coaming},{wornOak,iron}) {
   const stern=-length/2,beam=lines.halfBeam(stern),y=lines.deck(stern);
   for(const side of [-1,1]){
     const cap=shapedTimber({section:capSection,steps:32,frame:(offset,drop,t)=>{
@@ -42,15 +42,15 @@ export function buildRailWear(mesh,lines,{length,coaming},{wornOak,tar,iron}) {
       const f=(.021-offset)/.099,rise=coaming+.005*f;
       const x=w+lerp(.021,-.078*smooth(0,.1,w),f);
       const rubbed=smooth(-.7,.8,Math.sin(2.7*z+side))*smooth(.25,1,w);
-      const grain=offset<-.068?1.14:.92;
+      const grain=offset<-.068?1.31:.73;
       return {point:[side*x,lines.deck(z)+rise+drop,z],
-        tint:scale3(wornOak,drop<-.004?.62:grain+.19*rubbed)};
+        tint:scale3(wornOak,drop<-.004?.62:grain+.58*rubbed)};
     }});
     addGeometry(mesh,cap,white,15);
     for(const z of frames)for(const dy of [-.07,.068]){
       const from=[side*(lines.halfBeam(z)+.005),lines.deck(z)+dy,z];
       const rove=roundStock({from,to:add3(from,[side*.008,0,0]),radius:.014,tip:.012,sides:7});
-      addGeometry(mesh,rove,scale3(tar,1.3),2);
+      addGeometry(mesh,rove,dy>0?[.084,.044,.026]:[.104,.034,.012],vesselMaterial.forgedIron);
     }
   }
   quarterKnees(mesh,lines,stern,beam,y,wornOak);
@@ -79,12 +79,13 @@ export function buildRudder(mesh,carrier,stock,{oak,wornOak,iron}) {
     const gudgeon=roundStock({from:[0,h-.055,0],to:[0,h+.051,0],radius:.066,open:true});
     addGeometry(mesh,gudgeon,iron,2);
   }
-  const heel=[0,.18,.40],tip=[.017,.28,1.17];
+  // Offset the grip to starboard so the shaft clears the seated helmsman's hip at full lock.
+  const heel=[0,.18,.40],tip=[.35,.32,1.16];
   addGeometry(mesh,roundStock({from:[0,.04,0],to:heel,radius:.064,tip:.045,sides:9}),oak,15);
   addGeometry(mesh,roundStock({from:heel,to:tip,radius:.046,tip:.031,sides:9}),wornOak,15);
   const strap=roundStock({from:[0,.172,.354],to:[0,.189,.449],radius:.053,tip:.05,sides:10});
   addGeometry(mesh,strap,iron,vesselMaterial.forgedIron);
-  return {tip,grip:mix3(heel,tip,.625)};
+  return {tip,grip:mix3(heel,tip,.8)};
 }
 
 /** The octagonal lantern remains lit on its carrier when the vented hood is removed. */
@@ -149,7 +150,7 @@ export function hangFender(mesh,lines,station) {
       const r=radius(t)+.007*hand*Math.cos(18*Math.PI*t);
       return new Vector3(c[0]+r*Math.cos(a),c[1]+r*Math.sin(a),c[2]);
     });
-    layCord(mesh,{points,radius:.014,segments:36,sides:5,tone:hand<0?.131:.157});
+    layCord(mesh,{points,radius:.014,segments:36,sides:5,tone:hand<0?.063:.109});
   }
   for(const t of [0,1]){
     const [x,y,z]=middle(t),end=t?1:-1,rail=-lines.halfBeam(z),cap=lines.deck(z)+.218;
