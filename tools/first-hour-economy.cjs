@@ -15,7 +15,7 @@ const standins={
  'src/render/harbour-scene.js':"export const HarbourScene={};",
  'src/render/targets.js':"export const RT={},renderProfiles={};",
  'src/vessels/rig-strain.js':"export const RigStrain={};",
- 'src/vessels/tiller-sleeve.js':nothing+"export {noop as uploadTillerSleeve};",
+ 'src/vessels/tiller-sleeve.js':nothing+"export {noop as poseSeatedCrew,noop as uploadTillerSleeve};",
  'src/ui/dom.js':nothing+"export const byId=()=>({});export {noop as officeIcon,noop as setReadout,noop as toast,noop as closeDeckTools,noop as confirmAction};",
  'src/audio/soundscape.js':nothing+"export const Snd={glassTap:noop};",
  'src/navigation/chart.js':nothing+"export const Chart={updateRoute:noop},courseTo=()=>{throw Error('not a survey route');},distanceText=noop;",
