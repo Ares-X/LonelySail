@@ -8,7 +8,7 @@ import { gutterRain } from './quayside.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { V, seeded } from './kit.js';
 
-import { weather } from '../../../src/render/scene/port/grade.js';
+import { weather, portShadows } from '../../../src/render/scene/port/grade.js';
 export { weather };
 const noise = `
 float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);}
@@ -38,8 +38,9 @@ export function atmosphere(scene, renderer, camera) {
   sunTarget.position.set(0, 2, -12);
   key.target = sunTarget;
   key.castShadow = true;
-  Object.assign(key.shadow.camera, { left: -30, right: 30, top: 27, bottom: -27, near: 0.2, far: 95 });
-  key.shadow.mapSize.set(3072, 3072);
+  const { size, ...bounds } = portShadows.key;
+  Object.assign(key.shadow.camera, bounds);
+  key.shadow.mapSize.set(size, size);
   key.shadow.bias = -0.00012;
   key.shadow.normalBias = 0.018;
   key.shadow.radius = 2.1;
@@ -148,12 +149,12 @@ export function atmosphere(scene, renderer, camera) {
   );
   water.position.y = -0.87;
   scene.add(water);
-  const lamps = Array.from({ length: 11 }, () => new T.PointLight(0xffb269, 0, 7.8, 2));
+  const lamps = Array.from({ length: 11 }, () => new T.PointLight(0xffb269, 0, portShadows.lamp.far, 2));
   // Only the large hanging lantern casts a local shadow. Ignore the
   // brass cage within its near plane so the housing cannot eclipse the wick.
   const lampShadow = lamps[0].shadow;
-  lampShadow.mapSize.set(512, 512);
-  lampShadow.camera.near = 0.47;
+  lampShadow.mapSize.set(portShadows.lamp.size, portShadows.lamp.size);
+  lampShadow.camera.near = portShadows.lamp.near;
   lampShadow.camera.updateProjectionMatrix();
   lampShadow.bias = -0.001;
   lampShadow.normalBias = 0.018;

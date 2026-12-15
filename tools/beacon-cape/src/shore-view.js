@@ -128,7 +128,7 @@ export function showShore(renderer, assets, id, params) {
       ? '琥珀标记可检查构件位置，底部为相邻出口'
       : (id === 'cape'
           ? '上塔石阶 ' + Math.round(pathLength(plan.walks[1])) + ' 米 · 塔灯熄灭'
-          : '临水五处 · 十五栋民居 · 东西两巷通墓园') + '　拖动环绕，点标记上岸';
+          : '临水五处 · 五间作坊商铺 · 十六栋民居 · 东西两巷通墓园') + '　拖动环绕，点标记上岸';
     pins.replaceChildren();
     exits.replaceChildren();
     if (current) {

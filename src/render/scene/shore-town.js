@@ -1,5 +1,5 @@
 import {shoreKit} from './shore-kit.js';
-import {bench,building,dockWorkers,quayDetails} from './shore-buildings.js';
+import {bench,building,dockWorkers,hillside,quayDetails} from './shore-buildings.js';
 
 const oak=0x72533e, tar=0x43372f, stone=0x948c7d;
 
@@ -11,9 +11,10 @@ function lamp({post,box},x,y,z) {
   post(tar,x,y+2.39,z+.61,.36,.11,.36);
 }
 
-function road(kit,{points,width},timber,detail) {
+function road(kit,{points,width,flight},timber,detail) {
   const {place,box,post}=kit;
   for(let i=1;i<points.length;i++) {
+    if(detail && points[i]===flight?.end)continue;
     const [x,y,z]=points[i-1], [a,b,c]=points[i];
     const length=Math.hypot(a-x,c-z), rise=b-y;
     place(x,y,z,Math.atan2(a-x,c-z));
@@ -83,7 +84,6 @@ function waterfront(kit,detail) {
     for(const h of [2.2,2.83])post(tar,u,h,-63+.36*Math.sin(u),.81,.081,.81);
   }
   for(let j=0;j<12;j++)box(j%2?oak:tar,44+j%3*.41,2.1+Math.floor(j/3)*.22,-66,.39,.21,5);
-  lamp(kit,-29.5,5.6,-107);
   churchyard(kit);
   bench(kit,-65,26,-180);
 }
@@ -106,7 +106,7 @@ export function* buildTown(plan,look,detail) {
     -76,21,62,1, -97,21,66,1, -56,3,17,1, -50,4,20,1
   ] : [
     23.03,4.12,-51.16,4.25, 25.18,2.39,-53.98,2.31, 17.2,3.5,-65,8, 20.9,4,-65.6,6,
-    30.4,4,-66.6,7, 27.7,4.1,-65,6, -6.2,3.5,-68.4,4, 51,4,-67,5
+    30.4,4,-66.6,7, 27.7,4.1,-65,6, -8.81,4.02,-67.44,5.2, 51,4,-67,5
   ];
   for(const [i,path] of plan.walks.entries()) {
     if(cape&&i===0)continue; // The working pier follows the surveyed tidal bed.
@@ -124,11 +124,16 @@ export function* buildTown(plan,look,detail) {
   if(detail) {
     yield;
     if(!cape) {
+      hillside(kit,plan,look);
+      yield;
+      // Only the quay and its occupants are within the hanging lamp's reach.
+      look.localFirst=kit.indexCount;
       dockWorkers(kit,look);
       yield;
-    }
+    } else look.localFirst=0;
     quayDetails(kit,plan);
     yield;
   }
+  if(!detail || cape)look.lights.push(...new Array(16).fill(0));
   return kit.finish(plan.title,look);
 }

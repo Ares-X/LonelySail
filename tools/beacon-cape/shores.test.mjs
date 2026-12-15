@@ -45,7 +45,7 @@ for (const [id, { origin, sites, lots, walks }] of Object.entries(shores)) {
     for (let x = -port.radius; x <= port.radius; x++)
       for (let z = -port.radius; z <= port.radius; z++)
         if (Math.hypot(x, z) <= port.radius) assert.ok(ground(id, x, z) <= -3);
-    assert.equal(lots.length, id === 'home' ? 20 : 3);
+    assert.equal(lots.length, id === 'home' ? 26 : 3);
     for (const {
       name,
       at: [x, y, z],
@@ -95,6 +95,21 @@ function detailed(plan) {
   do item=build.next(); while(!item.done);
   return item.value;
 }
+
+test('两条弯巷保留上街晾布的固定边、自由边和四盏杆灯',()=>{
+  const group=detailed(shores.home);
+  const {lights,caster,localFirst}=group.userData.look;
+  assert.equal(lights.length,12*4);
+  assert.equal(caster,group.children[0].geometry);
+  assert.ok(localFirst>0 && localFirst%3===0 && localFirst<caster.index.count);
+  const {surface,position}=caster.attributes;
+  const sheets=[new Set(),new Set()];
+  for(let i=0;i<surface.count;i++)if(surface.getZ(i)===7)
+    sheets[+(position.getX(i)>0)].add(surface.getY(i));
+  for(const cloth of sheets)assert.ok(cloth.has(0) && cloth.has(1));
+  const pin=shores.home.sites.lane.inspect.find(([name])=>name==='路灯');
+  assert.ok(new Vector3(...pin.slice(1)).distanceTo(new Vector3().fromArray(lights,32))<.01);
+});
 
 test('两港近景合批保留 V6 板长、横坐标与木纹种子',()=>{
   for(const plan of Object.values(shores)) {

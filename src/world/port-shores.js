@@ -1,3 +1,4 @@
+import { stairFlight,lane } from './port-steps.js';
 import { placePoint } from './layout.js';
 
 // Metres from the navigable berth, +X west, +Z north. Use Y for elevations.
@@ -19,36 +20,38 @@ const waterfront = [
   lot('船具铺', 30.4, -66.8, 2, 5.7, 6.1, 3.63, 0xb1987c, 'shed', .23),
   lot('船匠铺', 51, -68, 2, 8, 10, 4, 0x9a8266, 'shed'),
 ];
+// Front sills follow the turns of the two stairs. The five trade buildings
+// occupy the cross streets; the sixteen dwellings climb to the ridge.
+const trades = [
+  ['盐仓', 6.1, -72, 2, 7.1, 5.8, 4.2, 0x90958d, .28, true],
+  ['染帆作坊', 41.4, -72, 2, 6.4, 6.1, 5.5, 0x976952, -.25],
+  ['小酒馆', 18.9, -90, 7.9, 6.1, 6.4, 6.7, 0xcaa681, .46, true],
+  ['网具行', -15.4, -91, 5.6, 7.5, 5.8, 5.5, 0x789294, -.48],
+  ['木料行', -42, -90, 5.6, 8.4, 6.3, 4.3, 0x876550, .38],
+].map(([name,x,z,y,w,d,h,paint,yaw,stone])=>({...lot(name,x,z,y,w,d,h,paint,'work',yaw),stone}));
 const homes = [
-  [-88, -94],
-  [-64, -99],
-  [-44, -95],
-  [-9, -97],
-  [8, -92],
-  [36, -101],
-  [57, -94],
-  [79, -98],
-  [-92, -132],
-  [-53, -136],
-  [-14, -129],
-  [5, -133],
-  [43, -132],
-  [64, -137],
-  [89, -131],
-].map(([x, z], i) =>
-  lot(
-    '民居 ' + (i + 1),
-    x,
-    z,
-    i < 8 ? 5.6 : 14,
-    5 + (i % 4),
-    5 + (i % 3),
-    [4.1, 6.2, 3.15][i % 3],
-    colour[i % 5],
-    'home',
-    0.26 * Math.sin(i * 4),
-  ),
-);
+  // x, z, sill, yaw, width, eaves, masonry
+  [16.8,-78,4.6,.39,6.8,6.25],
+  [31.2,-78,4.6,-.52,7.1,5.35,true],
+  [33.1,-89.4,7.9,-.71,6.2,8.1],
+  [28.6,-104,11.4,-.42,6.3,5.0],
+  [13.7,-104,11.4,.38,7.1,5.5,true],
+  [21.8,-126,14,.42,7.9,8.3],
+  [41.2,-127,14,-.3,6.7,5.4,true],
+  [-34.7,-104,5.6,.28,6.8,7.1],
+  [-19.6,-106,5.6,-.44,6.4,6.2,true],
+  [-34.2,-117,8.9,.52,6.3,5.15],
+  [-19.1,-118,8.9,-.42,6.8,7.4],
+  [-35.4,-131,12.5,.3,6.8,6.7,true],
+  [-21.4,-131,12.5,-.41,7,5.2],
+  [-4,-128,14,-.32,7.3,6.7],
+  [-53,-132,14,.39,7.4,6.1,true],
+  [4,-164,25,-.1,6.7,5.3],
+].map(([x,z,y,yaw,w,h,stone],i)=>({
+  ...lot('民居 '+(i+1),x,z,y,w,5.1+.53*(i%3),h,colour[i%5],'home',yaw),stone
+}));
+const east=stairFlight(-27,5.6,-107,14,-139,1.19);
+const west=stairFlight(24,2,-67,11.4,-106,1.4);
 const walk = (name, points, width = 2.6) => ({ name, points, width });
 function site(name, eye, target, inspect, exits, fov = 56) {
   // Each destination is an edge exit. Inspection pins follow their 3D targets.
@@ -129,7 +132,11 @@ export const shores = {
       [37, 177, 125],
       [3, 4, -77],
     ],
-    lots: [...waterfront, ...homes],
+    lots: [...waterfront, ...trades, ...homes].map(lot=>({
+      ...lot,
+      streetX:lot.at[0]-(lot.at[0]<0?east:west).origin[0],
+      canopy:['港务处','小酒馆','网具行','染帆作坊'].includes(lot.name),
+    })),
     walks: [
       walk(
         '货驳接桥',
@@ -148,26 +155,25 @@ export const shores = {
         ],
         3,
       ),
-      walk('东巷', [
+      {flight:east, ...walk('东巷', [
         [-22, 2, -59],
         [-22, 2, -79],
         [-27, 5.6, -92],
-        [-27, 5.6, -110],
-        [-35, 14, -130],
+        [-27, 5.6, -107],
+        east.end,
         [-35, 14, -145],
         [-61, 26, -171],
         [-69, 26, -175],
-      ]),
-      walk('西巷', [
+      ])},
+      {flight:west, ...walk('西巷', [
         [24, 2, -59],
-        [24, 2, -79],
-        [21, 5.6, -92],
-        [21, 5.6, -110],
-        [26, 14, -130],
-        [26, 14, -145],
+        [24, 2, -67],
+        west.end,
+        [16, 14, -124],
+        [12, 14, -145],
         [-20, 26, -171],
         [-69, 26, -175],
-      ]),
+      ])},
     ],
     sites: {
       pier: site(
@@ -218,7 +224,7 @@ export const shores = {
         [-33, 12, -130],
         [
           ['石阶', -31, 10, -120],
-          ['路灯', -29.5, 8, -107],
+          ['路灯', -28.35, 8.76, -108.49],
         ],
         ['office', 'yard', 'cemetery'],
       ),
@@ -267,25 +273,42 @@ export function ground(id, x, z, natural) {
 
   }
   // Grade the nearest section only so a switchback doesn't pull down its neighbour.
+  let channel=0;
   let nearest = 6,
     bed = h;
   for (let k = id === 'home' ? 2 : 1; k < walks.length; k++) {
-    const { points } = walks[k];
+    const { points,flight } = walks[k];
     for (let i = 1; i < points.length; i++) {
       const [a, b, c] = points[i - 1],
         [end, y, last] = points[i];
+      if(flight && points[i]===flight.end && z<=c && z>=last) {
+        const {origin,scale}=flight;
+        const curb=lane((origin[2]-z)/scale[2]);
+        const distance=Math.abs(x-a-curb.x*scale[0]);
+        if(distance<nearest) {
+          nearest=distance;
+          // Leave room under the stone for the coarse island triangles.
+          channel=ramp(distance,curb.width*scale[0]+3,curb.width*scale[0]+1.3);
+          bed=b+curb.y*scale[1]-.38*ramp(c-z,0,.48)*ramp(z-last,0,1.1);
+        }
+        continue;
+      }
       const u = end - a,
         v = last - c;
       const t = Math.max(0, Math.min(1, ((x - a) * u + (z - c) * v) / (u * u + v * v)));
       const dist = Math.hypot(x - a - t * u, z - c - t * v);
-      if (dist < nearest) {
+      if (dist < nearest && channel===0) {
+        channel=0;
         nearest = dist;
         bed = b + (y - b) * t;
       }
     }
   }
-  h += (bed - h) * ramp(nearest, 6, 2.2);
+  h += (bed - h) * Math.max(channel,ramp(nearest, 6, 2.2));
   if (id === 'home' && x >= -79 && x <= -62 && d >= 171 && d <= 190) h = 26;
+  // Only the closest plot can flatten this point. Applying every blend in
+  // lot order used to lift the back corners of adjacent downhill houses.
+  let margin=4.1, sill=h;
   for (const lot of lots) {
     const {
       at: [a, b, c],
@@ -293,11 +316,16 @@ export function ground(id, x, z, natural) {
       depth,
       yaw,
     } = lot;
+    if(Math.abs(x-a)>width/2+depth+5 || Math.abs(z-c)>width/2+depth+5)continue;
     const u = (x - a) * Math.cos(yaw) - (z - c) * Math.sin(yaw);
     const v = (x - a) * Math.sin(yaw) + (z - c) * Math.cos(yaw);
     const edge = Math.max(Math.abs(u) - width / 2, Math.abs(v + depth / 2) - depth / 2);
-    h += (b - h) * ramp(edge, 5, 1.9);
+    if(edge<margin) {
+      margin=edge;
+      sill=b;
+    }
   }
+  h+=(sill-h)*ramp(margin,4.1,1.9)*(1-channel*ramp(margin,1.35,2.35));
   if (id === 'cape') {
     const edge = Math.max(Math.abs(x + 82) - 8, Math.abs(z - 61) - 5);
     h += (19.38 - h) * ramp(edge, 4, 1.4);

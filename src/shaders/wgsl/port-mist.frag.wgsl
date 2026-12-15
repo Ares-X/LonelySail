@@ -4,7 +4,7 @@ struct gl_DefaultUniformBlock {
     uInvRotationVP: mat4x4<f32>,
     uForward: vec3<f32>,
     uEye: vec3<f32>,
-    uLights: array<vec4<f32>, 8>,
+    uLights: array<vec4<f32>, 12>,
     uWeather: vec4<f32>,
     uLamp: f32,
     uRainSky: vec3<f32>,
@@ -56,7 +56,7 @@ fn main(@location(0) uv:vec2f)->@location(0) vec4f {
     }
     let layer=smoothstep(4.0,34.0,limit)*(.06+.16*fog)*air.y*ground;
     var haze=0.0;
-    for(var i=0;i<8;i++) {
+    for(var i=0;i<12;i++) {
         let light=unnamed.uLights[i];
         let offset=light.xyz-unnamed.uEye;
         let t=dot(offset,dir);

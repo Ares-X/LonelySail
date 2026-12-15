@@ -1,7 +1,11 @@
 import * as T from 'three';
 import { seeded, pi } from './kit.js';
 import { house } from '../../../src/render/scene/port/houses.js';
-import { lantern, timber, dark } from '../../../src/render/scene/port/fittings.js';
+import {lane} from '../../../src/world/port-steps.js';
+import {pine} from '../../../src/render/scene/port/upper-street.js';
+export {pine,stairStreet} from '../../../src/render/scene/port/upper-street.js';
+export {lane};
+import { timber, dark } from '../../../src/render/scene/port/fittings.js';
 import { thrift } from '../../../src/render/scene/port/patina.js';
 
 // d runs inland along -Z. Each plot describes the centre of the actual building,
@@ -39,32 +43,6 @@ export function plotDistance(p, x, d) {
     v = d - p.d;
   return Math.max(Math.abs(u * p.c + v * p.s) - p.w * 0.5, Math.abs(v * p.c - u * p.s) - p.l * 0.5);
 }
-const first = 4.714,
-  run = 0.402;
-const landings = [
-  [8, 11],
-  [18, 22],
-  [30, 33],
-  [41, 45],
-  [54, 57],
-  [62, 65],
-];
-const treads = Array.from({ length: 65 }, (_, i) => {
-  const steps =
-    i + 1 - landings.reduce((sum, [lo, hi]) => sum + Math.max(0, Math.min(i + 1, hi) - lo), 0);
-  return steps * 0.17;
-});
-export function lane(d) {
-  const x =
-    -1.12 * smooth(6.1, 10.4, d) +
-    3.37 * smooth(10.4, 17.1, d) -
-    4.06 * smooth(17.1, 24.45, d) +
-    1.02 * smooth(25, 31, d);
-  const width = 1.44 - 0.42 * smooth(6, 23, d) + 0.135 * Math.sin(0.88 * d + 2.37);
-  const i = Math.min(treads.length - 1, Math.max(0, Math.floor((d - first) / run)));
-  return { x, width, y: d < first ? 0 : treads[i] };
-}
-
 // Door walks join each other before entering the main stair. Heights at
 // intermediate bends keep the cross streets from dropping into gullies.
 const walks = {
@@ -364,31 +342,6 @@ function foreshore(K, g) {
       outcrop(K, g, x + 0.73 * r, d + 0.41 * r, -2.2, height * rand(0.39, 0.79), r * 0.91, rand);
   }
 }
-export function pine(K, g, x, d, h, rand, y = elevation(x, d)) {
-  const lean = h * rand(0.09, 0.22);
-  const trunk = K.group(g, '海松', x, y - 0.24, -d, rand(-0.43, 0.48));
-  K.beam(trunk, 0x574534, [0, 0, 0], [lean, h, 0], 0.047 * h, 0.039 * h);
-  for (let i = 0; i < 10; i++) {
-    const t = 0.49 + 0.054 * i,
-      a = i * 2.4;
-    const r = h * (1.37 - t) * rand(0.19, 0.45),
-      u = lean * t + Math.cos(a) * r,
-      v = Math.sin(a) * r;
-    if (i % 2 === 0) K.beam(trunk, dark, [lean * t, h * (t - 0.12), 0], [u, h * t, v], 0.037);
-    const crown = new T.IcosahedronGeometry(1, 0).scale(r * 0.94 + 0.14, h * 0.093, r * 0.79 + 0.122);
-    K.mesh(
-      trunk,
-      crown,
-      'moss',
-      i < 5 ? 0x4d765d : 0x89a780,
-      u,
-      t * h,
-      v,
-      [0, a, rand(-0.31, 0.19)],
-      1.6,
-    );
-  }
-}
 function vegetation(K, g) {
   const rand = seeded(8256);
   for (const [x, d, h] of [
@@ -404,7 +357,7 @@ function vegetation(K, g) {
     [-12.73, 26.25, 3.79],
     [9.75, 9.8, 2.95],
   ])
-    pine(K, g, x, d, h, rand);
+    pine(K, g, x, d, h, rand, elevation(x,d));
   for (let j = 0; j < 198; j++) {
     const x = rand(-17, 20),
       d = rand(5, 37),
@@ -457,87 +410,5 @@ export function island(K, g) {
       if (previous) K.beam(g, timber, previous, next, 0.087);
       previous = next;
     }
-  }
-}
-
-// Share the edges of neighbouring wedge-shaped treads. Paths can turn
-// without opening triangular cracks between the steps.
-export function stairStreet(K, g) {
-  const rand = seeded(73),
-    rail = [null, null];
-  const point = (d, t) => lane(d).x + lane(d).width * t;
-  for (const [i, y] of treads.entries()) {
-    const a = first + i * run,
-      b = a + run,
-      mid = (a + b) / 2;
-    const cuts =
-      i < 16
-        ? [-1, rand(-0.59, -0.32), rand(-0.15, 0.15), rand(0.37, 0.63), 1]
-        : [-1, rand(-0.34, 0.33), 1];
-    for (let j = 1; j < cuts.length; j++) {
-      const top = y + rand(-0.006, 0.006);
-      const stone = K.box(
-        g,
-        'rock',
-        0xc5bcac,
-        0,
-        top - 0.421,
-        -mid,
-        1,
-        0.842,
-        run + 0.004,
-        null,
-        rand(0.68, 1.18),
-      );
-      const geo = stone.geometry,
-        p = geo.attributes.position;
-      for (let v = 0; v < p.count; v++) {
-        const d = p.getZ(v) > 0 ? a : b;
-        p.setX(v, point(d, p.getX(v) > 0 ? cuts[j] - 0.003 : cuts[j - 1] + 0.003));
-      }
-      geo.computeVertexNormals();
-    }
-    for (const s of [-1, 1]) {
-      const x = point(mid, s),
-        side = (s + 1) / 2;
-      if (i < 12 || i > 43 || (s < 0 && i < 24)) {
-        const curb = K.box(
-          g,
-          'rock',
-          0x9a907d,
-          x,
-          y - 0.181,
-          -mid,
-          0.251,
-          0.726,
-          0.42,
-          null,
-          rand(0.75, 1.21),
-        );
-        const p = curb.geometry.attributes.position;
-        for (let j = 0; j < p.count; j++) p.setX(j, p.getX(j) + point(p.getZ(j) > 0 ? a : b, s) - x);
-        curb.geometry.computeVertexNormals();
-      }
-      if ((i === 1 && s === 1) || (i === 14 && s === -1))
-        lantern(K, g, x, y + 0.346, -mid, 0.663, i === 1 ? 1.69 : 1.26);
-      if (i % 4 === 0 || i === 11 || i === 23 || i === 43) {
-        if (i > 11 && i < 43 && !(s === -1 && i <= 23)) {
-          rail[side] = null;
-          continue;
-        }
-        const post = [x, y + 0.963, -mid];
-        K.box(g, 'oak', dark, x, y + 0.36, -mid, 0.105, 1.25, 0.113);
-        if (rail[side]) K.beam(g, timber, rail[side], post, 0.098);
-        rail[side] = post;
-      }
-    }
-  }
-  for (const [i, d] of [5.93, 13.19, 21.74].entries()) {
-    const s = i === 1 ? 1 : -1,
-      { x, width, y } = lane(d);
-    const post = x + s * (width + 0.103);
-    K.box(g, 'oak', dark, post, y + 1.238, -d, 0.122, 2.99, 0.122);
-    K.box(g, 'oak', timber, post - s * 0.257, y + 2.525, -d, 0.754, 0.093, 0.091);
-    lantern(K, g, post - s * 0.537, y + 2.201, -d, 0.76, [3.94, 8.2, 0][i]);
   }
 }

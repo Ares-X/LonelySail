@@ -1,9 +1,12 @@
 import {harbourCrew} from './port/crew.js';
 import {house} from './port/houses.js';
 import {createParts,seeded} from './port/kit.js';
-import {bollard,cargo,lantern,winch} from './port/fittings.js';
+import {bollard,cargo,fishRack,lantern,winch} from './port/fittings.js';
 import {glassFloat,fishBox,gull} from './port/harvest.js';
 import {hangingNet,canvasLoad,tarpaulin} from './port/nets.js';
+import {upperStreet,pine} from './port/upper-street.js';
+import {ground} from '../../world/port-shores.js';
+import {thrift} from './port/patina.js';
 import {layDeck} from './port/boards.js';
 
 const oak=0x74513a, trim=0x443935, stone=0x867e72, slate=0x414852;
@@ -72,7 +75,7 @@ export function building(kit,lot,i,detail) {
     const K=createParts(slots,seeded(154+i));
     K.lightPoints=[];
     const root=K.group(null,name);
-    house(K,root,{...lot,rise,style,route:'code',stone:name==='守灯人小屋'||name==='港务处'});
+    house(K,root,{...lot,rise,style,route:'code',stone:lot.stone||name==='守灯人小屋'||name==='港务处'});
     kit.include(root);
   } else silhouette(kit,lot,rise,i%3===1?0x5b4840:slate);
   if(name==='港务处')watch(kit,d,detail);
@@ -119,6 +122,68 @@ export function dockWorkers(kit,look) {
   // Only keep the animation curves and matrices, not the source meshes.
   const animate=K.animated;
   look.crew={poses,feet,update:t=>{for(const fn of animate)fn(t);}};
+}
+
+// Quarried fronts break the long cut below the houses. The downhill side
+// gets a guard rail; the opening at the other end faces the adjoining stair.
+function terrace(K,g,{at:[x,y,z],width,yaw}) {
+  const sill=K.group(g,'石台',x,y,z,yaw);
+  const side=yaw>0?-1:1;
+  const w=width+.35;
+  K.box(sill,'rock',0x887d6e,0,-1.5,1.48,w,3.12,3.12);
+  const n=Math.ceil(w/.89);
+  for(let i=0;i<n;i++) {
+    K.box(sill,'rock',0xb3a691,((i+.5)/n-.5)*w,.057,2.9,w/n-.015,.24,.55,
+      [0,K.rand(-.02,.02),0],K.rand(.65,1.09));
+  }
+  const rail=w*.62;
+  for(let i=0;i<=3;i++) {
+    const u=side*(w*.46-rail*i/3);
+    K.box(sill,'oak',trim,u,.56,2.89,.138,1.01,.14);
+  }
+  for(const h of [.52,.94])
+    K.box(sill,'oak',oak,side*(w*.46-rail/2),h,2.89,rail+.22,.097,.113);
+  cargo(K,sill,side*(w*.42),.06,.8,x*.17,'code',yaw>0?'barrel':'crate');
+}
+
+export function hillside(kit,plan,look) {
+  const K=createParts(slots,seeded(834));
+  const g=K.group(null,'坡镇');
+  K.lightPoints=[];
+  for(const {flight} of plan.walks)if(flight)upperStreet(K,g,flight);
+  for(const [x,d,h] of [
+    [-24,134,6],[-22,137,8],[-32,141,5],[4,86,5],[6,88,6.7],[44,97,8],[46,99,4.8],[12,122,7],[9,124,6],
+    [35,117,6],[33,121,9],[-43,111,7],[-45,113,9],[-14,103,5],
+    [-40,132,7],[-42,134,8],[-16,146,8],[-5,154,7],[27,157,9]
+  ])pine(K,g,x,d,h,K.rand,ground('home',x,-d));
+  for(const lot of plan.lots)if(lot.at[1]>2 && lot.at[1]<14)terrace(K,g,lot);
+  for(const [x,z,type] of [[-30.86,-105,'barrel'],[-30.1,-104.7,'crate'],
+    [-12.1,-66.7,'crate'],[-4.42,-67.3,'barrel'],[-4.93,-66.5,'crate'],[20.02,-63.62,'barrel'],[20.74,-64.1,'crate'],[26.74,-63.8,'barrel'],[27.4,-63.7,'barrel']])
+    cargo(K,g,x,z<-100?5.66:2.05,z,x*.37,'code',type);
+  // The lower forecourt and short side walls catch the light at the
+  // mouth of the east lane, where the grass previously reached the doors.
+  K.box(g,'rock',0x807669,-27,5.49,-103,10.45,.34,8.04);
+  for(const side of [-1,1]) {
+    for(let i=0;i<4;i++) {
+      const x=-27+side*(2.8+i*.94);
+      K.box(g,'rock',0x988c7d,x,5.86,-107.6,.95,.89,1.29);
+      K.box(g,'rock',0xb4a99a,x,6.34,-107.6,.93,.17,1.4,[0,K.rand(-.03,.03),0]);
+    }
+    cargo(K,g,-27+side*3.05,5.66,-106.45,side*.4,'code','bucket');
+    cargo(K,g,-27+side*3.74,5.66,-106.43,side*.1,'code','barrel');
+  }
+  fishRack(K,g,-30.92,6.43,-107.63);
+  cargo(K,g,-23.82,6.43,-107.52,-.22,'code','crate');
+  for(let j=0;j<12;j++) {
+    const side=j%2===1?1:-1;
+    thrift(K,g,-27+side*K.rand(3.68,5.08),6.42,K.rand(-107.9,-107.17),K.rand(.18,.41),j+286);
+  }
+  g.updateMatrixWorld();
+  for(const {at,energy} of K.lightPoints)if(energy>2) {
+    const e=at.matrixWorld.elements;
+    look.lights.push(e[12],e[13],e[14],energy);
+  }
+  kit.include(g);
 }
 
 export function quayDetails(kit,plan) {
