@@ -268,6 +268,9 @@ export function ground(id, x, z, natural) {
     h = 2 + 3.6 * ramp(d + ridge, 80, 92) + 8.4 * ramp(d + ridge, 111, 128) + 12 * ramp(d + ridge, 146, 171);
     h += ramp(d, 192, 258) * (10 + 8 * Math.sin(x * 0.062) + 3 * Math.sin(z * 0.14));
     h += ramp(Math.abs(x), 98, 140) * ramp(d, bank, bank + 52) * (6 + 4 * Math.sin(z * 0.18));
+    // Beyond the last house, descend to a low western spit. Extending the
+    // high town terrace to the island rim sheltered Pine's windward berth.
+    h += (-4 - h) * ramp(x + 5 * Math.sin(d * .067), 64, 116);
   } else if (natural !== undefined) {
     h = natural;
   } else {

@@ -195,9 +195,9 @@ function reliefAtNode(s,col,row){
   if (I.kind==='setsail') {
     const {origin}=shores.home;
     const u=Globe.dx(I.x-origin.x)+x*I.R, v=I.z-origin.z+z*I.R;
-    // Carry the submerged approach past the nominal radius. Switching back
-    // to the radial bed at the north-east corner created a shallow lip.
-    const town=edge>0 || v>-100 ? ground('home',u,v) : h;
+    // Include the submerged shelf outside the nominal radius. Otherwise
+    // the radial bed leaves a shallow rim around the cut-back western bank.
+    const town=h>-4 || v>-100 ? ground('home',u,v) : h;
     // Cut back the waterfront even where the radial bed was still shallow.
     const quay=smooth(66,58,Math.abs(u))*smooth(-80,-68,v);
     h=town<0 ? Math.min(h,town) : lerp(h,town,Math.max(quay,smooth(.015,.135,edge)));
