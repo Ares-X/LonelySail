@@ -96,3 +96,16 @@ test('all four canopy poles reject sweeps in either direction and allow escape',
     assert.equal(slideCampStep(roof,{u,v},exit),exit);
   }
 });
+
+test('the canopy ceiling follows the four surveyed corners and the low ridge',async()=>{
+  const {campCanvasHeight}=await import('../src/world/camp-canopy-layout.js');
+  const roof={uMin:-3.7,uMax:-.5,vMin:1.85,vMax:4.65,frontHeight:2.05,backHeight:1.22};
+  const ground=(u,v)=>2+.14*u+.17*v;
+  const height=campCanvasHeight(roof,ground);
+  for(const u of [0,1]) for(const v of [0,1]) {
+    const y=ground(u?roof.uMax:roof.uMin,v?roof.vMax:roof.vMin);
+    assert.ok(Math.abs(height(u,v)-y-(v?roof.backHeight:roof.frontHeight))<1e-8);
+  }
+  const centre=(height(0,0)+height(0,1)+height(1,0)+height(1,1))*.25;
+  assert.ok(Math.abs(height(.5,.5)-(centre-.305))<1e-8);
+});
