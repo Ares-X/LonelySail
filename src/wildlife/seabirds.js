@@ -140,7 +140,7 @@ const Birds = {
         p:[sc.x+Math.cos(a)*approach,30,sc.z+Math.sin(a)*approach],v:[0,0,0],span:.95,spd:9,life:sc.life,
         leadHunter:i===0,dive:0,divePoint:null,cBody:[.85,.85,.85],cWing:[.7,.7,.72]},random);
     }
-    if(approach!==165)return this.list.slice(first);
+    return this.list.slice(first);
   },
   update(dt, W) {
     const day = Sky.sunDir[1] > -0.02, sy = Sky.sunDir[1];
