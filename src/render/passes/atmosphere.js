@@ -78,7 +78,10 @@ function updateSkyReflection(timer) {
   timer?.end();
 }
 
-// On the high and medium tiers the view sky is drawn in two layers. Its clouds, air and light change slowly across the screen and are drawn at half
+// Fully overcast squalls shade eight layers of rain cloud even on the low tier.
+// Draw them using the same two layers as the higher tiers. Clear low skies stay full-size.
+function splitSky() { return RT.profile.halfSky || Sky.squall===1; }
+// Its clouds, air and light change slowly across the screen and are drawn at half
 // resolution, before the scene pass, with the weight of what they cover in alpha; the moon's and sun's disks, the stars and
 // the meteors are drawn at full resolution in the scene pass (sky.frag uSkyLayer).
 function setViewSky(layer) {
@@ -93,14 +96,14 @@ function setViewSky(layer) {
 }
 // Call outside a pass, before the scene pass.
 function drawSkyBase(timer) {
-  if (!RT.skyHalf) return;
+  if (!splitSky()) return;
   timer?.begin('sky');
   beginPass(RT.skyHalfFBO, {label:'half sky'}); drawFullscreen(setViewSky(1)); endPass();
   timer?.end();
 }
 // The sky sits on the far plane: opaque depth leaves it only where nothing else was drawn.
 function drawVoyageSky() {
-  if (!RT.skyHalf) {
+  if (!splitSky()) {
     drawFullscreen(setViewSky(0), State.behind);
     return;
   }

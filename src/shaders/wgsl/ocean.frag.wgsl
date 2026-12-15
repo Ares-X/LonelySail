@@ -105,7 +105,7 @@ struct gl_DefaultUniformBlock {
     uBioCol: vec3<f32>,
     uLanternPos: vec3<f32>,
     uLanternCol: vec3<f32>,
-    uDetail: f32,
+    uCompactSea: f32,
     uFoamTh: f32,
     uFoamAmt: f32,
     uStreak: f32,
@@ -2899,7 +2899,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // emitted wake keep their energy as the front passes through them.
     gust = 0.5f + 0.5f * clamp(vWindPuff_1, -1f, 1f);
     catspaw = smoothstep(0.08f, 0.68f, vWindPuff_1);
-    capillary = unnamed.uDetail * mix(0.55f, 1.73f, smoothstep(0.19f, 0.83f, gust));
+    capillary = mix(0.55f, 1.73f, smoothstep(0.19f, 0.83f, gust));
     chopUV = xz * 0.25f - unnamed.uWindTravel * 0.0625f;
     pnoiseP3 = chopUV;
     pnoiseP4 = vec2<f32>(64f, 64f);
@@ -3142,9 +3142,12 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         if (unnamed.uRain > 0.001f) {
             footprint_2 = max(length(waterDx), length(waterDy));
             shear = smoothstep(0.035f, 0.31f, length(dryNormal.xz) + 0.24f * unnamed.uStreak + 0.1f * crestLoad);
+            // The compact sea image already has a filtered moving rain field. Blend
+            // individual rings into it once the ring front spans less than one texel.
+            let ringLimit = mix(0.18f, 0.045f, unnamed.uCompactSea);
             let footprint2Value = footprint_2;
             let distValue = dist;
-            if ((footprint2Value < 0.18f) && (distValue < 57f)) {
+            if ((footprint2Value < ringLimit) && (distValue < 57f)) {
                 layer = 0i;
                 loop {
                     if (layer < 2i) {
@@ -3206,6 +3209,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                         fray = smoothstep(0.011f, 0.061f, radius) * min(1f, 0.24f + 0.64f * shear + 0.32f * unnamed.uRain);
                         arcCover = mix(1f, 0.035f + 0.965f * arc, fray);
                         impulse = alive * skirt * spread / sigma * arcCover;
+                        if (unnamed.uCompactSea > 0f) {
+                            impulse *= 1f - smoothstep(0.024f, ringLimit, footprint_2);
+                        }
                         strength = select(0.23f, 0.32f, (layer == 0i)) * (0.78f + 0.3f * hit.w) * impulse;
                         let nComponents6 = N.xz + radial * (crests * smoothstep(0.004f, 0.048f, t_10) - dimple) * strength;
                         N.x = nComponents6.x;
@@ -3476,11 +3482,18 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             axial = vec2<f32>(dot(drainage_1, axis), dot(drainage_1, vec2<f32>(-axis.y, axis.x)));
             skew = vec2<f32>(dot(drainage_1, diagonal), dot(drainage_1, vec2<f32>(-diagonal.y, diagonal.x)));
             span = vec2<f32>(0.125f, 0.375f);
-            parallel = textureSample(uSeaFilm_image, uSeaFilm_sampler, axial * span + vec2<f32>(0.21f, 0.68f));
-            slant = textureSample(uSeaFilm_image, uSeaFilm_sampler, skew * (span * 0.6875f) + vec2<f32>(0.73f, 0.31f));
-            threads = mix(parallel, slant, vec4(bias));
-            seedFoam = textureSample(uSeaFilm_image, uSeaFilm_sampler, (water_4 + warp * 0.39f + runoff_1 * 0.17f) * 0.5f
-                + vec2<f32>(0.49f, 0.23f));
+            // Reuse the two water-space foam samples on the compact tier. The coarse
+            // streak rows below still follow the wind over the full length of the crest.
+            if (unnamed.uCompactSea > 0f) {
+                threads = mix(folded, wavelet, vec4(0.5f));
+                seedFoam = wavelet;
+            } else {
+                parallel = textureSample(uSeaFilm_image, uSeaFilm_sampler, axial * span + vec2<f32>(0.21f, 0.68f));
+                slant = textureSample(uSeaFilm_image, uSeaFilm_sampler, skew * (span * 0.6875f) + vec2<f32>(0.73f, 0.31f));
+                threads = mix(parallel, slant, vec4(bias));
+                seedFoam = textureSample(uSeaFilm_image, uSeaFilm_sampler, (water_4 + warp * 0.39f + runoff_1 * 0.17f) * 0.5f
+                    + vec2<f32>(0.49f, 0.23f));
+            }
             fringe = 0.4f * threads.w + 0.38f * folded.w + 0.22f * seedFoam.w;
             cells_2 = clamp(0.51f * threads.z + 0.32f * folded.z + 0.39f * seedFoam.z, 0f, 1f);
             // A newly spilling roller breaks on a narrow, irregular phase boundary.

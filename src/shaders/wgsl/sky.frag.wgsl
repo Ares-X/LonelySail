@@ -586,6 +586,7 @@ fn rainDeck(d_2: ptr<function, vec3<f32>>, stopAt: ptr<function, f32>) -> vec4<f
             rim_1 = abs(h_2 - 0.52f) * 1.88f;
             threshold = 0.444f + 0.075f * rim_1 * rim_1 + charge * (0.043f - 0.12f * column);
             optical_1 = max(mass_1 - threshold, 0f);
+            if (optical_1 == 0f) { continue; }
             opacity_1 = 1f - exp(-optical_1 * 16f / (0.8f + y_2 * 0.35f));
             rainCloudMassP2 = p_7 + light * 0.076f;
             let rainCloudMassSample2 = rainCloudMass(&rainCloudMassP2);

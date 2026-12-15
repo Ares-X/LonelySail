@@ -257,12 +257,9 @@ function allocateSceneTargets(w,h,profile) {
   RT.mistFBO = makeTarget({color:[RT.mistTex]});
   // The depth-aware composite reads the resolved depth while writing scene colour, so it has no depth attachment.
   RT.mistComposite = makeTarget({color:[RT.sceneTex]});
-  // The view sky but for its sharp terms, at half the size in each direction (atmosphere.js drawSkyBase). At 720p and below
-  // the low tier gains about nothing from it (measured) and its clouds lose detail, so it draws the sky whole.
-  if (profile.halfSky) {
-    RT.skyHalf = makeTexture({label:'半幅天空',size:[Math.ceil(w/2),Math.ceil(h/2)],format:COLOR_FORMAT,target:true,filter:linear});
-    RT.skyHalfFBO = makeTarget({color:[RT.skyHalf]});
-  }
+  // Storms can use the split sky on any tier without reallocating as the weather changes.
+  RT.skyHalf = makeTexture({label:'半幅天空',size:[Math.ceil(w/2),Math.ceil(h/2)],format:COLOR_FORMAT,target:true,filter:linear});
+  RT.skyHalfFBO = makeTarget({color:[RT.skyHalf]});
   for (let i=0;i<profile.bloomLevels;i++) {
     const bw=Math.max(2,w>>(i+profile.bloomShift)), bh=Math.max(2,h>>(i+profile.bloomShift));
     const t=makeTexture({label:'辉光 '+i,size:[bw,bh],format:COLOR_FORMAT,target:true,filter:linear});
