@@ -11,6 +11,8 @@ import { Waves } from '../world/waves.js';
 import { Shipyard } from '../vessels/shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Birds } from '../wildlife/seabirds.js';
+import { Fish } from '../wildlife/flying-fish.js';
+import { seaEncounterText } from '../world/sea-encounter-text.js';
 import { Whales } from '../wildlife/whales.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
 import { DriftLantern } from '../world/drift-lantern.js';
@@ -103,15 +105,28 @@ const Naturalist = {
     this.feedback=text; this.feedbackUntil=S.t+5;
     byId('nature-trace').textContent=text;
   },
-  subject() {
-    let best=null;
+  subject(miss={}) {
+    let best=null, nearest=Infinity;
     const vp=Cam.vp, flock=[];
     function consider(omit,title,p,span,encounter) {
       const depth=vp[3]*p[0]+vp[7]*p[1]+vp[11]*p[2]+vp[15];
-      if (depth<1 || depth>280) return;
+      if (depth<1 || depth>280) {
+        if (encounter && depth<0) miss.hint ??= '试着把望远镜转向身后。';
+        return;
+      }
       const q=M4.xform(vp,p), x=q[0]/depth, y=q[1]/depth;
       const size=.5*vpixel*span/(Math.tan(Cam.fov/2)*depth);
-      if (Math.abs(x)>.96 || Math.abs(y)>.92 || size<7) return;
+      if (Math.abs(x)>.96 || Math.abs(y)>.92 || size<7) {
+        // For a flock, guide the lens towards the bird nearest the centre.
+        const offset=Math.hypot(x,y);
+        if (encounter && offset<nearest) {
+          nearest=offset;
+          if (Math.abs(x)>.96) miss.hint=x<0?'把望远镜往左转一点。':'把望远镜往右转一点。';
+          else if (Math.abs(y)>.92) miss.hint=y<0?'把望远镜往下压一点。':'把望远镜往上抬一点。';
+          else miss.hint=Naturalist.zoom<3?'目标太小，点倍率放大再试。':'目标还太小，靠近些再试。';
+        }
+        return;
+      }
       const score=Math.hypot(x,y)-Math.min(size,90)/240;
       const patch={omit,title,x,y,size,score,encounter};
       if (omit===Birds) flock.push(patch);
@@ -131,7 +146,14 @@ const Naturalist = {
         }
       }
     }
-    for (const b of Birds.list) consider(Birds,'海鸟掠空',b.p,b.span);
+    for (const b of Birds.list) {
+      const sighting=VoyageEncounters.sightingObject(b);
+      consider(Birds,sighting?seaEncounterText[sighting].name:'海鸟掠空',b.p,b.span,sighting);
+    }
+    for (const fish of VoyageEncounters.active?.fish || []) {
+      const sighting=VoyageEncounters.sightingObject(fish);
+      if(sighting && Fish.list.includes(fish)) consider(Fish,seaEncounterText[sighting].name,fish.p,fish.scale*.8,sighting);
+    }
     const turtle=SeaTurtle.sighting();
     if (turtle) consider(SeaTurtle,'绿海龟换气',turtle,1.2);
     const lantern=VoyageEncounters.active;
@@ -139,12 +161,22 @@ const Naturalist = {
       const light=DriftLantern.sighting(lantern);
       if (light) consider(lantern,DriftLantern.name,light,2.5,lantern.id);
     }
-    return best && {omit:best.omit,title:best.title,encounter:best.encounter,patches:best.omit===Birds ? flock : [best]};
+    return best && {omit:best.omit,title:best.title,encounter:best.encounter,
+      patches:best.omit===Birds && !best.encounter ? flock : [best]};
   },
   async capture() {
     if (!rendererReady || !this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
-    const subject=this.subject();
-    if (!subject) { this.report('望远镜里没有可记下的发现，转个方向或调高倍率试试。'); return; }
+    const miss={}, subject=this.subject(miss);
+    if (!subject) {
+      const event=VoyageEncounters.active;
+      if (!miss.hint && VoyageEncounters.cameraClue()) {
+        if (event.fish) miss.hint='等飞鱼跃出水面再按快门。';
+        else if (event.whale) miss.hint='等鲸浮出水面再按快门。';
+        else if (event.id===DriftLantern.id) miss.hint='漂灯还远，靠近些再试。';
+      }
+      this.report(miss.hint || '望远镜里没有可记下的发现，转个方向或调高倍率试试。');
+      return;
+    }
     this.saving=true; byId('nature-shutter').disabled=true;
     try {
       const picture=document.createElement('canvas'), scale=Math.min(1,720/Math.max(canvas.width,canvas.height));

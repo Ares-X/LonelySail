@@ -134,11 +134,12 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
   setU(P,'uWashStation',1/waterplanes.get(state.ship)[0].z);
   const model = state.model, apparent = state.apparent, mastCount=bindRigFlex(P,state,parts);
   setU(P, 'uModel', model); setU(P, 'uApparent', apparent); setU(P, 'uRigKind', -1);
-  const deckWet=P.u.uDeckWash && state===Boat && state.ship.id==='junk' && DeckWash.visible;
+  const deckWet=P.u.uDeckWash && state===Boat && DeckWash.ship===state.ship && DeckWash.visible;
   if(deckWet) setU(P,'uDeckWash',DeckWash.packed);
   const rig=prepareRunningRig(parts,state);
   const hullCount=filtered ? parts.hull.solidCount : parts.hull.count;
   const emptySeat=state===Boat && Activity.survival!=='aboard';
+  const crew=!emptySeat && parts.hull.pose?.(state.rudder);
   const span=emptySeat?parts.crewSpan:filtered && state===Boat && Cam.atCrewEye?parts.headSpan:null;
   // Keep the helmsman out of the cockpit after a fall and its face out of the deck camera.
   const fit=Shipyard.fit(state.ship.id);
@@ -170,7 +171,7 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
       ? [x + Math.sin(angle)*part.arm, y, z + (Math.cos(angle)-1)*part.arm] : part.pivot;
     const helm = M4.trs(pivot, part.axis === 'rudder' ? angle : 0, 0, part.axis === 'wheel' ? angle : 0);
     setU(P, 'uModel', M4.mul(model, helm));
-    if(part.sleeve && !emptySeat) part.mesh.pose(angle,helm);
+    if(part.sleeve && !emptySeat) part.mesh.pose(angle,helm,crew);
     draw(P,part.mesh,render,0,emptySeat && part.hand ? part.hand.first : part.mesh.count);
   }
   const dye=state.canvasDye || Shipyard.dyes[fit.dye];

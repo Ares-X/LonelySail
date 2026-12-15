@@ -6,7 +6,7 @@ import { solveHullWaterline } from './waterline.js';
 import { pearlCordMaterial } from './materials.js';
 import { MeshGeometry } from './mesh-geometry.js';
 import { batchSloopGeometry, buildSloopGeometry } from './sloop-geometry.js';
-import { uploadTillerSleeve } from './tiller-sleeve.js';
+import { poseSeatedCrew, uploadTillerSleeve } from './tiller-sleeve.js';
 
 // Four-sided ropes in boat space. The same moving geometry serves the sea,
 // shadow, reflection and boatyard passes.
@@ -70,12 +70,18 @@ function uploadVesselGeometry(geometry, rigLayout) {
   return m;
 }
 
+function uploadHull(vessel,rigLayout) {
+  const mesh=uploadVesselGeometry(vessel.hull,rigLayout);
+  if(vessel.crewPose) mesh.pose=poseSeatedCrew(vessel,mesh);
+  return mesh;
+}
+
 function uploadVessel(vessel) {
   if (vessel.partContract) {
     batchSloopGeometry(vessel);
     vessel.rigLayout=runningRigLayout(vessel);
   }
-  vessel.hull = uploadVesselGeometry(vessel.hull,vessel.rigLayout);
+  vessel.hull = uploadHull(vessel,vessel.rigLayout);
   for (const sail of vessel.sails) sail.mesh = uploadVesselGeometry(sail.mesh);
   for (const part of vessel.helmParts) {
     part.mesh = part.sleeve ? uploadTillerSleeve(part.sleeve, part.mesh) : uploadVesselGeometry(part.mesh);
@@ -103,7 +109,7 @@ function replaceVesselPart(vessel, partId, mode = 'placeholder') {
   const slot = vessel.attach[vessel.partContract[partId].mountId];
   const replace = mode === 'placeholder';
   if (slot.range.replaced !== replace) {
-    // Regenerate only at a refit. No CPU copy of the vertex arrays stays in a
+    // Regenerate only at a refit. Only the animated crew keeps rest vertices during a
     // voyage. Re-upload the edited frame, preserving the live sail and crew.
     const changes = new Set(Object.values(vessel.partContract)
       .filter(spec => vessel.attach[spec.mountId].range.replaced).map(spec => spec.id));
@@ -119,7 +125,7 @@ function replaceVesselPart(vessel, partId, mode = 'placeholder') {
       destroyVesselMesh(old);
     } else {
       const old = vessel.hull;
-      vessel.hull = uploadVesselGeometry(next.hull,vessel.rigLayout);
+      vessel.hull = uploadHull(next,vessel.rigLayout);
       vessel.runningRig = null;
       vessel.lanternCover = next.lanternCover;
       for (const [i, part] of vessel.staticParts.entries()) {

@@ -206,6 +206,13 @@ const FishMarket = {
     const [id,lot]=entries[0];
     return {id,value:Math.round(lot.value*recipe.quantity/lot.count)};
   },
+  firstSoupOffer(account,portId) {
+    const market=account.fishMarket;
+    if (!HARBOURS.some(port=>port.id===portId) || market.order ||
+        market.ordersCompleted || Object.keys(market.lastDish || {}).length) return null;
+    const recipe=this.menu.find(item=>item.id==='soup'), fish=this.ingredients(recipe,market.hold);
+    return fish && {id:fish.id, quote:this.mealValue(fish,this.terms(account,portId,recipe))};
+  },
   take(market,id,quantity,value) {
     const lot=market.hold[id];
     lot.kg*=(lot.count-quantity)/lot.count;
@@ -311,7 +318,7 @@ const FishMarket = {
     }
     if (desk==='fishhold') {
       const hold=group('随船鱼舱','fish','hold');
-      const order=market.order, reserved=this.reservation(market);
+      const order=market.order, reserved=this.reservation(market), soupOffer=this.firstSoupOffer(Ledger.state,portId);
       const season=this.season(Ledger.state), buyer=HARBOURS.find(h=>h.id===season.port);
       const usedSeason=market.lastSeasonSale>=season.index;
       const demand=this.stockCap-this.supply(Ledger.state,buyer.id,season.grade);
@@ -330,7 +337,8 @@ const FishMarket = {
       for (const [id,lot] of Object.entries(market.hold)) {
         const grade=this.grade(id);
         const prices=HARBOURS.map(h=>h.name+' '+this.bid(Ledger.state,h.id,grade,lot)+' 银币');
-        const line=row(hold,fishName(id)+' ×'+lot.count+' · '+this.grades[grade].name,'整批收购 · '+prices.join(' ／ '));
+        const hint=soupOffer?.id===id ? `；饭馆收鱼：${soupOffer.quote}银币` : '';
+        const line=row(hold,fishName(id)+' ×'+lot.count+' · '+this.grades[grade].name,'整批收购 · '+prices.join(' ／ ')+hint);
         const offer=port && this.bid(Ledger.state,portId,grade,lot);
         const promised=reserved?.id===id;
         const seasonal=promised ? null : this.seasonQuote(Ledger.state,season,grade,lot);

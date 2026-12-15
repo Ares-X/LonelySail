@@ -2,6 +2,7 @@ import { DEPARTURE, Globe } from '../world/geography.js';
 import { mulberry32 } from '../core/math.js';
 import { feedingCell } from './grounds-and-gear.js';
 import { S } from '../voyage/state.js';
+import { Ledger } from '../storage/ledger.js';
 import { parseJSON, readLocal, voyageProgressPrefix, writeLocal } from '../storage/keys.js';
 
 /* Disturbed schools retain pressure in world coordinates, independently of rod or camera. */
@@ -110,14 +111,23 @@ const FishingEcology = {
     this.flush();
   },
   flush() {
-    if (!this.persists || !this.records || ![...this.records.values()].some(record=>record.dirty)) return;
+    if (Ledger.restarting || !this.persists || !this.records || ![...this.records.values()].some(record=>record.dirty)) return;
     const stored=this.load();
+    let touched=false;
     for (const [id,record] of this.records) {
-      if (!record.dirty || stored.get(id)?.written>record.written) continue;
+      if (!record.dirty) continue;
+      const current=stored.get(id);
+      if (record.dirty==='cooling' && (current?.written!==record.written || current.pressure!==record.savedPressure)) {
+        record.dirty=false;
+        continue;
+      }
+      touched=true;
+      if (current?.written>record.written) continue;
       const pressure=this.pressure(record);
       if (pressure>0) stored.set(id,{pressure,written:record.written});
       else stored.delete(id);
     }
+    if (!touched) return;
     const kept=new Map([...stored].sort((a,b)=>b[1].written-a[1].written).slice(0,this.limit));
     const rows=[...kept].map(([id,row])=>[id,row.pressure,row.written]);
     if (!writeLocal(this.storageKey,JSON.stringify(rows))) return;
@@ -131,7 +141,7 @@ const FishingEcology = {
     for (const record of this.records.values()) {
       if (!record.savedPressure) continue;
       const pressure=this.pressure(record);
-      if (record.savedPressure-pressure>.025 || pressure===0) record.dirty=true;
+      if (record.savedPressure-pressure>.025 || pressure===0) record.dirty ||= 'cooling';
     }
     this.flush();
   }

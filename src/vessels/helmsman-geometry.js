@@ -2,13 +2,14 @@ import { TAU, clamp, cross3, mix3, norm3, scale3, smooth } from '../core/math.js
 import { vesselMaterial } from './materials.js';
 
 export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
-  // Tung-oiled cotton over indigo-dyed cotton: the coat, cape and hood keep the
+  // Tung-oiled cotton over indigo-dyed cotton: the coat, cape and brim keep the
   // amber of the oil, the lining, neck cloth and trousers the faded blue of the dye.
-  const oilskin=[.150,.104,.050], shoulder=[.122,.084,.040], trousers=[.050,.062,.090];
-  const leather=[.062,.041,.027], wool=[.030,.040,.066], skin=[.31,.205,.14];
+  const oilskin=[.547,.272,.051], shoulder=[.661,.376,.081], trousers=[.045,.071,.102];
+  const leather=[.062,.041,.027], wool=[.019,.049,.064], skin=[.508,.269,.153];
+  const edging=[.255,.103,.024], flax=[.73,.49,.18], brass=[.515,.337,.104];
   const seatPoint=(dx,dy,dz)=>[x+dx,seatY+dy,z+dz];
   let at=seatPoint;
-  // Closed cross-sections keep an unbroken silhouette around elbows, coat and hood.
+  // Closed cross-sections keep an unbroken silhouette around elbows, coat and hat.
   function surface(rows, point, color, flip=false, mat=vesselMaterial.oilskin, sides=16) {
     const positions=[], colors=[];
     for(let i=0;i<=sides;i++){
@@ -21,7 +22,7 @@ export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
   function body(rows,color) {
     surface(rows,([y,rx,rz,dz,dx=0],a)=>at(dx+rx*Math.sin(a),y,dz+rz*Math.cos(a)),color,false,color===skin?vesselMaterial.skin:7);
   }
-  function limb(rows,color) {
+  function limb(rows,color,mat=vesselMaterial.oilskin,sides=16) {
     const frames=rows.map((p,i)=>{
       const a=rows[Math.max(0,i-1)], b=rows[Math.min(rows.length-1,i+1)];
       const axis=norm3([b[0]-a[0],b[1]-a[1],b[2]-a[2]]);
@@ -31,7 +32,7 @@ export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
     surface(rows,([px,py,pz,r],a,i)=>{
       const [u,v]=frames[i], c=r*Math.cos(a), s=r*Math.sin(a);
       return at(px+c*u[0]+s*v[0],py+c*u[1]+s*v[1],pz+c*u[2]+s*v[2]);
-    },color);
+    },color,false,mat,sides);
   }
   // The knees are separated and the outside foot is braced a little further forward.
   for(const side of [-1,1]){
@@ -52,7 +53,7 @@ export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
     [.415,.208,.154,.022],[.485,.225,.167,.034],[.566,.243,.149,.049],
     [.637,.206,.136,.067],[.683,.114,.096,.075]];
   const lap=coat.flatMap((row,i)=>i+1<coat.length?[row,row.map((n,j)=>(n+coat[i+1][j])*.5)]:[row]);
-  surface(lap,([y,rx,rz,dz],a)=>{
+  const coatPoint=([y,rx,rz,dz],a)=>{
     const back=.5-.5*Math.cos(a), slack=Math.sin(Math.PI*clamp(y/.685,0,1));
     const pinch=(y-.18-.072*Math.sin(a+.6))/.027;
     const drag=(y-.303-.085*Math.sin(a-1.1))/.031;
@@ -61,31 +62,59 @@ export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
       +.021*Math.exp(-drag*drag)-.012*Math.exp(-((drag+.95)**2));
     const settling=.020*back*Math.sin(2*a+.4)*Math.max(0,1-y*3);
     return at((rx+fold)*Math.sin(a)+.035*y,y+settling,dz+(rz+fold)*Math.cos(a));
-  },(i,a)=>scale3(oilskin,.93+.10*Math.cos(4*a-8*lap[i][0])+.05*Math.sin(7*a+i*.36)),false,vesselMaterial.oilskin,28);
+  };
+  surface(lap,coatPoint,(i,a)=>scale3(oilskin,.93+.10*Math.cos(4*a-8*lap[i][0])+.05*Math.sin(7*a+i*.36)),false,vesselMaterial.oilskin,28);
   // A doubled storm cape has a dark underside, raised back yoke and a scalloped hem.
-  const cape=[[.432,.223,.164,.023],[.433,.230,.170,.022],[.444,.237,.174,.021],
-    [.465,.232,.173,.022],[.514,.236,.166,.032],[.564,.251,.157,.046],
-    [.601,.234,.151,.057],[.640,.196,.128,.067],[.685,.120,.105,.073]];
+  const cape=[[.432,.245,.184,.023],[.433,.25,.19,.022],[.444,.255,.194,.021],
+    [.465,.255,.191,.022],[.514,.268,.182,.032],[.564,.270,.174,.046],
+    [.601,.246,.160,.057],[.640,.196,.14,.067],[.670,.123,.102,.07]];
   const capePoint=([y,rx,rz,dz],a)=>{
     const back=.5-.5*Math.cos(a), low=Math.max(0,(.66-y)/.23);
     const fold=(.010*Math.sin(5*a+3*y)+.007*Math.sin(9*a-7*y))*(.4+.6*back)*low;
-    return at(.035*y+(rx+fold)*Math.sin(a),y+.042*(1-back)
+    return at(.035*y+(rx+fold)*Math.sin(a),y+.033*(1-back)
       +low*(.018*Math.cos(3*a+.8)-.015*back*Math.cos(5*a)),dz+(rz+fold)*Math.cos(a));
   };
   surface(cape,capePoint,(i,a)=>scale3(i<2?wool:shoulder,.92+.11*Math.sin(5*a+3*cape[i][0])+.06*Math.cos(9*a)),false,vesselMaterial.oilskin,32);
+  // A bound edge casts a thin shadow over the front storm flap.
+  function piping(rows,colour,radius,mat=vesselMaterial.oilskin) {
+    for(let j=1;j<rows.length;j++) B.cyl(rows[j-1],rows[j],radius,radius,6,colour,mat);
+  }
+  piping(Array.from({length:41},(_,i)=>capePoint(cape[2],TAU*i/40)),edging,.006);
+  piping(Array.from({length:41},(_,i)=>capePoint(cape[3],TAU*i/40)),flax,.003);
   for(const sign of [-1,1]){
     let prev=capePoint(cape[7],Math.PI+sign*.19);
     for(let i=6;i>=3;i--){
       const p=capePoint(cape[i],Math.PI+sign*(.23+(7-i)*.17));
-      B.cyl(prev,p,.0054,.005,5,oilskin,vesselMaterial.oilskin);prev=p;
+      B.cyl(prev,p,.0054,.005,5,edging,vesselMaterial.oilskin);prev=p;
     }
+  }
+  // Overlap the placket and let the buttons follow the folds at the waist.
+  const placket=lap.slice(4,19).map(row=>coatPoint(row,0));
+  const cols=[-.031,.011,.023].map(u=>placket.map(([x,y,z])=>[x+u,y,z+.007-Math.abs(u)*.15]));
+  B.grid(cols,cols.map((c,i)=>c.map(()=>i===2?edging:shoulder)),vesselMaterial.oilskin);
+  for(const i of [2,6,10,14]){
+    const [x,y,z]=placket[i];
+    B.cyl([x,y,z-.007],[x,y,z+.013],.012,.010,9,brass,vesselMaterial.forgedIron,true);
   }
   // His port hand rests on the forward knee. The steering sleeve is posed with the tiller below.
   limb([[-.165,.567,.051,.092],[-.216,.533,.057,.096],[-.235,.370,.060,.079],
     [-.242,.319,.084,.072],[-.194,.218,.261,.052]],oilskin);
-  limb([[-.194,.218,.261,.053],[-.179,.203,.282,.042]],wool);
-  body([[.148,.024,.029,.299,-.168],[.170,.041,.045,.303,-.168],
-    [.197,.044,.049,.300,-.170],[.225,.024,.033,.299,-.173]],skin);
+  limb([[-.194,.218,.261,.053],[-.179,.203,.282,.042],
+    [-.178,.201,.283,.027]],wool);
+  limb([[-.189,.208,.261,.025],[-.178,.2,.29,.028],[-.172,.19,.322,.031]],skin,vesselMaterial.skin);
+  // Flatten the palm along the knee. Fingers curl independently over
+  // the knuckle with the thumb folded around the inner side of the thigh.
+  body([[.159,.014,.033,.337,-.165],[.18,.039,.055,.331,-.168],
+    [.202,.046,.063,.323,-.174],[.218,.031,.047,.318,-.178],
+    [.223,.017,.024,.305,-.18]],skin);
+  for(let j=0;j<4;j++){
+    const dx=-.204+j*.019, reach=.406+.008*Math.sin(.8+j*1.14);
+    limb([[dx,.202,.349,.011],[dx+.006,.189,.379,.010],
+      [dx+.012,.159,reach,.0096],[dx+.015,.136,reach+.005,.008],
+      [dx+.017,.131,reach,.003]],skin,vesselMaterial.skin,8);
+  }
+  limb([[-.15,.20,.31,.016],[-.124,.189,.342,.015],[-.109,.173,.36,.011],
+    [-.108,.162,.365,.005]],skin,vesselMaterial.skin,8);
   // Close the shoulders under the neck cloth. The wearer can see this yoke
   // when looking down past the collar, including between the two upper arms.
   const neck=cape[cape.length-1];
@@ -93,32 +122,31 @@ export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
     capePoint(neck,TAU*i/32),capePoint(neck,TAU*(i+1)/32),shoulder,vesselMaterial.oilskin,[0,1,0]);
   const headStart=B.m.length;
   // The neck cloth settles inside the cape while his head turns a little toward the helm.
-  const cowl=[[.606,.163,.123,.056],[.628,.180,.145,.056],[.650,.147,.125,.057],
-    [.672,.156,.140,.053],[.692,.129,.108,.062],[.715,.140,.123,.064],
-    [.740,.125,.109,.062],[.765,.124,.110,.064]];
+  const cowl=[[.63,.105,.095,.062],[.660,.126,.111,.069],[.685,.140,.126,.07],
+    [.687,.146,.132,.07],[.697,.141,.126,.071],[.72,.129,.119,.066],
+    [.744,.123,.11,.062],[.763,.12,.109,.064],[.764,.09,.09,.064],[.736,.064,.064,.07]];
   surface(cowl,([y,rx,rz,dz],a,i)=>{
     const drape=(1-Math.cos(a))*.5;
-    return at((rx+.008*Math.sin(3*a+i*.55))*Math.sin(a),y+(.022*Math.cos(2*a+.55)-.016)*drape,
+    return at((rx+.008*Math.sin(3*a+i*.55))*Math.sin(a),y+(.013*Math.cos(2*a+.55)+.003)*drape,
       dz+rz*Math.cos(a));
-  },(i,a)=>scale3(i%2?oilskin:wool,.89+.12*Math.sin(a*2+i*.45)));
+  },(i,a)=>scale3(i===3?flax:wool,.84+.19*Math.sin(a*2+i*.45)));
   at=(dx,dy,dz)=>{
     const twist=.61*smooth(.635,.84,dy), c=Math.cos(twist), sn=Math.sin(twist);
     const lean=dy-.66, q=dz-.055+.11*lean;
     return seatPoint(.016+(dx-.016)*c+q*sn,dy-.077*q,.055-(dx-.016)*sn+q*c);
   };
-  body([[.644,.078,.071,.065],[.711,.074,.071,.069],[.753,.081,.065,.071],
-    [.836,.093,.070,.069],[.920,.090,.071,.068],[.962,.058,.059,.065]],wool);
-  // Face spans stay recessed in the hood. Cheekbone, eyelids and split beard
-  // have volume, so they read under low grazing light across the foredeck.
-  const beard=[.117,.101,.079], stubble=[.183,.142,.108], lip=[.264,.154,.113];
-  const profile=[[.740,.040,.131,.002,beard],[.755,.060,.145,.005,beard],[.768,.076,.148,.007,beard],
-    [.780,.080,.154,.006,stubble],[.790,.082,.154,.009,lip],[.796,.084,.153,.007,stubble],
-    [.803,.086,.157,.005,stubble],[.811,.088,.155,.011,skin],[.822,.091,.161,.038,skin],
-    [.831,.092,.159,.042,skin],[.851,.093,.158,.029,skin],[.866,.095,.148,.021,skin],
-    [.882,.094,.166,.015,skin],[.913,.091,.163,.005,skin],[.940,.080,.154,.002,skin],
-    [.965,.061,.134,0,skin],[.979,.033,.106,0,skin]];
+  body([[.644,.073,.069,.065],[.732,.072,.071,.069],[.8,.065,.058,.062]],skin);
+  // As on the quay, shape the eye sockets, cheekbones and nose on the
+  // same sections, and tint the landmarks independently of the sun.
+  const beard=[.052,.032,.023], stubble=[.18,.096,.056], lip=[.38,.121,.072];
+  const profile=[[.740,.040,.131,.002],[.755,.060,.145,.005],[.768,.076,.148,.007],
+    [.780,.080,.154,.006],[.790,.082,.154,.009],[.796,.084,.153,.007],
+    [.803,.086,.157,.005],[.811,.088,.155,.011],[.822,.091,.161,.038],
+    [.831,.092,.159,.042],[.851,.093,.158,.029],[.866,.095,.148,.021],
+    [.882,.094,.166,.015],[.913,.091,.163,.005],[.940,.080,.154,.002],
+    [.965,.061,.134,0],[.979,.033,.106,0]];
   const falloff=(v,center,radius)=>Math.exp(-(((v-center)/radius)**2));
-  function facePoint(u,y,proud=0){
+  function faceSection(u,y,proud=0){
     let j=0;
     while(j<profile.length-2 && profile[j+1][0]<y)j++;
     const a=profile[j],b=profile[j+1];
@@ -130,8 +158,9 @@ export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
     const cheek=.016*falloff(side,.65,.27)*falloff(y,.842,.023);
     const socket=-.014*falloff(side,.46,.28)*falloff(y,.860,.013);
     const nostril=.007*falloff(side,.22,.095)*falloff(y,.821,.006);
-    return at(.014+u*sample(1),y,sample(2)-.068*u*u+nose+nostril+cheek+socket+proud);
+    return [.014+u*sample(1),y,sample(2)-.068*u*u+nose+nostril+cheek+socket+proud];
   }
+  const facePoint=(u,y,proud)=>at(...faceSection(u,y,proud));
   const face=[],complexion=[];
   const heights=profile.flatMap((row,j)=>j+1===profile.length?[row[0]]:[row[0],.5*(row[0]+profile[j+1][0])]);
   for(let k=0;k<=32;k++){
@@ -144,16 +173,27 @@ export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
       let color=mix3(skin,stubble,Math.max(jaw,moustache));
       color=mix3(color,beard,.73*jaw);
       color=mix3(color,lip,.68*falloff(y,.79,.005)*falloff(u,0,.32));
-      const hoodShade=1-.28*smooth(.66,.97,side)-.24*smooth(.897,.952,y);
-      return scale3(color,hoodShade);
+      const cheek=.36*falloff(side,.67,.28)*falloff(y,.84,.016);
+      color=mix3(color,[.61,.162,.095],cheek+.14*falloff(u,0,.21)*falloff(y,.83,.011));
+      return scale3(color,1-.15*smooth(.66,.97,side)-.24*smooth(.897,.952,y));
     }));
   }
+  // Carry the face sections around the temples, narrowing at the nape.
+  for(let k=1;k<20;k++){
+    const a=Math.PI*(.5+k/20);
+    face.push(heights.map(y=>{
+      const [x,,z]=faceSection(1,y);
+      return at(.014+(x-.014)*Math.sin(a),y,z+Math.cos(a)*(.055+.093*smooth(.74,.835,y)-.069*smooth(.918,.979,y)));
+    }));
+    complexion.push(heights.map(y=>y<.791+.07*Math.cos(a)?stubble:beard));
+  }
+  face.push(face[0]); complexion.push(complexion[0]);
   B.grid(face,complexion,vesselMaterial.skin,false);
   for(const side of [-1,1]){
     const eyelid=[],eyeShade=[];
     for(let k=0;k<=14;k++){
       const t=k/14,u=side*(.19+.53*t),arch=Math.sin(Math.PI*t),y=.862+.0018*t;
-      const iris=falloff(t,.47,.115),eye=mix3([.186,.166,.125],[.041,.041,.032],iris);
+      const iris=falloff(t,.47,.115),eye=mix3([.408,.318,.231],[.015,.017,.013],iris);
       eyelid.push([facePoint(u,y-.004*arch,.0017),facePoint(u,y-.0024*arch,.0034),
         facePoint(u,y+.0027*arch,.0038),facePoint(u,y+.0043*arch,.0051),facePoint(u,y+.008*arch,.0011)]);
       eyeShade.push([skin,eye,eye,stubble,skin]);
@@ -170,54 +210,29 @@ export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
     const u=-.33+.11*j, p=facePoint(u,.791-.004*Math.abs(u)*3,.0025);
     B.cyl(mouth,p,.0031,.0028,5,[.118,.073,.058],vesselMaterial.skin);mouth=p;
   }
-  // A two-piece hood is cut fuller at the nape than the face. The center seam
-  // carries over the crown, so the back reads as folded cloth even at deck level.
-  const hood=[[-.121,.846,.005,.016],[-.118,.849,.052,.080],[-.100,.851,.094,.126],
-    [-.067,.854,.126,.160],[-.028,.857,.143,.175],[.016,.862,.149,.182],
-    [.056,.864,.147,.178],[.093,.866,.144,.166],[.137,.867,.127,.149],
-    [.159,.866,.119,.142],[.170,.867,.116,.137],[.164,.867,.108,.131],
-    [.144,.865,.105,.123],[.100,.861,.095,.113]];
-  // Oilcloth pulls taut over the brow, then gathers at the neck. The turned
-  // lip stays defined around the opening while the outside drapes continuously.
-  const cuts=hood.flatMap((row,i)=>{
-    if(i>=10)return [row];
-    const next=hood[i+1],before=hood[Math.max(0,i-1)],after=hood[i+2];
-    return [row,...[1/3,2/3].map(t=>row.map((y,k)=>{
-      const t2=t*t,t3=t2*t;
-      return (2*t3-3*t2+1)*y+(t3-2*t2+t)*.5*(next[k]-before[k])
-        +(-2*t3+3*t2)*next[k]+(t3-t2)*.5*(after[k]-y);
-    }))];
-  });
-  const hoodPoint=([depth,cy,rx,ry],a,lift=0)=>{
-    const crown=Math.cos(a),flank=Math.sin(a),arc=Math.acos(clamp(crown,-1,1));
-    const span=clamp((depth+.12)/.29,0,1),loose=1-smooth(.72,1,span);
-    const gather=smooth(.025,.25,span)*loose;
-    const side=flank<0?-1:1;
-    const crease=(mid,width)=>{
-      const d=(arc-mid)/width;
-      return Math.exp(-d*d)-.76*Math.exp(-((d+1.08)**2));
-    };
-    const folds=gather*(.019*crease(1.24+.58*span+.09*side,.20)
-      +.024*crease(1.70+.90*span-.12*side,.17)+.015*crease(2.63-.55*span,.21));
-    const ripple=loose*(.008*Math.sin(a*5-depth*19)+.005*Math.cos(a*3+depth*28));
-    const sag=Math.max(-crown,0)*loose*(.030+.009*Math.sin(depth*32+a));
-    return at(.011+depth*.06+(rx+ripple+folds+sag*.62+lift)*flank,
-      cy+(ry+.4*ripple+folds+lift)*crown-sag,depth+.059*crown-.012*flank*flank*loose);
+  for(const side of [-1,1]){
+    const dx=.014+side*.091;
+    body([[.8,.004,.008,.059,dx],[.807,.011,.014,.06,dx],[.832,.016,.019,.057,dx],
+      [.852,.014,.018,.053,dx],[.858,.005,.01,.055,dx]],skin);
+    piping([at(dx,.846,.072),at(dx,.841,.085),at(dx,.809,.093),at(.014+side*.047,.744,.114)],edging,.003);
+  }
+  // Sou'wester. The short peak leaves a clear sightline ahead while
+  // the wider back drains over the collar. Edge binding closes the brim.
+  const hat=(r,a)=>{
+    const [y,w,d,lip]=r, back=(1-Math.cos(a))*.5;
+    const tilt=.017*Math.sin(a)-.065*back*back;
+    const fold=.004*Math.sin(a*5+.12)+.003*Math.cos(3*a-.7);
+    return at(.014+(w+fold)*Math.sin(a),y+tilt*lip,.054+(d+fold+.043*back*lip)*Math.cos(a));
   };
-  const hoodLip=cuts.indexOf(hood[10]), sides=52;
-  surface(cuts,(r,a)=>hoodPoint(r,a),(i,a)=>scale3(i>hoodLip+1?wool:i===hoodLip?shoulder:oilskin,
-    .96+.09*Math.sin(a*5-cuts[i][0]*19)+.06*Math.cos(a*3+cuts[i][0]*28)),true,vesselMaterial.oilskin,sides);
-  const back=at(.004,.846,-.121);
-  for(let i=0;i<sides;i++) B.tri(back,hoodPoint(cuts[0],TAU*i/sides),hoodPoint(cuts[0],TAU*(i+1)/sides),oilskin,vesselMaterial.oilskin);
-  // A doubled seam lies on the cloth, following the crown around its folds.
-  for(const a of [Math.PI,0]){
-    const band=[],tones=[];
-    for(let i=1;i<=hoodLip;i++){
-      const r=cuts[i], turn=a+.022*Math.sin(r[0]*18), half=.0035/Math.max(r[2],.035);
-      band.push([hoodPoint(r,turn-half,.0008),hoodPoint(r,turn,.0028),hoodPoint(r,turn+half,.0004)]);
-      tones.push([oilskin,shoulder,oilskin]);
-    }
-    B.grid(band,tones,vesselMaterial.oilskin,false);
+  const brim=[[.921,.095,.112,.12],[.909,.156,.17,.97],[.912,.171,.187,1],
+    [.922,.171,.187,1],[.927,.154,.17,.87],[.944,.11,.124,.16],
+    [.95,.111,.126,.14],[.973,.106,.119,.12],[.983,.108,.12,.1],
+    [1.021,.093,.1,.11],[1.047,.068,.076,.12],[1.052,.006,.006,0]];
+  const paint=[wool,edging,wool,wool,flax,oilskin,edging,edging,flax,shoulder,oilskin,oilskin];
+  surface(brim,hat,(i,a)=>scale3(paint[i],.94+.07*Math.cos(8*a)),false,vesselMaterial.oilskin,36);
+  for(let i=0;i<6;i++){
+    const a=(i+.5)*TAU/6;
+    piping(brim.slice(8).map(row=>hat(row,a)),edging,.0022);
   }
 
   // Bind the hand to the timber itself. Fingers wrap across the grain, and
@@ -230,27 +245,33 @@ export function addSeatedHelmsman(B, x, seatY, z, tiller, grip, tip) {
   const wrist=hand(-.022,.051,-.090);
   const palmRows=[[-.100,-.022,.050,.032,.023],[-.074,-.019,.051,.038,.026],
     [-.046,-.015,.055,.045,.024],[-.013,-.016,.057,.047,.023],
-    [.025,-.018,.055,.044,.021],[.049,-.021,.051,.034,.017]];
+    [.025,-.018,.055,.044,.021],[.049,-.021,.051,.034,.017],
+    [.058,-.021,.044,.023,.009],[.063,-.022,.04,.004,.002]];
   const palm=[],tones=[];
   for(let j=0;j<=12;j++){
     const a=j*TAU/12;
     palm.push(palmRows.map(([w,u,v,width,thick])=>hand(u+width*Math.sin(a),v+thick*Math.cos(a),w)));
-    tones.push(palmRows.map(()=>skin));
+    tones.push(palmRows.map((_,i)=>scale3(skin,.85+.17*Math.sin(i*.51)+.048*Math.cos(3*a))));
   }
   tiller.grid(palm,tones,vesselMaterial.skin,true);
   const finger=(u,v,w)=>hand(Math.sin(u)*v,Math.cos(u)*v,w);
-  for(let i=0;i<4;i++){
-    const w=-.032+i*.020, r=.0093-(i===3?.0009:0), span=2.23-i*.095;
-    let last=finger(.02,.046,w);
-    for(let j=1;j<=5;j++){
-      const p=finger(.02+span*j/5,.046,w+.003*Math.sin(j*.6));
-      tiller.cyl(last,p,r,j===5?r*.76:r,7,skin,vesselMaterial.skin,j===5);last=p;
+  function curl(path) {
+    const flesh=[], colour=[];
+    for(let i=0;i<=8;i++){
+      const a=TAU*i/8;
+      flesh.push(path.map(([angle,r,w,size])=>finger(angle,r+size*Math.cos(a),w+size*Math.sin(a))));
+      colour.push(path.map((_,j)=>scale3(skin,.89+.067*Math.sin(j*2.7)+.1*Math.cos(a))));
     }
+    tiller.grid(flesh,colour,vesselMaterial.skin,path[1][0]<path[0][0]);
   }
-  let last=hand(-.060,.040,.021);
-  for(const [a,v,w] of [[-.98,.047,.046],[-1.60,.047,.056],[-2.11,.047,.048],[-2.40,.046,.037]]){
-    const p=finger(a,v,w);tiller.cyl(last,p,.013,.011,7,skin,vesselMaterial.skin,true);last=p;
+  for(let i=0;i<4;i++){
+    const w=-.032+i*.020, r=.0097-(i===3?.0009:0), span=2.29-i*.095;
+    curl([[-.17,.052,w,.012],[.21,.051,w,.012],[.48,.05,w,.0104],[.77,.046,w,r],
+      [1.12,.046,w,r*1.07],[1.34,.044,w,r],[span-.21,.043,w,r*.92],
+      [span,.042,w,r*.74],[span+.12,.041,w,.003]]);
   }
+  curl([[-.72,.063,.026,.017],[-.98,.054,.04,.015],[-1.27,.048,.052,.014],
+    [-1.60,.047,.056,.014],[-2.11,.047,.048,.012],[-2.40,.045,.037,.01],[-2.46,.044,.035,.004]]);
   return {headSpan:[headStart,B.m.length],neck:seatPoint(.016,.655,.055),eye:mix3(facePoint(-.45,.862),facePoint(.45,.862),.5),
-    sleeve:{shoulder:seatPoint(.217,.545,.054),wrist,oilskin}};
+    sleeve:{shoulder:seatPoint(.217,.545,.054),wrist,oilskin,upper:.337,lower:.310}};
 }
