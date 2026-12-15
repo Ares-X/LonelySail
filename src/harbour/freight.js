@@ -71,7 +71,9 @@ const Freight = {
   },
   handoverLabel(cargo) {
     const goods=specialtyCargo[cargo.kind];
-    return goods ? '交付'+goods.name : '';
+    if (goods) return '交付'+goods.name;
+    return {mail:'递交急信',trade:'卸下玻璃',offshore:'交接补给',survey:'交测绘簿'}[cargo.kind] ||
+      (cargo.origin==='home'?'递上引航灯':'递上浮球');
   },
   manifestKg(cargo) {
     if (specialtyCargo[cargo.kind]) return specialtyMass(cargo);
@@ -289,7 +291,8 @@ const Freight = {
         (trade.profit>=0?'赚 ':'亏 ')+Math.abs(trade.profit)+' 银币':
         firstLight?'交货收入 '+receipt.gross+' 银币（含首次亮灯礼金 '+this.firstLightBonus+'）':'交货收入 '+receipt.gross+' 银币';
       const damage=goods && goods.pay-receipt.gross;
-      const lossText=damage>0?' · 货损少付 '+damage+' 银币（'+(live.damageCause || '航中受损')+'）':'';
+      const payment=damage>0 ? '原运费 '+goods.pay+' 银币 · '+(live.damageCause || '遭遇破浪，货物受损')+
+        '，货损少付 '+damage+' 银币 · '+amount : amount;
       let words;
       if (goods) words='收货人核对卸货清单，将'+goods.name+'搬上岸。';
       else if (firstLight) words='阿岚点起引航灯。「朝栈桥看，我试两下灯。」';
@@ -300,7 +303,7 @@ const Freight = {
       else if (saved.destination==='cape') words=lit?'阿岚收好木箱。「这箱留着备用，下回起风我就放心了。」':'阿岚看了看摔裂的灯罩。「可惜，这次点不起来了。」';
       else words=live.condition<.6?'船具匠拣出完整的浮球，把碎片裹进草垫。':'船具匠托起浮球，朝船头扬了扬手。';
       return {firstLight,words,berth:saved.destination,
-        amount:amount+lossText+(receipt.withheld?' · 扣还商贷 '+receipt.withheld+'，实收 '+receipt.net:'')};
+        amount:payment+(receipt.withheld?' · 扣还商贷 '+receipt.withheld+'，实收 '+receipt.net:'')};
     }).then(result=>{
       VoyageSurvival.berth=result.berth;
       if (result.firstLight) this.litAt=S.simT;
