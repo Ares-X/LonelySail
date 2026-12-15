@@ -158,6 +158,77 @@ function pilotTack(page) {
   });
 }
 
+// A storm on the start screen reefs the sail for the unattended circuit.
+// After the wind eases a player-set reef must still survive a new passage.
+async function departureReef(page) {
+  await page.goto(url + '&seed=4');
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+  const preview = await page.evaluate(() => {
+    sailQA.UI.locateOnChart(sailQA.HARBOURS.find(port => port.id === 'cape'));
+    return sailQA.Boat.area;
+  });
+  await page.locator('#passage-start').click();
+  const running = await page.evaluate(() => {
+    for (let i = 0; i < 180 * 30; i++) sailQA.step(1 / 30, 0);
+    return sailQA.Boat.area;
+  });
+  await page.keyboard.press('s');
+  const {manual, resumed} = await page.evaluate(() => {
+    for (let i = 0; i < 30; i++) sailQA.step(1 / 30, 0);
+    if (sailQA.PassagePilot.target) throw Error('manual reef did not take the helm');
+    const manual = sailQA.Boat.area;
+    sailQA.PassagePilot.start();
+    for (let i = 0; i < 30; i++) sailQA.step(1 / 30, 0);
+    if (!sailQA.PassagePilot.target) throw Error('pilot did not resume');
+    return {manual, resumed: sailQA.Boat.area};
+  });
+  const log = {preview, running, manual, resumed};
+  console.log(JSON.stringify(log));
+  assert.ok(running > preview && manual < running && resumed <= manual, JSON.stringify(log));
+}
+
+// At 3 m/s the first turn is still kilometres away. A short gust and a lasting
+// 30-degree header favour the same tack, but only the latter warrants a turn.
+async function lightAirHeader(page) {
+  await page.goto(url + '&scene=star-tide&seed=1');
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(() => sailQA.VoyageSurvival.loaded);
+  await page.evaluate(() => {
+    const {Boat, Waves, Weather, S, PassagePilot, Chart} = sailQA;
+    Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
+    Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
+    const start = S.simT;
+    Waves.setSea = () => {
+      const t = S.simT - start;
+      const shift = t >= 30 && t < 38 ? 1 : Math.min(1, Math.max(0, (t - 60) / 30));
+      Waves.windAng = shift * Math.PI / 6;
+      Weather.cur.wind = 3; S.gust.k = 1; S.gust.dir = 0;
+    };
+    Waves.setSea();
+    Object.assign(Boat, {heading: Math.PI + 1.3, u: 1, v: 0, tw: [0, 3], yawRate: 0, area: 1, autoTrim: true});
+    PassagePilot.departureHeading = null;
+    Chart.markSharedWaypoint(Math.round(Weather.absX()), Math.round(Weather.absZ() - 3000));
+    sailQA.UI.locateOnChart(Chart.target);
+  });
+  await page.locator('#passage-start').click();
+  return page.evaluate(() => {
+    const {Boat, Chart, PassagePilot, angWrap} = sailQA;
+    const first = Chart.firstTack, turns = [];
+    let tack = first;
+    for (let i = 0; i < 180 * 30 && PassagePilot.target; i++) {
+      sailQA.step(1 / 30, 0);
+      if (tack !== Chart.firstTack) {
+        turns.push(i / 30);
+        tack = Chart.firstTack;
+      }
+    }
+    const plan = Chart.pilotage(), course = -Boat.heading - Math.atan2(Boat.v, Boat.u);
+    const vmg = Math.hypot(Boat.u, Boat.v) * Math.cos(angWrap(course - plan.nav.bearing * Math.PI / 180));
+    return {first, tack, turns, steering: !!PassagePilot.target, vmg};
+  });
+}
+
 // Two planning rules that took the pilot home to a windward berth across the bay (#787),
 // read straight from the chart's plan with the wind set by hand. Once the bow is laid
 // for the mark, a small header must keep it close-hauled on that same tack rather than
@@ -274,12 +345,65 @@ function grounding(page) {
   });
 }
 
+// PILOT_REPLAY=1: replay the eighteen #821 departures without ledger or
+// simulation clocks carrying over from a previous crossing.
+async function capeDepartures(browser, errors) {
+  const times = Array.from({length: 18}, (_, i) => i * 400);
+  const results = [];
+  async function cross() {
+    while (times.length) {
+      const wt = times.shift();
+      const page = await browser.newPage({viewport: {width: 850, height: 650}});
+      page.on('pageerror', e => errors.push(e.message));
+      await page.goto(url + '&seed=1');
+      await waitForVoyageFrame(page);
+      await page.waitForFunction(() => sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+      const result = await page.evaluate(wt => {
+        const {Boat, Chart, PassagePilot, S, VoyageSurvival, HARBOURS, harbourAt} = sailQA;
+        S.wt = wt;
+        VoyageSurvival.placeAtPort('cape');
+        const home = HARBOURS.find(port => port.id === 'home');
+        Chart.select(home);
+        let handedBack = null, grounded = false, i = 0;
+        const stop = PassagePilot.stop;
+        PassagePilot.stop = function(reason) {
+          handedBack ??= reason || 'approach';
+          return stop.call(this, reason);
+        };
+        PassagePilot.start();
+        for (; i < 3600 * 30 && PassagePilot.target && harbourAt() !== home; i++) {
+          sailQA.step(1 / 30, 0);
+          grounded ||= Boat.ground > 0;
+        }
+        return {wt, seconds: Math.round(i / 30), arrived: harbourAt() === home, phase: VoyageSurvival.phase, handedBack, grounded};
+      }, wt);
+      console.log(JSON.stringify(result));
+      results.push(result);
+      await page.close();
+    }
+  }
+  await Promise.all([cross(), cross(), cross()]);
+  const arrived = results.filter(r => r.arrived).length;
+  console.log('Cape departures reaching home in one hour: ' + arrived + '/18');
+  assert.ok(arrived > 14 && !results.some(r => r.grounded));
+  assert.ok(results.every(r => r.phase === 'aboard'));
+  assert.ok(results.every(r => !r.handedBack || (r.wt === 3600 && /来浪/.test(r.handedBack))));
+  assert.deepEqual(errors, []);
+}
+
 async function main() {
   const browser = await launchBrowser();
   const errors = [];
   try {
+    if (process.env.PILOT_REPLAY === '1') return await capeDepartures(browser, errors);
     const page = await browser.newPage({viewport: {width: 1280, height: 720}});
     page.on('pageerror', e => errors.push(e.message));
+    await departureReef(page);
+    const header = await lightAirHeader(page);
+    console.log(JSON.stringify(header));
+    assert.ok(header.steering && header.first === 'starboard' && header.tack === 'port' &&
+      header.turns.length === 1 && header.turns[0] > 90 && header.turns[0] < 130 && header.vmg > .3,
+      'the pilot ignores the gust, then tacks into a lasting lift on the other side: ' + JSON.stringify(header));
     const results = [];
     for (const ship of ships) {
       await board(page, ship);

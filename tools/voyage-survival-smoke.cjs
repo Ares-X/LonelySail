@@ -446,6 +446,14 @@ async function compareSameCrest(browser) {
         const crest={id:'identical-crest',height:6,bearing,seconds:0,impact:true};
         sailQA.VoyageSurvival.observe({...crest,id:'late-crest'},.02);
         if (sailQA.VoyageSurvival.phase!=='aboard') throw Error('An unannounced crest immediately caused a casualty');
+        if (ship==='sloop' && bearing===Math.PI/2) {
+          calls.length=0;
+          const boundary={...crest,id:'boundary',required:10.8};
+          sailQA.VoyageSurvival.observe({...boundary,seconds:4.4,impact:false},4.4);
+          sailQA.VoyageSurvival.observe(boundary,.02);
+          if (sailQA.VoyageSurvival.phase!=='aboard' || !(calls[0]?.loss>0))
+            throw Error('A late boundary crest must damage the hull without capsizing it outright');
+        }
         calls.length=0; sailQA.VoyageSurvival.flood=0;
         sailQA.VoyageSurvival.observe({...crest,seconds:5,impact:false},4);
         sailQA.VoyageSurvival.observe(crest,.02);

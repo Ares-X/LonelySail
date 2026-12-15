@@ -13,6 +13,7 @@ import { toast } from '../ui/dom.js';
 import { S } from '../voyage/state.js';
 import { CampFirePass } from '../render/passes/camp-fire.js';
 import { CampShore } from './shore.js';
+import { Anchorage } from '../voyage/anchorage.js';
 import { harbourRenderer } from '../render/coordinator.js';
 
 // The simulation owns time. Rendering, sound and cooking all borrow this step's sample.
@@ -25,11 +26,37 @@ const CampLife = {
   },
   sample() { return this.current; },
   inReach() { return !!this.site && CampShore.distanceTo(0,0)<=2.75; },
+  // This is the single hearth on Wind-Pine Isle. Off shore, catch up only
+  // when it is visited, saved or rested beside. No graphics stay allocated.
+  advanceFire() {
+    if (!this.fire) return;
+    // A navigation restore can move the voyage clock back, as for ground moisture.
+    this.fire.advance(Math.max(0,S.simT-this.fireTime),S.simT);
+    this.fireTime=S.simT;
+  },
+  saveFire() {
+    this.advanceFire();
+    return this.fire?.checkpoint();
+  },
+  restoreFire(saved,time) {
+    this.fire=CampfireSimulation.restore(saved,time);
+    this.fireTime=time;
+  },
+  rest(hours) {
+    if (!this.fire) return;
+    this.advanceFire();
+    this.fire.rest(hours*3600,S.simT);
+    if (this.current) { this.refresh(0); CampCooking.update(0); }
+  },
   enter(site) {
     if (this.site===site) return;
     if (this.site) this.leave();
     this.site=site;
-    this.fire=new CampfireSimulation('out');
+    if (!this.fire) {
+      this.fire=new CampfireSimulation('out');
+      this.fireTime=S.simT;
+    }
+    this.advanceFire();
     this.illumination=createFireIllumination(site.id);
     const origin=site.world(0,0), u=site.world(1,0), v=site.world(0,1), r=this.roof;
     this.origin=origin;
@@ -95,7 +122,7 @@ const CampLife = {
   },
   update(dt) {
     if (!this.current) return;
-    this.fire.advance(dt,S.simT);
+    this.advanceFire();
     this.refresh(dt);
     CampCooking.update(dt);
   },
@@ -145,12 +172,13 @@ const CampLife = {
     const group=document.createElement('div');
     const button=(id,label,action)=>{
       const b=document.createElement('button'); b.type='button'; b.id=id; b.textContent=label;
-      b.onclick=()=>{
+      b.onclick=action==='rest' ? ()=>Anchorage.rest() : ()=>{
         if(this.act(action) && action==='ignite')CampAudio.hearth('ignite',this.current);
       };
       group.appendChild(b); return b;
     };
-    this.controls={group,add:button('camp-add-wood','添柴','add'),
+    this.controls={group,rest:button('camp-rest','在火边休息至清晨','rest'),
+      add:button('camp-add-wood','添柴','add'),
       ignite:button('camp-ignite','点火','ignite'),bank:button('camp-bank','压成余烬','bank'),
       out:button('camp-extinguish','熄火','extinguish'),status:document.createElement('span')};
     this.controls.status.id='camp-fire-status';
@@ -163,6 +191,7 @@ const CampLife = {
     const c=this.controls, f=this.current.fire, cold=f.state==='out', near=this.current.listener.distance<=2.75;
     if(c.group.hidden===near) c.group.hidden=!near;
     if(c.ignite.hidden===cold) c.ignite.hidden=!cold;
+    if(c.rest.hidden!==cold) c.rest.hidden=cold;
     const banked=cold || f.state==='embers';
     if(c.bank.hidden!==banked) c.bank.hidden=banked;
     if(c.out.hidden!==cold) c.out.hidden=cold;
@@ -182,7 +211,7 @@ const CampLife = {
     this.lastGround={site:this.site,time:S.simT,open:this.current.weather.wetOpen,covered:this.current.weather.wetCovered};
     CampFirePass.release();
     harbourRenderer?.camp.release();
-    this.site=this.current=this.fire=this.illumination=null;
+    this.site=this.current=this.illumination=null;
   }
 };
 
