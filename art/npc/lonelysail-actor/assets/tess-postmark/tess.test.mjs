@@ -132,3 +132,43 @@ test('optional Tess lower-face study changes only front anatomy and keeps topolo
  assert.ok(moved>100&&pigmented>70&&max>20&&max<192);
  assert.throws(()=>tessHead({detail:'all-new'}),/Unknown Tess head detail/);
 });
+
+test('handoff supports the actual curved bag on the tabletop and keys its grab to the same handle',async()=>{
+ const {deskDepth,handoffSample,handoffDuration,bagShape,bagContact}=await import('./handoff.mjs');
+ let airborne=0,rest=0;
+ for(const flag of [false,true])for(let i=0;i<=458;i++){
+  const s=handoffSample(i/100,{fromPostmark:flag}),b=s.bag;
+  const f=deskDepth(b.supported[0],b.depth)-b.supported[1];
+  assert.ok(Math.abs(f-b.elevation)<1e-9);
+  assert.ok(b.depth>.4&&b.depth<.98);
+  const top=[s.shoulder[0]-46,s.shoulder[1]+4];
+  assert.ok(s.leftElbow[1]>top[1]+24);
+  const length=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  assert.ok(length(top,s.leftElbow)<71&&length(s.leftElbow,s.leftCuff)<88);
+  for(let j=0;j<=20;j++){
+   const t=j/20,u=1-t;
+   const [a,c,d]=bagShape.bottom;
+   const x=(a[0]*u*u+2*c[0]*u*t+d[0]*t*t-bagShape.pivot[0])*b.scale;
+   const y=(a[1]*u*u+2*c[1]*u*t+d[1]*t*t-bagShape.pivot[1])*b.scale;
+   const wx=b.anchor[0]+x*Math.cos(b.angle)-y*Math.sin(b.angle);
+   const wy=b.anchor[1]+x*Math.sin(b.angle)+y*Math.cos(b.angle);
+   assert.ok(wy<=deskDepth(wx,b.depth)+1e-9,'bag shell cannot go through the table');
+  }
+  if(b.elevation>1e-7){
+   assert.ok(s.gripped);
+   assert.deepEqual(s.left,b.handle);
+   airborne++;
+  }else rest++;
+ }
+ assert.ok(airborne>400&&rest>300);
+ const join=handoffSample(0,{fromPostmark:true}),base=guardSample(3.6);
+ assert.deepEqual(join.stamp.foot,base.foot);
+ assert.deepEqual(join.right,base.right);
+ assert.deepEqual(join.left,base.left);
+ assert.equal(handoffSample(bagContact.grasp).bag.elevation,0);
+ assert.equal(handoffSample(bagContact.replace).bag.elevation,0);
+ const present=handoffSample(bagContact.offer);
+ assert.ok(present.bag.depth>.94&&present.bag.scale>1.13&&present.bag.elevation>34&&present.bag.elevation<49);
+ assert.deepEqual(handoffSample(0).bag.anchor,handoffSample(handoffDuration).bag.anchor);
+ assert.throws(()=>handoffSample(NaN),/Finite/);
+});
