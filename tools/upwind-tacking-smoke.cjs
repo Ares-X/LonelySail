@@ -381,6 +381,40 @@ function grounding(page) {
   });
 }
 
+// A new free voyage leaves the lighter on the way to the pine anchorage.
+// The old chart took a shortcut through its narrow bridge after about 9 m.
+async function pineAnchorage(page) {
+  await page.goto(url + '&seed=1');
+  await waitForVoyageFrame(page);
+  await Promise.all([page.waitForEvent('load'), page.locator('#free-mode').click()]);
+  await waitForVoyageFrame(page);
+  await page.waitForFunction(() => sailQA.underway && sailQA.Ledger.loaded && sailQA.VoyageSurvival.loaded);
+  await page.evaluate(() => {
+    for (let i = 0; i < 90; i++) sailQA.step(1 / 30);
+  });
+  await page.locator('#chart-open').click();
+  await page.locator('#chart-waters').click();
+  await page.locator('#places button', {hasText: '林边锚地'}).click();
+  await page.locator('#passage-start').click();
+  const trip = await page.evaluate(() => {
+    const {Boat, Chart, DEPARTURE: {x, z}, Globe, PassagePilot, VoyageSurvival} = sailQA;
+    const mark = PassagePilot.target;
+    let grounded = false;
+    for (let i = 0; i < 1800 * 30 && PassagePilot.target; i++) {
+      sailQA.step(1 / 30, 0);
+      grounded ||= Boat.ground > 0;
+    }
+    return {bridgeClear: Globe.clearLeg(x, z, x + 60, z),
+      // A former cut across the island's shoal: the centreline is deep, the flank is not.
+      shoalClear: Globe.clearLeg(x + 556.43, z - 187.3, x + 564.4, z - 201.17),
+      grounded, phase: VoyageSurvival.phase, mark: mark.id, mode: Chart.pilotage().mode,
+      range: sailQA.courseTo(mark).range, radius: mark.radius};
+  });
+  console.log(JSON.stringify(trip));
+  assert.ok(!trip.bridgeClear && !trip.shoalClear && !trip.grounded && trip.phase === 'aboard');
+  assert.ok(trip.mark === 'pine-camp' && trip.mode === 'arrived' && trip.range <= trip.radius);
+}
+
 // PILOT_REPLAY=1: replay the eighteen #821 departures without ledger or
 // simulation clocks carrying over from a previous crossing.
 async function capeDepartures(browser, errors) {
@@ -441,6 +475,10 @@ async function main() {
       await departureReef(firstTrip, entry);
       await firstTrip.close();
     }
+    const free = await browser.newPage({viewport: {width: 1280, height: 720}});
+    free.on('pageerror', e => errors.push(e.message));
+    await pineAnchorage(free);
+    await free.close();
     const header = await lightAirHeader(page);
     console.log(JSON.stringify(header));
     assert.ok(header.steering && header.first === 'starboard' && header.tack === 'port' &&
