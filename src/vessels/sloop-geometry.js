@@ -1,6 +1,8 @@
 import { TAU, add3, lerp, mix3, scale3, smooth } from '../core/math.js';
 import { MeshGeometry } from './mesh-geometry.js';
-import { addFleetHull, addPaneLantern, addPennant, addRudderBlade, deckStation, fishingHand } from './hull-geometry.js';
+import { addPaneLantern, addPennant, addRudderBlade, deckStation, fishingHand } from './hull-geometry.js';
+import { buildSloopHull, frames, stem } from './parts/sloop-hull.js';
+import { buildSloopDeck } from './parts/sloop-deck.js';
 import { hullData } from './hull-data.js';
 import { addSeatedHelmsman } from './helmsman-geometry.js';
 import { pearlCordMaterial, vesselMaterial } from './materials.js';
@@ -54,28 +56,18 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   const oak = [.120,.078,.047], wornOak = [.223,.154,.094], tar = [.036,.030,.023];
   const hemp = [.172,.139,.092], iron = [.088,.086,.073], flax = [.397,.393,.368];
   const mastZ = 1.04, mastH = 6.63, stern = -ship.length/2;
-  addFleetHull(shell, ship, 0, {
-    bottom: [.032,.037,.031], side: [.092,.061,.038],
-    sideAlt: [.052,.039,.030], deck: [.226,.176,.115], deckAlt: [.154,.114,.075]
-  }, undefined, deck);
+  const seatZ=-2.73, seatY=.88, lines=hullData(ship);
+  buildSloopHull(shell,lines,ship);
+  buildSloopDeck(deck,lines,{length:ship.length,seatY,seatZ});
   // The worn cap, roves and stem shoe share the replaceable surface detail layer.
-  // A cap rail, inner lining and sawn knees close the ends of the strakes.
-  const rail=(side,z,height,inset=0)=>[side*Math.max(0,hullData(ship).halfBeam(z)-inset),hullData(ship).deck(z)+height,z];
+  const rail=(side,z,height,inset=0)=>[side*Math.max(0,lines.halfBeam(z)-inset),lines.deck(z)+height,z];
   for (const side of [-1,1]) {
     for (let i=0;i<32;i++) {
       const z0=stern+ship.length*i/32,z1=stern+ship.length*(i+1)/32;
-      const edge=(z,h,inset)=>rail(side,z,h,inset);
-      const timber=scale3(oak,i<11 || i>=24?.75:.62);
-      shell.quad(edge(z0,-.012,0),edge(z1,-.012,0),edge(z1,.170,-.008),edge(z0,.170,-.008),timber,vesselMaterial.planking);
-      shell.quad(edge(z0,.165,.058),edge(z1,.165,.058),edge(z1,-.018,.059),edge(z0,-.018,.059),scale3(oak,.69),15);
-      shell.quad(edge(z0,.165,-.023),edge(z1,.165,-.023),edge(z1,ship.coaming,-.021),edge(z0,ship.coaming,-.021),tar,vesselMaterial.planking);
-      wear.quad(edge(z0,ship.coaming,-.021),edge(z1,ship.coaming,-.021),edge(z1,.198,.078),edge(z0,.198,.078),wornOak,15);
-      shell.quad(edge(z0,.198,.078),edge(z1,.198,.078),edge(z1,.164,.079),edge(z0,.164,.079),oak,15);
+      wear.quad(rail(side,z0,ship.coaming,-.021),rail(side,z1,ship.coaming,-.021),
+        rail(side,z1,.198,.078),rail(side,z0,.198,.078),wornOak,15);
     }
-    for(const z of [-3.15,-2.62,-2.05,-1.47,-.87,-.30,.28,.86,1.44,2.02,2.60,3.08]){
-      // Wooden top timber and one rove in the sheer strake at each frame.
-      const foot=rail(side,z,-.018,.087),top=rail(side,z,.15,.064);
-      shell.cyl(foot,top,.033,.030,6,oak,15,true);
+    for(const z of frames){
       for(const dy of [-.07,.068]){
         const at=rail(side,z,dy,-.005), tip=at.slice(); tip[0]+=side*.008;
         wear.cyl(at,tip,.014,.012,7,scale3(tar,1.3),2,true);
@@ -83,9 +75,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
     }
   }
   addCoirFender(hull,ship,-1.96);
-  const transomY=hullData(ship).deck(stern), sternBeam=hullData(ship).halfBeam(stern);
-  const back=(x,y)=>[x*sternBeam,y,stern-.014];
-  shell.quad(back(-1,transomY-.015),back(1,transomY-.015),back(1,transomY+.178),back(-1,transomY+.178),oak,vesselMaterial.transom);
+  const transomY=lines.deck(stern), sternBeam=lines.halfBeam(stern);
   wear.box(-sternBeam-.011,transomY+.164,stern-.041,sternBeam+.011,transomY+.200,stern+.054,wornOak,vesselMaterial.transom);
   for(const side of [-1,1]){
     const beam=side*sternBeam;
@@ -209,10 +199,6 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   }
   const coil=t=>[.36+(.107+.004*t)*Math.cos(t),.528+.004*t/Math.PI,-1.24+.185*Math.sin(t)];
   for(let i=0;i<50;i++) tackle.cyl(coil(i*.43),coil((i+1)*.43),.014,.014,5,hemp,2);
-  // The oak thwart spans the cockpit and its feet land on the lowered sole.
-  const seatZ=-2.73, seatY=.88;
-  for(const x of [-.65,.65]) hull.box(x-.04,.47,seatZ-.09,x+.04,seatY,seatZ+.09,oak,15);
-  for(const z of [seatZ-.13,seatZ+.015]) hull.box(-.77,seatY-.078,z,.77,seatY,z+.132,wornOak,15);
   const stockZ=stern-.062, stockY=transomY+.14;
   addRudderBlade(rudder,[[.13,.043],[.12,-.16],[-.60,-.275],[-.91,-.37],[-1.04,-.24],[-.93,.039]],.096,oak);
   for(const y of [-.35,-.06]) {
@@ -234,10 +220,9 @@ export function buildSloopGeometry(ship = sloopSpecification) {
 
   // The outer stem ties the plank ends together. The iron shoe follows its
   // leading edge; the forestay is seized through the head of the timber.
-  const stemShape=[[.018,3.37,.034],[.23,3.48,.047],[.66,3.55,.055],[1.15,3.54,.065],[1.30,3.48,.049]];
-  for(let i=1;i<stemShape.length;i++){
-    const [y0,z0,r0]=stemShape[i-1],[y1,z1,r1]=stemShape[i];
-    shell.cyl([0,y0,z0],[0,y1,z1],r0,r1,8,oak,15,true);
+  for(let i=1;i<stem.length;i++){
+    const [y0,off0,r0]=stem[i-1],[y1,off1,r1]=stem[i];
+    const z0=off0-stern,z1=off1-stern;
     wear.cyl([0,y0,z0+.80*r0],[0,y1,z1+.80*r1],r0*.40,r1*.40,6,iron,2);
   }
   const mastFoot=roof(0,mastZ)+.04;
@@ -252,7 +237,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   // The forward shroud lands abreast of the mast, clear of the eased sail.
   // The after pair still carries the pull of the forestay.
   for(const side of [-1,1]) for(const z of [-.84,mastZ+.12]){
-    const x=side*(hullData(ship).halfBeam(z)+.021), y=hullData(ship).deck(z);
+    const x=side*(lines.halfBeam(z)+.021), y=lines.deck(z);
     // A tarred stay turns around the upper deadeye. Three short lanyard
     // passes run down to the strapped lower one and actually meet both discs.
     const eye=(dy,fore)=>[x-side*.061*dy,y+dy,z+fore];
@@ -344,7 +329,7 @@ export function buildSloopGeometry(ship = sloopSpecification) {
   const stock=[0,stockY,stockZ];
   const attach={
     'sloop.hull':{at:[0,0,0],mesh:shell},
-    'sloop.deck':{at:[0,hullData(ship).deck(0),0],mesh:deck},
+    'sloop.deck':{at:[0,lines.deck(0),0],mesh:deck},
     'sloop.cabin':{at:[0,.625,cabinA],mesh:cabin},
     'sloop.carvingWear':{at:[0,transomY+.164,stern],mesh:wear},
     'sloop.rudderTiller':{at:stock,mesh:rudder,pivot:stock,axis:'rudder',gain:-1,hand,sleeve},
@@ -353,9 +338,9 @@ export function buildSloopGeometry(ship = sloopSpecification) {
     'sloop.lanternCover':{at:lantern,mesh:lanternCover},
     'fishing.tackle':{at:net(0,0),mesh:tackle},
     eye:{at:eye}, 'crew.neck':{at:neck}, 'lamp.stern':{at:lantern}, 'cargo.bed':{at:[-.36,.513,-1.19]},
-    'crew.bow.feet':deckStation(.29,hullData(ship).walkable(.29,2.20),2.20,.24),
-    'crew.mast.feet':deckStation(-.83,hullData(ship).walkable(-.83,.66),.66,-1.10),
-    'crew.stern.feet':deckStation(.52,hullData(ship).walkable(.52,-2.83),-2.83,Math.PI-.2),
+    'crew.bow.feet':deckStation(.29,lines.walkable(.29,2.20),2.20,.24),
+    'crew.mast.feet':deckStation(-.83,lines.walkable(-.83,.66),.66,-1.10),
+    'crew.stern.feet':deckStation(.52,lines.walkable(.52,-2.83),-2.83,Math.PI-.2),
     'fishing.hand':fishingHand(ship,-.32,1.06,1.42)
   };
   const partContract=buildSloopPartContract(attach);
