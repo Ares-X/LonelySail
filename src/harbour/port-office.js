@@ -265,11 +265,13 @@ const PortOffice = {
       if (letter) {
         const card=byId('keeper-letter').content.cloneNode(true);
         card.querySelector('footer small').prepend(Freight.job('glass',port.id).kg+' 公斤 · ');
-        card.querySelector('footer').append(button('accept-glass','带上引航灯，启航',()=>this.run(async()=>{
+        const launch=!underway;
+        card.querySelector('footer').append(button('accept-glass',launch?'带上引航灯，启航':'接下引航灯',()=>this.run(async()=>{
           // Open audio on the actual touch, before waiting on the cargo transaction.
-          activateVoyageAudio();
+          if (launch) activateVoyageAudio();
           await Freight.start('glass');
           if (!this.panel.open || this.tab!=='freight') return;
+          if (!launch) return '引航灯已装船。选“循标出港”前往灯岬港，或先上岸走走。';
           this.panel.close(); setSail();
           toast('灯已装船。朝罗盘金标航行，红白灯塔下就是栈桥。');
         })));
