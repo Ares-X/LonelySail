@@ -1,4 +1,5 @@
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
+import { genericFishingGrounds, places } from '../world/layout.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
@@ -8,30 +9,18 @@ import { S } from '../voyage/state.js';
 
 /* ---------- 船钓 · feeding grounds, tackle and line ---------- */
 // Cloud Mirror takes in the departure quay (#732); the open tide line begins just south of it.
-const tideLine={kind:'sounding',id:'tide-line',symbol:'fish-rod',name:'近海潮线',x:DEPARTURE.x-50,z:DEPARTURE.z-300,R:8,radius:40,
+const tideLine={kind:'sounding',id:'tide-line',symbol:'fish-rod',name:genericFishingGrounds.offshore.name,x:DEPARTURE.x-50,z:DEPARTURE.z-300,R:8,radius:40,
   description:'出港往南几百米，云镜海的静水到此为止，外海的潮线带着浮沫贴过来。'};
-const fishingGrounds = {
-  coast: {name:'近岸礁缘', berth:'cape', forage:['scad','sardine'], hunters:['giant-grouper'],
-    hint:'礁边的沙蚕招牙鲆，石隙常藏菖鲉。活竹荚鱼守在散群外，可能引出龙趸。'},
-  offshore: {name:'近海潮线', berth:'tide-line', reefEdge:'coast', forage:['mackerel','scad','sardine'], hunters:['bluefin'],
-    hint:'浮沫下面有青花鲭和长鳍金枪鱼。把活竹荚鱼抛在挤紧的小鱼群外，留意蓝鳍金枪鱼。'},
-  'cloud-mirror': {name:'云镜海', reefEdge:'coast', forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
-    hint:'晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。'},
-  'rose-swell': {name:'回帆海盆', forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish'],
-    hint:'夕涌下铁板能探到真鲷和红娘鱼。黄昏在受惊的鱼群外放活竹荚鱼，等高体鰤或剑鱼。'},
-  'star-tide': {name:'星潮海', forage:['star-trevally','scad','cutlassfish'], hunters:['bigeye-tuna','swordfish'],
-    hint:'夜间带鱼沿亮潮排开，星点鲹追亮片。把活竹荚鱼挂在外缘，深水里有大眼金枪鱼和剑鱼。'},
-  'lantern-gyre': {name:'南回海盆', forage:['lanternbelly','star-trevally','sardine'], hunters:['oilfish','swordfish'],
-    hint:'夜间发光鲷沿水母暖涡上浮，星点鲹在光暗交界巡游。把活竹荚鱼放在紧缩鱼群的外侧，可等蛇鲭或剑鱼。'},
-  'squall-passage': {name:'风暴海峡', forage:['atlantic-herring','mackerel','scad'], hunters:['yellowfin'],
-    hint:'风墙间的鲱群和青花鲭随浪列队。晴隙中若有鲣鱼和黄鳍金枪鱼逼群，把活竹荚鱼抛在鱼群前方。'},
-  'verdant-atoll': {name:'浮翠环礁', forage:['fusilier','rainbow-runner','scad'], hunters:['giant-trevally'],
-    hint:'蓝黄梅鲷在藻带和深湾间成群，虾与铁板适合探石斑、真鲷。猎食的浪人鲹会沿外礁扑向活竹荚鱼。'},
-  'polar-drift': {name:'北冕外海', forage:['capelin','mackerel','sardine'], hunters:['pacific-halibut'],
-    hint:'冰带外侧可见毛鳞鱼与青花鲭。冰下深槽藏大比目鱼，活竹荚鱼或停沉的铁板能引它离底。'},
-  'flying-fish': {name:'长屿水道', forage:['flying-fish','rainbow-runner','sardine'], hunters:['black-marlin'],
-    hint:'暖流托起飞鱼和纺锤鰤，鬼头刀紧随其后。黑枪鱼围群时，将活竹荚鱼投在长浪外侧。'}
-};
+// Guide order is independent of the sea order used by weather and the renderer.
+const seaFishingGrounds=places.filter(place=>place.kind==='sea')
+  .sort((a,b)=>Number(Boolean(a.ecology.guideLast))-Number(Boolean(b.ecology.guideLast)))
+  .map(({id,name,ecology})=>[id,{name,...ecology}]);
+const groundDefinitions=[...Object.entries(genericFishingGrounds),...seaFishingGrounds];
+const reefEdges=Object.fromEntries(groundDefinitions.map(([id,{reefEdge}])=>[id,reefEdge]));
+// Keep the exported catalogue shape for current chart, fish-book and save users.
+const fishingGrounds=Object.fromEntries(groundDefinitions.map(([id,{name,berth,reefEdge,forage,hunters,hint}])=>[
+  id,{name,...(berth?{berth}:{}),...(reefEdge?{reefEdge:reefEdge.groundId}:{}),forage,hunters,hint}
+]));
 const fishingRarities = {common:'常见', uncommon:'少见', rare:'稀有'};
 const fishingPeriods = {dawn:'清晨', day:'白昼', dusk:'黄昏', night:'夜间'};
 const fishingHours = {dawn:'05–08时', day:'08–17时', dusk:'17–20时', night:'20–05时'};
@@ -90,8 +79,9 @@ function fishingBottomWeight(fish,kind) {
 }
 // The sea sets the catch. Within reach of a shore, a sea with a reef edge fishes as that edge.
 function fishingGroundAt(point) {
-  const sea=SeaRegions.at(point.x,point.z)?.id || 'offshore', reef=fishingGrounds[sea].reefEdge;
-  const id=reef && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < 170 ? reef : sea;
+  const sea=SeaRegions.at(point.x,point.z)?.id || 'offshore', reef=reefEdges[sea];
+  const id=reef && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < reef.maxShoreDistanceMExclusive
+    ? reef.groundId : sea;
   return {id, ...fishingGrounds[id]};
 }
 // The ship clock already follows longitude. Read the water's current weather even

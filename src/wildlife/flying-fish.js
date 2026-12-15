@@ -103,16 +103,17 @@ const Fish = {
     }
     this.ringMesh=makeMesh([{loc:0,size:2,data:new Float32Array(points)}],new Uint16Array(indices),[{loc:1,size:4},{loc:2,size:4}]);
   },
-  spawn(regional=0) {
-    const f=Boat.fwd(),rng=regional?mulberry32(3897+Math.floor(Weather.absX()/64)*487+Math.floor(Weather.absZ()/64)*431+this.passes++*7907):flightRandom;
+  spawn(regional=0,random,position) {
+    const f=Boat.fwd(),rng=random ?? (regional?mulberry32(3897+Math.floor(Weather.absX()/64)*487+Math.floor(Weather.absZ()/64)*431+this.passes++*7907):flightRandom);
     const side=rng()<.5?-1:1, startAcross=regional?side*(8.3+4*rng()):side*(7+12*rng());
     const startAhead=regional?8.2+1.08*Math.max(Boat.u,0)+2.6*rng():22+23*rng();
-    const cx=Boat.x+f[0]*startAhead+f[1]*startAcross,cz=Boat.z+f[1]*startAhead-f[0]*startAcross;
+    const [cx,cz]=position ?? [Boat.x+f[0]*startAhead+f[1]*startAcross,Boat.z+f[1]*startAhead-f[0]*startAcross];
     const angle=Boat.heading+(regional?-side*(1.23+.20*rng()):side*(.13+.50*rng()));
     const n=regional?Math.round(10+regional*(14+8*rng())):4+Math.floor(rng()*10);
     if(Islands.heightAt(cx,cz)>-.45 || Islands.heightAt(cx+Math.sin(angle)*18,cz+Math.cos(angle)*18)>-.45)return;
     // A file of fish startles the next one. Each has its own launch position,
     // flight path and entry, and the shoal continues across the bow after a turn.
+    const first=this.list.length;
     for(let i=0;i<n && this.list.length<FISH_LIMIT;i++){
       const file=Math.floor(i/5), rank=i%5, nearFile=Math.ceil(n/5)-2;
       const flank=regional && file>=nearFile;
@@ -129,6 +130,7 @@ const Fish = {
         t:-delay,ph:rng()*TAU,scale:(regional?.88:.66)+rng()*.29,
         tone:.83+.29*rng(),lead:i===0,launched:false,clearance:0});
     }
+    if(position)return this.list.slice(first);
   },
   surfaceRing(x,z,dx,dz,entry,seed,end,schoolId=null) {
     const at=S.t;

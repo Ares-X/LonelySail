@@ -1,20 +1,26 @@
-import { CircleGeometry, CylinderGeometry, LatheGeometry, Vector2, Vector3 } from 'three';
+import { BufferAttribute, CircleGeometry, CylinderGeometry, LatheGeometry, Vector2, Vector3 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mix3, scale3, smooth } from '../../core/math.js';
 import { vesselMaterial } from '../materials.js';
+import { sloopStock } from './sloop-hull.js';
 import { layCord } from './fittings.js';
 import { addGeometry } from './to-mesh.js';
 import { bevelledBeam, shapedTimber } from './timber.js';
 
-const oak=[.12,.078,.047], worn=[.223,.154,.094], iron=[.079,.077,.068];
-const pale=[.24,.185,.127], dark=[.144,.103,.063], pitch=[.021,.016,.013];
+const {oak,wornOak,iron}=sloopStock;
+const pale=[.175,.142,.102], dark=[.053,.039,.029], pitch=[.012,.011,.009];
 const natural=[1,1,1];
 // Cross-section: lateral fraction of a board and height below the walking
 // surface (metres). Oakum lies in the shadow under each 4 mm arris.
 const plank=[[-.5,-.03],[.5,-.03],[.5,-.005],[.46,0],[-.46,0],[-.5,-.005]];
 const lining=[[-.009,0],[.026,0],[.026,.94],[.020,1],[-.009,1]];
 const horn=[[.012,-.136],[.018,-.128],[.022,-.052],[.022,.052],[.018,.128],[.012,.136]];
-const plug=new CircleGeometry(.009,7).rotateX(-Math.PI/2);
+// The crown wears back to polished iron. Rust survives around its rim.
+const nail=new CircleGeometry(.009,7).rotateX(-Math.PI/2);
+const oxide=new BufferAttribute(new Float32Array(nail.attributes.position.count*3),3);
+oxide.setXYZ(0,.13,.119,.09);
+for(let i=1;i<oxide.count;i++)oxide.setXYZ(i,.115,.034,.011);
+nail.setAttribute('color',oxide);
 const bolt=new CylinderGeometry(.012,.014,.007,6);
 
 function planks(mesh,hull,{from,to,lo,hi,count,height}) {
@@ -25,25 +31,27 @@ function planks(mesh,hull,{from,to,lo,hi,count,height}) {
   const steps=Math.ceil((to-from)/span);
   for(let i=0;i<count;i++){
     const mid=lo+width*(i+.5);
-    const stock=mix3(dark,pale,.56+.28*Math.sin(2.82*i)+.14*Math.sin(i*1.27));
+    const stock=mix3(dark,pale,.47+.34*Math.sin(2.82*i+lo)+.14*Math.sin(i*1.27));
     const timber=shapedTimber({section:plank,steps,frame:(across,depth,t)=>{
       const z=from+t*(to-from), x=(mid+across*width)*hull.halfBeam(z);
       // Salt bleaches the walked line. Water sits longer at the edges
       // of the sole and under the knees, darkening the end grain.
-      const damp=smooth(.54,.90,Math.abs(mid))*(.29+.11*Math.cos(6*z+i));
-      const footfall=.11*Math.cos(z*2+i)*Math.cos(mid*2);
-      const tint=depth<0?pitch:scale3(stock,1+footfall-damp);
+      const damp=smooth(.51,.95,Math.abs(mid))*(.34+.14*Math.cos(6*z+i));
+      const track=height===hull.cockpit.sole ? Math.abs(x+.09) : Math.abs(Math.abs(x)-.72);
+      const footfall=(1-smooth(.06,.36,track))*(.54+.17*Math.cos(z*3+i));
+      const grain=scale3(stock,1-damp+.10*Math.sin(z*4+i));
+      const tint=depth<0?pitch:mix3(grain,pale,footfall);
       return {point:[x,height(z)+depth,z],tint};
     }});
-    addGeometry(mesh,timber,natural,15);
+    addGeometry(mesh,timber,natural,vesselMaterial.washDeck);
     if(to-from<.4)continue;
-    // Plug the fastenings over the end beams, leaving enough edge distance at the bow.
+    // Clinch the nails over the end beams, leaving enough edge distance at the bow.
     for(const z of [from+.068,to-.068]){
       const beam=hull.halfBeam(z);
       if(width*beam<.07)continue;
       for(const offset of [-.24,.24]){
         const x=(mid+offset*width)*beam;
-        addGeometry(mesh,plug.clone().translate(x,height(z)+.002,z),scale3(stock,.53),15);
+        addGeometry(mesh,nail.clone().translate(x,height(z)+.002,z),natural,vesselMaterial.forgedIron);
       }
     }
   }
@@ -55,7 +63,7 @@ function cockpitSides(mesh,hull) {
     const liner=shapedTimber({section:lining,steps:8,frame:(offset,h,t)=>{
       const z=side>0?from+t*(to-from):to-t*(to-from);
       const y=sole(z)+(hull.deckSurface(z)-sole(z)-.002)*h;
-      return {point:[side*(width*hull.halfBeam(z)+offset),y,z],tint:h>.9?worn:scale3(oak,.58)};
+      return {point:[side*(width*hull.halfBeam(z)+offset),y,z],tint:h>.9?wornOak:scale3(oak,.58)};
     }});
     addGeometry(mesh,liner,natural,15);
   }
@@ -77,11 +85,11 @@ function thwart(mesh,hull,{seatY,seatZ}) {
     addGeometry(mesh,foot.translate(x,bottom+height/2,seatZ),oak,15);
     const tie=bevelledBeam({width:.113,height:.024,length:.224,bevel:.004});
     addGeometry(mesh,tie.translate(x,bottom+.012,seatZ),iron,vesselMaterial.forgedIron);
-    for(const dz of [-.067,.067]) addGeometry(mesh,plug.clone().translate(x,seatY+.001,seatZ+dz),oak,15);
+    for(const dz of [-.067,.067]) addGeometry(mesh,nail.clone().translate(x,seatY+.001,seatZ+dz),natural,vesselMaterial.forgedIron);
   }
   for(const dz of [-.064,.081]){
     const seat=new RoundedBoxGeometry(1.54,thickness,.132,1,.008);
-    addGeometry(mesh,seat.translate(0,seatY-thickness/2,seatZ+dz),worn,vesselMaterial.transom);
+    addGeometry(mesh,seat.translate(0,seatY-thickness/2,seatZ+dz),wornOak,vesselMaterial.transom);
   }
 }
 
@@ -96,7 +104,7 @@ function hitch(mesh,x,y,z) {
   }
   points.push(new Vector3(x-.047,y+.104,z+.046),new Vector3(x-.055,y+.047,z+.048),
     new Vector3(x-.058,y+.015,z-.09),new Vector3(x-.048,y+.012,z-.245));
-  layCord(mesh,{points,radius:.009,segments:59,tone:.218});
+  layCord(mesh,{points,radius:.009,segments:59,tone:.106});
 }
 
 function mooringCleat(mesh,hull,side,z) {

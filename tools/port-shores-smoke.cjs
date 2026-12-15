@@ -85,9 +85,29 @@ async function main() {
       const before=await state();
       await page.locator('#shore-open').click();
       const plan=shores[id];
+      const firstStop=id==='home'?'inn':'cottage';
+      if(id==='home')await page.keyboard.press('w');
+      else await page.mouse.click(460,225);
+      await page.locator('#shore-skip').waitFor();
+      const moving=await page.evaluate(()=>{
+        const {ShoreVisit,Cam}=sailQA, {walk}=ShoreVisit;
+        const sample=t=>ShoreVisit.draw(Cam,16/9,()=>Cam.pos,walk.started+t*walk.duration);
+        return {to:walk.to,duration:walk.duration,origin:sample(0),middle:sample(.5),arrival:sample(1)};
+      });
+      assert.equal(moving.to,firstStop);
+      assert.ok(moving.duration>=2000 && moving.duration<=3000);
+      assert.notDeepEqual(moving.middle,moving.origin);
+      assert.notDeepEqual(moving.middle,moving.arrival);
+      assert.equal(await page.locator('#shore-location').textContent(),plan.title+' · '+plan.sites[firstStop].name);
+      assert.deepEqual(await state(),before);
+      await page.locator('#shore-ways').getByText(plan.sites.pier.name,{exact:true}).click();
+      await page.keyboard.press('Space');
       for(const [i,key] of route.entries()) {
         const site=plan.sites[key];
-        if(i) await page.locator('#shore-ways').getByText(site.name,{exact:true}).click();
+        if(i) {
+          await page.locator('#shore-ways').getByText(site.name,{exact:true}).click();
+          await page.locator('#shore-skip').click();
+        }
         assert.equal(await page.locator('#shore-location').textContent(),plan.title+' · '+site.name);
         await page.evaluate(()=>{sailQA.advanceFrame(.5);sailQA.frame(performance.now());});
         if(!i) {
@@ -115,6 +135,7 @@ async function main() {
         for(const [key,tab] of [['inn','market'],['office','freight'],['yard','shipyard']]) {
           if(key==='inn')await page.locator('.shore-door').click();
           else await page.locator('#shore-ways').getByText(plan.sites[key].name).click();
+          await page.locator('#shore-skip').click();
           assert.equal(await page.locator('#shore-location').textContent(),plan.title+' · '+plan.sites[key].name);
           await page.evaluate(()=>sailQA.frame(performance.now()+100));
           await page.locator('.shore-door').click();
@@ -146,6 +167,7 @@ async function main() {
     for(const [i,key] of ['cottage','tower','cottage'].entries()) {
       await page.evaluate(i=>sailQA.frame(performance.now()+i*100),i+1);
       await page.locator('.shore-door').click();
+      await page.locator('#shore-skip').click();
       assert.equal(await page.locator('#shore-location').textContent(),'灯岬港 · '+shores.cape.sites[key].name);
     }
     await page.locator('#shore-back').click();

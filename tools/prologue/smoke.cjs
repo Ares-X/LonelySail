@@ -49,6 +49,7 @@ async function main() {
       await click('#rain-land');
       await frame();
       await click('.shore-door');
+      if(await page.locator('#shore-skip').isVisible())await click('#shore-skip');
       await frame();
       await click('#shore-ways button:has-text("进小屋") .shore-door');
       await line('进屋吧');

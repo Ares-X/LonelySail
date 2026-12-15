@@ -52,6 +52,6 @@ export function settle(element) {
 }
 
 // The player can calm the interface in settings; the system preference calms it too.
-function calmInterface() {
+export function calmInterface() {
   return document.documentElement.dataset.motion==='calm' || matchMedia('(prefers-reduced-motion:reduce)').matches;
 }
