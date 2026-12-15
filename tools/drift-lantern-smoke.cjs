@@ -93,11 +93,21 @@ async function helm(page, away, stopAt) {
       return sailQA.angWrap(Math.atan2(x-sailQA.Cam.pos[0],z-sailQA.Cam.pos[2])-Math.atan2(sailQA.Cam.dir[0],sailQA.Cam.dir[2]));
     });
     const dx=Math.round(aimed/.005);
-    if(Math.abs(dx)>3) {
+    async function pan(pixels) {
       await page.mouse.move(480,280);
       await page.mouse.down();
-      await page.mouse.move(480+dx,280);
+      await page.mouse.move(480+pixels,280);
       await page.mouse.up();
+      await page.evaluate(()=>{sailQA.Cam.update(0); sailQA.render();});
+    }
+    if(Math.abs(dx)>3) await pan(dx);
+    // Pan past the light. A miss should point back at it without recording a discovery.
+    for (const offset of [160,-160]) {
+      await pan(offset);
+      await page.locator('#nature-shutter').click();
+      assert.match(await page.locator('#nature-trace').textContent(),offset>0?/往右转/:/往左转/);
+      assert.equal(await page.evaluate(()=>sailQA.Ledger.state.journal.discoveries.length),0);
+      await pan(-offset);
     }
     const subject=await page.evaluate(()=>{
       sailQA.Cam.update(0);
