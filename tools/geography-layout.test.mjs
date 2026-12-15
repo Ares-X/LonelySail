@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {placePoint,places,weatherRiskOverlays,worldDatum} from '../src/world/layout.js';
+import {genericFishingGrounds,placePoint,places,weatherRiskOverlays,worldDatum} from '../src/world/layout.js';
+import {fishingSpecies} from '../src/fishing/species.js';
 import {
   DEPARTURE,Globe,HARBOURS,SeaRegions,chartedLandmarks,homeBayBerth,homeBayShore,
   nearSeaBounds,distantSeaBounds,nearSeaWeights,distantSeaWeights,pineLandingWater,templeSite
@@ -88,4 +89,24 @@ test('weather risk masks and sea fronts keep their authored seed order',()=>{
   ]);
   assert.deepEqual(seas.map(({climate:{risk}})=>[risk.level,risk.stormSeed]),
     [[2,6],[2,7],[2,8],[2,9],[2,10],[3,11],[2,12],[3,13]]);
+});
+
+test('every named sea owns its fishing catalogue without changing the reef or presentation order',()=>{
+  const seas=places.filter(place=>place.kind==='sea');
+  const byGround=[...Object.entries(genericFishingGrounds),...seas.map(({id,ecology})=>[id,ecology])];
+  assert.deepEqual(Object.keys(genericFishingGrounds),['coast','offshore']);
+  assert.equal(seas.length,8);
+  const fishIds=new Set(fishingSpecies.map(fish=>fish.id));
+  for (const [id,ecology] of byGround) {
+    assert.ok(ecology?.hint?.length,id);
+    for (const group of [ecology.forage,ecology.hunters]) {
+      assert.ok(group.length && group.every(fish=>fishIds.has(fish)),id);
+    }
+  }
+  const reefs=byGround.filter(([,e])=>e.reefEdge).map(([id,{reefEdge}])=>
+    [id,reefEdge.groundId,reefEdge.maxShoreDistanceMExclusive]);
+  assert.deepEqual(reefs,[['offshore','coast',170],['cloud-mirror','coast',170]]);
+  assert.deepEqual(seas.filter(sea=>sea.ecology.guideLast).map(sea=>sea.id),['flying-fish']);
+  assert.equal(genericFishingGrounds.coast.berth,'cape');
+  assert.equal(genericFishingGrounds.offshore.berth,'tide-line');
 });
