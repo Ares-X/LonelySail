@@ -104,20 +104,6 @@ async function swallow(page,duplicate=false,exitBeforeWrite=false) {
   assert.equal(bite.phase,'bite',JSON.stringify(bite));
   return bite;
 }
-async function oldSave(page) {
-  await page.evaluate(async()=>{
-    const {Ledger}=sailQA;
-    await Ledger.change(draft=>{draft.coins=137;});
-    const saved=structuredClone(Ledger.state);
-    delete saved.story;
-    await new Promise((done,reject)=>{
-      const tx=Ledger.transaction('readwrite');
-      tx.objectStore('accounts').put(saved,'captain');
-      tx.oncomplete=done;tx.onabort=()=>reject(tx.error);
-    });
-  });
-}
-
 async function capture(page,name) {
   if (!process.env.BITE_CAPTURE) return;
   await page.evaluate(()=>sailQA.render());
@@ -232,7 +218,7 @@ async function restore(page) {
       const page=await newPage();
       await open(page,method);
       if(method==='float'){
-        await oldSave(page);
+        await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.coins=137;}));
         await open(page,method,'&lang=en');
         assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),137);
       }

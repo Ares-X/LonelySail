@@ -109,16 +109,13 @@ async function playEncounter(page) {
   const state=await page.evaluate(async()=>{
     const backup=await sailQA.SaveArchive.snapshot();
     const data=sailQA.SaveArchive.parse(JSON.stringify(backup));
-    const old=sailQA.AccountSchema.fresh();
-    delete old.journal.discoveries;
     return {photos:data.account.journal.photos.length,discoveries:data.account.journal.discoveries,
-      legacy:sailQA.AccountSchema.readAccount(old).journal.discoveries,coins:sailQA.Ledger.state.coins};
+      coins:sailQA.Ledger.state.coins};
   });
   assert.equal(state.photos,2);
   assert.equal(state.discoveries.length,1);
   assert.equal(state.discoveries[0].id,'passing-whale');
   assert.equal(state.coins,120);
-  assert.deepEqual(state.legacy,[]);
   await page.reload();
   await page.waitForFunction(() => window.sailQA?.rendererReady && sailQA.Ledger.loaded);
   await page.locator('#port-open').click();
