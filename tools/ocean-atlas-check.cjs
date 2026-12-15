@@ -135,7 +135,7 @@ async function midnightAndNoon(page,id) {
     function keepWatch(){
       const t=S.simT-start, look=VoyageSurvival.lookout;
       if(look && !look.impact && !sighted.has(look.id)){
-        sighted.set(look.id,t); warnings.push({seconds:look.seconds,height:look.height});
+        sighted.set(look.id,t); warnings.push({id:look.id,seconds:look.seconds,height:look.height,required:look.required});
       }
       if(t<2) return;
       const windFrom=Math.atan2(-Boat.tw[0],-Boat.tw[1]);
@@ -170,6 +170,7 @@ async function midnightAndNoon(page,id) {
 
 async function captureSea(page,id,stage) {
   await page.goto(game+'?test&practice&scene='+id);
+  await page.waitForFunction(()=>window.sailQA?.rendererReady);
   // The whale clears the surface at 8.5 s. In the strait the hull clears the foreground wave on entry.
   const total=({'flying-fish':20,'lantern-gyre':510,'squall-passage':0})[id] ?? 120;
   const jpeg=await page.evaluate(total=>{
@@ -195,9 +196,9 @@ photo.save(sys.argv[1], quality=91, optimize=True, subsampling=0)`,target]);
   assert.ok(cycle.midnight.sunY<0 && cycle.noon.sunY>0,id+' 日夜光照方向');
   assert.ok(cycle.noon.sim>cycle.midnight.sim && cycle.midnight.sim>snapshot.sim);
   if(id==='squall-passage'){
-    // A called crest leaves two seconds to react and two more to bring the bow round.
+    // Keep two seconds for the hand on the keys and the full turn for this hull and heading.
     assert.ok(cycle.warnings.length>0,id+' 瞭望未报来浪');
-    const late=cycle.warnings.filter(w=>w.seconds<4);
+    const late=cycle.warnings.filter(w=>!(w.seconds>=Math.max(4,w.required)));
     assert.deepEqual(late,[],id+' 来浪预警太晚');
   }
   return {id,stepsAfterEntry:total,secondsAfterEntry:total/60,sha256:hash(await fs.readFile(target)),snapshot,cycle};
