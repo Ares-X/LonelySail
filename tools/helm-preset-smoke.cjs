@@ -14,13 +14,43 @@ async function selectPreset(page, mode) {
   assert.deepEqual(await page.evaluate(() => {
     const {HelmAssist: h, Boat} = sailQA;
     return [h.preset(), Boat.autoTrim, h.reef, h.hold];
-  }), [mode, true, mode === 'casual', mode === 'casual']);
+  }), [mode, mode !== 'pro', mode === 'casual', mode === 'casual']);
+}
+
+// Observe a sustained sheet error and wait half a second before hauling.
+// Release at the mark. These are the player's Q/E keys, including luffing.
+function installTrimmer() {
+  const {Boat, S, step} = sailQA;
+  let wanted = 0, since = 0, held = '';
+  const key = (name, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup',
+    {key: name, code: 'Key' + name.toUpperCase(), bubbles: true}));
+  window.sheetOrders = 0;
+  window.helmStep = (...args) => {
+    if (Boat.autoTrim) throw Error('automatic trim took over');
+    const gap = Boat.ideal - Boat.sheet;
+    const side = Math.abs(gap) > .05 ? Math.sign(gap) : 0;
+    if (side !== wanted) {
+      since = S.simT;
+      wanted = side;
+    }
+    if (held && (held === 'e' ? gap <= 0 : gap >= 0)) {
+      key(held, false);
+      held = '';
+    }
+    if (!held && side && S.simT - since >= .5) {
+      held = side > 0 ? 'e' : 'q';
+      key(held, true);
+      window.sheetOrders++;
+    }
+    step(...args);
+  };
 }
 
 // Steer for a beam reach before the timed turn. Use the touch rail at
 // human intervals and the actual key events for the sustained haul and turn.
 function handle({turn, angle}) {
-  const {Boat, Waves, Weather, PassagePilot, TouchHelm, S, angWrap, step} = sailQA;
+  const {Boat, Waves, Weather, PassagePilot, TouchHelm, S, angWrap} = sailQA;
+  const step = window.helmStep || sailQA.step;
   const deg = 180 / Math.PI, dt = 1 / 60;
   const key = (name, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup',
     {key: name, code: 'Key' + name.toUpperCase(), bubbles: true}));
@@ -86,6 +116,7 @@ function handle({turn, angle}) {
     result.manual = !PassagePilot.steadyCourse;
     key(turn, false);
   }
+  if (window.helmStep) result.sheetOrders = window.sheetOrders;
   sailQA.render();
   return result;
 }
@@ -130,11 +161,24 @@ async function run(browser, mode) {
     for (const ship of ['sloop', 'junk', 'corsair', 'black-pearl']) {
       await board(page, ship);
       await selectPreset(page, mode);
+      if (mode === 'pro' && ship === 'sloop') {
+        // R is a temporary override. A manual sheet order must take back
+        // control without changing the stored preference for a new voyage.
+        for (const key of ['q', 'e']) {
+          await page.keyboard.press('r');
+          assert.ok(await page.evaluate(() => sailQA.Boat.autoTrim));
+          await page.keyboard.down(key);
+          await page.evaluate(() => sailQA.step(1 / 60));
+          await page.keyboard.up(key);
+          assert.deepEqual(await page.evaluate(() => [sailQA.Boat.autoTrim, sailQA.HelmAssist.preset()]), [false, 'pro']);
+        }
+      }
       const starTide = async () => {
         await page.goto(url + '&scene=star-tide');
         await waitForVoyageFrame(page);
         await page.waitForFunction(id => sailQA.VoyageSurvival.loaded && sailQA.Boat.ship.id === id, ship);
         assert.equal(await page.evaluate(() => sailQA.HelmAssist.preset()), mode);
+        if (mode === 'pro') await page.evaluate(installTrimmer);
       };
       const square = ship === 'corsair' || ship === 'black-pearl';
       await starTide();
@@ -151,6 +195,10 @@ async function run(browser, mode) {
       await starTide();
       const {recovered, tacks, firstLeg, vmg} = await trial(page, true);
       const beating = {ship, recovered, tacks, firstLeg, vmg};
+      if (mode === 'pro') {
+        beating.sheetOrders = await page.evaluate(() => window.sheetOrders);
+        check(beating.sheetOrders > 0, 'trim by hand', beating);
+      }
       log(beating);
       check(recovered !== null && recovered < 45 && (square || recovered <= 25) &&
         tacks >= 1 && firstLeg > .2 && (square || vmg > .2), 'in irons', beating);
@@ -170,8 +218,10 @@ async function run(browser, mode) {
       await page.goto(url + '&practice=prologue&scene=rain-lighthouse');
       await waitForVoyageFrame(page);
       await selectPreset(page, mode);
+      if (mode === 'pro') await page.evaluate(installTrimmer);
       const row = await page.evaluate(handle, {turn:'a', angle});
       log(row);
+      if (mode === 'pro') check(row.sheetOrders > 0, 'trim by hand', row);
       check(row.hs > 3 && row.knots > 0 && row.roll > 0 && row.lift > 0, 'rain', row);
       if (angle === 60) check(row.lift >= 1.2 && row.lift <= 2.2 && row.roll <= 22 && row.rate5 >= 2, 'bow sea', row);
     }
@@ -182,7 +232,7 @@ async function run(browser, mode) {
 }
 
 async function main() {
-  const modes = ['casual', 'standard'];
+  const modes = ['casual', 'standard', 'pro'];
   const requested = process.argv[2];
   if (requested) assert.ok(modes.includes(requested));
   const browser = await launchBrowser();
