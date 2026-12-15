@@ -16,7 +16,7 @@ import { Schools } from '../wildlife/schools.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { buildFightingWhiting } from './sand-whiting-visual.js';
-import { readFishMouthPoints, readFishSurfacePoint, retainFishMouth } from './fish-mesh-surface.js';
+import { readFishSurfacePoint, retainFishMouth } from './fish-mesh-surface.js';
 import { landedFishFor, landedFishMesh } from './landed-fish-models.js';
 import { MirrorView } from '../render/mirror-target.js';
 import { FLOAT_HOOK_DROP, FLOAT_TRIM } from './grounds-and-gear.js';
@@ -48,10 +48,10 @@ function useActiveAxial(recipe,method,hooked=false) {
     (mode===HOOKED_FLOAT_AXIAL && hooked && method==='float');
 }
 
-function anchoredFishModel(mesh,mouth,yaw,pitch,roll,length) {
+function anchoredFishModel(mesh,mouth,yaw,pitch,roll,length,slot=0) {
   const model=tackleModel([0,0,0],yaw,pitch,roll,length);
-  const {positions,vertices,bodyPlacementVertex=vertices[0]}=mesh.mouth;
-  const offset=readFishSurfacePoint(positions,bodyPlacementVertex,model);
+  const {positions,vertices}=mesh.mouth;
+  const offset=readFishSurfacePoint(positions,vertices[vertices.length===1?0:slot],model);
   for(let i=0;i<3;i++)model[12+i]=mouth[i]-offset[i];
   return model;
 }
@@ -1537,14 +1537,11 @@ const FishingVisual = {
           swimPose=[stroke.neutral+stroke.gain*effort,swim,waveNumber,front];
         }
         drawModel(mesh,model,1,swimPose,pattern);
-        if(m==='fight'){
-          if(!mirrored && fish===f.catchFish && recipe.profile.visibleSlackEscape){
-            const last=this.fightFrame?.fish===fish ? this.fightFrame : null;
-            const rate=last && S.t>last.at ? (swimPose[1]-last.stroke[1])/(S.t-last.at) : last?.rate;
-            this.fightFrame={fish,mesh,stroke:swimPose,x:model[12]+Waves.originX,y:model[13],z:model[14]+Waves.originZ,at:S.t,rate,
-              pose:{yaw,pitch,roll,species:s,length,visualSeed:fish.visualSeed}};
-          }
-          return readFishMouthPoints(mesh.mouth,model);
+        if(m==='fight' && !mirrored && fish===f.catchFish && recipe.profile.visibleSlackEscape){
+          const last=this.fightFrame?.fish===fish ? this.fightFrame : null;
+          const rate=last && S.t>last.at ? (swimPose[1]-last.stroke[1])/(S.t-last.at) : last?.rate;
+          this.fightFrame={fish,mesh,stroke:swimPose,x:model[12]+Waves.originX,y:model[13],z:model[14]+Waves.originZ,at:S.t,rate,
+            pose:{yaw,pitch,roll,species:s,length,visualSeed:fish.visualSeed}};
         }
         return;
       }
@@ -1556,8 +1553,11 @@ const FishingVisual = {
         lift=(14*Math.PI/180)*support;
       }
       const mesh=lift>0 ? this.netPectorals(s,lift) : this.fish(s,landedModel);
-      const model=draw(mesh,pos,yaw,pitch,roll,length,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
-      if(m==='fight' && fish===f.catchFish && mesh.mouth)return readFishMouthPoints(mesh.mouth,model);
+      // Place the selected lip at the hook. Moving the line to a nominally
+      // centred fish would make the endpoint jump on a submerged strike.
+      const model=mouth && mesh.mouth ? anchoredFishModel(mesh,mouth,yaw,pitch,roll,length,fish.visualMouthSlot)
+        : tackleModel(pos,yaw,pitch,roll,length);
+      drawModel(mesh,model,1,[amplitude,eel?S.simT:swim,+eel,0],pattern);
     };
     if(m!=='landed'){
       // Preserve draw order. Adjacent fish share a species mesh and skin, but
@@ -1633,7 +1633,7 @@ const FishingVisual = {
       line(tip,lead,FishingLead.stage==='cast'?.11:.025);
       return;
     }
-    let end,pose,drawnMouth,floatBiteDepth;
+    let end,pose,floatBiteDepth;
     const jig=f.baitId==='jig', spoon=f.baitId==='spoon', popper=f.baitId==='popper', feather=f.baitId==='feather', minnow=f.baitId==='minnow';
     const pause=clamp(f.pauseAge||0,0,2.2);
     if(cast){
@@ -1642,12 +1642,9 @@ const FishingVisual = {
       if(m==='fight' && f.catchFish){
         pose=this.fightPose(true);
         if(f.rail && (f.rail.netAge<.85 || f.rail.stage==='settle' || f.rail.stage==='scoop'))gear(pose,arm);
-        const lips=drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
+        drawFish(f.catchFish,pose.p,pose.yaw,pose.pitch,pose.roll,f.catchFish.length,
           pose.swim,pose.amplitude,pose.mouth);
         end=pose.mouth;
-        // Paired points are authored in local -X/+X order; a single lip
-        // stays fixed, and meshes with no mouth keep the stock end.
-        drawnMouth=lips ? lips[lips.length===1?0:(f.catchFish.visualMouthSlot ?? 0)] : end;
       }else{
 
         const waterPoint=motion.waterPoint(), [x,surface,z]=waterPoint;
@@ -1674,7 +1671,7 @@ const FishingVisual = {
       if (!pose) {
         draw(this.rigs.get(f.baitId),[hook[0],hook[1]+FLOAT_HOOK_DROP,hook[2]],a,0,0,1,0,[0,0,1,0]);
         line(knot,[hook[0],hook[1]+FLOAT_HOOK_DROP-.179,hook[2]],.012,0,.64);
-      } else line(knot,drawnMouth,0,0,.64);
+      } else line(knot,hook,0,0,.64);
       end=knot;
     } else if(!pose && m!=='lost'){
       const floating=f.method==='float';
@@ -1727,36 +1724,35 @@ const FishingVisual = {
         const pitch=lerp(FLOAT_IDLE_PITCH,-.75,travel);
         const roll=travel<1?(1-travel)*floatIdleRoll(motion):0;
         const floatModel=draw(this.float,float,f.angle,pitch,roll,1,0,[0,0,1,0]);
-        line(M4.xform(floatModel,[0,-.179,0]),drawnMouth,0);
+        line(M4.xform(floatModel,[0,-.179,0]),end,0);
         end=float;
       }
-      const lineEnd=f.method==='lure' && pose ? drawnMouth : end;
-      const span=Math.hypot(tip[0]-lineEnd[0],tip[2]-lineEnd[2]);
+      const span=Math.hypot(tip[0]-end[0],tip[2]-end[2]);
       const sag=Math.min(span*.13,motion.sag), drift=clamp(motion.drift,-span*.085,span*.085);
       // With a slack float rig the last length rests on the surface. As the
       // fish pulls tight the wet section straightens, leaving the antenna clear.
       const lay=f.method==='float' && inWater?Math.min(span*.24,sag*8)*(pose?1-smooth(0,.55,f.age):1):0;
-      const endWater=inWater && f.method!=='float' ? Waves.height(lineEnd[0],lineEnd[2]) : undefined;
+      const endWater=inWater && f.method!=='float' ? Waves.height(end[0],end[2]) : undefined;
       if(lay>.045){
         const t=lay/span, curl=lay*(.085+drift);
         const x=lerp(end[0],tip[0],t)-Math.cos(f.angle)*curl, z=lerp(end[2],tip[2],t)+Math.sin(f.angle)*curl;
         const contact=[x,Waves.height(x,z)+.012,z];
         line(tip,contact,sag,drift);
         line(contact,end,0,curl*.42,.63);
-      }else if(endWater!==undefined && lineEnd[1]<endWater-.10){
+      }else if(endWater!==undefined && end[1]<endWater-.10){
         // Split the leader where the bowed line enters the moving surface. Wind
         // pulls on the aerial section; the underwater leader runs finer and straighter.
         const clearance=tip[1]-Waves.height(tip[0],tip[2]);
-        const depth=endWater-lineEnd[1];
+        const depth=endWater-end[1];
         let t=clamp(clearance/Math.max(.01,clearance+depth),0,1);
-        let contact=mix3(tip,lineEnd,t);
+        let contact=mix3(tip,end,t);
         const error=contact[1]-4*t*(1-t)*sag-Waves.height(contact[0],contact[2]);
         t=clamp(t+error/Math.max(.01,clearance+depth),0,1);
-        contact=mix3(tip,lineEnd,t);
+        contact=mix3(tip,end,t);
         contact[1]=Waves.height(contact[0],contact[2]);
         line(tip,contact,sag*t*t,drift*t,1);
-        line(contact,lineEnd,.10*sag*(1-t),0,.69);
-      }else line(tip,lineEnd,sag,drift);
+        line(contact,end,.10*sag*(1-t),0,.69);
+      }else line(tip,end,sag,drift);
     }
   }
 };
