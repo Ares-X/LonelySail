@@ -104,6 +104,24 @@ function hand(p,[x,y],side,slight=.0){
  p.save();p.translate(x,y);p.rotate(slight);p.scale(.22,.22);
  grip(p,0,0,side,false);p.restore();
 }
+// The supporting hand is split at the stock pipe: the existing palm stays
+// behind the lamp and these two folded fingertips return over its near rim.
+// Units are stock lantern coordinates; the tangent follows the straight
+// flank of table.js (45,-63) -> (53,14), mirrored on the left.
+function supportFingertips(p,s){
+ const {rotation,scale}=s.lantern;
+ const warmth=Math.max(0,lightAt(s.t).power);
+ p.save();p.translate(...s.second);p.rotate(rotation+Math.atan2(8,77));p.scale(scale,scale);
+ for(const [y,tip,half] of [[-4.4,3.25,2.55],[2.1,1.75,2.1]]){
+  const n=tip-1.2;
+  const contact=`M-11.8 ${y+.95} Q-8.9 ${y-half} -5.3 ${y-half} L${n} ${y-half+.32} Q${tip+1} ${y-half+.56} ${tip} ${y+.48} Q${tip-.7} ${y+half} ${tip-2.75} ${y+half} L-9.7 ${y+half*.73}Z`;
+  const pad=`rgb(${177+18*warmth},${107+12*warmth},${78+6*warmth})`;
+  path(p,contact,ramp(p,-10,y-1,tip,y+1,['#895143',pad,'#713f33']),'#552c284d',.64);
+  stroke(p,[[-6.8,y-.88],[-3.7,y-1.16],[n-.32,y-1.04]],'#e4ab805c',.76);
+  stroke(p,[[tip-2.1,y-1.03],[tip-1.25,y-.31],[tip-1.7,y+.85]],'#e7ab846b',.62);
+ }
+ p.restore();
+}
 function heldLantern(p,s){
  const {anchor,rotation,bail,scale}=s.lantern;
  p.save();p.translate(...anchor);p.rotate(rotation);p.scale(scale,scale);p.translate(-bail[0],-bail[1]);
@@ -126,8 +144,8 @@ export function drawRuthMemory(canvas,seconds,{yaw,showProp=true}={}){
  p.save();p.resetTransform();p.clearRect(0,0,canvas.width,canvas.height);
  p.translate((canvas.width-width*z)/2,(canvas.height-height*z)/2);p.scale(z,z);
  legs(p,s);coatBody(p,s);
- // Far hand occludes its sleeve and is behind the physical lamp; the near
- // hand closes over the existing bail. One transform handles glass, wick,
+ // Supporting palm sits behind the pipe; its folded tips curl in front.
+ // The other hand carries the original bail. One transform handles glass, wick,
  // bail and both contact anchors. Foot soles remain on the original marks.
  sleeve(p,[115,115],[110,173],s.second,-1);
  hand(p,s.second,1,.37);
@@ -136,7 +154,7 @@ export function drawRuthMemory(canvas,seconds,{yaw,showProp=true}={}){
  sculpt(p,0,0,{...s,lampY:119});p.restore();
  scarf(p,s);
  sleeve(p,[172,112],[181,156],[s.palm[0]+1,s.palm[1]-6],1);
- if(showProp)heldLantern(p,s);
+ if(showProp){heldLantern(p,s);supportFingertips(p,s);}
  hand(p,s.palm,-1,-.25+s.lantern.rotation);
  p.restore();
  return s;
