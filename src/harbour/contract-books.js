@@ -1,3 +1,4 @@
+import { provisionsRecord } from '../storage/provisions-record.js';
 import { Globe, SeaRegions } from '../world/geography.js';
 
 // Each commission's ledger section: its blank form and what a stored one must hold.
@@ -47,4 +48,4 @@ export const weatherSurveyBook={
   }
 };
 
-export const contractBooks=[fogVoyageBook,mailRelayBook,offshoreMailBook,weatherSurveyBook];
+export const contractBooks=[fogVoyageBook,mailRelayBook,offshoreMailBook,weatherSurveyBook,provisionsRecord];
