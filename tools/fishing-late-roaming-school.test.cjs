@@ -14,8 +14,10 @@ const context = "globalThis[Symbol.for('lonelysail.adjacent-school-test')]";
 // legal pool, random picker, hook action and pressure stores run the game code.
 const surfaces = {
   'startup/cover-state.js': 'export const bootQuery=new URLSearchParams();',
-  'core/voyage-seed.js': `import {mulberry32} from './math.js'; const p=${context};
+  'core/voyage-seed.js': `import {mulberry32} from './math.js';
     export const sideRandom=mulberry32, voyageRandom=()=>{
+      const p=${context};
+      if (p.random) return p.random();
       const roll=p.draws++===0 ? p.roll : .4;
       if (roll===null) throw Error('unexpected voyage draw');
       return roll;
@@ -32,7 +34,7 @@ export {PASSAGE_FRONTS,PASSAGE_WAVE_SPEED,STORM_WAVE_SPACING,STORM_WAVE_SPEED,ST
   'vessels/helmsman-geometry.js': 'addSeatedHelmsman', 'vessels/sail-plan.js': 'measureCanvas',
   'vessels/sailing.js': 'export const Spray={emit(){}}, splash=()=>{};',
   'wildlife/flying-fish.js': 'export const Fish={surfaceRing(){}};',
-  'wildlife/seabirds.js': 'export const Birds={spawnHunters(){}};',
+  'wildlife/seabirds.js': `export const Birds={spawnHunters(s){${context}.hunters?.push(s);}};`,
   'journal/voyage-log.js': 'VoyageLog', 'harbour/fish-market.js': 'FishMarket',
   'render/programs.js':'PR','render/static-targets.js':'reflectionTex','render/scene-resources.js':`import { fishingHand } from '../vessels/hull-geometry.js';
     import { sloopSpecification } from '../vessels/sloop-geometry.js';
@@ -229,4 +231,47 @@ test('late roaming groups inform only the next ordinary fish picker',()=>{
  assert.ok(owned[matching]>alone[matching]);
  
  } finally { loader.deregister();delete globalThis[key];delete globalThis.__floatTargetNodes; }
+});
+
+test('south polar open water does not register an empty school or send hunting birds',()=>{
+  const host={hunters:[]};
+  globalThis[key]=host;
+  const loader=registerHooks({load:loadFixture});
+  try {
+    const {createVoyageRandom}=require('../src/core/voyage-random.js');
+    const {sloopSpecification}=require('../src/vessels/sloop-geometry.js');
+    const {Boat}=require('../src/vessels/boat-state.js');
+    const {Waves}=require('../src/world/waves.js');
+    const {Weather}=require('../src/world/weather.js');
+    const {S}=require('../src/voyage/state.js');
+    const {fishingGroundAt}=require('../src/fishing/grounds-and-gear.js');
+    const {Schools}=require('../src/wildlife/schools.js');
+    const point={x:-274212,z:19456}; // A4's existing reachable South Crown station.
+    Object.assign(Boat,{x:0,z:0,u:0,v:0,heading:0,ship:sloopSpecification});
+    Object.assign(Waves,{originX:point.x,originZ:point.z});
+    function firstSchool(day) {
+      Weather.hour=12;
+      S.wt=(day*24+Weather.hour)*60;
+      Weather.cur=Weather.forecastAt(point.x,point.z,S.wt,Weather.hour);
+      host.random=createVoyageRandom(new URLSearchParams('seed=6'));
+      host.hunters.length=Schools.list.length=0;
+      Schools.timer=18;
+      for(let step=1;step<=18*60;step++){
+        S.t=S.simT=step/60;
+        Schools.update(1/60,Weather.cur);
+      }
+      return {ground:fishingGroundAt(point).id,schools:[...Schools.list],hunters:[...host.hunters]};
+    }
+    const open=firstSchool(36);
+    assert.equal(open.ground,'south-polar-open-water');
+    assert.equal(open.schools.length,0,'an empty warm-water profile must not count as a roaming school');
+    assert.equal(open.hunters.length,0,'no fishless school for a hunting flock to follow');
+    const ice=firstSchool(0);
+    assert.equal(ice.ground,'south-polar-drift');
+    assert.deepEqual(ice.schools.map(s=>[s.schoolId,s.species.id]),[['roaming:-34279:2438:0','bald-notothen']]);
+    assert.deepEqual(ice.hunters,ice.schools);
+  } finally {
+    loader.deregister();
+    delete globalThis[key];
+  }
 });
