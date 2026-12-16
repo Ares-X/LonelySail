@@ -131,3 +131,34 @@ test('coastal voyage points follow their real anchors without moving other sites
     assert.deepEqual(DEPARTURE,{x:-275712,z:54016});
   } finally { [homeBay.offsetM,habitat.offsetM]=originalOffsets; }
 });
+
+test('lost mailboats search near their own sea without moving another route',async()=>{
+  const routes=[
+    ['mirror','cloud-mirror',-276532,54476],
+    ['squall','squall-passage',-295712,62016]
+  ];
+  const {MailboatWater}=await import('../src/vessels/mailboat.js');
+  const sites=routes.map(([route,,x,z])=>{
+    const site=MailboatWater.site(route);
+    assert.deepEqual([site.id,site.x,site.z,site.R,site.radius],['mail-search-'+route,x,z,8,22]);
+    return site;
+  });
+  const hulls=routes.map(([route])=>MailboatWater.spawn(route,42));
+  assert.equal(MailboatWater.site('absent'),undefined);
+  assert.throws(()=>MailboatWater.spawn('absent',42),TypeError);
+  for (const [changed,[route,anchor]] of routes.entries()) {
+    const sea=places.find(place=>place.id===anchor);
+    const original=sea.offsetM, delta=changed===0?[19,-8]:[-27,11];
+    try {
+      sea.offsetM=original.map((n,i)=>n+delta[i]);
+      const {MailboatWater:moved}=await import('../src/vessels/mailboat.js?shifted-'+route);
+      for (const [i,[id]] of routes.entries()) {
+        const [dx,dz]=i===changed?delta:[0,0];
+        const {x,z,...mark}=sites[i], h=hulls[i];
+        assert.deepEqual(moved.site(id),{...mark,x:x+dx,z:z+dz});
+        assert.deepEqual(moved.spawn(id,42),{...h,x:h.x+dx,z:h.z+dz,anchorX:h.anchorX+dx,anchorZ:h.anchorZ+dz});
+      }
+      assert.deepEqual(placePoint('home'),DEPARTURE);
+    } finally { sea.offsetM=original; }
+  }
+});
