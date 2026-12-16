@@ -19,6 +19,9 @@ export function transportFoam() {
     const continuous=last && last.reset===Foam.resetId && frame.time-last.time<1.5*Foam.step;
     const shift=continuous?[(frame.x-last.x)/Foam.span,(frame.z-last.z)/Foam.span]:[2,2];
     setU(transport,'uFlow',frame.flow);
+    setU(transport,'uBands',frame.bands);
+    setU(transport,'uSteep',frame.steepness);
+    setU(transport,'uFront',[frame.breaking,frame.height]);
     // Only the first pass moves the field and advances its clock.
     for (const batch of frame.batches) {
       const advance=batch===frame.batches[0];
