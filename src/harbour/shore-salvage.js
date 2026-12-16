@@ -1,4 +1,5 @@
 import { requireHarbour } from './port.js';
+import { FreeSeaEncounters } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
@@ -43,10 +44,12 @@ function hoistBox(lift,n) {
   if (lift?.n!==n || !lift.pose) return M4.trs(sloopBoxBerth,boxYaw,boxPitch,boxRoll);
   const t=S.simT-lift.at, from=lift.pose;
   const rise=smooth(0,.72,t), board=smooth(.72,1.42,t), lower=smooth(1.42,1.85,t);
-  const outside=(from[12]<0?-1:1)*Math.max(Math.abs(from[12]),clearSide);
+  const berth=Boat.ship.id==='sloop' ? sloopBoxBerth : vessel.attach['cargo.bed'].at;
+  const height=Math.max(hoistHeight,berth[1]+.85);
+  const outside=(from[12]<0?-1:1)*Math.max(Math.abs(from[12]),clearSide,Boat.ship.beam*.5+.72);
   // Turn and raise the box outside the hull, swing over the foredeck and set it down.
-  const pos=[lerp(lerp(from[12],outside,rise),sloopBoxBerth[0],board),
-    lerp(lerp(from[13],hoistHeight,rise),sloopBoxBerth[1],lower),
+  const pos=[lerp(lerp(from[12],outside,rise),berth[0],board),
+    lerp(lerp(from[13],height,rise),berth[1],lower),
     lerp(lerp(from[14],hoistStation,rise),sloopBoxBerth[2],lower)];
   const yaw=Math.atan2(from[8],from[10]), pitch=Math.atan2(-from[9],Math.hypot(from[8],from[10]));
   const roll=Math.atan2(from[1],from[5]);
@@ -84,8 +87,12 @@ const ShoreSalvage = {
     const [x,z]=this.waters[n%this.waters.length], t=S.simT*.075+n;
     return {x:DEPARTURE.x+x+2.4*Math.sin(t), z:DEPARTURE.z+z+1.7*Math.sin(t*.68)};
   },
-  fix(n) {
-    const p=this.point(n), dx=Globe.dx(p.x-Weather.absX()), dz=p.z-Weather.absZ();
+  closeCrate() {
+    const p=FreeSeaEncounters.active?.crate;
+    if(p && !p.lift && Math.hypot(Globe.dx(p.x-Weather.absX()),p.z-Weather.absZ())<=19+Boat.ship.length*.45)return p;
+  },
+  fix(n,p=this.point(n)) {
+    const dx=Globe.dx(p.x-Weather.absX()), dz=p.z-Weather.absZ();
     const sin=Math.sin(Boat.heading), cos=Math.cos(Boat.heading);
     const fore=dx*sin+dz*cos, across=-dx*cos+dz*sin;
     const alongside=Math.abs(fore)<=Math.max(4.2,Boat.ship.length*.4) && Math.abs(across)<=Boat.ship.beam*.5+5 && Math.abs(across)>=Boat.ship.beam*.25;
@@ -93,20 +100,27 @@ const ShoreSalvage = {
   },
   freeDeck() { return underway && Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing' && (!FogVoyage.live || FogVoyage.live.rest); },
   async hook(side) {
-    const expected=Ledger.state.salvage.landed;
+    const expected=Ledger.state.salvage.landed, crate=this.closeCrate();
     if (this.busy) return;
     this.busy=true;
     try {
-      const item=this.find(expected), bowBox=Boat.ship.id==='sloop' && item.kind==='box';
+      const item=this.find(expected), bowBox=!crate && Boat.ship.id==='sloop' && item.kind==='box';
       const msg=await Ledger.change(draft=>{
-        const s=draft.salvage, f=this.fix(expected);
-        if (s.landed!==expected || s.aboard) throw Error('这件失物已被收起。');
+        const s=draft.salvage, f=this.fix(expected,crate);
+        if (crate ? crate!==this.closeCrate() : s.landed!==expected || s.aboard) throw Error('这件失物已被收起。');
         if (!this.freeDeck() || !f.alongside) throw Error('钩尖落在空水里。转个弯，让失物贴着船侧过。');
         if (!f.slow) throw Error('绳结擦过钩尖。按住卸风减到 3.6 节以内，再兜回来。');
         if (side!==f.side) throw Error('钩子伸错了舷，绳尾还漂在另一侧。');
+        if(crate){
+          draft.fishMarket.bait.shrimp+=3;
+          return '木箱里有三份南极虾，已收进饵盒。';
+        }
         s.aboard=true;
         return '已捞起'+item.name+'。回港可找失主，也可出售。';
-      },bowBox ? ()=>{
+      },crate ? ()=>{
+        const pose=floatingBoxPose(Globe.dx(crate.x-Waves.originX),crate.z-Waves.originZ,.76);
+        crate.lift={at:S.simT,pose:M4.mul(Boat.inv,pose)};
+      } : bowBox ? ()=>{
         // IndexedDB can finish after another frame. Inherit the last visible
         // pose and express it in the hull frame before publishing the catch.
         const previous=this.floatingBox;
@@ -121,6 +135,7 @@ const ShoreSalvage = {
         }
         this.lift={n:expected,at:S.simT,pose:M4.mul(Boat.inv,pose)};
       } : undefined);
+      if(crate){toast(msg);return;}
       if (!bowBox) {
         const at=this.point(expected), x=Globe.dx(at.x-Waves.originX), z=at.z-Waves.originZ;
         this.lift={n:expected,at:S.simT,local:M4.xform(Boat.inv,[x,Waves.height(x,z),z])};
@@ -195,13 +210,14 @@ const ShoreSalvage = {
     if (!this.card) return;
     const s=Ledger.state?.salvage;
     let title='',words='',reach=false;
-    if (s && !s.aboard && this.freeDeck()) {
-      const f=this.fix(s.landed), adjacent=f.range<=19+Boat.ship.length*.45;
+    const crate=this.closeCrate();
+    if (s && (crate || !s.aboard) && this.freeDeck()) {
+      const f=this.fix(s.landed,crate), adjacent=f.range<=19+Boat.ship.length*.45;
       if (adjacent || (s.tipped && !Freight.current() && f.range<125)) {
         const item=this.find(s.landed);
-        title=adjacent?'漂来的'+({keepsake:'玻璃浮球',float:'玻璃浮球',box:'船钉匣',reel:'绕线木筒'}[item.kind]):'寻物口信';
+        title=crate?'漂来的木箱':adjacent?'漂来的'+({keepsake:'玻璃浮球',float:'玻璃浮球',box:'船钉匣',reel:'绕线木筒'}[item.kind]):'寻物口信';
         const rail=f.side==='port'?'左舷':'右舷';
-        words=adjacent?(f.alongside?(f.slow?'绳圈贴着'+rail+'，伸钩就能够到。':'失物在'+rail+'。按住卸风，减到 3.6 节以内。'):
+        words=crate && Math.abs(f.fore)<=4 && f.range>Boat.ship.beam*.5+5 && !f.alongside ? '木箱还在钩尖以外，往'+rail+'靠一点。' : adjacent?(f.alongside?(f.slow?'绳圈贴着'+rail+'，伸钩就能够到。':'失物在'+rail+'。按住卸风，减到 3.6 节以内。'):
           (f.fore < -4?'失物已落在船尾。转回来，让它从舷边过。':'从'+rail+'一侧靠上，让绳圈和船身并排。')):this.clue(s.landed);
         reach=adjacent;
       }
@@ -272,6 +288,14 @@ const ShoreSalvage = {
   draw(P) {
     const s=Ledger.state?.salvage;
     if (!s) return;
+    const crate=FreeSeaEncounters.active?.crate;
+    if(crate){
+      if(!crate.lift){
+        this.paint(P,'box',floatingBoxPose(Globe.dx(crate.x-Waves.originX),crate.z-Waves.originZ,.76));
+      }else if(S.simT-crate.lift.at<1.85){
+        this.paint(P,'box',M4.mul(Boat.model,hoistBox(crate.lift)));
+      }
+    }
     const p=this.point(s.landed), x=Globe.dx(p.x-Waves.originX), z=p.z-Waves.originZ;
     const {kind}=this.find(s.landed), bowBox=Boat.ship.id==='sloop' && kind==='box';
     if (!s.aboard && Math.hypot(x-Boat.x,z-Boat.z)<500) {
