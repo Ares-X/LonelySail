@@ -71,6 +71,40 @@ test('actor departure and disposal do not depend on accumulation of more sailing
   assert.equal(ends,1);
 });
 
+test('a checkpoint preserves encounter cooldown and the following seeded schedule',()=>{
+  const chosen=[{id:'lantern',weight:()=>1}];
+  function launch(saved,skipped=0) {
+    const random=mulberry32(63), seen=[];
+    let draws=0;
+    const draw=()=>{draws++;return random();};
+    // Reload the caller-owned random stream at the same checkpoint.
+    for (let i=0;i<skipped;i++) draw();
+    const director=makeSeaEncounterDirector(chosen,draw,{
+      begin(id,{simT},key) { seen.push({id,at:simT,key});return {}; },
+      progress:()=>false,
+      finish:()=>{}
+    },saved);
+    return {director,seen,draws:()=>draws};
+  }
+  function sail(run,from,to) {
+    for (let t=from+.5;t<=to;t+=.5) run.director.update(.5,{simT:t});
+  }
+
+  const continuous=launch(), cut=245.5;
+  sail(continuous,0,cut);
+  const [first]=continuous.seen;
+  assert.equal(continuous.seen.length,1);
+  const saved=structuredClone(continuous.director.checkpoint());
+  assert.equal(saved.elapsed,cut);
+  const resumed=launch(saved,continuous.draws());
+  sail(resumed,cut,first.at+1199.5);
+  assert.deepEqual(resumed.seen,[],'a reload cannot restart the 20-minute cooldown');
+  sail(resumed,first.at+1199.5,3200);
+  sail(continuous,cut,3200);
+  assert.ok(resumed.seen.length>=2,'the same encounter can return after the cooldown');
+  assert.deepEqual(resumed.seen,continuous.seen.slice(1));
+});
+
 // Keep the game modules intact. The small headless host supplies only values
 // the position install and ledger boundary need, not a second relocation path.
 function headless(path, host) {

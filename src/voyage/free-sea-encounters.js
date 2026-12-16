@@ -1,5 +1,6 @@
 import { M4, mulberry32, smooth, TAU } from '../core/math.js';
-import { sideRandom } from '../core/voyage-seed.js';
+import { bootQuery } from '../startup/cover-state.js';
+import { fromRlyeh, voyage } from './catalog.js';
 import { voyageSlot } from '../storage/keys.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Activity } from './activity.js';
@@ -130,18 +131,52 @@ function discard(event) {
   if(event.ownedBirds) for(const bird of event.birds) bird.life=Math.min(bird.life,0);
   // Fish finish their existing flight/entry. The real school remains under the ordinary ecology lifetime.
 }
-let director;
+let director, randomState;
+
+function startDirector(saved) {
+  // Continue the same Mulberry32 stream after a reload. Its state advances by
+  // the same additive step as mulberry32, independent of actor/world draws.
+  const seed=bootQuery.get('seed');
+  randomState=saved?.randomState ?? ((seed===null ? Math.random()*0x100000000 : Number(seed)) ^ 0x53456131);
+  const stream=mulberry32(randomState);
+  director=makeSeaEncounterDirector(kinds,()=>{
+    randomState=(randomState+0x6D2B79F5)|0;
+    return stream();
+  },{begin,progress,finish:discard},saved);
+}
+
+function isCheckpoint(saved) {
+  if (!saved || !Number.isFinite(saved.elapsed) || saved.elapsed<0 ||
+      !Number.isSafeInteger(saved.next) || saved.next<Math.floor(saved.elapsed+1e-8) ||
+      !Number.isInteger(saved.randomState) || (saved.randomState|0)!==saved.randomState ||
+      !Array.isArray(saved.last) || saved.last.length>kinds.length) return false;
+  const ids=new Set();
+  for (const record of saved.last) {
+    if (!Array.isArray(record) || record.length!==2) return false;
+    const [id,at]=record;
+    if (ids.has(id) || !kinds.some(kind=>kind.id===id) ||
+        !Number.isSafeInteger(at) || at<0 || at>Math.floor(saved.elapsed+1e-8)) return false;
+    ids.add(id);
+  }
+  return true;
+}
 
 export const FreeSeaEncounters={
   get enabled(){return voyageSlot==='free';},
   update(W,travelDt) {
-    director ??= makeSeaEncounterDirector(kinds,sideRandom(0x53456131),{begin,progress,finish:discard});
+    if (!director) startDirector();
     const sailing=underway && !document.hidden && !Activity.temple && Activity.trial!=='sailing' &&
       Activity.survival==='aboard' && !Anchorage.point && !HomeBay.held && !FogVoyage.holding &&
       !CampShore.active && !Boat.ground && Boat.u>.55;
     return director.update(sailing?travelDt:0,{W,light:smooth(-.16,.12,Sky.sunDir[1]),simT:S.simT});
   },
   end(){director?.end();},
+  checkpoint() {
+    return this.enabled && !voyage && !fromRlyeh && director ? {freeSea:{...director.checkpoint(),randomState}} : {};
+  },
+  restore(saved) {
+    if (this.enabled && !voyage && !fromRlyeh && isCheckpoint(saved)) startDirector(saved);
+  },
   cue(event) {
     // Rendering does not choose an encounter. Sound is the whale's existing directional cue.
     if(!event || event.cued || event.id!==whaleId || !Snd.ready)return;
