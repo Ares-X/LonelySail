@@ -1,5 +1,6 @@
+import { drawWreck, wreckWatch } from './drifting-wreck.js';
 import { requireHarbour } from './port.js';
-import { FreeSeaEncounters } from '../voyage/aboard.js';
+import { FreeSeaEncounters, CampShore } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
@@ -210,6 +211,7 @@ const ShoreSalvage = {
     if (!this.card) return;
     const s=Ledger.state?.salvage;
     let title='',words='',reach=false;
+    wreckWatch(FreeSeaEncounters.active?.wreck,!CampShore.active && this.freeDeck());
     const crate=this.closeCrate();
     if (s && (crate || !s.aboard) && this.freeDeck()) {
       const f=this.fix(s.landed,crate), adjacent=f.range<=19+Boat.ship.length*.45;
@@ -288,7 +290,8 @@ const ShoreSalvage = {
   draw(P) {
     const s=Ledger.state?.salvage;
     if (!s) return;
-    const crate=FreeSeaEncounters.active?.crate;
+    const {wreck,crate}=FreeSeaEncounters.active || {};
+    if(wreck)drawWreck(P,wreck);
     if(crate){
       if(!crate.lift){
         this.paint(P,'box',floatingBoxPose(Globe.dx(crate.x-Waves.originX),crate.z-Waves.originZ,.76));

@@ -22,6 +22,7 @@ import { waterAhead } from './sea-approach.js';
 import { passingPacket, sailPacket } from './passing-packet.js';
 
 const kinds=[
+  {id:'drift-wreck',weight:({W})=>.6*(1-W.storm)},
   {id:'drift-crate',weight:({W})=>.85*(1-W.storm)},
   {id:'passing-packet',weight:({W})=>MailRelay.live || W.storm>.58 ? 0 : .9},
   {id:'passing-whale',weight:({W})=>(.35+.65*Weather.F.whale)*(1-.75*smooth(.38,.88,W.storm))},
@@ -85,10 +86,12 @@ function beginLantern(random,W) {
 }
 function begin(id,{W},seed) {
   const random=mulberry32(seed);
-  if(id==='drift-crate'){
-    const spot=waterAhead(random,32,-2,(x,z,_,side)=>Math.abs(side)>3 && Math.abs(side)<10);
+  if(id==='drift-crate' || id==='drift-wreck'){
+    const wreck=id==='drift-wreck';
+    const spot=waterAhead(random,wreck?50:32,wreck?-6:-2,(x,z,_,side)=>Math.abs(side)>3 && Math.abs(side)<10);
     if(!spot)return null;
     const point=absolute(spot);
+    if(wreck)return {...point,wreck:{...point,yaw:Boat.heading+.51},at:S.simT};
     return {...point,crate:{...point},at:S.simT};
   }
   if(id==='passing-packet')return passingPacket(random);
@@ -99,7 +102,7 @@ function begin(id,{W},seed) {
 }
 
 function position(event) {
-  const moving=event.packet || event.crate;
+  const moving=event.packet || event.crate || event.wreck;
   if(moving)return Local(moving.x,moving.z);
   if(event.whale)return [event.whale.x,event.whale.z];
   if(event.school)return [event.school.x,event.school.z];
@@ -114,7 +117,8 @@ function progress(event,{W,simT},age) {
   if(gap>650 || (event.whale && !Whales.list.includes(event.whale)) ||
       (event.school && (!Schools.list.includes(event.school) || !event.birds.some(b=>b.school===event.school && Birds.list.includes(b)))) ||
       (event.id===driftId && (DriftLantern.mode==='off' || simT>=event.expiresAt && gap>95))) return false;
-  if(event.crate && (event.crate.lift ? simT-event.crate.lift.at>5 : Islands.heightAt(...position(event))>-.2))return false;
+  if(event.crate?.lift && simT-event.crate.lift.at>5)return false;
+  if((event.wreck || event.crate) && Islands.heightAt(...position(event))>-.2)return false;
   if(event.fish && age>18)return false;
   const near=event.id===whaleId?175:event.id===fishId?85:95;
   if(gap<near && age>=9)event.phase='near';
@@ -176,11 +180,12 @@ export const FreeSeaEncounters={
       !CampShore.active && !Boat.ground && Boat.u>.55;
     const event=director.update(sailing?travelDt:0,{W,light:smooth(-.16,.12,Sky.sunDir[1]),simT:S.simT});
     if(event?.packet && !sailPacket(event)){director.end();return null;}
-    if(event?.crate && !event.crate.lift){
-      const drift=(S.simT-event.at)*.024*W.wind;
+    const adrift=event?.crate || event?.wreck;
+    if(adrift && !adrift.lift){
+      const drift=(S.simT-event.at)*(event.wreck ? .008 : .024)*W.wind;
       event.at=S.simT;
-      event.crate.x+=Math.sin(Waves.windAng)*drift;
-      event.crate.z+=Math.cos(Waves.windAng)*drift;
+      adrift.x+=Math.sin(Waves.windAng)*drift;
+      adrift.z+=Math.cos(Waves.windAng)*drift;
     }
     return event;
   },
