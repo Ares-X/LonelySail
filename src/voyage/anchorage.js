@@ -1,6 +1,6 @@
-import { CampLife, CampCooking, VoyageLog } from './aboard.js';
+import { CampLife, CampCooking, VoyageLog, HelmAssist } from './aboard.js';
 import { Activity } from './activity.js';
-import { Boat } from '../vessels/boat-state.js';
+import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
@@ -175,7 +175,9 @@ const Anchorage = {
     if (!quiet) {
       resetInput();
       this.play(true);
-      toast('已起锚，可以升帆');
+      const assisted=Boat.autoTrim && Boat.awa<noGoAngle(Boat.ship) && ['standard','casual'].includes(HelmAssist.preset());
+      this.motion.boxing=assisted;
+      toast(assisted ? '船头正顶风。想往左转就按住左舵，往右转就按住右舵，船员会帮你升帆。' : '已起锚，可以升帆');
     }
     this.sync();
     this.save();
