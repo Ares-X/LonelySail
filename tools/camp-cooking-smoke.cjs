@@ -66,7 +66,7 @@ async function accounting(page) {
     await page.evaluate(async()=>{
       await sailQA.Ledger.change(({fishMarket:m})=>{
         m.order={recipe:'grill',port:'home',ticket:'camp-test'};
-        m.hold['retired-fish']={count:1,value:9};
+        m.hold['retired-fish']={count:1,value:9,kg:.18};
       });
       grillFixture.advance(0);
     });
@@ -101,10 +101,11 @@ async function accounting(page) {
     assert.deepEqual((await accounting(page)).hold,initial.hold);
 
     const before=await accounting(page);
+    assert.equal(before.hold.sardine.kg,.36); // Two recorded catches at .18 kg each.
     await cook(page);
     await page.evaluate(()=>Promise.all([sailQA.CampCooking.serve(),sailQA.CampCooking.serve()]));
     const after=await accounting(page);
-    assert.deepEqual(after.hold.sardine,{count:1,value:5,kg:.25});
+    assert.deepEqual(after.hold.sardine,{count:1,value:5,kg:.18});
     assert.equal(after.revision,before.revision+1);
     assert.equal(after.coins,before.coins); assert.deepEqual(after.log,before.log);
     assert.deepEqual(after.hold.scad,initial.hold.scad); assert.deepEqual(after.order,initial.order);
@@ -182,6 +183,6 @@ async function accounting(page) {
     assert.deepEqual(await accounting(page),reserved);
     assert.match(await page.locator('#camp-cook-status').textContent(),/刚动过/);
     await seller.close();
-    console.log('通过离线触屏营地烤鱼、火力与熟度、取消和重入、鱼获预留、旧重量、跨标签竞态、备份及鱼谱；UI tick p95 '+tick.p95+'ms');
+    console.log('通过离线触屏营地烤鱼、火力与熟度、取消和重入、鱼获预留、鱼舱重量、跨标签竞态、备份及鱼谱；UI tick p95 '+tick.p95+'ms');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
