@@ -94,7 +94,8 @@ export PLAYWRIGHT_PATH="$(node -p 'require.resolve("playwright-core")')"
 # 场景与视觉图册
 node tools/capture-scene-review.cjs
 node tools/light-cycle-review.cjs --capture
-node tools/ocean-atlas-check.cjs        # 加 --capture 重拍八海图册
+node tools/ocean-atlas-check.cjs        # 加 --capture 重拍全部海域图册
+node tools/ocean-atlas-check.cjs --watch=south-polar-drift  # 单独复跑南冠跨日，不发布图册
 node tools/ocean-circuit-check.cjs
 
 # 操船与声效
