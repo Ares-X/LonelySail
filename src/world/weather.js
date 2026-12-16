@@ -92,6 +92,7 @@ const seaRiskLevels=[
 ];
 const climateBySea=new Map(places.filter(place=>place.kind==='sea').map(({id,climate})=>[id,climate]));
 const weatherSeas=new Map(SeaRegions.places.map((area,slot)=>[area.id,{area,slot,climate:climateBySea.get(area.id)}]));
+const seasonalSeas=[...weatherSeas.values()].filter(sea=>sea.climate.wetSeason);
 const mirrorSea=weatherSeas.get('cloud-mirror'), sunsetSea=weatherSeas.get('rose-swell');
 const tideSea=weatherSeas.get('star-tide'), shoalSea=weatherSeas.get('flying-fish');
 const gyreSea=weatherSeas.get('lantern-gyre'), passageSea=weatherSeas.get('squall-passage');
@@ -304,8 +305,11 @@ const Weather = {
       local.calm*=1-passage;
     }
     const latitude=Globe.latitude(z);
-    const season=seasonPhaseAt(t);
-    const monsoon=season*Math.max(atoll,.73*shoal,.60*tide)*(1-smooth(.31,.59,Math.abs(latitude)));
+    const season=seasonPhaseAt(t), localSeason=latitude<0 ? -season : season;
+    let wetInfluence=0;
+    for(const {slot,climate:{wetSeason:{weight,fade}}} of seasonalSeas)
+      wetInfluence=Math.max(wetInfluence,weights[slot]*weight*(1-smooth(fade[0],fade[1],Math.abs(latitude))));
+    const monsoon=localSeason*wetInfluence;
     const wet=Math.max(0,monsoon), dry=Math.max(0,-monsoon);
     // Moisture favours existing cloudy air. Wet months retain clear gaps,
     // and the dangerous offshore fronts below still cross in either season.
@@ -314,7 +318,7 @@ const Weather = {
     local.cover=lerp(local.cover,.88,wet*(.28+.24*shower))*(1-.36*dry);
     local.fog=lerp(local.fog,.52,.76*wet*(.35+.65*shower))*(1-.52*dry);
     local.seasonDeck=Math.abs(monsoon)*.65;
-    local.iceSeason=season*smooth(.49,.71,latitude);
+    local.iceSeason=localSeason*smooth(.49,.71,Math.abs(latitude));
     local.solarSeason=season;
     for (const bank of elderBanks) {
       const range=Math.hypot(Globe.dx(x-bank.x),z-bank.z);

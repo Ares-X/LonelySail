@@ -1,4 +1,5 @@
 import { ground, lighthouseFoot, nearestLane, shores } from './port-shores.js';
+import { homeIslandSurvey, openWaterClearings, placePoint } from './layout.js';
 import { Boat } from '../vessels/boat-state.js';
 import {
   DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
@@ -504,6 +505,10 @@ function worldCellX(i) {
 function islandSightRange(I) { return I.R * 1.5 + 150; }
 const polarShelfMeshLevels=[[640,[28,12,2]],[224,[16,8,2]],[80,[10,5,2]]];
 const glacierMeshLevels=[[608,[48,25,2]],[272,[28,18,2]],[96,[15,9,2]]];
+const islandClearings=openWaterClearings.map(({anchorId,offsetM:[dx,dz],radiusX,radiusZ})=>{
+  const {x,z}=placePoint(anchorId);
+  return {x:x+dx,z:z+dz,radiusX,radiusZ};
+});
 const Islands = {
   cache: new Map(), active: [], timer: 0, found: new Set(),
   worldLand:chartedWorldLand, chartCells:null, images:new WeakMap(),
@@ -514,18 +519,19 @@ const Islands = {
     const r = mulberry32((Math.imul(ci, 73856093) ^ Math.imul(cj, 19349663) ^ 0x5bd1e995) >>> 0);
     const cxw = (ci + 0.5) * ISL_CELL, czw = (cj + 0.5) * ISL_CELL;
     const east=Globe.dx(cxw-DEPARTURE.x), north=czw-DEPARTURE.z;
-    // A transoceanic belt, the southwest basin and the northern open fetch
-    // have no generated shoals. The old home waters keep their surveyed seed.
-    if(czw<Globe.zMin+900 || czw>Globe.zMax-900 ||
-      ((east+16500)/9400)**2+((north+6700)/3900)**2<1 ||
-      ((east-12500)/5600)**2+((north-10300)/3700)**2<1 ||
+    const {firstColumn,lastColumn,firstRow,lastRow,warm}=homeIslandSurvey;
+    const surveyed=ci>=firstColumn && ci<=lastColumn && cj>=firstRow && cj<=lastRow;
+    // Keep both the old occupied cells and their open approach water.
+    if(surveyed ? !Object.hasOwn(warm,key) :
+      czw<Globe.zMin+900 || czw>Globe.zMax-900 ||
+      islandClearings.some(site=>(Globe.dx(cxw-site.x)/site.radiusX)**2+((czw-site.z)/site.radiusZ)**2<1) ||
       Math.abs(east)>11500 && Math.abs(north+1350-640*Math.sin(east/Globe.width*TAU))<850){
       this.cache.set(key,null); return null;
     }
-    const F = Field.sample(cxw, czw, 0);
+    const roll=r(), F=surveyed ? null : Field.sample(cxw,czw,0);
     let I = null;
-    if (r() < 0.02 + 0.3 * F.archi) {
-      const w = F.warm, u = r();
+    if (surveyed || roll < 0.02 + 0.3 * F.archi) {
+      const w=surveyed ? warm[key] : F.warm, u=r();
       let type;
       if (w > 0.5) type = u < 0.45 ? 0 : u < 0.8 ? 2 : u < 0.9 ? 1 : 3;
       else type = u < 0.45 ? 1 : u < 0.8 ? 3 : u < 0.95 ? 0 : 2;
@@ -543,7 +549,7 @@ const Islands = {
       const padded=I.R*1.5+180;
       const conflict=this.worldLand.some(land=>Math.hypot(Globe.dx(land.x-I.x),land.z-I.z)<land.R*1.44+padded) ||
         SeaRegions.places.some(sea=>Math.hypot(Globe.dx(sea.x-I.x),sea.z-I.z)<Math.min(1600,Math.max(650,sea.inner))+padded);
-      if(conflict){ this.cache.set(key,null); return null; }
+      if(!surveyed && conflict){ this.cache.set(key,null); return null; }
       if ((type === 1 && r() < 0.6) || (type === 3 && r() < 0.25)) {
         let best = null;
         for (let k = 0; k < 24; k++) { const th = k / 24 * TAU; const rr = R * islShapeJ(I, th) * 0.86; const lx = Math.cos(th) * rr, lz = Math.sin(th) * rr; const h = islHeightJ(I, lx, lz); if (!best || h > best.h) best = { lx, lz, h }; }
