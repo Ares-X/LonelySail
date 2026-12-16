@@ -1,6 +1,6 @@
 import { ShoreVisit } from './shore-visit.js';
 import { harbourAt } from './port.js';
-import { tripsPerSeason } from './voyage-trips.js';
+import { harbourTrip, tripsPerSeason } from './voyage-trips.js';
 import { Activity } from '../voyage/activity.js';
 import { HARBOURS, chartLeg } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -334,7 +334,7 @@ const PortOffice = {
     const card=document.createElement('section'); card.className='trade-offer'; root.append(card);
     const title=document.createElement('strong'); title.textContent=Freight.job('glass',port.id).name+' · '+dest.name+'收货';
     const quota=Freight.tradeQuota(lotId);
-    const tripsToNext=tripsPerSeason-(Ledger.state.navigation.tradeTrip.count%tripsPerSeason);
+    const tripsToNext=tripsPerSeason-(harbourTrip(Ledger.state).count%tripsPerSeason);
     const choices=document.createElement('div'); choices.className='trade-choices';
     const size=document.createElement('select'); size.id='trade-size'; size.setAttribute('aria-label','采购批量');
     for (const [id,l] of Object.entries(Freight.lots)) {

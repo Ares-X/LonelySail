@@ -1,5 +1,5 @@
 import { harbourAt } from '../harbour/port.js';
-import { advanceHarbourTrip } from '../harbour/voyage-trips.js';
+import { advanceHarbourTrip, harbourTrip } from '../harbour/voyage-trips.js';
 import { FreeSeaEncounters, Provisions, UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
@@ -234,7 +234,7 @@ const VoyageSurvival = {
   },
   checkpoint(force=false,rescued=false,departing=null) {
     if (isVoyagePreview() || !this.loaded || !Ledger.loaded || Ledger.restarting || this.phase==='wrecked' || this.pending || !underway) return;
-    const trip=Ledger.state.navigation.tradeTrip, tracking=this.phase==='aboard' && !departing;
+    const trip=harbourTrip(Ledger.state), tracking=this.phase==='aboard' && !departing;
     const arrived=tracking && this.settledHarbour();
     const tripChanged=tracking && !this.tripSaving && advanceHarbourTrip(trip,Weather.absX(),Weather.absZ(),arrived)!==trip;
     if (!force && !tripChanged && S.simT<this.nextSave) return;
@@ -249,9 +249,10 @@ const VoyageSurvival = {
           (nav.position?.swimmer && nav.position.swimmer.id!==rescueId)) return;
       // A tab still counting down the same fall cannot wreck the recovered ship.
       if (rescued && nav.position?.swimmer) nav.epoch++;
+      const savedTrip=harbourTrip(draft);
+      if (tripChanged && savedTrip.count===trip.count && savedTrip.away===trip.away && savedTrip.origin===trip.origin)
+        nav.tradeTrip=advanceHarbourTrip(savedTrip,position.x,position.z,arrived);
       Object.assign(nav,{position,berth,weatherTime:position.weatherTime});
-      if (tripChanged && nav.tradeTrip.count===trip.count && nav.tradeTrip.away===trip.away && nav.tradeTrip.origin===trip.origin)
-        nav.tradeTrip=advanceHarbourTrip(nav.tradeTrip,position.x,position.z,arrived);
       const onboard=draft.freight.cargo;
       if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);
     }).catch(error=>toast(error.message)).finally(()=>{if (tripChanged) this.tripSaving=false;});
@@ -533,7 +534,7 @@ const VoyageSurvival = {
       draft.mailRelay.active=null;
       draft.fogVoyage.active=null;
       Object.assign(nav,{epoch:nav.epoch+1,cargoLoss:nav.cargoLoss+1,berth:casualty.berth,weatherTime:casualty.weatherTime,position:null,casualty:outcome,crests:[]});
-      nav.tradeTrip={count:nav.tradeTrip.count,origin:casualty.berth,away:false};
+      if (nav.tradeTrip) nav.tradeTrip={count:nav.tradeTrip.count,origin:casualty.berth,away:false};
     }).then(()=>{
       if (this.wreckReceipt()?.id===casualty.id) removeLocal(this.wreckKey);
       this.pending=Ledger.state.navigation.casualty;

@@ -2,7 +2,7 @@ import { requireHarbour } from './port.js';
 import { Ledger } from '../storage/ledger.js';
 
 
-// Freight receipts advance trading credit and insurance; dinner orders only pay for the meal.
+// A restaurant receipt pays the meal without advancing freight credit or insurance.
 const Treasury = {
   creditTiers:[
     {turn:0,rank:'初航船主',limit:80,rate:10},
@@ -42,24 +42,23 @@ const Treasury = {
     book.debt-=amount;
     if (!book.debt) { book.loanId=0; book.loan=null; }
   },
-  settleIncome(draft,gross,label) {
+  settle(draft,gross,label,{advancesContract=true}={}) {
     if (!Number.isSafeInteger(gross) || gross<=0) throw Error('这笔货款对不上。');
-    const withheld=Math.min(draft.finance.debt,Math.ceil(gross/4));
+    const book=draft.finance, withheld=Math.min(book.debt,Math.ceil(gross/4));
+    const share=book.share;
+    if (share && book.turn-share.start<share.periods) share.turnover+=gross;
+    if (advancesContract) {
+      book.turn++;
+      book.noClaimStreak=(book.noClaimStreak || 0)+1;
+      const activeId=draft.fleet?.active, fit=activeId && draft.shipyard?.[activeId];
+      if (fit?.policy && Number.isSafeInteger(fit.policy.remaining) && fit.policy.remaining>0) {
+        fit.policy.remaining--;
+        if (fit.policy.remaining<=0) fit.policy=null;
+      }
+    }
     this.post(draft,gross,label);
     if (withheld) this.payDebt(draft,withheld,'交单扣还船贷');
     return {gross,withheld,net:gross-withheld};
-  },
-  settle(draft,gross,label) {
-    const book=draft.finance, share=book.share;
-    if (share && book.turn-share.start<share.periods) share.turnover+=gross;
-    book.turn++;
-    book.noClaimStreak=(book.noClaimStreak || 0)+1;
-    const activeId=draft.fleet?.active, fit=activeId && draft.shipyard?.[activeId];
-    if (fit?.policy && Number.isSafeInteger(fit.policy.remaining) && fit.policy.remaining>0) {
-      fit.policy.remaining--;
-      if (fit.policy.remaining<=0) fit.policy=null;
-    }
-    return this.settleIncome(draft,gross,label);
   },
   issueSalvageLoan(draft,principal,shipId,shipName) {
     const book=draft.finance;

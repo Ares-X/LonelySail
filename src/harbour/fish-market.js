@@ -1,5 +1,5 @@
 import { harbourAt, requireHarbour } from './port.js';
-import { tripsPerSeason } from './voyage-trips.js';
+import { harbourTrip, tripsPerSeason } from './voyage-trips.js';
 import { fishRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { HARBOURS } from '../world/geography.js';
@@ -110,7 +110,7 @@ const FishMarket = {
   grade(id) { return Fishing.species.find(f=>f.id===id)?.grounds.coast ? 'coast' : 'offshore'; },
   supply(draft,portId,grade) {
     const stock=draft.fishMarket.stock?.[portId]?.[grade];
-    return stock ? Math.max(0,stock.count-(draft.navigation.tradeTrip.count-stock.turn)*this.recovery) : 0;
+    return stock ? Math.max(0,stock.count-(harbourTrip(draft).count-(stock.trip ?? 0))*this.recovery) : 0;
   },
   rate(draft,portId,grade) {
     return this.grades[grade][portId]-this.discount*this.supply(draft,portId,grade);
@@ -123,11 +123,11 @@ const FishMarket = {
     return Math.round(lot.value*(totalRate/lot.count)/100);
   },
   season(draft) {
-    const trips=draft.navigation.tradeTrip.count, index=Math.floor(trips/tripsPerSeason);
+    const trips=harbourTrip(draft).count, index=Math.floor(trips/tripsPerSeason);
     return {...this.seasons[index%this.seasons.length],index,left:tripsPerSeason-trips%tripsPerSeason};
   },
   seasonQuote(draft,season,grade,lot) {
-    if (grade!==season.grade || draft.fishMarket.lastSeasonSale>=season.index) return null;
+    if (grade!==season.grade || draft.fishMarket.lastTripSeasonSale>=season.index) return null;
     const count=Math.min(lot.count,this.stockCap-this.supply(draft,season.port,grade));
     if (count<=0) return null;
     const bonus=Math.min(this.seasonBonusCap,Math.round(lot.value*count/lot.count*this.seasonBonusRate));
@@ -175,19 +175,19 @@ const FishMarket = {
             quote.bonus!==seasonOffer.bonus || quote.count!==seasonOffer.count)
           throw Error('航季收购已变动，请重看报价。');
         bonus=quote.bonus;
-        market.lastSeasonSale=quote.period;
+        market.lastTripSeasonSale=quote.period;
         market.seasonSales=(market.seasonSales || 0)+1;
       }
       const count=Math.min(this.stockCap,this.supply(draft,portId,grade)+current.count);
       const ports=market.stock ||= {}, stock=ports[portId] ||= {};
-      stock[grade]={turn:draft.navigation.tradeTrip.count,count};
+      stock[grade]={trip:harbourTrip(draft).count,count};
       Treasury.post(draft,offer+bonus,bonus?'鱼市航季收购':'鱼市卖鱼');
       delete market.hold[id];
       return '鱼贩已付 '+(offer+bonus)+' 银币'+(bonus?'（含航季加价 '+bonus+'）':'')+'。';
     });
   },
   servedThisTrip(account,portId) {
-    return account.fishMarket.mealTrips[portId]===account.navigation.tradeTrip.count;
+    return account.fishMarket.mealTrips?.[portId]===harbourTrip(account).count;
   },
   accept(recipe,portId,offer) {
     return Ledger.change(draft=>{
@@ -236,8 +236,8 @@ const FishMarket = {
         this.take(market,item.id,recipe.quantity,item.value);
         const fish=Fishing.species.find(f=>f.id===item.id);
         const dish=recipe.id==='soup'?(fish?.name ?? this.unlisted.name)+'鲜汤':recipe.name;
-        const receipt=Treasury.settleIncome(draft,this.mealValue(item,terms),'饭馆 · '+dish);
-        market.mealTrips[order.port]=draft.navigation.tradeTrip.count;
+        const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆 · '+dish,{advancesContract:false});
+        (market.mealTrips ||= {})[order.port]=harbourTrip(draft).count;
         (market.lastDish ||= {})[order.port]=dish;
         market.ordersCompleted=(market.ordersCompleted || 0)+1;
         market.order=null;
@@ -326,7 +326,7 @@ const FishMarket = {
       const hold=group('随船鱼舱','fish','hold');
       const order=market.order, reserved=this.reservation(market), soupOffer=this.firstSoupOffer(Ledger.state,portId);
       const season=this.season(Ledger.state), buyer=HARBOURS.find(h=>h.id===season.port);
-      const usedSeason=market.lastSeasonSale>=season.index;
+      const usedSeason=market.lastTripSeasonSale>=season.index;
       const demand=this.stockCap-this.supply(Ledger.state,buyer.id,season.grade);
       if (reserved && market.hold[reserved.id]) {
         const promise=el('div','','market-promise'), go=el('button','查看委托','office-secondary');
