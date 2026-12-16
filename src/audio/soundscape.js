@@ -1098,8 +1098,9 @@ const Snd = {
     this.burst(this.white, t+.034+.024*flank, .68+.34*entry, 1380+810*entry, .66, .52*level, 'bandpass', water, .033+.028*flank, 640);
     this.burst(this.pink, t+.17+.18*flank, 1.92+.65*flank, 1370, .62, .78*level, 'bandpass', water, .18+.12*flank, 395);
   },
+  songStart(dist) { return this.ctx.currentTime + dist/1480; },
   song(dist, pan = 0, singer = this) {
-    const t = this.ctx.currentTime + dist/1480, level = 1/(1+dist/260);
+    const t = this.songStart(dist), level = 1/(1+dist/260);
     const throat = this.fxPan(pan*.82, .72);
     singer.songRegister ??= 112+audioRandom()*56;
     const base = singer.songRegister;
@@ -1109,7 +1110,7 @@ const Snd = {
     const pace = .82+.33*audioRandom(), bend = .87+.28*audioRandom();
     const count = [2, 1, 3][phrase];
     const depthBelowSurface = smooth(1, 16, -(singer.y ?? -6));
-    let at = t;
+    let at = t, stop = t;
     for (let i = 0; i < count; i++) {
       const d = (phrase === 1 ? 3.05 : phrase === 2 ? 1.26+.20*i : 2+.36*i)*(.91+.16*depthBelowSurface)*pace;
       const f = base*(phrase === 1 ? 1.13 : 1+.15*i), answering = phrase === 1 || i === count-1;
@@ -1124,9 +1125,11 @@ const Snd = {
       gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(.16*level, at+.31*d);
       gain.gain.linearRampToValueAtTime(.09*level, at+.72*d); gain.gain.linearRampToValueAtTime(0, at+d);
       voice.connect(formant); formant.connect(gain); gain.connect(throat);
-      voice.start(at); mod.start(at); voice.stop(at+d+.01); mod.stop(at+d+.01);
+      stop = at+d+.01;
+      voice.start(at); mod.start(at); voice.stop(stop); mod.stop(stop);
       at += d + (phrase === 2 ? .24+.09*i : .58)*pace;
     }
+    return stop;
   },
   thunder(delay, level, direction, wait = delay, kind, strokes) {
     if (!this.ready) return;
