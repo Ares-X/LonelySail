@@ -60,7 +60,7 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
     const { fishingBedAt, fishingConditions, fishingGroundAt }=require('../src/fishing/grounds-and-gear.js');
     const { Islands }=require('../src/world/coastlines.js');
     const { NATURAL_PREVIEW, Weather }=require('../src/world/weather.js');
-    const { Globe, SeaRegions }=require('../src/world/geography.js');
+    const { Globe, SeaRegions, chartedWorldLand }=require('../src/world/geography.js');
     const { Waves }=require('../src/world/waves.js');
     const { Boat }=require('../src/vessels/boat-state.js');
     const { sloopSpecification }=require('../src/vessels/sloop-geometry.js');
@@ -69,7 +69,9 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
     const { OVR }=require('../src/world/weather-presets.js');
 
     const day=1440, cycle=48*day, id='european-plaice';
-    const point={x:-246183.14721306655,z:68364.25720336962}; // charted twin-ridge shelf
+    const glacier=chartedWorldLand.find(site=>site.id==='charted-twin-ridge-glacier');
+    // The authored sand-to-rock seam stays fixed on the ice tongue, not on the old chart position.
+    const point={x:glacier.x-421.14721306655,z:glacier.z-1571.74279663038};
     const heading=5.515240436302081, hour=12;
     const region=SeaRegions.sample(point.x,point.z,new Float32Array(SeaRegions.places.length));
     const preset={...NATURAL_PREVIEW,...OVR.find(p=>p.name==='阴天').f,amount:1};
@@ -160,5 +162,23 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
   } finally {
     hook.deregister();
     delete globalThis.__seasonProbe;
+  }
+});
+
+test('European plaice feeds in the northern sea, not the Rose Swell Basin', () => {
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const { fishingSpecies }=require('../src/fishing/species.js');
+    const { feedingWeight, fishingGroundAt }=require('../src/fishing/grounds-and-gear.js');
+    const { placePoint }=require('../src/world/layout.js');
+    const plaice=fishingSpecies.find(fish=>fish.id==='european-plaice');
+    const conditions={period:'day',weather:'cloud'};
+    const feeding=['rose-swell','polar-drift'].map(place=>{
+      const water=fishingGroundAt(placePoint(place)).id;
+      return [water,feedingWeight(plaice,water,conditions)];
+    });
+    assert.deepEqual(feeding,[['rose-swell',0],['polar-drift',1]]);
+  } finally {
+    hook.deregister();
   }
 });

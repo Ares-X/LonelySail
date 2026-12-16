@@ -184,7 +184,7 @@ async function checkPlayback(browser,file) {
       Weather.setOverride(Number(clear.value));sailQA.warm(40);
       const air=structuredClone(Weather.cur),samples=[];
       for(const latitude of [83,90]){
-        Waves.originZ=sailQA.DEPARTURE.z+Globe.pole*(latitude/90)-Boat.z;
+        Waves.originZ=Globe.zAtLatitude(latitude/90)-Boat.z;
         Weather.update(0); // Settle the observing position before timing the fixed meridian.
         for(const hour of [12,0]){
           Weather.hour=(hour+24-10/60)%24;

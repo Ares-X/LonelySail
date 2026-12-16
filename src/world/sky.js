@@ -33,10 +33,12 @@ const Sky = {
     // Date changes the common sun vector used by the sky, shadows and water.
     const vesselX=Weather.absX(), vesselZ=Weather.absZ();
     const latitude=Globe.latitude(vesselZ);
-    const highLat=smooth(.18,.61,Math.abs(latitude));
+    // Keep the established daylight through the two home harbours. At polar
+    // latitudes the signed seasonal sun reaches its full astronomical path.
+    const highLat=smooth(41/90,66/90,Math.abs(latitude));
     if(highLat>0){
       const lat=latitude*Math.PI/2, hourAngle=(hour-12)*Math.PI/12;
-      const dec=(8+21*W.solarSeason)*Math.PI/180;
+      const dec=24*W.solarSeason*Math.PI/180;
       const meridian=Math.cos(dec)*Math.cos(hourAngle);
       const solar=[Math.cos(dec)*Math.sin(hourAngle),
         Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*meridian,
@@ -52,7 +54,7 @@ const Sky = {
     const {W,hour,az,latitude,highLat,vesselX,vesselZ,simT}=this.lightSample;
     const s = this.sunDir[1];
     const darkSky=smooth(-.055,-.25,s);
-    const polarNight=smooth(.49,.725,Math.abs(latitude))*darkSky;
+    const polarNight=smooth(66/90,.87,Math.abs(latitude))*darkSky;
     const transparency=(1-smooth(.22,.81,W.skyFog))*(1-smooth(.22,.81,W.rain))*(1-.88*smooth(.46,.96,W.cloud));
     const auroraTime=simT*.024;
     const longitude=Globe.dx(vesselX-DEPARTURE.x)*TAU/Globe.width;

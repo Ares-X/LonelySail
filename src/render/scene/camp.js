@@ -63,8 +63,9 @@ function buildCamp(frame) {
       props.matrix.setPosition(firePoint[0],base,firePoint[2]);props.matrixWorldNeedsUpdate=true;
       fire.color.setRGB(light.red,light.green,light.blue);
       fire.position.set(firePoint[0]+light.localX,firePoint[1]+light.localY,firePoint[2]+light.localZ);
-      fire.intensity=(light.intensity+.14*light.coalHeat)*.42;
-      look.steps=sample.steps;look.roof=[roof.uMin,roof.vMin,roof.uMax,roof.vMax];
+      fire.intensity=(light.intensity+.14*light.coalHeat)*.19;
+      look.coals=[...firePoint,light.coalHeat];
+      look.lantern=sample.lantern;look.steps=sample.steps;look.roof=[roof.uMin,roof.vMin,roof.uMax,roof.vMax];
       look.air=[weather.roofX*ux+weather.roofZ*uz,weather.roofX*vx+weather.roofZ*vz,sample.elapsed];
       look.storage=storageScale;look.wet=weather.wetOpen;
       look.fog=weather.fog;look.fogColor=sky.fogCol;

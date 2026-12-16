@@ -6,6 +6,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { Activity } from './activity.js';
 import { MailRelay, Anchorage, CampShore, FogVoyage, HomeBay, Snd } from './aboard.js';
 import { S, underway } from './state.js';
+import { dolphinPod, swim } from '../wildlife/dolphins.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
@@ -14,7 +15,7 @@ import { Islands } from '../world/coastlines.js';
 import { DriftLantern } from '../world/drift-lantern.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { makeSeaEncounterDirector } from '../world/sea-encounter-director.js';
-import { seaEncounterText } from '../world/sea-encounter-text.js';
+import { seaEncounterClue } from '../world/sea-encounter-text.js';
 import { Sky } from '../world/sky.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
@@ -22,6 +23,9 @@ import { waterAhead } from './sea-approach.js';
 import { passingPacket, sailPacket } from './passing-packet.js';
 
 const kinds=[
+  {id:'passing-shower',weight:({W,light})=>Weather.ovr<0 && W.storm<.23 && W.snow===0 ? light*.84 : 0},
+  {id:'bow-dolphins',weight:({W,light})=>Boat.area>.3 && Boat.u>1.1 ? light*(1-W.storm) : 0},
+  {id:'drift-wreck',weight:({W})=>.6*(1-W.storm)},
   {id:'drift-crate',weight:({W})=>.85*(1-W.storm)},
   {id:'passing-packet',weight:({W})=>MailRelay.live || W.storm>.58 ? 0 : .9},
   {id:'passing-whale',weight:({W})=>(.35+.65*Weather.F.whale)*(1-.75*smooth(.38,.88,W.storm))},
@@ -56,8 +60,7 @@ function makeRoamingSchool(x,z,random) {
   return {...Schools.roamingProfile(x,z,random),x,z,R:9+14*random(),cruise:.28+.35*random(),weave:.18+.27*random(),
     vx:0,vz:0,life:175+45*random(),t:0,k:0};
 }
-function beginFeedingTerns(random) {
-  const spot=waterAhead(random,36,-1);
+function beginFeedingTerns(random,spot=waterAhead(random,36,-1)) {
   if(!spot)return null;
   let school=nearbySchool(spot[0],spot[1]);
   if(!school && Schools.list.length>=3)return null;
@@ -85,10 +88,30 @@ function beginLantern(random,W) {
 }
 function begin(id,{W},seed) {
   const random=mulberry32(seed);
-  if(id==='drift-crate'){
-    const spot=waterAhead(random,32,-2,(x,z,_,side)=>Math.abs(side)>3 && Math.abs(side)<10);
+  if(id==='bow-dolphins'){
+    const side=(random()<.5?-1:1)*(Boat.ship.beam*.5+8);
+    const [fx,fz]=Boat.fwd(), x=Boat.x+fz*side,z=Boat.z-fx*side;
+    if(Islands.heightAt(x,z)>-5)return null;
+    return {...absolute([x,z]),pod:dolphinPod(side,S.simT,seed)};
+  }
+  if(id==='passing-shower'){
+    // Project one crossing from the departure bearing. Neither the eye nor the helm steers the cloud.
+    const wx=Math.sin(Waves.windAng), wz=Math.cos(Waves.windAng);
+    const drift=Math.min(W.wind*.14,.3*Boat.u);
+    const fore=Math.min(152,Math.max(90,Boat.u*48));
+    const spot=waterAhead(random,fore,-2,(x,z,_,side)=>Math.abs(side)<=.36*fore);
     if(!spot)return null;
     const point=absolute(spot);
+    const shower={...point,vx:wx*drift,vz:wz*drift,at:S.simT,start:S.simT,width:47,turn:0};
+    Weather.passingShower=shower;
+    return {...point,shower};
+  }
+  if(id==='drift-crate' || id==='drift-wreck'){
+    const wreck=id==='drift-wreck';
+    const spot=waterAhead(random,wreck?50:32,wreck?-6:-2,(x,z,_,side)=>Math.abs(side)>3 && Math.abs(side)<10);
+    if(!spot)return null;
+    const point=absolute(spot);
+    if(wreck)return {...point,wreck:{...point,yaw:Boat.heading+.51},at:S.simT};
     return {...point,crate:{...point},at:S.simT};
   }
   if(id==='passing-packet')return passingPacket(random);
@@ -99,7 +122,8 @@ function begin(id,{W},seed) {
 }
 
 function position(event) {
-  const moving=event.packet || event.crate;
+  if(event.pod){const [x,,z]=event.pod.animals[0].p;return [x,z];}
+  const moving=event.shower || event.packet || event.crate || event.wreck;
   if(moving)return Local(moving.x,moving.z);
   if(event.whale)return [event.whale.x,event.whale.z];
   if(event.school)return [event.school.x,event.school.z];
@@ -114,7 +138,9 @@ function progress(event,{W,simT},age) {
   if(gap>650 || (event.whale && !Whales.list.includes(event.whale)) ||
       (event.school && (!Schools.list.includes(event.school) || !event.birds.some(b=>b.school===event.school && Birds.list.includes(b)))) ||
       (event.id===driftId && (DriftLantern.mode==='off' || simT>=event.expiresAt && gap>95))) return false;
-  if(event.crate && (event.crate.lift ? simT-event.crate.lift.at>5 : Islands.heightAt(...position(event))>-.2))return false;
+  if(event.crate?.lift && simT-event.crate.lift.at>5)return false;
+  if((event.wreck || event.crate) && Islands.heightAt(...position(event))>-.2)return false;
+  if(event.shower && simT-event.shower.start>=146)return false;
   if(event.fish && age>18)return false;
   const near=event.id===whaleId?175:event.id===fishId?85:95;
   if(gap<near && age>=9)event.phase='near';
@@ -128,6 +154,7 @@ function progress(event,{W,simT},age) {
   return true;
 }
 function discard(event) {
+  if(event.shower)Weather.passingShower=null;
   const whale=event.whale;
   if(whale) {
     const at=Whales.list.indexOf(whale);
@@ -147,7 +174,15 @@ function startDirector(saved) {
   director=makeSeaEncounterDirector(kinds,()=>{
     randomState=(randomState+0x6D2B79F5)|0;
     return stream();
-  },{begin,progress,finish:discard},saved);
+  },{
+    begin(id,sample,seed) {
+      const event=begin(id,sample,seed);
+      // Reuse the actor's seed: both lines stay paired without another draw.
+      if(event)event.textVariant=((seed^(seed>>>16))>>>0)%3;
+      return event;
+    },
+    progress,finish:discard
+  },saved);
 }
 
 function isCheckpoint(saved) {
@@ -170,17 +205,36 @@ export const FreeSeaEncounters={
   get active(){return director?.active;},
   get enabled(){return voyageSlot==='free';},
   update(W,travelDt) {
-    if (!director) startDirector();
+    if (!director) {
+      startDirector();
+      // A new departure can see the foraging birds before the first timed encounter.
+      // The school swims and scatters normally, even if the player never casts.
+      const spot=Local(DEPARTURE.x-34,DEPARTURE.z+10);
+      if (Math.hypot(spot[0]-Boat.x,spot[1]-Boat.z)<65 && Islands.heightAt(...spot)<-1) {
+        const patch=beginFeedingTerns(mulberry32(randomState),spot);
+        if (patch) {
+          patch.school.cruise=.16;
+          for (const bird of patch.birds) {
+            bird.alt*=.32;
+            bird.p[1]=bird.alt;
+            bird.rad*=.5;
+            if (bird.leadHunter) bird.dive=3.2;
+          }
+        }
+      }
+    }
     const sailing=underway && !document.hidden && !Activity.temple && Activity.trial!=='sailing' &&
       Activity.survival==='aboard' && !Anchorage.point && !HomeBay.held && !FogVoyage.holding &&
       !CampShore.active && !Boat.ground && Boat.u>.55;
     const event=director.update(sailing?travelDt:0,{W,light:smooth(-.16,.12,Sky.sunDir[1]),simT:S.simT});
+    if(event?.pod && !swim(event.pod,S.simT)){director.end();return null;}
     if(event?.packet && !sailPacket(event)){director.end();return null;}
-    if(event?.crate && !event.crate.lift){
-      const drift=(S.simT-event.at)*.024*W.wind;
+    const adrift=event?.crate || event?.wreck;
+    if(adrift && !adrift.lift){
+      const drift=(S.simT-event.at)*(event.wreck ? .008 : .024)*W.wind;
       event.at=S.simT;
-      event.crate.x+=Math.sin(Waves.windAng)*drift;
-      event.crate.z+=Math.cos(Waves.windAng)*drift;
+      adrift.x+=Math.sin(Waves.windAng)*drift;
+      adrift.z+=Math.cos(Waves.windAng)*drift;
     }
     return event;
   },
@@ -209,7 +263,8 @@ export const FreeSeaEncounters={
   },
   clue(event) {
     if(!event)return '';
-    return range(event)<180?seaEncounterText[event.id][event.phase==='near'?'near':'clue']:'';
+    if(event.shower?.crossed)return event.shower.turn>.1?'雨脚过去了。留意风向。':'';
+    return range(event)<180 ? seaEncounterClue(event) : '';
   },
   encounterFor(event,subject) {
     if(!event)return null;

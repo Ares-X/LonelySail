@@ -419,7 +419,7 @@ const Shipyard = {
     return saved;
   },
   impactFactor(shipId=Boat.ship.id, yard=Ledger.state?.shipyard) { return 1/(1+.4*this.fit(shipId,yard).hull); },
-  repairPrice(condition) { return Math.ceil((100-condition)*.45); },
+  repairPrice(condition, ship=Boat.ship) { return Math.ceil((100-condition)*.45*this.gradeScale[ship.grade]); },
   async strike(shipId, closing) {
     const epoch=Ledger.state.navigation.epoch;
     try {
@@ -482,7 +482,7 @@ const Shipyard = {
       return title;
     };
     const repairs=group(null,'repairs');
-    const repair=this.repairPrice(fit.condition);
+    const repair=this.repairPrice(fit.condition,ship);
     const floodLine=this.floodThreshold(ship.id);
     const conditionTitle=row(repairs,'repair',officeIcon('repair'),'船况 '+fit.condition+'%',
       '巨浪与触礁会伤船。低于七成降速，低于 '+floodLine+'% 开始持续进水。',

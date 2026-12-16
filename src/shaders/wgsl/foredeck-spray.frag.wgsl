@@ -71,11 +71,11 @@ fn main(@location(2) vOpacity: f32, @location(1) vWorld: vec3<f32>, @location(6)
         }
         if (vKind == 2i) {
             let vapor = noise((((vUV * 2.5f) + vec2(unnamed.uOrigin.w)) + vec2((vFlight * 0.6f))));
-            opacity = (opacity * ((exp((-3.6f * r)) * (0.071f + (0.074f * vapor))) * (1f - smoothstep(0.64f, 1f, r))));
+            opacity = (opacity * ((exp((-3.6f * r)) * (0.012f + (0.12f * smoothstep(.38f, .82f, vapor)))) * (1f - smoothstep(0.64f, 1f, r))));
             litColor = (mix(unnamed.uWater, unnamed.uFoam, vec3(0.79f)) + (direct * (0.038f + (0.98f * scatter))));
         } else {
             let glint_1 = 1f - smoothstep(0.04f, 0.7f, length(((vUV - vDropLight) * vec2<f32>(1f, 1.4f))));
-            opacity = (opacity * ((exp((-2.4f * r)) * (1f - smoothstep(0.57f, 1f, r))) * (0.26f + (0.22f * glint_1))));
+            opacity = (opacity * ((exp((-2.4f * r)) * (1f - smoothstep(0.57f, 1f, r))) * (0.42f + (0.32f * glint_1))));
             litColor = (mix(unnamed.uWater, unnamed.uFoam, vec3((0.46f + (0.38f * glint_1)))) + (direct * ((0.035f + (0.24f * scatter)) + (glint_1 * (0.14f + (0.94f * scatter))))));
         }
     }

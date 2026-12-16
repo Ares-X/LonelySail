@@ -15,7 +15,7 @@ const standins={
  'src/vessels/tiller-sleeve.js':nothing+"export {noop as poseSeatedCrew,noop as uploadTillerSleeve};",
  'src/ui/dom.js':nothing+"export const byId=()=>({});export {noop as officeIcon,noop as setReadout,noop as toast,noop as closeDeckTools,noop as confirmAction};",
  'src/audio/soundscape.js':nothing+"export const Snd={glassTap:noop};",
- 'src/navigation/chart.js':nothing+"export const Chart={updateRoute:noop},courseTo=()=>{throw Error('not a survey route');},distanceText=noop;",
+ 'src/navigation/chart.js':nothing+"import {chartLeg} from '../world/geography.js';import {Weather} from '../world/weather.js';export const Chart={updateRoute:noop},courseTo=mark=>{if(mark.kind!=='sounding')throw Error('model only uses sounding marks');return {...chartLeg(Weather.absX(),Weather.absZ(),mark.x,mark.z),inside:false};},distanceText=noop;",
  'src/harbour/port-office.js':nothing+"export const PortOffice={mark:noop,run:fn=>fn()};",
  'src/harbour/fog-voyage.js':"export const FogVoyage={section:'fogVoyage',live:null};",
  'src/harbour/mail-relay.js':"export const MailRelay={section:'mailRelay'};",
@@ -43,7 +43,7 @@ const entry=[
  ['vessels/fleet-catalog','FLEET_SPECS'],['core/math','mulberry32 lerp'],
  ['world/weather','Weather'],['world/geography','HARBOURS Globe chartLeg'],
  ['fishing/grounds-and-gear','feedingWeight fishingBedAt fishingGroundAt fishingConditions pickFeedingFish'],
- ['fishing/species','fishingSpecies']
+ ['fishing/species','fishingSpecies fishingBaits'], ['harbour/voyage-trips','harbourTrip advanceHarbourTrip']
 ].map(([file,ids])=>"export {"+ids.replaceAll(' ',',')+"} from './src/"+file+".js';").join('\n');
 async function sourceHost(){
  const sourced=new Set();
@@ -403,7 +403,8 @@ async function checkFirstSoup(e){
      assert.equal(Ledger.state.coins,before+quote.quote);
      await assert.rejects(FishMarket.finish(ticket,true,fish),/已结束/);
      assert.equal(Ledger.state.coins,before+quote.quote);
-     assert.equal(Ledger.state.finance.turn,1);
+     assert.equal(Ledger.state.finance.turn,0);
+     assert.equal(Ledger.state.fishMarket.mealTrips[port.id],0);
    }else{
      assert.equal(bid,7);
      await FishMarket.sell(quote.id,lot,bid,port.id);
@@ -533,4 +534,5 @@ async function main(){
    strategies:results,recovery:{runs:adverse.length,recovered:adverse.filter(x=>x.recovery!==null).length,
    firstGearAffordableMinutes:distribution(adverse.map(x=>+(x.recovery/60).toFixed(2))),debtClearedMinutes:distribution(adverse.map(x=>+(x.debtClearedAt/60).toFixed(2))),endingBalance:distribution(adverse.map(x=>x.balance[2]))}},null,check?0:2));
 }
-main().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={sourceHost,memoryAccount,workshop,checkTransactions};
+if(require.main===module) main().catch(error=>{console.error(error);process.exitCode=1;});

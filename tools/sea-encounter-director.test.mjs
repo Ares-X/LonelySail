@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { compileFunction } from 'node:vm';
 import { transformSync } from 'esbuild';
-import { mulberry32 } from '../src/core/math.js';
+import { mulberry32, smooth, TAU } from '../src/core/math.js';
 import { makeSeaEncounterDirector } from '../src/world/sea-encounter-director.js';
+import { seaEncounterClue, seaEncounterText } from '../src/world/sea-encounter-text.js';
 
 const kinds=['whale','terns','fish','lantern'].map(id=>({id,weight:()=>1}));
 
@@ -171,4 +172,86 @@ test('only a committed free-sailing relocation ends the current encounter',async
   host.returnToVoyage({ship:nextHull.id,x:600,z:60});
   assert.equal(Boat.x,600);
   assert.equal(VoyageEncounters.active,event);
+});
+
+test('all nine clues have distinct pairs without replacing the original or loading another language',()=>{
+  const copyText=readFileSync(new URL('../docs/sea-encounter-copy.md',import.meta.url),'utf8');
+  const encounters=JSON.parse(copyText.split('```json\n')[1].split('\n```')[0]);
+  assert.deepEqual(Object.keys(encounters).sort(),Object.keys(seaEncounterText).sort());
+  for(const [id,original] of Object.entries(seaEncounterText)){
+    assert.equal(seaEncounterClue({id,phase:'cue'}),original.clue);
+    assert.equal(seaEncounterClue({id,phase:'near'}),original.near);
+    for(const [phase,key] of [['cue','clue'],['near','near']]){
+      const lines=[0,1,2].map(textVariant=>seaEncounterClue({id,phase,textVariant}));
+      assert.equal(new Set(lines).size,3);
+      assert.ok(lines.every(line=>/[\u3400-\u9fff]/u.test(line)));
+      for(const language of ['en','ja']){
+        const copy=encounters[id][language];
+        assert.equal(copy.length,2);
+        assert.ok(copy.every(pair=>Boolean(pair[key])));
+        assert.notEqual(copy[0][key],copy[1][key]);
+      }
+    }
+  }
+});
+
+test('an actual free-sailing sighting keeps its pair and never advances encounter RNG for text',()=>{
+  const W={storm:1,snow:0,rain:0,fish:0,warm:0,fogA:0,wind:2}, rngStep=0x6D2B79F5;
+  const S={simT:0}, Boat={area:0,u:1,x:0,z:0,ground:false};
+  // Controlled water and unavailable actors leave the existing drifting lantern as the successful spawn.
+  const host={
+    bootQuery:new URLSearchParams('seed=63'),fromRlyeh:false,voyage:null,voyageSlot:'free',
+    makeSeaEncounterDirector,mulberry32,seaEncounterClue,seaEncounterText,smooth,TAU,
+    Boat,Activity:{survival:'aboard'},underway:true,S,MailRelay:{},Anchorage:{},HomeBay:{},FogVoyage:{},CampShore:{},
+    Whales:{list:[{}]},Schools:{list:Array.from({length:3},(_,i)=>({x:900+i,z:0,life:175,t:0}))},Birds:{list:[],spawnHunters:()=>[]},Fish:{spawn:()=>[]},
+    Islands:{heightAt:()=>-25}, DriftLantern:{mode:'auto',position:e=>[e.x,e.z]},
+    DEPARTURE:{x:0,z:0},Globe:{dx:x=>x,xNear:x=>x},Sky:{sunDir:[0,1,0]},
+    Waves:{originX:0,originZ:0,windAng:0}, Weather:{ovr:0,F:{whale:0}},waterAhead:()=>[20,0,5],
+  };
+  const input=readFileSync(new URL('../src/voyage/free-sea-encounters.js',import.meta.url),'utf8');
+  const {code}=transformSync(input,{format:'cjs'});
+  const create=()=>{
+    const module={exports:{}};
+    compileFunction(code,['module','require','document'])(module,()=>host,{hidden:false});
+    return module.exports.FreeSeaEncounters;
+  };
+  const live=create(), seed=63^0x53456131;
+  live.restore({elapsed:0,next:1,last:[],randomState:seed});
+  S.simT=1;
+  const event=live.update(W,1);
+  assert.equal(event.id,'unmoored-lantern');
+  assert.equal(event.phase,'cue');
+  const saved=structuredClone(live.checkpoint().freeSea);
+  // Baseline before adding text: 7 original draws leave this exact checkpoint.
+  assert.deepEqual(saved,{elapsed:1,next:192,last:[['unmoored-lantern',1]],randomState:1333114561});
+  const firstClue=seaEncounterClue(event);
+  assert.equal(live.clue(event),firstClue);
+  Boat.x=-200;
+  assert.equal(live.clue(event),'');
+  assert.equal(live.clue({shower:{crossed:true,turn:.2}}),'雨脚过去了。留意风向。');
+  assert.equal(live.clue({shower:{crossed:true,turn:.05}}),'');
+  Boat.x=0;
+  assert.equal(live.clue(event),firstClue);
+  assert.deepEqual(live.checkpoint().freeSea,saved);
+  const afterActorSeed=mulberry32((saved.randomState-rngStep-rngStep)|0);
+  const actorSeed=(afterActorSeed()*0x100000000)>>>0;
+  assert.equal(event.textVariant,((actorSeed^(actorSeed>>>16))>>>0)%3);
+  assert.notEqual(firstClue,seaEncounterText[event.id].clue);
+  const resumed=create();
+  resumed.restore(saved);
+  assert.equal(resumed.active,null);
+  assert.deepEqual(resumed.checkpoint().freeSea,saved);
+  for(let t=2;t<=10;t++){
+    S.simT=t; live.update(W,1); resumed.update(W,1);
+  }
+  assert.equal(event.phase,'near');
+  assert.equal(live.clue(event),seaEncounterClue(event));
+  assert.deepEqual(live.checkpoint(),resumed.checkpoint());
+  for(let t=11;t<1700;t++){
+    S.simT=t;
+    const a=live.update(W,1), b=resumed.update(W,1);
+    if(t<157)assert.equal(b,null,'page reload cannot respawn a sighting');
+    else if(a || b)assert.deepEqual(a,b);
+  }
+  assert.deepEqual(live.checkpoint(),resumed.checkpoint());
 });

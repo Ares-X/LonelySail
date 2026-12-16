@@ -143,7 +143,8 @@ async function trophyFight(page,id,witness='') {
       {code:'Space',key:' ',bubbles:true,cancelable:true}));
     let deepest=0,air=0,roll=0,steep=0,payout=0,travel=0,looseFrames=0,circleSweep=0;
     let firstBreach=null,entry=null,alive=0,wasAirborne=false;
-    let shakeLeft=0,shakeRight=0,sprint=0;
+    const firstDuration=f.runDuration, initialLine=f.lineOut;
+    let shakeLeft=0,shakeRight=0,sprint=0,firstPayout=0,returnPayout=0;
     for(let i=0;i<30*85 && f.phase==='fight';i++) {
       if (f.canLand && !Number.isFinite(f.rail.netAge)) document.getElementById('fish-land').click();
       if(f.held && f.tension>.71) key(false);
@@ -166,7 +167,10 @@ async function trophyFight(page,id,witness='') {
         shakeLeft=Math.min(shakeLeft,f.headShake);
         shakeRight=Math.max(shakeRight,f.headShake);
       }
-      if (f.runNumber===1) sprint=Math.max(sprint,f.payoutRate);
+      if (f.runNumber===1) {
+        sprint=Math.max(sprint,f.payoutRate);
+        firstPayout=Math.max(firstPayout,f.lineOut-initialLine);
+      } else if (!f.rail) returnPayout+=Math.max(0,f.lineOut-lastLine);
       if(above>0 && firstBreach===null) firstBreach=alive;
       if(above<=0 && wasAirborne && entry===null) entry=alive;
       wasAirborne=above>0;
@@ -183,7 +187,7 @@ async function trophyFight(page,id,witness='') {
         throw Error('线轮转速与实际米数不符');
     }
     key(false);
-    return {id,shakeLeft,shakeRight,sprint,air,deepest,circleSweep,steep,roll,travel,haul:f.towedMetres,payout,firstBreach,entry,looseFrames,
+    return {id,firstDuration,firstPayout,returnPayout,alive,shakeLeft,shakeRight,sprint,air,deepest,circleSweep,steep,roll,travel,haul:f.towedMetres,payout,firstBreach,entry,looseFrames,
       phase:f.phase,zero:!(f.linePull || f.towLoad || f.windRate || f.payoutRate)};
   },{id,draw:FIGHT_DRAW,witness});
 }
@@ -289,6 +293,11 @@ async function main(){
     assert.equal(counter.book,counter.response); assert.equal(lower.book,lower.response); assert.equal(gathered.note,gathered.response);
     const bill=await trophyFight(page,'black-marlin'), tuna=await trophyFight(page,'bluefin'), flat=await trophyFight(page,'pacific-halibut');
     console.log(JSON.stringify({bill,tuna,flat}));
+    for (const fight of [bill,tuna,flat]) {
+      assert.ok(fight.firstDuration>=10 && fight.firstDuration<=15,'第一冲持续十到十五秒');
+      assert.ok(fight.firstPayout>0 && fight.returnPayout>0,'第一冲和后续拉锯均实际带走钓线');
+      assert.ok(fight.alive>=45 && fight.alive<=90,'88 公斤鱼的整场用时');
+    }
     assert.ok(bill.firstBreach>0 && bill.entry>bill.firstBreach && bill.air>1,'枪鱼先加速出水，再落水');
     assert.ok(bill.shakeLeft<-.5 && bill.shakeRight>.5 && !tuna.shakeLeft && !flat.shakeRight,'跳鱼出水时左右甩头');
     assert.ok(tuna.sprint>flat.sprint,'金枪鱼第一轮向外冲，线轮出线比下潜的比目鱼快');

@@ -70,7 +70,15 @@ const FREE_SWIM_EFFORT=.14;
 // Wrist and tip have different response times. Only the simulation clock advances
 // these modes. Reflection, colour and screenshot passes all read the same pose.
 const FishingRodMotion = {
-  handleTurnsPerMetre:1.4, spoolRadius:.043, lureBeat:0, popperStroke:0, popperReturn:0,
+  handleTurnsPerMetre:1.4,
+  // The area of the wound line, less the arbor, follows the remaining length.
+  get spoolFill() {
+    const f=Fishing;
+    if (f.phase!=='fight' || f.fightClass==='small') return 1;
+    return Math.sqrt(1-.84*clamp(f.lineOut/f.lineCapacity,0,1));
+  },
+  get spoolRadius() { return .043*this.spoolFill; },
+  lureBeat:0, popperStroke:0, popperReturn:0,
   lureTouchdown:false, spoonRoll:null,
   active:false, pitch:{x:.32,v:0}, yaw:{x:0,v:0}, bend:{x:-.065,v:0}, side:{x:0,v:0},
   pendulum:{x:0,v:0}, sag:.008, drift:0, reelHand:0, blank:new Float32Array(17*3), crank:0, rotor:0, spool:0,
@@ -93,7 +101,7 @@ const FishingRodMotion = {
       this.bend.x=-.065; this.side.x=this.pendulum.x=this.quiver.x=0;
       this.lastBottomState=null; this.bottomTravel=0;
       for(const s of [this.pitch,this.yaw,this.side,this.bend,this.pendulum,this.quiver])s.v=0;
-      this.launch=null; this.lastHang=null; this.lastPhase='ready'; this.sag=.008; this.drift=0; this.reelHand=0;
+      this.launch=null; this.lastHang=null; this.hadTake=false; this.lastPhase='ready'; this.sag=.008; this.drift=0; this.reelHand=0;
       this.rigSide=this.floatHeave=this.floatLean=0; this.touchLoaded=false;
     }
     const cast=phase==='cast', fight=phase==='fight', retrieve=phase==='retrieve';
@@ -142,15 +150,16 @@ const FishingRodMotion = {
       if (floating && !lifted) {
         const [x,,z]=this.waterPoint();
         Fish.surfaceRing(x,z,Math.sin(f.angle),Math.cos(f.angle),0,S.simT,.40);
-      } else if (!floating && !lifted) {
-        if (f.method==='lure') this.quiver.v-=rodTouch*(cue.kind==='reef'?7:4.5);
-        FishingSound.play('guide-touch',bottom?biteGain:1);
       }
+      if (f.method==='lure' || floating) this.quiver.v-=rodTouch*(cue.kind==='reef'?7:4.5);
+      FishingSound.play('guide-touch',biteGain);
     }
     if (contactTouch<.14 || !cue) this.touchLoaded=false;
     // Once the lead takes bottom, the main line holds a slight set in the painted tip.
     // A rolling lead loads and releases it as the rig travels. A lift bite unloads it.
-    let tipSet=0;
+    let tipSet=floating && cue?.ready?-.47*rodTouch:0;
+    if (f.take?.elapsed<0 && this.hadTake) this.quiver.v+=6;
+    this.hadTake=!!cue;
     if (bottomWait || (bottom && phase==='bite')) {
       const seat=f.bottomState==='holding' || f.bottomState==='rolling';
       if (seat && this.lastBottomState==='sinking') {
@@ -198,7 +207,7 @@ const FishingRodMotion = {
         f.baitId==='spoon'?.075+.085*wobble:f.baitId==='popper'?.06+.23*f.lureStroke:.065;
       lurePull=drag*lureSpeed+.14*stroke;
     }
-    const takePull=bottom?.16*rodTouch:cue?.ready ? .44*rodTouch : rodTouch*(lifted?-.17:floating?.12:.34);
+    const takePull=bottom?.16*rodTouch:cue?.ready ? .44*rodTouch : rodTouch*(lifted?-.17:floating?.23:.34);
     // Resolve the taut line about the blank. A sounding fish bends the rod
     // down into the butt; a cross-run can bend it sideways even with a low tip.
     const relative=angWrap(f.angle-this.yaw.x), pitchAngle=this.pitch.x;
@@ -1658,7 +1667,7 @@ const FishingVisual = {
     const rodMesh=this.rod(rod);
     if(chase)draw(this.rodSocket,arm.grip,Boat.heading+Math.PI/2,0,0,1,0,[0,0,1,0]);
     setU(P,'uBlank',motion.blank);setU(P,'uWheelParts',rodMesh.wheelParts);
-    setU(P,'uTurns',[motion.spool,motion.rotor,motion.crank]);setU(P,'uPalm',[rodMesh.singleHandCount,motion.reelHand]);
+    setU(P,'uTurns',[motion.spool,motion.rotor,motion.crank,motion.spoolFill]);setU(P,'uPalm',[rodMesh.singleHandCount,motion.reelHand]);
     draw(rodMesh,arm.grip,arm.yaw,arm.pitch,arm.roll,1,2,[0,0,rod.length,+(f.method==='bottom')],0,chase?rodMesh.bareCount:motion.reelHand>.005 && !(f.rail?.netAge<.85)?rodMesh.count:rodMesh.singleHandCount);
     let end,pose,floatBiteDepth,hooked;
     const line=(a,b,sag,side=0,width=1)=>{

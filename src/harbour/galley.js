@@ -9,8 +9,6 @@ import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from './port-office.js';
 import { activateVoyageAudio } from '../audio/voyage-audio.js';
 
-const sizzleRandom=mulberry32(0x53697a7a);
-
 const Galley = {
   round:null, frame:0, source:null,
   favorite(portId) { return portId==='cape'?'双面脆皮':'余烬嫩烤'; },
@@ -42,22 +40,27 @@ const Galley = {
       const r=this.round;
       if (!r || r.phase!=='prep') return;
       activateVoyageAudio();
-      r.phase='cooking'; r.last=performance.now(); r.nextSizzle=0;
+      r.phase='cooking'; r.last=performance.now();
+      Snd.updateGrill(r,1,1,-.14,'campGrillSet');
       this.controls(); this.tick();
       byId('galley-turn').focus({preventScroll:true});
     };
     byId('galley-turn').onclick=()=>{
       const r=this.round;
-      if (r?.phase==='cooking') {r.side=1-r.side; r.nextSizzle=0; this.paint();}
+      if (r?.phase==='cooking') {
+        r.side=1-r.side;
+        Snd.updateGrill(r,r.hot ? 1 : .23,1,r.hot ? -.14 : .14,'campGrillTurn');
+        this.paint();
+      }
     };
     byId('galley-zone').onclick=()=>{
       const r=this.round;
-      if (r?.phase==='cooking') {r.hot=!r.hot; r.nextSizzle=0; this.paint();}
+      if (r?.phase==='cooking') {r.hot=!r.hot; this.paint();}
     };
     byId('galley-serve').onclick=()=>this.serve();
     dialog.addEventListener('close',()=>{
       if (dialog.open) return;
-      cancelAnimationFrame(this.frame); this.round=null; this.source=null;
+      Snd.stopGrill(); cancelAnimationFrame(this.frame); this.round=null; this.source=null;
       if (byId('port-office').open) byId('galley-open')?.focus({preventScroll:true});
     });
     document.addEventListener('visibilitychange',()=>{if(this.round) this.round.last=performance.now();});
@@ -116,6 +119,9 @@ const Galley = {
     r.sister=this.sisterAt(this.port.id,Ledger.state);
     byId('galley-guest').textContent=r.sister?'你捎了禾婆婆的口信。小禾从门边的旧网上解下一颗同样的浮球。「阿姊小时候把鱼放余烬上焖，肉一收紧就拆进茶饭。你能给我做一碗吗？」':cape?'守灯的阿岚在窗边吃饭。「皮烤脆一点，我爱听筷子敲上去那一声。」':
       '掌勺把饭碗放下。「今天我也想吃口热的。鱼心刚好变白就端来，我喜欢嫩的。」';
+    if (cape && !r.sister) byId('galley-guest').textContent+=Ledger.state.fishMarket.hearth?.cape?.gyreDish
+      ? ' 灶边菜牌：南回发光鲷 · 余烬嫩烤。'
+      : ' 想在菜牌留一道南回发光鲷？带自己的鱼来，用余烬焖熟，别把两面都烤脆。';
     byId('galley-sign').textContent=(r.practice?'这尾是掌勺请你练手的。':'上桌会用掉舱里一尾'+r.species.name+'。')+
       (r.sister?'两面都烤出颜色，再移到余烬上，让鱼肉慢慢收紧。':r.thickness>1.15?'鱼身厚，先烤两面，挪到余烬里慢慢焖。':'鱼身薄，留心两面的皮色，鱼心变白就能吃。');
     this.paint();
@@ -134,13 +140,7 @@ const Galley = {
       const seconds=Math.min(.30,elapsed/1000);
       this.advanceDoneness(r,seconds);
       r.last=now;
-      if (now>=r.nextSizzle && Snd.ready && Snd.ctx.state==='running') {
-        // Wet skin spits as it meets the iron. On the cooler side the pops grow sparse.
-        const t=Snd.ctx.currentTime, strength=(r.hot ? .13 : .046)/(1+.8*r.faces[r.side]);
-        Snd.burst(Snd.white,t,.29,3650,.73,strength,'bandpass',Snd.amb,.016,1800);
-        Snd.burst(Snd.white,t+.07,.052,4600,1.1,strength*.76,'highpass',Snd.amb,.003);
-        r.nextSizzle=now+(r.hot ? 430 : 1040)+sizzleRandom()*380;
-      }
+      Snd.updateGrill(r,r.hot ? 1 : .23,1,r.hot ? -.14 : .14);
       this.paint();
     }
     this.frame=requestAnimationFrame(()=>this.tick());
@@ -211,7 +211,7 @@ const Galley = {
   async serve() {
     const r=this.round;
     if (!r || r.phase!=='cooking') return;
-    r.phase='serving'; cancelAnimationFrame(this.frame); this.controls();
+    r.phase='serving'; Snd.stopGrill(); cancelAnimationFrame(this.frame); this.controls();
     const result=this.outcome(r), id=r.species.id, portId=this.port.id;
     let message=result.words, served=true;
     if (r.sister && result.dish!=='焦边烤鱼' && result.dish!=='回炉烤鱼') {
@@ -228,6 +228,10 @@ const Galley = {
           const hearth=market.hearth ||= {}, board=hearth[portId] ||= {};
           board.fish=r.species.name; board.dish=result.dish;
           if (r.sister && result.dish==='烤鱼茶泡饭') board.teaForSister=r.species.name;
+          if (!r.sister && portId==='cape' && id==='lanternbelly' && result.dish==='余烬嫩烤' && !board.gyreDish) {
+            board.gyreDish=true;
+            return ' 灶边菜牌记下了「南回发光鲷 · 余烬嫩烤」。';
+          }
           if (!r.sister && !board.signature && result.dish===this.favorite(portId)) {
             board.signature=r.species.name;
             const bait=portId==='cape'?'clam':'shrimp';
@@ -242,7 +246,10 @@ const Galley = {
     }
     if (this.round!==r || !byId('galley').open) return;
     r.phase='done'; this.controls();
-    if (served && result.dish!=='回炉烤鱼') this.plate(result.dish);
+    if (served && result.dish!=='回炉烤鱼') {
+      this.plate(result.dish);
+      Snd.cookware(.68,-.14);
+    }
     byId('galley-sign').textContent=message;
     byId('galley-done').focus({preventScroll:true});
   }

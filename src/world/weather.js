@@ -1,6 +1,6 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions, elderBanks, homeBayShore, inkSeaMark, sleeperBank } from './geography.js';
-import { placePoint, places, weatherRiskOverlays, worldDatum } from './layout.js';
+import { northernFog, placePoint, places, weatherRiskOverlays, worldDatum } from './layout.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { makeTexture, writeTexture } from '../render/gpu.js';
 import { angWrap, clamp, lerp, mix3, smooth, bearingDeg } from '../core/math.js';
@@ -92,6 +92,7 @@ const seaRiskLevels=[
 ];
 const climateBySea=new Map(places.filter(place=>place.kind==='sea').map(({id,climate})=>[id,climate]));
 const weatherSeas=new Map(SeaRegions.places.map((area,slot)=>[area.id,{area,slot,climate:climateBySea.get(area.id)}]));
+const seasonalSeas=[...weatherSeas.values()].filter(sea=>sea.climate.wetSeason);
 const mirrorSea=weatherSeas.get('cloud-mirror'), sunsetSea=weatherSeas.get('rose-swell');
 const tideSea=weatherSeas.get('star-tide'), shoalSea=weatherSeas.get('flying-fish');
 const gyreSea=weatherSeas.get('lantern-gyre'), passageSea=weatherSeas.get('squall-passage');
@@ -237,8 +238,9 @@ const Weather = {
   },
   // The fog pilot's passage bends the local breeze and lays its own mist. FogVoyage.init takes this over.
   escort: {localWind:()=>0, fairWater:()=>0, mist:()=>0},
+  passingShower:null,
   windBearing(storm) {
-    const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[passageSea.slot]);
+    const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[passageSea.slot])+(this.passingShower?.turn ?? 0);
     return open+angWrap(this.escort.localWind()-open)*this.escort.fairWater();
   },
   naturalAt(x,z,t,weights,lee=0,visible=null) {
@@ -303,8 +305,11 @@ const Weather = {
       local.calm*=1-passage;
     }
     const latitude=Globe.latitude(z);
-    const season=seasonPhaseAt(t);
-    const monsoon=season*Math.max(atoll,.73*shoal,.60*tide)*(1-smooth(.31,.59,Math.abs(latitude)));
+    const season=seasonPhaseAt(t), localSeason=latitude<0 ? -season : season;
+    let wetInfluence=0;
+    for(const {slot,climate:{wetSeason:{weight,fade}}} of seasonalSeas)
+      wetInfluence=Math.max(wetInfluence,weights[slot]*weight*(1-smooth(fade[0],fade[1],Math.abs(latitude))));
+    const monsoon=localSeason*wetInfluence;
     const wet=Math.max(0,monsoon), dry=Math.max(0,-monsoon);
     // Moisture favours existing cloudy air. Wet months retain clear gaps,
     // and the dangerous offshore fronts below still cross in either season.
@@ -313,7 +318,7 @@ const Weather = {
     local.cover=lerp(local.cover,.88,wet*(.28+.24*shower))*(1-.36*dry);
     local.fog=lerp(local.fog,.52,.76*wet*(.35+.65*shower))*(1-.52*dry);
     local.seasonDeck=Math.abs(monsoon)*.65;
-    local.iceSeason=season*smooth(.49,.71,latitude);
+    local.iceSeason=localSeason*smooth(.49,.71,Math.abs(latitude));
     local.solarSeason=season;
     for (const bank of elderBanks) {
       const range=Math.hypot(Globe.dx(x-bank.x),z-bank.z);
@@ -337,6 +342,10 @@ const Weather = {
     } else if (area.level===4) {
       local.fog=Math.max(local.fog,.63);
     }
+    // The fog bank follows latitude, not a moving storm or the prologue escort.
+    const {south,north,fade}=northernFog;
+    const fog=smooth(south-fade,south,z)*(1-smooth(north,north+fade,z));
+    local.fog=Math.max(local.fog,fog);
     return local;
   },
   sampleNatural() {
@@ -369,6 +378,24 @@ const Weather = {
       visible.push({dx,dz,range,width,strength,score:strength/(1+range/6500)});
       const anti=-(dx*sd[0]+dz*sd[2])/(Math.max(1,range)*l);
       this.farStorm=Math.max(this.farStorm,strength*smooth(.62,.86,anti)*smooth(800,1900,range));
+    }
+    const cell=this.passingShower;
+    if(cell){
+      const dt=S.simT-cell.at;
+      cell.x+=cell.vx*dt; cell.z+=cell.vz*dt; cell.at=S.simT;
+      const dx=Globe.dx(cell.x-x), dz=cell.z-z, range=Math.hypot(dx,dz), width=cell.width;
+      const strength=smooth(0,5,S.simT-cell.start)*(1-smooth(117,146,S.simT-cell.start));
+      visible.push({dx,dz,range,width,strength:1.7*strength,score:2});
+      // The small wet core and the broader cloud shield share the atlas position.
+      const wet=strength*(1-smooth(.34,1.17,range/width));
+      const shade=strength*(1-smooth(.9,1.92,range/width));
+      const n=this.natural;
+      n.storm=Math.max(n.storm,.61*wet);
+      n.cover=lerp(n.cover,Math.max(.91,n.cover),shade);
+      if(wet>.42)cell.crossed=true;
+      const lee=cell.crossed ? strength*(1-shade) : 0;
+      cell.turn=.46*lee;
+      n.cover*=1-.64*lee;
     }
     visible.sort((a,b)=>b.score-a.score);
     const cores=visible.slice(0,6).sort((a,b)=>b.range-a.range);

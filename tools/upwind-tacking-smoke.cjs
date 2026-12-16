@@ -10,7 +10,7 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
-const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage,openBreezeDeparture}=require('./fleet-fixture.cjs');
+const {ensureUnderway,grantFixtureHull,waitForFixtureHull,resetFixtureVoyage,openBreezeDeparture}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -117,8 +117,9 @@ function pilotBeat(page) {
     Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
     Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 7; S.gust.k = 1; S.gust.dir = 0; };
     Waves.setSea();
+    // The first chart fix reads the hull wind before the first step.
     const eye = Math.PI;
-    Object.assign(Boat, {heading: eye + 1.3, u: 1.5, v: 0, yawRate: 0, area: 1, autoTrim: true});
+    Object.assign(Boat, {heading: eye + 1.3, u: 1.5, v: 0, tw: [0, 7], yawRate: 0, area: 1, autoTrim: true});
     PassagePilot.departureHeading = null;
     const start = [Weather.absX(), Weather.absZ()];
     if (!Chart.markSharedWaypoint(Math.round(start[0]), Math.round(start[1] - 3000))) return {error: 'mark'};
@@ -148,7 +149,7 @@ function pilotTack(page) {
     Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
     Waves.setSea = () => { Waves.windAng = 0; Weather.cur.wind = 7; S.gust.k = 1; S.gust.dir = 0; };
     Waves.setSea();
-    Object.assign(Boat, {heading: Math.PI + 1.3, u: 1.5, v: 0, yawRate: 0, area: 1, autoTrim: true});
+    Object.assign(Boat, {heading: Math.PI + 1.3, u: 1.5, v: 0, tw: [0, 7], yawRate: 0, area: 1, autoTrim: true});
     PassagePilot.departureHeading = null;
     const start = [Weather.absX(), Weather.absZ()];
     if (!Chart.markSharedWaypoint(Math.round(start[0]), Math.round(start[1] - 400))) return {error: 'mark'};
@@ -308,14 +309,16 @@ async function windwardPlanning(page) {
   });
 }
 
-// The channel west of Star Tide, where the ocean circuit was handed back short of
+// The channel in the basalt chain, where the ocean circuit was handed back short of
 // a change of tack: the turning point lay closer to the shoal than the pilot's own
 // look-ahead. A light southerly, the hull already standing in toward that shore.
 function narrowWater(page) {
   return page.evaluate(() => {
     const {Boat, Waves, Weather, S, PassagePilot, Chart, Islands} = sailQA;
-    const x = Weather.absX(), z = Weather.absZ();
-    sailQA.returnToVoyage({...sailQA.voyagePosition(), x: x - 13352, z: z - 2905, heading: -308 * Math.PI / 180, u: 1.7, v: 0, area: 1, autoTrim: true});
+    // #971 moved the chain independently of both sea centres. Keep the
+    // original course and target relative to the shoal that tests the turn.
+    const {x,z}=Islands.worldLand.find(i=>i.kind==='basalt-chain-3');
+    sailQA.returnToVoyage({...sailQA.voyagePosition(), x: x-702, z: z-205, heading: -308 * Math.PI / 180, u: 1.7, v: 0, area: 1, autoTrim: true});
     Islands.timer = 0; Islands.update(0);
     Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0);
     Waves.surge = null; Waves.Hs = Waves.windSeaHeight = Waves.setBound = 0;
@@ -323,7 +326,8 @@ function narrowWater(page) {
     Waves.setSea();
     Waves.stormEncounter = () => null; // A calm sea: no crest takes the helm back.
     PassagePilot.departureHeading = null;
-    Chart.select(Chart.places.find(place => place.id === 'rose-swell'));
+    Boat.tw = [0, 5];
+    if (!Chart.markSharedWaypoint(x+4750,z-7600)) throw Error('channel waypoint unavailable');
     PassagePilot.start();
     let seconds = 0, grounded = 0, shallowest = Infinity;
     for (; seconds < 600 && PassagePilot.target; seconds += 1 / 30) {
@@ -340,7 +344,8 @@ function grounding(page) {
   return page.evaluate(async () => {
     const step = window.helmStep || sailQA.step;
     const {Boat, Waves, Weather, S, Islands, Keys, Shipyard, angWrap} = sailQA, dt = 1 / 60, eye = Math.PI;
-    sailQA.returnToVoyage({...sailQA.voyagePosition(), x: Weather.absX() - 13116, z: Weather.absZ() - 2720,
+    const {x,z}=Islands.worldLand.find(i=>i.kind==='basalt-chain-3');
+    sailQA.returnToVoyage({...sailQA.voyagePosition(), x: x-466, z: z-20,
       heading: -308 * Math.PI / 180, u: 1.54, v: 0, area: 1, autoTrim: sailQA.HelmAssist.trim});
     Islands.timer = 0; Islands.update(0);
     Waves.A.fill(0); Waves.Q.fill(0); Waves.shape.fill(0); Waves.surge = null;
@@ -384,6 +389,40 @@ function grounding(page) {
 
 // A new free voyage leaves the lighter on the way to the pine anchorage.
 // The old chart took a shortcut through its narrow bridge after about 9 m.
+async function headwindCastOff(page) {
+  await page.goto(url + '&voyage=free&seed=17');
+  await ensureUnderway(page);
+  await page.evaluate(()=>sailQA.Freight.start('glass'));
+  await page.keyboard.press('g');
+  await page.locator('#chart[open]').waitFor();
+  await page.evaluate(()=>{
+    const {Weather, Waves, Chart, Boat, HARBOURS}=sailQA;
+    const cape=HARBOURS.find(p=>p.id==='cape');
+    const wind=Math.PI-sailQA.courseTo(cape).bearing*Math.PI/180;
+    Weather.windBearing=()=>wind;
+    Weather.paused=true;
+    Object.assign(Weather.cur,{wind:6,swell:.5,chop:.35,storm:0});
+    Weather.compute=()=>Weather.cur;
+    Waves.aim(wind); Waves.setSea(6,.5,.35,Weather.cur.ripple);
+    Boat.tw=[6*Math.sin(wind),6*Math.cos(wind)];
+    Chart.passage=null;
+    Chart.pilotage();
+  });
+  await page.locator('#passage-rate').selectOption('24');
+  await page.locator('#passage-start').click();
+  const fix=await page.evaluate(()=>{
+    const {PassagePilot, S, Boat}=sailQA;
+    let grounded=false;
+    const start=S.dist;
+    for(let i=0;i<720 && PassagePilot.target;i++) {
+      sailQA.step(.1,0);
+      grounded ||= Boat.ground>0;
+    }
+    return {continuing:PassagePilot.target?.id==='cape',grounded,metres:S.dist-start};
+  });
+  assert.ok(fix.continuing && !fix.grounded && fix.metres>60,JSON.stringify(fix));
+}
+
 async function pineAnchorage(page) {
   await page.goto(url + '&seed=1');
   await waitForVoyageFrame(page);
@@ -400,18 +439,21 @@ async function pineAnchorage(page) {
   const trip = await page.evaluate(() => {
     const {Boat, Chart, DEPARTURE: {x, z}, Globe, PassagePilot, VoyageSurvival} = sailQA;
     const mark = PassagePilot.target;
+    Chart.updateRoute();
+    const departure = document.querySelector('#route').innerText;
     let grounded = false;
     for (let i = 0; i < 1800 * 30 && PassagePilot.target; i++) {
       sailQA.step(1 / 30, 0);
       grounded ||= Boat.ground > 0;
     }
-    return {bridgeClear: Globe.clearLeg(x, z, x + 60, z),
+    return {departure, bridgeClear: Globe.clearLeg(x, z, x + 60, z),
       // A former cut across the island's shoal: the centreline is deep, the flank is not.
       shoalClear: Globe.clearLeg(x + 556.43, z - 187.3, x + 564.4, z - 201.17),
       grounded, phase: VoyageSurvival.phase, mark: mark.id, mode: Chart.pilotage().mode,
       range: sailQA.courseTo(mark).range, radius: mark.radius};
   });
   console.log(JSON.stringify(trip));
+  assert.match(trip.departure,/直距 .*约 .*分钟|直距 .*约 .*秒/);
   assert.ok(!trip.bridgeClear && !trip.shoalClear && !trip.grounded && trip.phase === 'aboard');
   assert.ok(trip.mark === 'pine-camp' && trip.mode === 'arrived' && trip.range <= trip.radius);
 }
@@ -480,6 +522,10 @@ async function main() {
     free.on('pageerror', e => errors.push(e.message));
     await pineAnchorage(free);
     await free.close();
+    const loaded = await browser.newPage();
+    loaded.on('pageerror', e => errors.push(e.message));
+    await headwindCastOff(loaded);
+    await loaded.close();
     const header = await lightAirHeader(page);
     console.log(JSON.stringify(header));
     assert.ok(header.steering && header.first === 'starboard' && header.tack === 'port' &&
@@ -541,7 +587,7 @@ async function main() {
     assert.deepEqual(planning, {abeam: 1, turned: 2, nearPlan: 2, laid: 'direct', headed: {mode: 'tack', tack: 'port'}},
       'the pilot keeps the tack it laid and re-lays the harbour fairway for the present wind: ' + JSON.stringify(planning));
     assert.deepEqual(errors, []);
-    console.log('Every hull recovers from head to wind and works to windward, tacking or wearing, by hand and under the passage pilot, the largest ship through the Star Tide channel; each ploughs to a stop on its shoal and works off');
+    console.log('Every hull recovers from head to wind and works to windward, tacking or wearing, by hand and under the passage pilot, the largest ship through the basalt channel; each ploughs to a stop on its shoal and works off');
   } finally { await browser.close(); }
 }
 

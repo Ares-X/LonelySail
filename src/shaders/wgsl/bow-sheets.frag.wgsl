@@ -16,26 +16,40 @@ fn brokenFilm(p: vec2<f32>) -> f32 {
 @fragment
 fn main(@location(0) uv: vec2<f32>, @location(1) state: vec3<f32>) -> @location(0) vec4<f32> {
     if (state.x < 0f) {
-        let flow = vec2(state.y*1.51f + 2.8f*uv.y,uv.y*6f+.97f*sin(2f*state.y));
-        let ridge = brokenFilm(flow);
-        let torn = brokenFilm(4.1f*flow+vec2(ridge));
-        let body = .61f*ridge+.39f*torn;
-        let lace = smoothstep(.43f,.8f,body+.2f*uv.y);
-        let foam = mix(scene.uWater,scene.uCol,.074f+.39f*lace);
-        let alpha = state.z*smoothstep(0f,.26f,uv.y)*smoothstep(.07f,.41f,body+.31f-.69f*uv.y)*(.22f+.31f*lace);
-        return vec4(foam*alpha,alpha);
+        let h = -state.x-1f;
+        let head = state.y;
+        let wet = state.z;
+        let fold = brokenFilm(uv*vec2(5.7f,3.1f));
+        let froth = brokenFilm(uv*vec2(42f,26f)+vec2(2.7f*fold));
+        let spray = brokenFilm(uv*111f+vec2(froth));
+        let front = h-.37f*fold-.16f*froth;
+        let lace = smoothstep(.47f,.73f,.51f*froth+.49f*spray);
+        let lip = smoothstep(.07f,.39f,front)*head;
+        let foam = lace*(.18f+.62f*lip+.19f*wet);
+        let depth = mix(head,wet,smoothstep(.14f,.58f,h));
+        let transmission = scene.uWater*vec3(.56f,1.23f,1.06f)+scene.uCol*vec3(.015f,.084f,.062f);
+        let light = mix(transmission,scene.uCol,foam);
+        let edge = 1f-smoothstep(.38f,.62f,front);
+        let alpha = depth*edge*smoothstep(0f,.15f,h)*(.15f+.19f*fold+.24f*foam);
+        return vec4(light*alpha,alpha);
     }
     let age = state.x;
     let seed = state.y;
-    let fold = sin(17f*uv.x+seed+1.6f*sin(8f*uv.x-seed));
-    let streak = sin(56f*uv.x+4f*fold+uv.y*2f-age*3f);
-    let edge = .76f+.12f*fold+.085f*streak-.42f*age*age;
-    let thickness = smoothstep(-.055f,.24f,edge-uv.y);
-    let torn = smoothstep(.09f,.44f,thickness+.26f*streak-.22f*age);
+    // Pressure thins the free edge before the middle of the sheet lets go.
+    // Advect a two-dimensional tear with the sheet, leaving the existing
+    // ballistic spray and mist to carry the impact beyond half a second.
+    let p = vec2(uv.x*5f+seed,uv.y*3.7f-age*1.26f);
+    let fold = brokenFilm(p);
+    let grain = brokenFilm(p*3.48f+vec2(fold*1.56f,seed));
+    let mass = .64f*fold+.36f*grain;
+    let rim = .62f+.34f*fold-.21f*age;
+    let wear = smoothstep(.08f,.95f,age)*.62f+uv.y*.41f;
+    let film = smoothstep(.02f,.205f,mass+.18f-wear);
+    let thickness = smoothstep(-.042f,.23f,rim-uv.y);
     let ends = smoothstep(0f,.14f,min(uv.x,1f-uv.x));
-    let veil = ends*smoothstep(0f,.095f,age)*(1f-smoothstep(.4f,.88f,age))*state.z;
-    let white = (1f-thickness)*torn*smoothstep(.19f,.74f,state.z);
-    let light = mix(scene.uWater,scene.uCol,.12f+.17f*uv.y+.7f*white);
-    let opacity = veil*(.51f*thickness*torn+.46f*white);
+    let veil = ends*smoothstep(0f,.10f,age)*(1f-smoothstep(.58f,1f,age))*state.z;
+    let foam = (1f-thickness*film)*smoothstep(.28f,.73f,grain)*smoothstep(.12f,.65f,state.z);
+    let light = mix(scene.uWater,scene.uCol,.07f+.16f*mass+.71f*foam);
+    let opacity = veil*film*smoothstep(-.048f,.06f,rim-uv.y)*(.2f+.26f*thickness+.22f*foam);
     return vec4(light*opacity,opacity);
 }

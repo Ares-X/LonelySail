@@ -404,12 +404,17 @@ const FishingSound = {
       Snd.tone(t,sharp?.033:.057,(sharp?1010:540)*pitch,290*pitch,.035*knock,gear,'triangle',sharp?.0015:.009);
       const body=Snd.tone(t+.003,sharp?.050:.075,283*pitch,158*pitch,.034*knock,gear,'sine',.004);
       body.onended=()=>gear.disconnect();
+    } else if (event==='spit') {
+      // The guides ring upward as the tip unloads, above the low note of a take.
+      Snd.burst(Snd.pink,t,.065,970*pitch,.85,.10*level,'bandpass',gear,.002,410);
+      const slack=Snd.tone(t,.17,255*pitch,690*pitch,.074*level,gear,'triangle',.004);
+      slack.onended=()=>gear.disconnect();
     } else if (event==='bite' || event==='lost') {
       const take=event==='bite', draw=Fishing.take?.kind==='run' || Fishing.take?.kind==='glide';
       const pull=smooth(.12,2.2,Fishing.catchFish?.length || 0);
       Snd.burst(Snd.pink,t,take?.034+.043*pull:.085,(take?1780-350*pull:970)*pitch,.85,
         (take?.15+.09*pull:.11)*level,'bandpass',gear,draw?.009:.002,take?830:410);
-      if (take && Fishing.method!=='float') {
+      if (take) {
         // The guides load abruptly on a committed bite. A larger jaw produces a
         // lower rebound in the blank; the long draw of a runner builds more slowly.
         const root=(410-119*pull)*pitch, attack=draw?.015:.003;

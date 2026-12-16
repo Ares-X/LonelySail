@@ -1,6 +1,7 @@
-import { CampLife, CampCooking, VoyageLog } from './aboard.js';
+import { advanceNight, restByFire } from '../camping/night.js';
+import { CampLife, CampCooking, VoyageLog, HelmAssist } from './aboard.js';
 import { Activity } from './activity.js';
-import { Boat } from '../vessels/boat-state.js';
+import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
@@ -47,7 +48,7 @@ const Anchorage = {
     Storm.pending=null; Storm.strike=null; Storm.flash=0; Storm.light[3]=0;
     showerCapture.ready=false; skyCapture.time=-Infinity;
   },
-  point:null, motion:null,
+  point:null, motion:null, adviceUntil:0,
   get bow() { return .38*Boat.ship.length; },
   init() {
     byId('anchor-drop').onclick=()=>this.drop();
@@ -62,6 +63,10 @@ const Anchorage = {
     byId('anchor-drop').hidden=!underway || !!this.point || Activity.temple;
     byId('anchor-watch').hidden=!this.point;
     CampShore.syncLanding();
+    const card=byId('anchor-retry');
+    const reason=!this.point && S.simT<this.adviceUntil && byId('shore-approach').hidden && this.dropSurvey();
+    card.hidden=!reason;
+    if (reason) setReadout(card,typeof reason==='string' ? reason : '现在可以抛锚');
     if (!this.point) return;
     setReadout(byId('anchor-holding'),`锚泊中 · ${this.point.depth.toFixed(1)} 米 · ${fishingBedNames[this.point.kind]}`);
   },
@@ -144,7 +149,8 @@ const Anchorage = {
       return '先结束正在进行的试航或外海任务';
     }
     if (Boat.area>.08) return '先收帆，等船慢下来再抛锚';
-    if (Math.hypot(Boat.u,Boat.v)>.72) return '帆已收好，等船慢下来再抛锚';
+    const speed=Math.hypot(Boat.u,Boat.v);
+    if (speed>.72) return `船速还有 ${speed.toFixed(1)} 米/秒，等船慢下来再抛锚`;
     const fx=Math.sin(Boat.heading), fz=Math.cos(Boat.heading);
     const point={x:Globe.xNear(Weather.absX()+fx*this.bow,DEPARTURE.x),z:Weather.absZ()+fz*this.bow};
     const survey=this.survey(point,Boat.ship,Freight.cargoKg,voyagePosition());
@@ -154,7 +160,8 @@ const Anchorage = {
   drop() {
     const survey=this.dropSurvey();
     if (!survey) return;
-    if (typeof survey==='string') { toast(survey); return; }
+    if (typeof survey==='string') { this.adviceUntil=S.simT+20; toast(survey); return; }
+    this.adviceUntil=0;
     PassagePilot.stop(); PassagePilot.departureHeading=null;
     resetInput();
     VoyageLog.update(true);
@@ -175,11 +182,14 @@ const Anchorage = {
     if (!quiet) {
       resetInput();
       this.play(true);
-      toast('已起锚，可以升帆');
+      const assisted=Boat.autoTrim && Boat.awa<noGoAngle(Boat.ship) && ['standard','casual'].includes(HelmAssist.preset());
+      this.motion.boxing=assisted;
+      toast(assisted ? '船头正顶风。想往左转就按住左舵，往右转就按住右舵，船员会帮你升帆。' : '已起锚，可以升帆');
     }
     this.sync();
     this.save();
   },
+  advanceNight,
   async rest() {
     const point=this.point;
     if (!point || !VoyageSurvival.canAct || modalPaused(PassagePilot.target)) return;
@@ -195,6 +205,11 @@ const Anchorage = {
     VoyageLog.update(true);
     const dawn=6.1;
     const hours=(dawn-Weather.hour+24)%24;
+    const finish=()=>this.wake(dawn,hours);
+    if (ashore) restByFire(hours,finish);
+    else finish();
+  },
+  wake(dawn,hours) {
     S.wt+=60*hours;
     Weather.hour=dawn; Weather.hourTgt=null; Weather.lastSolarX=Weather.absX();
     Weather.sampleNatural(); Weather.advancePreview(0);

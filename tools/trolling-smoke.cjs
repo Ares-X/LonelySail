@@ -78,7 +78,10 @@ async function land(page,method) {
     const s=await advance(4);
     if (troll && s.phase==='retrieve') {
       assert.ok(s.helm && s.range<20);
-      if (s.speed>0 && s.depth>.02) drawn=true;
+      if (!drawn && s.speed>0 && s.depth>.02) {
+        assert.match(await page.locator('#fish-rig').textContent(),/船首 \d{3}° · .*\d+\.\d 节 · 帆 \d+%/);
+        drawn=true;
+      }
     } else if (s.phase==='bite') {
       assert.ok(!s.helm && !bit);
       bit=t;

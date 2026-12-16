@@ -111,8 +111,13 @@ async function main() {
     const strongCondition=await reef(other);
     assert.ok(strongCondition>plainCondition,'Stronger planks must take less damage at the same speed');
     await harbour(other);
-    const repair=await other.evaluate(()=>sailQA.Shipyard.repairPrice(sailQA.Shipyard.fit(sailQA.Boat.ship.id).condition));
+    const prices=await other.evaluate(()=>sailQA.FLEET.map(ship=>[ship.grade,sailQA.Shipyard.repairPrice(40,ship)]));
+    for(const [grade,price] of prices) assert.equal(price,[0,14,25,37,54][grade],'Ship grade '+grade);
+    const repair=Math.ceil((100-strongCondition)*.225);
+    assert.equal(await other.locator('[data-shipyard="repair"]').textContent(),'修理 · '+repair+' 银币');
     await buy(other,'repair',100-repair);
+    assert.equal(await other.evaluate(()=>sailQA.Ledger.state.finance.entries[0].amount),-repair);
+    assert.ok(await other.locator('[data-shipyard="repair"]').isDisabled());
     assert.equal(await other.evaluate(()=>sailQA.Shipyard.fit(sailQA.Boat.ship.id).condition),100);
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({baseTurn,newTurn,baseSpeed,newSpeed,plainCondition,strongCondition,coloured,repair}));

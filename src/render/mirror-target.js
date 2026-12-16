@@ -16,10 +16,10 @@ function beginMirror(blurLevels) {
   beginPass(MirrorView.fbo, {clear:[0,0,0,0], depth:1, label:'sceneReflection'});
 }
 
-function finishMirror() {
+function finishMirror(texture=MirrorView.tex) {
   endPass();
-  if (resolveMirror) resolveMirror(MirrorView.tex);
-  generateMips(MirrorView.tex, 'sceneReflection mips');
+  if (resolveMirror) resolveMirror(texture);
+  generateMips(texture, 'sceneReflection mips');
 }
 
 export { MirrorView, beginMirror, finishMirror };
