@@ -2,6 +2,7 @@
 // water while its torn edge carries away the normal impulse of the hull.
 struct gl_DefaultUniformBlock {
     uVP: mat4x4<f32>,
+    uDeckUp: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> scene: gl_DefaultUniformBlock;
 struct VertexOutput {
@@ -18,19 +19,23 @@ fn main(@builtin(vertex_index) index: u32, @location(0) origin: vec4<f32>,
     let cell = index / 6u;
     let uv = (vec2(f32(cell % 20u), f32(cell / 20u)) + corners[index % 6u])/vec2(20f,7f);
     let h = uv.y;
-    // The incoming edge remains attached to the rail. Its inward lip
-    // arches above the coaming and falls apart as it meets the boards.
+    // Two ends of a rail segment share head and retained water with the
+    // deck. Only the outside head can lift water above the coaming.
     if (origin.w == 0f) {
         let root = mix(origin.xyz,drift.xyz,vec3(uv.x));
-        let head = mix(drift.w,launch.w,uv.x);
-        let phase = timing.w - (1f-uv.x)*4.4f*sign(dot(cross(launch.xyz,timing.xyz),root-drift.xyz));
-        let ripple = sin(phase + 1.24f*sin(2.3f*phase-h*4f));
-        let surge = smoothstep(.02f,.68f,head)*(.92f+.08f*ripple);
-        let run = surge*h*(.83f+.06f*sin(phase*3f));
-        let lift = surge*(h*(.86f-1.19f*h)+.023f*ripple)-.045f;
-        let world = root + launch.xyz*(run-.13f) + timing.xyz*lift;
+        let head = smoothstep(.012f,.54f,mix(drift.w,launch.w,uv.x));
+        let pool = smoothstep(.018f,.54f,mix(timing.x,timing.y,uv.x));
+        let z = timing.w-(1f-uv.x)*timing.z;
+        let t = scene.uDeckUp.w;
+        let swell = sin(5.6f*z-3f*t+1.3f*sin(9f*z+t));
+        let run = h*(.15f+.13f*head+.44f*pool)*(.93f+.12f*swell);
+        let crown = head*(.091f+.029f*swell)*(1f-smoothstep(.1f,.46f,h));
+        let fall = smoothstep(.13f,.37f,h+.18f*(1f-head)+.052f*swell);
+        let lift = crown-.018f-fall*(.193f-.029f*pool);
+        let world = root + launch.xyz*(run-.042f*head) + scene.uDeckUp.xyz*lift;
         let clip = scene.uVP * vec4(world,1f);
-        return VertexOutput(vec4(clip.x,-clip.y,.5f*(clip.z+clip.w),clip.w),uv,vec3(-1f,phase,surge));
+        let flow = vec2(z,run+.23f*fall-t*.95f);
+        return VertexOutput(vec4(clip.x,-clip.y,.5f*(clip.z+clip.w),clip.w),flow,vec3(-1f-h,head,pool));
     }
     let t = max(0f,timing.x-.048f*uv.x);
     let seed = timing.z;
