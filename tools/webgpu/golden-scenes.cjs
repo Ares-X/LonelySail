@@ -44,7 +44,7 @@ const motionRows=[['dawn-transition-start',0],['dawn-transition-mid',150]].map((
 function cli(args) {
   const values = {}, allowed = new Set(['base','candidate','scenes','size']);
   for (const arg of args) {
-    if (['--plan','--self-test','--report-only'].includes(arg)) { values[arg.slice(2)] = true; continue; }
+    if (['--plan','--self-test','--report-only','--single-worktree'].includes(arg)) { values[arg.slice(2)] = true; continue; }
     const match = /^--([a-z-]+)=(.+)$/.exec(arg);
     if (!match || !allowed.has(match[1]) || values[match[1]] !== undefined) throw Error('Unknown or duplicate option: ' + arg);
     values[match[1]] = match[2];
@@ -294,17 +294,42 @@ function report(out,status) {
 async function main(args) {
   const config=cli(args);
   if (config.plan) { console.log(JSON.stringify(config.rows,null,2)); return; }
-  if (config['self-test']) { selfTest(); return; }
+  if (config['self-test']) {
+    selfTest();
+    execFileSync(process.execPath,['--test',path.join(__dirname,'golden-archive-revisions.test.cjs')],{stdio:'inherit'});
+    return;
+  }
   const base=resolveRef(config.base??'origin/release/next'), candidate=resolveRef(config.candidate??'HEAD');
   const output=path.join(root,'output/webgpu/golden-scenes');
   fs.mkdirSync(output,{recursive:true});
-  const out=fs.mkdtempSync(path.join(output,'run-')), temp=fs.mkdtempSync(path.join(os.tmpdir(),'lonelysail-golden-'));
+  const out=fs.mkdtempSync(path.join(output,'run-'));
+  const archive=config['single-worktree']?require('./golden-archive-revisions.cjs'):null;
+  const scratch=archive?.createArchiveScratch();
+  const temp=scratch?.path??fs.mkdtempSync(path.join(os.tmpdir(),'lonelysail-golden-'));
+  // The normal GPU lock's signal handler can exit before main's finally runs.
+  const ownership={cleanupSafe:true};
+  const cleanArchive=()=>{
+    try{
+      if(!archive.cleanArchiveScratch(scratch,ownership))
+        console.error('Golden Scenes: temporary build retained (group exit unconfirmed): '+temp);
+    }catch(error){
+      console.error('Golden Scenes: could not verify or clean temporary build: '+error.message);
+      process.exitCode=1;
+    }
+  };
+  if(archive) process.once('exit',cleanArchive);
   const status={base,candidate,rows:config.rows.map(row=>({...row}))}, checkouts=[];
   const endpoints=new Map(), recordsMotion=motionRows.every(({id})=>status.rows.some(row=>row.id===id));
   report(out,status);
   let lock,browser;
   try {
-    const a=buildRevision(temp,base,checkouts), b=base===candidate?a:buildRevision(temp,candidate,checkouts);
+    let a,b;
+    if(archive){
+      const built=await archive.buildArchivedPair(root,scratch,base,candidate,ownership);
+      ({a,b}=built); status.builds=built.artifacts;
+    }else{
+      a=buildRevision(temp,base,checkouts); b=base===candidate?a:buildRevision(temp,candidate,checkouts);
+    }
     lock=require('../gpu-lock.cjs').acquireGpuLock('golden-scenes');
     browser=await require('../browser.cjs').launchBrowser({args:require('./run.cjs').webgpuArgs()});
     for (const row of status.rows) {
@@ -341,11 +366,13 @@ async function main(args) {
         if (dependenciesLink) fs.unlinkSync(dependenciesLink);
         runGit(['worktree','remove',dir]);
       }
-      fs.rmdirSync(temp);
+      if(archive) { try{cleanArchive();}finally{process.off('exit',cleanArchive);} }
+      else fs.rmdirSync(temp);
     } finally { console.log('Golden Scenes: '+path.relative(root,path.join(out,'report.md'))); }
   }
 }
 function selfTest() {
+  assert.deepEqual(cli(['--single-worktree']).rows,cli([]).rows);
   assert(matrix.length>=12&&matrix.length<=18);
   assert.equal(new Set(matrix.map(row=>row.id)).size,matrix.length);
   assert(matrix.every(row=>scenarios[row.route.replace(/-night$/,'')]&&!row.id.includes('/')));

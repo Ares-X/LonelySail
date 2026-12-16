@@ -25,6 +25,17 @@ node tools/webgpu/golden-scenes.cjs --plan
 
 把各行的前/后/差异图和 `report.md`、`results.json` 作为同一个产物上传，再把 Markdown 表贴到 PR。图片相对链接须指向上传后的同目录位置。不要提交 PNG，也不维护任何历史参考图在 Git 中。为了更新基准，只换 `--base` 的 SHA 后重跑。若画面变化是预期，可用 `--report-only` 产出对照；它不允许同提交不稳定、设备错误或启动失败通过。
 
+### 固定工作树（可选）
+
+macOS / Linux 上只有一个可用工作树时，从**专用、干净、已检出候选 HEAD 的链接工作树**执行：
+
+```sh
+GOLDEN_NPM_CACHE=/absolute/path/to/approved-readonly-npm-cache \
+  node tools/webgpu/golden-scenes.cjs --single-worktree --base=origin/release/next --candidate=HEAD
+```
+
+此入口不切换分支、不注册新工作树；按两个 Git 提交顺次导出源码、核对 blob 和执行位，再用各自的锁生成诊断文件。两版的正式素材和本机平台所需 npm 包都须已在批准的本地缓存中，缺失或摘要错误直接失败，不联网补取。依赖仅复制到任务私有缓存，不修改共享缓存或依赖目录。取消会等待当前构建命令结束；不能确认相关进程退出时保留该任务临时目录并报失败。仍使用原来的场景、GPU 锁、复拍和零差门；结果另记两个实际构建的树与 HTML 摘要。默认命令不变。
+
 ## 提交画面 PR
 
 改动 `src/shaders/`、`src/render/` 或 `src/gpu/` 时，把[画面回归小节](../PULL_REQUEST_TEMPLATE/rendering.md)贴进 PR。模板进默认分支后，也可在 GitHub 的新建 PR 地址加 `template=rendering.md`。仅跑部分场景、无 GPU 或运行中断时，注明实测范围并留空复选框；勾选表示跑完并核对，不代表零差异。非画面 PR 不用这一节，不新增 CI 门槛。
