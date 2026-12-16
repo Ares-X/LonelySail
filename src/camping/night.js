@@ -4,10 +4,8 @@ import { byId, calmInterface } from '../ui/dom.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
 import { Cam } from '../voyage/camera.js';
-import { Snd } from '../audio/soundscape.js';
+import { CampLife, CampShore, Snd } from '../voyage/aboard.js';
 import { skyCapture } from '../render/passes/atmosphere.js';
-import { CampLife } from './life.js';
-import { CampShore } from './shore.js';
 
 const voices=sideRandom(0x71da7603);
 let night=null;
