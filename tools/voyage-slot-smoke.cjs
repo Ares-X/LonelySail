@@ -156,9 +156,21 @@ async function main() {
         tx.objectStore('accounts').put(raw,'captain');
         tx.oncomplete=()=>resolve(raw); tx.onabort=()=>reject(tx.error);
       }),slot);
+      // Queue the ordinary cover click before the bad account is read. The manual build
+      // waits for render() to present its first frame and dispatch queued departures.
+      const early=slot==='story' && await page.addInitScript(()=>{
+        addEventListener('DOMContentLoaded',()=>document.getElementById('launch').click(),{once:true});
+      });
       await page.reload();
+      if (early) await early.dispose();
       await page.waitForFunction(()=>window.sailQA?.Ledger.damagedAccount);
       if (slot==='story') {
+        await page.waitForFunction(()=>sailQA.rendererReady);
+        assert.equal(await page.locator('html[data-boot=loading][data-departing]').count(),1);
+        await page.evaluate(()=>sailQA.render());
+        await page.keyboard.press('ArrowLeft');
+        assert.equal(await page.locator('html[data-boot=ready]:not([data-underway],[data-departing])').count(),1);
+        assert.ok(await page.locator('#new-game').isVisible());
         await page.locator('#new-game').click();
         assert.ok(await page.locator('#launch').isHidden());
         await page.keyboard.press('Escape');
