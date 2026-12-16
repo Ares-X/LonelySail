@@ -33,6 +33,7 @@ struct gl_DefaultUniformBlock {
     uLanternOn: f32,
     uWet: f32,
     uClothSeed: f32,
+    uSailSpray: vec4<f32>,
     uRigKind: f32,
     uPineDawn: f32,
     uPineClose: f32,
@@ -658,6 +659,32 @@ fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (material > 3.5f && material < 4.5f) { return 0.8f; }
     if (material > 6.5f) { return 0.5f; }
     return 0f;
+}
+
+// One pinned bead per wet strip. A larger bead starts moving earlier
+// and leaves a dark, narrowing track in the weave below the impact point.
+fn drainingCanvas(uv: vec2f, contact: vec2f) -> vec2f {
+    let power = contact.y;
+    let cloth = uv * select(unnamed.uSailSize, unnamed.uCanvasMetres, unnamed.uCanvasMetres.x > 0f);
+    let cell = cloth.x * 19f;
+    var seed = vec2f(floor(cell), unnamed.uClothSeed + power);
+    let size = stoneHash(&seed);
+    seed.x += 73f;
+    let fall = stoneHash(&seed);
+    let top = (.13f + 1.48f * sqrt(power)) * fall;
+    let dx = (fract(cell) - .23f - .54f * fall) / 19f + .0025f * sin(37f * cloth.y + size * 21f);
+    let dt = max(0f, contact.x - .38f * (1f - size));
+    let head = top - dt * dt * (.14f + .48f * size);
+    let width = .002f + .006f * size;
+    let aa = max(.001f, .5f * fwidth(cloth.x));
+    let track = smoothstep(head - .01f, head + .01f, cloth.y) * (1f - smoothstep(top,top + .012f,cloth.y))
+        * (1f - smoothstep(width * .35f, width + aa, abs(dx)));
+    let d = length(vec2f(dx, .6f * (cloth.y - head)));
+    let bead = 1f - smoothstep(width * .45f, width + aa, d);
+    let wet = smoothstep(0f, .12f, contact.x) * (1f - smoothstep(1.1f, 1.75f, contact.x))
+        * smoothstep(.03f,.42f,power) * (1f - smoothstep(.009f,.022f,aa));
+    let tail = (1f - smoothstep(.02f, .38f, cloth.y - head)) * (.45f + .55f * size);
+    return vec2f(track * tail,bead) * wet;
 }
 
 fn shadeVessel() {
@@ -3004,6 +3031,14 @@ fn shadeVessel() {
     gloss_1 = mix(gloss_1, 90f, surfaceWet * select(0.5f, 0.11f, cloth));
     specK_1 = specK_1 + surfaceWet * select(0.25f, 0.017f, cloth);
     alb_1 = alb_1 * (1f - surfaceWet * select(0.25f, 0.34f, cloth));
+    if (cloth && unnamed.uSailSpray.y > 0f) {
+        var drops = drainingCanvas(vUV_1, unnamed.uSailSpray.xy);
+        if (unnamed.uSailSpray.w > 0f) {
+            drops = max(drops, drainingCanvas(vUV_1, unnamed.uSailSpray.zw));
+        }
+        alb_1 *= 1f - .42f * drops.x;
+        emit += (.085f * drops.x + .76f * drops.y) * unnamed.uAmbTop;
+    }
     L = unnamed.uSunDir;
     ndl_2 = max(dot(N_2, L), 0f);
     waterFilm = max(hullFilm, timberFilm);
