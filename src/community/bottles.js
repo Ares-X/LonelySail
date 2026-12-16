@@ -3,6 +3,7 @@ import { byId } from '../ui/dom.js';
 import { readLocal as readStorage, writeLocal as writeStorage } from '../storage/keys.js';
 import { bootRoot } from '../startup/cover-state.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
+import { communityV1 } from './world-v1.js';
 import { Weather } from '../world/weather.js';
 import { Chart } from '../navigation/chart.js';
 
@@ -27,7 +28,7 @@ const SeaBottles = {
       return {x:Globe.xNear(Math.round(Weather.absX()),DEPARTURE.x),z:Math.round(Weather.absZ())};
     };
     const canUseLocalWaters=()=>{
-      if (Globe.inCommunityV1(Weather.absZ())) return true;
+      if (communityV1.contains(Weather.absZ())) return true;
       status.textContent='此海域暂未开放投放和寻找漂流瓶。仍可查看或撤回自己的漂流瓶。';
       return false;
     };

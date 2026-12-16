@@ -6,7 +6,7 @@ import { storyRecord } from '../story/facts.js';
 import { archaeologyRoutes, fishRecord, homeBayOrnaments, surveyBytes, surveyRecord, voyageLogRecord } from './account-records.js';
 import { SaveVersionError } from './save-messages.js';
 
-const chartLayout=2;
+const chartLayout=3;
 const knownShip=id=>FLEET_SPECS.some(ship=>ship.id===id);
 
 function validateDiscoveries(discoveries) {

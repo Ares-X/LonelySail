@@ -10,13 +10,19 @@ const storyContent = require('./story-content.cjs');
 // The bundle is built from a copy of the sources in which the WGSL modules are minified and, for an entry that draws
 // only some of the shader programs (the website observer), limited to those: esbuild's synchronous API takes no plugins
 // to do that on the way in. The copy sits inside the repository so package imports resolve as usual.
-module.exports = function bundleGame(root, {diagnostics = false, entry, programs, rehearsal} = {}) {
+module.exports = function bundleGame(root, {diagnostics = false, entry, programs, observerScenes, rehearsal} = {}) {
   const license = fs.readFileSync(path.resolve(path.dirname(require.resolve('three')), '../LICENSE'), 'utf8');
   const inkLicense = fs.readFileSync(path.resolve(path.dirname(require.resolve('inkjs')), '../LICENSE.md'), 'utf8');
   fs.mkdirSync(path.join(root, 'output'), {recursive:true});
   const copy = fs.mkdtempSync(path.join(root, 'output', 'bundle-'));
   try {
     fs.cpSync(path.join(root, 'src'), path.join(copy, 'src'), {recursive:true});
+    // Like the shader set, the read-only website has only its authored scenes.
+    // The game and its diagnostics still compile the full original catalog.
+    if (observerScenes) {
+      const exports=Object.entries(observerScenes).map(([name,data])=>`export const ${name}=${JSON.stringify(data)};`);
+      fs.writeFileSync(path.join(copy,'src/world/vantage-scenes.js'),exports.join('\n')+'\n');
+    }
     stageShaders(path.join(root, 'src/shaders/wgsl'), path.join(copy, 'src/shaders/wgsl'), programs);
     const options = {
       absWorkingDir: copy,
