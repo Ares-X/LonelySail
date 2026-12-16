@@ -129,8 +129,8 @@ const places=[
   sea('squall-passage','风暴海峡',15500,8700,2800,7600,.57,-.32,2.89,'这里很少有平静的日子。西风将雨幕推过岬角；即使出了海峡，外洋的长涌仍会追上一程。',
     {hour:14.20,course:322,orbit:3,distance:14,pitch:.23,frameX:.19,speed:2.7},
     {risk:{level:3,stormSeed:11}},
-    {forage:['atlantic-herring','mackerel','scad'], hunters:['yellowfin'],
-      hint:'风墙间的鲱群和青花鲭随浪列队。晴隙中若有鲣鱼和黄鳍金枪鱼逼群，把活竹荚鱼抛在鱼群前方。'}),
+    {forage:['atlantic-herring','mackerel','scad'], hunters:['bluefin'],
+      hint:'风墙间的鲱群和青花鲭随浪列队，鲣鱼也来追食。清晨或白昼遇阴云或大风，可把活竹荚鱼抛向鱼群外缘，留意蓝鳍金枪鱼。'}),
   sea('verdant-atoll','浮翠环礁',-18600,-300,1150,4200,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
     {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1},
     {risk:{level:2,stormSeed:12},wetSeason:{weight:1,fade:[.30583333333333335,.5858333333333333]}},
@@ -139,7 +139,7 @@ const places=[
   sea('polar-drift','北冕外海',-3600,15600,2150,7400,.50,.14,.72,'浮冰在长夜里缓缓漂移。沿水道向西北是双脊冰川，晴朗的夜晚，极光会照亮浪间的冰影。',
     {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1},
     {risk:{level:3,stormSeed:13}},
-    {forage:['capelin','mackerel','sardine'], hunters:['pacific-halibut'],
+    {forage:['capelin','mackerel'], hunters:['pacific-halibut'],
       hint:'冰带外侧可见毛鳞鱼与青花鲭。冰下深槽藏大比目鱼，活竹荚鱼或停沉的铁板能引它离底。'}),
 
   // The headland is across the bay; its berth and Moon Gate keep their offsets.
