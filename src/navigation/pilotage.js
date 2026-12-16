@@ -426,6 +426,22 @@ const HelmAssist = {
   apply(dt) {
     const anchor=Anchorage.motion;
     input.boxOff=false;
+    // At a berth the crew can push the bow clear as the first sail goes up.
+    // Keep a hand-set course, a tow and a grounded hull under manual control.
+    if (input.sail>0 && Boat.area<=.08 && Boat.u<.5 && Boat.awa<1.15 &&
+        Boat.autoTrim && !input.steer && !input.sheet && !input.spill && !Boat.ground &&
+        !PassagePilot.target && !Anchorage.point && !HomeBay.held && !OffshoreMail.live &&
+        ['standard','casual'].includes(this.preset()) && harbourAt()) {
+      const x=Weather.absX(), z=Weather.absZ(), wind=Math.atan2(Boat.tw[0],Boat.tw[1]);
+      const reach=departureReach(wind,Boat.ship.squareRig);
+      const courses=[reach,2*wind-reach].sort((a,b)=>Math.abs(angWrap(a-Boat.heading))-Math.abs(angWrap(b-Boat.heading)));
+      const heading=courses.find(h=>Globe.clearLeg(x,z,x+100*Math.sin(h),z+100*Math.cos(h)));
+      if (heading!==undefined) {
+        Boat.castOff(bearingDeg(-heading));
+        PassagePilot.departureHeading=heading;
+        toast('船员已撑离栈桥，转舵即可接管');
+      }
+    }
     if (anchor?.boxing) {
       if (!Boat.autoTrim || input.sheet || input.spill || input.sail<0 || PassagePilot.target ||
           Boat.ground || Boat.u>.5 || Boat.awa>1.15 || S.simT-anchor.started>24) anchor.boxing=false;
