@@ -1,4 +1,5 @@
 import { ground, lighthouseFoot, nearestLane, shores } from './port-shores.js';
+import { ancientLighthouses } from './layout.js';
 import { Boat } from '../vessels/boat-state.js';
 import {
   DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
@@ -706,6 +707,12 @@ const Islands = {
   const headland = Islands.landmarks[0];
   const [lx,lz] = lighthouseFoot;
   headland.light = { lx, lz, h: islHeightJ(headland, lx, lz) - 0.35, ph: -2.25 };
+  // Extra towers share their existing terrain's render, depth and island lifetime.
+  for(const tower of ancientLighthouses.slice(1)){
+    const shore=Islands.worldLand.find(I=>I.id===tower.owner);
+    const lx=Globe.dx(tower.x-shore.x),lz=tower.z-shore.z;
+    shore.light={lx,lz,h:islHeightJ(shore,lx,lz)-.35,ph:0,tower};
+  }
 }
 // The shoal is solid land. The apparition is offshore, too large to read
 // at close quarters; a bank can pass while the chart mark stays put.

@@ -22,6 +22,39 @@ const genericFishingGrounds={
     hint:'浮沫下面有青花鲭和长鳍金枪鱼。把活竹荚鱼抛在挤紧的小鱼群外，留意蓝鳍金枪鱼。'}
 };
 
+// The lamp is on surveyed land. Its chart mark is a sound approach, not the foot.
+const capeRotationSeconds=12;
+const flashWords={S:'短闪',L:'长闪'};
+function tower(sea,owner,name,[x,z],[waterX,waterZ],signal,period,state='lit') {
+  const light=Array.from(signal,flash=>flashWords[flash]).join('、')+'（'+period+' 秒一组）';
+  const description=(state==='ruin'?'废墟不发光。旧灯质：':state==='unlit'?'目前未点亮。灯质：':'灯质：')+light+'。航标在塔外水面。';
+  return {sea,owner,x,z,signal,period,state,chart:{id:sea+'-lighthouse',kind:'sounding',symbol:'lighthouse',
+    beacon:true,x:waterX,z:waterZ,R:8,radius:12,name,description}};
+}
+const ancientLighthouses=[
+  {sea:'cloud-mirror',owner:'charted-lighthouse',period:capeRotationSeconds,state:'legacy'},
+  tower('rose-swell','charted-red-coast-0','回帆海盆灯塔',[-270445,45621],[-270570,45921],'S',6),
+  tower('star-tide','charted-basalt-chain-0','星潮海灯塔',[-272027,64838],[-272011,64588],'SL',8),
+  tower('squall-passage','charted-basalt-chain-4','风暴海峡灯塔废墟',[-267708,67657],[-267828,67607],'LSS',11,'ruin'),
+  tower('lantern-gyre','charted-wind-chain-1','南回海盆灯塔',[-285476,53732],[-285476,53527],'LS',8),
+  tower('flying-fish','charted-wind-chain-0','长屿水道灯塔',[-286720,53940],[-286723,54130],'SSL',10),
+  tower('verdant-atoll','charted-verdant-grove-0','浮翠环礁灯塔',[-292608,62172],[-292557,62324],'SSSS',11),
+  tower('polar-drift','charted-north-ice-8','北冕冰缘灯塔',[-274504,87387],[-274470,87262],'SS',9,'unlit'),
+];
+
+// The dark interval resets the flash group. Fade each edge just enough to see the shutter.
+function towerFlash(tower,time) {
+  if(tower.state!=='lit') return 0;
+  let remaining=time%tower.period;
+  for(const flash of tower.signal) {
+    const duration=flash==='S'?.65:1.85;
+    if(remaining<duration) return Math.min(1,remaining/.1,(duration-remaining)/.1);
+    remaining-=duration+.60;
+    if(remaining<0) return 0;
+  }
+  return 0;
+}
+
 // With no anchorId, the offset is from the datum. Otherwise it is measured in
 // the same world axes from the named place, not from a ship or along its heading.
 const places=[
@@ -81,7 +114,7 @@ const places=[
       hint:'冰带外侧可见毛鳞鱼与青花鲭。冰下深槽藏大比目鱼，活竹荚鱼或停沉的铁板能引它离底。'}),
 
   // The headland is across the bay; its berth and Moon Gate keep their offsets.
-  landmark('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上，入夜可循闪光辨向。', -2180, 1260, 1, 70, 24, 16),
+  landmark('lighthouse', '鸬鹚灯岬', '红白灯塔立在层叠的岬角上。两束旋光每 '+capeRotationSeconds+' 秒转一周。', -2180, 1260, 1, 70, 24, 16),
   landmark('arch', '月门岩', '海风在浅色岩台上凿出一扇石门，近岸可透过拱洞望海。', 528, 372, 2, 63, 4.8, 31, undefined, 'charted-lighthouse'),
   landmark('needles', '三针礁', '同一片暗礁上，最高的玄武岩柱夹在一座断台与一道薄刃之间。', -570, 36, 3, 87, 70, 59, [2.734, 0.397, 3.814, 4.1]),
   landmark('pines', '风剪松岛', '岛上的松树常年朝背风处倾斜。低岸露出灰白沙滩，林间有一块适合生火的空地。', 480, -300, 0, 85, 30, 74),
@@ -119,4 +152,4 @@ const weatherRiskOverlays=[
   {id:'ink-channel',anchorId:'ink-sea',level:3,stormSeed:5}
 ];
 
-export {fogChartless,genericFishingGrounds,northernFog,placePoint,places,weatherRiskOverlays,worldDatum};
+export {ancientLighthouses,capeRotationSeconds,fogChartless,genericFishingGrounds,northernFog,placePoint,places,towerFlash,weatherRiskOverlays,worldDatum};

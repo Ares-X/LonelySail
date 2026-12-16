@@ -10,7 +10,7 @@ import { SeaTurtle } from '../wildlife/sea-turtle.js';
 import { Weather } from '../world/weather.js';
 import { lighthouseLensY } from '../world/landmarks.js';
 import { waterplanes } from '../vessels/hull-dynamics.js';
-import { lightMesh } from './scene-resources.js';
+import { lightMesh, ruinedLightMesh, unlitLightMesh } from './scene-resources.js';
 import { HarbourScene, visibleHarbourPort, worldPropCollectors } from './harbour-scene.js';
 import { coastMaterials, reflectionTex, shadowTex } from './static-targets.js';
 import { Storm } from '../world/trail-and-storm.js';
@@ -110,9 +110,9 @@ function collectHarbourObjects(eye,vp,frameTime,lights=[],mirrored=true) {
   for (const beacon of lights) {
     if (beacon.harbour || beacon.vessel) continue;
     const [x,y,z]=beacon.p;
-    beacon.flame=1+.048*Math.sin(S.t*6.3+beacon.ph)+.019*Math.sin(S.t*10.7+beacon.ph);
-    objects.push({key:beacon.key,name:'灯塔',mesh:lightMesh,model:M4.trs(beacon.p,0,0,0),
-      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*S.lanternOn*beacon.flame,secondLamp:unlitSecondLamp}});
+    const mesh=beacon.tower ? beacon.tower.state==='ruin' ? ruinedLightMesh : unlitLightMesh : lightMesh;
+    objects.push({key:beacon.key,name:'灯塔',mesh,model:M4.trs(beacon.p,0,0,0),
+      light:{colour:towerLight,lamp:[x,y+lighthouseLensY,z],intensity:1.05*beacon.power*beacon.flame,secondLamp:unlitSecondLamp}});
   }
   return objects;
 }

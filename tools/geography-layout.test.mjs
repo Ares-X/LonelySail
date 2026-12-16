@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {fogChartless,genericFishingGrounds,northernFog,placePoint,places,weatherRiskOverlays,worldDatum} from '../src/world/layout.js';
+import {ancientLighthouses,fogChartless,genericFishingGrounds,northernFog,placePoint,places,towerFlash,weatherRiskOverlays,worldDatum} from '../src/world/layout.js';
 import {fishingSpecies} from '../src/fishing/species.js';
 import {
   DEPARTURE,Globe,HARBOURS,SeaRegions,chartLeg,chartedLandmarks,homeBayBerth,homeBayShore,
@@ -43,6 +43,30 @@ test('published port, landmark and chart-mark coordinates do not move',()=>{
   assert.equal(Globe.latitude(54016+9600),.5);
 });
 
+
+test('the old beacon and seven tower approaches are chartable by distinct lamp groups',()=>{
+  assert.deepEqual(ancientLighthouses.map(tower=>tower.sea).sort(),SeaRegions.places.map(sea=>sea.id).sort());
+  const [cape,...towers]=ancientLighthouses;
+  assert.deepEqual([cape.owner,cape.period,cape.state],['charted-lighthouse',12,'legacy']);
+  assert.deepEqual(towers.filter(tower=>tower.state!=='lit').map(tower=>[tower.sea,tower.state]),
+    [['squall-passage','ruin'],['polar-drift','unlit']]);
+  assert.equal(new Set(towers.map(tower=>tower.signal)).size,towers.length);
+  const cadences=new Set();
+  for(const tower of towers){
+    const {chart}=tower, sea=SeaRegions.at(chart.x,chart.z);
+    assert.equal(sea.id,tower.sea,tower.sea);
+    assert.equal(fogChartless(chart.z),false,tower.sea);
+    assert.match(chart.description,new RegExp(tower.period+' 秒'));
+    assert.equal(chart.kind,'sounding');
+    assert.ok(chartLeg(tower.x,tower.z,chart.x,chart.z).range>100);
+    assert.equal(towerFlash(tower,.3),tower.state==='lit' ? 1 : 0,tower.sea);
+    assert.equal(towerFlash(tower,tower.period-.3),0,tower.sea);
+    const pulses=Array.from({length:tower.period*20},(_,i)=>towerFlash(tower,(i+.5)/20)>.5 ? '1' : '0').join('');
+    assert.equal((pulses.match(/1+/g) || []).length,tower.state==='lit' ? tower.signal.length : 0,tower.sea);
+    if(tower.state==='lit') cadences.add(pulses);
+  }
+  assert.equal(cadences.size,towers.filter(tower=>tower.state==='lit').length);
+});
 
 test('the southern datum stays fixed while the story routes open west, east and north',()=>{
   assert.deepEqual([Globe.zMin,Globe.zMax,Globe.zSpan],[34816,90016,55200]);
