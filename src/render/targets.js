@@ -211,6 +211,9 @@ new ResizeObserver(([entry]) => {
 }).observe(canvas);
 
 function releaseSceneTargets() {
+  RT.vesselTex?.mirrorSource?.texture.destroy();
+  RT.vesselTex?.texture.destroy();
+  RT.vesselTex=RT.vesselFBO=null;
   RT.deckTex?.mirrorSource?.texture.destroy();
   RT.deckTex?.texture.destroy();
   RT.deckTex=RT.deckFBO=null;
@@ -264,6 +267,10 @@ function allocateSceneTargets(w,h,profile) {
     half.depth=makeTexture({label:'半幅水面倒影深度',size:[halfW,halfH],format:DEPTH_FORMAT,target:true});
     half.fbo=mirrorTarget(half.tex,half.depth);
   }
+  // The short-range hull pass runs after the coast and can reuse its depth.
+  const hull=RT.mirrorHalf;
+  RT.vesselTex=mirrorColor('近船倒影',hull?.w ?? RT.mirrorW,hull?.h ?? RT.mirrorH);
+  RT.vesselFBO=mirrorTarget(RT.vesselTex,hull?.depth ?? RT.mirrorDepth);
   RT.sceneTex = makeTexture({label:'场景合成',size:[w,h],format:COLOR_FORMAT,target:true});
   // The composite reads depth as plain values, which a depth texture only gives unfiltered.
   RT.sceneDepth = makeTexture({label:'场景深度',size:[w,h],format:DEPTH_FORMAT,target:true,filter:{}});

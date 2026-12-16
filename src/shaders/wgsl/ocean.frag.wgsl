@@ -126,6 +126,7 @@ struct gl_DefaultUniformBlock {
     uCombAxes: vec4<f32>,
     uCombSea: vec2<f32>,
     uReflectionVP: mat4x4<f32>,
+    uRigPlane: vec4<f32>,
     uMirrorBlur: vec2<f32>,
     uTempleXZ: vec2<f32>,
     uTempleVis: f32,
@@ -155,6 +156,10 @@ override withTrench: bool = false;
 // bow wave, rain, gale streaks, caustics, far-sea life or offshore air.
 override richSea: bool = true;
 var<private> clearSun: f32;
+@group(1) @binding(30)
+var uVesselReflection_image: texture_2d<f32>;
+@group(1) @binding(31)
+var uVesselReflection_sampler: sampler;
 @group(1) @binding(28)
 var uFroth_image: texture_2d<f32>;
 @group(1) @binding(29)
@@ -1650,7 +1655,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var uv_16: vec2<f32>;
     var edge: vec2<f32>;
     var valid: f32;
-    var localFilteredCoastReflection: vec4<f32>;
+    var localVessel: vec4<f32>;
     var swellFace: f32;
     var shoreWindow: f32;
     var cover: f32;
@@ -3056,7 +3061,10 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let wallGapValue = wallGap;
     let uHullSize1uValue = unnamed.uHullSize.y;
     let nearBridgeValue2 = nearBridge;
-    if ((wallGapValue < (1.4f * uHullSize1uValue)) || nearBridgeValue2) {
+    // The horizon lookup never contains the player. Project finite hits in
+    // hull space into a separate mirror, where the rig itself masks the sail.
+    let rigRange = 5f * unnamed.uHullSize.z;
+    if (length(hullLocal.xz) < rigRange || wallGapValue < 1.4f * uHullSize1uValue || nearBridgeValue2) {
         let uBoatInvValue2 = unnamed.uBoatInv;
         let r1Value = R_1;
         ray_7 = (uBoatInvValue2 * vec4<f32>(r1Value.x, r1Value.y, r1Value.z, 0f)).xyz;
@@ -3103,17 +3111,26 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 hit_3 = min(hit_3, reach_8);
             }
         }
-        if (hit_3 < (2.6f * unnamed.uHullSize.y)) {
-            let uReflectionVPValue2 = unnamed.uReflectionVP;
-            let vWorld1Value2 = vWorld_1 + R_1 * hit_3;
-            clip = uReflectionVPValue2 * vec4<f32>(vWorld1Value2.x, vWorld1Value2.y, vWorld1Value2.z, 1f);
+        let plane = unnamed.uRigPlane;
+        let cosine = dot(plane.xy,ray_7.xz);
+        let reach = 1.15f * plane.w;
+        var fade = 1f - smoothstep(1.6f,2.6f,hit_3 / unnamed.uHullSize.y);
+        if (abs(cosine) > 0.025f && fade == 0f) {
+            let dist = -dot(plane.xy,hullLocal.xz-vec2<f32>(0f,plane.z)) / cosine;
+            let rig = hullLocal + ray_7 * dist;
+            if (dist > 0f && dist < reach && rig.y > 0f && rig.y < plane.w && length(rig.xz)<rigRange) {
+                hit_3 = dist;
+                fade = (1f-smoothstep(0.64f,1f,dist/reach))*(1f-smoothstep(0.68f,1f,length(hullLocal.xz)/rigRange));
+            }
+        }
+        if (fade > 0f) {
+            clip = unnamed.uReflectionVP * vec4<f32>(vWorld_1+R_1*hit_3,1f);
             uv_16 = vec2(0.5f) + clip.xy * 0.5f / vec2(max(0.001f, clip.w));
             edge = min(uv_16, vec2(1f) - uv_16);
             valid = smoothstep(0f, 0.045f, min(edge.x, edge.y)) * step(0.001f, clip.w);
-            localFilteredCoastReflection = textureSampleLevel(uSceneReflection_image, uSceneReflection_sampler, uv_16, max(0f, min(3.2f, coastLod)
-                - unnamed.uMirrorBlur.y));
-            reflectedScene = mix(reflectedScene, localFilteredCoastReflection, vec4(valid * localFilteredCoastReflection.w * (1f - smoothstep(1.6f, 2.6f, hit_3
-                / unnamed.uHullSize.y))));
+            localVessel = textureSampleLevel(uVesselReflection_image,uVesselReflection_sampler,uv_16,clamp(coastLod-1f,0f,2.2f));
+            let opacity = fade*valid;
+            reflectedScene = reflectedScene*(1f-opacity*localVessel.w)+localVessel*opacity;
         }
     }
     // In calm water the coast stays crisp on the upward-facing part of
