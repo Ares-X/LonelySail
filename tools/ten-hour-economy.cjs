@@ -33,10 +33,10 @@ function wishList(e,policy){
   return items;
 }
 
-async function simulate(e,key,seed) {
+async function simulate(e,key,seed,followUp=false) {
   const {AccountSchema,Ledger,Shipyard,FishMarket,Freight,ShoreSalvage,Provisions,Boat,Weather,S,Globe,
     HARBOURS,chartLeg,lerp,mulberry32,fishingSpecies,feedingWeight,fishingConditions,pickFeedingFish,
-    FLEET_SPECS,VoyageSurvival,PROVISIONS_ITEMS,harbourTrip,advanceHarbourTrip}=e;
+    FLEET_SPECS,VoyageSurvival,PROVISIONS_ITEMS,harbourTrip,advanceHarbourTrip,harbourAt}=e;
   const rng=Object.fromEntries(['policy','sail','fish','repair','salvage','cargo'].map((name,i)=>
     [name,mulberry32((seed^Math.imul(i+1,0x9e3779b9))>>>0)]));
   const n=(which,lo,hi)=>lerp(lo,hi,rng[which]());
@@ -51,7 +51,7 @@ async function simulate(e,key,seed) {
   Object.assign(ShoreSalvage,{busy:false,card:null,lift:null,floatingBox:null});
   Object.assign(Provisions,{repair:null,repairButton:{},mealButton:{},repairCard:{},repairCancel:{},repairText:{}});
   let t=0, port=home, site=home, onDock=true,nextMark=hour,catches=0,supplyCoins=0,repairCoins=0,assetCoins=0,
-    oneTime=0,holdSales=0;
+    oneTime=0,holdSales=0,limit=horizon,follow=null;
   const samples=[], events=[], freightRates={}, actionCount={}, sold={};
   const note=(group,id,before,more={})=>{
     const delta=book().coins-before;
@@ -71,10 +71,13 @@ async function simulate(e,key,seed) {
   function wait(seconds){
     assert.ok(seconds>0);
     const end=t+seconds;
-    while(nextMark<end && nextMark<=horizon){
-      samples.push(snap());nextMark+=hour;
+    while(nextMark<end && nextMark<=limit){
+      const value=snap();
+      if(nextMark<=horizon)samples.push(value);
+      if(follow && nextMark>=horizon)follow.hours.push({hour:nextMark/hour,actualPort:harbourAt()?.id??null,...value});
+      nextMark+=hour;
     }
-    t=end;weather();return t<=horizon;
+    t=end;weather();return t<=limit;
   }
   async function touchTrip(berth) {
     const {x,z}=site, old=harbourTrip(book());
@@ -226,6 +229,18 @@ async function simulate(e,key,seed) {
     }else if(fits(functional))chosen=functional;
     else if(fits(next))chosen=next;
     else if(!functional&&fits(dye))chosen=dye;
+    if(follow){
+      const actualPort=harbourAt()?.id??null,offers=[];
+      for(const w of want.filter(x=>x.kind==='fit')){
+        const can=await workshop(e,w.id,true);
+        assert.equal(can,Boolean(actualPort)&&state.coins>=w.price);
+        offers.push({id:w.id,price:w.price,can});
+      }
+      const enabled=offers.filter(w=>w.can);
+      const reason=!actualPort?'at-sea':!offers.length?'all-maxed':!enabled.length?'unaffordable':
+        chosen?'bought':enabled.some(w=>state.coins>=w.price+reserve)?'priority':'reserve';
+      follow.counter.push({at:round(t),actualPort,wallet:state.coins,preferred:functional?.id??null,offers,reason});
+    }
     if(chosen){
       const before=book().coins;
       if(chosen.kind==='ship'){
@@ -236,23 +251,63 @@ async function simulate(e,key,seed) {
       }else await workshop(e,chosen.id);
       assert.equal(book().coins,before-chosen.price);
       assetCoins-=note('purchase',chosen.key,before);
+      if(followUp&&chosen.key==='ship:black-pearl'&&t<=horizon){
+        assert.equal(follow,null);assert.equal(book().fleet.owned['black-pearl'],true);
+        assert.ok(harbourAt(),'Evernight must be purchased at a real workshop harbour');
+        follow={acquiredAt:round(t),acquiredFor:chosen.price,initialWallet:book().coins,
+          atPurchase:harbourAt().id,hours:[],counter:[]};
+        limit=horizon+2*hour;
+      }
     }
   }
-  while(t<horizon){
+  while(t<limit){
     const selection=policy.actions[Math.floor(rng.policy()*policy.actions.length)];
     const mode=selection==='earning' && Boat.ship.grade>=Freight.routes.offshore.grade && Freight.tradeQuota('offshore').left &&
       Shipyard.canLoad(Boat.ship,Freight.routes.offshore.kg,book())?'offshore':selection==='earning'?'glass':selection;
     actionCount[mode]=(actionCount[mode]||0)+1;
     const ok=mode==='fish'?await fishTrip():mode==='salvage'?await salvage():mode==='pause'?wait(n('policy',135,350)):
       await earnedFreight(mode);
-    if(!ok||t>horizon)break;
+    if(!ok||t>limit)break;
     if(mode!=='pause'){await upkeep();await invest();}
   }
   if(samples.length<hours)samples.push(snap());
+  if(follow && follow.hours.length<3 && nextMark===limit)
+    follow.hours.push({hour:nextMark/hour,actualPort:harbourAt()?.id??null,...snap()});
+  if(follow)assert.deepEqual(follow.hours.map(x=>x.hour),[10,11,12]);
   assert.equal(samples.length,hours);
   assert.ok(samples.every(row=>row.cash>=0));
   assert.equal(events.reduce((sum,tx)=>sum+tx.delta,state.coins),book().coins);
-  return {samples,events,freightRates,actionCount,catches,sold,holdSales};
+  return {samples,events,freightRates,actionCount,catches,sold,holdSales,...(followUp?{follow}:null)};
+}
+
+function reportFollowUp(rows) {
+  const countBy=entries=>entries.reduce((m,id)=>(m[id]=(m[id]??0)+1,m),{});
+  const dist=values=>values.length?distrib(values):null;
+  const cohort=rows.flatMap(({seed,follow,events})=>follow?[{seed,...follow,after:events.filter(tx=>tx.t>=follow.acquiredAt&&tx.group==='purchase'&&tx.id!=='ship:black-pearl')}]:[]);
+  const horizons=[10,11,12].map(h=>{
+    const at=cohort.map(r=>r.hours.find(x=>x.hour===h));
+    return {hour:h,wallet:dist(at.map(x=>x.cash)),atHarbour:at.filter(x=>x.actualPort).length,
+      outAtSeaWithEnoughWallet:at.filter(x=>!x.actualPort&&x.canFund).length,
+      affordAtHarbour:at.filter(x=>x.actualPort&&x.canFund).length,
+      atHarbourNotEnough:at.filter(x=>x.actualPort&&!x.canFund&&x.wanted.length).length,
+      noPlannedPurchasesLeft:at.filter(x=>!x.wanted.length).length};
+  });
+  const visits=cohort.flatMap(s=>s.counter.filter(c=>c.at>horizon&&c.at<=12*hour).map(c=>({seed:s.seed,...c})));
+  const elapsed=when=>{
+    const matched=cohort.flatMap(s=>{const found=when(s);return found?[{at:found.at??found.t,bought:s.acquiredAt}]:[];});
+    return {n:matched.length,minutesAfterHour10:dist(matched.map(c=>(c.at-horizon)/minute)),
+      minutesAfterPurchase:dist(matched.map(c=>(c.at-c.bought)/minute))};
+  };
+  const firstAfford=elapsed(s=>s.counter.find(c=>c.at>horizon&&c.offers.some(q=>q.can)));
+  const firstPaid=elapsed(s=>s.after.find(o=>o.t>horizon&&o.id.startsWith('fit:')));
+  return {started:rows.length,joinedByHour10:cohort.length,selectedSeeds:cohort.map(s=>s.seed),
+    baseAllTenHourWallet:dist(rows.map(r=>r.samples[9].cash)),
+    genuinePurchasePrice:countBy(cohort.map(x=>x.acquiredFor)),horizons,numberWithDockVisits:new Set(visits.filter(v=>v.actualPort).map(v=>v.seed)).size,
+    settledVisits:countBy(visits.map(c=>c.reason)),counterAllVisits:visits.length,
+    firstActualAtPortQuoteAfterHour10:firstAfford,firstActualRefitAfterHour10:firstPaid,
+    refits:countBy(cohort.flatMap(c=>c.after.filter(o=>o.t>horizon&&o.id.startsWith('fit:')).map(o=>o.id))),
+    remainingAt12:countBy(cohort.flatMap(c=>c.hours[2].wanted.map(w=>w.key+' @'+w.price))),
+    ...(process.argv.includes('--trace')?{cohort}:{})};
 }
 
 function summarise(rows) {
@@ -330,7 +385,22 @@ async function main(){
   const n=seedCount();assert.ok(Number.isSafeInteger(n)&&n>=1&&n<=1000);
   const only=process.argv.find(arg=>arg.startsWith('--policy='))?.slice(9);
   if(only)assert.ok(Object.hasOwn(policies,only),'unknown policy');
+  const extension=process.argv.find(arg=>arg.startsWith('--extend-evernight'));
+  if(extension){
+    assert.equal(extension,'--extend-evernight=2','pass --extend-evernight=2 for the two-hour cohort');
+    assert.ok(!only||only==='money','Evernight follow-up uses the stock money policy');
+  }
   const e=await sourceHost(), transactions=await checkTransactions(e), results={}, trace=[];
+  if(extension){
+    const rows=[];
+    for(let seed=1;seed<=n;seed++)rows.push({seed,...await simulate(e,'money',seed,true)});
+    console.log(JSON.stringify({seeds:{start:1,end:n},release:process.env.ECONOMY_BASE||null,transactions,
+      chart:'Same fixed ordinary two-port paths and original RNG; holdings came from normal in-model purchase.',
+      time:'Follow only owners by hour 10, with the same in-flight voyage and account through hour 12.',
+      policy:'Actual Shipyard quotes are separate from the policy’s one purchase per dock, ranked upgrades and repair-kit reserve. "priority" means another enabled offer would preserve the reserve; "reserve" means none would. No player telemetry.',
+      ...reportFollowUp(rows)},null,2));
+    return;
+  }
   for(const key of only?[only]:Object.keys(policies)){
     const rows=[];
     for(let seed=1;seed<=n;seed++){
