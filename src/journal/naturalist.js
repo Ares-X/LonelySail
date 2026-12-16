@@ -69,7 +69,7 @@ const Naturalist = {
     this.opener=byId('port-office').open ? byId('port-open') : document.activeElement;
     byId('port-office')?.close();
     if (TempleView.active) TempleView.toggle();
-    this.active=true; this.zoom=1; this.lastSighting=null; this.feedback='';
+    this.active=true; this.zoom=1; this.lastSighting=null; this.lastBearing=null; this.feedback='';
     closeDeckTools(); cancelSailingButtons();
     UI.hidden=false; byId('hud').classList.remove('hud-hidden'); byId('hud').classList.add('observing');
     byId('nature-camera').hidden=false; byId('nature-zoom').lastElementChild.textContent='1×';
@@ -97,6 +97,12 @@ const Naturalist = {
     let text=VoyageEncounters.cameraClue() || SeaTurtle.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
     if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
       text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
+    }
+    const seen=this.subject();
+    if (seen) this.lastBearing={title:seen.title,angle:seen.angle,at:S.t};
+    else if (this.lastBearing && S.t-this.lastBearing.at<15) {
+      const {title,angle}=this.lastBearing;
+      text=title+'最后出现在'+compassPoint(angle)+'方（'+Math.round(angle)%360+'°）。';
     }
     const note=this.feedback && S.t<this.feedbackUntil ? this.feedback : text;
     if (byId('nature-trace').textContent!==note) byId('nature-trace').textContent=note;
@@ -128,7 +134,7 @@ const Naturalist = {
         return;
       }
       const score=Math.hypot(x,y)-Math.min(size,90)/240;
-      const patch={omit,title,x,y,size,score,encounter};
+      const patch={omit,title,x,y,size,score,encounter,angle:bearingDeg(Math.atan2(Boat.x-p[0],p[2]-Boat.z))};
       if (omit===Birds) flock.push(patch);
       if (!best || score<best.score) best=patch;
     }
@@ -165,7 +171,7 @@ const Naturalist = {
       const light=DriftLantern.sighting(lantern);
       if (light) consider(lantern,DriftLantern.name,light,2.5,lantern.id);
     }
-    return best && {omit:best.omit,title:best.title,encounter:best.encounter,
+    return best && {angle:best.angle,omit:best.omit,title:best.title,encounter:best.encounter,
       patches:best.omit===Birds && !best.encounter ? flock : [best]};
   },
   async capture() {

@@ -87,12 +87,17 @@ async function shot(page,id){
     await page.goto(url+'?test&seed=154');
     await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
     await page.evaluate(()=>sailQA.render());
-    const saveFromBeforeArchaeology=await page.evaluate(async()=>{
+    // Current archives require the journal section (#916). Distinguish a new,
+    // empty journal from an incomplete backup.
+    assert.deepEqual(await page.evaluate(async()=>{
+      const snap=await sailQA.SaveArchive.snapshot();
+      return sailQA.SaveArchive.parse(JSON.stringify(snap)).account.archaeology.finds;
+    }),[]);
+    await assert.rejects(page.evaluate(async()=>{
       const snap=await sailQA.SaveArchive.snapshot();
       delete snap.account.archaeology;
-      return sailQA.SaveArchive.parse(JSON.stringify(snap)).account.archaeology.finds;
-    });
-    assert.deepEqual(saveFromBeforeArchaeology,[]);
+      sailQA.SaveArchive.parse(JSON.stringify(snap));
+    }),/账本分节格式无效：archaeology/);
     await assert.rejects(page.evaluate(()=>sailQA.Archaeology.find('bottle')),/够不着/);
     await page.locator('#launch').click();
     await page.keyboard.press('Digit1'); // Use the cockpit's fair-weather preview for a repeatable full passage.

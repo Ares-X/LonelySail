@@ -227,15 +227,19 @@ const Freight = {
   update(dt, slam, landing = false) {
     const c=this.current();
     if (!c || !underway) return;
+    const previous=c.condition;
     c.elapsed+=dt;
     if (specialtyCargo[c.kind]) wearSpecialty(c,dt,Boat,VoyageSurvival.flood);
     else if (c.kind!=='mail' && c.kind!=='survey') {
       const heel=Math.max(0,Math.abs(Boat.roll)-.24);
-      const previous=c.condition;
       const strain=dt*(heel*.025+(Boat.ground>0 ? .018 : 0));
       // Re-entry is a single impulse, calibrated to one 60 Hz impact. Bow wash is integrated over time.
       const strike=Math.max(0,slam-.6)*(landing ? .0003 : dt*.018);
       c.condition=Math.max(0,c.condition-(strain+strike)*Shipyard.impactFactor());
+      if (c.condition<previous) {
+        c.damageCause=Boat.ground>0 ? '船底擦到浅滩' : strike>strain ?
+          (landing ? '船底重重拍在浪上' : '船头撞上浪峰') : '船身侧倾，货物撞上舱壁';
+      }
       const impacts=slam>1.15 || heel>.13;
       if (impacts && !c.rattling && c.condition<previous && S.simT>=(c.nextClink || 0)) {
         c.clinkHint=landing?'船底拍进浪里，玻璃箱跟着一震':slam>1.15?'箱里叮地一碰，船头正在拍浪':'玻璃碰着箱边了，试着收一点帆';
@@ -245,6 +249,10 @@ const Freight = {
         }
       }
       c.rattling=impacts;
+    }
+    if (c.damageCause && Math.round(c.condition*100)<Math.round(previous*100) && S.simT>=(c.nextNotice || 0)) {
+      c.nextNotice=S.simT+20;
+      toast(c.damageCause+'，货物完好度降至 '+Math.round(c.condition*100)+'%');
     }
     c.x=Weather.absX(); c.z=Weather.absZ();
     this.sinceSave+=dt;
@@ -301,8 +309,9 @@ const Freight = {
         (trade.profit>=0?'赚 ':'亏 ')+Math.abs(trade.profit)+' 银币':
         firstLight?'交货收入 '+receipt.gross+' 银币（含首次亮灯礼金 '+this.firstLightBonus+'）':'交货收入 '+receipt.gross+' 银币';
       const damage=goods && goods.pay-receipt.gross;
+      const lossNote=!goods && live.damageCause && live.condition<1 ? live.damageCause+' · ' : '';
       const payment=damage>0 ? '原运费 '+goods.pay+' 银币 · '+(live.damageCause || '遭遇破浪，货物受损')+
-        '，货损少付 '+damage+' 银币 · '+amount : amount;
+        '，货损少付 '+damage+' 银币 · '+amount : lossNote+amount;
       let words;
       if (goods) words='收货人核对卸货清单，将'+goods.name+'搬上岸。';
       else if (firstLight) words='阿岚点起引航灯。「朝栈桥看，我试两下灯。」';
