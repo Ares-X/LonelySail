@@ -22,6 +22,10 @@ module.exports = function bundleGame(root, {diagnostics = false, entry, programs
     if (observerScenes) {
       const exports=Object.entries(observerScenes).map(([name,data])=>`export const ${name}=${JSON.stringify(data)};`);
       fs.writeFileSync(path.join(copy,'src/world/vantage-scenes.js'),exports.join('\n')+'\n');
+      // The shared scene-resource fallback still imports FLEET. Point only its
+      // observer copy at the same dedicated fleet as the read-only startup.
+      fs.writeFileSync(path.join(copy,'src/vessels/junk-and-catamaran.js'),
+        "export { observerFleet as FLEET } from './observer-fleet.js';\n");
     }
     stageShaders(path.join(root, 'src/shaders/wgsl'), path.join(copy, 'src/shaders/wgsl'), programs);
     const options = {

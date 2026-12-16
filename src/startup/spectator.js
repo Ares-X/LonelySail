@@ -7,7 +7,7 @@ import { coastMaterials, initializeStaticTargets } from '../render/static-target
 import { RenderResolution, resize } from '../render/targets.js';
 import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Boat } from '../vessels/boat-state.js';
-import { FLEET } from '../vessels/junk-and-catamaran.js';
+import { observerFleet, observerShip } from '../vessels/observer-fleet.js';
 import { createObserverScene } from '../voyage/observer-scene.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
@@ -60,8 +60,8 @@ export function startSpectator(passages) {
   async function prepare() {
     preparing=true;
     try {
-      initializeWaterplanes(FLEET);
-      Boat.ship=FLEET.find(ship=>ship.id==='black-pearl');
+      initializeWaterplanes(observerFleet);
+      Boat.ship=observerShip;
       initializeSceneResources();
       initializeStaticTargets();
       await coastMaterials.prepared;
