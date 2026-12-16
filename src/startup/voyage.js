@@ -26,6 +26,7 @@ import { Cam } from '../voyage/camera.js';
 import { Cabin } from '../voyage/cabin.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { Chart } from '../navigation/chart.js';
+import { harbourAt } from '../harbour/port.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { departureReach, HelmAssist, PassagePilot } from '../navigation/pilotage.js';
 import { installHelmInput, resetInput } from '../input/helm.js';
@@ -133,6 +134,15 @@ function startVoyage() {
     this.disabled=true;
     try {
       if (PassagePilot.target) PassagePilot.stop();
+      if (cargo.warp && harbourAt()!==cargo.warp.port) {
+        if (cargo.warp.pulling) cargo.warp=null;
+        else {
+          PassagePilot.departureHeading=null;
+          cargo.warp.pulling=true;
+          cargo.warp.until=S.simT+100;
+        }
+        return;
+      }
       await Freight.deliver(cargo.id,true);
     } catch (error) { toast(error.message); }
     finally { this.disabled=false; }
