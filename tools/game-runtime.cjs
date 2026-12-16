@@ -51,7 +51,12 @@ const observerPrograms = ['woodland', 'woodland-shadow', 'three-cargo-depth', 'p
 
 function bundleObserver() {
   const shots = Object.fromEntries(passages.map(({id,shot}) => [id,shot]));
-  return bundleGame(path.dirname(source), {programs:observerPrograms, entry:{
+  const {capeCourse,glassLagoon,sceneCatalog}=require('../src/world/vantage-scenes.js');
+  const activeRoutes=new Set(Object.values(shots).map(shot=>shot.route));
+  const visibleScenes=sceneCatalog.filter(scene=>activeRoutes.has(scene.id));
+  if (visibleScenes.length!==activeRoutes.size) throw Error('An observer passage names an unknown scene');
+  const observerScenes={capeCourse,glassLagoon,sceneCatalog:visibleScenes};
+  return bundleGame(path.dirname(source), {programs:observerPrograms, observerScenes, entry:{
     sourcefile:'observer-entry.js',
     contents:"import {startSpectator} from './src/startup/spectator.js';\nstartSpectator("+JSON.stringify(shots)+");"
   }});
