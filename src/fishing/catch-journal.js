@@ -212,7 +212,9 @@ const FishGuide = {
       if (Activity.fishing==='ready') toggleFishing();
       UI.locateOnChart(place);
     };
-    this.readTarget();
+    // Old targets get their starting weight from the first published ledger.
+    if (Ledger.loaded) this.readTarget();
+    else addEventListener('ledgerchange',()=>this.readTarget(),{once:true});
     addEventListener('ledgerchange',()=>{
       if (Activity.fishing!=='off' || byId('fish-book').open) Fishing.readLog();
       if (byId('fish-book').open && !byId('fish-folio').hidden) this.fill();
