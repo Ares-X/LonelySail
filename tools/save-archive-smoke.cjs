@@ -155,22 +155,41 @@ async function restoredTabs(context,page) {
   assert.deepEqual(after.slice(1),[after[2],after[2],604,1,null]);
 }
 
-async function repairDamagedAccount(browser) {
+async function repairDamagedAccount(browser,{previous=false}={}) {
   const context=await browser.newContext(), page=await voyage(context);
   const backup=await page.evaluate(async()=>{
     await sailQA.Ledger.change(d=>{d.coins=513;});
-    const archive=await sailQA.SaveArchive.snapshot();
+    return sailQA.SaveArchive.snapshot();
+  });
+  if (previous) {
+    await page.reload();
+    await page.waitForFunction(()=>window.sailQA?.rendererReady && sailQA.Ledger.loaded);
+    await page.locator('#new-game').click();
+    await confirmArchiveImport(page);
+    await page.evaluate(()=>sailQA.render()); // Finish the fresh departure before corrupting its save.
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),120);
+  }
+  await page.evaluate(async()=>{
     await new Promise((resolve,reject)=>{
       const tx=sailQA.Ledger.db.transaction('accounts','readwrite'), store=tx.objectStore('accounts');
       store.put({coins:-1,original:'preserve'},'captain');
       store.put('original photograph with unknown owner','photo:orphan');
       tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
     });
-    return archive;
   });
   await page.reload(); await page.waitForFunction(()=>window.sailQA?.Ledger.damagedAccount);
-  await assert.rejects(page.evaluate(b=>sailQA.SaveArchive.apply({version:2,format:b.format,account:{coins:45}},false),backup),/旧存档|older saves|古いセーブ/);
-  await page.locator('#save-import-file').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  if (previous) {
+    await page.waitForFunction(()=>window.sailQA?.rendererReady);
+    await page.evaluate(()=>sailQA.render());
+    await page.locator('#deck-tools-toggle').click();
+    await page.locator('#help-open').click();
+    await page.locator('#help-tabs [data-manual="save"]').click();
+    await page.locator('#save-previous').click();
+    await page.locator('#decision-title',{hasText:'找回旧存档'}).waitFor();
+  } else {
+    await assert.rejects(page.evaluate(b=>sailQA.SaveArchive.apply({version:2,format:b.format,account:{coins:45}},false),backup),/旧存档|older saves|古いセーブ/);
+    await page.locator('#save-import-file').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+  }
   await confirmArchiveImport(page);
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),513);
   assert.match(await page.locator('#save-status').textContent(),/存档已恢复/);
@@ -223,7 +242,8 @@ async function lostConnection(browser) {
     await unavailableDatabase(browser);
     const context=await browser.newContext({viewport:{width:800,height:600}}), page=await voyage(context);
     await failedWrites(page); await restoredTabs(context,page);
-    await context.close(); await repairDamagedAccount(browser); await lostConnection(browser);
+    await context.close(); await repairDamagedAccount(browser);
+    await repairDamagedAccount(browser,{previous:true}); await lostConnection(browser);
     console.log('Verified database denial, damaged account repair, rollback after storage failures, fish receipts, active voyages across restored tabs and a ledger the browser closed.');
   } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});
