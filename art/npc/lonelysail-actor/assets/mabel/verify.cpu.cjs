@@ -28,6 +28,32 @@ async function verify(root,out){
    if(n)fs.writeFileSync(path.join(out,n+'.png'),bytes);
    return {n,t,yaw,sha:digest(bytes),pose:data.s};
   }
+  // Capture the real painted eye across the instant its centre enters the
+  // mesh. A centre-only paint switch used to blink the whole engraving.
+  proof.eyeSeam=await page.evaluate(views=>{
+   const c=document.querySelector('canvas'),p=c.getContext('2d');
+   const pose=t=>MabelAuthor.poseAt(t),inside=t=>pose(t).guide!==null;
+   let a=1.80,b=2.10;
+   if(inside(a)||!inside(b))throw Error('Shuttle eye must cross the mesh in the test window');
+   for(let i=0;i<44;i++){const t=(a+b)/2;if(inside(t))b=t;else a=t;}
+   const t=(a+b)/2,edge=.00035;
+   return views.flatMap(yaw=>[true,false].map(cord=>{
+    const [x,y]=MabelAuthor.project(pose(t).needle.eye,yaw).map(v=>Math.round(2*v));
+    const shot=time=>{
+     window.mabelAuthor.still(time,yaw,{cord});
+     return p.getImageData(x-18,y-14,36,28).data;
+    };
+    const before=shot(t-edge),after=shot(t+edge);
+    let max=0,changed=0;
+    for(let i=0;i<before.length;i+=4){
+     const delta=Math.max(...[0,1,2].map(k=>Math.abs(before[i+k]-after[i+k])));
+     if(delta>=8)changed++;
+     max=Math.max(max,delta);
+    }
+    return {yaw,cord,t,max,changed};
+   }));
+  },views);
+  assert.ok(proof.eyeSeam.every(r=>r.max<40),'Shuttle-eye engraving jumps at the net: '+JSON.stringify(proof.eyeSeam));
   for(const yaw of views){
    for(const [n,t] of poses)proof.stage.push(await png('view'+yaw+'-'+n,t,yaw));
    const ripe=await png('view'+yaw+'-no-cord',4.68,yaw,{cord:false});
@@ -92,7 +118,7 @@ async function verify(root,out){
   proof.controls={realDuration:5.76,pausedFrameStable:true,seekAndCameraStable:true,endMatchesDirect:last.sha,restarts:true};await ctx.close();
  }catch(e){proof.failure=e.message;throw e;}
  finally{await browser.close();fs.writeFileSync(path.join(out,'receipt.json'),JSON.stringify(proof,null,2)+'\n');}
- console.log(JSON.stringify({engine:proof.engine,poses:proof.stage.length,head:proof.head.length,thread:proof.thread,load:proof.load,controls:proof.controls},null,2));
+ console.log(JSON.stringify({engine:proof.engine,poses:proof.stage.length,head:proof.head.length,eyeSeam:proof.eyeSeam,thread:proof.thread,load:proof.load,controls:proof.controls},null,2));
 }
 const out=process.argv[2],at=process.argv.indexOf('--game-root');
 if(!out){console.error('node verify.cpu.cjs /output [--game-root path]');process.exit(2);}

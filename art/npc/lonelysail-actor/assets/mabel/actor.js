@@ -182,10 +182,19 @@ function shuttle(p,P,s,side){
  poly(p,verts,'#b38954');trace(p,stations.map(i=>P(axial(s,i,-rad(i)))),'#dab77a',.85);
  trace(p,stations.map(i=>P(axial(s,i,rad(i)))),'#684b37',.81);
  const d=needleLength-15.05;
- if(d>=split[0]&&d<=split[1]){
-  const t=P(axial(s,d)),u=P(axial(s,d+2.0,.70));
-  trace(p,[t,u],'#4a3a2e',1.58);trace(p,[P(axial(s,d-1.07,-1)),P(axial(s,d+1.5,-1))],'#dec086',.72);
+ // An engraved line can span the sheet before its centre crosses. Keep
+ // each visible portion on the same side as the wood it sits on.
+ function engrave(a,b,color,width){
+  const aFront=a[2]>=sheetZ,bFront=b[2]>=sheetZ,front=side==='front';
+  if(aFront===bFront){if(aFront!==front)return;}
+  else{
+   const touch=mix(a,b,(sheetZ-a[2])/(b[2]-a[2]));
+   if(aFront===front)b=touch;else a=touch;
+  }
+  trace(p,[P(a),P(b)],color,width);
  }
+ engrave(axial(s,d),axial(s,d+2.0,.70),'#4a3a2e',1.58);
+ engrave(axial(s,d-1.07,-1),axial(s,d+1.5,-1),'#dec086',.72);
  if(split[1]>7&&split[0]<28)trace(p,[P(axial(s,Math.max(split[0],7),-.62)),P(axial(s,Math.min(split[1],28),1.13))],'#845e43',.58);
 }
 function line(p,P,s,side,cord){
