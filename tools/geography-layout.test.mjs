@@ -112,6 +112,26 @@ test('every named sea owns its fishing catalogue without changing the reef or pr
 });
 
 
+test('the glacier approach follows the ice tongue, not the departure quay',async()=>{
+  const {chartedWorldLand}=await import('../src/world/geography.js');
+  const outlet=chartedWorldLand.find(i=>i.id==='charted-twin-ridge-glacier');
+  const {sceneCatalog,sceneOrigin}=await import('../src/world/vantage-scenes.js');
+  const approach=sceneCatalog.find(s=>s.id==='glacier-approach');
+  const origin=sceneOrigin(approach);
+  assert.deepEqual(origin,{x:-248939,z:67606});
+  const {x,z}=outlet, home={...DEPARTURE};
+  try {
+    DEPARTURE.x+=13; DEPARTURE.z-=7;
+    assert.deepEqual(sceneOrigin(approach),origin);
+    Object.assign(DEPARTURE,home);
+    outlet.x-=19; outlet.z+=31;
+    assert.deepEqual(sceneOrigin(approach),{x:origin.x-19,z:origin.z+31});
+  } finally {
+    Object.assign(DEPARTURE,home);
+    Object.assign(outlet,{x,z});
+  }
+});
+
 test('coastal voyage points follow their real anchors without moving other sites',async()=>{
   const homeBay=places.find(place=>place.id==='home-bay-shore');
   const habitat=places.find(place=>place.id==='turtle-habitat');
