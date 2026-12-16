@@ -88,32 +88,21 @@ fn positionForedeckWater() {
     var layer: f32;
     var variation: f32;
 
-    var contactHeight: f32;
-    var verticalVariation: f32;
-    var acrossVariation: f32;
-    var alongVariation: f32;
-    var foldVariation: f32;
     var cloudSize: f32;
-
-    var quadLongFactor: f32;
-
     let deckKeyTransmission = deckTransmission((unnamed.uOrigin.xyz - unnamed.uEye), unnamed.uKeyDir, 1.6f);
     vKeyPass = mix(0.14f, 1f, deckKeyTransmission);
     vDropLight = vec2<f32>(0f, 0f);
     let particleIndex = meshVertex / 6i;
-    let vertexNumber = meshVertex;
-    let corner = vertexNumber - (i32(floor((f32(vertexNumber) / f32(6i)))) * 6i);
+    let corner = meshVertex % 6i;
     let uv = vec2<f32>(select(0f, 1f, (((corner == 1i) || (corner == 2i)) || (corner == 4i))), select(0f, 1f, (((corner == 2i) || (corner == 4i)) || (corner == 5i))));
     let sheet = particleIndex < 308i;
     let particleSeed = f32(particleIndex) + unnamed.uOrigin.w;
     // The first two point lattices are attached sheets. Later groups form the spray.
     if sheet {
-        let gridParticle = particleIndex;
-        let panelCell = gridParticle - (i32(floor((f32(gridParticle) / f32(154i)))) * 154i);
-        side = select(1f, -1f, (particleIndex < 154i));
-        let sideCell = panelCell;
-        along = ((f32((sideCell - (i32(floor((f32(sideCell) / f32(22i)))) * 22i))) + uv.x) / 22f);
-        layer = ((f32((panelCell / 22i)) + uv.y) / 7f);
+        let cell = particleIndex % 154i;
+        side = select(1f, -1f, particleIndex < 154i);
+        along = (f32(cell % 22i) + uv.x) / 22f;
+        layer = (f32(cell / 22i) + uv.y) / 7f;
         variation = 0.5f;
         vUV = vec2<f32>(along, layer);
         vKind = 0i;
@@ -129,8 +118,7 @@ fn positionForedeckWater() {
         layer = clamp((familyLayer + (0.41f * (particleJitterLayer - 0.5f))), 0f, 1f);
         variation = rand((particleSeed * 1.7f));
         vUV = ((uv * 2f) - vec2(1f));
-        let airborneParticleOffset = (particleIndex - 308i);
-        vKind = select(1i, 2i, ((airborneParticleOffset - (i32(floor((f32(airborneParticleOffset) / f32(5i)))) * 5i)) == 0i));
+        vKind = select(1i, 2i, (particleIndex - 308i) % 5i == 0i);
     }
     let age = unnamed.uHit.x;
     let bias = side * unnamed.uHit.z;
@@ -141,42 +129,16 @@ fn positionForedeckWater() {
     let halfBeam = (0.5f * unnamed.uShape.y) * pow(max(0.001f, (1f - (((2f * launchStation) / unnamed.uShape.x) * ((2f * launchStation) / unnamed.uShape.x)))), 0.62f);
     let launchAcross = side * (unnamed.uShape.w + (halfBeam * (0.93f + (0.07f * layer))));
     var worldPosition = (unnamed.uOrigin.xyz + (unnamed.uSide.xyz * (launchAcross - unnamed.uSide.w))) + (unnamed.uFore.xyz * (launchStation - unnamed.uFore.w));
-    let initialHeight = worldPosition.y;
-    if (side > 0f) {
-        contactHeight = unnamed.uWaterY.y;
-    } else {
-        contactHeight = unnamed.uWaterY.x;
-    }
-    worldPosition.y = mix(initialHeight, contactHeight, 0.85f);
-    worldPosition = (worldPosition + (unnamed.uVelocity * delay));
+    let water = select(unnamed.uWaterY.x, unnamed.uWaterY.y, side > 0f);
+    worldPosition.y = mix(worldPosition.y, water, .85f);
+    worldPosition += unnamed.uVelocity * delay;
     let corrugation = (sin(((((13f * along) + (side * 2f)) + unnamed.uOrigin.w) + (1.4f * sin(((along * 7f) + side))))) * 0.075f) + (sin(((26f * along) - unnamed.uOrigin.w)) * 0.028f);
     var jet = ((2.25f + (2.3f * sqrt(power))) + (0.22f * min(unnamed.uHit.w, 6f))) * ((0.83f + (0.19f * sin((along * 3.14f)))) + corrugation);
-    let contactLayer = layer;
-    if sheet {
-        verticalVariation = 1f;
-    } else {
-        verticalVariation = (0.78f + (0.46f * variation));
-    }
-    jet = (jet * (mix(0.63f, 1f, contactLayer) * verticalVariation));
-    let outwardBasis = unnamed.uSide;
-    let launchSide = side;
-    let launchPower = power;
-    if sheet {
-        acrossVariation = 1f;
-    } else {
-        let sprayJitter = rand((particleSeed * 0.35f));
-        acrossVariation = (0.45f + (1.3f * sprayJitter));
-    }
-    let acrossScale = acrossVariation;
-    let forwardBasis = unnamed.uFore;
-    let forePower = power;
-    let foreStation = along;
-    if sheet {
-        alongVariation = 1f;
-    } else {
-        alongVariation = (0.6f + (0.9f * variation));
-    }
-    let horizontal = (((-(outwardBasis.xyz) * launchSide) * (0.23f + (0.42f * sqrt(launchPower)))) * acrossScale) - ((forwardBasis.xyz * ((0.4f + (0.92f * forePower)) + (0.56f * foreStation))) * alongVariation);
+    jet *= mix(.63f, 1f, layer) * select(.78f + .46f * variation, 1f, sheet);
+    let lateral = select(.45f + 1.3f * rand(particleSeed * .35f), 1f, sheet);
+    let aft = select(.6f + .9f * variation, 1f, sheet);
+    let horizontal = -unnamed.uSide.xyz * side * (.23f + .42f * sqrt(power)) * lateral
+        - unnamed.uFore.xyz * (.4f + .92f * power + .56f * along) * aft;
     let drag = select(0.68f, 1.45f, (vKind == 2i));
     let carry = (1f - exp((-(drag) * flightTime))) / drag;
     var entryV = (unnamed.uVelocity + horizontal) + vec3<f32>(0f, jet, 0f);
@@ -187,17 +149,10 @@ fn positionForedeckWater() {
     let slipVelocity = (entryV.xz + ((unnamed.uSlip - (normal * min(0f, dot(unnamed.uSlip, normal)))) * 0.68f));
     entryV[0u] = slipVelocity.x;
     entryV[2u] = slipVelocity.y;
-    let foldSide = side;
-    let foldBasis = unnamed.uSide;
-    let foldPower = power;
-    if sheet {
-        foldVariation = 1f;
-    } else {
-        foldVariation = (0.3f + (1.3f * variation));
-    }
-    let fold = ((foldBasis.xyz * -(foldSide)) * (0.92f + (0.95f * foldPower))) * foldVariation;
-    worldPosition = (worldPosition + ((((entryV - unnamed.uAir) * carry) + (unnamed.uAir * flightTime)) + (((fold + vec3<f32>(0f, -4.3f, 0f)) * flightTime) * flightTime)));
-    let verticalSpeed = (((entryV[1u] - unnamed.uAir.y) * exp((-(drag) * flightTime))) + unnamed.uAir.y) - (8.6f * flightTime);
+    let fold = -unnamed.uSide.xyz * side * (.92f + .95f * power) * select(.3f + 1.3f * variation, 1f, sheet);
+    let acceleration = fold + vec3f(0, -4.3, 0);
+    worldPosition += (entryV - unnamed.uAir) * carry + unnamed.uAir * flightTime + acceleration * flightTime * flightTime;
+    let velocity = (entryV - unnamed.uAir) * exp(-drag * flightTime) + unnamed.uAir + acceleration * (2f * flightTime);
     vFlight = flightTime;
     vOpacity = (smoothstep(0f, 0.055f, (age - delay)) * (1f - smoothstep((0.42f + (0.08f * power)), (1.03f + (0.13f * power)), flightTime)));
     vOpacity = (vOpacity * (mix(0.46f, 1f, smoothstep(0.05f, 1f, power)) * (1f - (0.57f * max(-(bias), 0f)))));
@@ -206,8 +161,7 @@ fn positionForedeckWater() {
     if sheet {
         vOpacity *= 1f - smoothstep(.055f, .17f, flightTime);
     }
-    let newWaterPosition = worldPosition;
-    var boatLocal = (unnamed.uInvBoat * vec4<f32>(newWaterPosition.x, newWaterPosition.y, newWaterPosition.z, 1f)).xyz;
+    var boatLocal = (unnamed.uInvBoat * vec4f(worldPosition, 1)).xyz;
     let station = (2f * boatLocal[2u]) / unnamed.uShape.x;
     var deck = ((0.62f + ((0.36f * max(station, 0f)) * max(station, 0f))) + ((0.08f * max(-(station), 0f)) * max(-(station), 0f))) * unnamed.uShape.z;
     let deckWaistRise = waistRiseAt(boatLocal[2u]);
@@ -219,13 +173,9 @@ fn positionForedeckWater() {
         cloudSize = sqrt(max(0f, (1f - ((unnamed.uAftTaper * station) * station))));
     }
     let rail = (0.5f * hullBeam) * cloudSize;
-    let onHullStation = (abs(station) < 1f);
-    let insideHullRail = onHullStation && (abs((abs(boatLocal[0u]) - unnamed.uShape.w)) < rail);
-    var overDeck = insideHullRail;
-    let withinPlatformBeam = (abs(boatLocal[0u]) < unnamed.uPlatform.x);
-    let insidePlatformWidthAndBow = withinPlatformBeam && (boatLocal[2u] > unnamed.uPlatform.z);
-    let withinPlatformFront = insidePlatformWidthAndBow;
-    let abovePlatform = withinPlatformFront && (boatLocal[2u] < unnamed.uPlatform.w);
+    var overDeck = abs(station) < 1f && abs(abs(boatLocal.x) - unnamed.uShape.w) < rail;
+    let abovePlatform = abs(boatLocal.x) < unnamed.uPlatform.x
+        && boatLocal.z > unnamed.uPlatform.z && boatLocal.z < unnamed.uPlatform.w;
     // Catamaran platforms collect the same sheet in the space between their hulls.
     if abovePlatform {
         deck = unnamed.uPlatform.y;
@@ -236,7 +186,7 @@ fn positionForedeckWater() {
         radius = ((0.022f + (0.047f * variation)) * (0.8f + (0.32f * power)));
     }
     let penetration = (deck + 0.035f) - boatLocal[1u];
-    if ((overDeck && (penetration > 0f)) && (verticalSpeed < 0f)) {
+    if ((overDeck && (penetration > 0f)) && (velocity.y < 0f)) {
         boatLocal[1u] = (deck + 0.018f);
         boatLocal[2u] = (boatLocal[2u] - min(0.2f, (penetration * 0.47f)));
         if !(sheet) {
@@ -252,14 +202,8 @@ fn positionForedeckWater() {
             vOpacity = (vOpacity * smoothstep(-0.03f, select(0.08f, radius, (vKind == 2i)), (boatLocal[1u] - deck)));
         }
         if !(sheet) {
-            let velocity = (((entryV - unnamed.uAir) * exp((-(drag) * flightTime))) + unnamed.uAir) + ((fold + vec3<f32>(0f, -4.3f, 0f)) * (2f * flightTime));
             let axis = normalize((vec2<f32>(dot(velocity, unnamed.uRight), dot(velocity, unnamed.uUp)) + vec2<f32>(0.001f, 0.002f)));
-            if (vKind == 2i) {
-                quadLongFactor = 1.45f;
-            } else {
-                quadLongFactor = (1.1f + min(length(velocity) * .075f, .85f));
-            }
-            let stretch = quadLongFactor;
+            let stretch = select(1.1f + min(length(velocity) * .075f, .85f), 1.45f, vKind == 2i);
             let quad = (vec2<f32>(-(axis[1u]), axis[0u]) * vUV.x) + ((axis * vUV.y) * stretch);
             let projectedKey = vec2<f32>(dot(unnamed.uKeyDir, unnamed.uRight), dot(unnamed.uKeyDir, unnamed.uUp));
             vDropLight = (vec2<f32>(dot(projectedKey, vec2<f32>(-(axis[1u]), axis[0u])), (dot(projectedKey, axis) / stretch)) * 0.41f);
