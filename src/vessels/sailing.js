@@ -518,7 +518,7 @@ const Spray = {
       const closing=Math.max(0,(entrySlope*forward+side*crossSpeed)*normalScale);
       const pressure=(Math.max(wet,.89*shoulderWet)*closing*closing + wet*entry*entry)/(2*9.81);
       const head=bowHead[lane]=-headLimit*Math.expm1(-pressure/headLimit);
-      const run = smooth(.22, 2.2, closing) * wet;
+      const run = smooth(.23,.86,head/(.095+.12*hullData(ship).halfBeam(0))) * wet;
       const impact = smooth(.55, 3.8, entry) * wet;
       const strength = Math.max(run, impact);
       if (strength < .035) continue;
@@ -539,10 +539,10 @@ const Spray = {
       const x = center + side * (beam * Math.pow(section * (2 - section), .30) + .018 + .26 * head);
       const root = M4.xform(m, [x, localY, z]);
       // Resolve small crests at the actual shoulder, aft of the entry sensor.
-      root[1] = waterY + .91 * head + .045;
+      root[1] = waterY + .87 * head;
       const flare = Math.min(1.4, ship.beam / ship.length * 3.3);
-      const outward = (.65 + .49 * closing + 1.12 * impact) * (.65 + .48 * flare) * (inner ? .63 : 1);
-      const upward = (1.16 + .48 * Math.min(closing, 4) + 2.15 * impact + (strike ? .6 : 0)) * (.86 + .18 * flare);
+      const outward = (.72 * closing + 1.4 * impact) * (.65 + .48 * flare) * (inner ? .63 : 1);
+      const upward = (.76 * Math.sqrt(2*9.81*head) + 2.15 * impact + (strike ? .6 : 0)) * (.86 + .18 * flare);
       const span = ship.length * (.088 + .046 * strength);
       // The detached sheet starts in the incident water and retains part
       // of the hull's impulse. Droplets inherit that same departure velocity.
@@ -559,11 +559,11 @@ const Spray = {
         const start=voyageRandom(), lift=.61+.55*voyageRandom(), fan=outward*(.68+.73*voyageRandom());
         const count=3+Math.floor(3*voyageRandom());
         for (let i=0;i<count;i++) {
-          const mist=i===0 && (impact>.12 || j===0), along=clamp(start+(voyageRandom()-.5)*.15,0,1);
+          const mist=i===0 && impact>.12, along=clamp(start+(voyageRandom()-.5)*.15,0,1);
           const h=side*(along*widening+.018+.065*voyageRandom()), runout=along*span;
           const pos=[root[0]-f[0]*runout+f[1]*h,root[1]+.02,root[2]-f[1]*runout-f[0]*h];
           const drift=lateral+side*fan*(.87+.26*voyageRandom()), vy=upward*lift*(.77+.42*voyageRandom());
-          const size=mist ? .18+.11*voyageRandom() : (.014+.039*voyageRandom()**2)*(1+.38*impact);
+          const size=mist ? .175+.064*voyageRandom() : (.006+.026*voyageRandom()**2)*(1+.38*impact);
           this.emit(pos,[f[0]*retained+f[1]*drift,vy,f[1]*retained-f[0]*drift],
             .22,.18*vy+(mist ? .27 : .14),mist ? .43 : 1,-size);
         }
