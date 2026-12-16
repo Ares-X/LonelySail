@@ -14,7 +14,9 @@ function launchBrowser(options = {}) {
     headless = true,
     ...rest
   } = options;
-  return chromium.launch({channel, headless, args, ...rest});
+  const launch = {channel, headless, args, ...rest};
+  if (process.send && process.env.SMOKE_BROWSER_IPC) return require('./smoke-browser.cjs').connectBrowser(chromium, launch);
+  return chromium.launch(launch);
 }
 
 module.exports = {chromium, defaultBrowserArgs, devices, launchBrowser};
