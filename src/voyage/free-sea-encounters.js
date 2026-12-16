@@ -18,6 +18,7 @@ import { seaEncounterText } from '../world/sea-encounter-text.js';
 import { Sky } from '../world/sky.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
+import { waterAhead } from './sea-approach.js';
 
 const kinds=[
   {id:'passing-whale',weight:({W})=>(.35+.65*Weather.F.whale)*(1-.75*smooth(.38,.88,W.storm))},
@@ -28,23 +29,11 @@ const kinds=[
 const driftId='unmoored-lantern', whaleId='passing-whale', fishId='flying-fish-pass', birdsId='feeding-terns';
 const Local=(x,z)=>[Globe.dx(x-Waves.originX),z-Waves.originZ];
 
-function ahead(fore, side, direction) {
-  const [fx,fz]=direction;
-  return [Boat.x+fx*fore+fz*side,Boat.z+fz*fore-fx*side];
-}
-function waterAhead(random, fore, sideMax, depth, safe=()=>true) {
-  const direction=Boat.fwd(), side=(random()<.5?-1:1)*(0.55+0.45*random())*sideMax;
-  for (const [aheadMetres,lateral] of [[fore,side],[fore,-side],[fore*.75,side*.4],[fore*.55,0]]) {
-    const [x,z]=ahead(aheadMetres,lateral,direction);
-    if (Islands.heightAt(x,z)<depth && safe(x,z,direction,lateral)) return [x,z,lateral];
-  }
-  return null;
-}
 const absolute = ([x,z]) => ({x:Globe.xNear(Waves.originX+x,DEPARTURE.x),z:Waves.originZ+z});
 
 function beginWhale(random) {
   if(Whales.list.length) return null;
-  const spot=waterAhead(random,160,80,-18,(x,z,[fx,fz],side)=>{
+  const spot=waterAhead(random,54,-18,(x,z,[fx,fz],side)=>{
     const sign=Math.sign(side || 1), vx=.48*fx-sign*.80*fz, vz=.48*fz+sign*.80*fx;
     return [48,96,155,210].every(m=>Islands.heightAt(x+vx*m,z+vz*m)<-18);
   });
@@ -58,36 +47,36 @@ function beginWhale(random) {
   return {...absolute(spot),whale};
 }
 function nearbySchool(x,z) {
-  return Schools.list.find(s=>s.life-s.t>100 && Math.hypot(s.x-x,s.z-z)<80);
+  return Schools.list.find(s=>s.life-s.t>100 && Math.hypot(s.x-x,s.z-z)<12);
 }
 function makeRoamingSchool(x,z,random) {
   return {...Schools.roamingProfile(x,z,random),x,z,R:9+14*random(),cruise:.28+.35*random(),weave:.18+.27*random(),
     vx:0,vz:0,life:175+45*random(),t:0,k:0};
 }
 function beginFeedingTerns(random) {
-  const spot=waterAhead(random,96,44,-1);
+  const spot=waterAhead(random,36,-1);
   if(!spot)return null;
   let school=nearbySchool(spot[0],spot[1]);
   if(!school && Schools.list.length>=3)return null;
   const created=!school;
   if(created) school=makeRoamingSchool(spot[0],spot[1],random);
   const existing=Birds.list.filter(b=>b.school===school);
-  const birds=existing.length?existing:Birds.spawnHunters(school,{random,approach:62});
+  const birds=existing.length?existing:Birds.spawnHunters(school,{random,approach:16});
   if(!birds.length)return null;
   if(created) Schools.list.push(school);
   return {...absolute([school.x,school.z]),school,birds,ownedBirds:existing.length===0};
 }
 function beginFishPass(random) {
-  const spot=waterAhead(random,49,16,-1);
+  const spot=waterAhead(random,14,-1);
   if(!spot)return null;
-  const fish=Fish.spawn(0,random,spot);
+  const fish=Fish.spawn(1,random,spot);
   if(!fish?.length)return null;
   return {...absolute(spot),fish,random,lastBurst:0};
 }
 function beginLantern(random,W) {
   const drive=.12+.07*Math.max(0,Math.min(4,W.wind));
   const vx=drive*Math.sin(Waves.windAng)+.06*(random()-.5), vz=drive*Math.cos(Waves.windAng)+.06*(random()-.5);
-  const spot=waterAhead(random,108,61,-5,(x,z)=>[60,115,170].every(age=>Islands.heightAt(x+vx*age,z+vz*age)<-5));
+  const spot=waterAhead(random,32,-5,(x,z)=>[60,115,170].every(age=>Islands.heightAt(x+vx*age,z+vz*age)<-5));
   if(!spot)return null;
   return {...absolute(spot),vx,vz,yaw:random()*TAU,startedAt:S.simT,expiresAt:S.simT+180};
 }
@@ -113,11 +102,13 @@ function progress(event,{W,simT},age) {
   if(gap>650 || (event.whale && !Whales.list.includes(event.whale)) ||
       (event.school && (!Schools.list.includes(event.school) || !event.birds.some(b=>b.school===event.school && Birds.list.includes(b)))) ||
       (event.id===driftId && (DriftLantern.mode==='off' || simT>=event.expiresAt && gap>95))) return false;
+  if(event.fish && age>18)return false;
   const near=event.id===whaleId?175:event.id===fishId?85:95;
   if(gap<near && age>=9)event.phase='near';
-  if(event.id===fishId && age-event.lastBurst>=10 && gap<145 && W.storm<.93) {
+  if(event.id===fishId && age<=15 && age-event.lastBurst>=5 && gap<55 && W.storm<.93) {
     event.lastBurst=age;
-    const fish=Fish.spawn(0,event.random,position(event));
+    const spot=waterAhead(event.random,12,-1);
+    const fish=spot && Fish.spawn(1,event.random,spot);
     if(fish?.length) event.fish.push(...fish);
     event.fish=event.fish.filter(f=>Fish.list.includes(f));
   }

@@ -20,7 +20,7 @@ function run({fps=60,rate=1,pause=false,seed=2026,fail=false}={}) {
   });
   let visible=null, physical=0;
   for(let frame=0;frame<60*60*fps;frame++) {
-    if(pause && frame===70*fps) {
+    if(pause && frame===40*fps) {
       for(let i=0;i<120;i++) {
         assert.equal(director.update(i===0?Infinity:0,{simT:physical}),null);
       }
@@ -38,14 +38,19 @@ function run({fps=60,rate=1,pause=false,seed=2026,fail=false}={}) {
 
 test('sailing seconds alone choose the same seeded appearances at 30, 60 and 144 Hz',()=>{
   const baseline=run();
-  assert.ok(baseline.seen.length>=10);
+  assert.ok(baseline.seen.length>=15);
+  assert.ok(baseline.seen[0].at<=90);
+  for(const [i,item] of baseline.seen.entries()) if(i){
+    const interval=item.at-baseline.seen[i-1].at;
+    assert.ok(interval>=120 && interval<=240);
+  }
   assert.deepEqual(run({fps:30,pause:true}),baseline);
   assert.deepEqual(run({fps:144}),baseline);
   assert.deepEqual(run({rate:3}),baseline);
   assert.notDeepEqual(run({seed:2027}).seen,baseline.seen);
 });
 
-test('a failed actor never claims a discovery or spends its 20 minute cooldown',()=>{
+test('a failed actor never claims a discovery or spends its 10 minute cooldown',()=>{
   const {seen,attempts,finished}=run({fail:true});
   assert.ok(attempts.length>seen.length);
   assert.ok(attempts.slice(0,4).some(({id})=>id===seen[0].id));
@@ -53,7 +58,7 @@ test('a failed actor never claims a discovery or spends its 20 minute cooldown',
   assert.equal(finished.length,seen.length);
   const last=new Map();
   for(const item of seen) {
-    if(last.has(item.id)) assert.ok(item.at-last.get(item.id)>=1200);
+    if(last.has(item.id)) assert.ok(item.at-last.get(item.id)>=600);
     last.set(item.id,item.at);
   }
 });
@@ -97,9 +102,9 @@ test('a checkpoint preserves encounter cooldown and the following seeded schedul
   const saved=structuredClone(continuous.director.checkpoint());
   assert.equal(saved.elapsed,cut);
   const resumed=launch(saved,continuous.draws());
-  sail(resumed,cut,first.at+1199.5);
-  assert.deepEqual(resumed.seen,[],'a reload cannot restart the 20-minute cooldown');
-  sail(resumed,first.at+1199.5,3200);
+  sail(resumed,cut,first.at+599.5);
+  assert.deepEqual(resumed.seen,[],'a reload cannot restart the 10-minute cooldown');
+  sail(resumed,first.at+599.5,3200);
   sail(continuous,cut,3200);
   assert.ok(resumed.seen.length>=2,'the same encounter can return after the cooldown');
   assert.deepEqual(resumed.seen,continuous.seen.slice(1));
@@ -159,7 +164,7 @@ test('only a committed free-sailing relocation ends the current encounter',async
   assert.equal(Fish.list.length,0);
   assert.equal(VoyageEncounters.active,null);
   assert.equal(director.update(0,{simT:100}),null);
-  for (let simT=101;simT<1300;simT++) assert.equal(director.update(1,{simT}),null);
+  for (let simT=101;simT<700;simT++) assert.equal(director.update(1,{simT}),null);
 
   host.FreeSeaEncounters.enabled=false;
   VoyageEncounters.active=event;

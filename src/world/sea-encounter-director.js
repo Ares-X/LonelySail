@@ -1,5 +1,5 @@
 // The clock is seconds the player spends sailing, not wall time, render frames or the ship's hour.
-const SAME_KIND_SECONDS = 1200, FIRST_MIN = 88, FIRST_SPREAD = 20, BEAT_MIN = 306, BEAT_SPREAD = 18;
+const SAME_KIND_SECONDS = 600, FIRST_MIN = 50, FIRST_SPREAD = 19, BEAT_MIN = 164, BEAT_SPREAD = 41;
 const RETRY_SECONDS = 12, CUE_SECONDS = 9, MAX_EVENT_SECONDS = 156;
 
 function tryWeighted(kinds, sample, random, begin, last, now) {
