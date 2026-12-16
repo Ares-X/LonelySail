@@ -394,4 +394,21 @@ test('the third-hour turtle line requires an existing surfaced photographic subj
   phase(7232);
   assert.equal(Naturalist.subject(),null);
   assert.equal(observe(),SeaTurtle.cameraClue(),'the original submerged hint remains available');
+
+  // This stack has no second resident yet. Put its real actor by a different
+  // charted sea to test the late line without depending on the reef PR.
+  const otherWater=SeaRegions.places.find(sea=>sea.id==='lantern-gyre');
+  host.turtleHabitat=otherWater;
+  Waves.originX=otherWater.x+42;
+  Waves.originZ=otherWater.z;
+  phase(7226);
+  assert.ok(SeaTurtle.animal.height>0);
+  const otherTurtleClue=SeaTurtle.cameraClue();
+  for (const elapsed of [7199.99,7200]) {
+    age(elapsed);
+    assert.equal(observe(),otherTurtleClue,'the late line belongs only to Verdant Atoll');
+    assert.equal(host.byId('nature-water').textContent,otherWater.name);
+    assert.equal(Naturalist.subject()?.title,'绿海龟换气');
+    assert.equal(Naturalist.subject()?.encounter,undefined);
+  }
 });

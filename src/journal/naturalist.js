@@ -87,7 +87,8 @@ const Naturalist = {
   },
   update() {
     if (Fishing.phase!=='off' || TempleView.active) { this.close(); return; }
-    byId('nature-water').textContent=SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
+    const water=SeaRegions.at(Weather.absX(),Weather.absZ());
+    byId('nature-water').textContent=water?.name || '公海';
     byId('nature-clock').textContent=shipClock();
     const nearby=Whales.list.find(w=>w.breath && w.breath.age<2.4 && Math.hypot(w.x-Boat.x,w.z-Boat.z)<220);
     if (nearby) {
@@ -105,7 +106,8 @@ const Naturalist = {
     const seen=this.subject();
     if (seen) {
       this.lastBearing={title:seen.title,angle:seen.angle,at:S.t};
-      if(turtleClue && !whaleClue && seen.omit===SeaTurtle && SeaTurtle.animal.height>0 &&
+      if(water?.id==='verdant-atoll' && turtleClue && !whaleClue &&
+          seen.omit===SeaTurtle && SeaTurtle.animal.height>0 &&
           FreeSeaEncounters.sailingSeconds>=TURTLE_NOTE_AFTER)text=compassPoint(seen.angle)+'面的礁边，龟背刚露出水面。';
     } else if (this.lastBearing && S.t-this.lastBearing.at<15) {
       const {title,angle}=this.lastBearing;
