@@ -1,4 +1,4 @@
-import { UI } from '../voyage/aboard.js';
+import { FreeSeaEncounters, UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { albumRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
@@ -31,6 +31,7 @@ import { PortOffice } from '../harbour/port-office.js';
 import { render, rendererReady } from '../render/coordinator.js';
 
 /* ---------- field observations ---------- */
+const TURTLE_NOTE_AFTER=7200;
 const Naturalist = {
   get active() { return Activity.naturalist; }, set active(value) { Activity.naturalist=value; },
   zoom:1, saving:false, lastSighting:null, feedback:'', feedbackUntil:0,
@@ -94,13 +95,19 @@ const Naturalist = {
       const toward=compassPoint(bearingDeg(-nearby.heading));
       this.lastSighting={time:S.t, note:from+'面传来鲸息，鲸正向'+toward+'游。'};
     }
-    let text=VoyageEncounters.cameraClue() || SeaTurtle.cameraClue() || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
-    if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
+    const encounterClue=VoyageEncounters.cameraClue();
+    const turtleClue=encounterClue ? '' : SeaTurtle.cameraClue();
+    let text=encounterClue || turtleClue || '拖动环视，寻找上浮的鲸或低飞的海鸟。';
+    const whaleClue=VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42;
+    if (whaleClue) {
       text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
     }
     const seen=this.subject();
-    if (seen) this.lastBearing={title:seen.title,angle:seen.angle,at:S.t};
-    else if (this.lastBearing && S.t-this.lastBearing.at<15) {
+    if (seen) {
+      this.lastBearing={title:seen.title,angle:seen.angle,at:S.t};
+      if(turtleClue && !whaleClue && seen.omit===SeaTurtle && SeaTurtle.animal.height>0 &&
+          FreeSeaEncounters.sailingSeconds>=TURTLE_NOTE_AFTER)text=compassPoint(seen.angle)+'面的礁边，龟背刚露出水面。';
+    } else if (this.lastBearing && S.t-this.lastBearing.at<15) {
       const {title,angle}=this.lastBearing;
       text=title+'最后出现在'+compassPoint(angle)+'方（'+Math.round(angle)%360+'°）。';
     }
