@@ -5,7 +5,7 @@ import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 // The lost mailboat is saved in chart coordinates, including its paid-out towline.
 const MailboatWater = (() => {
   const sites={};
-  for (const [route,name] of [['mirror','云镜海东口'],['squall','风暴海峡东口']]) {
+  for (const [route,name] of [['mirror','云镜海东口'],['squall','风暴海峡南口']]) {
     const id='mail-search-'+route;
     sites[route]={...placePoint(id),name,kind:'sounding',id,R:8,radius:22,
       description:'邮班最后传信的水面。到这里需要再辨认失帆邮艇的位置。'};

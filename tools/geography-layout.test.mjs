@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {genericFishingGrounds,placePoint,places,weatherRiskOverlays,worldDatum} from '../src/world/layout.js';
 import {fishingSpecies} from '../src/fishing/species.js';
 import {
-  DEPARTURE,Globe,HARBOURS,SeaRegions,chartedLandmarks,homeBayBerth,homeBayShore,
+  DEPARTURE,Globe,HARBOURS,SeaRegions,chartLeg,chartedLandmarks,homeBayBerth,homeBayShore,
   nearSeaBounds,distantSeaBounds,nearSeaWeights,distantSeaWeights,pineLandingWater,templeSite
 } from '../src/world/geography.js';
 
@@ -27,7 +27,7 @@ test('authored place ids are unique and all offsets resolve without a cycle',()=
 
 test('published port, landmark and chart-mark coordinates do not move',()=>{
   const home={x:-275712,z:54016}, cape={x:-277804,z:55202};
-  assert.deepEqual(worldDatum,{...home,width:76800,pole:19200});
+  assert.deepEqual(worldDatum,{...home,width:76800,pole:19200,north:36000});
   assert.deepEqual(DEPARTURE,home);
   assert.deepEqual(HARBOURS.map(({id,x,z})=>[id,{x,z}]),[['home',home],['cape',cape]]);
   const byId=new Map(chartedLandmarks.map(landmark=>[landmark.id,landmark]));
@@ -41,6 +41,28 @@ test('published port, landmark and chart-mark coordinates do not move',()=>{
   assert.equal(Globe.dx(38400),-38400);
   assert.equal(Globe.dx(-38400),-38400);
   assert.equal(Globe.latitude(54016+9600),.5);
+});
+
+
+test('the southern datum stays fixed while the story routes open west, east and north',()=>{
+  assert.deepEqual([Globe.zMin,Globe.zMax,Globe.zSpan],[34816,90016,55200]);
+  assert.equal(Globe.matchesWorldPlate(2560,1280),false,'the previous relief must be drawn from source');
+  assert.equal(Globe.matchesWorldPlate(0,0),false,'the image is not loaded');
+  assert.equal(Globe.matchesWorldPlate(2560,1840),true);
+  assert.equal(Globe.inCommunityV1(73216),true,'the original online boundary is unchanged');
+  assert.equal(Globe.inCommunityV1(73217),false,'new local chart waters are not public v1');
+  assert.equal(Globe.inCommunityV1(73200,16),true);
+  assert.equal(Globe.inCommunityV1(73201,16),false,'older clients require a clear corridor around a meeting');
+  for (const [id,min,max,side] of [
+    ['charted-devil-reef',15_000,20_000,'west'],
+    ['verdant-atoll',15_000,20_000,'east'],
+    ['polar-drift',28_000,32_000,'north'],
+  ]) {
+    const p=placePoint(id), {range,bearing}=chartLeg(DEPARTURE.x,DEPARTURE.z,p.x,p.z);
+    assert.ok(p.z>Globe.zMin && p.z<Globe.zMax,id);
+    assert.ok(range>=min && range<=max,id);
+    assert.ok(side==='west'?bearing>270:side==='east'?bearing<90:bearing<=20 || bearing>=340,id);
+  }
 });
 
 test('moving a chart anchor moves only its dependants, not the world datum',()=>{
@@ -57,7 +79,7 @@ test('moving a chart anchor moves only its dependants, not the world datum',()=>
       const [dx,dz]=capeFamily.has(id)?[13,-7]:id==='home'||id==='charted-setsail'?[-9,5]:[0,0];
       assert.deepEqual(placePoint(id),{x:p.x+dx,z:p.z+dz},id);
     }
-    assert.deepEqual(worldDatum,{x:-275712,z:54016,width:76800,pole:19200});
+    assert.deepEqual(worldDatum,{x:-275712,z:54016,width:76800,pole:19200,north:36000});
     assert.equal(Globe.latitude(54016),0);
   } finally {
     lighthouse.offsetM=lighthouseOffset;
@@ -118,7 +140,7 @@ test('the glacier approach follows the ice tongue, not the departure quay',async
   const {sceneCatalog,sceneOrigin}=await import('../src/world/vantage-scenes.js');
   const approach=sceneCatalog.find(s=>s.id==='glacier-approach');
   const origin=sceneOrigin(approach);
-  assert.deepEqual(origin,{x:-248939,z:67606});
+  assert.deepEqual(origin,{x:-280539,z:83606});
   const {x,z}=outlet, home={...DEPARTURE};
   try {
     DEPARTURE.x+=13; DEPARTURE.z-=7;
@@ -140,7 +162,7 @@ test('coastal voyage points follow their real anchors without moving other sites
   const scene=(catalog,id)=>catalog.sceneOrigin(catalog.sceneCatalog.find(p=>p.id===id));
   const lagoon=scene(original,'glass-lagoon'), turtle=scene(original,'turtle-reef'), camp=scene(original,'pine-camp');
   assert.deepEqual(lagoon,{x:-277418,z:60319});
-  assert.deepEqual(turtle,{x:-255437,z:59111});
+  assert.deepEqual(turtle,{x:-291937,z:61811});
   try {
     homeBay.offsetM=homeBay.offsetM.map((m,i)=>m+[17,-8][i]);
     habitat.offsetM=habitat.offsetM.map((m,i)=>m+[-12,21][i]);
@@ -155,7 +177,7 @@ test('coastal voyage points follow their real anchors without moving other sites
 test('lost mailboats search near their own sea without moving another route',async()=>{
   const routes=[
     ['mirror','cloud-mirror',-276532,54476],
-    ['squall','squall-passage',-295712,62016]
+    ['squall','squall-passage',-266112,65416]
   ];
   const {MailboatWater}=await import('../src/vessels/mailboat.js');
   const sites=routes.map(([route,,x,z])=>{
