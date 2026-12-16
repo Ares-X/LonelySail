@@ -1,3 +1,5 @@
+import { hailPacket } from '../voyage/passing-packet.js';
+import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
@@ -725,6 +727,7 @@ const UI = {
     }
     if (Activity.naturalist) Naturalist.update();
     FogVoyage.hud();
+    hailPacket(VoyageEncounters.active,ShoreSalvage.freeDeck() && !CampShore.active);
     ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync(); Archaeology.hud();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
     const deg = bearingDeg(-Boat.heading);

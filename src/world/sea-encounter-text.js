@@ -1,5 +1,6 @@
 // Local observations only: keep the text separate from the conduct of the encounter.
 export const seaEncounterText = {
+  'passing-packet':{name:'迎面邮船',clue:'前头有艘邮船。',near:'靠近到六十米内，可以打个招呼。'},
   'passing-whale':{name:'远洋过鲸', clue:'听见一阵低沉的鲸鸣。', near:'留意水面，等鲸背浮出来。'},
   'flying-fish-pass':{name:'飞鱼越浪', clue:'船前的水面闪过几道银光。', near:'飞鱼贴着浪尖掠过。'},
   'feeding-terns':{name:'燕鸥逐鱼', clue:'前头有几只燕鸥绕着同一片水面。', near:'燕鸥在往水里扎。下面有鱼群。'},
