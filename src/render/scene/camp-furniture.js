@@ -146,6 +146,30 @@ export function makeCampFurniture(ground,roof) {
   const sheltered=new Mesh(mergeGeometries(dryParts),new MeshStandardMaterial({vertexColors:true,roughness:.91,side:DoubleSide}));
   sheltered.name='棚下座木与柴垛';
   for(const part of dryParts) part.dispose();
+  // Fractured charcoal in the same opaque batch as the billets. Negative
+  // UVs encode heat on the broken faces and ash on the exposed top.
+  for (let i=0;i<76;i++) {
+    const a=i*2.4+random()*.34, r=.43*Math.sqrt(random());
+    const x=r*Math.cos(a), z=r*Math.sin(a), size=.018+.053*random()**2;
+    const g=new IcosahedronGeometry(size,0);
+    const {position,uv}=g.attributes, colors=[];
+    const hot=.3+random()*.7;
+    const skew=.5*(random()-.5);
+    for (let j=0;j<position.count;j++) {
+      const h=position.getY(j)/size, u=position.getX(j)/size;
+      const ash=Math.max(0,h*.72+skew+.27*u);
+      position.setX(j,size*(u*(1.25+skew)+h*skew));
+      uv.setXY(j,-1-hot,ash);
+      const c=.014+.16*ash*ash;
+      colors.push(c,c*.94,c*.85);
+    }
+    g.scale(1,.58+random()*.34,.62+random()*.42);
+    g.rotateY(random()*6.28);
+    g.translate(x,ground(x,z)+.014+size*.31,z);
+    g.computeVertexNormals();
+    g.setAttribute('color',new Float32BufferAttribute(colors,3));
+    parts.push(g);
+  }
   for(let k=0;k<5;k++){
     const angle=k*2.19,dx=.31*Math.cos(angle),dz=.31*Math.sin(angle);
     billet(foot(-dx,-dz,.07+.018*k),foot(dx,dz,.08+.021*k),.068,true,k*3);
