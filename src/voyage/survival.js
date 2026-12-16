@@ -432,8 +432,15 @@ const VoyageSurvival = {
     const [distance,pan]=Snd.location(x,Waves.height(x,z),z);
     const reach=1/(1+(distance/30)**1.35);
     const t=Snd.ctx.currentTime, out=Snd.fxPan(pan,.06);
-    const source=Snd.playFoley(climbing?'reboard':'overboard',t,1,(climbing?.49:.79)*reach,out);
-    source.onended=()=>out.disconnect();
+    const recording=Snd.playFoley(climbing?'reboard':'overboard',t,1,(climbing?.49:.79)*reach,out);
+    if (recording) {
+      recording.onended=()=>out.disconnect();
+      return;
+    }
+    if (climbing) Snd.tone(t+.06,.16,172,98,.11*reach,out,'triangle',.01);
+    const water=Snd.burst(Snd.white,t,climbing?.33:.66,climbing?1450:2450,.76,
+      (climbing?.29:.68)*reach,'bandpass',out,.017,490);
+    water.s.addEventListener('ended',()=>out.disconnect(),{once:true});
   },
   keyboard(event,pressed) {
     if (this.phase==='aboard') return false;

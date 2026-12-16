@@ -21,7 +21,10 @@ const DeckFoley = {
   pendingSteps: new Set(),
 
   cue(sound, kind, when, rate, level, pan, reflection = .04) {
-    const pool = DECK_TAKES[kind].filter(name => name !== this.last[kind]);
+    const takes = DECK_TAKES[kind].filter(name => sound.foley[name]);
+    if (!takes.length) return null;
+    const otherTakes = takes.filter(name => name !== this.last[kind]);
+    const pool = otherTakes.length ? otherTakes : takes;
     const name = pool[Math.floor(this.random() * pool.length)];
     this.last[kind] = name;
     const out = sound.fxPan(pan, reflection);
@@ -56,9 +59,22 @@ const DeckFoley = {
     const level = (covered ? .40 : .49) / (1 + (distance/6)**1.5);
     const rate = .91 + .16*this.random() + .08*(clamp(Snd.hullPitch(), .60, 1.35)-1);
     const source = this.cue(Snd, wet ? 'wetStep' : 'dryStep', when, rate, level, pan, covered ? .12 : .045);
-    const step = {source, when};
-    this.pendingSteps.add(step);
-    source.addEventListener('ended', () => this.pendingSteps.delete(step), {once: true});
+    if (source) {
+      const step = {source, when};
+      this.pendingSteps.add(step);
+      source.addEventListener('ended', () => this.pendingSteps.delete(step), {once: true});
+      return;
+    }
+    const out = Snd.fxPan(pan, .05), pitch = Snd.hullPitch();
+    const strike = Snd.tone(when, .12, 173*pitch, 107*pitch, .22*level, out, 'triangle', .012);
+    const sole = Snd.burst(Snd.pink, when, .15, wet ? 1220 : 790, .92,
+      .42*level, 'bandpass', out, .007, wet ? 760 : 430, this.random()).s;
+    sole.addEventListener('ended', () => out.disconnect(), {once: true});
+    for (const voice of [sole, strike]) {
+      const step = {source: voice, when};
+      this.pendingSteps.add(step);
+      voice.addEventListener('ended', () => this.pendingSteps.delete(step), {once: true});
+    }
   },
 
   cross(from, to, covered = false) {

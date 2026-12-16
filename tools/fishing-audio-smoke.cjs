@@ -261,11 +261,6 @@ async function main() {
     assert.ok(finish.both>0 && finish.windOnly>0,'载荷下摇柄与滑泄可同响，回收余线时只有曲柄 '+JSON.stringify(finish));
     for(const kind of ['hook','breach','entry','tail','rail-slap','cradle','stow']) assert.ok(finish.events.includes(kind),kind+' '+JSON.stringify(finish));
     await sample(1.3); silent(await sample(.2),'靠舷结束收线');
-    // Finish only the diagnostic story line covering the next player control.
-    const notice=page.locator('#story-dialogue:popover-open');
-    assert.equal(await notice.locator('#story-line').innerText(),'测试：钓获。');
-    await notice.getByRole('button',{name:'继续',exact:true}).click();
-    await notice.waitFor({state:'hidden'});
     await page.locator('#fish-action').click(); const released=await sample(.65);
     active(released,'舷边放流拍水');
     assert.ok(await page.evaluate(()=>audioTrial.events.includes('release') && sailQA.Fishing.phase==='ready'));

@@ -88,10 +88,11 @@ async function main() {
     assert.ok(reduced.level>.8 && !reduced.captured);
 
     await page.evaluate(() => {
-      // Water on the far side of the high island southwest of the sleeper.
+      // After the sea chart moved, the southwest sightline is open water.
+      // Look back across the seaward side of the eastern skerry.
       const x=sailQA.Globe.dx(sailQA.sleeperBank.x-sailQA.Waves.originX), z=sailQA.sleeperBank.z-sailQA.Waves.originZ;
       sailQA.Cam.encounter=false; sailQA.Cam.mode=3;
-      sailQA.Cam.dbgPos=[x-1085,2,z-1068]; sailQA.Cam.dbgTgt=[x,160,z]; sailQA.Cam.dbgFov=42;
+      sailQA.Cam.dbgPos=[x+676,.32,z+585]; sailQA.Cam.dbgTgt=[x,160,z]; sailQA.Cam.dbgFov=42;
     });
     const hidden = await advance(80);
     assert.ok(hidden.pressure>.3 && !hidden.seen && hidden.level<.015 && !hidden.quiet, JSON.stringify(hidden));
@@ -117,6 +118,9 @@ async function main() {
     const relief = await advance(35);
     assert.ok(relief.landmark==='dagon-tablet' && relief.level>.12, JSON.stringify(relief));
     await sailTo('devil-reef');
+    // Dawn here is already daylight at 05:41 after the chart moved north.
+    // Use the same position and a night/day pair for the visibility check.
+    await page.evaluate(()=>{ sailQA.Weather.hour=2; sailQA.Weather.hourTgt=null; sailQA.Weather.paused=true; });
     const crossing = await advance(30);
     assert.ok(crossing.landmark==='devil-reef' && crossing.level>.09, JSON.stringify(crossing));
     assert.equal(crossing.peakLift,0);

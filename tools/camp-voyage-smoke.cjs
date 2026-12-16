@@ -330,8 +330,8 @@ async function fireCycle(page,session) {
   assert.equal(await page.evaluate(()=>sailQA.CampAudio.stats().woodEvents),soundBefore+1);
 
   await pressControl(page,'#camp-ignite',session);
-  assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='ignite' && cue.audible)),
-    'Starting the fire plays its own ignition sound');
+  assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='ignite' && cue.sampled)),
+    'Starting the fire plays its own recorded action');
   await tick(page,2);
   const lit=await fireState(page);
   assert.equal(lit.fire.state,'small');
@@ -359,8 +359,8 @@ async function fireCycle(page,session) {
   await tick(page,6);
   assert.ok((await fireState(page)).fire.smoke<out.fire.smoke);
   const woodTakes=await page.evaluate(()=>campHeard.filter(cue=>cue.name==='wood' || cue.name==='woodB').slice(-2));
-  assert.deepEqual(woodTakes.map(cue=>cue.name).sort(),['wood','woodB'],'Adding logs rotates two variations');
-  assert.ok(woodTakes.every(cue=>cue.audible));
+  assert.deepEqual(woodTakes.map(cue=>cue.name).sort(),['wood','woodB'],'Adding logs rotates two recordings');
+  assert.ok(woodTakes.every(cue=>cue.sampled));
 }
 
 async function cook(page,session) {
@@ -389,9 +389,10 @@ async function cook(page,session) {
     for(let i=0;i<600 && sailQA.byId('camp-serve').disabled;i++) sailQA.step(.1,0);
   });
   assert.equal(await page.locator('#camp-serve').isEnabled(),true,'Both sides and the core must cook');
+  await page.evaluate(()=>{window.secondSide=sailQA.Snd.grill;});
   await pressControl(page,'#camp-serve',session);
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.hold.sardine && !sailQA.CampCooking.round,null,{polling:100});
-  await page.waitForFunction(()=>{sailQA.step(.05); return !sailQA.Snd.grill;},null,{polling:100});
+  await page.waitForFunction(()=>{sailQA.step(.05); return !sailQA.Snd.grill && !secondSide.sources.size;},null,{polling:100});
   assert.match(await page.locator('#camp-cook-status').innerText(),/沙丁鱼/);
 }
 
@@ -477,20 +478,17 @@ async function ashore(page,session,anchor,mode) {
   await capture(page,mode+'-dawn');
   const landing=await locationOnSite(page);
   assert.ok(Math.hypot(landing.u,landing.v)>4,'Arrive on the beach and walk to the hearth');
+  assert.equal(await page.evaluate(()=>sailQA.Snd.actionFoleyReady),true,'Camp sound samples decode');
+  assert.equal(await page.evaluate(()=>sailQA.Snd.detailFoleyReady),true,'Camp detail samples decode');
   await page.evaluate(()=>{
     window.campHeard=[];
     const voice=sailQA.CampAudio.voice;
     sailQA.CampAudio.voice=function(name,...args){
       const audio=voice.call(this,name,...args);
-      if(audio && !args[0])campHeard.push({name,audible:audio.source.buffer.getChannelData(0).some(x=>Math.abs(x)>.01)});
+      if(audio && !args[0])campHeard.push({name,sampled:audio.source.buffer===sailQA.Snd.foley[sailQA.CAMP_SOUNDS[name].recording]});
       return audio;
     };
   });
-  // Finish only the diagnostic story line covering the next player control.
-  const notice=page.locator('#story-dialogue:popover-open');
-  assert.equal(await notice.locator('#story-line').innerText(),'测试：登岸营地。');
-  await notice.getByRole('button',{name:'继续',exact:true}).click();
-  await notice.waitFor({state:'hidden'});
   const axes=await walkingAxes(page,session);
   await walkTo(page,session,axes,3.8,-2);
   await walkTo(page,session,axes,1.3,-.8);
@@ -499,7 +497,7 @@ async function ashore(page,session,anchor,mode) {
   assert.ok(steps.some(name=>name.startsWith('sandStep')) && steps.some(name=>name.startsWith('pineStep')),
     'The beach and the pine floor respond with different footsteps: '+steps.join(', '));
   assert.deepEqual([...new Set(steps.map(name=>name.at(-1)))].sort(),['A','B'],'Walking alternates footsteps');
-  assert.ok(footsteps.every(step=>step.audible),'Walking plays the camp variations');
+  assert.ok(footsteps.every(step=>step.sampled),'Walking plays the camp recordings');
   await tick(page,.5);
   assert.equal(await page.evaluate(()=>campHeard.filter(cue=>/step/i.test(cue.name)).length),footsteps.length,
     'Stationary sailors make no footsteps');

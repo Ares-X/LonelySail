@@ -144,7 +144,7 @@ const Archaeology = {
         if(PassagePilot.target===Chart.target) PassagePilot.stop();
         Chart.select(null); Chart.updateRoute();
       }
-      if (id==='bottle' && Snd.ready && Snd.ctx.state==='running') {
+      if (id==='bottle' && Snd.ready && Snd.ctx.state==='running' && Snd.foley.bottleLift) {
         const bottle=this.bottle(), x=Cam.pos[0]+Globe.dx(bottle.x-Waves.originX-Cam.pos[0]);
         const [distance,pan]=Snd.location(x, .2, bottle.z-Waves.originZ);
         const out=Snd.fxPan(pan,.08);

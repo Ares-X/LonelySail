@@ -142,7 +142,6 @@ function presentVoyage(presentDt, wallDt=presentDt) {
   HomeBay.updateSound();
   ElderGaze.update(presentDt,W);
   if (Snd.ready) {
-    Snd.setApparitionQuiet(ElderGaze.quiet);
     const shore = Islands.nearestShore(Cam.pos[0], Cam.pos[2]), hit = S.pendingHullSound;
     Snd.update(presentDt, { waveH: Waves.Hs, wind: W.wind, gust: S.gust.k, rain: W.rain, vy: Boat.vy, contact: hit, anchored: Boolean(Anchorage.point), sunHeight: Sky.sunDir[1], rv: Boat.rv, shore: shore.d, island: shore.I, gybe: Boat.gybe });
   }

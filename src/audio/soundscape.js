@@ -1,11 +1,12 @@
 import { sampleCanopy } from '../world/coastlines.js';
+import { shapeFoley } from './foley.js';
 import { grillSizzle } from './scene-effects.js';
 import { rainSheet, rustle } from './weather-texture.js';
 import { Activity } from '../voyage/activity.js';
 import { Cabin, CampLife, EncounterVessel, input } from '../voyage/aboard.js';
 import { Boat } from '../vessels/boat-state.js';
-import { takeEarlyVoyageAudio } from '../startup/cover-state.js';
-import { voyageStopSignal } from '../startup/runtime-status.js';
+import { readAssetFile, takeEarlyVoyageAudio } from '../startup/cover-state.js';
+import { runtimeHalted, voyageStopSignal } from '../startup/runtime-status.js';
 import { Globe, homeBayBerth } from '../world/geography.js';
 import { M4, TAU, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { SURGE_WAVE } from '../shaders/sky.js';
@@ -18,17 +19,19 @@ import { collisionPiers, harbourWorks, homeBayPier } from '../world/landmarks.js
 import { DeckWash } from '../vessels/deck-wash.js';
 import { RigStrain } from '../vessels/rig-strain.js';
 import { seaDensity } from '../vessels/hull-dynamics.js';
+import { VOYAGE_FOLEY_CUES, VOYAGE_FOLEY_MP3 } from './voyage-foley.js';
+import { CAMP_AND_DECK_FOLEY_CUES, CAMP_AND_DECK_FOLEY_MP3 } from './camp-and-deck-foley.js';
 import { CampAudio } from './camp-ambience.js';
 import { Trail, lightningStrokes } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 
 import { S, underway } from '../voyage/state.js';
-import { foleyBuffer } from './foley.js';
 import { DeckFoley } from './deck-detail.js';
+import { DETAIL_FOLEY_CUES, DETAIL_FOLEY_MP3 } from './detail-foley.js';
 import { sideRandom } from '../core/voyage-seed.js';
 
 /* ============================================================
-   audio: procedural ship, weather, sea and score
+   audio: sampled ship, procedural weather, sea and score
    ============================================================ */
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 const CH = {
@@ -260,14 +263,30 @@ const Snd = {
     this.nextRipple = 0; this.mixClock = 1;
     this.ks = new Map(); this.phraseT = C.currentTime + 1.2; this.ci = 0;
     this.motif = null; this.mood = 'sunset'; this.lastDeg = 7;
+    this.foley = {};
+    this.deckWater = null;
+    this.harbourLaps = null;
     this.harbourCreakAt = 0;
     this.harbourLoaded = false;
     this.harbourKitchenAt = 0;
-    this.deckWaterPan = this.fxPan(0, 0, this.weatherBed);
-    this.deckWater = bed(foleyBuffer(C, 'deckWater'), 'lowpass', 3200, .72, this.deckWaterPan, 1, 0);
-    this.harbourPan = this.fxPan(0, .08, this.exterior);
-    this.harbourLaps = bed(foleyBuffer(C, 'quayWater'), 'lowpass', 2350, .72, this.harbourPan, 1, .15);
-
+    // Activating the device only connects clips already prepared for this voyage.
+    this.prepareFoley();
+    this.foleyReady = this.voyageBank.then(foley => {
+      Object.assign(this.foley, foley);
+      return true;
+    }).catch(() => false);
+    this.actionFoleyReady = this.actionBank.then(foley => {
+      this.deckWaterPan = this.fxPan(0, 0, this.weatherBed);
+      this.deckWater = bed(foley.deckWater, 'lowpass', 3200, .72, this.deckWaterPan, 1, 0);
+      Object.assign(this.foley, foley);
+      return true;
+    }).catch(() => false);
+    this.detailFoleyReady = this.detailBank.then(foley => {
+      this.harbourPan = this.fxPan(0, .08, this.exterior);
+      this.harbourLaps = texture(foley.quayWater, 'lowpass', 2350, .72, this.harbourPan);
+      Object.assign(this.foley, foley);
+      return true;
+    }).catch(() => false);
     const quietLocalVoices = () => {
       this.stopGrill();
       CampAudio.leave(true);
@@ -283,8 +302,44 @@ const Snd = {
     this.thunderSources = [];
     this.ready = true;
   },
+  prepareFoley() {
+    if (this.banksReady) return this.banksReady;
+    // AudioBuffer can be played by the live context at any device sample rate.
+    // Decode without activating the speakers or requiring a departure gesture.
+    const ctx=new OfflineAudioContext(1,1,44100);
+    this.voyageBank=this.loadFoley(ctx,VOYAGE_FOLEY_MP3,VOYAGE_FOLEY_CUES);
+    this.actionBank=this.loadFoley(ctx,CAMP_AND_DECK_FOLEY_MP3,CAMP_AND_DECK_FOLEY_CUES);
+    this.detailBank=this.loadFoley(ctx,DETAIL_FOLEY_MP3,DETAIL_FOLEY_CUES);
+    this.banksReady=Promise.all([this.voyageBank,this.actionBank,this.detailBank]).then(()=>{});
+    this.banksReady.catch(()=>{});
+    return this.banksReady;
+  },
+  async loadFoley(ctx,url,cues) {
+    let bytes;
+    const file=readAssetFile(url);
+    if (file) bytes=await (await file).arrayBuffer();
+    else {
+      const response=await fetch(url);
+      if (!response.ok) throw Error('航行录音读取失败 ('+response.status+')');
+      bytes=await response.arrayBuffer();
+    }
+    const bank=await ctx.decodeAudioData(bytes);
+    const clips = {};
+    for (const [name, [offset, duration, channels]] of Object.entries(cues)) {
+      const start = Math.round(offset * bank.sampleRate), length = Math.round(duration * bank.sampleRate);
+      if (start + length > bank.length || channels > bank.numberOfChannels) throw Error('Incomplete voyage audio');
+      const clip = ctx.createBuffer(channels, length, bank.sampleRate);
+      for (let channel = 0; channel < channels; channel++) {
+        clip.copyToChannel(bank.getChannelData(channel).subarray(start, start + length), channel);
+      }
+      clips[name] = clip;
+    }
+    shapeFoley(ctx,clips);
+    return clips;
+  },
   playFoley(name, when, rate, level, destination) {
-    const buffer = foleyBuffer(this.ctx, name);
+    const buffer = this.foley[name];
+    if (!buffer) return null;
     const source = this.ctx.createBufferSource(), gain = this.g(level);
     source.buffer = buffer;
     source.playbackRate.value = rate;
@@ -308,6 +363,22 @@ const Snd = {
     for (const [param, value] of [[this.mus.gain, this.musicOn ? m : 0], [this.amb.gain, a]]) {
       param.cancelScheduledValues(t); param.setTargetAtTime(value, t, .035);
     }
+  },
+  quietUntil:0, quietLatched:false, lastSleeperAt:-Infinity,
+  apparitionPrelude(sleeperSeen,pressure,blocked) {
+    const now=performance.now()/1000;
+    if (sleeperSeen) {
+      this.lastSleeperAt=now;
+      if (!this.quietLatched && pressure>=.20) {
+        this.quietLatched=true;
+        // Leave a short, click-free cut before the three seconds at zero.
+        this.quietUntil=now+3.018;
+      }
+    } else if (now-this.lastSleeperAt>12) this.quietLatched=false;
+    if (blocked) this.quietUntil=0;
+    const quiet=now<this.quietUntil;
+    if(this.ready)this.setApparitionQuiet(quiet);
+    return quiet;
   },
   setApparitionQuiet(quiet) {
     if (this.apparitionQuiet===quiet) return;
@@ -445,6 +516,7 @@ const Snd = {
   },
   mixDeckWater(ashore) {
     const bed = this.deckWater;
+    if (!bed) return;
     if (ashore || Activity.temple || Boat.ship.id !== 'junk' || !DeckWash.rails) {
       this.P(bed.gain, 0, .16);
       return;
@@ -510,9 +582,9 @@ const Snd = {
       }
     }
     if (!nearest) {
+      this.harbourLoaded=false;
       this.harbourKitchenAt=0;
-      this.harbourLoaded = false;
-      this.P(bed.gain, 0, .28);
+      if (bed) this.groundTexture(bed,0);
       return;
     }
     const [px, pz] = nearest, reach = 1-smooth(4, 72, distance);
@@ -532,18 +604,18 @@ const Snd = {
         }
       } else this.harbourKitchenAt=0;
     } else this.harbourKitchenAt=0;
+    if (!bed) return;
     this.P(this.harbourPan.pan, .82*this.directionPan(px-x, pz-z), .19);
-    this.P(bed.gain, .53*reach**2 * (.38+.38*lap+.24*swell), .18);
-    this.P(bed.filter.frequency, 950+2600*reach, .25);
-    this.P(bed.rate, .85+.16*swell+.05*lap, .35);
-    // A pier can groan once as the crest lifts it. Wait for the trough to unload it.
-    if (lap < .36) this.harbourLoaded = false;
+    this.groundTexture(bed, .36*reach**2 * (.38+.38*lap+.24*swell),
+      950+2100*reach, .85+.16*swell+.05*lap);
+    // A plank takes the load once. Wait for the pier to settle between crests.
+    if (lap < .36) this.harbourLoaded=false;
     if (lap > .72 && !this.harbourLoaded) {
-      this.harbourLoaded = true;
+      this.harbourLoaded=true;
       if (reach > .47 && swell > .10 && this.ambientLevel && now > this.harbourCreakAt) {
         this.playFoley(swell > .45 ? 'quayWoodB' : 'quayWoodA', now, .91+.12*swell,
-          .48*reach*(.55+.45*swell), this.harbourPan);
-        this.harbourCreakAt = now + 6 + 5*audioRandom();
+          .39*reach*(.55+.45*swell), this.harbourPan);
+        this.harbourCreakAt=now+6+5*audioRandom();
       }
     }
   },
@@ -600,8 +672,8 @@ const Snd = {
       const stern = Trail.head, emitting = stern && stern.t === S.simT;
       const speed = emitting ? stern.s : 0, bubbles = smooth(.72, 3, speed);
       const wake = emitting ? near * stern.load * smooth(.11, 1.75, speed) : 0;
-      this.P(this.wake.gain, wake * (.025 + .17*bubbles) * (.74 + .26*crest));
-      this.P(this.wake.filter.frequency, 330 + 2700*bubbles);
+      this.P(this.wake.gain, wake * (.025 + .135*bubbles) * (.54 + .46*crest));
+      this.P(this.wake.filter.frequency, 330 + (1240 + 750*crest)*bubbles);
       this.P(this.wake.rate, .74 + .31*bubbles + .10*crest);
       const air = s.wind < CALM_WIND ? 0 : s.wind*s.gust;
       const breeze = smooth(CALM_WIND, 8, air), gale = smooth(9, 26, air);
@@ -712,7 +784,7 @@ const Snd = {
     if (s.gybe) this.gybeSnd();
     this.updateCanvas(dt);
     this.updateRigStrain();
-    this.soundDeckMotion(near, s.rv);
+    if (CampAudio.visit===null) this.soundDeckMotion(near, s.rv);
     this.music();
   },
   updateRigStrain() {
@@ -753,7 +825,7 @@ const Snd = {
     if(now+.30<grill.next)return;
     // Only schedule the next overlap. A stalled frame never replays missed pops.
     const source=ctx.createBufferSource();
-    const {buffer,stride}=grillSizzle(ctx,heat,wet,contact);
+    const {buffer,stride}=grillSizzle(ctx,this.foley,heat,wet,contact);
     source.buffer=buffer;
     source.connect(grill.gain);
     grill.sources.add(source);
@@ -860,18 +932,32 @@ const Snd = {
     bed.setTargetAtTime(1, t+.095, .17);
     const out = this.fxPan(pan, 0, this.exterior);
     const heavy = hardHit > .30;
-    const splash = this.playFoley(heavy ? 'heavySplash' : 'lightSplash', t,
+    const recording = this.playFoley(heavy ? 'heavySplash' : 'lightSplash', t,
       clamp((.96+.20*speed)*Math.sqrt(pitch), .76, 1.30), weight*(.80+.34*hardHit), out);
+    if (!recording) {
+      const strike = this.burst(this.white, t, .13 + .14*weight, 1700 + 2300*speed, .78,
+        (.58 + .52*hardHit)*weight, 'lowpass', out, .024 - .020*hardHit);
+      strike.fl.frequency.exponentialRampToValueAtTime(530 + 180*speed, t + .095);
+    }
+
     // Water brushes past the bow on a light contact. A hard entry also strikes the timbers.
     if (hardHit > 0) this.tone(t, .20+.24*weight, (143+25*speed)*pitch, (83-18*weight)*pitch,
-      .27*weight*hardHit, out, 'triangle', .009);
+      (recording ? .27 : .53)*weight*hardHit, out, 'triangle', .009);
 
+    // A landing leaves a lower, longer wash around the hull as the displaced water spreads.
+    const arrival = t + .043 + .068*speed + .024*Math.abs(side), duration = (.48 + .85*weight)/Math.sqrt(pitch);
     if (Boat.ship.hullOffset) {
       // The second float meets an oblique crest after the first has cut through.
       this.burst(this.pink, t+.033+.079*Math.abs(side), .12+.10*weight, 840+630*speed, .87,
-        .23*weight, 'bandpass', out, .007, 375);
+        (recording ? .23 : .39)*weight, 'bandpass', out, .007, 375);
     }
-    splash.onended = () => out.disconnect();
+    if (recording) {
+      recording.onended = () => out.disconnect();
+      return;
+    }
+    const wash = this.burst(this.white, arrival, duration, (1850 + 800*speed)*pitch, .73,
+      .87*weight, 'bandpass', out, .065 + .055*weight, 560);
+    wash.s.onended = () => out.disconnect();
   },
   thud(impact, slide = 0, pan = 0) {
     const t = this.ctx.currentTime, level = impact * this.deckLevel(), pitch = this.hullPitch();
@@ -899,18 +985,18 @@ const Snd = {
       const turn = travel*(1.4+.30*load), check = t+turn;
       boom.pan.setValueAtTime(-side*.48, t);
       boom.pan.linearRampToValueAtTime(side*.48, check);
-      DeckFoley.cue(this, 'ease', t, 1.16+.14*load, .49*level, -side*.43);
-      DeckFoley.cue(this, 'haul', check-.06, .90+.14*load, .45*level, side*.43);
-      this.burst(this.pink, t, turn+.06, 550*pitch, 1.4, .19*level, 'bandpass', boom, .05, 2130*pitch);
-      this.burst(this.white, t+.38*turn, .62*turn, 1920*pitch, 1.6, .09*level, 'bandpass', boom, .03, 730*pitch);
+      const payOut = DeckFoley.cue(this, 'ease', t, 1.16+.14*load, .49*level, -side*.43);
+      const takeUp = DeckFoley.cue(this, 'haul', check-.06, .90+.14*load, .45*level, side*.43);
+      this.burst(this.pink, t, turn+.06, 550*pitch, 1.4, (payOut ? .19 : .52)*level, 'bandpass', boom, .05, 2130*pitch);
+      this.burst(this.white, t+.38*turn, .62*turn, 1920*pitch, 1.6, (takeUp ? .09 : .22)*level, 'bandpass', boom, .03, 730*pitch);
       this.tone(check, .15+.12*load, 260*pitch, 199*pitch, .16*level, boom, 'triangle', .008)
         .addEventListener('ended', () => boom.disconnect(), {once: true});
       return;
     }
     boom.pan.setValueAtTime(-side*.48, t);
     boom.pan.linearRampToValueAtTime(side*.48, catchTime);
-    DeckFoley.cue(this, 'ease', t, 1.20+.17*load, .32*level, -side*.32);
-    this.burst(this.pink, t, travel+.04, 460, .64, .16*level, 'bandpass', boom, travel*.28, 1250+740*load);
+    const ease = DeckFoley.cue(this, 'ease', t, 1.20+.17*load, .32*level, -side*.32);
+    this.burst(this.pink, t, travel+.04, 460, .64, (ease ? .16 : .36)*level, 'bandpass', boom, travel*.28, 1250+740*load);
     const knockDuration = .16+.06*load;
     const knock = this.tone(catchTime, knockDuration, 202*pitch, 101*pitch, (.14+.11*load)*level, boom, 'triangle', .004);
     this.burst(this.white, catchTime+.005, .08+.04*load, 1330+640*load, .9, .25*level, 'bandpass', boom, .005, 780);
@@ -978,39 +1064,66 @@ const Snd = {
     const pressure = smooth(3, 95, Math.abs(panel.pressure));
     const fold = .5+.5*Math.sin(panel.twist*3 + panel.phase*.47);
     const pitch = clamp(1.75 / Math.sqrt(Math.max(.65, span)), .52, 1.75) * (.90+.18*pressure);
-    if (!fill) {
-      const cloth = this.playFoley('sailFlutter', t,
-        clamp(Math.sqrt(pitch)*(.94+.12*fold), .87, 1.40), level*.64*(.82+.18*pressure), out);
-      cloth.onended = () => out.disconnect();
+    const recording = this.playFoley(fill ? 'sailFill' : 'sailFlutter', t,
+      clamp(Math.sqrt(pitch)*(.94+.12*fold), .87, 1.40), level*.64*(.82+.18*pressure), out);
+    if (recording) {
+      recording.onended = () => out.disconnect();
       return;
     }
-    const duration = (.21-.035*pressure) / Math.sqrt(pitch);
-    const body = this.burst(this.pink, t, duration, 690*pitch, .79,
-      level*.66, 'bandpass', out, .009, 225*pitch);
-    // The sheet checks the moving cloth in a single pressure stroke.
-    this.burst(this.brown, t, .046/Math.sqrt(pitch), 610*pitch, .79,
-      level*(.80+.22*pressure), 'lowpass', out, .002, 225*pitch);
-    this.burst(this.white, t+.005, .054/Math.sqrt(pitch), 1870*pitch, 1.25,
-      level*(.38+.24*pressure), 'bandpass', out, .002, 610*pitch);
-    if (Boat.ship.id === 'junk') this.tone(t+.03, .043, 540*pitch, 405*pitch,
-      .046*level*pressure, out, 'triangle', .009);
+    const duration = (fill ? .21-.035*pressure : .18+.09*fold) / Math.sqrt(pitch);
+    const body = this.burst(this.pink, t, duration, (fill ? 690 : 970)*pitch, .79,
+      level*(fill ? .66 : .57), 'bandpass', out, fill ? .009 : .029, (fill ? 225 : 1870)*pitch);
+    if (fill) {
+      // The sheet checks the moving cloth in a single pressure stroke.
+      this.burst(this.brown, t, .046/Math.sqrt(pitch), 610*pitch, .79,
+        level*(.80+.22*pressure), 'lowpass', out, .002, 225*pitch);
+      this.burst(this.white, t+.005, .054/Math.sqrt(pitch), 1870*pitch, 1.25,
+        level*(.38+.24*pressure), 'bandpass', out, .002, 610*pitch);
+      if (Boat.ship.id === 'junk') this.tone(t+.03, .043, 540*pitch, 405*pitch,
+        .046*level*pressure, out, 'triangle', .009);
+    } else {
+      this.burst(this.white, t+duration*(.36+.15*fold), .069/Math.sqrt(pitch), 2540*pitch, .72,
+        level*.23, 'bandpass', out, .013, 760*pitch);
+    }
     body.s.onended = () => out.disconnect();
   },
   haul(level, easing) {
     const t = this.ctx.currentTime;
     const load = smooth(.5, 13, Boat.aws) * Math.abs(Boat.billow);
-    DeckFoley.cue(this, easing ? 'ease' : 'haul', t,
+    // Keep the procedural draw stable whether the recording is available or not.
+    const friction = audioRandom();
+    const recording = DeckFoley.cue(this, easing ? 'ease' : 'haul', t,
       easing ? 1.12 + .16*(1-load) : 1.02 - .13*load,
       (.46 + .26*load)*level, -.12);
+    if (recording) return;
+    const line = this.fxPan(-.12);
+    const lay = .5+.5*Math.sin(21*Boat.sheet+17*Boat.area);
+    const hz = (790 + 350*load + 160*lay)*this.hullPitch();
+    this.burst(this.pink, t, easing ? .14+.07*load : .12+.04*lay, hz, 1.1, .26*level,
+      'bandpass', line, easing ? .012 : .035, hz*(easing ? 1.42 : .57), friction)
+      .s.addEventListener('ended', () => line.disconnect(), {once: true});
+    this.tone(t+.025+.026*lay, .064+.019*load, hz*.58, hz*(easing ? .69 : .44), (.022+.032*load)*level, line, 'triangle', .012);
   },
   creak(level) {
     const t = this.ctx.currentTime, pitch = this.hullPitch(), lashed = Boat.ship.hullOffset > 0;
     const strain = clamp(2*Math.abs(Boat.rv)+.35*Math.abs(Boat.billow), 0, 1);
     const joint = this.fxPan(.45*Math.sign(Boat.rv || Boat.roll)*this.directionPan(Boat.model[0],Boat.model[2]), .12);
-    const source = this.playFoley(strain > .56 ? 'creakLoad' : 'creakSoft', t,
+    const recording = this.playFoley(strain > .56 ? 'creakLoad' : 'creakSoft', t,
       clamp(Math.sqrt(pitch)*(.91+.14*strain), .74, 1.30),
       level*(.66+.25*strain)*(lashed ? .76 : 1), joint);
-    source.onended = () => joint.disconnect();
+    if (recording) {
+      recording.onended = () => joint.disconnect();
+      return;
+    }
+    const d = (.20+.29*strain)*(lashed ? .78 : 1);
+    const f = (lashed ? 285 : 157+39*strain)*pitch;
+    // Stick-slip friction changes the spacing of the little groans as the load releases.
+    const slips = 2+Math.round(3*strain)+(lashed ? 1 : 0);
+    for (let i = 0; i < slips; i++) {
+      const at = t + d*(i/slips)**1.45, partial = level * Math.sin(Math.PI*(i+1)/(slips+1));
+      this.tone(at, .062+i*.013, f + 8*i, f*.87, (lashed ? .036 : .083)*partial, joint, 'triangle', .012);
+      this.burst(this.pink, at, lashed ? .054 : .095, f*(lashed ? 4 : 3.1), 2, (lashed ? .24 : .16)*partial, 'bandpass', joint, .012);
+    }
   },
   ripple(x, y, z, spread, verticalSpeed = 2, school = null) {
     const [dist, pan] = this.location(x, y, z), t = this.ctx.currentTime;
@@ -1037,6 +1150,8 @@ const Snd = {
   },
   gull(level, pan, kind, bird, random) {
     const t = this.ctx.currentTime, tern = kind === 'tern', goose = kind === 'goose';
+    // At the hearth the birds remain out over the water.
+    if (CampAudio.visit!==null) level*=.32;
     const throat = this.fxPan(pan, .16);
     bird.callRegister ??= .91+.18*random();
     const f = (goose ? 360 : tern ? 1910 : 1090)*bird.callRegister;
@@ -1242,7 +1357,27 @@ const Snd = {
   },
   castOff() {
     if (!this.ready) return;
-    DeckFoley.cue(this, 'release', this.ctx.currentTime, clamp(Math.sqrt(this.hullPitch()), .85, 1.18), .64, -.23);
+    const ctx = this.ctx, t = ctx.currentTime, hull = this.hullPitch();
+    const run=(.22+.11*audioRandom())/Math.sqrt(hull);
+    const lineOffset = audioRandom(), fiberOffset = audioRandom(), cleatOffset = audioRandom();
+    if (DeckFoley.cue(this, 'release', t, clamp(Math.sqrt(hull), .85, 1.18), .64, -.23)) return;
+    // The mooring line runs over the cleat, then the shackle taps the deck.
+    const deck = this.fxPan(-.23);
+    this.burst(this.pink,t,run,850*hull,1.2,.24,'bandpass',deck,.04,420*hull,lineOffset);
+    this.burst(this.white,t+run*.46,run*.64,2100,.9,.081,'bandpass',deck,.024,1100,fiberOffset);
+    this.burst(this.pink,t+run,.08,1650,1.5,.17,'bandpass',deck,.012,1650,cleatOffset);
+    this.tone(t+run+.015,.09,2180,2140,.021,deck,'sine',.002);
+    this.tone(t+run,.14,190*hull,116*hull,.09,deck,'triangle')
+      .addEventListener('ended', () => deck.disconnect(), {once: true});
+    // The first rope movement is immediate. A take decoded during that
+    // movement can still add the texture of the cleat before we leave it.
+    const started = performance.now();
+    this.detailFoleyReady?.then(loaded => {
+      if (!loaded || this.ctx !== ctx || !this.ambientLevel || ctx.state !== 'running' ||
+          document.hidden || runtimeHalted || !underway || performance.now()-started > 180 ||
+          ctx.currentTime-t > .16) return;
+      DeckFoley.cue(this, 'release', Math.max(ctx.currentTime, t+.075), 1.14, .29, -.23);
+    });
   },
   handTempo() {
     const now=this.ctx.currentTime, pause=now-(this.lastHandAt ?? -10);
