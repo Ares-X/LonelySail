@@ -1,4 +1,4 @@
-// Hand-maintained sea film lookup: RG encodes signed slope around 0.5; BA stores membranes and aeration.
+// Hand-maintained sea film lookup: RG encodes signed slope around 0.5; BA stores warped turbulence and aeration.
 // Frozen GLSL: 5d56a38, sea-surface-film.frag.
 diagnostic(off, derivative_uniformity);
 var<private> tileUV: vec2<f32>;
@@ -37,32 +37,6 @@ fn surfaceSlopes(uv: ptr<function, vec2<f32>>) -> vec2<f32> {
         slope = slope + direction * amplitude * (cs + 0.2f * (cs * cs - sn * sn));
     }
     return slope * 0.092f;
-}
-
-// Keep the closest and second-closest cell distance: their gap becomes the foam membrane.
-fn foamCells(uv: ptr<function, vec2<f32>>, cells: ptr<function, f32>) -> vec2<f32> {
-    var y: i32;
-    var x: i32;
-    var point: vec2<f32> = *uv * *cells;
-    var cell: vec2<f32> = floor(point);
-    var local: vec2<f32> = fract(point);
-    var first: f32 = 5f;
-    var second: f32 = 5f;
-    for (y = -1i; y <= 1i; y++) {
-        for (x = -1i; x <= 1i; x++) {
-            var step: vec2<f32> = vec2<f32>(f32(x), f32(y));
-            let gridStep = step;
-            let neighbour = cell + step;
-            let period = vec2(*cells);
-            var wrappedCell: vec2<f32> = neighbour - floor(neighbour / period) * period;
-            let jitter = waveSeed(&wrappedCell);
-            var offset: vec2<f32> = gridStep + vec2(0.06f) + jitter * 0.88f - local;
-            var squared: f32 = dot(offset, offset);
-            second = min(second, max(squared, first));
-            first = min(first, squared);
-        }
-    }
-    return vec2<f32>(sqrt(first), sqrt(second) - sqrt(first));
 }
 
 // Wrap negative cell coordinates with floor before hashing; the four corners interpolate across tile edges.
@@ -119,22 +93,6 @@ fn bakeSeaFilm() {
     let fineWarpY = noiseAt(&fineYUV, &fineYCells);
     var filmUV: vec2<f32> = filmBase + filmBent * 0.061f + vec2<f32>(filmStrands, crossWarp) * 0.017f + vec2<f32>(fineWarpX, fineWarpY)
         * 0.006f;
-    var largeUV: vec2<f32> = filmUV;
-    var largeCount: f32 = 13f;
-    let largeCell = foamCells(&largeUV, &largeCount);
-    var large: vec2<f32> = largeCell;
-    var smallUV: vec2<f32> = filmUV + vec2<f32>(0.13f, -0.23f);
-    var smallCount: f32 = 41f;
-    let smallCell = foamCells(&smallUV, &smallCount);
-    var small: vec2<f32> = smallCell;
-    var beadUV: vec2<f32> = uv + broad * 0.006f;
-    var beadCount: f32 = 89f;
-    let beadCell = foamCells(&beadUV, &beadCount);
-    var beads: vec2<f32> = beadCell;
-    var web: f32 = 1f - smoothstep(0.012f, 0.108f, large.y);
-    var beadsRim: f32 = 1f - smoothstep(0.035f, 0.17f, abs(beads.x - 0.28f));
-    var fineWeb: f32 = 1f - smoothstep(0.015f, 0.133f, small.y);
-    var membranes: f32 = clamp(web * (0.49f + 0.48f * strands) + fineWeb * (0.18f + 0.54f * strands) + 0.27f * beadsRim, 0f, 1f);
     var lowPatchUV: vec2<f32> = filmUV;
     var lowPatchCells: f32 = 5f;
     let lowPatches = noiseAt(&lowPatchUV, &lowPatchCells);
@@ -146,12 +104,13 @@ fn bakeSeaFilm() {
     var finePatchCells: f32 = 49f;
     let finePatches = noiseAt(&finePatchUV, &finePatchCells);
     var islands: f32 = 0.43f * lowPatches + 0.27f * mediumPatches + 0.17f * strandPatches + 0.13f * finePatches;
-    var aeration: f32 = clamp(smoothstep(0.37f, 0.63f, islands) + 0.38f * fineWeb - 0.32f * smoothstep(0.21f, 0.61f, small.y), 0f, 1f);
+    let aeration = smoothstep(.3f,.72f,islands);
+    let streaks = smoothstep(.15f,.85f,.39f*strands+.32f*finePatches+.29f*crossWarp);
     var slopeUV: vec2<f32> = uv;
     let sampledSlope = surfaceSlopes(&slopeUV);
     var slope: vec2<f32> = sampledSlope;
     let encodedSlope = clamp(vec2(0.5f) + slope, vec2(0f), vec2(1f));
-    filmSample = vec4<f32>(encodedSlope.x, encodedSlope.y, membranes, aeration);
+    filmSample = vec4<f32>(encodedSlope.x, encodedSlope.y, streaks, aeration);
     return;
 }
 

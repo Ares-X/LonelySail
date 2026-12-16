@@ -19,6 +19,7 @@ import { Cam } from '../../voyage/camera.js';
 import { BIO, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { templeDaylight } from './apparitions.js';
+import { bindFoam } from './foam.js';
 import { bindRipples } from './ripples.js';
 import { worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { MirrorView } from '../mirror-target.js';
@@ -64,7 +65,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P,'uSeaArea',nearSeaBounds);
   setU(P,'uFarSeaArea',distantSeaBounds);
   setU(P,'uSeaShape',SeaRegions.shapes.subarray(0,P.u.uFarSeaArea?32:16));
-  bindTexture(P,'uSeaFilm',seaFilm); bindTexture(P,'uWaveDetail',waveDetail); bindRipples(P);
+  bindTexture(P,'uSeaFilm',seaFilm); bindTexture(P,'uWaveDetail',waveDetail); bindRipples(P); bindFoam(P);
   bindTexture(P,'uBoatShadow',shadowTex);
   bindTexture(P,'uSceneReflection',MirrorView.tex); setU(P,'uReflectionVP',mirrorVP);
   setU(P,'uTrenchDay',templeDaylight()); setU(P,'uElderWeather',weatherVeil);
