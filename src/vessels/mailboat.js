@@ -1,13 +1,15 @@
-import { DEPARTURE, Globe } from '../world/geography.js';
+import { Globe } from '../world/geography.js';
+import { placePoint } from '../world/layout.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 
 // The lost mailboat is saved in chart coordinates, including its paid-out towline.
 const MailboatWater = (() => {
   const sites={};
-  for (const [id,dx,dz,name] of [
-    ['mirror',-820,460,'云镜海东口'], ['squall',-20000,8000,'风暴海峡东口']
-  ]) sites[id]={x:DEPARTURE.x+dx,z:DEPARTURE.z+dz,name,kind:'sounding',id:'mail-search-'+id,R:8,radius:22,
-    description:'邮班最后传信的水面。到这里需要再辨认失帆邮艇的位置。'};
+  for (const [route,name] of [['mirror','云镜海东口'],['squall','风暴海峡东口']]) {
+    const id='mail-search-'+route;
+    sites[route]={...placePoint(id),name,kind:'sounding',id,R:8,radius:22,
+      description:'邮班最后传信的水面。到这里需要再辨认失帆邮艇的位置。'};
+  }
   const bowAttachmentZ=3.18;
   const ropeLength=line=>line==='long'?20:7.5;
   function spawn(route,seed) {

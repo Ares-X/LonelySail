@@ -87,6 +87,8 @@ const places=[
   {id:'charted-setsail',kind:'point',anchorId:'home',offsetM:[0,-195]},
   landmark('devil-reef', '魔鬼礁', '老水手入夜绕开这道黑礁。月下有几道水痕横穿波列，一前一后向礁外游去。', -4200, -2000, 2, 28, 3.0, 733),
 
+  {id:'mail-search-mirror',kind:'point',anchorId:'cloud-mirror',offsetM:[-20,-1340]},
+  {id:'mail-search-squall',kind:'point',anchorId:'squall-passage',offsetM:[6000,-2000]},
   {id:'turtle-habitat',kind:'point',offsetM:[20275,5100]},
   {id:'turtle-reef',kind:'point',anchorId:'turtle-habitat',offsetM:[0,-5]},
   {id:'ink-sea',kind:'point',offsetM:[-23900,4900],name:'弦月列岛北槽',radius:90,
