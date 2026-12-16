@@ -160,6 +160,36 @@ async function merchantTrips(page,other,opening) {
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.finance.turn),4,'弃货不增长商誉');
   return {available:afterBuy,safeProfit:first.profit,wreckProfit:damaged.profit,indemnity:damaged.claim};
 }
+async function offshoreTrips(page) {
+  const open = async () => {
+    if (!await page.locator('#port-office').evaluate(el=>el.open)) await office(page);
+  };
+  const accept=page.locator('[data-office-key=accept-offshore]');
+  const card=page.locator('.cargo-offer').filter({has:accept});
+  const placeAndDeliver=()=>page.evaluate(async()=>{
+    const {Boat,Weather,Globe,Ledger,Freight}=sailQA;
+    const place=mark=>{Boat.x+=Globe.dx(mark.x-Weather.absX()); Boat.z+=mark.z-Weather.absZ();};
+    const cargo=Freight.current();
+    place(Freight.nextMark(cargo));
+    await Freight.recordWaypoint(cargo);
+    place(Freight.nextMark(Freight.current()));
+    await Freight.deliver(cargo.id);
+    return Ledger.state.freight.voyages.offshore.pay;
+  });
+  const glass=await page.evaluate(()=>sailQA.Freight.tradeQuota('small').left);
+  for (const [quote,pay,left] of [['105–210',210,2],['45–90',90,1]]) {
+    await open();
+    assert.match(await card.innerText(),new RegExp(quote+' 银币'));
+    assert.match(await card.innerText(),new RegExp('本航季剩 '+left+' / 2 单'));
+    await loadCargo(page,'offshore');
+    assert.equal(await placeAndDeliver(),pay);
+  }
+  await open();
+  assert.equal(await accept.isDisabled(),true);
+  assert.equal(await accept.innerText(),'本航季已接满');
+  assert.match(await page.evaluate(()=>sailQA.Freight.start('offshore').then(()=>'',err=>err.message)),/本航季外运委托已接满/);
+  assert.equal(await page.evaluate(()=>sailQA.Freight.tradeQuota('small').left),glass);
+}
 async function mixedIceReceipt(browser) {
   const page=await browser.newPage();
   try {

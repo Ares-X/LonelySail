@@ -294,13 +294,16 @@ const PortOffice = {
         heading('远航委托','compass');
         const voyages=document.createElement('div');
         voyages.className='freight-offers'; root.append(voyages);
-        for (const [kind,route] of Object.entries(Freight.routes)) {
+        for (const kind of Object.keys(Freight.routes)) {
+          const route=Freight.job(kind,port.id), quota=route.seasonCap && Freight.tradeQuota(kind);
           const locked=Boat.ship.grade<route.grade, done=kind==='survey' && ledger.voyages.survey;
           const full=!Shipyard.canLoad(Boat.ship,route.kg);
           const charge=route.minPay===route.pay?route.pay:route.minPay+'–'+route.pay;
-          const label=done?'已完成':locked?'需要 '+Shipyard.grades[route.grade]:full?'装载空间不足':'接下委托';
-          parcel(voyages,kind,port.id,route.kg+' 公斤 · '+route.note,charge,
-            button('accept-'+kind,label,()=>this.run(()=>Freight.start(kind),'委托已接下，第一站已标在罗盘上'),!!(locked || done || full)));
+          const exhausted=quota && !quota.left;
+          const label=done?'已完成':locked?'需要 '+Shipyard.grades[route.grade]:exhausted?'本航季已接满':full?'装载空间不足':'接下委托';
+          const remaining=quota?' · 本航季剩 '+quota.left+' / '+quota.cap+' 单':'';
+          parcel(voyages,kind,port.id,route.kg+' 公斤 · '+route.note+remaining,charge,
+            button('accept-'+kind,label,()=>this.run(()=>Freight.start(kind),'委托已接下，第一站已标在罗盘上'),!!(locked || done || full || exhausted)));
         }
       }
       this.tradeOffer(other || counter('自购玻璃 · 看进价'),port,dest,button);
