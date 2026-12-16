@@ -443,6 +443,14 @@ async function nightAtHearth(page,session,mode) {
     await result.dispose();
     if (action==='cancel') assert.deepEqual(await read(),night);
   }
+  const skip=page.locator('#camp-skip');
+  assert.ok(await skip.isVisible());
+  await tick(page,1);
+  assert.deepEqual(await read(),night,'Preview must not advance cargo or spend fuel');
+  if (session) await skip.tap();
+  else await page.evaluate(()=>{for(let i=0;i<120 && document.getElementById('camp-night').open;i++)sailQA.step(.05);});
+  assert.ok(await skip.isHidden());
+  assert.ok(await page.evaluate(()=>sailQA.CampLife.sample().light.coalHeat>0 && sailQA.CampLife.sample().light.smoke>0));
   const dawn=await read();
   assert.ok(Math.abs(dawn.weather-night.weather-480)<1e-8);
   assert.deepEqual(dawn,{...night,hour:6.1,weather:dawn.weather,fire:'out',fuel:0});
