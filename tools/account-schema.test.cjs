@@ -7,11 +7,11 @@ const load=async()=>(await import('../src/storage/account-schema.js')).AccountSc
 test('empty storage starts fresh and a current captain round-trips without filling fields',async()=>{
   const schema=await load(), account=schema.fresh();
   assert.deepEqual(schema.readAccount(undefined),account);
-  assert.equal(account.navigation.chartLayout,2);
+  assert.equal(account.navigation.chartLayout,3);
   const {surveyColumns,surveyRows,surveyBytes,surveyRecord}=await import('../src/storage/account-records.js');
   const {Globe}=await import('../src/world/geography.js');
-  assert.deepEqual([surveyColumns,surveyRows,surveyBytes],[256,184,5888]);
-  assert.deepEqual([surveyRecord.row(Globe.zMax),surveyRecord.row(Globe.zMin)],[0,183]);
+  assert.deepEqual([surveyColumns,surveyRows,surveyBytes],[224,204,5712]);
+  assert.deepEqual([surveyRecord.row(Globe.zMax),surveyRecord.row(Globe.zMin)],[0,203]);
   account.coins=420;
   account.navigation.berth='cape';
   account.fishMarket.hold.sardine={count:4,value:16,kg:.76};
@@ -26,11 +26,13 @@ test('pre-layout accounts and incomplete current records are refused without mod
   const copy=structuredClone(beforeCape);
   assert.throws(()=>schema.readAccount(beforeCape),SaveVersionError);
   assert.deepEqual(beforeCape,copy);
-  const oldChart=schema.fresh();
-  oldChart.navigation.chartLayout=1;
-  const oldChartCopy=structuredClone(oldChart);
-  assert.throws(()=>schema.readAccount(oldChart),SaveVersionError);
-  assert.deepEqual(oldChart,oldChartCopy);
+  for (const layout of [1,2]) {
+    const oldChart=schema.fresh();
+    oldChart.navigation.chartLayout=layout;
+    const oldChartCopy=structuredClone(oldChart);
+    assert.throws(()=>schema.readAccount(oldChart),SaveVersionError);
+    assert.deepEqual(oldChart,oldChartCopy);
+  }
   assert.throws(()=>schema.readAccount({revision:3,coins:777}),SaveVersionError);
   for(const mutate of [
     a=>delete a.finance,

@@ -1,5 +1,5 @@
 import { TAU, bearingDeg, clamp, mulberry32, smooth } from '../core/math.js';
-import { placePoint, places, worldDatum } from './layout.js';
+import { placePoint, places, worldDatum, worldLandGroups } from './layout.js';
 
 // Retain the current startup and map interfaces. The harbour does not define the chart datum.
 const DEPARTURE=placePoint('home');
@@ -12,16 +12,16 @@ const homeBayBerth={id:bay.id,kind:bay.kind,symbol:bay.symbol,name:bay.name,...p
 
 // The navigation chart is an equidistant cylinder at game scale. The
 // simulation keeps continuous metres on deck; chart longitudes repeat.
-const zMin=worldDatum.z-worldDatum.pole, zMax=worldDatum.z+worldDatum.north;
+const zMin=worldDatum.z-worldDatum.south, zMax=worldDatum.z+worldDatum.north;
+const equator=worldDatum.z+worldDatum.equatorOffset;
 const Globe = {
   zMin,zMax,zSpan:zMax-zMin,zCenter:(zMin+zMax)/2,
-  width:worldDatum.width, pole:worldDatum.pole,
-  // World 1 still shares its original public waters with older game builds.
-  inCommunityV1(z,room=0){return Math.abs(z-worldDatum.z)+room<=worldDatum.pole;},
-  matchesWorldPlate(width,height){return width>0 && width*this.zSpan===height*this.width;},
+  width:worldDatum.width,
+  matchesWorldPlate(width,height){return width>0 && Math.round(width*this.zSpan/this.width)===height;},
   dx(delta){return delta-this.width*Math.floor(delta/this.width+.5);},
   xNear(x,reference){return reference+this.dx(x-reference);},
-  latitude(z){return clamp((z-worldDatum.z)/this.pole,-1,1);}
+  latitude(z){return clamp((z-equator)/(z>=equator?zMax-equator:equator-zMin),-1,1);},
+  zAtLatitude(latitude){return equator+clamp(latitude,-1,1)*(latitude>=0?zMax-equator:equator-zMin);}
 };
 // Each shoal, front or gyre has its own extent across and along the current.
 // The two harmonics below describe the same boundary on the chart and on the water.
@@ -95,39 +95,19 @@ function islandAt(kind,name,description,x,z,type,R,H,seed,terrainSeeds) {
 // coastline in the chart, the terrain mesh, the keel survey and the breakers.
 function buildWorldLand() {
   const parts=[];
-  function group(id,name,description,kind,rows) {
+  function group(id,name,description,kind,rows,label=true) {
     rows.forEach(([x,z,r,h,type,seed,amp],index)=>{
       const I=chartedIsland(id+'-'+index,name,description,x,z,type,r,h,seed);
-      I.landGroup=id; I.labelLand=index===0;
+      I.landGroup=id; I.labelLand=label && index===0;
       if(coastalBedrock[id]) I.bedrock=coastalBedrock[id];
       if(amp) I.a=amp;
       I.iceCap=kind==='ice'; I.grove=kind==='grove';
-      I.warm=I.iceCap?.04:I.grove?.98:clamp(.83-.65*Math.abs(z)/Globe.pole,.12,.85);
+      I.warm=I.iceCap?.04:I.grove?.98:clamp(1.05-1.05*Math.abs(Globe.latitude(I.z)),.12,.95);
       parts.push(I);
     });
   }
-  group('west-fells','沉铜大陆','铜色断崖自西向东分岔，海船沿岬底的深水折向南湾。','continent',[
-    [-32600,-8300,5100,540,1,8121,[.31,.16,.095,.045]],[-35400,-10700,3700,395,0,8127],
-    [-29100,-6480,3150,390,1,8131],[-27400,-7100,1600,210,1,8136],[-36400,-6850,1700,141,0,8139]]);
-  group('north-reach','白脊大陆','花岗岩山脊向北伸进极岸，西岸由海峡割开。','continent',[
-    [-13200,12400,3890,675,0,9112,[.34,.14,.065,.048]],[-15900,13900,3410,475,1,9122],
-    [-11200,15150,3960,590,0,9129],[-17360,11800,1350,260,1,9132]]);
-  group('red-coast','赤湾大陆','红褐色的岩岸围出一处背风的长湾，南面通往极地航道。','continent',[
-    [4700,-12700,4420,490,1,7130,[.33,.17,.09,.045]],[8500,-12600,3300,390,0,7132],
-    [10900,-14350,2660,305,1,7138],[360,-12200,1590,150,1,7142]]);
-  group('east-cape','千岬大陆','深湾和背风列岛从东端一直延至零经航道。','continent',[
-    [33800,2850,4030,590,0,6550,[.30,.13,.09,.05]],[36000,400,3420,420,1,6558],
-    [37700,-1850,2710,253,0,6561],[-37100,-2470,1700,160,1,6564]]);
-  group('basalt-chain','弦月列岛','一列火山残岛向北弯曲，各岛之间留有深水槽。','islands',[
-    [3800,11400,740,187,0,5212],[4900,12200,490,140,3,5217],[5800,12960,345,67,1,5221],
-    [7150,13400,410,84,3,5224],[8300,13680,260,53,1,5228]]);
-  group('wind-chain','听风群岛','分散的小山岛在东南信风带围出一条宽水道。','islands',[
-    [-11000,-700,790,163,0,3913],[-9600,0,470,90,1,3915],[-7900,1210,325,66,2,3919],
-    [-7180,1770,225,58,3,3922]]);
-  group('verdant-grove','浮翠林岛','树岛从浅礁上升起，林根下的海湾有东南深水口。','grove',[
-    [-16905,8020,173,30,1,7242,[.25,.14,.10,.055]],[-16630,8230,125,22,1,7247],
-    [-16378,8150,99,19,2,7251],[-16185,7940,88,16,1,7257],[-17120,7810,107,17,1,7260],
-    [-17188,7630,61,12,2,7264]]);
+  for (const {id,name,description,kind,parts,label} of worldLandGroups)
+    group(id,name,description,kind,parts,label);
   const polar=placePoint('polar-drift');
   const outlet=chartedIsland('twin-ridge-glacier','双脊冰川',
     '北冕冰原的两道冰流在这里汇合，冰舌尽头是一道临海的蓝冰断崖。',polar.x-worldDatum.x+750,polar.z-worldDatum.z+1920,1,1200,345,43671);

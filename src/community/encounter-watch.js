@@ -6,7 +6,7 @@ import { runtimeHalted } from '../startup/runtime-status.js';
 import { QS, fromRlyeh, voyage } from '../voyage/catalog.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
-import { Globe } from '../world/geography.js';
+import { communityV1 } from './world-v1.js';
 import { manualPace } from '../voyage/routes.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';
@@ -67,7 +67,7 @@ const EncounterWatch = {
     };
     const eligible=()=>underway && !runtimeHalted && !fromRlyeh && voyage?.site!=='temple' &&
       !Activity.temple && !CampShore.active && !PassagePilot.target && !manualPace.fast;
-    const inArea=()=>Globe.inCommunityV1(Weather.absZ());
+    const inArea=()=>communityV1.contains(Weather.absZ());
     const network=new EncounterNetwork({
       endpoint,
       getPose:()=>eligible() && inArea() && !document.hidden && !suspended ?
