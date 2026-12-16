@@ -86,7 +86,7 @@ const skipjack={
 
 export const landedTunaProfiles=Object.freeze({bluefin,skipjack});
 
-function buildTunaSurface(id,near){
+export function buildTunaSurface(id,near){
  const profile=landedTunaProfiles[id],{sections,anchors,fins,tail,lod}=buildFishSkeleton(profile,near);
  const [raw,rays,ochre,ivory]=profile.colours.map(s=>new Color(s)),ink=new Color('#394751');
  const skin=fishCoat.coastalSilver(profile.paint),colour=new Color();
