@@ -61,6 +61,8 @@ const PR = {
   shoreMist: make('port-mist', 'port mist', {unfilterable:['uDepth']}),
   shore: make('port-town', 'port town'),
   propColour: make('three', 'prop colour'),
+  woodland: make('woodland','wind in trees'),
+  woodShadow: make('woodland-shadow','canopy shadow'),
   pineEdge: make('pine-edge', 'camp forest edge'),
   propColourUv: make('three-4', 'prop colour uv'),
   propMapped: make('three-5', 'prop mapped'),

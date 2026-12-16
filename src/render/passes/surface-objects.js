@@ -26,7 +26,7 @@ import { coastMaterials, reflectionTex, shadowTex } from '../static-targets.js';
 import { RT } from '../targets.js';
 import { MirrorView } from '../mirror-target.js';
 import { Cam } from '../../voyage/camera.js';
-import { common } from '../voyage-uniforms.js';
+import { bindShoreWind, common } from '../voyage-uniforms.js';
 import { S } from '../../voyage/state.js';
 import { boatCommon, drawOverboardSailor, drawVessel, vesselAnimationTime, worksDepth, worksLightVP, worksReady, worksTexel } from './vessels.js';
 import { drawHarbourObjects } from '../harbour-pass.js';
@@ -237,13 +237,16 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   if(landOnly)return;
   lights.push(...lighthouseBeacons(eye,vp));
-  P=PR.boat; boatCommon(P,W,lanternPos);
-  bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
-  setU(P,'uBreakerReach',breakerReach);
-  setU(P,'uVP',vp); setU(P,'uCamPos',eye); setU(P,'uReflectionPass',+mirrored);
-  bindTexture(P,'uBoatShadow',shadowTex); bindTexture(P,'uSkyReflection',reflectionTex); setU(P,'uLightVP',lightVP);
-  // Read only where a coast has a survey, which binds its own tiles.
-  bindTexture(P,'uIslandReliefMap',noRelief); bindTexture(P,'uLastReliefMap',noRelief);
+  function bindScenery(program) {
+    boatCommon(program,W,lanternPos);
+    bindTexture(program,'uCoastSurface',coastMaterials.texture); setU(program,'uSurfaceReady',+coastMaterials.ready);
+    setU(program,'uBreakerReach',breakerReach);
+    setU(program,'uVP',vp); setU(program,'uCamPos',eye); setU(program,'uReflectionPass',+mirrored);
+    bindTexture(program,'uBoatShadow',shadowTex); bindTexture(program,'uSkyReflection',reflectionTex); setU(program,'uLightVP',lightVP);
+    // Read only where a coast has a survey, which binds its own tiles.
+    bindTexture(program,'uIslandReliefMap',noRelief); bindTexture(program,'uLastReliefMap',noRelief);
+  }
+  P=PR.boat; bindScenery(P);
   const shelter=Boat.ship.id==='junk';
   if(shelter) {
     const wick=M4.xform(Boat.model,CabinFittings.wick);
@@ -291,13 +294,25 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     draw(P,whaleMesh,State.opaque);
   }
   setU(P,'uBend',0); setU(P,'uFluke',0); setU(P,'uWet',W.rain*.65);
-  setU(P,'uPineClose',+campGroundActive);
+  let trees=false;
   for(let i=0;i<batchCount;i++){
     const batch=sceneryBatches[i];
-    bindCoastalSurvey(P,batch.island,batch.surveyLevel,frameTime);
-    setU(P,'uModel',batch.model);
+    let bound;
     for(const mesh of batch.meshes){
-      draw(P,mesh,State.opaque);
+      const program=mesh.woodland ? PR.woodland : P;
+      if(mesh.woodland && !trees){
+        bindScenery(program);
+        bindShoreWind(program);
+        setU(program,'uWet',W.rain*.65);
+        setU(program,'uPineClose',+campGroundActive);
+        trees=true;
+      }
+      if(bound!==program){
+        bindCoastalSurvey(program,batch.island,batch.surveyLevel,frameTime);
+        setU(program,'uModel',batch.model);
+        bound=program;
+      }
+      draw(program,mesh,State.opaque);
     }
     batch.meshes.length=0;
   }

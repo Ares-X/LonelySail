@@ -1004,9 +1004,10 @@ function buildCoastalPines(I,site) {
   // Keep the actual roots and twig sockets of the first row. On landing
   // the fine canopy grows from those same points, in clearing coordinates.
   function pine(x,y,z,h,rand){
+    const first=B.count;
     const lean=h*(.27+.25*rand()), kink=(rand()-.5)*h*.24;
     const at=site?.local(I.x+x,I.z+z);
-    const near=at && Math.hypot(at.u,at.v)<17 ? {...at,h,sprigs:[]} : null;
+    const near=at && Math.hypot(at.u,at.v)<17 ? {...at,h,baseY:y,sprigs:[]} : null;
     if(near)edge.push(near);
     const material=near ? coastMaterial.pineBark : 7;
     const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
@@ -1053,6 +1054,7 @@ function buildCoastalPines(I,site) {
         spray(x1,y1+.13*w,z1,width,height,arm+j*.69,!!near,rand);
       }
     }
+    B.rooted(first,y);
   }
   // The oldest trees stand just below the crest. Front ranks are shorter,
   // overlapped stands descending diagonally toward the eastern beach.
@@ -1081,12 +1083,14 @@ function buildCoastalPines(I,site) {
       const xx=x+size*(r()-.5)*4.9, zz=z+size*(r()-.5)*3.4, y=islHeightJ(I,xx,zz);
       if(y<=2.75) continue;
       const tall=size*(.24+.14*r()), ring=2+Math.floor(3*r()), turn=r()*TAU;
+      const first=B.count;
       spray(xx,y+.72*tall,zz,.95*tall,.85*tall,turn);
       for(let k=0;k<ring;k++){
         const b=turn+k*TAU/ring+.4*(r()-.5), reach=tall*(.55+.25*r()), h=tall*(.55+.2*r());
         const sx=xx+reach*Math.cos(b), sz=zz+reach*Math.sin(b);
         spray(sx,islHeightJ(I,sx,sz)+.75*h,sz,1.05*h,.8*h,b+Math.PI/2);
       }
+      B.rooted(first,y,0);
     }
   }
   // Jointed rock shelves emerge from the same surveyed slope under every

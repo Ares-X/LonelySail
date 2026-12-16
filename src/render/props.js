@@ -1,6 +1,7 @@
 import {
   Color, DoubleSide, Frustum, LinearFilter, Matrix3, Matrix4, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, SRGBColorSpace, Vector3
 } from 'three';
+import { bindShoreWind } from './voyage-uniforms.js';
 import { mix3 } from '../core/math.js';
 import { weather } from './scene/port/grade.js';
 import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
@@ -236,6 +237,14 @@ function drawProp(object, camera, sky, gathered) {
   setU(P, 'projectionMatrix', camera.projectionMatrix.elements); setU(P, 'viewMatrix', camera.matrixWorldInverse.elements);
   setU(P, 'cameraPosition', point.setFromMatrixPosition(camera.matrixWorld).toArray()); setU(P, 'isOrthographic', 0);
   setU(P, 'sceneStorage', own.storage); setU(P, 'sceneWet', own.wet); setU(P, 'sceneFog', own.fog); setU(P, 'sceneFogColor', own.fogColor);
+  if(kind==='pineEdge'){
+    bindShoreWind(P);
+    setU(P,'uFootsteps',own.steps);
+    setU(P,'uRoot',object.userData.rootY??-1);
+  }else if(kind==='colourUv'){
+    setU(P,'uCanvasAir',own.air);
+    setU(P,'uCanopy',own.roof);
+  }
   if (kind==='shore') {
     const storm=own.wet*own.night;
     setU(P,'uHaze',rain.haze);

@@ -12,7 +12,7 @@ import { cloudNoise, reflectionTex, showerCapture, showerDepth, showerLight } fr
 import { RT } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
-import { windPatch } from '../voyage/sea-state.js';
+import { gustResponse, windPatch } from '../voyage/sea-state.js';
 import { S } from '../voyage/state.js';
 
 /* ---------- uniforms ---------- */
@@ -68,6 +68,13 @@ function common(P, eye=Cam.pos) {
 }
 
 const BIO = [0.15, 0.75, 1.0];
+
+export function bindShoreWind(P) {
+  const w=Weather.cur, angle=Waves.windAng;
+  setU(P,'uShoreAir',[Waves.originX%512-S.gust.shiftX,Waves.originZ%512-S.gust.shiftZ,
+    w.wind*Math.sin(angle),w.wind*Math.cos(angle)]);
+  setU(P,'uPulse',[w.storm,gustResponse(w),S.simT]);
+}
 
 function bindWindPatches(programs){
   const field=new Uint32Array(64*64);
