@@ -93,6 +93,7 @@ for(const [i,sea] of SeaRegions.render.places.entries()){
 const nearSeaWeights=SeaRegions.render.weights.subarray(0,4), distantSeaWeights=SeaRegions.render.weights.subarray(4);
 const nearSeaBounds=SeaRegions.bounds.subarray(0,16), distantSeaBounds=SeaRegions.bounds.subarray(16);
 const turtleHabitat=placePoint('turtle-habitat');
+const southCoralTurtleHabitat=placePoint('south-coral-turtle-habitat');
 const {name:inkName,radius:inkRadius,description:inkDescription,along,across}=places.find(place=>place.id==='ink-sea');
 const inkSeaMark={...placePoint('ink-sea'),name:inkName,radius:inkRadius,description:inkDescription,along,across};
 const coastalBedrock={
@@ -201,6 +202,6 @@ const harbourNear=(x,z)=>HARBOURS.find(p=>chartLeg(x,z,p.x,p.z).range<=p.radius)
 export {
   DEPARTURE, Globe, HARBOURS, SeaRegions, chartedIsland, chartedLandmarks, chartLeg, chartedWorldLand, harbourNear,
   coastalBedrock, devilReef, distantSeaBounds, distantSeaWeights, elderBanks, homeBayBerth,
-  homeBayShore, inkSeaMark, moonGateIsland, moonGateSight, nearSeaBounds, nearSeaWeights,
+  homeBayShore, inkSeaMark, moonGateIsland, moonGateSight, nearSeaBounds, nearSeaWeights, southCoralTurtleHabitat,
   pineIsland, pineLandingWater, sleeperBank, tabletSite, turtleHabitat, templeSite
 };

@@ -1,5 +1,5 @@
 import { Boat } from '../vessels/boat-state.js';
-import { Globe, turtleHabitat } from '../world/geography.js';
+import { Globe, southCoralTurtleHabitat, turtleHabitat } from '../world/geography.js';
 import { storageScale } from '../render/context.js';
 import { inView, lerp, smooth, bearingDeg, compassPoint } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -10,16 +10,25 @@ import { Storm } from '../world/trail-and-storm.js';
 import { S } from '../voyage/state.js';
 import { harbourRenderer } from '../render/coordinator.js';
 
-// A resident turtle forages in the sheltered, charted reef channel.
+// The two surveyed reef channels are far apart. Keep just the local animal and model.
+const withinHabitat=(site,x,z)=>Math.hypot(Globe.dx(x-site.x),z-site.z)<=180;
 const SeaTurtle={
-  animal:null,
+  animal:null,habitat:null,
   update(W) {
-    const dx=Globe.dx(Weather.absX()-turtleHabitat.x), dz=Weather.absZ()-turtleHabitat.z;
-    if (Math.hypot(dx,dz)>180) { this.animal=null;return; }
+    const ax=Weather.absX(), az=Weather.absZ();
+    const site=withinHabitat(turtleHabitat,ax,az) ? turtleHabitat
+      : withinHabitat(southCoralTurtleHabitat,ax,az) ? southCoralTurtleHabitat : null;
+    if (site!==this.habitat) {
+      // A recovered voyage can change sites before the same animation frame draws.
+      if(this.habitat) harbourRenderer?.turtle?.release();
+      this.habitat=site;
+      this.animal=null;
+    }
+    if (!site) return;
 
     const time=S.simT, angle=.86+time*.045;
-    const x=Globe.dx(turtleHabitat.x-Waves.originX)+14*Math.cos(angle);
-    const z=turtleHabitat.z-Waves.originZ+9*Math.sin(angle);
+    const x=Globe.dx(site.x-Waves.originX)+14*Math.cos(angle);
+    const z=site.z-Waves.originZ+9*Math.sin(angle);
     const sea=Waves.height(x,z), boatRange=Math.hypot(x-Boat.x,z-Boat.z);
     const phase=time%42;
     const surface=smooth(.45,1.85,phase)*(1-smooth(4.9,7.3,phase))
