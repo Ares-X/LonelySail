@@ -1,6 +1,6 @@
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
-import { Boat } from '../vessels/boat-state.js';
+import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { Globe, chartLeg } from '../world/geography.js';
 import { byId, setReadout, toast } from '../ui/dom.js';
 import { TAU, angWrap, clamp, smooth, radiansPerDegree, bearingDeg } from '../core/math.js';
@@ -211,7 +211,7 @@ const PassagePilot = {
       // Keep the original camera and trim until the player actually takes over.
       if (!Chart.target || Boat.ship!==this.ship) {this.stop();return;}
       this.target=Chart.target;
-      this.nextFix=this.nextTack=0; this.approachWatch=this.towWatch=this.tackWatch=null;
+      this.nextFix=this.nextTack=0; this.stall=this.approachWatch=this.towWatch=this.tackWatch=null;
       this.departureTack=p.tack;
       this.entered=p.nav.inside; this.waiting=p.mode==='calm';
       if (!this.sync(p)) this.stop('前方无安全航线，改由手舵');
@@ -241,7 +241,7 @@ const PassagePilot = {
     const returningCrew=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark;
     const returningBag=relay?.phase==='back' && Chart.target.id===MailRelay.letter(relay)[0];
     this.headway=Boat.u; this.slip=Boat.v;
-    this.approachWatch=this.towWatch=this.tackWatch=null;
+    this.stall=this.approachWatch=this.towWatch=this.tackWatch=null;
     this.departureTack=p.tack;
     this.nextFix=this.nextTack=0; this.effectiveRate=this.rate; this.entered=p.nav.inside; this.waiting=p.mode==='calm';
     Boat.autoTrim=true; Cam.enterPassage();
@@ -289,6 +289,8 @@ const PassagePilot = {
        Chart.target!==this.target || Boat.ship!==this.ship) {this.stop('已接管船舵');return;}
     this.cruiseSpeed+=(Math.hypot(Boat.u,Boat.v)-this.cruiseSpeed)*-Math.expm1(-dt/30);
     const towing=OffshoreMail.towing;
+    const stallWatch=12;
+    const catamaranPassage=Boat.ship.id==='catamaran' && this.target.kind==='sea' && !towing;
     this.nextFix-=dt;
     if(this.nextFix<=0) {
       this.nextFix=.65;
@@ -303,7 +305,7 @@ const PassagePilot = {
         this.entered=true; toast('进'+this.target.name+'了，接着往近处靠');
       }
       if(p.mode==='calm') {
-        this.towWatch=this.tackWatch=null;
+        this.stall=this.towWatch=this.tackWatch=null;
         this.waiting=true; this.effectiveRate=this.rate;
         if (!this.sync(p)) this.stop('风太轻，船舵交回给你');
         return;
@@ -381,7 +383,12 @@ const PassagePilot = {
         // During the cast-off turn the instantaneous drift can still point
         // through the pier. Never trade a clear reach for a shorter dead end.
         const course=a=>Globe.clearLeg(x,z,x-lookAhead*Math.sin(a*radiansPerDegree),z+lookAhead*Math.cos(a*radiansPerDegree));
-        if(p.options[alternate] && (this.target.kind!=='harbour' || !harbourAt() || !course(p.aim) || course(p[alternate]))){
+        // Sternway can point at the bank the plotted tack leads away from.
+        // Only try to recover with room for the turn and a helm margin at
+        // each end. Keep checking the drift through the recovery watch.
+        const backingClear=catamaranPassage && (Boat.backing || this.headway<-.1) &&
+          clear(this.stall ? clearance+speed*stallWatch : 2*clearance+turnLead) && course(p.aim);
+        if(!backingClear && p.options[alternate] && (this.target.kind!=='harbour' || !harbourAt() || !course(p.aim) || course(p[alternate]))){
           Chart.firstTack=alternate; p=Chart.pilotage(); this.heading=-p.aim*radiansPerDegree;
           this.nextTack=S.simT+65;
         }
@@ -413,9 +420,21 @@ const PassagePilot = {
     // Pick the side of the turn before applying leeway. Around a half-turn
     // the wrapped error changes sign and would reverse the rudder mid-wear.
     if(Boat.ship.squareRig && !towing && current*target<0) error=target-current+Math.sign(current)*TAU-drift;
+    // A crab-claw sail that draws too early heads the catamaran up again. Wait
+    // through an ordinary tack; if the rudder still has sternway on the
+    // intended side, drop sail and bear away before hoisting it again.
+    if(!catamaranPassage || current*target<=0 || this.headway>=1) this.stall=null;
+    else if(Boat.backing && this.headway<-.1 && Math.abs(current)<noGoAngle(Boat.ship)+.2) {
+      this.stall??={since:S.simT};
+      if(S.simT-this.stall.since>=stallWatch) this.stall.furl=true;
+    }
+    if(this.stall?.furl) {
+      if(Math.abs(current)>=Math.PI/3) this.stall.furl=false;
+      error=Math.sign(target)*Math.PI/2-current;
+    }
     input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
-    const keep=Math.min(this.sail,reefedArea(Boat.aws));
+    const keep=this.stall?.furl ? 0 : Math.min(this.sail,reefedArea(Boat.aws));
     if(Math.abs(Boat.area-keep)>.015) input.sail=Math.sign(keep-Boat.area);
   },
 };

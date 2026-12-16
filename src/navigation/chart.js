@@ -532,8 +532,7 @@ const Chart = {
       button.hidden = !inWaterDirectory(I);
       button.onclick = () => {
         if (!ChartSurvey.knows(I)) return;
-        if (I.kind==='sea') this.openRegion(I);
-        else this.select(I);
+        this.select(I);
       };
       byId('places').appendChild(button);
       this.rows.set(I.id, button);
@@ -561,8 +560,7 @@ const Chart = {
       this.select(next); this.updateRoute();
     };
     byId('chart-nearest').onclick = () => {
-      if (this.nearest?.kind==='sea') this.openRegion(this.nearest);
-      else if (this.nearest) this.select(this.nearest);
+      if (this.nearest) this.select(this.nearest);
     };
     for (const side of ['port','starboard']) {
       byId('tack-' + side).onclick = () => {
@@ -639,10 +637,9 @@ const Chart = {
     this.plot.onclick=e=>{
       if (dragged) {dragged=false;return;}
       const {x,y}=pointer(e), marker=this.markAt(x,y);
-      if (this.world && marker?.I.kind==='sea') {this.openRegion(marker.I);return;}
       if (marker) {this.select(marker.I,!this.world);return;}
       const area=this.waterAt(x,y);
-      if (this.world && area) this.openRegion(area);
+      if (this.world && area) this.select(area);
     };
     this.plot.oncontextmenu=e=>{
       e.preventDefault();
@@ -678,11 +675,6 @@ const Chart = {
     const area=SeaRegions.at(v.cx-(x-v.w/2)/v.scale,z);
     return area && ChartSurvey.knows(area) ? area : null;
   },
-  openRegion(place) {
-    if (fogChartless(place.z)) return;
-    this.updateView(false,null,place);
-    this.select(place,true);
-  },
   zoomBy(step,x,y) {
     const v=this.view;
     if (!v) return;
@@ -701,7 +693,11 @@ const Chart = {
     if (next===this.zoom) return;
     const nextScale=v.scale*1.65**(next-this.zoom);
     const dx=(x ?? v.w/2)-v.w/2,dz=(y ?? v.h/2)-v.h/2;
-    this.pan={x:Globe.xNear(v.cx+dx*(1/nextScale-1/v.scale),DEPARTURE.x),z:v.cz+dz*(1/nextScale-1/v.scale),baseScale:v.baseScale};
+    // A centred zoom on a live fix is not a request to pin the paper there.
+    const following=!this.region && (!this.focus || this.focus===Boat);
+    if (this.pan || !following || dx || dz) {
+      this.pan={x:Globe.xNear(v.cx+dx*(1/nextScale-1/v.scale),DEPARTURE.x),z:v.cz+dz*(1/nextScale-1/v.scale),baseScale:v.baseScale};
+    }
     this.zoom=next;
     this.draw(true);
   },
@@ -788,6 +784,11 @@ const Chart = {
   },
   select(I,keepView=false) {
     if (I && fogChartless(I.z)) return;
+    // A sea marked from the journal needs the same plate as a directory selection.
+    if (!keepView && I?.kind==='sea') {
+      this.updateView(false,null,I);
+      keepView=true;
+    }
     if (this.target !== I) {
       this.approachFromSea=I?.kind==='harbour' && courseTo(I).range>=harbourApproachRange;
       if (!keepView) this.zoom=0;
@@ -803,7 +804,7 @@ const Chart = {
     if (!keepView) {
       this.focus=I;
       this.pan=null;
-      if (I && I.kind!=='sea' && !inWaterDirectory(I) && this.region) this.updateView(false,I,null);
+      if (I && !inWaterDirectory(I) && this.region) this.updateView(false,I,null);
     }
     byId('chart-destination').textContent=I ? ChartSurvey.name(I) : '选择目的地';
     ChartSurvey.documentPlace(I);
@@ -1003,7 +1004,8 @@ const Chart = {
     }
     const fixKnown=!fogChartless(Weather.absZ());
     if (p.nav && fixKnown) {
-      let route = bearingText(p.nav.bearing) + ' · ' + distanceText(p.nav.range);
+      const remaining='航线余程 '+distanceText(p.nav.range);
+      let route = bearingText(p.nav.bearing) + ' · ' + remaining;
       if (p.anchored) {
         route='已锚泊 · 起锚后升帆';
         note='船已停在林边锚地。要继续航行，先起锚，再升帆。';
@@ -1014,7 +1016,7 @@ const Chart = {
         route='航道受阻'; note='眼下没法直穿过去，先开向开阔水面，或换个航标。';
       } else if (p.mode === 'tack') {
         const tack = p.tack === 'port' ? '左舷' : '右舷';
-        route = distanceText(p.nav.range) + '　' + tack + '受风 ' + bearingText(p.aim) +
+        route = remaining + '　' + tack + '受风 ' + bearingText(p.aim) +
           (p.turn ? ' · ' + distanceText(p.turn.range) + '后换舷' : ' · 一舷入海');
         note = p.turn ? '先驶 ' + bearingText(p.aim) + '，约 ' + distanceText(p.turn.range) + '后换舷。' :
           '靠' + tack + '受风，沿 ' + bearingText(p.aim) + ' 可驶入海域。';

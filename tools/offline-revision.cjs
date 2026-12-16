@@ -29,6 +29,15 @@ function offlineRevision(root, ref = 'HEAD', {diagnostics=false} = {}) {
       shell: process.platform === 'win32'
     };
     execFileSync('npm', ['ci', '--include=dev', '--prefer-offline', '--ignore-scripts', '--no-fund', '--no-audit'], options);
+    if (fs.existsSync(path.join(source, 'assets.lock.json'))) {
+      // Restore the archived revision's pinned assets, not the calling checkout's assets/.
+      const common = git('rev-parse', '--path-format=absolute', '--git-common-dir').toString().trim();
+      const cache = path.join(common, 'lonelysail-assets');
+      fs.mkdirSync(cache, {recursive:true});
+      fs.mkdirSync(path.join(source, '.cache'), {recursive:true});
+      fs.symlinkSync(cache, path.join(source, '.cache', 'asset-blobs'), 'junction');
+      execFileSync(process.execPath, ['tools/prepare-assets.cjs'], {...options,stdio:'inherit'});
+    }
     if (diagnostics) {
       const filename = execFileSync(process.execPath, ['-e', "process.stdout.write(require('./tools/qa-build.cjs').qaGamePath())"], options).toString();
       return {commit, html:fs.readFileSync(filename)};
