@@ -212,3 +212,51 @@ test('northern fishing grounds match the sea guide without changing tackle', () 
     hook.deregister();
   }
 });
+
+
+test('south-crown catches use hook temperature and keep the same chart and record ground', () => {
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const { Fishing }=require('../src/fishing/angling.js');
+    const { fishingGrounds, schoolProfile }=require('../src/fishing/grounds-and-gear.js');
+    const { DEPARTURE, Globe, SeaRegions }=require('../src/world/geography.js');
+    const { seaClimateAt }=require('../src/world/climate.js');
+    const { Weather }=require('../src/world/weather.js');
+    const { Islands }=require('../src/world/coastlines.js');
+    const { Waves }=require('../src/world/waves.js');
+    const { S }=require('../src/voyage/state.js');
+    const ice='south-polar-drift', open='south-polar-open-water', day=1440;
+    S.wt=28*day;Weather.hour=12;
+    const cold={x:-274862,z:19546}, warm={x:cold.x,z:cold.z+10};
+    Object.assign(Waves,{originX:cold.x,originZ:cold.z+5});
+    Weather.cur=Weather.forecastAt(Waves.originX,Waves.originZ,S.wt,Weather.hour);
+    const boatWeather=Weather.cur;
+    for (const point of [cold,warm]) {
+      assert.equal(SeaRegions.at(point.x,point.z).id,ice);
+      const depth=Islands.chartDepth(point.x,point.z);
+      assert.ok(depth<-4 && depth>-999);
+    }
+    assert.ok(seaClimateAt(cold.x,cold.z,S.wt).waterC<3.8);
+    assert.ok(seaClimateAt(warm.x,warm.z,S.wt).waterC>3.8);
+    const fish=Object.assign(Object.create(Fishing),{age:0,method:'float',baitId:'shrimp'});
+    const one=fish.feedingWindow(null,cold), two=fish.feedingWindow(null,warm);
+    assert.equal(Weather.cur,boatWeather);
+    assert.deepEqual([one.ground,two.ground],[ice,open]);
+    assert.ok(one.pool.some(f=>f.id==='bald-notothen'));
+    assert.deepEqual(two.pool,[]);
+    assert.equal(schoolProfile(open,33,true).species,null);
+    assert.equal(schoolProfile(open,33,true).predator,null);
+    const reopened=fish.feedingWindow(null,{x:cold.x+Globe.width,z:cold.z});
+    assert.notEqual(reopened,two);
+    assert.deepEqual(reopened.pool,one.pool);
+    S.wt=36*day;
+    assert.equal(fish.feedingWindow(null,cold).ground,open);
+    S.wt=12*day;
+    assert.equal(fish.feedingWindow(null,cold).ground,ice);
+    assert.equal(fishingGrounds[open].berth,ice);
+    assert.ok(!Object.keys(fishingGrounds).includes(open));
+    assert.equal(SeaRegions.at(DEPARTURE.x,DEPARTURE.z).id,'cloud-mirror');
+  } finally {
+    hook.deregister();
+  }
+});

@@ -20,10 +20,11 @@ const cloudStreetAxes=[[0,1],[1,1],[1,0],[1,-1]];
 const inactiveStrike=new Float32Array(4);
 function common(P, eye=Cam.pos) {
   const W = Weather.cur;
+  const seaView=SeaRegions.prepareRender(Weather.absX(),Weather.absZ());
   setU(P,'uSeaRegion',nearSeaWeights);
   setU(P,'uFarSeaRegion',distantSeaWeights);
   if(P.u.uMirrorSkyCenter){
-    const sea=SeaRegions.places[0];
+    const sea=seaView.places[0];
     setU(P,'uMirrorSkyCenter',[Globe.dx(sea.x-Waves.originX-Cam.pos[0]),sea.z-Waves.originZ-Cam.pos[2]]);
   }
   setU(P, 'uSquall', [Sky.squall,Sky.cloudIllumination]);

@@ -550,7 +550,7 @@ const Islands = {
       };
       const padded=I.R*1.5+180;
       const conflict=this.worldLand.some(land=>Math.hypot(Globe.dx(land.x-I.x),land.z-I.z)<land.R*1.44+padded) ||
-        SeaRegions.places.some(sea=>Math.hypot(Globe.dx(sea.x-I.x),sea.z-I.z)<Math.min(1600,Math.max(650,sea.inner))+padded);
+        SeaRegions.terrainSeas.some(sea=>Math.hypot(Globe.dx(sea.x-I.x),sea.z-I.z)<Math.min(1600,Math.max(650,sea.inner))+padded);
       if(!surveyed && conflict){ this.cache.set(key,null); return null; }
       if ((type === 1 && r() < 0.6) || (type === 3 && r() < 0.25)) {
         let best = null;
