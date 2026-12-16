@@ -289,6 +289,7 @@ const PassagePilot = {
        Chart.target!==this.target || Boat.ship!==this.ship) {this.stop('已接管船舵');return;}
     this.cruiseSpeed+=(Math.hypot(Boat.u,Boat.v)-this.cruiseSpeed)*-Math.expm1(-dt/30);
     const towing=OffshoreMail.towing;
+    const stallWatch=12;
     const catamaranPassage=Boat.ship.id==='catamaran' && this.target.kind==='sea' && !towing;
     this.nextFix-=dt;
     if(this.nextFix<=0) {
@@ -382,9 +383,11 @@ const PassagePilot = {
         // During the cast-off turn the instantaneous drift can still point
         // through the pier. Never trade a clear reach for a shorter dead end.
         const course=a=>Globe.clearLeg(x,z,x-lookAhead*Math.sin(a*radiansPerDegree),z+lookAhead*Math.cos(a*radiansPerDegree));
-        // Sternway can point straight at the bank the plotted tack leads away
-        // from. Keep that safe course; the short drift check above still wins.
-        const backingClear=catamaranPassage && (Boat.backing || this.headway<-.1) && course(p.aim);
+        // Sternway can point at the bank the plotted tack leads away from.
+        // Only try to recover with room for the turn and a helm margin at
+        // each end. Keep checking the drift through the recovery watch.
+        const backingClear=catamaranPassage && (Boat.backing || this.headway<-.1) &&
+          clear(this.stall ? clearance+speed*stallWatch : 2*clearance+turnLead) && course(p.aim);
         if(!backingClear && p.options[alternate] && (this.target.kind!=='harbour' || !harbourAt() || !course(p.aim) || course(p[alternate]))){
           Chart.firstTack=alternate; p=Chart.pilotage(); this.heading=-p.aim*radiansPerDegree;
           this.nextTack=S.simT+65;
@@ -423,7 +426,7 @@ const PassagePilot = {
     if(!catamaranPassage || current*target<=0 || this.headway>=1) this.stall=null;
     else if(Boat.backing && this.headway<-.1 && Math.abs(current)<noGoAngle(Boat.ship)+.2) {
       this.stall??={since:S.simT};
-      if(S.simT-this.stall.since>=12) this.stall.furl=true;
+      if(S.simT-this.stall.since>=stallWatch) this.stall.furl=true;
     }
     if(this.stall?.furl) {
       if(Math.abs(current)>=Math.PI/3) this.stall.furl=false;
