@@ -1,3 +1,4 @@
+import { worksLightVP, worksReady } from './vessels.js';
 import { DeckWash } from '../../vessels/deck-wash.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
@@ -153,7 +154,18 @@ function seaMistWeather(W) {
   const humid=smooth(.02,.46,moisture);
   const reefSpray=Sky.mythBank*(1-Sky.mythReef)*smooth(.45,1.35,Waves.Hs);
   const spray=smooth(lerp(10.5,5.3,humid),lerp(20,16,humid),W.wind)*smooth(.6,2.8,Waves.Hs);
-  return spray*.6+moisture+reefSpray < .045 ? null : {fogBank,rainAir,reefSpray,spray};
+  const marine=spray*.6+moisture+reefSpray>=.045;
+  const camp=CampLife.sample();
+  let dawn=0, pools=0, glow=0;
+  if(camp){
+    const still=1-smooth(5,12,W.wind);
+    dawn=smooth(.006,.066,Sky.sunDir[1])*(1-smooth(.18,.48,Sky.sunDir[1]))*
+      (1-smooth(8,12,Weather.hour))*(1-rainAir)*still;
+    pools=camp.weather.wetOpen*(1-smooth(.02,.38,W.rain))*still;
+    glow=Sky.night*camp.light.intensity*(.25+.75*Math.max(rainAir,fogBank,pools));
+  }
+  if(!marine && Math.max(dawn,pools,glow)<.002)return null;
+  return {fogBank,rainAir,reefSpray,spray,marine,camp,dawn,pools,glow};
 }
 
 // Call after the scene pass has ended and resolved. Draws the pine island's sunlight (when the sun moved), the
@@ -163,7 +175,7 @@ function seaMistWeather(W) {
 const lampFog = W => S.lanternOn*W.mist*smooth(.001,.002,W.mist);
 
 // lanternVP: the lantern's view of the vessel (drawLanternShadow), when lampFog is above zero.
-function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, lanternPos, lanternVP, timer) {
+function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray,marine,camp,dawn,pools,glow}, lanternPos, lanternVP, timer) {
   timer?.begin('seaMist');
   const droplets=lampFog(W), lantern=[...lanternPos,droplets];
   // A turn only moves the eye. Update the island's projected skyline when
@@ -181,6 +193,12 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, lanternPos, lanternVP
   const pineX=Globe.dx(pineIsland.x-Waves.originX), pineZ=pineIsland.z-Waves.originZ;
   setU(P,'uPineMist',[pineX,pineZ,Sky.pineDawn]);
   bindTexture(P,'uPineShadow',pineShadowTex);
+  bindTexture(P,'uPineHeights',pineIsland.mistHeights);
+  bindTexture(P,'uBoatShadow',shadowTex);
+  setU(P,'uWorksLightVP',worksLightVP);
+  setU(P,'uForest',[dawn*worksReady,pools,marine?1:0]);
+  const fire=camp?.firePoint, flame=camp?.light;
+  setU(P,'uHearth',glow>0 ? [fire[0]+flame.localX,fire[1]+flame.localY,fire[2]+flame.localZ,glow] : [0,0,0,0]);
   const clip=[Cam.proj[10],Cam.proj[14]];
   setU(P,'uProjZ',clip);setU(P,'uInvRotationVP',Cam.invVProt);setU(P,'uEye',Cam.pos);setU(P,'uForward',Cam.dir);
   setU(P,'uWorldOrigin',[Waves.originX%147456,Waves.originZ%147456]); setU(P,'uTravel',S.windTravel);
