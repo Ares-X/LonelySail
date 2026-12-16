@@ -18,7 +18,7 @@ import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
-import { drawFilteredRigging, drawLanternShadow, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
+import { drawFilteredRigging, drawLanternShadow, drawVesselShadow, drawWorksShadow, worksLightVP, worksReady } from './passes/vessels.js';
 import { projectShore } from './passes/shore-shadows.js';
 import { drawShoreContact, reflectQuay, drawShoreMist, drawShoreRain } from './passes/shore.js';
 import { harbourRenderer } from './coordinator.js';
@@ -158,7 +158,7 @@ function drawVoyageFrame(omit, timer) {
     resolveSceneDepth();
     if(onFoot)drawShoreContact();
     const lanternVP = mist && sceneParts.mist && lampFog(W)>0 && drawLanternShadow(lanternPos);
-    if(mist && sceneParts.mist) drawSeaMist(W, mist, lanternPos, lanternVP, timer);
+    if(mist && sceneParts.mist) drawSeaMist(W, mist, lanternPos, lanternVP, worksLightVP, worksReady, timer);
     if(shore && sceneParts.mist) drawShoreMist(shore);
     if(fire && sceneParts.mist) CampFirePass.draw(fire, timer);
     beginPass(RT.sceneFBO,{label:'scene late'});
