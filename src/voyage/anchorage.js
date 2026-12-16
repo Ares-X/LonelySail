@@ -1,3 +1,4 @@
+import { advanceNight, restByFire } from '../camping/night.js';
 import { CampLife, CampCooking, VoyageLog, HelmAssist } from './aboard.js';
 import { Activity } from './activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
@@ -182,6 +183,7 @@ const Anchorage = {
     this.sync();
     this.save();
   },
+  advanceNight,
   async rest() {
     const point=this.point;
     if (!point || !VoyageSurvival.canAct || modalPaused(PassagePilot.target)) return;
@@ -197,6 +199,11 @@ const Anchorage = {
     VoyageLog.update(true);
     const dawn=6.1;
     const hours=(dawn-Weather.hour+24)%24;
+    const finish=()=>this.wake(dawn,hours);
+    if (ashore) restByFire(hours,finish);
+    else finish();
+  },
+  wake(dawn,hours) {
     S.wt+=60*hours;
     Weather.hour=dawn; Weather.hourTgt=null; Weather.lastSolarX=Weather.absX();
     Weather.sampleNatural(); Weather.advancePreview(0);
