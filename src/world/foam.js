@@ -1,0 +1,118 @@
+import { smooth } from '../core/math.js';
+import { bowHead } from '../shaders/ocean.js';
+import { Boat } from '../vessels/boat-state.js';
+import { hullData } from '../vessels/hull-data.js';
+import { hullWaterlineAt } from '../vessels/geometry.js';
+import { BreakerEvents } from './breaker-events.js';
+import { Waves } from './waves.js';
+import { Weather } from './weather.js';
+
+// Absolute material coordinates, shared by the simulation and the sea mesh.
+// Keep the release positions, not just the last transform before a render.
+const step = 1/20, span = 64, budget = 24;
+const drops = new Map();
+const a = [0,0], b = [0,0], parcel = [0,0];
+function stroke(frame, start, end, width, charge, vx, vz) {
+  if (charge <= 0 || frame.count===budget) return;
+  frame.lines.set([start[0]-frame.x,start[1]-frame.z,end[0]-frame.x,end[1]-frame.z],4*frame.count);
+  frame.loads.set([width,charge,vx,vz],4*frame.count++);
+}
+function waterline(x,z,out) {
+  const contact=hullWaterlineAt(Boat.model,x,z,0,out);
+  out[0]+=Waves.originX;
+  out[1]+=Waves.originZ;
+  return contact.localY;
+}
+function hull(frame,stern) {
+  const ship=Boat.ship, shape=hullData(ship), length=ship.length;
+  const speed=Math.max(0, Boat.u-Boat.waterFlow[5]), offset=ship.hullOffset;
+  const [fx,fz]=Boat.fwd();
+  const beam=shape.halfBeam(0);
+  for(let i=0;i<(offset?2:1);i++){
+    const center=i?-offset:offset;
+    // Each float sheds one continuous plume. The transom fills from
+    // the centre out, even if the two quarters have different loading.
+    const head=offset?stern[i]:(stern[0]+stern[1])*.5;
+    if(head>0){
+      const width=shape.halfBeam(-.46*length);
+      waterline(center,-.425*length,a);
+      waterline(center,-.53*length,b);
+      stroke(frame,a,b,.09+.71*width,.69*head,-fx*.18*speed,-fz*.18*speed);
+    }
+    for(const side of [1,-1]){
+      const lane=offset?i*2+Number((i?-1:1)!==side):Number(side<0);
+      const bow=bowHead[lane], sideX=center+side*beam;
+      const wet=smooth(0,.24*ship.depth,waterline(sideX,0,a)-shape.keel(0));
+      const rate=wet*smooth(.6,3.8,speed);
+      const outward=side*(.025+.11*speed);
+      const vx=fz*outward, vz=-fx*outward;
+      for(const s of [-.36,.32]){
+        const z=s*length;
+        waterline(center+side*shape.halfBeam(z),z,b);
+        stroke(frame,a,b,.084+.06*rate,.135*rate,vx*.27,vz*.27);
+      }
+      if (bow<=0) continue;
+      const width=.095+.12*beam;
+      const breaking=smooth(.23,.86,bow/width);
+      const shoulder=.412*length;
+      waterline(center+side*.07,.5*length+Math.min(.07*length,1.6*bow),a);
+      waterline(center+side*(shape.halfBeam(shoulder)+.1),shoulder,b);
+      stroke(frame,a,b,.14+.53*bow,.95*breaking,vx,vz);
+      waterline(center+side*(shape.halfBeam(.27*length)+.14),.27*length,a);
+      stroke(frame,b,a,.14+.58*bow,.6*breaking,vx,vz);
+    }
+  }
+}
+function crests(frame,t) {
+  BreakerEvents.collect(Weather.cur,t);
+  for(let i=0;i<BreakerEvents.count;i++){
+    const event=BreakerEvents.events[i];
+    BreakerEvents.section(event,.5,t,a);
+    if(Math.max(Math.abs(a[0]-frame.x),Math.abs(a[1]-frame.z))>span/2+event.halfSpan)continue;
+    for(let part=0;part<3;part++){
+      BreakerEvents.section(event,part/3,t,a);
+      BreakerEvents.section(event,(part+1)/3,t,b);
+      stroke(frame,a,b,.74,event.strength*.53,event.dx*.9,event.dz*.9);
+    }
+  }
+}
+
+export const Foam = {
+  span, step, pending:[], elapsed:0, resetId:0,
+  reset(){
+    this.resetId++;
+    this.pending.length=0;
+    this.elapsed=0;
+    drops.clear();
+  },
+  // Coalesce returning drops in the same quarter-metre patch.
+  land(x,z,weight) {
+    x+=Waves.originX; z+=Waves.originZ;
+    const key=Math.floor(x*4)+','+Math.floor(z*4);
+    const patch=drops.get(key);
+    if(patch) patch.weight+=weight;
+    else drops.set(key,{x,z,weight});
+  },
+  update(dt,t,stern) {
+    this.elapsed+=dt;
+    while(this.elapsed>=step){
+      this.elapsed-=step;
+      const x=Math.round((Boat.x+Waves.originX)*4)/4, z=Math.round((Boat.z+Waves.originZ)*4)/4;
+      const [fx,fz]=Boat.fwd(), [,,cross,ahead]=Boat.waterFlow;
+      const drift=Weather.cur.wind*.019;
+      const frame={x,z,count:0,time:t-this.elapsed,lines:new Float32Array(4*budget),loads:new Float32Array(4*budget),
+        flow:[.09*(fx*ahead+fz*cross),.09*(fz*ahead-fx*cross),Math.sin(Waves.windAng)*drift,Math.cos(Waves.windAng)*drift]};
+      if(Boat.waterborne) hull(frame,stern);
+      crests(frame,frame.time);
+      for(const drop of drops.values()){
+        parcel[0]=drop.x; parcel[1]=drop.z;
+        stroke(frame,parcel,parcel,.13+drop.weight*.2,Math.min(.42,drop.weight),0,0);
+      }
+      drops.clear();
+      this.pending.push(frame);
+      // When no sea frames are rendered (e.g. a long sleep), keep just
+      // the lifetime of the submerged plume, never a voyage-long backlog.
+      if(this.pending.length>12/step) this.pending.shift();
+    }
+  }
+};
