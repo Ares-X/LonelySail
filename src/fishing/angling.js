@@ -1373,7 +1373,8 @@ const Fishing = {
         }
       }
     }
-    const slackHint=looseLine>0?'线肚松了，按住收紧。':'留意竿尖，稳住钓线。';
+    const slackHint=looseLine>0?'线肚松了，按住收紧。':
+      this.lineWarning==='slack' && !this.held?'张力太低，按住收线。':'留意竿尖，稳住钓线。';
     this.message=this.assistSlipping?'卷线器已松开，等竿身回弹再收线。':this.fightTensionHint ||
       (this.slack>1.6?slackHint:this.fightCue()?.text || (liftStep<-.002?'竿尖正在落下，按住收回余线。':
       this.rodLift>.5?'竿已抬高，落竿时收线。':this.tension<.24?slackHint:'鱼在回头，可抬竿牵鱼。'));
