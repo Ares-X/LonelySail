@@ -1,10 +1,17 @@
-import { clamp } from '../core/math.js';
+import { M4, TAU, clamp } from '../core/math.js';
 import { junkDeckWashSpan } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { hullData } from './hull-data.js';
 import { junkBulwarkHeight } from './junk-geometry.js';
 
 import { createDeckWater } from './deck-water.js';
+
+function edge(ship,z) {
+  const lines=hullData(ship);
+  if(ship.hullOffset)return [ship.hullOffset+lines.halfBeam(z),lines.canoeRim(z),z];
+  if(ship.id==='sloop')return [lines.halfBeam(z)+.021,lines.deck(z)+ship.coaming,z];
+  return [lines.halfBeam(z)*1.015,lines.deck(z)+junkBulwarkHeight(z)-.008,z];
+}
 
 /* Three stations matched to the washDeck shader, positive-X side first. */
 const DeckWash = {
@@ -14,15 +21,37 @@ const DeckWash = {
     this.reset();
     this.ship=ship;
     this.rails=[];
-    const lines=hullData(ship), sloop=ship.id==='sloop';
     for(const z of [-junkDeckWashSpan,0,junkDeckWashSpan]){
-      const x=sloop?lines.halfBeam(z)+.021:lines.halfBeam(z)*1.015;
-      const y=lines.deck(z)+(sloop?ship.coaming:junkBulwarkHeight(z)-.008);
+      const [x,y]=edge(ship,z);
       this.rails.push([x,y,z],[-x,y,z]);
     }
   },
+  // Append only the overflowing stretches to the existing spray draw.
+  // The ribbon follows the actual rail between the six reservoir probes.
+  sheets(boat,time,data,count) {
+    if(this.ship!==boat.ship || !this.visible)return count;
+    const m=boat.model;
+    for(let side=0;side<2;side++){
+      const sign=side?-1:1;
+      for(let i=side;i<4;i+=2){
+        const a=this.head[i], b=this.head[i+2];
+        if(Math.max(a,b)<.025)continue;
+        let start=M4.xform(m,this.rails[i]);
+        for(let j=0;j<4 && count*16<data.length;j++){
+          const point=edge(boat.ship,this.rails[i][2]+(j+1)*junkDeckWashSpan/4);
+          point[0]*=sign;
+          const end=M4.xform(m,point);
+          const step=.25*(b-a);
+          data.set([...start,0,...end,a+j*step,-sign*m[0],-sign*m[1],-sign*m[2],a+(j+1)*step,
+            m[4],m[5],m[6],(time*5)%(TAU*100)+sign*point[2]*5.5],count++*16);
+          start=end;
+        }
+      }
+    }
+    return count;
+  },
   update(boat, dt, wind) {
-    if(!(dt>0) || (boat.ship.id!=='junk' && boat.ship.id!=='sloop')) return;
+    if(!(dt>0) || (boat.ship.id!=='junk' && boat.ship.id!=='sloop' && !boat.ship.hullOffset)) return;
     if(this.ship!==boat.ship) this.prepare(boat.ship);
     this.influx.fill(0);
     const m=boat.model;

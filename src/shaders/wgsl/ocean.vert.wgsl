@@ -364,6 +364,36 @@ fn curveDrop(rel: vec2<f32>) -> f32 {
 }
 
 // The cheap flat-clip guard includes storm displacement and a triangle diagonal so a visible crest is never culled.
+// Project the water column onto the heeled deck before measuring clearance.
+// A high crest otherwise shifts its own footprint sideways as it is lowered.
+// A bounded slope outside the rail spreads the run-up over metres, not one
+// mesh cell. Inside, the deck reservoir takes over before the open cockpit.
+fn railRunup(p: vec3<f32>, lengthM: f32, halfBeam: f32) -> f32 {
+    let up = unnamed.uBoatInv[1].xyz;
+    let vertical = max(.36f,up.y);
+    let reach = lengthM*.5f;
+    let z0 = clamp(p.z,-reach,reach);
+    let y0 = deckHeight(z0/reach,z0);
+    let foot = p.xz - up.xz*((p.y-y0)/vertical);
+    let z = clamp(foot.y,-reach,reach);
+    let deck = deckHeight(z/reach,z);
+    let rail = deck + unnamed.uCoaming*unnamed.uHullSize.y;
+    let excess = (p.y-rail)/vertical;
+    if (excess < -(.33f+(rail-deck+.06f)/vertical)) { return 0f; }
+    let shoulder = min(z,.91f*reach);
+    let beam = wettedBeam(shoulder,deck,lengthM,halfBeam).x
+        * (1f-smoothstep(.91f*reach,1.07f*reach,z));
+    let gap = vec2(abs(foot.x)-unnamed.uHullSize.w-beam,abs(foot.y)-reach);
+    let outside = length(max(gap,vec2(0f))) + min(max(gap.x,gap.y),0f);
+    // Submerge the contact just under the cap. Round the shoulder where
+    // the incident surface and the rising sheet meet.
+    let cap = .78f*max(0f,outside-.045f) - .042f
+              - ((rail-deck+.06f)/vertical)*(1f-smoothstep(-.36f,.06f,outside));
+    let d = excess-cap;
+    let arc = max(0f,.42f-abs(d));
+    return max(0f,d) + arc*arc/1.68f;
+}
+
 fn displaceOceanVertex() {
     let xz: vec2<f32> = aPos_1.xy + unnamed.uCenter;
     let sp: f32 = aPos_1.z;
@@ -462,15 +492,9 @@ fn displaceOceanVertex() {
             P.y = P.y + bowWave(local).x * meshFade;
         }
         P.y = P.y + sternRelief(local) * meshFade;
-        // Sea that tops the gunwale pours in as deck wash. The passing wave
-        // stands outside the open hull and cannot fill it above the rail.
-        let L: f32 = 7f * unnamed.uHullSize.z;
-        let t: f32 = 2f * local.z / L;
-        let rail: f32 = deckHeight(t, local.z) + unnamed.uCoaming * unnamed.uHullSize.y;
-        let across: f32 = abs(local.x) - unnamed.uHullSize.w;
-        let height: f32 = (unnamed.uBoatInv * vec4<f32>(P.x, P.y, P.z, 1f)).y;
-        if ((abs(t) < 1f) && (across < wettedBeam(local.z, rail, L, 1.12f * unnamed.uHullSize.x).x) && (height > rail)) {
-            P.y = P.y - (height - rail + 0.02f * unnamed.uHullSize.y) / unnamed.uBoatInv[1u][1u];
+        if (dot(rel,rel) < bowRange*bowRange) {
+            let point = (unnamed.uBoatInv * vec4(P,1f)).xyz;
+            P.y -= railRunup(point,7f*unnamed.uHullSize.z,1.12f*unnamed.uHullSize.x);
         }
     }
     vWorld = P;
