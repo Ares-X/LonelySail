@@ -1,7 +1,7 @@
 'use strict';
 // One browser/GPU job at a time per device. Each device has its own lock: this Mac ('mac') and every LAN test-lab
 // device ('razer', 'iphone', …) can run in parallel, but two jobs never share one GPU. A lock is a directory holding
-// owner.json. It is stale when its owner pid is gone or nothing touched it for 20 minutes (hand-made locks have no owner).
+// owner.json. It is stale when the owner is gone. Only hand-made locks without an owner expire after 20 minutes.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -16,7 +16,10 @@ function stale(dir) {
   if (!stat) return false;
   let owner;
   try { owner = JSON.parse(fs.readFileSync(path.join(dir, 'owner.json'), 'utf8')); } catch {}
-  if (owner) try { process.kill(owner.pid, 0); } catch (error) { if (error.code === 'ESRCH') return true; }
+  if (owner) {
+    try { process.kill(owner.pid, 0); } catch (error) { return error.code === 'ESRCH'; }
+    return false;
+  }
   return Date.now() - stat.mtimeMs > staleMs;
 }
 
@@ -40,7 +43,7 @@ function tryGpuLock(label, device = 'mac') {
 }
 
 // Blocks until the lock is ours. label names the session or tool in owner.json and in the wait message.
-function acquireGpuLock(label, device = 'mac') {
+function acquireGpuLock(label, device = 'mac', onSignal = () => process.exit(1)) {
   let told = false, lock;
   while (!(lock = tryGpuLock(label, device))) {
     if (!told) {
@@ -50,7 +53,7 @@ function acquireGpuLock(label, device = 'mac') {
     told = true;
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000);
   }
-  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
+  for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, onSignal);
   return lock;
 }
 
