@@ -118,6 +118,23 @@ async function main() {
     const results={heavyFloat:await heavyFloatPair(browser)};
     const page=await browser.newPage({viewport:{width:800,height:600}}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(game.href+'?test&voyage=free&seed=1');
+    await waitForVoyageFrame(page);
+    await page.locator('#fish-open').click();
+    await page.locator('#fish-action').click();
+    await page.waitForFunction(()=>sailQA.Fishing.phase==='cast');
+    const retry=await page.evaluate(()=>{
+      const f=sailQA.Fishing;
+      for(let i=0;i<1800 && !f.take;i++) sailQA.step(1/30);
+      const first=f.take, stock=sailQA.Ledger.state.fishMarket.bait[f.baitId];
+      f.actionDown(); f.actionUp(true);
+      const pause=f.phase==='wait' && !f.takeCue() && !f.catchFish;
+      for(let i=0;i<300 && f.phase==='wait';i++) sailQA.step(1/30);
+      const returned=f.phase==='bite' && f.take===first && f.biteWindow>first.window;
+      sailQA.warm(f.biteWindow+1);
+      return {pause,returned,phase:f.phase,sameStock:stock===sailQA.Ledger.state.fishMarket.bait[f.baitId],catchCount:Object.keys(f.records).length};
+    });
+    assert.deepEqual(retry,{pause:true,returned:true,phase:'lost',sameStock:true,catchCount:0});
     await contact(page,'fishing-ledge','scad','shrimp');
     await page.evaluate(()=>sailQA.warm(.15)); await page.keyboard.press('Space');
     const early=await page.evaluate(()=>[sailQA.Fishing.phase,sailQA.Fishing.takeCue(),sailQA.Fishing.catchFish,Object.keys(sailQA.Fishing.records).length]);

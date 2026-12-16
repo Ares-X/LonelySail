@@ -93,7 +93,7 @@ const FishingRodMotion = {
       this.bend.x=-.065; this.side.x=this.pendulum.x=this.quiver.x=0;
       this.lastBottomState=null; this.bottomTravel=0;
       for(const s of [this.pitch,this.yaw,this.side,this.bend,this.pendulum,this.quiver])s.v=0;
-      this.launch=null; this.lastHang=null; this.lastPhase='ready'; this.sag=.008; this.drift=0; this.reelHand=0;
+      this.launch=null; this.lastHang=null; this.hadTake=false; this.lastPhase='ready'; this.sag=.008; this.drift=0; this.reelHand=0;
       this.rigSide=this.floatHeave=this.floatLean=0; this.touchLoaded=false;
     }
     const cast=phase==='cast', fight=phase==='fight', retrieve=phase==='retrieve';
@@ -142,15 +142,16 @@ const FishingRodMotion = {
       if (floating && !lifted) {
         const [x,,z]=this.waterPoint();
         Fish.surfaceRing(x,z,Math.sin(f.angle),Math.cos(f.angle),0,S.simT,.40);
-      } else if (!floating && !lifted) {
-        if (f.method==='lure') this.quiver.v-=rodTouch*(cue.kind==='reef'?7:4.5);
-        FishingSound.play('guide-touch',bottom?biteGain:1);
       }
+      if (f.method==='lure' || floating) this.quiver.v-=rodTouch*(cue.kind==='reef'?7:4.5);
+      FishingSound.play('guide-touch',biteGain);
     }
     if (contactTouch<.14 || !cue) this.touchLoaded=false;
     // Once the lead takes bottom, the main line holds a slight set in the painted tip.
     // A rolling lead loads and releases it as the rig travels. A lift bite unloads it.
-    let tipSet=0;
+    let tipSet=floating && cue?.ready?-.47*rodTouch:0;
+    if (f.take?.elapsed<0 && this.hadTake) this.quiver.v+=6;
+    this.hadTake=!!cue;
     if (bottomWait || (bottom && phase==='bite')) {
       const seat=f.bottomState==='holding' || f.bottomState==='rolling';
       if (seat && this.lastBottomState==='sinking') {
@@ -198,7 +199,7 @@ const FishingRodMotion = {
         f.baitId==='spoon'?.075+.085*wobble:f.baitId==='popper'?.06+.23*f.lureStroke:.065;
       lurePull=drag*lureSpeed+.14*stroke;
     }
-    const takePull=bottom?.16*rodTouch:cue?.ready ? .44*rodTouch : rodTouch*(lifted?-.17:floating?.12:.34);
+    const takePull=bottom?.16*rodTouch:cue?.ready ? .44*rodTouch : rodTouch*(lifted?-.17:floating?.23:.34);
     // Resolve the taut line about the blank. A sounding fish bends the rod
     // down into the butt; a cross-run can bend it sideways even with a low tip.
     const relative=angWrap(f.angle-this.yaw.x), pitchAngle=this.pitch.x;

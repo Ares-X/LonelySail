@@ -546,6 +546,8 @@ const Fishing = {
     if (this.phase==='ready') {
       this.castPressAge=0;
     } else if (this.phase==='wait') {
+      if (this.take?.elapsed<0) { this.held=false; return; }
+      if (this.take && this.retryBait(true)) return;
       if (this.method!=='bottom' || this.bottomState!=='short') FirstBiteLesson.emptyCast();
       if (!this.take) {
         this.reset(); FishingSound.play('lift');
@@ -810,6 +812,7 @@ const Fishing = {
       const grip=smooth(0,.27,this.age);
       return {kind,ready,strength:.68+.32*grip,side:take.lastSide*(1-.45*grip),text:this.message};
     }
+    if (take.elapsed<0) return null;
     const t=take.elapsed/take.duration;
     const tap=(start,width)=>smooth(start,start+width*.35,t)*(1-smooth(start+width*.35,start+width,t));
     let strength,travel=0,text;
@@ -846,6 +849,20 @@ const Fishing = {
       else if (kind==='leap' || kind==='run') text='线向一侧收紧，等竿梢持续吃重。';
     }
     return {kind,ready,strength,side:take.side*travel,text};
+  },
+  retryBait(early) {
+    const fish=this.take;
+    if (voyageSlot!=='free' || fish.retryMessage || !this.currentFeed.pool.includes(fish.species)) return false;
+    // Keep the rig in the water. Re-entering wait through transition would drop the sinker again.
+    this.held=false;
+    this.catchFish=null;
+    this.phase='wait';
+    fish.retryMessage=early?'提早了。鱼还在饵边，等它再咬。':'鱼吐了饵，还没游远。再等一等。';
+    this.message=fish.retryMessage;
+    fish.elapsed=-2.1;
+    this.nextFeedCheck=0;
+    FishingSound.play('spit');
+    return true;
   },
   spookTake(message='饵从鱼嘴边蹿开了。缓收一段，还有机会引来下一尾。') {
     this.spookMessage=message;
@@ -886,7 +903,8 @@ const Fishing = {
     }
     const depth=this.hookDepth, recordedDepth=sideWater===null ? depth : bedLimitedDepth(depth,sideWater);
     this.take.lastSide=this.takeCue().side;
-    this.biteWindow=this.take.window;
+    const learning=voyageSlot==='free' && Object.values(this.records).reduce((n,r)=>n+r.count,0)<3;
+    this.biteWindow=take.window+(learning?1.65:0);
     this.catchFish={species,length,weight,visualSeed:specimenVisualSeed(this.take),
       bite:{ground,hour:Weather.hour,...conditions,bait:this.baitId,method:this.method,rod:this.rodId,takeKind:kind}};
     if (this.troll) this.catchFish.bite.trolling=true;
@@ -952,7 +970,7 @@ const Fishing = {
     if (this.take) {
       this.take.elapsed+=dt;
       if (this.take.elapsed>=this.take.duration) this.commitTake();
-      else this.message=this.takeCue().text;
+      else this.message=this.takeCue()?.text ?? this.take.retryMessage;
       return;
     }
     if (this.age<this.spookedUntil) {
@@ -1615,8 +1633,10 @@ const Fishing = {
         this.transition('retrieve',this.spookMessage);
         this.nextFeedCheck=0; this.spookedUntil=1.3;
       } else {
-        FirstBiteLesson.emptyCast();
-        this.lose('错过了鱼口，鱼已吐饵。');
+        if (!this.retryBait(false)) {
+          FirstBiteLesson.emptyCast();
+          this.lose('鱼吐饵游走了，重新抛竿。','spit');
+        }
       }
     } else if (this.phase==='fight') this.fight(dt);
     if (!pursuitAdvanced && this.phase==='bite' && this.pursuit) this.swimPursuit(dt);
