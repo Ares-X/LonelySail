@@ -10,9 +10,9 @@ import { southernFishingGrounds } from './southern-grounds.js';
 import { S } from '../voyage/state.js';
 
 /* ---------- 船钓 · feeding grounds, tackle and line ---------- */
-// Cloud Mirror takes in the departure quay (#732); the open tide line begins just south of it.
-const tideLine={kind:'sounding',id:'tide-line',symbol:'fish-rod',name:genericFishingGrounds.offshore.name,x:DEPARTURE.x-50,z:DEPARTURE.z-300,R:8,radius:40,
-  description:'出港往南几百米，云镜海的静水到此为止，外海的潮线带着浮沫贴过来。'};
+// Clear the harbour shore and the 170 m reef edge through the whole arrival circle.
+const tideLine={kind:'sounding',id:'tide-line',symbol:'fish-rod',name:genericFishingGrounds.offshore.name,x:DEPARTURE.x-550,z:DEPARTURE.z-300,R:8,radius:40,
+  description:'出港往东南约六百米，云镜海的静水到此为止，外海的潮线带着浮沫贴过来。'};
 // Guide order is independent of the sea order used by weather and the renderer.
 const seaFishingGrounds=places.filter(place=>place.kind==='sea')
   .map(({id,name,ecology})=>[id,{name,...(ecology??southernFishingGrounds[id])}])
