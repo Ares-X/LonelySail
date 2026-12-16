@@ -6,6 +6,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { Activity } from './activity.js';
 import { MailRelay, Anchorage, CampShore, FogVoyage, HomeBay, Snd } from './aboard.js';
 import { S, underway } from './state.js';
+import { dolphinPod, swim } from '../wildlife/dolphins.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
@@ -22,6 +23,7 @@ import { waterAhead } from './sea-approach.js';
 import { passingPacket, sailPacket } from './passing-packet.js';
 
 const kinds=[
+  {id:'bow-dolphins',weight:({W,light})=>Boat.area>.3 && Boat.u>1.1 ? light*(1-W.storm) : 0},
   {id:'drift-wreck',weight:({W})=>.6*(1-W.storm)},
   {id:'drift-crate',weight:({W})=>.85*(1-W.storm)},
   {id:'passing-packet',weight:({W})=>MailRelay.live || W.storm>.58 ? 0 : .9},
@@ -86,6 +88,12 @@ function beginLantern(random,W) {
 }
 function begin(id,{W},seed) {
   const random=mulberry32(seed);
+  if(id==='bow-dolphins'){
+    const side=(random()<.5?-1:1)*(Boat.ship.beam*.5+8);
+    const [fx,fz]=Boat.fwd(), x=Boat.x+fz*side,z=Boat.z-fx*side;
+    if(Islands.heightAt(x,z)>-5)return null;
+    return {...absolute([x,z]),pod:dolphinPod(side,S.simT,seed)};
+  }
   if(id==='drift-crate' || id==='drift-wreck'){
     const wreck=id==='drift-wreck';
     const spot=waterAhead(random,wreck?50:32,wreck?-6:-2,(x,z,_,side)=>Math.abs(side)>3 && Math.abs(side)<10);
@@ -102,6 +110,7 @@ function begin(id,{W},seed) {
 }
 
 function position(event) {
+  if(event.pod){const [x,,z]=event.pod.animals[0].p;return [x,z];}
   const moving=event.packet || event.crate || event.wreck;
   if(moving)return Local(moving.x,moving.z);
   if(event.whale)return [event.whale.x,event.whale.z];
@@ -179,6 +188,7 @@ export const FreeSeaEncounters={
       Activity.survival==='aboard' && !Anchorage.point && !HomeBay.held && !FogVoyage.holding &&
       !CampShore.active && !Boat.ground && Boat.u>.55;
     const event=director.update(sailing?travelDt:0,{W,light:smooth(-.16,.12,Sky.sunDir[1]),simT:S.simT});
+    if(event?.pod && !swim(event.pod,S.simT)){director.end();return null;}
     if(event?.packet && !sailPacket(event)){director.end();return null;}
     const adrift=event?.crate || event?.wreck;
     if(adrift && !adrift.lift){
