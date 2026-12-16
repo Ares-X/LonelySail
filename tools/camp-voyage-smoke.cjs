@@ -373,25 +373,26 @@ async function cook(page,session) {
   assert.ok(hot.heat>0 && hot.feedId===before+1);
   await page.locator('#camp-fish').selectOption('sardine');
   await pressControl(page,'#camp-grill',session);
-  assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='grillSet' && cue.sampled)),
-    'Placing fish on the grill plays its own recorded action');
+  assert.ok(await page.evaluate(()=>[...sailQA.Snd.grill.sources].every(s=>!s.loop && s.buffer.length>0)),
+    'Putting the fish down starts a fresh contact at the fire');
   await page.evaluate(()=>{
     for(let i=0;i<600 && sailQA.CampCooking.round.faces[0]<.40;i++) sailQA.step(.1,0);
     if(sailQA.CampCooking.round.faces[0]<.40) throw Error('First side failed to cook');
     sailQA.step(.05);
   });
-  assert.ok(await page.evaluate(()=>sailQA.CampAudio.loops.get('sizzle')?.source.buffer===sailQA.Snd.foley.campSizzle),
-    'Fish on the grill plays the sampled sizzle');
+  await page.evaluate(()=>{window.firstSide=sailQA.Snd.grill;});
   await pressControl(page,'#camp-turn',session);
-  assert.ok(await page.evaluate(()=>campHeard.some(cue=>cue.name==='grillTurn' && cue.sampled)),
-    'Turning the fish plays a distinct recorded action');
+  assert.ok(await page.evaluate(()=>sailQA.Snd.grill && sailQA.Snd.grill!==firstSide),
+    'Turning the fish brings the wet side into contact');
+  await page.waitForFunction(()=>firstSide.sources.size===0);
   await page.evaluate(()=>{
     for(let i=0;i<600 && sailQA.byId('camp-serve').disabled;i++) sailQA.step(.1,0);
   });
   assert.equal(await page.locator('#camp-serve').isEnabled(),true,'Both sides and the core must cook');
+  await page.evaluate(()=>{window.secondSide=sailQA.Snd.grill;});
   await pressControl(page,'#camp-serve',session);
   await page.waitForFunction(()=>!sailQA.Ledger.state.fishMarket.hold.sardine && !sailQA.CampCooking.round,null,{polling:100});
-  await page.waitForFunction(()=>{sailQA.step(.05); return !sailQA.CampAudio.loops.has('sizzle');},null,{polling:100});
+  await page.waitForFunction(()=>{sailQA.step(.05); return !sailQA.Snd.grill && !secondSide.sources.size;},null,{polling:100});
   assert.match(await page.locator('#camp-cook-status').innerText(),/沙丁鱼/);
 }
 

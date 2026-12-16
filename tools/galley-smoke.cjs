@@ -41,10 +41,33 @@ async function main() {
     await restaurant(page); await page.locator('#galley-open').click();
     assert.equal(await page.locator('#galley-catch').inputValue(),'practice');
     await page.locator('#galley-start').click();
+    // Check the signal before it joins the sea and score. A series of short,
+    // separated samples used to leave long gaps with the fish still on the grate.
+    await page.waitForFunction(()=>sailQA.Snd.grill);
+    const hot=await page.evaluate(async()=>{
+      const {Snd}=sailQA, ctx=Snd.ctx, grill=Snd.grill, meter=ctx.createAnalyser();
+      meter.fftSize=4096;
+      grill.spatial.connect(meter);
+      const pcm=new Float32Array(meter.fftSize), start=ctx.currentTime;
+      let min=Infinity, maxSources=0;
+      while(ctx.currentTime-start<1.85){
+        await new Promise(resolve=>setTimeout(resolve,45));
+        if(ctx.currentTime-start<.15)continue;
+        meter.getFloatTimeDomainData(pcm);
+        min=Math.min(min,Math.sqrt(pcm.reduce((s,x)=>s+x*x,0)/pcm.length));
+        maxSources=Math.max(maxSources,grill.sources.size);
+      }
+      grill.spatial.disconnect(meter);
+      return {min,maxSources,gain:grill.gain.gain.value};
+    });
+    assert.ok(hot.min>.002 && hot.maxSources===2,JSON.stringify(hot));
     await page.keyboard.press('k');
     assert.ok(await page.locator('#galley-turn').isVisible());
     await page.locator('#galley-turn').click(); await page.locator('#galley-zone').click();
+    await page.waitForFunction(level=>sailQA.Snd.grill.gain.gain.value<level*.55,hot.gain);
+    await page.evaluate(()=>{window.embers=sailQA.Snd.grill;});
     await page.locator('#galley-serve').click();
+    await page.waitForFunction(()=>!sailQA.Snd.grill && !embers.sources.size);
     assert.match(await page.locator('#galley-sign').innerText(),/试火这一尾做成了回炉烤鱼/);
     await page.locator('#galley-done').click();
     assert.deepEqual(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold),{});
@@ -60,6 +83,7 @@ async function main() {
     await page.locator('#galley-open').click();
     assert.deepEqual(await page.locator('#galley-catch option').evaluateAll(opts=>opts.map(o=>o.value)),['sardine','practice']);
     await page.locator('#galley-start').click(); await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!sailQA.Snd.grill);
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.fishMarket.hold.sardine.count),2);
     assert.ok(await page.locator('#galley-open').evaluate(b=>b===document.activeElement));
     const before=await page.evaluate(()=>sailQA.Ledger.state.fishMarket.bait.shrimp);

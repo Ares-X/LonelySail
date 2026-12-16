@@ -170,7 +170,7 @@ const CampLife = {
           if (!this.current || this.current.visit!==visit) return;
           this.fire.setState('small',S.simT);
           toast('用干柴与火石在雨里引着了火。');
-          CampAudio.hearth('ignite',this.current);
+          CampAudio.ignite(this.current);
           this.refresh(0); CampCooking.update(0);
         }).catch(error=>{
           if (this.current?.visit!==visit) return;
@@ -191,7 +191,7 @@ const CampLife = {
     const button=(id,label,action)=>{
       const b=document.createElement('button'); b.type='button'; b.id=id; b.textContent=label;
       b.onclick=action==='rest' ? ()=>Anchorage.rest() : ()=>{
-        if(this.act(action) && action==='ignite')CampAudio.hearth('ignite',this.current);
+        if(this.act(action) && action==='ignite')CampAudio.ignite(this.current);
       };
       group.appendChild(b); return b;
     };
