@@ -59,8 +59,8 @@ fn main(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
     let world = (unnamed.modelMatrix * local).xyz;
     let up = normalize((unnamed.modelMatrix * vec4(normal,0f)).xyz);
     // RGB tint, W selects ordinary foliage, translucent needles or bark.
-    let kind = colour.w;
+    let kind = select(colour.w,.5f+.5f*smoothstep(0f,.16f,pos.y-socket.y),colour.w<.75f);
     let uv = select(vec2(0f),pos.xz,kind==3f);
     return Output(vec4(clip.x,-clip.y,(clip.z+clip.w)*.5f,clip.w),-eye.xyz,
-                  uv,world,up,colour,normalize(unnamed.normalMatrix*normal));
+                  uv,world,up,vec4(colour.rgb,kind),normalize(unnamed.normalMatrix*normal));
 }

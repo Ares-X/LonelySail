@@ -43,6 +43,7 @@ const PR = {
   shower: make('offshore-air', 'offshore air'),
   // The mist and the fire read the resolved depth as plain values.
   mist: make('low-sea-mist', 'low sea mist', {unfilterable:['uDepth']}),
+  shoreContact: make('shore-contact','shore contacts',{unfilterable:['uDepth']}),
   mistUp: make('sea-mist-depth-resolve', 'sea mist depth resolve', {unfilterable:['uDepth']}),
   lanternFog: make('lantern-fog', 'lantern fog', {unfilterable:['uDepth']}),
   campFlame: make('camp-flame-and-smoke', 'camp flame and smoke', {unfilterable:['uDepth']}),
