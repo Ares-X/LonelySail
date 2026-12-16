@@ -333,7 +333,11 @@ async function leeTrial(browser,site) {
       Waves.setSea(6,2.30,.5,Weather.cur.ripple);
       const dx=Math.sin(bearing),dz=Math.cos(bearing);
       let point=water;
-      if (site==='open') point={x:island.x-450*dx,z:island.z-450*dz};
+      if (site==='open') {
+        // The former point 450 m upwind is now on the departure headland.
+        point={x:island.x-1450*dx,z:island.z-1450*dz};
+        if (Islands.chartDepth(point.x,point.z)>-18) throw Error('Expected open water upwind');
+      }
       if (site==='windward') {
         for(let d=85;d<=160;d++) {
           const p={x:island.x-d*dx,z:island.z-d*dz};
@@ -350,6 +354,16 @@ async function leeTrial(browser,site) {
       return {bearing,offshore:Waves.Hs,point};
     },site);
     assert.ok(before.offshore>=3.45 && before.offshore<=3.5,JSON.stringify(before));
+    // The windward control is the first safe swing circle, on the reef
+    // margin. Test the drop there immediately, before drifting off it.
+    const approach=await page.evaluate(site=>{
+      if (site!=='windward') for(let i=0;i<140;i++) sailQA.step(.05,0);
+      return {height:sailQA.Waves.Hs, anchored:!!sailQA.Anchorage.point};
+    },site);
+    assert.equal(approach.anchored,false);
+    if (site==='lee') assert.ok(approach.height<=.6*before.offshore,JSON.stringify(approach));
+    else assert.ok(approach.height>=.95*before.offshore,JSON.stringify(approach));
+    before.approach=approach.height;
     if (site!=='open') {
       await drop(page);
       const result=await page.evaluate(state);

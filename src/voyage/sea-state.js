@@ -34,11 +34,12 @@ function advanceSeaState(dt, weather, windBearing, absoluteX, absoluteZ, weather
   gust.shiftZ = 4 * windTravel[1] % 512;
   const wind=windAt(absoluteX,absoluteZ,weather,gust);
   const localWind=weather.wind*gust.k;
-  const transmission=Anchorage.point ? Anchorage.transmission(Anchorage.point) : 1;
+  const transmission=Anchorage.seaTransmission(absoluteX,absoluteZ);
   Waves.setSea(lerp(weather.wind, localWind, .32), weather.swell, weather.chop, weather.ripple * gust.k + weather.rain * .7, weatherDt,transmission);
-  // The exposed wind still advects offshore clouds. Give the same sheltered
-  // gust to the rig, hull and soundscape.
-  gust.k *= Math.sqrt(Waves.transmission);
+  // A ridge cuts off wave fetch even while the raised sails still catch
+  // the breeze. The wind at deck height settles separately at anchor.
+  gust.shelter=lerp(gust.shelter,Anchorage.point ? transmission : 1,-Math.expm1(-dt/2));
+  gust.k *= Math.sqrt(gust.shelter);
 
   // The long fog period is a multiple of the 4096 m near-field texture period.
   windTravel[0] = (windTravel[0] + wind[0] * .14 * dt) % 147456;
