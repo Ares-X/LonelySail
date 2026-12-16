@@ -209,7 +209,7 @@ const SeaRisk = {
 
 const SHELTER_WIND_MAX = 9.5;
 const CALM_WIND = .7; // m/s, upper bound of the calm weather reading
-const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'snow', 'iceSeason', 'solarSeason', 'lightning', 'mist', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'waterC', 'storm', 'fogA'];
+const W_NUM = ['wind', 'swell', 'chop', 'ripple', 'cloud', 'dark', 'cirrus', 'rain', 'snow', 'iceSeason', 'solarSeason', 'lightning', 'mist', 'fog', 'skyFog', 'bio', 'rainbow', 'fish', 'expo', 'sat', 'warm', 'moisture', 'waterC', 'storm', 'fogA'];
 const W_VEC = ['water', 'sss', 'shallow', 'lift', 'gain'];
 const mixClimate = (w, cold, temp, warm) => w < 0.5 ? mix3(cold, temp, w * 2) : mix3(temp, warm, (w - 0.5) * 2);
 const NATURAL_PREVIEW = {amount:0, cover:0, storm:0, fog:0, calm:0, windOffset:0, swellOffset:0, electric:0};
@@ -252,6 +252,7 @@ const Weather = {
     local.swellN=lerp(local.swellN,mirrorTargets.swellNoise,mirror*fair);
     local.windN=lerp(local.windN,mirrorTargets.windNoise,mirror*fair);
     local.warm=climate.warm;
+    local.moisture=climate.moisture;
     local.waterC=climate.waterC;
     // The star tide drives luminous wakes, night feeding and the bell theme together.
     local.bio=tide;
@@ -438,7 +439,7 @@ const Weather = {
   conditions(F,weights,p,h,mist,sheltered) {
     const s = F.storm, calm = F.calm * (1 - s);
     const o = {};
-    o.storm = s; o.warm = F.warm; o.waterC=F.waterC;
+    o.storm = s; o.warm = F.warm; o.moisture=F.moisture; o.waterC=F.waterC;
     const passage=weights[passageSea.slot]*(1-p.amount);
     const breeze = 5.8*passage + 2.6 + 6.5 * F.windN + 2.2 * smooth(.52, .94, F.cover);
     o.wind = Math.max(0, lerp(lerp(breeze, 0.45, calm)*lerp(F.tradeCalm,1,p.amount), 19, s) + p.windOffset);
@@ -491,7 +492,10 @@ const Weather = {
     const influence = 1 - smooth(2500, 19000, 3500);
     const distantRain = this.farStorm * (1 - p.amount * influence) + p.storm * influence;
     o.rainbow = smooth(.20, .61, distantRain) * (1 - smooth(.2, .45, s)) * smooth(.85, .55, F.cover);
-    o.water = mix3(mixClimate(F.warm, [0.012, 0.036, 0.042], [0.006, 0.042, 0.072], [0.0, 0.12, 0.15]), [0.01, 0.035, 0.04], s);
+    // A warm shelf reads green through the blue sky reflection. Cold water
+    // loses saturation first, without recolouring the foam or the whole frame.
+    const tint=mixClimate(smooth(7,26,F.waterC), [.023,.055,.059], [.006,.042,.072], [0,.185,.147]);
+    o.water = mix3(tint, [.01,.035,.04], s);
     o.sss = mix3(mixClimate(F.warm, [0.05, 0.19, 0.16], [0.04, 0.24, 0.26], [0.02, 0.48, 0.4]), [0.06, 0.2, 0.17], s);
     o.shallow = mixClimate(F.warm, [0.05, 0.16, 0.13], [0.07, 0.3, 0.3], [0.12, 0.6, 0.52]);
     o.expo = 1.0 + 0.25 * s + 0.1 * fogA;

@@ -115,6 +115,14 @@ const Sky = {
     }
     const clearHighSun=smooth(.27,.65,s)*(1-ov)*(1-wet)*(1-marineLayer)*(1-this.bankCloud);
     zen=mix3(zen,[zen[0]*.84,zen[1]*.80,zen[2]*.92],clearHighSun);
+    // Humid air scatters more light along the long horizontal sightline.
+    // Leave low sun, fog banks and storm lighting to their own profiles.
+    const haze=clearHighSun*smooth(.57,.91,W.moisture);
+    const dry=clearHighSun*(1-smooth(.15,.51,W.moisture));
+    hor=mix3(hor,[.79,.85,.82],haze);
+    zen=mix3(zen,[.12,.29,.51],haze);
+    hor=mix3(hor,[.28,.47,.65],dry);
+    zen=mix3(zen,[.021,.092,.34],dry);
     const grey = (c, d) => {
       const lum = c[0] * .30 + c[1] * .55 + c[2] * .15;
       return scale3([.84, .95, 1.07], lum * (1 - .56 * d));
