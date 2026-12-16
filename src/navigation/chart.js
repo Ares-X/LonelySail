@@ -956,10 +956,12 @@ const Chart = {
     const sailing=Activity.fishing==='off' && !Activity.naturalist && !Activity.temple && Activity.trial!=='sailing';
     const unload=byId('quay-deliver'), reply=byId('quay-reply');
     const arrived=sailing && cargo && berth?.id===cargo.destination && Freight.nextMark(cargo)===berth;
-    unload.toggleAttribute('hidden', !arrived);
+    const missed=sailing && cargo?.warp && !arrived && !Anchorage.point && !HarbourContracts.towing;
+    unload.toggleAttribute('hidden', !arrived && !missed);
     if (arrived) setReadout(unload.firstElementChild,Freight.handoverLabel(cargo));
+    if (missed) setReadout(unload.firstElementChild,cargo.warp.pulling?'松缆':'收缆回泊');
     reply.toggleAttribute('hidden', !sailing || !!cargo || !Freight.reply || S.t>=Freight.reply.until);
-    el.toggleAttribute('hidden', (!I && !arrived) || !reply.hidden || Activity.trial==='sailing');
+    el.toggleAttribute('hidden', (!I && !arrived && !missed) || !reply.hidden || Activity.trial==='sailing');
     CompassTape.mark('wind-mark', p.windFrom === null ? null : p.windFrom - p.heading);
     const compassAim = SailTrial.currentGate ? SailTrial.bearing : p.aim;
     CompassTape.mark('course-mark', compassAim === null ? null : compassAim - p.heading);
@@ -1008,10 +1010,12 @@ const Chart = {
         else if (cargo.clinkUntil>S.simT) route+=' · '+cargo.clinkHint;
         else route+=' · 货物完好 '+Math.round(cargo.condition*100)+'%';
       }
-      if (!arrived) setReadout(el.lastElementChild, I.name + '　' + route);
+      if (!arrived && !missed) setReadout(el.lastElementChild, I.name + '　' + route);
     }
     if (!fixKnown && I) setReadout(el.lastElementChild,I.name+' · '+lostFix);
-    if (arrived) setReadout(el.lastElementChild, berth.name+' · 栈桥有人接船');
+    if (arrived) setReadout(el.lastElementChild, berth.name+
+      (Boat.area>.1 && Math.hypot(Boat.u,Boat.v)>.6 ? ' · 收帆减速，现在就能交货' : ' · 栈桥有人接船'));
+    if (missed) setReadout(el.lastElementChild,cargo.warp.pulling?'岸上正在收缆，转舵可接管':'刚驶过泊位，可沿原路退回');
     if (byId('chart').open) {
       const speed = (p.windSpeed * 1.944).toFixed(1) + ' 节';
       setReadout(byId('wind-reading'), (p.windFrom === null ? '风微' : compassPoint(p.windFrom) + ' ' + bearingText(p.windFrom)) + ' · ' + speed);

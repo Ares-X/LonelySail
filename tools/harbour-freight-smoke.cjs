@@ -1,7 +1,7 @@
 /* Sail both piers under long frames and settle each delivery once across tabs. */
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
-const {grantFixtureHull}=require('./fleet-fixture.cjs');
+const {grantFixtureHull,ensureUnderway}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
 const path=require('node:path');
@@ -229,6 +229,38 @@ async function mixedIceReceipt(browser) {
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),165);
   } finally { await page.close(); }
 }
+async function overshoot(page) {
+  await page.keyboard.press('Escape');
+  await page.locator('#chart-open').click();
+  await page.locator('#passage-start').click();
+  const leg=phase=>page.evaluate(phase=>{
+    const {step,harbourAt,PassagePilot,Chart,Boat,S}=sailQA;
+    const start=S.simT;
+    const moving=()=>phase==='sail' ? PassagePilot.target : phase==='miss' ? harbourAt() : !harbourAt();
+    const limit=phase==='sail'?2400:120;
+    let grounded=false;
+    for (let i=0;i<limit*20 && moving();i++) {
+      step(.05,0); grounded ||= Boat.ground>0;
+    }
+    step(.1); Chart.updateRoute();
+    return {port:harbourAt()?.id,grounded,elapsed:S.simT-start};
+  },phase);
+  const first=await leg('sail');
+  assert.ok(first.port==='cape' && !first.grounded,JSON.stringify(first));
+  assert.match(await page.locator('#route').innerText(),/收帆减速/);
+  await page.keyboard.down('w');
+  const miss=await leg('miss');
+  await page.keyboard.up('w');
+  assert.ok(!miss.port && !miss.grounded,JSON.stringify(miss));
+  assert.match(await page.locator('#quay-deliver').innerText(),/收缆回泊/);
+  await page.keyboard.press('j');
+  const back=await leg('back');
+  assert.ok(back.port==='cape' && !back.grounded && back.elapsed<=120,JSON.stringify(back));
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.freight.completed),0);
+  await page.keyboard.press('j');
+  await page.locator('#quay-reply').waitFor();
+  assert.equal(await page.evaluate(()=>sailQA.Ledger.state.freight.completed),1);
+}
 async function main() {
   const browser=await launchBrowser();
   try {
@@ -241,6 +273,13 @@ async function main() {
     await free.locator('#port-office[open] [data-office-key=pilot]').waitFor();
     assert.ok(await free.locator('#shore-open').isVisible());
     await free.close();
+    const late=await browser.newPage();
+    await late.goto(url.replace('9848','17')+'&voyage=free');
+    await ensureUnderway(late);
+    await office(late);
+    await loadCargo(late,'glass');
+    await overshoot(late);
+    await late.close();
     await mixedIceReceipt(browser);
 
     const context=await browser.newContext({viewport:{width:1080,height:720}});

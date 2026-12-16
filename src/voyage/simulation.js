@@ -100,6 +100,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
   input.spill = !!Keys.KeyX;
   // A story cutscene holding the helm sets the player's orders aside; the assist keeps the heading.
   if (StoryCutscene.helm) { input.steer = 0; input.sail = 0; input.sheet = 0; input.spill = false; }
+  Freight.haulBack(input,dt,PassagePilot.target || Anchorage.point || HarbourContracts.towing);
   HelmAssist.apply(helmDt);
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
