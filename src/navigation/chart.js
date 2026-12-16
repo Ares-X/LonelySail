@@ -19,6 +19,7 @@ import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
 import { polarMouths } from '../world/polar-passages.js';
 import { ChartSurvey } from './chart-survey.js';
+import { chartSymbol, composeSeaStamp, drawSeaStamps, shadeFogMargins } from './chart-paper.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
 
 import { skyReading } from '../world/sky.js';
@@ -507,11 +508,15 @@ const Chart = {
     this.homeCoast={x:(west+east)/2,z:(north+south)/2,width:west-east,height:north-south};
     for (const I of this.places) {
       const button = document.createElement('button');
-      const symbol = I.symbol || I.voyageId || (I.kind === 'sea' ? I.id : I.kind);
+      const symbol = chartSymbol(I);
       button.className = 'place'; button.setAttribute('aria-pressed', 'false');
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + symbol + '"/></svg><span><span class="place-name"></span><span class="place-range"></span></span>';
       button.querySelector('.place-name').textContent = I.name;
-      this.symbols.set(symbol, new Path2D(byId('i-' + symbol).querySelector('path').getAttribute('d')));
+      if (!this.symbols.has(symbol)) {
+        const drawing=byId('i-'+symbol);
+        this.symbols.set(symbol,I.kind==='sea' ? composeSeaStamp(drawing) :
+          new Path2D(drawing.querySelector('path').getAttribute('d')));
+      }
       button.hidden = !inWaterDirectory(I);
       button.onclick = () => {
         if (!ChartSurvey.knows(I)) return;
@@ -1230,7 +1235,7 @@ const Chart = {
       }
       if(known && this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
         if ((!sea && (!art || !rise)) || sea && I===this.target) {
-          const symbol=this.symbols.get(I.symbol || I.voyageId || (sea?I.id:I.kind));
+          const symbol=this.symbols.get(chartSymbol(I));
           c.save();c.translate(-8,-8);c.scale(.67,.67);c.lineJoin='round';c.lineCap='round';
           c.strokeStyle='#f3e7c5';c.lineWidth=4.5;c.stroke(symbol);
           c.strokeStyle='#524e37';c.lineWidth=2;c.stroke(symbol);c.restore();
@@ -1254,7 +1259,10 @@ const Chart = {
       }
       c.restore();
     }
-    if (exploring) ChartSurvey.veil(c,gx,Y(Globe.zMax),period,Globe.zSpan*scale);
+    const paperBounds={left:l,top:t,right:r,bottom:b};
+    const survey=exploring ? ChartSurvey.paperGrid(gx-period/2,Y(Globe.zMax),period,Globe.zSpan*scale,cv.width/w,cv.height/h) : null;
+    if (survey) ChartSurvey.veil(c,survey,paperBounds);
+    shadeFogMargins(c,paperBounds,Y(northernFog.north),Y(northernFog.south),northernFog.fade*scale,cv.height/h);
     // Show the active commissions' landmarks alongside the player's selected mark.
     const contractMarks=HarbourContracts.chartMarks();
     const mark=this.target;
@@ -1323,7 +1331,7 @@ const Chart = {
       {left:sx-2,right:sx+grid+10,top:sy-22,bottom:sy+5},
     );
     this.drawLabels(c,X,Y,compact,{
-      left:l,top:t,right:r,bottom:b,
+      ...paperBounds,survey,fog:fogVisible?{left:l,right:r,top:fogTop,bottom:fogBottom}:null,
       occluded:[
         ...this.labels,
         {left:controlsX-4,right:w,top:controlsY-3,bottom:controlsY+controls.offsetHeight+3},
@@ -1467,7 +1475,8 @@ const Chart = {
       }
     }
   },
-  drawLabels(c,X,Y,compact,{left,top,right,bottom,occluded}) {
+  drawLabels(c,X,Y,compact,{left,top,right,bottom,occluded,survey,fog}) {
+    const firstLabel=this.labels.length;
     const overlap=(a,b)=>a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
     const place=(text,x,y,size,ink,I,availableWidth)=>{
       c.font=size+'px '+this.quill;
@@ -1529,6 +1538,11 @@ const Chart = {
       const positions=polar ? [[x-4*size,anchor],[x+4*size,anchor]] :
         [1,-1,2,3].map(line=>[x,anchor+line*(size+6)]);
       for(const [tx,ty] of positions) if(place(name,tx,ty,size,'#574330',null,width)) break;
+    }
+    if (overview) {
+      const labels=this.labels.slice(firstLabel).filter(({I})=>I?.kind==='sea' && I!==this.target &&
+        (!survey || ChartSurvey.places[I.id]));
+      drawSeaStamps(c,{labels,paths:this.symbols,occluded,bounds:{left,top,right,bottom},fog,survey,compact});
     }
     c.restore();
   },
