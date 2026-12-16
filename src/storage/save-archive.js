@@ -124,10 +124,11 @@ const SaveArchive = {
     await Ledger.change((draft,store)=>store.put(previous,this.previousKey));
     const storage=Object.fromEntries(Object.entries(this.settings())
       .filter(([key])=>!this.progressKeys.some(name=>key.startsWith(slotPrefix('story')+name))));
-    await this.apply({format:this.format,version:this.version,account:AccountSchema.fresh(),storage},true,'新的航程。');
+    await this.apply({format:this.format,version:this.version,account:AccountSchema.fresh(),storage},true,{notice:'新的航程。'});
   },
   async previous() {
-    await Ledger.ready;
+    try { await Ledger.ready; }
+    catch (error) { if (!Ledger.damagedAccount || !Ledger.db) throw error; }
     return new Promise((resolve,reject)=>{
       const req=Ledger.transaction().objectStore('accounts').get(this.previousKey);
       req.onsuccess=()=>resolve(req.result);
@@ -135,17 +136,17 @@ const SaveArchive = {
     });
   },
   async restorePrevious() {
-    const status=byId('save-status');
+    const status=byId('save-status'), repairOnly=Ledger.damagedAccount;
     try {
       const data=await this.previous();
       if (!await confirmAction('找回旧存档','用开始新游戏前的剧情存档替换现在这一份。','找回并刷新')) return;
       status.textContent='正在恢复存档…';
-      await this.apply(data);
+      await this.apply(data,true,{repairOnly});
     } catch (err) {
       status.textContent='找回失败 · '+(err?.message || err);
     }
   },
-  async apply(data,reload=true,notice) {
+  async apply(data,reload=true,{notice,repairOnly=false}={}) {
     if (voyageSlot!=='story') throw Error('请在剧情航程恢复存档。');
     const parsed=this.parse(typeof data==='string'?data:JSON.stringify(data)), undo=[];
     await Naturalist.verifyArchiveImages(parsed.account.journal);
@@ -167,6 +168,8 @@ const SaveArchive = {
     };
     try {
       await Ledger.write((draft,store)=>{
+        // The damaged page may not yet know another tab has restored a readable account.
+        if (repairOnly && !damagedSlips) throw Error('存档已更新，请刷新后再试。');
         const next=parsed.account;
         next.fishMarket.receipts=damagedSlips || this.settledSlips(draft.fishMarket);
         next.archiveId=archiveId;
