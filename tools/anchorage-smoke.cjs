@@ -278,24 +278,33 @@ async function waterAndHeavyHull(page) {
   console.log('Shallow water, deep water, heavy-hull survey, floating origin and touch storm controls passed');
 }
 
-async function woodlandBerth(page) {
+async function woodlandBerth(page,fast=false) {
   await boot(page,'?test&scene=pine-camp&seed=154');
   // Start just inside the arrival circle. Let the hull coast beyond
   // the chart radius while the anchor stays in the landing area.
-  const start=await page.evaluate(()=>{
+  const start=await page.evaluate(fast=>{
     const {Chart,Boat,Waves,markedWaters}=sailQA;
     const mark=markedWaters.find(m=>m.voyageId==='pine-camp');
     Chart.select(mark);
     Boat.x=mark.x-Waves.originX; Boat.z=mark.z+14.85-Waves.originZ;
-    Boat.heading=0; Boat.u=.68; Boat.v=0;
+    Boat.heading=0; Boat.v=0;
+    if(fast)Boat.u=.68;
     return {range:Chart.pilotage().nav.range,radius:mark.radius};
-  });
+  },fast);
   assert.ok(start.range<start.radius);
   await drop(page);
   const drift=await page.evaluate(()=>{
     sailQA.warm(1.6);
     return {range:sailQA.Chart.pilotage().nav.range,landing:sailQA.CampShore.canLand()};
   });
+  // The faster approach carries through the mark on a following swell.
+  // Being anchored must not bypass the boarding speed check.
+  if(fast){
+    const speed=await page.evaluate(()=>Math.hypot(sailQA.Boat.u,sailQA.Boat.v));
+    assert.ok(drift.range>start.radius && speed>.72 && !drift.landing,JSON.stringify({start,drift,speed}));
+    await page.locator('#anchor-raise').click();
+    return;
+  }
   assert.ok(drift.range>start.radius && drift.landing,JSON.stringify({start,drift}));
   await page.locator('#shore-land').click();
   await page.locator('#shore-return').click();
@@ -408,7 +417,7 @@ async function islandShelter(browser) {
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
       try {
         if (mobile) await waterAndHeavyHull(page);
-        else { await desktop(page); await fishingRode(page); await woodlandBerth(page); await upwindDeparture(page); }
+        else { await desktop(page); await fishingRode(page); await woodlandBerth(page,true); await woodlandBerth(page); await upwindDeparture(page); }
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }
