@@ -1,5 +1,5 @@
 import { harbourAt } from '../harbour/port.js';
-import { Provisions, UI } from './aboard.js';
+import { FreeSeaEncounters, Provisions, UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
@@ -141,6 +141,7 @@ const VoyageSurvival = {
     const graphicsValid=!this.loaded && resumeVoyage && resumeVoyage.epoch===nav.epoch &&
       resumeVoyage.ship===Ledger.state.fleet.active && !nav.position?.swimmer;
     if (!this.loaded && resumeVoyage && !graphicsValid) clearGraphicsVoyage();
+    if (graphicsValid && !enteringRoute && !nav.casualty) FreeSeaEncounters.restore(resumeVoyage.freeSea);
     this.loadedBefore=this.loaded;
     this.loaded=true; this.epoch=nav.epoch; this.berth=nav.berth;
     if (!nav.position && !graphicsValid) S.wt=nav.weatherTime;
@@ -156,10 +157,13 @@ const VoyageSurvival = {
     } else if ((leaving || nav.position) && !graphicsValid) {
       // A fresh visit opens on the start page. A reload (the player's, a restored backup or
       // graphics recovery) goes straight back to sea.
+      const wasMoored=this.moored;
       this.moored=!this.loadedBefore && !leaving && !underway && !isDepartureQueued() &&
         performance.getEntriesByType('navigation')[0]?.type!=='reload' &&
         !bootRoot.hasAttribute('data-direct-voyage') && !nav.position.swimmer;
-      this.applyPosition(leaving || nav.position,this.moored);
+      // The cover only previews a position. Resume its encounter schedule at departure,
+      // so the schedule and ship use the same accepted checkpoint even across tabs.
+      this.applyPosition(leaving || nav.position,this.moored,{resumeEncounters:!this.moored && (!this.loadedBefore || wasMoored)});
       if (leaving) this.checkpoint(true,false,leaving);
     } else if (changed || (!graphicsValid && resumeVoyage) || (!underway && nav.berth!=='home')) {
       const wasWrecked=this.phase==='wrecked';
@@ -174,7 +178,7 @@ const VoyageSurvival = {
     this.moored=false;
     const position=Ledger.state.navigation.position;
     if (!position || position.ship!==Ledger.state.fleet.active) return false;
-    this.applyPosition(position);
+    this.applyPosition(position,false,{resumeEncounters:true});
     return true;
   },
   // The one way to put a voyage somewhere else, or on another hull: record it in the
@@ -190,10 +194,11 @@ const VoyageSurvival = {
       draft.navigation.position=position;
     },()=>fishingRelocations.add(position));
   },
-  applyPosition(position,moored=false) {
+  applyPosition(position,moored=false,{resumeEncounters=false}={}) {
     const ship=FLEET.find(hull=>hull.id===Ledger.state.fleet.active);
     if (!ship || ship.id!==position.ship) return;
     returnToVoyage(position,moored);
+    if (resumeEncounters) FreeSeaEncounters.restore(position.freeSea);
     this.resumedLog=position.logbook;
     S.dist=position.distance ?? S.dist;
     S.wt=position.weatherTime;
@@ -220,7 +225,7 @@ const VoyageSurvival = {
   position() {
     return {...voyagePosition(),distance:S.dist,logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started},
       savedAt:Date.now(),weatherTime:S.wt, waveTime:S.simT, flood:this.flood,
-      swimmer:this.swimmer && {...this.swimmer,x:this.swimmer.x-Boat.x,z:this.swimmer.z-Boat.z}};
+      swimmer:this.swimmer && {...this.swimmer,x:this.swimmer.x-Boat.x,z:this.swimmer.z-Boat.z},...FreeSeaEncounters.checkpoint()};
   },
   recordBerth(draft,berth) {
     Object.assign(draft.navigation,{berth,position:this.position(),weatherTime:S.wt});

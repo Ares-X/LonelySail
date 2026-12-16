@@ -48,7 +48,7 @@ function voyagePosition() {
 function voyageCheckpoint() {
   return {...voyagePosition(),distance:S.dist,airTime:S.wt,weather:Weather.ovr,fast:manualPace.fast,
     waveTime:S.simT,flood:VoyageSurvival.flood,epoch:VoyageSurvival.epoch,
-    logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started}};
+    logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started},...FreeSeaEncounters.checkpoint()};
 }
 // An interrupted free sail belongs to this one browser history entry. It
 // neither claims a cargo/mission nor writes a transaction to the captain's ledger.
