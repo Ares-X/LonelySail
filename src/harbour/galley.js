@@ -119,6 +119,9 @@ const Galley = {
     r.sister=this.sisterAt(this.port.id,Ledger.state);
     byId('galley-guest').textContent=r.sister?'你捎了禾婆婆的口信。小禾从门边的旧网上解下一颗同样的浮球。「阿姊小时候把鱼放余烬上焖，肉一收紧就拆进茶饭。你能给我做一碗吗？」':cape?'守灯的阿岚在窗边吃饭。「皮烤脆一点，我爱听筷子敲上去那一声。」':
       '掌勺把饭碗放下。「今天我也想吃口热的。鱼心刚好变白就端来，我喜欢嫩的。」';
+    if (cape && !r.sister) byId('galley-guest').textContent+=Ledger.state.fishMarket.hearth?.cape?.gyreDish
+      ? ' 灶边菜牌：南回发光鲷 · 余烬嫩烤。'
+      : ' 想在菜牌留一道南回发光鲷？带自己的鱼来，用余烬焖熟，别把两面都烤脆。';
     byId('galley-sign').textContent=(r.practice?'这尾是掌勺请你练手的。':'上桌会用掉舱里一尾'+r.species.name+'。')+
       (r.sister?'两面都烤出颜色，再移到余烬上，让鱼肉慢慢收紧。':r.thickness>1.15?'鱼身厚，先烤两面，挪到余烬里慢慢焖。':'鱼身薄，留心两面的皮色，鱼心变白就能吃。');
     this.paint();
@@ -225,6 +228,10 @@ const Galley = {
           const hearth=market.hearth ||= {}, board=hearth[portId] ||= {};
           board.fish=r.species.name; board.dish=result.dish;
           if (r.sister && result.dish==='烤鱼茶泡饭') board.teaForSister=r.species.name;
+          if (!r.sister && portId==='cape' && id==='lanternbelly' && result.dish==='余烬嫩烤' && !board.gyreDish) {
+            board.gyreDish=true;
+            return ' 灶边菜牌记下了「南回发光鲷 · 余烬嫩烤」。';
+          }
           if (!r.sister && !board.signature && result.dish===this.favorite(portId)) {
             board.signature=r.species.name;
             const bait=portId==='cape'?'clam':'shrimp';
