@@ -1,6 +1,7 @@
 // Revisit the actual last two kilometres of the weather observer's homeward passage.
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
+const {ensureUnderway,waitForFixtureHull}=require('./fleet-fixture.cjs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
@@ -138,5 +139,34 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
     assert.ok(inbound.final[1]===1 && inbound.final[3]<=52 && inbound.final[2]>=234 && inbound.final[2]<250,JSON.stringify(inbound));
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({home,inbound}));
+
+    // The junk has just delivered at the east side of the berth, still
+    // carrying way toward the pier. The chart target is a sea, not a quay.
+    const outbound=await browser.newPage({viewport:{width:1000,height:680}});
+    outbound.on('pageerror',e=>errors.push(e.message));
+    await outbound.goto(pathToFileURL(qaGamePath()).href+'?test&voyage=free&seed=1763');
+    await ensureUnderway(outbound);
+    await outbound.keyboard.press('b');
+    await outbound.locator('[data-ship="junk"]').click();
+    await waitForFixtureHull(outbound,'junk');
+    const departure=await outbound.evaluate(()=>{
+      const {Boat,Weather,Waves,Chart,PassagePilot,S,SeaRegions,DEPARTURE:port,radiansPerDegree:r}=sailQA;
+      PassagePilot.stop();
+      Object.assign(Boat,{x:port.x-Waves.originX-32,z:port.z-Waves.originZ,heading:-267*r,u:.56,v:0,yawRate:0,area:0,rudder:0});
+      // Reproduce the observed 193° light breeze throughout the manoeuvre.
+      Waves.setSea=()=>{Waves.windAng=-13*r;Weather.cur.wind=3;S.gust.k=1;S.gust.dir=0;};
+      sailQA.step(.05,0);
+      Chart.select(SeaRegions.places.find(sea=>sea.id==='star-tide'));
+      PassagePilot.start();
+      let grounded=false;
+      for(let i=0;i<2400 && PassagePilot.target;i++) {
+        sailQA.step(.05,0);
+        grounded ||= Boat.ground>0;
+      }
+      return {pilot:PassagePilot.target?.id,grounded,range:Math.round(sailQA.courseTo(port).range)};
+    });
+    assert.ok(departure.pilot==='star-tide' && !departure.grounded && departure.range>40,JSON.stringify(departure));
+    assert.deepEqual(errors,[]);
+    console.log(JSON.stringify({departure}));
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

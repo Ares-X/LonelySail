@@ -228,7 +228,7 @@ const PassagePilot = {
     const berth=harbourAt();
     const castOffFromNet=Chart.target.kind==='sounding' && FogVoyage.live?.stage==='escort' &&
       FogVoyage.live.leg===0 && FogVoyage.range(FogWater.meet)<59 && !FogVoyage.live.castOff;
-    const fixedMark=['harbour','sounding','waypoint'].includes(Chart.target.kind);
+    const fixedMark=['harbour','sounding','waypoint','sea'].includes(Chart.target.kind);
     if ((berth && fixedMark && berth!==Chart.target) || castOffFromNet) {
       if (castOffFromNet) FogVoyage.live.castOff=true;
       Boat.castOff(p.aim);
