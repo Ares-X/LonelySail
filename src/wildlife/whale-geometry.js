@@ -1,83 +1,70 @@
 import { BufferAttribute, BufferGeometry } from 'three';
-import { TAU, lerp, mix3, smooth } from '../core/math.js';
 import { addGeometry } from '../vessels/parts/to-mesh.js';
+import { TAU, lerp, mix3, smooth } from '../core/math.js';
 
 // Material 6 receives uBend and uFluke in the vessel vertex shader.
-const whaleSkin=6, back=[.022,.024,.028], underside=[.55,.55,.57];
+const whaleSkin=6, back=[.022,.024,.028];
+const stations=40;
 // Metres in the swimming pose (+z towards the head). The vertex shader
 // bends the tail in this frame; the blowhole belongs to the moving whale.
-const tail=-7.6, nose=7.4, stations=40, sides=18;
-// Each fin section gives half-span x, centre y, leading z, trailing z and half-thickness.
+
+// Each fin section gives half-span x, centre y, leading z, trailing z and half-thickness (cm).
 const pectoral=[
-  [1.10,-.47,2.67,1.30,.18],[1.73,-.62,2.79,.92,.19],[2.42,-.83,2.54,.44,.17],
-  [3.15,-1.11,2.07,.13,.13],[3.96,-1.43,1.30,-.12,.09],[4.73,-1.76,.61,-.36,.06],[5.28,-2.10,-.19,-.30,.018]
+  [110,-47,267,130,18],[173,-62,279,92,19],[242,-83,254,44,17],
+  [315,-111,207,13,13],[396,-143,130,-12,9],[473,-176,61,-36,6],[528,-210,-19,-30,1.8]
 ];
 const fluke=[
-  [.01,0,-6.95,-8.21,.22],[.36,.012,-7.07,-8.70,.22],[1.08,.05,-7.20,-8.91,.18],
-  [1.84,.14,-7.69,-9.15,.13],[2.59,.22,-8.26,-9.30,.073],[3.10,.32,-8.95,-9.13,.022]
+  [1,0,-695,-821,22],[36,1.2,-707,-870,22],[108,5,-720,-891,18],
+  [184,14,-769,-915,13],[259,22,-826,-930,7.3],[310,32,-895,-913,2.2]
 ];
+// The hooked dorsal is a fan around a heel buried in the hump, in metres.
 const dorsalRim=[[0,1.45,-1.55],[0,1.90,-2.99],[0,2.13,-3.57],[0,1.47,-3.29],[0,1.13,-4.13]];
+const dorsalFan=[1,2,0, 0,2,3, 0,3,4, 0,4,5];
 
-// The closing sample shares its normal with the first one through MeshGeometry.grid.
-// Keep the surface in double precision until that sum is complete.
-function addBody(mesh) {
-  const rings=[], tints=[];
-  for(let i=0;i<=stations;i++){
-    const z=tail+(nose-tail)*i/stations;
-    const t=(z-tail)/(nose-tail);
-    const radius=1.6*Math.pow(Math.sin(Math.PI*Math.pow(t,.72)),.85)+.12;
-    const arch=.30*Math.exp(-((z-.85)**2)/9.6)+.16*Math.exp(-((z+2.9)**2)/1.1);
-    const rostrum=.34*smooth(2.5,5.8,z)*(1-smooth(6.6,7.4,z));
-    const ring=[], colours=[];
-    for(let j=0;j<=sides;j++){
-      const angle=j/sides*TAU, up=Math.sin(angle);
-      const x=Math.cos(angle)*(radius*1.05+rostrum);
-      const y=up*radius*(z>3 ? .78 : .9)*(up<0 ? .95 : 1)+arch*Math.max(up,0)**2+(z>4?(z-4)*-.06:0);
-      ring.push([x,y,z]);
-      let colour=mix3(back,[.5,.5,.52],smooth(-.1,-.6,up)*.85);
-      // Only the pleats under the throat catch this alternating light.
-      if(up<-.4 && z>-2 && z<5) colour=mix3(colour,[.35,.36,.38],.5*Math.abs(Math.sin(angle*14)));
-      colours.push(colour);
+// MeshGeometry.grid joins the two samples on each seam for lighting.
+// Leave ring positions at full precision until the normal sums are complete.
+function addRings(mesh,profiles,steps,flip) {
+  const points=[], tints=[];
+  profiles.forEach((sample,i)=>{
+    points[i]=[]; tints[i]=[];
+    for(let j=0;j<=steps;j++){
+      const angle=j/steps*TAU;
+      [points[i][j],tints[i][j]]=sample(Math.cos(angle),Math.sin(angle),angle);
     }
-    rings.push(ring); tints.push(colours);
-  }
-  mesh.grid(rings,tints,whaleSkin,true);
+  });
+  mesh.grid(points,tints,whaleSkin,flip);
 }
 
-function addFin(mesh,side,sections,pallor) {
-  const rings=[], tints=[];
-  for(const [x,y,front,aft,height] of sections){
-    const ring=[], colours=[];
-    for(let i=0;i<=12;i++){
-      const angle=TAU*i/12, up=Math.sin(angle);
-      ring.push([x*side,y+height*up,lerp(aft,front,.5+.5*Math.cos(angle))]);
-      colours.push(mix3(back,underside,smooth(.14,-.85,up)*pallor));
-    }
-    rings.push(ring); tints.push(colours);
-  }
-  mesh.grid(rings,tints,whaleSkin,side<0);
-}
-
-function addDorsal(mesh,side) {
-  const heel=[side*.26,1.1,-2.94];
-  const fin=new BufferGeometry();
-  fin.setAttribute('position',new BufferAttribute(new Float64Array([...heel,...dorsalRim.flat()]),3));
-  // Keep the first edge at the root. Split the fan before computing normals
-  // so light breaks at each ridge rather than smoothing over the hooked tip.
-  const fan=[1,2,0];
-  for(let i=2;i<dorsalRim.length;i++) fan.push(0,i,i+1);
-  const faces=fin.setIndex(fan).toNonIndexed();
-  // Don't round the area vectors to Float32 before they are normalised.
-  faces.setAttribute('normal',faces.attributes.position.clone());
-  faces.computeVertexNormals();
-  addGeometry(mesh,faces,back,whaleSkin);
+function bodySection(_,i) {
+  const t=i/stations, z=15*t-7.6;
+  const radius=1.6*Math.sin(Math.PI*t**.72)**.85+.12;
+  const arch=.30*Math.exp(-((z-.85)**2)/9.6)+.16*Math.exp(-((z+2.9)**2)/1.1);
+  const rostrum=.34*smooth(2.5,5.8,z)*(1-smooth(6.6,7.4,z));
+  return (across,up,angle)=>{
+    const x=across*(radius*1.05+rostrum);
+    const y=up*radius*(z>3 ? .78 : .9)*(up<0 ? .95 : 1)+arch*Math.max(up,0)**2+(z>4?(z-4)*-.06:0);
+    let colour=mix3(back,[.5,.5,.52],smooth(-.1,-.6,up)*.85);
+    // The lighter grooves stop before the tail stock.
+    if(up<-.4 && z>-2 && z<5) colour=mix3(colour,[.35,.36,.38],.5*Math.abs(Math.sin(angle*14)));
+    return [[x,y,z],colour];
+  };
 }
 
 export function addWhale(mesh) {
-  addBody(mesh);
-  for(const side of [1,-1]){
-    addFin(mesh,side,pectoral,.92);
-    addFin(mesh,side,fluke,.78);
+  addRings(mesh,Array.from({length:stations+1},bodySection),18,true);
+  for(const side of [1,-1]) for(const sections of [pectoral,fluke]){
+    addRings(mesh,sections.map(([x,y,front,aft,height])=>(across,up)=>[
+      [x*side/100,y/100+height/100*up,lerp(aft,front,.5+.5*across)/100],
+      mix3(back,[.55,.55,.57],smooth(.14,-.85,up)*(sections===fluke ? .78 : .92))
+    ]),12,side<0);
   }
-  for(const side of [-1,1]) addDorsal(mesh,side);
+  for(const side of [-1,1]){
+    const rim=[[side*.26,1.1,-2.94],...dorsalRim];
+    const positions=new BufferAttribute(new Float64Array(dorsalFan.flatMap(i=>rim[i])),3);
+    // Split the faces at each ridge. Rounding the face normals to Float32
+    // before normalisation changes the light at the tip, so match position precision.
+    const fin=new BufferGeometry().setAttribute('position',positions).setAttribute('normal',positions.clone());
+    fin.computeVertexNormals();
+    addGeometry(mesh,fin,back,whaleSkin);
+  }
 }
