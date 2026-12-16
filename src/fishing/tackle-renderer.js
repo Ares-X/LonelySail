@@ -94,6 +94,7 @@ const FishingRodMotion = {
   step(dt) {
     const f=Fishing, phase=f.phase, freeTailRing=this.freeTailRing;
     this.freeTailRing=null;
+    if(phase!=='fight' && FishingVisual.bluefinSource)FishingVisual.bluefinSource=null;
     if(phase==='off'){this.active=this.lureTouchdown=false;this.spoonRoll=null;this.freeCaudalSample=null;this.popperReturn=this.popperStroke=0;return}
     const rod=f.rod, station=FishingStation.bearing;
     if(!this.active){
@@ -437,11 +438,25 @@ const FishingVisual = {
     const rgb=parseInt(hex.slice(1),16);
     return [rgb>>16,(rgb>>8)&255,rgb&255].map(v=>Math.pow(v/255,2.2));
   },
+  prepareBluefin(species){
+    // A simulation tick can reach the rail before the next draw. Keep one CPU
+    // source until the normal fish cache uploads it; never upload during contact.
+    if(!this.bluefinSource){
+      const source=this.buildFish(species);
+      this.bluefinSource={source,mouth:retainFishMouth(source.p,source.mouthVertices),railTail:Float32Array.from(source.railTail)};
+    }
+    return this.bluefinSource;
+  },
   fish(species,landedModel=false){
     if(landedModel)return landedFishMesh(landedFishFor(species.id),RT.profile===renderProfiles.high);
     if(!this.models.has(species.id)){
-      const source=this.buildFish(species),mesh=source.build();
-      if(source.mouthVertices)mesh.mouth=retainFishMouth(source.p,source.mouthVertices);
+      const bluefin=species.id==='bluefin'?this.prepareBluefin(species):null;
+      const source=bluefin?.source??this.buildFish(species),mesh=source.build();
+      if(source.mouthVertices)mesh.mouth=bluefin?.mouth??retainFishMouth(source.p,source.mouthVertices);
+      if(bluefin){
+        mesh.railTail=bluefin.railTail;
+        this.bluefinSource=null;
+      }
       this.models.set(species.id,mesh);
     }
     return this.models.get(species.id);
@@ -596,10 +611,12 @@ const FishingVisual = {
       }
     };
     const caudal=[0,.012,-.305],tailFin=(y,z)=>[.012*(1-Math.abs(y)/fan),y+.012,z];
-    fin(caudal,[tailFin(fan*.27,-.363),tailFin(fan*.94,-.465),tailFin(fan,-.5),
+    const upperTip=tailFin(fan,-.5);
+    fin(caudal,[tailFin(fan*.27,-.363),tailFin(fan*.94,-.465),upperTip,
       tailFin(fan*.68,-.508+fork*.38),tailFin(fan*.31,-.51+fork*.84),tailFin(0,-.512+fork),
       tailFin(-fan*.36,-.508+fork*.86),tailFin(-fan*.73,-.51+fork*.38),
       tailFin(-fan*(shape==='flying'?1.26:.93),-.495),tailFin(-fan*.72,-.446),tailFin(-fan*.12,-.343)],finColor);
+    if(species.id==='bluefin')b.railTail=upperTip;
     const dorsal=(z,h)=>{const p=section(z,1,1);return [0,p[1]+h,z];};
     if(billed||shape==='needle'){
       const blade=shape==='swordfish',jaw=shape==='needle';
@@ -1407,6 +1424,15 @@ const FishingVisual = {
         const span=head+.51;z=(z-(head-.51)*.5)/span;y/=span;
       }
       const authored=useActiveAxial(recipe,f.method,true) || isHookedSparid(f,fish,recipe) || isFightingWhiting(f,fish);
+      if(fish.species.id==='bluefin' && !authored && !recipe?.profile.membraneStroke){
+        // The visible stock tail shares the model hung from the selected lip.
+        const mesh=this.models.get(fish.species.id)??this.prepareBluefin(fish.species), visual=this.fightPose(true);
+        const model=anchoredFishModel(mesh,visual.mouth,visual.yaw,visual.pitch,visual.roll,fish.length,fish.visualMouthSlot);
+        [x,y,z]=mesh.railTail;
+        // Stock tackle shader bends across x; the lip and fork length stay fixed.
+        x+=visual.amplitude*(.26-z)**2*Math.sin(visual.swim-8*z);
+        return M4.xform(model,[x,y,z]);
+      }
       x+=pose.amplitude*(.26-z)**2*Math.sin(pose.swim+(authored?8:-8)*z);
     }
     const model=M4.trs(pose.p,pose.yaw,pose.pitch,pose.roll);

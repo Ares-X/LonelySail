@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
 const { registerHooks } = require('node:module');
 const { test } = require('node:test');
 const { pathToFileURL } = require('node:url');
@@ -8,6 +9,10 @@ const path = require('node:path');
 const src = pathToFileURL(path.resolve(__dirname, '../src') + path.sep).href;
 const grounds = src + 'fishing/grounds-and-gear.js';
 const clock = { samples: [], draws: 0 };
+// Keep the real CPU particle emitter without loading the renderer and boat integrator.
+const sailing = readFileSync(new URL('vessels/sailing.js', src), 'utf8');
+const sprayBuffer = sailing.slice(sailing.indexOf('const SPRAY_N'), sailing.indexOf('  get firstPoint()'));
+const sprayEmit = sailing.match(/^  emit\(pos, vel,[\s\S]*?^  },/m)[0];
 // Load the real fishing station, release clock, chart and angling loop without a GPU
 // or a saved voyage. External render/UI owners are not allowed to run in this test.
 const surfaces = {
@@ -17,13 +22,20 @@ const surfaces = {
   'world/waves.js': 'export const Waves={originX:0,originZ:0,windAng:0,height:()=>0};',
   'startup/cover-state.js': 'export const bootQuery=new URLSearchParams();',
   'core/voyage-seed.js': `import {mulberry32} from './math.js';
-    export const sideRandom=mulberry32, voyageRandom=()=>{++globalThis.__seasonProbe.draws; throw Error('test attempted a voyage draw');};`,
+    export const sideRandom=mulberry32, voyageRandom=()=>{
+      const probe=globalThis.__seasonProbe;
+      probe.draws++;
+      if (!probe.random) throw Error('test attempted a voyage draw');
+      return probe.random();
+    };`,
   'ui/dom.js': 'toast byId', 'render/gpu.js': 'bindTexture linear makeIndex makeMesh makeTexture setU writeTexture',
   'shaders/undersea.js': 'sleeperEye sleeperNeck sleeperSight', 'shaders/vessels.js': 'coastMaterial',
   'shaders/sky.js': 'SHOWER_INV_WIDTH', 'world/sky.js': 'Sky', 'world/shore-propagation.js': 'ShorePropagation',
   'world/landmarks.js': 'addShoreBoulder buildDagonTablet harbourContact placeShoreRocks', 'vessels/geometry.js': 'MeshBuilder',
   'vessels/helmsman-geometry.js': 'addSeatedHelmsman', 'vessels/sail-plan.js': 'measureCanvas',
-  'vessels/sailing.js': 'Spray', 'wildlife/flying-fish.js': 'Fish', 'wildlife/schools.js': 'export const Schools={list:[]};',
+  'vessels/sailing.js': `import { voyageRandom } from '../core/voyage-seed.js';
+    ${sprayBuffer}${sprayEmit}};export {Spray};`,
+  'wildlife/flying-fish.js': 'Fish', 'wildlife/schools.js': 'export const Schools={list:[]};',
   'journal/voyage-log.js': 'VoyageLog', 'fishing/school-ecology.js': 'FishingEcology',
   'harbour/fish-market.js': 'FishMarket', 'fishing/tackle-renderer.js': 'FishingRodMotion FishingVisual',
   'fishing/catch-journal.js': 'FishGuide FishingHUD FishingLead', 'storage/ledger.js': 'Ledger',
@@ -256,6 +268,52 @@ test('south-crown catches use hook temperature and keep the same chart and recor
     assert.ok(!Object.keys(fishingGrounds).includes(open));
     assert.equal(SeaRegions.at(DEPARTURE.x,DEPARTURE.z).id,'cloud-mirror');
   } finally {
+    hook.deregister();
+  }
+});
+
+test('fishing splash particles do not shift the next cast or its seeded voyage stream', () => {
+  const hook=registerHooks({load:loadFixture});
+  const previous=globalThis.__seasonProbe;
+  const probe={draws:0};
+  globalThis.__seasonProbe=probe;
+  const { Fish }=require('../src/wildlife/flying-fish.js');
+  const { FishingHUD }=require('../src/fishing/catch-journal.js');
+  Fish.surfaceRing=()=>{};
+  FishingHUD.update=()=>{};
+  try {
+    const { fishingSplash }=require('../src/fishing/station-and-sound.js');
+    const { Fishing }=require('../src/fishing/angling.js');
+    const { Spray }=require('../src/vessels/sailing.js');
+    const { createVoyageRandom }=require('../src/core/voyage-random.js');
+    const { voyageRandom }=require('../src/core/voyage-seed.js');
+    const { Boat }=require('../src/vessels/boat-state.js');
+    const { M4 }=require('../src/core/math.js');
+    Boat.model=M4.trs([0,0,0],0,0,0);
+
+    function nextCast(strength) {
+      probe.random=createVoyageRandom(new URLSearchParams({seed:'154'}));
+      for (let i=0;i<17;i++)voyageRandom(); // Same preceding voyage in all three cases.
+      const before=probe.draws, first=Spray.next;
+      if (strength) fishingSplash(.47,-.83,strength,'tail',.74);
+      const particles=Spray.next-first, visualDraws=probe.draws-before;
+      const cast=Object.create(Fishing);
+      cast.transition=()=>{}; // Only the real throw and its randomness, not the UI state change.
+      cast.beginCast({angle:.74,range:12,startLoad:.6,point:{x:3,z:6},quick:true});
+      return {particles,visualDraws,threshold:cast.threshold,following:Array.from({length:16},voyageRandom)};
+    }
+
+    const [none,small,large]=[0,.652,.695].map(nextCast);
+    assert.deepEqual([none.particles,small.particles,large.particles],[0,13,14]);
+    assert.deepEqual([none.visualDraws,small.visualDraws,large.visualDraws],[0,0,0]);
+    for (const cast of [small,large]) {
+      assert.equal(cast.threshold,none.threshold);
+      assert.deepEqual(cast.following,none.following);
+    }
+  } finally {
+    delete Fish.surfaceRing;
+    delete FishingHUD.update;
+    globalThis.__seasonProbe=previous;
     hook.deregister();
   }
 });
