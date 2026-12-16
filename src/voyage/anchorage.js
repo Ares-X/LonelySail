@@ -4,11 +4,12 @@ import { Activity } from './activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
-import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
+import { M4, TAU, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { State, draw, setU } from '../render/gpu.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
+import { vesselMaterial } from '../vessels/materials.js';
 import { hullData } from '../vessels/hull-data.js';
 import { holdAnchorRode } from '../vessels/anchor-rode.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
@@ -38,6 +39,54 @@ import { readGraphicsVoyage, voyageCheckpoint, voyagePosition } from './position
 import { CampShore } from '../camping/shore.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
+
+const splice=.8, linkPitch=.046, maxLinks=144;
+const {forgedIron}=vesselMaterial;
+function link(mesh,point) {
+  for(let i=0;i<10;i++)mesh.cyl(point(i*TAU/10),point((i+1)*TAU/10),.006,.006,5,[.083,.062,.049],forgedIron);
+}
+
+function chainSpan(P,mesh,a,b,linked=false) {
+  const dx=b[0]-a[0], dz=b[2]-a[2], rise=b[1]-a[1], span=Math.hypot(dx,dz);
+  const model=M4.trs(a,Math.atan2(dx,dz),-Math.atan2(rise,span),0);
+  const length=Math.hypot(rise,span);
+  // Fit whole links to the exposed run. Below the keel a tube is sufficient.
+  const count=linked ? clamp(Math.round(length/linkPitch),1,maxLinks) : 1;
+  const scale=linked ? length/(count*linkPitch) : length;
+  for(let i=8;i<=10;i++) model[i]*=scale;
+  setU(P,'uModel',model); draw(P,mesh,State.opaque,0,linked ? mesh.count/maxLinks*count : mesh.count);
+}
+
+function anchorTackle() {
+  const metal=[.049,.036,.026], edge=[.122,.085,.054];
+  const links=new MeshBuilder(), chain=new MeshBuilder(), tail=new MeshBuilder(), roller=new MeshBuilder(), iron=new MeshBuilder();
+  for(let i=0;i<maxLinks;i++)link(links,a=>{
+    const u=.016*Math.cos(a), z=(i+.5)*linkPitch+.029*Math.sin(a);
+    return i%2 ? [u,0,z] : [0,u,z];
+  });
+  chain.cyl([0,0,0],[0,0,1],.018,.018,7,metal,forgedIron);
+  tail.cyl([0,0,splice],[0,0,1],.018,.018,7,metal,forgedIron);
+  for(const side of [-1,1]){
+    const z=side*.055;
+    roller.box(-.46,-.079,z-.012,-.035,.007,z+.012,metal,forgedIron);
+    roller.box(-.462,-.016,z-.012,-.417,.081,z+.012,metal,forgedIron);
+    roller.cyl([-.067,0,z],[0,0,z],.013,.013,6,edge,forgedIron,true);
+    iron.cyl([0,-.56,0],[side*.18,-.49,.02],.040,.035,6,metal,forgedIron);
+    iron.cyl([side*.18,-.49,.02],[side*.26,-.33,.06],.035,.012,6,metal,forgedIron,true);
+  }
+  // Stopper passes through the first (upright) link, between both cheeks.
+  roller.cyl([-.44,.057,-.078],[-.44,.057,.078],.009,.009,7,edge,forgedIron,true);
+  roller.cyl([-.049,0,-.08],[-.049,0,.08],.048,.048,10,edge,forgedIron,true);
+  for(let i=0;i<9;i++)link(roller,a=>{
+    const u=.016*Math.cos(a), x=-.44+i*linkPitch+.029*Math.sin(a);
+    return i%2 ? [x,.057+u,0] : [x,.057,u];
+  });
+  iron.cyl([0,-.56,0],[0,-.074,0],.038,.025,8,metal,forgedIron,true);
+  iron.cyl([-.21,-.12,0],[.21,-.12,0],.025,.025,6,metal,forgedIron,true);
+  const eye=i=>[.04*Math.sin(i*TAU/12),.04*(Math.cos(i*TAU/12)-1),0];
+  for(let i=0;i<12;i++)iron.cyl(eye(i),eye(i+1),.012,.012,6,edge,forgedIron);
+  return {links:links.build(), chain:chain.build(),tail:tail.build(),roller:roller.build(),iron:iron.build()};
+}
 
 const Anchorage = {
   // Both resting at anchor and waking ashore change the sky while the
@@ -306,31 +355,35 @@ const Anchorage = {
     if (!this.point && elapsed>1.3) return;
     const point=this.point || active.point;
     const amount=elapsed>1.3?1: active.raising ? 1-smooth(0,1.3,elapsed) : smooth(0,1.3,elapsed);
-    const bow=this.bow, ship=Boat.ship;
-    const start=M4.xform(Boat.model,[0,hullData(ship).deck(bow)+.03,bow]);
-    const dx=Globe.dx(point.x-Waves.originX-start[0]), dz=point.z-Waves.originZ-start[2];
-    const end=[start[0]+dx*amount,lerp(start[1]-.24,-point.depth,amount),start[2]+dz*amount];
-    if (!this.chain) {
-      const chain=new MeshBuilder(), iron=[.23,.205,.167];
-      chain.cyl([0,0,0],[0,0,1],.021,.021,6,iron,0);
-      this.chain=chain.build();
-      const anchor=new MeshBuilder();
-      anchor.cyl([0,-.16,0],[0,.37,0],.038,.025,6,iron,0,true);
-      anchor.cyl([-.21,.28,0],[.21,.28,0],.025,.025,6,iron,0,true);
-      for (const side of [-1,1]) {
-        anchor.cyl([0,-.16,0],[side*.18,-.09,.02],.040,.035,6,iron,0);
-        anchor.cyl([side*.18,-.09,.02],[side*.26,.07,.06],.035,.012,6,iron,0,true);
-      }
-      this.iron=anchor.build();
-    }
-    const rise=end[1]-start[1], span=Math.hypot(end[0]-start[0],end[2]-start[2]);
-    const model=M4.trs(start,Math.atan2(dx,dz),-Math.atan2(rise,span),0);
-    const length=Math.hypot(rise,span);
-    for (let i=8;i<=10;i++) model[i]*=length;
-    setU(P,'uModel',model); draw(P,this.chain,State.opaque);
+    const bow=this.bow, ship=Boat.ship, hull=hullData(ship);
+    const start=M4.xform(Boat.model,[0,hull.deck(bow)+.03,bow]);
+    const bed=[start[0]+Globe.dx(point.x-Waves.originX-start[0]),-point.depth,point.z-Waves.originZ];
+    // A portable roller straddles the rail on the outer hull. The survey
+    // and holding circle still start at the original centreline station.
+    const rim=ship.hullOffset ? hull.canoeRim(bow) : hull.deck(bow)+(ship.coaming ?? .25*ship.depth);
+    const out=ship.hullOffset+hull.halfBeam(bow)+.36;
+    const roller=M4.mul(Boat.model,M4.trs([out,rim+.07,bow],0,0,0));
+    const lead=M4.xform(roller,[0,0,0]);
+    const tackle=this.tackle ??= anchorTackle();
+    setU(P,'uModel',roller); draw(P,tackle.roller,State.opaque);
+
+    // Pay out vertically until the stock clears the keel. On the bottom
+    // the shank tips over, pivoting about the eye rather than sinking.
+    const eyeY=lerp(lead[1]-.14,bed[1],amount);
+    const swing=smooth(-.3*ship.depth,-point.depth,eyeY);
+    const eye=mix3(lead,bed,swing);
+    eye[1]=eyeY;
+    const axis=mix3(lead,start,swing);
+    const join=mix3(axis,eye,splice);
+    const elbow=[lead[0],Math.max(lerp(join[1],lead[1],.1),-.72*ship.depth),lead[2]];
+    chainSpan(P,tackle.links,lead,elbow,true);
+    chainSpan(P,tackle.chain,elbow,join);
+    // Retain the resting model matrix on the submerged portion of the rode.
+    chainSpan(P,tackle.tail,axis,eye);
     if (elapsed<1.3) {
-      setU(P,'uModel',M4.trs(end,Boat.heading,0,0));
-      draw(P,this.iron,State.opaque);
+      const pitch=-Math.acos(clamp((eyeY-bed[1])/.61,0,1));
+      setU(P,'uModel',M4.trs(eye,Boat.heading,pitch,0));
+      draw(P,tackle.iron,State.opaque);
     }
   }
 };
