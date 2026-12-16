@@ -73,9 +73,11 @@ async function returnTow(page, portId, weather) {
     // alone must not restart the three-minute watch.
     assert.ok(report.replanned && report.stalled>=180 && report.stalled<181, JSON.stringify(report));
     assert.match(report.message, /三分钟未能接近下一航标/);
+    assert.match(report.message, /[左右]舷受风.*压[左右]舵/);
     assert.ok(report.elapsed < 500, JSON.stringify(report));
   } else {
     assert.ok(report.range<=report.radius, JSON.stringify(report));
+    assert.ok(report.arrived, 'Both hulls must reach the berth: '+JSON.stringify(report));
   }
   if (!weather) {
     assert.ok(report.eased, 'The pilot must ease the sail under load without a manual spill input.');
