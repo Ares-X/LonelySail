@@ -516,7 +516,7 @@ const Islands = {
     const east=Globe.dx(cxw-DEPARTURE.x), north=czw-DEPARTURE.z;
     // A transoceanic belt, the southwest basin and the northern open fetch
     // have no generated shoals. The old home waters keep their surveyed seed.
-    if(Math.abs(north)>Globe.pole-900 ||
+    if(czw<Globe.zMin+900 || czw>Globe.zMax-900 ||
       ((east+16500)/9400)**2+((north+6700)/3900)**2<1 ||
       ((east-12500)/5600)**2+((north-10300)/3700)**2<1 ||
       Math.abs(east)>11500 && Math.abs(north+1350-640*Math.sin(east/Globe.width*TAU))<850){
@@ -568,7 +568,7 @@ const Islands = {
     if(this.chartCells) return;
     const cells=new Map(), sites=[...this.worldLand,...this.landmarks,...outerSkerries];
     const first=worldCellX(Math.ceil((DEPARTURE.x-Globe.width/2)/ISL_CELL-.5));
-    const south=Math.floor((DEPARTURE.z-Globe.pole)/ISL_CELL),north=Math.floor((DEPARTURE.z+Globe.pole)/ISL_CELL);
+    const south=Math.floor(Globe.zMin/ISL_CELL),north=Math.floor(Globe.zMax/ISL_CELL);
     for(let i=first;i<first+Globe.width/ISL_CELL;i++) for(let j=south;j<=north;j++){
       const generated=this.gen(i,j); if(generated) sites.push(generated);
     }
@@ -595,7 +595,7 @@ const Islands = {
       const elevation=islHeightJ(I,dx,dz);
       if(elevation>h){ h=elevation; if(bed) bed.site=I; }
     }
-    return Math.abs(z-DEPARTURE.z)>Globe.pole ? Math.max(1,h) : h;
+    return z<Globe.zMin || z>Globe.zMax ? Math.max(1,h) : h;
   },
   update(dt) {
     this.timer -= dt; if (this.timer > 0) return; this.timer = 1;

@@ -270,7 +270,7 @@ async function waterAndHeavyHull(page) {
   assert.match(await page.locator('#toast').textContent(),/风浪太大/);
   assert.equal(await page.evaluate(()=>sailQA.Anchorage.point),null);
   const invalid=await page.evaluate(()=>{
-    history.replaceState({...history.state,loneSailAnchorage:{x:sailQA.Weather.absX(),z:sailQA.DEPARTURE.z+sailQA.Globe.pole+10,
+    history.replaceState({...history.state,loneSailAnchorage:{x:sailQA.Weather.absX(),z:sailQA.Globe.zMax+10,
       cargoKg:720,position:{...sailQA.voyagePosition(),distance:sailQA.S.dist,airTime:sailQA.S.wt,weather:sailQA.Weather.ovr}}},'');
     return !sailQA.Anchorage.read() && !history.state.loneSailAnchorage;
   });
