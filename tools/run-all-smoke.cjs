@@ -120,6 +120,7 @@ function runSmoke({name, group}) {
         const done = Promise.all(browsers.map(b => b.done));
         pending.push(done);
         let alarm;
+        // eslint-disable-next-line no-restricted-syntax -- Deadline to report a stalled cleanup. Only 'done' releases the lock.
         await Promise.race([done, new Promise(resolve => {alarm = setTimeout(resolve, 5000);})]);
         clearTimeout(alarm);
         for (const browser of browsers) if (!browser.cleaned()) {
