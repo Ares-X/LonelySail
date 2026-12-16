@@ -288,7 +288,12 @@ const PassagePilot = {
       if(p.mode==='arrived') {
         if (this.target.kind==='harbour' && OffshoreMail.live?.stage==='tow' && !OffshoreMail.fix().canLand)
           this.stop('主船已到'+this.target.name+'，请接管船舵，把拖艇带入泊区。');
-        else this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
+        else {
+          // A harbour fix means we have entered the berth, not that the hull
+          // has stopped. Lower through the ordinary halyard so W can override.
+          if (this.target.kind==='harbour' && !towing) keyHalyard.target=0;
+          this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
+        }
         return;
       }
       if(!this.entered && p.nav?.inside) {
