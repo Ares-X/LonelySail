@@ -96,6 +96,7 @@ node tools/capture-scene-review.cjs
 node tools/light-cycle-review.cjs --capture
 node tools/ocean-atlas-check.cjs        # 加 --capture 重拍全部海域图册
 node tools/ocean-atlas-check.cjs --watch=south-polar-drift  # 单独复跑南冠跨日，不发布图册
+node tools/ocean-atlas-check.cjs --watch=south-polar-drift --unattended  # 复现满帆未接舵
 node tools/ocean-circuit-check.cjs
 
 # 操船与声效
