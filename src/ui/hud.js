@@ -29,7 +29,7 @@ import { Cabin } from '../voyage/cabin.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { Fishing } from '../fishing/angling.js';
 import { HomeBay } from '../voyage/home-bay.js';
-import { Chart, bearingText, distanceText } from '../navigation/chart.js';
+import { Chart, bearingText, distanceText, speedReading } from '../navigation/chart.js';
 
 import { ASSIST_PRESETS, HelmAssist, PassagePilot, SailTrial } from '../navigation/pilotage.js';
 import {
@@ -807,7 +807,7 @@ const UI = {
     }
     c.stroke();
     c.restore();
-    setReadout(byId('speed-read').firstElementChild, Boat.backing ? '倒航 ' + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1));
+    setReadout(byId('speed-read').firstElementChild, speedReading());
     const rudderDeg=Math.round(Math.abs(Boat.rudder)*180/Math.PI);
     const blade=rudderDeg ? (Boat.rudder>0 ? '左舵 ' : '右舵 ')+rudderDeg+'°' : '中舵';
     const area=Math.round(100*Boat.area);
