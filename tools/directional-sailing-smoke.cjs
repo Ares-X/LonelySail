@@ -139,6 +139,18 @@ async function main() {
     assert.ok(stern.ahead.every(head => head > 0) && stern.port[0] < stern.port[1]);
     assert.deepEqual(stern.port, stern.starboard.slice().reverse(), 'mirrored turns exchange stern loads');
     for (const state of ['stopped','backing','dry']) assert.deepEqual(stern[state], [0,0], state);
+    const drops=await page.evaluate(()=>{
+      const {Foam,Boat,S,Trail}=sailQA;
+      Foam.reset();
+      // Separate quarter-metre cells, spanning more than two uniform batches.
+      for (let i=0;i<53;i++) Foam.land(Boat.x+i*.3,Boat.z,.125);
+      Foam.update(Foam.step,S.simT,Trail.sternHead);
+      const frame=Foam.pending[0];
+      const count=frame.batches.reduce((sum,batch)=>sum+batch.count,0);
+      sailQA.render();
+      return {count,pending:Foam.pending.length};
+    });
+    assert.deepEqual(drops,{count:53,pending:0});
     assert.deepEqual(errors, []);
     console.log('Directional sail loads, heel, pitch encounter frequency and quartering-wave yaw passed.');
   } finally {
