@@ -276,9 +276,11 @@ function drawRainAndSpray(W, omit, lanternPos, shore) {
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
   // The bow spray is a few metres from the lantern and takes its warm light.
   const sprayLight=add3(add3(sprayAmbient,scale3(sprayDirect,.5)),scale3([1,.6,.26],.045*S.lanternOn));
-  const sheets=DeckWash.sheets(Boat,S.t,Spray.sheets,Spray.sheetCount);
+  const sheets=DeckWash.sheets(Boat,Spray.sheets,Spray.sheetCount);
   if (sheets) {
     const P = PR.bowSheets; setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
+    const m=Boat.model;
+    setU(P,'uDeckUp',[m[4],m[5],m[6],S.t]);
     setU(P,'uWater',mix3(scale3(Sky.ambTop,.40),W.water,.35));
     draw(P,bowSheetMesh,State.blended,0,20 * 7 * 6,sheets,{data:Spray.sheets,length:sheets * 16});
   }

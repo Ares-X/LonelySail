@@ -32,9 +32,9 @@ var uNoise_image: texture_3d<f32>;
 fn tongue(p: vec2f, h: f32, root: vec2f, span: f32, phase: f32) -> f32 {
     let t = h / span;
     let a = t * 8.3 - unnamed.uTime * 5.6 + phase;
-    let axis = root * (1.0 - smoothstep(0.0, 1.0, t) * 0.87)
-        + vec2f(sin(a), cos(a * 1.27 + phase)) * (0.019 + 0.055 * t);
-    let width = 0.156 * (1.0 - smoothstep(0.1, 1.21, t)) + 0.018;
+    let axis = root * (1.0 - smoothstep(0.2, 1.0, t) * 0.48)
+        + vec2f(sin(a), cos(a * 1.27 + phase)) * (0.016 + 0.073 * t);
+    let width = 0.087 * (1.0 - smoothstep(0.05, 1.12, t)) + 0.008;
     return (1.0 - smoothstep(0.08, 1.0, length(p - axis) / width))
         * (1.0 - smoothstep(0.52, 1.06, t));
 }
@@ -54,15 +54,16 @@ fn density(p: vec3f) -> vec4f {
     let air = q.xz + curl + swirl;
     var body = 0.0;
     if (unnamed.uFire.y > 0.001 && h < 1.22) {
-        let flow = air + (noise.ra - vec2f(0.5)) * 0.063;
+        // The split billets stay put at the base. Only the tips travel with the gust.
+        let flow = mix(q.xz, air + (noise.ra-vec2f(.5))*.059, smoothstep(.0,.46,y));
         let licks = tongue(flow, h, vec2f(-0.12, -0.16), 1.12, 0.5)
-            + tongue(flow, h, vec2f(0.16, 0.00), 0.65, 3.6)
+            + tongue(flow, h, vec2f(0.17, -0.063), 0.65, 3.6)
             + tongue(flow, h, vec2f(0.015, 0.17), 0.81, 1.8)
-            + tongue(flow, h, vec2f(-0.12, 0.03), 0.59, 4.1);
+            + tongue(flow, h, vec2f(-0.15, 0.07), 0.59, 4.1);
         let pockets = smoothstep(0.12, 0.75, noise.r + 0.38 - h * 0.53);
         body = min(1.0, licks) * pockets * smoothstep(-0.035, 0.075, y);
     }
-    let flame = body * 5.5 * min(1.0, unnamed.uFire.y);
+    let flame = body * 4.35 * min(1.0, unnamed.uFire.y);
 
     // The coal bed stays low: scattered embers appear in cracks between the logs.
     var coal = 0.0;
@@ -79,8 +80,8 @@ fn density(p: vec3f) -> vec4f {
     let plume = (1.0 - smoothstep(0.055 + 0.055 * y, 0.25 + 0.18 * y, length(air)))
         * smoothstep(0.08, 0.47 + 0.12 * height, y) * (1.0 - smoothstep(1.35, 2.43, y));
     let smoke = unnamed.uFire.z * 1.44 * plume * smoothstep(0.2, 0.77, noise.b + 0.24 * (noise.r - 0.5));
-    let scattering = unnamed.uSmokeColor * 1.38 + unnamed.uTint * unnamed.uFire.y * 0.041 / (1.0 + 3.5 * y * y);
-    let fireColor = mix(vec3f(1.54, 0.16, 0.014), vec3f(3.75, 1.42, 0.29),
+    let scattering = unnamed.uSmokeColor * 1.38 + unnamed.uTint * unnamed.uFire.y * 0.012 / (1.0 + 3.5 * y * y);
+    let fireColor = mix(vec3f(.68,.063,.006), vec3f(1.88,.57,.092),
         smoothstep(0.07, 0.97, body * (1.0 - smoothstep(0.16, 0.9, h)))) * (0.83 + 0.14 * unnamed.uGlow.x);
     return vec4f(flame * fireColor + coal * vec3f(1.65, 0.145, 0.014) + smoke * scattering,
         flame + coal + smoke);

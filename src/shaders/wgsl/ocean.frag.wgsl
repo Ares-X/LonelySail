@@ -126,6 +126,7 @@ struct gl_DefaultUniformBlock {
     uCombAxes: vec4<f32>,
     uCombSea: vec2<f32>,
     uReflectionVP: mat4x4<f32>,
+    uRigPlane: vec4<f32>,
     uMirrorBlur: vec2<f32>,
     uTempleXZ: vec2<f32>,
     uTempleVis: f32,
@@ -155,6 +156,10 @@ override withTrench: bool = false;
 // bow wave, rain, gale streaks, caustics, far-sea life or offshore air.
 override richSea: bool = true;
 var<private> clearSun: f32;
+@group(1) @binding(30)
+var uVesselReflection_image: texture_2d<f32>;
+@group(1) @binding(31)
+var uVesselReflection_sampler: sampler;
 @group(1) @binding(28)
 var uFroth_image: texture_2d<f32>;
 @group(1) @binding(29)
@@ -1650,7 +1655,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var uv_16: vec2<f32>;
     var edge: vec2<f32>;
     var valid: f32;
-    var localFilteredCoastReflection: vec4<f32>;
+    var localVessel: vec4<f32>;
     var swellFace: f32;
     var shoreWindow: f32;
     var cover: f32;
@@ -2855,19 +2860,37 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // The last two crests shed thinner, downwind ribbons in their lee.
     let storm = unnamed.uCombSea.x;
     var streaks = remnants;
+    var combLight = 1f;
     if (storm > 0f) {
         let broken = smoothstep(.045f,.29f,1f-J+.13f*(ft-.5f));
         let high = smoothstep(.18f,.7f,vH_1/(unnamed.uWaveH+.08f));
-        spiller = max(spiller,storm*high*broken*(.52f+.48f*tears));
+        // Open channels between clumps of bubbles. Carry both scales with
+        // the same parcels as the downwind comb, filtering out unresolved flecks.
+        let parcel = vXZ_1-.25f*unnamed.uWindTravel;
+        let scum = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,parcel*.25f+warp*.09f,parcelDx*.25f,parcelDy*.25f);
+        let fleck = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,parcel*1.25f+scum.xy*.07f,parcelDx*1.25f,parcelDy*1.25f);
+        let holes = smoothstep(.31f,.56f,.43f*scum.z+.30f*fleck.w+.27f*wavelet.w);
+        let edge = smoothstep(.07f,.32f,1f-J+.15f*(scum.w-.5f));
+        let grains = smoothstep(.27f,.71f,.58f*fleck.z+.42f*scum.w);
+        var cap = (.19f+.81f*holes)*(.53f+.23f*grains+.24f*edge);
+        combLight = .48f+.25f*grains+.16f*holes+.14f*edge;
+        let close = 1f-smoothstep(.009f,.047f,fp);
+        if (close > 0f && high*broken > 0f) {
+            let fizz = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,parcel*5f+.24f*fleck.xy,parcelDx*5f,parcelDy*5f);
+            let gaps = smoothstep(.23f,.56f,.62f*fizz.z+.38f*fleck.w);
+            cap *= mix(1f,.21f+.79f*gaps,close);
+            combLight *= 1f+close*(fizz.w-.5f)*.63f;
+        }
+        spiller = max(spiller,storm*high*broken*(.67f+.33f*tears))*mix(1f,cap,storm);
         let trail = dot(smoothstep(vec2(.055f),vec2(.26f),vPastCompression_1),vec2(.78f,.39f));
-        let drift = vXZ_1-.25f*unnamed.uWindTravel+warp*.81f+.33f*(wavelet.xy-vec2(.5f));
+        let drift = parcel+warp*.81f+.33f*(wavelet.xy-vec2(.5f));
         let d = unnamed.uCombAxes;
         let axisA = mat2x2(vec2(d.x,-4f*d.y),vec2(d.y,4f*d.x));
         let axisB = mat2x2(vec2(d.z,-4f*d.w),vec2(d.w,4f*d.z));
         let a = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,axisA*drift,axisA*parcelDx,axisA*parcelDy);
         let b = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,axisB*drift,axisB*parcelDx,axisB*parcelDy);
         let ribbons = smoothstep(.44f,.71f,.64f*mix(a.z,b.z,unnamed.uCombSea.y)+.23f*wavelet.w+.13f*ft);
-        streaks = max(streaks,storm*min(1f,trail)*ribbons);
+        streaks = max(streaks,storm*min(1f,trail)*ribbons*(.44f+.56f*holes));
     }
     foam = mix(max(spiller,streaks),max(spiller*(.4f+.48f*storm),streaks*.7f*storm),nearFilm);
     freshBubbles = spiller*.52f;
@@ -3056,7 +3079,10 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let wallGapValue = wallGap;
     let uHullSize1uValue = unnamed.uHullSize.y;
     let nearBridgeValue2 = nearBridge;
-    if ((wallGapValue < (1.4f * uHullSize1uValue)) || nearBridgeValue2) {
+    // The horizon lookup never contains the player. Project finite hits in
+    // hull space into a separate mirror, where the rig itself masks the sail.
+    let rigRange = 5f * unnamed.uHullSize.z;
+    if (length(hullLocal.xz) < rigRange || wallGapValue < 1.4f * uHullSize1uValue || nearBridgeValue2) {
         let uBoatInvValue2 = unnamed.uBoatInv;
         let r1Value = R_1;
         ray_7 = (uBoatInvValue2 * vec4<f32>(r1Value.x, r1Value.y, r1Value.z, 0f)).xyz;
@@ -3103,17 +3129,26 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 hit_3 = min(hit_3, reach_8);
             }
         }
-        if (hit_3 < (2.6f * unnamed.uHullSize.y)) {
-            let uReflectionVPValue2 = unnamed.uReflectionVP;
-            let vWorld1Value2 = vWorld_1 + R_1 * hit_3;
-            clip = uReflectionVPValue2 * vec4<f32>(vWorld1Value2.x, vWorld1Value2.y, vWorld1Value2.z, 1f);
+        let plane = unnamed.uRigPlane;
+        let cosine = dot(plane.xy,ray_7.xz);
+        let reach = 1.15f * plane.w;
+        var fade = 1f - smoothstep(1.6f,2.6f,hit_3 / unnamed.uHullSize.y);
+        if (abs(cosine) > 0.025f && fade == 0f) {
+            let dist = -dot(plane.xy,hullLocal.xz-vec2<f32>(0f,plane.z)) / cosine;
+            let rig = hullLocal + ray_7 * dist;
+            if (dist > 0f && dist < reach && rig.y > 0f && rig.y < plane.w && length(rig.xz)<rigRange) {
+                hit_3 = dist;
+                fade = (1f-smoothstep(0.64f,1f,dist/reach))*(1f-smoothstep(0.68f,1f,length(hullLocal.xz)/rigRange));
+            }
+        }
+        if (fade > 0f) {
+            clip = unnamed.uReflectionVP * vec4<f32>(vWorld_1+R_1*hit_3,1f);
             uv_16 = vec2(0.5f) + clip.xy * 0.5f / vec2(max(0.001f, clip.w));
             edge = min(uv_16, vec2(1f) - uv_16);
             valid = smoothstep(0f, 0.045f, min(edge.x, edge.y)) * step(0.001f, clip.w);
-            localFilteredCoastReflection = textureSampleLevel(uSceneReflection_image, uSceneReflection_sampler, uv_16, max(0f, min(3.2f, coastLod)
-                - unnamed.uMirrorBlur.y));
-            reflectedScene = mix(reflectedScene, localFilteredCoastReflection, vec4(valid * localFilteredCoastReflection.w * (1f - smoothstep(1.6f, 2.6f, hit_3
-                / unnamed.uHullSize.y))));
+            localVessel = textureSampleLevel(uVesselReflection_image,uVesselReflection_sampler,uv_16,clamp(coastLod-1f,0f,2.2f));
+            let opacity = fade*valid;
+            reflectedScene = reflectedScene*(1f-opacity*localVessel.w)+localVessel*opacity;
         }
     }
     // In calm water the coast stays crisp on the upward-facing part of
@@ -3840,6 +3875,10 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // At night diffuse sky fill is nearly neutral. Keep the colour of local lights.
     let dusk = 1f - smoothstep(-0.15f, 0.01f, unnamed.uSunDir.y);
     foamCol = mix(foamCol, vec3(dot(foamCol, vec3(0.21f, 0.72f, 0.07f))), dusk * 0.76f);
+    // Diffuse light in a squall comes from a low ceiling. Count it once,
+    // before adding any local lantern or lighthouse illumination.
+    let ceiling = max(unnamed.uFogCol,unnamed.uHorizon);
+    foamCol = mix(foamCol,min(foamCol,ceiling*combLight),storm);
     // Separate thick sun-catching foam crests from thin translucent draining lace.
     foamBody = smoothstep(0.08f, 0.78f, foam);
     foamMicro = 0.86f + 0.26f * ft + 0.1f * clamp(dot(N, L), 0f, 1f);

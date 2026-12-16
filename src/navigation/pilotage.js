@@ -24,7 +24,7 @@ import { Freight } from '../harbour/freight.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { setSail, UI, resetVoyageClock } from '../voyage/aboard.js';
+import { setSail, ShoreSalvage, UI, resetVoyageClock } from '../voyage/aboard.js';
 
 const broadReach=119*radiansPerDegree;
 
@@ -362,7 +362,8 @@ const PassagePilot = {
           this.nextTack=S.simT+65;
         }
       }
-      this.effectiveRate=p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
+      // Leave time to take the helm or use the hook as a drifting crate passes.
+      this.effectiveRate=ShoreSalvage.passingCrate() || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
     }
     if(this.waiting) return;
     if (towing) {
@@ -423,6 +424,16 @@ const HelmAssist = {
   },
   // Runs after the player's orders are sampled and before the pilot steers.
   apply(dt) {
+    const anchor=Anchorage.motion;
+    input.boxOff=false;
+    if (anchor?.boxing) {
+      if (!Boat.autoTrim || input.sheet || input.spill || input.sail<0 || PassagePilot.target ||
+          Boat.ground || Boat.u>.5 || Boat.awa>1.15 || S.simT-anchor.started>24) anchor.boxing=false;
+      else if(input.steer){
+        input.boxOff=true;
+        if (!input.sail && Boat.area<(this.reef ? reefedArea(this.wind) : 1)) input.sail=1;
+      }
+    }
     // Gusts pass in seconds; the reef answers the settled apparent wind.
     this.wind += (Boat.aws - this.wind) * -Math.expm1(-dt / 3);
     // Canvas set or furled by anything but the reef (orders, fishing, anchoring, a new voyage)

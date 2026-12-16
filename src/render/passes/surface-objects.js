@@ -126,6 +126,7 @@ function bindCampGround(P) {
   setU(P,'uCampSite',[p[0],p[1],p[2],1]);setU(P,'uCampAxes',roofAxes);
   setU(P,'uCampRoof',[roof.uMin,roof.uMax,roof.vMin,roof.vMax]); setU(P,'uCampRoofY',sample.roofHeights);
   setU(P,'uCampRain',[weather.wetOpen,weather.wetCovered,weather.rain,sample.elapsed]);
+  setU(P,'uHandLamp',sample.lantern);
   setU(P,'uCampFire',[p[0]+light.localX,p[1]+light.localY,p[2]+light.localZ,light.intensity]);
   setU(P,'uCampGlow',[light.red,light.green,light.blue,light.coalHeat]);
 }
@@ -135,6 +136,41 @@ function bindCampGround(P) {
 //   'shade'    shaded land only, with its distance from the eye in alpha
 //   'resolve'  land only, copying the pixels shaded by 'shade'
 //   'objects'  the objects alone, over land already in the target
+function drawPlayerShip(P,mirrored){
+  const shelter=Boat.ship.id==='junk';
+  if(shelter) {
+    const wick=M4.xform(Boat.model,CabinFittings.wick);
+    setU(P,'uShelterLight',[...wick,1]);
+    if(Cabin.lit){
+      const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
+      setU(P,'uSecondLamp',[...wick,flame*lerp(.35,.36,Sky.night)]);
+    }
+  }
+  drawVessel(P,vessel,Boat,!mirrored);
+  if(shelter){
+    setU(P,'uSecondLamp',[0,0,0,0]);
+    setU(P,'uShelterLight',[0,0,0,0]);
+  }
+}
+
+function breakingReach(){return .36+.65*Math.min(Waves.Hs,3.8);}
+
+function bindScenery(program,vp,eye,lightVP,lanternPos,mirrored) {
+  boatCommon(program,Weather.cur,lanternPos);
+  bindTexture(program,'uCoastSurface',coastMaterials.texture); setU(program,'uSurfaceReady',+coastMaterials.ready);
+  setU(program,'uBreakerReach',breakingReach());
+  setU(program,'uVP',vp); setU(program,'uCamPos',eye); setU(program,'uReflectionPass',+mirrored);
+  bindTexture(program,'uBoatShadow',shadowTex); bindTexture(program,'uSkyReflection',reflectionTex); setU(program,'uLightVP',lightVP);
+  // Read only where a coast has a survey, which binds its own tiles.
+  bindTexture(program,'uIslandReliefMap',noRelief); bindTexture(program,'uLastReliefMap',noRelief);
+}
+
+export function drawPlayerMirror(vp,eye,lightVP,lanternPos){
+  const P=PR.boat;
+  bindScenery(P,vp,eye,lightVP,lanternPos,true);
+  drawPlayerShip(P,true);
+}
+
 function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, omit, terrain) {
   const W = Weather.cur, lights = [];
   let batchCount=0;
@@ -146,7 +182,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   const sloped=mirrored ? flat : terrain==='depth' ? State.depthOnlyCulled : State.opaqueCulled;
   // Read only where a coast has a survey, which binds its own tiles.
   bindTexture(P,'uIslandReliefMap',noRelief); bindTexture(P,'uLastReliefMap',noRelief);
-  const breakerReach=.36+.65*Math.min(Waves.Hs,3.8);
+  const breakerReach=breakingReach();
   if(!depthOnly){
     common(P,eye); setU(P,'uCamPos',eye); bindCampGround(P);
     bindTexture(P,'uCoastSurface',coastMaterials.texture); setU(P,'uSurfaceReady',+coastMaterials.ready);
@@ -237,30 +273,8 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
   }
   if(landOnly)return;
   lights.push(...lighthouseBeacons(eye,vp));
-  function bindScenery(program) {
-    boatCommon(program,W,lanternPos);
-    bindTexture(program,'uCoastSurface',coastMaterials.texture); setU(program,'uSurfaceReady',+coastMaterials.ready);
-    setU(program,'uBreakerReach',breakerReach);
-    setU(program,'uVP',vp); setU(program,'uCamPos',eye); setU(program,'uReflectionPass',+mirrored);
-    bindTexture(program,'uBoatShadow',shadowTex); bindTexture(program,'uSkyReflection',reflectionTex); setU(program,'uLightVP',lightVP);
-    // Read only where a coast has a survey, which binds its own tiles.
-    bindTexture(program,'uIslandReliefMap',noRelief); bindTexture(program,'uLastReliefMap',noRelief);
-  }
-  P=PR.boat; bindScenery(P);
-  const shelter=Boat.ship.id==='junk';
-  if(shelter) {
-    const wick=M4.xform(Boat.model,CabinFittings.wick);
-    setU(P,'uShelterLight',[...wick,1]);
-    if(Cabin.lit){
-      const flame=1+.055*Math.sin(S.t*7.1)+.029*Math.sin(S.t*14.6);
-      setU(P,'uSecondLamp',[...wick,flame*lerp(.35,.36,Sky.night)]);
-    }
-  }
-  drawVessel(P,vessel,Boat,!mirrored);
-  if(shelter){
-    setU(P,'uSecondLamp',[0,0,0,0]);
-    setU(P,'uShelterLight',[0,0,0,0]);
-  }
+  P=PR.boat; bindScenery(P,vp,eye,lightVP,lanternPos,mirrored);
+  if(!mirrored)drawPlayerShip(P,false);
   Anchorage.draw(P);
   drawOverboardSailor(P);
   const convoyLamp=FogWater.draw(P,vp,eye,FogVoyage.companion,!mirrored);
@@ -281,6 +295,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
   }
   ShoreSalvage.draw(P);
+  FreeSeaEncounters.active?.pod?.draw(P,omit);
   EncounterVessel.draw(P,vp,eye,frameTime,mirrored);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) draw(P,Birds.soup.mesh,State.opaque,0,Birds.soup.count);
@@ -302,7 +317,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     for(const mesh of batch.meshes){
       const program=mesh.woodland ? PR.woodland : P;
       if(mesh.woodland && !trees){
-        bindScenery(program);
+        bindScenery(program,vp,eye,lightVP,lanternPos,mirrored);
         bindShoreWind(program,Cam.shoreTime??0);
         setU(program,'uWet',W.rain*.65);
         setU(program,'uPineClose',+campGroundActive);
