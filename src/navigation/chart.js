@@ -11,7 +11,7 @@ import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearin
 import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
 import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries, islandSightRange } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
-import { ancientLighthouses, fogChartless, northernFog } from '../world/layout.js';
+import { ancientLighthouses, fogChartless, lighthouseMark, northernFog } from '../world/layout.js';
 import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
 import { ChartSurvey } from './chart-survey.js';
@@ -481,7 +481,7 @@ const Chart = {
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
     this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine,
-      ...ancientLighthouses.slice(1).map(tower=>tower.chart)].filter(place=>!fogChartless(place.z));
+      ...ancientLighthouses.slice(1).map(lighthouseMark)].filter(place=>!fogChartless(place.z));
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();

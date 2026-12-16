@@ -25,21 +25,20 @@ const genericFishingGrounds={
 // The lamp is on surveyed land. Its chart mark is a sound approach, not the foot.
 const capeRotationSeconds=12;
 const flashWords={S:'短闪',L:'长闪'};
-function tower(sea,owner,name,[x,z],[waterX,waterZ],signal,period,state='lit') {
+function lighthouseMark({sea,name,water:[x,z],signal,period,state}) {
   const light=Array.from(signal,flash=>flashWords[flash]).join('、')+'（'+period+' 秒一组）';
   const description=(state==='ruin'?'废墟不发光。旧灯质：':state==='unlit'?'目前未点亮。灯质：':'灯质：')+light+'。航标在塔外水面。';
-  return {sea,owner,x,z,signal,period,state,chart:{id:sea+'-lighthouse',kind:'sounding',symbol:'lighthouse',
-    beacon:true,x:waterX,z:waterZ,R:8,radius:12,name,description}};
+  return {id:sea+'-lighthouse',kind:'sounding',symbol:'lighthouse',beacon:true,x,z,R:8,radius:12,name,description};
 }
 const ancientLighthouses=[
   {sea:'cloud-mirror',owner:'charted-lighthouse',period:capeRotationSeconds,state:'legacy'},
-  tower('rose-swell','charted-red-coast-0','回帆海盆灯塔',[-270445,45621],[-270570,45921],'S',6),
-  tower('star-tide','charted-basalt-chain-0','星潮海灯塔',[-272027,64838],[-272011,64588],'SL',8),
-  tower('squall-passage','charted-basalt-chain-4','风暴海峡灯塔废墟',[-267708,67657],[-267828,67607],'LSS',11,'ruin'),
-  tower('lantern-gyre','charted-wind-chain-1','南回海盆灯塔',[-285476,53732],[-285476,53527],'LS',8),
-  tower('flying-fish','charted-wind-chain-0','长屿水道灯塔',[-286720,53940],[-286723,54130],'SSL',10),
-  tower('verdant-atoll','charted-verdant-grove-0','浮翠环礁灯塔',[-292608,62172],[-292557,62324],'SSSS',11),
-  tower('polar-drift','charted-north-ice-8','北冕冰缘灯塔',[-274504,87387],[-274470,87262],'SS',9,'unlit'),
+  {sea:'rose-swell',owner:'charted-red-coast-0',name:'回帆海盆灯塔',x:-270445,z:45621,water:[-270570,45921],signal:'S',period:6,state:'lit'},
+  {sea:'star-tide',owner:'charted-basalt-chain-0',name:'星潮海灯塔',x:-272027,z:64838,water:[-272011,64588],signal:'SL',period:8,state:'lit'},
+  {sea:'squall-passage',owner:'charted-basalt-chain-4',name:'风暴海峡灯塔废墟',x:-267708,z:67657,water:[-267828,67607],signal:'LSS',period:11,state:'ruin'},
+  {sea:'lantern-gyre',owner:'charted-wind-chain-1',name:'南回海盆灯塔',x:-285476,z:53732,water:[-285476,53527],signal:'LS',period:8,state:'lit'},
+  {sea:'flying-fish',owner:'charted-wind-chain-0',name:'长屿水道灯塔',x:-286720,z:53940,water:[-286723,54130],signal:'SSL',period:10,state:'lit'},
+  {sea:'verdant-atoll',owner:'charted-verdant-grove-0',name:'浮翠环礁灯塔',x:-292608,z:62172,water:[-292557,62324],signal:'SSSS',period:11,state:'lit'},
+  {sea:'polar-drift',owner:'charted-north-ice-8',name:'北冕冰缘灯塔',x:-274504,z:87387,water:[-274470,87262],signal:'SS',period:9,state:'unlit'},
 ];
 
 // The dark interval resets the flash group. Fade each edge just enough to see the shutter.
@@ -152,4 +151,4 @@ const weatherRiskOverlays=[
   {id:'ink-channel',anchorId:'ink-sea',level:3,stormSeed:5}
 ];
 
-export {ancientLighthouses,capeRotationSeconds,fogChartless,genericFishingGrounds,northernFog,placePoint,places,towerFlash,weatherRiskOverlays,worldDatum};
+export {ancientLighthouses,capeRotationSeconds,fogChartless,genericFishingGrounds,lighthouseMark,northernFog,placePoint,places,towerFlash,weatherRiskOverlays,worldDatum};

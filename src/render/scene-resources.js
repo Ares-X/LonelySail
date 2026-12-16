@@ -144,7 +144,6 @@ function buildScenery() {
     if(I.iceCap) I.iceHorizon=finishScenery(islandMeshRows(24,[4,2,1],I,null,true));
   }
   const whaleMesh = buildWhale(), lightMesh = buildLighthouse();
-  const unlitLightMesh=buildLighthouse('unlit'), ruinedLightMesh=buildLighthouse('ruin');
   for (const I of Islands.landmarks) {
     if (I.kind === 'arch') I.scenery = buildStoneArch(I);
     if (I.kind === 'dagon-tablet') {
@@ -162,10 +161,10 @@ function buildScenery() {
     if (I.kind === 'needles') I.needleHorizon=buildIslandMesh(56,[27,5,2],I);
     if (I.kind === 'needles' || I.kind === 'lighthouse') I.scenery=buildCapeScenery(I);
   }
-  return {islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh,unlitLightMesh,ruinedLightMesh};
+  return {islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh};
 }
 
-function initializeSceneResources() {
+function initializeSceneResources(buildAncientLights) {
   if (sceneResourcesReady) return;
   if (voyage || recoveredVoyage) {
     Boat.ship=FLEET.find(ship=>ship.id===(recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
@@ -173,7 +172,8 @@ function initializeSceneResources() {
   selectVesselMesh(Boat.ship);
   // The port mesh and the hull collision fenders share the same authored layout.
   for (const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
-  ({islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh,unlitLightMesh,ruinedLightMesh}=buildScenery());
+  ({islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh}=buildScenery());
+  if(buildAncientLights) ({unlitLightMesh,ruinedLightMesh}=buildAncientLights());
   Waves.init(20261204);
   HarbourScene.initializePorts();
   sceneResourcesReady=true;

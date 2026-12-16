@@ -707,7 +707,9 @@ const Islands = {
   const headland = Islands.landmarks[0];
   const [lx,lz] = lighthouseFoot;
   headland.light = { lx, lz, h: islHeightJ(headland, lx, lz) - 0.35, ph: -2.25 };
-  // Extra towers share their existing terrain's render, depth and island lifetime.
+}
+function attachAncientLighthouses(){
+  // Native voyages register the extra towers. The website's shared sea renderer does not need the atlas.
   for(const tower of ancientLighthouses.slice(1)){
     const shore=Islands.worldLand.find(I=>I.id===tower.owner);
     const lx=Globe.dx(tower.x-shore.x),lz=tower.z-shore.z;
@@ -1651,4 +1653,4 @@ function* buildGroveWood(I,branches){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, attachAncientLighthouses, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };

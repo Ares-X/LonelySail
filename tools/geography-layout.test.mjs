@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {ancientLighthouses,fogChartless,genericFishingGrounds,northernFog,placePoint,places,towerFlash,weatherRiskOverlays,worldDatum} from '../src/world/layout.js';
+import {ancientLighthouses,fogChartless,genericFishingGrounds,lighthouseMark,northernFog,placePoint,places,towerFlash,weatherRiskOverlays,worldDatum} from '../src/world/layout.js';
 import {fishingSpecies} from '../src/fishing/species.js';
 import {
   DEPARTURE,Globe,HARBOURS,SeaRegions,chartLeg,chartedLandmarks,homeBayBerth,homeBayShore,
@@ -53,7 +53,7 @@ test('the old beacon and seven tower approaches are chartable by distinct lamp g
   assert.equal(new Set(towers.map(tower=>tower.signal)).size,towers.length);
   const cadences=new Set();
   for(const tower of towers){
-    const {chart}=tower, sea=SeaRegions.at(chart.x,chart.z);
+    const chart=lighthouseMark(tower), sea=SeaRegions.at(chart.x,chart.z);
     assert.equal(sea.id,tower.sea,tower.sea);
     assert.equal(fogChartless(chart.z),false,tower.sea);
     assert.match(chart.description,new RegExp(tower.period+' 秒'));
