@@ -160,6 +160,45 @@ async function merchantTrips(page,other,opening) {
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.finance.turn),4,'弃货不增长商誉');
   return {available:afterBuy,safeProfit:first.profit,wreckProfit:damaged.profit,indemnity:damaged.claim};
 }
+async function mixedIceReceipt(browser) {
+  const page=await browser.newPage();
+  try {
+    await page.goto(url+'&voyage=free&nostart');
+    await ledgerReady(page);
+    await page.waitForFunction(()=>sailQA.rendererReady && sailQA.VoyageSurvival.loaded);
+    await office(page);
+    await loadCargo(page,'glacier-ice');
+    await page.locator('#port-office .panel-close').click();
+
+    // Feed the real ice and crest callbacks at the charted route, without sailing or rendering this fixture.
+    await page.evaluate(()=>{
+      sailQA.S.simT+=1316;
+      sailQA.Freight.update(1316,.2);
+    });
+    await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo?.elapsed===1316 && !sailQA.Freight.saving);
+    await page.evaluate(()=>{
+      const {Boat,Freight,HARBOURS,S,VoyageSurvival,Waves}=sailQA, [home,cape]=HARBOURS;
+      Object.assign(Boat,{x:(home.x+cape.x)/2-Waves.originX,z:(home.z+cape.z)/2-Waves.originZ,
+        heading:0,area:1,u:1.2,v:0,roll:0,rv:0});
+      S.simT+=9.875; Freight.update(9.875,.2);
+      // Same order as the normal frame: strike enqueues the hull/hold change, then freight reaches its checkpoint.
+      VoyageSurvival.observe({id:'mixed-ice-receipt',height:3.1,bearing:Math.PI/2,seconds:0,required:10.8,impact:true},.02);
+      S.simT+=.125; Freight.update(.125,.2);
+    });
+    await page.waitForFunction(()=>!sailQA.Freight.saving && sailQA.Ledger.state.freight.cargo?.elapsed===1326 &&
+      sailQA.Ledger.state.navigation.crests.includes('mixed-ice-receipt'));
+    await page.evaluate(()=>{
+      const {Boat,HARBOURS,Waves}=sailQA, cape=HARBOURS.find(port=>port.id==='cape');
+      Object.assign(Boat,{x:cape.x-Waves.originX,z:cape.z-Waves.originZ});
+    });
+    await office(page);
+    await page.getByRole('button',{name:'交货收款'}).click();
+    await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===1);
+    await page.waitForFunction(()=>document.querySelector('#office-status').textContent.includes('交货收入'));
+    assert.match(await page.locator('#office-status').innerText(), /原运费 47 银币 · 多重货损（含破浪），货损少付 2 银币 · 交货收入 45 银币/);
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),165);
+  } finally { await page.close(); }
+}
 async function main() {
   const browser=await launchBrowser();
   try {
@@ -172,6 +211,7 @@ async function main() {
     await free.locator('#port-office[open] [data-office-key=pilot]').waitFor();
     assert.ok(await free.locator('#shore-open').isVisible());
     await free.close();
+    await mixedIceReceipt(browser);
 
     const context=await browser.newContext({viewport:{width:1080,height:720}});
     const page=await context.newPage(), other=await context.newPage(), errors=[];
