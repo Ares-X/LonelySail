@@ -4,7 +4,7 @@ import { fromRlyeh, voyage } from './catalog.js';
 import { voyageSlot } from '../storage/keys.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Activity } from './activity.js';
-import { Anchorage, CampShore, FogVoyage, HomeBay, Snd } from './aboard.js';
+import { MailRelay, Anchorage, CampShore, FogVoyage, HomeBay, Snd } from './aboard.js';
 import { S, underway } from './state.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Schools } from '../wildlife/schools.js';
@@ -19,8 +19,10 @@ import { Sky } from '../world/sky.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
 import { waterAhead } from './sea-approach.js';
+import { passingPacket, sailPacket } from './passing-packet.js';
 
 const kinds=[
+  {id:'passing-packet',weight:({W})=>MailRelay.live || W.storm>.58 ? 0 : .9},
   {id:'passing-whale',weight:({W})=>(.35+.65*Weather.F.whale)*(1-.75*smooth(.38,.88,W.storm))},
   {id:'flying-fish-pass',weight:({W,light})=>(.2+.8*light)*(.25+W.warm)*(1-.82*smooth(.38,.89,W.storm))},
   {id:'feeding-terns',weight:({W,light})=>(.24+.76*light)*(.5+.5*W.fish)*(1-.70*smooth(.42,.86,W.storm))},
@@ -82,6 +84,7 @@ function beginLantern(random,W) {
 }
 function begin(id,{W},seed) {
   const random=mulberry32(seed);
+  if(id==='passing-packet')return passingPacket(random);
   if(id===whaleId)return beginWhale(random);
   if(id===birdsId)return beginFeedingTerns(random);
   if(id===fishId)return beginFishPass(random);
@@ -89,6 +92,7 @@ function begin(id,{W},seed) {
 }
 
 function position(event) {
+  if(event.packet)return Local(event.packet.x,event.packet.z);
   if(event.whale)return [event.whale.x,event.whale.z];
   if(event.school)return [event.school.x,event.school.z];
   return event.id===driftId?DriftLantern.position(event):Local(event.x,event.z);
@@ -154,13 +158,16 @@ function isCheckpoint(saved) {
 }
 
 export const FreeSeaEncounters={
+  get active(){return director?.active;},
   get enabled(){return voyageSlot==='free';},
   update(W,travelDt) {
     if (!director) startDirector();
     const sailing=underway && !document.hidden && !Activity.temple && Activity.trial!=='sailing' &&
       Activity.survival==='aboard' && !Anchorage.point && !HomeBay.held && !FogVoyage.holding &&
       !CampShore.active && !Boat.ground && Boat.u>.55;
-    return director.update(sailing?travelDt:0,{W,light:smooth(-.16,.12,Sky.sunDir[1]),simT:S.simT});
+    const event=director.update(sailing?travelDt:0,{W,light:smooth(-.16,.12,Sky.sunDir[1]),simT:S.simT});
+    if(event?.packet && !sailPacket(event)){director.end();return null;}
+    return event;
   },
   end(){director?.end();},
   checkpoint() {
