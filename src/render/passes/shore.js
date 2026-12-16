@@ -3,7 +3,20 @@ import {stops, weather} from '../scene/port/grade.js';
 import {Cam} from '../../voyage/camera.js';
 import {State, canvasTarget, beginPass, bindTexture, draw, stripQuad, drawFS, endPass, generateMips, resolveMirror, setU} from '../gpu.js';
 import {RT, deckTarget} from '../targets.js';
+import {shadowTex} from '../static-targets.js';
 import {PR} from '../programs.js';
+
+// No scene colour copy. Darken the same opaque surface the depth belongs
+// to, before air, fire and rain composite over it.
+export function drawShoreContact(){
+  const p=PR.shoreContact;
+  setU(p,'uProjZ',[Cam.proj[10],Cam.proj[14]]);
+  setU(p,'uScale',[.5*Cam.proj[0],.5*Cam.proj[5]]);
+  bindTexture(p,'uDepth',RT.sceneDepth);
+  beginPass(RT.mistComposite,{label:'shore contact'});
+  drawFS(p,State.blended);
+  endPass();
+}
 
 // A second plane at plank height. The sea reflection projects from y=0
 // and would put every lamp too far down the boardwalk.
@@ -38,6 +51,9 @@ export function drawShoreMist(shore) {
   setU(P,'uLights',shore.lights);
   setU(P,'uWeather',[shore.time,shore.wet,shore.night,shore.storage]);
   setU(P,'uLamp',shore.lamp);
+  setU(P,'uUpland',shore.upland);
+  bindTexture(P,'uKeyDepth',shore.key?.map??shadowTex);
+  if(shore.key)setU(P,'uKeyVP',shore.key.matrices);
   setU(P,'uRainSky',rainSky);
   setU(P,'uRainFog',rainFog);
   beginPass(RT.mistComposite,{label:'harbour lamp mist'});

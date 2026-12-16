@@ -1,5 +1,6 @@
 import { ShoreVisit } from './shore-visit.js';
 import { harbourAt } from './port.js';
+import { harbourTrip, tripsPerSeason } from './voyage-trips.js';
 import { Activity } from '../voyage/activity.js';
 import { HARBOURS, chartLeg } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -293,13 +294,16 @@ const PortOffice = {
         heading('远航委托','compass');
         const voyages=document.createElement('div');
         voyages.className='freight-offers'; root.append(voyages);
-        for (const [kind,route] of Object.entries(Freight.routes)) {
+        for (const kind of Object.keys(Freight.routes)) {
+          const route=Freight.job(kind,port.id), quota=route.seasonCap && Freight.tradeQuota(kind);
           const locked=Boat.ship.grade<route.grade, done=kind==='survey' && ledger.voyages.survey;
           const full=!Shipyard.canLoad(Boat.ship,route.kg);
           const charge=route.minPay===route.pay?route.pay:route.minPay+'–'+route.pay;
-          const label=done?'已完成':locked?'需要 '+Shipyard.grades[route.grade]:full?'装载空间不足':'接下委托';
-          parcel(voyages,kind,port.id,route.kg+' 公斤 · '+route.note,charge,
-            button('accept-'+kind,label,()=>this.run(()=>Freight.start(kind),'委托已接下，第一站已标在罗盘上'),!!(locked || done || full)));
+          const exhausted=quota && !quota.left;
+          const label=done?'已完成':locked?'需要 '+Shipyard.grades[route.grade]:exhausted?'本航季已接满':full?'装载空间不足':'接下委托';
+          const remaining=quota?' · 本航季剩 '+quota.left+' / '+quota.cap+' 单':'';
+          parcel(voyages,kind,port.id,route.kg+' 公斤 · '+route.note+remaining,charge,
+            button('accept-'+kind,label,()=>this.run(()=>Freight.start(kind),'委托已接下，第一站已标在罗盘上'),!!(locked || done || full || exhausted)));
         }
       }
       this.tradeOffer(other || counter('自购玻璃 · 看进价'),port,dest,button);
@@ -333,7 +337,7 @@ const PortOffice = {
     const card=document.createElement('section'); card.className='trade-offer'; root.append(card);
     const title=document.createElement('strong'); title.textContent=Freight.job('glass',port.id).name+' · '+dest.name+'收货';
     const quota=Freight.tradeQuota(lotId);
-    const turnsToNext=4-(Ledger.state.finance.turn%4);
+    const tripsToNext=tripsPerSeason-(harbourTrip(Ledger.state).count%tripsPerSeason);
     const choices=document.createElement('div'); choices.className='trade-choices';
     const size=document.createElement('select'); size.id='trade-size'; size.setAttribute('aria-label','采购批量');
     for (const [id,l] of Object.entries(Freight.lots)) {
@@ -351,7 +355,7 @@ const PortOffice = {
     insure.className='office-secondary'; insure.setAttribute('aria-pressed',String(insured));
     insure.prepend(officeIcon('hull')); choices.append(size,insure);
     const pricing=document.createElement('p');
-    pricing.textContent='载重 '+lot.kg+' 公斤 · 进货 '+terms.cost+' · 完好收购 '+terms.full+' · 碎货残价 '+terms.salvage+' 银币 · 本航季余 '+quota.left+'/'+quota.cap+' 批（再交 '+turnsToNext+' 单换季）。';
+    pricing.textContent='载重 '+lot.kg+' 公斤 · 进货 '+terms.cost+' · 完好收购 '+terms.full+' · 碎货残价 '+terms.salvage+' 银币 · 本航季余 '+quota.left+'/'+quota.cap+' 批（再出海 '+tripsToNext+' 趟换季）。';
     const policy=document.createElement('small');
     policy.textContent='互保在抵港交货时按成色结算，超过 '+terms.deductible+'% 的破损按比例赔，最高 '+lot.limit+' 银币。货物落海或沉船时运单作废。';
     const quote=document.createElement('p'); quote.className='trade-forecast';

@@ -516,7 +516,7 @@ const Islands = {
     const east=Globe.dx(cxw-DEPARTURE.x), north=czw-DEPARTURE.z;
     // A transoceanic belt, the southwest basin and the northern open fetch
     // have no generated shoals. The old home waters keep their surveyed seed.
-    if(Math.abs(north)>Globe.pole-900 ||
+    if(czw<Globe.zMin+900 || czw>Globe.zMax-900 ||
       ((east+16500)/9400)**2+((north+6700)/3900)**2<1 ||
       ((east-12500)/5600)**2+((north-10300)/3700)**2<1 ||
       Math.abs(east)>11500 && Math.abs(north+1350-640*Math.sin(east/Globe.width*TAU))<850){
@@ -568,7 +568,7 @@ const Islands = {
     if(this.chartCells) return;
     const cells=new Map(), sites=[...this.worldLand,...this.landmarks,...outerSkerries];
     const first=worldCellX(Math.ceil((DEPARTURE.x-Globe.width/2)/ISL_CELL-.5));
-    const south=Math.floor((DEPARTURE.z-Globe.pole)/ISL_CELL),north=Math.floor((DEPARTURE.z+Globe.pole)/ISL_CELL);
+    const south=Math.floor(Globe.zMin/ISL_CELL),north=Math.floor(Globe.zMax/ISL_CELL);
     for(let i=first;i<first+Globe.width/ISL_CELL;i++) for(let j=south;j<=north;j++){
       const generated=this.gen(i,j); if(generated) sites.push(generated);
     }
@@ -595,7 +595,7 @@ const Islands = {
       const elevation=islHeightJ(I,dx,dz);
       if(elevation>h){ h=elevation; if(bed) bed.site=I; }
     }
-    return Math.abs(z-DEPARTURE.z)>Globe.pole ? Math.max(1,h) : h;
+    return z<Globe.zMin || z>Globe.zMax ? Math.max(1,h) : h;
   },
   update(dt) {
     this.timer -= dt; if (this.timer > 0) return; this.timer = 1;
@@ -912,9 +912,21 @@ function buildIslandMesh(seg,rings,survey){
 // They follow the same lifetime as each streamed mesh, including seam images.
 class WoodlandMesh extends MeshBuilder {
   crowns = [];
+  // Record the actual root level while the plant is being built. Stones
+  // and other rigid triangles left between the plants get zero reach.
+  rooted(first,level,stiffness=1) {
+    this.flex ??= [];
+    while(this.flex.length<first*2)this.flex.push(0,0);
+    for(let i=first;i<this.count;i++)this.flex.push(Math.max(0,this.p[i*3+1]-level),stiffness);
+  }
   build() {
+    if(this.flex){
+      this.limbs=new Float32Array(this.count*2);
+      this.limbs.set(this.flex);
+    }
     const mesh = super.build();
     mesh.crowns = new Float32Array(this.crowns);
+    mesh.woodland=!!this.flex;
     return mesh;
   }
 }
@@ -960,6 +972,7 @@ function coastalTwig(B,base,tip,radius,color){
 }
 
 function coastalTree(B,r,x,y,z,h,wind,exposed,conifer,tone){
+  const first=B.count;
   const shape=r(),dx=Math.cos(wind),dz=Math.sin(wind);
   const windfall=exposed*(.50+1.12*shape),lean=h*(.06+.70*windfall);
   const spreading=!conifer && shape<.55;
@@ -995,15 +1008,18 @@ function coastalTree(B,r,x,y,z,h,wind,exposed,conifer,tone){
     B.cyl(fork,snag,.019*h,.009*h,3,saltwood,7);
     coastalTwig(B,snag,[snag[0]-.08*h*dx,snag[1]+.13*h,snag[2]-.08*h*dz],.009*h,saltwood);
   }
+  B.rooted(first,y);
 }
 
 function coastalThicket(B,r,x,y,z,w,wind,tone){
+  const first=B.count;
   const phase=r()*TAU;
   for(let arm=0;arm<3;arm++){
     const a=phase+arm*2.4,reach=w*(.20+.47*r()),bx=x+reach*Math.cos(a),bz=z+reach*Math.sin(a);
     const mass=w*(.44+.35*r());
     coastalLeafFan(B,r,bx,y+w*(.21+.19*r()),bz,mass,mass*(.37+.25*r()),wind+.62*a,tone);
   }
+  B.rooted(first,y,.52);
 }
 
 // Strand grasses colonise dry sand in scattered runners. Seaweed cast by a
@@ -1025,6 +1041,7 @@ function* addCayStrand(B,I){
       const x=cx+wx*along-wz*across,z=cz+wz*along+wx*across,y=islHeightJ(I,x,z);
       if(y<1.02)continue;
       const tuft=height*(.54+.68*r())*(1-.3*Math.abs(along)/width);
+      const first=B.count;
       const blades=9+Math.floor(8*r());
       for(let k=0;k<blades;k++){
         const az=r()*TAU,dx=Math.cos(az),dz=Math.sin(az),h=tuft*(.48+.62*r());
@@ -1037,9 +1054,12 @@ function* addCayStrand(B,I){
         const normal=norm3([dx*.36,.88,dz*.36]);
         const left=[root[0]-dz*stem,root[1],root[2]+dx*stem],right=[root[0]+dz*stem,root[1],root[2]-dx*stem];
         const turn=[elbow[0]-dz*stem*.65,elbow[1],elbow[2]+dx*stem*.65];
+        const back=[elbow[0]+dz*stem*.65,elbow[1],elbow[2]-dx*stem*.65];
         B.tri(left,right,turn,[base,base,sun],0,[normal,normal,normal]);
-        B.tri(right,tip,turn,[base,sun,sun],0,[normal,normal,normal]);
+        B.tri(right,back,turn,[base,sun,sun],0,[normal,normal,normal]);
+        B.tri(back,tip,turn,sun,0,[normal,normal,normal]);
       }
+      B.rooted(first,y,0);
     }
   }
   for(let i=0;i<Math.ceil(I.R*.41);i++){
@@ -1092,7 +1112,10 @@ function* addIslandScrub(B,I){
       // Keep branches off the steps. Still draw the same random numbers for
       // the trimmed plants, so every other patch stays where it was.
       const onLane=town && nearestLane(town,Globe.dx(I.x-origin.x)+x,I.z-origin.z+z).nearest<4;
-      const patch=onLane ? new WoodlandMesh() : B;
+      // Replace the large crossed fans close to the keeper's terrace with
+      // small salt-pruned shoots, without moving the next group of trees.
+      const lowHedge=town==='cape' && Math.hypot(Globe.dx(I.x-origin.x)+x+82,I.z-origin.z+z-61)<21;
+      const patch=onLane || lowHedge ? new WoodlandMesh() : B;
       if(j<(woodland?3:2) && grade<.70 && y>3.5 && lee+.60*inland>(woodland?.53:.67)){
         coastalTree(patch,r,x,y,z,height*(.63+.47*r()),wind+.31*(r()-.5),1-lee,conifer,tone);
       }else{
@@ -1193,6 +1216,7 @@ function* addHillsideWoods(B,I,sector,count){
       const broad=r()<mixed,shade=broad?.73+.26*r():.05+.52*r();
       const span=h*(broad?.31+.16*r():.24+.12*r()),lean=(r()-.4)*h*.12;
       B.crowns.push(tx+lean,base+.78*h,tz,span);
+      const first=B.count;
       const mat=coastMaterial.hillsideTrees;
       const uv=[[0,0,shade],[1,0,shade],[1,1,shade],[0,1,shade]];
       for(let k=0;k<2;k++){
@@ -1203,6 +1227,7 @@ function* addHillsideWoods(B,I,sector,count){
         B.tri(footL,footR,topR,[uv[0],uv[1],uv[2]],mat,[left,right,up]);
         B.tri(footL,topR,topL,[uv[0],uv[2],uv[3]],mat,[left,up,up]);
       }
+      B.rooted(first,base);
     }
   }
 }
@@ -1518,10 +1543,11 @@ function collectMainlandBanks(I,lx,lz,eye,vp,out){
 // overlapping broadleaf crowns; the navigable gap between islets is open sea.
 function buildAtollGrove(I) {
   const branches=[], B=new WoodlandMesh(), seed=Math.floor(I.p[0]*5801)+717, r=mulberry32(seed), bark=[.13,.089,.048];
-  function branch(...cylinder){branches.push({cylinder});}
   // Three interlocking leaf sprays give each crown volume from the deck and
   // from above. The shared cutout material opens the perimeter into leaflets.
   function tree(x,z,ground,h,crownRadius,shoreline){
+    const start=B.count;
+    function branch(...cylinder){branches.push({cylinder,ground});}
     const a=r()*TAU,dx=Math.cos(a),dz=Math.sin(a),splay=h*(.13+.08*r());
     const base=[x,ground-.38,z],fork=[x+splay*.24,ground+h*.40,z-splay*.11];
     const top=[x+dx*splay,ground+h*.76,z+dz*splay];
@@ -1552,9 +1578,10 @@ function buildAtollGrove(I) {
       const first=[top[0]-.20*dx*splay,top[1]-h*(.12+.07*lobe),top[2]-.20*dz*splay];
       const elbow=[.5*(first[0]+bx),by-.12*h,.5*(first[2]+bz)];
       branch(first,elbow,h*(.024+.005*age),h*.013,4,bark,7);
-      branches.push({twig:[elbow,[bx,by,bz],h*.015,bark]});
+      branches.push({ground,twig:[elbow,[bx,by,bz],h*.015,bark]});
       coastalCrown(B,r,bx,by,bz,size,size*(.43+.16*r()),arm,coastMaterial.mangroveLeaves);
     }
+    B.rooted(start,ground);
   }
   const spacing=12.8, bound=Math.ceil(I.R*1.56/spacing);
   for(let row=-bound;row<=bound;row++) for(let col=-bound;col<=bound;col++){
@@ -1572,7 +1599,9 @@ function buildAtollGrove(I) {
     }
     if(stand>.40 || edge<.17){
       const bx=x+spacing*(r()-.5),bz=z+spacing*(r()-.5),floor=islHeightJ(I,bx,bz);
+      const first=B.count;
       const w=3.4+3.5*r(); coastalCrown(B,r,bx,floor+w*.39,bz,w,w*(.44+.14*r()),r()*TAU,coastMaterial.mangroveLeaves);
+      B.rooted(first,floor,.58);
     }
   }
   const fringe=Math.ceil(TAU*I.R/9.1);
@@ -1600,11 +1629,13 @@ function prepareGroveWood(I,immediate){
 }
 // The crowns define the distant silhouette. Timber is visible inside 2.3 km.
 function* buildGroveWood(I,branches){
-  const wood=new MeshBuilder();
+  const wood=new WoodlandMesh();
   for(const part of branches){
     yield;
+    const first=wood.count;
     if(part.twig)coastalTwig(wood,...part.twig);
     else wood.cyl(...part.cylinder);
+    wood.rooted(first,part.ground);
   }
   I.groveWood=wood.build();
   return I.groveWood;

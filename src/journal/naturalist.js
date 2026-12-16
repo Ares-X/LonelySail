@@ -69,7 +69,7 @@ const Naturalist = {
     this.opener=byId('port-office').open ? byId('port-open') : document.activeElement;
     byId('port-office')?.close();
     if (TempleView.active) TempleView.toggle();
-    this.active=true; this.zoom=1; this.lastSighting=null; this.feedback='';
+    this.active=true; this.zoom=1; this.lastSighting=null; this.lastBearing=null; this.feedback='';
     closeDeckTools(); cancelSailingButtons();
     UI.hidden=false; byId('hud').classList.remove('hud-hidden'); byId('hud').classList.add('observing');
     byId('nature-camera').hidden=false; byId('nature-zoom').lastElementChild.textContent='1×';
@@ -98,6 +98,12 @@ const Naturalist = {
     if (VoyageEncounters.active?.id!==DriftLantern.id && this.lastSighting && S.t-this.lastSighting.time<42) {
       text=this.lastSighting.note+(S.t-this.lastSighting.time>4?' 留意前方下一次浮头。':'');
     }
+    const seen=this.subject();
+    if (seen) this.lastBearing={title:seen.title,angle:seen.angle,at:S.t};
+    else if (this.lastBearing && S.t-this.lastBearing.at<15) {
+      const {title,angle}=this.lastBearing;
+      text=title+'最后出现在'+compassPoint(angle)+'方（'+Math.round(angle)%360+'°）。';
+    }
     const note=this.feedback && S.t<this.feedbackUntil ? this.feedback : text;
     if (byId('nature-trace').textContent!==note) byId('nature-trace').textContent=note;
   },
@@ -105,17 +111,30 @@ const Naturalist = {
     this.feedback=text; this.feedbackUntil=S.t+5;
     byId('nature-trace').textContent=text;
   },
-  subject() {
-    let best=null;
+  subject(miss={}) {
+    let best=null, nearest=Infinity;
     const vp=Cam.vp, flock=[];
     function consider(omit,title,p,span,encounter) {
       const depth=vp[3]*p[0]+vp[7]*p[1]+vp[11]*p[2]+vp[15];
-      if (depth<1 || depth>280) return;
+      if (depth<1 || depth>280) {
+        if (encounter && depth<0) miss.hint ??= '试着把望远镜转向身后。';
+        return;
+      }
       const q=M4.xform(vp,p), x=q[0]/depth, y=q[1]/depth;
       const size=.5*vpixel*span/(Math.tan(Cam.fov/2)*depth);
-      if (Math.abs(x)>.96 || Math.abs(y)>.92 || size<7) return;
+      if (Math.abs(x)>.96 || Math.abs(y)>.92 || size<7) {
+        // For a flock, guide the lens towards the bird nearest the centre.
+        const offset=Math.hypot(x,y);
+        if (encounter && offset<nearest) {
+          nearest=offset;
+          if (Math.abs(x)>.96) miss.hint=x<0?'把望远镜往左转一点。':'把望远镜往右转一点。';
+          else if (Math.abs(y)>.92) miss.hint=y<0?'把望远镜往下压一点。':'把望远镜往上抬一点。';
+          else miss.hint=Naturalist.zoom<3?'目标太小，点倍率放大再试。':'目标还太小，靠近些再试。';
+        }
+        return;
+      }
       const score=Math.hypot(x,y)-Math.min(size,90)/240;
-      const patch={omit,title,x,y,size,score,encounter};
+      const patch={omit,title,x,y,size,score,encounter,angle:bearingDeg(Math.atan2(Boat.x-p[0],p[2]-Boat.z))};
       if (omit===Birds) flock.push(patch);
       if (!best || score<best.score) best=patch;
     }
@@ -141,6 +160,10 @@ const Naturalist = {
       const sighting=VoyageEncounters.sightingObject(fish);
       if(sighting && Fish.list.includes(fish)) consider(Fish,seaEncounterText[sighting].name,fish.p,fish.scale*.8,sighting);
     }
+    const encounter=VoyageEncounters.active;
+    for (const d of encounter?.pod?.animals || []) {
+      if (d.clearance>-.12) consider(d,seaEncounterText[encounter.id].name,d.p,2.3,encounter.id);
+    }
     const turtle=SeaTurtle.sighting();
     if (turtle) consider(SeaTurtle,'绿海龟换气',turtle,1.2);
     const lantern=VoyageEncounters.active;
@@ -148,13 +171,23 @@ const Naturalist = {
       const light=DriftLantern.sighting(lantern);
       if (light) consider(lantern,DriftLantern.name,light,2.5,lantern.id);
     }
-    return best && {omit:best.omit,title:best.title,encounter:best.encounter,
+    return best && {angle:best.angle,omit:best.omit,title:best.title,encounter:best.encounter,
       patches:best.omit===Birds && !best.encounter ? flock : [best]};
   },
   async capture() {
     if (!rendererReady || !this.active || this.saving || Fishing.phase!=='off' || TempleView.active) return;
-    const subject=this.subject();
-    if (!subject) { this.report('望远镜里没有可记下的发现，转个方向或调高倍率试试。'); return; }
+    const miss={}, subject=this.subject(miss);
+    if (!subject) {
+      const event=VoyageEncounters.active;
+      if (!miss.hint && VoyageEncounters.cameraClue()) {
+        if (event.pod) miss.hint='等海豚跃出水面再按快门。';
+        else if (event.fish) miss.hint='等飞鱼跃出水面再按快门。';
+        else if (event.whale) miss.hint='等鲸浮出水面再按快门。';
+        else if (event.id===DriftLantern.id) miss.hint='漂灯还远，靠近些再试。';
+      }
+      this.report(miss.hint || '望远镜里没有可记下的发现，转个方向或调高倍率试试。');
+      return;
+    }
     this.saving=true; byId('nature-shutter').disabled=true;
     try {
       const picture=document.createElement('canvas'), scale=Math.min(1,720/Math.max(canvas.width,canvas.height));

@@ -1,7 +1,7 @@
 // The props the harbour scene still takes from three: the camp's furniture and stone fire pit, the berth's cargo and the sea turtle.
 // three keeps the scene graph, the glTF loader, the animation and the matrices; src/render/props.js draws them. The game owns the
 // textures, uniform values and passes.
-import {norm3,mix3} from '../../core/math.js';
+import {norm3,mix3,smooth} from '../../core/math.js';
 import {weather} from './port/grade.js';
 import {shores} from '../../world/port-shores.js';
 import {Globe,chartedLandmarks,chartedWorldLand} from '../../world/geography.js';
@@ -14,7 +14,7 @@ import {quayContact} from './port/contact.js';
 import {buildTown} from './shore-town.js';
 import {Matrix4,PerspectiveCamera,Scene} from 'three';
 import {drawProps,drawPropShadows} from '../props.js';
-import {campScene} from './camp.js';
+import {campScene} from '../../voyage/aboard.js';
 import {harbourCargoScene} from './harbour-cargo.js';
 import {createVoyageSkyRig,updateVoyageSky,voyageSky} from './scene-material.js';
 import {seaTurtleScene} from './sea-turtle.js';
@@ -27,11 +27,11 @@ export function createHarbourProps() {
   camera.matrixAutoUpdate=false;
   camera.matrixWorldAutoUpdate=false;
   scene.name='Harbour';
-  const skyRig=createVoyageSkyRig(scene), camp=campScene(scene), cargo=harbourCargoScene(scene), turtle=seaTurtleScene(scene);
+  const skyRig=createVoyageSkyRig(scene), cargo=harbourCargoScene(scene), turtle=seaTurtleScene(scene);
   // Port positions use the same rebased coordinates in both views. Retain
   // only the current detail level, with a dead band for a boat in swell.
   const towns=Object.values(shores).map(plan=>({plan}));
-  let visited=null;
+  let visited=null, camp=null;
   function refine(town) {
     const job=town.pending=buildTown(town.plan,{},true);
     function advance() {
@@ -95,6 +95,8 @@ export function createHarbourProps() {
         }
       }
       look.time=shoreTime??S.simT;
+      look.walkTime=shoreTime??0;
+      look.offset=[x,z];
       if(mirrored)look.reflection=null;
       if(look.time!==look.lastPose) {
         look.crew?.update(look.time);
@@ -103,6 +105,14 @@ export function createHarbourProps() {
       look.night=sky.night;
       look.storage=storageScale[0];
       look.wet=Math.min(1,Weather.cur.rain*1.24);
+      // The shore clock runs while the voyage is paused. Count each interval
+      // only once even when the wet quay submits a second, reflected view.
+      const now=S.simT+look.walkTime, dt=Math.max(0,now-(town.lastAir??now));
+      town.lastAir=now;
+      town.damp=Math.max(look.wet,(town.damp??0)*Math.exp(-dt/180));
+      const calm=1-smooth(5,12,Weather.cur.wind);
+      const dawn=Weather.hour<12?smooth(.01,.07,sky.sunDir[1])*(1-smooth(.16,.42,sky.sunDir[1])):0;
+      look.upland=[plan.tower?19.38:26,dawn*calm*(1-look.wet),town.damp*calm];
       // Quayside lamps also burn under a dark rain deck before sunset.
       // This only affects shore emitters, never the navigation lights or clock.
       look.lamp=look.night+(1-look.night)*look.wet*.78;
@@ -115,7 +125,10 @@ export function createHarbourProps() {
     return visible;
   }
   return {
-    camp, cargo, turtle,
+    // Only the played voyage boards the camp builder. The website observer
+    // can see the pine coast from the sea but never visits the clearing.
+    get camp() {return camp ??= campScene(scene);},
+    cargo, turtle,
     get shore() {return visited;},
     drawDeck(source) {
       const flip=new Matrix4().makeScale(1,-1,1).setPosition(0,2*visited.deckY,0);
@@ -138,7 +151,7 @@ export function createHarbourProps() {
     // voyage's view, including the wider, reflected view and off-centre framing of the water mirror.
     // skyProbe: the prefiltered sky the voyage draws each frame, [texture, storage scale, Sky].
     draw({campFrame, cargoFrame, turtleFrame, camera:source, mirrored, projectionScale, skyProbe}) {
-      const hasCamp=camp.prepare(campFrame), hasCargo=cargo.prepare(cargoFrame), hasTurtle=turtle.prepare(turtleFrame,mirrored);
+      const hasCamp=(campFrame || camp) && this.camp.prepare(campFrame), hasCargo=cargo.prepare(cargoFrame), hasTurtle=turtle.prepare(turtleFrame,mirrored);
       const probe=skyProbe();
       if (!prepareTowns(source,probe[2],mirrored) && !hasCamp && !hasCargo && !hasTurtle) return false;
       updateVoyageSky(...probe);

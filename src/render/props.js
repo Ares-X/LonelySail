@@ -1,6 +1,7 @@
 import {
   Color, DoubleSide, Frustum, LinearFilter, Matrix3, Matrix4, MirroredRepeatWrapping, NearestFilter, RepeatWrapping, SRGBColorSpace, Vector3
 } from 'three';
+import { bindShoreWind } from './voyage-uniforms.js';
 import { mix3 } from '../core/math.js';
 import { weather } from './scene/port/grade.js';
 import { COLOR_FORMAT, DEPTH_FORMAT } from './context.js';
@@ -23,6 +24,7 @@ import {
 const POSITION = {name:'position', loc:0, size:3}, NORMAL = {name:'normal', loc:1, size:3}, UV = {name:'uv', loc:2, size:2}, COLOUR = {name:'color', loc:3, size:3};
 const KINDS = {
   shore:{program:'shore',state:State.opaque,attributes:[POSITION,NORMAL,{name:'surface',loc:2,size:4},COLOUR,{name:'woodUV',loc:4,size:2}]},
+  pineEdge:{program:'pineEdge',state:State.opaque,attributes:[POSITION,NORMAL,{name:'socket',loc:2,size:4},{...COLOUR,size:4}]},
   // Vertex colours on a one-sided mesh (the hearth's fallback stones).
   colour:{program:'propColour', state:State.opaqueCulled, attributes:[POSITION, NORMAL, {loc:2, size:2, constant:[0, 0]}, COLOUR]},
   // Vertex colours on a two-sided mesh whose uv are the camp's metres (the furniture).
@@ -52,14 +54,15 @@ const maps = {map:'mapTransform', aoMap:'aoMapTransform', normalMap:'normalMapTr
 // The pipelines of the camp's three variants in the given targets, for startup. The cargo's and the turtle's compile when their
 // models load (prepareProps).
 function propPipelines(...targets) {
-  const variants=targets.flatMap(to => ['colour', 'colourUv', 'mapped', 'shore'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
-  return [...variants,[PR.cargoDepth,shadowTarget,vertexLayout(KINDS.shore.attributes),State.caster]];
+  const variants=targets.flatMap(to => ['colour', 'colourUv', 'pineEdge', 'mapped', 'shore'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
+  return [...variants,[PR.portShadow,shadowTarget,vertexLayout(KINDS.shore.attributes),State.caster]];
 }
 
 // The variant a mesh selects. Anything the baseline never drew is refused rather than drawn wrongly.
 const mapLetters = [['map', 'm'], ['aoMap', 'a'], ['normalMap', 'n'], ['roughnessMap', 'r'], ['metalnessMap', 'x']];
 function propKind({material, geometry, isSkinnedMesh}) {
   if (Array.isArray(material)) throw Error('A prop mesh with several materials is outside the variants');
+  if (geometry.hasAttribute('socket')) return 'pineEdge';
   if (geometry.hasAttribute('surface')) return 'shore';
   if (material.isMeshBasicMaterial && material.transparent) return 'contact';
   if (!material.isMeshStandardMaterial || material.transparent) throw Error('Prop material is outside the three variants: ' + material.type);
@@ -234,6 +237,16 @@ function drawProp(object, camera, sky, gathered) {
   setU(P, 'projectionMatrix', camera.projectionMatrix.elements); setU(P, 'viewMatrix', camera.matrixWorldInverse.elements);
   setU(P, 'cameraPosition', point.setFromMatrixPosition(camera.matrixWorld).toArray()); setU(P, 'isOrthographic', 0);
   setU(P, 'sceneStorage', own.storage); setU(P, 'sceneWet', own.wet); setU(P, 'sceneFog', own.fog); setU(P, 'sceneFogColor', own.fogColor);
+  if(P.u.uHandLamp)setU(P,'uHandLamp',own.lantern);
+  if(P.u.uCoals)setU(P,'uCoals',own.coals);
+  if(kind==='pineEdge'){
+    bindShoreWind(P);
+    setU(P,'uFootsteps',own.steps);
+    setU(P,'uRoot',object.userData.rootY??-1);
+  }else if(kind==='colourUv'){
+    setU(P,'uCanvasAir',own.air);
+    setU(P,'uCanopy',own.roof);
+  }
   if (kind==='shore') {
     const storm=own.wet*own.night;
     setU(P,'uHaze',rain.haze);
@@ -247,7 +260,7 @@ function drawProp(object, camera, sky, gathered) {
     setU(P,'uLamp',own.lamp);
     setU(P,'uLights',own.lights);
     setU(P,'uTime',own.time);
-    setU(P,'uWindTime',own.time);
+    bindPortWind(P,own);
     setU(P,'uDeckY',own.deckY);
     setU(P,'uMirror',own.reflecting?-1:own.reflection?1:0);
     setU(P,'uCasts',[+!!own.key,+!!own.point]);
@@ -260,7 +273,6 @@ function drawProp(object, camera, sky, gathered) {
     setU(P,'uInhabitants',+!!own.crew);
     bindTexture(P,'uFootprint',own.contact?propTexture(own.contact):reflectionTex);
     if(own.crew) {
-      setU(P,'uPose',own.crew.poses);
       setU(P,'uFeet',own.crew.feet);
     }
   } else if (kind !== 'contact') {
@@ -325,8 +337,15 @@ function drawProps(scene, camera, sky, reflecting) {
 
 // Port vertices and the light cameras are already in berth coordinates.
 const identity=new Matrix4();
-export function castShoreDepth(geometry,vp,first) {
-  const P=PR.cargoDepth;
+function bindPortWind(P,look) {
+  setU(P,'uWindTime',look.time);
+  if(look.crew)setU(P,'uPose',look.crew.poses);
+  setU(P,'uOffset',look.offset);
+  bindShoreWind(P,look.walkTime);
+}
+export function castShoreDepth(shore,vp,first) {
+  const geometry=shore.caster, P=PR.portShadow;
+  bindPortWind(P,shore);
   setU(P,'projectionMatrix',vp);
   setU(P,'modelViewMatrix',identity.elements);
   draw(P,propMesh(geometry,'shore'),State.caster,first,geometry.index.count-first);

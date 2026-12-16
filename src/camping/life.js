@@ -1,6 +1,6 @@
-import { Boat } from '../vessels/boat-state.js';
+import { windAt } from '../voyage/sea-state.js';
 import { Globe } from '../world/geography.js';
-import { clamp, lerp, smooth } from '../core/math.js';
+import { lerp, smooth } from '../core/math.js';
 import { CAMPFIRE_LOG_SLOTS, CampfireSimulation, createFireIllumination } from './campfire.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -46,7 +46,11 @@ const CampLife = {
     if (!this.fire) return;
     this.advanceFire();
     this.fire.rest(hours*3600,S.simT);
-    if (this.current) { this.refresh(0); CampCooking.update(0); }
+    if (this.current) {
+      this.current.dawn=S.simT;
+      this.refresh(0);
+      CampCooking.update(0);
+    }
   },
   enter(site) {
     if (this.site===site) return;
@@ -66,7 +70,7 @@ const CampLife = {
     this.canvasOrigin=site.world(canvasU,canvasV);
     this.pinesOrigin=site.world(1.5,8.5);
     this.current={visit:++this.visit,elapsed:S.simT,fire:null,light:this.illumination.state,
-      firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:this.axes,
+      steps:new Float32Array(8*4),lantern:[0,0,0,0],firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:this.axes,
       canvasPoint:[0,site.ground(canvasU,canvasV)+(r.frontHeight+r.backHeight)*.5,0],
       pinesPoint:[0,site.ground(1.5,8.5)+2.6,0],
       roofHeights:[site.ground((r.uMin+r.uMax)*.5,r.vMin)+r.frontHeight,
@@ -84,14 +88,6 @@ const CampLife = {
   advanceWetness(value,target,dt) {
     return lerp(value,target,-Math.expm1(-dt/(target>value?25:180)));
   },
-  sand(u,v) {
-    // Follow the worn landing path and the strip of bare ground around the
-    // fire ring used by the shore material. Step off them into pine litter.
-    const x=u-2.4,z=v+7, along=clamp((-2.65*x+7.2*z)/(2.65**2+7.2**2),0,1);
-    const track=Math.hypot(x+2.65*along,z-7.2*along);
-    const bare=1-smooth(.36,1,Math.min(track,Math.abs(Math.hypot(u,v)-1)));
-    return Math.max(bare,1-smooth(-6.6,-3.1,v));
-  },
   refresh(dt) {
     const sample=this.current, listener=sample.listener, local=sample.weather;
     const w=Weather.cur, pos=CampShore.player, uv=this.site.local(pos.x,pos.z);
@@ -106,8 +102,26 @@ const CampLife = {
     sample.pinesPoint[2]=this.pinesOrigin.z-Waves.originZ;
     local.rain=w.rain; local.wind=w.wind; local.fog=w.fog;
     local.sunElevation=Sky.sunDir[1]; local.sun=Math.max(0,local.sunElevation);
-    // The anchored vessel supplies the true wind, including the same gust that tilts the rain.
-    local.windX=Boat.tw[0]; local.windZ=Boat.tw[1];
+    [local.windX,local.windZ]=windAt(this.origin.x,this.origin.z,w);
+    [local.roofX,local.roofZ]=windAt(this.canvasOrigin.x,this.canvasOrigin.z,w);
+    const trail=sample.steps;
+    if(!trail[3] || Math.hypot(uv.u-trail[0],uv.v-trail[1])>.25) {
+      trail.copyWithin(4,0,-4);
+      trail[0]=uv.u;trail[1]=uv.v;trail[3]=1;
+    }
+    trail[2]=S.simT;
+    // One swinging pool of light for the sand, the undergrowth and the pit.
+    const {yaw,stride,gaitAmount,bob,seated,motion}=CampShore;
+    const sn=Math.sin(yaw),cs=Math.cos(yaw);
+    const swing=motion.matches ? 0 : gaitAmount*Math.sin(stride*.5);
+    const reach=.39+.26*swing, hand=.31+.075*swing;
+    const lamp=sample.lantern;
+    lamp[0]=Globe.dx(pos.x-Waves.originX)+sn*reach-cs*hand;
+    lamp[1]=this.site.ground(uv.u,uv.v)+(seated ? .61:1.04)+2*bob;
+    lamp[2]=pos.z-Waves.originZ+cs*reach+sn*hand;
+    listener.distance=Math.hypot(uv.u,uv.v);
+    const nearFire=smooth(.2,.6,sample.fire.flame)*(1-smooth(1.5,3,listener.distance));
+    lamp[3]=(1-smooth(-.16,.075,local.sunElevation))*(1-.74*nearFire);
     local.flash=Storm.flash;
     local.wetOpen=this.advanceWetness(local.wetOpen,local.rain,dt);
     // Wind-blown spray still dampens the floor under canvas.
@@ -115,9 +129,13 @@ const CampLife = {
     listener.roof=this.coverage(uv.u,uv.v);
     listener.rain=local.rain*(1-listener.roof);
     listener.wetness=lerp(local.wetOpen,local.wetCovered,listener.roof);
-    listener.sand=this.sand(uv.u,uv.v);
-    listener.distance=Math.hypot(uv.u,uv.v);
-    this.illumination.update(S.simT,local.windX,local.windZ,sample.fire);
+    listener.sand=this.site.sand(uv.u,uv.v);
+    // Cooling coals glimmer for a few seconds after waking. Spent wood
+    // supplies no fuel or cooking heat and stays spent in the saved voyage.
+    if (sample.fire.state!=='out') sample.dawn=undefined;
+    const afterglow=sample.dawn===undefined ? 0 : 1-smooth(0,42,S.simT-sample.dawn);
+    const visibleFire=afterglow>0 ? {...sample.fire,embers:.47*afterglow,smoke:.14*afterglow} : sample.fire;
+    this.illumination.update(S.simT,local.windX,local.windZ,visibleFire);
     this.syncControls();
   },
   update(dt) {

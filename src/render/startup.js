@@ -10,6 +10,7 @@ import { PR } from './programs.js';
 import { propPipelines } from './props.js';
 import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
 import { bakeOceanTextures, oceanBakePipelines } from './static-targets.js';
+import { foamPipelines } from './passes/foam.js';
 import { ripplePipelines } from './passes/ripples.js';
 import { bindWindPatches } from './voyage-uniforms.js';
 import { bowSheetMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
@@ -39,6 +40,9 @@ function startupPipelines(multisampled) {
     [PR.harbour,scene,vessels[0],State.opaque],
     [PR.harbour,sceneSamples,vessels[0],State.opaque],
     [PR.worksShadow,shadow,vessels[0],State.caster],
+    [PR.woodland,scene,vessels[2],State.opaque],
+    [PR.woodland,sceneSamples,vessels[2],State.opaque],
+    [PR.woodShadow,shadow,vessels[2],State.caster],
     ...propPipelines(scene,sceneSamples),
     [PR.isl,scene,lattice,State.opaque], [PR.islDepth,scene,lattice,State.depthOnly],
     // The running rig is drawn solid only into single-sample targets; the main ×4 view draws it filtered.
@@ -60,7 +64,7 @@ function startupPipelines(multisampled) {
     // The sea mist and camp fire: their own targets, and the composite onto the colour of the resolved scene.
     [PR.pineShadow,targetFormat(['rgba8unorm']),fullscreen,State.overlay], [PR.mist,image,fullscreen,State.overlay],
     [PR.shoreMist,image,fullscreen,State.blended],
-    [PR.mistUp,image,fullscreen,State.blended], [PR.lanternFog,image,fullscreen,State.additive], [PR.campFlame,image,fullscreen,State.overlay], [PR.campFire,image,fullscreen,State.blended],
+    [PR.shoreContact,image,fullscreen,State.blended], [PR.mistUp,image,fullscreen,State.blended], [PR.lanternFog,image,fullscreen,State.additive], [PR.campFlame,image,fullscreen,State.overlay], [PR.campFire,image,fullscreen,State.blended],
     // The particles drawn after a mist or fire has resolved the scene go on the single-sample target; the low tier draws them there always.
     [PR.pts,scene,sprayPointMesh,State.blended],
     [PR.shoreRain,scene,stripQuad,State.blended], [PR.rain,scene,stripQuad,State.blended], [PR.bowSheets,scene,bowSheetMesh,State.blended], [PR.overBow,scene,fullscreen,State.blended],
@@ -132,7 +136,7 @@ function finishLeanStart(stands,started,later) {
   });
 }
 function finishStartupPrograms() {
-  bindWindPatches([PR.ocean, PR.oceanResolve]);
+  bindWindPatches([PR.ocean, PR.oceanResolve, PR.woodland, PR.woodShadow, PR.pineEdge, PR.shore, PR.portShadow].filter(p=>!p.absent));
   // Water parcels use the same dispersion as boat physics at both foam ages.
   const foamLag=new Float32Array(NW*4);
   for(let i=0;i<NW;i++){
@@ -169,7 +173,7 @@ function startRenderer(onReady, templeView) {
       if (deferWater && use[0]===PR.undersea) water.push(use);
       else uses.push(use);
     }
-    uses.push(...oceanBakePipelines(),...ripplePipelines());
+    uses.push(...oceanBakePipelines(),...ripplePipelines(),...foamPipelines());
     bootWork('renderer',0,uses.length);
     return Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
   });

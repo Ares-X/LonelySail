@@ -12,7 +12,7 @@ function lamp({post,box},x,y,z) {
   post(tar,x,y+2.39,z+.61,.36,.11,.36);
 }
 
-function road(kit,{points,width,flight},timber,detail) {
+function road(kit,{points,width,flight},timber,detail,cape) {
   const {place,box,post}=kit;
   for(let i=1;i<points.length;i++) {
     if(detail && points[i]===flight?.end)continue;
@@ -26,6 +26,8 @@ function road(kit,{points,width,flight},timber,detail) {
     } else if(detail) {
       for(let j=0;j<steps;j++) {
         const wear=Math.sin(j*42.4);
+        // Pale stone where boots have worn the leading edge smooth.
+        if (cape && rise>0) box(0xc6b7a1,.014*wear,rise*(j+1)/steps+.068,j*run+.045,width-.18,.038,.09,.003*wear);
         box(timber?(wear>.4?0x89654a:oak):(wear>.48?stone:0x817a70),
           .014*wear,rise*(j+1)/steps-(timber?.1:.17),(j+.5)*run,width,.5-(timber?.3:0),run-(timber?.008:0),.003*wear);
       }
@@ -92,7 +94,7 @@ export function* buildTown(plan,look,detail) {
   ];
   for(const [i,path] of plan.walks.entries()) {
     if(cape&&i===0)continue; // The working pier follows the surveyed tidal bed.
-    road(kit,path,i===0,detail);
+    road(kit,path,i===0,detail,cape);
   }
   if(cape) {
     if(!detail) {
@@ -117,6 +119,16 @@ export function* buildTown(plan,look,detail) {
     quayDetails(kit,plan);
     yield;
   }
-  if(!detail || cape)look.lights.push(...new Array(16).fill(0));
+  if (cape && detail) {
+    // Use the four spare pools on the turns, just outside the handrail.
+    const stairs=plan.walks[1];
+    for (const i of [1,2,4,5]) {
+      const [x,y,z]=stairs.points[i];
+      const side=i===1 || i===4 ? -1 : 1;
+      const postX=x+side*(stairs.width*.5+.2);
+      lamp(kit,postX,y,z);
+      look.lights.push(postX,y+2.68,z+.61,6.5);
+    }
+  } else if(!detail)look.lights.push(...new Array(16).fill(0));
   return kit.finish(plan.title,look);
 }

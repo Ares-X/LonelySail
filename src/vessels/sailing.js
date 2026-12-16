@@ -2,6 +2,7 @@ import { Activity } from '../voyage/activity.js';
 import { M4, TAU, clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
 import { State, bindTexture, draw, fullscreen, setU } from '../render/gpu.js';
 import { NW, SURGE_WAVE } from '../shaders/sky.js';
+import { Foam } from '../world/foam.js';
 import { bowHead } from '../shaders/ocean.js';
 import { CLAW_OPENING } from '../shaders/vessels.js';
 import { BOW_SHEET_VERTS } from '../shaders/weather.js';
@@ -214,7 +215,10 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const massRatio = sections.hydro.dryMassKg / massKg;
   // controls
   boat.sheet = clamp(boat.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
-  const {turn, letRun} = crewSheets(boat, awa, input.steer);
+  // While boxing off, a held order is a request to turn the bow. Reverse
+  // the helm with the flow at the blade, keeping the backed sail on one side.
+  const helm=input.boxOff && boat.u<boat.waterFlow[5] ? -input.steer : input.steer;
+  const {turn, letRun} = crewSheets(boat, awa, helm);
   boat.ideal = lerp(clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45), 1.45, letRun);
   if (boat.autoTrim) boat.sheet += (boat.ideal - boat.sheet) * (1 - Math.exp(-dt * 1.5));
   boat.area = anchored ? 0 : clamp(boat.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
@@ -225,9 +229,12 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const spillRate = ship.squareRig ? (input.spill ? .52 : .36)/Math.sqrt(ship.inertia) : input.spill ? 3 : 1.25;
   boat.spill += clamp(spillTarget-boat.spill, -dt*spillRate, dt*spillRate);
   const workingSheet = ship.squareRig ? boat.sheet : lerp(boat.sheet,1.57,boat.spill);
-  const bFree = Math.min(workingSheet, Math.max(awa - 0.02, 0.0));
+  // The crew hauls in as the backed sail fills on its new side.
+  const reach=input.boxOff ? Math.min(boat.ideal,workingSheet) : workingSheet;
+  const bFree = Math.min(reach, Math.max(awa - 0.02, 0.0));
   // A boom held aback on one side turns the bow toward the other.
-  const bT = boat.aback ? -turn * Math.min(workingSheet, 1) : -lee * bFree;
+  const backedBoom=input.boxOff ? Math.PI/2 : Math.min(workingSheet,1);
+  const bT = boat.aback ? -turn * backedBoom : -lee * bFree;
   const swing = Math.abs(bT - boat.boom) > 0.6;
   boat.boom += (bT - boat.boom) * (1 - Math.exp(-dt * (swing ? 2.6 : 4)));
   // Hold the headsails across the wind while easing the mizzen opposite.
@@ -281,7 +288,8 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const flow=boat.waterFlow, accel=boat.waterAcceleration;
   // The stern moves sideways as the hull yaws. Water pressure normal to the
   // blade both turns the boat and takes speed off when the helm is put over.
-  boat.rudder += (input.steer * .6 - boat.rudder) * (1 - Math.exp(-dt * 4));
+  // Put the tiller hard over only at anchor departure, before gathering way.
+  boat.rudder += (helm * (input.boxOff ? .87 : .6) - boat.rudder) * (1 - Math.exp(-dt * 4));
   const lever = .44 * ship.length, breadth = ship.beam + 2 * ship.hullOffset;
   const yawInertia = (ship.length ** 2 + breadth ** 2) / 12;
   const sternSide = boat.v - lever * boat.yawRate - flow[4];
@@ -481,6 +489,7 @@ const Spray = {
   get firstPoint() { return (this.next - this.pointSpan + SPRAY_N) % SPRAY_N; },
   sheets: new Float32Array(64 * 16), sheetCount: 0,
   deckBursts: [],
+  landing: [0,0],
   bowClock: new Float32Array(4), bowShip: null,
   bow(dt, slam) {
     const ship = Boat.ship, m = Boat.model;
@@ -516,7 +525,7 @@ const Spray = {
       const closing=Math.max(0,(entrySlope*forward+side*crossSpeed)*normalScale);
       const pressure=(Math.max(wet,.89*shoulderWet)*closing*closing + wet*entry*entry)/(2*9.81);
       const head=bowHead[lane]=-headLimit*Math.expm1(-pressure/headLimit);
-      const run = smooth(.22, 2.2, closing) * wet;
+      const run = smooth(.23,.86,head/(.095+.12*hullData(ship).halfBeam(0))) * wet;
       const impact = smooth(.55, 3.8, entry) * wet;
       const strength = Math.max(run, impact);
       if (strength < .035) continue;
@@ -537,10 +546,10 @@ const Spray = {
       const x = center + side * (beam * Math.pow(section * (2 - section), .30) + .018 + .26 * head);
       const root = M4.xform(m, [x, localY, z]);
       // Resolve small crests at the actual shoulder, aft of the entry sensor.
-      root[1] = waterY + .91 * head + .045;
+      root[1] = waterY + .87 * head;
       const flare = Math.min(1.4, ship.beam / ship.length * 3.3);
-      const outward = (.65 + .49 * closing + 1.12 * impact) * (.65 + .48 * flare) * (inner ? .63 : 1);
-      const upward = (1.16 + .48 * Math.min(closing, 4) + 2.15 * impact + (strike ? .6 : 0)) * (.86 + .18 * flare);
+      const outward = (.72 * closing + 1.4 * impact) * (.65 + .48 * flare) * (inner ? .63 : 1);
+      const upward = (.76 * Math.sqrt(2*9.81*head) + 2.15 * impact + (strike ? .6 : 0)) * (.86 + .18 * flare);
       const span = ship.length * (.088 + .046 * strength);
       // The detached sheet starts in the incident water and retains part
       // of the hull's impulse. Droplets inherit that same departure velocity.
@@ -549,7 +558,7 @@ const Spray = {
       if (this.sheetCount < this.sheets.length / 16) {
         this.sheets.set([root[0],root[1],root[2],side, f[0],f[1],retained,lateral,
           outward,upward,span,widening,
-          0,clamp(.21*upward+.10,.32,1.16),voyageRandom()*TAU,strength], this.sheetCount++ * 16);
+          0,clamp(.21*upward+.10,.26,.48),voyageRandom()*TAU,strength], this.sheetCount++ * 16);
       }
       // Each peeled ligament produces a small family of drops sharing a departure point and momentum.
       const bundles=Math.round(1+2*run+3*impact+(strike?2:0));
@@ -557,11 +566,11 @@ const Spray = {
         const start=voyageRandom(), lift=.61+.55*voyageRandom(), fan=outward*(.68+.73*voyageRandom());
         const count=3+Math.floor(3*voyageRandom());
         for (let i=0;i<count;i++) {
-          const mist=i===0 && (impact>.12 || j===0), along=clamp(start+(voyageRandom()-.5)*.15,0,1);
+          const mist=i===0 && impact>.12, along=clamp(start+(voyageRandom()-.5)*.15,0,1);
           const h=side*(along*widening+.018+.065*voyageRandom()), runout=along*span;
           const pos=[root[0]-f[0]*runout+f[1]*h,root[1]+.02,root[2]-f[1]*runout-f[0]*h];
           const drift=lateral+side*fan*(.87+.26*voyageRandom()), vy=upward*lift*(.77+.42*voyageRandom());
-          const size=mist ? .18+.11*voyageRandom() : (.014+.039*voyageRandom()**2)*(1+.38*impact);
+          const size=mist ? .175+.064*voyageRandom() : (.006+.026*voyageRandom()**2)*(1+.38*impact);
           this.emit(pos,[f[0]*retained+f[1]*drift,vy,f[1]*retained-f[0]*drift],
             .22,.18*vy+(mist ? .27 : .14),mist ? .43 : 1,-size);
         }
@@ -582,7 +591,7 @@ const Spray = {
       const sx = hit.x + f[0]*span*.5, sz = hit.z + f[1]*span*.5;
       if (this.sheetCount < this.sheets.length / 16) {
         this.sheets.set([sx,hit.y+.03,sz,side, f[0],f[1],surge,sway, fan,lift,span,0,
-          0,clamp(2*lift/9.81,.18,1.4),voyageRandom()*TAU,.24+.76*strength],this.sheetCount++*16);
+          0,clamp(2*lift/9.81,.18,.48),voyageRandom()*TAU,.24+.76*strength],this.sheetCount++*16);
       }
       const drops = Math.round(clamp(span * (2 + hit.entry), 4, 96) * bias);
       for (let j = 0; j < drops; j++) {
@@ -607,7 +616,7 @@ const Spray = {
       velocity: [f[0]*surge+f[1]*sway, clamp(Boat.vy,-2,2)*.35, f[1]*surge-f[0]*sway],
       slip: [f[0]*waterSurge+f[1]*waterSway, f[1]*waterSurge-f[0]*waterSway],
       waterY: [Boat.bowWater[1], Boat.bowWater[0]], air: [Boat.tw[0], 0, Boat.tw[1]], hit: [0, hit.strength, hit.side, hit.entry],
-      drops: Math.round(65 + 185 * Math.sqrt(hit.strength))
+      drops: Math.round(115 + 320 * Math.sqrt(hit.strength))
     });
   },
   drawOverBow(ambient, direct) {
@@ -657,6 +666,16 @@ const Spray = {
       this.v[i * 3] += (wind[0] - this.v[i * 3]) * dt * dr; this.v[i * 3 + 2] += (wind[1] - this.v[i * 3 + 2]) * dt * dr;
       if (g < 0.5) this.v[i * 3 + 1] *= 1 - dt * 1.2;
       this.p[i * 4] += this.v[i * 3] * dt; this.p[i * 4 + 1] += this.v[i * 3 + 1] * dt; this.p[i * 4 + 2] += this.v[i * 3 + 2] * dt;
+      // Only the descending coarse spray rejoins the water. A droplet
+      // stops drawing at the same crossing that feeds the surface film.
+      if (this.sz[i]<0 && g>=.5 && this.v[i*3+1]<0) {
+        const x=this.p[i*4], z=this.p[i*4+2];
+        if(this.p[i*4+1]<=Waves.height(x,z,this.landing)){
+          Foam.land(this.landing[0],this.landing[1],-this.sz[i]*2);
+          this.p[i*4+3]=0;
+          continue;
+        }
+      }
       this.p[i * 4 + 3] = Math.max(0, this.p[i * 4 + 3] - dt / this.life[i]);
     }
     while (this.pointSpan && this.p[this.firstPoint * 4 + 3] <= 0) this.pointSpan--;

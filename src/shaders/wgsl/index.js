@@ -8,6 +8,9 @@ import portVert from './port-town.vert.wgsl';
 import portFrag from './port-town.frag.wgsl';
 import threeVert from './three.vert.wgsl';
 import threeFrag from './three.frag.wgsl';
+import woodlandVert from './woodland.vert.wgsl';
+import woodlandShadowFrag from './woodland-shadow.frag.wgsl';
+import pineEdgeVert from './pine-edge.vert.wgsl';
 import three4Vert from './three-4.vert.wgsl';
 import three4Frag from './three-4.frag.wgsl';
 import three5Vert from './three-5.vert.wgsl';
@@ -21,6 +24,7 @@ import oceanResolveFrag from './ocean-resolve.frag.wgsl';
 import skyFrag from './sky.frag.wgsl';
 import skyReflectionFrag from './sky-reflection.frag.wgsl';
 import skyUpsampleFrag from './sky-upsample.frag.wgsl';
+import foamTransportFrag from './foam-transport.frag.wgsl';
 import rippleBakeFrag from './ripple-bake.frag.wgsl';
 import brightFrag from './bright.frag.wgsl';
 import downFrag from './down.frag.wgsl';
@@ -52,6 +56,7 @@ import lightningChannelFrag from './lightning-channel.frag.wgsl';
 import retinalAdaptationFrag from './retinal-adaptation.frag.wgsl';
 import lowSeaMistFrag from './low-sea-mist.frag.wgsl';
 import pineMistSunlightFrag from './pine-mist-sunlight.frag.wgsl';
+import shoreContactFrag from './shore-contact.frag.wgsl';
 import seaMistDepthResolveFrag from './sea-mist-depth-resolve.frag.wgsl';
 import lanternFogFrag from './lantern-fog.frag.wgsl';
 import campFireCompositeFrag from './camp-fire-composite.frag.wgsl';
@@ -108,8 +113,12 @@ export const WGSL = {
   "port-glow": {vert:seaSurfaceFilmVert, frag:portGlowFrag},
   "port-paint": {vert:compVert, frag:portPaintFrag},
   "port-mist": {vert:seaSurfaceFilmVert, frag:portMistFrag},
+  "port-shadow": {vert:portVert, frag:vesselShadowFrag},
   "port-town": {vert:portVert, frag:portFrag},
   "three": {vert:threeVert, frag:threeFrag},
+  "woodland": {vert:woodlandVert, frag:boatFrag},
+  "woodland-shadow": {vert:woodlandVert, frag:woodlandShadowFrag},
+  "pine-edge": {vert:pineEdgeVert, frag:three4Frag},
   "three-4": {vert:three4Vert, frag:three4Frag},
   "three-5": {vert:three5Vert, frag:three5Frag},
   "sea-surface-film": {vert:seaSurfaceFilmVert, frag:seaSurfaceFilmFrag},
@@ -119,6 +128,7 @@ export const WGSL = {
   "sky": {vert:seaSurfaceFilmVert, frag:skyFrag},
   "sky-reflection": {vert:seaSurfaceFilmVert, frag:skyReflectionFrag},
   "sky-upsample": {vert:seaSurfaceFilmVert, frag:skyUpsampleFrag},
+  "foam-transport": {vert:seaSurfaceFilmVert, frag:foamTransportFrag},
   "ripple-bake": {vert:seaSurfaceFilmVert, frag:rippleBakeFrag},
   "bright": {vert:seaSurfaceFilmVert, frag:brightFrag},
   "down": {vert:seaSurfaceFilmVert, frag:downFrag},
@@ -140,6 +150,7 @@ export const WGSL = {
   "retinal-adaptation": {vert:seaSurfaceFilmVert, frag:retinalAdaptationFrag},
   "low-sea-mist": {vert:seaSurfaceFilmVert, frag:lowSeaMistFrag},
   "pine-mist-sunlight": {vert:seaSurfaceFilmVert, frag:pineMistSunlightFrag},
+  "shore-contact": {vert:seaSurfaceFilmVert, frag:shoreContactFrag},
   "sea-mist-depth-resolve": {vert:seaSurfaceFilmVert, frag:seaMistDepthResolveFrag},
   "lantern-fog": {vert:seaSurfaceFilmVert, frag:lanternFogFrag},
   "camp-fire-composite": {vert:seaSurfaceFilmVert, frag:campFireCompositeFrag},

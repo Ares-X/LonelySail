@@ -1,5 +1,6 @@
 import { harbourAt } from '../harbour/port.js';
-import { Provisions, UI } from './aboard.js';
+import { advanceHarbourTrip, harbourTrip } from '../harbour/voyage-trips.js';
+import { FreeSeaEncounters, Provisions, UI } from './aboard.js';
 import { Activity } from './activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { finishDeparturePreview } from '../startup/departure-preview.js';
@@ -44,6 +45,7 @@ import { S, resumeVoyage, setUnderway, underway } from './state.js';
 import { Ledger } from '../storage/ledger.js';
 import { provisionsRecord } from '../storage/provisions-record.js';
 import { Freight } from '../harbour/freight.js';
+import { damageSpecialty, specialtyCargo } from '../harbour/specialty-cargo.js';
 import { PortOffice } from '../harbour/port-office.js';
 import {
   clearGraphicsVoyage, readGraphicsVoyage, returnToVoyage, voyageCheckpoint, voyagePosition
@@ -141,6 +143,7 @@ const VoyageSurvival = {
     const graphicsValid=!this.loaded && resumeVoyage && resumeVoyage.epoch===nav.epoch &&
       resumeVoyage.ship===Ledger.state.fleet.active && !nav.position?.swimmer;
     if (!this.loaded && resumeVoyage && !graphicsValid) clearGraphicsVoyage();
+    if (graphicsValid && !enteringRoute && !nav.casualty) FreeSeaEncounters.restore(resumeVoyage.freeSea);
     this.loadedBefore=this.loaded;
     this.loaded=true; this.epoch=nav.epoch; this.berth=nav.berth;
     if (!nav.position && !graphicsValid) S.wt=nav.weatherTime;
@@ -156,10 +159,13 @@ const VoyageSurvival = {
     } else if ((leaving || nav.position) && !graphicsValid) {
       // A fresh visit opens on the start page. A reload (the player's, a restored backup or
       // graphics recovery) goes straight back to sea.
+      const wasMoored=this.moored;
       this.moored=!this.loadedBefore && !leaving && !underway && !isDepartureQueued() &&
         performance.getEntriesByType('navigation')[0]?.type!=='reload' &&
         !bootRoot.hasAttribute('data-direct-voyage') && !nav.position.swimmer;
-      this.applyPosition(leaving || nav.position,this.moored);
+      // The cover only previews a position. Resume its encounter schedule at departure,
+      // so the schedule and ship use the same accepted checkpoint even across tabs.
+      this.applyPosition(leaving || nav.position,this.moored,{resumeEncounters:!this.moored && (!this.loadedBefore || wasMoored)});
       if (leaving) this.checkpoint(true,false,leaving);
     } else if (changed || (!graphicsValid && resumeVoyage) || (!underway && nav.berth!=='home')) {
       const wasWrecked=this.phase==='wrecked';
@@ -174,7 +180,7 @@ const VoyageSurvival = {
     this.moored=false;
     const position=Ledger.state.navigation.position;
     if (!position || position.ship!==Ledger.state.fleet.active) return false;
-    this.applyPosition(position);
+    this.applyPosition(position,false,{resumeEncounters:true});
     return true;
   },
   // The one way to put a voyage somewhere else, or on another hull: record it in the
@@ -190,10 +196,11 @@ const VoyageSurvival = {
       draft.navigation.position=position;
     },()=>fishingRelocations.add(position));
   },
-  applyPosition(position,moored=false) {
+  applyPosition(position,moored=false,{resumeEncounters=false}={}) {
     const ship=FLEET.find(hull=>hull.id===Ledger.state.fleet.active);
     if (!ship || ship.id!==position.ship) return;
     returnToVoyage(position,moored);
+    if (resumeEncounters) FreeSeaEncounters.restore(position.freeSea);
     this.resumedLog=position.logbook;
     S.dist=position.distance ?? S.dist;
     S.wt=position.weatherTime;
@@ -220,16 +227,20 @@ const VoyageSurvival = {
   position() {
     return {...voyagePosition(),distance:S.dist,logbook:VoyageLog.id && {id:VoyageLog.id,started:VoyageLog.started},
       savedAt:Date.now(),weatherTime:S.wt, waveTime:S.simT, flood:this.flood,
-      swimmer:this.swimmer && {...this.swimmer,x:this.swimmer.x-Boat.x,z:this.swimmer.z-Boat.z}};
+      swimmer:this.swimmer && {...this.swimmer,x:this.swimmer.x-Boat.x,z:this.swimmer.z-Boat.z},...FreeSeaEncounters.checkpoint()};
   },
   recordBerth(draft,berth) {
     Object.assign(draft.navigation,{berth,position:this.position(),weatherTime:S.wt});
   },
   checkpoint(force=false,rescued=false,departing=null) {
-    if (isVoyagePreview() || !this.loaded || !Ledger.loaded || Ledger.restarting || this.phase==='wrecked' || this.pending || !underway ||
-        (!force && S.simT<this.nextSave)) return;
+    if (isVoyagePreview() || !this.loaded || !Ledger.loaded || Ledger.restarting || this.phase==='wrecked' || this.pending || !underway) return;
+    const trip=harbourTrip(Ledger.state), tracking=this.phase==='aboard' && !departing;
+    const arrived=tracking && this.settledHarbour();
+    const tripChanged=tracking && !this.tripSaving && advanceHarbourTrip(trip,Weather.absX(),Weather.absZ(),arrived)!==trip;
+    if (!force && !tripChanged && S.simT<this.nextSave) return;
+    if (tripChanged) this.tripSaving=true;
     this.nextSave=S.simT+Math.max(6,PassagePilot.effectiveRate*.7);
-    const epoch=this.epoch, position=departing || this.position(), berth=this.berth, rescueId=this.rescueId;
+    const epoch=this.epoch, position=departing || this.position(), berth=arrived || this.berth, rescueId=this.rescueId;
     const live=Freight.current(), cargo=live && {id:live.id,x:live.x,z:live.z,elapsed:live.elapsed,condition:live.condition};
     return Ledger.change(draft=>{
       const nav=draft.navigation;
@@ -238,10 +249,13 @@ const VoyageSurvival = {
           (nav.position?.swimmer && nav.position.swimmer.id!==rescueId)) return;
       // A tab still counting down the same fall cannot wreck the recovered ship.
       if (rescued && nav.position?.swimmer) nav.epoch++;
+      const savedTrip=harbourTrip(draft);
+      if (tripChanged && savedTrip.count===trip.count && savedTrip.away===trip.away && savedTrip.origin===trip.origin)
+        nav.tradeTrip=advanceHarbourTrip(savedTrip,position.x,position.z,arrived);
       Object.assign(nav,{position,berth,weatherTime:position.weatherTime});
       const onboard=draft.freight.cargo;
       if (cargo && onboard?.id===cargo.id && onboard.owner===Freight.owner) Object.assign(onboard,cargo);
-    }).catch(error=>toast(error.message));
+    }).catch(error=>toast(error.message)).finally(()=>{if (tripChanged) this.tripSaving=false;});
   },
   observe(crest,dt) {
     if (!underway || !this.loaded || this.phase==='wrecked' || CampShore.active || HomeBay.held) return;
@@ -325,8 +339,15 @@ const VoyageSurvival = {
     const epoch=this.epoch, ship=this.ship, cargo=Freight.current();
     const cargoLost=severity>=1.65 && !!cargo;
     if (cargoLost) Freight.lostCargoId=cargo.id;
-    else if (cargo && cargo.kind!=='mail') cargo.condition=Math.max(0,cargo.condition-loss*.011);
-    const condition=cargo?.condition;
+    else if (cargo && cargo.kind!=='mail') {
+      const next=Math.max(0,cargo.condition-loss*.011);
+      if (specialtyCargo[cargo.kind]) damageSpecialty(cargo,next,'遭遇破浪，货物受损');
+      else {
+        if (next<cargo.condition) cargo.damageCause='破浪冲过甲板，货物受损';
+        cargo.condition=next;
+      }
+    }
+    const condition=cargo?.condition, damageCause=cargo?.damageCause;
     Ledger.change(draft=>{
       if (draft.navigation.epoch!==epoch || draft.navigation.casualty || draft.fleet.active!==ship ||
           draft.navigation.crests.includes(crestId)) return;
@@ -334,9 +355,14 @@ const VoyageSurvival = {
       if (draft.navigation.crests.length>32) draft.navigation.crests.shift();
       const fit=Shipyard.fit(ship,draft.shipyard);
       draft.shipyard[ship]={...fit,leakSealed:false,condition:Math.max(0,fit.condition-loss)};
-      if (cargo && draft.freight.cargo?.id===cargo.id) {
+      const saved=draft.freight.cargo;
+      if (cargo && saved?.id===cargo.id) {
         if (cargoLost) draft.freight.cargo=null;
-        else draft.freight.cargo.condition=Math.min(draft.freight.cargo.condition,condition);
+        else if (damageCause && saved.owner===Freight.owner && specialtyCargo[saved.kind]) damageSpecialty(saved,condition,damageCause);
+        else {
+          saved.condition=Math.min(saved.condition,condition);
+          if (damageCause) saved.damageCause=damageCause;
+        }
       }
     }).then(()=>{if (cargoLost && !this.pending) toast('破浪冲过甲板 · 货物已经落海');})
       .catch(error=>{if (Freight.lostCargoId===cargo?.id) Freight.lostCargoId=null; toast(error.message);});
@@ -507,6 +533,7 @@ const VoyageSurvival = {
       draft.mailRelay.active=null;
       draft.fogVoyage.active=null;
       Object.assign(nav,{epoch:nav.epoch+1,cargoLoss:nav.cargoLoss+1,berth:casualty.berth,weatherTime:casualty.weatherTime,position:null,casualty:outcome,crests:[]});
+      if (nav.tradeTrip) nav.tradeTrip={count:nav.tradeTrip.count,origin:casualty.berth,away:false};
     }).then(()=>{
       if (this.wreckReceipt()?.id===casualty.id) removeLocal(this.wreckKey);
       this.pending=Ledger.state.navigation.casualty;
@@ -620,11 +647,12 @@ const VoyageSurvival = {
     } catch (error) { byId('wreck-loss').textContent=error.message+' · 可以重试回港'; }
     finally {button.disabled=false;}
   },
+  settledHarbour() {
+    if (this.phase==='aboard' && underway && this.danger<=0 && Math.hypot(Boat.u,Boat.v)<1.1)
+      return harbourAt()?.id;
+  },
   refresh() {
-    if (this.phase==='aboard' && underway && this.danger<=0) {
-      const port=harbourAt();
-      if (port && Math.hypot(Boat.u,Boat.v)<1.1) this.berth=port.id;
-    }
+    this.berth=this.settledHarbour() || this.berth;
     // The urgent band carries whatever can sink the ship: an incoming crest and a
     // flooding hold. It stays up in view mode and while fishing, and clears itself.
     const a=this.lookout, notice=byId('voyage-danger'), aboard=underway && this.phase==='aboard';

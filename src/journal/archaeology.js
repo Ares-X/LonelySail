@@ -101,7 +101,20 @@ const Archaeology = {
   },
   hud() {
     if(!this.watch) return;
-    const stage=this.progress(), next=Ledger.loaded?this.condition(stage):null;
+    const stage=this.progress();
+    let next=Ledger.loaded?this.condition(stage):null;
+    // One distant glimpse per pass. Keep the retrieval prompt while in reach.
+    if (!stage && underway) {
+      const range=this.range(this.bottle());
+      if (range>122) this.bottleUntil=null;
+      else if (next) {
+        if (range<=this.sites[0].radius) this.bottleUntil=S.simT;
+        else {
+          this.bottleUntil ??= S.simT+8;
+          if (S.simT>=this.bottleUntil && range>this.sites[0].radius+5) next=null;
+        }
+      }
+    }
     this.watch.hidden=!next;
     if(!next)return;
     setReadout(this.label,this.chapters[stage].title);

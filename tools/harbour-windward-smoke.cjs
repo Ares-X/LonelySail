@@ -117,7 +117,26 @@ const {waitForVoyageFrame} = require('./game-ready.cjs');
       return {berth:sailQA.harbourAt()?.id,handedBack,grounded,seconds:Math.round(seconds)};
     });
     assert.ok(home.berth==='home' && !home.grounded && /起航港/.test(home.handedBack),JSON.stringify(home));
+    // From the cape in a southerly, a previously plotted turning gate can lie
+    // astern even though we can now sail straight into the home berth (#742).
+    const inbound=await crossing.evaluate(()=>{
+      const {Boat,Chart,Waves,HARBOURS,VoyageSurvival,radiansPerDegree:r}=sailQA;
+      const port=HARBOURS.find(p=>p.id==='home');
+      VoyageSurvival.placeAtPort('cape'); Chart.select(null); Chart.select(port);
+      function fix(m,bearing) {
+        Boat.x=port.x-Waves.originX+m*Math.sin(bearing*r);
+        Boat.z=port.z-Waves.originZ-m*Math.cos(bearing*r);
+        Boat.tw=[6*Math.sin(182*r),-6*Math.cos(182*r)];
+        const p=Chart.pilotage();
+        return [p.mode,p.points.length,Math.round(p.aim),Math.round(p.nav.range)];
+      }
+      const upwind=fix(174,182), near=fix(174,239), final=fix(52,234);
+      return {upwind,near,final,fromSea:Chart.approachFromSea};
+    });
+    assert.ok(inbound.fromSea && inbound.upwind[1]>1,JSON.stringify(inbound));
+    assert.deepEqual(inbound.near,['direct',1,239,174]);
+    assert.ok(inbound.final[1]===1 && inbound.final[3]<=52 && inbound.final[2]>=234 && inbound.final[2]<250,JSON.stringify(inbound));
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify(home));
+    console.log(JSON.stringify({home,inbound}));
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

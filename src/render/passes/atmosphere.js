@@ -1,3 +1,4 @@
+import { DeckWash } from '../../vessels/deck-wash.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
 import { add3, dot3, lerp, mix3, scale3, smooth } from '../../core/math.js';
@@ -146,13 +147,29 @@ function drawSpindrift(W, timer, shore) {
 
 // The mist's weather inputs, or null when this frame draws none. frame.js ends the scene pass before the mist when it
 // is not null, because the mist reads the resolved scene depth.
-function seaMistWeather(W) {
+function seaMistWeather(W,forest=0) {
   const fogBank=smooth(.12,.76,W.fogA), rainAir=smooth(.12,.94,W.rain);
   const moisture=Math.max(fogBank,rainAir);
   const humid=smooth(.02,.46,moisture);
   const reefSpray=Sky.mythBank*(1-Sky.mythReef)*smooth(.45,1.35,Waves.Hs);
   const spray=smooth(lerp(10.5,5.3,humid),lerp(20,16,humid),W.wind)*smooth(.6,2.8,Waves.Hs);
-  return spray*.6+moisture+reefSpray < .045 ? null : {fogBank,rainAir,reefSpray,spray};
+  const marine=spray*.6+moisture+reefSpray>=.045;
+  const camp=CampLife.sample();
+  let dawn=0, pools=0, glow=0;
+  if(camp || forest){
+    const still=1-smooth(5,12,W.wind);
+    dawn=smooth(.006,.066,Sky.sunDir[1])*(1-smooth(.18,.48,Sky.sunDir[1]))*
+      (1-smooth(8,12,Weather.hour))*(1-rainAir)*still;
+    if(camp){
+      pools=camp.weather.wetOpen*(1-smooth(.02,.38,W.rain))*still;
+      glow=Sky.night*camp.light.intensity*(.25+.75*Math.max(rainAir,fogBank,pools));
+    }else{
+      dawn*=forest*.58;
+      pools=forest*fogBank*(1-rainAir)*still*.36;
+    }
+  }
+  if(!marine && Math.max(dawn,pools,glow)<.002)return null;
+  return {fogBank,rainAir,reefSpray,spray,marine,camp,dawn,pools,glow};
 }
 
 // Call after the scene pass has ended and resolved. Draws the pine island's sunlight (when the sun moved), the
@@ -162,7 +179,7 @@ function seaMistWeather(W) {
 const lampFog = W => S.lanternOn*W.mist*smooth(.001,.002,W.mist);
 
 // lanternVP: the lantern's view of the vessel (drawLanternShadow), when lampFog is above zero.
-function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, lanternPos, lanternVP, timer) {
+function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray,marine,camp,dawn,pools,glow}, lanternPos, lanternVP, worksLightVP, worksReady, timer) {
   timer?.begin('seaMist');
   const droplets=lampFog(W), lantern=[...lanternPos,droplets];
   // A turn only moves the eye. Update the island's projected skyline when
@@ -180,6 +197,12 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray}, lanternPos, lanternVP
   const pineX=Globe.dx(pineIsland.x-Waves.originX), pineZ=pineIsland.z-Waves.originZ;
   setU(P,'uPineMist',[pineX,pineZ,Sky.pineDawn]);
   bindTexture(P,'uPineShadow',pineShadowTex);
+  bindTexture(P,'uPineHeights',pineIsland.mistHeights);
+  bindTexture(P,'uBoatShadow',shadowTex);
+  setU(P,'uWorksLightVP',worksLightVP);
+  setU(P,'uForest',[dawn*worksReady,pools,marine?1:0,camp?1:0]);
+  const fire=camp?.firePoint, flame=camp?.light;
+  setU(P,'uHearth',glow>0 ? [fire[0]+flame.localX,fire[1]+flame.localY,fire[2]+flame.localZ,glow] : [0,0,0,0]);
   const clip=[Cam.proj[10],Cam.proj[14]];
   setU(P,'uProjZ',clip);setU(P,'uInvRotationVP',Cam.invVProt);setU(P,'uEye',Cam.pos);setU(P,'uForward',Cam.dir);
   setU(P,'uWorldOrigin',[Waves.originX%147456,Waves.originZ%147456]); setU(P,'uTravel',S.windTravel);
@@ -252,11 +275,14 @@ function drawRainAndSpray(W, omit, lanternPos, shore) {
   const diffuse=add3(scale3(Sky.ambTop,1.1*(1-bio)),scale3(BIO,bio*2.5));
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
   // The bow spray is a few metres from the lantern and takes its warm light.
-  const sprayLight=add3(add3(sprayAmbient,scale3(sprayDirect,.5)),scale3([1,.6,.26],.35*S.lanternOn));
-  if (Spray.sheetCount) {
+  const sprayLight=add3(add3(sprayAmbient,scale3(sprayDirect,.5)),scale3([1,.6,.26],.045*S.lanternOn));
+  const sheets=DeckWash.sheets(Boat,Spray.sheets,Spray.sheetCount);
+  if (sheets) {
     const P = PR.bowSheets; setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
+    const m=Boat.model;
+    setU(P,'uDeckUp',[m[4],m[5],m[6],S.t]);
     setU(P,'uWater',mix3(scale3(Sky.ambTop,.40),W.water,.35));
-    draw(P,bowSheetMesh,State.blended,0,20 * 7 * 6,Spray.sheetCount,{data:Spray.sheets,length:Spray.sheetCount * 16});
+    draw(P,bowSheetMesh,State.blended,0,20 * 7 * 6,sheets,{data:Spray.sheets,length:sheets * 16});
   }
   Fish.drawRings(sprayLight);
   Spray.drawOverBow(sprayAmbient,sprayDirect);

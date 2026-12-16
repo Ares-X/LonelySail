@@ -13,10 +13,10 @@ const {installReadback} = require('./qa-readback.cjs');
 // determines opacity and culling. Every patch must find its text, or the shader has changed and this must follow.
 function drivenEmitterClock(source){
   const patches=[
-    ['    uAspect: f32,\n}','    uAspect: f32,\n    testCadence: f32,\n    testAge: f32,\n}'],
-    [/cadence = \(1\.62f \+ \(1\.25f \* _e\d+\)\);/,'cadence = unnamed.testCadence;'],
-    [/clock = \(\(_e\d+ \/ _e\d+\) \+ (_e\d+)\);/,'clock = $1;'],
-    [/age_3 = \(fract\((_e\d+)\) \* (_e\d+)\);/,'age_3 = min($2, unnamed.testAge);']
+    ['struct gl_DefaultUniformBlock {','struct gl_DefaultUniformBlock {\n    testCadence: f32,\n    testAge: f32,'],
+    [/let cadence = [^;]+;/,'let cadence = unnamed.testCadence;'],
+    [/let clock = [^;]+;/,'let clock = burstPhase;'],
+    [/let burstAge = [^;]+;/,'let burstAge = min(cadence, unnamed.testAge);']
   ];
   for(const [from,to] of patches){
     const patched=source.replace(from,to);
