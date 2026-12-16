@@ -164,7 +164,7 @@ function buildScenery() {
   return {islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh};
 }
 
-function initializeSceneResources() {
+function initializeSceneResources(installVoyageScenery) {
   if (sceneResourcesReady) return;
   if (voyage || recoveredVoyage) {
     Boat.ship=FLEET.find(ship=>ship.id===(recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
@@ -173,6 +173,7 @@ function initializeSceneResources() {
   // The port mesh and the hull collision fenders share the same authored layout.
   for (const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
   ({islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh}=buildScenery());
+  installVoyageScenery?.();
   Waves.init(20261204);
   HarbourScene.initializePorts();
   sceneResourcesReady=true;
