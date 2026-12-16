@@ -5,7 +5,7 @@
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
 const http = require('node:http');
-const {chromium} = require(process.env.PLAYWRIGHT_PATH || 'playwright-core');
+const {launchBrowser} = require('./browser.cjs');
 const {addLocalCache} = require('./local-cache.cjs');
 
 const pause = ms => new Promise(resolve=>setTimeout(resolve,ms));
@@ -124,7 +124,7 @@ async function main() {
   const url = 'http://127.0.0.1:'+server.address().port+'/';
   let browser;
   try {
-    browser = await chromium.launch({headless:true,channel:process.env.CHROME_CHANNEL || 'chrome',args:['--no-sandbox']});
+    browser = await launchBrowser({args:['--no-sandbox']});
     const context = await browser.newContext();
     const initialPage = await context.newPage();
     await initialPage.goto(url);
