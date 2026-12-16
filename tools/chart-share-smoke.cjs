@@ -38,7 +38,8 @@ const {launchBrowser} = require('./browser.cjs');
     await visit(query);
     assert.deepEqual(await page.evaluate(()=>[sailQA.Chart.target.id,sailQA.underway,sailQA.Weather.absX(),sailQA.Weather.absZ()]),
       ['cloud-mirror',false,-275712,54016]);
-    await visit(query+'&scene=13');
+    // Keep the night passage's pagehide checkpoint out of the home-port share test.
+    await visit(query+'&scene=13&practice');
     assert.deepEqual(await page.evaluate(()=>[sailQA.Chart.target.id,sailQA.voyage.id,sailQA.underway]),['cloud-mirror','13',true]);
     await visit('?mark=missing-mark&test');
     assert.equal(await page.evaluate(()=>sailQA.Chart.target),null);
