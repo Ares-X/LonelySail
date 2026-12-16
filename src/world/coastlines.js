@@ -1,7 +1,7 @@
 import { seaClimateAt } from './climate.js';
 import { polarSeamWater, polarShelfBed } from './polar-passages.js';
 import { ground, lighthouseFoot, nearestLane, shores } from './port-shores.js';
-import { homeIslandSurvey, openWaterClearings, placePoint } from './layout.js';
+import { homeIslandSurvey, openWaterClearings, placePoint, worldDatum } from './layout.js';
 import { Boat } from '../vessels/boat-state.js';
 import {
   DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
@@ -774,10 +774,16 @@ const SleeperPassage={
   }
 };
 // Unmarked outcrops on the seaward side of the inner approach, drawn and surveyed as land.
-const outerSkerries = [[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,577],[654,558,47,3.7,622]].map(([x,z,r,h,seed])=>{
-  const I=chartedIsland('outer-skerry-'+seed,'','',sleeperBank.x-DEPARTURE.x+x,sleeperBank.z-DEPARTURE.z+z,1,r,h,seed);
-  return {...I,silt:true, outerSkerry:true};
+const skerry=(id,x,z,r,h,seed)=>({
+  ...chartedIsland(id,'','',x-worldDatum.x,z-worldDatum.z,1,r,h,seed),silt:true,outerSkerry:true
 });
+const southLightSkerry=placePoint('south-light-skerry');
+const outerSkerries = [
+  ...[[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,577],[654,558,47,3.7,622]]
+    .map(([x,z,r,h,seed])=>skerry('outer-skerry-'+seed,sleeperBank.x+x,sleeperBank.z+z,r,h,seed)),
+  // The old light sits here, not on the skerries that follow R'lyeh.
+  skerry('south-light-skerry',southLightSkerry.x,southLightSkerry.z,41,4.2,102)
+];
 // Sample a section once per bearing. Use the tangent to the same ring for
 // cross-slope lighting, including the lateral setback along a broken wall.
 function* iceShelfSamples(I,seg,pos,front){
