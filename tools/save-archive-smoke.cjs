@@ -185,7 +185,7 @@ async function repairDamagedAccount(browser,{previous=false}={}) {
     await page.locator('#help-open').click();
     await page.locator('#help-tabs [data-manual="save"]').click();
     await page.locator('#save-previous').click();
-    assert.match(await page.locator('#decision-title').textContent(),/找回旧存档/);
+    await page.locator('#decision-title',{hasText:'找回旧存档'}).waitFor();
   } else {
     await assert.rejects(page.evaluate(b=>sailQA.SaveArchive.apply({version:2,format:b.format,account:{coins:45}},false),backup),/旧存档|older saves|古いセーブ/);
     await page.locator('#save-import-file').setInputFiles({name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
