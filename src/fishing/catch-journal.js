@@ -1053,8 +1053,10 @@ const FishingHUD = {
       }
       if (previous === 'off') action.focus({preventScroll:true});
     }
+    const rail=phase==='fight' && Fishing.rail;
+    const cue=rail ? Fishing.landingCue : null;
     this.timer -= dt;
-    if (!changed && dt > 0 && this.timer > 0) {
+    if (!changed && cue===this.landingCue && dt > 0 && this.timer > 0) {
       if ((slipChanged || dragChanged) && !Number.isFinite(Fishing.rail?.netAge)) {
         if (slipChanged) this.syncReelStatus(false);
         if (FishingStation.heavyFight) {
@@ -1087,13 +1089,14 @@ const FishingHUD = {
       const heel = Math.round(Boat.roll*180/Math.PI);
       byId('fish-heel').textContent = (heel > 0 ? '右倾 ' : heel < 0 ? '左倾 ' : '横倾 ') + Math.abs(heel) + '°';
     }
-    const rail=phase==='fight' && Fishing.rail, land=byId('fish-land');
+    this.landingCue=cue;
+    const land=byId('fish-land');
     const netBusy=Number.isFinite(rail?.netAge), handling=rail && Fishing.alongside(catchFish);
     land.hidden=!rail;
     if (rail) {
       land.querySelector('span').textContent=handling?'稳鱼':'抄网';
       land.title=handling?'在水中扶稳鱼身（N）':'把网口送到鱼头前（N）';
-      land.dataset.open=String(Fishing.canLand);
+      land.dataset.open=String(cue);
       land.disabled=netBusy || rail.stage==='scoop';
     }
     const stageTitle=phase==='sound'?'测铅探底':rail?'近舷搏鱼':title;
