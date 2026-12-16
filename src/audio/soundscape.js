@@ -290,7 +290,7 @@ const Snd = {
     }).catch(() => false);
     this.actionFoleyReady = this.actionBank.then(foley => {
       this.deckWaterPan = this.fxPan(0, 0, this.weatherBed);
-      this.deckWater = bed(foley.deckWater, 'lowpass', 3200, .72, this.deckWaterPan, 1, 0);
+      this.deckWater = texture(foley.deckWater, 'lowpass', 3200, .72, this.deckWaterPan);
       Object.assign(this.foley, foley);
       return true;
     }).catch(() => false);
@@ -530,12 +530,9 @@ const Snd = {
   mixDeckWater(ashore) {
     const bed = this.deckWater;
     if (!bed) return;
-    if (ashore || Activity.temple || Boat.ship.id !== 'junk' || !DeckWash.rails) {
-      this.P(bed.gain, 0, .16);
-      return;
-    }
+    const aboard = !ashore && !Activity.temple && DeckWash.ship === Boat.ship;
     let water = 0, inflow = 0, weighted = 0, x = 0, y = 0, z = 0;
-    for (let i = 0; i < DeckWash.water.length; i++) {
+    for (let i = 0; aboard && i < DeckWash.water.length; i++) {
       const weight = DeckWash.water[i] + 6*DeckWash.influx[i];
       const [railX, railY, railZ] = DeckWash.rails[i];
       water += DeckWash.water[i];
@@ -544,7 +541,7 @@ const Snd = {
       x += weight*railX; y += weight*railY; z += weight*railZ;
     }
     if (weighted < .004) {
-      this.P(bed.gain, 0, .16);
+      this.groundTexture(bed, 0);
       return;
     }
     // Use the water that is actually moving over the deck. The wood can
@@ -555,9 +552,8 @@ const Snd = {
     const entry = smooth(.001, .050, inflow);
     const tilt = clamp(3*Math.abs(Boat.roll) + 2*Math.abs(Boat.pitch), 0, 1);
     const reach = 1 / (1 + (distance/8)**2);
-    this.P(bed.gain, reach*(.55*flow*(.51+.49*tilt) + .32*entry), entry > .1 ? .06 : .18);
-    this.P(bed.filter.frequency, 1300 + 1900*reach + 550*entry, .20);
-    this.P(bed.rate, .80 + .17*tilt + .19*entry, .23);
+    this.groundTexture(bed, reach*(.55*flow*(.51+.49*tilt) + .32*entry),
+      780 + 1040*reach + 880*entry, .62 + .12*tilt + .26*entry);
     this.P(this.deckWaterPan.pan, pan, .10);
   },
   mixPeerWake(ashore) {
