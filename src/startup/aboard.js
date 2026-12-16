@@ -41,6 +41,8 @@ import { DeckWalk } from '../voyage/deck-walk.js';
 import { HomeBay } from '../voyage/home-bay.js';
 import { FreeSeaEncounters } from '../voyage/free-sea-encounters.js';
 import { clearGraphicsVoyage, readGraphicsVoyage } from '../voyage/position.js';
+import { crossPolarFrame } from '../voyage/polar-crossing.js';
+import { advanceWorldCircuit } from '../voyage/world-circuit.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { StoryPlaces } from '../story/places.js';
@@ -53,7 +55,7 @@ export function boardVoyage() {
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceDepartureLight, campScene, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    advanceDepartureLight, advanceWorldCircuit, campScene, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
   });

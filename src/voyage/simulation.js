@@ -1,6 +1,8 @@
 import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
-import { clamp, lerp, smooth, M4 } from '../core/math.js';
+import { angWrap, clamp, lerp, smooth, M4 } from '../core/math.js';
+import { crossingPole } from '../world/polar-passages.js';
+import { Globe, harbourNear } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
 import { NightMeteors } from '../world/night-meteors.js';
@@ -20,7 +22,7 @@ import { Cam } from './camera.js';
 import { S, underway } from './state.js';
 import { advanceSeaState } from './sea-state.js';
 import { ElderGaze } from '../render/passes/apparitions.js';
-import { Anchorage, HelmAssist, UI, Snd, TempleView, Fishing, Freight, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces } from './aboard.js';
+import { Anchorage, HelmAssist, UI, Snd, TempleView, Fishing, FishingStation, Freight, crossPolarFrame, advanceWorldCircuit, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces } from './aboard.js';
 
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
   if (modalPaused(PassagePilot.target) || (CampShore.active && Anchorage.advanceNight(viewDt))) return;
@@ -91,7 +93,7 @@ function updateVoyageLantern(W) {
   S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
 }
 function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
-  const wind=advanceVoyageSea(dt), W=Weather.cur;
+  let wind=advanceVoyageSea(dt); const W=Weather.cur;
   input.steer = keyHelm.sample(helmDt);
   input.sail = keyHalyard.sample(helmDt);
   // Only sails drive the hull. The harbour departure turn alone asks for steerage (PassagePilot.steer).
@@ -104,14 +106,35 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
   HelmAssist.apply(helmDt);
   PassagePilot.steer(dt);
   if (input.sheet) Boat.autoTrim = false;
+  const x0=Weather.absX(),z0=Weather.absZ();
   const {slam,landing}=advanceVoyageHull(dt,helmDt,W,input);
+  const live=underway && Activity.survival==='aboard', dx=Globe.dx(Weather.absX()-x0);
+  const pole=live ? crossingPole(x0,z0,Weather.absX(),Weather.absZ()) : null;
+  if(pole!==null){
+    if(PassagePilot.steadyCourse)PassagePilot.steadyCourse.heading=angWrap(PassagePilot.steadyCourse.heading+Math.PI);
+    wind=crossPolarFrame({boat:Boat,waves:Waves,weather:Weather,state:S,camera:Cam,
+      fishing:Fishing,fishingStation:FishingStation,spray:Spray,trail:Trail,wind,landing},pole);
+    Islands.timer=0;
+  }
   const settling = !landing && S.simT - S.lastLandingAt <= .30;
+  if(live){
+    const home=harbourNear(Weather.absX(),Weather.absZ())?.id==='home';
+    const {trip,notes}=advanceWorldCircuit(S.worldCircuit,home,dx,pole);
+    S.worldCircuit=trip;
+    for(const note of notes){
+      VoyageLog.begin();
+      VoyageLog.add('world-circuit:'+note,note==='poles'?'环球老帆 · 越过两极回到起航港':'环球老帆 · 绕过经线回到起航港');
+    }
+    if(notes.length) VoyageLog.flush(true);
+  } else if(!underway && harbourNear(Weather.absX(),Weather.absZ())?.id==='home') {
+    S.worldCircuit=advanceWorldCircuit(null,true,0,null).trip;
+  }
   if (Activity.survival==='aboard') {
     Freight.update(dt,settling ? 0 : S.slam,!!landing);
     HarbourContracts.update(dt);
     StoryPlaces.update(Weather.absX(),Weather.absZ());
   }
-  VoyageSurvival.checkpoint();
+  VoyageSurvival.checkpoint(pole!==null);
   rebaseVoyage(landing);
   const approaching = SailTrial.currentGate;
   SailTrial.update(dt);

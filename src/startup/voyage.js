@@ -187,6 +187,7 @@ function startVoyage() {
   if (resumeVoyage) {
     Waves.originX=resumeVoyage.x; Waves.originZ=resumeVoyage.z;
     S.dist=resumeVoyage.distance; S.wt=resumeVoyage.airTime;
+    S.worldCircuit=resumeVoyage.circuit ?? null;
     manualPace.fast=resumeVoyage.fast===true; manualPace.sync();
   }
   if (companionDeparture) {

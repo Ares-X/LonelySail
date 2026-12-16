@@ -1,3 +1,4 @@
+import { splitPolarCargo } from '../world/polar-passages.js';
 import { harbourAt } from '../harbour/port.js';
 import { advanceHarbourTrip, harbourTrip } from '../harbour/voyage-trips.js';
 import { FreeSeaEncounters, Provisions, UI } from './aboard.js';
@@ -130,7 +131,7 @@ const VoyageSurvival = {
         !Number.isSafeInteger(saved.savedAt) || nav.casualty || nav.position?.swimmer ||
         saved.savedAt<=(nav.position?.savedAt ?? 0) || !saved.boat) return null;
     const boat=readGraphicsVoyage(saved.boat);
-    if (boat?.epoch===nav.epoch && boat.ship===Ledger.state.fleet.active) {
+    if (boat?.epoch===nav.epoch && boat.ship===Ledger.state.fleet.active && !splitPolarCargo(boat,Ledger.state.freight.cargo)) {
       return {...boat,savedAt:saved.savedAt,weatherTime:boat.airTime,swimmer:null};
     }
     return null;
@@ -188,7 +189,7 @@ const VoyageSurvival = {
   async relocate({ship=Boat.ship.id,x=Weather.absX(),z=Weather.absZ(),heading=Boat.heading}) {
     if (!this.canAct) throw Error('请先回到船上。');
     this.clearDeck(true,{keepFishing:true});
-    const position={...this.position(),ship,x,z,heading,v:0,swimmer:null};
+    const position={...this.position(),ship,x,z,heading,v:0,swimmer:null,circuit:null};
     await Ledger.change(draft=>{
       draft.fleet.owned[ship]=true; draft.fleet.active=ship;
       delete draft.fleet.salvage[ship];

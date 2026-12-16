@@ -11,6 +11,8 @@ export const S = {
   slam: 0,
   pendingHullSound: null,
   lastLandingAt: -Infinity,
+  polarCompass: 0,
+  worldCircuit: null,
   dist: 0
 };
 
