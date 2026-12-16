@@ -476,6 +476,7 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
 const woodlandAnchorage=markedWaters.find(m=>m.voyageId==='pine-camp');
 function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
 const Chart = {
+  woodlandAnchorage,
   places: [],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
@@ -833,7 +834,8 @@ const Chart = {
     // Quantize the polar so gusts do not invalidate every safe layline sample.
     // On a passage from open water, a light fore-and-aft rig can point higher
     // as it closes the harbour. The plotted laylines and steering share that change.
-    const inshore=this.approachFromSea && nav.range<harbourApproachRange && !Boat.ship.squareRig && Ledger.loaded &&
+    const landing=I===woodlandAnchorage && nav.range<450;
+    const inshore=(landing || this.approachFromSea && nav.range<harbourApproachRange) && !Boat.ship.squareRig && Ledger.loaded &&
       Freight.cargoKg<=Boat.massKg*.01 && !HarbourContracts.towing;
     // The helm holds the track the laylines are drawn on. A wider hold made a
     // square rig sail below its own plan, losing over half its ground to windward.
@@ -841,10 +843,10 @@ const Chart = {
     p.helmReach=angle;
     // Inside the turning gate we can often lay the berth but not its centre.
     // Use the helm's real pointing angle and leave room for drift inside the arrival circle.
-    if (closing && nav.range<fairwayOffing()) {
+    if (windFrom!==null && (landing || closing && nav.range<fairwayOffing())) {
       const offset=angWrap(nav.bearing*radiansPerDegree-wind);
       const deficit=Math.max(0,angle-Math.abs(offset));
-      if (deficit<Math.PI/2 && nav.range*Math.sin(deficit)+helmRoom(0)<I.radius) {
+      if (deficit<Math.PI/2 && nav.range*Math.sin(deficit)+(landing ? Boat.ship.length*.5 : helmRoom(0))<I.radius) {
         const aim=nav.bearing*radiansPerDegree+Math.sign(offset)*deficit;
         const run=nav.range*Math.cos(deficit);
         const berth=chartLeg(x,z,x-run*Math.sin(aim),z+run*Math.cos(aim));
