@@ -44,6 +44,7 @@ import { S, resumeVoyage, setUnderway, underway } from './state.js';
 import { Ledger } from '../storage/ledger.js';
 import { provisionsRecord } from '../storage/provisions-record.js';
 import { Freight } from '../harbour/freight.js';
+import { damageSpecialty, specialtyCargo } from '../harbour/specialty-cargo.js';
 import { PortOffice } from '../harbour/port-office.js';
 import {
   clearGraphicsVoyage, readGraphicsVoyage, returnToVoyage, voyageCheckpoint, voyagePosition
@@ -325,8 +326,12 @@ const VoyageSurvival = {
     const epoch=this.epoch, ship=this.ship, cargo=Freight.current();
     const cargoLost=severity>=1.65 && !!cargo;
     if (cargoLost) Freight.lostCargoId=cargo.id;
-    else if (cargo && cargo.kind!=='mail') cargo.condition=Math.max(0,cargo.condition-loss*.011);
-    const condition=cargo?.condition;
+    else if (cargo && cargo.kind!=='mail') {
+      const next=Math.max(0,cargo.condition-loss*.011);
+      if (specialtyCargo[cargo.kind]) damageSpecialty(cargo,next,'遭遇破浪，货物受损');
+      else cargo.condition=next;
+    }
+    const condition=cargo?.condition, damageCause=cargo?.damageCause;
     Ledger.change(draft=>{
       if (draft.navigation.epoch!==epoch || draft.navigation.casualty || draft.fleet.active!==ship ||
           draft.navigation.crests.includes(crestId)) return;
@@ -334,9 +339,11 @@ const VoyageSurvival = {
       if (draft.navigation.crests.length>32) draft.navigation.crests.shift();
       const fit=Shipyard.fit(ship,draft.shipyard);
       draft.shipyard[ship]={...fit,leakSealed:false,condition:Math.max(0,fit.condition-loss)};
-      if (cargo && draft.freight.cargo?.id===cargo.id) {
+      const saved=draft.freight.cargo;
+      if (cargo && saved?.id===cargo.id) {
         if (cargoLost) draft.freight.cargo=null;
-        else draft.freight.cargo.condition=Math.min(draft.freight.cargo.condition,condition);
+        else if (damageCause && saved.owner===Freight.owner && specialtyCargo[saved.kind]) damageSpecialty(saved,condition,damageCause);
+        else saved.condition=Math.min(saved.condition,condition);
       }
     }).then(()=>{if (cargoLost && !this.pending) toast('破浪冲过甲板 · 货物已经落海');})
       .catch(error=>{if (Freight.lostCargoId===cargo?.id) Freight.lostCargoId=null; toast(error.message);});
