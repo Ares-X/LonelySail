@@ -35,7 +35,7 @@ const standins={
 };
 const entry=[
  ['harbour/freight','Freight SpecialtyFreight'],['harbour/fish-market','FishMarket'],['harbour/provisions','Provisions'],
- ['harbour/contracts','HarbourContracts'],['harbour/specialty-cargo','specialtyCargo'],['vessels/hull-dynamics','initializeWaterplanes waterplanes seaDensity'],
+ ['harbour/contracts','HarbourContracts'],['harbour/port','harbourAt'],['harbour/specialty-cargo','specialtyCargo'],['vessels/hull-dynamics','initializeWaterplanes waterplanes seaDensity'],
  ['harbour/shore-salvage','ShoreSalvage'],['harbour/treasury','Treasury'],['vessels/shipyard','Shipyard'],
  ['storage/ledger','Ledger'],['storage/account-schema','AccountSchema'],
  ['storage/provisions-record','PROVISIONS_ITEMS PROVISIONS_REPAIR_DURATION'],
@@ -96,7 +96,7 @@ function node(label){
  return {label,children,dataset:{},style:{},append(...items){children.push(...items);},setAttribute(){},before(){},
    get firstElementChild(){return children.find(x=>x&&typeof x==='object');}};
 }
-async function workshop(e,action){
+async function workshop(e,action,inspect=false){
  const before=globalThis.document;
  globalThis.document={createElement:node};
  try{
@@ -106,7 +106,9 @@ async function workshop(e,action){
      return x.children.map(find).find(Boolean);
    }
    const button=find(panel);
-   assert.ok(button&&!button.disabled,action+' is actually available on the authored workshop panel');
+   assert.ok(button,action+' exists on the authored workshop panel');
+   if(inspect)return !button.disabled;
+   assert.ok(!button.disabled,action+' is actually available on the authored workshop panel');
    return await button.onclick();
  }finally{if(before)globalThis.document=before;else delete globalThis.document;}
 }
