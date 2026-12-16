@@ -767,6 +767,7 @@ function fishingWaterMessage() {
   }
   if (Fishing.waterGearHint) return Fishing.waterGearHint;
   if (Fishing.currentFeed?.pool.length===0) return '眼下没有鱼吃这种饵。可收竿换饵，或等鱼情转变。';
+  if (Fishing.take?.elapsed<0) return Fishing.take.retryMessage;
   if (FirstBiteLesson.needsReminder) return Fishing.method==='float' ?
     '漂尖轻点时先等，沉下去不再回浮时再扬竿。' : '竿尖轻颤时先等，持续吃重时再扬竿。';
   return Fishing.method==='float' ? '留意浮漂。' : Fishing.method==='bottom' ? '留意竿尖。' : '留意钓线与竿尖。';
