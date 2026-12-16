@@ -13,7 +13,7 @@ import { createHarbourProps } from './scene/index.js';
 import { drawVoyageFrame } from './frame.js';
 import { coastMaterials } from './static-targets.js';
 import { presentFirstFrame, scenePresented, recoveredVoyage } from '../voyage/state.js';
-import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail } from '../voyage/aboard.js';
+import { UI, clearGraphicsVoyage, frame, resetVoyageClock, stopAnimationLoop, refreshDepartureWeather, setSail, Snd } from '../voyage/aboard.js';
 
 // 营地的道具仍是 three 的场景图（载入与矩阵），由 render/props.js 绘制。
 const harbourRenderer=createHarbourProps();
@@ -57,6 +57,8 @@ function render(omit, timer) {
 }
 
 function startVoyageRenderer(modelsReady, templeView) {
+  // Recorded ambience can decode independently; the audio mixer keeps its synthetic beds.
+  Snd.prepareFoley();
   let placed=0;
   bootWork('port',0,2);
   const port=[modelsReady, coastMaterials.prepared].map(ready=>ready.then(()=>bootWork('port',++placed,2)));

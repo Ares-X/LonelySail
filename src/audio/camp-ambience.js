@@ -1,5 +1,4 @@
 import { clamp, mulberry32, smooth } from '../core/math.js';
-import { foleyBuffer } from './foley.js';
 import { Snd } from './soundscape.js';
 import { CampCooking, CampLife } from '../voyage/aboard.js';
 
@@ -7,7 +6,23 @@ import { CampCooking, CampLife } from '../voyage/aboard.js';
 function makeCampSounds(ctx) {
   const rate=24000, random=mulberry32(163048);
   const buffer=seconds=>ctx.createBuffer(1,Math.round(seconds*rate),rate);
-  const embers=buffer(6.23), roof=buffer(4.37);
+  const flame=buffer(4.71), embers=buffer(6.23), roof=buffer(4.37), wood=buffer(.43);
+  const stepA=buffer(.30), stepB=buffer(.32);
+  const fire=flame.getChannelData(0);
+  let slow=0, fast=0;
+  for (let i=0;i<fire.length;i++) {
+    const white=random()*2-1;
+    slow+=.025*(white-slow);
+    fast+=.15*(white-fast);
+    const t=i/fire.length;
+    const flicker=.74+.18*Math.sin(2*Math.PI*7*t)+.08*Math.sin(2*Math.PI*19*t);
+    fire[i]=(slow*.72+(fast-slow)*.26)*flicker;
+  }
+  // Let the bed meet itself at zero. Individual grains wrap around loop boundaries.
+  for (let i=0;i<120;i++) {
+    fire[i]*=i/120;
+    fire[fire.length-1-i]*=i/120;
+  }
   function grain(sound,at,hz,decay,level,noise) {
     const out=sound.getChannelData(0), start=Math.floor(at*rate);
     const step=2*Math.PI*hz/rate, fall=Math.exp(-1/(rate*decay));
@@ -20,31 +35,57 @@ function makeCampSounds(ctx) {
       phase+=step*(.89+.18*Math.exp(-t/.006)); env*=fall;
     }
   }
+  for(let i=0;i<65;i++)grain(flame,random()*flame.duration,480+random()*1250,.0012+random()*.003,.018+random()*.065,1.2);
   for(let i=0;i<26;i++)grain(embers,random()*embers.duration,720+random()*2300,.0018+random()*.005,.11+random()*.24,1.35);
   for(let i=0;i<130;i++)grain(roof,random()*roof.duration,165+random()*185,.007+random()*.011,.05+random()*.16,.38);
+  grain(wood,0,162,.030,.58,.34);
+  grain(wood,.038,285,.014,.25,.65);
+  for(let i=0;i<12;i++)grain(wood,.062+random()*.24,800+random()*1600,.0012+random()*.003,.02+random()*.08,1.3);
+  for (const [step,weight] of [[stepA,1],[stepB,.87]]) {
+    grain(step,.008,185*weight,.017,.30*weight,1);
+    for (let i=0;i<19;i++) {
+      grain(step,.019+random()*.15,540+random()*1480,.002+.003*random(),.035+.10*random(),1.5);
+    }
+  }
   const tarp=buffer(5.87);
   for(let i=0;i<34;i++){
     const at=random()*tarp.duration;
     grain(tarp,at,76+random()*95,.025+random()*.038,.06+random()*.16,1.4);
     grain(tarp,at+.04+random()*.12,178+random()*98,.018,.085,1.7);
   }
-  return {embers,roof,tarp};
+  return {flame,embers,roof,wood,stepA,stepB,tarp};
 }
 
 const CAMP_SOUNDS={
-  flame:'campFire', night:'campNight', wood:'campLog', woodB:'campLogB', ignite:'campIgnite',
-  stepA:'campStepA', stepB:'campStepB', pineStepA:'campDryStepA', pineStepB:'campDryStepB',
-  sandStepA:'campSandStepA', sandStepB:'campSandStepB'
+  flame:{recording:'campFire',synth:'flame'}, embers:{synth:'embers'}, roof:{synth:'roof'},
+  wood:{recording:'campLog',synth:'wood'}, woodB:{recording:'campLogB',alternate:'campLog',synth:'wood'},
+  stepA:{recording:'campStepA',synth:'stepA'}, stepB:{recording:'campStepB',synth:'stepB'},
+  pineStepA:{recording:'campDryStepA',alternate:'campStepA',synth:'stepA'},
+  pineStepB:{recording:'campDryStepB',alternate:'campStepB',synth:'stepB'},
+  sandStepA:{recording:'campSandStepA',alternate:'campStepA',synth:'stepA'},
+  sandStepB:{recording:'campSandStepB',alternate:'campStepB',synth:'stepB'},
+  ignite:{recording:'campIgnite'},
+  night:{recording:'campNight'}, tarp:{synth:'tarp'}
 };
 
 const CampAudio = {
   fireOn:true, rainOn:true, visit:null, lastFeed:0, elapsed:0,
   buffers:null, loops:new Map(), transients:new Set(), woodEvents:0,
 
+  recording(name) {
+    const {recording,alternate}=CAMP_SOUNDS[name];
+    return Snd.foley?.[recording] ?? Snd.foley?.[alternate];
+  },
+
   voice(name,loop,level,pan,offset,rate=1) {
     const ctx=Snd.ctx, now=ctx.currentTime;
-    this.buffers??=makeCampSounds(ctx);
-    const buffer=loop ? (this.buffers[name]??=foleyBuffer(ctx,CAMP_SOUNDS[name])) : foleyBuffer(ctx,CAMP_SOUNDS[name]);
+    let buffer=this.recording(name);
+    if (!buffer) {
+      const {synth}=CAMP_SOUNDS[name];
+      if(!synth)return;
+      this.buffers??=makeCampSounds(ctx);
+      buffer=this.buffers[synth];
+    }
     const source=ctx.createBufferSource(), gain=Snd.g(loop?0:level), spatial=Snd.fxPan(pan);
     source.buffer=buffer; source.loop=loop; source.playbackRate.value=rate;
     source.connect(gain); gain.connect(spatial);
@@ -67,6 +108,7 @@ const CampAudio = {
   },
 
   transient(name,level,pan,offset=0,rate=1) {
+    if(!CAMP_SOUNDS[name].synth && !this.recording(name))return;
     if(this.transients.size>=2)this.quiet(this.transients.values().next().value,true);
     this.voice(name,false,level,pan,offset,rate);
   },
@@ -99,8 +141,15 @@ const CampAudio = {
   bed(name,level,pan,rate,elapsed) {
     let voice=this.loops.get(name);
     if(level<=.0001){if(voice)this.quiet(voice,false);return;}
+    const recording=this.recording(name);
+    // The fallback can start during the audio-unlock gesture. Retire it
+    // through its normal fade, then start the recording on the next mix.
+    if(voice && recording && voice.source.buffer!==recording){
+      this.quiet(voice,false);return;
+    }
     if(voice?.stopping){voice.finish(true);voice=null;}
     if(!voice)voice=this.voice(name,true,level,pan,elapsed);
+    if(!voice)return;
     Snd.P(voice.gain.gain,level,.065);
     Snd.P(voice.spatial.pan,pan,.075);
     Snd.P(voice.source.playbackRate,rate,.14);

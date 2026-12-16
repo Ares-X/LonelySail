@@ -13,13 +13,15 @@
 
 ## 音效制作
 
-网页和离线版都用 Web Audio 合成游戏音效。[foley.js](../src/audio/foley.js) 按动作生成接触声，用独立随机流改变每次脚步、收绳、帆布抖动和拍水的细节。营火、夜虫、甲板过水和码头浪声复用本次生成的声底，混音随火势、天气、水量和听者位置改变。旧版使用的 [ElevenLabs 录音](https://elevenlabs.io/creative-terms) 仍在历史素材中，游戏不再打包。
+船身、帆布、拍舷、雨、阵风和远雷的采样使用 ElevenLabs Sound Effects 辅助创作。经试听、剪辑后接入游戏，由船体受力、风雨和闪电距离驱动混音。
 
-调音时以固定种子比对同一场景，同时检查连续触发、静止、静音和离开场景后的声音。在 Mac 上先按项目约定取得 GPU 锁，再用 `node tools/run-all-smoke.cjs -audio-smoke thunder-kinds deck-stations` 检查真实浏览器的混音和触发条件。设置 `HULL_AUDIO_CAPTURE` 和 `CAMP_AUDIO_CAPTURE` 可把航行及营地声音写入指定的本地目录。
+松岛营地的篝火、雨棚、添柴、脚步和烤鱼，以及锚具、船舱茶杯、甲板过水和落水自救，也使用剪辑后的 ElevenLabs Sound Effects 采样。现场位置、火势、雨量、甲板积水及操作时机由游戏决定。 [ElevenLabs](https://elevenlabs.io/) · [音效使用条款](https://elevenlabs.io/creative-terms)
+
+细化声景新增林冠风声、夜间虫鸣、木码头和不同岸质的浪声。脚步和帆索按材质及动作轮换短声，海上细雨、暴雨和舱顶雨根据天气和听者位置混合。网页版在开启声音后异步下载压缩录音，离线版直接内嵌。更新编码时从原始底稿重做，保留采样偏移并核对起音、频带、响度及循环接缝。
 
 ## 本地检查与复现
 
-游戏源码在 `src/`，构建从 `assets/` 读取图片、字体和模型。网页与可下载的单文件离线版使用相同的素材。目录分工和发布方法见[项目架构](architecture.md)。
+游戏源码在 `src/`，构建从 `assets/` 读取图片、字体、模型和音频。网页与可下载的单文件离线版使用相同的素材。目录分工和发布方法见[项目架构](architecture.md)。
 
 游戏和官网构建根据 `assets.lock.json` 恢复 [LonelySail-Assets](https://github.com/Ares-X/LonelySail-Assets) 发布的正式素材。可提前运行 `npm run assets:prepare` 下载缺失的对象并核对 SHA-256。下载缓存按 SHA-256 存在 Git 公共目录的 `.git/lonelysail-assets/`，同一克隆的所有工作树共用，新工作树不需要联网（旧的 `.cache/asset-blobs/` 可以删除）；恢复的 `assets/` 仅作为本地构建输入。候选素材在[工作室](https://assets.lonelysail.app/)审核。
 

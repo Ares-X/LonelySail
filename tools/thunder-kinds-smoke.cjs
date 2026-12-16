@@ -18,17 +18,19 @@ const decibels = power => 10 * Math.log10(Math.max(1e-20, power));
 async function render({kinds, rate, delay, volume, strength = .9, audio}) {
   const ctx = new OfflineAudioContext(2, Math.ceil((delay + 10) * rate), rate);
   const nativeContext = window.AudioContext;
-  const unexpected=[];
+  const recordings=[];
   try {
     window.AudioContext = function () { return ctx; };
     const synth = {...sailQA.Snd, ready: false};
     synth.init();
-    const noise=new Set([synth.white,synth.pink,synth.brown]);
+    if (!(await synth.foleyReady && await synth.detailFoleyReady)) throw Error('Ship audio banks did not decode');
+    const cues=new Map(Object.entries(synth.foley).map(([name,buffer])=>[buffer,name]));
     const createSource=ctx.createBufferSource.bind(ctx);
     ctx.createBufferSource=()=>{
       const source=createSource(), start=source.start.bind(source);
       source.start=(...args)=>{
-        if (!noise.has(source.buffer)) unexpected.push(source.buffer.duration);
+        const cue=cues.get(source.buffer);
+        if (cue) recordings.push(cue);
         return start(...args);
       };
       return source;
@@ -76,7 +78,7 @@ async function render({kinds, rate, delay, volume, strength = .9, audio}) {
     const data = new Uint8Array(pcm.buffer);
     for (let i=0; i<data.length; i+=8192) bytes += String.fromCharCode(...data.subarray(i,i+8192));
   }
-  return {peak, before, low, unexpected, envelope: Array.from(envelope), bright: Array.from(bright), pcm: audio ? btoa(bytes) : null};
+  return {peak, before, low, recordings, envelope: Array.from(envelope), bright: Array.from(bright), pcm: audio ? btoa(bytes) : null};
 }
 
 function describe({envelope, bright, low, peak}) {
@@ -191,7 +193,7 @@ async function main() {
         const result = await listen({kinds:[kind],seed,rate,delay,volume:.85,audio:!!sample && (seed===seeds[0] || seed===seeds[2])});
         assert.equal(result.before,0,'Sound before the lightning travel time');
         assert.ok(result.peak>.03 && result.peak<1,kind+' peak '+result.peak);
-        assert.deepEqual(result.unexpected,[],kind+' must use only generated sound');
+        assert.deepEqual(result.recordings,[],kind+' must use only generated sound');
         if (result.pcm) clips[kind][seed] = result.pcm;
         const summary = describe(result);
         byKind[kind].push(summary);
@@ -200,7 +202,7 @@ async function main() {
     }
     const near = await listen({kinds:['roll'],seed:seeds[0],rate,delay:.45,volume:.85});
     const far = await listen({kinds:['roll'],seed:seeds[0],rate,delay:3.8,volume:.85});
-    assert.deepEqual([...near.unexpected,...far.unexpected],[]);
+    assert.deepEqual([...near.recordings,...far.recordings],[]);
     const nearRoll = describe(near), farRoll = describe(far);
     console.log('Rolling thunder treble share, near/far',nearRoll.brightDb.toFixed(2),farRoll.brightDb.toFixed(2),'dB');
     const energy = strike => strike.envelope.reduce((a,b)=>a+b,0);

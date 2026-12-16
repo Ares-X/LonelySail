@@ -13,6 +13,7 @@ async function hear({turnAt, kind}) {
   try {
     window.AudioContext=function(){return offline;};
     Snd.init();
+    // Weather is available even before unrelated ship recordings finish decoding.
   } finally { window.AudioContext=original; }
   Snd.setVol(0,.8);
   const eye=Storm.listener(), strike={x:eye.x+686,z:eye.z,delay,level:.9,kind,strokes:[[0,1]]};

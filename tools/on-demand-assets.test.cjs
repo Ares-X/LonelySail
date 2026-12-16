@@ -14,7 +14,7 @@ test('on-demand files include decorative fonts and art and the models of scenes 
     assert.equal(isOnDemand(file), true, file);
   }
   // Anything unlisted, including a file added later, stays a startup resource.
-  for (const file of ['assets/coast/bedrock-albedo.bcdc0f646f85e4e6.jpg',
+  for (const file of ['assets/coast/bedrock-albedo.bcdc0f646f85e4e6.jpg', 'assets/audio/detail-foley.bd0391d912b23f2f.mp3',
     'assets/harbour/delivery-crate.92277c877f9a1564.glb', 'assets/fonts/new-face.123456789abcdef0.woff2',
     'assets/fonts/sail-chart-alternate.123456789abcdef0.woff2',
     'assets/ui/harbour-cover.c761e01d42766fbb.webp',
@@ -32,12 +32,10 @@ test('the published build marks every on-demand file and keeps the startup set c
     return {assets: get('assets'), onDemand: get('on-demand'), models: get('on-demand-models'), everyModel: Object.keys(get('models'))};
   };
   const web = lists(files.get('index.html').toString('utf8'));
-  assert.ok(!web.assets.some(name => name.startsWith('assets/audio/')));
-  assert.ok(!files.get('download/lonelysail.html').includes('audio/mpeg'));
   assert.ok(web.onDemand.length > 0 && web.onDemand.length < web.assets.length);
   assert.deepEqual(web.onDemand, web.assets.filter(isOnDemand));
   const startup = web.assets.filter(url => !web.onDemand.includes(url));
-  for (const prefix of ['assets/coast/', 'assets/harbour/'])
+  for (const prefix of ['assets/coast/', 'assets/audio/', 'assets/harbour/'])
     assert.ok(startup.some(url => url.startsWith(prefix)), prefix + ' stays a startup resource');
   assert.ok(web.onDemand.some(url => url.includes('/favicon.')), 'the icon streams after the helm');
   const chartFont = web.onDemand.find(url => url.startsWith('assets/fonts/sail-chart.'));

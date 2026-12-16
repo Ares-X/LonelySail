@@ -145,8 +145,13 @@ const Cabin = {
       activateVoyageAudio();
       if(Snd.ready && Snd.ctx.state==='running'){
         const t=Snd.ctx.currentTime,out=Snd.fxPan(-.18,.12);
-        const source=Snd.playFoley('cabinCup',t,1,.33,out);
-        source.onended=()=>out.disconnect();
+        const recording=Snd.playFoley('cabinCup',t,1,.33,out);
+        if(recording) recording.onended=()=>out.disconnect();
+        else {
+          Snd.tone(t,.12,1570,910,.028,out,'sine',.006);
+          const tail=Snd.burst(Snd.pink,t+.13,.29,980,.85,.044,'bandpass',out,.06,620);
+          tail.s.addEventListener('ended',()=>out.disconnect(),{once:true});
+        }
       }
     }
     this.sync();

@@ -1,3 +1,4 @@
+import { Snd } from '../../voyage/aboard.js';
 import { Activity } from '../../voyage/activity.js';
 import { Globe, devilReef, elderBanks, sleeperBank, tabletSite } from '../../world/geography.js';
 import { inView, clamp, dot3, smooth } from '../../core/math.js';
@@ -33,7 +34,7 @@ const sleeperFixations=[[-.49,.68,.27],[-.10,.64,.24],[-.35,.42,.29]];
 const dagonFixations=[[-.48,.61,.19],[.14,.48,.28],[.67,.49,.17]];
 const ElderGaze={
   reducedMotion:matchMedia('(prefers-reduced-motion: reduce)'), level:0, time:0,
-  quiet:false, quietUntil:0, quietLatched:false, lastSleeperAt:-Infinity,
+  quiet:false,
   site:null, samples:[], visible:null, pressure:0, watch:0, steady:0, dir:[0,0,1],
   focus:[.5,.5], field:[.5,.5,.3,.25], lastField:[.5,.5,.3,.25],
   query:null, pending:null, testedAt:-Infinity, capturedAt:-Infinity, aspect:0,
@@ -108,18 +109,8 @@ const ElderGaze={
     if(this.site!==prior) this.visible=null;
     const seen=this.site && this.visible===this.site;
     const sleeperSeen=seen && this.site===sleeperBank && sleeperReady;
-    const now=performance.now()/1000;
-    if (sleeperSeen) {
-      this.lastSleeperAt=now;
-      if (!this.quietLatched && this.pressure>=.20) {
-        this.quietLatched=true;
-        // Leave a short, click-free cut before the three seconds at zero.
-        this.quietUntil=now+3.018;
-      }
-    } else if (now-this.lastSleeperAt>12) this.quietLatched=false;
-    if (blocked) this.quietUntil=0;
-    this.quiet=now<this.quietUntil;
-    const reveal=seen && (this.site!==sleeperBank || (this.quietLatched && !this.quiet));
+    this.quiet=Snd.apparitionPrelude(sleeperSeen,this.pressure,blocked);
+    const reveal=seen && (this.site!==sleeperBank || (Snd.quietLatched && !this.quiet));
     const meeting=reveal && this.site===sleeperBank ? SleeperPassage.eyeContact*this.pressure : 0;
     this.watch+=(meeting-this.watch)*-Math.expm1(-dt/(meeting>this.watch?1.8:2.6));
     const target=reveal?this.pressure:0;

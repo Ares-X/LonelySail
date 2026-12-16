@@ -41,7 +41,7 @@ const Galley = {
       if (!r || r.phase!=='prep') return;
       activateVoyageAudio();
       r.phase='cooking'; r.last=performance.now();
-      Snd.updateGrill(r,1,1,-.14,true);
+      Snd.updateGrill(r,1,1,-.14,'campGrillSet');
       this.controls(); this.tick();
       byId('galley-turn').focus({preventScroll:true});
     };
@@ -49,7 +49,7 @@ const Galley = {
       const r=this.round;
       if (r?.phase==='cooking') {
         r.side=1-r.side;
-        Snd.updateGrill(r,r.hot ? 1 : .23,1,r.hot ? -.14 : .14,true);
+        Snd.updateGrill(r,r.hot ? 1 : .23,1,r.hot ? -.14 : .14,'campGrillTurn');
         this.paint();
       }
     };

@@ -16,6 +16,14 @@ async function main() {
     await page.goto(pathToFileURL(file).href + '?test',{waitUntil:'commit'});
     await ensureUnderway(page);
     await page.waitForFunction(() => sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');
+    assert.ok(await page.evaluate(() => sailQA.Snd.foleyReady), 'offline sail recordings decode');
+    assert.ok(await page.evaluate(() => sailQA.Snd.detailFoleyReady), 'offline ship details decode');
+    assert.ok(await page.evaluate(() => sailQA.Snd.actionFoleyReady), 'offline action recordings decode');
+    const silentOrInvalid=await page.evaluate(()=>Object.entries(sailQA.Snd.foley).filter(([,buffer])=>{
+      const samples=buffer.getChannelData(0);
+      return !samples.every(Number.isFinite) || !samples.some(x=>Math.abs(x)>.001);
+    }).map(([key])=>key));
+    assert.deepEqual(silentOrInvalid, [], 'every decoded cue produces finite, audible samples');
     await page.keyboard.press('b');
     const ship = process.argv[3] || 'black-pearl';
     await grantFixtureHull(page,ship);
@@ -77,8 +85,8 @@ async function main() {
         sailQA.Snd.mixRain(amount, .5, gale, .5);
         // eslint-disable-next-line no-restricted-syntax -- the sea-rain gains ramp in audio time
         await new Promise(done => setTimeout(done, 820));
-        const {rainLayers}=sailQA.Snd;
-        if (rainLayers.some(layer => !layer.source || layer.source.buffer!==layer.buffer))
+        const {rainLayers,foley}=sailQA.Snd;
+        if (rainLayers.some(layer => !layer.source || Object.values(foley).includes(layer.source.buffer)))
           throw Error('Rain must use generated buffers on every surface');
         if (new Set(rainLayers.map(layer=>layer.source.buffer)).size !== rainLayers.length)
           throw Error('Rain surfaces share a waveform');

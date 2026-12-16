@@ -21,7 +21,7 @@ const isRecording = name => /^assets\/audio\/[^/]+\.mp3$/.test(name);
 async function startSite() {
   const files = renderBuild(true, {previewWebsite:true});
   const requests = [];
-  const state = {requests, scriptFailure:null};
+  const state = {requests, scriptFailure:null, audioFailure:false};
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname;
     if (pathname === '/favicon.ico') return res.writeHead(204).end();
@@ -30,10 +30,10 @@ async function startSite() {
     if (!files.has(name)) return res.writeHead(404).end();
     const hold=state.loadingRetry;
     if (hold && name==='index.html') hold.documents++;
-    if (hold && /^assets\/harbour\/delivery-crate\.[a-f0-9]+\.glb$/.test(name)) {
+    if (hold && /^assets\/audio\/detail-foley\.[a-f0-9]+\.mp3$/.test(name)) {
       if (hold.documents===1) {
         // Send the successful headers and a byte, then leave the response body in flight.
-        res.writeHead(200, {'Content-Type':'model/gltf-binary','Cache-Control':'no-store'});
+        res.writeHead(200, {'Content-Type':'image/webp','Cache-Control':'no-store'});
         res.write(files.get(name).subarray(0,1));
         hold.responses.add(res);
         res.once('close',()=>hold.responses.delete(res));
@@ -42,6 +42,7 @@ async function startSite() {
       hold.recovered++;
     }
     if (name === 'download/lonelysail.html') res.setHeader('Content-Disposition', 'attachment; filename="lonelysail.html"');
+    if (isRecording(name) && state.audioFailure) return res.writeHead(404, {'Cache-Control':'no-store'}).end();
     if (name.endsWith('.js')) {
       if (state.scriptFailure === 'missing') return res.writeHead(404, {'Cache-Control':'no-store'}).end();
       if (state.scriptFailure === 'empty') return res.writeHead(200, {'Content-Type':'text/javascript', 'Cache-Control':'no-store'}).end();
@@ -105,15 +106,15 @@ async function installPassageClock(page) {
 }
 
 async function queuedVoyage(page, site) {
-  let release, releaseCargo;
+  let release, releaseAudio;
   const gameGate=new Promise(resolve=>{release=resolve;});
-  const cargoGate=new Promise(resolve=>{releaseCargo=resolve;});
+  const audioGate=new Promise(resolve=>{releaseAudio=resolve;});
   const requests=[];
   page.on('request',request=>{
     if (request.url().startsWith(site.url)) requests.push(new URL(request.url()).pathname.slice(1));
   });
   await page.route('**/game.*.js',async route=>{await gameGate; await route.continue();});
-  await page.route('**/assets/harbour/delivery-crate.*.glb',async route=>{await cargoGate; await route.continue();});
+  await page.route('**/assets/audio/*.mp3',async route=>{await audioGate; await route.continue();});
   try {
     await page.goto(site.url+'?seed=4', {waitUntil:'commit'});
     const label=page.locator('#departure-weather');
@@ -154,24 +155,24 @@ async function queuedVoyage(page, site) {
     await page.waitForFunction(count=>window.voyageDraws>count,previous,{polling:100});
   } finally {
     release();
-    releaseCargo();
+    releaseAudio();
     await page.unrouteAll({behavior:'wait'});
   }
   await waitForSailing(page);
   assert.deepEqual(await page.evaluate(() => window.observedAudioContexts.map(audio => audio.state)), ['running']);
   assert.equal(await page.locator('#deck-vessel').textContent(), '白鹭');
   await waitForCoast(page);
-  await checkSynthesis(page);
-  assert.equal(requests.filter(isRecording).length, 0);
+  await waitForFoleyBanks(page);
+  assert.equal(requests.filter(isRecording).length, 3);
   const packaged=await page.locator('script[data-game]').evaluate(script=>({assets:JSON.parse(script.dataset.assets),
     onDemand:JSON.parse(script.dataset.onDemand)}));
   const path=name=>new URL(name,site.url).pathname.slice(1);
   assert.ok(packaged.assets.some(name=>name.endsWith('.glb')) && packaged.assets.some(name=>name.includes('chart-world')));
   const startup=packaged.assets.filter(name=>!packaged.onDemand.includes(name));
   assert.ok(startup.every(name=>requests.includes(path(name))),'Every startup game asset arrived before the helm');
-  assert.ok(startup.some(name=>name.startsWith('assets/coast/')) &&
+  assert.ok(startup.some(name=>name.startsWith('assets/coast/')) && startup.some(name=>name.startsWith('assets/audio/')) &&
     startup.some(name=>name.startsWith('assets/harbour/')) && packaged.onDemand.some(name=>name.includes('chart-world')),
-    'The coast and the berth cargo gate the helm; the chart art does not');
+    'The coast, the recordings and the berth cargo gate the helm; the chart art does not');
   // On-demand files start once every startup file is in the document, and every file is then retained.
   const retained=()=>page.evaluate(names=>names.every(name=>performance.getEntriesByType('resource').some(entry=>entry.name.endsWith(name))),packaged.assets);
   for (const deadline=Date.now()+60000; !await retained() && Date.now()<deadline;)
@@ -264,7 +265,7 @@ async function delayedResource(page, site) {
 // A startup file that stays in flight keeps the voyage loading after the launch
 // tap. Waiting remains the default; the reload action is the player's to use.
 async function stalledStartup(page, site) {
-  const asset='**/assets/harbour/delivery-crate.*.glb';
+  const asset='**/assets/audio/detail-foley.*.mp3';
   let release,releaseGame;
   const gameGate=new Promise(resolve=>{releaseGame=resolve;});
   await page.route('**/game.*.js',async route=>{await gameGate; await route.continue();});
@@ -335,10 +336,10 @@ async function reloadDuringLoading(page,site) {
   try {
     await page.goto(url,{waitUntil:'commit'});
     await page.locator('html[data-scene-presented]').waitFor({state:'attached'});
-    // Rendering can start before Chromium requests the cargo; await the server's witness too.
+    // Rendering can start before Chromium requests the recording; await the server's witness too.
     const deadline=Date.now()+(process.env.CI ? 90000 : 30000);
     while (!hold.responses.size && Date.now()<deadline) await delay(50);
-    assert.ok(hold.responses.size>0,'Expected a live partial HTTP 200 cargo response');
+    assert.ok(hold.responses.size>0,'Expected a live partial HTTP 200 recording response');
     await page.evaluate(()=>localStorage.setItem('lone-sail.test-loading-retry','keep'));
     await page.locator('#launch').tap();
     const reload=page.getByRole('button',{name:'重新加载',exact:true});
@@ -349,7 +350,7 @@ async function reloadDuringLoading(page,site) {
     assert.equal(page.url(),url,'Reload keeps the query and fragment');
     await page.locator('html[data-boot=ready][data-scene-presented]').waitFor({state:'attached'});
     assert.equal(hold.documents,2,'Only the manual reload requests another document');
-    assert.ok(hold.recovered>0,'The new document fetched the full cargo model');
+    assert.ok(hold.recovered>0,'The new document fetched the full recording');
     assert.equal(await reload.isVisible(),false);
     assert.equal(await page.evaluate(()=>localStorage.getItem('lone-sail.test-loading-retry')),'keep');
     assert.equal(await page.locator('html[data-underway]').count(),0,'The previous click is not replayed on refresh');
@@ -396,7 +397,7 @@ async function firstUseOffline(page) {
     await page.locator('#nature-open').click();
     await page.locator('#nature-shutter').waitFor();
     await page.locator('#nature-stow').click();
-    await checkSynthesis(page);
+    await waitForFoleyBanks(page);
     await checkScene(page);
     assert.deepEqual(missing,[],'First use made an external game-asset request after departure');
   } finally {
@@ -620,32 +621,19 @@ async function checkScene(page) {
   }), [true,1,true,null,0,'undefined','undefined','undefined','undefined']);
 }
 
-// Check the published mixer without diagnostic bindings, even when the browser is offline.
-function observeSynthesis() {
-  const proto = BaseAudioContext.prototype, create = proto.createBuffer, decode = proto.decodeAudioData;
-  const buffers = new WeakSet(), start = AudioBufferSourceNode.prototype.start;
-  window.generatedSound = false;
-  window.audioDecodes = 0;
-  proto.createBuffer = function(...args) {
-    const buffer = create.apply(this, args);
-    buffers.add(buffer);
-    return buffer;
-  };
-  proto.decodeAudioData = function(...args) {
-    window.audioDecodes++;
-    return decode.apply(this, args);
-  };
-  AudioBufferSourceNode.prototype.start = function(...args) {
-    const result = start.apply(this, args);
-    if (!this.loop && buffers.has(this.buffer) && this.buffer.getChannelData(0).some(x=>Math.abs(x)>.01))
-      window.generatedSound = true;
-    return result;
+// Count decoded banks on the browser's audio context, including embedded offline data.
+function observeFoleyBanks() {
+  const decode = BaseAudioContext.prototype.decodeAudioData;
+  window.decodedFoleyBanks = 0;
+  BaseAudioContext.prototype.decodeAudioData = async function(...args) {
+    const bank = await decode.apply(this, args);
+    if (bank.length > 0) window.decodedFoleyBanks++;
+    return bank;
   };
 }
 
-async function checkSynthesis(page) {
-  await page.waitForFunction(() => window.generatedSound,null,{polling:100});
-  assert.equal(await page.evaluate(() => window.audioDecodes),0);
+async function waitForFoleyBanks(page) {
+  await page.waitForFunction(() => window.decodedFoleyBanks === 3,null,{polling:100});
 }
 
 async function checkChartImages(page, ids) {
@@ -726,6 +714,57 @@ async function retryAndDirectVoyage(page, site) {
   await firstUseOffline(page);
 }
 
+async function failedFoleyDecode(page,site) {
+  await page.addInitScript(() => {
+    const decode=BaseAudioContext.prototype.decodeAudioData;
+    const createBuffer=BaseAudioContext.prototype.createBuffer;
+    const start=AudioBufferSourceNode.prototype.start, synthesized=new WeakSet();
+    window.syntheticAmbienceLoops=0;
+    BaseAudioContext.prototype.createBuffer=function(...args) {
+      const buffer=createBuffer.apply(this,args);
+      if (window.observedAudioContexts.includes(this)) synthesized.add(buffer);
+      return buffer;
+    };
+    AudioBufferSourceNode.prototype.start=function(...args) {
+      if (this.loop && synthesized.has(this.buffer)) window.syntheticAmbienceLoops++;
+      return start.apply(this,args);
+    };
+    window.rejectedFoleyBanks=0;
+    window.unhandledFoleyErrors=[];
+    window.addEventListener('unhandledrejection',event=>window.unhandledFoleyErrors.push(String(event.reason)));
+    BaseAudioContext.prototype.decodeAudioData=async function(...args) {
+      try { return await decode.apply(this,args); }
+      catch(error) {window.rejectedFoleyBanks++;throw error;}
+    };
+  });
+  let release, attempts=0;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await page.route('**/assets/audio/detail-foley.*.mp3',async route=>{
+    attempts++;
+    await gate;
+    await route.fulfill({status:200,contentType:'audio/mpeg',body:Buffer.from('invalid sample bank')});
+  });
+  try {
+    await page.goto(site.url+'?seed=1',{waitUntil:'commit'});
+    await page.locator('html[data-scene-presented]').waitFor({state:'attached'});
+    await checkScene(page);
+    await page.locator('#launch').tap();
+    assert.equal(await page.locator('html[data-departing][data-boot=loading]').count(),1);
+    release();
+    await page.locator('html:not([data-boot=loading])').waitFor({state:'attached'});
+    await page.waitForFunction(()=>window.rejectedFoleyBanks===1 && window.decodedFoleyBanks===2,null,{polling:100});
+    const boot=await page.locator('html').getAttribute('data-boot');
+    console.log('Corrupt recorded detail bank:',JSON.stringify({boot,requests:attempts,decoded:2,rejected:1}));
+    assert.equal(boot,'ready','A rejected optional Foley decode must not block the first voyage');
+    await waitForSailing(page);
+    await checkScene(page);
+    assert.equal(attempts,1);
+    assert.ok(await page.evaluate(()=>window.syntheticAmbienceLoops>0),'Synthetic ambience still starts');
+    assert.deepEqual(await page.evaluate(()=>window.observedAudioContexts.map(audio=>audio.state)),['running']);
+    assert.deepEqual(await page.evaluate(()=>window.unhandledFoleyErrors),[]);
+  } finally {release(); await page.unrouteAll({behavior:'wait'});}
+}
+
 const chartFontRoute='**/assets/fonts/sail-chart.*.woff2';
 
 function waitForChartFont(page,status) {
@@ -788,6 +827,26 @@ async function missingDecorativeFont(page, site) {
   await checkScene(page);
 }
 
+async function missingAudio(page, site) {
+  site.audioFailure = true;
+  try {
+    await page.goto(site.url,{waitUntil:'domcontentloaded'});
+    const retry=page.locator('#err-retry');
+    await retry.waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-boot'),'error');
+    assert.equal(await page.locator('html[data-underway]').count(),0);
+    site.audioFailure=false;
+    await retry.click();
+    await page.locator('html[data-boot=ready]').waitFor({state:'attached'});
+    await page.locator('#launch').tap();
+    await waitForSailing(page);
+    await waitForFoleyBanks(page);
+    assert.deepEqual(await page.evaluate(()=>window.observedAudioContexts.map(audio=>audio.state)),['running']);
+  } finally {
+    site.audioFailure = false;
+  }
+}
+
 async function offlineVoyage(page, site) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'lonelysail-offline-'));
   try {
@@ -813,7 +872,7 @@ async function offlineVoyage(page, site) {
     await page.locator('#launch').click();
     await waitForSailing(page);
     assert.equal(await page.locator('#deck-vessel').textContent(), '白鹭');
-    await checkSynthesis(page);
+    await waitForFoleyBanks(page);
     await checkBrand(page, false);
     await checkIcons(page, false);
     await page.keyboard.press('g');
@@ -845,7 +904,7 @@ if (require.main === module) (async () => {
     const remote=process.argv[2];
     if (!remote) site=await startSite();
     const groups={departure:[queuedVoyage,repeatVisits],recovery:[delayedResource,stalledStartup,reloadDuringLoading,delayedDecorativeFont],
-      retry:[failedAsset,missingIcon,lateAsset,missingDecorativeFont],
+      retry:[failedAsset,missingIcon,lateAsset,failedFoleyDecode,missingAudio,missingDecorativeFont],
       offline:[retryAndDirectVoyage,offlineVoyage],website:[discoverVoyage,reducedMotionAndReplay,localizedChapter]};
     const group=process.env.SMOKE_GROUP;
     if (group && !Object.hasOwn(groups,group)) throw Error('Unknown SMOKE_GROUP: '+group);
@@ -855,7 +914,7 @@ if (require.main === module) (async () => {
       const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true, locale:'zh-CN', serviceWorkers:'block'});
       await page.addInitScript(watchVoyageFrame);
       await page.addInitScript(observeBrowserAudio);
-      await page.addInitScript(observeSynthesis);
+      await page.addInitScript(observeFoleyBanks);
       const pageError = new Promise((_, reject) => page.once('pageerror', reject));
       try {
         await Promise.race([test(page,remote ? {url:new URL(remote).href} : site),pageError]);

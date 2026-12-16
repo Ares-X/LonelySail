@@ -35,7 +35,7 @@ const CampCooking = {
       const r=this.round, sample=this.fire();
       if (r && !r.serving && sample?.visit===r.visit) {
         r.side=1-r.side;
-        CampAudio.update(sample,true);
+        CampAudio.update(sample,'campGrillTurn');
         this.update(0);
       }
     };
@@ -62,7 +62,7 @@ const CampCooking = {
     const kg=lot.kg/lot.count;
     this.round={id,kg,name:Fishing.species.find(f=>f.id===id).name,visit:sample.visit,archiveId:Ledger.state.archiveId,
       hot:true,thickness:Galley.thickness(kg),side:0,faces:[0,0],core:0,serving:false};
-    CampAudio.update(sample,true);
+    CampAudio.update(sample,'campGrillSet');
     this.message=''; this.update(0);
     this.turn.focus({preventScroll:true});
   },
