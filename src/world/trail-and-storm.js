@@ -2,6 +2,7 @@ import { Boat } from '../vessels/boat-state.js';
 import { Globe } from './geography.js';
 import { TAU, clamp, mulberry32, smooth } from '../core/math.js';
 import { LIGHTNING_BRANCH_SEGMENTS, LIGHTNING_SEGMENTS, LIGHTNING_TRUNK_SEGMENTS } from '../shaders/sky.js';
+import { Foam } from './foam.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
 import { hullData } from '../vessels/hull-data.js';
@@ -48,6 +49,7 @@ const Trail = {
   sternHead: new Float32Array(2),
   pts: [], head: null, u: new Float32Array(160), flow: new Uint32Array(40), bounds: new Float32Array(4), n: 0,
   reset() {
+    Foam.reset();
     this.pts.length = 0; this.head = null; this.n = 0;
     this.u.fill(0); this.flow.fill(0); this.bounds.fill(0); this.sternHead.fill(0);
   },

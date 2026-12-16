@@ -14,6 +14,7 @@ import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { SeaTurtle } from '../wildlife/sea-turtle.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
+import { Foam } from '../world/foam.js';
 import { Storm, Trail } from '../world/trail-and-storm.js';
 import { Cam } from './camera.js';
 import { S, underway } from './state.js';
@@ -84,6 +85,7 @@ function updateVoyageWaterEffects(dt,wind,slam,landing) {
     S.lastLandingAt = S.simT;
   }
   Spray.update(dt, [wind[0] * 0.5, wind[1] * 0.5]);
+  Foam.update(dt,S.simT,Trail.sternHead);
 }
 function updateVoyageLantern(W) {
   S.lanternOn = DeckWalk.lantern ?? clamp(Math.max(Sky.night * 1.1, W.dark * 0.6, W.fogA * 0.4, smooth(-0.02, -0.1, Sky.sunDir[1]) * 0.8), 0, 1);
