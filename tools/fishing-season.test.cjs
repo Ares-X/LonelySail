@@ -182,3 +182,33 @@ test('European plaice feeds in the northern sea, not the Rose Swell Basin', () =
     hook.deregister();
   }
 });
+
+test('northern fishing grounds match the sea guide without changing tackle', () => {
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const { fishingSpecies, fishingBaits }=require('../src/fishing/species.js');
+    const { feedingWeight, fishingGroundAt }=require('../src/fishing/grounds-and-gear.js');
+    const { placePoint }=require('../src/world/layout.js');
+    const fish=id=>fishingSpecies.find(f=>f.id===id);
+    const water=id=>fishingGroundAt(placePoint(id));
+    const squall=water('squall-passage'), warmCurrent=water('flying-fish'), polar=water('polar-drift');
+    assert.deepEqual([squall.id,warmCurrent.id,polar.id],['squall-passage','flying-fish','polar-drift']);
+    const feed=(id,ground,weather,period='day')=>feedingWeight(fish(id),ground, {weather,period});
+    assert.ok(feed('bluefin',squall.id,'wind')>0 && feed('bluefin',squall.id,'cloud','dawn')>0);
+    assert.deepEqual(['clear','rain','storm'].map(w=>feed('bluefin',squall.id,w)),[0,0,0]);
+    assert.equal(feed('bluefin',squall.id,'wind','dusk'),0);
+    assert.equal(feed('bluefin','offshore','cloud'),.26);
+    assert.equal(feed('yellowfin',squall.id,'wind'),0);
+    assert.equal(feed('yellowfin',warmCurrent.id,'clear'),.52);
+    assert.deepEqual(squall.hunters,['bluefin']);
+    assert.match(squall.hint,/蓝鳍金枪鱼/);
+    assert.doesNotMatch(squall.hint,/黄鳍金枪鱼/);
+    assert.deepEqual(polar.forage,['capelin','mackerel']);
+    assert.equal(feed('sardine',polar.id,'cloud'),0);
+    assert.equal(feed('sardine','offshore','clear'),3);
+    assert.ok(fishingBaits.some(bait=>bait.id==='sardine' && bait.method==='float'));
+    assert.ok(fish('bluefin').food.includes('sardine') && fish('yellowfin').food.includes('sardine'));
+  } finally {
+    hook.deregister();
+  }
+});
