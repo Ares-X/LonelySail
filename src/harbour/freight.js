@@ -36,7 +36,7 @@ const Freight = {
   owner:randomId(4),
   voyage:null, sinceSave:0, saving:false, litAt:-Infinity, reply:null,
   routes:{
-    offshore:{name:'云镜海外运单',kg:220,grade:2,pay:210,minPay:105,
+    offshore:{name:'云镜海外运单',kg:220,grade:2,pay:210,minPay:105,repeatPay:90,repeatMinPay:45,seasonCap:2,
       difficulty:{level:2,tags:['涌浪 长涌','续航 近外海','货约 核对封条','船级 II+']},
       note:'云镜海口外还有船在等补给。绕过外海航标，在转运点验过封条，再将这批货送进收货港。'},
     survey:{name:'拉莱耶测绘',kg:12,grade:4,pay:680,minPay:680,
@@ -56,16 +56,26 @@ const Freight = {
   seasonIndex(account=Ledger.state) {
     return account ? Math.floor(harbourTrip(account).count/tripsPerSeason) : 0;
   },
-  tradeQuota(size, account=Ledger.state) {
-    const lot=this.lots[size];
-    if (!lot) return {cap:0,used:0,left:0,season:0};
+  tradeQuota(kind, account=Ledger.state) {
+    const cap=(this.lots[kind] || this.routes[kind])?.seasonCap || 0;
     const season=this.seasonIndex(account), rec=account?.freight?.tradeSeason;
-    const used=rec?.byTrip && rec.index===season ? (rec[size] || 0) : 0;
-    return {cap:lot.seasonCap, used, left:Math.max(0,lot.seasonCap-used), season};
+    const used=rec?.byTrip && rec.index===season ? (rec[kind] || 0) : 0;
+    return {cap,used,left:Math.max(0,cap-used),season};
   },
-  job(kind, origin) {
+  takeQuota(kind,draft) {
+    const {left,used,season}=this.tradeQuota(kind,draft);
+    if (!left) throw Error(kind==='offshore'?'本航季外运委托已接满（换季后可再接）。':
+      '本航季'+this.lots[kind].name+'玻璃配额已售罄（换季后补货）。');
+    const current=draft.freight.tradeSeason;
+    if (!current.byTrip || current.index!==season)
+      draft.freight.tradeSeason={byTrip:true,index:season,small:0,large:0,offshore:0};
+    draft.freight.tradeSeason[kind]=used+1;
+  },
+  job(kind, origin, account=Ledger.state) {
     if (specialtyCargo[kind]) return specialtyCargo[kind];
-    if (this.routes[kind]) return this.routes[kind];
+    const route=this.routes[kind];
+    if (kind==='offshore' && account.freight.voyages.offshore) return {...route,pay:route.repeatPay,minPay:route.repeatMinPay};
+    if (route) return route;
     if (kind==='mail') return {name:'寄往邻港的信',kg:2,note:'开船前，有人送来一封刚封好的信，请你顺路带到邻港。'+this.mailMinutes+' 分钟航行时间内送达可获得全额邮资；超时送达仍有最低邮资。'};
     return origin==='home' ? {name:'引航灯',kg:140,note:Ledger.state.freight.lensInstalled?'阿岚想在栈桥留一箱备用灯。再遇到风雨，也好给夜里归港的船留着灯火。':'灯岬的栈桥还在等这箱灯。保住六成完好，两盏引航灯就能亮起来。'} :
       {name:'手工玻璃浮球',kg:85,note:'把玻璃浮球平稳运回船具铺。遇横浪可收帆或换个角度。'};
@@ -117,8 +127,10 @@ const Freight = {
   },
   payment(cargo, account=Ledger.state) {
     if (specialtyCargo[cargo.kind]) return specialtyPay(cargo);
-    const route=this.routes[cargo.kind];
-    if (route) return Math.round(lerp(route.minPay,route.pay,cargo.condition));
+    if (this.routes[cargo.kind]) {
+      const {minPay,pay}=this.job(cargo.kind,cargo.origin,account);
+      return Math.round(lerp(minPay,pay,cargo.condition));
+    }
     if (cargo.kind==='trade') return this.proceeds(cargo.terms,cargo.condition).gross;
     if (cargo.kind==='mail') return cargo.elapsed<=this.mailMinutes*60 ? 36 : 20;
     const base=16+Math.round(32*cargo.condition);
@@ -140,19 +152,15 @@ const Freight = {
       const route=this.routes[kind];
       if (route && Boat.ship.grade<route.grade) throw Error('这份委托需要 '+Shipyard.grades[route.grade]+'船。');
       if (kind==='survey' && draft.freight.voyages.survey) throw Error('拉莱耶的测绘簿已经交回港务。');
+      if (kind==='offshore') this.takeQuota(kind,draft);
       if (kind==='trade') {
         const lot=this.lots[order.size];
         if (order.origin!==from.id || !lot || draft.finance.turn<lot.turn) throw Error('这批货眼下还接不了。');
-        const quota=this.tradeQuota(order.size,draft);
-        if (quota.left<=0) throw Error('本航季'+lot.name+'玻璃配额已售罄（换季后补货）。');
+        this.takeQuota(order.size,draft);
         const terms=this.terms(order.size,order.insured);
         if (draft.coins<terms.cost+terms.premium) throw Error('随身银币不够货本和保费。');
         Treasury.post(draft,-terms.cost,'买进玻璃');
         if (terms.premium) Treasury.post(draft,-terms.premium,'玻璃货损互保');
-        const season=draft.freight.tradeSeason;
-        if (!season.byTrip || season.index!==quota.season)
-          draft.freight.tradeSeason={byTrip:true,index:quota.season,small:0,large:0};
-        draft.freight.tradeSeason[order.size]++;
         cargo.terms=terms;
       }
       if (!Shipyard.canLoad(Boat.ship,this.manifestKg(cargo),draft)) throw Error('超出本船的装载上限。');
