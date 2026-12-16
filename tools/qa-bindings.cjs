@@ -118,6 +118,7 @@ module.exports = {
   "world/breaker-events.js": "BREAKER_LIMIT BREAKER_RIBS BREAKER_ROWS BreakerEvents",
   "world/coastlines.js": "Islands SleeperPassage bindCoastalSurvey coastalSurvey coastalSurveys islHeightJ islShapeJ islandMeshRows nearbyScenery needleSurveyMesh pendingCoastalTiles pendingGroves pendingScenery polarSceneryView releaseDistantScenery releaseDistantSurveys requestScenery",
   "world/drift-lantern.js": "DriftLantern",
+  "world/foam.js": "Foam",
   "world/geography.js": "HARBOURS chartLeg homeBayBerth homeBayShore DEPARTURE Globe SeaRegions inkSeaMark sleeperBank tabletSite turtleHabitat templeSite",
   "world/landmarks.js": "harbourContact harbourWorks homeBayPier",
   "world/night-meteors.js": "NightMeteors",

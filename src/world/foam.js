@@ -9,13 +9,22 @@ import { Weather } from './weather.js';
 
 // Absolute material coordinates, shared by the simulation and the sea mesh.
 // Keep the release positions, not just the last transform before a render.
-const step = 1/20, span = 64, budget = 24;
+const step = 1/20, span = 64, batchSize = 24;
 const drops = new Map();
 const a = [0,0], b = [0,0], parcel = [0,0];
+// A pair of floats can use 18 strokes before any breaking crests or spray.
+function batch() {
+  return {count:0,lines:new Float32Array(4*batchSize),loads:new Float32Array(4*batchSize)};
+}
 function stroke(frame, start, end, width, charge, vx, vz) {
-  if (charge <= 0 || frame.count===budget) return;
-  frame.lines.set([start[0]-frame.x,start[1]-frame.z,end[0]-frame.x,end[1]-frame.z],4*frame.count);
-  frame.loads.set([width,charge,vx,vz],4*frame.count++);
+  if (charge <= 0) return;
+  let target=frame.batches.at(-1);
+  if (target.count===batchSize) {
+    target=batch();
+    frame.batches.push(target);
+  }
+  target.lines.set([start[0]-frame.x,start[1]-frame.z,end[0]-frame.x,end[1]-frame.z],4*target.count);
+  target.loads.set([width,charge,vx,vz],4*target.count++);
 }
 function waterline(x,z,out) {
   const contact=hullWaterlineAt(Boat.model,x,z,0,out);
@@ -55,11 +64,11 @@ function hull(frame,stern) {
       const width=.095+.12*beam;
       const breaking=smooth(.23,.86,bow/width);
       const shoulder=.412*length;
-      waterline(center+side*.07,.5*length+Math.min(.07*length,1.6*bow),a);
+      waterline(center+side*.1,.497*length,a);
       waterline(center+side*(shape.halfBeam(shoulder)+.1),shoulder,b);
-      stroke(frame,a,b,.14+.53*bow,.95*breaking,vx,vz);
+      stroke(frame,a,b,.085+.36*bow,.52*breaking,vx,vz);
       waterline(center+side*(shape.halfBeam(.27*length)+.14),.27*length,a);
-      stroke(frame,b,a,.14+.58*bow,.6*breaking,vx,vz);
+      stroke(frame,b,a,.11+.39*bow,.39*breaking,vx,vz);
     }
   }
 }
@@ -100,7 +109,7 @@ export const Foam = {
       const x=Math.round((Boat.x+Waves.originX)*4)/4, z=Math.round((Boat.z+Waves.originZ)*4)/4;
       const [fx,fz]=Boat.fwd(), [,,cross,ahead]=Boat.waterFlow;
       const drift=Weather.cur.wind*.019;
-      const frame={x,z,count:0,time:t-this.elapsed,lines:new Float32Array(4*budget),loads:new Float32Array(4*budget),
+      const frame={x,z,time:t-this.elapsed,batches:[batch()],
         flow:[.09*(fx*ahead+fz*cross),.09*(fz*ahead-fx*cross),Math.sin(Waves.windAng)*drift,Math.cos(Waves.windAng)*drift]};
       if(Boat.waterborne) hull(frame,stern);
       crests(frame,frame.time);
