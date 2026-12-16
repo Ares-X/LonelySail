@@ -206,7 +206,8 @@ test('an actual free-sailing sighting keeps its pair and never advances encounte
     Whales:{list:[{}]},Schools:{list:Array.from({length:3},(_,i)=>({x:900+i,z:0,life:175,t:0}))},Birds:{list:[],spawnHunters:()=>[]},Fish:{spawn:()=>[]},
     Islands:{heightAt:()=>-25}, DriftLantern:{mode:'auto',position:e=>[e.x,e.z]},
     DEPARTURE:{x:0,z:0},Globe:{dx:x=>x,xNear:x=>x},Sky:{sunDir:[0,1,0]},
-    Waves:{originX:0,originZ:0,windAng:0}, Weather:{ovr:0,F:{whale:0}},waterAhead:()=>[20,0,5],
+    Waves:{originX:0,originZ:0,windAng:0}, SeaRegions:{at:()=>null},
+    Weather:{ovr:0,F:{whale:0},absX:()=>Boat.x,absZ:()=>Boat.z},waterAhead:()=>[20,0,5],
   };
   const input=readFileSync(new URL('../src/voyage/free-sea-encounters.js',import.meta.url),'utf8');
   const {code}=transformSync(input,{format:'cjs'});

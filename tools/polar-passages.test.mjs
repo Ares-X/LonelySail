@@ -140,3 +140,11 @@ test('actual wave phase, local wind, boat speed and attached line survive one li
   assert.deepEqual(fishing.troll,{scope:9.43,waterSpeed:1.8});
   assert.deepEqual(before,{cargo:{id:'trial',elapsed:73.7,condition:.81},coins:120});
 });
+
+
+test('registering the southern current keeps its already prepared island and shoreline',()=>{
+  const I=Islands.gen(-90,10);
+  assert.equal(I?.id,'-90,10');
+  assert.ok(Islands.chartDepth(I.x,I.z)>0,'known dry centre');
+  assert.ok(Islands.chartDepth(-288312,33176)<-250,'the separate Copper Current sea centre stays open');
+});
