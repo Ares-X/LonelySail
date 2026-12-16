@@ -1,4 +1,4 @@
-import { M4, TAU, clamp } from '../core/math.js';
+import { M4, clamp } from '../core/math.js';
 import { junkDeckWashSpan } from '../shaders/vessels.js';
 import { Waves } from '../world/waves.js';
 import { hullData } from './hull-data.js';
@@ -28,14 +28,15 @@ const DeckWash = {
   },
   // Append only the overflowing stretches to the existing spray draw.
   // The ribbon follows the actual rail between the six reservoir probes.
-  sheets(boat,time,data,count) {
+  sheets(boat,data,count) {
     if(this.ship!==boat.ship || !this.visible)return count;
     const m=boat.model;
     for(let side=0;side<2;side++){
       const sign=side?-1:1;
       for(let i=side;i<4;i+=2){
         const a=this.head[i], b=this.head[i+2];
-        if(Math.max(a,b)<.025)continue;
+        const wet=this.water[i], dw=(this.water[i+2]-wet)/4;
+        if(Math.max(a,b)<.015 && Math.max(wet,this.water[i+2])<.02)continue;
         let start=M4.xform(m,this.rails[i]);
         for(let j=0;j<4 && count*16<data.length;j++){
           const point=edge(boat.ship,this.rails[i][2]+(j+1)*junkDeckWashSpan/4);
@@ -43,7 +44,7 @@ const DeckWash = {
           const end=M4.xform(m,point);
           const step=.25*(b-a);
           data.set([...start,0,...end,a+j*step,-sign*m[0],-sign*m[1],-sign*m[2],a+(j+1)*step,
-            m[4],m[5],m[6],(time*5)%(TAU*100)+sign*point[2]*5.5],count++*16);
+            wet+j*dw,wet+(j+1)*dw,sign*junkDeckWashSpan/4,sign*point[2]],count++*16);
           start=end;
         }
       }

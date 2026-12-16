@@ -215,7 +215,10 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const massRatio = sections.hydro.dryMassKg / massKg;
   // controls
   boat.sheet = clamp(boat.sheet + input.sheet * helmDt * 0.55, 0.14, 1.45);
-  const {turn, letRun} = crewSheets(boat, awa, input.steer);
+  // While boxing off, a held order is a request to turn the bow. Reverse
+  // the helm with the flow at the blade, keeping the backed sail on one side.
+  const helm=input.boxOff && boat.u<boat.waterFlow[5] ? -input.steer : input.steer;
+  const {turn, letRun} = crewSheets(boat, awa, helm);
   boat.ideal = lerp(clamp(ship.squareRig ? awa * .62 - .38 : awa - .34, .14, 1.45), 1.45, letRun);
   if (boat.autoTrim) boat.sheet += (boat.ideal - boat.sheet) * (1 - Math.exp(-dt * 1.5));
   boat.area = anchored ? 0 : clamp(boat.area + input.sail * helmDt * keyHalyard.rate, 0, 1);
@@ -226,9 +229,12 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const spillRate = ship.squareRig ? (input.spill ? .52 : .36)/Math.sqrt(ship.inertia) : input.spill ? 3 : 1.25;
   boat.spill += clamp(spillTarget-boat.spill, -dt*spillRate, dt*spillRate);
   const workingSheet = ship.squareRig ? boat.sheet : lerp(boat.sheet,1.57,boat.spill);
-  const bFree = Math.min(workingSheet, Math.max(awa - 0.02, 0.0));
+  // The crew hauls in as the backed sail fills on its new side.
+  const reach=input.boxOff ? Math.min(boat.ideal,workingSheet) : workingSheet;
+  const bFree = Math.min(reach, Math.max(awa - 0.02, 0.0));
   // A boom held aback on one side turns the bow toward the other.
-  const bT = boat.aback ? -turn * Math.min(workingSheet, 1) : -lee * bFree;
+  const backedBoom=input.boxOff ? Math.PI/2 : Math.min(workingSheet,1);
+  const bT = boat.aback ? -turn * backedBoom : -lee * bFree;
   const swing = Math.abs(bT - boat.boom) > 0.6;
   boat.boom += (bT - boat.boom) * (1 - Math.exp(-dt * (swing ? 2.6 : 4)));
   // Hold the headsails across the wind while easing the mizzen opposite.
@@ -282,7 +288,8 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
   const flow=boat.waterFlow, accel=boat.waterAcceleration;
   // The stern moves sideways as the hull yaws. Water pressure normal to the
   // blade both turns the boat and takes speed off when the helm is put over.
-  boat.rudder += (input.steer * .6 - boat.rudder) * (1 - Math.exp(-dt * 4));
+  // Put the tiller hard over only at anchor departure, before gathering way.
+  boat.rudder += (helm * (input.boxOff ? .87 : .6) - boat.rudder) * (1 - Math.exp(-dt * 4));
   const lever = .44 * ship.length, breadth = ship.beam + 2 * ship.hullOffset;
   const yawInertia = (ship.length ** 2 + breadth ** 2) / 12;
   const sternSide = boat.v - lever * boat.yawRate - flow[4];
@@ -551,7 +558,7 @@ const Spray = {
       if (this.sheetCount < this.sheets.length / 16) {
         this.sheets.set([root[0],root[1],root[2],side, f[0],f[1],retained,lateral,
           outward,upward,span,widening,
-          0,clamp(.21*upward+.10,.32,1.16),voyageRandom()*TAU,strength], this.sheetCount++ * 16);
+          0,clamp(.21*upward+.10,.26,.48),voyageRandom()*TAU,strength], this.sheetCount++ * 16);
       }
       // Each peeled ligament produces a small family of drops sharing a departure point and momentum.
       const bundles=Math.round(1+2*run+3*impact+(strike?2:0));
@@ -584,7 +591,7 @@ const Spray = {
       const sx = hit.x + f[0]*span*.5, sz = hit.z + f[1]*span*.5;
       if (this.sheetCount < this.sheets.length / 16) {
         this.sheets.set([sx,hit.y+.03,sz,side, f[0],f[1],surge,sway, fan,lift,span,0,
-          0,clamp(2*lift/9.81,.18,1.4),voyageRandom()*TAU,.24+.76*strength],this.sheetCount++*16);
+          0,clamp(2*lift/9.81,.18,.48),voyageRandom()*TAU,.24+.76*strength],this.sheetCount++*16);
       }
       const drops = Math.round(clamp(span * (2 + hit.entry), 4, 96) * bias);
       for (let j = 0; j < drops; j++) {

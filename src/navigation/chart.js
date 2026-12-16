@@ -28,6 +28,7 @@ import { Anchorage, CampShore, setSail, UI } from '../voyage/aboard.js';
 import { HarbourContracts } from '../harbour/contracts.js';
 
 /* ---------- Nautical chart (north = +Z, east = -X) ---------- */
+const speedReading = () => Boat.backing ? '倒航 ' + (-Boat.u*1.944).toFixed(1) : (Math.max(Boat.u,0)*1.944).toFixed(1);
 const bearingText = deg => String(Math.round(deg) % 360).padStart(3, '0') + '°';
 const distanceText = (m, precision=1) => m < 1000 ? Math.round(m) + ' 米' : (m / 1852).toFixed(precision) + ' 海里';
 const harbourApproachRange=1800;
@@ -1555,4 +1556,4 @@ const Chart = {
   }
 };
 
-export { Chart, bearingText, courseTo, distanceText, helmRoom, passageRoom };
+export { Chart, speedReading, bearingText, courseTo, distanceText, helmRoom, passageRoom };

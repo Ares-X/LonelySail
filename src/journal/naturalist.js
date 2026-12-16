@@ -154,6 +154,10 @@ const Naturalist = {
       const sighting=VoyageEncounters.sightingObject(fish);
       if(sighting && Fish.list.includes(fish)) consider(Fish,seaEncounterText[sighting].name,fish.p,fish.scale*.8,sighting);
     }
+    const encounter=VoyageEncounters.active;
+    for (const d of encounter?.pod?.animals || []) {
+      if (d.clearance>-.12) consider(d,seaEncounterText[encounter.id].name,d.p,2.3,encounter.id);
+    }
     const turtle=SeaTurtle.sighting();
     if (turtle) consider(SeaTurtle,'绿海龟换气',turtle,1.2);
     const lantern=VoyageEncounters.active;
@@ -170,7 +174,8 @@ const Naturalist = {
     if (!subject) {
       const event=VoyageEncounters.active;
       if (!miss.hint && VoyageEncounters.cameraClue()) {
-        if (event.fish) miss.hint='等飞鱼跃出水面再按快门。';
+        if (event.pod) miss.hint='等海豚跃出水面再按快门。';
+        else if (event.fish) miss.hint='等飞鱼跃出水面再按快门。';
         else if (event.whale) miss.hint='等鲸浮出水面再按快门。';
         else if (event.id===DriftLantern.id) miss.hint='漂灯还远，靠近些再试。';
       }

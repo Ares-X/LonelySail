@@ -237,6 +237,8 @@ function drawProp(object, camera, sky, gathered) {
   setU(P, 'projectionMatrix', camera.projectionMatrix.elements); setU(P, 'viewMatrix', camera.matrixWorldInverse.elements);
   setU(P, 'cameraPosition', point.setFromMatrixPosition(camera.matrixWorld).toArray()); setU(P, 'isOrthographic', 0);
   setU(P, 'sceneStorage', own.storage); setU(P, 'sceneWet', own.wet); setU(P, 'sceneFog', own.fog); setU(P, 'sceneFogColor', own.fogColor);
+  if(P.u.uHandLamp)setU(P,'uHandLamp',own.lantern);
+  if(P.u.uCoals)setU(P,'uCoals',own.coals);
   if(kind==='pineEdge'){
     bindShoreWind(P);
     setU(P,'uFootsteps',own.steps);

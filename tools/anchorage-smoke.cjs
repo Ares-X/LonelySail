@@ -26,6 +26,33 @@ function state() {
     area:sailQA.Boat.area,ship:sailQA.Boat.ship.id,sim:sailQA.S.simT,air:sailQA.S.wt,clock:sailQA.Weather.hour,
     target:sailQA.Weather.hourTgt,cargo:sailQA.Freight.current()?.elapsed,toast:sailQA.byId('toast').textContent};
 }
+async function upwindDeparture(page) {
+  for (const preset of ['standard','casual','pro']) for (const side of ['a','d']) {
+    await boot(page,scene+'&voyage=free');
+    await page.selectOption('#assist-preset',preset,{force:true});
+    await page.evaluate(()=>{sailQA.Boat.heading=sailQA.Waves.windAng+Math.PI;});
+    await drop(page);
+    await page.evaluate(()=>{sailQA.warm(.4); sailQA.render();});
+    await page.locator('#anchor-raise').click();
+    await page.keyboard.down(side);
+    const result=await page.evaluate(()=>{
+      const {Boat:b,Waves:w}=sailQA;
+      let backed=false;
+      for (let i=0;i<1200;i++){
+        sailQA.step(1/60);
+        backed ||= !!b.aback && b.area>.3;
+      }
+      return {backed,area:b.area,speed:b.u,angle:sailQA.angWrap(b.heading-w.windAng-Math.PI)};
+    });
+    await page.keyboard.up(side);
+    if (preset==='pro') assert.equal(result.area,0);
+    else {
+      assert.ok(result.backed && result.speed>0 && (side==='a'?1:-1)*result.angle>.6,
+        JSON.stringify({preset,side,...result}));
+    }
+  }
+}
+
 async function desktop(page) {
   await boot(page);
   await page.evaluate(()=>sailQA.Ledger.change(account=>{
@@ -367,7 +394,7 @@ async function islandShelter(browser) {
       const errors=[];page.on('pageerror',e=>errors.push(e.message));
       try {
         if (mobile) await waterAndHeavyHull(page);
-        else { await desktop(page); await fishingRode(page); await woodlandBerth(page); }
+        else { await desktop(page); await fishingRode(page); await woodlandBerth(page); await upwindDeparture(page); }
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }

@@ -1,6 +1,7 @@
-import { CampLife, CampCooking, VoyageLog } from './aboard.js';
+import { advanceNight, restByFire } from '../camping/night.js';
+import { CampLife, CampCooking, VoyageLog, HelmAssist } from './aboard.js';
 import { Activity } from './activity.js';
-import { Boat } from '../vessels/boat-state.js';
+import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { byId, confirmAction, setReadout, toast } from '../ui/dom.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { M4, TAU, clamp, lerp, smooth } from '../core/math.js';
@@ -175,11 +176,14 @@ const Anchorage = {
     if (!quiet) {
       resetInput();
       this.play(true);
-      toast('已起锚，可以升帆');
+      const assisted=Boat.autoTrim && Boat.awa<noGoAngle(Boat.ship) && ['standard','casual'].includes(HelmAssist.preset());
+      this.motion.boxing=assisted;
+      toast(assisted ? '船头正顶风。想往左转就按住左舵，往右转就按住右舵，船员会帮你升帆。' : '已起锚，可以升帆');
     }
     this.sync();
     this.save();
   },
+  advanceNight,
   async rest() {
     const point=this.point;
     if (!point || !VoyageSurvival.canAct || modalPaused(PassagePilot.target)) return;
@@ -195,6 +199,11 @@ const Anchorage = {
     VoyageLog.update(true);
     const dawn=6.1;
     const hours=(dawn-Weather.hour+24)%24;
+    const finish=()=>this.wake(dawn,hours);
+    if (ashore) restByFire(hours,finish);
+    else finish();
+  },
+  wake(dawn,hours) {
     S.wt+=60*hours;
     Weather.hour=dawn; Weather.hourTgt=null; Weather.lastSolarX=Weather.absX();
     Weather.sampleNatural(); Weather.advancePreview(0);

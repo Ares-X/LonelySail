@@ -52,7 +52,7 @@ const CampFirePass={
   // After the scene pass has ended and resolved.
   draw({s,rect},timer){
     const steps=RT.profile===renderProfiles.high?32:RT.profile===renderProfiles.medium?16:0;
-    const limit=steps===32?160:steps===16?112:80;
+    const limit=steps===32?224:steps===16?144:80;
     const [x,y,w,h]=rect, scale=Math.min(.66,limit/Math.max(w,h));
     const width=Math.max(1,Math.round(w*scale)),height=Math.max(1,Math.round(h*scale));
     const uv=[x/RT.w,y/RT.h,w/RT.w,h/RT.h],projZ=[Cam.proj[10],Cam.proj[14]];
