@@ -273,6 +273,13 @@ fn main(@location(0) vP: vec3<f32>, @location(1) vN: vec3<f32>, @location(2) vC:
     var shadedColor = albedo * (lambert + ((vec3<f32>(0.62f, 0.41f, 0.22f) * lampLight) * (0.4f + (0.6f * max(dot(surfaceNormal, normalize(lamp)), 0f)))));
     shadedColor = (shadedColor + (((unnamed.uDirect * pow(max(dot(surfaceNormal, normalize((V + unnamed.uSun))), 0f), shine)) + (unnamed.uMoonlight * pow(max(dot(surfaceNormal, normalize((V + unnamed.uMoon))), 0f), (shine * 0.7f)))) * metal));
     shadedColor = (shadedColor + ((unnamed.uAmbient * (metal * edge)) * 0.64f));
+    if (unnamed.uKind == 3f) {
+        // Thin filaments catch the sky and the deck light even at grazing
+        // angles. vC already includes the finer leader's coverage.
+        let dusk = 1f - smoothstep(-0.14f, 0.22f, unnamed.uSun.y);
+        let thread = vec3(0.155f, 0.18f, 0.19f)*dusk + vec3(0.35f, 0.24f, 0.13f)*lampLight;
+        shadedColor += vC * thread;
+    }
     if (vM == 1f) {
         let refl = reflect(-(V), surfaceNormal);
         let silver = smoothstep(-0.05f, 0.09f, -(vLocal.y)) * (0.5f + (0.5f * edge));
