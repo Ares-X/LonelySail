@@ -185,7 +185,9 @@ const Waves = {
   updatePassage(t) {
     const source=SleeperPassage, water=this.passageWater;
     water[2]=source.strength>.001 ? source.strength : 0;
-    if(!water[2])return;
+    // Keep tracking emitted fronts as the fog builds. The same positions
+    // drive the forecast and, once visible, the surface displacement.
+    if(!water[2] && SeaRisk.current?.level!==4)return;
     water[0]=Globe.dx(source.x-this.originX); water[1]=source.z-this.originZ;
     const speed=Math.hypot(source.vx,source.vz);
     this.passageHull[0]=source.vx/Math.max(.001,speed);
@@ -287,7 +289,7 @@ const Waves = {
         return 1.48*swellAmplitude(area.crest,severity,area.level,i);
       });
     }
-    if (!this.passageWater[2] || SeaRisk.current?.level!==4) return found ? result : null;
+    if (SeaRisk.current?.level!==4) return found ? result : null;
     for (let i=0;i<PASSAGE_FRONTS;i++) {
       const k=i*4, packet=this.passageFront;
       const xFrom=x-packet[k],zFrom=z-packet[k+1],distance=Math.sqrt(xFrom*xFrom+zFrom*zFrom+16);
@@ -302,7 +304,8 @@ const Waves = {
         const px=xFrom+vx*eta,pz=zFrom+vz*eta;
         const sx=this.originX+x+vx*eta,sz=this.originZ+z+vz*eta;
         const hours=Weather.paused ? 0 : eta*Weather.timeFlow;
-        const strength=elderWeather(Weather.forecastAt(sx,sz,S.wt+60*hours,(Weather.hour+hours)%24));
+        const strength=lerp(elderWeather(Weather.forecastAt(sx,sz,S.wt+60*hours,(Weather.hour+hours)%24)),
+          elderWeather(Weather.cur),Weather.ovr<0 ? 0 : Weather.preview.amount);
         const origin=this.passageHistory[rollSlot(front)];
         const ahead=.5+.5*(px*origin.axisX+pz*origin.axisZ)/Math.hypot(px,pz,4);
         return 1.48*rollAmplitude(origin.amplitude*strength,packet[k+2]/PASSAGE_WAVE_SPEED+eta)*(.20+.80*ahead*ahead);

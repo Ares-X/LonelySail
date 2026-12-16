@@ -199,7 +199,7 @@ const SeaRisk = {
   },
   encounter() {
     if (!Waves.stormSwell[3] && !Waves.stormSwell[7] &&
-        (!Waves.passageWater[2] || this.current?.level!==4)) return null;
+        this.current?.level!==4) return null;
     if (Weather.sheltered() || !isVoyagePreview() && this.at(Weather.absX(),Weather.absZ()).level===1) return null;
     return Waves.stormEncounter(this.encounterState);
   }

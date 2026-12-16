@@ -2894,12 +2894,15 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     }
     foam = mix(max(spiller,streaks),max(spiller*(.4f+.48f*storm),streaks*.7f*storm),nearFilm);
     freshBubbles = spiller*.52f;
-    if (vPassageFace_1.z > 0.026f) {
+    if (vPassageFace_1.z > 0.036f) {
         // Wind ripples tear the crest on its way out. Foam gathers in patches
         // along the pressure front and dies away across the following trough.
-        lips = smoothstep(0.026f, 0.15f, vPassageFace_1.z);
+        // A broad roll breaks along its own lip even between wind chop.
+        // At range the unresolved froth reads as a broken line across the face.
+        lips = smoothstep(.036f, .097f, vPassageFace_1.z);
         bubbles_3 = smoothstep(0.38f, 0.7f, ft + 0.21f * (wavelet.w - 0.5f) + 0.14f * (folded.z - 0.5f));
-        breaking_1 = lips * bubbles_3 * (0.28f + 0.68f * smoothstep(-0.08f, 0.23f, 1f - J));
+        let frothCover = mix(bubbles_3, .79f, .72f*smoothstep(28f,115f,dist));
+        breaking_1 = lips * frothCover * (.72f + .28f * smoothstep(-.08f, .23f, 1f - J));
         foam = max(foam, breaking_1);
         freshBubbles = max(freshBubbles, breaking_1 * 0.76f);
     }
@@ -3812,6 +3815,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let grazing = 0.021f + 0.979f * pow(1f - max(dot(N, V), 0f), 5f);
         col = col + beaconLight * (0.035f * max(dot(N, lensDir), 0f) + 0.9f * mirrored * grazing);
     }
+    // The oncoming face reflects less open sky beneath the breaking ridge.
+    col *= 1f-.28f*smoothstep(.045f,.19f,-dot(vPassageFace_1.xy,V.xz));
     foamCol = amb * 0.9f + sunlight * (max(dot(N, L), 0f) * 0.55f + 0.12f) + moonlight * 0.25f;
     // The rim picks up overhead light; the thin foam left in the trough stays blue-grey.
     rim = clamp(0.54f + 0.52f * swellNormal.y + 0.23f * vH_1 / (unnamed.uWaveH + 0.12f), 0.58f, 1.43f);
