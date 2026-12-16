@@ -2849,6 +2849,11 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         foam = max(foam, breaking_1);
         freshBubbles = max(freshBubbles, breaking_1 * 0.76f);
     }
+    // The pressure drop at a submerged rail breaks into the same moving
+    // streaks as the incident crest. The unmodified sea height is vH.
+    let railHead = smoothstep(.12f,.68f,vH_1-vWorld_1.y);
+    let froth = railHead * smoothstep(.31f,.68f,ft+.24f*(wavelet.w-.5f));
+    foam = max(foam,.76f*froth);
     foam = clamp(foam + wakeFoam + max(shore, rockFoam), 0f, 1f);
     foam = foam * exp(-dist * 0.0006f);
     envN = normalize(mix(swellNormal, N, vec3(mix(0.82f, 0.93f, unnamed.uGaleSea.x))));

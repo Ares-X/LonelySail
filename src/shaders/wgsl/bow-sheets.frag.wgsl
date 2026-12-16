@@ -4,8 +4,27 @@ struct gl_DefaultUniformBlock {
 }
 @group(1) @binding(0) var<uniform> scene: gl_DefaultUniformBlock;
 
+// Tear the advancing lip in both directions, at the scale of a few cm.
+fn brokenFilm(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = smoothstep(vec2(0f),vec2(1f),fract(p));
+    let k = dot(i,vec2(1f,113f));
+    let h = fract(sin(k+vec4(0f,1f,113f,114f))*4321.321f);
+    return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+}
+
 @fragment
 fn main(@location(0) uv: vec2<f32>, @location(1) state: vec3<f32>) -> @location(0) vec4<f32> {
+    if (state.x < 0f) {
+        let flow = vec2(state.y*1.51f + 2.8f*uv.y,uv.y*6f+.97f*sin(2f*state.y));
+        let ridge = brokenFilm(flow);
+        let torn = brokenFilm(4.1f*flow+vec2(ridge));
+        let body = .61f*ridge+.39f*torn;
+        let lace = smoothstep(.43f,.8f,body+.2f*uv.y);
+        let foam = mix(scene.uWater,scene.uCol,.074f+.39f*lace);
+        let alpha = state.z*smoothstep(0f,.26f,uv.y)*smoothstep(.07f,.41f,body+.31f-.69f*uv.y)*(.22f+.31f*lace);
+        return vec4(foam*alpha,alpha);
+    }
     let age = state.x;
     let seed = state.y;
     let fold = sin(17f*uv.x+seed+1.6f*sin(8f*uv.x-seed));
