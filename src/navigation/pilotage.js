@@ -229,6 +229,7 @@ const PassagePilot = {
     }
     // The chart was pausing the voyage until this handover to the pilot.
     if (voyageChartPanel().open) resetVoyageClock();
+    this.cruiseSpeed=Math.max(1,Boat.u);
     this.target=Chart.target; this.ship=Boat.ship; this.savedTrim=Boat.autoTrim;
     const mail=OffshoreMail.live, relay=MailRelay.live;
     const returningCrew=mail && mail.stage!=='search' && Chart.target===OffshoreMail.mark;
@@ -280,6 +281,7 @@ const PassagePilot = {
     if(!this.target) return;
     if(input.steer || input.sheet || input.sail || (this.waiting && input.spill) || Fishing.phase!=='off' || TempleView.active ||
        Chart.target!==this.target || Boat.ship!==this.ship) {this.stop('已接管船舵');return;}
+    this.cruiseSpeed+=(Math.hypot(Boat.u,Boat.v)-this.cruiseSpeed)*-Math.expm1(-dt/30);
     const towing=OffshoreMail.live?.stage==='tow';
     this.nextFix-=dt;
     if(this.nextFix<=0) {
@@ -350,7 +352,11 @@ const PassagePilot = {
         this.tackWatch={mark:p.options.next,side:alternate,since:S.simT};
       }
       // Hold the advantage through the same 12 s look-ahead used for a planned turn.
-      if(canTack && (p.turn.range<Math.max(22,Boat.ship.length*2,speed*12) ||
+      // Do not start turning outside a small anchorage's entire arrival
+      // circle. A short final beat needs enough way to cross the wind.
+      const docking=this.target===Chart.woodlandAnchorage;
+      const turnLead=docking ? Math.max(9,Boat.ship.length,speed*5) : Math.max(22,Boat.ship.length*2,speed*12);
+      if(canTack && (p.turn.range<turnLead ||
           (this.tackWatch && S.simT-this.tackWatch.since>=12))) {
         Chart.firstTack=alternate; this.nextTack=S.simT+25; p=Chart.pilotage();
       }
@@ -361,8 +367,14 @@ const PassagePilot = {
       const clearance=helmRoom(speed);
       const clear=distance=>Globe.clearLeg(x,z,x+dx*distance,z+dz*distance);
       if(Boat.ground>0 || !clear(clearance)) {this.stop('近岸浅水，请接管船舵');return;}
-      if(p.mode==='tack' && S.simT>=this.nextTack && !clear(Math.max(200,speed*65))){
-        if(p.options[alternate]){
+      // A shoal beyond the layline is not on this leg. Looking through a
+      // scheduled turn makes the pilot reverse every time the watch expires.
+      const lookAhead=Math.max(200,speed*65);
+      if(p.mode==='tack' && S.simT>=this.nextTack && !clear(docking ? Math.min(p.turn.range,lookAhead) : lookAhead)){
+        // During the cast-off turn the instantaneous drift can still point
+        // through the pier. Never trade a clear reach for a shorter dead end.
+        const course=a=>Globe.clearLeg(x,z,x-lookAhead*Math.sin(a*radiansPerDegree),z+lookAhead*Math.cos(a*radiansPerDegree));
+        if(p.options[alternate] && (this.target.kind!=='harbour' || !harbourAt() || !course(p.aim) || course(p[alternate]))){
           Chart.firstTack=alternate; p=Chart.pilotage(); this.heading=-p.aim*radiansPerDegree;
           this.nextTack=S.simT+65;
         }
