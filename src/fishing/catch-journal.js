@@ -2,7 +2,7 @@ import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, settle, toast } from '../ui/dom.js';
-import { Globe } from '../world/geography.js';
+import { Globe, chartedWorldLand } from '../world/geography.js';
 import { Islands } from '../world/coastlines.js';
 import { angWrap, bearingDeg, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -206,8 +206,10 @@ const FishGuide = {
       FishingHUD.closeBook(); FishingHUD.update(0);
     };
     byId('fish-mark-ground').onclick=()=>{
-      const place=this.markFor(this.pageGround(this.selected));
-      if (!place || !['off','ready'].includes(Activity.fishing) || Fishing.pendingCast) return;
+      if (!this.selected || !['off','ready'].includes(Activity.fishing) || Fishing.pendingCast) return;
+      const ground=this.pageGround(this.selected);
+      const place=this.rockMark(this.selected,ground) || this.markFor(ground);
+      if (!place) return;
       byId('fish-book').close();
       if (Activity.fishing==='ready') toggleFishing();
       UI.locateOnChart(place);
@@ -453,6 +455,22 @@ const FishGuide = {
       phase==='landed' ? fishingGroundAt(this.boatPoint()) : Fishing.location())).id;
     return fish.grounds[here] ? here : this.primaryGround(fish);
   },
+  rockMark(fish, ground) {
+    if (fish.id!=='pineconefish' || ground!=='star-tide') return null;
+    const island=chartedWorldLand.find(land=>land.id==='charted-basalt-chain-1');
+    if (!island) return null;
+    const x=island.x+373, z=island.z-385, cast=14;
+    const hook={x,z:z+cast};
+    // The free bamboo rod can cast here; its cast range also gives a
+    // conservative depth limit without borrowing the current deck position.
+    const rod=Fishing.rods.find(tackle=>tackle.id==='shore');
+    if (!rod || cast>rod.range || fishingGroundAt({x,z}).id!==ground || fishingGroundAt(hook).id!==ground ||
+        !Chart.canMarkSharedWaypoint(x,z)) return null;
+    const bed=fishingBedAt(hook,0);
+    if (bed.kind!=='rock' || !Fishing.canReachBed(hook,bed,rod.range)) return null;
+    return {id:'star-tide-pineconefish',kind:'waypoint',x,z,R:8,radius:25,name:'星潮海岩底',
+      description:'弦月列岛西南外水。停稳后朝北抛约 14 米。入夜后，晴朗或有雾时，可用南极虾试试沉底。'};
+  },
   markFor(ground) {
     const id=fishingGrounds[ground].berth || ground;
     return Chart.places.find(place=>place.id===id);
@@ -536,8 +554,8 @@ const FishGuide = {
         if (knownBottomShort(site.point,bed)) prepare.textContent+='（预计触不到底）';
       }
     }
-    const mark=byId('fish-mark-ground'), destination=this.markFor(home);
-    mark.hidden=!['off','ready'].includes(Activity.fishing) || !!Fishing.pendingCast || Fishing.location().id===home;
+    const mark=byId('fish-mark-ground'), rock=this.rockMark(f,home), destination=rock || this.markFor(home);
+    mark.hidden=!['off','ready'].includes(Activity.fishing) || !!Fishing.pendingCast || (!rock && Fishing.location().id===home);
     if (!mark.hidden) mark.textContent=(Activity.fishing==='ready'?'收竿标记':'海图标记')+destination.name;
     this.paint();
   },
