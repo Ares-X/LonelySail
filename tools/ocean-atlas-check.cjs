@@ -25,8 +25,8 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function terrainSurvey({port, rows, columns}) {
   const {Globe, Islands, SeaRegions} = sailQA;
-  const width=Globe.width, height=2*Globe.pole;
-  const x0=sailQA.DEPARTURE.x-width/2, z0=sailQA.DEPARTURE.z-height/2;
+  const width=Globe.width, height=Globe.zSpan;
+  const x0=sailQA.DEPARTURE.x-width/2, z0=Globe.zMin;
   const sx=width/columns, sz=height/rows, threshold=-4;
   const cellCount=rows*columns, accessible=new Uint8Array(cellCount);
   const east=new Uint8Array(cellCount), south=new Uint8Array(cellCount);

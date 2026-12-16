@@ -26,7 +26,7 @@ const VoyageLog = {
   port:null, portCandidate:null, portSince:0, weather:null, weatherCandidate:null, weatherSince:0, leg:0,
   position() {
     const x=Weather.absX(), z=Weather.absZ();
-    return {x:Math.round(Globe.xNear(x,DEPARTURE.x)),z:Math.round(clamp(z,DEPARTURE.z-Globe.pole,DEPARTURE.z+Globe.pole)),
+    return {x:Math.round(Globe.xNear(x,DEPARTURE.x)),z:Math.round(clamp(z,Globe.zMin,Globe.zMax)),
       water:SeaRegions.at(x,z)?.name || '公海',clock:shipClock()};
   },
   coordinates(x,z) {

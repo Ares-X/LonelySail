@@ -12,8 +12,13 @@ const homeBayBerth={id:bay.id,kind:bay.kind,symbol:bay.symbol,name:bay.name,...p
 
 // The navigation chart is an equidistant cylinder at game scale. The
 // simulation keeps continuous metres on deck; chart longitudes repeat.
+const zMin=worldDatum.z-worldDatum.pole, zMax=worldDatum.z+worldDatum.north;
 const Globe = {
+  zMin,zMax,zSpan:zMax-zMin,zCenter:(zMin+zMax)/2,
   width:worldDatum.width, pole:worldDatum.pole,
+  // World 1 still shares its original public waters with older game builds.
+  inCommunityV1(z,room=0){return Math.abs(z-worldDatum.z)+room<=worldDatum.pole;},
+  matchesWorldPlate(width,height){return width>0 && width*this.zSpan===height*this.width;},
   dx(delta){return delta-this.width*Math.floor(delta/this.width+.5);},
   xNear(x,reference){return reference+this.dx(x-reference);},
   latitude(z){return clamp((z-worldDatum.z)/this.pole,-1,1);}
@@ -114,25 +119,27 @@ function buildWorldLand() {
     [33800,2850,4030,590,0,6550,[.30,.13,.09,.05]],[36000,400,3420,420,1,6558],
     [37700,-1850,2710,253,0,6561],[-37100,-2470,1700,160,1,6564]]);
   group('basalt-chain','弦月列岛','一列火山残岛向北弯曲，各岛之间留有深水槽。','islands',[
-    [-25700,2100,740,187,0,5212],[-24600,2900,490,140,3,5217],[-23700,3660,345,67,1,5221],
-    [-22350,4100,410,84,3,5224],[-21200,4380,260,53,1,5228]]);
+    [3800,11400,740,187,0,5212],[4900,12200,490,140,3,5217],[5800,12960,345,67,1,5221],
+    [7150,13400,410,84,3,5224],[8300,13680,260,53,1,5228]]);
   group('wind-chain','听风群岛','分散的小山岛在东南信风带围出一条宽水道。','islands',[
-    [23400,-11800,790,163,0,3913],[24800,-11100,470,90,1,3915],[26500,-9890,325,66,2,3919],
-    [27220,-9330,225,58,3,3922]]);
+    [-11000,-700,790,163,0,3913],[-9600,0,470,90,1,3915],[-7900,1210,325,66,2,3919],
+    [-7180,1770,225,58,3,3922]]);
   group('verdant-grove','浮翠林岛','树岛从浅礁上升起，林根下的海湾有东南深水口。','grove',[
-    [19595,5320,173,30,1,7242,[.25,.14,.10,.055]],[19870,5530,125,22,1,7247],
-    [20122,5450,99,19,2,7251],[20315,5240,88,16,1,7257],[19380,5110,107,17,1,7260],
-    [19312,4930,61,12,2,7264]]);
+    [-16905,8020,173,30,1,7242,[.25,.14,.10,.055]],[-16630,8230,125,22,1,7247],
+    [-16378,8150,99,19,2,7251],[-16185,7940,88,16,1,7257],[-17120,7810,107,17,1,7260],
+    [-17188,7630,61,12,2,7264]]);
+  const polar=placePoint('polar-drift');
   const outlet=chartedIsland('twin-ridge-glacier','双脊冰川',
-    '北冕冰原的两道冰流在这里汇合，冰舌尽头是一道临海的蓝冰断崖。',29950,15920,1,1200,345,43671);
+    '北冕冰原的两道冰流在这里汇合，冰舌尽头是一道临海的蓝冰断崖。',polar.x-worldDatum.x+750,polar.z-worldDatum.z+1920,1,1200,345,43671);
   Object.assign(outlet,{iceCap:true,glacier:true,warm:.035,landGroup:'twin-ridge-glacier',labelLand:true,
     a:[.365,.042,.034,.021],p:[-Math.PI*.5,.48,2.25,4.1]});
   parts.push(outlet);
   for(const side of [-1,1]){
     const rows=[];
     for(let i=0;i<16;i++){
-      const x=(i-8)*Globe.width/16, polarBay=side===1 && Math.abs(x-29200)<6400;
-      const z=side*(Globe.pole+1530+410*Math.sin(i*1.71+side));
+      const x=(i-8)*Globe.width/16, polarBay=side===1 && Math.abs(Globe.dx(worldDatum.x+x-polar.x))<6400;
+      const edge=(side===1?Globe.zMax:Globe.zMin)-worldDatum.z;
+      const z=edge+side*(1530+410*Math.sin(i*1.71+side));
       const r=polarBay?4220:4750+410*Math.sin(i*1.37);
       rows.push([x,z,r,180+105*(1+Math.sin(i*2.58+side)),i%3===0?0:1,13102+i+(side+1)*119,
         [.115,.076,.040,.023]]);
