@@ -302,7 +302,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
       const program=mesh.woodland ? PR.woodland : P;
       if(mesh.woodland && !trees){
         bindScenery(program);
-        bindShoreWind(program);
+        bindShoreWind(program,Cam.shoreTime??0);
         setU(program,'uWet',W.rain*.65);
         setU(program,'uPineClose',+campGroundActive);
         trees=true;

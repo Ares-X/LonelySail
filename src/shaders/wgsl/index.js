@@ -113,6 +113,7 @@ export const WGSL = {
   "port-glow": {vert:seaSurfaceFilmVert, frag:portGlowFrag},
   "port-paint": {vert:compVert, frag:portPaintFrag},
   "port-mist": {vert:seaSurfaceFilmVert, frag:portMistFrag},
+  "port-shadow": {vert:portVert, frag:vesselShadowFrag},
   "port-town": {vert:portVert, frag:portFrag},
   "three": {vert:threeVert, frag:threeFrag},
   "woodland": {vert:woodlandVert, frag:boatFrag},

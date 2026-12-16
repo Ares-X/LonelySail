@@ -69,11 +69,13 @@ function common(P, eye=Cam.pos) {
 
 const BIO = [0.15, 0.75, 1.0];
 
-export function bindShoreWind(P) {
+export function bindShoreWind(P,elapsed=0) {
   const w=Weather.cur, angle=Waves.windAng;
-  setU(P,'uShoreAir',[Waves.originX%512-S.gust.shiftX,Waves.originZ%512-S.gust.shiftZ,
-    w.wind*Math.sin(angle),w.wind*Math.cos(angle)]);
-  setU(P,'uPulse',[w.storm,gustResponse(w),S.simT]);
+  // Port visits freeze voyage time. Continue the same wind from the entry phase.
+  const x=w.wind*Math.sin(angle), z=w.wind*Math.cos(angle);
+  setU(P,'uShoreAir',[Waves.originX%512-S.gust.shiftX-x*.56*elapsed,
+    Waves.originZ%512-S.gust.shiftZ-z*.56*elapsed,x,z]);
+  setU(P,'uPulse',[w.storm,gustResponse(w),S.simT+elapsed]);
 }
 
 function bindWindPatches(programs){

@@ -11,12 +11,12 @@ function shadowMap(label,size,layers) {
     filter:{...linear,compare:'less-equal'}});
   const views=Array.from({length:layers},(_,layer)=>makeTarget({depth:textureView(map,{layer})}));
   const matrices=new Float32Array(16*layers);
-  function cast(camera,geometry,layer=0,first=0) {
+  function cast(camera,look,layer=0,first=0) {
     camera.updateMatrixWorld();
     const vp=new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     vp.toArray(matrices,16*layer);
     beginPass(views[layer],{depth:1,label});
-    castShoreDepth(geometry,vp.elements,first);
+    castShoreDepth(look,vp.elements,first);
     endPass();
   }
   return {map,matrices,cast};
@@ -32,7 +32,7 @@ function projectLamp(shore) {
   for(const [face,axis] of axes.entries()) {
     camera.up.set(0,axis[1]?0:1,axis[1]);
     camera.lookAt(new Vector3(...axis).add(camera.position));
-    lamp.cast(camera,shore.caster,face,shore.localFirst);
+    lamp.cast(camera,shore,face,shore.localFirst);
   }
   return lamp;
 }
@@ -50,15 +50,16 @@ export function projectShore(shore) {
   const {left,right,top,bottom,near,far,size}=portShadows.key;
   const key=shore.key??=shadowMap('港街投影',Math.min(size,maxTextureSize),1);
   if(shore.wet>0 && shore.lamp>0 && !shore.point)shore.point=projectLamp(shore);
-  // Pan and the animation clock don't move the shadow camera. Refit only
-  // on changing observation point or changing the weather in the viewer.
+  // Keep the static quay cached. Up the stairs, wind moves the canopy
+  // through the sun view even when the visitor is standing still.
   const source=shore.keyDir;
-  if(key.eye?.every((v,i)=>v===shore.eye[i] && key.axis[i]===source[i]))return;
+  const moving=shore.eye[1]>18;
+  if(!moving && key.eye?.every((v,i)=>v===shore.eye[i] && key.axis[i]===source[i]))return;
   key.eye=shore.eye;
   key.axis=source.slice();
   const camera=new OrthographicCamera(left,right,top,bottom,near,far);
   const focus=new Vector3(...shore.eye);
   camera.position.fromArray(source).multiplyScalar(48).add(focus);
   camera.lookAt(focus);
-  key.cast(camera,shore.caster);
+  key.cast(camera,shore);
 }

@@ -18,7 +18,7 @@ struct gl_DefaultUniformBlock {
     uFogBank: vec4<f32>,
     uCoastalFog: vec2<f32>,
     uPineMist: vec3<f32>,
-    uForest: vec3<f32>,
+    uForest: vec4<f32>,
     uHearth: vec4<f32>,
     uWorksLightVP: mat4x4<f32>,
     uSunCol: vec3<f32>,
@@ -87,8 +87,11 @@ fn forestAir(ray: vec3<f32>, distance: f32) -> vec4<f32> {
         let t = (prev + next) * 0.5f;
         prev = next;
         let p = unnamed.uEye + ray*t;
-        let groundUV = (p.xz - unnamed.uPineMist.xy) / 256f + vec2(0.5f);
-        let above = p.y - textureSample(uPineHeights_image,uPineHeights_sampler,groundUV).x * 63.75f;
+        var above = p.y;
+        if (unnamed.uForest.w>0f) {
+            let groundUV = (p.xz - unnamed.uPineMist.xy) / 256f + vec2(0.5f);
+            above -= textureSample(uPineHeights_image,uPineHeights_sampler,groundUV).x * 63.75f;
+        }
         let drift = vec3((p.xz - unnamed.uTravel * 0.08f)*0.062f,p.y*0.14f);
         let veil = smoothstep(0.19f,0.78f,textureSampleLevel(uNoise_image,uNoise_sampler,drift,0f).x);
         let shelf = 1f - smoothstep(0.24f,1.35f+veil,above);

@@ -1,7 +1,7 @@
 // The props the harbour scene still takes from three: the camp's furniture and stone fire pit, the berth's cargo and the sea turtle.
 // three keeps the scene graph, the glTF loader, the animation and the matrices; src/render/props.js draws them. The game owns the
 // textures, uniform values and passes.
-import {norm3,mix3} from '../../core/math.js';
+import {norm3,mix3,smooth} from '../../core/math.js';
 import {weather} from './port/grade.js';
 import {shores} from '../../world/port-shores.js';
 import {Globe,chartedLandmarks,chartedWorldLand} from '../../world/geography.js';
@@ -95,6 +95,8 @@ export function createHarbourProps() {
         }
       }
       look.time=shoreTime??S.simT;
+      look.walkTime=shoreTime??0;
+      look.offset=[x,z];
       if(mirrored)look.reflection=null;
       if(look.time!==look.lastPose) {
         look.crew?.update(look.time);
@@ -103,6 +105,14 @@ export function createHarbourProps() {
       look.night=sky.night;
       look.storage=storageScale[0];
       look.wet=Math.min(1,Weather.cur.rain*1.24);
+      // The shore clock runs while the voyage is paused. Count each interval
+      // only once even when the wet quay submits a second, reflected view.
+      const now=S.simT+look.walkTime, dt=Math.max(0,now-(town.lastAir??now));
+      town.lastAir=now;
+      town.damp=Math.max(look.wet,(town.damp??0)*Math.exp(-dt/180));
+      const calm=1-smooth(5,12,Weather.cur.wind);
+      const dawn=Weather.hour<12?smooth(.01,.07,sky.sunDir[1])*(1-smooth(.16,.42,sky.sunDir[1])):0;
+      look.upland=[plan.tower?19.38:26,dawn*calm*(1-look.wet),town.damp*calm];
       // Quayside lamps also burn under a dark rain deck before sunset.
       // This only affects shore emitters, never the navigation lights or clock.
       look.lamp=look.night+(1-look.night)*look.wet*.78;
