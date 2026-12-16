@@ -26,10 +26,10 @@ async function trial(page,id,play,rod='shore') {
     // Start the duel at rest, without flying-fish's full sail and inherited headway.
     Object.assign(sailQA.Boat,{area:0,u:0,v:0,speed:0,yawRate:0});
     const species=f.species.find(s=>s.id===id);
-    const length={grouper:.60,mahi:1.04,scad:.30,'pacific-saury':.30}[id];
+    const length={'giant-trevally':1.65,grouper:.60,mahi:play==='high-line'||play==='slack-jump'?1.04:1.10,scad:.30,'pacific-saury':.30}[id];
     f.catchFish={species,length,weight:species.mass*length**3,
       bite:{...sailQA.fishingConditions(),ground:'coast',hour:12,rod:f.rodId,bait:f.baitId,method:f.method}};
-    if (id==='grouper' && play!=='deep') {
+    if ((id==='grouper' || id==='giant-trevally') && play!=='deep') {
       // Tangential cast along the submerged rock at the foot of the lighthouse.
       const rock=sailQA.Islands.landmarks.find(site=>site.id==='charted-lighthouse');
       let z=rock.z;
@@ -123,7 +123,7 @@ async function trophyFight(page,id,witness='') {
     Math.random=()=>draw;
     sailQA.warm(1.5);
     // Isolate the fish's run on the same hull, using specimens of equal mass.
-    const weight=88;
+    const weight=id==='sailfish'?72:88;
     f.rodId='boat'; f.floatDepth=1.5; f.target=f.castPoint(sailQA.FishingStation.origin,sailQA.FishingStation.bearing,f.rod.range);
     f.catchFish={species,length:Math.cbrt(weight/species.mass),weight,
       bite:{...sailQA.fishingConditions(),ground:f.location().id,hour:12,rod:f.rodId,bait:f.baitId,method:'float'}};
@@ -142,6 +142,7 @@ async function trophyFight(page,id,witness='') {
     const key=down=>window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',
       {code:'Space',key:' ',bubbles:true,cancelable:true}));
     let deepest=0,air=0,roll=0,steep=0,payout=0,travel=0,looseFrames=0,circleSweep=0;
+    let breaches=0,crossing=0;
     let firstBreach=null,entry=null,alive=0,wasAirborne=false;
     const firstDuration=f.runDuration, initialLine=f.lineOut;
     let shakeLeft=0,shakeRight=0,sprint=0,firstPayout=0,returnPayout=0;
@@ -171,6 +172,8 @@ async function trophyFight(page,id,witness='') {
         sprint=Math.max(sprint,f.payoutRate);
         firstPayout=Math.max(firstPayout,f.lineOut-initialLine);
       } else if (!f.rail) returnPayout+=Math.max(0,f.lineOut-lastLine);
+      if (above>0 && !wasAirborne && f.runNumber===1) breaches++;
+      if (f.runNumber===2 && f.burst>.5) crossing=Math.max(crossing,Math.abs(Math.sin(f.runHeading-azimuth)));
       if(above>0 && firstBreach===null) firstBreach=alive;
       if(above<=0 && wasAirborne && entry===null) entry=alive;
       wasAirborne=above>0;
@@ -187,7 +190,7 @@ async function trophyFight(page,id,witness='') {
         throw Error('线轮转速与实际米数不符');
     }
     key(false);
-    return {id,firstDuration,firstPayout,returnPayout,alive,shakeLeft,shakeRight,sprint,air,deepest,circleSweep,steep,roll,travel,haul:f.towedMetres,payout,firstBreach,entry,looseFrames,
+    return {id,breaches,crossing,firstDuration,firstPayout,returnPayout,alive,shakeLeft,shakeRight,sprint,air,deepest,circleSweep,steep,roll,travel,haul:f.towedMetres,payout,firstBreach,entry,looseFrames,
       phase:f.phase,zero:!(f.linePull || f.towLoad || f.windRate || f.payoutRate)};
   },{id,draw:FIGHT_DRAW,witness});
 }
@@ -277,6 +280,10 @@ async function main(){
     assert.equal(follow.title,'断线','礁缝磨断的结果不是空钩');
     assert.ok(recoveredReef.phase==='landed' && recoveredReef.peakHold>counter.peakHold,'读出礁坡约一秒后再侧牵，仍来得及解围');
     assert.ok(counter.peakHold<follow.peakHold && deep.cover===null && !deep.cues.includes('cover'));
+    // At 1.04 m the line parts before the hook tears free. Keep that
+    // specimen and use the same 1.10 m fish for all three jump responses.
+    const line=await trial(page,'mahi','high-line');
+    assert.ok(line.phase==='lost' && line.title==='断线' && line.message.includes('绷断'));
     assert.ok(high.phase==='lost' && high.message.includes('跃') && lower.phase==='landed' && lower.response==='low-jump','跃水随鱼降竿可保住鱼');
     assert.equal(high.title,'空钩','跃水甩脱而未断线时仍是空钩');
     assert.ok(lower.peakWear<high.peakWear);
@@ -305,6 +312,13 @@ async function main(){
     assert.ok(flat.deepest>tuna.deepest+1 && !flat.air,'大比目鱼在紧线下向深水扎');
     assert.ok([bill,tuna,flat].every(t=>t.travel>.5 && t.roll>1 && t.payout>.1 && t.phase==='landed' && t.zero));
     assert.ok(tuna.haul>0,'绷线时顺牵引方向的实际位移应正常计数');
+    assert.ok(tuna.deepest>5,'蓝鳍的第一冲把线带进深水');
+    const sail=await trophyFight(page,'sailfish'), sword=await trophyFight(page,'swordfish');
+    assert.ok(sail.breaches===2 && bill.breaches===1,'平鳍旗鱼连跃两次，黑枪鱼落水后继续往前');
+    assert.ok(sword.crossing>.9 && sword.returnPayout>0,'剑鱼横切后再向外夺线');
+    assert.ok([sail,sword].every(f=>f.phase==='landed' && f.alive>=45 && f.alive<=90));
+    const raid=await trial(page,'giant-trevally','follow','boat'), turn=await trial(page,'giant-trevally','counter','boat');
+    assert.ok(raid.cues.includes('cover') && turn.peakHold<raid.peakHold,'浪人鲹冲向实际礁坡，反向侧牵可缩短贴礁时间');
     const stow=await trophyFight(page,'bluefin','stow');
     assert.ok(stow.phase==='off' && stow.before[2]>0 && stow.distance>0,'大鱼牵船时按 F 收竿，船体继续移动');
     assert.deepEqual(stow.after,stow.before,'收竿瞬间保留纵向、横向和转向速度');
