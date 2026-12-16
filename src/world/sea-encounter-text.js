@@ -1,5 +1,6 @@
 // Local observations only: keep the text separate from the conduct of the encounter.
 export const seaEncounterText = {
+  'drift-crate':{name:'漂来的木箱',clue:'水上有只木箱，绳圈露在外面。',near:'让箱子从舷边过，放慢船速伸钩。'},
   'passing-packet':{name:'迎面邮船',clue:'前头有艘邮船。',near:'靠近到六十米内，可以打个招呼。'},
   'passing-whale':{name:'远洋过鲸', clue:'听见一阵低沉的鲸鸣。', near:'留意水面，等鲸背浮出来。'},
   'flying-fish-pass':{name:'飞鱼越浪', clue:'船前的水面闪过几道银光。', near:'飞鱼贴着浪尖掠过。'},
