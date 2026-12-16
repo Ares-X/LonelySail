@@ -12,6 +12,7 @@ import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
 import { CabinFittings } from '../../vessels/cabin-fitout.js';
 import { Shipyard, prepareRunningRig, gaffHeadShift, sailArea } from '../../vessels/shipyard.js';
+import { Spray } from '../../vessels/sailing.js';
 import { DeckWash } from '../../vessels/deck-wash.js';
 import { RigStrain } from '../../vessels/rig-strain.js';
 import { waterplanes } from '../../vessels/hull-dynamics.js';
@@ -175,6 +176,21 @@ function drawVessel(P, parts = vessel, state = Boat, filtered = false, render = 
     setU(P, 'uModel', M4.mul(model, helm));
     if(part.sleeve && !emptySeat) part.mesh.pose(angle,helm,crew);
     draw(P,part.mesh,render,0,emptySeat && part.hand ? part.hand.first : part.mesh.count);
+  }
+  if (P.u.uSailSpray) {
+    // Delay contact until the bow jet reaches the canvas. Keep the previous
+    // strike draining while the next one is still in the air.
+    const contacts=[0,0,0,0];
+    if (state===Boat) {
+      let n=0;
+      for(let i=Spray.deckBursts.length-1;i>=0 && n<4;i--){
+        const burst=Spray.deckBursts[i], age=S.simT-burst.born;
+        if (burst.ship!==state.ship || age<.2 || age>=1.95) continue;
+        contacts[n++]=age-.2;
+        contacts[n++]=burst.hit[1];
+      }
+    }
+    setU(P,'uSailSpray',contacts);
   }
   const dye=state.canvasDye || Shipyard.dyes[fit.dye];
   for (const [i,sail] of parts.sails.entries()) {
