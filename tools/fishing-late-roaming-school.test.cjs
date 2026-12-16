@@ -13,7 +13,6 @@ const context = "globalThis[Symbol.for('lonelysail.adjacent-school-test')]";
 // Ship, sea surface and output owners provide headless fixture inputs; the chart,
 // legal pool, random picker, hook action and pressure stores run the game code.
 const surfaces = {
-  'vessels/boat-state.js': 'export const Boat={x:0,z:0,u:0,v:0,fwd(){return [Math.sin(this.heading),Math.cos(this.heading)];}};',
   'startup/cover-state.js': 'export const bootQuery=new URLSearchParams();',
   'core/voyage-seed.js': `import {mulberry32} from './math.js'; const p=${context};
     export const sideRandom=mulberry32, voyageRandom=()=>{
