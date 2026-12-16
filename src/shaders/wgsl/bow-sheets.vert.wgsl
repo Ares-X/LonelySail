@@ -34,8 +34,7 @@ fn main(@builtin(vertex_index) index: u32, @location(0) origin: vec4<f32>,
     }
     let t = max(0f,timing.x-.048f*uv.x);
     let seed = timing.z;
-    let rib = sin(19f*uv.x+seed+1.7f*sin(8f*uv.x-seed));
-    let fan = (.62f+.38f*sin(3.14159f*uv.x))*(.87f+.13f*rib);
+    let fan = .72f+.21f*sin(3.14159f*uv.x)+.07f*sin(6f*uv.x+seed+t*3f);
     let flight = t*h;
     let curl = smoothstep(.66f,1f,h)*fan;
     let along = drift.z*t - (uv.x+.12f*h*uv.x)*launch.z;
