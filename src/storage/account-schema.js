@@ -110,7 +110,15 @@ export const AccountSchema = {
           !Number.isFinite(item.x) || !Number.isFinite(item.z))
         throw Error('待打捞记录无效：'+id);
     }
-    const nav=saved.navigation, position=nav.position;
+    const nav=saved.navigation, position=nav.position, trip=nav.tradeTrip;
+    if (Object.hasOwn(nav,'tradeTrip') && (!record(trip) || !Number.isSafeInteger(trip.count) || trip.count<0 ||
+        !HARBOURS.some(port=>port.id===trip.origin) || typeof trip.away!=='boolean'))
+      throw Error('出海记录无效。');
+    const market=saved.fishMarket;
+    if (Object.hasOwn(market,'mealTrips') && (!record(market.mealTrips) ||
+        Object.entries(market.mealTrips).some(([id,visit])=>!HARBOURS.some(port=>port.id===id) ||
+          !Number.isSafeInteger(visit) || visit<0 || visit>(trip?.count ?? 0))))
+      throw Error('饭馆委托记录无效。');
     if (!Number.isSafeInteger(nav.epoch) || nav.epoch<0 || !HARBOURS.some(port=>port.id===nav.berth) ||
         !Number.isSafeInteger(nav.cargoLoss) || nav.cargoLoss<0 || !Number.isFinite(nav.weatherTime) || nav.weatherTime<0 || nav.crests.length>32 ||
         nav.crests.some(id=>typeof id!=='string' && !Number.isSafeInteger(id)) ||
@@ -122,7 +130,8 @@ export const AccountSchema = {
         !Number.isSafeInteger(saved.finance.claimPenalty) || saved.finance.claimPenalty<0)
       throw Error('船险优待记录无效。');
     const ts=saved.freight.tradeSeason;
-    if (![ts.index,ts.small,ts.large,ts.offshore===undefined?0:ts.offshore].every(n=>Number.isSafeInteger(n) && n>=0))
+    if (![ts.index,ts.small,ts.large,ts.offshore===undefined?0:ts.offshore].every(n=>Number.isSafeInteger(n) && n>=0) ||
+        (Object.hasOwn(ts,'byTrip') && ts.byTrip!==true))
       throw Error('航季贸易配额无效。');
     if (position!==null && (!record(position) || !knownShip(position.ship) ||
         ![position.x,position.z,position.heading,position.u,position.v,position.area,position.sheet,position.hour,
