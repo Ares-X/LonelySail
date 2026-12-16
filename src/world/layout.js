@@ -160,6 +160,7 @@ const places=[
   landmark('dagon', '达贡碑礁', '旧海图将这里记作碑礁。渔民很少在附近过夜。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', -650, 270, 2, 55, 4, 721, undefined, 'flying-fish'),
   landmark('dagon-tablet', '深渊独石', '漆黑的独石立在海中。斜光擦过潮痕，露出一头鲸；靠近才看清，鲸旁的手指之间连着蹼。', -780, -620, 2, 34, 2.4, 731, undefined, 'lantern-gyre'),
   {id:'charted-setsail',kind:'point',anchorId:'home',offsetM:[0,-195]},
+  {id:'south-light-skerry',kind:'point',offsetM:[-944,-309]},
   {id:'south-ice-vantage',kind:'point',offsetM:[849,-worldDatum.south+3643]},
   landmark('devil-reef', '魔鬼礁', '老水手入夜绕开这道黑礁。月下有几道水痕横穿波列，一前一后向礁外游去。', 500, 1530, 2, 28, 3.0, 733, undefined, 'squall-passage'),
 
