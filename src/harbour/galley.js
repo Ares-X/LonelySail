@@ -9,8 +9,6 @@ import { Ledger } from '../storage/ledger.js';
 import { PortOffice } from './port-office.js';
 import { activateVoyageAudio } from '../audio/voyage-audio.js';
 
-const sizzleRandom=mulberry32(0x53697a7a);
-
 const Galley = {
   round:null, frame:0, source:null,
   favorite(portId) { return portId==='cape'?'双面脆皮':'余烬嫩烤'; },
@@ -42,22 +40,27 @@ const Galley = {
       const r=this.round;
       if (!r || r.phase!=='prep') return;
       activateVoyageAudio();
-      r.phase='cooking'; r.last=performance.now(); r.nextSizzle=0;
+      r.phase='cooking'; r.last=performance.now();
+      Snd.updateGrill(r,1,1,-.14,'campGrillSet');
       this.controls(); this.tick();
       byId('galley-turn').focus({preventScroll:true});
     };
     byId('galley-turn').onclick=()=>{
       const r=this.round;
-      if (r?.phase==='cooking') {r.side=1-r.side; r.nextSizzle=0; this.paint();}
+      if (r?.phase==='cooking') {
+        r.side=1-r.side;
+        Snd.updateGrill(r,r.hot ? 1 : .23,1,r.hot ? -.14 : .14,'campGrillTurn');
+        this.paint();
+      }
     };
     byId('galley-zone').onclick=()=>{
       const r=this.round;
-      if (r?.phase==='cooking') {r.hot=!r.hot; r.nextSizzle=0; this.paint();}
+      if (r?.phase==='cooking') {r.hot=!r.hot; this.paint();}
     };
     byId('galley-serve').onclick=()=>this.serve();
     dialog.addEventListener('close',()=>{
       if (dialog.open) return;
-      cancelAnimationFrame(this.frame); this.round=null; this.source=null;
+      Snd.stopGrill(); cancelAnimationFrame(this.frame); this.round=null; this.source=null;
       if (byId('port-office').open) byId('galley-open')?.focus({preventScroll:true});
     });
     document.addEventListener('visibilitychange',()=>{if(this.round) this.round.last=performance.now();});
@@ -134,13 +137,7 @@ const Galley = {
       const seconds=Math.min(.30,elapsed/1000);
       this.advanceDoneness(r,seconds);
       r.last=now;
-      if (now>=r.nextSizzle && Snd.ready && Snd.ctx.state==='running') {
-        // Wet skin spits as it meets the iron. On the cooler side the pops grow sparse.
-        const t=Snd.ctx.currentTime, strength=(r.hot ? .13 : .046)/(1+.8*r.faces[r.side]);
-        Snd.burst(Snd.white,t,.29,3650,.73,strength,'bandpass',Snd.amb,.016,1800);
-        Snd.burst(Snd.white,t+.07,.052,4600,1.1,strength*.76,'highpass',Snd.amb,.003);
-        r.nextSizzle=now+(r.hot ? 430 : 1040)+sizzleRandom()*380;
-      }
+      Snd.updateGrill(r,r.hot ? 1 : .23,1,r.hot ? -.14 : .14);
       this.paint();
     }
     this.frame=requestAnimationFrame(()=>this.tick());
@@ -211,7 +208,7 @@ const Galley = {
   async serve() {
     const r=this.round;
     if (!r || r.phase!=='cooking') return;
-    r.phase='serving'; cancelAnimationFrame(this.frame); this.controls();
+    r.phase='serving'; Snd.stopGrill(); cancelAnimationFrame(this.frame); this.controls();
     const result=this.outcome(r), id=r.species.id, portId=this.port.id;
     let message=result.words, served=true;
     if (r.sister && result.dish!=='焦边烤鱼' && result.dish!=='回炉烤鱼') {
@@ -242,7 +239,10 @@ const Galley = {
     }
     if (this.round!==r || !byId('galley').open) return;
     r.phase='done'; this.controls();
-    if (served && result.dish!=='回炉烤鱼') this.plate(result.dish);
+    if (served && result.dish!=='回炉烤鱼') {
+      this.plate(result.dish);
+      Snd.cookware(.68,-.14);
+    }
     byId('galley-sign').textContent=message;
     byId('galley-done').focus({preventScroll:true});
   }

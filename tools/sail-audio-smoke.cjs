@@ -18,6 +18,12 @@ async function main() {
     await page.waitForFunction(() => sailQA.Snd.ready && sailQA.Snd.ctx.state === 'running');
     assert.ok(await page.evaluate(() => sailQA.Snd.foleyReady), 'offline sail recordings decode');
     assert.ok(await page.evaluate(() => sailQA.Snd.detailFoleyReady), 'offline ship details decode');
+    assert.ok(await page.evaluate(() => sailQA.Snd.actionFoleyReady), 'offline action recordings decode');
+    const silentOrInvalid=await page.evaluate(()=>Object.entries(sailQA.Snd.foley).filter(([,buffer])=>{
+      const samples=buffer.getChannelData(0);
+      return !samples.every(Number.isFinite) || !samples.some(x=>Math.abs(x)>.001);
+    }).map(([key])=>key));
+    assert.deepEqual(silentOrInvalid, [], 'every decoded cue produces finite, audible samples');
     await page.keyboard.press('b');
     const ship = process.argv[3] || 'black-pearl';
     await grantFixtureHull(page,ship);
