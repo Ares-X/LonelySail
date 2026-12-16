@@ -26,6 +26,7 @@ function parametricHull(ship) {
   const cockpit = ship.id === 'sloop' ? {from: -3.30, to: -.44, width: .8 * .985, sole: z => .503 + .009 * (z + 2.5) ** 2} : null;
   return {
     halfBeam,
+    canoeRim: z=>deck(z)+.24+.34*Math.pow(Math.abs(2*z/ship.length),3),
     // Sheer height: the top of the shell, where the flush deck and the rails land.
     deck,
     keel,
