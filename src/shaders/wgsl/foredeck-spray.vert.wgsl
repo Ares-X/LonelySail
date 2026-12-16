@@ -105,7 +105,7 @@ fn positionForedeckWater() {
     let corner = vertexNumber - (i32(floor((f32(vertexNumber) / f32(6i)))) * 6i);
     let uv = vec2<f32>(select(0f, 1f, (((corner == 1i) || (corner == 2i)) || (corner == 4i))), select(0f, 1f, (((corner == 2i) || (corner == 4i)) || (corner == 5i))));
     let sheet = particleIndex < 308i;
-    let particleSeed = f32(particleIndex);
+    let particleSeed = f32(particleIndex) + unnamed.uOrigin.w;
     // The first two point lattices are attached sheets. Later groups form the spray.
     if sheet {
         let gridParticle = particleIndex;
@@ -118,15 +118,15 @@ fn positionForedeckWater() {
         vUV = vec2<f32>(along, layer);
         vKind = 0i;
     } else {
-        let family = floor((f32((particleIndex - 308i)) / 5f));
+        let family = floor(f32(particleIndex - 308i) / 5f) + unnamed.uOrigin.w;
         let familySide = rand((family * 2.7f));
         side = select(1f, -1f, (familySide < 0.5f));
         let familyAlong = rand((family * 3.3f));
         let particleJitterAlong = rand((particleSeed * 1.17f));
-        along = clamp((familyAlong + (0.085f * (particleJitterAlong - 0.5f))), 0f, 1f);
+        along = clamp((familyAlong + (0.22f * (particleJitterAlong - 0.5f))), 0f, 1f);
         let familyLayer = rand((family * 0.91f));
         let particleJitterLayer = rand((particleSeed * 0.87f));
-        layer = clamp((familyLayer + (0.22f * (particleJitterLayer - 0.5f))), 0f, 1f);
+        layer = clamp((familyLayer + (0.41f * (particleJitterLayer - 0.5f))), 0f, 1f);
         variation = rand((particleSeed * 1.7f));
         vUV = ((uv * 2f) - vec2(1f));
         let airborneParticleOffset = (particleIndex - 308i);
@@ -155,7 +155,7 @@ fn positionForedeckWater() {
     if sheet {
         verticalVariation = 1f;
     } else {
-        verticalVariation = (0.92f + (0.22f * variation));
+        verticalVariation = (0.78f + (0.46f * variation));
     }
     jet = (jet * (mix(0.63f, 1f, contactLayer) * verticalVariation));
     let outwardBasis = unnamed.uSide;
@@ -201,6 +201,11 @@ fn positionForedeckWater() {
     vFlight = flightTime;
     vOpacity = (smoothstep(0f, 0.055f, (age - delay)) * (1f - smoothstep((0.42f + (0.08f * power)), (1.03f + (0.13f * power)), flightTime)));
     vOpacity = (vOpacity * (mix(0.46f, 1f, smoothstep(0.05f, 1f, power)) * (1f - (0.57f * max(-(bias), 0f)))));
+    // Only the root stays connected. Once caught by the wind, neighbouring
+    // layers have different flight times and must no longer span triangles.
+    if sheet {
+        vOpacity *= 1f - smoothstep(.055f, .17f, flightTime);
+    }
     let newWaterPosition = worldPosition;
     var boatLocal = (unnamed.uInvBoat * vec4<f32>(newWaterPosition.x, newWaterPosition.y, newWaterPosition.z, 1f)).xyz;
     let station = (2f * boatLocal[2u]) / unnamed.uShape.x;
@@ -226,9 +231,9 @@ fn positionForedeckWater() {
         deck = unnamed.uPlatform.y;
         overDeck = true;
     }
-    var radius = (0.005f + ((0.013f * variation) * variation)) * (0.82f + (0.2f * power));
+    var radius = (0.0035f + ((0.009f * variation) * variation)) * (0.82f + (0.2f * power));
     if (vKind == 2i) {
-        radius = ((0.095f + (0.15f * variation)) * (0.8f + (0.32f * power)));
+        radius = ((0.022f + (0.047f * variation)) * (0.8f + (0.32f * power)));
     }
     let penetration = (deck + 0.035f) - boatLocal[1u];
     if ((overDeck && (penetration > 0f)) && (verticalSpeed < 0f)) {
@@ -252,7 +257,7 @@ fn positionForedeckWater() {
             if (vKind == 2i) {
                 quadLongFactor = 1.45f;
             } else {
-                quadLongFactor = (1.55f + min((length(velocity) * 0.22f), 1.75f));
+                quadLongFactor = (1.1f + min(length(velocity) * .075f, .85f));
             }
             let stretch = quadLongFactor;
             let quad = (vec2<f32>(-(axis[1u]), axis[0u]) * vUV.x) + ((axis * vUV.y) * stretch);
@@ -265,7 +270,7 @@ fn positionForedeckWater() {
     clipVertex.gl_Position = (unnamed.uVP * vec4<f32>(particleCenter.x, particleCenter.y, particleCenter.z, 1f));
     vWorld = worldPosition;
     if !(sheet) {
-        vOpacity = (vOpacity * smoothstep(0.38f, 1.5f, clipVertex.gl_Position.w));
+        vOpacity = (vOpacity * smoothstep(.52f, 1.7f, clipVertex.gl_Position.w));
     }
     return;
 }
