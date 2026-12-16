@@ -30,6 +30,25 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
     assert.equal(await mode.getAttribute('aria-pressed'),'true');
     assert.equal(await basin.isVisible(),false);
     assert.equal(await page.evaluate(()=>sailQA.Chart.hits.some(hit=>hit.I.id==='squall-passage')),false);
+    const washed=await page.evaluate(()=>{
+      const {ChartSurvey,Globe,Weather,surveyColumns}=sailQA;
+      const rows=Globe.zSpan/(Globe.width/surveyColumns);
+      const canvas=document.createElement('canvas');
+      canvas.width=surveyColumns;canvas.height=rows;
+      const c=canvas.getContext('2d');
+      c.fillStyle='rgba(220,70,90,.55)';c.fillRect(0,0,surveyColumns,rows);
+      const col=ChartSurvey.column(Weather.absX()),row=ChartSurvey.row(Weather.absZ()),unknown=(col+4)%surveyColumns;
+      const read=x=>[...c.getImageData(x,row,1,1).data], before=read(col);
+      const grid=ChartSurvey.paperGrid(0,0,surveyColumns,rows,1,1);
+      ChartSurvey.veil(c,grid,{left:0,top:0,right:surveyColumns,bottom:rows});
+      return {before,known:read(col),unknown:read(unknown),
+        knownVisited:grid.has(row*surveyColumns+col),unknownVisited:grid.has(row*surveyColumns+unknown)};
+    });
+    assert.equal(washed.knownVisited,true);
+    assert.equal(washed.unknownVisited,false);
+    assert.deepEqual(washed.known,washed.before);
+    assert.ok(Math.max(...washed.unknown.slice(0,3))-Math.min(...washed.unknown.slice(0,3))<=2);
+    assert.equal(washed.unknown[3],washed.before[3]);
     await page.locator('#chart-coasts').click();
     const home=page.getByRole('button',{name:/起航港/});
     assert.equal(await home.isVisible(),true);
@@ -62,11 +81,11 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
       const east=sailQA.ChartSurvey.column(sailQA.Weather.absX());
       await sailQA.ChartSurvey.flush();
       const saved=sailQA.Ledger.state.exploration.cells;
-      return {local, west, east, edges:[sailQA.ChartSurvey.has(row*sailQA.surveyColumns),sailQA.ChartSurvey.has(row*sailQA.surveyColumns+sailQA.surveyColumns-1)],
+      return {local, west, east, columns:sailQA.surveyColumns, edges:[sailQA.ChartSurvey.has(row*sailQA.surveyColumns),sailQA.ChartSurvey.has(row*sailQA.surveyColumns+sailQA.surveyColumns-1)],
         count:sailQA.ChartSurvey.count,saved};
     });
     assert.equal(result.local,9);
-    assert.equal(Math.abs(result.west-result.east),255);
+    assert.deepEqual([result.west,result.east].sort((a,b)=>a-b),[0,result.columns-1]);
     assert.deepEqual(result.edges,[true,true]);
     assert.ok(result.count>9 && result.count<30);
     const download=page.waitForEvent('download');
@@ -93,6 +112,6 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
     assert.equal(await mode.getAttribute('aria-pressed'),'true');
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.exploration.cells),result.saved);
     assert.deepEqual(errors,[]);
-    console.log('Chart survey passed: default, opt-in, aliases, PNG postcard, wrapped cells, reload and backup restore.');
+    console.log('Chart survey passed: default, opt-in ink, aliases, PNG postcard, wrapped cells, reload and backup restore.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
