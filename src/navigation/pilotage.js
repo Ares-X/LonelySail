@@ -24,7 +24,7 @@ import { Freight } from '../harbour/freight.js';
 import { Anchorage } from '../voyage/anchorage.js';
 import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { FogVoyage } from '../harbour/fog-voyage.js';
-import { setSail, UI, resetVoyageClock } from '../voyage/aboard.js';
+import { setSail, ShoreSalvage, UI, resetVoyageClock } from '../voyage/aboard.js';
 
 const broadReach=119*radiansPerDegree;
 
@@ -362,7 +362,8 @@ const PassagePilot = {
           this.nextTack=S.simT+65;
         }
       }
-      this.effectiveRate=p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
+      // Leave time to take the helm or use the hook as a drifting crate passes.
+      this.effectiveRate=ShoreSalvage.passingCrate() || p.nav.range<clearance*4 || !clear(clearance*4) ? 1 : this.rate;
     }
     if(this.waiting) return;
     if (towing) {

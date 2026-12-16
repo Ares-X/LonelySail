@@ -92,6 +92,12 @@ const ShoreSalvage = {
     const p=FreeSeaEncounters.active?.crate;
     if(p && !p.lift && Math.hypot(Globe.dx(p.x-Weather.absX()),p.z-Weather.absZ())<=19+Boat.ship.length*.45)return p;
   },
+  passingCrate() {
+    const crate=this.closeCrate();
+    if (!crate || Boat.u<=0) return false;
+    const f=this.fix(null,crate);
+    return f.fore>=0 || f.alongside;
+  },
   fix(n,p=this.point(n)) {
     const dx=Globe.dx(p.x-Weather.absX()), dz=p.z-Weather.absZ();
     const sin=Math.sin(Boat.heading), cos=Math.cos(Boat.heading);
