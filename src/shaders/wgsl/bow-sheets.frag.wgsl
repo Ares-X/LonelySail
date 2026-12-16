@@ -16,14 +16,22 @@ fn brokenFilm(p: vec2<f32>) -> f32 {
 @fragment
 fn main(@location(0) uv: vec2<f32>, @location(1) state: vec3<f32>) -> @location(0) vec4<f32> {
     if (state.x < 0f) {
-        let flow = vec2(state.y*1.51f + 2.8f*uv.y,uv.y*6f+.97f*sin(2f*state.y));
-        let ridge = brokenFilm(flow);
-        let torn = brokenFilm(4.1f*flow+vec2(ridge));
-        let body = .61f*ridge+.39f*torn;
-        let lace = smoothstep(.43f,.8f,body+.2f*uv.y);
-        let foam = mix(scene.uWater,scene.uCol,.074f+.39f*lace);
-        let alpha = state.z*smoothstep(0f,.26f,uv.y)*smoothstep(.07f,.41f,body+.31f-.69f*uv.y)*(.22f+.31f*lace);
-        return vec4(foam*alpha,alpha);
+        let h = -state.x-1f;
+        let head = state.y;
+        let wet = state.z;
+        let fold = brokenFilm(uv*vec2(5.7f,3.1f));
+        let froth = brokenFilm(uv*vec2(42f,26f)+vec2(2.7f*fold));
+        let spray = brokenFilm(uv*111f+vec2(froth));
+        let front = h-.37f*fold-.16f*froth;
+        let lace = smoothstep(.47f,.73f,.51f*froth+.49f*spray);
+        let lip = smoothstep(.07f,.39f,front)*head;
+        let foam = lace*(.18f+.62f*lip+.19f*wet);
+        let depth = mix(head,wet,smoothstep(.14f,.58f,h));
+        let transmission = scene.uWater*vec3(.56f,1.23f,1.06f)+scene.uCol*vec3(.015f,.084f,.062f);
+        let light = mix(transmission,scene.uCol,foam);
+        let edge = 1f-smoothstep(.38f,.62f,front);
+        let alpha = depth*edge*smoothstep(0f,.15f,h)*(.15f+.19f*fold+.24f*foam);
+        return vec4(light*alpha,alpha);
     }
     let age = state.x;
     let seed = state.y;
