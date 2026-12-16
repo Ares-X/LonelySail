@@ -213,17 +213,35 @@ function face(s,yaw){
   blink,gaze:-.82+1.43*s.lean,gazeY:.44+1.13*s.lean,face:{alert:.32,press:.92,lower:.91,slant:.16},
   snap:1,light:{power:.73},lampY:119,mabelKey:dir};
 }
-export function drawMabel(canvas,seconds,{yaw=0,headOnly=false,cord=true,loadNet=true}={}){
+// An optional author cue supplies pose plus clipped sleeves and props. This
+// painter retains ownership of the stock actor, shared scenery and layer order.
+function paintAuthorCue(p,P,cue,s,yaw){
+ for(const pass of ['rear','front']){
+  for(const arm of s.arms){
+   p.save();p.beginPath();
+   p.moveTo(...arm.clip[pass][0]);for(const point of arm.clip[pass].slice(1))p.lineTo(...point);
+   p.closePath();p.clip();
+   sleeve(p,arm.shoulder,arm.elbow,arm.hand.wrist,arm.far);
+   p.restore();
+  }
+  cue.paintProps(p,P,s,yaw,pass);
+  if(pass==='rear')net(p,P,s.base);
+ }
+ for(const arm of s.arms)pinch(p,arm.hand.wrist,arm.hand.grip,arm.grip,arm.far);
+}
+export function drawMabel(canvas,seconds,{yaw=0,headOnly=false,cord=true,loadNet=true,authorCue}={}){
  if(!Number.isFinite(yaw)||Math.abs(yaw)>54)throw RangeError('Mabel review camera ±54°');
- const s=poseAt(seconds,{loadNet}),p=canvas.getContext('2d'),P=t=>project(t,yaw);
+ const alternate=authorCue?.sample(seconds,yaw);
+ const s=alternate?.base??poseAt(seconds,{loadNet}),p=canvas.getContext('2d'),P=t=>project(t,yaw);
  p.save();p.resetTransform();p.clearRect(0,0,canvas.width,canvas.height);
  if(headOnly){
   const sc=Math.min(canvas.width,canvas.height)/134;
-  p.translate(canvas.width*.49,canvas.height*.49);p.scale(sc,sc);sculpt(p,0,0,face(s,yaw));p.restore();return s;
+  p.translate(canvas.width*.49,canvas.height*.49);p.scale(sc,sc);sculpt(p,0,0,face(s,yaw));p.restore();return alternate??s;
  }
  const sc=Math.min(canvas.width/W,canvas.height/H);
  p.translate((canvas.width-W*sc)/2,(canvas.height-H*sc)/2);p.scale(sc,sc);
  room(p,P);clothes(p,P,s);sculpt(p,...P(s.head),face(s,yaw));
+ if(alternate){paintAuthorCue(p,P,authorCue,alternate,yaw);p.restore();return alternate;}
  sleeve(p,...[s.shoulders.rear,[257+10*s.lean,211,-18],s.rearW].map(P),true);
  shuttle(p,P,s,'rear');
  pinch(p,P(s.rearW),P(s.rear),s.rearGrip,true);
