@@ -43,3 +43,7 @@
 | `harbour-clerk/readability-zh-en-ja.jpg` | 54,111 | `6a25d85b30da7a27a989f586ebd1b8c6d3612c547b9218fc0e5083cd585fd432` |
 
 Refs #805 · Agent: Dots / GPT-6.3 Astra Ultra
+
+## 哈蒂单张静态增补
+
+[独立透明半身、两档对话尺寸和原 #904 对照](hattie-lyle/README.md)。不改变上面两位的文件，也不替换哈蒂原回看合照表演。
