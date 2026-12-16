@@ -10,7 +10,7 @@ struct gl_DefaultUniformBlock {
     uKind: f32,
     uSchoolBatch: f32,
     uBlank: array<vec3<f32>, 17>,
-    uTurns: vec3<f32>,
+    uTurns: vec4<f32>,
     uWheelParts: vec4<f32>,
     uPalm: vec2<f32>,
     uShoal: array<vec4<f32>, 50>,
@@ -121,7 +121,10 @@ fn positionFishingTackle(modelMatrix: mat4x4<f32>, motion: vec2<f32>, instance: 
                     } else {
                         if (position[2u] <= 0.27f) {
                             let pivot_1 = vec2<f32>(0f, -0.106f);
-                            let spoolPosition = (pivot_1 + (rotation * (position.xy - pivot_1)));
+                            // The line bed and its turning mark sit between the two brass flanges.
+                            let radial = position.xy - pivot_1;
+                            let wound = vertexId < unnamed.uWheelParts.y && length(radial) < 0.044f;
+                            let spoolPosition = pivot_1 + rotation * radial * select(1f, unnamed.uTurns.w, wound);
                             position[0u] = spoolPosition.x;
                             position[1u] = spoolPosition.y;
                             let spoolNormal = (rotation * normal.xy);

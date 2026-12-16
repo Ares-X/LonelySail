@@ -131,7 +131,7 @@ const Fishing = {
   baitFits(bait,method) { return bait.method===(method==='bottom'?'float':method); },
   baitInStock(bait) { return bait.method==='lure' || Ledger.state?.fishMarket.bait[bait.id]>0; },
   get outOfBait() { return ['off','ready','lost'].includes(this.phase) && this.bait.method==='float' && Ledger.state?.fishMarket.bait[this.baitId]===0; },
-  get lineCapacity() { return this.rod.range+50; },
+  get lineCapacity() { return this.phase==='fight' && this.fightClass!=='small' ? 135 : this.rod.range+50; },
   bottomReach(point) {
     const [x,y,z]=FishingStation.grip, dx=point.x-Waves.originX, dz=point.z-Waves.originZ;
     const range=Math.hypot(dx-x,dz-z), aboveWater=y-Waves.height(dx,dz);
@@ -1066,7 +1066,7 @@ const Fishing = {
     const random=this.fightRandom ?? voyageRandom;
     // A tired pelagic fish circles below the boat, keeping the same shoulder into the turn.
     this.circling=this.fightClass!=='small' && fish.species.shape==='tuna' && this.fightStyle==='run' &&
-      this.runNumber>1 && (this.distance<12 || this.stamina<.62);
+      this.runNumber>1 && (this.distance<12 || (this.stamina<.62 && this.runNumber%2===0));
     if (!this.circling) this.runSide*=-1;
     this.cover=this.fightStyle==='reef'?this.nearbyCover():null;
     this.inbound=this.fightStyle==='shoal' && this.runNumber%2===0;
@@ -1081,6 +1081,23 @@ const Fishing = {
     this.runHeading=this.angle+this.runSide*sweep*(.61+.49*headingDraw);
     // Keep every draw of the first run, then use its last draw to isolate later runs from scenery.
     this.fightRandom ??= mulberry32(Math.floor(headingDraw*0x100000000)^0xd470a31b);
+    if (this.fightClass!=='small') {
+      const draw=this.fightRandom;
+      if (this.runNumber===1) {
+        // One individual carries the same sprint and reserve through the whole fight.
+        this.power=.95+.10*draw();
+        const mass=Math.min(fish.weight,400);
+        this.reserve=(.96+.08*draw())*smooth(12,52,mass)*(1.3+3.85*Math.log1p(mass/65));
+        this.runDuration=10+4*bulk+draw();
+        this.runHeading=this.angle+this.runSide*(.26+.24*headingDraw);
+      } else {
+        this.runDuration*=.78+.56*draw();
+      }
+      const rest=2.6+3.4*draw();
+      this.runPeriod=this.runDuration+rest;
+      this.runPower*=this.power;
+      this.breach=this.runNumber===1 || draw()<.34;
+    }
     if (this.inbound) this.runHeading=this.angle+Math.PI+this.runSide*.19;
     if (this.cover) this.runHeading=Math.atan2(this.cover.x-this.target.x,this.cover.z-this.target.z);
     if (this.circling) this.runHeading=this.angle+this.runSide*1.36;
@@ -1115,9 +1132,13 @@ const Fishing = {
     }
     this.runClock+=dt;
     if (!r && this.runClock>=this.runPeriod) this.newRun();
+    const opening=towing && this.runNumber===1;
     const cycle=clamp(this.runClock/this.runDuration,0,1);
     let drive=Math.sin(Math.PI*cycle);
-    if (towing && type==='dive') {
+    if (opening) {
+      // Hold against the strike, then keep driving until the first turn.
+      drive=smooth(.48,1.2,this.runClock)*(1-smooth(.86,1,cycle));
+    } else if (towing && type==='dive') {
       // A fish sounding for cover bears down and holds through the middle of its run.
       drive=smooth(0,.30,cycle)*(1-smooth(.63,1,cycle));
     } else if (this.circling) drive=(.20+.80*drive)*smooth(0,.22,this.stamina);
@@ -1130,11 +1151,12 @@ const Fishing = {
     }
     const wasClear=this.leap>Math.max(0,this.fishDepth);
     // A heavy billfish accelerates under water, breaches, then keeps travelling after re-entry.
-    const air=clamp((cycle-.14)/.54,0,1);
+    // A long run is not a slow-motion jump.
+    const air=opening ? clamp((this.runClock-1.65)/1.48,0,1) : clamp((cycle-.14)/.54,0,1);
     const lift=towing?4*air*(1-air)*this.stamina:this.burst;
-    this.leap=type==='jump' && !r ? lift*(.52+.75*fish.length)*smooth(.12,.28,this.stamina) : 0;
+    this.leap=type==='jump' && !r && (!towing || this.breach) ? lift*(.52+.75*fish.length)*smooth(.12,.28,this.stamina) : 0;
     // The head swings from cheek to cheek without steering the whole run.
-    this.headShake=this.leap>0 ? this.burst*1.2*Math.sin(3*TAU*cycle) : 0;
+    this.headShake=this.leap>0 ? this.burst*1.2*Math.sin(3*TAU*(opening?air:cycle)) : 0;
     const wx=this.target.x-Waves.originX, wz=this.target.z-Waves.originZ, water=Waves.height(wx,wz);
     const bottom=Math.max(0,water-Islands.heightAt(wx,wz)-.10);
     const dive=this.cover?bottom:type==='dive'?1.4+2.1*bulk:type==='jump'?0:.34+.62*bulk;
@@ -1166,7 +1188,9 @@ const Fishing = {
     const selectedDrag=towing ? this.dragIndex-1 : 0;
     const drag=this.assistSlipping ? -1 : selectedDrag;
     this.appliedDrag=drag;
-    const gain=this.rod.reel*(1+.24*drag)*(1-.55*this.burst)/(1+.48*bulk);
+    // A spent fish swimming back toward the boat no longer loads the crank like a running one.
+    const resistanceAtReel=towing ? bulk*lerp(this.burst,1,.22*smooth(95,220,fish.weight)) : bulk;
+    const gain=this.rod.reel*(1+.24*drag)*(1-.55*this.burst)/(1+.48*resistanceAtReel);
     const previousLine=this.lineOut;
     // Turning the handle as the rod drops gathers unloaded line. Dropping
     // without winding leaves the same slack available to the fish.
@@ -1227,7 +1251,10 @@ const Fishing = {
     if (dt>0) FishingSound.spool(this.windRate,this.linePull,this.payoutRate);
     const pace=this.cover?3.3:this.inbound?3.1:this.fightStyle==='glide'?2.2:type==='dive'?1.08:1.45;
     const thrust=towing || r ? 1+.17*Math.sin(this.tailPhase) : 1;
-    const swim=thrust*this.burst*((r?.stage==='run'?2.65:pace)+3.55*bulk*(type==='dive'?.74:1));
+    const sprint=opening && !this.cover;
+    const speed=sprint ? 4.4+2.7*bulk-(type==='dive'?.72:0) :
+      (r?.stage==='run'?2.65:pace)+3.55*bulk*(type==='dive'?.74:1);
+    const swim=thrust*this.burst*speed;
     const give=stretch*(2.4+.65*(1-this.stamina)-.86*bulk*this.burst);
     if (offBed) {
       // The vertical component of the same tight line brings a deep fish up.
@@ -1296,7 +1323,10 @@ const Fishing = {
     const endurance=this.fightStyle==='shoal'?.59+.37*smooth(.12,.5,fish.length):this.fightStyle==='glide'?1.14:1;
     const counter=Math.max(0,sideways*Math.sin(this.runHeading-this.angle))*this.burst;
     const fatigue=(working?.074:.003)+this.burst*(this.fightStyle==='shoal'?.065:.028)+counter*.017;
-    this.stamina=Math.max(0,this.stamina-(dt*fatigue+pumpWork)/(endurance*(1+2.0*bulk)));
+    const reserve=towing ? this.reserve : 0;
+    const recovery=towing && !working && !r && !this.burst && stretch<.12 ?
+      .012*(1-smooth(150,210,this.age)) : 0;
+    this.stamina=clamp(this.stamina+dt*recovery-(dt*fatigue+pumpWork)/(endurance*(1+2*bulk)+reserve),0,1);
     // Advance the visible tail stroke continuously across a change of run. One lateral
     // sweep can break the surface; a diving or airborne fish cannot keep slapping it.
     const lastStroke=this.tailPhase;

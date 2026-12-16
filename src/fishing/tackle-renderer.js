@@ -70,7 +70,15 @@ const FREE_SWIM_EFFORT=.14;
 // Wrist and tip have different response times. Only the simulation clock advances
 // these modes. Reflection, colour and screenshot passes all read the same pose.
 const FishingRodMotion = {
-  handleTurnsPerMetre:1.4, spoolRadius:.043, lureBeat:0, popperStroke:0, popperReturn:0,
+  handleTurnsPerMetre:1.4,
+  // The area of the wound line, less the arbor, follows the remaining length.
+  get spoolFill() {
+    const f=Fishing;
+    if (f.phase!=='fight' || f.fightClass==='small') return 1;
+    return Math.sqrt(1-.84*clamp(f.lineOut/f.lineCapacity,0,1));
+  },
+  get spoolRadius() { return .043*this.spoolFill; },
+  lureBeat:0, popperStroke:0, popperReturn:0,
   lureTouchdown:false, spoonRoll:null,
   active:false, pitch:{x:.32,v:0}, yaw:{x:0,v:0}, bend:{x:-.065,v:0}, side:{x:0,v:0},
   pendulum:{x:0,v:0}, sag:.008, drift:0, reelHand:0, blank:new Float32Array(17*3), crank:0, rotor:0, spool:0,
@@ -1659,7 +1667,7 @@ const FishingVisual = {
     const rodMesh=this.rod(rod);
     if(chase)draw(this.rodSocket,arm.grip,Boat.heading+Math.PI/2,0,0,1,0,[0,0,1,0]);
     setU(P,'uBlank',motion.blank);setU(P,'uWheelParts',rodMesh.wheelParts);
-    setU(P,'uTurns',[motion.spool,motion.rotor,motion.crank]);setU(P,'uPalm',[rodMesh.singleHandCount,motion.reelHand]);
+    setU(P,'uTurns',[motion.spool,motion.rotor,motion.crank,motion.spoolFill]);setU(P,'uPalm',[rodMesh.singleHandCount,motion.reelHand]);
     draw(rodMesh,arm.grip,arm.yaw,arm.pitch,arm.roll,1,2,[0,0,rod.length,+(f.method==='bottom')],0,chase?rodMesh.bareCount:motion.reelHand>.005 && !(f.rail?.netAge<.85)?rodMesh.count:rodMesh.singleHandCount);
     let end,pose,floatBiteDepth,hooked;
     const line=(a,b,sag,side=0,width=1)=>{
