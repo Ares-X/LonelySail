@@ -23,6 +23,7 @@ import { waterAhead } from './sea-approach.js';
 import { passingPacket, sailPacket } from './passing-packet.js';
 
 const kinds=[
+  {id:'passing-shower',weight:({W,light})=>Weather.ovr<0 && W.storm<.23 && W.snow===0 ? light*.84 : 0},
   {id:'bow-dolphins',weight:({W,light})=>Boat.area>.3 && Boat.u>1.1 ? light*(1-W.storm) : 0},
   {id:'drift-wreck',weight:({W})=>.6*(1-W.storm)},
   {id:'drift-crate',weight:({W})=>.85*(1-W.storm)},
@@ -94,6 +95,18 @@ function begin(id,{W},seed) {
     if(Islands.heightAt(x,z)>-5)return null;
     return {...absolute([x,z]),pod:dolphinPod(side,S.simT,seed)};
   }
+  if(id==='passing-shower'){
+    // Project one crossing from the departure bearing. Neither the eye nor the helm steers the cloud.
+    const wx=Math.sin(Waves.windAng), wz=Math.cos(Waves.windAng);
+    const drift=Math.min(W.wind*.14,.3*Boat.u);
+    const fore=Math.min(152,Math.max(90,Boat.u*48));
+    const spot=waterAhead(random,fore,-2,(x,z,_,side)=>Math.abs(side)<=.36*fore);
+    if(!spot)return null;
+    const point=absolute(spot);
+    const shower={...point,vx:wx*drift,vz:wz*drift,at:S.simT,start:S.simT,width:47,turn:0};
+    Weather.passingShower=shower;
+    return {...point,shower};
+  }
   if(id==='drift-crate' || id==='drift-wreck'){
     const wreck=id==='drift-wreck';
     const spot=waterAhead(random,wreck?50:32,wreck?-6:-2,(x,z,_,side)=>Math.abs(side)>3 && Math.abs(side)<10);
@@ -111,7 +124,7 @@ function begin(id,{W},seed) {
 
 function position(event) {
   if(event.pod){const [x,,z]=event.pod.animals[0].p;return [x,z];}
-  const moving=event.packet || event.crate || event.wreck;
+  const moving=event.shower || event.packet || event.crate || event.wreck;
   if(moving)return Local(moving.x,moving.z);
   if(event.whale)return [event.whale.x,event.whale.z];
   if(event.school)return [event.school.x,event.school.z];
@@ -128,6 +141,7 @@ function progress(event,{W,simT},age) {
       (event.id===driftId && (DriftLantern.mode==='off' || simT>=event.expiresAt && gap>95))) return false;
   if(event.crate?.lift && simT-event.crate.lift.at>5)return false;
   if((event.wreck || event.crate) && Islands.heightAt(...position(event))>-.2)return false;
+  if(event.shower && simT-event.shower.start>=146)return false;
   if(event.fish && age>18)return false;
   const near=event.id===whaleId?175:event.id===fishId?85:95;
   if(gap<near && age>=9)event.phase='near';
@@ -141,6 +155,7 @@ function progress(event,{W,simT},age) {
   return true;
 }
 function discard(event) {
+  if(event.shower)Weather.passingShower=null;
   const whale=event.whale;
   if(whale) {
     const at=Whales.list.indexOf(whale);
@@ -224,6 +239,7 @@ export const FreeSeaEncounters={
   },
   clue(event) {
     if(!event)return '';
+    if(event.shower?.crossed)return event.shower.turn>.1?'雨脚过去了。留意风向。':'';
     return range(event)<180?seaEncounterText[event.id][event.phase==='near'?'near':'clue']:'';
   },
   encounterFor(event,subject) {
