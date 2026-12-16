@@ -106,7 +106,7 @@ function pineTree(g,tree,foot,level,r) {
 }
 
 function fern(g,p,size,r){
-  g.start(p,15,new Color(r()<.5?0x334936:0x414f34));
+  g.start(p,15,new Color(r()<.5?0x334936:0x414f34),.5);
   for(let j=0;j<8;j++){
     const a=2.4*j+r()*.68, along=direction(a), side=direction(a+Math.PI/2);
     const span=size*(.43+.76*r()),rise=size*(.25+.59*r());
@@ -144,7 +144,7 @@ function fern(g,p,size,r){
 }
 
 function tuft(g,p,size,r){
-  g.start(p,13,new Color(r()<.25?0x84764f:0x444e36));
+  g.start(p,13,new Color(r()<.25?0x84764f:0x444e36),.5);
   for(let j=0;j<15;j++){
     const a=r()*TAU, along=direction(a), side=direction(a+Math.PI/2);
     const start=p.clone().addScaledVector(along,.07*r()),h=size*(.45+.63*r());
@@ -193,7 +193,9 @@ export function pineEdge(site,roof) {
   for(const tree of site.pines){
     const g=patch();
     pineTree(g,tree,foot,level,treeSeed);
-    group.add(g.mesh(material));
+    const crown=g.mesh(material);
+    crown.userData.rootY=tree.baseY;
+    group.add(crown);
   }
   // The trees shelter pockets of fern. Leave bare mineral sand at the
   // upper wash line and a worn path from the landing to the hearth.

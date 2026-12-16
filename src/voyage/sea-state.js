@@ -13,6 +13,18 @@ function windPatch(x, z, storm) {
   return {base: .72 * band + .28 * eddy, shear: .72 * shear, turn: Math.sin(cross + band + storm * shear)};
 }
 
+export const gustResponse=w=>.11+.12*smooth(4,16,w.wind)+.115*w.storm;
+
+// Resolve the same advected patch at a point on the chart. The ship
+// also needs the gain and turn separately for its rig and sea state.
+export function windAt(x,z,w,local={}) {
+  const patch=windPatch(x%512-S.gust.shiftX,z%512-S.gust.shiftZ,w.storm);
+  local.k=1+gustResponse(w)*(patch.base+w.storm*patch.shear);
+  local.dir=(.04+.075*w.storm)*patch.turn;
+  const angle=Waves.windAng+local.dir, speed=w.wind*local.k;
+  return [Math.sin(angle)*speed,Math.cos(angle)*speed];
+}
+
 // Sample at the hull's absolute position before it moves. The hull feels
 // each gust immediately, while larger waves respond over a wider fetch.
 function advanceSeaState(dt, weather, windBearing, absoluteX, absoluteZ, weatherDt=dt) {
@@ -20,12 +32,8 @@ function advanceSeaState(dt, weather, windBearing, absoluteX, absoluteZ, weather
   const {gust, windTravel, cloudOff} = S;
   gust.shiftX = 4 * windTravel[0] % 512;
   gust.shiftZ = 4 * windTravel[1] % 512;
-  const patch = windPatch(absoluteX % 512 - gust.shiftX, absoluteZ % 512 - gust.shiftZ, weather.storm);
-  const gustStrength = .11 + .12 * smooth(4, 16, weather.wind) + .115 * weather.storm;
-  gust.k = 1 + gustStrength * (patch.base + weather.storm * patch.shear);
-  gust.dir = (.04 + .075 * weather.storm) * patch.turn;
-  const localBearing = Waves.windAng + gust.dir, localWind = weather.wind * gust.k;
-  const wind = [Math.sin(localBearing) * localWind, Math.cos(localBearing) * localWind];
+  const wind=windAt(absoluteX,absoluteZ,weather,gust);
+  const localWind=weather.wind*gust.k;
   const transmission=Anchorage.point ? Anchorage.transmission(Anchorage.point) : 1;
   Waves.setSea(lerp(weather.wind, localWind, .32), weather.swell, weather.chop, weather.ripple * gust.k + weather.rain * .7, weatherDt,transmission);
   // The exposed wind still advects offshore clouds. Give the same sheltered
