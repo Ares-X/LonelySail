@@ -1,4 +1,3 @@
-import { worksLightVP, worksReady } from './vessels.js';
 import { DeckWash } from '../../vessels/deck-wash.js';
 import { Boat } from '../../vessels/boat-state.js';
 import { Globe, pineIsland, sleeperBank, tabletSite } from '../../world/geography.js';
@@ -175,7 +174,7 @@ function seaMistWeather(W) {
 const lampFog = W => S.lanternOn*W.mist*smooth(.001,.002,W.mist);
 
 // lanternVP: the lantern's view of the vessel (drawLanternShadow), when lampFog is above zero.
-function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray,marine,camp,dawn,pools,glow}, lanternPos, lanternVP, timer) {
+function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray,marine,camp,dawn,pools,glow}, lanternPos, lanternVP, worksLightVP, worksReady, timer) {
   timer?.begin('seaMist');
   const droplets=lampFog(W), lantern=[...lanternPos,droplets];
   // A turn only moves the eye. Update the island's projected skyline when
