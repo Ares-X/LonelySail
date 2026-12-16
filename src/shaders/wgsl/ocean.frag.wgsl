@@ -2210,7 +2210,18 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             let plume = textureSampleLevel(uFroth_image,uFroth_sampler,center + .017f*(swirl.wz-vec2(.5f)) + .006f*(fibres.zw-vec2(.5f)),0f).y;
             let air = .72f*(1f-exp(-1.5f*plume*plume*(.35f+1.3f*swirl.w)));
             let torn = smoothstep(.39f,.61f,grain+.2f*wet.x-.1f*aged);
-            wakeFoam = nearFilm*smoothstep(.05f,.6f,relief)*(.1f+.9f*torn);
+            // Fine flecks on freshly overturned sheets, torn out of the
+            // advected water parcels. They lose contrast on the way aft.
+            let speed = unnamed.uFroude*sqrt(9.81f*7f*unnamed.uHullSize.z);
+            let pour = smoothstep(2f,3.1f,speed)*smoothstep(.26f,1f,bl.z)
+                *smoothstep(.002f,.038f,ridge.x)*(1f-smoothstep(.51f,.89f,aged));
+            var bubbles = .1f+.9f*torn;
+            if (pour > 0f) {
+                let flecks = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,flowUV*5f+strain*1.8f,parcelDx*2.5f,parcelDy*2.5f);
+                let holes = .43f*flecks.w+.19f*flecks.z+.23f*fibres.z+.15f*wisps.w;
+                bubbles = mix(bubbles,.075f+.8f*smoothstep(.45f,.71f,holes),pour);
+            }
+            wakeFoam = nearFilm*smoothstep(.05f,.6f,relief+.19f*pour*wet.x)*bubbles;
             wakeC = nearFilm * air;
             wake = nearFilm * min(1f,wet.x);
             wakeScar = wakeC * aged;
@@ -3753,7 +3764,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // the direct beam is blocked. They lose that fill as cloud light fades at dusk.
     crestLight = max(amb, unnamed.uHorizon * 0.56f + unnamed.uZenith * 0.3f);
     foamCol = foamCol + crestLight * (1.28f * sqrt(spiller) + 2.25f * freshBubbles);
-    foamCol += crestLight * (.06f * wakeFoam);
+    foamCol += crestLight * ((.06f + 1.02f*smoothstep(.04f,.16f,ridge.x)) * wakeFoam);
     foamCol = foamCol + crestLight * (1.75f * sqrt(rockFoam) + 0.9f * sqrt(shore));
     foamCol = foamCol * mix(1f, rim * (1.05f + 0.58f * spiller), unnamed.uGaleSea.x);
     if (unnamed.uCoastalBank.z > 0.002f) {
