@@ -6,7 +6,7 @@ import { CompassTape } from '../ui/compass-tape.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe, HARBOURS, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
+import { DEPARTURE, Globe, HARBOURS, harbourNear, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearingDeg, compassPoint } from '../core/math.js';
@@ -85,7 +85,10 @@ Globe.passage = function(x, z, goalX, goalZ) {
   const goal = {x:this.xNear(goalX,x),z:goalZ};
   const start = {x,z}, distance = Math.hypot(goal.x-x,goal.z-z);
   const coastal=distance<=3000;
-  if ((coastal ? turnClear : Globe.clearLeg)(x,z,goal.x,goal.z)) return [goal];
+  // Even an ocean crossing starts with a harbour manoeuvre. Reserve the
+  // same turning room as a coastal route until the first offshore mark.
+  const departing=!coastal && harbourNear(x,z);
+  if ((coastal || departing ? turnClear : Globe.clearLeg)(x,z,goal.x,goal.z)) return [goal];
   const steps = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
   // Recheck each proposed straightening against the seabed. Keep intermediate
   // longitudes continuous even when the usable passage takes the longer way round.
@@ -169,6 +172,15 @@ Globe.passage = function(x, z, goalX, goalZ) {
     if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
     const narrow=search(60,distance+1600);
     if (narrow) return narrow;
+  }
+  if (departing) {
+    const outbound=(ax,az,bx,bz)=>{
+      const first=(ax===x && az===z) || (bx===x && bz===z);
+      return (first ? turnClear : Globe.clearLeg)(ax,az,bx,bz);
+    };
+    const wide=search(600,Infinity,outbound);
+    if (wide) return wide;
+    if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
   }
   return search(600,Infinity) || search(150,Infinity);
 };
