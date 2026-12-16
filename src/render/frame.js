@@ -12,6 +12,7 @@ import { DriftIce } from '../wildlife/ice-and-reef.js';
 import { LanternJellies, Schools, StarTide } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { vessel } from './scene-resources.js';
+import { transportFoam } from './passes/foam.js';
 import { bakeRipples } from './passes/ripples.js';
 import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
@@ -110,7 +111,7 @@ function drawVoyageFrame(omit, timer) {
   // pixel, with the distance to the eye in alpha.
   const shadedImage=RT.shadedImage;
   if (sceneParts.sky) drawSkyBase(timer);
-  if (sceneParts.ocean) bakeRipples(timer);
+  if (sceneParts.ocean) { transportFoam(); bakeRipples(timer); }
   // Where the scene has more pixels than the sea is shaded at (targets.js), the sea goes into an image of its own.
   const seaImage=RT.seaFBO && sceneParts.ocean;
   if (seaImage) {

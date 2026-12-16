@@ -10,6 +10,7 @@ import { PR } from './programs.js';
 import { propPipelines } from './props.js';
 import { bindMantleSculpt, bindSleeperRelief } from '../world/sleeper-relief.js';
 import { bakeOceanTextures, oceanBakePipelines } from './static-targets.js';
+import { foamPipelines } from './passes/foam.js';
 import { ripplePipelines } from './passes/ripples.js';
 import { bindWindPatches } from './voyage-uniforms.js';
 import { bowSheetMesh, rigSpanMesh, sprayPointMesh, vesselLayout } from '../vessels/vessel-mesh.js';
@@ -169,7 +170,7 @@ function startRenderer(onReady, templeView) {
       if (deferWater && use[0]===PR.undersea) water.push(use);
       else uses.push(use);
     }
-    uses.push(...oceanBakePipelines(),...ripplePipelines());
+    uses.push(...oceanBakePipelines(),...ripplePipelines(),...foamPipelines());
     bootWork('renderer',0,uses.length);
     return Promise.all([preparePipelines(uses,(done,total,fraction)=>bootWork('renderer',done,total,fraction)),utilitiesReady]);
   });

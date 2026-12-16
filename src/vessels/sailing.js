@@ -2,6 +2,7 @@ import { Activity } from '../voyage/activity.js';
 import { M4, TAU, clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
 import { State, bindTexture, draw, fullscreen, setU } from '../render/gpu.js';
 import { NW, SURGE_WAVE } from '../shaders/sky.js';
+import { Foam } from '../world/foam.js';
 import { bowHead } from '../shaders/ocean.js';
 import { CLAW_OPENING } from '../shaders/vessels.js';
 import { BOW_SHEET_VERTS } from '../shaders/weather.js';
@@ -481,6 +482,7 @@ const Spray = {
   get firstPoint() { return (this.next - this.pointSpan + SPRAY_N) % SPRAY_N; },
   sheets: new Float32Array(64 * 16), sheetCount: 0,
   deckBursts: [],
+  landing: [0,0],
   bowClock: new Float32Array(4), bowShip: null,
   bow(dt, slam) {
     const ship = Boat.ship, m = Boat.model;
@@ -657,6 +659,16 @@ const Spray = {
       this.v[i * 3] += (wind[0] - this.v[i * 3]) * dt * dr; this.v[i * 3 + 2] += (wind[1] - this.v[i * 3 + 2]) * dt * dr;
       if (g < 0.5) this.v[i * 3 + 1] *= 1 - dt * 1.2;
       this.p[i * 4] += this.v[i * 3] * dt; this.p[i * 4 + 1] += this.v[i * 3 + 1] * dt; this.p[i * 4 + 2] += this.v[i * 3 + 2] * dt;
+      // Only the descending coarse spray rejoins the water. A droplet
+      // stops drawing at the same crossing that feeds the surface film.
+      if (this.sz[i]<0 && g>=.5 && this.v[i*3+1]<0) {
+        const x=this.p[i*4], z=this.p[i*4+2];
+        if(this.p[i*4+1]<=Waves.height(x,z,this.landing)){
+          Foam.land(this.landing[0],this.landing[1],-this.sz[i]*2);
+          this.p[i*4+3]=0;
+          continue;
+        }
+      }
       this.p[i * 4 + 3] = Math.max(0, this.p[i * 4 + 3] - dt / this.life[i]);
     }
     while (this.pointSpan && this.p[this.firstPoint * 4 + 3] <= 0) this.pointSpan--;
