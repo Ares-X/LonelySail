@@ -12,6 +12,7 @@ import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
 import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries, islandSightRange } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
 import { fogChartless, northernFog } from '../world/layout.js';
+import { communityV1 } from '../community/world-v1.js';
 import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
 import { ChartSurvey } from './chart-survey.js';
@@ -715,7 +716,7 @@ const Chart = {
       Globe.xNear(x,DEPARTURE.x)===x && Globe.clearLeg(x,z,x,z);
   },
   canMarkCommunityWaypoint(x,z) {
-    return Globe.inCommunityV1(z,passageRoom) && this.canMarkSharedWaypoint(x,z);
+    return communityV1.contains(z,passageRoom) && this.canMarkSharedWaypoint(x,z);
   },
   openSharedWaypoint(hash) {
     const match=/^#waypoint=1,(-?\d{1,7}),(-?\d{1,7})$/.exec(hash);

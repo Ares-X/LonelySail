@@ -10,6 +10,7 @@ import { placePoint, worldDatum } from './layout.js';
 // Coordinates are metres from a chart mark (or the departure point). Courses
 // are compass degrees, clockwise from north; orbit is relative to the hull.
 // The cape scenes look at the lighthouse from the bay, south-east of the tower.
+const southIceVantage={kind:'south-ice-vantage',...placePoint('south-ice-vantage')};
 const capeCourse = { site:'lighthouse', dx:192, dz:-140, hour:14.25, course:94, orbit:22, distance:15 };
 const glassLagoon = {
   ...placePoint('home-bay-shore'), name:'白沙浅湾', radius:25,
@@ -53,13 +54,13 @@ const sceneCatalog = [
   { id:'fishing-ledge', title:'灯岬 · 礁坡船钓', site:'lighthouse', dx:9, dz:103, course:271, orbit:80, distance:10, pitch:.025, weather:'晴朗', hour:7.18, speed:0, area:0 },
   { id:'north-ice-approach', title:'北冕冰原 · 冰岬进岸', dx:-4034, dz:worldDatum.north-3529, weather:'晴朗', hour:12.0, course:68.07, orbit:12, distance:17, pitch:-.035 },
   { id:'ink-sea', title:inkSeaMark.name, waterMark:inkSeaMark, weather:'阴天', hour:12.8, course:153, orbit:23, distance:14.5, pitch:.12, frameX:.09, speed:2.7, minFrameAspect:1.32 },
-  { id:'south-ice-approach', title:'南冠极陆 · 陆架进岸', dx:849, dz:-15557, weather:'晴朗', hour:11.4, course:111.93, orbit:12, distance:17, pitch:-.035 },
+  { id:'south-ice-approach', title:'南冠极陆 · 陆架进岸', site:'south-ice-vantage', weather:'晴朗', hour:11.4, course:111.93, orbit:12, distance:17, pitch:-.035 },
   { id:'glacier-approach', title:'双脊冰川 · 冰舌进岸', site:'twin-ridge-glacier', dx:-3177, dz:-2330, weather:'晴朗', hour:12.8, course:296.93, orbit:-12, distance:17, pitch:-.035 },
   { id:tabletSite.kind, mythSite:tabletSite, title:'深渊独石 · 潮痕上的浮雕', dx:18, dz:117, weather:'阴天', hour:6.32, course:114, orbit:27, area:.32, speed:1.3, view:1, vistaRange:22, vistaEye:1.85, frameX:.25, frameY:.055, minFrameAspect:1.45 },
   { id:devilReef.kind, mythSite:devilReef, title:'魔鬼礁 · 夜航遇泅群', dx:16, dz:73, weather:'阴天', hour:5.54, course:85, orbit:-79, speed:.9, view:2, deckEye:[-1.06,1.45,-2.6], deckFov:48, pitch:.085, minFrameAspect:.60 },
 ];
 const glacierOutlet=chartedWorldLand.find(I=>I.glacier);
-const sceneSites=[...chartedLandmarks,glacierOutlet];
+const sceneSites=[...chartedLandmarks,glacierOutlet,southIceVantage];
 for (const region of SeaRegions.places) {
   sceneCatalog.push({id:region.id, title:region.name, region, ...region.sailing});
   if(region.id==='polar-drift'){

@@ -1,5 +1,6 @@
 import { Boat } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe } from '../world/geography.js';
+import { Globe } from '../world/geography.js';
+import { communityV1 } from './world-v1.js';
 import { inView, M4, TAU, add3, angWrap, clamp, cross3, lerp, mix3, norm3, scale3, smooth } from '../core/math.js';
 import { State, draw, setU } from '../render/gpu.js';
 import { shoreCanvas } from '../shaders/vessels.js';
@@ -91,18 +92,25 @@ function buildEncounterVessel(ship) {
   return {hull:hull.build(),sails:sails.build()};
 }
 
+// Interpolate in public v1, but only draw absolute coordinates the new chart
+// actually has. Neither public boat nor wake should hop across the new seam.
+function peerChartOffset(x) {
+  const here=Globe.xNear(Weather.absX(),communityV1.datumX);
+  const dx=x-here;
+  return Globe.xNear(x,communityV1.datumX)===x && Math.abs(dx)<Globe.width/2 ? dx : null;
+}
 const EncounterVessel = {
   samples:[], meshes:new Map(), visible:false, framePose:null, frameTime:-Infinity, model:null,
   receive({x,z,heading,ship,sail}, now=performance.now()) {
     if (![x,z,heading,sail,now].every(Number.isFinite) || !Object.hasOwn(encounterShipShapes,ship) ||
-        Math.abs(heading)>TAU || sail<0 || sail>1 || Globe.xNear(x,DEPARTURE.x)!==x ||
-        Math.abs(z-DEPARTURE.z)>Globe.pole) return;
+        Math.abs(heading)>TAU || sail<0 || sail>1 || communityV1.xNear(x)!==x ||
+        !communityV1.contains(z)) return;
     const latest=this.samples.at(-1);
     if (latest && now<latest.now) return;
     // A new hull or a large discontinuity can come from the other player's
     // local travel. Never sail an interpolated line across that discontinuity.
     if (latest && (latest.ship!==ship || now-latest.now>3500 ||
-        Math.hypot(Globe.dx(x-latest.x),z-latest.z)>120)) this.clear();
+        Math.hypot(communityV1.dx(x-latest.x),z-latest.z)>120)) this.clear();
     this.samples.push({x,z,heading,ship,sail,now});
     if (this.samples.length>4) this.samples.shift();
   },
@@ -115,10 +123,10 @@ const EncounterVessel = {
     if (!previous || now-newest.now>1450) return null;
     const dt=(newest.now-previous.now)*.001;
     if (dt<.15 || dt>1.45) return null;
-    const speed=Math.min(7.5,Math.hypot(Globe.dx(newest.x-previous.x),newest.z-previous.z)/dt);
+    const speed=Math.min(7.5,Math.hypot(communityV1.dx(newest.x-previous.x),newest.z-previous.z)/dt);
     if (speed<.65) return null;
     const pose=this.sample(now);
-    return {...pose,speed};
+    return peerChartOffset(pose.x)===null ? null : {...pose,speed};
   },
   sample(now=performance.now()) {
     const rows=this.samples, newest=rows.at(-1);
@@ -134,12 +142,12 @@ const EncounterVessel = {
     if (time<=0) return b;
     // Pose output lags the 2 Hz packet stream. A late packet can use at
     // most 250 ms of capped prediction before the boat holds its position.
-    const dx=Globe.dx(b.x-a.x), dz=b.z-a.z;
+    const dx=communityV1.dx(b.x-a.x), dz=b.z-a.z;
     const between=clamp((target-a.now)/time,0,1);
     const beyond=clamp(target-b.now,0,250)/Math.max(time,250);
     const prediction=Math.min(beyond,5/Math.max(1,Math.hypot(dx,dz)));
-    return {x:Globe.xNear(a.x+dx*(between+prediction),DEPARTURE.x),
-      z:clamp(a.z+dz*(between+prediction),DEPARTURE.z-Globe.pole,DEPARTURE.z+Globe.pole),
+    return {x:communityV1.xNear(a.x+dx*(between+prediction)),
+      z:clamp(a.z+dz*(between+prediction),communityV1.zMin,communityV1.zMax),
       heading:angWrap(a.heading+angWrap(b.heading-a.heading)*between),
       ship:b.ship,sail:lerp(a.sail,b.sail,between)};
   },
@@ -154,7 +162,9 @@ const EncounterVessel = {
     const pose=this.framePose;
     if (!pose) { this.clear(); return; }
     const ship=FLEET.find(ship=>ship.id===pose.ship);
-    const x=Boat.x+Globe.dx(pose.x-Weather.absX()),z=pose.z-Waves.originZ;
+    const dx=peerChartOffset(pose.x);
+    if(dx===null) return;
+    const x=Boat.x+dx,z=pose.z-Waves.originZ;
     const fromBoat=Math.hypot(x-Boat.x,z-Boat.z);
     if (fromBoat<.31*(Boat.ship.length+ship.length) || Math.hypot(x-eye[0],z-eye[2])>1550 ||
         !inView(vp,x,z,ship.length*.61,ship.rigHeight || ship.length*1.35)) return;
