@@ -46,7 +46,7 @@ export const AccountSchema = {
     const account={revision:0, coins:120,
       navigation:{chartLayout, epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[], wrecks:[]},
       fleet:{active:'sloop', owned:{sloop:true}, salvage:{}},
-      freight:{cargo:null, completed:0, lensInstalled:false, voyages:{}, tradeSeason:{index:0,small:0,large:0}},
+      freight:{cargo:null, completed:0, lensInstalled:false, voyages:{}, tradeSeason:{index:0,small:0,large:0,offshore:0}},
       salvage:{landed:0,aboard:false,tipped:false,returned:{},last:''},
       fishMarket:{bait:Object.fromEntries(fishingBaits.filter(b=>b.method==='float').map(b=>[b.id,fishRecord.packSize])),
         rods:[],hold:{},order:null},
@@ -122,7 +122,7 @@ export const AccountSchema = {
         !Number.isSafeInteger(saved.finance.claimPenalty) || saved.finance.claimPenalty<0)
       throw Error('船险优待记录无效。');
     const ts=saved.freight.tradeSeason;
-    if (![ts.index,ts.small,ts.large].every(n=>Number.isSafeInteger(n) && n>=0))
+    if (![ts.index,ts.small,ts.large,ts.offshore===undefined?0:ts.offshore].every(n=>Number.isSafeInteger(n) && n>=0))
       throw Error('航季贸易配额无效。');
     if (position!==null && (!record(position) || !knownShip(position.ship) ||
         ![position.x,position.z,position.heading,position.u,position.v,position.area,position.sheet,position.hour,
