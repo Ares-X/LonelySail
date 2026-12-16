@@ -1,7 +1,7 @@
-import { shores } from './port-shores.js';
+import { nearestLane, shores } from './port-shores.js';
 import { Globe, HARBOURS, homeBayBerth, moonGateSight } from './geography.js';
 import { makeTexture, writeTexture } from '../render/gpu.js';
-import { M4, TAU, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
+import { M4, TAU, add3, clamp, lerp, mix3, mulberry32, norm3, scale3, smooth } from '../core/math.js';
 import { coastMaterial, farPierLens, pearlFinish, shoreCanvas } from '../shaders/vessels.js';
 import { pearlDeckMaterial, vesselMaterial } from '../vessels/materials.js';
 import { PINE_HEIGHT_WIDTH } from '../shaders/composite.js';
@@ -485,35 +485,70 @@ function buildCapeScenery(island) {
   return builder.build();
 }
 
+// Close salt heath has woody stems and paired leaves, not the distant
+// scrub silhouettes. Keep the seed stream local to the lighthouse bank.
+function keeperHeath(B,x,y,z,r){
+  const first=B.count, foot=[x,y-.047,z];
+  const size=.13+.28*r(), bark=[.081,.047,.029];
+  for(let i=0;i<8;i++){
+    const a=i*2.4+r(),dx=Math.cos(a),dz=Math.sin(a),h=size*(.7+.6*r());
+    const top=[x+h*(dx-.39),y+h,z+h*dz];
+    B.cyl(foot,top,.008,.003,3,bark,0);
+    for(let j=0;j<5;j++){
+      const p=mix3(foot,top,.41+.142*j), side=j%2?1:-1;
+      const tip=add3(p,[.073*dz*side-.042,.05+.03*r(),-.073*dx*side]);
+      const mid=mix3(p,tip,.57), span=[dx*.033,.012,dz*.033];
+      const colour=mix3([.022,.045,.026],[.119,.159,.069],.17*j+.14*r());
+      const n=norm3([dx*.4,1,dz*.4]);
+      B.tri(p,add3(mid,span),tip,colour,0,[n,n,n]);
+      B.tri(p,tip,add3(mid,scale3(span,-1)),colour,0,[n,n,n]);
+    }
+  }
+  B.rooted(first,y,.42);
+}
+
 // Short bent-grass tussocks catch side light along the lighthouse terraces.
 // Sample the real cliff before planting each stool, including sloping roots.
 function addKeeperGrasses(B,I){
   const r=mulberry32(45803),wind=I.s[1]+.45,wx=Math.cos(wind),wz=Math.sin(wind);
-  for(let i=0;i<200;i++){
+  const cape=shores.cape.origin,ox=Globe.dx(I.x-cape.x),oz=I.z-cape.z;
+  // Dense patches on the exposed bank above the stairs. Scatter in island
+  // metres and keep the paved forecourt, steps and cottage thresholds bare.
+  for(let i=0;i<466;i++){
     const a=r()*TAU,rad=.96*Math.sqrt(r())*I.R*islShapeJ(I,a);
-    const cx=Math.cos(a)*rad,cz=Math.sin(a)*rad,spread=1.1+3.5*r();
+    const bank=i>=200;
+    const cx=bank?-82-ox+(r()-.5)*36:Math.cos(a)*rad,cz=bank?61-oz+(r()-.5)*29:Math.sin(a)*rad;
+    const spread=bank?.42+1.28*r():1.1+3.5*r();
     const size=.20+.29*r(),sunlit=r(),count=3+Math.floor(9*r());
     for(let j=0;j<count;j++){
       const u=(r()-.5)*spread*2.8,v=(r()-.5)*spread;
       const x=cx+wx*u-wz*v,z=cz+wz*u+wx*v,y=islHeightJ(I,x,z);
-      if(y<3.2 || (x>8.7 && x<18.9 && z>-12.4 && z<-5.6))continue;
+      const px=x+ox,pz=z+oz;
+      if(y<3.2 || (Math.abs(px+82.3)<9.4 && Math.abs(pz-61.5)<4.14) ||
+        (x>8.7 && x<18.9 && z>-12.4 && z<-5.6) || nearestLane('cape',px,pz).nearest<1.55)continue;
       const gx=(islHeightJ(I,x+.35,z)-islHeightJ(I,x-.35,z))/.70;
       const gz=(islHeightJ(I,x,z+.35)-islHeightJ(I,x,z-.35))/.70;
       const grade=Math.hypot(gx,gz);
       if(grade>1.24)continue;
       const h=size*(.78+.48*r())/(1+.26*grade);
-      const root=mix3([.039,.072,.024],[.090,.120,.037],sunlit);
-      for(let k=0;k<8;k++){
+      if(bank && j===0 && grade<.72)keeperHeath(B,x,y,z,r);
+      const straw=bank && r()<.19;
+      const root=mix3([.022,.035,.014],[.064,.080,.034],sunlit);
+      for(let k=0;k<(bank?13:8);k++){
         const f=r()*TAU,dx=Math.cos(f),dz=Math.sin(f),reach=h*(.28+.52*r());
         const sx=x+dx*h*.28,sz=z+dz*h*.28,sy=y+gx*(sx-x)+gz*(sz-z)-.018;
         const ex=dx*reach+wx*h*.46,ez=dz*reach+wz*h*.46,length=h*(.66+.50*r());
-        const width=.014+.030*h;
-        const tip=mix3(root,[.228,.230,.080],.24+.42*r());
+        const width=.003+.010*h;
+        const tip=mix3(root,straw?[.295,.228,.127]:[.177,.225,.093],.34+.49*r());
         const n=norm3([dx*.43-gx*.31,1,dz*.43-gz*.31]);
         const left=[sx-dz*width,sy,sz+dx*width],right=[sx+dz*width,sy,sz-dx*width];
-        const elbow=[sx+ex*.33-dz*width*.65,sy+length*.68,sz+ez*.33+dx*width*.65];
-        B.tri(left,right,elbow,[root,root,tip],0,[n,n,n]);
-        B.tri(right,[sx+ex,sy+length,sz+ez],elbow,[root,tip,tip],0,[n,n,n]);
+        const bend=s=>[sx+ex*.33-dz*s,sy+length*.68,sz+ez*.33+dx*s];
+        const a=bend(.72*width),b=bend(-.72*width);
+        const first=B.count;
+        B.tri(left,right,a,[root,root,tip],0,[n,n,n]);
+        B.tri(right,b,a,[root,tip,tip],0,[n,n,n]);
+        B.tri(b,[sx+ex,sy+length,sz+ez],a,tip,0,[n,n,n]);
+        B.rooted(first,sy,0);
       }
     }
   }

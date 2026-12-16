@@ -310,7 +310,7 @@ fn main(@location(0) p: vec3<f32>, @location(1) normal: vec3<f32>,
     var base=colour*select(vec3f(.63+.4*patch+.18*wear),albedo,wood);
     // On unsawn surfaces W controls the strength of existing stain and grain.
     // The same stains that break up the quay run down a headstone in the rain.
-    let gritty=material==0.0 && surface.w>0.0;
+    let gritty=(material==0.0 || material==8.0) && surface.w>0.0;
     if(gritty) {
         let grain=mat2x2f(.96,.28,-.28,.96)*plane;
         let speck=fibreNoise(grain*32.0)+.47*fibreNoise(grain*79.0)-.735;

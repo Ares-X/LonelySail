@@ -60,6 +60,7 @@ const PR = {
   portPaint: make('port-paint', 'port paint', {unfilterable:['uDepth'], present:true}),
   shoreRain: make('port-rain', 'port rain'),
   shoreMist: make('port-mist', 'port mist', {unfilterable:['uDepth']}),
+  portShadow: make('port-shadow','port vegetation shadow'),
   shore: make('port-town', 'port town'),
   propColour: make('three', 'prop colour'),
   woodland: make('woodland','wind in trees'),
