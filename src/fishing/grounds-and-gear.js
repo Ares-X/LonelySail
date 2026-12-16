@@ -1,10 +1,12 @@
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
 import { genericFishingGrounds, places } from '../world/layout.js';
+import { seaClimateAt } from '../world/climate.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
 import { fishingBaits, fishingSpecies } from './species.js';
+import { southernFishingGrounds } from './southern-grounds.js';
 import { S } from '../voyage/state.js';
 
 /* ---------- 船钓 · feeding grounds, tackle and line ---------- */
@@ -13,14 +15,22 @@ const tideLine={kind:'sounding',id:'tide-line',symbol:'fish-rod',name:genericFis
   description:'出港往南几百米，云镜海的静水到此为止，外海的潮线带着浮沫贴过来。'};
 // Guide order is independent of the sea order used by weather and the renderer.
 const seaFishingGrounds=places.filter(place=>place.kind==='sea')
-  .sort((a,b)=>Number(Boolean(a.ecology.guideLast))-Number(Boolean(b.ecology.guideLast)))
-  .map(({id,name,ecology})=>[id,{name,...ecology}]);
+  .map(({id,name,ecology})=>[id,{name,...(ecology??southernFishingGrounds[id])}])
+  .sort(([,a],[,b])=>Number(Boolean(a.guideLast))-Number(Boolean(b.guideLast)));
 const groundDefinitions=[...Object.entries(genericFishingGrounds),...seaFishingGrounds];
 const reefEdges=Object.fromEntries(groundDefinitions.map(([id,{reefEdge}])=>[id,reefEdge]));
 // Keep the exported catalogue shape for current chart, fish-book and save users.
 const fishingGrounds=Object.fromEntries(groundDefinitions.map(([id,{name,berth,reefEdge,forage,hunters,hint}])=>[
   id,{name,...(berth?{berth}:{}),...(reefEdge?{reefEdge:reefEdge.groundId}:{}),forage,hunters,hint}
 ]));
+const southCrown='south-polar-drift', southCrownOpen='south-polar-open-water';
+const iceFishingMaxC=3.8; // Game habitat cutoff for the first ice-edge fish, not a physiological limit.
+// Keep one chart/fish-book sea and store cold catches in that original ground.
+// Warm open water has no northern fallback and is not a separate chart entry.
+Object.defineProperty(fishingGrounds,southCrownOpen,{value:{
+  name:fishingGrounds[southCrown].name,berth:southCrown,forage:[],hunters:[],
+  hint:'冰退得远，外侧少见鱼影。水凉下来时，可以在留下的冰缘再试。'
+}});
 const fishingRarities = {common:'常见', uncommon:'少见', rare:'稀有'};
 const fishingPeriods = {dawn:'清晨', day:'白昼', dusk:'黄昏', night:'夜间'};
 const fishingHours = {dawn:'05–08时', day:'08–17时', dusk:'17–20时', night:'20–05时'};
@@ -80,7 +90,10 @@ function fishingBottomWeight(fish,kind) {
 // The sea sets the catch. Within reach of a shore, a sea with a reef edge fishes as that edge.
 function fishingGroundAt(point) {
   const sea=SeaRegions.at(point.x,point.z)?.id || 'offshore', reef=reefEdges[sea];
-  const id=reef && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < reef.maxShoreDistanceMExclusive
+  // FeedingWindow already keys on the ground at the hook, so a change of
+  // habitat invalidates a cached pool without reading the boat's weather.
+  const openSouth=sea===southCrown && seaClimateAt(point.x,point.z,S.wt).waterC>iceFishingMaxC;
+  const id=openSouth ? southCrownOpen : reef && Islands.nearestShore(point.x-Waves.originX,point.z-Waves.originZ).d < reef.maxShoreDistanceMExclusive
     ? reef.groundId : sea;
   return {id, ...fishingGrounds[id]};
 }

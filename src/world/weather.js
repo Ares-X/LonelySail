@@ -95,6 +95,7 @@ const mirrorSea=weatherSeas.get('cloud-mirror'), sunsetSea=weatherSeas.get('rose
 const tideSea=weatherSeas.get('star-tide'), shoalSea=weatherSeas.get('flying-fish');
 const gyreSea=weatherSeas.get('lantern-gyre'), passageSea=weatherSeas.get('squall-passage');
 const atollSea=weatherSeas.get('verdant-atoll'), polarSea=weatherSeas.get('polar-drift');
+const copperSea=weatherSeas.get('copper-current'), roaringSea=weatherSeas.get('roaring-westerlies');
 const riskAnchors={'home-bay-shore':homeBayShore,'sleeper-bank':sleeperBank,'ink-sea':inkSeaMark};
 const calmFloors=new Map(weatherRiskOverlays.filter(area=>area.calmFloor!==undefined).map(area=>[area.id,area.calmFloor]));
 
@@ -257,6 +258,8 @@ const Weather = {
     // The star tide drives luminous wakes, night feeding and the bell theme together.
     local.bio=tide;
     local.swellN=lerp(local.swellN,sunsetSea.climate.fairWeatherTargets.swellNoise,sunset*fair);
+    // An unobstructed westerly fetch keeps running between the local fronts.
+    local.swellN=lerp(local.swellN,roaringSea.climate.longSwell,weights[roaringSea.slot]);
     // The gyre shelters a rolling swell. The reef breaks the incoming swell
     // while its tidal channels and the polar current remain open to the wind.
     local.calm=lerp(local.calm,.38,gyre*fair);
@@ -311,7 +314,8 @@ const Weather = {
     const shower=smooth(.22,.68,local.cover);
     local.storm=local.storm*(1-.57*dry)+wet*(.12+.31*shower);
     local.cover=clamp(local.cover+.16*(moisture-.54),0,1);
-    local.fog=Math.max(local.fog,Math.max(0,-current)*.70*(1-smooth(.26,.44,Math.abs(latitude))));
+    local.fog=Math.max(local.fog,copperSea.climate.marineFog*weights[copperSea.slot],
+      Math.max(0,-current)*.70*(1-smooth(.26,.44,Math.abs(latitude))));
     local.cover=lerp(local.cover,.88,wet*(.28+.24*shower))*(1-.36*dry);
     local.fog=lerp(local.fog,.52,.76*wet*(.35+.65*shower))*(1-.52*dry);
     local.seasonDeck=Math.abs(monsoon)*.65;
