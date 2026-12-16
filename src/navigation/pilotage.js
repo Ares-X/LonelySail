@@ -34,6 +34,11 @@ function departureReach(wind,squareRig=false) {
   return squareRig ? wind-Math.PI+broadReach : wind-Math.PI/2-.07;
 }
 
+function departureCourses(wind,heading) {
+  const reach=departureReach(wind,Boat.ship.squareRig);
+  return [reach,2*wind-reach].sort((a,b)=>Math.abs(angWrap(a-heading))-Math.abs(angWrap(b-heading)));
+}
+
 // The trial is laid in surveyed water around the boat; its marks stay put as wind shifts.
 const SailTrial = {
   get phase() { return Activity.trial; }, set phase(value) { Activity.trial=value; },
@@ -452,8 +457,7 @@ const HelmAssist = {
         !PassagePilot.target && !Anchorage.point && !HomeBay.held && !OffshoreMail.live &&
         ['standard','casual'].includes(this.preset()) && harbourAt()) {
       const x=Weather.absX(), z=Weather.absZ(), wind=Math.atan2(Boat.tw[0],Boat.tw[1]);
-      const reach=departureReach(wind,Boat.ship.squareRig);
-      const courses=[reach,2*wind-reach].sort((a,b)=>Math.abs(angWrap(a-Boat.heading))-Math.abs(angWrap(b-Boat.heading)));
+      const courses=departureCourses(wind,Boat.heading);
       const heading=courses.find(h=>Globe.clearLeg(x,z,x+100*Math.sin(h),z+100*Math.cos(h)));
       if (heading!==undefined) {
         Boat.castOff(bearingDeg(-heading));
@@ -500,4 +504,4 @@ const HelmAssist = {
   },
 };
 
-export { departureReach, PassagePilot, SailTrial, ASSIST_PRESETS, HelmAssist };
+export { departureReach, departureCourses, PassagePilot, SailTrial, ASSIST_PRESETS, HelmAssist };
