@@ -64,6 +64,12 @@ const BreakerEvents = {
       if(this.count===BREAKER_LIMIT)break;
     }
   },
+  // Match crestPeelTime in the lip and droplet vertex stages. A front
+  // peels from one end, so its sections hit the water at different times.
+  sectionAge(event, along, time) {
+    const peel=event.seed>=.69 ? 1-along : along;
+    return time-event.born-(.2+.89*peel+.11*Math.sin(12*along+TAU*event.seed));
+  },
   // World-space material coordinate at any instant, including a section's
   // actual release instant for future particle and whitewater consumers.
   section(event, along, time, out) {

@@ -5,6 +5,16 @@ struct Padded_vec2_f32 {
     value: vec4<f32>,
 }
 
+struct SternTrack {
+    offset: vec2<f32>,
+    aft: vec2<f32>,
+    d2_: f32,
+    age: f32,
+    speed: f32,
+    load: f32,
+    tip: f32,
+}
+
 struct gl_DefaultUniformBlock {
     uShoreRays: array<vec4<f32>, 2>,
     uW: array<vec4<f32>, 33>,
@@ -23,6 +33,10 @@ struct gl_DefaultUniformBlock {
     uBowHead: vec4<f32>,
     uAftTaper: f32,
     uCoaming: f32,
+    uTrail: array<vec4<f32>, 40>,
+    uTrailBounds: vec4<f32>,
+    uTrailFlow: array<vec4<u32>, 10>,
+    uTrailN: f32,
     uSternHead: vec2<f32>,
     uVP: mat4x4<f32>,
     uCenter: vec2<f32>,
@@ -94,6 +108,83 @@ fn windPuffAt(xz: vec2<f32>) -> f32 {
     return dot(field, vec2<f32>(1f, unnamed.uGustWater.z));
 }
 
+// The wake follows emitted knots in world space, not the current boat transform.
+fn closestEmission(best: ptr<function, SternTrack>, water: vec2<f32>, a: vec4<f32>, b: vec4<f32>,
+                   loadA: vec2<f32>, loadB: vec2<f32>, first: bool, last: bool) {
+    let segment = b.xy - a.xy;
+    let rel = water - a.xy;
+    let len2 = dot(segment, segment);
+    if (len2 < .000064f) { return; }
+    let raw = dot(rel, segment)/len2;
+    let f = clamp(raw, 0f, 1f);
+    let delta = rel - segment*f;
+    let d2 = dot(delta,delta);
+    if (d2 >= (*best).d2_) { return; }
+    let aft = segment*inverseSqrt(len2);
+    let loads = mix(loadA,loadB,vec2(f));
+    let side = dot(delta,vec2(-aft.y,aft.x));
+    let endDistance = (select(0f,max(-raw,0f),first)+select(0f,max(raw-1f,0f),last))*sqrt(len2);
+    let age = mix(a.z,b.z,f);
+    (*best).d2_ = d2;
+    (*best).offset = delta;
+    (*best).aft = aft;
+    (*best).age = age;
+    (*best).speed = mix(a.w,b.w,f);
+    (*best).load = mix(loads.y,loads.x,smoothstep(-.18f,.18f,side));
+    (*best).tip = 1f-smoothstep(.02f,.41f+.16f*unnamed.uHullSize.x+min(2f,.22f*age),endDistance);
+}
+
+fn trailFlowAt(i: i32) -> vec4<f32> {
+    let v: u32 = unnamed.uTrailFlow[i / 4i][i - i32(floor(f32(i) / f32(4i))) * 4i];
+    let halfSpan: vec2<f32> = (vec2<f32>(f32((v & 255u)), f32(((v >> bitcast<u32>(8u)) & 255u))) - vec2(128f)) * (1.5f
+        * unnamed.uHullSize.w / 127f);
+    return vec4<f32>(halfSpan.x, halfSpan.y, f32(((v >> bitcast<u32>(16u)) & 255u)) / 127.5f, f32((v >> bitcast<u32>(24u)))
+        / 127.5f);
+}
+
+// A displaced V and its normal follow the same emitted water parcels.
+// The two quarters of a catamaran have separate tracks, even in a turn.
+fn shadeTrack(h: SternTrack, spacing: f32) -> vec3<f32> {
+    if (h.tip*h.load < .0005f) { return vec3(0f); }
+    let beam = 1.12f*unnamed.uHullSize.x;
+    let L = 7f*unnamed.uHullSize.z;
+    let normal = vec2(-h.aft.y,h.aft.x);
+    let across = dot(h.offset,normal);
+    let radial = sqrt(across*across+.04f);
+    let side = normal*(across/radial);
+    let aft = max(0f,h.speed*h.age+dot(h.offset,h.aft));
+    let speed2 = h.speed*h.speed;
+    let aperture = mix(.3536f,.235f,smoothstep(.32f,.85f,h.speed/sqrt(9.81f*L)));
+    let wing = radial-.6f*beam-aperture*aft;
+    let width = .21f+.17f*beam+.04f*aft;
+    let head = .42f*(1f-exp(-speed2/(2f*9.81f*.42f)));
+    let lift = head*h.load*h.tip*smoothstep(0f,.23f*L,aft)*
+        (1f-smoothstep(10f,18f,h.age))*exp2(-.13f*h.age)/(1f+.047f*aft);
+    let q = wing/width;
+    let peak = exp(-q*q);
+    let trough = .46f*exp(-(q+1.3f)*(q+1.3f));
+    let train = .78f*lift;
+    var elevation = train*(peak-trough);
+    var slope = (side-h.aft*aperture)*(2f*train*((q+1.3f)*trough-q*peak)/width);
+
+    // The moving pressure source radiates shorter, oblique crests and
+    // longer transverse waves. Attenuate before either undersamples the mesh.
+    let wavelength = clamp(6.283185f*speed2/9.81f,.45f,10f);
+    let k = 6.283185f/wavelength;
+    let band = 1f-smoothstep(.1f,.32f,spacing/wavelength);
+    let diverge = vec2(.816f,-.577f);
+    let phase = dot(diverge,vec2(radial-.57f*beam,aft))*1.5f*k;
+    let edge = .28f*lift*band*exp(-abs(wing)/(.45f*wavelength));
+    elevation += edge*cos(phase);
+    slope -= edge*sin(phase)*1.5f*k*(side*diverge.x+h.aft*diverge.y);
+    let run = aft+.6f*L;
+    let arc = (aft+.19f*across*across/run)*k;
+    let inside = .16f*lift*band*(1f-smoothstep(-.32f*wavelength,.12f*wavelength,wing));
+    elevation += inside*cos(arc);
+    slope -= inside*k*sin(arc)*(h.aft+normal*(.38f*across/run));
+    return vec3(elevation,slope);
+}
+
 fn sternShoulder(p: vec3<f32>, headL: f32, headR: f32, L: f32, halfBeam: f32) -> f32 {
     let head: f32 = 0.5f * (headL + headR);
     if (((head < 0.002f) || (p.z > (-0.44f * L))) || (p.z < (-3.39f * L))) {
@@ -101,18 +192,12 @@ fn sternShoulder(p: vec3<f32>, headL: f32, headR: f32, L: f32, halfBeam: f32) ->
     }
     let aft: f32 = max(0f, -0.44f * L - p.z);
     let x: f32 = abs(p.x);
-    let sideHead: f32 = mix(headR, headL, smoothstep(-0.2f, 0.2f, p.x));
     let fade: f32 = smoothstep(0f, 0.18f * L, aft) * (1f - smoothstep(1.95f * L, 2.95f * L, aft));
     let trough: vec2<f32> = vec2<f32>(aft / (0.32f * L), x / max(0.22f, 0.88f * halfBeam));
     let jet: vec2<f32> = vec2<f32>((aft - 0.74f * L) / (0.48f * L), x / max(0.3f, 1.02f * halfBeam + 0.14f * aft));
     let swell: vec2<f32> = vec2<f32>((aft - 1.48f * L) / (0.52f * L), x / max(0.36f, 1.15f * halfBeam + 0.18f * aft));
     let axial: f32 = head * (-0.22f * exp(-dot(trough, trough)) + 0.28f * exp(-dot(jet, jet)) - 0.11f * exp(-dot(swell, swell)));
-    let armX: f32 = 0.6f * halfBeam + 0.3536f * aft;
-    let armW: f32 = 0.24f + 0.22f * halfBeam + 0.075f * aft;
-    let qArm: f32 = (x - armX) / armW;
-    let qTrough: f32 = qArm + 1.15f;
-    let kelvin: f32 = 0.24f * sideHead * (exp(-qArm * qArm) - 0.36f * exp(-qTrough * qTrough)) * smoothstep(0.08f * L, 0.55f * L, aft);
-    return (axial + kelvin) * fade;
+    return axial * fade;
 }
 
 fn sternRelief(p: vec3<f32>) -> f32 {
@@ -337,6 +422,35 @@ fn displaceOceanVertex() {
     let partials: vec2<f32> = (vec2<f32>(packet.x, -packet.y) * 1.64f - packet.yx * 1.36f) * unnamed.uSetBound;
     vSetSlope = gradSin * partials.x + gradCos * partials.y;
     vH = P.y;
+    if (sp < 1.6f && unnamed.uTrailN > 1f && all(xz > unnamed.uTrailBounds.xy) && all(xz < unnamed.uTrailBounds.zw)) {
+        var leftTrack = SternTrack(vec2(0f),vec2(0f,-1f),1e9f,0f,0f,0f,0f);
+        var rightTrack = leftTrack;
+        let paired = unnamed.uHullSize.w > .01f;
+        var previous = trailFlowAt(0i);
+        for (var knot=1i; knot<i32(unnamed.uTrailN); knot++){
+            let from = unnamed.uTrail[knot-1i];
+            let to = unnamed.uTrail[knot];
+            let next = trailFlowAt(knot);
+            if (to.z-from.z <= 1.1f) {
+                let start = from.z <= unnamed.uTrail[0].z + .008f;
+                let end = knot+1i >= i32(unnamed.uTrailN);
+                if paired {
+                    let shiftA = vec4(previous.xy,0f,0f);
+                    let shiftB = vec4(next.xy,0f,0f);
+                    closestEmission(&leftTrack,xz,from+shiftA,to+shiftB,previous.zz,next.zz,start,end);
+                    closestEmission(&rightTrack,xz,from-shiftA,to-shiftB,previous.ww,next.ww,start,end);
+                } else {
+                    closestEmission(&leftTrack,xz,from,to,previous.zw,next.zw,start,end);
+                }
+            }
+            previous = next;
+        }
+        var wave = shadeTrack(leftTrack,sp);
+        if paired { wave += shadeTrack(rightTrack,sp); }
+        let fade = 1f-smoothstep(.6f,1.6f,sp);
+        P.y += wave.x*fade;
+        vSetSlope += wave.yz*fade;
+    }
     vXZ = xz;
     let rel: vec2<f32> = P.xz - unnamed.uBoatPos.xz;
     let bowRange: f32 = 8f * unnamed.uHullSize.z + unnamed.uHullSize.w;

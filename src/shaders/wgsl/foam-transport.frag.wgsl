@@ -4,6 +4,9 @@ struct gl_DefaultUniformBlock {
     uShift: vec4<f32>,
     uFlow: vec4<f32>,
     uPatch: vec4<f32>,
+    uBands: array<vec4<f32>, 17>,
+    uSteep: array<vec4<f32>, 5>,
+    uFront: vec2<f32>,
     uLines: array<vec4<f32>, 24>,
     uLoads: array<vec4<f32>, 24>,
 }
@@ -34,6 +37,27 @@ fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     var velocity = deep.zw*exp(-1.37f*dt);
     var thickness = max(0f,skin.x*exp(-dt*(.91f+.42f*shear.x)) - dt*.042f);
     var air = max(0f,deep.y*exp(-.22f*dt)-dt*.017f);
+    // Break only on the compressing, elevated face. The forward rush
+    // outlives that face and carries foam down it after the wave passes.
+    if (dt>0f && field.uFront.x>0f) {
+        var height=0f;
+        var pressure=0f;
+        var downhill=vec2(0f);
+        for (var j=0i;j<17i;j++) {
+            let band=field.uBands[j];
+            let phase=dot(band.xy,p)+band.z;
+            let lift=band.w*sin(phase);
+            height += lift;
+            pressure += lift*field.uSteep[j/4i][j%4i];
+            downhill -= band.xy*(band.w*cos(phase));
+        }
+        let active=field.uFront.x*smoothstep(.26f,.84f,height/field.uFront.y);
+        let lip=smoothstep(.25f,.52f,pressure+.042f*shear.x);
+        let spill=active*lip*dt*(1.28f+.72f*shear.y);
+        thickness += spill*(1f-thickness);
+        air += .32f*spill*(1f-air);
+        velocity = mix(velocity,downhill*1.15f+field.uFlow.zw,vec2(spill));
+    }
     for(var i=0; i<i32(field.uPatch.w); i++){
         let line = field.uLines[i];
         let source = field.uLoads[i];
