@@ -819,6 +819,7 @@ const Chart = {
     const heading=bearingDeg(-Boat.heading);
     const p={mode:'free',nav,heading,windFrom,windSpeed,aim:null,turn:null,end:nav,tack:null,points:[]};
     if (!nav) return p;
+    p.directRange=nav.range;
     // A boat swings around its anchor and can leave the chart mark's
     // arrival circle. Do not plot another leg to the berth it occupies.
     p.anchored=I===woodlandAnchorage && !!Anchorage.point && CampShore.nearLanding(Anchorage.point);
@@ -1000,6 +1001,20 @@ const Chart = {
       if (p.nav.inside && !p.nav.core && p.mode!=='blocked') note='已进入'+I.name+'，继续往近处开。'+note;
       if (p.points.length>1 && p.mode!=='blocked') {
         route+=' · 绕岸'; note+=' 全程 '+distanceText(p.nav.range)+'，航线已绕开岸线和浅滩。';
+      }
+      if (PassagePilot.target===I && (p.mode==='direct' || p.mode==='tack')) {
+        // Use the route through the turns, not instant VMG (negative on some
+        // reaches). The pilot drops back to real time for the final approach.
+        const speed=PassagePilot.cruiseSpeed;
+        const rate=Math.max(1,PassagePilot.measuredRate ?? PassagePilot.effectiveRate);
+        const distance=Math.max(0,p.nav.range-(I.radius || 0));
+        const final=Math.min(distance,Math.max(0,4*helmRoom(speed)-(I.radius || 0)));
+        const seconds=(final+(distance-final)/rate)/speed;
+        const eta=speed<.25 ? '等船提速' : seconds<60 ? '约 '+Math.max(5,Math.round(seconds/5)*5)+' 秒' :
+          '约 '+Math.round(seconds/60)+' 分钟';
+        const turn=p.mode==='tack' ? ' · 逆风折航，'+distanceText(p.turn.range)+'后换舷' :
+          p.points.length>1 ? ' · 绕岸' : '';
+        route='直距 '+distanceText(p.directRange)+' · '+eta+turn;
       }
       if (cargo && I.id===cargo.destination) {
         if (p.mode==='arrived') note='栈桥有人接货，回到船上即可交给对方。';
