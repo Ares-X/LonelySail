@@ -2802,7 +2802,7 @@ fn shadeLand() {
         let duff = slope * extent * max(inland,verge) * smoothstep(-6f,-2f,uv_10.y);
         var needleUV = uv_10*vec2(2.5f,3.1f);
         let patch = vnoise(&needleUV);
-        let litter = mix(vec3(.017f,.012f,.008f),vec3(.096f,.058f,.022f),vec3(patch));
+        let litter = mix(vec3(.012f,.011f,.009f),vec3(.056f,.044f,.032f),vec3(patch));
         alb_2 = mix(alb_2,litter,vec3(duff*(.9f+.1f*n2_)));
     }
     if richLand {

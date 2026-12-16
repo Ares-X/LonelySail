@@ -1011,14 +1011,36 @@ function buildCoastalPines(I,site) {
     const material=near ? coastMaterial.pineBark : 7;
     const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
     B.crowns.push(tip[0],tip[1],tip[2],h*.43);
-    B.cyl([x,y,z],fork,.039*h,.027*h,near?11:6,bark,material); B.cyl(fork,tip,.028*h,.008*h,5,bark,material);
+    // Share trunk rings across the bend. Flare the foot and swell the
+    // collar where the first limb joins, without a gap between cylinders.
+    if(near){
+      const rings=[], colours=[];
+      for(const [t,radius] of [[0,.062],[.16,.041],[.34,.036],[.53,.033],[.76,.031],[.9,.029],[1,.033],[1.08,.029],[1.21,.024],[1.4,.019],[1.75,.013],[2,.007]]){
+        const base=t<=1?[x,y,z]:fork, end=t<=1?fork:tip;
+        const p=mix3(base,end,t<=1?t:t-1), row=[],tints=[];
+        for(let i=0;i<=13;i++){
+          const a=i*TAU/13,rad=h*radius*(1+.072*Math.sin(5*a+t)+.054*Math.cos(3*a));
+          row.push([p[0]+rad*Math.cos(a),p[1],p[2]+rad*Math.sin(a)]);
+          tints.push(scale3(bark,.66+.24*Math.cos(a*6)));
+        }
+        rings.push(row);colours.push(tints);
+      }
+      B.grid(rings,colours,material,false);
+    }else{
+      B.cyl([x,y,z],fork,.039*h,.027*h,6,bark,material);
+      B.cyl(fork,tip,.028*h,.008*h,5,bark,material);
+    }
     const phase=rand()*TAU;
     for(let tier=0;tier<5;tier++){
       const t=.03+tier*.226, arm=phase+tier*2.41+.36*rand();
       const root=[lerp(fork[0],tip[0],t),lerp(fork[1],tip[1],t),lerp(fork[2],tip[2],t)];
       const range=h*(.40-.060*tier)*(.85+.36*rand()), ax=.68+Math.cos(arm), az=.86*Math.sin(arm);
       const elbow=[root[0]+.53*range*ax,root[1]+.03*h,root[2]+.53*range*az];
-      B.cyl(root,elbow,.018*h,.009*h,5,bark,material);
+      if(near){
+        const joint=mix3(root,elbow,.26);
+        B.cyl(root,joint,.027*h,.015*h,8,bark,material,true);
+        B.cyl(mix3(root,joint,.83),mix3(root,elbow,1.04),.016*h,.009*h,7,bark,material,true);
+      }else B.cyl(root,elbow,.018*h,.009*h,5,bark,material);
       for(let j=0;j<4;j++){
         const across=(j-1.5)*.42, x1=elbow[0]+range*(.45*ax-across*az), z1=elbow[2]+range*(.45*az+across*ax);
         const y1=elbow[1]+h*(.05+.04*rand()+.035*(j%2)), w=h*(.165+.065*rand());
