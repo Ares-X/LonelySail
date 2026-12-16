@@ -64,7 +64,7 @@ function startupPipelines(multisampled) {
     // The sea mist and camp fire: their own targets, and the composite onto the colour of the resolved scene.
     [PR.pineShadow,targetFormat(['rgba8unorm']),fullscreen,State.overlay], [PR.mist,image,fullscreen,State.overlay],
     [PR.shoreMist,image,fullscreen,State.blended],
-    [PR.mistUp,image,fullscreen,State.blended], [PR.lanternFog,image,fullscreen,State.additive], [PR.campFlame,image,fullscreen,State.overlay], [PR.campFire,image,fullscreen,State.blended],
+    [PR.shoreContact,image,fullscreen,State.blended], [PR.mistUp,image,fullscreen,State.blended], [PR.lanternFog,image,fullscreen,State.additive], [PR.campFlame,image,fullscreen,State.overlay], [PR.campFire,image,fullscreen,State.blended],
     // The particles drawn after a mist or fire has resolved the scene go on the single-sample target; the low tier draws them there always.
     [PR.pts,scene,sprayPointMesh,State.blended],
     [PR.shoreRain,scene,stripQuad,State.blended], [PR.rain,scene,stripQuad,State.blended], [PR.bowSheets,scene,bowSheetMesh,State.blended], [PR.overBow,scene,fullscreen,State.blended],
