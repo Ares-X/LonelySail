@@ -124,6 +124,7 @@ async function checkCurrentAccount(browser) {
   });
   await replaceAccount(current);
   await market(page,'tackle');
+  assert.equal(await page.evaluate(()=>Object.hasOwn(sailQA.Ledger.state.navigation,'tradeTrip')),false,'缺航次字段的健康存档无需迁移就能读');
   assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Ledger.state.fishMarket.bait.clam,
     sailQA.Ledger.state.fishMarket.bait.shrimp,sailQA.Shipyard.fit('sloop').condition,sailQA.Shipyard.fit('sloop').rig]),[75,6,0,100,1]);
   await page.locator('#market-selectedBait').selectOption('clam');
@@ -164,11 +165,11 @@ async function checkSeasonalBuyer(browser) {
     await page.goto(game.href+'?test&seed=154');
     await page.evaluate(()=>window.LoneSailCover.stopDeparturePassages());
     await page.evaluate(()=>sailQA.Ledger.change(({fishMarket,navigation,freight})=>{
-      navigation.tradeTrip.count=3;
-      fishMarket.mealTrips.cape=3;
+      navigation.tradeTrip={count:3,origin:'home',away:false};
+      fishMarket.mealTrips={cape:3};
       fishMarket.hold={mackerel:{count:4,value:36,kg:5},skipjack:{count:2,value:36,kg:3}};
-      fishMarket.stock={home:{offshore:{turn:3,count:8}}};
-      freight.tradeSeason.small=2;
+      fishMarket.stock={home:{offshore:{trip:3,count:8}}};
+      freight.tradeSeason={byTrip:true,index:0,small:2,large:0};
     }));
     await market(page,'fishhold');
     assert.match(await page.locator('.market-board').innerText(),/春汛 · 起航港收近岸鱼/);
@@ -210,12 +211,12 @@ async function checkSeasonalBuyer(browser) {
       for (let i=0;i<10;i++) {
         const landed=await page.evaluate(()=>{
           for(let j=0;j<50;j++) sailQA.advanceFrame(.05);
-          return sailQA.Ledger.state.navigation.tradeTrip.count===4;
+          return sailQA.Ledger.state.navigation.tradeTrip?.count===4;
         });
         if (landed) break;
       }
     } finally { await page.keyboard.up('s'); }
-    await page.waitForFunction(()=>sailQA.Ledger.state.navigation.tradeTrip.count===4);
+    await page.waitForFunction(()=>sailQA.Ledger.state.navigation.tradeTrip?.count===4);
     assert.equal(await page.evaluate(()=>sailQA.Freight.tradeQuota('small').left),2,'靠上第四趟，自营玻璃补货');
     await market(page);
     assert.ok(await page.locator('#market-order-soup').isEnabled(),'该饭馆交过一单，下一趟又可接');
@@ -240,7 +241,7 @@ async function checkSeasonalBuyer(browser) {
     const buttons=await Promise.all([page.locator('#market-season-sell-mackerel').elementHandle(),
       peer.locator('#market-season-sell-skipjack').elementHandle()]);
     await Promise.all(buttons.map(b=>b.evaluate(button=>button.click())));
-    await Promise.all([page,peer].map(tab=>tab.waitForFunction(()=>!sailQA.PortOffice.busy && sailQA.Ledger.state.fishMarket.lastSeasonSale===1)));
+    await Promise.all([page,peer].map(tab=>tab.waitForFunction(()=>!sailQA.PortOffice.busy && sailQA.Ledger.state.fishMarket.lastTripSeasonSale===1)));
     const state=await page.evaluate(()=>({coins:sailQA.Ledger.state.coins,
       hold:Object.keys(sailQA.Ledger.state.fishMarket.hold),turn:sailQA.Ledger.state.finance.turn,
       posts:sailQA.Ledger.state.finance.entries.filter(e=>e.label==='鱼市航季收购').map(e=>e.amount)}));
@@ -260,9 +261,9 @@ async function checkSeasonalBuyer(browser) {
     assert.match(stalePremium,/航季收购已变动/,'刷新普通价也不能再领同季加价');
     const exported=await page.evaluate(async()=>{
       const saved=sailQA.SaveArchive.parse(JSON.stringify(await sailQA.SaveArchive.snapshot())).account;
-      return [saved.fishMarket.lastSeasonSale,sailQA.FishMarket.season(saved).index,saved.coins];
+      return [saved.fishMarket.lastTripSeasonSale,sailQA.FishMarket.season(saved).index,saved.coins,saved.navigation.tradeTrip];
     });
-    assert.deepEqual(exported,[1,1,state.coins]);
+    assert.deepEqual(exported,[1,1,state.coins,{count:4,origin:'cape',away:false}]);
     await page.reload(); await market(page,'fishhold');
     assert.match(await page.locator('.market-board').innerText(),/本季加价已用/);
     assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),state.coins);

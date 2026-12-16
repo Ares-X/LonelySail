@@ -1,5 +1,5 @@
 import { harbourAt } from './port.js';
-import { tripsPerSeason } from './voyage-trips.js';
+import { harbourTrip, tripsPerSeason } from './voyage-trips.js';
 import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -54,13 +54,13 @@ const Freight = {
     return {level:1,tags:['涌浪 平缓','货约 易碎']};
   },
   seasonIndex(account=Ledger.state) {
-    return Math.floor((account?.navigation.tradeTrip.count ?? 0)/tripsPerSeason);
+    return account ? Math.floor(harbourTrip(account).count/tripsPerSeason) : 0;
   },
   tradeQuota(size, account=Ledger.state) {
     const lot=this.lots[size];
     if (!lot) return {cap:0,used:0,left:0,season:0};
     const season=this.seasonIndex(account), rec=account?.freight?.tradeSeason;
-    const used=rec && rec.index===season ? (rec[size] || 0) : 0;
+    const used=rec?.byTrip && rec.index===season ? (rec[size] || 0) : 0;
     return {cap:lot.seasonCap, used, left:Math.max(0,lot.seasonCap-used), season};
   },
   job(kind, origin) {
@@ -149,8 +149,9 @@ const Freight = {
         if (draft.coins<terms.cost+terms.premium) throw Error('随身银币不够货本和保费。');
         Treasury.post(draft,-terms.cost,'买进玻璃');
         if (terms.premium) Treasury.post(draft,-terms.premium,'玻璃货损互保');
-        const season=draft.freight.tradeSeason ||= {index:quota.season,small:0,large:0};
-        if (season.index!==quota.season) draft.freight.tradeSeason={index:quota.season,small:0,large:0};
+        const season=draft.freight.tradeSeason;
+        if (!season.byTrip || season.index!==quota.season)
+          draft.freight.tradeSeason={byTrip:true,index:quota.season,small:0,large:0};
         draft.freight.tradeSeason[order.size]++;
         cargo.terms=terms;
       }
