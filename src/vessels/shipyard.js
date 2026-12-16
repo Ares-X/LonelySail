@@ -1,6 +1,7 @@
 import { harbourAt, requireHarbour } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, stayAngle, yardAngle } from './boat-state.js';
+import { voyageSlot } from '../storage/keys.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
 import { clamp, lerp, mix3, scale3, smooth } from '../core/math.js';
@@ -442,7 +443,7 @@ const Shipyard = {
     heading.firstElementChild.textContent=this.displayName(ship);
     root.append(heading);
     const fleet=document.createElement('button');
-    fleet.type='button'; fleet.dataset.shipyard='fleet'; fleet.textContent='选购或换乘船只';
+    fleet.type='button'; fleet.dataset.shipyard='fleet'; fleet.textContent=voyageSlot==='free'?'换船':'选购或换乘船只';
     fleet.onclick=()=>UI.togglePanel('fleet');
     root.append(fleet);
     const salvageRecords=Object.values(account.fleet?.salvage || {});

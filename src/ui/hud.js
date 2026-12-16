@@ -523,7 +523,7 @@ const UI = {
       const policy=owned && ship.price>0 ? Shipyard.policyOf(ship.id,account.shipyard) : null;
       const wasOpen=!!extra.querySelector('details.ship-unlock')?.open;
       wrap.dataset.aboard=String(aboard);
-      wrap.dataset.state=aboard?'aboard':salvage?'salvage':owned?'owned':unlock.unlocked?'unlocked':'locked';
+      wrap.dataset.state=aboard?'aboard':salvage?'salvage':owned?'owned':free || unlock.unlocked?'unlocked':'locked';
       card.setAttribute('aria-pressed', String(aboard));
       setReadout(card.querySelector('.ship-name'), salvage?.name || Shipyard.displayName(ship));
       const pills=card.querySelector('.ship-pills');
@@ -565,7 +565,7 @@ const UI = {
       } else if (salvage) {
         extra.hidden=false;
         Shipyard.renderSalvageEntries(extra, {...account, fleet:{...account.fleet, salvage:{[ship.id]:salvage}}}, port, 'fleet', runFleetAction);
-      } else if (!owned && ship.price>0) {
+      } else if (!free && !owned && ship.price>0) {
         extra.hidden=false;
         if (unlock.unlocked) {
           const line=document.createElement('p'); line.className='ship-voucher-ready';
