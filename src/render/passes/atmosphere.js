@@ -252,7 +252,7 @@ function drawRainAndSpray(W, omit, lanternPos, shore) {
   const diffuse=add3(scale3(Sky.ambTop,1.1*(1-bio)),scale3(BIO,bio*2.5));
   const sprayAmbient=add3(add3(diffuse,scale3(Sky.fogCol,.14+2.2*W.storm)),scale3([.58,.68,.85],Storm.flash));
   // The bow spray is a few metres from the lantern and takes its warm light.
-  const sprayLight=add3(add3(sprayAmbient,scale3(sprayDirect,.5)),scale3([1,.6,.26],.35*S.lanternOn));
+  const sprayLight=add3(add3(sprayAmbient,scale3(sprayDirect,.5)),scale3([1,.6,.26],.045*S.lanternOn));
   if (Spray.sheetCount) {
     const P = PR.bowSheets; setU(P, 'uVP', Cam.vp); setU(P, 'uCol', sprayLight);
     setU(P,'uWater',mix3(scale3(Sky.ambTop,.40),W.water,.35));

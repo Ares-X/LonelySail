@@ -46,6 +46,7 @@ function placeSea(P) {
   setU(P, 'uBoatInv', Boat.inv); setU(P, 'uBoatPos', [Boat.x, Boat.y, Boat.z]);
   setU(P,'uBowHead',bowHead);
   setU(P,'uSternHead',Trail.sternHead);
+  setU(P, 'uTrail', Trail.u); setU(P, 'uTrailFlow', Trail.flow); setU(P, 'uTrailN', Trail.n); setU(P, 'uTrailBounds', Trail.bounds);
   // Match Trail's longitudinal through-water speed at the transom.
   setU(P,'uFroude',Math.max(0,Boat.u-Boat.waterFlow[5])/Math.sqrt(9.81*Boat.ship.length));
 }
@@ -92,7 +93,6 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   setU(P, 'uStreak', smooth(11, 20, W.wind)); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1])); setU(P, 'uRain', W.rain);
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBlur', [mirrorBlurLevels(W), MirrorView.level]);
   setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);
-  setU(P, 'uTrail', Trail.u); setU(P, 'uTrailFlow', Trail.flow); setU(P, 'uTrailN', Trail.n); setU(P, 'uTrailBounds', Trail.bounds);
   if(Boat.ship.hullOffset) setU(P,'uBridgeDeck',vessel.sprayPlatform);
   const IU = Islands.uniforms(Cam.vp);
   bindTexture(P,'uShoreSurvey',shoreSurvey);

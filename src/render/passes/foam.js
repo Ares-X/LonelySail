@@ -18,16 +18,20 @@ export function transportFoam() {
   for(const frame of Foam.pending){
     const continuous=last && last.reset===Foam.resetId && frame.time-last.time<1.5*Foam.step;
     const shift=continuous?[(frame.x-last.x)/Foam.span,(frame.z-last.z)/Foam.span]:[2,2];
-    setU(transport,'uShift',[...shift,Foam.step,Foam.span]);
     setU(transport,'uFlow',frame.flow);
-    setU(transport,'uPatch',[frame.x%256,frame.z%256,frame.time,frame.count]);
-    setU(transport,'uLines',frame.lines);
-    setU(transport,'uLoads',frame.loads);
-    bindTexture(transport,'uHistory',buffers[front].texture);
-    front=1-front;
-    beginPass(buffers[front].target,{label:'foam transport'});
-    drawFS(transport);
-    endPass();
+    // Only the first pass moves the field and advances its clock.
+    for (const batch of frame.batches) {
+      const advance=batch===frame.batches[0];
+      setU(transport,'uShift',advance?[...shift,Foam.step,Foam.span]:[0,0,0,Foam.span]);
+      setU(transport,'uPatch',[frame.x%256,frame.z%256,frame.time,batch.count]);
+      setU(transport,'uLines',batch.lines);
+      setU(transport,'uLoads',batch.loads);
+      bindTexture(transport,'uHistory',buffers[front].texture);
+      front=1-front;
+      beginPass(buffers[front].target,{label:'foam transport'});
+      drawFS(transport);
+      endPass();
+    }
     frame.reset=Foam.resetId;
     last=frame;
   }

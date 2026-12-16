@@ -14,17 +14,6 @@ struct Padded_i32 {
     value: vec4<i32>,
 }
 
-struct SternTrack {
-    offset: vec2<f32>,
-    aft: vec2<f32>,
-    d2_: f32,
-    age: f32,
-    speed: f32,
-    load: f32,
-    tip: f32,
-    asym: f32,
-}
-
 struct gl_DefaultUniformBlock {
     uCloudBase: f32,
     uStrike: vec4<f32>,
@@ -116,10 +105,6 @@ struct gl_DefaultUniformBlock {
     uRough: f32,
     uMirror: f32,
     uWorldT: f32,
-    uTrail: array<vec4<f32>, 40>,
-    uTrailBounds: vec4<f32>,
-    uTrailFlow: array<vec4<u32>, 10>,
-    uTrailN: f32,
     uFrothArea: vec4<f32>,
     uIslA: array<vec4<f32>, 6>,
     uIslB: array<vec4<f32>, 6>,
@@ -1104,120 +1089,6 @@ fn waveProfile(s: f32, c: f32, shape: f32) -> vec2<f32> {
 
 //!include bow-wave.wgsl
 
-// Only the propagating Kelvin slopes depend on the centreline history.
-fn shadeTrack(h: SternTrack, halfBeam: f32, L: f32, eddy: f32, fp: f32, swell: vec3<f32>) -> vec2<f32> {
-    var slope = vec2(0f);
-    var transom: f32;
-    var shoulder: f32;
-    var bubbles: f32;
-    if ((h.tip * h.load) < 0.0005f) {
-        return slope;
-    }
-    let normal = vec2<f32>(-h.aft.y, h.aft.x);
-    let across = dot(h.offset, normal);
-    let travel = max(0f, h.speed * h.age + dot(h.offset, h.aft));
-    let froude = h.speed / sqrt(9.81f * L);
-    let t = h.age;
-    // Wind-relative hydrodynamics: headwind compresses/roughens wake froth, tailwind
-    // elongates slick ribbons, and crosswind shears surface foam leeward of the bubble core.
-    let alongWind = dot(unnamed.uWindDir, h.aft);
-    let windMag = clamp(unnamed.uDaySea.y * 0.78f + unnamed.uGaleSea.x * 1.15f + smoothstep(0.45f, 3.4f, unnamed.uWaveH) * 0.58f,
-        0.05f, 1.55f);
-    let seaTurb = smoothstep(0.18f, 1.35f, windMag);
-    let calmCoherence = 1f / (1f + 0.72f * seaTurb * seaTurb);
-    let tailRun = max(0f, -alongWind) * windMag;
-    // A fresh jet breaks through either face. Older bubbles and the Kelvin
-    // train thin out in troughs and gather on the rising face of the swell.
-    let aged = smoothstep(0.45f, 2.4f, t);
-    let rise = swell.z + 3f * dot(swell.xy, h.aft);
-    let cover = smoothstep(-0.55f, 0.85f, rise + (eddy - 0.5f) * 0.7f);
-    let exposure = mix(1f, 0.17f + 0.83f * cover, aged);
-    let emission = exposure * h.tip * h.load * (1f - smoothstep(10.5f + 1.4f * tailRun, 17.2f + 1.2f * tailRun, t));
-    let pace = smoothstep(0.28f, 2.55f, h.speed) * mix(0.7f, 1f, smoothstep(0.045f, 0.28f, froude));
-    let signX = across / sqrt(across * across + 0.09f);
-    // Outer/leeward quarter loading in a turn or heel builds a heavier shoulder wave and foam edge.
-    let sideBias = clamp(1f + 0.3f * h.asym * signX, 0.66f, 1.38f);
-    let shedding = travel * (1.42f - 0.4f * pace) + 5.4f * eddy;
-    let swirl = (eddy - 0.5f) * (0.15f + min(t * 0.2f, 1.25f)) + 0.13f * pace * min(t, 2.3f) * sin(shedding);
-    // Classic Kelvin wedge tan(19.47 deg)=0.3536 at displacement Froude numbers,
-    // narrowing smoothly as 1/Fr for fast slender hulls (Rabaud & Moisy scaling).
-    let aperture = mix(0.3536f, 0.235f, smoothstep(0.32f, 0.85f, froude));
-    // Eddy shear breaks up both arm edges on the same displaced parcels.
-    let spread = min(2f, 0.22f * t);
-    let wing = abs(across + aged * swirl) + spread * (0.5f - cover) - 0.58f * halfBeam - aperture * travel;
-    // Deep-water dispersion wavelengths: transverse lambda_T ~ 2*pi*U^2/g, divergent echelon wavelets.
-    let lambdaT = clamp(0.44f + 0.46f * h.speed * h.speed, 0.48f, 9.5f);
-    let lambdaD = clamp(0.3f + 0.22f * h.speed * h.speed, 0.34f, 4.2f) * (1f + 0.018f * travel);
-    // Spread the arm's energy over the widening front.
-    let strength = smoothstep(0.11f, 1.75f, h.speed) * emission / (1f + spread);
-    // Oblique echelon Kelvin divergent cusp wavelets tilted at ~35.3 deg (sin=0.577, cos=0.816)
-    // marching diagonally across the 19.47 deg V-arms, steepened on the wind-opposed arm.
-    let kDivDir = normalize(normal * signX * 0.816f - h.aft * 0.577f);
-    let armVsWind = -dot(kDivDir, unnamed.uWindDir);
-    let windSteep = clamp(1f + 0.28f * windMag * armVsWind, 0.74f, 1.38f);
-    let divCoord = 0.816f * (sqrt(across * across + 0.09f) - 0.54f * halfBeam) - 0.577f * travel;
-    let divPhase = (divCoord - 0.36f * swirl) * (6.2831855f / lambdaD) + 0.44f * sin(0.62f * travel + 5.1f * eddy);
-    let train = exp(-abs(wing) / max(0.18f, lambdaD * select(1.55f, 0.26f, (wing > 0f)))) * smoothstep(0.04f, 0.78f, travel) * exp2(-t
-        * mix(0.66f, 0.135f, pace) * (1f + 0.52f * seaTurb)) * strength * calmCoherence * sideBias;
-    let resD = 1f - smoothstep(0.17f, 0.68f, fp / lambdaD);
-    let stokesDiv = sin(divPhase) + 0.26f * sin(2f * divPhase);
-    slope += kDivDir * (stokesDiv * train * resD * mix(0.14f, 0.25f, pace) * windSteep);
-    // Curved transverse stern waves spanning between the two Kelvin arms behind the transom.
-    let insideWedge = 1f - smoothstep(-0.25f * lambdaD, 0.38f * lambdaD, wing);
-    let transDen = max(travel + 0.6f * L, 1.2f);
-    let transArc = travel + 0.19f * (across * across) / transDen;
-    let transPhase = transArc * (6.2831855f / lambdaT) + 0.35f * (eddy - 0.5f);
-    let resT = 1f - smoothstep(0.16f, 0.66f, fp / lambdaT);
-    let transEnv = insideWedge * smoothstep(0.14f, 1.05f * L, travel) * exp2(-t * mix(0.2f, 0.46f, seaTurb)) * strength * calmCoherence;
-    let kTransDir = normalize(h.aft + normal * (0.38f * across / transDen));
-    let stokesTrans = sin(transPhase) + 0.2f * sin(2f * transPhase);
-    slope += kTransDir * (stokesTrans * transEnv * resT * mix(0.075f, 0.145f, pace));
-    // The divergent bow crest is already outboard when it reaches the
-    // transom. Continue it along the recorded course, including around a turn.
-    let bowWing = abs(across + swirl) - (0.35f * L + 0.12f + 0.24f * halfBeam) - 0.3536f * travel;
-    let widthAtStern = 0.16f + 0.15f * halfBeam + 0.035f * L + 0.037f * travel;
-    let atWing = bowWing / widthAtStern;
-    let runout = emission * pace * exp2(-travel / max(2f, 1.1f * L)) * sideBias;
-    let rimWave = exp(-atWing * atWing) * runout;
-    slope += (normal * signX - h.aft * 0.3536f) * (0.62f * atWing * rimWave) * resD * windSteep;
-    return slope;
-}
-
-// The wake follows emitted knots in world space, not the current boat transform.
-fn closestEmission(best: ptr<function, SternTrack>, water: vec2<f32>, a: vec4<f32>, b: vec4<f32>,
-                   loadA: vec2<f32>, loadB: vec2<f32>, first: bool, last: bool) {
-    let segment = b.xy - a.xy;
-    let rel = water - a.xy;
-    let len2 = dot(segment, segment);
-    if (len2 < .000064f) { return; }
-    let raw = dot(rel, segment)/len2;
-    let f = clamp(raw, 0f, 1f);
-    let delta = rel - segment*f;
-    let d2 = dot(delta,delta);
-    if (d2 >= (*best).d2_) { return; }
-    let aft = segment*inverseSqrt(len2);
-    let loads = mix(loadA,loadB,vec2(f));
-    let side = dot(delta,vec2(-aft.y,aft.x));
-    let endDistance = (select(0f,max(-raw,0f),first)+select(0f,max(raw-1f,0f),last))*sqrt(len2);
-    let age = mix(a.z,b.z,f);
-    (*best).d2_ = d2;
-    (*best).offset = delta;
-    (*best).aft = aft;
-    (*best).age = age;
-    (*best).speed = mix(a.w,b.w,f);
-    (*best).load = mix(loads.y,loads.x,smoothstep(-.18f,.18f,side));
-    (*best).asym = clamp(loads.x-loads.y,-1.2f,1.2f);
-    (*best).tip = 1f-smoothstep(.02f,.41f+.16f*unnamed.uHullSize.x+min(2f,.22f*age),endDistance);
-}
-
-fn trailFlowAt(i: i32) -> vec4<f32> {
-    let v: u32 = unnamed.uTrailFlow[i / 4i][i - i32(floor(f32(i) / f32(4i))) * 4i];
-    let halfSpan: vec2<f32> = (vec2<f32>(f32((v & 255u)), f32(((v >> bitcast<u32>(8u)) & 255u))) - vec2(128f)) * (1.5f
-        * unnamed.uHullSize.w / 127f);
-    return vec4<f32>(halfSpan.x, halfSpan.y, f32(((v >> bitcast<u32>(16u)) & 255u)) / 127.5f, f32((v >> bitcast<u32>(24u)))
-        / 127.5f);
-}
-
 fn foamTex(p: vec2<f32>, footprint: f32) -> f32 {
     let a_13: f32 = pnoise(p * 0.5f + vec2<f32>(unnamed.uWorldT * 0.05f, 0f), vec2<f32>(128f, 128f));
     let pnoiseP = mat2x2<f32>(vec2<f32>(2f, 1f), vec2<f32>(-1f, 2f)) * p + vec2<f32>(0f, unnamed.uWorldT * 0.11f);
@@ -1389,8 +1260,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
 
     // Vessel wakes and the two stored emission tracks.
     var wakeSlope: vec2<f32>;
-    var halfBeam: f32;
-    var hullLength: f32;
     var wake: f32;
     var wakeC: f32;
     var wakeFoam: f32;
@@ -1404,12 +1273,10 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var ft: f32;
     var foamTexP: vec2<f32>;
     var foamTexFootprint: f32;
-    var first: bool;
-    var water: vec2<f32>;
     var grains: f32;
     var bowRange: f32;
     var local: vec3<f32>; // hull local at wave height.
-    var ridge: vec4<f32>;
+    var ridge: vec3<f32>;
     var port: vec2<f32>;
     var fore: vec2<f32>;
     var lip: f32;
@@ -2362,8 +2229,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // Interpolate the track on that material grid so crests carry old foam.
     bd = vWorld_1.xz - unnamed.uBoatPos.xz;
     wakeSlope = vec2<f32>(0f, 0f);
-    halfBeam = 1.12f * unnamed.uHullSize.x;
-    hullLength = 7f * unnamed.uHullSize.z;
     wake = 0f;
     wakeC = 0f;
 
@@ -2377,41 +2242,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     foamTexFootprint = fp;
     let foamTexSample = foamTex(foamTexP, foamTexFootprint);
     ft = foamTexSample;
-    // vH is the mesh elevation before the hull disturbs it. Take derivatives
-    // outside the bounds test so neighbouring fragments see the same face.
-    let surfaceDx = vec3<f32>(waterDx, dpdx(vH_1));
-    let surfaceDy = vec3<f32>(waterDy, dpdy(vH_1));
-    if (richSea && unnamed.uTrailN > 1f && all(vXZ_1 > unnamed.uTrailBounds.xy) && all(vXZ_1 < unnamed.uTrailBounds.zw)) {
-        var leftTrack = SternTrack(vec2(0f),vec2(0f,-1f),1e9f,0f,0f,0f,0f,0f);
-        var rightTrack = leftTrack;
-        let paired = unnamed.uHullSize.w > .01f;
-        var previous = trailFlowAt(0i);
-        for (var knot=1i; knot<i32(unnamed.uTrailN); knot++){
-            let from = unnamed.uTrail[knot-1i];
-            let to = unnamed.uTrail[knot];
-            let next = trailFlowAt(knot);
-            if (to.z-from.z <= 1.1f) {
-                let start = from.z <= unnamed.uTrail[0].z + .008f;
-                let end = knot+1i >= i32(unnamed.uTrailN);
-                if paired {
-                    let shiftA = vec4(previous.xy,0f,0f);
-                    let shiftB = vec4(next.xy,0f,0f);
-                    closestEmission(&leftTrack,vXZ_1,from+shiftA,to+shiftB,previous.zz,next.zz,start,end);
-                    closestEmission(&rightTrack,vXZ_1,from-shiftA,to-shiftB,previous.ww,next.ww,start,end);
-                } else {
-                    closestEmission(&leftTrack,vXZ_1,from,to,previous.zw,next.zw,start,end);
-                }
-            }
-            previous = next;
-        }
-        let washNoise = pnoise(vXZ_1*.25f+vec2(unnamed.uWorldT*.016f,4.3f),vec2(64f));
-        let face = cross(surfaceDx,surfaceDy);
-        let swell = vec3(-face.xy*sign(face.z)*inverseSqrt(max(1e-16f,dot(face,face))),vH_1/unnamed.uWaveH);
-        wakeSlope = shadeTrack(leftTrack,halfBeam,hullLength,washNoise,fp,swell);
-        if paired {
-            wakeSlope += shadeTrack(rightTrack,halfBeam,hullLength,washNoise,fp,swell);
-        }
-    }
     // Evaluate against the incident surface, before the bow lifts it.
     bowRange = 8f * unnamed.uHullSize.z + unnamed.uHullSize.w;
     if (dot(bd, bd) < (bowRange * bowRange)) {
@@ -4079,7 +3909,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let lamp = unnamed.uLanternCol * (contrast * falloff);
         let facingLamp = max(dot(N, lv), 0f);
         col = col + lamp * (0.82f * glint + 0.012f * facingLamp);
-        litFoam = lamp * (0.023f + 0.12f * facingLamp);
+        litFoam = lamp * (0.029f + 0.17f * facingLamp);
     }
     // The nearest lighthouse sweeps its two opposed beams over the sea. Inside a beam (about 1.5° to 4°
     // off its axis) the wave faces toward the lens catch it, the facets that mirror it toward the eye flash,
@@ -4157,11 +3987,11 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // At night diffuse sky fill is nearly neutral. Keep the colour of local lights.
     let dusk = 1f - smoothstep(-0.15f, 0.01f, unnamed.uSunDir.y);
     foamCol = mix(foamCol, vec3(dot(foamCol, vec3(0.21f, 0.72f, 0.07f))), dusk * 0.76f);
-    foamCol = foamCol + litFoam + beaconLight * 0.55f;
     // Separate thick sun-catching foam crests from thin translucent draining lace.
     foamBody = smoothstep(0.08f, 0.78f, foam);
     foamMicro = 0.86f + 0.26f * ft + 0.1f * clamp(dot(N, L), 0f, 1f);
     foamCol *= 1f - wakeFoam*(.78f-.29f*max(0f,dot(N,L))-.24f*ft);
+    foamCol = foamCol * (1f - .32f*dusk) + litFoam + beaconLight*.55f;
     lacyFoam = mix(mix(body + sss, foamCol * 0.74f, vec3(0.58f)), foamCol * foamMicro, vec3(foamBody));
     col = mix(col, lacyFoam * 0.94f, vec3(foam));
     if (unnamed.uWhaleImpact.w > 0.001f) {
