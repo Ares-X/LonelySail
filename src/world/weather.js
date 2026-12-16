@@ -8,6 +8,7 @@ import { SHOWER_INV_WIDTH } from '../shaders/sky.js';
 import { Waves } from './waves.js';
 import { Sky } from './sky.js';
 import { S } from '../voyage/state.js';
+import { polarFogAt } from './polar-passages.js';
 import { OVR, rlyehFront } from './weather-presets.js';
 
 // A clear horizon contains only the charted reefs. Regional fog, downpours and
@@ -469,6 +470,10 @@ const Weather = {
   },
   compute(F) {
     const p=this.preview, o=this.conditions(F,SeaRegions.weights,p,this.hour,this.escort.mist(),this.sheltered());
+    const polarFog=polarFogAt(this.absX(),this.absZ());
+    o.fogA=Math.max(o.fogA,polarFog);
+    o.snow=Math.max(o.snow,.84*polarFog);
+    o.rain*=1-polarFog;
     const s=F.storm, fogA=o.fogA;
     o.chop = 0.45 + 0.5 * smooth(3, 16, o.wind);
     o.ripple = lerp(0.03, 1, smooth(0.4, 4, o.wind));
@@ -478,7 +483,7 @@ const Weather = {
     // few hundred metres away, becomes a soft silhouette against the horizon.
     // Fog droplets scatter light to every side; rain murk dims the distance without glowing around a lamp.
     o.mist = .00370*Math.pow(fogA,1.5)+.0040*smooth(.71,.97,fogA)*(1-s);
-    o.fog = .00001+o.mist+s*.0011;
+    o.fog = .00001+o.mist+s*.0011+.052*polarFog;
     o.skyFog = Math.max(fogA * 0.92, s * 0.55);
     o.bio = F.bio;
     o.fish = smooth(0.4, 0.7, F.warm) * (1 - s);

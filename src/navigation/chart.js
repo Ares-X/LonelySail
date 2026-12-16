@@ -15,6 +15,7 @@ import { fogChartless, northernFog } from '../world/layout.js';
 import { communityV1 } from '../community/world-v1.js';
 import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
+import { polarMouths } from '../world/polar-passages.js';
 import { ChartSurvey } from './chart-survey.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
 
@@ -475,14 +476,14 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
   ...v.waterMark, kind:'sounding', id:v.id, voyageId:v.id, R:8
 }));
 const woodlandAnchorage=markedWaters.find(m=>m.voyageId==='pine-camp');
-function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
+function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId || place.pole!==undefined; }
 const Chart = {
   woodlandAnchorage,
   places: [],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
-    this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine].filter(place=>!fogChartless(place.z));
+    this.places=[...SeaRegions.places, ...markedWaters, ...polarMouths, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine].filter(place=>!fogChartless(place.z));
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();

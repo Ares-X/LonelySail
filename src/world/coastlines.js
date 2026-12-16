@@ -1,3 +1,4 @@
+import { polarSeamWater, polarShelfBed } from './polar-passages.js';
 import { ground, lighthouseFoot, nearestLane, shores } from './port-shores.js';
 import { homeIslandSurvey, openWaterClearings, placePoint } from './layout.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -86,7 +87,7 @@ function polarShelfFront(I,th){
   return {inset,width,height:height+lip};
 }
 function polarShelfHeight(I,x,z,edge,front){
-  if(edge<=0)return .18*edge-.30;
+  if(edge<=0)return polarShelfBed(I.x+x,I.z+z,.18*edge-.30);
   const s=I.s;
   const shelf=smooth(0,1,(edge-front.inset)/front.width);
   const apron=(1.2+front.inset*.085)*smooth(0,front.inset,edge);
@@ -94,7 +95,7 @@ function polarShelfHeight(I,x,z,edge,front){
   const ridge=.5+.5*Math.cos(x*.00095+.49*Math.sin(z*.00138)+s[0]);
   const drift=.5+.5*Math.sin(z*.0024+x*.00091+.58*Math.cos(x*.0016+s[3]));
   const high=I.H*(.12+.40*ridge+.21*drift)*smooth(0,I.R*.58,shoulder);
-  return apron+shelf*front.height+high-.30;
+  return polarShelfBed(I.x+x,I.z+z,apron+shelf*front.height+high-.30);
 }
 // Very narrow rings at the margin resolve the tidewater face down to the same
 // submerged bed that the keel queries.
@@ -431,10 +432,10 @@ function legacyIslandHeight(I, lx, lz) {
   const R = I.R, H = I.H, s = I.s;
   const r = Math.hypot(lx, lz), th = Math.atan2(lz, lx);
   const dn = r / (R * islShapeJ(I, th));
+  if(I.iceCap && !I.glacier) return polarShelfHeight(I,lx,lz,R*(1-dn),dn<1?polarShelfFront(I,th):null);
   if (dn >= 1) return -(dn - 1) * R * 0.18 - 0.3;
   const e = 1 - dn, px = lx / R, pz = lz / R;
   if(I.glacier) return outletHeight(I,lx,lz,e,th);
-  if(I.iceCap) return polarShelfHeight(I,lx,lz,R*e,polarShelfFront(I,th));
   if(I.kind==='needles') return needleHeight(lx,lz,e);
   const rid = Math.abs(Math.sin(px * 5.3 + pz * 2.1 + s[0])) * 0.5 + Math.abs(Math.sin(-px * 3.1 + pz * 6.7 + s[1])) * 0.3 + Math.abs(Math.sin(px * 11 + pz * -9 + s[2])) * 0.2;
   let f;
@@ -601,7 +602,7 @@ const Islands = {
       const elevation=islHeightJ(I,dx,dz);
       if(elevation>h){ h=elevation; if(bed) bed.site=I; }
     }
-    return z<Globe.zMin || z>Globe.zMax ? Math.max(1,h) : h;
+    return (z<Globe.zMin || z>Globe.zMax) && !polarSeamWater(x,z) ? Math.max(1,h) : h;
   },
   update(dt) {
     this.timer -= dt; if (this.timer > 0) return; this.timer = 1;
