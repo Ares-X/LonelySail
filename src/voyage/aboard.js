@@ -4,7 +4,7 @@
    carries only what the observer reads. */
 const nothing=()=>{};
 export let
-  Anchorage={point:null,draw:nothing},
+  Anchorage={point:null,draw:nothing,seaTransmission:()=>1},
   Cabin={active:false,shift:null,lit:true,close:nothing},
   CampLife={sample:()=>null,roof:null,site:null},
   CampShore={active:false},
