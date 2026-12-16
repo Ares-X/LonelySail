@@ -44,12 +44,12 @@ function validateSurvey({cells,places}) {
 export const AccountSchema = {
   fresh() {
     const account={revision:0, coins:120,
-      navigation:{chartLayout, epoch:0, cargoLoss:0, berth:'home', weatherTime:0, position:null, casualty:null, crests:[], wrecks:[]},
+      navigation:{chartLayout, epoch:0, cargoLoss:0, berth:'home', tradeTrip:{count:0,origin:'home',away:false}, weatherTime:0, position:null, casualty:null, crests:[], wrecks:[]},
       fleet:{active:'sloop', owned:{sloop:true}, salvage:{}},
       freight:{cargo:null, completed:0, lensInstalled:false, voyages:{}, tradeSeason:{index:0,small:0,large:0}},
       salvage:{landed:0,aboard:false,tipped:false,returned:{},last:''},
       fishMarket:{bait:Object.fromEntries(fishingBaits.filter(b=>b.method==='float').map(b=>[b.id,fishRecord.packSize])),
-        rods:[],hold:{},order:null},
+        rods:[],hold:{},order:null,mealTrips:{}},
       shipyard:{}, journal:{photos:[],discoveries:[]}, logbook:{voyages:[]},
       finance:{turn:0,debt:0,loanId:0,loan:null,income:0,expense:0,entries:[],share:null,noClaimStreak:0,claimPenalty:0},
       exploration:{cells:'',places:{}}, homeBay:{owned:false,lit:false,ornament:'none'}, archaeology:{finds:[]}, story:storyRecord.fresh()};
@@ -110,7 +110,12 @@ export const AccountSchema = {
           !Number.isFinite(item.x) || !Number.isFinite(item.z))
         throw Error('待打捞记录无效：'+id);
     }
-    const nav=saved.navigation, position=nav.position;
+    const nav=saved.navigation, position=nav.position, trip=nav.tradeTrip;
+    const portIds=HARBOURS.map(port=>port.id);
+    if (!Number.isSafeInteger(trip.count) || trip.count<0 || !portIds.includes(trip.origin) || typeof trip.away!=='boolean' ||
+        Object.entries(saved.fishMarket.mealTrips).some(([id,visit])=>!portIds.includes(id) ||
+          !Number.isSafeInteger(visit) || visit<0 || visit>trip.count))
+      throw Error('出海和饭馆记录无效。');
     if (!Number.isSafeInteger(nav.epoch) || nav.epoch<0 || !HARBOURS.some(port=>port.id===nav.berth) ||
         !Number.isSafeInteger(nav.cargoLoss) || nav.cargoLoss<0 || !Number.isFinite(nav.weatherTime) || nav.weatherTime<0 || nav.crests.length>32 ||
         nav.crests.some(id=>typeof id!=='string' && !Number.isSafeInteger(id)) ||

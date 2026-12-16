@@ -1,4 +1,5 @@
 import { harbourAt } from './port.js';
+import { tripsPerSeason } from './voyage-trips.js';
 import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -53,7 +54,7 @@ const Freight = {
     return {level:1,tags:['涌浪 平缓','货约 易碎']};
   },
   seasonIndex(account=Ledger.state) {
-    return Math.floor((account?.finance?.turn || 0)/4);
+    return Math.floor((account?.navigation.tradeTrip.count ?? 0)/tripsPerSeason);
   },
   tradeQuota(size, account=Ledger.state) {
     const lot=this.lots[size];

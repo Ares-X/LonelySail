@@ -2,7 +2,7 @@ import { requireHarbour } from './port.js';
 import { Ledger } from '../storage/ledger.js';
 
 
-// A trading period closes on delivery of a freight or restaurant contract.
+// Freight receipts advance trading credit and insurance; dinner orders only pay for the meal.
 const Treasury = {
   creditTiers:[
     {turn:0,rank:'初航船主',limit:80,rate:10},
@@ -42,10 +42,15 @@ const Treasury = {
     book.debt-=amount;
     if (!book.debt) { book.loanId=0; book.loan=null; }
   },
-  settle(draft,gross,label) {
+  settleIncome(draft,gross,label) {
     if (!Number.isSafeInteger(gross) || gross<=0) throw Error('这笔货款对不上。');
-    const book=draft.finance, withheld=Math.min(book.debt,Math.ceil(gross/4));
-    const share=book.share;
+    const withheld=Math.min(draft.finance.debt,Math.ceil(gross/4));
+    this.post(draft,gross,label);
+    if (withheld) this.payDebt(draft,withheld,'交单扣还船贷');
+    return {gross,withheld,net:gross-withheld};
+  },
+  settle(draft,gross,label) {
+    const book=draft.finance, share=book.share;
     if (share && book.turn-share.start<share.periods) share.turnover+=gross;
     book.turn++;
     book.noClaimStreak=(book.noClaimStreak || 0)+1;
@@ -54,9 +59,7 @@ const Treasury = {
       fit.policy.remaining--;
       if (fit.policy.remaining<=0) fit.policy=null;
     }
-    this.post(draft,gross,label);
-    if (withheld) this.payDebt(draft,withheld,'交单扣还船贷');
-    return {gross,withheld,net:gross-withheld};
+    return this.settleIncome(draft,gross,label);
   },
   issueSalvageLoan(draft,principal,shipId,shipName) {
     const book=draft.finance;
