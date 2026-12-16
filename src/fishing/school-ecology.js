@@ -28,19 +28,40 @@ const FishingEcology = {
     // Backup imports reload the voyage. The next survey restores its sparse table.
     addEventListener('storage',event=>{
       if (event.key!==this.storageKey || !this.records) return;
-      for (const [id,record] of this.load()) {
+      const wall=Date.now(), raw=readLocal(this.storageKey), rows=this.load(wall,raw);
+      // A checkpoint cools an existing receipt without making it a new disturbance.
+      // Use the event to identify our predecessor, but the latest read for its replacement.
+      if (raw && raw.length<=16384) {
+        const saved=parseJSON(raw);
+        if (Array.isArray(saved) && saved.length===rows.size) {
+          for (const [id,previous] of this.load(wall,event.oldValue)) {
+            const own=this.records.get(id), next=rows.get(id);
+            if (!own || own.dirty || own.written!==previous.written || own.savedPressure!==previous.pressure) continue;
+            if (next ? next.written!==previous.written || next.pressure===previous.pressure : rows.size===this.limit) continue;
+            const pressure=next?.pressure ?? 0;
+            if (pressure<previous.pressure) {
+              own.pressure=Math.min(this.pressure(own),pressure);
+              own.cooled=true;
+            } else own.pressure=pressure;
+            own.at=S.simT;
+            own.savedPressure=pressure;
+          }
+        }
+      }
+      for (const [id,record] of rows) {
         const own=this.records.get(id);
         if (own && own.written>=record.written) continue;
+        if (own?.cooled) record.cooled=true;
         this.records.delete(id);
         this.records.set(id,record);
       }
       while (this.records.size>this.limit) this.records.delete(this.records.keys().next().value);
     });
   },
-  load(wall=Date.now()) {
+  load(wall=Date.now(),raw) {
     const byId=new Map();
     if (!this.persists) return byId;
-    const raw=readLocal(this.storageKey);
+    if (raw===undefined) raw=readLocal(this.storageKey);
     const rows=raw && raw.length<=16384 ? parseJSON(raw) : null;
     if (!Array.isArray(rows)) return byId;
     for (const row of rows.slice(0,this.limit).reverse()) {
@@ -70,13 +91,15 @@ const FishingEcology = {
     const state=s.schoolId ? (this.records ??= this.load()) : null;
     const other=state?.get(s.schoolId);
     // A storage event can refresh the record before the local school is surveyed again.
-    const current=Math.max(s.pressure || 0,other ? this.pressure(other) : 0);
+    const stored=other ? this.pressure(other) : 0;
+    const current=other?.cooled ? stored : Math.max(s.pressure || 0,stored);
     const pressure=Math.min(1,current+amount);
     s.pressure=pressure;
     if (scatter) s.scatter=scatter;
     // A debug or pre-existing fixture can still be startled without a world identity.
     if (!state) return;
     const record={pressure,written:Date.now(),at:S.simT,dirty:true};
+    if (other?.cooled) record.cooled=true;
     if (scatter) {
       record.scatter={...scatter}; record.scatterAt=S.simT;
     } else if (other?.scatter && S.simT-other.scatterAt<13) {
