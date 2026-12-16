@@ -3275,7 +3275,7 @@ fn shadeVessel() {
         skyRadianceAtLod8 = 1.3f;
         let skyRadianceAtSample8 = skyRadianceAt(&skyRadianceAtUv8, &skyRadianceAtLod8);
         air = skyRadianceAtSample8;
-        col = mix(col, air * 0.97f, vec3(1f - exp(-d_2 * (0.00012f + 0.8f * unnamed.uFogDen))));
+        col = mix(col, air * 0.97f, vec3(1f - exp(-d_2 * 0.00012f)));
     }
     col = mix(col, unnamed.uFogCol, vec3(1f - exp(-d_2 * unnamed.uFogDen)));
     let colValue = col;
