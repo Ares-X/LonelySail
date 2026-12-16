@@ -224,9 +224,52 @@ const Freight = {
     this.markDestination();
     return cargo.kind==='survey'?'记下水深 '+station.depth+' 米，返港交测绘簿。':'补给箱封条已经核对，接着驶向收货港。';
   },
+  // Remember only the last few boat lengths through the receiving berth. A
+  // shore crew can haul back along that water, never through a pier to its centre.
+  watchBerth(c) {
+    const port=harbourAt(), line=c.warp;
+    if (!line && (port?.id!==c.destination || this.nextMark(c)!==port)) return;
+    const x=Weather.absX(), z=Weather.absZ();
+    if (!line) { c.warp={port,track:[{x,z}],pulling:false};return; }
+    if (port===line.port && courseTo(port).range<port.radius-6) {
+      line.track.length=1; Object.assign(line.track[0],{x,z}); line.pulling=false;return;
+    }
+    if (line.pulling) return;
+    const last=line.track.at(-1);
+    // The line runs out after about 60 m of travel, including bends.
+    const gap=Math.hypot(x-last.x,z-last.z);
+    if (gap>=3) {
+      if (line.track.length===20 || gap>60) c.warp=null;
+      else line.track.push({x,z});
+    }
+  },
+  haulBack(controls,dt,busy) {
+    if (!this.voyage?.warp?.pulling) return;
+    const c=this.current(), line=c?.warp;
+    if (!line) return;
+    if (busy || controls.steer || controls.sail>0 || controls.sheet || controls.spill || Boat.ground ||
+        Activity.fishing!=='off' || Activity.survival!=='aboard' || S.simT>line.until) {
+      c.warp=null; toast('已松缆，船舵交回给你'); return;
+    }
+    controls.sail=-1;
+    const x=Weather.absX(),z=Weather.absZ();
+    let next=line.track.at(-1);
+    while (line.track.length>1 && Math.hypot(next.x-x,next.z-z)<3) {
+      line.track.pop(); next=line.track.at(-1);
+    }
+    const dx=next.x-x,dz=next.z-z,d=Math.hypot(dx,dz);
+    if (d<1 && harbourAt()===line.port) {line.pulling=false;return;}
+    // Cap the pull and let the normal hull integration handle wind, the keel
+    // and contact. A haul can move the boat astern without turning her round.
+    const [fx,fz]=Boat.fwd(), gain=1/Math.max(1,d);
+    const du=(dx*fx+dz*fz)*gain-Boat.u, dv=(dx*fz-dz*fx)*gain-Boat.v;
+    const k=dt/Math.max(1,Math.hypot(du,dv));
+    Boat.u+=du*k; Boat.v+=dv*k;
+  },
   update(dt, slam, landing = false) {
     const c=this.current();
     if (!c || !underway) return;
+    this.watchBerth(c);
     const previous=c.condition;
     c.elapsed+=dt;
     if (specialtyCargo[c.kind]) wearSpecialty(c,dt,Boat,VoyageSurvival.flood);
