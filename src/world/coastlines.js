@@ -912,9 +912,21 @@ function buildIslandMesh(seg,rings,survey){
 // They follow the same lifetime as each streamed mesh, including seam images.
 class WoodlandMesh extends MeshBuilder {
   crowns = [];
+  // Record the actual root level while the plant is being built. Stones
+  // and other rigid triangles left between the plants get zero reach.
+  rooted(first,level,stiffness=1) {
+    this.flex ??= [];
+    while(this.flex.length<first*2)this.flex.push(0,0);
+    for(let i=first;i<this.count;i++)this.flex.push(Math.max(0,this.p[i*3+1]-level),stiffness);
+  }
   build() {
+    if(this.flex){
+      this.limbs=new Float32Array(this.count*2);
+      this.limbs.set(this.flex);
+    }
     const mesh = super.build();
     mesh.crowns = new Float32Array(this.crowns);
+    mesh.woodland=!!this.flex;
     return mesh;
   }
 }
