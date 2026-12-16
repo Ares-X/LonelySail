@@ -46,7 +46,11 @@ const CampLife = {
     if (!this.fire) return;
     this.advanceFire();
     this.fire.rest(hours*3600,S.simT);
-    if (this.current) { this.refresh(0); CampCooking.update(0); }
+    if (this.current) {
+      this.current.dawn=S.simT;
+      this.refresh(0);
+      CampCooking.update(0);
+    }
   },
   enter(site) {
     if (this.site===site) return;
@@ -126,7 +130,12 @@ const CampLife = {
     listener.rain=local.rain*(1-listener.roof);
     listener.wetness=lerp(local.wetOpen,local.wetCovered,listener.roof);
     listener.sand=this.site.sand(uv.u,uv.v);
-    this.illumination.update(S.simT,local.windX,local.windZ,sample.fire);
+    // Cooling coals glimmer for a few seconds after waking. Spent wood
+    // supplies no fuel or cooking heat and stays spent in the saved voyage.
+    if (sample.fire.state!=='out') sample.dawn=undefined;
+    const afterglow=sample.dawn===undefined ? 0 : 1-smooth(0,42,S.simT-sample.dawn);
+    const visibleFire=afterglow>0 ? {...sample.fire,embers:.47*afterglow,smoke:.14*afterglow} : sample.fire;
+    this.illumination.update(S.simT,local.windX,local.windZ,visibleFire);
     this.syncControls();
   },
   update(dt) {

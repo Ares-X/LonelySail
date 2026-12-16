@@ -1,3 +1,4 @@
+import { advanceNight } from '../camping/night.js';
 import { Cam } from '../voyage/camera.js';
 import { ShoreVisit } from '../harbour/shore-visit.js';
 import { Activity } from '../voyage/activity.js';
@@ -41,6 +42,7 @@ function observeVoyagePauses() {
 function advanceFrame(elapsed, betweenFramesMs=0) {
   if (!Number.isFinite(elapsed) || elapsed<=0 || document.hidden || modalPaused(PassagePilot.target)) return 0;
   const presentDt=Math.min(elapsed,.5);
+  if (advanceNight(presentDt)) return 0;
   const interval=Math.min(presentDt,voyageRate()===3?.25:.5);
   // The skipper still works the sheets at real-time speed in manual cruise.
   // The pilot trims in simulation time and may downshift before landfall.

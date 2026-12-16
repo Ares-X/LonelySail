@@ -1,3 +1,4 @@
+import { advanceNight } from '../camping/night.js';
 import { Activity } from './activity.js';
 import { Boat } from '../vessels/boat-state.js';
 import { clamp, lerp, smooth, M4 } from '../core/math.js';
@@ -23,7 +24,7 @@ import { ElderGaze } from '../render/passes/apparitions.js';
 import { Anchorage, HelmAssist, UI, Snd, TempleView, Fishing, Freight, CampShore, SailTrial, VoyageSurvival, HomeBay, keyHalyard, ChartSurvey, isDeparturePreview, DeckWalk, PassagePilot, advanceDepartureLight, departureSailArea, modalPaused, Keys, input, keyHelm, VoyageLog, FishingRodMotion, FishingHUD, HarbourContracts, StoryCutscene, StoryPlaces } from './aboard.js';
 
 function step(dt, presentDt=dt, helmDt=dt, viewDt=helmDt) {
-  if (modalPaused(PassagePilot.target)) return;
+  if (modalPaused(PassagePilot.target) || advanceNight(viewDt)) return;
   simulateVoyage(dt,helmDt,viewDt);
   Sky.updateLighting();
   if (presentDt) presentVoyage(presentDt);
