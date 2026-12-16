@@ -371,7 +371,10 @@ const PassagePilot = {
       // scheduled turn makes the pilot reverse every time the watch expires.
       const lookAhead=Math.max(200,speed*65);
       if(p.mode==='tack' && S.simT>=this.nextTack && !clear(docking ? Math.min(p.turn.range,lookAhead) : lookAhead)){
-        if(p.options[alternate]){
+        // During the cast-off turn the instantaneous drift can still point
+        // through the pier. Never trade a clear reach for a shorter dead end.
+        const course=a=>Globe.clearLeg(x,z,x-lookAhead*Math.sin(a*radiansPerDegree),z+lookAhead*Math.cos(a*radiansPerDegree));
+        if(p.options[alternate] && (this.target.kind!=='harbour' || !harbourAt() || !course(p.aim) || course(p[alternate]))){
           Chart.firstTack=alternate; p=Chart.pilotage(); this.heading=-p.aim*radiansPerDegree;
           this.nextTack=S.simT+65;
         }

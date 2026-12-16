@@ -10,7 +10,7 @@
 'use strict';
 const {qaGamePath} = require('./qa-build.cjs');
 const {waitForVoyageFrame} = require('./game-ready.cjs');
-const {grantFixtureHull,waitForFixtureHull,resetFixtureVoyage,openBreezeDeparture}=require('./fleet-fixture.cjs');
+const {ensureUnderway,grantFixtureHull,waitForFixtureHull,resetFixtureVoyage,openBreezeDeparture}=require('./fleet-fixture.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
@@ -389,6 +389,40 @@ function grounding(page) {
 
 // A new free voyage leaves the lighter on the way to the pine anchorage.
 // The old chart took a shortcut through its narrow bridge after about 9 m.
+async function headwindCastOff(page) {
+  await page.goto(url + '&voyage=free&seed=17');
+  await ensureUnderway(page);
+  await page.evaluate(()=>sailQA.Freight.start('glass'));
+  await page.keyboard.press('g');
+  await page.locator('#chart[open]').waitFor();
+  await page.evaluate(()=>{
+    const {Weather, Waves, Chart, Boat, HARBOURS}=sailQA;
+    const cape=HARBOURS.find(p=>p.id==='cape');
+    const wind=Math.PI-sailQA.courseTo(cape).bearing*Math.PI/180;
+    Weather.windBearing=()=>wind;
+    Weather.paused=true;
+    Object.assign(Weather.cur,{wind:6,swell:.5,chop:.35,storm:0});
+    Weather.compute=()=>Weather.cur;
+    Waves.aim(wind); Waves.setSea(6,.5,.35,Weather.cur.ripple);
+    Boat.tw=[6*Math.sin(wind),6*Math.cos(wind)];
+    Chart.passage=null;
+    Chart.pilotage();
+  });
+  await page.locator('#passage-rate').selectOption('24');
+  await page.locator('#passage-start').click();
+  const fix=await page.evaluate(()=>{
+    const {PassagePilot, S, Boat}=sailQA;
+    let grounded=false;
+    const start=S.dist;
+    for(let i=0;i<720 && PassagePilot.target;i++) {
+      sailQA.step(.1,0);
+      grounded ||= Boat.ground>0;
+    }
+    return {continuing:PassagePilot.target?.id==='cape',grounded,metres:S.dist-start};
+  });
+  assert.ok(fix.continuing && !fix.grounded && fix.metres>60,JSON.stringify(fix));
+}
+
 async function pineAnchorage(page) {
   await page.goto(url + '&seed=1');
   await waitForVoyageFrame(page);
@@ -488,6 +522,10 @@ async function main() {
     free.on('pageerror', e => errors.push(e.message));
     await pineAnchorage(free);
     await free.close();
+    const loaded = await browser.newPage();
+    loaded.on('pageerror', e => errors.push(e.message));
+    await headwindCastOff(loaded);
+    await loaded.close();
     const header = await lightAirHeader(page);
     console.log(JSON.stringify(header));
     assert.ok(header.steering && header.first === 'starboard' && header.tack === 'port' &&
