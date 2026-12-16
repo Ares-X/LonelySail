@@ -237,8 +237,9 @@ const Weather = {
   },
   // The fog pilot's passage bends the local breeze and lays its own mist. FogVoyage.init takes this over.
   escort: {localWind:()=>0, fairWater:()=>0, mist:()=>0},
+  passingShower:null,
   windBearing(storm) {
-    const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[passageSea.slot]);
+    const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[passageSea.slot])+(this.passingShower?.turn ?? 0);
     return open+angWrap(this.escort.localWind()-open)*this.escort.fairWater();
   },
   naturalAt(x,z,t,weights,lee=0,visible=null) {
@@ -369,6 +370,24 @@ const Weather = {
       visible.push({dx,dz,range,width,strength,score:strength/(1+range/6500)});
       const anti=-(dx*sd[0]+dz*sd[2])/(Math.max(1,range)*l);
       this.farStorm=Math.max(this.farStorm,strength*smooth(.62,.86,anti)*smooth(800,1900,range));
+    }
+    const cell=this.passingShower;
+    if(cell){
+      const dt=S.simT-cell.at;
+      cell.x+=cell.vx*dt; cell.z+=cell.vz*dt; cell.at=S.simT;
+      const dx=Globe.dx(cell.x-x), dz=cell.z-z, range=Math.hypot(dx,dz), width=cell.width;
+      const strength=smooth(0,5,S.simT-cell.start)*(1-smooth(117,146,S.simT-cell.start));
+      visible.push({dx,dz,range,width,strength:1.7*strength,score:2});
+      // The small wet core and the broader cloud shield share the atlas position.
+      const wet=strength*(1-smooth(.34,1.17,range/width));
+      const shade=strength*(1-smooth(.9,1.92,range/width));
+      const n=this.natural;
+      n.storm=Math.max(n.storm,.61*wet);
+      n.cover=lerp(n.cover,Math.max(.91,n.cover),shade);
+      if(wet>.42)cell.crossed=true;
+      const lee=cell.crossed ? strength*(1-shade) : 0;
+      cell.turn=.46*lee;
+      n.cover*=1-.64*lee;
     }
     visible.sort((a,b)=>b.score-a.score);
     const cores=visible.slice(0,6).sort((a,b)=>b.range-a.range);
