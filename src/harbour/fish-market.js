@@ -179,11 +179,13 @@ const FishMarket = {
         market.seasonSales=(market.seasonSales || 0)+1;
       }
       const count=Math.min(this.stockCap,this.supply(draft,portId,grade)+current.count);
+      const firstSale=!Object.keys(market.stock || {}).length;
       const ports=market.stock ||= {}, stock=ports[portId] ||= {};
       stock[grade]={trip:harbourTrip(draft).count,count};
       Treasury.post(draft,offer+bonus,bonus?'鱼市航季收购':'鱼市卖鱼');
       delete market.hold[id];
-      return '鱼贩已付 '+(offer+bonus)+' 银币'+(bonus?'（含航季加价 '+bonus+'）':'')+'。';
+      return '鱼贩已付 '+(offer+bonus)+' 银币'+(bonus?'（含航季加价 '+bonus+'）':'')+'。'+
+        (firstSale?'想改装可去「船匠」看看帆装；想留作货本，也可去「货运」看看小批玻璃。':'');
     });
   },
   servedThisTrip(account,portId) {
@@ -403,7 +405,7 @@ const FishMarket = {
       rules.append(summary,el('p','航季加价只用于未预留的一批鱼。按鱼贩剩余收量给这部分鱼加 '+Math.round(100*this.seasonBonusRate)+
         '% 基价，最多加 '+this.seasonBonusCap+' 银币。靠港按当时报价结算。','market-explain'),
         el('p','起航港偏收外海鱼，灯岬港偏收近岸鱼。鱼价看重量和稀有度。同类鱼每卖一尾，报价降 '+this.discount+
-        ' 个百分点，存到 '+this.stockCap+' 尾就不再降。整批按均价结算，合计取整。每交一笔委托，鱼贩消化 '+this.recovery+' 尾存货。','market-explain'));
+        ' 个百分点，存到 '+this.stockCap+' 尾就不再降。整批按均价结算，合计取整。出海再靠港，每趟鱼贩消化 '+this.recovery+' 尾存货；每 '+tripsPerSeason+' 趟换季。','market-explain'));
       board.append(rules);
       return;
     }
