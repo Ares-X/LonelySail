@@ -15,7 +15,7 @@ import { Islands } from '../world/coastlines.js';
 import { DriftLantern } from '../world/drift-lantern.js';
 import { DEPARTURE, Globe } from '../world/geography.js';
 import { makeSeaEncounterDirector } from '../world/sea-encounter-director.js';
-import { seaEncounterText } from '../world/sea-encounter-text.js';
+import { seaEncounterClue } from '../world/sea-encounter-text.js';
 import { Sky } from '../world/sky.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
@@ -174,7 +174,15 @@ function startDirector(saved) {
   director=makeSeaEncounterDirector(kinds,()=>{
     randomState=(randomState+0x6D2B79F5)|0;
     return stream();
-  },{begin,progress,finish:discard},saved);
+  },{
+    begin(id,sample,seed) {
+      const event=begin(id,sample,seed);
+      // Reuse the actor's seed: both lines stay paired without another draw.
+      if(event)event.textVariant=((seed^(seed>>>16))>>>0)%3;
+      return event;
+    },
+    progress,finish:discard
+  },saved);
 }
 
 function isCheckpoint(saved) {
@@ -256,7 +264,7 @@ export const FreeSeaEncounters={
   clue(event) {
     if(!event)return '';
     if(event.shower?.crossed)return event.shower.turn>.1?'雨脚过去了。留意风向。':'';
-    return range(event)<180?seaEncounterText[event.id][event.phase==='near'?'near':'clue']:'';
+    return range(event)<180 ? seaEncounterClue(event) : '';
   },
   encounterFor(event,subject) {
     if(!event)return null;
