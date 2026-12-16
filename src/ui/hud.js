@@ -730,7 +730,9 @@ const UI = {
     hailPacket(VoyageEncounters.active,ShoreSalvage.freeDeck() && !CampShore.active);
     ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync(); Archaeology.hud();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
-    const deg = bearingDeg(-Boat.heading);
+    // World bearings turn at the pole; the tape follows over two seconds.
+    S.polarCompass=Math.max(0,S.polarCompass-dt/2);
+    const deg = bearingDeg(-Boat.heading+Math.PI*S.polarCompass);
     const dir = compassPoint(deg);
     setReadout(byId('course-read'), bearingText(deg) + ' ' + dir);
     CompassTape.setHeading(deg);
