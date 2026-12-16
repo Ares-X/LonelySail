@@ -740,7 +740,7 @@ const UI = {
     setReadout(byId('weather-read'), skyReading(W)[1]);
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
-    const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
+    const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom+180*S.polarCompass) + '风 ';
     const water = harbourAt()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
     setReadout(byId('deck-location'), water);
     setReadout(byId('deck-vessel'), Shipyard.displayName(Boat.ship));
