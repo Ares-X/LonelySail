@@ -24,9 +24,10 @@ const clipFile = '南回海盆-鲸跃实航.mp4';
 const reportFile = 'atlas-check.json';
 const galleryTitle = count => '航行图册 · '+count+' 片海域';
 const sheetLayout = count => Math.ceil(count/2);
+const needsWatch = id => id==='squall-passage' || id==='south-polar-drift';
 const viewport = {width:1440, height:858};
-const {values:{capture,watch:watchSea}}=parseArgs({
-  options:{capture:{type:'boolean'},watch:{type:'string'}}
+const {values:{capture,watch:watchSea,unattended}}=parseArgs({
+  options:{capture:{type:'boolean'},watch:{type:'string'},unattended:{type:'boolean'}}
 });
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -114,7 +115,7 @@ async function state(page) {
   });
 }
 
-async function midnightAndNoon(page,id) {
+async function midnightAndNoon(page,id,steer) {
   // The polar departure initially runs before the swell with all canvas set.
   // Shorten sail after the photograph, before leaving the helm for the long watch.
   if(id==='polar-drift'){
@@ -132,10 +133,11 @@ async function midnightAndNoon(page,id) {
   return page.evaluate(seamanship=>{
     const {Weather,Sky,S,SeaRegions,Boat,VoyageSurvival,Waves,angWrap}=sailQA;
     let midnight,noon,elapsedHours=0,peakRoll=0;
-    // In the squall passage a hand keeps the watch as a player would: two seconds after the
-    // storm is first felt or a crest is called, reef to a scrap of canvas, keep the bow near
-    // the wind and turn it into each called crest. Correct handling must come through.
-    const start=S.simT,sighted=new Map(),warnings=[],orders=[],held=new Set();
+    // In heavy weather a hand keeps the watch as a player would: after two seconds, reef
+    // to a scrap of canvas, keep the bow near the wind and turn it into each called crest.
+    // The southern polar entry is photographed under full sail, but leaving the helm
+    // in that condition wrecks after a beam strike; use the same watch as the squall passage.
+    const start=S.simT,sighted=new Map(),warnings=[],orders=[],strikes=[],held=new Set();
     // Leave a quarter second between actual orders. Polling on a fixed
     // quarter-second grid would hold the halyard past the requested reef.
     let nextOrder=2;
@@ -165,14 +167,22 @@ async function midnightAndNoon(page,id) {
         region:SeaRegions.places[index].id,weight:SeaRegions.weights[index],sunY:Sky.sunDir[1],
         rain:Weather.cur.rain,bio:Weather.cur.bio,water:Array.from(Weather.cur.water)};
     }
+    // Read the actual contact, not the last lookout (which may be a different crest).
+    const strike=VoyageSurvival.strike;
+    VoyageSurvival.strike=function(crest,notice){
+      const contact={at:S.simT-start,id:crest.id,bearing:crest.bearing,height:crest.height,notice,
+        relativeAngle:angWrap(crest.bearing-Boat.heading),area:Boat.area,speed:Boat.u,roll:Boat.roll};
+      try {return strike.call(this,crest,notice);}
+      finally {strikes.push({...contact,flood:this.flood,phase:this.phase,reason:this.reason});}
+    };
     function failure() {
       const {phase,reason,lookout,swimmer,flood}=VoyageSurvival;
       const heading=Boat.heading;
-      return {phase,reason,at:S.simT-start,elapsedHours,midnight,noon,orders,warnings,
+      return {phase,reason,at:S.simT-start,elapsedHours,midnight,noon,orders,warnings,strikes,
         x:Weather.absX(),z:Weather.absZ(),hour:Weather.hour,weatherTime:S.wt,
         heading,roll:Boat.roll,peakRoll,area:Boat.area,speed:Boat.u,rudder:Boat.rudder,flood,
         wind:Weather.cur.wind,windDirection:Waves.windAng,storm:Weather.cur.storm,waveHeight:Waves.Hs,
-        crest:lookout && {id:lookout.id,bearing:lookout.bearing,impact:lookout.impact,height:lookout.height,
+        lastLookout:lookout && {id:lookout.id,bearing:lookout.bearing,impact:lookout.impact,height:lookout.height,
           relativeAngle:angWrap(lookout.bearing-heading)},
         fellOverboard:phase==='overboard' && !!swimmer};
     }
@@ -185,13 +195,14 @@ async function midnightAndNoon(page,id) {
         elapsedHours+=(Weather.hour-previous+24)%24;
         if(!midnight && previous>23 && Weather.hour<1) {sailQA.render();midnight=observation();}
         if(midnight && !noon && previous<12 && Weather.hour>=12) {sailQA.render();noon=observation();}
-        if(noon && elapsedHours>=24) return {midnight,noon,elapsedHours,warnings,orders,peakRoll};
+        if(noon && elapsedHours>=24) return {midnight,noon,elapsedHours,warnings,orders,strikes,peakRoll};
       }
       return {failure:{...failure(),reason:'同一航程未跨过午夜和次日正午'}};
     } finally {
+      VoyageSurvival.strike=strike;
       for(const key of [...held]) hold(key,false);
     }
-  },id==='squall-passage');
+  },steer);
 }
 
 async function captureSea(page,id,stage) {
@@ -217,12 +228,13 @@ with Image.open(sys.argv[1]) as source:
     assert source.size == (1440, 858)
     photo = source.resize((1280, 763), Image.Resampling.LANCZOS)
 photo.save(sys.argv[1], quality=91, optimize=True, subsampling=0)`,target]);
-  const cycle=await midnightAndNoon(page,id);
+  const steer=needsWatch(id) && !unattended;
+  const cycle=await midnightAndNoon(page,id,steer);
   if(cycle.failure) {
     const {phase,reason}=cycle.failure;
     throw Error(id+' 跨日航行中断：'+phase+' · '+reason+'\n'+JSON.stringify({
       seed:9848,query:new URL(page.url()).search,entry,snapshot,
-      watchSetup:{furled:id==='polar-drift',clockSpeedKeyPresses:5,steered:id==='squall-passage'},...cycle.failure
+      watchSetup:{furled:id==='polar-drift',clockSpeedKeyPresses:5,steered:steer},...cycle.failure
     }));
   }
   assert.equal(cycle.midnight.region,id); assert.equal(cycle.noon.region,id);
@@ -483,6 +495,7 @@ async function main() {
   const ids=SeaRegions.places.map(place=>place.id);
   assert.ok(watchSea===undefined || ids.includes(watchSea),'未知海域：'+watchSea);
   assert.ok(!capture || watchSea===undefined,'--watch 只复跑一片海，不能用于发布图册');
+  assert.ok(!unattended || watchSea==='south-polar-drift','--unattended 只用于复现南冠满帆未接舵');
   const source=await fs.readFile(gameFile);
   let revision;
   if(capture){
