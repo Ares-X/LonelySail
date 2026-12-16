@@ -47,7 +47,8 @@ function uploadVesselGeometry(geometry, rigLayout) {
   }
   const attributes = [{ loc: 0, size: 3, data: new Float32Array(geometry.p) }, { loc: 1, size: 3, data: new Float32Array(geometry.n) },
   { loc: 2, size: 3, data: new Float32Array(geometry.c) }, { loc: 3, size: 1, data: new Float32Array(geometry.m) }];
-  if (geometry.battens) attributes.push({ loc: 5, size: 2, data: geometry.battens });
+  const flex=geometry.battens ?? geometry.limbs;
+  if (flex) attributes.push({ loc: 5, size: 2, data: flex });
   const m = {...vesselMesh(attributes), count:geometry.p.length / 3, solidCount};
   if (rigLayout) m.rigStart=rigStart;
   // A sphere round the rest pose, in the mesh's own metres, lets the sun

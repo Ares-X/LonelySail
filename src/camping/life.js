@@ -1,4 +1,4 @@
-import { Boat } from '../vessels/boat-state.js';
+import { windAt } from '../voyage/sea-state.js';
 import { Globe } from '../world/geography.js';
 import { lerp, smooth } from '../core/math.js';
 import { CAMPFIRE_LOG_SLOTS, CampfireSimulation, createFireIllumination } from './campfire.js';
@@ -66,7 +66,7 @@ const CampLife = {
     this.canvasOrigin=site.world(canvasU,canvasV);
     this.pinesOrigin=site.world(1.5,8.5);
     this.current={visit:++this.visit,elapsed:S.simT,fire:null,light:this.illumination.state,
-      firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:this.axes,
+      steps:new Float32Array(8*4),firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:this.axes,
       canvasPoint:[0,site.ground(canvasU,canvasV)+(r.frontHeight+r.backHeight)*.5,0],
       pinesPoint:[0,site.ground(1.5,8.5)+2.6,0],
       roofHeights:[site.ground((r.uMin+r.uMax)*.5,r.vMin)+r.frontHeight,
@@ -98,8 +98,14 @@ const CampLife = {
     sample.pinesPoint[2]=this.pinesOrigin.z-Waves.originZ;
     local.rain=w.rain; local.wind=w.wind; local.fog=w.fog;
     local.sunElevation=Sky.sunDir[1]; local.sun=Math.max(0,local.sunElevation);
-    // The anchored vessel supplies the true wind, including the same gust that tilts the rain.
-    local.windX=Boat.tw[0]; local.windZ=Boat.tw[1];
+    [local.windX,local.windZ]=windAt(this.origin.x,this.origin.z,w);
+    [local.roofX,local.roofZ]=windAt(this.canvasOrigin.x,this.canvasOrigin.z,w);
+    const trail=sample.steps;
+    if(!trail[3] || Math.hypot(uv.u-trail[0],uv.v-trail[1])>.25) {
+      trail.copyWithin(4,0,-4);
+      trail[0]=uv.u;trail[1]=uv.v;trail[3]=1;
+    }
+    trail[2]=S.simT;
     local.flash=Storm.flash;
     local.wetOpen=this.advanceWetness(local.wetOpen,local.rain,dt);
     // Wind-blown spray still dampens the floor under canvas.

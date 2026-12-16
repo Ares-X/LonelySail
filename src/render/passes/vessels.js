@@ -5,6 +5,8 @@ import { State, beginPass, bindTexture, draw, endPass, setU } from '../gpu.js';
 import { rigSpanMesh } from '../../vessels/vessel-mesh.js';
 import { pearlFinish } from '../../shaders/vessels.js';
 import { vesselMaterial } from '../../vessels/materials.js';
+import { bindShoreWind } from '../voyage-uniforms.js';
+import { Globe, pineIsland } from '../../world/geography.js';
 import { Waves } from '../../world/waves.js';
 import { Sky } from '../../world/sky.js';
 import { MeshBuilder } from '../../vessels/geometry.js';
@@ -291,9 +293,13 @@ const worksFit={target:null,cargo:0,light:[0,0,0],centre:[0,0,0],radius:0,origin
 export { worksDepth, worksFit, worksLightVP, worksReady, worksTexel };
 function drawWorksShadow(timer, works) {
   const lightDir = Sky.sunDir[1] >= Sky.moonDir[1] ? Sky.sunDir : Sky.moonDir;
-  if (!works?.length || lightDir[1] <= 0) { worksReady=0; return; }
+  const x=Globe.dx(pineIsland.x-Waves.originX), z=pineIsland.z-Waves.originZ;
+  const wood=pineIsland.scenery?.woodland && Math.hypot(x-Cam.pos[0],z-Cam.pos[2])<135;
+  if ((!works?.length && !wood) || lightDir[1] <= 0) { worksReady=0; return; }
   const eye=Cam.pos;
-  const solids=works.map(object=>{
+  // In the clearing reuse the works layer, centred on the visible trees.
+  const focus=wood ? [{key:'pine canopy',mesh:{bounds:{c:eye,r:29,h:11}},model:M4.ident()}] : works;
+  const solids=focus.map(object=>{
     const {c,r,h=0}=object.mesh.bounds || {c:[0,0,0],r:0};
     const p=M4.xform(object.model,c);
     return {object,r,h,p,d:Math.hypot(p[0]-eye[0],p[2]-eye[2])};
@@ -326,7 +332,7 @@ function drawWorksShadow(timer, works) {
   radius+=reach*.5;
   const dist=Math.max(35,along+4+reach*.6), range=Math.max(180,dist+along+reach);
   const cargo=harbourCargoCasters();
-  if (worksReady && worksFit.target===worksFBO && worksFit.cargo===cargo && worksFit.originX===Waves.originX && worksFit.originZ===Waves.originZ &&
+  if (!wood && worksReady && worksFit.target===worksFBO && worksFit.cargo===cargo && worksFit.originX===Waves.originX && worksFit.originZ===Waves.originZ &&
     dot3(lightDir,worksFit.light)>1-2e-7 && radius<=worksFit.radius &&
     Math.hypot(centre[0]-worksFit.centre[0],centre[2]-worksFit.centre[2])<worksFit.radius-radius+.05*radius) return;
   // The fit keeps a margin so a vessel working at its moorings stays inside it.
@@ -338,7 +344,13 @@ function drawWorksShadow(timer, works) {
   worksTexel=2*radius/shadowSize; worksDepth=1/range;
   timer?.begin('worksShadow');
   beginPass(worksFBO,{depth:1,label:'works shadow'});
-  drawHarbourShadow(worksLightVP, group.map(s=>s.object));
+  if(wood){
+    const p=PR.woodShadow, model=M4.ident();
+    model[12]=x;model[14]=z;
+    setU(p,'uModel',model);setU(p,'uVP',worksLightVP);setU(p,'uCamXZ',[eye[0],eye[2]]);
+    bindShoreWind(p);
+    draw(p,pineIsland.scenery,State.caster);
+  }else drawHarbourShadow(worksLightVP, group.map(s=>s.object));
   endPass();
   timer?.end();
   worksReady=1;

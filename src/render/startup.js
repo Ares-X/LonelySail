@@ -40,6 +40,9 @@ function startupPipelines(multisampled) {
     [PR.harbour,scene,vessels[0],State.opaque],
     [PR.harbour,sceneSamples,vessels[0],State.opaque],
     [PR.worksShadow,shadow,vessels[0],State.caster],
+    [PR.woodland,scene,vessels[2],State.opaque],
+    [PR.woodland,sceneSamples,vessels[2],State.opaque],
+    [PR.woodShadow,shadow,vessels[2],State.caster],
     ...propPipelines(scene,sceneSamples),
     [PR.isl,scene,lattice,State.opaque], [PR.islDepth,scene,lattice,State.depthOnly],
     // The running rig is drawn solid only into single-sample targets; the main ×4 view draws it filtered.
@@ -133,7 +136,7 @@ function finishLeanStart(stands,started,later) {
   });
 }
 function finishStartupPrograms() {
-  bindWindPatches([PR.ocean, PR.oceanResolve]);
+  bindWindPatches([PR.ocean, PR.oceanResolve, PR.woodland, PR.woodShadow, PR.pineEdge].filter(p=>!p.absent));
   // Water parcels use the same dispersion as boat physics at both foam ages.
   const foamLag=new Float32Array(NW*4);
   for(let i=0;i<NW;i++){
