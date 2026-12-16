@@ -349,6 +349,10 @@ fn shadeSeaMist() {
             let extinction = 0.0024f + 0.026f * pockets * unnamed.uCoastalFog.y;
             density += extinction * shelf * smoothstep(-2f, 1f, z);
         }
+        // The surface pass already accounts for uniform marine extinction.
+        // Still fog pools at sea level. Keep the broken banks, thinning
+        // the extra layer above the inversion on a rising sight line.
+        density *= 1f - unnamed.uCoastalFog.y * mix(.32f,.94f,smoothstep(3f,16f,z));
         let coast = (samplePoint.xz - unnamed.uFogBank.xy);
         let foreground = smoothstep(25f, 135f, t);
         let spume = (smoothstep(0.3f, 0.77f, vapour) * (1f - smoothstep(1.4f, 5.8f, z)));
