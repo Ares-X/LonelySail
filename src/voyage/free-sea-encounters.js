@@ -60,8 +60,7 @@ function makeRoamingSchool(x,z,random) {
   return {...Schools.roamingProfile(x,z,random),x,z,R:9+14*random(),cruise:.28+.35*random(),weave:.18+.27*random(),
     vx:0,vz:0,life:175+45*random(),t:0,k:0};
 }
-function beginFeedingTerns(random) {
-  const spot=waterAhead(random,36,-1);
+function beginFeedingTerns(random,spot=waterAhead(random,36,-1)) {
   if(!spot)return null;
   let school=nearbySchool(spot[0],spot[1]);
   if(!school && Schools.list.length>=3)return null;
@@ -198,7 +197,24 @@ export const FreeSeaEncounters={
   get active(){return director?.active;},
   get enabled(){return voyageSlot==='free';},
   update(W,travelDt) {
-    if (!director) startDirector();
+    if (!director) {
+      startDirector();
+      // A new departure can see the foraging birds before the first timed encounter.
+      // The school swims and scatters normally, even if the player never casts.
+      const spot=Local(DEPARTURE.x-34,DEPARTURE.z+10);
+      if (Math.hypot(spot[0]-Boat.x,spot[1]-Boat.z)<65 && Islands.heightAt(...spot)<-1) {
+        const patch=beginFeedingTerns(mulberry32(randomState),spot);
+        if (patch) {
+          patch.school.cruise=.16;
+          for (const bird of patch.birds) {
+            bird.alt*=.32;
+            bird.p[1]=bird.alt;
+            bird.rad*=.5;
+            if (bird.leadHunter) bird.dive=3.2;
+          }
+        }
+      }
+    }
     const sailing=underway && !document.hidden && !Activity.temple && Activity.trial!=='sailing' &&
       Activity.survival==='aboard' && !Anchorage.point && !HomeBay.held && !FogVoyage.holding &&
       !CampShore.active && !Boat.ground && Boat.u>.55;
