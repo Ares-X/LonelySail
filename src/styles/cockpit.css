@@ -13,9 +13,9 @@
 #trial-panel:has(#trial-card[hidden]){display:none}
 #anchor-watch strong{display:block;font:600 12px var(--sans);color:var(--deck-gold);margin-bottom:6px}
 #anchor-watch div{display:flex;gap:6px}
-#anchor-watch button{pointer-events:auto;min-height:38px;padding:0 8px;background:#1d3b48;border:1px solid var(--deck-outline);border-radius:4px;font:500 12px var(--sans)}
-#anchor-watch button:is(:hover,:focus-visible){background:#344c5a}
-@media(pointer:coarse){#anchor-watch button{min-height:44px}}
+:is(#anchor-watch,#shore-approach) button{pointer-events:auto;min-height:38px;padding:0 8px;background:#1d3b48;border:1px solid var(--deck-outline);border-radius:4px;font:500 12px var(--sans)}
+:is(#anchor-watch,#shore-approach) button:is(:hover,:focus-visible){background:#344c5a}
+@media(pointer:coarse){:is(#anchor-watch,#shore-approach) button{min-height:44px}}
 #hud{
   isolation:isolate;
   --cover-inset:max(clamp(32px,7.3vw,126px),env(safe-area-inset-left));
