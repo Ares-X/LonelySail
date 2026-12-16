@@ -31,12 +31,16 @@ function specialtyPay(cargo) {
   return Math.round(minimum+(pay-minimum)*cargo.condition);
 }
 
-function wearSpecialty(cargo,dt,boat,flood) {
-  const spec=specialtyCargo[cargo.kind], next=clamp(spec.next(cargo,dt,boat,flood),0,1);
+function damageSpecialty(cargo,next,cause) {
   if(next<cargo.condition) {
     cargo.condition=next;
-    cargo.damageCause=spec.cause;
+    cargo.damageCause=cargo.damageCause && cargo.damageCause!==cause ? '多重货损（含破浪）' : cause;
   }
 }
 
-export { specialtyCargo, specialtyMass, specialtyPay, wearSpecialty };
+function wearSpecialty(cargo,dt,boat,flood) {
+  const spec=specialtyCargo[cargo.kind];
+  damageSpecialty(cargo,clamp(spec.next(cargo,dt,boat,flood),0,1),spec.cause);
+}
+
+export { damageSpecialty, specialtyCargo, specialtyMass, specialtyPay, wearSpecialty };
