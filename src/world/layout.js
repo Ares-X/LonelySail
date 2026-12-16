@@ -2,6 +2,9 @@
 // is not a port or a new voyage's starting place, even where coordinates coincide.
 // Keep the latitude scale and southern edge; only the navigable north extends.
 const worldDatum={x:-275712,z:54016,width:76800,pole:19200,north:36000};
+// Uncharted water spans all longitudes without using any of the eight sea slots.
+const northernFog={south:worldDatum.z+21_200,north:worldDatum.z+22_800,fade:500};
+const fogChartless=z=>z>=northernFog.south && z<=northernFog.north;
 
 function sea(id,name,dx,dz,inner,R,aspect,angle,phase,description,sailing,climate,ecology) {
   return {id,kind:'sea',offsetM:[dx,dz],name,inner,R,aspect,angle,phase,description,sailing,climate,ecology};
@@ -82,7 +85,7 @@ const places=[
   landmark('arch', '月门岩', '海风在浅色岩台上凿出一扇石门，近岸可透过拱洞望海。', 528, 372, 2, 63, 4.8, 31, undefined, 'charted-lighthouse'),
   landmark('needles', '三针礁', '同一片暗礁上，最高的玄武岩柱夹在一座断台与一道薄刃之间。', -570, 36, 3, 87, 70, 59, [2.734, 0.397, 3.814, 4.1]),
   landmark('pines', '风剪松岛', '岛上的松树常年朝背风处倾斜。低岸露出灰白沙滩，林间有一块适合生火的空地。', 480, -300, 0, 85, 30, 74),
-  landmark('rlyeh', '拉莱耶断城', '晴时海面只有低礁，浓雾压来时，礁石后隐约露出高过桅杆的灰影。远航归来的水手说，雨幕合拢前，那灰影曾缓缓低头。', -1190, -785, 2, 120, 9, 519),
+  landmark('rlyeh', '拉莱耶断城', '晴时海面只有低礁，浓雾压来时，礁石后隐约露出高过桅杆的灰影。远航归来的水手说，雨幕合拢前，那灰影曾缓缓低头。', -1190, 22000, 2, 120, 9, 519),
   landmark('dagon', '达贡碑礁', '旧海图将这里记作碑礁。渔民很少在附近过夜。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', -650, 270, 2, 55, 4, 721, undefined, 'flying-fish'),
   landmark('dagon-tablet', '深渊独石', '漆黑的独石立在海中。斜光擦过潮痕，露出一头鲸；靠近才看清，鲸旁的手指之间连着蹼。', -780, -620, 2, 34, 2.4, 731, undefined, 'lantern-gyre'),
   {id:'charted-setsail',kind:'point',anchorId:'home',offsetM:[0,-195]},
@@ -116,4 +119,4 @@ const weatherRiskOverlays=[
   {id:'ink-channel',anchorId:'ink-sea',level:3,stormSeed:5}
 ];
 
-export {genericFishingGrounds,placePoint,places,weatherRiskOverlays,worldDatum};
+export {fogChartless,genericFishingGrounds,northernFog,placePoint,places,weatherRiskOverlays,worldDatum};

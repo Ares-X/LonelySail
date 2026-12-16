@@ -1,6 +1,6 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions, elderBanks, homeBayShore, inkSeaMark, sleeperBank } from './geography.js';
-import { placePoint, places, weatherRiskOverlays, worldDatum } from './layout.js';
+import { northernFog, placePoint, places, weatherRiskOverlays, worldDatum } from './layout.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { makeTexture, writeTexture } from '../render/gpu.js';
 import { angWrap, clamp, lerp, mix3, smooth, bearingDeg } from '../core/math.js';
@@ -338,6 +338,10 @@ const Weather = {
     } else if (area.level===4) {
       local.fog=Math.max(local.fog,.63);
     }
+    // The fog bank follows latitude, not a moving storm or the prologue escort.
+    const {south,north,fade}=northernFog;
+    const fog=smooth(south-fade,south,z)*(1-smooth(north,north+fade,z));
+    local.fog=Math.max(local.fog,fog);
     return local;
   },
   sampleNatural() {
