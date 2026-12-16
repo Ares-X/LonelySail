@@ -75,7 +75,6 @@ const Field = {
       fog: smooth(0.58, 0.74, fbmJ((wx - d[0] * 0.5) / 4200, (wz - d[1] * 0.5) / 4200, SEED + 5, 3)),
       calm: smooth(0.6, 0.74, fbmJ(wx / 4600, wz / 4600, SEED + 6, 3)),
       cirr: fbmJ(wx / 7000 + t / 4000, wz / 7000, SEED + 7, 2),
-      bio: smooth(0.5, 0.66, fbmJ(wx / 6000, wz / 6000, SEED + 8, 3)),
       whale: smooth(0.42, 0.62, fbmJ(wx / 8000, wz / 8000, SEED + 9, 2)),
       archi: smooth(0.45, 0.68, fbmJ(wx / 11000, wz / 11000, SEED + 10, 3)),
       windN: fbmJ(wx / 9000 + t / 2500, wz / 9000, SEED + 11, 2),
@@ -254,7 +253,8 @@ const Weather = {
     local.windN=lerp(local.windN,mirrorTargets.windNoise,mirror*fair);
     // Cool, nutrient-rich upwelling distinguishes the ray grounds from the warm flying-fish current even in daylight.
     local.warm=lerp(lerp(local.warm,.36,tide),1,shoal);
-    local.bio=lerp(local.bio,1,tide);
+    // The star tide drives luminous wakes, night feeding and the bell theme together.
+    local.bio=tide;
     local.swellN=lerp(local.swellN,sunsetSea.climate.fairWeatherTargets.swellNoise,sunset*fair);
     // The gyre shelters a rolling swell. The reef breaks the incoming swell
     // while its tidal channels and the polar current remain open to the wind.
