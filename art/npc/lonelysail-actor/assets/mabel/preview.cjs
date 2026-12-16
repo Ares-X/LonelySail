@@ -21,12 +21,12 @@ function useMabelMaterial(source){
    cr[i]=red*(.59+.46*direct); cg[i]=green*(.61+.35*direct); cb[i]=blue*(.65+.25*direct);`;
  return (source.slice(0,a)+lighting+source.slice(b+to.length)).replace(palette,palette+'\nconst meshNormals=bytes(data.normals);');
 }
-async function build(root,output){
+async function build(root,output,{includeFloat=false}={}){
  const req=createRequire(path.join(root,'package.json')),{build}=req('esbuild'),{mabelHead}=await import('./head.mjs');
  const {model,...sculpture}=mabelHead(root),film=path.join(root,'art/npc/lonelysail-actor/assets/amos/film'),sculpt=path.join(film,'sculpt.js');
  const original=fs.readFileSync(sculpt,'utf8');
  assert.equal(createHash('sha1').update('blob '+Buffer.byteLength(original)+'\0').update(original).digest('hex'),rendererBlob);
- const result=await build({absWorkingDir:__dirname,entryPoints:['actor.js'],bundle:true,format:'iife',globalName:'MabelAuthor',
+ const result=await build({absWorkingDir:__dirname,entryPoints:[includeFloat?'float-preview.entry.js':'actor.js'],bundle:true,format:'iife',globalName:'MabelAuthor',
   write:false,metafile:true,minify:true,target:'es2022',plugins:[{name:'Mabel isolated author plugin',setup(b){
    b.onResolve({filter:/^#mabel-sculpt$/},()=>({path:sculpt}));
    b.onResolve({filter:/^\.\.\/amos\/film\/(paint|timeline)\.js$/},a=>({path:path.join(film,path.basename(a.path))}));
@@ -45,7 +45,7 @@ async function build(root,output){
 module.exports={build,defaultRoot,digest};
 if(require.main===module){
  const output=process.argv[2],flag=process.argv.indexOf('--game-root');
- if(!output){console.error('node preview.cjs /output/mabel.html [--game-root path]');process.exit(2);}
- build(flag<0?defaultRoot:path.resolve(process.argv[flag+1]),path.resolve(output))
+ if(!output){console.error('node preview.cjs /output/mabel.html [--game-root path] [--include-float]');process.exit(2);}
+ build(flag<0?defaultRoot:path.resolve(process.argv[flag+1]),path.resolve(output),{includeFloat:process.argv.includes('--include-float')})
   .then(r=>console.log(JSON.stringify(r,null,2))).catch(e=>{console.error(e);process.exitCode=1;});
 }
