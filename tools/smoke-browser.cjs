@@ -21,7 +21,6 @@ async function connectBrowser(chromium, options) {
 }
 
 function superviseBrowsers(child) {
-  const {chromium} = require(process.env.PLAYWRIGHT_PATH);
   const launches = [];
   child.on('message', ({id, options}) => {
     const reply = data => {
@@ -29,6 +28,7 @@ function superviseBrowsers(child) {
         if (error && child.connected) console.error(error);
       });
     };
+    const {chromium} = require(process.env.PLAYWRIGHT_PATH);
     const launch = chromium.launchServer({...options, host:'127.0.0.1',
       handleSIGINT:false, handleSIGTERM:false, handleSIGHUP:false});
     launches.push(launch);
