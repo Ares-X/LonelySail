@@ -9,8 +9,7 @@ import { Globe, HARBOURS, sleeperBank } from '../world/geography.js';
 import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
-import { Islands, attachAncientLighthouses } from '../world/coastlines.js';
-import { buildLighthouse, buildLighthouseRuin } from '../world/landmarks.js';
+import { Islands } from '../world/coastlines.js';
 import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
@@ -121,8 +120,7 @@ function startVoyage() {
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
   initializeWaterplanes(FLEET);
-  attachAncientLighthouses();
-  initializeSceneResources(()=>({unlitLightMesh:buildLighthouse('unlit'),ruinedLightMesh:buildLighthouseRuin()}));
+  initializeSceneResources();
   initializeStaticTargets();
   watchGraphicsRecovery();
   /* ---------- boot ---------- */

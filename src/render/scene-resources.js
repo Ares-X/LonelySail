@@ -20,7 +20,7 @@ import { HarbourScene } from './harbour-scene.js';
 import { RT } from './targets.js';
 import { recoveredVoyage } from '../voyage/state.js';
 
-let vessel, islHi, islLo, islHorizon, mainlandCoast, whaleMesh, lightMesh, unlitLightMesh, ruinedLightMesh;
+let vessel, islHi, islLo, islHorizon, mainlandCoast, whaleMesh, lightMesh;
 let sceneResourcesReady=false;
 const oceanMeshes = new Map();
 function currentOceanMesh() {
@@ -164,7 +164,7 @@ function buildScenery() {
   return {islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh};
 }
 
-function initializeSceneResources(buildAncientLights) {
+function initializeSceneResources() {
   if (sceneResourcesReady) return;
   if (voyage || recoveredVoyage) {
     Boat.ship=FLEET.find(ship=>ship.id===(recoveredVoyage?.ship || voyage?.ship)) || FLEET[0];
@@ -173,7 +173,6 @@ function initializeSceneResources(buildAncientLights) {
   // The port mesh and the hull collision fenders share the same authored layout.
   for (const id of Object.keys(harbourWorks)) Object.assign(harbourWorks[id],buildHarbourWorks(id));
   ({islHi,islLo,islHorizon,mainlandCoast,whaleMesh,lightMesh}=buildScenery());
-  if(buildAncientLights) ({unlitLightMesh,ruinedLightMesh}=buildAncientLights());
   Waves.init(20261204);
   HarbourScene.initializePorts();
   sceneResourcesReady=true;
@@ -181,5 +180,5 @@ function initializeSceneResources(buildAncientLights) {
 
 export {
   drawReliefPatches, initializeSceneResources, islHi, islHorizon, islLo, lightMesh,
-  mainlandCoast, oceanMesh, ruinedLightMesh, selectVesselMesh, unlitLightMesh, vessel, vesselMeshes, whaleMesh
+  mainlandCoast, oceanMesh, selectVesselMesh, vessel, vesselMeshes, whaleMesh
 };
