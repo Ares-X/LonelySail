@@ -616,7 +616,7 @@ const Spray = {
       velocity: [f[0]*surge+f[1]*sway, clamp(Boat.vy,-2,2)*.35, f[1]*surge-f[0]*sway],
       slip: [f[0]*waterSurge+f[1]*waterSway, f[1]*waterSurge-f[0]*waterSway],
       waterY: [Boat.bowWater[1], Boat.bowWater[0]], air: [Boat.tw[0], 0, Boat.tw[1]], hit: [0, hit.strength, hit.side, hit.entry],
-      drops: Math.round(65 + 185 * Math.sqrt(hit.strength))
+      drops: Math.round(115 + 320 * Math.sqrt(hit.strength))
     });
   },
   drawOverBow(ambient, direct) {
