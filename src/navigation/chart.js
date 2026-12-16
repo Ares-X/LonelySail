@@ -1,3 +1,4 @@
+import { seaClimateAt } from '../world/climate.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
@@ -261,10 +262,11 @@ const chartLandTiles = new Map();
 let chartLandPixels = 0;
 // A generator, so a coast survey can be painted in slices between frames.
 function* paintChartLand(I, size, divisions, column, row) {
-  const warm = I.warm ?? .65;
-  const foothills = I.iceCap ? [191,200,186] : I.grove ? [113,140,93] :
-    I.landGroup==='red-coast' || I.landGroup==='west-fells' ? [181,134,81] :
-    warm>.7 ? [149,156,94] : [137,148,107];
+  // The same coast keeps its pigment as the chart swaps between preview and detail tiles.
+  const {warm,moisture}=seaClimateAt(I.x,I.z,0);
+  const foothills=I.iceCap?[191,200,186]:[
+    lerp(181,116,moisture), lerp(128,151,moisture)+7*warm,lerp(83,111,moisture)-14*warm
+  ];
   const summits = I.iceCap ? [247,247,226] :
     I.landGroup==='basalt-chain' ? [174,156,130] : [224,196,148];
   const tile=document.createElement('canvas');
@@ -1524,8 +1526,14 @@ const Chart = {
     needles:{col:0,row:1,span:2.10,maxWidth:196}, pines:{col:1,row:1,span:2.14,maxWidth:202},
   },
   drawSea(c,X,Y,grid,period,l,r,t,b,compact) {
+    const {cx,cz,scale,w,h}=this.view,midX=w/2,midY=h/2;
+    const waterPigment=(x,y,alpha)=>{
+      const {warm}=seaClimateAt(cx-(x-midX)/scale,cz-(y-midY)/scale,0);
+      const rgb=[Math.round(lerp(93,108,warm)),Math.round(lerp(133,173,warm)),Math.round(lerp(155,145,warm))];
+      return 'rgba('+rgb.join(',')+','+alpha+')';
+    };
     const wash=c.createLinearGradient(0,t,0,b);
-    for (const [stop,ink] of [[0,'#6a999a58'],[.3,'#83aeab6c'],[.65,'#6c9a9584'],[1,'#66938d64']]) wash.addColorStop(stop,ink);
+    for (const [stop,alpha] of [[0,.35],[.3,.42],[.65,.52],[1,.39]]) wash.addColorStop(stop,waterPigment(midX,lerp(t,b,stop),alpha));
     c.fillStyle=wash;c.fillRect(l,t,r-l,b-t);
     // Watercolour blooms are fixed to the chart, so they pan with the sea.
     const bloomStep=Math.max(grid*3,180), phaseBX=X(DEPARTURE.x), phaseBY=Y(DEPARTURE.z);
@@ -1534,7 +1542,7 @@ const Chart = {
         const k=Math.round((x-phaseBX)/bloomStep)*7+Math.round((y-phaseBY)/bloomStep)*13;
         const jx=((k*37)%23-11)/23*bloomStep, jy=((k*53)%19-9)/19*bloomStep, size=bloomStep*(.55+((k*29)%10)/20);
         const bloom=c.createRadialGradient(x+jx,y+jy,0,x+jx,y+jy,size);
-        bloom.addColorStop(0,k%3?'#3f7a7c14':'#2d5f6a1c');bloom.addColorStop(1,'#3f7a7c00');
+        bloom.addColorStop(0,waterPigment(x+jx,y+jy,.25));bloom.addColorStop(1,'#3f7a7c00');
         c.fillStyle=bloom;c.fillRect(x+jx-size,y+jy-size,2*size,2*size);
       }
     // Portolan rhumb lines from compass hubs replace a square grid.

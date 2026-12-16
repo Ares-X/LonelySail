@@ -1,3 +1,4 @@
+import { seaClimateAt } from './climate.js';
 import { polarSeamWater, polarShelfBed } from './polar-passages.js';
 import { ground, lighthouseFoot, nearestLane, shores } from './port-shores.js';
 import { homeIslandSurvey, openWaterClearings, placePoint } from './layout.js';
@@ -1099,7 +1100,8 @@ function* addIslandScrub(B,I){
   const town=I.kind==='setsail'?'home':I.kind==='lighthouse'?'cape':null;
   const origin=town && shores[town].origin;
   const seed=Math.floor(I.p[2]*7919),r=mulberry32(seed),groups=Math.min(112,Math.ceil(I.R*.63));
-  const wind=I.s[1]+.45,conifer=I.warm<.55,woodland=I.R>250;
+  const climate=seaClimateAt(I.x,I.z,0);
+  const wind=climate.windAngle+.2*Math.sin(I.s[1]),conifer=I.kind==='pines' || climate.warm<.55,woodland=I.R>250;
   for(let i=0;i<groups;i++){
     yield;
     const a=r()*TAU,rim=I.R*islShapeJ(I,a);
@@ -1175,7 +1177,9 @@ function woodlandShelter(I,x,z,seed){
 }
 function* addHillsideWoods(B,I,sector,count){
   const seed=Math.round(I.s[1]*3517),r=mulberry32(seed+sector*79811);
-  const dry=I.landGroup==='red-coast',northern=I.landGroup==='north-reach',heath=I.landGroup==='west-fells';
+  const heading=TAU*(sector+.5)/count,reachClimate=.85*I.R;
+  const climate=seaClimateAt(I.x+Math.cos(heading)*reachClimate,I.z+Math.sin(heading)*reachClimate,0);
+  const dry=climate.moisture<.45,northern=climate.warm<.43,heath=!dry && climate.moisture<.53;
   const island=I.R<=1250,volcanic=I.landGroup==='basalt-chain';
   const reach=Math.min(1260,I.R*.43),limit=island?clamp(.74*I.H,30,172):northern?334:dry?183:285;
   const rows=Math.ceil(reach/(island?53:48)),lanes=island?4:6;
@@ -1199,7 +1203,7 @@ function* addHillsideWoods(B,I,sector,count){
       size=(13+21*r())*(.76+.36*full);
       stems=Math.ceil(6*(.42+full)*(.65+size/42));
       height=(volcanic?5.8:8.)*(.67+.73*r())*(.79+.27*full);
-      mixed=clamp((volcanic?.25:.48)+.5*(green-.4),.08,.87);
+      mixed=clamp(.10+.62*climate.warm+(volcanic?-.17:0)+.50*(green-.4),.08,.87);
     }else{
       const shelter=woodlandShelter(I,x,z,seed);
       const salt=smooth(15,315,inset),exposed=1-smooth(.30,.68,shelter);
@@ -1213,7 +1217,7 @@ function* addHillsideWoods(B,I,sector,count){
       // and grow over smaller trees in front of them.
       const maturity=(.27+.73*full)*(.66+.34*salt);
       height=(dry?7:heath?11:northern?17:14)*(.56+.81*r())*(.48+.70*maturity);
-      mixed=clamp((northern?.12:dry?.79:.48)+.5*(green-.4),.08,.87);
+      mixed=clamp(.08+.75*climate.warm+.5*(green-.4),.08,.87);
     }
     for(let j=0;j<stems;j++){
       const t=TAU*r(),d=Math.sqrt(r())*size;
@@ -1378,11 +1382,12 @@ function* buildMainlandBank(I,sector,count){
     const sheltered=vnJ(ux*48+3,uz*48+1,seed+93);
     const woodland=woodlandShelter(I,ux*(rim-85),uz*(rim-85),Math.round(I.s[1]*3517));
     const lee=clamp(.39*sheltered+.34*(1-exposure)+.54*woodland-.19,0,1);
-    if(lee<(I.landGroup==='west-fells'?.43:.29))continue;
-    const wind=I.s[1]+.44*Math.sin(a*2),conifer=granite || (I.landGroup==='east-cape' && sheltered>.62);
-    const treeCount=3+Math.floor((arid?7:14)*lee);
+    const climate=seaClimateAt(I.x+ux*rim,I.z+uz*rim,0),dry=climate.moisture<.45;
+    if(lee<lerp(.48,.22,climate.moisture))continue;
+    const wind=climate.windAngle+.44*Math.sin(a*2),conifer=climate.warm<.51;
+    const treeCount=3+Math.floor(lerp(5,17,climate.moisture)*lee);
     const inland=18+104*lee*lee+37*r(),spread=24+55*lee;
-    const standHeight=arid?3.2+3.1*r():5.6+6.1*r(),tone=(arid?.58:granite?.13:.32)+.22*r();
+    const standHeight=dry?3.2+3.1*r():5.6+6.1*r(),tone=(dry?.58:conifer?.13:.32)+.22*r();
     for(let k=0;k<treeCount;k++){
       const along=(r()-.5)*spread*1.76,across=(r()-.5)*spread;
       const radius=rim-inland+across,x=ux*radius-uz*along,z=uz*radius+ux*along,y=islHeightJ(I,x,z);

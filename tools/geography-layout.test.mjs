@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {fogChartless,genericFishingGrounds,homeIslandSurvey,northernFog,placePoint,places,weatherRiskOverlays,worldDatum,worldLandGroups} from '../src/world/layout.js';
 import {fishingSpecies} from '../src/fishing/species.js';
+import {seaClimateAt,seasonPhaseAt} from '../src/world/climate.js';
 import {communityV1} from '../src/community/world-v1.js';
 import {
   DEPARTURE,Globe,HARBOURS,SeaRegions,chartLeg,chartedLandmarks,homeBayBerth,homeBayShore,
@@ -240,4 +241,40 @@ test('lost mailboats search near their own sea without moving another route',asy
       assert.deepEqual(placePoint('home'),DEPARTURE);
     } finally { sea.offsetM=original; }
   }
+});
+
+test('ocean climate mirrors the seasons and prevailing wind without a seam',()=>{
+  const day=24*60, summer=12*day, winter=36*day;
+  assert.equal(seasonPhaseAt(summer),1);
+  assert.equal(seasonPhaseAt(winter),-1);
+  const at=(latitude,t=0)=>seaClimateAt(DEPARTURE.x,Globe.zAtLatitude(latitude/90),t);
+  for(const lat of [22,53,72]){
+    assert.equal(at(lat,summer).localSeason,at(-lat,winter).localSeason);
+    assert.ok(at(lat,summer).waterC>at(lat,winter).waterC,lat);
+    assert.ok(at(-lat,summer).waterC<at(-lat,winter).waterC,lat);
+    const north=at(lat).windAngle,south=at(-lat).windAngle;
+    assert.ok(Math.abs(Math.sin(north)-Math.sin(south))<1e-12,lat);
+    assert.ok(Math.abs(Math.cos(north)+Math.cos(south))<1e-12,lat);
+  }
+  for(const hemi of [-1,1]){
+    assert.ok(Math.sin(at(hemi*22).windAngle)>0,'low-latitude wind flows west');
+    assert.ok(Math.sin(at(hemi*53).windAngle)<0,'mid-latitude wind flows east');
+  }
+  assert.ok(at(0).calm<at(22).calm);
+  assert.ok(Math.abs(at(.01).windAngle-at(-.01).windAngle)<.001,'continuous meridional component at equator');
+  const z=Globe.zAtLatitude(.57);
+  assert.deepEqual(seaClimateAt(DEPARTURE.x+Globe.width,z,summer),seaClimateAt(DEPARTURE.x,z,summer));
+});
+
+test('the unnamed southern sample coasts already have different maritime climates',()=>{
+  // Survey points, not navigation targets or extra renderer/fishing slots.
+  const sample=(dx,lat,t)=>seaClimateAt(DEPARTURE.x+dx,Globe.zAtLatitude(lat/90),t);
+  for(const time of [0,17280,34560,51840]){
+    const coral=sample(10600,-22,time), copper=sample(-12600,-23,time);
+    assert.ok(coral.waterC-copper.waterC>5,[time,coral.waterC,copper.waterC]);
+    assert.ok(coral.moisture-copper.moisture>.2,[time,coral.moisture,copper.moisture]);
+    assert.ok(copper.current<0 && coral.current>=0,[copper.current,coral.current]);
+    assert.equal(SeaRegions.at(DEPARTURE.x-12600,Globe.zAtLatitude(-23/90)),null);
+  }
+  assert.equal(SeaRegions.places.length,8);
 });
