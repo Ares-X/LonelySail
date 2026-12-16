@@ -40,6 +40,7 @@ test('a passing group does not overwrite or remove the same script’s failing g
     const tools=path.join(dir,'tools'), runner=path.join(tools,'run-all-smoke.cjs');
     fs.mkdirSync(tools);
     fs.copyFileSync(path.join(__dirname,'run-all-smoke.cjs'),runner);
+    fs.copyFileSync(path.join(__dirname,'smoke-browser.cjs'),path.join(tools,'smoke-browser.cjs'));
     fs.writeFileSync(path.join(tools,'smoke-selection.cjs'),
       "exports.pickSmokes=()=>({run:[{name:'web-entry',group:'departure'},{name:'web-entry',group:'website'}],skipped:[]});");
     fs.writeFileSync(path.join(tools,'gpu-lock.cjs'),"exports.acquireGpuLock=()=>({touch(){},release(){}});");
@@ -305,4 +306,37 @@ test('explicit smoke keywords select before the local cap without silently accep
   const listAll=await invoke(['--list']);
   assert.equal(listAll.status,0);assert.deepEqual([listAll.children,listAll.automatic],[[],[]]);
   assert.ok(listAll.log.includes('deck-cargo-smoke.cjs'));
+});
+
+test('a dead smoke client leaves the supervisor responsible through browser exit and profile removal', async t => {
+  const {EventEmitter}=require('node:events');
+  const {superviseBrowsers}=require('./smoke-browser.cjs');
+  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'lonelysail-profile-'));
+  const stub=path.join(profile,'fake-playwright.cjs');
+  fs.writeFileSync(stub,'exports.chromium={}');
+  const previous=process.env.PLAYWRIGHT_PATH;
+  t.after(()=>{
+    if (previous===undefined) delete process.env.PLAYWRIGHT_PATH;
+    else process.env.PLAYWRIGHT_PATH=previous;
+    delete require.cache[stub];
+    fs.rmSync(profile,{recursive:true,force:true});
+  });
+  process.env.PLAYWRIGHT_PATH=stub;
+  const browser={spawnargs:['--user-data-dir='+profile],exitCode:null,signalCode:null};
+  const client=new EventEmitter();
+  const retire=superviseBrowsers(client);
+  let killed=false;
+  require(stub).chromium.launchServer=async()=>({
+    process:()=>browser, wsEndpoint:()=>'local',
+    close:async()=>{throw Error('injected failure before close');},
+    kill:async()=>{killed=true;browser.signalCode='SIGKILL';}
+  });
+  client.emit('message',{id:1,options:{}});
+  const [held]=await retire();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(killed,true);
+  assert.equal(held.cleaned(),false);
+  fs.rmSync(profile,{recursive:true});
+  await held.done;
+  assert.equal(held.cleaned(),true);
 });
