@@ -17,9 +17,11 @@ import { common } from '../render/voyage-uniforms.js';
 import { S } from '../voyage/state.js';
 
 /* ---------------- drifting brash ice ---------------- */
-const polarDriftSlot=SeaRegions.places.findIndex(sea=>sea.id==='polar-drift');
+const iceNorth=SeaRegions.places.find(sea=>sea.id==='polar-drift');
+const iceSouth=SeaRegions.places.find(sea=>sea.id==='south-polar-drift');
+const iceWater=()=>SeaRegions.weights[iceSouth.index]>SeaRegions.weights[iceNorth.index] ? iceSouth : iceNorth;
 const DriftIce = {
-  spacing:8, cx:NaN, cz:NaN, count:0, drawCount:0, pushed:new Map(), parcel:[0,0],
+  spacing:8, cx:NaN, cz:NaN, count:0, drawCount:0, area:null, pushed:new Map(), parcel:[0,0],
   init(){
     const sides=9, vertices=[0,0,0], indices=[];
     for(let ring=1;ring<=4;ring++)for(let i=0;i<sides;i++){
@@ -58,11 +60,12 @@ const DriftIce = {
     }
   },
   update(){
-    if(SeaRegions.weights[polarDriftSlot]<.005)return;
+    const area=iceWater();
+    if(SeaRegions.weights[area.index]<.005)return;
+    if(this.area!==area){this.area=area;this.cx=this.cz=NaN;this.pushed.clear();}
     if(!this.poses){
       this.poses=new Float32Array(73*73*3*8);this.visible=new Float32Array(this.poses.length);
     }
-    const area=SeaRegions.places[polarDriftSlot];
     this.ox=Globe.dx(area.x-Waves.originX)+.0891*S.simT;this.oz=area.z-Waves.originZ-.06457*S.simT;
     const gx=2*Math.floor((Boat.x-this.ox)/(2*this.spacing)),gz=2*Math.floor((Boat.z-this.oz)/(2*this.spacing));
     if(gx!==this.cx||gz!==this.cz)this.populate(gx,gz);
@@ -91,7 +94,7 @@ const DriftIce = {
   },
   prepare(){
     this.drawCount=0;
-    if(SeaRegions.weights[polarDriftSlot]<.005||!this.poses)return;
+    if(!this.poses || this.area!==iceWater() || SeaRegions.weights[this.area.index]<.005)return;
     if(!this.mesh)this.init();
     const vp=Cam.vp, margin=7+2*Waves.Hs, px=Cam.pos[0]-this.ox,pz=Cam.pos[2]-this.oz;
     for(let j=0;j<8*this.count;j+=8){
@@ -106,7 +109,7 @@ const DriftIce = {
   draw(vp,eye,mirror){
     if(!this.drawCount)return;
     const P=PR.driftIce;Waves.bind(P);setU(P,'uVP',vp);setU(P,'uEye',eye);
-    const W=Weather.cur, pack=SeaRegions.weights[polarDriftSlot]*(1-.38*W.storm);
+    const W=Weather.cur, pack=SeaRegions.weights[this.area.index]*(1-.38*W.storm);
     const summerMelt=.62*smooth(.06,1,W.iceSeason);
     setU(P,'uPack',[this.ox,this.oz,pack*(1-summerMelt),S.simT]);
     setU(P,'uAmbient',Sky.ambTop);setU(P,'uDirect',Sky.sunCol);setU(P,'uSun',Sky.sunDir);

@@ -523,7 +523,7 @@ const UI = {
       const policy=owned && ship.price>0 ? Shipyard.policyOf(ship.id,account.shipyard) : null;
       const wasOpen=!!extra.querySelector('details.ship-unlock')?.open;
       wrap.dataset.aboard=String(aboard);
-      wrap.dataset.state=aboard?'aboard':salvage?'salvage':owned?'owned':unlock.unlocked?'unlocked':'locked';
+      wrap.dataset.state=aboard?'aboard':salvage?'salvage':owned?'owned':free || unlock.unlocked?'unlocked':'locked';
       card.setAttribute('aria-pressed', String(aboard));
       setReadout(card.querySelector('.ship-name'), salvage?.name || Shipyard.displayName(ship));
       const pills=card.querySelector('.ship-pills');
@@ -565,7 +565,7 @@ const UI = {
       } else if (salvage) {
         extra.hidden=false;
         Shipyard.renderSalvageEntries(extra, {...account, fleet:{...account.fleet, salvage:{[ship.id]:salvage}}}, port, 'fleet', runFleetAction);
-      } else if (!owned && ship.price>0) {
+      } else if (!free && !owned && ship.price>0) {
         extra.hidden=false;
         if (unlock.unlocked) {
           const line=document.createElement('p'); line.className='ship-voucher-ready';
@@ -730,7 +730,9 @@ const UI = {
     hailPacket(VoyageEncounters.active,ShoreSalvage.freeDeck() && !CampShore.active);
     ShoreSalvage.hud(); MailRelay.hud(); Mailwatch.update(); Anchorage.sync(); Archaeology.hud();
     const bft = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7].findIndex(v => W.wind < v);
-    const deg = bearingDeg(-Boat.heading);
+    // World bearings turn at the pole; the tape follows over two seconds.
+    S.polarCompass=Math.max(0,S.polarCompass-dt/2);
+    const deg = bearingDeg(-Boat.heading+Math.PI*S.polarCompass);
     const dir = compassPoint(deg);
     setReadout(byId('course-read'), bearingText(deg) + ' ' + dir);
     CompassTape.setHeading(deg);
@@ -738,7 +740,7 @@ const UI = {
     setReadout(byId('weather-read'), skyReading(W)[1]);
     const pilot = Chart.pilotage();
     PassagePilot.sync(pilot);
-    const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom) + '风 ';
+    const windName = pilot.windFrom === null ? '风微 ' : compassPoint(pilot.windFrom+180*S.polarCompass) + '风 ';
     const water = harbourAt()?.name || SeaRegions.at(Weather.absX(),Weather.absZ())?.name || '公海';
     setReadout(byId('deck-location'), water);
     setReadout(byId('deck-vessel'), Shipyard.displayName(Boat.ship));

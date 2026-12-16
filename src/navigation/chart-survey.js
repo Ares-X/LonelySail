@@ -5,6 +5,7 @@ import { Weather } from '../world/weather.js';
 import { fogChartless, northernFog } from '../world/layout.js';
 import { Islands, islandSightRange } from '../world/coastlines.js';
 import { Chart } from './chart.js';
+import { shadeUnvisitedChart, unvisitedChartRuns } from './chart-paper.js';
 
 import { readLocal, voyageSlot, writeLocal } from '../storage/keys.js';
 import { Ledger } from '../storage/ledger.js';
@@ -28,7 +29,7 @@ const ChartSurvey={
       this.cells=this.decode(survey.cells);
       this.count=0;
       for (const id of this.pendingCells) this.cells[id>>3]|=1<<(id&7);
-      this.mask=null;
+      this.uncharted=null;
       for (let id=0;id<surveyColumns*surveyRows;id++) if (this.has(id)) this.count++;
     }
     if (this.enabled) {
@@ -141,7 +142,7 @@ const ChartSurvey={
         this.cells[id>>3]|=1<<(id&7);
         this.count++;
         this.pendingCells.add(id);
-        this.mask?.getContext('2d').clearRect(column,j,1,1);
+        this.uncharted=null;
         changed=true;
       }
     }
@@ -175,21 +176,13 @@ const ChartSurvey={
     }).finally(()=>{this.writing=null;});
     return this.writing;
   },
-  veil(c,gx,top,period,height) {
-    if (!this.mask) {
-      const mask=this.mask=document.createElement('canvas');
-      mask.width=surveyColumns;
-      mask.height=surveyRows;
-      const ctx=mask.getContext('2d');
-      ctx.fillStyle='#4b5551a0';
-      ctx.fillRect(0,0,mask.width,mask.height);
-      for (let id=0;id<surveyColumns*surveyRows;id++)
-        if (this.has(id)) ctx.clearRect(id%surveyColumns,Math.floor(id/surveyColumns),1,1);
-    }
-    c.save();
-    c.imageSmoothingEnabled=true;
-    for (const copy of [-1,0,1]) c.drawImage(this.mask,gx+(copy-.5)*period,top,period,height);
-    c.restore();
+  paperGrid(left,top,period,height,pxX,pxY) {
+    return {left,top,period,height,pxX,pxY,columns:surveyColumns,rows:surveyRows,has:id=>this.has(id)};
+  },
+  veil(c,grid,bounds) {
+    this.uncharted??=unvisitedChartRuns(grid);
+    this.neutral??=document.createElement('canvas');
+    shadeUnvisitedChart(c,this.neutral,grid,this.uncharted,bounds);
   },
 };
 

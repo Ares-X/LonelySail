@@ -389,6 +389,27 @@ function grounding(page) {
 
 // A new free voyage leaves the lighter on the way to the pine anchorage.
 // The old chart took a shortcut through its narrow bridge after about 9 m.
+// A shared coordinate can send the boat out through the very same fairway
+// as a named destination. Do not try to turn around alongside the pier.
+async function waypointCastOff(page) {
+  await page.goto(url + '&voyage=free&seed=1');
+  await ensureUnderway(page);
+  await page.keyboard.press('g');
+  await page.locator('#chart[open]').waitFor();
+  const bearing = await page.evaluate(() => {
+    const {Chart, PassagePilot} = sailQA;
+    Chart.markSharedWaypoint(-275712,54616);
+    PassagePilot.sync();
+    return Chart.pilotage().aim;
+  });
+  await page.locator('#passage-start').click();
+  const error = await page.evaluate(aim => {
+    const {Boat, angWrap, radiansPerDegree} = sailQA;
+    return Math.abs(angWrap(Boat.heading + aim*radiansPerDegree));
+  }, bearing);
+  assert.ok(error < .01, 'cast off facing the marked channel');
+}
+
 async function headwindCastOff(page) {
   await page.goto(url + '&voyage=free&seed=17');
   await ensureUnderway(page);
@@ -520,6 +541,7 @@ async function main() {
     }
     const free = await browser.newPage({viewport: {width: 1280, height: 720}});
     free.on('pageerror', e => errors.push(e.message));
+    await waypointCastOff(free);
     await pineAnchorage(free);
     await free.close();
     const loaded = await browser.newPage();

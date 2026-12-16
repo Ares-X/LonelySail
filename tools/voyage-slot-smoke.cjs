@@ -44,6 +44,7 @@ async function freeSailing(page) {
   await page.locator('#free-pause').check();
   assert.deepEqual(await page.evaluate(()=>[sailQA.Weather.ovr,sailQA.Weather.hour,sailQA.Weather.paused]),[2,21.5,true]);
   await page.locator('#free-fleet').click();
+  assert.equal(await page.locator('#fleet-list .ship-unlock, #fleet-list .ship-voucher-ready').count(),0,'free hulls have no purchase price');
   await page.locator('[data-ship="black-pearl"]').click();
   await page.waitForFunction(()=>sailQA.Boat.ship.id==='black-pearl');
   await page.locator('#free-open').click();

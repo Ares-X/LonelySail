@@ -83,7 +83,7 @@ async function measure(browser, file, name, scene, preset) {
         };
       }
       let active = -1;
-      const water = {heavy:[], light:[], pier:[]};
+      const water = {heavy:[], light:[], pier:[]}; let wash=0;
       const recordedHauls = [], playFoley = sailQA.Snd.playFoley, haulIndex = effects.indexOf('haul');
       sailQA.Snd.playFoley = function (cue, ...args) {
         const source = playFoley.call(this, cue, ...args);
@@ -113,6 +113,7 @@ async function measure(browser, file, name, scene, preset) {
       for (let turn = 1; turn * dt < seconds; turn++) {
         await checkpoint;
         sailQA.advanceFrame(dt);
+        wash=Math.max(wash,sailQA.Snd.deckWater.gain.value);
         if ((turn + 1)*dt < seconds) checkpoint = ctx.suspend((turn + 1)*dt);
         await resumeRender();
       }
@@ -143,7 +144,7 @@ async function measure(browser, file, name, scene, preset) {
         for (let i = 0; i < bytes.length; i += 8192) chunks.push(String.fromCharCode(...bytes.subarray(i, i+8192)));
         clip = btoa(chunks.join(''));
       }
-      return {effects: report, heel, recordedHauls, water, simulation: +(sailQA.S.simT - start).toFixed(1), wind: +sailQA.Weather.cur.wind.toFixed(2), clip};
+      return {effects: report, heel, recordedHauls, water, wash, simulation: +(sailQA.S.simT - start).toFixed(1), wind: +sailQA.Weather.cur.wind.toFixed(2), clip};
     }, {effects, rate, seconds, capture, name});
     for(const [kind, cues] of Object.entries(row.water)){
       assert.ok(cues.every((cue,i)=>cue!==cues[i-1]),name+' repeats '+kind+' water: '+cues.join(', '));
@@ -190,6 +191,8 @@ async function main() {
       'rough sea must produce audible creak while the real hull is loading');
     assert.ok(rough.effects.slap.times.length && rough.effects.slap.peak > .005, 'audible wave entries');
     assert.ok(rough.water.heavy.length>=2 && rough.water.light.length>=2, 'exercise successive breakers and light contacts');
+    assert.ok(rough.wash>0,'water crossing the sloop rail must run back off the deck');
+    assert.equal(results.moored.wash,0,'no deck runoff on a dry moored hull');
     const canvas = rough.effects.soundCanvas;
     assert.ok(canvas.times.length > 0 && canvas.times.length < 20 && canvas.peak > .001,
       'rough wind should move the canvas audibly without beating throughout the gust');

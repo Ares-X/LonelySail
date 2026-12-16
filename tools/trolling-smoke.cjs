@@ -117,10 +117,19 @@ async function release(page) {
   const key=page.keyboard;
   assert.equal((await step(page,120)).phase,'retrieve');
   // Equivalent longitude on the other copy of the world must stay a short line.
-  await page.evaluate(()=>{sailQA.Fishing.target.x+=sailQA.Globe.width;});
+  // Displace the bait across the wake. A sideways pull must take up
+  // slack without paying out more line or moving the spool.
+  const scope=await page.evaluate(()=>{
+    const {Fishing:f,Boat,Globe}=sailQA;
+    const [fx,fz]=Boat.fwd();
+    f.target.x+=Globe.width+fz*7;
+    f.target.z-=fx*7;
+    return f.troll.scope;
+  });
   await key.down('a'); await key.down('w');
   const live=await step(page,12);
   assert.ok(live.helm && live.steering>0 && live.raising>0 && live.range<20);
+  assert.ok(live.range<=scope+1e-6,'转弯和横漂不能凭空从锁住的线轮放线');
   await key.press('f');
   await key.down('a'); // repeated keydown from the held tow must not turn the ship
   const ended=await step(page,2);

@@ -4,7 +4,7 @@
    carries only what the observer reads. */
 const nothing=()=>{};
 export let
-  Anchorage={point:null,draw:nothing},
+  Anchorage={point:null,draw:nothing,seaTransmission:()=>1},
   Cabin={active:false,shift:null,lit:true,close:nothing},
   CampLife={sample:()=>null,roof:null,site:null},
   CampShore={active:false},
@@ -37,7 +37,7 @@ export let
 export let
   Archaeology, CampCooking, ChartSurvey, FishMarket, FishingEcology, FishingHUD, FishingRodMotion, FishingStation,
   HarbourContracts, HelmAssist, Keys, PortOffice, Provisions, StoryEvents, StoryPlaces, Treasury, VoyageLog, advanceDepartureLight, campScene, clearGraphicsVoyage,
-  departureSailArea, feedingCell, feedingTurn, fishingGroundAt, frame, input, keyHelm, modalPaused,
+  advanceWorldCircuit, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt, frame, input, keyHelm, modalPaused,
   readGraphicsVoyage, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate;
 
 export function comeAboard(crew) {
@@ -46,7 +46,7 @@ export function comeAboard(crew) {
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceDepartureLight, campScene, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    advanceDepartureLight, advanceWorldCircuit, campScene, clearGraphicsVoyage, crossPolarFrame, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
   }=crew);

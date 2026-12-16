@@ -1,5 +1,7 @@
-import { ground, lighthouseFoot, nearestLane, shores } from './port-shores.js';
-import { homeIslandSurvey, openWaterClearings, placePoint } from './layout.js';
+import { seaClimateAt } from './climate.js';
+import { polarSeamWater, polarShelfBed } from './polar-passages.js';
+import { ground, inChurchyard, lighthouseFoot, nearestLane, shores } from './port-shores.js';
+import { homeIslandSurvey, openWaterClearings, placePoint, worldDatum } from './layout.js';
 import { Boat } from '../vessels/boat-state.js';
 import {
   DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
@@ -86,7 +88,7 @@ function polarShelfFront(I,th){
   return {inset,width,height:height+lip};
 }
 function polarShelfHeight(I,x,z,edge,front){
-  if(edge<=0)return .18*edge-.30;
+  if(edge<=0)return polarShelfBed(I.x+x,I.z+z,.18*edge-.30);
   const s=I.s;
   const shelf=smooth(0,1,(edge-front.inset)/front.width);
   const apron=(1.2+front.inset*.085)*smooth(0,front.inset,edge);
@@ -94,7 +96,7 @@ function polarShelfHeight(I,x,z,edge,front){
   const ridge=.5+.5*Math.cos(x*.00095+.49*Math.sin(z*.00138)+s[0]);
   const drift=.5+.5*Math.sin(z*.0024+x*.00091+.58*Math.cos(x*.0016+s[3]));
   const high=I.H*(.12+.40*ridge+.21*drift)*smooth(0,I.R*.58,shoulder);
-  return apron+shelf*front.height+high-.30;
+  return polarShelfBed(I.x+x,I.z+z,apron+shelf*front.height+high-.30);
 }
 // Very narrow rings at the margin resolve the tidewater face down to the same
 // submerged bed that the keel queries.
@@ -431,10 +433,10 @@ function legacyIslandHeight(I, lx, lz) {
   const R = I.R, H = I.H, s = I.s;
   const r = Math.hypot(lx, lz), th = Math.atan2(lz, lx);
   const dn = r / (R * islShapeJ(I, th));
+  if(I.iceCap && !I.glacier) return polarShelfHeight(I,lx,lz,R*(1-dn),dn<1?polarShelfFront(I,th):null);
   if (dn >= 1) return -(dn - 1) * R * 0.18 - 0.3;
   const e = 1 - dn, px = lx / R, pz = lz / R;
   if(I.glacier) return outletHeight(I,lx,lz,e,th);
-  if(I.iceCap) return polarShelfHeight(I,lx,lz,R*e,polarShelfFront(I,th));
   if(I.kind==='needles') return needleHeight(lx,lz,e);
   const rid = Math.abs(Math.sin(px * 5.3 + pz * 2.1 + s[0])) * 0.5 + Math.abs(Math.sin(-px * 3.1 + pz * 6.7 + s[1])) * 0.3 + Math.abs(Math.sin(px * 11 + pz * -9 + s[2])) * 0.2;
   let f;
@@ -548,7 +550,7 @@ const Islands = {
       };
       const padded=I.R*1.5+180;
       const conflict=this.worldLand.some(land=>Math.hypot(Globe.dx(land.x-I.x),land.z-I.z)<land.R*1.44+padded) ||
-        SeaRegions.places.some(sea=>Math.hypot(Globe.dx(sea.x-I.x),sea.z-I.z)<Math.min(1600,Math.max(650,sea.inner))+padded);
+        SeaRegions.terrainSeas.some(sea=>Math.hypot(Globe.dx(sea.x-I.x),sea.z-I.z)<Math.min(1600,Math.max(650,sea.inner))+padded);
       if(!surveyed && conflict){ this.cache.set(key,null); return null; }
       if ((type === 1 && r() < 0.6) || (type === 3 && r() < 0.25)) {
         let best = null;
@@ -601,7 +603,7 @@ const Islands = {
       const elevation=islHeightJ(I,dx,dz);
       if(elevation>h){ h=elevation; if(bed) bed.site=I; }
     }
-    return z<Globe.zMin || z>Globe.zMax ? Math.max(1,h) : h;
+    return (z<Globe.zMin || z>Globe.zMax) && !polarSeamWater(x,z) ? Math.max(1,h) : h;
   },
   update(dt) {
     this.timer -= dt; if (this.timer > 0) return; this.timer = 1;
@@ -772,10 +774,16 @@ const SleeperPassage={
   }
 };
 // Unmarked outcrops on the seaward side of the inner approach, drawn and surveyed as land.
-const outerSkerries = [[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,577],[654,558,47,3.7,622]].map(([x,z,r,h,seed])=>{
-  const I=chartedIsland('outer-skerry-'+seed,'','',sleeperBank.x-DEPARTURE.x+x,sleeperBank.z-DEPARTURE.z+z,1,r,h,seed);
-  return {...I,silt:true, outerSkerry:true};
+const skerry=(id,x,z,r,h,seed)=>({
+  ...chartedIsland(id,'','',x-worldDatum.x,z-worldDatum.z,1,r,h,seed),silt:true,outerSkerry:true
 });
+const southLightSkerry=placePoint('south-light-skerry');
+const outerSkerries = [
+  ...[[401,666,41,4.2,102],[482,630,44,3.6,17],[552,587,52,4.8,577],[654,558,47,3.7,622]]
+    .map(([x,z,r,h,seed])=>skerry('outer-skerry-'+seed,sleeperBank.x+x,sleeperBank.z+z,r,h,seed)),
+  // The old light sits here, not on the skerries that follow R'lyeh.
+  skerry('south-light-skerry',southLightSkerry.x,southLightSkerry.z,41,4.2,102)
+];
 // Sample a section once per bearing. Use the tangent to the same ring for
 // cross-slope lighting, including the lateral setback along a broken wall.
 function* iceShelfSamples(I,seg,pos,front){
@@ -1098,7 +1106,8 @@ function* addIslandScrub(B,I){
   const town=I.kind==='setsail'?'home':I.kind==='lighthouse'?'cape':null;
   const origin=town && shores[town].origin;
   const seed=Math.floor(I.p[2]*7919),r=mulberry32(seed),groups=Math.min(112,Math.ceil(I.R*.63));
-  const wind=I.s[1]+.45,conifer=I.warm<.55,woodland=I.R>250;
+  const climate=seaClimateAt(I.x,I.z,0);
+  const wind=climate.windAngle+.2*Math.sin(I.s[1]),conifer=I.kind==='pines' || climate.warm<.55,woodland=I.R>250;
   for(let i=0;i<groups;i++){
     yield;
     const a=r()*TAU,rim=I.R*islShapeJ(I,a);
@@ -1115,13 +1124,14 @@ function* addIslandScrub(B,I){
       if(y<2.2 || (I.light && Math.hypot(x-I.light.lx,z-I.light.lz)<8))continue;
       const grade=Math.hypot(islHeightJ(I,x+1,z)-y,islHeightJ(I,x,z+1)-y);
       if(grade>.94)continue;
-      // Keep branches off the steps. Still draw the same random numbers for
-      // the trimmed plants, so every other patch stays where it was.
-      const onLane=town && nearestLane(town,Globe.dx(I.x-origin.x)+x,I.z-origin.z+z).nearest<4;
-      // Replace the large crossed fans close to the keeper's terrace with
-      // small salt-pruned shoots, without moving the next group of trees.
-      const lowHedge=town==='cape' && Math.hypot(Globe.dx(I.x-origin.x)+x+82,I.z-origin.z+z-61)<21;
-      const patch=onLane || lowHedge ? new WoodlandMesh() : B;
+      // The steps, walled churchyard and keeper's terrace have their own
+      // planting. Consume the same random sequence for every trimmed shrub.
+      let patch=B;
+      if(town){
+        const u=Globe.dx(I.x-origin.x)+x, v=I.z-origin.z+z;
+        const tended=town==='home' ? inChurchyard(u,v) : Math.hypot(u+82,v-61)<21;
+        if(tended || nearestLane(town,u,v).nearest<4)patch=new WoodlandMesh();
+      }
       if(j<(woodland?3:2) && grade<.70 && y>3.5 && lee+.60*inland>(woodland?.53:.67)){
         coastalTree(patch,r,x,y,z,height*(.63+.47*r()),wind+.31*(r()-.5),1-lee,conifer,tone);
       }else{
@@ -1174,7 +1184,9 @@ function woodlandShelter(I,x,z,seed){
 }
 function* addHillsideWoods(B,I,sector,count){
   const seed=Math.round(I.s[1]*3517),r=mulberry32(seed+sector*79811);
-  const dry=I.landGroup==='red-coast',northern=I.landGroup==='north-reach',heath=I.landGroup==='west-fells';
+  const heading=TAU*(sector+.5)/count,reachClimate=.85*I.R;
+  const climate=seaClimateAt(I.x+Math.cos(heading)*reachClimate,I.z+Math.sin(heading)*reachClimate,0);
+  const dry=climate.moisture<.45,northern=climate.warm<.43,heath=!dry && climate.moisture<.53;
   const island=I.R<=1250,volcanic=I.landGroup==='basalt-chain';
   const reach=Math.min(1260,I.R*.43),limit=island?clamp(.74*I.H,30,172):northern?334:dry?183:285;
   const rows=Math.ceil(reach/(island?53:48)),lanes=island?4:6;
@@ -1198,7 +1210,7 @@ function* addHillsideWoods(B,I,sector,count){
       size=(13+21*r())*(.76+.36*full);
       stems=Math.ceil(6*(.42+full)*(.65+size/42));
       height=(volcanic?5.8:8.)*(.67+.73*r())*(.79+.27*full);
-      mixed=clamp((volcanic?.25:.48)+.5*(green-.4),.08,.87);
+      mixed=clamp(.10+.62*climate.warm+(volcanic?-.17:0)+.50*(green-.4),.08,.87);
     }else{
       const shelter=woodlandShelter(I,x,z,seed);
       const salt=smooth(15,315,inset),exposed=1-smooth(.30,.68,shelter);
@@ -1212,7 +1224,7 @@ function* addHillsideWoods(B,I,sector,count){
       // and grow over smaller trees in front of them.
       const maturity=(.27+.73*full)*(.66+.34*salt);
       height=(dry?7:heath?11:northern?17:14)*(.56+.81*r())*(.48+.70*maturity);
-      mixed=clamp((northern?.12:dry?.79:.48)+.5*(green-.4),.08,.87);
+      mixed=clamp(.08+.75*climate.warm+.5*(green-.4),.08,.87);
     }
     for(let j=0;j<stems;j++){
       const t=TAU*r(),d=Math.sqrt(r())*size;
@@ -1377,11 +1389,12 @@ function* buildMainlandBank(I,sector,count){
     const sheltered=vnJ(ux*48+3,uz*48+1,seed+93);
     const woodland=woodlandShelter(I,ux*(rim-85),uz*(rim-85),Math.round(I.s[1]*3517));
     const lee=clamp(.39*sheltered+.34*(1-exposure)+.54*woodland-.19,0,1);
-    if(lee<(I.landGroup==='west-fells'?.43:.29))continue;
-    const wind=I.s[1]+.44*Math.sin(a*2),conifer=granite || (I.landGroup==='east-cape' && sheltered>.62);
-    const treeCount=3+Math.floor((arid?7:14)*lee);
+    const climate=seaClimateAt(I.x+ux*rim,I.z+uz*rim,0),dry=climate.moisture<.45;
+    if(lee<lerp(.48,.22,climate.moisture))continue;
+    const wind=climate.windAngle+.44*Math.sin(a*2),conifer=climate.warm<.51;
+    const treeCount=3+Math.floor(lerp(5,17,climate.moisture)*lee);
     const inland=18+104*lee*lee+37*r(),spread=24+55*lee;
-    const standHeight=arid?3.2+3.1*r():5.6+6.1*r(),tone=(arid?.58:granite?.13:.32)+.22*r();
+    const standHeight=dry?3.2+3.1*r():5.6+6.1*r(),tone=(dry?.58:conifer?.13:.32)+.22*r();
     for(let k=0;k<treeCount;k++){
       const along=(r()-.5)*spread*1.76,across=(r()-.5)*spread;
       const radius=rim-inland+across,x=ux*radius-uz*along,z=uz*radius+ux*along,y=islHeightJ(I,x,z);

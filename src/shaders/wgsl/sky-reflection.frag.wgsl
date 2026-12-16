@@ -2511,7 +2511,6 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     var conditionGSquallLeavesFairSky: bool;
     var conditionHStratusLeavesFairSky: bool;
     var conditionStratusEnabled: bool;
-    var condition_squallEnabled: bool;
     var conditionBCoastalBankVisible: bool;
     y_5 = (*d_11).y;
     yc = max(y_5, 0f);
@@ -2772,15 +2771,8 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
             rainWater_1 = rainWater_1 * (1f - cover_1);
         }
     }
-    let withCloudsValue8 = *withClouds;
-    condition_squallEnabled = withCloudsValue8;
-    if withCloudsValue8 {
-        condition_squallEnabled = (unnamed.uSquall.x > 0.001f);
-    }
-    let phaseTestSquallEnabled = condition_squallEnabled;
-    let y5Value9 = y_5;
     if richSky {
-        if (phaseTestSquallEnabled && (y5Value9 > -0.025f)) {
+        if (*withClouds && unnamed.uSquall.x > 0.001f && y_5 > -0.025f) {
             rainDeckD = *d_11;
             rainDeckStopAt = 32000f;
             let rainDeckSample = rainDeck(&rainDeckD, &rainDeckStopAt);
@@ -2807,9 +2799,7 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
     fogPhase = mix(pow(sdp, 4f), pow(max(md, 0f), 4f), unnamed.uNight);
     fogLight = unnamed.uFogCol + (unnamed.uSunCol + unnamed.uMoonCol) * fogPhase * 0.29f;
     col_3 = mix(col_3, fogLight, vec3(clamp(fh, 0f, 1f)));
-    let uPineDawnValue = unnamed.uPineDawn;
-    let sdpValue = sdp;
-    if ((uPineDawnValue > 0.001f) && (sdpValue > 0.6f)) {
+    if (unnamed.uPineDawn > 0.001f && sdp > 0.6f) {
         phase_2 = 0.34f * pow(sdp, 9f) + 1.12f * pow(sdp, 49f);
         col_3 = col_3 + unnamed.uSunCol * unnamed.uPineDawn * vec3<f32>(1.43f, 0.47f, 0.085f) * phase_2 * exp(-max(0f, yc - 0.055f)
             * 5f) * mix(0.52f, 1f, clearSun);
@@ -3097,7 +3087,9 @@ fn skyCol(d_11: ptr<function, vec3<f32>>, withSun: ptr<function, bool>, withClou
         let bankHorizonSample = bankHorizon(&bankHorizonD);
         col_3 = mix(col3Value, bankHorizonSample, vec3(coast_1 * 0.91f));
     }
-    return col_3;
+    // Snow surrounds the camera, in front of even the low coastal clouds.
+    let whiteout = smoothstep(.01, .05, unnamed.uFogDen);
+    return mix(col_3, unnamed.uFogCol, whiteout);
 }
 
 // Apply the myth-shoal sky last; cloud transmission fades with its coverage.

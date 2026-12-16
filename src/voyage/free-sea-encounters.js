@@ -13,7 +13,7 @@ import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
 import { Islands } from '../world/coastlines.js';
 import { DriftLantern } from '../world/drift-lantern.js';
-import { DEPARTURE, Globe } from '../world/geography.js';
+import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
 import { makeSeaEncounterDirector } from '../world/sea-encounter-director.js';
 import { seaEncounterClue } from '../world/sea-encounter-text.js';
 import { Sky } from '../world/sky.js';
@@ -33,6 +33,17 @@ const kinds=[
   {id:'feeding-terns',weight:({W,light})=>(.24+.76*light)*(.5+.5*W.fish)*(1-.70*smooth(.42,.86,W.storm))},
   {id:'unmoored-lantern',weight:({W,light})=>DriftLantern.mode==='off'?0:.30+.8*W.fogA+.3*(1-light)}
 ];
+// Keep one sailing clock and the existing actors. The local sea only chooses
+// which kinds can begin; crossing a sea line never clears a passing actor.
+const southernSights={
+  'south-coral':['bow-dolphins','flying-fish-pass'],
+  'copper-current':['feeding-terns','unmoored-lantern'],
+  'roaring-westerlies':['drift-wreck','passing-shower'],
+  'south-polar-drift':['passing-whale','drift-wreck']
+};
+const voyageSightKinds=kinds.map(kind=>({...kind,
+  weight:sample=>sample.sights && !sample.sights.includes(kind.id) ? 0 : kind.weight(sample)
+}));
 const driftId='unmoored-lantern', whaleId='passing-whale', fishId='flying-fish-pass', birdsId='feeding-terns';
 const Local=(x,z)=>[Globe.dx(x-Waves.originX),z-Waves.originZ];
 
@@ -171,7 +182,7 @@ function startDirector(saved) {
   const seed=bootQuery.get('seed');
   randomState=saved?.randomState ?? ((seed===null ? Math.random()*0x100000000 : Number(seed)) ^ 0x53456131);
   const stream=mulberry32(randomState);
-  director=makeSeaEncounterDirector(kinds,()=>{
+  director=makeSeaEncounterDirector(voyageSightKinds,()=>{
     randomState=(randomState+0x6D2B79F5)|0;
     return stream();
   },{
@@ -226,7 +237,10 @@ export const FreeSeaEncounters={
     const sailing=underway && !document.hidden && !Activity.temple && Activity.trial!=='sailing' &&
       Activity.survival==='aboard' && !Anchorage.point && !HomeBay.held && !FogVoyage.holding &&
       !CampShore.active && !Boat.ground && Boat.u>.55;
-    const event=director.update(sailing?travelDt:0,{W,light:smooth(-.16,.12,Sky.sunDir[1]),simT:S.simT});
+    const sea=sailing && SeaRegions.at(Weather.absX(),Weather.absZ());
+    const event=director.update(sailing?travelDt:0,{
+      W,light:smooth(-.16,.12,Sky.sunDir[1]),simT:S.simT,sights:sea && southernSights[sea.id]
+    });
     if(event?.pod && !swim(event.pod,S.simT)){director.end();return null;}
     if(event?.packet && !sailPacket(event)){director.end();return null;}
     const adrift=event?.crate || event?.wreck;

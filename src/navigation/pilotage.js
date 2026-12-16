@@ -34,6 +34,11 @@ function departureReach(wind,squareRig=false) {
   return squareRig ? wind-Math.PI+broadReach : wind-Math.PI/2-.07;
 }
 
+function departureCourses(wind,heading) {
+  const reach=departureReach(wind,Boat.ship.squareRig);
+  return [reach,2*wind-reach].sort((a,b)=>Math.abs(angWrap(a-heading))-Math.abs(angWrap(b-heading)));
+}
+
 // The trial is laid in surveyed water around the boat; its marks stay put as wind shifts.
 const SailTrial = {
   get phase() { return Activity.trial; }, set phase(value) { Activity.trial=value; },
@@ -223,7 +228,8 @@ const PassagePilot = {
     const berth=harbourAt();
     const castOffFromNet=Chart.target.kind==='sounding' && FogVoyage.live?.stage==='escort' &&
       FogVoyage.live.leg===0 && FogVoyage.range(FogWater.meet)<59 && !FogVoyage.live.castOff;
-    if ((berth && (Chart.target.kind==='harbour' || Chart.target.kind==='sounding') && berth!==Chart.target) || castOffFromNet) {
+    const fixedMark=['harbour','sounding','waypoint','sea'].includes(Chart.target.kind);
+    if ((berth && fixedMark && berth!==Chart.target) || castOffFromNet) {
       if (castOffFromNet) FogVoyage.live.castOff=true;
       Boat.castOff(p.aim);
     }
@@ -282,20 +288,15 @@ const PassagePilot = {
     if(input.steer || input.sheet || input.sail || (this.waiting && input.spill) || Fishing.phase!=='off' || TempleView.active ||
        Chart.target!==this.target || Boat.ship!==this.ship) {this.stop('已接管船舵');return;}
     this.cruiseSpeed+=(Math.hypot(Boat.u,Boat.v)-this.cruiseSpeed)*-Math.expm1(-dt/30);
-    const towing=OffshoreMail.live?.stage==='tow';
+    const towing=OffshoreMail.towing;
     this.nextFix-=dt;
     if(this.nextFix<=0) {
       this.nextFix=.65;
       let p=Chart.pilotage();
       if(p.mode==='arrived') {
-        if (this.target.kind==='harbour' && OffshoreMail.live?.stage==='tow' && !OffshoreMail.fix().canLand)
-          this.stop('主船已到'+this.target.name+'，请接管船舵，把拖艇带入泊区。');
-        else {
-          // A harbour fix means we have entered the berth, not that the hull
-          // has stopped. Lower through the ordinary halyard so W can override.
-          if (this.target.kind==='harbour' && !towing) keyHalyard.target=0;
-          this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
-        }
+        // Lower through the ordinary halyard so W can override.
+        if (this.target.kind==='harbour') keyHalyard.target=0;
+        this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
         return;
       }
       if(!this.entered && p.nav?.inside) {
@@ -317,7 +318,9 @@ const PassagePilot = {
         if (!watch || leg.range<chartLeg(watch.x,watch.z,leg.x,leg.z).range-Boat.ship.length) {
           this.towWatch={x,z,since:S.simT};
         } else if (S.simT-watch.since>=180) {
-          this.stop('拖艇三分钟未能接近下一航标，已交还船舵。拖缆仍在，可换舷或改标另一港。');
+          const port=angWrap((p.heading-p.windFrom)*radiansPerDegree)>=0;
+          const side=port?'左舷':'右舷', helm=port!==Boat.backing?'左':'右';
+          this.stop('拖艇三分钟未能接近下一航标，已交还船舵。'+side+'受风没走通，试着压'+helm+'舵换舷。');
           return;
         }
       }
@@ -345,8 +348,12 @@ const PassagePilot = {
       // Only a new disadvantage is a header worth reversing that plan for.
       const losing=p.mode==='tack' && vmg(alternate)-vmg(p.tack)>=.6;
       if (!losing || this.departureTack!==p.tack) this.departureTack=null;
-      if (!canTack || !losing || this.departureTack || towing || Boat.ship.squareRig ||
-          !p.options[alternate] || p.turn.range<Math.max(450,speed*150)) {
+      // A loaded tow can creep away for many minutes on its opening leg.
+      // When a safe tack makes headway, compare the cost with actual tow speed.
+      const towHeader=towing && losing && vmg(p.tack)<0 && vmg(alternate)>0;
+      const shortLeg=towHeader ? Math.max(Boat.ship.length*2,this.cruiseSpeed*180) : Math.max(450,speed*150);
+      if (!canTack || !losing || (!towHeader && (this.departureTack || towing || Boat.ship.squareRig)) ||
+          !p.options[alternate] || p.turn.range<shortLeg) {
         this.tackWatch=null;
       } else if (this.tackWatch?.mark!==p.options.next || this.tackWatch.side!==alternate) {
         this.tackWatch={mark:p.options.next,side:alternate,since:S.simT};
@@ -452,8 +459,7 @@ const HelmAssist = {
         !PassagePilot.target && !Anchorage.point && !HomeBay.held && !OffshoreMail.live &&
         ['standard','casual'].includes(this.preset()) && harbourAt()) {
       const x=Weather.absX(), z=Weather.absZ(), wind=Math.atan2(Boat.tw[0],Boat.tw[1]);
-      const reach=departureReach(wind,Boat.ship.squareRig);
-      const courses=[reach,2*wind-reach].sort((a,b)=>Math.abs(angWrap(a-Boat.heading))-Math.abs(angWrap(b-Boat.heading)));
+      const courses=departureCourses(wind,Boat.heading);
       const heading=courses.find(h=>Globe.clearLeg(x,z,x+100*Math.sin(h),z+100*Math.cos(h)));
       if (heading!==undefined) {
         Boat.castOff(bearingDeg(-heading));
@@ -500,4 +506,4 @@ const HelmAssist = {
   },
 };
 
-export { departureReach, PassagePilot, SailTrial, ASSIST_PRESETS, HelmAssist };
+export { departureReach, departureCourses, PassagePilot, SailTrial, ASSIST_PRESETS, HelmAssist };

@@ -1,3 +1,4 @@
+import { validWorldCircuit } from '../voyage/world-circuit.js';
 import { HARBOURS } from '../world/geography.js';
 import { FLEET_SPECS, shipRecord } from '../vessels/fleet-catalog.js';
 import { fishingBaits } from '../fishing/species.js';
@@ -136,7 +137,7 @@ export const AccountSchema = {
     if (position!==null && (!record(position) || !knownShip(position.ship) ||
         ![position.x,position.z,position.heading,position.u,position.v,position.area,position.sheet,position.hour,
           position.weatherTime,position.waveTime,position.flood].every(Number.isFinite) ||
-        position.flood<0 || position.flood>1 || position.weatherTime<0 || position.waveTime<0 ||
+        !validWorldCircuit(position.circuit) || position.flood<0 || position.flood>1 || position.weatherTime<0 || position.waveTime<0 ||
         (position.swimmer && (!record(position.swimmer) ||
          ![position.swimmer.x,position.swimmer.z,position.swimmer.heading,position.swimmer.seconds].every(Number.isFinite)))))
       throw Error('航行坐标无效。');

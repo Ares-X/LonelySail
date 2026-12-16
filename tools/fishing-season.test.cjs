@@ -15,7 +15,6 @@ const surfaces = {
     import { sloopSpecification } from '../vessels/sloop-geometry.js';
     export const vessel={attach:{'fishing.hand':fishingHand(sloopSpecification,-.32,1.06,1.42)}};`,
   'world/waves.js': 'export const Waves={originX:0,originZ:0,windAng:0,height:()=>0};',
-  'vessels/boat-state.js': 'export const Boat={x:0,z:0};',
   'startup/cover-state.js': 'export const bootQuery=new URLSearchParams();',
   'core/voyage-seed.js': `import {mulberry32} from './math.js';
     export const sideRandom=mulberry32, voyageRandom=()=>{++globalThis.__seasonProbe.draws; throw Error('test attempted a voyage draw');};`,
@@ -178,6 +177,84 @@ test('European plaice feeds in the northern sea, not the Rose Swell Basin', () =
       return [water,feedingWeight(plaice,water,conditions)];
     });
     assert.deepEqual(feeding,[['rose-swell',0],['polar-drift',1]]);
+  } finally {
+    hook.deregister();
+  }
+});
+
+test('northern fishing grounds match the sea guide without changing tackle', () => {
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const { fishingSpecies, fishingBaits }=require('../src/fishing/species.js');
+    const { feedingWeight, fishingGroundAt }=require('../src/fishing/grounds-and-gear.js');
+    const { placePoint }=require('../src/world/layout.js');
+    const fish=id=>fishingSpecies.find(f=>f.id===id);
+    const water=id=>fishingGroundAt(placePoint(id));
+    const squall=water('squall-passage'), warmCurrent=water('flying-fish'), polar=water('polar-drift');
+    assert.deepEqual([squall.id,warmCurrent.id,polar.id],['squall-passage','flying-fish','polar-drift']);
+    const feed=(id,ground,weather,period='day')=>feedingWeight(fish(id),ground, {weather,period});
+    assert.ok(feed('bluefin',squall.id,'wind')>0 && feed('bluefin',squall.id,'cloud','dawn')>0);
+    assert.deepEqual(['clear','rain','storm'].map(w=>feed('bluefin',squall.id,w)),[0,0,0]);
+    assert.equal(feed('bluefin',squall.id,'wind','dusk'),0);
+    assert.equal(feed('bluefin','offshore','cloud'),.26);
+    assert.equal(feed('yellowfin',squall.id,'wind'),0);
+    assert.equal(feed('yellowfin',warmCurrent.id,'clear'),.52);
+    assert.deepEqual(squall.hunters,['bluefin']);
+    assert.match(squall.hint,/蓝鳍金枪鱼/);
+    assert.doesNotMatch(squall.hint,/黄鳍金枪鱼/);
+    assert.deepEqual(polar.forage,['capelin','mackerel']);
+    assert.equal(feed('sardine',polar.id,'cloud'),0);
+    assert.equal(feed('sardine','offshore','clear'),3);
+    assert.ok(fishingBaits.some(bait=>bait.id==='sardine' && bait.method==='float'));
+    assert.ok(fish('bluefin').food.includes('sardine') && fish('yellowfin').food.includes('sardine'));
+  } finally {
+    hook.deregister();
+  }
+});
+
+
+test('south-crown catches use hook temperature and keep the same chart and record ground', () => {
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const { Fishing }=require('../src/fishing/angling.js');
+    const { fishingGrounds, schoolProfile }=require('../src/fishing/grounds-and-gear.js');
+    const { DEPARTURE, Globe, SeaRegions }=require('../src/world/geography.js');
+    const { seaClimateAt }=require('../src/world/climate.js');
+    const { Weather }=require('../src/world/weather.js');
+    const { Islands }=require('../src/world/coastlines.js');
+    const { Waves }=require('../src/world/waves.js');
+    const { S }=require('../src/voyage/state.js');
+    const ice='south-polar-drift', open='south-polar-open-water', day=1440;
+    S.wt=28*day;Weather.hour=12;
+    const cold={x:-274862,z:19546}, warm={x:cold.x,z:cold.z+10};
+    Object.assign(Waves,{originX:cold.x,originZ:cold.z+5});
+    Weather.cur=Weather.forecastAt(Waves.originX,Waves.originZ,S.wt,Weather.hour);
+    const boatWeather=Weather.cur;
+    for (const point of [cold,warm]) {
+      assert.equal(SeaRegions.at(point.x,point.z).id,ice);
+      const depth=Islands.chartDepth(point.x,point.z);
+      assert.ok(depth<-4 && depth>-999);
+    }
+    assert.ok(seaClimateAt(cold.x,cold.z,S.wt).waterC<3.8);
+    assert.ok(seaClimateAt(warm.x,warm.z,S.wt).waterC>3.8);
+    const fish=Object.assign(Object.create(Fishing),{age:0,method:'float',baitId:'shrimp'});
+    const one=fish.feedingWindow(null,cold), two=fish.feedingWindow(null,warm);
+    assert.equal(Weather.cur,boatWeather);
+    assert.deepEqual([one.ground,two.ground],[ice,open]);
+    assert.ok(one.pool.some(f=>f.id==='bald-notothen'));
+    assert.deepEqual(two.pool,[]);
+    assert.equal(schoolProfile(open,33,true).species,null);
+    assert.equal(schoolProfile(open,33,true).predator,null);
+    const reopened=fish.feedingWindow(null,{x:cold.x+Globe.width,z:cold.z});
+    assert.notEqual(reopened,two);
+    assert.deepEqual(reopened.pool,one.pool);
+    S.wt=36*day;
+    assert.equal(fish.feedingWindow(null,cold).ground,open);
+    S.wt=12*day;
+    assert.equal(fish.feedingWindow(null,cold).ground,ice);
+    assert.equal(fishingGrounds[open].berth,ice);
+    assert.ok(!Object.keys(fishingGrounds).includes(open));
+    assert.equal(SeaRegions.at(DEPARTURE.x,DEPARTURE.z).id,'cloud-mirror');
   } finally {
     hook.deregister();
   }

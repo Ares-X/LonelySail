@@ -1,10 +1,12 @@
+import { seaClimateAt } from '../world/climate.js';
+import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
 import { FogWater } from '../harbour/fog-water.js';
 import { TempleView } from '../voyage/temple-view.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
-import { DEPARTURE, Globe, HARBOURS, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
+import { DEPARTURE, Globe, HARBOURS, harbourNear, chartLeg, SeaRegions, homeBayBerth, templeSite } from '../world/geography.js';
 import { byId, setReadout, setReadoutAttribute } from '../ui/dom.js';
 import { voyages } from '../voyage/catalog.js';
 import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearingDeg, compassPoint } from '../core/math.js';
@@ -15,7 +17,9 @@ import { fogChartless, northernFog } from '../world/layout.js';
 import { communityV1 } from '../community/world-v1.js';
 import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
+import { polarMouths } from '../world/polar-passages.js';
 import { ChartSurvey } from './chart-survey.js';
+import { chartSymbol, composeSeaStamp, drawSeaStamps, shadeFogMargins } from './chart-paper.js';
 import { PassagePilot, SailTrial } from './pilotage.js';
 
 import { skyReading } from '../world/sky.js';
@@ -81,7 +85,10 @@ Globe.passage = function(x, z, goalX, goalZ) {
   const goal = {x:this.xNear(goalX,x),z:goalZ};
   const start = {x,z}, distance = Math.hypot(goal.x-x,goal.z-z);
   const coastal=distance<=3000;
-  if ((coastal ? turnClear : Globe.clearLeg)(x,z,goal.x,goal.z)) return [goal];
+  // Even an ocean crossing starts with a harbour manoeuvre. Reserve the
+  // same turning room as a coastal route until the first offshore mark.
+  const departing=!coastal && harbourNear(x,z);
+  if ((coastal || departing ? turnClear : Globe.clearLeg)(x,z,goal.x,goal.z)) return [goal];
   const steps = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
   // Recheck each proposed straightening against the seabed. Keep intermediate
   // longitudes continuous even when the usable passage takes the longer way round.
@@ -165,6 +172,15 @@ Globe.passage = function(x, z, goalX, goalZ) {
     if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
     const narrow=search(60,distance+1600);
     if (narrow) return narrow;
+  }
+  if (departing) {
+    const outbound=(ax,az,bx,bz)=>{
+      const first=(ax===x && az===z) || (bx===x && bz===z);
+      return (first ? turnClear : Globe.clearLeg)(ax,az,bx,bz);
+    };
+    const wide=search(600,Infinity,outbound);
+    if (wide) return wide;
+    if (this.clearLeg(x,z,goal.x,goal.z)) return [goal];
   }
   return search(600,Infinity) || search(150,Infinity);
 };
@@ -260,10 +276,11 @@ const chartLandTiles = new Map();
 let chartLandPixels = 0;
 // A generator, so a coast survey can be painted in slices between frames.
 function* paintChartLand(I, size, divisions, column, row) {
-  const warm = I.warm ?? .65;
-  const foothills = I.iceCap ? [191,200,186] : I.grove ? [113,140,93] :
-    I.landGroup==='red-coast' || I.landGroup==='west-fells' ? [181,134,81] :
-    warm>.7 ? [149,156,94] : [137,148,107];
+  // The same coast keeps its pigment as the chart swaps between preview and detail tiles.
+  const {warm,moisture}=seaClimateAt(I.x,I.z,0);
+  const foothills=I.iceCap?[191,200,186]:[
+    lerp(181,116,moisture), lerp(128,151,moisture)+7*warm,lerp(83,111,moisture)-14*warm
+  ];
   const summits = I.iceCap ? [247,247,226] :
     I.landGroup==='basalt-chain' ? [174,156,130] : [224,196,148];
   const tile=document.createElement('canvas');
@@ -475,14 +492,14 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
   ...v.waterMark, kind:'sounding', id:v.id, voyageId:v.id, R:8
 }));
 const woodlandAnchorage=markedWaters.find(m=>m.voyageId==='pine-camp');
-function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId; }
+function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId || place.pole!==undefined; }
 const Chart = {
   woodlandAnchorage,
   places: [],
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
-    this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine].filter(place=>!fogChartless(place.z));
+    this.places=[...SeaRegions.places, ...markedWaters, ...polarMouths, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine].filter(place=>!fogChartless(place.z));
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();
@@ -503,11 +520,15 @@ const Chart = {
     this.homeCoast={x:(west+east)/2,z:(north+south)/2,width:west-east,height:north-south};
     for (const I of this.places) {
       const button = document.createElement('button');
-      const symbol = I.symbol || I.voyageId || (I.kind === 'sea' ? I.id : I.kind);
+      const symbol = chartSymbol(I);
       button.className = 'place'; button.setAttribute('aria-pressed', 'false');
       button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-' + symbol + '"/></svg><span><span class="place-name"></span><span class="place-range"></span></span>';
       button.querySelector('.place-name').textContent = I.name;
-      this.symbols.set(symbol, new Path2D(byId('i-' + symbol).querySelector('path').getAttribute('d')));
+      if (!this.symbols.has(symbol)) {
+        const drawing=byId('i-'+symbol);
+        this.symbols.set(symbol,I.kind==='sea' ? composeSeaStamp(drawing) :
+          new Path2D(drawing.querySelector('path').getAttribute('d')));
+      }
       button.hidden = !inWaterDirectory(I);
       button.onclick = () => {
         if (!ChartSurvey.knows(I)) return;
@@ -826,6 +847,13 @@ const Chart = {
     const fixedPoint=I.kind==='harbour' || I.kind==='sounding' || I.kind==='waypoint';
     const closeEnough=I===templeSite ? TempleView.near : fixedPoint ? nav.range<=I.radius :
       I.kind!=='sea' && nav.range<islandSightRange(I);
+    // The tow is still entering after our bow reaches the berth. Keep the
+    // inward leg until the same two-hull test used for handover succeeds.
+    if (I.kind==='harbour' && closeEnough && OffshoreMail.towing && !OffshoreMail.fix().canLand) {
+      p.mode='direct'; p.points=[nav]; p.helmReach=noGoAngle(Boat.ship);
+      p.aim=nav.range<helmRoom(0) ? heading : nav.bearing;
+      return p;
+    }
     if (p.anchored || nav.core || closeEnough) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
@@ -1008,8 +1036,11 @@ const Chart = {
         const speed=PassagePilot.cruiseSpeed;
         // A moment at 1× clearing the pier does not set the speed of the entire crossing.
         const rate=PassagePilot.rate;
-        const distance=Math.max(0,p.nav.range-(I.radius || 0));
-        const final=Math.min(distance,Math.max(0,4*helmRoom(speed)-(I.radius || 0)));
+        // At low speed the last boat can still be half a minute outside.
+        const tow=I.kind==='harbour' && OffshoreMail.towing && OffshoreMail.live.hull;
+        const trail=tow ? Math.max(0,courseTo(I,tow.x,tow.z).range-p.directRange) : 0;
+        const distance=Math.max(0,p.nav.range+trail-(I.radius || 0));
+        const final=Math.min(distance,Math.max(0,4*helmRoom(speed)+trail-(I.radius || 0)));
         const seconds=(final+(distance-final)/rate)/speed;
         const eta=speed<.25 ? '等船提速' : seconds<60 ? '约 '+Math.max(5,Math.round(seconds/5)*5)+' 秒' :
           '约 '+Math.round(seconds/60)+' 分钟';
@@ -1216,7 +1247,7 @@ const Chart = {
       }
       if(known && this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
         if ((!sea && (!art || !rise)) || sea && I===this.target) {
-          const symbol=this.symbols.get(I.symbol || I.voyageId || (sea?I.id:I.kind));
+          const symbol=this.symbols.get(chartSymbol(I));
           c.save();c.translate(-8,-8);c.scale(.67,.67);c.lineJoin='round';c.lineCap='round';
           c.strokeStyle='#f3e7c5';c.lineWidth=4.5;c.stroke(symbol);
           c.strokeStyle='#524e37';c.lineWidth=2;c.stroke(symbol);c.restore();
@@ -1240,7 +1271,10 @@ const Chart = {
       }
       c.restore();
     }
-    if (exploring) ChartSurvey.veil(c,gx,Y(Globe.zMax),period,Globe.zSpan*scale);
+    const paperBounds={left:l,top:t,right:r,bottom:b};
+    const survey=exploring ? ChartSurvey.paperGrid(gx-period/2,Y(Globe.zMax),period,Globe.zSpan*scale,cv.width/w,cv.height/h) : null;
+    if (survey) ChartSurvey.veil(c,survey,paperBounds);
+    shadeFogMargins(c,paperBounds,Y(northernFog.north),Y(northernFog.south),northernFog.fade*scale,cv.height/h);
     // Show the active commissions' landmarks alongside the player's selected mark.
     const contractMarks=HarbourContracts.chartMarks();
     const mark=this.target;
@@ -1309,7 +1343,7 @@ const Chart = {
       {left:sx-2,right:sx+grid+10,top:sy-22,bottom:sy+5},
     );
     this.drawLabels(c,X,Y,compact,{
-      left:l,top:t,right:r,bottom:b,
+      ...paperBounds,survey,fog:fogVisible?{left:l,right:r,top:fogTop,bottom:fogBottom}:null,
       occluded:[
         ...this.labels,
         {left:controlsX-4,right:w,top:controlsY-3,bottom:controlsY+controls.offsetHeight+3},
@@ -1453,7 +1487,8 @@ const Chart = {
       }
     }
   },
-  drawLabels(c,X,Y,compact,{left,top,right,bottom,occluded}) {
+  drawLabels(c,X,Y,compact,{left,top,right,bottom,occluded,survey,fog}) {
+    const firstLabel=this.labels.length;
     const overlap=(a,b)=>a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
     const place=(text,x,y,size,ink,I,availableWidth)=>{
       c.font=size+'px '+this.quill;
@@ -1516,6 +1551,11 @@ const Chart = {
         [1,-1,2,3].map(line=>[x,anchor+line*(size+6)]);
       for(const [tx,ty] of positions) if(place(name,tx,ty,size,'#574330',null,width)) break;
     }
+    if (overview) {
+      const labels=this.labels.slice(firstLabel).filter(({I})=>I?.kind==='sea' && I!==this.target &&
+        (!survey || ChartSurvey.places[I.id]));
+      drawSeaStamps(c,{labels,paths:this.symbols,occluded,bounds:{left,top,right,bottom},fog,survey,compact});
+    }
     c.restore();
   },
   landmarkArt: {
@@ -1523,8 +1563,14 @@ const Chart = {
     needles:{col:0,row:1,span:2.10,maxWidth:196}, pines:{col:1,row:1,span:2.14,maxWidth:202},
   },
   drawSea(c,X,Y,grid,period,l,r,t,b,compact) {
+    const {cx,cz,scale,w,h}=this.view,midX=w/2,midY=h/2;
+    const waterPigment=(x,y,alpha)=>{
+      const {warm}=seaClimateAt(cx-(x-midX)/scale,cz-(y-midY)/scale,0);
+      const rgb=[Math.round(lerp(93,108,warm)),Math.round(lerp(133,173,warm)),Math.round(lerp(155,145,warm))];
+      return 'rgba('+rgb.join(',')+','+alpha+')';
+    };
     const wash=c.createLinearGradient(0,t,0,b);
-    for (const [stop,ink] of [[0,'#6a999a58'],[.3,'#83aeab6c'],[.65,'#6c9a9584'],[1,'#66938d64']]) wash.addColorStop(stop,ink);
+    for (const [stop,alpha] of [[0,.35],[.3,.42],[.65,.52],[1,.39]]) wash.addColorStop(stop,waterPigment(midX,lerp(t,b,stop),alpha));
     c.fillStyle=wash;c.fillRect(l,t,r-l,b-t);
     // Watercolour blooms are fixed to the chart, so they pan with the sea.
     const bloomStep=Math.max(grid*3,180), phaseBX=X(DEPARTURE.x), phaseBY=Y(DEPARTURE.z);
@@ -1533,7 +1579,7 @@ const Chart = {
         const k=Math.round((x-phaseBX)/bloomStep)*7+Math.round((y-phaseBY)/bloomStep)*13;
         const jx=((k*37)%23-11)/23*bloomStep, jy=((k*53)%19-9)/19*bloomStep, size=bloomStep*(.55+((k*29)%10)/20);
         const bloom=c.createRadialGradient(x+jx,y+jy,0,x+jx,y+jy,size);
-        bloom.addColorStop(0,k%3?'#3f7a7c14':'#2d5f6a1c');bloom.addColorStop(1,'#3f7a7c00');
+        bloom.addColorStop(0,waterPigment(x+jx,y+jy,.25));bloom.addColorStop(1,'#3f7a7c00');
         c.fillStyle=bloom;c.fillRect(x+jx-size,y+jy-size,2*size,2*size);
       }
     // Portolan rhumb lines from compass hubs replace a square grid.
