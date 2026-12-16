@@ -1006,7 +1006,8 @@ const Chart = {
         // Use the route through the turns, not instant VMG (negative on some
         // reaches). The pilot drops back to real time for the final approach.
         const speed=PassagePilot.cruiseSpeed;
-        const rate=Math.max(1,PassagePilot.measuredRate ?? PassagePilot.effectiveRate);
+        // A moment at 1× clearing the pier does not set the speed of the entire crossing.
+        const rate=PassagePilot.rate;
         const distance=Math.max(0,p.nav.range-(I.radius || 0));
         const final=Math.min(distance,Math.max(0,4*helmRoom(speed)-(I.radius || 0)));
         const seconds=(final+(distance-final)/rate)/speed;
