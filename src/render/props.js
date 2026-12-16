@@ -23,6 +23,7 @@ import {
 const POSITION = {name:'position', loc:0, size:3}, NORMAL = {name:'normal', loc:1, size:3}, UV = {name:'uv', loc:2, size:2}, COLOUR = {name:'color', loc:3, size:3};
 const KINDS = {
   shore:{program:'shore',state:State.opaque,attributes:[POSITION,NORMAL,{name:'surface',loc:2,size:4},COLOUR,{name:'woodUV',loc:4,size:2}]},
+  pineEdge:{program:'pineEdge',state:State.opaque,attributes:[POSITION,NORMAL,{name:'socket',loc:2,size:4},{...COLOUR,size:4}]},
   // Vertex colours on a one-sided mesh (the hearth's fallback stones).
   colour:{program:'propColour', state:State.opaqueCulled, attributes:[POSITION, NORMAL, {loc:2, size:2, constant:[0, 0]}, COLOUR]},
   // Vertex colours on a two-sided mesh whose uv are the camp's metres (the furniture).
@@ -52,7 +53,7 @@ const maps = {map:'mapTransform', aoMap:'aoMapTransform', normalMap:'normalMapTr
 // The pipelines of the camp's three variants in the given targets, for startup. The cargo's and the turtle's compile when their
 // models load (prepareProps).
 function propPipelines(...targets) {
-  const variants=targets.flatMap(to => ['colour', 'colourUv', 'mapped', 'shore'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
+  const variants=targets.flatMap(to => ['colour', 'colourUv', 'pineEdge', 'mapped', 'shore'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
   return [...variants,[PR.cargoDepth,shadowTarget,vertexLayout(KINDS.shore.attributes),State.caster]];
 }
 
@@ -60,6 +61,7 @@ function propPipelines(...targets) {
 const mapLetters = [['map', 'm'], ['aoMap', 'a'], ['normalMap', 'n'], ['roughnessMap', 'r'], ['metalnessMap', 'x']];
 function propKind({material, geometry, isSkinnedMesh}) {
   if (Array.isArray(material)) throw Error('A prop mesh with several materials is outside the variants');
+  if (geometry.hasAttribute('socket')) return 'pineEdge';
   if (geometry.hasAttribute('surface')) return 'shore';
   if (material.isMeshBasicMaterial && material.transparent) return 'contact';
   if (!material.isMeshStandardMaterial || material.transparent) throw Error('Prop material is outside the three variants: ' + material.type);

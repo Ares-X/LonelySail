@@ -1,6 +1,7 @@
 // Close-range contents of the windward-pines clearing. The voyage provides
 // terrain, trees, climate and a site-local fire sample for both colour passes.
 import {Group,PointLight,Vector3} from 'three';
+import {pineEdge} from './pine-edge.js';
 import {prepareProps} from '../props.js';
 import {disposeCampProps,loadCampProps} from './camp-assets.js';
 import {makeCampFurniture,makeHearthFallback} from './camp-furniture.js';
@@ -29,6 +30,7 @@ function buildCamp(frame) {
       node.material.userData.scene=look;
     });
   }
+  camp.furniture.add(pineEdge(site,roof));
   prepare(camp.furniture);prepare(fallback);props.add(camp.furniture,fallback);
   camp.sheltered.material.userData.scene=covered;
   loadCampProps(controller.signal).then(asset=>{
