@@ -2132,7 +2132,6 @@ fn shadeLand() {
     var campRoof: f32;
     var campShadow: f32;
     var campPuddle: f32;
-    var campContact: f32;
     var delta_4: vec2<f32>;
     var uv_10: vec2<f32>;
     var a_7: vec2<f32>;
@@ -2159,8 +2158,6 @@ fn shadeLand() {
     var slope_8: vec2<f32>;
     var cover_2: f32;
     var campSoot: f32;
-    var bench: vec2<f32>;
-    var seatShade: f32;
     var tiled: vec2<f32>;
     var id_3: vec2<f32>;
     var centre_2: vec2<f32>;
@@ -2784,7 +2781,6 @@ fn shadeLand() {
     campRoof = 0f;
     campShadow = 0f;
     campPuddle = 0f;
-    campContact = 0f;
     let uPineCoastValue = (unnamed.uPineCoast > 0.5f);
     condition_pineCampPresent = uPineCoastValue;
     if uPineCoastValue {
@@ -2858,9 +2854,6 @@ fn shadeLand() {
                 alb_2 = alb_2 * (1f - campArea * (0.24f * wet_2 + 0.2f * campRoof));
                 campSoot = (1f - smoothstep(0.52f, 1.03f + 0.08f * n2_, length(uv_10))) * campArea;
                 alb_2 = mix(alb_2, vec3<f32>(0.035f, 0.025f, 0.019f) * (0.64f + 0.6f * grit_3), vec3(0.82f * campSoot));
-                bench = abs(uv_10 - vec2<f32>(-1.3f, 2.25f));
-                seatShade = (1f - smoothstep(0.8f, 1.2f, bench.x)) * (1f - smoothstep(0.05f, 0.51f, bench.y));
-                campContact = max(0.58f * seatShade, 0.77f * (1f - smoothstep(0.53f, 0.8f, length(uv_10))));
                 campPuddle = wet_2 * wet_2 * campArea * (1f - campRoof) * smoothstep(0.52f, 0.72f, n2_) * smoothstep(0.8f, 0.985f, N_2.y);
                 if (campPuddle > 0.005f) {
                     tiled = uv_10 * 2.7f;
@@ -2943,15 +2936,14 @@ fn shadeLand() {
     }
     col_4 = alb_2 * lit_6;
     if (campArea > 0f) {
-        col_4 = col_4 * ((1f - 0.3f * campRoof) * (1f - campContact));
+        col_4 = col_4 * (1f - 0.3f * campRoof);
         toFire = unnamed.uCampFire.xyz - vW_1;
         d2_ = dot(toFire, toFire);
         fireLight = unnamed.uCampGlow.xyz * (unnamed.uCampFire.w + 0.14f * unnamed.uCampGlow.w) * campArea / vec3(1f + d2_);
-        // The stone rim breaks up grazing light. Respect contact shade
-        // under the stones and seat even when the fire outshines the sky.
+        // The stone rim breaks up grazing light. Contact occlusion follows the resolved scene.
         let bearing = normalize(uv_10 + vec2f(0.0001));
         let breaks = 0.5 + 0.5 * sin(dot(bearing, vec2f(9.0, 6.0)) + 3.0 * n2_);
-        let bounce = mix(0.38, 0.69, breaks) * (1.0 - campContact);
+        let bounce = mix(0.38, 0.69, breaks);
         col_4 = col_4 + alb_2 * fireLight * bounce * (0.11f + 0.64f * max(dot(N_2, toFire * inverseSqrt(max(0.01f, d2_))), 0f));
         if (campPuddle > 0.005f) {
             R = reflect(-V, N_2);

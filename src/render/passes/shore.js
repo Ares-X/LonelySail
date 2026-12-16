@@ -5,6 +5,18 @@ import {State, canvasTarget, beginPass, bindTexture, draw, stripQuad, drawFS, en
 import {RT, deckTarget} from '../targets.js';
 import {PR} from '../programs.js';
 
+// No scene colour copy. Darken the same opaque surface the depth belongs
+// to, before air, fire and rain composite over it.
+export function drawShoreContact(){
+  const p=PR.shoreContact;
+  setU(p,'uProjZ',[Cam.proj[10],Cam.proj[14]]);
+  setU(p,'uScale',[.5*Cam.proj[0],.5*Cam.proj[5]]);
+  bindTexture(p,'uDepth',RT.sceneDepth);
+  beginPass(RT.mistComposite,{label:'shore contact'});
+  drawFS(p,State.blended);
+  endPass();
+}
+
 // A second plane at plank height. The sea reflection projects from y=0
 // and would put every lamp too far down the boardwalk.
 export function reflectQuay(renderer,shore) {

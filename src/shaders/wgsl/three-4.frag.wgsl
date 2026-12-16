@@ -513,6 +513,7 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
     return _e34;
 }
 
+//!include hearth-bounce.wgsl
 fn main_1() {
     var diffuseColor_1: vec4<f32>;
     var reflectedLight_3: ReflectedLight;
@@ -896,6 +897,7 @@ fn main_1() {
     let _e566 = totalSpecular;
     let _e568 = totalEmissiveRadiance;
     outgoingLight = ((_e565 + _e566) + _e568);
+    outgoingLight *= mix(.61f,1f,smoothstep(.5f,1f,vColor_1.a));
     // Light transmitted through the underside of a needle fascicle.
     if (abs(vColor_1.a-2f)<.25f) {
         let sky=unnamed.hemisphereLights[0].skyColor;
@@ -903,6 +905,7 @@ fn main_1() {
         let back=clamp(-dot(key.direction,normal_2),0f,1f);
         outgoingLight += diffuseColor_1.rgb*(sky*.17f+key.color*(.016f+.034f*back));
     }
+    outgoingLight += hearthBounce(geometryPosition_4,normal_2,diffuseColor_1.rgb);
     diffuseColor_1.w = 1f;
     let _e571 = outgoingLight;
     let _e573 = diffuseColor_1.w;

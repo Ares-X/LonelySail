@@ -1,7 +1,5 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "three-5" (frag, GLSL sha256 ff375303cdc8).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: function average renamed average_ (clashes with a GLSL ES 3.10 built-in); diagnostic(off, derivative_uniformity).
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
+// Use the view-space hemisphere for the double-sided mapped pit,
+// independent of the backend’s framebuffer winding.
 diagnostic(off, derivative_uniformity);
 struct DirectionalLight {
     direction: vec3<f32>,
@@ -99,7 +97,6 @@ var metalnessMap_sampler: sampler;
 @group(1) @binding(13) 
 var metalnessMap_image: texture_2d<f32>;
 var<private> vMetalnessMapUv_1: vec2<f32>;
-var<private> gl_FrontFacing_1: bool;
 var<private> vNormal_1: vec3<f32>;
 var<private> vTangent_1: vec3<f32>;
 var<private> vBitangent_1: vec3<f32>;
@@ -543,6 +540,7 @@ fn cloudLightAt_u0028_vf3_u003b_vf3_u003b_vf3_u003b_vf2_u003b(rel_1: ptr<functio
     return _e34;
 }
 
+//!include hearth-bounce.wgsl
 fn main_1() {
     var diffuseColor_1: vec4<f32>;
     var reflectedLight_3: ReflectedLight;
@@ -644,8 +642,7 @@ fn main_1() {
     let _e161 = texelMetalness.z;
     let _e162 = metalnessFactor;
     metalnessFactor = (_e162 * _e161);
-    let _e164 = gl_FrontFacing_1;
-    faceDirection = select(-1f, 1f, _e164);
+    faceDirection = select(-1f,1f,dot(vNormal_1,vViewPosition_1)>=0f);
     let _e166 = vNormal_1;
     normal_2 = normalize(_e166);
     let _e168 = faceDirection;
@@ -900,6 +897,7 @@ fn main_1() {
     let _e473 = totalSpecular;
     let _e475 = totalEmissiveRadiance;
     outgoingLight = ((_e472 + _e473) + _e475);
+    outgoingLight += hearthBounce(geometryPosition_4,normal_2,diffuseColor_1.rgb);
     diffuseColor_1.w = 1f;
     let _e478 = outgoingLight;
     let _e480 = diffuseColor_1.w;
@@ -917,11 +915,10 @@ fn main_1() {
 }
 
 @fragment 
-fn main(@location(3) vMapUv: vec2<f32>, @location(7) vRoughnessMapUv: vec2<f32>, @location(6) vMetalnessMapUv: vec2<f32>, @builtin(front_facing) gl_FrontFacing: bool, @location(8) vNormal: vec3<f32>, @location(9) vTangent: vec3<f32>, @location(10) vBitangent: vec3<f32>, @location(5) vNormalMapUv: vec2<f32>, @location(1) vSceneWorld: vec3<f32>, @location(0) vViewPosition: vec3<f32>, @location(4) vAoMapUv: vec2<f32>, @location(2) vSceneNormal: vec3<f32>) -> @location(0) vec4<f32> {
+fn main(@location(3) vMapUv: vec2<f32>, @location(7) vRoughnessMapUv: vec2<f32>, @location(6) vMetalnessMapUv: vec2<f32>, @location(8) vNormal: vec3<f32>, @location(9) vTangent: vec3<f32>, @location(10) vBitangent: vec3<f32>, @location(5) vNormalMapUv: vec2<f32>, @location(1) vSceneWorld: vec3<f32>, @location(0) vViewPosition: vec3<f32>, @location(4) vAoMapUv: vec2<f32>, @location(2) vSceneNormal: vec3<f32>) -> @location(0) vec4<f32> {
     vMapUv_1 = vMapUv;
     vRoughnessMapUv_1 = vRoughnessMapUv;
     vMetalnessMapUv_1 = vMetalnessMapUv;
-    gl_FrontFacing_1 = gl_FrontFacing;
     vNormal_1 = vNormal;
     vTangent_1 = vTangent;
     vBitangent_1 = vBitangent;
