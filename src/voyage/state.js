@@ -6,7 +6,7 @@ export const S = {
   clockSlowed: false,
   windTravel: [0, 0],
   cloudOff: [0, 0],
-  gust: {k: 1, dir: 0, shiftX: 0, shiftZ: 0},
+  gust: {k: 1, shelter: 1, dir: 0, shiftX: 0, shiftZ: 0},
   lanternOn: 0,
   slam: 0,
   pendingHullSound: null,

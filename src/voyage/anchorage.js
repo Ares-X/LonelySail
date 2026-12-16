@@ -105,19 +105,30 @@ const Anchorage = {
     }
     return {...point,...bed,radius};
   },
+  // The island screens the approaching hull before the anchor bites. Reuse
+  // the moving sample over a few metres. A drop still surveys the exact bow.
+  seaTransmission(x,z) {
+    if (this.point) return this.transmission(this.point);
+    const sample=this.approach;
+    if (!sample || Math.hypot(x-sample.x,z-sample.z)>4) this.approach={x,z};
+    return this.transmission(this.approach);
+  },
   // Sample the angular height of the upwind skyline across a sector. A distant
   // rock in one ray cannot screen the wind sea like a ridge across the bay.
   transmission(point) {
     const angle=Waves.windAng, cached=this.skyline;
     if (cached?.point===point && Math.abs(cached.angle-angle)<.01) return cached.transmission;
     let shade=0, ridge=0;
-    for (let i=-2;i<=2;i++) {
+    for (const i of [0,-1,1,-2,2]) {
       const a=angle+i*.24, dx=Math.sin(a), dz=Math.cos(a);
       let slope=0;
       for (let d=20;d<=245 && slope<.12;d+=15) {
         slope=Math.max(slope,(Islands.chartDepth(point.x-d*dx,point.z-d*dz)-1)/d);
       }
-      if (i===0) ridge=smooth(0,.03,slope);
+      if (i===0) {
+        if (!slope) break;
+        ridge=smooth(0,.03,slope);
+      }
       shade+=(3-Math.abs(i))*smooth(0,.12,slope);
     }
     // A headland to one side cannot shelter a windward berth. Even a
