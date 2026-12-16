@@ -1,4 +1,5 @@
 import { harbourAt } from './port.js';
+import { harbourTrip, tripsPerSeason } from './voyage-trips.js';
 import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
 import { Boat } from '../vessels/boat-state.js';
@@ -53,19 +54,21 @@ const Freight = {
     return {level:1,tags:['涌浪 平缓','货约 易碎']};
   },
   seasonIndex(account=Ledger.state) {
-    return Math.floor((account?.finance?.turn || 0)/4);
+    return account ? Math.floor(harbourTrip(account).count/tripsPerSeason) : 0;
   },
   tradeQuota(kind, account=Ledger.state) {
     const cap=(this.lots[kind] || this.routes[kind])?.seasonCap || 0;
     const season=this.seasonIndex(account), rec=account?.freight?.tradeSeason;
-    const used=rec && rec.index===season ? (rec[kind] || 0) : 0;
+    const used=rec?.byTrip && rec.index===season ? (rec[kind] || 0) : 0;
     return {cap,used,left:Math.max(0,cap-used),season};
   },
   takeQuota(kind,draft) {
     const {left,used,season}=this.tradeQuota(kind,draft);
     if (!left) throw Error(kind==='offshore'?'本航季外运委托已接满（换季后可再接）。':
       '本航季'+this.lots[kind].name+'玻璃配额已售罄（换季后补货）。');
-    if (draft.freight.tradeSeason.index!==season) draft.freight.tradeSeason={index:season,small:0,large:0,offshore:0};
+    const current=draft.freight.tradeSeason;
+    if (!current.byTrip || current.index!==season)
+      draft.freight.tradeSeason={byTrip:true,index:season,small:0,large:0,offshore:0};
     draft.freight.tradeSeason[kind]=used+1;
   },
   job(kind, origin, account=Ledger.state) {

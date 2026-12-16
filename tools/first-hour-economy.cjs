@@ -403,7 +403,8 @@ async function checkFirstSoup(e){
      assert.equal(Ledger.state.coins,before+quote.quote);
      await assert.rejects(FishMarket.finish(ticket,true,fish),/已结束/);
      assert.equal(Ledger.state.coins,before+quote.quote);
-     assert.equal(Ledger.state.finance.turn,1);
+     assert.equal(Ledger.state.finance.turn,0);
+     assert.equal(Ledger.state.fishMarket.mealTrips[port.id],0);
    }else{
      assert.equal(bid,7);
      await FishMarket.sell(quote.id,lot,bid,port.id);
