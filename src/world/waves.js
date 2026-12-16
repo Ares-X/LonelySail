@@ -99,6 +99,7 @@ const Waves = {
   },
   get breakingWind() { return Math.sqrt(Math.max(this.windSeaHeight - .015, 0) / .021); },
   get foamAmount() { return smooth(1.5, 7, this.breakingWind); },
+  get whitecapAmount() { return smooth(4, 13, this.breakingWind); },
   // Wind waves grow in the direction of the changing wind. Keep existing
   // crests travelling on their original bearings as the new waves build.
   setSea(wind, swell, chop, ripple, dt, transmission=1) {

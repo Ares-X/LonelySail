@@ -89,7 +89,7 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   gustWater[0]=Waves.originX%512-S.gust.shiftX; gustWater[1]=Waves.originZ%512-S.gust.shiftZ;
   gustWater[2]=W.storm; gustWater[3]=smooth(.8,4.2,W.wind)*(1-.43*smooth(11,24,W.wind));
   placeSea(P); setU(P,'uSeaImage',+image);
-  setU(P, 'uDetail', 1); setU(P, 'uFoamTh', lerp(-.6, .55, smooth(2, 16, breakingWind))); setU(P, 'uFoamAmt', Waves.foamAmount);
+  setU(P, 'uDetail', 1); setU(P, 'uFoamAmt', Waves.whitecapAmount);
   setU(P, 'uStreak', smooth(11, 20, W.wind)); setU(P, 'uBio', W.bio * smooth(-0.02, -0.12, Sky.sunDir[1])); setU(P, 'uRain', W.rain);
   setU(P, 'uWaveH', Math.max(Waves.Hs * 0.5, 0.05)); setU(P, 'uRough', seaRoughness(W)); setU(P, 'uMirrorBlur', [mirrorBlurLevels(W), MirrorView.level]);
   setU(P, 'uMirror', smooth(0.5, 0.12, Waves.Hs) * 0.85); setU(P, 'uWorldT', S.simT); setU(P, 'uWindTravel', [S.windTravel[0]%4096,S.windTravel[1]%4096]);

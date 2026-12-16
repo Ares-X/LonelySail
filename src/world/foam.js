@@ -1,4 +1,5 @@
 import { smooth } from '../core/math.js';
+import { NW } from '../shaders/sky.js';
 import { bowHead } from '../shaders/ocean.js';
 import { Boat } from '../vessels/boat-state.js';
 import { hullData } from '../vessels/hull-data.js';
@@ -72,6 +73,18 @@ function hull(frame,stern) {
     }
   }
 }
+// Snapshot the same bands that displace the mesh. Fold the tile centre
+// into the phase before narrowing to floats, including during an origin shift.
+function waveFront(frame,lag) {
+  if (!frame.breaking) return;
+  const x=frame.x-Waves.originX, z=frame.z-Waves.originZ;
+  for (let i=0;i<NW;i++) {
+    const [dx,dz]=Waves.dir[i], k=Waves.k[i], a=Waves.A[i];
+    const phase=Waves.ph[i]+k*(dx*x+dz*z)+Waves.om[i]*lag;
+    frame.bands.set([k*dx,k*dz,phase,a],4*i);
+    frame.steepness[i]=Waves.Q[i]*k;
+  }
+}
 function crests(frame,t) {
   BreakerEvents.collect(Weather.cur,t);
   for(let i=0;i<BreakerEvents.count;i++){
@@ -79,9 +92,18 @@ function crests(frame,t) {
     BreakerEvents.section(event,.5,t,a);
     if(Math.max(Math.abs(a[0]-frame.x),Math.abs(a[1]-frame.z))>span/2+event.halfSpan)continue;
     for(let part=0;part<3;part++){
+      const along=(part+.5)/3, age=BreakerEvents.sectionAge(event,along,t);
+      // Feed the field during the fold, then leave it in the water instead
+      // of dragging the landed whitewater along at phase speed.
+      const fold=smooth(.42,.84,age)*(1-smooth(.94,1.13,age));
+      if (!fold) continue;
+      BreakerEvents.section(event,along,t,a);
+      const height=Waves.height(a[0]-Waves.originX,a[1]-Waves.originZ);
+      const load=event.strength*fold*smooth(.17,1.29,height);
+      if (!load) continue;
       BreakerEvents.section(event,part/3,t,a);
       BreakerEvents.section(event,(part+1)/3,t,b);
-      stroke(frame,a,b,.74,event.strength*.53,event.dx*.9,event.dz*.9);
+      stroke(frame,a,b,.74,load*.53,event.dx*.9,event.dz*.9);
     }
   }
 }
@@ -110,7 +132,10 @@ export const Foam = {
       const [fx,fz]=Boat.fwd(), [,,cross,ahead]=Boat.waterFlow;
       const drift=Weather.cur.wind*.019;
       const frame={x,z,time:t-this.elapsed,batches:[batch()],
+        bands:new Float32Array(4*NW),steepness:new Float32Array(4*Math.ceil(NW/4)),breaking:Waves.whitecapAmount,
+        height:Math.max(.05,Waves.Hs*.5),
         flow:[.09*(fx*ahead+fz*cross),.09*(fz*ahead-fx*cross),Math.sin(Waves.windAng)*drift,Math.cos(Waves.windAng)*drift]};
+      waveFront(frame,this.elapsed);
       if(Boat.waterborne) hull(frame,stern);
       crests(frame,frame.time);
       for(const drop of drops.values()){
