@@ -229,6 +229,7 @@ const FishingRodMotion = {
       const turningIn=smooth(.64,.15,f.stamina)*(1-f.burst);
       const heading=f.runHeading+f.headShake+angWrap(f.angle+Math.PI-f.runHeading)*turningIn;
       const fresh=this.lastPhase!=='fight';
+      if (dt>0) FishingSound.flex(this.bend.x,this.side.x,fresh);
       this.swimYaw=fresh?(f.hookAttitude?.yaw ?? heading):this.swimYaw+angWrap(heading-this.swimYaw)*(-Math.expm1(-dt*5));
       const height=f.leap-f.fishDepth;
       const rise=fresh || !dt?0:(height-this.lastSwimHeight)/dt;
