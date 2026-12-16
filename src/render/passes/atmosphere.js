@@ -147,7 +147,7 @@ function drawSpindrift(W, timer, shore) {
 
 // The mist's weather inputs, or null when this frame draws none. frame.js ends the scene pass before the mist when it
 // is not null, because the mist reads the resolved scene depth.
-function seaMistWeather(W) {
+function seaMistWeather(W,forest=0) {
   const fogBank=smooth(.12,.76,W.fogA), rainAir=smooth(.12,.94,W.rain);
   const moisture=Math.max(fogBank,rainAir);
   const humid=smooth(.02,.46,moisture);
@@ -156,12 +156,17 @@ function seaMistWeather(W) {
   const marine=spray*.6+moisture+reefSpray>=.045;
   const camp=CampLife.sample();
   let dawn=0, pools=0, glow=0;
-  if(camp){
+  if(camp || forest){
     const still=1-smooth(5,12,W.wind);
     dawn=smooth(.006,.066,Sky.sunDir[1])*(1-smooth(.18,.48,Sky.sunDir[1]))*
       (1-smooth(8,12,Weather.hour))*(1-rainAir)*still;
-    pools=camp.weather.wetOpen*(1-smooth(.02,.38,W.rain))*still;
-    glow=Sky.night*camp.light.intensity*(.25+.75*Math.max(rainAir,fogBank,pools));
+    if(camp){
+      pools=camp.weather.wetOpen*(1-smooth(.02,.38,W.rain))*still;
+      glow=Sky.night*camp.light.intensity*(.25+.75*Math.max(rainAir,fogBank,pools));
+    }else{
+      dawn*=forest*.58;
+      pools=forest*fogBank*(1-rainAir)*still*.36;
+    }
   }
   if(!marine && Math.max(dawn,pools,glow)<.002)return null;
   return {fogBank,rainAir,reefSpray,spray,marine,camp,dawn,pools,glow};
@@ -195,7 +200,7 @@ function drawSeaMist(W, {fogBank,rainAir,reefSpray,spray,marine,camp,dawn,pools,
   bindTexture(P,'uPineHeights',pineIsland.mistHeights);
   bindTexture(P,'uBoatShadow',shadowTex);
   setU(P,'uWorksLightVP',worksLightVP);
-  setU(P,'uForest',[dawn*worksReady,pools,marine?1:0]);
+  setU(P,'uForest',[dawn*worksReady,pools,marine?1:0,camp?1:0]);
   const fire=camp?.firePoint, flame=camp?.light;
   setU(P,'uHearth',glow>0 ? [fire[0]+flame.localX,fire[1]+flame.localY,fire[2]+flame.localZ,glow] : [0,0,0,0]);
   const clip=[Cam.proj[10],Cam.proj[14]];

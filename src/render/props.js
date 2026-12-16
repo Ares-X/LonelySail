@@ -55,7 +55,7 @@ const maps = {map:'mapTransform', aoMap:'aoMapTransform', normalMap:'normalMapTr
 // models load (prepareProps).
 function propPipelines(...targets) {
   const variants=targets.flatMap(to => ['colour', 'colourUv', 'pineEdge', 'mapped', 'shore'].map(name => [PR[KINDS[name].program], to, vertexLayout(KINDS[name].attributes), KINDS[name].state]));
-  return [...variants,[PR.cargoDepth,shadowTarget,vertexLayout(KINDS.shore.attributes),State.caster]];
+  return [...variants,[PR.portShadow,shadowTarget,vertexLayout(KINDS.shore.attributes),State.caster]];
 }
 
 // The variant a mesh selects. Anything the baseline never drew is refused rather than drawn wrongly.
@@ -258,7 +258,7 @@ function drawProp(object, camera, sky, gathered) {
     setU(P,'uLamp',own.lamp);
     setU(P,'uLights',own.lights);
     setU(P,'uTime',own.time);
-    setU(P,'uWindTime',own.time);
+    bindPortWind(P,own);
     setU(P,'uDeckY',own.deckY);
     setU(P,'uMirror',own.reflecting?-1:own.reflection?1:0);
     setU(P,'uCasts',[+!!own.key,+!!own.point]);
@@ -271,7 +271,6 @@ function drawProp(object, camera, sky, gathered) {
     setU(P,'uInhabitants',+!!own.crew);
     bindTexture(P,'uFootprint',own.contact?propTexture(own.contact):reflectionTex);
     if(own.crew) {
-      setU(P,'uPose',own.crew.poses);
       setU(P,'uFeet',own.crew.feet);
     }
   } else if (kind !== 'contact') {
@@ -336,8 +335,15 @@ function drawProps(scene, camera, sky, reflecting) {
 
 // Port vertices and the light cameras are already in berth coordinates.
 const identity=new Matrix4();
-export function castShoreDepth(geometry,vp,first) {
-  const P=PR.cargoDepth;
+function bindPortWind(P,look) {
+  setU(P,'uWindTime',look.time);
+  if(look.crew)setU(P,'uPose',look.crew.poses);
+  setU(P,'uOffset',look.offset);
+  bindShoreWind(P,look.walkTime);
+}
+export function castShoreDepth(shore,vp,first) {
+  const geometry=shore.caster, P=PR.portShadow;
+  bindPortWind(P,shore);
   setU(P,'projectionMatrix',vp);
   setU(P,'modelViewMatrix',identity.elements);
   draw(P,propMesh(geometry,'shore'),State.caster,first,geometry.index.count-first);
