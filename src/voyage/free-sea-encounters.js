@@ -51,6 +51,7 @@ function beginWhale(random) {
   const [x,z,side]=spot,[fx,fz]=Boat.fwd(), sign=Math.sign(side || 1);
   const whale=Whales.newWhale(x,z,[x+(.48*fx-sign*.80*fz)*230,z+(.48*fz+sign*.80*fx)*230],false,3);
   whale.crossing=true;
+  whale.awaitingEncounterSong=true;
   whale.model=M4.trs([x,whale.y,z],whale.heading,0,0);
   Whales.list.push(whale);
   return {...absolute(spot),whale};
@@ -145,9 +146,18 @@ export const FreeSeaEncounters={
   cue(event) {
     // Rendering does not choose an encounter. Sound is the whale's existing directional cue.
     if(!event || event.cued || event.id!==whaleId || !Snd.ready)return;
-    const [x,z]=position(event);
-    Snd.song(...Snd.location(x,-8,z));
+    const [x,z]=position(event), location=Snd.location(x,-8,z), whale=event.whale;
+    if (whale && Whales.songBusy(whale,location[0])) {
+      if (whale.reserveEncounterSong === undefined) whale.reserveEncounterSong=true;
+      return;
+    }
+    const stop=Snd.song(...location);
     event.cued=true;
+    if (whale) {
+      whale.awaitingEncounterSong=false;
+      whale.reserveEncounterSong=false;
+      whale.songBusyUntil=stop;
+    }
   },
   clue(event) {
     if(!event)return '';
