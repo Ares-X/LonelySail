@@ -22,12 +22,18 @@ fn wettedBeam(z: f32, y: f32, L: f32, halfBeam: f32) -> vec2<f32> {
 // wet plank. The narrow outer face falls into a trough as the lip peels away.
 fn bowShoulder(p: vec3<f32>, head: f32, L: f32, halfBeam: f32) -> vec3<f32> {
     if (head < .001f) { return vec3(0f); }
-    let section = wettedBeam(p.z,p.y,L,halfBeam);
+    // Filter the waterline over the contact patch. The point section
+    // collapses at the stem and otherwise leaves a cusp in the normal.
+    let arc = .028f*L;
+    let fore = wettedBeam(p.z+arc,p.y,L,halfBeam);
+    let aftBeam = wettedBeam(p.z-arc,p.y,L,halfBeam);
+    let section = .5f*wettedBeam(p.z,p.y,L,halfBeam)+.25f*(fore+aftBeam);
     let stem = .5f * L * min(1f,1.0342857f * pow(clamp((p.y/unnamed.uHullSize.y+.64f)/.62f,0f,1f),.33333334f));
     let s = stem - p.z;
     let aft = max(0f,s);
-    let lead = min(.05f*L,1.2f*head);
-    let heel = smoothstep(-lead-.07f,.12f,s);
+    let entry = clamp((s+.012f*L)/(.081f*L),0f,1f);
+    let heel = entry*entry*(3f-2f*entry);
+    let rise = 6f*entry*(1f-entry)/(.081f*L);
     let spread = smoothstep(0f,.29f*L,aft);
     let peel = .055f + .21f*aft*spread;
     let width = .1f+.12f*halfBeam+.085f*aft;
@@ -42,7 +48,7 @@ fn bowShoulder(p: vec3<f32>, head: f32, L: f32, halfBeam: f32) -> vec3<f32> {
     let root = head*heel*section.y;
     let crest = root*aftFade*(1.16f-.34f*spread);
     let gradient = 2f*crest*(low*hollow-sharp*q*lip)/width;
-    let slope = (wettedBeam(p.z+.07f,p.y,L,halfBeam).x-section.x)/.07f;
+    let slope = (fore.x-aftBeam.x)/(2f*arc);
     // The waterline washes back down as the shoulder leaves the plating.
     let dx = (x-section.x)/(.065f+.13f*halfBeam);
     let film = root*(.36f+.19f*spread)*exp(-dx*dx)*(1f-smoothstep(.84f*L,L,aft));
@@ -50,7 +56,8 @@ fn bowShoulder(p: vec3<f32>, head: f32, L: f32, halfBeam: f32) -> vec3<f32> {
     let weight = smoothstep(0f,.5f*L,aft);
     return vec3(crest*face+weight*film,
         (gradient+weight*dh)*sign(p.x),
-        gradient*(.21f*spread+.085f*q-slope)-weight*dh*slope);
+        gradient*(.21f*spread+.085f*q-slope)-weight*dh*slope
+        -rise*head*section.y*(1.16f-.34f*spread)*face);
 }
 
 // A hull-length pressure pattern joins the bow shoulder to the existing
