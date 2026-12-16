@@ -1,6 +1,6 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
-import { clamp, lerp, smooth } from '../core/math.js';
+import { lerp, smooth } from '../core/math.js';
 import { CAMPFIRE_LOG_SLOTS, CampfireSimulation, createFireIllumination } from './campfire.js';
 import { Waves } from '../world/waves.js';
 import { Sky } from '../world/sky.js';
@@ -84,14 +84,6 @@ const CampLife = {
   advanceWetness(value,target,dt) {
     return lerp(value,target,-Math.expm1(-dt/(target>value?25:180)));
   },
-  sand(u,v) {
-    // Follow the worn landing path and the strip of bare ground around the
-    // fire ring used by the shore material. Step off them into pine litter.
-    const x=u-2.4,z=v+7, along=clamp((-2.65*x+7.2*z)/(2.65**2+7.2**2),0,1);
-    const track=Math.hypot(x+2.65*along,z-7.2*along);
-    const bare=1-smooth(.36,1,Math.min(track,Math.abs(Math.hypot(u,v)-1)));
-    return Math.max(bare,1-smooth(-6.6,-3.1,v));
-  },
   refresh(dt) {
     const sample=this.current, listener=sample.listener, local=sample.weather;
     const w=Weather.cur, pos=CampShore.player, uv=this.site.local(pos.x,pos.z);
@@ -115,7 +107,7 @@ const CampLife = {
     listener.roof=this.coverage(uv.u,uv.v);
     listener.rain=local.rain*(1-listener.roof);
     listener.wetness=lerp(local.wetOpen,local.wetCovered,listener.roof);
-    listener.sand=this.sand(uv.u,uv.v);
+    listener.sand=this.site.sand(uv.u,uv.v);
     listener.distance=Math.hypot(uv.u,uv.v);
     this.illumination.update(S.simT,local.windX,local.windZ,sample.fire);
     this.syncControls();

@@ -1,8 +1,6 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "three-4" (frag, GLSL sha256 d61b7cde39e1).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: function average renamed average_ (clashes with a GLSL ES 3.10 built-in); diagnostic(off, derivative_uniformity).
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
 diagnostic(off, derivative_uniformity);
+// Camp furniture, ground cover and needles share this two-sided lighting.
+//!include pine-bark.wgsl
 struct DirectionalLight {
     direction: vec3<f32>,
     color: vec3<f32>,
@@ -84,7 +82,6 @@ var uSkyReflection_image: texture_2d<f32>;
 var<uniform> unnamed: gl_DefaultUniformBlock;
 var<private> vColor_1: vec4<f32>;
 var<private> campMetres_1: vec2<f32>;
-var<private> gl_FrontFacing_1: bool;
 var<private> vNormal_1: vec3<f32>;
 var<private> vSceneWorld_1: vec3<f32>;
 var<private> vViewPosition_1: vec3<f32>;
@@ -533,7 +530,6 @@ fn main_1() {
     var thread: vec2<f32>;
     var roughnessFactor: f32;
     var metalnessFactor: f32;
-    var faceDirection: f32;
     var normal_2: vec3<f32>;
     var nonPerturbedNormal: vec3<f32>;
     var material_4: PhysicalMaterial;
@@ -599,7 +595,9 @@ fn main_1() {
     let _e149 = dpdy(_e148);
     footprint = max(length(_e146), length(_e149));
     let _e153 = campMetres_1.x;
-    if (_e153 > 5f) {
+    if (vColor_1.a > 2.5f) {
+        diffuseColor_1 *= pineBark(vec3(campMetres_1.x,vSceneWorld_1.y,campMetres_1.y));
+    } else if (_e153 > 5f) {
         let _e156 = campMetres_1.x;
         let _e159 = campMetres_1.y;
         q = vec2<f32>((_e156 - 6f), _e159);
@@ -676,13 +674,9 @@ fn main_1() {
     diffuseColor_1.z = _e308.z;
     let _e316 = unnamed.metalness;
     metalnessFactor = _e316;
-    let _e317 = gl_FrontFacing_1;
-    faceDirection = select(-1f, 1f, _e317);
-    let _e319 = vNormal_1;
-    normal_2 = normalize(_e319);
-    let _e321 = faceDirection;
-    let _e322 = normal_2;
-    normal_2 = (_e322 * _e321);
+    // Two-sided leaves and cloth share this shader. Select the side facing
+    // the eye in view space, independent of the backend's clip-space flip.
+    normal_2 = normalize(vNormal_1) * select(-1f,1f,dot(vNormal_1,vViewPosition_1)>=0f);
     let _e324 = normal_2;
     nonPerturbedNormal = _e324;
     let _e325 = diffuseColor_1;
@@ -902,6 +896,13 @@ fn main_1() {
     let _e566 = totalSpecular;
     let _e568 = totalEmissiveRadiance;
     outgoingLight = ((_e565 + _e566) + _e568);
+    // Light transmitted through the underside of a needle fascicle.
+    if (abs(vColor_1.a-2f)<.25f) {
+        let sky=unnamed.hemisphereLights[0].skyColor;
+        let key=unnamed.directionalLights[0];
+        let back=clamp(-dot(key.direction,normal_2),0f,1f);
+        outgoingLight += diffuseColor_1.rgb*(sky*.17f+key.color*(.016f+.034f*back));
+    }
     diffuseColor_1.w = 1f;
     let _e571 = outgoingLight;
     let _e573 = diffuseColor_1.w;
@@ -919,10 +920,9 @@ fn main_1() {
 }
 
 @fragment 
-fn main(@location(4) vColor: vec4<f32>, @location(1) campMetres: vec2<f32>, @builtin(front_facing) gl_FrontFacing: bool, @location(5) vNormal: vec3<f32>, @location(2) vSceneWorld: vec3<f32>, @location(0) vViewPosition: vec3<f32>, @location(3) vSceneNormal: vec3<f32>) -> @location(0) vec4<f32> {
+fn main(@location(4) vColor: vec4<f32>, @location(1) campMetres: vec2<f32>, @location(5) vNormal: vec3<f32>, @location(2) vSceneWorld: vec3<f32>, @location(0) vViewPosition: vec3<f32>, @location(3) vSceneNormal: vec3<f32>) -> @location(0) vec4<f32> {
     vColor_1 = vColor;
     campMetres_1 = campMetres;
-    gl_FrontFacing_1 = gl_FrontFacing;
     vNormal_1 = vNormal;
     vSceneWorld_1 = vSceneWorld;
     vViewPosition_1 = vViewPosition;

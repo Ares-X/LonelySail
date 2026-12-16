@@ -2790,10 +2790,23 @@ fn shadeLand() {
     if uPineCoastValue {
         condition_pineCampPresent = (unnamed.uCampSite.w > 0.5f);
     }
+    if condition_pineCampPresent {
+        delta_4 = vW_1.xz - unnamed.uCampSite.xz;
+        uv_10 = vec2<f32>(dot(delta_4, unnamed.uCampAxes.xy), dot(delta_4, unnamed.uCampAxes.zw));
+        // Between the wash line and the first pines the sand gradually
+        // gives way to humus. Keep this colour as the small geometry recedes.
+        let extent = 1f-smoothstep(11f,16f,length(uv_10*vec2(1f,.86f)));
+        let slope = smoothstep(1.52f,2.41f,vW_1.y);
+        let inland = smoothstep(-4.8f,7f,uv_10.y+2.1f*(n2_-.5f));
+        let verge = smoothstep(4f,10f,abs(uv_10.x)+1.3f*n1_);
+        let duff = slope * extent * max(inland,verge) * smoothstep(-6f,-2f,uv_10.y);
+        var needleUV = uv_10*vec2(2.5f,3.1f);
+        let patch = vnoise(&needleUV);
+        let litter = mix(vec3(.012f,.011f,.009f),vec3(.056f,.044f,.032f),vec3(patch));
+        alb_2 = mix(alb_2,litter,vec3(duff*(.9f+.1f*n2_)));
+    }
     if richLand {
         if condition_pineCampPresent {
-            delta_4 = vW_1.xz - unnamed.uCampSite.xz;
-            uv_10 = vec2<f32>(dot(delta_4, unnamed.uCampAxes.xy), dot(delta_4, unnamed.uCampAxes.zw));
             campArea = 1f - smoothstep(6f, 10f, length(uv_10));
             if (campArea > 0f) {
                 a_7 = uv_10 - vec2<f32>(2.4f, -7f);
