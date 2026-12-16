@@ -288,7 +288,12 @@ const PassagePilot = {
       if(p.mode==='arrived') {
         if (this.target.kind==='harbour' && OffshoreMail.live?.stage==='tow' && !OffshoreMail.fix().canLand)
           this.stop('主船已到'+this.target.name+'，请接管船舵，把拖艇带入泊区。');
-        else this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
+        else {
+          // A harbour fix means we have entered the berth, not that the hull
+          // has stopped. Lower through the ordinary halyard so W can override.
+          if (this.target.kind==='harbour' && !towing) keyHalyard.target=0;
+          this.stop(Freight.current()?.destination===this.target.id ? '' : '到'+this.target.name+'了，船舵交回给你');
+        }
         return;
       }
       if(!this.entered && p.nav?.inside) {
@@ -386,7 +391,9 @@ const PassagePilot = {
     // through the wind, as the hand helm does. Wearing carries the hull a turning circle
     // to leeward, lost ground off a lee shore or when beating up to a harbour gate (#787).
     // With a tow the long turn can stall broadside as the sail and rudder balance.
-    if(Boat.ship.squareRig && !towing && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
+    // Pick the side of the turn before applying leeway. Around a half-turn
+    // the wrapped error changes sign and would reverse the rudder mid-wear.
+    if(Boat.ship.squareRig && !towing && current*target<0) error=target-current+Math.sign(current)*TAU-drift;
     input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
     const keep=Math.min(this.sail,reefedArea(Boat.aws));

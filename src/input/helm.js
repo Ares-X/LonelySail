@@ -68,6 +68,12 @@ const keyHalyard = {
     const held=this.side();
     if (this.target===null || dt<=0) return held;
     const gap=this.target-Boat.area, travel=this.rate*dt;
+    // At an end stop let the hull's existing clamp finish the stroke.
+    // A fractional last haul can otherwise leave a sliver of sail set.
+    if (this.target===0 || this.target===1) {
+      if (Math.abs(gap)<=travel) this.target=null;
+      return held || Math.sign(gap);
+    }
     if (Math.abs(gap)<=travel+1e-8) this.target=null;
     return held || clamp(gap/travel,-1,1);
   }
