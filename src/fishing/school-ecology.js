@@ -87,7 +87,8 @@ const FishingEcology = {
     }
   },
   disturb(s,amount,scatter) {
-    if (!s || (!(amount>0) && !scatter)) return;
+    // A surveyed spot can be fishable water without having a living school to startle.
+    if (!s || (s.species===null && s.predator===null) || (!(amount>0) && !scatter)) return;
     const state=s.schoolId ? (this.records ??= this.load()) : null;
     const other=state?.get(s.schoolId);
     // A storage event can refresh the record before the local school is surveyed again.
