@@ -423,6 +423,16 @@ const HelmAssist = {
   },
   // Runs after the player's orders are sampled and before the pilot steers.
   apply(dt) {
+    const anchor=Anchorage.motion;
+    input.boxOff=false;
+    if (anchor?.boxing) {
+      if (!Boat.autoTrim || input.sheet || input.spill || input.sail<0 || PassagePilot.target ||
+          Boat.ground || Boat.u>.5 || Boat.awa>1.15 || S.simT-anchor.started>24) anchor.boxing=false;
+      else if(input.steer){
+        input.boxOff=true;
+        if (!input.sail && Boat.area<(this.reef ? reefedArea(this.wind) : 1)) input.sail=1;
+      }
+    }
     // Gusts pass in seconds; the reef answers the settled apparent wind.
     this.wind += (Boat.aws - this.wind) * -Math.expm1(-dt / 3);
     // Canvas set or furled by anything but the reef (orders, fishing, anchoring, a new voyage)
