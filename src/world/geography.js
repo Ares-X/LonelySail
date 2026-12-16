@@ -25,10 +25,15 @@ const Globe = {
 };
 // Each shoal, front or gyre has its own extent across and along the current.
 // The two harmonics below describe the same boundary on the chart and on the water.
+const seaPlaces=places.filter(place=>place.kind==='sea').map(({id,name,inner,R,aspect,angle,phase,description,appearance,symbol},index)=>
+  ({id,name,kind:'sea',...placePoint(id),inner,R,aspect,angle,phase,cos:Math.cos(angle),sin:Math.sin(angle),description,appearance,symbol,index}));
+const northSeaPlaces=seaPlaces.filter(sea=>!sea.appearance);
+const visualFamilies=northSeaPlaces.map(north=>seaPlaces.filter(sea=>sea===north || sea.appearance===north.id));
+const renderSlots=visualFamilies.length;
 const SeaRegions = {
-  places:places.filter(place=>place.kind==='sea').map(({id,name,inner,R,aspect,angle,phase,description,sailing})=>
-    ({id,name,kind:'sea',...placePoint(id),inner,R,aspect,angle,phase,cos:Math.cos(angle),sin:Math.sin(angle),description,sailing})),
-  weights:new Float32Array(8), bounds:new Float32Array(32), shapes:new Float32Array(32),
+  places:seaPlaces, terrainSeas:northSeaPlaces,
+  weights:new Float32Array(seaPlaces.length), bounds:new Float32Array(4*renderSlots), shapes:new Float32Array(4*renderSlots),
+  render:{places:[...northSeaPlaces],weights:new Float32Array(renderSlots),x:NaN,z:NaN},
   edge(a,theta){return 1+.12*Math.sin(2*theta+a.phase)+.07*Math.sin(3*theta-a.phase);},
   metric(a,x,z){
     const dx=Globe.dx(x-a.x), dz=z-a.z;
@@ -54,17 +59,38 @@ const SeaRegions = {
     }
     return weights;
   },
+  prepareRender(x,z){
+    const render=this.render;
+    if(x!==render.x || z!==render.z){
+      render.x=x;render.z=z;
+      for(const [i,family] of visualFamilies.entries()){
+        // Nearby water can borrow one authored appearance. Far frames keep the
+        // original footprint unless a new matching sea is closer to the boat.
+        let picked=family[0],distance=this.metric(picked,x,z)-picked.R;
+        for(let j=1;j<family.length;j++){
+          const candidate=family[j],d=this.metric(candidate,x,z)-candidate.R;
+          if(d<distance){picked=candidate;distance=d;}
+        }
+        if(picked===render.places[i])continue;
+        render.places[i]=picked;
+        this.bounds.set([0,0,picked.inner*picked.inner,picked.R*picked.R],i*4);
+        this.shapes.set([picked.cos,picked.sin,1/picked.aspect,picked.phase],i*4);
+      }
+    }
+    for(const [i,sea] of render.places.entries())render.weights[i]=this.weights[sea.index];
+    return render;
+  },
   relativeBounds(originX,originZ){
-    for(const [i,a] of this.places.entries()){
-      this.bounds[i*4]=Globe.dx(a.x-originX);this.bounds[i*4+1]=a.z-originZ;
+    for(const [i,sea] of this.render.places.entries()){
+      this.bounds[i*4]=Globe.dx(sea.x-originX);this.bounds[i*4+1]=sea.z-originZ;
     }
   }
 };
-for(const [i,a] of SeaRegions.places.entries()){
-  SeaRegions.bounds.set([0,0,a.inner*a.inner,a.R*a.R],i*4);
-  SeaRegions.shapes.set([a.cos,a.sin,1/a.aspect,a.phase],i*4);
+for(const [i,sea] of SeaRegions.render.places.entries()){
+  SeaRegions.bounds.set([0,0,sea.inner*sea.inner,sea.R*sea.R],i*4);
+  SeaRegions.shapes.set([sea.cos,sea.sin,1/sea.aspect,sea.phase],i*4);
 }
-const nearSeaWeights=SeaRegions.weights.subarray(0,4), distantSeaWeights=SeaRegions.weights.subarray(4);
+const nearSeaWeights=SeaRegions.render.weights.subarray(0,4), distantSeaWeights=SeaRegions.render.weights.subarray(4);
 const nearSeaBounds=SeaRegions.bounds.subarray(0,16), distantSeaBounds=SeaRegions.bounds.subarray(16);
 const turtleHabitat=placePoint('turtle-habitat');
 const {name:inkName,radius:inkRadius,description:inkDescription,along,across}=places.find(place=>place.id==='ink-sea');

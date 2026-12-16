@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {fogChartless,genericFishingGrounds,homeIslandSurvey,northernFog,placePoint,places,weatherRiskOverlays,worldDatum,worldLandGroups} from '../src/world/layout.js';
 import {fishingSpecies} from '../src/fishing/species.js';
+import {southernFishingGrounds} from '../src/fishing/southern-grounds.js';
 import {seaClimateAt,seasonPhaseAt} from '../src/world/climate.js';
 import {communityV1} from '../src/community/world-v1.js';
 import {
@@ -124,16 +125,20 @@ test('moving a chart anchor moves only its dependants, not the world datum',()=>
 });
 
 test('the eight sea ids still feed the original near and distant uniform slots',()=>{
-  assert.deepEqual(SeaRegions.places.map(({id})=>id),
-    ['cloud-mirror','rose-swell','star-tide','flying-fish','lantern-gyre','squall-passage','verdant-atoll','polar-drift']);
+  const north=['cloud-mirror','rose-swell','star-tide','flying-fish','lantern-gyre','squall-passage','verdant-atoll','polar-drift'];
+  assert.deepEqual(SeaRegions.places.slice(0,8).map(({id})=>id),north);
+  assert.deepEqual(SeaRegions.terrainSeas.map(({id})=>id),north);
+  assert.equal(SeaRegions.places.length,12);
   const {x,z}=placePoint('cloud-mirror');
   assert.equal(SeaRegions.at(x,z).id,'cloud-mirror');
-  assert.deepEqual(SeaRegions.sample(x,z),new Float32Array([1,0,0,0,0,0,0,0]));
-  assert.deepEqual(SeaRegions.sample(x+Globe.width,z),new Float32Array([1,0,0,0,0,0,0,0]));
+  assert.deepEqual(SeaRegions.sample(x,z),new Float32Array([1,0,0,0,0,0,0,0,0,0,0,0]));
+  assert.deepEqual(SeaRegions.sample(x+Globe.width,z),new Float32Array([1,0,0,0,0,0,0,0,0,0,0,0]));
   assert.equal(nearSeaWeights.length,4);
   assert.equal(distantSeaWeights.length,4);
-  assert.equal(nearSeaWeights.buffer,SeaRegions.weights.buffer);
-  assert.equal(distantSeaWeights.buffer,SeaRegions.weights.buffer);
+  assert.notEqual(nearSeaWeights.buffer,SeaRegions.weights.buffer);
+  assert.equal(nearSeaWeights.buffer,SeaRegions.render.weights.buffer);
+  assert.equal(distantSeaWeights.buffer,SeaRegions.render.weights.buffer);
+  assert.equal(SeaRegions.prepareRender(x,z).weights[0],1);
   assert.equal(distantSeaWeights.byteOffset,16);
   assert.equal(nearSeaBounds.length,16);
   assert.equal(distantSeaBounds.length,16);
@@ -146,25 +151,25 @@ test('weather risk masks and sea fronts keep their authored seed order',()=>{
     ['inner-harbour',1,1],['mirror-lee',1,2],['glass-lee',1,3],['abyss',4,4],['ink-channel',3,5]
   ]);
   assert.deepEqual(seas.map(({climate:{risk}})=>[risk.level,risk.stormSeed]),
-    [[2,6],[2,7],[2,8],[2,9],[2,10],[3,11],[2,12],[3,13]]);
+    [[2,6],[2,7],[2,8],[2,9],[2,10],[3,11],[2,12],[3,13],[2,14],[2,15],[3,16],[3,17]]);
 });
 
 test('every named sea owns its fishing catalogue without changing the reef or presentation order',()=>{
   const seas=places.filter(place=>place.kind==='sea');
-  const byGround=[...Object.entries(genericFishingGrounds),...seas.map(({id,ecology})=>[id,ecology])];
+  const byGround=[...Object.entries(genericFishingGrounds),...seas.map(({id,ecology})=>[id,ecology??southernFishingGrounds[id]])];
   assert.deepEqual(Object.keys(genericFishingGrounds),['coast','offshore']);
-  assert.equal(seas.length,8);
+  assert.equal(seas.length,12);
   const fishIds=new Set(fishingSpecies.map(fish=>fish.id));
   for (const [id,ecology] of byGround) {
     assert.ok(ecology?.hint?.length,id);
-    for (const group of [ecology.forage,ecology.hunters]) {
-      assert.ok(group.length && group.every(fish=>fishIds.has(fish)),id);
-    }
+    assert.ok(ecology.forage.length,id);
+    if(id!=='roaring-westerlies' && id!=='south-polar-drift')assert.ok(ecology.hunters.length,id);
+    for (const group of [ecology.forage,ecology.hunters]) assert.ok(group.every(fish=>fishIds.has(fish)),id);
   }
   const reefs=byGround.filter(([,e])=>e.reefEdge).map(([id,{reefEdge}])=>
     [id,reefEdge.groundId,reefEdge.maxShoreDistanceMExclusive]);
   assert.deepEqual(reefs,[['offshore','coast',170],['cloud-mirror','coast',170]]);
-  assert.deepEqual(seas.filter(sea=>sea.ecology.guideLast).map(sea=>sea.id),['flying-fish']);
+  assert.deepEqual(seas.filter(sea=>(sea.ecology??southernFishingGrounds[sea.id]).guideLast).map(sea=>sea.id),['flying-fish']);
   assert.equal(genericFishingGrounds.coast.berth,'cape');
   assert.equal(genericFishingGrounds.offshore.berth,'tide-line');
 });
@@ -266,15 +271,37 @@ test('ocean climate mirrors the seasons and prevailing wind without a seam',()=>
   assert.deepEqual(seaClimateAt(DEPARTURE.x+Globe.width,z,summer),seaClimateAt(DEPARTURE.x,z,summer));
 });
 
-test('the unnamed southern sample coasts already have different maritime climates',()=>{
-  // Survey points, not navigation targets or extra renderer/fishing slots.
+test('the southern copper and coral grounds have different maritime climates',()=>{
+  // The same two stations as the original climate survey, now on the chart.
   const sample=(dx,lat,t)=>seaClimateAt(DEPARTURE.x+dx,Globe.zAtLatitude(lat/90),t);
   for(const time of [0,17280,34560,51840]){
     const coral=sample(10600,-22,time), copper=sample(-12600,-23,time);
     assert.ok(coral.waterC-copper.waterC>5,[time,coral.waterC,copper.waterC]);
     assert.ok(coral.moisture-copper.moisture>.2,[time,coral.moisture,copper.moisture]);
     assert.ok(copper.current<0 && coral.current>=0,[copper.current,coral.current]);
-    assert.equal(SeaRegions.at(DEPARTURE.x-12600,Globe.zAtLatitude(-23/90)),null);
+    assert.equal(SeaRegions.at(DEPARTURE.x-12600,Globe.zAtLatitude(-23/90)).id,'copper-current');
   }
-  assert.equal(SeaRegions.places.length,8);
+  assert.equal(SeaRegions.render.places.length,8);
+});
+
+
+test('southern chart IDs reuse original symbols and render slots, not logical weights',()=>{
+  const fixtures=[
+    ['south-coral','verdant-atoll',6], ['copper-current','cloud-mirror',0],
+    ['roaring-westerlies','squall-passage',5], ['south-polar-drift','polar-drift',7]
+  ];
+  assert.deepEqual(SeaRegions.places.slice(8).map(({id,symbol})=>[id,symbol]),fixtures.map(([id,symbol])=>[id,symbol]));
+  for(const [id,_symbol,slot] of fixtures){
+    const {x,z}=placePoint(id);
+    assert.equal(SeaRegions.at(x+Globe.width,z).id,id);
+    const weights=SeaRegions.sample(x,z),render=SeaRegions.prepareRender(x,z);
+    assert.equal(render.places[slot].id,id);
+    assert.equal(render.weights[slot],1);
+    assert.equal(weights[slot],0,'the unrelated northern region is inactive');
+    const before=[...render.weights];
+    SeaRegions.sample(DEPARTURE.x,DEPARTURE.z,new Float32Array(12));
+    assert.deepEqual([...SeaRegions.prepareRender(x,z).weights],before,'forecast scratch weights do not replace scene slots');
+    SeaRegions.relativeBounds(x+320,z-640);
+    assert.deepEqual([...SeaRegions.bounds.subarray(slot*4,slot*4+2)],[-320,640]);
+  }
 });

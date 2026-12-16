@@ -61,8 +61,23 @@ const sceneCatalog = [
 ];
 const glacierOutlet=chartedWorldLand.find(I=>I.glacier);
 const sceneSites=[...chartedLandmarks,glacierOutlet,southIceVantage];
+// These starting views are for the game's chart and practice mode.
+const regionalViews={
+  'cloud-mirror':{hour:8.15,course:270,orbit:23,distance:16,pitch:.115,frameX:-.23,speed:1.6},
+  'rose-swell':{dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7},
+  'star-tide':{hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4},
+  'flying-fish':{dx:1400,dz:900,hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0},
+  'lantern-gyre':{hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3},
+  'squall-passage':{hour:14.20,course:322,orbit:3,distance:14,pitch:.23,frameX:.19,speed:2.7},
+  'verdant-atoll':{hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1},
+  'polar-drift':{hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1},
+  'south-coral':{hour:10.2,course:215,orbit:34,distance:15,pitch:.13,frameX:.20,speed:2.6},
+  'copper-current':{hour:7.6,course:340,orbit:43,distance:16,pitch:.15,frameX:.19,speed:2.6},
+  'roaring-westerlies':{hour:14.2,course:275,orbit:43,distance:16,pitch:.12,frameX:.23,speed:2.9},
+  'south-polar-drift':{hour:21,course:180,orbit:33,distance:15,pitch:.16,frameX:.19,speed:2.5}
+};
 for (const region of SeaRegions.places) {
-  sceneCatalog.push({id:region.id, title:region.name, region, ...region.sailing});
+  sceneCatalog.push({id:region.id, title:region.name, region, ...regionalViews[region.id]});
   if(region.id==='polar-drift'){
     sceneCatalog.push({id:'polar-night',title:'双脊冰川 · 极光夜航',region,weather:'晴朗',hour:23.05,
       dx:glacierOutlet.x-region.x-275,dz:glacierOutlet.z-region.z-2345,
