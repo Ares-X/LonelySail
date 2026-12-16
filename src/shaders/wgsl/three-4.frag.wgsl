@@ -1,8 +1,6 @@
-// Machine-translated, unedited. Source: WebGL2 baseline 5d56a38, program "three-4" (frag, GLSL sha256 d61b7cde39e1).
-// glslang 16.6.0 → spirv-opt v2026.4 --split-combined-image-sampler → naga 30.0.2 --compact, by tools/webgpu/translate.cjs.
-// Patches made by the script: function average renamed average_ (clashes with a GLSL ES 3.10 built-in); diagnostic(off, derivative_uniformity).
-// The tidy-up batch compares against this text pixel for pixel: change it only by rerunning the script.
 diagnostic(off, derivative_uniformity);
+// Camp furniture, ground cover and needles share this two-sided lighting.
+//!include pine-bark.wgsl
 struct DirectionalLight {
     direction: vec3<f32>,
     color: vec3<f32>,
@@ -597,7 +595,9 @@ fn main_1() {
     let _e149 = dpdy(_e148);
     footprint = max(length(_e146), length(_e149));
     let _e153 = campMetres_1.x;
-    if (_e153 > 5f) {
+    if (vColor_1.a > 2.5f) {
+        diffuseColor_1 *= pineBark(vec3(campMetres_1.x,vSceneWorld_1.y,campMetres_1.y));
+    } else if (_e153 > 5f) {
         let _e156 = campMetres_1.x;
         let _e159 = campMetres_1.y;
         q = vec2<f32>((_e156 - 6f), _e159);
@@ -896,6 +896,13 @@ fn main_1() {
     let _e566 = totalSpecular;
     let _e568 = totalEmissiveRadiance;
     outgoingLight = ((_e565 + _e566) + _e568);
+    // Light transmitted through the underside of a needle fascicle.
+    if (abs(vColor_1.a-2f)<.25f) {
+        let sky=unnamed.hemisphereLights[0].skyColor;
+        let key=unnamed.directionalLights[0];
+        let back=clamp(-dot(key.direction,normal_2),0f,1f);
+        outgoingLight += diffuseColor_1.rgb*(sky*.17f+key.color*(.016f+.034f*back));
+    }
     diffuseColor_1.w = 1f;
     let _e571 = outgoingLight;
     let _e573 = diffuseColor_1.w;

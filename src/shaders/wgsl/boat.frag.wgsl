@@ -1,6 +1,7 @@
 // Hand-maintained vessel materials, wet timber, canvas and fittings.
 // Frozen GLSL: 5d56a38, boat.frag. Keep reflected names and layouts unchanged.
 diagnostic(off, derivative_uniformity);
+//!include pine-bark.wgsl
 struct gl_DefaultUniformBlock {
     uLightVP: mat4x4<f32>,
     uWorksLightVP: mat4x4<f32>,
@@ -2636,15 +2637,10 @@ fn shadeVessel() {
             gloss_1 = 6f;
             specK_1 = 0.018f;
         } else if (vM_1 == 7.3125f) {
-            // Raised bark scales, stretched along the trunk. Use island-local
-            // grain so the pattern survives floating-origin shifts.
-            var grain = vUV_1*12f + vec2(vW_1.y*1.8f);
-            let scales = stoneNoise(&grain);
-            grain = vUV_1*49f + vec2(scales*2f, vW_1.y*7f);
-            let cracks = stoneNoise(&grain);
-            let farBark = smoothstep(6f,22f,length(vW_1-unnamed.uCamPos));
-            let plate = smoothstep(.22f,.61f,scales*.63f+cracks*.37f);
-            alb_1 *= mix(.3f+plate*.83f+.32f*cracks,1f,farBark);
+            let scale = pineBark(vec3(vUV_1.x,vW_1.y,vUV_1.y));
+            let close = 1f-smoothstep(5f,14f,length(vW_1-unnamed.uCamPos));
+            alb_1 *= mix(1f,scale,close);
+            relief += close*.005f*(scale-1f);
             gloss_1 = 4f;
             specK_1 = .013f;
         } else if (vM_1 == 7.375f) {
@@ -2671,7 +2667,7 @@ fn shadeVessel() {
             c_1 = vec2<f32>(x_1 - 0.5f, p_8.y + 0.13f - 0.12f * x_1) * vec2<f32>(2.12f, 2.5f);
             outline = 1f - min(dot(a_1, a_1), min(dot(b, b), dot(c_1, c_1)));
             density = outline + 0.69f * (clusters - 0.52f) + 0.58f * (twigs - 0.49f) + 0.31f * (needles - 0.47f);
-            density -= 2f*edgePine*unnamed.uPineClose*(1f-smoothstep(9f,16f,length(unnamed.uCamPos-vW_1)));
+            density -= 2f*edgePine*unnamed.uPineClose*(1f-smoothstep(6f,16f,length(unnamed.uCamPos-vW_1)));
             let densityValue = (density < 0.07f);
             conditionValue22 = densityValue;
             if !(densityValue) {

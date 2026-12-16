@@ -23,7 +23,7 @@ import {
 const POSITION = {name:'position', loc:0, size:3}, NORMAL = {name:'normal', loc:1, size:3}, UV = {name:'uv', loc:2, size:2}, COLOUR = {name:'color', loc:3, size:3};
 const KINDS = {
   shore:{program:'shore',state:State.opaque,attributes:[POSITION,NORMAL,{name:'surface',loc:2,size:4},COLOUR,{name:'woodUV',loc:4,size:2}]},
-  pineEdge:{program:'pineEdge',state:State.opaque,attributes:[POSITION,NORMAL,{name:'socket',loc:2,size:4},COLOUR]},
+  pineEdge:{program:'pineEdge',state:State.opaque,attributes:[POSITION,NORMAL,{name:'socket',loc:2,size:4},{...COLOUR,size:4}]},
   // Vertex colours on a one-sided mesh (the hearth's fallback stones).
   colour:{program:'propColour', state:State.opaqueCulled, attributes:[POSITION, NORMAL, {loc:2, size:2, constant:[0, 0]}, COLOUR]},
   // Vertex colours on a two-sided mesh whose uv are the camp's metres (the furniture).

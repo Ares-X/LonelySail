@@ -5,14 +5,14 @@ import {mulberry32,smooth,TAU} from '../../core/math.js';
 
 function patch() {
   const positions=[],colours=[],sockets=[],indices=[];
-  let base,range,tint;
-  function start(point,far,colour) {
-    base=point;range=far;tint=colour;
+  let base,range,tint,kind;
+  function start(point,far,colour,surface=1) {
+    base=point;range=far;tint=colour;kind=surface;
   }
   function vertex(p,light) {
     positions.push(p.x,p.y,p.z);
     sockets.push(base.x,base.y,base.z,range);
-    colours.push(light*tint.r,light*tint.g,light*tint.b);
+    colours.push(light*tint.r,light*tint.g,light*tint.b,kind);
     return positions.length/3-1;
   }
   // Fold a blade around its midrib to separate the lit and shaded sides.
@@ -40,7 +40,7 @@ function patch() {
   function mesh(material) {
     const g=new BufferGeometry();
     g.setAttribute('position',new Float32BufferAttribute(positions,3));
-    g.setAttribute('color',new Float32BufferAttribute(colours,3));
+    g.setAttribute('color',new Float32BufferAttribute(colours,4));
     g.setAttribute('socket',new Float32BufferAttribute(sockets,4));
     g.setIndex(indices);g.computeVertexNormals();
     return new Mesh(g,material);
@@ -48,18 +48,18 @@ function patch() {
   return {start,vertex,blade,branch,mesh,indices};
 }
 
-const bark=new Color(0x4e392d), wood=new Color(0x987659), nut=new Color(0x643c20);
+const bark=new Color(0x594435), wood=new Color(0x987659), nut=new Color(0x643c20);
 const direction=a=>new Vector3(Math.cos(a),0,Math.sin(a));
 function pineTree(g,tree,foot,level,r) {
   const {u,v,h}=tree;
   const root=foot(u,v,0);
-  g.start(root,19,bark);
+  g.start(root,19,bark,3);
   for(let i=0;i<7;i++){
     let a=i*TAU/7+r()*.61, p=foot(u,v,.27), radius=h*(.024+.019*r());
     for(let j=0;j<6;j++){
       a+=1.28*(r()-.5);
       const run=.16+.24*r(), next=foot(p.x+run*Math.cos(a),p.z+run*Math.sin(a),radius*(.56-r()));
-      g.branch(p,next,radius,radius*.77,6);
+      g.branch(p.clone().lerp(next,-.11),next,radius,radius*.77,8);
       if(j===2)g.branch(p,foot(p.x+.58*Math.cos(a+1),p.z+.58*Math.sin(a+1),-.03),radius*.66,.009);
       p=next;radius*=.77;
     }
@@ -67,7 +67,7 @@ function pineTree(g,tree,foot,level,r) {
   for(const b of tree.sprigs){
     const joint=new Vector3(b.u,b.y-level,b.v);
     // Flattened wind-pruned fans, with older needles darker inside.
-    const colour=new Color(r()<.5?0x537440:0x396249);
+    const colour=new Color(r()<.5?0x536852:0x536b59);
     const phase=r()*TAU;
     for(let k=0;k<7;k++){
       const angle=phase+k*2.4, axis=direction(angle);
@@ -75,27 +75,30 @@ function pineTree(g,tree,foot,level,r) {
       const tip=joint.clone().addScaledVector(axis,reach);
       tip.y+=b.height*(1.42*r()-.44);
       const fork=joint.clone().lerp(tip,.48);fork.y-=.14*b.height;
-      g.start(joint,17,bark);
+      g.start(joint,18,bark);
       g.branch(joint,fork,.017,.01,4);g.branch(fork,tip,.011,.003,4);
       for(let j=0;j<6;j++){
-        const t=j/6, stem=fork.clone().lerp(tip,t);
+        const t=(j+.75)/6, stem=fork.clone().lerp(tip,t);
         const a=angle+(j%2?1:-1)*(.49+r()*.96);
         const end=stem.clone().addScaledVector(direction(a),(.17+.27*r())*b.width);
         end.y+=b.height*(.23+.4*r());
-        g.start(joint,17,bark);
+        g.start(joint,18,bark);
         g.branch(stem,end,.008,.001,3);
-        g.start(joint,17,colour);
-        // Needles fan around the stem instead of facing the viewer.
-        const light=(.49+.56*t)*(.54+.72*r());
-        for(let l=0;l<19;l++){
-          const at=stem.clone().lerp(end,r());
-          const az=a+3.8*(r()-.5), side=direction(az+Math.PI/2);
-          const point=at.clone().addScaledVector(direction(az),b.width*(.08+.2*r()));
-          point.y+=b.height*(r()*.52-.13);
-          const blade=.007+.014*r();
-          const m=g.vertex(at.clone().addScaledVector(side,-blade),light*.56);
-          const n=g.vertex(at.addScaledVector(side,blade),light*.81);
-          g.indices.push(m,n,g.vertex(point,light*1.82));
+        g.start(joint,18,colour,2);
+        // Upright fascicles share a bud near the last growth of each shoot.
+        const light=(.71+.34*t)*(.85+.42*r());
+        for(let cluster=0;cluster<4;cluster++){
+          const bud=stem.clone().lerp(end,1-.21*cluster);
+          for(let l=0;l<13;l++){
+            const az=l*2.4+a, side=direction(az+Math.PI/2);
+            const point=bud.clone().addScaledVector(direction(az),(.059+.155*r())*b.width)
+              .addScaledVector(direction(a),.026+.053*r());
+            point.y+=.084+.157*r();
+            const blade=.0041+.0034*r();
+            const m=g.vertex(bud.clone().addScaledVector(side,-blade),light*.65);
+            const n=g.vertex(bud.clone().addScaledVector(side,blade),light*.97);
+            g.indices.push(m,n,g.vertex(point,light*1.65));
+          }
         }
       }
     }
@@ -103,13 +106,13 @@ function pineTree(g,tree,foot,level,r) {
 }
 
 function fern(g,p,size,r){
-  g.start(p,15,new Color(r()<.5?0x304d27:0x4c602a));
+  g.start(p,15,new Color(r()<.5?0x334936:0x414f34));
   for(let j=0;j<8;j++){
     const a=2.4*j+r()*.68, along=direction(a), side=direction(a+Math.PI/2);
     const span=size*(.43+.76*r()),rise=size*(.25+.59*r());
     const at=t=>{
       const point=p.clone().addScaledVector(along,span*t);
-      point.y+=rise*t*(2.9-2.45*t);
+      point.y+=rise*t*(3.1-2.89*t);
       return point;
     };
     let stem=p;
@@ -120,7 +123,20 @@ function fern(g,p,size,r){
         const l=span*(.19+.12*r())*Math.sin(2.92*t);
         const end=q.clone().addScaledVector(side,l*sign).addScaledVector(along,l*(.6+.52*t));
         end.y+=.055*(r()-.63)+(.48-t)*l*.45;
-        g.blade(q,end,(.013+.032*size)*(1-.44*t),along,.32+.58*t);
+        // Roll the two sides down from the central vein and let the tip sag.
+        const arch=q.clone().lerp(end,.5);
+        arch.y+=l*.18;
+        end.y-=l*(.16+.27*t);
+        end.addScaledVector(along,l*.21);
+        const w=(.009+.031*size)*(1-.42*t), light=.41+.46*t;
+        const i=g.vertex(q,.56*light);
+        const a1=g.vertex(arch.clone().addScaledVector(along,-w),light);
+        arch.y+=.38*w;
+        const mid=g.vertex(arch,light*1.18);
+        arch.y-=.82*w;
+        const a2=g.vertex(arch.addScaledVector(along,w),light*.72);
+        const tip=g.vertex(end,light*.85);
+        g.indices.push(i,a1,mid,a1,tip,mid,i,mid,a2,mid,tip,a2);
       }
       stem=q;
     }
@@ -128,7 +144,7 @@ function fern(g,p,size,r){
 }
 
 function tuft(g,p,size,r){
-  g.start(p,13,new Color(r()<.25?0x978042:0x48562b));
+  g.start(p,13,new Color(r()<.25?0x84764f:0x444e36));
   for(let j=0;j<15;j++){
     const a=r()*TAU, along=direction(a), side=direction(a+Math.PI/2);
     const start=p.clone().addScaledVector(along,.07*r()),h=size*(.45+.63*r());
@@ -172,16 +188,16 @@ function stone(g,p,r){
 export function pineEdge(site,roof) {
   const group=new Group(), material=new MeshStandardMaterial({vertexColors:true,roughness:.94,side:DoubleSide});
   group.name='风剪松岛 · 松林下层';
-  const level=site.ground(0,0), r=mulberry32(78642);
+  const level=site.ground(0,0), r=mulberry32(78642), treeSeed=mulberry32(13);
   const foot=(x,z,lift)=>new Vector3(x,site.ground(x,z)-level+lift,z);
   for(const tree of site.pines){
     const g=patch();
-    pineTree(g,tree,foot,level,r);
+    pineTree(g,tree,foot,level,treeSeed);
     group.add(g.mesh(material));
   }
   // The trees shelter pockets of fern. Leave bare mineral sand at the
   // upper wash line and a worn path from the landing to the hearth.
-  const straw=new Color(0x906034), old=new Color(0x523521);
+  const straw=new Color(0x7c6244), old=new Color(0x48392d);
   for(let x0=-12;x0<12;x0+=6)for(let z0=-8;z0<12;z0+=5){
     const g=patch();
     for(let i=0;i<460;i++){
