@@ -123,6 +123,8 @@ struct gl_DefaultUniformBlock {
     uWindDir: vec2<f32>,
     uWindTravel: vec2<f32>,
     uGaleSea: vec2<f32>,
+    uCombAxes: vec4<f32>,
+    uCombSea: vec2<f32>,
     uReflectionVP: mat4x4<f32>,
     uMirrorBlur: vec2<f32>,
     uTempleXZ: vec2<f32>,
@@ -2845,11 +2847,29 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let rising = smoothstep(.12f,.68f,vH_1/(unnamed.uWaveH+.08f));
     let lip = smoothstep(.2f,.44f,1f-J)*rising*unnamed.uFoamAmt;
     let tears = smoothstep(.27f,.74f,ft+.27f*(wavelet.w-.5f));
-    let spiller = lip*tears;
+    var spiller = lip*tears;
     let past = smoothstep(vec2(.14f),vec2(.36f),vPastCompression_1);
     let remnants = dot(past,vec2(.55f,.28f))*unnamed.uGaleSea.x
         * smoothstep(.32f,.7f,.61f*wavelet.w+.39f*ft) * (1f-.48f*beaten);
-    foam = mix(max(spiller,remnants),spiller*.4f,nearFilm);
+    // At storm force a crest breaks across its whole compressed face.
+    // The last two crests shed thinner, downwind ribbons in their lee.
+    let storm = unnamed.uCombSea.x;
+    var streaks = remnants;
+    if (storm > 0f) {
+        let broken = smoothstep(.045f,.29f,1f-J+.13f*(ft-.5f));
+        let high = smoothstep(.18f,.7f,vH_1/(unnamed.uWaveH+.08f));
+        spiller = max(spiller,storm*high*broken*(.52f+.48f*tears));
+        let trail = dot(smoothstep(vec2(.055f),vec2(.26f),vPastCompression_1),vec2(.78f,.39f));
+        let drift = vXZ_1-.25f*unnamed.uWindTravel+warp*.81f+.33f*(wavelet.xy-vec2(.5f));
+        let d = unnamed.uCombAxes;
+        let axisA = mat2x2(vec2(d.x,-4f*d.y),vec2(d.y,4f*d.x));
+        let axisB = mat2x2(vec2(d.z,-4f*d.w),vec2(d.w,4f*d.z));
+        let a = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,axisA*drift,axisA*parcelDx,axisA*parcelDy);
+        let b = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,axisB*drift,axisB*parcelDx,axisB*parcelDy);
+        let ribbons = smoothstep(.44f,.71f,.64f*mix(a.z,b.z,unnamed.uCombSea.y)+.23f*wavelet.w+.13f*ft);
+        streaks = max(streaks,storm*min(1f,trail)*ribbons);
+    }
+    foam = mix(max(spiller,streaks),max(spiller*(.4f+.48f*storm),streaks*.7f*storm),nearFilm);
     freshBubbles = spiller*.52f;
     if (vPassageFace_1.z > 0.026f) {
         // Wind ripples tear the crest on its way out. Foam gathers in patches
