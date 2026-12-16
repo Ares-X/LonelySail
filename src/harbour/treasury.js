@@ -2,7 +2,7 @@ import { requireHarbour } from './port.js';
 import { Ledger } from '../storage/ledger.js';
 
 
-// A trading period closes on delivery of a freight or restaurant contract.
+// A restaurant receipt pays the meal without advancing freight credit or insurance.
 const Treasury = {
   creditTiers:[
     {turn:0,rank:'初航船主',limit:80,rate:10},
@@ -42,17 +42,19 @@ const Treasury = {
     book.debt-=amount;
     if (!book.debt) { book.loanId=0; book.loan=null; }
   },
-  settle(draft,gross,label) {
+  settle(draft,gross,label,{advancesContract=true}={}) {
     if (!Number.isSafeInteger(gross) || gross<=0) throw Error('这笔货款对不上。');
     const book=draft.finance, withheld=Math.min(book.debt,Math.ceil(gross/4));
     const share=book.share;
     if (share && book.turn-share.start<share.periods) share.turnover+=gross;
-    book.turn++;
-    book.noClaimStreak=(book.noClaimStreak || 0)+1;
-    const activeId=draft.fleet?.active, fit=activeId && draft.shipyard?.[activeId];
-    if (fit?.policy && Number.isSafeInteger(fit.policy.remaining) && fit.policy.remaining>0) {
-      fit.policy.remaining--;
-      if (fit.policy.remaining<=0) fit.policy=null;
+    if (advancesContract) {
+      book.turn++;
+      book.noClaimStreak=(book.noClaimStreak || 0)+1;
+      const activeId=draft.fleet?.active, fit=activeId && draft.shipyard?.[activeId];
+      if (fit?.policy && Number.isSafeInteger(fit.policy.remaining) && fit.policy.remaining>0) {
+        fit.policy.remaining--;
+        if (fit.policy.remaining<=0) fit.policy=null;
+      }
     }
     this.post(draft,gross,label);
     if (withheld) this.payDebt(draft,withheld,'交单扣还船贷');
