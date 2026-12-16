@@ -37,7 +37,7 @@ const harbourApproachRange=1800;
 const passageRoom = 16;
 Globe.clearLeg = function(x, z, goalX, goalZ, room=passageRoom) {
   if (![x,z,goalX,goalZ].every(Number.isFinite)) return false;
-  if (Math.max(Math.abs(z-DEPARTURE.z), Math.abs(goalZ-DEPARTURE.z)) + room > Globe.pole) return false;
+  if (Math.min(z,goalZ)-room<Globe.zMin || Math.max(z,goalZ)+room>Globe.zMax) return false;
   const dx = Globe.dx(goalX-x), dz = goalZ-z, length = Math.hypot(dx,dz);
   const deep = (x,z) => Islands.chartDepth(x,z) <= -4;
   if (!length) {
@@ -99,7 +99,7 @@ Globe.passage = function(x, z, goalX, goalZ) {
     return route;
   };
   const search = (cell, maxLength, clear=Globe.clearLeg) => {
-    const columns=this.width/cell, south=DEPARTURE.z-this.pole+passageRoom, north=DEPARTURE.z+this.pole-passageRoom;
+    const columns=this.width/cell, south=this.zMin+passageRoom, north=this.zMax-passageRoom;
     const rowsSouth=Math.ceil((south-z)/cell);
     const key = (col,row) => (row-rowsSouth)*columns + (col%columns+columns)%columns;
     const push = (front,n) => {
@@ -707,6 +707,9 @@ const Chart = {
     return Number.isSafeInteger(x) && Number.isSafeInteger(z) &&
       Globe.xNear(x,DEPARTURE.x)===x && Globe.clearLeg(x,z,x,z);
   },
+  canMarkCommunityWaypoint(x,z) {
+    return Globe.inCommunityV1(z,passageRoom) && this.canMarkSharedWaypoint(x,z);
+  },
   openSharedWaypoint(hash) {
     const match=/^#waypoint=1,(-?\d{1,7}),(-?\d{1,7})$/.exec(hash);
     return !!match && this.markSharedWaypoint(Number(match[1]),Number(match[2]));
@@ -1085,8 +1088,8 @@ const Chart = {
     if (this.pan) {
       ({x:cx,z:cz,baseScale}=this.pan);
     } else if (overview) {
-      baseScale=Math.min((w-2*inset)/Globe.width,(h-headingRoom-footerRoom)/(2*Globe.pole));
-      cx=DEPARTURE.x;cz=DEPARTURE.z;
+      baseScale=Math.min((w-2*inset)/Globe.width,(h-headingRoom-footerRoom)/Globe.zSpan);
+      cx=DEPARTURE.x;cz=Globe.zCenter;
     } else if (this.region) {
       // Fit the actual water outline in the regional plate, including narrow straits.
       const I=this.region, rim=seaRim(I);
@@ -1108,12 +1111,12 @@ const Chart = {
       }
     }
     const scale=baseScale*Math.pow(1.65,this.zoom),period=Globe.width*scale;
-    const polarRoom=Math.max(0,Globe.pole-(h-2*inset)/(2*scale));
-    cz=clamp(cz,DEPARTURE.z-polarRoom,DEPARTURE.z+polarRoom);
+    const polarRoom=Math.max(0,(Globe.zSpan-(h-2*inset)/scale)/2);
+    cz=clamp(cz,Globe.zCenter-polarRoom,Globe.zCenter+polarRoom);
     const X=wx=>w/2-Globe.dx(wx-cx)*scale, Y=wz=>h/2-(wz-cz)*scale;
     const gx=X(DEPARTURE.x);
     const l=Math.max(inset,(w-period)/2),r=Math.min(w-inset,(w+period)/2);
-    const t=Math.max(inset,Y(DEPARTURE.z+Globe.pole)),b=Math.min(h-inset,Y(DEPARTURE.z-Globe.pole));
+    const t=Math.max(inset,Y(Globe.zMax)),b=Math.min(h-inset,Y(Globe.zMin));
     this.view={cx,cz,scale,baseScale,w,h,l,r,t,b};
     c.clearRect(0,0,w,h);
     const minUnit=49/scale,decade=10**Math.floor(Math.log10(minUnit));
@@ -1124,8 +1127,10 @@ const Chart = {
     const rx=w/(2*scale),rz=h/(2*scale);
     c.save();c.beginPath();c.rect(l,t,r-l,b-t);c.clip();
     this.drawSea(c,X,Y,overview?period/(compact?6:12):grid,period,l,r,t,b,compact);
-    if (overview && !exploring && this.worldPlate.naturalWidth) {
-      c.drawImage(this.worldPlate,gx-period/2,Y(DEPARTURE.z+Globe.pole),period,2*Globe.pole*scale);
+    const plate=this.worldPlate;
+    // A cached plate from the older chart must not stretch onto new waters.
+    if (overview && !exploring && Globe.matchesWorldPlate(plate.naturalWidth,plate.naturalHeight)) {
+      c.drawImage(plate,gx-period/2,Y(Globe.zMax),period,Globe.zSpan*scale);
     } else {
       this.drawWorldRelief(c,this.view);
     }
@@ -1191,7 +1196,7 @@ const Chart = {
       }
       c.restore();
     }
-    if (exploring) ChartSurvey.veil(c,gx,Y(DEPARTURE.z+Globe.pole),period,2*Globe.pole*scale);
+    if (exploring) ChartSurvey.veil(c,gx,Y(Globe.zMax),period,Globe.zSpan*scale);
     // Show the active commissions' landmarks alongside the player's selected mark.
     const contractMarks=HarbourContracts.chartMarks();
     const mark=this.target;

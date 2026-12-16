@@ -6,6 +6,7 @@ import { runtimeHalted } from '../startup/runtime-status.js';
 import { QS, fromRlyeh, voyage } from '../voyage/catalog.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { Weather } from '../world/weather.js';
+import { Globe } from '../world/geography.js';
 import { manualPace } from '../voyage/routes.js';
 
 import { PassagePilot } from '../navigation/pilotage.js';
@@ -36,6 +37,7 @@ const EncounterWatch = {
       unavailable:'暂时无法联机，可以继续单机航行。',
       paused:'回到正常速度自由航行后继续搜寻。',
       offline:'网络已断开，可以继续单机航行。',
+      outside:'此海域暂未开放联机。驶回原有海域后可以继续偶遇或结伴。',
       creating:'正在准备私人邀请…', waiting:'等待朋友加入…',
       joining:'正在加入结伴…', rejoining:'等待同行的朋友重新连接…',
       introducing:'朋友已加入，正在尝试直连…', together:'已与朋友直连',
@@ -65,9 +67,10 @@ const EncounterWatch = {
     };
     const eligible=()=>underway && !runtimeHalted && !fromRlyeh && voyage?.site!=='temple' &&
       !Activity.temple && !CampShore.active && !PassagePilot.target && !manualPace.fast;
+    const inArea=()=>Globe.inCommunityV1(Weather.absZ());
     const network=new EncounterNetwork({
       endpoint,
-      getPose:()=>eligible() && !document.hidden && !suspended ?
+      getPose:()=>eligible() && inArea() && !document.hidden && !suspended ?
         {x:Weather.absX(),z:Weather.absZ(),heading:Boat.heading,ship:Boat.ship.id,sail:Boat.area} : null,
       isShip:id=>FLEET.some(ship=>ship.id===id),
       onStatus:state=>{ if (requested && state!=='idle') show(state); },
@@ -92,10 +95,11 @@ const EncounterWatch = {
 
     function sync() {
       if (!requested) return;
-      if (document.hidden || suspended || navigator.onLine===false || !eligible()) {
+      if (document.hidden || suspended || navigator.onLine===false || !eligible() || !inArea()) {
         network.stop();
         revoke.disabled=false;
         if (navigator.onLine===false) show('offline');
+        else if (!inArea()) show('outside');
         else if (!eligible()) show('paused');
         return;
       }
@@ -153,6 +157,7 @@ const EncounterWatch = {
       enable();
     });
     create.addEventListener('click',()=>{
+      if (!inArea()) { show('outside'); return; }
       if (!eligible()) { show('depart'); return; }
       const point=EncounterInvite.meetingAt(Weather.absX(),Weather.absZ());
       if (!point) { show('shallows'); return; }
