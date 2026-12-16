@@ -60,7 +60,16 @@ const RHY = {
 const rainRandom = sideRandom(0x5241494e);
 const kitchenRandom = sideRandom(0x4b495443);
 const cabinRainRandom = sideRandom(0x524f4f46);
+const waterRandom = sideRandom(0x57415452);
 const audioRandom = sideRandom(0x534f554e);
+
+// A wave may hit twice in quick succession. Keep the last take out
+// of the next draw, independently for the hull and the pier.
+function waterTake(bank, takes, last) {
+  const other=takes.filter(name=>bank[name] && name!==last);
+  // While the other banks load the first take is the original recording.
+  return other.length ? other[Math.floor(waterRandom()*other.length)] : takes[0];
+}
 
 const Snd = {
   ctx: null, ready: false, musicOn: true,
@@ -267,6 +276,10 @@ const Snd = {
     this.deckWater = null;
     this.harbourLaps = null;
     this.harbourCreakAt = 0;
+    this.nextLap = 0;
+    this.lastLap = '';
+    this.lastBreaker = '';
+    this.lastRipple = '';
     this.harbourLoaded = false;
     this.harbourKitchenAt = 0;
     // Activating the device only connects clips already prepared for this voyage.
@@ -606,12 +619,19 @@ const Snd = {
     } else this.harbourKitchenAt=0;
     if (!bed) return;
     this.P(this.harbourPan.pan, .82*this.directionPan(px-x, pz-z), .19);
-    this.groundTexture(bed, .36*reach**2 * (.38+.38*lap+.24*swell),
-      950+2100*reach, .85+.16*swell+.05*lap);
+    this.groundTexture(bed, .244*reach**2 * (.43+.37*lap+.20*swell),
+      570+1080*reach, .74+.15*swell+.09*lap);
     // A plank takes the load once. Wait for the pier to settle between crests.
     if (lap < .36) this.harbourLoaded=false;
     if (lap > .72 && !this.harbourLoaded) {
       this.harbourLoaded=true;
+      if (this.ambientLevel && now>=this.nextLap) {
+        const cue=waterTake(this.foley,['pileLap','pileSlosh','pileSwirl'],this.lastLap);
+        this.lastLap=cue;
+        this.playFoley(cue,now,.79+.19*swell+.24*waterRandom(),
+          reach**2*(.15+.19*swell)*(.78+.44*waterRandom()),this.harbourPan);
+        this.nextLap=now+1.35+.80*waterRandom();
+      }
       if (reach > .47 && swell > .10 && this.ambientLevel && now > this.harbourCreakAt) {
         this.playFoley(swell > .45 ? 'quayWoodB' : 'quayWoodA', now, .91+.12*swell,
           .39*reach*(.55+.45*swell), this.harbourPan);
@@ -932,8 +952,14 @@ const Snd = {
     bed.setTargetAtTime(1, t+.095, .17);
     const out = this.fxPan(pan, 0, this.exterior);
     const heavy = hardHit > .30;
-    const recording = this.playFoley(heavy ? 'heavySplash' : 'lightSplash', t,
-      clamp((.96+.20*speed)*Math.sqrt(pitch), .76, 1.30), weight*(.80+.34*hardHit), out);
+    const cue=heavy
+      ? waterTake(this.foley,['heavySplash','brokenWater','deepWash'],this.lastBreaker)
+      : waterTake(this.foley,['lightSplash','bowSpray','hullRipple'],this.lastRipple);
+    if (heavy) this.lastBreaker=cue;
+    else this.lastRipple=cue;
+    // A fast entry sends spray clear. A landing leaves a slower, heavier wash.
+    const rate=(.91+.24*speed+.14*waterRandom()-(landing ? .13 : 0))*Math.sqrt(pitch);
+    const recording=this.playFoley(cue,t,clamp(rate,.76,1.30),weight*(.80+.34*hardHit),out);
     if (!recording) {
       const strike = this.burst(this.white, t, .13 + .14*weight, 1700 + 2300*speed, .78,
         (.58 + .52*hardHit)*weight, 'lowpass', out, .024 - .020*hardHit);

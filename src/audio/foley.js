@@ -4,7 +4,7 @@ export function shapeFoley(ctx, bank) {
   const rate=ctx.sampleRate, takes={...bank};
   // A layer is a short region of a take. Fade the cut, not the recorded
   // attack. Interpolate at fractional speeds so the rope can run out slowly.
-  function mix(name, seconds, draw) {
+  function mix(name, seconds, draw, fadeIn=.001, fadeOut=.016) {
     const buffer=ctx.createBuffer(1,Math.round(seconds*rate),rate);
     const out=buffer.getChannelData(0);
     draw((key, at, gain, speed=1, from=0, span=seconds, cutoff=0)=>{
@@ -17,7 +17,7 @@ export function shapeFoley(ctx, bank) {
         const x=offset+i*speed, j=Math.floor(x);
         const value=source[j]+(source[j+1]-source[j])*(x-j);
         filtered+=damping*(value-filtered);
-        out[start+i]+=gain*filtered*Math.min(1,i/(rate*.001),(count-i)/(rate*.016));
+        out[start+i]+=gain*filtered*Math.min(1,i/(rate*fadeIn),(count-i)/(rate*fadeOut));
       }
     });
     let peak=0;
@@ -44,6 +44,10 @@ export function shapeFoley(ctx, bank) {
       add('sailFlutter',0,.83,.69);
       add('sailFill',.139,.70,.90);
     });
+    mix('bowSpray',.47,add=>{
+      add('lightSplash',0,.68,1.19,.09,.28);
+      add('lightSplash',.105,.37,.95,.178,.36);
+    },.018,.073);
     // Leave a broken wash behind the short impact.
     mix('heavySplash',1.19,add=>{
       add('lightSplash',0,.78,.74);
@@ -53,6 +57,23 @@ export function shapeFoley(ctx, bank) {
     });
   }
   if(bank.anchorRaise){
+    // Start after the body hits the water. The displaced water breaks
+    // either in a close sheet or in two surges as the hull comes down.
+    mix('brokenWater',.98,add=>{
+      add('overboard',0,.73,1.07,.262,.74);
+      add('deckWater',.071,.32,1.16,.92,.43,3400);
+      add('overboard',.203,.58,.82,.58,.77);
+    },.012,.089);
+    mix('deepWash',1.52,add=>{
+      add('overboard',0,.84,.73,.232,.97,3800);
+      add('overboard',.22,.43,.96,.39,.85);
+      add('deckWater',.48,.24,.73,2.18,.85,1550);
+      add('overboard',.73,.30,.87,.57,.74);
+    },.031,.13);
+    mix('hullRipple',.61,add=>{
+      add('overboard',0,.52,1.20,.54,.55);
+      add('deckWater',.043,.41,1.08,1.48,.42,3800);
+    },.016,.095);
     // Two pulls of the chain across the roller, runoff, then the shank
     // lands on the timber. Avoid the long high squeal of the uncut take.
     mix('anchorRaise',1.54,add=>{
@@ -73,6 +94,19 @@ export function shapeFoley(ctx, bank) {
     });
   }
   if(!bank.quayWater)return;
+  // Keep the exposed splashes out of the continuous harbour bed. They
+  // belong to the water climbing a pile, not to every turn of a loop.
+  // The last seconds of the take have a very distinctive gulp. The
+  // moving bed uses only the shallower wash with staggered overlaps.
+  mix('quayWater',6.8,add=>{
+    add('quayWater',0,.72,.92,.07,3.1);
+    add('quayWater',1.36,.43,.67,1.72,2.88);
+    add('quayWater',2.88,.68,1.04,.98,2.89);
+    add('quayWater',4.36,.58,.78,.14,2.44);
+  },.48,.62);
+  mix('pileLap',1.16,add=>add('quayWater',0,.78,1.05,.04,1.12),.128,.20);
+  mix('pileSlosh',1.54,add=>add('quayWater',0,.82,.91,1.48,1.51),.098,.27);
+  mix('pileSwirl',1.39,add=>add('quayWater',0,.77,.85,3.85,1.36),.13,.23);
   // A short pull ends on the cleat. A line being eased runs on after the
   // first movement. Use separate stretches of fibre rather than pitched hiss.
   for(const [i,v] of ['A','B','C'].entries()){
