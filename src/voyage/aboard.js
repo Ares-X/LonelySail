@@ -36,7 +36,7 @@ export let
 // Only a played voyage reaches these.
 export let
   Archaeology, CampCooking, ChartSurvey, FishMarket, FishingEcology, FishingHUD, FishingRodMotion, FishingStation,
-  HarbourContracts, HelmAssist, Keys, PortOffice, Provisions, StoryEvents, StoryPlaces, Treasury, VoyageLog, advanceDepartureLight, clearGraphicsVoyage,
+  HarbourContracts, HelmAssist, Keys, PortOffice, Provisions, StoryEvents, StoryPlaces, Treasury, VoyageLog, advanceDepartureLight, campScene, clearGraphicsVoyage,
   departureSailArea, feedingCell, feedingTurn, fishingGroundAt, frame, input, keyHelm, modalPaused,
   readGraphicsVoyage, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate;
 
@@ -46,7 +46,7 @@ export function comeAboard(crew) {
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    advanceDepartureLight, campScene, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
   }=crew);

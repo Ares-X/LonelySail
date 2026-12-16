@@ -1005,8 +1005,8 @@ function buildCoastalPines(I,site) {
   // the fine canopy grows from those same points, in clearing coordinates.
   function pine(x,y,z,h,rand){
     const lean=h*(.27+.25*rand()), kink=(rand()-.5)*h*.24;
-    const {u,v}=site.local(I.x+x,I.z+z);
-    const near=Math.hypot(u,v)<17 ? {u,v,h,sprigs:[]} : null;
+    const at=site?.local(I.x+x,I.z+z);
+    const near=at && Math.hypot(at.u,at.v)<17 ? {...at,h,sprigs:[]} : null;
     if(near)edge.push(near);
     const material=near ? coastMaterial.pineBark : 7;
     const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
@@ -1045,7 +1045,7 @@ function buildCoastalPines(I,site) {
   // Leave the whole walking rectangle free. A separate seed keeps the
   // island's original crowns, scrub and stone ledges in their old places.
   const fringe=mulberry32(21971);
-  for(const [u,v,h] of [[-10.8,.6,4.1],[-7.2,9.3,6],[.8,9.8,5.4],[5.1,8.6,4.2],[10.7,2.9,5.3]]){
+  if(site)for(const [u,v,h] of [[-10.8,.6,4.1],[-7.2,9.3,6],[.8,9.8,5.4],[5.1,8.6,4.2],[10.7,2.9,5.3]]){
     const p=site.world(u,v);
     pine(Globe.dx(p.x-I.x),site.ground(u,v)-.35,p.z-I.z,h,fringe);
   }

@@ -1,4 +1,4 @@
-import { PineCampSite } from '../camping/site.js';
+import { CampShore } from '../voyage/aboard.js';
 import { Boat } from '../vessels/boat-state.js';
 import { voyage } from '../voyage/catalog.js';
 import { inView, TAU } from '../core/math.js';
@@ -156,7 +156,7 @@ function buildScenery() {
       I.scenery=ledges.build();
       if(voyage?.mythSite===I) requestScenery(I.id,I.x,I.z,1100,ReefSwimmers.modelRows(),true);
     }
-    if (I.kind === 'pines') I.scenery = buildCoastalPines(I,PineCampSite);
+    if (I.kind === 'pines') I.scenery = buildCoastalPines(I,CampShore.site);
     if (I.kind === 'rlyeh' || I.kind === 'dagon') I.scenery = buildReefRemains(I);
     if (I.kind === 'needles') I.needleHorizon=buildIslandMesh(56,[27,5,2],I);
     if (I.kind === 'needles' || I.kind === 'lighthouse') I.scenery=buildCapeScenery(I);
