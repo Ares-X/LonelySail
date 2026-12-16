@@ -63,12 +63,16 @@ function hull(frame,stern) {
       }
       if (bow<=0) continue;
       const width=.095+.12*beam;
-      const breaking=smooth(.23,.86,bow/width);
+      // The lip moves out from the shoulder before falling. Feed the
+      // outside face of the ridge, rather than the dry side of the hull.
+      const spill=smooth(2,3.3,speed)*smooth(.18,.63,bow/width);
+      const breaking=Math.max(smooth(.23,.86,bow/width),spill);
+      const reach=spill*(width+.6*bow);
       const shoulder=.412*length;
-      waterline(center+side*.1,.497*length,a);
-      waterline(center+side*(shape.halfBeam(shoulder)+.1),shoulder,b);
-      stroke(frame,a,b,.085+.36*bow,.52*breaking,vx,vz);
-      waterline(center+side*(shape.halfBeam(.27*length)+.14),.27*length,a);
+      waterline(center+side*(.1+.3*reach),(.497-.03*spill)*length,a);
+      waterline(center+side*(shape.halfBeam(shoulder)+.1+reach),shoulder,b);
+      stroke(frame,a,b,.085+.36*bow+.08*spill,.52*breaking,vx,vz);
+      waterline(center+side*(shape.halfBeam(.27*length)+.14+1.16*reach),.27*length,a);
       stroke(frame,b,a,.11+.39*bow,.39*breaking,vx,vz);
     }
   }
