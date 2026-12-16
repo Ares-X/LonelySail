@@ -2447,9 +2447,11 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             let wet = textureSampleLevel(uFroth_image,uFroth_sampler,q,0f);
             let aged = smoothstep(.05f,.48f,wet.y-wet.x);
             let relief = wet.x * (.06f + 1.68f*grain);
-            let air = smoothstep(.04f,.61f,wet.y);
-            let torn = smoothstep(.28f,.72f,grain+.22f*wet.x-.13f*aged);
-            wakeFoam = fade*smoothstep(.015f,.69f,relief)*(.24f+.76f*torn);
+            // The plume edge is torn by the same eddies, over about a metre, and thins out instead of stopping.
+            let plume = textureSampleLevel(uFroth_image,uFroth_sampler,center + .017f*(swirl.wz-vec2(.5f)) + .006f*(fibres.zw-vec2(.5f)),0f).y;
+            let air = .72f*(1f-exp(-1.5f*plume*plume*(.35f+1.3f*swirl.w)));
+            let torn = smoothstep(.39f,.61f,grain+.2f*wet.x-.1f*aged);
+            wakeFoam = fade*smoothstep(.05f,.6f,relief)*(.1f+.9f*torn);
             wakeC = fade * air;
             wake = fade * min(1f,wet.x);
             wakeScar = wakeC * aged;
