@@ -106,7 +106,12 @@ const url=pathToFileURL(path.resolve(process.argv[2] || qaGamePath())).href+'?te
     // Restore the exploratory archive via the existing file-picker and confirmation.
     await page.keyboard.press('h');
     await page.locator('#save-import-file').setInputFiles({name:'survey.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
+    // Import reloads the page. Read the new ledger only after the new
+    // document has installed the game controls and presented its first frame.
+    const reloaded=page.waitForEvent('framenavigated',frame=>frame===page.mainFrame());
     await page.locator('#decision-accept').click();
+    await reloaded;
+    await waitForVoyageFrame(page);
     await page.waitForFunction(()=>sailQA.Ledger.loaded && sailQA.Ledger.state.archiveId);
     await open();
     assert.equal(await mode.getAttribute('aria-pressed'),'true');
