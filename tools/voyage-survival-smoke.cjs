@@ -312,6 +312,36 @@ async function warningAndCasualty(page,other,balance) {
   assert.equal(nextEvents.filter(id=>id==='departure').length,1);
 }
 
+async function polarWreckJournal(page) {
+  const restored=await page.evaluate(()=>{
+    const {S, VoyageSurvival, harbourAt}=sailQA;
+    // Replay the state recorded after opposite polar exits without sailing two full test laps.
+    const circuit={away:true,xRun:80,firstPole:-1,polar:true};
+    VoyageSurvival.applyPosition({...VoyageSurvival.position(),circuit});
+    const resumed=S.worldCircuit?.polar;
+    VoyageSurvival.phase='wrecked';
+    VoyageSurvival.resetAtPort('cape');
+    return {resumed,berth:harbourAt()?.id,distance:S.dist,cleared:S.worldCircuit===null};
+  });
+  await page.locator('#launch').click();
+  await page.waitForFunction(()=>sailQA.underway);
+  const next=await page.evaluate(async()=>{
+    const {Boat, HARBOURS, S, VoyageLog, Waves, Ledger, step}=sailQA;
+    const home=HARBOURS.find(port=>port.id==='home');
+    // Feed just the final wet arrival of the short replacement voyage.
+    Object.assign(Waves,{originX:home.x,originZ:home.z});
+    Object.assign(Boat,{x:0,z:0,u:0,v:0,area:0});
+    S.dist=2412;
+    step(.02,0);
+    VoyageLog.update(true);
+    await VoyageLog.flush(true);
+    return Ledger.state.logbook.voyages.find(record=>record.id===VoyageLog.id)?.events.map(event=>event.id);
+  });
+  assert.ok(next?.includes('departure'),'The new short voyage was recorded');
+  assert.ok(!next.some(id=>id.startsWith('world-circuit:')),'An interrupted polar voyage is not completed by the new Cape-to-Home leg');
+  assert.deepEqual(restored,{resumed:true,berth:'cape',distance:0,cleared:true});
+}
+
 async function swimAndClimb(context,touch) {
   const page=await context.newPage();
   await boot(page);
@@ -500,6 +530,7 @@ async function main() {
     assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Boat.ship.id,sailQA.harbourAt()?.id]),[120,'sloop','home']);
     const balance=await earnAndBuy(page);
     await warningAndCasualty(page,other,balance);
+    await polarWreckJournal(page);
     await practiceIsolation(browser);
     await compareSameCrest(browser);
     await swimAndClimb(await browser.newContext({viewport:{width:1080,height:720}}),false);
