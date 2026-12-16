@@ -83,6 +83,7 @@ struct gl_DefaultUniformBlock {
     uCampRain: vec4<f32>,
     uCampFire: vec4<f32>,
     uCampGlow: vec4<f32>,
+    uHandLamp: vec4<f32>,
     uCampRoofY: vec2<f32>,
     uCamPos: vec3<f32>,
     uLandRange: f32,
@@ -2934,6 +2935,13 @@ fn shadeLand() {
         let strikeSurfaceLightSample = strikeSurfaceLight(&strikeSurfaceLightN, &strikeSurfaceLightPoint);
         lit_6 = lit_6 + strikeSurfaceLightSample;
     }
+    if condition_pineCampPresent {
+        let beach = 1f-smoothstep(1.25f,2.44f,vW_1.y);
+        let clearing = (.24f+.18f*traffic+.14f*n2_)*campArea*(1f-.85f*campRoof);
+        let openSand = max(beach,clearing)*max(0f,N_2.y);
+        let moon = unnamed.uMoonCol * clouds.y * smoothstep(.01f,.21f,unnamed.uMoonDir.y);
+        lit_6 += openSand*moon*vec3(2.2f,2.7f,3.6f) + handLamp(unnamed.uHandLamp.xyz-vW_1,N_2);
+    }
     col_4 = alb_2 * lit_6;
     if (campArea > 0f) {
         col_4 = col_4 * (1f - 0.3f * campRoof);
@@ -3049,3 +3057,5 @@ fn main(@location(3) vH: f32, @location(2) vLP: vec2<f32>, @location(0) vW: vec3
 
 }
 //!include lean-dissolve.wgsl
+
+//!include hand-lamp.wgsl
