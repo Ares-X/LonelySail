@@ -78,9 +78,14 @@ if (!Number.isSafeInteger(timeout) || timeout <= 0) {
 const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lonely-sail-smoke-'));
 // Wiki only needs its own build and a DOM/media browser, never the game or GPU lock. The few smokes picked for a
 // change run side by side under one hold of the lock, as release:verify runs its matrix; `npm test` runs one at a time.
-let gpu = null;
+const active = new Set(), pending = [];
+let gpu = null, interrupted;
+function interrupt(signal) {
+  interrupted = signal;
+  for (const child of active) child.kill('SIGKILL');
+}
 if (changedOnly && runs.some(({name}) => name !== 'wiki-smoke.cjs')) {
-  gpu = require('./gpu-lock.cjs').acquireGpuLock('smoke:changed ' + path.basename(root));
+  gpu = require('./gpu-lock.cjs').acquireGpuLock('smoke:changed ' + path.basename(root), 'mac', interrupt);
   execFileSync(process.execPath, [path.join(__dirname, 'build-game.cjs')], {cwd:root, stdio:'inherit'});
 }
 const heartbeat = gpu && setInterval(gpu.touch, 60000);
@@ -94,20 +99,41 @@ function runSmoke({name, group}) {
   const started = Date.now();
   const limit = gpu ? Math.max(1000, Math.min(timeout, deadline - started)) : timeout;
   return new Promise(resolve => {
-    const child = spawn(process.execPath, args, {stdio:['ignore', fd, fd], env: group ? {...process.env, SMOKE_GROUP:group} : process.env});
+    const env = {...process.env};
+    if (group) env.SMOKE_GROUP = group;
+    if (gpu) env.SMOKE_BROWSER_IPC = '1';
+    const stdio = ['ignore', fd, fd];
+    if (gpu) stdio.push('ipc');
+    const child = spawn(process.execPath, args, {stdio, env});
+    active.add(child);
+    const retire = gpu && require('./smoke-browser.cjs').superviseBrowsers(child);
     // A child may ignore SIGTERM.
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, limit);
-    child.on('close', (code, signal) => {
+    child.on('close', async (code, signal) => {
       clearTimeout(timer);
+      active.delete(child);
       fs.closeSync(fd);
+      let blocked = false;
+      if (retire) {
+        const browsers = await retire();
+        const done = Promise.all(browsers.map(b => b.done));
+        pending.push(done);
+        let alarm;
+        await Promise.race([done, new Promise(resolve => {alarm = setTimeout(resolve, 5000);})]);
+        clearTimeout(alarm);
+        for (const browser of browsers) if (!browser.cleaned()) {
+          blocked = true;
+          console.error('等待测试浏览器退出及配置清理，继续持有 GPU 锁。',browser.pid,browser.profile);
+        }
+      }
       const seconds = ((Date.now() - started) / 1000).toFixed(1);
-      if (code === 0) {
+      if (code === 0 && !blocked && !interrupted && !timedOut) {
         console.log(`${label.padEnd(38)}通过（${seconds} 秒）`);
         fs.unlinkSync(log);
         return resolve(true);
       }
-      const reason = timedOut ? 'ETIMEDOUT' : signal || `退出码 ${code}`;
+      const reason = interrupted || (blocked ? '浏览器清理受阻' : timedOut ? 'ETIMEDOUT' : signal || `退出码 ${code}`);
       console.log(`${label.padEnd(38)}失败（${seconds} 秒）`);
       console.error(`${label} 失败（${seconds} 秒，${reason}）\n${log}`);
       console.error(fs.readFileSync(log, 'utf8').trimEnd().split('\n').slice(-25).join('\n'));
@@ -122,10 +148,11 @@ function runSmoke({name, group}) {
   await Promise.all(Array.from({length:changedOnly ? runs.length : 1}, async () => {
     for (let run; (run = queue.shift());) results.push(await runSmoke(run));
   }));
-  if (heartbeat) clearInterval(heartbeat);
-  gpu?.release();
   const failures = results.filter(passed => !passed).length;
   if (failures === 0) fs.rmdirSync(logDir);
   console.log(`通过 ${runs.length - failures} 项，失败 ${failures} 项。`);
-  process.exitCode = failures ? 1 : 0;
+  process.exitCode = failures || interrupted ? 1 : 0;
+  await Promise.all(pending);
+  if (heartbeat) clearInterval(heartbeat);
+  gpu?.release();
 })();
