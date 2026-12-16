@@ -61,6 +61,7 @@ const PR = {
   shoreMist: make('port-mist', 'port mist', {unfilterable:['uDepth']}),
   shore: make('port-town', 'port town'),
   propColour: make('three', 'prop colour'),
+  pineEdge: make('pine-edge', 'camp forest edge'),
   propColourUv: make('three-4', 'prop colour uv'),
   propMapped: make('three-5', 'prop mapped'),
   // The harbour cargo's materials by the maps they carry (m base colour, a occlusion, n normal, r roughness, x metalness, c vertex colours,
