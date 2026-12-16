@@ -1,4 +1,4 @@
-import { restByFire } from '../camping/night.js';
+import { advanceNight, restByFire } from '../camping/night.js';
 import { CampLife, CampCooking, VoyageLog, HelmAssist } from './aboard.js';
 import { Activity } from './activity.js';
 import { Boat, noGoAngle } from '../vessels/boat-state.js';
@@ -183,6 +183,7 @@ const Anchorage = {
     this.sync();
     this.save();
   },
+  advanceNight,
   async rest() {
     const point=this.point;
     if (!point || !VoyageSurvival.canAct || modalPaused(PassagePilot.target)) return;
