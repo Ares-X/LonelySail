@@ -110,3 +110,24 @@ test('every named sea owns its fishing catalogue without changing the reef or pr
   assert.equal(genericFishingGrounds.coast.berth,'cape');
   assert.equal(genericFishingGrounds.offshore.berth,'tide-line');
 });
+
+
+test('coastal voyage points follow their real anchors without moving other sites',async()=>{
+  const homeBay=places.find(place=>place.id==='home-bay-shore');
+  const habitat=places.find(place=>place.id==='turtle-habitat');
+  const originalOffsets=[homeBay.offsetM,habitat.offsetM];
+  const original=await import('../src/world/vantage-scenes.js');
+  const scene=(catalog,id)=>catalog.sceneOrigin(catalog.sceneCatalog.find(p=>p.id===id));
+  const lagoon=scene(original,'glass-lagoon'), turtle=scene(original,'turtle-reef'), camp=scene(original,'pine-camp');
+  assert.deepEqual(lagoon,{x:-277418,z:60319});
+  assert.deepEqual(turtle,{x:-255437,z:59111});
+  try {
+    homeBay.offsetM=homeBay.offsetM.map((m,i)=>m+[17,-8][i]);
+    habitat.offsetM=habitat.offsetM.map((m,i)=>m+[-12,21][i]);
+    const moved=await import('../src/world/vantage-scenes.js?shifted-coastal-anchors');
+    assert.deepEqual(scene(moved,'glass-lagoon'),{x:lagoon.x+17,z:lagoon.z-8});
+    assert.deepEqual(scene(moved,'turtle-reef'),{x:turtle.x-12,z:turtle.z+21});
+    assert.deepEqual(scene(moved,'pine-camp'),camp);
+    assert.deepEqual(DEPARTURE,{x:-275712,z:54016});
+  } finally { [homeBay.offsetM,habitat.offsetM]=originalOffsets; }
+});
