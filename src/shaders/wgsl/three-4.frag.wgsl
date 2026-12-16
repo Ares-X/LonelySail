@@ -59,6 +59,7 @@ struct gl_DefaultUniformBlock {
     sceneFog: f32,
     sceneFogColor: vec3<f32>,
     uHandLamp: vec4<f32>,
+    uCoals: vec4<f32>,
     sceneSkyScale: f32,
     sceneSkyReady: f32,
     uSceneSunDir: vec3<f32>,
@@ -905,6 +906,18 @@ fn main_1() {
         let key=unnamed.directionalLights[0];
         let back=clamp(-dot(key.direction,normal_2),0f,1f);
         outgoingLight += diffuseColor_1.rgb*(sky*.17f+key.color*(.016f+.034f*back));
+    }
+    // Only the billets inside the ring. Heat shows through splits running
+    // with the grain; the same UVs also cover the unlit pile under the tarp.
+    if (unnamed.uCoals.w > 0f && campMetres_1.x > 1.5f && vColor_1.a < 2.5f) {
+        let p = vSceneWorld_1-unnamed.uCoals.xyz;
+        let hot = unnamed.uCoals.w*(1f-smoothstep(.14f,.37f,length(p)));
+        let chip = barkGrain(campMetres_1*vec2(33f,11f)+p.xy*6f);
+        let grain = barkGrain(campMetres_1*vec2(17f,3f)+vec2(chip*.58f,p.z*5f));
+        let crack = smoothstep(.46f,.81f,chip)*(1f-smoothstep(.02f,.1f,abs(grain-.47f)));
+        let ember = hot*(.006f+.53f*crack);
+        let char = min(1f,hot)*(.65f+.24f*grain);
+        outgoingLight = outgoingLight*(1f-char)+vec3(1f,.087f,.004f)*ember;
     }
     outgoingLight += hearthBounce(geometryPosition_4,normal_2,diffuseColor_1.rgb);
     diffuseColor_1.w = 1f;
