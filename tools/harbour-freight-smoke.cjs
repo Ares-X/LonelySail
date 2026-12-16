@@ -272,6 +272,12 @@ async function main() {
     await page.locator('#quay-deliver').waitFor();
     assert.match(await page.locator('#quay-deliver').innerText(),/递上引航灯/);
     assert.ok(await page.locator('#passage-helm').isHidden(),'到栈桥时引水员交还了船舵');
+    // Give a skipper time to read the handover before pressing J.
+    const berth=await page.evaluate(()=>{
+      for(let i=0;i<900;i++) sailQA.advanceFrame(1/30);
+      return {port:sailQA.harbourAt()?.id,canvas:sailQA.Boat.area,ground:sailQA.Boat.ground};
+    });
+    assert.deepEqual(berth,{port:'cape',canvas:0,ground:0});
     const lens=await page.evaluate(()=>({...sailQA.Freight.current(),fee:sailQA.Freight.payment(sailQA.Freight.current())}));
     await page.keyboard.press('j');
     await page.locator('#quay-reply').waitFor();
