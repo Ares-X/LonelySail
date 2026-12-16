@@ -59,6 +59,7 @@ function hoistBox(lift,n) {
 
 // Metres from the departure quay; the cape's waters follow the keeper's berth.
 const capeBerth=HARBOURS.find(port=>port.id==='cape');
+const CAPE_FLOAT_AFTER=3600; // One hour of eligible sailing.
 const fromCape=(x,z)=>[capeBerth.x-DEPARTURE.x+x,capeBerth.z-DEPARTURE.z+z];
 const ShoreSalvage = {
   finds:[
@@ -78,14 +79,15 @@ const ShoreSalvage = {
   waters:[
     [-88,-6,'从起航港往东出港约百米。'],
     [-110,30,'从起航港往东出港，偏北一点的水面上找。'],
-    [...fromCape(45,-5),'从灯岬港向西，出泊位后放慢一点。'],
-    [...fromCape(-6,-74),'到灯岬港以南，栈桥外的水面上找。'],
+    [...fromCape(45,-5),'从灯岬港向西，出泊位后放慢一点。','cape'],
+    [...fromCape(-6,-74),'到灯岬港以南，栈桥外的水面上找。','cape'],
     [-62,75,'从起航港向东北，注意散在水面上的软木片。']
   ],
   find(n) { return this.finds[n===0?0:1+(n-1)%(this.finds.length-1)]; },
-  clue(n) { return this.waters[n%this.waters.length][2]+this.find(n).sign; },
+  water(n) { return this.waters[n%this.waters.length]; },
+  clue(n) { return this.water(n)[2]+this.find(n).sign; },
   point(n) {
-    const [x,z]=this.waters[n%this.waters.length], t=S.simT*.075+n;
+    const [x,z]=this.water(n), t=S.simT*.075+n;
     return {x:DEPARTURE.x+x+2.4*Math.sin(t), z:DEPARTURE.z+z+1.7*Math.sin(t*.68)};
   },
   closeCrate() {
@@ -224,6 +226,9 @@ const ShoreSalvage = {
       if (adjacent || (s.tipped && !Freight.current() && f.range<125)) {
         const item=this.find(s.landed);
         title=crate?'漂来的木箱':adjacent?'漂来的'+({keepsake:'玻璃浮球',float:'玻璃浮球',box:'船钉匣',reel:'绕线木筒'}[item.kind]):'寻物口信';
+        // Float kind and water rotate independently; the Cape owner doesn't locate the object.
+        if(!crate && adjacent && item.kind==='float' && this.water(s.landed)[3]==='cape' &&
+            FreeSeaEncounters.sailingSeconds>=CAPE_FLOAT_AFTER)title='浪里的青玻璃';
         const rail=f.side==='port'?'左舷':'右舷';
         words=crate && Math.abs(f.fore)<=4 && f.range>Boat.ship.beam*.5+5 && !f.alongside ? '木箱还在钩尖以外，往'+rail+'靠一点。' : adjacent?(f.alongside?(f.slow?'绳圈贴着'+rail+'，伸钩就能够到。':'失物在'+rail+'。按住卸风，减到 3.6 节以内。'):
           (f.fore < -4?'失物已落在船尾。转回来，让它从舷边过。':'从'+rail+'一侧靠上，让绳圈和船身并排。')):this.clue(s.landed);

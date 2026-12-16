@@ -204,6 +204,7 @@ function isCheckpoint(saved) {
 export const FreeSeaEncounters={
   get active(){return director?.active;},
   get enabled(){return voyageSlot==='free';},
+  get sailingSeconds(){return this.enabled && !voyage && !fromRlyeh && director ? director.elapsed : 0;},
   update(W,travelDt) {
     if (!director) {
       startDirector();

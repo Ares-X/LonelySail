@@ -5,6 +5,7 @@ import { compileFunction } from 'node:vm';
 import { transformSync } from 'esbuild';
 import { mulberry32, smooth, TAU } from '../src/core/math.js';
 import { makeSeaEncounterDirector } from '../src/world/sea-encounter-director.js';
+import { DEPARTURE, Globe, HARBOURS } from '../src/world/geography.js';
 import { seaEncounterClue, seaEncounterText } from '../src/world/sea-encounter-text.js';
 
 const kinds=['whale','terns','fish','lantern'].map(id=>({id,weight:()=>1}));
@@ -254,4 +255,72 @@ test('an actual free-sailing sighting keeps its pair and never advances encounte
     else if(a || b)assert.deepEqual(a,b);
   }
   assert.deepEqual(live.checkpoint(),resumed.checkpoint());
+});
+
+test('the late Cape float changes only its existing nearby label',()=>{
+  const s={landed:3,aboard:false,tipped:false}, nodes=new Map();
+  const Boat={u:.85,v:0,heading:0,ship:{length:8,beam:2.4}};
+  const position={x:0,z:0};
+  const host={
+    bootQuery:new URLSearchParams(),voyage:null,fromRlyeh:false,voyageSlot:'free',
+    makeSeaEncounterDirector,mulberry32,DEPARTURE,Globe,HARBOURS,
+    Activity:{fishing:'off'},Boat,underway:true,FogVoyage:{},CampShore:{},S:{simT:0},
+    Ledger:{state:{salvage:s}},Weather:{absX:()=>position.x,absZ:()=>position.z},wreckWatch:()=>{},
+    byId(id){if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);},
+  };
+  const free=headless('voyage/free-sea-encounters.js',host).FreeSeaEncounters;
+  let crate=null;
+  host.FreeSeaEncounters={get active(){return crate && {crate};},get sailingSeconds(){return free.sailingSeconds;}};
+  const {ShoreSalvage:shore}=headless('harbour/shore-salvage.js',host);
+  shore.card={};
+  const age=elapsed=>free.restore({elapsed,next:Math.ceil(elapsed)+60,last:[],randomState:37});
+  const near=n=>{
+    s.landed=n;
+    const p=shore.point(n);
+    position.x=p.x+3;
+    position.z=p.z;
+    return p;
+  };
+  const hud=()=>{
+    shore.hud();
+    return [shore.card.hidden,host.byId('shore-title').textContent,
+      host.byId('shore-words').textContent,host.byId('shore-hooks').hidden];
+  };
+
+  const cape=HARBOURS.find(p=>p.id==='cape'), close=near(3);
+  assert.ok(Math.hypot(Globe.dx(close.x-cape.x),close.z-cape.z)<76);
+  assert.equal(shore.find(3).kind,'float');
+  age(3599.99);
+  const before=hud();
+  assert.deepEqual(before,[false,'漂来的玻璃浮球','绳圈贴着右舷，伸钩就能够到。',false]);
+  age(3600);
+  const checkpoint=structuredClone(free.checkpoint());
+  assert.deepEqual(hud(),[false,'浪里的青玻璃',...before.slice(2)]);
+  assert.deepEqual(free.checkpoint(),checkpoint,'observing the card must not mutate the voyage clock');
+  Boat.u=2;
+  assert.deepEqual(hud(),[false,'浪里的青玻璃','失物在右舷。按住卸风，减到 3.6 节以内。',false]);
+  Boat.u=.85;
+  position.x+=100;
+  assert.equal(hud()[0],true,'no new card outside the existing nearby band');
+
+  const elsewhere=near(6);
+  assert.equal(shore.find(6),shore.find(3),'same kind and owner, different water');
+  assert.ok(Math.hypot(Globe.dx(elsewhere.x-cape.x),elsewhere.z-cape.z)>1000);
+  assert.deepEqual(hud(),before);
+  const otherCapeWater=near(12);
+  assert.ok(Math.hypot(Globe.dx(otherCapeWater.x-cape.x),otherCapeWater.z-cape.z)<49);
+  assert.deepEqual(hud(),[false,'浪里的青玻璃',...before.slice(2)],'the other real Cape water also works');
+  near(2);
+  assert.equal(hud()[1],'漂来的船钉匣','other lost items at the Cape do not get the label');
+
+  const cratePoint=near(3);
+  crate=cratePoint;
+  assert.equal(hud()[1],'漂来的木箱','the active crate takes precedence');
+  crate=null;
+  s.aboard=true;
+  assert.equal(hud()[0],true,'after hoisting there is no extra offer');
+  s.aboard=false;
+  host.voyageSlot='story';
+  assert.deepEqual(hud(),before,'the unreleased free-sailing clock is not read in story mode');
+  assert.equal(s.landed,3);
 });
