@@ -281,6 +281,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     setU(P,'uLanternPos',lanternPos); setU(P,'uLanternOn',S.lanternOn); setU(P,'uLanternCol',[1,.6,.26]);
   }
   ShoreSalvage.draw(P);
+  FreeSeaEncounters.active?.pod?.draw(P,omit);
   EncounterVessel.draw(P,vp,eye,frameTime,mirrored);
   setU(P,'uModel',M4.ident()); setU(P,'uWet',W.rain*.55);
   if (Birds.soup.count && omit!==Birds) draw(P,Birds.soup.mesh,State.opaque,0,Birds.soup.count);
