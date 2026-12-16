@@ -292,6 +292,10 @@ export function nearestLane(id,x,z,bed=0) {
   }
   return {channel,nearest,bed};
 }
+export function inChurchyard(x,z) {
+  return x >= -79 && x <= -62 && z <= -171 && z >= -190;
+}
+
 export function ground(id, x, z, natural) {
   const { lots } = shores[id];
   const d = -z;
@@ -321,7 +325,7 @@ export function ground(id, x, z, natural) {
   }
   const {channel,nearest,bed}=nearestLane(id,x,z,h);
   h += (bed - h) * Math.max(channel,ramp(nearest, 6, 2.2));
-  if (id === 'home' && x >= -79 && x <= -62 && d >= 171 && d <= 190) h = 26;
+  if (id === 'home' && inChurchyard(x,z)) h = 26;
   // Only the closest plot can flatten this point. Applying every blend in
   // lot order used to lift the back corners of adjacent downhill houses.
   let margin=4.1, sill=h;

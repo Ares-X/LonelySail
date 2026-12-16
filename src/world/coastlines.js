@@ -1,6 +1,6 @@
 import { seaClimateAt } from './climate.js';
 import { polarSeamWater, polarShelfBed } from './polar-passages.js';
-import { ground, lighthouseFoot, nearestLane, shores } from './port-shores.js';
+import { ground, inChurchyard, lighthouseFoot, nearestLane, shores } from './port-shores.js';
 import { homeIslandSurvey, openWaterClearings, placePoint, worldDatum } from './layout.js';
 import { Boat } from '../vessels/boat-state.js';
 import {
@@ -1124,13 +1124,14 @@ function* addIslandScrub(B,I){
       if(y<2.2 || (I.light && Math.hypot(x-I.light.lx,z-I.light.lz)<8))continue;
       const grade=Math.hypot(islHeightJ(I,x+1,z)-y,islHeightJ(I,x,z+1)-y);
       if(grade>.94)continue;
-      // Keep branches off the steps. Still draw the same random numbers for
-      // the trimmed plants, so every other patch stays where it was.
-      const onLane=town && nearestLane(town,Globe.dx(I.x-origin.x)+x,I.z-origin.z+z).nearest<4;
-      // Replace the large crossed fans close to the keeper's terrace with
-      // small salt-pruned shoots, without moving the next group of trees.
-      const lowHedge=town==='cape' && Math.hypot(Globe.dx(I.x-origin.x)+x+82,I.z-origin.z+z-61)<21;
-      const patch=onLane || lowHedge ? new WoodlandMesh() : B;
+      // The steps, walled churchyard and keeper's terrace have their own
+      // planting. Consume the same random sequence for every trimmed shrub.
+      let patch=B;
+      if(town){
+        const u=Globe.dx(I.x-origin.x)+x, v=I.z-origin.z+z;
+        const tended=town==='home' ? inChurchyard(u,v) : Math.hypot(u+82,v-61)<21;
+        if(tended || nearestLane(town,u,v).nearest<4)patch=new WoodlandMesh();
+      }
       if(j<(woodland?3:2) && grade<.70 && y>3.5 && lee+.60*inland>(woodland?.53:.67)){
         coastalTree(patch,r,x,y,z,height*(.63+.47*r()),wind+.31*(r()-.5),1-lee,conifer,tone);
       }else{
