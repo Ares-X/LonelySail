@@ -51,6 +51,7 @@ async function checkControls(page) {
 async function checkLampMist(page) {
   await page.goto(url+'&practice&scene=09');
   await waitForVoyageFrame(page);
+  assert.equal(await page.evaluate(()=>sailQA.Weather.cur.bio),0,'Ordinary night sailing at the cape');
   const mist=()=>page.evaluate(()=>sailQA.Weather.cur.mist);
   const clear=await mist();
   for (const key of ['4','1']) {
@@ -64,6 +65,26 @@ async function checkLampMist(page) {
     assert.ok(key==='4' ? clear<mid && mid<end : before>mid && mid>end,
       'Lamp scattering must follow both the arrival and retreat of fog');
   }
+}
+
+async function checkNightWater(page) {
+  await page.goto(url+'&practice&scene=14');
+  await waitForVoyageFrame(page);
+  const readings=await page.evaluate(()=>{
+    const {Weather,Boat,Waves,DEPARTURE,Sky}=sailQA;
+    function read() {
+      Weather.hour=23;
+      Sky.update(Weather.cur,Weather.hour);
+      Weather.update(0);
+      return [Weather.cur.bio,Weather.mood];
+    }
+    const tide=read();
+    // The former glow preview was on a random bright patch outside the star tide.
+    Boat.x=DEPARTURE.x-200-Waves.originX; Boat.z=DEPARTURE.z+1400-Waves.originZ;
+    Weather.init();
+    return [tide,read()];
+  });
+  assert.deepEqual(readings,[[1,'night'],[0,'starry']]);
 }
 
 async function checkForecast(page) {
@@ -131,7 +152,7 @@ async function checkWeatherMap(page) {
       const errors=[];page.on('pageerror',error=>errors.push(error.message));
       try {
         await checkControls(page);
-        if (viewport.width>400) {await checkForecast(page); await checkWeatherMap(page); await checkLampMist(page);}
+        if (viewport.width>400) {await checkForecast(page); await checkWeatherMap(page); await checkLampMist(page); await checkNightWater(page);}
         assert.deepEqual(errors,[]);
       } finally {await page.close();}
     }

@@ -43,7 +43,7 @@ const sceneCatalog = [
   { id:'11', title:'渡星 · 横风快航', dx:2100, dz:-380, ship:'catamaran', weather:'晴朗', hour:14.3, course:87, orbit:32, distance:12, speed:4.3 },
   { id:'12', title:'夜鸦 · 黄昏顺风', dx:-700, dz:1280, ship:'corsair', weather:'晴朗', hour:17.73, course:25, orbit:37, distance:11.35, pitch:-.043, frameX:-.31, frameY:.255, minFrameAspect:1.30 },
   { id:'13', title:'月光 · 外海夜航', dx:-181, dz:-6306, weather:'晴朗', hour:3.8, course:130, orbit:0, view:1, vistaRange:69, frameX:.38 },
-  { id:'14', title:'夜光 · 荧光尾流', dx:-200, dz:1400, weather:'晴朗', hour:3.8, course:94, orbit:55, pitch:.07, distance:7.4, speed:4.3, frameX:.06 },
+  { id:'14', title:'夜光 · 荧光尾流', region:SeaRegions.places.find(sea=>sea.id==='star-tide'), weather:'晴朗', hour:3.8, course:94, orbit:55, pitch:.07, distance:7.4, speed:4.3, frameX:.06 },
   { id:'15', title:'鲸息 · 甲板相遇', dx:1700, dz:2500, weather:'微风', hour:6.28, course:110, view:2, orbit:57, pitch:-.03, minFrameAspect:1.04 },
   { id:'16', title:'晨航 · 海鸟掠帆', dx:8260, dz:-7914, ship:'junk', weather:'晴朗', hour:5.86, course:148, orbit:143, view:1, vistaRange:36, vistaEye:4.2, frameX:.08 },
   { id:'17', title:'拉莱耶 · 雾后的灰影', site:'sleeper', dx:591, dz:782, weather:'雾中长涌', hour:7.45, course:205, orbit:156, view:1, vistaRange:19, vistaEye:3.3, frameX:.55, frameY:-.02, minFrameAspect:16/9 },
