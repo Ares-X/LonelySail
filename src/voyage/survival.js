@@ -342,7 +342,10 @@ const VoyageSurvival = {
     else if (cargo && cargo.kind!=='mail') {
       const next=Math.max(0,cargo.condition-loss*.011);
       if (specialtyCargo[cargo.kind]) damageSpecialty(cargo,next,'遭遇破浪，货物受损');
-      else cargo.condition=next;
+      else {
+        if (next<cargo.condition) cargo.damageCause='破浪冲过甲板，货物受损';
+        cargo.condition=next;
+      }
     }
     const condition=cargo?.condition, damageCause=cargo?.damageCause;
     Ledger.change(draft=>{
@@ -356,7 +359,10 @@ const VoyageSurvival = {
       if (cargo && saved?.id===cargo.id) {
         if (cargoLost) draft.freight.cargo=null;
         else if (damageCause && saved.owner===Freight.owner && specialtyCargo[saved.kind]) damageSpecialty(saved,condition,damageCause);
-        else saved.condition=Math.min(saved.condition,condition);
+        else {
+          saved.condition=Math.min(saved.condition,condition);
+          if (damageCause) saved.damageCause=damageCause;
+        }
       }
     }).then(()=>{if (cargoLost && !this.pending) toast('破浪冲过甲板 · 货物已经落海');})
       .catch(error=>{if (Freight.lostCargoId===cargo?.id) Freight.lostCargoId=null; toast(error.message);});

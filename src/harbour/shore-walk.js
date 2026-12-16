@@ -56,14 +56,14 @@ export function shoreWalk(plan,from,to,yaw,pitch) {
     const radius=Math.min(.1,1.4/distance,u,1-u);
     const pos=mix3(eye,mix3(at(u-radius),at(u+radius),.5),.5);
     const turn=smooth(0,.28,t)*(1-smooth(.7,1,t));
-    const ahead=hairpins ? facing(at(u-.045),at(u+.19)) : facing(at(u-.24),at(u+.24));
+    const ahead=hairpins ? facing(at(u-.047),at(u+.075)) : facing(at(u-.24),at(u+.24));
     // Glance into the bend without spinning round on a short step back.
     const pan=yaw+angWrap(look.yaw-yaw)*u;
     const routeYaw=hairpins
       ? axis+lerp(lerp(angWrap(yaw-axis),angWrap(look.yaw-axis),u),angWrap(ahead.yaw-axis),turn)
       : pan+.9*Math.sin(ahead.yaw-pan)*turn;
     pos[1]+=.032*Math.sin(TAU*phase)*turn;
-    return {eye:pos,yaw:routeYaw,pitch:lerp(lerp(pitch,look.pitch,u),ahead.pitch-.045,turn),
+    return {eye:pos,yaw:routeYaw,pitch:lerp(lerp(pitch,look.pitch,u),ahead.pitch-(hairpins?.18:.045),turn),
       fov:lerp(start.fov,end.fov,u),step:Math.floor(phase+.5),
       planks:from==='pier' && u*distance<lengths[1] || to==='pier' && u*distance>lengths.at(-2)};
   }};
