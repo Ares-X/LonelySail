@@ -2,6 +2,7 @@ import { surveyBytes, surveyColumns, surveyRecord, surveyRows } from '../storage
 import { DEPARTURE, Globe, SeaRegions } from '../world/geography.js';
 import { byId, toast } from '../ui/dom.js';
 import { Weather } from '../world/weather.js';
+import { fogChartless, northernFog } from '../world/layout.js';
 import { Islands, islandSightRange } from '../world/coastlines.js';
 import { Chart } from './chart.js';
 
@@ -62,7 +63,7 @@ const ChartSurvey={
     if (Ledger.loaded) this.load();
   },
   has(id) { return !!(this.cells[id>>3] & (1<<(id&7))); },
-  knows(place) { return !this.enabled || !!this.places[place.id] || place===Chart.target; },
+  knows(place) { return !fogChartless(place.z) && (!this.enabled || !!this.places[place.id] || place===Chart.target); },
   name(place) {
     const nickname=this.enabled && this.places[place.id];
     return typeof nickname==='string' ? nickname : place.name;
@@ -73,7 +74,7 @@ const ChartSurvey={
     return Math.abs(lat).toFixed(2)+'°'+(lat<0?'S':'N')+' '+Math.abs(lon).toFixed(2)+'°'+(lon<0?'W':'E');
   },
   documentPlace(place) {
-    const visible=this.enabled && !!place && !!this.places[place.id];
+    const visible=this.enabled && !!place && this.knows(place) && !!this.places[place.id];
     byId('chart-survey-place').hidden=!visible;
     if (!visible) return;
     const input=byId('chart-survey-alias');
@@ -128,8 +129,12 @@ const ChartSurvey={
   record() {
     if (!Ledger.loaded) return;
     const x=Weather.absX(), z=Weather.absZ(), col=this.column(x), row=this.row(z);
+    if (fogChartless(z)) return;
+    const cellHeight=Globe.zSpan/surveyRows;
     let changed=false;
     for (let j=Math.max(0,row-1);j<=Math.min(surveyRows-1,row+1);j++) {
+      const top=Globe.zMax-j*cellHeight;
+      if (top>=northernFog.south && top-cellHeight<=northernFog.north) continue;
       for (let i=col-1;i<=col+1;i++) {
         const column=(i+surveyColumns)%surveyColumns, id=j*surveyColumns+column;
         if (this.has(id)) continue;
@@ -141,7 +146,7 @@ const ChartSurvey={
       }
     }
     for (const place of this.locations) {
-      if (this.places[place.id]) continue;
+      if (this.places[place.id] || fogChartless(place.z)) continue;
       const range=Math.hypot(Globe.dx(place.x-x),place.z-z);
       const inSight=place.kind==='sea' ? SeaRegions.metric(place,x,z)<place.R :
         range<Math.max(240,Math.min(1000,islandSightRange(place)));

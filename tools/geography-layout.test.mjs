@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {genericFishingGrounds,placePoint,places,weatherRiskOverlays,worldDatum} from '../src/world/layout.js';
+import {fogChartless,genericFishingGrounds,northernFog,placePoint,places,weatherRiskOverlays,worldDatum} from '../src/world/layout.js';
 import {fishingSpecies} from '../src/fishing/species.js';
 import {
   DEPARTURE,Globe,HARBOURS,SeaRegions,chartLeg,chartedLandmarks,homeBayBerth,homeBayShore,
-  nearSeaBounds,distantSeaBounds,nearSeaWeights,distantSeaWeights,pineLandingWater,templeSite
+  nearSeaBounds,distantSeaBounds,nearSeaWeights,distantSeaWeights,pineLandingWater,sleeperBank,templeSite
 } from '../src/world/geography.js';
 
 test('authored place ids are unique and all offsets resolve without a cycle',()=>{
@@ -63,6 +63,19 @@ test('the southern datum stays fixed while the story routes open west, east and 
     assert.ok(range>=min && range<=max,id);
     assert.ok(side==='west'?bearing>270:side==='east'?bearing<90:bearing<=20 || bearing>=340,id);
   }
+});
+
+test('the uncharted fog covers the relocated reef and encounter, not the two ports or northern approach',()=>{
+  const {south,north,fade}=northernFog;
+  assert.equal((south+north)/2-DEPARTURE.z,22_000);
+  assert.ok(south-fade>Math.max(...HARBOURS.map(port=>port.z))+18_000);
+  assert.ok(north+fade<placePoint('polar-drift').z);
+  assert.deepEqual([south-1,south,north,north+1].map(fogChartless),[false,true,true,false]);
+  const reef=placePoint('charted-rlyeh');
+  assert.deepEqual(reef,{x:-276902,z:76016});
+  assert.deepEqual([Globe.dx(sleeperBank.x-reef.x),sleeperBank.z-reef.z],[-155,-190]);
+  assert.ok(fogChartless(reef.z) && fogChartless(sleeperBank.z));
+  assert.ok(HARBOURS.every(port=>!fogChartless(port.z)));
 });
 
 test('moving a chart anchor moves only its dependants, not the world datum',()=>{
