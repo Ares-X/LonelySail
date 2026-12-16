@@ -558,7 +558,7 @@ const Spray = {
       if (this.sheetCount < this.sheets.length / 16) {
         this.sheets.set([root[0],root[1],root[2],side, f[0],f[1],retained,lateral,
           outward,upward,span,widening,
-          0,clamp(.21*upward+.10,.32,1.16),voyageRandom()*TAU,strength], this.sheetCount++ * 16);
+          0,clamp(.21*upward+.10,.26,.48),voyageRandom()*TAU,strength], this.sheetCount++ * 16);
       }
       // Each peeled ligament produces a small family of drops sharing a departure point and momentum.
       const bundles=Math.round(1+2*run+3*impact+(strike?2:0));
@@ -591,7 +591,7 @@ const Spray = {
       const sx = hit.x + f[0]*span*.5, sz = hit.z + f[1]*span*.5;
       if (this.sheetCount < this.sheets.length / 16) {
         this.sheets.set([sx,hit.y+.03,sz,side, f[0],f[1],surge,sway, fan,lift,span,0,
-          0,clamp(2*lift/9.81,.18,1.4),voyageRandom()*TAU,.24+.76*strength],this.sheetCount++*16);
+          0,clamp(2*lift/9.81,.18,.48),voyageRandom()*TAU,.24+.76*strength],this.sheetCount++*16);
       }
       const drops = Math.round(clamp(span * (2 + hit.entry), 4, 96) * bias);
       for (let j = 0; j < drops; j++) {
