@@ -213,7 +213,8 @@ function terrainModel() {
  const climate=make(bare(src('src/world/climate.js')),{...math,...layout,...geo},'seaClimateAt seasonPhaseAt');
  const weather=src('src/world/weather.js');
  const fields=make(cut(weather,'function ihash(','const seaRiskLevels'),{...math,...geo,...layout,...climate},'Field fbmJ ihash vnJ');
- const coast=src('src/world/coastlines.js'),terrain=make(cut(coast,'const ISL_CELL = ','  update(dt) {')+'};\n'+cut(coast,'const outerSkerries = ','// Sample a section once per bearing'),
+ const coast=src('src/world/coastlines.js'),skerries=coast.includes('\nconst skerry=')?'const skerry=':'const outerSkerries = ';
+ const terrain=make(cut(coast,'const ISL_CELL = ','  update(dt) {')+'};\n'+cut(coast,skerries,'// Sample a section once per bearing'),
        {...math,...geo,...layout,...shores,...climate,...polar,...fields},'Islands ISL_CELL islHeightJ worldCellX');
  terrain.Islands.prepareChart();
  return terrain.Islands;
