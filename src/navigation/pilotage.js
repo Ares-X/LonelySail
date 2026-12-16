@@ -391,7 +391,9 @@ const PassagePilot = {
     // through the wind, as the hand helm does. Wearing carries the hull a turning circle
     // to leeward, lost ground off a lee shore or when beating up to a harbour gate (#787).
     // With a tow the long turn can stall broadside as the sail and rudder balance.
-    if(Boat.ship.squareRig && !towing && current*target<0 && Math.abs(current-target)<Math.PI) error-=Math.sign(error)*TAU;
+    // Pick the side of the turn before applying leeway. Around a half-turn
+    // the wrapped error changes sign and would reverse the rudder mid-wear.
+    if(Boat.ship.squareRig && !towing && current*target<0) error=target-current+Math.sign(current)*TAU-drift;
     input.steer=clamp(error*3.3-Boat.yawRate*3.6,-1,1)*(sternFlow<-.06?-1:1);
     // Ease the weather helm as wind pressure grows. Reef through the halyard input.
     const keep=Math.min(this.sail,reefedArea(Boat.aws));
