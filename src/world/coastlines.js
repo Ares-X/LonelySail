@@ -1,5 +1,4 @@
 import { ground, lighthouseFoot, nearestLane, shores } from './port-shores.js';
-import { ancientLighthouses } from './layout.js';
 import { Boat } from '../vessels/boat-state.js';
 import {
   DEPARTURE, Globe, SeaRegions, chartedIsland, chartedLandmarks, chartedWorldLand, coastalBedrock,
@@ -707,14 +706,6 @@ const Islands = {
   const headland = Islands.landmarks[0];
   const [lx,lz] = lighthouseFoot;
   headland.light = { lx, lz, h: islHeightJ(headland, lx, lz) - 0.35, ph: -2.25 };
-}
-function attachAncientLighthouses(){
-  // Native voyages register the extra towers. The website's shared sea renderer does not need the atlas.
-  for(const tower of ancientLighthouses.slice(1)){
-    const shore=Islands.worldLand.find(I=>I.id===tower.owner);
-    const lx=Globe.dx(tower.x-shore.x),lz=tower.z-shore.z;
-    shore.light={lx,lz,h:islHeightJ(shore,lx,lz)-.35,ph:0,tower};
-  }
 }
 // The shoal is solid land. The apparition is offshore, too large to read
 // at close quarters; a bank can pass while the chart mark stays put.
@@ -1653,4 +1644,4 @@ function* buildGroveWood(I,branches){
 // Queued and resident coastal work, for the diagnostic panel (#435).
 const coastWork = () => ({tiles:pendingCoastalTiles.size, scenery:pendingScenery.size, groves:pendingGroves.size,
   shoreJobs:ShorePropagation.jobs.length, resident:nearbyScenery.size});
-export { WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, attachAncientLighthouses, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
+export { WoodlandMesh, ISL_CELL, Islands, coastWork, SleeperPassage, addIslandScrub, bindCoastalSurvey, islandAttributes, reliefInstances, buildAtollGrove, buildIslandMesh, buildScrubMesh, coastalRadius, coastalSurvey, collectMainlandBanks, finishScenery, islHeightJ, islShapeJ, islandMeshRows, nearbyScenery, needleSurveyMesh, outerSkerries, polarSceneryView, prepareGroveWood, requestScenery, scheduleCoastWork, islandSightRange };
