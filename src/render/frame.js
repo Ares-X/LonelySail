@@ -84,7 +84,7 @@ function drawVoyageFrame(omit, timer) {
   const coastFrameTime=performance.now();
   const lightVP = drawVesselShadow(timer);
   const works=collectHarbourObjects(Cam.pos,null,coastFrameTime,lighthouseBeacons(Cam.pos,null));
-  drawWorksShadow(timer, works);
+  const forest=drawWorksShadow(timer, works);
   const lanternPos = M4.xform(Boat.model, vessel.attach['lamp.stern'].at);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
@@ -131,7 +131,7 @@ function drawVoyageFrame(omit, timer) {
   }
   // The sea mist, the camp fire and the composite's air read the scene depth, which only the pass that draws it can store.
   const onFoot=sceneParts.land && (shore || CampLife.sample());
-  const mist=seaMistWeather(W), fire=CampFirePass.plan(), resolved=!!(mist || fire || onFoot), readsDepth=resolved || sceneAir(W)>0;
+  const mist=seaMistWeather(W,shore?0:forest), fire=CampFirePass.plan(), resolved=!!(mist || fire || onFoot), readsDepth=resolved || sceneAir(W)>0;
   scenePass('scene',readsDepth,true);
   // Copy the opaque islands before the water or the overlapping ridges behind
   // them, including multisample coverage along the shoreline.

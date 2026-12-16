@@ -43,7 +43,7 @@ function turf(K, g) {
   const tufts = new T.BufferGeometry();
   tufts.setAttribute('position', new T.Float32BufferAttribute(blades, 3));
   tufts.setAttribute('normal', new T.BufferAttribute(new Float32Array(blades.length), 3));
-  K.mesh(g, tufts, 'plain', 0x383d26).userData.grit = .41;
+  K.mesh(g, tufts, 'plain', 0x33371e).userData.plant = [26.03,0];
   const colours = tufts.attributes.color;
   for (let i = 2; i < colours.count; i += 3) {
     tint.setHex(rand() < .13 ? 0x96834a : 0x67763b).multiplyScalar(rand(.48, .96));
@@ -132,6 +132,32 @@ function limb(K, g, points, r0, r1) {
   geo.computeVertexNormals();
 }
 
+// Low rosettes gather beside the plinths. Use their own seed so adding
+// leaves cannot move a stone, a lamp or the tree's branches.
+function groundCover(K,g) {
+  const rand=seeded(34565), blades=[], shades=[];
+  const leaf=new T.Color();
+  for(let i=0;i<172;i++){
+    const stone=i%20;
+    const a=rand(0,pi*2), x=-6+stone%5*2+.52*Math.cos(a), z=-5+Math.floor(stone/5)*3+.33*Math.sin(a);
+    for(let j=0;j<11;j++){
+      const turn=j*2.4+a, dx=Math.cos(turn), dz=Math.sin(turn);
+      const len=rand(.07,.27), width=rand(.01,.033);
+      const base=[x,.034,z], tip=[x+len*dx,rand(.095,.24),z+len*dz];
+      const mid=sign=>[x+len*dx*.63+sign*width*dz,tip[1]*.84,z+len*dz*.63-sign*width*dx];
+      const l=mid(-1),r=mid(1);
+      blades.push(...base,...r,...l,...l,...r,...tip);
+      leaf.setHex(rand()<.14?0x9e7945:0x6f824a).multiplyScalar(rand(.48,1.06));
+      for(const s of [.23,.78,.69,.69,.78,1])shades.push(leaf.r*s,leaf.g*s,leaf.b*s);
+    }
+  }
+  const patch=new T.BufferGeometry();
+  patch.setAttribute('position',new T.Float32BufferAttribute(blades,3));
+  patch.computeVertexNormals();
+  K.mesh(g,patch,'plain',0xffffff).userData.plant=[26.034,0];
+  patch.setAttribute('color',new T.Float32BufferAttribute(shades,3));
+}
+
 function windTree(K, parent) {
   const g = K.group(parent, '风弯树', 5, 0, -3);
   const fronds = [], needles = seeded(795);
@@ -179,6 +205,7 @@ function windTree(K, parent) {
     color.setXYZ(i + 2, c.r, c.g, c.b);
     for (let v = i; v < i + 3; v++) normal.setXYZ(v, .22, needles(.23,.79), .56);
   }
+  return g;
 }
 
 export function churchyard(K, parent) {
@@ -193,7 +220,12 @@ export function churchyard(K, parent) {
   }
   turf(K, g);
   for (let i = 0; i < 20; i++) marker(K, g, i, -6 + i%5 * 2, -5 + Math.floor(i/5) * 3);
-  windTree(K, g);
+  groundCover(K,g);
+  const tree=windTree(K, g);
+  // Use the same root plane for limbs and foliage, including detached sprays.
+  tree.traverse(node=>{
+    if(node.isMesh)node.userData.plant=[26,1];
+  });
   bench(K, g, 5, .058, 1);
   for (const [x,z,power] of [[-.54, 5.27, 2.53], [4.01, 2.28, 3.8], [-5.24, .19, 3.35], [1.4, -6.95, 2.4]]) {
     const h = z < -6 ? .93 : .54;
