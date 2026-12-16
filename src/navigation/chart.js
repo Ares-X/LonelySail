@@ -11,7 +11,7 @@ import { TAU, angWrap, clamp, lerp, mulberry32, smooth, radiansPerDegree, bearin
 import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
 import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries, islandSightRange } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
-import { fogChartless, northernFog } from '../world/layout.js';
+import { ancientLighthouses, fogChartless, lighthouseMark, northernFog } from '../world/layout.js';
 import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
 import { ChartSurvey } from './chart-survey.js';
@@ -480,7 +480,8 @@ const Chart = {
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
-    this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine].filter(place=>!fogChartless(place.z));
+    this.places=[...SeaRegions.places, ...markedWaters, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine,
+      ...ancientLighthouses.slice(1).map(lighthouseMark)].filter(place=>!fogChartless(place.z));
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();
@@ -1191,7 +1192,7 @@ const Chart = {
         rise=width*.83-oy;
         c.drawImage(this.paintings,art.col*size,art.row*size,size,size,ox-width/2,oy-width*.83,width,width);
       }
-      if(known && this.rows.has(I.id) && (!overview||sea||I.voyageId) && x>l && x<r && y>t && y<b){
+      if(known && this.rows.has(I.id) && (!overview||sea||I.voyageId||I.beacon) && x>l && x<r && y>t && y<b){
         if ((!sea && (!art || !rise)) || sea && I===this.target) {
           const symbol=this.symbols.get(I.symbol || I.voyageId || (sea?I.id:I.kind));
           c.save();c.translate(-8,-8);c.scale(.67,.67);c.lineJoin='round';c.lineCap='round';
