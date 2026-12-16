@@ -17,8 +17,10 @@ const {launchBrowser}=require('./browser.cjs');
       const {Birds,Cam,Sky,Weather,Snd}=sailQA;
       const out=[];
       const cases=[['day-near',.40,40],['night-near',-.30,40],['dawn-retained',-.015,40],['day-behind',.40,-40],['day-far',.40,400],['day-no-birds',.40,null]];
+      // Scene 16 looks nearly straight down. Measure distance along the horizontal bearing.
+      const bearing=Math.atan2(Cam.dir[0],Cam.dir[2]);
       const birdAt=d=>({
-        kind:'gull',mode:'line',p:[Cam.pos[0]+Cam.dir[0]*d,Cam.pos[1]+1,Cam.pos[2]+Cam.dir[2]*d],
+        kind:'gull',mode:'line',p:[Cam.pos[0]+Math.sin(bearing)*d,Cam.pos[1]+1,Cam.pos[2]+Math.cos(bearing)*d],
         v:[0,0,8],spd:8,life:100,ph:0,bank:0,t:0,flapK:0
       });
       const weather={...Weather.cur,storm:0,rain:0};
