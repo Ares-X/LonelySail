@@ -167,7 +167,6 @@ const places=[
   {id:'mail-search-mirror',kind:'point',anchorId:'cloud-mirror',offsetM:[-20,-1340]},
   {id:'mail-search-squall',kind:'point',anchorId:'squall-passage',offsetM:[0,-2600]},
   {id:'turtle-habitat',kind:'point',anchorId:'verdant-atoll',offsetM:[275,200]},
-  {id:'south-coral-turtle-habitat',kind:'point',anchorId:'south-coral',offsetM:[45,430]},
   {id:'turtle-reef',kind:'point',anchorId:'turtle-habitat',offsetM:[0,-5]},
   {id:'ink-sea',kind:'point',anchorId:'squall-passage',offsetM:[-4000,200],name:'弦月列岛北槽',radius:90,
     description:'弦月列岛北侧的深水槽。俯看船边，波谷呈墨蓝；迎向天际，薄浪脊仍映着云和月光。',along:2100,across:820},
