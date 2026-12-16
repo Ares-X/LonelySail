@@ -84,6 +84,13 @@ function drawOceanSurface(mirrorVP, lightVP, lanternPos, weatherVeil, timer, ima
   const shoalBreak=Sky.mythBank*smooth(.60,1.75,Waves.Hs)*smooth(1.5,6.4,breakingWind);
   galeSea[0]=Math.max(smooth(8,16.5,breakingWind),fogSea*.92,spilling,shoalBreak*.90);
   galeSea[1]=Math.max(smooth(.20,.90,W.storm),fogSea*.83,shoalBreak*.66);
+  // Interpolate between adjacent wind bearings. Integer cycles per
+  // 256 m keep the combed foam in place through floating-origin shifts.
+  const storm=smooth(.27,.63,W.storm)*smooth(2.3,5.3,Waves.Hs);
+  const sector=Waves.windAng*8/Math.PI, first=Math.floor(sector);
+  const bearing=i=>[Math.round(13*Math.sin(i*Math.PI/8))/256,Math.round(13*Math.cos(i*Math.PI/8))/256];
+  setU(P,'uCombAxes',[...bearing(first),...bearing(first+1)]);
+  setU(P,'uCombSea',[storm,smooth(0,1,sector-first)]);
   const daySea=daySeaLight(W);
   setU(P,'uDaySea',[daySea,smooth(.55,6.9,W.wind),smooth(.43,.92,W.cloud)]);
   gustWater[0]=Waves.originX%512-S.gust.shiftX; gustWater[1]=Waves.originZ%512-S.gust.shiftZ;
