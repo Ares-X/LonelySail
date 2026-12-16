@@ -405,18 +405,21 @@ async function pineAnchorage(page) {
   const trip = await page.evaluate(() => {
     const {Boat, Chart, DEPARTURE: {x, z}, Globe, PassagePilot, VoyageSurvival} = sailQA;
     const mark = PassagePilot.target;
+    Chart.updateRoute();
+    const departure = document.querySelector('#route').innerText;
     let grounded = false;
     for (let i = 0; i < 1800 * 30 && PassagePilot.target; i++) {
       sailQA.step(1 / 30, 0);
       grounded ||= Boat.ground > 0;
     }
-    return {bridgeClear: Globe.clearLeg(x, z, x + 60, z),
+    return {departure, bridgeClear: Globe.clearLeg(x, z, x + 60, z),
       // A former cut across the island's shoal: the centreline is deep, the flank is not.
       shoalClear: Globe.clearLeg(x + 556.43, z - 187.3, x + 564.4, z - 201.17),
       grounded, phase: VoyageSurvival.phase, mark: mark.id, mode: Chart.pilotage().mode,
       range: sailQA.courseTo(mark).range, radius: mark.radius};
   });
   console.log(JSON.stringify(trip));
+  assert.match(trip.departure,/直距 .*约 .*分钟|直距 .*约 .*秒/);
   assert.ok(!trip.bridgeClear && !trip.shoalClear && !trip.grounded && trip.phase === 'aboard');
   assert.ok(trip.mark === 'pine-camp' && trip.mode === 'arrived' && trip.range <= trip.radius);
 }
