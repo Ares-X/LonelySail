@@ -29,7 +29,7 @@ import {
   drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, lampFog, seaMistWeather, updateShowerAtlas,
   updateSkyReflection
 } from './passes/atmosphere.js';
-import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objects.js';
+import { drawNavigationLights, drawPlayerMirror, drawSurfaceObjects } from './passes/surface-objects.js';
 import { copyOceanSurface, drawOceanDepth, drawOceanSurface, mirrorBlurLevels, oceanGridCenter } from './passes/ocean.js';
 import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
@@ -100,6 +100,9 @@ function drawVoyageFrame(omit, timer) {
   drawLightning(mirrorVP,mirrorEye,MirrorView.w,MirrorView.h,true);
   drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
   finishMirror();
+  beginPass(RT.vesselFBO,{clear:[0,0,0,0],depth:1,label:'vessel reflection'});
+  drawPlayerMirror(mirrorVP,mirrorEye,lightVP,lanternPos);
+  finishMirror(RT.vesselTex);
   const shore=sceneParts.land && Cam.shoreTime!==null && harbourRenderer.shore;
   projectShore(shore);
   if(shore && shore.wet>0 && Cam.pos[1]-shore.deckY<6)reflectQuay(harbourRenderer,shore);
