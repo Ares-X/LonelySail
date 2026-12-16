@@ -2860,19 +2860,37 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // The last two crests shed thinner, downwind ribbons in their lee.
     let storm = unnamed.uCombSea.x;
     var streaks = remnants;
+    var combLight = 1f;
     if (storm > 0f) {
         let broken = smoothstep(.045f,.29f,1f-J+.13f*(ft-.5f));
         let high = smoothstep(.18f,.7f,vH_1/(unnamed.uWaveH+.08f));
-        spiller = max(spiller,storm*high*broken*(.52f+.48f*tears));
+        // Open channels between clumps of bubbles. Carry both scales with
+        // the same parcels as the downwind comb, filtering out unresolved flecks.
+        let parcel = vXZ_1-.25f*unnamed.uWindTravel;
+        let scum = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,parcel*.25f+warp*.09f,parcelDx*.25f,parcelDy*.25f);
+        let fleck = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,parcel*1.25f+scum.xy*.07f,parcelDx*1.25f,parcelDy*1.25f);
+        let holes = smoothstep(.31f,.56f,.43f*scum.z+.30f*fleck.w+.27f*wavelet.w);
+        let edge = smoothstep(.07f,.32f,1f-J+.15f*(scum.w-.5f));
+        let grains = smoothstep(.27f,.71f,.58f*fleck.z+.42f*scum.w);
+        var cap = (.19f+.81f*holes)*(.53f+.23f*grains+.24f*edge);
+        combLight = .48f+.25f*grains+.16f*holes+.14f*edge;
+        let close = 1f-smoothstep(.009f,.047f,fp);
+        if (close > 0f && high*broken > 0f) {
+            let fizz = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,parcel*5f+.24f*fleck.xy,parcelDx*5f,parcelDy*5f);
+            let gaps = smoothstep(.23f,.56f,.62f*fizz.z+.38f*fleck.w);
+            cap *= mix(1f,.21f+.79f*gaps,close);
+            combLight *= 1f+close*(fizz.w-.5f)*.63f;
+        }
+        spiller = max(spiller,storm*high*broken*(.67f+.33f*tears))*mix(1f,cap,storm);
         let trail = dot(smoothstep(vec2(.055f),vec2(.26f),vPastCompression_1),vec2(.78f,.39f));
-        let drift = vXZ_1-.25f*unnamed.uWindTravel+warp*.81f+.33f*(wavelet.xy-vec2(.5f));
+        let drift = parcel+warp*.81f+.33f*(wavelet.xy-vec2(.5f));
         let d = unnamed.uCombAxes;
         let axisA = mat2x2(vec2(d.x,-4f*d.y),vec2(d.y,4f*d.x));
         let axisB = mat2x2(vec2(d.z,-4f*d.w),vec2(d.w,4f*d.z));
         let a = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,axisA*drift,axisA*parcelDx,axisA*parcelDy);
         let b = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,axisB*drift,axisB*parcelDx,axisB*parcelDy);
         let ribbons = smoothstep(.44f,.71f,.64f*mix(a.z,b.z,unnamed.uCombSea.y)+.23f*wavelet.w+.13f*ft);
-        streaks = max(streaks,storm*min(1f,trail)*ribbons);
+        streaks = max(streaks,storm*min(1f,trail)*ribbons*(.44f+.56f*holes));
     }
     foam = mix(max(spiller,streaks),max(spiller*(.4f+.48f*storm),streaks*.7f*storm),nearFilm);
     freshBubbles = spiller*.52f;
@@ -3857,6 +3875,10 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // At night diffuse sky fill is nearly neutral. Keep the colour of local lights.
     let dusk = 1f - smoothstep(-0.15f, 0.01f, unnamed.uSunDir.y);
     foamCol = mix(foamCol, vec3(dot(foamCol, vec3(0.21f, 0.72f, 0.07f))), dusk * 0.76f);
+    // Diffuse light in a squall comes from a low ceiling. Count it once,
+    // before adding any local lantern or lighthouse illumination.
+    let ceiling = max(unnamed.uFogCol,unnamed.uHorizon);
+    foamCol = mix(foamCol,min(foamCol,ceiling*combLight),storm);
     // Separate thick sun-catching foam crests from thin translucent draining lace.
     foamBody = smoothstep(0.08f, 0.78f, foam);
     foamMicro = 0.86f + 0.26f * ft + 0.1f * clamp(dot(N, L), 0f, 1f);
