@@ -18,6 +18,9 @@ struct gl_DefaultUniformBlock {
     uFogBank: vec4<f32>,
     uCoastalFog: vec2<f32>,
     uPineMist: vec3<f32>,
+    uForest: vec3<f32>,
+    uHearth: vec4<f32>,
+    uWorksLightVP: mat4x4<f32>,
     uSunCol: vec3<f32>,
     uMoonCol: vec3<f32>,
     uTabletSpray: vec3<f32>,
@@ -50,6 +53,67 @@ var<private> mistOutput: vec4<f32>;
 var uPineShadow_sampler: sampler;
 @group(1) @binding(7)
 var uPineShadow_image: texture_2d<f32>;
+
+@group(1) @binding(9)
+var uPineHeights_image: texture_2d<f32>;
+@group(1) @binding(10)
+var uPineHeights_sampler: sampler;
+@group(1) @binding(11)
+var uBoatShadow_image: texture_depth_2d_array;
+@group(1) @binding(12)
+var uBoatShadow_sampler: sampler_comparison;
+
+// The offshore march steps over entire trees. Integrate the last few metres
+// to the eye separately, with small steps around the fire and roots.
+fn forestAir(ray: vec3<f32>, distance: f32) -> vec4<f32> {
+    let dawn = unnamed.uForest.x;
+    let pools = unnamed.uForest.y;
+    let fire = unnamed.uHearth;
+    let fireOnly = dawn + pools <= 0.002f;
+    let along = dot(ray,fire.xyz - unnamed.uEye);
+    let start = select(0f, max(0f, along - 2.5f), fireOnly);
+    let reach = min(distance, select(23f, along + 2.5f, fireOnly));
+    if (fireOnly && (start >= reach || length(unnamed.uEye + ray*along - fire.xyz)>2.5f)) {
+        return vec4(0f);
+    }
+    let forward = pow(max(dot(ray, unnamed.uSunDir), 0f), 6f);
+    var light = vec3(0f);
+    var trans = 1f;
+    var prev = start;
+    for (var i=1i; i<=24i; i++) {
+        let q = f32(i) / 24f;
+        let next = start + (reach-start) * q * (0.44f + 0.56f*q);
+        let ds = next - prev;
+        let t = (prev + next) * 0.5f;
+        prev = next;
+        let p = unnamed.uEye + ray*t;
+        let groundUV = (p.xz - unnamed.uPineMist.xy) / 256f + vec2(0.5f);
+        let above = p.y - textureSample(uPineHeights_image,uPineHeights_sampler,groundUV).x * 63.75f;
+        let drift = vec3((p.xz - unnamed.uTravel * 0.08f)*0.062f,p.y*0.14f);
+        let veil = smoothstep(0.19f,0.78f,textureSampleLevel(uNoise_image,uNoise_sampler,drift,0f).x);
+        let shelf = 1f - smoothstep(0.24f,1.35f+veil,above);
+        let haze = dawn * (1f-smoothstep(2f,9f,above));
+        let cool = pools * shelf;
+        var density = (0.009f*haze + 0.043f*cool)*(0.3f + veil);
+        var source = unnamed.uLit * (0.18f + shelf*0.27f);
+        if (haze > 0.001f) {
+            let s = (unnamed.uWorksLightVP * vec4(p,1f)).xyz * 0.5f + vec3(0.5f);
+            let sun = textureSampleCompare(uBoatShadow_image,uBoatShadow_sampler,s.xy,1i,s.z-0.0002f);
+            source += unnamed.uSunCol * (sun * (0.5f+forward*1.25f) * haze);
+        }
+        if (fire.w>0f) {
+            let delta = p-fire.xyz;
+            let d2 = dot(delta,delta);
+            let warm = (1f-smoothstep(0.3f,6f,d2)) * fire.w;
+            density += warm*(0.004f+veil*0.007f);
+            source += vec3(1f,0.35f,0.09f) * (warm * 0.08f / (0.23f+d2));
+        }
+        let extinction = exp(-density * ds * (1f-smoothstep(14f,23f,t)));
+        light += trans * (1f-extinction) * source;
+        trans *= extinction;
+    }
+    return vec4(light,1f-trans);
+}
 
 fn lightningIrradiance(delta: vec3<f32>) -> f32 {
     return (unnamed.uStrike.w / (1f + (dot(delta, delta) * 0.00000625f)));
@@ -122,6 +186,14 @@ fn shadeSeaMist() {
         mistOutput = vec4<f32>(0f, 0f, 0f, 0f);
         return;
     }
+    var nearAir = vec4(0f);
+    if (unnamed.uForest.x + unnamed.uForest.y + unnamed.uHearth.w > 0.002f) {
+        nearAir = forestAir(ray,end);
+    }
+    if (unnamed.uForest.z < 0.5f) {
+        mistOutput = nearAir;
+        return;
+    }
     // Blend light from the two horizons over one density field.
     let day = smoothstep(-0.13f, -0.016f, unnamed.uSunDir.y);
     var backlight: f32 = 0f;
@@ -171,9 +243,9 @@ fn shadeSeaMist() {
     let waveOrigin = (vec3<f32>((unnamed.uSwell0_.z * dot(unnamed.uSwell0_.xy, unnamed.uEye.xz)), (unnamed.uSwell1_.z * dot(unnamed.uSwell1_.xy, unnamed.uEye.xz)), (unnamed.uSwell2_.z * dot(unnamed.uSwell2_.xy, unnamed.uEye.xz))) + unnamed.uPhase);
     let waveRate = vec3<f32>((unnamed.uSwell0_.z * dot(unnamed.uSwell0_.xy, ray.xz)), (unnamed.uSwell1_.z * dot(unnamed.uSwell1_.xy, ray.xz)), (unnamed.uSwell2_.z * dot(unnamed.uSwell2_.xy, ray.xz)));
     // Accumulate optical depth and radiance front to back along the depth-limited ray.
-    var trans: f32 = 1f;
+    var trans: f32 = 1f - nearAir.w;
     var previous: f32 = begin;
-    var light: vec3<f32> = vec3<f32>(0f, 0f, 0f);
+    var light: vec3<f32> = nearAir.xyz;
     let innerReef = (1f - smoothstep(735f, 846f, length((unnamed.uEye.xz - unnamed.uFogBank.xy))));
     let reefWeather = (unnamed.uFogBank.z * (1f - smoothstep(900f, 1320f, length((unnamed.uEye.xz - unnamed.uFogBank.xy)))));
     let blownSpray = ((smoothstep(0.08f, 0.56f, unnamed.uMist.x) * (1f - unnamed.uCoastalFog.y)) * (1f - reefWeather));
