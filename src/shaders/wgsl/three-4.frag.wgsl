@@ -84,7 +84,6 @@ var uSkyReflection_image: texture_2d<f32>;
 var<uniform> unnamed: gl_DefaultUniformBlock;
 var<private> vColor_1: vec4<f32>;
 var<private> campMetres_1: vec2<f32>;
-var<private> gl_FrontFacing_1: bool;
 var<private> vNormal_1: vec3<f32>;
 var<private> vSceneWorld_1: vec3<f32>;
 var<private> vViewPosition_1: vec3<f32>;
@@ -533,7 +532,6 @@ fn main_1() {
     var thread: vec2<f32>;
     var roughnessFactor: f32;
     var metalnessFactor: f32;
-    var faceDirection: f32;
     var normal_2: vec3<f32>;
     var nonPerturbedNormal: vec3<f32>;
     var material_4: PhysicalMaterial;
@@ -676,13 +674,9 @@ fn main_1() {
     diffuseColor_1.z = _e308.z;
     let _e316 = unnamed.metalness;
     metalnessFactor = _e316;
-    let _e317 = gl_FrontFacing_1;
-    faceDirection = select(-1f, 1f, _e317);
-    let _e319 = vNormal_1;
-    normal_2 = normalize(_e319);
-    let _e321 = faceDirection;
-    let _e322 = normal_2;
-    normal_2 = (_e322 * _e321);
+    // Two-sided leaves and cloth share this shader. Select the side facing
+    // the eye in view space, independent of the backend's clip-space flip.
+    normal_2 = normalize(vNormal_1) * select(-1f,1f,dot(vNormal_1,vViewPosition_1)>=0f);
     let _e324 = normal_2;
     nonPerturbedNormal = _e324;
     let _e325 = diffuseColor_1;
@@ -919,10 +913,9 @@ fn main_1() {
 }
 
 @fragment 
-fn main(@location(4) vColor: vec4<f32>, @location(1) campMetres: vec2<f32>, @builtin(front_facing) gl_FrontFacing: bool, @location(5) vNormal: vec3<f32>, @location(2) vSceneWorld: vec3<f32>, @location(0) vViewPosition: vec3<f32>, @location(3) vSceneNormal: vec3<f32>) -> @location(0) vec4<f32> {
+fn main(@location(4) vColor: vec4<f32>, @location(1) campMetres: vec2<f32>, @location(5) vNormal: vec3<f32>, @location(2) vSceneWorld: vec3<f32>, @location(0) vViewPosition: vec3<f32>, @location(3) vSceneNormal: vec3<f32>) -> @location(0) vec4<f32> {
     vColor_1 = vColor;
     campMetres_1 = campMetres;
-    gl_FrontFacing_1 = gl_FrontFacing;
     vNormal_1 = vNormal;
     vSceneWorld_1 = vSceneWorld;
     vViewPosition_1 = vViewPosition;

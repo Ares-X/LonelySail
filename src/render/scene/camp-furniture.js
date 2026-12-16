@@ -2,6 +2,7 @@
 // stake uses the same island survey as the walkable ground.
 import {BufferGeometry,Color,CylinderGeometry,Float32BufferAttribute,IcosahedronGeometry,
   Matrix4,Mesh,MeshStandardMaterial,Quaternion,Vector3,DoubleSide} from 'three';
+import {mulberry32} from '../../core/math.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {campBenchSeat,campCanopyPosts,campCanvasHeight} from '../../world/camp-canopy-layout.js';
 
@@ -114,60 +115,19 @@ export function makeCampFurniture(ground,roof) {
     const mid=top.clone().lerp(peg,.55);mid.y-=.038;rope(top,mid);rope(mid,peg);
     for(let j=0;j<3;j++){const a=top.clone();a.y-=j*.019;rod(a,a.clone().add(new Vector3(0,.016,0)),.046,.046,0x978867,9);}
   }
-  // Twigs, gravel and salt-rounded chips interrupt the compacted track.
-  // The scatter is fixed in site coordinates and thins near the fire basin.
-  let seed=25467;
-  const random=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
-  for(let i=0;i<114;i++){
-    const bed=i>=68,angle=i*2.4,dist=.53+.32*random();
-    const x=bed?dist*Math.cos(angle):(random()-.5)*12,z=bed?dist*Math.sin(angle):-5.8+11*random();
-    const r=bed?.046+.10*random()**2:.021+.064*random()**2;
-    if(!bed && Math.hypot(x,z)<.85) continue;
+  // Loose stones at the rim belong to the pit, outside the forest litter.
+  const random=mulberry32(25467);
+  for(let i=0;i<46;i++){
+    const angle=i*2.4,dist=.53+.32*random(),x=dist*Math.cos(angle),z=dist*Math.sin(angle);
+    const r=.046+.10*random()**2;
     const g=new IcosahedronGeometry(r,1);
     g.scale(1.20+random()*.32,.51+random()*.26,.74+random()*.26);g.rotateY(random()*6.28);
     g.translate(x,ground(x,z)-r*.23-.008,z);
-    const c=new Color(bed?0x53463e:random()>.37?0x807869:0x9b8e78).multiplyScalar(.68+.52*random());
+    const c=new Color(0x53463e).multiplyScalar(.68+.52*random());
     const colours=new Float32Array(g.attributes.position.count*3);
     for(let k=0;k<colours.length;k+=3) c.toArray(colours,k);
     g.setAttribute('color',new Float32BufferAttribute(colours,3));parts.push(g);
   }
-  for(let i=0;i<8;i++){
-    const x=(random()-.5)*9,z=-4+8.8*random(),a=random()*6.28,len=.21+.39*random();
-    if(Math.hypot(x,z)<1.45) continue;
-    const fork=foot(x+len*.49*Math.cos(a),z+len*.49*Math.sin(a),.012);
-    rod(foot(x,z,.005),fork,.011+.008*random(),.009,0x796651,6);
-    for(const turn of [-.21,.53]){
-      const end=foot(fork.x+len*.49*Math.cos(a+turn),fork.z+len*.49*Math.sin(a+turn),.006);
-      rod(fork,end,.008,.002,0x796651,6);
-    }
-  }
-  // Bent dune grass grows in pockets beside the path. Keep the dry sand
-  // around the embers and the worn approach clear, including under the tarp.
-  const blades=[],shades=[],stems=[];
-  const leaf=(x,y,z,color,shade)=>{
-    blades.push(x,y,z);shades.push(color.r*shade,color.g*shade,color.b*shade);stems.push(0,0);
-  };
-  for(let i=0;i<148;i++) {
-    const x=(random()-.5)*18,z=random()*12-4;
-    if(Math.hypot(x,z)<2 || Math.abs(x+.37*z)<1.25 ||
-      (x>roof.uMin-.3 && x<roof.uMax+.3 && z>roof.vMin-.3 && z<roof.vMax+.3))continue;
-    const size=.10+.31*random(), c=new Color(random()>.33?0x707142:0x987844);
-    for(let j=0;j<36;j++){
-      const a=random()*6.28,dx=Math.sin(a),dz=Math.cos(a),reach=random()*.19;
-      const u=x+dx*reach,v=z+dz*reach,y=ground(u,v)-.018,h=size*(.48+random()*.55);
-      const bend=h*(.34+.86*random()),w=.006+.011*random();
-      const mx=u+dx*bend*.32,my=y+h*.62,mz=v+dz*bend*.32;
-      const root=sign=>leaf(u+sign*w*dz,y,v-sign*w*dx,c,.25);
-      const mid=sign=>leaf(mx+sign*w*.65*dz,my,mz-sign*w*.65*dx,c,.76);
-      root(-1);root(1);mid(-1);mid(-1);root(1);mid(1);
-      mid(-1);mid(1);leaf(u+dx*bend+h*.28,y+h,v+dz*bend,c,1.38);
-    }
-  }
-  const tussocks=new BufferGeometry();
-  tussocks.setAttribute('position',new Float32BufferAttribute(blades,3));
-  tussocks.setAttribute('color',new Float32BufferAttribute(shades,3));
-  tussocks.setAttribute('uv',new Float32BufferAttribute(stems,2));
-  tussocks.computeVertexNormals();parts.push(tussocks);
   const outside=parts.length;
   // A split, bark-edged pine bench on two sleepers. The sitting height is
   // measured at the centre of the registered seat, facing the beach.

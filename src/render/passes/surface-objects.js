@@ -291,6 +291,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
     draw(P,whaleMesh,State.opaque);
   }
   setU(P,'uBend',0); setU(P,'uFluke',0); setU(P,'uWet',W.rain*.65);
+  setU(P,'uPineClose',+campGroundActive);
   for(let i=0;i<batchCount;i++){
     const batch=sceneryBatches[i];
     bindCoastalSurvey(P,batch.island,batch.surveyLevel,frameTime);

@@ -971,7 +971,8 @@ function* buildDagonTablet(I,detailed) {
   return mesh.build();
 }
 
-function buildCoastalPines(I) {
+function buildCoastalPines(I,site) {
+  const edge=[];
   const B=new WoodlandMesh(), r=mulberry32(6831), bark=[.112,.085,.062];
   // Two-metre cells store the actual shore and crown elevations for mist lighting.
   const size=PINE_HEIGHT_WIDTH/2, heights=new Uint8Array(size*size*2);
@@ -981,7 +982,7 @@ function buildCoastalPines(I) {
   }
   // Crossed sprays meet at a branchlet. Each has its own fringe, lit crown
   // and darker interior, with depth shared by the terrain and the trees.
-  function spray(x,y,z,width,height,bearing) {
+  function spray(x,y,z,width,height,bearing,near=false,rand=r) {
     const peak=Math.round(clamp((y+height)*4,0,255)), rad=width+.8;
     for(let row=Math.max(0,Math.floor((z+size-rad)/2));row<size && 2*row+1-size<z+rad;row++){
       for(let col=Math.max(0,Math.floor((x+size-rad)/2));col<size && 2*col+1-size<x+rad;col++){
@@ -990,14 +991,45 @@ function buildCoastalPines(I) {
       }
     }
     for(let plane=0;plane<3;plane++){
-      const a=bearing+plane*Math.PI/3, c=Math.cos(a), sn=Math.sin(a), seed=r();
-      const dx=c*width, dz=sn*width, lift=(r()-.5)*height*.44;
+      const a=bearing+plane*Math.PI/3, c=Math.cos(a), sn=Math.sin(a), seed=rand()+(near?2:0);
+      const dx=c*width, dz=sn*width, lift=(rand()-.5)*height*.44;
       const at=(side,t)=>[x+side*dx+.22*t*width,y+t*height+side*lift,z+side*dz];
       const p=[at(-1,-1),at(1,-1),at(1,1),at(-1,1)];
       const uv=[[0,0,seed],[1,0,seed],[1,1,seed],[0,1,seed]];
       const left=norm3([-c,.54,-sn]),right=norm3([c,.58,sn]), up=[.08,.98,.15];
       B.tri(p[0],p[1],p[2],[uv[0],uv[1],uv[2]],coastMaterial.pineNeedles,[left,right,up]);
       B.tri(p[0],p[2],p[3],[uv[0],uv[2],uv[3]],coastMaterial.pineNeedles,[left,up,up]);
+    }
+  }
+  // Keep the actual roots and twig sockets of the first row. On landing
+  // the fine canopy grows from those same points, in clearing coordinates.
+  function pine(x,y,z,h,rand){
+    const lean=h*(.27+.25*rand()), kink=(rand()-.5)*h*.24;
+    const {u,v}=site.local(I.x+x,I.z+z);
+    const near=Math.hypot(u,v)<17 ? {u,v,h,sprigs:[]} : null;
+    if(near)edge.push(near);
+    const material=near ? coastMaterial.pineBark : 7;
+    const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
+    B.crowns.push(tip[0],tip[1],tip[2],h*.43);
+    B.cyl([x,y,z],fork,.039*h,.027*h,near?11:6,bark,material); B.cyl(fork,tip,.028*h,.008*h,5,bark,material);
+    const phase=rand()*TAU;
+    for(let tier=0;tier<5;tier++){
+      const t=.03+tier*.226, arm=phase+tier*2.41+.36*rand();
+      const root=[lerp(fork[0],tip[0],t),lerp(fork[1],tip[1],t),lerp(fork[2],tip[2],t)];
+      const range=h*(.40-.060*tier)*(.85+.36*rand()), ax=.68+Math.cos(arm), az=.86*Math.sin(arm);
+      const elbow=[root[0]+.53*range*ax,root[1]+.03*h,root[2]+.53*range*az];
+      B.cyl(root,elbow,.018*h,.009*h,5,bark,material);
+      for(let j=0;j<4;j++){
+        const across=(j-1.5)*.42, x1=elbow[0]+range*(.45*ax-across*az), z1=elbow[2]+range*(.45*az+across*ax);
+        const y1=elbow[1]+h*(.05+.04*rand()+.035*(j%2)), w=h*(.165+.065*rand());
+        B.cyl(elbow,[x1,y1,z1],.0085*h,.002*h,4,bark,material);
+        const width=w*(1.23-.055*tier), height=w*(.46+.2*rand());
+        if(near){
+          const p=site.local(I.x+x1,I.z+z1);
+          near.sprigs.push({u:p.u,v:p.v,y:y1,width,height});
+        }
+        spray(x1,y1+.13*w,z1,width,height,arm+j*.69,!!near,rand);
+      }
     }
   }
   // The oldest trees stand just below the crest. Front ranks are shorter,
@@ -1007,25 +1039,15 @@ function buildCoastalPines(I) {
       const a=r()*TAU, radial=Math.sqrt(r())*spread;
       const x=cx+radial*Math.cos(a), z=cz+radial*Math.sin(a), y=islHeightJ(I,x,z)-.44;
       if(y<1.45) continue;
-      const h=(4.7+5.8*r()**1.6)*scale, lean=h*(.27+.25*r()), kink=(r()-.5)*h*.24;
-      const fork=[x+.17*lean,y+.42*h,z+kink], tip=[x+lean,y+.94*h,z+.41*kink];
-      B.crowns.push(tip[0],tip[1],tip[2],h*.43);
-      B.cyl([x,y,z],fork,.039*h,.027*h,6,bark,7); B.cyl(fork,tip,.028*h,.008*h,5,bark,7);
-      const phase=r()*TAU;
-      for(let tier=0;tier<5;tier++){
-        const t=.03+tier*.226, arm=phase+tier*2.41+.36*r();
-        const root=[lerp(fork[0],tip[0],t),lerp(fork[1],tip[1],t),lerp(fork[2],tip[2],t)];
-        const range=h*(.40-.060*tier)*(.85+.36*r()), ax=.68+Math.cos(arm), az=.86*Math.sin(arm);
-        const elbow=[root[0]+.53*range*ax,root[1]+.03*h,root[2]+.53*range*az];
-        B.cyl(root,elbow,.018*h,.009*h,5,bark,7);
-        for(let j=0;j<4;j++){
-          const across=(j-1.5)*.42, x1=elbow[0]+range*(.45*ax-across*az), z1=elbow[2]+range*(.45*az+across*ax);
-          const y1=elbow[1]+h*(.05+.04*r()+.035*(j%2)), w=h*(.165+.065*r());
-          B.cyl(elbow,[x1,y1,z1],.0085*h,.002*h,4,bark,7);
-          spray(x1,y1+.13*w,z1,w*(1.23-.055*tier),w*(.46+.2*r()),arm+j*.69);
-        }
-      }
+      pine(x,y,z,(4.7+5.8*r()**1.6)*scale,r);
     }
+  }
+  // Leave the whole walking rectangle free. A separate seed keeps the
+  // island's original crowns, scrub and stone ledges in their old places.
+  const fringe=mulberry32(21971);
+  for(const [u,v,h] of [[-10.8,.6,4.1],[-7.2,9.3,6],[.8,9.8,5.4],[5.1,8.6,4.2],[10.7,2.9,5.3]]){
+    const p=site.world(u,v);
+    pine(Globe.dx(p.x-I.x),site.ground(u,v)-.35,p.z-I.z,h,fringe);
   }
   // Dwarf pine and heather grow in low mounds between the stands. Each mound
   // rises on its own feet: a taller centre spray ringed by upright sprays, so
@@ -1072,7 +1094,9 @@ function buildCoastalPines(I) {
   }
   I.mistHeights=makeTexture({label:'松林雾高度',size:[size,size],format:'rg8unorm'});
   writeTexture(I.mistHeights,heights,[size,size]);
-  return B.build();
+  const mesh=B.build();
+  mesh.edge=edge;
+  return mesh;
 }
 
 export {

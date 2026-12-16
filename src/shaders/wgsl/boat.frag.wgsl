@@ -34,6 +34,7 @@ struct gl_DefaultUniformBlock {
     uClothSeed: f32,
     uRigKind: f32,
     uPineDawn: f32,
+    uPineClose: f32,
     uWhaleGlow: f32,
     uCanvasColor: vec3<f32>,
     uCanvasMetres: vec2<f32>,
@@ -2625,10 +2626,24 @@ fn shadeVessel() {
             trans = 0.25f;
             gloss_1 = 6f;
             specK_1 = 0.018f;
+        } else if (vM_1 == 7.3125f) {
+            // Raised bark scales, stretched along the trunk. Use island-local
+            // grain so the pattern survives floating-origin shifts.
+            var grain = vUV_1*12f + vec2(vW_1.y*1.8f);
+            let scales = stoneNoise(&grain);
+            grain = vUV_1*49f + vec2(scales*2f, vW_1.y*7f);
+            let cracks = stoneNoise(&grain);
+            let farBark = smoothstep(6f,22f,length(vW_1-unnamed.uCamPos));
+            let plate = smoothstep(.22f,.61f,scales*.63f+cracks*.37f);
+            alb_1 *= mix(.3f+plate*.83f+.32f*cracks,1f,farBark);
+            gloss_1 = 4f;
+            specK_1 = .013f;
         } else if (vM_1 == 7.375f) {
             p_8 = vUV_1 * 2f - vec2(1f);
             p_8.y = p_8.y + 0.14f * p_8.x;
-            seed_2 = vC_1.z;
+            // Seeds above two identify the boughs with detailed needles ashore.
+            let edgePine = step(1.5f,vC_1.z);
+            seed_2 = vC_1.z - 2f*edgePine;
             uv_15 = p_8 + vec2(seed_2 * 19.3f);
             stoneNoiseP74 = uv_15 * 3.7f;
             let stoneNoiseSample74 = stoneNoise(&stoneNoiseP74);
@@ -2647,6 +2662,7 @@ fn shadeVessel() {
             c_1 = vec2<f32>(x_1 - 0.5f, p_8.y + 0.13f - 0.12f * x_1) * vec2<f32>(2.12f, 2.5f);
             outline = 1f - min(dot(a_1, a_1), min(dot(b, b), dot(c_1, c_1)));
             density = outline + 0.69f * (clusters - 0.52f) + 0.58f * (twigs - 0.49f) + 0.31f * (needles - 0.47f);
+            density -= 2f*edgePine*unnamed.uPineClose*(1f-smoothstep(9f,16f,length(unnamed.uCamPos-vW_1)));
             let densityValue = (density < 0.07f);
             conditionValue22 = densityValue;
             if !(densityValue) {
