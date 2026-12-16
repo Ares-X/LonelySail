@@ -39,6 +39,16 @@ import { trollMotion } from './trolling-minnow.js';
 const fishingSkinRandom=sideRandom(0x749e3a2b);
 const bedLimitedDepth=(depth,column)=>Math.min(Math.max(0,column-.10),depth);
 const SCOOP_TAIL_RATE=2;
+const NET_ENTRY=.20;
+
+// The tired fish repeats the same turn; a heavier fish takes longer.
+function railRoll(r,age) {
+  const cycle=age*(r.strong?2.05:2.65);
+  return r.sign*(.14+(r.strong?.96:.56)*(.5-.5*Math.cos(cycle)))*smooth(0,.45,age);
+}
+function flankOpen(r,roll) {
+  return Math.abs(roll)>(r.strong?.51:.19);
+}
 
 const LURE_PICKUP_REACH=1.4;
 
@@ -1397,7 +1407,12 @@ const Fishing = {
     const hullX=this.target.x-Waves.originX-Boat.x, hullZ=this.target.z-Waves.originZ-Boat.z;
     const onWorkingSide=hullX*Math.cos(Boat.heading)-hullZ*Math.sin(Boat.heading)>0;
     return onWorkingSide && this.distance<=this.landingReach && this.fishDepth<.48 &&
-      Math.abs(r.roll)>(r.strong?.51:.19) && this.tension<.82 && this.looseLine<1.05;
+      flankOpen(r,r.roll) && this.tension<.82 && this.looseLine<1.05;
+  },
+  get landingCue() {
+    const r=this.rail;
+    // Only the roll is scripted. Reach, depth and line still have to hold at contact.
+    return this.canLand && !Number.isFinite(r.netAge) && flankOpen(r,railRoll(r,r.age+NET_ENTRY));
   },
   updateRail(dt,reach) {
     let r=this.rail;
@@ -1422,9 +1437,7 @@ const Fishing = {
     } else if (r.stage==='run' && r.age>=r.runTime) {
       r.stage='settle'; r.age=0;
     } else if (r.stage==='settle') {
-      // A tired fish repeatedly presents its flank. Larger fish turn over more slowly.
-      const cycle=r.age*(r.strong?2.05:2.65);
-      r.roll=r.sign*(.14+(r.strong?.96:.56)*(.5-.5*Math.cos(cycle)))*smooth(0,.45,r.age);
+      r.roll=railRoll(r,r.age);
     }
     return r;
   },
@@ -1432,12 +1445,13 @@ const Fishing = {
     const r=this.rail;
     if (this.phase!=='fight' || !r || Number.isFinite(r.netAge)) return false;
     r.netAge=0; r.missed=false;
+    this.message=this.railMessage(r);
     return true;
   },
   checkNetContact(r,dt) {
     // The hoop enters ahead of the fish. Judge the moving flank while the
     // rim sweeps beneath it, so an angler can lead an approaching fish.
-    if (r.netAge>=.20 && r.netAge-dt<.32 && this.canLand) {
+    if (r.netAge>=NET_ENTRY && r.netAge-dt<.32 && this.canLand) {
       r.stage='scoop'; r.age=0;
       FishingSound.stopSpool();
     } else if (r.netAge>=.32 && r.netAge-dt<.32) r.missed=true;
@@ -1452,7 +1466,8 @@ const Fishing = {
     if (r.stage==='run') return '鱼甩尾冲离船舷！放低竿尖，顺着它让线。';
     if (this.distance>this.landingReach || this.fishDepth>=.48) return '鱼的冲势缓了，收回余线，把鱼头领回工作舷水面。';
     if (this.looseLine>=1.05 || this.tension>=.82) return this.looseLine>=1.05?'线肚松开了。轻收余线，让鱼头朝向船舷。':'鱼线绷紧了。放低竿尖，等它侧过身。';
-    if (this.canLand) return inWater?'鱼侧身浮稳了，现在可以沿舷稳鱼。':'鱼侧身浮稳了，现在可以迎着鱼头抄网。';
+    if (this.landingCue) return inWater?'趁鱼侧身，沿舷扶稳鱼身。':'鱼刚侧身就伸网，网口入水时它还得侧着。';
+    if (this.canLand) return '鱼要翻回去了，等下一次侧身。';
     return '鱼头已到舷边。留意侧腹露出、尾拍放缓的瞬间。';
   },
   finishLanding() {
