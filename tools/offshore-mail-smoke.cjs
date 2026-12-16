@@ -245,6 +245,23 @@ async function play(browser,towing) {
     assert.ok(Math.hypot(bearings[1].x-bearings[0].x,bearings[1].z-bearings[0].z)>35);
     await deck(page,'paper').click();
     await page.locator('#mail-plot').waitFor();
+    // Two bearings only ten degrees apart did not give a reliable fix,
+    // but the deck urged the player to mark one anyway (seed 17).
+    const uncertain=await page.evaluate(()=>{
+      const {OffshoreMail,Mailwatch,byId}=sailQA;
+      const notes=OffshoreMail.live.bearings, second=notes[1].bearing;
+      try {
+        notes[1].bearing=(notes[0].bearing+10)%360;
+        Mailwatch.update();
+        return [byId('mail-cue').textContent,byId('mail-paper-hint').textContent];
+      } finally {notes[1].bearing=second;Mailwatch.update();}
+    });
+    for (const hint of uncertain) {
+      assert.match(hint,/再听一次/);
+      assert.doesNotMatch(hint,/圈/);
+    }
+    assert.match(await page.locator('#mail-cue').textContent(),/圈出搜索区/);
+    assert.match(await page.locator('#mail-paper-hint').innerText(),/圈出搜索区/);
     const pencil=await page.evaluate(()=>{
       // Mark the intersection measured from the two compass readings, without using the boat position.
       const [a,b]=sailQA.OffshoreMail.live.bearings;

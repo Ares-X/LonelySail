@@ -307,6 +307,28 @@ const OffshoreMail = {
 // The soundings and boat tracks live in absolute chart coordinates across local-origin shifts.
 // Bearings are drawn from the two places the player actually listened. The
 // paper never sees the hull position. Its pencil circle is the player's guess.
+function listeningLines(sample) {
+  const {x:ox,z:oz}=sample[0];
+  const point=(x,z)=>({x:-Globe.dx(x-ox),y:oz-z});
+  const readings=sample.map(note=>{
+    const a=note.bearing*radiansPerDegree;
+    return {...point(note.x,note.z),dx:Math.sin(a),dy:-Math.cos(a)};
+  });
+  const [a,b]=readings;
+  let crossing=null;
+  if (b) {
+    const det=a.dx*b.dy-a.dy*b.dx, qx=b.x-a.x, qy=b.y-a.y;
+    if (Math.abs(det)>.21) {
+      const da=(qx*b.dy-qy*b.dx)/det, db=(qx*a.dy-qy*a.dx)/det;
+      if (Math.min(da,db)>0 && Math.max(da,db)<1200) {
+        crossing={x:a.x+a.dx*da,y:a.y+a.dy*da};
+      }
+    }
+  }
+  return {ox,oz,point,readings,crossing};
+}
+const listenAgain='两条线没有明显交会。横穿声线，再听一次。';
+
 const Mailwatch = {
   card:null, paper:null, busy:false, voyageId:null, feedback:'', until:0, echoTimer:0, nib:null,
   init() {
@@ -439,7 +461,9 @@ const Mailwatch = {
           words=g.range<25?'已到你圈的水面，留意蓝篷和桅上连闪两下的灯。':'你圈的水面在'+compassPoint(g.bearing)+' '+bearingText(g.bearing)+'，约 '+distanceText(g.range)+'。';
         } else if (notes.length) {
           const b=notes[notes.length-1].bearing;
-          words='上次铃声约在'+compassPoint(b)+' '+bearingText(b)+'。'+(notes.length>1?'摊开纸图，圈出你想搜的水面。':'横着驶开一段再听，第二条线能帮你收小范围。');
+          const cue=notes.length===1?'横着驶开一段，再听一次。':
+            listeningLines(notes.slice(-2)).crossing?'展开听音图，在交会处附近圈出搜索区。':listenAgain;
+          words='上次铃声约在'+compassPoint(b)+' '+bearingText(b)+'。'+cue;
         } else words='鸣一声号。若有人回应，记下铃声传来的方向。';
         buttons.push('sound');
       } else {
@@ -501,24 +525,10 @@ const Mailwatch = {
   drawPaper(t) {
     const sample=(t?.bearings || []).slice(-2);
     if (!sample.length) {this.paper.close();this.view=null;return;}
-    const {x:ox,z:oz}=sample[0];
-    const point=(x,z)=>({x:-Globe.dx(x-ox),y:oz-z});
-    const readings=sample.map(note=>{
-      const a=note.bearing*radiansPerDegree;
-      return {...point(note.x,note.z),dx:Math.sin(a),dy:-Math.cos(a),note};
-    });
-    const [a,b]=readings, boat=point(Weather.absX(),Weather.absZ()), guess=t.guess && point(t.guess.x,t.guess.z);
+    const {ox,oz,point,readings,crossing}=listeningLines(sample);
+    const boat=point(Weather.absX(),Weather.absZ()), guess=t.guess && point(t.guess.x,t.guess.z);
     const bounds=readings.flatMap(p=>[p,{x:p.x+160*p.dx,y:p.y+160*p.dy}]);
-    let crossing=null;
-    if (b) {
-      const det=a.dx*b.dy-a.dy*b.dx, qx=b.x-a.x, qy=b.y-a.y;
-      if (Math.abs(det)>.21) {
-        const da=(qx*b.dy-qy*b.dx)/det, db=(qx*a.dy-qy*a.dx)/det;
-        if (Math.min(da,db)>0 && Math.max(da,db)<1200) {
-          crossing={x:a.x+a.dx*da,y:a.y+a.dy*da};bounds.push(crossing);
-        }
-      }
-    }
+    if (crossing) bounds.push(crossing);
     if (guess) bounds.push(guess);
     if (Math.hypot(boat.x,boat.y)<1000) bounds.push(boat);
     const x0=Math.min(...bounds.map(p=>p.x)), x1=Math.max(...bounds.map(p=>p.x));
@@ -575,8 +585,9 @@ const Mailwatch = {
     reply.hidden=this.feedbackStage!==t.stage || performance.now()>=this.until;
     if (!reply.hidden) write(reply,this.feedback);
     write(byId('mail-notes'),sample.map((p,i)=>(i?'乙':'甲')+' · '+(p.station || '本船')+' '+bearingText(p.bearing)).join('　／　'));
-    const clue=!b?'一条声线只给方向。横着驶开再听一次。':crossing?'两片声线在前方交叠，邮艇仍可能顺浪漂移。':'两条线没有在前方明显交会。试着横穿声线，再听一次。';
-    write(byId('mail-paper-hint'),clue+'点图圈下想搜的水面。');
+    const clue=sample.length===1?'一条声线只给方向。横着驶开一段，再听一次。':
+      crossing?'两条线在前方交会。邮艇可能随浪漂移，点图圈出搜索区。':listenAgain;
+    write(byId('mail-paper-hint'),clue);
     const status=byId('mail-pencil-status');
     if (guess && !status.textContent) status.textContent='虚线圈是你选的水面。';
     byId('mail-erase').hidden=!guess;
