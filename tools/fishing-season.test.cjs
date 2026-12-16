@@ -164,3 +164,21 @@ test('one seasonal weight at the northern glacier sand station, not eligibility'
     delete globalThis.__seasonProbe;
   }
 });
+
+test('European plaice feeds in the northern sea, not the Rose Swell Basin', () => {
+  const hook=registerHooks({load:loadFixture});
+  try {
+    const { fishingSpecies }=require('../src/fishing/species.js');
+    const { feedingWeight, fishingGroundAt }=require('../src/fishing/grounds-and-gear.js');
+    const { placePoint }=require('../src/world/layout.js');
+    const plaice=fishingSpecies.find(fish=>fish.id==='european-plaice');
+    const conditions={period:'day',weather:'cloud'};
+    const feeding=['rose-swell','polar-drift'].map(place=>{
+      const water=fishingGroundAt(placePoint(place)).id;
+      return [water,feedingWeight(plaice,water,conditions)];
+    });
+    assert.deepEqual(feeding,[['rose-swell',0],['polar-drift',1]]);
+  } finally {
+    hook.deregister();
+  }
+});
