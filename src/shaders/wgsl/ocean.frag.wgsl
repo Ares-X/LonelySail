@@ -4060,6 +4060,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     lv = unnamed.uLanternPos - vWorld_1;
     ld = length(lv);
     lv = lv / vec3(max(ld, 0.001f));
+    var litFoam = vec3<f32>(0f);
     let uLanternCol0uValue = unnamed.uLanternCol.x;
     let ldValue = ld;
     if ((uLanternCol0uValue > 0.001f) && (ldValue < 32f)) {
@@ -4075,7 +4076,10 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         skyFill = dot(unnamed.uAmbTop + unnamed.uFogCol * 0.45f, vec3<f32>(0.2126f, 0.7152f, 0.0722f));
         contrast = mix(1f, 1f / (1f + 58f * skyFill), daylight);
         falloff = (1f - smoothstep(21f, 32f, ld)) / (1f + ld * ld * 0.34f);
-        col = col + unnamed.uLanternCol * (contrast * falloff) * (0.82f * glint + 0.012f * max(dot(N, lv), 0f));
+        let lamp = unnamed.uLanternCol * (contrast * falloff);
+        let facingLamp = max(dot(N, lv), 0f);
+        col = col + lamp * (0.82f * glint + 0.012f * facingLamp);
+        litFoam = lamp * (0.023f + 0.12f * facingLamp);
     }
     // The nearest lighthouse sweeps its two opposed beams over the sea. Inside a beam (about 1.5° to 4°
     // off its axis) the wave faces toward the lens catch it, the facets that mirror it toward the eye flash,
@@ -4090,7 +4094,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let grazing = 0.021f + 0.979f * pow(1f - max(dot(N, V), 0f), 5f);
         col = col + beaconLight * (0.035f * max(dot(N, lensDir), 0f) + 0.9f * mirrored * grazing);
     }
-    foamCol = amb * 0.9f + sunlight * (max(dot(N, L), 0f) * 0.55f + 0.12f) + moonlight * 0.25f + beaconLight * 0.55f;
+    foamCol = amb * 0.9f + sunlight * (max(dot(N, L), 0f) * 0.55f + 0.12f) + moonlight * 0.25f;
     // The rim picks up overhead light; the thin foam left in the trough stays blue-grey.
     rim = clamp(0.54f + 0.52f * swellNormal.y + 0.23f * vH_1 / (unnamed.uWaveH + 0.12f), 0.58f, 1.43f);
     // Wet bubbles scatter the broad patch of sky above the crest, even when
@@ -4150,6 +4154,10 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         col = mix(col, wet_3, vec3(algae * 0.9f));
     }
     col = col + vec3<f32>(0.055f, 0.29f, 0.49f) * motes;
+    // At night diffuse sky fill is nearly neutral. Keep the colour of local lights.
+    let dusk = 1f - smoothstep(-0.15f, 0.01f, unnamed.uSunDir.y);
+    foamCol = mix(foamCol, vec3(dot(foamCol, vec3(0.21f, 0.72f, 0.07f))), dusk * 0.76f);
+    foamCol = foamCol + litFoam + beaconLight * 0.55f;
     // Separate thick sun-catching foam crests from thin translucent draining lace.
     foamBody = smoothstep(0.08f, 0.78f, foam);
     foamMicro = 0.86f + 0.26f * ft + 0.1f * clamp(dot(N, L), 0f, 1f);
