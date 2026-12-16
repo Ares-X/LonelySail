@@ -483,7 +483,7 @@ const Weather = {
     // few hundred metres away, becomes a soft silhouette against the horizon.
     // Fog droplets scatter light to every side; rain murk dims the distance without glowing around a lamp.
     o.mist = .00370*Math.pow(fogA,1.5)+.0040*smooth(.71,.97,fogA)*(1-s);
-    o.fog = .00001+o.mist+s*.0011+.20*polarFog;
+    o.fog = .00001+o.mist+s*.0011+.052*polarFog;
     o.skyFog = Math.max(fogA * 0.92, s * 0.55);
     o.bio = F.bio;
     o.fish = smooth(0.4, 0.7, F.warm) * (1 - s);
