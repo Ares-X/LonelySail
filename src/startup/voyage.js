@@ -42,6 +42,8 @@ import { FishingHUD } from '../fishing/catch-journal.js';
 import { VoyageSurvival } from '../voyage/survival.js';
 import { S, scenePresented, setUnderway, underway, recoveredVoyage, resumeVoyage, setResumeVoyage } from '../voyage/state.js';
 import { step } from '../voyage/simulation.js';
+import { voyageSlot } from '../storage/keys.js';
+import { Ledger } from '../storage/ledger.js';
 import { openVoyageLedger } from './ledger.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { Freight } from '../harbour/freight.js';
@@ -82,6 +84,8 @@ function steadyDeparture(heading=Boat.heading) {
 }
 function setSail(manual=false) {
   if (!scenePresented && bootRoot.hasAttribute('data-manual-frames')) render();
+  // An early launch or a helm key must not hide the unreadable story's new-game choice.
+  if (voyageSlot==='story' && !underway && !Ledger.loaded && Ledger.damagedAccount) return;
   if (bootRoot.dataset.boot!=='ready') { requestDeparture(); return; }
   if(manual) Cabin.close();
   if (Activity.survival!=='aboard') return;
