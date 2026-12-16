@@ -1,6 +1,7 @@
 // Hand-maintained vessel materials, wet timber, canvas and fittings.
 // Frozen GLSL: 5d56a38, boat.frag. Keep reflected names and layouts unchanged.
 diagnostic(off, derivative_uniformity);
+//!include pine-bark.wgsl
 struct gl_DefaultUniformBlock {
     uLightVP: mat4x4<f32>,
     uWorksLightVP: mat4x4<f32>,
@@ -32,8 +33,10 @@ struct gl_DefaultUniformBlock {
     uLanternOn: f32,
     uWet: f32,
     uClothSeed: f32,
+    uSailSpray: vec4<f32>,
     uRigKind: f32,
     uPineDawn: f32,
+    uPineClose: f32,
     uWhaleGlow: f32,
     uCanvasColor: vec3<f32>,
     uCanvasMetres: vec2<f32>,
@@ -656,6 +659,32 @@ fn finishSkyResponse(material: f32, cloth: bool) -> f32 {
     if (material > 3.5f && material < 4.5f) { return 0.8f; }
     if (material > 6.5f) { return 0.5f; }
     return 0f;
+}
+
+// One pinned bead per wet strip. A larger bead starts moving earlier
+// and leaves a dark, narrowing track in the weave below the impact point.
+fn drainingCanvas(uv: vec2f, contact: vec2f) -> vec2f {
+    let power = contact.y;
+    let cloth = uv * select(unnamed.uSailSize, unnamed.uCanvasMetres, unnamed.uCanvasMetres.x > 0f);
+    let cell = cloth.x * 19f;
+    var seed = vec2f(floor(cell), unnamed.uClothSeed + power);
+    let size = stoneHash(&seed);
+    seed.x += 73f;
+    let fall = stoneHash(&seed);
+    let top = (.13f + 1.48f * sqrt(power)) * fall;
+    let dx = (fract(cell) - .23f - .54f * fall) / 19f + .0025f * sin(37f * cloth.y + size * 21f);
+    let dt = max(0f, contact.x - .38f * (1f - size));
+    let head = top - dt * dt * (.14f + .48f * size);
+    let width = .002f + .006f * size;
+    let aa = max(.001f, .5f * fwidth(cloth.x));
+    let track = smoothstep(head - .01f, head + .01f, cloth.y) * (1f - smoothstep(top,top + .012f,cloth.y))
+        * (1f - smoothstep(width * .35f, width + aa, abs(dx)));
+    let d = length(vec2f(dx, .6f * (cloth.y - head)));
+    let bead = 1f - smoothstep(width * .45f, width + aa, d);
+    let wet = smoothstep(0f, .12f, contact.x) * (1f - smoothstep(1.1f, 1.75f, contact.x))
+        * smoothstep(.03f,.42f,power) * (1f - smoothstep(.009f,.022f,aa));
+    let tail = (1f - smoothstep(.02f, .38f, cloth.y - head)) * (.45f + .55f * size);
+    return vec2f(track * tail,bead) * wet;
 }
 
 fn shadeVessel() {
@@ -2142,6 +2171,15 @@ fn shadeVessel() {
                 } else {
                     local_10 = 0f;
                 }
+                if (deckFilm>0f) {
+                    // The free water retreats to the low rail before the wood dries.
+                    let across = abs(vUV_1.y);
+                    var rippleUV = vec2(vUV_1.x*7f,across*14f-unnamed.uT*3f);
+                    let eddy = stoneNoise(&rippleUV);
+                    let rim = smoothstep(.74f,1.06f,across+.42f*deckFilm+.18f*(eddy-.5f));
+                    let suds = rim*deckFilm*smoothstep(.43f,.77f,eddy+.22f*(pores_1-.5f));
+                    alb_1 = mix(alb_1,vec3(.72f,.8f,.78f),vec3(suds*.68f));
+                }
                 deckWood = local_10;
                 alb_1 = alb_1 * ((1f - 0.26f * pooling) * (1f - 0.36f * deckWood));
                 relief = relief * (1f - 0.48f * pooling);
@@ -2625,10 +2663,19 @@ fn shadeVessel() {
             trans = 0.25f;
             gloss_1 = 6f;
             specK_1 = 0.018f;
+        } else if (vM_1 == 7.3125f) {
+            let scale = pineBark(vec3(vUV_1.x,vW_1.y,vUV_1.y));
+            let close = 1f-smoothstep(5f,14f,length(vW_1-unnamed.uCamPos));
+            alb_1 *= mix(1f,scale,close);
+            relief += close*.005f*(scale-1f);
+            gloss_1 = 4f;
+            specK_1 = .013f;
         } else if (vM_1 == 7.375f) {
             p_8 = vUV_1 * 2f - vec2(1f);
             p_8.y = p_8.y + 0.14f * p_8.x;
-            seed_2 = vC_1.z;
+            // Seeds above two identify the boughs with detailed needles ashore.
+            let edgePine = step(1.5f,vC_1.z);
+            seed_2 = vC_1.z - 2f*edgePine;
             uv_15 = p_8 + vec2(seed_2 * 19.3f);
             stoneNoiseP74 = uv_15 * 3.7f;
             let stoneNoiseSample74 = stoneNoise(&stoneNoiseP74);
@@ -2647,6 +2694,7 @@ fn shadeVessel() {
             c_1 = vec2<f32>(x_1 - 0.5f, p_8.y + 0.13f - 0.12f * x_1) * vec2<f32>(2.12f, 2.5f);
             outline = 1f - min(dot(a_1, a_1), min(dot(b, b), dot(c_1, c_1)));
             density = outline + 0.69f * (clusters - 0.52f) + 0.58f * (twigs - 0.49f) + 0.31f * (needles - 0.47f);
+            density -= 2f*edgePine*unnamed.uPineClose*(1f-smoothstep(6f,16f,length(unnamed.uCamPos-vW_1)));
             let densityValue = (density < 0.07f);
             conditionValue22 = densityValue;
             if !(densityValue) {
@@ -2983,6 +3031,14 @@ fn shadeVessel() {
     gloss_1 = mix(gloss_1, 90f, surfaceWet * select(0.5f, 0.11f, cloth));
     specK_1 = specK_1 + surfaceWet * select(0.25f, 0.017f, cloth);
     alb_1 = alb_1 * (1f - surfaceWet * select(0.25f, 0.34f, cloth));
+    if (cloth && unnamed.uSailSpray.y > 0f) {
+        var drops = drainingCanvas(vUV_1, unnamed.uSailSpray.xy);
+        if (unnamed.uSailSpray.w > 0f) {
+            drops = max(drops, drainingCanvas(vUV_1, unnamed.uSailSpray.zw));
+        }
+        alb_1 *= 1f - .42f * drops.x;
+        emit += (.085f * drops.x + .76f * drops.y) * unnamed.uAmbTop;
+    }
     L = unnamed.uSunDir;
     ndl_2 = max(dot(N_2, L), 0f);
     waterFilm = max(hullFilm, timberFilm);

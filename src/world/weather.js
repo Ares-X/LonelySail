@@ -1,6 +1,6 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, SeaRegions, elderBanks, homeBayShore, inkSeaMark, sleeperBank } from './geography.js';
-import { placePoint, places, weatherRiskOverlays, worldDatum } from './layout.js';
+import { northernFog, placePoint, places, weatherRiskOverlays, worldDatum } from './layout.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { makeTexture, writeTexture } from '../render/gpu.js';
 import { angWrap, clamp, lerp, mix3, smooth, bearingDeg } from '../core/math.js';
@@ -75,7 +75,6 @@ const Field = {
       fog: smooth(0.58, 0.74, fbmJ((wx - d[0] * 0.5) / 4200, (wz - d[1] * 0.5) / 4200, SEED + 5, 3)),
       calm: smooth(0.6, 0.74, fbmJ(wx / 4600, wz / 4600, SEED + 6, 3)),
       cirr: fbmJ(wx / 7000 + t / 4000, wz / 7000, SEED + 7, 2),
-      bio: smooth(0.5, 0.66, fbmJ(wx / 6000, wz / 6000, SEED + 8, 3)),
       whale: smooth(0.42, 0.62, fbmJ(wx / 8000, wz / 8000, SEED + 9, 2)),
       archi: smooth(0.45, 0.68, fbmJ(wx / 11000, wz / 11000, SEED + 10, 3)),
       windN: fbmJ(wx / 9000 + t / 2500, wz / 9000, SEED + 11, 2),
@@ -238,8 +237,9 @@ const Weather = {
   },
   // The fog pilot's passage bends the local breeze and lays its own mist. FogVoyage.init takes this over.
   escort: {localWind:()=>0, fairWater:()=>0, mist:()=>0},
+  passingShower:null,
   windBearing(storm) {
-    const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[passageSea.slot]);
+    const open=this.openWaterWindBearing(S.wt,this.F.windN,storm,SeaRegions.weights[passageSea.slot])+(this.passingShower?.turn ?? 0);
     return open+angWrap(this.escort.localWind()-open)*this.escort.fairWater();
   },
   naturalAt(x,z,t,weights,lee=0,visible=null) {
@@ -254,7 +254,8 @@ const Weather = {
     local.windN=lerp(local.windN,mirrorTargets.windNoise,mirror*fair);
     // Cool, nutrient-rich upwelling distinguishes the ray grounds from the warm flying-fish current even in daylight.
     local.warm=lerp(lerp(local.warm,.36,tide),1,shoal);
-    local.bio=lerp(local.bio,1,tide);
+    // The star tide drives luminous wakes, night feeding and the bell theme together.
+    local.bio=tide;
     local.swellN=lerp(local.swellN,sunsetSea.climate.fairWeatherTargets.swellNoise,sunset*fair);
     // The gyre shelters a rolling swell. The reef breaks the incoming swell
     // while its tidal channels and the polar current remain open to the wind.
@@ -337,6 +338,10 @@ const Weather = {
     } else if (area.level===4) {
       local.fog=Math.max(local.fog,.63);
     }
+    // The fog bank follows latitude, not a moving storm or the prologue escort.
+    const {south,north,fade}=northernFog;
+    const fog=smooth(south-fade,south,z)*(1-smooth(north,north+fade,z));
+    local.fog=Math.max(local.fog,fog);
     return local;
   },
   sampleNatural() {
@@ -369,6 +374,24 @@ const Weather = {
       visible.push({dx,dz,range,width,strength,score:strength/(1+range/6500)});
       const anti=-(dx*sd[0]+dz*sd[2])/(Math.max(1,range)*l);
       this.farStorm=Math.max(this.farStorm,strength*smooth(.62,.86,anti)*smooth(800,1900,range));
+    }
+    const cell=this.passingShower;
+    if(cell){
+      const dt=S.simT-cell.at;
+      cell.x+=cell.vx*dt; cell.z+=cell.vz*dt; cell.at=S.simT;
+      const dx=Globe.dx(cell.x-x), dz=cell.z-z, range=Math.hypot(dx,dz), width=cell.width;
+      const strength=smooth(0,5,S.simT-cell.start)*(1-smooth(117,146,S.simT-cell.start));
+      visible.push({dx,dz,range,width,strength:1.7*strength,score:2});
+      // The small wet core and the broader cloud shield share the atlas position.
+      const wet=strength*(1-smooth(.34,1.17,range/width));
+      const shade=strength*(1-smooth(.9,1.92,range/width));
+      const n=this.natural;
+      n.storm=Math.max(n.storm,.61*wet);
+      n.cover=lerp(n.cover,Math.max(.91,n.cover),shade);
+      if(wet>.42)cell.crossed=true;
+      const lee=cell.crossed ? strength*(1-shade) : 0;
+      cell.turn=.46*lee;
+      n.cover*=1-.64*lee;
     }
     visible.sort((a,b)=>b.score-a.score);
     const cores=visible.slice(0,6).sort((a,b)=>b.range-a.range);

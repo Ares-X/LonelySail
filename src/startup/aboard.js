@@ -2,6 +2,7 @@
 import { comeAboard } from '../voyage/aboard.js';
 import { Snd } from '../audio/soundscape.js';
 import { CampCooking } from '../camping/cooking.js';
+import { campScene } from '../render/scene/camp.js';
 import { CampLife } from '../camping/life.js';
 import { CampShore } from '../camping/shore.js';
 import { EncounterVessel } from '../community/encounter-vessel.js';
@@ -52,7 +53,7 @@ export function boardVoyage() {
     Fishing, FishingEcology, FishingHUD, FishingRodMotion, FishingStation, FishingVisual, FogVoyage, FogWater, FreeSeaEncounters,
     Freight, HarbourContracts, HelmAssist, HomeBay, Keys, Ledger, MailRelay, Naturalist, OffshoreMail, PassagePilot,
     PortOffice, Provisions, SailTrial, ShoreSalvage, Snd, StoryCutscene, StoryEvents, StoryPlaces, TempleView, Treasury, UI, VoyageLog, VoyageSurvival,
-    advanceDepartureLight, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
+    advanceDepartureLight, campScene, clearGraphicsVoyage, departureSailArea, feedingCell, feedingTurn, fishingGroundAt,
     frame, input, isDeparturePreview, keyHalyard, keyHelm, modalPaused, readGraphicsVoyage,
     permitsShoalFeedingSign, refreshDepartureWeather, resetVoyageClock, schoolProfile, setSail, stopAnimationLoop, voyageRate
   });

@@ -4,11 +4,11 @@ import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, settle, toast } from '../ui/dom.js';
 import { Globe } from '../world/geography.js';
 import { Islands } from '../world/coastlines.js';
-import { angWrap, clamp, lerp, mix3, smooth } from '../core/math.js';
+import { angWrap, bearingDeg, clamp, lerp, mix3, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
 import { Weather } from '../world/weather.js';
 import { unfoldPaper } from '../audio/voyage-audio.js';
-import { Chart } from '../navigation/chart.js';
+import { Chart, bearingText, speedReading } from '../navigation/chart.js';
 import { shipClock } from '../input/helm.js';
 import {
   fishBehaviour, fishBehaviourNotes, fishRetrieveHint, fishingBedAt, fishingBedNames, fishingConditions,
@@ -767,6 +767,7 @@ function fishingWaterMessage() {
   }
   if (Fishing.waterGearHint) return Fishing.waterGearHint;
   if (Fishing.currentFeed?.pool.length===0) return '眼下没有鱼吃这种饵。可收竿换饵，或等鱼情转变。';
+  if (Fishing.take?.elapsed<0) return Fishing.take.retryMessage;
   if (FirstBiteLesson.needsReminder) return Fishing.method==='float' ?
     '漂尖轻点时先等，沉下去不再回浮时再扬竿。' : '竿尖轻颤时先等，持续吃重时再扬竿。';
   return Fishing.method==='float' ? '留意浮漂。' : Fishing.method==='bottom' ? '留意竿尖。' : '留意钓线与竿尖。';
@@ -1087,8 +1088,11 @@ const FishingHUD = {
     speedButton.hidden=!retrieving; twitch.hidden=!Fishing.canTwitch;
     if (retrieving) speedButton.textContent='轮速 · '+['慢','中','快'][Fishing.reelGear];
     const stock=Ledger.state?.fishMarket.bait[Fishing.baitId];
+    // The camera faces astern. Show the bow bearing while the helm is live.
+    const tow = Fishing.troll && phase==='retrieve'
+      ? ' · 船首 '+bearingText(bearingDeg(-Boat.heading))+' · '+speedReading()+' 节 · 帆 '+Math.round(Boat.area*100)+'%' : '';
     byId('fish-rig').textContent = Fishing.rod.name + ' · ' + Fishing.bait.name +
-      (Fishing.bait.method==='float' && stock!==undefined ? ' ×'+stock : '')+(bottom?' · '+Fishing.sinkerGrams+' 克铅':'');
+      (Fishing.bait.method==='float' && stock!==undefined ? ' ×'+stock : '')+(bottom?' · '+Fishing.sinkerGrams+' 克铅':'')+tow;
     let reading='';
     if (landed && catchFish) reading=Math.round(catchFish.length*100)+' 厘米 · '+this.weight(catchFish.weight);
     else if (Fishing.measuringCast) reading='蓄力 '+Math.round(Fishing.chargeProgress*100)+'%';

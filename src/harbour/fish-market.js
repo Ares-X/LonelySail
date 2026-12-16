@@ -1,4 +1,5 @@
 import { harbourAt, requireHarbour } from './port.js';
+import { harbourTrip, tripsPerSeason } from './voyage-trips.js';
 import { fishRecord } from '../storage/account-records.js';
 import { randomId } from '../core/voyage-random.js';
 import { HARBOURS } from '../world/geography.js';
@@ -96,7 +97,7 @@ const FishMarket = {
   // uses the next demand step, including when one boat unloads the whole hold.
   grades:{coast:{name:'近岸鱼',home:100,cape:130}, offshore:{name:'外海鱼',home:130,cape:100}},
   stockCap:8, discount:5, recovery:2,
-  seasonTurns:4, seasonBonusRate:.35, seasonBonusCap:12,
+  seasonBonusRate:.35, seasonBonusCap:12,
   seasons:[
     {name:'春汛',port:'home',grade:'coast',reason:'船具铺旁的鱼贩开了盐坛，要收近岸鱼。'},
     {name:'夏汛',port:'cape',grade:'offshore',reason:'白昼长，往来船多，灯岬饭馆添收外海鱼。'},
@@ -109,7 +110,7 @@ const FishMarket = {
   grade(id) { return Fishing.species.find(f=>f.id===id)?.grounds.coast ? 'coast' : 'offshore'; },
   supply(draft,portId,grade) {
     const stock=draft.fishMarket.stock?.[portId]?.[grade];
-    return stock ? Math.max(0,stock.count-(draft.finance.turn-stock.turn)*this.recovery) : 0;
+    return stock ? Math.max(0,stock.count-(harbourTrip(draft).count-(stock.trip ?? 0))*this.recovery) : 0;
   },
   rate(draft,portId,grade) {
     return this.grades[grade][portId]-this.discount*this.supply(draft,portId,grade);
@@ -122,14 +123,11 @@ const FishMarket = {
     return Math.round(lot.value*(totalRate/lot.count)/100);
   },
   season(draft) {
-    // Trading turns commit with the contract receipt and survive reload and
-    // fast sail. The weather clock and civil time cannot advance this window.
-    const turn=Number.isSafeInteger(draft.finance.turn) ? Math.max(0,draft.finance.turn) : 0;
-    const index=Math.floor(turn/this.seasonTurns);
-    return {...this.seasons[index%this.seasons.length],index,left:this.seasonTurns-turn%this.seasonTurns};
+    const trips=harbourTrip(draft).count, index=Math.floor(trips/tripsPerSeason);
+    return {...this.seasons[index%this.seasons.length],index,left:tripsPerSeason-trips%tripsPerSeason};
   },
   seasonQuote(draft,season,grade,lot) {
-    if (grade!==season.grade || draft.fishMarket.lastSeasonSale>=season.index) return null;
+    if (grade!==season.grade || draft.fishMarket.lastTripSeasonSale>=season.index) return null;
     const count=Math.min(lot.count,this.stockCap-this.supply(draft,season.port,grade));
     if (count<=0) return null;
     const bonus=Math.min(this.seasonBonusCap,Math.round(lot.value*count/lot.count*this.seasonBonusRate));
@@ -177,21 +175,27 @@ const FishMarket = {
             quote.bonus!==seasonOffer.bonus || quote.count!==seasonOffer.count)
           throw Error('航季收购已变动，请重看报价。');
         bonus=quote.bonus;
-        market.lastSeasonSale=quote.period;
+        market.lastTripSeasonSale=quote.period;
         market.seasonSales=(market.seasonSales || 0)+1;
       }
       const count=Math.min(this.stockCap,this.supply(draft,portId,grade)+current.count);
+      const firstSale=!Object.keys(market.stock || {}).length;
       const ports=market.stock ||= {}, stock=ports[portId] ||= {};
-      stock[grade]={turn:draft.finance.turn,count};
+      stock[grade]={trip:harbourTrip(draft).count,count};
       Treasury.post(draft,offer+bonus,bonus?'鱼市航季收购':'鱼市卖鱼');
       delete market.hold[id];
-      return '鱼贩已付 '+(offer+bonus)+' 银币'+(bonus?'（含航季加价 '+bonus+'）':'')+'。';
+      return '鱼贩已付 '+(offer+bonus)+' 银币'+(bonus?'（含航季加价 '+bonus+'）':'')+'。'+
+        (firstSale?'想改装可去「船匠」看看帆装；想留作货本，也可去「货运」看看小批玻璃。':'');
     });
+  },
+  servedThisTrip(account,portId) {
+    return account.fishMarket.mealTrips?.[portId]===harbourTrip(account).count;
   },
   accept(recipe,portId,offer) {
     return Ledger.change(draft=>{
       const port=requireHarbour(portId), market=draft.fishMarket;
       if (market.order) throw new Error('已有一份饭馆委托待交。');
+      if (this.servedThisTrip(draft,portId)) throw Error('这家饭馆这趟已经收过鱼。出海一趟再来。');
       const terms=this.terms(draft,portId,recipe);
       if (terms.bonus!==offer.bonus || terms.rate!==offer.rate) throw Error('菜单报价已更新，请重新接单。');
       market.order={recipe:recipe.id,port:port.id,place:port.name,terms,
@@ -206,6 +210,13 @@ const FishMarket = {
     const [id,lot]=entries[0];
     return {id,value:Math.round(lot.value*recipe.quantity/lot.count)};
   },
+  firstSoupOffer(account,portId) {
+    const market=account.fishMarket;
+    if (!HARBOURS.some(port=>port.id===portId) || market.order ||
+        market.ordersCompleted || Object.keys(market.lastDish || {}).length) return null;
+    const recipe=this.menu.find(item=>item.id==='soup'), fish=this.ingredients(recipe,market.hold);
+    return fish && {id:fish.id, quote:this.mealValue(fish,this.terms(account,portId,recipe))};
+  },
   take(market,id,quantity,value) {
     const lot=market.hold[id];
     lot.kg*=(lot.count-quantity)/lot.count;
@@ -218,6 +229,7 @@ const FishMarket = {
       if (!order || order.ticket!==ticket) throw new Error('这份饭馆委托已结束。');
       requireHarbour(order.port);
       if (deliver) {
+        if (this.servedThisTrip(draft,order.port)) throw Error('这家饭馆这趟已经收过鱼。出海一趟再来。');
         const recipe=this.menu.find(entry=>entry.id===order.recipe);
         const item=this.ingredients(recipe,market.hold);
         if (!item) throw new Error('鱼舱还缺菜单所需的鱼。');
@@ -226,7 +238,8 @@ const FishMarket = {
         this.take(market,item.id,recipe.quantity,item.value);
         const fish=Fishing.species.find(f=>f.id===item.id);
         const dish=recipe.id==='soup'?(fish?.name ?? this.unlisted.name)+'鲜汤':recipe.name;
-        const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆 · '+dish);
+        const receipt=Treasury.settle(draft,this.mealValue(item,terms),'饭馆 · '+dish,{advancesContract:false});
+        (market.mealTrips ||= {})[order.port]=harbourTrip(draft).count;
         (market.lastDish ||= {})[order.port]=dish;
         market.ordersCompleted=(market.ordersCompleted || 0)+1;
         market.order=null;
@@ -278,6 +291,8 @@ const FishMarket = {
         const actions=el('div','','market-actions'); line.append(actions);
         button(actions,'把鱼递给掌勺',()=>this.finish(order.ticket,true,item),!item || portId!==order.port,'market-deliver');
         button(actions,'退单',()=>this.finish(order.ticket,false),portId!==order.port,'market-cancel','已经跟掌勺说好，这道菜另找鱼。');
+      } else if (port && this.servedThisTrip(Ledger.state,portId)) {
+        recipes.append(el('p','这趟已经收过你的鱼了。离港八百米外，再靠港就有新的委托。'));
       } else {
         // When the hold could supply several dishes, show the matching house specialty before the all-fish soup.
         const choices=this.menu.map(recipe=>({recipe,item:this.ingredients(recipe,market.hold)}));
@@ -311,29 +326,34 @@ const FishMarket = {
     }
     if (desk==='fishhold') {
       const hold=group('随船鱼舱','fish','hold');
-      const order=market.order, reserved=this.reservation(market);
+      const order=market.order, reserved=this.reservation(market), soupOffer=this.firstSoupOffer(Ledger.state,portId);
       const season=this.season(Ledger.state), buyer=HARBOURS.find(h=>h.id===season.port);
-      const usedSeason=market.lastSeasonSale>=season.index;
+      const usedSeason=market.lastTripSeasonSale>=season.index;
       const demand=this.stockCap-this.supply(Ledger.state,buyer.id,season.grade);
       if (reserved && market.hold[reserved.id]) {
-        const promise=el('div','','market-promise'), go=el('button','查看委托','office-secondary');
-        go.type='button'; go.dataset.officeKey='meal-promise';
-        go.onclick=()=>{
-          PortOffice.visit('market');
-          const handover=byId('market-deliver');
-          (handover.disabled?byId('office-tabs').querySelector('[data-office=market]'):handover).focus();
-        };
-        promise.append(el('span',order.place+'饭馆在等 '+reserved.quantity+' 尾'+fishName(reserved.id)+'。'),go);
-        hold.append(promise);
+        hold.append(el('p',order.place+'饭馆在等 '+reserved.quantity+' 尾'+fishName(reserved.id)+'。','market-promise'));
       }
       if (!Object.keys(market.hold).length) hold.append(el('p','舱里还没有鱼。用抄网带上船的小鱼可以交给饭馆，也能卖给鱼贩。'));
       for (const [id,lot] of Object.entries(market.hold)) {
         const grade=this.grade(id);
         const prices=HARBOURS.map(h=>h.name+' '+this.bid(Ledger.state,h.id,grade,lot)+' 银币');
-        const line=row(hold,fishName(id)+' ×'+lot.count+' · '+this.grades[grade].name,'整批收购 · '+prices.join(' ／ '));
+        const hint=soupOffer?.id===id ? `；饭馆收鱼：${soupOffer.quote}银币` : '';
+        const line=row(hold,fishName(id)+' ×'+lot.count+' · '+this.grades[grade].name,'整批收购 · '+prices.join(' ／ ')+hint);
         const offer=port && this.bid(Ledger.state,portId,grade,lot);
         const promised=reserved?.id===id;
-        const seasonal=promised ? null : this.seasonQuote(Ledger.state,season,grade,lot);
+        if (promised) {
+          const go=el('button',portId===order.port?'去饭馆交鱼':'查看饭馆委托');
+          go.type='button'; go.dataset.officeKey='meal-promise';
+          go.onclick=()=>{
+            PortOffice.visit('market');
+            const handover=byId('market-deliver');
+            (handover.disabled ? byId('market-cancel') : handover).focus();
+            handover.scrollIntoView({block:'nearest'});
+          };
+          line.append(go);
+          continue;
+        }
+        const seasonal=this.seasonQuote(Ledger.state,season,grade,lot);
         let actions=line;
         if (seasonal) {
           const total=this.bid(Ledger.state,buyer.id,grade,lot)+seasonal.bonus;
@@ -344,8 +364,8 @@ const FishMarket = {
             button(actions,'航季卖出 · '+total+' 银币',()=>this.sell(id,lot,offer,portId,seasonal),false,'market-season-sell-'+id);
           } else line.querySelector('.port-copy').append(el('small',buyer.name+'航季价 '+total+' 银币（加 '+seasonal.bonus+'）'));
         }
-        const regular=button(actions,promised?'留给饭馆':port?'卖出 · '+offer+' 银币':'靠港卖鱼',
-          ()=>this.sell(id,lot,offer,portId),promised || !port,'market-sell-'+id);
+        const regular=button(actions,port?'卖出 · '+offer+' 银币':'靠港卖鱼',
+          ()=>this.sell(id,lot,offer,portId),!port,'market-sell-'+id);
         if (actions!==line) regular.className='office-secondary';
       }
       const quotes=el('table','','market-quotes');
@@ -367,7 +387,7 @@ const FishMarket = {
       const board=group('两港行情','route','board');
       const demandNote=usedSeason?'本季加价已用。':demand>0?'还收 '+demand+' 尾。':'收购港这类鱼暂时收满。';
       const marketWindow=row(board,season.name+' · '+buyer.name+'收'+this.grades[season.grade].name,
-        season.reason+demandNote+'再交 '+season.left+' 笔货运、邮班或饭馆委托后换季。');
+        season.reason+demandNote+'再出海 '+season.left+' 趟换季。');
       marketWindow.classList.add('market-season');
       if (!usedSeason && demand>0 && buyer!==port) {
         const nav=courseTo(buyer);
@@ -389,7 +409,7 @@ const FishMarket = {
       rules.append(summary,el('p','航季加价只用于未预留的一批鱼。按鱼贩剩余收量给这部分鱼加 '+Math.round(100*this.seasonBonusRate)+
         '% 基价，最多加 '+this.seasonBonusCap+' 银币。靠港按当时报价结算。','market-explain'),
         el('p','起航港偏收外海鱼，灯岬港偏收近岸鱼。鱼价看重量和稀有度。同类鱼每卖一尾，报价降 '+this.discount+
-        ' 个百分点，存到 '+this.stockCap+' 尾就不再降。整批按均价结算，合计取整。每交一笔委托，鱼贩消化 '+this.recovery+' 尾存货。','market-explain'));
+        ' 个百分点，存到 '+this.stockCap+' 尾就不再降。整批按均价结算，合计取整。出海再靠港，每趟鱼贩消化 '+this.recovery+' 尾存货；每 '+tripsPerSeason+' 趟换季。','market-explain'));
       board.append(rules);
       return;
     }

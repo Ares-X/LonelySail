@@ -1,6 +1,10 @@
 // Authored chart locations in metres: +X west, +Z north. The fixed chart datum
 // is not a port or a new voyage's starting place, even where coordinates coincide.
-const worldDatum={x:-275712,z:54016,width:76800,pole:19200};
+// Keep the latitude scale and southern edge; only the navigable north extends.
+const worldDatum={x:-275712,z:54016,width:76800,pole:19200,north:36000};
+// Uncharted water spans all longitudes without using any of the eight sea slots.
+const northernFog={south:worldDatum.z+21_200,north:worldDatum.z+22_800,fade:500};
+const fogChartless=z=>z>=northernFog.south && z<=northernFog.north;
 
 function sea(id,name,dx,dz,inner,R,aspect,angle,phase,description,sailing,climate,ecology) {
   return {id,kind:'sea',offsetM:[dx,dz],name,inner,R,aspect,angle,phase,description,sailing,climate,ecology};
@@ -39,38 +43,38 @@ const places=[
       fairWeatherSky:{weight:.58,cloudTarget:.34}},
     {reefEdge:nearReefEdge, forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
       hint:'晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。'}),
-  sea('rose-swell','回帆海盆',-17600,-3500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
+  sea('rose-swell','回帆海盆',7600,-6500,2450,8100,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
     {dx:2200,dz:600,hour:17.74,course:255,orbit:4,distance:16,pitch:.12,frameX:.27,speed:2.7},
     {risk:{level:2,stormSeed:7},fairWeatherTargets:{swellNoise:.70},
       fairWeatherSky:{weight:.46,cloudTarget:.38}},
     {forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish'],
       hint:'夕涌下铁板能探到真鲷和红娘鱼。黄昏在受惊的鱼群外放活竹荚鱼，等高体鰤或剑鱼。'}),
-  sea('star-tide','星潮海',-9700,6800,1900,4700,.78,-.39,2.26,'晴夜可见银河倒影。鳐群翻身，或船尾划开海水时，深处便泛起幽蓝微光。',
+  sea('star-tide','星潮海',5700,8000,1900,4700,.78,-.39,2.26,'晴夜可见银河倒影。鳐群翻身，或船尾划开海水时，深处便泛起幽蓝微光。',
     {hour:.80,course:76,orbit:50,distance:11,pitch:.15,frameX:.15,speed:3.4},
     {risk:{level:2,stormSeed:8},fairWeatherSky:{weight:.83,cloudTarget:.11}},
     {forage:['star-trevally','scad','cutlassfish'], hunters:['bigeye-tuna','swordfish'],
       hint:'夜间带鱼沿亮潮排开，星点鲹追亮片。把活竹荚鱼挂在外缘，深水里有大眼金枪鱼和剑鱼。'}),
-  sea('flying-fish','长屿水道',7000,1500,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
+  sea('flying-fish','长屿水道',-11200,1600,1800,5200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
     {dx:1400,dz:900,hour:14.40,course:92,orbit:35,distance:13,pitch:.13,frameX:.18,speed:3.0},
     {risk:{level:2,stormSeed:9},fairWeatherSky:{weight:.55,cloudTarget:.22}},
     {guideLast:true,forage:['flying-fish','rainbow-runner','sardine'], hunters:['black-marlin'],
       hint:'暖流托起飞鱼和纺锤鰤，鬼头刀紧随其后。黑枪鱼围群时，将活竹荚鱼投在长浪外侧。'}),
-  sea('lantern-gyre','南回海盆',15200,-7300,1600,4700,.78,-.55,1.83,'暖涡聚起透明水母，入夜能看清伞盖里的微光，有时鲸会在磷光间跃出。',
+  sea('lantern-gyre','南回海盆',-6500,-2300,1600,4700,.78,-.55,1.83,'暖涡聚起透明水母，入夜能看清伞盖里的微光，有时鲸会在磷光间跃出。',
     {hour:23.40,course:85,orbit:42,distance:13,pitch:.12,frameX:.24,speed:2.3},
     {risk:{level:2,stormSeed:10}},
     {forage:['lanternbelly','star-trevally','sardine'], hunters:['oilfish','swordfish'],
       hint:'夜间发光鲷沿水母暖涡上浮，星点鲹在光暗交界巡游。把活竹荚鱼放在紧缩鱼群的外侧，可等蛇鲭或剑鱼。'}),
-  sea('squall-passage','风暴海峡',-26000,10000,2800,6950,.57,-.32,2.89,'这里很少有平静的日子。西风将雨幕推过岬角；即使出了海峡，外洋的长涌仍会追上一程。',
+  sea('squall-passage','风暴海峡',9600,14000,2800,6950,.57,-.32,2.89,'这里很少有平静的日子。西风将雨幕推过岬角；即使出了海峡，外洋的长涌仍会追上一程。',
     {hour:14.20,course:322,orbit:3,distance:14,pitch:.23,frameX:.19,speed:2.7},
     {risk:{level:3,stormSeed:11}},
     {forage:['atlantic-herring','mackerel','scad'], hunters:['yellowfin'],
       hint:'风墙间的鲱群和青花鲭随浪列队。晴隙中若有鲣鱼和黄鳍金枪鱼逼群，把活竹荚鱼抛在鱼群前方。'}),
-  sea('verdant-atoll','浮翠环礁',20000,4900,1150,3350,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
+  sea('verdant-atoll','浮翠环礁',-16500,7600,1150,3350,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
     {hour:15.60,course:35,orbit:18,distance:14,pitch:.14,frameX:.24,speed:2.1},
     {risk:{level:2,stormSeed:12}},
     {forage:['fusilier','rainbow-runner','scad'], hunters:['giant-trevally'],
       hint:'蓝黄梅鲷在藻带和深湾间成群，虾与铁板适合探石斑、真鲷。猎食的浪人鲹会沿外礁扑向活竹荚鱼。'}),
-  sea('polar-drift','北冕外海',29200,14000,2150,6300,.50,.14,.72,'浮冰在长夜里缓缓漂移。沿水道向西北是双脊冰川，晴朗的夜晚，极光会照亮浪间的冰影。',
+  sea('polar-drift','北冕外海',-2400,30000,2150,6300,.50,.14,.72,'浮冰在长夜里缓缓漂移。沿水道向西北是双脊冰川，晴朗的夜晚，极光会照亮浪间的冰影。',
     {hour:9.60,course:316,orbit:27,distance:15,pitch:.13,frameX:.20,speed:2.1},
     {risk:{level:3,stormSeed:13}},
     {forage:['capelin','mackerel','sardine'], hunters:['pacific-halibut'],
@@ -81,14 +85,17 @@ const places=[
   landmark('arch', '月门岩', '海风在浅色岩台上凿出一扇石门，近岸可透过拱洞望海。', 528, 372, 2, 63, 4.8, 31, undefined, 'charted-lighthouse'),
   landmark('needles', '三针礁', '同一片暗礁上，最高的玄武岩柱夹在一座断台与一道薄刃之间。', -570, 36, 3, 87, 70, 59, [2.734, 0.397, 3.814, 4.1]),
   landmark('pines', '风剪松岛', '岛上的松树常年朝背风处倾斜。低岸露出灰白沙滩，林间有一块适合生火的空地。', 480, -300, 0, 85, 30, 74),
-  landmark('rlyeh', '拉莱耶断城', '晴时海面只有低礁，浓雾压来时，礁石后隐约露出高过桅杆的灰影。远航归来的水手说，雨幕合拢前，那灰影曾缓缓低头。', -1190, -785, 2, 120, 9, 519),
-  landmark('dagon', '达贡碑礁', '旧海图将这里记作碑礁。渔民很少在附近过夜。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', 860, -1030, 2, 55, 4, 721),
-  landmark('dagon-tablet', '深渊独石', '漆黑的独石立在海中。斜光擦过潮痕，露出一头鲸；靠近才看清，鲸旁的手指之间连着蹼。', 3800, -3300, 2, 34, 2.4, 731),
+  landmark('rlyeh', '拉莱耶断城', '晴时海面只有低礁，浓雾压来时，礁石后隐约露出高过桅杆的灰影。远航归来的水手说，雨幕合拢前，那灰影曾缓缓低头。', -1190, 22000, 2, 120, 9, 519),
+  landmark('dagon', '达贡碑礁', '旧海图将这里记作碑礁。渔民很少在附近过夜。暴雨中，礁外偶有弯曲的背脊露出，其间透得过远方的天光。', -650, 270, 2, 55, 4, 721, undefined, 'flying-fish'),
+  landmark('dagon-tablet', '深渊独石', '漆黑的独石立在海中。斜光擦过潮痕，露出一头鲸；靠近才看清，鲸旁的手指之间连着蹼。', -780, -620, 2, 34, 2.4, 731, undefined, 'lantern-gyre'),
   {id:'charted-setsail',kind:'point',anchorId:'home',offsetM:[0,-195]},
-  landmark('devil-reef', '魔鬼礁', '老水手入夜绕开这道黑礁。月下有几道水痕横穿波列，一前一后向礁外游去。', -4200, -2000, 2, 28, 3.0, 733),
+  landmark('devil-reef', '魔鬼礁', '老水手入夜绕开这道黑礁。月下有几道水痕横穿波列，一前一后向礁外游去。', 500, 1530, 2, 28, 3.0, 733, undefined, 'squall-passage'),
 
-  {id:'turtle-habitat',kind:'point',offsetM:[20275,5100]},
-  {id:'ink-sea',kind:'point',offsetM:[-23900,4900],name:'弦月列岛北槽',radius:90,
+  {id:'mail-search-mirror',kind:'point',anchorId:'cloud-mirror',offsetM:[-20,-1340]},
+  {id:'mail-search-squall',kind:'point',anchorId:'squall-passage',offsetM:[0,-2600]},
+  {id:'turtle-habitat',kind:'point',anchorId:'verdant-atoll',offsetM:[275,200]},
+  {id:'turtle-reef',kind:'point',anchorId:'turtle-habitat',offsetM:[0,-5]},
+  {id:'ink-sea',kind:'point',anchorId:'squall-passage',offsetM:[-4000,200],name:'弦月列岛北槽',radius:90,
     description:'弦月列岛北侧的深水槽。俯看船边，波谷呈墨蓝；迎向天际，薄浪脊仍映着云和月光。',along:2100,across:820},
   {id:'pine-landing-water',kind:'point',anchorId:'charted-pines',offsetM:[124.6,-33.4]},
   // This chart mark denotes a submerged site, not a shore or collision surface.
@@ -112,4 +119,4 @@ const weatherRiskOverlays=[
   {id:'ink-channel',anchorId:'ink-sea',level:3,stormSeed:5}
 ];
 
-export {genericFishingGrounds,placePoint,places,weatherRiskOverlays,worldDatum};
+export {fogChartless,genericFishingGrounds,northernFog,placePoint,places,weatherRiskOverlays,worldDatum};

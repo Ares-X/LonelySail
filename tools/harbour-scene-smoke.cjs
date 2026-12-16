@@ -167,21 +167,21 @@ async function entry(browser, base) {
     assert.ok(await page.evaluate(()=>sailQA.underway && !sailQA.harbourPassage));
     await page.evaluate(()=>sailQA.Ledger.change(draft=>{draft.salvage.returned.home=['keepsake','box'];}));
     await page.evaluate(frameHomeLanding);
-    const frames = [];
-    for (const hour of [15,1]) {
+    async function measure(hour) {
       await page.evaluate(hour=>{sailQA.Weather.paused=true; sailQA.Weather.hourTgt=null; sailQA.Weather.hour=hour; sailQA.step(1/30);},hour);
       await page.evaluate(settle);
       await readyCargo(page);
       const frame = await page.evaluate(captureBerth);
       verifyDraws(frame);
-      frames.push(frame);
       console.log(url.protocol,hour+'h','visible cargo pixels',frame.visible.count,'shadowed pixels',frame.shadow.darker);
+      return frame;
     }
-    const [day,night] = frames;
+    // In this seed the storm already lights the lanterns at 15h.
+    // Keep verifying both overcast draws and the response of the lamps.
+    const day = await measure(15), night = await measure(1);
     assert.deepEqual([day.hour,night.hour],[15,1]);
 
     assert.ok(night.lantern > .8 && day.lantern < night.lantern, 'Dock lamps must respond to solar time');
-    assert.ok(day.visible.luma > night.visible.luma, 'The lit daytime berth must differ from the night image');
 
     const scripts = requests.filter(request=>request.type==='script');
     if (url.protocol==='file:') {
@@ -206,12 +206,12 @@ async function entry(browser, base) {
     // The opening weather of this seed hides the sun. Clear it before asking
     // the works' shadow to show: one frame with the cast, one with the layer empty.
     await page.evaluate(()=>{sailQA.Weather.setOverride(0); sailQA.warm(40);});
-    await page.evaluate(hour=>{sailQA.Weather.paused=true; sailQA.Weather.hourTgt=null; sailQA.Weather.hour=hour; sailQA.step(1/30);},15);
     await page.evaluate(frameHomeLanding);
-    await page.evaluate(settle);
-    await readyCargo(page);
-    const lit = await page.evaluate(captureBerth);
-    verifyDraws(lit);
+    const lit = await measure(15);
+    // Compare a sunlit berth with the same berth after dark. In a downpour
+    // the night lamps can make the cargo brighter than in the afternoon.
+    const dark = await measure(1);
+    assert.ok(lit.visible.luma > dark.visible.luma, 'The lit daytime berth must differ from the night image');
     assert.ok(Math.max(...lit.sun) > 1, 'The cleared afternoon must have a sun: ' + JSON.stringify(lit.sun));
     assert.ok(lit.shadow.darker > 60 && lit.shadow.darker > 3*lit.shadow.brighter,
       'The works’ shadow must darken the berth without lighting anything: ' + JSON.stringify(lit.shadow));
@@ -249,3 +249,4 @@ async function main() {
   }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
+

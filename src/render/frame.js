@@ -12,14 +12,15 @@ import { DriftIce } from '../wildlife/ice-and-reef.js';
 import { LanternJellies, Schools, StarTide } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { vessel } from './scene-resources.js';
+import { transportFoam } from './passes/foam.js';
 import { bakeRipples } from './passes/ripples.js';
 import { RT, resize } from './targets.js';
 import { Storm } from '../world/trail-and-storm.js';
 import { Cam } from '../voyage/camera.js';
 import { S } from '../voyage/state.js';
-import { drawFilteredRigging, drawLanternShadow, drawVesselShadow, drawWorksShadow } from './passes/vessels.js';
+import { drawFilteredRigging, drawLanternShadow, drawVesselShadow, drawWorksShadow, worksLightVP, worksReady } from './passes/vessels.js';
 import { projectShore } from './passes/shore-shadows.js';
-import { reflectQuay, drawShoreMist, drawShoreRain } from './passes/shore.js';
+import { drawShoreContact, reflectQuay, drawShoreMist, drawShoreRain } from './passes/shore.js';
 import { harbourRenderer } from './coordinator.js';
 import { collectHarbourObjects } from './harbour-pass.js';
 import { lighthouseBeacons } from './lighthouse-beacons.js';
@@ -28,13 +29,13 @@ import {
   drawLightning, drawRainAndSpray, drawSeaMist, drawSkyBase, drawSpindrift, drawVoyageSky, lampFog, seaMistWeather, updateShowerAtlas,
   updateSkyReflection
 } from './passes/atmosphere.js';
-import { drawNavigationLights, drawSurfaceObjects } from './passes/surface-objects.js';
+import { drawNavigationLights, drawPlayerMirror, drawSurfaceObjects } from './passes/surface-objects.js';
 import { copyOceanSurface, drawOceanDepth, drawOceanSurface, mirrorBlurLevels, oceanGridCenter } from './passes/ocean.js';
 import { MirrorView, beginMirror, finishMirror } from './mirror-target.js';
 import { breakerLips } from './passes/breakers.js';
 import { finishScene, resolveSceneDepth, sceneAir, scenePass } from './passes/composite.js';
 import { CampFirePass } from './passes/camp-fire.js';
-import { Fishing } from '../voyage/aboard.js';
+import { CampLife, Fishing } from '../voyage/aboard.js';
 
 // The mirror and main view share simulation poses, the coast streaming deadline and one GPU device.
 const mirrorProjectionScale = .84;
@@ -83,7 +84,7 @@ function drawVoyageFrame(omit, timer) {
   const coastFrameTime=performance.now();
   const lightVP = drawVesselShadow(timer);
   const works=collectHarbourObjects(Cam.pos,null,coastFrameTime,lighthouseBeacons(Cam.pos,null));
-  drawWorksShadow(timer, works);
+  const forest=drawWorksShadow(timer, works);
   const lanternPos = M4.xform(Boat.model, vessel.attach['lamp.stern'].at);
   const mirrorVP = seaReflectionView(Cam.vp);
   Birds.build(Cam.vp, mirrorVP);
@@ -99,6 +100,9 @@ function drawVoyageFrame(omit, timer) {
   drawLightning(mirrorVP,mirrorEye,MirrorView.w,MirrorView.h,true);
   drawVeils(mirrorVP,mirrorEye,true,weatherVeil);
   finishMirror();
+  beginPass(RT.vesselFBO,{clear:[0,0,0,0],depth:1,label:'vessel reflection'});
+  drawPlayerMirror(mirrorVP,mirrorEye,lightVP,lanternPos);
+  finishMirror(RT.vesselTex);
   const shore=sceneParts.land && Cam.shoreTime!==null && harbourRenderer.shore;
   projectShore(shore);
   if(shore && shore.wet>0 && Cam.pos[1]-shore.deckY<6)reflectQuay(harbourRenderer,shore);
@@ -110,7 +114,7 @@ function drawVoyageFrame(omit, timer) {
   // pixel, with the distance to the eye in alpha.
   const shadedImage=RT.shadedImage;
   if (sceneParts.sky) drawSkyBase(timer);
-  if (sceneParts.ocean) bakeRipples(timer);
+  if (sceneParts.ocean) { transportFoam(); bakeRipples(timer); }
   // Where the scene has more pixels than the sea is shaded at (targets.js), the sea goes into an image of its own.
   const seaImage=RT.seaFBO && sceneParts.ocean;
   if (seaImage) {
@@ -129,7 +133,8 @@ function drawVoyageFrame(omit, timer) {
     endPass();
   }
   // The sea mist, the camp fire and the composite's air read the scene depth, which only the pass that draws it can store.
-  const mist=seaMistWeather(W), fire=CampFirePass.plan(), resolved=!!(mist || fire || shore), readsDepth=resolved || sceneAir(W)>0;
+  const onFoot=sceneParts.land && (shore || CampLife.sample());
+  const mist=seaMistWeather(W,shore?0:forest), fire=CampFirePass.plan(), resolved=!!(mist || fire || onFoot), readsDepth=resolved || sceneAir(W)>0;
   scenePass('scene',readsDepth,true);
   // Copy the opaque islands before the water or the overlapping ridges behind
   // them, including multisample coverage along the shoreline.
@@ -154,8 +159,9 @@ function drawVoyageFrame(omit, timer) {
   if(resolved){
     endPass();
     resolveSceneDepth();
+    if(onFoot)drawShoreContact();
     const lanternVP = mist && sceneParts.mist && lampFog(W)>0 && drawLanternShadow(lanternPos);
-    if(mist && sceneParts.mist) drawSeaMist(W, mist, lanternPos, lanternVP, timer);
+    if(mist && sceneParts.mist) drawSeaMist(W, mist, lanternPos, lanternVP, worksLightVP, worksReady, timer);
     if(shore && sceneParts.mist) drawShoreMist(shore);
     if(fire && sceneParts.mist) CampFirePass.draw(fire, timer);
     beginPass(RT.sceneFBO,{label:'scene late'});

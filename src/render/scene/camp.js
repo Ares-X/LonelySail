@@ -1,6 +1,7 @@
 // Close-range contents of the windward-pines clearing. The voyage provides
 // terrain, trees, climate and a site-local fire sample for both colour passes.
 import {Group,PointLight,Vector3} from 'three';
+import {pineEdge} from './pine-edge.js';
 import {prepareProps} from '../props.js';
 import {disposeCampProps,loadCampProps} from './camp-assets.js';
 import {makeCampFurniture,makeHearthFallback} from './camp-furniture.js';
@@ -29,6 +30,7 @@ function buildCamp(frame) {
       node.material.userData.scene=look;
     });
   }
+  camp.furniture.add(pineEdge(site,roof));
   prepare(camp.furniture);prepare(fallback);props.add(camp.furniture,fallback);
   camp.sheltered.material.userData.scene=covered;
   loadCampProps(controller.signal).then(asset=>{
@@ -61,7 +63,10 @@ function buildCamp(frame) {
       props.matrix.setPosition(firePoint[0],base,firePoint[2]);props.matrixWorldNeedsUpdate=true;
       fire.color.setRGB(light.red,light.green,light.blue);
       fire.position.set(firePoint[0]+light.localX,firePoint[1]+light.localY,firePoint[2]+light.localZ);
-      fire.intensity=(light.intensity+.14*light.coalHeat)*.42;
+      fire.intensity=(light.intensity+.14*light.coalHeat)*.19;
+      look.coals=[...firePoint,light.coalHeat];
+      look.lantern=sample.lantern;look.steps=sample.steps;look.roof=[roof.uMin,roof.vMin,roof.uMax,roof.vMax];
+      look.air=[weather.roofX*ux+weather.roofZ*uz,weather.roofX*vx+weather.roofZ*vz,sample.elapsed];
       look.storage=storageScale;look.wet=weather.wetOpen;
       look.fog=weather.fog;look.fogColor=sky.fogCol;
       Object.assign(covered,look);covered.wet=weather.wetCovered;

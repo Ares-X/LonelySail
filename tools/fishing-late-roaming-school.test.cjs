@@ -41,7 +41,7 @@ export {PASSAGE_FRONTS,PASSAGE_WAVE_SPEED,STORM_WAVE_SPACING,STORM_WAVE_SPEED,ST
   'storage/ledger.js': 'Ledger',
   'audio/soundscape.js': 'export const Snd={ready:false};',
   'render/targets.js': 'export function RT(){throw Error("unexpected render target during ecology fixture");} export const renderProfiles=new Proxy({},{get(){throw Error("unexpected render quality during ecology fixture");}});', 'voyage/camera.js': 'export const Cam={pos:[0,2,0]};', 'voyage/cabin.js': 'Cabin',
-  'voyage/temple-view.js': 'TempleView', 'navigation/pilotage.js': 'PassagePilot SailTrial', 'input/helm.js': 'resetInput shipClock', 'audio/voyage-audio.js': 'unfoldPaper', 'navigation/chart.js': 'Chart',
+  'voyage/temple-view.js': 'TempleView', 'navigation/pilotage.js': 'PassagePilot SailTrial', 'input/helm.js': 'resetInput shipClock', 'audio/voyage-audio.js': 'unfoldPaper', 'navigation/chart.js': 'Chart bearingText speedReading',
   'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': `export const setSail=()=>{}, UI={}, Anchorage={}, FogVoyage={}, HomeBay={};
     export {Fishing} from '../fishing/angling.js';
     export {FishingVisual} from '../fishing/tackle-renderer.js';

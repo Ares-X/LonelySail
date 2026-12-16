@@ -48,7 +48,7 @@ export const voyageLogRecord={
       for (const e of v.events) {
         if (!text(e?.id,112) || keys.has(e.id) || !text(e.label,80) || !text(e.water,48) ||
             !text(e.clock,5) || !Number.isSafeInteger(e.x) || !Number.isSafeInteger(e.z) ||
-            Math.abs(e.x-DEPARTURE.x)>Globe.width/2+1 || Math.abs(e.z-DEPARTURE.z)>Globe.pole+128)
+            Math.abs(e.x-DEPARTURE.x)>Globe.width/2+1 || e.z<Globe.zMin-128 || e.z>Globe.zMax+128)
           throw Error('航程日志事件格式无效。');
         keys.add(e.id);
       }
@@ -75,7 +75,7 @@ export const albumRecord={
 };
 
 const surveyCellSize=300;
-export const surveyColumns=Globe.width/surveyCellSize, surveyRows=2*Globe.pole/surveyCellSize;
+export const surveyColumns=Globe.width/surveyCellSize, surveyRows=Globe.zSpan/surveyCellSize;
 export const surveyBytes=surveyColumns*surveyRows/8;
 // Saved cell indices run east and south from the chart's upper-left corner.
 export const surveyRecord={
@@ -83,7 +83,7 @@ export const surveyRecord={
     return Math.floor((Globe.dx(DEPARTURE.x-x)+Globe.width/2)/surveyCellSize);
   },
   row(z) {
-    return clamp(Math.floor((DEPARTURE.z+Globe.pole-z)/surveyCellSize),0,surveyRows-1);
+    return clamp(Math.floor((Globe.zMax-z)/surveyCellSize),0,surveyRows-1);
   },
   validName(name) {
     return name===true || (typeof name==='string' && name.length<=24 && name.length>0 &&

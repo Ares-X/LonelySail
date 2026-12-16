@@ -30,13 +30,16 @@ var uNoise_image: texture_3d<f32>;
 // Each root draws air towards the same rising core. Hot pockets advect up
 // through the tip, so a broken tip drifts away rather than oscillating in place.
 fn tongue(p: vec2f, h: f32, root: vec2f, span: f32, phase: f32) -> f32 {
-    let t = h / span;
-    let a = t * 8.3 - unnamed.uTime * 5.6 + phase;
-    let axis = root * (1.0 - smoothstep(0.0, 1.0, t) * 0.87)
-        + vec2f(sin(a), cos(a * 1.27 + phase)) * (0.019 + 0.055 * t);
-    let width = 0.156 * (1.0 - smoothstep(0.1, 1.21, t)) + 0.018;
-    return (1.0 - smoothstep(0.08, 1.0, length(p - axis) / width))
-        * (1.0 - smoothstep(0.52, 1.06, t));
+    let wave = unnamed.uTime*6.2-phase;
+    let t=h/(span*(.91+.12*sin(wave)+.08*cos(wave*1.72)));
+    let bend=t*8.3-wave;
+    let axis=root*(1.0-.78*t)+vec2f(sin(bend),cos(bend*1.27+phase))*(.008+.042*t);
+    let local=p-axis;
+    let width=.023+.066*(1.0-smoothstep(.02,1.02,t));
+    let fork=smoothstep(.27,.91,t)*(.02+.024*sin(bend*1.4));
+    let crossSection=vec2f(abs(local.x)-fork,local.y*1.24);
+    let taper=length(crossSection)/width + .22*sin(bend+phase)*t;
+    return (1.0-smoothstep(.46,1.0,taper))*(1.0-smoothstep(.62,1.0,t));
 }
 
 fn density(p: vec3f) -> vec4f {
@@ -49,41 +52,32 @@ fn density(p: vec3f) -> vec4f {
     if (dot(q.xz, q.xz) > pow(0.49 + y * 0.23, 2.0)) { return vec4f(0.0); }
     let noise = textureSampleLevel(uNoise_image, uNoise_sampler,
         q * vec3f(0.24, 0.18, 0.24) + vec3f(0.21, -time * 0.143, 0.67), 0.0);
-    let curl = (noise.gb - vec2f(0.50, 0.57)) * (0.12 + 0.57 * min(y, 1.6));
+    let curl = (noise.gb - vec2f(0.50, 0.57)) * (0.08 + 0.24 * min(y, 1.6));
     let swirl = vec2f(sin(y * 8.1 - time * 6.0), cos(y * 6.0 - time * 4.1)) * min(0.12, y * 0.065);
     let air = q.xz + curl + swirl;
     var body = 0.0;
     if (unnamed.uFire.y > 0.001 && h < 1.22) {
-        let flow = air + (noise.ra - vec2f(0.5)) * 0.063;
+        // The split billets stay put at the base. Only the tips travel with the gust.
+        let flow = mix(q.xz, air + (noise.ra-vec2f(.5))*.059, smoothstep(.0,.46,y));
         let licks = tongue(flow, h, vec2f(-0.12, -0.16), 1.12, 0.5)
-            + tongue(flow, h, vec2f(0.16, 0.00), 0.65, 3.6)
+            + tongue(flow, h, vec2f(0.17, -0.063), 0.84, 3.6)
             + tongue(flow, h, vec2f(0.015, 0.17), 0.81, 1.8)
-            + tongue(flow, h, vec2f(-0.12, 0.03), 0.59, 4.1);
-        let pockets = smoothstep(0.12, 0.75, noise.r + 0.38 - h * 0.53);
+            + tongue(flow, h, vec2f(-0.15, 0.07), 0.74, 4.1);
+        let pockets = smoothstep(.03,.63,noise.r+.53-h*.58);
         body = min(1.0, licks) * pockets * smoothstep(-0.035, 0.075, y);
     }
-    let flame = body * 5.5 * min(1.0, unnamed.uFire.y);
+    let flame = body * 8.8 * min(1.0, unnamed.uFire.y);
 
-    // The coal bed stays low: scattered embers appear in cracks between the logs.
-    var coal = 0.0;
-    if (abs(p.y + 0.043) < 0.11 && unnamed.uGlow.y > 0.001) {
-        let bed = mat2x2f(vec2f(17, -8), vec2f(6, 18)) * p.xz;
-        let seed = fract(sin(dot(floor(bed), vec2f(37, 51))) * 139.75);
-        let grain = fract(bed) - vec2f(0.5) - (vec2f(seed, fract(seed * 17.0)) - vec2f(0.5)) * 0.23;
-        let broken = (1.0 - smoothstep(0.19, 0.44, length(grain))) * (0.38 + 0.62 * noise.r);
-        coal = unnamed.uGlow.y * (1.0 - smoothstep(0.23, 0.43, length(p.xz)))
-            * exp(-abs(p.y + 0.043) * 40.0) * broken * 7.0;
-    }
     // Newly fed logs produce a dense warm billow, then the wind takes
     // cooler wisps away. A cold hearth emits no light, even during tail smoke.
     let plume = (1.0 - smoothstep(0.055 + 0.055 * y, 0.25 + 0.18 * y, length(air)))
         * smoothstep(0.08, 0.47 + 0.12 * height, y) * (1.0 - smoothstep(1.35, 2.43, y));
     let smoke = unnamed.uFire.z * 1.44 * plume * smoothstep(0.2, 0.77, noise.b + 0.24 * (noise.r - 0.5));
-    let scattering = unnamed.uSmokeColor * 1.38 + unnamed.uTint * unnamed.uFire.y * 0.041 / (1.0 + 3.5 * y * y);
-    let fireColor = mix(vec3f(1.54, 0.16, 0.014), vec3f(3.75, 1.42, 0.29),
-        smoothstep(0.07, 0.97, body * (1.0 - smoothstep(0.16, 0.9, h)))) * (0.83 + 0.14 * unnamed.uGlow.x);
-    return vec4f(flame * fireColor + coal * vec3f(1.65, 0.145, 0.014) + smoke * scattering,
-        flame + coal + smoke);
+    let scattering = unnamed.uSmokeColor * 1.38 + unnamed.uTint * unnamed.uFire.y * 0.012 / (1.0 + 3.5 * y * y);
+    let fireColor = mix(vec3f(1.4,.112,.007), vec3f(2.65,1.21,.16),
+        smoothstep(0.48, 0.94, body * (1.0 - smoothstep(0.16, 0.9, h)))) * (0.83 + 0.14 * unnamed.uGlow.x);
+    return vec4f(flame * fireColor + smoke * scattering,
+        flame + smoke);
 }
 
 // Front-to-back integration: already opaque samples hide the smoke behind them.
@@ -120,10 +114,19 @@ fn main(@location(0) vUv: vec2<f32>) -> @location(0) vec4<f32> {
         if (back > first && back < last) { total = accumulate(total, unnamed.uOrigin + ray * back, 0.29); }
         return total;
     }
-    let stride = (last - first) / f32(unnamed.uSteps);
+    // Spend more of the same samples near the narrow hot core. The outer
+    // smoke tolerates longer intervals. Integrate each interval at its midpoint.
+    let focus = clamp(dot(vec3f(0, unnamed.uFire.x * .45, 0) - unnamed.uOrigin, ray), first, last);
+    let pivot = (focus - first) / (last - first);
+    var start = first;
     for (var i = 0; i < 32; i++) {
         if (i >= unnamed.uSteps || total.a > 0.992) { break; }
-        total = accumulate(total, unnamed.uOrigin + ray * (first + (f32(i) + 0.5) * stride), stride);
+        let u = f32(i + 1) / f32(unnamed.uSteps);
+        let edge = select(-pivot, 1.0 - pivot, u > pivot);
+        let offset = u - pivot;
+        let end = focus + (last - first) * offset * (.36 + .64 * abs(offset) / max(.0001, abs(edge)));
+        total = accumulate(total, unnamed.uOrigin + ray * ((start + end) * .5), end - start);
+        start = end;
     }
     return total;
 }

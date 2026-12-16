@@ -1,5 +1,5 @@
 // The clock is seconds the player spends sailing, not wall time, render frames or the ship's hour.
-const SAME_KIND_SECONDS = 1200, FIRST_MIN = 88, FIRST_SPREAD = 20, BEAT_MIN = 306, BEAT_SPREAD = 18;
+const SAME_KIND_SECONDS = 600, FIRST_MIN = 50, FIRST_SPREAD = 19, BEAT_MIN = 164, BEAT_SPREAD = 41;
 const RETRY_SECONDS = 12, CUE_SECONDS = 9, MAX_EVENT_SECONDS = 156;
 
 function tryWeighted(kinds, sample, random, begin, last, now) {
@@ -15,9 +15,10 @@ function tryWeighted(kinds, sample, random, begin, last, now) {
   return null;
 }
 
-export function makeSeaEncounterDirector(kinds, random, {begin, progress, finish}) {
-  let elapsed=0, examined=-1, physicalAt=-1, next=FIRST_MIN+Math.floor(random()*FIRST_SPREAD), active=null;
-  const last=new Map();
+export function makeSeaEncounterDirector(kinds, random, {begin, progress, finish}, saved) {
+  let elapsed=saved?.elapsed ?? 0, examined=saved ? Math.floor(elapsed+1e-8) : -1, physicalAt=-1, active=null;
+  let next=saved?.next ?? (FIRST_MIN+Math.floor(random()*FIRST_SPREAD));
+  const last=new Map(saved?.last);
   function end() {
     if (!active) return;
     const prior=active; active=null;
@@ -45,5 +46,6 @@ export function makeSeaEncounterDirector(kinds, random, {begin, progress, finish
     next=now+BEAT_MIN+Math.floor(random()*BEAT_SPREAD);
     return active;
   }
-  return {update,end};
+  // Save only scheduling state. Passing actors belong to this document.
+  return {update,end,get active(){return active;},checkpoint:()=>({elapsed,next,last:[...last]})};
 }

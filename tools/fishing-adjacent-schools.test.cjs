@@ -41,7 +41,10 @@ const surfaces = {
   'voyage/temple-view.js': 'TempleView', 'navigation/pilotage.js': 'PassagePilot SailTrial', 'input/helm.js': 'resetInput',
   'journal/naturalist.js': 'Naturalist', 'voyage/aboard.js': 'setSail UI Anchorage FogVoyage HomeBay',
   'story/events.js': 'StoryEvents', 'fishing/first-bite-lesson.js': 'export const FirstBiteLesson={committed(){}};',
-  'storage/keys.js': 'export const voyageSlot=\'preview\', voyageProgressPrefix=()=>\'test.\', localKeys={}, parseJSON=JSON.parse, readLocal=()=>null, writeLocal=()=>{throw Error("unexpected save");};'
+  'storage/keys.js': `export const voyageSlot='preview', voyageProgressPrefix=()=> 'test.', localKeys={}, parseJSON=JSON.parse;
+    const probe=${context};
+    export const readLocal=key=>probe.storage?.get(key) ?? null;
+    export const writeLocal=(key,value)=>{if(!probe.storage) throw Error('unexpected save'); return probe.storage.set(key,value);};`
 };
 function loadFixture(url, ctx, next) {
   if (url === grounds) return {format:'module', shortCircuit:true, source:`
@@ -187,6 +190,37 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
       assert.equal(strike(),second);
     });
 
+    await t.test('cooling a saved school cannot recreate a removed receipt',()=>{
+      const key='lone-sail.school-pressure', other='lone-sail.free.school-pressure';
+      const schoolId=first.schoolId, written=Date.now()-1000, simT=S.simT;
+      const free=JSON.stringify([[schoolId,.28,written]]), entries=new Map([[other,free]]);
+      probe.storage={get:key=>entries.get(key),set(key,value){entries.set(key,value);return true;}};
+      function checkpoint(remove) {
+        entries.set(key,JSON.stringify([[schoolId,.60,written]]));
+        const ecology={...FishingEcology,storageKey:key,persists:true,records:null};
+        S.simT=100;
+        const school={schoolId};
+        ecology.attach(school);
+        assert.equal(school.pressure,.60);
+        S.simT=110;
+        if (remove) entries.delete(key);
+        ecology.checkpoint(); // The same operation the game runs on pagehide.
+      }
+      try {
+        checkpoint(false);
+        const [id,pressure,revision]=JSON.parse(entries.get(key))[0];
+        assert.equal(id,schoolId);
+        close(pressure,.56);
+        assert.equal(revision,written,'cooling does not create a new disturbance');
+        checkpoint(true);
+        assert.equal(entries.get(key),undefined,'a passive exit must not restore the old .56 receipt');
+        assert.equal(entries.get(other),free);
+      } finally {
+        delete probe.storage;
+        S.simT=simT;
+      }
+    });
+
     await t.test('splash still disturbs the physical school, not a feeding substitute',()=>{
       FishingEcology.records=new Map();
       Object.assign(Fishing,{target:hook,shoals:surveyed}); first.pressure=0;
@@ -197,6 +231,93 @@ test('adjacent fish schools distinguish feeding from the physical nearest school
       assert.deepEqual([...FishingEcology.records.keys()],[first.schoolId]);
       close(FishingEcology.records.get(first.schoolId).pressure,.32);
     });
+    function withStorage(t,check) {
+      const entries=new Map(), listeners=new Map(), queued=[];
+      const previous=Object.getOwnPropertyDescriptor(globalThis,'addEventListener'), simT=S.simT;
+      let tab, wall=2000000000000, deny;
+      t.mock.method(Date,'now',()=>wall);
+      globalThis.addEventListener=(name,callback)=>{
+        if (name==='storage') listeners.set(tab,callback);
+      };
+      const act=(owner,seconds,step)=>{tab=owner; S.simT=seconds; return step();};
+      probe.storage={get:key=>entries.get(key) ?? null, set(key,value){
+        if (deny===tab) return false;
+        const oldValue=entries.get(key) ?? null;
+        if (oldValue===value) return true;
+        entries.set(key,value);
+        for (const target of listeners.keys()) if (target!==tab) queued.push({target,event:{key,oldValue,newValue:value}});
+        return true;
+      }};
+      const owner=(id,slot='story')=>{
+        const e={...FishingEcology,records:null,storageKey:slot+'.school-pressure'};
+        act(id,0,()=>e.init());
+        return e;
+      };
+      const deliver=(target,count=Infinity)=>{
+        const matches=queued.filter(item=>item.target===target).slice(0,count);
+        for (const item of matches) {
+          queued.splice(queued.indexOf(item),1);
+          listeners.get(target)(item.event);
+        }
+      };
+      const saved=e=>JSON.parse(entries.get(e.storageKey) ?? '[]');
+      const make=(cell=0)=>({schoolId:FishingEcology.localCell(-65320,15100+cell,167).schoolId,pressure:0});
+      try {check({owner,act,deliver,saved,make,tick:()=>++wall,deny:who=>{deny=who;}});}
+      finally {
+        delete probe.storage;
+        S.simT=simT;
+        if (previous) Object.defineProperty(globalThis,'addEventListener',previous);
+        else delete globalThis.addEventListener;
+      }
+    }
+
+    await t.test('ordered same-millisecond storage events do not resurrect a cooled school',t=>withStorage(t,({owner,act,deliver,saved,make})=>{
+      const a=owner('a'), b=owner('b'), free=owner('free','free');
+      const cast=make(), holding=make(), surveyed=make();
+      act('a',0,()=>a.disturb(cast,.60));
+      deliver('b');
+      act('b',0,()=>b.attach(holding));
+      close(holding.pressure,.60);
+      const origin=saved(a)[0][2];
+      act('a',0,()=>a.disturb(cast,.05)); // same millisecond as the original write
+      act('a',25,()=>a.checkpoint());
+      close(saved(a)[0][1],.55);
+      assert.equal(saved(a)[0][2],origin,'checkpoint must not refresh the receipt age');
+      act('b',0,()=>deliver('b',1)); // event announces .65, current storage is already .55
+      act('b',0,()=>b.attach(surveyed));
+      close(surveyed.pressure,.55);
+      act('b',0,()=>deliver('b'));
+      act('a',25,()=>{
+        const fresh=make(); a.attach(fresh); a.disturb(fresh,.20);
+      });
+      close(saved(a)[0][1],.75);
+      act('a',160,()=>a.checkpoint());
+      act('a',213,()=>a.checkpoint());
+      assert.deepEqual(saved(a),[]);
+      const returned=make(), otherSlot=make();
+      act('b',0,()=>{deliver('b',1); b.attach(returned);}); // event announces .75, current row is gone
+      close(returned.pressure,0);
+      act('b',0,()=>{deliver('b'); b.attach(returned);}); act('free',0,()=>free.attach(otherSlot));
+      close(returned.pressure,0); close(otherSlot.pressure,0);
+      act('b',0,()=>b.disturb(returned,.10)); close(saved(b)[0][1],.10);
+      act('b',0,()=>b.disturb(holding,.10)); close(saved(b)[0][1],.20);
+      assert.equal(saved(b)[0][2],origin,'all changes really shared one wall-clock millisecond');
+    }));
+
+    await t.test('an independent unsaved local disturbance survives a remote cooling',t=>withStorage(t,({owner,act,deliver,saved,make,tick,deny})=>{
+      const a=owner('a'), b=owner('b'), cast=make(), holding=make();
+      act('a',0,()=>a.disturb(cast,.60)); act('b',0,()=>{deliver('b'); b.attach(holding);});
+      const at=tick();
+      deny('b'); act('b',0,()=>b.disturb(holding,.22));
+      act('a',151,()=>a.checkpoint()); assert.deepEqual(saved(a),[]);
+      act('b',0,()=>deliver('b'));
+      deny(null); act('b',0,()=>b.flush());
+      const [[,pressure,written]]=saved(b);
+      close(pressure,.82); assert.equal(written,at);
+      assert.ok(b.load(at+b.ttl).has(holding.schoolId));
+      assert.ok(!b.load(at+b.ttl+1).has(holding.schoolId));
+    }));
+
   } finally {
     loader.deregister();
     delete globalThis[key];

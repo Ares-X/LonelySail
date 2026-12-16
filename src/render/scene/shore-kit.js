@@ -86,6 +86,10 @@ export function shoreKit() {
         if(cut||board)out.woodUV.push(uv.getX(i),uv.getY(i));
         else out.woodUV.push(0,0);
         if(actor)out.surface.push(cut?1:0,0,6,node.userData.joint??0);
+        else if(node.userData.plant){
+          const [soil,stiffness]=node.userData.plant;
+          out.surface.push(stiffness,Math.max(0,p.y-soil),8,node.userData.grit??0);
+        }
         else if(node.userData.washing)out.surface.push(p.x,1-uv.getY(i),7,0);
         else if(board)out.surface.push(board.getX(i),board.getY(i),-board.getZ(i),board.getW(i));
         else if(cut)out.surface.push(cut.getX(i),cut.getY(i),20+cut.getZ(i),-1-cut.getW(i));

@@ -14,17 +14,6 @@ struct Padded_i32 {
     value: vec4<i32>,
 }
 
-struct SternTrack {
-    offset: vec2<f32>,
-    aft: vec2<f32>,
-    d2_: f32,
-    age: f32,
-    speed: f32,
-    load: f32,
-    tip: f32,
-    asym: f32,
-}
-
 struct gl_DefaultUniformBlock {
     uCloudBase: f32,
     uStrike: vec4<f32>,
@@ -107,7 +96,6 @@ struct gl_DefaultUniformBlock {
     uLanternPos: vec3<f32>,
     uLanternCol: vec3<f32>,
     uDetail: f32,
-    uFoamTh: f32,
     uFoamAmt: f32,
     uStreak: f32,
     uBio: f32,
@@ -116,10 +104,7 @@ struct gl_DefaultUniformBlock {
     uRough: f32,
     uMirror: f32,
     uWorldT: f32,
-    uTrail: array<vec4<f32>, 40>,
-    uTrailBounds: vec4<f32>,
-    uTrailFlow: array<vec4<u32>, 10>,
-    uTrailN: f32,
+    uFrothArea: vec4<f32>,
     uIslA: array<vec4<f32>, 6>,
     uIslB: array<vec4<f32>, 6>,
     uIslC: array<vec4<f32>, 6>,
@@ -138,7 +123,10 @@ struct gl_DefaultUniformBlock {
     uWindDir: vec2<f32>,
     uWindTravel: vec2<f32>,
     uGaleSea: vec2<f32>,
+    uCombAxes: vec4<f32>,
+    uCombSea: vec2<f32>,
     uReflectionVP: mat4x4<f32>,
+    uRigPlane: vec4<f32>,
     uMirrorBlur: vec2<f32>,
     uTempleXZ: vec2<f32>,
     uTempleVis: f32,
@@ -168,6 +156,14 @@ override withTrench: bool = false;
 // bow wave, rain, gale streaks, caustics, far-sea life or offshore air.
 override richSea: bool = true;
 var<private> clearSun: f32;
+@group(1) @binding(30)
+var uVesselReflection_image: texture_2d<f32>;
+@group(1) @binding(31)
+var uVesselReflection_sampler: sampler;
+@group(1) @binding(28)
+var uFroth_image: texture_2d<f32>;
+@group(1) @binding(29)
+var uFroth_sampler: sampler;
 @group(1) @binding(1) 
 var uSkyReflection_sampler: sampler;
 @group(1) @binding(0) 
@@ -1099,267 +1095,6 @@ fn waveProfile(s: f32, c: f32, shape: f32) -> vec2<f32> {
 
 //!include bow-wave.wgsl
 
-fn shadeTrack(h: ptr<function, SternTrack>, halfBeam: ptr<function, f32>, L: ptr<function, f32>, eddy: ptr<function, f32>, grains: ptr<function, f32>, cells: ptr<function, f32>, fp: ptr<function, f32>, slope: ptr<function, vec2<f32>>, wake: ptr<function, f32>, core: ptr<function, f32>, foam: ptr<function, f32>, scar: ptr<function, f32>, freshDye: ptr<function, f32>, swell: vec3<f32>) {
-    var normal: vec2<f32>;
-    var across: f32;
-    var travel: f32;
-    var froude: f32;
-    var t: f32;
-    var alongWind: f32;
-    var crossWind: f32;
-    var windMag: f32;
-    var seaTurb: f32;
-    var calmCoherence: f32;
-    var headShear: f32;
-    var tailRun: f32;
-    var emission: f32;
-    var pace: f32;
-    var signX: f32;
-    var sideBias: f32;
-    var transom: f32;
-    var shoulder: f32;
-    var localTransomJetOffset: f32;
-    var baseSpread: f32;
-    var shedding: f32;
-    var swirl: f32;
-    var subAcross: f32;
-    var surfAcross: f32;
-    var leeSide: f32;
-    var surfSpread: f32;
-    var rSub: f32;
-    var rSurf: f32;
-    var ageDecay: f32;
-    var dye: f32;
-    var surfEnv: f32;
-    var rimOffset: f32;
-    var fringe: f32;
-    var pocket: f32;
-    var young: f32;
-    var web: f32;
-    var leeWisp: f32;
-    var laceOpen: f32;
-    var bubbles: f32;
-    var jetFoam: f32;
-    var aperture: f32;
-    var wing: f32;
-    var lambdaT: f32;
-    var lambdaD: f32;
-    var strength: f32;
-    var kDivDir: vec2<f32>;
-    var armVsWind: f32;
-    var windSteep: f32;
-    var divCoord: f32;
-    var divPhase: f32;
-    var train: f32;
-    var resD: f32;
-    var stokesDiv: f32;
-    var insideWedge: f32;
-    var transDen: f32;
-    var transArc: f32;
-    var transPhase: f32;
-    var resT: f32;
-    var transEnv: f32;
-    var kTransDir: vec2<f32>;
-    var stokesTrans: f32;
-    var ridge: f32;
-    var cuspBreak: f32;
-    var bowWing: f32;
-    var widthAtStern: f32;
-    var atWing: f32;
-    var runout: f32;
-    var rimWave: f32;
-    var foamEdge: f32;
-    var wash: f32;
-    var scarCell: f32;
-    if (((*h).tip * (*h).load) < 0.0005f) {
-        return;
-    }
-    normal = vec2<f32>(-(*h).aft.y, (*h).aft.x);
-    across = dot((*h).offset, normal);
-    travel = max(0f, (*h).speed * (*h).age + dot((*h).offset, (*h).aft));
-    froude = (*h).speed / sqrt(9.81f * *L);
-    t = (*h).age;
-    // Wind-relative hydrodynamics: headwind compresses/roughens wake froth, tailwind
-    // elongates slick ribbons, and crosswind shears surface foam leeward of the bubble core.
-    alongWind = dot(unnamed.uWindDir, (*h).aft);
-    crossWind = dot(unnamed.uWindDir, normal);
-    windMag = clamp(unnamed.uDaySea.y * 0.78f + unnamed.uGaleSea.x * 1.15f + smoothstep(0.45f, 3.4f, unnamed.uWaveH) * 0.58f,
-        0.05f, 1.55f);
-    seaTurb = smoothstep(0.18f, 1.35f, windMag);
-    calmCoherence = 1f / (1f + 0.72f * seaTurb * seaTurb);
-    headShear = max(0f, alongWind) * windMag;
-    tailRun = max(0f, -alongWind) * windMag;
-    // A fresh jet breaks through either face. Older bubbles and the Kelvin
-    // train thin out in troughs and gather on the rising face of the swell.
-    let aged = smoothstep(0.45f, 2.4f, t);
-    let rise = swell.z + 3f * dot(swell.xy, (*h).aft);
-    let cover = smoothstep(-0.55f, 0.85f, rise + (*eddy - 0.5f) * 0.7f);
-    let exposure = mix(1f, 0.17f + 0.83f * cover, aged);
-    emission = exposure * (*h).tip * (*h).load * (1f - smoothstep(10.5f + 1.4f * tailRun, 17.2f + 1.2f * tailRun, t));
-    pace = smoothstep(0.28f, 2.55f, (*h).speed) * mix(0.7f, 1f, smoothstep(0.045f, 0.28f, froude));
-    signX = select(-1f, 1f, (across >= 0f));
-    // Outer/leeward quarter loading in a turn or heel builds a heavier shoulder wave and foam edge.
-    sideBias = clamp(1f + 0.3f * (*h).asym * signX, 0.66f, 1.38f);
-    // A monohull sheds two shear layers where water leaves its quarters. Store
-    // one centreline, then resolve both sides from the actual transom section.
-    // The twin canoe already records a separate track for each float.
-    transom = *halfBeam * sqrt(max(0f, 1f - unnamed.uAftTaper * 0.978f * 0.978f));
-    if (unnamed.uHullSize.w > 0.01f) {
-        localTransomJetOffset = 0f;
-    } else {
-        localTransomJetOffset = transom * (0.55f + 0.34f * smoothstep(0f, *L, travel));
-    }
-    shoulder = localTransomJetOffset;
-    baseSpread = 0.1f + 0.23f * *halfBeam + t * mix(0.072f, 0.22f, pace) * (1f + 0.22f * seaTurb);
-    shedding = travel * (1.42f - 0.4f * pace) + 5.4f * *eddy;
-    swirl = (*eddy - 0.5f) * (0.15f + min(t * 0.2f, 1.25f)) + 0.13f * pace * min(t, 2.3f) * sin(shedding);
-    // Deeper aerated bubble plume stays anchored to the water parcel while surface
-    // foam drifts downwind under aerodynamic shear, visibly separating in crosswinds.
-    subAcross = across + swirl * 0.72f - crossWind * windMag * t * 0.045f;
-    surfAcross = across + swirl - crossWind * windMag * t * 0.21f;
-    leeSide = sign(surfAcross) * crossWind;
-    surfSpread = baseSpread * (1f + 0.52f * windMag * max(0f, leeSide) - 0.22f * windMag * max(0f, -leeSide));
-    rSub = (abs(subAcross) - shoulder) / baseSpread;
-    rSurf = (abs(surfAcross) - shoulder) / max(0.08f, surfSpread);
-    ageDecay = exp2(-t * (0.13f + 0.048f * headShear - 0.022f * tailRun));
-    dye = exp(-rSub * rSub) * emission * pace * ageDecay;
-    surfEnv = exp(-rSurf * rSurf) * emission * pace * ageDecay * mix(1f, sideBias, 0.45f);
-    rimOffset = abs(rSurf) - 0.82f - 0.2f * sin(shedding);
-    fringe = exp(-3.2f * rimOffset * rimOffset);
-    pocket = smoothstep(0.18f, 0.84f, *grains + 0.24f * sin(shedding + 2.7f * rSurf) + 0.3f * (*cells - 0.5f));
-    // Young transom jet is dense aerated froth; as it ages it drains into torn lace
-    // while crosswind feathers leeward wisps off the downwind border.
-    young = exp2(-t * (0.5f + 0.16f * headShear));
-    web = smoothstep(0.2f, 0.72f, *cells);
-    leeWisp = max(0f, leeSide) * windMag * smoothstep(0.22f, 0.78f, *cells + 0.22f * (*grains - 0.5f)) * 0.34f;
-    laceOpen = smoothstep(mix(0.1f, 0.43f, 1f - young), mix(0.62f, 0.85f, 1f - young), *cells * 0.66f + *grains * 0.34f + 0.18f
-        * fringe + leeWisp);
-    bubbles = (young * (0.48f + 0.16f * headShear) + (0.15f + 0.96f * web) * laceOpen) * (0.56f + 0.44f * fringe) * mix(0.22f, 1.26f,
-        pocket);
-    // White surface bubbles drain faster than the submerged streak.
-    jetFoam = surfEnv * bubbles * exp2(-0.22f * t);
-    // Classic Kelvin wedge tan(19.47 deg)=0.3536 at displacement Froude numbers,
-    // narrowing smoothly as 1/Fr for fast slender hulls (Rabaud & Moisy scaling).
-    aperture = mix(0.3536f, 0.235f, smoothstep(0.32f, 0.85f, froude));
-    // Eddy shear breaks up both arm edges on the same displaced parcels.
-    let spread = min(2f, 0.22f * t);
-    wing = abs(across + aged * swirl) + spread * (0.5f - cover) - 0.58f * *halfBeam - aperture * travel;
-    // Deep-water dispersion wavelengths: transverse lambda_T ~ 2*pi*U^2/g, divergent echelon wavelets.
-    lambdaT = clamp(0.44f + 0.46f * (*h).speed * (*h).speed, 0.48f, 9.5f);
-    lambdaD = clamp(0.3f + 0.22f * (*h).speed * (*h).speed, 0.34f, 4.2f) * (1f + 0.018f * travel);
-    // Spread the arm's energy over the widening front.
-    strength = smoothstep(0.11f, 1.75f, (*h).speed) * emission / (1f + spread);
-    // Oblique echelon Kelvin divergent cusp wavelets tilted at ~35.3 deg (sin=0.577, cos=0.816)
-    // marching diagonally across the 19.47 deg V-arms, steepened on the wind-opposed arm.
-    kDivDir = normalize(normal * signX * 0.816f - (*h).aft * 0.577f);
-    armVsWind = -dot(kDivDir, unnamed.uWindDir);
-    windSteep = clamp(1f + 0.28f * windMag * armVsWind, 0.74f, 1.38f);
-    divCoord = 0.816f * (abs(across) - 0.54f * *halfBeam) - 0.577f * travel;
-    divPhase = (divCoord - 0.36f * swirl) * (6.2831855f / lambdaD) + 0.44f * sin(0.62f * travel + 5.1f * *eddy);
-    train = exp(-abs(wing) / max(0.18f, lambdaD * select(1.55f, 0.26f, (wing > 0f)))) * smoothstep(0.04f, 0.78f, travel) * exp2(-t
-        * mix(0.66f, 0.135f, pace) * (1f + 0.52f * seaTurb)) * strength * calmCoherence * sideBias;
-    resD = 1f - smoothstep(0.17f, 0.68f, *fp / lambdaD);
-    stokesDiv = sin(divPhase) + 0.26f * sin(2f * divPhase);
-    (*slope) = *slope + kDivDir * (stokesDiv * train * resD * mix(0.14f, 0.25f, pace) * windSteep);
-    // Curved transverse stern waves spanning between the two Kelvin arms behind the transom.
-    insideWedge = 1f - smoothstep(-0.25f * lambdaD, 0.38f * lambdaD, wing);
-    transDen = max(travel + 0.6f * *L, 1.2f);
-    transArc = travel + 0.19f * (across * across) / transDen;
-    transPhase = transArc * (6.2831855f / lambdaT) + 0.35f * (*eddy - 0.5f);
-    resT = 1f - smoothstep(0.16f, 0.66f, *fp / lambdaT);
-    transEnv = insideWedge * smoothstep(0.14f, 1.05f * *L, travel) * exp2(-t * mix(0.2f, 0.46f, seaTurb)) * strength * calmCoherence;
-    kTransDir = normalize((*h).aft + normal * (0.38f * across / transDen));
-    stokesTrans = sin(transPhase) + 0.2f * sin(2f * transPhase);
-    (*slope) = *slope + kTransDir * (stokesTrans * transEnv * resT * mix(0.075f, 0.145f, pace));
-    // Breaking echelon cusp feathers (stronger on fast hulls and the wind-opposed arm).
-    ridge = pow(0.5f + 0.5f * cos(divPhase), 4f) * exp(-0.82f * wing * wing / (lambdaD * lambdaD));
-    cuspBreak = ridge * train * pace * (0.07f + 0.26f * *cells) * resD * (0.85f + 0.38f * max(0f, armVsWind) * windMag);
-    // The divergent bow crest is already outboard when it reaches the
-    // transom. Continue it along the recorded course, including around a turn.
-    bowWing = abs(across + swirl) - (0.35f * *L + 0.12f + 0.24f * *halfBeam) - 0.3536f * travel;
-    widthAtStern = 0.16f + 0.15f * *halfBeam + 0.035f * *L + 0.037f * travel;
-    atWing = bowWing / widthAtStern;
-    runout = emission * pace * exp2(-travel / max(2f, 1.1f * *L)) * sideBias;
-    rimWave = exp(-atWing * atWing) * runout;
-    (*slope) = *slope + (normal * signX - (*h).aft * 0.3536f) * (0.62f * atWing * rimWave) * resD * windSteep;
-    foamEdge = rimWave * (0.12f + 0.56f * web + 0.28f * pocket) * smoothstep(0.18f, 0.78f, *grains * 0.55f + *cells * 0.45f);
-    wash = jetFoam + cuspBreak + foamEdge;
-    (*foam) = 1f - (1f - *foam) * (1f - clamp(wash, 0f, 0.95f));
-    (*core) = 1f - (1f - *core) * (1f - clamp(dye, 0f, 1f));
-    // Union both hulls independently for the full and still-aerated streaks.
-    (*freshDye) = 1f - (1f - *freshDye) * (1f - clamp(dye * (1f - aged), 0f, 1f));
-    scarCell = dye * aged * (1f - 0.58f * seaTurb) * (1f - 0.65f * jetFoam);
-    (*scar) = max(*scar, clamp(scarCell, 0f, 1f));
-    (*wake) = max(*wake, max(*core * young, train * 0.55f));
-    return;
-
-
-}
-
-// The wake follows emitted knots in world space, not the current boat transform.
-fn closestEmission(best: ptr<function, SternTrack>, water: ptr<function, vec2<f32>>, a_12: ptr<function, vec4<f32>>, b: ptr<function, vec4<f32>>, loadA: ptr<function, vec2<f32>>, loadB: ptr<function, vec2<f32>>, first: ptr<function, bool>, last: ptr<function, bool>) {
-    var segment: vec2<f32>;
-    var rel: vec2<f32>;
-    var len2_: f32;
-    var raw: f32;
-    var f: f32;
-    var offset_2: vec2<f32>;
-    var d2_: f32;
-    var loads: vec2<f32>;
-    var normal: vec2<f32>;
-    var endDistance: f32;
-    var localOverrunBeforeFirstKnot: f32;
-    var overrunAfterLastKnot: f32;
-    segment = (*b).xy - (*a_12).xy;
-    rel = *water - (*a_12).xy;
-    len2_ = dot(segment, segment);
-    if (len2_ < 0.000064f) {
-        return;
-    }
-    raw = dot(rel, segment) / len2_;
-    f = clamp(raw, 0f, 1f);
-    offset_2 = rel - segment * f;
-    d2_ = dot(offset_2, offset_2);
-    if (d2_ >= (*best).d2_) {
-        return;
-    }
-    (*best).d2_ = d2_;
-    (*best).offset = offset_2;
-    (*best).aft = segment * inverseSqrt(len2_);
-    (*best).age = mix((*a_12).z, (*b).z, f);
-    (*best).speed = mix((*a_12).w, (*b).w, f);
-    loads = mix(*loadA, *loadB, vec2(f));
-    normal = vec2<f32>(-(*best).aft.y, (*best).aft.x);
-    (*best).load = mix(loads.y, loads.x, smoothstep(-0.18f, 0.18f, dot(offset_2, normal)));
-    (*best).asym = clamp(loads.x - loads.y, -1.2f, 1.2f);
-    if *first {
-        localOverrunBeforeFirstKnot = max(-raw, 0f);
-    } else {
-        localOverrunBeforeFirstKnot = 0f;
-    }
-    let localValue = localOverrunBeforeFirstKnot;
-    if *last {
-        overrunAfterLastKnot = max(raw - 1f, 0f);
-    } else {
-        overrunAfterLastKnot = 0f;
-    }
-    endDistance = (localValue + overrunAfterLastKnot) * sqrt(len2_);
-    // Once a knot is no longer fed, it disperses along the track as well as across it.
-    let endSpread = min(2f, 0.22f * (*best).age);
-    (*best).tip = 1f - smoothstep(0.02f, 0.41f + 0.16f * unnamed.uHullSize.x + endSpread, endDistance);
-    return;
-
-
-}
-
-fn trailFlowAt(i: i32) -> vec4<f32> {
-    let v: u32 = unnamed.uTrailFlow[i / 4i][i - i32(floor(f32(i) / f32(4i))) * 4i];
-    let halfSpan: vec2<f32> = (vec2<f32>(f32((v & 255u)), f32(((v >> bitcast<u32>(8u)) & 255u))) - vec2(128f)) * (1.5f
-        * unnamed.uHullSize.w / 127f);
-    return vec4<f32>(halfSpan.x, halfSpan.y, f32(((v >> bitcast<u32>(16u)) & 255u)) / 127.5f, f32((v >> bitcast<u32>(24u)))
-        / 127.5f);
-}
-
 fn foamTex(p: vec2<f32>, footprint: f32) -> f32 {
     let a_13: f32 = pnoise(p * 0.5f + vec2<f32>(unnamed.uWorldT * 0.05f, 0f), vec2<f32>(128f, 128f));
     let pnoiseP = mat2x2<f32>(vec2<f32>(2f, 1f), vec2<f32>(-1f, 2f)) * p + vec2<f32>(0f, unnamed.uWorldT * 0.11f);
@@ -1531,11 +1266,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
 
     // Vessel wakes and the two stored emission tracks.
     var wakeSlope: vec2<f32>;
-    var halfBeam: f32;
-    var hullLength: f32;
     var wake: f32;
     var wakeC: f32;
-    var wakeFreshC: f32;
     var wakeFoam: f32;
     var wakeScar: f32;
 
@@ -1547,86 +1279,13 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var ft: f32;
     var foamTexP: vec2<f32>;
     var foamTexFootprint: f32;
-    var portTrack: SternTrack;
-    var starTrack: SternTrack;
-    var twin: bool;
-    var fa: vec4<f32>;
-    var trailFlowAtI: i32;
-    var i: i32;
-    var a_14: vec4<f32>;
-    var b: vec4<f32>;
-    var fb: vec4<f32>;
-    var trailFlowAtI2: i32;
-    var first: bool;
-    var last: bool;
-    var closestEmissionBest: SternTrack;
-    var closestEmissionWater: vec2<f32>;
-    var closestEmissionA: vec4<f32>;
-    var closestEmissionB: vec4<f32>;
-    var closestEmissionLoadA: vec2<f32>;
-    var closestEmissionLoadB: vec2<f32>;
-    var closestEmissionFirst: bool;
-    var closestEmissionLast: bool;
-    var closestEmissionBest2: SternTrack;
-    var closestEmissionWater2: vec2<f32>;
-    var closestEmissionA2: vec4<f32>;
-    var closestEmissionB2: vec4<f32>;
-    var closestEmissionLoadA2: vec2<f32>;
-    var closestEmissionLoadB2: vec2<f32>;
-    var closestEmissionFirst2: bool;
-    var closestEmissionLast2: bool;
-    var closestEmissionBest3: SternTrack;
-    var closestEmissionWater3: vec2<f32>;
-    var closestEmissionA3: vec4<f32>;
-    var closestEmissionB3: vec4<f32>;
-    var closestEmissionLoadA3: vec2<f32>;
-    var closestEmissionLoadB3: vec2<f32>;
-    var closestEmissionFirst3: bool;
-    var closestEmissionLast3: bool;
-    var water: vec2<f32>;
-    var eddy: f32;
-    var pnoiseP: vec2<f32>;
-    var pnoiseP2: vec2<f32>;
-    var drainage: vec2<f32>;
-    var foamUV: vec2<f32>;
-    var film: vec4<f32>;
     var grains: f32;
-    var brokenFilm: vec4<f32>;
-    var fineFilm: vec4<f32>;
-    var cells: f32;
-    var shadeTrackH: SternTrack;
-    var shadeTrackHalfBeam: f32;
-    var shadeTrackL: f32;
-    var shadeTrackEddy: f32;
-    var shadeTrackGrains: f32;
-    var shadeTrackCells: f32;
-    var shadeTrackFp: f32;
-    var shadeTrackSlope: vec2<f32>;
-    var shadeTrackWake: f32;
-    var shadeTrackCore: f32;
-    var shadeTrackFoam: f32;
-    var shadeTrackScar: f32;
-    var shadeTrackH2: SternTrack;
-    var shadeTrackHalfBeam2: f32;
-    var shadeTrackL2: f32;
-    var shadeTrackEddy2: f32;
-    var shadeTrackGrains2: f32;
-    var shadeTrackCells2: f32;
-    var shadeTrackFp2: f32;
-    var shadeTrackSlope2: vec2<f32>;
-    var shadeTrackWake2: f32;
-    var shadeTrackCore2: f32;
-    var shadeTrackFoam2: f32;
-    var shadeTrackScar2: f32;
     var bowRange: f32;
     var local: vec3<f32>; // hull local at wave height.
-    var ridge: vec4<f32>;
-    var bowWaveP: vec3<f32>;
+    var ridge: vec3<f32>;
     var port: vec2<f32>;
     var fore: vec2<f32>;
-    var lip: f32;
     var bubbles: vec4<f32>;
-    var flecks: f32;
     var key: vec3<f32>;
     var localActiveLightDirection: vec3<f32>;
     var grazingKey: f32;
@@ -1637,7 +1296,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var jxx: f32;
     var jzz: f32;
     var jxz: f32;
-    var shoulder: f32;
     var i_20: i32;
     var w: vec4<f32>;
     var w2_: vec4<f32>;
@@ -1902,66 +1560,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var pockets_1: f32;
     var wash_2: f32;
     var energy_2: f32;
-    var foamJ: f32;
-    var lace: f32;
     var foam: f32;
-    var streak: f32;
-    var spiller: f32;
     var freshBubbles: f32;
-    var elevation: f32;
-    var water_4: vec2<f32>;
-    var group: f32;
-    var pnoiseP17: vec2<f32>;
-    var pnoiseP18: vec2<f32>;
-    var pressure: f32;
-    var broken: f32;
-    var leading: f32;
-    var aa: f32;
-    var breaking: f32;
-    var face: f32;
-    var life: f32;
-    var runoff_1: vec2<f32>;
-    var tilt: vec2<f32>;
-    var axis: vec2<f32>;
-    var diagonal: vec2<f32>;
-    var bias: f32;
-    var windAcross_1: vec2<f32>;
-    var curl: vec2<f32>;
-    var drainage_1: vec2<f32>;
-    var axial: vec2<f32>;
-    var skew: vec2<f32>;
-    var span: vec2<f32>;
-    var parallel: vec4<f32>;
-    var slant: vec4<f32>;
-    var threads: vec4<f32>;
-    var seedFoam: vec4<f32>;
-    var fringe: f32;
-    var cells_2: f32;
-    var squeeze: vec2<f32>;
-    var front_7: vec2<f32>;
-    var forwardTilt: f32;
-    var tear: f32;
-    var lipPosition: f32;
-    var ribbon: f32;
-    var spill: f32;
-    var pore: f32;
-    var teeth: f32;
-    var pores: f32;
-    var fresh: f32;
-    var wet: f32;
-    var strands: f32;
-    var spent: f32;
-    var pastBreak: vec2<f32>;
-    var rafts: f32;
-    var bubbleFilm: f32;
-    var oldRims: f32;
-    var residual: f32;
-    var rows: vec4<f32>;
-    var channel: f32;
-    var filaments: f32;
-    var remnant: f32;
-    var source: f32;
-    var windTear: f32;
     var lips: f32;
     var bubbles_3: f32;
     var breaking_1: f32;
@@ -1991,7 +1591,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var skyUv: vec2<f32>;
     var resolvedDetail: f32;
     var lobe: f32;
-    var crestGrain: f32;
     var skyWidth: f32;
     var radial_3: f32;
     var azimuth: vec2<f32>;
@@ -2056,7 +1655,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var uv_16: vec2<f32>;
     var edge: vec2<f32>;
     var valid: f32;
-    var localFilteredCoastReflection: vec4<f32>;
+    var localVessel: vec4<f32>;
     var swellFace: f32;
     var shoreWindow: f32;
     var cover: f32;
@@ -2106,8 +1705,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var amb: vec3<f32>;
     var body: vec3<f32>;
     var crest_5: f32;
-    var Lt: vec3<f32>;
-    var sssF: f32;
     var sss: vec3<f32>;
     var slopeRelief: f32;
     var troughDepth: f32;
@@ -2115,11 +1712,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var depth_5: f32;
     var filtered: vec3<f32>;
     var broad: f32;
-    var thinWave: f32;
     var path_3: f32;
     var transmitted: vec3<f32>;
     var blueWater: vec3<f32>;
-    var aerated: f32;
     var seaChroma: f32;
     var wakeTurq: vec3<f32>;
     var wakeLit: vec3<f32>;
@@ -2348,11 +1943,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var exposure_3: f32;
     var brokenSky: f32;
     var litSea: f32;
-    var incipient: f32;
-    var scattered: f32;
-    var crestScatter: vec3<f32>;
-    var steepSide: f32;
-    var transmitted_2: f32;
     var warmFaces: f32;
     var rough: f32;
     var dayRough: f32;
@@ -2507,8 +2097,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     var offshoreViewWater: f32;
     var localWriteDepthOrCoverage: f32;
     var conditionNearBridgeDeck: bool;
-    var conditionPassesLowerWakeBounds: bool;
-    var conditionPassesUpperWakeBounds: bool;
     var conditionSkipInactiveBand: bool;
     var conditionTowardNearbyHullWall: bool;
     var conditionValidHullWallHit: bool;
@@ -2577,11 +2165,9 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     // Interpolate the track on that material grid so crests carry old foam.
     bd = vWorld_1.xz - unnamed.uBoatPos.xz;
     wakeSlope = vec2<f32>(0f, 0f);
-    halfBeam = 1.12f * unnamed.uHullSize.x;
-    hullLength = 7f * unnamed.uHullSize.z;
     wake = 0f;
     wakeC = 0f;
-    wakeFreshC = 0f;
+
     wakeFoam = 0f;
     wakeScar = 0f;
     waterDx = dpdx(vWorld_1.xz);
@@ -2592,177 +2178,65 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     foamTexFootprint = fp;
     let foamTexSample = foamTex(foamTexP, foamTexFootprint);
     ft = foamTexSample;
-    // vH is the mesh elevation before the hull disturbs it. Take derivatives
-    // outside the bounds test so neighbouring fragments see the same face.
-    let surfaceDx = vec3<f32>(waterDx, dpdx(vH_1));
-    let surfaceDy = vec3<f32>(waterDy, dpdy(vH_1));
-    let uTrailNValue = (unnamed.uTrailN > 1f);
-    conditionPassesLowerWakeBounds = uTrailNValue;
-    if uTrailNValue {
-        conditionPassesLowerWakeBounds = all((vXZ_1 > unnamed.uTrailBounds.xy));
-    }
-    let phi_insideWakeLowerBounds = conditionPassesLowerWakeBounds;
-    conditionPassesUpperWakeBounds = phi_insideWakeLowerBounds;
-    if phi_insideWakeLowerBounds {
-        conditionPassesUpperWakeBounds = all((vXZ_1 < unnamed.uTrailBounds.zw));
-    }
-    if richSea {
-        if conditionPassesUpperWakeBounds {
-            portTrack = SternTrack(vec2<f32>(0f, 0f), vec2<f32>(0f, -1f), 1000000000f, 0f, 0f, 0f, 0f, 0f);
-            starTrack = portTrack;
-            twin = (unnamed.uHullSize.w > 0.01f);
-            trailFlowAtI = 0i;
-            let trailFlowAtSample = trailFlowAt(trailFlowAtI);
-            fa = trailFlowAtSample;
-            i = 0i;
-            loop {
-                if (i < 39i) {
-                    if (f32(i + 1i) >= unnamed.uTrailN) {
-                        break;
-                    }
-                    a_14 = unnamed.uTrail[i];
-                    b = unnamed.uTrail[i + 1i];
-                    trailFlowAtI2 = i + 1i;
-                    let trailFlowAtSample2 = trailFlowAt(trailFlowAtI2);
-                    fb = trailFlowAtSample2;
-                    if ((b.z - a_14.z) <= 1.1f) {
-                        first = (a_14.z <= (unnamed.uTrail[0i][2u] + 0.008f));
-                        last = (f32(i + 2i) >= unnamed.uTrailN);
-                        if twin {
-                            let a14Value = a_14.xy + fa.xy;
-                            let zwValue2 = a_14.zw;
-                            let bValue = b.xy + fb.xy;
-                            let zwValue3 = b.zw;
-                            closestEmissionBest = portTrack;
-                            closestEmissionWater = vXZ_1;
-                            closestEmissionA = vec4<f32>(a14Value.x, a14Value.y, zwValue2.x, zwValue2.y);
-                            closestEmissionB = vec4<f32>(bValue.x, bValue.y, zwValue3.x, zwValue3.y);
-                            closestEmissionLoadA = fa.zz;
-                            closestEmissionLoadB = fb.zz;
-                            closestEmissionFirst = first;
-                            closestEmissionLast = last;
-                            closestEmission((&closestEmissionBest), (&closestEmissionWater), (&closestEmissionA), (&closestEmissionB),
-                                (&closestEmissionLoadA), (&closestEmissionLoadB), (&closestEmissionFirst), (&closestEmissionLast));
-                            portTrack = closestEmissionBest;
-                            let a14Value2 = a_14.xy - fa.xy;
-                            let zwValue4 = a_14.zw;
-                            let bValue2 = b.xy - fb.xy;
-                            let zwValue5 = b.zw;
-                            closestEmissionBest2 = starTrack;
-                            closestEmissionWater2 = vXZ_1;
-                            closestEmissionA2 = vec4<f32>(a14Value2.x, a14Value2.y, zwValue4.x, zwValue4.y);
-                            closestEmissionB2 = vec4<f32>(bValue2.x, bValue2.y, zwValue5.x, zwValue5.y);
-                            closestEmissionLoadA2 = fa.ww;
-                            closestEmissionLoadB2 = fb.ww;
-                            closestEmissionFirst2 = first;
-                            closestEmissionLast2 = last;
-                            closestEmission((&closestEmissionBest2), (&closestEmissionWater2), (&closestEmissionA2), (&closestEmissionB2),
-                                (&closestEmissionLoadA2), (&closestEmissionLoadB2), (&closestEmissionFirst2), (&closestEmissionLast2));
-                            starTrack = closestEmissionBest2;
-                        } else {
-                            closestEmissionBest3 = portTrack;
-                            closestEmissionWater3 = vXZ_1;
-                            closestEmissionA3 = a_14;
-                            closestEmissionB3 = b;
-                            closestEmissionLoadA3 = fa.zw;
-                            closestEmissionLoadB3 = fb.zw;
-                            closestEmissionFirst3 = first;
-                            closestEmissionLast3 = last;
-                            closestEmission((&closestEmissionBest3), (&closestEmissionWater3), (&closestEmissionA3), (&closestEmissionB3),
-                                (&closestEmissionLoadA3), (&closestEmissionLoadB3), (&closestEmissionFirst3), (&closestEmissionLast3));
-                            portTrack = closestEmissionBest3;
-                        }
-                    }
-                    fa = fb;
-                    continue;
-                } else {
-                    break;
-                }
-                continuing {
-                    i = i + 1i;
-                }
-            }
-            water = vXZ_1;
-            pnoiseP = water * 0.25f + vec2<f32>(unnamed.uWorldT * 0.016f, 4.3f);
-            pnoiseP2 = vec2<f32>(64f, 64f);
-            let pnoiseSample = pnoise(pnoiseP, pnoiseP2);
-            eddy = pnoiseSample;
-            drainage = unnamed.uWindDir * ((eddy - 0.5f) * 0.61f + (ft - 0.5f) * 0.39f);
-            foamUV = (water + drainage + vec2<f32>(eddy * 0.29f, unnamed.uWorldT * 0.048f)) * 0.375f - unnamed.uWindTravel * 0.008300781f;
-            film = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, foamUV, parcelDx * 0.375f, parcelDy * 0.375f);
-            grains = smoothstep(0.29f, 0.75f, ft + 0.46f * (eddy - 0.5f) + 0.3f * (film.w - 0.5f));
-            brokenFilm = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, foamUV * 2f + film.xy * 0.08f + vec2<f32>(0.49f, 0.12f),
-                parcelDx * 0.75f, parcelDy * 0.75f);
-            fineFilm = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, foamUV * 4f - brokenFilm.xy * 0.11f + vec2<f32>(0.17f, 0.63f),
-                parcelDx * 1.5f, parcelDy * 1.5f);
-            cells = clamp(film.z * (0.26f + 0.92f * brokenFilm.w) + 0.52f * brokenFilm.z * fineFilm.w + 0.28f * fineFilm.z + 0.1f
-                * film.w, 0f, 1f);
-            let face = cross(surfaceDx, surfaceDy);
-            let swell = vec3<f32>(-face.xy * sign(face.z) * inverseSqrt(max(1e-16f, dot(face, face))), vH_1 / unnamed.uWaveH);
-            shadeTrackH = portTrack;
-            shadeTrackHalfBeam = halfBeam;
-            shadeTrackL = hullLength;
-            shadeTrackEddy = eddy;
-            shadeTrackGrains = grains;
-            shadeTrackCells = cells;
-            shadeTrackFp = fp;
-            shadeTrackSlope = wakeSlope;
-            shadeTrackWake = wake;
-            shadeTrackCore = wakeC;
-            shadeTrackFoam = wakeFoam;
-            shadeTrackScar = wakeScar;
-            shadeTrack((&shadeTrackH), (&shadeTrackHalfBeam), (&shadeTrackL), (&shadeTrackEddy), (&shadeTrackGrains), (&shadeTrackCells),
-                (&shadeTrackFp), (&shadeTrackSlope), (&shadeTrackWake), (&shadeTrackCore), (&shadeTrackFoam), (&shadeTrackScar), (&wakeFreshC), swell);
-            wakeSlope = shadeTrackSlope;
-            wake = shadeTrackWake;
-            wakeC = shadeTrackCore;
-            wakeFoam = shadeTrackFoam;
-            wakeScar = shadeTrackScar;
-            if twin {
-                shadeTrackH2 = starTrack;
-                shadeTrackHalfBeam2 = halfBeam;
-                shadeTrackL2 = hullLength;
-                shadeTrackEddy2 = eddy;
-                shadeTrackGrains2 = grains;
-                shadeTrackCells2 = cells;
-                shadeTrackFp2 = fp;
-                shadeTrackSlope2 = wakeSlope;
-                shadeTrackWake2 = wake;
-                shadeTrackCore2 = wakeC;
-                shadeTrackFoam2 = wakeFoam;
-                shadeTrackScar2 = wakeScar;
-                shadeTrack((&shadeTrackH2), (&shadeTrackHalfBeam2), (&shadeTrackL2), (&shadeTrackEddy2), (&shadeTrackGrains2),
-                    (&shadeTrackCells2), (&shadeTrackFp2), (&shadeTrackSlope2), (&shadeTrackWake2), (&shadeTrackCore2), (&shadeTrackFoam2),
-                    (&shadeTrackScar2), (&wakeFreshC), swell);
-                wakeSlope = shadeTrackSlope2;
-                wake = shadeTrackWake2;
-                wakeC = shadeTrackCore2;
-                wakeFoam = shadeTrackFoam2;
-                wakeScar = shadeTrackScar2;
-            }
-        }
-    }
     // Evaluate against the incident surface, before the bow lifts it.
     bowRange = 8f * unnamed.uHullSize.z + unnamed.uHullSize.w;
-    if richSea {
-        if (dot(bd, bd) < (bowRange * bowRange)) {
-            // Horizontal displacement moves water through a fixed rock survey.
-            // Sample at the actual surface position, including inside the arch.
-            local = hullLocal - unnamed.uBoatInv[1].xyz * (vWorld_1.y - vH_1);
-            bowWaveP = local;
-            let bowWaveSample = bowWave(bowWaveP);
-            ridge = bowWaveSample;
-            port = vec2<f32>(unnamed.uBoatInv[0][0u], unnamed.uBoatInv[2][0u]);
-            fore = vec2<f32>(unnamed.uBoatInv[0][2u], unnamed.uBoatInv[2][2u]);
-            wakeSlope = wakeSlope - (port * ridge.y + fore * ridge.z);
-            lip = min(1f, ridge.w);
-            // Fresh beads lie on displaced water parcels. The advancing crest
-            // successively picks them up and leaves them behind along the planking.
-            bubbles = textureSampleGrad(uSeaFilm_image, uSeaFilm_sampler, vXZ_1 * 0.5f, parcelDx * 0.5f, parcelDy * 0.5f);
-            flecks = smoothstep(0.32f, 0.68f, 0.51f * ft + 0.49f * bubbles.w + 0.33f * bubbles.z);
-            // Clear water on the flanks; bubbles only where a crest breaks.
-            wakeFoam = max(wakeFoam, lip * flecks * 0.62f);
-            wake = max(wake, 0.54f * lip);
+    if (dot(bd, bd) < (bowRange * bowRange)) {
+        local = hullLocal - unnamed.uBoatInv[1].xyz * (vWorld_1.y - vH_1);
+        ridge = bowWave(local);
+        port = vec2<f32>(unnamed.uBoatInv[0][0u], unnamed.uBoatInv[2][0u]);
+        fore = vec2<f32>(unnamed.uBoatInv[0][2u], unnamed.uBoatInv[2][2u]);
+        wakeSlope -= port * ridge.y + fore * ridge.z;
+    }
+    // The field lives on the undisplaced waves, so advection need not
+    // integrate a second copy of the orbital motion already in the mesh.
+    let site = (vXZ_1 - unnamed.uFrothArea.xy) * unnamed.uFrothArea.z;
+    let margin = max(abs(site.x),abs(site.y));
+    let nearFilm = (1f-smoothstep(.32f,.5f,margin))*step(.0001f,unnamed.uFrothArea.w);
+    if (nearFilm > 0f) {
+        let center = site + vec2(.5f);
+        let raw = textureSampleLevel(uFroth_image,uFroth_sampler,center,0f);
+        if (raw.y + raw.x > .002f) {
+            let uv = vXZ_1*.125f - (raw.zw-vec2(.5f))*.14f;
+            let swirl = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,uv,parcelDx*.125f,parcelDy*.125f);
+            let fibres = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,uv*3f+swirl.xy*.12f,parcelDx*.375f,parcelDy*.375f);
+            // Stretch the oldest fragments along the local shear, with
+            // continuous coordinates across the floating origin.
+            let drift = (raw.zw-vec2(.5f))*4f;
+            let pull = drift + unnamed.uWindDir*.18f;
+            let flowUV = vXZ_1*.5f;
+            let strain = (swirl.zw-vec2(.5f))*.026f;
+            let wisps = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,flowUV+strain,parcelDx*.5f,parcelDy*.5f);
+            let swept = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,flowUV+strain-.18f*pull,parcelDx*.5f,parcelDy*.5f);
+            let lace = .37f*swirl.z+.32f*fibres.w+.31f*ft;
+            let grain = mix(lace,.5f*(wisps.z+swept.z),.62f*smoothstep(.09f,.41f,raw.y-raw.x));
+            let q = center + (.001f+.003f*min(raw.x,1f))*(swirl.zw+fibres.wz-vec2(1f));
+            let wet = textureSampleLevel(uFroth_image,uFroth_sampler,q,0f);
+            let aged = smoothstep(.05f,.48f,wet.y-wet.x);
+            let relief = wet.x * (.06f + 1.68f*grain);
+            // The plume edge is torn by the same eddies, over about a metre, and thins out instead of stopping.
+            let plume = textureSampleLevel(uFroth_image,uFroth_sampler,center + .017f*(swirl.wz-vec2(.5f)) + .006f*(fibres.zw-vec2(.5f)),0f).y;
+            let air = .72f*(1f-exp(-1.5f*plume*plume*(.35f+1.3f*swirl.w)));
+            let torn = smoothstep(.39f,.61f,grain+.2f*wet.x-.1f*aged);
+            // Fine flecks on freshly overturned sheets, torn out of the
+            // advected water parcels. They lose contrast on the way aft.
+            let speed = unnamed.uFroude*sqrt(9.81f*7f*unnamed.uHullSize.z);
+            let pour = smoothstep(2f,3.1f,speed)*smoothstep(.26f,1f,bl.z)
+                *smoothstep(.002f,.038f,ridge.x)*(1f-smoothstep(.51f,.89f,aged));
+            var bubbles = .1f+.9f*torn;
+            if (pour > 0f) {
+                let flecks = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,flowUV*5f+strain*1.8f,parcelDx*2.5f,parcelDy*2.5f);
+                let holes = .43f*flecks.w+.19f*flecks.z+.23f*fibres.z+.15f*wisps.w;
+                bubbles = mix(bubbles,.075f+.8f*smoothstep(.45f,.71f,holes),pour);
+            }
+            wakeFoam = nearFilm*smoothstep(.05f,.6f,relief+.19f*pour*wet.x)*bubbles;
+            wakeC = nearFilm * air;
+            wake = nearFilm * min(1f,wet.x);
+            wakeScar = wakeC * aged;
+            let texel = vec2(unnamed.uFrothArea.w,0f);
+            let along = textureSampleLevel(uFroth_image,uFroth_sampler,q+texel,0f).x;
+            let acrossFilm = textureSampleLevel(uFroth_image,uFroth_sampler,q+texel.yx,0f).x;
+            wakeSlope -= nearFilm * ((vec2(along,acrossFilm)-vec2(wet.x)) * (.0016f/texel.x)
+                        + ((swirl.xy+fibres.xy)-vec2(1f))*1.42f*wake);
         }
     }
     if (unnamed.uSunDir.y >= unnamed.uMoonDir.y) {
@@ -2781,7 +2255,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     jxx = 1f;
     jzz = 1f;
     jxz = 0f;
-    shoulder = 0f;
     i_20 = 0i;
     loop {
         if (i_20 < 17i) {
@@ -2824,7 +2297,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
             jxx = jxx - qk * w.x * w.x;
             jzz = jzz - qk * w.y * w.y;
             jxz = jxz - qk * w.x * w.y;
-            shoulder = shoulder + w2_.x * kA * (0.39f * s + 0.92f * c);
             continue;
         } else {
             break;
@@ -3375,108 +2847,53 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     if (rockBottom > 0f) {
         N = normalize(N + vec3<f32>(shoalingSlope.x, 0f, shoalingSlope.y));
     }
-    foamJ = 1f - smoothstep(unnamed.uFoamTh - 0.16f, unnamed.uFoamTh + 0.24f, J);
-    lace = 1f - smoothstep(0.025f, 0.17f, abs(ft - 0.55f));
-    foam = foamJ * mix(lace, 1f, foamJ * 0.72f) * unnamed.uFoamAmt;
-    streak = 0f;
-    spiller = 0f;
-    freshBubbles = 0f;
-    if richSea {
-        if (unnamed.uGaleSea.x > 0.001f) {
-            elevation = clamp(vH_1 / (unnamed.uWaveH + 0.12f), -0.68f, 1f);
-            water_4 = xz - unnamed.uWindTravel * 0.25f;
-            pnoiseP17 = water_4 * 0.0625f + warp * 0.13f;
-            pnoiseP18 = vec2<f32>(16f, 16f);
-            let pnoiseSample9 = pnoise(pnoiseP17, pnoiseP18);
-            group = pnoiseSample9;
-            // The pressure ridge at the advancing face sheds a fresh lip. Older
-            // material moves down the back slope while the next crest travels on.
-            pressure = 1f - J + 0.074f * elevation + 0.092f * (group - 0.5f);
-            broken = shoulder + 0.045f * elevation + 0.067f * (group - 0.5f);
-            leading = pressure - broken;
-            aa = min(fwidth(pressure), 0.12f);
-            breaking = smoothstep(0.11f - aa * 0.22f, 0.3f + aa * 0.3f, pressure);
-            face = smoothstep(-0.1f, 0.115f, leading);
-            life = clamp(0.5f - leading * 1.95f + (wavelet.w - 0.5f) * 0.33f, 0f, 1f);
-            runoff_1 = (unnamed.uWindDir * (0.25f + life * 0.9f) + swellNormal.xz * 0.7f) * life;
-            // Stretch the perforated film into threads. Preserve unwrapped
-            // derivatives: every domain tiles over the 256 m floating-origin shifts.
-            // Select neighbouring wind bearings on a 45-degree compass. Every basis
-            // wraps over 256 m. Interpolating only adjacent bearings avoids crosshatch
-            // at diagonal winds while preserving fine threads at an origin shift.
-            tilt = abs(unnamed.uWindDir);
-            axis = select(vec2<f32>(0f, 1f), vec2<f32>(1f, 0f), vec2((tilt.x > tilt.y)));
-            diagonal = vec2<f32>(1f, select(1f, -1f, ((unnamed.uWindDir.x * unnamed.uWindDir.y) < 0f)));
-            bias = min(tilt.x, tilt.y) / max(0.001f, max(tilt.x, tilt.y));
-            windAcross_1 = vec2<f32>(-unnamed.uWindDir.y, unnamed.uWindDir.x);
-            curl = unnamed.uWindDir * (folded.w - 0.5f) * 0.76f + windAcross_1 * (wavelet.w - 0.5f) * 0.46f;
-            drainage_1 = water_4 + warp * (0.42f + life * 0.9f) + curl + runoff_1 * (0.58f + 2.8f * life);
-            axial = vec2<f32>(dot(drainage_1, axis), dot(drainage_1, vec2<f32>(-axis.y, axis.x)));
-            skew = vec2<f32>(dot(drainage_1, diagonal), dot(drainage_1, vec2<f32>(-diagonal.y, diagonal.x)));
-            span = vec2<f32>(0.125f, 0.375f);
-            parallel = textureSample(uSeaFilm_image, uSeaFilm_sampler, axial * span + vec2<f32>(0.21f, 0.68f));
-            slant = textureSample(uSeaFilm_image, uSeaFilm_sampler, skew * (span * 0.6875f) + vec2<f32>(0.73f, 0.31f));
-            threads = mix(parallel, slant, vec4(bias));
-            seedFoam = textureSample(uSeaFilm_image, uSeaFilm_sampler, (water_4 + warp * 0.39f + runoff_1 * 0.17f) * 0.5f
-                + vec2<f32>(0.49f, 0.23f));
-            fringe = 0.4f * threads.w + 0.38f * folded.w + 0.22f * seedFoam.w;
-            cells_2 = clamp(0.51f * threads.z + 0.32f * folded.z + 0.39f * seedFoam.z, 0f, 1f);
-            // A newly spilling roller breaks on a narrow, irregular phase boundary.
-            // Beyond it lie wet disconnected patches instead of a white slab.
-            // Compression has a local bearing on crossing swells. Only a narrow
-            // strip on its advancing lip becomes dense white water. The lee side
-            // carries small bubbles in longer, lower-contrast wind streaks.
-            squeeze = vec2<f32>((1f - jxx) * unnamed.uWindDir.x - jxz * unnamed.uWindDir.y, (1f - jzz) * unnamed.uWindDir.y - jxz
-                * unnamed.uWindDir.x);
-            front_7 = squeeze + unnamed.uWindDir * 0.045f;
-            front_7 = front_7 / vec2(max(0.001f, length(front_7)));
-            forwardTilt = dot(swellNormal.xz, front_7);
-            tear = 0.059f * (folded.w - 0.5f) + 0.037f * (threads.w - 0.5f) + 0.021f * (seedFoam.z - 0.5f);
-            lipPosition = 0.71f * leading + 0.29f * forwardTilt - (0.073f + tear);
-            ribbon = 1f - smoothstep(0.012f + aa * 0.25f, 0.064f + aa * 0.46f, abs(lipPosition));
-            spill = breaking * smoothstep(-0.31f, 0.22f, elevation + 0.54f * pressure);
-            pore = smoothstep(0.23f, 0.74f, fringe + 0.31f * (cells_2 - 0.45f));
-            teeth = smoothstep(0.16f, 0.72f, folded.w * 0.61f + seedFoam.z * 0.65f);
-            // Perforations open before a compact lip becomes a flat white strip.
-            // The three source scales come from prefiltered foam coverage channels.
-            pores = smoothstep(0.23f, 0.7f, 0.5f * seedFoam.w + 0.32f * threads.z + 0.24f * folded.w);
-            fresh = spill * ribbon * (0.25f + 0.75f * pore) * (0.5f + 0.5f * teeth) * (0.3f + 0.7f * pores);
-            freshBubbles = unnamed.uGaleSea.x * fresh;
-            // Water pushed aside by the whale breaks briefly at the shoulder and trails down its flanks.
-            // Use the actual water fragment's height so the seam follows waves washing across the back.
-            wet = spill * face * (0.15f + 0.85f * wavelet.w) * (0.17f + 0.83f * fringe) * (0.2f + 0.8f * cells_2);
-            strands = threads.z * (0.23f + 0.77f * threads.w) * (0.44f + 0.56f * seedFoam.w);
-            spent = smoothstep(0.11f, 0.33f, broken) * (0.42f * strands + 0.22f * cells_2 + 0.12f * seedFoam.w);
-            // SeedOcean's persistent breaker foam motivated this short analytic history.
-            // Repeated breaking replenishes the film. As it drains, only the rims of
-            // the larger bubbles remain; the old trail admits more of the water colour.
-            pastBreak = smoothstep(vec2<f32>(0.12f, 0.12f), vec2<f32>(0.34f, 0.34f), vPastCompression_1);
-            rafts = smoothstep(0.34f, 0.7f, 0.44f * wavelet.w + 0.36f * threads.w + 0.2f * ft);
-            bubbleFilm = rafts * (0.21f + 0.79f * seedFoam.w);
-            oldRims = rafts * (0.24f * threads.z + 0.76f * seedFoam.z);
-            residual = pastBreak.x * (0.07f + 0.54f * bubbleFilm) + pastBreak.y * (0.03f + 0.39f * oldRims);
-            spent = max(spent, min(0.61f, residual) * (1f - 0.5f * fresh));
-            if (unnamed.uStreak > 0.001f) {
-                // The diagonal projection is longer. Both rates advance whole texture
-                // periods on a 256 m origin change, even at intermediate wind bearings.
-                rows = mix(textureSample(uSeaFilm_image, uSeaFilm_sampler, axial * vec2<f32>(0.01171875f, 0.09375f) + vec2<f32>(0.16f,
-                    0.59f)), textureSample(uSeaFilm_image, uSeaFilm_sampler, skew * vec2<f32>(0.0078125f, 0.06640625f) + vec2<f32>(0.71f,
-                    0.13f)), vec4(bias));
-                channel = smoothstep(0.29f, 0.76f, rows.w);
-                filaments = clamp(0.29f * channel + 1.17f * rows.z, 0f, 1f) * channel;
-                remnant = smoothstep(0.005f, 0.26f, broken + 0.1f * elevation + 0.15f * (group - 0.5f));
-                source = remnant * (0.19f + 0.41f * remnant) * (0.42f + 0.58f * fringe);
-                streak = unnamed.uStreak * (1f - 0.43f * unnamed.uRain) * source * filaments * (1f - smoothstep(1.8f, 7f, fp));
-                spent = spent * mix(1f, 0.4f + 0.48f * threads.w, unnamed.uStreak);
-            }
-            spent = spent * (1f - 0.48f * beaten);
-            wet = wet * (1f - 0.54f * beaten);
-            windTear = smoothstep(0.15f, 0.29f, pressure) * smoothstep(-0.035f, 0.15f, forwardTilt) * smoothstep(0.46f, 0.79f, fringe)
-                * (0.46f + 0.54f * seedFoam.z);
-            spiller = unnamed.uGaleSea.x * clamp(max(1.35f * fresh, spent * 0.93f) + wet * 0.48f + windTear * 0.41f, 0f, 1f);
-            foam = max(foam, spiller);
+    // Outside the field the vertex stage provides two older samples of
+    // horizontal compression. The same torn lip feeds both sides of the fade.
+    let rising = smoothstep(.12f,.68f,vH_1/(unnamed.uWaveH+.08f));
+    let lip = smoothstep(.2f,.44f,1f-J)*rising*unnamed.uFoamAmt;
+    let tears = smoothstep(.27f,.74f,ft+.27f*(wavelet.w-.5f));
+    var spiller = lip*tears;
+    let past = smoothstep(vec2(.14f),vec2(.36f),vPastCompression_1);
+    let remnants = dot(past,vec2(.55f,.28f))*unnamed.uGaleSea.x
+        * smoothstep(.32f,.7f,.61f*wavelet.w+.39f*ft) * (1f-.48f*beaten);
+    // At storm force a crest breaks across its whole compressed face.
+    // The last two crests shed thinner, downwind ribbons in their lee.
+    let storm = unnamed.uCombSea.x;
+    var streaks = remnants;
+    var combLight = 1f;
+    if (storm > 0f) {
+        let broken = smoothstep(.045f,.29f,1f-J+.13f*(ft-.5f));
+        let high = smoothstep(.18f,.7f,vH_1/(unnamed.uWaveH+.08f));
+        // Open channels between clumps of bubbles. Carry both scales with
+        // the same parcels as the downwind comb, filtering out unresolved flecks.
+        let parcel = vXZ_1-.25f*unnamed.uWindTravel;
+        let scum = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,parcel*.25f+warp*.09f,parcelDx*.25f,parcelDy*.25f);
+        let fleck = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,parcel*1.25f+scum.xy*.07f,parcelDx*1.25f,parcelDy*1.25f);
+        let holes = smoothstep(.31f,.56f,.43f*scum.z+.30f*fleck.w+.27f*wavelet.w);
+        let edge = smoothstep(.07f,.32f,1f-J+.15f*(scum.w-.5f));
+        let grains = smoothstep(.27f,.71f,.58f*fleck.z+.42f*scum.w);
+        var cap = (.19f+.81f*holes)*(.53f+.23f*grains+.24f*edge);
+        combLight = .48f+.25f*grains+.16f*holes+.14f*edge;
+        let close = 1f-smoothstep(.009f,.047f,fp);
+        if (close > 0f && high*broken > 0f) {
+            let fizz = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,parcel*5f+.24f*fleck.xy,parcelDx*5f,parcelDy*5f);
+            let gaps = smoothstep(.23f,.56f,.62f*fizz.z+.38f*fleck.w);
+            cap *= mix(1f,.21f+.79f*gaps,close);
+            combLight *= 1f+close*(fizz.w-.5f)*.63f;
         }
+        spiller = max(spiller,storm*high*broken*(.67f+.33f*tears))*mix(1f,cap,storm);
+        let trail = dot(smoothstep(vec2(.055f),vec2(.26f),vPastCompression_1),vec2(.78f,.39f));
+        let drift = parcel+warp*.81f+.33f*(wavelet.xy-vec2(.5f));
+        let d = unnamed.uCombAxes;
+        let axisA = mat2x2(vec2(d.x,-4f*d.y),vec2(d.y,4f*d.x));
+        let axisB = mat2x2(vec2(d.z,-4f*d.w),vec2(d.w,4f*d.z));
+        let a = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,axisA*drift,axisA*parcelDx,axisA*parcelDy);
+        let b = textureSampleGrad(uSeaFilm_image,uSeaFilm_sampler,axisB*drift,axisB*parcelDx,axisB*parcelDy);
+        let ribbons = smoothstep(.44f,.71f,.64f*mix(a.z,b.z,unnamed.uCombSea.y)+.23f*wavelet.w+.13f*ft);
+        streaks = max(streaks,storm*min(1f,trail)*ribbons*(.44f+.56f*holes));
     }
+    foam = mix(max(spiller,streaks),max(spiller*(.4f+.48f*storm),streaks*.7f*storm),nearFilm);
+    freshBubbles = spiller*.52f;
     if (vPassageFace_1.z > 0.026f) {
         // Wind ripples tear the crest on its way out. Foam gathers in patches
         // along the pressure front and dies away across the following trough.
@@ -3486,7 +2903,12 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         foam = max(foam, breaking_1);
         freshBubbles = max(freshBubbles, breaking_1 * 0.76f);
     }
-    foam = clamp(foam + streak + wakeFoam + max(shore, rockFoam), 0f, 1f);
+    // The pressure drop at a submerged rail breaks into the same moving
+    // streaks as the incident crest. The unmodified sea height is vH.
+    let railHead = smoothstep(.12f,.68f,vH_1-vWorld_1.y);
+    let froth = railHead * smoothstep(.31f,.68f,ft+.24f*(wavelet.w-.5f));
+    foam = max(foam,.76f*froth);
+    foam = clamp(foam + wakeFoam + max(shore, rockFoam), 0f, 1f);
     foam = foam * exp(-dist * 0.0006f);
     envN = normalize(mix(swellNormal, N, vec3(mix(0.82f, 0.93f, unnamed.uGaleSea.x))));
     // Glassy patches shed the short wind scales. Swell, the wake and wind
@@ -3547,7 +2969,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     lobe = mix(mix(2.6f, 0.25f, unnamed.uMirror) + unnamed.uRough * 4.5f, 0.55f + min(fp * 0.75f, 1.25f), unnamed.uGaleSea.y);
     lobe = mix(lobe, mix(0.42f, 1.35f, 1f - resolvedDetail) + unnamed.uDaySea.y * mix(0.85f, 1.85f, 1f - resolvedDetail) + min(fp
         * 0.45f, 1.6f), unnamed.uDaySea.x);
-    crestGrain = smoothstep(0.025f, 0.205f, capRidge);
     skyWidth = mix(0.28f, 0.85f, 1f - resolvedDetail) + 0.95f * packetCover + min(fp * 0.78f, 2.4f);
     lobe = mix(lobe, skyWidth, resolvedWind);
     lobe = mix(lobe, 0.2f + min(fp * 0.58f, 1.75f), slick);
@@ -3598,7 +3019,8 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         fill = unnamed.uAmbTop * 0.36f + deckRadiance * 0.78f;
         diffuseSea = mix(diffuseSea, fill * vec3<f32>(0.34f, 0.64f, 0.61f) * (0.21f + 0.58f * crestDepth), vec3(deckLight * 0.72f));
     }
-    reflectedTrough = reflectedTrough + diffuseSea * unnamed.uGaleSea.x;
+    diffuseSea *= .31f+.24f*litSlope;
+    reflectedTrough += diffuseSea * unnamed.uGaleSea.x;
     if (evening > 0.001f) {
         facing_7 = clamp(0.5f + 0.5f * dot(R_1.xz, sunBearing), 0f, 1f);
         warm = pow(facing_7, 2.8f) * exp2(-3.9f * abs(R_1.y - unnamed.uSunDir.y));
@@ -3657,7 +3079,10 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     let wallGapValue = wallGap;
     let uHullSize1uValue = unnamed.uHullSize.y;
     let nearBridgeValue2 = nearBridge;
-    if ((wallGapValue < (1.4f * uHullSize1uValue)) || nearBridgeValue2) {
+    // The horizon lookup never contains the player. Project finite hits in
+    // hull space into a separate mirror, where the rig itself masks the sail.
+    let rigRange = 5f * unnamed.uHullSize.z;
+    if (length(hullLocal.xz) < rigRange || wallGapValue < 1.4f * uHullSize1uValue || nearBridgeValue2) {
         let uBoatInvValue2 = unnamed.uBoatInv;
         let r1Value = R_1;
         ray_7 = (uBoatInvValue2 * vec4<f32>(r1Value.x, r1Value.y, r1Value.z, 0f)).xyz;
@@ -3704,17 +3129,26 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
                 hit_3 = min(hit_3, reach_8);
             }
         }
-        if (hit_3 < (2.6f * unnamed.uHullSize.y)) {
-            let uReflectionVPValue2 = unnamed.uReflectionVP;
-            let vWorld1Value2 = vWorld_1 + R_1 * hit_3;
-            clip = uReflectionVPValue2 * vec4<f32>(vWorld1Value2.x, vWorld1Value2.y, vWorld1Value2.z, 1f);
+        let plane = unnamed.uRigPlane;
+        let cosine = dot(plane.xy,ray_7.xz);
+        let reach = 1.15f * plane.w;
+        var fade = 1f - smoothstep(1.6f,2.6f,hit_3 / unnamed.uHullSize.y);
+        if (abs(cosine) > 0.025f && fade == 0f) {
+            let dist = -dot(plane.xy,hullLocal.xz-vec2<f32>(0f,plane.z)) / cosine;
+            let rig = hullLocal + ray_7 * dist;
+            if (dist > 0f && dist < reach && rig.y > 0f && rig.y < plane.w && length(rig.xz)<rigRange) {
+                hit_3 = dist;
+                fade = (1f-smoothstep(0.64f,1f,dist/reach))*(1f-smoothstep(0.68f,1f,length(hullLocal.xz)/rigRange));
+            }
+        }
+        if (fade > 0f) {
+            clip = unnamed.uReflectionVP * vec4<f32>(vWorld_1+R_1*hit_3,1f);
             uv_16 = vec2(0.5f) + clip.xy * 0.5f / vec2(max(0.001f, clip.w));
             edge = min(uv_16, vec2(1f) - uv_16);
             valid = smoothstep(0f, 0.045f, min(edge.x, edge.y)) * step(0.001f, clip.w);
-            localFilteredCoastReflection = textureSampleLevel(uSceneReflection_image, uSceneReflection_sampler, uv_16, max(0f, min(3.2f, coastLod)
-                - unnamed.uMirrorBlur.y));
-            reflectedScene = mix(reflectedScene, localFilteredCoastReflection, vec4(valid * localFilteredCoastReflection.w * (1f - smoothstep(1.6f, 2.6f, hit_3
-                / unnamed.uHullSize.y))));
+            localVessel = textureSampleLevel(uVesselReflection_image,uVesselReflection_sampler,uv_16,clamp(coastLod-1f,0f,2.2f));
+            let opacity = fade*valid;
+            reflectedScene = reflectedScene*(1f-opacity*localVessel.w)+localVessel*opacity;
         }
     }
     // In calm water the coast stays crisp on the upward-facing part of
@@ -3802,9 +3236,11 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     amb = unnamed.uAmbTop * (1f - 0.88f * blockedSky);
     body = unnamed.uWaterCol * (amb * 0.74f + sunlight * max(dot(N, L), 0f) * 0.29f + moonlight * 0.15f) * (1f - 0.6f * unnamed.uMirror);
     crest_5 = clamp(vH_1 / (unnamed.uWaveH + 0.05f) * 0.6f + 0.35f, 0f, 1f);
-    Lt = normalize(L + N * 0.6f);
-    sssF = pow(clamp(dot(V, -Lt), 0f, 1f), 4f);
-    sss = unnamed.uSSSCol * (sunlight * (sssF * 0.85f + 0.09f) + amb * 0.32f) * crest_5 * crest_5;
+    // Only the thin, steep lip seen against the light transmits the sun.
+    // The diffuse blue of the water below it comes from sky and depth.
+    let against = smoothstep(.25f,.93f,-dot(V,L));
+    let thin = smoothstep(.58f,.94f,crestDepth)*smoothstep(.08f,.32f,1f-J);
+    sss = unnamed.uSSSCol*sunlight*(against*thin*(1f-foam));
     // The sun penetrates a few metres below these slopes. Warm turquoise
     // survives at shoals; in deep water absorption leaves a cooler blue-green.
     // Subtle micro-slope hemisphere relief and trough-to-crest optical absorption depth.
@@ -3823,12 +3259,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         deepBody = mix(deepBody, unnamed.uWaterCol * amb * 0.42f + filtered, vec3(0.66f * broad));
     }
     body = mix(body, deepBody, vec3(unnamed.uDaySea.x));
-    body = body + diffuseSea * unnamed.uGaleSea.x;
-    sss = sss * mix(1f, 0.38f + 0.28f * unnamed.uDaySea.z, unnamed.uDaySea.x);
-    // Thin upper wave crests transmit emerald-jade light under both sun and storm cloud deck.
-    thinWave = smoothstep(0.2f, 0.84f, crestDepth) * smoothstep(0.03f, 0.28f, 1f - J) * (1f - foam);
-    sss = sss + unnamed.uSSSCol * (sunlight * (0.22f + 0.62f * sssF) + unnamed.uHorizon * vec3<f32>(0.22f, 0.44f, 0.38f)
-        * unnamed.uGaleSea.x) * thinWave * 0.62f;
+    body += diffuseSea * unnamed.uGaleSea.x;
     if (clearSea > 0.001f) {
         path_3 = mix(8.8f, 2.5f, crest_5) * mix(1.15f, 0.76f, clamp(dot(N, L), 0f, 1f));
         transmitted = exp(vec3<f32>(0.53f, 0.17f, 0.084f) * -path_3);
@@ -3837,10 +3268,6 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         body = mix(body, blueWater, vec3(0.88f * clearSea));
         sss = mix(sss, sss * vec3<f32>(0.29f, 1.16f, 1.15f), vec3(clearSea));
     }
-    // The same thin crest catches light under a fair sky. Short whitewater
-    // throws a little air into this layer before a distinct foam film appears.
-    aerated = smoothstep(-0.34f, 0.75f, vH_1 / (unnamed.uWaveH + 0.07f)) * (0.29f + 0.71f * crestDepth);
-    sss = sss + unnamed.uSSSCol * amb * (unnamed.uDaySea.x * unnamed.uDaySea.y * 0.105f * aerated * resolvedCrests);
     body = body * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.085f, 0.105f, 0.17f), vec3(inkWater));
     sss = sss * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(0.22f, 0.36f, 0.55f), vec3(inkWater));
     // Churning aerated micro-bubbles just below the surface inherit the local sea
@@ -3850,9 +3277,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     wakeTurq = mix(unnamed.uWaterCol * 1.25f + vec3<f32>(0.014f, 0.018f, 0.022f), mix(unnamed.uWaterCol * 1.65f, vec3<f32>(0.034f,
         0.16f, 0.175f), vec3(0.38f)), vec3(seaChroma));
     wakeLit = (amb * 0.68f + sunlight * max(0f, L.y) * 0.38f + moonlight * 0.16f) * mix(1f, 0.48f, inkWater);
-    // Only fresh dye reappears as surface foam drains. Old water keeps
-    // the fully veiled share instead of brightening again behind the stern.
-    let wakeTint = 0.38f * wakeC + 0.62f * wakeFreshC * (1f - wakeFoam);
+    let wakeTint = wakeC * (1f - .68f*wakeFoam);
     body = body + wakeLit * wakeTurq * wakeTint * (0.72f + 0.28f * ft);
     if richSea {
         if (shallow > 0f) {
@@ -4279,23 +3704,11 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     brokenSky = (0.65f + 0.42f * exposure_3) * mix(0.95f, 1f, openSky);
     litSea = unnamed.uDaySea.x * (0.45f + 0.55f * unnamed.uDaySea.y) * (1f - smoothstep(160f, 600f, dist));
     col = col * mix(vec3<f32>(1f, 1f, 1f), vec3<f32>(1f, 0.93f, 0.89f) * brokenSky, vec3(litSea * (1f - lowSun)));
-    // Suspended air remains just under the shoulders of short spilling waves.
-    // It returns a little sky light before the sheet of foam breaches the face.
-    incipient = smoothstep(0.065f, 0.255f, 1f - J) * smoothstep(-0.03f, 0.53f, crestDepth);
-    scattered = incipient * (0.28f + 0.72f * litSlope) * (0.7f + 0.3f * wavelet.w);
-    crestScatter = unnamed.uHorizon * vec3<f32>(0.17f, 0.26f, 0.235f) * scattered;
-    // Thin ripple shoulders return more diffuse sky light than an intervening
-    // deep valley. The centimetre ripples disappear before they become sub-pixel.
-    steepSide = smoothstep(-0.08f, 0.27f, dot(swellNormal.xz, unnamed.uWindDir)) * 0.52f + 0.48f * crestDepth;
-    transmitted_2 = crestGrain * steepSide * (0.26f + 0.74f * crestLoad);
-    col = col * mix(1f, 0.82f + 0.24f * crestDepth, movingSea * (1f - foam) * resolvedCrests);
-    col = col + unnamed.uHorizon * vec3<f32>(0.23f, 0.31f, 0.3f) * transmitted_2 * resolvedWind * (1f - foam);
-    col = col + crestScatter * (unnamed.uDaySea.x * unnamed.uDaySea.y * (0.25f + 0.75f * unnamed.uDaySea.z) + 0.87f
-        * unnamed.uGaleSea.x) * (1f - foam);
+    col *= mix(1f, 0.82f + 0.24f * crestDepth, movingSea * (1f - foam) * resolvedCrests);
     warmFaces = warmBand * (0.16f + 0.84f * openSky) * (0.32f + 0.68f * exposure_3);
     col = col + unnamed.uGlowCol * lowSun * warmFaces * (0.06f + 0.37f * F) * (0.3f + 0.7f * nearSun) * direct.x * (1f - cover);
     // sun / moon specular (GGX)
-    rough = clamp(0.035f + unnamed.uRough + fp * 0.016f + min(dist * 0.00004f, 0.065f), 0.02f, 0.5f);
+    rough = clamp(.26f * wakeFoam + 0.035f + unnamed.uRough + fp * 0.016f + min(dist * 0.00004f, 0.065f), 0.02f, 0.5f);
     rough = mix(rough, max(0.047f, rough * 0.61f) + min(fp * 0.02f, 0.036f), unnamed.uGaleSea.y * 0.86f);
     dayRough = mix(0.046f, 0.111f, unnamed.uDaySea.y) * mix(0.78f, 1.25f, gust) + 0.045f * unnamed.uDaySea.z + min(fp * 0.026f, 0.07f);
     sunRough = mix(rough, dayRough, unnamed.uDaySea.x);
@@ -4365,6 +3778,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     lv = unnamed.uLanternPos - vWorld_1;
     ld = length(lv);
     lv = lv / vec3(max(ld, 0.001f));
+    var litFoam = vec3<f32>(0f);
     let uLanternCol0uValue = unnamed.uLanternCol.x;
     let ldValue = ld;
     if ((uLanternCol0uValue > 0.001f) && (ldValue < 32f)) {
@@ -4380,7 +3794,10 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         skyFill = dot(unnamed.uAmbTop + unnamed.uFogCol * 0.45f, vec3<f32>(0.2126f, 0.7152f, 0.0722f));
         contrast = mix(1f, 1f / (1f + 58f * skyFill), daylight);
         falloff = (1f - smoothstep(21f, 32f, ld)) / (1f + ld * ld * 0.34f);
-        col = col + unnamed.uLanternCol * (contrast * falloff) * (0.82f * glint + 0.012f * max(dot(N, lv), 0f));
+        let lamp = unnamed.uLanternCol * (contrast * falloff);
+        let facingLamp = max(dot(N, lv), 0f);
+        col = col + lamp * (0.82f * glint + 0.012f * facingLamp);
+        litFoam = lamp * (0.029f + 0.17f * facingLamp);
     }
     // The nearest lighthouse sweeps its two opposed beams over the sea. Inside a beam (about 1.5° to 4°
     // off its axis) the wave faces toward the lens catch it, the facets that mirror it toward the eye flash,
@@ -4395,14 +3812,14 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         let grazing = 0.021f + 0.979f * pow(1f - max(dot(N, V), 0f), 5f);
         col = col + beaconLight * (0.035f * max(dot(N, lensDir), 0f) + 0.9f * mirrored * grazing);
     }
-    foamCol = amb * 0.9f + sunlight * (max(dot(N, L), 0f) * 0.55f + 0.12f) + moonlight * 0.25f + beaconLight * 0.55f;
+    foamCol = amb * 0.9f + sunlight * (max(dot(N, L), 0f) * 0.55f + 0.12f) + moonlight * 0.25f;
     // The rim picks up overhead light; the thin foam left in the trough stays blue-grey.
     rim = clamp(0.54f + 0.52f * swellNormal.y + 0.23f * vH_1 / (unnamed.uWaveH + 0.12f), 0.58f, 1.43f);
     // Wet bubbles scatter the broad patch of sky above the crest, even when
     // the direct beam is blocked. They lose that fill as cloud light fades at dusk.
     crestLight = max(amb, unnamed.uHorizon * 0.56f + unnamed.uZenith * 0.3f);
     foamCol = foamCol + crestLight * (1.28f * sqrt(spiller) + 2.25f * freshBubbles);
-    foamCol = foamCol + crestLight * (0.48f * wakeFoam);
+    foamCol += crestLight * ((.06f + 1.02f*smoothstep(.04f,.16f,ridge.x)) * wakeFoam);
     foamCol = foamCol + crestLight * (1.75f * sqrt(rockFoam) + 0.9f * sqrt(shore));
     foamCol = foamCol * mix(1f, rim * (1.05f + 0.58f * spiller), unnamed.uGaleSea.x);
     if (unnamed.uCoastalBank.z > 0.002f) {
@@ -4455,9 +3872,18 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
         col = mix(col, wet_3, vec3(algae * 0.9f));
     }
     col = col + vec3<f32>(0.055f, 0.29f, 0.49f) * motes;
+    // At night diffuse sky fill is nearly neutral. Keep the colour of local lights.
+    let dusk = 1f - smoothstep(-0.15f, 0.01f, unnamed.uSunDir.y);
+    foamCol = mix(foamCol, vec3(dot(foamCol, vec3(0.21f, 0.72f, 0.07f))), dusk * 0.76f);
+    // Diffuse light in a squall comes from a low ceiling. Count it once,
+    // before adding any local lantern or lighthouse illumination.
+    let ceiling = max(unnamed.uFogCol,unnamed.uHorizon);
+    foamCol = mix(foamCol,min(foamCol,ceiling*combLight),storm);
     // Separate thick sun-catching foam crests from thin translucent draining lace.
     foamBody = smoothstep(0.08f, 0.78f, foam);
     foamMicro = 0.86f + 0.26f * ft + 0.1f * clamp(dot(N, L), 0f, 1f);
+    foamCol *= 1f - wakeFoam*(.78f-.29f*max(0f,dot(N,L))-.24f*ft);
+    foamCol = foamCol * (1f - .32f*dusk) + litFoam + beaconLight*.55f;
     lacyFoam = mix(mix(body + sss, foamCol * 0.74f, vec3(0.58f)), foamCol * foamMicro, vec3(foamBody));
     col = mix(col, lacyFoam * 0.94f, vec3(foam));
     if (unnamed.uWhaleImpact.w > 0.001f) {
@@ -4477,7 +3903,7 @@ fn shadeOceanSurface(input: OceanInput) -> vec4<f32> {
     if richSea {
         if (unnamed.uBio > 0.001f) {
             vesselShear = max(wakeC * 0.73f, wakeFoam * 1.47f);
-            breakers = max(freshBubbles * 0.85f, foamJ * unnamed.uFoamAmt * 0.6f);
+            breakers = max(freshBubbles * 0.85f, lip * 0.6f);
             agitation = max(vesselShear, max(breakers, max(shore, rockFoam) * 0.64f));
             if (agitation > 0.008f) {
                 drift_6 = xz + warp * 0.38f + N.xz * 0.11f - unnamed.uWindTravel * 0.0625f;

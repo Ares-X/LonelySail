@@ -160,6 +160,75 @@ async function merchantTrips(page,other,opening) {
   assert.equal(await page.evaluate(()=>sailQA.Ledger.state.finance.turn),4,'弃货不增长商誉');
   return {available:afterBuy,safeProfit:first.profit,wreckProfit:damaged.profit,indemnity:damaged.claim};
 }
+async function offshoreTrips(page) {
+  const open = async () => {
+    if (!await page.locator('#port-office').evaluate(el=>el.open)) await office(page);
+  };
+  const accept=page.locator('[data-office-key=accept-offshore]');
+  const card=page.locator('.cargo-offer').filter({has:accept});
+  const placeAndDeliver=()=>page.evaluate(async()=>{
+    const {Boat,Weather,Globe,Ledger,Freight}=sailQA;
+    const place=mark=>{Boat.x+=Globe.dx(mark.x-Weather.absX()); Boat.z+=mark.z-Weather.absZ();};
+    const cargo=Freight.current();
+    place(Freight.nextMark(cargo));
+    await Freight.recordWaypoint(cargo);
+    place(Freight.nextMark(Freight.current()));
+    await Freight.deliver(cargo.id);
+    return Ledger.state.freight.voyages.offshore.pay;
+  });
+  const glass=await page.evaluate(()=>sailQA.Freight.tradeQuota('small').left);
+  for (const [quote,pay,left] of [['105–210',210,2],['45–90',90,1]]) {
+    await open();
+    assert.match(await card.innerText(),new RegExp(quote+' 银币'));
+    assert.match(await card.innerText(),new RegExp('本航季剩 '+left+' / 2 单'));
+    await loadCargo(page,'offshore');
+    assert.equal(await placeAndDeliver(),pay);
+  }
+  await open();
+  assert.equal(await accept.isDisabled(),true);
+  assert.equal(await accept.innerText(),'本航季已接满');
+  assert.match(await page.evaluate(()=>sailQA.Freight.start('offshore').then(()=>'',err=>err.message)),/本航季外运委托已接满/);
+  assert.equal(await page.evaluate(()=>sailQA.Freight.tradeQuota('small').left),glass);
+}
+async function mixedIceReceipt(browser) {
+  const page=await browser.newPage();
+  try {
+    await page.goto(url+'&voyage=free&nostart');
+    await ledgerReady(page);
+    await page.waitForFunction(()=>sailQA.rendererReady && sailQA.VoyageSurvival.loaded);
+    await office(page);
+    await loadCargo(page,'glacier-ice');
+    await page.locator('#port-office .panel-close').click();
+
+    // Feed the real ice and crest callbacks at the charted route, without sailing or rendering this fixture.
+    await page.evaluate(()=>{
+      sailQA.S.simT+=1316;
+      sailQA.Freight.update(1316,.2);
+    });
+    await page.waitForFunction(()=>sailQA.Ledger.state.freight.cargo?.elapsed===1316 && !sailQA.Freight.saving);
+    await page.evaluate(()=>{
+      const {Boat,Freight,HARBOURS,S,VoyageSurvival,Waves}=sailQA, [home,cape]=HARBOURS;
+      Object.assign(Boat,{x:(home.x+cape.x)/2-Waves.originX,z:(home.z+cape.z)/2-Waves.originZ,
+        heading:0,area:1,u:1.2,v:0,roll:0,rv:0});
+      S.simT+=9.875; Freight.update(9.875,.2);
+      // Same order as the normal frame: strike enqueues the hull/hold change, then freight reaches its checkpoint.
+      VoyageSurvival.observe({id:'mixed-ice-receipt',height:3.1,bearing:Math.PI/2,seconds:0,required:10.8,impact:true},.02);
+      S.simT+=.125; Freight.update(.125,.2);
+    });
+    await page.waitForFunction(()=>!sailQA.Freight.saving && sailQA.Ledger.state.freight.cargo?.elapsed===1326 &&
+      sailQA.Ledger.state.navigation.crests.includes('mixed-ice-receipt'));
+    await page.evaluate(()=>{
+      const {Boat,HARBOURS,Waves}=sailQA, cape=HARBOURS.find(port=>port.id==='cape');
+      Object.assign(Boat,{x:cape.x-Waves.originX,z:cape.z-Waves.originZ});
+    });
+    await office(page);
+    await page.getByRole('button',{name:'交货收款'}).click();
+    await page.waitForFunction(()=>sailQA.Ledger.state.freight.completed===1);
+    await page.waitForFunction(()=>document.querySelector('#office-status').textContent.includes('交货收入'));
+    assert.match(await page.locator('#office-status').innerText(), /原运费 47 银币 · 多重货损（含破浪），货损少付 2 银币 · 交货收入 45 银币/);
+    assert.equal(await page.evaluate(()=>sailQA.Ledger.state.coins),165);
+  } finally { await page.close(); }
+}
 async function main() {
   const browser=await launchBrowser();
   try {
@@ -172,6 +241,7 @@ async function main() {
     await free.locator('#port-office[open] [data-office-key=pilot]').waitFor();
     assert.ok(await free.locator('#shore-open').isVisible());
     await free.close();
+    await mixedIceReceipt(browser);
 
     const context=await browser.newContext({viewport:{width:1080,height:720}});
     const page=await context.newPage(), other=await context.newPage(), errors=[];
@@ -202,6 +272,12 @@ async function main() {
     await page.locator('#quay-deliver').waitFor();
     assert.match(await page.locator('#quay-deliver').innerText(),/递上引航灯/);
     assert.ok(await page.locator('#passage-helm').isHidden(),'到栈桥时引水员交还了船舵');
+    // Give a skipper time to read the handover before pressing J.
+    const berth=await page.evaluate(()=>{
+      for(let i=0;i<900;i++) sailQA.advanceFrame(1/30);
+      return {port:sailQA.harbourAt()?.id,canvas:sailQA.Boat.area,ground:sailQA.Boat.ground};
+    });
+    assert.deepEqual(berth,{port:'cape',canvas:0,ground:0});
     const lens=await page.evaluate(()=>({...sailQA.Freight.current(),fee:sailQA.Freight.payment(sailQA.Freight.current())}));
     await page.keyboard.press('j');
     await page.locator('#quay-reply').waitFor();

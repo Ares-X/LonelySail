@@ -26,6 +26,11 @@ const SeaBottles = {
     const position=()=>{
       return {x:Globe.xNear(Math.round(Weather.absX()),DEPARTURE.x),z:Math.round(Weather.absZ())};
     };
+    const canUseLocalWaters=()=>{
+      if (Globe.inCommunityV1(Weather.absZ())) return true;
+      status.textContent='此海域暂未开放投放和寻找漂流瓶。仍可查看或撤回自己的漂流瓶。';
+      return false;
+    };
     const isCurrent=signal=>panel.open && enabled.checked && !signal.aborted;
     const stop=()=>{
       controller?.abort();
@@ -46,7 +51,7 @@ const SeaBottles = {
 
     function open() {
       panel.showModal();
-      if (enabled.checked) status.textContent='可查看附近海域，或投放一封短笺。';
+      if (enabled.checked && canUseLocalWaters()) status.textContent='可查看附近海域，或投放一封短笺。';
     }
     function render(next,nextMode,append=false) {
       mode=nextMode;
@@ -172,8 +177,9 @@ const SeaBottles = {
       writeLocal(preference,enabled.checked);
       controls.hidden=!enabled.checked;
       if (!enabled.checked) { stop(); message.value=''; }
+      else canUseLocalWaters();
     });
-    actions[0].addEventListener('click',()=>run(nearby));
+    actions[0].addEventListener('click',()=>{ if (canUseLocalWaters()) run(nearby); });
     actions[1].addEventListener('click',()=>run(async signal=>{
       const {bottles}=await request('/v1/bottles/mine',{signed:true,signal});
       if (!isCurrent(signal)) return;
@@ -182,10 +188,11 @@ const SeaBottles = {
       status.textContent=bottles.length ? '我的漂流瓶' : '你还没有投放漂流瓶。';
     }));
     more.addEventListener('click',()=>{
-      if (mode==='nearby' && cursor) run(signal=>nearby(signal,true));
+      if (mode==='nearby' && cursor && canUseLocalWaters()) run(signal=>nearby(signal,true));
     });
     byId('sea-bottles-form').addEventListener('submit',event=>{
       event.preventDefault();
+      if (!canUseLocalWaters()) return;
       const text=message.value.trim();
       if (!text) { status.textContent='请先写一封短笺。'; return; }
       run(async signal=>{
