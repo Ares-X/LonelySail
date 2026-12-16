@@ -30,12 +30,12 @@ https://github.com/user-attachments/assets/05f35fdc-7ba2-427f-865a-b233de7eb930
 
 - **Sailing** — Take the helm, raise or lower the sails, trim the sheets, and adjust your course as the wind changes. Or follow a charted route and watch the coast go by.
 - **Day, night, and weather** — From dawn to nightfall, the light, wind, and waves change. Sail through fog and thunderstorms; at night you may find glowing waters or the northern lights.
-- **Eight connected seas** — A continuous chart spanning 76.8 km east to west and 38.4 km north to south, from tropical atolls to drifting ice and volcanic waters.
+- **Twelve connected seas** — The chart spans 67.2 km east–west and 61.2 km north–south; your sailing distance depends on the route. Explore tropical atolls, drifting ice, and volcanic waters.
 - **Fishing and the fish almanac** — Choose float, lure, or bottom fishing, cast in different waters, and record your catch. There are 125 fish species to find.
 - **Harbors and islands** — Deliver mail and cargo, recover lost objects, and sell your catch. Earn silver to buy and outfit boats, or go ashore on Windswept Pine Island, light a fire, and grill a fish.
 - **Boats and the voyage journal** — Unlock different boats, observe whales and seabirds through a spyglass, and keep a record of your voyage. Or follow old rumors into the fog in search of ruins.
 
-## The eight seas
+## Sea regions to explore (selected)
 
 | Sea region | What awaits |
 | --- | --- |
