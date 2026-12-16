@@ -1488,7 +1488,13 @@ const Chart = {
       const x=polar?this.view.w/2:X(I.x),y=polar?(I.z>DEPARTURE.z?top:bottom)+Math.sign(I.z-DEPARTURE.z)*(compact?10:15):Y(I.z);
       const small=overview && rad<15 && !polar;
       const size=compact?(overview?11:14):small?14:overview?19:22;
-      place(ChartSurvey.name(I),x,small?y+rad+9:y,size,'#574330',null,(right-left)*.5);
+      const name=ChartSurvey.name(I), anchor=small?y+rad+9:y, width=(right-left)*.5;
+      if (place(name,x,anchor,size,'#574330',null,width) || !overview) continue;
+      // Keep polar labels on the edge and try nearby lines for other land.
+      // All candidates still obey the same clipping and previously drawn labels.
+      const positions=polar ? [[x-4*size,anchor],[x+4*size,anchor]] :
+        [1,-1,2,3].map(line=>[x,anchor+line*(size+6)]);
+      for(const [tx,ty] of positions) if(place(name,tx,ty,size,'#574330',null,width)) break;
     }
     c.restore();
   },
