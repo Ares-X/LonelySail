@@ -23,18 +23,16 @@ fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     let z=distanceZ(uv);
     if (z>21f) { return vec4(0f); }
     var shade=0f;
-    // Interleave the directions across a pixel quad so fine grass
-    // doesn't leave eight displaced copies of its silhouette.
-    let pixel = floor(uv*vec2<f32>(textureDimensions(uDepth_image,0)));
-    let turn = dot(pixel-2f*floor(.5f*pixel),vec2(.38f,.72f));
-    var axis=vec2(cos(turn),sin(turn));
+    // Integrate opposite horizons on a fixed spiral. Changing the direction
+    // per pixel left the 2x2 phase visible around the fire and foliage.
+    var axis=vec2(.8f,.6f);
     let rotate=mat2x2(vec2(.362f,.932f),vec2(-.932f,.362f));
-    for(var i=0;i<8;i++){
-        let radius=.034f+.18f*f32(i%3)/2f;
+    for(var i=0;i<12;i++){
+        let radius=.025f+.18f*(f32(i)+.5f)/12f;
         let span=axis*radius*unnamed.uScale/z;
         let arc=horizon(uv+span,z,radius)+horizon(uv-span,z,radius);
         shade+=max(0f,arc-.085f);
         axis=rotate*axis;
     }
-    return vec4(0f,0f,0f,(1f-smoothstep(10f,21f,z))*(1f-exp(-.155f*shade)));
+    return vec4(0f,0f,0f,(1f-smoothstep(10f,21f,z))*(1f-exp(-.103f*shade)));
 }
