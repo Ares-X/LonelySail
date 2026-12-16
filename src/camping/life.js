@@ -66,7 +66,7 @@ const CampLife = {
     this.canvasOrigin=site.world(canvasU,canvasV);
     this.pinesOrigin=site.world(1.5,8.5);
     this.current={visit:++this.visit,elapsed:S.simT,fire:null,light:this.illumination.state,
-      steps:new Float32Array(8*4),firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:this.axes,
+      steps:new Float32Array(8*4),lantern:[0,0,0,0],firePoint:[0,0,0],weather:{wetOpen:0,wetCovered:0},listener:{},roofAxes:this.axes,
       canvasPoint:[0,site.ground(canvasU,canvasV)+(r.frontHeight+r.backHeight)*.5,0],
       pinesPoint:[0,site.ground(1.5,8.5)+2.6,0],
       roofHeights:[site.ground((r.uMin+r.uMax)*.5,r.vMin)+r.frontHeight,
@@ -106,6 +106,18 @@ const CampLife = {
       trail[0]=uv.u;trail[1]=uv.v;trail[3]=1;
     }
     trail[2]=S.simT;
+    // One swinging pool of light for the sand, the undergrowth and the pit.
+    const {yaw,stride,gaitAmount,bob,seated,motion}=CampShore;
+    const sn=Math.sin(yaw),cs=Math.cos(yaw);
+    const swing=motion.matches ? 0 : gaitAmount*Math.sin(stride*.5);
+    const reach=.39+.26*swing, hand=.31+.075*swing;
+    const lamp=sample.lantern;
+    lamp[0]=Globe.dx(pos.x-Waves.originX)+sn*reach-cs*hand;
+    lamp[1]=this.site.ground(uv.u,uv.v)+(seated ? .61:1.04)+2*bob;
+    lamp[2]=pos.z-Waves.originZ+cs*reach+sn*hand;
+    listener.distance=Math.hypot(uv.u,uv.v);
+    const nearFire=smooth(.2,.6,sample.fire.flame)*(1-smooth(1.5,3,listener.distance));
+    lamp[3]=(1-smooth(-.16,.075,local.sunElevation))*(1-.74*nearFire);
     local.flash=Storm.flash;
     local.wetOpen=this.advanceWetness(local.wetOpen,local.rain,dt);
     // Wind-blown spray still dampens the floor under canvas.
@@ -114,7 +126,6 @@ const CampLife = {
     listener.rain=local.rain*(1-listener.roof);
     listener.wetness=lerp(local.wetOpen,local.wetCovered,listener.roof);
     listener.sand=this.site.sand(uv.u,uv.v);
-    listener.distance=Math.hypot(uv.u,uv.v);
     this.illumination.update(S.simT,local.windX,local.windZ,sample.fire);
     this.syncControls();
   },

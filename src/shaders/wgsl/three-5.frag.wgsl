@@ -58,6 +58,7 @@ struct gl_DefaultUniformBlock {
     sceneWet: f32,
     sceneFog: f32,
     sceneFogColor: vec3<f32>,
+    uHandLamp: vec4<f32>,
     sceneSkyScale: f32,
     sceneSkyReady: f32,
     uSceneSunDir: vec3<f32>,
