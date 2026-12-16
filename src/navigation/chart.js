@@ -817,6 +817,31 @@ const Chart = {
     }
     const checkFairway=this.approachFromSea && I.kind==='harbour' && windFrom!==null && nav.range<=harbourApproachRange*2;
     const closing=checkFairway && nav.range<2*fairwayOffing();
+    // A loaded hull needs a wider true-wind angle than its luffing limit.
+    // Quantize the polar so gusts do not invalidate every safe layline sample.
+    // On a passage from open water, a light fore-and-aft rig can point higher
+    // as it closes the harbour. The plotted laylines and steering share that change.
+    const inshore=this.approachFromSea && nav.range<harbourApproachRange && !Boat.ship.squareRig && Ledger.loaded &&
+      Freight.cargoKg<=Boat.massKg*.01 && !HarbourContracts.towing;
+    // The helm holds the track the laylines are drawn on. A wider hold made a
+    // square rig sail below its own plan, losing over half its ground to windward.
+    const angle=Math.max(noGoAngle(Boat.ship)+.22,inshore ? .99 : 1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
+    p.helmReach=angle;
+    // Inside the turning gate we can often lay the berth but not its centre.
+    // Use the helm's real pointing angle and leave room for drift inside the arrival circle.
+    if (closing && nav.range<fairwayOffing()) {
+      const offset=angWrap(nav.bearing*radiansPerDegree-wind);
+      const deficit=Math.max(0,angle-Math.abs(offset));
+      if (deficit<Math.PI/2 && nav.range*Math.sin(deficit)+helmRoom(0)<I.radius) {
+        const aim=nav.bearing*radiansPerDegree+Math.sign(offset)*deficit;
+        const run=nav.range*Math.cos(deficit);
+        const berth=chartLeg(x,z,x-run*Math.sin(aim),z+run*Math.cos(aim));
+        if (turnClear(x,z,berth.x,berth.z)) {
+          this.passage=null; this.tacking=null; this.firstTack=offset>0?'port':'starboard';
+          p.points=[berth]; p.nav=p.end=berth; p.mode='direct'; p.aim=berth.bearing; return p;
+        }
+      }
+    }
     let plan=this.passage;
     if (checkFairway && !plan?.checkedFairway) plan=null;
     // The fairway is laid for the breeze it was planned in. Once the wind has turned
@@ -867,16 +892,6 @@ const Chart = {
     p.points=points; p.end=next; p.nav={...nav,range:leg.range,bearing:leg.bearing};
     for (let i=1;i<points.length;i++) p.nav.range+=chartLeg(points[i-1].x,points[i-1].z,points[i].x,points[i].z).range;
     if (windFrom===null) { p.mode='calm';return p; }
-    // A loaded hull needs a wider true-wind angle than its luffing limit.
-    // Quantize the polar so gusts do not invalidate every safe layline sample.
-    // On a passage from open water, a light fore-and-aft rig can point higher
-    // as it closes the harbour. The plotted laylines and steering share that change.
-    const inshore=this.approachFromSea && nav.range<harbourApproachRange && !Boat.ship.squareRig && Ledger.loaded &&
-      Freight.cargoKg<=Boat.massKg*.01 && !HarbourContracts.towing;
-    // The helm holds the track the laylines are drawn on. A wider hold made a
-    // square rig sail below its own plan, losing over half its ground to windward.
-    const angle=Math.max(noGoAngle(Boat.ship)+.22,inshore ? .99 : 1.13)+Math.round(4*smooth(4,15,windSpeed))*.035;
-    p.helmReach=angle;
     const offset=angWrap(leg.bearing*radiansPerDegree-wind);
     if (Math.abs(offset)>=angle-(this.firstTack ? .015 : .085)) {
       // Laying the mark is a commitment to the tack it lies on. A header while
