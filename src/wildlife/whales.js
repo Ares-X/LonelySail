@@ -133,9 +133,20 @@ const Whales = {
       this.songT = 9 + whaleSongRandom() * 16;
       const singer = this.list[0];
       if (Snd.ready && singer && (Sky.sunDir[1] < 0 || whaleSongRandom() < 0.5)) {
-        Snd.song(...Snd.location(singer.x, singer.y, singer.z), singer);
+        const location=Snd.location(singer.x, singer.y, singer.z);
+        if (this.songBusy(singer,location[0])) return;
+        if (singer.reserveEncounterSong) {
+          // Give the presenter one chance to resume its deferred cue, even after catch-up steps.
+          singer.reserveEncounterSong=false;
+        } else {
+          const stop=Snd.song(...location, singer);
+          if (singer.awaitingEncounterSong) singer.songBusyUntil=stop;
+        }
       }
     }
+  },
+  songBusy(w,range) {
+    return Number.isFinite(w.songBusyUntil) && Snd.songStart(range) < w.songBusyUntil;
   },
   startBreath(w,age) {
     const p=M4.xform(w.model,[0,.83,3.15]), course=[Math.sin(w.heading),Math.cos(w.heading)];
