@@ -1,4 +1,5 @@
 import { seaClimateAt } from '../world/climate.js';
+import { OffshoreMail } from '../harbour/offshore-mail.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
 import { CompassTape } from '../ui/compass-tape.js';
@@ -829,6 +830,13 @@ const Chart = {
     const fixedPoint=I.kind==='harbour' || I.kind==='sounding' || I.kind==='waypoint';
     const closeEnough=I===templeSite ? TempleView.near : fixedPoint ? nav.range<=I.radius :
       I.kind!=='sea' && nav.range<islandSightRange(I);
+    // The tow is still entering after our bow reaches the berth. Keep the
+    // inward leg until the same two-hull test used for handover succeeds.
+    if (I.kind==='harbour' && closeEnough && OffshoreMail.towing && !OffshoreMail.fix().canLand) {
+      p.mode='direct'; p.points=[nav]; p.helmReach=noGoAngle(Boat.ship);
+      p.aim=nav.range<helmRoom(0) ? heading : nav.bearing;
+      return p;
+    }
     if (p.anchored || nav.core || closeEnough) {
       this.firstTack=null; this.passage=null; this.tacking=null; p.mode='arrived'; return p;
     }
@@ -1011,8 +1019,11 @@ const Chart = {
         const speed=PassagePilot.cruiseSpeed;
         // A moment at 1× clearing the pier does not set the speed of the entire crossing.
         const rate=PassagePilot.rate;
-        const distance=Math.max(0,p.nav.range-(I.radius || 0));
-        const final=Math.min(distance,Math.max(0,4*helmRoom(speed)-(I.radius || 0)));
+        // At low speed the last boat can still be half a minute outside.
+        const tow=I.kind==='harbour' && OffshoreMail.towing && OffshoreMail.live.hull;
+        const trail=tow ? Math.max(0,courseTo(I,tow.x,tow.z).range-p.directRange) : 0;
+        const distance=Math.max(0,p.nav.range+trail-(I.radius || 0));
+        const final=Math.min(distance,Math.max(0,4*helmRoom(speed)+trail-(I.radius || 0)));
         const seconds=(final+(distance-final)/rate)/speed;
         const eta=speed<.25 ? '等船提速' : seconds<60 ? '约 '+Math.max(5,Math.round(seconds/5)*5)+' 秒' :
           '约 '+Math.round(seconds/60)+' 分钟';
