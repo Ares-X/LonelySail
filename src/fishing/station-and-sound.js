@@ -71,7 +71,7 @@ const FishingStation = {
     const eye = add3(add3(grip,scale3(fore,-.90-.13*narrow-.42*raised)),scale3(right,-.31+.18*narrow));
     eye[1] = grip[1] + .34+.06*raised;
     const watchingFloat=Fishing.method==='float' && (Activity.fishing==='wait' || Activity.fishing==='bite');
-    if (watchingFloat) {
+    if (!this.chaseActive() && Activity.fishing!=='landed') {
       // Duck under the moving boom on the rod side. Work in the hull frame
       // and follow the actual clew, so the swell cannot switch shoulders.
       const sail=vessel.sails.find(s=>s.rig==='gaff');
@@ -79,7 +79,7 @@ const FishingStation = {
         const local=M4.xform(Boat.inv,eye), foot=sail.foot[3];
         const across=foot*Math.sin(Boat.boom), aft=sail.z+foot*Math.cos(Boat.boom);
         const lean=smooth(-.35,.35,across-local[0])*(1-smooth(1.4,2.9,Math.abs(aft-local[2])));
-        const shift=M4.xdir(Boat.model,[0,-.30*lean,-.52*lean]);
+        const shift=M4.xdir(Boat.model,[-.26*lean,-.30*lean,-.18*lean]);
         eye[0]+=shift[0]; eye[1]+=shift[1]; eye[2]+=shift[2];
       }
     }
