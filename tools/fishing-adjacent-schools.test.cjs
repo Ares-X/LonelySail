@@ -17,7 +17,6 @@ const surfaces = {
     import { sloopSpecification } from '../vessels/sloop-geometry.js';
     export const vessel={attach:{'fishing.hand':fishingHand(sloopSpecification,-.32,1.06,1.42)}};`,
   'world/waves.js': 'export const Waves={originX:0,originZ:0,windAng:0,height:()=>0};',
-  'vessels/boat-state.js': 'export const Boat={x:0,z:0};',
   'startup/cover-state.js': 'export const bootQuery=new URLSearchParams();',
   'core/voyage-seed.js': `import {mulberry32} from './math.js'; const p=${context};
     export const sideRandom=mulberry32, voyageRandom=()=>{

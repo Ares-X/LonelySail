@@ -1,7 +1,7 @@
 import { toast } from '../ui/dom.js';
 import { Activity } from '../voyage/activity.js';
 import { randomId } from '../core/voyage-random.js';
-import { Boat } from '../vessels/boat-state.js';
+import { Boat, noGoAngle } from '../vessels/boat-state.js';
 import { Globe } from '../world/geography.js';
 import { M4, TAU, angWrap, clamp, lerp, mulberry32, smooth } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -1523,13 +1523,33 @@ const Fishing = {
     this.message=this.waterGearHint || '铅坠已定底，留意竿梢。';
     this.advanceFeed(dt);
   },
+  driftMinnow(dt,origin) {
+    const [fx,fz]=Boat.fwd(), flow=Boat.waterFlow;
+    // The lure shares the surface drift. Only its motion relative to this
+    // water can work the lip, even when the boat crosses the chart seam.
+    this.target.x=Globe.xNear(this.target.x,origin.x)+dt*(fx*flow[3]+fz*flow[2]);
+    this.target.z+=dt*(fz*flow[3]-fx*flow[2]);
+  },
   trollStep(dt,range) {
     const [fx,fz]=Boat.fwd();
     const x=this.target.x-Weather.absX(),z=this.target.z-Weather.absZ();
     const abaft=-(x*fx+z*fz)-Boat.ship.length*.5;
-    const motion=trollMotion(dt,Boat.u-Boat.waterFlow[3],abaft,range,this.troll.scope);
+    const ahead=Boat.u-Boat.waterFlow[3];
+    const motion=trollMotion(dt,ahead,abaft,range,this.troll.scope);
     this.troll.waterSpeed=motion.drive>0?motion.travel/dt:0;
     return motion;
+  },
+  trollingHint(motion) {
+    if (motion.drive>0) return '米诺游动中，A / D 掌舵，W / S 调帆。';
+    if (motion.reason==='fast') return '船速过快，按 S 降帆。';
+    if (Boat.area<.12) return '拖线未绷紧，按 W 升帆缓行。';
+    if (Boat.awa<noGoAngle(Boat.ship)+.22) {
+      // With sternway the tiller turns the bow the other way.
+      const port=Boat.lee*(Boat.u<Boat.waterFlow[5]?-1:1)>0;
+      return port?'船头太迎风，按住 A 让船头偏离来风。':'船头太迎风，按住 D 让船头偏离来风。';
+    }
+    if (Boat.u-Boat.waterFlow[3]<=.18) return Boat.area<.8?'船速太慢，按 W 升帆。':'风力不足，等风起或收竿换钓法。';
+    return '拖线还松着，稳住航向，等线拉直。';
   },
   update(dt) {
     if (this.phase==='off') return this.updateShoals(dt);
@@ -1587,10 +1607,9 @@ const Fishing = {
       this.flash=Math.max(0,this.flash-dt*.55);
       const origin=FishingStation.origin;
       // Rendering, strike and final range all need the same world copy of the lure as the hull.
-      if (this.troll) this.target.x=Globe.xNear(this.target.x,origin.x);
+      if (this.troll) this.driftMinnow(dt,origin);
       const dx=this.target.x-origin.x, dz=this.target.z-origin.z, range=Math.hypot(dx,dz);
       const tow=this.troll && this.trollStep(dt,range);
-      if (tow && range>this.lineCapacity) { this.lose('拖线已放尽，收竿换一个方向。'); return; }
       const drive=tow ? tow.drive : this.held ? this.retrievePace : 0;
       const drawing=tow ? tow.drive>0 : this.held;
       const popper=this.baitId==='popper', feather=this.baitId==='feather', lastStroke=this.lureStroke;
@@ -1606,7 +1625,10 @@ const Fishing = {
       // The outward wrist stroke pulls the lure once. Lowering the tip gives slack
       // for the fall, without rewinding the lure's path or turning the crank.
       const risingAtRail=this.lureHaul && range<LURE_PICKUP_REACH;
-      const travel=risingAtRail ? 0 : (tow ? tow.travel : Math.min(range,wound+flick*this.rod.length*.12))/Math.max(.001,range);
+      // The locked spool constrains the full distance, including sideways
+      // drift and turns. Only the forward component makes the minnow swim.
+      const pull=tow ? Math.max(0,range-this.troll.scope) : Math.min(range,wound+flick*this.rod.length*.12);
+      const travel=risingAtRail ? 0 : pull/Math.max(.001,range);
       this.target.x-=dx*travel; this.target.z-=dz*travel;
       const x=this.target.x-Waves.originX, z=this.target.z-Waves.originZ, bed=Islands.heightAt(x,z);
       const water=this.sampleLureWater(), shore=bed>=-.38;
@@ -1653,8 +1675,7 @@ const Fishing = {
       FishingSound.spool(this.windRate,.13+.15*this.lureDepth);
       const motion=this.retrieveMotion;
       this.waterGearHint='';
-      if (tow) this.message=this.waterGearHint=drawing?'米诺游动中，A / D 掌舵，W / S 调帆。':
-        tow.reason==='fast'?'船速过快，按 S 降帆。':'拖线未绷紧，按 W 升帆缓行。';
+      if (tow) this.message=this.waterGearHint=this.trollingHint(tow);
       else if (motion==='twitch') this.message=popper?'短抽拨开一口水花，波爬向前一蹿。':
         feather?'短抽带起铅头，羽束猛地向上一蹿。':'短抽一下，拟饵突然向前蹿动。';
       else if (popper) this.message=this.held?'凹口正拨起水花，松手让波爬停在水面。':'波爬浮在水上，短收一下，让凹口击水。';
