@@ -18,6 +18,20 @@ fn main(@builtin(vertex_index) index: u32, @location(0) origin: vec4<f32>,
     let cell = index / 6u;
     let uv = (vec2(f32(cell % 20u), f32(cell / 20u)) + corners[index % 6u])/vec2(20f,7f);
     let h = uv.y;
+    // The incoming edge remains attached to the rail. Its inward lip
+    // arches above the coaming and falls apart as it meets the boards.
+    if (origin.w == 0f) {
+        let root = mix(origin.xyz,drift.xyz,vec3(uv.x));
+        let head = mix(drift.w,launch.w,uv.x);
+        let phase = timing.w - (1f-uv.x)*4.4f*sign(dot(cross(launch.xyz,timing.xyz),root-drift.xyz));
+        let ripple = sin(phase + 1.24f*sin(2.3f*phase-h*4f));
+        let surge = smoothstep(.02f,.68f,head)*(.92f+.08f*ripple);
+        let run = surge*h*(.83f+.06f*sin(phase*3f));
+        let lift = surge*(h*(.86f-1.19f*h)+.023f*ripple)-.045f;
+        let world = root + launch.xyz*(run-.13f) + timing.xyz*lift;
+        let clip = scene.uVP * vec4(world,1f);
+        return VertexOutput(vec4(clip.x,-clip.y,.5f*(clip.z+clip.w),clip.w),uv,vec3(-1f,phase,surge));
+    }
     let t = max(0f,timing.x-.048f*uv.x);
     let seed = timing.z;
     let rib = sin(19f*uv.x+seed+1.7f*sin(8f*uv.x-seed));

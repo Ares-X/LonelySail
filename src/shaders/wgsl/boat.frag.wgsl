@@ -2142,6 +2142,15 @@ fn shadeVessel() {
                 } else {
                     local_10 = 0f;
                 }
+                if (deckFilm>0f) {
+                    // The free water retreats to the low rail before the wood dries.
+                    let across = abs(vUV_1.y);
+                    var rippleUV = vec2(vUV_1.x*7f,across*14f-unnamed.uT*3f);
+                    let eddy = stoneNoise(&rippleUV);
+                    let rim = smoothstep(.74f,1.06f,across+.42f*deckFilm+.18f*(eddy-.5f));
+                    let suds = rim*deckFilm*smoothstep(.43f,.77f,eddy+.22f*(pores_1-.5f));
+                    alb_1 = mix(alb_1,vec3(.72f,.8f,.78f),vec3(suds*.68f));
+                }
                 deckWood = local_10;
                 alb_1 = alb_1 * ((1f - 0.26f * pooling) * (1f - 0.36f * deckWood));
                 relief = relief * (1f - 0.48f * pooling);
