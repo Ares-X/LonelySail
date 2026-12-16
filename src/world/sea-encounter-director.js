@@ -15,9 +15,10 @@ function tryWeighted(kinds, sample, random, begin, last, now) {
   return null;
 }
 
-export function makeSeaEncounterDirector(kinds, random, {begin, progress, finish}) {
-  let elapsed=0, examined=-1, physicalAt=-1, next=FIRST_MIN+Math.floor(random()*FIRST_SPREAD), active=null;
-  const last=new Map();
+export function makeSeaEncounterDirector(kinds, random, {begin, progress, finish}, saved) {
+  let elapsed=saved?.elapsed ?? 0, examined=saved ? Math.floor(elapsed+1e-8) : -1, physicalAt=-1, active=null;
+  let next=saved?.next ?? (FIRST_MIN+Math.floor(random()*FIRST_SPREAD));
+  const last=new Map(saved?.last);
   function end() {
     if (!active) return;
     const prior=active; active=null;
@@ -45,5 +46,6 @@ export function makeSeaEncounterDirector(kinds, random, {begin, progress, finish
     next=now+BEAT_MIN+Math.floor(random()*BEAT_SPREAD);
     return active;
   }
-  return {update,end};
+  // Save only scheduling state. Passing actors belong to this document.
+  return {update,end,checkpoint:()=>({elapsed,next,last:[...last]})};
 }
