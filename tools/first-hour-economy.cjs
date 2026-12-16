@@ -31,7 +31,7 @@ const standins={
    "export {Freight} from '../harbour/freight.js';export {FishMarket} from '../harbour/fish-market.js';"+
    "export {Treasury} from '../harbour/treasury.js';export {Provisions} from '../harbour/provisions.js';"+
    "export {PortOffice} from '../harbour/port-office.js';export {VoyageSurvival} from './survival.js';"+
-   "export const Anchorage={point:null},CampShore={active:false},ChartSurvey={},HomeBay={},readGraphicsVoyage=noop,StoryEvents={emit:noop},UI={toast:noop};"
+   "export const Anchorage={point:null},CampShore={active:false},ChartSurvey={},FreeSeaEncounters={active:null},HomeBay={},readGraphicsVoyage=noop,StoryEvents={emit:noop},UI={toast:noop};"
 };
 const entry=[
  ['harbour/freight','Freight SpecialtyFreight'],['harbour/fish-market','FishMarket'],['harbour/provisions','Provisions'],
