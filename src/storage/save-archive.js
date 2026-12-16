@@ -8,7 +8,12 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { localKeys, removeLocal, slotPrefix, voyageSlot, writeSession } from './keys.js';
 import { Ledger } from './ledger.js';
 import { AccountSchema } from './account-schema.js';
-import { SaveVersionError } from './save-messages.js';
+import { SaveVersionError, saveMessage } from './save-messages.js';
+
+function archiveFailure(err,action) {
+  if (err instanceof SaveVersionError) return err.message+' '+saveMessage('versionRecovery');
+  return action+'失败 · '+(err?.message || err);
+}
 
 const SaveArchive = {
   format:'lone-sail-save', version:3,
@@ -143,7 +148,7 @@ const SaveArchive = {
       status.textContent='正在恢复存档…';
       await this.apply(data,true,{repairOnly});
     } catch (err) {
-      status.textContent='找回失败 · '+(err?.message || err);
+      status.textContent=archiveFailure(err,'找回');
     }
   },
   async apply(data,reload=true,{notice,repairOnly=false}={}) {
@@ -210,7 +215,7 @@ const SaveArchive = {
       status.textContent='正在恢复存档…';
       await this.apply(text);
     } catch (err) {
-      status.textContent='导入失败 · '+(err?.message || err);
+      status.textContent=archiveFailure(err,'导入');
     }
   }
 };
