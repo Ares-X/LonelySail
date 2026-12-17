@@ -40,7 +40,8 @@ export function initializeLanguageSettings() {
       ['sound-graphics-title','soundGraphicsTitle'], ['music-volume-label','musicVolume'],
       ['environment-effects-label','environmentEffects'], ['music-toggle','playMusic'],
       ['camp-audio-title','campAudioTitle'], ['camp-fire-sound-label','campFireSound'], ['camp-roof-sound-label','campRoofSound'],
-      ['auto-quality-label','autoQuality'], ['manual-quality-label','manualQuality']
+      ['auto-quality-label','autoQuality'], ['manual-quality-label','manualQuality'],
+      ['calm-interface-label','reduceInterfaceMotion'], ['calm-interface-note','reduceInterfaceMotionNote']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
