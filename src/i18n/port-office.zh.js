@@ -4,6 +4,8 @@ export default {
   "atSea": "海上翻看",
   "inPort": "港务 · 港区内",
   "underway": "港务 · 航行中",
+  "toolbarLabel": "港务",
+  "toolbarTitle": "港务与手记（K）",
   "goAshore": "上岸",
   "back": "回到船上",
   "closeLetter": "收起信纸",
