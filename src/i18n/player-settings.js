@@ -17,12 +17,20 @@ export function initializeLanguageSettings() {
       ['deck-tools-toggle','deckToolsTitle','title'], ['deck-tools-label','deckTools'],
       ['help-open','manualTitle','title'], ['help-open-label','manual'],
       ['help-title','manual'], ['help-close','manualClose','aria-label'],
-      ['settings-tab-label','tab'], ['game-language-label','language']
+      ['settings-tab-label','tab'], ['game-language-label','language'],
+      ['assist-heading-label','assistHeading'], ['assist-preset-label','assistPreset'], ['assist-preset-note','assistPresetNote'],
+      ['assist-trim-label','assistTrim'], ['assist-trim-note','assistTrimNote'],
+      ['assist-reef-label','assistReef'], ['assist-reef-note','assistReefNote'],
+      ['assist-hold-label','assistHold'], ['assist-hold-note','assistHoldNote']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
       if (attr) node.setAttribute(attr,value);
       else node.textContent=value;
+    }
+    for (const option of byId('assist-preset').options) {
+      option.lang=tag;
+      option.textContent=t('settings','assistPreset-'+option.value);
     }
     for (const [id,word] of [
       ['save-tab-label','saveTab'], ['save-backup-title','backupTitle'], ['campaign-save-help','backupHelp'],
