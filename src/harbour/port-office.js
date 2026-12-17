@@ -27,6 +27,7 @@ import { HarbourContracts } from './contracts.js';
 import { compassPoint } from '../core/math.js';
 import { underway } from '../voyage/state.js';
 import { StoryEvents } from '../story/events.js';
+import { t } from '../i18n/language.js';
 
 const PortOffice = {
   tab:'freight', busy:false,
@@ -108,20 +109,36 @@ const PortOffice = {
     byId('keeper-call').hidden=underway || !Ledger.loaded || !this.keeperWaiting(port);
     if (!this.panel?.open || !Ledger.state) return;
     this.readLetter=!!(this.readLetter && this.tab==='freight' && this.keeperWaiting(port));
-    byId('shore-open').hidden=!port || this.readLetter;
+    const text=(key,values)=>t('port-office',key,values);
+    const shore=byId('shore-open'), tabs=byId('office-tabs');
+    shore.hidden=!port || this.readLetter;
+    shore.textContent=text('goAshore');
+    tabs.setAttribute('aria-label',text('tabs'));
+    for (const group of this.panel.querySelectorAll('[data-office-group]')) {
+      const label=text('group-'+group.dataset.officeGroup);
+      group.setAttribute('aria-label',label);
+      group.querySelector('h3').textContent=label;
+    }
     this.panel.classList.toggle('reading-letter',this.readLetter);
     this.panel.setAttribute('aria-labelledby',this.readLetter?'keeper-subject':'office-title');
     const close=this.panel.querySelector('.panel-close');
-    close.lastElementChild.textContent=this.readLetter?'收起信纸':'回到船上';
+    const title=byId('office-title'), place=byId('office-place'), balance=byId('office-balance');
+    for (const node of [title,place,balance,tabs,shore,close]) node.lang=text('tag');
+    close.lastElementChild.textContent=text(this.readLetter?'closeLetter':'back');
     close.setAttribute('aria-label',close.lastElementChild.textContent);
-    byId('office-title').textContent=port?.name || '海上翻看';
-    byId('office-place').textContent=port ? '港务 · 港区内' : '港务 · 航行中';
-    byId('office-balance').textContent=Ledger.loaded ? Ledger.state.coins+' 银币' : '';
+    title.textContent=text(port?.id ?? 'atSea');
+    place.textContent=text(port?'inPort':'underway');
+    balance.textContent=Ledger.loaded ? text('balance',{coins:Ledger.state.coins}) : '';
     const highlighted=['voyages','postcard'].includes(this.tab) ? 'journal' : this.tab;
     const due=this.dueHere(port);
     for (const b of this.panel.querySelectorAll('[data-office]')) {
-      b.setAttribute('aria-pressed',String(b.dataset.office===highlighted));
-      b.toggleAttribute('data-due',due.includes(b.dataset.office));
+      const tab=b.dataset.office;
+      const label=text(tab+'-full');
+      b.querySelector('.station-name').textContent=text(tab+'-short');
+      b.querySelector('.station-full').textContent=label;
+      b.setAttribute('aria-label',label);
+      b.setAttribute('aria-pressed',String(tab===highlighted));
+      b.toggleAttribute('data-due',due.includes(tab));
     }
     const active=document.activeElement, scroll=this.content.scrollTop;
     const restoreFocus=this.content.contains(active);
@@ -134,7 +151,7 @@ const PortOffice = {
     const share=this.content.querySelector('.treasury-share'), shareOpen=share?.open;
     const focusInShare=share?.contains(active);
     this.content.replaceChildren();
-    if (!Ledger.loaded) {this.content.textContent=Ledger.error || '正在读取航海账本…'; return;}
+    if (!Ledger.loaded) {this.content.textContent=Ledger.error || text('loading'); return;}
     const contract=HarbourContracts.forTab(this.tab);
     if (this.tab==='market' && port && this.viewedMarket!==port.id) {this.viewedMarket=port.id; StoryEvents.emit('fishmarket',port.id);}
     if (this.tab==='tackle') {

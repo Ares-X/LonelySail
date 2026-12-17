@@ -18,12 +18,14 @@ import enWeatherSurvey from './weather-survey.en.js';
 import zhWeatherSurvey from './weather-survey.zh.js';
 import enProvisions from './provisions.en.js';
 import zhProvisions from './provisions.zh.js';
+import enPortOffice from './port-office.en.js';
+import zhPortOffice from './port-office.zh.js';
 import enCabinNotebook from './cabin-notebook.en.js';
 import zhCabinNotebook from './cabin-notebook.zh.js';
 
 const messages = {
-  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, navigation:enNavigation, 'fish-sales':enFishSales, 'weather-survey':enWeatherSurvey, provisions:enProvisions, 'cabin-notebook':enCabinNotebook},
-  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity, camping:zhCamping, journal:zhJournal, navigation:zhNavigation, 'fish-sales':zhFishSales, 'weather-survey':zhWeatherSurvey, provisions:zhProvisions, 'cabin-notebook':zhCabinNotebook}
+  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, navigation:enNavigation, 'fish-sales':enFishSales, 'weather-survey':enWeatherSurvey, provisions:enProvisions, 'port-office':enPortOffice, 'cabin-notebook':enCabinNotebook},
+  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity, camping:zhCamping, journal:zhJournal, navigation:zhNavigation, 'fish-sales':zhFishSales, 'weather-survey':zhWeatherSurvey, provisions:zhProvisions, 'port-office':zhPortOffice, 'cabin-notebook':zhCabinNotebook}
 };
 const names = {en,zh};
 let locale = 'en';
