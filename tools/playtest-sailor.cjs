@@ -46,7 +46,7 @@ function options(argv){
   const key=argv[i];
   if(key==='--self-check'){found.selfCheck=true;continue;}
   if(key==='--help'){found.help=true;continue;}
-  if(!['--minutes','--role','--seed','--game','--output','--captures','--chrome','--rate','--report','--reviews'].includes(key)||!argv[i+1]||argv[i+1].startsWith('--'))
+  if(!['--minutes','--role','--seed','--game','--output','--captures','--chrome','--rate','--report','--reviews','--look-evidence'].includes(key)||!argv[i+1]||argv[i+1].startsWith('--'))
     throw Error('Unknown/missing option '+key);
   const value=argv[++i];
   switch(key){
@@ -54,6 +54,7 @@ function options(argv){
    case '--role':found.roles=value.split(',');break;
    case '--seed':found.seeds=value.split(',').map(Number);break;
    case '--rate':found.rate=Number(value);break;
+   case '--look-evidence':found.lookEvidence=value;break;
    default:found[key.slice(2)]=value;
   }
  }
@@ -61,6 +62,8 @@ function options(argv){
  assert(found.roles.length&&found.roles.every(x=>PERSONALITIES.includes(x))&&new Set(found.roles).size===found.roles.length,'Invalid or duplicate role');
  assert(found.seeds.length&&found.seeds.every(x=>Number.isSafeInteger(x)&&x>0&&x<=0xffffffff)&&new Set(found.seeds).size===found.seeds.length,'Invalid or duplicate seed');
  assert([1,8,24].includes(found.rate),'--rate: 1, 8 or 24');
+ if(found.lookEvidence)assert(found.roles.length===1&&SCOUT_ROLES.has(found.roles[0])&&found.seeds.length===1,
+   '--look-evidence requires one wanderer/explorer seed');
  return found;
 }
 
@@ -476,21 +479,27 @@ function readBoatOffers(intents){
  return {ship:ship.id,offers};
 }
 
-async function observePhoto(page,r){
+async function observePhoto(page,r,lookProbes,atSeconds){
+ const note=(outcome,target)=>lookProbes?.push({atSeconds,outcome,encounterId:target?.lookEncounter??null});
  // Look even if no internal encounter is scheduled, as a player would.
  // Only the game's official shutter can write the discovery. Safety and
  // occlusion gates remain owned by Naturalist.capture.
  await page.keyboard.press('p');
- if(!await visible(page,BUTTON.camera))return false;
+ if(!await visible(page,BUTTON.camera)){note('camera-not-open');return false;}
  try{
-   const target=await page.evaluate(()=>{
-     if(!sailQA.Naturalist.active)return null;
+   const read=(includeEvidence=false)=>{
+     if(!sailQA.Naturalist.active)return includeEvidence?{lookUnknown:true}:null;
      const subject=sailQA.Naturalist.subject();
      const photos=sailQA.Ledger.state.journal.photos;
-     return subject?.title && Array.isArray(photos)
-       ? {title:subject.title,count:photos.length,last:photos[0]?.id||null} : null;
-   });
-   if(!target||!await activate(page,BUTTON.shutter))return true;
+     if(!Array.isArray(photos))return includeEvidence?{lookUnknown:true}:null;
+     if(!subject?.title)return null;
+     const target={title:subject.title,count:photos.length,last:photos[0]?.id||null};
+     if(includeEvidence&&typeof subject.encounter==='string')target.lookEncounter=subject.encounter;
+     return target;
+   };
+   const target=lookProbes?await page.evaluate(read,true):await page.evaluate(read);
+   if(!target||target.lookUnknown){note(target?'unknown':'no-framed-subject');return true;}
+   if(!await activate(page,BUTTON.shutter)){note('shutter-not-dispatched',target);return true;}
    await page.waitForFunction(()=>!sailQA.Naturalist.saving,null,{timeout:4000}).catch(e=>{
      if(e.name!=='TimeoutError')throw e;
    });
@@ -501,9 +510,11 @@ async function observePhoto(page,r){
        ? {photo:photo.id,title:photo.title} : null;
    },target);
    if(witnesses)r.add(await page.evaluate(browserSnapshot),'photo',{id:witnesses.photo,reason:witnesses.title,source:'in-game-shutter'});
+   note(witnesses?'album-saved':'shutter-no-receipt',target);
    return true;
  }finally{await activate(page,BUTTON.stow);}
 }
+
 
 function readSwimHud(){
  const q=window.sailQA, v=q.VoyageSurvival;
@@ -570,7 +581,7 @@ function createRescueInput(){
  return {act,release,settling:(seconds)=>seconds<settledUntil};
 }
 
-function strategy(personality,rate){
+function strategy(personality,rate,lookProbes){
  const rescue=createRescueInput();
  // Let the first leg leave the harbour before looking for a normal cast.
  let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, retainingFight=false, held=false, attempt=0, net=null;
@@ -796,8 +807,9 @@ function strategy(personality,rate){
      if(personality==='trader'&&await trade(page,s,r))return 'cargo';
      if(s.fish==='off')await viewDockWishes(page,s,r);
      if(SCOUT_ROLES.has(personality)&&!s.harbour&&s.fish==='off'&&r.time(s)>=nextLook){
-       nextLook=r.time(s)+130;
-       if(await observePhoto(page,r))return 'observing';
+       const atSeconds=r.time(s);
+       nextLook=atSeconds+130;
+       if(await observePhoto(page,r,lookProbes,atSeconds))return 'observing';
      }
      await navigate(page,s,r);
      if(s.pilot)return 'sailing';
@@ -842,7 +854,7 @@ async function playOne(browser,file,personality,seed,settings,helpers){
  const game=gameURL(file,seed), errors=[];
  const result={schemaVersion:ROW_VERSION,personality,seed,targetMinutes:settings.minutes,started:false,completed:false,
    samples:[],terminal:null,captureMode:settings.captures?'minute-screenshots':'none'};
- const skipper=strategy(personality,settings.rate);
+ const skipper=strategy(personality,settings.rate,settings.lookProbes);
  let context,page,session,observer,playWall=null,activity='departure',lastPlace=null,latestSeconds;
  const read=()=>page.evaluate(browserSnapshot);
  try{
@@ -984,6 +996,11 @@ async function main(argv){
    return;
  }
  if(o.selfCheck){selfCheck();return;}
+ if(o.lookEvidence){
+   assert(![o.output,o.report,o.reviews,o.game].some(p=>p&&path.resolve(p)===path.resolve(o.lookEvidence))&&
+     !fs.existsSync(o.lookEvidence),'--look-evidence needs a new, separate private path');
+   o.lookProbes=[];
+ }
  const {launchBrowser}=require('./browser.cjs');
  const {waitForVoyageFrame}=require('./game-ready.cjs');
  const file=o.game||require('./qa-build.cjs').qaGamePath();
@@ -1010,6 +1027,12 @@ async function main(argv){
    const {analyzeRound,renderReport}=require('./playtest-sailor-report.cjs');
    const reviews=o.reviews?JSON.parse(fs.readFileSync(o.reviews,'utf8')):[];
    fs.writeFileSync(o.report,renderReport(analyzeRound(runs,reviews),runs),{flag:'wx'});
+ }
+ // A missing probe is not evidence of no encounters. This file is outside the score/report.
+ if(o.lookEvidence){
+   const run=runs[0], rows=o.lookProbes;
+   fs.writeFileSync(o.lookEvidence,JSON.stringify({scope:'camera-probes-only',role:o.roles[0],seed:o.seeds[0],
+     completedRun:run.completed,observations:rows.length?rows:null},null,2)+'\n',{flag:'wx',mode:0o600});
  }
  if(runs.some(r=>!r.completed))process.exitCode=EXIT.operation;
 }

@@ -871,3 +871,77 @@ test('unverified starter UI diagnostic is absent from gameplay scoring and print
  assert.deepEqual(noted,plain);
  assert.equal(renderReport(noted),renderReport(plain));
 });
+
+test('lens evidence is opt-in, separate from the original export/score and distinguishes missing probes',async()=>{
+ const fs=require('node:fs'), {join}=require('node:path'), {compileFunction}=require('node:vm');
+ const code=fs.readFileSync(join(__dirname,'playtest-sailor.cjs'),'utf8');
+ const start=compileFunction(code.replace('if(require.main===module)main(','if(require.main===module)return main('),
+   ['require','module','process','console']);
+ const subject={title:'fixture-only title',encounter:'passing-whale'}, photos=[];
+ const phases=[{missingAlbum:true},{},{subject,disabled:true},{subject},{subject,save:true}];
+ async function launch(args,{minutes=12}={}){
+   const b=browserFixture(), original=b.browser.newContext, calls=b.calls, writes=new Map();
+   let look=-1;
+   photos.length=0;
+   b.browser.newContext=async o=>{
+     const context=await original(o), makePage=context.newPage, connect=context.newCDPSession;
+     context.newCDPSession=async page=>{const session=await connect(page), send=session.send;session.send=async key=>{
+       calls.push(['cdp',key]);return send(key);
+     };return session;};
+     context.newPage=async()=>{
+       const p=await makePage(), locate=p.locator, evaluate=p.evaluate, press=p.keyboard.press;
+       p.keyboard.press=async key=>{if(key==='p')look++;return press(key);};
+       p.locator=selector=>{
+         if(!['#nature-camera','#nature-shutter','#nature-stow'].includes(selector))return locate(selector);
+         return {first(){return this;},isVisible:async()=>true,isEnabled:async()=>selector!=='#nature-shutter'||!phases[look]?.disabled,
+           click:async()=>{
+             calls.push(['click',selector]);
+             if(selector==='#nature-shutter'&&phases[look]?.save)photos.unshift({id:'album-fixture-only',title:'Saved original bird'});
+           }};
+       };
+       p.evaluate=async (f,...arg)=>{
+         const js=f.toString(), stage=js.includes('Naturalist.subject')?'lens':js.includes('journal.photos')?'album':f.name||'other';
+         calls.push(['evaluate',stage]);
+         if(!['lens','album'].includes(stage))return evaluate(f,...arg);
+         const old=global.sailQA;
+         global.sailQA={Naturalist:{active:true,subject:()=>phases[look]?.subject??null},
+           Ledger:{state:{journal:{photos:phases[look]?.missingAlbum?null:photos}}}};
+         try{return f(...arg);} finally {if(old===undefined)delete global.sailQA;else global.sailQA=old;}
+       };
+       return p;
+     };
+     return context;
+   };
+   const module={exports:{}}, messages=[];
+   const runtime={argv:['node','sailor','--game','qa.html','--role','wanderer','--seed','317','--minutes',String(minutes),
+      '--output','raw.json','--report','public.md',...args],stdout:{write:x=>messages.push(x)}};
+   const inject=name=>{
+     if(name==='node:perf_hooks')return {performance:{now:()=>0}};
+     if(name==='node:fs')return {statSync:()=>({isFile:()=>true}),existsSync:f=>writes.has(f),
+       writeFileSync(file,data,opts){assert(!writes.has(file));writes.set(file,{data,opts});}};
+     if(name==='./browser.cjs')return {launchBrowser:async()=>({...b.browser,close:async()=>{}})};
+     if(name==='./game-ready.cjs')return b.helpers;
+     return require(name);
+   };
+   inject.main=module;
+   await start(inject,module,runtime,{log:x=>messages.push(x),error:x=>{throw Error(x);}});
+   return {calls,writes,messages};
+ }
+ const stock=await launch([]), sampled=await launch(['--look-evidence','private.json']);
+ assert.deepEqual([...stock.writes.keys()],['raw.json','public.md']);
+ assert.deepEqual([...sampled.writes.keys()],['raw.json','public.md','private.json']);
+ assert.deepEqual(stock.calls,sampled.calls);
+ assert.deepEqual(stock.messages,sampled.messages);
+ for(const f of stock.writes.keys())assert.deepEqual(stock.writes.get(f),sampled.writes.get(f));
+ const trace=sampled.writes.get('private.json');
+ assert.deepEqual(trace.opts,{flag:'wx',mode:0o600});
+ const parsed=JSON.parse(trace.data);
+ assert.equal(parsed.completedRun,true);
+ assert.deepEqual(parsed.observations.map(r=>[r.outcome,r.encounterId]),[
+   ['unknown',null],['no-framed-subject',null],['shutter-not-dispatched','passing-whale'],
+   ['shutter-no-receipt','passing-whale'],['album-saved','passing-whale']
+ ]);
+ assert.doesNotMatch(trace.data,/fixture-only title|album-fixture-only|Saved original bird/);
+ const empty=await launch(['--look-evidence','private.json'],{minutes:1});
+ assert.equal(JSON.parse(empty.writes.get('private.json').data).observations,null);
+});
