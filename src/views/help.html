@@ -4,7 +4,7 @@
   <button type="button" data-manual="helm" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-helm"/></svg>操船</button>
   <button type="button" data-manual="living" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-anchor"/></svg>生计</button>
   <button type="button" data-manual="settings" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-eye"/></svg><span id="settings-tab-label" lang="en">Settings</span></button>
-  <button type="button" data-manual="save" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>存档</button>
+  <button type="button" data-manual="save" aria-controls="help-body" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span id="save-tab-label" lang="en">Saves</span></button>
 </nav>
 <div id="help-body">
   <section class="manual-page" data-manual="trial">
@@ -74,7 +74,7 @@
     <p id="graphics-recovery-note" hidden>显卡中断过画面，本页已启用低显存模式。<button type="button" id="graphics-normal">按原画质重新启航</button></p>
   </section>
   <section class="manual-page" data-manual="save" hidden>
-    <h3><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg>存档备份</h3>
-    <p id="campaign-save-help">备份包含银币、船只、航程、鱼类图鉴、相册和设置。更新后，旧版备份可能无法导入。</p><div class="manual-backup" id="campaign-save-buttons"><button type="button" class="hud-button" id="save-export">导出存档</button><button type="button" class="hud-button" id="save-import">导入存档</button><button type="button" class="hud-button" id="save-previous" hidden>找回开新游戏前的存档</button><input id="save-import-file" type="file" accept="application/json,.json" hidden></div><p id="preview-save-help" hidden>这趟航程独立保存。请<a href="?" id="campaign-sail">进入剧情航程</a>备份或恢复存档。</p><p id="save-status" role="status"></p>
+    <h3><svg class="icon" aria-hidden="true"><use href="#pi-book"/></svg><span id="save-backup-title" lang="en">Save backups</span></h3>
+    <p id="campaign-save-help" lang="en">Backups include your silver, ships, voyage progress, fish guide, voyage album, and settings. Older backups may not work with this version.</p><div class="manual-backup" id="campaign-save-buttons"><button type="button" class="hud-button" id="save-export" lang="en">Export save</button><button type="button" class="hud-button" id="save-import" lang="en">Import save</button><button type="button" class="hud-button" id="save-previous" lang="en" hidden>Restore previous save</button><input id="save-import-file" type="file" accept="application/json,.json" hidden></div><p id="preview-save-help" hidden><span id="preview-save-prefix" lang="en">This voyage has its own save. </span><a href="?" id="campaign-sail" lang="en">Switch to story mode</a><span id="preview-save-suffix" lang="en"> to back up or restore a save.</span></p><p id="save-status" role="status"></p>
   </section>
 </div></dialog>

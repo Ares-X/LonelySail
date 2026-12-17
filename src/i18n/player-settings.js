@@ -24,6 +24,15 @@ export function initializeLanguageSettings() {
       if (attr) node.setAttribute(attr,value);
       else node.textContent=value;
     }
+    for (const [id,word] of [
+      ['save-tab-label','saveTab'], ['save-backup-title','backupTitle'], ['campaign-save-help','backupHelp'],
+      ['save-export','exportButton'], ['save-import','importTitle'], ['save-previous','restorePreviousButton'],
+      ['preview-save-prefix','previewSavePrefix'], ['campaign-sail','switchToStoryVoyage'], ['preview-save-suffix','previewSaveSuffix']
+    ]) {
+      const node=byId(id);
+      node.lang=tag;
+      node.textContent=t('storage',word);
+    }
   };
   apply(preferredLanguage(readLocal(key),navigator.language));
   selector.onchange=() => {

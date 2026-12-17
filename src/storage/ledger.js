@@ -1,3 +1,4 @@
+import { t } from '../i18n/language.js';
 // IndexedDB transactions, archive identity and cross-tab publication.
 import { SaveVersionError } from './save-messages.js';
 
@@ -25,8 +26,8 @@ export const Ledger = {
       const req=indexedDB.open(this.name,1);
       let reminder;
       req.onblocked=()=>{
-        this.showNotice('请关闭其他孤帆标签页，以便升级航海存档。');
-        reminder=setTimeout(()=>this.showNotice('存档升级仍在等待。请关闭其他孤帆标签页，升级会自动继续。'),8000);
+        this.showNotice(t('storage','closeOtherTabs'));
+        reminder=setTimeout(()=>this.showNotice(t('storage','upgradeWaiting')),8000);
       };
       req.onupgradeneeded=event=>{
         clearTimeout(reminder);
@@ -34,7 +35,7 @@ export const Ledger = {
       };
       req.onerror=()=>{
         clearTimeout(reminder);
-        reject(req.error.name==='VersionError' ? Error('请用新版孤帆打开这份存档。') : req.error);
+        reject(req.error.name==='VersionError' ? Error(t('storage','openInNewerVersion')) : req.error);
       };
       req.onsuccess=()=>{
         clearTimeout(reminder);
@@ -47,7 +48,7 @@ export const Ledger = {
           this.db=null;
           this.loaded=false;
           this.restarting=true;
-          this.showNotice('另一标签页正在更改航海存档。请刷新并使用新版孤帆继续。');
+          this.showNotice(t('storage','otherTabUpdating'));
         };
         // The browser can drop the connection by itself (storage process
         // restart). It fires close, not versionchange, and every later
@@ -60,7 +61,7 @@ export const Ledger = {
   start(work) {
     this.ready=this.connect().then(work);
     this.ready.catch(err=>{
-      this.error='账本打不开 · '+err.message;
+      this.error=t('storage','ledgerOpenFailed',{detail:err.message});
       this.notify({refresh:true});
     });
   },
@@ -69,11 +70,11 @@ export const Ledger = {
     this.notify({message,refresh:true});
   },
   transaction(mode='readonly') {
-    if (!this.db) throw Error(this.error || '正在读取航海账本。');
+    if (!this.db) throw Error(this.error || t('storage','ledgerLoading'));
     return this.db.transaction('accounts',mode);
   },
   sync() {
-    if (this.db && (this.loaded || this.damagedAccount)) this.reload().catch(err=>this.notify({message:'账本没读出来 · '+err.message}));
+    if (this.db && (this.loaded || this.damagedAccount)) this.reload().catch(err=>this.notify({message:t('storage','ledgerReloadFailed',{detail:err.message})}));
   },
   publish(state) {
     if (!this.db) return;
@@ -86,10 +87,10 @@ export const Ledger = {
     this.beforeArchiveReload();
   },
   checkArchive(state) {
-    if (this.restarting) throw Error('存档已恢复，正在刷新。');
+    if (this.restarting) throw Error(t('storage','restoredReloading'));
     if (this.loaded && state.archiveId!==this.state.archiveId) {
       this.prepareArchiveReload(); location.reload();
-      throw Error('另一标签页已恢复存档，正在刷新。');
+      throw Error(t('storage','otherTabRestored'));
     }
   },
   reload() {
@@ -125,7 +126,7 @@ export const Ledger = {
       let draft, result, cause;
       req.onsuccess=()=>{
         try {
-          if (this.restarting) throw Error('存档已恢复，正在刷新。');
+          if (this.restarting) throw Error(t('storage','restoredReloading'));
           const raw=req.result;
           let replacingDamage=false;
           try {draft=this.schema.readAccount(repair?structuredClone(raw):raw);}
@@ -141,7 +142,7 @@ export const Ledger = {
           store.put(draft,'captain');
         } catch (err) {cause=err; tx.abort();}
       };
-      tx.onabort=()=>reject(cause || tx.error || Error('存档事务中断'));
+      tx.onabort=()=>reject(cause || tx.error || Error(t('storage','transactionInterrupted')));
       tx.oncomplete=()=>{
         beforePublish?.();
         this.publish(draft);
