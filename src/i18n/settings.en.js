@@ -57,6 +57,8 @@ export default {
   helmChartTakeover: " to take the helm again.",
   helmTrialHeading: "Three-gate sailing trial",
   helmTrialPractice: "In Deck Tools, choose the buoy icon to start a trial in your current waters. Sail between the red and white flags at each of the three gates in order. The gold marker on the heading strip points to the next gate. The blue-green line on the small chart shows your track. Finish to see the time for each leg.",
+  helmGustPatches: "Patches of closely packed ripples can mark gusts. If the boat is steady, you can sail through a patch to catch more wind. If the boat leans sharply, hold ",
+  helmGustSpill: " to spill wind. Release X once the boat steadies.",
   assistHeading: 'Sailing assistance',
   assistPreset: 'Assistance preset',
   assistPresetNote: 'Changes the help you get at the helm, not the boat’s sailing physics.',
