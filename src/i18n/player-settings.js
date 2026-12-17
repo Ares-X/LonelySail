@@ -17,6 +17,11 @@ export function applyFleetCardLanguage(list) {
   }
 }
 
+export function applyTrialSceneLinkLanguage(link) {
+  link.lang = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
+  link.textContent = t('settings',link.target==='_self' ? 'trialSceneSwitch' : 'trialSceneOpen');
+}
+
 export function initializeLanguageSettings() {
   const selector = byId('game-language');
   for (const option of selector.options) option.textContent = languageName(option.value);
@@ -83,13 +88,17 @@ export function initializeLanguageSettings() {
       ['trial-clock-faster','trialClockFaster'], ['trial-clock-music','trialClockMusic'],
       ['trial-clock-interface','trialClockInterface'], ['trial-shortcuts-title','trialShortcutsTitle'],
       ['trial-shortcuts-enable','trialShortcutsEnable'], ['trial-shortcuts-weather','trialShortcutsWeather'],
-      ['trial-shortcuts-time','trialShortcutsTime']
+      ['trial-shortcuts-time','trialShortcutsTime'],
+      ['trial-scene-label','trialSceneLabel'], ['rain-lighthouse-start','trialLighthousePractice'],
+      ['trial-lighthouse-note','trialLighthouseNote']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
       if (attr) node.setAttribute(attr,value);
       else node.textContent=value;
     }
+    byId('trial-scene-station').setAttribute('aria-label',t('settings','trialSceneGroup'));
+    applyTrialSceneLinkLanguage(byId('scene-sail'));
     const quality=byId('qual'), qualityOutput=quality.labels[0].querySelector('output');
     qualityOutput.lang=tag;
     if (quality.disabled) qualityOutput.value=automaticQualityReadout();
