@@ -14,12 +14,24 @@ function landmark(kind,name,description,dx,dz,type,R,H,seed,terrainSeeds,anchorI
 }
 
 // Fishing outside authored seas shares these two named definitions.
+// Guide prose is read in the playable voyage, not by the scenery's shared place registry.
+const fishingGroundHints={
+  'coast': '礁边的沙蚕招牙鲆，石隙常藏菖鲉。活竹荚鱼守在散群外，可能引出龙趸。',
+  'offshore': '浮沫下面有青花鲭和长鳍金枪鱼。把活竹荚鱼抛在挤紧的小鱼群外，留意蓝鳍金枪鱼。',
+  'cloud-mirror': '晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。',
+  'rose-swell': '夕涌下铁板能探到真鲷和红娘鱼。黄昏在受惊的鱼群外放活竹荚鱼，等高体鰤或剑鱼。',
+  'star-tide': '夜间带鱼沿亮潮排开，星点鲹追亮片。把活竹荚鱼挂在外缘，深水里有大眼金枪鱼和剑鱼。',
+  'flying-fish': '暖流托起飞鱼和纺锤鰤，鬼头刀紧随其后。黑枪鱼围群时，将活竹荚鱼投在长浪外侧。',
+  'lantern-gyre': '夜间发光鲷沿水母暖涡上浮，星点鲹在光暗交界巡游。把活竹荚鱼放在紧缩鱼群的外侧，可等蛇鲭或剑鱼。',
+  'squall-passage': '风墙间的鲱群和青花鲭随浪列队，鲣鱼也来追食。清晨或白昼遇阴云或大风，可把活竹荚鱼抛向鱼群外缘，留意蓝鳍金枪鱼。',
+  'verdant-atoll': '蓝黄梅鲷在藻带和深湾间成群，虾与铁板适合探石斑、真鲷。猎食的浪人鲹会沿外礁扑向活竹荚鱼。',
+  'polar-drift': '冰带外侧可见毛鳞鱼与青花鲭。冰下深槽藏大比目鱼，活竹荚鱼或停沉的铁板能引它离底。',
+};
+
 const nearReefEdge={groundId:'coast',maxShoreDistanceMExclusive:170};
 const genericFishingGrounds={
-  coast: {name:'近岸礁缘', berth:'cape', forage:['scad','sardine'], hunters:['giant-grouper'],
-    hint:'礁边的沙蚕招牙鲆，石隙常藏菖鲉。活竹荚鱼守在散群外，可能引出龙趸。'},
-  offshore: {name:'近海潮线', berth:'tide-line', reefEdge:nearReefEdge, forage:['mackerel','scad','sardine'], hunters:['bluefin'],
-    hint:'浮沫下面有青花鲭和长鳍金枪鱼。把活竹荚鱼抛在挤紧的小鱼群外，留意蓝鳍金枪鱼。'}
+  coast: {name:'近岸礁缘', berth:'cape', forage:['scad','sardine'], hunters:['giant-grouper']},
+  offshore: {name:'近海潮线', berth:'tide-line', reefEdge:nearReefEdge, forage:['mackerel','scad','sardine'], hunters:['bluefin']}
 };
 
 // Each part keeps its terrain seed. Coordinates are already authored for this layout;
@@ -102,37 +114,29 @@ const places=[
   sea('cloud-mirror','云镜海',-800,1800,970,2550,.70,2.4,.58,'风停时，云影仿佛沉到了水底。背风的海湾平静如镜，起风后，水面才泛起细纹。',
     {risk:{level:2,stormSeed:6},fairWeatherTargets:{calm:.72,swellNoise:.13,windNoise:.27},
       fairWeatherSky:{weight:.58,cloudTarget:.34}},
-    {reefEdge:nearReefEdge, forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack'],
-      hint:'晨光下针鱼排成长列，米诺贴外缘容易招花鲈。活竹荚鱼还会引来巡游的高体鰤。'}),
+    {reefEdge:nearReefEdge, forage:['halfbeak','scad','sardine'], hunters:['greater-amberjack']}),
   sea('rose-swell','回帆海盆',11800,-4600,2450,7400,.64,.32,1.43,'外洋的长涌穿过宽阔海盆。傍晚面向西边，浪峰接到金光，波谷仍是紫蓝色。',
     {risk:{level:2,stormSeed:7},fairWeatherTargets:{swellNoise:.70},
       fairWeatherSky:{weight:.46,cloudTarget:.38}},
-    {forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish'],
-      hint:'夕涌下铁板能探到真鲷和红娘鱼。黄昏在受惊的鱼群外放活竹荚鱼，等高体鰤或剑鱼。'}),
+    {forage:['mackerel','yellowtail','scad'], hunters:['greater-amberjack','swordfish']}),
   sea('star-tide','星潮海',14200,2300,1900,5600,.78,-.39,2.26,'晴夜可见银河倒影。鳐群翻身，或船尾划开海水时，深处便泛起幽蓝微光。',
     {risk:{level:2,stormSeed:8},fairWeatherSky:{weight:.83,cloudTarget:.11},wetSeason:{weight:.60,fade:[.3572222222222222,.6372222222222222]}},
-    {forage:['star-trevally','scad','cutlassfish'], hunters:['bigeye-tuna','swordfish'],
-      hint:'夜间带鱼沿亮潮排开，星点鲹追亮片。把活竹荚鱼挂在外缘，深水里有大眼金枪鱼和剑鱼。'}),
+    {forage:['star-trevally','scad','cutlassfish'], hunters:['bigeye-tuna','swordfish']}),
   sea('flying-fish','长屿水道',-13300,-2700,1800,6200,.56,.40,-.76,'赤道暖流沿岛链流过，透亮的青蓝水上有贴浪滑翔的飞鱼，落点留下串串水圈。',
     {risk:{level:2,stormSeed:9},fairWeatherSky:{weight:.55,cloudTarget:.22},wetSeason:{weight:.73,fade:[.33,.61]}},
-    {guideLast:true,forage:['flying-fish','rainbow-runner','sardine'], hunters:['black-marlin'],
-      hint:'暖流托起飞鱼和纺锤鰤，鬼头刀紧随其后。黑枪鱼围群时，将活竹荚鱼投在长浪外侧。'}),
+    {guideLast:true,forage:['flying-fish','rainbow-runner','sardine'], hunters:['black-marlin']}),
   sea('lantern-gyre','南回海盆',-9600,-8800,1600,6200,.78,-.55,1.83,'暖涡聚起透明水母，入夜能看清伞盖里的微光，有时鲸会在磷光间跃出。',
     {risk:{level:2,stormSeed:10}},
-    {forage:['lanternbelly','star-trevally','sardine'], hunters:['oilfish','swordfish'],
-      hint:'夜间发光鲷沿水母暖涡上浮，星点鲹在光暗交界巡游。把活竹荚鱼放在紧缩鱼群的外侧，可等蛇鲭或剑鱼。'}),
+    {forage:['lanternbelly','star-trevally','sardine'], hunters:['oilfish','swordfish']}),
   sea('squall-passage','风暴海峡',15500,8700,2800,7600,.57,-.32,2.89,'这里很少有平静的日子。西风将雨幕推过岬角；即使出了海峡，外洋的长涌仍会追上一程。',
     {risk:{level:3,stormSeed:11}},
-    {forage:['atlantic-herring','mackerel','scad'], hunters:['bluefin'],
-      hint:'风墙间的鲱群和青花鲭随浪列队，鲣鱼也来追食。清晨或白昼遇阴云或大风，可把活竹荚鱼抛向鱼群外缘，留意蓝鳍金枪鱼。'}),
+    {forage:['atlantic-herring','mackerel','scad'], hunters:['bluefin']}),
   sea('verdant-atoll','浮翠环礁',-18600,-300,1150,4200,.74,.64,-1.6,'暖流汇入岛环，藻毯聚在翠水表面，红树林露出水根。林岛之间留有可航的深湾。',
     {risk:{level:2,stormSeed:12},wetSeason:{weight:1,fade:[.30583333333333335,.5858333333333333]}},
-    {forage:['fusilier','rainbow-runner','scad'], hunters:['giant-trevally'],
-      hint:'蓝黄梅鲷在藻带和深湾间成群，虾与铁板适合探石斑、真鲷。猎食的浪人鲹会沿外礁扑向活竹荚鱼。'}),
+    {forage:['fusilier','rainbow-runner','scad'], hunters:['giant-trevally']}),
   sea('polar-drift','北冕外海',-3600,15600,2150,7400,.50,.14,.72,'浮冰在长夜里缓缓漂移。沿水道向西北是双脊冰川，晴朗的夜晚，极光会照亮浪间的冰影。',
     {risk:{level:3,stormSeed:13}},
-    {forage:['capelin','mackerel'], hunters:['pacific-halibut'],
-      hint:'冰带外侧可见毛鳞鱼与青花鲭。冰下深槽藏大比目鱼，活竹荚鱼或停沉的铁板能引它离底。'}),
+    {forage:['capelin','mackerel'], hunters:['pacific-halibut']}),
 
   // Southern chart places use the old appearance families but keep their own
   // names, climate and chart identity. Names are provisional.
@@ -192,4 +196,4 @@ const weatherRiskOverlays=[
   {id:'ink-channel',anchorId:'ink-sea',level:3,stormSeed:5}
 ];
 
-export {fogChartless,genericFishingGrounds,homeIslandSurvey,northernFog,openWaterClearings,placePoint,places,weatherRiskOverlays,worldDatum,worldLandGroups};
+export {fishingGroundHints,fogChartless,genericFishingGrounds,homeIslandSurvey,northernFog,openWaterClearings,placePoint,places,weatherRiskOverlays,worldDatum,worldLandGroups};

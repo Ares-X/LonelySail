@@ -11,7 +11,7 @@ import { Sky } from '../world/sky.js';
 import { hullData } from './hull-data.js';
 import { hullWaterlineAt } from './geometry.js';
 import { floatHull, gravity, keelDraft, sampleHullFlow, seaDensity, waterplanes } from './hull-dynamics.js';
-import { Shipyard, sailArea } from './shipyard.js';
+import { shipFit, sailArea } from './shipyard.js';
 import { Weather } from '../world/weather.js';
 import { Islands, islHeightJ } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
@@ -26,7 +26,7 @@ import { Boat, stayAngle, yardAngle } from './boat-state.js';
 import { crewSheets } from './crew-sheets.js';
 import { S, underway } from '../voyage/state.js';
 import { voyageRandom } from '../core/voyage-seed.js';
-import { Snd, Fishing, Freight, FogVoyage, Anchorage, VoyageSurvival, HomeBay, keyHalyard, FishingStation } from '../voyage/aboard.js';
+import { Snd, Fishing, Freight, FogVoyage, Anchorage, VoyageSurvival, HomeBay, keyHalyard, FishingStation, strikeGrounding } from '../voyage/aboard.js';
 
 /* ---------------- Boat: sail aerodynamics + hull hydrodynamics ---------------- */
 function rigAirState(sails, ship, mastPlan) {
@@ -206,7 +206,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     if (newLee !== boat.lee && ap[1] > .6 && boat.area > .1) boat.gybe = 1;
     boat.lee = newLee;
   }
-  const lee = boat.lee, ship = boat.ship, fit=Shipyard.fit(ship.id), anchored=!!Anchorage.point;
+  const lee = boat.lee, ship = boat.ship, fit=shipFit(ship.id), anchored=!!Anchorage.point;
   const sections = waterplanes.get(ship), sameHull = boat.waterShip === ship;
   const waterKg = VoyageSurvival.flood*sections.hydro.dryMassKg*.30;
   const cargoKg = Freight.cargoKg+waterKg;
@@ -361,7 +361,7 @@ function updateBoat(boat, dt, input, W, gust, helmDt=dt, harbourCircuit=false, o
     const stepReach = (Math.hypot(vx, vz) + Math.abs(boat.yawRate) * ship.length + .7) * dt;
     const closing = vx * hit.nx + vz * hit.nz + boat.yawRate * hit.lever;
     if (boat.ground <= 0 && closing > .4) {
-      if (closing>1 && fit.condition>0 && !observer) Shipyard.strike(ship.id,closing);
+      if (closing>1 && fit.condition>0 && !observer) strikeGrounding(ship.id,closing);
       if (Snd.ready) Snd.thud(Math.min(closing / 3, 1), Math.abs(vx*hit.nz-vz*hit.nx),
         Snd.directionPan(hit.nx, hit.nz));
       boat.ground = 1.2;

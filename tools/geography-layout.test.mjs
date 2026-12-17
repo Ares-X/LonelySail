@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {fogChartless,genericFishingGrounds,homeIslandSurvey,northernFog,placePoint,places,weatherRiskOverlays,worldDatum,worldLandGroups} from '../src/world/layout.js';
+import {fishingGroundHints,fogChartless,genericFishingGrounds,homeIslandSurvey,northernFog,placePoint,places,weatherRiskOverlays,worldDatum,worldLandGroups} from '../src/world/layout.js';
 import {fishingSpecies} from '../src/fishing/species.js';
 import {southernFishingGrounds} from '../src/fishing/southern-grounds.js';
 import {seaClimateAt,seasonPhaseAt} from '../src/world/climate.js';
@@ -161,7 +161,7 @@ test('every named sea owns its fishing catalogue without changing the reef or pr
   assert.equal(seas.length,12);
   const fishIds=new Set(fishingSpecies.map(fish=>fish.id));
   for (const [id,ecology] of byGround) {
-    assert.ok(ecology?.hint?.length,id);
+    assert.ok((fishingGroundHints[id]??ecology?.hint)?.length,id);
     assert.ok(ecology.forage.length,id);
     if(id!=='roaring-westerlies' && id!=='south-polar-drift')assert.ok(ecology.hunters.length,id);
     for (const group of [ecology.forage,ecology.hunters]) assert.ok(group.every(fish=>fishIds.has(fish)),id);

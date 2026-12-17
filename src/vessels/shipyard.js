@@ -15,27 +15,37 @@ import { RigStrain } from './rig-strain.js';
 import { vessel } from '../render/scene-resources.js';
 import { RT, renderProfiles } from '../render/targets.js';
 import { RIG_SIDES, RIG_SPANS, rigSpans, runningRigLayout, sheetColor } from './geometry.js';
-import { shipRecord } from './fleet-catalog.js';
+import { insuranceTerm, nameLimit, cleanName } from './fleet-catalog.js';
 import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, Provisions, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
+
+const standardFit={helm:0, rig:0, hull:0, condition:100, dye:'original', wardrobe:[], policy:null};
+const sailDyes={
+    original:{name:'原装帆布', price:0},
+    indigo:{name:'海靛蓝帆', price:28, cloth:[.068,.22,.32], jib:[.21,.37,.42]},
+    madder:{name:'茜草红帆', price:32, cloth:[.44,.096,.065], jib:[.61,.30,.17]}
+  };
+function shipFit(shipId, yard=Ledger.state?.shipyard) {
+    const saved=yard?.[shipId];
+    if (!saved) return standardFit;
+    // A fit recorded before a standard field existed gets that field's default instead of a hole.
+    for (const field in standardFit) if (!(field in saved)) return {...standardFit, ...saved};
+    return saved;
+}
 
 const Shipyard = {
   grades:['','I · 近岸','II · 外海','III · 远洋','IV · 深海'],
   gradeScale:[0,.5,.9,1.35,2],
-  ...shipRecord,
+  insuranceTerm, nameLimit, cleanName,
   insuranceRates:[0,0,.06,.07,.08],
   salvageRate:.30,
   scrapRate:.10,
-  standard:{helm:0, rig:0, hull:0, condition:100, dye:'original', wardrobe:[], policy:null},
+  standard:standardFit,
   fittings:{
     helm:{name:'转向 · 舵叶', detail:'加宽舵叶，每级增加 22% 舵力。', prices:[36,64,96]},
     rig:{name:'航速 · 帆装', detail:'每级增加 12% 帆面推进力，并减轻高速航行的阻力。', prices:[48,78,118]},
     hull:{name:'强度 · 船肋', detail:'加固船肋，降低拍浪与触礁损伤，并每级压低 4% 进水线。', prices:[40,68,98]}
   },
-  dyes:{
-    original:{name:'原装帆布', price:0},
-    indigo:{name:'海靛蓝帆', price:28, cloth:[.068,.22,.32], jib:[.21,.37,.42]},
-    madder:{name:'茜草红帆', price:32, cloth:[.44,.096,.065], jib:[.61,.30,.17]}
-  },
+  dyes:sailDyes,
   displayName(ship, account=Ledger.state) { return account?.shipyard?.[ship.id]?.name || ship.name; },
   fittingPrice(ship, partId, level) {
     const base=this.fittings[partId]?.prices?.[level];
@@ -412,13 +422,7 @@ const Shipyard = {
     return wrap;
   },
   // No ledger (the website observer) means every hull is as built.
-  fit(shipId, yard=Ledger.state?.shipyard) {
-    const saved=yard?.[shipId];
-    if (!saved) return this.standard;
-    // A fit recorded before a standard field existed gets that field's default instead of a hole.
-    for (const field in this.standard) if (!(field in saved)) return {...this.standard, ...saved};
-    return saved;
-  },
+  fit:shipFit,
   impactFactor(shipId=Boat.ship.id, yard=Ledger.state?.shipyard) { return 1/(1+.4*this.fit(shipId,yard).hull); },
   repairPrice(condition, ship=Boat.ship) { return Math.ceil((100-condition)*.45*this.gradeScale[ship.grade]); },
   async strike(shipId, closing) {
@@ -715,4 +719,4 @@ function prepareRunningRig(parts, state) {
   return rig;
 }
 
-export { Shipyard, prepareRunningRig, gaffHeadShift, sailArea };
+export { Shipyard, shipFit, sailDyes, prepareRunningRig, gaffHeadShift, sailArea };
