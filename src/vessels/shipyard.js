@@ -1,5 +1,4 @@
 import { harbourAt, requireHarbour } from '../harbour/port.js';
-import { t } from '../i18n/language.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat, stayAngle, yardAngle } from './boat-state.js';
 import { voyageSlot } from '../storage/keys.js';
@@ -19,7 +18,6 @@ import { RIG_SIDES, RIG_SPANS, rigSpans, runningRigLayout, sheetColor } from './
 import { insuranceTerm, nameLimit, cleanName } from './fleet-catalog.js';
 import { Anchorage, CampShore, ChartSurvey, Fishing, FishMarket, Freight, HomeBay, Ledger, PortOffice, Provisions, readGraphicsVoyage, StoryEvents, Treasury, UI, VoyageSurvival } from '../voyage/aboard.js';
 
-const fittingWord=(key,values)=>t('ship-fittings',key,values);
 
 const standardFit={helm:0, rig:0, hull:0, condition:100, dye:'original', wardrobe:[], policy:null};
 const sailDyes={
@@ -445,7 +443,7 @@ const Shipyard = {
       if (applied) UI.toast('触礁 · '+this.displayName(ship)+' 船况 '+this.fit(shipId).condition+'%');
     } catch(error) { UI.toast('船况没记下来 · '+error.message); }
   },
-  render(root) {
+  render(root,fittingWord) {
     const account=Ledger.state, ship=Boat.ship, fit=this.fit(ship.id), balance=account.coins, port=harbourAt();
     const heading=document.createElement('h3');
     heading.append(document.createElement('bdi'), ' · '+this.grades[ship.grade]+' · '+ship.type);

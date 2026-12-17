@@ -158,7 +158,7 @@ const PortOffice = {
       Provisions.render(this.content);
       FishMarket.render(this.content,'tackle');
     } else if (['market','fishhold'].includes(this.tab)) FishMarket.render(this.content,this.tab);
-    else if (this.tab==='shipyard') Shipyard.render(this.content);
+    else if (this.tab==='shipyard') Shipyard.render(this.content,(key,values)=>t('ship-fittings',key,values));
     else if (contract) contract.office(this.content,port);
     else if (this.tab==='finance') renderTreasury(this.content,shareOpen);
     else if (this.tab==='journal') {
