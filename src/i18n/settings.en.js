@@ -86,6 +86,8 @@ export default {
   livingFishLandingReel: " and hold the reel control to take up slack. Use ",
   livingFishLandingApproach: " to guide the rod toward open water if the fish heads for rocks. When the fish settles on its side beside the boat, press ",
   livingFishLandingAttempt: " to try to net a smaller fish or steady a longer or heavier one for measuring in the water.",
+  livingMailHeading: "Offshore mail",
+  livingMailApproach: "Take a search assignment at the Sea Post in the Harbor Office. Sail to the area where the bell was last heard. Sound your horn and note the direction the reply comes from. Sail a short distance sideways from that line, then sound the horn again and note the new bearing. Open the listening chart. If the two bearing lines cross, circle the area around the crossing. Shorten sail and come slowly alongside the blue-canopied mailboat. Bring the person aboard before deciding whether to tow the mailboat back to port.",
   assistHeading: 'Sailing assistance',
   assistPreset: 'Assistance preset',
   assistPresetNote: 'Changes the help you get at the helm, not the boat’s sailing physics.',
