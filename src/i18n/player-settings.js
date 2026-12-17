@@ -53,7 +53,7 @@ export function initializeLanguageSettings() {
       ['helm-trim-ease','helmTrimEase'], ['helm-trim-assist','helmTrimAssist'],
       ['helm-look-camera','helmLookCamera'], ['helm-look-boatyard','helmLookBoatyard'],
       ['helm-look-dive','helmLookDive'], ['helm-rest-aboard','helmRestAboard'],
-      ['helm-rest-exit','helmRestExit']
+      ['helm-rest-exit','helmRestExit'], ['helm-wave-rescue','helmWaveRescue']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;

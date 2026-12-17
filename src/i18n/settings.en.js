@@ -49,6 +49,7 @@ export default {
   helmLookDive: " or select the eye button to look underwater. Use the same control again to return to the surface view.",
   helmRestAboard: "In Deck Tools, use the ship icon next to “Walk the deck” to sit and watch the sea. Danxia’s stern cabin has a candle, a spyglass, and a place to sit for tea. Your notebook is saved on this device. To reduce camera roll, use the button next to “Notebook”. Press ",
   helmRestExit: " to exit the resting view.",
+  helmWaveRescue: "When the orange wave marker appears on the heading strip, shorten sail to slow down and turn the bow into the wave. A wave hitting broadside can wash cargo overboard, flood the hold, or capsize the boat. If you go overboard, use the arrow keys or the on-screen arrows to swim alongside the boat. Press Space or tap “Climb aboard” when it’s available. In a regular voyage, a wreck costs you the cargo, catch, and supplies you were carrying. At port, you can sail again in an Egret.",
   assistHeading: 'Sailing assistance',
   assistPreset: 'Assistance preset',
   assistPresetNote: 'Changes the help you get at the helm, not the boat’s sailing physics.',
