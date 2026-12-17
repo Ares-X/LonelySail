@@ -96,7 +96,9 @@ export function initializeLanguageSettings() {
       ['trial-shortcuts-time','trialShortcutsTime'],
       ['trial-scene-label','trialSceneLabel'], ['rain-lighthouse-start','trialLighthousePractice'],
       ['trial-lighthouse-note','trialLighthouseNote'],
-      ['trial-preview-weather-label','trialPreviewLabel'], ['trial-preview-natural-weather','trialPreviewNatural']
+      ['trial-preview-weather-label','trialPreviewLabel'], ['trial-preview-natural-weather','trialPreviewNatural'],
+      ['living-work-heading','livingWorkHeading'], ['living-work-key','livingWorkKey'],
+      ['living-work-office','livingWorkOffice'], ['living-work-sightings','livingWorkSightings']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
