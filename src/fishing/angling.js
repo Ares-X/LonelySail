@@ -1553,6 +1553,8 @@ const Fishing = {
     const ahead=Boat.u-Boat.waterFlow[3];
     const motion=trollMotion(dt,ahead,abaft,range,this.troll.scope);
     this.troll.waterSpeed=motion.drive>0?motion.travel/dt:0;
+    // Towing has no reel keydown to end a pause. Count only consecutive idle time.
+    if (motion.drive>0) this.pauseAge=0;
     return motion;
   },
   trollingHint(motion) {
