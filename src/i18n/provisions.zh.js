@@ -15,5 +15,6 @@ export default {
   committing: '正在封堵漏口…',
   progress: '正在堵漏 · 还需 {seconds} 秒',
   repairPanel: '海上修补',
-  stopRepair: '收起'
+  stopRepair: '收起',
+  purchaseShortfall: '还差 {silver} 银币'
 };
