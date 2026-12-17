@@ -5,6 +5,7 @@ import { Shipyard } from '../vessels/shipyard.js';
 import { Galley } from '../harbour/galley.js';
 import { PROVISIONS_MEAL_LIMIT } from '../storage/provisions-record.js';
 import { CampLife } from './life.js';
+import { applyCampText, campText } from './text.js';
 import { Ledger } from '../storage/ledger.js';
 import { CampShore } from './shore.js';
 import { Freight } from '../voyage/aboard.js';
@@ -18,13 +19,14 @@ const CampCooking = {
     if (!actions) return;
     const panel=document.createElement('div');
     panel.id='camp-cooking';
-    panel.innerHTML='<select id="camp-fish" aria-label="选择鱼舱里的鲜鱼"></select> '+
-      '<button type="button" id="camp-grill">烤鱼</button> '+
-      '<button type="button" id="camp-turn">翻面</button> '+
-      '<button type="button" id="camp-serve">取下烤鱼</button> '+
-      '<button type="button" id="camp-pack">油纸打包带船</button> '+
-      '<button type="button" id="camp-cancel">收起烤架</button> '+
+    panel.innerHTML='<select id="camp-fish" data-camp-aria="fishPicker"></select> '+
+      '<button type="button" id="camp-grill" data-camp-text="grill"></button> '+
+      '<button type="button" id="camp-turn" data-camp-text="turn"></button> '+
+      '<button type="button" id="camp-serve" data-camp-text="serve"></button> '+
+      '<button type="button" id="camp-pack" data-camp-text="pack"></button> '+
+      '<button type="button" id="camp-cancel" data-camp-text="cancelGrill"></button> '+
       '<span id="camp-cook-status" role="status"></span>';
+    applyCampText(panel);
     actions.append(panel);
     this.panel=panel; this.select=byId('camp-fish'); this.grill=byId('camp-grill');
     this.turn=byId('camp-turn'); this.serveButton=byId('camp-serve');
@@ -41,8 +43,8 @@ const CampCooking = {
     };
     this.serveButton.onclick=()=>this.serve(false);
     this.packButton.onclick=()=>this.serve(true);
-    this.cancelButton.onclick=()=>this.clear('收好了，鱼还在舱里。');
-    this.market=null; this.message=''; this.update(0);
+    this.cancelButton.onclick=()=>this.clear(()=>campText('grillPutAway'));
+    this.market=null; this.message=null; this.update(0);
   },
   leave() {
     this.round=null; this.panel?.remove(); this.panel=null;
@@ -58,12 +60,12 @@ const CampCooking = {
     const sample=this.fire(), market=Ledger.state?.fishMarket;
     if (this.round || !sample || !Ledger.loaded) return;
     const id=this.select.value, lot=Galley.portions(market).find(([key])=>key===id)?.[1];
-    if (!lot) { this.clear('这份鱼已不在舱里，或已留给饭馆。'); return; }
+    if (!lot) { this.clear(()=>campText('fishMissing')); return; }
     const kg=lot.kg/lot.count;
     this.round={id,kg,name:Fishing.species.find(f=>f.id===id).name,visit:sample.visit,archiveId:Ledger.state.archiveId,
       hot:true,thickness:Galley.thickness(kg),side:0,faces:[0,0],core:0,serving:false};
     CampAudio.update(sample,'campGrillSet');
-    this.message=''; this.update(0);
+    this.message=null; this.update(0);
     this.turn.focus({preventScroll:true});
   },
   update(dt) {
@@ -71,7 +73,7 @@ const CampCooking = {
     const sample=this.fire();
     this.panel.hidden=!CampShore.active || !CampLife.inReach();
     if (this.round && !this.round.debitStarted && (!sample || this.round.visit!==sample.visit)) {
-      this.round=null; this.message='烤制中断，鱼还在舱里。'; this.market=null;
+      this.round=null; this.message=()=>campText('grillInterrupted'); this.market=null;
     }
     if (this.panel.hidden) return;
     const market=Ledger.state?.fishMarket;
@@ -91,14 +93,15 @@ const CampCooking = {
     const ready=!!r && !r.serving && Galley.cooked(r);
     this.serveButton.disabled=!ready;
     this.packButton.disabled=!ready || (Ledger.state?.provisions?.meals?.length || 0)>=PROVISIONS_MEAL_LIMIT;
-    let text=this.message;
+    let text=this.message ? this.message() : '';
     if (r) {
-      text=r.serving?'正在取鱼…':r.name+' · 贴火一面'+Galley.skin(r.faces[r.side])+'，另一面'+Galley.skin(r.faces[1-r.side])+
-        (r.core<.78?'，鱼心还透亮。':'，鱼心已白。');
+      text=r.serving ? campText('grillServing') : campText(r.core<.78 ? 'grillRaw' : 'grillWhite',{
+        fish:r.name,near:Galley.skin(r.faces[r.side]),far:Galley.skin(r.faces[1-r.side])
+      });
     } else if (!text) {
-      if (!Ledger.loaded) text='正在读鱼舱。';
-      else if (!this.select.value) text='鱼舱里没有可烤的鲜鱼。垂钓后留下鱼，饭馆预留的份额会保留。';
-      else if (!sample) text='先点起营火，再把鱼放上烤架。';
+      if (!Ledger.loaded) text=campText('holdLoading');
+      else if (!this.select.value) text=campText('holdEmpty');
+      else if (!sample) text=campText('grillFireFirst');
     }
     if (this.status.textContent!==text) this.status.textContent=text;
   },
@@ -108,25 +111,26 @@ const CampCooking = {
     r.serving=true; this.update(0);
     try {
       await Ledger.change(draft=>{
-        if (this.round!==r || this.fire()?.visit!==r.visit || draft.archiveId!==r.archiveId) throw Error('烤制已取消，鱼还在舱里。');
-        if (pack && draft.provisions.meals.length>=PROVISIONS_MEAL_LIMIT) throw Error('船上最多带三份热食。');
+        if (this.round!==r || this.fire()?.visit!==r.visit || draft.archiveId!==r.archiveId) throw Error(campText('grillCancelled'));
+        if (pack && draft.provisions.meals.length>=PROVISIONS_MEAL_LIMIT) throw Error(campText('mealLimit'));
         Galley.takePortion(draft.fishMarket,r.id,r.kg);
         if (pack) {
           draft.provisions.meals.push({fish:r.id, kg:+r.kg.toFixed(3), kind:'camp-roast'});
           const ship=Shipyard.active(draft);
           const freightKg=draft.freight.cargo ? Freight.manifestKg(draft.freight.cargo) : 0;
-          if (!Shipyard.canLoad(ship,freightKg,draft)) throw Error('超出本船的装载上限。');
+          if (!Shipyard.canLoad(ship,freightKg,draft)) throw Error(campText('overload'));
         }
         // Once the atomic debit has started, report its actual commit/abort.
         r.debitStarted=true;
       });
       if (this.round===r) {
-        this.clear(pack
-          ? '已将烤'+r.name+'油纸打包带船（随船 '+Ledger.state.provisions.meals.length+'/'+PROVISIONS_MEAL_LIMIT+' 份）。'
-          : '烤好了'+r.name+'，已从鱼舱取用一尾。');
+        if (pack) {
+          const count=Ledger.state.provisions.meals.length;
+          this.clear(()=>campText('fishPacked',{fish:r.name,count,limit:PROVISIONS_MEAL_LIMIT}));
+        } else this.clear(()=>campText('fishServed',{fish:r.name}));
       }
     } catch (error) {
-      if (this.round===r) this.clear(error.message);
+      if (this.round===r) this.clear(()=>error.message);
     }
   }
 };

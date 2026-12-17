@@ -6,10 +6,12 @@ import enStorage from './storage.en.js';
 import zhStorage from './storage.zh.js';
 import enCommunity from './community.en.js';
 import zhCommunity from './community.zh.js';
+import enCamping from './camping.en.js';
+import zhCamping from './camping.zh.js';
 
 const messages = {
-  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity},
-  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity}
+  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping},
+  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity, camping:zhCamping}
 };
 const names = {en,zh};
 let locale = 'en';
