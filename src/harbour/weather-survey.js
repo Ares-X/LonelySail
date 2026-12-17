@@ -2,6 +2,7 @@ import { requireHarbour } from './port.js';
 import { UI } from '../voyage/aboard.js';
 import { Activity } from '../voyage/activity.js';
 import { Boat } from '../vessels/boat-state.js';
+import { t } from '../i18n/language.js';
 import { weatherSurveyBook } from './contract-books.js';
 import { DEPARTURE, Globe, HARBOURS } from '../world/geography.js';
 import { confirmAction, officeIcon } from '../ui/dom.js';
@@ -106,7 +107,7 @@ const WeatherSurvey = {
   office(root,port) {
     const {active,receipt}=Ledger.state.weatherSurvey;
     const heading=document.createElement('h3'), words=document.createElement('p');
-    heading.className='freight-section-title'; heading.append(officeIcon('compass'),'外海测候');
+    heading.className='freight-section-title'; heading.append(officeIcon('compass'),t('weather-survey','heading'));
     root.append(heading);
     root.append(renderWaveDifficulty({level:3, tags:['涌浪 强涌','能见 雨雾','续航 跨海','货约 减速观测']}));
     root.append(words);
@@ -125,18 +126,18 @@ const WeatherSurvey = {
     if (!active) {
       words.textContent='任选风暴海峡风口或南缘，进区减速记下实况，再回'+this.port.name+'交接。报酬 '+this.pay+
         ' 银币。风口风浪较急，可绕到南缘或等天气好转。接取后可在此放弃。';
-      action('accept','领取测候簿',()=>run(()=>this.accept()),port?.id!==this.portId);
+      action('accept',t('weather-survey','accept'),()=>run(()=>this.accept()),port?.id!==this.portId);
       return;
     }
     if (active.owner!==Freight.owner) {
       words.textContent='测候簿保留了上次的进度。可在本页接续，继续用当前船位航行。';
-      action('resume','接续测候委托',()=>run(()=>this.resume()));
+      action('resume',t('weather-survey','resume'),()=>run(()=>this.resume()));
       return;
     }
     if (active.phase==='return') {
       words.textContent=this.readingText(active.reading)+'。带测候簿回'+this.port.name+'交接。';
       action('home','标出'+this.port.name,()=>UI.locateOnChart(this.port));
-      action('deliver','交回测候簿',()=>run(()=>this.deliver()),port?.id!==this.portId);
+      action('deliver',t('weather-survey','deliver'),()=>run(()=>this.deliver()),port?.id!==this.portId);
     } else {
       words.textContent='任选一处。确认天气，驶入测候区后降帆减速，再打开港务记录实况。';
       for (const site of this.sites) {
@@ -148,15 +149,15 @@ const WeatherSurvey = {
         name.textContent=site.name;
         detail.textContent=inside ? blocked || '可记录实况' : bearingText(bearing)+' · '+distanceText(range)+'。'+site.description;
         copy.append(name,detail);row.append(copy); root.insertBefore(row,controls);
-        if (inside) action('observe-'+site.id,'记录实况',()=>run(()=>this.observe(site.id)),!!blocked,row);
-        else action('mark-'+site.id,'在海图标出',()=>{
+        if (inside) action('observe-'+site.id,t('weather-survey','observe'),()=>run(()=>this.observe(site.id)),!!blocked,row);
+        else action('mark-'+site.id,t('weather-survey','mark'),()=>{
           UI.locateOnChart(site);
           if (courseTo(site).range>3200) Chart.setScale(true);
         },false,row);
       }
     }
-    action('abandon','放弃委托',async()=>{
-      if (await confirmAction('放弃测候委托','测候簿中的记录会一并清除。','放弃委托')) run(()=>this.abandon());
+    action('abandon',t('weather-survey','abandon'),async()=>{
+      if (await confirmAction(t('weather-survey','abandonTitle'),t('weather-survey','abandonDetail'),t('weather-survey','abandon'))) run(()=>this.abandon());
     });
   }
 };
