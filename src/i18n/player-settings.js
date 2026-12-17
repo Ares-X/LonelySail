@@ -49,6 +49,7 @@ export function initializeLanguageSettings() {
       ['helm','touchHelmGroup','aria-label'], ['helm-axis','touchHelmAxis','aria-label'],
       ['manual-pace','manualPaceHint','title'],
       ['free-hour-label','freeClockTime'], ['free-pause-label','freeClockPause'],
+      ['free-fleet-label','freeFleetLabel'], ['free-fleet-note','freeFleetNote'],
       ['help-open','manualTitle','title'], ['help-open-label','manual'],
       ['help-title','manual'], ['help-close','manualClose','aria-label'],
       ['help-tabs','manualSections','aria-label'],
