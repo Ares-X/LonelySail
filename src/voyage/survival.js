@@ -630,7 +630,11 @@ const VoyageSurvival = {
     this.refresh();
   },
   resetAtPort(berth) {
-    if (this.phase==='wrecked') { VoyageLog.finish(); S.dist=0; }
+    if (this.phase==='wrecked') {
+      VoyageLog.finish();
+      S.dist=0;
+      S.worldCircuit=null;
+    }
     this.phase='aboard'; this.pending=null; this.lookout=null; this.reason='';
     this.swimmer=null; this.swimKeys.clear();
     this.sinkTime=this.flood=this.danger=this.tiltTime=0; this.rescueId=null;
