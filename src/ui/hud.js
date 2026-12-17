@@ -7,7 +7,7 @@ import { CompassTape } from './compass-tape.js';
 import { byId, closeDeckTools, deckToolsOpen, setReadout, setReadoutAttribute, settle, toast, toastClock } from './dom.js';
 import { QS, fromRlyeh, isVoyagePreview, rainLighthouseTrial, voyage, voyages } from '../voyage/catalog.js';
 import { rainCue, rainWords } from '../voyage/rain-lighthouse.js';
-import { graphicsRecoveryKey, graphicsRecoveryMode, voyageStoragePrefix } from '../startup/cover-state.js';
+import { graphicsRecoveryKey, graphicsRecoveryMode } from '../startup/cover-state.js';
 import { Globe, HARBOURS, SeaRegions } from '../world/geography.js';
 import { TAU, clamp, bearingDeg, compassPoint } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -43,7 +43,7 @@ import { VoyageSurvival } from '../voyage/survival.js';
 import { S, recoveredVoyage } from '../voyage/state.js';
 import { showDockModels } from '../render/passes/dock-preview.js';
 import { Ledger } from '../storage/ledger.js';
-import { readLocal, readSession, removeLocal, removeSession, voyageProgressPrefix, voyageSlot, writeLocal } from '../storage/keys.js';
+import { readLocal, removeLocal, removeSession, voyageProgressPrefix, voyageSlot, writeLocal } from '../storage/keys.js';
 import { SaveArchive } from '../storage/save-archive.js';
 import { ShoreSalvage } from '../harbour/shore-salvage.js';
 import { MailRelay } from '../harbour/mail-relay.js';
@@ -243,9 +243,8 @@ const UI = {
       e.target.value = '';
       if (file) await SaveArchive.importFile(file);
     };
-    const notice=readSession(voyageStoragePrefix+'import-result');
+    const notice=SaveArchive.takeNotice();
     if (notice) {
-      removeSession(voyageStoragePrefix+'import-result');
       byId('save-status').textContent=notice; this.toast(notice,'success');
     }
     this.cv = byId('gauge'); this.cx = this.cv.getContext('2d');

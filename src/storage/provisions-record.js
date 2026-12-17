@@ -1,19 +1,21 @@
+import { t } from '../i18n/language.js';
 // Pure data and schema validation for Gate-1 P0 ship provisions (#206).
 // Runs headless in Node without DOM or renderer dependencies.
+// The harbor still uses item.name as part of its saved ledger text. Localize it there, not here.
 export const PROVISIONS_ITEMS = Object.freeze({
   repairKit: Object.freeze({
     id: 'repairKit',
     name: '堵漏修补包',
     price: 18,
     kg: 8,
-    note: '抛锚或船速不超过 1.5 m/s 时，花 8 秒堵漏。船况恢复 22 个百分点，最多修到 75%。',
+    get note() { return t('storage','repairKitNote'); },
   }),
   firestarter: Object.freeze({
     id: 'firestarter',
     name: '干柴与火石',
     price: 8,
     kg: 5,
-    note: '雨天在营地也能点起营火，每次雨中点火用去一份。',
+    get note() { return t('storage','firestarterNote'); },
   }),
 });
 
@@ -41,21 +43,21 @@ export const provisionsRecord = {
   },
   validate(provisions) {
     if (!Number.isSafeInteger(provisions.repairKit) || provisions.repairKit < 0) {
-      throw Error('补给库存无效：repairKit');
+      throw Error(t('storage','repairKitRecordInvalid'));
     }
     if (!Number.isSafeInteger(provisions.firestarter) || provisions.firestarter < 0) {
-      throw Error('补给库存无效：firestarter');
+      throw Error(t('storage','firestarterRecordInvalid'));
     }
-    if (this.slotsUsed(provisions)>PROVISIONS_SLOT_CAPS.at(-1)) throw Error('补给库存超过最大格数。');
+    if (this.slotsUsed(provisions)>PROVISIONS_SLOT_CAPS.at(-1)) throw Error(t('storage','provisionSlotsLimit'));
     if (!Array.isArray(provisions.meals) || provisions.meals.length > PROVISIONS_MEAL_LIMIT) {
-      throw Error('随船热食记录无效。');
+      throw Error(t('storage','mealsRecordInvalid'));
     }
     for (const meal of provisions.meals) {
       if (!meal || typeof meal !== 'object' || Object.getPrototypeOf(meal) !== Object.prototype ||
           typeof meal.fish !== 'string' || !meal.fish || meal.fish.length > 48 ||
           !Number.isFinite(meal.kg) || meal.kg <= 0 || meal.kg > 500 ||
           typeof meal.kind !== 'string' || !meal.kind || meal.kind.length > 32) {
-        throw Error('随船热食条目无效。');
+        throw Error(t('storage','mealItemInvalid'));
       }
     }
   },
