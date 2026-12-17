@@ -1,5 +1,6 @@
 import { Boat } from '../vessels/boat-state.js';
 import { Globe, turtleHabitat } from '../world/geography.js';
+import { placePoint } from '../world/layout.js';
 import { storageScale } from '../render/context.js';
 import { inView, lerp, smooth, bearingDeg, compassPoint } from '../core/math.js';
 import { Waves } from '../world/waves.js';
@@ -13,13 +14,13 @@ import { harbourRenderer } from '../render/coordinator.js';
 // A resident turtle forages in the sheltered, charted reef channel.
 const SeaTurtle={
   animal:null,
-  update(W) {
-    const dx=Globe.dx(Weather.absX()-turtleHabitat.x), dz=Weather.absZ()-turtleHabitat.z;
+  update(W, site=turtleHabitat) {
+    const dx=Globe.dx(Weather.absX()-site.x), dz=Weather.absZ()-site.z;
     if (Math.hypot(dx,dz)>180) { this.animal=null;return; }
 
     const time=S.simT, angle=.86+time*.045;
-    const x=Globe.dx(turtleHabitat.x-Waves.originX)+14*Math.cos(angle);
-    const z=turtleHabitat.z-Waves.originZ+9*Math.sin(angle);
+    const x=Globe.dx(site.x-Waves.originX)+14*Math.cos(angle);
+    const z=site.z-Waves.originZ+9*Math.sin(angle);
     const sea=Waves.height(x,z), boatRange=Math.hypot(x-Boat.x,z-Boat.z);
     const phase=time%42;
     const surface=smooth(.45,1.85,phase)*(1-smooth(4.9,7.3,phase))
@@ -59,4 +60,24 @@ const SeaTurtle={
   }
 };
 
-export { SeaTurtle };
+// Only playable voyages need to select a resident reef, not the sea-only observer.
+let southHabitat, activeHabitat;
+const withinHabitat=(site,x,z)=>Math.hypot(Globe.dx(x-site.x),z-site.z)<=180;
+function updateResidentTurtle(W) {
+  if(!southHabitat) {
+    const coral=placePoint('south-coral');
+    southHabitat={x:coral.x+45,z:coral.z+430};
+  }
+  const ax=Weather.absX(), az=Weather.absZ();
+  const site=withinHabitat(turtleHabitat,ax,az) ? turtleHabitat
+    : withinHabitat(southHabitat,ax,az) ? southHabitat : null;
+  if (site!==activeHabitat) {
+    // A recovered voyage can change sites before the same animation frame draws.
+    if(activeHabitat) harbourRenderer?.turtle?.release();
+    activeHabitat=site;
+    SeaTurtle.animal=null;
+  }
+  if (site) SeaTurtle.update(W,site);
+}
+
+export { SeaTurtle, updateResidentTurtle };
