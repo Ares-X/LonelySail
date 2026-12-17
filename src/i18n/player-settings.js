@@ -4,6 +4,10 @@ import { languageName, preferredLanguage, setLanguage, t } from './language.js';
 
 const key = 'lone-sail.language';
 
+export function automaticQualityReadout() {
+  return t('settings','qualityAutomaticValue');
+}
+
 export function applyFleetCardLanguage(list) {
   const tag = document.documentElement.dataset.gameLanguage==='zh' ? 'zh-Hans' : 'en';
   for (const label of list.querySelectorAll('[data-fleet-stat]')) {
@@ -35,13 +39,17 @@ export function initializeLanguageSettings() {
       ['assist-hold-label','assistHold'], ['assist-hold-note','assistHoldNote'],
       ['sound-graphics-title','soundGraphicsTitle'], ['music-volume-label','musicVolume'],
       ['environment-effects-label','environmentEffects'], ['music-toggle','playMusic'],
-      ['camp-audio-title','campAudioTitle'], ['camp-fire-sound-label','campFireSound'], ['camp-roof-sound-label','campRoofSound']
+      ['camp-audio-title','campAudioTitle'], ['camp-fire-sound-label','campFireSound'], ['camp-roof-sound-label','campRoofSound'],
+      ['auto-quality-label','autoQuality'], ['manual-quality-label','manualQuality']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
       if (attr) node.setAttribute(attr,value);
       else node.textContent=value;
     }
+    const quality=byId('qual'), qualityOutput=quality.labels[0].querySelector('output');
+    qualityOutput.lang=tag;
+    if (quality.disabled) qualityOutput.value=automaticQualityReadout();
     const portOpen=byId('port-open');
     portOpen.lang=tag;
     portOpen.title=t('port-office','toolbarTitle');
