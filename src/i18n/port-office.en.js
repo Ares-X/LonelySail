@@ -4,6 +4,8 @@ export default {
   "atSea": "At sea",
   "inPort": "Harbor Office · In port",
   "underway": "Harbor Office · Underway",
+  "toolbarLabel": "Harbor Office",
+  "toolbarTitle": "Harbor Office and Journal (K)",
   "goAshore": "Go ashore",
   "back": "Back aboard",
   "closeLetter": "Close letter",

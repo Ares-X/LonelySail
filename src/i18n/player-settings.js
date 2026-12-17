@@ -39,6 +39,10 @@ export function initializeLanguageSettings() {
       if (attr) node.setAttribute(attr,value);
       else node.textContent=value;
     }
+    const portOpen=byId('port-open');
+    portOpen.lang=tag;
+    portOpen.title=t('port-office','toolbarTitle');
+    byId('port-open-label').textContent=t('port-office','toolbarLabel');
     const positions=byId('deck-positions');
     positions.lang=tag;
     for (const button of positions.querySelectorAll('[data-deck-station]'))

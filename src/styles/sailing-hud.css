@@ -189,6 +189,8 @@ body:has(>#voyage-danger:not([hidden])) #toast,#hud:has(#deck-controls:not([hidd
   #actions .hud-button{flex-direction:column;justify-content:center;gap:1px;padding:2px 6px;font:500 11px/1.1 var(--sans)}
   #actions .hud-button:not([hidden])~.hud-button::before{display:none}
   #actions .icon{display:block;width:18px;height:18px}
+  #actions #port-open:lang(en){padding-inline:0}
+  #actions #port-open:lang(en) .tool-label{max-inline-size:44px;white-space:normal;text-align:center}
   #sail-orders{top:calc(var(--hud-top) + 112px)}
   #deck-tools{inset:calc(var(--hud-top) + 46px) var(--hud-right) auto auto}
   #speed-read{font-size:32px}
