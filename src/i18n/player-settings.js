@@ -58,7 +58,8 @@ export function initializeLanguageSettings() {
       ['helm-chart-route','helmChartRoute'], ['helm-chart-or','helmChartOr'],
       ['helm-chart-takeover','helmChartTakeover'], ['helm-trial-heading','helmTrialHeading'],
       ['helm-trial-practice','helmTrialPractice'],
-      ['helm-gust-patches','helmGustPatches'], ['helm-gust-spill','helmGustSpill']
+      ['helm-gust-patches','helmGustPatches'], ['helm-gust-spill','helmGustSpill'],
+      ['living-harbor-approach','livingHarborApproach'], ['living-anchor-and-rest','livingAnchorAndRest']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
