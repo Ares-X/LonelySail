@@ -57,6 +57,8 @@ export default {
   helmChartTakeover: " 接回船舵。",
   helmTrialHeading: "绕标试航",
   helmTrialPractice: "从右上角「航具 → 绕标试航」在当前水域起航，依次穿过三道红白旗门。航向带金标指向当前旗门，小图青线记下本次航迹，过线后可看三段用时。",
+  helmGustPatches: "水面成片密纹是阵风区。船稳时可以冲进去借风；侧倾压得太狠时按住 ",
+  helmGustSpill: " 临时卸风，稳住了再松手。",
   assistHeading: '航行辅助',
   assistPreset: '操船辅助',
   assistPresetNote: '只改变谁来调帆、收帆和稳舵，船的性能相同',
