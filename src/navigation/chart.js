@@ -14,6 +14,7 @@ import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
 import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries, islandSightRange } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
 import { fogChartless, northernFog } from '../world/layout.js';
+import { northernLighthouseMarks } from '../world/northern-lighthouse-sites.js';
 import { communityV1 } from '../community/world-v1.js';
 import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
@@ -499,7 +500,7 @@ const Chart = {
   firstTack: null,
   target: null, focus: null, waters: true, world:true, passage:null, tacking:null, zoom: 0, region:null, hits: [], labels: [], rows: new Map(), symbols: new Map(), pan:null,
   init() {
-    this.places=[...SeaRegions.places, ...markedWaters, ...polarMouths, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine].filter(place=>!fogChartless(place.z));
+    this.places=[...SeaRegions.places, ...markedWaters, ...polarMouths, ...Islands.landmarks, templeSite, ...HARBOURS, homeBayBerth, tideLine, ...northernLighthouseMarks].filter(place=>!fogChartless(place.z));
     this.plot = byId('chart-plot');
     this.ctx = this.plot.getContext('2d');
     this.quill=getComputedStyle(byId('chart')).getPropertyValue('--quill').trim();
