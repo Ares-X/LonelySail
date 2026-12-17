@@ -219,23 +219,45 @@ async function activate(page,css){
  return true;
 }
 
-async function sailTo(page,{id,name,kind},rate){
+function readChartedBaitPort(fallback){
+ const q=window.sailQA;
+ let nearest=null,best=Infinity;
+ for(const place of q.Chart.places){
+   if(place.kind!=='harbour'||(place.id!=='home'&&place.id!=='cape'))continue;
+   const row=q.Chart.rows?.get(place.id);
+   if(!row?.getClientRects().length||row.disabled||!row.querySelector('.place-range')?.textContent.trim())continue;
+   const name=row.querySelector('.place-name')?.textContent.trim();
+   if(!name)continue;
+   // Same direct distance as the visible directory. This is not a route clearance check.
+   const {range}=q.courseTo(place);
+   if(Number.isFinite(range)&&(range<best||range===best&&place.id===fallback)){
+     nearest={id:place.id,name};best=range;
+   }
+ }
+ return nearest;
+}
+
+async function sailTo(page,{id,name,kind},rate,restock=false){
  await page.keyboard.press('g');
  if(!await visible(page,BUTTON.chart))return {attempted:false,active:false,reason:'chart-not-open'};
  const scope=page.locator(BUTTON.chart);
  try {
    if(kind==='sea')await activate(page,BUTTON.waters);
    else await activate(page,BUTTON.coasts);
+   if(restock){
+     const port=await page.evaluate(readChartedBaitPort,id);
+     if(port)({id,name}=port);
+   }
    const row=scope.locator('#places button.place').filter({has:page.getByText(name,{exact:true})});
    if(await row.count()!==1||!await row.isVisible()||!await row.isEnabled())
-     return {attempted:false,active:false,reason:'destination-not-selectable'};
+     return {targetId:id,attempted:false,active:false,reason:'destination-not-selectable'};
    await row.click();
    if(await page.evaluate(id=>sailQA.Chart.target?.id!==id,id))
-     return {attempted:true,active:false,reason:'destination-did-not-mark'};
+     return {targetId:id,attempted:true,active:false,reason:'destination-did-not-mark'};
    if(await visible(page,BUTTON.pace))await page.locator(BUTTON.pace).selectOption(String(rate));
    const attempted=await activate(page,BUTTON.pilot);
    const active=await page.evaluate(id=>sailQA.PassagePilot.target?.id===id,id);
-   return {attempted,active,reason:active?null:attempted?'pilot-unavailable-or-rejected':'pilot-control-unavailable'};
+   return {targetId:id,attempted,active,reason:active?null:attempted?'pilot-unavailable-or-rejected':'pilot-control-unavailable'};
  } finally {
    if(await visible(page,BUTTON.chart))await activate(page,BUTTON.closeChart);
  }
@@ -591,11 +613,14 @@ function strategy(personality,rate){
      return a && {id:a.id,name:a.name,kind:a.kind};
    },id);
    if(!target)return;
-   const move=await sailTo(page,target,rate);
-   if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,id);
+   // Running out of bait is a supply trip, not the next leg of the scenic circuit.
+   const restock=Boolean(baitNeed&&!baitNeed.tried&&!s.harbour);
+   const move=await sailTo(page,target,rate,restock);
+   const targetId=move.targetId??id;
+   if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,targetId);
    // Only an observed UI blocker, not a dispatched or failed voyage.
-   else if(!move.active)r.add(s,'navigation-ui-unverified',{targetId:id,harbour:s.harbour,reason:move.reason});
-   if(move.active)leg++;
+   else if(!move.active)r.add(s,'navigation-ui-unverified',{targetId,harbour:s.harbour,reason:move.reason});
+   if(move.active&&targetId===id)leg++;
  }
  async function trade(page,s,r){
    const recheck=returnDeskBerth!==null&&returnDeskBerth===s.harbour;

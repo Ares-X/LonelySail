@@ -33,10 +33,10 @@ function analyzeRun(run) {
   const dense = samples.length === targetMinutes + 1;
   const full = dense && completed === true && samples.at(-1)?.minute === targetMinutes;
   const hours = Array.from({length:Math.ceil(targetMinutes / 60)}, (_,i)=>({
-    hour:i+1, endMinute:Math.min((i+1)*60,targetMinutes), money:null, wanted:null, bought:[], novelKinds:[], observedEventMinutes:0, newChoices:[], fish:0, deliveries:0
+    hour:i+1, endMinute:Math.min((i+1)*60,targetMinutes), money:null, wanted:null, bought:[], novelKinds:[], observedEventMinutes:0, albumSaved:0, newChoices:[], fish:0, deliveries:0
   }));
   const flags = [], incidents = [], faults = [], seenEvents = new Set(), seenNovelty = new Set(), seenChoices = new Set();
-  const attempted = new Map(), warnings = new Map();
+  const attempted = new Map(), warnings = new Map(), savedPhotoIds = new Set();
   const append = (kind, startMinute, endMinute, details = {}) => {
     const flag = {key:keyOf(run,kind,startMinute), kind, startMinute, endMinute, duration:endMinute-startMinute, ...details};
     flags.push(flag);
@@ -64,6 +64,11 @@ function analyzeRun(run) {
     if (Array.isArray(items)) {
       for (const e of items) {
         if (!id(e?.kind)) {unknownEvents++; continue;}
+        // A verified album save is activity evidence, not another scored discovery.
+        if (e.kind === 'photo' && e.source === 'in-game-shutter' && id(e.id) && !savedPhotoIds.has(e.id)) {
+          savedPhotoIds.add(e.id);
+          if (hour) hour.albumSaved++;
+        }
         const isAttempt = e.kind === 'attempt-failed' || e.kind === 'attempt-succeeded';
         const occurrence = isAttempt ? e.attemptId :
           id(e.id) ? e.id : nonnegative(e.atSeconds) ? String(e.atSeconds) : null;
@@ -258,12 +263,16 @@ function renderReport(round, logs = []) {
   const boredom = boredPerHour===null ? '发闷频率未测' : '发闷 '+fixed(boredPerHour)+' 次/小时';
   const longest = worstBoredMinutes===null ? '最长时段未测' :
     (boredPerHour===null ? '已记录最长 ' : '最长 ')+worstBoredMinutes+' 分钟';
-  const observedNovelty = h=>{
+  const observedNovelty = (h, count = h.novelKinds.length, compact = false)=>{
     const plannedMinutes = h.endMinute - (h.hour-1)*60;
-    const count = h.novelKinds.length;
-    return h.observedEventMinutes===plannedMinutes ? count :
-      '未完整（'+h.observedEventMinutes+'/'+plannedMinutes+' 分钟，已记 '+count+'）';
+    if (h.observedEventMinutes===plannedMinutes) return count;
+    if (compact) return count ? '已记 '+count : '未完整';
+    return '未完整（'+h.observedEventMinutes+'/'+plannedMinutes+' 分钟，已记 '+count+'）';
   };
+  const noveltyBreakdown = h=>[
+    ...['place:', 'species:', 'observed:'].map(prefix=>
+      h.novelKinds.filter(kind=>kind.startsWith(prefix) && kind.length>prefix.length).length), h.albumSaved
+  ].map(count=>observedNovelty(h,count,true));
   const observedWhen = e=>'第 '+e.minute+' 分钟'+(e.partial?'未满':'');
   const cell = x=>String(x ?? '未测').replaceAll('|','\\|').replaceAll(/[\r\n]/g,' ');
   const lines=['# 自动水手报告','#1065 · 分析真实采样日志，不替代视频复核。',
@@ -274,11 +283,12 @@ function renderReport(round, logs = []) {
     '## 先修这些',...round.top.map(x=>'- '+cell(x.kind)+(x.action?'/'+cell(x.action):'')+'：'+x.affected+' 局 / '+x.occurrences+' 次，示例 '+cell(x.example)),
     '## 每小时',
     '船匠报价取自策略最近一次为这艘船在改装界面选中的项目，不代表玩家想买、现在买得起或已经成交。',
-    '| 性格/种子 | 小时 | 时末余额 | 购买记录 | 船匠报价 | 记录的新见种类 | 上鱼 | 交货 |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- |'];
+    '评分新增沿用原口径（含地点和鱼种），不等于看见海上见闻。手记新发现只计原手记确认；新存照片不是另一个发现。旧类别不明的记录仍保留在评分新增里。',
+    '| 性格/种子 | 小时 | 时末余额 | 购买记录 | 船匠报价 | 评分新增 | 新到地点 | 新上鱼种 | 手记新发现 | 新存照片 | 上鱼 | 交货 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'];
   for (const r of round.runs) {
     for (const h of r.hours) lines.push('| '+[r.personality+'/'+r.seed,h.hour,h.money,h.bought.map(b=>b.item ?? '未知物品').join('、')||'无',
-      h.wanted===null?null:h.wanted.join('、')||'无',observedNovelty(h),h.fish,h.deliveries].map(cell).join(' | ')+' |');
+      h.wanted===null?null:h.wanted.join('、')||'无',observedNovelty(h),...noveltyBreakdown(h),h.fish,h.deliveries].map(cell).join(' | ')+' |');
   }
   const traders = logs.filter(run=>run.personality==='trader');
   if (traders.length) {
