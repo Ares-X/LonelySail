@@ -4,6 +4,8 @@ export default {
   deckTools: '航具',
   deckToolsSpyglass: '举起望远镜',
   deckToolsRest: '船上休息',
+  deckToolsAnchor: '抛锚',
+  deckToolsThreeGateTrial: '绕标试航',
   deckToolsTitle: '船坞、甲板活动、望远镜、试航和手册',
   manual: '航海手册',
   manualTitle: '航海手册（H）',
