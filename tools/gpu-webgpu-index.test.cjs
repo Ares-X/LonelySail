@@ -124,3 +124,76 @@ test('webgpu makeBuffer rolls back buffer and gpuMemory accounting if writeBuffe
   assert.equal(gpuMemory.buffers, baseBuffers);
   assert.equal(gpuMemory.bufferBytes, baseBytes);
 });
+
+test('an over-budget timing request never prevents its render passes from submitting', async () => {
+  const {webgpuBackend} = await import('../src/render/gpu-webgpu.js');
+  const {device} = createMockWebGPU();
+  const submissions = [];
+  device.features.add('timestamp-query');
+  device.createQuerySet = descriptor => descriptor;
+  const renderError = Error('A real render pass failed');
+  device.queue.submit = commands => submissions.push(...commands);
+  device.createCommandEncoder = () => {
+    const frame = {passes:[], queries:[], copies:[]};
+    return {
+      beginRenderPass(descriptor) {
+        if (descriptor.label === 'broken') throw renderError;
+        const timing = descriptor.timestampWrites;
+        if (timing) assert.ok(timing.endOfPassWriteIndex < timing.querySet.count);
+        frame.passes.push({label:descriptor.label, timing});
+        return {end() {}};
+      },
+      resolveQuerySet(_set, _first, count) {frame.queries.push(count);},
+      copyBufferToBuffer(_source, _at, read, _offset, bytes) {
+        frame.copies.push(bytes);
+        read.mapAsync = async () => {};
+        read.getMappedRange = () => BigUint64Array.from({length:bytes / 8}, (_,i) => BigInt(i * 1000)).buffer;
+      },
+      finish: () => frame
+    };
+  };
+  const gpu = webgpuBackend(device, {}, 'bgra8unorm', false);
+  await gpu.utilitiesReady;
+  const target = {views:[{}], depthView:null, samples:1};
+  function drawFrame(count) {
+    gpu.beginCommands();
+    for (let pass = 0; pass < count; pass++) {
+      gpu.beginPass(target, {label:'scene '+pass});
+      gpu.endPass();
+    }
+    gpu.submitCommands();
+  }
+  const full = gpu.timeNextFrame();
+  drawFrame(128);
+  assert.equal((await full).passes.length, 128);
+  assert.deepEqual(submissions[0].queries, [256]);
+
+  const overflow = gpu.timeNextFrame();
+  assert.equal(gpu.timeNextFrame(), overflow, 'quality and telemetry still share the pending sample');
+  const rejected = assert.rejects(overflow, /A timed frame has more than 128 passes/);
+  drawFrame(131);
+  await rejected;
+  assert.deepEqual(submissions[1].passes.map(p => p.label), Array.from({length:131}, (_,i) => 'scene '+i));
+  assert.equal(submissions[1].passes.filter(p => p.timing).length, 128);
+  assert.equal(submissions[1].passes[128].timing, undefined);
+  assert.deepEqual(submissions[1].queries, [], 'never publish a truncated frame measurement');
+  assert.deepEqual(submissions[1].copies, []);
+
+  drawFrame(131);
+  assert.deepEqual(submissions[2].passes.map(p => p.label), submissions[1].passes.map(p => p.label));
+  assert.ok(submissions[2].passes.every(p => !p.timing));
+
+  const next = gpu.timeNextFrame();
+  drawFrame(1);
+  assert.deepEqual((await next).passes.map(p => p.label), ['scene 0']);
+  assert.deepEqual(submissions[3].queries, [2]);
+
+  const abandoned = assert.rejects(gpu.timeNextFrame(), /A timed frame was not submitted/);
+  gpu.beginCommands(); gpu.beginPass(target, {label:'before failure'}); gpu.endPass();
+  assert.throws(() => gpu.beginPass(target, {label:'broken'}), error => error === renderError);
+  const afterFailure = gpu.timeNextFrame();
+  drawFrame(2);
+  await abandoned;
+  assert.deepEqual((await afterFailure).passes.map(p => p.label), ['scene 0','scene 1']);
+  assert.deepEqual(submissions[4].passes.map(p => p.timing.beginningOfPassWriteIndex), [0,2]);
+});
