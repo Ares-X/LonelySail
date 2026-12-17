@@ -1,6 +1,9 @@
 import { reflect } from './wgsl-reflect.js';
 import { account, linear, observer, targetFormat, textureBytes, vertexLayout } from './gpu-common.js';
 
+// A sample can be lost without making the submission a render fault.
+export class FrameTimingUnavailable extends Error {}
+
 // The GPU layer of src/render/gpu.js on WebGPU.
 export function webgpuBackend(device, canvasContext, canvasFormat, webkitEngine) {
 
@@ -18,6 +21,9 @@ let encoder = null, pass = null, target = null;
 const occlusion = {set:device.createQuerySet({type:'occlusion', count:1}), waiting:null, read:null,
   resolved:device.createBuffer({label:'occlusion result', size:8, usage:GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC})};
 function beginCommands() {
+  // Starting a new encoder must not keep the query indices of an abandoned submission.
+  if (frameTiming) frameTiming.reject(new FrameTimingUnavailable('A timed frame was not submitted'));
+  frameTiming = null;
   encoder = device.createCommandEncoder();
   arena.used = 0; arena.epoch++; instanceArena.used = 0;
   if (timeRequest) { frameTiming = {labels:[], ...timeRequest}; timeRequest = null; }
@@ -42,15 +48,16 @@ function destroyAfterSubmit(resource) {
 function submitCommands() {
   if (arena.used) device.queue.writeBuffer(arena.buffer, 0, arena.bytes, 0, arena.used);
   if (instanceArena.used) device.queue.writeBuffer(instanceArena.buffer, 0, instanceArena.bytes, 0, instanceArena.used);
-  const read = frameTiming && resolveTimes(frameTiming);
+  const timing = frameTiming, read = timing && !timing.overflow && resolveTimes(timing);
   device.queue.submit([encoder.finish()]);
   encoder = null;
   for (const resource of retired.splice(0)) resource.destroy();
   for (const then of afterSubmit.splice(0)) then();
   if (occlusion.read) readOcclusion(occlusion.read, occlusion.waiting);
   occlusion.read = occlusion.waiting = null;
-  if (read) readTimes(read, frameTiming.labels).then(frameTiming.resolve, frameTiming.reject);
   frameTiming = null;
+  if (timing?.overflow) timing.reject(new FrameTimingUnavailable('A timed frame has more than ' + MAX_TIMED_PASSES + ' passes'));
+  else if (read) readTimes(read, timing.labels).then(timing.resolve, timing.reject);
 }
 
 async function readOcclusion(read, resolve) {
@@ -94,9 +101,11 @@ function beginRenderPass(descriptor, label, samples = 1) {
   if (frameTiming) {
     const slot = frameTiming.labels.length * 2;
     if (!label) throw Error('A pass of a timed frame needs a label');
-    if (slot >= 2 * MAX_TIMED_PASSES) throw Error(`A timed frame has more than ${MAX_TIMED_PASSES} passes`);
-    frameTiming.labels.push(label);
-    descriptor.timestampWrites = {querySet:timeQueries.set, beginningOfPassWriteIndex:slot, endOfPassWriteIndex:slot + 1};
+    if (slot >= 2 * MAX_TIMED_PASSES) frameTiming.overflow = true; // Never turn a partial measurement into a whole-frame time.
+    else {
+      frameTiming.labels.push(label);
+      descriptor.timestampWrites = {querySet:timeQueries.set, beginningOfPassWriteIndex:slot, endOfPassWriteIndex:slot + 1};
+    }
   }
   return encoder.beginRenderPass({label, ...descriptor});
 }
