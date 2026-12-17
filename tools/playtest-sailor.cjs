@@ -11,13 +11,20 @@ const {pathToFileURL}=require('node:url');
 const PERSONALITIES=['fisher','trader','wanderer','explorer'];
 const SEEDS=[1763,801,1649];
 const ROW_VERSION=1;
+const SCOUT_ROLES=new Set(['wanderer','explorer']);
+// An automatic captain wants one depicted upgrade, not every item on the
+// desk. Use the actual displayed options and this policy in all worlds.
+const DOCK_INTENT={
+ fisher:['helm','rig'],trader:['rig','hull'],wanderer:['helm','rig'],explorer:['hull','rig']
+};
 const BUTTON={
   launch:'#launch',chart:'#chart',coasts:'#chart-coasts',waters:'#chart-waters',
   pilot:'#passage-start',pace:'#passage-rate',closeChart:'#chart .panel-close',
   office:'#port-office',openOffice:'#port-open',freight:'#office-tabs [data-office="freight"]',
   accept:'[data-office-key="accept-glass"]',freightPilot:'[data-office-key="pilot"]',
   deliver:'[data-office-key="deliver"]',closeOffice:'#port-office .panel-close',
-  fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land'
+  fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land',yard:'#office-tabs [data-office="shipyard"]',
+  camera:'#nature-camera',shutter:'#nature-shutter',stow:'#nature-stow'
 };
 const EXIT={complete:0,operation:1,configuration:2};
 
@@ -69,6 +76,8 @@ function browserSnapshot(){
  const caughtEntries=logs.filter(e=>e?.id?.startsWith('fish:'));
  const pending=q.VoyageLog.pending||[];
  const own=account?.fleet?.owned||{};
+ const journal=account?.journal;
+ const discoveries=Array.isArray(journal?.discoveries)?journal.discoveries.map(d=>d?.id).filter(x=>typeof x==='string'&&x):null;
  return {simSeconds:S.simT,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
    harbour:atHarbour?.id || null,ship:Boat.ship.id,owned:Object.keys(own).filter(key=>own[key]),
    money:Number.isFinite(account?.coins)?account.coins:null,
@@ -82,7 +91,7 @@ function browserSnapshot(){
    casualtyReason:VoyageSurvival.pending?.reason || account?.navigation?.casualty?.reason || VoyageSurvival.reason || null,
    grounding:Boolean(Boat.ground),dangerText,halted:q.runtimeHalted,frameNotice:pageError||null,
    clockSlowed:Boolean(S.clockSlowed),scenePresented:root.hasAttribute('data-scene-presented'),
-   journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label})),
+   discoveries,journal:[...logs,...pending].filter(e=>e?.id).map(({id,label})=>({id,label})),
    choices:[...document.querySelectorAll('button[data-office-key]:enabled, #shore-hooks button:enabled, #relay-watch button:enabled, #mail-watch button:enabled')]
      .filter(e=>e.getClientRects().length).map(e=>e.id||e.dataset.officeKey||e.dataset.hook).filter(Boolean)};
 }
@@ -92,13 +101,14 @@ function missingBindings(){
  // checks exposure only; no hook or property in the game is changed.
  const expected={S:'object',Boat:'object',Weather:'object',Chart:'object',Fishing:'object',PassagePilot:'object',
   VoyageSurvival:'object',Ledger:'object',Anchorage:'object',Globe:'object',SeaRegions:'object',VoyageLog:'object',
-  harbourAt:'function',runtimeHalted:'boolean',advanceFrame:'function',render:'function'};
+  harbourAt:'function',runtimeHalted:'boolean',advanceFrame:'function',render:'function',Naturalist:'object',Shipyard:'object'};
  return Object.keys(expected).filter(k=>!q||typeof q[k]!==expected[k]||q[k]===null);
 }
 
 function recorder(first){
  const known=new Set(first.journal.map(e=>e.id));
  const seenSpecies=new Set();
+ const seenDiscoveries=new Set(first.discoveries||[]);
  const seenPlaces=new Set([first.place]);
  const warnings=new Map(),landedReceipts=new Map(),scoredCatches=new Set();
  let currentCast=null;
@@ -158,6 +168,13 @@ function recorder(first){
      if(e.id.startsWith('port:'))add(s,'port-arrival',{id:e.id,reason:e.label});
      else if(!e.id.startsWith('leg:')&&!e.id.startsWith('weather:'))
        add(s,'journal',{id:e.id,reason:e.label});
+   }
+   // Game-authoritative real record: unframed/disappearing subjects and
+   // queued encounter generation have no discovery receipt.
+   for(const id of s.discoveries||[]){
+     if(seenDiscoveries.has(id))continue;
+     seenDiscoveries.add(id);
+     add(s,'novelty',{id:'observed:'+id,source:'in-game-journal-discovery'});
    }
    if(s.fish==='landed'&&previous.fish!=='landed'&&s.fishSpecies&&s.fishReceipt&&landedReceipts.has('fish:'+s.fishReceipt)&&!seenSpecies.has(s.fishSpecies)){
      seenSpecies.add(s.fishSpecies);
@@ -279,12 +296,78 @@ async function castFromReady(page){
  try{return await result.jsonValue();}finally{await result.dispose();}
 }
 
+function readBoatOffers(intents){
+ const q=window.sailQA;
+ if(!q.harbourAt() || !document.querySelector('#port-office[open] [data-office="shipyard"][aria-pressed="true"]'))return null;
+ const {Boat,Ledger,Shipyard}=q, account=Ledger.state, ship=Boat.ship, fit=Shipyard.fit(ship.id);
+ const offers=[];
+ for(const id of intents){
+   const control=document.querySelector('#port-office[open] .yard-upgrades [data-shipyard="'+id+'"]');
+   const max=Shipyard.fittings[id]?.prices?.length;
+   const level=fit[id];
+   if(!control?.getClientRects().length||!Number.isInteger(level)||!Number.isInteger(max)||level<0||level>max)return null;
+   if(level===max)continue;
+   const title=document.getElementById(control.getAttribute('aria-describedby'));
+   const name=title && Array.from(title.childNodes).filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim();
+   const price=Shipyard.fittingPrice(ship,id,level);
+   if(!name||!Number.isSafeInteger(price)||!Number.isSafeInteger(account.coins))return null;
+   offers.push({id,ship:ship.id,level:level+1,name,price,coinsSeen:account.coins,available:!control.disabled,source:'visible-shipyard'});
+ }
+ return {ship:ship.id,offers};
+}
+
+async function observePhoto(page,r){
+ // Look even if no internal encounter is scheduled, as a player would.
+ // Only the game's official shutter can write the discovery. Safety and
+ // occlusion gates remain owned by Naturalist.capture.
+ await page.keyboard.press('p');
+ if(!await visible(page,BUTTON.camera))return false;
+ try{
+   const target=await page.evaluate(()=>{
+     if(!sailQA.Naturalist.active)return null;
+     const subject=sailQA.Naturalist.subject();
+     const photos=sailQA.Ledger.state.journal.photos;
+     return subject?.title && Array.isArray(photos)
+       ? {title:subject.title,count:photos.length,last:photos[0]?.id||null} : null;
+   });
+   if(!target||!await activate(page,BUTTON.shutter))return true;
+   await page.waitForFunction(()=>!sailQA.Naturalist.saving,null,{timeout:4000}).catch(e=>{
+     if(e.name!=='TimeoutError')throw e;
+   });
+   const witnesses=await page.evaluate(pre=>{
+     const album=sailQA.Ledger.state.journal.photos;
+     const photo=album[0];
+     return photo && album.length>pre.count && photo.id!==pre.last
+       ? {photo:photo.id,title:photo.title} : null;
+   },target);
+   if(witnesses)r.add(await page.evaluate(browserSnapshot),'photo',{id:witnesses.photo,reason:witnesses.title,source:'in-game-shutter'});
+   return true;
+ }finally{await activate(page,BUTTON.stow);}
+}
+
 function strategy(personality,rate){
  // Let the first leg leave the harbour before looking for a normal cast.
  let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, held=false, attempt=0, net=null;
  const keyId=()=>personality+'-'+ ++attempt;
  const routeIds=personality==='explorer'?['flying-fish','star-tide','squall-passage','verdant-atoll']:['cape','home'];
- let leg=0;
+ let leg=0,nextLook=100,nextYard=65,quote=null;
+ async function viewDockWishes(page,s,r){
+   const now=r.time(s);
+   if(!s.harbour||s.pilot||s.fish!=='off'||now<nextYard)return;
+   nextYard=now+240;
+   await page.keyboard.press('k');
+   if(!await visible(page,BUTTON.office))return;
+   try {
+     if(!await activate(page,BUTTON.yard))return;
+     quote=await page.evaluate(readBoatOffers,DOCK_INTENT[personality]);
+     // Quotes only. We haven't validated the separate buy-and-confirm loop.
+     if(quote?.offers[0]){
+       const lead=quote.offers[0];
+       r.add(s,'wish-observed',{id:'shipyard:'+lead.ship+':'+lead.id+':'+lead.level,
+        item:lead.name,amount:lead.price,reason:'role-priority-from-visible-real-shop'});
+     }
+   }finally {await activate(page,BUTTON.closeOffice);}
+ }
  async function release(page){
    if(held){await page.keyboard.up('Space');held=false;}
  }
@@ -420,12 +503,21 @@ function strategy(personality,rate){
      }
      if(personality==='fisher'&&await fish(page,s,r))return 'fishing';
      if(personality==='trader'&&await trade(page,s,r))return 'cargo';
+     if(s.fish==='off')await viewDockWishes(page,s,r);
+     if(SCOUT_ROLES.has(personality)&&!s.harbour&&s.fish==='off'&&r.time(s)>=nextLook){
+       nextLook=r.time(s)+130;
+       if(await observePhoto(page,r))return 'observing';
+     }
      await navigate(page,s,r);
      if(s.pilot)return 'sailing';
      if(s.anchor)return 'anchored';
      return 'sailing-manual';
    },
-   release
+   release,
+   wishes(s){
+     if(!quote||quote.ship!==s.ship)return null;
+     return quote.offers.slice(0,1);
+   }
  };
 }
 
@@ -446,7 +538,9 @@ async function simulateWindow(page,limit){
 function minuteSample(state,activity,record,minute,extra={}){
  return {minute,simSeconds:record.time(state),place:state.place,activity,speedMps:state.speedMps,
    speedSource:'boat-horizontal-magnitude',targetId:state.target?.id??null,targetDistanceM:state.target?.distanceM??null,
-   money:state.money,heapBytes:extra.heap??null,wanted:null,events:record.consume(),pageErrors:extra.errors||[],
+   money:state.money,heapBytes:extra.heap??null,
+   wanted:extra.wishes?extra.wishes.map(o=>o.name+' L'+o.level+' · '+o.price+' 银币'):null,
+   observedOffers:extra.wishes??null,events:record.consume(),pageErrors:extra.errors||[],
    frameStalled:extra.frameStalled??null,position:{x:state.x,z:state.z},eligibleChoices:null,visibleActionIds:state.choices,
    health:{grounded:state.grounding,phase:state.sailedState,rendererHalted:state.halted,
     frameNotice:state.frameNotice,clockSlowed:state.clockSlowed,sailedM:state.sailedM}};
@@ -484,7 +578,7 @@ async function playOne(browser,file,personality,seed,settings,helpers){
    const sample=async(state,stalled)=>{
      const {metrics}=await session.send('Performance.getMetrics');
      const heap=metrics.find(m=>m.name==='JSHeapUsedSize')?.value??null;
-     result.samples.push(minuteSample(state,activity,observer,minute,{heap,errors:errors.splice(0),frameStalled:stalled}));
+     result.samples.push(minuteSample(state,activity,observer,minute,{heap,errors:errors.splice(0),frameStalled:stalled,wishes:skipper.wishes(state)}));
      if(settings.captures){
        const name=personality+'-'+seed+'-m'+String(minute).padStart(3,'0')+'.png';
        await page.screenshot({path:path.join(settings.captures,name)});
@@ -610,6 +704,5 @@ async function main(argv){
  if(runs.some(r=>!r.completed))process.exitCode=EXIT.operation;
 }
 
-module.exports={options,gameURL,recorder,minuteSample,stepBudget,reachedHorizon,simulateWindow,readFreightDesk,confirmFreight,playOne,selfCheck};
+module.exports={options,gameURL,recorder,minuteSample,stepBudget,reachedHorizon,simulateWindow,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
-
