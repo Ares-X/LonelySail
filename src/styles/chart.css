@@ -140,6 +140,9 @@
   .setting-row{grid-template-columns:minmax(0,1fr) minmax(0,150px)}
   .setting-row>#music-toggle{grid-column:2}
 }
+@media(max-width:680px){
+  #help-tabs button{flex-direction:column;min-width:max-content;gap:2px;padding:3px 2px}
+}
 @media(pointer:coarse){#help-tabs button,#help :is(select,.hud-button,#music-toggle){min-height:44px}}
 #err{position:fixed;left:max(16px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));z-index:20;display:none;max-width:min(34rem,calc(100% - 32px));max-height:calc(100dvh - 48px);overflow:auto;padding:16px 20px;border-left:3px solid #edbc86;background:#102731f5;color:#fff3db;box-shadow:0 6px 24px #05171f55;font:15px/1.55 var(--sans);white-space:pre-wrap}
 #err:not(:empty){display:block}
