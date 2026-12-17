@@ -58,7 +58,9 @@ test('documentation and selector-test edits stay light; all release groups remai
   assert.deepEqual(select(['.github/pull_request_template.md', 'docs/PULL_REQUEST_TEMPLATE/release.md']), []);
   assert.deepEqual(select(['tools/boat-state-check.cjs', 'tools/crest-lookout-check.cjs']), []);
   const release = select([], 'main');
-  assert.equal(release.length, 27);
+  assert.equal(release.length, 28);
+  assert.ok(release.includes('language'));
+  assert.deepEqual(select(['src/i18n/language.js']), ['language']);
   assert.ok(release.includes('wiki'));
   assert.ok(release.includes('web-entry / website'));
   assert.ok(release.includes('local-cache'));

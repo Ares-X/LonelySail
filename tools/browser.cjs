@@ -7,7 +7,7 @@ function defaultBrowserArgs() {
   return process.platform === 'darwin' ? ['--use-angle=metal'] : [];
 }
 
-function launchBrowser(options = {}) {
+async function launchBrowser(options = {}) {
   const {
     args = defaultBrowserArgs(),
     channel = process.env.CHROME_CHANNEL || 'chrome',
@@ -15,8 +15,12 @@ function launchBrowser(options = {}) {
     ...rest
   } = options;
   const launch = {channel, headless, args, ...rest};
-  if (process.send && process.env.SMOKE_BROWSER_IPC) return require('./smoke-browser.cjs').connectBrowser(chromium, launch);
-  return chromium.launch(launch);
+  const browser = await (process.send && process.env.SMOKE_BROWSER_IPC
+    ? require('./smoke-browser.cjs').connectBrowser(chromium, launch) : chromium.launch(launch));
+  const newContext = browser.newContext.bind(browser);
+  // Existing game smokes assert Chinese. Playwright's newPage also uses newContext.
+  browser.newContext = (options = {}) => newContext({locale:'zh-CN', ...options});
+  return browser;
 }
 
 module.exports = {chromium, defaultBrowserArgs, devices, launchBrowser};
