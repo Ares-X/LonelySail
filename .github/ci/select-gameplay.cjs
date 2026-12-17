@@ -36,6 +36,7 @@ const goldenTools = new Set(['tools/webgpu/compare.cjs', 'tools/webgpu/golden-sc
 const noBrowser = file => goldenTools.has(file) || /\.md$/.test(file) || /\.test\.(?:cjs|mjs|js)$/.test(file) || nodeTests.has(file);
 const matches = (file, input) => input.endsWith('/') ? file.startsWith(input) : file === input;
 const scenarios = {
+  language: ['src/i18n/', 'src/views/help.html'],
   'local-cache': ['tools/local-cache.cjs', 'tools/local-cache.test.cjs', 'tools/local-cache-smoke.cjs', 'src/startup/web-entry.js', '.github/cloudflare/_headers'],
   castoff: ['src/core/', 'src/input/', 'src/voyage/', 'src/vessels/', 'src/world/'],
   'interface-input': [

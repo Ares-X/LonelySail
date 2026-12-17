@@ -1,0 +1,34 @@
+import { byId } from '../ui/dom.js';
+import { readLocal, writeLocal } from '../storage/keys.js';
+import { languageName, preferredLanguage, setLanguage, t } from './language.js';
+
+const key = 'lone-sail.language';
+
+export function initializeLanguageSettings() {
+  const selector = byId('game-language');
+  for (const option of selector.options) option.textContent = languageName(option.value);
+  const apply = language => {
+    setLanguage(language);
+    selector.value = language;
+    document.documentElement.dataset.gameLanguage = language;
+    // The rest of the document is still mostly Chinese during the migration.
+    const tag = language==='zh' ? 'zh-Hans' : 'en';
+    for (const [id,word,attr] of [
+      ['deck-tools-toggle','deckToolsTitle','title'], ['deck-tools-label','deckTools'],
+      ['help-open','manualTitle','title'], ['help-open-label','manual'],
+      ['help-title','manual'], ['help-close','manualClose','aria-label'],
+      ['settings-tab-label','tab'], ['game-language-label','language']
+    ]) {
+      const node=byId(id), value=t('settings',word);
+      node.lang=tag;
+      if (attr) node.setAttribute(attr,value);
+      else node.textContent=value;
+    }
+  };
+  apply(preferredLanguage(readLocal(key),navigator.language));
+  selector.onchange=() => {
+    const language=preferredLanguage(selector.value,navigator.language);
+    writeLocal(key,language);
+    apply(language);
+  };
+}

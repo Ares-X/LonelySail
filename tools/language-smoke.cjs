@@ -1,0 +1,136 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const {pathToFileURL} = require('node:url');
+const {qaGamePath} = require('./qa-build.cjs');
+const {launchBrowser} = require('./browser.cjs');
+const {waitForVoyageFrame} = require('./game-ready.cjs');
+
+const words = {
+  en:{tools:'Deck Tools', manual:'Handbook', settings:'Settings', language:'Language', tag:'en'},
+  zh:{tools:'航具', manual:'航海手册', settings:'设置', language:'语言', tag:'zh-Hans'}
+};
+
+async function chooseSettings(page,language) {
+  const {tools,manual,settings,tag}=words[language];
+  await page.getByRole('button',{name:tools,exact:true}).click();
+  await page.getByRole('button',{name:manual,exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:manual,exact:true});
+  await dialog.waitFor({state:'visible'});
+  assert.equal(await dialog.locator('#help-title').getAttribute('lang'),tag);
+  await dialog.getByRole('button',{name:settings,exact:true}).click();
+  return dialog.locator('#game-language');
+}
+
+function readProgress(page) {
+  return page.evaluate(()=>({
+    coins:sailQA.Ledger.state.coins,
+    helm:sailQA.Shipyard.fit('sloop').helm,
+    receipts:sailQA.Ledger.state.finance.entries.length
+  }));
+}
+
+async function buyAndReadSave(page) {
+  await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+  await page.locator('#port-open').click();
+  await page.locator('button[data-office=shipyard]').click();
+  await page.locator('button[data-shipyard=helm]').click();
+  await page.waitForFunction(()=>sailQA.Ledger.state.coins===102 && sailQA.Shipyard.fit('sloop').helm===1);
+  await page.keyboard.press('Escape');
+  await page.locator('#port-office').waitFor({state:'hidden'});
+  return readProgress(page);
+}
+
+const lighthouseMarks = {
+  zh:{id:'squall-passage-lighthouse',label:{zh:'风暴海峡灯塔废墟',en:'Storm Strait Lighthouse Ruins'},
+    note:{zh:/^废墟不发光。旧灯质：长闪、短闪、短闪（11 秒一组）。/,en:/^No light at the ruins\. Former light pattern: long flash, short flash, short flash \(every 11 seconds\)\./}},
+  en:{id:'polar-drift-lighthouse',label:{zh:'北冕冰缘灯塔',en:'Northcrown Ice-Edge Lighthouse'},
+    note:{zh:/^目前未点亮。灯质：短闪、短闪（9 秒一组）。/,en:/^Unlit\. Light pattern: short flash, short flash \(every 9 seconds\)\./}}
+};
+
+const chartRow = (page,text) => page.locator('#places .place').filter({has:page.getByText(text,{exact:true})});
+
+async function waitForReadableChartRow(page,label) {
+  await page.waitForFunction(label=>{
+    const list=document.querySelector('#places');
+    const selected=list.querySelector('.place[aria-pressed=true]');
+    if (!selected || selected.querySelector('.place-name').textContent!==label) return false;
+    const bounds=list.getBoundingClientRect();
+    return ['.place-name','.place-range'].every(selector=>{
+      const text=selected.querySelector(selector).getBoundingClientRect();
+      return text.top>=bounds.top-1 && text.bottom<=bounds.bottom+1 && text.height>0;
+    });
+  },label,{timeout:5000});
+}
+
+async function readLighthouse(page,mark,language) {
+  await waitForReadableChartRow(page,mark.label[language]);
+  assert.equal(await page.locator('#chart-destination').textContent(),mark.label[language]);
+  assert.match(await page.locator('#chart-note').textContent(),mark.note[language]);
+  assert.equal(await chartRow(page,mark.label[language]).getAttribute('aria-pressed'),'true');
+  const target=await page.evaluate(()=>{
+    const {id,x,z}=sailQA.Chart.target;
+    return {id,x,z,discovery:sailQA.Ledger.state.exploration.places[id]};
+  });
+  assert.equal(target.id,mark.id);
+  const share=await page.locator('#chart-share-link').inputValue();
+  assert.equal(share,'https://lonelysail.app/?mark='+mark.id);
+  return {target,share};
+}
+
+async function chooseLighthouse(page,language) {
+  const mark=lighthouseMarks[language];
+  await page.locator('#chart-open').click();
+  await page.locator('#chart-coasts').click();
+  await chartRow(page,mark.label[language]).click();
+  await page.locator('#chart-marginalia summary').click();
+  await waitForReadableChartRow(page,mark.label[language]);
+  await page.locator('#chart-share').click();
+  const state=await readLighthouse(page,mark,language);
+  await page.locator('#chart .panel-close').click();
+  return state;
+}
+
+(async () => {
+  // Foundation only: the full screen/message coverage grows with the module translations.
+  const url = pathToFileURL(qaGamePath()).href+'?test';
+  const browser = await launchBrowser();
+  try {
+    for(const [locale,expected] of [[undefined,'zh'],['en-US','en']]){
+      const page=await browser.newPage({offline:true,viewport:{width:1280,height:800},...(locale ? {locale} : {})});
+      try {
+        await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined}));
+        await page.goto(url);
+        await waitForVoyageFrame(page);
+        const initial=await page.evaluate(()=>[navigator.language,document.documentElement.lang,
+          document.documentElement.dataset.gameLanguage,localStorage.getItem('lone-sail.language')]);
+        assert.deepEqual(initial,[locale || 'zh-CN','zh-CN',expected,null]);
+        const saved=await buyAndReadSave(page);
+        const marked=await chooseLighthouse(page,expected);
+        const select=await chooseSettings(page,expected);
+        assert.equal(await select.inputValue(),expected);
+        assert.deepEqual(await select.locator('option').allTextContents(),['English','简体中文']);
+        assert.equal(await select.locator('option[value=zh]').getAttribute('lang'),'zh-Hans');
+        const next=expected==='zh'?'en':'zh';
+        const clock=await page.evaluate(()=>performance.timeOrigin);
+        await select.selectOption(next);
+        assert.equal(await page.locator('#game-language-label').textContent(),words[next].language);
+        assert.deepEqual(await page.evaluate(()=>[performance.timeOrigin,localStorage.getItem('lone-sail.language')]),[clock,next]);
+        assert.deepEqual(await readProgress(page),saved);
+        assert.equal(await page.evaluate(()=>sailQA.SaveArchive.settings()['lone-sail.language']),next);
+        await page.keyboard.press('Escape');
+        await page.locator('#chart-open').click();
+        assert.deepEqual(await readLighthouse(page,lighthouseMarks[expected],next),marked);
+        await page.reload();
+        await waitForVoyageFrame(page);
+        await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
+        assert.deepEqual(await readProgress(page),saved);
+        assert.equal(await (await chooseSettings(page,next)).inputValue(),next);
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('h');
+        await page.getByRole('dialog',{name:words[next].manual,exact:true}).waitFor({state:'visible'});
+      } finally {await page.close();}
+    }
+    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, and the same lighthouse chart target: 2/2.');
+  } finally {await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -205,3 +205,21 @@ node tools/hull-waterline-review.cjs sloop,junk 20        # 指定船和秒数
 ```
 
 帧序列、视频、拼图和 `poses.json` 写入 `output/hull-waterline/<船>/<机位>/`。
+
+### Game interface languages
+
+`src/i18n/` has matching English and Chinese dictionaries by module. Use
+`t(module, key)` for display and keep stable identifiers in saves. Player
+Settings stores only `en` or `zh`; without a preference, a Chinese browser
+opens in Chinese and other browsers default to English. The setting changes
+the translated controls in place. The page still declares Chinese until the
+remaining modules are translated; the settings path declares each translated
+control’s language. The remaining migration is tracked in #1065, section I.
+This doesn't change Ink or the Wiki.
+
+`node tools/language-check.cjs` reports new Chinese text by file and line.
+When removing old literals, prune only the affected entries from
+`tools/chinese-source.json` (inspect `--print-baseline` to see the current
+counts). A PR cannot add allowances. Browser smokes default to Chinese;
+`tools/language-smoke.cjs` explicitly checks both browser defaults and switches
+the setting in a disconnected game.
