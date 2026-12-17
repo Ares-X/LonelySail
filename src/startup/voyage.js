@@ -10,6 +10,7 @@ import { Waves } from '../world/waves.js';
 import { FLEET } from '../vessels/junk-and-catamaran.js';
 import { OVR, WMap, Weather, rlyehFront } from '../world/weather.js';
 import { Islands } from '../world/coastlines.js';
+import { installNorthernLighthouses } from '../world/ancient-lighthouses.js';
 import { initializeWaterplanes } from '../vessels/hull-dynamics.js';
 import { Fish } from '../wildlife/flying-fish.js';
 import { Birds } from '../wildlife/seabirds.js';
@@ -121,7 +122,7 @@ function startVoyage() {
   restoreVoyageEntry();
   Boat.ship=FLEET[0];
   initializeWaterplanes(FLEET);
-  initializeSceneResources();
+  initializeSceneResources(installNorthernLighthouses);
   initializeStaticTargets();
   watchGraphicsRecovery();
   /* ---------- boot ---------- */
