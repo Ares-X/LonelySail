@@ -1,7 +1,8 @@
 import { harbourAt, requireHarbour } from './port.js';
 import { Boat } from '../vessels/boat-state.js';
 import { Shipyard } from '../vessels/shipyard.js';
-import { byId, closeDeckTools, officeIcon, setReadout, toast } from '../ui/dom.js';
+import { byId, closeDeckTools, officeIcon, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
 import { Activity } from '../voyage/activity.js';
 import { isVoyagePreview } from '../voyage/catalog.js';
 import { underway } from '../voyage/state.js';
@@ -25,7 +26,7 @@ const Provisions = {
     this.repairCancel = byId('provision-repair-cancel');
     this.repairButton.onclick = () => { if (this.startRepair()) closeDeckTools(); };
     this.mealButton.onclick = () => { closeDeckTools(); this.eatMeal(); };
-    this.repairCancel.onclick = () => this.cancelRepair('已收起修补包。');
+    this.repairCancel.onclick = () => this.cancelRepair(t('provisions','cancelled'));
     addEventListener('ledgerchange', () => this.syncHud());
     this.syncHud();
   },
@@ -57,16 +58,16 @@ const Provisions = {
     if (isVoyagePreview() || !Ledger.loaded || !VoyageSurvival.canAct || CampShore.active) return false;
     const count = Ledger.state?.provisions?.repairKit || 0;
     if (count <= 0) {
-      toast('船上没有堵漏修补包，靠港后可在补给铺购买。');
+      toast(t('provisions','noKit'));
       return false;
     }
     const fit = Shipyard.fit(Boat.ship.id);
     if (fit.condition >= PROVISIONS_REPAIR_CAP && VoyageSurvival.flood <= 0) {
-      toast('野外修补最高至 ' + PROVISIONS_REPAIR_CAP + '%，满修需回港进船匠工坊。');
+      toast(t('provisions','repairCap',{cap:PROVISIONS_REPAIR_CAP}));
       return false;
     }
     if (!Anchorage.point && this.speedMs() > PROVISIONS_REPAIR_MAX_SPEED) {
-      toast('请先抛锚，或把船速降到 1.5 m/s 再修补。');
+      toast(t('provisions','slowDown',{speed:PROVISIONS_REPAIR_MAX_SPEED}));
       return false;
     }
     this.repair = {
@@ -77,7 +78,7 @@ const Provisions = {
       archiveId: Ledger.state.archiveId,
       committing: false,
     };
-    toast('开始堵漏。请保持慢速或锚泊 8 秒。');
+    toast(t('provisions','started',{seconds:PROVISIONS_REPAIR_DURATION}));
     this.syncHud();
     return true;
   },
@@ -92,11 +93,11 @@ const Provisions = {
     Ledger.change(draft => {
       if (this.repair !== job || !VoyageSurvival.canAct || CampShore.active || draft.navigation.epoch !== job.epoch || draft.navigation.casualty ||
           draft.fleet.active !== job.ship || draft.archiveId !== job.archiveId) {
-        throw Error('修补状态已变更，未消耗修补包。');
+        throw Error(t('provisions','staleJob'));
       }
-      if ((draft.provisions?.repairKit || 0) < 1) throw Error('船上已无修补包。');
+      if ((draft.provisions?.repairKit || 0) < 1) throw Error(t('provisions','kitGone'));
       const fit = Shipyard.fit(job.ship, draft.shipyard);
-      if (fit.condition >= PROVISIONS_REPAIR_CAP && VoyageSurvival.flood <= 0) throw Error('船已修好，未消耗修补包。');
+      if (fit.condition >= PROVISIONS_REPAIR_CAP && VoyageSurvival.flood <= 0) throw Error(t('provisions','alreadyRepaired'));
       const nextCondition = fit.condition >= PROVISIONS_REPAIR_CAP
         ? fit.condition
         : Math.min(PROVISIONS_REPAIR_CAP, fit.condition + PROVISIONS_REPAIR_GAIN);
@@ -107,7 +108,7 @@ const Provisions = {
     }).then(nextCondition => {
       if (VoyageSurvival.epoch!==job.epoch || Boat.ship.id!==job.ship) return;
       VoyageSurvival.flood = 0;
-      toast('堵漏修补完成 · 船况 ' + nextCondition + '%，持续进水已止住。');
+      toast(t('provisions','completed',{condition:nextCondition}));
     }).catch(error => {
       toast(error.message);
     }).finally(() => {
@@ -143,9 +144,9 @@ const Provisions = {
     const job = this.repair;
     if (job && !job.committing) {
       if (CampShore.active || Boat.ship.id !== job.ship || VoyageSurvival.epoch !== job.epoch) {
-        this.cancelRepair('修补中断，未消耗修补包。');
+        this.cancelRepair(t('provisions','interrupted'));
       } else if (!Anchorage.point && this.speedMs() > PROVISIONS_REPAIR_MAX_SPEED) {
-        this.cancelRepair('船速超过 1.5 m/s，堵漏修补已中断。');
+        this.cancelRepair(t('provisions','tooFast',{speed:PROVISIONS_REPAIR_MAX_SPEED}));
       } else {
         job.elapsed = Math.min(job.duration, job.elapsed + dt);
         if (job.elapsed >= job.duration) this.finishRepair(job);
@@ -160,7 +161,9 @@ const Provisions = {
     const show = !isVoyagePreview() && Ledger.loaded && underway && Activity.survival === 'aboard' && !CampShore.active;
     const hideKit = !show || !kits, hideMeal = !show || !meals;
     if (this.repairButton.hidden !== hideKit) this.repairButton.hidden = hideKit;
-    setReadout(this.repairLabel, this.repair ? '正在修补…' : '堵漏修补 ×' + kits);
+    const tag = document.documentElement.dataset.gameLanguage === 'zh' ? 'zh-Hans' : 'en';
+    setReadoutAttribute(this.repairLabel,'lang',tag);
+    setReadout(this.repairLabel, this.repair ? t('provisions','patching') : t('provisions','patchReady',{kits}));
     if (this.repairButton.disabled !== !!this.repair) this.repairButton.disabled = !!this.repair;
     if (this.mealButton.hidden !== hideMeal) this.mealButton.hidden = hideMeal;
     setReadout(this.mealLabel, '吃烤鱼 ×' + meals);
@@ -169,7 +172,10 @@ const Provisions = {
     if (this.repair) {
       if (this.repairCancel.disabled !== this.repair.committing) this.repairCancel.disabled = this.repair.committing;
       const left = Math.ceil(this.repair.duration - this.repair.elapsed);
-      setReadout(this.repairText, this.repair.committing ? '正在封堵漏口…' : '正在堵漏 · 还需 ' + left + ' 秒');
+      setReadoutAttribute(this.repairCard,'lang',tag);
+      setReadoutAttribute(this.repairCard,'aria-label',t('provisions','repairPanel'));
+      setReadout(this.repairCancel,t('provisions','stopRepair'));
+      setReadout(this.repairText, this.repair.committing ? t('provisions','committing') : t('provisions','progress',{seconds:left}));
     }
   },
   render(root) {
