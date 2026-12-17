@@ -24,6 +24,8 @@ export default {
   qualityAutomaticValue: '自动',
   reduceInterfaceMotion: '减少界面动效',
   reduceInterfaceMotionNote: '菜单、提示和按钮直接出现；镜头与海面跟随系统的“减少动态效果”',
+  ecoQuality: '节能模式',
+  ecoQualityNote: '画面上限 30 帧',
   assistHeading: '航行辅助',
   assistPreset: '操船辅助',
   assistPresetNote: '只改变谁来调帆、收帆和稳舵，船的性能相同',
