@@ -61,3 +61,89 @@ test('the same lighthouse mark can change language without changing its location
     assert.ok(marks.every(m=>!/\p{Script=Han}/u.test(m.name+m.description)));
   } finally {setLanguage('en');}
 });
+
+test('the pre-game cover uses the saved locale before any game module and keeps a native failure intact',async()=>{
+  const {buildSync}=require('esbuild');
+  const {runInNewContext}=require('node:vm');
+  const script=buildSync({entryPoints:[require.resolve('../src/startup/cover.js')],
+    bundle:true,format:'iife',target:'es2022',write:false}).outputFiles[0].text;
+  const buildNode=(dataset={})=>({
+    dataset, firstChild:{textContent:''}, children:[],setAttribute(){},removeAttribute(){},hasAttribute(){return false;},
+    toggleAttribute(){},replaceChildren(...children){this.children=children;},append(...children){this.children.push(...children);}
+  });
+  for(const [language,opposite,words] of [
+    ['en','zh-CN',['LonelySail','Reload page','Copy diagnostic report','Technical details']],
+    ['zh','en-US',['孤帆','刷新页面','复制诊断报告','技术细节']]
+  ]) {
+    const root=buildNode({boot:'loading'}),title=buildNode({startupText:'brand'}),subtitle=buildNode();
+    const alert=buildNode(),report=[];
+    const document={documentElement:root,querySelectorAll:()=>[title],addEventListener(){},createElement:()=>buildNode(),
+      getElementById:id=>({'err':alert,'departure-subtitle':subtitle})[id]};
+    const native='Apple WebGPU: fixture device negotiation failure';
+    const window={addEventListener(){},removeEventListener(){}};
+    runInNewContext(script,{URLSearchParams,document,window,location:{search:'',origin:'file:',pathname:'/isolated.html'},
+      sessionStorage:{getItem:()=>null},localStorage:{getItem:()=>language},
+      performance:{now:()=>1},screen:{width:800,height:550},devicePixelRatio:1,
+      navigator:{language:opposite,gpu:{requestAdapter:async()=>{throw Error(native);}},clipboard:{writeText:async value=>report.push(JSON.parse(value))}}});
+    const cover=window.LoneSailCover;
+    cover.applyStartupLanguage();
+    assert.equal(root.dataset.gameLanguage,language);
+    assert.equal(title.textContent,words[0]);
+    assert.equal(subtitle.hidden,language==='en');
+    cover.startGraphics(()=>assert.fail('a failed adapter cannot start the game'));
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(root.dataset.boot,'error');
+    const [,details,reload,copy]=alert.children;
+    assert.deepEqual([reload.textContent,copy.textContent,details.children[0].textContent],words.slice(1));
+    assert.match(details.children[1].textContent,/Apple WebGPU: fixture device negotiation failure/);
+    await copy.onclick();
+    assert.equal(report[0].schema,'lonelysail-failure/1');
+    assert.equal(report[0].failStage,'scene');
+    assert.match(report[0].cause,/Apple WebGPU: fixture device negotiation failure/);
+  }
+});
+
+test('the final sea-ready label switches languages without reopening the voyage or changing 100%',()=>{
+  const {buildSync}=require('esbuild');
+  const {runInNewContext}=require('node:vm');
+  const script=buildSync({entryPoints:[require.resolve('../src/startup/cover.js')],
+    bundle:true,format:'iife',target:'es2022',write:false}).outputFiles[0].text;
+  const root={dataset:{boot:'ready'},toggleAttribute(){}},status={dataset:{}},subtitle={},percent={hidden:false};
+  const progress={value:99,max:100,hasAttribute:()=>true};
+  const nodes={'boot-status':status,'boot-progress':progress,'boot-percent':percent,'departure-subtitle':subtitle};
+  const window={addEventListener(){}};
+  const document={documentElement:root,addEventListener(){},getElementById:id=>nodes[id],
+    querySelectorAll:()=>status.dataset.startupText?[status]:[]};
+  runInNewContext(script,{URLSearchParams,window,document,location:{search:''},navigator:{language:'en-US'},
+    sessionStorage:{getItem:()=>null},localStorage:{getItem:()=>null}});
+  const cover=window.LoneSailCover;
+  cover.bootReadyStatus();
+  assert.deepEqual([status.textContent,status.lang,progress.value,progress.max,percent.hidden],['Ready to sail','en',100,100,true]);
+  cover.applyStartupLanguage('zh');
+  assert.deepEqual([status.textContent,status.lang,root.dataset.boot,progress.value],['海面就绪','zh-Hans','ready',100]);
+  cover.applyStartupLanguage('en');
+  assert.equal(status.textContent,'Ready to sail');
+});
+
+test('a saved fallback reason remains evidence, not the active language of the failure notice',async()=>{
+  const {buildSync}=require('esbuild');
+  const {runInNewContext}=require('node:vm');
+  const script=buildSync({entryPoints:[require.resolve('../src/startup/cover.js')],
+    bundle:true,format:'iife',target:'es2022',write:false}).outputFiles[0].text;
+  const native='WebGPU 未能编译启动管线：ocean WGSL device error 734';
+  const element=()=>({children:[],append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;}});
+  const alert=element(),root={dataset:{boot:'loading'},setAttribute(){},removeAttribute(){},hasAttribute(){return false;},toggleAttribute(){}};
+  const window={addEventListener(){},removeEventListener(){}};
+  const document={documentElement:root,addEventListener(){},createElement:element,getElementById:id=>({
+    err:alert,c:{getContext(kind){assert.equal(kind,'webgl2');return null;}}
+  })[id]};
+  runInNewContext(script,{URLSearchParams,document,window,location:{search:''},localStorage:{getItem:()=> 'en'},
+    sessionStorage:{getItem:key=>key==='lone-sail.graphics-api' ? native : null},
+    navigator:{language:'zh-CN',gpu:{requestAdapter:()=>assert.fail('the existing fallback must not reopen WebGPU')}}});
+  window.LoneSailCover.startGraphics(()=>assert.fail('neither graphics API is usable'));
+  await new Promise(resolve=>setImmediate(resolve));
+  const [main,details]=alert.children;
+  assert.match(main,/WebGPU could not start earlier in this tab/);
+  assert.doesNotMatch(main,/\p{Script=Han}/u);
+  assert.equal(details.children[1].textContent,native);
+});

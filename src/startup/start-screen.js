@@ -8,6 +8,7 @@ import { SaveArchive } from '../storage/save-archive.js';
 import { saveMessage } from '../storage/save-messages.js';
 import { underway } from '../voyage/state.js';
 import { departureRecoveryKey } from './cover-state.js';
+import { startupText } from './player-text.js';
 
 function slotURL(slot) {
   const url=new URL(location.href);
@@ -22,14 +23,17 @@ function sailAt(url) {
   if (url===location.href) location.reload();
   else location.assign(url);
 }
-const label=(button,text)=>{button.firstChild.textContent=text+' ';};
+function label(button,key) {
+  button.dataset.startupLabel=key;
+  button.firstChild.textContent=startupText(key)+' ';
+}
 
 async function startNewGame() {
   const damaged=Ledger.damagedAccount;
   if (damaged) {
     const reason=saveMessage(Ledger.incompatibleAccount?'version':'unreadable');
     if (!await confirmAction(reason,saveMessage('restart'),saveMessage('start'))) return;
-  } else if (!await confirmAction('开始新游戏','现在的剧情存档会先备份一份，可在航海手册的“存档”里找回；更早的备份会被它替换。','备份并开始')) return;
+  } else if (!await confirmAction(startupText('newGame'),startupText('backupStory'),startupText('backupStart'))) return;
   const url=slotURL(voyageSlot);
   writeSession(departureRecoveryKey,url);
   if (url!==location.href) history.replaceState(history.state,'',url);
@@ -37,12 +41,12 @@ async function startNewGame() {
     if (damaged) await SaveArchive.restartUnreadable();
     else await SaveArchive.startOver();
   }
-  catch (error) { writeSession(departureRecoveryKey,''); toast('没有开始新游戏 · '+error.message); }
+  catch (error) { writeSession(departureRecoveryKey,''); toast(startupText('newGameFailed',{detail:error.message})); }
 }
 
 async function startHardcore(alive) {
   if (alive) {
-    if (!await confirmAction('重新开始硬核模式','现有的硬核航程会被清空。硬核存档没有备份，无法找回。','清空并开始')) return;
+    if (!await confirmAction(startupText('restartHardcore'),startupText('eraseHardcore'),startupText('eraseStart'))) return;
     markHardcoreDeath();
   }
   sailAt(slotURL('hardcore'));
@@ -59,15 +63,20 @@ export async function openStartScreen() {
   if (voyageSlot!=='story') {
     if (voyageSlot!=='preview') {
       const back=byId('practice-return');
-      back.hidden=false; back.textContent='启动页'; back.href=slotURL('story');
+      back.hidden=false; back.dataset.startupText='backToStart';
+      back.textContent=startupText('backToStart'); back.href=slotURL('story');
     }
     return;
   }
   // An unreadable story save is still a save: never offer to start over it silently.
   const [story,hardcore]=await Promise.all([hasSave('story').catch(()=>true),hasSave('hardcore').catch(()=>false)]);
   // Two saves read as two parallel voyages, so neither button needs a caption to tell them apart.
-  if (!underway) label(byId('launch'),!story ? '开始新游戏' : hardcore ? '继续剧情航程' : '继续游戏');
-  if (hardcore) byId('hardcore-mode').querySelector('small').textContent='清空硬核档，从头再来';
+  if (!underway) label(byId('launch'),!story ? 'newGame' : hardcore ? 'continueStory' : 'continueGame');
+  if (hardcore) {
+    const caption=byId('hardcore-mode').querySelector('small');
+    caption.dataset.startupText='eraseCaption';
+    caption.textContent=startupText('eraseCaption');
+  }
   byId('new-game').hidden=!story;
   byId('continue-hardcore').hidden=!hardcore;
   byId('free-mode').hidden=byId('hardcore-mode').hidden=false;

@@ -3,6 +3,6 @@ export const {
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsLossKey, graphicsRecoveryMode, departureRecoveryKey,
   setReportSource,
   preparedGraphics, retryOnWebGL2,
-  savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
+  savePendingDeparture, consumeRecoveredDeparture, bootReadyStatus, showError, startupError,
   takeEarlyVoyageAudio, isDepartureQueued, requestDeparture, releaseLaunchListener
 } = window.LoneSailCover;
