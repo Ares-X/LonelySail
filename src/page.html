@@ -149,12 +149,12 @@
     <button type="button" id="cabin-log" class="hud-button" aria-haspopup="dialog" lang="en">Notebook</button>
     <button type="button" id="cabin-steady" class="hud-button" aria-pressed="false">稳视角</button>
   </section>
-  <section id="voyage-swim" aria-labelledby="swim-title" hidden>
-    <div><strong id="swim-title">落水 · 游回船边</strong> <time id="swim-seconds">15 秒</time></div>
-    <div id="swim-controls" role="group" aria-label="游泳方向">
-      <button type="button" data-swim="left" aria-label="向左游">←</button><button type="button" data-swim="ahead" aria-label="向前游">↑</button>
-      <button type="button" data-swim="back" aria-label="向后游">↓</button><button type="button" data-swim="right" aria-label="向右游">→</button>
-      <button type="button" id="voyage-climb" aria-keyshortcuts="Space">攀回船</button>
+  <section id="voyage-swim" aria-labelledby="swim-title" lang="en" hidden>
+    <div><strong id="swim-title">Overboard · Swim back to the boat</strong> <time id="swim-seconds">15 sec</time></div>
+    <div id="swim-controls" role="group" aria-label="Swim direction">
+      <button type="button" data-swim="left" aria-label="Swim left">←</button><button type="button" data-swim="ahead" aria-label="Swim forward">↑</button>
+      <button type="button" data-swim="back" aria-label="Swim backward">↓</button><button type="button" data-swim="right" aria-label="Swim right">→</button>
+      <button type="button" id="voyage-climb" aria-keyshortcuts="Space">Climb aboard</button>
     </div>
   </section>
   <section id="instruments" aria-label="航速与海况"><div id="speed-read"><span></span> <small>节</small> <button id="manual-pace" type="button" hidden aria-pressed="false" title="在原速与三倍快航间切换，表上仍显示实际船速">原速 1×</button></div><div id="status"></div><div id="voyage-waterline" hidden></div></section>
