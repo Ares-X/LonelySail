@@ -15,5 +15,6 @@ export default {
   committing: 'Sealing leak…',
   progress: 'Patching leak · {seconds}s left',
   repairPanel: 'Repairs at sea',
-  stopRepair: 'Stop repair'
+  stopRepair: 'Stop repair',
+  purchaseShortfall: '{silver} silver short'
 };

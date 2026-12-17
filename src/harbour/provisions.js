@@ -222,10 +222,12 @@ const Provisions = {
       );
       const fullSlots = slotsUsed >= slotCap;
       const overweight = !Shipyard.canLoad(ship, freightKg + item.kg, state);
-      const disabled = !port || state.coins < item.price || fullSlots || overweight;
+      const shortfall = item.price - state.coins;
+      const disabled = !port || shortfall > 0 || fullSlots || overweight;
       const label = !port ? '靠港购买'
         : fullSlots ? '补给格已满'
         : overweight ? '超出载重'
+        : shortfall > 0 ? t('provisions','purchaseShortfall',{silver:shortfall})
         : '买入 · ' + item.price + ' 银币';
       const btn = el('button', label, 'provisions-buy');
       btn.type = 'button';
