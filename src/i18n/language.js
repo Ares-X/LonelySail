@@ -14,10 +14,12 @@ import enNavigation from './navigation.en.js';
 import zhNavigation from './navigation.zh.js';
 import enFishSales from './fish-sales.en.js';
 import zhFishSales from './fish-sales.zh.js';
+import enWeatherSurvey from './weather-survey.en.js';
+import zhWeatherSurvey from './weather-survey.zh.js';
 
 const messages = {
-  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, navigation:enNavigation, 'fish-sales':enFishSales},
-  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity, camping:zhCamping, journal:zhJournal, navigation:zhNavigation, 'fish-sales':zhFishSales}
+  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, navigation:enNavigation, 'fish-sales':enFishSales, 'weather-survey':enWeatherSurvey},
+  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity, camping:zhCamping, journal:zhJournal, navigation:zhNavigation, 'fish-sales':zhFishSales, 'weather-survey':zhWeatherSurvey}
 };
 const names = {en,zh};
 let locale = 'en';
