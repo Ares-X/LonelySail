@@ -80,6 +80,14 @@ async function land(page,method) {
       assert.ok(s.helm && s.range<20);
       if (!drawn && s.speed>0 && s.depth>.02) {
         assert.match(await page.locator('#fish-rig').textContent(),/船首 \d{3}° · .*\d+\.\d 节 · 帆 \d+%/);
+        // Sample the same wake with slack, then taut line, without disturbing the live cast.
+        const pauses=await page.evaluate(()=>{
+          const f=sailQA.Fishing, {scope}=f.troll;
+          const line={target:f.target,troll:{scope},pauseAge:2};
+          const sample=range=>{ f.trollStep.call(line,1/60,range); return line.pauseAge; };
+          return [sample(scope),sample(scope+.01)];
+        });
+        assert.deepEqual(pauses,[2,0],'米诺恢复游动后，下一次短暂停游不能沿用之前的停顿');
         drawn=true;
       }
     } else if (s.phase==='bite') {
