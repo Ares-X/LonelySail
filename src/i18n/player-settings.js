@@ -106,10 +106,13 @@ export function initializeLanguageSettings() {
       if (attr) node.setAttribute(attr,value);
       else node.textContent=value;
     }
-    for (const [id,word] of [['deck-camera','deckToolsSpyglass'], ['cabin-open','deckToolsRest']]) {
+    for (const [id,word,selector='.tool-label'] of [
+      ['anchor-drop','deckToolsAnchor','span'], ['deck-camera','deckToolsSpyglass'],
+      ['cabin-open','deckToolsRest'], ['trial-start','deckToolsThreeGateTrial']
+    ]) {
       const button=byId(id);
       button.lang=tag;
-      button.querySelector('.tool-label').textContent=t('settings',word);
+      button.querySelector(selector).textContent=t('settings',word);
     }
     byId('trial-scene-station').setAttribute('aria-label',t('settings','trialSceneGroup'));
     applyTrialSceneLinkLanguage(byId('scene-sail'));
