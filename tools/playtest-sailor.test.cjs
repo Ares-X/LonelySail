@@ -63,6 +63,7 @@ test('ordinary free launch and real simulation clock drive minute samples in run
  assert.equal(r.samples[2].heapBytes,12345);
  assert.equal(r.samples[2].eligibleChoices,null);
  assert.equal(r.samples[2].wanted,null);
+ assert(!Object.hasOwn(r,'traderPortWindows'));
  assert.equal(r.terminal.kind,'completed');assert(b.G.closed);
  const boot=new URL(b.calls.find(x=>x[0]==='goto')[1]);
  assert.deepEqual([...boot.searchParams.keys()],['test','voyage','seed']);
@@ -131,7 +132,7 @@ test('an observed port rejection and unknown confirmation are not successful or 
  assert.equal(confirmFreight('deliver',fail,fail).state,'unverified');
 });
 
-function loadTraderFixture({missingResult=false,wrongPilot=false,afterOneMinute=false}={}){
+function loadTraderFixture({missingResult=false,wrongPilot=false,afterOneMinute=false,leaveAfterVerifiedPayment=false}={}){
  const fixture=browserFixture(), originalOpen=fixture.browser.newContext, freeRunDocks=new Set();
  fixture.cargo=null;
  fixture.browser.newContext=async options=>{
@@ -177,10 +178,10 @@ function loadTraderFixture({missingResult=false,wrongPilot=false,afterOneMinute=
       }
       if(f.name==='browserSnapshot'){
        const s=await read(f,arg);
-       const dock=berth();
+       const dock=delivered&&leaveAfterVerifiedPayment ? null : berth();
        if(dock)freeRunDocks.add(dock);
        if(dock==='cape')activePilot=null;
-       return {...s,harbour:dock,place:dock||s.place,
+       return {...s,harbour:dock,place:dock||s.place,paused:false,
         cargo:fixture.cargo,pilot:activePilot,target:activePilot?{id:activePilot,distanceM:Math.max(0,2300-G.s)}:null,
         money:delivered?232:120};
       }
@@ -202,6 +203,13 @@ test('first trader minute drives original freight UI, recording cargo and the ex
  assert.equal(accepted.id,voyageCargo.id);assert.equal(accepted.destination,'cape');
  assert(events.some(e=>e.action==='navigate'&&e.kind==='attempt-succeeded'&&e.id==='cape'&&e.reason==='port-office-actual-pilot'));
  assert(!events.some(e=>e.kind==='delivery-completed'));
+ assert.equal(r.traderPortWindows.length,1);
+ const leg=r.traderPortWindows[0];
+ assert.equal(leg.id,accepted.id);
+ assert.equal(leg.paid,null);
+ assert.equal(leg.firstObservedDestinationEntry,null);
+ assert.equal(leg.firstObservedUnderwayExit.afterSeconds,0);
+ assert(leg.firstObservedUnderwayExit.bySeconds<=6.2);
  assert.deepEqual(b.calls.filter(x=>x[0]==='click').map(x=>x[1]),
   ['#launch','#port-open','#office-tabs [data-office="freight"]','[data-office-key="accept-glass"]','[data-office-key="pilot"]']);
 });
@@ -212,6 +220,7 @@ test('missing browser receipt retains minute evidence but records unknown withou
  const events=r.samples.flatMap(s=>s.events);
  assert(events.some(e=>e.kind==='attempt-unverified'&&e.action==='accept-freight'));
  assert(!events.some(e=>e.kind==='cargo-accepted'||e.kind==='delivery-completed'));
+ assert.deepEqual(r.traderPortWindows,[]);
  assert(!b.calls.some(x=>x[1]==='[data-office-key="pilot"]'));
 });
 test('different active pilot destination cannot masquerade as the freight pilot destination',async()=>{
@@ -229,6 +238,27 @@ test('receiving harbour produces exactly one delivery event with matching cargo 
  assert(r.completed,JSON.stringify(r.terminal));assert.deepEqual([...b.freeRunDocks],['home','cape']);
  const payments=r.samples.flatMap(s=>s.events).filter(e=>e.kind==='delivery-completed');
  assert.equal(payments.length,1);assert.equal(payments[0].id,voyageCargo.id);assert.equal(payments[0].amount,120);
+ assert.equal(r.traderPortWindows.length,1);
+ const leg=r.traderPortWindows[0];
+ assert.equal(leg.id,payments[0].id);
+ assert.deepEqual(leg.paid,{atSeconds:payments[0].atSeconds,amount:120});
+ assert.equal(leg.observedDestinationEntries,1);
+ assert(leg.firstObservedDestinationEntry.bySeconds<=leg.paid.atSeconds);
+ const {analyzeRun}=require('./playtest-sailor-report.cjs');
+ const {traderPortWindows,...oldShape}=r;
+ assert.deepEqual(analyzeRun(r),analyzeRun(oldShape));
+});
+
+test('a later outside observation does not erase the genuine same-berth receipt',async()=>{
+ const b=loadTraderFixture({afterOneMinute:true,leaveAfterVerifiedPayment:true});
+ const r=await playOne(b.browser,'qa.html','trader',1763,{minutes:2,rate:8},b.helpers);
+ assert(r.completed,JSON.stringify(r.terminal));
+ const paid=r.samples.flatMap(s=>s.events).filter(e=>e.kind==='delivery-completed');
+ assert.equal(paid.length,1);
+ assert.equal(r.samples.at(-1).place,'cloud-mirror');
+ assert.equal(r.traderPortWindows.length,1);
+ assert.equal(r.traderPortWindows[0].id,paid[0].id);
+ assert.deepEqual(r.traderPortWindows[0].paid,{atSeconds:paid[0].atSeconds,amount:120});
 });
 
 const proofState=(simSeconds,fish,changes={})=>({simSeconds,fish,place:'cloud-mirror',journal:[],caughtEntries:[],
@@ -679,4 +709,120 @@ test('normal strategy rescues through original controls; later renderer stop pre
  assert(!run.samples.some(m=>m.events.some(e=>e.kind==='reboarded')));
  assert.equal(run.terminal.events.find(e=>e.kind==='reboarded').sailArea,0);
  assert(!run.samples.concat(run.terminal).flatMap(m=>m.events).some(e=>e.kind==='shipwreck'));
+});
+
+function navigationUiFixture() {
+ const {strategy}=require('./playtest-sailor.cjs');
+ const G={mode:'success',chart:false,mark:null,pilot:null,calls:[]};
+ const captain=strategy('fisher',8);
+ const state=(simSeconds,fields={})=>({simSeconds,sailedState:'aboard',underway:true,place:'cape',
+   harbour:'cape',fish:'off',pilot:G.pilot,grounding:false,anchor:false,journal:[],...fields});
+ const record=recorder(state(0));
+ const locator=(selector)=>({
+   first(){return this;},locator,filter(){return this;},
+   count:async()=>G.mode==='bad-row'?0:1,
+   isVisible:async()=>selector==='#chart'?G.chart:selector!=='#port-office',
+   isEnabled:async()=>selector!=='#passage-start'||G.mode!=='no-pilot-button'&&G.mode!=='active-without-button',
+   async click(){
+     G.calls.push(selector);
+     if(selector==='#places button.place'&&G.mode!=='mark-failed')G.mark='home';
+     if(selector==='#places button.place'&&G.mode==='active-without-button')G.pilot='home';
+     if(selector==='#passage-start'&&G.mode!=='start-rejected')G.pilot='home';
+     if(selector==='#chart .panel-close')G.chart=false;
+   },
+   selectOption:async value=>G.calls.push(['pace',value]),
+ });
+ const page={
+   locator,getByText:text=>text,
+   keyboard:{async press(key){
+     G.calls.push(key);
+     if(key==='g'&&G.mode!=='chart-closed')G.chart=true;
+   }},
+   async evaluate(fn,arg){
+     // Call the original collector's closures, not a duplicate route model.
+     const previous=global.sailQA;
+     global.sailQA={
+       Chart:{places:G.mode==='missing'?[]:[{id:'home',name:'起航港',kind:'harbour'}],
+         target:G.mark?{id:G.mark}:null},
+       PassagePilot:{target:G.pilot?{id:G.pilot}:null},
+     };
+     G.calls.push(['read',arg]);
+     try{return fn(arg);}finally{if(previous===undefined)delete global.sailQA;else global.sailQA=previous;}
+   },
+ };
+ return {G,record,step:(at,fields)=>captain.act(page,state(at,fields),record)};
+}
+
+for(const [mode,reason,calls] of [
+ ['chart-closed','chart-not-open',[['read','home'],'g']],
+ ['bad-row','destination-not-selectable',[['read','home'],'g','#chart-coasts','#chart .panel-close']],
+ ['no-pilot-button','pilot-control-unavailable',[['read','home'],'g','#chart-coasts','#places button.place',
+   ['read','home'],['pace','8'],['read','home'],'#chart .panel-close']],
+])test('automated return logs unverified UI: '+mode,async()=>{
+ const {G,record,step}=navigationUiFixture(), at=5.995;
+ G.mode=mode;
+ assert.equal(await step(at),'sailing-manual');
+ assert.deepEqual(G.calls,calls);
+ assert.deepEqual(record.consume(),[{kind:'navigation-ui-unverified',atSeconds:at,targetId:'home',harbour:'cape',reason}]);
+});
+
+test('return UI observation leaves retry timing, attempt identity, and genuine Home pilot confirmation alone',async()=>{
+ const {G,record,step}=navigationUiFixture();
+ G.mode='chart-closed';
+ await step(0);
+ const before=G.calls.slice();
+ G.mode='success';
+ await step(99);
+ assert(!G.calls.slice(before.length).some(call=>call==='g'));
+ await step(100);
+ assert.equal(G.pilot,'home');
+ assert.deepEqual(record.consume(),[
+   {kind:'navigation-ui-unverified',atSeconds:0,targetId:'home',harbour:'cape',reason:'chart-not-open'},
+   {kind:'attempt-succeeded',atSeconds:100,action:'navigate',attemptId:'fisher-1',reason:null,targetId:'home'},
+ ]);
+ assert.equal(await step(200),'sailing');
+ assert.deepEqual(record.consume(),[]);
+});
+
+test('genuine attempted failures and pre-act navigation guards are not relabeled',async()=>{
+ for(const [mode,expected] of [['mark-failed','destination-did-not-mark'],['start-rejected','pilot-unavailable-or-rejected']]){
+   const {G,record,step}=navigationUiFixture();
+   G.mode=mode;
+   await step(0);
+   assert.deepEqual(record.consume(),[
+     {kind:'attempt-failed',atSeconds:0,action:'navigate',attemptId:'fisher-1',reason:expected,targetId:'home'},
+   ]);
+ }
+ const {G,record,step}=navigationUiFixture();
+ await step(0,{grounding:true});
+ await step(1,{anchor:true});
+ await step(2,{pilot:'home'});
+ assert.deepEqual(G.calls,[]);assert.deepEqual(record.consume(),[]);
+ G.mode='missing';
+ await step(3);
+ assert.deepEqual(G.calls,[['read','home']]);
+ assert.deepEqual(record.consume(),[],'absent chart data never entered the UI flow');
+ G.mode='active-without-button';
+ await step(103);
+ assert.equal(G.pilot,'home');
+ assert.deepEqual(record.consume(),[],'actually active is not UI blocked even if button never clicked');
+});
+
+test('unverified starter UI diagnostic is absent from gameplay scoring and printed report',()=>{
+ const {analyzeRound,renderReport}=require('./playtest-sailor-report.cjs');
+ const open={simSeconds:0,place:'cape',target:{id:'home',distanceM:2400},x:10,z:20,sailedM:0,
+   money:71,sailedState:'aboard',anchor:false,grounding:false,journal:[],choices:[]};
+ const model=extra=>{
+   const r=recorder(open);
+   const samples=Array.from({length:5},(_,minute)=>{
+     const s={...open,simSeconds:60*minute};
+     if(minute&&extra)r.add(s,'navigation-ui-unverified',{targetId:'home',harbour:'cape',reason:'pilot-control-unavailable'});
+     return minuteSample(s,'sailing-manual',r,minute,{frameStalled:false});
+   });
+   return {personality:'fisher',seed:317,targetMinutes:4,completed:true,samples,
+     terminal:{kind:'completed',atSeconds:240,events:[],pageErrors:[]}};
+ };
+ const plain=analyzeRound([model(false)],[]), noted=analyzeRound([model(true)],[]);
+ assert.deepEqual(noted,plain);
+ assert.equal(renderReport(noted),renderReport(plain));
 });
