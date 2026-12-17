@@ -1,5 +1,5 @@
 import { hailPacket } from '../voyage/passing-packet.js';
-import { applyFleetCardLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
+import { applyFleetCardLanguage, applyTrialSceneLinkLanguage, automaticQualityReadout } from '../i18n/player-settings.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { harbourAt } from '../harbour/port.js';
 import { Activity } from '../voyage/activity.js';
@@ -266,8 +266,9 @@ const UI = {
     }
     course.append(mythCourses,seaCourses);
     if (voyage) {
-      course.value = voyage.id; depart.target = '_self'; depart.textContent = '切换航线';
+      course.value = voyage.id; depart.target = '_self';
     }
+    applyTrialSceneLinkLanguage(depart);
     const routeLink = () => {
       const url = new URL(location.href);
       url.searchParams.delete('encounter'); url.searchParams.delete('voyage'); url.searchParams.set('scene', course.value);

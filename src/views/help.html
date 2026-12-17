@@ -8,10 +8,10 @@
 </nav>
 <div id="help-body">
   <section class="manual-page" data-manual="trial">
-  <div class="manual-station" role="group" aria-label="场景直达">
-  <div class="manual-course"><label>场景航线 <select id="scene-course"></select></label>
-  <a id="scene-sail" class="hud-button" target="_blank" rel="noopener">从这里启航 ↗</a></div>
-  <p><a id="rain-lighthouse-start" class="hud-button" href="?practice=prologue&amp;scene=rain-lighthouse" target="_blank" rel="noopener">雨中的灯塔 · 序章试航 ↗</a> 使用真实船和海面，独立试航不改变正式航簿。</p>
+  <div id="trial-scene-station" class="manual-station" role="group" aria-label="Scene shortcuts">
+  <div class="manual-course"><label><span id="trial-scene-label" lang="en">Sailing scene</span> <select id="scene-course"></select></label>
+  <a id="scene-sail" class="hud-button" target="_blank" rel="noopener" lang="en">Open scene ↗</a></div>
+  <p><a id="rain-lighthouse-start" class="hud-button" href="?practice=prologue&amp;scene=rain-lighthouse" target="_blank" rel="noopener" lang="en">Lighthouse in the rain · Prologue practice ↗</a> <span id="trial-lighthouse-note" lang="en">Sail this prologue scene without changing your story save.</span></p>
   <label><span id="trial-sailing-view-label" lang="en">Sailing view</span> <select id="sailing-view"><option value="0" id="trial-view-chase" lang="en">Chase view</option><option value="1" id="trial-view-distant" lang="en">Distant view</option><option value="2" id="trial-view-deck" lang="en">Deck view</option></select></label>
   <p><span id="trial-deck-walk-start" lang="en">To move around on deck, choose “Walk the deck” in Deck Tools or press </span><kbd>L</kbd><span id="trial-deck-walk-actions" lang="en">. You can go to the bow, mast, or stern. Drag the view to look around. When you steer, you’ll automatically return to the helm.</span></p>
   <label>天气预览 <select id="weather-mode" title="选择天气并进入独立试航"><option value="-1">自然天气</option></select></label>
