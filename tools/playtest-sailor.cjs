@@ -14,7 +14,7 @@ const ROW_VERSION=1;
 const BUTTON={
   launch:'#launch',chart:'#chart',coasts:'#chart-coasts',waters:'#chart-waters',
   pilot:'#passage-start',pace:'#passage-rate',hand:'#passage-helm',closeChart:'#chart .panel-close',
-  office:'#port-office',freight:'#office-tabs [data-office="freight"]',
+  office:'#port-office',openOffice:'#port-open',freight:'#office-tabs [data-office="freight"]',
   accept:'[data-office-key="accept-glass"]',freightPilot:'[data-office-key="pilot"]',
   deliver:'[data-office-key="deliver"]',closeOffice:'#port-office .panel-close',
   cast:'#fish-action',land:'#fish-land'
@@ -168,6 +168,68 @@ async function sailTo(page,{id,name,kind},rate){
  }
 }
 
+function readFreightDesk(){
+ const q=window.sailQA, panel=document.querySelector('#port-office[open]');
+ if(!panel?.querySelector('[data-office="freight"][aria-pressed="true"]')||!q.Ledger.loaded)return null;
+ const {freight,finance}=q.Ledger.state, {cargo}=freight;
+ const harbour=q.harbourAt()?.id||null;
+ const control=(key)=>panel.querySelector('[data-office-key="'+key+'"]');
+ const deliver=control('deliver'), cargoLine=deliver?.closest('article')?.querySelector('.cargo-copy small');
+ const status=panel.querySelector('#office-status');
+ const name=(id)=>q.Chart.places.find(p=>p.kind==='harbour'&&p.id===id)?.name;
+ const start=name(cargo?.origin), end=name(cargo?.destination);
+ return {
+   harbour,cargo:cargo && {id:cargo.id,kind:cargo.kind,origin:cargo.origin,destination:cargo.destination},
+   completed:freight.completed, revision:q.Ledger.state.revision, turn:finance.turn,
+   currentEntries:finance.entries.filter(x=>x.turn===finance.turn).map(x=>({label:x.label,amount:x.amount})),
+   canAccept:Boolean(control('accept-glass')?.getClientRects().length&&!control('accept-glass').disabled),
+   cargoRoute:Boolean(start&&end&&cargoLine?.getClientRects().length&&cargoLine.textContent.startsWith(start+' → '+end+' · ')),
+   deliverReady:Boolean(deliver?.getClientRects().length&&!deliver.disabled),
+   signal:status?.getClientRects().length?status.textContent.trim():'',
+   error:status?.dataset.error==='true'
+ };
+}
+
+function confirmFreight(action,before,after){
+ const unseen={state:'unverified',reason:'no-matching-port-and-ledger-receipt'};
+ if(!before||!after||!after.signal||after.signal===before.signal)return unseen;
+ if(after.error)return {state:'failed',reason:after.signal};
+ if(!before.harbour||after.harbour!==before.harbour||
+    ![before.revision,after.revision,before.completed,before.turn].every(Number.isSafeInteger)||
+    after.revision<=before.revision)return unseen;
+ const cargo=action==='accept-freight'?after.cargo:before.cargo;
+ if(!cargo||cargo.kind!=='glass'||typeof cargo.id!=='string'||!cargo.id.trim()||
+    typeof cargo.destination!=='string'||!cargo.destination||cargo.origin===cargo.destination)return unseen;
+ if(action==='accept-freight'){
+   if(before.cargo!==null||!before.canAccept||cargo.origin!==before.harbour||!after.cargoRoute||
+      after.deliverReady||after.completed!==before.completed||after.turn!==before.turn)return unseen;
+   return {state:'confirmed',cargo};
+ }
+ if(action!=='deliver'||!before.cargoRoute||!before.deliverReady||cargo.destination!==before.harbour||
+    after.cargo!==null||after.completed!==before.completed+1||after.turn!==before.turn+1)return unseen;
+ // Treasury.settle posts the positive freight credit and optional loan
+ // withholding in the same new turn. A higher wallet alone is not a receipt.
+ const rows=after.currentEntries.filter(x=>['港口运费','引航灯运费与亮灯礼金'].includes(x.label)&&
+   Number.isSafeInteger(x.amount)&&x.amount>0);
+ return rows.length===1?{state:'confirmed',cargo,gross:rows[0].amount}:unseen;
+}
+
+async function readFreightResult(page,signal){
+ let result;
+ try{
+   result=await page.waitForFunction(previous=>{
+     const box=document.querySelector('#port-office[open] #office-status');
+     const line=box?.getClientRects().length?box.textContent.trim():'';
+     return Boolean(line&&line!==previous);
+   },signal,{timeout:5000});
+ }catch(e){
+   if(e.name==='TimeoutError')return null;
+   throw e;
+ }
+ await result.dispose();
+ return page.evaluate(readFreightDesk);
+}
+
 function strategy(personality,rate){
  let nextNavigation=0, nextFish=105, nextOffice=0, nextMove=0, fishStart=0, fishing=false, held=false, attempt=0, net=null;
  const keyId=()=>personality+'-'+ ++attempt;
@@ -198,38 +260,51 @@ function strategy(personality,rate){
  async function trade(page,s,r){
    if(!s.harbour || r.time(s)<nextOffice || s.pilot)return false;
    nextOffice=r.time(s)+45;
-   await page.keyboard.press('k');
-   if(!await visible(page,BUTTON.office))return false;
+   if(!await activate(page,BUTTON.openOffice)||!await visible(page,BUTTON.office))return false;
    try {
      if(!await activate(page,BUTTON.freight))return false;
-     if(s.cargo && s.cargo.destination===s.harbour && await activate(page,BUTTON.deliver)){
-       const id=keyId();
-       const delivered=await page.waitForFunction(expected=>!sailQA.Ledger.state.freight.cargo &&
-          sailQA.Ledger.state.coins>expected,s.money,{timeout:5000}).then(()=>true,e=>{
-            if(e.name==='TimeoutError')return false; throw e;
-          });
-       const observed=await page.evaluate(browserSnapshot);
-       await sayAttempt(r,observed,'deliver',id,delivered,delivered?null:'no-delivery-confirmation');
-       if(delivered)r.add(observed,'delivery-completed',{id:s.cargo.id,reason:'freight-removed-and-balance-increased'});
-       return delivered;
+     const before=await page.evaluate(readFreightDesk);
+     if(!before)return false;
+     let cargo=before.cargo, action=null;
+     if(cargo?.kind==='glass'&&cargo.destination===before.harbour&&before.deliverReady&&await activate(page,BUTTON.deliver)){
+       action='deliver';
+     }else if(cargo===null&&before.canAccept&&await activate(page,BUTTON.accept)){
+       action='accept-freight';
      }
-     if(!s.cargo && await activate(page,BUTTON.accept)){
-       await page.waitForFunction(()=>!!sailQA.Ledger.state.freight.cargo,null,{timeout:5000});
-       const observed=await page.evaluate(browserSnapshot);
-       r.add(observed,'cargo-accepted',{id:observed.cargo?.id});
-     }
-     if(await visible(page,BUTTON.freightPilot) && await page.locator(BUTTON.freightPilot).first().isEnabled()){
-       // This is the same onboard freight button as the player's marked passage.
-       if(await activate(page,BUTTON.freightPilot)){
-         const confirmed=Boolean(await page.evaluate(()=>sailQA.PassagePilot.target));
-         await sayAttempt(r,s,'navigate',keyId(),confirmed,confirmed?null:'freight-pilot-not-started');
-         return confirmed;
+     if(action){
+       const attemptId=keyId(), confirmation=confirmFreight(action,before,await readFreightResult(page,before.signal));
+       const now=await page.evaluate(browserSnapshot);
+       if(confirmation.state==='unverified'){
+         r.add(now,'attempt-unverified',{action,attemptId,reason:confirmation.reason});
+         return false;
        }
+       if(confirmation.state==='failed'){
+         await sayAttempt(r,now,action,attemptId,false,confirmation.reason);
+         return false;
+       }
+       await sayAttempt(r,now,action,attemptId,true,null);
+       cargo=confirmation.cargo;
+       r.add(now,action==='deliver'?'delivery-completed':'cargo-accepted',{
+         id:cargo.id,origin:cargo.origin,destination:cargo.destination,
+         ...(action==='deliver'?{amount:confirmation.gross,reason:'new-freight-counter-and-ledger-receipt'}:{})
+       });
+       if(action==='deliver')return true;
      }
+     // Ground truth is the pilot's actual target after the existing port UI,
+     // not the chart mark, a different pilot target or a button click.
+     if(cargo?.kind==='glass'&&cargo.origin===before.harbour&&await activate(page,BUTTON.freightPilot)){
+       const now=await page.evaluate(browserSnapshot);
+       const confirmed=now.pilot===cargo.destination;
+       r.add(now,confirmed?'attempt-succeeded':'attempt-failed',{
+         action:'navigate',attemptId:keyId(),id:cargo.destination,
+         reason:confirmed?'port-office-actual-pilot':'freight-pilot-destination-not-active'
+       });
+       return confirmed;
+     }
+     return false;
    } finally {
       if(await visible(page,BUTTON.office))await activate(page,BUTTON.closeOffice);
    }
-   return false;
  }
  async function fish(page,s,r){
    const now=r.time(s);
@@ -468,6 +543,6 @@ async function main(argv){
  if(runs.some(r=>!r.completed))process.exitCode=EXIT.operation;
 }
 
-module.exports={options,gameURL,recorder,minuteSample,stepBudget,reachedHorizon,simulateWindow,playOne,selfCheck};
+module.exports={options,gameURL,recorder,minuteSample,stepBudget,reachedHorizon,simulateWindow,readFreightDesk,confirmFreight,playOne,selfCheck};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
 
