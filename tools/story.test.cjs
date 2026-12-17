@@ -1,10 +1,16 @@
 'use strict';
 // Story facts in the account, and the arrivals and harbour calls the boat reports, without a page.
 const assert = require('node:assert/strict');
-const {test} = require('node:test');
+const {beforeEach,test} = require('node:test');
 const storyContent = require('./story-content.cjs');
 
 globalThis.STORY_CONTENT = storyContent({test: true});
+
+// These existing assertions compare Chinese messages produced by storage, not by Ink.
+beforeEach(async()=>{
+  const {setLanguage}=await import('../src/i18n/language.js');
+  setLanguage('zh');
+});
 
 test('facts keep their first time and every source; claims stay apart from facts', async () => {
   const {storyRecord} = await import('../src/story/facts.js');
