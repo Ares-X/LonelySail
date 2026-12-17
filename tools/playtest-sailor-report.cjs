@@ -32,7 +32,7 @@ function analyzeRun(run) {
   const dense = samples.length === targetMinutes + 1;
   const full = dense && completed === true && samples.at(-1)?.minute === targetMinutes;
   const hours = Array.from({length:Math.ceil(targetMinutes / 60)}, (_,i)=>({
-    hour:i+1, endMinute:Math.min((i+1)*60,targetMinutes), money:null, wanted:null, bought:[], novelKinds:[], newChoices:[], fish:0, deliveries:0
+    hour:i+1, endMinute:Math.min((i+1)*60,targetMinutes), money:null, wanted:null, bought:[], novelKinds:[], observedEventMinutes:0, newChoices:[], fish:0, deliveries:0
   }));
   const flags = [], incidents = [], faults = [], seenEvents = new Set(), seenNovelty = new Set(), seenChoices = new Set();
   const attempted = new Map(), warnings = new Map();
@@ -141,7 +141,11 @@ function analyzeRun(run) {
       }
     }
     const known = Array.isArray(m.events);
-    if (known) eventsObserved++;
+    if (known) {
+      eventsObserved++;
+      // A setup point or the first point after a gap is not a measured full minute.
+      if (n > 0 && at.has(n-1)) hour.observedEventMinutes++;
+    }
     if (consumeEvents(m.events,n,m.place ?? null,hour)) newActivity = true;
     if (!known || !Array.isArray(m.eligibleChoices)) {
       terminateDull(n-1,false); noNoveltySince = undefined;
@@ -246,6 +250,12 @@ function analyzeRound(logs, reviews = []) {
 
 function renderReport(round) {
   const fixed = x=>x===null?'未测':x.toFixed(2);
+  const observedNovelty = h=>{
+    const plannedMinutes = h.endMinute - (h.hour-1)*60;
+    const count = h.novelKinds.length;
+    return h.observedEventMinutes===plannedMinutes ? count :
+      '未完整（'+h.observedEventMinutes+'/'+plannedMinutes+' 分钟，已记 '+count+'）';
+  };
   const observedWhen = e=>'第 '+e.minute+' 分钟'+(e.partial?'未满':'');
   const cell = x=>String(x ?? '未测').replaceAll('|','\\|').replaceAll(/[\r\n]/g,' ');
   const lines=['# 自动水手报告','#1065 · 分析真实采样日志，不替代视频复核。',
@@ -254,11 +264,13 @@ function renderReport(round) {
     '发闷 '+fixed(round.metrics.boredPerHour)+' 次/小时，最长 '+round.metrics.worstBoredMinutes+' 分钟；沉船 '+fixed(round.metrics.shipwrecksPerThreeHours)+' 次/三小时。',
     '视频复核 '+round.metrics.reviewedCount+'/5，已知误报 '+round.metrics.falseReports+'。',
     '## 先修这些',...round.top.map(x=>'- '+cell(x.kind)+(x.action?'/'+cell(x.action):'')+'：'+x.affected+' 局 / '+x.occurrences+' 次，示例 '+cell(x.example)),
-    '## 每小时', '| 性格/种子 | 小时 | 钱 | 买了 | 想买 | 新见种类 | 上鱼 | 交货 |',
+    '## 每小时',
+    '船匠报价取自策略最近一次为这艘船在改装界面选中的项目，不代表玩家想买、现在买得起或已经成交。',
+    '| 性格/种子 | 小时 | 时末余额 | 购买记录 | 船匠报价 | 记录的新见种类 | 上鱼 | 交货 |',
     '| --- | --- | --- | --- | --- | --- | --- | --- |'];
   for (const r of round.runs) {
     for (const h of r.hours) lines.push('| '+[r.personality+'/'+r.seed,h.hour,h.money,h.bought.map(b=>b.item ?? '未知物品').join('、')||'无',
-      h.wanted===null?null:h.wanted.join('、')||'无',h.novelKinds.length,h.fish,h.deliveries].map(cell).join(' | ')+' |');
+      h.wanted===null?null:h.wanted.join('、')||'无',observedNovelty(h),h.fish,h.deliveries].map(cell).join(' | ')+' |');
   }
   lines.push('## 待看录像', ...round.reviewCandidates.map(x=>'- '+cell(x.key)+'：第 '+x.startMinute+'–'+x.endMinute+' 分钟'));
   lines.push('## 风险时刻及原因', ...round.runs.flatMap(r=>r.incidents.map(e=>'- '+cell(r.personality+'/'+r.seed)+' '+observedWhen(e)+' '+cell(e.kind)+'（'+cell(e.place)+'）：'+cell(e.reason)+'；预警：'+cell(e.warning?.text))));
