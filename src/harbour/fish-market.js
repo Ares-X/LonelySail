@@ -430,8 +430,14 @@ const FishMarket = {
       select.onchange=()=>{this[key]=select.value; PortOffice.refresh();};
       const owned=item.price && market.rods.includes(item.id);
       const price=item.price ?? item.packPrice;
-      button(line,owned?'已入钓具箱':'买入 · '+price+' 银币',()=>this.buy(item.id,portId),
+      const purchase=button(line,owned?'已入钓具箱':'买入 · '+price+' 银币',()=>this.buy(item.id,portId),
         !port || coins<price || !!owned,'market-buy-'+key,item.name+(item.price?'已收入钓具箱。':'已补充。'));
+      if (port && item.packPrice!==undefined && coins<price) {
+        const shortfall=el('span',t('provisions','purchaseShortfall',{silver:price-coins}));
+        shortfall.id='market-bait-purchase-shortfall';
+        line.querySelector('.port-copy small').append(' · ',shortfall);
+        purchase.setAttribute('aria-describedby',shortfall.id);
+      }
     };
     shelf(Fishing.baits.filter(b=>b.method==='float'),this.selectedBait,'selectedBait','购买饵料',
       b=>'每包 '+this.packSize+' 份 · 随船 '+market.bait[b.id]+' 份');
