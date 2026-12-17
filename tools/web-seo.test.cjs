@@ -5,6 +5,7 @@ const test = require('node:test');
 const {renderBuild} = require('./build-game.cjs');
 
 const homepage = 'https://lonelysail.app/';
+const {bundleObserver} = require('./game-runtime.cjs');
 const {websiteFiles, ostCovers, ostAudio} = require('./build-website.cjs');
 const {locales} = require('./website-locales.cjs');
 const wiki = 'https://wiki.lonelysail.app/';
@@ -44,8 +45,9 @@ test('game advertises its canonical share image and host-specific sitemap', () =
 });
 
 test('all public and preview language pages share canonical localized cards and structured data', () => {
+  const observer = bundleObserver();
   for (const preview of [false,true]) {
-    const files = websiteFiles(preview);
+    const files = websiteFiles(preview, observer);
     const urls = [];
     for (const [prefix,lang] of [['','zh-CN'],['en/','en'],['ja/','ja']]) {
       for (const slug of Object.keys(locales[0].pages).map(page => page && page + '/')) {
