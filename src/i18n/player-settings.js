@@ -28,6 +28,13 @@ export function initializeLanguageSettings() {
       if (attr) node.setAttribute(attr,value);
       else node.textContent=value;
     }
+    byId('voyage-swim').lang=tag;
+    byId('swim-title').textContent=t('swim-rescue','title');
+    byId('voyage-climb').textContent=t('swim-rescue','climb');
+    const directions=byId('swim-controls');
+    directions.setAttribute('aria-label',t('swim-rescue','directions'));
+    for (const button of directions.querySelectorAll('[data-swim]'))
+      button.setAttribute('aria-label',t('swim-rescue',button.dataset.swim));
     for (const option of byId('assist-preset').options) {
       option.lang=tag;
       option.textContent=t('settings','assistPreset-'+option.value);
