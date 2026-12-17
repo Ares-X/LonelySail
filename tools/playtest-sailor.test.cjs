@@ -529,3 +529,154 @@ test('no normal owned bait or invalid stock selection stops phantom fishing with
    assert.notEqual(r.samples.at(-1).activity,'fishing');
  }
 });
+
+const {readSwimHud,readReboard,swimTowardHull,createRescueInput,simulateWindow,stepBudget}=require('./playtest-sailor.cjs');
+test('real swimmer HUD and matching current rescue ID gate native climb visibility; stale phases cannot be observed',()=>{
+ const oldWindow=global.window,oldDoc=global.document;
+ const hull={x:11,z:14,area:0}, swimmer={x:12,z:10,id:'one',seconds:12,heading:0};
+ const survival={phase:'overboard',rescueId:'one',swimmer};
+ const hud={hidden:false,getClientRects:()=>[{}]},control={disabled:true,getClientRects:()=>[{}]};
+ try{
+  global.window={sailQA:{VoyageSurvival:survival,Boat:hull}};
+  global.document={querySelector:id=>id==='#voyage-swim'?hud:control};
+  assert.deepEqual(readSwimHud(),{id:'one',visible:true,climbEnabled:false,dx:-1,dz:4,heading:0,airSeconds:12});
+  control.disabled=false;assert.equal(readSwimHud().climbEnabled,true);
+  hud.hidden=true;assert.equal(readSwimHud(),null);hud.hidden=false;
+  survival.rescueId='stale';assert.equal(readSwimHud(),null);
+  survival.rescueId='one';survival.swimmer=null;survival.phase='aboard';hud.hidden=true;
+  assert.deepEqual(readReboard(),{id:'one',phase:'aboard',swimmerId:null,swimHudVisible:false,sailArea:0});
+ }finally{
+  if(oldWindow===undefined)delete global.window;else global.window=oldWindow;
+  if(oldDoc===undefined)delete global.document;else global.document=oldDoc;
+ }
+});
+test('swimming vectors pick the normal WASD input in swimmer-relative coordinates, not boat heading or a wrong sign',()=>{
+ const next=(dx,dz,heading=0,airSeconds=5)=>swimTowardHull({dx,dz,heading,airSeconds});
+ assert.equal(next(0,4),'w');assert.equal(next(0,-4),'s');
+ assert.equal(next(-4,0),'d');assert.equal(next(4,0),'a');
+ assert.equal(next(4,0,Math.PI/2),'w');assert.equal(next(-4,0,Math.PI/2),'s');
+ assert.equal(next(0,4,Math.PI/2),'d');assert.equal(next(0,-4,Math.PI/2),'a');
+ assert.equal(next(0,.09),null);assert.equal(next(0,4,0,0),null);assert.equal(next(NaN,4),null);
+});
+function swimmerFixture({visible=true,enabled=false,outcome=null,activeId='same'}={}){
+ const buttons=[],held=new Set(), tags=[], sim={simSeconds:182,sailedState:'overboard',place:'open-sea'};
+ let next=0, attempts=0;
+ const state={id:activeId,climbEnabled:enabled,dx:0,dz:2,heading:0,visible:true,airSeconds:14};
+ const page={
+  evaluate:async fn=>fn.name==='readSwimHud'?(visible?{...state}:null):outcome,
+  keyboard:{down:async key=>{held.add(key);buttons.push(['down',key]);},up:async key=>{held.delete(key);buttons.push(['up',key]);}},
+  locator:selector=>{
+    assert.equal(selector,'#voyage-climb');
+    return {first(){return this;},isVisible:async()=>visible,isEnabled:async()=>state.climbEnabled,click:async()=>{
+     assert(state.climbEnabled);attempts++;buttons.push(['click','#voyage-climb']);
+    }};
+  }
+ };
+ const r={time:s=>s.simSeconds,add:(s,kind,fields)=>tags.push({atSeconds:s.simSeconds,kind,...fields})};
+ const driver=createRescueInput();
+ return {state,get attempts(){return attempts;},buttons,held,sim,tags,driver,
+   act:()=>driver.act(page,sim,r,()=>String(++next)),release:()=>driver.release(page)};
+}
+test('cannot climb while disabled: use only correct existing swim keys and release if HUD disappears',async()=>{
+ const b=swimmerFixture();
+ await b.act();assert.deepEqual([...b.held],['w']);assert.equal(b.attempts,0);
+ b.state.dx=4;b.state.dz=0;await b.act();
+ assert.deepEqual(b.buttons,[['down','w'],['up','w'],['down','a']]);
+ assert.equal(b.attempts,0);assert(!b.tags.some(e=>e.kind==='reboarded'));
+ await b.release();assert.deepEqual([...b.held],[]);
+ const hidden=swimmerFixture({visible:false,enabled:true});
+ await hidden.act();assert.equal(hidden.attempts,0);assert.deepEqual(hidden.buttons,[]);
+});
+test('one same-ID native click only scores real aboard with the swim HUD gone; release keys and hold established sail state',async()=>{
+ const b=swimmerFixture({outcome:{id:'same',phase:'aboard',swimmerId:null,swimHudVisible:false,sailArea:0}});
+ assert.equal(await b.act(),'overboard');assert(b.held.has('w'));
+ b.state.climbEnabled=true;
+ assert.equal(await b.act(),'recovering-from-overboard');assert.deepEqual([...b.held],[]);
+ assert.equal(b.attempts,1);
+ const score=b.tags.find(x=>x.kind==='reboarded');
+ assert.equal(score.id,'same');assert.equal(score.sailArea,0);
+ assert.deepEqual(b.buttons,[['down','w'],['up','w'],['click','#voyage-climb']]);
+ assert.equal(b.driver.settling(184.99),true);assert.equal(b.driver.settling(185),false);
+ // A repeated speculative UI snapshot of this receipt cannot score again,
+ // whether it is carried in the last complete minute or in the tail.
+ b.sim.simSeconds=186;await b.act();
+ assert.equal(b.attempts,1);assert.equal(b.tags.filter(x=>x.kind==='reboarded').length,1);
+ assert.equal(b.tags.filter(x=>x.kind==='attempt-succeeded').length,1);
+});
+test('native but failed, wrong-ID or still-visible climb is never awarded as a rescue or repeatedly re-clicked',async()=>{
+ const cases=[
+  [{id:'same',phase:'overboard',swimmerId:'same',swimHudVisible:true},'attempt-failed'],
+  [{id:'foreign',phase:'aboard',swimmerId:null,swimHudVisible:false},'attempt-unverified'],
+  [{id:'same',phase:'aboard',swimmerId:null,swimHudVisible:true},'attempt-unverified']
+ ];
+ for(const [outcome,expected] of cases){
+   const b=swimmerFixture({enabled:true,outcome});
+   await b.act();await b.act();
+   assert.equal(b.attempts,1);assert.deepEqual(b.tags.map(e=>e.kind),[expected]);
+   assert(!b.driver.settling(182));assert.deepEqual([...b.held],[]);
+ }
+});
+test('ordinary game stepping yields immediately on entering water and preserves the clock contract',async()=>{
+ const prior=global.sailQA;
+ let frames=0;
+ const v={phase:'aboard'};
+ global.sailQA={S:{simT:20},VoyageSurvival:v,runtimeHalted:false,advanceFrame(n){
+   frames++;this.S.simT+=n;
+   if(frames===2)v.phase='overboard';
+ },render:()=>true};
+ try{
+   const page={evaluate:async(f,arg)=>f(arg)};
+   const result=await simulateWindow(page,5);
+   assert.equal(frames,2);assert.equal(result.simulated,.5);assert.equal(result.rendered,true);
+   assert.equal(stepBudget('overboard',{fish:'off',sailedState:'overboard'},5),.22);
+   assert.equal(stepBudget('sailing',{fish:'off',sailedState:'aboard'},5),5);
+ }finally{if(prior===undefined)delete global.sailQA;else global.sailQA=prior;}
+});
+
+test('normal strategy rescues through original controls; later renderer stop preserves one rescue in the partial tail',async()=>{
+ const fixture=browserFixture(),context=fixture.browser.newContext,G=fixture.G,held=new Set();
+ let phase='aboard',fell=false,reboardedAt=null,eligible=false,halted=false,climbs=0;
+ const presses=[],id='voyage-local-one';
+ fixture.browser.newContext=async opts=>{
+   const original=await context(opts),make=original.newPage;
+   original.newPage=async()=>{
+     const page=await make(),read=page.evaluate.bind(page),locate=page.locator.bind(page);
+     page.keyboard.down=async k=>{held.add(k);presses.push(k);};
+     page.keyboard.up=async k=>{held.delete(k);};
+     page.locator=css=>{
+       if(css!=='#voyage-climb')return locate(css);
+       return {first(){return this;},isVisible:async()=>phase==='overboard',isEnabled:async()=>eligible,click:async()=>{
+         assert(eligible&&phase==='overboard');climbs++;phase='aboard';reboardedAt=G.s;
+       }};
+     };
+     page.evaluate=async(fn,arg)=>{
+       if(fn.name==='readSwimHud'){assert.equal(phase,'overboard');return {id,climbEnabled:eligible,dx:0,dz:2,heading:0,airSeconds:10};}
+       if(fn.name==='readReboard')return {id,phase,swimmerId:phase==='overboard'?id:null,swimHudVisible:phase==='overboard',sailArea:0};
+       if(fn.name==='browserSnapshot')return {...await read(fn,arg),sailedState:phase,halted};
+       if(fn.toString().includes('q.advanceFrame')){
+         const prior=global.sailQA;
+         global.sailQA={VoyageSurvival:{get phase(){return phase;}},S:{simT:G.base+G.s},
+           get runtimeHalted(){return halted;},render:()=>true,advanceFrame(amount){
+             G.s+=amount;this.S.simT=G.base+G.s;
+             if(!fell&&G.s>=60.55){phase='overboard';fell=true;}
+             if(phase==='overboard'&&held.has('w')&&G.s>=61.15)eligible=true;
+             if(reboardedAt!==null&&G.s>=reboardedAt+1)halted=true;
+           }};
+         try{return fn(arg);}finally{if(prior===undefined)delete global.sailQA;else global.sailQA=prior;}
+       }
+       return read(fn,arg);
+     };
+     return page;
+   };
+   return original;
+ };
+ const run=await playOne(fixture.browser,'qa.html','wanderer',1763,{minutes:3,rate:8},fixture.helpers);
+ assert.equal(run.terminal.kind,'runtime-halted');
+ assert.equal(run.completed,false);assert.deepEqual(run.samples.map(m=>m.minute),[0,1]);
+ assert.equal(climbs,1);assert.deepEqual(presses,['w']);assert.equal(held.size,0);
+ const kinds=run.terminal.events.map(e=>e.kind);
+ assert.equal(kinds.filter(x=>x==='reboarded').length,1);
+ assert(!run.samples.some(m=>m.events.some(e=>e.kind==='reboarded')));
+ assert.equal(run.terminal.events.find(e=>e.kind==='reboarded').sailArea,0);
+ assert(!run.samples.concat(run.terminal).flatMap(m=>m.events).some(e=>e.kind==='shipwreck'));
+});

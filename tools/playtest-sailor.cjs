@@ -27,7 +27,7 @@ const BUTTON={
   fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land',
   fishKit:'#fish-kit',fishBook:'#fish-book[open]',fishBait:'#fish-book[open] #fish-bait',closeFishKit:'#fish-kit-done',
   yard:'#office-tabs [data-office="shipyard"]',
-  camera:'#nature-camera',shutter:'#nature-shutter',stow:'#nature-stow'
+  camera:'#nature-camera',shutter:'#nature-shutter',stow:'#nature-stow',climb:'#voyage-climb'
 };
 const EXIT={complete:0,operation:1,configuration:2};
 const LINE_IN_USE=new Set(['cast','wait','retrieve','bite','fight']);
@@ -389,7 +389,73 @@ async function observePhoto(page,r){
  }finally{await activate(page,BUTTON.stow);}
 }
 
+function readSwimHud(){
+ const q=window.sailQA, v=q.VoyageSurvival;
+ const hud=document.querySelector('#voyage-swim'),climb=document.querySelector('#voyage-climb');
+ if(v.phase!=='overboard'||!v.swimmer?.id||v.rescueId!==v.swimmer.id||hud?.hidden||!hud?.getClientRects().length)
+   return null;
+ const crew=v.swimmer, b=q.Boat;
+ return {id:crew.id,visible:true,climbEnabled:Boolean(climb?.getClientRects().length&&!climb.disabled),
+   dx:b.x-crew.x,dz:b.z-crew.z,heading:crew.heading,airSeconds:crew.seconds};
+}
+
+function readReboard(){
+ const q=window.sailQA, v=q.VoyageSurvival, hud=document.querySelector('#voyage-swim');
+ return {id:v.rescueId,phase:v.phase,swimmerId:v.swimmer?.id??null,
+   swimHudVisible:Boolean(hud&&!hud.hidden&&hud.getClientRects().length),sailArea:q.Boat.area};
+}
+
+function swimTowardHull({dx,dz,heading,airSeconds}){
+ if(![dx,dz,heading,airSeconds].every(Number.isFinite)||airSeconds<=0||Math.hypot(dx,dz)<.20)return null;
+ // The player-facing W maps to swimmer heading and D to its right in
+ // VoyageSurvival.swim, even when the boat's own heading has already changed.
+ const sin=Math.sin(heading),cos=Math.cos(heading);
+ const forward=dx*sin+dz*cos, right=-dx*cos+dz*sin;
+ return Math.abs(forward)>=Math.abs(right)?(forward>=0?'w':'s'):(right>=0?'d':'a');
+}
+
+function createRescueInput(){
+ let held=null, settledUntil=0;
+ const climbed=new Set();
+ async function release(page){
+   if(held){await page.keyboard.up(held);held=null;}
+ }
+ async function act(page,s,r,keyId){
+   const view=await page.evaluate(readSwimHud);
+   if(!view){await release(page);return 'overboard';}
+   const {id}=view;
+   if(view.climbEnabled&&!climbed.has(id)){
+     await release(page);
+     if(await activate(page,BUTTON.climb)){
+       climbed.add(id);
+       const attemptId=keyId(),after=await page.evaluate(readReboard);
+       if(after.id===id&&after.phase==='aboard'&&after.swimmerId===null&&!after.swimHudVisible){
+         // Don't auto-raise canvas or start a route on the same return frame.
+         settledUntil=r.time(s)+3;
+         r.add(s,'attempt-succeeded',{action:'reboard',attemptId,reason:'same-rescue-id-back-aboard'});
+         r.add(s,'reboarded',{id,attemptId,sailArea:after.sailArea,source:'visible-enabled-climb-button'});
+         return 'recovering-from-overboard';
+       }
+       const failed=after.id===id&&after.phase==='overboard'&&after.swimmerId===id&&after.swimHudVisible;
+       r.add(s,failed?'attempt-failed':'attempt-unverified',{action:'reboard',attemptId,
+         reason:failed?'still-in-water-after-climb':'same-rescue-not-confirmed'});
+     }
+     return 'overboard';
+   }
+   const key=view.climbEnabled?null:swimTowardHull(view);
+   if(key!==held){
+     await release(page);
+     if(key){await page.keyboard.down(key);held=key;
+       r.add(s,'swim-input',{attemptId:keyId(),item:key,source:'visible-original-swim-hud'});
+     }
+   }
+   return 'overboard';
+ }
+ return {act,release,settling:(seconds)=>seconds<settledUntil};
+}
+
 function strategy(personality,rate){
+ const rescue=createRescueInput();
  // Let the first leg leave the harbour before looking for a normal cast.
  let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, baitBlocked=false, held=false, attempt=0, net=null;
  const keyId=()=>personality+'-'+ ++attempt;
@@ -412,7 +478,7 @@ function strategy(personality,rate){
      }
    }finally {await activate(page,BUTTON.closeOffice);}
  }
- async function release(page){
+ async function releaseFishing(page){
    if(held){await page.keyboard.up('Space');held=false;}
  }
  async function sayAttempt(r,s,action,id,success,reason){
@@ -503,14 +569,14 @@ function strategy(personality,rate){
      else if(f.fish==='lost'||f.fish==='fight')await sayAttempt(r,f,'net',id,false,f.lastFishReason||'net-window-ended-without-landing');
    }
    if(!f.underway||f.sailedState!=='aboard'||now-fishStart>=160){
-     await release(page);
+     await releaseFishing(page);
      if(f.fish!=='off')await page.keyboard.press('f');
      fishing=false;nextFish=now+120;
      return false;
    }
    let castConfirmed=false;
    if(f.fish==='ready'||f.fish==='lost'||f.fish==='landed'){
-     await release(page);
+     await releaseFishing(page);
      if(now>=nextMove){
        nextMove=now+3;
        if(f.fish!=='ready')await activate(page,BUTTON.cast); // Return/reset is not a new throw.
@@ -547,26 +613,33 @@ function strategy(personality,rate){
        }
      }
    }else if(f.fish==='bite'&&f.strikeable){
-     await release(page);await page.keyboard.press('Space');
+     await releaseFishing(page);await page.keyboard.press('Space');
      r.observe(await page.evaluate(browserSnapshot));
    }else if(f.fish==='fight'){
      if(f.canLand&&!f.railNet&&!net){
-       await release(page);
+       await releaseFishing(page);
        if(await activate(page,BUTTON.land))net={id:keyId(),at:now};
      }else {
        const reel=held?f.tension<.72:f.tension<.46;
        if(reel&&!held){await page.keyboard.down('Space');held=true;}
-       if(!reel)await release(page);
+       if(!reel)await releaseFishing(page);
      }
    }
    return castConfirmed||LINE_IN_USE.has(f.fish)?'fishing':'preparing-fishing';
  }
  return {
    async act(page,s,r){
+     if(s.sailedState==='overboard'&&!s.halted&&s.underway){
+       await releaseFishing(page);
+       fishing=false;net=null;
+       return rescue.act(page,s,r,keyId);
+     }
+     await rescue.release(page);
      if(s.sailedState!=='aboard'||s.halted||!s.underway){
-       await release(page);
+       await releaseFishing(page);
        return s.sailedState;
      }
+     if(rescue.settling(r.time(s)))return 'recovering-from-overboard';
      if(personality==='fisher'){
        const activity=await fish(page,s,r);
        if(activity)return activity;
@@ -582,7 +655,7 @@ function strategy(personality,rate){
      if(s.anchor)return 'anchored';
      return 'sailing-manual';
    },
-   release,
+   async release(page){await releaseFishing(page);await rescue.release(page);},
    wishes(s){
      if(!quote||quote.ship!==s.ship)return null;
      return quote.offers.slice(0,1);
@@ -594,10 +667,10 @@ async function simulateWindow(page,limit){
  // Run the repository's ordinary frame budget. Small bursts give IndexedDB
  // transactions, input and rendering normal event-loop opportunities.
  return page.evaluate(limit=>{
-   const q=sailQA, from=q.S.simT;
+   const q=sailQA, from=q.S.simT, phase=q.VoyageSurvival.phase;
    for(let count=0;count<120&&q.S.simT-from<limit&&!q.runtimeHalted;count++){
      q.advanceFrame(Math.min(.25,limit),20);
-     if(q.VoyageSurvival.phase==='wrecked')break;
+     if(q.VoyageSurvival.phase==='wrecked'||phase==='aboard'&&q.VoyageSurvival.phase==='overboard')break;
    }
    const rendered=q.render();
    return {simulated:q.S.simT-from,rendered:typeof rendered==='boolean'?rendered:null};
@@ -712,7 +785,7 @@ async function playOne(browser,file,personality,seed,settings,helpers){
 
 function stepBudget(activity,state,remaining){
  // Strikes can expire in well under a normal 5-second navigation batch.
- return Math.min(activity==='fishing'||state.fish!=='off'?.22:5,Math.max(.04,remaining));
+ return Math.min(activity==='fishing'||state.fish!=='off'||state.sailedState==='overboard'?.22:5,Math.max(.04,remaining));
 }
 
 function reachedHorizon(result){
@@ -789,5 +862,5 @@ async function main(argv){
  if(runs.some(r=>!r.completed))process.exitCode=EXIT.operation;
 }
 
-module.exports={options,gameURL,recorder,minuteSample,stepBudget,reachedHorizon,simulateWindow,readEmptyFishingRig,chooseVisibleBait,swapStockFishingBait,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
+module.exports={options,gameURL,recorder,minuteSample,stepBudget,reachedHorizon,simulateWindow,readSwimHud,readReboard,swimTowardHull,createRescueInput,readEmptyFishingRig,chooseVisibleBait,swapStockFishingBait,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
