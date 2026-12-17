@@ -13,7 +13,7 @@ const standins={
  'src/render/targets.js':"export const RT={},renderProfiles={};",
  'src/vessels/rig-strain.js':"export const RigStrain={};",
  'src/vessels/tiller-sleeve.js':nothing+"export {noop as poseSeatedCrew,noop as uploadTillerSleeve};",
- 'src/ui/dom.js':nothing+"export const byId=()=>({});export {noop as officeIcon,noop as setReadout,noop as toast,noop as closeDeckTools,noop as confirmAction};",
+ 'src/ui/dom.js':nothing+"export const byId=()=>({});export function setReadoutAttribute(el,name,value){if(el.getAttribute(name)!==value)el.setAttribute(name,value);}export {noop as officeIcon,noop as setReadout,noop as toast,noop as closeDeckTools,noop as confirmAction};",
  'src/audio/soundscape.js':nothing+"export const Snd={glassTap:noop};",
  'src/navigation/chart.js':nothing+"import {chartLeg} from '../world/geography.js';import {Weather} from '../world/weather.js';export const Chart={updateRoute:noop},courseTo=mark=>{if(mark.kind!=='sounding')throw Error('model only uses sounding marks');return {...chartLeg(Weather.absX(),Weather.absZ(),mark.x,mark.z),inside:false};},distanceText=noop;",
  'src/harbour/port-office.js':nothing+"export const PortOffice={mark:noop,run:fn=>fn()};",
@@ -68,6 +68,7 @@ function memoryAccount(e,state){
  let saved=structuredClone(state), pending=Promise.resolve();
  const {Ledger,AccountSchema}=e;
  globalThis.dispatchEvent=()=>true;
+ globalThis.document??={documentElement:{dataset:{gameLanguage:'en'}}};
  globalThis.localStorage={getItem:()=>null,setItem(){throw Error('headless: use real no-slip fallback');}};
  Ledger.state=state;Ledger.schema=AccountSchema;Ledger.ready=Promise.resolve();Ledger.loaded=true;
  Ledger.db={transaction(_store,mode){
@@ -92,6 +93,14 @@ function memoryAccount(e,state){
  return async ()=>{await pending;await Promise.resolve();await pending;await Promise.resolve();};
 }
 
+function repairReadout(){
+ const attrs=new Map();
+ return {getAttribute:name=>attrs.get(name)??null,setAttribute(name,value){attrs.set(name,String(value));}};
+}
+function resetRepairHud(Provisions){
+ Object.assign(Provisions,{repair:null,repairButton:{},repairLabel:repairReadout(),mealButton:{},repairCard:repairReadout(),repairCancel:{},repairText:{}});
+}
+
 function node(label){
  const children=[];
  return {label,children,dataset:{},style:{},append(...items){children.push(...items);},setAttribute(){},before(){},
@@ -99,7 +108,7 @@ function node(label){
 }
 async function workshop(e,action,inspect=false){
  const before=globalThis.document;
- globalThis.document={createElement:node};
+ globalThis.document={...before,createElement:node};
  try{
    const panel=node('root');e.Shipyard.render(panel);
    function find(x){if(!x||typeof x!=='object')return null;
@@ -144,7 +153,7 @@ async function run(e,kind,seed,exhausted=false){
  Object.assign(VoyageSurvival,{epoch:0,flood:0,canAct:true});
  Object.assign(Freight,{voyage:null,sinceSave:0,saving:false,lostCargoId:null,weighedAccount:null});
  Object.assign(ShoreSalvage,{busy:false,card:null,lift:null,floatingBox:null});
- Object.assign(Provisions,{repair:null,repairButton:{},mealButton:{},repairCard:{},repairCancel:{},repairText:{}});
+ resetRepairHud(Provisions);
  const ledger=()=>Ledger.state;
  const fit=Shipyard.fittingPrice(sloop,'helm',0);
  const loanTarget=()=>Shipyard.unlockStatus(FLEET_SPECS.find(x=>x.grade===2),ledger()).activePrice;
@@ -335,7 +344,7 @@ async function checkTransactions(e){
  const applyPort=p=>{Boat.x=p.x;Boat.z=p.z;};
  const flush=memoryAccount(e,state);
  Object.assign(Boat,{ship:FLEET_SPECS[0],u:0,v:0});
- Object.assign(Provisions,{repair:null,repairButton:{},mealButton:{},repairCard:{},repairCancel:{},repairText:{}});
+ resetRepairHud(Provisions);
  Object.assign(Freight,{voyage:null,lostCargoId:null});
  Object.assign(VoyageSurvival,{canAct:true,epoch:0,flood:.4});
  applyPort(home);
@@ -347,6 +356,7 @@ async function checkTransactions(e){
  await Ledger.change(a=>{a.shipyard.sloop={...Shipyard.fit('sloop'),condition:40};}); // adverse starting health, not randomness
  Boat.u=2;assert.equal(Provisions.startRepair(),false);assert.equal(Ledger.state.provisions.repairKit,kit);
  Boat.u=0;assert.equal(Provisions.startRepair(),true);
+ assert.equal(Provisions.repairLabel.getAttribute('lang'),'en');assert.equal(Provisions.repairCard.getAttribute('aria-label'),'Repairs at sea');
  Provisions.update(PROVISIONS_REPAIR_DURATION-1);await flush();
  assert.equal(Ledger.state.provisions.repairKit,kit);
  Provisions.update(1);await flush();
