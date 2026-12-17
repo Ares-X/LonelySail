@@ -13,11 +13,11 @@ const SEEDS=[1763,801,1649];
 const ROW_VERSION=1;
 const BUTTON={
   launch:'#launch',chart:'#chart',coasts:'#chart-coasts',waters:'#chart-waters',
-  pilot:'#passage-start',pace:'#passage-rate',hand:'#passage-helm',closeChart:'#chart .panel-close',
+  pilot:'#passage-start',pace:'#passage-rate',closeChart:'#chart .panel-close',
   office:'#port-office',openOffice:'#port-open',freight:'#office-tabs [data-office="freight"]',
   accept:'[data-office-key="accept-glass"]',freightPilot:'[data-office-key="pilot"]',
   deliver:'[data-office-key="deliver"]',closeOffice:'#port-office .panel-close',
-  cast:'#fish-action',land:'#fish-land'
+  fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land'
 };
 const EXIT={complete:0,operation:1,configuration:2};
 
@@ -66,6 +66,7 @@ function browserSnapshot(){
  // Watch journal ids from the durable ledger and its current pending spool.
  // These are observations only; never flush, replay or seed the journal.
  const logs=(account?.logbook?.voyages||[]).slice(0,3).flatMap(v=>v.events||[]);
+ const caughtEntries=logs.filter(e=>e?.id?.startsWith('fish:'));
  const pending=q.VoyageLog.pending||[];
  const own=account?.fleet?.owned||{};
  return {simSeconds:S.simT,sailedM:S.dist,x,z,place:atHarbour?.id || SeaRegions.at(x,z)?.id || 'open-sea',
@@ -73,7 +74,8 @@ function browserSnapshot(){
    money:Number.isFinite(account?.coins)?account.coins:null,
    speedMps:Math.hypot(Boat.u,Boat.v), fish, hold:Fishing.held, strikeable:Boolean(Fishing.takeCue()?.ready),
    canLand:Boolean(Fishing.canLand), tension:Fishing.tension, fishSpecies:Fishing.catchFish?.species.id||null,
-   railNet:Number.isFinite(Fishing.rail?.netAge),lastFishReason:fish==='lost'?Fishing.message:null,
+   fishReceipt:fish==='landed'?Fishing.catchFish?.voyageReceipt||null:null,
+   caughtEntries, railNet:Number.isFinite(Fishing.rail?.netAge),lastFishReason:fish==='lost'?Fishing.message:null,
    underway:q.underway,paused:document.hidden,anchor:Boolean(Anchorage.point),
    pilot:PassagePilot.target?.id||null, target, cargo, sailedState:VoyageSurvival.phase,
    casualtyId:VoyageSurvival.pending?.id || account?.navigation?.casualty?.id || null,
@@ -98,12 +100,40 @@ function recorder(first){
  const known=new Set(first.journal.map(e=>e.id));
  const seenSpecies=new Set();
  const seenPlaces=new Set([first.place]);
- const warnings=new Map();
+ const warnings=new Map(),landedReceipts=new Map(),scoredCatches=new Set();
+ let currentCast=null;
  const origin=first.simSeconds;
  let previous=first, ordinal=0, events=[];
  const time=s=>Math.max(0,s.simSeconds-origin);
  function add(state,kind,details={}){events.push({kind,atSeconds:time(state),...details});}
+ function castStarted(s,id,result){
+   currentCast={id,hookedSpecies:null};
+   add(s,'fish-cast',{id,rangeM:result.rangeM,method:result.method});
+ }
+ function observeFishing(s){
+   if(currentCast&&previous.fish==='bite'&&s.fish==='fight'&&!currentCast.hookedSpecies&&s.fishSpecies){
+     currentCast.hookedSpecies=s.fishSpecies;
+     add(s,'fish-hooked',{id:currentCast.id,item:s.fishSpecies});
+   }
+   if(currentCast?.hookedSpecies&&s.fish==='landed'&&s.fishSpecies===currentCast.hookedSpecies&&s.fishReceipt){
+     const id='fish:'+s.fishReceipt;
+     if(!landedReceipts.has(id)){
+       landedReceipts.set(id,{castId:currentCast.id,species:s.fishSpecies});
+       add(s,'fish-landed',{id,attemptId:currentCast.id,item:s.fishSpecies});
+     }
+   }
+   for(const e of s.caughtEntries||[]){
+     const catchInfo=landedReceipts.get(e.id);
+     // A wallet change, a pending journal entry or a prefix alone cannot prove
+     // this was the fish that actually reached the rail on this run's cast.
+     if(!catchInfo||scoredCatches.has(e.id))continue;
+     scoredCatches.add(e.id);
+     add(s,'fish-caught',{id:e.id,attemptId:catchInfo.castId,item:catchInfo.species,reason:e.label});
+   }
+   if(s.fish==='off'||s.fish==='lost'||(s.fish==='ready'&&previous.fish==='landed'))currentCast=null;
+ }
  function observe(s){
+   observeFishing(s);
    if(s.dangerText && s.dangerText!==previous.dangerText){
      const id='ship-warning-'+ ++ordinal;
      warnings.set(s.dangerText,{id,time:time(s)});
@@ -124,18 +154,18 @@ function recorder(first){
    for(const e of s.journal){
      if(known.has(e.id))continue;
      known.add(e.id);
-     if(e.id.startsWith('fish:'))add(s,'fish-caught',{id:e.id,reason:e.label});
-     else if(e.id.startsWith('port:'))add(s,'port-arrival',{id:e.id,reason:e.label});
+     if(e.id.startsWith('fish:'))continue;
+     if(e.id.startsWith('port:'))add(s,'port-arrival',{id:e.id,reason:e.label});
      else if(!e.id.startsWith('leg:')&&!e.id.startsWith('weather:'))
        add(s,'journal',{id:e.id,reason:e.label});
    }
-   if(s.fish==='landed'&&previous.fish!=='landed'&&s.fishSpecies&&!seenSpecies.has(s.fishSpecies)){
+   if(s.fish==='landed'&&previous.fish!=='landed'&&s.fishSpecies&&s.fishReceipt&&landedReceipts.has('fish:'+s.fishReceipt)&&!seenSpecies.has(s.fishSpecies)){
      seenSpecies.add(s.fishSpecies);
      add(s,'novelty',{id:'species:'+s.fishSpecies});
    }
    previous=s;
  }
- return {time,observe,add,consume(){const out=events;events=[];return out;}};
+ return {time,observe,add,castStarted,consume(){const out=events;events=[];return out;}};
 }
 
 function visible(page,css){return page.locator(css).first().isVisible();}
@@ -230,8 +260,28 @@ async function readFreightResult(page,signal){
  return page.evaluate(readFreightDesk);
 }
 
+async function castFromReady(page){
+ if(!await activate(page,BUTTON.cast))return null;
+ let result;
+ try {
+   // A real float/bottom cast consumes bait in IndexedDB. The stock game
+   // allows the visual throw to begin before commit; wait for that write.
+   result=await page.waitForFunction(()=>{
+     const f=sailQA.Fishing;
+     if(f.pendingCast)return false;
+     if(f.castError)return {state:'failed',reason:f.castError};
+     return f.phase==='cast'&&Number.isFinite(f.throwRange)&&f.throwRange>0 ? {state:'confirmed',rangeM:f.throwRange,method:f.method}:false;
+   },null,{timeout:5000});
+ } catch(e){
+   if(e.name==='TimeoutError')return {state:'unverified',reason:'no-confirmed-cast'};
+   throw e;
+ }
+ try{return await result.jsonValue();}finally{await result.dispose();}
+}
+
 function strategy(personality,rate){
- let nextNavigation=0, nextFish=105, nextOffice=0, nextMove=0, fishStart=0, fishing=false, held=false, attempt=0, net=null;
+ // Let the first leg leave the harbour before looking for a normal cast.
+ let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, held=false, attempt=0, net=null;
  const keyId=()=>personality+'-'+ ++attempt;
  const routeIds=personality==='explorer'?['flying-fish','star-tide','squall-passage','verdant-atoll']:['cape','home'];
  let leg=0;
@@ -309,14 +359,16 @@ function strategy(personality,rate){
  async function fish(page,s,r){
    const now=r.time(s);
    if(!fishing){
-     if(now<nextFish||s.harbour||s.grounding)return false;
-     if(s.pilot&&!await activate(page,BUTTON.hand))return false;
-     await page.keyboard.press('f');
-     const entered=await page.evaluate(()=>sailQA.Fishing.phase==='ready');
-     if(!entered){nextFish=now+120;return false;}
-     fishing=true;fishStart=now;
+     if(now<nextFish||s.harbour||s.grounding||s.anchor)return false;
+     // The same player-facing entry stops cruise control itself, retaining
+     // ordinary wind/current drift and preserving the selected sail area.
+     if(!await activate(page,BUTTON.fishOpen))return false;
    }
    const f=await page.evaluate(browserSnapshot);
+   if(!fishing){
+     if(f.fish!=='ready'){nextFish=now+120;return false;}
+     fishing=true;fishStart=now;
+   }
    if(net&&(f.fish==='landed'||f.fish==='lost'||now-net.at>=1.5&&!f.railNet)){
      const id=net.id;net=null;
      if(f.fish==='landed')await sayAttempt(r,f,'net',id,true,null);
@@ -330,9 +382,24 @@ function strategy(personality,rate){
    }
    if(f.fish==='ready'||f.fish==='lost'||f.fish==='landed'){
      await release(page);
-     if(now>=nextMove){nextMove=now+3;await activate(page,BUTTON.cast);}
+     if(now>=nextMove){
+       nextMove=now+3;
+       if(f.fish!=='ready')await activate(page,BUTTON.cast); // Return/reset is not a new throw.
+       else {
+         const result=await castFromReady(page);
+         if(result){
+           const id=keyId(), observed=await page.evaluate(browserSnapshot);
+           if(result.state==='confirmed'){
+             r.castStarted(observed,id,result);
+             await sayAttempt(r,observed,'cast',id,true,null);
+           }else if(result.state==='failed')await sayAttempt(r,observed,'cast',id,false,result.reason);
+           else r.add(observed,'attempt-unverified',{action:'cast',attemptId:id,reason:result.reason});
+         }
+       }
+     }
    }else if(f.fish==='bite'&&f.strikeable){
      await release(page);await page.keyboard.press('Space');
+     r.observe(await page.evaluate(browserSnapshot));
    }else if(f.fish==='fight'){
      if(f.canLand&&!f.railNet&&!net){
        await release(page);

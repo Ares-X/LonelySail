@@ -230,3 +230,104 @@ test('receiving harbour produces exactly one delivery event with matching cargo 
  const payments=r.samples.flatMap(s=>s.events).filter(e=>e.kind==='delivery-completed');
  assert.equal(payments.length,1);assert.equal(payments[0].id,voyageCargo.id);assert.equal(payments[0].amount,120);
 });
+
+const {recorder}=require('./playtest-sailor.cjs');
+const proofState=(simSeconds,fish,changes={})=>({simSeconds,fish,place:'cloud-mirror',journal:[],caughtEntries:[],
+ sailedState:'aboard',fishSpecies:null,fishReceipt:null,...changes});
+const sampleFish={fishSpecies:'scad',fishReceipt:'run-local-001'};
+const durable={id:'fish:'+sampleFish.fishReceipt,label:'留存竹荚鱼'};
+
+test('reader distinguishes a committed cast, bite, actual hook, actual landing, and matching persisted logbook receipt',()=>{
+ const r=recorder(proofState(0,'off'));
+ r.castStarted(proofState(21,'cast'),'fisher-1',{rangeM:12,method:'float'});
+ r.observe(proofState(22,'wait'));
+ r.observe(proofState(26,'bite',{fishSpecies:'scad',money:340,journal:[durable]}));
+ assert.deepEqual(r.consume().map(x=>x.kind),['fish-cast']);
+ r.observe(proofState(26.2,'fight',{fishSpecies:'scad'}));
+ r.observe(proofState(36,'landed',{...sampleFish,money:525,journal:[durable]}));
+ assert.deepEqual(r.consume().map(x=>x.kind),['fish-hooked','fish-landed','novelty']);
+ r.observe(proofState(37,'ready',{caughtEntries:[durable]}));
+ r.observe(proofState(38,'ready',{caughtEntries:[durable]}));
+ const final=r.consume();assert.deepEqual(final.map(x=>x.kind),['fish-caught']);
+ assert.equal(final[0].attemptId,'fisher-1');
+ assert.equal(final[0].id,durable.id);
+});
+test('stale or wrong fish receipts, unknown capture phase and money never manufacture fish catch or sale',()=>{
+ const r=recorder(proofState(0,'off'));
+ r.castStarted(proofState(22,'cast'),'fisher-1',{rangeM:12,method:'float'});
+ r.observe(proofState(30,'bite',{fishSpecies:'scad'}));r.observe(proofState(30.2,'fight',{fishSpecies:'scad'}));
+ r.observe(proofState(40,'landed',{...sampleFish,fishSpecies:'bluefin',caughtEntries:[durable],money:10000}));
+ r.observe(proofState(42,'ready',{caughtEntries:[durable]}));
+ const events=r.consume();assert.deepEqual(events.map(x=>x.kind),['fish-cast','fish-hooked']);
+});
+
+function firstFisherCast({result='confirm'}={}){
+ const b=browserFixture(), newContext=b.browser.newContext, round=[];
+ b.browser.newContext=async options=>{
+  const c=await newContext(options), newPage=c.newPage;
+  c.newPage=async()=>{
+   const p=await newPage(), originalFind=p.locator, originalEval=p.evaluate, originalWait=p.waitForFunction;
+   const G=b.G;
+   let phase='off',claimed=false;
+   // Test fixture exposes only the original input endpoints and a configurable
+   // mock IndexedDB commit result. It is not evidence from the game engine.
+   p.locator=css=>{
+    if(css!=='#fish-open'&&css!=='#fish-action')return originalFind(css);
+    const available=()=>css==='#fish-open'?G.underway&&G.s>=18&&phase==='off':phase==='ready'&&!claimed;
+    return{first(){return this;},isVisible:async()=>available(),isEnabled:async()=>available(),click:async()=>{
+      assert(available());
+      round.push({css,seconds:G.s});
+      if(css==='#fish-open')phase='ready';
+      else {claimed=true;phase='cast';}
+    }};
+   };
+   p.waitForFunction=async(f,arg,opts)=>{
+    if(!f.toString().includes('f.pendingCast'))return originalWait(f,arg,opts);
+    assert.equal(opts.timeout,5000);
+    if(result==='timeout'){const error=new Error('receipt not observed');error.name='TimeoutError';throw error;}
+    const old=global.sailQA;
+    const Fishing={phase:'cast',pendingCast:{},method:'float',throwRange:11.4,castError:''};
+    global.sailQA={Fishing};
+    try {
+      assert.equal(f(),false,'visual casting while bait journal write is pending is not confirmation');
+      Fishing.pendingCast=null;
+      if(result==='reject'){Fishing.phase='ready';Fishing.castError='船偏了，原落点已够不到。';}
+      const proof=f(); phase=Fishing.phase;
+      return{jsonValue:async()=>proof,dispose:async()=>{b.disposed=true;}};
+    } finally {if(old===undefined)delete global.sailQA;else global.sailQA=old;}
+   };
+   p.evaluate=async(f,arg)=>{
+    if(f.name==='browserSnapshot'){
+      const x=await originalEval(f,arg);
+      const phaseNow=phase==='cast'&&G.s>28?'wait':phase;
+      return {...x,fish:phaseNow,harbour:G.s<18?'home':null,fishSpecies:null,fishReceipt:null,caughtEntries:[],money:142};
+    }
+    return originalEval(f,arg);
+   };
+   return p;
+  };
+  return c;
+ };
+ return {...b,round,run:()=>playOne(b.browser,'qa.html','fisher',1763,{minutes:1,rate:8},b.helpers)};
+}
+test('1763 first-minute protocol clicks normal fish entry and cast after leaving harbour; no fake bite, landing or income',async()=>{
+ const b=firstFisherCast(), r=await b.run();
+ assert(r.completed,JSON.stringify(r.terminal));
+ assert.deepEqual(r.samples.map(x=>x.minute),[0,1]);
+ assert.deepEqual(b.round.map(x=>x.css),['#fish-open','#fish-action']);
+ assert(b.round[0].seconds>=20&&b.round[0].seconds<60);
+ const events=r.samples.flatMap(x=>x.events);
+ assert.equal(events.find(e=>e.kind==='fish-cast').rangeM,11.4);
+ assert(events.some(e=>e.kind==='attempt-succeeded'&&e.action==='cast'));
+ assert(!events.some(e=>['fish-hooked','fish-landed','fish-caught','fish-sold'].includes(e.kind)));
+});
+test('normal UI rejection versus unobserved commit are different; neither gets a cast, catch or income credit',async()=>{
+ for(const expected of ['reject','timeout']){
+   const b=firstFisherCast({result:expected}), r=await b.run();
+   assert(r.completed,JSON.stringify(r.terminal));
+   const events=r.samples.flatMap(s=>s.events);
+   const action=events.find(e=>e.action==='cast');
+   assert.equal(action.kind,expected==='reject'?'attempt-failed':'attempt-unverified');
+   assert(!events.some(e=>e.kind==='fish-cast'||e.kind==='fish-caught'));
+ }
+});
