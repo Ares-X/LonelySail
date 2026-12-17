@@ -59,7 +59,11 @@ export function initializeLanguageSettings() {
       ['helm-chart-takeover','helmChartTakeover'], ['helm-trial-heading','helmTrialHeading'],
       ['helm-trial-practice','helmTrialPractice'],
       ['helm-gust-patches','helmGustPatches'], ['helm-gust-spill','helmGustSpill'],
-      ['living-harbor-approach','livingHarborApproach'], ['living-anchor-and-rest','livingAnchorAndRest']
+      ['living-harbor-approach','livingHarborApproach'], ['living-anchor-and-rest','livingAnchorAndRest'],
+      ['living-fish-boat-heading','livingFishBoatHeading'], ['living-fish-ready-key','livingFishReadyKey'],
+      ['living-fish-ready-aim','livingFishReadyAim'], ['living-fish-aim-distance','livingFishAimDistance'],
+      ['living-fish-cast','livingFishCast'], ['living-fish-float-heading','livingFishFloatHeading'],
+      ['living-fish-float-sign','livingFishFloatSign']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
