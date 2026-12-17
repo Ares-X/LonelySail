@@ -2,6 +2,7 @@
 
 // #1065: Interpret private browser observations; never drive the game or infer success from silence.
 // Minute samples are logical play time, not wall time. Dense 0..180 and observed [] are distinct from unknown/null.
+const {portPaymentEvidence} = require('./playtest-sailor-port-receipts.cjs');
 const PERSONALITIES = ['fisher', 'trader', 'wanderer', 'explorer'];
 const EXEMPT = new Set(['fishing', 'overnight', 'waiting-cargo']);
 const INCIDENT = new Set(['shipwreck', 'overboard', 'grounded']);
@@ -251,7 +252,7 @@ function analyzeRound(logs, reviews = []) {
     }};
 }
 
-function renderReport(round) {
+function renderReport(round, logs = []) {
   const fixed = x=>x===null?'未测':x.toFixed(2);
   const {boredPerHour,worstBoredMinutes} = round.metrics;
   const boredom = boredPerHour===null ? '发闷频率未测' : '发闷 '+fixed(boredPerHour)+' 次/小时';
@@ -278,6 +279,20 @@ function renderReport(round) {
   for (const r of round.runs) {
     for (const h of r.hours) lines.push('| '+[r.personality+'/'+r.seed,h.hour,h.money,h.bought.map(b=>b.item ?? '未知物品').join('、')||'无',
       h.wanted===null?null:h.wanted.join('、')||'无',observedNovelty(h),h.fish,h.deliveries].map(cell).join(' | ')+' |');
+  }
+  const traders = logs.filter(run=>run.personality==='trader');
+  if (traders.length) {
+    lines.push('## 已核对的港务付款',
+      '只列交易事件与原港务付款对得上的玻璃运单。列出的金额是扣款前毛额；未证不等于未付款。时钟为原始游戏秒数。',
+      '| 种子 | 运单编号 | 接单港 | 接单秒 | 收货港 | 付款秒 | 毛额（银币） |',
+      '| --- | --- | --- | --- | --- | --- | --- |');
+    for (const run of traders) {
+      const receipts = portPaymentEvidence(run);
+      const rows = receipts ? receipts.map(({id,accepted,settled})=>
+        [run.seed,id,accepted.port,accepted.atGameSeconds,settled.port,settled.atGameSeconds,settled.grossSilver]) :
+        [[run.seed,'未证',null,null,null,null,null]];
+      for (const row of rows) lines.push('| '+row.map(cell).join(' | ')+' |');
+    }
   }
   lines.push('## 待看录像', ...round.reviewCandidates.map(x=>'- '+cell(x.key)+'：第 '+x.startMinute+'–'+x.endMinute+' 分钟'));
   lines.push('## 风险时刻及原因', ...round.runs.flatMap(r=>r.incidents.map(e=>'- '+cell(r.personality+'/'+r.seed)+' '+observedWhen(e)+' '+cell(e.kind)+'（'+cell(e.place)+'）：'+cell(e.reason)+'；预警：'+cell(e.warning?.text))));
