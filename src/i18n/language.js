@@ -26,10 +26,12 @@ import enSwimRescue from './swim-rescue.en.js';
 import zhSwimRescue from './swim-rescue.zh.js';
 import enFleet from './fleet.en.js';
 import zhFleet from './fleet.zh.js';
+import enDeckStations from './deck-stations.en.js';
+import zhDeckStations from './deck-stations.zh.js';
 
 const messages = {
-  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, navigation:enNavigation, 'fish-sales':enFishSales, 'weather-survey':enWeatherSurvey, provisions:enProvisions, 'port-office':enPortOffice, 'cabin-notebook':enCabinNotebook, 'swim-rescue':enSwimRescue},
-  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity, camping:zhCamping, journal:zhJournal, navigation:zhNavigation, 'fish-sales':zhFishSales, 'weather-survey':zhWeatherSurvey, provisions:zhProvisions, 'port-office':zhPortOffice, 'cabin-notebook':zhCabinNotebook, 'swim-rescue':zhSwimRescue}
+  en:{settings:enSettings, lighthouses:enLighthouses, storage:enStorage, community:enCommunity, camping:enCamping, journal:enJournal, navigation:enNavigation, 'fish-sales':enFishSales, 'weather-survey':enWeatherSurvey, provisions:enProvisions, 'port-office':enPortOffice, 'cabin-notebook':enCabinNotebook, 'swim-rescue':enSwimRescue, 'deck-stations':enDeckStations},
+  zh:{settings:zhSettings, lighthouses:zhLighthouses, storage:zhStorage, community:zhCommunity, camping:zhCamping, journal:zhJournal, navigation:zhNavigation, 'fish-sales':zhFishSales, 'weather-survey':zhWeatherSurvey, provisions:zhProvisions, 'port-office':zhPortOffice, 'cabin-notebook':zhCabinNotebook, 'swim-rescue':zhSwimRescue, 'deck-stations':zhDeckStations}
 };
 messages.en.fleet = enFleet;
 messages.zh.fleet = zhFleet;
