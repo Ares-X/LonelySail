@@ -8,6 +8,7 @@ import { finishDeparturePreview } from '../startup/departure-preview.js';
 import { HARBOURS } from '../world/geography.js';
 import { Boat } from '../vessels/boat-state.js';
 import { byId, closeDeckTools, setReadout, setReadoutAttribute, toast } from '../ui/dom.js';
+import { t } from '../i18n/language.js';
 import { fromRlyeh, isVoyagePreview, voyage } from './catalog.js';
 import { runtimeHalted } from '../startup/runtime-status.js';
 import { bootRoot, isDepartureQueued } from '../startup/cover-state.js';
@@ -425,7 +426,7 @@ const VoyageSurvival = {
     const swimmer=this.swimmer;
     this.phase='aboard'; this.swimmer=null; this.swimKeys.clear();
     this.playWaterTransition(swimmer,true);
-    Cam.first=true; toast('已攀回船 · 先稳住船身');
+    Cam.first=true; toast(t('swim-rescue','aboard'));
     this.checkpoint(true,true); this.refresh();
   },
   playWaterTransition({x,z},climbing) {
@@ -689,7 +690,7 @@ const VoyageSurvival = {
     byId('hud').classList.toggle('survival-swimming',!swim.hidden);
     if (!swim.hidden) {
       const seconds=Math.ceil(this.swimmer.seconds);
-      setReadout(byId('swim-seconds'),`${seconds} 秒`);
+      setReadout(byId('swim-seconds'),t('swim-rescue','seconds',{seconds}));
       setReadoutAttribute(swim,'style',`--air:${seconds/this.airTime}`);
       setReadoutAttribute(swim,'data-low',String(seconds<=5));
       byId('voyage-climb').disabled=!this.canClimb();
