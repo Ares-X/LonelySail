@@ -494,6 +494,11 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
 }));
 const woodlandAnchorage=markedWaters.find(m=>m.voyageId==='pine-camp');
 function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId || place.pole!==undefined; }
+function showTargetWords(place) {
+  setReadout(byId('chart-destination'),place ? ChartSurvey.name(place) : '选择目的地');
+  const water=fishingGrounds[place?.id];
+  setReadout(byId('chart-note'),place ? place.description+(water ? ' '+water.hint : '') : '');
+}
 const Chart = {
   woodlandAnchorage,
   places: [],
@@ -807,7 +812,7 @@ const Chart = {
       this.pan=null;
       if (I && !inWaterDirectory(I) && this.region) this.updateView(false,I,null);
     }
-    byId('chart-destination').textContent=I ? ChartSurvey.name(I) : '选择目的地';
+    showTargetWords(I);
     ChartSurvey.documentPlace(I);
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
     byId('chart-teleport').hidden=!I || voyageSlot!=='free';
@@ -825,8 +830,6 @@ const Chart = {
     launch.hidden = !courseId;
     if (courseId) launch.href = '?scene=' + encodeURIComponent(courseId);
     byId('clear-target').hidden = !I; byId('route-key').hidden = !I;
-    const water = fishingGrounds[I?.id];
-    byId('chart-note').textContent = I ? I.description + (water ? ' ' + water.hint : '') : '';
     this.draw();
     if (I) {
       const list=byId('places'), bounds=list.getBoundingClientRect(), row=this.rows.get(I.id)?.getBoundingClientRect();
@@ -1418,11 +1421,15 @@ const Chart = {
       (exploring ? ' · 已测绘 '+ChartSurvey.count+' 格' : ' · 已遇岛屿 '+Islands.found.size));
     byId('chart-survey-empty').hidden=!exploring;
     ChartSurvey.documentPlace(this.target);
-    if (this.target) setReadout(byId('chart-destination'),ChartSurvey.name(this.target));
-    const prev=this.directoryFix;
-    if (prev && prev.exploring===exploring && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
+    const prev=this.directoryFix, language=document.documentElement.dataset.gameLanguage;
+    if (this.target) {
+      // Switching language must not reselect the waypoint or reset its route or share link.
+      if (prev?.language!==language) showTargetWords(this.target);
+      else setReadout(byId('chart-destination'),ChartSurvey.name(this.target));
+    }
+    if (prev && prev.language===language && prev.exploring===exploring && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
         prev.visited===TempleView.visited && prev.target===this.target) return;
-    this.directoryFix={x:ax,z:az,exploring,found:Islands.found.size,visited:TempleView.visited,target:this.target};
+    this.directoryFix={x:ax,z:az,exploring,found:Islands.found.size,visited:TempleView.visited,target:this.target,language};
     let nearest=null,best=Infinity,nearBearing=null;
     for (const I of this.places) {
       const row = this.rows.get(I.id), known=ChartSurvey.knows(I);

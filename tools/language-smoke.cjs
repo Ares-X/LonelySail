@@ -41,6 +41,41 @@ async function buyAndReadSave(page) {
   return readProgress(page);
 }
 
+const lighthouseMarks = {
+  zh:{id:'squall-passage-lighthouse',label:{zh:'风暴海峡灯塔废墟',en:'Storm Strait Lighthouse Ruins'},
+    note:{zh:/^废墟不发光。旧灯质：长闪、短闪、短闪（11 秒一组）。/,en:/^No light at the ruins\. Former light pattern: long flash, short flash, short flash \(every 11 seconds\)\./}},
+  en:{id:'polar-drift-lighthouse',label:{zh:'北冕冰缘灯塔',en:'Northcrown Ice-Edge Lighthouse'},
+    note:{zh:/^目前未点亮。灯质：短闪、短闪（9 秒一组）。/,en:/^Unlit\. Light pattern: short flash, short flash \(every 9 seconds\)\./}}
+};
+
+const chartRow = (page,text) => page.locator('#places .place').filter({has:page.getByText(text,{exact:true})});
+
+async function readLighthouse(page,mark,language) {
+  assert.equal(await page.locator('#chart-destination').textContent(),mark.label[language]);
+  assert.match(await page.locator('#chart-note').textContent(),mark.note[language]);
+  assert.equal(await chartRow(page,mark.label[language]).getAttribute('aria-pressed'),'true');
+  const target=await page.evaluate(()=>{
+    const {id,x,z}=sailQA.Chart.target;
+    return {id,x,z,discovery:sailQA.Ledger.state.exploration.places[id]};
+  });
+  assert.equal(target.id,mark.id);
+  const share=await page.locator('#chart-share-link').inputValue();
+  assert.equal(share,'https://lonelysail.app/?mark='+mark.id);
+  return {target,share};
+}
+
+async function chooseLighthouse(page,language) {
+  const mark=lighthouseMarks[language];
+  await page.locator('#chart-open').click();
+  await page.locator('#chart-coasts').click();
+  await chartRow(page,mark.label[language]).click();
+  await page.locator('#chart-marginalia summary').click();
+  await page.locator('#chart-share').click();
+  const state=await readLighthouse(page,mark,language);
+  await page.locator('#chart .panel-close').click();
+  return state;
+}
+
 (async () => {
   // Foundation only: the full screen/message coverage grows with the module translations.
   const url = pathToFileURL(qaGamePath()).href+'?test';
@@ -49,12 +84,14 @@ async function buyAndReadSave(page) {
     for(const [locale,expected] of [[undefined,'zh'],['en-US','en']]){
       const page=await browser.newPage({offline:true,...(locale ? {locale} : {})});
       try {
+        await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined}));
         await page.goto(url);
         await waitForVoyageFrame(page);
         const initial=await page.evaluate(()=>[navigator.language,document.documentElement.lang,
           document.documentElement.dataset.gameLanguage,localStorage.getItem('lone-sail.language')]);
         assert.deepEqual(initial,[locale || 'zh-CN','zh-CN',expected,null]);
         const saved=await buyAndReadSave(page);
+        const marked=await chooseLighthouse(page,expected);
         const select=await chooseSettings(page,expected);
         assert.equal(await select.inputValue(),expected);
         assert.deepEqual(await select.locator('option').allTextContents(),['English','简体中文']);
@@ -66,6 +103,9 @@ async function buyAndReadSave(page) {
         assert.deepEqual(await page.evaluate(()=>[performance.timeOrigin,localStorage.getItem('lone-sail.language')]),[clock,next]);
         assert.deepEqual(await readProgress(page),saved);
         assert.equal(await page.evaluate(()=>sailQA.SaveArchive.settings()['lone-sail.language']),next);
+        await page.keyboard.press('Escape');
+        await page.locator('#chart-open').click();
+        assert.deepEqual(await readLighthouse(page,lighthouseMarks[expected],next),marked);
         await page.reload();
         await waitForVoyageFrame(page);
         await page.evaluate(()=>sailQA.Ledger.ready.then(()=>true));
@@ -76,6 +116,6 @@ async function buyAndReadSave(page) {
         await page.getByRole('dialog',{name:words[next].manual,exact:true}).waitFor({state:'visible'});
       } finally {await page.close();}
     }
-    console.log('Browser defaults, visible settings path, live switching, and offline language/save persistence: 2/2.');
+    console.log('Browser defaults, visible settings path, live switching, offline language/save persistence, and the same lighthouse chart target: 2/2.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
