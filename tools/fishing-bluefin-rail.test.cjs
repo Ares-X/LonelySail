@@ -10,8 +10,11 @@ const host="globalThis[Symbol.for('lonelysail.bluefin-rail-test')]";
 const stubs={
   'render/gpu.js': `export const State={}; export function makeMesh(attributes,index,stream){
       const p=${host}; if(p) p.uploads.push({attributes,index,stream});
-      return {attributes,index,stream,count:index?.length??attributes[0]?.data?.length/3};}
-    export const vertexLayout=()=>({}); export const bindTexture=()=>{}, draw=()=>{}, setU=()=>{}, updateBuffer=()=>{}, destroyAfterSubmit=()=>{};
+      return {attributes,index,stream,buffers:attributes.map(a=>a.data),count:index?.length??attributes[0]?.data?.length/3};}
+    export const vertexLayout=()=>({}); export const bindTexture=()=>{}, draw=()=>{}, setU=()=>{}, destroyAfterSubmit=()=>{};
+    export function updateBuffer(buffer,data,length,first,at){
+      buffer.set(data.subarray(first,first+length),at); ${host}.writes++;
+    }
     export const fullscreen=()=>{}, makeTexture=()=>{}, linear=()=>{}, makeIndex=()=>{}, writeTexture=()=>{};`,
   'render/scene-resources.js': "export const vessel={attach:{'fishing.hand':{at:[0,1,0],yaw:.74}}};",
   'render/programs.js': 'PR', 'render/static-targets.js':'reflectionTex', 'render/targets.js':'RT renderProfiles',
@@ -106,4 +109,35 @@ test('bluefin rail splash follows the stock tail and does not advance the castin
       assert.equal(globalThis[probe].uploads.length,0);
     }finally{ FishingSound.contact=original; }
   }finally{ delete globalThis[probe]; loader.deregister(); }
+});
+
+test('bluefin shoulders sit under the skin; banking moves only the hooked pair',async()=>{
+  const {Ray,Vector3}=await import('three');
+  const loader=registerHooks({load:loadFixture});
+  try{
+    const p=globalThis[probe]={uploads:[],writes:0};
+    const {FishingVisual:visual}=require('../src/fishing/tackle-renderer.js');
+    const {fishingSpecies}=require('../src/fishing/species.js');
+    const species=fishingSpecies.find(s=>s.id==='bluefin');
+    const source=visual.buildFish(species),stock=visual.fish(species),rest=stock.buffers[0].slice();
+    const posed=visual.posePectorals(species,.14,.03);
+    assert.equal(visual.posePectorals(species,.14,.03),posed);
+    assert.equal(p.writes,4,'the mirror must reuse the four position/normal ranges');
+    assert.equal(posed.mouth,stock.mouth);
+    assert.equal(source.pectoralBands.length,2);
+    const vertex=i=>new Vector3().fromArray(rest,3*i);
+    for(const {first,end,root,side} of source.pectoralBands){
+      const ray=new Ray(new Vector3(...root),new Vector3(side,0,0)),hit=new Vector3();
+      let seated=false;
+      for(let i=0;i<source.m.length;i+=3){
+        if(source.m[i]===1 && ray.intersectTriangle(vertex(i),vertex(i+1),vertex(i+2),false,hit)){
+          seated=true;break;
+        }
+      }
+      assert.ok(seated,'fin root outside the flank');
+      assert.deepEqual(posed.buffers[0].slice(first,first+3),rest.slice(first,first+3));
+      assert.notDeepEqual(posed.buffers[0].slice(first,end),rest.slice(first,end));
+    }
+    assert.deepEqual(stock.buffers[0],rest,'a swimmer of the same species must not move');
+  }finally{delete globalThis[probe];loader.deregister();}
 });
