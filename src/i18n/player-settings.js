@@ -48,6 +48,7 @@ export function initializeLanguageSettings() {
       ['cabin-seat','deckRestTea'], ['cabin-steady','deckRestSteady'],
       ['helm','touchHelmGroup','aria-label'], ['helm-axis','touchHelmAxis','aria-label'],
       ['manual-pace','manualPaceHint','title'],
+      ['free-hour-label','freeClockTime'], ['free-pause-label','freeClockPause'],
       ['help-open','manualTitle','title'], ['help-open-label','manual'],
       ['help-title','manual'], ['help-close','manualClose','aria-label'],
       ['help-tabs','manualSections','aria-label'],

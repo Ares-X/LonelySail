@@ -112,6 +112,8 @@ export default {
   trialViewDeck: "Deck view",
   trialDeckWalkStart: "To move around on deck, choose “Walk the deck” in Deck Tools or press ",
   trialDeckWalkActions: ". You can go to the bow, mast, or stern. Drag the view to look around. When you steer, you’ll automatically return to the helm.",
+  freeClockTime: 'Time of day',
+  freeClockPause: 'Pause the clock',
   trialClockTitle: "Weather and the ship’s clock",
   trialClockStart: "Close the handbook before using these shortcuts. On practice voyages only, press ",
   trialClockPause: " to pause or resume the ship’s clock, ",
