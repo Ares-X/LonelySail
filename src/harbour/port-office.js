@@ -375,10 +375,14 @@ const PortOffice = {
     pricing.textContent='载重 '+lot.kg+' 公斤 · 进货 '+terms.cost+' · 完好收购 '+terms.full+' · 碎货残价 '+terms.salvage+' 银币 · 本航季余 '+quota.left+'/'+quota.cap+' 批（再出海 '+tripsToNext+' 趟换季）。';
     const policy=document.createElement('small');
     policy.textContent='互保在抵港交货时按成色结算，超过 '+terms.deductible+'% 的破损按比例赔，最高 '+lot.limit+' 银币。货物落海或沉船时运单作废。';
-    const quote=document.createElement('p'); quote.className='trade-forecast';
-    quote.textContent='完好赚 '+Freight.proceeds(terms,1).profit+' · 全损亏 '+(-Freight.proceeds(terms,0).profit)+
-      ' · 保本完好 '+Freight.breakEven(terms)+'%';
-    const total=terms.cost+terms.premium, enough=Ledger.state.coins>=total, full=!Shipyard.canLoad(Boat.ship,lot.kg);
+    const total=terms.cost+terms.premium;
+    const quote=document.createElement('p'); quote.className='trade-forecast'; quote.lang=t('port-office','tag');
+    quote.textContent=t('port-office','glassForecast',{
+      profit:Freight.proceeds(terms,1).profit,
+      deliveredLoss:-Freight.proceeds(terms,0).profit,
+      lostCost:total, breakEven:Freight.breakEven(terms)
+    });
+    const enough=Ledger.state.coins>=total, full=!Shipyard.canLoad(Boat.ship,lot.kg);
     const soldOut=quota.left<=0;
     const buy=button('buy-glass',soldOut?'本航季已售罄':full?'装载空间不足':enough?'付 '+total+' 银币装货':'装货需 '+total+' 银币',()=>{
       this.run(()=>Freight.start('trade',{size:lotId,insured,origin:port.id}),'货本已付，抵港按成色结算。');
