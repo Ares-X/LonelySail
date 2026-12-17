@@ -244,7 +244,7 @@ test('third-hour novelty is not zero for a full hour when a run ends at minute 1
   r.samples.forEach(s=>{s.eligibleChoices=null;s.wanted=null;});
   r.terminal={kind:'shipwreck',atSeconds:8326.63,events:[],pageErrors:[]};
   const round=analyzeRound([r]);
-  assert.match(renderReport(round),/\| explorer\/154 \| 3 \| 未测 \| 无 \| 未测 \| 未完整（18\/60 分钟，已记 0） \| 0 \| 0 \|/);
+  assert.match(renderReport(round),/\| explorer\/154 \| 3 \| 未测 \| 无 \| 未测 \| 未完整（18\/60 分钟，已记 0） \| 未完整 \| 未完整 \| 未完整 \| 未完整 \| 0 \| 0 \|/);
   assert.equal(round.gates.secondAndThirdHourNovelty,'unverified');
   assert.equal(round.runs[0].observed.activeMinutes,138);
 });
@@ -254,8 +254,8 @@ test('report distinguishes a fully observed zero from missing event minutes or s
   // Minute 74 loses its end point; minute 75 no longer proves a whole minute.
   r.samples.splice(74,1);
   const report=renderReport(analyzeRound([r]));
-  assert.match(report,/\| wanderer\/317 \| 1 \| 70 \| 无 \| 无 \| 0 \| 0 \| 0 \|/);
-  assert.match(report,/\| wanderer\/317 \| 2 \| 70 \| 无 \| 无 \| 未完整（57\/60 分钟，已记 0） \| 0 \| 0 \|/);
+  assert.match(report,/\| wanderer\/317 \| 1 \| 70 \| 无 \| 无 \| 0 \| 0 \| 0 \| 0 \| 0 \| 0 \| 0 \|/);
+  assert.match(report,/\| wanderer\/317 \| 2 \| 70 \| 无 \| 无 \| 未完整（57\/60 分钟，已记 0） \| 未完整 \| 未完整 \| 未完整 \| 未完整 \| 0 \| 0 \|/);
 });
 
 test('a new sight from the terminal tail counts as known, not as a complete minute',()=>{
@@ -264,7 +264,7 @@ test('a new sight from the terminal tail counts as known, not as a complete minu
   r.terminal={kind:'aborted',atSeconds:7213,events:[n('late-sight',7213)],pageErrors:[]};
   const round=analyzeRound([r]), report=renderReport(round);
   assert.deepEqual(round.runs[0].hours[2].novelKinds,['late-sight']);
-  assert.match(report,/\| explorer\/9 \| 3 \| 未测 \| 无 \| 未测 \| 未完整（0\/60 分钟，已记 1） \| 0 \| 0 \|/);
+  assert.match(report,/\| explorer\/9 \| 3 \| 未测 \| 无 \| 未测 \| 未完整（0\/60 分钟，已记 1） \| 未完整 \| 未完整 \| 未完整 \| 未完整 \| 0 \| 0 \|/);
 });
 
 test('hourly shipyard quotes are not rendered as desires or purchases',()=>{
@@ -344,4 +344,44 @@ test('a measured zero stays zero, and a measured long bout can fail even in part
   assert.equal(round.gates.boredom,'fail');
   assert.deepEqual([round.metrics.boredPerHour,round.metrics.worstBoredMinutes],[null,8]);
   assert.match(renderReport(round),/发闷频率未测，已记录最长 8 分钟/);
+});
+
+test('separate first places, caught species, journal discoveries and album saves without rescoring',()=>{
+  const logs=full();
+  for(const run of logs) {
+    for(const s of run.samples) s.events=s.events.filter(e=>e.kind!=='novelty');
+    run.samples[61].events.push(n('place:coast',3660));
+    run.samples[121].events.push(n('place:offshore',7260));
+  }
+  const row=(report,player,hour)=>report.split('\n').find(l=>l.startsWith('| '+player+' | '+hour+' |')).split(' | ').slice(5,10);
+  const original=analyzeRound(logs);
+  assert.equal(original.gates.secondAndThirdHourNovelty,'pass'); // The existing broad gate has not changed.
+  const beforeReport=renderReport(original);
+  assert.match(beforeReport,/\| 评分新增 \| 新到地点 \| 新上鱼种 \| 手记新发现 \| 新存照片 \|/);
+  assert.deepEqual(row(beforeReport,'fisher/1',3),['1','1','0','0','0']);
+
+  const events=logs[0].samples[121].events, photo=(id,source='in-game-shutter')=>em('photo',id,{source});
+  events.push(n('species:herring',7260),n('observed:terns',7260),n('legacy-unclassified',7260),
+    photo('save-1'),photo('save-1'),photo('unverified','unknown-source'),photo(null));
+  logs[0].samples[122].events.push(photo('save-1'));
+  const classified=analyzeRound(logs), report=renderReport(classified);
+  assert.deepEqual(row(report,'fisher/1',3),['4','1','1','1','1']);
+  assert.deepEqual(classified.gates,original.gates);
+
+  // Album-only activity must not convert a missing H3 sighting into a pass.
+  logs[0].samples[121].events=events.filter(e=>e.kind==='photo');
+  const albumOnly=analyzeRound(logs);
+  assert.equal(albumOnly.gates.secondAndThirdHourNovelty,'fail');
+  assert.deepEqual(row(renderReport(albumOnly),'fisher/1',3),['0','0','0','0','1']);
+});
+
+test('partial-hour report shows only evidenced photo and discovery counts, not five observed zeros',()=>{
+  const run=make({}, {personality:'explorer',seed:317,completed:false});
+  run.samples.length=121;
+  run.terminal={kind:'aborted',atSeconds:7205,events:[
+    n('observed:terns',7202),em('photo','native-shutter-1',{atSeconds:7204,source:'in-game-shutter'}),
+  ],pageErrors:[]};
+  const round=analyzeRound([run]);
+  assert.match(renderReport(round),/\| explorer\/317 \| 3 \| 未测 \| 无 \| 未测 \| 未完整（0\/60 分钟，已记 1） \| 未完整 \| 未完整 \| 已记 1 \| 已记 1 \| 0 \| 0 \|/);
+  assert.equal(round.gates.secondAndThirdHourNovelty,'unverified');
 });
