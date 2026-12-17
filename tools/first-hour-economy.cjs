@@ -35,6 +35,7 @@ const standins={
 };
 const entry=[
  ['harbour/freight','Freight SpecialtyFreight'],['harbour/fish-market','FishMarket'],['harbour/provisions','Provisions'],
+ ['i18n/language','setLanguage'],
  ['harbour/contracts','HarbourContracts'],['harbour/port','harbourAt'],['harbour/specialty-cargo','specialtyCargo'],['vessels/hull-dynamics','initializeWaterplanes waterplanes seaDensity'],
  ['harbour/shore-salvage','ShoreSalvage'],['harbour/treasury','Treasury'],['vessels/shipyard','Shipyard'],
  ['storage/ledger','Ledger'],['storage/account-schema','AccountSchema'],
@@ -368,7 +369,7 @@ async function checkTransactions(e){
 }
 
 async function checkFirstSoup(e){
- const {Ledger,AccountSchema,FishMarket,Boat,FLEET_SPECS,HARBOURS,fishingSpecies}=e;
+ const {Ledger,AccountSchema,FishMarket,Boat,FLEET_SPECS,HARBOURS,fishingSpecies,setLanguage}=e;
  Boat.ship=FLEET_SPECS[0];
  const sardine=fishingSpecies.find(f=>f.id==='sardine'), scad=fishingSpecies.find(f=>f.id==='scad');
  const soup=FishMarket.menu.find(f=>f.id==='soup');
@@ -413,7 +414,19 @@ async function checkFirstSoup(e){
      assert.equal(Ledger.state.coins,before+7);
      assert.equal(Ledger.state.finance.turn,0);
      assert.notEqual(offer(port.id)?.id,quote.id);
-     await assert.rejects(FishMarket.sell(quote.id,lot,bid,port.id),/鱼舱或收购价已有变动/);
+     const settled=Ledger.state, snapshot=structuredClone(settled), berth=[Boat.x,Boat.z];
+     try {
+       for(const [lang,message] of [
+         ['en','The catch or its price has changed. Check the new offer.'],
+         ['zh','鱼舱或收购价已有变动，请查看新报价。'],
+       ]){
+         setLanguage(lang);
+         await assert.rejects(FishMarket.sell(quote.id,lot,bid,port.id),{name:'Error',message});
+         assert.strictEqual(Ledger.state,settled,'rejected sale must not publish a transaction');
+         assert.deepEqual(Ledger.state,snapshot);
+         assert.deepEqual([Boat.x,Boat.z],berth);
+       }
+     } finally {setLanguage('en');}
      assert.equal(Ledger.state.coins,before+7);
    }
  }
