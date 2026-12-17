@@ -119,9 +119,14 @@ test('manifest is deterministic, fingerprinted and opt-in for web only', () => {
   assert.throws(()=>addLocalCache(new Map([['game.0000000000000000.js','wrong']]),'<body></body>',['game.0000000000000000.js']),/Invalid fingerprinted/);
 });
 
+let publishedFiles;
+function publishedBuild() {
+  return publishedFiles ??= require('./build-game.cjs').renderBuild(true,{previewWebsite:false});
+}
+
 test('only the published web game installs the service worker', () => {
   const {renderBuild} = require('./build-game.cjs');
-  const web = renderBuild(true,{previewWebsite:false});
+  const web = publishedBuild();
   const diagnostics = renderBuild(true,{diagnostics:true,previewWebsite:false});
   assert.ok(web.has('sw.js'));
   assert.match(web.get('index.html'), /register\('\/sw\.js'/);
@@ -203,8 +208,7 @@ test('a cache write failure after verification cannot evict the previous working
 });
 
 test('published WebGL2 GLSL is fetched only on use and matches data-glsl', async () => {
-  const {renderBuild} = require('./build-game.cjs');
-  const files = renderBuild(true,{previewWebsite:false});
+  const files = publishedBuild();
   const shell = files.get('index.html');
   const [,shaders] = shell.match(/data-glsl="(glsl[.][a-f0-9]{16}[.]json)"/);
   assert.equal(createHash('sha256').update(files.get(shaders)).digest('hex').slice(0,16),shaders.split('.')[1]);
