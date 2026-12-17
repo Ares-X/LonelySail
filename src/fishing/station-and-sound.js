@@ -187,6 +187,7 @@ const FishingStation = {
 };
 
 const fishingSprayRandom = mulberry32(0x641bf85a);
+const fishingSpraySpreadRandom = mulberry32(0x4653504a);
 const fishingSoundRandom = mulberry32(0x506c6f70);
 function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle, ringAt) {
   const x = worldX - Waves.originX, z = worldZ - Waves.originZ;
@@ -201,7 +202,7 @@ function fishingSplash(worldX, worldZ, strength, contact, heading=Fishing.angle,
   for (let i = 0; i < count; i++) {
     const ray = fishingSprayRandom() * TAU, speed = (.3 + fishingSprayRandom()) * size;
     Spray.emit(source,[Math.cos(ray)*speed+dx*sweep,(soft?.16:.42)+(.55+fishingSprayRandom())*size,Math.sin(ray)*speed+dz*sweep],
-      .16, .29 + size * .21, 1, (.024 + .046 * fishingSprayRandom()) * size);
+      .16, .29 + size * .21, 1, (.024 + .046 * fishingSprayRandom()) * size, fishingSpraySpreadRandom);
   }
   if (contact) FishingSound.contact(contact,x,y,z,size,Fishing.catchFish);
   else if (Snd.ready) Snd.ripple(x,y,z,size);
