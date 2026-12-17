@@ -27,6 +27,7 @@ const BUTTON={
   fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land',fightLoad:'#fish-load',
   fishKit:'#fish-kit',fishBook:'#fish-book[open]',fishBait:'#fish-book[open] #fish-bait',closeFishKit:'#fish-kit-done',
   yard:'#office-tabs [data-office="shipyard"]',
+  tackle:'#office-tabs [data-office="tackle"]',shopBait:'#port-office[open] #market-selectedBait',buyBait:'#port-office[open] #market-buy-selectedBait',
   camera:'#nature-camera',shutter:'#nature-shutter',stow:'#nature-stow',climb:'#voyage-climb'
 };
 const EXIT={complete:0,operation:1,configuration:2};
@@ -321,6 +322,78 @@ async function swapStockFishingBait(page,empty){
  return confirmed?{changed:true,baitId:confirmed.id,stock:confirmed.stock}:{changed:false,reason:'tackle-did-not-enable-cast'};
 }
 
+// Buy only the current ordinary bait through the manual harbour tackle shelf.
+function readBaitCounter(id){
+ const q=window.sailQA, panel=document.querySelector('#port-office[open]');
+ const shown=e=>Boolean(e?.getClientRects().length&&!e.closest('[hidden]'));
+ const active=panel?.querySelector('[data-office="tackle"][aria-pressed="true"]');
+ const select=panel?.querySelector('#market-selectedBait'), buy=panel?.querySelector('#market-buy-selectedBait');
+ const status=panel?.querySelector('#office-status');
+ const bait=q.Fishing.baits.find(b=>b.id===id&&b.method==='float'&&!b.entryImpact);
+ const harbour=q.harbourAt()?.id, a=q.Ledger.state, pack=q.FishMarket?.packSize;
+ if(!q.Ledger.loaded||!harbour||!bait||q.Fishing.phase!=='off'||q.Fishing.baitId!==id||
+    !shown(panel)||!shown(active)||!shown(select)||!status||select.disabled||
+    !Array.from(select.options).some(o=>o.value===id&&!o.disabled))return null;
+ return {harbour,id,name:bait.name,pack,price:bait.packPrice,stock:a.fishMarket.bait[id],coins:a.coins,revision:a.revision,
+   turn:a.finance.turn,entry:a.finance.entries[0]||null,selected:select.value,optionLabel:select.selectedOptions[0]?.textContent.trim(),
+   canBuy:shown(buy)&&!buy.disabled,busy:q.PortOffice.busy,ackVisible:shown(status),
+   status:status.textContent.trim(),error:status.dataset.error==='true'};
+}
+
+function baitPurchaseReady(before){
+ return Boolean(before?.harbour&&before.canBuy&&before.busy===false&&before.status===''&&
+   before.id===before.selected&&before.optionLabel===before.name&&
+   before.stock===0&&[before.pack,before.price,before.coins,before.revision,before.turn].every(Number.isSafeInteger)&&
+   before.pack>0&&before.price>0&&before.coins>=before.price);
+}
+
+function confirmBaitRestock(before,after){
+ if(!baitPurchaseReady(before)||!after||before.id!==after.id||before.harbour!==after.harbour||
+    before.name!==after.name||before.id!==after.selected||after.optionLabel!==after.name||
+    after.pack!==before.pack||after.price!==before.price||after.stock!==before.stock+before.pack||
+    after.coins!==before.coins-before.price||!Number.isSafeInteger(after.revision)||after.revision<=before.revision||
+    after.turn!==before.turn||after.busy!==false||after.error||!after.ackVisible||after.status!==before.name+'已补充。')return null;
+ const e=after.entry;
+ if(!e||e.turn!==before.turn||e.label!=='购入'+before.name||e.amount!==-before.price||e.balance!==after.coins)return null;
+ return {id:before.id,name:before.name,harbour:before.harbour,amount:before.price,stock:after.stock};
+}
+
+async function restockBait(page,harbour,id){
+ if(!await activate(page,BUTTON.openOffice)||!await visible(page,BUTTON.office))
+   return {reason:'bait-counter-unavailable'};
+ try {
+   if(!await activate(page,BUTTON.tackle))return {reason:'bait-counter-unavailable'};
+   const pick=await page.evaluate(readBaitCounter,id);
+   if(!pick||pick.harbour!==harbour||pick.stock!==0)return {reason:'no-visible-empty-counter-at-berth'};
+   if(pick.selected!==id){
+     const select=page.locator(BUTTON.shopBait);
+     if(!await select.isVisible()||!await select.isEnabled())return {reason:'bait-option-unavailable'};
+     await select.selectOption(id);
+   }
+   const before=await page.evaluate(readBaitCounter,id);
+   if(!baitPurchaseReady(before)||before.harbour!==harbour||before.id!==id)
+     return {reason:'bait-not-buyable-once'};
+   const buy=page.locator(BUTTON.buyBait).first();
+   if(!await buy.isVisible()||!await buy.isEnabled())return {reason:'bait-not-buyable-once'};
+   try{await buy.click({timeout:5000});}
+   catch(error){if(error.name==='TimeoutError')return {reason:'bait-buy-button-unavailable'};throw error;}
+   let ready;
+   try{
+     // A ledgerchange first refreshes the shelf; only this completed original
+     // action then writes the new visible acknowledgment to the office.
+     ready=await page.waitForFunction(({revision,ack})=>{
+       const q=window.sailQA, status=document.querySelector('#port-office[open] #office-status');
+       const line=status?.getClientRects().length?status.textContent.trim():'';
+       return !q.PortOffice.busy&&Boolean(line)&&(status.dataset.error==='true'||
+         q.Ledger.state.revision>revision&&line===ack);
+     },{revision:before.revision,ack:before.name+'已补充。'},{timeout:5000});
+   }catch(error){if(error.name==='TimeoutError')return {reason:'no-matching-bait-purchase-receipt'};throw error;}
+   await ready.dispose();
+   const purchase=confirmBaitRestock(before,await page.evaluate(readBaitCounter,id));
+   return purchase?{purchase}:{reason:'no-matching-bait-purchase-receipt'};
+ } finally {if(await visible(page,BUTTON.office))await activate(page,BUTTON.closeOffice);}
+}
+
 async function castFromReady(page){
  if(!await activate(page,BUTTON.cast))return null;
  let result;
@@ -457,7 +530,8 @@ function createRescueInput(){
 function strategy(personality,rate){
  const rescue=createRescueInput();
  // Let the first leg leave the harbour before looking for a normal cast.
- let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, retainingFight=false, baitBlocked=false, held=false, attempt=0, net=null;
+ let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, retainingFight=false, held=false, attempt=0, net=null;
+ let baitNeed=null;
  const keyId=()=>personality+'-'+ ++attempt;
  const routeIds=personality==='explorer'?['flying-fish','star-tide','squall-passage','verdant-atoll']:['cape','home'];
  let leg=0,nextLook=100,nextYard=65,quote=null,returnDeskBerth=null;
@@ -558,7 +632,7 @@ function strategy(personality,rate){
  }
  async function fish(page,s,r){
    const now=r.time(s);
-   if(baitBlocked)return s.fish==='off'?false:'supplies-needed';
+   if(baitNeed)return s.fish==='off'?false:'supplies-needed';
    if(!fishing){
      if(now<nextFish||s.harbour||s.grounding||s.anchor)return false;
      // The same player-facing entry stops cruise control itself, retaining
@@ -603,7 +677,7 @@ function strategy(personality,rate){
              r.add(after,'fishing-supplies-needed',{id:keyId(),item:empty.baitId,stock:empty.stock,reason:change.reason,notice:empty.message});
              // Don't mark phantom fishing or keep reopening the same empty
              // tackle. A supply return/purchase is a separate player action.
-             baitBlocked=true;fishing=false;
+             baitNeed={id:empty.baitId,tried:false};fishing=false;
              const stow=await activate(page,BUTTON.fishOpen);
              const confirmed=stow&&await page.evaluate(()=>window.sailQA.Fishing.phase==='off');
              if(!confirmed)r.add(after,'attempt-unverified',{
@@ -655,6 +729,18 @@ function strategy(personality,rate){
      }
      if(rescue.settling(r.time(s)))return 'recovering-from-overboard';
      if(personality==='fisher'){
+       if(baitNeed&&!baitNeed.tried&&s.harbour&&!s.pilot&&s.fish==='off'){
+         baitNeed.tried=true; // No repeat click on disabled, hidden or unconfirmed purchases.
+         const {purchase,reason}=await restockBait(page,s.harbour,baitNeed.id);
+         const after=await page.evaluate(browserSnapshot);
+         if(purchase){
+           r.add(after,'purchase',{id:keyId(),item:purchase.name,amount:purchase.amount,baitId:purchase.id,stock:purchase.stock,
+             harbour:purchase.harbour,reason:'ordinary-bait-dock-receipt'});
+           baitNeed=null;
+           return 'resupplying';
+         }
+         r.add(after,'bait-restock-unverified',{id:keyId(),item:baitNeed.id,harbour:s.harbour,reason});
+       }
        const activity=await fish(page,s,r);
        if(activity)return activity;
      }
@@ -876,5 +962,5 @@ async function main(argv){
  if(runs.some(r=>!r.completed))process.exitCode=EXIT.operation;
 }
 
-module.exports={options,gameURL,recorder,minuteSample,stepBudget,strategy,reachedHorizon,simulateWindow,readSwimHud,readReboard,swimTowardHull,createRescueInput,readEmptyFishingRig,chooseVisibleBait,swapStockFishingBait,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
+module.exports={options,gameURL,recorder,minuteSample,stepBudget,strategy,reachedHorizon,simulateWindow,readSwimHud,readReboard,swimTowardHull,createRescueInput,readEmptyFishingRig,chooseVisibleBait,swapStockFishingBait,readBaitCounter,confirmBaitRestock,restockBait,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
