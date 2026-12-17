@@ -7,6 +7,7 @@ import { byId, setReadout } from '../ui/dom.js';
 import { inView, M4, smooth } from '../core/math.js';
 import { vesselMaterial } from '../vessels/materials.js';
 import { Waves } from '../world/waves.js';
+import { addHomeBayPile } from '../world/home-bay-piles.js';
 import { Sky } from '../world/sky.js';
 import { MeshBuilder } from '../vessels/geometry.js';
 import { Weather } from '../world/weather.js';
@@ -117,10 +118,8 @@ const HomeBay={
     const pileX=homeBayBerth.x+homeBayPier.x,pileZ=homeBayBerth.z+homeBayPier.z;
     for (let x=-25;x<25;x+=.37)
       pier.box(x,.78,-1.55,Math.min(x+.35,25),.91,1.55,wood,vesselMaterial.planking);
-    for (let x=-22;x<=24;x+=4.6) for (const z of [-1.29,1.29]) {
-      const bed=Islands.chartDepth(pileX+x,pileZ+z);
-      pier.cyl([x,Math.min(.76,bed-.24),z],[x,1.15,z],.16,.14,7,weathered,15);
-    }
+    for (let x=-22;x<=24;x+=4.6) for (const z of [-1.29,1.29])
+      addHomeBayPile(pier,x,z,Islands.chartDepth(pileX+x,pileZ+z));
     buoy.cyl([0,-.28,0],[0,.36,0],.46,.36,10,wood,vesselMaterial.planking,true);
     for (const [y,r] of [[-.13,.441],[.20,.393]])
       buoy.cyl([0,y,0],[0,y+.052,0],r,r,10,iron,vesselMaterial.forgedIron);
