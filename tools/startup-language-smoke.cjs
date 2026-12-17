@@ -36,7 +36,8 @@ async function coverLayout(page) {
 }
 
 async function freshAndRestore(browser,file,language,locale) {
-  const words=text[language],page=await browser.newPage({locale,offline:true});
+  const words=text[language],context=await browser.newContext({locale,offline:true});
+  let page=await context.newPage();
   try {
     await page.goto(file);
     await waitForVoyageFrame(page);
@@ -63,9 +64,17 @@ async function freshAndRestore(browser,file,language,locale) {
     await page.locator('button[data-office=shipyard]').click();
     await page.locator('button[data-shipyard=helm]').click();
     await page.waitForFunction(()=>sailQA.Ledger.state.coins===102&&sailQA.Shipyard.fit('sloop').helm===1);
-    await page.reload();
+    // Reloading the sailing tab resumes it. A fresh visit in this same profile
+    // is the player's way back to the opening page (see voyage-slot-smoke.cjs).
+    const opening=await context.newPage();
+    await page.close();
+    page=opening;
+    await page.goto(file);
     await waitForVoyageFrame(page);
+    await page.waitForFunction(()=>sailQA.Ledger.loaded);
     await page.locator('#new-game').waitFor({state:'visible'});
+    assert.equal(await page.evaluate(()=>sailQA.underway),false);
+    assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Shipyard.fit('sloop').helm]),[102,1]);
     assert.equal(await buttonLabel(page.locator('#launch')),words.resume);
     await page.getByRole('button',{name:new RegExp('^'+words.newGame)}).click();
     await page.locator('#decision[open]').waitFor();
@@ -74,7 +83,7 @@ async function freshAndRestore(browser,file,language,locale) {
     await page.locator('#decision').getByRole('button',{name:words.cancel,exact:true}).click();
     assert.equal(await page.locator('#decision').isVisible(),false);
     assert.deepEqual(await page.evaluate(()=>[sailQA.Ledger.state.coins,sailQA.Shipyard.fit('sloop').helm]),[102,1]);
-  } finally {await page.close();}
+  } finally {await context.close();}
 }
 
 async function earlyFailure(browser,file,language) {
