@@ -8,6 +8,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {performance}=require('node:perf_hooks');
+const {createTraderPortWindows}=require('./playtest-sailor-trader-port-windows.cjs');
 
 const PERSONALITIES=['fisher','trader','wanderer','explorer'];
 const SEEDS=[1763,801,1649];
@@ -110,7 +111,8 @@ function missingBindings(){
  return Object.keys(expected).filter(k=>!q||typeof q[k]!==expected[k]||q[k]===null);
 }
 
-function recorder(first){
+function recorder(first,freightRows){
+ const freightTracker=freightRows ? createTraderPortWindows() : null;
  const known=new Set(first.journal.map(e=>e.id));
  const seenSpecies=new Set();
  const seenDiscoveries=new Set(first.discoveries||[]);
@@ -120,7 +122,25 @@ function recorder(first){
  const origin=first.simSeconds;
  let previous=first, ordinal=0, events=[];
  const time=s=>Math.max(0,s.simSeconds-origin);
- function add(state,kind,details={}){events.push({kind,atSeconds:time(state),...details});}
+ function finishFreight(){
+   const row=freightTracker?.finish();
+   if(row)freightRows.push(row);
+ }
+ function add(state,kind,details={},freight){
+   const atSeconds=time(state);
+   events.push({kind,atSeconds,...details});
+   if(!freightTracker||!freight)return;
+   const {confirmation,after}=freight;
+   // A later navigation snapshot cannot replace the original desk's receipt berth or cargo.
+   const witness={...state,harbour:after.harbour,cargo:after.cargo};
+   if(kind==='cargo-accepted'){
+     finishFreight();
+     freightTracker.accept(atSeconds,witness,confirmation);
+   }else if(kind==='delivery-completed'){
+     const row=freightTracker.pay(atSeconds,witness,confirmation);
+     if(row)freightRows.push(row);
+   }
+ }
  function castStarted(s,id,result){
    currentCast={id,hookedSpecies:null};
    add(s,'fish-cast',{id,rangeM:result.rangeM,method:result.method,bait:result.baitId});
@@ -148,6 +168,7 @@ function recorder(first){
    if(s.fish==='off'||s.fish==='lost'||(s.fish==='ready'&&previous.fish==='landed'))currentCast=null;
  }
  function observe(s){
+   if(freightTracker)freightTracker.observe(time(s),s);
    observeFishing(s);
    if(s.dangerText && s.dangerText!==previous.dangerText){
      const id='ship-warning-'+ ++ordinal;
@@ -187,7 +208,7 @@ function recorder(first){
    }
    previous=s;
  }
- return {time,observe,add,castStarted,consume(){const out=events;events=[];return out;}};
+ return {time,observe,add,castStarted,finishFreight,consume(){const out=events;events=[];return out;}};
 }
 
 function visible(page,css){return page.locator(css).first().isVisible();}
@@ -214,7 +235,7 @@ async function sailTo(page,{id,name,kind},rate){
    if(await visible(page,BUTTON.pace))await page.locator(BUTTON.pace).selectOption(String(rate));
    const attempted=await activate(page,BUTTON.pilot);
    const active=await page.evaluate(id=>sailQA.PassagePilot.target?.id===id,id);
-   return {attempted,active,reason:active?null:'pilot-unavailable-or-rejected'};
+   return {attempted,active,reason:active?null:attempted?'pilot-unavailable-or-rejected':'pilot-control-unavailable'};
  } finally {
    if(await visible(page,BUTTON.chart))await activate(page,BUTTON.closeChart);
  }
@@ -555,8 +576,8 @@ function strategy(personality,rate){
  async function releaseFishing(page){
    if(held){await page.keyboard.up('Space');held=false;}
  }
- async function sayAttempt(r,s,action,id,success,reason){
-   r.add(s,success?'attempt-succeeded':'attempt-failed',{action,attemptId:id,reason});
+ async function sayAttempt(r,s,action,id,success,reason,targetId){
+   r.add(s,success?'attempt-succeeded':'attempt-failed',{action,attemptId:id,reason,...(targetId?{targetId}:{})});
  }
  async function navigate(page,s,r){
    if(r.time(s)<nextNavigation||s.pilot||s.grounding||s.anchor)return;
@@ -571,7 +592,9 @@ function strategy(personality,rate){
    },id);
    if(!target)return;
    const move=await sailTo(page,target,rate);
-   if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason);
+   if(move.attempted)await sayAttempt(r,s,'navigate',keyId(),move.active,move.reason,id);
+   // Only an observed UI blocker, not a dispatched or failed voyage.
+   else if(!move.active)r.add(s,'navigation-ui-unverified',{targetId:id,harbour:s.harbour,reason:move.reason});
    if(move.active)leg++;
  }
  async function trade(page,s,r){
@@ -591,7 +614,8 @@ function strategy(personality,rate){
        action='accept-freight';
      }
      if(action){
-       const attemptId=keyId(), confirmation=confirmFreight(action,before,await readFreightResult(page,before.signal));
+       const attemptId=keyId(), after=await readFreightResult(page,before.signal);
+       const confirmation=confirmFreight(action,before,after);
        const now=await page.evaluate(browserSnapshot);
        if(confirmation.state==='unverified'){
          r.add(now,'attempt-unverified',{action,attemptId,reason:confirmation.reason});
@@ -606,7 +630,7 @@ function strategy(personality,rate){
        r.add(now,action==='deliver'?'delivery-completed':'cargo-accepted',{
          id:cargo.id,origin:cargo.origin,destination:cargo.destination,
          ...(action==='deliver'?{amount:confirmation.gross,reason:'new-freight-counter-and-ledger-receipt'}:{})
-       });
+       },{confirmation,after});
        if(action==='deliver'){
          // Give the next ordinary harbour turn a chance to collect a return load
          // before the generic route leaves port. The real desk still decides.
@@ -813,7 +837,9 @@ async function playOne(browser,file,personality,seed,settings,helpers){
    assert.equal(initial.harbour,'home','Ordinary captain must start at the home berth');
    await page.locator(BUTTON.launch).click();
    await page.waitForFunction(()=>sailQA.underway);
-   const first=await read();lastPlace=first.place;latestSeconds=0;observer=recorder(first);
+   const first=await read();lastPlace=first.place;latestSeconds=0;
+   if(personality==='trader')result.traderPortWindows=[];
+   observer=recorder(first,result.traderPortWindows);
    playWall=performance.now();
    session=await context.newCDPSession(page);
    await session.send('Performance.enable');
@@ -871,6 +897,7 @@ async function playOne(browser,file,personality,seed,settings,helpers){
    return result;
  }finally{
    const endPlayWall=performance.now();
+   observer?.finishFreight();
    if(page&&!page.isClosed())await skipper.release(page).catch(()=>{});
    if(context)await context.close();
    const endWall=performance.now();
