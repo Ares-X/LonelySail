@@ -50,7 +50,10 @@ export function initializeLanguageSettings() {
       ['helm-steer-same-time','helmSteerSameTime'], ['helm-steer-lower','helmSteerLower'],
       ['helm-trim-tap','helmTrimTap'], ['helm-trim-alternate','helmTrimAlternate'],
       ['helm-trim-hold','helmTrimHold'], ['helm-trim-trim','helmTrimTrim'],
-      ['helm-trim-ease','helmTrimEase'], ['helm-trim-assist','helmTrimAssist']
+      ['helm-trim-ease','helmTrimEase'], ['helm-trim-assist','helmTrimAssist'],
+      ['helm-look-camera','helmLookCamera'], ['helm-look-boatyard','helmLookBoatyard'],
+      ['helm-look-dive','helmLookDive'], ['helm-rest-aboard','helmRestAboard'],
+      ['helm-rest-exit','helmRestExit']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
