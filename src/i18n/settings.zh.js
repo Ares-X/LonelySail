@@ -114,6 +114,8 @@ export default {
   trialPreviewLabel: "天气预览",
   trialPreviewHint: "在试航中预览天气。",
   trialPreviewNatural: "自然天气",
+  trialSurgePractice: "试一次海啸长浪",
+  trialSurgePassing: "海啸长浪经过中",
   assistHeading: '航行辅助',
   assistPreset: '操船辅助',
   assistPresetNote: '只改变谁来调帆、收帆和稳舵，船的性能相同',
