@@ -128,7 +128,8 @@ function analyzeRun(run) {
       visibleErrors++;
       for (const error of m.pageErrors) faults.push({minute:n, place:m.place ?? null,error:String(error)});
     }
-    if (typeof m.frameStalled === 'boolean') framesObserved++;
+    // The opening snapshot doesn't measure elapsed play; a real fault on it still counts below.
+    if (n > 0 && at.has(n-1) && typeof m.frameStalled === 'boolean') framesObserved++;
     if (m.frameStalled === true) frame ??= n;
     else terminateFrame(n-1,false);
     let newActivity = false;
@@ -227,19 +228,21 @@ function analyzeRound(logs, reviews = []) {
   const falseReports=reviewSelected.filter(x=>!x.confirmed).length;
   const worstBored = Math.max(0,...bored.map(f=>f.duration));
   const perHourBored = active ? bored.length/active : null, shipwrecksPerThreeHours = active ? shipwrecks.length*3/active : null;
+  const boredomKnown = events && has('choices');
   const clearStuck = !runs.some(r=>r.permanentStuck || r.possibleStuck);
   const growth = runs.map(r=>r.memory.growth);
   const failedOrKnown=(failed,known)=>failed?'fail':check(true,known);
   return {runs, full, totalObservedHours:active, top, reviewCandidates:eligible.slice(0,5),
-    metrics:{pageErrors:faults.length,stalledFrames:frameFlags.length,boredPerHour:perHourBored,worstBoredMinutes:worstBored,
+    metrics:{pageErrors:faults.length,stalledFrames:frameFlags.length,boredPerHour:boredomKnown ? perHourBored : null,
+      worstBoredMinutes:boredomKnown || bored.length ? worstBored : null,
       shipwrecksPerThreeHours, reviewedCount:reviewSelected.length,falseReports},
     gates:{
       videoCredibility:failedOrKnown(falseReports>=3,reviewSelected.length===5),
       pageErrors:failedOrKnown(faults.length>0,has('pageErrors')),
-      stalledFrames:failedOrKnown(frameFlags.length>0,has('frame')),
+      stalledFrames:failedOrKnown(frameFlags.length>0,full && runs.every(r=>r.observed.frame===r.targetMinutes)),
       permanentStuck:failedOrKnown(runs.some(r=>r.permanentStuck),has('targets') && has('presence') && clearStuck),
       memory:failedOrKnown(growth.some(x=>x!==null && x > .2),full && growth.every(x=>x!==null)),
-      boredom:failedOrKnown(worstBored>7 || events && has('choices') && perHourBored>1,events && has('choices')),
+      boredom:failedOrKnown(worstBored>7 || boredomKnown && perHourBored>1,boredomKnown),
       secondAndThirdHourNovelty:check(runs.every(r=>[1,2].every(i=>r.hours[i]?.novelKinds.length>0)),events),
       fisherCatchRate:check(each.fisher.every(r=>r.hours.every(h=>h.fish>=6)),events),
       traderDeliveryRate:check(each.trader.every(r=>r.hours.every(h=>h.deliveries>=2)),events),
@@ -250,6 +253,10 @@ function analyzeRound(logs, reviews = []) {
 
 function renderReport(round) {
   const fixed = x=>x===null?'未测':x.toFixed(2);
+  const {boredPerHour,worstBoredMinutes} = round.metrics;
+  const boredom = boredPerHour===null ? '发闷频率未测' : '发闷 '+fixed(boredPerHour)+' 次/小时';
+  const longest = worstBoredMinutes===null ? '最长时段未测' :
+    (boredPerHour===null ? '已记录最长 ' : '最长 ')+worstBoredMinutes+' 分钟';
   const observedNovelty = h=>{
     const plannedMinutes = h.endMinute - (h.hour-1)*60;
     const count = h.novelKinds.length;
@@ -261,7 +268,7 @@ function renderReport(round) {
   const lines=['# 自动水手报告','#1065 · 分析真实采样日志，不替代视频复核。',
     '本轮：'+round.runs.length+' 局，观察 '+fixed(round.totalObservedHours)+' 小时。',
     '| 验收项 | 状态 |','| --- | --- |',...Object.entries(round.gates).map(([k,v])=>'| '+k+' | '+v+' |'),
-    '发闷 '+fixed(round.metrics.boredPerHour)+' 次/小时，最长 '+round.metrics.worstBoredMinutes+' 分钟；沉船 '+fixed(round.metrics.shipwrecksPerThreeHours)+' 次/三小时。',
+    boredom+'，'+longest+'；沉船 '+fixed(round.metrics.shipwrecksPerThreeHours)+' 次/三小时。',
     '视频复核 '+round.metrics.reviewedCount+'/5，已知误报 '+round.metrics.falseReports+'。',
     '## 先修这些',...round.top.map(x=>'- '+cell(x.kind)+(x.action?'/'+cell(x.action):'')+'：'+x.affected+' 局 / '+x.occurrences+' 次，示例 '+cell(x.example)),
     '## 每小时',

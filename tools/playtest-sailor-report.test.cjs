@@ -281,3 +281,67 @@ test('hourly shipyard quotes are not rendered as desires or purchases',()=>{
     [238,[quote],[]],[286,[quote],[]],[334,[quote],[]]]);
   assert.match(report,/\| trader\/317 \| 2 \| 286 \| 无 \| 航速 · 帆装 L1 · 24 银币 \|/);
 });
+
+// Exercise the real collector's output shape, not a claim that these fixture voyages were run.
+function collectorRound() {
+  const {minuteSample,recorder,reachedHorizon}=require('./playtest-sailor.cjs');
+  return people.flatMap(personality=>[1763,154,317].map(seed=>{
+    const initial={simSeconds:17,place:'home',journal:[],choices:['#fish-open','#port-open'],
+      speedMps:1.5,money:120,x:0,z:0,sailedState:'aboard'};
+    const record=recorder(initial);
+    const samples=Array.from({length:181},(_,minute)=>minuteSample(
+      {...initial,simSeconds:initial.simSeconds+60*minute},'sailing',record,minute,
+      {frameStalled:minute===0 ? null : false}));
+    const run={personality,seed,targetMinutes:180,started:true,completed:true,samples};
+    assert.equal(reachedHorizon(run),true);
+    return run;
+  }));
+}
+
+test('the collector-shaped complete 12-run matrix observes 180 frame intervals per run, not the launch snapshot',()=>{
+  const logs=collectorRound();
+  assert.equal(logs.every(r=>r.samples[0].frameStalled===null),true);
+  const round=analyzeRound(logs);
+  assert.equal(round.full,true);
+  assert.equal(round.totalObservedHours,36);
+  assert.equal(round.runs.every(r=>r.observed.frame===180),true);
+  assert.equal(round.gates.stalledFrames,'pass');
+});
+
+test('a missing render interval or a gap is unverified; a real frame stall still fails at launch or later',()=>{
+  for (const remove of [false,true]) {
+    const logs=collectorRound();
+    if (remove) logs[0].samples.splice(60,1);
+    else logs[0].samples[60].frameStalled=null;
+    assert.equal(analyzeRound(logs).gates.stalledFrames,'unverified');
+    for (const minute of [0,180]) {
+      logs[0].samples.find(s=>s.minute===minute).frameStalled=true;
+      const round=analyzeRound(logs);
+      assert.equal(round.gates.stalledFrames,'fail');
+      assert.equal(round.runs[0].flags.some(f=>f.kind==='stalled-frame'&&f.startMinute===minute),true);
+      logs[0].samples.find(s=>s.minute===minute).frameStalled=null;
+    }
+  }
+});
+
+test('visible actions cannot fill missing choice observations or report no boredom',()=>{
+  const logs=collectorRound();
+  assert.equal(logs.every(r=>r.samples.every(s=>s.eligibleChoices===null && s.visibleActionIds.length>0)),true);
+  const round=analyzeRound(logs), report=renderReport(round);
+  assert.equal(round.gates.boredom,'unverified');
+  assert.deepEqual([round.metrics.boredPerHour,round.metrics.worstBoredMinutes],[null,null]);
+  assert.match(report,/发闷频率未测，最长时段未测/);
+  assert.doesNotMatch(report,/发闷 0\.00 次\/小时|最长 0 分钟/);
+});
+
+test('a measured zero stays zero, and a measured long bout can fail even in partial coverage',()=>{
+  const observed=analyzeRound(full());
+  assert.equal(observed.gates.boredom,'pass');
+  assert.deepEqual([observed.metrics.boredPerHour,observed.metrics.worstBoredMinutes],[0,0]);
+  const cut=make({}, {completed:false});
+  cut.samples.length=9;
+  const round=analyzeRound([cut]);
+  assert.equal(round.gates.boredom,'fail');
+  assert.deepEqual([round.metrics.boredPerHour,round.metrics.worstBoredMinutes],[null,8]);
+  assert.match(renderReport(round),/发闷频率未测，已记录最长 8 分钟/);
+});
