@@ -150,10 +150,37 @@ async function reminders(page) {
   await page.locator('#fish-line-assist').selectOption('on');
   await page.locator('#fish-kit-done').click();
   await emptyPair(page,true);
-  await page.evaluate(()=>sailQA.warm(4));
-  assert.equal(await page.locator(hint).isVisible(),false);
-  await page.locator('#fish-action').click();
-  await contact(page,'float');
+  const expiry=await page.evaluate(()=>{
+    const {Fishing:f,FishingHUD:h,S}=sailQA, dt=1/30, take=f.take;
+    const state=()=>({phase:f.phase,hud:h.phase,age:f.age,window:f.biteWindow,kind:f.take?.kind??null,sim:S.simT});
+    const before=state(), budget=Math.ceil((before.window-before.age)/dt)+2;
+    let steps=0, lastAge=before.age;
+    // Step the ordinary voyage through this fish's own strike window. A stuck clock is a failure.
+    if (budget<=150) for (;steps<budget && f.phase==='bite';steps++) {
+      const now=S.simT;
+      lastAge=f.age;
+      sailQA.step(dt);
+      if (S.simT===now) break;
+    }
+    return {before,after:state(),steps,lastAge,dt,
+      retaking:!!take && f.take===take && take.elapsed<0 && !!take.retryMessage};
+  });
+  const expiryLog=JSON.stringify(expiry);
+  assert.equal(expiry.before.phase,'bite',expiryLog);
+  assert.ok(expiry.steps>0 && expiry.lastAge+expiry.dt>expiry.before.window,expiryLog);
+  assert.equal(expiry.after.hud,expiry.after.phase,expiryLog);
+  assert.equal(await page.locator(hint).isVisible(),false,expiryLog);
+  if (expiry.after.phase==='wait') {
+    assert.ok(expiry.retaking,expiryLog);
+    // The line is still in the water; the action button does not cast during the retry.
+    const cue=await sampleContact(page,1800);
+    assert.ok(cue && !cue.ready,'同饵再咬前须真的触饵');
+    assert.equal(await page.locator(hint).isVisible(),false,'试饵不会显示教学提示');
+  } else {
+    assert.equal(expiry.after.phase,'lost',expiryLog);
+    await page.locator('#fish-action').click();
+    await contact(page,'float');
+  }
   const bite=await swallow(page);
   assert.equal(await page.locator(hint).isVisible(),false,'仍未中鱼时不反复提醒');
   await page.keyboard.down('Space');
