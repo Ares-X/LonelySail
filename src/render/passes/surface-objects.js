@@ -339,7 +339,7 @@ function drawSurfaceObjects(vp, eye, lightVP, lanternPos, frameTime, mirrored, o
 
 function drawNavigationLights(W, lights, lanternPos) {
   const beacon = S.lanternOn;
-  if (beacon > .05 || lights.some(light=>light.harbour || light.vessel || light.power>.05)) {
+  if (beacon > .05 || lights.some(light=>light.harbour || light.vessel)) {
     const P = PR.glow; setU(P, 'uVP', Cam.vp); setU(P, 'uEye',Cam.pos);
     const haze=Math.max(W.fogA,.7*W.rain), focal=.5*RT.h/Math.tan(Cam.fov*.5);
     setU(P,'uHaze',haze); setU(P,'uFocal',focal); setU(P,'uBeam',[0,0,0]);
@@ -358,19 +358,18 @@ function drawNavigationLights(W, lights, lanternPos) {
         drawPoints(P,fullscreen,State.additiveTested,0,1);
         continue;
       }
-      if (L.mesh && !L.power) continue;
       const gp=[L.p[0],L.p[1]+lighthouseLensY,L.p[2]];
       const towardEye=norm3([Cam.pos[0]-gp[0],Cam.pos[1]-gp[1],Cam.pos[2]-gp[2]]);
       setU(P,'uP',add3(gp,scale3(towardEye,1.4)));
       const wickPixels=RT.h*.45/(Math.tan(Cam.fov*.5)*Math.max(20,L.d));
       setU(P,'uSize',Math.max(2,Math.min(10,wickPixels)+(8.+9.*haze)*RT.h/900));
-      setU(P,'uCol',scale3([1,.79,.48],1.65*L.power*L.flame*Math.exp(-L.d*W.fog*.8)));
+      setU(P,'uCol',scale3([1,.79,.48],1.65*beacon*L.flame*Math.exp(-L.d*W.fog*.8)));
       drawPoints(P,fullscreen,State.additiveTested,0,1);
       // Two opposed beams (beamHeading), dipping to meet the sea about 1.6 km out.
       // Only rain and haze scatter them into view; the glow shader spreads each into 160 widening puffs (BEAM_PUFFS).
       if (haze>.02) {
         setU(P,'uP',gp);
-        setU(P,'uCol',scale3([1,.86,.66],.6*L.power*haze*Math.exp(-L.d*W.fog*.5)));
+        setU(P,'uCol',scale3([1,.86,.66],.6*beacon*haze*Math.exp(-L.d*W.fog*.5)));
         for (const side of [0,Math.PI]) {
           const turn=beamHeading()+side;
           setU(P,'uBeam',[Math.sin(turn)*900,-11,Math.cos(turn)*900]);

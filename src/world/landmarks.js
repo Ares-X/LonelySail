@@ -25,41 +25,18 @@ function addShoreOilBurner(mesh,x,y,z,radius,wickMaterial=3){
   mesh.cyl([x,y-radius*.28,z],[x,y+radius*.52,z],radius*.19,radius*.075,7,[.84,.56,.24],wickMaterial,true);
 }
 
-const lighthouseLimewash=[.76,.70,.57];
-function addLighthouseShaft(B,courses){
-  const {towerPaint}=vesselMaterial,ochre=[.49,.14,.075];
-  for (let i = 0; i < courses; i++) {
+function buildLighthouse() {
+  const B = new MeshBuilder(), {towerPaint, forgedIron}=vesselMaterial;
+  const limewash=[.76,.70,.57], ochre=[.49,.14,.075];
+  for (let i = 0; i < 6; i++) {
     const y0=i*3, y1=y0+3;
-    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i===3||i===4?ochre:scale3(lighthouseLimewash,.90+.019*i),towerPaint);
+    B.cyl([0,y0,0],[0,y1,0],2.3-i*.14,2.3-(i+1)*.14,20,i===3||i===4?ochre:scale3(limewash,.90+.019*i),towerPaint);
   }
-}
-function buildLighthouseRuin(){
-  const B=new MeshBuilder(),{towerPaint}=vesselMaterial,limewash=lighthouseLimewash;
-  addLighthouseShaft(B,3);
-  // Broken masonry, no room left for a lantern or its iron balcony.
-  const rim=[9,9,9.4,10.1,10.7,10.4,9.8,9.2,9,9,9,9,9,9.5,10.2,10.5,10,9.6,9.25,9];
-  for(let i=0;i<rim.length;i++){
-    const k=(i+1)%rim.length;
-    if(rim[i]===9 && rim[k]===9) continue;
-    const at=(j,r,y)=>[r*Math.cos(j*TAU/rim.length),y,r*Math.sin(j*TAU/rim.length)];
-    const a=at(i,1.88,rim[i]), b=at(k,1.88,rim[k]);
-    const innerA=at(i,1.44,Math.max(9,rim[i]-.2)),innerB=at(k,1.44,Math.max(9,rim[k]-.2));
-    B.quad(at(i,1.88,9),a,b,at(k,1.88,9),scale3(limewash,.68),towerPaint);
-    B.quad(a,innerA,innerB,b,scale3(limewash,.56),towerPaint);
-    B.quad(at(i,1.44,9),at(k,1.44,9),innerB,innerA,scale3(limewash,.52),towerPaint);
-  }
-  B.box(-3,-1,-3,3,.2,3,[.40,.35,.28],coastMaterial.quayStone);
-  return B.build();
-}
-function buildLighthouse(state='lit') {
-  const B=new MeshBuilder(),{towerPaint,forgedIron}=vesselMaterial,limewash=lighthouseLimewash;
-  addLighthouseShaft(B,6);
   B.cyl([0, 18, 0], [0, 18.4, 0], 2.2, 2.2, 14, [0.08, 0.08, 0.08], forgedIron);
   const iron = [0.047, 0.061, 0.061];
   B.cyl([0,18.40,0],[0,18.71,0],1.28,1.19,16,iron,forgedIron,true);
   B.cyl([0,18.70,0],[0,18.94,0],.30,.34,10,iron,forgedIron,true);
-  // The new towers' flashes use the shared glow; a closed shutter must not leave a luminous wick mesh.
-  if(state==='lit') addShoreOilBurner(B,0,lighthouseLensY,0,.36);
+  addShoreOilBurner(B,0,lighthouseLensY,0,.36);
   // A brass backplate reflects the oil flame through the seaward opening.
   B.cyl([0,19.39,-.47],[0,19.39,-.34],.48,.56,14,[.38,.25,.116],pearlFinish.bronze,true);
   // Recessed landings follow the stairs around the limewashed shaft.
@@ -1140,7 +1117,7 @@ function buildCoastalPines(I,site) {
 
 export {
   addShoreBoulder, addShoreOilBurner, addShorePennant, addShoreRocks, buildCapeScenery,
-  buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildLighthouse, buildLighthouseRuin, buildReefRemains,
+  buildCoastalPines, buildDagonTablet, buildHarbourWorks, buildLighthouse, buildReefRemains,
   buildStoneArch, buildWhale, collisionPiers, harbourContact, harbourModel, harbourWorks,
   homeBayPier, lighthouseLensY, placeShoreRocks
 };
