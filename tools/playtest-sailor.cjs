@@ -460,7 +460,7 @@ function strategy(personality,rate){
  let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, baitBlocked=false, held=false, attempt=0, net=null;
  const keyId=()=>personality+'-'+ ++attempt;
  const routeIds=personality==='explorer'?['flying-fish','star-tide','squall-passage','verdant-atoll']:['cape','home'];
- let leg=0,nextLook=100,nextYard=65,quote=null;
+ let leg=0,nextLook=100,nextYard=65,quote=null,returnDeskBerth=null;
  async function viewDockWishes(page,s,r){
    const now=r.time(s);
    if(!s.harbour||s.pilot||s.fish!=='off'||now<nextYard)return;
@@ -501,7 +501,9 @@ function strategy(personality,rate){
    if(move.active)leg++;
  }
  async function trade(page,s,r){
-   if(!s.harbour || r.time(s)<nextOffice || s.pilot)return false;
+   const recheck=returnDeskBerth!==null&&returnDeskBerth===s.harbour;
+   returnDeskBerth=null; // one next dispatch only, never another berth
+   if(!s.harbour || (!recheck&&r.time(s)<nextOffice) || s.pilot)return false;
    nextOffice=r.time(s)+45;
    if(!await activate(page,BUTTON.openOffice)||!await visible(page,BUTTON.office))return false;
    try {
@@ -531,7 +533,12 @@ function strategy(personality,rate){
          id:cargo.id,origin:cargo.origin,destination:cargo.destination,
          ...(action==='deliver'?{amount:confirmation.gross,reason:'new-freight-counter-and-ledger-receipt'}:{})
        });
-       if(action==='deliver')return true;
+       if(action==='deliver'){
+         // Give the next ordinary harbour turn a chance to collect a return load
+         // before the generic route leaves port. The real desk still decides.
+         if(now.harbour===cargo.destination&&now.cargo===null)returnDeskBerth=now.harbour;
+         return true;
+       }
      }
      // Ground truth is the pilot's actual target after the existing port UI,
      // not the chart mark, a different pilot target or a button click.
@@ -862,5 +869,5 @@ async function main(argv){
  if(runs.some(r=>!r.completed))process.exitCode=EXIT.operation;
 }
 
-module.exports={options,gameURL,recorder,minuteSample,stepBudget,reachedHorizon,simulateWindow,readSwimHud,readReboard,swimTowardHull,createRescueInput,readEmptyFishingRig,chooseVisibleBait,swapStockFishingBait,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
+module.exports={options,gameURL,recorder,minuteSample,stepBudget,strategy,reachedHorizon,simulateWindow,readSwimHud,readReboard,swimTowardHull,createRescueInput,readEmptyFishingRig,chooseVisibleBait,swapStockFishingBait,readFreightDesk,confirmFreight,readBoatOffers,playOne,selfCheck};
 if(require.main===module)main(process.argv.slice(2)).catch(e=>{console.error(e.message);process.exitCode=EXIT.configuration;});
