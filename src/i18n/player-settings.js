@@ -90,7 +90,8 @@ export function initializeLanguageSettings() {
       ['trial-shortcuts-enable','trialShortcutsEnable'], ['trial-shortcuts-weather','trialShortcutsWeather'],
       ['trial-shortcuts-time','trialShortcutsTime'],
       ['trial-scene-label','trialSceneLabel'], ['rain-lighthouse-start','trialLighthousePractice'],
-      ['trial-lighthouse-note','trialLighthouseNote']
+      ['trial-lighthouse-note','trialLighthouseNote'],
+      ['trial-preview-weather-label','trialPreviewLabel'], ['trial-preview-natural-weather','trialPreviewNatural']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
@@ -99,6 +100,7 @@ export function initializeLanguageSettings() {
     }
     byId('trial-scene-station').setAttribute('aria-label',t('settings','trialSceneGroup'));
     applyTrialSceneLinkLanguage(byId('scene-sail'));
+    byId('weather-mode').title=t('settings','trialPreviewHint');
     const quality=byId('qual'), qualityOutput=quality.labels[0].querySelector('output');
     qualityOutput.lang=tag;
     if (quality.disabled) qualityOutput.value=automaticQualityReadout();
