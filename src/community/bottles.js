@@ -6,6 +6,11 @@ import { DEPARTURE, Globe } from '../world/geography.js';
 import { communityV1 } from './world-v1.js';
 import { Weather } from '../world/weather.js';
 import { Chart } from '../navigation/chart.js';
+import { applyCommunityText, communityText } from './player-text.js';
+const badRequestText={
+  INVALID_TEXT:'bottleBadText', INVALID_POSITION:'bottleBadPosition',
+  INVALID_WORLD:'bottleBadWorld', INVALID_CURSOR:'bottleBadCursor'
+};
 
 const SeaBottles = {
   init() {
@@ -29,7 +34,7 @@ const SeaBottles = {
     };
     const canUseLocalWaters=()=>{
       if (communityV1.contains(Weather.absZ())) return true;
-      status.textContent='此海域暂未开放投放和寻找漂流瓶。仍可查看或撤回自己的漂流瓶。';
+      status.textContent=communityText('bottleOutside');
       return false;
     };
     const isCurrent=signal=>panel.open && enabled.checked && !signal.aborted;
@@ -51,8 +56,9 @@ const SeaBottles = {
     };
 
     function open() {
+      applyCommunityText(panel);
       panel.showModal();
-      if (enabled.checked && canUseLocalWaters()) status.textContent='可查看附近海域，或投放一封短笺。';
+      if (enabled.checked && canUseLocalWaters()) status.textContent=communityText('bottleReady');
     }
     function render(next,nextMode,append=false) {
       mode=nextMode;
@@ -73,27 +79,27 @@ const SeaBottles = {
           return control;
         };
         if (mode==='mine') {
-          article.append(button('撤回',()=>run(async signal=>{
+          article.append(button(communityText('bottleWithdraw'),()=>run(async signal=>{
             await request('/v1/bottles/'+encodeURIComponent(bottle.id),{method:'DELETE',signed:true,signal});
             if (!isCurrent(signal)) return;
             render(rows.filter(item=>item.id!==bottle.id),'mine');
-            status.textContent='已撤回漂流瓶。';
+            status.textContent=communityText('bottleWithdrawn');
           })));
         } else {
-          article.append(button('标到海图',()=>{
+          article.append(button(communityText('bottleMark'),()=>{
             if (!Chart.markSharedWaypoint(bottle.x,bottle.z)) {
-              status.textContent='瓶子的位置无法设为安全航点。';
+              status.textContent=communityText('bottleUnsafe');
               return;
             }
             panel.close();
-          }),button('屏蔽',()=>{
+          }),button(communityText('bottleHide'),()=>{
             hide(bottle.id,article);
-            status.textContent='已在此浏览器屏蔽这只瓶子。';
-          }),button('举报',()=>run(async signal=>{
+            status.textContent=communityText('bottleHidden');
+          }),button(communityText('bottleReport'),()=>run(async signal=>{
             await request('/v1/bottles/'+encodeURIComponent(bottle.id)+'/report',{method:'POST',signed:true,signal});
             if (!isCurrent(signal)) return;
             hide(bottle.id,article);
-            status.textContent='已提交举报，并在此浏览器屏蔽这只瓶子。';
+            status.textContent=communityText('bottleReported');
           })));
         }
         list.append(article);
@@ -103,9 +109,9 @@ const SeaBottles = {
       if (!panel.open || !enabled.checked || controller) return;
       const pending=new AbortController();
       controller=pending;
-      const timeout=setTimeout(()=>pending.abort(new DOMException('请求超时','TimeoutError')),10000);
+      const timeout=setTimeout(()=>pending.abort(new DOMException('Bottle request timed out','TimeoutError')),10000);
       actions.forEach(button=>{ button.disabled=true; });
-      status.textContent='正在连接……';
+      status.textContent=communityText('bottleConnecting');
       // Aborting fetch cannot interrupt a pending IndexedDB or WebCrypto operation.
       // Settle the UI deadline independently; aborted work cannot publish stale results.
       const aborted=new Promise((_,reject)=>{
@@ -113,12 +119,12 @@ const SeaBottles = {
       });
       Promise.race([aborted,action(pending.signal)]).catch(error=>{
         if (controller!==pending || !panel.open) return;
-        if (error?.name==='TimeoutError') status.textContent='漂流瓶请求超时。若刚才投放或撤回，请先查看我的漂流瓶确认状态。';
-        else if (error.status===429) status.textContent='漂流瓶请求已达限额，请稍后再试。';
-        else if (error.status===404) status.textContent='这只瓶子已漂远、过期或被撤回。';
-        else if (error.status===400) status.textContent=error.message;
-        else if (error.status===409) status.textContent='请求已处理，请查看漂流瓶状态。';
-        else status.textContent='暂时无法连接漂流瓶服务。可以继续航行。';
+        if (error?.name==='TimeoutError') status.textContent=communityText('bottleTimeout');
+        else if (error.status===429) status.textContent=communityText('bottleRate');
+        else if (error.status===404) status.textContent=communityText('bottleGone');
+        else if (error.status===400) status.textContent=communityText(Object.hasOwn(badRequestText,error.code) ? badRequestText[error.code] : 'bottleBadRequest');
+        else if (error.status===409) status.textContent=communityText('bottleReplay');
+        else status.textContent=communityText('bottleOffline');
       }).finally(()=>{
         clearTimeout(timeout);
         if (controller===pending) {
@@ -138,9 +144,8 @@ const SeaBottles = {
       const result=await fetch(url,{method,headers,body:data===undefined ? undefined : body,
         credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal});
       if (!result.ok) {
-        const fallback='短笺或当前位置无法投放。';
         const detail=result.status===400 ? await result.json().catch(()=>null) : null;
-        throw Object.assign(new Error(typeof detail?.message==='string' ? detail.message : fallback),{status:result.status});
+        throw Object.assign(new Error(detail?.message || 'Bottle request failed'),{status:result.status,code:detail?.code});
       }
       return result.json();
     }
@@ -154,7 +159,7 @@ const SeaBottles = {
       area=nextArea;
       cursor=result.nextCursor ?? null;
       render(result.bottles,'nearby',append);
-      status.textContent=list.childElementCount ? '附近海域的漂流瓶' : '这片海域暂时没有漂流瓶。';
+      status.textContent=list.childElementCount ? communityText('bottleNearby') : communityText('bottleEmpty');
     }
 
     entry.hidden=false;
@@ -186,7 +191,7 @@ const SeaBottles = {
       if (!isCurrent(signal)) return;
       cursor=null;
       render(bottles,'mine');
-      status.textContent=bottles.length ? '我的漂流瓶' : '你还没有投放漂流瓶。';
+      status.textContent=bottles.length ? communityText('bottleMine') : communityText('bottleNoOwn');
     }));
     more.addEventListener('click',()=>{
       if (mode==='nearby' && cursor && canUseLocalWaters()) run(signal=>nearby(signal,true));
@@ -195,7 +200,7 @@ const SeaBottles = {
       event.preventDefault();
       if (!canUseLocalWaters()) return;
       const text=message.value.trim();
-      if (!text) { status.textContent='请先写一封短笺。'; return; }
+      if (!text) { status.textContent=communityText('bottleBlank'); return; }
       run(async signal=>{
         await request('/v1/bottles',{method:'POST',data:{...position(),text,world:1},signed:true,signal});
         if (!isCurrent(signal)) return;
@@ -203,7 +208,7 @@ const SeaBottles = {
         rows=[]; mode=area=cursor=null;
         list.replaceChildren();
         more.hidden=true;
-        status.textContent='已投放漂流瓶。';
+        status.textContent=communityText('bottleLaunched');
       });
     });
     document.addEventListener('visibilitychange',()=>{
