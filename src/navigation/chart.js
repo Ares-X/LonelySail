@@ -14,7 +14,7 @@ import { CALM_WIND, OVR, SeaRisk, Weather, vnJ } from '../world/weather.js';
 import { ISL_CELL, Islands, islHeightJ, islShapeJ, outerSkerries, islandSightRange } from '../world/coastlines.js';
 import { harbourContact } from '../world/landmarks.js';
 import { fogChartless, northernFog } from '../world/layout.js';
-import { northernLighthouseMarks } from '../world/northern-lighthouse-sites.js';
+import { northernLighthouseMarks } from './northern-lighthouse-marks.js';
 import { communityV1 } from '../community/world-v1.js';
 import { Snd } from '../audio/soundscape.js';
 import { voyageSlot } from '../storage/keys.js';
@@ -494,6 +494,11 @@ const markedWaters=voyages.filter(v=>v.waterMark).map(v=>({
 }));
 const woodlandAnchorage=markedWaters.find(m=>m.voyageId==='pine-camp');
 function inWaterDirectory(place) { return place.kind==='sea' || !!place.voyageId || place.pole!==undefined; }
+function showTargetWords(place) {
+  setReadout(byId('chart-destination'),place ? ChartSurvey.name(place) : '选择目的地');
+  const water=fishingGrounds[place?.id];
+  setReadout(byId('chart-note'),place ? place.description+(water ? ' '+water.hint : '') : '');
+}
 const Chart = {
   woodlandAnchorage,
   places: [],
@@ -548,6 +553,9 @@ const Chart = {
     byId('chart-coasts').onclick = () => this.catalog(false);
     byId('clear-target').onclick = () => this.select(null);
     byId('chart-weather').addEventListener('toggle',()=>this.draw());
+    byId('chart-marginalia').addEventListener('toggle',event=>{
+      if (event.currentTarget.open) this.revealTargetRow();
+    });
     byId('chart-share').onclick = () => this.copyMark();
     byId('chart-share-position').onclick = () => this.copyPosition();
     addEventListener('hashchange',()=>this.openSharedWaypoint(location.hash));
@@ -778,6 +786,7 @@ const Chart = {
       status.textContent='请选择并复制上方链接';
     }
     status.hidden=false;
+    this.revealTargetRow();
   },
   clearShareLink() {
     this.shareRequest=null;
@@ -807,7 +816,7 @@ const Chart = {
       this.pan=null;
       if (I && !inWaterDirectory(I) && this.region) this.updateView(false,I,null);
     }
-    byId('chart-destination').textContent=I ? ChartSurvey.name(I) : '选择目的地';
+    showTargetWords(I);
     ChartSurvey.documentPlace(I);
     byId('chart-steer').hidden=byId('chart-marginalia').hidden=!I;
     byId('chart-teleport').hidden=!I || voyageSlot!=='free';
@@ -825,15 +834,15 @@ const Chart = {
     launch.hidden = !courseId;
     if (courseId) launch.href = '?scene=' + encodeURIComponent(courseId);
     byId('clear-target').hidden = !I; byId('route-key').hidden = !I;
-    const water = fishingGrounds[I?.id];
-    byId('chart-note').textContent = I ? I.description + (water ? ' ' + water.hint : '') : '';
     this.draw();
-    if (I) {
-      const list=byId('places'), bounds=list.getBoundingClientRect(), row=this.rows.get(I.id)?.getBoundingClientRect();
-      if (!row) return;
-      if (row.top < bounds.top) list.scrollTop += row.top-bounds.top;
-      else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom-bounds.bottom;
-    }
+    this.revealTargetRow();
+  },
+  revealTargetRow() {
+    const selected=this.rows.get(this.target?.id);
+    if (!selected || selected.hidden) return;
+    const list=byId('places'), bounds=list.getBoundingClientRect(), row=selected.getBoundingClientRect();
+    if (row.top<bounds.top || row.height>bounds.height) list.scrollTop+=row.top-bounds.top;
+    else if (row.bottom>bounds.bottom) list.scrollTop+=row.bottom-bounds.bottom;
   },
   pilotage() {
     const I=this.target, x=Weather.absX(), z=Weather.absZ();
@@ -1418,11 +1427,15 @@ const Chart = {
       (exploring ? ' · 已测绘 '+ChartSurvey.count+' 格' : ' · 已遇岛屿 '+Islands.found.size));
     byId('chart-survey-empty').hidden=!exploring;
     ChartSurvey.documentPlace(this.target);
-    if (this.target) setReadout(byId('chart-destination'),ChartSurvey.name(this.target));
-    const prev=this.directoryFix;
-    if (prev && prev.exploring===exploring && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
+    const prev=this.directoryFix, language=document.documentElement.dataset.gameLanguage;
+    if (this.target) {
+      // Switching language must not reselect the waypoint or reset its route or share link.
+      if (prev?.language!==language) showTargetWords(this.target);
+      else setReadout(byId('chart-destination'),ChartSurvey.name(this.target));
+    }
+    if (prev && prev.language===language && prev.exploring===exploring && prev.x===ax && prev.z===az && prev.found===Islands.found.size &&
         prev.visited===TempleView.visited && prev.target===this.target) return;
-    this.directoryFix={x:ax,z:az,exploring,found:Islands.found.size,visited:TempleView.visited,target:this.target};
+    this.directoryFix={x:ax,z:az,exploring,found:Islands.found.size,visited:TempleView.visited,target:this.target,language};
     let nearest=null,best=Infinity,nearBearing=null;
     for (const I of this.places) {
       const row = this.rows.get(I.id), known=ChartSurvey.knows(I);
@@ -1437,6 +1450,7 @@ const Chart = {
       const range=nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
       setReadout(row.querySelector('.place-range'),risk+range);
     }
+    if (prev?.language!==language) this.revealTargetRow();
     this.nearest=nearest;
     const nearestButton=byId('chart-nearest');nearestButton.toggleAttribute('hidden',!!this.target||!nearest);
     if(nearest) setReadout(nearestButton, '标往'+nearest.name+' · '+compassPoint(nearBearing)+' '+bearingText(nearBearing)+' · '+distanceText(best));
