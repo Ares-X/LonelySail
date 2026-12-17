@@ -26,6 +26,8 @@ import enSwimRescue from './swim-rescue.en.js';
 import zhSwimRescue from './swim-rescue.zh.js';
 import enFleet from './fleet.en.js';
 import zhFleet from './fleet.zh.js';
+import enShipFittings from './ship-fittings.en.js';
+import zhShipFittings from './ship-fittings.zh.js';
 import enDeckStations from './deck-stations.en.js';
 import zhDeckStations from './deck-stations.zh.js';
 
@@ -35,6 +37,8 @@ const messages = {
 };
 messages.en.fleet = enFleet;
 messages.zh.fleet = zhFleet;
+messages.en['ship-fittings'] = enShipFittings;
+messages.zh['ship-fittings'] = zhShipFittings;
 const names = {en,zh};
 let locale = 'en';
 

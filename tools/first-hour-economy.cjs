@@ -35,7 +35,7 @@ const standins={
 };
 const entry=[
  ['harbour/freight','Freight SpecialtyFreight'],['harbour/fish-market','FishMarket'],['harbour/provisions','Provisions'],
- ['i18n/language','setLanguage'],
+ ['i18n/language','setLanguage t'],
  ['harbour/contracts','HarbourContracts'],['harbour/port','harbourAt'],['harbour/specialty-cargo','specialtyCargo'],['vessels/hull-dynamics','initializeWaterplanes waterplanes seaDensity'],
  ['harbour/shore-salvage','ShoreSalvage'],['harbour/treasury','Treasury'],['vessels/shipyard','Shipyard'],
  ['storage/ledger','Ledger'],['storage/account-schema','AccountSchema'],
@@ -110,7 +110,7 @@ async function workshop(e,action,inspect=false){
  const before=globalThis.document;
  globalThis.document={...before,createElement:node};
  try{
-   const panel=node('root');e.Shipyard.render(panel);
+   const panel=node('root');e.Shipyard.render(panel,(key,values)=>e.t('ship-fittings',key,values));
    function find(x){if(!x||typeof x!=='object')return null;
      if(x.dataset.shipyard===action)return x;
      return x.children.map(find).find(Boolean);
