@@ -18,25 +18,25 @@
         <button id="chart-share-position" type="button">复制本船航点链接</button>
         <button id="sea-bottles-open" type="button" aria-haspopup="dialog" hidden>漂流瓶</button>
         <details id="chart-encounters" hidden>
-          <summary>海上偶遇</summary>
-          <p id="encounter-disclosure">以正常速度自由航行时，可以与其他玩家共享船位。点对点连接可能让对方看到你的 IP 地址。</p>
+          <summary data-community-text="encounterTitle">Encounters</summary>
+          <p id="encounter-disclosure" data-community-text="encounterDisclosure">When sailing freely at normal speed, you can share your boat’s position with other players. A direct connection may reveal your IP address to the other player.</p>
           <div id="encounter-options" class="encounter-actions">
-            <button id="encounter-toggle" type="button" aria-pressed="false">开启偶遇</button>
-            <button id="encounter-invite-create" type="button">邀请朋友</button>
+            <button id="encounter-toggle" type="button" aria-pressed="false">Enable encounters</button>
+            <button id="encounter-invite-create" type="button" data-community-text="encounterInvite">Invite a friend</button>
           </div>
           <div id="encounter-invite-preview" hidden>
-            <p>朋友邀请你结伴航行。加入后，你们会在约定海域会合，本次试航独立保存。</p>
+            <p data-community-text="encounterPreview">A friend invited you to sail together. If you join, you’ll meet in the agreed area. This practice voyage has its own save.</p>
             <div class="encounter-actions">
-              <button id="encounter-invite-join" type="button">加入结伴</button>
-              <button id="encounter-invite-decline" type="button">暂不加入</button>
+              <button id="encounter-invite-join" type="button" data-community-text="encounterJoin">Join</button>
+              <button id="encounter-invite-decline" type="button" data-community-text="encounterDecline">Not now</button>
             </div>
           </div>
           <div id="encounter-invite-share" hidden>
-            <p>把链接发给一位朋友。请在附近海域等候，朋友需要在 15 分钟内首次加入。</p>
-            <input id="encounter-invite-link" type="url" aria-label="私人结伴链接" readonly>
+            <p data-community-text="encounterShare">Send the link to one friend. Wait in nearby waters. They have 15 minutes to join for the first time.</p>
+            <input id="encounter-invite-link" type="url" aria-label="Private sailing invitation link" data-community-aria="encounterLink" readonly>
             <div class="encounter-actions">
-              <button id="encounter-invite-copy" type="button">复制邀请</button>
-              <button id="encounter-invite-revoke" type="button">撤销邀请</button>
+              <button id="encounter-invite-copy" type="button" data-community-text="encounterCopy">Copy invitation</button>
+              <button id="encounter-invite-revoke" type="button" data-community-text="encounterRevoke">Revoke invitation</button>
             </div>
             <p id="encounter-invite-note" role="status"></p>
           </div>
