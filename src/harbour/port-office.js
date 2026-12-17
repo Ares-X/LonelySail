@@ -216,6 +216,7 @@ const PortOffice = {
       row.className='port-row freight-entry'; copy.className='port-copy';
       const name=document.createElement('strong'), note=document.createElement('small');
       name.textContent=title; note.textContent=detail; copy.append(name,note); row.append(officeIcon(icon),copy,action); parent.append(row);
+      return note;
     };
     const parcel=(list,kind,origin,detail,fee,action)=>{
       const job=Freight.job(kind,origin), card=document.createElement('article');
@@ -338,8 +339,11 @@ const PortOffice = {
     for (const p of HARBOURS) {
       const here=p===port, nav=courseTo(p), action=button('mark-'+p.id,here?'本船所在':'设为航标',()=>this.mark(p),here);
       action.className='office-secondary';
-      entry(here?'anchor':'pin',p.name,here ? '船在本港水域，能接货、卖鱼、修船。' :
-        compassPoint(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+p.description,action,berths);
+      const occupied=here && !!cargo;
+      const detail=here ? (occupied ? t('port-office','occupiedBerth') : '船在本港水域，能接货、卖鱼、修船。') :
+        compassPoint(nav.bearing)+' '+bearingText(nav.bearing)+' · '+distanceText(nav.range)+' · '+p.description;
+      const note=entry(here?'anchor':'pin',p.name,detail,action,berths);
+      if (occupied) note.lang=t('port-office','tag');
     }
     if (!ledger.completed) return;
     const total=document.createElement('p'); total.className='freight-summary';

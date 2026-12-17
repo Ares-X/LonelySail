@@ -34,5 +34,6 @@ export default {
   "weather-survey-short": "Survey",
   "weather-survey-full": "Offshore Weather Survey",
   "glassForecast": "Delivered intact: +{profit} silver · Delivered at 0% cargo condition: −{deliveredLoss} silver · Cargo lost: −{lostCost} silver · Break even at {breakEven}% cargo condition",
+  "occupiedBerth": "In port. You can sell fish and repair your ship. Finish the current shipment before taking another.",
   "tag": "en"
 };
