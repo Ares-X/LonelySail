@@ -13,7 +13,7 @@ const lods=[
   keep:(i,n)=>i<3 || i%2===0 || i===n-1},
 ];
 const bluefin={
- lods, shoulders:.10,
+ lods, shoulders:.10, pectoralArc:.24, // radians at the live shoulder
  sections:[
   [0,.014,.006,.009,.010],[.029,.024,.022,.016,.011],[.070,.038,.047,.032,.016],
   [.112,.051,.073,.051,.012],[.157,.064,.096,.072,.010],[.203,.077,.116,.096,.007],
