@@ -146,7 +146,7 @@
     <button type="button" id="cabin-leave" class="hud-button" aria-keyshortcuts="Escape">回舵</button>
     <button type="button" id="cabin-lamp" class="hud-button" aria-pressed="true">烛灯</button>
     <button type="button" id="cabin-seat" class="hud-button" aria-pressed="false">喝茶</button>
-    <button type="button" id="cabin-log" class="hud-button" aria-haspopup="dialog">手记</button>
+    <button type="button" id="cabin-log" class="hud-button" aria-haspopup="dialog" lang="en">Notebook</button>
     <button type="button" id="cabin-steady" class="hud-button" aria-pressed="false">稳视角</button>
   </section>
   <section id="voyage-swim" aria-labelledby="swim-title" hidden>
@@ -289,11 +289,11 @@
 </div>
 
 <dialog id="cabin-notebook" aria-labelledby="cabin-log-title">
-  <header class="panel-head"><h2 id="cabin-log-title">航海手记</h2><button type="button" id="cabin-log-close" class="panel-close" aria-label="合上手记">×</button></header>
+  <header class="panel-head"><h2 id="cabin-log-title" lang="en">Ship’s notebook</h2><button type="button" id="cabin-log-close" class="panel-close" aria-label="Close notebook" lang="en">×</button></header>
   <form id="cabin-log-form" class="cabin-log-body">
     <p id="cabin-log-status" role="status"></p>
-    <textarea id="cabin-log-text" aria-label="航海手记正文" maxlength="1200" rows="7"></textarea>
-    <button type="submit" class="hud-button">保存手记</button>
+    <textarea id="cabin-log-text" aria-label="Notebook text" maxlength="1200" rows="7"></textarea>
+    <button type="submit" id="cabin-log-save" class="hud-button" lang="en">Save note</button>
   </form>
 </dialog>
 <!-- game -->
