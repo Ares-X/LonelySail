@@ -207,8 +207,7 @@ const Schools = {
         const dir = [f[0] * ca - f[1] * sa, f[1] * ca + f[0] * sa];
         const sc = { x: Boat.x + dir[0] * d, z: Boat.z + dir[1] * d, R: 9 + voyageRandom() * 14,
           cruise:.28+.35*voyageRandom(), weave:.18+.27*voyageRandom(), vx:0, vz:0, life:140+voyageRandom()*120, t:0, k:0 };
-        if (Islands.heightAt(sc.x,sc.z)<-.38) {
-          Object.assign(sc,this.roamingProfile(sc.x,sc.z,voyageRandom));
+        if (Islands.heightAt(sc.x,sc.z)<-.38 && Object.assign(sc,this.roamingProfile(sc.x,sc.z,voyageRandom)).species) {
           this.list.push(sc);
           if (day && voyageRandom()<.7) Birds.spawnHunters(sc);
         }
