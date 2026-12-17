@@ -93,8 +93,10 @@ async function earlyFailure(browser,file,language) {
       localStorage.setItem('lone-sail.language',language); // Seed only this disposable browser profile, before any module.
       Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true});
       const context=HTMLCanvasElement.prototype.getContext;
+      window.startupWebGLRequests=0;
       HTMLCanvasElement.prototype.getContext=function(type,...options) {
-        return type==='webgl2' ? null : context.call(this,type,...options);
+        if (type==='webgl2') { window.startupWebGLRequests++; return null; }
+        return context.call(this,type,...options);
       };
       Object.defineProperty(navigator,'clipboard',{value:{async writeText(value){window.startupReport=JSON.parse(value);}},configurable:true});
     },language);
@@ -107,7 +109,11 @@ async function earlyFailure(browser,file,language) {
       lang:document.documentElement.dataset.gameLanguage,
       live:!!window.sailQA?.rendererReady,
       graphics:window.startupReport.graphics,
-      stage:window.startupReport.failStage,
+      stage:document.documentElement.dataset.failStage,
+      reportStage:window.startupReport.failStage,
+      scenePresented:document.documentElement.hasAttribute('data-scene-presented'),
+      webGLRequests:window.startupWebGLRequests,
+      notice:document.getElementById('err').textContent,
       keys:Object.keys(localStorage)
     }));
     assert.equal(evidence.lang,language);
@@ -116,7 +122,13 @@ async function earlyFailure(browser,file,language) {
     assert.equal(evidence.graphics.webgpu,false);
     assert.equal(evidence.graphics.api,null);
     assert.equal(evidence.graphics.fallbackReason,words.noGPU);
-    assert.equal(evidence.stage,'scene');
+    assert.equal(evidence.webGLRequests,1);
+    assert.equal(evidence.scenePresented,false);
+    assert.ok(evidence.notice.includes(words.noGPU));
+    // The first pending files and the graphics probe start concurrently.
+    // Either pre-frame stage is valid, but the on-screen and copied stages must agree.
+    assert.match(evidence.stage,/^(?:files|scene)$/);
+    assert.equal(evidence.reportStage,evidence.stage);
     assert.ok(evidence.keys.every(key=>['lone-sail.language','lone-sail.departure-scenes'].includes(key)));
     assert.equal(await page.getByRole('button',{name:words.relaunch,exact:true}).isVisible(),true);
   } finally {await page.close();}
