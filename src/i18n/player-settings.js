@@ -77,7 +77,13 @@ export function initializeLanguageSettings() {
       ['living-mail-heading','livingMailHeading'], ['living-mail-approach','livingMailApproach'],
       ['trial-sailing-view-label','trialSailingView'], ['trial-view-chase','trialViewChase'],
       ['trial-view-distant','trialViewDistant'], ['trial-view-deck','trialViewDeck'],
-      ['trial-deck-walk-start','trialDeckWalkStart'], ['trial-deck-walk-actions','trialDeckWalkActions']
+      ['trial-deck-walk-start','trialDeckWalkStart'], ['trial-deck-walk-actions','trialDeckWalkActions'],
+      ['trial-clock-title','trialClockTitle'], ['trial-clock-start','trialClockStart'],
+      ['trial-clock-pause','trialClockPause'], ['trial-clock-slower','trialClockSlower'],
+      ['trial-clock-faster','trialClockFaster'], ['trial-clock-music','trialClockMusic'],
+      ['trial-clock-interface','trialClockInterface'], ['trial-shortcuts-title','trialShortcutsTitle'],
+      ['trial-shortcuts-enable','trialShortcutsEnable'], ['trial-shortcuts-weather','trialShortcutsWeather'],
+      ['trial-shortcuts-time','trialShortcutsTime']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
