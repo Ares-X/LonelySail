@@ -8,22 +8,47 @@ const {waitForVoyageFrame}=require('./game-ready.cjs');
 
 const bounds=[[1440,900],[1024,700],[800,550]];
 const text={
-  en:{title:'LonelySail',weather:'Early morning · Morning mist',newGame:'New game',resume:'Continue',free:'Free mode',hardcore:'Hardcore',
+  en:{title:'LonelySail',ready:'Ready to sail',weather:'Early morning · Morning mist',newGame:'New game',resume:'Continue',free:'Free mode',hardcore:'Hardcore',
     confirmation:'Back up and start',cancel:'Cancel',relaunch:'Reload page',copy:'Copy diagnostic report',noGPU:'This browser does not provide WebGPU.'},
-  zh:{title:'孤帆',weather:'清晨 · 晨间薄雾',newGame:'开始新游戏',resume:'继续游戏',free:'自由模式',hardcore:'硬核模式',
+  zh:{title:'孤帆',ready:'海面就绪',weather:'清晨 · 晨间薄雾',newGame:'开始新游戏',resume:'继续游戏',free:'自由模式',hardcore:'硬核模式',
     confirmation:'备份并开始',cancel:'取消',relaunch:'刷新页面',copy:'复制诊断报告',noGPU:'此浏览器没有 WebGPU。'}
 };
 
 const buttonLabel=loc=>loc.evaluate(node=>node.firstChild.textContent.trim());
-async function coverLayout(page) {
+async function coverLayout(page,file) {
+  assert.equal(page.url(),file);
   const issues=await page.evaluate(()=>{
     const buttons=[...document.querySelectorAll('#departure-actions button')].filter(node=>!node.hidden);
-    const title=document.querySelector('#departure-title');
-    const all=[title,...buttons], out=[];
+    const title=document.querySelector('#departure-title'), weather=document.querySelector('#departure-weather');
+    const all=[title,weather,...buttons], out=[];
+    const style=getComputedStyle(weather), {width,height}=weather.getBoundingClientRect();
+    const boot=document.documentElement.dataset.boot, underway=sailQA.underway;
+    if (location.protocol!=='file:' || boot!=='ready' || underway || weather.hidden || !weather.textContent.trim() ||
+        style.display==='none' || style.visibility!=='visible' || !width || !height)
+      out.push({id:weather.id,protocol:location.protocol,boot,underway,hidden:weather.hidden,display:style.display,visibility:style.visibility,width,height});
     for(const node of all) {
       const {left,right,top,bottom}=node.getBoundingClientRect();
       if(left<0||right>innerWidth+1||top<0||bottom>innerHeight+1||node.scrollWidth>node.clientWidth+1)
         out.push({id:node.id,left,right,top,bottom,scroll:node.scrollWidth,width:node.clientWidth});
+    }
+    // Compare text, not the empty part of the HUD's clipped log box.
+    const deckLog=document.querySelector('#deck-log'), logBounds=deckLog.getBoundingClientRect();
+    const range=document.createRange();
+    range.selectNodeContents(weather);
+    const weatherLines=[...range.getClientRects()];
+    for (const item of [document.querySelector('#deck-location'),deckLog]) {
+      const flow=document.createTreeWalker(item,NodeFilter.SHOW_TEXT);
+      while(flow.nextNode()) {
+        const node=flow.currentNode;
+        if(!node.textContent.trim() || getComputedStyle(node.parentElement).visibility!=='visible') continue;
+        range.selectNodeContents(node);
+        for(const line of range.getClientRects()) for(const cloud of weatherLines) {
+          const clip=item===deckLog?logBounds:line;
+          if(Math.min(line.right,cloud.right,clip.right)-Math.max(line.left,cloud.left,clip.left)>1 &&
+              Math.min(line.bottom,cloud.bottom,clip.bottom)-Math.max(line.top,cloud.top,clip.top)>1)
+            out.push({id:weather.id,overlapping:item.id,text:node.textContent});
+        }
+      }
     }
     for(let i=0;i<buttons.length;i++) for(let j=i+1;j<buttons.length;j++) {
       const a=buttons[i].getBoundingClientRect(),b=buttons[j].getBoundingClientRect();
@@ -44,6 +69,10 @@ async function freshAndRestore(browser,file,language,locale) {
     await page.waitForFunction(()=>sailQA.Ledger.loaded);
     await page.locator('#free-mode').waitFor({state:'visible'});
     assert.equal(await page.locator('#departure-title').textContent(),words.title);
+    const status=page.locator('#boot-status');
+    assert.ok(await status.isVisible());
+    assert.equal(await status.innerText(),words.ready);
+    assert.equal(await status.getAttribute('lang'),language==='zh'?'zh-Hans':'en');
     assert.equal(await page.locator('#departure-weather').textContent(),words.weather);
     assert.equal(await buttonLabel(page.locator('#launch')),words.newGame);
     assert.equal(await buttonLabel(page.locator('#free-mode')),words.free);
@@ -51,7 +80,7 @@ async function freshAndRestore(browser,file,language,locale) {
     assert.equal(await page.locator('#new-game').isVisible(),false);
     for(const [width,height] of bounds) {
       await page.setViewportSize({width,height});
-      await coverLayout(page);
+      await coverLayout(page,file);
     }
     if (language==='en') {
       const words=await page.locator('#departure').innerText();

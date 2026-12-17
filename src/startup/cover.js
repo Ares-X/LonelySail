@@ -154,6 +154,10 @@ function bootStatus(text,completed,total) {
     if(!bar.hasAttribute('value') || bar.value!==completed) bar.value=completed;
   }else if(bar.hasAttribute('value')) bar.removeAttribute('value');
 }
+function bootReadyStatus() {
+  bootStatus(startupText('seaReady'),100,100);
+  document.getElementById('boot-status').dataset.startupText='seaReady';
+}
 // The stages of a start in the order they hold up the helm, each with its share of the bar (they sum to 100). Several run
 // at once, so the bar adds up what each has finished and never goes back, and the line names the first unfinished one.
 // A fourth entry is the line while units are counted, followed by done/total.
@@ -289,7 +293,7 @@ return Object.freeze({
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsLossKey, graphicsRecoveryMode, browserCall, departureRecoveryKey,
   setReportSource:source=>{ reportSource=source; },
   startGraphics, preparedGraphics:()=>voyageGraphics, retryOnWebGL2,
-  savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
+  savePendingDeparture, consumeRecoveredDeparture, bootReadyStatus, showError, startupError,
   takeEarlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
   requestDeparture,
   releaseLaunchListener:()=>document.removeEventListener('click',queueEarlyDeparture)

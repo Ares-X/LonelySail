@@ -2710,7 +2710,6 @@
   },
   "src/render/coordinator.js": {
     "已接回中断时的船位": 1,
-    "海面就绪": 1,
     "航行资源未能载入。请检查网络后刷新页面。": 1
   },
   "src/render/harbour-pass.js": {

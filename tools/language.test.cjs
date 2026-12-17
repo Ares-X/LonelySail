@@ -103,6 +103,28 @@ test('the pre-game cover uses the saved locale before any game module and keeps 
   }
 });
 
+test('the final sea-ready label switches languages without reopening the voyage or changing 100%',()=>{
+  const {buildSync}=require('esbuild');
+  const {runInNewContext}=require('node:vm');
+  const script=buildSync({entryPoints:[require.resolve('../src/startup/cover.js')],
+    bundle:true,format:'iife',target:'es2022',write:false}).outputFiles[0].text;
+  const root={dataset:{boot:'ready'},toggleAttribute(){}},status={dataset:{}},subtitle={},percent={hidden:false};
+  const progress={value:99,max:100,hasAttribute:()=>true};
+  const nodes={'boot-status':status,'boot-progress':progress,'boot-percent':percent,'departure-subtitle':subtitle};
+  const window={addEventListener(){}};
+  const document={documentElement:root,addEventListener(){},getElementById:id=>nodes[id],
+    querySelectorAll:()=>status.dataset.startupText?[status]:[]};
+  runInNewContext(script,{URLSearchParams,window,document,location:{search:''},navigator:{language:'en-US'},
+    sessionStorage:{getItem:()=>null},localStorage:{getItem:()=>null}});
+  const cover=window.LoneSailCover;
+  cover.bootReadyStatus();
+  assert.deepEqual([status.textContent,status.lang,progress.value,progress.max,percent.hidden],['Ready to sail','en',100,100,true]);
+  cover.applyStartupLanguage('zh');
+  assert.deepEqual([status.textContent,status.lang,root.dataset.boot,progress.value],['海面就绪','zh-Hans','ready',100]);
+  cover.applyStartupLanguage('en');
+  assert.equal(status.textContent,'Ready to sail');
+});
+
 test('a saved fallback reason remains evidence, not the active language of the failure notice',async()=>{
   const {buildSync}=require('esbuild');
   const {runInNewContext}=require('node:vm');
