@@ -6,6 +6,7 @@ import { QS, isVoyagePreview } from '../voyage/catalog.js';
 import { underway } from '../voyage/state.js';
 import { canvas } from '../render/context.js';
 import { clamp, smooth } from '../core/math.js';
+import { helmAxisValueText } from '../i18n/player-settings.js';
 import { Weather } from '../world/weather.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
@@ -195,7 +196,7 @@ const TouchHelm = {
     this.axis=-value; // Screen left is positive in the boat's steering frame.
     thumb.style.setProperty('--grip',(50+50*value)+'%');
     thumb.setAttribute('aria-valuenow',String(percent));
-    thumb.setAttribute('aria-valuetext',percent===0 ? '中舵' : (percent<0?'左舵 ':'右舵 ')+Math.abs(percent)+'%');
+    thumb.setAttribute('aria-valuetext',helmAxisValueText(percent));
   },
   release() {
     if(this.axis===null) return;
