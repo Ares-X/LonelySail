@@ -261,6 +261,51 @@ test('a later outside observation does not erase the genuine same-berth receipt'
  assert.deepEqual(r.traderPortWindows[0].paid,{atSeconds:paid[0].atSeconds,amount:120});
 });
 
+
+test('the existing --report path publishes port receipts separately from the original JSON', {timeout:5000}, async()=>{
+ const fs=require('node:fs');
+ const {join}=require('node:path'), {compileFunction}=require('node:vm');
+ const start=compileFunction(fs.readFileSync(join(__dirname,'playtest-sailor.cjs'),'utf8'),
+   ['require','module','process','console']);
+ for(const confirmed of [true,false]){
+  const b=loadTraderFixture({afterOneMinute:true,leaveAfterVerifiedPayment:true,missingResult:!confirmed});
+  const artifacts=new Map(), loaded={exports:{}};
+  const silent={argv:['node','playtest-sailor.cjs','--game','qa.html','--role','trader','--seed','1763',
+    '--minutes','2','--output','raw.json','--report','evidence.md']};
+  await new Promise((resolve,reject)=>{
+   const inject=name=>{
+    if(name==='node:fs')return {
+     statSync(file){assert.equal(file,'qa.html');return {isFile:()=>true};},
+     writeFileSync(file,contents,opts){
+      assert.deepEqual(opts,{flag:'wx'});
+      artifacts.set(file,contents);
+      if(file==='evidence.md')resolve();
+     }
+    };
+    if(name==='./browser.cjs')return {launchBrowser:async()=>({...b.browser,close:async()=>{}})};
+    if(name==='./game-ready.cjs')return b.helpers;
+    return require(name);
+   };
+   inject.main=loaded;
+   start(inject,loaded,silent,{error:message=>reject(Error(message))});
+  });
+  assert.deepEqual([...artifacts.keys()],['raw.json','evidence.md']);
+  const run=JSON.parse(artifacts.get('raw.json')).runs[0], report=artifacts.get('evidence.md');
+  assert.equal(run.completed,true);
+  assert(!Object.hasOwn(run,'portPaymentEvidence'));
+  assert(!Object.hasOwn(run,'receipts'));
+  assert(report.includes('## 已核对的港务付款'));
+  if(confirmed){
+   const event=run.samples.flatMap(m=>m.events).find(e=>e.kind==='delivery-completed');
+   assert.equal(run.samples.at(-1).place,'cloud-mirror');
+   assert.equal(run.samples.at(-1).money-run.samples[0].money,112);
+   assert(report.includes('| 1763 | '+event.id+' | home | 0 | cape | '+event.atSeconds+' | 120 |'));
+  }else{
+   assert(report.includes('| 1763 | 未证 | 未测 | 未测 | 未测 | 未测 | 未测 |'));
+  }
+ }
+});
+
 const proofState=(simSeconds,fish,changes={})=>({simSeconds,fish,place:'cloud-mirror',journal:[],caughtEntries:[],
  sailedState:'aboard',fishSpecies:null,fishReceipt:null,...changes});
 const sampleFish={fishSpecies:'scad',fishReceipt:'run-local-001'};

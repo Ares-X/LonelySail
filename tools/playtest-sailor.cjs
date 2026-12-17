@@ -984,7 +984,7 @@ async function main(argv){
  if(o.report){
    const {analyzeRound,renderReport}=require('./playtest-sailor-report.cjs');
    const reviews=o.reviews?JSON.parse(fs.readFileSync(o.reviews,'utf8')):[];
-   fs.writeFileSync(o.report,renderReport(analyzeRound(runs,reviews)),{flag:'wx'});
+   fs.writeFileSync(o.report,renderReport(analyzeRound(runs,reviews),runs),{flag:'wx'});
  }
  if(runs.some(r=>!r.completed))process.exitCode=EXIT.operation;
 }
