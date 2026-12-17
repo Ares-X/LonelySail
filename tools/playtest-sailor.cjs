@@ -24,7 +24,7 @@ const BUTTON={
   office:'#port-office',openOffice:'#port-open',freight:'#office-tabs [data-office="freight"]',
   accept:'[data-office-key="accept-glass"]',freightPilot:'[data-office-key="pilot"]',
   deliver:'[data-office-key="deliver"]',closeOffice:'#port-office .panel-close',
-  fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land',
+  fishOpen:'#fish-open',cast:'#fish-action',land:'#fish-land',fightLoad:'#fish-load',
   fishKit:'#fish-kit',fishBook:'#fish-book[open]',fishBait:'#fish-book[open] #fish-bait',closeFishKit:'#fish-kit-done',
   yard:'#office-tabs [data-office="shipyard"]',
   camera:'#nature-camera',shutter:'#nature-shutter',stow:'#nature-stow',climb:'#voyage-climb'
@@ -457,7 +457,7 @@ function createRescueInput(){
 function strategy(personality,rate){
  const rescue=createRescueInput();
  // Let the first leg leave the harbour before looking for a normal cast.
- let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, baitBlocked=false, held=false, attempt=0, net=null;
+ let nextNavigation=0, nextFish=20, nextOffice=0, nextMove=0, fishStart=0, fishing=false, retainingFight=false, baitBlocked=false, held=false, attempt=0, net=null;
  const keyId=()=>personality+'-'+ ++attempt;
  const routeIds=personality==='explorer'?['flying-fish','star-tide','squall-passage','verdant-atoll']:['cape','home'];
  let leg=0,nextLook=100,nextYard=65,quote=null,returnDeskBerth=null;
@@ -568,17 +568,24 @@ function strategy(personality,rate){
    const f=await page.evaluate(browserSnapshot);
    if(!fishing){
      if(f.fish!=='ready'){nextFish=now+120;return false;}
-     fishing=true;fishStart=now;
+     fishing=true;retainingFight=false;fishStart=now;
    }
    if(net&&(f.fish==='landed'||f.fish==='lost'||now-net.at>=1.5&&!f.railNet)){
      const id=net.id;net=null;
      if(f.fish==='landed')await sayAttempt(r,f,'net',id,true,null);
      else if(f.fish==='lost'||f.fish==='fight')await sayAttempt(r,f,'net',id,false,f.lastFishReason||'net-window-ended-without-landing');
    }
-   if(!f.underway||f.sailedState!=='aboard'||now-fishStart>=160){
+   const timeToMove=now-fishStart>=160;
+   if(timeToMove){
+     // This is the skipper's relocation time, not a game deadline. Finish
+     // one visibly active, already-held fight; don't start another cast.
+     retainingFight=Boolean(f.underway&&f.sailedState==='aboard'&&!f.halted&&!f.paused&&!f.grounding&&
+       f.fish==='fight'&&f.fishSpecies&&(retainingFight||held&&f.hold)&&await visible(page,BUTTON.fightLoad));
+   }
+   if(!f.underway||f.sailedState!=='aboard'||(timeToMove&&!retainingFight)){
      await releaseFishing(page);
      if(f.fish!=='off')await page.keyboard.press('f');
-     fishing=false;nextFish=now+120;
+     fishing=false;retainingFight=false;nextFish=now+120;
      return false;
    }
    let castConfirmed=false;
@@ -638,7 +645,7 @@ function strategy(personality,rate){
    async act(page,s,r){
      if(s.sailedState==='overboard'&&!s.halted&&s.underway){
        await releaseFishing(page);
-       fishing=false;net=null;
+       fishing=false;retainingFight=false;net=null;
        return rescue.act(page,s,r,keyId);
      }
      await rescue.release(page);
