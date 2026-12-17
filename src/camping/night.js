@@ -1,6 +1,7 @@
 import { lerp, smooth } from '../core/math.js';
 import { sideRandom } from '../core/voyage-seed.js';
 import { byId, calmInterface } from '../ui/dom.js';
+import { applyCampText } from './text.js';
 import { Sky } from '../world/sky.js';
 import { Weather } from '../world/weather.js';
 import { Cam } from '../voyage/camera.js';
@@ -26,6 +27,7 @@ export function restByFire(hours,finish) {
   night={time:0,hours,elapsed,lamp:lantern[3],pitch:CampShore.pitch,finish};
   panel.oncancel=e=>{e.preventDefault();finishNight();};
   byId('camp-skip').onclick=finishNight;
+  applyCampText(panel);
   panel.showModal();
 }
 
