@@ -144,7 +144,7 @@ async function accounting(page) {
       const offer=sailQA.FishMarket.bid(draft,port.id,grade,lot), season=sailQA.FishMarket.season(draft);
       const quote=sailQA.FishMarket.seasonQuote(draft,season,grade,lot);
       await sailQA.FishMarket.sell('sardine',lot,offer,port.id,quote);
-      return {amount:offer+quote.bonus,period:quote.period,posted:sailQA.Ledger.state.fishMarket.lastSeasonSale};
+      return {amount:offer+quote.bonus,period:quote.period,posted:sailQA.Ledger.state.fishMarket.lastTripSeasonSale};
     });
     const sold=await accounting(page);
     assert.equal(sale.posted,sale.period);
