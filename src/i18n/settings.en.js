@@ -59,6 +59,8 @@ export default {
   helmTrialPractice: "In Deck Tools, choose the buoy icon to start a trial in your current waters. Sail between the red and white flags at each of the three gates in order. The gold marker on the heading strip points to the next gate. The blue-green line on the small chart shows your track. Finish to see the time for each leg.",
   helmGustPatches: "Patches of closely packed ripples can mark gusts. If the boat is steady, you can sail through a patch to catch more wind. If the boat leans sharply, hold ",
   helmGustSpill: " to spill wind. Release X once the boat steadies.",
+  livingHarborApproach: "You start in the waters of Setsail Harbor. The red-and-white lighthouse you see in the distance is next to Beacon Cape. Once you’re inside Beacon Cape’s harbor marker, you can use the Harbor Office.",
+  livingAnchorAndRest: "Lower sail to slow down in a shallow bay. Open Deck Tools and select the anchor icon to drop anchor. The boat will swing around its anchor with the wind and waves. You can fish at anchor, or use the rest button on the anchor card and confirm to sleep until dawn. When you’re ready to leave, raise the anchor before raising sail.",
   assistHeading: 'Sailing assistance',
   assistPreset: 'Assistance preset',
   assistPresetNote: 'Changes the help you get at the helm, not the boat’s sailing physics.',
