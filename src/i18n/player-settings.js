@@ -39,6 +39,8 @@ export function initializeLanguageSettings() {
     for (const [id,word,attr] of [
       ['deck-tools-toggle','deckToolsTitle','title'], ['deck-tools-label','deckTools'],
       ['cabin-controls','deckToolsRest','aria-label'],
+      ['cabin-leave','deckRestStop'], ['cabin-lamp','deckRestCandle'],
+      ['cabin-seat','deckRestTea'], ['cabin-steady','deckRestSteady'],
       ['help-open','manualTitle','title'], ['help-open-label','manual'],
       ['help-title','manual'], ['help-close','manualClose','aria-label'],
       ['help-tabs','manualSections','aria-label'],
