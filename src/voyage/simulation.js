@@ -14,7 +14,7 @@ import { DriftIce, ReefSwimmers } from '../wildlife/ice-and-reef.js';
 import { Schools, StarTide } from '../wildlife/schools.js';
 import { Birds } from '../wildlife/seabirds.js';
 import { Whales } from '../wildlife/whales.js';
-import { SeaTurtle } from '../wildlife/sea-turtle.js';
+import { updateResidentTurtle } from '../wildlife/sea-turtle.js';
 import { VoyageEncounters } from '../world/voyage-encounters.js';
 import { Foam } from '../world/foam.js';
 import { Storm, Trail } from '../world/trail-and-storm.js';
@@ -149,7 +149,7 @@ function simulateVoyage(dt, helmDt, viewDt, travelDt=dt) {
   Fishing.update(dt);
   FishingRodMotion.step(dt);
   Fish.update(dt, W); Schools.update(dt, W); Birds.update(dt, W); Whales.update(dt, W);
-  SeaTurtle.update(W);
+  updateResidentTurtle(W);
   TempleView.update();
   if (CampShore.active) CampShore.update(dt,viewDt);
   Cam.update(dt,viewDt);
