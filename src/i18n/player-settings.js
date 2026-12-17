@@ -34,7 +34,8 @@ export function initializeLanguageSettings() {
       ['assist-reef-label','assistReef'], ['assist-reef-note','assistReefNote'],
       ['assist-hold-label','assistHold'], ['assist-hold-note','assistHoldNote'],
       ['sound-graphics-title','soundGraphicsTitle'], ['music-volume-label','musicVolume'],
-      ['environment-effects-label','environmentEffects'], ['music-toggle','playMusic']
+      ['environment-effects-label','environmentEffects'], ['music-toggle','playMusic'],
+      ['camp-audio-title','campAudioTitle'], ['camp-fire-sound-label','campFireSound'], ['camp-roof-sound-label','campRoofSound']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
