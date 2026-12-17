@@ -114,6 +114,8 @@ export default {
   trialDeckWalkActions: "），可去船头、桅旁或船尾。拖动画面环顾，掌舵时回到舵位。",
   freeClockTime: '时间',
   freeClockPause: '停住时间',
+  freeFleetLabel: '换船',
+  freeFleetNote: '船坞里任选一艘',
   trialClockTitle: "天气与船钟",
   trialClockStart: "先合上手册再用这些快捷键。仅在试航中，按 ",
   trialClockPause: " 暂停或恢复船钟，按 ",
