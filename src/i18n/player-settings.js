@@ -10,7 +10,7 @@ export function initializeLanguageSettings() {
   const apply = language => {
     setLanguage(language);
     selector.value = language;
-    document.documentElement.dataset.gameLanguage = language;
+    window.LoneSailCover.applyStartupLanguage(language);
     // The rest of the document is still mostly Chinese during the migration.
     const tag = language==='zh' ? 'zh-Hans' : 'en';
     for (const [id,word,attr] of [

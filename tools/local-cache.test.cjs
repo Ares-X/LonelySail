@@ -310,6 +310,7 @@ test('the published telescope retries new bad bytes once, without bypassing an e
   const {readFileSync} = require('node:fs');
   const {join} = require('node:path');
   const shell=readFileSync(join(__dirname,'../src/startup/web-entry.js'),'utf8');
+  const {default:words}=await import('../src/i18n/startup.zh.js');
   const build=fixture('telescope',null,true), env=environment();
   const {game,spyglass}=build, model='assets/vessels/cabin-spyglass.glb';
   const fileURL=new URL(spyglass,origin).href;
@@ -325,7 +326,7 @@ test('the published telescope retries new bad bytes once, without bypassing an e
     const bootRoot={style:{},dataset:{boot:'ready'},setAttribute(){}};
     vm.runInNewContext(shell,{
       window:{LoneSailCover:{bootRoot,bootQuery:new URLSearchParams(),bootWork(){},showError:assert.fail,
-        installAssets(value){reader=value;}}},
+        installAssets(value){reader=value;},startupText:key=>words[key]}},
       document:{currentScript:{dataset:{game,gameBytes:String(Buffer.byteLength(build.files.get(game))),assets:JSON.stringify([spyglass]),images:'[]',
         models:JSON.stringify({[model]:spyglass}),onDemand:JSON.stringify([spyglass])}},
         querySelectorAll:()=>[],createElement:()=>({}),head:{appendChild(script){script.onload();}}},

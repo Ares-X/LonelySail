@@ -12,9 +12,7 @@ const messages = {
 const names = {en,zh};
 let locale = 'en';
 
-export function preferredLanguage(saved, browser) {
-  return Object.hasOwn(messages,saved) ? saved : /^zh(?:-|$)/i.test(browser) ? 'zh' : 'en';
-}
+export {preferredLanguage} from './locale-choice.js';
 
 export function languageName(language) {
   return names[language];

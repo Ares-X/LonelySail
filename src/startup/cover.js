@@ -1,4 +1,7 @@
-'use strict';
+import en from '../i18n/startup.en.js';
+import zh from '../i18n/startup.zh.js';
+import { preferredLanguage } from '../i18n/locale-choice.js';
+
 window.LoneSailCover = (() => {
 // The cover can arrive well before the rest of this offline HTML document.
 const bootRoot=document.documentElement;
@@ -14,6 +17,27 @@ function browserCall(action,fallback=null) {
   try { return action(); }
   catch { return fallback; }
 }
+const startupWords={en,zh};
+let startupLanguage=preferredLanguage(browserCall(()=>localStorage.getItem('lone-sail.language')),navigator.language);
+const languageTag=()=>startupLanguage==='zh' ? 'zh-Hans' : 'en';
+function startupText(key,values) {
+  const text=startupWords[startupLanguage][key];
+  return values ? text.replace(/\{(\w+)\}/g,(_,name)=>values[name]) : text;
+}
+function applyStartupLanguage(language=startupLanguage) {
+  startupLanguage=language;
+  bootRoot.dataset.gameLanguage=language;
+  document.title=startupText('pageTitle');
+  for (const node of document.querySelectorAll('[data-startup-text],[data-startup-label],[data-startup-title],[data-startup-aria-label]')) {
+    const {startupText:text,startupLabel:label,startupTitle:title,startupAriaLabel:aria}=node.dataset;
+    if (text) node.textContent=startupText(text);
+    if (label) node.firstChild.textContent=startupText(label)+' ';
+    if (title) node.title=startupText(title);
+    if (aria) node.setAttribute('aria-label',startupText(aria));
+    node.lang=languageTag();
+  }
+  document.getElementById('departure-subtitle').hidden=language==='en';
+}
 graphicsRecoveryMode ||= browserCall(()=>sessionStorage.getItem(graphicsRecoveryKey))==='1';
 // The device is opened here, before the game script runs, so its modules can create GPU resources as they load. WebGPU
 // first; where it is missing, offers no adapter or device, or rejected the startup pipelines earlier in this tab
@@ -23,14 +47,14 @@ const graphicsApiKey=voyageStoragePrefix+'graphics-api';
 // What the browser offered, for the failure report when no device comes of it.
 const graphicsProbe={webgpu:!!navigator.gpu, adapter:null, api:null, fallbackReason:null};
 async function openWebGPU() {
-  if (!navigator.gpu) return {missing:'此浏览器没有 WebGPU。'};
+  if (!navigator.gpu) return {missing:startupText('webgpuMissing')};
   const adapter=await navigator.gpu.requestAdapter({powerPreference:'high-performance'});
-  if (!adapter) return {missing:'浏览器没有提供可用的显卡（WebGPU adapter）。'};
+  if (!adapter) return {missing:startupText('noAdapter')};
   const {vendor,architecture,device:model,description}=adapter.info;
   graphicsProbe.adapter={vendor,architecture,device:model,description,fallback:!!adapter.info.isFallbackAdapter,features:[...adapter.features].sort()};
   // The frame timer uses timestamp queries where the adapter offers them.
   const device=await adapter.requestDevice({requiredFeatures:['timestamp-query'].filter(feature=>adapter.features.has(feature))})
-    .catch(error=>({missing:'浏览器没能打开 WebGPU 设备：'+error.message}));
+    .catch(error=>({missing:startupText('deviceFailed',{detail:error.message})}));
   return device.missing ? device : {api:'webgpu',adapter,device};
 }
 // The GLSL ships beside the game: inline in the offline HTML, a file of its own on the web, fetched only here.
@@ -44,19 +68,24 @@ async function readGLSL() {
 }
 async function openWebGL2(fallbackReason) {
   const gl=document.getElementById('c').getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'high-performance'});
-  if (!gl) return {missing:'此浏览器也不能打开 WebGL2。'};
+  if (!gl) return {missing:startupText('webglMissing')};
   return {api:'webgl2',gl,glsl:await readGLSL(),fallbackReason};
 }
 async function openVoyageGraphics() {
-  const asked=bootQuery.get('gpu')==='webgl2' ? 'address' : browserCall(()=>sessionStorage.getItem(graphicsApiKey));
-  const webgpu=asked ? {missing:asked==='address' ? '网址要求 WebGL2。' : asked} : await openWebGPU();
-  const graphics=webgpu.device ? webgpu : await openWebGL2(webgpu.missing);
-  graphicsProbe.api=graphics.api ?? null; graphicsProbe.fallbackReason=webgpu.missing ?? null;
-  return graphics.missing ? {missing:webgpu.missing+graphics.missing} : graphics;
+  const forced=bootQuery.get('gpu')==='webgl2';
+  const previousFailure=forced ? null : browserCall(()=>sessionStorage.getItem(graphicsApiKey));
+  const webgpu=forced ? {missing:startupText('requestedWebGL')} :
+    previousFailure ? {missing:startupText('priorPipelineFailed')} : await openWebGPU();
+  // A previous pipeline failure may be from before the player changed language.
+  // Keep that report verbatim as technical detail rather than as the current notice.
+  const fallbackReason=previousFailure || webgpu.missing;
+  const graphics=webgpu.device ? webgpu : await openWebGL2(fallbackReason);
+  graphicsProbe.api=graphics.api ?? null; graphicsProbe.fallbackReason=fallbackReason ?? null;
+  return graphics.missing ? {missing:startupText('bothReasons',{webgpu:webgpu.missing,webgl:graphics.missing}),cause:previousFailure} : graphics;
 }
 // WebGPU rejected what the voyage needs to start: this tab reloads on WebGL2. Returns false when it already draws with it.
 function retryOnWebGL2(cause) {
-  if (voyageGraphics?.api!=='webgpu' || !browserCall(()=>{ sessionStorage.setItem(graphicsApiKey,'WebGPU 未能编译启动管线：'+String(cause?.message ?? cause).slice(0,300)); return true; })) return false;
+  if (voyageGraphics?.api!=='webgpu' || !browserCall(()=>{ sessionStorage.setItem(graphicsApiKey,startupText('pipelineFailed',{detail:String(cause?.message ?? cause).slice(0,300)})); return true; })) return false;
   location.reload();
   return true;
 }
@@ -67,12 +96,11 @@ function startGraphics(start) {
   bootWork('program',1,1);
   bootWork('world',0,1);
   const unavailable=(reason,cause)=>{
-    showError('孤帆需要 WebGPU 或 WebGL2 来绘制海面，这台设备或浏览器暂时不能提供。'+reason+
-      '请换用新版 Chrome、Edge 或 Safari，并在浏览器设置里打开硬件加速。已保存的航簿不受影响。',cause);
+    showError(startupText('graphicsUnavailable',{reason}),cause);
   };
   openVoyageGraphics().then(graphics=>{
     if (bootRoot.dataset.boot!=='loading') return;
-    if (graphics.missing) { unavailable(graphics.missing); return; }
+    if (graphics.missing) { unavailable(graphics.missing,graphics.cause); return; }
     voyageGraphics=graphics;
     // An exception while the game script loads must reach the startup error handler, not this promise.
     setTimeout(start);
@@ -107,6 +135,9 @@ function consumeRecoveredDeparture() {
 function bootStatus(text,completed,total) {
   const label=document.getElementById('boot-status'), bar=document.getElementById('boot-progress');
   if(label){
+    if (label.dataset.startupText) delete label.dataset.startupText;
+    const tag=languageTag();
+    if (label.lang!==tag) label.lang=tag;
     if(label.textContent!==text) label.textContent=text;
   }
   if(!bar) return;
@@ -123,21 +154,25 @@ function bootStatus(text,completed,total) {
     if(!bar.hasAttribute('value') || bar.value!==completed) bar.value=completed;
   }else if(bar.hasAttribute('value')) bar.removeAttribute('value');
 }
+function bootReadyStatus() {
+  bootStatus(startupText('seaReady'),100,100);
+  document.getElementById('boot-status').dataset.startupText='seaReady';
+}
 // The stages of a start in the order they hold up the helm, each with its share of the bar (they sum to 100). Several run
 // at once, so the bar adds up what each has finished and never goes back, and the line names the first unfinished one.
 // A fourth entry is the line while units are counted, followed by done/total.
 const bootStages=[
   // A published page first compares its release with the server's (see web-entry.js). When they differ the changed
   // files are fetched here and the page reloads into the new release, so every later stage belongs to that one.
-  ['update',10,'正在核对版本','正在更新'],
-  ['program',15,'正在载入航行程序'],
+  ['update',10,'checkRelease','installRelease'],
+  ['program',15,'program'],
   // One line for both: the world is built in a long task that begins as soon as the device arrives, before a new line
   // could be painted.
-  ['world',10,'正在连接显卡、铺开海图'],
-  ['files',20,'正在载入航海资料','正在载入航海资料'],
-  ['renderer',35,'正在编译画面着色器','正在编译画面着色器'],
-  ['port',5,'正在装点港口与海岸'],
-  ['frame',5,'正在绘制第一片海面']
+  ['world',10,'world'],
+  ['files',20,'files','files'],
+  ['renderer',35,'renderer','renderer'],
+  ['port',5,'port'],
+  ['frame',5,'frame']
 ];
 const bootPhases=new Map();
 // completed of total units of one stage. fraction: its share of the work done, where the units differ in size.
@@ -148,16 +183,16 @@ function bootWork(stage,completed,total,fraction=completed/total) {
   for (const [name,share,text,counted] of bootStages) {
     const phase=bootPhases.get(name);
     value+=share*(phase?.fraction ?? 0);
-    if (!line && !(phase && phase.completed>=phase.total)) line=counted && phase ? counted+' '+phase.completed+'/'+phase.total : text;
+    if (!line && !(phase && phase.completed>=phase.total)) line=counted && phase ? startupText(counted)+' '+phase.completed+'/'+phase.total : startupText(text);
   }
-  bootStatus(line ?? '海面就绪',value,100);
+  bootStatus(line ?? startupText('seaReady'),value,100);
 }
 
 function requestDeparture() {
   if (queuedDeparture || bootRoot.dataset.boot!=='loading') return;
   queuedDeparture=true;
   bootRoot.setAttribute('data-departing','');
-  if (!bootPhases.size) bootStatus('启航后将接管船舵，正在载入航行程序');
+  if (!bootPhases.size) bootStatus(startupText('queuedDeparture'));
   // Unlock audio in the original gesture, even if the game arrives seconds later.
   earlyVoyageAudio=browserCall(()=>new (window.AudioContext || window.webkitAudioContext)());
   earlyVoyageAudio?.resume().catch(()=>{});
@@ -188,24 +223,25 @@ function showError(message, cause, retry) {
   bootRoot.dataset.failStage=pending ? pending : bootRoot.hasAttribute('data-scene-presented') ? 'departure' : 'scene';
   bootRoot.dataset.boot='error';
   bootRoot.removeAttribute('data-departing');
-  bootStatus('航行已暂停');
+  bootStatus(startupText('paused'));
   window.removeEventListener('error',startupError);
   if(earlyVoyageAudio) { earlyVoyageAudio.close().catch(()=>{}); earlyVoyageAudio=null; }
   const box = document.getElementById('err');
   if(!box) return;
+  box.lang=languageTag();
   box.replaceChildren(message);
   if (cause) {
     const details = document.createElement('details'), summary = document.createElement('summary'), code = document.createElement('pre');
-    summary.textContent = '技术细节'; code.textContent = causeText(cause).slice(0, 4000);
+    summary.textContent = startupText('technicalDetails'); code.textContent = causeText(cause).slice(0, 4000);
     details.append(summary, code); box.append(details);
   }
   const reload = document.createElement('button');
-  reload.type = 'button'; reload.id = 'err-retry'; reload.textContent = retry ? '以低显存模式重新启航' : '刷新页面';
+  reload.type = 'button'; reload.id = 'err-retry'; reload.textContent = startupText(retry ? 'retryLowMemory' : 'reloadPage');
   reload.onclick = retry || (() => location.reload());
   const copy = document.createElement('button');
-  copy.type = 'button'; copy.id = 'err-report'; copy.textContent = '复制诊断报告';
+  copy.type = 'button'; copy.id = 'err-report'; copy.textContent = startupText('copyReport');
   copy.onclick = () => failureReport(message, cause).then(text => navigator.clipboard.writeText(text))
-    .then(() => { copy.textContent = '已复制，可直接发给开发者'; }, () => { copy.textContent = '复制失败'; });
+    .then(() => { copy.textContent = startupText('copyDone'); }, () => { copy.textContent = startupText('copyFailed'); });
   box.append(reload, copy);
 }
 // The game registers its fuller report once its modules load (src/diagnostics/report.js baseline).
@@ -224,13 +260,13 @@ async function failureReport(message, cause) {
 }
 function startupError(event) {
   if(bootRoot.dataset.boot==='loading' && event.error && document.getElementById('err')){
-    showError('海面未能启动，请重新加载。',event.error);
+    showError(startupText('startupFailed'),event.error);
   }
 }
 window.addEventListener('error',startupError);
 document.addEventListener('DOMContentLoaded',()=>{
   if(bootRoot.dataset.boot==='loading' && !bootRoot.hasAttribute('data-controls-ready') && !bootRoot.hasAttribute('data-entry-scheduled')){
-    showError('游戏资料未完整载入。请检查网络并刷新页面。');
+    showError(startupText('incompleteFiles'));
   }
 },{once:true});
 
@@ -242,6 +278,7 @@ function takeEarlyVoyageAudio() {
 // The document prepares this kit once, before starting the game module.
 let voyageAssets, passageRotation;
 return Object.freeze({
+  startupText, applyStartupLanguage, languageTag,
   installDeparturePassages(rotation) { passageRotation=rotation; },
   getDeparturePassage:()=>passageRotation?.current() || null,
   stopDeparturePassages:()=>passageRotation?.stop(),
@@ -256,7 +293,7 @@ return Object.freeze({
   bootRoot, bootQuery, voyageStoragePrefix, graphicsRecoveryKey, graphicsLossKey, graphicsRecoveryMode, browserCall, departureRecoveryKey,
   setReportSource:source=>{ reportSource=source; },
   startGraphics, preparedGraphics:()=>voyageGraphics, retryOnWebGL2,
-  savePendingDeparture, consumeRecoveredDeparture, bootStatus, showError, startupError,
+  savePendingDeparture, consumeRecoveredDeparture, bootReadyStatus, showError, startupError,
   takeEarlyVoyageAudio, isDepartureQueued:()=>queuedDeparture,
   requestDeparture,
   releaseLaunchListener:()=>document.removeEventListener('click',queueEarlyDeparture)
