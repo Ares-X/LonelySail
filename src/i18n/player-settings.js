@@ -43,7 +43,14 @@ export function initializeLanguageSettings() {
       ['auto-quality-label','autoQuality'], ['manual-quality-label','manualQuality'],
       ['calm-interface-label','reduceInterfaceMotion'], ['calm-interface-note','reduceInterfaceMotionNote'],
       ['eco-quality-label','ecoQuality'], ['eco-quality-note','ecoQualityNote'],
-      ['drift-lantern-label','lanternMode']
+      ['drift-lantern-label','lanternMode'],
+      ['helm-intro-heading','helmIntroHeading'], ['helm-manual-pace','helmManualPace'],
+      ['helm-steer-hold','helmSteerHold'], ['helm-steer-first-haul','helmSteerFirstHaul'],
+      ['helm-steer-port','helmSteerPort'], ['helm-steer-starboard','helmSteerStarboard'],
+      ['helm-steer-same-time','helmSteerSameTime'], ['helm-steer-lower','helmSteerLower'],
+      ['helm-trim-tap','helmTrimTap'], ['helm-trim-alternate','helmTrimAlternate'],
+      ['helm-trim-hold','helmTrimHold'], ['helm-trim-trim','helmTrimTrim'],
+      ['helm-trim-ease','helmTrimEase'], ['helm-trim-assist','helmTrimAssist']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
