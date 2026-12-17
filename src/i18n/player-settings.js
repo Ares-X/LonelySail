@@ -38,6 +38,7 @@ export function initializeLanguageSettings() {
     const tag = language==='zh' ? 'zh-Hans' : 'en';
     for (const [id,word,attr] of [
       ['deck-tools-toggle','deckToolsTitle','title'], ['deck-tools-label','deckTools'],
+      ['cabin-controls','deckToolsRest','aria-label'],
       ['help-open','manualTitle','title'], ['help-open-label','manual'],
       ['help-title','manual'], ['help-close','manualClose','aria-label'],
       ['help-tabs','manualSections','aria-label'],
@@ -104,6 +105,11 @@ export function initializeLanguageSettings() {
       node.lang=tag;
       if (attr) node.setAttribute(attr,value);
       else node.textContent=value;
+    }
+    for (const [id,word] of [['deck-camera','deckToolsSpyglass'], ['cabin-open','deckToolsRest']]) {
+      const button=byId(id);
+      button.lang=tag;
+      button.querySelector('.tool-label').textContent=t('settings',word);
     }
     byId('trial-scene-station').setAttribute('aria-label',t('settings','trialSceneGroup'));
     applyTrialSceneLinkLanguage(byId('scene-sail'));
