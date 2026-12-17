@@ -22,6 +22,8 @@ export default {
   autoQuality: 'Automatic quality',
   manualQuality: 'Manual quality',
   qualityAutomaticValue: 'Auto',
+  reduceInterfaceMotion: 'Reduce interface motion',
+  reduceInterfaceMotionNote: 'Menus, prompts, and buttons appear without animation, while camera and sea motion still follow your system’s Reduce Motion setting.',
   assistHeading: 'Sailing assistance',
   assistPreset: 'Assistance preset',
   assistPresetNote: 'Changes the help you get at the helm, not the boat’s sailing physics.',
