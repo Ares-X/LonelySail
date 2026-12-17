@@ -63,7 +63,13 @@ export function initializeLanguageSettings() {
       ['living-fish-boat-heading','livingFishBoatHeading'], ['living-fish-ready-key','livingFishReadyKey'],
       ['living-fish-ready-aim','livingFishReadyAim'], ['living-fish-aim-distance','livingFishAimDistance'],
       ['living-fish-cast','livingFishCast'], ['living-fish-float-heading','livingFishFloatHeading'],
-      ['living-fish-float-sign','livingFishFloatSign']
+      ['living-fish-float-sign','livingFishFloatSign'],
+      ['living-fish-troll-title','livingFishTrollTitle'], ['living-fish-troll-start','livingFishTrollStart'],
+      ['living-fish-troll-steer','livingFishTrollSteer'], ['living-fish-troll-strike','livingFishTrollStrike'],
+      ['living-fish-lure-title','livingFishLureTitle'], ['living-fish-lure-reel','livingFishLureReel'],
+      ['living-fish-lure-flick','livingFishLureFlick'], ['living-fish-lure-strike','livingFishLureStrike'],
+      ['living-fish-bottom-title','livingFishBottomTitle'], ['living-fish-bottom-sound','livingFishBottomSound'],
+      ['living-fish-bottom-strike','livingFishBottomStrike']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
