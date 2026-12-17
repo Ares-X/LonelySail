@@ -553,6 +553,9 @@ const Chart = {
     byId('chart-coasts').onclick = () => this.catalog(false);
     byId('clear-target').onclick = () => this.select(null);
     byId('chart-weather').addEventListener('toggle',()=>this.draw());
+    byId('chart-marginalia').addEventListener('toggle',event=>{
+      if (event.currentTarget.open) this.revealTargetRow();
+    });
     byId('chart-share').onclick = () => this.copyMark();
     byId('chart-share-position').onclick = () => this.copyPosition();
     addEventListener('hashchange',()=>this.openSharedWaypoint(location.hash));
@@ -783,6 +786,7 @@ const Chart = {
       status.textContent='请选择并复制上方链接';
     }
     status.hidden=false;
+    this.revealTargetRow();
   },
   clearShareLink() {
     this.shareRequest=null;
@@ -831,12 +835,14 @@ const Chart = {
     if (courseId) launch.href = '?scene=' + encodeURIComponent(courseId);
     byId('clear-target').hidden = !I; byId('route-key').hidden = !I;
     this.draw();
-    if (I) {
-      const list=byId('places'), bounds=list.getBoundingClientRect(), row=this.rows.get(I.id)?.getBoundingClientRect();
-      if (!row) return;
-      if (row.top < bounds.top) list.scrollTop += row.top-bounds.top;
-      else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom-bounds.bottom;
-    }
+    this.revealTargetRow();
+  },
+  revealTargetRow() {
+    const selected=this.rows.get(this.target?.id);
+    if (!selected || selected.hidden) return;
+    const list=byId('places'), bounds=list.getBoundingClientRect(), row=selected.getBoundingClientRect();
+    if (row.top<bounds.top || row.height>bounds.height) list.scrollTop+=row.top-bounds.top;
+    else if (row.bottom>bounds.bottom) list.scrollTop+=row.bottom-bounds.bottom;
   },
   pilotage() {
     const I=this.target, x=Weather.absX(), z=Weather.absZ();
@@ -1444,6 +1450,7 @@ const Chart = {
       const range=nav.core ? '已在近处' : (nav.inside?'海域内 · ':'') + bearingText(nav.bearing) + ' · ' + distanceText(nav.range) + ((I === templeSite ? TempleView.visited : Islands.found.has(I.id)) ? ' · 已抵近' : '');
       setReadout(row.querySelector('.place-range'),risk+range);
     }
+    if (prev?.language!==language) this.revealTargetRow();
     this.nearest=nearest;
     const nearestButton=byId('chart-nearest');nearestButton.toggleAttribute('hidden',!!this.target||!nearest);
     if(nearest) setReadout(nearestButton, '标往'+nearest.name+' · '+compassPoint(nearBearing)+' '+bearingText(nearBearing)+' · '+distanceText(best));

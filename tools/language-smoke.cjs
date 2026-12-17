@@ -50,7 +50,21 @@ const lighthouseMarks = {
 
 const chartRow = (page,text) => page.locator('#places .place').filter({has:page.getByText(text,{exact:true})});
 
+async function waitForReadableChartRow(page,label) {
+  await page.waitForFunction(label=>{
+    const list=document.querySelector('#places');
+    const selected=list.querySelector('.place[aria-pressed=true]');
+    if (!selected || selected.querySelector('.place-name').textContent!==label) return false;
+    const bounds=list.getBoundingClientRect();
+    return ['.place-name','.place-range'].every(selector=>{
+      const text=selected.querySelector(selector).getBoundingClientRect();
+      return text.top>=bounds.top-1 && text.bottom<=bounds.bottom+1 && text.height>0;
+    });
+  },label,{timeout:5000});
+}
+
 async function readLighthouse(page,mark,language) {
+  await waitForReadableChartRow(page,mark.label[language]);
   assert.equal(await page.locator('#chart-destination').textContent(),mark.label[language]);
   assert.match(await page.locator('#chart-note').textContent(),mark.note[language]);
   assert.equal(await chartRow(page,mark.label[language]).getAttribute('aria-pressed'),'true');
@@ -70,6 +84,7 @@ async function chooseLighthouse(page,language) {
   await page.locator('#chart-coasts').click();
   await chartRow(page,mark.label[language]).click();
   await page.locator('#chart-marginalia summary').click();
+  await waitForReadableChartRow(page,mark.label[language]);
   await page.locator('#chart-share').click();
   const state=await readLighthouse(page,mark,language);
   await page.locator('#chart .panel-close').click();
@@ -82,7 +97,7 @@ async function chooseLighthouse(page,language) {
   const browser = await launchBrowser();
   try {
     for(const [locale,expected] of [[undefined,'zh'],['en-US','en']]){
-      const page=await browser.newPage({offline:true,...(locale ? {locale} : {})});
+      const page=await browser.newPage({offline:true,viewport:{width:1280,height:800},...(locale ? {locale} : {})});
       try {
         await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined}));
         await page.goto(url);
