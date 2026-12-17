@@ -231,7 +231,6 @@ test('receiving harbour produces exactly one delivery event with matching cargo 
  assert.equal(payments.length,1);assert.equal(payments[0].id,voyageCargo.id);assert.equal(payments[0].amount,120);
 });
 
-const {recorder}=require('./playtest-sailor.cjs');
 const proofState=(simSeconds,fish,changes={})=>({simSeconds,fish,place:'cloud-mirror',journal:[],caughtEntries:[],
  sailedState:'aboard',fishSpecies:null,fishReceipt:null,...changes});
 const sampleFish={fishSpecies:'scad',fishReceipt:'run-local-001'};
@@ -330,4 +329,44 @@ test('normal UI rejection versus unobserved commit are different; neither gets a
    assert.equal(action.kind,expected==='reject'?'attempt-failed':'attempt-unverified');
    assert(!events.some(e=>e.kind==='fish-cast'||e.kind==='fish-caught'));
  }
+});
+
+const {readBoatOffers,recorder,minuteSample}=require('./playtest-sailor.cjs');
+test('no warehouse visit means no quoted purchase wish (not [] or synthetic offer)',()=>{
+ const oldW=global.window, oldD=global.document;
+ try {
+   global.window={sailQA:{harbourAt:()=>null}};
+   global.document={querySelector:()=>{throw Error('not at dock');}};
+   assert.equal(readBoatOffers(['helm']),null);
+   global.window.sailQA.harbourAt=()=>({id:'home'});
+   global.document.querySelector=()=>null;
+   assert.equal(readBoatOffers(['helm']),null);
+ } finally {if(oldW===undefined)delete global.window;else global.window=oldW;if(oldD===undefined)delete global.document;else global.document=oldD;}
+});
+test('visible real quote plus verified live price is a wish even when unaffordable, not a purchase',()=>{
+ const oldW=global.window, oldD=global.document;
+ try {
+   const fake={harbourAt:()=>({id:'cape'}),Boat:{ship:{id:'sloop'}},Ledger:{state:{coins:12}},
+     Shipyard:{fit:()=>({helm:1,rig:3}),fittings:{helm:{prices:[18,31,62]},rig:{prices:[45,90,180]}},
+       fittingPrice:(ship,id,level)=>{assert.equal(ship.id,'sloop');assert.equal(id,'helm');assert.equal(level,1);return 31;}}};
+   const visible=(id)=>({getClientRects:()=>[{}],getAttribute:()=>id,disabled:true});
+   global.window={sailQA:fake};
+   global.document={querySelector:selector=>selector.includes('aria-pressed')?{}:selector.includes('helm')?visible('h'):visible('r'),
+     getElementById:id=>{assert.equal(id,'h');return {childNodes:[{nodeType:3,textContent:'舵叶'},{nodeType:1,textContent:'1/3'}]}}};
+   const q=readBoatOffers(['helm','rig']);
+   assert.deepEqual(q,{ship:'sloop',offers:[{id:'helm',ship:'sloop',level:2,name:'舵叶',price:31,coinsSeen:12,available:false,source:'visible-shipyard'}]});
+   const b={journal:[],discoveries:[],simSeconds:0,place:'home'};
+   const row=minuteSample(b,'port',recorder(b),0,{wishes:q.offers});
+   assert.deepEqual(row.wanted,['舵叶 L2 · 31 银币']);assert.deepEqual(row.events,[]);
+   assert.equal(row.eligibleChoices,null);
+ } finally {if(oldW===undefined)delete global.window;else global.window=oldW;if(oldD===undefined)delete global.document;else global.document=oldD;}
+});
+test('only fresh game-confirmed stable discovery entries become sighting novelty',()=>{
+ const start={journal:[],discoveries:['already-studied'],simSeconds:0,place:'cloud-mirror'};
+ const r=recorder(start);
+ r.observe({...start,simSeconds:15,activeEncounter:'bow-dolphins'});
+ assert.deepEqual(r.consume(),[]);
+ r.observe({...start,simSeconds:17,discoveries:['already-studied','bow-dolphins']});
+ r.observe({...start,simSeconds:20,discoveries:['already-studied','bow-dolphins']});
+ assert.deepEqual(r.consume(),[{kind:'novelty',atSeconds:17,id:'observed:bow-dolphins',source:'in-game-journal-discovery'}]);
 });
