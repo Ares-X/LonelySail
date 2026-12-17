@@ -27,6 +27,11 @@ export function applyTrialSurgeLanguage(button) {
   button.textContent = t('settings',button.disabled ? 'trialSurgePassing' : 'trialSurgePractice');
 }
 
+export function helmAxisValueText(percent) {
+  if (percent===0) return t('settings','touchHelmCentered');
+  return t('settings',percent<0 ? 'touchHelmLeft' : 'touchHelmRight',{percent:Math.abs(percent)});
+}
+
 export function initializeLanguageSettings() {
   const selector = byId('game-language');
   for (const option of selector.options) option.textContent = languageName(option.value);
@@ -41,6 +46,7 @@ export function initializeLanguageSettings() {
       ['cabin-controls','deckToolsRest','aria-label'],
       ['cabin-leave','deckRestStop'], ['cabin-lamp','deckRestCandle'],
       ['cabin-seat','deckRestTea'], ['cabin-steady','deckRestSteady'],
+      ['helm','touchHelmGroup','aria-label'], ['helm-axis','touchHelmAxis','aria-label'],
       ['help-open','manualTitle','title'], ['help-open-label','manual'],
       ['help-title','manual'], ['help-close','manualClose','aria-label'],
       ['help-tabs','manualSections','aria-label'],
@@ -116,6 +122,11 @@ export function initializeLanguageSettings() {
       button.lang=tag;
       button.querySelector(selector).textContent=t('settings',word);
     }
+    const helm=byId('helm'), axis=byId('helm-axis');
+    for (const [code,word] of [['KeyA','touchHelmSteerLeft'], ['KeyD','touchHelmSteerRight']]) {
+      helm.querySelector('[data-steer="'+code+'"]').setAttribute('aria-label',t('settings',word));
+    }
+    axis.setAttribute('aria-valuetext',helmAxisValueText(Number(axis.getAttribute('aria-valuenow'))));
     byId('trial-scene-station').setAttribute('aria-label',t('settings','trialSceneGroup'));
     applyTrialSceneLinkLanguage(byId('scene-sail'));
     byId('weather-mode').title=t('settings','trialPreviewHint');
