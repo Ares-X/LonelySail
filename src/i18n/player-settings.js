@@ -42,7 +42,8 @@ export function initializeLanguageSettings() {
       ['camp-audio-title','campAudioTitle'], ['camp-fire-sound-label','campFireSound'], ['camp-roof-sound-label','campRoofSound'],
       ['auto-quality-label','autoQuality'], ['manual-quality-label','manualQuality'],
       ['calm-interface-label','reduceInterfaceMotion'], ['calm-interface-note','reduceInterfaceMotionNote'],
-      ['eco-quality-label','ecoQuality'], ['eco-quality-note','ecoQualityNote']
+      ['eco-quality-label','ecoQuality'], ['eco-quality-note','ecoQualityNote'],
+      ['drift-lantern-label','lanternMode']
     ]) {
       const node=byId(id), value=t('settings',word);
       node.lang=tag;
@@ -52,6 +53,10 @@ export function initializeLanguageSettings() {
     const quality=byId('qual'), qualityOutput=quality.labels[0].querySelector('output');
     qualityOutput.lang=tag;
     if (quality.disabled) qualityOutput.value=automaticQualityReadout();
+    for (const option of byId('drift-lantern-mode').options) {
+      option.lang=tag;
+      option.textContent=t('settings','lanternMode-'+option.value);
+    }
     const portOpen=byId('port-open');
     portOpen.lang=tag;
     portOpen.title=t('port-office','toolbarTitle');
